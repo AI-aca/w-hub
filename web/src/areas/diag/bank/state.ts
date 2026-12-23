@@ -1,0 +1,120 @@
+// 온라인 진단 화면이 같이 쓰는 상태: 시험지 목록 · 고른 시험지(주소 조건 p=) · 그 시험지의 문항·묶음·파일 · 파일 보기 주소.
+// 서버: supabase/functions/api/areas/bank/*(bankPapers · bankQuestions · bankMediaUrl). 고른 시험지는 메뉴 전체에 걸친다(왼쪽 위 칸 고르기).
+import { api } from "../../../shared/core/api";
+import { markQ, parseRoute } from "../../../shared/core/route";
+import { errMsg, toast } from "../../../shared/ui/ui";
+import { can, type App } from "../../../shell/app";
+import { richPlain } from "../../../shared/core/rich_text";
+
+export interface Paper {
+  id: number; name: string; classification: string; target_grade: string; time_limit_min: number; sort: number;
+  deleted_at: string | null; ver: number; updated_at: string; updated_by_name: string; q_count: number; score_sum: number; bundle_count: number;
+}
+export interface Question {
+  id: number; no: number; section: string; sub_type: string; qtype: string; difficulty: string; score: number; title_html: string; passage_html: string;
+  image_media_id: number | null; choices: string[]; answer: string; model_answer: string; bundle_id: number | null; label_type: string; ver: number; updated_at: string;
+}
+export interface Bundle {
+  id: number; title: string; body_html: string; image_media_id: number | null; audio_media_id: number | null; audio_max_play: number; linked_nos: string; sort: number; ver: number;
+}
+export interface Media { id: number; kind: "image" | "audio" | "brand"; mime: string; bytes: number; file_name: string }
+export interface Parts { paper?: Paper; questions: Question[]; bundles: Bundle[]; media: Media[]; conflict?: boolean; id?: number }
+
+export const S = {
+  ws: "",
+  papers: null as Paper[] | null,
+  deleted: [] as Paper[],
+  err: "",
+  /** 고른 시험지(0 = 아직 안 고름) */
+  pid: 0,
+  parts: null as Parts | null,
+  partsFor: 0,
+  partsErr: "",
+  urls: new Map<number, string>(),
+  /** 문제은행 보기 권한(view.ts 가 그릴 때마다 적음) — 권한 없는 분에게 시험지 관리로 가는 길을 보이지 않는다(common.ts pickFirst) */
+  bankOk: false,
+};
+
+/** 작업공간이 바뀌면 처음부터 */
+export function resetFor(ws: string): void {
+  if (S.ws === ws) return;
+  Object.assign(S, { ws, papers: null, deleted: [], err: "", pid: 0, parts: null, partsFor: 0, partsErr: "" });
+  S.urls.clear();
+}
+
+export const paperOf = (id: number): Paper | undefined => S.papers?.find((p) => p.id === id);
+
+export async function loadPapers(app: App, withDeleted = false): Promise<void> {
+  try {
+    const r = await api<{ rows: Paper[] }>("bankPapers", withDeleted ? { deleted: true } : {});
+    setPapers(r.rows);
+    S.err = "";
+  } catch (e) {
+    S.err = errMsg(e);
+  }
+  app.redraw();
+}
+/** 저장 응답의 목록(rows)을 그대로 넣는다 — 지운 시험지는 따로 */
+export function setPapers(rows: Paper[]): void {
+  S.papers = rows.filter((p) => !p.deleted_at);
+  S.deleted = rows.filter((p) => p.deleted_at);
+  if (S.pid && !S.papers.some((p) => p.id === S.pid)) { S.pid = 0; S.parts = null; S.partsFor = 0; }
+}
+
+export async function loadParts(app: App, id = S.pid): Promise<void> {
+  if (!id) return;
+  try {
+    const r = await api<Parts>("bankQuestions", { paper_id: id });
+    if (S.pid !== id) return;
+    setParts(id, r);
+  } catch (e) {
+    S.partsErr = errMsg(e);
+  }
+  app.redraw();
+}
+/** 문항·묶음 저장 응답(시험지의 문항·묶음·파일 전부)을 그대로 넣는다 */
+export function setParts(id: number, r: Parts): void {
+  const keep = S.parts?.paper;
+  S.parts = { paper: r.paper ?? keep, questions: r.questions, bundles: r.bundles, media: r.media };
+  S.partsFor = id;
+  S.partsErr = "";
+  const p = paperOf(id);
+  if (p) { p.q_count = r.questions.length; p.score_sum = r.questions.reduce((a, q) => a + q.score, 0); p.bundle_count = r.bundles.length; }
+}
+
+/** 시험지를 고르면 주소(p=)에 남기고 그 시험지의 문항을 받는다 — 문항(bankQuestions)은 문제은행 보기 권한이 있을 때만
+ *  (성적·온라인 진단만 있는 분은 문항 없이 쓴다: view.ts 첫 불러오기와 같은 규칙, 권한·UX 교차 점검 꼭 고칠 것 2) */
+export function pickPaper(app: App, id: number): void {
+  if (id === S.pid) return;
+  S.pid = id;
+  S.parts = null;
+  S.partsFor = id;
+  S.partsErr = "";
+  // 보던 탭(t=학생 통계·평균·AI·낱말)은 남긴다 — 시험지만 바꿨는데 탭이 첫 탭으로 돌아가지 않게(셋째 찾기 시험 B11)
+  const t = parseRoute().q.t;
+  markQ("diag", { ...(id ? { p: id } : {}), ...(t ? { t } : {}) });
+  if (id && can(app, "bank", "viewer")) void loadParts(app, id);
+  app.redraw();
+}
+
+/** 파일 보기 주소(10분) — 아직 없는 것만 받아 둔다 */
+export async function needUrls(app: App, ids: (number | null)[], redraw?: () => void): Promise<void> {
+  const want = [...new Set(ids.filter((x): x is number => !!x && !S.urls.has(x)))].slice(0, 60);
+  if (!want.length) return;
+  try {
+    const r = await api<{ urls: Record<string, string> }>("bankMediaUrl", { ids: want });
+    for (const [k, v] of Object.entries(r.urls)) S.urls.set(Number(k), v);
+    app.redraw();
+    redraw?.(); // 창 안의 미리보기는 창이 다시 그린다
+  } catch (e) {
+    toast(errMsg(e), "bad");
+  }
+}
+
+/** 배점 보이기(0.5 단위) */
+export const pts = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+/** 글 칸 한 줄 요약(서식은 빼고 글자만 — 정렬·고르기 칸·짧은 이름) */
+export const plain = (s: string, n = 60): string => {
+  const t = richPlain(s);
+  return t.length > n ? t.slice(0, n) + "…" : t;
+};

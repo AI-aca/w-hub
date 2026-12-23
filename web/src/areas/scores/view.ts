@@ -1,6 +1,6 @@
 // 모의고사(위 메뉴, 영역 scores_mock): 왼쪽 = 화면 목록 [입력] 2 · [성적 보기] 4 + 아래 칸 '모의고사 설정'(화면_기준 1-2), 조건 줄 = cond.ts, 본문 = 고른 화면.
 // 주소: #/weiz/mock/<시험 id>/<화면>?c=센터&g=학년&p=1&s=학생
-//   화면 = input(성적 입력) · total(종합성적) · rank(순위별 정리) · report(성적표) · trend(성적 추이, 학년도 전체) ·
+//   화면 = input(성적 입력) · total(종합성적 — 머리 탭 이 시험 | 시험 둘 합계(pair.ts, 주소 w=sum · b=견줄 시험)) · rank(순위별 정리) · report(성적표) · trend(성적 추이, 학년도 전체) ·
 //          manage(시험 목록 — 엑셀 가져오기·내보내기 포함, 가져오기는 관리) · settings(모의고사 설정, 관리)
 //   [바뀐 내역]은 왼쪽 화면이 아니라 성적 입력·모의고사 설정 머리의 보조 단추 → 공용 옆 창(내신과 같은 자리, 총괄 결정 1).
 //   옛 주소 …/log 는 성적 입력을 열고 바뀐 내역 옆 창을 띄운다(입력 권한). 옛 주소 #/weiz/scores/… 는 shared/core/route.ts legacyRoute 가 옮긴다.
@@ -8,7 +8,7 @@
 //   권한이 없는 화면 주소로 들어오면 말없이 다른 화면으로 보내지 않고 까닭과 갈 곳을 보인다(화면_기준 5-4).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { go, href, markQ, qChanged, replaceHash } from "../../shared/core/route";
+import { go, href, markQ, qChanged, replaceHash, withQ } from "../../shared/core/route";
 import { errMsg, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App, View } from "../../shell/app";
@@ -17,15 +17,17 @@ import { can, wsName } from "../../shell/app";
 import { head, screenNav, type Tab } from "../../shell/layout";
 import { applyQ, ensureWatch, isPast, loadList, loadSheet, M, qOf, reset, type Sheet, visible } from "./state";
 import { mockCond, mockHref, thisYear } from "./cond";
+import { pickYear } from "../../shared/core/year_pick";
 import { inputMain, inputTabs } from "./input";
 import { clearQueue, mockSave } from "./input_save";
 import { rankMain, totalMain } from "./results";
 import { settingsMain } from "./settings";
 import { clearSetupQueue, setupSave } from "./setup_save";
 import { openMockLog } from "./log";
-import { reportCond, reportMain, reportPrimary } from "./report";
+import { reportActions, reportCond, reportMain, reportPrimary } from "./report";
 import { trendCond, trendMain, trendTabs } from "./trend";
 import { manageMain } from "./manage";
+import { pairCond, pairMain, pairTabs } from "./pair";
 import "./mock.css";
 
 const AREA = "scores_mock";
@@ -34,7 +36,7 @@ type Need = "viewer" | "editor" | "admin";
 const TABS: { key: string; label: string; need: Need; icon: string; group: string }[] = [
   { key: "input", label: "성적 입력", need: "viewer", icon: "pencil", group: "입력" },
   { key: "manage", label: "시험 목록", need: "viewer", icon: "list", group: "입력" },
-  { key: "total", label: "종합성적", need: "viewer", icon: "list", group: "성적 보기" },
+  { key: "total", label: "종합성적", need: "viewer", icon: "grid", group: "성적 보기" }, // 시험 목록(list)과 그림이 겹치지 않게(총괄 판정 072532 새 G)
   { key: "rank", label: "순위별 정리", need: "viewer", icon: "bars", group: "성적 보기" },
   { key: "report", label: "성적표", need: "viewer", icon: "doc", group: "성적 보기" },
   { key: "trend", label: "성적 추이", need: "viewer", icon: "trend", group: "성적 보기" },
@@ -44,6 +46,8 @@ const TABS: { key: string; label: string; need: Need; icon: string; group: strin
 const OLD_KEYS = ["log"];
 let relisted = 0;
 
+/** 센터끼리 견준 통계(자리는 성적 추이 › 센터 탭 그대로)로 가는 길 — 성적 보기 첫 화면들에서(찾기 시험 A20: 종합성적 · 순위별 정리를 거쳐 찾음) */
+const centerBtn = (app: App, id: number) => html`<a class="btn" data-act="to-center-trend" href=${withQ(href(app.ws, "mock", String(id), "trend"), { ...qOf(), m: "center", w: "", b: "" })} title="성적 추이 › 센터 탭: 센터마다 평균을 차수별로 견줍니다">센터별 비교</a>`;
 const logBtn = (app: App, s: Sheet | null) => s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openMockLog(app, s.exam.id)}>바뀐 내역</button>` : nothing;
 const makeBtn = (app: App) => can(app, AREA, "admin") ? html`<button class="btn pri" @click=${() => createDialog(app)}>+ 새 시험 만들기</button>` : undefined;
 
@@ -75,7 +79,8 @@ export function mockView(app: App): View {
   const home = can(app, AREA, "editor") ? "input" : "total";
   const tab = want0 === "log" ? "input" : want0 || home;
   const ex = list.find((e) => e.id === id);
-  if (!M.year) M.year = ex?.school_year ?? Math.max(thisYear(), ...list.map((e) => e.school_year));
+  // 처음 학년도: 올해 시험이 있으면 올해, 없으면 시험이 있는 가장 최근 해(1월 1일에 빈 화면이 되지 않게 — shared/core/year_pick.ts, 첫 화면 카드와 같음)
+  if (!M.year) M.year = ex?.school_year ?? pickYear(thisYear(), list.map((e) => e.school_year));
   if (!ex && id && relisted !== id) { relisted = id; void loadList(app); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; } // 다른 분이 방금 만든 시험이면 목록을 한 번 새로 받음
   if (!ex) {
     const first = list.filter((e) => e.school_year === M.year).sort((a, b) => b.round - a.round)[0];
@@ -95,12 +100,12 @@ export function mockView(app: App): View {
   const body: TemplateResult = tab === "trend" ? trendMain(app) : tab === "manage" ? manageMain(app)
     : M.sheetErr && M.loadingId === id ? html`<div class="content">${failHere(M.sheetErr, () => { M.loadingId = 0; M.sheetErr = ""; app.redraw(); })}</div>`
     : !s ? html`<div class="loading">불러오는 중…</div>`
-    : tab === "total" ? totalMain(app, s) : tab === "rank" ? rankMain(app, s) : tab === "report" ? reportMain(app, s) : tab === "settings" ? settingsMain(app, s) : inputMain(app, s);
+    : tab === "total" ? (M.pair ? pairMain(app, s) : totalMain(app, s)) : tab === "rank" ? rankMain(app, s) : tab === "report" ? reportMain(app, s) : tab === "settings" ? settingsMain(app, s) : inputMain(app, s);
   const label = TABS.find((t) => t.key === tab)!.label;
   const rc = tab === "report" && s ? reportCond(app, s) : null, tc = tab === "trend" ? trendCond(app) : null;
   const cond = tab === "manage" ? undefined : tab === "trend" ? mockCond(app, { tab, id, centers: tc!.centers, extra: tc!.extra, stuLabel: tc!.label })
     : mockCond(app, { tab, id, centers, past, extra: rc?.extra, stuLabel: rc?.label });
-  const tt: { tabs: Tab[]; on: string } | undefined = tab === "input" && s ? inputTabs(app) : tab === "trend" ? trendTabs(app) : undefined;
+  const tt: { tabs: Tab[]; on: string } | undefined = tab === "input" && s ? inputTabs(app) : tab === "trend" ? trendTabs(app) : tab === "total" && s ? pairTabs(app, id) : undefined;
   const examChips = tab !== "trend" && tab !== "manage";
   const date = s ? s.exam.date : ex.date, inTotal = s ? s.exam.in_mock_total : ex.in_mock_total; // 칸 저장 직후에도 맞게(시험 한 장이 목록보다 새것)
   const view: View = {
@@ -111,9 +116,9 @@ export function mockView(app: App): View {
       chips: html`${tab === "settings" ? html`<span class="chip info" data-testid="setup-exam">${ex.school_year}학년도 ${ex.round}차 · ${ex.title}</span>` : nothing}${examChips && date ? html`<span class="chip">시행 ${ymd(date)}</span>` : nothing}${examChips && !inTotal ? html`<span class="chip warn">모의 종합 반영 안 함</span>` : nothing}
         ${examChips && M.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${M.viewers.join(", ")}</span>` : nothing}`,
       primary: tab === "manage" ? makeBtn(app) : tab === "report" && s ? reportPrimary(app, s) : undefined,
-      actions: html`${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}`,
+      actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? centerBtn(app, id) : nothing}`,
       save: tab === "input" && s ? mockSave(app) : tab === "settings" && s ? setupSave(app) : undefined,
-      cond, tabs: tt?.tabs, tab: tt?.on,
+      cond, tabs: tt?.tabs, tab: tt?.on, tabEnd: tab === "total" && M.pair && s ? pairCond(app, s) : undefined,
     })}${body}`,
   };
   markQ("mock", qOf());
@@ -130,7 +135,7 @@ function noExam(app: App, tab: string): View {
   markQ("mock", qOf());
   if (tab === "manage" || tab === "trend") return { side: nav(app, tab, 0), main: html`${h}${tab === "trend" ? trendMain(app) : manageMain(app)}` };
   return { side: nav(app, tab, 0), main: html`${h}<div class="content"><div class="card"><div class="empty">
-    ${M.year}학년도 시험이 없습니다.${adm ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만들거나 [시험 목록]에서 엑셀로 가져오세요.` : " 관리 권한이 있는 분이 시험을 만들면 보입니다."}</div></div></div>` };
+    ${M.year}학년도 시험이 없습니다.${adm ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만들거나 [시험 목록]에서 엑셀로 가져오세요.` : " 시험은 관리 권한으로 만듭니다."}</div></div></div>` };
 }
 
 /** 왼쪽 = 화면 목록 [입력]·[성적 보기] + 아래 칸 '모의고사 설정'(관리). 시험이 없는 학년도에도 모두 보인다(누르면 그 화면 이름과 안내) */
@@ -143,9 +148,12 @@ function nav(app: App, tab: string, id: number): TemplateResult {
 
 /** 새 시험 만들기(관리, 원본 L837~L865): 학년도·차수(다음 번호)·이름, 앞 차수의 문항 구성·영역·배점 복사 */
 function createDialog(app: App): void {
-  const list = (M.list ?? []).filter((e) => e.school_year === M.year);
+  // 새 시험의 학년도는 올해가 기본(지난 해를 보고 있어도 — 1월에 앞 해 시험이 보일 때 새 해 시험을 지난 해로 만들지 않게). 올해 뒤 해를 보고 있으면 그 해
+  const year = Math.max(thisYear(), M.year);
+  const list = (M.list ?? []).filter((e) => e.school_year === year);
   const prev = [...list].sort((a, b) => b.round - a.round)[0];
-  const f = { year: M.year, round: list.length ? Math.max(...list.map((e) => e.round)) + 1 : 1, title: defaultTitle(app), copy: false, err: "", busy: false };
+  // 같은 학년도에 앞 차수 시험이 있으면 복사 칸을 처음부터 켠다(모의고사 걷기 12-22, 총괄 결정 4) — 없으면 칸 자체가 없음
+  const f = { year, round: list.length ? Math.max(...list.map((e) => e.round)) + 1 : 1, title: defaultTitle(app), copy: !!prev, err: "", busy: false };
   openDialog("새 시험 만들기", (close, redraw) => html`<div class="db">
       <div class="frm">
         <label>학년도 <input class="sel" type="number" aria-label="학년도" .value=${String(f.year)} @input=${(e: Event) => { f.year = Number((e.target as HTMLInputElement).value); }}></label>

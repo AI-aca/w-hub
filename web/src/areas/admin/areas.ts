@@ -1,0 +1,99 @@
+// 관리 › 영역 열기·닫기(원장 전용, 총괄 지시 12-23). 서버 areaList · areaReadySet(이미 있는 core.workspace_areas.ready 를 바꿈 — 새 표 없음).
+//   닫으면 그 영역의 메뉴(원장 포함)와 원장 아닌 계정의 그 영역 동작이 가려지고, 권한 줄은 지우지 않아 다시 열면 그대로 돌아온다.
+//   누르기 전에 무엇이 가려지는지(메뉴 · 권한 있는 선생님 수 · 따라 닫히는 학생 화면) 확인 창으로 보인다.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api, ApiError } from "../../shared/core/api";
+import { MENUS } from "../../shared/core/menu";
+import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
+import { type Col, table, type TableState } from "../../shared/ui/table";
+import type { App } from "../../shell/app";
+import { head } from "../../shell/layout";
+import "./admin.css";
+
+interface Area { workspace_id: string; area: string; name: string; sort: number; ready: boolean; members: number }
+interface Ws { id: string; name: string }
+const S = { areas: null as Area[] | null, wss: [] as Ws[], err: "", busy: "", t: {} as Record<string, TableState> };
+
+/** 닫으면 따라 닫히는 학생 쪽 화면(서버가 그 영역의 열림을 같이 본다 — lib/admission_studentlink.ts · lib/diag_exam.ts) */
+const ALSO: Record<string, string> = { admission: "학생 링크 화면(학생이 자소서·과제를 보는 곳)도 열리지 않습니다.", scores_diag: "응시 화면(고정 PC 진단)도 열리지 않습니다." };
+
+export function ensureAreas(app: App): void {
+  if (!S.areas && !S.busy && !S.err) void load(app);
+}
+async function load(app: App): Promise<void> {
+  S.busy = "load";
+  try {
+    const r = await api<{ areas: Area[]; workspaces: Ws[] }>("areaList");
+    S.areas = r.areas; S.wss = r.workspaces; S.err = "";
+  } catch (e) { S.err = errMsg(e); }
+  S.busy = "";
+  app.redraw();
+}
+
+/** 이 영역을 닫으면(열면) 바뀌는 위 띠 메뉴: 그 메뉴의 영역이 모두 닫히면 메뉴가 사라지고, 일부만 닫히면 메뉴 안 그 부분만 */
+function menusOf(a: Area, all: Area[]): { gone: string[]; part: string[] } {
+  const inWs = all.filter((x) => x.workspace_id === a.workspace_id);
+  const gone: string[] = [], part: string[] = [];
+  for (const m of MENUS.filter((x) => x.areas.includes(a.area))) {
+    const others = inWs.filter((x) => x.area !== a.area && m.areas.includes(x.area) && x.ready);
+    (others.length ? part : gone).push(m.name);
+  }
+  return { gone, part };
+}
+
+function closeMsg(a: Area, ws: string, all: Area[]): TemplateResult {
+  const { gone, part } = menusOf(a, all);
+  return html`<p><b>${ws} · ${a.name}</b> 영역을 닫으면 가려지는 것:</p><ul class="area-hide">
+    ${gone.length ? html`<li>위 띠 메뉴 <b>${gone.join(" · ")}</b> — 원장님 화면에서도 사라집니다.</li>` : nothing}
+    ${part.length ? html`<li>메뉴 <b>${part.join(" · ")}</b> 안에서 이 영역 화면이 사라집니다(다른 영역이 열려 있어 메뉴는 남음 — 이 영역 권한만 있는 선생님에게는 메뉴도 사라짐).</li>` : nothing}
+    <li>이 영역 권한이 있는 선생님 <b>${a.members}명</b>은 이 영역 화면과 자료를 바로 볼 수 없습니다.</li>
+    ${ALSO[a.area] ? html`<li>${ALSO[a.area]}</li>` : nothing}
+  </ul><p class="note">자료와 권한은 지우지 않습니다. 이 화면에서 [열기]를 누르면 그대로 돌아옵니다.</p>`;
+}
+function openMsg(a: Area, ws: string, all: Area[]): TemplateResult {
+  const { gone, part } = menusOf(a, all);
+  const ms = [...gone, ...part];
+  return html`<p><b>${ws} · ${a.name}</b> 영역을 엽니다.</p><ul class="area-hide">
+    ${ms.length ? html`<li>위 띠 메뉴 <b>${ms.join(" · ")}</b>에 이 영역이 보입니다.</li>` : nothing}
+    <li>이 영역 권한이 있는 선생님 <b>${a.members}명</b>이 바로 쓸 수 있습니다.</li>
+  </ul><p class="note">처음 여는 영역이면 그 영역 화면을 먼저 둘러봐 주세요.</p>`;
+}
+
+async function toggle(app: App, a: Area, ws: string): Promise<void> {
+  const all = S.areas ?? [];
+  const to = !a.ready;
+  if (!await ask(to ? "영역을 열까요?" : "영역을 닫을까요?", to ? openMsg(a, ws, all) : closeMsg(a, ws, all), to ? "영역 열기" : "영역 닫기")) return;
+  S.busy = a.workspace_id + "/" + a.area;
+  app.redraw();
+  try {
+    await api("areaReadySet", { workspace_id: a.workspace_id, area: a.area, ready: to, from: a.ready });
+    toast(to ? `${a.name} 영역을 열었습니다.` : `${a.name} 영역을 닫았습니다. [열기]로 되돌릴 수 있습니다.`);
+  } catch (e) {
+    toast(e instanceof ApiError && e.code === "area_changed" ? "다른 창에서 먼저 바꿨습니다. 목록을 새로 불러왔습니다." : errMsg(e), "bad");
+  }
+  S.busy = ""; S.areas = null;
+  await load(app);
+  await app.reloadMe(); // 위 띠 메뉴도 바로 맞춘다(원장도 닫힌 영역 메뉴는 안 보임)
+}
+
+export function areasMain(app: App): TemplateResult {
+  const all = S.areas;
+  const body = !all ? (S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`)
+    : S.wss.map((w) => {
+      // 위 띠 메뉴가 없는 영역(일정)은 열고 닫아도 화면이 바뀌지 않아 목록에서 뺀다(총괄 결정 12-23 — 자료 · 권한 줄은 그대로)
+      const rows = all.filter((a) => a.workspace_id === w.id && MENUS.some((m) => m.areas.includes(a.area)));
+      const cols: Col<Area>[] = [
+        { key: "name", label: "영역", left: true, value: (a) => a.name },
+        { key: "menu", label: "위 띠 메뉴", left: true, wrap: true, value: (a) => MENUS.filter((m) => m.areas.includes(a.area)).map((m) => m.name).join(" · ") },
+        { key: "members", label: "권한 있는 선생님", num: true, value: (a) => a.members, cell: (a) => `${a.members}명` },
+        { key: "ready", label: "상태", value: (a) => (a.ready ? "열림" : "닫힘"), cell: (a) => html`<span class=${a.ready ? "chip ok" : "chip"}>${a.ready ? "열림" : "닫힘"}</span>` },
+        { key: "act", label: "", act: true, value: () => "", cell: (a) => html`<button type="button" class="btn sm" ?disabled=${!!S.busy}
+            aria-label=${`${w.name} ${a.name} ${a.ready ? "닫기" : "열기"}`} @click=${() => toggle(app, a, w.name)}>${a.ready ? "닫기" : "열기"}</button>` },
+      ];
+      S.t[w.id] ??= { sort: "", desc: false };
+      return html`<div class="card area-card"><h3>${w.name}</h3>${table(rows, cols, S.t[w.id], { redraw: app.redraw, label: `${w.name} 영역`, empty: "영역이 없습니다." })}</div>`;
+    });
+  return html`${head({ title: "영역 열기·닫기" })}<div class="content">
+    <p class="note">닫은 영역은 원장님을 포함해 모두의 메뉴에서 사라집니다. 자료와 권한은 그대로 두므로 [열기]로 언제든 되돌릴 수 있습니다.</p>${body}</div>`;
+}

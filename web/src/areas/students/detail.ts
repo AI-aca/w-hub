@@ -18,17 +18,17 @@ import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import type { App } from "../../shell/app";
-import { can } from "../../shell/app";
+import { can, centersOf } from "../../shell/app";
 import { head, visibleMenus } from "../../shell/layout";
 import { unknownScreen } from "../../shell/denied";
-import { infoCard, who } from "./info";
+import { infoCard, openEdit, who } from "./info";
 import { type Detail, label, loadDetail, loadList, type Load, loadTab, retryTab, S, type Student, type TabBundle, toList, toTab } from "./state";
 import { classTab } from "./tab_class";
 import { mockTab, naesinTab } from "./tab_scores";
 import { admissionTab, type AdmPart } from "./tab_admission";
 import { ADM, type TabKey } from "./tabline";
 import { thisYear, trackCard, yearsCard } from "./tracks";
-import { foreignRegCard } from "./foreign_reg";
+import { admInfoOk, admOpen, foreignRegCard } from "./foreign_reg";
 
 /** 탭마다 부를 묶음 */
 const BUNDLE: Partial<Record<TabKey, TabBundle>> = { mock: "scores", naesin: "scores", class: "cls", record: "adm", essay: "adm", interview: "adm", apply: "adm" };
@@ -83,15 +83,16 @@ export function detailMain(app: App): TemplateResult {
         studentId: s.id, admin: can(app, "students", "admin"), busy: S.trackBusy, me: app.me.user,
         setBusy: (b) => { S.trackBusy = b; app.redraw(); },
         done: (t) => { d.tracks = t; void loadList(app); void loadDetail(app, s.id); },
-        admEdit: can(app, "admission", "editor"), reload: () => { void loadList(app); void loadDetail(app, s.id); },
+        // 입시 관리 켜고 끄기(admProfileSave): 입시 입력 권한 + 입시 영역 열림 + 이 학생 센터가 내 입시 센터 범위(서버 areaOpen·inCenters, 3차 점검 A-1)
+        admEdit: admOpen(app) && admInfoOk(app, s), reload: () => { void loadList(app); void loadDetail(app, s.id); },
         work: S.pick === "record" || app.route.q.w === "record" ? "record" : "manage",
         entryYear: s.entry_year,
         classGo: menus.has("class") && can(app, "class", "editor") ? href(app.ws, "class", "0", "roster") : undefined,
         archived: s.status === "archived",
       })
       : html`${d.adm_regs ? foreignRegCard(app, s, d.adm_regs, { busy: S.trackBusy, setBusy: (b) => { S.trackBusy = b; app.redraw(); }, reload: () => { void loadList(app); void loadDetail(app, s.id); } }) : nothing}${yearsCard(years)}`;
-    // 학생 정보 카드([정보 고치기])가 먼저 — 390 첫 화면에 바로 보이게(둘러보기 S5). 구분 카드는 그 아래
-    body = html`${infoCard(app, s)}${tracks}`;
+    // 넓은 화면은 학생 정보 | 구분 두 칸(총괄 판정 msg_b45fa9211ba9 — 오른쪽 절반이 비던 것), 1099 아래는 학생 정보가 먼저 위(390 첫 화면 — 둘러보기 S5)
+    body = html`<div class="duo"><div class="duo-col s6">${infoCard(app, s)}</div><div class="duo-col s6">${tracks}</div></div>`;
   }
   const facts = stuFacts(app, s);
   return html`${head({
@@ -100,7 +101,8 @@ export function detailMain(app: App): TemplateResult {
     title: html`${label(s)}`,
     // 사실 한 줄(학년 | 학교 | 센터)은 글자로, 칩은 상태(보관됨)에만(뼈대 확정 3절). 구분(입시 관리·실전특강·내신)은 학생 정보 탭의 구분 카드에
     chips: html`${facts ? html`<span class="hfacts" data-testid="stu-facts">${facts}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}${part?.chips ?? nothing}`,
-    save: part?.save, primary: part?.primary,
+    // 학생 정보 탭의 주된 일 = [정보 고치기](머리 주 단추 — 짜임 글 Zj4Wq8Rt2Kp6Ym3 1, 총괄 msg_cf40a2eaba08)
+    save: part?.save, primary: part?.primary ?? (tab === "info" && can(app, "students", "editor") ? html`<button class="btn pri" @click=${() => openEdit(app)}>정보 고치기</button>` : undefined),
     actions: html`${part?.actions ?? nothing}${can(app, "students", "admin") ? html`<button class="btn" @click=${() => void archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : nothing}<button class="btn" @click=${() => openHistory(app)}>바뀐 내역</button>`, // [바뀐 내역] + 탭 보조 단추(입시 [생기부] 숨기기 등) + 보관
     tabs, tab,
   })}<div class="content">${body}</div>${part?.over ?? nothing}`;
@@ -123,6 +125,9 @@ const KIND: Record<string, string> = { students: "학생 정보", class: "실전
  *  거르기는 받아 둔 것을 다시 쓴다(실패했으면 [다시 시도]에서 다시 받음, #204 검수 9). 실전특강 거르기는 실전특강 메뉴가 보일 때만(검수 10). 옛 …/history 주소로 오면 연 채로 */
 function openHistory(app: App): void {
   const val = (v: unknown) => String(v ?? "") || "(없음)";
+  // 센터 칸은 서버가 번호(center_id)로 남긴다 — 이름으로 보인다('센터 3 → 5'로 보이던 것, 학생 메뉴 걷기 12-23)
+  const cen = (v: unknown) => v == null || v === "" ? "(없음)" : centersOf(app).find((c) => c.id === Number(v))?.name ?? `센터 ${String(v)}`;
+  const shown = (k: string, v: unknown) => (k === "센터" ? cen(v) : val(v));
   const id = S.detail?.student.id ?? "";
   let got: Promise<Detail["history"]> | null = null;
   const hist = () => (got ??= api<Detail>("studentGet", { id }).then((d) => d.history, (e: unknown) => { got = null; throw e; }));
@@ -136,7 +141,7 @@ function openHistory(app: App): void {
       const course = area === "class" ? String(h.detail.course ?? "") : "";
       const one = { at: h.at, who: who(app, h.email, h.name), action: h.action, target: [KIND[area] ?? area, course].filter(Boolean).join(" · "), undoable: false };
       const changes = Object.entries((h.detail.changes as Record<string, [unknown, unknown]> | undefined) ?? {});
-      return changes.length ? changes.map(([k, [a, b]], j) => ({ ...one, id: i * 1000 + j, field: k, diff: `${val(a)} → ${val(b)}` })) : [{ ...one, id: i * 1000, field: "", diff: "" }];
+      return changes.length ? changes.map(([k, [a, b]], j) => ({ ...one, id: i * 1000 + j, field: k, diff: `${shown(k, a)} → ${shown(k, b)}` })) : [{ ...one, id: i * 1000, field: "", diff: "" }];
     }),
   });
 }

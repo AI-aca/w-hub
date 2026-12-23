@@ -4,16 +4,18 @@
 //   주소: …/report?s=<학생>&o=1 — 창을 열면 방문 기록 하나, 뒤로 가기 = 닫기, 새로 고침·주소 공유 = 같은 창. 닫으면 목록의 그 학생 줄로 돌아간다.
 // 숫자·글자는 report_view.ts(원본과 같은 구조), 계산은 계산 파일. 석차·백분위·기본 평균은 늘 시험 전체(전 센터·보존용 기록 포함).
 // 평균을 직접 고르면 고른 평균이 모든 학생·일괄 내보내기에 똑같이 들어간다(C-15). 다른 시험을 열면 기본값으로 돌아간다(원본과 같음).
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { avgList, f1, fp } from "../../shared/core/mock_calc";
 import { markQ } from "../../shared/core/route";
 import { ask, toast } from "../../shared/ui/ui";
 import { backToRow, closeViewer, openViewer, redrawViewer, viewerKey, type ViewerSpec } from "../../shared/ui/paper_viewer";
 import { printPapers } from "../../shared/ui/paper";
-import type { App } from "../../shell/app";
+import { can, type App } from "../../shell/app";
 import { mockHref, type Opt, stuPick } from "./cond";
 import { calcOf, labelOf, M, qOf, type Sheet, shown, stuKey, toCalc, visible } from "./state";
-import { avgBar, fitPages, reportPages } from "./report_view";
+import { avgBar, avgNote, fitPages, reportPages } from "./report_view";
+import { qtip } from "../../shared/ui/qtip";
+import { nameLink } from "./results";
 import { pdfName, RP, saveImages, savePdf, whoOf, zipAll } from "./report_export";
 import "./report.css";
 
@@ -41,7 +43,20 @@ export function reportCond(app: App, s: Sheet): { extra: TemplateResult; label: 
   return { extra: stuPick(app, { all, list, cur: M.stu, id: "mk-rp-names", find: (hit) => openFor(app, s, hit.key, hit.center) }), label: "" };
 }
 /** 성적표 머리의 주 단추는 두지 않는다(내보내기 단추는 같은 무게로 본문 묶음에) */
-export const reportPrimary = (_app: App, _s: Sheet): TemplateResult | undefined => undefined;
+/** 머리 단추(짜임 글 Zj4Wq8Rt2Kp6Ym3 10 — 일괄 줄을 머리로): 주된 일 = [고른 학생 인쇄], 보조 = [일괄 PDF (ZIP)] [일괄 ZIP 이미지]. 응시자가 없으면 없음 */
+export function reportPrimary(_app: App, s: Sheet): TemplateResult | undefined {
+  if (!calcOf(s).N) return undefined;
+  const picked = people(s).list.filter((p) => L.pick.has(p.key));
+  return html`<button class="btn pri" title="체크한 학생 성적표를 한 번에 인쇄(학생마다 새 쪽)" ?disabled=${!picked.length || RP.busy} @click=${() => printKeys(s, picked.map((p) => p.i))}>고른 학생 인쇄${picked.length ? ` (${picked.length}명)` : ""}</button>`;
+}
+export function reportActions(app: App, s: Sheet): TemplateResult | typeof nothing {
+  const k = calcOf(s);
+  if (!k.N) return nothing;
+  const { list } = people(s), ex = toCalc(s), ids = list.map((p) => p.i);
+  return html`${RP.busy ? html`<span class="note" role="status">만드는 중…</span>` : nothing}
+    <button class="btn" title=${`고른 센터·학년 학생 ${list.length}명 PDF를 ZIP으로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "pdf")}>일괄 PDF (ZIP)</button>
+    <button class="btn" title=${`문자·카톡 전송용: 고른 센터·학년 학생 ${list.length}명마다 JPG 2장(1쪽·2쪽)을 ZIP으로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "img")}>일괄 ZIP 이미지</button>`;
+}
 
 /** 한 학생 성적표 2쪽(보기 창·인쇄 공용) */
 const pagesOf = (s: Sheet, i: number): TemplateResult => {
@@ -63,7 +78,7 @@ function viewerSpec(app: App, s: Sheet): ViewerSpec {
     pdf: (key) => { const p = at(key); return p ? savePdf(app, ex, k, s, p.i) : undefined; },
     more: (key) => html`<button class="btn" title="이 학생 성적표를 문자·카톡용 JPG 2장(1쪽·2쪽)으로 저장" ?disabled=${RP.busy}
       @click=${() => { const p = at(key); if (p) void saveImages(app, ex, k, s, p.i).then(redrawViewer); }}>이미지로 저장</button>`,
-    edit: () => { M.open = false; L.pushed = false; location.hash = mockHref(app, s.exam.id, "input"); }, // 점수는 [성적 입력]에서 고친다
+    edit: can(app, "scores_mock", "editor") ? () => { M.open = false; L.pushed = false; location.hash = mockHref(app, s.exam.id, "input"); } : undefined, // 점수는 [성적 입력]에서 고친다(열람은 단추 없음 — diag·class 리포트와 같게)
     moved: (key) => { M.stu = key; markQ("mock", qOf()); },
     onClose: (key, byUser) => {
       L.after = key;
@@ -89,16 +104,8 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
     else if (viewerKey()) closeViewer();
   });
   const cur = list.find((x) => x.key === M.stu) ?? list[0];
-  const ids = list.map((p) => p.i);
   const picked = list.filter((p) => L.pick.has(p.key));
-  const bar = html`<div class="mk-pbar no-print">
-      <span class="mk-grp" role="group" aria-label="일괄"><span class="note">일괄 (${list.length}명)</span>
-        <button class="btn" title="체크한 학생 성적표를 한 번에 인쇄(학생마다 새 쪽)" ?disabled=${!picked.length || RP.busy} @click=${() => printKeys(s, picked.map((p) => p.i))}>고른 학생 인쇄${picked.length ? ` (${picked.length}명)` : ""}</button>
-        <button class="btn" title="고른 센터·학년 학생 PDF를 ZIP으로" ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "pdf")}>일괄 PDF (ZIP)</button>
-        <button class="btn" title="문자·카톡 전송용: 고른 센터·학년 학생마다 JPG 2장(1쪽·2쪽)을 ZIP으로" ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "img")}>일괄 ZIP 이미지</button></span>
-      ${RP.busy ? html`<span class="note" role="status">만드는 중…</span>` : ""}
-    </div>`;
-  if (!cur) return html`<div class="content">${bar}<div class="card"><div class="empty">고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요.</div></div></div>`;
+  if (!cur) return html`<div class="content"><div class="card"><div class="empty">고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요.</div></div></div>`;
   const onPick = async (key: string, e: Event) => {
     const cb = e.target as HTMLInputElement;
     if (key === "default") { // 기본값으로 되돌리기
@@ -118,19 +125,19 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
   const allOn = list.length > 0 && picked.length === list.length;
   const toggle = (key: string, on: boolean) => { if (on) L.pick.add(key); else L.pick.delete(key); app.redraw(); };
   const conv = k.cols.conv;
-  // 표 위 안내는 390 에서 세 줄 이하로: 백분위 뜻(석차 ÷ 응시자 수)은 [사용 안내] › 모의고사 사용법 글 '종합성적·순위별 정리'에 있다
-  return html`<div class="content">${bar}
-    ${avgBar(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }, onPick)}
-    <p class="note no-print" style="margin:0 0 8px">석차·백분위·평균은 이 시험 응시자 전체(전 센터) 기준입니다. 이름을 누르면 성적표가 열립니다.</p>
+  // 표 위 안내는 고르기 줄의 [설명] 하나에. 백분위 뜻(석차 ÷ 응시자 수)은 [사용 안내] › 모의고사 사용법 글 '종합성적·순위별 정리'에 있다
+  return html`<div class="content">
+    <div class="mk-avgrow">${avgBar(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }, onPick)}${qtip(html`${[...avgNote(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }), "석차·백분위·평균은 이 시험 응시자 전체(전 센터) 기준입니다. 성적표 칸의 [보기]로 성적표를 엽니다."].map((t) => html`<span class="mk-note">${t}</span>`)}`)}</div>
     <div class="card"><div class="tbox"><table class="t mk-rp-list" aria-label="성적표 학생 목록">
       <thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const p of list) toggle(p.key, on); }}></th>
-        <th>학생</th><th>센터</th><th>학년</th><th class="num">환산 총점</th><th class="num">환산 백분위</th><th class="num">종합 점수</th></tr></thead>
+        <th>학생</th><th>센터</th><th>학년</th><th class="num">환산 총점</th><th class="num">환산 백분위</th><th class="num">종합 점수</th><th>성적표</th></tr></thead>
       <tbody>${list.map((p) => { const r = k.rows[p.i], on = L.pick.has(p.key);
         return html`<tr data-stu=${p.key} class=${p.key === cur.key ? "pick" : ""}>
           <td class="c"><input type="checkbox" aria-label=${`${labelOf(s.takers[p.i])} 고르기`} .checked=${on} @change=${(e: Event) => toggle(p.key, (e.target as HTMLInputElement).checked)}></td>
-          <td><button class="pv-open" @click=${() => openFor(app, s, p.key)}>${labelOf(s.takers[p.i])}</button></td>
+          <td>${nameLink(app, s.takers[p.i])}</td>
           <td>${s.takers[p.i].center}</td><td>${r.grade || "-"}</td>
-          <td class="num">${f1(conv.v[p.i])}</td><td class="num">${fp(conv.pct[p.i], "미응시")}</td><td class="num">${f1(k.cols.tot.v[p.i])}</td></tr>`; })}</tbody>
+          <td class="num">${f1(conv.v[p.i])}</td><td class="num">${fp(conv.pct[p.i], "미응시")}</td><td class="num">${f1(k.cols.tot.v[p.i])}</td>
+          <td><button class="lnk pv-open" aria-label=${`${labelOf(s.takers[p.i])} 성적표 보기`} @click=${() => openFor(app, s, p.key)}>보기</button></td></tr>`; })}</tbody>
     </table></div></div>
   </div>`;
 }

@@ -1,0 +1,141 @@
+// 온라인 진단 › 성적표 보기 창의 종이 아래(인쇄 안 됨): 평균 보이기 · 인쇄 모양 · 등록 학급 · 코멘트 고치기와 AI 로 만들기.
+//   평균 보이기(원본 setReportAvgMode 6393 '모두 · 전체만 · 학급만' + 최저학급 칸) · 인쇄 모양(원본 printReport 9572 의 가로/세로) · 문항별 정답표(원본 '문항별 상세 보기').
+//   등록 학급(원본 warnClassChange05 6315 · saveReportData 의 SAVE_STUDENT_CLASS): 고르면 그 학급 평균으로 바로 다시 그리고, 추천 학급과 다르면 먼저 묻는다.
+//     [등록 학급 저장] = 응시 기록의 학급을 바꿔 저장(diagAttemptSave — 편집 권한, 응시 기록 판(ver)으로 그사이 바뀜을 막음). 보기 권한은 비교만.
+//   코멘트: 칸마다 [저장](판으로 그사이 바뀜을 막음) · 종합·영역 칸마다 [AI 로 다시 만들기](원본 regenerateSectionComment 9941 · regenerateOverallComment 10091) ·
+//     [AI 로 모두 만들기](원본 regenerateAllComments 10121 — 영역 먼저, 종합은 그 영역 코멘트를 넣어). 만들기 전에 기준 학급을 묻고(원본 confirmAndSyncClass05 6334),
+//     AI 글은 빈 칸·AI 칸에만 바로 들어가고, 선생님이 쓴 칸·그사이 바뀐 칸에는 제안으로 보인다 — [이 글로 바꾸기](판 확인) · [제안 버리기].
+//     [바뀐 내역] = 서버에 남은 바뀌기 전 글들(diagCommentHistory, 0035). [이 글을 칸에 넣기] 뒤 [저장]을 눌러야 되돌린다(판 확인).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api } from "../../shared/core/api";
+import { SECTIONS } from "../../shared/core/diag_calc";
+import { ask } from "../../shared/ui/dialog";
+import { redrawViewer, reloadViewer } from "../../shared/ui/paper_viewer";
+import { grow } from "../../shared/ui/textbox";
+import { errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { type AvgMode, type Comment, commentOf, type Rep, V } from "./report_sheet";
+
+interface Sug { kind: string; section: string; body: string; why: "teacher" | "changed" }
+interface Hist { id: number; body: string; source: string; why: string; replaced_at: string }
+/** 보기 창 상태: 학생마다 고른 학급 · 받은 성적표 · 고치던 코멘트(열쇠 = 응시 id|kind|section) · AI 제안(아직 안 들어간 글) · 펼친 바뀐 내역 */
+export const R = { cls: new Map<string, string>(), cache: new Map<string, Rep>(), edit: new Map<string, string>(), sug: new Map<string, Sug>(), hist: new Map<string, Hist[] | null>(), busy: false };
+/** 학생을 옮기거나 창을 닫을 때 비움(제안은 서버에 없음 — 다시 만들면 됨) */
+export const clearBelow = (): void => { R.edit.clear(); R.sug.clear(); R.hist.clear(); };
+/** 등록 학급을 저장했을 때 목록 줄도 바꾸게(report.ts 가 넣음) */
+export const hooks = { classSaved: (_id: number, _cls: string, _ver: number): void => {} };
+
+/** 보기 창 아래에서 고치고 저장하지 않은 코멘트가 있는지 */
+export const commentDirty = (): boolean => [...R.edit].some(([k, v]) => {
+  const [id, kind, section] = k.split("|"), r = R.cache.get(id);
+  return v !== ((r && commentOf(r, kind, section)?.body) ?? "");
+});
+
+const MODES: { k: AvgMode; label: string }[] = [{ k: "all", label: "모두" }, { k: "overall", label: "전체만" }, { k: "class", label: "학급만" }];
+
+export function below(app: App, key: string): TemplateResult {
+  const r = R.cache.get(key);
+  if (!r) return html``;
+  const ed = can(app, "scores_diag", "editor"), a = r.attempt;
+  const picked = R.cls.get(key) ?? r.chosen;
+  const opts = [...new Set([...r.classes, a.class_name, r.chosen].filter(Boolean))];
+  const pick = async (v: string) => {
+    if (v && r.recommend && v !== r.recommend && !(await ask("학급 고르기", `추천 학급은 ‘${r.recommend}’입니다. ‘${v}’(으)로 고를까요?`, "고르기"))) { redrawViewer(); return; }
+    R.cls.set(key, v); reloadViewer();
+  };
+  const saveClass = async () => {
+    if (R.busy) return;
+    R.busy = true; redrawViewer();
+    try {
+      const x = await api<{ conflict?: boolean }>("diagAttemptSave", { id: a.id, ver: a.ver, values: { class_name: picked } });
+      if (x.conflict) toast("그사이 다른 분이 이 응시 기록을 고쳤습니다. 다시 불러온 뒤 고르세요.", "bad");
+      else { toast(`등록 학급을 ‘${picked || "없음"}’(으)로 저장했습니다.`, "ok"); hooks.classSaved(a.id, picked, a.ver + 1); }
+      R.cls.delete(key); reloadViewer();
+    } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; redrawViewer(); }
+  };
+  return html`<div class="dr-below" data-testid="diag-report-below">
+    <div class="diag-row"><span class="cf-l">평균 보이기</span>
+      <div class="seg" role="group" aria-label="평균 보이기">${MODES.map((m) => html`<button class=${V.mode === m.k ? "on" : ""} aria-pressed=${V.mode === m.k ? "true" : "false"}
+        @click=${() => { V.mode = m.k; reloadViewer(); }}>${m.label}</button>`)}</div>
+      <label class="diag-inline"><input type="checkbox" .checked=${live(V.lowest)} @change=${(e: Event) => { V.lowest = (e.target as HTMLInputElement).checked; reloadViewer(); }}>최저학급 평균과 비교</label></div>
+    <div class="diag-row"><span class="cf-l">인쇄 모양</span>
+      <div class="seg" role="group" aria-label="인쇄 방향">${[{ k: false, label: "세로" }, { k: true, label: "가로" }].map((o) => html`<button class=${V.land === o.k ? "on" : ""}
+        aria-pressed=${V.land === o.k ? "true" : "false"} @click=${() => { V.land = o.k; reloadViewer(); }}>${o.label}</button>`)}</div>
+      <label class="diag-inline"><input type="checkbox" data-testid="diag-report-qtable" .checked=${live(V.qtable)} @change=${(e: Event) => { V.qtable = (e.target as HTMLInputElement).checked; reloadViewer(); }}>문항별 정답표 넣기</label></div>
+    <div class="diag-row"><label class="diag-inline"><span class="cf-l">${ed ? "등록 학급" : "비교 학급"}</span>
+      <select class="sel" aria-label=${ed ? "등록 학급" : "비교 학급"} data-testid="diag-report-class" .value=${live(picked)} @change=${(e: Event) => void pick((e.target as HTMLSelectElement).value)}>
+        <option value="">(없음)</option>${opts.map((c) => html`<option value=${c} ?selected=${c === picked}>${c}${c === r.recommend ? " (추천)" : ""}</option>`)}</select></label>
+      <span class="note">지금 등록: ${a.class_name || "없음"}${r.recommend ? ` · 추천: ${r.recommend}` : ""}</span>
+      ${ed ? html`<button class="btn sm" data-testid="diag-report-class-save" ?disabled=${R.busy || picked === a.class_name} @click=${() => void saveClass()}>등록 학급 저장</button>` : nothing}</div>
+    ${ed ? comments(key, r) : nothing}
+  </div>`;
+}
+
+/** 바뀐 내역 펼치기·접기(펼칠 때마다 새로 받음) */
+async function toggleHist(kk: string, kind: string, section: string): Promise<void> {
+  if (R.hist.has(kk)) { R.hist.delete(kk); redrawViewer(); return; }
+  R.hist.set(kk, null); redrawViewer();
+  try { R.hist.set(kk, (await api<{ rows: Hist[] }>("diagCommentHistory", { attempt_id: Number(kk.split("|")[0]), kind, section })).rows); }
+  catch (e) { R.hist.delete(kk); toast(errMsg(e), "bad"); }
+  redrawViewer();
+}
+
+function comments(key: string, r: Rep): TemplateResult {
+  const kinds = [{ kind: "overall", section: "", label: "종합" }, ...SECTIONS.map((s) => ({ kind: "section", section: s, label: r.sections.find((x) => x.key === s)?.ko ?? s })), { kind: "note", section: "", label: "기타사항" }];
+  const k = (kind: string, section: string) => `${key}|${kind}|${section}`;
+  /** 칸 하나 저장(판 확인). sug = AI 제안을 그대로 넣기 */
+  const saveOne = async (kind: string, section: string, sug?: Sug) => {
+    if (R.busy) return;
+    const cur = commentOf(r, kind, section), kk = k(kind, section);
+    R.busy = true; redrawViewer();
+    try {
+      const x = await api<{ comments: Comment[]; conflict?: boolean }>("diagCommentSave", { attempt_id: Number(key), kind, section, body: sug ? sug.body : R.edit.get(kk) ?? "", ver: cur?.ver ?? 0, ...(sug ? { from_ai: true } : {}) });
+      r.comments = x.comments; R.hist.delete(kk);
+      if (x.conflict) toast("그사이 다른 분이 이 코멘트를 고쳤습니다. 새 글을 보고 다시 해 주세요.", "bad");
+      else { R.edit.delete(kk); if (sug) R.sug.delete(kk); toast(sug ? "AI 제안으로 바꿨습니다. 바꾸기 전 글은 [바뀐 내역]에 있습니다." : "저장했습니다.", "ok"); }
+      reloadViewer();
+    } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; redrawViewer(); }
+  };
+  /** only = "" 모두 · "overall" · 영역 이름 */
+  const ai = async (only: string) => {
+    if (R.busy) return;
+    const want = only ? [only === "overall" ? k("overall", "") : k("section", only)] : [k("overall", ""), ...SECTIONS.map((s) => k("section", s))];
+    const cls = R.cls.get(key) ?? r.chosen;
+    if (!(await ask("AI 코멘트 만들기", `${cls ? `‘${cls}’ 학급을 기준으로` : "비교 학급 없이"} 코멘트를 만듭니다. 빈 칸·AI 가 쓴 칸은 새 글로 바꾸고(바꾸기 전 글은 [바뀐 내역]에 남음), 선생님이 쓴 칸은 바꾸지 않고 제안으로 보여 줍니다. 만들까요?`, "만들기"))) return;
+    if (R.busy) return;
+    R.busy = true; redrawViewer();
+    try {
+      const x = await api<{ comments: Comment[]; warn?: string; suggest?: Sug[] }>("diagCommentAi", { attempt_id: Number(key), cls, ...(only ? { only } : {}) });
+      r.comments = x.comments;
+      for (const w of want) { R.sug.delete(w); R.hist.delete(w); }
+      const sg = x.suggest ?? [];
+      for (const g of sg) { const w = k(g.kind, g.section); R.sug.set(w, g); }
+      for (const w of want) if (!R.sug.has(w)) R.edit.delete(w); // 바로 들어간 칸만 고치던 글을 버림(제안 칸은 고치던 글 그대로)
+      if (x.warn) toast(x.warn, "bad"); // 일부만 읽었으면 못 만든 칸과 지시문 확인 까닭
+      else toast(sg.length ? `AI 코멘트를 만들었습니다. 선생님이 쓴 글이 있거나 그사이 바뀐 ${sg.length}칸은 제안으로 보여 줍니다.` : "AI 코멘트를 만들었습니다.", "ok");
+      reloadViewer();
+    } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; redrawViewer(); }
+  };
+  const noScore = r.attempt.total == null;
+  return html`<div class="diag-row diag-gap"><b>코멘트 고치기</b><div class="sp"></div>
+      <button class="btn" data-testid="diag-comment-ai" ?disabled=${R.busy || noScore} @click=${() => void ai("")}>AI 로 종합·영역 코멘트 모두 만들기</button></div>
+    ${kinds.map((c) => {
+      const kk = k(c.kind, c.section), cur = commentOf(r, c.kind, c.section), v = R.edit.get(kk) ?? cur?.body ?? "", dirty = R.edit.has(kk) && v !== (cur?.body ?? "");
+      const id = `${c.kind}${c.section ? `-${c.section}` : ""}`, sug = R.sug.get(kk), hist = R.hist.get(kk);
+      return html`<div class="dr-edit"><span class="cf-l">${c.label}${cur?.source === "ai" ? html` <span class="chip">AI</span>` : nothing}</span>
+        <textarea ${grow()} aria-label=${`${c.label} 코멘트`} data-testid=${`diag-comment-${id}`} maxlength="10000" .value=${live(v)}
+          @input=${(e: Event) => { R.edit.set(kk, (e.target as HTMLTextAreaElement).value); redrawViewer(); }}></textarea>
+        <div class="dr-acts"><button class="btn sm" ?disabled=${R.busy || !dirty} @click=${() => void saveOne(c.kind, c.section)}>저장</button>
+          ${c.kind !== "note" ? html`<button class="btn sm" data-testid=${`diag-comment-ai-${id}`} ?disabled=${R.busy || noScore} @click=${() => void ai(c.kind === "overall" ? "overall" : c.section)}>AI 로 다시 만들기</button>` : nothing}
+          <button class="btn sm" data-testid=${`diag-comment-hist-${id}`} aria-expanded=${R.hist.has(kk) ? "true" : "false"} @click=${() => void toggleHist(kk, c.kind, c.section)}>바뀐 내역</button></div>
+        ${sug ? html`<div class="dr-sug" role="status" data-testid=${`diag-comment-sug-${id}`}><b>AI 제안</b> <span class="note">${sug.why === "teacher" ? "선생님이 쓴 글이 있어 바로 바꾸지 않았습니다." : "AI 를 기다리는 사이 다른 분이 이 칸을 고쳐 바로 바꾸지 않았습니다."}</span>
+          <p>${sug.body}</p><div class="diag-row"><button class="btn sm pri" data-testid=${`diag-comment-take-${id}`} ?disabled=${R.busy} @click=${() => void saveOne(c.kind, c.section, sug)}>이 글로 바꾸기</button>
+          <button class="btn sm" ?disabled=${R.busy} @click=${() => { R.sug.delete(kk); redrawViewer(); }}>제안 버리기</button></div></div>` : nothing}
+        ${hist === undefined ? nothing : html`<div class="dr-hist" data-testid=${`diag-comment-hists-${id}`}>${hist === null ? html`<span class="note">불러오는 중…</span>` : hist.length ? hist.map((h) => html`<div class="dr-hrow">
+            <span class="note">${ymdhm(h.replaced_at)}까지 · ${h.source === "ai" ? "AI 글" : h.source === "legacy" ? "옮겨 온 글" : "선생님 글"}</span><p>${h.body}</p>
+            <button class="btn sm" ?disabled=${R.busy} @click=${() => { R.edit.set(kk, h.body); redrawViewer(); toast("칸에 넣었습니다. [저장]을 누르면 이 글로 되돌립니다.", "ok"); }}>이 글을 칸에 넣기</button></div>`)
+          : html`<span class="note">바뀐 내역이 없습니다.</span>`}</div>`}</div>`;
+    })}`;
+}

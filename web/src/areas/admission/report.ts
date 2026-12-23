@@ -5,15 +5,16 @@
 // 인쇄·PDF 는 학부모용만(원본과 같음). PDF 는 외부 도구 없이(shared/core/pdf.ts) 원본과 같은 규칙으로 자른다: A4 폭 184mm, 쪽 높이 271mm,
 //   상자(조언·카드·칸·문단 등) 경계에서 자르고 제목 바로 뒤에서는 자르지 않음, 3배 해상도, JPEG 92%.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { numText as nt } from "../../shared/core/numtext";
 import { api } from "../../shared/core/api";
-import { brandSettled, paperLogo } from "../../shared/core/brand";
+import { brandSettled } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { admHref } from "../../shared/core/route";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
 import { marginBoxes } from "../../shared/ui/paper";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { can, centersOf, wsName } from "../../shell/app";
+import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
 import { type Job, label, sch, type Stage, TERM_UP } from "./state";
@@ -21,12 +22,14 @@ import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
 import { swapTo } from "./bigview";
+import { dgHead, dgStu, noPicDeep } from "./dgframe";
 
 export type Mode = "parent" | "teacher" | "admin";
 const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "교사용", admin: "관리자용" };
 /** 원본 TERM_KO */
 const TERM_KO: Record<Stage, string> = { A: "1학년 2학기", B: "2학년 1학기", C: "2학년 2학기", ALL: "3학년 1학기" }; // ALL = 3-1까지(생기부 전체, 항목 116 고칠 것 3)
 const AREA_KO = ["학업역량", "진로적합성", "인성"];
+/** 남은 학기 최대 도달 숫자 아래 한 줄(원장님 12-22 17번): 더해지는 점수는 거의 개수로 세는 항목(활동 수 등)에서 나온다 — 셈은 옛 계산 그대로 */ const BEST_NOTE = "활동 개수를 늘렸을 때";
 /** 감점 주의 고정 문구(원본 penaltyLines — AI 문장이 아니라 화면에 박힌 글). 24번·30번 항목이 있을 때 */
 const PENALTY: [number, string][] = [
   [24, "무단(미인정) 결석·지각·조퇴가 생기지 않도록 출결을 관리하십시오."],
@@ -55,7 +58,7 @@ const R = { key: "", data: null as Resp | null, err: "", busy: "", stop: null as
 
 async function load(app: App, did: number, mode: Mode): Promise<void> {
   const key = `${did}/${mode}`;
-  try { const d = await api<Resp>("admReport", { diagnosis_id: did, mode }); if (R.key === key) { R.data = d; R.err = ""; } } catch (e) { if (R.key === key) R.err = errMsg(e); }
+  try { const d = noPicDeep(await api<Resp>("admReport", { diagnosis_id: did, mode })); if (R.key === key) { R.data = d; R.err = ""; } } catch (e) { if (R.key === key) R.err = errMsg(e); }
   app.redraw();
 }
 
@@ -123,7 +126,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   <div class="content"><div class="dg-wrap">
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
       ${a.has_file && a.record_file_id ? html`<button class="btn" @click=${() => openOriginal(a.record_file_id!)}>원본 생기부 PDF 열기</button>` : nothing}
-      ${a.has_advice && isAdmin ? html`<button class="btn" ?disabled=${!!R.busy} @click=${() => redo(app, a.id)}>${R.busy || "조언 다시 만들기"}</button>` : nothing}
+      ${a.has_advice && isAdmin ? html`<button class="btn" ?disabled=${!!R.busy} @click=${() => void redo(app, a.id)}>${R.busy || "조언 다시 만들기"}</button>` : nothing}
       ${par ? html`<button class="btn pri" id="pdfdl" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>
         <button class="btn" @click=${() => printIt(fname)}>인쇄</button>` : nothing}
     </div>
@@ -139,16 +142,14 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
   const fin = w.stage === "ALL";
   const FIN_GATE = { fail: "3학년 1학기까지 반영한 내신 기준으로는 서류 평가에서 불리한 상태입니다. 남은 학기가 없어 내신은 이대로 반영되니, 서류·면접 준비에 집중하세요.",
     warn: "3학년 1학기까지 반영한 내신에 B가 2개 있습니다. 남은 학기가 없어 내신은 이대로 반영됩니다.", pass: "3학년 1학기까지 반영한 내신 기준이 안정적입니다." } as const;
-  // 머리 로고(총괄 결정 2): 그 학생 센터의 출력물 로고 → 작업공간 출력물 로고 → 글자 상자(W 는 CSS 글 — 원본 글자 대조에 끼지 않게, 성적표와 같은 차례, shared/core/brand.ts paperLogo). 그림 설명은 DB 의 작업공간·센터 이름
-  const lg = paperLogo(app.ws, w.center_id), logoAlt = `${wsName(app)} ${w.center}`.trim();
-  const head3 = html`<div class="dg-rh"><div class="dg-rhc">생활기록부 진단 리포트</div>${lg ? html`<img class="dg-logo" src=${lg.url} alt=${logoAlt}>`
-    : html`<div class="dg-mark" role="img" aria-label=${logoAlt}></div>`}</div>`;
+  const head3 = dgHead(app, "생활기록부 진단 리포트", w.center_id, w.center); // 머리 로고 차례는 dgframe.ts(총괄 결정 2)
   const foot = html`<div class="dg-pf"><span>생활기록부 진단 · ${w.name}</span><span></span></div>`;
   const bar = (b: { name: string; cur: number; max: number; rem: number }, tot = false) => {
-    const c = Math.max(0, b.cur), p1 = c / b.max * 100, p2 = Math.min(b.rem, b.max - c) / b.max * 100;
-    return html`<div class=${`dg-ar${tot ? " tot" : ""}`}><div class="dg-arh"><b>${b.name}</b><span class="dg-arn"><em>${b.cur}</em> / ${b.max}점</span></div>
+    // 배점(max)이 없는 진단(점수 칸이 빈 옛 자료)은 0% — NaN 이 글·막대 폭에 나오지 않게(총괄 msg_6534f48c2746 1)
+    const c = Math.max(0, b.cur), p1 = b.max > 0 ? c / b.max * 100 : 0, p2 = b.max > 0 ? Math.max(0, Math.min(b.rem, b.max - c)) / b.max * 100 : 0;
+    return html`<div class=${`dg-ar${tot ? " tot" : ""}`}><div class="dg-arh"><b>${b.name}</b><span class="dg-arn"><em>${nt(b.cur)}</em> / ${nt(b.max)}점</span></div>
       <div class="dg-trk"><i class="a" style=${`width:${p1}%`}></i><i class="b" style=${`left:${p1}%;width:${p2}%`}></i></div>
-      <div class="dg-arf"><span>달성 ${Math.round(p1)}%</span><span>${fin ? "남은 학기 없음" : `남은 학기에 최대 +${b.rem}점`}</span><span>만점까지 ${b.max - c}점</span></div></div>`;
+      <div class="dg-arf"><span>달성 ${Math.round(p1)}%</span><span>${fin ? "남은 학기 없음" : `남은 학기에 최대 +${nt(b.rem)}점`}</span><span>만점까지 ${nt(b.max - c)}점</span></div></div>`;
   };
   const gateHtml = g ? html`<div class=${`dg-gate ${g.status}`}><b class="t">${g.status === "fail" ? "위기" : g.status === "warn" ? "주의 (B 2개)" : "현재 통과"}</b>
     <div>${fin ? FIN_GATE[g.status] : g.status === "fail" ? "내신 기준에서 위기 단계입니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
@@ -163,10 +164,10 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
     <circle class="best" cx="94" cy="94" r=${RR} fill="none" stroke-width="15" stroke-dasharray=${`${pb * C} ${C}`} stroke-linecap="round"/>
     <circle class="cur" cx="94" cy="94" r=${RR} fill="none" stroke-width="15" stroke-dasharray=${`${pc * C} ${C}`} stroke-linecap="round"/>
     <line class="tick" x1=${tx1} y1=${ty1} x2=${tx2} y2=${ty2} stroke-width="3" stroke-linecap="round"/></svg>
-    <div class="c"><span>현재 점수</span><b>${s.currentTotal}</b><span>/ 400점</span></div></div>`;
+    <div class="c"><span>현재 점수</span><b>${nt(s.currentTotal)}</b><span>/ 400점</span></div></div>`;
   const hero = html`<div class="dg-hero">${ring}<div class="dg-hs">
-      <div><span>목표 ${s.targetScore}점까지 <small>(3-1학기 생기부 기준)</small></span><b>${s.gapToTarget > 0 ? s.gapToTarget + "점 부족" : "달성"}</b></div>
-      <div><span>${fin ? "최종 반영 점수(남은 학기 없음)" : "남은 학기 최대 도달"}</span><b>${s.bestCaseTotal}점</b></div>
+      <div><span>목표 ${s.targetScore}점까지 <small>(3-1학기 생기부 기준)</small></span><b>${s.gapToTarget > 0 ? nt(s.gapToTarget) + "점 부족" : "달성"}</b></div>
+      <div><span>${fin ? "최종 반영 점수(남은 학기 없음)" : "남은 학기 최대 도달"}</span><b>${nt(s.bestCaseTotal)}점</b>${fin ? nothing : html`<small class="hs-note" data-testid="dg-best-note">${BEST_NOTE}</small>`}</div>
       <div><span>반영 학기</span><b class="sm">${TERM_KO[w.stage]}까지 반영</b></div>
       <div><span>최대 도달 시 지원 구간</span><b class="sm">${s.bestCaseBand}</b></div></div></div>
     <div class="dg-lg hero"><span><i class="k-cur"></i>현재 점수</span>${fin ? nothing : html`<span><i class="k-best"></i>남은 학기 최대 도달</span>`}<span><i class="k-tick"></i>목표 점수 위치</span></div>`;
@@ -185,7 +186,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
       <div class="ct">${i.no}. ${i.title}</div><div class="cv">${cv}</div><div class="mb"><i style=${`width:${pct}%`}></i></div></div>`;
   };
   const grp = (r.items ?? []).length ? [[1, 12, 0], [13, 18, 1], [19, 30, 2]].map(([lo, hi, ai]) => html`<div class="dg-grp"><div class="dg-sub"><b>영역 ${ai + 1} · ${AREA_KO[ai]}</b>
-      <span>${s.areaCurrent[ai]} / ${s.areaMax[ai]}점</span></div><div class="dg-cells">${r.items!.filter((x) => x.no >= lo && x.no <= hi).map(cell)}</div></div>`) : nothing;
+      <span>${nt(s.areaCurrent[ai])} / ${nt(s.areaMax[ai])}점</span></div><div class="dg-cells">${r.items!.filter((x) => x.no >= lo && x.no <= hi).map(cell)}</div></div>`) : nothing;
 
   const adv = r.advice;
   const adviceItems = adv ? html`
@@ -193,7 +194,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
     <div class="dg-sub"><b>우선 보완 항목별 방법</b><small>우선순위 순</small></div>
     ${adv.items.map((x) => html`<div class="dg-adv"><div class="dg-ar2"><b>${x.no != null ? `${x.no}. ` : ""}${x.title}</b>${x.right ? html`<span class="dg-w">${x.right}</span>` : nothing}</div><div>${x.advice}</div>
       ${x.examples.length ? html`<div class="dg-ex"><b>합격자 기록 사례</b><div class="dg-chips">${x.examples.map((e) => html`<span>${e}</span>`)}</div></div>` : nothing}</div>`)}`
-    : html`<p class="dg-muted">조언을 만들지 못했습니다. ${can(app, "admission", "admin") ? html`<button class="btn sm noprint" ?disabled=${!!R.busy} @click=${() => redo(app, w.did)}>다시 만들기</button>` : nothing}</p>`;
+    : html`<p class="dg-muted">조언을 만들지 못했습니다. ${can(app, "admission", "admin") ? html`<button class="btn sm noprint" ?disabled=${!!R.busy} @click=${() => void redo(app, w.did)}>다시 만들기</button>` : nothing}</p>`;
 
   // 실행 계획(새 형식 = 우선순위 목록 한 쪽, 옛 형식 = 학기 카드 쪽마다)
   const rm = r.roadmap, newRm = rm.kind === "new";
@@ -221,7 +222,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
 
   return html`
     ${page(html`
-      <div class="dg-stu"><h2>${w.name}</h2><div class="dg-meta"><span class="dg-pill none">${sch(w.school) || "학교 미입력"}</span><span class="dg-pill none">${w.center}</span><span class="dg-pill">반영 학기 ${TERM_UP[w.stage]}</span></div></div>
+      ${dgStu(w.name, [[sch(w.school) || "학교 미입력"], [w.center], [`반영 학기 ${TERM_UP[w.stage]}`, true]])}
       ${g ? html`<div class="dg-sec t0">① 내신(성취도) 관문 <small>※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</small></div>` : nothing}
       ${gateHtml}
       <div class="dg-sec">② 생기부 총점 <small>내신 관문 통과 후 평가</small></div>
@@ -254,7 +255,7 @@ async function openOriginal(fid: number): Promise<void> {
  *  사례는 [합격 사례] 탭(6-6)에서 추출해 저장한 것(admission.exemplars). exHref = 관리에게만 그 탭 주소 */
 async function xShow(no: number, title: string, exHref = ""): Promise<void> {
   let pool: string[];
-  try { pool = (await api<{ items: string[] }>("admExemplars", { no })).items; } catch (e) { toast(errMsg(e), "bad"); return; }
+  try { pool = noPicDeep((await api<{ items: string[] }>("admExemplars", { no })).items); } catch (e) { toast(errMsg(e), "bad"); return; }
   const pick = () => pool.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).slice(0, 7).map((x) => x[1]);
   let shown = pick();
   const name = `${no}. ${title} · 합격자 근거`;
@@ -308,7 +309,9 @@ function pdfCss(): string {
   }
   const cs = getComputedStyle(document.documentElement);
   const vars = [...new Set([...CSS.matchAll(/var\((--[\w-]+)\)/g)].map((x) => x[1]))].map((v) => `${v}:${cs.getPropertyValue(v).trim()}`).join(";");
-  return `.dg-pdf{${vars};color:var(--ink);font-size:14px;line-height:1.5;background:var(--panel)}${CSS.replace(/@media print\{[\s\S]*$/, "")}${extra}.dg-pdf .dg-page{border:0;border-radius:0;padding:0;margin:0}`;
+  // 글꼴은 화면 body 와 같게 적는다 — 그림 안에는 body 규칙이 없어 기본 글꼴로 그려지면 쪽을 자를 자리(화면에서 잰 높이)와 그림 속 줄 높이가 어긋나 줄이 쪽 사이에서 잘림(총괄 msg_13ddb8dc9814 3)
+  const font = getComputedStyle(document.body).fontFamily.replace(/[{}<]/g, "");
+  return `.dg-pdf{${vars};font-family:${font};color:var(--ink);font-size:14px;line-height:1.5;background:var(--panel);word-break:keep-all;overflow-wrap:break-word}${CSS.replace(/@media print\{[\s\S]*$/, "")}${extra}.dg-pdf .dg-page{border:0;border-radius:0;padding:0;margin:0}`;
 }
 
 async function pdfBytes(): Promise<Uint8Array> {
@@ -325,9 +328,9 @@ async function pdfBytes(): Promise<Uint8Array> {
     if (document.fonts?.ready) await document.fonts.ready;
     for (const src of document.querySelectorAll<HTMLElement>(".dg .dg-page")) {
       const box = document.createElement("div");
-      box.className = "dg-pdf";
-      box.style.cssText = `position:absolute;left:-10000px;top:0;width:${PW}px`;
+      box.className = "dg-pdf"; box.style.cssText = `position:absolute;left:-10000px;top:0;width:${PW}px`;
       box.appendChild(src.cloneNode(true));
+      for (const x of box.querySelectorAll(".noprint, .no-print")) x.remove(); // 화면 전용(조언 [다시 만들기] 등)은 그림 PDF 에서도 뺀다: body:has(.dg) 로 시작하는 인쇄 규칙은 pdfCss 로 옮겨지지 않아 단추가 찍혔다(인쇄물 점검 12-23)
       document.body.appendChild(box);
       try {
         const sec = box.firstElementChild as HTMLElement, base = sec.getBoundingClientRect().top, total = Math.ceil(sec.getBoundingClientRect().height);
@@ -340,7 +343,7 @@ async function pdfBytes(): Promise<Uint8Array> {
           let cand = -1;
           for (let i = 0; i < T.length; i++) if (T[i].t > y0 + 4 && T[i].t <= y0 + H) cand = i;
           let c = y0 + H;
-          if (cand >= 0) { let i = cand; while (i > 0 && T[i - 1].h && T[i - 1].t > y0 + 4) i--; c = T[i].t; }
+          if (cand >= 0) { let i = cand; while (i > 0 && T[i - 1].h && T[i - 1].t > y0 + 4) i--; c = Math.max(y0 + 5, T[i].t - 12); } // 덩어리 위 12px 에서 자름 — 큰 숫자 글자는 줄 상자 위로 삐져나와 덩어리 맨 위에서 자르면 윗부분이 앞 쪽에 남음(총괄 msg_13ddb8dc9814 3)
           cuts.push(c); y0 = c;
         }
         cuts.push(total);
@@ -367,11 +370,17 @@ async function pdfBytes(): Promise<Uint8Array> {
 
 /** 조언 다시 만들기(관리, 원본 reAdv2): 확인 → 작업 시작 → 3초마다 진행 확인 → 끝나면 진단 결과표를 새로 읽음 */
 async function redo(app: App, did: number): Promise<void> {
+  if (R.busy) return;
   if (!(await ask("조언 다시 만들기", "조언(보완 방법·실행 계획)만 새로 만듭니다. 점수는 바뀌지 않습니다.", "다시 만들기"))) return;
+  if (R.busy) return;
   const key = R.key;
+  // 보내기 전에 바쁨을 켠다(응답을 기다리는 동안 다시 누르면 같은 작업이 두 번 시작됨). 시작하지 못했으면 finally 에서 끈다
+  R.busy = "만드는 중… (몇 분 걸릴 수 있습니다)"; app.redraw();
+  let started = false;
   try {
     const { job_id } = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: did });
-    R.busy = "만드는 중… (몇 분 걸릴 수 있습니다)"; app.redraw();
+    if (R.key !== key) return; // 그사이 다른 결과표로 옮김(바쁨은 load 가 이미 비움)
+    started = true;
     R.stop = every(3000, async () => {
       if (R.key !== key) return false;
       const j = (await api<{ job: Job }>("admJobGet", { job_id })).job;
@@ -384,5 +393,7 @@ async function redo(app: App, did: number): Promise<void> {
       }
       return true;
     });
-  } catch (e) { R.busy = ""; toast(errMsg(e), "bad"); app.redraw(); }
+  } catch (e) { toast(errMsg(e), "bad"); } finally {
+    if (!started && R.key === key) { R.busy = ""; app.redraw(); }
+  }
 }

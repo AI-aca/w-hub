@@ -357,7 +357,7 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
     applySheetRes(r);
     E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok");
-    if (skipped) toast(`표 밖으로 넘친 ${skipped}칸(빈 줄 포함)은 넣지 않았습니다.`);
+    if (skipped) toast(`표 밖으로 넘친 ${skipped}칸(빈 줄 포함)은 넣지 않았습니다.`, "", { keep: true }); // 빠진 칸 수는 [닫기]까지 남김(다음 알림에 접히지 않게)
   } catch (err) {
     toast(errMsg(err), "bad");
     if (err instanceof ApiError && err.code === "cell_conflict") await openEditor(app, true);
@@ -367,6 +367,7 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
 export async function deletePaper(app: App): Promise<void> {
   if (!E.paper || E.busy) return;
   if (!(await ask("시험 삭제", "이 시험의 문항과 총평을 모두 삭제할까요?", "삭제"))) return;
+  if (E.busy) return; // 묻는 동안 다른 일이 시작됐으면 겹쳐 보내지 않는다
   E.busy = true; app.redraw();
   try {
     const r = await api<{ conflict?: boolean }>("anaDelete", { ...keyArgs(), base: E.ver, base_id: E.paper.id });

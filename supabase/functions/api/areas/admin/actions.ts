@@ -1,4 +1,5 @@
 // 관리(원장 전용): 계정·영역 권한·센터·학교·강사·기록
+import { ready0044, staffTitleCol } from "../../lib/class_homeroom.ts";
 import type { Tx } from "../../lib/db.ts";
 import { actionName, actionNames, log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -7,6 +8,7 @@ import { naesinReady } from "../../lib/naesin_rows.ts";
 import { email as cleanEmail, fail, sha256, str, strIn } from "../../lib/util.ts";
 import { boolOpt, centerStamp, escLike, optPosInt, posInt, schoolStamp, sortInt, staffStamp, stampOpt, strOpt, termsOpt, uuidIn, ymdOpt } from "../../lib/admin_check.ts";
 import { phoneIn } from "../../lib/contact.ts";
+import adminAreas from "./areas.ts"; // 영역 열기·닫기(handler.ts 는 이 묶음 하나로 받는다)
 
 type B = Record<string, unknown>;
 const STATUS = ["approved", "pending", "blocked"] as const;
@@ -39,6 +41,7 @@ const dup = (e: unknown, msg: string) => {
 };
 
 export default [
+  ...adminAreas,
   defineAction({
     name: "userList", who: "owner",
     run: async ({ tx }) => {
@@ -191,7 +194,7 @@ export default [
       const centers = await tx`select id::int as id, name, sort, active, kind from org.centers where workspace_id = ${ws} order by kind, sort, name`;
       const schools = await tx`select id::int as id, center_id::int as center_id, name, level, sort, active
                                from org.schools where workspace_id = ${ws} order by level, sort, name`;
-      const staff = await tx`select id, name, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
+      const staff = await tx`select id, name, ${staffTitleCol(tx, await ready0044(tx))}, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
       for (const c of centers) c.stamp = await centerStamp(c as never);
       for (const s of schools) s.stamp = await schoolStamp(s as never);
       for (const st of staff) st.stamp = await staffStamp(st as never);
@@ -292,7 +295,8 @@ export default [
       const rawName = strOpt(b.name, "강사 이름");
       const rawEm = strOpt(b.email, "이메일");
       const rawPhone = strOpt(b.phone, "연락처");
-      const rawMemo = strOpt(b.memo, "메모");
+      const rawMemo = strOpt(b.memo, "메모"), rawTitle = strOpt(b.title, "직함"); // 직함(0044, 항목 175)
+      const t44 = await ready0044(tx); // 0044 없는 DB 면 직함은 읽지도 쓰지도 않음
       const active = boolOpt(b.active, true, "사용 여부");
       const centerId = optPosInt(b.center_id, "센터 번호");
       const stamp = stampOpt(b.stamp);
@@ -305,7 +309,7 @@ export default [
       // core.users → org.staff 순으로 잠가(userDelete 와 동일 순서) 동시 중복 연결 직렬화·교착 방지
       const [userRow] = em ? await tx`select email from core.users where email = ${em} for update` : [];
       const [old] = id != null
-        ? await tx`select id, name, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where id = ${id} and workspace_id = ${ws} for update`
+        ? await tx`select id, name, ${staffTitleCol(tx, await ready0044(tx))}, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where id = ${id} and workspace_id = ${ws} for update`
         : [];
       const name = strIn(rawName, 40, "강사 이름은", old?.name);
       if (!name) fail("이름을 입력하세요.");
@@ -313,7 +317,7 @@ export default [
       const oldSubs: string[] = Array.isArray(old?.subjects) ? old.subjects : [];
       const subjects = (rawSubs as string[]).map((s) => strIn(s, 20, "과목 이름은", oldSubs.includes(s.trim()) ? s.trim() : null)).filter(Boolean);
       if (subjects.length > 10 && subjects.length > oldSubs.length) fail(`과목은 10개까지입니다(지금 ${subjects.length}개). 줄여서 다시 저장해 주세요.`);
-      const memo = strIn(rawMemo, 500, "메모는", old?.memo);
+      const memo = strIn(rawMemo, 500, "메모는", old?.memo), title = rawTitle === undefined ? String(old?.title ?? "") : strIn(rawTitle, 20, "직함은", old?.title); // 안 보내면 그대로(옛 화면)
       const phone = phoneIn(strIn(rawPhone, 30, "연락처는", old?.phone), old?.phone); // 원본 formatPhone(바뀐 때만, lib/contact.ts). 30자를 넘으면 자르지 않고 거절(검수 R-10)
       if (id != null && stamp !== undefined) {
         if (!old) fail("그사이 이 강사가 삭제되었습니다. 목록을 새로 불러와 주세요.", 409, "conflict");
@@ -332,12 +336,17 @@ export default [
       try {
         if (id != null) {
           const [r] = await tx`update org.staff set name = ${name}, email = ${em}, phone = ${phone}, subjects = ${subjects},
-                                 memo = ${memo}, active = ${active}, center_id = ${centerId}, updated_at = now()
+                                 memo = ${memo}, ${t44 ? tx`title = ${title},` : tx``} active = ${active}, center_id = ${centerId}, updated_at = now()
                                where id = ${id} and workspace_id = ${ws} returning id`;
           if (!r) fail("없는 강사입니다.", 404, "not_found");
         } else {
-          await tx`insert into org.staff (workspace_id, name, email, phone, subjects, memo, active, center_id)
-                   values (${ws}, ${name}, ${em}, ${phone}, ${subjects}, ${memo}, ${active}, ${centerId})`;
+          if (t44) {
+            await tx`insert into org.staff (workspace_id, name, email, phone, subjects, memo, title, active, center_id)
+                     values (${ws}, ${name}, ${em}, ${phone}, ${subjects}, ${memo}, ${title}, ${active}, ${centerId})`;
+          } else {
+            await tx`insert into org.staff (workspace_id, name, email, phone, subjects, memo, active, center_id)
+                     values (${ws}, ${name}, ${em}, ${phone}, ${subjects}, ${memo}, ${active}, ${centerId})`;
+          }
         }
       } catch (e) {
         // 0028: 한 계정은 한 강사에만(위에서 먼저 찾지만, 두 분이 같은 순간에 같은 계정을 연결하면 DB 가 막는다)

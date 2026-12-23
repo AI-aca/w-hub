@@ -4,7 +4,7 @@
 #   하는 일: 시험 DB 에 느린 질의 기록 켜기(200ms 넘는 것) → 시험 서버 켜기 → tests/e2e/click_audit.spec.ts 만 돌리기 → 표(md) 만들기 → 시험 서버 끄기·기록 설정 되돌리기.
 #   결과: test-results/click-audit/ (results.json · report.md · shots/ · 앞 실행은 results.prev.json — 보고서가 역할·자료마다 누른 곳 수를 맞댐). 끝 코드: 3 목록에 없는 서버 동작 · 4 닿지 못함(있어야 할 메뉴·왼쪽 줄이 다시 열어도 안 보임, 사진 shots/miss_*). 바꿀 수 있는 것: CLICK_AUDIT_SETS(empty,normal,many) · CLICK_AUDIT_DEEP(normal) ·
 #   CLICK_AUDIT_SERVER(many) · CLICK_AUDIT_ROLES(관리,입력,열람,원장 중 일부) · CLICK_AUDIT_WS(A 또는 B — 작업공간 하나만) · CLICK_AUDIT_OUT(결과 폴더) ·
-#   CLICK_AUDIT_MENUS(위 띠 메뉴 열쇠 일부만, 예: scores,daily) · CLICK_AUDIT_MAX_MENUS(앞에서 n개 메뉴만) ·
+#   CLICK_AUDIT_MENUS(위 띠 메뉴 열쇠 일부만, 예: scores,daily) · CLICK_AUDIT_W(화면 폭, 기본 1440 — 1707 · 390 도 받음) · CLICK_AUDIT_MAX_MENUS(앞에서 n개 메뉴만) ·
 #   CLICK_AUDIT_ONLY_RACE=1(빠른 두 번 '늦은 응답이 덮음' 시험만 — 늦춤·실패·새로 고침·저장 두 번은 건너뜀) · CLICK_AUDIT_LIMIT_MIN(시험 시간 한도, 기본 110분).
 #   CLICK_AUDIT_PART=이름: 나눠 돌리기 — 이 실행의 결과를 CLICK_AUDIT_OUT/parts/이름/ 에 두고, 끝나면 parts/ 아래 모든 결과를 합쳐
 #     CLICK_AUDIT_OUT/report.md 를 다시 만든다(사진은 CLICK_AUDIT_OUT/shots/ 로 모음). 한 번에 역할 하나씩 돌려 한 명령이 2시간을 넘지 않게 한다. 예:

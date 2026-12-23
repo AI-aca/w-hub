@@ -9,7 +9,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
-import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
@@ -55,7 +55,7 @@ export function answerBox(app: App, k: IqKind, title: string, answer: string): T
   return html`${box}${note}
     ${html`<div class="ps-row iq-pick">${sel ? html`<span class="ps-q">“${cut(sel.quote, 30)}”</span>
         <button class="btn sm" @click=${() => edit(app, k, title, null)}>색·메모 달기</button>`
-      : html`<span class="note">학생 답에서 문장을 끌어 고르면 색·메모를 달 수 있습니다. 칠한 곳을 누르면 메모가 뜹니다.</span>`}</div>`}`;
+      : html`<span class="note">문장을 끌어 고르면 색·메모</span>`}</div>`}`;
 }
 
 /** 왼쪽 '첨삭 메모 n' 상자(질문 목록 아래). 쓰기 권한이 없으면 수정·삭제 없이 보기만, 첨삭이 없으면 상자도 없음(원본 학생 보기와 같게) */
@@ -63,15 +63,14 @@ export function notesCard(app: App, k: IqKind, title: string, answer: string): T
   const list = annotsOf(k, title), ed = canAnnot(app), L = layoutAnnots(answer, list);
   if (!ed && !list.length) return nothing;
   return html`<div class="card iq-notes" aria-label="첨삭 메모"><div class="ch"><h3>첨삭 메모 ${list.length}</h3></div><div class="cb">
-    <p class="note" style="margin:0 0 4px">${ed ? "학생 답에서 문장을 끌어 고른 뒤 [색·메모 달기]를 누르세요. 학생 답은 바뀌지 않습니다." : "학생 답에 단 색과 메모입니다."}</p>
     ${L.ordered.length ? html`<ol class="ps-alist">${L.ordered.map((x) => html`<li>
       <span class=${`ps-no ${x.a.color}`} aria-label=${COLOR_KO[x.a.color]}>${x.no}</span>
-      ${x.s >= 0 && !x.overlap ? html`<button class="iq-qbtn ps-q" title="답 칸에서 이 문장 고르기" @click=${() => annotGoTo(document.querySelector(".iq-detail") ?? document, x)}>${cut(x.a.quote, 120)}</button>`
+      ${x.s >= 0 && !x.overlap ? html`<button class="iq-qbtn ps-q qline" title="답 칸에서 이 문장 고르기" @click=${() => annotGoTo(document.querySelector(".iq-detail") ?? document, x)}>${cut(x.a.quote, 120)}</button>`
         : html`<span class="ps-q">${cut(x.a.quote, 120)}</span>`}
       ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
       <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div>
       ${ed ? html`<div class="iq-abtn"><button class="btn sm" @click=${() => edit(app, k, title, x.a)}>수정</button>
-        <button class="btn sm" @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}</li>`)}</ol>`
+        <button class="btn sm" ?disabled=${DEL.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}</li>`)}</ol>`
       : html`<div class="empty">이 질문에는 아직 첨삭이 없습니다.</div>`}
   </div></div>`;
 }
@@ -111,15 +110,19 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
   };
 }
 
+/** 첨삭 삭제: 응답·다시 읽기 동안 다시 누르지 못하게(?disabled=${DEL.busy}) */
+const DEL = busyFlag();
 async function del(app: App, a: IqAnnot): Promise<void> {
-  if (!(await ask("첨삭 삭제", "이 첨삭(색·메모)을 삭제할까요? 학생 답은 바뀌지 않습니다.", "삭제"))) return;
-  const tid = Q.tid;
-  A.tid = tid; A.st = "saving"; A.msg = ""; A.retry = null; app.redraw();
-  try {
-    await api("admIqAnnotDelete", { track_id: tid, id: a.id, ver: a.ver });
-    A.st = "saved"; toast("첨삭을 삭제했습니다.", "ok");
-  } catch (e) {
-    A.st = "failed"; A.msg = errMsg(e); toast(A.msg, "bad");
-  }
-  if (Q.tid === tid) await load(app, tid);
+  if (DEL.busy || !(await ask("첨삭 삭제", "이 첨삭(색·메모)을 삭제할까요? 학생 답은 바뀌지 않습니다.", "삭제"))) return;
+  await DEL.run(() => app.redraw(), async () => {
+    const tid = Q.tid;
+    A.tid = tid; A.st = "saving"; A.msg = ""; A.retry = null; app.redraw();
+    try {
+      await api("admIqAnnotDelete", { track_id: tid, id: a.id, ver: a.ver });
+      A.st = "saved"; toast("첨삭을 삭제했습니다.", "ok");
+    } catch (e) {
+      A.st = "failed"; A.msg = errMsg(e); toast(A.msg, "bad");
+    }
+    if (Q.tid === tid) await load(app, tid);
+  });
 }

@@ -87,6 +87,7 @@ export default [
 
   defineAction({
     // 만들기(원본 [생성], 관리자만). req = 화면이 누를 때마다 만든 요청 번호(같은 요청이 두 번 와도 작업 하나). redo = '되돌릴 수 없음' 확인을 거친 다시 만들기
+    //   owner = 원장 — 학생 답이 있는 묶음을 다시 만들 수 있는 유일한 권한(lib startIq, 총괄 msg_fea2cdb2e323)
     //   basis = 생기부 기반 기준('gifted' 영재학교용 · '' 과학고용, 작업공간 A 만 — 없으면 묶음이 하나뿐이면 그것, 아니면 지원학교로)
     name: "admIqAi", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
@@ -94,7 +95,7 @@ export default [
       await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       const kind = kindOf(b.kind);
       if (kind === "ps") blockUndecided(c, "iq_ps"); // 외고 지원학교 미정: 자소서 기반 예상질문 막음(생기부 기반은 됨, 54번 3-3)
-      return await startIq(tx, c, me.email, { kind, basis: await basisOf(tx, c, kind, b.basis, true), req: str(b.req, 64), redo: b.redo === true });
+      return await startIq(tx, c, me.email, { kind, basis: await basisOf(tx, c, kind, b.basis, true), req: str(b.req, 64), redo: b.redo === true, owner: access!.role === "owner" });
     },
     after: (s) => {
       const st = s as IqStart;
@@ -116,12 +117,13 @@ export default [
 
   defineAction({
     // 전체 초기화(원본 '○○ 예상질문 전체 초기화', 관리자만): 그 종류 질문 + 그 질문들에 쓴 학생 답을 지움. 화면이 지울 개수를 보여 주고 확인한 뒤에만 부른다
+    //   학생 답이 있는 묶음은 원장만(owner — 다시 만들기와 같은 규칙, lib resetIq)
     name: "admIqReset", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id, true);
       await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       const kind = kindOf(b.kind);
-      return { ok: true, deleted: await resetIq(tx, c, me.email, kind, await basisOf(tx, c, kind, b.basis, true)) };
+      return { ok: true, deleted: await resetIq(tx, c, me.email, kind, await basisOf(tx, c, kind, b.basis, true), access!.role === "owner") };
     },
   }),
   ...annots,

@@ -1,7 +1,7 @@
 // 입시(영역 admission) › 생기부 진단 — 화면 상태와 서버 응답 모양. 6-3.
 // 계산(채점·관문·구간)은 모두 서버가 하고, 화면은 받은 값만 그린다(학생 목록 통계·필터·정렬은 받은 줄을 세고 거르기만).
 import { api } from "../../shared/core/api";
-import { errMsg, toast } from "../../shared/ui/ui";
+import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { stillHere } from "../../shared/core/sturoute";
 import type { App } from "../../shell/app";
@@ -20,6 +20,8 @@ export interface Last { id: number; stage: Stage; total: number | null; gate: Ga
 export interface Row {
   track_id: number; student_id: string; name: string; name_no: number; center_id: number | null; school_name: string;
   school_year: number; track_status: "active" | "done"; student_status: string; files: number; last: Last | null;
+  /** 작업공간 B: [진단하기]가 고를 파일의 바꾼 글자가 진단 최소(100자)보다 짧음 — 단추 대신 까닭 */
+  short_text?: boolean;
   /** 끝나지 않은 작업: running = 진단 중, queued = 다음 단계 대기(창이 닫혀 쉬는 중 — 학생 화면을 열면 이어짐) */
   job: "queued" | "running" | null;
   /** 과학고 쪽 입시 칸(6-8): ver = 입시 칸 번호(처음 = 0), track_ver = 등록 줄 번호. 합불 '' = 아직 안 정함(화면은 '대기')
@@ -41,7 +43,8 @@ export interface Reg { id: number; school_year: number; status: "active" | "done
 /** 생기부 AI 작업 판정(서버 recordReady): parse = 글자로 바꾸기(올리기 포함) · diag = 글자가 있는 파일의 진단(B: 자동 채점). 옛 서버는 없음 */
 export interface RecordReady { parse: AiBlock | null; diag: AiBlock | null }
 export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[]; ready?: RecordReady }
-export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number }
+export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number;
+  /** 작업공간 B: 바꾼 글자가 진단 최소(100자)보다 짧음 — [진단] 대신 까닭(서버 막이는 그대로) */ short_text?: boolean }
 export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string }
 export interface StudentResp {
   student: { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string };
@@ -59,17 +62,22 @@ export interface Diag {
 export const L = {
   /** seq = 요청 번호(늦게 온 앞 요청 — 다른 작업공간·끝낸 학생 보기 전 — 응답은 버림, 검수 Es150 과 같은 꼴) */
   ws: "", data: null as ListResp | null, loading: false, err: "", withDone: false, seq: 0,
-  year: "", center: "", q: "", gate: "", stage: "", tbl: { sort: "", desc: false } as TableState,
+  /** sum = 목록 조건 줄의 고른 값 한 줄(cond 가 그릴 때 적음 — 학생 화면 왼쪽 명단 위 한 줄) */
+  sum: "", year: "", center: "", q: "", gate: "", stage: "", tbl: { sort: "", desc: false } as TableState,
   /** 6-8: 지원학교 거르기('' = 전체, '-' = 미정) · 표 보기(diag = 생기부 진단, sci = 합격·링크 — 원본 과학고 대시보드 칸, essay = 자소서 6-9, iq = 예상질문 6-10) */
   school: "", view: "diag" as "diag" | "sci" | "essay" | "iq",
   /** 합격·링크 보기의 학교 구분(영재학교 | 과학고): 같은 자리의 지원학교·1차·2차·최종이 이 구분의 것으로 바뀐다(칸을 여섯 개 늘어놓지 않음, 원장님 12-08) */
   kind: "sci" as "gifted" | "sci",
+  /** 학교 구분 탭을 정했는지(처음 열 때 한 번 저절로 · 사람이 고름). 처음은 영재학교 탭(영재학교 학생이 없으면 과학고 — 원장님 12-22 11번, scilist.ts autoSciKind) */
+  kindSet: false,
   /** 작업공간 B 학급 거르기('' = 전체, '-' = 미정, 'A반' …) */
   cls: "",
   /** 작업공간 A 구분 거르기(생기부 목록 조건 줄, 0025 · 항목 116): '' = 전체 · manage = 입시 관리 · record = 생기부 분석만 */
   work: "" as "" | "manage" | "record",
   /** 항목 117 목록 틀: chip = 켜진 빠른 거름 칩('' = 전체, 주소 ?f=) · more = '거름 더 보기' 펼침 · v = 목록 위 큰 창 주소 값(?v=, bigview.ts) */
   chip: "", more: false, v: "",
+  /** 학생 한 명만(주소 ?s=학생 번호): 학생 화면 '지원·합격에서 넣기'·홈 할 일 '최종 합불 미입력 › 입력'이 그 학생 줄만 보이는 합격·링크 목록으로 연다(찾기 시험 A35) */
+  sid: "",
 };
 export const D = {
   id: "", data: null as StudentResp | null, err: "", diag: 0, diagData: null as Diag | null, diagErr: "",
@@ -118,7 +126,7 @@ export async function loadDiag(app: App, id: number): Promise<void> {
   try {
     const g = (await api<{ diagnosis: Diag }>("admDiagGet", { diagnosis_id: id })).diagnosis;
     if (D.diag === id) D.diagData = g;
-  } catch (e) { if (D.diag !== id) return; D.diagErr = errMsg(e); toast(D.diagErr, "bad"); }
+  } catch (e) { if (D.diag !== id) return; D.diagErr = errMsg(e); } // 알림은 띄우지 않음 — 결과 요약 자리에 같은 글 + [다시 시도](summary.ts failHere)가 보임(같은 정보 두 번, 총괄 msg_fba9a594d95d)
   app.redraw();
 }
 

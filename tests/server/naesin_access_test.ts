@@ -1,4 +1,4 @@
-// 내신·기출 분석 서버 동작 전부(47개) × 계정 표 — 화면을 거치지 않고 직접 부른다(품질 기준 C1·C2).
+// 내신·기출 분석 서버 동작 전부(62개 — 시험지로 AI 분석 15개 포함) × 계정 표 — 화면을 거치지 않고 직접 부른다(품질 기준 C1·C2).
 //   (가) 승인 대기: 승인된 뒤 받은 세션을 쥔 채 계정만 대기로 바뀐 사람 → 모든 동작 401
 //   (나) 권한 없는 선생님: 같은 작업공간에 학생 명부 열람만 있음 → 403 / (나-2) 열람만 있는 선생님은 입력·관리 동작이 403
 //   (다) 다른 센터 선생님: 두 영역 관리 + 학생 명부 입력 권한이지만 센터 범위가 다른 센터 → 이 센터 자료는 읽기·쓰기 모두 403/404
@@ -13,6 +13,7 @@ import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { serveHomepage } from "./fake_homepage.ts";
+import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
 
 import { testPort } from "../local/ports.mjs";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8094);
@@ -29,6 +30,15 @@ const HP_SECRET = "access-test-homepage-secret-0123456789abcdef";
 const homepage = serveHomepage(testPort("WHUB_TEST_HOMEPAGE_PORT", 8093), HP_SECRET);
 Deno.env.set("WHUB_HOMEPAGE_INGEST_URL", homepage.url);
 Deno.env.set("WHUB_HOMEPAGE_INGEST_SECRET", HP_SECRET);
+// 시험지로 AI 분석(항목 150): 가짜 저장소(올릴·보기 주소) + 가짜 AI(밖으로 나가지 않음 — 모든 AI 호출에 빈 결과 {"fixes":[]}.
+//   준비에서 AI 키를 넣으므로 존칭·오타 검사(anaSpell)도 이 빈 결과로 200. 시험지 분석 작업은 뒤에서 돌다 모양이 달라 실패로 끝나도 이 시험과 무관)
+const store = serveStorage(testPort("WHUB_TEST_STORE_PORT", 8095));
+Deno.env.set("SUPABASE_URL", store.url);
+Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
+const realFetch = globalThis.fetch;
+globalThis.fetch = ((u: string | URL | Request, init?: RequestInit) => String(u instanceof Request ? u.url : u).startsWith("https://generativelanguage.googleapis.com/")
+  ? Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"fixes":[]}' }] } }] }), { headers: { "content-type": "application/json" } }))
+  : realFetch(u, init)) as typeof fetch;
 const { handle } = await import("../../supabase/functions/api/handler.ts");
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
@@ -104,7 +114,35 @@ const SPECS: Spec[] = [
   { name: "anaCodesSave", need: "admin", scope: "ws", body: () => ({ kind: "form", subject: "수학", level: "중", names: ["통제코드"] }), ctl: "owner" }, // 선택 목록은 작업공간 공통이라 센터 한정 관리자는 못 고침(검수 L-3) → 대조는 원장
   { name: "anaImport", need: "admin", scope: "center", body: () => ({ center_id: C.A, subject: "수학", groups: [{ school: "접근소라중", year: Y, grade: 2, semester: 2, term: "중간", questions: [{ no: "1", form: "객관식" }] }] }) },
   { name: "anaDelete", need: "admin", scope: "center", body: async () => ({ ...key(), base: (await sheetNow()).paper.ver }) },
+  // 시험지로 AI 분석(항목 150): 상태마다 미리 만든 가상 분석(준비의 aiRun)으로 부른다
+  { name: "anaAiReady", need: "viewer", scope: "none", body: () => ({}) },
+  { name: "anaAiCheck", need: "editor", scope: "center", body: () => key({ grade: 3, semester: 2, period: "기말" }) },
+  { name: "anaAiFigures", need: "viewer", scope: "center", body: () => key() },
+  { name: "anaAiStart", need: "editor", scope: "center", body: () => ({ ...key({ grade: 3, semester: 2, period: "기말" }), files: [{ kind: "pdf", size: 10 }], pages: [{ file: 1 }], client_key: "access-start-0001" }) },
+  { name: "anaAiUploaded", need: "editor", scope: "center", body: () => ({ run_id: S.runUp }) },
+  { name: "anaAiGet", need: "viewer", scope: "center", body: () => ({ run_id: S.runReview }) },
+  { name: "anaAiImage", need: "viewer", scope: "center", body: () => ({ run_id: S.runReview, page_key: "f1p1", which: "image" }) },
+  { name: "anaAiRotate", need: "editor", scope: "center", body: () => ({ run_id: S.runRotate, step: "sign" }) },
+  { name: "anaAiMeta", need: "editor", scope: "center", body: () => ({ run_id: S.runMeta, choice: "sheet" }) },
+  { name: "anaAiRedo", need: "editor", scope: "center", body: () => ({ run_id: S.runRedo, what: "orient" }) },
+  { name: "anaAiCancel", need: "editor", scope: "center", body: () => ({ run_id: S.runCancel }) },
+  { name: "anaAiDraft", need: "editor", scope: "center", body: async () => ({ run_id: S.runReview, draft_ver: await draftVer(S.runReview), questions: [{ no: "1", content: "통제 초안" }], comment: "", author: "" }) },
+  // 원문 고치기는 창을 연 때의 고친 때(base)를 보낸다(검수 Rv286 ③) — 지금 값
+  { name: "anaAiPageEdit", need: "editor", scope: "center", body: async () => ({ run_id: S.runReview, page_key: "f1p1", transcript: { note: "통제 원문" },
+    base: (await sql`select coalesce(edited_at::text, '') as ea from exam_analysis.ai_pages where run_id = ${S.runReview} and page_key = 'f1p1'`)[0].ea }) },
+  { name: "anaAiPageEdits", need: "viewer", scope: "center", body: () => ({ run_id: S.runReview, page_key: "f1p1" }) },
+  { name: "anaAiHwpx", need: "viewer", scope: "center", body: () => ({ run_id: S.runReview }) },
+  // AI 대상 과목·단원 설명(0037)은 작업공간 공통이라 센터 한정 관리자는 못 고침 → 대조는 원장
+  { name: "anaAiSubjectsSave", need: "admin", scope: "ws", body: () => ({ subjects: ["수학", "과학"] }), ctl: "owner" },
+  { name: "anaUnitNotes", need: "viewer", scope: "none", body: () => ({ subject: "수학", level: "중" }) },
+  // 단원은 두 작업공간 선택 목록에 준비에서 넣어 둠(다른 작업공간 관리자가 자기 작업공간에 저장하는 열린 호출도 같은 단원 이름)
+  { name: "anaUnitNoteSave", need: "admin", scope: "ws", ctl: "owner", body: () => ({ subject: "수학", level: "중", name: "[중2] 통제 단원", note: "통제 설명" }) },
+  { name: "anaAiConfirm", need: "editor", scope: "center", body: async () => ({ run_id: S.runConfirm, draft_ver: await draftVer(S.runConfirm) }) },
+  { name: "anaAiPrompts", need: "admin", scope: "ws", body: () => ({}) },
+  // 지시문은 작업공간 공통이라 센터 한정 관리자는 못 고침 → 대조는 원장. base 0 = 처음 넣는 지시문(작업공간 A 에는 이 키가 없음)
+  { name: "anaAiPromptSave", need: "admin", scope: "ws", body: () => ({ key: "analyze_english", content: "통제 지시문", base: 0 }), ctl: "owner" },
 ];
+const draftVer = async (id: number) => (await sql`select draft_ver from exam_analysis.ai_runs where id = ${id}`)[0].draft_ver as number;
 const rowNow = async () => (ok200(await W("owner", "naesinExamGet", { id: S.exam })).rows as J[]).find((r) => r.id === S.row)!;
 const sheetNow = async () => ok200(await W("owner", "anaSheet", key()));
 const qNow = async (id: number) => ((await sheetNow()).questions as J[]).find((q) => q.id === id)!;
@@ -115,7 +153,7 @@ const COLS: Col[] = [
   { id: "pend", label: "(가) 승인 대기", who: "pend", ws: "weiz", deny: () => true },
   { id: "noperm", label: "(나) 권한 없음", who: "noperm", ws: "weiz", deny: () => true },
   { id: "vw", label: "(나-2) 열람만", who: "vw", ws: "weiz", deny: (s) => s.need !== "viewer" },
-  { id: "oc", label: "(다) 다른 센터", who: "oc", ws: "weiz", deny: (s) => s.scope === "center" || s.name === "anaCodesSave" },
+  { id: "oc", label: "(다) 다른 센터", who: "oc", ws: "weiz", deny: (s) => s.scope === "center" || s.name === "anaCodesSave" || s.name === "anaAiPromptSave" || s.name === "anaAiSubjectsSave" || s.name === "anaUnitNoteSave" },
   { id: "owA", label: "(라) 다른 작업공간→이 작업공간", who: "ow", ws: "weiz", deny: () => true },
   { id: "owB", label: "(라) 다른 작업공간→자기 작업공간+이 센터 번호", who: "ow", ws: "yonsei", deny: (s) => s.scope === "center" },
   { id: "ctl", label: "대조: 이 센터 관리자", who: "ctl", ws: "weiz", deny: () => false },
@@ -135,6 +173,36 @@ async function snapshot(): Promise<string> {
     out.push(`${s}.${t}=${h}`);
   }
   return out.join("\n");
+}
+
+/** 시험지로 AI 분석 대조용 가상 분석(상태마다 하나, 열쇠는 서로 다르게): 검수(초안·원문·쪽 그림)·확정·회전·미스매칭(학년도)·취소·다시(방향)·올림 확인 */
+async function aiRuns() {
+  await sql`insert into core.settings (key, value) values ('gemini_key', '"access-test-key"'::jsonb), ('gemini_model', '"access-test-model"'::jsonb)
+    on conflict (key) do update set value = excluded.value`;
+  for (const k of ["common", "orient", "read", "analyze_basic", "summary"]) {
+    await sql`insert into ai.prompts (workspace_id, area, key, version, content, created_by) values ('weiz', 'exam_analysis', ${k}, 1, '가상 지시문', 'owner@test.kr')`;
+  }
+  const draft = { questions: [{ no: "1", form: "", source: "", qtype: "", unit: "", difficulty: "", variant: "", content: "통제 문항", note: "" }], comment: "", author: "" };
+  const all = ["school", "year", "grade", "semester", "period", "subject"];
+  const meta = { mismatch: true, blocked: false, unknown: [], fields: Object.fromEntries(all.map((f) => [f, f === "year" ? { state: "mismatch", cur: Y, sheet: Y + 1, text: "" } : { state: "match", cur: "", sheet: null, text: "" }])) };
+  const mk = async (grade: number, semester: number, period: string, status: string, o: { draft?: boolean; meta?: boolean; page?: string } = {}) => {
+    const [r] = await sql`insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, status, draft, draft_ver, meta_check, created_by)
+      values ('weiz', ${S.school}, ${Y}, '수학', ${grade}, ${semester}, ${period}, '{}'::jsonb, ${status}, ${o.draft ? sql.json(draft) : null}, ${o.draft ? 1 : 0},
+              ${o.meta ? sql.json(meta) : null}, 'owner@test.kr') returning id::int as id`;
+    const src = `weiz/${r.id}/src/1.pdf`, th = `weiz/${r.id}/page/1_t.jpg`, im = `weiz/${r.id}/page/1.jpg`;
+    const [f] = await sql`insert into exam_analysis.ai_files (run_id, seq, kind, storage_bucket, storage_path) values (${r.id}, 1, 'pdf', 'exam-papers', ${src}) returning id`;
+    await sql`insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, status) values (${r.id}, ${f.id}, 1, 'f1p1', ${th}, ${im}, ${o.page ?? "pending"})`;
+    store.files.set(`exam-papers/${src}`, new TextEncoder().encode("%PDF-1.4 가상"));
+    for (const p of [th, im]) store.files.set(`exam-papers/${p}`, new Uint8Array([0xff, 0xd8, 0xff, 0x00]));
+    return r.id as number;
+  };
+  S.runReview = await mk(1, 1, "중간", "review", { draft: true, page: "read" });
+  S.runConfirm = await mk(1, 1, "기말", "review", { draft: true, page: "read" });
+  S.runRotate = await mk(1, 2, "중간", "rotate", { page: "oriented" });
+  S.runMeta = await mk(1, 2, "기말", "meta", { meta: true, page: "read" });
+  S.runCancel = await mk(3, 1, "중간", "review", { draft: true, page: "read" });
+  S.runRedo = await mk(3, 1, "기말", "orienting");
+  S.runUp = await mk(3, 2, "중간", "uploading");
 }
 
 Deno.test({ name: "준비: 두 영역 켜기·계정 7종·이 센터의 가상 자료(학교·학생·내신 시험·줄·바뀐 내역·기출 시험·문항·선택 목록)", ...opts, fn: async () => {
@@ -175,11 +243,13 @@ Deno.test({ name: "준비: 두 영역 켜기·계정 7종·이 센터의 가상 
   S.paper = sh.paper.id; S.q = sh.questions[0].id;
   ok200(await W("owner", "anaCell", { id: S.paper, q_id: S.q, field: "note", value: "접근표노트", from: "" }));
   ok200(await W("owner", "anaCodesSave", { kind: "form", subject: "수학", level: "중", names: ["접근표코드"] }));
+  for (const w of ["weiz", "yonsei"]) await sql`insert into exam_analysis.codes (workspace_id, kind, subject, level, name, sort) values (${w}, 'unit', '수학', '중', '[중2] 통제 단원', 99)`;
   Deno.env.set("WHUB_HOMEPAGE_CENTER_MAP", JSON.stringify({ [String(C.A)]: "songdo" }));
   // 우수자 명단 보내기 대조용: 1학기 기말에 90점 이상 한 줄(다른 동작이 쓰지 않는 시험)
   S.examHon = ok200(await W("owner", "naesinExamEnsure", { center_id: C.A, school_year: Y, semester: 1, period: "기말", subject: "수학" })).id;
   ok200(await W("owner", "naesinRowAdd", { id: S.examHon, school_id: S.school, grade_at: "중2", student_id: S.student, score: "95" }));
-  deepStrictEqual(SPECS.length, 47, "내신·기출 분석 서버 동작 수(areas/naesin·areas/analysis 의 defineAction 수와 같아야 함)");
+  await aiRuns();
+  deepStrictEqual(SPECS.length, 68, "내신·기출 분석 서버 동작 수(areas/naesin·areas/analysis 의 defineAction 수와 같아야 함)");
 }});
 
 Deno.test({ name: "서버 동작 목록이 표와 같음(새 동작이 생기면 이 표에 넣어야 통과)", ...opts, fn: async () => {
@@ -239,6 +309,28 @@ Deno.test({ name: "열람만 있는 선생님의 읽기, 대조 계정(이 센�
   deepStrictEqual(bad, []);
 }});
 
+Deno.test({ name: "3차 점검: 센터 한정 관리자의 일괄 가져오기는 공통 선택 목록에 새 값을 붙이지 않음(전체 관리는 그대로 붙임) · 명부 새 학생은 학생 영역이 닫히면 막힘", ...opts, fn: async () => {
+  const codes = async (names: string[]) => (await sql`select name from exam_analysis.codes where workspace_id = 'weiz' and name = any(${names})`).map((r) => r.name as string).sort();
+  const imp = (who: string, grade: number, form: string, qtype: string) => W(who, "anaImport", { center_id: C.A, subject: "수학", groups: [{ school: "접근소라중", year: Y, grade, semester: 2, term: "기말", questions: [{ no: "1", form, qtype, content: "가져온 문항" }] }] });
+  // 센터 한정 관리자(ctl): 시험지는 저장되지만(문항 값 그대로) 작업공간 공통 목록에는 붙지 않는다(anaCodesSave wideOnly 와 같은 격리, B-1)
+  deepStrictEqual(ok200(await imp("ctl", 3, "센터한정형식", "센터한정유형")).exams, 1);
+  deepStrictEqual(await codes(["센터한정형식", "센터한정유형"]), [], "센터 한정 관리자가 공통 목록에 새 값을 붙임");
+  const q = (ok200(await W("owner", "anaSheet", key({ grade: 3, semester: 2, period: "기말" }))).questions as J[])[0];
+  deepStrictEqual([q.form, q.qtype], ["센터한정형식", "센터한정유형"], "문항 값은 그대로 저장");
+  // 전체 관리(원장): 지금처럼 새 값이 목록 끝에 붙는다
+  ok200(await imp("owner", 1, "전체관리형식", "전체관리유형"));
+  deepStrictEqual(await codes(["전체관리형식", "전체관리유형"]), ["전체관리유형", "전체관리형식"].sort(), "전체 관리의 자동 추가가 사라짐");
+  // naesinStudentAdd: 학생 명부 영역이 닫히면(원장 아님) 입력 권한이 있어도 403(areaOpen, C-3). 원장은 닫혀도 된다
+  const add = (who: string, name: string) => W(who, "naesinStudentAdd", { center_id: C.A, school_year: Y, school_id: S.school, grade_at: "중2", name });
+  await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'students'`;
+  try {
+    const r = await add("ctl", "가상닫힘가");
+    deepStrictEqual([r.status, r.json.code], [403, "forbidden"], JSON.stringify(r.json));
+    ok200(await add("owner", "가상닫힘나"), "원장은 닫힌 영역도");
+  } finally { await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'students'`; }
+  ok200(await add("ctl", "가상닫힘다"), "다시 열면 센터 관리자도");
+}});
+
 Deno.test({ name: "동작 × 계정 표 출력", ...opts, fn: () => {
   const head = `| 동작 | 단계 | 범위 | ${COLS.map((c) => c.label).join(" | ")} |`;
   const lines = [head, `|${"---|".repeat(COLS.length + 3)}`, ...SPECS.map((s) => `| ${s.name} | ${s.need} | ${s.scope} | ${COLS.map((c) => cell[s.name]?.[c.id] ?? "-").join(" | ")} |`)];
@@ -246,4 +338,4 @@ Deno.test({ name: "동작 × 계정 표 출력", ...opts, fn: () => {
   ok(SPECS.every((s) => COLS.every((c) => cell[s.name]?.[c.id])), "빈 칸 없음");
 }});
 
-Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); await homepage.close(); } });
+Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); await homepage.close(); await store.close(); } });

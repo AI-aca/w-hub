@@ -16,9 +16,11 @@ import type { App } from "../../shell/app";
 import { accessOf, can } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { calcOf, GRADES, isPast, type Item, labelOf, loadList, M, qOf, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
-import { D, grade, keyOf, paste, removeTaker, saveCell, SAVING, TOUCH } from "./input_save";
+import { D, grade, keyOf, paste, removeTaker, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
 import { mockHref } from "./cond";
 import { stuSees } from "../../shell/studentreg";
+import { stuName } from "../../shared/ui/stuname";
+import { gradeOf, gradeYear } from "../../shared/core/grade";
 
 type V = Subj | "all";
 /** 문항 머리의 영역 이름: 두 글자까지는 그대로(대수·기하·물리), 더 길면 첫 글자(생명과학 → 생) */
@@ -88,7 +90,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
   if (noItems) {
     return html`<div class="content"><div class="card"><div class="empty">문항이 아직 없습니다.
       ${adm ? html`[모의고사 설정]에서 문항·배점을 먼저 입력하세요. <div style="margin-top:10px"><a class="btn" href=${mockHref(app, M.id, "settings")}>모의고사 설정으로 가기</a></div>`
-        : "관리 권한이 있는 분이 [모의고사 설정]에서 문항을 넣으면 입력할 수 있습니다."}</div></div></div>`;
+        : "[모의고사 설정]에서 문항을 넣어야 입력할 수 있습니다(관리 권한)."}</div></div></div>`;
   }
   if (!s.takers.length) {
     return html`<div class="content"><div class="card"><div class="empty">응시한 학생이 없습니다.
@@ -105,12 +107,12 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
     <div class="gridwrap tbox"><table class="g mk mki fixed" aria-label="모의고사 성적" style=${`min-width:${colW.reduce((a, b) => a + b, 0)}px`}>
       <colgroup>${colW.map((w) => html`<col style=${`width:${w}px`}>`)}</colgroup>
       <thead>
-        <tr><th class="fx" rowspan="2" style="left:0">번호</th><th class="fx" rowspan="2" style="left:40px;min-width:96px">이름</th><th rowspan="4">센터</th><th rowspan="4">학년</th>
+        <tr><th class="fx" rowspan="2" style="left:0">번호</th><th class="fx" rowspan="2" style="left:40px;min-width:96px">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
           ${cols.map(([sb, i]) => html`<th class=${sb}>${s.items[sb][i].no}</th>`)}
-          ${areaCols.map((a) => html`<th rowspan="2" class="sumh ${a.sb}">${a.label}</th>`)}${subs.length === 2 ? html`<th rowspan="2" class="sumh">총계</th>` : nothing}${ed ? html`<th rowspan="4"></th>` : nothing}</tr>
+          ${areaCols.map((a) => html`<th rowspan="2" class="sumh ${a.sb}">${a.label}</th>`)}${subs.length === 2 ? html`<th rowspan="2" class="sumh">총계</th>` : nothing}${ed ? html`<th rowspan="2">삭제</th>` : nothing}</tr>
         <tr>${cols.map(([sb, i]) => html`<th class=${sb} title=${s.items[sb][i].area}>${areaShort(s.items[sb][i].area) || "-"}</th>`)}</tr>
-        <tr class="mx"><th class="fx rl" colspan="2" style="left:0">만점</th>${cols.map(([sb, i]) => html`<th>${fmax(s.items[sb][i].max)}</th>`)}${areaCols.map((a) => html`<th>${fmax(amax(a.sb, a.ai))}</th>`)}${subs.length === 2 ? html`<th>${fmax(k.max.tot)}</th>` : nothing}</tr>
-        <tr class="av"><th class="fx rl" colspan="2" style="left:0">평균</th>${cols.map(([sb, i]) => html`<th title="평균">${f1(ia(sb, i))}</th>`)}${areaCols.map((a) => html`<th>${f1(a.ai < 0 ? (a.sb === "math" ? k.A.mt : k.A.st) : (a.sb === "math" ? k.A.m : k.A.s)[a.ai])}</th>`)}${subs.length === 2 ? html`<th>${f1(k.A.tot)}</th>` : nothing}</tr>
+        <tr class="mx"><th class="fx mk-rl" style="left:0">만점</th><th class="fx" style="left:40px"></th><th></th><th></th>${cols.map(([sb, i]) => html`<th>${fmax(s.items[sb][i].max)}</th>`)}${areaCols.map((a) => html`<th>${fmax(amax(a.sb, a.ai))}</th>`)}${subs.length === 2 ? html`<th>${fmax(k.max.tot)}</th>` : nothing}${ed ? html`<th></th>` : nothing}</tr>
+        <tr class="av"><th class="fx mk-rl" style="left:0">평균</th><th class="fx" style="left:40px"></th><th></th><th></th>${cols.map(([sb, i]) => html`<th title="평균">${f1(ia(sb, i))}</th>`)}${areaCols.map((a) => html`<th>${f1(a.ai < 0 ? (a.sb === "math" ? k.A.mt : k.A.st) : (a.sb === "math" ? k.A.m : k.A.s)[a.ai])}</th>`)}${subs.length === 2 ? html`<th>${f1(k.A.tot)}</th>` : nothing}${ed ? html`<th></th>` : nothing}</tr>
       </thead>
       <tbody>${rows.slice(0, n).map((t, r) => {
         const ri = idxOf.get(t.id)!, can2 = ed && (!t.keep || adm) && (!cids || (t.center_id != null && cids.includes(t.center_id)));
@@ -127,7 +129,7 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
   areaCols: { sb: Subj; ai: number }[], aval: (sb: Subj, ai: number, ri: number) => number | null, both: boolean, ed: boolean): TemplateResult {
   const k = calcOf(s);
   const name = labelOf(t);
-  const nameEl = t.student_id && stuSees(app, t.center_id) ? html`<a href=${stuHref(app.ws, "mock", t.student_id)} data-sheet=${t.student_id} title=${`${name} 학생 요약`}><b>${name}</b></a>` : html`<b>${name}</b>`;
+  const nameEl = stuName(name, t.student_id && stuSees(app, t.center_id) ? stuHref(app.ws, "mock", t.student_id) : "", { sheet: t.student_id ?? undefined }); // 목록 학생 이름 한 꼴(틀 기준 msg_29167e16f833)
   return html`<tr class=${isPast(t) ? "past" : ""}>
     <td class="fx c" style="left:0">${r + 1}</td>
     <td class="fx" style="left:40px" title=${name}>${nameEl}${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>
@@ -136,7 +138,7 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
       <option value="" ?selected=${!t.grade}>-</option>${GRADES.map((g) => html`<option ?selected=${t.grade === g}>${g}</option>`)}</select></td>
     ${cols.map(([sb, i], c) => cell(app, t, s.items[sb][i], sb, i, r, c, can2, rows, cols))}
     ${areaCols.map((a) => html`<td class=${a.ai < 0 ? "tot" : "sum"}>${f1(aval(a.sb, a.ai, ri))}</td>`)}${both ? html`<td class="tot">${f1(k.rows[ri].tot)}</td>` : nothing}
-    ${ed ? html`<td class="c">${can2 ? html`<button class="btn sm bad" aria-label=${`${name} 응시자 삭제`} title="이 시험 응시자에서 삭제(점수도 삭제)" @click=${() => removeTaker(app, t)}>삭제</button>` : nothing}</td>` : nothing}
+    ${ed ? html`<td class="c">${can2 ? html`<button class="btn sm bad" ?disabled=${TAKER_DEL.busy} aria-label=${`${name} 응시자 삭제`} title="이 시험 응시자에서 삭제(점수도 삭제)" @click=${() => removeTaker(app, t)}>삭제</button>` : nothing}</td>` : nothing}
   </tr>`;
 }
 
@@ -149,15 +151,17 @@ function cell(app: App, t: Taker, it: Item, sb: Subj, i: number, r: number, c: n
     @keydown=${(e: KeyboardEvent) => gridMove(e, r, c)} @paste=${(e: ClipboardEvent) => paste(app, rows, cols, r, c, e)}></td>`;
 }
 
-interface Cand { id: string; name: string; name_no: number; center: string; tracks: string[] }
+interface Cand { id: string; name: string; name_no: number; center: string; tracks: string[]; entry_year?: number | null }
+/** 넣을 학생의 학년 힌트(공용 학년 셈 — 명부 입학 연도, 시험 시행일 기준 · 없으면 오늘). 서버는 같은 학년도 앞 차수 시험에 적힌 학년을 먼저 쓰고, 없을 때 이 값(총괄 결정 12-22 판단 2) */
+const gradeHint = (c: Cand): string => { const g = gradeOf(c.entry_year, gradeYear(M.sheet?.exam.date ? new Date(M.sheet.exam.date) : undefined)); return GRADES.includes(g) ? g : ""; };
 const TK: Record<string, string> = { manage: "입시 관리", record: "생기부 분석만", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
 /** 학생 넣기: 기본 목록 = 영재학교·과학고 ∪ 실전특강 지금 학생, 이름으로 찾으면 명부 전체(지난 학년도 학생 포함) */
 function addDialog(app: App): void {
   // ferr = 목록 받기 실패(그 자리에 까닭 + [다시 시도]) · err = 넣기(저장) 실패(아래 줄). 같은 칸을 쓰면 받기 실패에 '넣을 학생이 없습니다'가 같이 보였다
-  const st = { q: "", rows: null as Cand[] | null, pick: new Set<string>(), err: "", ferr: "", busy: false, searched: false };
+  const st = { q: "", rows: null as Cand[] | null, seen: new Map<string, Cand>(), pick: new Set<string>(), err: "", ferr: "", busy: false, searched: false };
   const load = async (redraw: () => void) => {
     st.rows = null; st.ferr = ""; redraw();
-    try { const r = await api<{ rows: Cand[]; searched: boolean }>("mockStudents", { id: M.id, q: st.q }); st.rows = r.rows; st.searched = r.searched; } catch (e) { st.ferr = errMsg(e); }
+    try { const r = await api<{ rows: Cand[]; searched: boolean }>("mockStudents", { id: M.id, q: st.q }); st.rows = r.rows; st.searched = r.searched; for (const c of r.rows) st.seen.set(c.id, c); } catch (e) { st.ferr = errMsg(e); }
     redraw();
   };
   const d = openDialog("학생 넣기", (close, redraw) => html`<div class="db">
@@ -176,7 +180,7 @@ function addDialog(app: App): void {
     <div class="df"><button class="btn" @click=${close}>닫기</button>
       <button class="btn pri" ?disabled=${!st.pick.size || st.busy} @click=${async () => {
         st.busy = true; redraw();
-        try { M.sheet = await api<Sheet>("mockTakerAdd", { id: M.id, student_ids: [...st.pick] }); toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); await loadList(app); }
+        try { M.sheet = await api<Sheet>("mockTakerAdd", { id: M.id, student_ids: [...st.pick], grades: Object.fromEntries([...st.pick].map((id) => [id, st.seen.has(id) ? gradeHint(st.seen.get(id)!) : ""])) }); toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); await loadList(app); }
         catch (e) { st.err = errMsg(e); st.busy = false; redraw(); }
       }}>${st.pick.size}명 넣기</button></div>`, { leave: savingLeave(() => st.busy) });
   void load(d.redraw);

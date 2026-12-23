@@ -128,9 +128,17 @@ test("2-2. 자소서 AI 도움받기 · 체크리스트: 화면에서 누름 →
   test.setTimeout(120_000);
   await request.delete(AI_CALLS);
   await open(page, "owner@test.kr", edUrl());
+  // 고친 글을 저장하지 않은 채 AI 도움받기(기능 지도 728): AI 는 지금 칸의 글을 받지만 글은 저장하지 않고(피드백만), 칸의 고친 글 · [저장하기]는 그대로 남음
+  const n0 = (await db`select count(*)::int as n from admission.essays where track_id = ${S.tid}`)[0].n;
+  const ta = page.getByRole("textbox", { name: "자소서 글" });
+  const UNSAVED = (await ta.inputValue()) + " 가상 저장 안 한 줄.";
+  await ta.fill(UNSAVED);
   await page.getByRole("tab", { name: "AI 도움받기" }).click();
   await page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" }).click();
   await expect(page.locator("#toasts")).toContainText("AI 결과를 받았습니다.", { timeout: 30_000 });
+  expect((await db`select count(*)::int as n from admission.essays where track_id = ${S.tid}`)[0].n, "AI 도움받기는 글을 저장하지 않음").toBe(n0);
+  await expect(ta, "결과를 받은 뒤에도 칸의 고친 글 그대로").toHaveValue(UNSAVED);
+  await expect(page.getByRole("button", { name: "저장하기" }), "나중 [저장하기] 대상으로 남음").toBeEnabled();
   const res = page.getByLabel("AI 도움받기 결과");
   await expect(res.locator("h4")).toHaveText("가상 AI 결과");
   await expect(res.locator("li b")).toHaveText("AI 조언");
@@ -149,7 +157,7 @@ test("3. 예상질문(자소서 기반): [만들기] → 가짜 AI → 질문이
   await open(page, "owner@test.kr", iqUrl());
   // 앞 시험이 생기부 기반 질문을 만들어 두어 처음엔 그 탭이 열린다(질문이 있는 탭 먼저 — 입시 둘러보기 117) → 자소서 기반 탭을 고른다
   await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /자소서 기반/ }).click();
-  await page.getByRole("button", { name: "만들기", exact: true }).click();
+  await page.getByRole("button", { name: "질문 만들기", exact: true }).click();
   const mk = dlg(page, "자소서 예상질문 만들기");
   await expect(mk, "처음 만들 때도 요금 확인 창").toContainText("AI 요금이 듭니다");
   await mk.getByRole("button", { name: "만들기" }).click();
@@ -181,7 +189,7 @@ test("4. 열람 계정: 첨삭·AI·만들기 단추가 없고, 서버에 직접
   await page.goto(iqUrl());
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByText("가상 AI 면접 질문 1").first(), "질문은 읽을 수 있음").toBeVisible();
-  for (const b of [/만들기/, /전체 초기화/]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
+  for (const b of [/만들기/, /질문과 답 삭제/]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
   await shot(page, "4_열람_예상질문");
   const vw = String(S.vw);
   for (const [action, body] of [

@@ -1,0 +1,246 @@
+// 실전특강 › 주간 기록의 자료 · 칸 저장(week.ts 가 그리고, week_more.ts 가 항목별 · 입력 현황 · 붙여넣기를 그림).
+//   읽기(weekStatus · weekSheet · weekItemGrid)와 칸 저장 줄(recordSave · reviewSave — shared/ui/cell_queue, 옛 성적 입력 weekly.ts 와 같은 장치).
+import { api, ApiError } from "../../shared/core/api";
+import { href } from "../../shared/core/route";
+import { cellQueue, type Held } from "../../shared/ui/cell_queue";
+import { drafts } from "../../shared/ui/drafts";
+import { html } from "lit-html";
+import { errMsg, openChoice, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { saving, track } from "./busy";
+import { isCode, NOT_MINE } from "./log";
+import { S, termDirty, today } from "./state";
+
+export const AREA = "scores_weekly";
+export interface Wk { id: number; no: number; label: string; from: string; to: string }
+export interface St { id: string; name: string; name_no: number; center_id: number | null; school_name: string }
+export type Field = "att" | "book" | "beh" | "nt" | "hw" | "act_g" | "act" | "test";
+/** 과정 셈 방식(평가·경보 기준): 발표 칸 = act 횟수(count) 또는 수업 참여 act_g 등급(grade) · 테스트 칸 = 수업마다 점수 test(week) 또는 복습 n차(review) · 과제 환산 */
+export interface Modes { act: "grade" | "count"; test: "review" | "week"; hw_scale: Record<string, number> }
+export interface Row { student: St; from_week: number | null; paused: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act_g: string | null; act: number | null; test: number | null; ver: number }
+export interface Mark { student_id: string; score: number | null; state: string; ver: number }
+export interface Sheet {
+  week: Wk; on_date: string; cell: { session_id: number; class_id: number; subject_id: number; staff_id: string | null; on_date: string; start_t: string } | null;
+  more_cells: { session_id: number; on_date: string; start_t: string; staff_id: string | null }[];
+  /** 그 주 이 반 · 과목 수업 칸 모두(날짜 · 시작 순). 둘 이상이면 조건 줄에 회차 고르기 */
+  sessions?: { session_id: number; on_date: string; start_t: string; staff_id: string | null }[];
+  rows: Row[]; review: { no: number; rows: Mark[] }[]; review_next?: number | null; fill: { done: number; total: number }; mine: boolean; can_edit: boolean; modes: Modes;
+}
+export type Item = Field | "review";
+/** 항목별 한 칸의 회차 하나(한 주 2회면 칸 안에 둘) */
+export interface GCell { session_id: number; v: string | number | boolean | null; ver: number; member: boolean; paused: boolean }
+export interface GRow { student: St; member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; score: number | null; states?: string[]; sessions?: (number | null)[]; cells?: GCell[][] }
+export interface Grid { item: Item; modes: Modes; weeks: { week: Wk; session_id: number | null; sessions?: { session_id: number; on_date: string; start_t: string }[] }[]; rows: GRow[]; review_n?: number }
+export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: number; staff_id: string | null }[]; cells: { week_id: number; class_id: number; subject_id: number; session_id: number | null; sessions?: number; done: number; total: number }[]; modes: Modes; me_staff: string | null; no_week?: number }
+
+/** 칸 이름(화면에 보이는 말). 적극성 등급(act_g)은 '수업 참여'로 적는다 — 사이트 글 검사(tools/ui-check.mjs)가 '적극성'을 막음(일부러 다름, PR 글에 적음) */
+export const KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act_g: "수업 참여", act: "발표", test: "테스트" };
+/** 항목별 보기의 항목: 셈이 읽는 칸만(셈 방식을 바꿔도 넣은 값은 지우지 않음 — 보이지만 않음, 총괄 결정 12-20) */
+export const itemsOf = (m: Modes | undefined): [Item, string][] => [["att", "출결"], ["book", "교재"], ["beh", "태도"], ["hw", "과제"],
+  m?.act === "count" ? ["act", "발표"] : ["act_g", "수업 참여"], m?.test === "week" ? ["test", "테스트"] : ["review", "복습 테스트"]];
+/** 과제 환산 한 줄(과정 설정 hw_scale) */
+export const hwLine = (m: Modes | undefined) => `과제 환산 ${["A", "B", "C", "D"].map((g) => `${g} ${m?.hw_scale?.[g] ?? "-"}`).join(" · ")}(과정 설정)`;
+export const VIEWS = [["now", "주간 입력"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
+export type View = typeof VIEWS[number][0];
+
+export const W = { skey: "", st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
+/** 다른 화면(홈 숫자 등)이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
+export const weeklyDirty = { n: 0 };
+/** 저장이 끝난 칸의 값(항목 117 A37). 저장이 끝나면 보내는 줄(RQ)에서 빠지는데, 새 표가 오기 전까지는 옛 표 값('-')이 보였다.
+ *  또 앞 칸 저장 뒤 떠난 표 받기가 뒤 칸 저장보다 늦게 오면 뒤 칸을 옛 값으로 덮었다. 그래서 저장이 끝난 값을 차례 번호와 함께 들고,
+ *  지금 표가 그 저장보다 먼저 떠난 받기면(표의 번호 < 저장 번호) 들고 있는 값을 보인다. 그 뒤에 떠난 표가 오면 서버 값이 맞으므로 버린다 */
+const LOCAL = { seq: 0, at: 0, v: new Map<string, { raw: string; seq: number }>() };
+function loadedAt(at: number): void {
+  LOCAL.at = at;
+  for (const [k, x] of LOCAL.v) if (x.seq <= at) LOCAL.v.delete(k);
+}
+const keep = (key: string, raw: string) => { LOCAL.v.set(key, { raw, seq: ++LOCAL.seq }); };
+/** 저장이 끝났고 지금 표보다 새 값(없으면 undefined) */
+export const fresh = (key: string): string | undefined => { const x = LOCAL.v.get(key); return x && x.seq > LOCAL.at ? x.raw : undefined; };
+/** 숫자 칸의 '저장된 값': 지금 표보다 새로 저장한 값이 있으면 그것 */
+export const savedVal = (key: string, saved: string): string => fresh(key) ?? saved;
+
+// ---- 읽기 ----
+/** 주간 기록 목록 자료의 열쇠: 학기 + 학기 자료가 바뀐 횟수(termDirty) */
+export const statusKey = (term: number) => `${term}:${termDirty.n}`;
+export async function loadStatus(app: App, term: number): Promise<void> {
+  const k = statusKey(term);
+  W.skey = k; W.serr = ""; W.st = null;
+  try { const d = await api<Status>("weekStatus", { term_id: term }); if (W.skey === k) W.st = d; }
+  catch (e) { if (W.skey === k && !(e instanceof ApiError && e.status === 401)) W.serr = errMsg(e); }
+  app.redraw();
+}
+/** sid = 주소에서 고른 회차(0 = 그 주 첫 회차) */
+export const sheetKey = (cls: number, sub: number, wk: number, sid = 0) => `${S.termId}:${cls}:${sub}:${wk}:${sid}`;
+export async function loadSheet(app: App, cls: number, sub: number, wk: number, keep = false, sid = W.ksid): Promise<void> {
+  const k = sheetKey(cls, sub, wk, sid), at = LOCAL.seq;
+  W.key = k; W.err = ""; W.ksid = sid;
+  if (!keep) W.sheet = null;
+  try { const d = await api<Sheet>("weekSheet", { term_id: S.termId, class_id: cls, subject_id: sub, week_id: wk, ...(sid ? { session_id: sid } : {}) }); if (W.key === k) { W.sheet = d; loadedAt(at); } }
+  catch (e) {
+    if (W.key !== k || (e instanceof ApiError && e.status === 401)) return;
+    if (W.sheet) toast(`표를 새로 받지 못했습니다(${errMsg(e)}). 보이는 표는 그대로 둡니다.`, "bad"); else W.err = errMsg(e);
+  }
+  app.redraw();
+}
+export const gridKey = (cls: number, sub: number, item: Item) => `${S.termId}:${cls}:${sub}:${item}`;
+export async function loadGrid(app: App, cls: number, sub: number, item: Item, keep = false): Promise<void> {
+  const k = gridKey(cls, sub, item), at = LOCAL.seq;
+  W.gkey = k; W.gerr = "";
+  if (!keep) W.grid = null;
+  try { const d = await api<Grid>("weekItemGrid", { term_id: S.termId, class_id: cls, subject_id: sub, item }); if (W.gkey === k) { W.grid = d; loadedAt(at); } }
+  catch (e) {
+    if (W.gkey !== k || (e instanceof ApiError && e.status === 401)) return;
+    if (W.grid) toast(`표를 새로 받지 못했습니다(${errMsg(e)}). 보이는 표는 그대로 둡니다.`, "bad"); else W.gerr = errMsg(e);
+  }
+  app.redraw();
+}
+/** 저장 뒤 지금 표를 새로 받는다. 받는 중이면 새로 보내지 않고 끝난 뒤 한 번만 더(칸을 빨리 넣어도 표 요청이 쌓이지 않게 — 걷기 12-22) */
+const RF = { busy: false, again: false };
+export function refresh(app: App): void {
+  if (RF.busy) { RF.again = true; return; }
+  const r = app.route.parts;
+  const cls = Number(r[3]) || 0, sub = Number(r[4]) || 0;
+  const p = r[2] === "item" && W.grid ? loadGrid(app, cls, sub, W.grid.item, true) : r[2] === "now" && W.sheet ? loadSheet(app, cls, sub, W.sheet.week.id, true) : null;
+  if (!p) return;
+  RF.busy = true;
+  void p.finally(() => { RF.busy = false; if (RF.again) { RF.again = false; refresh(app); } });
+}
+
+// ---- 칸 저장(보관 · 다시 보내기 — 옛 성적 입력 weekly.ts 와 같은 장치) ----
+export const D = drafts();
+export const UI = { pend: 0, failed: false };
+export const hm = () => new Date().toTimeString().slice(0, 5);
+/** rec = 주간 기록 칸(recordSave), rev = 복습 테스트 칸(reviewSave — f = score | state). wk = 그 칸의 주(충돌 때 그 주 표를 받아 두 값을 보임, 모르면 알림만) */
+export interface Q extends Held { app: App; t: "rec" | "rev"; sid: number; cid: number; sub: number; st: string; f: string; no: number; wk?: number }
+export const qKey = (t: string, a: number, cid: number, st: string, f: string) => `${t}:${a}:${cid}:${st}:${f}`;
+export const recValue = (f: string, raw: string): unknown => (f === "book" ? raw === "true" : raw === "" ? null : f === "beh" || f === "act" || f === "test" ? Number(raw) : raw);
+export const RQ = cellQueue<Q>({
+  what: "주간 기록",
+  put: async (q) => {
+    if (q.t === "rec") {
+      const r = await api<{ ver: number; value: unknown }>("recordSave", { session_id: q.sid, class_id: q.cid, student_id: q.st, field: q.f, value: recValue(q.f, q.raw), from: q.before });
+      // 빈 출결에 '출석'을 고르면 옛 서버는 같은 뜻(빈 출결 = 출석)이라 그대로 두었다(값 null). 그때도 고른 글은 화면에 남긴다(항목 117 A37).
+      //   지금 서버는 저장한다(셋째 찾기 시험 A37 — 'N명 입력'이 늘게). 서버 함수를 배포하기 전 화면을 위해 남겨 둔다
+      if (r.value == null && q.raw !== "") PICKED.set(q.key, q.raw); else PICKED.delete(q.key);
+      D.saved(q.key, q.raw); keep(q.key, q.raw); weeklyDirty.n++;
+      return r.value;
+    }
+    const body: Record<string, unknown> = { term_id: S.termId, subject_id: q.sub, student_id: q.st, no: q.no, from: q.before, ...(q.sid ? { session_id: q.sid } : {}) };
+    if (q.f === "score") body.score = q.raw === "" ? null : Number(q.raw); else body.state = q.raw;
+    const r = await api<{ conflict?: boolean; score: number | null; state: string; ver: number }>("reviewSave", body);
+    if (r.conflict) throw new ApiError("이 칸을 그사이 다른 분이 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.", "cell_conflict", 409);
+    D.saved(q.key, q.raw); keep(q.key, q.raw); weeklyDirty.n++;
+    return { score: r.score, state: r.state };
+  },
+  dropped: (q) => D.drop(q.key),
+  skipped: (q) => D.saved(q.key, q.raw),
+  // 다시 보내지 않고 버린 칸: 지금 표를 새로 받아 서버 값으로 되돌리고, 그사이 다른 분이 바꿨으면 두 값을 보여 고르게 한다(옛 성적 입력과 같음 — PR #80 검수 R-1)
+  failed: async (q, e) => {
+    UI.failed = true;
+    const here = isHere(q);
+    if (here) await loadSheet(q.app, q.cid, q.sub, W.sheet!.week.id, true); else refresh(q.app);
+    if (isCode(e, "cell_conflict")) void conflict(q, here); // 기다리지 않는다(창이 열린 동안 이 칸 저장 줄이 막히지 않게)
+    else if (isCode(e, "not_mine")) toast(`${q.label}: ${NOT_MINE}`, "bad");
+  },
+  // 충돌은 두 값을 고르는 창이 알린다(알림의 '다시 넣어 주세요'와 창의 고르기가 엇갈리지 않게)
+  quiet: (e) => isCode(e, "not_mine", "cell_conflict"),
+  busy: saving,
+  cleared: () => { UI.failed = false; W.saved = ""; },
+});
+/** 보관을 모두 비운다(작업공간을 바꿀 때) */
+export const clearWeekQueue = (why: string): void => RQ.clear(why);
+export function status(): void {
+  if (RQ.size) {
+    UI.failed = true;
+    W.saved = RQ.stuck ? `저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요`
+      : `저장 안 된 칸 ${RQ.size}개 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`;
+  } else if (UI.failed) {
+    if (RQ.last === "ok") { UI.failed = false; W.saved = `저장됨 ${hm()}`; } else W.saved = "저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요";
+  }
+}
+/** 저절로 다시 보내기(5초)가 끝나 줄이 비면 표를 새로 받는다(저장된 값으로 그리게 — 보관 글은 저장되면 지움) */
+export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | "fails" | "app">): Promise<void> {
+  const key = qKey(q.t, q.t === "rec" ? q.sid : q.no, q.cid, q.st, q.f);
+  const before = RQ.current(key)?.before ?? q.before;
+  const item: Q = { ...q, key, app, before, ...RQ.stamp(), exam: S.termId, fails: 0 };
+  if (!RQ.has(key)) D.sending(key);
+  const first = RQ.size === 0;
+  const sent = RQ.send(item);
+  UI.pend++; app.redraw();
+  try {
+    const s = await track(sent);
+    if (s === "ok") { W.saved = `저장됨 ${hm()}`; UI.failed = false; refresh(app); }
+    if (s === "offline") { if (first) toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad"); RQ.arm(() => { status(); if (!RQ.size) refresh(app); app.redraw(); }); }
+  } finally { UI.pend--; status(); app.redraw(); }
+}
+/** 그 칸이 지금 보는 주간 입력 표의 칸인가 */
+const isHere = (q: Q) => !!W.sheet?.cell && W.sheet.cell.session_id === q.sid && W.sheet.cell.class_id === q.cid && W.sheet.cell.subject_id === q.sub;
+/** 표에 든 그 칸의 서버 값(rec = 학생 줄의 칸, rev = 그 차수의 점수 · 응시) */
+function valOf(sh: Sheet, q: Q): unknown {
+  if (q.t === "rec") return (sh.rows.find((r) => r.student.id === q.st) as unknown as Record<string, unknown> | undefined)?.[q.f] ?? null;
+  const m = sh.review.find((x) => x.no === q.no)?.rows.find((x) => x.student_id === q.st);
+  return q.f === "score" ? m?.score ?? null : m?.state ?? "응시";
+}
+const showVal = (q: Q, v: unknown): string =>
+  q.f === "book" ? (v === true || v === "true" ? "미지참" : "지참") : v == null || v === "" || (["nt", "beh", "act"].includes(q.f) && String(v) === "0") ? "빈칸" : ["nt", "beh", "act"].includes(q.f) ? `${v}회` : String(v);
+/** 충돌 창: 내가 처음 본 뒤 다른 분이 이 칸을 바꿨다 → 덮지 않고 두 값을 보여 고르게 한다(옛 성적 입력 weekly.ts 와 같음 — PR #80 검수 R-1). 닫으면 '그대로 두기' */
+let chain: Promise<unknown> = Promise.resolve();
+async function conflict(q: Q, here: boolean): Promise<void> {
+  const sh = here ? W.sheet : q.wk ? await api<Sheet>("weekSheet", { term_id: S.termId, class_id: q.cid, subject_id: q.sub, week_id: q.wk, session_id: q.sid }).catch(() => null) : null;
+  if (!sh) { toast(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`, "bad"); return; }
+  const theirs = valOf(sh, q);
+  const mine = showVal(q, q.raw), t = showVal(q, theirs);
+  const pick = await (chain = chain.catch(() => {}).then(() => new Promise<string>((ok) => {
+    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="weekly-conflict">
+      <p style="margin:0 0 var(--sp-2)"><b>${q.label}</b> 칸을 내가 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
+      <p style="margin:0">다른 분이 넣은 값: <b>${t}</b><br>내가 넣은 값: <b>${mine}</b></p></div>
+      <div class="df"><button class="btn" @click=${() => { ok("theirs"); close(); }}>다른 분 값(${t}) 그대로 두기</button>
+        <button class="btn pri" @click=${() => { ok("mine"); close(); }}>내 값(${mine})으로 바꾸기</button></div>`, { leave: null });
+    document.querySelector("[data-testid=weekly-conflict]")?.closest("dialog")?.addEventListener("close", () => ok("theirs"));
+  }))) as string;
+  if (pick === "mine") {
+    const m = sh.review.find((x) => x.no === q.no)?.rows.find((x) => x.student_id === q.st);
+    const before = q.t === "rec" ? theirs : { score: m?.score ?? null, state: m?.state ?? "응시" };
+    await send(q.app, { t: q.t, sid: q.sid, cid: q.cid, sub: q.sub, st: q.st, f: q.f, no: q.no, wk: q.wk, raw: q.raw, label: q.label, before });
+    return;
+  }
+  // 다른 칸이 아직 저장 안 됐으면 그 안내를 지우지 않는다(PR #80 고침 확인 검수 F-3). 내 값은 저장되지 않았으므로 저장 표시는 비우고 고른 결과는 알림으로
+  if (RQ.size) status(); else { UI.failed = false; W.saved = ""; toast(`다른 분 값을 그대로 두었습니다 ${hm()}`); }
+  q.app.redraw();
+}
+/** 서버가 빈 칸으로 둔 채 같은 뜻의 값을 고른 칸(빈 출결 = 출석): 칸 → 고른 글. 이 창에서만 기억한다(저장 값은 그대로) */
+const PICKED = new Map<string, string>();
+/** 보내는 중·보관 중인 값이 있으면 그 값, 저장이 끝났는데 지금 표가 그보다 앞선 것이면 저장한 값(A37), 없으면 서버 값(글자) — 서버 값이 빈 칸이면 이 창에서 고른 같은 뜻의 값 */
+export const shown = (key: string, v: unknown) => RQ.current(key)?.raw ?? RQ.get(key)?.raw ?? fresh(key) ?? (v == null || v === "" ? PICKED.get(key) ?? "" : String(v));
+export const held = (key: string) => RQ.has(key);
+export const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 머리 오른쪽 [저장 안 됨])";
+/** 표 안 고르기 칸: 숫자 칸(input.cin)과 같은 상자(테두리 · 높이) — 총괄 판정 12-20 */
+export const BOX_SEL = "height:calc(var(--ctl) - 4px);width:auto;min-width:76px;border:1px solid var(--input-line);border-radius:var(--r-m);background-color:var(--panel);padding:0 var(--sp-6) 0 var(--sp-2)";
+export const mark = (key: string) => (held(key) ? "outline:2px solid var(--bad);outline-offset:-2px" : "");
+/** 숫자 칸(input.cin 상자): 꺼지면(휴회 · 보기 전용) 상자를 지우고 옅은 글로 — 틀이 꺼진 고르기를 글처럼 보이게 하는 것(app.css select:disabled)과 같은 뜻 */
+export const numStyle = (key: string, off: boolean) => mark(key) || (off ? "border-color:transparent;background:transparent;color:var(--ink2)" : "");
+export const who = (s: St) => `${s.name}${s.name_no > 1 ? ` (${s.name_no})` : ""}`;
+
+// ---- 고르기 ----
+export interface Pick { view: View; cls: number; sub: number; x: string }
+export const toHref = (app: App, p: Pick) => href(app.ws, "class", String(S.termId), "week", p.view, String(p.cls), String(p.sub), p.x);
+/** 날짜 글(YYYY-MM-DD)에 n 일 더하기 · 그 주 월요일 */
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const monday = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
+/** 지금 주: 오늘이 든 주(수업 날짜 처음~끝) → 오늘이 든 달력 주(월~일 — 주말 수업 주의 평일도 그 주, 항목 117 A37) → 오늘 앞에 시작한 마지막 주 → 첫 주 */
+export function nowWeek(ws: Wk[]): Wk | undefined {
+  const d = today();
+  return ws.find((w) => w.from && w.from <= d && d <= w.to)
+    ?? ws.find((w) => w.from && monday(w.from) <= d && d <= addDays(monday(w.to || w.from), 6))
+    ?? ws.filter((w) => w.from && w.from <= d).at(-1) ?? ws[0];
+}
+/** 처음 들어오면: 내가 맡은 반·과목(강사로 이어진 계정) → 첫 반·과목 */
+export function firstCol(st: Status): { class_id: number; subject_id: number } | undefined {
+  return st.cols.find((c) => st.me_staff && c.staff_id === st.me_staff) ?? st.cols[0];
+}
+/** 옛 성적 입력 주소의 회차(s<회차 id>) → 그 회차 날짜가 든 주 */
+export function weekOfSession(st: Status, sid: number): Wk | undefined {
+  const d = S.term?.sessions.find((s) => s.id === sid)?.on_date;
+  return d ? st.weeks.find((w) => w.from && w.from <= d && d <= w.to) : undefined;
+}

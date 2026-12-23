@@ -183,7 +183,16 @@ Deno.test({ name: "탭 조회 [성적]: 권한 조합마다 모의고사·내신
 
 Deno.test({ name: "탭 조회 [실전특강]: 과정·반·평가 요약(evalClass 와 같음)·집중관리(focusData 와 같음)·리포트, 권한 조합", ...opts, fn: async () => {
   // 평가 자료: 기록가(W3반)에게 회차 기록
-  const cell = { session_id: I.sess, class_id: I.W3 };
+  // 앞 기대: 03-07 W3 칸에 기록가 저장 = 200(반 이력이 없던 때 — 과정 수강생이면 받음).
+  // 새 기대(총괄 결정 msg_1c12b0de1a7e): 칸 하나 저장도 그 수업 날 그 반 학생만. 기록가는 오늘 반편성 표에서 W2 → W3 으로 옮겨 03-07 에는 W2 였다
+  //   → 그날 W2 칸 = 200, 그날 W3 칸 = 거절(그날 반 이름을 같이 줌), 옮긴 날(오늘)부터의 W3 칸 = 200.
+  //   까닭: 반 이력 규칙(짜임 6절)대로면 그 학생은 03-07 에 W2 였고, 그날 W3 칸에 기록이 들어가면 원장님 기록표의 "주차마다 그 주 반" 계산과 어긋난다.
+  const no = await W(T.owner, "recordSave", { session_id: I.sess, class_id: I.W3, student_id: S.기록가, field: "att", value: "출석" });
+  eq([no.status, no.json.code, no.json.class_id, no.json.class_name, no.json.on_date], [400, "not_in_class", I.W2, "W2반(옛)", `${y}-03-07`], "그날 W3 칸 = 거절(그날 반 W2)");
+  ok200(await W(T.owner, "recordSave", { session_id: I.sess, class_id: I.W2, student_id: S.기록가, field: "att", value: "출석" }));
+  const nowS = (ok200(await W(T.owner, "sessionSave", { term_id: I.term, on_date: today, start_t: "18:30", end_t: "21:30", cells: [{ class_id: I.W3, subject_id: I.sub }] })).sessions as J[])
+    .find((x) => x.on_date === today)!.id;
+  const cell = { session_id: nowS, class_id: I.W3 };
   for (const [field, value] of [["att", "출석"], ["hw", "A"], ["test", 80]] as [string, unknown][]) ok200(await W(T.owner, "recordSave", { ...cell, student_id: S.기록가, field, value }));
   ok200(await W(T.owner, "reportTextSave", { term_id: I.term, student_id: S.기록가, k: 1, body: "가상 총평" }));
   const own = ok200(await W(T.owner, "studentClass", { id: S.기록가 }));
@@ -206,7 +215,11 @@ Deno.test({ name: "탭 조회 [실전특강]: 과정·반·평가 요약(evalCla
   eq((await W(T.oth, "studentClass", { id: S.기록가 })).status, 403, "다른 센터 학생");
   eq(ok200(await W(T.owner, "studentClass", { id: S.기록영 })).courses, [], "수강 0건 = 빈 목록");
   const arch = ok200(await W(T.owner, "studentClass", { id: S.기록보 })).courses[0];
-  eq([arch.now, arch.class_name, arch.weekly.eval, arch.weekly.focus.in_focus], [true, "W2반(옛)", null, false], "보관 학생: 수강 줄 그대로(지금 이름), 평가 기록이 없어 요약 없음");
+  // 7절(기록표 기준): 기록이 없어도 반 시간표의 과목은 빈 항목 0점으로 계산 — 출결·교재·태도 100 → 과목 종합 20(비율 5·5·10)
+  const w2Ev = ok200(await W(T.owner, "evalClass", { term_id: I.term, class_id: I.W2 })), archEv = w2Ev.rows.find((r: J) => r.student_id === S.기록보);
+  eq((w2Ev.rows as J[]).filter((r) => r.final != null).map((r) => r.student_id), [S.기록보], "W2반 평가 줄 = 기록보 혼자");
+  eq([arch.now, arch.class_name, arch.weekly.eval?.final, arch.weekly.eval?.final === archEv?.final, arch.weekly.focus.in_focus], [true, "W2반(옛)", 20, true, false],
+    "보관 학생: 수강 줄 그대로(지금 이름), 기록이 없어도 빈 항목 0점으로 계산(evalClass 와 같은 값). W2반은 이 학생 혼자라 반 평균 = 자기 점수 → 집중관리 아님(5명 이하 반은 평균보다 낮은 학생만, 원장님 12-22 18번)");
   ok200(await save(T.owner, S.기록보, await enr(S.기록보), { status: "left" }));
   const left = ok200(await W(T.owner, "studentClass", { id: S.기록보 })).courses[0];
   eq([left.weekly, left.now, left.status, "hope1" in left], [null, false, "left", false], "빠진 학생: 성적·주말반 화면에 안 보이는 줄이라 평가 묶음·지망 없음, 수강 줄은 보임(수업 화면)");

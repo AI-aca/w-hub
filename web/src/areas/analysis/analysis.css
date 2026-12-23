@@ -113,7 +113,7 @@
 .rs-ch{padding:var(--sp-3) 0}.rs-ch+.rs-ch{border-top:1px solid var(--line)}
 .rs-card h3{font-size:var(--fs-m);font-weight:700;color:var(--ink2);margin:0 0 var(--sp-3);display:flex;align-items:center;gap:var(--sp-2)}
 .rs-card h3 small{color:var(--muted);font-weight:600;font-size:var(--fs-s)}
-.rs .rp-sec{font-size:14px;font-weight:700;color:var(--ink2);margin:0 0 10px;letter-spacing:0;display:block}
+.rs .rp-sec{font-size:var(--fs-m);font-weight:700;color:var(--ink2);margin:0 0 10px;letter-spacing:0;display:block}
 .rs .dn{display:flex;align-items:center;gap:16px;color:var(--ink)}
 .rs .dn svg{width:112px;height:112px;flex:none}
 .rs .dn svg text{font-size:8px;font-weight:800;fill:var(--ink);font-family:inherit}
@@ -122,14 +122,18 @@
 .rs .dn .lg i{display:block;width:10px;height:10px;border-radius:3px;flex:none;margin:4px 0 0;vertical-align:baseline}
 .rs .dn .lg em{font-style:normal;flex:1;min-width:0;word-break:keep-all;line-height:1.35}
 .rs .dn .lg b{font-variant-numeric:tabular-nums}
-.rs .dn .lg small{color:var(--muted);width:34px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums;margin-top:1px}
+.rs .dn .lg small{color:var(--muted);width:34px;text-align:right;font-size:var(--fs-xs);font-variant-numeric:tabular-nums;margin-top:1px}
 .rs-right{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
 .rs-comment p{white-space:pre-wrap;line-height:1.7;font-size:var(--fs-m);color:var(--text);margin:0}
 .rs-comment .by{text-align:right;margin-top:var(--sp-2);font-size:var(--fs-s);color:var(--muted)}
 .rs-comment{box-shadow:inset 3px 0 0 var(--accent)}
 .rs-q{width:100%;border-collapse:collapse;table-layout:fixed}
-.rs-q th{font-size:var(--fs-s);color:var(--muted);font-weight:600;text-align:left;padding:var(--sp-2) var(--sp-3);white-space:nowrap;border-bottom:1px solid var(--line);background:var(--th-plain)}
-.rs-q td{padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line2);font-size:var(--fs-m);vertical-align:middle;text-align:left}
+.rs-q th{font-size:var(--fs-s);color:var(--muted);font-weight:600;text-align:center;padding:var(--sp-2) var(--sp-3);white-space:nowrap;border-bottom:1px solid var(--line);background:var(--th-plain)}
+.rs-q td{padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line2);font-size:var(--fs-m);vertical-align:middle;text-align:center}
+/* 짧은 칸(번호·난이도·형태·유형·출처)은 머리·칸 가운데, 길게 쓰는 글 칸(단원·세부 내용)만 머리·칸 왼쪽(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
+/* 단원·세부 내용 칸만 왼쪽 — 머리는 class 를 더하지 않고 자리로 고름(원본 대조 시험 paper_compare 가 태그·class 를 원본과 견줌): 세부 내용 = 끝 칸, 단원 = 단원 칸(td.u)이 있는 표의 5째 */
+.rs-q th:last-child,.rs-q:has(td.u) th:nth-child(5),.rs-q td.u{text-align:left}
+.rs>.rs-card{padding:var(--sp-7) var(--sp-4);text-align:center;color:var(--muted)} /* 문항이 없는 시험(원본은 칸 안 style — 같은 모양을 class 없이) */
 .rs-q tr:hover td{background:var(--brand-tint)}
 .rs-q td.no{font-weight:700;width:1%;white-space:nowrap;text-align:center}
 .rs-q th.no{text-align:center}
@@ -137,7 +141,7 @@
 .rs-q td.u,.rs-q td.s{color:var(--ink2);font-size:var(--fs-m);word-break:keep-all}
 .rs-q td.c{color:var(--text);line-height:1.45;text-align:left}
 .rs-q .empty-c{color:var(--muted)}
-.rs .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;line-height:1.6;border:0}
+.rs .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:var(--fs-xs);font-weight:700;white-space:nowrap;line-height:1.6;border:0}
 .rs .pill.f{background:var(--chip);color:var(--ink2)}
 .rs .pill.g{background:transparent;border:1px solid var(--line);color:var(--ink2);font-weight:600}
 .rs .d0{background:var(--p0b);color:var(--p0f)}.rs .d1{background:var(--p1b);color:var(--p1f)}.rs .d2{background:var(--p2b);color:var(--p2f)}
@@ -155,7 +159,8 @@
 .an-up .err{color:var(--bad);font-weight:700}
 .an-filters{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-end;margin-bottom:var(--sp-3)}
 .an-filters label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-s);color:var(--ink2)}
-.an-filters select{height:34px;min-width:110px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-2);background:var(--panel);font-size:var(--fs-m);color:var(--ink)}
+.an-filters label.chk{flex-direction:row;align-items:center;gap:var(--sp-dense)} /* 체크 칸 이름은 칸 옆(항목 117 총괄 판정 msg_d25bb3d6a1a7 — 아래 줄로 떨어지던 것) */
+.an-filters select{height:var(--ctl);min-width:110px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-2);background:var(--panel);font-size:var(--fs-m);color:var(--ink)}
 .set-stack{display:flex;flex-direction:column;gap:var(--sp-3)}
 .an-scores{margin-top:var(--sp-3)}
 .an-scores h3{margin:0 0 var(--sp-2);font-size:var(--fs-m)}
@@ -177,6 +182,7 @@
 .an-bars em{display:block;height:100%;background:var(--ch1);border-radius:var(--r-s)}
 .an-bars b{text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:767px){.an-text{grid-template-columns:1fr}}
+@media screen and (max-width:767px){.an-donut{flex-wrap:wrap}}
 .an-spit{border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2)}
 .an-spit .loc{font-size:var(--fs-s);color:var(--mute);margin-bottom:var(--sp-1)}
 .an-spit .ctx{font-size:var(--fs-m);line-height:1.7}
@@ -185,3 +191,62 @@
 .an-spit .acts .on{background:var(--brand);color:var(--panel)}
 .an-spit.fix{background:var(--ok-soft)}.an-spit.keep{background:var(--neutral-soft)}
 .an-stage{position:fixed;left:-20000px;top:0;pointer-events:none}
+/* 시험지로 AI 분석(항목 150): 시작 창 쪽 작은 그림 · 진행 단계 · 검수 표 경고 칸 */
+.ai-card{margin-bottom:var(--sp-3)}
+.ai-sum{font-size:var(--fs-l);font-weight:700;margin:0 0 var(--sp-2)}
+.ai-warn{color:var(--bad)}
+.ai-thumbs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:var(--sp-2)}
+.ai-thumbs li{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-1)}
+.ai-thumbs img{max-width:120px;max-height:160px;object-fit:contain;background:var(--panel)}
+.ai-tbtn{display:flex;gap:var(--sp-hair);flex-wrap:wrap;justify-content:center}
+.ai-pdfs{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-1)}
+.ai-pdfs li{display:flex;align-items:center;gap:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-1) var(--sp-2);min-width:0}
+.ai-pdfs li>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.ai-steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.ai-steps li{border:1px solid var(--line);border-radius:var(--r-pill);padding:var(--sp-1) var(--sp-3);color:var(--ink2);font-size:var(--fs-s)}
+.ai-steps li.done{border-color:var(--ok-line);background:var(--ok-soft);color:var(--ok)}
+.ai-steps li.now{border-color:var(--info);background:var(--info-soft);color:var(--info);font-weight:700}
+.ai-steps li.bad{border-color:var(--bad-line);background:var(--bad-soft);color:var(--bad);font-weight:700}
+.ai-bad td{background:var(--bad-soft)}
+table.g td.ai-out,table.g td.ai-out select{background:var(--bad-soft);color:var(--bad);font-weight:700} /* 목록에 없는 값(빨간 칸) — table.g td select(투명 배경)보다 앞서게 table.g 를 붙임(둘러보기 Wk150) */
+.an-danger{display:flex;justify-content:flex-end;margin-top:var(--sp-3)} /* [시험 삭제]: 자주 쓰는 단추와 떨어뜨려 문항 표 아래 */
+.an-folded{margin:var(--sp-3) 0 0;padding:var(--sp-3);border:1px dashed var(--line);border-radius:var(--r-l);text-align:center} /* 검수 중 접은 문항 표 자리 */
+.ai-memo{min-width:160px;max-width:260px;font-size:var(--fs-xs)}
+.ai-pages{display:grid;gap:var(--sp-3)}
+.ai-pages img{max-width:100%;border:1px solid var(--line)}
+/* 쪽 방향 확인(상태 rotate): 작은 그림을 고른 각도만큼 돌려 보임 */
+.ai-rot{display:flex;flex-wrap:wrap;gap:var(--sp-3)}
+.ai-rot figure{margin:0;display:grid;gap:var(--sp-1);justify-items:center}
+.ai-rot-img{width:180px;height:180px;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line);background:var(--bg)}
+.ai-rot-img img{max-width:126px;max-height:126px}
+.ai-rot figcaption{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;justify-content:center}
+/* 원문 보기·고치기 창(ai_text.ts): 왼쪽 쪽 그림 · 오른쪽 원문 */
+.tx-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-3);margin-top:var(--sp-2)}
+.tx-img img{max-width:100%;border:1px solid var(--line)}
+.tx-text{display:grid;gap:var(--sp-2);align-content:start}
+.tx-q{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2);display:grid;gap:var(--sp-1)}
+.tx-q legend{display:flex;gap:var(--sp-1);align-items:center;flex-wrap:wrap}
+.tx-b{display:grid;gap:var(--sp-hair)}
+.tx-b textarea{width:100%;font:inherit}
+@media (max-width:767px){.tx-two{grid-template-columns:1fr}}
+/* 문항 입력 표 최소 폭: 768 이상 960(본문 폭을 채움), 767 아래는 칸 너비 합(옆으로 밀어 보는 폭 — 칸을 줄이면 단원 고르기 글이 잘림, 항목 117 총괄 msg_4d54a2e12db3) */
+table.g.qin{min-width:960px}
+@media (max-width:767px){table.g.qin{min-width:1240px}}
+/* 단원 고르기는 긴 이름이 한 줄로 다 보이는 폭 아래로 줄지 않게(1366 에서 표 폭을 나눌 때 단원 칸만 125px 로 줄어 '[중2] 수와 식 (2' 에서 잘렸음 — 총괄 msg_bfe8e75ddbca). 남는 칸(문항 내용 · 비고)이 대신 줄어든다 */
+table.g.qin td.inp.unit{width:auto;min-width:220px}
+/* 고른 단원 이름이 길면 그 길이만큼 칸이 늘어남(항목 150 뒤속 12-22 — 잘리지 않게) */
+table.g.qin td.unit select{width:auto;min-width:100%;field-sizing:content}
+/* 문항 내용·비고 글 칸(grow — 손잡이 없음): 칸을 떠나 있으면 한 줄, 칸에 들어가면 글 전체가 펼쳐짐(항목 150 뒤속 12-22).
+   한 줄로 둘 때 높이를 CSS 로 묶어 두므로 200줄 표를 다시 그려도 줄 높이가 흔들리지 않는다 */
+table.g.qin td.inp.txt{width:auto}
+table.g.qin td.inp.t-content{min-width:260px}
+table.g.qin td.inp.t-note{min-width:140px}
+table.g.qin td.inp.txt textarea{display:block;width:100%;min-height:calc(var(--row) - 1px);border:0;border-radius:0;background:transparent;outline:0;padding:var(--sp-2) var(--sp-dense);line-height:1.45;box-sizing:border-box}
+table.g.qin td.inp.txt textarea:not(:focus){height:calc(var(--row) - 1px)!important;white-space:nowrap;overflow:hidden!important}
+table.g.qin td.inp.txt textarea:focus{background:var(--edit-bg);box-shadow:inset 0 -3px 0 var(--brand),inset 0 0 0 2px var(--edit-line)}
+/* 총평 글자 수: 600자(지시문 윗선)를 넘으면 눈에 띄게만 */
+.an-count.an-over{color:var(--bad);font-weight:700}
+/* 검수 표 단원 칸: 긴 단원 이름('[중3] 다항식의 곱셈과 인수분해 (15개정)')이 잘리지 않게 — td.inp 의 좁은 폭(52px)보다 앞서게(항목 150 실제 AI 확인 12-22) */
+table.g td.inp.ai-unit{width:330px;min-width:330px}
+/* 글꼴이 넓은 PC 에서도 고른 이름이 다 보이게 — 고른 값 길이만큼 칸이 늘어남(330px 아래로는 줄지 않음) */
+table.g td.inp.ai-unit select{width:auto;min-width:100%;field-sizing:content}

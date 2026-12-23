@@ -8,7 +8,7 @@ import { sendKeys } from "../../shared/core/resend";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { choose } from "./choose";
 import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, saving, type Subj, SUBJ_KO, syncSheet } from "./state";
@@ -168,8 +168,14 @@ export async function addItems(app: App, sb: Subj, n: number): Promise<void> {
   const items = Array.from({ length: n }, (_, i) => ({ no: String(base + i + 1), area: s.exam.areas[sb][0] ?? "", max: last?.max ?? 0 }));
   await addKeyed(app, "mockItemAdd", { id: M.id, subject: sb, items });
 }
+/** 설정 화면의 삭제(시험·문항·커트라인) 중: 확인 창 뒤 응답을 기다리는 동안 [삭제]를 다시 누르지 못하게(settings.ts ?disabled=${SET_DEL.busy}, UX 3차 점검 1) */
+export const SET_DEL = busyFlag();
 /** 문항 삭제: 점수가 있으면 서버가 거절(has_scores) → 확인 창 → confirm 으로 다시 */
 export async function delItem(app: App, it: Item, sb: Subj): Promise<void> {
+  if (SET_DEL.busy) return; // 점수 확인 창·응답을 기다리는 동안 다시 누름은 아무것도 하지 않는다
+  await SET_DEL.run(() => app.redraw(), () => delItemOnce(app, it, sb));
+}
+async function delItemOnce(app: App, it: Item, sb: Subj): Promise<void> {
   const s = M.sheet;
   if (!s || it.id == null) return;
   const go = (confirm: boolean) => api("mockItemDelete", { id: M.id, item_id: it.id, confirm });
@@ -192,9 +198,9 @@ export async function moveRow(app: App, kind: "item" | "cutoff", id: number, dir
   await whole(app, () => api(kind === "item" ? "mockItemMove" : "mockCutoffMove", { id: M.id, [kind === "item" ? "item_id" : "cutoff_id"]: id, dir, over }), "");
 }
 export async function delCutoff(app: App, c: Cutoff): Promise<void> {
-  if (c.id == null) return;
+  if (c.id == null || SET_DEL.busy) return;
   if (!(await ask("커트라인 삭제", `커트라인 '${c.name}' 줄을 삭제합니다. 삭제할까요?`, "삭제"))) return;
-  await whole(app, () => api("mockCutoffDelete", { id: M.id, cutoff_id: c.id }), "삭제했습니다.");
+  await SET_DEL.run(() => app.redraw(), () => whole(app, () => api("mockCutoffDelete", { id: M.id, cutoff_id: c.id }), "삭제했습니다."));
 }
 /** 커트라인 줄 더하기(이름은 꼭 — 화면의 새 줄에 이름을 넣으면 그때 만든다) */
 export async function addCutoff(app: App, row: { name: string; math: string; sci: string }): Promise<boolean> {

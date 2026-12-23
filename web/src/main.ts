@@ -1,5 +1,6 @@
 // W-HUB 시작점: 로그인 확인 → 뼈대 → 주소(#/작업공간/메뉴/…)에 맞는 화면
 import "./shared/styles/app.css";
+import "./shared/styles/frame.css"; // 공용 틀(항목 117): 위 띠·머리·고르는 칸 줄·단추·카드·표 겉모양 한 벌 — app.css 다음
 import "./shared/styles/paper.css"; // 출력물 공용 틀·인쇄 규칙·차트 색(화면_기준 4-8)
 import { render } from "lit-html";
 import { api, ApiError, setExpiredHandler, token } from "./shared/core/api";
@@ -11,12 +12,16 @@ import { setCurrentWs } from "./shared/core/ws";
 import type { MeResp } from "./shared/core/types";
 import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
 import { initNet, quietly } from "./shared/ui/net";
+import { watchStickHeads } from "./shared/ui/stickhead";
+import { watchMiniTip } from "./shell/minitip";
 import type { App, View } from "./shell/app";
-import { can } from "./shell/app";
+import { can, seenCenters } from "./shell/app";
+import { setSoleCenter } from "./shared/ui/table";
 import { stuSlot, visibleStudents } from "./shell/stuslot";
 import { studentSheet } from "./shell/studentreg";
 import { renderGate } from "./shell/gate";
 import { type LoginResp, stopPendingWatch, watchPending } from "./shell/pendwatch";
+import { stopNoareaWatch, tellAccessChange, watchAccess, watchNoarea } from "./shell/permwatch";
 import { layout, visibleMenus, watchMore } from "./shell/layout";
 import { MENUS } from "./shared/core/menu";
 import { menuDenied } from "./shell/denied";
@@ -28,14 +33,16 @@ import { mockView } from "./areas/scores/view";
 import { naesinMenu } from "./shell/naesin";
 import { admissionView } from "./areas/admission/view";
 import { studentBoot, studentLinkInUrl } from "./areas/admission/studentpage";
+import { diagBoot, diagModeInUrl } from "./areas/diag/exam/boot";
 import { dailyView } from "./areas/daily/view";
+import { diagView } from "./areas/diag/view";
 import { applyIcon, loadBrand, onBrand } from "./shared/core/brand";
 
 const root = document.getElementById("app")!;
 // 위쪽 띠 메뉴 키 → 화면(shared/core/menu.ts 와 같은 키). 옛 메뉴 키(scores·analysis·calendar·bank)는 legacyRoute 가 새 자리로 옮긴다.
 // 입시 네 메뉴(생기부·자소서·면접·지원·합격)는 한 화면 코드(admissionView)가 메뉴 키로 갈라 그린다(shared/core/admroute.ts)
 const VIEWS: Record<string, (app: App) => View> = { home: homeView, students: studentsView, mock: mockView, naesin: naesinMenu, class: classView,
-  record: admissionView, essay: admissionView, interview: admissionView, apply: admissionView, admin: adminView, daily: dailyView };
+  record: admissionView, essay: admissionView, interview: admissionView, apply: admissionView, admin: adminView, daily: dailyView, diag: diagView };
 const WS_KEY = "whub_ws";
 
 let clientId = "";
@@ -47,6 +54,9 @@ let lastGate: Parameters<typeof renderGate>[1] | null = null;
 let recheck: (() => void) | null = null;
 function gate(st: Parameters<typeof renderGate>[1]): void {
   if (st.kind !== "pending") { stopPendingWatch(); recheck = null; } // 대기 화면을 떠나면 다시 확인을 멈춘다(D1)
+  // 맡은 업무 없음 화면도 30초마다 스스로 확인해 영역이 생기면 다시 로그인 없이 들어간다(총괄 결정 12-23). 다른 화면으로 가면 멈춘다
+  if (st.kind === "noarea") watchNoarea(() => { start().catch((e: unknown) => gate({ kind: "error", msg: errMsg(e) })); });
+  else stopNoareaWatch();
   app = null;
   lastGate = st;
   const k = JSON.stringify(st);
@@ -134,14 +144,19 @@ function drawNow(): void {
   if ((one || sub) && !wasIn) noteOrigin(app.route, r.ws);
   else if (!one && !sub) stuSlot.origin = null;
   stuSlot.list = null; // 그릴 화면이 명단을 내주면 다시 건다
+  // 다른 화면으로 가면 쪽 굴림을 맨 위로: 좁은 화면은 main 전체가 굴러가고 main 은 화면을 바꿔도 그대로 남는다(항목 117 총괄 051252 고침 7). 조건(주소 뒤 값)만 바뀌면 그대로
+  const moved = r.ws !== app.ws || r.menu !== app.route.menu || r.parts.join("/") !== app.route.parts.join("/");
   app.ws = r.ws; app.route = r; setCurrentWs(r.ws);
   document.body.classList.toggle("yonsei", r.ws === "yonsei");
   applyIcon(r.ws);
+  // 목록 표의 센터 칸(shared/ui/table.ts): 이 화면 메뉴의 영역에서 볼 수 있는 센터가 하나뿐이면 빼고 그린다(학생 한 명 화면은 학생 영역)
+  setSoleCenter(seenCenters(app, one ? ["students"] : MENUS.find((m) => m.key === r.menu)?.areas ?? []) === 1);
   const allowed = visibleMenus(app).map((m) => m.key);
   // 못 여는 메뉴(권한 없음·없는 주소·준비 중)는 홈으로 말없이 보내지 않고 까닭과 갈 곳을 보인다(품질 97 재검수 X-2)
   // 학생 한 명 화면은 학생 권한으로 연다 — 볼 수 없는 메뉴의 탭 주소(옛 주소를 바꿔 적은 것 등)는 그 탭 자리에 '볼 수 없음' 안내(students/detail.ts)
   if (!one && (!allowed.includes(r.menu) || !VIEWS[r.menu])) { render(layout(app, { main: menuDenied(app, r.menu) }, logout), root); return; }
   render(layout(app, (one ? studentsView : VIEWS[r.menu])(app), logout), root);
+  if (moved) root.querySelector("main.main")?.scrollTo(0, 0);
 }
 
 /** 다른 메뉴 표의 학생 이름(data-sheet=<학생>, 비면 링크 주소의 학생)을 보통으로 누르면 화면을 옮기지 않고 학생 요약 옆 창(students/sheet.ts, 뼈대 9절).
@@ -160,6 +175,21 @@ function sheetClick(e: MouseEvent): void {
   a.setAttribute("aria-busy", "true"); // 받는 동안 누른 이름이 '여는 중'으로 보이게(느린 응답에 아무 일도 없는 것처럼 보이지 않게, sheet.css)
   const open = studentSheet.open, at = app, hash = location.hash;
   void quietly(() => open(at, id, to, hash)).finally(() => a.removeAttribute("aria-busy"));
+}
+
+/** 권한이 바뀐 뒤(shell/permwatch.ts — 창으로 돌아올 때 · 403): 메뉴·화면을 새 권한으로 맞춘다(총괄 결정 12-23).
+ *  지금 화면을 더 볼 수 없을 때에만 안내와 함께 홈으로 — 쓰던 글이 있으면 옮기기 전에 묻는다(shared/ui/dialog.ts 떠날 때 묻기). 볼 수 있으면 다시 그리기만 */
+function accessChanged(me: MeResp): void {
+  if (!app) return;
+  if (!me.workspaces.length) { gate({ kind: "noarea", email: me.user.email }); return; }
+  const old = app.me;
+  app.me = me;
+  tellAccessChange(old, me);
+  const r = parseRoute(), inWs = me.workspaces.some((w) => w.id === r.ws);
+  const ok = inWs && (r.menu === "home" || (!!stuTabOf(r) && oneOk(r)) || visibleMenus({ ...app, ws: r.ws }).some((m) => m.key === r.menu));
+  if (ok) { draw(); return; }
+  toast("권한이 바뀌어 이 화면을 더 볼 수 없습니다. 홈으로 옮겼습니다.");
+  replaceHash(href(inWs ? r.ws : me.workspaces[0].id, "home"));
 }
 
 /** 이 학생 주소를 학생 한 명 화면으로 여는가(아니면 그 메뉴 화면 — 입시는 예전 입시 학생 화면, 그 밖은 '못 여는 메뉴') */
@@ -183,28 +213,36 @@ async function loadMe(): Promise<MeResp> {
   return await api<MeResp>("me");
 }
 
+/** 마지막으로 로고를 받을 때 쓴 로그인(token). 로그인 없이 받았거나 그 뒤 로그인이 바뀌었으면 들어온 뒤 다시 받는다 */
+let brandTok: string | null = null;
 async function start(): Promise<void> {
   const me = await loadMe();
   if (!me.workspaces.length) { gate({ kind: "noarea", email: me.user.email }); return; }
   gateKey = "";
   app = { me, ws: "", route: parseRoute(), redraw: () => draw(), reloadMe: async () => { if (app) { app.me = await loadMe(); draw(); } } };
   draw();
-  void loadBrand(); // 위 띠·탭 그림 로고는 로그인 뒤에만 준다(brandGet) — 들어온 뒤 한 번 더 받는다
+  // 위 띠·탭 그림 로고는 로그인한 사람에게만 준다(brandGet) — 시작할 때 받은 것이 같은 로그인으로 받은 것이면 다시 받지 않는다(한 번 열 때 두 번 받던 것)
+  if (brandTok !== token.get()) { brandTok = token.get(); void loadBrand(); }
 }
 
 async function boot(): Promise<void> {
   initNet(); // 기다림·실패 표시(화면_기준 4-10) — 화면 그리기(hashchange)보다 먼저 듣게 맨 먼저
+  if (diagModeInUrl()) { diagBoot(root); return; } // 고정 PC 응시 화면(?diag=1): 로그인·위 띠 없이 응시만(설계 Dg8 3-3)
   if (studentLinkInUrl()) { studentBoot(root); return; }
   // 만료 알림은 로그인한 화면에서 처음 401 을 받았을 때 한 번만(로그인 화면 뒤에 남은 요청의 401 은 무시)
   setExpiredHandler(() => { if (app) endSession("로그인이 만료되었습니다. 다시 로그인해 주세요."); });
+  // 권한이 바뀌면 화면이 따라온다(창으로 돌아올 때 · 403). 계정을 더 쓸 수 없게 됐으면(차단 등 401) 로그인을 끝낸다
+  watchAccess(() => app?.me ?? null, accessChanged, () => { if (app) endSession("계정 상태가 바뀌었습니다. 다시 로그인해 주세요."); });
   replayToasts();
   token.onChange(() => { if (!token.get()) stopLoops(); }); // 로그아웃·만료: 5초 확인·다시 보내기 등 주기 작업을 모두 멈춤
   window.addEventListener("hashchange", draw);
   document.addEventListener("click", sheetClick);
+  watchStickHeads(); // 좁은 화면에서 쪽을 굴리면 표 머리 줄이 위에 따라옴(항목 117 총괄 051252 고침 8)
+  watchMiniTip(); // 접은 왼쪽 목록 아이콘에 올리면 이름을 띄움(shell/minitip.ts)
   watchMore(); // 가로로 넘치는 줄의 '더 있음' 표시(탭 줄 밖 단추 묶음·표 상자도, 117 2절 표 25~28)
   // 로고(로그인 없이 받음): 바뀌면 지금 화면을 다시 그린다 — 로그인 화면이면 로그인 화면을, 들어온 뒤면 위 띠를
   onBrand(() => { if (app) draw(); else if (lastGate) { gateKey = ""; gate(lastGate); } });
-  void loadBrand();
+  brandTok = token.get(); void loadBrand();
   gate({ kind: "boot" }); // 시작 요청을 기다리는 동안 빈 화면 대신 시작 화면(항목 117 #11)
   try {
     clientId = (await api<{ google_client_id: string }>("config")).google_client_id;

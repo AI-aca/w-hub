@@ -8,7 +8,7 @@ import { cellQueue, type Held } from "../../../shared/ui/cell_queue";
 import { drafts } from "../../../shared/ui/drafts";
 import { saveState } from "../../../shared/ui/save_state";
 import { ask, errMsg, openChoice, toast } from "../../../shared/ui/ui";
-import type { App } from "../../../shell/app";
+import { type App, can } from "../../../shell/app";
 import { busy, dropRow, examId, keyOf, loadList, loadMarks, loadSheet, myRev, N, putRow, type Row, saving } from "./state";
 
 export const D = drafts();
@@ -65,7 +65,7 @@ function status(): void {
 export async function retryNow(app: App): Promise<void> { await RQ.retryNow(); status(); app.redraw(); }
 /** 화면 머리 오른쪽 저장 표시(공용 부품 하나). 서버가 답한 뒤에만 '저장됨' */
 export const naesinSave = (app: App) => saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
-  { detail: UI.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void retryNow(app) : undefined });
+  { detail: UI.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void retryNow(app) : undefined, auto: can(app, "scores_naesin", "editor") });
 
 /** 있는 줄의 칸 하나 저장. raw = 보낼 값(학교·학생은 번호). 값이 그대로면 보내지 않는다 */
 export async function saveCell(app: App, aid: number, f: Field, raw: string): Promise<void> {
@@ -111,10 +111,16 @@ export interface NewRow {
   lk: number; school_id: number; grade: number; student: { id: string; label: string } | null;
   f: { score: string; status: string; detail_subject: string; achievement: string; rank_grade: string; teacher_name: string; memo: string };
   busy?: boolean; err?: string;
+  /** 명부에서 고른 학생의 학교·중1 입학 연도(저장 뒤 ROSTER 로 옮김) */
+  roster?: Roster;
 }
+/** 명부의 학교·중1 입학 연도. 줄의 학교·학년과 다르면 그 줄 아래 한 줄 알림(저장은 막지 않음 — 전학·진급, 걷기 (나) 흠 1) */
+export interface Roster { school: string; ey: number | null }
+/** 줄 번호(attempt id) → 고를 때 본 명부 값. 이 화면을 쓰는 동안만 */
+export const ROSTER = new Map<number, Roster>();
 export const NEW = { key: "", rows: [] as NewRow[] };
 let lk = 0;
-token.onChange(() => { NEW.rows = []; }); // 앞 사람이 쓰다 둔 새 줄을 뒷사람 이름으로 만들지 않게
+token.onChange(() => { NEW.rows = []; ROSTER.clear(); }); // 앞 사람이 쓰다 둔 새 줄을 뒷사람 이름으로 만들지 않게
 export function newRows(): NewRow[] { if (NEW.key !== keyOf()) { NEW.key = keyOf(); NEW.rows = []; } return NEW.rows; }
 /** +1·+5·+10줄: 학교·학년·담당자는 앞 줄 값(원본 B-46) */
 export function addRows(n: number, last: { school_id: number; grade: number; teacher: string }): void {
@@ -140,6 +146,7 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
       });
       NEW.rows = NEW.rows.filter((x) => x !== nr);
       putRow(r.row);
+      if (nr.roster) ROSTER.set(r.row.id, nr.roster);
       if (r.exists) { void merge(app, nr, r.row); return; }
       myRev(r.rev); UI.saved = `✓ 자동 저장됨 ${hm()}`;
       void loadMarks(app, true);
@@ -188,7 +195,7 @@ export async function paste(app: App, e: ClipboardEvent, rows: Row[], r0: number
     myRev(r.rev);
     UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
-    if (skipped) toast(`표 밖으로 넘친 ${skipped}칸(새 줄·읽기 칸 포함)은 넣지 않았습니다.`);
+    if (skipped) toast(`표 밖으로 넘친 ${skipped}칸(새 줄·읽기 칸 포함)은 넣지 않았습니다.`, "", { keep: true }); // 빠진 칸 수는 [닫기]까지 남김(다음 알림에 접히지 않게)
   } catch (err) {
     toast(errMsg(err), "bad");
     if (err instanceof ApiError && err.code === "cell_conflict") await loadSheet(app, true);

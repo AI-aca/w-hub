@@ -23,6 +23,9 @@ export const token = {
 type Handler = () => void;
 let onExpired: Handler = () => {};
 export const setExpiredHandler = (h: Handler) => { onExpired = h; };
+/** 서버가 403(권한 없음)을 줄 때 — 그사이 원장님이 권한을 바꿨을 수 있어 내 권한을 다시 읽게(shell/permwatch.ts) */
+let onForbidden: Handler = () => {};
+export const setForbiddenHandler = (h: Handler) => { onForbidden = h; };
 
 /** 응답을 기다리는 같은 요청(같은 동작·같은 내용·같은 작업공간) — 두 번 눌러도, 화면이 같은 것을 두 번 불러도 서버에는 한 번만 간다(docs/화면_기준.md 4-10).
  *  합쳐진 호출자들은 같은 응답 객체를 함께 받는다: 받은 응답을 제자리에서 바꾸지(정렬·뒤집기·칸 지우기) 말고 복사해서 바꾼다(#161 검수 낮음 5)
@@ -126,6 +129,7 @@ async function call<T>(action: string, body: Record<string, unknown>, stop: Abor
     const code = String(data.code ?? (res.status === 401 && action !== "login" ? "no_session" : ""));
     const err = new ApiError(String(data.error ?? `요청에 실패했습니다 (${res.status})`), code, res.status);
     if (res.status === 401 && err.code === "no_session" && action !== "me") onExpired();
+    if (res.status === 403 && action !== "me") onForbidden();
     throw err;
   }
   return data as T;
@@ -143,6 +147,31 @@ export async function putFile(url: string, file: File): Promise<void> {
   } finally {
     limit.clear();
   }
-  await res.body?.cancel();
-  if (!res.ok) throw new ApiError(`파일을 올리지 못했습니다(${res.status}). 다시 올려 주세요.`, "upload", res.status);
+  if (res.ok) { await res.body?.cancel(); return; }
+  const text = await res.text().catch(() => "");
+  if (dupUpload(res.status, text)) throw new ApiError("이미 올라간 파일입니다.", "exists", res.status);
+  throw new ApiError(`파일을 올리지 못했습니다(${res.status}). 다시 올려 주세요.`, "upload", res.status);
+}
+
+/** 같은 경로에 이미 파일이 있어 저장소가 거절한 것(덮어쓰기 끔). Supabase Storage 는 HTTP 409 또는 HTTP 400 + 본문 statusCode "409"·"Duplicate" 로 준다 */
+export function dupUpload(status: number, body: string): boolean {
+  if (status === 409) return true;
+  return status === 400 && /"statusCode"\s*:\s*"?409\b|\bDuplicate\b|already exists/i.test(body.slice(0, 2000));
+}
+/** putFile 이 '이미 올라간 파일'로 거절했는지 */
+export const isDupUpload = (e: unknown): boolean => e instanceof ApiError && e.code === "exists";
+
+/** 서버가 만든 짧은 보기 주소(비공개 저장소)에서 파일을 미리 받아 둔다(응시 화면 듣기 미리 받기). 1분까지 기다리고, 못 받으면 오류 */
+export async function getFile(url: string): Promise<Blob> {
+  const limit = timeoutSignal(60_000);
+  try {
+    const res = await fetch(url, { signal: limit.signal });
+    if (!res.ok) { await res.body?.cancel(); throw new ApiError(`파일을 받지 못했습니다(${res.status}).`, "download", res.status); }
+    return await res.blob();
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    throw new ApiError(limit.fired() ? "파일을 1분 동안 다 받지 못했습니다." : "파일을 받지 못했습니다. 인터넷 연결을 확인해 주세요.", limit.fired() ? "timeout" : "network", 0);
+  } finally {
+    limit.clear();
+  }
 }

@@ -1,0 +1,92 @@
+// 온라인 진단 설정 › 탭 '학급 목록'(문제은행 관리): 학년마다 학급 이름·차례·미달반 표시. 학년 하나를 통째로 저장한다.
+// 뺀 학급은 지우지 않고 표시만(같은 이름을 다시 넣으면 되살아남). 학급 평균 계산·학급 추천은 이 목록(차례·미달반)을 쓴다.
+// 다른 분이 그사이 같은 학년을 고쳤으면 저장하지 않고 새로 불러온다(서버가 학년의 줄·ver 지문으로 확인).
+// 서버: diagClasses · diagClassesSave(supabase/functions/api/areas/bank/classes.ts).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api } from "../../shared/core/api";
+import { guardLeave } from "../../shared/ui/dialog";
+import { errMsg, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { head, type Tab, withHead } from "../../shell/layout";
+
+interface Row { id?: number; name: string; is_below: boolean; sort?: number; ver?: number }
+interface Grade { grade: string; stamp: string; rows: Row[] }
+interface Resp { grades: Grade[]; removed: { id: number; grade: string; name: string }[]; conflict?: boolean }
+
+const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Row[] | null, newGrade: "", busy: false };
+
+async function load(app: App): Promise<void> {
+  try {
+    C.data = await api<Resp>("diagClasses");
+    C.err = "";
+    if (!C.grade || !C.data.grades.some((g) => g.grade === C.grade)) C.grade = C.data.grades[0]?.grade ?? "";
+    C.edit = null;
+  } catch (e) { C.err = errMsg(e); }
+  app.redraw();
+}
+
+const cur = (): Grade | undefined => C.data?.grades.find((g) => g.grade === C.grade);
+const rowsNow = (): Row[] => C.edit ?? (cur()?.rows ?? []).map((r) => ({ ...r }));
+const dirty = (): boolean => !!C.edit && JSON.stringify(C.edit.map((r) => [r.id ?? 0, r.name.trim(), r.is_below])) !== JSON.stringify((cur()?.rows ?? []).map((r) => [r.id, r.name, r.is_below]));
+// 다른 화면·다른 설정 탭으로 옮기면(주소의 ? 앞이나 t= 가 바뀜) 저장하지 않은 학급 목록이 있으면 공용 물음. 새로 고침·탭 닫기는 ui.ts beforeunload 가 본다
+const tabOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("t") ?? "";
+guardLeave({ dirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || tabOf(old) !== tabOf(now), discard: () => { C.edit = null; },
+  msg: "저장하지 않은 학급 목록이 있습니다. 옮기면 고친 내용이 없어집니다." });
+
+async function save(app: App): Promise<void> {
+  if (C.busy) return;
+  const rows = rowsNow().map((r) => ({ ...(r.id ? { id: r.id } : {}), name: r.name.trim(), is_below: r.is_below })).filter((r) => r.name);
+  const names = rows.map((r) => r.name);
+  if (new Set(names).size !== names.length) { toast("같은 이름의 학급이 둘 있습니다. 이름을 바꿔 주세요.", "bad"); return; }
+  C.busy = true; app.redraw();
+  try {
+    const r = await api<Resp>("diagClassesSave", { grade: C.grade, stamp: cur()?.stamp ?? "0", rows });
+    C.data = r; C.edit = null;
+    if (!r.grades.some((x) => x.grade === C.grade)) C.grade = r.grades[0]?.grade ?? "";
+    if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 새로 불러온 목록을 보고 다시 고쳐 주세요.", "bad");
+    else toast("저장했습니다.", "ok");
+  } catch (e) { toast(errMsg(e), "bad"); } finally { C.busy = false; app.redraw(); }
+}
+
+/** tabs = 이 분이 볼 수 있는 설정 탭(학급 목록 · 학급 평균 — view.ts 가 권한으로 정함) */
+export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
+  if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", grade: "", edit: null }); void load(app); }
+  const hd = head({
+    title: "온라인 진단 설정", tabs, tab: "classes",
+    primary: C.data && C.grade ? html`<button class="btn pri" data-testid="diag-classes-save" ?disabled=${C.busy || !dirty()} @click=${() => void save(app)}>저장</button>` : undefined,
+    actions: html`<button class="btn" ?disabled=${C.busy} @click=${() => void load(app)}>다시 불러오기</button>`,
+  });
+  if (!C.data) return withHead(hd, html`<div class="content">${C.err ? html`<div class="card"><div class="empty" role="alert">${C.err}</div></div>` : html`<div class="loading">불러오는 중…</div>`}</div>`);
+  const grades = C.data.grades.map((g) => g.grade);
+  if (C.grade && !grades.includes(C.grade)) grades.push(C.grade);
+  const rows = rowsNow();
+  const set = (next: Row[]) => { C.edit = next; app.redraw(); };
+  const removed = C.data.removed.filter((r) => r.grade === C.grade);
+  return withHead(hd, html`<div class="content diag">
+    <div class="card"><div class="ch"><h3>학년</h3><span class="note">학년을 고른 뒤 학급을 차례대로 넣고 저장하세요. 학년마다 따로 저장합니다.</span></div><div class="cb diag-row">
+      <select class="sel fit" aria-label="학년" data-testid="diag-grade" .value=${live(C.grade)} @change=${(e: Event) => {
+        if (dirty()) { toast("고친 학급 목록을 먼저 저장하거나 다시 불러오세요.", "bad"); (e.target as HTMLSelectElement).value = C.grade; return; }
+        C.grade = (e.target as HTMLSelectElement).value; C.edit = null; app.redraw(); }}>
+        ${grades.length ? nothing : html`<option value="">학년이 없습니다</option>`}${grades.map((g) => html`<option value=${g} ?selected=${g === C.grade}>${g}</option>`)}</select>
+      <input class="diag-grade-in" aria-label="새 학년 이름" placeholder="새 학년(예: 중2)" maxlength="20" .value=${live(C.newGrade)} @input=${(e: Event) => { C.newGrade = (e.target as HTMLInputElement).value; app.redraw(); }}>
+      <button class="btn" ?disabled=${!C.newGrade.trim() || dirty()} @click=${() => {
+        const g = C.newGrade.replace(/\s+/g, "").replace(/학년$/, "");
+        if (!g) return;
+        C.grade = g; C.newGrade = ""; C.edit = (cur()?.rows ?? []).map((r) => ({ ...r })); if (!C.edit.length) C.edit = [{ name: "", is_below: false }]; app.redraw(); }}>학년 더하기</button>
+    </div></div>
+    ${C.grade ? html`<div class="card"><div class="ch"><h3>${C.grade} 학급</h3><span class="chip">${rows.filter((r) => r.name.trim()).length}개</span>
+      ${dirty() ? html`<span class="chip warn">저장 안 됨</span>` : nothing}<span class="note">위에 있을수록 앞 학급입니다. 미달반은 학급 추천에서 빠집니다.</span></div>
+      <div class="cb"><div class="diag-classes" data-testid="diag-classes">${rows.map((r, i) => html`<div class="diag-class">
+        <span class="diag-n">${i + 1}</span>
+        <input aria-label=${`${i + 1}번째 학급 이름`} maxlength="40" placeholder="학급 이름" .value=${live(r.name)} @input=${(e: Event) => { const n = rowsNow(); n[i].name = (e.target as HTMLInputElement).value; C.edit = n; app.redraw(); }}>
+        <span class="diag-class-act"><label class="diag-inline"><input type="checkbox" aria-label=${`${i + 1}번째 학급 미달반`} .checked=${live(r.is_below)} @change=${(e: Event) => { const n = rowsNow(); n[i].is_below = (e.target as HTMLInputElement).checked; set(n); }}>미달반</label>
+        <button class="btn sm" aria-label=${`${i + 1}번째 학급 위로`} ?disabled=${i === 0} @click=${() => { const n = rowsNow(); [n[i - 1], n[i]] = [n[i], n[i - 1]]; set(n); }}>위로</button>
+        <button class="btn sm" aria-label=${`${i + 1}번째 학급 아래로`} ?disabled=${i === rows.length - 1} @click=${() => { const n = rowsNow(); [n[i + 1], n[i]] = [n[i], n[i + 1]]; set(n); }}>아래로</button>
+        <button class="btn sm bad" aria-label=${`${i + 1}번째 학급 빼기`} @click=${() => { const n = rowsNow(); n.splice(i, 1); set(n); }}>빼기</button></span></div>`)}</div>
+        <div class="diag-row diag-gap"><button class="btn sm" @click=${() => set([...rowsNow(), { name: "", is_below: false }])}>+ 1개 학급</button>
+          ${C.edit ? html`<button class="btn sm" @click=${() => { C.edit = null; app.redraw(); }}>고친 것 버리기</button>` : nothing}</div>
+        ${removed.length ? html`<p class="note diag-gap">뺀 학급: ${removed.map((r) => r.name).join(", ")} — 같은 이름을 다시 넣고 저장하면 되살아납니다.</p>` : nothing}
+      </div></div>` : nothing}
+  </div>`);
+}

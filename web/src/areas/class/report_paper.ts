@@ -1,0 +1,127 @@
+// 학생 리포트 종이 조각(report.ts 에서 나눔 — 400줄): 응답 모양 · 기간 이름 · 성적표 · 지원 가능 영재학교 표 · 11월 진단 두 쪽(0044).
+import { numText as nt } from "../../shared/core/numtext";
+import { html, nothing, type TemplateResult } from "lit-html";
+import type { App } from "../../shell/app";
+import { wsName } from "../../shell/app";
+import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
+import { trendFromSeries } from "./charts";
+import { type Adm, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
+import { mdText, S } from "./state";
+import { EV } from "../../shared/core/class_words";
+import "./report.css";
+
+export interface MockCell { v: number | null; max: number | null; avg: number | null; pct: number | null }
+export interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell; miss?: string[] | null }
+export interface Plan { t: string; tag: string; a: string; h: string; goal: string }
+export interface Rep {
+  student_id: string; name: string; rank: number; n: number; hope1: string; hope2: string;
+  summary: { text: string; auto: string; saved: boolean };
+  kpi: { l: string; v: number | null; c: number | null; part?: number[]; sum?: boolean }[];
+  chart: { rounds: number[]; from: number; to: number; me: { round: number; comp: number }[]; avg: { round: number; comp: number }[]; cut: { round: number; value: number }[]; gap?: { round: number; t: string }[] };
+  /** 이 기간에 이 학생이 빈 회(결시 · 휴회 · 뺌) — 성적표에 그 회 칸을 두고 글자로 적는다 */
+  mockGap?: { round: number; date: string; t: string }[];
+  chartNote: string; good: string[]; bad: string[]; mock: MockTable[]; adm: Adm[]; rec: { gname: string; pv: string | null } | null;
+  /** 11월 진단: 안 본 회차 이름 · 알림 한 줄(학기 리포트에는 없음) */
+  miss?: string[]; missNote?: string;
+  bars?: { name: string; v: number; avg: number | null }[];
+  habit?: { att: number | null; attAvg: number | null; hw: number | null; hwAvg: number | null; hwL: string; act: number; actAvg: number | null; test: number | null; testAvg: number | null; ntM: number; ntMAvg: number | null; ntS: number; ntSAvg: number | null };
+  care?: string | null; plan: Plan[]; hopeG: [number | null, number | null];
+  /** 11월 진단: 커트라인 줄(그룹)마다 안전선 평균 · 학생 평균 · 차이 · 판단 · 지망(1 · 2) */
+  grp?: { name: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; hope: number[] }[];
+}
+export interface Win { k: number; upto: number; from: string; to: string; label: string }
+export interface Period { no: number; name: string; ids: number[]; rounds: number[]; ver: number }
+export interface Resp {
+  wins: Win[]; k: number; win: Win | null; students: { student_id: string; name: string; has: boolean }[]; reports: Rep[]; groups: string[]; schools: [string, number][]; mockCount: number;
+  /** 리포트 기간(0044 — 저장본이 없으면 3회씩 기본, saved false) */
+  periods?: Period[]; saved?: boolean;
+  /** 11월 진단(k 0): 회차 이름 · 묶음 이름('11월 1·2차') · 커트라인 줄이 하나도 없음 */
+  nov?: boolean; names?: Record<number, string>; title?: string; noCut?: boolean;
+}
+/** 차수 조각(주소): 'nov' = 11월 진단, 숫자 = 그 기간, 없음 = 첫 기간 */
+export type KP = number | "nov";
+export const NOV: KP = "nov";
+export const kSeg = (k: KP) => k === NOV ? ["nov"] : k ? [String(k)] : [];
+/** 지금 보는 리포트가 기간을 가졌는지(11월 진단 또는 1차 이상) */
+export const hasK = (d: Resp) => !!d.nov || d.k > 0;
+/** 기간 이름: 11월 진단 · 저장한 이름 · 없으면 'n차' */
+export const kName = (d: Resp) => d.periods?.find((p) => p.no === (d.nov ? 0 : d.k))?.name ?? (d.nov ? "11월 진단" : `${d.k}차`);
+/** 회차 글: 이어지면 'a~b', 아니면 'a·b·c'(서버 roundsLabel 과 같음) */
+export const rlOf = (R: number[]) => { const s = [...R].sort((a, b) => a - b); return s.length > 1 && s.every((v, i) => !i || v === s[i - 1] + 1) ? `${s[0]}~${s[s.length - 1]}` : s.join("·"); };
+export const kRounds = (d: Resp, k = d.k) => rlOf(d.periods?.find((p) => p.no === k)?.rounds ?? [3 * k - 2, 3 * k - 1, 3 * k]);
+
+/** 강점이 없을 때 글: 보완할 점이 있으면 '고르게 유지'는 숫자와 어긋나므로 쓰지 않는다(1차 이후 리포트 · 11월 진단 같은 조건) */
+export const goodNone = (r: { bad: string[] }) => r.bad.length ? "반 평균보다 뚜렷이 높은 항목 없음" : "반 평균 수준에서 고르게 유지";
+export const kpiCls = (v: number | null, c: number | null) => v == null || c == null ? "" : v - c >= 0 ? "p" : "n";
+
+/** 11월 진단 두 쪽(사이트 11월 진단 구성): 1쪽 총평 · KPI(환산 · 수학 · 과학 · 합계) · ① ${EV} 흐름 · 강점/보완, 2쪽 ② 성적표 · ③ 지원 가능 영재학교 · ④ 새학기 실행 계획 */
+export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]): TemplateResult {
+  const term = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
+  const course = S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
+  const kn = kName(d), sub = `새학기 전 ${d.title ?? ""} ${EV}`;
+  const rn = (m: number) => d.names?.[m] ?? `${m}회`;
+  const meta: PaperMeta = { ws: app.ws, org: wsName(app), title: "학습 성취 분석 리포트", info: `${course} · ${term} · ${kn} (${sub}) · ${r.name}` };
+  const page = (n: number, inner: TemplateResult) => paperSheet(meta, inner, { page: n, pages: 2, cls: "rp-page" });
+  return html`<div class="rp-sheet">
+  ${page(1, html`
+    <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
+      <span class="pill"><span class="nw">${kn}</span> <span class="nw">(${sub})</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
+    <div class="rp-sum"><p>${r.summary.text}</p>
+      <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}${partTag(x.part)}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>반 평균 ${f1(x.c)}</small></div>`)}</div>
+      ${r.missNote ? html`<p class="note" style="margin-top:var(--sp-2)"><span class="chip warn">빠진 회차</span> ${r.missNote}</p>` : nothing}</div>
+    <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선</small></h3>
+    <div class="rp-card">${trendFromSeries(r.name, { ...r.chart, from: r.chart.rounds[0] ?? 0 }, rn)}</div>
+    <div class="rp-call"><b>이 차트에서 보이는 것</b>${r.chartNote}</div>
+    <div class="two rp-two"><div class="rp-box g"><b>강점</b><ul>${r.good.length ? r.good.map((x) => html`<li>${x}</li>`) : html`<li>${goodNone(r)}</li>`}</ul></div>
+      <div class="rp-box b"><b>보완할 점</b><ul>${r.bad.length ? r.bad.map((x) => html`<li>${x}</li>`) : html`<li>반 평균보다 크게 낮은 항목 없음</li>`}</ul></div></div>
+  `)}
+  ${page(2, html`<div class="rp-dense">
+    <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${d.title ?? ""} · 과목별 원점수 · 평균 · 상위 %</small></h3>
+    ${mockTable(r.mock, rn)}
+    <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>${d.title ?? ""} ${EV} · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "-"}</small></h3>
+    ${grpTable(r, !!d.noCut)}
+    ${d.noCut ? nothing : html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>`}
+    <h3 class="rp-h"><span class="dot">4</span>새학기 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
+    <div class="rp-plan">${plans.map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
+      <div class="pd"><p><b>학원</b>${x.a}</p><p><b>가정</b>${x.h}</p></div><div class="pg"><span>목표</span>${x.goal}</div></div>`)}</div>
+  </div>`)}</div>`;
+}
+
+export function mockCell(c: MockCell, sum: boolean, conv = false): TemplateResult {
+  if (c.v == null) return html`<td class="c" colspan="3">-</td>`;
+  return html`<td class="num ${sum ? "b" : ""}" style=${conv ? "color:var(--accent)" : ""}>${conv ? f1(c.v) : nt(c.v)}<small>${c.max != null ? `/${c.max}` : ""}</small></td><td class="num">${f1(c.avg)}</td><td class="num pc">${c.pct == null ? "-" : `${nt(c.pct)}%`}</td>`;
+}
+/** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회차'). gap: 이 학생이 빈 회(결시 · 휴회 · 뺌) — 회 차례대로 그 칸에 글자로 적는다 */
+export function mockTable(ms: MockTable[], rn?: (m: number) => string, gap: { round: number; date: string; t: string }[] = []): TemplateResult {
+  const RN = rn ?? ((m: number) => `${m}회차`);
+  if (!ms.length) return html`<p class="note">이 기간에는 원점수가 입력된 ${EV}가 없습니다.</p>`;
+  const rows = ms[0].rows;
+  const cols: { round: number; m?: MockTable; g?: { round: number; date: string; t: string } }[] =
+    [...ms.map((m) => ({ round: m.round, m })), ...gap.map((g) => ({ round: g.round, g }))].sort((a, b) => a.round - b.round);
+  return html`<div class="tbox"><table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${cols.map(({ m, g }) => g ? html`<th colspan="3" class="c"><span class="nw">${RN(g.round)}</span> · <span class="nw">${mdText(g.date)}</span></th>` : html`<th colspan="3" class="c"><span class="nw">${RN(m!.round)}</span> · <span class="nw">${mdText(m!.date)}</span>${m!.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m!.miss.join("·")} — 본 과목만으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
+    <tr>${cols.map(({ g }) => g ? html`<th class="c" colspan="3">-</th>` : html`<th class="num">원점수</th><th class="num">평균</th><th class="num">상위 %</th>`)}</tr></thead>
+    <tbody>${rows.map((row, i) => html`<tr class=${row.sum ? "sumr" : ""}><td>${row.sum ? html`<b>${row.label}</b>` : row.label}</td>${cols.map(({ m, g }) => g ? (i ? nothing : html`<td class="c rp-gap" colspan="3" rowspan=${rows.length + 1}><b>${g.t}</b><div class="note">점수 없음 · 셈에서 뺌</div></td>`) : mockCell(m!.rows[i].c, row.sum))}</tr>`)}
+      <tr class="sumr cv"><td><b>환산 총점</b></td>${cols.map(({ m }) => m ? mockCell(m.conv, true, true) : nothing)}</tr></tbody></table></div>
+    <p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·상위 %는 그 회차를 본 학생 모두 기준(상위 % = 석차 ÷ 본 학생 수, 작을수록 잘함) · 합계·만점은 그 학생의 반이 그 회차에 본 과목만(반마다 과목이 다르면 상위 %는 만점 대비 백분율로)${ms.some((m) => m.miss) ? html` · <b>일부 과목</b>: 그 회차에 안 본 과목(${ms.filter((m) => m.miss).map((m) => `${rn ? RN(m.round) : `${m.round}회`} ${m.miss!.join("·")}`).join(", ")})은 빼고 본 과목만으로 합계·환산 총점을 냈습니다` : nothing}</p>`;
+}
+/** 종이 한 쪽에 맞게: 그 기간에 커트라인이 있는 학교 + 1·2지망 학교만(학교 8곳 모두 커트라인이 없으면 한 줄 안내) */
+export function admTable(r: Rep, noCut = false): TemplateResult {
+  const rows = r.adm.filter((a) => a.cut != null || r.hopeG[0] === a.gi || r.hopeG[1] === a.gi);
+  if (noCut || !rows.length) return html`<p class="note">커트라인 없음 — 이 기간의 ${EV}에 커트라인이 없어 지원 가능 판단을 하지 않았습니다.</p>`;
+  return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>영재학교</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
+    <tbody>${rows.map((a) => html`<tr><td><b>${schoolLabel(a.gname)}</b></td><td class="num">${a.cut == null ? html`<span class="note">커트라인 없음</span>` : f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part)}</td>
+      <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--ok);font-weight:800" : "color:var(--warn);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
+      <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>
+      <td style="white-space:nowrap">${r.hopeG[0] === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${r.hopeG[1] === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
+}
+
+/** 11월 진단 지원 가능 표(사이트 꼴): 커트라인 줄(그룹) 하나씩. 줄이 하나도 없으면 '커트라인 없음' 한 줄 */
+function grpTable(r: Rep, noCut: boolean): TemplateResult {
+  const rows = r.grp ?? [];
+  if (noCut || !rows.length) return html`<p class="note">커트라인 없음 — 고른 ${EV}에 커트라인 줄이 없어 지원 가능 판단을 하지 않았습니다.</p>`;
+  return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>커트라인 그룹</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
+    <tbody>${rows.map((a) => html`<tr><td><b>${a.name}</b></td><td class="num">${a.cut == null ? html`<span class="note">커트라인 없음</span>` : f1(a.cut)}</td><td class="num">${f1(a.stu)}</td>
+      <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--ok);font-weight:800" : "color:var(--warn);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
+      <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>
+      <td style="white-space:nowrap">${a.hope.includes(1) ? html`<span class="chip info">1지망</span>` : nothing} ${a.hope.includes(2) ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
+}

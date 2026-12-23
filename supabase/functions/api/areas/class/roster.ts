@@ -5,13 +5,32 @@ import { classNameOf, enrollHistory, enrollLog, STATUS_KO } from "../../lib/clas
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, sameVer } from "../../lib/scope.ts";
 import { fail, numVal, str, uuidIn } from "../../lib/util.ts";
+import { liveStudents } from "../../lib/student_live.ts";
+import { NOT_READY_0044, ready0044, staffOf } from "../../lib/class_homeroom.ts";
+import homeroom from "./homeroom.ts"; // 담임 탭 액션(항목 175) — handler.ts 를 바꾸지 않고 이 목록에 붙인다
 import { type Change, logChanges, mustOwn, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
+import { addMove, movesOf } from "../../lib/class_move.ts";
+import { fixesOf, type MoveRow } from "../../lib/class_on.ts";
+import { kstToday } from "../../lib/week_score.ts";
 
 export const SCORE_KEYS = ["alg", "geo", "com"] as const;
-const ROSTER_FIELDS = ["class_id", "status", "alg", "geo", "com", "note"];
+const ROSTER_FIELDS = ["class_id", "status", "alg", "geo", "com", "note", "prev_class", "homeroom_staff_id"]; // 지난 반 · 담임(0044, 항목 175)
+const PAUSE_MSG = "휴회 중인 학생입니다. 복귀는 반편성의 [복귀]로 하세요(반 이력에 남습니다).";
 const SCORE_KO: Record<typeof SCORE_KEYS[number], string> = { alg: "대수", geo: "기하", com: "조합" };
+
+/** 0044 칸 둘(없는 DB 면 빈 값) — 배포 순서가 어긋나도 반편성이 돌게 */
+function cols0044(tx: Tx, ok: boolean, p: "e." | "") {
+  if (!ok) return tx`''::text as prev_class, null::text as homeroom_staff_id`;
+  return p ? tx`e.prev_class, e.homeroom_staff_id::text as homeroom_staff_id` : tx`prev_class, homeroom_staff_id::text as homeroom_staff_id`;
+}
+
+async function staffName(tx: Tx, id: unknown): Promise<string> {
+  if (!id) return "";
+  const [s] = await tx`select name from org.staff where id = ${String(id)}`;
+  return s ? String(s.name) : "";
+}
 
 async function courseName(tx: Tx, id: number): Promise<string> {
   const [c] = await tx`select name from class.courses where id = ${id}`;
@@ -20,7 +39,7 @@ async function courseName(tx: Tx, id: number): Promise<string> {
 
 async function roster(tx: Tx, courseId: number) {
   const rows = await tx`
-    select e.student_id, e.class_id::int as class_id, e.scores, e.note, e.status, e.ver,
+    select e.student_id, e.class_id::int as class_id, e.scores, e.note, e.status, e.ver, ${cols0044(tx, await ready0044(tx), "e.")},
            s.name, s.name_no, s.center_id::int as center_id, s.school_name, s.entry_year
     from class.enrollments e join people.students s on s.id = e.student_id
     where e.course_id = ${courseId} order by s.name, s.name_no`;
@@ -48,38 +67,55 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     const cellMode = "field" in body;
     // 줄을 잠그고 읽는다(for update): 두 사람이 같은 ver 로 동시에 저장하면 뒤 사람은 앞 사람이 끝날 때까지 기다렸다가 바뀐 ver 를 읽어 409.
     // 잠금이 없으면 둘 다 옛 ver 를 읽고 통과해 뒤 저장이 앞 저장을 몰래 덮고, 바뀐 내역도 옛 값 기준으로 틀리게 남았다(검수 R8kP 높음-3, 덮어쓰기는 이 PR 전부터 있던 문제).
-    const [e] = await tx`select ver, class_id::int as class_id, status, scores, note from class.enrollments where course_id = ${cid} and student_id = ${sid} for update`;
+    const r44 = await ready0044(tx);
+    const [e] = await tx`select ver, class_id::int as class_id, status, scores, note, ${cols0044(tx, r44, "")} from class.enrollments where course_id = ${cid} and student_id = ${sid} for update`;
     if (!e) fail("이 과정의 수강생이 아닙니다.", 404, "not_found");
-    let v: { class_id: number | null; scores: Record<string, number | null>; note: string; status: string };
+    let v: { class_id: number | null; scores: Record<string, number | null>; note: string; status: string; prev_class: string; homeroom_staff_id: string | null };
     const old0 = (e.scores ?? {}) as Record<string, unknown>;
-    const cur = { class_id: e.class_id as number | null, status: String(e.status), note: String(e.note ?? ""), alg: old0.alg ?? null, geo: old0.geo ?? null, com: old0.com ?? null } as Record<string, unknown>;
+    const cur = { class_id: e.class_id as number | null, status: String(e.status), note: String(e.note ?? ""), alg: old0.alg ?? null, geo: old0.geo ?? null, com: old0.com ?? null,
+      prev_class: String(e.prev_class ?? ""), homeroom_staff_id: (e.homeroom_staff_id ?? null) as string | null } as Record<string, unknown>;
     if (cellMode) {
-      const f = str(body.field, 10);
-      if (!ROSTER_FIELDS.includes(f)) fail("반·수강 상태·반편성 점수·메모 칸만 고칠 수 있습니다.");
+      const f = str(body.field, 20);
+      if (!ROSTER_FIELDS.includes(f)) fail("반·수강 상태·반편성 점수·메모·지난 반·담임 칸만 고칠 수 있습니다.");
+      if (!r44 && (f === "prev_class" || f === "homeroom_staff_id")) fail(NOT_READY_0044, 503, "not_ready");
       const val = f === "class_id" ? (await refsOf(tx, ws, cid, { class_id: body.value })).class_id
-        : f === "status" ? (body.value === "left" ? "left" : body.value === "active" ? "active" : fail("수강 상태는 active·left 입니다."))
-        : f === "note" ? str(body.value, 500) : scores({ [f]: body.value })[f];
+        : f === "status" ? (body.value === "left" ? "left" : body.value === "active" ? (e.status === "paused" ? fail(PAUSE_MSG) : "active") : fail("수강 상태는 active·left 입니다."))
+        : f === "note" ? str(body.value, 500) : f === "prev_class" ? str(body.value, 20)
+        : f === "homeroom_staff_id" ? await staffOf(tx, ws, body.value) : scores({ [f]: body.value })[f];
       const sc = await teacherScope(tx, ws, me, access, { course_id: cid });
       if (sc) mustOwn(e.class_id != null && sc.classes.has(e.class_id) && (f !== "class_id" || (val != null && sc.classes.has(val as number))));
       const resp = (x: Record<string, unknown>) => ({ ok: true, ver: e.ver as number, scores: scores(old0), value: cur[f] ?? null, ...x });
       if (same(cur[f], val)) return resp({});
       if ("from" in body && !same(cur[f], body.from)) return resp({ conflict: true });
       const next = { ...cur, [f]: val };
-      v = { class_id: next.class_id as number | null, scores: scores({ alg: next.alg, geo: next.geo, com: next.com }), note: String(next.note), status: String(next.status) };
+      v = { class_id: next.class_id as number | null, scores: scores({ alg: next.alg, geo: next.geo, com: next.com }), note: String(next.note), status: String(next.status),
+        prev_class: String(next.prev_class), homeroom_staff_id: next.homeroom_staff_id as string | null };
     } else {
       sameVer(e.ver, body.ver);
       const r = await refsOf(tx, ws, cid, { class_id: body.class_id });
-      v = { class_id: r.class_id, scores: scores(body.scores), note: str(body.note, 500), status: body.status === "left" ? "left" : "active" };
+      // 휴회는 이 길로 켜고 끄지 않는다(이력이 남게 classPause 로) — 휴회 학생은 빼기(left)가 아니면 휴회 그대로
+      v = { class_id: r.class_id, scores: scores(body.scores), note: str(body.note, 500), status: body.status === "left" ? "left" : e.status === "paused" ? "paused" : "active",
+        prev_class: String(cur.prev_class), homeroom_staff_id: cur.homeroom_staff_id as string | null }; // 옛 길은 지난 반·담임을 보내지 않음 — 그대로
     }
     // 숨긴 반: 새로 배정하거나, 그 반에서 '수강 중'으로 되돌리지 못한다(반 숨기기는 수강 중 학생이 없을 때만 되므로 그 상태를 지킨다)
-    if (v.class_id != null && v.status === "active" && (v.class_id !== e.class_id || e.status !== "active")) {
+    if (v.class_id != null && v.status !== "left" && (v.class_id !== e.class_id || e.status === "left")) {
       const [k] = await tx`select active from class.classes where id = ${v.class_id}`;
       if (!k.active) fail("숨긴 반에는 수강 중인 학생을 둘 수 없습니다. 설정에서 반을 '목록에 보이기'로 되살리거나 다른 반을 고르세요.", 400, "class_hidden");
     }
     const [x] = await tx`update class.enrollments set class_id = ${v.class_id}, scores = ${tx.json(v.scores)}, note = ${v.note}, status = ${v.status},
+                                ${r44 ? tx`prev_class = ${v.prev_class}, homeroom_staff_id = ${v.homeroom_staff_id},` : tx``}
                                 ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                          where course_id = ${cid} and student_id = ${sid} and ver = ${e.ver} returning ver`;
     if (!x) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict"); // 잠금과 함께 두 번째 지킴
+    // 반 이력(lib/class_move.ts): 반이 바뀌면 오늘 날짜 '기타' 한 줄(반이 없던 학생은 '입반'). 이력이 아직 없는 학생의 첫 반 정하기(빈 반 → 반)는
+    // 학기 처음부터의 반으로 보고 줄을 남기지 않는다(이력이 없으면 어느 날이든 지금 반 — lib/class_on.ts)
+    if (v.class_id !== e.class_id) {
+      const ms = await movesOf(tx, cid, sid);
+      if (ms.length || e.class_id != null) {
+        await addMove(tx, me.email, { course_id: cid, student_id: sid, on_date: kstToday(), from_class: e.class_id, to_class: v.class_id,
+          kind: e.class_id == null ? "입반" : "기타", note: kind === "undo" ? "되돌리기" : "반편성 표에서 바꿈" });
+      }
+    }
     // 바뀐 내역: 누가·언제·어느 과정에서·무엇을 무엇에서 무엇으로(반은 그때 이름). 바뀐 것이 없어도 한 줄 남긴다(전과 같음 — 실전특강 '처음 알려진 해'가 읽음)
     const changes: Record<string, [unknown, unknown]> = {};
     if (v.class_id !== e.class_id) changes["반"] = [await classNameOf(tx, e.class_id), await classNameOf(tx, v.class_id)];
@@ -87,11 +123,14 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     const old = (e.scores ?? {}) as Record<string, unknown>;
     for (const k of SCORE_KEYS) if ((old[k] ?? null) !== v.scores[k]) changes[`반편성 ${SCORE_KO[k]}`] = [old[k] ?? null, v.scores[k]];
     if (String(e.note ?? "") !== v.note) changes["메모"] = [e.note ?? "", v.note];
+    if (String(e.prev_class ?? "") !== v.prev_class) changes["지난 반"] = [e.prev_class ?? "", v.prev_class];
+    if ((e.homeroom_staff_id ?? null) !== v.homeroom_staff_id) changes["담임"] = [await staffName(tx, e.homeroom_staff_id), await staffName(tx, v.homeroom_staff_id)];
     const what = v.status !== e.status ? (v.status === "left" ? "수강 빼기" : "다시 수강") : v.class_id !== e.class_id ? "반 이동" : "수강생 저장";
     await enrollLog(tx, me.email, ws, { what, course_id: cid, course: await courseName(tx, cid), student_id: sid, changes });
-    await rosterLog(tx, ws, me.email, cid, sid, kind, cur, { class_id: v.class_id, status: v.status, note: v.note, ...v.scores });
-    const f = str(body.field, 10);
-    return { ok: true, ver: x.ver, scores: v.scores, ...(cellMode ? { value: f === "class_id" ? v.class_id : f === "status" ? v.status : f === "note" ? v.note : v.scores[f] } : {}) };
+    await rosterLog(tx, ws, me.email, cid, sid, kind, cur, { class_id: v.class_id, status: v.status, note: v.note, prev_class: v.prev_class, homeroom_staff_id: v.homeroom_staff_id, ...v.scores });
+    const f = str(body.field, 20);
+    const out: Record<string, unknown> = { class_id: v.class_id, status: v.status, note: v.note, prev_class: v.prev_class, homeroom_staff_id: v.homeroom_staff_id };
+    return { ok: true, ver: x.ver, scores: v.scores, ...(cellMode ? { value: f in out ? out[f] : v.scores[f] } : {}) };
 }
 
 export default [
@@ -100,10 +139,21 @@ export default [
     run: async ({ tx, ws, body }) => await roster(tx, await courseOf(tx, ws, body.course_id)),
   }),
 
-  /** 과정 하나의 수강 바뀐 내역(학생·반편성 화면용): 수강 추가·반 이동·수강 빼기·다시 수강·점수·메모. 최근 200줄. 사람 = 계정 이름(이메일 안 보냄) */
+  /** 과정 하나의 수강 바뀐 내역(학생·반편성 화면용): 수강 추가·반 이동·수강 빼기·다시 수강·점수·메모. 최근 200줄. 사람 = 계정 이름(이메일 안 보냄)
+   *  moves = 반 이력(class.class_moves, 날짜 차례 전부 — 짜임 부록 A6 의 Move + 학생 번호·이름). 반 이름은 화면이 반 목록에서 찾는다 */
   defineAction({
     name: "rosterHistory", who: { area: "class", need: "viewer" },
-    run: async ({ tx, ws, body }) => ({ ok: true, rows: await enrollHistory(tx, ws, { course_id: await courseOf(tx, ws, body.course_id) }) }),
+    run: async ({ tx, ws, body }) => {
+      const cid = await courseOf(tx, ws, body.course_id);
+      const moves = await tx`select m.id::int as id, m.student_id::text as student_id, s.name, s.name_no, m.on_date::text as on_date,
+                                    m.from_class::int as from_class, m.to_class::int as to_class, m.kind, m.note, coalesce(u.name, '') as by, m.updated_at as at
+                             from class.class_moves m join people.students s on s.id = m.student_id left join core.users u on u.email = m.updated_by
+                             where m.course_id = ${cid} order by m.on_date, m.id`;
+      // fixes = 바로잡음 줄이 바로잡은 줄 번호(학생마다, lib/class_on.ts fixesOf)
+      const fx = new Map<number, number>();
+      for (const sid of new Set(moves.map((m) => m.student_id as string))) for (const [a, b] of fixesOf(moves.filter((m) => m.student_id === sid) as unknown as MoveRow[])) fx.set(a, b);
+      return { ok: true, rows: await enrollHistory(tx, ws, { course_id: cid }), moves: moves.map((m) => ({ ...m, fixes: fx.get(m.id as number) ?? null })) };
+    },
   }),
 
   /** 아직 이 과정에 없는 학생(명부에서 골라 넣기) */
@@ -126,8 +176,7 @@ export default [
       const cid = await courseOf(tx, ws, body.course_id);
       const ids = (Array.isArray(body.student_ids) ? body.student_ids : []).slice(0, 200).map((x) => uuidIn(x, "학생"));
       if (!ids.length) fail("학생을 고르세요.");
-      const ok = await tx`select id from people.students where id = any(${ids}) and workspace_id = ${ws}`;
-      if (ok.length !== ids.length) fail("이 작업공간의 학생이 아닌 것이 있습니다.");
+      await liveStudents(tx, ws, ids); // 이 작업공간 학생 + 보관한 학생은 막음(줄 잠금 — 보관과 차례를 정함)
       const added = await tx`insert into class.enrollments (course_id, student_id, updated_by)
                select ${cid}, unnest(${ids}::uuid[]), ${me.email} on conflict do nothing returning student_id::text as sid`;
       // 바뀐 내역: 실제로 들어간 학생마다 한 줄(이미 있던 학생은 남기지 않음). 과정 이름은 그때 이름
@@ -150,4 +199,5 @@ export default [
     name: "rosterSave", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => await rosterWrite(tx, ws, me, access, body),
   }),
+  ...homeroom,
 ];

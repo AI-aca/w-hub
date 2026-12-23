@@ -4,7 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href, withQ } from "../../shared/core/route";
 import { type Col, table } from "../../shared/ui/table";
-import { mdw, nw, openHelp } from "../../shared/ui/ui";
+import { mdw, nw } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
@@ -13,7 +13,7 @@ import { exportMonth, monthTitle } from "./export";
 import { openLog } from "./log";
 import { laterMsg } from "./period";
 import { type DayRow, GROUP_TABS, loadRange, monthOf, type MonthResp, R } from "./range";
-import { closeMonth, openMonth } from "./save";
+import { closeMonth, onceBusy, openMonth } from "./save";
 import { COURSE_KO, D, type EntryOut, TYPE_KO } from "./state";
 
 const n = (v: number) => v.toLocaleString();
@@ -42,13 +42,13 @@ function daysCard(app: App, m: MonthResp): TemplateResult {
       <thead><tr><th>날짜</th><th>전일</th><th>신규 및 재등록</th><th>퇴원 및 휴원</th><th>당일</th><th>진단</th><th>가등록</th><th>비용 지출</th></tr></thead>
       <tbody>${body}</tbody></table></div></div></div>`;
 }
-/** 카드 '이 달 모든 줄'(보기만): 구분 거르기 갈래 + 공용 목록 표. 줄을 누르면 그 날 일별 보고(고치는 곳) */
+/** 카드 '이 달 모든 줄'(보기만): 구분 거르기 갈래 + 공용 목록 표. 날짜 칸 링크 = 그 날 일별 보고(고치는 곳). 줄 누르기는 없앰(항목 117 짜임 글 24) */
 function rowsCard(app: App, m: MonthResp): TemplateResult {
   const kinds: Record<string, string[]> = { in: ["new", "re", "in"], out: ["quit", "pause", "out"], diag: ["diag"], pre: ["pre"] };
   const g = R.group;
   const rows = g === "all" ? m.rows : m.rows.filter((e) => kinds[g].includes(e.type));
   const cols: Col<EntryOut>[] = [
-    { key: "day", label: "날짜", value: (e) => e.day, cell: (e) => nw(mdw(e.day)) },
+    { key: "day", label: "날짜", value: (e) => e.day, cell: (e) => html`<a class="lnk" href=${withQ(href(app.ws, "daily", "day"), { d: e.day })} title="이 날 일별 보고">${nw(mdw(e.day))}</a>` },
     { key: "type", label: "구분", value: (e) => TYPE_KO[e.type] },
     { key: "course", label: "유형", value: (e) => (e.course ? COURSE_KO[e.course] : "") },
     { key: "student_name", label: "학생", left: true, value: (e) => e.student_name },
@@ -60,20 +60,8 @@ function rowsCard(app: App, m: MonthResp): TemplateResult {
   ];
   const tabs = html`<div class="seg daily-seg" role="tablist" aria-label="구분 거르기">${GROUP_TABS.map(([k, l]) => html`<button role="tab" aria-selected=${g === k ? "true" : "false"} class=${g === k ? "on" : ""}
     @click=${() => { R.group = k; app.redraw(); }}>${l} ${n(m.group_counts[k] ?? 0)}</button>`)}</div>`;
-  return html`<div class="card" data-testid="daily-month-rows"><div class="ch"><h3>이 달 모든 줄</h3><span class="note">${m.can.edit ? "보기만 · 줄을 누르면 그 날 일별 보고에서 고칩니다" : "보기만 · 줄을 누르면 그 날 일별 보고를 봅니다."}</span></div>
-    <div class="cb">${tabs}${table(rows, cols, R.sort, { redraw: app.redraw, empty: "이 구분에 넣은 줄이 없습니다.", onRow: (e) => { location.hash = withQ(href(app.ws, "daily", "day"), { d: e.day }); } })}</div></div>`;
-}
-
-function monthHelp(): void {
-  openHelp("월별 보고 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
-    <p style="margin:0 0 8px"><b>그 날이 든 한 달.</b> 위 날짜 칸의 ◀ ▶ 로 한 달씩 넘기고, ‘오늘’로 이번 달을 봅니다.</p>
-    <ul style="margin:0 0 8px;padding-left:20px">
-      <li>‘학생수’는 일별 보고와 같은 세 덩어리입니다: 전월 말일 · 당월 변화 · 당월(말일 끝).</li>
-      <li>진단 수 · 진단비 · 가등록 수 · 비용 지출, 월별 수강료 가감액(신규 및 재등록 − 퇴원 및 휴원), 날짜별 숫자를 봅니다.</li>
-      <li>‘이 달 모든 줄’은 그 달에 넣은 줄 전부입니다. 위 갈래로 구분을 거르고, 줄을 누르면 그 날 일별 보고로 가서 고칩니다.</li>
-      <li>‘엑셀로 내보내기’는 총계 · 날짜별 · 모든 줄 · 비용 지출을 한 파일로 받습니다.</li>
-      <li>관리자는 달이 끝나면 ‘이 달 마감’을 누릅니다. 마감한 달은 고칠 수 없고, 고쳐야 하면 ‘마감 풀기’를 누릅니다.</li>
-    </ul></div>`);
+  return html`<div class="card" data-testid="daily-month-rows"><div class="ch"><h3>이 달 모든 줄</h3><span class="note">${m.can.edit ? "보기만 · 날짜를 누르면 그 날 일별 보고에서 고칩니다" : "보기만 · 날짜를 누르면 그 날 일별 보고를 봅니다"}</span></div>
+    <div class="cb">${tabs}${table(rows, cols, R.sort, { redraw: app.redraw, empty: "이 구분에 넣은 줄이 없습니다." })}</div></div>`;
 }
 
 /** 월별 보고 본문(머리 포함). cond = 조건 줄(날짜) */
@@ -86,9 +74,9 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
     primary: html`<button class="btn pri" ?disabled=${!m} @click=${() => m && exportMonth(m)}>엑셀로 내보내기</button>`,
     actions: html`<button class="btn" ?disabled=${!m} @click=${() => m && void saveImage("daily-month", `월별 보고_${D.day.slice(0, 7)}`, `월별 보고 · ${monthTitle(m.month)}`)}>이미지로 저장</button>
       <button class="btn" ?disabled=${!m} title="보고를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => m && openDailyPaper(app, { title: "월별 보고", info: monthTitle(m.month), id: "daily-month", base: `월별 보고_${D.day.slice(0, 7)}` })}>보기·인쇄</button>
-      ${m?.can.admin ? (m.closed ? html`<button class="btn" @click=${() => void openMonth(app, reload)}>마감 풀기</button>`
-        : html`<button class="btn" @click=${() => void closeMonth(app, reload)}>이 달 마감</button>`) : nothing}
-      <button class="btn" @click=${monthHelp}>사용법 안내</button><button class="btn" @click=${() => openLog({ month: D.day.slice(0, 7) })}>바뀐 내역</button>`,
+      ${m?.can.admin ? (m.closed ? html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void openMonth(app, reload)}>마감 풀기</button>`
+        : html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void closeMonth(app, reload)}>이 달 마감</button>`) : nothing}
+      <button class="btn" @click=${() => openLog({ month: D.day.slice(0, 7) })}>바뀐 내역</button>`,
   });
   // 못 받았으면 그 자리에 까닭과 [다시 시도] — 앞 자료가 있으면 앞 자료 위에(화면_기준 4-10)
   if (R.err && !m) return withHead(hd, html`<div class="content">${failHere(R.err, reload)}</div>`);

@@ -1,10 +1,10 @@
-// 실전특강(위 메뉴): 왼쪽 = 위 칸 과정·학기 고르기(cond.ts classTop, 왼쪽이 접히면 조건 줄 맨 앞) + 화면 11개를 묶음 셋 [수업]·[성적 입력]·[성적 보기·보내기]
+// 실전특강(위 메뉴): 왼쪽 = 위 칸 과정·학기 고르기(cond.ts classTop, 왼쪽이 접히면 조건 줄 맨 앞) + 화면을 묶음 셋 [수업]·[성적]·[운영]
 //   + 아래 칸 '실전특강 설정'(관리)으로(docs/화면_기준.md 1-2, 화면 뼈대 2절), 본문 = 고른 화면.
-// 주소: #/weiz/class/<학기 id>/<화면>  화면 = overview · summary·detail(시간표 안쪽 탭) · math·science(진도 안쪽 탭) · roster · input · status · dash · mock ·
-//       report · focus · alerts · setup·rules(실전특강 설정 안쪽 탭). 안쪽 탭은 inner.ts. [업무 일정](tasks)은 원장님 결정(2026-12-10)으로 없앰 — 그 주소는 수업 현황으로.
+// 주소: #/weiz/class/<학기 id>/<화면>  화면 = overview · summary·detail(시간표 안쪽 탭) · math·science(진도 안쪽 탭) · roster · week(옛 input · status) · dash·care(평가 안쪽 탭, 옛 focus · alerts) ·
+//       report · setup·rules(실전특강 설정 안쪽 탭). 안쪽 탭은 inner.ts. [업무 일정](tasks)은 원장님 결정(2026-12-10)으로 없앰 — 그 주소는 수업 현황으로.
 // 시간표·진도·학생은 '수업' 권한, 평가(성적 입력·입력 현황·평가 설정)는 '실전특강 평가' 권한(scores_weekly). 둘은 따로 줄 수 있다.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { href, replaceHash } from "../../shared/core/route";
+import { href, parseRoute, replaceHash } from "../../shared/core/route";
 import { failHere } from "../../shared/ui/net";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -12,35 +12,34 @@ import { head, screenNav, sideFolded } from "../../shell/layout";
 import { areaName, deniedMain, unknownScreen } from "../../shell/denied";
 import { loadMeta, loadRoster, loadTerm, reset, S, terms } from "./state";
 import { classCond, classTop, EVC, metaFail, pickTerm, setupHref } from "./cond";
-import { overviewMain } from "./overview";
+import { calendarMain, overviewMain } from "./overview";
 import { INNER, innerTabs } from "./inner";
-import { detailMain, summaryMain } from "./timetable";
+import { detailMain, summaryMain, teacherMain } from "./timetable";
 import { planMain } from "./plan";
 import { rosterMain } from "./roster";
+import { incidentsMain, requestsMain } from "./notes";
+import { letterMain, syllabusMain } from "./syllabus";
 import { setupMain } from "./setup";
-import { clearQueue, inputMain } from "./weekly";
-import { statusMain } from "./status";
+import { clearWeekQueue, weekMain } from "./week";
 import { rulesMain } from "./rules";
 import { dashMain } from "./dash";
-import { focusMain } from "./focus";
-import { reportMain } from "./report";
-import { mockSheetMain } from "./mocksheet";
-import { alertBadge, alertsMain } from "./alerts";
+import { reportMain, reportSendMain } from "./report";
+import { careBadge, careMain, oldCareHref } from "./care";
 
 type Need = "viewer" | "editor" | "admin";
 /** 왼쪽 화면 목록(12개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
 const SCREENS: { key: string; label: string; group: string; icon: string; area: string; need: Need; inner?: keyof typeof INNER }[] = [
-  { key: "overview", label: "수업 현황", group: "수업", icon: "dashboard", area: "class", need: "viewer" },
+  // 짜임 글 2절(총괄 답 12-20): 묶음 셋 — 수업 · 성적 · 운영, 맨 아래 실전특강 설정. 보고·요청은 화면을 만들 때 운영 묶음에 넣는다
+  { key: "overview", label: "수업 현황", group: "수업", icon: "dashboard", area: "class", need: "viewer", inner: "overview" },
   { key: "summary", label: "시간표", group: "수업", icon: "calendar", area: "class", need: "viewer", inner: "timetable" },
-  { key: "math", label: "진도", group: "수업", icon: "sigma", area: "class", need: "viewer", inner: "plan" },
-  { key: "roster", label: "학생·반편성", group: "수업", icon: "users", area: "class", need: "viewer" },
-  { key: "input", label: "성적 입력", group: "성적 입력", icon: "pencil", area: "scores_weekly", need: "viewer" },
-  { key: "status", label: "입력 현황", group: "성적 입력", icon: "bars", area: "scores_weekly", need: "viewer" },
-  { key: "dash", label: "평가 대시보드", group: "성적 보기·보내기", icon: "trend", area: "scores_weekly", need: "viewer" },
-  { key: "mock", label: "실전특강 성적표", group: "성적 보기·보내기", icon: "list", area: "scores_weekly", need: "viewer" },
-  { key: "report", label: "학생 리포트", group: "성적 보기·보내기", icon: "doc", area: "scores_weekly", need: "viewer" },
-  { key: "focus", label: "집중관리", group: "성적 보기·보내기", icon: "target", area: "scores_weekly", need: "viewer" },
-  { key: "alerts", label: "과목 경보", group: "성적 보기·보내기", icon: "bell", area: "scores_weekly", need: "viewer" },
+  { key: "math", label: "진도·계획", group: "수업", icon: "sigma", area: "class", need: "viewer", inner: "plan" },
+  // 주간 기록(짜임 문서 1절): 옛 성적 입력 · 입력 현황을 합친 화면(보기 이번 주 · 항목별 · 입력 현황). 옛 주소 input · status 는 classView 가 이리로 보낸다
+  { key: "week", label: "주간 기록", group: "성적", icon: "pencil", area: "scores_weekly", need: "viewer" },
+  // 평가: 반 명단 · 관리 대상(옛 평가 대시보드 · 집중관리 · 과목 경보). 옛 주소 focus · alerts 는 관리 대상의 같은 거르기로
+  { key: "dash", label: "평가", group: "성적", icon: "trend", area: "scores_weekly", need: "viewer", inner: "eval" },
+  { key: "report", label: "학생 리포트", group: "성적", icon: "doc", area: "scores_weekly", need: "viewer", inner: "report" },
+  { key: "roster", label: "학생·반편성", group: "운영", icon: "users", area: "class", need: "viewer" },
+  { key: "incidents", label: "보고·요청", group: "운영", icon: "bell", area: "class", need: "viewer", inner: "notes" },
   { key: "setup", label: "실전특강 설정", group: "", icon: "gear", area: "class", need: "admin", inner: "settings" },
 ];
 const NEED_KO: Record<Need, string> = { viewer: "보기", editor: "입력", admin: "관리" };
@@ -52,22 +51,29 @@ const screensFor = (app: App) => SCREENS.flatMap((s) => {
   return ok.length ? [{ ...s, key: ok[0].key }] : [];
 });
 /** 주소 키 → 왼쪽에서 켜 둘 화면(안쪽 탭이면 그 묶음 화면) */
-const navKey = (app: App, screen: string): string => {
+const navKey = (app: App, screen0: string): string => {
+  const screen = screen0 === "science" ? "math" : screen0; // 진도의 과학 분야 주소
   for (const s of SCREENS) if (s.inner && INNER[s.inner].some((t) => t.key === screen)) return innerOk(app, s.inner)[0]?.key ?? screen;
   return screen;
 };
 /** 이 사람이 열 수 있는 주소 키(왼쪽 화면 + 안쪽 탭 전부) */
-const openable = (app: App): string[] => [...SCREENS.filter((s) => !s.inner && can(app, s.area, s.need)).map((s) => s.key),
+const openable = (app: App): string[] => [...SCREENS.filter((s) => !s.inner && can(app, s.area, s.need)).map((s) => s.key), ...(can(app, "class", "viewer") ? ["science"] : []),
   ...(Object.keys(INNER) as (keyof typeof INNER)[]).flatMap((g) => innerOk(app, g).map((t) => t.key))];
 
 export function classView(app: App): View {
-  if (S.ws !== app.ws) { if (S.ws) clearQueue("작업공간을 바꿔"); reset(app.ws); }
+  if (S.ws !== app.ws) { if (S.ws) clearWeekQueue("작업공간을 바꿔"); reset(app.ws); }
   // 과정·학기를 받기 전·못 받았을 때도 왼쪽은 그린다(위 칸에 '…' 또는 까닭 + [다시 시도])
   if (!S.meta && !S.metaErr) { void loadMeta(app); return { side: sideNav(app, app.route.parts[1] ?? ""), main: html`<div class="loading">불러오는 중…</div>` }; }
   if (S.metaErr) return { side: sideNav(app, app.route.parts[1] ?? ""), main: html`${head({ title: "실전특강" })}<div class="content">${sideFolded() ? metaFail(app) : nothing}</div>` }; // 왼쪽 위 칸이 보이면 실패 표시는 거기 한 곳
   const m = S.meta!;
   const mine = screensFor(app);
-  const [termPart, want, p1, p2] = app.route.parts;
+  const [termPart, want0, p1, p2] = app.route.parts;
+  // 옛 실전특강 성적표 주소(mock) → 모의고사 시험 목록(성적표·종합성적은 모의고사 한 곳 — 짜임 글 3절, 총괄 결정 12-19)
+  if (want0 === "mock") { replaceHash(href(app.ws, "mock")); return { main: html`<div class="loading">불러오는 중…</div>` }; }
+  // 옛 집중관리 · 과목 경보 주소(홈 카드 · 즐겨찾기) → 평가 › 관리 대상의 같은 거르기(학기를 받은 뒤 — 아래 screen === "care")
+  const oldCare = want0 === "focus" || want0 === "alerts";
+  // 옛 주소(성적 입력 input/<회차>/<반> · 입력 현황 status)는 주간 기록 화면으로 친다 — 학기를 받은 뒤 같은 보기로 보낸다(아래 screen === "week")
+  const want = want0 === "input" || want0 === "status" ? "week" : oldCare ? "care" : want0;
   const screen = openable(app).includes(want) ? want : mine[0]?.key ?? "overview";
   // 권한 없는 화면·없는 화면 주소를 직접 열면 말없이 첫 화면으로 보내지 않고 안내한다(품질 97 재검수 1-5·X-2). 안쪽 탭 주소도 화면으로 친다
   const known: { label: string; area: string; need: Need } | undefined = SCREENS.find((s) => !s.inner && s.key === want)
@@ -123,24 +129,40 @@ export function classView(app: App): View {
   }
   if (screen === "setup") main = setupMain(app);
   else if (screen === "roster") main = rosterMain(app);
+  else if (screen === "incidents") main = incidentsMain(app);
+  else if (screen === "requests") main = requestsMain(app);
   else if (!S.term) main = S.termErr ? html`<div class="content">${failHere(S.termErr, () => { S.termErr = ""; app.redraw(); })}</div>` : html`<div class="loading">불러오는 중…</div>`;
   else if (screen === "summary") main = summaryMain(app);
   else if (screen === "detail") main = detailMain(app);
+  else if (screen === "byteacher") main = teacherMain(app, p1);
+  else if (screen === "calendar") main = calendarMain(app, p1);
   else if (screen === "math" || screen === "science") main = planMain(app, screen === "math" ? "수학" : "과학");
-  else if (screen === "input") main = inputMain(app, p1, p2);
-  else if (screen === "status") main = statusMain(app);
+  else if (screen === "syllabus") main = syllabusMain(app);
+  else if (screen === "letter") main = letterMain(app, p1, p2);
+  else if (screen === "week" && want !== want0) {
+    // 옛 주소: 회차가 든 주 · 그 반 · 그 칸의 과목(회차·반이 없거나 틀리면 주간 기록 처음 보기)
+    const old = want0 === "input" ? S.term.sessions.find((x) => x.id === Number(p1)) : undefined;
+    const cell = old?.cells.find((c) => c.class_id === Number(p2));
+    // 옛 입력 현황 ?only=1|0(홈 '실전특강 성적 미입력' 카드에서 연 길)은 '보는 칸' 내 칸만 · 모든 칸으로(반 · 과목 0 = 첫 칸)
+    const only = parseRoute().q.only;
+    replaceHash(want0 === "status" ? href(app.ws, "class", String(term.id), "week", "fill", ...(only === "1" || only === "0" ? ["0", "0", only === "1" ? "mine" : "all"] : []))
+      : cell ? href(app.ws, "class", String(term.id), "week", "now", String(cell.class_id), String(cell.subject_id ?? 0), `s${old!.id}`) : href(app.ws, "class", String(term.id), "week"));
+    main = html`<div class="loading">불러오는 중…</div>`;
+  } else if (screen === "week") main = weekMain(app, app.route.parts.slice(2));
   else if (screen === "rules") main = rulesMain(app);
   else if (screen === "dash") main = dashMain(app, p1, p2);
-  else if (screen === "mock") main = mockSheetMain(app, p1, p2);
   else if (screen === "report") main = reportMain(app, p1, p2);
-  else if (screen === "focus") main = focusMain(app, p1);
-  else if (screen === "alerts") main = alertsMain(app, p1);
+  else if (screen === "reportsend") main = reportSendMain(app, p1, p2);
+  else if (screen === "care" && oldCare) {
+    replaceHash(oldCareHref(app, want0, p1));
+    main = html`<div class="loading">불러오는 중…</div>`;
+  } else if (screen === "care") main = careMain(app, app.route.parts.slice(2));
   else main = overviewMain(app);
   return { side: sideNav(app, screen), main };
 }
 
 /** 평가 화면 주소에 고른 반을 붙인다(화면을 옮겨도 반이 이어지고 주소에 남음, 미리 훑기 ⑥). 성적표는 <회차>/<반>(0 = 마지막 회차) */
-const evPart = (key: string): string[] => !EVC.cls ? [] : key === "dash" || key === "report" ? [String(EVC.cls)] : key === "mock" ? ["0", String(EVC.cls)] : [];
+const evPart = (key: string): string[] => !EVC.cls ? [] : key === "dash" || key === "report" ? [String(EVC.cls)] : [];
 
 /** 왼쪽 = 위 칸 과정·학기(cond.ts classTop) + 화면 목록(묶음 [수업]·[성적 입력]·[성적 보기·보내기] + 아래 칸 '실전특강 설정').
  *  과정·학기를 받기 전에는 주소의 학기 번호로 길을 만든다(그 사이 눌러도 같은 학기로) */
@@ -154,7 +176,7 @@ function sideNav(app: App, screen: string): TemplateResult {
   const link = (s: (typeof mine)[number]) => ({
     off: noTerm && s.key !== "setup" ? "과정과 학기가 있어야 열립니다. 실전특강 설정에서 만듭니다." : undefined,
     href: tid ? href(app.ws, "class", String(tid), s.key, ...evPart(s.key)) : s.key === "setup" ? setupHref(app) : href(app.ws, "class", "0", s.key), label: s.label, icon: s.icon, on: s.key === navKey(app, screen),
-    badge: s.key === "alerts" && S.term ? alertBadge(app) : "" });
+    badge: s.key === navKey(app, "dash") && S.term ? careBadge(app) : "" });
   const groups = [...new Set(mine.map((s) => s.group).filter(Boolean))].map((g) => ({ title: g, items: mine.filter((s) => s.group === g).map(link) }));
   return screenNav(groups, { top: classTop(app), bottom: mine.filter((s) => !s.group).map(link), label: "실전특강 화면" });
 }

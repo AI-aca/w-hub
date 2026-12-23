@@ -1,11 +1,11 @@
 // 모의고사·내신·실전특강 둘러보기(항목 117, 처음 보는 선생님 눈) 고침 넷 — 가상 자료(사용 안내 시험 seed, 작업공간·센터 가명)
 //   1 모의고사 설정 끝에 '다음 할 일' → 성적 입력(+ 학생 넣기)으로 이어짐
 //   2 기출 시험 목록: 학교를 고르기 전에는 목록이 센터 전체 → 범위 칸도 '센터 전체 학교'(앞 둘은 고를 수 없음), 학교를 고르면 '고른 학교·학년'
-//   3·4 학생·반편성의 반 칸(1440·390) · 성적 입력의 출결 칸(390)이 글자를 자르지 않을 만큼 넓음
+//   3·4 학생·반편성의 반 칸(1440·390) · 주간 기록의 출결 칸(390)이 글자를 자르지 않을 만큼 넓음
 //   5 (D1) 열람 계정은 모의고사·내신 첫 화면이 보는 화면(종합성적·성적 통계), 입력 화면을 열면 입력 방법 대신 '보기 전용' 한 줄. 입력 계정은 그대로
 //   6 (D3) 요일 틀이 비어 있으면 [주차 일괄 생성]이 잠기고 까닭 한 줄(날짜별 회차에서는 요일 틀로 가는 링크) — 12-17 결정 Q2 로 머리 단추 줄 밖 본문 맨 위
-//   7 (D2) 리포트 차수는 '리포트 n차'(묶음 이름 '리포트 차수'), 실전특강 성적표 회차는 'n회차'
-//   8 (독립 둘러보기 12-17) 열람에게 고치는 방법 글을 보이지 않음(시간표 · 날짜별 회차 · 수업 현황 · 출제 통계), 출제 통계 기록 없음은 한 번, 390 성적표 조건 요약 n회차
+//   7 (D2) 리포트 차수는 '리포트 n차'(고르기 이름 '리포트 차수' — 0044 부터 조건 줄 고르기)(실전특강 성적표는 모의고사로 옮김)
+//   8 (독립 둘러보기 12-17) 열람에게 고치는 방법 글을 보이지 않음(시간표 · 날짜별 회차 · 수업 현황 · 출제 통계), 출제 통계 기록 없음은 한 번
 //   9 (12-17 결정 Q2~Q5, Q1 만점·평균 줄 이름은 사용 안내 영상을 다시 찍어야 해 #243 뒤 따로) 시간표 잠금 까닭은 본문 맨 위 · 출제 통계 첫 시험 = 기록 있는 마지막 시험 ·
 //     표 위 안내는 390 에서 세 줄 이하(옮긴 글은 사용 안내의 실전특강 사용법 글에) · 390 모의 접힌 요약에 시험 이름 없음
 //   10 (12-17 결정 Q1) 모의 성적 입력 표 머리의 만점 · 평균 줄 첫 칸에 이름(사용 안내 영상 지문도 다시 찍음)
@@ -55,7 +55,7 @@ test("2 기출 시험 목록: 학교를 고르기 전에는 범위 칸이 '센�
   await expect(scope.locator("option[value=school]")).toBeEnabled();
 });
 
-test("3·4 학생·반편성 반 칸(1440·390) · 성적 입력 출결 칸(390)이 글자를 자르지 않음", async ({ page }) => {
+test("3·4 학생·반편성 반 칸(1440·390) · 주간 기록 출결 칸(390)이 글자를 자르지 않음", async ({ page }) => {
   await open(page, `/#/${WS}/class`);
   await calm(page);
   await page.locator("aside.side").getByRole("link", { name: "학생·반편성", exact: true }).click();
@@ -64,8 +64,9 @@ test("3·4 학생·반편성 반 칸(1440·390) · 성적 입력 출결 칸(390)
   // 1440: 칸이 글자 폭보다 좁아져 반 이름이 잘려 보이던 곳
   const c0 = await fits(page.getByLabel(/ 반$/).first());
   expect(c0.need, `1440 반 칸 '${c0.text}'`).toBeLessThanOrEqual(c0.have);
-  await page.locator("aside.side").getByRole("link", { name: "성적 입력", exact: true }).click();
-  await expect(page.locator("main h1")).toHaveText("성적 입력");
+  await page.locator("aside.side").getByRole("link", { name: "주간 기록", exact: true }).click();
+  await expect(page.locator("main h1")).toHaveText("주간 기록");
+  await calm(page);
   const input = page.url();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(roster); await calm(page);
@@ -74,10 +75,11 @@ test("3·4 학생·반편성 반 칸(1440·390) · 성적 입력 출결 칸(390)
   const a = await fits(cls);
   expect(a.need, `반 칸 '${a.text}'`).toBeLessThanOrEqual(a.have);
   await page.goto(input); await calm(page);
-  const att = page.locator("main table select").first();
+  // 390 은 학생 한 명씩 카드(칸마다 이름 + 고르기). 출결 칸 = 빈 칸 '-' 또는 출석 · 지각 · 결석
+  const att = page.locator("main select[aria-label$=' 출결']").first();
   await expect(att).toBeVisible();
   const b = await fits(att);
-  expect(b.text).toBe("출석");
+  expect(["-", "출석", "지각", "결석"]).toContain(b.text);
   expect(b.need, `출결 칸 '${b.text}'`).toBeLessThanOrEqual(b.have);
 });
 
@@ -121,17 +123,15 @@ test("6 (D3) 요일 틀이 비면 [주차 일괄 생성] 잠김 + 까닭 한 줄
   await expect(page).toHaveURL(new RegExp(`/class/${S.tA2}/summary$`));
 });
 
-test("7 (D2) 리포트 차수 = '리포트 n차'(묶음 이름 '리포트 차수') · 성적표 회차 = 'n회차'", async ({ page }) => {
+test("7 (D2) 리포트 차수 = '리포트 n차'(고르기 이름 '리포트 차수') — 성적표는 모의고사로 옮김", async ({ page }) => {
   await open(page, `/#/${WS}/class/${S.tA2}/report`);
   await calm(page);
-  const g = page.getByRole("tablist", { name: "리포트 차수" });
-  await expect(g.getByRole("tab").first()).toHaveText(/^리포트 1차 \(/);
-  await expect(page.locator(".cf", { has: g }).locator(".cf-l")).toHaveText("리포트 차수");
-  await page.goto(`/#/${WS}/class/${S.tA2}/mock`); await calm(page);
-  await expect(page.getByRole("tablist", { name: "회차" }).getByRole("tab").first()).toHaveText(/^1회차/);
+  // 0044: 차수는 조건 줄 고르기(이름 = aria-label '리포트 차수', 보기 탭과 모양을 나눔 — 총괄 판정)
+  const g = page.locator(".head .cond").getByLabel("리포트 차수", { exact: true });
+  await expect(g.locator("option").first()).toHaveText(/^리포트 1차 · /);
 });
 
-test("8 (독립 둘러보기 12-17) 열람: 고치는 방법 글은 고칠 수 있는 분에게만 · 출제 통계 기록 없음은 한 번 · 390 성적표 조건 요약도 'n회차'", async ({ page }) => {
+test("8 (독립 둘러보기 12-17) 열람: 고치는 방법 글은 고칠 수 있는 분에게만 · 출제 통계 기록 없음은 한 번", async ({ page }) => {
   await open(page, `/#/${WS}/class/${S.tA2}/summary`, USERS.viewer, USERS.viewer);
   await calm(page);
   await expect(page.locator("main h1")).toHaveText("시간표");
@@ -145,10 +145,6 @@ test("8 (독립 둘러보기 12-17) 열람: 고치는 방법 글은 고칠 수 �
   await expect(page.locator("main .empty")).toHaveCount(1); // 그림 칸마다 되풀이하지 않음
   await expect(page.locator("main .empty")).toContainText("기록이 없습니다.");
   await expect(page.locator("main .empty")).not.toContainText("[문항 입력]");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`/#/${WS}/class/${S.tA2}/mock`); await calm(page);
-  await expect(page.locator("main .head")).toContainText(/\d+회차 · /);
-  await expect(page.locator("main .head")).not.toContainText(/\d+회 · /);
 });
 
 test("8-2 원장: 시간표 · 출제 통계 안내 글은 그대로", async ({ page }) => {
@@ -163,7 +159,8 @@ test("8-2 원장: 시간표 · 출제 통계 안내 글은 그대로", async ({ 
 /** 본문(표·칸) 위 안내 글 줄 수(390) — 줄 높이로 나눈 값의 합 */
 const linesAbove = (page: Page) => page.evaluate(() => {
   const c = document.querySelector("main .content")!;
-  const body = c.querySelector("table, .tbox, .gridwrap");
+  // 본문 = 표, 또는 390 에서 표 대신 놓는 카드 목록(role=list — 평가 › 관리 대상)
+  const body = c.querySelector("table, .tbox, .gridwrap, [role=list]");
   const bt = body ? body.getBoundingClientRect().top : Infinity;
   return [...c.querySelectorAll(".note, p, .callout")].filter((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom <= bt + 1 && !e.closest("table, .head") && !e.parentElement?.closest(".note, p, .callout"); })
     .reduce((n, e) => n + Math.round(e.getBoundingClientRect().height / (parseFloat(getComputedStyle(e).lineHeight) || 20)), 0);
@@ -213,12 +210,12 @@ test("9 (12-17 결정) Q4 표 위 안내는 390 에서 세 줄 이하 · 옮긴 
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, `/#/${WS}/class/${S.tA2}/input`);
   await calm(page);
-  await expect(page.locator("main h1")).toHaveText("성적 입력");
-  const note = page.locator("main .content .note").filter({ hasText: "시험을 안 본 학생은" });
-  await expect(note).toContainText("출결을 ‘결석’으로 고르면 그 과목이 ‘안 봄’이 됩니다.");
-  await expect(note.locator(".chip")).toHaveText(/만점 (\d+점|미정)/);
+  // 옛 성적 입력 주소는 주간 기록으로(319). 표 위 안내는 입력 수 · 빈 출결 · 과제 한 줄(만점은 모의고사에서 넣어 칩 없음 — 0044)
+  await expect(page.locator("main h1")).toHaveText("주간 기록");
+  const note = page.getByTestId("week-note");
+  await expect(note).toContainText("명 입력 · 빈 출결(-)은 출석으로 셉니다");
   await expect(page.locator("main .content")).not.toContainText("원점수 ÷ 만점");
-  expect(await linesAbove(page), "성적 입력").toBeLessThanOrEqual(3);
+  expect(await linesAbove(page), "주간 기록").toBeLessThanOrEqual(3);
   for (const k of ["focus", "alerts"]) {
     await page.goto(`/#/${WS}/class/${S.tA2}/${k}`); await calm(page);
     expect(await linesAbove(page), k).toBeLessThanOrEqual(3);
@@ -242,8 +239,8 @@ test("10 (12-17 결정) Q1 모의 성적 입력 표: 만점 · 평균 줄 첫 �
   await open(page, `/#/${WS}/mock`);
   await calm(page);
   await expect(page.locator("main h1")).toHaveText("성적 입력");
-  await expect(page.locator("table.mki thead tr.mx th.rl")).toHaveText("만점");
-  await expect(page.locator("table.mki thead tr.av th.rl")).toHaveText("평균");
+  await expect(page.locator("table.mki thead tr.mx th.mk-rl")).toHaveText("만점"); // 이름 칸 = mk-rl(전역 .rl 과 겹치지 않게 — 항목 117)
+  await expect(page.locator("table.mki thead tr.av th.mk-rl")).toHaveText("평균");
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator("table.mki thead tr.mx th.rl")).toBeVisible(); // 왼쪽 고정 칸이라 390 에서도 보임
+  await expect(page.locator("table.mki thead tr.mx th.mk-rl")).toBeVisible(); // 왼쪽 고정 칸이라 390 에서도 보임
 });

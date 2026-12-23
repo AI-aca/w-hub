@@ -6,11 +6,12 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
-import { ask, errMsg, nw, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, nw, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "./sciwords";
+import { admWide, wideNote } from "./wide";
 
 const MAX = 18 * 1024 * 1024;
 interface Mat { id: number; school_name: string; file_name: string; file_size: number; created_at: string; by_name: string }
@@ -54,7 +55,8 @@ export function materialsMain(app: App): TemplateResult {
   // 작업공간을 바꾸면 앞 작업공간 요청은 버리고(번호 올림) 바로 새로 부른다
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, rows: null, err: "", ups: [], archived: false, kind: "guide", schools: null, gifted: [], loading: false, seq: M.seq + 1 });
   if (!M.rows && !M.loading && !M.err) void load(app);
-  const admin = can(app, "admission", "admin"), ed = can(app, "admission", "editor");
+  // wide = 올리기·고치기·숨기기까지(센터 제한 관리는 숨긴 파일 보기까지만 — 모든 센터가 같이 쓰는 자료, 서버 admWideOnly)
+  const admin = can(app, "admission", "admin"), ed = can(app, "admission", "editor"), wide = admin && admWide(app);
   const kinds = html`<div class="seg" role="tablist" aria-label="자료 종류">${(Object.keys(MAT_KIND_KO) as MatKind[]).map((k) =>
     html`<button role="tab" aria-selected=${M.kind === k ? "true" : "false"} class=${M.kind === k ? "on" : ""} @click=${() => { M.kind = k; M.ups = []; reset(app); }}>${MAT_KIND_KO[k]}</button>`)}</div>`;
   const all = M.rows ?? [];
@@ -62,7 +64,7 @@ export function materialsMain(app: App): TemplateResult {
   const list = all.filter((m) => (!M.year || matYearOf(m.file_name) === M.year) && (!M.school || schoolOf(m) === M.school));
   return html`${hd}<div class="content">
     ${fo ? nothing : kinds}
-    ${admin ? uploadCard(app) : nothing}
+    ${wide ? uploadCard(app) : admin ? wideNote(fo ? "입학요강" : "입학요강·기출 자료") : nothing}
     <div class="card" aria-label=${`${MAT_KIND_KO[M.kind]} 목록`}><div class="cb">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
         <select class="sel" aria-label="연도" style="width:auto" .value=${M.year} @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
@@ -74,16 +76,15 @@ export function materialsMain(app: App): TemplateResult {
         ${admin ? html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${M.archived}
           @change=${(e: Event) => { M.archived = (e.target as HTMLInputElement).checked; reset(app); }}>숨긴 파일 보기</label>` : nothing}
       </div>
-      ${M.err ? html`<div class="empty" role="alert">${M.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { M.err = ""; void load(app); }}>다시 시도</button></div></div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t">
-        <thead><tr><th>파일 이름</th><th>학교</th><th>크기</th><th>올린 날</th><th></th></tr></thead>
+      ${M.err ? html`<div class="empty" role="alert">${M.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { M.err = ""; void load(app); }}>다시 시도</button></div></div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t mat-t many">
+        <thead><tr><th style="text-align:left">파일 이름</th><th class="fit">학교</th><th class="fit">크기</th><th class="fit">올린 날</th><th class="fit">올린 사람</th><th class="fit">보기</th>${ed ? html`<th class="fit">내려받기</th>` : nothing}${wide ? html`<th class="fit">고치기</th><th class="fit">${M.archived ? "다시 보이기" : "숨기기"}</th>` : nothing}</tr></thead>
         <tbody>${list.length ? list.map((m) => html`<tr>
-          <td><b>${m.file_name}</b></td><td>${schoolOf(m)}</td><td class="num">${mb(m.file_size)}</td><td>${nw(ymd(m.created_at))}${m.by_name ? html` <span class="note">${m.by_name}</span>` : nothing}</td>
-          <td style="white-space:nowrap">
-            <button class="btn sm" aria-label=${`${m.file_name} 보기`} @click=${() => open(m, false)}>보기</button>
-            ${ed ? html`<button class="btn sm" aria-label=${`${m.file_name} 내려받기`} @click=${() => open(m, true)}>내려받기</button>` : nothing}
-            ${admin ? html`<button class="btn sm" aria-label=${`${m.file_name} 고치기`} @click=${() => editDialog(app, m)}>고치기</button>
-              <button class="btn sm" aria-label=${`${m.file_name} ${M.archived ? "다시 보이기" : "숨기기"}`} @click=${() => archive(app, m)}>${M.archived ? "다시 보이기" : "숨기기"}</button>` : nothing}
-          </td></tr>`) : html`<tr><td colspan="5" class="empty">${all.length ? "조건에 맞는 파일이 없습니다." : "파일이 없습니다."}</td></tr>`}</tbody></table></div>`}
+          <td data-wrap style="text-align:left;overflow-wrap:anywhere"><b>${m.file_name}</b></td><td class="fit">${schoolOf(m)}</td><td class="num fit">${mb(m.file_size)}</td><td class="fit">${nw(ymd(m.created_at))}</td><td class="fit">${m.by_name || "-"}</td>
+          <td class="fit"><button class="lnk" style="min-height:24px" aria-label=${`${m.file_name} 보기`} @click=${() => void open(m, false)}>보기</button></td>
+          ${ed ? html`<td class="fit"><button class="btn sm" aria-label=${`${m.file_name} 내려받기`} @click=${() => open(m, true)}>내려받기</button></td>` : nothing}
+          ${wide ? html`<td class="fit"><button class="btn sm" aria-label=${`${m.file_name} 고치기`} @click=${() => editDialog(app, m)}>고치기</button></td>
+            <td class="fit"><button class="btn sm" ?disabled=${ARC.busy} aria-label=${`${m.file_name} ${M.archived ? "다시 보이기" : "숨기기"}`} @click=${() => archive(app, m)}>${M.archived ? "다시 보이기" : "숨기기"}</button></td>` : nothing}
+          </tr>`) : html`<tr><td colspan=${6 + (ed ? 1 : 0) + (wide ? 2 : 0)} class="empty">${all.length ? "조건에 맞는 파일이 없습니다." : "파일이 없습니다."}</td></tr>`}</tbody></table></div>`}
     </div></div>
   </div>`;
 }
@@ -96,11 +97,16 @@ async function open(m: Mat, download: boolean): Promise<void> {
     if (w) w.location.href = u; else location.assign(u);
   } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
 }
+/** 숨기기·다시 보이기: 응답 동안 다시 누르지 못하게(?disabled=${ARC.busy}) */
+const ARC = busyFlag();
 async function archive(app: App, m: Mat): Promise<void> {
   const to = !M.archived;
+  if (ARC.busy) return;
   if (to && !await ask("파일 숨기기", `[${m.file_name}] 파일을 숨길까요? 목록에서 빠지지만 삭제하지는 않습니다(관리는 '숨긴 파일 보기'에서 다시 보이게 할 수 있음).`, "숨기기")) return;
-  try { await api("admMatArchive", { id: m.id, archived: to }); toast(to ? "숨겼습니다." : "다시 보이게 했습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
-  void load(app);
+  await ARC.run(() => app.redraw(), async () => {
+    try { await api("admMatArchive", { id: m.id, archived: to }); toast(to ? "숨겼습니다." : "다시 보이게 했습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
+    await load(app); // 다시 읽기까지 막는다(그 줄이 목록에서 빠지기 전에 다시 누르지 못하게)
+  });
 }
 function editDialog(app: App, m: Mat): void {
   const f = { name: m.file_name, school: m.school_name, err: "" };
@@ -126,7 +132,7 @@ function uploadCard(app: App): TemplateResult {
   };
   const ready = M.ups.filter((u) => u.state === "");
   return html`<div class="card" aria-label=${`${MAT_KIND_KO[M.kind]} 올리기`}><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">${MAT_KIND_KO[M.kind]} 올리기 <span class="note">(관리)</span></h2>
+    <h2 style="font-size:var(--fs-l);margin:0 0 6px">${MAT_KIND_KO[M.kind]} 올리기 <span class="note">(관리)</span></h2>
     <p class="note" style="margin:0 0 8px">PDF 를 고르면 학교를 파일 이름에서 찾아 채웁니다. 다르면 고친 뒤 올리세요. 비공개 저장소에 저장되어 W-HUB 로그인한 선생님만 봅니다.</p>
     ${filePick({ name: `${MAT_KIND_KO[M.kind]} PDF 고르기`, label: "PDF 고르기", accept: "application/pdf,.pdf", multiple: true, disabled: M.busy, hint: "18MB 까지", onFiles: pick })}
     ${M.ups.length ? html`<div class="tbox" style="margin-top:8px"><table class="t"><thead><tr><th>파일</th><th>학교</th><th>상태</th><th></th></tr></thead><tbody>
@@ -136,7 +142,7 @@ function uploadCard(app: App): TemplateResult {
           ${schoolOpts(u.school)}</select></td>
         <td>${u.state === "done" ? html`<span class="chip ok">완료</span>` : u.state === "up" ? html`<span class="chip info">올리는 중</span>`
           : u.state === "fail" ? html`<span class="chip bad" title=${u.msg}>실패</span> <span class="note">${u.msg}</span>` : html`<span class="chip">대기</span>`}</td>
-        <td>${u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 다시 보내기`} ?disabled=${M.busy} @click=${() => { u.state = ""; u.msg = ""; void upload(app); }}>다시 보내기</button> ` : nothing}${u.state === "" || u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups.splice(i, 1); app.redraw(); }}>빼기</button>` : nothing}</td></tr>`)}
+        <td>${u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 다시 보내기`} ?disabled=${M.busy} @click=${() => { u.state = ""; u.msg = ""; void upload(app); }}>다시 보내기</button> ` : nothing}${u.state === "" || u.state === "fail" ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups.splice(i, 1); app.redraw(); }}>빼기</button>` : nothing}</td></tr>`)}
     </tbody></table></div>
     <div style="margin-top:8px;display:flex;gap:8px"><button class="btn pri" ?disabled=${M.busy || !ready.length} @click=${() => upload(app)}>${ready.length}개 올리기</button>
       ${M.ups.some((u) => u.state === "done" || u.state === "fail") && !M.busy ? html`<button class="btn" @click=${() => { M.ups = M.ups.filter((u) => u.state === ""); app.redraw(); }}>끝난 줄 빼기</button>` : nothing}</div>` : nothing}

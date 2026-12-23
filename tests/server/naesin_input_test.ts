@@ -255,6 +255,23 @@ Deno.test({ name: "명부 찾기·새 학생: 범위·같은 센터 먼저, 새 
   eq((await sql`select entry_year from people.students where id = ${hi.id}`)[0].entry_year, null, "고등학생 입학연도는 비움(Q-08 ④)");
 }});
 
+Deno.test({ name: "명부 이름에 숫자가 든 학생: 이름을 끝까지 적어도 찾고, 같은 학생을 새로 만들지 않는다(항목 117 A06)", ...opts, fn: async () => {
+  const [st] = await sql`insert into people.students (workspace_id, name, name_no, center_id, school_name)
+    values ('weiz', '가상숫자13', 0, (select center_id from people.students where id = ${S.가}), (select name from org.schools where id = ${SC.소라중})) returning id::text as id`;
+  for (const q of ["가상숫자13", "가상숫자1", "가상숫자 13"]) {
+    eq(ok200(await W(T.ed, "naesinStudents", { id: E, q })).rows.map((r: J) => r.id), [st.id], `'${q}' 로 찾음`);
+  }
+  const nb = { id: E, school_id: SC.소라중, grade_at: "중2" };
+  const d = await W(T.edst, "naesinStudentAdd", { ...nb, name: "가상숫자13" });
+  eq([d.status, d.json.code], [409, "same_name"], "이름 글자 그대로인 학생이 있으면 만들지 않음");
+  const n = await sql`select count(*)::int as n from people.students where workspace_id = 'weiz' and name like '가상숫자%'`;
+  eq(n[0].n, 1, "같은 학생이 둘이 되지 않음");
+  // 번호 규칙(원본 C-10)은 그대로: '가상번호' 학생이 있을 때 '가상번호2' 는 번호 2 로 만든다
+  ok200(await W(T.edst, "naesinStudentAdd", { ...nb, name: "가상번호" }));
+  eq(ok200(await W(T.edst, "naesinStudentAdd", { ...nb, name: "가상번호2" })).student.name_no, 2);
+  eq(ok200(await W(T.ed, "naesinStudents", { id: E, q: "가상번호2" })).rows.map((r: J) => [r.name, r.name_no]), [["가상번호", 2]], "번호로 찾기도 그대로");
+}});
+
 Deno.test({ name: "학생 탭 '내신' 구분은 삭제 줄을 뺌, 내신 줄 있는 학교는 센터·학교급 못 바꿈(이름은 됨)", ...opts, fn: async () => {
   const counts = async () => ok200(await W(T.owner, "studentList", { track: "naesin" })).rows.map((r: J) => r.name).sort();
   const before = await counts();

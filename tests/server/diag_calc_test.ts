@@ -1,0 +1,203 @@
+// 8-A 계산 대조: 원본 옛 온라인 진단 계산 함수(그대로 떼어 온 wdiag/calc_original.js, 9b987ec)와 W-HUB 계산 파일(lib/diag_calc.ts)을
+// 무작위 자료로 비교해 차이 0 인지 본다. DB 가 필요 없다. 자료는 모두 지어낸 것(학급·학년 글자·점수·답 글자).
+//   학급: 등록 학급(학년 글자 여러 꼴 '중2'·'중 2'·'중2학년', 숫자 이름 학급, 미달반) · 학급 평균 설정(0·음수·빈 칸·등록에 없는 학급) · 응시 기록 0~40줄
+//         → 학급 추천(두 길) · 학급 평균 · 최저학급 · 평균 편차(고른 학급·추천 칸). 미달반은 W-HUB 칸(is_below) = 원본 글자 규칙과 같게 넣는다.
+//   채점: 객관형·주관형(괄호 펼침·고유명사·짧은 정답 부분 일치) · 합계 · 제출 때 만점 · 백분위·성취 단계·라벨.
+//   + 문서 66 2-4 의 경우 ①~⑪(정한 값과도 비교).
+//   씨앗(seed)은 SEEDS(같은 씨앗 = 같은 자료). 건수는 DIAG_CALC_CASES(기본 씨앗마다 5,000 → 4씨앗 2만 건).
+import { deepStrictEqual, strictEqual } from "node:assert";
+import * as O0 from "./wdiag/calc_original.js";
+// deno-lint-ignore no-explicit-any
+const O: any = O0; // 원본은 타입 없는 JS 라 그대로 받는다
+import * as W from "../../supabase/functions/api/lib/diag_calc.ts";
+
+const SEEDS = [20261217, 8031, 42, 7];
+const CASES = Number(Deno.env.get("DIAG_CALC_CASES") ?? 5000);
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+
+function rng(seed: number) { // mulberry32
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+/** 원본 편차 함수의 console.log 를 잠시 막고 부른다(2만 번 찍히지 않게) */
+function quiet<T>(f: () => T): T { const l = console.log; console.log = () => {}; try { return f(); } finally { console.log = l; } }
+
+const GRADES = [["중2", "중 2", "중2학년", " 중2 "], ["중1", "중1학년"], ["초6"], ["고1", "고 1"]];
+const NAMES = ["A반", "B반", "C반", "미달반", "1", "2", "10", "Lv3", "기초미달", "D반", "가람", "다래"];
+const SECMAP = { Grammar: "grammarScore", Writing: "writingScore", Reading: "readingScore", Listening: "listeningScore", Vocabulary: "vocabScore" };
+const KO = (s: string) => `${s}_점수`;
+
+/** 한 세계(등록 학급 · 학급 평균 · 응시 기록) — W-HUB 꼴과 원본 꼴을 함께 */
+function world(r: () => number) {
+  const pick = <T>(a: T[]): T => a[Math.floor(r() * a.length)];
+  const num = (): number | null => { const x = r(); return x < 0.12 ? null : x < 0.2 ? 0 : x < 0.6 ? Math.floor(r() * 101) : Math.round(r() * 1000) / 10; };
+  const classes: W.DiagClass[] = [];
+  const gs = GRADES.filter(() => r() < 0.7);
+  for (const g of gs) {
+    const names = NAMES.filter(() => r() < 0.45);
+    for (const name of names) classes.push({ id: classes.length + 1, grade: pick(g), name, sort: classes.length, is_below: name.includes("미달") });
+  }
+  const avgs: W.ClassAvg[] = [];
+  const seen = new Set<string>();
+  for (let i = 0, n = Math.floor(r() * 10); i < n; i++) {
+    const g = pick(pick(GRADES)), cn = r() < 0.15 ? ` ${pick(NAMES)}` : pick(NAMES), k = `${W.normGrade(g)}|${cn.trim()}`;
+    if (seen.has(k) && r() < 0.8) continue;
+    seen.add(k);
+    const tot = r() < 0.15 ? null : r() < 0.15 ? 0 : r() < 0.08 ? -Math.floor(r() * 10) : Math.round(r() * 1000) / 10;
+    avgs.push({ grade: g, class_name: cn, listening: num(), reading: num(), writing: num(), vocab: num(), grammar: num(), total: tot });
+  }
+  const records: W.DiagRecord[] = [];
+  for (let i = 0, n = r() < 0.1 ? 0 : Math.floor(r() * 41); i < n; i++) {
+    const scores = Object.fromEntries(W.SECTIONS.map((s) => [s, num()])) as W.DiagRecord["scores"];
+    records.push({ grade: r() < 0.05 ? null : pick(pick(GRADES)), class_name: r() < 0.08 ? "" : r() < 0.05 ? null : pick([...NAMES, "E반", "미달2"]), total: num(), scores });
+  }
+  return { classes, avgs, records, settingsNull: r() < 0.1, pick, num };
+}
+/** 원본 꼴로 바꿔 원본 전역(window·globalConfig)에 넣는다 */
+function load(w: ReturnType<typeof world>) {
+  O.globalConfig.classes = w.classes.map((c) => ({ grade: c.grade, name: c.name }));
+  O.window.cachedClassAvgSettings = w.settingsNull ? null : w.avgs.map((a) => ({ grade: a.grade, className: a.class_name, listening: a.listening, reading: a.reading, writing: a.writing, vocab: a.vocab, grammar: a.grammar, total: a.total }));
+  O.window.cachedStudentRecords = w.records.map(origRec);
+  return { classes: w.classes, avgs: w.settingsNull ? [] : w.avgs, records: w.records } as W.ClassCtx;
+}
+const origRec = (x: W.DiagRecord): J => ({ 학년: x.grade, 등록학급: x.class_name, 총점: x.total, ...Object.fromEntries(W.SECTIONS.map((s) => [KO(s), x.scores?.[s] ?? null])) });
+/** 원본 학급 평균 결과(한글 열쇠) → W-HUB 꼴 */
+const fromOrig = (o: J | null): W.AvgSet | null => o == null ? null : Object.fromEntries(Object.entries(o).map(([k, v]) => [k === "총점" ? "total" : k.replace(/_점수$/, ""), v]));
+
+for (const seed of SEEDS) {
+  Deno.test(`원본 학급 추천(두 길)·학급 평균·최저학급·평균 편차·백분위와 차이 0 (씨앗 ${seed}, ${CASES}건)`, () => {
+    const r = rng(seed);
+    for (let n = 0; n < CASES; n++) {
+      const w = world(r), ctx = load(w);
+      const grade = r() < 0.05 ? (r() < 0.5 ? null : "") : w.pick(w.pick(GRADES));
+      for (const t of [null, NaN, 0, Math.floor(r() * 111), Math.round(r() * 1100) / 10, -3]) {
+        strictEqual(W.recommendClass(ctx, t, grade), O.recommendClassByScore(t, grade), `씨앗 ${seed} ${n} 추천 ${t} ${grade}`);
+      }
+      deepStrictEqual(W.settingTotals(ctx, grade), O.getSettingClassTotals(grade), `${n} 설정 Total`);
+      const cn = r() < 0.1 ? "" : w.pick([...NAMES, "E반"]);
+      deepStrictEqual(W.classAvg(ctx, cn, grade), fromOrig(O.computeClassAvg(cn, grade, SECMAP)), `${n} 학급 평균 ${cn}`);
+      deepStrictEqual(W.lowestClassAvg(ctx, grade), fromOrig(O.getLowestClassAvg(grade, SECMAP)), `${n} 최저학급`);
+      // 편차: 학생 한 명(기록 중 하나 또는 새 사람) + 화면에서 고른 학급(없음·추천 칸·학급 이름)
+      const rec: W.DiagRecord = w.records.length && r() < 0.7 ? w.pick(w.records) : { grade, class_name: w.pick(["", ...NAMES]), total: w.num() };
+      const chosen = w.pick(["", "__RECOMMEND__", ...NAMES]);
+      O.DOC.value = r() < 0.05 ? null : chosen;
+      const av: J = {};
+      quiet(() => O.recalculateStudentReportShifts(origRec(rec), av));
+      const ch = O.DOC.value && O.DOC.value !== "__RECOMMEND__" ? O.DOC.value : "";
+      deepStrictEqual(W.shifts(ctx, rec, ch), av.shifts, `${n} 편차 ${ch}`);
+      // 백분위(총점·영역) · 성취 단계 · 라벨
+      const mine = Number(rec.total || 0);
+      const o = O.origTotalPct(O.window.cachedStudentRecords, mine);
+      const pct = W.upperPct(w.records.map((x) => x.total), mine);
+      deepStrictEqual({ pct, level: W.levelOf(pct) }, o, `${n} 총점 백분위`);
+      for (const s of W.SECTIONS) strictEqual(W.upperPct(w.records.map((x) => x.scores?.[s] ?? null), rec.scores?.[s] ?? null), O.origSecPct(origRec(rec), O.window.cachedStudentRecords, s, SECMAP), `${n} ${s} 백분위`);
+      for (const p of [pct, 0, 10, 10.4, 10.5, 20, 35, 55, 70, 85, 85.01, 100, "33", "x"]) strictEqual(W.pctLabel(p, "영역"), O._pctLabel(p, "영역"), `라벨 ${p}`);
+    }
+  });
+}
+
+// ---- 채점 1단계 · 합계 · 제출 만점 ----
+const TOK = ["tom", "Tom", "톰", "patrick", "패트릭", "페트릭", "(지켜)보다", "지켜보다", "보다", "a", "banana", "1", "2", "3", "1,2", "2, 1", " 3 ", "cat", "concatenate",
+  "10", "1000", "Emma Watson", "엠마 왓슨", "", " ", "don't", "U.S.A", "—", "x(y)z", "(a)", "()", "Hello, world", "Sophia", "소피아", "clinton", "Jack", "잭", "말레", "mallet"];
+for (const seed of SEEDS) {
+  Deno.test(`원본 채점 1단계·합계·제출 만점과 차이 0 (씨앗 ${seed}, ${CASES}건)`, () => {
+    const r = rng(seed);
+    const pick = <T>(a: T[]): T => a[Math.floor(r() * a.length)];
+    const text = () => Array.from({ length: 1 + Math.floor(r() * 3) }, () => pick(TOK)).join(pick([", ", " ", ",", ""]));
+    for (let n = 0; n < CASES; n++) {
+      const qs = Array.from({ length: 1 + Math.floor(r() * 8) }, (_, i) => ({
+        no: i + 1, id: `p_${i + 1}`, type: pick(["객관형", "주관형", "주관형", "객관식", ""]),
+        section: pick([...W.SECTIONS, "", "reading", "Speaking", null]), difficulty: pick([...W.DIFFS, "", "특상", null]),
+        studentAnswer: r() < 0.05 ? undefined : text(), correctAnswer: r() < 0.1 ? "" : text(), maxScore: r() < 0.05 ? undefined : Math.floor(r() * 6), score: null as number | null,
+      }));
+      const og = O.origGrade(structuredClone(qs));
+      qs.forEach((q, i) => {
+        const w = W.gradeStep1({ qtype: q.type, answer: q.correctAnswer, student: q.studentAnswer ?? null, max: q.maxScore ?? null });
+        const o = og.questionScores[i];
+        deepStrictEqual(w, { score: o.score ?? null, correct: o.correct ?? null, graded: !!o._graded, needAi: og.aiNeeded.some((x: J) => x.no === o.no) }, `씨앗 ${seed} ${n} 채점 '${q.studentAnswer}' / '${q.correctAnswer}' (${q.type})`);
+      });
+      // 합계(점수가 다 매겨진 뒤 — AI 몫은 무작위 점수)
+      const graded = og.questionScores.map((q: J) => ({ ...q, score: q.score ?? (r() < 0.5 ? null : Math.floor(r() * 6)) }));
+      const os = O.origSum(structuredClone(graded));
+      const ws = W.sumScores(graded.map((q: J) => ({ section: q.section, difficulty: q.difficulty, score: q.score, max: q.maxScore })));
+      deepStrictEqual(ws, os, `${n} 합계`);
+      // 제출 때 만점(정수 배점 — 0.5 단위는 일부러 다름)
+      const bank = qs.map((q) => ({ catId: "c1", no: q.no, id: q.id, type: q.type, section: q.section, difficulty: q.difficulty, answer: q.correctAnswer, score: q.maxScore ?? null }));
+      const sub = O.origSubmit({ questions: [...bank].reverse() }, { categoryId: "c1", answers: {} });
+      const wm = W.sumScores(bank.map((q) => ({ section: q.section, difficulty: q.difficulty, score: null, max: q.score })));
+      strictEqual(wm.max, sub.maxScore, `${n} 만점`);
+      for (const s of W.SECTIONS) strictEqual(wm.sections[s].m, sub.sections[s].max);
+      for (const d of W.DIFFS) strictEqual(wm.difficulties[d].m, sub.difficulties[d].max);
+    }
+  });
+}
+
+Deno.test("문서 14·C-09 예: 부분 문자열 정답(원본 그대로) · 괄호 펼침 · 고유명사 · 설정에서 바꾼 짝", () => {
+  const g = (answer: string, student: string, pairs?: [string, string][]) => W.gradeStep1({ qtype: "주관형", answer, student, max: 3 }, pairs);
+  strictEqual(g("a", "banana").correct, true);
+  strictEqual(g("10", "1000").correct, true);
+  strictEqual(g("(지켜)보다", "보다").score, 3);
+  strictEqual(g("Patrick", "패트릭이 왔다").correct, true);
+  strictEqual(g("Patrick", "패트릭이 왔다", W.pnPairs([])).needAi, true, "짝을 비우면 AI 로");
+  strictEqual(g("Mina", "미나", W.pnPairs([["Mina", "미나"]])).correct, true, "설정에서 더한 짝");
+  deepStrictEqual(g("", "아무 답"), { score: null, correct: null, graded: false, needAi: true });
+  deepStrictEqual(g("x", "  "), { score: 0, correct: false, graded: true, needAi: false });
+  deepStrictEqual(W.gradeStep1({ qtype: "객관형", answer: "1, 3", student: "3,1", max: 2 }), { score: 2, correct: true, graded: true, needAi: false });
+  deepStrictEqual(W.gradeStep1({ qtype: "객관형", answer: "1, 3", student: "1", max: 2 }), { score: 0, correct: false, graded: true, needAi: false });
+});
+
+// ---- 문서 66 2-4: 중2, 등록 A반·B반·C반·미달반, 기록 A반 80·82 · B반 50·47 ----
+const BASE_REC: W.DiagRecord[] = [["A반", 80], ["A반", 82], ["B반", 50], ["B반", 47]].map(([c, t]) => ({ grade: "중2", class_name: c as string, total: t as number }));
+const cls = (names: string[]): W.DiagClass[] => names.map((name, i) => ({ id: i + 1, grade: "중2", name, sort: i, is_below: name.includes("미달") }));
+const avg = (g: string, c: string, total: number | null): W.ClassAvg => ({ grade: g, class_name: c, listening: 0, reading: 0, writing: 0, vocab: 0, grammar: 0, total });
+const CASES66: { name: string; classes: string[]; avgs: W.ClassAvg[]; recs?: W.DiagRecord[]; want: [number, string][]; low: number | null }[] = [
+  { name: "① 설정 없음", classes: ["A반", "B반", "C반", "미달반"], avgs: [], want: [[95, "A반"], [65, "A반"], [40, "B반"], [30, "미달반"]], low: 48.5 },
+  { name: "② A90·B30·C60", classes: ["A반", "B반", "C반", "미달반"], avgs: [avg("중2", "A반", 90), avg("중2", "B반", 30), avg("중2", "C반", 60)], want: [[95, "A반"], [62, "C반"], [40, "B반"], [20, "미달반"]], low: 30 },
+  { name: "③ A90·B30 기록 없음", classes: ["A반", "B반", "C반", "미달반"], avgs: [avg("중2", "A반", 90), avg("중2", "B반", 30)], recs: [], want: [[95, "A반"], [40, "B반"], [20, "미달반"]], low: 30 },
+  { name: "④ A90·B0", classes: ["A반", "B반", "C반", "미달반"], avgs: [avg("중2", "A반", 90), avg("중2", "B반", 0)], want: [[95, "A반"], [60, "미달반"], [40, "미달반"], [10, "미달반"]], low: 90 },
+  { name: "⑤ A0·B0(옛 길)", classes: ["A반", "B반", "C반", "미달반"], avgs: [avg("중2", "A반", 0), avg("중2", "B반", 0)], want: [], low: null },
+  { name: "⑥ 뺀 D반에만 설정", classes: ["A반", "B반", "C반", "미달반"], avgs: [avg("중2", "D반", 70)], want: [[95, "A반"], [65, "A반"], [40, "B반"], [30, "미달반"]], low: 48.5 },
+  { name: "⑦ 동점 등록 순서 B·A", classes: ["B반", "A반", "미달반"], avgs: [avg("중2", "A반", 80), avg("중2", "B반", 60)], want: [[70, "B반"]], low: 60 },
+  { name: "⑧ 설정 학년 꼴", classes: ["A반", "B반", "C반", "미달반"], avgs: [avg("중2학년", "A반", 90), avg("중 2", "B반", 30), avg("중2", "C반", 60)], want: [[62, "C반"], [20, "미달반"]], low: 30 },
+  { name: "⑨ A90·B−5", classes: ["A반", "B반", "C반", "미달반"], avgs: [avg("중2", "A반", 90), avg("중2", "B반", -5)], want: [[10, "미달반"], [0, "미달반"]], low: 90 },
+  { name: "⑩ 설정 최저 A20·B50", classes: ["A반", "B반", "C반", "미달반"], avgs: [avg("중2", "A반", 20), avg("중2", "B반", 50)], want: [[15, "A반"], [13, "미달반"]], low: 20 },
+  { name: "⑪ 미달반 등록 없음", classes: ["A반", "B반", "C반"], avgs: [avg("중2", "A반", 90), avg("중2", "B반", 30), avg("중2", "C반", 60)], want: [[20, "B반"]], low: 30 },
+];
+Deno.test("문서 66 2-4 경우 ①~⑪: 정한 값 그대로 · 원본과 차이 0", () => {
+  for (const c of CASES66) {
+    const ctx: W.ClassCtx = { classes: cls(c.classes), avgs: c.avgs, records: c.recs ?? BASE_REC };
+    O.globalConfig.classes = ctx.classes.map((x) => ({ grade: x.grade, name: x.name }));
+    O.window.cachedClassAvgSettings = c.avgs.map((a) => ({ ...a, className: a.class_name }));
+    O.window.cachedStudentRecords = ctx.records.map(origRec);
+    for (const [t, want] of c.want) strictEqual(W.recommendClass(ctx, t, "중2"), want, `${c.name} ${t}`);
+    for (const t of [0, 10, 13, 15, 20, 30, 40, 60, 62, 65, 70, 95]) strictEqual(W.recommendClass(ctx, t, "중2"), O.recommendClassByScore(t, "중2"), `${c.name} 원본 ${t}`);
+    const low = W.lowestClassAvg(ctx, "중2");
+    if (c.low != null) strictEqual(low?.total, c.low, `${c.name} 최저학급`);
+    deepStrictEqual(low, fromOrig(O.getLowestClassAvg("중2", SECMAP)), `${c.name} 최저학급 원본`);
+  }
+});
+
+// AI 코멘트 자료(8-B): 원본 generateOverallComment 의 권장학급 안 총점 백분위(8434~8446)를 그대로 옮긴 식과 classUpperPct · 전체 평균(loadStudentReport averages) 과 allAvg
+Deno.test("AI 코멘트 자료: 학급 안 총점 백분위(편차 더함 · 0 점 뺌 · 음수 편차) · 전체 평균 — 원본 식과 차이 0", () => {
+  const origClsPct = (recs: W.DiagRecord[], grade: string, cls: string, total: number, shift: number) => {
+    const s = recs.filter((r) => O.normalizeGrade(r.grade || "") === O.normalizeGrade(grade) && String(r.class_name || "").trim() === String(cls).trim())
+      .map((r) => parseFloat(String(r.total || 0))).filter((v) => !isNaN(v) && v > 0).map((v) => v + shift);
+    const above = s.filter((v) => v > total).length;
+    return s.length > 0 ? Math.min(100, Math.round((above / s.length) * 100) + 1) : null;
+  };
+  const r = rng(99);
+  for (let i = 0; i < 2000; i++) {
+    const recs: W.DiagRecord[] = Array.from({ length: Math.floor(r() * 30) }, () => ({
+      grade: ["중2", "중 2", "중1"][Math.floor(r() * 3)], class_name: ["A반", " A반", "B반", ""][Math.floor(r() * 4)],
+      total: r() < 0.1 ? null : Math.round(r() * 40) / 2, scores: { Grammar: Math.round(r() * 10), Reading: r() < 0.2 ? null : Math.round(r() * 10) } }));
+    const ctx: W.ClassCtx = { classes: [], avgs: [], records: recs };
+    const total = Math.round(r() * 40) / 2, shift = Math.round((r() - 0.6) * 30);
+    strictEqual(W.classUpperPct(ctx, "중2", "A반", total, shift), origClsPct(recs, "중2", "A반", total, shift), `${i}`);
+    const valid = recs.filter((x) => x.total != null), cnt = valid.length || 1;
+    const a = W.allAvg(ctx);
+    strictEqual(a.total, valid.reduce((s, x) => s + parseFloat(String(x.total || 0)), 0) / cnt);
+    strictEqual(a.reading, valid.reduce((s, x) => s + parseFloat(String(x.scores?.Reading || 0)), 0) / cnt);
+  }
+  strictEqual(W.classUpperPct({ classes: [], avgs: [], records: [] }, "중2", "A반", 5, 0), null, "기록 없음");
+});

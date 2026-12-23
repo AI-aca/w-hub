@@ -201,17 +201,22 @@ Deno.test({ name: "수업: 같은 주의 두 회차를 두 분이 동시에 '같
 }});
 
 Deno.test({ name: "수업: 진도 주차·칸 저장(동시 수정 막기)·업무 일정", ...opts, fn: async () => {
+  // 앞 시험의 시간표 회차 주차 이름('1주차' 등)으로 진도 주차가 이미 같이 생겨 있다(총괄 결정 12-21 — timetable.ts ensureWeek). 여기서는 더한 둘만 본다
+  const pre = (await W(vw, "classTerm", { term_id: ids.term })).json.weeks as J[];
+  ok(pre.some((w) => w.category === "수학" && w.label === "1주차"), "시간표 '1주차'로 같이 생긴 진도 주차");
+  const top = Math.max(0, ...pre.filter((w) => w.category === "수학").map((w) => w.no as number));
   let d = (await W(ed, "weekSave", { term_id: ids.term, category: "수학" })).json;
   d = (await W(ed, "weekSave", { term_id: ids.term, category: "수학" })).json;
-  eq(d.weeks.map((w: J) => w.label), ["1주차", "2주차"]);
-  const wk = d.weeks[0].id;
+  const add = (d.weeks as J[]).filter((w) => !pre.some((p) => p.id === w.id));
+  eq(add.map((w: J) => w.label), [`${top + 1}주차`, `${top + 2}주차`], "이름을 비우면 'N주차'");
+  const wk = add[0].id;
   eq((await W(ed, "currSave", { week_id: wk, subject_id: ids.alg, class_id: ids.P, content: "S-Core 1", ver: 0 })).json.ver, 1);
   eq((await W(ed, "currSave", { week_id: wk, subject_id: ids.alg, class_id: ids.P, content: "덮어쓰기", ver: 0 })).status, 409);
   eq((await W(ed, "currSave", { week_id: wk, subject_id: ids.alg, class_id: ids.P, content: "S-Core 2", ver: 1, important: true })).json.ver, 2);
   d = (await W(vw, "classTerm", { term_id: ids.term })).json;
   eq(d.curriculum.map((c: J) => [c.content, c.important]), [["S-Core 2", true]]);
   d = (await W(ed, "weekSave", { term_id: ids.term, category: "수학", id: wk, remove: true })).json;
-  eq([d.weeks.length, d.curriculum.length], [1, 0], "주차 지우면 진도도 지움");
+  eq([d.weeks.length, d.curriculum.length], [pre.length + 1, 0], "주차 지우면 진도도 지움");
   d = (await W(ed, "eventSave", { term_id: ids.term, on_date: "2026-07-21", title: "수학팀 대면회의" })).json;
   const ev = d.events[0];
   d = (await W(ed, "eventSave", { term_id: ids.term, id: ev.id, ver: ev.ver, on_date: ev.on_date, title: ev.title, status: "done" })).json;

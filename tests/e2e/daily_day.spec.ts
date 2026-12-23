@@ -9,6 +9,7 @@ import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { auditPrint } from "./print_audit";
 import { audit } from "./uiux_audit";
 import { API, WEB } from "./urls";
 
@@ -72,6 +73,7 @@ async function paperSame(page: import("@playwright/test").Page, src: string, tit
   expect(css).toContain("counter(page) \" / \" counter(pages)");
   expect(css).toContain("@page paper-flow-0:first{@top-left{content:none}}");
   await expect.poll(() => page.evaluate(() => (window as unknown as { __pt?: string }).__pt ?? "")).toMatch(new RegExp(`^${title} 20\\d\\d`));
+  await auditPrint(page, `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, `B_일일보고_${title.replace(/\s+/g, "")}`); // 인쇄물 점검(A4 미리보기)
   await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
   await expect(page).toHaveTitle(t0);
   expect(await pageCss(), "인쇄 뒤 쪽 꾸밈 지움").toBe("");
@@ -115,7 +117,7 @@ test("빈 날: 시작 기준값이 없으면 숫자 대신 안내, 줄이 없으
   await open(page, "dd-ed@test.kr", dayUrl(EMPTY));
   await expect(page.locator("h1.title")).toHaveText("일별 보고");
   await expect(page.locator(".side").getByRole("link")).toHaveText(["일별 보고", "주별 보고", "월별 보고"]);
-  await expect(page.getByText("시작 기준값이 아직 없습니다. 관리자가 일일보고 설정에서 한 번 넣으면 학생수가 나옵니다.")).toBeVisible();
+  await expect(page.getByText("시작 기준값이 아직 없습니다. 일일보고 설정에서 한 번 넣으면 학생수가 나옵니다(관리 권한).")).toBeVisible();
   await expect(page.getByText("이 날 넣은 줄이 없습니다. + 그날 줄을 눌러 넣으세요.")).toBeVisible();
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(EMPTY);
   await call(request, "dailyBaselineSave", { day: "2026-03-01", regular: 100, special: 10, separate: 5, memo: "가상 시작" }, S.ad);
@@ -156,7 +158,14 @@ test("줄 넣기·고치기·삭제·되살리기: 넣는 대로 학생수가 �
   await expect(page.locator(".savest.ok")).toHaveText("저장됨");
   await expect(page.getByText("이 날 뒤의 학생수가 함께 바뀝니다")).toBeVisible();
   await expect.poll(() => curCounts(page)).toEqual([101, 10, 5, 116]);
-  await expect(cell(page, 1, "수강료")).toHaveAttribute("placeholder", "수강료를 넣으세요");
+  await expect(cell(page, 1, "수강료")).toHaveAttribute("placeholder", "수강료 필요");
+  // 안내 글이 칸 폭 안에 다 보임(옛 '수강료를 넣으세요'는 '넣으세'에서 잘렸음 — 걷기 (바))
+  const fit = await cell(page, 1, "수강료").evaluate((el: HTMLInputElement) => {
+    const cs = getComputedStyle(el), c = document.createElement("canvas").getContext("2d")!;
+    c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    return { text: Math.ceil(c.measureText(el.placeholder).width), box: el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
+  });
+  expect(fit.text, `안내 글 ${fit.text}px · 칸 ${fit.box}px`).toBeLessThanOrEqual(fit.box);
   await cell(page, 1, "수강료").fill("250,000");
   await cell(page, 1, "수강료").press("Tab");
   await cell(page, 1, "학년").selectOption("2");
@@ -200,7 +209,7 @@ test("구분 바꾸기: 신규 → 진단은 유형 비움·진단비 기본 금
   await expect.poll(async () => { const [r] = await dbRows(DAY); return [r.kind, r.course, r.amount]; }).toEqual(["diag", null, 20000]);
   await cell(page, 1, "구분").selectOption("new");
   await expect(cell(page, 1, "수강료")).toHaveValue("");
-  await expect(cell(page, 1, "수강료")).toHaveAttribute("placeholder", "수강료를 넣으세요");
+  await expect(cell(page, 1, "수강료")).toHaveAttribute("placeholder", "수강료 필요");
   await expect(page.locator("td.need").first()).toBeVisible();
   await cell(page, 1, "유형").selectOption("special");
   await expect.poll(async () => { const [r] = await dbRows(DAY); return [r.kind, r.sub, r.course, r.amount]; }).toEqual(["in", "new", "special", null]);
@@ -241,7 +250,7 @@ test("진단 → 신규에서 유형을 안 고르면: 저장됨이 아니라 �
   await expect(date).toHaveValue("2026-03-06");
   await expect(page.getByTestId("daily-wait-other")).toContainText("03-05 (목)");
   await expect(page.locator(".savest.bad")).toHaveText("저장 안 됨");
-  await page.getByRole("button", { name: "앞 날" }).click();
+  await page.getByRole("button", { name: "전날" }).click();
   await expect(date).toHaveValue(WAIT);
   await expect(cell(page, 1, "구분")).toHaveValue("new");
   await expect(page.getByTestId("daily-wait")).toBeVisible();
@@ -398,6 +407,12 @@ test("끊겨 보관 중인 새 줄: 날짜를 옮기려 하면 묻고, 갔다 �
   await expect(page.getByTestId("daily-wait")).toHaveText("1번째 줄은 학생 이름을 넣으면 저장됩니다.");
   await expect(page.getByTestId("daily-wait")).toHaveClass(/soft/);
   await expect(page.locator(".savest.bad")).toHaveCount(0);
+  // 머리는 '저장됨'이 아니라 경고색 '저장 안 된 줄 1개' — 누르면 그 줄의 빈 칸(학생)으로(항목 117 총괄 msg_841188919ae7)
+  await expect(page.locator(".savest.ok")).toHaveCount(0);
+  await expect(page.getByTestId("daily-unsaved")).toHaveText("저장 안 된 줄 1개");
+  await expect(page.getByTestId("daily-unsaved")).toHaveClass(/warn/);
+  await page.getByTestId("daily-unsaved").click();
+  await expect(cell(page, 1, "학생")).toBeFocused();
   await cell(page, 1, "학생").fill("가상끊김01");
   await cell(page, 1, "학생").press("Tab");
   await expect(page.locator(".daily-lock.bad")).toContainText("저장하지 못한 줄 1개");
@@ -405,7 +420,7 @@ test("끊겨 보관 중인 새 줄: 날짜를 옮기려 하면 묻고, 갔다 �
   await dlg(page, "저장 안 된 줄").getByRole("button", { name: "옮기기" }).click();
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue("2026-03-04");
   await expect(cell(page, 1, "학생")).toHaveCount(0);
-  await page.getByRole("button", { name: "앞 날" }).click();
+  await page.getByRole("button", { name: "전날" }).click();
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(HOLD);
   await expect(cell(page, 1, "학생")).toHaveValue("가상끊김01");
   down = false;

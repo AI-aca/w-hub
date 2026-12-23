@@ -7,7 +7,7 @@ import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { checkScore } from "../../shared/core/mock_calc";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { busy, dropCalc, type Item, labelOf, loadList, loadSheet, M, saving, type Sheet, type Subj, SUBJ_KO, type Taker } from "./state";
 import { choose } from "./choose";
@@ -128,13 +128,21 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
   }));
   if (!cells.length) return;
   if (cells.length > MAX_PASTE) { toast(`한 번에 붙여넣을 수 있는 칸은 ${MAX_PASTE}칸까지입니다(이번 ${cells.length}칸). 아무것도 넣지 않았습니다. 나눠서 붙여넣어 주세요.`, "bad"); return; }
+  // 이미 값이 든 칸을 다른 값으로 바꾸게 되면 저장 전에 묻는다(표는 이름 차례라 엑셀 차례와 다르면 다른 학생 점수를 덮는다 — 모의고사 걷기 12-22, 총괄 결정 1).
+  //   빈 칸만 채우는 붙여넣기는 지금처럼 바로 저장
+  const over = cells.filter((c) => c.from != null && (c.value === "" ? null : Number(c.value)) !== c.from);
+  if (over.length) {
+    const who = [...new Set(over.map((c) => { const t = s.takers.find((x) => x.id === c.attempt_id); return t ? labelOf(t) : ""; }).filter(Boolean))];
+    const list = who.slice(0, 5).join(", ") + (who.length > 5 ? ` 외 ${who.length - 5}명` : "");
+    if (!(await ask("이미 값이 있는 칸을 바꿉니다", `이미 값이 있는 ${over.length}칸이 바뀝니다 — ${list}. 계속할까요?`, "계속", "취소"))) return;
+  }
   UI.pend++; app.redraw();
   try {
     const r = await saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id: M.id, cells }));
     M.sheet = r;
     UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
-    if (skipped) toast(`표 밖으로 넘친 ${skipped}칸은 넣지 않았습니다.`);
+    if (skipped) toast(`표 밖으로 넘친 ${skipped}칸은 넣지 않았습니다.`, "", { keep: true }); // 빠진 칸 수는 [닫기]까지 남김(다음 알림에 접히지 않게)
   } catch (err) {
     toast(errMsg(err), "bad");
     if (err instanceof ApiError && err.code === "cell_conflict") await loadSheet(app, M.id, true);
@@ -154,10 +162,14 @@ export async function grade(app: App, aid: number, g: string): Promise<void> {
   app.redraw();
 }
 
+/** 응시자 삭제 중: 확인 창 뒤 응답을 기다리는 동안 [삭제]를 다시 누르지 못하게(input.ts ?disabled=${TAKER_DEL.busy}, UX 3차 점검 1) */
+export const TAKER_DEL = busyFlag();
 /** 응시자 삭제(점수까지 삭제 — 확인 창에 적는다, 화면_기준 4-4). 지운 점수·응시 줄은 [바뀐 내역]에 남는다 */
 export async function removeTaker(app: App, t: Taker): Promise<void> {
+  if (TAKER_DEL.busy) return;
   const n = t.m.filter((x) => x != null).length + t.s.filter((x) => x != null).length;
   if (!(await ask("응시자 삭제", `${labelOf(t)} 학생을 이 시험 응시자에서 삭제합니다. 이 학생의 수학·과학 점수 ${n}칸도 함께 삭제됩니다(지운 점수는 [바뀐 내역]에 남습니다). 삭제할까요?`, "삭제"))) return;
-  try { M.sheet = await saving(app, () => api<Sheet>("mockTakerDelete", { id: M.id, attempt_id: t.id })); toast("삭제했습니다.", "ok"); await loadList(app); } catch (e) { toast(errMsg(e), "bad"); }
-  app.redraw();
+  await TAKER_DEL.run(() => app.redraw(), async () => {
+    try { M.sheet = await saving(app, () => api<Sheet>("mockTakerDelete", { id: M.id, attempt_id: t.id })); toast("삭제했습니다.", "ok"); await loadList(app); } catch (e) { toast(errMsg(e), "bad"); }
+  });
 }

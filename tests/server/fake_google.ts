@@ -1,5 +1,6 @@
 // 시험용 가짜 구글: JWKS 를 내주고, 구글 ID 토큰과 같은 형식의 토큰을 서명한다.
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { portFree } from "./port_free.ts";
 
 export const TEST_CLIENT_ID = "test-client.apps.googleusercontent.com";
 export const TEST_ISSUER = "https://accounts.google.com";
@@ -9,6 +10,7 @@ const jwk = { ...(await exportJWK(publicKey)), kid: "test-key", alg: "RS256", us
 const other = await generateKeyPair("RS256", { extractable: true });
 
 export function serveJwks(port: number): Deno.HttpServer {
+  portFree(port, "가짜 구글 키 서버", "로그인이 모두 실패합니다");
   return Deno.serve({ port, onListen: () => {} }, () =>
     new Response(JSON.stringify({ keys: [jwk] }), { headers: { "content-type": "application/json" } }));
 }

@@ -156,7 +156,9 @@ export default [
           await putBackup(tx, ws, k, old, me.email);
         }
         await writePaper(tx, ws, k, p, c, me.email, "import");
-        for (const kind of CODE_KINDS) {
+        // 작업공간 공유 선택 목록(코드표)에 새 값 붙이기는 센터 제한 없는 관리만 — anaCodesSave(wideOnly)와 같은 격리(3차 점검 B-1).
+        //   센터 제한 관리가 가져오면 문항 값은 그대로 저장되고 목록에만 붙지 않는다
+        if (access!.center_ids == null) for (const kind of CODE_KINDS) {
           const vals = [...new Set(qs.map((q) => q[kind]).filter((v) => v && v.length <= 60))]; // 목록 한 줄은 60자까지(표 한도)
           if (!vals.length) continue;
           await tx`insert into exam_analysis.codes (workspace_id, kind, subject, level, name, sort)

@@ -12,6 +12,8 @@ export interface EvRow {
   note: number; ntM: number; ntS: number; ntBy: { m: Record<string, number>; s: Record<string, number> };
   agg: { att: number | null; hw: number | null; test: number | null; act: number };
   trend: Trend[]; mockMath: number | null; mockSci: number | null; mockRecent: number | null;
+  /** 휴회로 안 본 회(시험 날 휴회 중 — 셈에서 뺌). 없으면 안 옴 */
+  pause?: number[];
   /** 최근 3회 중 '일부 과목' 회차 */
   mockPart?: number[];
   hope1: string; hope2: string; adm: Adm[]; h1: Adm | null; rec: Adm | null;
@@ -22,11 +24,17 @@ export interface EvStats {
   round: Record<string, { comp: number; math: number | null; sci: number | null }>;
 }
 export interface EvWeek { no: number; label: string; from: string; to: string; mock: boolean; round: number | null }
+/** 실전특강 평가 시험 회차(DB 0038 eval_rounds — 수업과 따로). 커트라인은 이 번호에 붙는다 */
+export interface EvRound { round: number; id: number; name: string; date: string; has: boolean }
+/** 모의고사 빼기(그 회를 그 학생 셈에서 뺌) · 까닭 한 줄(옛 기록은 "") · 뺀 때 · 뺀 분(계정 이름) */
+export interface EvSkip { mock_id: number; student_id: string; reason: string; at: string; by_name: string }
 export interface EvSubject { id: number; name: string; category: string; sort: number }
 export type Cut = Record<string, Record<string, number | null>>;
 export interface EvResp {
-  rows: EvRow[]; st: EvStats; weeks: EvWeek[]; missingMax: number; subjects: EvSubject[]; cat_weights: Record<string, number>; weights: Record<string, number>;
+  rows: EvRow[]; st: EvStats; weeks: EvWeek[]; rounds: EvRound[]; subjects: EvSubject[]; cat_weights: Record<string, number>; weights: Record<string, number>;
   cut: Cut; groups: string[]; schools: [string, number][];
+  /** 모의 몫 셈 방식(avg = 회 환산 평균 · subject = 과목마다) */
+  mock_mode: string; skips: EvSkip[];
 }
 
 /** '일부 과목' 표(검수 M-2): 그 값에 결석 과목이 있어 본 과목만으로 낸 회차가 섞였을 때. 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */

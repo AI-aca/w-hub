@@ -24,6 +24,9 @@ export async function stuPaper(page: Pg, btn: import("@playwright/test").Locator
   await expect(pp.locator(".paper-f span").last(), "꼬리 오른쪽 = 머리 작업공간 자리(센터 이름 또는 빈칸)").toHaveText(org);
   await expect(pp.locator(".paper-f span").first()).toContainText("만든 날");
   await more(pp);
+  // 인쇄물 점검(A4 미리보기): 학생 링크 종이 — 이름 = 학생_제목_누구
+  const { auditPrint } = await import("./print_audit");
+  await auditPrint(page, `${process.env.SHOTS_DIR ?? "test-results/shots"}/print_all`, `학생_${title.replace(/\s+/g, "")}_${who.split(" ")[0]}`);
   const t = await page.evaluate(() => (window as unknown as { __pt: string[] }).__pt[0]);
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await expect(page.locator("#paper-print")).toHaveCount(0);

@@ -9,23 +9,24 @@ export const viewOnlyLine = (what: string): TemplateResult =>
 export function gridMove(e: KeyboardEvent, r: number, c: number, opts?: { onEndEnter?: () => void }): void {
   const k = e.key;
   if (k === "Enter" || k === "ArrowDown" || k === "ArrowUp") {
+    if (k === "Enter" && e.target instanceof HTMLTextAreaElement) e.preventDefault(); // 표의 글 칸은 한 줄 값 — Enter 는 줄바꿈이 아니라 칸 이동
     const to = k === "ArrowUp" ? r - 1 : r + 1;
-    const next = document.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-gr="${to}"][data-gc="${c}"]`);
-    if (next) { e.preventDefault(); next.focus(); if (next instanceof HTMLInputElement) next.select(); }
+    const next = document.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(`[data-gr="${to}"][data-gc="${c}"]`);
+    if (next) { e.preventDefault(); next.focus(); if (!(next instanceof HTMLSelectElement)) next.select(); }
     else if (k === "Enter" && opts?.onEndEnter) { e.preventDefault(); opts.onEndEnter(); }
     return;
   }
   if (k === "ArrowLeft" || k === "ArrowRight") {
     const t = e.target;
-    if (t instanceof HTMLInputElement) {
+    if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) { // 표의 글 칸(textarea — 문항 입력 표 문항 내용·비고)도 입력 칸처럼
       const s = t.selectionStart ?? 0, end = t.selectionEnd ?? 0;
       if (k === "ArrowLeft" && (s > 0 || end > 0)) return;
       if (k === "ArrowRight" && (s < t.value.length || end < t.value.length)) return;
     } else if (!(t instanceof HTMLSelectElement)) return;
     const step = k === "ArrowLeft" ? -1 : 1;
     for (let dc = step; Math.abs(dc) <= 12; dc += step) {
-      const next = document.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-gr="${r}"][data-gc="${c + dc}"]`);
-      if (next && !next.disabled) { e.preventDefault(); next.focus(); if (next instanceof HTMLInputElement) next.select(); return; }
+      const next = document.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(`[data-gr="${r}"][data-gc="${c + dc}"]`);
+      if (next && !next.disabled) { e.preventDefault(); next.focus(); if (!(next instanceof HTMLSelectElement)) next.select(); return; }
     }
   }
 }

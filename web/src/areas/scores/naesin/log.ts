@@ -5,7 +5,7 @@ import { openHistoryDrawer, type HistoryRow } from "../../../shared/ui/history_d
 import { ask, errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
-import { examId, loadMarks, loadSheet, N } from "./state";
+import { afterSheet, examId, loadMarks, loadSheet, N } from "./state";
 import { FIELD_KO, type Field } from "./save";
 
 interface Log {
@@ -15,8 +15,18 @@ interface Log {
 const ACT: Record<string, string> = { add: "추가", edit: "수정", paste: "붙여넣기", delete: "삭제", restore: "복구", undo: "되돌리기" };
 const val = (v: unknown): string => (v == null ? "" : typeof v === "object" ? ("name" in (v as object) ? String((v as { name: unknown }).name) : "") : String(v));
 
+let waitKey = "";
 export function openNaesinLog(app: App): void {
   const id = examId();
+  // 시험을 받는 중에 누름: 버리지 않고 '불러오는 중' 알림 뒤 다 받으면 연다(같은 시험일 때만 — 그 사이 다른 시험을 고르면 열지 않음)
+  if (!id && N.loading) {
+    const k = N.loading;
+    toast("성적을 불러오는 중입니다. 다 불러오면 바뀐 내역을 엽니다.");
+    if (waitKey === k) return; // 받는 중에 여러 번 눌러도 한 번만 연다
+    waitKey = k;
+    afterSheet(() => { waitKey = ""; if (N.sheetKey === k && !N.err) openNaesinLog(app); });
+    return;
+  }
   if (!id) { toast("이 시험에 입력된 성적이 없어 바뀐 내역도 없습니다."); return; }
   const ed = can(app, "scores_naesin", "editor");
   const sub = `${N.year}학년도 ${N.sem}학기 ${N.period} · ${N.subject}`;

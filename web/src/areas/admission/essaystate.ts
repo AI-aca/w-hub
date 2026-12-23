@@ -15,7 +15,8 @@ export interface Q { label: string; content: string; limit: number | null; detai
 export interface Conf { id: number; name: string; admissionYear: number | null; includeSpaces: boolean; questions: Q[] }
 export interface ERow { id: number; school_name: string; question_label: string; content: string | null; writer: string; saved_at: string; by_name: string }
 export interface Fb { school_name: string; question_label: string; feedback: string; ver: number; updated_at: string; by_name: string }
-export interface Annot { id: number; school_name: string; question_label: string; quote: string; occurrence: number; color: "red" | "green" | "blue"; memo: string; created_by_role: string; created_at: string }
+export interface Annot { id: number; school_name: string; question_label: string; quote: string; occurrence: number; color: "red" | "green" | "blue"; memo: string; created_by_role: string; created_at: string;
+  /** 고치기·지우기 때 돌려보내는 번호(마지막 고친 때) — 그사이 다른 선생님이 고쳤으면 서버가 409 */ base_at: string }
 export interface AiRes { id: number; kind: "help" | "checklist"; school_name: string; question_label: string; body: string; created_at: string }
 export interface Profile { essay_status: string; essay_teacher_lock: boolean; essay_lock_note: string; essay_locked_at: string | null; student_memo: string }
 export interface EssayResp {
@@ -43,6 +44,8 @@ export const E = {
   key: "", texts: {} as Record<string, string>, fbs: {} as Record<string, string>,
   /** 고른 자소서 학교(영재학교·과학고 둘 다 지원한 학생). '' = 첫 학교 */
   school: "",
+  /** 처음 열 학교 구분(작업공간 A 영재학교 자소서·과학고 자소서 목록에서 연 학생 — 그 학교 탭으로, 항목 170). '' = 첫 학교 */
+  pref: "" as "" | "gifted" | "sci",
   tab: "fb" as "fb" | "help" | "checklist" | "annot", hist: "",
   /** AI 작업: 종류|문항 열쇠 → 작업 번호·멈추기 */
   jobs: {} as Record<string, { id: string; msg: string; stop: () => void }>,
@@ -66,6 +69,15 @@ export const cur = (): Item | undefined => currentItem(schools(), items(), E.key
 export const curSchool = (): School<Conf> | undefined => activeSchool(schools(), items(), E.key, E.school);
 /** 학교 고르기: 그 학교 첫 문항으로 */
 export function pickSchool(name: string): void { E.school = name; E.key = items().find((i) => !i.old && i.school === name)?.key ?? ""; E.sel = null; E.hist = ""; }
+/** 목록에서 학생을 열 때 그 목록의 학교 탭으로: 이미 불러온 학생이면 바로 바꾸고, 아니면 불러올 때(load) 고른다 */
+export function preferKind(tid: number, kind: "" | "gifted" | "sci"): void {
+  E.pref = kind;
+  if (kind && E.tid === tid && E.data && !E.loadingTid) pickKind(kind);
+}
+function pickKind(kind: "gifted" | "sci"): void {
+  const s = schools().find((x) => x.kind === kind);
+  if (s && s.name !== curSchool()?.name) pickSchool(s.name);
+}
 /** 저장된 최신 글(지원학교 문항은 꼬리표 없는 옛 글을 대신 씀 — 서버 latest) */
 export function saved(key: string): string {
   const id = E.data?.latest[key];
@@ -97,8 +109,10 @@ export async function load(app: App, tid: number): Promise<void> {
   try {
     const d = await api<EssayResp>("admEssayGet", { track_id: tid });
     if (my !== E.seq) return; // 그사이 다른 요청(다른 학생·다시 불러오기)이 나감 → 이 응답은 버림
-    if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { texts: {}, fbs: {}, jobs: {}, key: "", school: "", hist: "", sel: null, tab: "fb", st: "", stMsg: "" }); }
+    const fresh = E.tid !== tid;
+    if (fresh) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { texts: {}, fbs: {}, jobs: {}, key: "", school: "", hist: "", sel: null, tab: "fb", st: "", stMsg: "" }); }
     E.tid = tid; E.data = d; E.err = ""; E.loads++;
+    if (fresh && E.pref) pickKind(E.pref);
     if (E.school && !schools().some((s) => s.name === E.school)) E.school = "";
     if (!items().some((i) => i.key === E.key)) E.key = cur()?.key ?? "";
     for (const j of d.jobs) if (!E.jobs[`${j.kind === "essay_check" ? "checklist" : "help"}|${k2(j.school, j.label)}`]) watch(app, j.kind === "essay_check" ? "checklist" : "help", k2(j.school, j.label), j.id);
@@ -116,6 +130,7 @@ export function retry(app: App, tid: number): void { E.err = ""; void load(app, 
 
 /** 저장하기(원본 #btn-save-ps): 바뀐 글·피드백을 모아 확인 → 저장. 다른 사람이 먼저 저장했으면 묻고 다시. 저장했으면 true */
 export async function save(app: App): Promise<boolean> {
+  if (E.busy) return false; // 저장·AI 시작 응답을 기다리는 중에는 새로 보내지 않는다(두 번 누름 막기)
   const d = E.data!;
   const all = items();
   const its = all.filter((i) => changed(i.key) && !blank(text(i.key)));
@@ -126,6 +141,7 @@ export async function save(app: App): Promise<boolean> {
   const msg = [its.length ? `글: ${its.map(name).join(", ")}` : "", fbs.length ? `피드백: ${fbs.map(name).join(", ")}` : "",
     empty.length ? `빈 칸으로 바꾼 문항(${empty.map(name).join(", ")})은 저장하지 않습니다.` : ""].filter(Boolean).join(" · ");
   if (!(await ask("자소서 저장", `${msg} — 저장하시겠습니까?`, "저장"))) return false;
+  if (E.busy) return false;
   const body = {
     track_id: d.track_id, base: d.base,
     items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })),
@@ -156,6 +172,7 @@ export async function save(app: App): Promise<boolean> {
 
 /** AI 도움받기·체크리스트 시작 → 진행 보기. 같은 글로 이미 받았으면 묻고 다시(redo) */
 export async function startAi(app: App, kind: AiKind, it: Item): Promise<void> {
+  if (E.busy) return;
   const body = { track_id: E.tid, kind, school: it.school, label: it.label, text: toSave(it) };
   E.busy = "ai"; app.redraw();
   try {

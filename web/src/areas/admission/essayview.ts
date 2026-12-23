@@ -18,6 +18,7 @@ import { essayTabs, otherDirty } from "./essayedit";
 import "./essay.css";
 import { admCrumb } from "./crumb";
 import { stuHead } from "./stuhead";
+import { kstDay } from "../../shared/core/kst";
 
 export function essayViewMain(app: App, sid: string, tid: number): TemplateResult {
   // 앞 학생 요청을 기다리지 않는다(불러오는 열쇠 = 등록 번호, 검수 Es150)
@@ -30,12 +31,12 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
   // 영재학교·과학고 둘 다 지원한 학생: 위 학교 고르기에서 고른 학교의 자소서(편집창과 같은 고름, 항목 116)
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student);
   const fname = essayFileName(name, target), sh = stuHead(app, sid, d.student.school_name);
-  // 머리(화면_기준 3장 3번): 경로 = 자소서 · 제목 = 학생 이름 · 탭(자소서 = 첨삭으로) · 주 단추 하나 [인쇄·PDF로 저장]. 인쇄 때 머리는 숨는다(essay.css)
+  // 머리(화면_기준 3장 3번): 경로 = 자소서 · 제목 = 학생 이름 · 탭(자소서 = 첨삭으로) · 주 단추 하나 [인쇄·PDF](인쇄 단추 이름은 입시 어디서나 [인쇄·PDF] — 항목 170 A10). 인쇄 때 머리는 숨는다(essay.css)
   return html`${head({
     crumb: admCrumb(app), title: name,
     chips: html`${sh.facts}<span class="chip info">${d.school_year}학년도 입시</span><span class="chip">보기</span>`, // 머리 = 학생 한 명 화면 꼴(항목 117 E9)
     tabs: essayTabs(app, sid, tid), tab: "essay",
-    primary: html`<button class="btn pri" @click=${() => void printEssay(app, fname)}>인쇄·PDF로 저장</button>`,
+    primary: html`<button class="btn pri" @click=${() => void printEssay(app, fname)}>인쇄·PDF</button>`,
     actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>첨삭으로</a>`,
   })}<div class="content adm-ev">
     ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 보기에 나오지 않습니다. 첨삭 화면으로 돌아가 저장하세요.</div>` : nothing}
@@ -57,8 +58,7 @@ export function essayDialog(app: App, sid: string, tid: number, editHref: string
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student);
   return {
     title: html`${name} 자소서 <span class="chip">${d.school_year}학년도 입시</span>`,
-    actions: html`<button class="btn sm" @click=${() => void printEssay(app, essayFileName(name, target))}>인쇄</button>
-      <button class="btn sm" title="인쇄 창에서 'PDF로 저장'을 고릅니다" @click=${() => void printEssay(app, essayFileName(name, target))}>PDF로 저장</button>
+    actions: html`<button class="btn sm" title="인쇄 창에서 'PDF로 저장'을 고르면 PDF 가 됩니다" @click=${() => void printEssay(app, essayFileName(name, target))}>인쇄·PDF</button>
       <a class="btn sm" href=${editHref}>고치러 가기</a>`,
     body: html`<div class="adm-ev">${paper(app)}</div>`,
   };
@@ -68,7 +68,8 @@ export function essayDialog(app: App, sid: string, tid: number, editHref: string
 function printEssay(app: App, fname: string): Promise<void> {
   const d = E.data!;
   const sc = curSchool(), target = sc?.name ?? d.target;
-  const info = `${label(d.student)} · ${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"} · ${d.school_year}학년도 입시`;
+  // 누구 것인지 한 줄 + 날짜 기준(본문 첫머리 제목·정보 두 줄은 종이에서 빠지므로 — 같은 정보를 두 번 적지 않게, 항목 170 A10)
+  const info = `${label(d.student)} · ${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"} · ${d.school_year}학년도 입시 · ${ymd(new Date())} 기준`;
   return printPapers(() => paperSheet({ ws: app.ws, org: wsName(app), title: "자기소개서", info, center: d.student.center_id }, html`<div class="adm-ev ev-sheet">${evPage(app)}</div>`, { page: 1, pages: 1, cls: "flow" }), undefined, fname);
 }
 
@@ -83,14 +84,14 @@ function evPage(app: App): TemplateResult {
   const d = E.data!;
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student), qs = (sc ? sc.conf : d.conf)?.questions ?? [];
   return html`<div class="ev-page">
-      <h2 class="ev-title">${name} 학생의 자기소개서</h2>
-      <div class="ev-meta">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(new Date().toISOString()))} 기준</div>
+      <h2 class="ev-title noprint">${name} 학생의 자기소개서</h2>
+      <div class="ev-meta noprint">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(kstDay()))} 기준</div>
       ${qs.length ? qs.map((q) => {
         const t = saved(`${target}|${q.label}`);
         const parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;
         return html`<section class="ev-q"><h2>[${q.label}]</h2>${q.content ? html`<div class="ev-prompt">${q.content}</div>` : nothing}
           <div class="ev-ans">${!t.trim() ? html`<span class="note">내용 없음</span>` : parts ? parts.map((p, i) => html`<div class="ev-part"><b>[${q.details[i]?.title || `세부항목 ${i + 1}`}]</b><div class="ev-txt">${p.trim() || html`<span class="note">내용 없음</span>`}</div></div>`)
             : html`<div class="ev-txt">${t}</div>`}</div></section>`;
-      }) : html`<div class="empty">작성된 자소서 내용이 없습니다. 지원학교 문항이 아직 없습니다 — ${qSetupGo(app)}</div>`}
+      }) : html`<div class="empty">작성된 자소서 내용이 없습니다.<span class="noprint"> 지원학교 문항이 아직 없습니다 — ${qSetupGo(app)}</span></div>`}
     </div>`;
 }

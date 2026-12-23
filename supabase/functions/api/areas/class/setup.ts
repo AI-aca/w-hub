@@ -1,4 +1,5 @@
 // 수업: 과정·학기·과목·반(설정). 읽기는 열람 이상, 고치기는 관리 이상. 강사 명부는 관리 메뉴(staffSave, 원장)에서.
+import { ready0044, staffTitleCol } from "../../lib/class_homeroom.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -10,6 +11,16 @@ import logActions from "./log.ts";
 
 const CATS = ["수학", "과학", "기타"];
 
+/** 0040 칸(class.classes.cap)이 있는지. 서버가 0040 보다 먼저 나가도 지금 화면(classMeta·classSetup)이 멈추지 않게(lib/naesin_rows.ts naesinReady 와 같은 방식).
+ *  있다는 답만 기억한다. */
+let has0040 = false;
+async function capReady(tx: Tx): Promise<boolean> {
+  if (has0040) return true;
+  const [r] = await tx`select exists (select 1 from pg_attribute where attrelid = to_regclass('class.classes') and attname = 'cap' and not attisdropped) as ok`;
+  has0040 = r.ok === true;
+  return has0040;
+}
+
 async function meta(tx: Tx, ws: string) {
   const courses = await tx`select id::int as id, name, sort, active from class.courses where workspace_id = ${ws} order by sort, id`;
   const ids = courses.map((c) => c.id);
@@ -17,9 +28,11 @@ async function meta(tx: Tx, ws: string) {
                          from class.terms where course_id = any(${ids}) order by sort, id`;
   const subjects = await tx`select id::int as id, course_id::int as course_id, name, category, emoji, sort, active
                             from class.subjects where course_id = any(${ids}) order by sort, id`;
-  const classes = await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id
+  // 정원·합친 석차 묶음(0040)은 0040 전 DB 에서도 반 목록이 나오게 칸이 있을 때만 읽는다(없으면 null · 빈 글)
+  const extra = (await capReady(tx)) ? tx`cap::int as cap, rank_grp` : tx`null::int as cap, ''::text as rank_grp`;
+  const classes = await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id, ${extra}
                            from class.classes where course_id = any(${ids}) order by sort, id`;
-  const staff = await tx`select id, name, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
+  const staff = await tx`select id, name, ${staffTitleCol(tx, await ready0044(tx))}, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
   return { ok: true, courses, terms, subjects, classes, staff };
 }
 
@@ -121,6 +134,10 @@ export default [
             const hr = "homeroom_staff_id" in body ? (await refsOf(tx, ws, cid, { staff_id: body.homeroom_staff_id })).staff_id : undefined;
             // 약어: 보낸 경우만 바꾼다(10자). 이름·약어가 바뀌면 바꾸기 전·뒤를 감사 기록에 남긴다.
             const short = "short" in body ? str(body.short, 10) : undefined;
+            // 정원(반편성의 n/정원 · 새학기 반 나누기 넘침 경고, 비면 없음)·합친 석차 묶음(같은 글의 반끼리 한 석차, 비면 반 혼자): 보낸 경우만 바꾼다
+            const cap = "cap" in body ? numOpt(body.cap, "정원") : undefined;
+            if (cap != null && cap > 200) fail("정원은 1~200 명입니다.");
+            const grp = "rank_grp" in body ? str(body.rank_grp, 20) : undefined;
             let cls = id;
             if (id) {
               const [old] = await tx`select name, short, active from class.classes where id = ${id} for update`;
@@ -135,6 +152,8 @@ export default [
               cls = made = (await tx`insert into class.classes (course_id, name, short, sort) values (${cid}, ${name}, ${short ?? ""}, ${sort}) returning id::int as id`)[0].id as number;
             }
             if (hr !== undefined) await tx`update class.classes set homeroom_staff_id = ${hr} where id = ${cls}`;
+            if (cap !== undefined) await tx`update class.classes set cap = ${cap} where id = ${cls}`;
+            if (grp !== undefined) await tx`update class.classes set rank_grp = ${grp} where id = ${cls}`;
           }
         } else fail("알 수 없는 설정입니다.");
       } catch (e) {

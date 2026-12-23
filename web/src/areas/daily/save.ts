@@ -142,20 +142,37 @@ export function unsavedHere(): number {
     + D.exps.filter((r) => r.day === D.day && (waitingX(r) || Q.has(`x:${r.key}`))).length;
 }
 /** 머리 오른쪽 저장 표시. 저장된 줄을 고쳤는데 칸이 비어 못 보냈으면 '저장됨'이 아니라 '저장 안 됨'(까닭은 그 줄 아래).
- *  새 줄을 넣는 중(이름·유형을 아직 안 넣음)은 오류가 아니므로 머리는 그대로, 그 줄 아래 회색 안내만.
+ *  새 줄을 넣는 중(이름·유형을 아직 안 넣음)은 오류가 아니므로 '저장 안 됨'(빨강)이 아니라 '저장 안 된 줄 n개'(경고색, 누르면 그 줄로) + 그 줄 아래 회색 안내.
  *  지난 날을 고쳤으면 옆에 '이 날 뒤의 학생수가 함께 바뀝니다'(화면이 고친 날이 오늘보다 앞일 때) */
 export function saveView(app: App): ReturnType<typeof saveState> | ReturnType<typeof html> {
   const wait = D.rows.filter(stuckE).length + D.exps.filter(stuckX).length;
   const st = UI.pend ? "saving" : Q.size || UI.failed || wait ? "failed" : UI.saved ? "saved" : "";
   const detail = st === "saving" ? "" : Q.size || UI.failed ? UI.saved : wait ? `칸이 비어 아직 저장하지 않은 줄 ${wait}개 — 그 날 그 줄 아래 안내를 보세요` : UI.saved;
-  const s = saveState(st, { detail, retry: Q.size ? () => void retryNow(app) : undefined });
+  // 아직 한 번도 저장하지 못한 새 줄(칸을 넣다 만 줄)이 있으면 '저장됨'으로 두지 않는다(항목 117 총괄 msg_841188919ae7) — 경고색, 누르면 그 줄로
+  const fresh = [...D.rows.filter((r) => r.id == null && r.day === D.day && waitingE(r)), ...D.exps.filter((r) => r.id == null && r.day === D.day && waitingX(r))];
+  const s = fresh.length && st !== "saving" && st !== "failed"
+    ? html`<span role="status" aria-live="polite"><button class="savest warn" data-testid="daily-unsaved" title="칸을 다 넣지 않아 아직 저장하지 않은 새 줄 — 눌러서 그 줄로 가기" @click=${() => goRow(fresh[0].key)}>저장 안 된 줄 ${fresh.length}개</button></span>`
+    : saveState(st, { detail, retry: Q.size ? () => void retryNow(app) : undefined });
   return st && UI.pastDay ? html`${s}<span class="note daily-past" role="note">이 날 뒤의 학생수가 함께 바뀝니다</span>` : s;
+}
+/** 그 줄을 화면 가운데로 옮기고 첫 빈 칸(없으면 첫 칸)에 커서 */
+function goRow(key: string): void {
+  const tr = document.querySelector<HTMLElement>(`tr[data-row="${key}"]`);
+  if (!tr) return;
+  tr.scrollIntoView({ block: "center" });
+  const cells = [...tr.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input:not([disabled]), select:not([disabled])")];
+  (cells.find((c) => !c.value) ?? cells[0])?.focus({ preventScroll: true });
 }
 /** 날짜를 옮기면 저장 표시를 비운다(보관 중인 줄이 있으면 그 표시는 남김) */
 export function resetSaveView(): void { if (!UI.pend && !Q.size) { UI.saved = ""; UI.failed = false; UI.pastDay = false; } }
 
 // ---- 한 번에 하는 일(삭제·되살리기·가등록) ----
+/** 한 번에 하는 일이 진행 중인지(응답·다시 읽기까지). 진행 중에는 새로 보내지 않고, 그 단추들은 ?disabled=${onceBusy()} 로 잠근다(두 번 누름 막기) */
+let ONCE = false;
+export const onceBusy = (): boolean => ONCE;
 async function once(app: App, fn: () => Promise<{ conflict?: boolean } | unknown>, done: string): Promise<boolean> {
+  if (ONCE) return false;
+  ONCE = true;
   UI.pend++; UI.pastDay = !!D.data && D.day < D.data.today; app.redraw();
   try {
     const r = await guard.saving(fn, () => void loadDay(app)) as { conflict?: boolean } | null;
@@ -166,7 +183,10 @@ async function once(app: App, fn: () => Promise<{ conflict?: boolean } | unknown
   } catch (e) {
     toast(errMsg(e), "bad"); UI.failed = true; UI.saved = errMsg(e);
     return false;
-  } finally { UI.pend--; status(); await loadDay(app); }
+  } finally {
+    UI.pend--; status();
+    try { await loadDay(app); } finally { ONCE = false; app.redraw(); }
+  }
 }
 const nameOf = (r: ERow) => curE(r).student_name || "새";
 
@@ -201,6 +221,7 @@ export async function convertPre(app: App, p: EntryOut): Promise<void> {
   if (!ok || !made) return;
   const m: EntryOut = made;
   D.undo = { msg: `${p.student_name} 학생을 ${day} 등록(신규)으로 바꿨습니다. 수강료를 넣어 주세요.`, run: async () => {
+    if (ONCE) return;
     D.undo = null;
     const cur = D.rows.find((x) => x.id === m.id);
     await once(app, () => api("dailyEntryDelete", { id: m.id, ver: cur?.ver ?? m.ver }), "되돌렸습니다. 다시 등록 대기에 있습니다.");
@@ -216,6 +237,7 @@ export async function closePre(app: App, p: EntryOut): Promise<void> {
   if (!ok || !after) return;
   const a: EntryOut = after;
   D.undo = { msg: `${p.student_name} 학생을 ‘오지 않음’으로 두었습니다.`, run: async () => {
+    if (ONCE) return;
     D.undo = null;
     await once(app, () => api("dailyPreReopen", { id: a.id, ver: a.ver }), "되돌렸습니다. 다시 등록 대기에 있습니다.");
   } };
@@ -231,7 +253,7 @@ export async function openMonth(app: App, after?: () => void): Promise<void> {
 /** 이 달 마감(관리자, 확인 창 — 월별 보고). 마감한 달은 줄·비용·기준값을 넣거나 고칠 수 없다(서버가 막음) */
 export async function closeMonth(app: App, after?: () => void): Promise<void> {
   const m = D.day.slice(0, 7);
-  if (!(await ask("이 달 마감", `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월을 마감할까요? 마감하면 이 달 줄·비용·기준값을 넣거나 고칠 수 없습니다. 고쳐야 할 때는 관리자가 ‘마감 풀기’를 누르면 됩니다.`, "마감"))) return;
+  if (!(await ask("이 달 마감", `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월을 마감할까요? 마감하면 이 달 줄·비용·기준값을 넣거나 고칠 수 없습니다. 고쳐야 하면 ‘마감 풀기’를 누르세요.`, "마감"))) return;
   await once(app, () => api("dailyMonthClose", { month: m }), "마감했습니다.");
   after?.();
 }

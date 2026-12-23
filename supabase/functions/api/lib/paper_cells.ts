@@ -150,10 +150,11 @@ export async function logCell(tx: Tx, ws: string, by: string, d: CellLog): Promi
 /** 시험 내용을 통째로 바꾸는 길(줄 번호가 모두 바뀜): 옛 통째 저장(anaSave)·직전 저장본 되돌리기(anaRestore)·일괄 가져오기(anaImport).
  *  셋 다 areas/analysis/papers.ts writePaper 를 거치고, writePaper 가 이 '통째 바뀜' 기록(field '*')을 남긴다 — 검수 Z7mK 중간-1.
  *  바뀐 내역에 보이고(되돌리기 없음: 직전 저장본 되돌리기가 대신), 그 앞의 모든 기록은 '최근 기록부터'에 걸려 못 되돌린다.
- *  엑셀로 올리기(anaUpload, kind upload)도 field '*' 이지만 이것은 되돌릴 수 있다(올리기 전 내용 전체를 남김). */
-export const WHOLE_KINDS = ["save", "restore", "import"] as const;
+ *  엑셀로 올리기(anaUpload, kind upload)도 field '*' 이지만 이것은 되돌릴 수 있다(올리기 전 내용 전체를 남김).
+ *  시험지 AI 분석 확정(anaAiConfirm, kind ai — 0033 이 허용 값을 넓힘)도 writePaper 를 거치는 통째 바뀜이다(되돌리기 없음). */
+export const WHOLE_KINDS = ["save", "restore", "import", "ai"] as const;
 export type WholeKind = typeof WHOLE_KINDS[number];
-const WHOLE_KO: Record<WholeKind, string> = { save: "통째 저장", restore: "직전 저장본 되돌리기", import: "일괄 가져오기" };
+const WHOLE_KO: Record<WholeKind, string> = { save: "통째 저장", restore: "직전 저장본 되돌리기", import: "일괄 가져오기", ai: "AI 분석 확정" };
 export interface WholeSum { n: number; comment_chars: number; author: string }
 export const wholeSum = (n: number, comment: string, author: string): WholeSum => ({ n, comment_chars: chars(comment), author });
 /** 통째 바뀜 기록. 0019 전이면 남기지 않는다(옛 화면의 저장은 그대로 돌게 — 그때는 core.audit_log 의 옛 기록이 막이 노릇) */

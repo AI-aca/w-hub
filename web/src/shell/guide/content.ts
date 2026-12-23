@@ -9,6 +9,7 @@
 // 이 파일은 글·주소만 둔다(화면 코드를 가져오지 않음 — 시험 쪽도 그대로 읽는다).
 import { href, type Route } from "../../shared/core/route";
 import { ADM_MENUS } from "./content_adm";
+import { DIAG_MENUS } from "./content_diag";
 
 export type Need = { area: string; role: "viewer" | "editor" | "admin" };
 export interface GuideStep {
@@ -145,14 +146,14 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "c-pick", title: "과정·학기 고르기", need: { area: CLASS, role: "viewer" }, steps: [
       { text: "위 띠의 [실전특강]을 누르면 왼쪽 목록 맨 위 칸에 과정·학기가 있습니다.", clip: "c-pick-1", go: to("class") },
       { text: "[과정] 칸에서 과정을 고르면 그 과정의 기본 학기로 바뀝니다. 학기가 아직 없는 과정은 이름 뒤에 '(학기 없음)'이 붙습니다.", clip: "c-pick-2", go: cls("summary") },
-      { text: "[학기] 단추로 차수를 바꿉니다. 다른 화면(예: [학생·반편성])으로 옮겨도, 주소를 저장해 다시 열어도 고른 학기가 그대로입니다.", clip: "c-pick-3", go: cls("roster") },
+      { text: "[학기] 칸에서 차수를 고릅니다. 다른 화면(예: [학생·반편성])으로 옮겨도, 주소를 저장해 다시 열어도 고른 학기가 그대로입니다.", clip: "c-pick-3", go: cls("roster") },
       { text: "왼쪽 목록을 [화면 목록 접기]로 접거나 창이 좁아 왼쪽이 접히면, 같은 칸이 제목 아래 조건 줄 맨 앞에 나옵니다. [화면 목록 펼치기]로 다시 펼칩니다.", clip: "c-pick-4", go: cls("roster") },
     ] },
-    { id: "c-input", title: "성적 입력", need: { area: WEEKLY, role: "editor" }, steps: [
-      { text: "왼쪽 목록의 [성적 입력]을 누릅니다.", clip: "c-input-1", go: cls("input") },
-      { text: "조건 줄의 [회차] 칸(또는 ◀ ▶)으로 회차를, [반] 단추로 반을 고릅니다.", clip: "c-input-2", go: cls("input") },
-      { text: "출결·과제는 고르고, 점수 칸은 쓰고 Enter 로 아래 칸에 갑니다. 칸을 떠나면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨').", clip: "c-input-3", go: cls("input") },
-      { text: "엑셀 표는 머리의 [엑셀에서 붙여넣기]로 한 번에 넣습니다.", clip: "c-input-4", go: cls("input") },
+    { id: "c-input", title: "주간 기록 넣기", need: { area: WEEKLY, role: "editor" }, steps: [
+      { text: "왼쪽 목록의 [주간 기록]을 누릅니다. 처음에는 이번 주가 열립니다(선생님으로 이어진 계정은 맡은 반·과목).", clip: "c-input-1", go: cls("week") },
+      { text: "조건 줄의 [주] 칸으로 주를, [반] 칸으로 반을 고릅니다. [과목] 칸에는 그 반의 과목과 담당 선생님이 나옵니다.", clip: "c-input-2", go: cls("week") },
+      { text: "출결·과제는 고르고, 횟수 칸은 쓰고 Enter 로 아래 칸에 갑니다. 칸을 바꾸면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨').", clip: "c-input-3", go: cls("week") },
+      { text: "엑셀 표는 머리의 [엑셀에서 붙여넣기]로 한 번에 넣습니다.", clip: "c-input-4", go: cls("week") },
     ] },
     { id: "c-dash", title: "평가 대시보드에서 학생 찾기", need: { area: WEEKLY, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [평가 대시보드]를 누르고 조건 줄의 [반] 단추로 반을 고릅니다.", clip: "c-dash-1", go: cls("dash") },
@@ -177,9 +178,9 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "그 학생 줄의 반 칸에서 반을 고르면 바로 저장됩니다. 그만둔 학생은 줄 끝 상태 단추로 바꿉니다.", clip: "c-ros-4", go: cls("roster") },
     ] },
     { id: "c-status", title: "입력이 빠진 곳 찾기", need: { area: WEEKLY, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [입력 현황]을 누르면 회차 × 반 표에 '넣은 학생 / 수강생' 수가 나옵니다. 지난 회차의 빈칸은 빨강, 일부만 넣은 칸은 주황입니다.", clip: "c-stat-1", go: cls("status") },
-      { text: "칸을 누르면 그 회차·그 반의 [성적 입력] 표로 갑니다.", clip: "c-stat-2", go: cls("status") },
-      { text: "[입력 현황]으로 돌아와 [다시 불러오기]를 누르면 다른 분이 넣은 것까지 다시 셉니다. [엑셀로 내보내기]로 표를 받습니다.", clip: "c-stat-3", go: cls("status") },
+      { text: "[주간 기록]에서 조건 줄 맨 앞의 [입력 현황]을 누르면 주차 × 반·과목 표에 '넣은 학생 / 그 주 학생' 수가 나옵니다. 이번 주 줄은 색으로 표시됩니다.", clip: "c-stat-1", go: cls("week") },
+      { text: "수를 누르면 그 주 · 그 반 · 그 과목의 [주간 입력] 표로 갑니다.", clip: "c-stat-2", go: cls("week") },
+      { text: "[항목별]을 누르면 한 항목(예: 출결)을 학생 × 주차 표로 학기 전체에 걸쳐 봅니다.", clip: "c-stat-3", go: cls("week") },
     ] },
     { id: "c-sheet", title: "실전특강 성적표 보기", need: { area: WEEKLY, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [실전특강 성적표]를 누르고 회차 단추(예: [2회차])를 누릅니다.", clip: "c-sht-1", go: cls("mock") },
@@ -211,7 +212,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "n-input", title: "성적 입력", need: { area: NAESIN, role: "editor" }, steps: [
       { text: "위 띠의 [내신]을 누르면 [성적 입력] 화면이 열리고, 성적이 들어 있는 가장 최근 시험이 먼저 골라져 있습니다.", clip: "n-input-1", go: to("naesin") },
       { text: "조건 줄에서 [학년도]·[과목]·[시험]을 고릅니다. 시험 단추의 점은 성적이 이미 들어 있다는 표시입니다.", clip: "n-input-2", go: nsn("input") },
-      { text: "표 아래 [+ 1줄]을 누르면 앞 줄의 학교·학년이 채워진 새 줄이 생깁니다. [새 줄 이름]에 이름을 쓰고 명부 학생을 고르면 그 줄이 저장됩니다.", clip: "n-input-3", go: nsn("input") },
+      { text: "머리 오른쪽 [+ 줄 추가]에서 [1줄]을 고르면 앞 줄의 학교·학년이 채워진 새 줄이 생깁니다. [새 줄 이름]에 이름을 쓰고 명부 학생을 고르면 그 줄이 저장됩니다.", clip: "n-input-3", go: nsn("input") },
       { text: "그 줄의 점수 칸에 점수를 쓰고 칸을 떠나면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨'). 위 숫자(응시·평균·만점·90점 이상)도 바로 바뀝니다.", clip: "n-input-4", go: nsn("input") },
     ] },
     { id: "n-paper", title: "문항 입력", need: { area: PAPER, role: "editor" }, steps: [
@@ -226,19 +227,19 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "[넣을 묶음]에서 뺄 묶음(중1·중2·중3·고등학교)을 끕니다. '학교별' 표의 줄을 누르면 명단이 그 학교만으로 좁혀집니다.", clip: "n-honor-3", go: nsn("honor") },
     ] },
     { id: "n-trend", title: "학교별·학생별 추이 보기", need: { area: NAESIN, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [학교별 추이]를 누르면 모든 학년도의 시험이 이어진 평균 그래프가 나옵니다. 학교를 고르지 않으면 기록이 많은 학교 8곳과 센터 전체(점선)입니다.", clip: "n-trend-1", go: nsn("school") },
+      { text: "왼쪽 목록의 [학교별 추이]를 누르면 모든 학년도의 시험이 이어진 평균 그래프가 나옵니다. 학교를 고르지 않으면 기록이 많은 학교 8곳과 센터 전체(점선)입니다. 시험 회차가 셋보다 적으면 그래프 없이 회차별 표만 나옵니다.", clip: "n-trend-1", go: nsn("school") },
       { text: "조건 줄의 [학교]를 고르면 그 학교만 봅니다.", clip: "n-trend-2", go: nsn("school") },
       { text: "[학생별 추이]에서 [학생] 칸으로 학생을 고르면 그 학생의 점수와 같은 학교·학년 평균이 나옵니다.", clip: "n-trend-3", go: nsn("student") },
-      { text: "◀ ▶ 단추([앞 학생]·[다음 학생])로 옆 학생으로 갑니다.", clip: "n-trend-4", go: nsn("student") },
+      { text: "[앞 학생]·[다음 학생] 단추로 옆 학생으로 갑니다.", clip: "n-trend-4", go: nsn("student") },
     ] },
     { id: "n-stats", title: "성적 통계 보기", need: { area: NAESIN, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [성적 통계]를 누르면 고른 시험의 응시·평균·만점·90점 이상과 점수 범위 분포가 나옵니다.", clip: "n-stat-1", go: nsn("stats") },
-      { text: "조건 줄의 [학교]와 학년 단추(예: [2학년])로 좁힙니다. 아래 '학교·학년별' 표도 같이 바뀝니다.", clip: "n-stat-2", go: nsn("stats") },
+      { text: "조건 줄의 [학교]와 [학년](예: 2학년)으로 좁힙니다. 아래 '학교·학년별' 표도 같이 바뀝니다.", clip: "n-stat-2", go: nsn("stats") },
       { text: "시험 단추(예: [1학기 중간])를 누르면 그 시험의 통계로 바뀝니다.", clip: "n-stat-3", go: nsn("stats") },
     ] },
     { id: "n-qstats", title: "출제 통계·기출 시험 목록 보기", need: { area: PAPER, role: "viewer" }, steps: [
       { text: "왼쪽 목록 '기출 분석' 묶음의 [출제 통계]를 누르면 고른 범위의 형태·단원·난이도·유형 비율이 나옵니다.", clip: "n-qst-1", go: nsn("qstats") },
-      { text: "학년 단추(예: [2학년])로 범위를 좁힙니다. [보기·인쇄]·[이미지로 저장]으로 내보냅니다.", clip: "n-qst-2", go: nsn("qstats") },
+      { text: "조건 줄의 [학년](예: 2학년)으로 범위를 좁힙니다. [보기·인쇄]·[이미지로 저장]으로 내보냅니다.", clip: "n-qst-2", go: nsn("qstats") },
       { text: "[기출 시험 목록]에는 문항을 넣은 시험이 줄로 나옵니다. [범위]로 넓히거나 좁히고, 줄을 누르면 그 시험의 문항 입력으로 갑니다.", clip: "n-qst-3", go: nsn("qlist") },
     ] },
     { id: "n-set", title: "과목·선택 목록 정하기", need: { area: PAPER, role: "admin" }, steps: [
@@ -246,8 +247,21 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "[새 과목 이름]을 쓰고 [+ 과목 추가]를 누르면 과목이 생깁니다. 사용을 끄면 조건 줄에서 빠집니다.", clip: "n-set-2", go: nsn("qsettings") },
       { text: "'선택 목록'에서 [종류]를 고르고 [선택 목록] 칸에 한 줄에 하나씩 씁니다. 칸을 벗어나면 저장되고, 문항 입력의 고르기 칸에 나옵니다.", clip: "n-set-3", go: nsn("qsettings") },
     ] },
+    // 시험지로 AI 분석(항목 150): 내신 일의 맨 뒤 — 확정하면 시험 문항이 바뀌므로 앞 일의 그림(문항 입력·출제 통계)이 바뀌지 않게
+    { id: "n-ai", title: "시험지로 AI 분석 — 문항 표 채우기", need: { area: PAPER, role: "editor" }, steps: [
+      { text: "[문항 입력]에서 [시험지로 AI 분석]을 누르면 창이 뜹니다. 조건 줄 값이 미리 들어 있으니 [학교]·[학년]·[학기]·[시험]·[과목]을 시험지와 맞게 고르고, 할 일은 [분석까지(문항 분석·총평)]를 고릅니다.", clip: "n-ai-1", go: nsn("qinput") },
+      { text: "[시험지 그림 고르기]로 JPG·PNG(쪽 순서대로)나 스캔 PDF 를 고릅니다. PDF 는 쪽마다 작은 그림으로 바뀌고, 그림 옆 ↑ ↓ ↻ ✕ 로 차례·방향을 고칩니다. [다음]을 누르고 정보가 맞으면 [맞습니다, 올리기]를 누릅니다.", clip: "n-ai-2", go: nsn("qinput") },
+      { text: "같은 시험이 이미 있으면 경고 창이 뜹니다. 새로 분석하려면 [그래도 새로 분석]을 누릅니다. AI 가 누운 쪽을 찾으면 '쪽 방향 확인'에서 멈춥니다 — 그림이 바로 서 보이는지 보고 [이 방향으로 읽기]를 누릅니다.", clip: "n-ai-3", go: nsn("qinput") },
+      { text: "시험지에 적힌 정보가 고른 값과 다르면 한 번 더 묻습니다 — 시험지가 맞으면 [시험지 정보로 바꾸기]를 누릅니다. 분석이 끝나면 검수 표가 열립니다. 경고가 붙은 칸(선택 목록에 없는 값)은 목록에서 다시 고릅니다.", clip: "n-ai-4", go: nsn("qinput") },
+      { text: "'확정 전에 확인할 것'을 하나씩 보고 칸을 모두 누르면 [확정 저장]이 켜집니다. 원문이 궁금하면 [원문 보기·고치기]로 쪽 그림 옆 원문을 봅니다. 확정하면 아래 문항 입력 표에 들어가고, 총평은 확정한 문항으로 AI 가 써서 총평 칸에 넣습니다.", clip: "n-ai-5", go: nsn("qinput") },
+    ] },
+    { id: "n-ai-hx", title: "시험지를 한글 파일로만 바꾸기", need: { area: PAPER, role: "editor" }, steps: [
+      { text: "[시험지로 AI 분석] 창에서 할 일을 [한글 변환만(글자 읽기까지)]으로 고르고 [시험지 그림 고르기]로 시험지를 고릅니다. 저장된 시험은 바꾸지 않고, AI 분석 대상 과목이 아니어도 됩니다.", clip: "n-ai-hx-1", go: nsn("qinput") },
+      { text: "[다음] → [맞습니다, 올리기]를 누릅니다. 쪽 방향을 본 뒤 [이 방향으로 읽기]를 누르면 글자 읽기까지 하고 멈춥니다.", clip: "n-ai-hx-2", go: nsn("qinput") },
+      { text: "'한글 변환' 카드에서 [원문 보기·고치기]로 원문을 확인하고 [한글 파일 받기]를 누릅니다. 나중에 [분석·총평 이어 하기]로 같은 원문을 분석할 수 있습니다.", clip: "n-ai-hx-3", go: nsn("qinput") },
+    ] },
   ] },
-  // 일일보고(작업공간 B): 옛 운영 시트에는 사용법 글이 없었다(유형마다 붙은 짧은 안내는 사람 이름이 들어 있어 DB 설정에 둠). 화면 안 [사용법 안내]는 W-HUB 글
+  // 일일보고(작업공간 B): 옛 운영 시트에는 사용법 글이 없었다(유형마다 붙은 짧은 안내는 사람 이름이 들어 있어 DB 설정에 둠). 화면 안에 있던 [사용법 안내] 글은 위 띠 사용 안내의 '이 메뉴 사용법'으로 옮김(daily/help.ts) — W-HUB 글
   daily: { name: "일일보고", tasks: [
     { id: "d-day", title: "오늘 보고 적기", need: { area: DAILY, role: "editor" }, steps: [
       { text: "위 띠의 [일일보고]를 누르면 오늘 날짜의 [일별 보고]가 열립니다. 위 '당일 학생수' 표는 저장한 줄로 바로 다시 셉니다.", clip: "d-day-1", go: to("daily") },
@@ -270,20 +284,20 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "실제 학생수가 다르면 머리의 [+ 학생수 보정]을 누르고 날짜와 정규·특강·별도 학생수를 씁니다. 창에 그 날 지금 센 학생수가 나옵니다.", clip: "d-set-2", go: day("settings") },
       { text: "[넣기]를 누르면 표에 '학생수 보정' 줄이 생기고 그 날부터 새 기준이 됩니다. 마감한 달에는 넣을 수 없습니다.", clip: "d-set-3", go: day("settings") },
       { text: "'일별 보고 입력 도움'의 [진단비 기본 금액]을 고치고 칸을 벗어나면 저장됩니다. 일별 보고에서 '진단'을 고르면 이 금액이 미리 들어갑니다.", clip: "d-set-4", go: day("settings") },
-      { text: "비용 구분은 [+ 구분 더하기]로 줄을 더해 이름을 쓰면 저장됩니다. ↑ ↓ 로 차례를 바꾸고, 맨 위 구분이 새 비용 줄에 먼저 들어갑니다.", clip: "d-set-5", go: day("settings") },
+      { text: "비용 구분은 [+ 구분 더하기]로 줄을 더해 이름을 쓰면 저장됩니다. 올리기 칸 [위로] · 내리기 칸 [아래로]로 차례를 바꾸고, 맨 위 구분이 새 비용 줄에 먼저 들어갑니다.", clip: "d-set-5", go: day("settings") },
     ] },
   ] },
   // 홈(항목 117 ②): 할 일 카드·줄에서 그 일로 가기 + 보기 권한뿐인 분의 '현황(보기만)'. 카드·할 일은 서버가 권한으로 골라 준다
   home: { name: "홈", tasks: [
     { id: "h-todo", title: "할 일 카드에서 바로 일하러 가기", steps: [
-      { text: "위 띠의 [홈]을 누르면 '오늘 챙길 숫자' 카드와 '지금 바로 할 일'이 나옵니다. 내 권한으로 할 수 있는 일만 보입니다.", clip: "h-todo-1", go: to("home") },
-      { text: "숫자 카드(예: [처리할 과목 경보])를 누르면 그 일을 하는 화면으로 바로 갑니다.", clip: "h-todo-2", go: to("home") },
-      { text: "'지금 바로 할 일'의 줄을 누르면 그 학생·그 일로 가고, 묶음 아래 [모두 보기]는 그 묶음 전체 화면으로 갑니다.", clip: "h-todo-3", go: to("home") },
+      { text: "위 띠의 [홈]을 누르면 맨 위 '진행' 판과 그 아래 '지금 바로 할 일'이 나옵니다. 내 권한으로 할 수 있는 일만 보입니다.", clip: "h-todo-1", go: to("home") },
+      { text: "'지금 바로 할 일' 묶음의 줄을 누르면 그 학생 · 그 일을 하는 화면으로 바로 갑니다.", clip: "h-todo-2", go: to("home") },
+      { text: "묶음 머리의 수는 그 묶음의 전체 건수입니다. 줄이 많으면 묶음 아래 '모두 보기'로 그 묶음 전체 화면에 갑니다.", clip: "h-todo-3", go: to("home") },
       { text: "오른쪽 '이어서 하기'에는 최근 30일 동안 내가 고친 것이 나옵니다. 누르면 그 화면에서 이어 합니다.", clip: "h-todo-4", go: to("home") },
     ] },
     { id: "h-view", title: "보기 권한만 있는 일 보기 — 현황(보기만)", steps: [
       { text: "보기 권한만 있는 일은 '지금 바로 할 일'이 아니라 그 아래 '현황(보기만)'에 나옵니다. 숫자·줄은 같고, 고치지는 못합니다.", clip: "h-view-1", go: to("home") },
-      { text: "현황의 줄이나 [모두 보기]를 누르면 그 화면이 보기로 열립니다. 입력 칸·저장 단추는 없습니다.", clip: "h-view-2", go: to("home") },
+      { text: "현황의 줄(줄 끝 [보기])을 누르면 그 화면이 보기로 열립니다. 입력 칸·저장 단추는 없습니다.", clip: "h-view-2", go: to("home") },
       { text: "내 권한은 오른쪽 위 [내 계정]을 누르면 '내 권한'에 나옵니다. 더 필요하면 원장님께 요청합니다.", clip: "h-view-3", go: to("home") },
     ] },
   ] },
@@ -293,7 +307,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "위 띠 오른쪽 [관리]를 누르면 [계정·권한]이 열립니다. 처음 로그인한 선생님은 '승인 대기'로 들어옵니다.", clip: "a-user-1", go: to("admin", "users") },
       { text: "승인 대기 줄을 누르면 '계정 편집' 창이 뜹니다. [상태]를 '승인'으로 둡니다.", clip: "a-user-2", go: to("admin", "users") },
       { text: "작업공간마다 영역 줄(학생·모의고사·내신·실전특강…)에서 권한(없음·[열람]·입력·관리)을 누릅니다. 센터를 쓰는 영역은 [전체 센터] 또는 센터를 골라 그 센터 학생만 보게 합니다. 한 사람이 여러 영역을 가질 수 있습니다.", clip: "a-user-3", go: to("admin", "users") },
-      { text: "[저장]을 누르면 목록에 상태와 권한이 나옵니다. 그 선생님은 다음 접속부터 바뀐 권한으로 씁니다.", clip: "a-user-4", go: to("admin", "users") },
+      { text: "[저장]을 누르면 목록에 상태와 권한이 나옵니다. 바뀐 권한은 바로 적용되고, 그 선생님 화면의 메뉴도 창으로 돌아오면 따라 바뀝니다.", clip: "a-user-4", go: to("admin", "users") },
     ] },
     { id: "a-org", title: "센터·학교·강사 넣고 고치기", owner: true, steps: [
       { text: "관리의 왼쪽 목록에서 [센터·학교·강사]를 누릅니다. 지금 작업공간의 센터·학교·강사가 세 칸에 나옵니다.", clip: "a-org-1", go: to("admin", "org") },
@@ -310,7 +324,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "a-settings", title: "로고 바꾸기 — 관리 설정", owner: true, steps: [
       { text: "왼쪽 목록 맨 아래 [관리 설정]을 누릅니다. '로고'에 작업공간마다 자리 셋(위 띠·큰 로고·탭 그림)과 센터별 출력물 로고가 있습니다.", clip: "a-set-1", go: to("admin", "settings") },
       { text: "자리의 [올리기]를 누르고 PNG·WebP 그림을 고릅니다. 올릴 때 자리에 맞게 줄여 보내고, 위 띠·탭 그림에는 바로 보입니다.", clip: "a-set-2", go: to("admin", "settings") },
-      { text: "[삭제]를 누르고 창에서 한 번 더 [삭제]를 누르면 글자 표시(W · W-HUB)로 돌아갑니다.", clip: "a-set-3", go: to("admin", "settings") },
+      { text: "[삭제]를 누르고 창에서 한 번 더 [삭제]를 누르면 기본 표시로 돌아갑니다.", clip: "a-set-3", go: to("admin", "settings") },
     ] },
   ] },
   // 학생(항목 117 뼈대 9절·11절): 학생 한 명 화면의 탭마다 하는 일 + 창(등록·고치기·결과표 큰 창)·옆 창(바뀐 내역·학생 요약) 여는 법.
@@ -348,6 +362,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     ] },
   ] },
   ...ADM_MENUS,
+  ...DIAG_MENUS,
 };
 
 /** 그림이 있는 모든 일(차례 = 찍는 차례). 공통 글(GENERAL_BASE)은 그림 있는 단계가 있는 일만(지금 b-cond 첫 단계 하나) — 맨 뒤에 찍는다 */

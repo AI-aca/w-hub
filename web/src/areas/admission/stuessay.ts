@@ -14,6 +14,7 @@ import type { SaveSt } from "../../shared/ui/save_state";
 import { activeSchool, currentItem, KIND_KO, type School, schoolItems, schoolsOf, schoolTabs, statusOf } from "./essayschools";
 import { retryable, stuFail } from "./stufail";
 import "./essay.css";
+import { kstDay } from "../../shared/core/kst";
 
 export const SPLIT = SPLIT_MARK;
 export interface Q { label: string; content: string; limit: number | null; details: { title: string; limit: number | null }[] }
@@ -78,11 +79,11 @@ export async function closePage(): Promise<void> {
 export function essayHome(h: Home): TemplateResult {
   const pr = h.progress;
   return rowCard([
-    ["학년도", String(h.school_year)], ...(isFoHome(h) ? [] : [["센터명", h.student.center] as [string, string]]), ["학생명", h.student.name], ["현재 학교", h.student.school_name], ["지원학교", homeSchools(h)],
+    ...(isFoHome(h) ? [] : [["센터명", h.student.center] as [string, string]]), ["현재 학교", h.student.school_name], ["지원학교", homeSchools(h)],
     ["최종여부", chips(h)],
     // 학교가 둘이면 학교마다 한 줄(항목 116 — 선생님 목록과 같음)
     ["글자수 현황", (h.schools?.length ?? 0) > 1 ? html`${h.schools!.map((s, i) => html`${i ? html`<br>` : nothing}<span class="note">${KIND_KO[s.kind]} </span>${cnt(s.progress)}`)}` : cnt(pr)],
-    ["자소서 보기", html`<button class="btn sm" @click=${() => openPage("view")}>보기</button>`],
+    ["자소서 보기", html`<button class="lnk" style="min-height:24px" @click=${() => openPage("view")}>보기</button>`], // 보기 = 글 링크(화면 기준)
     ["쓰기", html`<button class="btn sm pri" @click=${() => openPage("edit")}>본인 자소서 쓰기</button>`], // 학생에게 '관리'는 뜻이 맞지 않아 '쓰기'(둘러보기 12-17)
   ], "내 자기소개서");
 }
@@ -93,13 +94,13 @@ export function essayPage(): TemplateResult {
   return ST.page === "view" ? viewer(P.data) : editPage(P.data);
 }
 
-/** 뷰어·PDF(원본 openPsViewerModal): 지원학교 문항마다 저장된 최신 글. [인쇄·PDF로 저장] = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것) */
+/** 뷰어·PDF(원본 openPsViewerModal): 지원학교 문항마다 저장된 최신 글. [인쇄·PDF] = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것) */
 function viewer(d: Resp): TemplateResult {
   const sc = curSchool(), target = sc?.name ?? d.target, fname = essayFileName(d.student.name, target);
-  const info = [stuWho(ST.home, d.student.name), `${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"}`, `${d.school_year}학년도 입시`].join(" · ");
+  const info = [stuWho(ST.home, d.student.name), `${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"}`, `${d.school_year}학년도 입시`, `${ymd(new Date())} 기준`].join(" · "); // 날짜 기준은 머리 한 줄 끝(A10 과 같은 꼴)
   return html`<div class="adm-ev">
     <div class="ev-bar noprint"><button class="btn sm" @click=${() => closePage()}>← 닫기</button><span class="sp"></span>
-      <button class="btn pri" @click=${() => void stuPrint(ST.home, "자기소개서", info, html`<div class="adm-ev ev-sheet">${evPage(d)}</div>`, fname)}>인쇄·PDF로 저장</button></div>
+      <button class="btn pri" @click=${() => void stuPrint(ST.home, "자기소개서", info, html`<div class="adm-ev ev-sheet">${evPage(d)}</div>`, fname)}>인쇄·PDF</button></div>
     <div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); redraw(); })}</div>
     ${evPage(d)}</div>`;
 }
@@ -107,20 +108,20 @@ function viewer(d: Resp): TemplateResult {
 function evPage(d: Resp): TemplateResult {
   const sc = curSchool(), target = sc?.name ?? d.target, qs = (sc ? sc.conf : d.conf)?.questions ?? [];
   return html`<div class="ev-page">
-      <h1 class="ev-title">${d.student.name} 학생의 자기소개서</h1>
-      <div class="ev-meta">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(new Date().toISOString()))} 기준</div>
+      <h1 class="ev-title noprint">${d.student.name} 학생의 자기소개서</h1>
+      <div class="ev-meta noprint">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(kstDay()))} 기준</div>
       ${qs.length ? qs.map((q) => {
         const t = saved(k2(target, q.label)), parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;
         return html`<section class="ev-q"><h2>[${q.label}]</h2>${q.content ? html`<div class="ev-prompt">${q.content}</div>` : nothing}
           <div class="ev-ans">${!t.trim() ? html`<span class="note">내용 없음</span>` : parts ? parts.map((p, i) => html`<div class="ev-part"><b>[${q.details[i]?.title || `세부항목 ${i + 1}`}]</b><div class="ev-txt">${p.trim() || html`<span class="note">내용 없음</span>`}</div></div>`)
             : html`<div class="ev-txt">${t}</div>`}</div></section>`;
-      }) : html`<div class="empty">작성된 자소서 내용이 없습니다. 지원학교 문항이 아직 준비되지 않았습니다. 선생님께 문의하세요.</div>`}
+      }) : html`<div class="empty">작성된 자소서 내용이 없습니다.<span class="noprint"> 지원학교 문항이 아직 준비되지 않았습니다. 선생님께 문의하세요.</span></div>`}
     </div>`;
 }
 
 type SaveResp = { ok: boolean; saved?: number; status?: string; conflict?: { writer: string } };
 const lockMsg = (e: unknown) => ((e as { code?: string }).code === "PS_TEACHER_LOCKED"
-  ? "🔒 선생님이 자기소개서를 잠가서 저장되지 않았습니다. 작성한 글은 화면에 그대로 있습니다. 필요하면 복사해 두세요. (잠금이 풀리면 다시 저장할 수 있습니다.)" : errMsg(e));
+  ? "[선생님 잠금] 선생님이 자기소개서를 잠가서 저장되지 않았습니다. 작성한 글은 화면에 그대로 있습니다. 필요하면 복사해 두세요. (잠금이 풀리면 다시 저장할 수 있습니다.)" : errMsg(e));
 /** 서버가 답하고 거절(잠금·최종 제출 등)했을 때만 다시 불러온다. 연결 끊김·시간 초과(status 0)면 쓰던 글과 [저장 안 됨] 다시 시도를 그대로 둔다 */
 const refusal = (e: unknown): boolean => ((e as { status?: number }).status ?? 0) > 0;
 const OVERWRITE = "이 창을 연 뒤에 다른 사람(학생 또는 선생님)이 이 학생의 자소서를 먼저 저장했습니다. 지금 저장하면 이 화면의 글이 최신본이 됩니다(먼저 저장된 글은 과거 버전 목록에 남습니다). 그래도 저장하시겠습니까? [취소]를 누르면 저장하지 않습니다.";
@@ -130,12 +131,13 @@ export async function save(): Promise<void> {
   const d = P.data!, all = items();
   const lines = all.map((i) => {
     const ch = changed(i.key), empty = blank(text(i.key));
-    if (!ch && !saved(i.key) && i.old) return "";
-    return ch && !empty ? `✅ ${name(i)} : 내용 수정됨 (저장 대기)` : !ch && !empty ? `➖ ${name(i)} : 변경 없음 (기존 유지)`
-      : !ch ? `❌ ${name(i)} : 빈 칸 (저장 불가)` : `❌ ${name(i)} : 내용이 빈 칸으로 수정됨 (저장 불가)`;
-  }).filter(Boolean);
+    if (!ch && !saved(i.key) && i.old) return null;
+    // 원본의 ✅·➖·❌ 대신 칩(항목 170 — 그림 글자 없음)
+    return ch && !empty ? line("ok", "저장 대기", `${name(i)} : 내용 수정됨`) : !ch && !empty ? line("", "변경 없음", `${name(i)} : 기존 유지`)
+      : !ch ? line("bad", "저장 불가", `${name(i)} : 빈 칸`) : line("bad", "저장 불가", `${name(i)} : 내용이 빈 칸으로 수정됨`);
+  }).filter((x): x is TemplateResult => x !== null);
   const its = all.filter((i) => changed(i.key) && !blank(text(i.key)) && !isFinal(i.school));
-  if (!its.length) { toast("⚠️ 수정한 문항이 없거나 모두 빈 칸이어서 저장할 항목이 없습니다."); return; }
+  if (!its.length) { toast("수정한 문항이 없거나 모두 빈 칸이어서 저장할 항목이 없습니다."); return; }
   if (!(await askLines("자소서 저장", lines, "위 상태로 최종 저장하시겠습니까?", "저장"))) return;
   const body = { base: d.base, items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
   P.busy = "save"; P.st = "saving"; P.stMsg = ""; redraw();
@@ -143,7 +145,7 @@ export async function save(): Promise<void> {
     let r = await sapi<SaveResp>("stuEssaySave", body);
     if (!r.ok && r.conflict) {
       P.st = ""; redraw(); // 묻는 동안은 '저장 중'이 아니다
-      if (!(await ask("다른 사람이 먼저 저장했습니다", `⚠️ ${OVERWRITE}`, "그래도 저장"))) return;
+      if (!(await ask("다른 사람이 먼저 저장했습니다", OVERWRITE, "그래도 저장"))) return;
       P.st = "saving"; redraw();
       r = await sapi<SaveResp>("stuEssaySave", { ...body, force: true });
     }
@@ -160,13 +162,13 @@ export async function submit(): Promise<void> {
   const d = P.data!, sch = curSchool()?.name ?? "", its = items().filter((i) => !i.old && i.school === sch);
   const miss = its.find((i) => blank(toSave(i)));
   if (!its.length) { toast("지원학교 문항이 아직 정해지지 않았습니다. 선생님께 말씀해 주세요.", "bad"); return; }
-  if (miss) { toast(`🚨 제출 거부: [${miss.label}] 내용이 작성되지 않았습니다. 모든 문항을 작성해야 최종 제출이 가능합니다.`, "bad"); return; }
+  if (miss) { toast(`제출 거부: [${miss.label}] 내용이 작성되지 않았습니다. 모든 문항을 작성해야 최종 제출이 가능합니다.`, "bad"); return; }
   // 학교가 둘이면 고른 학교만 잠긴다는 것을 먼저 알린다(학교마다 따로 — 영재학교 제출 뒤에도 과학고 자소서는 쓴다)
   const two = schools().length > 1;
-  const first = two ? `🚨 [1차 경고] ${sch} 자소서를 최종 제출합니다. 다른 학교 자소서는 그대로 쓸 수 있습니다. ${sch} 자소서의 ⚠️'모든 문항'⚠️이 한 번에 최종본으로 제출되고, 제출 뒤에는 이 학교 문항을 더 고칠 수 없습니다. 진행하시겠습니까?`
-    : "🚨 [1차 경고] 자소서의 ⚠️'모든 문항'⚠️이 한 번에 최종본으로 제출됩니다. 제출 완료 후에는 어떤 문항도 더 이상 수정할 수 없으며, 영구적으로 잠깁니다. 진행하시겠습니까?";
+  const first = two ? html`<b>[1차 경고]</b> ${sch} 자소서를 최종 제출합니다. 다른 학교 자소서는 그대로 쓸 수 있습니다. ${sch} 자소서의 <b>'모든 문항'</b>이 한 번에 최종본으로 제출되고, 제출 뒤에는 이 학교 문항을 더 고칠 수 없습니다. 진행하시겠습니까?`
+    : html`<b>[1차 경고]</b> 자소서의 <b>'모든 문항'</b>이 한 번에 최종본으로 제출됩니다. 제출 완료 후에는 어떤 문항도 더 이상 수정할 수 없으며, 영구적으로 잠깁니다. 진행하시겠습니까?`;
   if (!(await ask("최종 제출 — 1차 경고", first, "진행"))) return;
-  if (!(await ask("최종 제출 — 최종 경고", `🚨 [최종 경고] 정말로 ${two ? `${sch} ` : ""}자소서의 ⚠️'모든 문항'⚠️을 작성 및 수정이 불가능한 '최종본'으로 일괄 제출하는 것이 확실합니까?`, "최종 제출"))) return;
+  if (!(await ask("최종 제출 — 최종 경고", html`<b>[최종 경고]</b> 정말로 ${two ? `${sch} ` : ""}자소서의 <b>'모든 문항'</b>을 작성 및 수정이 불가능한 '최종본'으로 일괄 제출하는 것이 확실합니까?`, "최종 제출"))) return;
   const ch = items().filter((i) => changed(i.key) && !blank(text(i.key)) && !isFinal(i.school));
   const body = { base: d.base, school: sch, items: ch.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
   P.busy = "submit"; P.st = "saving"; P.stMsg = ""; redraw();
@@ -174,7 +176,7 @@ export async function submit(): Promise<void> {
     let r = await sapi<SaveResp>("stuEssaySubmit", body);
     if (!r.ok && r.conflict) {
       P.st = ""; redraw();
-      if (!(await ask("다른 사람이 먼저 저장했습니다", `⚠️ ${OVERWRITE} (저장한 뒤 바로 최종 제출합니다)`, "그래도 저장·제출"))) return;
+      if (!(await ask("다른 사람이 먼저 저장했습니다", `${OVERWRITE} (저장한 뒤 바로 최종 제출합니다)`, "그래도 저장·제출"))) return;
       P.st = "saving"; redraw();
       r = await sapi<SaveResp>("stuEssaySubmit", { ...body, force: true });
     }
@@ -187,7 +189,7 @@ export async function submit(): Promise<void> {
 
 const cnt = (pr: Home["progress"] | undefined) => (pr ? html`<span class="ps-cnt">${pr.written.toLocaleString()} / ${pr.limit.toLocaleString()}자</span>` : html`<span class="note">정보없음</span>`);
 /** 첫 화면 지원학교 칸: 과학고·영재학교 둘이면 둘 다(영재학교는 '영재' 표시) */
-const homeSchools = (h: Home) => (h.schools?.length
+export const homeSchools = (h: Home) => (h.schools?.length
   ? html`${h.schools.map((s, i) => html`${i ? html`<br>` : nothing}${s.kind === "gifted" ? html`<span class="note">${KIND_KO.gifted} </span>` : nothing}${s.name}`)}` : h.target || "미정");
 
 /** 메모 저장(원본 saveMemo — 학생만) */
@@ -197,7 +199,9 @@ export async function saveMemo(): Promise<void> {
   try { await sapi("stuMemoSave", { memo: P.memo }); P.memo = null; toast("메모를 저장했습니다.", "ok"); await load(); } catch (e) { toast(`저장 실패: ${errMsg(e)}`, "bad"); } finally { P.busy = ""; redraw(); }
 }
 
+/** 저장 확인 한 줄: 칩(상태) + 문항 */
+const line = (tone: "ok" | "bad" | "", chip: string, t: string): TemplateResult => html`<div><span class=${tone ? `chip ${tone}` : "chip"}>${chip}</span> ${t}</div>`;
 /** 줄마다 보이는 확인 창(원본 confirm 의 여러 줄 보고) */
-function askLines(title: string, lines: string[], q: string, ok: string): Promise<boolean> {
-  return ask(title, [...lines, "", q].join("\n"), ok);
+function askLines(title: string, lines: TemplateResult[], q: string, ok: string): Promise<boolean> {
+  return ask(title, html`${lines}<p style="margin:var(--sp-2) 0 0">${q}</p>`, ok);
 }

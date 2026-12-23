@@ -9,6 +9,7 @@ import { errMsg, every, inBackground } from "../../../shared/ui/ui";
 import { syncGuard } from "../../../shared/ui/cell_queue";
 import type { App } from "../../../shell/app";
 import { parseRoute } from "../../../shared/core/route";
+import { kstMonth } from "../../../shared/core/kst";
 const onInput = (): boolean => { const r = parseRoute(); return r.menu === "naesin" && (r.parts[0] ?? "input") === "input"; }; // 내신 › 성적 입력 화면에 있는지(주소 뒤 조건 ?… 은 상관없음)
 
 export type Center = PickCenter;
@@ -53,6 +54,9 @@ export const subjectsOf = (cid: number): Subject[] => (N.boot?.subjects ?? []).f
 export const schoolsOf = (cid: number): School[] => (N.boot?.schools ?? []).filter((s) => s.center_id === cid);
 export const keyOf = (): string => `${N.center}|${N.year}|${N.sem}|${N.period}|${N.subject}`;
 export const examId = (): number => N.sheet?.exam?.id ?? 0;
+/** 시험을 받는 중에 누른 일(바뀐 내역 등)은 버리지 않고 다 받은 뒤 한다(항목 117 찾기 시험 A10 — 받는 중엔 '입력된 성적이 없어' 알림만 뜨고 창이 안 열렸다) */
+const AFTER: (() => void)[] = [];
+export function afterSheet(f: () => void): void { AFTER.push(f); }
 
 /** 처음 받기: 기억해 둔 센터·과목이 있으면 이번 학년도 기록 점(marks)까지 naesinPick 한 번으로(기출 분석 bootPick 과 같은 꼴 — 전에는 목록만 받고
  *  곧이어 loadMarks 가 같은 동작을 다시). 화면이 고르는 학년도(목록의 더 뒤 학년도·주소)와 다르면 loadMarks 가 그 범위를 한 번 더 받는다.
@@ -120,6 +124,7 @@ export async function loadSheet(app: App, keep = false): Promise<void> {
     N.sheet = r; N.rev = r.exam?.rev ?? 0; N.since = maxAt(r.rows, "1970-01-01T00:00:00Z"); // 시각은 서버 값만 씀(이 PC 시계가 틀려도 빠지지 않게)
   } catch (e) { if (N.sheetKey === key && t.fresh(false) === "use") N.err = errMsg(e); }
   if (N.loading === key) N.loading = "";
+  if (!N.loading) for (const f of AFTER.splice(0)) f();
   if (N.sheet?.exam && N.sheetKey === key) watch(app, key); // 다시 그리기 전에 켬(그리는 중 ensureWatch 가 한 번 더 받지 않게)
   app.redraw();
 }
@@ -177,7 +182,7 @@ function watch(app: App, key: string): void {
 const ORDER = [...SLOTS].reverse(); // 2학기 기말 → 2학기 중간 → 1학기 기말 → 1학기 중간
 /** 기록이 없을 때의 지금 학기 시험(3~5월 1학기 중간 · 6~8월 1학기 기말 · 9~10월 2학기 중간 · 그 밖 2학기 기말) */
 export function nowSlot(d = new Date()): { sem: number; period: string } {
-  const m = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", month: "numeric" }).format(d));
+  const m = kstMonth(d);
   return m >= 3 && m <= 5 ? SLOTS[0] : m >= 6 && m <= 8 ? SLOTS[1] : m >= 9 && m <= 10 ? SLOTS[2] : SLOTS[3];
 }
 /** 첫 화면 시험 고르기(N.auto 일 때, 이 학년도 기록 점을 받은 뒤 부른다): 기록 있는 가장 최근 시험 → 없으면 자료 있는 앞 학년도 → 그래도 없으면 처음 학년도의 지금 학기.

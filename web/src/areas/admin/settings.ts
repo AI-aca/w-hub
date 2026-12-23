@@ -17,8 +17,9 @@ export const SLOT_INFO: Record<Slot, { label: string; where: string; edge: numbe
   top: { label: "위 띠", where: "화면 맨 위 띠 왼쪽(작게, 옆에 W-HUB 글자)", edge: 400 },
   doc: { label: "큰 로고", where: "밝은 바탕: 로그인 화면 · 출력물 머리 · 사용 안내 창 머리", edge: 1200 },
   icon: { label: "탭 그림", where: "브라우저 탭의 작은 그림(정사각형이 좋습니다)", edge: 192 },
+  banner: { label: "성적표 배너", where: "온라인 진단 성적표 인쇄 쪽마다 오른쪽 아래(가로로 긴 그림, 없으면 붙이지 않음)", edge: 1200 },
 };
-const SLOTS: Slot[] = ["top", "doc", "icon"];
+const SLOTS: Slot[] = ["top", "doc", "icon", "banner"];
 const busy = new Set<string>();
 
 /** 파일 머리 바이트로 종류 확인(이름·브라우저가 준 종류만 믿지 않음). PNG·WebP 가 아니면 null */
@@ -55,6 +56,8 @@ export async function shrink(f: File, edge: number): Promise<{ b64: string; byte
   return { b64: await toB64(out), bytes: out.size, w, h };
 }
 
+/** 알림 글의 이름: '위 띠 로고' · '성적표 배너'(배너는 로고가 아님) */
+const what = (slot: Slot) => (slot === "banner" ? SLOT_INFO[slot].label : `${SLOT_INFO[slot].label} 로고`);
 async function upload(app: App, ws: string, slot: Slot, files: File[], center?: { id: number; name: string }): Promise<void> {
   const key = `${ws}/${slot}${center ? `/${center.id}` : ""}`;
   if (busy.has(key)) return;
@@ -65,28 +68,30 @@ async function upload(app: App, ws: string, slot: Slot, files: File[], center?: 
     await loadBrand();
     // 세로가 가로의 2배를 넘으면 머리(높이 고정) 안에서 아주 좁게 보인다 — 올린 것은 두고 알리기만(가로로 긴 그림 권함)
     const tall = slot !== "icon" && r.h > r.w * 2 ? " 세로로 긴 그림이라 위 띠·출력물 머리에서는 아주 좁게 보입니다. 가로로 긴 그림을 권합니다." : "";
-    toast(`${center ? `${center.name} ` : ""}${SLOT_INFO[slot].label} 로고를 올렸습니다(${r.w}×${r.h}, ${Math.ceil(r.bytes / 1024)}KB).${tall}`, "ok");
+    toast(`${center ? `${center.name} ` : ""}${what(slot)}를 올렸습니다(${r.w}×${r.h}, ${Math.ceil(r.bytes / 1024)}KB).${tall}`, "ok");
   } catch (e) { toast(e instanceof Error && !("code" in e) ? e.message : errMsg(e), "bad"); }
   busy.delete(key); app.redraw();
 }
 async function clear(app: App, ws: string, wsLabel: string, slot: Slot, center?: { id: number; name: string }): Promise<void> {
-  const after = center ? "삭제하면 큰 로고(공통, 없으면 글자 표시)를 씁니다." : "삭제하면 글자 표시(W · W-HUB)로 돌아갑니다.";
-  if (!(await ask("로고 삭제", `${wsLabel}${center ? ` ${center.name}` : ""}의 ${SLOT_INFO[slot].label} 로고를 삭제할까요? ${after}`, "삭제"))) return;
+  const after = center ? "삭제하면 큰 로고(공통, 없으면 글자 표시)를 씁니다." : slot === "banner" ? "삭제하면 성적표에 배너를 붙이지 않습니다." : ws === "weiz" && slot === "top" ? "삭제하면 기본 그림(원 + W)으로 돌아갑니다." : "삭제하면 글자 표시(W · W-HUB)로 돌아갑니다.";
   const key = `${ws}/${slot}${center ? `/${center.id}` : ""}`;
+  // 올리기·삭제 응답을 기다리는 동안 다시 누른 삭제는 묻지도 보내지도 않는다(UX 3차 점검 1)
+  if (busy.has(key)) return;
+  if (!(await ask("로고 삭제", `${wsLabel}${center ? ` ${center.name}` : ""}의 ${what(slot)}를 삭제할까요? ${after}`, "삭제")) || busy.has(key)) return;
   busy.add(key); app.redraw();
   try {
     await api("brandClear", { ws, slot, ...(center ? { center: center.id } : {}) });
     await loadBrand();
-    toast(`${center ? `${center.name} ` : ""}${SLOT_INFO[slot].label} 로고를 삭제했습니다.`, "ok");
-  } catch (e) { toast(errMsg(e), "bad"); }
-  busy.delete(key); app.redraw();
+    toast(`${center ? `${center.name} ` : ""}${what(slot)}를 삭제했습니다.`, "ok");
+  } catch (e) { toast(errMsg(e), "bad"); } finally { busy.delete(key); app.redraw(); }
 }
 
-/** 그 자리 바탕에서 미리 보기: 위 띠(남색 띠 + W-HUB 글자) · 큰 로고(밝은 바탕) · 탭 그림(32px·16px) */
+/** 그 자리 바탕에서 미리 보기: 위 띠(남색 띠 + W-HUB 글자) · 큰 로고(밝은 바탕) · 탭 그림(32px·16px) · 성적표 배너(밝은 바탕 오른쪽, 없으면 '없음') */
 function preview(ws: string, slot: Slot): TemplateResult {
   const l = logo(ws, slot);
   const mark = (cls: string) => (l ? html`<img class=${cls} src=${l.url} alt="">` : html`<i class="brand-txt">W</i>`);
   if (slot === "top") return html`<div class="bpv bpv-top">${mark("brand-top")}<b>W-HUB</b></div>`;
+  if (slot === "banner") return html`<div class="bpv bpv-doc bpv-banner">${l ? html`<img class="brand-doc" src=${l.url} alt="">` : html`<span class="note">없음</span>`}</div>`;
   if (slot === "doc") return html`<div class="bpv bpv-doc">${l ? mark("brand-doc") : html`<span class="brand-txt-doc"><i class="brand-txt">W</i><b>W-HUB</b></span>`}</div>`;
   return html`<div class="bpv bpv-icon">${l ? html`<img class="bpv-i32" src=${l.url} alt=""><img class="bpv-i16" src=${l.url} alt="">` : html`<i class="brand-txt">W</i>`}</div>`;
 }
@@ -118,12 +123,12 @@ export function settingsMain(app: App): TemplateResult {
   const wss = app.me.workspaces;
   return html`${head({ title: "관리 설정" })}
   <div class="content">
-    <div class="card" aria-label="로고"><div class="ch"><h3>로고</h3><span class="note">작업공간마다 자리 셋 · PNG·WebP · ${MAX_BYTES / 1024}KB 까지(올릴 때 크기를 줄여 보냄)</span></div>
+    <div class="card" aria-label="로고"><div class="ch"><h3>로고</h3><span class="note">작업공간마다 자리 넷 · PNG·WebP · ${MAX_BYTES / 1024}KB 까지(올릴 때 크기를 줄여 보냄)</span></div>
       <div class="cb">${wss.map((w) => html`<div class="brand-ws" data-ws=${w.id}><h4>${w.name}</h4><div class="brand-grid">
         ${SLOTS.map((slot) => {
           const key = `${w.id}/${slot}`, on = !!logo(w.id, slot), b = busy.has(key), info = SLOT_INFO[slot];
           return html`<div class="brand-slot" data-slot=${slot} role="group" aria-label=${`${w.name} ${info.label} 로고`}>
-            <div class="brand-slot-h"><b>${info.label}</b>${on ? html`<span class="chip ok">올림</span>` : html`<span class="chip">글자 표시</span>`}</div>
+            <div class="brand-slot-h"><b>${info.label}</b>${on ? html`<span class="chip ok">올림</span>` : html`<span class="chip">${slot === "banner" ? "없음" : w.id === "weiz" && slot === "top" ? "기본 그림" : "글자 표시"}</span>`}</div>
             ${preview(w.id, slot)}
             <p class="note">${info.where} · 긴 변 ${info.edge}px 로 줄임</p>
             <div class="brand-act">${filePick({ label: b ? "올리는 중…" : "올리기", name: `${w.name} ${info.label} 로고 파일`, accept: "image/png,image/webp", disabled: b,

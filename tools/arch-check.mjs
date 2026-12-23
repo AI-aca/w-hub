@@ -241,14 +241,14 @@ function stripComments(src) {
 }
 
 /** 서버 액션 이름 → { 정의한 파일, 정의 글(다음 정의까지), student: 학생 링크 동작인지 }.
- *  defineAction({ ... name: "..." }) 과 defineStudentAction({ ... }) 의 name 을 뽑는다(따옴표 종류·띄어쓰기 상관없이).
+ *  defineAction({ ... name: "..." }) · defineStudentAction({ ... }) · defineDiagExamAction({ ... })(진단 고정 PC 응시, 8-B) 의 name 을 뽑는다(따옴표 종류·띄어쓰기 상관없이).
  *  supabase/functions/api 전체(lib 포함)를 본다: 동작을 lib 에 정의하고 areas 에서 다시 내보내도 빠지지 않게. */
 function actionBlocks(files) {
   const out = new Map();
   for (const [f, raw] of files) {
     const src = stripComments(raw);
     // 여는 괄호와 name 사이에 다른 { } 가 없어야 한다(name 이 글자가 아닌 정의가 다음 정의의 name 을 가져가지 않게)
-    const at = [...src.matchAll(/\b(defineAction|defineStudentAction)\(\s*\{[^{}]*?\bname\s*:\s*(["'`])(\w+)\2/g)];
+    const at = [...src.matchAll(/\b(defineAction|defineStudentAction|defineDiagExamAction)\(\s*\{[^{}]*?\bname\s*:\s*(["'`])(\w+)\2/g)];
     at.forEach((m, k) => out.set(m[3], { f, src: src.slice(m.index, at[k + 1]?.index ?? src.length), student: m[1] === "defineStudentAction" }));
   }
   return out;
@@ -379,7 +379,7 @@ const PN_TERMS = [
 ];
 const PN_BY_ID = new Map(PN_TERMS.map((t) => [t.id, t]));
 // 기준선 상한(이중 잠금). 기준선 파일만 올려 새 줄을 넣는 길을 막는다. 줄이기만 한다: 기준선 합계가 줄면 이 숫자도 같이 낮춘다.
-const PUBLIC_NAMES_CAP = { 기관1: 15, 기관2: 498, 기관3: 2, 센터1: 2, 센터2: 2, 센터3: 2, 센터4: 2, 센터5: 388, 센터6: 152, 센터7: 10, 센터8: 72, 저장소1: 38, 저장소2: 116 };
+const PUBLIC_NAMES_CAP = { 기관1: 15, 기관2: 498, 기관3: 2, 센터1: 2, 센터2: 2, 센터3: 2, 센터4: 2, 센터5: 388, 센터6: 152, 센터7: 10, 센터8: 71, 저장소1: 38, 저장소2: 116 };
 // 옛 저장소 주소는 기준 커밋 기록의 "repo" 칸에서만 쓴다(옛 사이트 변경 감시 도구가 읽는 곳)
 const PN_REPO_FIELD = { f: "docs/진행/기존사이트_기준커밋.json", line: /^\s*"repo"\s*:\s*"AI-aca\/[\w.-]+"\s*,?\s*$/ };
 const PN_WHY = {

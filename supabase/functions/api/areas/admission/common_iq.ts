@@ -10,7 +10,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
-import { AREA, onlyForeignAdm } from "../../lib/admission_scope.ts";
+import { admWideOnly, AREA, onlyForeignAdm } from "../../lib/admission_scope.ts";
 import { UNASSIGNED } from "../../lib/admission_essaysave.ts";
 
 export const ALL_SCHOOLS = "전체";
@@ -63,8 +63,9 @@ export default [
   defineAction({
     // 한 학교 묶음 통째 저장(한 트랜잭션). sig 가 다르면 409. 바뀐 것이 없으면 그대로
     name: "admCiqSave", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       onlyForeignAdm(ws);
+      admWideOnly(access!, "공통면접질문");
       const year = yearIn(b.school_year), school = schoolIn(b.school_name);
       if (!Array.isArray(b.questions)) fail("질문 목록 모양이 올바르지 않습니다.");
       const raw = b.questions as unknown[];

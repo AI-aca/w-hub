@@ -7,16 +7,17 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { href, markQ, withQ } from "../../shared/core/route";
 import { toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { cf, condBar } from "../../shell/layout";
+import { centerPick, cf, condBar } from "../../shell/layout";
 import { GRADES, M, qOf } from "./state";
+import { kstYear } from "../../shared/core/kst";
 
-export const thisYear = () => Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+export const thisYear = (): number => kstYear(); // 한국 연도(shared/core/kst)
 /** 조건을 바꾼 뒤: 주소에 적고 다시 그린다(뒤로 가기 기록은 늘리지 않음) */
 export function setQ(app: App, fn: () => void): void { fn(); markQ("mock", qOf()); app.redraw(); }
 /** 시험·화면 주소(지금 조건을 붙여서) */
 export const mockHref = (app: App, id: number | string, tab: string): string => withQ(href(app.ws, "mock", String(id), tab), qOf());
 
-/** 학생 고르기(성적 추이 조건 줄 끝): 이름 찾기(전체 센터) · 학생 · ◀ ▶. find 를 주면(성적표) 이름 찾기만 두고 찾은 학생을 넘긴다(보기 창) */
+/** 학생 고르기(성적 추이 조건 줄 끝): 이름 찾기(전체 센터) · 학생 · [앞 학생][다음 학생](글자 단추 — 짜임 글 11). find 를 주면(성적표) 이름 찾기만 두고 찾은 학생을 넘긴다(보기 창) */
 export interface Opt { key: string; label: string; center: string }
 /** ready = 학생 목록을 받았는가 — 받기 전에는 '학생 없음' 대신 '…', 받지 못했으면(fail) '받지 못함'(#161) */
 export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id: string; ready?: boolean | "fail"; find?: (hit: Opt) => void }): TemplateResult {
@@ -40,7 +41,7 @@ export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id:
     ${cf(html`<select class="sel mk-stu" aria-label="학생" @change=${(e: Event) => goTo((e.target as HTMLSelectElement).value)}>
       ${o.list.length ? nothing : html`<option value="">${o.ready === false ? "…" : o.ready === "fail" ? "받지 못함" : "학생 없음"}</option>`}
       ${o.list.map((x) => html`<option value=${x.key} ?selected=${x.key === o.cur}>${x.label}</option>`)}</select>`)}
-    ${cf(html`<span class="mk-step"><button class="btn sm" aria-label="앞 학생" @click=${() => step(-1)}>◀</button><button class="btn sm" aria-label="다음 학생" @click=${() => step(1)}>▶</button></span>`)}`}`;
+    ${cf(html`<span class="mk-step"><button class="btn sm" @click=${() => step(-1)}>앞 학생</button><button class="btn sm" @click=${() => step(1)}>다음 학생</button></span>`)}`}`;
 }
 
 /** 조건 줄. tab = 화면 키, id = 고른 시험(0 = 이 학년도 시험 없음), centers = 고를 수 있는 센터, past = 과거 자료 줄이 있는지, extra = 학생 고르기 */
@@ -53,7 +54,7 @@ export function mockCond(app: App, o: { tab: string; id: number; centers?: strin
   const pickYear = (y: number) => { M.year = y; const f = list.filter((x) => x.school_year === y).sort((a, b) => b.round - a.round)[0]; goExam(f ? f.id : 0); app.redraw(); };
   const centers = [...new Set([...(o.centers ?? []), ...(M.center ? [M.center] : [])])].sort((a, b) => a.localeCompare(b, "ko"));
   const grade = M.grade === "none" ? "학년 미입력" : M.grade;
-  const yearSel = cf(html`<select class="sel" aria-label="학년도" @change=${(e: Event) => pickYear(Number((e.target as HTMLSelectElement).value))}>
+  const yearSel = cf(html`<select class="sel fit" aria-label="학년도" @change=${(e: Event) => pickYear(Number((e.target as HTMLSelectElement).value))}>
       ${years.map((y) => html`<option value=${String(y)} ?selected=${y === M.year}>${y}학년도 (총 ${list.filter((e) => e.school_year === y).length}회)</option>`)}</select>`);
   // 시험 고르기 = 첫째 조건(좁은 화면에서도 접지 않음, 덧붙임 9-10). 모의고사 설정에서는 이 칸이 화면의 첫 칸(9-2)
   const lead = !trend && mine.length ? cf(html`<select class="sel mk-exam" aria-label="시험" @change=${(e: Event) => goExam((e.target as HTMLSelectElement).value)}>
@@ -62,12 +63,14 @@ export function mockCond(app: App, o: { tab: string; id: number; centers?: strin
   // 접힌 요약에는 고르기 칸(lead)에 안 보이는 조건만 — 시험은 고르기 칸이 늘 보이므로 고르기 칸이 없을 때만 적는다(390 에서 같은 시험이 두 번 보이던 것)
   const summary = [`${M.year}학년도`, trend || lead ? "" : ex ? `${ex.round}차 · ${ex.title}` : "시험 없음",
     ...(onlyExam ? [] : [M.center || "전체 센터", o.grades === false ? "" : grade || "전체 학년", M.showPast ? "과거 자료 보기" : "", o.stuLabel ?? ""])].filter(Boolean).join(" · ");
-  return condBar(app, { summary, lead, body: html`
+  // 센터는 거름 줄이 아니라 제목 옆(centerPick — 항목 117 점검 1·28). 이 시험(보기)의 응시 센터가 하나뿐이면 이름만, 여럿이면 고르기. 모의고사 설정(시험 하나의 설정)에는 두지 않음
+  const center = onlyExam ? undefined : centers.length > 1
+    ? centerPick({ name: "", value: M.center, options: [["", "전체 센터"], ...centers.map((c): [string, string] => [c, c])], onPick: (v) => setQ(app, () => { M.center = v; M.stu = ""; }) })
+    : centers.length ? centerPick({ name: centers[0] }) : undefined;
+  return condBar(app, { center, summary, lead, body: html`
     ${yearSel}
     ${trend || lead ? nothing : html`<span class="note">이 학년도 시험이 없습니다. 시험은 [시험 목록]에서 만듭니다.</span>`}
     ${onlyExam ? nothing : html`
-      ${cf(html`<select class="sel" aria-label="센터" @change=${(e: Event) => setQ(app, () => { M.center = (e.target as HTMLSelectElement).value; M.stu = ""; })}>
-        <option value="" ?selected=${!M.center}>전체 센터</option>${centers.map((c) => html`<option value=${c} ?selected=${c === M.center}>${c}</option>`)}</select>`)}
       ${o.grades === false ? nothing : cf(html`<select class="sel" aria-label="학년" @change=${(e: Event) => setQ(app, () => { M.grade = (e.target as HTMLSelectElement).value; M.stu = ""; })}>
         <option value="" ?selected=${!M.grade}>전체 학년</option>${GRADES.map((g) => html`<option value=${g} ?selected=${g === M.grade}>${g}</option>`)}
         <option value="none" ?selected=${M.grade === "none"}>학년 미입력</option></select>`)}

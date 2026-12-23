@@ -1,8 +1,8 @@
 // 학생 리포트·모의고사 성적표 계산(순수 함수, DB 없음). 참고사이트 strengths·actionPlan·summaryText·mockStats·mockReportTable·fuSummary 와
 // 같은 규칙·같은 문구 — 문서 50 대조표. 원본의 하드코딩(교사 이름·과목 7개·모의 11회)만 W-HUB 자료(과목·시간표 담당)로 바꿨다.
-import { type Adm, grpOf } from "./weekly_admit.ts";
+import { type Adm, schoolOf } from "./weekly_admit.ts";
 import { mean, type Row, type Subject, type Trend } from "./weekly_eval.ts";
-import type { Win } from "./weekly_focus.ts";
+import { roundsLabel, type Win } from "./weekly_focus.ts";
 import { EV } from "./class_words.ts";
 // '모의'(mock) 이름의 칸·함수는 모두 [수업]의 실전특강 평가(EV)다. 작업공간 A 모의고사(성적 › 모의고사)와는 다른 시험(문서 61).
 
@@ -25,13 +25,15 @@ const GOALS = {
   mm: () => `${EV} 수학을 반 평균 이상으로 올리는 것`,
   ms: () => `${EV} 과학을 반 평균 이상으로 올리는 것`,
   tr: () => `${EV} 하락 흐름을 되돌리는 것`,
-  ts: () => "위클리테스트 평균을 반 평균 이상으로 올리는 것",
+  ts: () => "복습 테스트 평균을 반 평균 이상으로 올리는 것",
   hw: () => "과제 등급을 B 이상으로 유지하는 것",
   nt: () => "오답노트·이론노트 정리를 빠짐없이 하는 것",
-  ac: () => "수업 중 발표를 매주 1회 이상 하는 것",
+  ac: () => "수업 중 적극성 등급을 B 이상으로 유지하는 것",
 };
 
-export function strengths(r: Row, st: Stats, subjects: Subject[]): { good: Sw[]; bad: Sw[] } {
+/** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회차', 바꾸기 전과 같음) */
+export function strengths(r: Row, st: Stats, subjects: Subject[], rn?: (m: number) => string): { good: Sw[]; bad: Sw[] } {
+  const RN = rn ?? ((m: number) => `${m}회차`);
   const G: Sw[] = [], B: Sw[] = [];
   const push = (d: number, t: string, s: string, g: string, k: Partial<Sw>) => {
     if (d >= 3) G.push({ d, t, s, ...k });
@@ -47,15 +49,15 @@ export function strengths(r: Row, st: Stats, subjects: Subject[]): { good: Sw[];
   if (r.mockSci != null && st.mockSci != null) { const d = r.mockSci - st.mockSci; push(d, `${EV} 과학 평균 ${f1(r.mockSci)}점, 반 평균 ${f1(st.mockSci)}보다 ${sg(d)}`, `${EV} 과학(${sg(d)})`, GOALS.ms(), { k: "ms", cur: r.mockSci, avg: st.mockSci }); }
   if (r.trend.length >= 2) {
     const a = r.trend[0], b = r.trend[r.trend.length - 1], d = b.comp - a.comp;
-    if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${a.round}회차 ${f1(a.comp)} → ${b.round}회차 ${f1(b.comp)} (${sg(d)}, 200점)`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`, GOALS.tr(), { k: "tr", first: a, last: b });
+    if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${RN(a.round)} ${f1(a.comp)} → ${RN(b.round)} ${f1(b.comp)} (${sg(d)}, 200점)`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`, GOALS.tr(), { k: "tr", first: a, last: b });
   }
-  if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `위클리테스트 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `테스트(${sg(d)})`, GOALS.ts(), { k: "ts", cur: r.agg.test, avg: st.test }); }
+  if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `복습 테스트 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `복습 테스트(${sg(d)})`, GOALS.ts(), { k: "ts", cur: r.agg.test, avg: st.test }); }
   if (r.agg.hw != null && st.hw != null) { const d = (r.agg.hw - st.hw) / 3; push(d, `과제 평균 ${f1(r.agg.hw)}점, 반 평균 ${f1(st.hw)}`, "과제 성실도", GOALS.hw(), { k: "hw", cur: r.agg.hw, avg: st.hw }); }
-  if (r.note >= 2) B.push({ d: 2 * r.note, t: `노트정리 미흡 ${r.note}회 (오답노트 ${r.ntM} · 이론노트 ${r.ntS}) → 과목 점수 −${2 * r.note}`, s: "노트정리", g: GOALS.nt(), k: "nt", n: r.note, nm: r.ntM, ns: r.ntS });
+  if (r.note >= 2) B.push({ d: 2 * r.note, t: `노트정리 미흡 ${r.note}회 (오답노트 ${r.ntM} · 이론노트 ${r.ntS})`, s: "노트정리", g: GOALS.nt(), k: "nt", n: r.note, nm: r.ntM, ns: r.ntS });
   else if (r.note === 0 && st.note != null && st.note >= 1.5) G.push({ d: st.note * 2, t: `노트정리 미흡 0회 (반 평균 ${f1(st.note)}회)`, s: "노트정리 성실도" });
   if (st.act != null) {
     const d = r.agg.act - st.act;
-    if (Math.abs(d) >= Math.max(3, st.act * 0.2)) push(Math.sign(d) * Math.max(3, Math.abs(d) / 3), `발표 ${r.agg.act}회, 반 평균 ${f1(st.act)}회보다 ${sg(d)}`, "수업 발표", GOALS.ac(), { k: "ac", cur: r.agg.act, avg: st.act });
+    if (Math.abs(d) >= Math.max(3, st.act * 0.2)) push(Math.sign(d) * Math.max(3, Math.abs(d) / 3), `적극성 ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)}`, "수업 적극성", GOALS.ac(), { k: "ac", cur: r.agg.act, avg: st.act });
   }
   G.sort((a, b) => b.d - a.d); B.sort((a, b) => b.d - a.d);
   return { good: G.slice(0, 3), bad: B.slice(0, 3) };
@@ -64,8 +66,10 @@ export function strengths(r: Row, st: Stats, subjects: Subject[]): { good: Sw[];
 /* ───────── 다음 리포트까지 실행 계획 (원본 actionPlan) ───────── */
 export interface Plan { t: string; tag: string; a: string; h: string; goal: string }
 /** tch: 그 반·과목 담당 선생님 이름(원본은 하드코딩, W-HUB 는 시간표 담당). hope1: 1지망 학교 이름 */
-export function actionPlan(r: Row, st: Stats, adm: Adm[], subjects: Subject[], hope1: string, tch: (subjectId: number) => string): Plan[] {
-  const sw = strengths(r, st, subjects);
+/** o.rn: 회차 이름(11월 진단 — 없으면 'n회'), o.keep: 할 일이 없을 때 목표(없으면 '최종 종합 n 이상 유지' — 바꾸기 전과 같음) */
+export function actionPlan(r: Row, st: Stats, adm: Adm[], subjects: Subject[], hope1: string, tch: (subjectId: number) => string, o: { rn?: (m: number) => string; keep?: string } = {}): Plan[] {
+  const sw = strengths(r, st, subjects, o.rn);
+  const RN = o.rn ?? ((m: number) => `${m}회`);
   const tg = (c: number, a: number) => Math.ceil(Math.max(a, c + 3));
   const nameOf = (id?: number) => subjects.find((s) => s.id === id)?.name ?? "";
   const out: Plan[] = [];
@@ -74,49 +78,50 @@ export function actionPlan(r: Row, st: Stats, adm: Adm[], subjects: Subject[], h
     const cur = b.cur as number, avg = b.avg as number;
     if (b.k === "sub" && subjects.find((s) => s.id === b.sub)?.category === "수학") {
       const n = nameOf(b.sub);
-      x = { t: `${n} 보강`, tag: "학원 + 가정", a: `위클리테스트와 ${EV}의 ${n} 오답을 유형별로 다시 풀고, 풀이를 끝까지 식으로 써서 ${tch(b.sub!)} 선생님께 확인받습니다. 토요일 수업 시간에 ${n} 오답을 먼저 정리합니다.`, h: `주 2회, 30분씩 ${n} 오답노트를 함께 보며 왜 틀렸는지 한 줄로 말해 보게 해 주세요.`, goal: `${n} 종합 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
+      x = { t: `${n} 보강`, tag: "학원 + 가정", a: `복습 테스트와 ${EV}의 ${n} 오답을 유형별로 다시 풀고, 풀이를 끝까지 식으로 써서 ${tch(b.sub!)} 선생님께 확인받습니다. 토요일 수업 시간에 ${n} 오답을 먼저 정리합니다.`, h: `주 2회, 30분씩 ${n} 오답노트를 함께 보며 왜 틀렸는지 한 줄로 말해 보게 해 주세요.`, goal: `${n} 종합 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
     } else if (b.k === "sub") {
       const n = nameOf(b.sub);
-      x = { t: `${n} 개념 다지기`, tag: "학원 + 가정", a: `일요일 ${n} 수업 뒤 이론노트에 핵심 개념을 그림과 식으로 정리하고, 위클리테스트 오답에는 개념 근거를 한 줄씩 더 써서 ${tch(b.sub!)} 선생님께 다시 확인받습니다.`, h: `${n} 이론노트를 주 1회 함께 넘겨 보며, 정리한 개념을 말로 설명할 수 있는지 확인해 주세요.`, goal: `${n} 종합 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
+      x = { t: `${n} 개념 다지기`, tag: "학원 + 가정", a: `일요일 ${n} 수업 뒤 이론노트에 핵심 개념을 그림과 식으로 정리하고, 복습 테스트 오답에는 개념 근거를 한 줄씩 더 써서 ${tch(b.sub!)} 선생님께 다시 확인받습니다.`, h: `${n} 이론노트를 주 1회 함께 넘겨 보며, 정리한 개념을 말로 설명할 수 있는지 확인해 주세요.`, goal: `${n} 종합 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
     } else if (b.k === "mm") {
       x = { t: `${EV} 수학`, tag: "학원", a: `${EV} 다음 회차 해설 수업에서 틀린 문항을 다시 풀고, 수업 시간에 문항별로 개념 부족, 계산 실수, 시간 부족 중 무엇이 원인인지 표시합니다. 100분 시간 배분도 함께 점검합니다.`, h: `${EV} 결과에서 수학 과목별 점수를 같이 보고, 가장 낮은 과목 하나를 2주 목표로 정해 주세요.`, goal: `${EV} 수학 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
     } else if (b.k === "ms") {
       x = { t: `${EV} 과학`, tag: "학원", a: `과학 서술 문항은 답만 쓰지 않고 개념 근거를 한 줄 더 쓰는 연습을 합니다. ${EV} 오답은 이론노트의 해당 단원에 옮겨 적어 다시 봅니다.`, h: "과학 네 과목 중 점수가 가장 낮은 과목의 이론노트를 주말마다 함께 확인해 주세요.", goal: `${EV} 과학 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
     } else if (b.k === "tr") {
-      x = { t: `${EV} 흐름 회복`, tag: "학원 + 가정", a: `최근 ${EV} 오답을 유형별로 나누어 하락 원인(개념, 계산, 시간)을 찾고, 담당 선생님과 원인별 보완 과제를 정합니다.`, h: "최근 학교 일정이나 컨디션 변화가 있었는지 살펴봐 주시고, 학원과 함께 나눠 주세요.", goal: `다음 ${EV} 종합 ${f1(b.last!.comp)} → ${Math.ceil(b.first!.comp)}점 이상 회복 (${b.first!.round}회 수준)` };
+      x = { t: `${EV} 흐름 회복`, tag: "학원 + 가정", a: `최근 ${EV} 오답을 유형별로 나누어 하락 원인(개념, 계산, 시간)을 찾고, 담당 선생님과 원인별 보완 과제를 정합니다.`, h: "최근 학교 일정이나 컨디션 변화가 있었는지 살펴봐 주시고, 학원과 함께 나눠 주세요.", goal: `다음 ${EV} 종합 ${f1(b.last!.comp)} → ${Math.ceil(b.first!.comp)}점 이상 회복 (${RN(b.first!.round)} 수준)` };
     } else if (b.k === "ts") {
-      x = { t: "위클리테스트", tag: "학원 + 가정", a: "테스트 전날 그 주 수업 내용을 20분 복습하고, 틀린 문항은 다음 주 오답노트에 반드시 넣어 다시 풉니다.", h: "금요일 저녁 20분 복습 시간을 일정에 고정해 주세요.", goal: `테스트 평균 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
+      x = { t: "복습 테스트", tag: "학원 + 가정", a: "복습 테스트 전날 그 주 수업 내용을 20분 복습하고, 틀린 문항은 다음 주 오답노트에 반드시 넣어 다시 풉니다.", h: "금요일 저녁 20분 복습 시간을 일정에 고정해 주세요.", goal: `복습 테스트 평균 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
     } else if (b.k === "hw") {
       x = { t: "과제 성실도", tag: "학원 + 가정", a: "과제는 수업 전날까지 끝내고, 모르는 문항은 표시해서 수업 시간에 질문으로 가져옵니다.", h: "과제 마감 요일을 달력에 표시하고, 전날 밤 완료 여부만 확인해 주세요.", goal: cur >= 60 ? `과제 평균 B 이상 유지 (현재 ${f1(cur)}점 · 반 평균 ${f1(avg)})` : `과제 평균 ${f1(cur)} → ${Math.ceil(Math.max(60, avg))}점 이상 (B 등급 · 반 평균 ${f1(avg)})` };
     } else if (b.k === "nt") {
-      x = { t: "오답노트 · 이론노트 정리", tag: "학원 + 가정", a: `수학 오답노트와 과학 이론노트를 매주 완성해 담당 선생님께 확인받습니다. ${EV} 주에는 토요일 수업 시간에 함께 점검합니다.`, h: "주말 수업 뒤 노트를 사진으로 함께 확인해 주세요. 빠진 회차가 있으면 다음 주에 보충합니다.", goal: `노트정리 미흡 0회 (이번까지 ${b.n}회 · 과목 점수 −${2 * b.n!})` };
+      x = { t: "오답노트 · 이론노트 정리", tag: "학원 + 가정", a: `수학 오답노트와 과학 이론노트를 매주 완성해 담당 선생님께 확인받습니다. ${EV} 주에는 토요일 수업 시간에 함께 점검합니다.`, h: "주말 수업 뒤 노트를 사진으로 함께 확인해 주세요. 빠진 회차가 있으면 다음 주에 보충합니다.", goal: `노트정리 미흡 0회 (이번까지 ${b.n}회)` };
     } else if (b.k === "ac") {
-      x = { t: "수업 발표", tag: "학원 + 가정", a: "수업마다 1회 이상 풀이를 발표하는 것을 목표로, 발표할 문항을 미리 정해 옵니다.", h: "집에서 문제 하나를 부모님께 설명해 보는 연습을 주 1회 해 주세요.", goal: `발표 반 평균 수준 (현재 ${cur}회 · 반 평균 ${f1(avg)}회)` };
+      x = { t: "수업 적극성", tag: "학원 + 가정", a: "수업마다 1회 이상 풀이를 발표하거나 질문하는 것을 목표로, 발표할 문항을 미리 정해 옵니다.", h: "집에서 문제 하나를 부모님께 설명해 보는 연습을 주 1회 해 주세요.", goal: `적극성 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
     }
     if (x) out.push(x);
   }
-  const g1 = grpOf(hope1), h1 = g1 != null ? adm[g1] : null;
+  const g1 = schoolOf(hope1), h1 = g1 != null ? adm[g1] : null;
   if (out.length < 3 && h1 && h1.m != null && h1.m < 0) {
     out.push({ t: `1지망 ${hope1} 안전선`, tag: "학원", a: `${EV} 과목별로 반 평균과 차이가 가장 큰 과목부터 보강하고, 매 회 오답노트 정리로 같은 유형을 두 번 틀리지 않도록 합니다.`, h: `${EV}가 끝날 때마다 안전선과의 차이를 함께 확인해 주세요.`, goal: `${EV} 종합 ${f1(h1.stu)} → 안전선 ${f1(h1.cut)} 이상 (차이 ${sg(h1.m)})` });
   }
   if (!out.length) {
     const g = sw.good[0];
-    out.push({ t: "지금의 흐름 유지", tag: "학원", a: `${g ? g.s.replace(/\(.*\)/, "") + " 등 " : ""}현재 강점을 유지하면서, ${EV}마다 가장 낮았던 과목 하나를 골라 오답노트를 먼저 정리합니다.`, h: `${EV} 결과를 함께 보고 잘한 점을 먼저 짚어 주세요.`, goal: h1 && h1.m != null ? `1지망 안전선 대비 ${sg(h1.m)} 이상 유지` : `최종 종합 ${f1(r.final)} 이상 유지` });
+    out.push({ t: "지금의 흐름 유지", tag: "학원", a: `${g ? g.s.replace(/\(.*\)/, "") + " 등 " : ""}현재 강점을 유지하면서, ${EV}마다 가장 낮았던 과목 하나를 골라 오답노트를 먼저 정리합니다.`, h: `${EV} 결과를 함께 보고 잘한 점을 먼저 짚어 주세요.`, goal: h1 && h1.m != null ? `1지망 안전선 대비 ${sg(h1.m)} 이상 유지` : o.keep ?? `최종 종합 ${f1(r.final)} 이상 유지` });
   }
   return out.slice(0, 3);
 }
 
 /* ───────── 총평 자동 문안 (원본 summaryText) ───────── */
-export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: Subject[], hope1: string): string {
-  const a = 3 * k - 2, b = 3 * k;
-  const rs = r.trend.filter((t) => t.round >= a && t.round <= b);
+/** R: 이 기간의 회차(리포트 기간 설정 — 없으면 3k-2~3k, 바꾸기 전과 같음) */
+export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: Subject[], hope1: string, R?: number[], name?: string): string {
+  const a = 3 * k - 2, b = 3 * k, RR = R ?? [a, a + 1, b];
+  const rs = r.trend.filter((t) => RR.includes(t.round));
   const x = mean(rs.map((t) => t.comp)), y = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
   const sw = strengths(r, st, subjects);
   const diff = (x as number) - ((y ?? 0) as number); // 원본은 null 을 0 으로 계산
-  let s = `${r.name} 학생은 리포트 ${k}차 기간(${EV} ${a}~${b}회차) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 반 평균 ${f1(y)}점보다 ${Math.abs(diff).toFixed(1)}점 ${(x as number) >= (y ?? 0) ? "높습니다" : "낮습니다"}. `;
+  let s = `${r.name} 학생은 리포트 ${name ?? `${k}차`} 기간(${EV} ${roundsLabel(RR)}회차) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 반 평균 ${f1(y)}점보다 ${Math.abs(diff).toFixed(1)}점 ${(x as number) >= (y ?? 0) ? "높습니다" : "낮습니다"}. `;
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;
   if (sw.bad[0]) s += `${sw.bad[0].s} 부분은 보완이 필요합니다. `; else if (sw.good[0]) s += "뚜렷한 약점 없이 고르게 유지되고 있습니다. ";
-  const h = hope1 && grpOf(hope1) != null ? adm[grpOf(hope1)!] : null;
+  const h = hope1 && schoolOf(hope1) != null ? adm[schoolOf(hope1)!] : null;
   if (h && h.m != null) s += h.m >= 0 ? `1지망(${hope1})은 합격 안전선보다 ${Math.abs(h.m).toFixed(1)}점 높아 '안전' 구간입니다. ` : `1지망(${hope1})은 합격 안전선까지 ${Math.abs(h.m).toFixed(1)}점 남아 '${h.pv}' 구간입니다. `;
   s += `다음 리포트까지 ${sw.bad[0] ? sw.bad[0].g : "지금의 흐름을 유지하는 것"}이 목표입니다.`;
   return s;
@@ -292,10 +297,12 @@ export interface MockCell { v: number | null; max: number | null; avg: number | 
 /** miss: 그 회차에 이 학생이 안 본 과목 이름(반이 본 과목 중) — 있으면 화면이 '일부 과목'으로 알린다 */
 export interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell; miss: string[] | null }
 /** 리포트용 학생 한 명의 모의고사 성적표(원본 mockReportTable): 원점수가 있는 회차만 */
-export function mockTable(r: Row, a: number, b: number, subjects: Subject[], byRound: (m: number) => MockS, dateOf: (m: number) => string): MockTable[] {
+/** a · b: 기간 첫 · 끝 회차, R: 기간 회차 목록(리포트 기간 설정 — 주면 a · b 대신, 이어지지 않아도 됨) */
+export function mockTable(r: Row, a: number, b: number, subjects: Subject[], byRound: (m: number) => MockS, dateOf: (m: number) => string, R?: number[]): MockTable[] {
   const out: MockTable[] = [];
   const ms: number[] = [];
-  for (let m = a; m <= b; m++) if (r.raw && r.raw[m]) ms.push(m);
+  if (R) { for (const m of [...R].sort((x, y) => x - y)) if (r.raw && r.raw[m]) ms.push(m); }
+  else for (let m = a; m <= b; m++) if (r.raw && r.raw[m]) ms.push(m);
   // 줄 = 표에 놓인 회차 중 어느 회차에든 이 학생의 반이 본 과목(그 기간에 그 반에서 아무도 안 본 '정수' 같은 과목 줄은 뺀다, 문서 61 1-3)
   const seen = (s: Subject) => ms.some((m) => byRound(m).of(r.student_id).includes(s.id));
   const math = subjects.filter((s) => s.category === "수학" && seen(s)), sci = subjects.filter((s) => s.category === "과학" && seen(s));
@@ -335,10 +342,10 @@ export function fuSummary(studentId: string, k: number, wins: Win[], follows: { 
 export const hwLetter = (v: number | null) => v == null ? "-" : v >= 80 ? "A" : v >= 50 ? "B" : v >= 20 ? "C" : "D";
 
 /** 차트 아래 설명 문장(원본 chartNote) */
-export function chartNote(r: Row, st: Stats, k: number, h1: Adm | null, hope1: string): string {
-  const a = 3 * k - 2, b = 3 * k;
-  const rs = r.trend.filter((t) => t.round >= a && t.round <= b);
+export function chartNote(r: Row, st: Stats, k: number, h1: Adm | null, hope1: string, R?: number[]): string {
+  const a = 3 * k - 2, b = 3 * k, RR = R ?? [a, a + 1, b];
+  const rs = r.trend.filter((t) => RR.includes(t.round));
   const pm = mean(rs.map((t) => t.comp)), cAvg = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
   const d = (pm as number) - ((cAvg ?? 0) as number);
-  return `${a}~${b}회 ${EV} 환산 총점은 ${rs.map((t) => f1(t.comp)).join(" → ")}점이고, 기간 평균 ${f1(pm)}점은 반 평균 ${f1(cAvg)}점보다 ${Math.abs(d).toFixed(1)}점 ${(pm as number) >= (cAvg ?? 0) ? "높습니다" : "낮습니다"}.${h1 && h1.m != null ? ` 1지망 ${hope1}의 합격 안전선(합격률 80% 이상)과의 차이는 ${sg(h1.m)}점입니다.` : ""}`;
+  return `${roundsLabel(RR)}회 ${EV} 환산 총점은 ${rs.map((t) => f1(t.comp)).join(" → ")}점이고, 기간 평균 ${f1(pm)}점은 반 평균 ${f1(cAvg)}점보다 ${Math.abs(d).toFixed(1)}점 ${(pm as number) >= (cAvg ?? 0) ? "높습니다" : "낮습니다"}.${h1 && h1.m != null ? ` 1지망 ${hope1}의 합격 안전선(합격률 80% 이상)과의 차이는 ${sg(h1.m)}점입니다.` : ""}`;
 }

@@ -17,16 +17,16 @@ import { passOpen } from "./sciwords";
 import { iqCols } from "./iqlist";
 import { asgOpenFor } from "./assignments";
 import { sameTab } from "./iqstate";
-import { noDiagActs } from "./upload";
+import { diagMainBtn, reupLink } from "./upload";
 
 /** 지원학교 칸: 정했으면 이름, 아니면 '미정' — 작업공간 A 와 같은 말 · 같은 모양(총괄 결정 E3, 12-17) */
 export const targetCell = (r: { target_school: string }): TemplateResult | string =>
   foTarget(r.target_school) || html`<span class="note">미정</span>`;
 /** 학급 칸('' = 미정) */
 export const classCell = (r: Row): TemplateResult | string => r.class_group || html`<span class="note">미정</span>`;
-/** 160점 글자(채점 전이면 '-') — '158.8 점 (A-B-미정-A) 🚨' */
+/** 160점 글자(채점 전이면 '-') — '158.8 점 (A-B-미정-A)'. 주의(영어·국어·사회 B 이하)는 그림 글자 대신 점수 옆 알약 '주의'(총괄 msg_6c7ae424412a 가) */
 const scored = (r: Row) => r.last?.engine === "foreign" && r.last.total != null;
-export const scoreOf = (r: Row): string => (scored(r) ? scoreText(r.last!.total!, r.tb_string ?? "", r.alert === true) : "");
+export const scoreOf = (r: Row): string => (scored(r) ? scoreText(r.last!.total!, r.tb_string ?? "", false) : "");
 const one = (t: TemplateResult | string) => html`<span style="white-space:nowrap">${t}</span>`;
 
 /** 원본 목록 정렬 순서(160점 → 동점자 앞 4칸) 그대로의 차례 번호 — 공용 표가 숫자로 정렬하게 */
@@ -38,7 +38,10 @@ function rankOf(rows: Row[]): Map<number, number> {
 /** [생기부] 표 칸: 학생 · 학교 · 학급 · 입시 학년도 · 지원학교 · 생기부 점수(160점) · 진단일 */
 /*  다섯째 묶음(항목 117): 작업공간 A 와 같은 부품 — 학생 칸 아래 학교·학년도 칸은 '관리 중 전체'일 때만(view.ts lean) · 줄 끝 단추 칸(진단 전 = [진단하기]/[생기부 올리기], [생기부 보기] 큰 창 또는 '원본 없음') */
 export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => TemplateResult): Col<Row>[] {
-  const rank = rankOf(rows), ed = can(app, "admission", "editor");
+  const rank = rankOf(rows), ed = can(app, "admission", "editor"), ad = can(app, "admission", "admin");
+  const canUp = (r: Row) => !r.files && ed && r.track_status === "active", canDiag = (r: Row) => !!r.files && !scored(r) && ad && r.track_status === "active";
+  // 글자가 너무 짧은 파일의 [다시 올리기]는 '생기부 올리기' 칸, '진단하기' 칸에는 까닭만(항목 117 점검 63)
+  const canReup = (r: Row) => !!r.files && !!r.short_text && !scored(r) && ed && r.track_status === "active";
   return [
     { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => one(html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
     { key: "s", label: "학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
@@ -46,21 +49,25 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: targetCell },
     { key: "p", label: "생기부 점수", num: true, value: (r) => rank.get(r.track_id) ?? null,
-      cell: (r) => (scored(r) ? html`<b style=${r.alert ? "color:var(--bad)" : ""}>${one(scoreOf(r))}</b>` : html`<span class="note">진단 전</span>`) },
+      cell: (r) => (scored(r) ? html`<b>${one(scoreOf(r))}</b>${r.alert ? html` <span class="chip bad" title="영어 B 이하 또는 국어·사회 B 이하">주의</span>` : nothing}` : html`<span class="note">진단 전</span>`) },
     { key: "d", label: "진단일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? nw(ymd(r.last!.created_at)) : html`<span class="note">-</span>`) },
-    { key: "r", label: "생기부", value: () => "", cell: (r) => html`<span class="adm-rb">${!scored(r) && ed && r.track_status === "active" ? noDiagActs(app, r) : nothing}
-      ${r.files ? fileLink(r) : html`<span class="note">원본 없음</span>`}</span>` },
+    // 한 칸에 한 종류(작업공간 A 생기부 목록과 같은 꼴, 총괄 msg_c95a9ad83beb 2): [생기부 올리기] · [진단하기] 칸은 거름과 상관없이 늘 두고, 못 하는 줄은 '-'(총괄 msg_8a37a6466e00 1).
+    //   보는 일 = [생기부 원본] 칸 글 링크. 다시 올리기는 학생 화면 [생기부] 탭(foreign_record.ts) — 글자가 짧은 줄은 그리로 가는 링크를 '생기부 올리기' 칸에(항목 117 점검 63)
+    { key: "up", label: "생기부 올리기", act: true, value: () => "", cell: (r: Row) => (canUp(r) ? diagMainBtn(app, r) as TemplateResult : canReup(r) ? reupLink(app, r) : DASH) },
+    { key: "dg", label: "진단하기", act: true, value: () => "", cell: (r: Row) => (canDiag(r) ? diagMainBtn(app, r) as TemplateResult : DASH) },
+    { key: "f", label: "생기부 원본", act: true, value: (r) => r.files, cell: (r) => (r.files ? fileLink(r) : DASH) },
   ];
 }
+const DASH = html`<span class="note">-</span>`;
 
 /** 빠른 거름 칩(다섯째 묶음 — 숫자 상자 5칸을 작업공간 A 와 같은 칩으로, 같은 셈).
- *  [생기부] 진단 끝 · 진단 전 · 주의(🚨) · 지원학교 미지정 / [지원·합격] 서류 전형 합격 · 최종 합격 · 불합격 · 지원학교 미지정 */
+ *  [생기부] 진단 끝 · 진단 전 · 주의(그림 글자 없이 — 총괄 msg_8a37a6466e00 3) · 지원학교 미지정 / [지원·합격] 서류 전형 합격 · 최종 합격 · 불합격 · 지원학교 미지정 */
 export function foChips(view: "diag" | "sci"): QChip<Row>[] {
   const nt: QChip<Row> = { key: "nt", label: "지원학교 미정", test: (r) => !foTarget(r.target_school), tone: "warn" };
   return view === "diag" ? [
     { key: "done", label: "진단 끝", test: scored },
     { key: "wait", label: "진단 전", test: (r) => !scored(r) },
-    { key: "alert", label: "주의(🚨)", test: (r) => scored(r) && r.alert === true, tone: "bad", note: "영어 B 이하 또는 국어·사회 B 이하" },
+    { key: "alert", label: "주의", test: (r) => scored(r) && r.alert === true, tone: "bad", title: "영어 B 이하 또는 국어·사회 B 이하" }, // 설명은 알약 줄 밖(올렸을 때) — 총괄 msg_6c7ae424412a 마
     nt,
   ] : [
     { key: "p1", label: "서류 전형 합격", test: (r) => r.result_1st === "합", tone: "ok" },
@@ -97,12 +104,13 @@ export async function loadAsgList(app: App): Promise<void> {
 /** 공통과제 상태 읽기 실패 자리(그 자리에 까닭 + [다시 시도] — 항목 117) */
 export const asgErr = (app: App): TemplateResult | typeof nothing => (AL.err ? failHere(AL.err, () => { AL.err = ""; void loadAsgList(app); }) : nothing);
 const asgOf = (r: Row) => AL.data?.get(r.track_id);
-function asgCell(app: App, r: Row): TemplateResult {
+/** 공통과제 두 칸(한 칸에 한 종류 — 총괄 msg_d037b7478786 마): part "n" = [공통과제 답] 글 '답 2/5'(그 학년도 과제가 없으면 '미생성') · part "go" = [공통과제 보기] [답 보기]만(없으면 '-') */
+function asgCell(app: App, r: Row, part: "n" | "go"): TemplateResult {
   const a = asgOf(r);
-  if (!a) return html`<span class="note">-</span>`;
+  if (!a || (part === "go" && !a.generated)) return html`<span class="note">-</span>`;
   if (!a.generated) return html`<span class="note" title="그 학년도 공통과제가 아직 없습니다(면접 › 공통과제)">미생성</span>`;
-  return one(html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) asgOpenFor(r.track_id); }}>답 보기</a>
-    <span class="note">${a.answered}/${a.total}</span>`);
+  if (part === "n") return one(html`<span data-act="asg-count">답 ${a.answered}/${a.total}</span>`);
+  return html`<a class="btn sm" data-act="asg-answers" href=${admHref(app.ws, r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) asgOpenFor(r.track_id); }}>답 보기</a>`;
 }
 /** 예상질문 칸에서 센터·수학/과학 담당을 빼고 학급·담당 1칸·공통과제를 더한다 */
 export function foIqCols(app: App): Col<Row>[] {
@@ -111,7 +119,8 @@ export function foIqCols(app: App): Col<Row>[] {
   return [...base.slice(0, at),
     { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
     { key: "tn", label: "담당 강사", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">-</span>`) },
-    { key: "asg", label: "공통과제", value: (r) => (asgOf(r)?.generated ? asgOf(r)!.answered : -1), cell: (r) => asgCell(app, r) },
+    { key: "asg", label: "공통과제 답", value: (r) => (asgOf(r)?.generated ? asgOf(r)!.answered : -1), cell: (r) => asgCell(app, r, "n") },
+    { key: "asgo", label: "공통과제 보기", act: true, value: (r) => (asgOf(r)?.generated ? 1 : 0), cell: (r) => asgCell(app, r, "go") },
     ...base.slice(at)];
 }
 /** [면접] 빠른 거름 칩에 더하는 공통과제 칩(답을 쓴 학생) */

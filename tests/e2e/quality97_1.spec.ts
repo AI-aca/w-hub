@@ -1,5 +1,5 @@
 // 품질 97 재검수 1차 묶음 화면 시험(가짜 자료, 실제 학생 아님):
-//   1-1 수업 성적 입력 — 연결이 끊기거나 서버 오류(500)가 나도 표와 쓴 값이 남고, 다시 이어지면 보낸다 · 틀린 값(101점)은 누구 칸인지 알림
+//   1-1 수업 성적 입력(지금은 주간 기록 › 주간 입력 — 점수 칸은 복습 1차) — 연결이 끊기거나 서버 오류(500)가 나도 표와 쓴 값이 남고, 다시 이어지면 보낸다 · 틀린 값(101점)은 누구 칸인지 알림
 //   6-1 계정·권한 — 두 창에서 같은 계정을 저장하면 뒤 창은 덮지 않고 '다른 창이 먼저 바꿈' + [새로 불러오기]
 //   X-2·1-5 권한 없는·없는 주소 — 말없이 돌려보내지 않고 까닭과 갈 곳을 보인다
 // 파일마다 DB 를 비우고(resetDb) 스스로 과정·학생·계정을 만든다.
@@ -36,10 +36,13 @@ async function as(page: Page, email: string, name = "") {
   await page.goto("/");
   await loginAs(page, email, name);
 }
-// 칸 이름은 한국어(학생명 항목명, 4회차 PR 4-B) — 시험은 짧은 열쇠로 부른다
-const KO: Record<string, string> = { test: "위클리테스트", act: "발표", mock: "원점수" };
+// 칸 이름은 한국어(학생명 항목명, 4회차 PR 4-B) — 시험은 짧은 열쇠로 부른다. 주간 기록의 점수 칸 = 그 수업 날 본 복습 테스트(옛 위클리테스트 칸은 평가 화면으로)
+const KO: Record<string, string> = { test: "복습 1차" };
 const cell = (page: Page, who: string, label: string) => page.locator("table.wk tbody tr", { hasText: who }).getByLabel(KO[label] ?? label);
 // 저장 상태 = 머리 오른쪽 공용 저장 표시(보이는 말 + 마우스를 올리면 보이는 자세한 말)
+/** 서버의 주간 입력 표 · 그 학생 복습 1차 점수 */
+const sheet = (rq: APIRequestContext) => call(rq, "weekSheet", { term_id: S.term, class_id: S.cls, subject_id: S.sub, week_id: S.wk });
+const rev = (sh: J, n: string) => sh.review.find((x: J) => x.no === 1)?.rows.find((x: J) => x.student_id === S.stu[n])?.score ?? null;
 const status = async (page: Page) => { const el = page.locator(".hsave .savest"); return (await el.count()) ? `${await el.textContent()} ${await el.getAttribute("title") ?? ""}` : ""; };
 
 test("준비: 과정·학기·반·회차·수강생 2명, 수업 보기만 선생님·관리 없는 선생님", async ({ request }) => {
@@ -53,6 +56,8 @@ test("준비: 과정·학기·반·회차·수강생 2명, 수업 보기만 선�
   S.term = m.terms[0].id; S.sub = m.subjects[0].id; S.cls = m.classes[0].id;
   await call(request, "sessionSave", { term_id: S.term, on_date: "2026-11-07", start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [{ class_id: S.cls, subject_id: S.sub }] });
   S.sess = (await call(request, "classTerm", { term_id: S.term })).sessions[0].id;
+  // 주간 기록의 주(수학 주차 이름 = 회차 week_label)
+  S.wk = (await call(request, "weekSave", { term_id: S.term, category: "수학", label: "1주차" })).weeks.find((x: J) => x.label === "1주차").id;
   S.stu = {};
   for (const name of ["가상하나", "가상두리"]) {
     const st = await call(request, "studentSave", { name });
@@ -60,6 +65,8 @@ test("준비: 과정·학기·반·회차·수강생 2명, 수업 보기만 선�
     await call(request, "rosterAdd", { course_id: S.course, student_ids: [st.id] });
     const r = (await call(request, "rosterList", { course_id: S.course })).rows.find((x: J) => x.student_id === st.id);
     await call(request, "rosterSave", { course_id: S.course, student_id: st.id, ver: r.ver, class_id: S.cls });
+    // 이 수업 날 본 복습 1차(점수 칸이 표에 생김)
+    await call(request, "reviewSave", { term_id: S.term, subject_id: S.sub, student_id: st.id, no: 1, score: 50, session_id: S.sess });
   }
   // 수업·평가 보기만 선생님(평가 설정·설정은 관리 권한이 있어야 함)
   await call(request, "userSave", { email: "viewer97@test.kr", name: "가상보기", status: "approved", memberships: [
@@ -68,7 +75,7 @@ test("준비: 과정·학기·반·회차·수강생 2명, 수업 보기만 선�
   await call(request, "userSave", { email: "target97@test.kr", name: "가상대상", status: "approved", memberships: [{ workspace_id: "weiz", area: "students", role: "viewer" }] });
 });
 
-test("1-1 성적 입력: 연결이 끊겨도 표와 쓴 값이 남고(빨간 테두리·안내), 다시 이어지면 보낸다", async ({ page, request }) => {
+test("1-1 주간 기록: 연결이 끊겨도 표와 쓴 값이 남고(빨간 테두리·안내), 다시 이어지면 보낸다", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto(`/#/weiz/class/${S.term}/input/${S.sess}/${S.cls}`);
   await expect(cell(page, "가상하나", "test")).toBeEditable();
@@ -94,15 +101,14 @@ test("1-1 성적 입력: 연결이 끊겨도 표와 쓴 값이 남고(빨간 테
   await expect.poll(() => status(page)).toContain("저장됨");
   await expect(page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" })).toHaveCount(0);
   await expect(cell(page, "가상하나", "test")).toHaveAttribute("aria-invalid", "false");
-  const sh = await call(request, "weeklySheet", { session_id: S.sess, class_id: S.cls });
-  const rec = (n: string) => sh.records.find((r: J) => r.student_id === S.stu[n]);
-  expect(rec("가상하나").test).toBe(77);
-  expect(rec("가상두리").test).toBe(64.5);
-  expect(rec("가상하나").att).toBe("지각");
+  const sh = await sheet(request);
+  expect(rev(sh, "가상하나")).toBe(77);
+  expect(rev(sh, "가상두리")).toBe(64.5);
+  expect(sh.rows.find((r: J) => r.student.id === S.stu["가상하나"]).att).toBe("지각");
   await page.unroute((u) => u.href === API);
 });
 
-test("1-1 성적 입력: 서버 오류(500)가 나도 값이 되돌아가지 않고 보관했다가 저절로 다시 보낸다", async ({ page, request }) => {
+test("1-1 주간 기록: 서버 오류(500)가 나도 값이 되돌아가지 않고 보관했다가 저절로 다시 보낸다", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto(`/#/weiz/class/${S.term}/input/${S.sess}/${S.cls}`);
   await expect(cell(page, "가상하나", "test")).toBeEditable();
@@ -110,7 +116,7 @@ test("1-1 성적 입력: 서버 오류(500)가 나도 값이 되돌아가지 않
   expect(was).not.toBe("81");
   let fails = 1;
   await page.route((u) => u.href === API, (route) => {
-    if (fails > 0 && isAction("recordSave")(route.request().postData())) { fails--; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "서버 오류가 발생했습니다." }) }); }
+    if (fails > 0 && isAction("reviewSave")(route.request().postData())) { fails--; return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "서버 오류가 발생했습니다." }) }); }
     return route.fallback();
   });
   await cell(page, "가상하나", "test").fill("81"); await cell(page, "가상하나", "test").blur();
@@ -119,28 +125,24 @@ test("1-1 성적 입력: 서버 오류(500)가 나도 값이 되돌아가지 않
   // 5초마다 저절로 다시 보냄
   await expect.poll(() => status(page), { timeout: 15_000 }).toContain("저장됨");
   await expect(cell(page, "가상하나", "test")).toHaveValue("81");
-  const sh = await call(request, "weeklySheet", { session_id: S.sess, class_id: S.cls });
-  expect(sh.records.find((r: J) => r.student_id === S.stu["가상하나"]).test).toBe(81);
+  expect(rev(await sheet(request), "가상하나")).toBe(81);
   await page.unroute((u) => u.href === API);
 });
 
-test("1-1 성적 입력: 틀린 값(101점·횟수 2.5)은 보내지 않고 누구의 어느 칸인지 쉬운 말로 알린다", async ({ page, request }) => {
+test("1-1 주간 기록: 틀린 값(101점·횟수 2.5)은 보내지 않고 누구의 어느 칸인지 쉬운 말로 알린다", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   const sent: J[] = [];
-  page.on("request", (r) => { if (r.url() === API && isAction("recordSave")(r.postData())) sent.push(JSON.parse(r.postData()!)); });
+  page.on("request", (r) => { if (r.url() === API && isAction("reviewSave")(r.postData())) sent.push(JSON.parse(r.postData()!)); });
   await page.goto(`/#/weiz/class/${S.term}/input/${S.sess}/${S.cls}`);
   await expect(cell(page, "가상하나", "test")).toBeEditable();
   const was = await cell(page, "가상하나", "test").inputValue();
   await cell(page, "가상하나", "test").fill("101"); await cell(page, "가상하나", "test").blur();
-  await expect(page.locator(".toast").last()).toHaveText("가상하나 위클리테스트: 100점까지입니다(넣은 값 101). 저장하지 않았습니다.");
+  await expect(page.locator(".toast").last()).toHaveText("가상하나 복습 1차: 0~100 점입니다. 저장하지 않았습니다.");
   await expect(cell(page, "가상하나", "test")).toHaveValue(was);
   await shot(page, "Q97_1-1_틀린값_101");
-  await cell(page, "가상두리", "act").fill("2.5"); await cell(page, "가상두리", "act").blur();
-  await expect(page.locator(".toast").last()).toContainText("가상두리 발표: 횟수는 0~50 사이의 정수입니다");
-  await expect(cell(page, "가상두리", "act")).toHaveValue("");
+  // 횟수 칸(노트 미흡)은 고르기 칸이라 2.5 같은 값을 넣을 수 없다(— · 1~5회)
   expect(sent).toEqual([]);
-  const sh = await call(request, "weeklySheet", { session_id: S.sess, class_id: S.cls });
-  expect(String(sh.records.find((r: J) => r.student_id === S.stu["가상하나"])?.test ?? "")).toBe(was);
+  expect(String(rev(await sheet(request), "가상하나") ?? "")).toBe(was);
 });
 
 test("X-2: 권한 없는 메뉴·없는 주소·관리 메뉴를 직접 열면 까닭과 갈 곳을 보인다(주소는 그대로)", async ({ page }) => {
@@ -196,7 +198,7 @@ test("6-1: 두 창에서 같은 계정 권한을 저장하면 뒤 창은 덮지 
   await prepare(b);
   const open = async (p: Page) => {
     await p.goto("/#/weiz/admin/users");
-    await p.getByRole("row", { name: /target97@test.kr/ }).click();
+    await p.getByRole("row", { name: /target97@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
     return p.getByRole("dialog", { name: "계정 편집" });
   };
   const da = await open(page), db = await open(b);
@@ -226,7 +228,7 @@ test("6-1: 두 창에서 같은 계정 권한을 저장하면 뒤 창은 덮지 
 test("6-6: 긴 이름은 잘라 저장하지 않고 몇 자까지인지 알린다", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/users");
-  await page.getByRole("row", { name: /target97@test.kr/ }).click();
+  await page.getByRole("row", { name: /target97@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
   const d = page.getByRole("dialog", { name: "계정 편집" });
   await expect(d.getByText("이름 (60자까지)")).toBeVisible(); // 한도를 미리 알림(PR #80 검수 R-14)
   await d.getByLabel("이름").fill("가".repeat(70));

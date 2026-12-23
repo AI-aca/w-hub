@@ -1,19 +1,25 @@
 // 기출 분석 › 문항 입력(공용 입력 표 shared/ui/grid · 자동 저장 editor.ts · 엑셀로 올리기 · 존칭·오타 검사 · 바뀐 내역).
-// 제목 아래 시험 이름 되풀이 없음 · 총평은 자동 높이 글 칸(grow(), 손잡이 없음) · 줄 ↑/✕ 는 공용 .btn.sm.
+// 제목 아래 시험 이름 되풀이 없음 · 총평은 자동 높이 글 칸(grow(), 손잡이 없음) · 줄 [위로](올리기 칸) · [아래로](내리기 칸) · [삭제](삭제 칸)는 공용 .btn.sm — 칸 하나에 단추 하나(총괄 msg_7f6aa2614db5 3)(총괄 공통 규칙 2 · 결정 msg_cf40a2eaba08 2).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { type CodeKind, FIELD_LABEL, fieldsOf, type QField, unitOptions } from "../../shared/core/paper_calc";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
+import { qtip } from "../../shared/ui/qtip";
 import { can, type App } from "../../shell/app";
 import { A, codesOf } from "./state";
 import { addBlankRows, cKey, commitBlank, D, deleteRow, E, moveRowUp, openEditor, pasteCells, savePaperField, saveQCell } from "./editor";
 
 const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
+// 칸 폭(항목 150 뒤속 12-22): 번호·형태·난이도와 올리기·내리기·삭제는 글에 맞게 줄이고, 남는 폭은 폭을 적지 않은 단원·문항 내용·비고가 나눠 갖는다.
+//   단원은 고른 이름 길이만큼 늘고(analysis.css .qin td.unit), 문항 내용·비고는 글 칸(grow)이라 칸에 들어가면 글 전체가 펼쳐진다.
 const COL_W: Record<QField, string> = {
-  no: "width:64px", form: "width:118px", source: "width:118px", qtype: "width:118px",
-  unit: "width:210px", difficulty: "width:96px", variant: "width:96px", content: "min-width:220px", note: "min-width:140px",
+  no: "width:92px", form: "width:92px", source: "width:118px", qtype: "width:118px",
+  unit: "", difficulty: "width:72px", variant: "width:96px", content: "", note: "", // 단원·문항 내용·비고의 가장 작은 폭은 analysis.css(col 의 min-width 는 브라우저가 쓰지 않음)
 };
+/** 영어(출처·유형형) 출처 고르기에 늘 두는 값: 듣기 문항은 따로 칸 없이 출처 '듣기'로 넣는다(원장님 12-22 15번). 설정의 출처 목록에 없어도 고를 수 있게 — 저장된 값은 그대로 */
+const EN_SOURCE_ALWAYS = "듣기";
+const TEXT_F: ReadonlySet<QField> = new Set<QField>(["content", "note"]);
 
 function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], ro: boolean, onEnd: () => void): TemplateResult {
   const row = E.rows[rIdx];
@@ -30,11 +36,24 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
   if (code) {
     const opts = code === "unit"
       ? unitOptions(codesOf("unit", A.subject, E.level), E.level, A.grade, A.year, val)
-      : (() => { const o = codesOf(code, A.subject, E.level); if (val && !o.includes(val)) o.push(val); return o; })();
-    return html`<td class="inp sel3 l"><select aria-label=${lab} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+      : (() => {
+        const o = codesOf(code, A.subject, E.level);
+        if (code === "source" && E.layout === "english" && !o.includes(EN_SOURCE_ALWAYS)) o.push(EN_SOURCE_ALWAYS);
+        if (val && !o.includes(val)) o.push(val);
+        return o;
+      })();
+    return html`<td class="inp sel3 l${code === "unit" ? " unit" : ""}"><select aria-label=${lab} title=${code === "unit" && val ? val : nothing} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
       @keydown=${move} @input=${k ? D.input(k) : null} @change=${(e: Event) => commit((e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!val}></option>${opts.map((o) => html`<option ?selected=${o === val}>${o}</option>`)}</select></td>`;
   }
+  // 문항 내용·비고: 글 칸(손잡이 없이 글 길이만큼 — 화면_기준 4-2). 칸을 떠나 있으면 한 줄만, 들어가면 글 전체(analysis.css .qin td.txt)
+  if (TEXT_F.has(f)) return html`<td class="inp l txt t-${f}"><textarea ${grow()} aria-label=${lab} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+    .value=${live(val)}
+    @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (k) D.input(k)(e); else row[f] = v; }}
+    @blur=${k ? D.blur(k, saved) : null}
+    @change=${(e: Event) => commit((e.target as HTMLTextAreaElement).value)}
+    @keydown=${move}
+    @paste=${!ro && row.id ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></textarea></td>`;
   return html`<td class="inp ${f === "no" ? "" : "l"}"><input aria-label=${lab} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
     .value=${live(val)}
     @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (k) D.input(k)(e); else row[f] = v; }}
@@ -51,21 +70,23 @@ export function inputMain(app: App): TemplateResult {
   if (E.loading) return html`<div class="loading">불러오는 중…</div>`;
   const cols = fieldsOf(E.layout, E.level);
   const onEnd = () => { if (!ed) return; addBlankRows(1); app.redraw(); };
-  const colgroup = html`<colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}<col style="width:74px"></colgroup>`;
-  const head = html`<tr><th>순서</th>${cols.map((c) => html`<th>${FIELD_LABEL[c]}</th>`)}<th></th></tr>`;
+  const colgroup = html`<colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}${ro ? nothing : html`<col style="width:60px"><col style="width:68px"><col style="width:56px">`}</colgroup>`;
+  const head = html`<tr><th>순서</th>${cols.map((c) => html`<th class=${c === "content" || c === "note" ? "l" : ""}>${FIELD_LABEL[c]}</th>`)}${ro ? nothing : html`<th>올리기</th><th>내리기</th><th>삭제</th>`}</tr>`;
   const body = html`${E.rows.map((row, i) => html`<tr class=${row.id ? "" : "past"} data-qid=${row.id || ""}>
     <td class="c note">${i + 1}</td>
     ${cols.map((c, ci) => cell(app, i, ci, c, cols, ro, onEnd))}
-    <td class="act">${ro ? nothing : html`<button class="btn sm" ?disabled=${E.busy || i === 0} title="위로" aria-label=${`${i + 1}번째 줄 위로`} @click=${() => void moveRowUp(app, i)}>↑</button>
-      <button class="btn sm" ?disabled=${E.busy} title="삭제" aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => void deleteRow(app, i)}>✕</button>`}</td>
+    ${ro ? nothing : html`<td class="act"><button class="btn sm" ?disabled=${E.busy || i === 0} aria-label=${`${i + 1}번째 줄 위로`} @click=${() => void moveRowUp(app, i)}>위로</button></td>
+      <td class="act"><button class="btn sm" ?disabled=${E.busy || i === E.rows.length - 1} aria-label=${`${i + 1}번째 줄 아래로`} @click=${() => void moveRowUp(app, i + 1)}>아래로</button></td>
+      <td class="act"><button class="btn sm bad" ?disabled=${E.busy} aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => void deleteRow(app, i)}>삭제</button></td>`}
   </tr>`)}`;
+  // 긴 입력 방법은 [설명] 풍선으로(짜임 글 4)
   const note = ed
-    ? "칸을 벗어나면 바로 저장됩니다 · Enter·화살표로 이동 · 엑셀 붙여넣기 지원 · 번호만 있는 빈 줄은 저장되지 않습니다"
+    ? html`칸을 벗어나면 바로 저장됩니다 ${qtip("Enter·화살표로 칸 이동 · 엑셀에서 복사해 붙여넣기 · 번호만 있는 빈 줄은 저장되지 않습니다")}`
     : "";
   const ak = cKey(0, "author"), mk = cKey(0, "memo"), ck = cKey(0, "comment");
   return html`
     ${inputGrid({
-      label: "문항 입력 표", cls: "full", style: "min-width:960px",
+      label: "문항 입력 표", cls: "full qin", // 최소 폭은 analysis.css .qin(좁은 폭은 칸 너비 합 — 올리기 · 내리기 두 칸으로 나눈 뒤 390 에서 단원 고르기가 잘림)
       cols: colgroup, head, body,
       add: ed ? { on1: () => { addBlankRows(1); app.redraw(); }, on5: () => { addBlankRows(5); app.redraw(); }, disabled: E.busy, unit: "문항" } : null,
       note, viewOnly: ed ? undefined : "문항은",
@@ -78,7 +99,25 @@ export function inputMain(app: App): TemplateResult {
         .value=${live(D.value(mk, E.memo))} @input=${D.input(mk)} @blur=${D.blur(mk, E.memo)}
         @change=${(e: Event) => void savePaperField(app, "memo", (e.target as HTMLInputElement).value)}></label>
       <label class="fld full"><span>문항 분석 총평</span><textarea ${grow()} aria-label="문항 분석 총평" ?disabled=${ro || E.busy}
-        .value=${live(D.value(ck, E.comment))} @input=${D.input(ck)} @blur=${D.blur(ck, E.comment)}
-        @change=${(e: Event) => void savePaperField(app, "comment", (e.target as HTMLTextAreaElement).value)}></textarea></label>
+        .value=${live(D.value(ck, E.comment))} @input=${(e: Event) => { D.input(ck)(e); sumCount(e.target as HTMLTextAreaElement); }} @blur=${D.blur(ck, E.comment)}
+        @change=${(e: Event) => void savePaperField(app, "comment", (e.target as HTMLTextAreaElement).value)}></textarea>${countTag(D.value(ck, E.comment))}</label>
     </div></div>`;
+}
+
+/** 총평 글자 수(항목 150 · 총괄 결정 12-22): 원장님 지시문 ④ 의 '350~600자' 윗선을 넘으면 글자 수만 눈에 띄게 — 자르거나 저장을 막지 않는다.
+ *  지시문 글은 코드에 두지 않는 원칙(lib/exam_ai.ts)이라 이 숫자 하나만 둔다 */
+const SUM_SOFT = 600;
+const countText = (n: number) => `${n}자${n > SUM_SOFT ? ` · ${SUM_SOFT}자 넘음` : ""}`;
+/** 글은 자식 조각이 아니라 live 속성으로 — 쓰는 동안 sumCount 가 DOM 을 바로 고쳐도 lit 표시가 깨지지 않고, 200문항 표를 글자마다 다시 그리지 않는다 */
+function countTag(v: string): TemplateResult {
+  const n = [...v].length;
+  return html`<span class=${live(n > SUM_SOFT ? "note an-count an-over" : "note an-count")} data-testid="sum-count" data-over=${live(n > SUM_SOFT ? "1" : "0")} .textContent=${live(countText(n))}></span>`;
+}
+function sumCount(t: HTMLTextAreaElement): void {
+  const el = t.parentElement?.querySelector<HTMLElement>(".an-count");
+  if (!el) return;
+  const n = [...t.value].length;
+  el.textContent = countText(n);
+  el.dataset.over = n > SUM_SOFT ? "1" : "0";
+  el.classList.toggle("an-over", n > SUM_SOFT);
 }

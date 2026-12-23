@@ -31,7 +31,13 @@ export interface Action {
   run: (r: Run) => Promise<unknown>;
   /** 있으면 run(트랜잭션 안) 이 끝나 DB 연결을 놓은 뒤, run 의 결과를 받아 부른다. 바깥 서비스를 기다리는 동안 DB 연결을 잡지 않게(5-D 검수 M-3). tx 는 쓰지 않는다. */
   after?: (prep: unknown, r: Run) => Promise<unknown>;
+  /** 교착(40P01)·직렬화 실패(40001)로 거래가 깨지면 처음부터 다시 하는 횟수(기본 0). 거래는 통째로 되돌려지므로 다시 해도 반쯤 쓴 것이 남지 않는다.
+   *  run 안에서 바깥 서비스를 부르지 않는 동작에만 준다(학생 응시 동작 — lib/diag_exam.ts) */
+  retry?: number;
 }
+/** 다시 해도 되는 DB 오류: 교착 · 직렬화 실패 */
+export const RETRY_CODES = new Set(["40P01", "40001"]);
+const retryable = (e: unknown) => RETRY_CODES.has(String((e as { code?: unknown })?.code ?? ""));
 
 const NOBODY: Me = { email: "", name: "", is_owner: false };
 
@@ -50,7 +56,18 @@ export async function runAction(a: Action, body: Body, ctx: Ctx): Promise<unknow
     const prep = await runAction({ ...a, after: undefined, run: (r) => { seen.r = r; return a.run(r); } }, body, ctx);
     return await a.after(prep, { ...seen.r!, tx: null as unknown as Tx });
   }
-  return await db(async (tx) => {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await inTx(a, body, ctx);
+    } catch (e) {
+      if (tries >= (a.retry ?? 0) || !retryable(e)) throw e;
+      await new Promise((r) => setTimeout(r, (20 + Math.floor(Math.random() * 80)) * (tries + 1))); // 같이 깨진 상대와 다시 부딪히지 않게 조금 기다림
+    }
+  }
+}
+
+function inTx(a: Action, body: Body, ctx: Ctx): Promise<unknown> {
+  return db(async (tx) => {
     if (a.who === "public") return await a.run({ tx, body, ctx, me: NOBODY, ws: "", access: null });
     const me = await requireUser(tx, body.token);
     if (a.who === "user") return await a.run({ tx, body, ctx, me, ws: "", access: null });

@@ -8,7 +8,7 @@ import type { Tx } from "../../lib/db.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
-import { admWs, AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { admWideOnly, admWs, AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { UNASSIGNED } from "../../lib/admission_essaysave.ts";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind } from "../../lib/admission_sci.ts";
 import { MAT_BUCKET, MAT_PATH_RE, matPath, registerMaterial } from "../../lib/admission_mat.ts";
@@ -63,8 +63,9 @@ export default [
 
   defineAction({
     name: "admMatUploadUrl", who: { area: AREA, need: "admin" },
-    run: ({ ws, body: b }) => {
+    run: ({ ws, body: b, access }) => {
       admWs(ws);
+      admWideOnly(access!, "입학요강·기출 자료");
       const kind = kindIn(b.kind, ws), size = Number(b.size);
       if (!Number.isFinite(size) || size <= 0) fail("PDF 파일을 고르세요.");
       if (size > MAT_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
@@ -79,8 +80,9 @@ export default [
 
   defineAction({
     name: "admMatAdd", who: { area: AREA, need: "admin" },
-    run: ({ ws, body: b }) => {
+    run: ({ ws, body: b, access }) => {
       admWs(ws);
+      admWideOnly(access!, "입학요강·기출 자료");
       const kind = kindIn(b.kind, ws), path = str(b.path, 300);
       if (!safePath(path) || !MAT_PATH_RE.test(path) || !path.startsWith(`${kind}/`)) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
       return Promise.resolve({ kind, path, file_name: nameIn(b.file_name), school: schoolIn(b.school) });
@@ -113,8 +115,9 @@ export default [
 
   defineAction({
     name: "admMatSave", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       admWs(ws);
+      admWideOnly(access!, "입학요강·기출 자료");
       const m = await matOf(tx, ws, b.id);
       const file_name = nameIn(b.file_name), school = schoolIn(b.school);
       if (file_name === m.file_name && school === m.school_name) return { ok: true, unchanged: true };
@@ -127,8 +130,9 @@ export default [
   defineAction({
     // 숨기기·다시 보이기(원본은 영구 삭제 — W-HUB 는 지우지 않음)
     name: "admMatArchive", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
       admWs(ws);
+      admWideOnly(access!, "입학요강·기출 자료");
       const m = await matOf(tx, ws, b.id);
       const to = b.archived === true ? "archived" : "active";
       if (m.status === to) return { ok: true, unchanged: true };

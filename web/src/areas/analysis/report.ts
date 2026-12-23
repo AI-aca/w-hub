@@ -10,6 +10,7 @@ import { failHere } from "../../shared/ui/net";
 import { type Band, f1, pc, type Stat } from "../../shared/core/naesin_calc";
 import { href, withQ } from "../../shared/core/route";
 import { can, type App, wsName } from "../../shell/app";
+import { paperMark, scoreMark } from "../../shared/core/naesin_pick";
 import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
 import { A, centerName, codesOf, keyArgs, keyStr, schoolOf } from "./state";
@@ -43,7 +44,7 @@ const canPush = (app: App): boolean => app.ws === "weiz" && can(app, "analysis",
 const PUSH_SUBJECTS = ["수학", "과학"];
 function push(): void {
   const h = head();
-  openAnalysisPushModal({ center: h.center, school: h.school, grade: `${R.level}${A.grade}`, year: A.year, semester: `${A.sem}학기`, exam: `${A.period}고사`, subject: A.subject,
+  openAnalysisPushModal({ center: h.center, school: h.school, grade: `${A.grade}학년`, year: A.year, semester: `${A.sem}학기`, exam: `${A.period}고사`, subject: A.subject,
     questions: R.qs.length, comment: h.comment }, () => api<PushOutcome>("anaPushHomepage", keyArgs()));
 }
 
@@ -68,18 +69,30 @@ function openPaper(app: App): void {
   openPaperOne({ title: "문항 리포트", label: info, pages });
 }
 
+/** 머리 단추(짜임 글 Zj4Wq8Rt2Kp6Ym3 5 — 본문 도구 줄을 없애고 머리로): 리포트를 다 받은 뒤에만 */
+const ready = (): boolean => R.key === keyStr() && !R.loading && !R.err;
+export const reportPrimary = (app: App): TemplateResult | undefined => (ready() ? html`<button class="btn pri" ?disabled=${R.busy} @click=${() => void save(app, "pdf")}>PDF로 저장</button>` : undefined);
+export const reportActions = (app: App): TemplateResult | typeof nothing => (ready() ? html`${canPush(app) ? html`<button class="btn" ?disabled=${R.busy || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
+        title=${!R.qs.length ? "저장된 문항이 없습니다" : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다"} @click=${push}>홈페이지로 보내기</button>` : nothing}
+      <button class="btn" ?disabled=${R.busy || !R.qs.length} @click=${() => openPaper(app)}>보기·인쇄</button>
+      <button class="btn" ?disabled=${R.busy} @click=${() => void save(app, "png")}>이미지로 저장</button>` : nothing);
+
 export function reportMain(app: App): TemplateResult {
   const key = keyStr();
   if (R.key !== key) void load(app, key);
   if (R.err) return failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); });
   if (R.loading || R.key !== key) return html`<div class="loading">불러오는 중…</div>`;
-  return html`<div class="an-tools"><span class="sp"></span>
-      ${canPush(app) ? html`<button class="btn" ?disabled=${R.busy || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
-        title=${!R.qs.length ? "저장된 문항이 없습니다" : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다"} @click=${push}>홈페이지로 보내기</button>` : nothing}
-      <button class="btn" ?disabled=${R.busy || !R.qs.length} @click=${() => openPaper(app)}>보기·인쇄</button>
-      <button class="btn" ?disabled=${R.busy} @click=${() => void save(app, "png")}>이미지로 저장</button>
-      <button class="btn pri" ?disabled=${R.busy} @click=${() => void save(app, "pdf")}>PDF로 저장</button></div>
-    ${reportScreen(view(), R.qs, head())}${scoresCard(app)}`;
+  return html`${reportScreen(view(), R.qs, head())}${otherPapers()}${scoresCard(app)}`;
+}
+
+/** 문항이 없는 시험 아래: 같은 학교·학년의 다른 시험에 저장된 문항 수(셋째 찾기 시험 A14 — 처음 열린 시험이 비어 시험을 바꿔야 하는 줄 몰랐음.
+ *  내신 성적의 빈 명단(scores/naesin/honor.ts otherExams, A07)과 같은 말). 시험은 위 시험 탭에서 고른다 */
+function otherPapers(): TemplateResult | typeof nothing {
+  if (R.qs.length) return nothing;
+  const o = ([[1, "중간"], [1, "기말"], [2, "중간"], [2, "기말"]] as [number, string][])
+    .filter(([sem, p]) => !(sem === A.sem && p === A.period))
+    .map(([sem, p]) => [`${sem}학기 ${p}`, paperMark(A.marks, { sem, period: p, school: A.school, grade: A.grade, exact: true })?.n ?? 0] as const).filter(([, n]) => n > 0);
+  return o.length ? html`<p class="note" data-testid="ana-other-papers">위 시험 탭에서 다른 시험을 골라 보세요(문항이 있는 시험: ${o.map(([l, n]) => `${l} ${n}문항`).join(" · ")}).</p>` : nothing;
 }
 
 /** 우리 학생 점수(X-11): 같은 학교·학년·시험의 내신 성적 요약. 이름은 없고, 성적이 없으면 그리지 않는다 */
@@ -90,5 +103,5 @@ function scoresCard(app: App): TemplateResult | typeof nothing {
   return html`<div class="card an-scores" aria-label="우리 학생 점수"><h3>우리 학생 점수 <small class="note">내신 › 성적 · 같은 학교·학년·시험 · 상태 정상만</small></h3>
     <div class="kpis"><div class="kpi"><div class="k">응시(입력 ${s.all}명)</div><div class="v num">${s.n}</div></div><div class="kpi"><div class="k">평균</div><div class="v num">${f1(s.avg)}</div></div><div class="kpi"><div class="k">90점 이상 (${pc(s.p90, s.n)})</div><div class="v num">${s.p90}</div></div><div class="kpi"><div class="k">최고 / 최저</div><div class="v num">${f1(s.max)} / ${f1(s.min)}</div></div></div>
     <div class="note">${c.bands.map(([b, n]) => `${b} ${n}명`).join(" · ")}</div>
-    ${can(app, "scores_naesin", "viewer") ? html`<a class="btn sm" href=${withQ(href(app.ws, "naesin", "stats"), { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}` })}>이 시험의 성적 통계 보기</a>` : nothing}</div>`;
+    ${(scoreMark(A.marks, { sem: A.sem, period: A.period, school: A.school, grade: A.grade }) ?? 0) > 0 ? html`<a class="btn sm" href=${withQ(href(app.ws, "naesin", "stats"), { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}` })}>이 시험의 성적 통계 보기</a>` : nothing}</div>`;
 }

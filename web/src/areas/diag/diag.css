@@ -1,0 +1,123 @@
+/* 온라인 진단 화면 모양(이 메뉴만). 길이는 px·토큰만, 색은 app.css 토큰만. */
+.diag .card{margin-bottom:var(--sp-3)}
+.diag-pick{display:flex;flex-direction:column;gap:var(--sp-1);width:100%}
+.diag-pick .sel{width:100%}
+.diag-gap{margin-top:var(--sp-3)}
+.diag-lead{margin:0 0 var(--sp-3)}
+.diag-wide{width:min(420px,100%)}
+.diag-err{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--bad-soft);color:var(--bad);font-size:var(--fs-m)}
+.diag-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
+.diag-row>select.sel.fit{flex:none;width:auto;min-width:calc(var(--sp-7) * 3);max-width:100%} /* 학년 고르기는 글자 폭대로(총괄 msg_50e8bd75bd03 — 카드 폭 전체로 늘던 것) */
+.diag-inline{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
+/* 문항 창: 보기 줄(정답 켜기 · 번호 · 글 · 빼기) */
+.diag-choices{display:flex;flex-direction:column;gap:var(--sp-dense)}
+.diag-choice{display:flex;align-items:center;gap:var(--sp-2)}
+.diag-choice>input,.diag-choice>.rich-ed{flex:1 1 auto;min-width:0}
+.diag-ok{display:inline-flex;align-items:center;gap:var(--sp-1);min-width:44px}
+/* 파일 칸: 미리보기 · 고르기 */
+.diag-media-now{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
+.diag-media-now img{max-width:min(320px,100%);max-height:200px;border:1px solid var(--line);border-radius:var(--r-m)}
+.diag-media-now audio{max-width:100%}
+.diag-media-act{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-top:var(--sp-1)}
+/* 묶음 창: 묶을 문항 고르기 */
+.diag-qpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:var(--sp-1) var(--sp-3)}
+.diag-qp{display:flex;align-items:center;gap:var(--sp-1);min-width:0}
+.diag-qp b{white-space:nowrap}
+.diag-qp .note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 학급 목록 */
+.diag-classes{display:flex;flex-direction:column;gap:var(--sp-dense)}
+.diag-class{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
+.diag-class>input:not([type]){flex:1 1 160px;min-width:0;max-width:320px}
+.diag-class-act{display:inline-flex;align-items:center;gap:var(--sp-1);margin-left:auto}
+.diag-n{min-width:24px;text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+.diag-grade-in{width:160px}
+/* 평가·채점(8-B) */
+.diag-url{padding:var(--sp-1) var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);font-size:var(--fs-m);word-break:break-all}
+.diag-code{margin:var(--sp-3) 0;font-size:var(--fs-xxl);font-weight:700;letter-spacing:4px;text-align:center;font-variant-numeric:tabular-nums}
+.diag-score{width:72px}
+.diag-pre{white-space:pre-wrap}
+.diag-scores{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:var(--sp-2) var(--sp-3);margin-top:var(--sp-3)}
+.diag-sc{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2)}
+.diag-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--sp-3)}
+.diag-bar{display:inline-block;width:80px;height:8px;border-radius:var(--r-s);background:var(--line);vertical-align:middle;overflow:hidden}
+.diag-bar>i{display:block;height:100%;background:var(--accent)}
+.dr h4{margin:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-m)}
+.dr-warn{margin:0 0 var(--sp-2);color:var(--bad);font-weight:600}
+.dr-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-2)}
+.dr-kpi>div{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m)}
+.dr-kpi span{font-size:var(--fs-s);color:var(--mute)}
+.dr-note{margin:var(--sp-2) 0 0;font-size:var(--fs-s);color:var(--mute)}
+.dr-c{margin-top:var(--sp-2)}
+.dr-c p{margin:var(--sp-1) 0 0;white-space:pre-wrap;line-height:1.7}
+.dr-below{display:flex;flex-direction:column;gap:var(--sp-2)}
+.dr-edit{display:grid;grid-template-columns:120px 1fr auto;align-items:start;gap:var(--sp-2)}
+.dr-edit textarea{width:100%;border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);background:var(--panel);font-family:inherit;outline:0}
+.dr-edit textarea:focus{border-color:var(--input-focus);box-shadow:var(--sh-ring)}
+.dr-sug,.dr-hist{grid-column:2 / -1;display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel)}
+.dr-sug{border-color:var(--accent)}
+.dr-sug p,.dr-hrow p{margin:0;white-space:pre-wrap;line-height:1.7}
+.dr-hrow{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-hair);padding-bottom:var(--sp-1);border-bottom:1px solid var(--line)}
+.dr-hrow:last-child{border-bottom:0;padding-bottom:0}
+/* 성적표 그래프·문항별 정답표(report_sheet.ts) · 통계 그래프(charts.ts) */
+.dr h4 small{font-weight:400;font-size:var(--fs-s);color:var(--mute)}
+.dr-charts{display:grid;grid-template-columns:210px 70px minmax(0,1fr);grid-template-areas:"tot sec sec" "bal bal tab";gap:var(--sp-3);align-items:start}
+.land .dr-charts{grid-template-columns:220px minmax(0,1fr) 300px;grid-template-areas:"tot sec bal" "tab tab tab"}
+.dr-ch{min-width:0;break-inside:avoid}
+.dr-ch-total{grid-area:tot}
+.dr-ch-sec{grid-area:sec}
+.dr-ch-bal{grid-area:bal}
+.dr-ch-tab{grid-area:tab}
+/* 영역표: 칸 글이 두 줄로 쪼개지지 않게(세로 A4 에서 '상위 1%'·'매우 우수'·'1 / 1'이 갈리던 것) */
+/* 성적표 종이 표 줄 높이: 화면 목록 표의 46px(frame.css) 대신 글 높이 + 위아래 6px — 가로 A4 에서 영역표 · 난이도표가 쪽을 넘겨 3쪽이 되던 것 */
+.dr table.t :is(th,td){height:auto;padding-top:var(--sp-dense);padding-bottom:var(--sp-dense)}
+.dr-ch-tab table.t{font-size:var(--fs-s)}
+.dr-ch-tab table.t td{white-space:nowrap;padding-left:var(--sp-1);padding-right:var(--sp-1)}
+/* 머리 칸은 낱말 단위로 꺾는다('전체 평균' → 두 줄) — 칸이 일곱(전체 · 학급 평균)이면 세로 A4 에서 표가 종이 머리 선보다 12px 나가던 것. 칸이 늘어도 머리가 꺾여 종이 안 */
+.dr-ch-tab table.t th{white-space:normal;word-break:keep-all;padding-left:var(--sp-1);padding-right:var(--sp-1)}
+/* 가로 A4: 영역표는 그래프 아래 넓게 — 통째로 다음 쪽으로 넘기지 않고(첫 쪽 아래가 비던 것) 줄 단위로 나눈다(줄 · 머리 되풀이는 paper.css) */
+.land .dr-ch-tab{break-inside:auto}
+.dr-ch-tab table.t .l{text-align:left}
+.dr-qt{margin-top:var(--sp-1);break-inside:avoid}
+.dr-qg{width:100%;table-layout:fixed;margin-top:var(--sp-1)}
+.dr-qg th,.dr-qg td{text-align:center;padding:var(--sp-hair) 0}
+.dr-qt table.dr-qg :is(th,td){height:auto;padding:var(--sp-hair) 0} /* 줄 높이는 글 높이대로(화면 목록 표의 46px 가 끼면 정답표가 쪽마다 넘쳐 가로 A4 가 3쪽이 됐음) */
+.dr-qd{font-size:var(--fs-s);color:var(--mute)}
+.dr-qm{font-weight:700}
+.dr-qm.m-o{color:var(--ok)}
+.dr-qm.m-x{color:var(--bad)}
+.dr-acts{display:flex;flex-direction:column;gap:var(--sp-1)}
+.dx-chart{display:block;max-width:100%;height:auto}
+.dx-radar{display:block;max-width:100%;height:auto}
+.dx-donut{display:flex;align-items:center;gap:var(--sp-3)}
+.dx-donut svg{flex:none}
+.dx-donut ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-1);flex:1;min-width:0;font-size:var(--fs-s)}
+.dx-donut li{display:grid;grid-template-columns:12px 1fr auto 56px;align-items:center;gap:var(--sp-dense)}
+.dx-donut li i{width:12px;height:12px;border-radius:var(--r-s)}
+.dx-donut li small{font-size:inherit;color:var(--mute);text-align:right}
+table.t.ds-st,.ds-full table.t{width:100%}
+.ds-st th small{font-size:var(--fs-xs);font-weight:400;color:var(--mute)}
+.ds-sum{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-4);margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel)}
+.ds-sum .nw{white-space:nowrap;margin-right:var(--sp-2)}
+.ds-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:var(--sp-3)}
+/* 설정 › AI 지시문 */
+.diag-h4{margin:var(--sp-4) 0 var(--sp-1);font-size:var(--fs-m)}
+/* 좁은 화면만(인쇄 제외). 성적표 종이(.dr-kpi·.dr-charts)는 A4 고정 폭이라 여기서 바꾸지 않는다 — 보기 창이 종이째 줄여 보여 준다 */
+@media screen and (max-width:767px){.dr-edit{grid-template-columns:1fr}.dr-sug,.dr-hist{grid-column:1 / -1}.dx-donut{flex-direction:column;align-items:stretch}}
+/* 채점·응시 기록 거르기 · 여럿 고르기 · 학급 평균 '실제' 글자(8-B 채우기) */
+.diag-check{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap;cursor:pointer}
+/* 응시 기록 › 한 번에 삭제한 묶음(펼치면 낱낱) */
+.diag-batches,.diag-batch-rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
+.diag-batch{padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel)}
+.diag-batch-rows{margin-top:var(--sp-2);padding-left:var(--sp-3)}
+.diag-batch-rows li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2)}
+.diag-pickcol{width:44px}
+.diag-real{display:block;margin-bottom:var(--sp-1);font-size:var(--fs-s);color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.diag-tnote{display:flex;flex-direction:column;align-items:center;gap:var(--sp-1);margin-top:var(--sp-1);max-width:120px;font-size:var(--fs-s);color:var(--warn);white-space:normal}
+/* 성적표 배너(report_sheet.ts): 화면은 종이 끝 오른쪽. 인쇄는 쪽마다 오른쪽 아래 — 종이 아래 안쪽 여백을 쪽마다 되풀이해(box-decoration-break:clone) 그 빈칸에만 놓는다(내용과 겹치지 않게).
+   크기는 원본(9731-9789)처럼 세로 종이 너비 32%·가로 22%, 높이 108px(28mm) 까지 */
+.dr-bn{display:block;margin:var(--sp-3) 0 0 auto;max-width:32%;max-height:108px;width:auto;height:auto;object-fit:contain}
+.land .dr-bn{max-width:22%}
+@media print{
+  #paper-print .paper.flow.dr-sheet.has-bn{padding-bottom:32mm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+  #paper-print .dr-sheet .dr-bn{position:fixed;right:var(--p-pad-x);bottom:2mm;margin:0;max-height:28mm}
+}

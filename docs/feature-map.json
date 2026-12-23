@@ -1,5 +1,5 @@
 {
- "about": "W-HUB 기능 지도. legacy = 옛 7개 사이트의 기능·버튼·화면 전부(2026-11-24 GitHub 최신 + 배포된 서버 함수 기준, 공통 버튼 제외. 2028win·연세는 '동작:' 항목으로 세부 보강), actions = W-HUB 서버 기능. tools/arch-check.mjs 가 서버와 대조한다. status: 예정/완료/없앰(원장님 결정으로 화면에서 뺀 것 — 자료는 남김). to = 새 메뉴 자리(2026-12-10 메뉴: 홈·학생·모의고사·내신·실전특강·입시·관리, 연세국제는 앞에 \"연세국제 ›\").",
+ "about": "W-HUB 기능 지도. legacy = 옛 7개 사이트의 기능·버튼·화면 전부(2026-11-24 GitHub 최신 + 배포된 서버 함수 기준, 공통 버튼 제외. 2028win·연세는 '동작:' 항목으로 세부 보강), actions = W-HUB 서버 기능. tools/arch-check.mjs 가 서버와 대조한다. status: 예정/완료/없앰(원장님 결정으로 화면에서 뺀 것 — 자료는 남김). to = 새 메뉴 자리(2026-12-16 메뉴: 홈·학생·내신·모의고사·입시·실전특강·관리, 연세국제는 앞에 \"연세국제 ›\").",
  "actions": [
   {
    "action": "config",
@@ -66,6 +66,30 @@
    ]
   },
   {
+   "action": "mergeList",
+   "area": "admin",
+   "does": "관리 › 같은 학생 확인(항목 67, 원장만): 옮겨 오기 때 같은 사람인지 애매해 남긴 확인 목록(people.merge_queue, 내신·모의고사) 한 건마다 이 기록(옛 성적 줄)과 후보 학생(명단에 있던 후보·같은 이름·이름 끝 숫자 뺀 이름)을 나란히, 추천(같은 사람·다른 사람)은 표시만. lib/merge_review.ts",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "mergeDecide",
+   "area": "admin",
+   "does": "관리 › 같은 학생 확인(항목 67, 원장만): 옮겨 오기 때 같은 사람인지 애매해 남긴 확인 목록(people.merge_queue, 내신·모의고사) 고르기: 같은 사람(성적 줄을 후보에 잇기, 모의는 옛 키 별칭도, 빈 옛 학생 보관) · 다른 사람(학생 없는 줄이면 새 학생) · 나중에(뒤로). 바뀌기 전 값을 확인 목록 줄에 남김. lib/merge_apply.ts",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "mergeUndo",
+   "area": "admin",
+   "does": "관리 › 같은 학생 확인(항목 67, 원장만): 옮겨 오기 때 같은 사람인지 애매해 남긴 확인 목록(people.merge_queue, 내신·모의고사) 되돌리기: 남긴 값으로 성적 줄·별칭·보관을 되돌리고 다시 남은 것으로(그사이 그 줄이 바뀌었으면 막음, 고를 때 만든 새 학생은 보관)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "orgList",
    "area": "admin",
    "does": "센터·학교·강사 목록",
@@ -94,11 +118,27 @@
   {
    "action": "staffSave",
    "area": "admin",
-   "does": "강사 저장",
+   "does": "강사 저장(이름 · 이메일 · 연락처 · 과목 · 메모 · 직함 · 사용 여부 · 센터. 직함은 0044, 항목 175 — 0044 없는 DB 면 직함은 읽지도 쓰지도 않음)",
    "from": [
     "2028win + 강사 추가",
     "2028win instructors upsert",
     "2028win upsert(강사)"
+   ]
+  },
+  {
+   "action": "areaList",
+   "area": "admin",
+   "does": "영역 목록 · 열림 · 그 영역 권한이 있는 선생님 수(원장 전용, 관리 › 영역 열기·닫기)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "areaReadySet",
+   "area": "admin",
+   "does": "영역 열기·닫기(core.workspace_areas.ready, 권한 줄은 남김 — 다시 열면 그대로, 원장 전용)",
+   "from": [
+    "새 기능"
    ]
   },
   {
@@ -137,7 +177,15 @@
   {
    "action": "homeData",
    "area": "core",
-   "does": "첫 화면(홈) 조회 하나: 오늘 챙길 숫자 카드(정해진 차례에서 볼 수 있는 앞 4개, 0 도 줌)·지금 바로 할 일(묶음마다 5줄 + 모두 보기)·이어서 하기(최근 고친 것 3건 — 대상을 아는 동작의 허용 목록만, 대상마다 지금 있음·권한·열림·센터 범위를 다시 확인, lib/home_recent.ts). 숫자 = 눌러 간 화면이 처음 보여 주는 숫자: 각 화면 계산(입력 현황·과목 경보·집중관리·모의 목록·내신 시험 목록·기출 목록·학생 명단·입시 목록)을 그대로 부름, 내신·기출은 사용 중 과목만, 권한·열림은 menuAreas. 문서 docs/홈화면_조회.md · 문항 입력 자동 저장은 exam_analysis.paper_log(0019)에서 시험 번호로 묶어 읽음(지금 있는 시험·내 기출 센터로 먼저 거름, 0019 전이면 건너뜀), 변경 기록 쪽 넘김은 DB 시각 글자로 · 실전특강 성적 칸 입력은 class.change_log(0020)의 성적 칸 기록(붙여넣기 제외·지금 있는 칸만 먼저 거름)을 회차×반으로 묶어 '성적 입력'(0020 전이면 건너뜀)",
+   "does": "첫 화면(홈) 조회 하나: 오늘 챙길 숫자 카드(정해진 차례에서 볼 수 있는 앞 4개, 0 도 줌)·지금 바로 할 일(묶음마다 5줄 + 모두 보기)·이어서 하기(최근 고친 것 3건 — 대상을 아는 동작의 허용 목록만, 대상마다 지금 있음·권한·열림·센터 범위를 다시 확인, lib/home_recent.ts). 숫자 = 눌러 간 화면이 처음 보여 주는 숫자: 각 화면 계산(입력 현황·과목 경보·집중관리·모의 목록·내신 시험 목록·기출 목록·학생 명단·입시 목록)을 그대로 부름, 내신·기출은 사용 중 과목만, 권한·열림은 menuAreas. 문서 docs/홈화면_조회.md · 문항 입력 자동 저장은 exam_analysis.paper_log(0019)에서 시험 번호로 묶어 읽음(지금 있는 시험·내 기출 센터로 먼저 거름, 0019 전이면 건너뜀), 변경 기록 쪽 넘김은 DB 시각 글자로 · 실전특강 성적 칸 입력은 class.change_log(0020)의 성적 칸 기록(붙여넣기 제외·지금 있는 칸만 먼저 거름)을 회차×반으로 묶어 '성적 입력'(0020 전이면 건너뜀) · { weekly: \"defer\" } 를 주면 실전특강 세 카드는 자리만(value null · defer \"homeWeekly\" · '불러오는 중') 주고 실전특강 셈·할 일을 빼 빨리 돌려줌(그 숫자는 homeWeekly)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "homeWeekly",
+   "area": "core",
+   "does": "첫 화면 실전특강 세 카드(성적 미입력·처리할 과목 경보·집중관리 학생)와 그 할 일만 — homeData 와 같은 계산 함수(숫자 = 입력 현황·과목 경보·집중관리 화면), 할 일은 실전특강 입력 권한이 없으면 보기만(view), 실전특강 권한이 없으면 빈 목록. homeData { weekly: \"defer\" } 의 늦춘 자리를 채움",
    "from": [
     "새 기능"
    ]
@@ -258,6 +306,14 @@
    ]
   },
   {
+   "action": "termMockDays",
+   "area": "class",
+   "does": "학기에 이은 모의고사 회차의 날짜(읽기만, 점수 없음 — 시간표 날짜별 회차의 모의고사 · 해설 칸, 요일 틀의 정상주 / 모의고사주, 총괄 항목 175)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "slotSave",
    "area": "class",
    "does": "시간표 요약(요일 틀) 저장 (바뀐 내역 남김, 보기만)",
@@ -278,7 +334,7 @@
   {
    "action": "sessionSave",
    "area": "class",
-   "does": "시간표 상세(날짜별 회차)·휴강 저장 (바뀐 내역 남김, 보기만)",
+   "does": "시간표 상세(날짜별 회차)·휴강 저장 — 주차 이름이 진도(수학 줄)에 없으면 같은 이름 진도 주차를 같이 만듦(총괄 결정 12-21, 번호 = 이름의 숫자 차례) (바뀐 내역 남김, 보기만)",
    "from": [
     "2028win upsert(시간표 상세)",
     "2028win + 휴일 추가",
@@ -297,7 +353,7 @@
   {
    "action": "sessionsFromSlots",
    "area": "class",
-   "does": "주차 일괄 생성(요약 → 날짜별 회차) (바뀐 내역 남김, 보기만)",
+   "does": "주차 일괄 생성(요약 → 날짜별 회차) — 같은 이름 진도 주차(수학 줄)가 없으면 같이 만듦 · 있는 것은 그대로 · 회차를 지워도 진도 주차는 남음(총괄 결정 12-21) (바뀐 내역 남김, 보기만)",
    "from": [
     "2028win 복사 생성하기(시간표 상세 주차 일괄 복사/생성)",
     "2028win + 템플릿 복사 생성"
@@ -306,7 +362,7 @@
   {
    "action": "weekSave",
    "area": "class",
-   "does": "진도 주차 추가·이름·삭제 (바뀐 내역 남김 — 주차 삭제는 그 주 진도 되돌리기를 막음)",
+   "does": "진도 주차 추가·이름·삭제 — 같은 줄에 같은 이름 주차가 있으면 더하지 않고 그대로 성공 (바뀐 내역 남김 — 주차 삭제는 그 주 진도 되돌리기를 막음) · 번호를 주지 않으면 이름의 숫자 차례 자리(총괄 결정 12-21)",
    "from": [
     "2028win + 주차 추가",
     "2028win 열/줄 삭제(진도)"
@@ -333,15 +389,175 @@
   {
    "action": "rosterList",
    "area": "class",
-   "does": "수강생 목록",
+   "does": "수강생 목록(반 · 상태 · 반편성 점수 · 메모 · 학교 · 입학연도 + 지난 반 · 담임 — 0044, 항목 175. 학년은 입학연도로 화면이 계산)",
    "from": [
     "2028win load(학생)"
    ]
   },
   {
+   "action": "classBoard",
+   "area": "class",
+   "does": "반편성 읽기(짜임 부록 A6): now = 기준일의 반마다 인원·학생(합친 석차·최종 — 성적 열람이 있을 때만, 입학 점수, 반 이력 + 바로잡음 fixes) · next = 이번 학기 합친 석차순 명단 + 새학기 예정 반·휴회 + 다음 학기 반 칸(예정 인원·정원) + 정원 넘침 경고 + from(예정 지문)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "nextPlace",
+   "area": "class",
+   "does": "새학기 반 예정 저장(0040 class.next_places, 기록표 '새학기 반편성'): 같은 과정·다른 과정 다음 학기 모두, 한 학생 한 줄(두 반 겹침 거절), 정원 넘침은 경고만, from 충돌, 반·휴회를 비우면 예정 지움",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "nextPreview",
+   "area": "class",
+   "does": "새학기 적용 미리 보기: 학생마다 등록·다시 수강·반 바꿈·휴회만·그대로·건너뜀(학기 시작 뒤 옮긴 학생), 반마다 예정 인원·정원, 합계",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "nextApply",
+   "area": "class",
+   "does": "새학기 적용(다음 학기 시작일부터): 예정을 수강 등록·반 이력(새학기·휴회 줄, 날짜 = 시작일)에 옮김, 바뀐 것만 써서 다시 돌려도 같음",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "classMove",
+   "area": "class",
+   "does": "반 옮기기(승급·하락·기타·바로잡음, 날짜·메모, from_ver) — 반 이력 한 줄 + 지금 반. 반 없던 학생은 입반. 날짜는 오늘까지·마지막 이동 뒤. 바로잡음 = 바로 앞 반 이동을 그 옛 반으로, 두 줄 모두 없던 것으로 셈(짜임 5·6절, 부록 A6, 0040)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "classPause",
+   "area": "class",
+   "does": "휴회·복귀(날짜·메모, from_ver) — 반 이력 한 줄 + 수강 상태 paused/active. 휴회 학생은 명단·석차에 남음(D9)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "notesList",
+   "area": "class",
+   "does": "보고·요청 목록(과정마다): 특이사항(학생 이름 · 쓴 사람 · 확인한 사람 이름, 메일은 보내지 않음) · 요청·건의(답글 수 · 마지막 답). admin 여부(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "incidentSave",
+   "area": "class",
+   "does": "특이사항 쓰기(날짜 · 분류 한글 · 중요도 normal/urgent · 반 · 학생 · 내용, 다시 보내기 열쇠) · 고치기(쓴 사람만, ver 확인)(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "incidentCheck",
+   "area": "class",
+   "does": "특이사항 확인(부원장 · 원장만, 이미 확인된 것은 그대로)(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "requestSave",
+   "area": "class",
+   "does": "요청·건의 쓰기(날짜 · 분류 한글 · 제목 · 내용, 다시 보내기 열쇠) · 고치기(쓴 사람만, 처리 완료 전, ver 확인)(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "requestGet",
+   "area": "class",
+   "does": "요청·건의 한 건: 내용 · 답글 차례(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "requestAnswer",
+   "area": "class",
+   "does": "요청·건의 상태(open/review/done, ver 확인) · 답글(부원장 · 원장만, 둘을 한 번에)(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "syllabusList",
+   "area": "class",
+   "does": "진도·계획 › 수업 계획서 · 학부모 안내장: 과목마다 계획서 글 넷 · 담당 강사 · 고칠 수 있는가(담당 규칙), 안내장 손글 셋, 안내장 발송 기록(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "syllabusSave",
+   "area": "class",
+   "does": "수업 계획서 칸 하나 저장(목표 · 내용 · 다른 점 · 요약, from 충돌, 담당 강사는 맡은 과목만)(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "letterTextSave",
+   "area": "class",
+   "does": "학부모 안내장 손글 칸 하나 저장(운영 개요 · 학생 관리 원칙 · 안내 사항, 부원장 · 원장만, 처음 값 비움)(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "sendSave",
+   "area": "class",
+   "does": "발송 기록 칸 하나 저장(리포트 · 안내장 함께 — 보낸 날 · 메모, 보낸 사람 = 넣은 계정)(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "reportExtra",
+   "area": "scores_weekly",
+   "does": "학생 리포트: 한 차수의 실행 계획 줄(학생마다 최대 3줄) · 리포트 발송 기록(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "reportPeriods",
+   "area": "scores_weekly",
+   "does": "리포트 기간 보기: 기간(이름 · 묶는 모의고사, 저장본이 없으면 3회씩 기본) · 학기 회차 · 11월 진단에 고를 수 있는 시험(학기에 잇지 않은 모의고사)(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "reportPeriodSave",
+   "area": "scores_weekly",
+   "does": "리포트 기간 저장(관리, 전체를 한 번에 · from 충돌 · 1~9 = 학기 회차, 0 = 11월 진단 · 한 시험은 한 기간에만 · 빈 목록 = 3회씩으로)(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "reportPlanSave",
+   "area": "scores_weekly",
+   "does": "리포트 실행 계획 칸 하나 저장(제목 · 학원 · 가정 · 목표, 줄 1~3, from 충돌, 넷 다 비면 줄 지움)(0044)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "rosterHistory",
    "area": "class",
-   "does": "과정 하나의 수강 바뀐 내역(수강 추가·반 이동 W2반 → W3반·수강 빼기·다시 수강, 누가·언제)",
+   "does": "과정 하나의 수강 바뀐 내역(수강 추가·반 이동 W2반 → W3반·수강 빼기·다시 수강·휴회·복귀, 누가·언제) + moves = 반 이력(class_moves, 날짜 차례 — 짜임 부록 A6)",
    "from": [
     "새 기능"
    ]
@@ -363,9 +579,25 @@
    ]
   },
   {
+   "action": "homeroomList",
+   "area": "class",
+   "does": "학생·반편성 담임 탭: 수강 중 학생 · 강사(시간표 칸) · 모의고사 두 시험 합계(모의 보기 권한이 있을 때만, 처음 = 최근 학년도 11월 두 시험). 항목 175",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "homeroomRotate",
+   "area": "class",
+   "does": "담임 돌려 맡기: 두 시험 합계 → 2차 → 이름 차례, 점수 빠진 학생은 맨 뒤, 고른 선생님 차례대로 한 명씩. 미리보기 / 적용(바뀐 학생만 · 바뀐 내역). 항목 175",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "rosterSave",
    "area": "class",
-   "does": "수강생 반·반편성 점수(총점 자동)·메모. 새 칸 길(field·value·from — 줄 ver 안 봄, 200 conflict, 담당 강사는 맡은 반만), 옛 줄+ver 길 그대로. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
+   "does": "수강생 반·반편성 점수(총점 자동)·메모·지난 반·담임(0044, 항목 175 — 0044 없는 DB 면 503 not_ready). 새 칸 길(field·value·from — 줄 ver 안 봄, 200 conflict, 담당 강사는 맡은 반만), 옛 줄+ver 길 그대로. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
    "from": [
     "2028win upsert(학생)",
     "2028win 총점 자동 계산"
@@ -430,7 +662,7 @@
   {
    "action": "rulesSave",
    "area": "scores_weekly",
-   "does": "평가 규칙 저장(가중치·경보 기준 묶음). from(없어도 됨) = 화면이 연 기준, 연 뒤 바뀌었으면 409 conflict. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
+   "does": "평가 규칙 저장(가중치·과제 등급표·경보 기준 묶음 + 셈 방식 셋 mock_mode avg·subject / act_mode grade·count / test_mode review·week, 복습 차수 review_n 1~20 — 보내지 않으면 지금 값 그대로). from(없어도 됨) = 화면이 연 기준, 연 뒤 바뀌었으면 409 conflict. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
    "from": [
     "참고사이트 meta/alertcfg(부원장만 수정)"
    ]
@@ -438,10 +670,138 @@
   {
    "action": "evalClass",
    "area": "scores_weekly",
-   "does": "평가 대시보드: 학기 × 반 평가 계산(과목 종합·수학·과학·최종·석차·실전특강 평가 추이·반 평균) + 커트라인 표·학생별 1·2지망·지원 가능 판단(최근 실전특강 평가 3회 평균과 그룹별 안전선)",
+   "does": "평가 대시보드: 학기 × 반 평가 계산(과목 종합·수학·과학·최종·석차·모의고사 추이·반 평균) + 커트라인 표(모의고사 커트라인 줄 assess.cutoffs 를 학교 단위로 — 맞는 줄이 없거나 둘 이상이면 없음)·학생별 1·2지망·지원 가능 판단(최근 모의고사 3회 평균과 학교별 안전선)",
    "from": [
     "참고사이트 평가 대시보드 computeEval",
     "참고사이트 커트라인·1지망 판단 admission·recommend"
+   ]
+  },
+  {
+   "action": "evalRounds",
+   "area": "scores_weekly",
+   "does": "학기에 이은 모의고사 회차 목록(회차 번호·모의고사·날짜·석차 기준·점수 유무) + 이을 수 있는 모의고사 목록 + 다음 번호. 짜임 문서 부록 A7",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "evalScores",
+   "area": "scores_weekly",
+   "does": "모의고사 한 회차 표(읽기만 — 그 날 수강생 + 응시한 다른 학생, 반 = 시험 날의 반, 환산·석차). 부록 A7",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "termMockSave",
+   "area": "scores_weekly",
+   "does": "학기에 모의고사 한 회 잇기·고치기(관리, class.term_mocks): 회차 번호·모의고사·학기 칸 날짜(모의고사 날짜가 비면 필수)·석차 기준. 같은 모의고사 두 번은 400, ver 다르면 409, 번호를 바꾸면 옛 커트라인 칸도 옮김, 모의고사를 바꾸면 빼기 표시 지움. 점수는 모의고사 영역 값을 읽기만(실전특강 시험 = 모의고사, 총괄 결정 12-19)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "termMockDelete",
+   "area": "scores_weekly",
+   "does": "학기와 모의고사 잇기 풀기(관리). 모의고사 점수는 남고, 그 회 옛 커트라인 칸·빼기 표시를 함께 지움",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "mockSkipSave",
+   "area": "scores_weekly",
+   "does": "모의고사 한 회를 한 학생 셈에서 빼기·되살리기(입력, class.mock_skips — 수강생만)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "evalResult",
+   "area": "scores_weekly",
+   "does": "실전특강 결과: 반 · 합친 석차(rank_grp) · 모의 환산석차(회·합계), 기준일. 부록 A8",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "reviewScores",
+   "area": "scores_weekly",
+   "does": "실전특강 복습 테스트 읽기: 학기 × 과목, 줄 = 그 날 그 반 학생(반 이력) + 점수 있는 다른 학생, 열 = 1..review_n 차(점수·응시·빼기). 부록 A2",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "reviewSave",
+   "area": "scores_weekly",
+   "does": "복습 테스트 한 칸 저장(점수·응시 표시, from 충돌 확인, 차수 ≤ review_n, 반 = 본 날의 반, 학생·과목·차수 잠금)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "reviewPaste",
+   "area": "scores_weekly",
+   "does": "복습 테스트 붙여넣기(한 차수 한 열, 400줄까지, 전부 검사 뒤 쓰기)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "weekSheet",
+   "area": "scores_weekly",
+   "does": "실전특강 주간 기록 이번 주: 반 × 과목 × 학기 주차 한 장(그 주 수업 칸, 명단 = 그 수업 날 그 반 학생(반 이력), 옮겨 온 주·휴회 표시, 출결·교재·태도·노트·과제·적극성, 그 칸에서 본 복습 차수, 채움 n/m, 내 칸·고칠 수 있음). 부록 A1 · 한 주에 그 반 · 과목 수업이 둘 이상이면 session_id 로 고른 회차의 기록(sessions = 그 주 회차 모두, 화면 회차 고르기 — 총괄 결정 12-22)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "weekItemGrid",
+   "area": "scores_weekly",
+   "does": "주간 기록 항목별: 학생 × 학기 주차(그 주 그 반이었는가·휴회·값·ver) + 그 항목 학기 점수(결과와 같은 계산), item = review 면 열 = 1..review_n 차. 부록 A2 · 한 주 회차가 둘 이상이면 칸 안에 회차마다 값(cells)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "weekStatus",
+   "area": "scores_weekly",
+   "does": "주간 기록 입력 현황: 학기 주차 × 반·과목 칸마다 넣은 학생 n/m(그 수업 날 그 반, 휴회 빼고), 내 칸만. 주차에 이어지지 않은 수업 회차 수(no_week, 휴강 빼고 — 화면이 위에 알림, 총괄 결정 12-21). 부록 A3 · 한 주 회차가 둘 이상이면 회차마다 세어 더함(sessions = 회차 수)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "planGrid",
+   "area": "class",
+   "does": "실전특강 진도 읽기: 학기 주차(수학 진도 주차) × 반(한 과목 반끼리) 또는 과목(한 반), 이번 주 표시, 칸마다 진도·중요·ver·고친 사람, 담당 강사 칸. 부록 A4",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "planSave",
+   "area": "class",
+   "does": "진도 칸 하나 저장(진도 글 또는 중요 표시, from 확인 — 그사이 바뀌면 conflict, 담당 강사는 맡은 칸만, 바뀐 내역 currSave 와 같음)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "weekAdd",
+   "area": "class",
+   "does": "학기 주차 더하기(수학 줄, 번호 = 이름의 숫자 차례 · 숫자 없는 이름이나 빈 이름은 맨 뒤(총괄 결정 12-21), 이름 겹침 거절, 같은 이름 수업을 그 주차에 붙임)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "timetableView",
+   "area": "class",
+   "does": "실전특강 시간표 읽기: 간략(요일·시간 × 반 과목·강사, 같은 틀 기간마다 한 표·휴강 n회, 주 보기, 이번 주 할 일) · 상세(날짜별 수업, 반마다 과목·n차·강사, 휴강·시험 날, 반·월 거르기). 부록 A5",
+   "from": [
+    "새 기능"
    ]
   },
   {
@@ -496,7 +856,7 @@
   {
    "action": "cutSave",
    "area": "scores_weekly",
-   "does": "커트라인(합격 안전선, 환산 200점) 저장: 실전특강 평가 회차 × 그룹 4개(관리 권한). from(없어도 됨): 그사이 바뀌었으면 200 conflict + 지금 값. 바뀐 내역(0020) 남김. 문서 docs/실전특강화면_서버.md",
+   "does": "(옛 입력 — 셈은 읽지 않음, 커트라인 = 모의고사 커트라인 줄) 실전특강 커트라인 칸 저장: 학기 회차 × 옛 그룹 4개(관리 권한). from(없어도 됨): 그사이 바뀌었으면 200 conflict + 지금 값. 바뀐 내역(0020) 남김. 문서 docs/실전특강화면_서버.md",
    "from": [
     "참고사이트 cutlines/r{회차} 저장"
    ]
@@ -1267,6 +1627,30 @@
    ]
   },
   {
+   "action": "admExView",
+   "area": "admission",
+   "does": "합격 사례 보기(초기·자동 사례 + 최종 합격인데 사례 없는 학생, 보기 전용, 관리 — 센터 제한이면 이름 가림, 항목 169)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "admExAutoFill",
+   "area": "admission",
+   "does": "이미 최종 합격한 학생을 합격 사례로 채우기(세기 → 등록, 뽑기 안 함, 관리·센터 제한 아님, 항목 169)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "admRecLog",
+   "area": "admission",
+   "does": "올리기·진단 기록(올린 생기부·AI 작업 줄을 읽어 보임, 입력 이상, 항목 169)",
+   "from": [
+    "생기부 진단 업로드 로그·추출 로그(화면 상자, 저장 안 함)"
+   ]
+  },
+  {
    "action": "admExExtractStart",
    "area": "admission",
    "does": "합격 사례 뽑기 → 걸러서 바로 저장(같은 파일 두 번 막기, 관리)",
@@ -1405,7 +1789,7 @@
   {
    "action": "admPassSave",
    "area": "admission",
-   "does": "입시 학생 목록: 영재학교·과학고 1차·2차·최종 합불 고르기(각각 앞 단계를 바꾸면 뒤 단계가 따라 바뀜, 영재학교 최종 합격이면 과학고는 고를 수 없음 — 0017, 입력 이상), 입시 관리를 끈 학생(생기부 분석만)은 409 work_off",
+   "does": "입시 학생 목록: 영재학교·과학고 1차·2차·최종 합불 고르기(각각 앞 단계를 바꾸면 뒤 단계가 따라 바뀜, 영재학교 최종 합격이면 과학고는 고를 수 없음 — 0017, 입력 이상), 입시 관리를 끈 학생(생기부 분석만)은 409 work_off. 최종 합이면 그 학생 생기부를 합격 사례로 자동 등록·합이 빠지면 보관(항목 169, lib/admission_exauto.ts)",
    "from": [
     "2027 과학고 updatePassStatus"
    ]
@@ -1820,6 +2204,174 @@
    ]
   },
   {
+   "action": "anaAiReady",
+   "area": "analysis",
+   "does": "시험지로 AI 분석 준비 확인(열람): AI 키·시험지 분석 지시문(ai.prompts area exam_analysis)이 과목 형식(basic·english)마다 있는지, 키 값은 돌려주지 않음. 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiCheck",
+   "area": "analysis",
+   "does": "시험지로 AI 분석 시작 전 확인(입력): 열쇠 검사(paperKey·센터 범위) + 같은 열쇠의 저장된 시험 요약(문항 수·마지막 저장)·진행 중인 분석·준비 상태 — 중복 경고 창용. 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiStart",
+   "area": "analysis",
+   "does": "시험지로 AI 분석 시작(입력): exam_analysis.ai_runs·ai_files·ai_pages 를 만들고 비공개 저장소 exam-papers 위치를 서버가 정함 → after 에서 올릴 주소(원본·쪽 작은 그림·본 그림). 같은 열쇠에 진행 중 분석 409 run_open, 저장된 시험이 있으면 dup_ok 없이 409 duplicate, client_key 다시 보내기 안전, 열쇠 잠금(lockKey). 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiUploaded",
+   "area": "analysis",
+   "does": "시험지 올림 확인(입력): 저장소에서 파일 크기·PDF 머리 확인(없으면 400 upload_missing) → ① 쪽 방향 작업(core.jobs exam_orient) 시작. 다시 보내도 작업 하나. 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiGet",
+   "area": "analysis",
+   "does": "시험지 AI 분석 진행 보기(열람): 분석·쪽 상태·작업 진행·시험 정보 대조·검수 초안(with_text = 쪽 원문까지) + 다음 단계 잡기(한 번 실행에 한 단계, 7분 끊김 한 번 더 — 입시 admJobGet 과 같은 방식, lib/exam_ai_job.ts). 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiRotate",
+   "area": "analysis",
+   "does": "쪽 회전 보정(입력, 상태 rotate): sign = 돌릴 쪽 보정 그림 올릴 주소(각도 고치기 rotations) · done = 올린 것 확인 → ② 글자 읽기 작업(exam_read, 쪽 4장씩 단계). 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiMeta",
+   "area": "analysis",
+   "does": "시험 정보 미스매칭 해결(입력, 상태 meta): 시험지 정보 우선 — 시험지 값으로 열쇠를 바꾸고 범위·과목·중복을 다시 검사한 뒤 ③ 문항 분석(exam_analyze). 명부에 없는 학교면 409 not_in_roster. choice recheck = 원문 고치기(anaAiPageEdit)로 고친 detected_meta(없으면 AI 원본)로 다시 판정 — 같으면 ③, 다르면 meta 에 남고 새 판정. 판정 규칙 lib/exam_ai_meta.ts(학교 이름 줄여 명부 대조·학년도·학년·학기·중간/기말·과목). 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiRedo",
+   "area": "analysis",
+   "does": "시험지 AI 분석 다시 하기(입력): 쪽 방향(실패한 쪽)·글자 읽기(못 읽은 쪽만)·문항 분석(③④)·총평만. 작업이 돌고 있으면 409 job_running. 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiCancel",
+   "area": "analysis",
+   "does": "시험지 AI 분석 취소(입력): 확정 전이면 취소, 돌고 있는 작업은 멈춤(늦게 끝난 결과는 버림). 올린 파일은 남김. 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiFigures",
+   "area": "analysis",
+   "does": "한글 파일 문항 그림(열람): 이 시험을 확정한 최근 분석의 q_map 으로 지금 문항 줄(id)마다 그림 위치(내용 지문이 확정 때와 같은 줄 하나에만 — 번호 글자로 잇지 않음) + 쪽 그림 10분 주소(스캔 PDF 쪽은 PDF 원본 주소 + pdf_no 쪽 번호 — 화면이 pdf.js 로 그 쪽을 그려 자름, web/src/areas/analysis/ai_pdfpage.ts) + 못 넣는 그림의 까닭별 개수(nolink·bad·changed·same). 확정 뒤 칸 저장으로 오타만 고친 문항은 같은 줄 번호·같은 문항 번호·다른 확정 문항 지문 아님·글자 차이 10%(적어도 2자) 안일 때만 잇는다. 센터 범위 paperKey. 한글 파일 본문(q_map v3): 줄마다 확정 때 이은 원문 문항(② 전사, 사람이 고친 것 우선)의 블록 docs(공통 자료 pre·배점·발문·보기·선지·표·그림 자리 — 정답 뺌, lib/exam_ai_qs.ts docBlocks) — 원문 문항 번호가 확정 때와 다르면 그 줄은 주지 않고 src_lost 로 셈. 화면(ai_hwpx.ts)은 lib/hwpx/source.ts sourceQuestion 으로 작성기 문항을 만들고, 넣지 못한 그림·원문과 잇지 못한 문항·바꾸지 못해 원래 글로 남긴 수식(문항 번호와 명령)을 내려받기 전에 창으로 알린다. 항목 150 · 검수 Rv267 3차·Rv267Dm2 · 독립 점검 Rvk98 꼭 1·10·11 좋은 7·8·9 · src_notes(붙일 문항을 못 찾은 공통 자료 · 문항마다 자른 것·선지 기호 바꿈 — 내려받기 전 알림)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiImage",
+   "area": "analysis",
+   "does": "시험지 쪽 그림 보기(열람): 작은 그림·본 그림·보정 그림의 10분 보기 주소(비공개 저장소, 권한·센터 범위 확인 뒤). 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiDraft",
+   "area": "analysis",
+   "does": "검수 초안 자동 저장(입력, 상태 review): 문항(questionsIn 칸 검사·단원 개정 표시)·총평·작성자, draft_ver 가 다르면 conflict + 지금 초안. 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiPageEdit",
+   "area": "analysis",
+   "does": "시험지 원문(② 결과) 사람이 고친 것 저장(입력): AI 원본은 그대로 두고 ai_pages.transcript_edit 에 따로(③ 분석은 고친 원문을 씀). 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiPageEdits",
+   "area": "analysis",
+   "does": "시험지 원문 고친 이력 보기(열람): 한 쪽의 최근 30판(고친 때·고친 분·AI 원본으로 되돌림·그 판 원문). 화면은 [이 판 불러오기]로 anaAiPageEdit 에 다시 저장. 검수 Rv286 좋은 6 · migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiHwpx",
+   "area": "analysis",
+   "does": "한글 변환 전용 분석(mode hwpx, 총괄 결정 1)의 원문 본문·그림 위치·쪽 그림 10분 주소(열람, 상태 review·confirmed) — 확정한 시험 없이 한글 파일. lib/exam_ai_hx.ts · migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiSubjectsSave",
+   "area": "analysis",
+   "does": "시험지 AI 분석 대상 과목 저장(관리, 센터 제한 없는 관리만): 과목 이름 목록 · reset = 작업공간 기본값(총괄 결정 11). 대상 아닌 과목은 시작 409 subject_off(까닭). lib/exam_ai_cfg.ts · migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaUnitNotes",
+   "area": "analysis",
+   "does": "단원 설명 보기(열람): 과목·학교급의 단원 이름 → 설명(원장님 프롬프트 63줄 — ③ 문항 분석 입력 units[].description). migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaUnitNoteSave",
+   "area": "analysis",
+   "does": "단원 설명 저장(관리, 센터 제한 없는 관리만): 선택 목록에 있는 단원만 · 빈 설명은 지움. migration 0037_exam_ai_more.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiConfirm",
+   "area": "analysis",
+   "does": "시험지 AI 분석 확정 저장(입력): anaSave 와 같은 길 — 열쇠 잠금 → 시작 때 본 저장 표시와 다르면 conflict(force) → 직전 저장본 보관 → 기존 writePaper(paper_log kind ai 'AI 분석 확정'). 형태·단원·난이도는 선택 목록 안 값만(400 bad_value). 저장된 표가 같으므로 홈페이지 보내기(anaPushHomepage) 페이로드도 수동 저장과 같음(시험 tests/server/exam_ai_test.ts). 확정 때 q_map = 원문 그림(figure box) ↔ 저장 문항 + 내용 지문(lib/exam_ai_fig.ts buildQmap). 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiPrompts",
+   "area": "analysis",
+   "does": "시험지 분석 AI 지시문 보기(관리): 공통·① 쪽 방향·② 원문 읽기·③ 문항 분석(수학·과학/영어)·④ 총평의 지금 버전·글·버전 이력. 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "anaAiPromptSave",
+   "area": "analysis",
+   "does": "시험지 분석 AI 지시문 저장·되돌리기(센터 제한 없는 관리): 새 버전 한 줄(ai.prompts), base 버전이 다르면 409 conflict, restore = 옛 버전 글로 새 버전. 항목 150 · migration 0033_exam_ai.sql",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "naesinPushHonors",
    "area": "scores_naesin",
    "does": "우수자 이미지 → 홈페이지로 보내기: 그만둠(2026-12-14) — 관리 이상·작업공간 A·센터 범위를 본 뒤 410 kind_retired 로 답하고 우수자 명단 보내기(naesinPushHonorsList)를 안내한다. 그림은 받지도 보내지도 않는다",
@@ -1921,7 +2473,7 @@
   {
    "action": "admMockGet",
    "area": "admission",
-   "does": "작업공간 B 외고·국제고 입시 — 모의면접 보기(입력 이상): 날짜·시간칸·면접관·배정 학생·숨긴 학생·경고 5가지",
+   "does": "모의면접 보기(입력 이상): 날짜·시간칸·면접관·배정 학생·숨긴 학생·경고 5가지. 작업공간 B 외고·국제고 그대로, 작업공간 A 는 탭 kind(영재학교 gifted · 과학고) — 탭 학교 지원 학생 + 학교 미정, 경고는 같은 탭끼리(항목 170)",
    "from": [
     "외고국제고 모의면접 일정 메뉴",
     "외고국제고 모의면접 일정 확인 필요 자동 표시"
@@ -1930,7 +2482,7 @@
   {
    "action": "admMockDaySave",
    "area": "admission",
-   "does": "작업공간 B 외고·국제고 입시 — 모의면접 날짜 만들기·고치기(입력 이상): 20/30분 칸·쉬는 시간·면접관·실제 면접일, 배정된 칸이 사라지는 수정은 409",
+   "does": "모의면접 날짜 만들기·고치기(입력 이상): 20/30분 칸·쉬는 시간·면접관·실제 면접일, 배정된 칸이 사라지는 수정은 409. 작업공간 A 는 탭 구분(kind)을 정해 만들고 바꾸지 못함(항목 170)",
    "from": [
     "외고국제고 모의면접 일정 메뉴(날짜 추가·수정)"
    ]
@@ -1938,7 +2490,7 @@
   {
    "action": "admMockDayDelete",
    "area": "admission",
-   "does": "작업공간 B 외고·국제고 입시 — 모의면접 날짜 지우기(입력 이상, 버전 확인)",
+   "does": "모의면접 날짜 지우기(입력 이상, 버전 확인). 작업공간 A·B(항목 170)",
    "from": [
     "외고국제고 모의면접 일정 메뉴(날짜 삭제)"
    ]
@@ -1946,7 +2498,7 @@
   {
    "action": "admMockSlotSave",
    "area": "admission",
-   "does": "작업공간 B 외고·국제고 입시 — 모의면접 칸에 학생 배정·비우기(입력 이상): 1·2차 자동, 같은 칸 동시 배정 409, 다른 작업공간 학생 거절",
+   "does": "모의면접 칸에 학생 배정·비우기(입력 이상): 1·2차 자동, 같은 칸 동시 배정 409, 다른 작업공간 학생 거절. 작업공간 A 는 탭 학교를 지원했거나 미정인 학생만, 차수는 같은 탭끼리(항목 170)",
    "from": [
     "외고국제고 모의면접 일정 메뉴(칸에 학생 넣기·바꾸기·빼기)"
    ]
@@ -1954,7 +2506,7 @@
   {
    "action": "admMockSchoolSave",
    "area": "admission",
-   "does": "작업공간 B 외고·국제고 입시 — 모의면접 학교 칸 저장(입력 이상, 버전 확인)",
+   "does": "모의면접 학교별 실제 면접일 저장(입력 이상, 버전 확인). 작업공간 A·B(항목 170)",
    "from": [
     "외고국제고 모의면접 일정 메뉴(학교별 실제 면접일)"
    ]
@@ -2140,6 +2692,459 @@
    "from": [
     "새 기능"
    ]
+  },
+  {
+   "action": "bankPapers",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 시험지 목록(문제은행 보기·진단 보기): 문항 수·배점 합·묶음 수, 지운 시험지 목록은 관리",
+   "from": [
+    "온라인 진단 화면:📂 Exam Paper Management",
+    "온라인 진단 기능:GET_QUESTIONS(분류 목록)"
+   ]
+  },
+  {
+   "action": "bankPaperSave",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 시험지 만들기·이름 고치기(관리): 같은 이름 거절, 진단 시험(assess) 한 줄 함께, 다시 보내기 안전, ver 확인",
+   "from": [
+    "온라인 진단 동작:분류(카테고리) 만들기·이름 바꾸기·복사·삭제",
+    "온라인 진단 버튼:➕ NEW EXAM PAPER"
+   ]
+  },
+  {
+   "action": "bankPaperCopy",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 시험지 복사(관리): 문항·묶음 복사, 그림·듣기 파일은 같은 파일을 가리킴, 이름 뒤 (복사본)",
+   "from": [
+    "온라인 진단 기능:COPY_EXAM",
+    "온라인 진단 동작:시험지 복사 생성"
+   ]
+  },
+  {
+   "action": "bankPaperDelete",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 시험지 삭제(관리): 표시만(지운 목록에서 되살림), ver 확인",
+   "from": [
+    "온라인 진단 동작:분류(카테고리) 만들기·이름 바꾸기·복사·삭제"
+   ]
+  },
+  {
+   "action": "bankPaperRestore",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 지운 시험지 되살리기(관리): 같은 이름이 있으면 거절",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "bankPaperClear",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 시험지 비우기(관리): 문항·묶음 삭제, 시험지·올린 파일은 남김",
+   "from": [
+    "온라인 진단 기능:RESET_DB(시험지 하나)"
+   ]
+  },
+  {
+   "action": "bankQuestions",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 시험지 하나의 문항·묶음·파일 목록(문제은행 보기)",
+   "from": [
+    "온라인 진단 기능:GET_QUESTIONS",
+    "온라인 진단 화면:📋 Question List"
+   ]
+  },
+  {
+   "action": "bankQuestionSave",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 문항 만들기·고치기(관리): 영역·유형·난이도·배점(0.5 단위)·보기·정답·그림·묶음, 번호는 서버가 끝에 붙임, ver 확인",
+   "from": [
+    "온라인 진단 기능:UPDATE_QUESTION",
+    "온라인 진단 화면:✏️ Edit Question (문항 수정)"
+   ]
+  },
+  {
+   "action": "bankQuestionDelete",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 문항 삭제(관리): 번호 다시 매김·묶음 연결 번호 고침",
+   "from": [
+    "온라인 진단 동작:문항 끌어서 순서 바꾸기, 번호 자동 다시 매기기"
+   ]
+  },
+  {
+   "action": "bankQuestionMove",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 문항 순서 바꾸기(관리): 새 번호로 옮기고 번호·묶음 연결 번호 다시 매김",
+   "from": [
+    "온라인 진단 동작:문항 끌어서 순서 바꾸기, 번호 자동 다시 매기기"
+   ]
+  },
+  {
+   "action": "bankBundleSave",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 묶음(지문·듣기) 만들기·고치기(관리): 제목·지문·그림·듣기·재생 횟수·묶을 문항",
+   "from": [
+    "온라인 진단 동작:묶음 연결 — 지문과 문항 묶기·끊기, 묶음 색 구분",
+    "온라인 진단 화면:Group Bundle"
+   ]
+  },
+  {
+   "action": "bankBundleDelete",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 묶음 삭제(관리): 문항은 남고 묶음만 풀림",
+   "from": [
+    "온라인 진단 동작:묶음 연결 — 지문과 문항 묶기·끊기, 묶음 색 구분"
+   ]
+  },
+  {
+   "action": "bankMediaUploadUrl",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 그림·듣기 파일 올릴 주소(관리, 비공개 저장소, 30MB, 서버가 정한 위치)",
+   "from": [
+    "온라인 진단 동작:문항 이미지·듣기 파일 올리기, 미리보기, 지우기"
+   ]
+  },
+  {
+   "action": "bankMediaAdd",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 올린 파일 등록(관리): 머리 바이트로 종류 확인·sha256, 같은 위치는 한 줄",
+   "from": [
+    "온라인 진단 동작:문항 이미지·듣기 파일 올리기, 미리보기, 지우기"
+   ]
+  },
+  {
+   "action": "bankMediaUrl",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 파일 보기 주소(10분, 문제은행·진단 보기, 이 작업공간 파일만)",
+   "from": [
+    "온라인 진단 동작:드라이브 공유 링크 → 직접 링크 변환"
+   ]
+  },
+  {
+   "action": "bankConfigGet",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 문제은행 설정 보기(관리): 고유명사 묶음(채점 1단계)·세부 유형 목록",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "bankConfigSave",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 문제은행 설정 저장(관리, ver 확인)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "diagClasses",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 진단 학급 목록 보기(학년별 차례·미달반 표시)",
+   "from": [
+    "온라인 진단 화면:🏫 Class Management",
+    "온라인 진단 동작:학년 바꾸면 학급 목록 갱신"
+   ]
+  },
+  {
+   "action": "diagClassesSave",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 진단 학급 목록 저장(관리): 학년 하나 통째(차례·이름·미달반), 뺀 학급은 표시만, 같은 이름 다시 넣으면 되살림, 지문으로 그사이 바뀜 확인",
+   "from": [
+    "온라인 진단 화면:Class Registration",
+    "온라인 진단 기능:SAVE_STUDENT_CLASS"
+   ]
+  },
+  {
+   "action": "diagEnter",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 고정 PC 응시 입장(로그인 없음): 1회용 입장 코드 + 이름 확인, 없는 코드는 같은 곳 5회면 15분 막음, 이름 틀림은 그 코드에 쌓여 5회면 폐기 · 같은 곳 막힘은 없는 코드에만(있는 코드와 맞는 이름은 늘 들어감) · 틀림 답은 같은 꼴(남은 횟수 없음). 검수 Rv274",
+   "from": [
+    "온라인 진단 화면:응시자 정보 입력",
+    "새 기능"
+   ]
+  },
+  {
+   "action": "diagStart",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 응시 시작: 응시 줄·문항 줄을 만들고 세션 토큰 발급(코드 소진), 시험 시간은 서버 시각, 이어하기 코드면 같은 응시 줄",
+   "from": [
+    "온라인 진단 화면:시험 시작",
+    "새 기능"
+   ]
+  },
+  {
+   "action": "diagLoad",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 시험지 불러오기(이어하기 포함): 문항·묶음(정답·배점 없음)·내 답·남은 시간·듣기 남은 횟수·그림 주소",
+   "from": [
+    "온라인 진단 기능:GET_FULL_DB(응시 화면)"
+   ]
+  },
+  {
+   "action": "diagSave",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 답 저장(서버): 바꿀 때마다, 시간이 끝나면 받지 않음",
+   "from": [
+    "온라인 진단 동작:임시 저장(브라우저) → 서버 저장"
+   ]
+  },
+  {
+   "action": "diagAudioPlay",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 듣기 한 번(서버가 횟수 셈): 남은 횟수·짧은 시간 유효 주소, 다 쓰면 거절",
+   "from": [
+    "온라인 진단 기능:GET_AUDIO_B64"
+   ]
+  },
+  {
+   "action": "diagSubmit",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 제출: 점수 없이 제출 시각만 답함, 시간 넘김 표시, 1단계 자동 채점 즉시 답함, AI 채점은 응답 뒤에서(문항 한꺼번에·상한 4·그림 함께, 끊기면 채점 관리 [다시 하기]) · 같은 세션 다시 제출은 처음 제출 시각 그대로. 검수 Rv274",
+   "from": [
+    "온라인 진단 기능:STUDENT_SAVE(제출)",
+    "온라인 진단 동작:submitExam"
+   ]
+  },
+  {
+   "action": "diagSessions",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 응시 관리 목록(편집): 발급한 입장 코드의 상태(발급됨·응시 중·제출함·폐기)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "diagSessionIssue",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 입장 코드 발급(편집): 응시자 이름·학년·학급, 코드는 한 번만 보임(DB 에는 지문만), 다시 보내기 안전",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "diagSessionRevoke",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 입장 코드 폐기(편집): 제출 전만",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "diagSessionResume",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 이어하기 코드 다시 발급(편집): 옛 세션 끊고 같은 응시 줄로 이어 함",
+   "from": [
+    "온라인 진단 동작:이어보기"
+   ]
+  },
+  {
+   "action": "diagSessionClose",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 제출로 마감(편집): 응시 중에 폐기한 응시를 저장된 답으로 제출 처리(1단계 자동 채점, AI 채점은 뒤에서) · 이미 마감했으면 그대로(again) · 화면: 응시 관리 줄의 [제출로 마감](먼저 묻기) · 상태 칸에 폐기 까닭. 검수 Rv274 낮음 6",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "diagGradeList",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 채점 관리 목록(편집): 채점 상태·점수 빈 문항·AI 실패 수",
+   "from": [
+    "온라인 진단 화면:채점"
+   ]
+  },
+  {
+   "action": "diagGradeGet",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 한 응시의 문항별 채점(편집): 학생 답·정답·모범답안·점수·AI 판정",
+   "from": [
+    "온라인 진단 동작:runAIGradeAndVerify(보기)"
+   ]
+  },
+  {
+   "action": "diagGradeSave",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 채점 고치기·확정(편집): 0.5 단위·만점 넘김 거절, 합계 다시 계산, ver 확인",
+   "from": [
+    "온라인 진단 동작:confirmAIGrade"
+   ]
+  },
+  {
+   "action": "diagGradeAi",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — AI 채점 다시 하기(편집): 점수 빈 주관형만, 실패는 표시",
+   "from": [
+    "온라인 진단 기능:CALL_GEMINI(채점)"
+   ]
+  },
+  {
+   "action": "diagAttempts",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 응시 기록 목록(보기): 지운 기록 따로",
+   "from": [
+    "온라인 진단 기능:GET_STUDENT_LIST"
+   ]
+  },
+  {
+   "action": "diagAttemptSave",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 응시 기록 고치기·학급 지정(편집)",
+   "from": [
+    "온라인 진단 기능:SAVE_STUDENT_CLASS"
+   ]
+  },
+  {
+   "action": "diagAttemptDelete",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 응시 기록 지우기·되살리기(편집, 표시만)",
+   "from": [
+    "온라인 진단 기능:DELETE_STUDENT",
+    "온라인 진단 기능:BULK_DELETE_STUDENTS"
+   ]
+  },
+  {
+   "action": "diagAttemptBatchRestore",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 한 번에 지운 응시 기록 묶음(여럿 삭제·학생 기록 비우기) 전체 되살리기(편집, 비우기 묶음은 문제은행 관리 + 성적·온라인 진단 관리)",
+   "from": [
+    "온라인 진단 기능:BULK_DELETE_STUDENTS",
+    "온라인 진단 기능:RESET_DB"
+   ]
+  },
+  {
+   "action": "diagManualSave",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 수동 입력 새로 만들기·고치기(편집): 문항별 또는 영역별, 만점 넘김 거절",
+   "from": [
+    "온라인 진단 동작:saveStudentScore"
+   ]
+  },
+  {
+   "action": "diagReport",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 성적표(편집): 점수·영역·난이도·백분위·성취 단계·학급 추천·학급 평균·편차·코멘트",
+   "from": [
+    "온라인 진단 기능:GET_STUDENT_REPORT"
+   ]
+  },
+  {
+   "action": "diagCommentSave",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 코멘트 고쳐 쓰기(편집): 종합·영역·기타사항, ver 확인",
+   "from": [
+    "온라인 진단 기능:SAVE_AI_COMMENT"
+   ]
+  },
+  {
+   "action": "diagPrompts",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — AI 지시문 목록(관리): 4개(공통 지침·주관형 채점·종합 코멘트·영역별 코멘트)의 지금 버전·고친 사람·글자 수, AI 키 있음 여부(값은 안 보냄)",
+   "from": [
+    "온라인 진단 동작:gradeWithAI·generateOverallComment·generateSectionComments·getGradeTone(지시문 글이 코드 안에 있던 것)"
+   ]
+  },
+  {
+   "action": "diagPromptGet",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — AI 지시문 하나 보기(관리): 지금 글 또는 고른 버전의 글 + 버전 이력",
+   "from": [
+    "온라인 진단 동작:gradeWithAI·generateOverallComment·generateSectionComments·getGradeTone(지시문 글이 코드 안에 있던 것)"
+   ]
+  },
+  {
+   "action": "diagPromptSave",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — AI 지시문 저장(관리): 새 버전 한 줄, 답 모양 이름 없으면 막음, 그새 고쳤으면 막음, 감사 기록에는 글 없이",
+   "from": [
+    "온라인 진단 동작:gradeWithAI·generateOverallComment·generateSectionComments·getGradeTone(지시문 글이 코드 안에 있던 것)"
+   ]
+  },
+  {
+   "action": "diagPromptRestore",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — AI 지시문 되돌리기(관리): 고른 옛 버전의 글로 새 버전 한 줄(이력은 그대로)",
+   "from": [
+    "온라인 진단 동작:gradeWithAI·generateOverallComment·generateSectionComments·getGradeTone(지시문 글이 코드 안에 있던 것)"
+   ]
+  },
+  {
+   "action": "diagCommentAi",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — AI 코멘트 만들기(편집): 종합·영역 5, 지시문 없으면 까닭 알림 · AI 답에서 하나도 못 읽으면 막고, 일부만이면 못 만든 칸과 지시문 확인 까닭(있던 글은 빈 글로 덮지 않음)",
+   "from": [
+    "온라인 진단 동작:generateOverallComment·generateSectionComments"
+   ]
+  },
+  {
+   "action": "diagCommentHistory",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 성적표 코멘트 바뀐 내역(편집): 바뀌기 전 글 최근 30개(되돌리기는 칸에 넣어 diagCommentSave)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "diagClassAvg",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 학급 평균 설정 보기(편집): 등록 학급·실제 평균",
+   "from": [
+    "온라인 진단 기능:GET_CLASS_AVG"
+   ]
+  },
+  {
+   "action": "diagClassAvgSave",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 학급 평균 저장(편집): 학년 하나 통째, Total 따로 넣는 값, 뺀 학급 줄은 남김",
+   "from": [
+    "온라인 진단 기능:SAVE_CLASS_AVG"
+   ]
+  },
+  {
+   "action": "diagStats",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 통계(편집): 응시 수·평균·영역·난이도 정답률·분포·문항별 정답률",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "bankQuestionBulk",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 붙여 넣은 시험지 글을 문항·보기·정답·묶음 지문으로 나눠 미리 본 뒤 한꺼번에 더하기(관리, 한 트랜잭션·서식 거름·다시 보내기 열쇠)",
+   "from": [
+    "온라인 진단 화면:✨ 전체 등록"
+   ]
+  },
+  {
+   "action": "bankQuestionAi",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 문항 보조 AI 4종(문항 분석·보기 만들기·모범답안 제안·지문 다듬기, 관리): 제안만 돌려주고 저장하지 않음, 지시문은 온라인 진단 설정 › AI 지시문",
+   "from": [
+    "온라인 진단 동작:handleAIAnalyzeV2·handleAIAnswerSuggest·handleAIPassageRefine"
+   ]
+  },
+  {
+   "action": "bankTrash",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 되살리기 상자 목록(관리): 시험지마다 지운 문항·묶음·시험지 비우기·학생 기록 비우기",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "bankTrashRestore",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 되살리기(문항·묶음 = 관리, 비우기·학생 기록 = 관리): 같은 번호 자리·묶음·시험 문항 연결까지, 한 번만",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "bankRecordsClear",
+   "area": "bank",
+   "does": "작업공간 B 온라인 진단 — 학생 기록 비우기(관리, 시험지 이름 다시 적기): 응시 지운 표시·입장 코드 숨김·쓰지 않은 코드 폐기, 되살리기 상자에서 되살림",
+   "from": [
+    "온라인 진단 기능:RESET_DB"
+   ]
   }
  ],
  "legacy": [
@@ -2182,7 +3187,7 @@
    "site": "모의고사",
    "feature": "기능:examRestore",
    "to": "모의고사",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 원본 화면에서 부르지 않는 기능(Q-14 확정). 되돌리기는 칸 기록 mockRevert"
   },
   {
@@ -2545,7 +3550,7 @@
    "site": "모의고사",
    "feature": "화면:… 문항 한꺼번에 입력",
    "to": "모의고사",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 원본에서 부르는 곳이 없는 코드(bulkItems, Q-14 확정)"
   },
   {
@@ -2836,7 +3841,7 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:saveAiKey",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 키·모델 이름은 원장님이 서버 설정(core.settings gemini_key·gemini_model)에 직접(Q-10) (5-D, 영역 켜기 전(ready=false))"
   },
   {
@@ -3176,7 +4181,7 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:키 삭제",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 키는 원장님이 서버 설정에 직접(Q-10) (5-D, 영역 켜기 전(ready=false))"
   },
   {
@@ -3344,7 +4349,7 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:센터 비밀번호 변경",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 구글 로그인(D-01) (5-D, 영역 켜기 전(ready=false))"
   },
   {
@@ -4087,7 +5092,7 @@
    "feature": "화면:① 합격자 생기부 올리기 (PDF 변환까지만 진행)",
    "to": "입시 › 생기부 진단",
    "status": "완료",
-   "note": "입시 › 생기부 진단 › 합격 사례 ①(관리) (6-6, 영역 켜기 전(ready=false))"
+   "note": "입시 › 생기부 진단 › 합격 사례 ①(관리) (6-6, 영역 켜기 전(ready=false)). 항목 169: 손으로 올리기는 왼쪽 목록에서 뺌 — 지원·합격 최종 합격으로 자동 등록(admPassSave · lib/admission_exauto.ts), 서버 동작·옛 주소는 남김. 메뉴에서 뺌, 합격 등록 때 자동 등록(항목 169)"
   },
   {
    "site": "생기부 진단",
@@ -4115,7 +5120,7 @@
    "feature": "화면:④ 보관된 원본 PDF",
    "to": "입시 › 생기부 진단",
    "status": "완료",
-   "note": "입시 › 생기부 진단 › 합격 사례 ④(관리) (6-6, 영역 켜기 전(ready=false))"
+   "note": "입시 › 생기부 진단 › 합격 사례 ④(관리) (6-6, 영역 켜기 전(ready=false)). 항목 169: 왼쪽 목록 '합격 사례'(excases.ts, admExView)의 [원본 보기](창 안 PDF)"
   },
   {
    "site": "생기부 진단",
@@ -4157,7 +5162,7 @@
    "feature": "화면:업로드 로그",
    "to": "입시 › 생기부 진단",
    "status": "완료",
-   "note": "일괄 업로드·진단 ①·② 진행 기록 (6-5, 영역 켜기 전(ready=false))"
+   "note": "일괄 업로드·진단 ①·② 진행 기록 (6-5, 영역 켜기 전(ready=false)). 항목 169: 지난 올리기·작업은 왼쪽 목록 '올리기·진단 기록'(reclog.ts, admRecLog — 저장된 줄을 읽음)"
   },
   {
    "site": "생기부 진단",
@@ -4192,7 +5197,7 @@
    "feature": "화면:추출 로그",
    "to": "입시 › 생기부 진단",
    "status": "완료",
-   "note": "합격 사례 › '추출 로그' 상자(exemplars.ts logBox) (6-6)"
+   "note": "합격 사례 › '추출 로그' 상자(exemplars.ts logBox) (6-6). 항목 169: 합격 사례 뽑기 작업 줄은 '올리기·진단 기록'(admRecLog)에서 봄"
   },
   {
    "site": "2028 영재학교반",
@@ -4870,7 +5875,7 @@
    "site": "2027 과학고",
    "feature": "화면:🤖 SION",
    "to": "입시 › 과학고",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 56번 D-11(원본도 함수가 없어 늘 오류)"
   },
   {
@@ -4884,14 +5889,14 @@
    "site": "외고국제고",
    "feature": "기능:rpc:admin_update_secrets",
    "to": "연세국제 › 입시 › 외고·국제고",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — AI 키는 화면에서 받지 않고 원장님이 서버 비밀 설정(core.settings gemini_key)에 직접 넣음(규칙: 비밀번호·키는 원장님 직접, 56번 키 여쭘·D-25 와 같음). 화면은 키 값을 받지도 돌려주지도 않음"
   },
   {
    "site": "외고국제고",
    "feature": "기능:rpc:get_gemini_key",
    "to": "연세국제 › 입시 › 외고·국제고",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — AI 키는 화면에서 받지 않고 원장님이 서버 비밀 설정(core.settings gemini_key)에 직접 넣음(규칙: 비밀번호·키는 원장님 직접, 56번 키 여쭘·D-25 와 같음). 화면은 키 값을 받지도 돌려주지도 않음"
   },
   {
@@ -4912,7 +5917,7 @@
    "site": "외고국제고",
    "feature": "버튼:API키 저장",
    "to": "연세국제 › 입시 › 외고·국제고",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — AI 키는 화면에서 받지 않고 원장님이 서버 비밀 설정(core.settings gemini_key)에 직접 넣음(규칙: 비밀번호·키는 원장님 직접, 56번 키 여쭘·D-25 와 같음). 화면은 키 값을 받지도 돌려주지도 않음"
   },
   {
@@ -5248,7 +6253,7 @@
    "site": "외고국제고",
    "feature": "화면:Gemini API 키 (AI 첨삭·평가)",
    "to": "연세국제 › 입시 › 외고·국제고",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — AI 키는 화면에서 받지 않고 원장님이 서버 비밀 설정(core.settings gemini_key)에 직접 넣음(규칙: 비밀번호·키는 원장님 직접, 56번 키 여쭘·D-25 와 같음). 화면은 키 값을 받지도 돌려주지도 않음"
   },
   {
@@ -5458,866 +6463,1009 @@
    "site": "외고국제고",
    "feature": "화면:🤖 SION",
    "to": "연세국제 › 입시 › 외고·국제고",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 56번 D-11(7단계 'D-11 과 같음', 원본도 함수가 없어 늘 오류)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:+ 정답 추가",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:77 보기마다 '정답' 켜기(여럿 가능) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:+ 추가",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:82 [+ 1개 보기](10개까지) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:CANCEL & RETURN",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/entry.ts:57 [아니요, 처음으로](본인 확인 → 입장 코드로) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:Cancel Exam",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/paper.ts:135-143 [그만두기](답 저장 뒤 닫음, 다시 보려면 이어하기 코드 — 원본 cancelExam) · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:Submit Exam",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "응시 화면 [제출] → 제출할까요? — diagSubmit, 점수는 보이지 않음 (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:▶ START EXAM",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "응시 화면 본인 확인 [시험 시작] — diagStart (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:⚙️ Admin Panel 관리자 전용 대시보드",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 관리 화면 = W-HUB 로그인·권한 메뉴(W/view.ts:1-6, Q-14) · 시험: e2e diag_admin (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:⚙️ 학급 평균 설정",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "온라인 진단 설정 › 학급 평균 탭 — diagClassAvg·diagClassAvgSave (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:✅ AI 채점완료자",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "채점 관리 상태 거르기 [채점함]·[확정] — diagGradeList (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:✅ 객관형",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:1 유형(객관형·주관형) 고르기 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:✍️ 주관형",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:85 주관형 정답 낱말·모범답안 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:✏️ 수정",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/questions.ts:2 문항 줄 누르기 → 문항 창(qedit.ts) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:✏️ 수정 입력",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "수동 입력 › 수동으로 넣은 기록 [고치기] — diagManualSave (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:✏️ 학생 성적 수동 입력",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "평가·채점 › 수동 입력 — diagManualSave (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:✕ 제거",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:80 보기 [✕] 빼기 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:✨ AI 분석 전체(영역별, 종합) 생성하기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적표 보기 창 아래 [AI 로 종합·영역 코멘트 만들기] — diagCommentAi (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:✨ 전체 등록",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/paste.ts:80 bankQuestionBulk · A/bank/bulk.ts:1 · 시험: server diag_parse_test · e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:➕ NEW EXAM PAPER",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "시험지 관리 [+ 새 시험지] — bankPaperSave (8-A)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:➕ 지문 추가",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:73 문항 지문 칸 · bank/bundle.ts:42 묶음 지문 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:시험 안내보기 →",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/entry.ts:40-58 입장 뒤 본인 확인(이름·학년·시험지·시간) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:온라인 평가",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 응시는 별도 주소 ?diag=1 고정 PC 화면(W/exam/boot.ts:1) — 원본 첫 화면 3모드 대신(Q-02) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:전체만",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_below.ts:60 평균 보이기(모두·전체만·학급만) · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:학급만",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_below.ts:60 (위와 같음) · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🎓 학생 통계",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats.ts:1 탭 · stats_students.ts:71 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🎵 듣기 추가",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/bundle.ts:1 묶음 듣기 · bank/media.ts:22 bankMediaAdd · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🏠 Back to Home",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: W-HUB 메뉴·홈(쉘) — 별도 '처음으로' 단추 없음"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:💾 Update",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:99 [저장](ver 확인) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:💾 성적 저장 (Save Record)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:115 diagManualSave · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:💾 수동 입력 저장",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "수동 입력 [넣기]·[저장] — diagManualSave (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📂 불러오기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:3 목록 [고치기] → 저장된 기록 불러와 고침 · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📂 시험지 관리",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/papers.ts:1 시험지 관리 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📈 문항 및 학생 통계",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "평가·채점 › 통계 — diagStats (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📊 문항 통계",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "통계 › 문항별 정답률 — diagStats (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📊 학생 DB",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "평가·채점 › 응시 기록 — diagAttempts (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📊 학생 성적표 확인",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "평가·채점 › 성적표 — diagReport (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📋 문항 리스트 등록·수정",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/questions.ts:1 문항 관리 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📋 문항 수정",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/questions.ts:2 · qedit.ts · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📋 복사",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/paper_copy.ts:1 시험지 복사 창 · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📋 시험지 복사 생성",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "시험지 관리 › 시험지 창 [복사본 만들기] — bankPaperCopy (8-A)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📚 영역별 점수 입력 ▶",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:61 [영역별] · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📝 Student Login 온라인 레벨테스트 응시",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 입장 코드 + 이름(W/exam/entry.ts:1, sessions.ts:1 — 선생님 발급 1회용 코드, Q-02) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📝 신규 입력",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "수동 입력 [넣기] — diagManualSave (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📦 묶음형",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/questions.ts:63 [+ 새 묶음] · bank/bundle.ts · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:📷 이미지 추가",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:74 문항 그림 · bank/media.ts:22 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🔄 저장값 불러오기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:8 [고치기] 때 diagGradeGet·diagReport 로 저장값 채움 · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🔄 전체",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report.ts:44 고르기 '전체'(연도·학년) · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🔄 초기화 (Reset)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:168 [초기화](넣은 것이 있으면 묻기) · 시험: e2e diag_records(diag-man-reset)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🔊 오디오 테스트",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/exam.ts:94 playScale · exam/entry.ts:33,58(듣기 있으면 확인해야 시작) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🔑 ACCESS NOW",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "응시 화면(?diag=1) 입장 코드 + 이름 [입장] — diagEnter (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🔴 AI 미채점자",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "채점 관리 상태 거르기 [채점 중] — diagGradeList (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🖨️ 가로",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_below.ts:64 인쇄 방향 가로 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🖨️ 세로",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_below.ts:64 인쇄 방향 세로 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🗑️ 삭제",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/attempts.ts:108 diagAttemptDelete(되살리기 가능, D-07) · 문항·시험지 삭제 qedit.ts·papers.ts · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🗑️ 선택 삭제",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/attempts.ts:91 고르기 → [고른 N건 삭제] · A/diag/attempts.ts:64 · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🚀 등록",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:99 [더하기] · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🚪 Logout Session",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: W-HUB 로그아웃(쉘). 응시 PC 는 W/exam/done.ts:14 [다음 응시자](세션 비움) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🤖 AI 채점",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "채점 창 [AI 채점 다시 하기] — diagGradeAi, 제출 때는 저절로 (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "버튼:🤖 AI 채점 관리",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "평가·채점 › 채점 관리 — diagGradeList·diagGradeGet (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Admin Access Code",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 관리자 코드 없앰 → 구글 로그인·권한(Q-14) · 시험: e2e diag_admin (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Admin Code Setting",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 코드 설정 없앰(Q-14, D-10) (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Admin Panel",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 관리 화면 = W-HUB 메뉴(W/view.ts:1-6) · 시험: e2e diag_admin"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Apps Script Hub",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): GAS 주소 입력 — W-HUB 는 서버 함수 하나(S-20 '없앰')"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:COPY EXAM",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/paper_copy.ts:1 · A/bank/papers.ts:94 · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Change Management Code",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 코드 변경 없앰(Q-14) (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Class Registration",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "온라인 진단 설정 › 학급 목록 탭(학년별 이름·차례·미달반) — diagClassesSave (8-A)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:EXAM VIEW",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "응시 화면(?diag=1) 시험 — diagLoad·diagSave (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Gemini AI API Key",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 키는 서버 비밀 저장소만(A/lib/diag_ai.ts, D-10) — 화면에 키 칸 없음 · 시험: server diag_prompt_test(키 없음 까닭)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Group Bundle",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/bundle.ts:1 묶음 창 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:MASTERCONSOLE",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 온라인 진단 설정 탭(W/view.ts:4 학급 목록·학급 평균·AI 지시문) + 관리 › 로고 · 시험: e2e diag_admin"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Main Server Folder",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): 드라이브 메인 폴더 링크 — Storage bank-media 로 대체, 구글 저장 금지"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Master Access Code",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 마스터 코드 없앰 → 문제은행 관리 권한(Q-14) · 시험: e2e diag_bank · server bank_test (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:No Category Found",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/papers.ts:60 빈 목록 안내(원본 renderEmptyState L3274) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Q.",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "문항 번호(원본 L12120 등록기 'Q.' 머리) → W/bank/questions.ts 번호 칸 · exam/paper.ts 문항 번호 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:STUDENT LOGIN",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "응시 화면 입장 코드 — 일부러 다름: 학생이 학년·학급을 고르지 않고 선생님이 발급 때 정함(코드 + 이름 확인) (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:Student Login",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "응시 화면 입장 코드 — 일부러 다름: 선생님이 발급한 1회용 코드 + 이름 (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:YONSEI INTERNATIONAL ENGLISH",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 기관 이름은 코드에 두지 않음(공개 저장소 규칙) — 로고 그림 brandGet(W/exam/boot.ts:4) · 시험: e2e brand · server brand_test · migrate diag_banner_db_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:… — 학생 DB",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/attempts.ts:1 응시 기록(원본 L5184 '${시험지} — 학생 DB') · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:… 학생 성적표",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_sheet.ts:1 성적표 종이(원본 L9122 '${이름} 학생 성적표') · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:……",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "원본 L5470 시험지 창 제목(${title}) · L3269 빈 상태 제목 → W/bank/papers.ts 시험지 창·빈 안내 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:……` : ''}",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "원본 L14992 묶음 머리(번호 범위 + 제목) → W/exam/paper.ts:63 bundleRange · 시험: server diag_dates_test(range) · e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:⚙️ Class Average Config",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "온라인 진단 설정 › 학급 평균 탭 (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:⚙️ Common Settings",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "예정",
+   "note": "원본 미사용/죽은 코드(원장님 없앰 확인 대기, Q-15·55번): 원본 L4118~4124 는 obsolete_renderEditForm(L4080, 부르는 곳 없는 옛 함수) 안 — 쓰이지 않던 화면"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:✏️ Edit Mode",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts 문항 창(고치기) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:✏️ Edit Question (문항 수정)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts 문항 창 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:✏️ Student Score Input",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "평가·채점 › 수동 입력 (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:✨ Intelligence Engine",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 원본 L4809 = Gemini 키 칸 → 키는 서버 비밀 저장소, 지시문은 W/settings_prompts.ts:1 · 시험: e2e diag_prompts"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:⭐ 난이도별 분포",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats.ts:2 난이도 분포 도넛 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:답안 저장 완료",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/done.ts:1 잠금 화면(점수 없음) · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:시험 안내",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "응시 화면 본인 확인(이름·학년·시험지·시험 시간) (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:연세국제영어",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 기관 이름 코드에 없음 — 로고 그림(brandGet) · 시험: e2e brand · server brand_test · migrate diag_banner_db_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:제출이 완료되었습니다",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "응시 화면 잠금 화면 [다음 응시자] — 점수 없음 (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🌩️ Server Infrastructure",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): GAS·드라이브 설정 묶음 — 없앰(S-20)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🎓 …",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "원본 L10495 학년 머리 → W/stats_students.ts:64-67 학년마다 학급별 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🎨 Academy Branding",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "web/src/areas/admin/settings.ts:20,67 brandSave(성적표 배너 자리 0036 포함) · report_sheet.ts 배너 · 시험: e2e brand · server brand_test · migrate diag_banner_db_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🎯 배점별 분포",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats.ts:2 배점별 막대 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🏫 Class Management",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "온라인 진단 설정 › 학급 목록 탭 — diagClasses/diagClassesSave (8-A)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🏫 학급별 통계",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats_students.ts:79 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:👥 학생수 비율",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats_students.ts:82 학생 수 비율 도넛 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📂 Exam Paper Management",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "온라인 진단 › 시험지 관리 — bankPapers (8-A)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📈 Statistics",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "평가·채점 › 통계 (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📊 Individual Reports",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "평가·채점 › 성적표 보기 창(앞·뒤 학생·인쇄·PDF) (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📊 영역별 점수 비교",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_sheet.ts:47 영역별 점수 비교 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📊 전체 통계",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats_students.ts:76 전체 통계 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📊 총점 비교",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_sheet.ts:47 총점 비교 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📊 학급별 평균 점수",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats_students.ts:4 학급별 평균 점수 가로 막대 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📋 Question List",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/questions.ts:1 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📋 문항별 점수 입력",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "수동 입력 › 문항별(문제은행 보기 권한이 있을 때) (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📚 영역별 분포",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats.ts:101 영역별 분포 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📝 Question List",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/questions.ts:1 · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📝 Quiz Builder",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts · bank/paste.ts · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📝 기타사항",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적표 보기 창 아래 기타사항 코멘트 — diagCommentSave (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:📝 유형별 분포",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats.ts:2 유형 분포 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🔐 Security & Identity",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 보안 화면 없앰 → W-HUB 권한(Q-14) (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🕸 영역별 균형도",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_sheet.ts:62 radar · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🤖 AI GRADING",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "채점 관리 › 채점 창 — diagGradeGet·diagGradeSave·diagGradeAi (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "화면:🤖 종합분석 코멘트",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적표 › 종합 코멘트(고쳐 쓰기·AI) — diagCommentSave·diagCommentAi (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:BACKUP_FOLDER",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 시험지 지우기 = 표시만(A/bank/papers.ts:3 bankPaperDelete·Restore, D-08) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:BULK_DELETE_STUDENTS",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "A/diag/attempts.ts:64 diagAttemptDelete items(되살리기 가능, D-07) · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:CALL_GEMINI",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "서버 lib/diag_ai.ts(채점·코멘트, 키는 서버만) (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:COPY_EXAM",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "시험지 관리 › 시험지 창 [복사본 만들기] — bankPaperCopy (8-A)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:CREATE_FOLDER",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): 폴더 없음 — 시험지 만들기는 bankPaperSave"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:DELETE_STUDENT",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "diagAttemptDelete(표시만, 되살리기 가능) (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:GET_CLASS_AVG",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "diagClassAvg (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:GET_CONFIG",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 설정 시트 대신 표·동작으로 나눔(bankPapers·diagClasses·bankConfigGet·brandGet) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:GET_FULL_DB",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "bankQuestions(관리) · diagLoad(응시, 정답 제외) — A/diag/exam.ts · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:GET_QUESTIONS",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "예정",
+   "note": "원본 미사용/죽은 코드(원장님 없앰 확인 대기, Q-15·55번): 원본 R-15 화면에서 부르지 않음(55번 6절 '만들지 않음')"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:GET_STUDENT_LIST",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "diagAttempts (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:GET_STUDENT_REPORT",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "diagReport (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:LIST_FOLDERS",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "예정",
+   "note": "원본 미사용/죽은 코드(원장님 없앰 확인 대기, Q-15·55번): 원본 R-22 화면에서 부르지 않음(복구용)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:LOGO_SAVE",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "A/brand/actions.ts:5 brandSave(로고·배너) · 시험: e2e brand · server brand_test · migrate diag_banner_db_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:PDF_TO_TEXT",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "예정",
+   "note": "원본 미사용/죽은 코드(원장님 없앰 확인 대기, Q-15·55번): 원본 R-24 화면에서 부르지 않음(Q-15 권장 '만들지 않음', 원장님 확정 기록은 미확인)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:RENAME_DB_FILES",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): 폴더·DB 파일 이름 없음 — 시험지 이름은 한 곳(bankPaperSave)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:RENAME_FOLDER",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): 폴더 없음 — 이름 고치기는 bankPaperSave"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:RESET_DB",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/papers.ts:147 시험지 비우기(bankPaperClear) · bank/trash.ts 학생 기록 비우기(bankRecordsClear), 되살리기 가능(D-07) · 시험: server diag_papers_test · diag_locks_test · e2e diag_papers"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:SAVE_AI_COMMENT",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "diagCommentSave·diagCommentAi (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:SAVE_CLASS_AVG",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "diagClassAvgSave (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:SAVE_CONFIG",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 설정 전체 쓰기 없음 — 항목마다 저장 동작"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:SAVE_FULL_TEST_DATA",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "diagSubmit(1단계 자동 채점 즉시) (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:SAVE_STUDENT_CLASS",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "diagAttemptSave(응시 기록 창) (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:STUDENT_SAVE",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "diagSubmit·diagManualSave (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:UPDATE_CONFIG_KEYS",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 코드·키 변경 없앰(Q-14, 키는 비밀 저장소) (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:UPDATE_QUESTION",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "문항 관리 › 문항 창 — bankQuestionSave (8-A)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "기능:VERIFY_CODE",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "diagEnter — 1회용 입장 코드(지문만 저장, 5회 틀리면 폐기) (8-B)"
   },
   {
    "site": "2028 영재학교반",
@@ -6444,21 +7592,21 @@
    "site": "2028 영재학교반",
    "feature": "동작:열 너비 끌어 조절(저장), 경계 더블클릭으로 균등 맞춤",
    "to": "실전특강",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 원장님 결정 '넣지 않음'(문서 45 docs/인수인계/45_원장님결정.md, 2026-11-24). 공용 화면이라 사람마다 너비가 달라지면 혼란. 칸 너비는 내용에 맞게 고정, 긴 진도 칸은 늘어나는 입력칸"
   },
   {
    "site": "2028 영재학교반",
    "feature": "동작:우클릭 메뉴 — 위에 줄 삽입",
    "to": "실전특강",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 원장님 결정 '넣지 않음'(문서 45 docs/인수인계/45_원장님결정.md, 2026-11-24). 회차·주차는 날짜·번호 순 자동 정렬이라 '사이에 끼우기'가 없음. '+ 회차/주차 추가'로 대신"
   },
   {
    "site": "2028 영재학교반",
    "feature": "동작:우클릭 메뉴 — 아래에 줄 삽입",
    "to": "실전특강",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 원장님 결정 '넣지 않음'(문서 45 docs/인수인계/45_원장님결정.md, 2026-11-24). 회차·주차는 날짜·번호 순 자동 정렬이라 '사이에 끼우기'가 없음. '+ 회차/주차 추가'로 대신"
   },
   {
@@ -6477,21 +7625,21 @@
    "site": "2028 영재학교반",
    "feature": "동작:서식 막대 — 굵게·기울임·밑줄",
    "to": "실전특강",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 원장님 결정 '넣지 않음'(문서 45 docs/인수인계/45_원장님결정.md, 2026-11-24). '★ 중요 표시'로 대신. 자유 서식은 자료가 들쭉날쭉해지고 보안 규칙(no-innerhtml)과 충돌"
   },
   {
    "site": "2028 영재학교반",
    "feature": "동작:서식 막대 — 글자색(빨강·노랑·파랑·초록·기본)",
    "to": "실전특강",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 원장님 결정 '넣지 않음'(문서 45 docs/인수인계/45_원장님결정.md, 2026-11-24). '★ 중요 표시'로 대신. 자유 서식은 자료가 들쭉날쭉해지고 보안 규칙(no-innerhtml)과 충돌"
   },
   {
    "site": "2028 영재학교반",
    "feature": "동작:서식 막대 — 왼쪽·가운데·오른쪽 정렬",
    "to": "실전특강",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 원장님 결정 '넣지 않음'(문서 45 docs/인수인계/45_원장님결정.md, 2026-11-24). '★ 중요 표시'로 대신. 자유 서식은 자료가 들쭉날쭉해지고 보안 규칙(no-innerhtml)과 충돌"
   },
   {
@@ -6606,14 +7754,14 @@
    "site": "2028 영재학교반",
    "feature": "링크:구글 채팅 열기(새 탭, 확인)",
    "to": "실전특강",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 원장님 결정 '넣지 않음'(문서 45 docs/인수인계/45_원장님결정.md, 2026-11-24). 운영 원칙: 구글은 로그인에만(INV-09). 브라우저 즐겨찾기로 충분"
   },
   {
    "site": "2028 영재학교반",
    "feature": "링크:구글 드라이브 자료 공유 열기(새 탭, 확인)",
    "to": "실전특강",
-   "status": "완료",
+   "status": "없앰",
    "note": "만들지 않음 — 원장님 결정 '넣지 않음'(문서 45 docs/인수인계/45_원장님결정.md, 2026-11-24). 운영 원칙: 구글은 로그인에만(INV-09). 브라우저 즐겨찾기로 충분"
   },
   {
@@ -6639,289 +7787,337 @@
    "site": "연세 온라인 진단",
    "feature": "동작:응시 — 시험 안내 → 시작, 제한 시간 타이머",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "본인 확인 → [시험 시작], 남은 시간은 서버 시각 기준(제한 없음이면 자동 제출 안 함) (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:응시 — 문항 이동 표(번호 격자·진행률)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "응시 화면 번호 단추·푼 문항 수 (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:응시 — 객관식 선택·주관식 입력 답 저장",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "답을 바꿀 때마다 서버 저장 — diagSave (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:응시 — 진행 중 시험 이어서 하기(새로 고침·재접속 시 임시 저장 복원)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "새로 고침은 세션 열쇠로 이어 봄, 다른 PC 는 [이어하기 코드] — diagSessionResume (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:응시 — 창 닫기·뒤로 가기 경고",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/exam.ts:51 beforeunload(제출 뒤 해제 :242) · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:응시 — 묶음 지문 듣기 재생(미리 불러오기)·오디오 테스트",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/exam.ts:41 preload · :211 받아 둔 소리 · exam/client.ts:47 diagAudioPlay(서버가 횟수) · exam.ts:94 소리 확인 · 시험: e2e diag_exam · server diag_exam_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:응시 — 지문/문항 나눠 보기(분할 화면)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/exam/paper.ts:3 왼쪽 지문/오른쪽 문항 · exam/layout.ts:1 · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:응시 — 제출 후 답안 TXT 내려받기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: W/exam/paper.ts:104-105 제출이 실패할 때만 [답 파일 내려받기](answers.ts, 정답·점수 없음). 원본은 성공 때도 조용히 내려받음(L7599) — D-02 · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:학생 로그인 — 학년·학급 선택, 이름 입력, 학생 번호 자동 생성",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 학생이 고르지 않음 — 선생님이 코드 발급 때 학년·학급 지정(W/sessions.ts:5), 번호는 uuid(D-09) · 시험: e2e diag_admin"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:분류(카테고리) 만들기·이름 바꾸기·복사·삭제",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "시험지 관리: 만들기·이름 고치기·복사·삭제(되살리기·비우기 더함) — bankPaperSave/Copy/Delete/Restore/Clear (8-A)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:문항 등록 — 텍스트 붙여넣기 → 문항·보기·정답 자동 분해(파서)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/parse.ts:1 · bank/paste.ts:1 · 시험: server diag_parse_test · e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:문항 유형 전환(객관형·주관형·묶음형)과 세부 유형",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/qedit.ts:1 유형 · bank/words.ts:1 세부영역 목록(bankConfig) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:보기 입력·정답 지정·정답 여러 개",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "문항 창 보기 줄(정답 켜기 여러 개 · + 1개 보기 · 번호 1 2 3/A B C) (8-A)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:문항 이미지·듣기 파일 올리기, 미리보기, 지우기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "문항·묶음 창 파일 칸(비공개 저장소 bank-media, 미리보기·빼기) — bankMediaUploadUrl/Add/Url (8-A)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:드라이브 공유 링크 → 직접 링크 변환",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "없앰",
+   "note": "구조 전환(GAS·드라이브→Supabase/Storage, 55번 S-20·R-18~20): 링크 붙여넣기 대신 파일 직접 올리기(bank/media.ts). 옛 드라이브 주소는 옮기기 도구가 해석(tools/migrate/diag_sheet_bank.ts driveId) · 시험: migrate diag_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:묶음 연결 — 지문과 문항 묶기·끊기, 묶음 색 구분",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/bank/bundle.ts:1-2 묶기·풀기 · bank/questions.ts:43 묶음 색(B-27) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:문항 끌어서 순서 바꾸기, 번호 자동 다시 매기기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "문항 관리 순서 칸 ↑·↓(끌기 대신), 번호·묶음 연결 번호는 서버가 다시 매김 — bankQuestionMove/Delete (8-A)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:기호 넣기 팔레트(끌어서 위치 이동)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "web/src/shared/ui/rich_edit.ts:12,118-119 기호 고르기(끌어 옮기는 떠 있는 칸 대신 펼침 목록 — 작은 차이) · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:서식 막대(글자 서식), 붙여넣기 서식 정리",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "web/src/shared/ui/rich_edit.ts:113-117 굵게·기울임·밑줄·서식 빼기 막대, :4 붙여넣기 정리 · 시험: e2e diag_papers · server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:수정 중 변경 표시, 저장 안 하고 나가기 경고",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "web/src/shared/ui/dialog.ts:2,18 창 안 고친 칸이 있으면 닫기·옮기기 때 묻기 · ui.ts:21 새로 고침 때 묻기 · qedit.ts:99 savingLeave · 시험: e2e diag_papers · server diag_papers_test · PR #291 수동 입력(manual.ts)·학급 평균(settings_avg.ts)·학급 목록(settings_classes.ts)·시험지 고르기(view.ts askLeaveFor) guardLeave 보완 완료"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:문항 점수(배점) 모드 전환 — 점수 있으면 경고",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:161 '입력 꼴 바꾸기' 물음(원본 toggleQScoreMode L6535 은 성적 입력 화면) · 시험: e2e diag_records"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:AI 문항 분석(난이도·유형 등) 제안",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "A/bank/ai.ts:2 q_analyze · W/bank/qai.ts:36 · 시험: server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:AI 정답 제안",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "A/bank/ai.ts:2 q_choices·q_model · 시험: server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:AI 지문 다듬기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "A/bank/ai.ts:2 q_refine · 시험: server diag_papers_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:시험지 복사 생성",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "시험지 관리 › 시험지 창 [복사본 만들기] — bankPaperCopy (8-A)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적 입력 — 영역별 점수 / 문항별 점수 방식 전환",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "수동 입력 [문항별]·[영역별] (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적 입력 — 아코디언 영역 펼치기, 만점 초과 막기, 합계 자동 계산",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:66 max=만점(서버도 거절) · :72 합계. 아코디언은 없고 영역 5칸을 한 번에 보임(작은 차이) · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적 입력 — 입력값 지우기, 저장값 불러오기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:168 초기화 · :8 [고치기] 때 저장값 · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:주관식 AI 채점 → 검토 후 확정(채점완료/미채점 탭)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "제출 즉시 AI 채점 → 채점 관리에서 고치고 [확정] (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:점수 기반 학급 추천(학급 평균 기준, 미달반 제외) — 등록 학급 중 설정 Total > 0 학급 기준(없으면 학생 기록 학급 평균), 성적표 최저학급도 같음",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/classpick.ts:10 recommendClass(shared/core/diag_calc) · 66번 Total 규칙 · 시험: server diag_calc_test · e2e diag_records"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:등록 학급 수동 변경 경고·확정 동기화",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/manual.ts:153 · report_below.ts:51 diagAttemptSave(추천과 다르면 묻기) · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:학년 바꾸면 학급 목록 갱신",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/classpick.ts:1-2 · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적표 — 학년·연도·분류 선택",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report.ts:37 연도·학년·최근 1개월, 시험지 = 위 칸 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적표 — 평균 표시 방식 선택(전체/학급), 학급 평균 편차 재계산",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_below.ts:60 · report_sheet.ts:4 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적표 — 레이더(영역 균형)·막대(영역·총점) 그래프",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_sheet.ts:47,62 · charts.ts:43 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적표 — 영역별·종합 AI 코멘트 생성·다시 생성·직접 수정·취소",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report_below.ts:108 diagCommentAi · 칸마다 [저장]·[AI 로 다시 만들기] · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적표 — AI 코멘트·학급 정보 자동 저장",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 보기만 해도 자동 생성·저장하던 길 없앰 — 선생님이 누를 때만(D-13, Q-12). 학급은 [등록 학급 저장] W/report_below.ts:51 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:성적표 — 인쇄(가로/세로)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/report.ts:85-95 printPapers(가로·세로·PDF) · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:문항 통계 — 정답률·분포(난이도·배점·영역·유형), 문항 상세 전체 펼치기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats.ts:2-4 · 문항 상세 펼치기 = report_below.ts:2 문항별 정답표 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:학생 통계 — 연도·분류 선택, 학급별 그래프",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/stats_students.ts:2-4,71 · 시험: e2e diag_report · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:학급 평균 설정 — 학년별 학급 추가·삭제, 실제 평균 불러오기, 저장·되돌리기, Total 직접 입력(영역 수정 시 영역 합으로 다시 채움, 저장 = 칸 값)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/settings_avg.ts:2,89,95 · settings_classes.ts:38(학급 더하기·빼기) · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:학생 DB — 필터·검색·정렬, 전체 선택·선택 삭제",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/attempts.ts:3-4,67-70,91 (원본 applyStudentDBFilters L5258 도 연도·학년·정렬만, 이름 검색 없음) · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:학생 DB — 학생 기록 삭제",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "응시 기록 창 [삭제](되살리기 가능) — diagAttemptDelete (8-B)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:관리자 코드 확인·변경, 마스터 코드",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 코드 없앰 → 권한(Q-14) · 시험: e2e diag_admin (2026-12-05 원장님 권한 구분 확정)"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:학원 브랜딩(로고·이름) 적용",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "web/src/areas/admin/settings.ts:20,67 · W/exam/boot.ts:4 · 시험: e2e brand · server brand_test · migrate diag_banner_db_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:설정 클라우드 저장·불러오기",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "일부러 다름: 설정 시트 대신 DB 표(bankConfigGet/Save · diagClasses · diagClassAvg) · 시험: e2e diag_bank · server bank_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:점수 순 정렬(설정 표)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "W/settings_avg.ts:79 머리글 눌러 정렬 · 시험: e2e diag_records · server diag_grade_test"
   },
   {
    "site": "연세 온라인 진단",
    "feature": "동작:알림(toast)·불러오는 중 표시",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
-   "status": "예정"
+   "status": "완료",
+   "note": "web/src/shared/ui/ui.ts:45 toast · W/common.ts:28 '불러오는 중…' · 시험: e2e net_state 등 공용"
   },
   {
    "site": "2027 과학고",
@@ -6990,8 +8186,8 @@
    "site": "2027 과학고",
    "feature": "자소서 편집창 글자수 표시를 색칠 첨삭 층 위로(긴급 수정) (2026-11-25 추가)",
    "to": "입시 › 과학고",
-   "status": "완료",
-   "note": "W-HUB 는 칠한 층이 쓰는 칸 위에 없어 해당 없음 — 6-9"
+   "status": "없앰",
+   "note": "없앰 — W-HUB 는 칠한 층이 쓰는 칸 위에 없어 해당 없음 — 6-9"
   },
   {
    "site": "외고국제고",
@@ -7067,8 +8263,8 @@
    "site": "외고국제고",
    "feature": "자소서 편집창 글자수 표시를 색칠 첨삭 층 위로(긴급 수정) (2026-11-25 추가)",
    "to": "연세국제 › 입시 › 외고·국제고",
-   "status": "완료",
-   "note": "W-HUB 는 칠한 층이 쓰는 칸 위에 없어 해당 없음 — 6-9 공유"
+   "status": "없앰",
+   "note": "없앰 — W-HUB 는 칠한 층이 쓰는 칸 위에 없어 해당 없음 — 6-9 공유"
   },
   {
    "site": "2027 과학고",

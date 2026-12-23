@@ -69,6 +69,8 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q admin_test.ts)
 bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q merge_review_test.ts)
+bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q config_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q class_test.ts)
@@ -77,7 +79,21 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q class_screen_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && "${DENO[@]}" test -A -q weekly_test.ts weekly_eval_test.ts weekly_alerts_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q class_exam_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q class_review_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q class_moves_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q class_next_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q class_0044_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q class_week_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q class_plan_tt_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q weekly_test.ts weekly_eval_test.ts class_sheet_compare_test.ts weekly_alerts_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q weekly_report_test.ts weekly_admit_test.ts)
 bash tests/local/db_reset.sh
@@ -109,9 +125,15 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q homepage_push_lib_test.ts homepage_push_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && "${DENO[@]}" test -A -q admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts admission_work_test.ts admission_iqbasis_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q exam_ai_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && "${DENO[@]}" test -A -q admission_yonsei_test.ts admission_yonsei_ops_test.ts admission_yonsei_ai_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q exam_ai_more_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_exauto_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts admission_work_test.ts admission_iqbasis_test.ts admission_wide_test.ts admission_access_test.ts admission_stagecalc_test.ts admission_badinput_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q admission_yonsei_test.ts admission_yonsei_ops_test.ts admission_yonsei_ai_test.ts admission_mock_gifted_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q ai_fallback_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q daily_schema_test.ts daily_calc_test.ts)
 bash tests/local/db_reset.sh
@@ -124,6 +146,27 @@ bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q daily_resend_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q brand_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q diag_schema_test.ts diag_calc_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q bank_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q diag_exam_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q diag_grade_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q diag_prompt_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q diag_papers_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q diag_locks_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q scope_sweep_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q scope_ids_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q hwpx_engine_test.ts hwpx_ref_test.ts hwpx_source_test.ts hwpx_tidy_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q diag_exam_rules_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q rich_text_test.ts diag_parse_test.ts diag_dates_test.ts)
 echo "== 3-2. 옮겨 오기 시험"
 (cd tools/migrate && "${DENO[@]}" check run.ts record_compare.ts record_files_copy.ts sci_compare.ts ysie_compare.ts ysie_prompts.ts && "${DENO[@]}" lint -q)
 bash tests/local/db_reset.sh
@@ -146,6 +189,17 @@ bash tests/local/db_reset.sh
 (cd tests/migrate && "${DENO[@]}" test -A -q ysie_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/migrate && "${DENO[@]}" test -A -q ysie_prompts_test.ts)
+(cd tools/migrate && "${DENO[@]}" check diag.ts diag_media_cli.ts record_files_copy.ts)
+bash tests/local/db_reset.sh
+(cd tests/migrate && "${DENO[@]}" test -A -q diag_test.ts diag_db_test.ts)
+# 옛 진단 미디어 올리기(가짜 저장소 · DB 없음)
+(cd tests/migrate && "${DENO[@]}" test -A -q diag_media_test.ts)
+# 옛 진단 미디어 올리기 끝까지(가짜 저장소 + 시험 DB: 짝 표시 · diag.ts 넣기 · 되돌리기)
+bash tests/local/db_reset.sh
+(cd tests/migrate && "${DENO[@]}" test -A -q diag_media_db_test.ts)
+# 성적표 배너(core.brand_assets banner 자리 0036 — 화면에서 올린 배너는 덮지 않음)
+bash tests/local/db_reset.sh
+(cd tests/migrate && "${DENO[@]}" test -A -q diag_banner_db_test.ts)
 echo "== 4. 화면 시험"
 # 지난 실행이 남긴 서버가 있으면 옛 코드로 시험하게 되므로 멈춘다.
 if curl -s -o /dev/null -m 2 localhost:$API_PORT/api; then echo "$API_PORT 포트에 이미 서버가 켜져 있습니다(지난 시험이 남긴 것일 수 있음). 끄고 다시 실행하세요." >&2; exit 1; fi

@@ -86,27 +86,30 @@ export function statsMain(app: App): TemplateResult {
       : html`<div class="card"><div class="empty">${noRecord(app)}</div></div>`}`; // 기록이 없으면 그림 칸마다 같은 글을 되풀이하지 않고 한 번만
 }
 
-/** 기출 시험 목록: 공용 table.t, 범위는 조건 줄(A.listScope). 줄을 누르면 그 시험의 문항 입력으로 */
+/** 기출 시험 목록: 공용 table.t, 범위는 조건 줄(A.listScope). 시험 칸 글을 누르면 문항이 있는 시험은 문항 리포트로, 없으면 문항 입력으로.
+ *  문항 입력은 줄 끝 [문항 입력] 단추로 따로(찾기 시험 A14 · B04 — 정리본을 보려고 누른 줄이 입력 화면을 열었음) */
 const LST: TableState = { sort: "updated_at", desc: true };
-const LIST_COLS: Col<PaperItem>[] = [
+/** 줄 누르기는 학생 목록에만(총괄 결정 msg_cf40a2eaba08 1) — 시험 칸 글 링크가 그 시험을 연다 */
+export type OpenTo = "report" | "input";
+const listCols = (open: (p: PaperItem, to: OpenTo) => void): Col<PaperItem>[] => [
   { key: "school", label: "학교", left: true, value: (p) => p.school },
   { key: "grade", label: "학년", value: (p) => p.grade, cell: (p) => `${p.grade}학년` },
-  { key: "exam", label: "시험", value: (p) => `${p.semester}학기 ${p.period}` },
+  { key: "exam", label: "시험", value: (p) => `${p.semester}학기 ${p.period}`, cell: (p) => html`<button class="lnk" title=${p.n ? "이 시험의 문항 리포트(정리본)" : "문항이 아직 없어 문항 입력으로"} @click=${() => open(p, p.n ? "report" : "input")}>${p.semester}학기 ${p.period}</button>` },
   { key: "n", label: "문항", value: (p) => p.n, num: true },
   { key: "comment", label: "총평", value: (p) => (p.has_comment ? "있음" : "-") },
   { key: "author", label: "작성자", value: (p) => p.author },
   { key: "updated_at", label: "마지막 저장", value: (p) => p.updated_at, cell: (p) => html`${nw(ymd(p.updated_at))}${p.by_name ? ` (${p.by_name})` : ""}` },
+  { key: "go", label: "문항 입력", value: () => "", act: true, cell: (p) => html`<button class="btn sm" aria-label=${`${p.school} ${p.grade}학년 ${p.semester}학기 ${p.period} 문항 입력`} @click=${() => open(p, "input")}>문항 입력</button>` },
 ];
 
-export function listMain(app: App, open: (p: PaperItem) => void): TemplateResult {
+export function listMain(app: App, open: (p: PaperItem, to: OpenTo) => void): TemplateResult {
   const all = A.list;
   // 실패하면 '불러오는 중'으로 남지 않고 까닭과 [다시 시도](화면_기준 4-10)
   if (!all && A.err) return failHere(A.err, () => { A.err = ""; void loadList(app, true); app.redraw(); });
   if (!all) return html`<div class="loading">불러오는 중…</div>`;
   const scope = A.school ? A.listScope : "all";
   const rows = all.filter((p) => scope === "all" || (p.school_id === A.school && (scope === "school_all" || p.grade === A.grade)));
-  return html`<div class="card"><div class="cb flush">${table(rows, LIST_COLS, LST, {
-    onRow: open,
+  return html`<div class="card"><div class="cb flush">${table(rows, listCols(open), LST, {
     redraw: () => app.redraw(),
     empty: noRecord(app),
   })}</div></div>`;

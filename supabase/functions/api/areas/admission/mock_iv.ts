@@ -1,4 +1,8 @@
-// 입시 › 외고·국제고(작업공간 B) 모의면접 일정 — 입력 권한 이상 전용(학생 링크 없음). 7단계 PR 7-A-2(문서 58, 54번 E-16~E-18).
+// 입시 › 모의면접 일정 — 입력 권한 이상 전용(학생 링크 없음). 7단계 PR 7-A-2(문서 58, 54번 E-16~E-18) · 항목 170 3단계(작업공간 A 열기).
+//   작업공간 B(외고·국제고) = 지금까지 그대로(구분 '' 하나). 작업공간 A(영재학교·과학고) = 탭 구분 kind: 'gifted' 영재학교 · '' 과학고(0041, 항목 170 짜임 문서 3·4절).
+//     A 의 탭 학생 = 그 학년도 입시 등록 학생 중 영재학교 탭은 영재학교 지원(profiles.gifted_school), 과학고 탭은 과학고 지원학교(targets)가 있는 학생,
+//     둘 다 없는 학생은 두 탭 모두에 학교 미정(undecided, 총괄 결정). 실제 면접일 대조 학교 = 탭의 학교.
+//     차수 자동·확인 필요는 같은 구분의 날짜 칸끼리만 센다(영재학교 1차 뒤 과학고 칸이 2차가 되지 않게).
 //   원본(옛 외고 저장소 mock_iv.js): 날짜(구분·시작·끝·칸 길이·휴식 칸·면접관) → 칸(시각 × 면접관 = 학생 한 명, 1차/2차) · 학교별 실제 면접일 글자.
 //   계산(칸 시각 slotTimes · 확인 필요 computeWarnings · 차수 autoRound)은 lib/admission_foreign.ts 한 곳(원본 대조 차이 0 — 7-A-1).
 //   규칙:
@@ -17,9 +21,19 @@ import { defineAction } from "../../lib/registry.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
-import { admStudent, AREA, centerIds, onlyForeignAdm } from "../../lib/admission_scope.ts";
+import { admStudent, AREA, centerIds, isForeign, trackOfWs } from "../../lib/admission_scope.ts";
+import { liveStudents } from "../../lib/student_live.ts";
 import { autoRound, computeWarnings, type MockDay, type MockSlot, slotTimes, toMin } from "../../lib/admission_foreign.ts";
 
+type Kind = "" | "gifted";
+/** 탭 구분: 빈 값·'sci' = 과학고(작업공간 B 는 이것 하나), 'gifted' = 영재학교(작업공간 A 만) */
+function kindIn(ws: string, v: unknown): Kind {
+  const k = v == null || v === "" || v === "sci" ? "" : String(v);
+  if (k !== "" && k !== "gifted") fail("구분은 영재학교(gifted) 또는 과학고(sci)입니다.");
+  if (k === "gifted" && isForeign(ws)) fail("외고·국제고 입시에는 영재학교 구분이 없습니다.");
+  return k as Kind;
+}
+const TRACK_KO = { sci: "영재학교·과학고", foreign: "외고·국제고" } as const;
 const TIME_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const CONFLICT = "그사이 다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.";
 const yearIn = (v: unknown): number => {
@@ -57,7 +71,7 @@ function dayIn(b: Record<string, unknown>): DayIn {
 }
 /** 날짜 한 줄. lock: update = 날짜 고치기·지우기, share = 칸 넣기(날짜 고치기와 차례로 — 칸 확인 뒤 날짜가 바뀌는 일을 막음, 검수 M-2) */
 async function dayOf(tx: Tx, ws: string, id: unknown, lock: "" | "update" | "share" = "") {
-  const [d] = await tx`select id::int as id, school_year, to_char(day_date, 'YYYY-MM-DD') as day_date, category, start_time, end_time, slot_minutes, breaks, interviewers, ver
+  const [d] = await tx`select id::int as id, school_year, kind, to_char(day_date, 'YYYY-MM-DD') as day_date, category, start_time, end_time, slot_minutes, breaks, interviewers, ver
     from admission.mock_interview_days where id = ${idIn(id, "날짜")} and workspace_id = ${ws} ${lock === "update" ? tx`for update` : lock === "share" ? tx`for share` : tx``}`;
   if (!d) fail("없는 날짜입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
   return d;
@@ -78,33 +92,54 @@ export default [
     // 한 학년도 일정 전체: 날짜·칸(학생 이름·숨김)·학교별 실제 면접일·고를 수 있는 학생·확인 필요 목록과 노란 칸
     name: "admMockGet", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }) => {
-      onlyForeignAdm(ws);
+      const track = trackOfWs(ws), kind = kindIn(ws, b.kind);
       const year = yearIn(b.school_year), ids = centerIds(access!);
-      const days = await tx`select id::int as id, school_year, to_char(day_date, 'YYYY-MM-DD') as day_date, category, start_time, end_time, slot_minutes, breaks, interviewers, ver
-        from admission.mock_interview_days where workspace_id = ${ws} and school_year = ${year} order by day_date, start_time, id`;
+      const days = await tx`select id::int as id, school_year, kind, to_char(day_date, 'YYYY-MM-DD') as day_date, category, start_time, end_time, slot_minutes, breaks, interviewers, ver
+        from admission.mock_interview_days where workspace_id = ${ws} and school_year = ${year} and kind = ${kind} order by day_date, start_time, id`;
       const slots = await tx`select x.id::int as id, x.day_id::int as day_id, x.slot_time, x.interviewer, x.student_id::text as student_id, x.round, x.ver
         from admission.mock_interview_slots x join admission.mock_interview_days d on d.id = x.day_id
-        where x.workspace_id = ${ws} and d.school_year = ${year} order by x.day_id, x.slot_time, x.interviewer`;
-      // 학생: 그 학년도 외고 등록 학생(끝낸 등록·보관 학생 = 숨김, E-18) + 칸에 든 학생. 맡은 센터 밖 학생은 이름을 보내지 않는다
+        where x.workspace_id = ${ws} and d.school_year = ${year} and d.kind = ${kind} order by x.day_id, x.slot_time, x.interviewer`;
+      // 학생: 그 학년도 입시 등록 학생(끝낸 등록·보관 학생 = 숨김, E-18) + 이 구분 칸에 든 학생. 맡은 센터 밖 학생은 이름을 보내지 않는다
+      //   작업공간 A 는 탭의 학교를 지원한 학생 + 학교 미정 학생(영재학교·과학고 둘 다 없음)만
       //   칸에 든 학생은 등록 학년도를 바꿨어도 넣는다(숨김으로) — '(알 수 없는 학생)'으로 보이지 않게(검수 L-1)
       const stu = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id,
           (s.status <> 'active' or not coalesce(bool_or(t.status = 'active'), false)) as hidden,
           coalesce((select x.school_name from admission.targets x join people.student_tracks tt on tt.id = x.track_id
-            where tt.student_id = s.id and tt.track = 'foreign' order by (tt.school_year = ${year}) desc, tt.id desc, x.sort, x.id limit 1), '') as target_school
-        from people.students s left join people.student_tracks t on t.student_id = s.id and t.track = 'foreign' and t.school_year = ${year}
+            where tt.student_id = s.id and tt.track = ${track} order by (tt.school_year = ${year}) desc, tt.id desc, x.sort, x.id limit 1), '') as target_school,
+          coalesce((select p.gifted_school from admission.profiles p join people.student_tracks tt on tt.id = p.track_id
+            where tt.student_id = s.id and tt.track = ${track} and p.gifted_school <> '' order by (tt.school_year = ${year}) desc, tt.id desc limit 1), '') as gifted_school,
+          bool_or(t.id is not null) as reg
+        from people.students s left join people.student_tracks t on t.student_id = s.id and t.track = ${track} and t.school_year = ${year}
         where s.workspace_id = ${ws} and (t.id is not null or s.id in (select x.student_id from admission.mock_interview_slots x
-          join admission.mock_interview_days d on d.id = x.day_id where x.workspace_id = ${ws} and d.school_year = ${year}))
+          join admission.mock_interview_days d on d.id = x.day_id where x.workspace_id = ${ws} and d.school_year = ${year} and d.kind = ${kind}))
         group by s.id order by s.name, s.name_no`;
+      const inSlot = new Set(slots.map((x) => x.student_id as string));
+      // 작업공간 B 는 지금처럼 모두. A 는 탭 학교 지원 학생 + 학교 미정(두 탭 모두) + 이 구분 칸에 든 학생. 탭 학교 = 실제 면접일 대조 학교
+      const pick = (s: Record<string, unknown>): Record<string, unknown> => isForeign(ws) ? { ...s, undecided: false }
+        : { ...s, target_school: kind === "gifted" ? s.gifted_school : s.target_school, undecided: !s.gifted_school && !s.target_school };
+      const stuIn = stu.map(pick).filter((s) => isForeign(ws) || inSlot.has(s.id as string) || (s.reg && (s.undecided || s.target_school)));
       const see = (c: number | null) => ids === null || (c !== null && ids.includes(c));
-      const students = stu.map((s) => see(s.center_id) ? { id: s.id, name: s.name, name_no: s.name_no, hidden: s.hidden, target_school: s.target_school } : { id: s.id, name: "", name_no: 0, hidden: s.hidden, target_school: "", other_center: true });
+      const students = stuIn.map((s) => see(s.center_id as number | null)
+        ? { id: s.id, name: s.name, name_no: s.name_no, hidden: s.hidden, target_school: s.target_school, ...(isForeign(ws) ? {} : { undecided: s.undecided }) }
+        : { id: s.id, name: "", name_no: 0, hidden: s.hidden, target_school: "", other_center: true });
       const by = new Map(students.map((s) => [s.id as string, s]));
-      const schools = await tx`select school_name, actual_date, ver from admission.mock_interview_schools where workspace_id = ${ws} and school_year = ${year} order by school_name`;
-      const actual = new Map(schools.map((r) => [r.school_name as string, r.actual_date as string]));
+      const all = await tx`select school_name, actual_date, ver from admission.mock_interview_schools where workspace_id = ${ws} and school_year = ${year} order by school_name`;
+      const actual = new Map(all.map((r) => [r.school_name as string, r.actual_date as string]));
+      // 작업공간 A 실제 면접일 표는 탭의 학교만(총괄 msg_dae8b0cd3cc4 (마)): 학교 구분은 이미 있는 자료로 — 영재학교 = 입시 정보의 영재학교(profiles.gifted_school),
+      //   과학고 = 지원학교(targets). 다른 탭 학교로만 알려진 줄을 뺀다(어느 쪽에도 없는 이름은 두 탭 모두 — 저장한 날짜가 사라져 보이지 않게)
+      const schools = isForeign(ws) ? all : await (async () => {
+        const kn = await tx`select distinct p.gifted_school as n, true as g from admission.profiles p join people.student_tracks t on t.id = p.track_id join people.students s on s.id = t.student_id
+            where s.workspace_id = ${ws} and t.track = ${track} and p.gifted_school <> ''
+          union select distinct x.school_name, false from admission.targets x join people.student_tracks t on t.id = x.track_id join people.students s on s.id = t.student_id
+            where s.workspace_id = ${ws} and t.track = ${track}`;
+        const mine = new Set(kn.filter((r) => r.g === (kind === "gifted")).map((r) => r.n as string)), other = new Set(kn.filter((r) => r.g !== (kind === "gifted")).map((r) => r.n as string));
+        return all.filter((r) => mine.has(r.school_name as string) || !other.has(r.school_name as string));
+      })();
       const w = computeWarnings(days as unknown as MockDay[], slots as unknown as MockSlot[],
-        (id) => { const s = by.get(id); return s && s.name ? { name: s.hidden ? `${s.name} (숨김)` : s.name, target_school: s.target_school } : null; }, (sc) => actual.get(sc) ?? "");
+        (id) => { const s = by.get(id); return s && s.name ? { name: s.hidden ? `${s.name} (숨김)` : String(s.name), target_school: String(s.target_school) } : null; }, (sc) => actual.get(sc) ?? "");
       const targets = [...new Set(students.map((s) => s.target_school).filter(Boolean))].sort();
       return {
-        ok: true, school_year: year,
+        ok: true, school_year: year, kind,
         days: days.map((d) => ({ ...d, times: slotTimes(d as never) })), slots, students, schools, school_names: targets,
         warnings: w.list, warn_cells: Object.keys(w.cells).map(Number),
       };
@@ -115,7 +150,7 @@ export default [
     // 날짜 만들기(id 없음)·고치기(id + ver). 고칠 때 학생이 든 칸이 사라지면 거절
     name: "admMockDaySave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b }) => {
-      onlyForeignAdm(ws);
+      trackOfWs(ws);
       const v = dayIn(b);
       if (b.id == null || b.id === "") {
         // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 날짜가 있으면 또 만들지 않고 그 날짜를 알려 준다
@@ -125,16 +160,17 @@ export default [
           if (o) return { ok: true, id: o.id, ver: o.ver, again: true };
           // 그사이 지워졌으면 404 로 막지 않고 새로 만든다 — keep 이 열쇠를 새 번호로 덮는다(#168 확인 검수 N5)
         }
-        const [r] = await tx`insert into admission.mock_interview_days (workspace_id, school_year, day_date, category, start_time, end_time, slot_minutes, breaks, interviewers, created_by, updated_by)
-          values (${ws}, ${v.school_year}, ${v.day_date}, ${v.category}, ${v.start_time}, ${v.end_time}, ${v.slot_minutes}, ${v.breaks}, ${v.interviewers}, ${me.email}, ${me.email})
+        const [r] = await tx`insert into admission.mock_interview_days (workspace_id, school_year, kind, day_date, category, start_time, end_time, slot_minutes, breaks, interviewers, created_by, updated_by)
+          values (${ws}, ${v.school_year}, ${kindIn(ws, b.kind)}, ${v.day_date}, ${v.category}, ${v.start_time}, ${v.end_time}, ${v.slot_minutes}, ${v.breaks}, ${v.interviewers}, ${me.email}, ${me.email})
           returning id::int as id, ver`;
         await rs.keep(r.id as number);
-        await log(tx, me.email, "모의면접 날짜 만들기", { id: r.id, school_year: v.school_year, day_date: v.day_date }, ws, AREA);
+        await log(tx, me.email, "모의면접 날짜 만들기", { id: r.id, school_year: v.school_year, kind: kindIn(ws, b.kind), day_date: v.day_date }, ws, AREA);
         return { ok: true, id: r.id, ver: r.ver };
       }
       const d = await dayOf(tx, ws, b.id, "update");
       sameVer(d.ver, b.ver);
       if (d.school_year !== v.school_year) fail("날짜의 입시 학년도는 바꿀 수 없습니다. 새 날짜를 만드세요.");
+      if ("kind" in b && kindIn(ws, b.kind) !== d.kind) fail("날짜의 구분(영재학교·과학고)은 바꿀 수 없습니다. 새 날짜를 만드세요.");
       const times = new Set(slotTimes(v)), brk = new Set(v.breaks), who = new Set(v.interviewers);
       const used = await tx`select slot_time, interviewer from admission.mock_interview_slots where day_id = ${d.id} for update`;
       const lost = used.filter((x) => !times.has(x.slot_time) || brk.has(x.slot_time) || !who.has(x.interviewer));
@@ -151,7 +187,7 @@ export default [
     // 날짜 지우기(ver 확인). 그 날짜의 칸도 함께 지워짐(원본과 같음) — 지운 칸 수를 돌려줌
     name: "admMockDayDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      onlyForeignAdm(ws);
+      trackOfWs(ws);
       const d = await dayOf(tx, ws, b.id, "update");
       sameVer(d.ver, b.ver);
       const other = await otherCenterSlots(tx, access!, { day: d.id });
@@ -167,7 +203,7 @@ export default [
     // 칸에 학생 넣기·바꾸기·빼기(student_id 빈 값). 칸이 이미 있으면 slot_id·ver 를 보내야 한다(화면이 본 칸과 다르면 409)
     name: "admMockSlotSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      onlyForeignAdm(ws);
+      const track = trackOfWs(ws);
       const d = await dayOf(tx, ws, b.day_id, "share");
       const time = str(b.slot_time, 5), who = str(b.interviewer, 40);
       if (!slotTimes(d as never).includes(time) || (d.breaks as string[]).includes(time)) fail("이 날짜에 없는 칸이거나 휴식 칸입니다.");
@@ -186,14 +222,22 @@ export default [
         await log(tx, me.email, "모의면접 칸 비우기", { day_id: d.id, slot_id: cur.id }, ws, AREA);
         return { ok: true, removed: true };
       }
-      // 그 작업공간의 외고 입시 등록 학생인지(맡은 센터 안) — 다른 작업공간 학생 번호는 여기서 404(N-3 ②)
+      // 그 작업공간의 입시 등록 학생인지(맡은 센터 안) — 다른 작업공간 학생 번호는 여기서 404(N-3 ②)
       const s = await admStudent(tx, ws, access!, want);
-      const [reg] = await tx`select 1 from people.student_tracks where student_id = ${s.id} and track = 'foreign' and school_year = ${d.school_year}`;
-      if (!reg) fail(`이 학생은 ${d.school_year}학년도 외고·국제고 입시 학생이 아닙니다.`, 409, "not_registered");
+      await liveStudents(tx, ws, [s.id]); // 보관한 학생은 칸에 넣지 않음(PR 305 — 같은 학생 확인에서 보관)
+      const [reg] = await tx`select t.id,
+          exists (select 1 from admission.targets x join people.student_tracks tt on tt.id = x.track_id where tt.student_id = t.student_id and tt.track = ${track}) as sci,
+          exists (select 1 from admission.profiles p join people.student_tracks tt on tt.id = p.track_id where tt.student_id = t.student_id and tt.track = ${track} and p.gifted_school <> '') as gifted
+        from people.student_tracks t where t.student_id = ${s.id} and t.track = ${track} and t.school_year = ${d.school_year}`;
+      if (!reg) fail(`이 학생은 ${d.school_year}학년도 ${TRACK_KO[track]} 입시 학생이 아닙니다.`, 409, "not_registered");
+      // 작업공간 A: 탭의 학교를 지원했거나 학교 미정인 학생만(영재학교 날짜에 과학고만 지원한 학생을 넣지 않음)
+      if (!isForeign(ws) && (reg.sci || reg.gifted) && !(d.kind === "gifted" ? reg.gifted : reg.sci)) {
+        fail(`이 학생은 ${d.kind === "gifted" ? "영재학교" : "과학고"} 지원학교가 없습니다. ${d.kind === "gifted" ? "과학고" : "영재학교"} 탭의 날짜에 넣으세요.`, 409, "other_kind");
+      }
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-mock-stu|${ws}|${s.id}`}))`; // 같은 학생 차수 계산을 차례로
       const mine = await tx`select x.id::int as id, x.day_id::int as day_id, x.slot_time, x.student_id::text as student_id, x.round
         from admission.mock_interview_slots x join admission.mock_interview_days dd on dd.id = x.day_id
-        where x.student_id = ${s.id} and x.workspace_id = ${ws} and dd.school_year = ${d.school_year}`;
+        where x.student_id = ${s.id} and x.workspace_id = ${ws} and dd.school_year = ${d.school_year} and dd.kind = ${d.kind}`; // 같은 구분 칸끼리만 차수를 센다
       const round = autoRound(mine as unknown as MockSlot[], s.id, cur?.id ?? null);
       if (cur) {
         if (cur.student_id === s.id) return { ok: true, unchanged: true, id: cur.id, ver: cur.ver };
@@ -215,7 +259,7 @@ export default [
     // 학교별 실제 면접일 글자(E-16, 예: '10/18'). 빈 글자도 저장(지움). ver 로 동시 수정 막음(처음 = 0)
     name: "admMockSchoolSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b }) => {
-      onlyForeignAdm(ws);
+      trackOfWs(ws);
       const year = yearIn(b.school_year), school = str(b.school_name, 100).replace(/\s+/g, " ");
       if (!school || school.length > 60) fail("학교를 고르세요(60자까지).");
       const actual = str(b.actual_date, 100);

@@ -2,15 +2,27 @@
 // 액션은 areas/*/actions.ts 에서 defineAction 으로만 만든다(권한 선언 필수).
 import core from "./areas/core/actions.ts";
 import admin from "./areas/admin/actions.ts";
+import adminMerge from "./areas/admin/merge.ts";
 import students from "./areas/students/actions.ts";
 import classSetup from "./areas/class/setup.ts";
 import classTimetable from "./areas/class/timetable.ts";
 import classPlan from "./areas/class/plan.ts";
+import classPlanGrid from "./areas/class/plan_grid.ts";
+import classTtView from "./areas/class/tt_view.ts";
 import classRoster from "./areas/class/roster.ts";
+import classMoves from "./areas/class/moves.ts";
+import classBoard from "./areas/class/board.ts";
+import classNext from "./areas/class/next.ts";
+import classNotes from "./areas/class/board_notes.ts";
+import classSyllabus from "./areas/class/syllabus.ts";
+import classReportMore from "./areas/class/report_more.ts";
 import weekly from "./areas/weekly/actions.ts";
 import weeklyDash from "./areas/weekly/dashboard.ts";
 import weeklyFocus from "./areas/weekly/focus.ts";
 import weeklyReport from "./areas/weekly/report.ts";
+import weeklyExam from "./areas/weekly/exam.ts";
+import weeklyReview from "./areas/weekly/review.ts";
+import weeklyWeek from "./areas/weekly/week.ts";
 import mockExams from "./areas/mock/exams.ts";
 import mockScores from "./areas/mock/scores.ts";
 import mockReport from "./areas/mock/report.ts";
@@ -23,13 +35,16 @@ import analysis from "./areas/analysis/actions.ts";
 import admission from "./areas/admission/actions.ts";
 import daily from "./areas/daily/actions.ts";
 import brand from "./areas/brand/actions.ts";
+import bank from "./areas/bank/actions.ts";
+import diag from "./areas/diag/actions.ts";
+import diagExam from "./areas/diag/exam.ts";
 import { type Action, type Ctx, runAction } from "./lib/registry.ts";
 import { Fail } from "./lib/util.ts";
 import { config } from "./lib/config.ts";
 import { errLog } from "./lib/errlog.ts";
 
 const ACTIONS = new Map<string, Action>();
-for (const a of [...core, ...admin, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classRoster, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis, ...admission, ...daily, ...brand]) {
+for (const a of [...core, ...admin, ...adminMerge, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classPlanGrid, ...classTtView, ...classRoster, ...classMoves, ...classBoard, ...classNext, ...classNotes, ...classSyllabus, ...classReportMore, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...weeklyExam, ...weeklyReview, ...weeklyWeek, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis, ...admission, ...daily, ...brand, ...bank, ...diag, ...diagExam]) {
   if (ACTIONS.has(a.name)) throw new Error(`액션 이름 중복: ${a.name}`);
   ACTIONS.set(a.name, a);
 }
@@ -76,7 +91,7 @@ export async function handle(req: Request): Promise<Response> {
   try {
     return out(200, await runAction(a, body, ctx));
   } catch (e) {
-    if (e instanceof Fail) return out(e.status, { ok: false, error: e.message, code: e.code });
+    if (e instanceof Fail) return out(e.status, { ...e.extra, ok: false, error: e.message, code: e.code });
     errLog(String(body.action), e); // 오류 종류·번호·표/제약/칸 이름·위치 줄만(DB 오류 글에 든 칸 값이 로그에 남지 않게, lib/errlog.ts)
     return out(500, { ok: false, error: "서버 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요.", code: "server" });
   }

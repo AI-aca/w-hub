@@ -124,7 +124,7 @@ test("학생 관리 권한 + 입시 열람: 창에 입시 칸 대신 안내 · �
   await card(page).getByRole("button", { name: "입시 등록" }).click();
   const dlg = page.getByRole("dialog", { name: "입시 등록" });
   await expect(dlg.getByRole("group", { name: "입시 정보" })).toHaveCount(0);
-  await expect(dlg).toContainText("입시 입력 권한이 있는 선생님이");
+  await expect(dlg).toContainText("입시 입력 권한");
   await dlg.getByLabel("외고·국제고 입시 학년도").selectOption(AY);
   await dlg.getByRole("button", { name: "입시 등록" }).click();
   await expect(dlg).toHaveCount(0, { timeout: 15_000 });
@@ -136,7 +136,7 @@ test("학생 입력 권한만: 카드는 보이되 [입시 등록] 단추 대신
   await open(page, "freg-ed@test.kr", `/#/yonsei/students/${S.c}`, 390);
   await expect(card(page)).toContainText("외고·국제고 입시에 등록되지 않았습니다.");
   await expect(card(page).getByRole("button", { name: /입시 등록/ })).toHaveCount(0);
-  await expect(card(page)).toContainText("입시 등록·끝내기는 학생 관리 권한이 있는 분이 합니다.");
+  await expect(card(page)).toContainText("입시 등록·끝내기는 학생 관리 권한이 필요합니다.");
   const over = await card(page).evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(over, "카드 가로 넘침 없음").toBeLessThanOrEqual(1);
   await shot(page, "입력권한_카드_390");

@@ -1,15 +1,16 @@
 // 수업: 설정(관리 권한) — 과정·학기·과목(수학/과학, 이모지)·반(이름·약어·순서·담임 강사). 지우면 쓰인 곳이 있을 때 숨김. 강사는 관리 › 센터·학교·강사.
-// 반: 묶인 자료 건수(학생·시간표·진도·성적·조치)를 목록과 지우기 확인 창에 보여 주고, ▲▼ 로 순서를 바꾼다.
+// 네 카드(과정·학기·과목·반)는 같은 꼴의 표 — 줄 끝 [고치기]로 고치는 창. 반은 묶인 자료 건수(학생·시간표·진도·성적·조치)를 쓰임 칸과 지우기 확인 창에 보여 주고, 올리기 · 내리기 칸의 [위로] · [아래로]로 순서를 바꾼다.
 // 이미 있는 항목을 고치면 바뀐 칸만 칸 저장(setupCell + from) — 그사이 다른 분이 같은 칸을 바꿨으면 충돌 창. 만들기·삭제는 그대로 classSetup.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { go, href, parseRoute, replaceHash } from "../../shared/core/route";
-import { ask, dt, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
-import type { App } from "../../shell/app";
+import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { classes, type Klass, loadMeta, type Meta, S, setMeta, staffName, subjects, terms } from "./state";
+import { classes, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
+import { letterTextsCard } from "./syllabus";
 import { innerTabs } from "./inner";
 import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from "./log";
 
@@ -45,7 +46,7 @@ const FIELDS: Record<Kind, string[]> = {
   course: ["name", "sort", "active"], term: ["name", "starts_on", "ends_on", "sort"],
   subject: ["name", "category", "emoji", "sort", "active"], class: ["name", "short", "sort", "active", "homeroom_staff_id"],
 };
-const FIELD_KO: Record<string, string> = { name: "이름", short: "약어", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "담임 강사", category: "구분", emoji: "이모지", starts_on: "시작일", ends_on: "끝나는 날" };
+const FIELD_KO: Record<string, string> = { name: "이름", short: "약어", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "반 담임", category: "구분", emoji: "이모지", starts_on: "시작일", ends_on: "끝나는 날" };
 const ARR = { course: "courses", term: "terms", subject: "subjects", class: "classes" } as const;
 /** 창의 글 → 보낼 값(순서는 숫자, 보이기는 참·거짓, 날짜·담임은 비우면 null) */
 const norm = (k: string, v: unknown): unknown => k === "sort" ? (v === "" || v == null ? 0 : Number(v)) : k === "active" ? v !== false
@@ -55,7 +56,7 @@ const showSetup = (k: string, v: unknown): string => k === "active" ? (v === fal
 function patchMeta(kind: Kind, row: Record<string, unknown>): void {
   const list = S.meta?.[ARR[kind]] as unknown as Record<string, unknown>[] | undefined;
   const x = list?.find((y) => y.id === row.id);
-  if (x) Object.assign(x, row);
+  if (x) { Object.assign(x, row); metaDirty.n++; }
 }
 
 /** 있는 항목 고치기: 바뀐 칸만 차례로 setupCell. 충돌이면 창으로 묻고, 내 값이면 지금 값을 from 으로 다시 */
@@ -154,10 +155,11 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
       ${["수학", "과학", "기타"].map((c) => html`<option ?selected=${c === f.category}>${c}</option>`)}</select></label>${inp("emoji", "이모지(선택)")}` : nothing}
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date")}${inp("ends_on", "끝나는 날", "date")}` : nothing}
-    ${kind === "class" ? html`<label class="fld"><span>담임 강사</span><select aria-label="담임 강사" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; }}>
+    ${kind === "class" ? html`<label class="fld"><span>반 담임</span><select aria-label="반 담임" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; }}>
       <option value="">미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} ?selected=${s.id === f.homeroom_staff_id}>${s.name}</option>`)}</select></label>` : nothing}
     ${cur && kind !== "term" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.active !== false}
       @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>목록에 보이기</label>` : nothing}
+    ${kind === "class" ? html`<p class="note full">반 이름을 바꾸면 시간표·진도·성적·리포트에 바로 바뀌어 보입니다. 수강 중 학생이 있는 반은 먼저 학생을 옮겨야 숨길 수 있고, 시간표·성적이 묶인 반은 삭제하지 않고 숨깁니다.</p>` : nothing}
   </div></div><div class="df">
     ${cur && kind !== "course" ? html`<button class="btn bad" ?disabled=${st.busy} @click=${async () => {
       // 지우는 동안도 바쁨(닫거나 옮기면 '저장은 끝까지 됩니다' 물음 — 확인 창(ask)에 답하는 동안은 빼고)
@@ -170,12 +172,33 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy) });
 }
 
-const list = (app: App, kind: Kind, items: Record<string, unknown>[], sub: (x: Record<string, unknown>) => string) => html`
-  <div class="card"><div class="ch"><h3>${KO[kind]}</h3><span class="chip">${items.length}</span><div class="sp"></div>
-    ${kind !== "course" && !S.courseId ? nothing : html`<button class="btn sm" @click=${() => edit(app, kind, null)}>+ 추가</button>`}</div>
-    <div class="cb" style="padding:4px 8px">${items.length ? items.map((x) => html`<a class="item" @click=${() => edit(app, kind, x)}>
-      ${String(x.name)}${x.active === false ? html`<span class="chip">숨김</span>` : nothing}<small>${dt(sub(x))}</small></a>`)
-      : html`<div class="note" style="padding:8px">${kind === "term" && S.courseId ? "이 과정에 아직 학기가 없습니다. [+ 추가]로 첫 학기를 넣으세요." : kind !== "course" && !S.courseId ? "없습니다." : `아직 없습니다. [+ 추가]로 넣으세요.`}</div>`}</div></div>`;
+/** 과정·학기·과목·반 네 카드는 같은 꼴: 머리(이름 · 수 · [+ 추가]) + 표(줄 끝 [고치기]). 줄 전체를 누르게 하지 않는다(누르는 것만 눌리는 꼴 — 총괄 12-21) */
+function setCard(app: App, kind: Kind, n: number, heads: string[], rows: TemplateResult[], empty: string, err: TemplateResult | typeof nothing = nothing): TemplateResult {
+  return html`<div class="card"><div class="ch"><h3>${KO[kind]}</h3><span class="chip">${n}</span><div class="sp"></div>
+    ${kind !== "course" && !S.courseId ? nothing : html`<button class="btn sm" @click=${() => edit(app, kind, null)}>+ 추가</button>`}</div>${err}
+    <div class="cb" style="padding:4px 8px">${rows.length ? html`<div class="tbox"><table class="t many" aria-label=${`${KO[kind]} 목록`}><thead><tr>${heads.map((h) => html`<th>${h}</th>`)}</tr></thead>
+      <tbody>${rows}</tbody></table></div>` : html`<div class="note" style="padding:8px">${empty}</div>`}</div></div>`;
+}
+const NW = "white-space:nowrap";
+/** 이름 칸(덧붙임 · 숨김) · 맨 끝 [고치기] 칸 */
+// 덧붙임은 알약 대신 작은 글(.note — 틀 글자 크기 --fs-s, <small> 12px 은 규격 밖: uiux 규격_글자)(알약 안쪽 여백이 이름 칸을 한쪽으로 치우쳐 보이게 함 — 머리와 같은 가운데 맞춤)
+//   칸은 한 줄(네 표 줄 높이 하나 — class_4a 시험). 1440 의 좁은 과정 카드에 들게 덧붙임은 짧게('· 지금' — 지금 과정은 제목 옆 · 왼쪽 과정 고르기에도 있음, uiux 표_카드밖)
+const nameTd = (x: Record<string, unknown>, more?: string) => html`<td style=${NW}><span class="kn nw" style="display:inline-block">${String(x.name)}</span>${more ? html` <span class="note nw">· ${more}</span>` : nothing}${x.active === false ? html` <span class="note nw">(숨김)</span>` : nothing}</td>`;
+const editTd = (app: App, kind: Kind, x: Record<string, unknown>) => html`<td class="act"><button class="btn sm" aria-label=${`${String(x.name)} 고치기`} @click=${() => edit(app, kind, x)}>고치기</button></td>`;
+const noneMsg = (kind: Kind) => kind === "term" && S.courseId ? "이 과정에 아직 학기가 없습니다. [+ 추가]로 첫 학기를 넣으세요." : kind !== "course" && !S.courseId ? "없습니다." : "아직 없습니다. [+ 추가]로 넣으세요.";
+
+function courseCard(app: App): TemplateResult {
+  const xs = S.meta!.courses as unknown as Record<string, unknown>[];
+  return setCard(app, "course", xs.length, ["과정", "고치기"], xs.map((x) => html`<tr>${nameTd(x, x.id === S.courseId ? "지금" : "")}${editTd(app, "course", x)}</tr>`), noneMsg("course"));
+}
+function termCard(app: App): TemplateResult {
+  const xs = terms() as unknown as Record<string, unknown>[];
+  return setCard(app, "term", xs.length, ["학기", "기간", "고치기"], xs.map((x) => html`<tr>${nameTd(x)}<td style=${NW}>${[x.starts_on, x.ends_on].filter(Boolean).join(" ~ ") || "-"}</td>${editTd(app, "term", x)}</tr>`), noneMsg("term"));
+}
+function subjectCard(app: App): TemplateResult {
+  const xs = subjects() as unknown as Record<string, unknown>[];
+  return setCard(app, "subject", xs.length, ["과목", "구분", "고치기"], xs.map((x) => html`<tr>${nameTd(x)}<td style=${NW}>${[x.category, x.emoji].filter(Boolean).join(" ")}</td>${editTd(app, "subject", x)}</tr>`), noneMsg("subject"));
+}
 
 async function move(app: App, id: number, d: -1 | 1): Promise<void> {
   const ids = classes(true).map((c) => c.id), i = ids.indexOf(id), j = i + d;
@@ -184,20 +207,18 @@ async function move(app: App, id: number, d: -1 | 1): Promise<void> {
   try { setMeta(await saveOnce(app, "setup", () => api<Meta>("classOrder", { course_id: S.courseId, ids }))); app.redraw(); } catch (e) { toast(errMsg(e), "bad"); }
 }
 
-/** 반 목록: 이름(약어) · 묶인 자료 · 담임, ▲▼ 순서 바꾸기 */
+/** 반 표: 반 · 짧은 이름 · 쓰임(학생·시간표·진도·성적 수 한 줄) · 담임 · 고치기 · 올리기 · 내리기 — 칸마다 한 줄(줄 높이 같게, 총괄 12-21) */
+const usageLine = (u: Usage | undefined) => !u ? "-" : [`학생 ${u.students}`, u.left ? `그만둔 ${u.left}` : "", `시간표 ${u.slots + u.sessions}`, `진도 ${u.curriculum}`, `성적 ${u.records}`, u.followups ? `조치 ${u.followups}` : ""].filter(Boolean).join(" · ");
 function classList(app: App): TemplateResult {
   const ks = classes(true);
   const hr = (k: Klass) => S.meta?.staff.find((s) => s.id === k.homeroom_staff_id)?.name;
-  return html`<div class="card"><div class="ch"><h3>반</h3><span class="chip">${ks.filter((k) => k.active).length}</span><div class="sp"></div>
-    ${S.courseId ? html`<button class="btn sm" @click=${() => edit(app, "class", null)}>+ 추가</button>` : nothing}</div>
-    ${U.err ? html`<div class="cb">${failHere(`반마다 묶인 자료 수를 받지 못했습니다 — ${U.err}`, () => { U.course = 0; U.err = ""; app.redraw(); })}</div>` : nothing}
-    <div class="cb" style="padding:4px 8px">${ks.length ? ks.map((k, i) => html`<div style="display:flex;align-items:center;gap:4px">
-      <a class="item" style="flex:1;min-width:0;flex-wrap:wrap;row-gap:2px" @click=${() => edit(app, "class", k as unknown as Record<string, unknown>)}><span class="kn" style="display:inline-block;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis">${k.name}</span>${k.short ? html` <span class="chip">${k.short}</span>` : nothing}
-        ${k.active ? nothing : html`<span class="chip">숨김</span>`}<small>${[usageText(usageOf(k.id)), hr(k) ? `담임 ${hr(k)}` : ""].filter(Boolean).join(" · ")}</small></a>
-      <button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>▲</button>
-      <button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>▼</button></div>`)
-      : html`<div class="note" style="padding:8px">${S.courseId ? "아직 반이 없습니다. [+ 추가]로 넣으세요." : "없습니다."}</div>`}
-      <div class="note" style="padding:6px 2px">반 이름을 바꾸면 시간표·진도·성적·리포트에 바로 바뀌어 보입니다. 수강 중 학생이 있는 반은 먼저 학생을 옮겨야 숨길 수 있고, 시간표·성적이 묶인 반은 삭제하지 않고 숨깁니다.</div></div></div>`;
+  const err = U.err ? html`<div class="cb">${failHere(`반마다 묶인 자료 수를 받지 못했습니다 — ${U.err}`, () => { U.course = 0; U.err = ""; app.redraw(); })}</div>` : nothing;
+  return setCard(app, "class", ks.filter((k) => k.active).length, ["반", "짧은 이름", "쓰임", "반 담임", "고치기", "올리기", "내리기"], ks.map((k, i) => {
+    const x = k as unknown as Record<string, unknown>;
+    return html`<tr>${nameTd(x)}<td style=${NW}>${k.short || "-"}</td><td style=${NW}>${usageLine(usageOf(k.id))}</td><td style=${NW}>${hr(k) ?? "-"}</td>${editTd(app, "class", x)}
+      <td class="act"><button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>위로</button></td>
+      <td class="act"><button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>아래로</button></td></tr>`;
+  }), S.courseId ? "아직 반이 없습니다. [+ 추가]로 넣으세요." : "없습니다.", err);
 }
 
 export function setupMain(app: App): TemplateResult {
@@ -205,19 +226,18 @@ export function setupMain(app: App): TemplateResult {
   if (S.courseId && U.course !== S.courseId) void loadUsage(app);
   const course = m.courses.find((c) => c.id === S.courseId);
   return html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "setup", chips: course ? html`<span class="chip">${course.name}</span>` : undefined,
-    save: saveView(app, "setup"), actions: classLogButton(app, "setup", () => loadMeta(app)) })}
+    save: saveView(app, "setup", can(app, "class", "editor")), actions: classLogButton(app, "setup", () => loadMeta(app)) })}
   <div class="content">
-    <div class="kpis" style="grid-template-columns:repeat(2,minmax(0,1fr))">
-      ${list(app, "course", m.courses as unknown as Record<string, unknown>[], (x) => (x.id === S.courseId ? "지금 보는 과정" : ""))}
-      ${list(app, "term", terms() as unknown as Record<string, unknown>[], (x) => [x.starts_on, x.ends_on].filter(Boolean).join(" ~ "))}
-      ${list(app, "subject", subjects() as unknown as Record<string, unknown>[], (x) => `${String(x.category)} ${String(x.emoji)}`)}
-      ${classList(app)}
-    </div>
+    <!-- 카드 사이 간격은 가로·세로 모두 --sp-3 하나(총괄 12-21). 과정·학기·과목은 넓으면 한 줄에 셋(학기는 기간 칸이 길어 기본 폭을 더 줌 — 1440 에서 학기 표가 카드 밖으로 48px 넘던 것), 좁으면 하나씩(공용 숫자 카드 묶음 .kpis 는 셋이면 좁은 화면에서 마지막을 두 칸으로 넓혀 이 화면의 한 칸 규칙과 겹침) · 반은 칸이 많아 아래 한 줄 전체 -->
+    <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-3)">
+    <div style="display:flex;flex-wrap:wrap;gap:var(--sp-3)">${[[courseCard(app), 280], [termCard(app), 400], [subjectCard(app), 280]].map(([c, w]) => html`<div style=${`flex:1 1 ${w}px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr)`}>${c}</div>`)}</div>
+    ${classList(app)}
     <div class="card"><div class="ch"><h3>강사</h3><span class="chip">${m.staff.filter((s) => s.active).length}</span><div class="sp"></div>
       ${app.me.user.is_owner ? html`<a class="btn sm" href=${href(app.ws, "admin", "org")}>관리에서 고치기</a>` : nothing}</div>
       <div class="cb">${m.staff.length ? m.staff.map((s) => html`<span class="chip" style="margin:0 6px 6px 0">${s.name}${s.subjects.length ? ` · ${s.subjects.join("·")}` : ""}${s.active ? "" : " (숨김)"}</span>`)
         : html`<div class="note">강사는 원장님이 관리 › 센터·학교·강사에서 넣습니다.</div>`}</div></div>
+    ${letterTextsCard(app)}
+    </div>
     ${S.termId ? nothing : html`<p class="note">과정과 학기를 만들면 시간표·진도 화면이 열립니다.</p>`}
-    ${S.termId ? html`<p class="note"><a href="#" @click=${(e: Event) => { e.preventDefault(); go(app.ws, "class", String(S.termId), "overview"); }}>수업 현황으로</a></p>` : nothing}
   </div>`;
 }

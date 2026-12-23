@@ -1,5 +1,5 @@
 // 기출 분석 › 내신 설정(관리 권한만):
-//   과목(순서는 ↑·↓ naesinSubjectMove) · 학교 목록(보기) · 선택 목록(자동 저장 anaCodesSave + from) ·
+//   과목(순서는 [위로](올리기 칸) · [아래로](내리기 칸) naesinSubjectMove — 칸 하나에 단추 하나, 총괄 msg_8d4680aa2bfc) · 학교 목록(보기) · 선택 목록(자동 저장 anaCodesSave + from) ·
 //   학원 표시 이름(자동 저장 anaCenterSave + from) · 일괄 가져오기(실행 단추) · AI 키 상태.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -8,11 +8,14 @@ import { CODE_KINDS, type CodeKind, KIND_LABEL } from "../../shared/core/paper_c
 import { card } from "../../shared/ui/card";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
+import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, nw, openChoice, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { importBox } from "./import";
+import { promptsCard } from "./ai_prompts";
+import { aiSubjectsCard, unitNotesCard } from "./ai_cfgview";
 
 const SG = {
   counts: null as null | { schools: Map<number, number>; subjects: Map<string, number> },
@@ -156,18 +159,18 @@ function subjectsCard(app: App): TemplateResult {
   const cnt = (n: string): number | null => SG.counts ? SG.counts.subjects.get(n) ?? 0 : null;
   const list = subjectsOf();
   return card("과목", html`${SG.countErr ? failHere(`기록 수를 세지 못했습니다: ${SG.countErr}`, () => { SG.countErr = ""; SG.stale = true; app.redraw(); }) : nothing}
-    <div class="tbox"><table class="t" aria-label="과목 목록"><thead><tr><th>과목명</th><th>입력 형식</th><th>순서</th><th>사용</th><th>기록</th><th>삭제</th></tr></thead>
+    <div class="tbox"><table class="t" aria-label="과목 목록"><thead><tr><th>과목명</th><th>입력 형식</th><th>올리기</th><th>내리기</th><th>사용</th><th>기록</th><th>삭제</th></tr></thead>
       <tbody>${list.map((s, i) => html`<tr><td><b>${s.name}</b></td><td>${nw(s.layout === "english" ? "출처·유형형" : "단원·난이도형")}</td>
-        <td class="act"><button class="btn sm" ?disabled=${SG.busy || i === 0} aria-label=${`${s.name} 위로`} title="위로" @click=${() => void moveSubject(app, list, i, "up")}>↑</button>
-          <button class="btn sm" ?disabled=${SG.busy || i === list.length - 1} aria-label=${`${s.name} 아래로`} title="아래로" @click=${() => void moveSubject(app, list, i, "down")}>↓</button></td>
+        <td class="act"><button class="btn sm" ?disabled=${SG.busy || i === 0} aria-label=${`${s.name} 위로`} @click=${() => void moveSubject(app, list, i, "up")}>위로</button></td>
+        <td class="act"><button class="btn sm" ?disabled=${SG.busy || i === list.length - 1} aria-label=${`${s.name} 아래로`} @click=${() => void moveSubject(app, list, i, "down")}>아래로</button></td>
         <td><label><input type="checkbox" .checked=${live(s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${s.active ? "사용" : "사용 안 함"}</label></td>
         <td class="note">${cnt(s.name) ?? (SG.countErr ? "?" : "…")}${cnt(s.name) === null ? "" : "건"}</td>
-        <td><button class="btn sm" ?disabled=${SG.busy || cnt(s.name) !== 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>✕</button></td></tr>`)}</tbody></table></div>
+        <td><button class="btn sm" ?disabled=${SG.busy || cnt(s.name) !== 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>삭제</button></td></tr>`)}</tbody></table></div>
     <div class="an-tools" style="margin-top:10px"><input class="sel" style="width:220px" placeholder="새 과목 이름(예: 국어)" aria-label="새 과목 이름" maxlength="20" .value=${live(SG.newName)} @input=${(e: Event) => { SG.newName = (e.target as HTMLInputElement).value; }}>
       <select class="sel" style="width:auto" aria-label="새 과목 입력 형식" @change=${(e: Event) => { SG.newLayout = (e.target as HTMLSelectElement).value; }}>
         <option value="basic" ?selected=${SG.newLayout === "basic"}>단원·난이도형</option><option value="english" ?selected=${SG.newLayout === "english"}>출처·유형형</option></select>
       <button class="btn" ?disabled=${SG.busy} @click=${() => void addSubject(app)}>+ 과목 추가</button>
-      <span class="note">이름·형식은 만든 뒤 바꿀 수 없습니다. 기록이 있는 과목은 삭제하지 못하고 사용만 끕니다.</span></div>`);
+      ${qtip("이름·형식은 만든 뒤 바꿀 수 없습니다. 기록이 있는 과목은 삭제하지 못하고 사용만 끕니다.")}</div>`);
 }
 
 function codesCard(app: App): TemplateResult {
@@ -184,11 +187,12 @@ function codesCard(app: App): TemplateResult {
       <label>학교급<select class="sel" @change=${(e: Event) => change({ cLevel: (e.target as HTMLSelectElement).value })}>${["중", "고"].map((l) => html`<option value=${l} ?selected=${l === SG.cLevel}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
       <label>종류<select class="sel" @change=${(e: Event) => change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} ?selected=${k === SG.cKind}>${KIND_LABEL[k]}</option>`)}</select></label>
     </div>
-    ${wide ? nothing : html`<div class="note" style="margin-bottom:8px">선택 목록은 모든 센터가 같이 씁니다. 바꾸려면 원장님이나 모든 센터를 맡은 관리 권한이 필요합니다(보기만).</div>`}
+    ${wide ? nothing : html`<p class="note" style="margin:0 0 var(--sp-2)">보기만 ${qtip("선택 목록은 모든 센터가 같이 씁니다. 모든 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다.")}</p>`}
     <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide || SG.busy} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--input-line);border-radius:8px" .value=${live(text)}
       @input=${(e: Event) => { SG.cText = (e.target as HTMLTextAreaElement).value; }}
       @change=${(e: Event) => void saveCodes(app, (e.target as HTMLTextAreaElement).value, curList)}></textarea>
-    ${SG.cKind === "unit" ? html`<div class="note" style="margin-top:6px">단원은 <b>[중2] 단원명 (22개정)</b> 형식으로 적습니다(칸을 벗어나면 자동 저장).</div>` : html`<div class="note" style="margin-top:6px">한 줄에 하나씩 적고 칸을 벗어나면 자동 저장됩니다.</div>`}`,
+    ${SG.cKind === "unit" ? html`<div class="note" style="margin-top:6px">단원은 <b>[중2] 단원명 (22개정)</b> 형식으로 적습니다(칸을 벗어나면 자동 저장).</div>` : html`<div class="note" style="margin-top:6px">한 줄에 하나씩 적고 칸을 벗어나면 자동 저장됩니다.</div>`}
+    ${SG.cKind === "variant" ? html`<div class="note" data-testid="variant-hint" style="margin-top:4px">문항 리포트의 변형 문항 비율은 <b>유</b>로 시작하는 값(예: 유 · 유(변형))만 변형으로 셉니다.</div>` : nothing}`,
     "모든 센터 공통 · 위에서부터 표시 순서 · 자동 저장");
 }
 
@@ -200,7 +204,7 @@ function centerCard(app: App): TemplateResult {
     <div class="an-tools" style="margin:0"><input class="sel" style="min-width:260px" maxlength="60" aria-label="학원 표시 이름" placeholder=${c?.name ?? ""} ?disabled=${SG.busy} .value=${live(v)}
       @input=${(e: Event) => { SG.center = (e.target as HTMLInputElement).value; }}
       @change=${(e: Event) => void saveCenterName(app, (e.target as HTMLInputElement).value, cur)}>
-      <span class="note">칸을 벗어나면 자동 저장됩니다. 문항 리포트·출제 통계 이미지 머리말에 씁니다. 비우면 센터 이름(${c?.name ?? ""}).</span></div>`);
+      ${qtip(`칸을 벗어나면 자동 저장됩니다. 문항 리포트·출제 통계 이미지 머리말에 씁니다. 비우면 센터 이름(${c?.name ?? ""}).`)}</div>`);
 }
 
 export function settingsMain(app: App): TemplateResult {
@@ -218,8 +222,11 @@ export function settingsMain(app: App): TemplateResult {
         <tbody>${scs.map((s) => html`<tr><td>${s.name}</td><td>${s.level === "중" ? "중학교" : "고등학교"}</td><td>${s.active ? "사용" : "사용 안 함"}</td><td class="note">${SG.counts ? `${SG.counts.schools.get(s.id) ?? 0}건` : SG.countErr ? "?" : "…"}</td></tr>`)}</tbody></table></div>`,
       app.me.user.is_owner ? "학교 추가·이름 바꾸기는 관리 › [센터·학교·강사]에서(학교는 성적·명부와 같이 씀)" : "학교 추가·이름 바꾸기는 원장님께 요청하세요(학교는 성적·명부와 같이 씀)")}
     ${codesCard(app)}
+    ${unitNotesCard(app)}
     ${importBox(app)}
     ${centerCard(app)}
-    ${card("존칭·오타 분석(AI)", html`<div>모든 센터 공통 · ${A.ai ? "✓ 키 설정됨" : "키 없음(검사 안 함 — 문항 입력은 그대로 됩니다)"}</div>
-      <div class="note">AI 키와 모델 이름은 원장님이 서버 설정에 직접 넣습니다(화면에는 키를 보이지 않음).</div>`)}</div>`;
+    ${promptsCard(app)}
+    ${aiSubjectsCard(app)}
+    ${card("존칭·오타 분석(AI)", html`<div>모든 센터 공통 · ${A.ai ? html`<span class="chip ok">키 설정됨</span>` : "키 없음(검사 안 함 — 문항 입력은 그대로 됩니다)"}</div>
+      <div class="note">AI 키와 모델 이름은 서버 설정에서 넣습니다(화면에는 키를 보이지 않음).</div>`)}</div>`;
 }

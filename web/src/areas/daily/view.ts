@@ -12,14 +12,14 @@ import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, condBar, head, screenNav, withHead } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
-import { dayCountCard, deletedCard, helpDialog, parsePaste, pasteDialog, openDailyPaper, pendingCard, reopenedMonthsNote, reopenedNote, saveCountImage } from "./cards";
+import { dayCountCard, deletedCard, parsePaste, pasteDialog, openDailyPaper, pendingCard, reopenedMonthsNote, reopenedNote, saveCountImage } from "./cards";
 import { monthTitle } from "./export";
 import { openLog } from "./log";
 import { monthMain } from "./month";
 import { chainWhy } from "./period";
 import { ensureRange, monday, nextDay, nextOpen, type Scr, shift, STEP_KO } from "./range";
 import { addEntryRow, addExpenseRow, entryGrid, expenseGrid } from "./rows";
-import { closeMonth, openMonth, queueSize, resetSaveView, saveView, unsavedHere } from "./save";
+import { closeMonth, onceBusy, openMonth, queueSize, resetSaveView, saveView, unsavedHere } from "./save";
 import { setupMain } from "./settings";
 import { resetSetup } from "./setup";
 import { addDays, D, isDay, loadDay, NAV, todayKst, waitingE, waitingX } from "./state";
@@ -91,7 +91,7 @@ async function goDay(app: App, day: string, scr: Scr, el?: HTMLInputElement): Pr
 }
 
 const NOT_YET: Record<Scr, string> = { day: "오늘보다 뒤 날에는 넣을 수 없습니다", week: "다음 주는 아직 오지 않았습니다", month: "다음 달은 아직 오지 않았습니다" };
-/** 조건 줄: ◀ 날짜(요일) ▶ 오늘 — 주별·월별은 옆에 보는 기간 */
+/** 조건 줄: [전날] 날짜(요일) [다음 날] [오늘] — 주별·월별은 [지난주]·[지난달] 꼴, 옆에 보는 기간. 단추는 글자(기호만 단추 금지 — 항목 117 짜임 글 22) */
 function cond(app: App, scr: Scr): TemplateResult {
   const day = D.day, today = D.data?.today ?? todayKst();
   const [pl, nl] = STEP_KO[scr];
@@ -100,10 +100,10 @@ function cond(app: App, scr: Scr): TemplateResult {
   const period = scr === "week" ? `${mdw(mon)} ~ ${mdw(addDays(mon, 6))}` : scr === "month" ? monthTitle(day) : "";
   // 날짜가 이 화면의 조건 전부 = 첫째 조건(lead): 좁은 화면에서도 접지 않는다(덧붙임 9-10)
   return condBar(app, { summary: "", lead: html`${cf(html`<span class="daily-date">
-    <button class="btn sm" aria-label=${pl} title=${pl} @click=${() => void goDay(app, shift(scr, day, -1), scr)}>◀</button>
+    <button class="btn sm" @click=${() => void goDay(app, shift(scr, day, -1), scr)}>${pl}</button>
     <input class="sel" type="date" aria-label="날짜" .value=${day} max=${today} @change=${(e: Event) => { const el = e.target as HTMLInputElement; void goDay(app, el.value, scr, el); }}>
     <span class="daily-wd" aria-hidden="true">(${ymd(day).slice(-2, -1)})</span>
-    <button class="btn sm" aria-label=${nl} title=${open ? nl : NOT_YET[scr]} ?disabled=${!open} @click=${() => void goDay(app, nextDay(scr, day, today), scr)}>▶</button>
+    <button class="btn sm" title=${open ? nothing : NOT_YET[scr]} ?disabled=${!open} @click=${() => void goDay(app, nextDay(scr, day, today), scr)}>${nl}</button>
     <button class="btn sm" ?disabled=${day === today} @click=${() => void goDay(app, today, scr)}>오늘</button>
     ${period ? html`<span class="daily-period" data-testid="daily-period">${scr === "week" ? "이 주" : "이 달"} ${period}</span>` : nothing}</span>`, "날짜")}` });
 }
@@ -130,11 +130,11 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
     title: "일별 보고", cond: c, save: saveView(app),
     chips: d?.closed ? html`<span class="chip warn" data-testid="daily-closed">마감된 달</span>` : undefined,
     primary: ed ? html`<button class="btn pri" @click=${() => addEntryRow(app)}>+ 그날 줄</button>` : undefined,
-    actions: html`${d?.closed && d.can.admin ? html`<button class="btn" @click=${() => void openMonth(app)}>마감 풀기</button>` : nothing}
+    actions: html`${d?.closed && d.can.admin ? html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void openMonth(app)}>마감 풀기</button>` : nothing}
       ${ed ? html`<button class="btn" @click=${() => pasteDialog(app)}>엑셀에서 붙여넣기</button>` : nothing}
       <button class="btn" ?disabled=${!d} @click=${() => void saveCountImage()}>이미지로 저장</button>
       <button class="btn" ?disabled=${!d} title="학생수 표를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => openDailyPaper(app, { title: "일별 보고", info: `${D.day} · 학생수`, id: "daily-count", base: `일별 보고_${D.day}` })}>보기·인쇄</button>
-      <button class="btn" @click=${helpDialog}>사용법 안내</button><button class="btn" @click=${() => openLog({ day: D.day })}>바뀐 내역</button>`,
+      <button class="btn" @click=${() => openLog({ day: D.day })}>바뀐 내역</button>`,
   });
   if (D.err && !d) return withHead(hd, html`<div class="content"><div class="card"><div class="empty" role="alert">${D.err}
     <div style="margin-top:10px"><button class="btn" @click=${() => void loadDay(app)}>다시 불러오기</button></div></div></div></div>`);

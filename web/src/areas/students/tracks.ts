@@ -1,11 +1,16 @@
 // 학생 탭 연도·구분(작업공간 A): 고르기·표시·영재학교·과학고 등록. 계산은 서버(lib/student_tracks.ts)가 하고 화면은 받은 값만 쓴다.
-//   기준: docs/인수인계/57_구분_기준.md 2·5절. 처음 열면 올해(고른 연도) 학생의 고른 구분, '구분 없음'·'전체'는 고를 때만(설계 60번).
+//   기준: docs/인수인계/57_구분_기준.md 2·5절. 처음 열면 고른 연도의 '전체'(구분 없는 학생도 보임 — 총괄 결정 12-23, 관리 걷기 2),
+//   한 번 고른 구분(전체·구분 없음 포함)은 기억한다. '구분 없음'은 구분 없는 학생만 거르는 고르기.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { qtip } from "../../shared/ui/qtip";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { menuRank } from "../../shared/core/menu";
 import { admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { ask, errMsg, nw, openDialog, personName, toast, ymd } from "../../shared/ui/ui";
+import { kstYear } from "../../shared/core/kst";
+import { copyLink } from "./tab_admission";
+import { stuDrop } from "../../shell/stuslot";
 
 //   영재학교·과학고 입시 등록은 그 등록 줄의 입시 관리 표시(0025 · 항목 116)로 두 구분으로 보인다 — 입시 관리(생기부 + 자소서·면접·합불·링크) · 생기부 분석만.
 //   이름은 입시 화면(admission/work.ts WORK_KO)과 같은 말. 한 학생이 내신·실전특강·생기부 분석만·입시 관리 가운데 어느 조합이든 가질 수 있다(입시 둘은 해마다 하나).
@@ -24,7 +29,7 @@ export const SCI_KO = "영재학교·과학고 입시";
 /** 보관한 학생의 입시 등록 칸(#220 검수 5 — 서버도 보관한 학생의 새 등록·다시 관리는 받지 않음) */
 export const ARCHIVED_NOTE = "보관한 학생입니다. 보관을 풀면 입시에 등록할 수 있습니다.";
 /** [끝냄] 확인 창 글(#220 검수 4 — 두 작업공간 같음) */
-export const endAsk = (y: number): string => `입시 ${y}학년도 관리를 끝낼까요? 끝내면 입시 목록에서 빠집니다(지우지 않음 — 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봄). 관리 중인 다른 학년도가 없으면 이 학생의 학생 링크가 닫힙니다.`;
+export const endAsk = (y: number): string => `입시 ${y}학년도 관리를 끝낼까요? 끝내면 입시 목록에서 빠집니다(지우지 않음 — 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봄). 관리 중인 다른 학년도가 없으면 이 학생의 학생 링크가 닫힙니다.`;
 /** 끝낸 뒤 알림에 붙이는 닫은 학생 링크 수(0 이면 말하지 않음) */
 export const linksNote = (n: number | undefined): string => (n ? ` 학생 링크 ${n}개를 닫았습니다.` : "");
 const CLS: Record<Track, string> = { manage: "chip info", record: "chip info", special: "chip ok", naesin: "chip" };
@@ -41,16 +46,17 @@ export interface SciReg { id: number; school_year: number; status: "active" | "d
 export interface SpecialReg { name: string; class_name: string; status: "active" | "left"; now: boolean; years: number[] }
 export interface TrackDetail { list: Track[]; sci_regs: SciReg[]; special_courses: SpecialReg[]; naesin: boolean; years?: Record<string, Track[]> }
 
-// 고른 구분은 사람·작업공간마다 브라우저에 기억한다(네 구분만 — 예전에 기억한 '영재학교·과학고'(sci)는 버리고 처음 값으로. 저장이 안 되는 브라우저여도 화면은 정상).
+// 고른 구분은 사람·작업공간마다 브라우저에 기억한다(네 구분 · 전체 · 구분 없음 — 예전에 기억한 '영재학교·과학고'(sci)는 버리고 처음 값으로. 저장이 안 되는 브라우저여도 화면은 정상).
 const key = (email: string, ws: string) => `whub.students.track.${email}.${ws}`;
-export function savedPick(email: string, ws: string): Track | "" {
+const PICKS: string[] = [...TRACKS, "none", "all"];
+export function savedPick(email: string, ws: string): Pick | "" {
   try {
     const v = localStorage.getItem(key(email, ws)) ?? "";
-    return (TRACKS as string[]).includes(v) ? (v as Track) : "";
+    return PICKS.includes(v) ? (v as Pick) : "";
   } catch (_) { return ""; }
 }
 export function savePick(email: string, ws: string, p: Pick): void {
-  try { if ((TRACKS as string[]).includes(p)) localStorage.setItem(key(email, ws), p); } catch (_) { /* 저장 못 해도 화면은 그대로 */ }
+  try { if (PICKS.includes(p)) localStorage.setItem(key(email, ws), p); } catch (_) { /* 저장 못 해도 화면은 그대로 */ }
 }
 
 /** 고른 구분에 들어가는 줄인지(서버가 준 tracks 로만 판단) */
@@ -58,9 +64,6 @@ export function inPick(r: TrackRow, p: Pick): boolean {
   const t = r.tracks ?? [];
   return p === "all" ? true : p === "none" ? t.length === 0 : t.includes(p);
 }
-/** 처음 쓰는 사람: 학생이 있는 첫 구분(없으면 입시 관리) */
-export const firstPick = (counts: Record<Pick, number>): Track => TRACKS.find((t) => counts[t] > 0) ?? "manage";
-
 /** withArchived: '보관한 학생도 보기'를 켰으면 보관 학생도 센다(명단과 같게, 검수 L-4) */
 export function countPicks(rows: TrackRow[], withArchived = false): Record<Pick, number> {
   const c: Record<Pick, number> = { manage: 0, record: 0, special: 0, naesin: 0, none: 0, all: 0 };
@@ -78,11 +81,9 @@ export const pickLabel = (p: Pick): string => (p === "all" ? "전체" : p === "n
 
 export function pickSelect(p: Pick, counts: Record<Pick, number>, onPick: (p: Pick) => void): TemplateResult {
   return html`<select class="sel" aria-label="구분" title="구분" .value=${p} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value as Pick)}>
+      <option value="all" ?selected=${p === "all"}>전체 ${counts.all}</option>
       ${TRACKS_SHOWN.map((t) => html`<option value=${t} ?selected=${p === t}>${TRACK_KO[t]} ${counts[t]}</option>`)}
-      <optgroup label="찾을 때만">
-        <option value="none" ?selected=${p === "none"}>구분 없음 ${counts.none}</option>
-        <option value="all" ?selected=${p === "all"}>전체 ${counts.all}</option>
-      </optgroup>
+      <option value="none" ?selected=${p === "none"}>구분 없음 ${counts.none}</option>
     </select>`;
 }
 
@@ -132,6 +133,8 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
     try {
       await api("admProfileSave", { track_id: g.id, ver: g.profile_ver ?? 0, work_manage: on });
       toast(on ? `입시 ${g.school_year}학년도 입시 관리를 켰습니다.` : `입시 ${g.school_year}학년도를 '${TRACK_KO.record}'으로 바꿨습니다. 자료는 그대로 있습니다.`, "ok");
+      // 입시 화면 머리(admission/work.ts)와 같이: 관리 중인 다른 입시 관리 줄이 없으면 자소서·면접·지원·합격 목록에서 빠지므로 그 목록의 왼쪽 명단에서도 뺀다(셋째 찾기 시험 A27)
+      if (!on && !d.sci_regs.some((x) => x.id !== g.id && x.status === "active" && x.work_manage !== false)) stuDrop(o.studentId, ["essay", "interview", "apply"]);
       o.reload?.();
     } catch (e) { g.work_manage = was; toast(errMsg(e), "bad"); }
     o.setBusy(false);
@@ -176,9 +179,11 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
           <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;
     }, { size: "s", leave: (how) => (f.busy ? { msg: `입시 등록을 저장하는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 저장은 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null) });
   };
+  // 학생 링크 = 관리 중 등록 줄 중 가장 늦은 입시 학년도 줄(linkOff 와 같은 규칙) — 그 줄에만 [학생 링크 복사](셋째 찾기 시험 A36: 자소서·면접 화면에 가지 않아도 복사)
+  const linkYear = Math.max(...d.sci_regs.filter((r) => r.status === "active").map((r) => r.school_year));
   const sp = d.special_courses;
   const nsYears = Object.keys(years).filter((k) => years[k].includes("naesin")).map(Number).sort((a, b) => b - a);
-  return html`<div class="card stu-tracks" style="max-width:820px;margin-bottom:12px" aria-label="학생 구분"><div class="ch"><h3>구분</h3>
+  return html`<div class="card stu-card stu-tracks" aria-label="학생 구분"><div class="ch"><h3>구분</h3>
       <div class="sp"></div>${yearTrackChips(years, y)}</div>
     <div class="cb tbox" style="overflow:auto"><table class="t"><tbody>
       <tr><th class="l">${SCI_KO}</th><td data-wrap>
@@ -189,14 +194,15 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
                   aria-label=${`입시 ${g.school_year}학년도 입시 관리(자소서·면접·합불·학생 링크)`} .checked=${live(g.work_manage !== false)}
                   @change=${(e: Event) => void setWork(g, (e.target as HTMLInputElement).checked)}>${TRACK_KO.manage}</label>
                 ${g.work_manage === false ? html`<span class="chip info">${TRACK_KO.record}</span>` : nothing}
-                <span class="note">${g.work_manage === false ? "켜면 자소서·면접·지원·합격 목록에도 나옵니다." : "끄면 생기부 분석만 하고 자소서·면접·지원·합격 목록에서 빠집니다(자료는 지우지 않음)."}</span>`
+                ${g.work_manage !== false && g.school_year === linkYear ? html`<button class="btn sm" data-act="stu-link-copy" ?disabled=${o.busy} @click=${() => void copyLink(g.id)}>학생 링크 복사</button>` : nothing}
+                ${qtip(g.work_manage === false ? "켜면 자소서·면접·지원·합격 목록에도 나옵니다." : "끄면 생기부 분석만 하고 자소서·면접·지원·합격 목록에서 빠집니다(자료는 지우지 않음).")}`
               : html`<span class="chip info">${g.work_manage === false ? TRACK_KO.record : TRACK_KO.manage}</span>`}
             <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, o.me)}</span>
             ${o.admin && !(o.archived && g.status !== "active") ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => save(g.school_year, g.status === "active" ? "done" : "active", g.ver)}>
               ${g.status === "active" ? "끝냄" : "다시 관리"}</button>
-              <span class="note">${g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다."}</span>` : nothing}</div>`)
+              ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
           : html`<span class="note">영재학교·과학고 입시에 등록되지 않았습니다.</span>`}
-        ${o.admin ? nothing : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 있는 분이 합니다.</div>`}
+        ${o.admin ? nothing : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 필요합니다.</div>`}
         ${o.admin && o.archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>` : nothing}
         ${o.admin && !o.archived ? html`<div style="margin-top:6px"><button class="btn sm" ?disabled=${o.busy} @click=${addDialog}>${d.sci_regs.some((g) => g.status === "active") ? "다른 학년도 입시 등록" : "입시 등록"}</button></div>` : nothing}
       </td></tr>
@@ -216,7 +222,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
 
 /** 구분이 없는 작업공간(작업공간 B)의 학생 상세: 연도 한 줄만(검수 L-5) */
 export function yearsCard(years: Record<string, Track[]>): TemplateResult {
-  return html`<div class="card" style="max-width:820px;margin-bottom:12px" aria-label="학생 연도"><div class="cb">
+  return html`<div class="card stu-card" aria-label="학생 연도"><div class="cb">
     <b>연도</b> ${yearsLine(years)}</div></div>`;
 }
 
@@ -225,7 +231,7 @@ export function yearsCard(years: Record<string, Track[]>): TemplateResult {
 /** 연도 고르기 값: '2026' 같은 해 · 'all' 전체 · 'none' 연도 없음 */
 export type YearPick = string;
 /** 올해 = 한국 시간 1월 기준(57번 5절 4) */
-export const thisYear = (): string => new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date());
+export const thisYear = (): string => String(kstYear()); // 한국 연도(shared/core/kst)
 export const yearLabel = (y: YearPick): string => (y === "all" ? "전체 연도" : y === "none" ? "연도 없음" : `${y}년`);
 export const inYear = (r: TrackRow, y: YearPick): boolean => {
   const ks = Object.keys(r.years ?? {});
@@ -256,18 +262,8 @@ export function countYears(rows: TrackRow[], withArchived = false): { by: Record
   }
   return { by, none, all };
 }
-/**
- * 처음 고를 연도: 올해 학생이 있으면 올해. 없으면(해가 바뀐 직후 등) 자료가 있는 가장 최근 해 + 알림 한 줄.
- * 연도가 정해진 학생이 하나도 없으면 전체 + 알림.
- */
-export function firstYear(c: ReturnType<typeof countYears>): { year: YearPick; note: string } {
-  const now = thisYear();
-  if ((c.by[now] ?? 0) > 0 || !c.all) return { year: now, note: "" };
-  const ys = Object.keys(c.by).filter((y) => c.by[y] > 0).sort();
-  const last = ys.filter((y) => y <= now).at(-1) ?? ys.at(-1);
-  if (last) return { year: last, note: `${now}년 자료가 아직 없어 가장 최근 ${last}년 학생을 보여 드립니다.` };
-  return { year: "all", note: "연도가 정해진 학생이 없어 전체를 보여 드립니다." };
-}
+/** 처음 고를 연도 = 전체(총괄 결정 12-23 — 올해로 두면 연도 자료가 없는 학생이 가려져 안 보이는 쪽이 더 나쁨). 고르면 그 해만 */
+export const FIRST_YEAR: YearPick = "all";
 /** ready = 명단을 받았는가 — 받기 전에는 수 대신 '…', 받지 못했으면 '?'(0 으로 보이지 않게, #161 두 번째 확인 검수 낮음 6) */
 export function yearSelect(y: YearPick, c: ReturnType<typeof countYears>, onPick: (y: YearPick) => void, ready: boolean | "fail" = true): TemplateResult {
   const n = (v: number | undefined) => (ready === true ? v ?? 0 : ready === "fail" ? "?" : "…");

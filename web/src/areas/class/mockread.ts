@@ -1,6 +1,6 @@
 // 수업 화면(평가 대시보드 학생 상세·학생 리포트)에서 그 학생의 작업공간 A 모의고사 성적을 읽기만 한다(문서 61).
 // 점수는 모의고사 한 곳에서만 넣는다. 회차 연결 없이 학생·시험 기준으로 읽는다(서버 mockScoresOf, 성적·모의고사 열람 권한).
-// 숫자는 모의고사 종합성적과 같은 계산(석차·상위 % = 시험 전체 응시자). 실전특강 평가(EV)와는 다른 시험이라 출처를 제목에 적고 바로가기를 둔다.
+// 숫자는 모의고사 종합성적과 같은 계산(석차·상위 % = 시험 전체 응시자). 학기에 이은 회(평가 셈)만이 아니라 그 학생이 본 모의고사를 모두 보이므로 출처를 제목에 적고 바로가기를 둔다(실전특강 시험 = 모의고사, 총괄 결정 12-19).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { f1, fmax, fp } from "../../shared/core/mock_calc";
@@ -20,6 +20,7 @@ const FRESH_MS = 60_000; // 다른 분이 모의고사에서 넣은 점수가 1�
 async function load(app: App, key: string, sid: string): Promise<void> {
   const g: Got = { at: Date.now(), data: null, err: "" };
   C.set(key, g);
+  // 이 칸이 스스로 '불러오는 중' · 실패 한 줄을 보인다. 그리는 중에 시작한 읽기는 방금 누른 단추에 묶이지 않는다(net.ts '누름의 요청')
   try { g.data = await api<{ exams: Ex[]; rows: Row[] }>("mockScoresOf", { student_ids: [sid] }); }
   catch (e) { g.err = errMsg(e); }
   app.redraw();

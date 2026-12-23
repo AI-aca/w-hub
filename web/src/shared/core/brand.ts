@@ -1,10 +1,11 @@
-// 로고 자리(docs/화면_기준.md 4-9): 작업공간마다 top(위 띠) · doc(밝은 바탕 큰 로고 — 로그인·출력물 머리·사용 안내) · icon(브라우저 탭).
+// 로고 자리(docs/화면_기준.md 4-9): 작업공간마다 top(위 띠) · doc(밝은 바탕 큰 로고 — 로그인·출력물 머리·사용 안내) · icon(브라우저 탭)
+//   · banner(온라인 진단 성적표 인쇄 쪽마다 오른쪽 아래, 0036 — 없으면 아무것도 붙이지 않음, diag/report_sheet.ts).
 // 로고 파일은 저장소에 없다 — 서버(brandGet, 로그인 없이)가 DB 에서 준다. 없으면 글자 표시(W + W-HUB)가 기본이고 깨져 보이지 않는다.
 // 브라우저가 받은 것을 기억해(localStorage) 다음부터는 판(고친 때)만 견주고, 바뀐 자리만 다시 받는다.
 // 센터별 출력물 로고(0029): 열쇠 '작업공간/doc/센터번호'. 종이(진단 결과표·성적표·출력물 머리)는 paperLogo 한 함수로 고른다 — 센터 → 공통 → 없음(글자 상자).
 import { api } from "./api";
 
-export type Slot = "top" | "doc" | "icon";
+export type Slot = "top" | "doc" | "icon" | "banner";
 export interface Logo { v: string; mime: string; w: number; h: number; url: string }
 interface Item { ws: string; slot: Slot; center?: number; v: string; mime: string; w: number; h: number; b64?: string }
 

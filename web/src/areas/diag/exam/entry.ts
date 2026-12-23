@@ -1,0 +1,76 @@
+// 응시 화면 ① 입장: 입장 코드 + 이름 입력(5번 틀리면 막힘 안내) → 이름·학년·시험지 확인(듣기가 있으면 소리 확인 — 시험 시간·듣기 횟수와 상관없음). 그리기만 한다(서버 부르기·상태 바꾸기는 exam.ts).
+//   틀린 까닭(코드가 틀렸는지 이름이 틀렸는지)은 알리지 않는다 — 대입하는 사람에게 힌트가 되지 않게(서버도 같은 답).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { type EnterResult, type Examinee, MAX_TRIES } from "./types";
+
+export interface EntryState {
+  step: "code" | "confirm";
+  code: string; name: string; busy: boolean;
+  /** 마지막 입장 결과(틀림·막힘 등 안내용). 없으면 null */ last: EnterResult | null;
+  /** 서버·연결 오류 글 */ err: string;
+  examinee: Examinee | null;
+  /** 소리 확인(듣기 있는 시험지만): 아직 · 나는 중 · 들려줌 / 학생이 들렸다고 표시함 / 낼 수 없을 때 글 */ sound: "" | "playing" | "played"; heard: boolean; soundErr: string;
+}
+export interface EntryActions {
+  input: (v: string) => void;
+  name: (v: string) => void;
+  enter: () => void;
+  /** 확인에서 '아니요' — 코드 입력으로 */ back: () => void;
+  start: () => void;
+  /** 소리 확인 들려주기 · 들렸음 표시 */ sound: () => void; heard: (v: boolean) => void;
+}
+export const entryInit = (): EntryState => ({ step: "code", code: "", name: "", busy: false, last: null, err: "", examinee: null, sound: "", heard: false, soundErr: "" });
+
+/** 입장 결과 → 안내 글(틀림은 하나의 말 — 코드가 있는지·남은 횟수는 알리지 않음, 막힘은 선생님께 새 코드) */
+export function enterMsg(r: EnterResult | null): string {
+  if (!r || r.ok) return "";
+  if (r.reason === "locked") return `${MAX_TRIES}번 틀려 입장이 막혔습니다. 선생님께 새 코드를 받아 주세요.`;
+  if (r.reason === "used") return "이미 시작했거나 제출한 코드입니다. 선생님께 확인해 주세요.";
+  if (r.reason === "expired") return "쓸 수 있는 기한이 지난 코드입니다. 선생님께 새 코드를 받아 주세요.";
+  return "입장 코드나 이름이 맞지 않습니다. 다시 확인하고, 계속 안 되면 선생님께 말하세요.";
+}
+/** 소리 확인: [소리 확인]으로 짧은 소리 → 들렸으면 표시(표시해야 [시험 시작]). 시험 시간·듣기 횟수는 줄지 않는다 */
+function soundCheck(s: EntryState, on: EntryActions): TemplateResult {
+  return html`<div class="dx-sound" role="group" aria-label="소리 확인">
+    <p class="dx-sub">소리 확인</p>
+    <p class="note">듣기 문제가 있습니다. [소리 확인]을 눌러 도레미 소리가 들리는지 확인하세요. 시험 시간과 듣기 횟수는 줄지 않습니다.</p>
+    <div class="dx-btns dx-sound-act"><button class="btn" ?disabled=${s.sound === "playing" || s.busy} @click=${on.sound}>${s.sound === "playing" ? "소리 나는 중…" : s.sound === "played" ? "소리 다시 듣기" : "소리 확인"}</button>
+      <label class="dx-heard"><input type="checkbox" ?disabled=${s.sound !== "played"} .checked=${live(s.heard)} @change=${(ev: Event) => on.heard((ev.target as HTMLInputElement).checked)}>소리가 잘 들렸습니다</label></div>
+    ${s.soundErr ? html`<p class="dx-warn" role="alert">${s.soundErr}</p>` : s.sound === "played" && !s.heard ? html`<p class="note">안 들리면 PC 소리 크기·이어폰을 확인하고 다시 들어 보세요.</p>` : nothing}
+  </div>`;
+}
+const locked = (r: EnterResult | null) => !!r && !r.ok && r.reason === "locked";
+
+export function entryView(s: EntryState, on: EntryActions): TemplateResult {
+  if (s.step === "confirm" && s.examinee) {
+    const e = s.examinee;
+    return html`<section class="dx-card" aria-label="응시자 확인">
+      <h1 class="dx-h">본인 확인</h1>
+      <dl class="dx-who">
+        <dt>이름</dt><dd>${e.name}</dd><dt>학년</dt><dd>${e.grade || "-"}</dd>
+        <dt>시험지</dt><dd>${e.paper_title}</dd><dt>시험 시간</dt><dd>${e.time_limit_min ? `${e.time_limit_min}분` : "제한 없음"}</dd>
+      </dl>
+      <p class="note">${e.resumed ? "이어 보는 시험입니다. 이름이 맞으면 [시험 이어 하기]를 누르세요(쓴 답은 그대로, 시간은 처음 시작한 때부터 이어서 흐릅니다)." : "맞으면 [시험 시작]을 누르세요. 누르는 때부터 시간이 줄어듭니다."}</p>
+      ${e.has_audio ? soundCheck(s, on) : nothing}
+      ${s.err ? html`<p class="dx-warn" role="alert">${s.err}</p>` : nothing}
+      <div class="dx-btns"><button class="btn" ?disabled=${s.busy} @click=${on.back}>아니요, 처음으로</button>
+        <button class="btn pri" ?disabled=${s.busy || (e.has_audio && !s.heard)} @click=${on.start}>${s.busy ? "시작하는 중…" : e.resumed ? "시험 이어 하기" : "시험 시작"}</button></div>
+    </section>`;
+  }
+  const msg = enterMsg(s.last), stop = locked(s.last), ready = !!s.code.trim() && !!s.name.trim();
+  return html`<section class="dx-card" aria-label="입장 코드 입력">
+    <h1 class="dx-h">입장 코드</h1>
+    <p class="note">선생님께 받은 입장 코드와 이름을 넣으세요. ${MAX_TRIES}번 틀리면 입장이 막힙니다.</p>
+    <form class="dx-code" @submit=${(e: Event) => { e.preventDefault(); if (!s.busy && ready && !stop) on.enter(); }}>
+      <input class="dx-codein" aria-label="입장 코드" placeholder="입장 코드 8자리" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20"
+        ?disabled=${s.busy || stop} .value=${live(s.code)} @input=${(e: Event) => on.input((e.target as HTMLInputElement).value)}>
+      <input class="dx-namein" aria-label="이름" placeholder="이름" autocomplete="off" spellcheck="false" maxlength="40"
+        ?disabled=${s.busy || stop} .value=${live(s.name)} @input=${(e: Event) => on.name((e.target as HTMLInputElement).value)}>
+      <button class="btn pri" type="submit" ?disabled=${s.busy || stop || !ready}>${s.busy ? "확인하는 중…" : "입장"}</button>
+    </form>
+    ${msg ? html`<p class="dx-warn" role="alert">${msg}</p>` : nothing}
+    ${s.err ? html`<p class="dx-warn" role="alert">${s.err}</p>` : nothing}
+    ${stop ? html`<div class="dx-btns"><button class="btn" @click=${on.back}>다른 코드 넣기</button></div>` : nothing}
+  </section>`;
+}

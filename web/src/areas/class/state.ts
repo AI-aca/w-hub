@@ -2,23 +2,28 @@
 import { api } from "../../shared/core/api";
 import { errMsg, mdw, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+import { kstDay, kstYear } from "../../shared/core/kst";
 
 export interface Course { id: number; name: string; sort: number; active: boolean }
 export interface Term { id: number; course_id: number; name: string; starts_on: string | null; ends_on: string | null; sort: number }
 export interface Subject { id: number; course_id: number; name: string; category: "수학" | "과학" | "기타"; emoji: string; sort: number; active: boolean }
 export interface Klass { id: number; course_id: number; name: string; short: string; sort: number; active: boolean; homeroom_staff_id: string | null }
-export interface Staff { id: string; name: string; email: string | null; phone: string; subjects: string[]; memo: string; active: boolean; center_id: number | null }
+export interface Staff { id: string; name: string; title?: string; email: string | null; phone: string; subjects: string[]; memo: string; active: boolean; center_id: number | null }
 export interface Cell { class_id: number; subject_id: number | null; staff_id: string | null; note: string }
 export interface Slot { id: number; weekday: number; start_t: string; end_t: string; sort: number; ver: number; cells: Cell[] }
 export interface Session { id: number; on_date: string; start_t: string; end_t: string; kind: "class" | "holiday"; week_label: string; note: string; important: boolean; mock: boolean; ver: number; cells: Cell[] }
 export interface Week { id: number; category: "수학" | "과학"; no: number; label: string }
 export interface Curr { week_id: number; subject_id: number; class_id: number; content: string; important: boolean; ver: number; updated_at: string; updated_by: string }
 export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; classes: Klass[]; staff: Staff[] }
-/** 학기 자료. 서버 classTerm 응답에는 업무 일정(events)도 오지만 화면은 원장님 결정(2026-12-10)으로 쓰지 않아 받지 않는다(setTerm 이 고른 칸만 담음) */
-export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[] }
+/** 달력의 특별 일정(calendar.events — 옛 [업무 일정] 화면은 원장님 결정 2026-12-10 으로 없앴고, 같은 표를 달력의 날 표시로 씀: 총괄 항목 175) */
+export interface Ev { id: number; on_date: string; title: string; status: "todo" | "done"; note: string; important: boolean; ver: number }
+/** 학기 자료(서버 classTerm). events = 달력 특별 일정 */
+export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[]; events?: Ev[] }
 export interface Enr {
   student_id: string; class_id: number | null; scores: Record<string, number | null>; note: string; status: "active" | "left"; ver: number;
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
+  /** 지난 반 · 담임(0044, 항목 175) */
+  prev_class: string; homeroom_staff_id: string | null;
 }
 
 export const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -44,7 +49,10 @@ export async function loadMeta(app: App): Promise<void> {
 }
 export function setMeta(m: Meta): void {
   S.meta = { courses: m.courses, terms: m.terms, subjects: m.subjects, classes: m.classes, staff: m.staff };
+  metaDirty.n++;
 }
+/** 설정(반 담임·이름·강사 등)이 바뀐 횟수 — 설정에서 받은 값을 들고 있는 다른 화면 자료(관리 대상의 담임 등)가 다시 받게 한다 */
+export const metaDirty = { n: 0 };
 
 // 응답 뒤 지금 학기와 견준다: 학기를 빨리 바꾸면 늦게 온 앞 학기 응답은 버린다(지금 학기 시간표를 덮지 않음 · 지금 학기 불러오는 표시도 지우지 않음, 검수 Lq7 낮음 2)
 export async function loadTerm(app: App, termId: number): Promise<void> {
@@ -57,8 +65,12 @@ export async function loadTerm(app: App, termId: number): Promise<void> {
   app.redraw();
 }
 export function setTerm(d: TermData): void {
-  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum };
+  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [] };
+  termDirty.n++;
 }
+/** 학기 자료(시간표 회차 · 칸 · 진도 주차)가 바뀐 횟수 — 그 자료로 만든 다른 화면 자료(주간 기록의 주 · 반 · 과목 목록)가 다시 받게 한다.
+ *  진도에서 주차를 만든 뒤 주간 기록으로 가면 새로 고침 전까지 '주차가 없습니다'로 남던 것(걷기 시험 12-21) */
+export const termDirty = { n: 0 };
 
 // 응답 뒤 지금 과정과 견준다: 과정을 빨리 바꾸면 늦게 온 앞 과정 명단은 버린다(검수 Lq7 낮음 2)
 export async function loadRoster(app: App, courseId: number): Promise<void> {
@@ -115,7 +127,7 @@ export const classShort = (c: Klass) => c.short || c.name;
  *  '15/20' 같은 분수도 날짜로 바꾸므로 사람이 쓴 글·점수 글에는 쓰지 않는다. */
 export function mdText(s: string): string {
   const t = S.meta?.terms.find((x) => x.id === S.termId);
-  const y0 = Number(t?.starts_on?.slice(0, 4)) || new Date().getFullYear();
+  const y0 = Number(t?.starts_on?.slice(0, 4)) || kstYear();
   const y1 = Number(t?.ends_on?.slice(0, 4)) || y0;
   return s.replace(/(^|[^\d/])(\d{1,2})\/(\d{1,2})(?![\d/])/g, (all, pre: string, m: string, d: string) => {
     const mm = m.padStart(2, "0"), dd = d.padStart(2, "0");
@@ -127,8 +139,5 @@ export function mdText(s: string): string {
 export function dlabel(d: string): string {
   return ymd(d) || d;
 }
-export const today = () => {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
+/** 오늘(한국 날짜 — 서버 홈 카드와 같은 날을 셈, shared/core/kst) */
+export const today = (): string => kstDay();

@@ -1,6 +1,7 @@
 // 실전특강 평가 서버 시험 (로컬 Postgres :5433, db_reset 후)
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
+import postgres from "postgres";
 import { race, watch } from "./race.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
@@ -124,6 +125,23 @@ Deno.test({ name: "평가 규칙: 기본값, 관리 권한만 저장", ...opts, 
   eq((await W(owner, "rulesSave", body)).json.rules.weights.test, 30);
   eq((await W(tch, "rulesGet", { course_id: I.course })).json.rules.mock_default, {}, "기본 만점 안 보내면 비움");
   eq((await W(owner, "rulesSave", { ...body, weights: { ...body.weights, test: -1 } })).status, 400);
+  // 항목 가중치 합은 100(기록표 과목종합은 곱해 더할 뿐 나누지 않음 — 총괄 결정). 까닭 글에 지금 합
+  for (const [w, sum] of [[{ ...body.weights, test: 35 }, 105], [{ ...body.weights, test: 29.5 }, 99.5], [{ att: 0, book: 0, beh: 0, act: 0, hw: 0, test: 0, mock: 0 }, 0]] as [J, number][]) {
+    const r = await W(owner, "rulesSave", { ...body, weights: w });
+    eq([r.status, r.json.code], [400, "weights_sum"], JSON.stringify(w));
+    ok(String(r.json.error).includes(`지금 ${sum}`), r.json.error);
+  }
+  eq((await W(tch, "rulesGet", { course_id: I.course })).json.rules.weights.test, 30, "거절된 저장은 아무것도 바꾸지 않음");
+  eq((await W(owner, "rulesSave", { ...body, weights: { ...body.weights, test: 20.5, mock: 49.5 } })).json.rules.weights.mock, 49.5, "소수도 합 100 이면 저장");
+  // 이미 저장된 합 100 이 아닌 비율(이 규칙 전에 저장된 과정)은 그대로 두면 다른 기준을 고칠 수 있고, 계산은 지금처럼 합으로 나눔
+  const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1, onnotice: () => {} });
+  await sql`update class.rules set weights = '{"att":5,"book":5,"beh":5,"act":5,"hw":10,"test":30,"mock":50}'::jsonb where course_id = ${I.course}`;
+  await sql.end();
+  const old = { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 30, mock: 50 };
+  eq((await W(owner, "rulesSave", { ...body, weights: old, alert: { drop: 16, gap: 20, rep: 2, days: 7 } })).json.rules.alert.drop, 16, "저장된 비율 그대로(합 110) + 경보만 고침");
+  eq((await W(owner, "rulesSave", { ...body, weights: { ...old, test: 31 } })).json.code, "weights_sum", "저장된 합 110 비율을 다른 110 이 아닌 값으로 바꾸면 거절");
+  eq((await W(owner, "rulesSave", { ...body, weights: { ...old, test: 30, mock: 50 } })).status, 200);
+  eq((await W(owner, "rulesSave", body)).status, 200); // 뒤 시험이 쓰는 기준(합 100)으로 돌림
 }});
 
 Deno.test({ name: "평가 대시보드: 반 계산, 권한", ...opts, fn: async () => {
@@ -149,7 +167,8 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
   let f = (await W(tch, "focusData", { term_id: I.term })).json;
   eq([f.k, f.wins.length, f.wins[0].label, f.me_staff], [0, 1, "지금까지", I.staff], "모의 3회 미만 → 지금까지");
   const A = f.classes.find((c: J) => c.id === I.A);
-  eq([A.homeroom_staff_id, A.focus.length, A.focus[0].score <= A.focus[1].score], [I.staff, 2, true], "최종 낮은 순");
+  // A반은 2명(5명 이하) → 반 평균보다 낮은 학생만(원장님 12-22 18번 — 예전에는 둘 다)
+  eq([A.homeroom_staff_id, A.n, A.focus.length, A.focus[0].score < A.focus[0].avg], [I.staff, 2, 1, true], "작은 반: 평균 아래 한 명");
   const fu = { term_id: I.term, student_id: I.가학생, subject_id: I.sub, staff_id: I.staff, on_date: "2026-09-08", kind: "보충수업", body: "오답 보충 40분" };
   eq((await W(onlyClass, "followupSave", fu)).status, 403, "수업 권한만으로는 기록 못 함");
   for (const bad of [{ kind: "숙제" }, { body: "" }, { on_date: "9월" }, { subject_id: 999999 }, { student_id: "00000000-0000-0000-0000-000000000000" }]) {
@@ -250,8 +269,13 @@ Deno.test({ name: "같이 쓰기: 고치기 전 값(from)이 지금 값과 다�
   eq((await W(tch, "recordSave", { ...cell, field: "att", value: "지각", from: "출석" })).status, 200, "빈 출결 = 출석");
   eq((await W(tch, "recordSave", { ...cell, field: "book", value: true, from: false })).status, 200, "빈 교재 = 지참(false)");
   eq((await W(tch, "recordSave", { ...cell, field: "hw", value: "A", from: "B" })).status, 409);
+  // 셋째 찾기 시험 A37: 빈칸에 '출석'·'지참'을 고르면 저장된다(보기에만 같은 값이라 건너뛰면 칸이 '-'로 돌아가고 'N명 입력'이 늘지 않음)
+  const blank = { ...cell, student_id: I.가학생 };
+  eq((await W(tch, "recordSave", { ...blank, field: "att", value: "출석", from: null })).json.value, "출석", "빈 출결에 출석 저장");
+  eq((await W(tch, "recordSave", { ...blank, field: "book", value: false, from: null })).json.value, false, "빈 교재에 지참 저장");
+  eq((await W(owner, "recordSave", { ...blank, field: "att", value: "출석", from: null })).status, 200, "이미 출석이면 통과(다시 보내기)");
   // 동시에 같은 칸: 하나만 통과
-  await race(["recordSave"], { statuses: [200, 409], calls: [80, 85].map((v) => () => W(v === 80 ? tch : owner, "recordSave", { ...cell, field: "beh", value: v % 10, from: null })) });
+  await race(["recordSave"], { statuses: [200, 409], calls: [80, 85].map((v) => () => W(v === 80 ? tch : owner, "recordSave", { ...cell, field: "beh", value: v === 80 ? 0 : 1, from: null })) });
 }});
 
 Deno.test({ name: "붙여넣기: 다른 반 학생 줄이 섞이면 아무것도 넣지 않음", ...opts, fn: async () => {

@@ -5,54 +5,69 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../../shared/core/api";
 import { errMsg, openDialog, savingLeave } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
-import { can } from "../../../shell/app";
+import { accessOf, can } from "../../../shell/app";
 import { examId, N } from "./state";
 
 export interface Cand { id: string; name: string; name_no: number; center: string; center_id: number | null; school_name: string; entry_year: number | null; in_exam: string }
-export interface Picked { id: string; label: string; entry_year: number | null }
-const PK = { target: "", q: "", rows: [] as Cand[], idx: 0, seq: 0, x: 0, y: 0 };
-/** 목록 자리: 표가 스크롤되는 상자(overflow) 밖으로 나와도 보이게 화면 기준(fixed)으로 칸 바로 아래 */
-const at = (el: HTMLElement) => { const b = el.getBoundingClientRect(); PK.x = Math.round(b.left); PK.y = Math.round(b.bottom + 2); };
+/** 고른 학생. school_name 은 명부의 학교(새로 만든 학생은 없음 — 줄의 학교로 만든다) */
+export interface Picked { id: string; label: string; entry_year: number | null; school_name?: string }
+const PK = { target: "", q: "", rows: [] as Cand[], idx: 0, seq: 0, wait: false, x: 0, y: 0, up: false, h: 300 };
+/** 쓰고 고르지 않은 채 떠난 이름 칸(칸 → 쓴 글). 글을 지우지 않고 남겨 "목록에서 골라 주세요"를 보인다(찾기 시험 A06 — 전엔 말없이 지워짐) */
+const LEFT = new Map<string, string>();
+/** 목록 자리: 표가 스크롤되는 상자(overflow) 밖으로 나와도 보이게 화면 기준(fixed)으로 칸 바로 아래.
+ *  아래 자리가 모자라고 위가 더 넓으면 칸 바로 위로 열고, 높이는 그쪽 남은 자리까지만 — 목록 전체가 화면 안에(항목 117 총괄 msg_99c5b47c37f8) */
+const at = (el: HTMLElement) => {
+  const b = el.getBoundingClientRect(), below = innerHeight - b.bottom - 10, above = b.top - 10;
+  PK.x = Math.round(b.left); PK.up = below < 300 && above > below;
+  PK.y = Math.round(PK.up ? innerHeight - b.top + 2 : b.bottom + 2); PK.h = Math.max(120, Math.min(300, Math.floor(PK.up ? above : below)));
+};
 const lab = (c: { name: string; name_no: number }) => `${c.name}${c.name_no || ""}`;
 const unit = () => (examId() ? { id: examId() } : { center_id: N.center, school_year: N.year });
 
 async function search(app: App, school: number): Promise<void> {
   const seq = ++PK.seq, q = PK.q.trim();
-  if (!q) { PK.rows = []; app.redraw(); return; }
+  if (!q) { PK.rows = []; PK.wait = false; app.redraw(); return; }
+  PK.wait = true;
   try {
     const r = await api<{ rows: Cand[] }>("naesinStudents", { ...unit(), q, school_id: school || "" });
     if (seq !== PK.seq) return;
-    PK.rows = r.rows; PK.idx = 0;
-  } catch { if (seq === PK.seq) PK.rows = []; }
+    PK.rows = r.rows; PK.idx = 0; PK.wait = false;
+  } catch { if (seq === PK.seq) { PK.rows = []; PK.wait = false; } }
   app.redraw();
 }
 
 /** 이름 칸 하나. k = 칸 이름(줄마다 다름), now = 지금 이름 글자, school = 그 줄의 학교(같은 학교 먼저), onPick = 고른 학생 */
 export function nameCell(app: App, o: { k: string; now: string; school: number; grade: string; disabled: boolean; label: string; r?: number; c?: number; onKey?: (e: KeyboardEvent) => void; onPick: (p: Picked) => void }): TemplateResult {
   const open = PK.target === o.k;
-  const pick = (c: Cand) => { PK.target = ""; o.onPick({ id: c.id, label: lab(c), entry_year: c.entry_year }); };
-  const stCan = can(app, "students", "editor");
+  const left = LEFT.get(o.k);
+  const pick = (c: Cand) => { PK.target = ""; LEFT.delete(o.k); o.onPick({ id: c.id, label: lab(c), entry_year: c.entry_year, school_name: c.school_name }); };
+  // 새 학생 만들기(naesinStudentAdd): 학생 명부 입력 권한이 이 시험 센터까지 닿을 때만(서버 inCenters, 3차 점검 A-2)
+  const stIds = accessOf(app, "students")?.center_ids;
+  const stCan = can(app, "students", "editor") && (!stIds || stIds.includes(N.center));
   const items = PK.rows.length + (PK.q.trim() ? 1 : 0);
   const key = (e: KeyboardEvent) => {
     if (!open || !PK.q.trim()) { o.onKey?.(e); return; }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); PK.idx = Math.max(0, Math.min(items - 1, PK.idx + (e.key === "ArrowDown" ? 1 : -1))); app.redraw(); }
-    else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (PK.idx < PK.rows.length) pick(PK.rows[PK.idx]); else if (stCan) newStudent(app, o); }
+    // 찾는 중(후보가 아직 안 옴)에 누른 Enter 는 "새 학생 만들기"로 가지 않게 기다린다(후보가 오면 다시 누름)
+    else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (PK.wait && !PK.rows.length) return; if (PK.idx < PK.rows.length) pick(PK.rows[PK.idx]); else if (stCan) newStudent(app, o); }
     else if (e.key === "Escape") { PK.target = ""; app.redraw(); }
   };
   return html`<div>
-    <input aria-label=${o.label} autocomplete="off" placeholder="이름(명부에서 고르기)" ?disabled=${o.disabled} data-gr=${o.r ?? nothing} data-gc=${o.c ?? nothing} .value=${open ? PK.q : o.now}
-      @focus=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = o.now; PK.rows = []; (e.target as HTMLInputElement).select(); app.redraw(); if (o.now) void search(app, o.school); }}
+    <input aria-label=${o.label} autocomplete="off" placeholder="이름(명부에서 고르기)" ?disabled=${o.disabled} data-gr=${o.r ?? nothing} data-gc=${o.c ?? nothing} .value=${open ? PK.q : left ?? o.now}
+      aria-invalid=${left !== undefined ? "true" : "false"} style=${left !== undefined ? "border-color:var(--bad)" : ""}
+      @focus=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = LEFT.get(o.k) ?? o.now; PK.rows = []; (e.target as HTMLInputElement).select(); app.redraw(); if (PK.q) void search(app, o.school); }}
       @input=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = (e.target as HTMLInputElement).value.replace(/\s+/g, ""); void search(app, o.school); }}
-      @blur=${() => { if (PK.target === o.k) { PK.target = ""; app.redraw(); } }} @keydown=${key}>
-    ${open && PK.q.trim() ? html`<div role="listbox" aria-label="명부 학생" style=${`position:fixed;left:${PK.x}px;top:${PK.y}px;z-index:50;min-width:280px;max-height:300px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 15%,transparent);padding:4px 0;text-align:left;white-space:normal`}>
-      ${PK.rows.map((c, i) => html`<div role="option" aria-selected=${i === PK.idx} style=${`padding:6px 10px;cursor:pointer;font-size:13px;${i === PK.idx ? "background:var(--brand-soft)" : ""}`}
+      @blur=${() => { if (PK.target === o.k) { const q = PK.q.trim(); if (q && q !== o.now) LEFT.set(o.k, q); else LEFT.delete(o.k); PK.target = ""; app.redraw(); } }} @keydown=${key}>
+    ${open && PK.q.trim() ? html`<div role="listbox" aria-label="명부 학생" style=${`position:fixed;left:${PK.x}px;${PK.up ? "bottom" : "top"}:${PK.y}px;z-index:50;min-width:280px;max-height:${PK.h}px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 15%,transparent);padding:4px 0;text-align:left;white-space:normal`}>
+      ${PK.rows.map((c, i) => html`<div role="option" aria-selected=${i === PK.idx} style=${`padding:6px 10px;cursor:pointer;font-size:var(--fs-s);${i === PK.idx ? "background:var(--brand-soft)" : ""}`}
           @mousedown=${(e: Event) => { e.preventDefault(); pick(c); }}>
         <b>${lab(c)}</b> <span class="note">· ${c.center || "센터 없음"}${c.school_name ? ` · ${c.school_name}` : ""}${c.in_exam ? ` · 이 시험에 있음(${c.in_exam})` : ""}</span></div>`)}
       ${!PK.rows.length ? html`<div class="note" style="padding:6px 10px">명부에 '${PK.q}' 학생이 없습니다.</div>` : nothing}
-      ${stCan ? html`<div role="option" aria-selected=${PK.idx === PK.rows.length} style=${`padding:6px 10px;cursor:pointer;font-size:13px;border-top:1px solid var(--line);${PK.idx === PK.rows.length ? "background:var(--brand-soft)" : ""}`}
+      ${stCan ? html`<div role="option" aria-selected=${PK.idx === PK.rows.length} style=${`padding:6px 10px;cursor:pointer;font-size:var(--fs-s);border-top:1px solid var(--line);${PK.idx === PK.rows.length ? "background:var(--brand-soft)" : ""}`}
           @mousedown=${(e: Event) => { e.preventDefault(); newStudent(app, o); }}>＋ 명부에 새 학생으로 만들기: <b>${PK.q}</b></div>`
         : html`<div class="note" style="padding:6px 10px;border-top:1px solid var(--line)">명부에 없는 학생은 학생 명부 입력 권한이 있는 분께 등록을 요청하세요.</div>`}
     </div>` : nothing}
+    ${!open && left !== undefined ? html`<div class="note" role="alert" style="color:var(--bad);text-align:left">목록에서 골라 주세요</div>` : nothing}
   </div>`;
 }
 

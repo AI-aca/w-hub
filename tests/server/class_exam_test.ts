@@ -1,0 +1,216 @@
+// 실전특강 시험 = 모의고사(원장님 확정 2026-12-19) 서버 시험 (로컬 Postgres, db_reset 후). 짜임 문서 3절·4절·6절, 부록 A7·A8.
+// 점수는 모의고사 영역(assess.*)에만 있다 — 여기서는 가상 모의고사를 그 꼴로 넣고(문항 · 응시 줄 · 문항 점수), 실전특강 쪽은 회차 잇기(term_mocks) · 빼기(mock_skips)만 한다.
+// 회차 잇기·고치기·풀기 · 빼기 · 시험 날의 반(모의고사 날짜, 비면 학기 칸 날짜) · 특강 밖 응시자 · 결과 세 보기 · 모의고사 영역은 그대로 · 같이 쓰기(race).
+// 숫자는 손으로 계산한 값. 과목 칸 = 대수 40(20점 2문항) · 기하 30 · 조합 30 / 물리 30 · 화학 30, 환산 1.2 · 4/3 → 수학 120 · 과학 80.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
+import { deepStrictEqual, ok } from "node:assert";
+import { race, same, watch } from "./race.ts";
+import postgres from "postgres";
+import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { testPort } from "../local/ports.mjs";
+
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8095);
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
+Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
+Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
+Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
+const jwks = serveJwks(JWKS_PORT);
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+async function call(body: J): Promise<{ status: number; json: J }> {
+  const res = await handle(new Request("http://x/api", { method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body) }));
+  return { status: res.status, json: await res.json() };
+}
+const login = async (email: string) => (await call({ action: "login", credential: await googleToken({ email, name: email }) })).json.token as string;
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const T: Record<string, string> = {};
+const W = (u: string, action: string, b: J = {}) => call({ action, token: T[u], ws: "weiz", ...b });
+const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
+const near = (a: number | null | undefined, b: number, m: string) => ok(a != null && Math.abs(a - b) < 1e-9, `${m}: ${a} ≠ ${b}`);
+const I: J = {};
+/** 가상 모의고사 한 회(모의고사 영역 꼴). sc: 학생 → [대수1, 대수2, 기하, 조합, 물리, 화학](빈칸 null) */
+async function mkMock(round: number, date: string | null, sc: Record<string, (number | null)[]>) {
+  const [{ id }] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
+    values ('weiz', 'mock', 2091, ${round}, ${`가상 모의 ${round}회`}, ${date}, ${sql.json({ conv: { math: "1.2", sci: "4/3" }, areas: { math: ["대수", "기하", "조합"], sci: ["물리", "화학"] } })}) returning id::int as id`;
+  const [{ id: m }] = await sql`insert into assess.sections (assessment_id, key, name, sort) values (${id}, 'math', '수학', 0) returning id::int as id`;
+  const [{ id: sc0 }] = await sql`insert into assess.sections (assessment_id, key, name, sort) values (${id}, 'sci', '과학', 1) returning id::int as id`;
+  const its: number[] = [];
+  for (const [k, [sec, no, area, max]] of ([[m, "1", "대수", 20], [m, "2", "대수", 20], [m, "3", "기하", 30], [m, "4", "조합", 30], [sc0, "1", "물리", 30], [sc0, "2", "화학", 30]] as [number, string, string, number][]).entries()) {
+    its.push((await sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${id}, ${sec}, ${no}, ${area}, ${max}, ${k}) returning id::int as id`)[0].id as number);
+  }
+  const center = (await sql`select id::int as id from org.centers where workspace_id = 'weiz' order by id limit 1`)[0].id as number;
+  for (const [sid, v] of Object.entries(sc)) {
+    const [{ id: a }] = await sql`insert into assess.attempts (assessment_id, center_id, student_id) values (${id}, ${center}, ${sid}) returning id::int as id`;
+    for (const [k, x] of v.entries()) if (x != null) await sql`insert into assess.item_scores (attempt_id, item_id, score) values (${a}, ${its[k]}, ${x})`;
+  }
+  return id;
+}
+/** 모의고사 영역의 자료 지문(점수 · 응시 줄 · 시험 줄) — 실전특강 쪽 동작이 건드리지 않았는지 본다 */
+const mockPrint = async () => (await sql`select (select coalesce(string_agg(attempt_id || ':' || item_id || ':' || score, ',' order by attempt_id, item_id), '') from assess.item_scores) as sc,
+  (select coalesce(string_agg(id || ':' || status || ':' || ver, ',' order by id), '') from assess.attempts) as at,
+  (select coalesce(string_agg(id || ':' || status || ':' || ver || ':' || coalesce(date::text, ''), ',' order by id), '') from assess.assessments) as ex`)[0];
+const rounds = async () => ok200(await W("viewer", "evalRounds", { term_id: I.term })).rounds as J[];
+const sheet = async (no: number, class_id?: number) => ok200(await W("viewer", "evalScores", { term_id: I.term, round_no: no, class_id })).sheet as J;
+const rowOf = (s: J, sid: string) => s.rows.find((r: J) => r.student.student_id === sid);
+
+Deno.test({ name: "준비: 과정·반 둘·과목·학생(수강 4 + 특강 밖 1)·권한", ...opts, fn: async () => {
+  T.owner = await login("owner@test.kr");
+  for (const a of ["class", "scores_weekly"]) await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = ${a}`;
+  for (const [u, role] of [["mgr", "admin"], ["tch", "editor"], ["viewer", "viewer"]] as [string, string][]) {
+    await login(`${u}@test.kr`);
+    ok200(await call({ action: "userSave", token: T.owner, email: `${u}@test.kr`, status: "approved", memberships: [{ workspace_id: "weiz", area: "class", role }, { workspace_id: "weiz", area: "scores_weekly", role }] }));
+    T[u] = await login(`${u}@test.kr`);
+  }
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 과정" }));
+  I.course = ok200(await W("owner", "classMeta")).courses[0].id;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.course, name: "1차", starts_on: "2026-09-01", ends_on: "2026-12-31" }));
+  ok200(await W("owner", "classSetup", { kind: "subject", course_id: I.course, name: "대수", category: "수학" }));
+  for (const n of ["A반", "B반"]) ok200(await W("owner", "classSetup", { kind: "class", course_id: I.course, name: n }));
+  const m = ok200(await W("owner", "classMeta"));
+  I.term = m.terms[0].id; I.sub = m.subjects[0].id; I.A = m.classes[0].id; I.B = m.classes[1].id;
+  ok200(await W("owner", "sessionSave", { term_id: I.term, on_date: "2026-09-05", start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [{ class_id: I.A, subject_id: I.sub }, { class_id: I.B, subject_id: I.sub }] }));
+  for (const [n, cls] of [["가", I.A], ["나", I.A], ["다", I.A], ["라", I.B]] as [string, number][]) {
+    const s = ok200(await W("owner", "studentSave", { name: `가상${n}` }));
+    ok200(await W("owner", "rosterAdd", { course_id: I.course, student_ids: [s.id] }));
+    const r = ok200(await W("owner", "rosterList", { course_id: I.course })).rows.find((x: J) => x.student_id === s.id);
+    ok200(await W("owner", "rosterSave", { course_id: I.course, student_id: s.id, ver: r.ver, class_id: cls }));
+    I[n] = s.id;
+  }
+  I.밖 = ok200(await W("owner", "studentSave", { name: "가상밖" })).id; // 수강 등록 없음(응시자 전체 석차 회차용)
+  // 라: 10-01 에 B반 → A반(승급). 시험 1회(09-12)는 B반, 2회(10-10)는 A반
+  await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) values (${I.course}, ${I.라}, '2026-10-01', ${I.B}, ${I.A}, '승급')`;
+  await sql`update class.enrollments set class_id = ${I.A} where course_id = ${I.course} and student_id = ${I.라}`;
+}});
+
+Deno.test({ name: "회차 잇기: 관리 권한만 · 다음 번호 · 날짜 없는 모의고사는 학기 칸 날짜 필수 · 같은 모의고사 두 번 거절 · 석차 기준", ...opts, fn: async () => {
+  // 1회(09-12, 날짜 있음): 가 = 대수 40 + 기하 20 + 조합 20 = 80 · 물리 15 · 화학 빈칸 → 80×1.2 + 15/60×80 = 116. 나 = 같은 점수(같은 석차).
+  //   다 = 수학 다 빈칸(안 본 회) · 물리 30. 라 = 수학 50 · 과학 60 → 60 + 80 = 140(그 날 B반). 밖 = 수강 밖 수학 90 · 과학 60 → 108 + 80 = 188.
+  I.m1 = await mkMock(1, "2026-09-12", { [I.가]: [20, 20, 20, 20, 15, null], [I.나]: [20, 20, 20, 20, 15, null], [I.다]: [null, null, null, null, 30, null],
+    [I.라]: [10, 10, 15, 15, 30, 30], [I.밖]: [20, 20, 25, 25, 30, 30] });
+  // 2회(날짜 빈칸 — 학기 칸 날짜 10-10 을 씀, 라는 그 날 A반): 가 = 수학 100 · 과학 0 → 120. 라 = 수학 40 · 과학 30 → 48 + 40 = 88
+  I.m2 = await mkMock(2, null, { [I.가]: [20, 20, 30, 30, 0, 0], [I.라]: [10, 10, 10, 10, 15, 15] });
+  const before = await mockPrint();
+  const empty = ok200(await W("viewer", "evalRounds", { term_id: I.term }));
+  eq([empty.rounds, empty.next.no, empty.mocks.map((x: J) => x.id).includes(I.m1)], [[], 1, true], "이을 수 있는 모의고사 목록");
+  eq((await W("tch", "termMockSave", { term_id: I.term, assessment_id: I.m1 })).status, 403, "입력 권한으로는 잇지 못함");
+  eq((await W("mgr", "termMockSave", { term_id: I.term, assessment_id: I.m1, rank_basis: "x" })).status, 400, "석차 기준");
+  eq((await W("mgr", "termMockSave", { term_id: I.term, assessment_id: 999999 })).status, 404, "없는 모의고사");
+  const r1 = ok200(await W("mgr", "termMockSave", { term_id: I.term, assessment_id: I.m1 }));
+  eq(r1.no, 1);
+  eq((await W("mgr", "termMockSave", { term_id: I.term, assessment_id: I.m1 })).status, 400, "같은 모의고사 두 번");
+  eq((await W("mgr", "termMockSave", { term_id: I.term, assessment_id: I.m2 })).status, 400, "날짜 없는 모의고사는 학기 칸 날짜가 있어야");
+  eq((await W("mgr", "termMockSave", { term_id: I.term, assessment_id: I.m2, no: 1, on_date: "2026-10-10" })).status, 400, "1회가 이미 있음");
+  const r2 = ok200(await W("mgr", "termMockSave", { term_id: I.term, assessment_id: I.m2, on_date: "2026-10-10" }));
+  eq(r2.no, 2);
+  I.r1 = r1.id; I.r2 = r2.id;
+  const rs = await rounds();
+  eq(rs.map((x) => [x.no, x.on_date, x.mock_date, x.own_date, x.rank_basis, x.parts.map((p: J) => `${p.label}${p.max_score}`).join(",")]),
+    [[1, "2026-09-12", "2026-09-12", null, "course", "대수40,기하30,조합30,물리30,화학30"], [2, "2026-10-10", null, "2026-10-10", "course", "대수40,기하30,조합30,물리30,화학30"]]);
+  eq(await mockPrint(), before, "모의고사 영역 자료는 그대로");
+}});
+
+Deno.test({ name: "회차 표 · 셈: 기록표 식(수학 빈칸 = 안 본 회 · 과학 빈칸 = 0) · 같은 점수 같은 석차 · 시험 날의 반 · 특강 밖 응시자", ...opts, fn: async () => {
+  const s1 = await sheet(1);
+  near(rowOf(s1, I.가).conv, 116, "가 116"); near(rowOf(s1, I.나).conv, 116, "나 116"); near(rowOf(s1, I.라).conv, 140, "라 140");
+  eq([rowOf(s1, I.라).rank, rowOf(s1, I.가).rank, rowOf(s1, I.나).rank, rowOf(s1, I.다).conv, rowOf(s1, I.다).rank, s1.cnt], [1, 2, 2, null, null, 3]);
+  eq([rowOf(s1, I.밖).out, rowOf(s1, I.밖).rank, rowOf(s1, I.라).class_id, rowOf(s1, I.가).state, rowOf(s1, I.다).state], [true, null, I.B, "응시", "응시"], "수강 밖은 석차 밖, 라는 그 날 B반");
+  eq((await sheet(1, I.B)).rows.map((r: J) => r.student.student_id), [I.라], "반 거름 = 시험 날의 반");
+  const s2 = await sheet(2);
+  near(rowOf(s2, I.가).conv, 120, "가 2회 120"); near(rowOf(s2, I.라).conv, 88, "라 2회 88");
+  eq([rowOf(s2, I.라).class_id, rowOf(s2, I.나).state, rowOf(s2, I.나).conv], [I.A, "미응시", null], "2회 날짜 = 학기 칸 10-10 → 라 A반, 나는 응시 줄 없음");
+  // 평가 모의 몫(기록표 AJ = 본 회 환산 합 ÷ 2 ÷ 본 회 수): 가 = (116 + 120) / 2 / 2 = 59, 라 = (140 + 88) / 2 / 2 = 57, 나 = 116 / 2 / 1 = 58
+  const ev = ok200(await W("viewer", "evalClass", { term_id: I.term, class_id: I.A }));
+  const m100 = (sid: string) => ev.rows.find((r: J) => r.student_id === sid).mock100;
+  near(m100(I.가), 59, "가 모의 몫"); near(m100(I.라), 57, "라 모의 몫"); near(m100(I.나), 58, "나 모의 몫");
+}});
+
+Deno.test({ name: "빼기: 입력 권한 · 수강생만 · 그 회를 그 학생 셈에서 뺌 · 끄면 되돌아옴 · 모의고사 영역은 그대로", ...opts, fn: async () => {
+  const before = await mockPrint();
+  eq((await W("viewer", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: true })).status, 403, "열람 권한");
+  eq((await W("tch", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.밖, skip: true })).status, 400, "수강생이 아님");
+  eq((await W("tch", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: "y" })).status, 400, "켬·끔만");
+  // 옛 모양 빼기 기록(학생 · 회차 id · 까닭 없음 · 객체가 아닌 detail)이 있어도 읽다가 깨지지 않음(총괄 결정 12-22)
+  await sql`insert into core.audit_log (email, workspace_id, area, action, detail) values (${"owner@test.kr"}, ${"weiz"}, ${"scores_weekly"}, ${"모의고사 빼기"}, ${sql.json({ term: I.term, round: 1, skip: true })}), (${"owner@test.kr"}, ${"weiz"}, ${"scores_weekly"}, ${"모의고사 빼기"}, ${sql.json("옛 모양")})`;
+  ok200(await W("tch", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: true, reason: `  시험 날 결석(가상)${"ㄱ".repeat(120)}  ` }));
+  let s1 = await sheet(1);
+  eq([rowOf(s1, I.가).state, rowOf(s1, I.가).rank, rowOf(s1, I.나).rank, s1.cnt, (await rounds())[0].skipped], ["빼기", null, 2, 2, 1]);
+  const ev = ok200(await W("viewer", "evalClass", { term_id: I.term, class_id: I.A }));
+  near(ev.rows.find((r: J) => r.student_id === I.가).mock100, 60, "가 = 2회만(120 / 2 / 1)");
+  // 평가 자료의 빼기 · 까닭(앞뒤 빈칸 지움 · 100자까지) · 뺀 분 · 바뀐 내역(학생 · 회 · 까닭)
+  const sk = (ev.skips as J[]).filter((x) => x.student_id === I.가);
+  eq([sk.length, sk[0].mock_id, sk[0].reason.length, sk[0].reason.startsWith("시험 날 결석(가상)")], [1, I.r1, 100, true], "evalClass skips");
+  eq(typeof ev.mock_mode, "string", "셈 방식");
+  const lg = ok200(await W("viewer", "classLog", { term_id: I.term, screen: "dash" })).rows as J[];
+  const k = lg.filter((x) => x.target === "mock_skip");
+  eq([k[0].kind_ko, k[0].student_id, k[0].label, k[0].field_ko.startsWith("까닭: 시험 날 결석(가상)")], ["빼기", I.가, "1회", true], "바뀐 내역 맨 위 = 이 빼기");
+  ok(k.some((x) => x.student_id == null && x.field_ko === "까닭 없음" && x.label === "1회"), "옛 모양 기록은 학생 · 까닭 없이");
+  ok200(await W("tch", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: false }));
+  s1 = await sheet(1);
+  eq([rowOf(s1, I.가).state, rowOf(s1, I.가).rank, s1.cnt], ["응시", 2, 3]);
+  eq(await mockPrint(), before, "모의고사 영역 자료는 그대로(응시 줄 상태도)");
+}});
+
+Deno.test({ name: "결과 · 석차 기준 응시자 전체 · 회차 번호 바꾸기(커트라인 같이) · 풀기(모의고사 점수는 남음)", ...opts, fn: async () => {
+  const x = (await rounds())[0];
+  eq((await W("mgr", "termMockSave", { term_id: I.term, id: I.r1, ver: x.ver + 9, assessment_id: I.m1 })).status, 409, "낡은 ver");
+  ok200(await W("mgr", "termMockSave", { term_id: I.term, id: I.r1, ver: x.ver, assessment_id: I.m1, rank_basis: "all" }));
+  const s1 = await sheet(1);
+  eq([rowOf(s1, I.밖).rank, rowOf(s1, I.라).rank, s1.cnt], [1, 2, 4], "응시자 전체 → 밖도 석차");
+  const mk = ok200(await W("viewer", "evalResult", { term_id: I.term, view: "mock", on_date: "2026-12-01" }));
+  eq(mk.rounds.map((r: J) => r.no), [1, 2]);
+  eq(mk.rows[0].student.student_id, I.가, "합계 석차 1 = 가(116 + 120 = 236)");
+  const out = mk.rows.find((r: J) => r.student.student_id === I.밖);
+  near(out.sum, 188, "밖 = 1회만 188"); eq([out.out, out.class_id], [true, null], "특강 밖 응시자 표시");
+  ok200(await W("mgr", "cutSave", { term_id: I.term, round: 1, grp: 0, value: 150 }));
+  const y = (await rounds())[0];
+  ok200(await W("mgr", "termMockSave", { term_id: I.term, id: I.r1, ver: y.ver, no: 5, assessment_id: I.m1, rank_basis: "all" }));
+  eq((await sql`select round::int as r from class.cutlines where term_id = ${I.term}`).map((c) => c.r), [5], "커트라인이 5회로 같이 감");
+  const before = await mockPrint();
+  const z = (await rounds()).find((r) => r.no === 5)!;
+  ok200(await W("mgr", "termMockDelete", { term_id: I.term, id: z.id, ver: z.ver }));
+  eq([(await rounds()).map((r) => r.no), (await sql`select count(*)::int as n from class.cutlines where term_id = ${I.term}`)[0].n], [[2], 0], "풀면 커트라인도 지움");
+  eq(await mockPrint(), before, "모의고사 점수는 그대로");
+  I.r1 = ok200(await W("mgr", "termMockSave", { term_id: I.term, no: 1, assessment_id: I.m1 })).id; // 다시 이음(아래 같이 쓰기 시험용)
+}});
+
+Deno.test({ name: "같이 쓰기: 빼기 켜기 둘 · 빼기와 풀기 · 새 회차 번호 둘", ...opts, fn: async () => {
+  // 빼기 켜기 둘: 둘 다 성공하고 줄은 하나(on conflict do nothing)
+  await race(["mockSkipSave"], { rounds: 10, ok: 2,
+    setup: async () => { await sql`delete from class.mock_skips`; },
+    calls: same(2, () => W("tch", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.나, skip: true })),
+    check: async () => eq((await sql`select count(*)::int as n from class.mock_skips`)[0].n, 1),
+  });
+  // 빼기와 풀기: 풀기가 먼저면 빼기는 404(없는 회차), 빼기가 먼저면 풀기가 지움(남는 빼기 줄 없음)
+  await race(["termMockDelete", "mockSkipSave"], { rounds: 10,
+    setup: async () => {
+      await sql`delete from class.term_mocks where term_id = ${I.term} and no = 9`;
+      const m = await mkMock(90 + Math.floor(Math.random() * 9), "2026-11-07", { [I.가]: [20, 20, 20, 20, 15, 15] }).catch(async () => (await sql`select id::int as id from assess.assessments where school_year = 2091 and round >= 90 order by id desc limit 1`)[0].id as number);
+      const r = ok200(await W("mgr", "termMockSave", { term_id: I.term, no: 9, assessment_id: m }));
+      return { id: r.id, ver: r.ver };
+    },
+    calls: [(x: J) => W("mgr", "termMockDelete", { term_id: I.term, id: x.id, ver: x.ver }), (x: J) => W("tch", "mockSkipSave", { term_id: I.term, mock_id: x.id, student_id: I.가, skip: true })],
+    check: async (rs: J[]) => {
+      eq(rs[0].status, 200);
+      ok([200, 404].includes(rs[1].status), String(rs[1].status));
+      eq((await sql`select count(*)::int as n from class.mock_skips s left join class.term_mocks m on m.id = s.mock_id where m.id is null`)[0].n, 0);
+    },
+  });
+  // 새 회차 번호 둘(같은 학기 · 다른 모의고사): 번호가 겹치지 않는다
+  await race(["termMockSave"], { rounds: 6, ok: 2,
+    setup: async (i: number) => {
+      await sql`delete from class.term_mocks where term_id = ${I.term} and no > 2`;
+      return [await mkMock(70 + i * 2, "2026-11-14", {}), await mkMock(71 + i * 2, "2026-11-21", {})];
+    },
+    calls: [(m: number[]) => W("mgr", "termMockSave", { term_id: I.term, assessment_id: m[0] }), (m: number[]) => W("mgr", "termMockSave", { term_id: I.term, assessment_id: m[1] })],
+    check: (rs: J[]) => eq(new Set(rs.map((r) => r.json.no)).size, 2),
+  });
+}});
+
+Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

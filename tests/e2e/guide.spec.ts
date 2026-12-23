@@ -19,6 +19,11 @@ test.afterAll(resetDb);
 const CLIPS = `${import.meta.dirname}/../../web/src/shell/guide/clips`;
 const PRINTS = `${CLIPS}/prints.json`;
 const REC = process.env.GUIDE_CLIPS === "1";
+// 쉬는 중(총괄 공통 규칙, 2026-12-20 — 원장님 말씀 "두 번 일하지 않기"): 사용 안내 글·그림은 맨 끝 단계로 미뤘다. 화면을 바꾸는 동안
+//   ① 단계·그림 검사와 ② 단계 끝까지 눌러 보기는 돌리지 않는다(지우지 않음). 다시 켤 조건: 맨 끝 사용 안내 단계에서 글·그림을 고치고 다시 찍을 때
+//   PAUSED 를 false 로( GUIDE_CLIPS=1 로 찍을 때는 늘 돈다). 규칙바꾼기록 28절.
+const PAUSED = !REC;
+const PAUSE_WHY = "사용 안내 단계·그림 검사는 맨 끝 단계까지 쉼(규칙바꾼기록 28절)";
 const MAX = 300 * 1024;
 const CLIP_SIZE = { width: 720, height: 450 };
 const OUT = process.env.SHOTS_DIR;
@@ -35,6 +40,7 @@ test("준비: 가상 자료(작업공간·센터 가명, 학생 6명, 모의고�
 });
 
 test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(300KB 이하) + 화면 뼈대 지문, 남는 그림 없음", () => {
+  test.skip(PAUSED, PAUSE_WHY);
   const clips = allClips();
   expect(new Set(clips).size, "그림 이름이 겹침").toBe(clips.length);
   const tasks = clipTasks();
@@ -55,6 +61,7 @@ test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(300KB 이�
 test.describe(() => {
   test.use({ viewport: { width: 1280, height: 800 } });
   test(`단계마다 실제 화면을 끝까지 눌러 봄(단추가 없어지면 실패, 화면 뼈대가 달라지면 다시 찍어야 함)${REC ? " + 영상 찍기" : ""}`, async ({ page }, info) => {
+    test.skip(PAUSED, PAUSE_WHY);
     test.setTimeout(REC ? 1_800_000 : 300_000);
     await prepare(page);
     if (REC) await page.addInitScript(CURSOR);
@@ -105,7 +112,7 @@ async function open(page: Page, path: string, w = 1440, h = 900, who: { email: s
   await expect(page.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
 }
 
-test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저, 하려는 일·갈래 바꾸기, 그림 재생, 왼쪽 맨 아래 줄로도 열림", async ({ page }) => {
+test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저, 하려는 일·갈래 바꾸기, 그림 재생, 왼쪽 목록에는 두 번째 단추 없음", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   await open(page, `/#/${WS}/mock/${S.e2}/input`);
   await expect(page.locator(".head").getByRole("button", { name: "사용법 안내" }), "모의고사 옛 [사용법 안내]는 없앰").toHaveCount(0);
@@ -139,11 +146,8 @@ test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저,
   await snap(page, "g02_사용안내_1440_전체");
   await page.keyboard.press("Escape");
   await expect(d).toHaveCount(0);
-  // 왼쪽 맨 아래 줄
-  await page.locator("aside.side .s3").getByRole("button", { name: "사용 안내" }).click();
-  await expect(guide(page)).toBeVisible();
-  await guide(page).getByRole("button", { name: "닫기" }).click();
-  await expect(guide(page)).toHaveCount(0);
+  // 왼쪽 맨 아래 줄의 두 번째 [사용 안내]는 없앰(항목 117 공용 틀 — 같은 곳으로 가는 길은 위 띠 단추 하나, 총괄 msg_29167e16f833)
+  await expect(page.locator("aside.side").getByRole("button", { name: "사용 안내" })).toHaveCount(0);
 });
 
 // 검수 Cf164 H1(총괄 결정): 없앤 모의고사 옛 사용법 글 전체를 '이 메뉴 사용법 · 모의고사'의 하려는 일 아래에 그대로. 대조표 줄마다 글귀 하나 이상.
@@ -307,12 +311,12 @@ test("실전특강 '이 메뉴 사용법': 하려는 일(과정·학기 고르�
     await expect(guide(page).locator(".gd-step video")).toHaveCount(t.steps.length);
   }
   await snap(page, "g07_사용안내_실전특강");
-  // [그 화면으로 가기]: 보고 있던 학기 그대로 평가 대시보드로
+  // [그 화면으로 가기]: 보고 있던 학기 그대로 평가(반 명단)로
   await titles(page).filter({ hasText: cls.find((t) => t.id === "c-dash")!.title }).click();
   await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
   await expect(guide(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`#/${WS}/class/${S.tA2}/dash$`));
-  await expect(page.getByRole("heading", { level: 1, name: "평가 대시보드" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "평가", exact: true })).toBeVisible();
   // 권한: 평가 열람은 성적 입력 일이 없음, 평가 입력은 있음. 둘 다 수업 열람뿐이라 시간표·진도·수강생(수업 입력)과 설정(수업 관리)은 없음
   const see = ["c-pick", "c-dash", "c-status", "c-sheet", "c-report", "c-focus"];
   for (const [email, ids] of [[USERS.viewer, see], [USERS.editor, ["c-input", ...see]]] as const) {
@@ -383,10 +387,10 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   await expect(titles(page)).toHaveText(ns.map((t) => t.title));
   expect(ns.flatMap((t) => t.steps.flatMap((s) => uiNames(s.text))), "내신 글에 [센터] 없음").not.toContain("센터");
   await page.keyboard.press("Escape");
-  // 권한: 열람 = 우수자 명단·추이 / 주별·월별 보기, 입력 = 성적·문항 입력까지 / 오늘 보고 적기까지(달 마감·일일보고 설정은 관리만)
+  // 권한: 열람 = 우수자 명단·추이 / 주별·월별 보기, 입력 = 성적·문항 입력·시험지로 AI 분석까지 / 오늘 보고 적기까지(달 마감·일일보고 설정은 관리만)
   for (const [email, nIds, dIds] of [
     [USERS.viewer, ["n-honor", "n-trend", "n-stats", "n-qstats"], ["d-view"]],
-    [USERS.editor, ["n-input", "n-paper", "n-honor", "n-trend", "n-stats", "n-qstats"], ["d-day", "d-view"]],
+    [USERS.editor, ["n-input", "n-paper", "n-honor", "n-trend", "n-stats", "n-qstats", "n-ai", "n-ai-hx"], ["d-day", "d-view"]],
   ] as const) {
     const p = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
     await open(p, `/#/${WS}/naesin/stats?${q}`, 1440, 900, { email, name: email });
@@ -484,7 +488,7 @@ test("홈·학생·기출 분석·입시 자소서: 위 띠 단추로 열림(128
       await expect(guide(page)).toHaveCount(0);
       if (name === "입시 자소서" && w === 1280) {
         await expect(page.locator("aside.side .s3").getByText("입시 사용 안내")).toHaveCount(0);
-        await expect(page.locator("aside.side .s3").getByRole("button", { name: "사용 안내" })).toHaveCount(1);
+        await expect(page.locator("aside.side .s3").getByRole("button", { name: "사용 안내" })).toHaveCount(0); // 사용 안내는 위 띠 단추 하나로만(총괄 msg_1703a11cf06b)
       }
     }
   }
@@ -578,7 +582,7 @@ test("작업공간 이름 4·6·12 글자 × 내 계정 이름 짧음·긺 × 76
           return { fold: top.classList.contains("ws-fold"), me: me.getBoundingClientRect().right <= innerWidth && me.checkVisibility(), cut: v ? v.scrollWidth > v.clientWidth + 1 : false,
             nameW: Math.round(n.getBoundingClientRect().width), nameCut: n.scrollWidth > n.clientWidth + 1,
             // 메뉴 상자 이름(입시)이 몇 줄로 그려졌는지(글자 조각의 윗줄 위치 수) — 세로로 쌓이면 2
-            mglLines: (() => { const g = document.querySelector(".top .menu .mgl"); if (!g) return 0; const rg = document.createRange(); rg.selectNodeContents(g); return new Set([...rg.getClientRects()].map((r) => Math.round(r.top))).size; })() };
+            mglLines: (() => { const g = document.querySelector(".top .menu .mgl"); if (!g) return 0; if (!(g as HTMLElement).checkVisibility()) return 1; /* 틀이 상자 이름을 숨기면(frame.css .top .menu .mgl — 상자 테두리로 묶음) 쌓일 일이 없음 */ const rg = document.createRange(); rg.selectNodeContents(g); return new Set([...rg.getClientRects()].map((r) => Math.round(r.top))).size; })() };
         });
         rows.push({ acct: acct.length, len: a.length, w, ...m, ...st });
         if (w === 1440) continue;

@@ -6,9 +6,11 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
+import { soleCenter } from "../../shared/ui/table";
 import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { D, L, label, type Reg } from "./state";
+import { stuDrop } from "../../shell/stuslot";
 
 interface HRow { track_id: number; student_id: string; name: string; name_no: number; center_id: number | null; school_year: number; track_status: string; student_status: string; ver: number; hidden_at: string }
 const H = { ws: "", rows: null as HRow[] | null, err: "", busy: 0, seq: 0, loading: false };
@@ -48,16 +50,16 @@ export function hiddenStudentsCard(app: App): TemplateResult {
   if (!H.rows && !H.err && !H.loading) void load(app);
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
   const st = (r: HRow) => (r.student_status !== "active" ? html` <span class="chip">보관</span>` : r.track_status !== "active" ? html` <span class="chip">끝냄</span>` : nothing);
-  return html`<div class="card" style="margin-top:14px" aria-label="숨긴 학생"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 6px">숨긴 학생</h2>
-    <p class="note" style="margin:0 0 10px">생기부 목록에서만 숨긴 학생입니다. 자소서·면접·지원·합격 목록과 학생 링크는 그대로입니다. [다시 보이기]를 누르면 생기부 목록에 다시 나옵니다.</p>
+  return html`<div class="card" style="margin-top:14px" aria-label="숨긴 학생"><div class="ch"><h3>숨긴 학생</h3></div><div class="cb">
+    <p class="note" style="margin:0 0 10px">생기부 목록에서만 숨긴 학생입니다(자소서·면접·지원·합격 목록과 학생 링크는 그대로).</p>
     ${H.err ? failHere(H.err, () => { H.err = ""; void load(app); })
       : !H.rows ? html`<div class="loading">불러오는 중…</div>`
+      // 없으면 빈 머리 줄 표 대신 한 줄(총괄 msg_a4987f725cdb (마))
+      : !H.rows.length ? html`<p class="note" role="status" style="margin:0">숨긴 학생이 없습니다.</p>`
       : html`<div class="tbox"><table class="t" aria-label="숨긴 학생 목록">
-        <thead><tr><th>센터</th><th>학생</th><th>입시 학년도</th><th>숨긴 때</th><th></th></tr></thead><tbody>
-        ${H.rows.map((r) => html`<tr><td>${cn(r.center_id)}</td><td><b>${label(r)}</b>${st(r)}</td><td>${r.school_year}</td><td>${dtcell(r.hidden_at)}</td>
-          <td style="text-align:right"><button class="btn sm" ?disabled=${!!H.busy} aria-label=${`${label(r)} 다시 보이기`} @click=${() => void show(app, r)}>${H.busy === r.track_id ? "바꾸는 중…" : "다시 보이기"}</button></td></tr>`)}
-        ${H.rows.length ? nothing : html`<tr><td colspan="5" class="empty">숨긴 학생이 없습니다.</td></tr>`}
+        <thead><tr><th>학생</th>${soleCenter() ? nothing : html`<th>센터</th>`}<th>입시 학년도</th><th>숨긴 때</th><th>다시 보이기</th></tr></thead><tbody>
+        ${H.rows.map((r) => html`<tr><td><b>${label(r)}</b>${st(r)}</td>${soleCenter() ? nothing : html`<td>${cn(r.center_id)}</td>`}<td>${r.school_year}</td><td>${dtcell(r.hidden_at)}</td>
+          <td><button class="btn sm" ?disabled=${!!H.busy} aria-label=${`${label(r)} 다시 보이기`} @click=${() => void show(app, r)}>${H.busy === r.track_id ? "바꾸는 중…" : "다시 보이기"}</button></td></tr>`)}
       </tbody></table></div>`}
   </div></div>`;
 }
@@ -82,6 +84,7 @@ async function toggle(app: App, sid: string, act: Reg[], hide: boolean): Promise
     const r = await api<{ hidden: boolean; tracks: { track_id: number; ver: number }[] }>("admRecordListHide", { hidden: hide, tracks: send.map((x) => ({ track_id: x.id, ver: x.ver ?? 0 })) });
     if (D.id === sid) for (const t of r.tracks) { const g = act.find((x) => x.id === t.track_id); if (g) Object.assign(g, { ver: t.ver, diag_hidden: r.hidden }); }
     L.data = null; hiddenReset(); // 생기부 목록·숨긴 학생 표를 다음에 열 때 새로 읽게
+    if (hide) stuDrop(sid, ["record"]); // 생기부 목록에서 열었으면 왼쪽 명단에서도 바로 뺀다(셋째 찾기 시험 A27 — 다시 보이기는 목록을 다시 열 때 들어옴)
     toast(hide ? `${who} 학생을 생기부 목록에서 숨겼습니다.` : `${who} 학생을 생기부 목록에 다시 보이게 했습니다.`, "ok");
   } catch (e) {
     toast((e as ApiError).status === 409 ? "그사이 다른 선생님이 이 학생의 입시 정보나 등록을 고쳤거나 입시가 끝났습니다. 화면을 새로 고친 뒤 다시 누르세요." : errMsg(e), "bad");
