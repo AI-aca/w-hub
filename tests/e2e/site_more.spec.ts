@@ -102,6 +102,10 @@ test("26 조건 줄 밖 단추 묶음(자소서 설정 · 적용 학년도 열 �
   await expect(seg).toHaveAttribute("data-more", "l");
   await page.setViewportSize({ width: 1280, height: 844 });
   await inCard(1280);
+  // 글자가 넓은 PC(글꼴이 다름)에서도 카드 안 — 갈래마다 글자 사이를 벌려 넘치게 해 본다
+  await page.addStyleTag({ content: ".kindbar .seg button{letter-spacing:3px!important}" });
+  await inCard(1280);
+  await expect.poll(() => seg.evaluate((el) => el.scrollWidth - el.clientWidth), "안에서 옆으로 밀림").toBeGreaterThan(1);
   await shot(page, "06_1280_자소서설정_학년도갈래");
 });
 

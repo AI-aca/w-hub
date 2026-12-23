@@ -920,7 +920,7 @@ button.chip{min-height:24px}
 .chip.mini{font-size:var(--fs-xs);padding:var(--sp-hair) var(--sp-dense)}
 .chip.wrap{white-space:normal}
 .kindbar{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin:var(--sp-2) 0 0}
-.kindbar .seg{flex:none}
+.kindbar .seg{flex:none;max-width:100%;overflow-x:auto;scrollbar-width:thin} /* 갈래가 많거나 글자가 넓으면 카드 밖으로 밀리지 않고 안에서 옆으로 밀림(넓은 화면도) */
 .kindbar .seg button{flex:none;padding:var(--sp-dense) var(--sp-3)}
 .star{min-width:24px;min-height:24px}
 table.g.st .stc{min-height:24px}
