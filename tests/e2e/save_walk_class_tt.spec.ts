@@ -231,6 +231,7 @@ for (const [scr, key, action, cellAction, name, edit] of [["summary", "slots", "
     await expect(row(page), "다른 창이 채운 칸이 보임").toContainText("가상 못 본 메모", { timeout: 15_000 });
     await expect(page.locator(".net-band:visible"), "새로 받은 뒤에도 띠 없음").toHaveCount(0);
     expect(await n(), "지우지 않음").toBe(1);
+    await expect(page.locator(".hsave .savest").filter({ hasText: "저장 안 됨" }), "저장할 것이 없으므로 '저장 안 됨'이 남지 않음").toHaveCount(0);
     if (scr === "summary") await shot(page, "시간대삭제_그사이바뀜");
     await row(page).getByRole("button", { name: edit }).click();
     await del();

@@ -20,7 +20,7 @@ import { looseLine, mockDays, mockMarks, summaryMore } from "./tt_more";
 import { courseTextCard } from "./syllabus";
 import { viewTabs } from "./inner";
 import { type Col, table, type TableState } from "../../shared/ui/table";
-import { classLogButton, isCode, saveOnce, saveView } from "./log";
+import { classLogButton, clearSaveState, isCode, saveOnce, saveView } from "./log";
 import { kstDay } from "../../shared/core/kst";
 import "./timetable.css";
 
@@ -82,6 +82,7 @@ function editCell(title: string, cur: Cell | undefined, classId: number, onSave:
 async function delRow(app: App, action: "slotDelete" | "sessionDelete", id: number, ver: number | undefined, run: (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean | undefined>, close: () => void): Promise<void> {
   const stale = (e: unknown): boolean => {
     if (!isCode(e, "conflict")) return false;
+    clearSaveState("timetable"); // 지우지 않았을 뿐 저장할 것이 없음 — 머리에 '저장 안 됨'을 남기지 않는다
     close(); toast(errMsg(e), "bad"); // 곧바로(표를 새로 받기 전에) 알린다 — 늦으면 맨 위 실패 띠(net.ts 0.3초)가 같은 글을 또 알림
     return true;
   };
