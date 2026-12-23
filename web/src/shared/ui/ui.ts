@@ -23,7 +23,7 @@ if (typeof window !== "undefined") addEventListener("beforeunload", (e) => { if 
 
 /** 알림(화면_기준 4-6): 상자 하나, 자리는 오른쪽 아래(좁은 화면은 아래 가운데). 창이 열려 있으면 상자가 맨 위 창 안으로 옮겨 붙는다(dialog.ts raiseToasts —
  *  읽히고 눌리게, 가득 창에서는 머리 줄 바로 아래) · 같은 알림이 이어 나면 하나로 합침 · 새 알림이 오면 1초 넘게 앞서 난 보통·성공 알림은 접음(앞 단계 알림이 쌓여 표·그림·창 글을
- *  가리지 않게 — 한 번에 함께 난 알림(오래 걸린 저장 끝 알림 + 화면의 저장 알림 등)은 같이 보임 · 읽고 있는(마우스·커서가 있는) 알림, 실패 알림과 꼭 볼 알림(keep)은 남김) · 둘까지 보이고 넘으면 맨 위에 '외 n건'(가장 오래된 것부터 숨김, 앞 것이 빠지면 다시 보임) · 다른 화면으로 옮기면 옮기게 한 누름 앞에 난 보통·성공·실패 알림은 접음 ·
+ *  가리지 않게 — 한 번에 함께 난 알림은 같이 보임, 다만 성공 알림(ok)끼리는 함께 나도 마지막 하나만(오래 걸린 저장 끝 알림 + 화면의 저장 알림) · 읽고 있는(마우스·커서가 있는) 알림, 실패 알림과 꼭 볼 알림(keep)은 남김) · 둘까지 보이고 넘으면 맨 위에 '외 n건'(가장 오래된 것부터 숨김, 앞 것이 빠지면 다시 보임) · 다른 화면으로 옮기면 옮기게 한 누름 앞에 난 보통·성공·실패 알림은 접음 ·
  *  보통 알림은 남는 시간(--toast-life) 뒤 사라지고 마우스를 올리거나 커서가 있으면 멈춤, 누르면 바로 접힘 · 실패 알림(bad)·꼭 볼 알림(keep)은 같은 화면에서는 [닫기]를 누를 때까지 남음,
  *  같은 알림은 한 화면에 하나(총괄 12-24): 창이 열려 있어 그 창의 오류 줄에 보인 실패, 본문이 같은 글을 이미 보이는 알림(role=alert)으로 말하고 있는 실패는 알림 상자에 또 띄우지 않음(단추가 있는 알림·꼭 볼 알림·away 는 늘 알림 상자에만) · 성공 알림(ok)은 맨 위 창의 '고친 것'을 지움(저장 뒤 거짓 물음 없게) · 움직임(--dur-*)은 app.css 변수 */
 const TOAST_MAX = 2;
@@ -99,7 +99,7 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = "", o: ToastOpt = {
     box.appendChild(el);
     for (const old of box.querySelectorAll<HTMLElement>(".toast.out")) dropToast(old, true);
     // 새 알림이 오면 앞 단계의 보통·성공 알림은 접는다(실패·꼭 볼 알림·방금 함께 난 알림은 남김)
-    for (const old of live) if (stale(old)) dropToast(old, true);
+    for (const old of live) if (stale(old) || (kind === "ok" && !o.keep && plainOk(old))) dropToast(old, true);
     restack(box);
     // 본문이 (곧 다시 그려) 같은 글을 스스로 보이면 이 알림은 거둔다 — 화면에 그려지기 전이라 번쩍이지 않는다
     if (kind === "bad" && !o.act && !o.keep) requestAnimationFrame(() => { if (el.isConnected && !topDialog() && saidIn(document, msg)) dropToast(el, true); });
@@ -151,6 +151,8 @@ const folds = (el: HTMLElement): boolean => el.dataset.kind !== "bad" && !el.dat
 const reading = (el: HTMLElement): boolean => el.matches(":hover, :focus-within");
 /** 새 알림이 오면 접을 알림: 접히는 알림 가운데 1초 넘게 앞서 났고 읽고 있지 않은 것(한 번에 함께 난 알림은 남김) */
 const FRESH_MS = 1000;
+/** 새 성공 알림이 오면 때와 상관없이 접을 앞 성공 알림: 초록 알림은 겹쳐 쌓지 않고 마지막 하나만(총괄 결정 12-24 — 8초 넘은 저장이 끝날 때 '기다리던 저장이 끝났습니다'와 화면의 '저장했습니다'가 같이 떴다). 단추가 있는 것 · 읽고 있는 것 · 꼭 볼 것은 남김 */
+const plainOk = (el: HTMLElement): boolean => el.dataset.kind === "ok" && folds(el) && !el.dataset.act && !reading(el);
 const stale = (el: HTMLElement): boolean => folds(el) && !reading(el) && Date.now() - Number(el.dataset.at ?? 0) > FRESH_MS;
 /** 사람이 마지막으로 누르거나 자판을 친 때 — 화면을 옮길 때 그보다 먼저 난 알림만 접는다(옮기게 한 누름 앞의 알림 = 앞 화면 일의 알림).
  *  저장 알림 → 목록 다시 받기(느린 연결에서 1초 넘게) → 코드가 화면을 옮김 처럼 사람 손 없이 옮기면 알림은 옮긴 화면까지 간다 */

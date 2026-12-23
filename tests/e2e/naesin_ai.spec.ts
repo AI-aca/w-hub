@@ -348,7 +348,8 @@ test("회전 보정 실패 → 멈춤·다시 하기 → 시험지 정보 고치
   await rv.getByRole("button", { name: "확정 저장" }).click();
   // 성공 알림은 앞의 실패 알림 셋에 밀려 '외 n건'으로 숨을 수 있어 화면 상태로 본다
   await expect(rv).toHaveCount(0);
-  await expect(page.locator("#toasts .toast").filter({ hasText: "확정했습니다(문항 3개)." })).toHaveCount(1);
+  // 가짜 AI 는 총평을 곧바로 끝내므로 뒤이은 총평 알림이 확정 알림을 갈음할 수 있다(성공 알림은 마지막 하나만 — 총괄 결정 12-24)
+  await expect(page.locator("#toasts .toast.ok").filter({ hasText: /확정했습니다\(문항 3개\)\.|총평/ }).first()).toBeAttached();
   const sheet = await call(request, S.owner, "anaSheet", key);
   expect(sheet.paper.author).toBe("owner@test.kr"); // 총평 작성자 = 확정한 계정의 이름(총괄 결정 12-22 — 초안 작성자는 쓰지 않음, 시험 계정 이름은 메일)
   // 총평은 확정한 문항으로 AI 가 씀(확정 뒤)

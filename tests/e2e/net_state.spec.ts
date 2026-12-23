@@ -190,7 +190,8 @@ test("8초 넘는 누름(저장): [그만두기] 없이 '저장이 끝나는 대
   const long = page.locator("#net .net-long");
   await expect(long).toContainText("저장이 끝나는 대로 알립니다", { timeout: 10_000 });
   await expect(long.getByRole("button")).toHaveCount(0);
-  await expect(page.locator("#toasts .toast").filter({ hasText: "기다리던 저장이 끝났습니다" })).toBeVisible({ timeout: 10_000 });
+  // 화면이 자기 성공 알림을 내므로 그것 하나만 남는다('기다리던 저장이 끝났습니다'와 겹쳐 쌓지 않음 — 총괄 결정 12-24)
+  await expect(page.locator("#toasts .toast:not(.out)")).toHaveText(["저장했습니다."], { timeout: 10_000 });
   await expect(long).toHaveCount(0);
   expect(h.count.rulesSave).toBe(1);
 });
