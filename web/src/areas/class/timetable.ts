@@ -5,22 +5,21 @@
 //   받으면 뒤의 줄 저장이 옛 시간 · 옛 칸 전부를 맞는 ver 로 보내 다른 분 고침을 말없이 되돌렸다(서버는 칸을 지웠다 다시 넣음 — 저장 걷기 12-23).
 //   틈이 있으면 ver 를 받지 않고 학기를 새로 받는다. 줄 고치기 창은 409 뒤 쓴 값을 두고 '다른 분이 먼저 고쳤습니다 · 지금 값'을 보인 뒤 다시 [저장]하면 새 줄의 ver · 칸으로 보낸다.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
-import { myNextVer } from "../../shared/core/ver";
 import { go, href } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { ask, busyFlag, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, termDirty, WD } from "./state";
+import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD } from "./state";
+import { type Row, saveCell } from "./tt_cell";
 import { classCond, condRow, setupGo, termGo } from "./cond";
 import { looseLine, mockDays, mockMarks, summaryMore } from "./tt_more";
 import { courseTextCard } from "./syllabus";
 import { viewTabs } from "./inner";
 import { type Col, table, type TableState } from "../../shared/ui/table";
-import { classLogButton, conflictAsk, saveErr, saveOnce, saveView } from "./log";
+import { classLogButton, saveOnce, saveView } from "./log";
 import { kstDay } from "../../shared/core/kst";
 import "./timetable.css";
 
@@ -52,64 +51,6 @@ function cellView(c: Cell | undefined, nth = 0, empty = "-"): TemplateResult {
 //   단추 글자색은 늘 같게(지난 회차 줄의 흐린 글자는 단추 안 글에만 — 단추 모양이 줄마다 갈리지 않게)
 const cellBtn = (label: string, on: () => void, body: TemplateResult | string, past = false) => html`<button type="button" class="ttb" aria-label=${label} @click=${on}
   style="background:none;border:0;padding:0;margin:0;width:100%;min-height:var(--sp-5);font:inherit;color:var(--ink);cursor:pointer;text-align:center"><span style=${past ? "color:var(--mute)" : ""}>${body}</span></button>`;
-
-type Row = Slot | Session;
-type Field = "subject_id" | "staff_id" | "note";
-const FIELDS: Field[] = ["subject_id", "staff_id", "note"];
-const FIELD_KO: Record<Field, string> = { subject_id: "과목", staff_id: "강사", note: "메모" };
-const showField = (k: Field, v: unknown): string => (v == null || v === "" ? "" : k === "subject_id" ? subjName(Number(v)) : k === "staff_id" ? staffName(String(v)) : String(v));
-const showCell = (c: Cell | null | undefined): string => (c ? FIELDS.map((k) => showField(k, c[k])).filter(Boolean).join(" · ") : "");
-const withCell = (cells: Cell[], classId: number, c: Cell | null): Cell[] =>
-  [...cells.filter((x) => x.class_id !== classId), ...(c && (c.subject_id || c.staff_id || c.note) ? [c] : [])];
-interface CellResp { ok: boolean; conflict?: boolean; cell: Cell | null; ver: number }
-
-/** 반 칸 하나 저장: 바뀜 칸(과목·강사·메모)마다 from(창을 열 때 본 값)을 같이 보낸다. next = null 이면 칸 비우기.
- *  그사이 다른 분이 바꿨으면(200 conflict) 충돌 창 → 내 값이면 지금 값을 from 으로 다시. 서버가 돌려준 그 줄의 ver·칸만 화면 자료에 넣는다.
- *  성적이 있는 칸 비우기(400 has_records)·휴강 회차(400 holiday)·남의 칸(403 not_mine)은 알리고 창을 열어 둔다(false). */
-async function saveCell(app: App, kind: "slot" | "session", row: Row, classId: number, label: string, next: Cell | null): Promise<boolean> {
-  const action = kind === "slot" ? "slotCellSave" : "sessionCellSave";
-  const base = { term_id: S.termId, [kind === "slot" ? "slot_id" : "session_id"]: row.id, class_id: classId };
-  let cur = row.cells.find((x) => x.class_id === classId) ?? null, gap = false;
-  const apply = (r: CellResp) => { const v = r.conflict ? row.ver : myNextVer(row.ver, r.ver); gap ||= v !== r.ver && r.ver > row.ver; row.ver = v; row.cells = withCell(row.cells, classId, r.cell); cur = r.cell; termDirty.n++; app.redraw(); }; // 칸이 바뀌면 주간 기록의 반 · 과목 목록도 다시 받게
-  let kept = false;
-  try {
-    await saveOnce(app, "timetable", async () => {
-      if (!next) {
-        if (!cur) return { ok: true };
-        let from: Cell = cur;
-        for (;;) {
-          const r = await api<CellResp>(action, { ...base, remove: true, from });
-          apply(r);
-          if (!r.conflict) return r;
-          if (!r.cell || !(await conflictAsk(`${label} 칸 비우기`, showCell(r.cell), "빈칸"))) { kept = true; return { conflict: true }; }
-          from = r.cell;
-        }
-      }
-      for (const k of FIELDS) {
-        const want = k === "note" ? next.note.trim() : next[k];
-        let from: unknown = cur?.[k] ?? null;
-        if ((from ?? "") === (want ?? "")) continue;
-        for (;;) {
-          const r = await api<CellResp>(action, { ...base, field: k, value: want, from });
-          apply(r);
-          if (!r.conflict) break;
-          const now = r.cell?.[k] ?? null;
-          if ((now ?? "") === (want ?? "")) break;
-          if (!(await conflictAsk(`${label} ${FIELD_KO[k]}`, showField(k, now), showField(k, want)))) { kept = true; break; }
-          from = now;
-        }
-      }
-      return kept ? { conflict: true } : { ok: true };
-    });
-  } catch (e) {
-    toast(saveErr(e), "bad");
-    if (gap) void loadTerm(app, S.termId);
-    return false;
-  }
-  if (gap) void loadTerm(app, S.termId); // 그사이 다른 분이 이 줄을 바꿨음 — 그 고침을 화면에 받는다
-  if (kept) toast(`${label}: 다른 분 값을 그대로 두었습니다.`);
-  return true;
-}
 
 /** 칸 하나(반) 고치기 창: 과목·강사·메모. 저장 중에는 단추를 막는다(느린 인터넷에서 두 번 눌러 두 번 보내지 않게) */
 function editCell(title: string, cur: Cell | undefined, classId: number, onSave: (c: Cell | null) => Promise<boolean>): void {
