@@ -118,6 +118,9 @@ test("항목 117 A37: 저장 뒤 새 표를 받는 사이에도 고른 값이 �
   await page.waitForTimeout(300); // 저장 응답 뒤 다시 그리기까지
   await expect(att, "저장 뒤 새 표를 기다리는 동안에도 고른 출결").toHaveValue("결석");
   await expect(hw, "저장 뒤 새 표를 기다리는 동안에도 고른 과제").toHaveValue("B");
+  // 저장이 끝난 칸은 새 표를 기다리는 동안 옅어지지 않는다(전: 방금 고른 줄의 고르기 칸만 aria-busy 로 흐림 — 뜻 없는 진하기 차이, 셋째 찾기 시험 뒤 사진)
+  await expect(att, "저장 끝난 출결 칸은 바쁜 모양 없음").not.toHaveAttribute("aria-busy", "true");
+  await expect(hw, "저장 끝난 과제 칸은 바쁜 모양 없음").not.toHaveAttribute("aria-busy", "true");
   hold = false;
   for (const ok of held.splice(0)) ok(); // 앞 칸 저장 뒤 떠난 표(과제가 들기 전) — 늦게 옴
   await page.waitForTimeout(300);
