@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, noFalseSaved, secondWindow, sent } from "./save_walk_kit";
+import { failAction, lastToast, noFalseSaved, secondWindow, sent, shot, shotNames } from "./save_walk_kit";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 }); // 실패 두 번(500·끊김) + 다시 저장 + 새로 고침을 한 시험에서 하므로 기본 30초로는 모자람
 test.beforeAll(resetDb);
@@ -16,6 +16,7 @@ const ck = () => `e2e${Date.now()}sw${n++}`;
 const manualRow = (page: Page, name: string) => page.getByTestId("diag-man-list").locator("tr", { hasText: name });
 
 test("준비: 계정 · 시험지 · 학급 · 제출한 응시 둘 · 수동 기록 하나(API)", async ({ request }) => {
+  shotNames();
   S.T = await diagAccounts(request, "sw");
   S.p = await diagPaper(request, S.T.owner, "가상 저장 걷기 진단", 40);
   await apiCall(request, "diagClassesSave", { grade: "중2", stamp: "0", rows: [{ name: "가상A반", is_below: false }, { name: "가상B반", is_below: false }] }, S.T.owner, WS);
@@ -27,6 +28,7 @@ test("준비: 계정 · 시험지 · 학급 · 제출한 응시 둘 · 수동 �
 
 test("수동 입력 넣기: 서버 오류·끊김이면 '넣었습니다' 없이 쓴 이름·점수가 남고, 다시 누르면 하나만 들어감 · 새로 고쳐도 목록에 그대로", async ({ page, request }) => {
   await openAs(page, "sw-de@test.kr", url("manual"));
+  await expect(page.locator("select[data-testid=diag-man-grade]"), "등록 학급을 받은 뒤 학년 칸이 고르기 칸이 됨").toBeVisible({ timeout: 15_000 });
   await page.getByTestId("diag-man-grade").selectOption("중2");
   await page.getByTestId("diag-man-name").fill("가상걷기수동");
   await page.getByTestId("diag-man-sections").click();
@@ -73,9 +75,12 @@ test("수동 입력 고치기: 두 창에서 같은 기록 — 늦게 저장한 
 async function gradeSheet(page: Page, name: string) {
   const list = page.getByTestId("diag-grading");
   await page.getByTestId("diag-grade-recent").uncheck();
-  await list.locator("tr", { hasText: name }).getByRole("button", { name: "채점하기" }).click();
   const sheet = page.getByTestId("diag-grade-dlg");
-  await expect(sheet).toBeVisible();
+  // [최근만] 끄기로 목록을 다시 받는 사이 누르면 그려지기 전 줄을 눌러 창이 안 열릴 수 있다(느린 PC) — 창이 열릴 때까지 다시 누름
+  await expect(async () => {
+    if (!(await sheet.isVisible())) await list.locator("tr", { hasText: name }).getByRole("button", { name: "채점하기" }).click({ timeout: 5_000 });
+    await expect(sheet).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 40_000 });
   return sheet;
 }
 const score4 = async (request: import("@playwright/test").APIRequestContext) =>
@@ -130,35 +135,34 @@ const noteSave = (v: import("@playwright/test").Locator) => v.locator(".dr-edit:
 const noteOf = async (request: import("@playwright/test").APIRequestContext) =>
   ((await apiCall(request, "diagReport", { attempt_id: S.a1 }, S.T.de, WS)).comments as J[]).find((c) => c.kind === "note")?.body ?? "";
 
-test("코멘트(기타사항): 서버 오류·끊김이면 글이 칸에 남고 성공 알림 없음 → 다시 저장 · 새로 열어도 그대로", async ({ page, request }) => {
+test("코멘트(기타사항): 서버 오류·끊김이면 그 칸 [저장] 아래에 까닭(빨강 알림이 [저장]을 덮지 않음) · 글 남음 → 다시 저장 · 새로 열어도 그대로", async ({ page, request }) => {
   await openAs(page, "sw-de@test.kr", url("report"));
   let v = await report(page, "가상걷기가");
-  const note = v.getByTestId("diag-comment-note");
+  const note = v.getByTestId("diag-comment-note"), why = v.getByTestId("diag-comment-err-note");
   await note.fill("가상 기타사항 걷기 글");
-  for (const how of ["500", "cut"] as const) {
+  for (const [how, text] of [["500", "가상 서버 오류"], ["cut", "서버에 연결하지 못했습니다"]] as const) {
     const f = await failAction(page, "diagCommentSave", how);
     await noteSave(v).click();
     await expect.poll(() => f.hit.length).toBeGreaterThan(0);
-    await expect(lastToast(page), `${how}: 실패 알림`).toHaveClass(/bad/);
+    await expect(why, `${how}: 그 칸 아래 까닭`).toContainText(text);
+    await expect(page.locator("#toasts .toast.bad").filter({ hasText: text }), `${how}: 같은 글의 빨강 알림 없음`).toHaveCount(0);
     await noFalseSaved(page, /^저장했습니다/);
     await expect(note, `${how}: 쓴 글 남음`).toHaveValue("가상 기타사항 걷기 글");
     await expect(noteSave(v), `${how}: 다시 저장할 수 있음`).toBeEnabled();
+    if (how === "cut") { await noteSave(v).scrollIntoViewIfNeeded(); await shot(page, "sw_diag_comment_err"); }
     f.off();
   }
   expect(await noteOf(request)).toBe("");
-  // 실패 뒤 다시 누르는 [저장]: 누름과 응답을 따로 기다려, 막히면 어느 쪽인지(가려짐·안 보냄) 로그에 남김. 누르기 직전 화면은 시험 출력 폴더에
-  await page.screenshot({ path: test.info().outputPath("다시저장_직전.png") });
+  // 다시 누를 [저장]이 무엇에도 가리지 않음(전에는 창 아래 오른쪽 빨강 알림이 덮어 누름이 먹히지 않았다 — CI 3/3)
+  await noteSave(v).scrollIntoViewIfNeeded();
   const at = await noteSave(v).evaluate((el) => {
     const r = el.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-    return { hit: !!t && (el === t || el.contains(t)), by: `${t?.tagName}#${t?.id}.${(t as HTMLElement | null)?.className ?? ""}`, y: Math.round(r.y), h: innerHeight, dis: (el as HTMLButtonElement).disabled };
+    return { hit: !!t && (el === t || el.contains(t)), by: `${t?.tagName}.${(t as HTMLElement | null)?.className ?? ""}` };
   });
-  console.log("다시 저장 단추 자리", JSON.stringify(at));
-  const res = page.waitForResponse((r) => r.request().postData()?.includes(`"action":"diagCommentSave"`) ?? false, { timeout: 40_000 });
-  const req = page.waitForRequest((r) => r.postData()?.includes(`"action":"diagCommentSave"`) ?? false, { timeout: 30_000 });
-  await noteSave(v).click({ timeout: 20_000 });
-  await req.catch(() => { throw new Error(`[저장]을 눌렀는데 diagCommentSave 를 보내지 않음 ${JSON.stringify(at)}`); });
-  await res;
+  expect(at.hit, `다시 저장 단추가 가려짐: ${at.by}`).toBe(true);
+  await sent(page, "diagCommentSave", () => noteSave(v).click());
   await expect(lastToast(page)).toContainText("저장했습니다.");
+  await expect(why, "저장되면 까닭 글은 사라짐").toHaveCount(0);
   await page.reload();
   v = await report(page, "가상걷기가");
   await expect(v.getByTestId("diag-comment-note")).toHaveValue("가상 기타사항 걷기 글");
@@ -173,7 +177,7 @@ test("코멘트(기타사항): 두 창 — 늦게 저장한 창은 덮지 않고
   await expect(lastToast(page)).toContainText("저장했습니다.");
   await vb.getByTestId("diag-comment-note").fill("가상 늦게 쓴 글");
   await sent(b, "diagCommentSave", () => noteSave(vb).click());
-  await expect(lastToast(b)).toContainText("그사이 다른 분이 이 코멘트를 고쳤습니다");
+  await expect(vb.getByTestId("diag-comment-err-note"), "늦은 창은 그 칸 아래에 안내").toContainText("그사이 다른 분이 이 코멘트를 고쳤습니다");
   await expect(vb.getByTestId("diag-comment-note"), "늦은 창의 글은 칸에 남음").toHaveValue("가상 늦게 쓴 글");
   expect(await noteOf(request), "덮이지 않음").toBe("가상 먼저 쓴 글");
   await b.context().close();
