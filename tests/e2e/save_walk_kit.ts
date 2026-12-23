@@ -27,6 +27,27 @@ export async function failAction(page: Page, actions: string | string[], how: Fa
   return { hit, off: () => { on = false; page.off("requestfailed", ended); page.off("requestfinished", ended); } };
 }
 
+/** 서버는 받아서 저장했는데 답이 오다 끊김(화면은 '연결하지 못함'). 한 번만 — 그 뒤 같은 동작은 그대로 간다.
+ *  다시 누르면 두 번 들어가지 않는지 보는 데 쓴다. 돌려줌: 끊은 횟수(답을 받은 뒤 세므로 0 보다 크면 서버는 이미 처리함) */
+export async function lostReply(page: Page, action: string): Promise<{ n: number }> {
+  const s = { n: 0 };
+  await page.route(API, async (r) => {
+    const a = /"action":"(\w+)"/.exec(r.request().postData() ?? "")?.[1] ?? "";
+    if (a !== action || s.n) return r.fallback();
+    await r.fetch(); // 서버까지 가서 끝남(저장됨)
+    s.n++;
+    await r.abort("internetdisconnected");
+  });
+  return s;
+}
+
+/** 이 동작을 화면이 보낸 횟수(지금부터) */
+export function countSent(page: Page, action: string): { n: number } {
+  const s = { n: 0 };
+  page.on("request", (q) => { if (q.url() === API && (q.postData() ?? "").includes(`"action":"${action}"`)) s.n++; });
+  return s;
+}
+
 /** 같은 사람(또는 다른 사람)의 두 번째 창 — 새 브라우저 문맥(따로 로그인) */
 export async function secondWindow(browser: Browser, email: string, path: string): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: 1707, height: 897 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
