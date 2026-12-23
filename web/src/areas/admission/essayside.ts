@@ -12,6 +12,7 @@ import { md } from "./mdview";
 import { checklistView } from "./checklist";
 import { UNASSIGNED } from "./fowords";
 import { grow } from "../../shared/ui/textbox";
+import { fitDown } from "../../shared/ui/fit";
 import { aiWhy, blockOf } from "./ailock";
 import { live } from "lit-html/directives/live.js";
 import { annotMarks, layoutAnnots } from "./annot_layout";
@@ -29,7 +30,7 @@ export function sidePane(app: App, it: Item, canEdit: boolean, admin: boolean): 
   const viewer = !can(app, "admission", "editor");
   const tabs = viewer ? TABS.filter(([k]) => k === "fb" || k === "annot") : TABS;
   if (viewer && E.tab !== "fb" && E.tab !== "annot") E.tab = "fb";
-  return html`<div class="ps-side">
+  return html`<div class="ps-side" ${fitDown()}>
     <div class="card" aria-label="학생 메모"><div class="ch"><h3>학생 메모</h3></div>
       <div class="cb ps-read ps-memo">${d.profile.student_memo || html`<span class="note">없음</span>`}</div></div>
     <div class="card"><div class="cb">
@@ -45,7 +46,7 @@ function fbPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   // 고칠 수 없으면(열람·끝낸 학생) 입력칸 모양 대신 읽기 글만 — 빈 피드백은 '없음'(입시 둘러보기 117)
   const text = fbText(it.key);
   return html`<p class="note" style="margin:8px 0">학생 화면에 보임</p>
-    ${canEdit ? html`<textarea ${grow()} class="ps-ta" aria-label="문항별 선생님 피드백" .value=${live(text)}
+    ${canEdit ? html`<textarea ${grow()} class="ps-ta ps-fb" aria-label="문항별 선생님 피드백" .value=${live(text)}
       @input=${(e: Event) => { E.fbs[it.key] = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>`
       : html`<div class="ps-read" aria-label="문항별 선생님 피드백">${text.trim() ? text : html`<span class="note">아직 피드백이 없습니다.</span>`}</div>`}
     ${f ? html`<div class="note">마지막 저장 ${dt(ymdhm(f.updated_at))}${f.by_name ? ` · ${f.by_name}` : ""}</div>` : nothing}`;

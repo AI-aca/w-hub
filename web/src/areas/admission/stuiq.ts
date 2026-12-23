@@ -22,6 +22,7 @@ import { annotList, type AnnotView, layoutAnnots, segsOf } from "./annot_layout"
 import { annotField, annotGoTo, annotSync } from "./annot_field";
 import "./iq.css";
 import { grow } from "../../shared/ui/textbox";
+import { fitDown } from "../../shared/ui/fit";
 import { noPic } from "./nopic";
 
 type Kind = "ps" | "record";
@@ -115,7 +116,7 @@ function practice(): TemplateResult {
     <div class="card stu-ind noprint" role="status" aria-label="저장 상태"><div class="cb">
       <div><span class="chip info">저장 반영</span> <b>답변이 변경된 질문 : </b><b class="stu-hi">${ch.join(" / ") || "없음"}</b></div>
       <div><span class="chip">저장 미반영</span> 답변의 변경이 없는 질문 : ${un.join(" / ") || "없음"}</div></div></div>
-    <div class="iq-grid noprint">
+    <div class="iq-grid noprint" ${fitDown(true)}>
       <div class="card iq-list" aria-label="질문 목록"><div class="cb">${list.map((x) => html`<button class=${x.title === q.title ? "iq-item on" : "iq-item"}
         aria-current=${x.title === q.title ? "true" : "false"} @click=${() => { Q.sel = x.title; redraw(); }}><span class="iq-t">${noPic(x.title)}</span>
         ${isChanged(x.title) ? html`<span class="chip info">고침</span>` : draft(x.title).trim() ? html`<span class="chip ok">답 있음</span>` : nothing}
