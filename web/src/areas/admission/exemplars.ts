@@ -133,7 +133,7 @@ function upCard(): TemplateResult {
         <div>${filePick({ name: "합격자 생기부 PDF 여러 개", accept: "application/pdf,.pdf", multiple: true, disabled: run, label: "PDF 고르기", hint: "18MB까지", onFiles: pick })}</div></div>
     </div>
     ${X.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${X.err}</div>` : nothing}
-    ${X.up.length ? html`<div class="tbox" style="margin-top:12px"><table class="t" style="font-size:var(--fs-m)"><thead><tr><th style="text-align:left">파일명</th><th style="text-align:left;min-width:160px">합격자 이름</th><th>상태</th><th>경과</th><th style="text-align:left">메모</th></tr></thead>
+    ${X.up.length ? html`<div class="tbox" style="margin-top:12px"><table class="t" style="font-size:var(--fs-m)"><thead><tr><th>파일명</th><th style="min-width:160px">합격자 이름</th><th>상태</th><th>경과</th><th>메모</th></tr></thead>
       <tbody>${X.up.map((u, i) => {
         const m = ST[u.state];
         return html`<tr><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title=${u.file.name}>${u.file.name}</td>
@@ -217,7 +217,7 @@ function extractCard(): TemplateResult {
       <button class="btn sm" ?disabled=${run} @click=${() => { X.sel.clear(); flow.redraw(); }}>전체 해제</button>
       <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${X.showAll} ?disabled=${run} @change=${(e: Event) => { X.showAll = (e.target as HTMLInputElement).checked; flow.redraw(); }}> 이미 사례가 저장된 파일도 보기(다시 추출)</label>
     </div>
-    <div class="tbox" style="margin-top:10px"><table class="t" style="font-size:var(--fs-m)"><thead><tr><th></th><th style="text-align:left">파일명</th><th style="text-align:left">구분</th><th style="text-align:left">올린 날</th><th style="text-align:left">상태</th><th style="text-align:left">경과</th></tr></thead>
+    <div class="tbox" style="margin-top:10px"><table class="t" style="font-size:var(--fs-m)"><thead><tr><th></th><th>파일명</th><th>구분</th><th>올린 날</th><th>상태</th><th>경과</th></tr></thead>
       <tbody>${rows.length ? rows.map((f) => {
         const s = X.st[f.id], m = s ? PS[s.state] : null;
         const stc = m ? sb(m[0], m[1], s?.state === "ext" ? m[2] : s?.msg) : f.job_id ? sb("run", "진행 중", f.job_kind === "ex_parse" ? "글자로 바꾸기" : "추출") : didExtract(f) ? sb("done", "완료", `사례 ${f.cases}건`) : sb("wait", "대기");
@@ -321,7 +321,7 @@ function savedCard(wide: boolean): TemplateResult {
     ${X.sErr && X.sLoaded ? html`<div style="margin-top:8px">${failHere(X.sErr, () => { X.sErr = ""; flow.redraw(); void loadSaved().catch((e) => { X.sErr = errMsg(e); flow.redraw(); }); }, true)}</div>` : nothing}
     ${X.clash ? html`<div class="callout al-in" role="alert" style="margin-top:8px">${X.clash}</div>` : nothing}
     <div class="note" role="status" style="margin-top:8px">${!X.sLoaded ? (X.sErr ? "" : "불러오는 중…") : html`저장된 사례 ${all}건 (문장 ${text} · 명칭 ${all - text}) · 조건에 맞는 ${X.total}건${X.total > X.rows.length ? ` (${X.rows.length}건까지 표시)` : ""}`}</div>
-    <div class="tbox" style="margin-top:10px"><table class="t" style="font-size:var(--fs-m)"><thead><tr><th style="text-align:left">분류</th><th style="text-align:left">구분</th><th style="text-align:left">내용</th><th></th></tr></thead>
+    <div class="tbox" style="margin-top:10px"><table class="t" style="font-size:var(--fs-m)"><thead><tr><th>분류</th><th>구분</th><th>내용</th><th></th></tr></thead>
       <tbody>${X.rows.length ? X.rows.map((x) => html`<tr>
         <td style="width:140px;font-size:var(--fs-s)">${CAT_KO[x.category] ?? x.category}</td><td class="note" style="white-space:nowrap">${OUT_KO[x.outcome] ?? "기존 요약"}</td>
         <td data-wrap style="font-size:var(--fs-m)">${X.newIds.has(x.id) ? html`<b style="color:var(--ok);font-size:var(--fs-s)">신규</b> ` : nothing}${x.content}</td>
@@ -341,7 +341,7 @@ function filesCard(wide: boolean): TemplateResult {
     <h2 style="font-size:var(--fs-l);margin:0 0 4px">④ 보관된 원본 PDF</h2>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span class="note">보관 중 ${X.loaded ? `${n}개${n ? " · 합계 " + mb(size) : ""}` : "…"}</span>
       <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${X.showHidden} @change=${(e: Event) => { X.showHidden = (e.target as HTMLInputElement).checked; void loadFiles().catch((er) => { X.loadErr = errMsg(er); flow.redraw(); }); }}> 숨긴 파일 보기</label></div>
-    <div class="tbox"><table class="t" style="font-size:var(--fs-m)"><thead><tr><th style="text-align:left">파일명</th><th style="text-align:left">구분</th><th>크기</th><th>올린 날</th><th>사례</th><th></th></tr></thead>
+    <div class="tbox"><table class="t" style="font-size:var(--fs-m)"><thead><tr><th>파일명</th><th>구분</th><th>크기</th><th>올린 날</th><th>사례</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((f) => html`<tr>
         <td data-wrap style="font-size:var(--fs-s)">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
         <td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td><td class="note">${f.cases}건</td>

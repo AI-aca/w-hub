@@ -168,7 +168,9 @@ export function scoreScreen(name, p, judge = {}, kind = "") {
   for (const t of p.tables) for (const c of t.cols) {
     const label = `${t.kind === "g" ? "입력 표" : "보기 표"} ${c.i + 1}번째 칸 "${c.head}"`;
     if (c.thAlign === "empty" && c.tdAlign) { D -= 3; add("D", `${label}: 머리 이름 없음`); }
-    if (c.thAlign && c.thAlign !== "empty" && c.tdAlign && c.thAlign !== c.tdAlign) { instant.push(`${label} 머리 ${c.thAlign} ≠ 칸 ${c.tdAlign}`); D -= 3; add("D", `${label}: 머리 ${c.thAlign} · 칸 ${c.tdAlign}(어긋남)`); }
+    // 긴 글 칸(wrap · 비고·메모 등)은 머리 가운데 · 칸 왼쪽이 규칙(요구 30, 총괄 task_b489edf234f1) — 그 짝만 어긋남으로 치지 않는다
+    const longOk = c.thAlign === "center" && c.tdAlign === "left" && (c.wrap || RULE.LONG_TEXT.test(c.head));
+    if (c.thAlign && c.thAlign !== "empty" && c.tdAlign && c.thAlign !== c.tdAlign && !longOk) { instant.push(`${label} 머리 ${c.thAlign} ≠ 칸 ${c.tdAlign}`); D -= 3; add("D", `${label}: 머리 ${c.thAlign} · 칸 ${c.tdAlign}(어긋남)`); }
     for (const x of c.xDev ?? []) if (x.range > RULE.X_DEV) { D -= 3; add("D", `${label}: 같은 요소 ${x.key} 의 가로 자리가 줄마다 ${x.range}px 다름(${x.n}줄, A·D)`); }
     if (c.tdMixed) { D -= 3; add("D", `${label}: 칸끼리 맞춤 섞임 ${JSON.stringify(c.tdMixed)}`); }
     const a = c.tdAlign || c.thAlign;

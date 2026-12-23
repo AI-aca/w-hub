@@ -174,8 +174,9 @@ function todosPart(app: App, todos: Todo[]): TemplateResult {
     return { cols, gap: (Math.max(...h) - Math.min(...h)) / Math.max(...h) };
   };
   const grid = (ts: Todo[], label: string) => {
-    const { cols } = split(ts, 3); // 늘 세 단(12칸 가운데 칸마다 3 — 총괄 결정 msg_be2c5afd2fa6). 묶음이 하나 · 둘이어도 묶음은 한 단 폭(판정 102516 9). data-flow = 흐름 단(msg_4cb28463b030 가)
-    return html`<div class="cb ht-grid c3" data-flow aria-label=${label}>${cols.filter((c) => c.length).map((c) => html`<div class="ht-col">${c.map((t) => todoGroup(app, t))}</div>`)}</div>`;
+    // 단 수 = 묶음 수(많아야 3). 묶음이 하나 · 둘이면 그 묶음이 할 일 칸 폭을 나눠 채운다(요구 11 "어디는 반토막", 총괄 task_b489edf234f1 — 앞의 "늘 세 단" msg_be2c5afd2fa6 을 바꿈). data-flow = 흐름 단(msg_4cb28463b030 가)
+    const k = Math.min(3, Math.max(1, ts.length)), { cols } = split(ts, k);
+    return html`<div class="cb ht-grid c${k}" data-flow aria-label=${label}>${cols.filter((c) => c.length).map((c) => html`<div class="ht-col">${c.map((t) => todoGroup(app, t))}</div>`)}</div>`;
   };
   const n = doing.reduce((a, t) => a + t.total, 0);
   // 머리(지금 바로 할 일)는 칸 밖 따로 — 두 칸 짜임에서 오른쪽 이어서 하기 칸 위 끝이 묶음 상자 위 끝과 맞게(총괄 12-19 H2)
