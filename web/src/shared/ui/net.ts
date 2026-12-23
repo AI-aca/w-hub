@@ -326,7 +326,7 @@ function showBand(msg: string, kind: Band, unsure = false): void {
       ? line("net-band", "alert", `저장됐는지 알 수 없습니다: ${msg} 저장됐는지 확인하려면 [다시 불러오기]를 누르세요.`, btn("다시 불러오기", () => location.reload()), close)
       : line("net-band", "alert", `서버가 처리하지 못했습니다: ${msg}`, close);
   box().appendChild(ui.band);
-  bandSaid(ui.band.textContent ?? ""); // 같은 글이 알림·창 안 오류 줄에도 있으면 띠 하나만
+  bandSaid(msg); // 같은 글이 알림·창 안 오류 줄에도 있으면 띠 하나만
   place();
 }
 function showConn(): void {

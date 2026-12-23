@@ -30,8 +30,8 @@ export interface ErrRow {
   show: () => void;
   /** 다시 고치기 시작함(soft = 칸을 침) · 단추를 누름 → 앞 실패 글을 지운다 */
   clear: (soft?: boolean) => void;
-  /** 실패 띠(#net)가 같은 글을 넣어 말함 → 오류 줄은 거둔다 */
-  said: (text: string) => void;
+  /** 실패 띠(#net)가 까닭 why 를 말함 → 같은 까닭의 오류 줄은 거둔다(앞에 '저장하지 못했습니다: '가 붙은 것도 — 띠의 '저장됐는지 알 수 없습니다'가 맞는 말) */
+  said: (why: string) => void;
   /** 창이 닫힘 */
   closed: () => void;
 }
@@ -62,7 +62,7 @@ export function errRow(d: HTMLElement): ErrRow {
       if (!msgs.length) return;
       if (soft && left > 0) after(left, () => { if (g === gen) wipe(); }); else wipe();
     },
-    said: (text) => { if (msgs.length && msgs.every((m) => text.includes(m))) wipe(); },
+    said: (why) => { if (why && msgs.length && msgs.every((m) => m.endsWith(why))) wipe(); },
     closed: () => { const l = msgs; msgs = []; gen++; if (Date.now() - at < READ_MS) for (const m of l) lost(m); },
   };
 }

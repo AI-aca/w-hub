@@ -117,8 +117,8 @@ if (typeof addEventListener === "function") addEventListener("resize", placeToas
 /** 맨 위 창의 오류 줄에 글을 적는다. toast(…, "bad") 가 부른다 — 창을 여는 화면마다 오류 자리를 따로 만들지 않게.
  *  창 안에 보였으면 true(그러면 오른쪽 아래 알림은 띄우지 않는다). 창이 없거나 확인 창(답하면 곧 닫힘)이면 false. lost = 읽을 틈 없이 창이 닫힐 때 부름 */
 export const dialogError = (msg: string, lost: (msg: string) => void): boolean => top()?.err?.set(msg, lost) ?? false;
-/** 실패 띠(net.ts)가 text 를 말함 → 맨 위 창의 같은 글 오류 줄은 거둔다 */
-export const dialogSaid = (text: string): void => top()?.err?.said(text);
+/** 실패 띠(net.ts)가 까닭 why 를 말함 → 맨 위 창의 같은 까닭 오류 줄은 거둔다 */
+export const dialogSaid = (why: string): void => top()?.err?.said(why);
 /** 열린 창 가운데 고친 것이 있는지(새로 고침·탭 닫기 물음) */
 export const dialogDirty = (): boolean => OPEN.some((x) => x.dirty());
 /** 맨 위 창의 '고친 것' 표시를 지운다(저장 성공 — toast(…, "ok") 가 부른다. 저장 뒤 창을 열어 둔 채 닫을 때 거짓으로 묻지 않게, 확인 검수 L-B). 지우는 것은 그 창에서 단추·Enter 로 보낸 그때의 값뿐(낮음 3) */

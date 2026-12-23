@@ -106,12 +106,13 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = "", o: ToastOpt = {
   }
   armToast(el);
 }
-/** 실패 띠(net.ts)가 text 를 말하고 있다 → 같은 글만 적힌 실패 알림과 창 안 오류 줄은 거둔다(띠가 더 자세함: 저장됐는지 모름 · [다시 불러오기]) */
-export function bandSaid(text: string): void {
-  dialogSaid(text);
+/** 실패 띠(net.ts)가 까닭 why 를 말하고 있다 → 같은 글만 적힌 실패 알림과 창 안 오류 줄은 거둔다(띠가 더 자세함: 저장됐는지 모름 · [다시 불러오기]).
+ *  무엇이 실패했는지 앞에 적은 알림('합불 상태 저장 실패: …')은 띠에 없는 말이라 남긴다 */
+export function bandSaid(why: string): void {
+  dialogSaid(why);
   const box = document.getElementById("toasts");
   if (!box) return;
-  for (const el of box.querySelectorAll<HTMLElement>(".toast.bad:not(.out):not([data-keep])")) if (!el.querySelector(".toast-act") && text.includes(el.dataset.msg ?? "")) dropToast(el, true);
+  for (const el of box.querySelectorAll<HTMLElement>(".toast.bad:not(.out):not([data-keep])")) if (!el.querySelector(".toast-act") && el.dataset.msg === why) dropToast(el, true);
 }
 /** 앞서 난 실패 알림 가운데 글이 prefix 로 시작하는 것을 접는다 — 다시 하기가 성공하면 '…하지 못했습니다' 알림이 성공 알림 옆에 남지 않게(항목 150 실제 AI 확인 12-22) */
 export function clearToast(prefix: string): void {
