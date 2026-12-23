@@ -1,5 +1,6 @@
 // 수업: 과정·학기·과목·반(설정). 읽기는 열람 이상, 고치기는 관리 이상. 강사 명부는 관리 메뉴(staffSave, 원장)에서.
 import { ready0044, staffTitleCol } from "../../lib/class_homeroom.ts";
+import { classOther, subjectUsage, termUsage } from "../../lib/class_usage.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -53,12 +54,13 @@ async function classUsage(tx: Tx, courseId: number) {
 
 /** 지우기: 쓰인 곳이 있으면 숨기기(active=false), 없으면 삭제. 확인과 삭제 사이에 다른 저장이 끼지 않게 그 줄을 잠근다(for update). */
 async function removeOrHide(tx: Tx, kind: "subject" | "class", id: number): Promise<"hidden" | "deleted"> {
-  if (kind === "subject") await tx`select id from class.subjects where id = ${id} for update`;
+  let subjUsed = 0;
+  if (kind === "subject") { const [x] = await tx`select course_id::int as c from class.subjects where id = ${id} for update`; subjUsed = x ? (await subjectUsage(tx, x.c, id))[0]?.n ?? 0 : 0; }
   else { await tx`select id from class.classes where id = ${id} for update`; await noActiveStudents(tx, id); }
+  // 과목: 지우면 복습 점수 · 수업 계획서 · 회차별 만점이 함께 사라지므로(cascade) 그것도 '쓰임'. 반: 지우면 반 이동 · 다음 학기 자리 · 복습 점수 · 특이사항의 반 칸이 비므로 그것도 '쓰임'(지우기 훑기 12-23)
   const used = kind === "subject"
-    ? (await tx`select 1 from class.curriculum where subject_id = ${id} union all select 1 from class.session_cells where subject_id = ${id}
-                union all select 1 from class.slot_cells where subject_id = ${id} union all select 1 from class.followups where subject_id = ${id} limit 1`).length
-    : (await tx`select 1 from class.curriculum where class_id = ${id} union all select 1 from class.session_cells where class_id = ${id}
+    ? subjUsed
+    : (await classOther(tx, id)) + (await tx`select 1 from class.curriculum where class_id = ${id} union all select 1 from class.session_cells where class_id = ${id}
                 union all select 1 from class.enrollments where class_id = ${id} union all select 1 from class.slot_cells where class_id = ${id}
                 union all select 1 from class.records where class_id = ${id} union all select 1 from class.followups where class_id = ${id} limit 1`).length;
   if (used) {
@@ -103,8 +105,9 @@ export default [
           const s = body.starts_on ? ymdDate(body.starts_on) : null, e = body.ends_on ? ymdDate(body.ends_on) : null;
           if (remove) {
             if (!id) fail("학기를 고르세요.");
-            const [n] = await tx`select (select count(*) from class.sessions where term_id = ${id}) + (select count(*) from class.weeks where term_id = ${id}) as n`;
-            if (Number(n.n) > 0) fail("시간표·진도가 있는 학기는 지울 수 없습니다.");
+            // 학기를 지우면 묶인 줄이 모두 함께 지워진다(cascade) → 하나라도 있으면 지우지 않고 무엇이 몇 개인지 말한다(지우기 훑기 12-23)
+            const [u] = await termUsage(tx, cid, id);
+            if (u && u.n > 0) fail(`이 학기에 묶인 자료가 있어 지울 수 없습니다: ${u.text}. 자료를 남기려면 학기를 그대로 두세요.`);
             const [gone] = await tx`delete from class.terms where id = ${id} and course_id = ${cid} returning id`;
             if (gone) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "term", kind: "delete", ref_id: id, before: was, after: null, label: String(was?.name ?? "") }]);
           } else if (id) await tx`update class.terms set name = ${name}, starts_on = ${s}, ends_on = ${e}, sort = ${sort} where id = ${id} and course_id = ${cid}`;
@@ -175,7 +178,12 @@ export default [
   /** 반마다 묶인 자료 건수(학생·시간표·진도·성적·조치). 설정 화면에서 지우기 전에 보여 준다. */
   defineAction({
     name: "classUsage", who: { area: "class", need: "admin" },
-    run: async ({ tx, ws, body }) => ({ ok: true, usage: await classUsage(tx, await courseOf(tx, ws, body.course_id)) }),
+    run: async ({ tx, ws, body }) => {
+      const cid = await courseOf(tx, ws, body.course_id);
+      // terms · subjects = 지우기 전에 묶인 것 수(화면 확인 창), 반 줄의 other = 지우면 반 칸이 비는 기록 수
+      const usage = await Promise.all((await classUsage(tx, cid)).map(async (r) => ({ ...r, other: await classOther(tx, r.id as number) })));
+      return { ok: true, usage, terms: await termUsage(tx, cid), subjects: await subjectUsage(tx, cid) };
+    },
   }),
 
   /** 반 순서 바꾸기: ids 에 적힌 차례대로 sort = 1, 2, 3 … 이 과정의 반 전부를 보내야 한다. */

@@ -27,7 +27,7 @@ interface Rules {
 }
 /** 학기에 이은 모의고사 한 회(evalRounds) */
 /** evalRounds 의 회차 줄: no = 학기 회차 번호, on_date = 쓰는 시험 날(모의고사 날 · 없으면 학기 칸 날), own_date = 학기에서 넣은 날 */
-interface TermMock { no: number; id: number; name: string; on_date: string | null; own_date: string | null; rank_basis: string; ver: number; has: boolean; assessment_id: number; mock_date: string | null; school_year: number; mock_round: number }
+interface TermMock { cuts?: number; skips?: number; no: number; id: number; name: string; on_date: string | null; own_date: string | null; rank_basis: string; ver: number; has: boolean; assessment_id: number; mock_date: string | null; school_year: number; mock_round: number }
 interface MockOpt { id: number; school_year: number; round: number; title: string; date: string | null; takers: number }
 /** term = 이 표를 받은 학기(잇기·풀기는 이 학기로 보낸다) */
 type MockData = { rounds: TermMock[]; mocks: MockOpt[]; term: number };
@@ -40,7 +40,7 @@ const AL: [string, string, string][] = [["drop", `${EV} 반 평균 대비 위치
 // ── 리포트 기간(0044) ──────────────────────────────────────────────
 interface Period { no: number; name: string; ids: number[]; rounds: number[]; ver: number }
 interface PeriodData { ready: boolean; saved: boolean; periods: Period[]; rounds: { round: number; date: string; assessment_id: number; title: string }[];
-  choices: { id: number; title: string; date: string | null; takers: number; has_cut: boolean }[] }
+  choices: { id: number; title: string; date: string | null; takers: number; has_cut: boolean }[]; used?: { students: number; written: number } }
 type Draft = { no: number; name: string; ids: number[] };
 /** term = 받은 학기 · draft = 고치는 중인 기간(없으면 보기만) */
 const PR = { term: 0, data: null as PeriodData | null, err: "", draft: null as Draft[] | null, busy: false };
@@ -51,9 +51,19 @@ async function loadPeriods(app: App): Promise<void> {
   catch (e) { if (PR.term === t) PR.err = errMsg(e); }
   app.redraw();
 }
-async function savePeriods(app: App, list: Draft[], done: string): Promise<void> {
+/** 리포트 기간을 바꾸면 다시 묶이는 것(묻기 창 글) — 서버 reportPeriods 의 used(배포 전이면 없음 → 수를 말하지 않음). 걸리는 학생이 없으면 빈 글 */
+function periodsHit(d: PeriodData): string {
+  const u = d.used;
+  if (!u || !u.students) return "";
+  return `이 학기에 기록이 있는 학생 ${u.students}명의 학생 리포트가 새 기간으로 다시 묶여, 기간마다의 평균 · 강점 · 보완할 점이 다시 계산됩니다.${u.written ? ` 이미 쓴 총평 · 실행 계획 ${u.written}건은 기간 번호에 붙은 채 남아, 기간이 바뀌면 다른 회차 묶음과 함께 보입니다.` : ""}`;
+}
+async function savePeriods(app: App, list: Draft[], done: string, asked = false): Promise<void> {
   const d = PR.data, t = PR.term;
   if (!d || PR.busy || t !== S.termId) return;
+  // 저장하면 지난 리포트도 새 기간으로 보인다 → 걸리는 학생이 있으면 먼저 묻는다(총괄 결정 12-23). 바뀐 것이 없으면 묻지 않음
+  const key = (xs: { no: number; name: string; ids: number[] }[]) => JSON.stringify([...xs].sort((a, b) => a.no - b.no).map((p) => [p.no, p.name.trim(), [...p.ids].sort((a, b) => a - b)]));
+  const hit = periodsHit(d);
+  if (!asked && hit && !(d.saved && key(d.periods) === key(list)) && !(await ask("리포트 기간 바꾸기", `${hit} 바꿀까요?`, "바꾸기"))) return;
   PR.busy = true; app.redraw();
   try {
     const from = d.saved ? d.periods.map((p) => ({ no: p.no, ver: p.ver })) : [];
@@ -240,7 +250,7 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
           : r.rank_basis === "all" ? "응시자 전체" : "특강 수강생"}</td>
         <td>${r.has ? "있음" : html`<span class="note">아직 없음</span>`}</td>
         ${ad ? html`<td><button class="btn sm" ?disabled=${R.tmBusy} @click=${async () => {
-          if (!await ask("학기에서 풀까요?", `${r.no}회(${r.name})를 이 학기에서 풉니다. 모의고사 점수는 그대로 남고, 이 학기 평가·리포트에서만 빠집니다.`, "풀기")) return;
+          if (!await ask("학기에서 풀까요?", `${r.no}회(${r.name})를 이 학기에서 풉니다. 모의고사 점수는 그대로 남고, 이 학기 평가·리포트에서만 빠집니다.${r.cuts || r.skips ? ` 이 회에 넣은 ${[r.cuts ? `커트라인 ${r.cuts}칸` : "", r.skips ? `빼기 표시 ${r.skips}명` : ""].filter(Boolean).join(" · ")}도 함께 삭제됩니다(값은 관리 › 변경 기록에 남음).` : ""}`, "풀기")) return;
           await tmDo(app, "termMockDelete", { id: r.id, ver: r.ver }, "학기에서 풀었습니다.");
         }}>풀기</button></td>` : nothing}</tr>`)}</tbody></table></div>`
       : html`<div class="empty">이 학기에 이은 모의고사가 없습니다.${ad ? " 아래에서 모의고사를 골라 이으세요." : ""}</div>`}
@@ -286,8 +296,8 @@ function periodCard(app: App, ad: boolean): TemplateResult {
       ${ad ? html`<div class="rl" style="margin-top:var(--sp-3)"><button class="btn" ?disabled=${PR.busy}
         @click=${() => { PR.draft = d.periods.map((p) => ({ no: p.no, name: p.name, ids: [...p.ids] })); app.redraw(); }}>고치기</button>
         ${d.saved ? html`<button class="btn" ?disabled=${PR.busy} @click=${async () => {
-          if (!await ask("3회씩으로 되돌릴까요?", "저장한 리포트 기간을 모두 지우고 3회씩 자동으로 묶습니다. 11월 진단도 빠집니다. 손으로 고친 총평 · 실행 계획은 남습니다.", "되돌리기")) return;
-          await savePeriods(app, [], "3회씩으로 되돌렸습니다.");
+          if (!await ask("3회씩으로 되돌릴까요?", `저장한 리포트 기간을 모두 지우고 3회씩 자동으로 묶습니다. 11월 진단도 빠집니다. ${periodsHit(d) || "손으로 고친 총평 · 실행 계획은 남습니다."}`, "되돌리기")) return;
+          await savePeriods(app, [], "3회씩으로 되돌렸습니다.", true);
         }}>3회씩으로 되돌리기</button>` : nothing}</div>` : nothing}`,
       `${termName} · ${d.saved ? "저장한 기간" : "저장한 기간 없음 — 3회씩 자동"}${ad ? "" : " · 보기 전용(관리 권한이 바꿈)"}`);
   }

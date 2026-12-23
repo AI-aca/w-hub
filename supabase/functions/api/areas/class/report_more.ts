@@ -17,6 +17,7 @@ import { sendsOf } from "./syllabus.ts";
 import type { Tx } from "../../lib/db.ts";
 import { type MockData, mocksLoad, type TermMock, termMocks } from "../../lib/class_mock.ts";
 import { periodsReady, termPeriods } from "../../lib/report_periods.ts";
+import { termUsed } from "../../lib/weekly_rules_used.ts";
 import { type Adm, admission, type Cut, cutBySchool, pvOf, SCHOOL_NAMES, SCHOOLS, schoolInRow, schoolOf } from "../../lib/weekly_admit.ts";
 import { mean, type Row, type Trend } from "../../lib/weekly_eval.ts";
 import { actionPlan, f1, mockTable, type Stats, strengths } from "../../lib/weekly_report.ts";
@@ -30,7 +31,7 @@ async function periodsView(tx: Tx, ws: string, termId: number) {
   const ms = await termMocks(tx, termId);
   const rounds = ms.map((m) => ({ round: m.no, date: m.date ?? "", assessment_id: m.assessment_id, title: m.title }));
   const TP = await termPeriods(tx, termId, rounds, term?.ends_on ?? null);
-  return { ready: await periodsReady(tx), saved: TP.saved, periods: TP.list, rounds, choices: await novChoices(tx, ws, termId) };
+  return { ready: await periodsReady(tx), saved: TP.saved, periods: TP.list, rounds, choices: await novChoices(tx, ws, termId), used: await termUsed(tx, termId) };
 }
 
 /** 실행 계획 칸: 화면 이름 · 저장 한도(migration 0044 검사와 같음) */
@@ -88,7 +89,8 @@ export default [
           await tx`update class.report_periods set name = ${p.name}, mock_ids = ${p.ids}::bigint[], ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                    where term_id = ${t.id} and no = ${p.no}`;
       }
-      await log(tx, me.email, "리포트 기간 저장", { term_id: t.id, periods: next.map((p) => ({ no: p.no, n: p.ids.length })) }, ws, "scores_weekly");
+      // 바뀐 내역: 앞 기간 → 새 기간(이름 · 묶은 시험 수). 앞이 없으면 3회씩 자동이었다는 뜻
+      await log(tx, me.email, "리포트 기간 저장", { term_id: t.id, from: cur.map((x) => ({ no: x.no, name: x.name, n: ((x.ids ?? []) as unknown[]).length })), periods: next.map((p) => ({ no: p.no, name: p.name, n: p.ids.length })) }, ws, "scores_weekly");
       return { ok: true, ...(await periodsView(tx, ws, t.id)) };
     },
   }),

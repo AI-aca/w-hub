@@ -85,7 +85,11 @@ export default [
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
       const W = await examWorld(tx, t);
-      const rounds = roundList(W);
+      // cuts · skips = 풀기(termMockDelete)를 누르면 함께 지워지는 이 회의 커트라인 칸 · 빼기 표시 수(확인 창에 씀 — 지우기 훑기 12-23)
+      const cs = await tx`select m.id::int as id, (select count(*)::int from class.cutlines c where c.term_id = m.term_id and c.round = m.no) as cuts,
+          (select count(*)::int from class.mock_skips k where k.mock_id = m.id) as skips from class.term_mocks m where m.term_id = ${t.id}`;
+      const bound = new Map(cs.map((x) => [x.id as number, x]));
+      const rounds = roundList(W).map((r) => ({ ...r, cuts: Number(bound.get(r.id as number)?.cuts ?? 0), skips: Number(bound.get(r.id as number)?.skips ?? 0) }));
       return { ok: true, rounds, mocks: await mockOptions(tx, ws), next: { no: (rounds.at(-1)?.no ?? 0) + 1 } };
     },
   }),
@@ -156,9 +160,11 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       const cur = await lockRound(tx, t.id, numIn(body.id, "회차"), "update");
       sameVer(cur.ver, body.ver);
-      await tx`delete from class.cutlines where term_id = ${t.id} and round = ${cur.no}`;
+      // 함께 지워지는 커트라인 값 · 빼기 표시는 변경 기록에 그대로 남긴다(되살릴 근거 — 지우기 훑기 12-23. 전에는 값이 남지 않았다)
+      const cuts = await tx`delete from class.cutlines where term_id = ${t.id} and round = ${cur.no} returning *`;
+      const skips = await tx`select student_id from class.mock_skips where mock_id = ${cur.id}`;
       await tx`delete from class.term_mocks where id = ${cur.id}`;
-      await log(tx, me.email, `${EV} 회차 풀기`, { term: t.id, id: cur.id, no: cur.no }, ws, "scores_weekly");
+      await log(tx, me.email, `${EV} 회차 풀기`, { term: t.id, id: cur.id, no: cur.no, assessment_id: cur.assessment_id, cutlines: cuts.map((c) => ({ round: c.round, grp: c.grp, value: c.value })), skips: skips.map((x) => x.student_id) }, ws, "scores_weekly");
       return { ok: true };
     },
   }),
