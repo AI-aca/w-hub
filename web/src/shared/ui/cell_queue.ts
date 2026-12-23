@@ -8,6 +8,7 @@
 import { ApiError, token } from "../core/api";
 import { currentWs } from "../core/ws";
 import { errMsg, every, leavingPage, loopAlive, toast } from "./ui";
+import { unbound } from "./net";
 
 /** before = 이 칸을 처음 고칠 때 본 값(서버가 그사이 남이 바꿨는지 보는 '고치기 전 값'). stuck = 서버 오류로 저절로 다시 보내기를 멈춘 칸 */
 export interface Held { key: string; label: string; raw: string; tok: string; ws: string; exam: number; fails: number; before?: unknown; stuck?: boolean }
@@ -71,7 +72,9 @@ export function cellQueue<Q extends Held>(o: {
     if (latest.get(q.key) !== q) { o.skipped?.(q); return "skip"; }
     if (q.tok !== token.get() || q.ws !== currentWs()) { clear("로그인·작업공간이 바뀌어"); return "fail"; }
     try {
-      const v = await o.put(q);
+      // 칸 저장은 누른 칸에 묶지 않는다(net.ts unbound): 고르기 칸 · 체크 칸을 바꾼 저장이 그 칸에 묶여, 저장 뒤 다시 읽기(표 · 옆 경보)가 끝날 때까지 그 칸만 옅게 보이던 것
+      //   (주간 기록 출결: 방금 고른 줄의 '출석'만 흐림 — 뜻 없는 표시). 띠 · 8초 안내 · 끝 알림은 그대로(quietly 로 하면 오래 걸린 저장 안내까지 사라짐 — net_state N1)
+      const v = await unbound(() => o.put(q));
       const newer = latest.get(q.key);
       if (newer && newer !== q && v !== undefined) newer.before = v; // 내가 방금 저장한 값이 다음 값의 '고치기 전 값'
       done(q);
