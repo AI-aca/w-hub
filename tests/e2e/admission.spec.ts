@@ -108,7 +108,19 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 설계 2-2). 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생(PR #150 검수 높음 1) — 가상나는 파일이 없어 '생기부 없음'으로 따로
   const chips = page.getByRole("group", { name: "빠른 거름" });
   await expect(page.locator(".kpis")).toHaveCount(0);
-  await expect(chips.getByRole("button")).toHaveText(["전체2", "진단 끝1", "진단 전0", "내신 주의1", "내신 위기0", "생기부 없음1"]);
+  await expect(chips.getByRole("button")).toHaveText(["전체2", "진단 끝1", "진단 전0", "내신 통과0", "내신 주의1", "내신 위기0", "생기부 없음1"]);
+  // 요구 22: 넓은 화면에서 거름은 왼쪽 목록 안 '학생 거르기' 상자 한 곳(조건 줄에는 없음). 왼쪽을 접으면 조건 줄로, 켜 둔 거름은 그대로
+  await expect(page.locator(".side .side-flt .qchips")).toHaveCount(1);
+  await expect(page.locator("main .qchips")).toHaveCount(0);
+  await chips.getByRole("button", { name: /^내신 주의/ }).click();
+  await expect(t.getByText("가상나")).toHaveCount(0);
+  await page.getByRole("button", { name: "화면 목록 접기" }).click();
+  await expect(page.locator(".side .qchips")).toHaveCount(0);
+  await expect(page.locator("main .cond .qchips [data-chip=warn]")).toHaveAttribute("aria-pressed", "true");
+  await expect(t.getByText("가상나")).toHaveCount(0);
+  await page.getByRole("button", { name: "화면 목록 펼치기" }).click();
+  await expect(page.locator("main .qchips")).toHaveCount(0);
+  await chips.getByRole("button", { name: /^전체/ }).click();
   await expect(t.locator("tr", { hasText: "가상가" })).toContainText(String(S.totalB));
   await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "진단 결과표", "센터", "학교", "입시 학년도", "진단", "반영 학기", /^점수 \(목표 \d+\)$/, "내신 관문", "생기부 올리기", "진단하기", "생기부 원본"]); // 거름과 상관없이 같은 칸(총괄 msg_8a37a6466e00 1) · 결과표는 학생 바로 뒤(12-22 6번)
   await clean(page, "학생 목록");
@@ -125,16 +137,17 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await expect(t.locator("tr", { hasText: "가상나" })).toContainText("생기부 없음");
   await chips.getByRole("button", { name: /^전체/ }).click();
   await expect(t.getByText("가상가")).toBeVisible();
-  // 거름 더 보기: 지원학교·구분·내신 관문(한 단계 뒤). 접혀 있어도 고른 값은 걸리고 단추에 개수
+  // 거름 더 보기: 반영 학기·지원학교·구분(한 단계 뒤, 내신 관문은 왼쪽 '학생 거르기'가 보이면 거기 한 곳). 접혀 있어도 고른 값은 걸리고 단추에 개수
   await expect(page.getByLabel("내신 관문", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "거름 더 보기" }).click();
-  await page.getByLabel("내신 관문", { exact: true }).selectOption("warn");
+  await expect(page.getByLabel("내신 관문", { exact: true })).toHaveCount(0);
+  await page.getByLabel("반영 학기", { exact: true }).selectOption("B");
   await expect(t.getByText("가상나")).toHaveCount(0);
   await page.getByRole("button", { name: /거름 접기/ }).click();
   await expect(page.getByRole("button", { name: /거름 더 보기/ })).toContainText("1");
   await expect(t.getByText("가상나")).toHaveCount(0);
   await page.getByRole("button", { name: /거름 더 보기/ }).click();
-  await page.getByLabel("내신 관문", { exact: true }).selectOption("");
+  await page.getByLabel("반영 학기", { exact: true }).selectOption("");
   // 학년도: 2029 를 고르면 그 학년도 줄만
   await page.getByLabel("입시 학년도", { exact: true }).selectOption("2029");
   await expect(t.getByText("가상나")).toHaveCount(1);
@@ -161,6 +174,9 @@ test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점�
   await expect(dg.locator(".bv-t")).toContainText("가상가");
   await expect(dg.getByRole("button", { name: "인쇄" })).toBeVisible();
   await expect(dg.getByRole("link", { name: "고치러 가기" })).toBeVisible();
+  // 요구 61: 결과표는 남색이 주색 — 영역별 막대(현재 점수)가 ② 의 현재 점수(남색)와 같은 한 색(번짐 없음)
+  const navy = await page.evaluate(() => { const e = document.body.appendChild(document.createElement("i")); e.style.color = "var(--brand)"; const c = getComputedStyle(e).color; e.remove(); return c; });
+  for (const s of [".dg-trk i.a", ".dg-lg i.k-bar"]) { await expect(dg.locator(s).first()).toHaveCSS("background-color", navy); await expect(dg.locator(s).first()).toHaveCSS("background-image", "none"); }
   await shot(page, "03_큰창_결과표_학부모용");
   await dg.getByRole("tab", { name: "교사용" }).click();
   await expect(page).toHaveURL(/[?&]v=r\.[^&]+\.teacher/);

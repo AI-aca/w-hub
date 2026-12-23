@@ -3,7 +3,7 @@
 // 그사이 다른 분이 같은 칸을 바꿨으면 서버가 쓰지 않고 알려 주고 충돌 창 [내 값으로 바꾸기][그대로 두기]. 지금처럼 거절하는 세 가지:
 //   배점을 줄여 넣은 점수가 넘침(400 over_max, 그 칸만) · 학년도·차수 겹침(409 conflict) · 점수가 있는 문항 삭제(409 has_scores → 확인 창 뒤 confirm).
 import { api, ApiError } from "../../shared/core/api";
-import { ITEM_NO } from "../../shared/core/mock_calc";
+import { ITEM_NO, ratioOk } from "../../shared/core/mock_calc";
 import { sendKeys } from "../../shared/core/resend";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
@@ -11,7 +11,7 @@ import { saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { choose } from "./choose";
-import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, saving, type Subj, SUBJ_KO, syncSheet } from "./state";
+import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 
 export const SD = drafts();
 const UI = { pend: 0, saved: "", failed: false };
@@ -119,9 +119,13 @@ export async function saveSetup(app: App, kind: Kind, row: number, field: string
   if (!M.sheet) return;
   const key = sKey(kind, row, field), before = cur(kind, row, field);
   const bad = kind === "item" && field === "no" && !ITEM_NO.test(raw.trim()) ? "문항번호는 1 또는 1-1 꼴입니다"
-    : (field === "max" || field === "math" || field === "sci" || field === "school_year" || field === "round") && raw.trim() !== "" && !Number.isFinite(Number(raw)) ? "숫자가 아닙니다" : "";
+    : (field === "max" || field === "math" || field === "sci" || field === "school_year" || field === "round") && raw.trim() !== "" && !Number.isFinite(Number(raw)) ? "숫자가 아닙니다"
+    : kind === "exam" && field.startsWith("conv.") && !ratioOk(raw) ? "환산 비율은 1.2 나 2/3 처럼 0 보다 큰 수로 입력하세요(0 으로 나누기 · 0 · 음수 · 글자는 안 됨)" : "";
   if (bad) { SD.drop(key); toast(`${label}: ${bad}. 저장하지 않았습니다.`, "bad"); app.redraw(); return; }
   if (txt(toValue(kind, field, raw)) === txt(before) && !RQ.has(key)) { SD.drop(key); app.redraw(); return; }
+  // 이미 넣은 점수의 계산 값이 바뀌는 칸이면 먼저 묻는다(총괄 결정 12-23: 다시 세는 것은 그대로, 묻지 않고 바뀌는 것만 막음). 걸리는 학생이 없으면 묻지 않는다
+  const why = recalcWhy(kind, row, field, before, raw);
+  if (why && !(await ask(why.title, why.msg, "바꾸기"))) { SD.drop(key); app.redraw(); return; }
   const q: Q = { key, app, kind, row, field, label, raw, before: RQ.current(key)?.before ?? before, ...RQ.stamp(), exam: M.id, fails: 0 };
   if (!RQ.has(key)) SD.sending(key);
   if (field === "in_mock_total") M.sheet.exam.in_mock_total = raw === "1"; // 체크 칸은 보관 글이 없어 누른 값을 먼저 보인다(실패하면 다시 받아 되돌림)
@@ -131,6 +135,37 @@ export async function saveSetup(app: App, kind: Kind, row: number, field: string
     if (r === "ok") ok();
     if (r === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); RQ.arm(() => { status(); app.redraw(); }); }
   } finally { UI.pend--; SSAVING.delete(key); status(); app.redraw(); }
+}
+/** 점수가 하나라도 들어간 응시 학생 수(문항 자리를 주면 그 문항에 점수가 있는 학생만) */
+function scored(sb?: Subj, i?: number): number {
+  const t = M.sheet?.takers ?? [];
+  if (sb != null && i != null) return t.filter((x) => (sb === "math" ? x.m : x.s)[i] != null).length;
+  return t.filter((x) => x.m.some((v) => v != null) || x.s.some((v) => v != null)).length;
+}
+const shownVal = (v: unknown) => (txt(v) === "" ? "빈칸" : txt(v));
+/** 저장하면 이미 넣은 점수의 계산 값(환산 · 석차 · 백분위 · 영역 점수 · 커트라인 비교)이 바뀌는 칸인가 → 확인 창 글. 걸리는 학생이 0 이면 null */
+export function recalcWhy(kind: Kind, row: number, field: string, before: unknown, raw: string): { title: string; msg: string } | null {
+  const s = M.sheet;
+  if (!s) return null;
+  const ch = `${shownVal(before)} → ${shownVal(toValue(kind, field, raw))}`;
+  if (kind === "exam" && field.startsWith("conv.")) {
+    const n = scored();
+    return n ? { title: "환산 비율 바꾸기", msg: `${EXAM_KO[field]}을 ${ch}(으)로 바꾸면 이 시험에 이미 점수가 들어간 학생 ${n}명의 환산 점수와 석차 · 백분위가 새 비율로 다시 계산됩니다(종합성적 · 순위별 정리 · 성적표 · 두 시험 합계 · 성적 추이). 넣은 점수는 그대로입니다. 바꿀까요?` } : null;
+  }
+  if (kind === "exam" && field.startsWith("areas.")) {
+    const n = scored();
+    return n ? { title: "영역 바꾸기", msg: `${EXAM_KO[field]}을 ${ch}(으)로 바꾸면 이미 점수가 들어간 학생 ${n}명의 영역 점수 · 영역 석차가 다시 계산됩니다. 목록에서 빠진 영역의 문항은 과목 합계 · 환산에서도 빠집니다. 바꿀까요?` } : null;
+  }
+  if (kind === "item" && field === "area") {
+    const f = itemOf(row), n = f ? scored(f.sb, f.i) : 0;
+    return n && f ? { title: "문항 영역 바꾸기", msg: `${SUBJ_KO[f.sb]} ${f.item.no}번 문항의 영역을 ${ch}(으)로 바꾸면 이 문항에 점수가 있는 학생 ${n}명의 영역 점수 · 영역 석차가 다시 계산됩니다. 바꿀까요?` } : null;
+  }
+  // 커트라인: 값이 있던 칸을 바꾸거나 비울 때만(처음 넣는 칸은 새 기준이 생길 뿐 바뀌는 값이 없음)
+  if (kind === "cutoff" && (field === "math" || field === "sci") && txt(before) !== "") {
+    const c = s.cutoffs.find((x) => x.id === row), n = scored();
+    return n && c ? { title: "커트라인 바꾸기", msg: `'${c.name}' 커트라인의 ${FIELD_KO[field]}을 ${ch}(으)로 바꾸면 이 시험에 점수가 들어간 학생 ${n}명 기준의 이 커트라인 백분위와, 두 시험 합계 · 성적표에 보이는 커트라인 넘은 학생 수가 바뀝니다. 바꿀까요?` } : null;
+  }
+  return null;
 }
 export const labelOfCell = (kind: Kind, field: string, rowLabel = ""): string => kind === "exam" ? EXAM_KO[field] ?? field : `${rowLabel} ${FIELD_KO[field] ?? field}`.trim();
 
@@ -199,8 +234,23 @@ export async function moveRow(app: App, kind: "item" | "cutoff", id: number, dir
 }
 export async function delCutoff(app: App, c: Cutoff): Promise<void> {
   if (c.id == null || SET_DEL.busy) return;
-  if (!(await ask("커트라인 삭제", `커트라인 '${c.name}' 줄을 삭제합니다. 삭제할까요?`, "삭제"))) return;
-  await SET_DEL.run(() => app.redraw(), () => whole(app, () => api("mockCutoffDelete", { id: M.id, cutoff_id: c.id }), "삭제했습니다."));
+  const text = (x: Cutoff) => `'${x.name}'(수학 ${x.math ?? "-"} · 과학 ${x.sci ?? "-"})`;
+  if (!(await ask("커트라인 삭제", `커트라인 ${text(c)} 줄을 삭제합니다. 삭제할까요?`, "삭제"))) return;
+  // 지우기 직전에 다시 받아, 그사이 다른 분이 고친 줄이면 지금 값으로 다시 묻는다(서버는 고치기 전 값을 보지 않음 — 저장 걷기 12-24)
+  await SET_DEL.run(() => app.redraw(), async () => {
+    let was = text(c);
+    for (;;) {
+      let now: Cutoff | undefined;
+      try { now = (await api<Sheet>("mockGet", { id: M.id })).cutoffs.find((x) => x.id === c.id); } catch (e) { toast(errMsg(e), "bad"); return; }
+      if (!now) { toast(`커트라인 ${was} 줄은 이미 삭제되어 있습니다.`); await loadSheet(app, M.id, true); return; }
+      if (text(now) === was) break;
+      const old = was;
+      was = text(now);
+      await loadSheet(app, M.id, true);
+      if (!(await ask("커트라인 삭제", `그사이 다른 분이 ${old} 줄을 ${was}(으)로 고쳤습니다. 이 줄을 삭제할까요?`, "삭제"))) return;
+    }
+    await whole(app, () => api("mockCutoffDelete", { id: M.id, cutoff_id: c.id }), "삭제했습니다.");
+  });
 }
 /** 커트라인 줄 더하기(이름은 꼭 — 화면의 새 줄에 이름을 넣으면 그때 만든다) */
 export async function addCutoff(app: App, row: { name: string; math: string; sci: string }): Promise<boolean> {
@@ -232,6 +282,9 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
     if (!row) extra.push(add);
   });
   if (cells.length > 2000) { toast(`한 번에 붙여넣을 수 있는 칸은 2,000칸까지입니다(이번 ${cells.length}칸). 아무것도 넣지 않았습니다.`, "bad"); return; }
+  // 계산 값이 바뀌는 칸(커트라인 점수 · 문항 영역)이 붙여넣기로 바뀌면 한 번 묻는다(칸 하나 저장과 같은 규칙)
+  const hits = cells.filter((c) => (table === "cutoff" ? (c.field === "math" || c.field === "sci") && txt(c.from) !== "" : c.field === "area") && txt(c.value) !== txt(c.from)).length, n = hits ? scored() : 0;
+  if (n && !(await ask("붙여넣기로 계산 값 바꾸기", `붙여넣는 칸 중 ${hits}칸(${table === "cutoff" ? "커트라인 점수" : "문항 영역"})이 바뀌어, 이 시험에 점수가 들어간 학생 ${n}명의 ${table === "cutoff" ? "커트라인 백분위 · 커트라인 넘은 학생 수" : "영역 점수 · 영역 석차"}가 다시 계산됩니다. 붙여넣을까요?`, "붙여넣기"))) return;
   if (cells.length) {
     const r = await whole(app, () => api<{ changed: number }>("mockSetupPaste", { id: M.id, cells }), "");
     if (!r) return;

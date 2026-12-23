@@ -1,8 +1,10 @@
 // 수업: 시간표 요약(요일 틀) · 시간표 상세(날짜별 회차·휴강) · 주차 일괄 생성
 // 반 칸 하나(과목·강사·메모·비우기)는 칸 저장(slotCellSave·sessionCellSave + from): 바뀜 칸만 보내고, 학기 전체를 다시 받지 않고 그 줄의 ver·칸만 고친다.
 // 줄(날짜·시간·주차 이름·평가 회차·휴강)은 지금처럼 줄 저장(slotSave·sessionSave) — 서버가 칸 저장으로 줄 ver 를 올리므로 화면도 새 ver 를 들고 있다.
+//   단 칸 저장의 답 ver 는 하나만 올랐을 때만 받는다: 그보다 크면 그사이 다른 분이 그 줄(시간·다른 반 칸)을 바꾼 것인데 화면은 내 칸만 고쳤으므로,
+//   받으면 뒤의 줄 저장이 옛 시간 · 옛 칸 전부를 맞는 ver 로 보내 다른 분 고침을 말없이 되돌렸다(서버는 칸을 지웠다 다시 넣음 — 저장 걷기 12-23).
+//   틈이 있으면 ver 를 받지 않고 학기를 새로 받는다. 줄 고치기 창은 409 뒤 쓴 값을 두고 '다른 분이 먼저 고쳤습니다 · 지금 값'을 보인 뒤 다시 [저장]하면 새 줄의 ver · 칸으로 보낸다.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { go, href } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
@@ -10,18 +12,20 @@ import { ask, busyFlag, openChoice, openDialog, savingLeave, toast } from "../..
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, termDirty, WD } from "./state";
+import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD } from "./state";
+import { saveCell } from "./tt_cell";
+import { rowBase } from "./rowbase";
 import { classCond, condRow, setupGo, termGo } from "./cond";
 import { looseLine, mockDays, mockMarks, summaryMore } from "./tt_more";
 import { courseTextCard } from "./syllabus";
 import { viewTabs } from "./inner";
 import { type Col, table, type TableState } from "../../shared/ui/table";
-import { classLogButton, conflictAsk, saveErr, saveOnce, saveView } from "./log";
+import { classLogButton, saveOnce, saveView } from "./log";
 import { kstDay } from "../../shared/core/kst";
 import "./timetable.css";
 
 const wrap = (app: App) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn);
-const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "", sent?: () => void) => termCall(app, action, body, okMsg, wrap(app), sent);
+const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "", sent?: () => void, told?: (e: unknown) => boolean) => termCall(app, action, body, okMsg, wrap(app), sent, told);
 /** [바뀐 내역]: 시간표 줄·칸 기록(보기만). 되돌리기가 없으니 닫은 뒤에도 화면 자료는 그대로 — after 는 학기 자료 다시 받기 */
 const logBtn = (app: App) => classLogButton(app, "timetable", () => loadTerm(app, S.termId));
 
@@ -49,62 +53,6 @@ function cellView(c: Cell | undefined, nth = 0, empty = "-"): TemplateResult {
 const cellBtn = (label: string, on: () => void, body: TemplateResult | string, past = false) => html`<button type="button" class="ttb" aria-label=${label} @click=${on}
   style="background:none;border:0;padding:0;margin:0;width:100%;min-height:var(--sp-5);font:inherit;color:var(--ink);cursor:pointer;text-align:center"><span style=${past ? "color:var(--mute)" : ""}>${body}</span></button>`;
 
-type Row = Slot | Session;
-type Field = "subject_id" | "staff_id" | "note";
-const FIELDS: Field[] = ["subject_id", "staff_id", "note"];
-const FIELD_KO: Record<Field, string> = { subject_id: "과목", staff_id: "강사", note: "메모" };
-const showField = (k: Field, v: unknown): string => (v == null || v === "" ? "" : k === "subject_id" ? subjName(Number(v)) : k === "staff_id" ? staffName(String(v)) : String(v));
-const showCell = (c: Cell | null | undefined): string => (c ? FIELDS.map((k) => showField(k, c[k])).filter(Boolean).join(" · ") : "");
-const withCell = (cells: Cell[], classId: number, c: Cell | null): Cell[] =>
-  [...cells.filter((x) => x.class_id !== classId), ...(c && (c.subject_id || c.staff_id || c.note) ? [c] : [])];
-interface CellResp { ok: boolean; conflict?: boolean; cell: Cell | null; ver: number }
-
-/** 반 칸 하나 저장: 바뀜 칸(과목·강사·메모)마다 from(창을 열 때 본 값)을 같이 보낸다. next = null 이면 칸 비우기.
- *  그사이 다른 분이 바꿨으면(200 conflict) 충돌 창 → 내 값이면 지금 값을 from 으로 다시. 서버가 돌려준 그 줄의 ver·칸만 화면 자료에 넣는다.
- *  성적이 있는 칸 비우기(400 has_records)·휴강 회차(400 holiday)·남의 칸(403 not_mine)은 알리고 창을 열어 둔다(false). */
-async function saveCell(app: App, kind: "slot" | "session", row: Row, classId: number, label: string, next: Cell | null): Promise<boolean> {
-  const action = kind === "slot" ? "slotCellSave" : "sessionCellSave";
-  const base = { term_id: S.termId, [kind === "slot" ? "slot_id" : "session_id"]: row.id, class_id: classId };
-  let cur = row.cells.find((x) => x.class_id === classId) ?? null;
-  const apply = (r: CellResp) => { row.ver = r.ver; row.cells = withCell(row.cells, classId, r.cell); cur = r.cell; termDirty.n++; app.redraw(); }; // 칸이 바뀌면 주간 기록의 반 · 과목 목록도 다시 받게
-  let kept = false;
-  try {
-    await saveOnce(app, "timetable", async () => {
-      if (!next) {
-        if (!cur) return { ok: true };
-        let from: Cell = cur;
-        for (;;) {
-          const r = await api<CellResp>(action, { ...base, remove: true, from });
-          apply(r);
-          if (!r.conflict) return r;
-          if (!r.cell || !(await conflictAsk(`${label} 칸 비우기`, showCell(r.cell), "빈칸"))) { kept = true; return { conflict: true }; }
-          from = r.cell;
-        }
-      }
-      for (const k of FIELDS) {
-        const want = k === "note" ? next.note.trim() : next[k];
-        let from: unknown = cur?.[k] ?? null;
-        if ((from ?? "") === (want ?? "")) continue;
-        for (;;) {
-          const r = await api<CellResp>(action, { ...base, field: k, value: want, from });
-          apply(r);
-          if (!r.conflict) break;
-          const now = r.cell?.[k] ?? null;
-          if ((now ?? "") === (want ?? "")) break;
-          if (!(await conflictAsk(`${label} ${FIELD_KO[k]}`, showField(k, now), showField(k, want)))) { kept = true; break; }
-          from = now;
-        }
-      }
-      return kept ? { conflict: true } : { ok: true };
-    });
-  } catch (e) {
-    toast(saveErr(e), "bad");
-    return false;
-  }
-  if (kept) toast(`${label}: 다른 분 값을 그대로 두었습니다.`);
-  return true;
-}
-
 /** 칸 하나(반) 고치기 창: 과목·강사·메모. 저장 중에는 단추를 막는다(느린 인터넷에서 두 번 눌러 두 번 보내지 않게) */
 function editCell(title: string, cur: Cell | undefined, classId: number, onSave: (c: Cell | null) => Promise<boolean>): void {
   const f: Cell = { class_id: classId, subject_id: cur?.subject_id ?? null, staff_id: cur?.staff_id ?? null, note: cur?.note ?? "" };
@@ -131,8 +79,9 @@ function editCell(title: string, cur: Cell | undefined, classId: number, onSave:
 
 function editSlot(app: App, s: Slot | null): void {
   const f = { weekday: s?.weekday ?? 6, start_t: s?.start_t ?? "", end_t: s?.end_t ?? "" };
-  const sv = busyFlag();
-  openDialog(s ? "시간대 고치기" : "시간대 추가", (close, redraw) => html`<div class="db"><div class="form">
+  const sv = busyFlag(), base = rowBase(s, f, (id) => S.term?.slots.find((x) => x.id === id));
+  const told = (redraw: () => void) => (e: unknown) => { const h = base.hit(e); if (h) redraw(); return h; };
+  openDialog(s ? "시간대 고치기" : "시간대 추가", (close, redraw) => html`<div class="db">${base.box((x) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`)}<div class="form">
     <label class="fld"><span>요일</span><select @change=${(e: Event) => { f.weekday = Number((e.target as HTMLSelectElement).value); }}>
       ${ORDER.map((d) => html`<option value=${String(d)} ?selected=${d === f.weekday}>${WD[d]}요일</option>`)}</select></label><div></div>
     <label class="fld"><span>시작</span><input type="time" .value=${f.start_t} @input=${(e: Event) => { f.start_t = (e.target as HTMLInputElement).value; }}></label>
@@ -141,8 +90,9 @@ function editSlot(app: App, s: Slot | null): void {
     ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} 줄을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => call(app, "slotDelete", { id: s.id }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
-      const b = { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [] };
-      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.", sent))) { KEYS.done(b); close(); }
+      const r = base.row(), b = { id: s?.id, ver: r?.ver, ...f, cells: r?.cells ?? [] };
+      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.", sent, told(redraw)))) { KEYS.done(b); close(); }
+      else { base.settle(b.ver); redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
@@ -212,8 +162,9 @@ export function summaryMain(app: App): TemplateResult {
 
 function editSession(app: App, s: Session | null, kind: "class" | "holiday"): void {
   const f = { on_date: s?.on_date ?? "", start_t: s?.start_t ?? "", end_t: s?.end_t ?? "", week_label: s?.week_label ?? "", note: s?.note ?? "", important: s?.important ?? kind === "holiday", kind: s?.kind ?? kind, mock: s?.mock ?? false };
-  const sv = busyFlag();
-  openDialog(s ? "회차 고치기" : kind === "holiday" ? "휴강 추가" : "회차 추가", (close, redraw) => html`<div class="db"><div class="form">
+  const sv = busyFlag(), base = rowBase(s, f, (id) => S.term?.sessions.find((x) => x.id === id));
+  const nowOf = (x: Session) => `${dlabel(x.on_date)}${x.start_t ? ` ${x.start_t}~${x.end_t}` : ""}${x.week_label ? ` · ${x.week_label}` : ""}${x.note ? ` · ${x.note}` : ""}`;
+  openDialog(s ? "회차 고치기" : kind === "holiday" ? "휴강 추가" : "회차 추가", (close, redraw) => html`<div class="db">${base.box(nowOf)}<div class="form">
     <label class="fld"><span>날짜</span><input type="date" .value=${f.on_date} @input=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>주차</span><input placeholder="예: 3주차" .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; }}></label>
     ${f.kind === "class" ? html`
@@ -223,13 +174,13 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.important} @change=${(e: Event) => { f.important = (e.target as HTMLInputElement).checked; }}>중요 표시</label>
     ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>${EV} 회차(성적 입력에 ‘${EV} 원점수’ 칸이 생깁니다. ${wsName(app)} 모의고사는 모의고사에서 넣습니다)</label>` : nothing}
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} 줄을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => call(app, "sessionDelete", { id: s.id }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} ${s.cells.length ? `줄과 반 칸 ${s.cells.length}개를` : "줄을"} 삭제할까요?${s.mock ? ` ${EV} 회차라 이 회차의 회차별 만점도 함께 삭제됩니다.` : ""} 성적이 들어간 회차는 삭제되지 않습니다. 삭제한 줄은 [바뀐 내역]에 남습니다.`, "삭제") && await sv.run(redraw, (sent) => call(app, "sessionDelete", { id: s.id }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (await saveSession(app, s, f, (fn) => sv.run(redraw, fn))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
+    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { const v = base.row()?.ver; if (await saveSession(app, s, f, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
 /** 회차 저장. 주차 이름을 바꿨고 같은 주차의 다른 회차가 있으면 같이 바꿀지 묻는다(평가는 주차 이름으로 한 주를 묶음 — 한 줄만 바뀌면 같은 주가 둘로 갈라짐). */
-async function saveSession(app: App, s: Session | null, f: Record<string, unknown> & { week_label: string }, send: (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean | undefined> = (fn) => fn(() => {})): Promise<boolean> {
+async function saveSession(app: App, s: Session | null, f: Record<string, unknown> & { week_label: string }, send: (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean | undefined> = (fn) => fn(() => {}), row: Session | null = s, told?: (e: unknown) => boolean): Promise<boolean> {
   const old = s?.week_label ?? "";
   const now = f.week_label.trim();
   const same = s && old.trim() && now !== old.trim() ? S.term!.sessions.filter((x) => x.id !== s.id && x.week_label === old) : [];
@@ -239,9 +190,9 @@ async function saveSession(app: App, s: Session | null, f: Record<string, unknow
     if (pick === null) return false;
     rename = pick;
   }
-  const b = { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [], rename_week: rename };
+  const b = { id: s?.id, ver: row?.ver, ...f, cells: row?.cells ?? [], rename_week: rename }; // row = 바탕 줄(409 뒤에는 새로 받은 줄 — rowBase)
   const ok = !!await send((sent) => call(app, "sessionSave", s ? b : { ...b, client_key: KEYS.of(b) }, // 바쁨은 보내는 동안만(주차 이름 물음은 빼고)
-    rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 '${now || "(빈 이름)"}'(으)로 바꿨습니다.` : "저장했습니다.", sent));
+    rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 '${now || "(빈 이름)"}'(으)로 바꿨습니다.` : "저장했습니다.", sent, told));
   if (ok) KEYS.done(b);
   return ok;
 }

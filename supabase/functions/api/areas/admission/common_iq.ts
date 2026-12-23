@@ -90,7 +90,7 @@ export default [
           on conflict (workspace_id, school_year, school_name) do update set exclude_common = excluded.exclude_common, ver = admission.common_interview_flags.ver + 1,
             updated_at = now(), updated_by = excluded.updated_by`;
       }
-      await log(tx, me.email, "공통면접질문 저장", { school_year: year, school: school, count: qs.length, exclude_common: exclude }, ws, AREA);
+      await log(tx, me.email, "공통면접질문 저장", { school_year: year, school: school, count: qs.length, exclude_common: exclude, removed: cur.questions.filter((q) => !qs.includes(q)) }, ws, AREA);
       return { ok: true, ...(await groupOf(tx, ws, year, school)) };
     },
   }),

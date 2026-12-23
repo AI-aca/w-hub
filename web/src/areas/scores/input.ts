@@ -117,7 +117,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
       <tbody>${rows.slice(0, n).map((t, r) => {
         const ri = idxOf.get(t.id)!, can2 = ed && (!t.keep || adm) && (!cids || (t.center_id != null && cids.includes(t.center_id)));
         // 60,000칸 입력표에서 칸 하나 저장할 때마다 모든 줄을 다시 그리면 몇 초 멈춘다 → 그 줄의 값·학년·순서·보기·보관 글 상태가 그대로면 다시 그리지 않는다
-        const sig = [t.id, r, s.exam.ver, subs.join(), ed, adm, can2, t.grade, t.ver, t.center, labelOf(t), t.m.join(), t.s.join(), TOUCH.get(t.id) ?? 0].join("|");
+        const sig = [t.id, r, s.exam.ver, subs.join(), ed, adm, can2, t.grade, t.ver, t.center, labelOf(t), t.m.join(), t.s.join(), TOUCH.get(t.id) ?? 0, TAKER_DEL.busy].join("|");
         return guard([sig], () => row(app, s, t, r, ri, can2, cols, rows, areaCols, aval, subs.length === 2, ed));
       })}</tbody></table></div>
     <div class="note" style="margin-top:8px">${n < rows.length ? `아래 ${rows.length - n}줄을 그리는 중… ` : ""}${ed ? html`칸을 바꾸면 그 칸만 바로 저장됩니다. <b>0점은 0, 미응시는 빈칸</b>(빈칸은 평균·순위에서 빠집니다). 만점을 넘거나 숫자가 아니면 칸이 빨갛게 되고 저장하지 않습니다.

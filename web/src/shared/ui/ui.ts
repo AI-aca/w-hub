@@ -22,8 +22,8 @@ if (typeof window !== "undefined") addEventListener("beforeunload", (e) => { if 
 
 /** 알림(화면_기준 4-6): 상자 하나, 자리는 오른쪽 아래(좁은 화면은 아래 가운데). 창이 열려 있으면 상자가 맨 위 창 안으로 옮겨 붙는다(dialog.ts raiseToasts —
  *  읽히고 눌리게, 가득 창에서는 머리 줄 바로 아래) · 같은 알림이 이어 나면 하나로 합침 · 새 알림이 오면 1초 넘게 앞서 난 보통·성공 알림은 접음(앞 단계 알림이 쌓여 표·그림·창 글을
- *  가리지 않게 — 한 번에 함께 난 알림(오래 걸린 저장 끝 알림 + 화면의 저장 알림 등)은 같이 보임 · 읽고 있는(마우스·커서가 있는) 알림, 실패 알림과 꼭 볼 알림(keep)은 남김) · 둘까지 보이고 넘으면 맨 위에 '외 n건'(가장 오래된 것부터 숨김, 앞 것이 빠지면 다시 보임) · 다른 화면으로 옮기면 옮기게 한 누름 앞에 난 보통·성공 알림은 접음 ·
- *  보통 알림은 남는 시간(--toast-life) 뒤 사라지고 마우스를 올리거나 커서가 있으면 멈춤, 누르면 바로 접힘 · 실패 알림(bad)·꼭 볼 알림(keep)은 [닫기]를 누를 때까지 남음,
+ *  가리지 않게 — 한 번에 함께 난 알림(오래 걸린 저장 끝 알림 + 화면의 저장 알림 등)은 같이 보임 · 읽고 있는(마우스·커서가 있는) 알림, 실패 알림과 꼭 볼 알림(keep)은 남김) · 둘까지 보이고 넘으면 맨 위에 '외 n건'(가장 오래된 것부터 숨김, 앞 것이 빠지면 다시 보임) · 다른 화면으로 옮기면 옮기게 한 누름 앞에 난 보통·성공·실패 알림은 접음 ·
+ *  보통 알림은 남는 시간(--toast-life) 뒤 사라지고 마우스를 올리거나 커서가 있으면 멈춤, 누르면 바로 접힘 · 실패 알림(bad)·꼭 볼 알림(keep)은 같은 화면에서는 [닫기]를 누를 때까지 남음,
  *  창이 열려 있으면 그 창의 오류 줄에도 적음(#156 검수 M-1·L-2) · 성공 알림(ok)은 맨 위 창의 '고친 것'을 지움(저장 뒤 거짓 물음 없게) · 움직임(--dur-*)은 app.css 변수 */
 const TOAST_MAX = 2;
 const toastTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
@@ -150,13 +150,14 @@ function armToast(el: HTMLElement): void {
   if (!folds(el) || !el.isConnected || el.hidden) return;
   toastTimers.set(el, setTimeout(() => dropToast(el), cssMs("--toast-life", 2500) * (el.dataset.act ? 2 : 1)));
 }
-/** 다른 화면(주소의 # 경로, ? 앞)으로 옮기면 앞 화면의 보통·성공 알림을 접는다(설정 화면의 알림이 통계 화면까지 남지 않게).
+/** 다른 화면(주소의 # 경로, ? 앞)으로 옮기면 앞 화면의 보통·성공 알림과 실패 알림(빨간 알림)을 접는다(설정 화면의 알림이 통계 화면까지 남지 않게 —
+ *  실패 알림도: 내신 설정의 '과목 이름을 입력하세요.'가 모의고사 화면까지 따라옴, 총괄 결정 msg_126b8d505133). 꼭 볼 알림(keep — [되돌리기] 등)은 남김.
  *  접는 것은 사람이 마지막으로 누르기(자판) 전에 난 알림뿐 — 누른 뒤에 난 알림(저장하고 목록으로 가기 등)은 옮긴 화면에서 보라고 낸 것이라 남긴다. 읽고 있는 알림도 남김.
  *  같은 화면의 조건(?…)만 바뀌면 그대로 */
 const hashPath = (u: string): string => { try { return new URL(u).hash.split("?")[0]; } catch { return u; } };
 if (typeof addEventListener === "function" && typeof document !== "undefined") addEventListener("hashchange", (e) => {
   if (hashPath(e.oldURL) === hashPath(e.newURL)) return;
-  for (const el of document.querySelectorAll<HTMLElement>("#toasts > .toast:not(.out):not(.more)")) if (folds(el) && !reading(el) && Number(el.dataset.at ?? 0) < lastInput) dropToast(el, true);
+  for (const el of document.querySelectorAll<HTMLElement>("#toasts > .toast:not(.out):not(.more)")) if (!el.dataset.keep && !reading(el) && Number(el.dataset.at ?? 0) < lastInput) dropToast(el, true);
 });
 
 /** 시간 제한 신호: ms 뒤에 끊는다(서버 호출 api() 가 쓴다). AbortSignal.timeout 은 Safari 15.x 에 없어

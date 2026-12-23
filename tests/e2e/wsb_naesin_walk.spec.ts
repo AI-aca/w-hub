@@ -131,14 +131,14 @@ test("작업공간 B 내신(영어): 성적 입력 → 새로 고침 → 성적 
   expect(push, "작업공간 B 에는 [홈페이지로 명단 보내기] 없음(A 만)").toBe(0);
   expect(centerCnt, "작업공간 B 조건 줄에 센터 고르기 없음").toBe(0);
   const list = async () => (await page.locator(".main").innerText()).replace(/\s+/g, " ").split("명단 이름 가림")[1]?.trim() ?? "";
-  await expect.poll(list, { message: "90점 이상: 점수 높은 차례 · 이름 가림" }).toBe("학교 학년 이름 점수 가상내신중 중2 가OOO병 100 가상내신중 중2 가OOO갑 95");
+  await expect.poll(list, { message: "90점 이상: 점수 높은 차례 · 이름 가림" }).toBe("이름 학교 학년 점수 가OOO병 가상내신중 중2 100 가OOO갑 가상내신중 중2 95");
   await shot(page, "우수자명단_90");
   done("우수자 명단(왼쪽 [우수자 명단], 기준 90점 이상)", "-", "2명(병 100 · 갑 95), 이름 가림");
   await press(page.getByRole("button", { name: "만점만" }));
-  await expect.poll(list, { message: "만점만" }).toBe("학교 학년 이름 점수 가상내신중 중2 가OOO병 100");
+  await expect.poll(list, { message: "만점만" }).toBe("이름 학교 학년 점수 가OOO병 가상내신중 중2 100");
   await page.reload();
   await idle(page);
-  await expect.poll(list, { message: "새로 고친 뒤에도 만점만" }).toBe("학교 학년 이름 점수 가상내신중 중2 가OOO병 100");
+  await expect.poll(list, { message: "새로 고친 뒤에도 만점만" }).toBe("이름 학교 학년 점수 가OOO병 가상내신중 중2 100");
   await shot(page, "우수자명단_만점");
   done("우수자 명단 [만점만]", "기준 만점 남음(주소)", "1명(병 100)");
   await ctx.close();

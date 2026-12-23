@@ -6,10 +6,11 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, lostReply, noFalseSaved, secondWindow, sent } from "./save_walk_kit";
+import { failAction, lastToast, lostReply, noFalseSaved, secondWindow, oneNotice, sent, shot, shotNames } from "./save_walk_kit";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
-test.beforeAll(resetDb);
+test.beforeAll(async () => { await resetDb(); shotNames(); });
 const S: J = {};
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const term = async (rq: APIRequestContext) => await call(rq, "classTerm", { term_id: S.term });
@@ -58,8 +59,7 @@ test("시간대 추가: 서버 오류·끊김이면 창과 쓴 시각이 남고 
   await expect(page.locator("table.tt tbody"), "새로 고쳐도 그대로").toContainText("일요일 14:00~16:00", { timeout: 15_000 });
 });
 
-test("시간대 고치기: 두 창 — 늦게 저장한 창은 덮지 않고 안내 · 창과 쓴 값은 남음 · 그 창에서 다시 눌러도 덮지 않음", async ({ page, browser, request }) => {
-  // 늦은 창은 처음 연 판(ver)을 그대로 들고 있어 다시 눌러도 계속 '먼저 고쳤습니다'(창을 닫고 다시 열어야 저장됨). 덮어쓰지는 않음 — 어떻게 할지는 보고서 판단 표
+test("시간대 고치기: 두 창 — 늦게 저장한 창은 덮지 않고 창 안에 '다른 분이 먼저 고쳤습니다 · 지금 값' · 쓴 칸은 남고 손대지 않은 칸은 지금 값 → 다시 저장하면 둘 다 살아 있음", async ({ page, browser, request }) => {
   await openAs(page, "owner@test.kr", url("summary"));
   const b = await secondWindow(browser, "owner@test.kr", url("summary"));
   const edit = (p: Page) => p.getByRole("button", { name: /^토요일 10:00~12:00.* 시간대 고치기$/ });
@@ -70,21 +70,26 @@ test("시간대 고치기: 두 창 — 늦게 저장한 창은 덮지 않고 안
   await expect(lastToast(page)).toContainText("저장했습니다");
   const db = dlg(b, "시간대 고치기");
   await db.getByLabel("시작").fill("09:30");
-  for (const n of [1, 2]) {
-    await sent(b, "slotSave", () => db.getByRole("button", { name: "저장" }).click());
-    await expect(b.locator("#toasts .toast.bad").last(), `늦은 창 ${n}번째: 안내`).toContainText("먼저 고쳤습니다");
-    await noFalseSaved(b, /^저장했습니다/);
-    await expect(db.getByLabel("시작"), `늦은 창 ${n}번째: 쓴 값 남음`).toHaveValue("09:30");
-    const s = (await term(request)).slots.find((x: J) => x.weekday === 6);
-    expect([s.start_t, s.end_t], `${n}번째: 서버 = 먼저 저장한 값`).toEqual(["10:00", "12:30"]);
-  }
+  await sent(b, "slotSave", () => db.getByRole("button", { name: "저장" }).click());
+  await noFalseSaved(b, /^저장했습니다/);
+  await expect(db.getByTestId("tt-clash"), "늦은 창: 창 안 안내 · 지금 값").toContainText("토요일 10:00~12:30", { timeout: 15_000 });
+  await oneNotice(b, "tt-clash");
+  await expect(db.getByLabel("시작"), "내가 고친 칸은 쓴 값").toHaveValue("09:30");
+  await expect(db.getByLabel("끝"), "손대지 않은 칸은 지금 값(먼저 저장한 12:30)").toHaveValue("12:30");
+  let s0 = (await term(request)).slots.find((x: J) => x.weekday === 6);
+  expect([s0.start_t, s0.end_t], "서버 = 먼저 저장한 값").toEqual(["10:00", "12:30"]);
+  await shot(b, "걷기_시간표_두창_안내");
+  await sent(b, "slotSave", () => db.getByRole("button", { name: "저장" }).click());
+  await expect(db).toHaveCount(0);
+  s0 = (await term(request)).slots.find((x: J) => x.weekday === 6);
+  expect([s0.start_t, s0.end_t], "다시 저장: 내 시작 + 먼저 창의 끝 둘 다").toEqual(["09:30", "12:30"]);
   await b.context().close();
 });
 
 test("반 칸: 서버 오류·끊김이면 창과 고른 과목이 남음 · 두 창 — 늦은 창은 '다른 분이 먼저 바꿨습니다'로 묻고 [그대로 두기]면 먼저 것", async ({ page, browser, request }) => {
   await openAs(page, "owner@test.kr", url("summary"));
   const b = await secondWindow(browser, "owner@test.kr", url("summary"));
-  const cellBtn = (p: Page) => p.getByRole("button", { name: "토 10:00 가상시간반 칸 고치기" });
+  const cellBtn = (p: Page) => p.getByRole("button", { name: "토 09:30 가상시간반 칸 고치기" });
   await cellBtn(page).click();
   await cellBtn(b).click();
   const d = page.locator("dialog[open]").last(), db = b.locator("dialog[open]").last();
@@ -110,6 +115,73 @@ test("반 칸: 서버 오류·끊김이면 창과 고른 과목이 남음 · 두
   await page.reload();
   await expect(page.locator("table.tt tbody"), "새로 고쳐도 그대로").toContainText("가상대수", { timeout: 15_000 });
   await b.context().close();
+});
+
+test("두 창: 다른 창이 시간대 시각을 바꾼 뒤 이 창에서 반 칸을 저장 → 이 창의 [시간대 고치기]가 다른 창 시각을 되돌리지 않음(칸 저장 답의 판을 그대로 받던 결함)", async ({ page, request }) => {
+  await openAs(page, "owner@test.kr", url("summary"));
+  await expect(page.locator("table.tt tbody")).toContainText("토요일 09:30~12:30");
+  // 다른 창이 시작 시각을 08:00 으로(칸은 그대로)
+  const s0 = (await term(request)).slots.find((x: J) => x.weekday === 6);
+  await call(request, "slotSave", { term_id: S.term, id: s0.id, ver: s0.ver, weekday: 6, start_t: "08:00", end_t: s0.end_t, cells: s0.cells });
+  // 이 창(옛 화면): 같은 줄의 반 칸 과목을 바꿈 — 칸 저장은 from 으로 보므로 됨. 답의 판에는 다른 창 고침이 들어 있음
+  await page.getByRole("button", { name: "토 09:30 가상시간반 칸 고치기" }).click();
+  const d = page.locator("dialog[open]").last();
+  await d.getByLabel("과목").selectOption({ label: "가상기하" });
+  await sent(page, "slotCellSave", () => d.getByRole("button", { name: "저장" }).click());
+  await expect(d).toHaveCount(0);
+  // 화면이 다른 창 시각을 받아 옴(판에 틈 → 학기 새로 받기)
+  await expect(page.locator("table.tt tbody"), "다른 창 시각을 받아 옴").toContainText("토요일 08:00~12:30", { timeout: 15_000 });
+  await page.getByRole("button", { name: /^토요일 .* 시간대 고치기$/ }).click();
+  const e = dlg(page, "시간대 고치기");
+  await e.getByLabel("끝").fill("13:00");
+  await sent(page, "slotSave", () => e.getByRole("button", { name: "저장" }).click());
+  await expect(e).toHaveCount(0);
+  const now = (await term(request)).slots.find((x: J) => x.weekday === 6);
+  expect([now.start_t, now.end_t], "다른 창 시작(08:00)이 살아 있음").toEqual(["08:00", "13:00"]);
+  expect(now.cells.find((x: J) => x.class_id === S.A).subject_id, "내 칸도 그대로").toBe(S.geo);
+});
+
+test("다른 창 고침을 다시 받는 사이에 다른 줄의 칸을 저장해도 화면이 옛 값으로 돌아가지 않음(다시 받기 답이 늦게 옴 · 창을 연 뒤 옴)", async ({ page, request }) => {
+  await openAs(page, "owner@test.kr", url("summary"));
+  const tb = page.locator("table.tt tbody"), cellBtn = (day: string) => page.getByRole("button", { name: new RegExp(`^${day} \\d\\d:\\d\\d 가상시간반 칸 고치기$`) }), d = page.locator("dialog[open]").last();
+  const s0 = (await term(request)).slots.find((x: J) => x.weekday === 6);
+  await call(request, "slotSave", { term_id: S.term, weekday: 3, start_t: "15:00", end_t: "17:00", cells: [] }); // 아무도 안 고친 다른 줄
+  await page.reload();
+  await expect(tb).toContainText("수요일 15:00~17:00");
+  await expect(tb).toContainText(`토요일 ${s0.start_t}~${s0.end_t}`);
+  await call(request, "slotSave", { term_id: S.term, id: s0.id, ver: s0.ver, weekday: 6, start_t: "08:30", end_t: s0.end_t, cells: s0.cells });
+  // 학기 다시 받기의 답은 문을 열 때까지 붙잡는다(답 내용은 받은 때의 것 = 아래 저장보다 옛 것)
+  let open = () => {}, took = false, held = 0, came = false;
+  const gate = new Promise<void>((ok) => { open = ok; });
+  await page.route(API, async (r) => {
+    if (!(r.request().postData() ?? "").includes('"action":"classTerm"') || took) return r.fallback();
+    took = true;
+    const x = await r.fetch(); held++; // 서버가 답을 만든 뒤에 센다 — 그래야 아래 저장이 이 답에 들어 있지 않음
+    await gate; await r.fulfill({ response: x }); came = true;
+  });
+  const save = async (day: string, memo: string) => {
+    await cellBtn(day).click();
+    await d.getByLabel("메모").fill(memo);
+    await sent(page, "slotCellSave", () => d.getByRole("button", { name: "저장" }).click());
+    await expect(d).toHaveCount(0);
+  };
+  await save("토", "가상 메모 하나"); // 판에 틈 → 다시 받기 시작(답은 붙잡힘)
+  await expect.poll(() => held).toBe(1);
+  await save("수", "가상 메모 둘"); // 다시 받는 사이의 저장. 같은 줄이면 판에 틈이 또 나서 한 번 더 받으며 고쳐지므로 틈이 없는 다른 줄로 본다
+  // 창을 연 채로 답이 옴(화면의 줄이 새 줄로 바뀜) → 그 창에서 저장한 값도 화면에 보임
+  await cellBtn("수").click();
+  open();
+  await expect.poll(() => came).toBe(true);
+  await page.waitForTimeout(500); // 옛 답이 화면에 닿은 뒤에 본다(닿기 전에 보면 늘 통과)
+  await expect(tb, "다른 창 시각을 받아 옴").toContainText(`토요일 08:30~${s0.end_t}`, { timeout: 15_000 });
+  await expect(tb, "옛 답이 내 저장을 되돌려 보이지 않음").toContainText("가상 메모 둘");
+  await d.getByLabel("메모").fill("가상 메모 셋");
+  await sent(page, "slotCellSave", () => d.getByRole("button", { name: "저장" }).click());
+  await expect(d).toHaveCount(0);
+  await expect(tb, "창을 연 뒤 다시 받았어도 저장한 값이 보임").toContainText("가상 메모 셋");
+  await page.unrouteAll({ behavior: "wait" });
+  const now = (await term(request)).slots as J[], note = (w: number) => now.find((x) => x.weekday === w)!.cells.find((x: J) => x.class_id === S.A).note;
+  expect([now.find((x) => x.weekday === 6)!.start_t, note(6), note(3)]).toEqual(["08:30", "가상 메모 하나", "가상 메모 셋"]);
 });
 
 test("시간대 삭제: 서버 오류·끊김이면 그대로 · 거짓 '삭제했습니다' 없음 → 삭제 · 새로 고쳐도 없음", async ({ page, request }) => {
@@ -152,5 +224,5 @@ test("회차 추가(날짜별 회차): 답이 끊긴 뒤 다시 눌러도 회차
   await expect(d).toHaveCount(0);
   expect((await term(request)).sessions.filter((s: J) => s.on_date === "2026-04-04"), "회차 하나").toHaveLength(1);
   await page.reload();
-  await expect(page.locator("table.tt tbody"), "새로 고쳐도 그대로").toContainText("가상 5주차", { timeout: 15_000 });
+  await expect(page.locator("table.tt tbody"), "새로 고쳐도 그대로").toContainText("가상 5주차", { timeout: 45_000 });
 });

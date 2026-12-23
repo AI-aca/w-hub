@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { seedTermMock } from "./term_mock_seed";
+import { okIfAsked } from "./ask_ok";
 import { API, SIGN, WEB } from "./urls";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
@@ -176,15 +177,18 @@ test("모의고사 순위별 정리 · 시험 둘 합계 → 실전특강 학기
     if (hold && (a === "focusData" || a === "alertsTerm")) await gate;
     await r.fallback();
   });
+  let asked = false;
   for (const [k, t] of MOCK.entries()) {
     const mk = page.getByLabel("이을 모의고사");
     await expect(mk).toBeEnabled();
     await pick(mk, (await mk.locator("option", { hasText: t }).getAttribute("value"))!);
     const btn = page.getByRole("button", { name: "학기에 잇기" });
-    if (k) await expect(btn, "앞 잇기 뒤 읽기가 도는 중(바쁜 모양)").toHaveAttribute("aria-busy", "true");
+    // 앞 잇기가 확인 창을 거쳤으면 그 뒤 읽기는 창의 [잇기] 누름에 묶인다(net.ts '확인 창의 [확인]') — 이 단추는 바쁘지 않다
+    if (k && !asked) await expect(btn, "앞 잇기 뒤 읽기가 도는 중(바쁜 모양)").toHaveAttribute("aria-busy", "true");
     const sent = page.waitForRequest((q) => (q.postData() ?? "").includes("\"termMockSave\"") && (q.postData() ?? "").includes(`"assessment_id":${S.mock[k]}`), { timeout: 10_000 });
     hold = true;
     await press(btn);
+    asked = await okIfAsked(page, "학기에 잇기", "잇기"); // 응시가 있는 모의고사를 이으면 묻는다(12-23)
     await sent;
     if (k) { hold = false; free(); }
     await expect(tbl).toContainText(t);
@@ -239,6 +243,7 @@ test("모의고사 순위별 정리 · 시험 둘 합계 → 실전특강 학기
   await press(page.getByRole("tab", { name: "평가·경보 기준" }).or(page.getByRole("link", { name: "평가·경보 기준", exact: true })).first());
   await pick(page.getByLabel("모의고사 몫", { exact: true }), "subject");
   await press(page.getByRole("button", { name: "저장", exact: true }).first());
+  await okIfAsked(page, "평가·경보 기준 바꾸기", "바꾸기");
   await expect(page.locator(".main")).toContainText("마지막 저장");
   await page.reload();
   await idle(page);

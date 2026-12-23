@@ -11,6 +11,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { gradeOf } from "../../web/src/shared/core/grade";
+import { okIfAsked } from "./ask_ok";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 
 test.describe.configure({ mode: "serial" });
@@ -203,6 +204,7 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await pick(mk, (await mk.locator("option", { hasText: "가상 걷기 모의" }).getAttribute("value"))!);
   await type(page.getByLabel("시험 날"), "2026-11-14");
   await press(page.getByRole("button", { name: "학기에 잇기" }));
+  if (await okIfAsked(page, "학기에 잇기", "잇기")) clicks++; // 응시가 있는 모의고사를 이으면 묻는다(12-23)
   await expect(page.getByRole("table", { name: "학기 모의고사 표" })).toContainText("1회", LOAD);
   done("7. 학기 모의고사 잇기", "-");
 
@@ -605,6 +607,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await press(rp.getByRole("button", { name: "기간 더하기", exact: true }));
   await press(rp.getByRole("checkbox", { name: /^1차 1회/ }));
   await press(rp.getByRole("button", { name: "리포트 기간 저장", exact: true }));
+  if (await okIfAsked(page, "리포트 기간 바꾸기", "바꾸기")) clicks++; // 기록이 있는 학기면 묻는다(12-23)
   await expect(rp.getByRole("list", { name: "리포트 기간" })).toContainText("1회", LOAD);
   done("22. 리포트 기간 1차 = 1회(설정)", "-", "모의고사 3회 전에는 손으로 정해야 리포트가 열림");
 

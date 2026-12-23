@@ -166,6 +166,14 @@ test("3 평가: 기록 없는 학생은 '기록 없음' · 석차 — · 성적 
     await expect(row.locator("td").last().locator("..")).toContainText("기록 없음");
     await expect(row.first().locator("td").first()).toHaveText("—");
   }
+  // 오답노트 미흡 · 이론노트 미흡 칸도 기록 없는 학생은 0 이 아니라 '-'(다른 칸과 같게), 기록 있는 학생은 수
+  const heads = await page.locator("table.ev thead th").allInnerTexts();
+  for (const h of ["오답노트 미흡", "이론노트 미흡"]) {
+    const i = heads.findIndex((x) => x.includes(h));
+    expect(i, h).toBeGreaterThan(-1);
+    await expect(tr("가상붙병").locator("td").nth(i), `기록 없음 ${h}`).toHaveText("-");
+    await expect(tr("가상붙갑").locator("td").nth(i), `기록 있음 ${h}`).toHaveText(/^\d+$/);
+  }
   await expect(tr("가상붙갑").locator("td").first()).toHaveText(/^[12]$/);
   // 기록 없는 학생은 어느 정렬이든 맨 아래
   await page.locator("table.ev thead th", { hasText: "최종" }).click();

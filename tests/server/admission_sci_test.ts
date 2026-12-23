@@ -305,6 +305,12 @@ Deno.test({ name: "설정: 학교별 자소서 문항(학교 하나씩·세부 �
   eq((await W(T.ad, "admEssaySchoolSave", { id: s1.id, ver: up.ver, school_name: "가상과학고", school_year: 2028, questions: [qs[1]] })).status, 409, "다른 설정과 같은 학교×학년도");
   const g2 = ok200(await W(T.ad, "admSciSettings")).schools[0];
   eq([g2.include_spaces, g2.questions.map((q: J) => q.label), (await sql`select count(*)::int as n from admission.essay_question_details`)[0].n], [false, ["가상 탐구"], 2], "옛 문항·세부 항목은 바뀜");
+  // 이미 쓴 자소서 글 길이(lens — 글자수를 바꾸기 전 화면이 넘는 글을 셈, 12-23): 마지막 글만 · 표지 뺌 · 빈 글 안 셈 · 학년도 설정이 있는 학년도는 그 설정으로
+  const [tk] = await sql`select t.id::int as id, t.school_year::int as y from people.student_tracks t join people.students s on s.id = t.student_id where s.workspace_id = 'weiz' order by t.id limit 1`;
+  await sql`insert into admission.essays (track_id, school_name, question_label, content) values (${tk.id}, '가상과학고', '가상 탐구', '옛 글'), (${tk.id}, '가상과학고', '가상 탐구', 'ab cd[상세분할]ef'), (${tk.id}, '가상과학고', '가상 없음', '   ')`;
+  const L = ok200(await W(T.ad, "admSciSettings")).lens;
+  const mine = tk.y === 2028 ? L[String(s2.id)] : L[String(s1.id)], other = tk.y === 2028 ? L[String(s1.id)] : L[String(s2.id)];
+  eq([mine["가상 탐구"], mine["가상 없음"], other["가상 탐구"]], [[[7, 6]], undefined, undefined], JSON.stringify(L));
   // 목록의 지원학교 고르기: 설정의 학교 이름(겹치지 않게) + 이미 정한 지원학교 이름
   const sch = ok200(await W(T.ed, "admList")).schools as string[];
   ok(sch[0] === "가상과학고" && sch.filter((x) => x === "가상과학고").length === 1 && sch.includes("가상둘째과고"), JSON.stringify(sch));

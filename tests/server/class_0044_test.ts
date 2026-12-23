@@ -229,6 +229,10 @@ Deno.test({ name: "리포트 기간: 이어지지 않는 기간(1·3회) · 11�
   eq([v.saved, v.periods.map((p: J) => [p.no, p.name, p.rounds])], [false, [[1, "1차", [1, 2, 3]]]], "저장본 없음 = 3회씩(4회째는 아직 기간 없음)");
   eq(v.choices.map((x: J) => x.title).filter((t: string) => t.startsWith("가상 11월")), ["가상 11월 1차", "가상 11월 2차"], "11월 후보 = 학기에 잇지 않은 모의(늦은 것 먼저)");
   ok(!v.choices.some((x: J) => tm.includes(x.id)), "학기 회차는 후보가 아님");
+  // 걸리는 수(리포트 기간 저장 전 묻기, 12-23): 기록 있는 학생 수 = 주간 기록 · 복습 점수의 학생 · 쓴 총평 · 실행 계획 수
+  const [uw] = await sql`select count(distinct x.sid)::int as n from (select r.student_id as sid from class.records r join class.sessions ss on ss.id = r.session_id where ss.term_id = ${I.t} union all select student_id from class.review_scores where term_id = ${I.t}) x`;
+  const [ww] = await sql`select ((select count(*) from class.reports where term_id = ${I.t}) + (select count(*) from class.report_plans where term_id = ${I.t}))::int as n`;
+  eq(v.used, { students: uw.n, written: ww.n }, "걸리는 수");
   const P = [{ no: 0, name: "11월 진단", ids: [n1, n2] }, { no: 1, name: "가을 1차", ids: [tm[0], tm[2]] }, { no: 2, name: "가을 2차", ids: [tm[3]] }];
   eq((await W("ne", "reportPeriodSave", { term_id: I.t, from: [], periods: P })).status, 403, "editor 는 못 바꿈");
   eq((await W("owner", "reportPeriodSave", { term_id: I.t, from: [], periods: [{ no: 0, name: "11월", ids: [tm[0]] }] })).status, 400, "11월에 학기 회차");

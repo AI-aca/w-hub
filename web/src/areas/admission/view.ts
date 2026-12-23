@@ -33,7 +33,7 @@ import { materialsMain } from "./materials";
 import { autoSciKind, giftedOnly, kindForOne, kindSeg, passSave, schoolOf, sciCols } from "./scilist";
 import { infoBar, infoCols, infoMode } from "./infolist";
 import { giftedPassed, KIND_KO, kindKeys, passOpen } from "./sciwords";
-import { admNav, LIST_PAGES, listLabel, PAGES } from "./tabs";
+import { admNav, LIST_PAGES, listLabel, PAGES } from "./tabs"; import { chipsInSide, midChips, sideChips } from "./chipside"; // 생기부 진단의 빠른 거름 = 왼쪽 목록 안(요구 22)
 import { enterSlice, inSlice, SL, autoKind, slicedAway, sliceSchool, sliceTabs, slicing } from "./kindslice";
 import { essayMain } from "./essayedit";
 import { essayDialog, essayViewMain } from "./essayview";
@@ -94,7 +94,7 @@ export function admissionView(app: App): View {
     //   주소에 kind 를 적기(markQ) 전에 정한다 — 적은 뒤에는 주소 값이 이긴다
     if (L.data) { applyQ(app, app.route.q); if (L.view === "sci" && !L.sid && !isFo(app.ws)) autoSciKind(base()); if (SL.auto && L.view === "iq") { SL.auto = false; SL.kind = autoKind(base); } markQ("admission", qOf(true)); }
     offerList(app, filtered, (r) => ({ id: r.student_id, name: label(r), note: sch(r.school_name) || cn(app, r.center_id), archived: r.student_status === "archived", center: r.center_id }), () => ({ all: base(), chips: chipsOf(filtered()), on: L.chip, cond: L.sum }));
-    return { side: admNav(app, sel), main: listMain(app, listLabel(app, sel)) };
+    return { side: admNav(app, sel, L.data && chipsInSide() ? sideChips(filtered(false), chipsOf(filtered(false)), setChip(app)) : undefined), main: listMain(app, listLabel(app, sel)) };
   }
   if (!sel) page0 = "";
   const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "exemplars" ? exemplarsMain(app) : sel === "cases" ? exCasesMain(app) : sel === "reclog" ? recLogMain(app) : sel === "mock" ? mockMain(app) : sel === "assign" ? asgMain(app) : sel === "materials" ? materialsMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;
@@ -121,8 +121,7 @@ export function admissionView(app: App): View {
 
 /** 지금 연 목록 화면(왼쪽 [생기부]·[자소서]·[면접] = record·essays·interviews) — 일 기준 목록은 그 일을 하는 학생만. '' = 목록 아님(옛 전체 목록 주소는 route.ts legacyRoute 가 생기부 목록으로 넘겨 '' 로 목록을 그리는 길은 없음 — PR #195 검수 9) */
 let page0 = "";
-/** 목록마다 따로 기억하는 거름 값(위 ① 설명) */
-const mine: Record<string, { gate: string; stage: string; work: string; school: string }> = {};
+const mine: Record<string, { gate: string; stage: string; work: string; school: string }> = {}; // 목록마다 따로 기억하는 거름 값(위 ① 설명)
 let yearWs = ""; // 첫 학년도를 정한 작업공간
 /** 이 목록에 나오는 줄인지(작업공간 A 학생 구분, 0025 · 항목 116 · 생기부 목록에서 숨긴 줄은 생기부 목록에서만 빠짐 0030):
  *  [자소서]·[면접] 목록과 합격·링크·자소서·면접 표 보기 = 입시 관리 학생만(생기부 분석만 학생은 그 일을 하지 않음).
@@ -146,14 +145,14 @@ const schoolFor = (r: Row) => (r.class_group !== undefined ? foTarget(r.target_s
  *  작업공간 B 는 첫 화면 카드와 같이 진단이 없는 학생 모두(서버 core/home.ts admission) — 카드의 수 = 카드로 간 목록의 줄 수 */
 const waiting = (r: Row) => !r.last && (isFo(L.ws) || r.files > 0);
 const noFile = (r: Row) => !r.last && !r.files;
-/** 지원학교·검색·내신 관문·반영 학기까지(원본 draw · 과학고 대시보드의 지원학교 거르기) */
-function filtered(): Row[] {
+/** 지원학교·검색·내신 관문·반영 학기까지(원본 draw · 과학고 대시보드의 지원학교 거르기). gate=false = 내신 관문은 빼고(왼쪽 거름 상자의 수) */
+function filtered(gate = true): Row[] {
   const q = L.q.trim();
   return base().filter((r) => (!L.school || (L.school === "-" ? !schoolFor(r) : schoolFor(r) === L.school))
     && (!q || (r.name + r.school_name + sch(r.school_name)).includes(q))
     && (!L.cls || (L.cls === "-" ? !r.class_group : r.class_group === L.cls))
     && (!L.sid || r.student_id === L.sid)
-    && (L.view !== "diag" || !L.gate || (L.gate === "none" ? waiting(r) : L.gate === "nofile" ? noFile(r) : r.last?.gate === L.gate))
+    && (L.view !== "diag" || !gate || !L.gate || (L.gate === "none" ? waiting(r) : L.gate === "nofile" ? noFile(r) : r.last?.gate === L.gate))
     && (L.view !== "diag" || !L.stage || (L.stage === "none" ? waiting(r) : L.stage === "nofile" ? noFile(r) : r.last?.stage === L.stage)));
 }
 
@@ -226,8 +225,8 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
       <option value="" ?selected=${!L.work}>전체</option>
       <option value="manage" ?selected=${L.work === "manage"}>${WORK_KO.manage} ${wn(true)}</option>
       <option value="record" ?selected=${L.work === "record"}>${WORK_KO.record} ${wn(false)}</option></select>`, "구분")],
-    [!!L.gate, cf(html`<select class="sel" aria-label="내신 관문" .value=${L.gate} @change=${set("gate")}>
-      <option value="">전체</option><option value="pass">통과</option><option value="warn">주의</option><option value="fail">위기</option><option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`, "내신 관문")],
+    ...(chipsInSide() ? [] : [[!!L.gate, cf(html`<select class="sel" aria-label="내신 관문" .value=${L.gate} @change=${set("gate")}>
+      <option value="">전체</option><option value="pass">통과</option><option value="warn">주의</option><option value="fail">위기</option><option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`, "내신 관문")] as [boolean, TemplateResult]]), // 왼쪽 거름 상자와 같은 조건이라 상자가 보이면 두지 않음
   ] : [];
   const on = more.filter(([a]) => a).length;
   // 작업공간 B 생기부 목록: 진단 상태(홈 '진단 전 입시 학생'에서 오면 ?g=none 으로 걸린 채) — 작업공간 A 는 '거름 더 보기'의 내신 관문 칸
@@ -269,6 +268,7 @@ function chipsOf(rows: Row[]): QChip<Row>[] {
   return [
     { key: "done", label: "진단 끝", test: (r) => !!r.last },
     { key: "wait", label: "진단 전", test: waiting, title: "생기부 파일을 올렸는데 아직 진단하지 않은 학생" },
+    ...midChips(rows),
     { key: "warn", label: "내신 주의", test: (r) => r.last?.gate === "warn", tone: "warn" },
     { key: "fail", label: "내신 위기", test: (r) => r.last?.gate === "fail", tone: "bad" },
     ...(rows.some(noFile) ? [{ key: "nofile", label: "생기부 없음", test: noFile, title: "올린 생기부 파일이 없는 학생" }] : []),
@@ -353,6 +353,7 @@ function listDialog(app: App, order: Row[]): TemplateResult | typeof nothing {
   return nothing;
 }
 
+const setChip = (app: App) => (k: string) => { L.chip = k; markQ("admission", qOf(true)); app.redraw(); };
 /** only = 왼쪽에서 연 목록의 이름(제목) */
 function listMain(app: App, only = ""): TemplateResult {
   if (L.err) return html`${head({ title: only || "생기부 진단" })}<div class="content"><div class="card"><div class="empty" role="alert">${L.err}
@@ -375,9 +376,8 @@ function listMain(app: App, only = ""): TemplateResult {
   const narrow = info ? ["n", "pp", "sp", "m"] : sci ? ["n", ...(fo ? ["result_1st", "result_final"] : kindKeys(L.kind))] : es ? ["n", "st", "todo", "go"] : iq ? ["n", "q", "qn", "qa", "rec", "reca", "ps", "psa"] : ["n", "up", "r", "v", "p"];
   const chips = chipsOf(list);
   const shown = byChip(sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, chips, L.chip);
-  const setChip = (k: string) => { L.chip = k; markQ("admission", qOf(true)); app.redraw(); };
   const loadErr = (msg: string, retry: () => void) => html`<div class="callout al-in" role="alert">${msg} <button class="btn sm" @click=${retry}>다시 시도</button></div>`;
-  const qc = chips.length ? qchips(list, chips, L.chip, setChip) : nothing; // 거름은 한 줄 한 곳 — 알약도 조건 줄 안. 건수가 알약 '전체'에 있으면 제목 옆엔 안 적음(같은 수 한 곳)
+  const qc = chips.length && !chipsInSide() ? qchips(list, chips, L.chip, setChip(app)) : nothing; // 거름은 한 줄 한 곳 — 알약도 조건 줄 안. 건수가 알약 '전체'에 있으면 제목 옆엔 안 적음(같은 수 한 곳)
   return html`${head({ title: only, chips: chips.length ? undefined : html`<span class="hcount">${shown.length}명</span>`, cond: cond(app, qc, chips.find((c) => c.key === L.chip)?.label ?? ""), primary: regBtn(app, "btn pri"), tabs: sliceTabs(listHref(app), qOf()), tab: SL.kind, // 작업공간 A 면접 [영재학교 | 과학고]
     // 합격·링크: 합불은 고르면 바로 저장 — 머리 오른쪽 공용 저장 표시(화면_기준 4-5)
     save: sci ? passSave() : undefined,

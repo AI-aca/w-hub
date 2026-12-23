@@ -176,11 +176,20 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
 }
 
 async function delDay(app: App, d: Resp, x: Day): Promise<void> {
-  const n = d.slots.filter((s) => s.day_id === x.id).length;
+  let n = d.slots.filter((s) => s.day_id === x.id).length;
   const other = new Set(d.students.filter((s) => s.other_center).map((s) => s.id));
   const o = d.slots.filter((s) => s.day_id === x.id && other.has(s.student_id)).length;
   if (o) { toast(`이 날짜에 다른 센터 학생이 든 칸이 ${o}개 있어 지울 수 없습니다. ${OTHER_CENTER}`, "bad"); return; }
-  if (!await ask("모의면접 날짜 삭제", `${dayLabel(x.day_date)} 모의면접 날짜를 삭제할까요?${n ? ` 이 날 배정한 학생 칸 ${n}개도 함께 삭제됩니다.` : ""}`, "삭제")) return;
+  const askDel = (was?: number) => ask("모의면접 날짜 삭제", `${was == null ? "" : `그사이 다른 분이 배정을 바꿔 ${was}칸에서 ${n}칸이 되었습니다. `}${dayLabel(x.day_date)} 모의면접 날짜를 삭제할까요?${n ? ` 이 날 배정한 학생 칸 ${n}개도 함께 삭제됩니다.` : ""}`, "삭제");
+  if (!await askDel()) return;
+  // 지우기 직전에 다시 받아, 그사이 배정한 칸 수가 달라졌으면 지우지 않고 새 수로 다시 묻는다(칸 배정은 날짜의 판을 올리지 않아 서버가 막지 못함 — 저장 걷기 12-24)
+  for (;;) {
+    try { await load(app); if (M.err) throw new Error(M.err); } catch (e) { toast(errMsg(e), "bad"); return; }
+    const was = n;
+    n = (M.data?.slots ?? []).filter((s) => s.day_id === x.id).length;
+    if (n === was) break;
+    if (!await askDel(was)) return;
+  }
   await run(app, () => api("admMockDayDelete", { id: x.id, ver: x.ver }), "삭제했습니다.");
 }
 

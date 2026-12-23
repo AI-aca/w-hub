@@ -176,7 +176,7 @@ export function settingsMain(app: App): TemplateResult {
     if (!fo) return html`${hd}<div class="content">${prompts}</div>`;
     const tab = (k: typeof S.tab, l: string) => html`<button role="tab" aria-selected=${S.tab === k ? "true" : "false"} class=${S.tab === k ? "on" : ""} @click=${() => { S.tab = k; app.redraw(); }}>${l}</button>`;
     return html`${hd}<div class="content">
-      <div class="seg" role="tablist" aria-label="면접 설정 갈래" style="margin-bottom:12px">${tab("base", "예상질문 지시문")}${tab("ciq", "공통면접질문")}</div>
+      <div class="kindbar" style="margin:0 0 12px"><div class="seg" role="tablist" aria-label="면접 설정 갈래">${tab("base", "예상질문 지시문")}${tab("ciq", "공통면접질문")}</div></div>
       ${S.tab === "ciq" ? ciqSettingsTab(app) : prompts}
     </div>`;
   }

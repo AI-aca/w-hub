@@ -303,18 +303,18 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
       <div class="s0"><button class="tog" @click=${() => toggleMini(app)} title=${folded ? "화면 목록 펼치기" : "화면 목록 접기"}
         aria-label=${folded ? "화면 목록 펼치기" : "화면 목록 접기"} aria-expanded=${!folded}>${icon("panel")}${folded ? nothing : html`<span>목록 접기</span>`}</button></div>
       ${view.side}</aside>` : nothing}
-    <main class="main">${view.side && narrow && folded ? html`<button class="sidebtn" @click=${() => toggleMini(app)} aria-expanded="false">${icon("panel")}<span>화면 목록</span></button>` : nothing}${view.main}</main>
+    <main class=${view.solo && !view.side ? `main solo${mini ? " solo-m" : ""}` : "main"}>${view.side && narrow && folded ? html`<button class="sidebtn" @click=${() => toggleMini(app)} aria-expanded="false">${icon("panel")}<span>화면 목록</span></button>` : nothing}${view.main}</main>
     ${view.side && narrow && !folded ? html`<div class="side-scrim" aria-hidden="true" @click=${() => closeOver(app)}></div>` : nothing}
   </div>`;
 }
 
 /** 왼쪽 화면 목록 부품 하나(docs/화면_기준.md 3장 2번): 세 칸이 자리로 갈린다.
  *  위 칸(top, .s1) = 메뉴 전체에 걸치는 고르기·'새로 만들기'(있을 때만) · 가운데(.s2) = 일하는 줄을 모두 펼침 ·
- *  아래 칸(bottom, .s3, 바닥에 붙음) = 'OO 설정'·'사용 안내'(OO = 위 띠 메뉴 이름).
+ *  아래 칸(bottom, .s3, 바닥에 붙음) = 'OO 설정'·'사용 안내'(OO = 위 띠 메뉴 이름). extra = 줄 묶음 아래 그 화면의 거름 상자(생기부 진단 chipside.ts).
  *  묶음이 둘 이상이면 묶음마다 상자 + 묶음 제목(줄이 하나인 묶음도 — 뼈대 2절 '묶음 제목은 늘 보이고'), 묶음이 하나뿐이면 상자 하나에 제목 없이 줄만(항목 117 점검 21 총괄 결정). 권한 없는 화면은 부르는 쪽이 빼고 넘긴다.
  *  켜진 줄(on)의 이름·묶음이 머리의 제목·경로가 된다(위 navOn). 아래 칸 줄의 경로는 위 메뉴 이름만. */
 export interface NavLink { href: string; label: string; icon: string; on: boolean; badge?: string | number; off?: string }
-export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { top?: TemplateResult; bottom?: NavLink[]; label?: string } = {}): TemplateResult {
+export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { top?: TemplateResult; extra?: TemplateResult; bottom?: NavLink[]; label?: string } = {}): TemplateResult {
   const gs = groups.filter((g) => g.items.length);
   const bottom = o.bottom ?? [];
   const titled = gs.length > 1;
@@ -325,7 +325,7 @@ export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { t
   // 제목이 있는 묶음은 role=group + aria-labelledby 로 감싸 화면 읽기 프로그램도 묶음 경계를 읽는다(검수 L-4). 제목 id 는 차례 번호
   return html`${o.top ? html`<div class="s1 mtop">${o.top}</div>` : nothing}<nav class="snav" aria-label=${o.label ?? "화면 목록"}><div class="s2 tight">${gs.map((g, n) => titled && g.title
     ? html`<div class="sgrp" role="group" aria-labelledby=${`snav-g${n}`}><div class="grp" id=${`snav-g${n}`}>${g.title}</div>${g.items.map((i) => navItem(i))}</div>`
-    : html`<div class="sgrp" role="group" aria-label=${g.title ?? "화면"}>${g.items.map((i) => navItem(i))}</div>`)}</div><div class="s3">${bottom.map((i) => navItem(i))}</div></nav>`;
+    : html`<div class="sgrp" role="group" aria-label=${g.title ?? "화면"}>${g.items.map((i) => navItem(i))}</div>`)}${o.extra ?? nothing}</div><div class="s3">${bottom.map((i) => navItem(i))}</div></nav>`;
 }
 
 /** 조건 줄 부품 하나(머리 3줄째): 칸들이 한 줄로 놓이고 좁으면 줄이 바뀐다. 휴대폰(600px 아래)에서는 고른 값 요약 한 줄 → 누르면 펼친다.

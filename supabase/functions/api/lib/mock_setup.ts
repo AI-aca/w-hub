@@ -2,7 +2,7 @@
 // 가져오기(areas/mock/import.ts)가 같은 검사·같은 잠금을 쓴다. 바뀐 내역은 새 표 없이 assess.attempt_log 에 함께 남긴다(총괄 결정 4, DB 변경 없음).
 import type { Tx } from "./db.ts";
 import { fail, str, strIn } from "./util.ts";
-import { ITEM_NO, parseRatio, R9 } from "./mock_calc.ts";
+import { ITEM_NO, R9, ratioOk } from "./mock_calc.ts";
 import { areasOf, convOf, type Exam, type Item, type Subj, SUBJ, SUBJ_KO } from "./mock_data.ts";
 
 export const MAX_ITEMS = 200, MAX_CUTS = 20, MAX_AREAS = 10;
@@ -17,10 +17,10 @@ export const numOrNull = (v: unknown, what: string) => {
   if (!Number.isFinite(n) || n < 0 || n > 10000) fail(`${what} 값이 올바르지 않습니다.`);
   return n;
 };
-/** 환산 비율(C-05): 숫자·'.'·'/' 만, 0 보다 커야 함. 저장은 글자 그대로 */
+/** 환산 비율(C-05): 숫자·'.'·'/' 만, 0 보다 큰 유한한 수("1/0" 은 막음 — ratioOk). 저장은 글자 그대로 */
 export function convIn(v: unknown, what: string): string {
   const s = str(v, 20);
-  if (!/^\d+(\.\d+)?(\s*\/\s*\d+(\.\d+)?)?$/.test(s) || !(parseRatio(s) > 0)) fail(`${what} 환산 비율은 1.2 나 2/3 처럼 0 보다 큰 수로 입력하세요.`);
+  if (!ratioOk(s)) fail(`${what} 환산 비율은 1.2 나 2/3 처럼 0 보다 큰 수로 입력하세요.`);
   return s;
 }
 export function areasIn(raw: unknown, s: Subj): string[] {

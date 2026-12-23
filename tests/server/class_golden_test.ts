@@ -102,7 +102,7 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["classTerm Q", "owner", "classTerm", { term_id: tQ }],
     ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
     ["weeklyStatus Q", "t1", "weeklyStatus", { term_id: tQ }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
-    ["rulesGet P", "owner", "rulesGet", { course_id: cP }],
+    ["rulesGet P", "owner", "rulesGet", { course_id: cP }, ({ used: _u, ...j }: J) => j], // 걸리는 학기 · 학생 수 used(바꾸기 확인 창)는 더한 칸
     ["mockMaxList P", "owner", "mockMaxList", { term_id: tP }],
     ["rosterList P", "owner", "rosterList", { course_id: cP }, (j) => ({ ...j, rows: j.rows.map(({ prev_class: _p, homeroom_staff_id: _h, ...r }: J) => r) })], // 지난 반 · 담임(0044, 항목 175)은 더한 칸
     ["alertsTerm P 원장", "owner", "alertsTerm", { term_id: tP }],
@@ -122,7 +122,7 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
       out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c, on_date: "2026-12-19" }, oldEval]); // 기준일을 정해 둠(없으면 오늘 — 입시 일꾼 보고 12-20). 이 가지의 기준값은 응답 on_date 를 뺀 것이라 빼기도 둠
       for (const k of [1, 2, 3]) out.push([`reportData ${ti}-${c}-${k}`, "owner", "reportData", { term_id: t, class_id: c, k }, oldWords]);
     }
-    out.push([`evalRounds ${ti}`, "owner", "evalRounds", { term_id: t }]);
+    out.push([`evalRounds ${ti}`, "owner", "evalRounds", { term_id: t }, (j) => ({ ...j, rounds: j.rounds.map(({ cuts: _c, skips: _s, ...r }: J) => r) })]); // 풀기 확인 창의 수 cuts · skips 는 더한 칸
     for (const v of ["group", "mock"]) out.push([`evalResult ${ti} ${v}`, "owner", "evalResult", { term_id: t, view: v, class_id: w.classes[ti][0], rank_grp: "", on_date: ti ? "2025-05-01" : "2025-07-01" }]);
     out.push([`evalResult ${ti} class`, "owner", "evalResult", { term_id: t, view: "class", class_id: w.classes[ti][1], on_date: ti ? "2025-05-01" : "2025-07-01" }, (j) => ({ ...j, side: { ...j.side, alerts_open: null } })]);
     for (let rd = 1; rd <= (ti ? 2 : 10); rd++) {

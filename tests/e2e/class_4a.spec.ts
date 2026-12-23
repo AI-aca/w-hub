@@ -5,6 +5,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { okIfAsked } from "./ask_ok";
 import { seedTermMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
@@ -72,7 +73,7 @@ test("준비: 가상 과정·반·강사·학생·시간표를 서버 기능으�
   }
 });
 
-test("시간표: 반 칸은 칸 저장(학기 전체를 다시 받지 않음) · 그사이 바뀌면 충돌 창 · 성적이 있는 칸은 비우지 못함", async ({ page, request }) => {
+test("시간표: 반 칸은 칸 저장(학기 전체를 다시 받지 않음 — 다른 분이 먼저 고친 줄일 때만 한 번) · 그사이 바뀌면 충돌 창 · 성적이 있는 칸은 비우지 못함", async ({ page, request }) => {
   const got = spy(page);
   await owner(page, "summary");
   await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
@@ -85,22 +86,29 @@ test("시간표: 반 칸은 칸 저장(학기 전체를 다시 받지 않음) ·
   await expect(conflictBox(page)).toContainText("보강 안내");
   await expect(dlg(page), "시간표 칸 창 위에 충돌 창").toHaveCount(2);
   await expect(conflictBox(page), "창 위에 겹치는 충돌 창은 고르기 창(확인 창 종류, 뼈대 9절)").toHaveClass(/\bconfirm\b/);
+  const again = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "classTerm");
   await conflictBox(page).getByRole("button", { name: "내 값으로 바꾸기" }).click();
   await expect(dlg(page)).toHaveCount(0);
+  await (await again).finished(); // 다시 받기가 끝난 뒤에 다음 칸을 저장(도중에 저장하면 규칙대로 한 번 더 받음 — save_walk_class_tt)
   await expect(page.locator("table.tt tbody")).toContainText("보강 안내");
   await expect(savest(page)).toHaveText("저장됨");
   const sent = got.slice(n0).map((b) => b.action);
   expect(sent.filter((a) => a === "slotCellSave")).toHaveLength(2); // 충돌 → 지금 값을 from 으로 다시
   expect(sent).not.toContain("slotSave");
-  expect(sent).not.toContain("classTerm");
+  // 충돌 = 그사이 다른 분이 이 줄을 고쳤음 → 못 본 고침(시각 · 다른 반 칸)을 받으려고 저장 뒤 학기를 한 번 다시 받는다(PR 428). 충돌 없는 저장은 아래에서 0번
+  const terms = (from: number) => got.slice(from).filter((b) => b.action === "classTerm").length;
+  await expect.poll(() => terms(n0), { message: "충돌 뒤 학기 다시 받기 한 번" }).toBe(1);
   expect(got.slice(n0).find((b) => b.action === "slotCellSave")).toMatchObject({ field: "note", value: "보강 안내", from: "" });
 
   await page.getByRole("tab", { name: "날짜별 회차" }).click();
   await page.locator("table.tt tbody tr").first().locator("td").nth(3).click();
+  const n1 = got.length;
   await dlg(page).getByLabel("강사").selectOption({ label: "가상강사이" });
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(dlg(page)).toHaveCount(0);
   await expect(page.locator("table.tt tbody tr").first().locator("td").nth(3)).toContainText("가상강사이");
+  await expect(savest(page)).toHaveText("저장됨");
+  expect(terms(n1), "다른 분 고침이 없는 칸 저장은 학기 전체를 다시 받지 않음").toBe(0);
   expect(got.slice(n0).map((b) => b.action)).toContain("sessionCellSave");
   // 성적이 있는 B반 칸: 비우기는 서버가 막고(400 has_records) 창은 열어 둔다
   await call(request, "recordSave", { session_id: S.s1, class_id: S.B, student_id: S["가상학생나"], field: "test", value: 70 });
@@ -219,6 +227,7 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   await page.getByLabel("이을 모의고사").selectOption(String(S.mockA));
   const tmRes = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "termMockSave");
   await page.getByRole("button", { name: "학기에 잇기" }).click();
+  await okIfAsked(page, "학기에 잇기", "잇기");
   await tmRes;
   expect(got.find((b) => b.action === "termMockSave")).toMatchObject({ assessment_id: S.mockA });
   await expect(tmTable.locator("tbody tr")).toHaveCount(1);
@@ -235,6 +244,7 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   await w.fill("25");
   await page.getByLabel("과제", { exact: true }).fill(String(now.weights.hw + now.weights.test - 25));
   await page.getByRole("button", { name: "저장", exact: true }).click();
+  await okIfAsked(page, "평가·경보 기준 바꾸기", "바꾸기");
   const ask = page.locator("dialog[open]", { hasText: "다른 분이 먼저 바꿨습니다" });
   await expect(ask).toContainText("바뀐 기준을 불러올까요?");
   await ask.getByRole("button", { name: "바뀐 기준 불러오기" }).click();
