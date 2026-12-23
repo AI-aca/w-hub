@@ -12,7 +12,7 @@ import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, errMsg, every, loopAlive, openChoice, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { keyArgs, keyStr, loadList, loadMarks } from "./state";
+import { keyArgs, keyStr, loadList, loadMarks, myNextVer } from "./state";
 
 const onPaperInput = (): boolean => { const r = parseRoute(); return r.menu === "naesin" && (r.parts[0] ?? "qinput") === "qinput"; };
 const nowHm = () => new Date().toTimeString().slice(0, 5);
@@ -65,7 +65,7 @@ const PQ = cellQueue<Q>({
     if (r.conflict) throw new Conflict(r);
     D.saved(q.key, q.raw);
     if ((E.paper?.id ?? 0) === q.exam) {
-      if (r.ver != null) E.ver = r.ver;
+      E.ver = myNextVer(E.ver, r.ver);
       if (r.removed && q.qid) {
         const idx = E.rows.findIndex((x) => x.id === q.qid);
         if (idx >= 0) E.rows[idx] = makeBlank(E.rows[idx].no);
@@ -160,8 +160,7 @@ async function onConflict(q: Q, r: CellRes): Promise<void> {
   } else if (r.paper && isPaperField(q.field)) {
     E.paper = r.paper; E[q.field] = r.paper[q.field] ?? ""; theirs = E[q.field];
   }
-  if (r.ver != null) E.ver = r.ver;
-  q.app.redraw();
+  q.app.redraw(); // 충돌 답의 판은 받지 않는다(내가 쓰지 않은 판 — 30초 확인이 새로 받음)
   const mine = q.raw || "빈칸";
   const a = await choose("다른 분이 먼저 바꿨습니다",
     `${fieldLabel(q.field)} 칸을 다른 분이 "${theirs || "빈칸"}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
@@ -238,9 +237,9 @@ function watchStamp(app: App, key: string): void {
 
 export async function ensurePaper(app: App): Promise<number> {
   if (E.paper?.id) return E.paper.id;
-  const r = await api<{ id: number; ver: number }>("anaEnsure", keyArgs());
+  const r = await api<{ id: number; ver: number; created?: boolean }>("anaEnsure", keyArgs());
   if (!E.paper) E.paper = { id: r.id, author: E.author, comment: E.comment, memo: E.memo, ver: r.ver, updated_at: new Date().toISOString(), by_name: app.me.user.name || app.me.user.email };
-  E.ver = r.ver;
+  if (r.created) E.ver = r.ver; // 그사이 다른 분이 만든 시험이면 그분 문항을 아직 모름 — 판을 받지 않아 30초 확인이 새로 받는다
   void loadMarks(app, true);
   void loadList(app, true, false);
   return r.id;
@@ -303,7 +302,7 @@ export async function commitBlank(app: App, idx: number): Promise<void> {
     const values: Record<string, string> = {};
     for (const f of ROW_FIELDS) values[f] = String(row[f] ?? "").trim();
     const r = await G.saving(() => api<{ row: SheetQ; order: number[]; ver: number; exists?: boolean }>("anaRowAdd", { id, values, after_id: afterId, client_key: row.ck }), () => void openEditor(app, true));
-    E.ver = r.ver;
+    E.ver = myNextVer(E.ver, r.ver);
     const pos = E.rows.indexOf(row);
     // 이 줄의 '지금' 글(넣는 사이 더 쓴 칸 포함)과 서버 줄이 다른 칸
     const rest = ROW_FIELDS.filter((f) => String(row[f] ?? "").trim() !== String(r.row[f] ?? ""));
@@ -331,7 +330,7 @@ export async function deleteRow(app: App, idx: number): Promise<void> {
   E.pend++; app.redraw();
   try {
     const r = await G.saving(() => api<{ order: number[]; ver: number }>("anaRowDelete", { id: E.paper!.id, q_id: row.id }), () => void openEditor(app, true));
-    E.ver = r.ver;
+    E.ver = myNextVer(E.ver, r.ver);
     const pos = E.rows.findIndex((x) => x.id === row.id);
     if (pos >= 0) E.rows.splice(pos, 1);
     E.saved = `자동 저장됨 ${nowHm()}`;
@@ -347,7 +346,7 @@ export async function moveRowUp(app: App, idx: number): Promise<void> {
   E.pend++; app.redraw();
   try {
     const r = await G.saving(() => api<{ order: number[]; ver: number }>("anaRowMove", { id: E.paper!.id, q_id: cur.id, dir: "up", over: prev.id }), () => void openEditor(app, true));
-    E.ver = r.ver;
+    E.ver = myNextVer(E.ver, r.ver);
     [E.rows[idx - 1], E.rows[idx]] = [cur, prev];
     E.saved = `자동 저장됨 ${nowHm()}`;
   } catch (e) {

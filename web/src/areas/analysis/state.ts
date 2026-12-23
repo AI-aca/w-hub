@@ -7,6 +7,7 @@ import type { NaesinMarks, NaesinPickRes, PickCenter, PickSchool, PickSubject } 
 import type { CodeKind } from "../../shared/core/paper_calc";
 import { errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+export { myNextVer } from "../../shared/core/ver"; // 문항 입력(editor.ts)이 쓴다 — editor.ts 가 400줄이라 가져오기 줄을 여기서
 
 export type Center = PickCenter;
 export type Subject = PickSubject;
