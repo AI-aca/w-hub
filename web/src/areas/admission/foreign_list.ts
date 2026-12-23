@@ -39,7 +39,7 @@ function rankOf(rows: Row[]): Map<number, number> {
 /*  다섯째 묶음(항목 117): 작업공간 A 와 같은 부품 — 학생 칸 아래 학교·학년도 칸은 '관리 중 전체'일 때만(view.ts lean) · 줄 끝 단추 칸(진단 전 = [진단하기]/[생기부 올리기], [생기부 보기] 큰 창 또는 '원본 없음') */
 export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => TemplateResult): Col<Row>[] {
   const rank = rankOf(rows), ed = can(app, "admission", "editor"), ad = can(app, "admission", "admin");
-  const canUp = (r: Row) => !r.files && ed && r.track_status === "active", canDiag = (r: Row) => !!r.files && !scored(r) && ad && r.track_status === "active";
+  const canUp = (r: Row) => !r.files && ed && r.track_status === "active", canDiag = (r: Row) => !!r.files && !scored(r) && r.track_status === "active";
   // 글자가 너무 짧은 파일의 [다시 올리기]는 '생기부 올리기' 칸, '진단하기' 칸에는 까닭만(항목 117 점검 63)
   const canReup = (r: Row) => !!r.files && !!r.short_text && !scored(r) && ed && r.track_status === "active";
   return [
@@ -54,7 +54,7 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
     // 한 칸에 한 종류(작업공간 A 생기부 목록과 같은 꼴, 총괄 msg_c95a9ad83beb 2): [생기부 올리기] · [진단하기] 칸은 거름과 상관없이 늘 두고, 못 하는 줄은 '-'(총괄 msg_8a37a6466e00 1).
     //   보는 일 = [생기부 원본] 칸 글 링크. 다시 올리기는 학생 화면 [생기부] 탭(foreign_record.ts) — 글자가 짧은 줄은 그리로 가는 링크를 '생기부 올리기' 칸에(항목 117 점검 63)
     { key: "up", label: "생기부 올리기", act: true, value: () => "", cell: (r: Row) => (canUp(r) ? diagMainBtn(app, r) as TemplateResult : canReup(r) ? reupLink(app, r) : DASH) },
-    { key: "dg", label: "진단하기", act: true, value: () => "", cell: (r: Row) => (canDiag(r) ? diagMainBtn(app, r) as TemplateResult : DASH) },
+    ...(ad ? [{ key: "dg", label: "진단하기", act: true, value: () => "", cell: (r: Row) => (canDiag(r) ? diagMainBtn(app, r) as TemplateResult : DASH) }] : []), // 진단은 관리 권한만 — 할 수 없는 분에게는 늘 '-' 라 칸을 두지 않는다(총괄 결정 12-24)
     { key: "f", label: "생기부 원본", act: true, value: (r) => r.files, cell: (r) => (r.files ? fileLink(r) : DASH) },
   ];
 }

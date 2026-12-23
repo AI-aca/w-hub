@@ -137,7 +137,7 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await expect(t.locator("tr", { hasText: "가상나" })).toContainText("생기부 없음");
   await chips.getByRole("button", { name: /^전체/ }).click();
   await expect(t.getByText("가상가")).toBeVisible();
-  // 거름 더 보기: 반영 학기·지원학교·구분(한 단계 뒤, 내신 관문은 왼쪽 '학생 거르기'가 보이면 거기 한 곳). 접혀 있어도 고른 값은 걸리고 단추에 개수
+  // 거름 더 보기: 반영 학기·구분(한 단계 뒤, 지원학교는 조건 줄에 — 내신 관문은 왼쪽 '학생 거르기'가 보이면 거기 한 곳). 접혀 있어도 고른 값은 걸리고 단추에 개수
   await expect(page.getByLabel("내신 관문", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "거름 더 보기" }).click();
   await expect(page.getByLabel("내신 관문", { exact: true })).toHaveCount(0);

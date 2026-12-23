@@ -218,10 +218,9 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
       <option value="">전체</option><option value="A">1-2까지</option><option value="B">2-1까지</option><option value="C">2-2까지</option><option value="ALL">3-1까지</option><option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`, "반영 학기");
   const cls = cf(html`<select class="sel" aria-label="학급" .value=${L.cls} @change=${set("cls")}>
       <option value="">전체</option>${CLASSES.map((c) => html`<option value=${c}>${c}</option>`)}<option value="-">미정</option></select>`, "학급");
-  // 거름 더 보기(작업공간 A 생기부 목록): 반영 학기 · 지원학교 · 구분 · 내신 관문(설계 2-2 '한 단계 뒤' — 반영 학기는 알약이 조건 줄에 들어와 자리를 내줌, 117)
+  // 거름 더 보기(작업공간 A 생기부 목록): 반영 학기 · 구분 · 내신 관문(설계 2-2 '한 단계 뒤' — 반영 학기는 알약이 조건 줄에 들어와 자리를 내줌, 117)
   const more: [boolean, TemplateResult][] = !fo && diag ? [
-    [!!L.stage, stage], [!!L.school, school],
-    [!!L.work, cf(html`<select class="sel" aria-label="학생 구분" title="입시 관리 = 생기부 + 자소서·면접·합불·링크 / 생기부 분석만 = 생기부 진단만" .value=${L.work} @change=${set("work")}>
+    [!!L.stage, stage], [!!L.work, cf(html`<select class="sel" aria-label="학생 구분" title="입시 관리 = 생기부 + 자소서·면접·합불·링크 / 생기부 분석만 = 생기부 진단만" .value=${L.work} @change=${set("work")}>
       <option value="" ?selected=${!L.work}>전체</option>
       <option value="manage" ?selected=${L.work === "manage"}>${WORK_KO.manage} ${wn(true)}</option>
       <option value="record" ?selected=${L.work === "record"}>${WORK_KO.record} ${wn(false)}</option></select>`, "구분")],
@@ -237,10 +236,10 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
   // 첫 학년도가 지난 해로 열렸을 때 까닭(확인 검수 Cf162 N2): 그 해에 결과를 적지 않은 입시 관리 학생 수
   const rows = L.data?.rows ?? [], latest = String(Math.max(0, ...rows.map((r) => r.school_year)));
   const why = L.year && L.year !== latest && L.year === autoYear(app, rows) ? `결과를 적지 않은 학생 ${openCount(app, rows, L.year)}명` : "";
-  // 차례(항목 117): 센터 → 입시 학년도 → 대상 → 검색 → 거름 더 보기. 좁은 화면은 학년도도 접은 줄 안(범위 칸 first), 고른 값은 요약에 — 내신 목록과 같은 꼴(총괄 판정 msg_2925fc00eb13 2)
+  // 차례(항목 117 · 총괄 결정 12-24 — 네 목록 · 두 작업공간 같게): 센터 → 입시 학년도 → 지원학교 → (B) 학급 → (B 생기부) 진단 상태 → 검색 → 빠른 거름 → 거름 더 보기. 좁은 화면은 학년도도 접은 줄 안(범위 칸 first), 고른 값은 요약에 — 내신 목록과 같은 꼴(총괄 판정 msg_2925fc00eb13 2)
   const yt = L.year ? `${L.year}학년도 입시` : L.withDone ? "전체 학년도" : "관리 중 전체";
   return condBar(app, { summary: [yt, why, sum].filter(Boolean).join(" · "), center, first: cf(yearSel(app), "학년도"), body: html`
-    ${why ? html`<span class="note adm-why" title="결과(합불)를 다 적지 않은 가장 이른 학년도로 열었습니다">${why}</span>` : nothing}${!fo && diag ? nothing : school}${foWait}${fo ? cls : nothing}${search}${qc}${doneChk(app)}
+    ${why ? html`<span class="note adm-why" title="결과(합불)를 다 적지 않은 가장 이른 학년도로 열었습니다">${why}</span>` : nothing}${school}${fo ? cls : nothing}${foWait}${search}${qc}${doneChk(app)}
     ${more.length ? html`<button class="lnk adm-more" aria-expanded=${L.more ? "true" : "false"} @click=${() => { L.more = !L.more; app.redraw(); }}>${L.more ? "거름 접기" : "거름 더 보기"}${on ? html` <b>${on}</b>` : nothing}</button>
       ${L.more ? more.map(([, t]) => t) : nothing}` : nothing}${clear}` });
 }
@@ -311,7 +310,8 @@ function diagCols(app: App, target: number): Col<Row>[] {
       cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${nt(r.last.total)}</b>` : D) },
     { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
       cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : D) },
-    { key: "up", label: "생기부 올리기", act: true, value: (r) => r.files, cell: (r) => (!r.files && ed && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : r.files && r.short_text && !r.last && ed && r.track_status === "active" ? reupLink(app, r) : D) }, { key: "r", label: "진단하기", act: true, value: () => "", cell: (r) => (r.files && !r.last && r.track_status === "active" && can(app, "admission", "admin") ? diagMainBtn(app, r) as TemplateResult : D) },
+    { key: "up", label: "생기부 올리기", act: true, value: (r) => r.files, cell: (r) => (!r.files && ed && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : r.files && r.short_text && !r.last && ed && r.track_status === "active" ? reupLink(app, r) : D) },
+    ...(can(app, "admission", "admin") ? [{ key: "r", label: "진단하기", act: true, value: () => "", cell: (r: Row) => (r.files && !r.last && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : D) }] : []), // 진단은 관리 권한만 — 아니면 칸을 두지 않음(총괄 결정 12-24)
     { key: "f", label: "생기부 원본", act: true, value: (r) => r.files, cell: (r) => (r.files ? html`<a class="lnk" data-act="record-file" href=${dlgHref(app, "f", r.student_id)} @click=${openA}>원본 보기</a>` : D) },
   ];
 }

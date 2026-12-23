@@ -289,3 +289,48 @@ test("작업공간 A: 지난 학년도에 결과를 적지 않은 학생이 있�
   await expect(page.locator(".cond .adm-why")).toHaveCount(0);
   await expect(page).toHaveURL(/[?&]y=2028(&|$)/);
 });
+
+for (const ws of ["weiz", "yonsei"]) {
+  const A = ws === "weiz", w = A ? "작업공간 A" : "작업공간 B";
+  test(`${w}: 거르기 차례는 생기부 · 지원·합격이 같음(학년도 → 지원학교 → 학급 → 그 목록만의 상태) · 진단 권한이 없으면 '진단하기' 칸 없음 · 올리기 창 주된 단추(총괄 결정 12-24)`, async ({ page, browser, request }) => {
+    test.setTimeout(180_000);
+    const ed = "wait-ed@test.kr";
+    await request.get(`${SIGN}?email=${encodeURIComponent(ed)}&name=${encodeURIComponent("가상편집쌤")}`).then(async (r) => request.post(API, { headers: { origin: WEB }, data: { action: "login", credential: await r.text() } }));
+    await call(request, ws, "userSave", { email: ed, name: "가상편집쌤", status: "approved", memberships: [{ workspace_id: ws, area: "admission", role: "editor", center_ids: null }] });
+    const open = async (p: Page, email: string, path: string) => {
+      await p.setViewportSize({ width: 1707, height: 897 });
+      if (!p.url().includes("#/")) { await prepare(p); await p.goto("/"); await loginAs(p, email, email); }
+      await p.goto(`/#/${ws}/${path}`);
+      await expect(p.locator(".loading, main.main[aria-busy=true]")).toHaveCount(0, { timeout: 30_000 });
+      await expect(p.locator(".cond").getByLabel("지원학교")).toBeVisible();
+    };
+    const picks = (p: Page) => p.locator(".cond select:visible").evaluateAll((x) => x.map((e) => e.getAttribute("aria-label") ?? ""));
+    const heads = async (p: Page) => (await p.locator(".content table.t thead th").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
+    await open(page, "owner@test.kr", "record");
+    const rec = await picks(page);
+    expect((await heads(page)).some((h) => h.startsWith("진단하기")), "원장은 그대로").toBe(true);
+    await open(page, "owner@test.kr", "apply");
+    const app = await picks(page), at = app.findIndex((x) => x === "지원학교");
+    expect(at).toBeGreaterThan(0);
+    expect(rec.slice(0, app.length), "두 목록의 거르기 차례").toEqual(app);
+    if (!A) expect(rec.slice(at)).toEqual(["지원학교", "학급", "진단 상태"]);
+    const p2 = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
+    await open(p2, ed, "record");
+    const hs = await heads(p2);
+    expect(hs.some((h) => h.startsWith("생기부 올리기"))).toBe(true);
+    expect(hs.some((h) => h.startsWith("진단하기")), "진단 권한 없음 → 칸 없음").toBe(false);
+    expect(await p2.locator(".content table.t tbody tr").first().locator("td").count(), "머리와 줄의 칸 수").toBe(hs.length);
+    // 작업공간 A 는 PDF 고르기가 먼저 — 고르면 그 파일이 든 올리기 창
+    const chooser = A ? p2.waitForEvent("filechooser") : null;
+    await p2.locator('.content [data-act="record-up"]').first().click();
+    if (chooser) await (await chooser).setFiles({ name: "가상생기부.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
+    await expect(p2.locator("dialog[open]").getByRole("button", { name: "올리기", exact: true })).toHaveClass(/\bpri\b/, { timeout: 15_000 });
+    if (!A) { // 사진: 작업공간 이름은 가리고, 창이 다 열린 뒤에
+      await p2.addStyleTag({ content: ".top .ws-switch, .top .chip.wsname { visibility: hidden }" });
+      await p2.waitForTimeout(800);
+      mkdirSync(OUT, { recursive: true });
+      await p2.screenshot({ path: `${OUT}/편집_올리기창_B.png` });
+    }
+    await p2.context().close();
+  });
+}

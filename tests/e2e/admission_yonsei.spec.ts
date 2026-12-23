@@ -264,7 +264,7 @@ test("지원학교 미정 4가지 막음: 자소서 AI 도움받기·체크리�
   await widths(page, "자소서 편집(미정)", "06_자소서_미정");
   await page.goto(`/#/${WS}/interview/${S.F2}/${S.tF2}`);
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  await expect(page.getByRole("status").filter({ hasText: "지원학교가 미정입니다. 지원·합격 › 합격·링크 › [입시 정보]에서 정해 주세요." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "지원학교가 미정입니다. 지원·합격 › 합격·링크 표의 [고치기]에서 정해 주세요." })).toBeVisible();
   await expect(page.locator(".head .chip", { hasText: "지원학교 미정" }), "작업공간 A 와 같은 칩 — 미지정·빨강 아님").toBeVisible();
   await expect(page.locator(".head").getByText("미지정")).toHaveCount(0);
   await widths(page, "예상질문(미정)", "07_예상질문_미정");
