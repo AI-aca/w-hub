@@ -174,6 +174,9 @@ test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점�
   await expect(dg.locator(".bv-t")).toContainText("가상가");
   await expect(dg.getByRole("button", { name: "인쇄" })).toBeVisible();
   await expect(dg.getByRole("link", { name: "고치러 가기" })).toBeVisible();
+  // 요구 61: 결과표는 남색이 주색 — 영역별 막대(현재 점수)가 ② 의 현재 점수(남색)와 같은 한 색(번짐 없음)
+  const navy = await page.evaluate(() => { const e = document.body.appendChild(document.createElement("i")); e.style.color = "var(--brand)"; const c = getComputedStyle(e).color; e.remove(); return c; });
+  for (const s of [".dg-trk i.a", ".dg-lg i.k-bar"]) { await expect(dg.locator(s).first()).toHaveCSS("background-color", navy); await expect(dg.locator(s).first()).toHaveCSS("background-image", "none"); }
   await shot(page, "03_큰창_결과표_학부모용");
   await dg.getByRole("tab", { name: "교사용" }).click();
   await expect(page).toHaveURL(/[?&]v=r\.[^&]+\.teacher/);
