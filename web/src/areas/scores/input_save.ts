@@ -164,12 +164,25 @@ export async function grade(app: App, aid: number, g: string): Promise<void> {
 
 /** 응시자 삭제 중: 확인 창 뒤 응답을 기다리는 동안 [삭제]를 다시 누르지 못하게(input.ts ?disabled=${TAKER_DEL.busy}, UX 3차 점검 1) */
 export const TAKER_DEL = busyFlag();
-/** 응시자 삭제(점수까지 삭제 — 확인 창에 적는다, 화면_기준 4-4). 지운 점수·응시 줄은 [바뀐 내역]에 남는다 */
+const cellsOf = (t: Taker) => t.m.filter((x) => x != null).length + t.s.filter((x) => x != null).length;
+/** 응시자 삭제(점수까지 삭제 — 확인 창에 적는다, 화면_기준 4-4). 지운 점수·응시 줄은 [바뀐 내역]에 남는다.
+ *  확인한 뒤 지우기 직전에 다시 받아, 그사이 다른 분이 넣은 점수로 칸 수가 달라졌으면 지우지 않고 새 수로 다시 묻는다(저장 걷기, 총괄 승인 12-23) */
 export async function removeTaker(app: App, t: Taker): Promise<void> {
   if (TAKER_DEL.busy) return;
-  const n = t.m.filter((x) => x != null).length + t.s.filter((x) => x != null).length;
-  if (!(await ask("응시자 삭제", `${labelOf(t)} 학생을 이 시험 응시자에서 삭제합니다. 이 학생의 수학·과학 점수 ${n}칸도 함께 삭제됩니다(지운 점수는 [바뀐 내역]에 남습니다). 삭제할까요?`, "삭제"))) return;
+  let n = cellsOf(t);
+  const askDel = (was?: number) => ask("응시자 삭제", `${was == null ? "" : `그사이 다른 분이 점수를 고쳐 ${was}칸에서 ${n}칸이 되었습니다. `}${labelOf(t)} 학생을 이 시험 응시자에서 삭제합니다. 이 학생의 수학·과학 점수 ${n}칸도 함께 삭제됩니다(지운 점수는 [바뀐 내역]에 남습니다). 삭제할까요?`, "삭제");
+  if (!(await askDel())) return;
   await TAKER_DEL.run(() => app.redraw(), async () => {
-    try { M.sheet = await saving(app, () => api<Sheet>("mockTakerDelete", { id: M.id, attempt_id: t.id })); toast("삭제했습니다.", "ok"); await loadList(app); } catch (e) { toast(errMsg(e), "bad"); }
+    try {
+      for (;;) {
+        const now = (await api<Sheet>("mockGet", { id: M.id })).takers.find((x) => x.id === t.id);
+        if (!now) { toast(`${labelOf(t)} 학생은 이미 응시자에서 삭제되어 있습니다.`); await loadSheet(app, M.id, true); return; }
+        const was = n;
+        n = cellsOf(now);
+        if (n === was) break;
+        await loadSheet(app, M.id, true);
+        if (!(await askDel(was))) return;
+      }
+      M.sheet = await saving(app, () => api<Sheet>("mockTakerDelete", { id: M.id, attempt_id: t.id })); toast("삭제했습니다.", "ok"); await loadList(app); } catch (e) { toast(errMsg(e), "bad"); }
   });
 }
