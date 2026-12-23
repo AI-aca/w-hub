@@ -115,7 +115,7 @@ test("시간표: 반 칸은 칸 저장(학기 전체를 다시 받지 않음 —
   await page.reload();
   await page.locator("table.tt tbody tr").first().locator("td").nth(4).click();
   await dlg(page).getByRole("button", { name: "칸 비우기" }).click();
-  await expect(page.locator(".toast.bad", { hasText: "비울 수 없습니다" })).toBeVisible();
+  await expect(dlg(page).locator(".dlg-err", { hasText: "비울 수 없습니다" })).toBeVisible();
   await expect(dlg(page)).toHaveCount(1);
 });
 

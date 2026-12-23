@@ -9,6 +9,7 @@ import { expect as baseExpect, test, type APIRequestContext, type Locator, type 
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { seedTermMock } from "./term_mock_seed";
 import { API, SIGN, WEB } from "./urls";
+import { failShown } from "./toast_kit";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ mode: "serial" });
@@ -179,7 +180,7 @@ test("휴회 넣기(학생·반편성 [반 · 휴회]): 3-25 ~ 4-08 복귀 → 4
   await d.getByLabel("휴회 시작 날").fill("2026-04-05");
   await d.getByLabel("휴회 복귀 날").fill("2026-04-10");
   await d.getByRole("button", { name: "휴회 넣기" }).click();
-  await expect(toasts(page)).toContainText("다른 휴회 기간(");
+  await expect(failShown(page)).toContainText("다른 휴회 기간(");
   await expect(d.getByTestId("pause-row")).toHaveCount(1);
   await shot(page, "1넣기_뒤_겹침막힘");
   await d.locator(".df").getByRole("button", { name: "닫기" }).click();
@@ -267,7 +268,7 @@ test("반 옮기기: 명단 반 고르기 → 같은 창(고른 반 · 오늘 ·
   await expect(d.getByLabel("옮긴 날")).toHaveValue(TODAY);
   await expect(sel, "창에서 옮기기 전에는 표의 반이 그대로").toHaveValue(String(S.cls[0]));
   await d.getByRole("button", { name: "옮기기", exact: true }).click();
-  await expect(toasts(page)).toContainText("까닭(승급 · 하락 · 기타)을 고르세요.");
+  await expect(failShown(page)).toContainText("까닭(승급 · 하락 · 기타)을 고르세요.");
   await d.getByRole("radiogroup", { name: "까닭" }).getByLabel("승급").check();
   await d.getByLabel("옮기기 메모").fill("가상 승급");
   await shot(page, "5옮기기_창");

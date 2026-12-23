@@ -1,6 +1,6 @@
 // 모의고사 › 성적 추이(원본 학생별 성적 추이 탭 L1481~L1549 + 반·센터 추이): 고른 학년도의 모든 시험을 함께 본다(시험 하나를 고르지 않음 — 조건 줄에 시험 칸 없음).
 //   학생 · 반 · 센터 = 화면 머리 4줄 탭(주소 m). 학생 고르기(이름 찾기 · 학생 · ◀ ▶)는 조건 줄 끝(성적표와 같은 자리·같은 학생 s).
-//   학생: 명부 학생 번호로 묶은 시험별 점수·석차·백분위 표 + 그래프 12개(원본과 같은 값, trend_view.ts). 보존용 기록은 학생 목록에 없다.
+//   학생: 명부 학생 번호로 묶은 시험별 점수·석차·백분위 표 + 그래프 12개(원본과 같은 값, trend_view.ts). 회차가 셋보다 적으면 표만(내신 추이와 같은 규칙, 반·센터도 같음). 보존용 기록은 학생 목록에 없다.
 //   반·센터(원본에 없음): 그 반(지금 실전특강 반 배정)·센터(그 시험 응시 때 센터, 지금 운영 센터만) 학생만으로 다시 계산한 평균의 시험별 흐름.
 //   조건 줄의 센터·학년·과거 자료 보기는 학생 목록과 보이는 반·센터 칸만 거른다(석차·백분위·평균은 그 시험 전체 기준).
 // 다른 분이 새로 입력하면 '다른 분이 새로 입력한 점수가 있습니다 [다시 불러오기]'(원본 B-46, 자동으로 다시 그리지 않음 — 10초마다 시험 목록만 가볍게 확인).
@@ -11,6 +11,7 @@ import { href, parseRoute, withQ } from "../../shared/core/route";
 import { errMsg, every, loopAlive } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { qtip } from "../../shared/ui/qtip";
+import { MIN_TREND, trendFew } from "../../shared/ui/chart";
 import type { App } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { type Opt, stuPick } from "./cond";
@@ -84,6 +85,9 @@ export function trendTabs(app: App): { tabs: Tab[]; on: string } {
 /** 그래프 카드 제목: '환산 점수 점수 추이'처럼 낱말이 겹치지 않게 — 환산 점수 추이 · 환산 석차 추이 · 환산 백분위 추이 · 총점 추이(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
 const chartTitle = (l: string, t: string): string => { const g = l.replace(/ 점수$/, ""); return t === "점수" ? (g === "총점" ? "총점 추이" : `${g} 점수 추이`) : `${g} ${t} 추이`; };
 
+/** 회차가 셋보다 적으면 그래프 자리에 안내 한 줄(내신 추이와 같은 규칙 · 같은 글) */
+const few = (n: number): TemplateResult => html`<p class="note" data-testid="mk-few">${trendFew(n)}</p>`;
+
 function stuView(data: TExam[]): TemplateResult {
   const { list } = people();
   const sid = (list.find((o) => o.key === M.stu) ?? list[0])?.key ?? "";
@@ -92,9 +96,9 @@ function stuView(data: TExam[]): TemplateResult {
   if (!list.length) return html`<div class="card"><div class="empty">${T.students.length ? "고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요." : "이 학년도 시험에 응시한 명부 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣으세요."}</div></div>`;
   return html`${trendTable(rows)}
     <div class="mk-tip">${qtip(`${T.year}학년도 시험 ${data.length}개(전체 차수)에서 같은 학생(명부의 한 사람)을 묶어 보여 줍니다. 위 조건 줄의 학년도를 바꾸면 바뀝니다. 석차·백분위는 그 시험 전체(전 센터) 기준입니다. 백분위는 석차 ÷ 응시자 수(작을수록 상위)입니다.`)}</div>
-    ${rows.length ? html`<div class="trgrid">${TG.map(([g, l]) => ["점수", "석차", "백분위"].map((t) => {
+    ${!rows.length ? nothing : rows.length < MIN_TREND ? few(rows.length) : html`<div class="trgrid">${TG.map(([g, l]) => ["점수", "석차", "백분위"].map((t) => {
       const c = trendChart(rows, g, t);
-      return html`<div class="card trc"><div class="trt">${chartTitle(l, t)}</div><div class="trbox">${lineSvg(labels, c.raw, t === "석차" ? 1 : 0, c.maxY, t !== "점수", c.fmt, lineIdx(g))}</div></div>`; }))}</div>` : nothing}`;
+      return html`<div class="card trc"><div class="trt">${chartTitle(l, t)}</div><div class="trbox">${lineSvg(labels, c.raw, t === "석차" ? 1 : 0, c.maxY, t !== "점수", c.fmt, lineIdx(g))}</div></div>`; }))}</div>`}`;
 }
 
 /** 반·센터 평균 흐름: 줄 = 차수, 칸 = 무리마다 평균(인원). 맨 앞 칸 = 시험 전체 평균 */
@@ -121,8 +125,8 @@ function groupView(app: App, data: TExam[]): TemplateResult {
       <tr class="r2"><th class="num">${metric[1]} 평균</th><th class="num">인원</th>${groups.map(() => html`<th class="num">${metric[1]} 평균</th><th class="num">인원</th>`)}</tr></thead>
       <tbody>${cells.map((c) => html`<tr><td><b>${c.d.round}차</b></td>${show(c.all)}${c.g.map(show)}</tr>`)}</tbody></table></div>
     <div class="mk-tip">${qtip(`${byClass ? "반 = 지금 실전특강 반 배정(쓰는 중인 과정에서 수강 중)." : "센터 = 그 시험을 볼 때 센터(지금 운영 센터만)."} 평균은 그 ${byClass ? "반" : "센터"} 학생만으로 다시 계산한 평균입니다(성적표 학년 평균과 같은 방법). ${T.year}학년도 전체 차수를 함께 봅니다(위 조건 줄의 학년도를 바꾸면 바뀝니다).`)}</div>
-    <div class="trgrid">${[{ label: "전체", raw: cells.map((c) => c.all.v) }, ...groups.map((g, n) => ({ label: g.label, raw: cells.map((c) => c.g[n]?.v ?? null) }))].map((x, n) =>
-      html`<div class="card trc"><div class="trt">${x.label} ${metric[1]} 평균 추이</div><div class="trbox">${lineSvg(labels, x.raw, 0, top, false, (y) => f1(y), lineIdx(TG[n % TG.length][0]))}</div></div>`)}</div>`}`;
+    ${data.length < MIN_TREND ? few(data.length) : html`<div class="trgrid">${[{ label: "전체", raw: cells.map((c) => c.all.v) }, ...groups.map((g, n) => ({ label: g.label, raw: cells.map((c) => c.g[n]?.v ?? null) }))].map((x, n) =>
+      html`<div class="card trc"><div class="trt">${x.label} ${metric[1]} 평균 추이</div><div class="trbox">${lineSvg(labels, x.raw, 0, top, false, (y) => f1(y), lineIdx(TG[n % TG.length][0]))}</div></div>`)}</div>`}`}`;
 }
 
 export function trendMain(app: App): TemplateResult {

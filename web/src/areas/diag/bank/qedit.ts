@@ -19,7 +19,7 @@ import { type Side, sideButtons, sidePanel } from "./qside";
 import "./bank.css";
 
 const KEYS = sendKeys();
-const CONFLICT = "그사이 다른 분이 이 문항을 고쳤습니다. 새로 불러온 내용을 보고 다시 고쳐 주세요.";
+const CONFLICT = "그사이 다른 분이 이 문항을 고쳤습니다. 창을 닫고 다시 열면 지금 내용이 보입니다.";
 const label = (n: number, t: string) => (t === "alpha" ? String.fromCharCode(64 + n) : String(n));
 
 /** 문항 창. q = null 이면 새 문항 */
@@ -48,7 +48,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
       if (!r) return;
       setParts(paperId, r);
       app.redraw();
-      if (r.conflict) { err = CONFLICT; toast(CONFLICT, "bad"); redraw(); return; }
+      if (r.conflict) { err = CONFLICT; redraw(); return; }
       done?.();
       toast(msg, "ok");
       close();

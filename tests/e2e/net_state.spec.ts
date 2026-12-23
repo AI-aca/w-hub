@@ -87,6 +87,8 @@ test("빨리 오면(0.2초 안) 띠가 번쩍이지 않음", async ({ page }) =>
   await expect(page.locator("main .head")).toBeVisible();
   await go(page, `#/${N.wsA}/home`);
   await expect(page.locator("main .head")).toBeVisible();
+  // 새로 고침 뒤 화면 코드 받기(0.2초 넘으면 띠 — shell/views.ts)부터 이어진 읽기가 다 끝나 띠가 걷힌 뒤에 센다(그 띠는 이 시험이 보는 누름의 것이 아님)
+  await expect(page.locator("#net .net-bar")).toHaveCount(0, { timeout: 15_000 });
   h.instant = true;
   await page.evaluate(() => {
     const w = window as unknown as { __bar: number };

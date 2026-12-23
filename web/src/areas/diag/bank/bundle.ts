@@ -12,7 +12,8 @@ import { type Bundle, type Parts, plain, S, setParts } from "./state";
 import { mediaField } from "./media";
 
 const KEYS = sendKeys();
-const CONFLICT = "그사이 다른 분이 이 묶음을 고쳤습니다. 새로 불러온 내용을 보고 다시 고쳐 주세요.";
+const CONFLICT = "그사이 다른 분이 이 묶음을 고쳐 저장하지 않았습니다. 창을 닫고 다시 열면 지금 내용이 보입니다.";
+const DEL_CONFLICT = "그사이 다른 분이 이 묶음을 고쳐 삭제하지 않았습니다. 새로 불러온 내용을 보고 다시 해 주세요.";
 
 export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: number): void {
   const qs = S.parts?.questions ?? [];
@@ -29,13 +30,17 @@ export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: nu
       if (!r) return;
       setParts(paperId, r);
       app.redraw();
-      if (r.conflict) { err = CONFLICT; toast(CONFLICT, "bad"); redraw(); return; }
+      // 창은 연 때의 판을 들고 있어 다시 눌러도 막힌다 — 삭제는 창을 닫아 새 내용을 보게, 저장은 쓴 글이 남게 창 안에 알린다
+      if (r.conflict && action === "bankBundleDelete") { toast(DEL_CONFLICT, "bad"); close(); return; }
+      if (r.conflict) { err = CONFLICT; redraw(); return; }
       done?.();
       toast(msg, "ok");
       close();
     } catch (e) { err = errMsg(e); redraw(); }
   };
-  const values = () => ({ ...f, audio_max_play: Number(f.audio_max_play) });
+  const picked0 = [...f.question_ids].sort().join();
+  /** 고치기에서 묶을 문항을 안 바꿨으면 보내지 않는다(서버가 그대로 둠) — 그사이 다른 묶음으로 옮긴 문항을 말없이 도로 가져오지 않게 */
+  const values = () => ({ ...f, audio_max_play: Number(f.audio_max_play), question_ids: b && [...f.question_ids].sort().join() === picked0 ? undefined : f.question_ids });
   openDialog(b ? `묶음 ${no} 고치기` : "새 묶음", (close, redraw) => html`<div class="db"><div class="form">
     <div class="fld full"><span>묶음 질문</span>${richEdit({ value: f.title, set: (v) => { f.title = v; }, label: "묶음 질문", testid: "diag-b-title", oneLine: true,
       placeholder: "예: 다음을 듣고 물음에 답하세요." })}</div>
