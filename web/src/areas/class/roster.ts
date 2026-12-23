@@ -11,6 +11,7 @@ import { href } from "../../shared/core/route";
 import { gradeOf } from "../../shared/core/grade";
 import { classHomeroomLine, homeroomMain } from "./homeroom";
 import { live } from "lit-html/directives/live.js";
+import { grow } from "../../shared/ui/textbox";
 import { repeat } from "lit-html/directives/repeat.js";
 import { drafts } from "../../shared/ui/drafts";
 import { api } from "../../shared/core/api";
@@ -94,27 +95,73 @@ const saveText = (app: App, r: Enr, f: F, v: string) => {
   save(app, r, f, v, { ok: () => D.saved(k, v), drop: () => D.drop(k) });
 };
 
+type Cand = { id: string; name: string; name_no: number; center_id: number | null; school_name: string };
+/** 붙여넣은 글 → 이름 목록(한 줄에 한 명, 엑셀 열은 첫 칸만, '이름 (2)' = 동명 번호 2). 빈 줄 · 같은 줄은 한 번 */
+export function pasteNames(text: string): { name: string; no: number | null }[] {
+  const out: { name: string; no: number | null }[] = [], seen = new Set<string>();
+  for (const line of text.split(/\r?\n/)) {
+    const cell = line.split("\t")[0].trim();
+    if (!cell) continue;
+    const m = /^(.+?)\s*\((\d+)\)$/.exec(cell);
+    const x = m ? { name: m[1].trim(), no: Number(m[2]) } : { name: cell, no: null };
+    const k = `${x.name}|${x.no ?? ""}`;
+    if (!seen.has(k)) { seen.add(k); out.push(x); }
+  }
+  return out;
+}
+
+/** 학생 추가 창: 찾기(이름 · 학교) + 이름 붙여넣기(여러 줄 → 명부에서 이름마다 차례로 찾아 한 명이면 체크 · 둘 이상이면 고르게 · 없으면 '없음').
+ *  서버는 그대로(rosterCandidates 를 이름마다 하나씩 차례로 — 한꺼번에 쏟지 않음, 총괄 12-23). 새 학생은 만들지 않는다 */
 function addDialog(app: App): void {
-  const st = { q: "", rows: [] as { id: string; name: string; name_no: number; center_id: number | null; school_name: string }[], pick: new Set<string>(), busy: false };
+  const st = { q: "", rows: [] as Cand[], pick: new Set<string>(), busy: false,
+    paste: "", finding: false, done: 0, total: 0, miss: [] as string[], dup: [] as { name: string; n: number }[], dupIds: new Set<string>(), found: 0 };
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
   const search = async (redraw: () => void) => {
-    try { st.rows = (await api<{ rows: typeof st.rows }>("rosterCandidates", { course_id: S.courseId, q: st.q })).rows; } catch (e) { toast(errMsg(e), "bad"); }
+    try { st.rows = (await api<{ rows: Cand[] }>("rosterCandidates", { course_id: S.courseId, q: st.q })).rows; } catch (e) { toast(errMsg(e), "bad"); }
     redraw();
+  };
+  const findPasted = async (redraw: () => void) => {
+    const names = pasteNames(st.paste);
+    if (!names.length) return;
+    Object.assign(st, { finding: true, done: 0, total: names.length, miss: [], dup: [], found: 0 });
+    st.dupIds = new Set();
+    const got = new Map<string, Cand>();
+    redraw();
+    try {
+      for (const x of names) { // 이름마다 하나씩 차례로
+        const rows = (await api<{ rows: Cand[] }>("rosterCandidates", { course_id: S.courseId, q: x.name })).rows
+          .filter((r) => r.name === x.name && (x.no == null || (r.name_no || 1) === x.no));
+        const label = x.no == null ? x.name : `${x.name} (${x.no})`;
+        if (!rows.length) st.miss.push(label);
+        else if (rows.length === 1) { st.pick.add(rows[0].id); st.found++; }
+        else { st.dup.push({ name: label, n: rows.length }); for (const r of rows) st.dupIds.add(r.id); }
+        for (const r of rows) got.set(r.id, r);
+        st.done++; redraw();
+      }
+      st.rows = [...got.values(), ...st.rows.filter((r) => st.pick.has(r.id) && !got.has(r.id))]; // 앞서 찾기로 고른 학생도 목록에 남김
+    } catch (e) { toast(errMsg(e), "bad"); }
+    st.finding = false; redraw();
   };
   const d = openDialog("학생 추가", (close, redraw) => html`<div class="db">
     <div class="bar"><input class="sel" type="search" placeholder="이름·학교" aria-label="학생 찾기" .value=${st.q} @input=${(e: Event) => { st.q = (e.target as HTMLInputElement).value; }}
-      @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void search(redraw); }}><button class="btn" @click=${() => search(redraw)}>찾기</button></div>
+      @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void search(redraw); }}><button class="btn" ?disabled=${st.finding} @click=${() => search(redraw)}>찾기</button></div>
+    <label class="fld"><span>이름 붙여넣기 — 한 줄에 한 명(엑셀 이름 열 그대로 · 같은 이름은 '이름 (2)')</span>
+      <textarea ${grow()} rows="3" style="width:100%" aria-label="이름 붙여넣기" .value=${live(st.paste)} @input=${(e: Event) => { st.paste = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea></label>
+    <div class="bar"><button class="btn" ?disabled=${!st.paste.trim() || st.finding} @click=${() => findPasted(redraw)}>${st.finding ? `찾는 중 ${st.done} / ${st.total}` : "명부에서 찾아 고르기"}</button>
+      ${st.total && !st.finding ? html`<span class="note" data-testid="paste-sum">${st.total}명 중 ${st.found}명 골랐습니다${st.dup.length ? ` · 같은 이름 ${st.dup.length}개는 아래에서 고르세요` : ""}</span>` : nothing}</div>
+    ${st.dup.length && !st.finding ? html`<p class="note" data-testid="paste-dup" style="margin:4px 0">같은 이름: ${st.dup.map((x) => `${x.name} ${x.n}명`).join(" · ")}</p>` : nothing}
+    ${st.miss.length && !st.finding ? html`<p class="note bad" data-testid="paste-miss" style="margin:4px 0">없음(명부에 없거나 이미 이 과정에 있음): ${st.miss.join(", ")}</p>` : nothing}
     <div style="max-height:320px;overflow:auto">${st.rows.length ? st.rows.map((r) => html`<label class="item"><input type="checkbox" .checked=${st.pick.has(r.id)}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.pick.add(r.id); else st.pick.delete(r.id); redraw(); }}>
-      ${r.name}${r.name_no ? ` (${r.name_no})` : ""}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 ${can(app, "students", "editor") ? html`<a href=${href(app.ws, "students", "new", "many")}>학생 여러 명 등록</a>(엑셀 붙여넣기)에서` : "학생 메뉴에서"} 먼저 등록하세요.</div>`}</div>
+      ${r.name}${r.name_no ? ` (${r.name_no})` : ""}${st.dupIds.has(r.id) ? html` <span class="chip warn">같은 이름</span>` : nothing}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 ${can(app, "students", "editor") ? html`<a href=${href(app.ws, "students", "new", "many")}>학생 여러 명 등록</a>(엑셀 붙여넣기)에서` : "학생 메뉴에서"} 먼저 등록하세요.</div>`}</div>
   </div><div class="df"><span class="note">${st.pick.size}명 선택</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${!st.pick.size || st.busy} @click=${async () => {
+    <button class="btn pri" ?disabled=${!st.pick.size || st.busy || st.finding} @click=${async () => {
       st.busy = true; redraw();
       try {
         S.roster = (await saveOnce(app, "roster", () => api<{ rows: Enr[] }>("rosterAdd", { course_id: S.courseId, student_ids: [...st.pick] }))).rows;
         toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); app.redraw();
       } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
-    }}>넣기</button></div>`, { leave: savingLeave(() => st.busy) });
+    }}>넣기</button></div>`, { leave: savingLeave(() => st.busy || st.finding) });
   void search(d.redraw);
 }
 

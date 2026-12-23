@@ -17,7 +17,11 @@ export interface EvRow {
   /** 최근 3회 중 '일부 과목' 회차 */
   mockPart?: number[];
   hope1: string; hope2: string; adm: Adm[]; h1: Adm | null; rec: Adm | null;
+  /** 그 학기 주간 기록 줄 수(서버 lib/weekly_eval.ts). 0 = 기록 없음 — 석차 · 반 통계에서 빠짐. 옛 서버(칸 없음)는 기록 있음으로 본다 */
+  nrec?: number;
 }
+/** 주간 기록이 하나도 없는 학생: 점수(감점식이라 빈 학생도 20.0 이 나옴) 대신 '기록 없음', 석차 '—'(총괄 12-23) */
+export const noRec = (r: EvRow): boolean => r.nrec === 0;
 export interface EvStats {
   n: number; sub: Record<string, number | null>; math: number | null; sci: number | null; final: number | null; mockMath: number | null; mockSci: number | null;
   mockRecent: number | null; note: number | null; ntM: number | null; ntS: number | null; test: number | null; hw: number | null; act: number | null; att: number | null;
