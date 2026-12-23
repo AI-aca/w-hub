@@ -97,6 +97,14 @@ export function quietly<T>(f: () => T): T {
   armed = null; hush = true;
   try { return f(); } finally { hush = false; }
 }
+/** f 안에서 (동기로) 시작한 요청을 누른 칸에 묶지 않는다 — 종류(띠 · 8초 안내 · 실패 띠)는 그대로, 그 칸만 바쁜 모양(aria-busy · 옅게)을 얻지 않는다.
+ *  칸 저장(cell_queue): 고르기 칸 · 체크 칸을 바꾼 저장이 그 칸에 묶여 저장 뒤 다시 읽기가 끝날 때까지 그 칸만 옅게 보이던 것(주간 기록 출결 '출석' 진하기).
+ *  quietly 와 달리 오래 걸리면 '저장이 끝나는 대로 알립니다'와 끝 알림은 그대로 난다(tests/e2e/net_state.spec.ts N1) */
+let loose = false;
+export function unbound<T>(f: () => T): T {
+  loose = true;
+  try { return f(); } finally { loose = false; }
+}
 
 /** 요청 하나를 시작할 때(api.ts). action = 서버 동작 이름. 돌려받은 값을 done/fail 에 넘긴다. null = 배경 확인 */
 export function begin(abort: () => void, action = ""): Req | null {
@@ -113,7 +121,7 @@ export function begin(abort: () => void, action = ""): Req | null {
   else if (booting) r = { el: null, kind: "nav", read, abort, at: t };
   // 누름의 요청(곧바로 · 이어서)만 그 단추에 묶는다. 다시 누름 막기는 저장만 — 읽기는 바쁜 모양만(누르며 그린 아래 칸 읽기 · 저장 뒤 다시 읽기가
   //   도는 동안 다시 누른 것이 버려지던 것: [뒤 학생 ▶] tests/e2e/print_next.spec.ts · [학기에 잇기] tests/e2e/mock_share_walk.spec.ts)
-  const a = act;
+  const a = loose ? null : act;
   if (a) {
     r = { ...(r ?? { read, abort, at: t }), el: a.el, kind: a.kind };
     r.block = saving(r);
