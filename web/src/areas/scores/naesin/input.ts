@@ -10,6 +10,7 @@ import { gridMove, inputGrid } from "../../../shared/ui/grid";
 import { mdw, ymdhm } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
+import { orgGo } from "../../../shell/denied";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { scoreSummary } from "./summary";
@@ -177,7 +178,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     : [{ t: "", hi: hiAll, rows, news }];
   const tableOf = (b: typeof blocks[number]) => {
     const span = b.hi ? 16 : 13, body: TemplateResult[] = [];
-    if (!rowsAll.length) body.push(html`<tr class="sub-h"><td colspan=${span}>이 시험에 입력된 성적이 없습니다.${ed ? " 아래 빈 줄에 학교·학년·이름을 고르면 저장됩니다." : ""}</td></tr>`);
+    if (!rowsAll.length) body.push(html`<tr class="sub-h"><td colspan=${span}>이 시험에 입력된 성적이 없습니다.${!schoolsOf(N.center).length ? html` 이 센터에 등록된 학교가 없습니다. ${orgGo(app, "추가합니다", "학교 추가를")}.` : ed ? " 아래 빈 줄에 학교·학년·이름을 고르면 저장됩니다." : ""}</td></tr>`);
     let cur = "";
     li = 0;
     for (const r of b.rows) {

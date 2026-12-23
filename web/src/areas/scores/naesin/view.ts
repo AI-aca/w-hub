@@ -75,9 +75,8 @@ function main(app: App, want: string, cond: TemplateResult): TemplateResult {
     actions: html`${toReport}${logBtn}`,
     save: tab === "input" && N.subject ? naesinSave(app) : undefined,
   });
-  // 과목 · 학교가 없으면 안내 상자 하나(조건 줄에는 고르는 것만). 학교가 없어도 이미 있는 기록은 그대로 보인다
-  const need = naesinNeed(app, !!N.subject, schoolsOf(N.center).length > 0 || !!N.sheet?.rows.length);
-  if (need) return html`${hd}<div class="content">${need}</div>`;
+  // 과목이 없으면 안내 상자 하나(학교도 없으면 같은 상자에). 학교만 없으면 화면은 그대로 두고 성적 입력 표의 빈 줄이 안내한다(input.ts) — 학교 없이 남은 옛 기록을 가리지 않게
+  if (!N.subject) return html`${hd}<div class="content">${naesinNeed(app, false, schoolsOf(N.center).length > 0)}</div>`;
   if (tab === "stats") return html`${hd}${statsMain(app)}`;
   if (tab === "school") return html`${hd}${schoolMain(app)}`;
   if (tab === "student") return html`${hd}${studentMain(app)}`;
