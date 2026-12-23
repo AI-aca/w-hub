@@ -97,6 +97,10 @@ export function asgSettingsTab(app: App): TemplateResult {
 async function saveSettings(app: App): Promise<void> {
   const renamed = A.rows.filter((r) => r.was && r.was !== r.label.trim()).map((r) => r.was);
   if (renamed.length && !await ask("과제 이름 바꾸기", `이름을 바꾼 과제가 있습니다(${renamed.join(", ")}). 학생 답은 과제 이름으로 이어지므로, 바꾼 과제에 학생이 쓴 답은 새 이름 과제에 보이지 않습니다(지워지지는 않음). 저장할까요?`, "저장")) return;
+  // [삭제]로 뺀 과제는 저장할 때 지워진다 — 학생 답은 남지만 보이지 않으므로 저장 전에 묻는다(지우기 훑기 12-23)
+  const had = A.data?.sets.find((x) => String(x.school_year) === A.year)?.items.map((x) => x.label) ?? [];
+  const dropped = had.filter((l) => !A.rows.some((r) => r.was === l));
+  if (dropped.length && !await ask("과제 삭제", `삭제한 과제가 ${dropped.length}개 있습니다(${dropped.join(", ")}). 저장하면 과제가 삭제되고, 학생이 이 과제에 쓴 답은 삭제되지 않지만 학생 화면 · 면접에서 보이지 않습니다(같은 이름으로 다시 만들면 다시 보임). 저장할까요?`, "저장")) return;
   A.busy = true; A.msg = ""; app.redraw();
   try {
     const r = await api<{ sig: string }>("admAsgSave", { school_year: Number(A.year), sig: A.sig, items: A.rows.map((x) => ({ label: x.label, content: x.content })) });
