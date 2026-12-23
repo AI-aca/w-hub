@@ -17,6 +17,7 @@ import { avgBar, avgNote, fitPages, reportPages } from "./report_view";
 import { qtip } from "../../shared/ui/qtip";
 import { nameLink } from "./results";
 import { pdfName, RP, saveImages, savePdf, whoOf, zipAll } from "./report_export";
+import { convNa } from "./conv_bad";
 import "./report.css";
 
 type P = Opt & { i: number };
@@ -136,7 +137,7 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
           <td class="c"><input type="checkbox" aria-label=${`${labelOf(s.takers[p.i])} 고르기`} .checked=${on} @change=${(e: Event) => toggle(p.key, (e.target as HTMLInputElement).checked)}></td>
           <td>${nameLink(app, s.takers[p.i])}</td>
           <td>${s.takers[p.i].center}</td><td>${r.grade || "-"}</td>
-          <td class="num">${f1(conv.v[p.i])}</td><td class="num">${fp(conv.pct[p.i], "미응시")}</td><td class="num">${f1(k.cols.tot.v[p.i])}</td>
+          <td class="num">${f1(conv.v[p.i])}</td><td class="num">${fp(conv.pct[p.i], convNa(s.exam, "미응시"))}</td><td class="num">${f1(k.cols.tot.v[p.i])}</td>
           <td><button class="lnk pv-open" aria-label=${`${labelOf(s.takers[p.i])} 성적표 보기`} @click=${() => openFor(app, s, p.key)}>보기</button></td></tr>`; })}</tbody>
     </table></div></div>
   </div>`;

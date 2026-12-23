@@ -11,7 +11,8 @@ import type { App } from "../../shell/app";
 import { head, type Tab, withHead } from "../../shell/layout";
 
 interface Row { id?: number; name: string; is_below: boolean; sort?: number; ver?: number; taken?: number }
-interface Grade { grade: string; stamp: string; rows: Row[] }
+/** graded = 이 학년 응시 중 성적표에 학급 추천 · 학급 평균 비교가 나오는 것(제출 · 총점 있음) 수(서버가 셈, 배포 전 서버는 없음) */
+interface Grade { grade: string; stamp: string; graded?: number; rows: Row[] }
 interface Resp { grades: Grade[]; removed: { id: number; grade: string; name: string }[]; conflict?: boolean }
 
 const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Row[] | null, newGrade: "", busy: false };
@@ -50,6 +51,9 @@ async function save(app: App): Promise<void> {
       + (!known ? "이 학급들로 남은 응시 기록은 지워지지 않습니다. " : n ? `이 학급들로 남은 응시 기록 ${n}건은 그대로 남지만, 이 학년 응시의 학급 추천 · 학급 평균 비교에 쓸 학급이 없어집니다. ` : "이 학급들로 남은 응시 기록은 없습니다. ")
       + "같은 이름을 다시 넣으면 되살아납니다.";
     if (!(await ask("학년 빼기", msg, "모두 빼고 저장"))) return;
+  } else if (dirty() && (cur()?.graded ?? 0) > 0) {
+    // 학급 이름 · 미달반 · 차례를 바꾸면 이 학년 응시 성적표의 학급 추천 · 학급 평균 비교가 바뀐 목록으로 다시 계산된다(총괄 결정 12-23: 묻지 않고 바뀌는 것만 막음)
+    if (!(await ask("학급 목록 바꾸기", `${C.grade} 학년 학급 목록을 바꾸면 이 학년 응시 ${cur()!.graded}건의 성적표에 나오는 학급 추천 · 학급 평균 비교가 바뀐 목록으로 다시 계산됩니다. 지난 성적표도 새 목록으로 보입니다. 응시 기록은 그대로입니다. 저장할까요?`, "저장"))) return;
   }
   C.busy = true; app.redraw();
   try {

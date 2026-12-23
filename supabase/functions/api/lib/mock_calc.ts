@@ -24,6 +24,14 @@ export function parseRatio(s: unknown): number {
   if (m) return Number(m[1]) / Number(m[2]);
   const n = Number(t); return Number.isFinite(n) ? n : 0;
 }
+/** 환산 비율 글이 쓸 수 있는 값인지(저장 · 화면 검사 · 잘못 저장된 값 알림이 같이 씀): "1.2" · "2/3" 꼴이고 0 보다 큰 유한한 수.
+ *  "1/0"(무한) · "0/3"(0) · 음수 · 숫자 아닌 글은 아님. calc 는 바꾸지 않는다(원본 대조) */
+export function ratioOk(s: unknown): boolean {
+  const t = String(s ?? "").trim();
+  if (!/^\d+(\.\d+)?(\s*\/\s*\d+(\.\d+)?)?$/.test(t)) return false;
+  const n = parseRatio(t);
+  return Number.isFinite(n) && n > 0;
+}
 export const R9 = (x: number): number => Math.round(x * 1e9) / 1e9;
 /** RANK.EQ(내림차순), 숫자만(C-07). 숫자가 아니면 null */
 export function rankOf(vals: unknown[]): Num[] {

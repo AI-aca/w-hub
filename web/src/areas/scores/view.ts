@@ -28,6 +28,7 @@ import { reportActions, reportCond, reportMain, reportPrimary } from "./report";
 import { trendCond, trendMain, trendTabs } from "./trend";
 import { manageMain } from "./manage";
 import { pairCond, pairMain, pairTabs } from "./pair";
+import { convBanner } from "./conv_bad";
 import "./mock.css";
 
 const AREA = "scores_mock";
@@ -119,7 +120,7 @@ export function mockView(app: App): View {
       actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? centerBtn(app, id) : nothing}`,
       save: tab === "input" && s ? mockSave(app) : tab === "settings" && s ? setupSave(app) : undefined,
       cond, tabs: tt?.tabs, tab: tt?.on, tabEnd: tab === "total" && M.pair && s ? pairCond(app, s) : undefined,
-    })}${body}`,
+    })}${tab !== "manage" && tab !== "trend" ? convBanner(s?.exam) : nothing}${body}`,
   };
   markQ("mock", qOf());
   return view;
