@@ -8,10 +8,14 @@ import { API, SIGN, WEB } from "./urls";
 // deno-lint-ignore no-explicit-any
 export type J = Record<string, any>;
 
-/** 가짜 구글 로그인 → 사이트 토큰 */
+/** 가짜 구글 로그인 → 사이트 토큰(승인 대기 계정은 토큰 없이 undefined).
+ *  로그인 자체가 지면(토큰도 승인 대기도 없음) 여기서 까닭과 함께 던진다 — 빈 토큰으로 다음 요청이 '로그인이 필요합니다'로 지면 까닭이 가려진다. */
 export async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
-  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+  const res = await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } });
+  const j = await res.json();
+  if (!j.token && !j.state) throw new Error(`login(${email}): ${res.status()} ${j.code ?? "-"} ${j.error ?? ""}`);
+  return j.token;
 }
 /** 서버 동작 하나 부르기(실패면 던짐) */
 export async function apiCall(rq: APIRequestContext, action: string, body: J, tk: string, ws: string): Promise<J> {
