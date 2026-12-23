@@ -96,7 +96,7 @@ export default [
   /** 반 옮기기 · 휴회 창(화면 shared 창 하나 — 학생·반편성 · 학생 한 명 실전특강 탭)이 여는 때 읽기: { course_id, student_id } →
    *  { ok, course, ver, class_id, status, classes(이 과정 반 — 숨긴 반은 active false), moves(반 이력 전부, 날짜 차례), fixes([바로잡음 줄, 바로잡은 줄]), periods(휴회 기간) } */
   defineAction({
-    name: "classMoveList", who: { area: "class", need: "viewer" },
+    name: "classHistory", who: { area: "class", need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const cid = await courseOf(tx, ws, body.course_id);
       const sid = uuidIn(body.student_id, "학생");

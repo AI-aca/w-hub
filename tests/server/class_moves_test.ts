@@ -183,9 +183,9 @@ Deno.test({ name: "같이 쓰기: 같은 학생을 같은 from_ver 로 동시에
 }});
 
 const pset = async (u: string, sid: string, b: J) => W(u, "classPauseSet", { course_id: I.course, student_id: sid, from_ver: (await enr(sid)).ver, ...b });
-const spans = async (sid: string) => ok200(await W("viewer", "classMoveList", { course_id: I.course, student_id: sid })).periods.map((p: J) => [p.start, p.end]);
-Deno.test({ name: "classPauseSet · classMoveList: 휴회 넣기(복귀 날 함께 · 비움) · 겹침·붙음·앞날·순서 막기 · 고치기 · 거두기 · 수강 상태 · 바뀐 내역", ...opts, fn: async () => {
-  const L = ok200(await W("viewer", "classMoveList", { course_id: I.course, student_id: I.다 }));
+const spans = async (sid: string) => ok200(await W("viewer", "classHistory", { course_id: I.course, student_id: sid })).periods.map((p: J) => [p.start, p.end]);
+Deno.test({ name: "classPauseSet · classHistory: 휴회 넣기(복귀 날 함께 · 비움) · 겹침·붙음·앞날·순서 막기 · 고치기 · 거두기 · 수강 상태 · 바뀐 내역", ...opts, fn: async () => {
+  const L = ok200(await W("viewer", "classHistory", { course_id: I.course, student_id: I.다 }));
   eq([L.status, L.periods, L.classes.length > 0, typeof L.ver], ["active", [], true, "number"]);
   eq((await pset("viewer", I.다, { start: "2026-10-05" })).status, 403);
   const p1 = ok200(await pset("tch", I.다, { start: "2026-10-05", end: "2026-10-20", note: "가상 여행" }));

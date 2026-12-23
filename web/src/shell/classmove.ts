@@ -1,6 +1,6 @@
 // 반 옮기기 · 휴회 창 하나(실전특강 · 학생 두 영역이 같이 써서 shell 에 둠)(짜임 문서 실전특강 5절 — 지금 반 카드 · 반 옮기기 · 휴회/복귀). 들어오는 길은 셋이고 모두 이 창 하나를 연다:
 //   실전특강 › 운영 › 학생·반편성의 줄 [반 · 휴회] 단추 · 같은 표의 반 고르기(고른 반을 옮길 반으로 채워 연다) · 학생 한 명 › [실전특강] 탭의 과정 카드.
-// 서버: classMoveList(열 때 읽기) · classMove(반 옮기기 — 날짜 기본 오늘, 까닭 승급 · 하락 · 기타는 꼭 고름, 바로잡음) · classPauseSet(휴회 넣기 · 고치기 · 거두기 · 복귀).
+// 서버: classHistory(열 때 읽기) · classMove(반 옮기기 — 날짜 기본 오늘, 까닭 승급 · 하락 · 기타는 꼭 고름, 바로잡음) · classPauseSet(휴회 넣기 · 고치기 · 거두기 · 복귀).
 // 휴회 기간 = 시작 날부터 복귀 날 전날까지(평가 · 학생 리포트가 그 기간의 시험 회를 '휴회(셈에서 뺌)'으로 셈 — lib/class_on.ts pausedOn).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -30,7 +30,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
   let redrawRef = () => {};
   const cname = (id: number | null) => (id == null ? "반 없음" : L?.classes.find((c) => c.id === id)?.name ?? "(지운 반)");
   const load = async () => {
-    try { L = await api<List>("classMoveList", { course_id: o.course_id, student_id: o.student_id }); err = ""; } catch (e) { err = errMsg(e); }
+    try { L = await api<List>("classHistory", { course_id: o.course_id, student_id: o.student_id }); err = ""; } catch (e) { err = errMsg(e); }
     redrawRef();
   };
   /** 저장 하나: 충돌이면 새로 읽고 알림, 성공이면 새로 읽고 바깥도 */
