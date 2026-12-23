@@ -58,6 +58,9 @@ const S: J = {};
 // 표지 글자: 이 센터(작업공간 A 의 첫째 센터)에만 있는 가상 자료. 다른 센터 계정의 응답에 보이면 섞인 것
 const NAME = "접근입가", ESSAY = "접근입시 자소서 가상 문장", REC = "접근입시 생기부 가상 글자", MEMO = "접근입시 메모";
 const MARK = [NAME, ESSAY, REC, MEMO];
+// 작업공간 B 학생의 표지(A 의 표지와 겹치지 않게 — 원장이 두 작업공간을 다 보므로 어느 쪽 자료가 나왔는지 가림)
+const NAME_B = "외고구분나", ESSAY_B = "외고구분 자소서 가상 문장", REC_B = "외고구분 생기부 가상 글자", MEMO_B = "외고구분 메모";
+const MARK_B = [NAME_B, ESSAY_B, REC_B, MEMO_B];
 
 type Need = "viewer" | "editor" | "admin";
 const RANK: Record<Need, number> = { viewer: 0, editor: 1, admin: 2 };
@@ -75,7 +78,7 @@ const COLS: Col[] = [
 const DENY = new Set([401, 403, 404]);
 const cell: Record<string, Record<string, string>> = {};
 const put = (a: string, c: string, v: string) => { (cell[a] ??= {})[c] = v; };
-const leaks = (r: R) => { const s = JSON.stringify(r.json); return MARK.filter((m) => s.includes(m)); };
+const leaks = (r: R, marks = MARK) => { const s = JSON.stringify(r.json); return marks.filter((m) => s.includes(m)); };
 
 /** 표 지문. audit = false 면 기록(감사) 표는 뺀다 — 허락된 읽기(엑셀 백업 등)는 '읽음' 기록을 남기므로 */
 async function snapshot(audit = true): Promise<string> {
@@ -138,12 +141,12 @@ Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정 7종·이
     ok200(await call({ action: "userSave", token: T.owner, email: `acc-adm-${u}@test.kr`, status: "approved", memberships: adm("yonsei", "admin", [c]) }), u);
     T[u] = await login(`acc-adm-${u}@test.kr`);
   }
-  S.ysid = ok200(await W("owner", "studentSave", { name: NAME, center_id: C.Y1, school_name: "가상접근중학교" }, "yonsei")).id;
+  S.ysid = ok200(await W("owner", "studentSave", { name: NAME_B, center_id: C.Y1, school_name: "가상접근중학교" }, "yonsei")).id;
   ok200(await W("owner", "studentTrackSave", { student_id: S.ysid, school_year: 2028 }, "yonsei"));
   S.ytid = (await sql`select id::int as id from people.student_tracks where student_id = ${S.ysid}`)[0].id;
-  await sql`insert into admission.profiles (track_id, student_memo) values (${S.ytid}, ${MEMO}) on conflict (track_id) do update set student_memo = excluded.student_memo`;
-  await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_by) values (${S.ytid}, '가상접근외고', '가상 동기', ${ESSAY}, '학생', '학생 링크')`;
-  S.yrid = (await sql`insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values (${S.ysid}, 'ALL', ${REC}, now(), 'access-b.pdf') returning id::int as id`)[0].id;
+  await sql`insert into admission.profiles (track_id, student_memo) values (${S.ytid}, ${MEMO_B}) on conflict (track_id) do update set student_memo = excluded.student_memo`;
+  await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_by) values (${S.ytid}, '가상접근외고', '가상 동기', ${ESSAY_B}, '학생', '학생 링크')`;
+  S.yrid = (await sql`insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values (${S.ysid}, 'ALL', ${REC_B}, now(), 'access-b.pdf') returning id::int as id`)[0].id;
 }});
 
 Deno.test({ name: "권한 단계: 승인 대기·권한 없음·열람(입력·관리 동작)·입력(관리 동작)·다른 작업공간은 모두 401/403, 앞뒤로 DB 그대로", ...opts, fn: async () => {
@@ -193,7 +196,7 @@ Deno.test({ name: "센터 범위(작업공간 B): 다른 센터만 맡은 관리
   for (const s of SPECS) {
     const r = await W("ocb", s.name, body, "yonsei");
     got[s.name] = `${r.status}`;
-    if (leaks(r).length) bad.push(`${s.name}: 이 센터 자료가 섞임 ${leaks(r).join(",")}`);
+    if (leaks(r, MARK_B).length) bad.push(`${s.name}: 이 센터 자료가 섞임 ${leaks(r, MARK_B).join(",")}`);
     if (r.status >= 500) bad.push(`${s.name}: ${r.status}`);
   }
   // 학생 한 명을 고르는 동작은 모두 404(있는지조차 알리지 않음)
@@ -206,6 +209,40 @@ Deno.test({ name: "센터 범위(작업공간 B): 다른 센터만 맡은 관리
   deepStrictEqual(AI.n, 0, "다른 센터 관리자의 호출이 AI 를 부름");
   // 대조: 이 센터 관리자는 같은 번호로 열림
   for (const a of ["admStudent", "admEssayGet", "admIqGet", "admForeignGet", "admAsgAnswers"]) ok200(await W("adb", a, body, "yonsei"), a);
+}});
+
+Deno.test({ name: "다른 작업공간 학생 번호: 두 작업공간을 다 보는 원장이 작업공간을 바꿔 넣어도 입시 동작 전부가 막히거나 그 학생 것 없이 답함(양쪽), 표 그대로 · AI 0번", ...opts, fn: async () => {
+  const before = await snapshot(false);
+  const bad: string[] = [];
+  const A = { student_id: S.sid, track_id: S.tid, record_file_id: S.rid, diagnosis_id: S.did, id: S.rid, file_id: S.rid, student_ids: [S.sid], track_ids: [S.tid], job_id: crypto.randomUUID() };
+  const B = { student_id: S.ysid, track_id: S.ytid, record_file_id: S.yrid, id: S.yrid, file_id: S.yrid, student_ids: [S.ysid], track_ids: [S.ytid], job_id: crypto.randomUUID() };
+  const one = ["admStudent", "admRecordUrl", "admRecordText", "admDiagStart", "admUploadUrl", "admRecordAdd", "admProfileSave", "admPassSave", "admHide", "admLink", "admEssayGet", "admEssaySave",
+    "admEssayLock", "admEssayUnlock", "admEssayAi", "admEssayAiJob", "admIqGet", "admIqAi", "admIqAiJob", "admIqReset", "admHiddenList"];
+  for (const [ws, body, marks, more] of [["yonsei", A, MARK, ["admDiagGet", "admReport", "admDiagHide", "admForeignGet", "admForeignSave", "admAsgAnswers"]], ["weiz", B, MARK_B, ["admSciBasis", "admRecordCheck"]]] as [string, J, string[], string[]][]) {
+    const got: Record<string, number> = {};
+    for (const s of SPECS) {
+      // base_at = 옛 시각: 원장은 제 작업공간 설정을 고칠 수 있으므로, 본문이 비어도 되는 설정 저장(문자 안내)은 409 로 멈추게 한다(보려는 것은 학생 번호)
+      const r = await W("owner", s.name, { ...body, base_at: "가상 옛 시각" }, ws);
+      got[s.name] = r.status;
+      const lk = leaks(r, marks);
+      if (lk.length) bad.push(`${s.name}@${ws}: 다른 작업공간 자료가 나옴 ${lk.join(",")}`);
+      if (r.status >= 500) bad.push(`${s.name}@${ws}: ${r.status}`);
+    }
+    for (const a of [...one, ...more]) if (got[a] !== 404) bad.push(`${a}@${ws}: ${got[a]}(404 여야 함)`);
+  }
+  deepStrictEqual(bad, [], "섞이거나 깨진 곳");
+  deepStrictEqual(await snapshot(false), before, "다른 작업공간 번호로 표가 바뀜");
+  deepStrictEqual(AI.n, 0, "다른 작업공간 번호로 AI 를 부름");
+  // 대조: 제 작업공간에서는 같은 번호로 열림
+  for (const a of ["admStudent", "admEssayGet", "admIqGet"]) { ok200(await W("owner", a, A), a); ok200(await W("owner", a, B, "yonsei"), a); }
+}});
+
+Deno.test({ name: "작업 번호(admEssayAiJob): 없거나 모양이 틀리면 400, 모양이 맞는 없는 번호는 404", ...opts, fn: async () => {
+  for (const job_id of [undefined, null, "", "가상", 12, "0".repeat(36)]) {
+    const r = await W("vw", "admEssayAiJob", { track_id: S.tid, job_id });
+    deepStrictEqual([r.status, r.json.error], [400, "작업을 고르세요."], String(job_id));
+  }
+  deepStrictEqual((await W("vw", "admEssayAiJob", { track_id: S.tid, job_id: crypto.randomUUID() })).status, 404);
 }});
 
 Deno.test({ name: "센터 범위(작업공간 A 모의면접, 맞는 본문): 다른 센터 관리자는 이 센터 학생을 넣기·빼기·그 날짜 지우기를 못 하고 이름도 안 보임", ...opts, fn: async () => {

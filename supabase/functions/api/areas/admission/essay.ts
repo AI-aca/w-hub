@@ -236,7 +236,9 @@ export default [
     name: "admEssayAiJob", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
-      return { ok: true, job: await essayAiJob(tx, ws, c.track_id, str(b.job_id, 64)) };
+      const id = str(b.job_id, 64);
+      if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) fail("작업을 고르세요."); // 없거나 모양이 틀린 번호는 DB 까지 가지 않고 400
+      return { ok: true, job: await essayAiJob(tx, ws, c.track_id, id) };
     },
   }),
 
