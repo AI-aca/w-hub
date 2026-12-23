@@ -7,7 +7,7 @@ import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
 import { failAction, lastToast, noFalseSaved, secondWindow, sent } from "./save_walk_kit";
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "serial", timeout: 120_000 }); // 실패 두 번(500·끊김) + 다시 저장 + 새로 고침을 한 시험에서 하므로 기본 30초로는 모자람
 test.beforeAll(resetDb);
 const S: J = {};
 const url = (scr: string) => `/#/${WS}/diag/${scr}?p=${S.p.pid}`;
