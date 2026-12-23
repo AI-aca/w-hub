@@ -20,12 +20,12 @@ import { looseLine, mockDays, mockMarks, summaryMore } from "./tt_more";
 import { courseTextCard } from "./syllabus";
 import { viewTabs } from "./inner";
 import { type Col, table, type TableState } from "../../shared/ui/table";
-import { classLogButton, clearSaveState, isCode, saveOnce, saveView } from "./log";
+import { classLogButton, isCode, saveOnce, saveView } from "./log";
 import { kstDay } from "../../shared/core/kst";
 import "./timetable.css";
 
-const wrap = (app: App) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn);
-const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "", sent?: () => void, told?: (e: unknown) => boolean) => termCall(app, action, body, okMsg, wrap(app), sent, told);
+const wrap = (app: App, press: boolean) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn, press);
+const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "", sent?: () => void, told?: (e: unknown) => boolean) => termCall(app, action, body, okMsg, wrap(app, action === "slotDelete" || action === "sessionDelete"), sent, told);
 /** [바뀐 내역]: 시간표 줄·칸 기록(보기만). 되돌리기가 없으니 닫은 뒤에도 화면 자료는 그대로 — after 는 학기 자료 다시 받기 */
 const logBtn = (app: App) => classLogButton(app, "timetable", () => loadTerm(app, S.termId));
 
@@ -82,7 +82,6 @@ function editCell(title: string, cur: Cell | undefined, classId: number, onSave:
 async function delRow(app: App, action: "slotDelete" | "sessionDelete", id: number, ver: number | undefined, run: (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean | undefined>, close: () => void): Promise<void> {
   const stale = (e: unknown): boolean => {
     if (!isCode(e, "conflict")) return false;
-    clearSaveState("timetable"); // 지우지 않았을 뿐 저장할 것이 없음 — 머리에 '저장 안 됨'을 남기지 않는다
     close(); toast(errMsg(e), "bad"); // 곧바로(표를 새로 받기 전에) 알린다 — 늦으면 맨 위 실패 띠(net.ts 0.3초)가 같은 글을 또 알림
     return true;
   };

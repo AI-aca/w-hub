@@ -423,7 +423,15 @@ Deno.test({ name: "문서 61 3절(검수 H-1): 남은 연결 값은 설정 저�
   eq(await linkOf(e3), null, "설정 저장이 남은 연결 값을 먼저 비움(반영 안 함으로 바꿔도 트리거에 안 걸림)");
   ok200(await mockRec(5), "풀린 뒤 실전특강 평가 저장");
   await sql`update assess.assessments set in_mock_total = true, class_session_id = ${I.s1} where id = ${e3}`;
-  ok200(await W(T.adm, "mockDelete", { id: e3, ver: (await W(T.adm, "mockGet", { id: e3 })).json.exam.ver }));
+  // 목록이 준 판 · 응시 수를 보내면 견주고(다르면 409, 그대로 남음), 옛 화면처럼 ver 만 보내면 응시 수는 보지 않는다
+  const row = ok200(await W(T.adm, "mockList")).rows.find((x: J) => x.id === e3);
+  eq(row.ver, (await W(T.adm, "mockGet", { id: e3 })).json.exam.ver, "목록에 시험 판");
+  for (const bad of [{ ver: row.ver - 1 }, { ver: row.ver, takers: row.takers + 1 }]) {
+    const r = await W(T.adm, "mockDelete", { id: e3, ...bad });
+    eq([r.status, r.json.code], [409, "conflict"]);
+  }
+  eq((await W(T.adm, "mockDelete", { id: e3, ver: row.ver, takers: "가상" })).status, 400);
+  ok200(await W(T.adm, "mockDelete", { id: e3, ver: row.ver }));
   eq(await linkOf(e3), null, "삭제도 비움");
   // DB 정리 SQL 실행 → 칸·트리거가 없어도 같은 동작
   await sql.file(new URL("../../supabase/pending/mock_link_drop.sql", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));

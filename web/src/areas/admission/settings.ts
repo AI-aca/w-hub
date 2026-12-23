@@ -19,6 +19,7 @@ import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { type App, can } from "../../shell/app";
 import { deniedMain } from "../../shell/denied";
 import { head } from "../../shell/layout";
+import { refused } from "../../shared/ui/save_state";
 import { rejected, sciSetCards, setSaveState, svSet } from "./sciset";
 import { grow } from "../../shared/ui/textbox";
 import { ciqSettingsTab } from "./common_iq";
@@ -345,7 +346,7 @@ async function restore(app: App, version?: number): Promise<void> {
     const r = await api<{ version: number; from: number }>("admPromptRestore", { key: S.key, version: from, base: p.current });
     await refresh(app);
     S.pMsg = `이전 버전으로 되돌렸습니다(${r.from}번째 → ${r.version}번째 버전).`; S.pOk = true; svSet("saved", "지시문을 되돌렸습니다.");
-  } catch (e) { S.pMsg = errMsg(e); S.pOk = false; svSet("failed", S.pMsg); }
+  } catch (e) { S.pMsg = errMsg(e); S.pOk = false; svSet(refused(e) ? "" : "failed", S.pMsg); } // 막힌 되돌리기는 저장할 것이 없음(까닭은 창 안 글)
   S.pBusy = false; app.redraw(); pDlg?.redraw();
 }
 /** 저장·되돌리기 뒤: 목록의 버전 숫자와 지금 글을 새로 읽는다 */

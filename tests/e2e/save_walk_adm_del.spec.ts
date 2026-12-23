@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { between, failAction, lastToast, noFalseSaved, sent } from "./save_walk_kit";
+import { between, failAction, lastToast, noFalseSaved, sent, shot, shotNames } from "./save_walk_kit";
 import { testDb } from "./test_db";
 import { API } from "./urls";
 
@@ -31,6 +31,7 @@ async function fails(page: Page, action: string, press: () => Promise<void>, ok:
 
 test("준비: 입시 영역 켜기 · 가상 학생 셋 · 문항 · 글 · 첨삭 · AI 결과 · 모의면접 날짜(API · 시험 DB)", async ({ request }) => {
   execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`], { stdio: "inherit" });
+  shotNames();
   S.owner = await token(request, "owner@test.kr", "원장");
   const cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === "weiz").id;
   for (const [k, n] of [["sid", "가상지움갑"], ["sid2", "가상지움을"], ["sid3", "가상지움병"]] as const) {
@@ -150,6 +151,9 @@ test("모의면접 날짜 삭제: 묻기(배정 칸 수) · 서버 오류·끊�
   await noFalseSaved(page, /삭제했습니다/);
   await expect(page.locator("#toasts .toast.bad").filter({ hasText: "학생 배정을 바꿔 삭제하지 않았습니다" })).toBeVisible({ timeout: 15_000 });
   expect(await n(), "서버가 막음").toBe(1);
+  await expect(page.getByLabel(/ 09:00 면접관 1 학생$/)).toBeEnabled({ timeout: 15_000 }); // 다시 받기까지 끝난 뒤
+  await expect(page.locator(".hsave .savest").filter({ hasText: "저장 안 됨" }), "저장할 것이 없으므로 '저장 안 됨'이 남지 않음").toHaveCount(0);
+  await shot(page, "막힘_모의면접날짜삭제");
   await page.unrouteAll({ behavior: "wait" });
   const who = page.getByLabel(/ 09:00 면접관 1 학생$/);
   await expect(who, "새로 받은 배정이 보임").toHaveValue(String(S.sid2), { timeout: 15_000 });

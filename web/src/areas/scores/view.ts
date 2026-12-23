@@ -15,7 +15,7 @@ import type { App, View } from "../../shell/app";
 import { deniedMain, unknownScreen } from "../../shell/denied";
 import { can, wsName } from "../../shell/app";
 import { head, screenNav, type Tab } from "../../shell/layout";
-import { applyQ, ensureWatch, isPast, loadList, loadSheet, M, qOf, reset, type Sheet, visible } from "./state";
+import { applyQ, ensureWatch, isPast, listSync, loadList, loadSheet, M, qOf, reset, type Sheet, visible } from "./state";
 import { mockCond, mockHref, thisYear } from "./cond";
 import { pickYear } from "../../shared/core/year_pick";
 import { inputMain, inputTabs } from "./input";
@@ -62,6 +62,7 @@ export function mockView(app: App): View {
   if (!M.list && !M.err) { void loadList(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   // 시험 목록을 못 받았으면 '시험이 없습니다'로 보이지 않게 까닭과 [다시 시도](화면_기준 4-10)
   if (M.err && !M.list?.length) return { main: html`${head({ title: "모의고사" })}<div class="content">${failHere(M.err, () => { M.err = ""; M.list = null; app.redraw(); })}</div>` };
+  listSync();
   const list = M.list ?? [];
   const [idPart, want0] = app.route.parts;
   const id = Number(idPart) || 0;

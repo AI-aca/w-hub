@@ -9,10 +9,10 @@ import { api } from "../../shared/core/api";
 import { go, href } from "../../shared/core/route";
 import { head } from "../../shell/layout";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
-import { saveState, type SaveSt } from "../../shared/ui/save_state";
+import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { D, L, label, loadList, openStudent, type Reg, type WorkCounts } from "./state";
+import { D, L, label, loadList, loadStudent, openStudent, type Reg, type WorkCounts } from "./state";
 import { admCrumb } from "./crumb";
 import { stuDrop, stuSlot } from "../../shell/stuslot";
 
@@ -83,8 +83,11 @@ async function save(app: App, sid: string, reg: Reg, on: boolean, here: string):
     if (!on && !(D.data?.regs ?? []).some((x) => x.id !== reg.id && x.status === "active" && x.work_manage !== false)) stuDrop(sid, ["essay", "interview", "apply"]);
     stuSlot.changed?.(sid); // 학생 한 명 화면(사이트에 하나)의 자소서·면접 탭 '대상 아님' 등을 새로
   } catch (e) {
-    W.st = "failed"; W.err = errMsg(e); W.retry = () => void save(app, sid, reg, on, here);
+    W.err = errMsg(e);
     toast(W.err, "bad");
+    // 막힌 켜기 · 끄기는 저장할 것이 없다 — 옛 번호로 다시 보내도 늘 막히므로 지금 값을 새로 받아 보인다
+    if (refused(e)) { W.st = ""; await loadStudent(app, sid); }
+    else { W.st = "failed"; W.retry = () => void save(app, sid, reg, on, here); }
   }
   W.busy = false; W.want = null; app.redraw();
 }

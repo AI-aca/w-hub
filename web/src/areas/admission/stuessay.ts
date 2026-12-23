@@ -10,7 +10,7 @@ import { chips, type Home, isFoHome, loadHome, redraw, rowCard, sapi, ST } from 
 import { editPage } from "./stuedit";
 import { essayFileName } from "./print";
 import { stuPrint, stuWho } from "./stupaper";
-import type { SaveSt } from "../../shared/ui/save_state";
+import { refused, type SaveSt } from "../../shared/ui/save_state";
 import { activeSchool, currentItem, KIND_KO, type School, schoolItems, schoolsOf, schoolTabs, statusOf } from "./essayschools";
 import { retryable, stuFail } from "./stufail";
 import "./essay.css";
@@ -191,7 +191,7 @@ export async function submit(): Promise<void> {
     P.st = "saved";
     toast(`${r.saved ? `제출 전에 수정한 글(${r.saved}개 문항)을 먼저 저장했습니다. ` : ""}${two ? `성공적으로 최종 제출 처리되어 ${sch} 자기소개서가 잠겼습니다. 다른 학교 자소서는 계속 쓸 수 있습니다.` : "성공적으로 최종 제출 처리되어 자기소개서 편집창이 잠겼습니다."}`, "ok");
     await load(); void loadHome();
-  } catch (e) { P.st = "failed"; P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
+  } catch (e) { P.st = refused(e) && !ch.length ? "" : "failed"; /* 고친 글 없이 제출만 막혔으면 저장할 것이 없음 */ P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
 }
 
 const cnt = (pr: Home["progress"] | undefined) => (pr ? html`<span class="ps-cnt">${pr.written.toLocaleString()} / ${pr.limit.toLocaleString()}자</span>` : html`<span class="note">정보없음</span>`);

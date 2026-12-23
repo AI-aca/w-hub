@@ -101,7 +101,7 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
 async function call(app: App, body: Record<string, unknown>, msg: string, close?: () => void, sent?: () => void): Promise<boolean> {
   try {
     const before = new Set((S.meta?.courses ?? []).map((c) => c.id));
-    const r = await saveOnce(app, "setup", () => api<Meta & { result?: string }>("classSetup", { course_id: S.courseId, ...body }));
+    const r = await saveOnce(app, "setup", () => api<Meta & { result?: string }>("classSetup", { course_id: S.courseId, ...body }), body.remove === true);
     sent?.();
     setMeta(r);
     // 지금 보던 학기를 지웠으면 '찾을 수 없음' 화면이 아니라 같은 과정의 기본 학기 설정으로(학기가 하나도 안 남으면 그 과정의 설정 c<과정 id>, #183 검수 1).
@@ -212,7 +212,7 @@ async function move(app: App, id: number, d: -1 | 1): Promise<void> {
   const ids = classes(true).map((c) => c.id), i = ids.indexOf(id), j = i + d;
   if (i < 0 || j < 0 || j >= ids.length) return;
   [ids[i], ids[j]] = [ids[j], ids[i]];
-  try { setMeta(await saveOnce(app, "setup", () => api<Meta>("classOrder", { course_id: S.courseId, ids }))); app.redraw(); } catch (e) { toast(errMsg(e), "bad"); }
+  try { setMeta(await saveOnce(app, "setup", () => api<Meta>("classOrder", { course_id: S.courseId, ids }), true)); app.redraw(); } catch (e) { toast(errMsg(e), "bad"); }
 }
 
 /** 반 표: 반 · 짧은 이름 · 쓰임(학생·시간표·진도·성적 수 한 줄) · 담임 · 고치기 · 올리기 · 내리기 — 칸마다 한 줄(줄 높이 같게, 총괄 12-21) */
