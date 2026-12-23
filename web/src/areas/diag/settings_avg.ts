@@ -96,6 +96,9 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
     app.redraw();
   };
   const save = async () => {
+    // 평균은 0 이상 수만(서버도 같은 검사 — 음수가 저장되던 것, 설정 걷기 3). 틀린 칸을 말하고 저장하지 않는다
+    const bad = rows.flatMap((r) => COLS.filter(([k]) => { const t = r.v[k].trim(); return t !== "" && !(/^\d+(\.\d+)?$/.test(t) && Number(t) <= 99999); }).map(([, l]) => `${r.cls} ${l}`));
+    if (bad.length) { toast(`${bad[0]}${bad.length > 1 ? ` 외 ${bad.length - 1}칸` : ""}: 학급 평균은 0 이상 숫자로 넣어 주세요.`, "bad"); return; }
     // 학급 평균을 바꾸면 이 학년 응시 성적표의 학급 추천 · 학급 평균 비교가 다시 계산된다 → 먼저 묻는다(총괄 결정 12-23). 걸리는 응시가 없으면 묻지 않음
     const n = d.graded?.[C.grade] ?? 0;
     if (n && !(await ask("학급 평균 바꾸기", `${C.grade} 학년 학급 평균을 바꾸면 이 학년 응시 ${n}건의 성적표에 나오는 학급 추천 · 학급 평균 비교가 새 평균으로 다시 계산됩니다. 지난 성적표도 새 평균으로 보입니다. 응시 기록은 그대로입니다. 저장할까요?`, "저장"))) return;

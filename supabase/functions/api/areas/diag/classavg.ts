@@ -41,7 +41,7 @@ async function load(tx: Tx, ws: string) {
 const numOrNull = (v: unknown, what: string, nullable: boolean): number | null => {
   if (v == null || v === "") return nullable ? null : 0;
   const n = typeof v === "number" ? v : typeof v === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;
-  if (!Number.isFinite(n) || Math.abs(n) > 99999) fail(`${what}은(는) 숫자로 넣으세요.`);
+  if (!Number.isFinite(n) || n < 0 || n > 99999) fail(`${what}은(는) 0 이상 숫자로 넣으세요.`); // 평균은 음수가 될 수 없다(-1 이 저장되던 것 — 설정 걷기 3)
   return Math.round(n * 10) / 10;
 };
 
