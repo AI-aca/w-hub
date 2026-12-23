@@ -10,7 +10,15 @@ import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 test.describe.configure({ mode: "serial" });
 const S: J = {};
 const shots = process.env.SHOTS_DIR;
-const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
+test.use({ viewport: { width: 1707, height: 960 } });
+/** 사진: 작업공간 · 씨앗 센터 이름(시험 DB 값 — 실제처럼 보일 수 있음)이 든 칸은 칠해서 가린다 */
+const shot = async (page: Page, name: string) => {
+  await expect(page.locator(".loading"), "다 그린 뒤(불러오는 중이 아님)").toHaveCount(0, { timeout: 20_000 });
+  if (!shots) return;
+  const hide = (S.hide ?? []) as string[];
+  const mask = [page.locator(".top .ws-switch"), ...hide.map((n) => page.locator("th, td, button, b, h3, h4, span, option, .note, label, select").filter({ hasText: n }))];
+  await page.screenshot({ path: `${shots}/${name}.png`, mask, maskColor: "#c9d1dd" });
+};
 /** 올해(한국 시간) — 시험 자료의 해. 시계를 돌린 '새 해'는 Y+1 */
 const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
 const DAYS = [`${Y + 1}-01-01`, `${Y + 1}-03-02`];
@@ -21,6 +29,7 @@ test("준비: 모의고사 · 내신 · 기출 분석 자료(모두 올해)", as
   const { owner, me } = await seedBase(request);
   await seedNormal(request, owner, me);
   S.ws = (me.workspaces as J[])[0].id as string;
+  S.hide = [...(me.workspaces as J[]).map((w) => String(w.name)), ...(me.centers as J[]).map((c) => String(c.name))];
 });
 
 for (const day of DAYS) {
