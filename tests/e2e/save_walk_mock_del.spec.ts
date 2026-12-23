@@ -180,7 +180,18 @@ test("시험 삭제(설정): 묻기 · 서버 오류·끊김이면 남음 · 그
   await openAs(page, "owner@test.kr", url("settings"));
   const del = page.getByRole("button", { name: "시험 삭제" }), ask = dlg(page, "시험 삭제"), yes = ask.getByRole("button", { name: "삭제", exact: true });
   const listed = async () => ((await call(request, "mockList")).rows as J[]).some((x) => x.id === S.id);
+  // 되살리는 동작이 없으므로 되살릴 수 있다고 적지 않음 — 설정 · 시험 목록 두 곳
+  await page.goto(url("manage"));
+  await page.getByRole("row", { name: /가상 지우기 모의고사/ }).getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(ask).toContainText("되살리는 기능은 없습니다");
+  await expect(ask).not.toContainText("되살릴 수 있");
+  await shot(page, "모의고사시험삭제_목록");
+  await ask.getByRole("button", { name: "취소" }).click();
+  await page.goto(url("settings"));
   await del.click();
+  await expect(ask).toContainText("되살리는 기능은 없습니다");
+  await expect(ask).not.toContainText("되살릴 수 있");
+  await shot(page, "모의고사시험삭제_설정");
   await ask.getByRole("button", { name: "취소" }).click();
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "mockDelete", how);

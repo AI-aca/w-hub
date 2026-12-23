@@ -102,7 +102,7 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
     <p class="note" style="margin-top:12px">다음 할 일: 문항·배점을 다 넣었으면 <a href=${href(app.ws, "mock", String(e.id), "input")}>성적 입력</a>에서 [+ 학생 넣기]로 응시 학생을 넣고 점수를 넣습니다.</p>
     <!-- [시험 삭제]는 내신 문항 입력과 같은 자리 — 본문 맨 아래 오른쪽(항목 117 총괄 판정 msg_d25bb3d6a1a7) -->
     <div class="mk-danger"><button class="btn bad" ?disabled=${SET_DEL.busy} @click=${async () => {
-      if (SET_DEL.busy || !(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험을 목록에서 삭제합니다. 응시자·점수는 지우지 않고 '삭제' 표시만 해 두므로, 원장님께 말씀하시면 되살릴 수 있습니다. 삭제할까요?`, "삭제"))) return;
+      if (SET_DEL.busy || !(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험을 목록에서 삭제합니다. 모든 화면에서 사라지고 실전특강 연결도 풀립니다. 응시자·점수 기록은 남지만, 화면에서 되살리는 기능은 없습니다. 삭제할까요?`, "삭제"))) return;
       await SET_DEL.run(() => app.redraw(), async () => {
         try { await api("mockDelete", { id: e.id, ver: e.ver }); toast("시험을 삭제했습니다.", "ok"); M.id = 0; M.sheet = null; await loadList(app); go(app.ws, "mock"); } catch (err) { toast(errMsg(err), "bad"); }
       });
