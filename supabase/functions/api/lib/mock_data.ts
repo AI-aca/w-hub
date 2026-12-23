@@ -73,41 +73,61 @@ export const convOf = (e: Pick<Exam, "config">) => ({ math: String(e.config?.con
 
 /** only = 이 응시 줄만 읽기(바뀐 줄만 받기 mockChanged). 빼면 시험 전체(계산·화면 시험 한 장) — 빼면 전과 같은 결과 */
 export async function loadSheet(tx: Tx, examId: number, only?: number[]): Promise<Sheet> {
-  const all = only === undefined, ids = only ?? [];
-  const secs = await tx`select id::int as id, key, rev from assess.sections where assessment_id = ${examId}`;
-  const sec = {} as Sheet["sec"];
-  for (const s of SUBJ) {
-    const f = secs.find((x) => x.key === s);
-    sec[s] = f ? { id: f.id as number, rev: f.rev as number } : { id: 0, rev: 0 };
-  }
-  const items = { math: [], sci: [] } as Sheet["items"];
-  for (const it of await tx`select i.id::int as id, i.no, i.area, i.max::float as max, s.key from assess.items i join assess.sections s on s.id = i.section_id
-                             where i.assessment_id = ${examId} order by i.sort, i.id`) {
-    items[it.key as Subj]?.push({ id: it.id as number, no: it.no as string, area: it.area as string, max: it.max as number });
-  }
-  const cutoffs = await tx`select id::int as id, name, math::float as math, sci::float as sci, total::float as total
-                           from assess.cutoffs where assessment_id = ${examId} order by sort, id` as unknown as Cutoff[];
-  const takers = (await tx`
-    select a.id::int as id, a.student_id::text as student_id, a.taker_name, coalesce(s.name, '') as s_name, coalesce(s.name_no, 0) as name_no,
+  return (await readSheets(tx, [examId], only)).get(examId)!;
+}
+
+/** 여러 시험을 한 번에: 질의 5번(시험 수와 상관없이). 시험마다 loadSheet(tx, id) 와 같은 값.
+ *  실전특강 평가 · 첫 화면 · 리포트는 학기 회차(모의고사 10회 안팎)마다 시험을 읽는다 — 시험마다 5번이면 질의가 회차 × 5 로 늘어,
+ *  서버와 DB 사이 한 번 왕복 시간 × 질의 수만큼 느려진다(class_golden 자료에서 alertsTerm 질의 86번 → 32번). */
+export async function loadSheets(tx: Tx, examIds: number[]): Promise<Map<number, Sheet>> {
+  return await readSheets(tx, [...new Set(examIds)]);
+}
+
+async function readSheets(tx: Tx, ids: number[], only?: number[]): Promise<Map<number, Sheet>> {
+  const out = new Map<number, Sheet>();
+  if (!ids.length) return out;
+  const all = only === undefined, pick = only ?? [];
+  const secs = await tx`select assessment_id::int as aid, id::int as id, key, rev from assess.sections where assessment_id = any(${ids}::bigint[])`;
+  const items = await tx`select i.assessment_id::int as aid, i.id::int as id, i.no, i.area, i.max::float as max, s.key from assess.items i join assess.sections s on s.id = i.section_id
+                          where i.assessment_id = any(${ids}::bigint[]) order by i.sort, i.id`;
+  const cuts = await tx`select assessment_id::int as aid, id::int as id, name, math::float as math, sci::float as sci, total::float as total
+                         from assess.cutoffs where assessment_id = any(${ids}::bigint[]) order by sort, id`;
+  const takers = await tx`
+    select a.assessment_id::int as aid, a.id::int as id, a.student_id::text as student_id, a.taker_name, coalesce(s.name, '') as s_name, coalesce(s.name_no, 0) as name_no,
            a.center_id::int as center_id, coalesce(c.name, '') as center, coalesce(c.kind, '') as center_kind, coalesce(a.grade_at, '') as grade, a.ver
     from assess.attempts a left join people.students s on s.id = a.student_id left join org.centers c on c.id = a.center_id
-    where a.assessment_id = ${examId} and (${all} or a.id = any(${ids}::bigint[])) order by a.id`).map((r) => ({
+    where a.assessment_id = any(${ids}::bigint[]) and (${all} or a.id = any(${pick}::bigint[])) order by a.id`;
+  const scores = await tx`select sc.attempt_id::int as a, sc.item_id::int as i, sc.score::float as v from assess.item_scores sc
+                           join assess.attempts a on a.id = sc.attempt_id where a.assessment_id = any(${ids}::bigint[]) and sc.score is not null
+                             and (${all} or a.id = any(${pick}::bigint[]))`;
+  for (const id of ids) {
+    const sec = {} as Sheet["sec"];
+    for (const s of SUBJ) {
+      const f = secs.find((x) => x.aid === id && x.key === s);
+      sec[s] = f ? { id: f.id as number, rev: f.rev as number } : { id: 0, rev: 0 };
+    }
+    const its = { math: [], sci: [] } as Sheet["items"];
+    for (const it of items) if (it.aid === id) its[it.key as Subj]?.push({ id: it.id as number, no: it.no as string, area: it.area as string, max: it.max as number });
+    const cutoffs = cuts.filter((c) => c.aid === id).map((c) => ({ id: c.id, name: c.name, math: c.math, sci: c.sci, total: c.total })) as unknown as Cutoff[];
+    const tk: Taker[] = takers.filter((r) => r.aid === id).map((r) => ({
       id: r.id as number, student_id: r.student_id as string | null, taker_name: r.taker_name as string,
       name: (r.student_id ? r.s_name : r.taker_name) as string, name_no: r.name_no as number,
       center_id: r.center_id as number | null, center: r.center as string, center_kind: r.center_kind as string,
       grade: r.grade as string, ver: r.ver as number, keep: !r.student_id,
     }));
-  const pos = new Map<number, [Subj, number]>();
-  for (const s of SUBJ) items[s].forEach((it, i) => pos.set(it.id, [s, i]));
-  const scores = new Map<number, Record<Subj, Num[]>>();
-  for (const t of takers) scores.set(t.id, { math: items.math.map(() => null), sci: items.sci.map(() => null) });
-  for (const r of await tx`select sc.attempt_id::int as a, sc.item_id::int as i, sc.score::float as v from assess.item_scores sc
-                            join assess.attempts a on a.id = sc.attempt_id where a.assessment_id = ${examId} and sc.score is not null
-                              and (${all} or a.id = any(${ids}::bigint[]))`) {
-    const p = pos.get(r.i as number), row = scores.get(r.a as number);
+    out.set(id, { sec, items: its, cutoffs, takers: tk, scores: new Map() });
+  }
+  // 문항 · 응시 줄 번호는 시험마다 겹치지 않으므로(표의 id) 한 판으로 놓는다
+  const pos = new Map<number, [Subj, number]>(), rowOf = new Map<number, Record<Subj, Num[]>>();
+  for (const sh of out.values()) {
+    for (const s of SUBJ) sh.items[s].forEach((it, i) => pos.set(it.id, [s, i]));
+    for (const t of sh.takers) { const row = { math: sh.items.math.map(() => null), sci: sh.items.sci.map(() => null) }; sh.scores.set(t.id, row); rowOf.set(t.id, row); }
+  }
+  for (const r of scores) {
+    const p = pos.get(r.i as number), row = rowOf.get(r.a as number);
     if (p && row) row[p[0]][p[1]] = r.v as number;
   }
-  return { sec, items, cutoffs, takers, scores };
+  return out;
 }
 
 /** 계산 파일 입력. 이름 칸에는 응시 줄 번호(#id)를 넣는다 — 원본은 이름 빈 줄을 빼므로, 보존용 기록 이름을 가린 화면에서도 빠지지 않게. */

@@ -502,7 +502,13 @@ Deno.test({ name: "여러 명 등록: 반대 순서 동시(되풀이) · 서버 
     await t`set local deadlock_timeout = '10s'`;
     await t`select pg_advisory_xact_lock(hashtext(${lk("물림나")}))`;
     const req = B(T.adm, { rows: [{ key: "1", name: "물림가", center_id: so }, { key: "2", name: "물림나", center_id: so }] });
-    await new Promise((r) => setTimeout(r, 300));
+    // 묶음이 '물림나'를 기다리기 시작할 때까지 본다(고정 300ms 를 기다리던 것 — 서버가 느린 PC 에서는 그 안에 거기까지 못 가 시험 쪽이 먼저 '물림가'를 쥐고,
+    //   묶음은 '물림가'에서 막힌 채 시험은 응답을 기다려 문장 시간(20초)까지 멈췄다). 같은 연결(t)에서 pg_locks 를 읽는다
+    const t0 = Date.now();
+    while (!(await t`select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted`)[0].n) {
+      if (Date.now() - t0 > 15_000) throw new Error("묶음이 15초 안에 '물림나' 잠금을 기다리지 않음");
+      await new Promise((r) => setTimeout(r, 20));
+    }
     await t`select pg_advisory_xact_lock(hashtext(${lk("물림가")}))`;
     return await req;
   });

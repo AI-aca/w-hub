@@ -182,17 +182,27 @@ export default [
         const p = prev.get(sid) ?? "", h = str(hint[sid], 4);
         return MOCK_GRADES.includes(p) ? p : MOCK_GRADES.includes(h) ? h : null;
       };
-      let added = 0;
-      for (const s of studs) {
-        if (!inCenters(access!, s.center_id as number | null)) fail("담당 센터의 학생이 아닙니다.", 403, "forbidden");
-        const g = gradeFor(String(s.id));
-        const r = await tx`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, created_by, updated_by)
-                           values (${e.id}, ${s.center_id}, ${s.id}, ${g}, ${me.email}, ${me.email})
-                           on conflict (assessment_id, student_id) where kind = 'mock' and student_id is not null do nothing returning id::int as id`;
-        added += r.length;
-        // 바뀐 내역(서버 바탕 4 — S2): 학생마다 한 줄
-        if (r.length) await setLog(tx, e.id, "taker_add", null, { student_id: s.id, center: s.center, ...(g ? { grade: g } : {}) }, me.email, { attempt_id: r[0].id as number });
+      // 담당 센터 밖 학생이 하나라도 있으면 아무것도 넣지 않는다(예전: 그 학생 차례에서 멈춰 앞 줄까지 되돌림 — 결과 같음)
+      for (const s of studs) if (!inCenters(access!, s.center_id as number | null)) fail("담당 센터의 학생이 아닙니다.", 403, "forbidden");
+      // 응시 줄 · 바뀐 내역을 학생마다 따로 넣지 않고 한 번에(질의 2번 — 학생 수와 상관없이). 학생 120명이면 질의 240번 → 2번.
+      //   차례(응시 줄 번호 · 바뀐 내역 번호)는 예전과 같은 studs 차례(ord). 이미 있는 학생은 건너뜀(on conflict)
+      const want = studs.map((s) => ({ sid: String(s.id), center_id: s.center_id as number | null, center: s.center as string, g: gradeFor(String(s.id)) }));
+      const ins = await tx`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, created_by, updated_by)
+                           select ${e.id}, x.center_id, x.student_id, x.grade_at, ${me.email}, ${me.email}
+                           from unnest(${want.map((w) => w.center_id)}::bigint[], ${want.map((w) => w.sid)}::uuid[], ${want.map((w) => w.g)}::text[])
+                                with ordinality as x(center_id, student_id, grade_at, ord)
+                           order by x.ord
+                           on conflict (assessment_id, student_id) where kind = 'mock' and student_id is not null do nothing
+                           returning id::int as id, student_id::text as sid`;
+      const got = new Map(ins.map((r) => [String(r.sid), r.id as number]));
+      // 바뀐 내역(서버 바탕 4 — S2): 넣은 학생마다 한 줄(setLog 와 같은 칸 · 같은 값)
+      const logs = want.filter((w) => got.has(w.sid)).map((w) => ({ a: got.get(w.sid)!, after: { student_id: w.sid, center: w.center, ...(w.g ? { grade: w.g } : {}) } }));
+      if (logs.length) {
+        await tx`insert into assess.attempt_log (assessment_id, attempt_id, item_id, field, before, after, email)
+                 select ${e.id}, (x.v->>'a')::bigint, null, 'taker_add', ${tx.json(null as never)}, x.v->'after', ${me.email}
+                 from jsonb_array_elements(${tx.json(logs as never)}) with ordinality as x(v, ord) order by x.ord`;
       }
+      const added = ins.length;
       if (added) { await bump(tx, e.id, "math", me.email); await log(tx, me.email, "모의 응시자 넣기", { id: e.id, added }, ws, AREA); }
       return await sheetOut(tx, await examOf(tx, ws, e.id), true); // 바꾼 뒤 시험을 다시 읽어 보냄(고친 사람 이름)
     },
