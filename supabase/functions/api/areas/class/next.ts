@@ -5,7 +5,7 @@
 // 정원은 반 설정(classes.cap, 새 반 기본 20 — 0040)에서 읽는다. 같이 쓰기: 다음 학기마다 잠금 + from(예정 표 지문).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
-import { enrollLog } from "../../lib/class_log.ts";
+import { enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { addMove, movesOf } from "../../lib/class_move.ts";
 import { classOn, type MoveRow } from "../../lib/class_on.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -156,7 +156,7 @@ export default [
           }
           await tx`update class.enrollments set class_id = ${ch.to_class}, status = ${st}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                    where course_id = ${nt.course_id} and student_id = ${ch.student_id}`;
-          if (e.status === "left") { made++; await enrollLog(tx, me.email, ws, { what: "다시 수강", course_id: nt.course_id, course, student_id: ch.student_id, changes: { "수강 상태": ["빠짐", st === "paused" ? "휴회" : "수강 중"] } }); }
+          if (e.status === "left") { made++; await enrollLog(tx, me.email, ws, { what: "다시 수강", course_id: nt.course_id, course, student_id: ch.student_id, changes: { "수강 상태": [STATUS_KO.left, st === "paused" ? "휴회" : "수강 중"] } }); }
           else if (ch.to_class !== from) moved++;
           // (휴회만: 반은 그대로, 아래에서 휴회 줄)
         }

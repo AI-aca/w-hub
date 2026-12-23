@@ -39,7 +39,7 @@ function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
   const go = t ? href(app.ws, "class", t, can(app, "class", "viewer") ? "roster" : "dash") : href(app.ws, "class");
   return html`<div class="card" style="margin-bottom:14px" data-testid="stu-course"><div class="ch">
       <h3>${c.course}</h3>
-      ${c.status === "active" ? html`<span class="chip ok">수강 중</span>` : c.status === "paused" ? html`<span class="chip warn">휴회</span>` : html`<span class="chip">빠짐</span>`}
+      ${c.status === "active" ? html`<span class="chip ok">수강 중</span>` : c.status === "paused" ? html`<span class="chip warn">휴회</span>` : html`<span class="chip">그만둠</span>`}
       ${c.course_active ? nothing : html`<span class="chip">쓰지 않는 과정</span>`}
       <div class="sp"></div>
       ${can(app, "class", "editor") && c.status !== "left" ? html`<button class="btn sm" @click=${() => openMoveDialog({ course_id: c.course_id, student_id: SS.tabs.id, name: SS.detail?.student.name ?? "",

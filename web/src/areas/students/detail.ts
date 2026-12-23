@@ -159,7 +159,7 @@ async function archive(app: App, s: Student, archived: boolean): Promise<void> {
       ${act.length ? html`<p style="margin:0 0 6px">이 학생은 실전특강 반 ${act.length}곳에 수강 중입니다.</p>
         <ul style="margin:0 0 10px;padding-left:18px">${act.map((c) => html`<li>${c.course} · ${c.class_name || "반 없음"}${c.course_active ? nothing : html` <span class="chip">쓰지 않는 과정</span>`}</li>`)}</ul>
         <label class="chk"><input type="checkbox" .checked=${leave} @change=${(e: Event) => { leave = (e.target as HTMLInputElement).checked; redraw(); }}>수강 중인 실전특강 반에서도 함께 빼기</label>
-        <p class="note" style="margin:6px 0 0">${leave ? "보관하면서 위 반 모두에서 '빠짐'으로 바꿉니다(실전특강 바뀐 내역에 남음)." : "반에는 그대로 남습니다. 나중에 실전특강 › 학생·반편성에서 뺄 수 있습니다."}</p>` : nothing}
+        <p class="note" style="margin:6px 0 0">${leave ? "보관하면서 위 반 모두에서 '그만둠'으로 바꿉니다(실전특강 바뀐 내역에 남음)." : "반에는 그대로 남습니다. 나중에 실전특강 › 학생·반편성에서 뺄 수 있습니다."}</p>` : nothing}
     </div>
     <div class="df"><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${busy} @click=${async () => { busy = true; redraw(); const ok = await runArchive(app, s, true, act.length > 0 && leave, () => { busy = false; }); busy = false; if (ok) close(); else redraw(); }}>${busy ? "보관 중…" : "보관"}</button></div>`, { leave: savingLeave(() => busy) });

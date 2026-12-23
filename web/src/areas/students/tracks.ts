@@ -205,7 +205,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
       <tr><th class="l">${TRACK_KO.special}</th><td data-wrap>
         ${sp.length ? sp.map((c) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">
             <span>반 등록: ${c.name}${c.class_name ? ` · ${c.class_name}` : ""}</span>
-            <span class=${c.now ? "chip ok" : "chip"}>${c.now ? "수강 중" : c.status === "left" ? "빠짐" : "닫은 과정"}</span>
+            <span class=${c.now ? "chip ok" : "chip"}>${c.now ? "수강 중" : c.status === "left" ? "그만둠" : "닫은 과정"}</span>
             <span class="note">${yrs(c.years)} 학생</span></div>`)
           : html`<span class="note">등록된 실전특강 반이 없습니다.</span>${o.classGo ? html`<a class="btn sm" style="margin-left:8px" href=${o.classGo}>학생·반편성으로</a>` : nothing}`}
         <span class="note">수업 반 등록에서 자동 연결</span></td></tr>
