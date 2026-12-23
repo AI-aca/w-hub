@@ -124,7 +124,9 @@ function makeBtn(app: App, k: IqKind): TemplateResult | undefined {
 /** 빈 묶음 칸 안의 [질문 만들기](관리 — 빈 묶음의 주 단추 하나, 머리에는 단추를 두지 않음). 못 만들면 단추는 꺼지고 옆에 '위 안내' 한 줄 — 까닭 글은 바로 위 안내 줄(callouts)에 이미 있어 되풀이하지 않음(찾기 시험 A33) */
 function hereMake(app: App, k: IqKind): TemplateResult | typeof nothing {
   // 만드는 중이면 두지 않음(머리의 '만드는 중…'과 위 안내 줄이 보임 — 같은 단추 둘 X)
-  if (!can(app, "admission", "admin") || Q.jobs[jobKey(k, bOf(k))]) return nothing;
+  if (Q.jobs[jobKey(k, bOf(k))]) return nothing;
+  // 관리 아닌 계정(편집·열람): 단추 대신 누가 만드는지 한 줄 — 생기부 일괄 올리기의 '진단은 관리 권한 선생님이 합니다'와 같은 꼴(A 선생님 하루 걷기)
+  if (!can(app, "admission", "admin")) return html`<p class="note" data-act="iq-make-who" style="margin:8px 0 0">예상질문은 관리 권한 선생님이 만듭니다.</p>`;
   const d = Q.data!, b = iqBlock(k);
   const why = !open() || (k === "ps" && d.target === UNASSIGNED) || !!readyWhy(k) || !!b;
   return html`<div style="margin-top:12px;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap">

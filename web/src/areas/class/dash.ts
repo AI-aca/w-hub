@@ -143,7 +143,7 @@ function colsOf(d: EvResp): Col[] {
     { k: "rank", l: "석차", v: (r) => noRec(r) ? null : r.rank, num: true }, { k: "name", l: "이름", v: (r) => r.name },
     ...math.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => noRec(r) ? null : r.sub[s.id] ?? null, num: true })), { k: "math", l: "수학", v: (r) => noRec(r) ? null : r.math, num: true },
     ...sci.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => noRec(r) ? null : r.sub[s.id] ?? null, num: true })), { k: "sci", l: "과학", v: (r) => noRec(r) ? null : r.sci, num: true },
-    { k: "ntM", l: "오답노트 미흡", v: (r) => r.ntM, num: true }, { k: "ntS", l: "이론노트 미흡", v: (r) => r.ntS, num: true },
+    { k: "ntM", l: "오답노트 미흡", v: (r) => noRec(r) ? null : r.ntM, num: true }, { k: "ntS", l: "이론노트 미흡", v: (r) => noRec(r) ? null : r.ntS, num: true },
     { k: "mock", l: `${EV} 환산`, v: (r) => r.mockRecent, num: true }, { k: "final", l: "최종", v: (r) => noRec(r) ? null : r.final, num: true },
     { k: "h1", l: "1지망 판단", v: (r) => r.h1?.m ?? -999 },
   ];
@@ -210,7 +210,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
       if (c.k === "final" && noRec(r)) return html`<td class="num"><span class="note">기록 없음</span></td>`;
       if (c.k === "h1") return html`<td style="white-space:nowrap">${h1(r)}</td>`;
       if (c.k === "mock") return html`<td class="num" style="white-space:nowrap">${f1(v as number | null)}${partTag(r.mockPart, r.trend)}</td>`;
-      if (c.k === "ntM" || c.k === "ntS") return html`<td class="num">${v ? html`<b style="color:var(--warn)">${v}</b>` : html`<span class="note">0</span>`}</td>`;
+      if (c.k === "ntM" || c.k === "ntS") return html`<td class="num">${v == null ? html`<span class="note">-</span>` : v ? html`<b style="color:var(--warn)">${v}</b>` : html`<span class="note">0</span>`}</td>`;
       return html`<td class="num">${c.k === "final" ? html`<b>${f1(v as number | null)}</b>` : f1(v as number | null)}</td>`;
     })}</tr>`)}</tbody></table></div></div>`}`;
 }
