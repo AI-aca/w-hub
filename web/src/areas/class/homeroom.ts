@@ -55,7 +55,8 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   const exams = mock?.exams ?? [];
   // 같은 시험을 둘 다 고르면 두 칸을 맞바꾼다(서로 다른 두 시험만 합계를 낸다)
   const setEx = (k: "ea" | "eb", v: string) => { const o = k === "ea" ? "eb" : "ea"; if (Number(v) === H[o]) H[o] = H[k]; H[k] = Number(v); app.redraw(); };
-  const exSel = (k: "ea" | "eb", label: string) => cf(html`<select class="sel" aria-label=${label} @change=${(e: Event) => setEx(k, (e.target as HTMLSelectElement).value)}>
+  // 폭은 가장 긴 시험 이름대로(원장님 12-24 — 152px 고정이라 이름이 잘렸다). 한 줄에 안 들어가면 다음 줄로
+  const exSel = (k: "ea" | "eb", label: string) => cf(html`<select class="sel fit" style="width:auto;max-width:100%" aria-label=${label} @change=${(e: Event) => setEx(k, (e.target as HTMLSelectElement).value)}>
     ${exams.map((x) => html`<option value=${String(x.id)} ?selected=${H[k] === x.id}>${exLabel(x)}</option>`)}</select>`, label);
   const pair = mock?.pair ?? null;
   const cond = classCond(app, {
