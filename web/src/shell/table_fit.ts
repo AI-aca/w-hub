@@ -47,7 +47,7 @@ function fit(box: HTMLElement): void {
   //   화면 카드를 옮겨 담은 종이(일일보고 보기·인쇄)는 화면에서 붙은 여백(글자에 바로 쓴 값)을 지우고 끝낸다 — 남기면 종이 폭을 넘는다
   if (box.closest(".paper")) {
     for (const t of box.querySelectorAll<HTMLTableElement>(":scope > table.t")) {
-      t.classList.remove("fit-wrap", "fit-tight");
+      t.classList.remove("fit-wrap", "fit-tight", "fit-any");
       for (const r of t.rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
     }
     return;
@@ -58,7 +58,7 @@ function fit(box: HTMLElement): void {
     const n = head.cells.length;
     const rows = [...t.rows].filter((r) => r.cells.length === n);
     for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
-    t.classList.remove("fit-wrap", "fit-tight");
+    t.classList.remove("fit-wrap", "fit-tight", "fit-any");
     if (t.querySelector("td[data-wrap]")) continue;
     const over = t.getBoundingClientRect().width > box.clientWidth + 1;
     if (!wide?.matches && over) continue;
@@ -75,6 +75,8 @@ function fit(box: HTMLElement): void {
       t.classList.add("fit-wrap");
       // 꺾고도 몇 px 넓으면(모의고사 순위별 정리 17칸) 여백을 8px 까지 줄인다(frame.css .fit-tight — 머리가 여러 줄인 표는 본문 칸이 위 12px 를 받지 못한다) — 표가 옆으로 조금 밀리지 않게
       if (t.getBoundingClientRect().width > box.clientWidth + 1) t.classList.add("fit-tight");
+      // 띄어쓰기 없는 긴 이름(가상국제고등학교부설중학교)은 낱말 단위로는 꺾이지 않아 표가 카드 밖으로 나갔다(관리 센터·학교·강사 1280, 총괄 12-25) — 옆으로 밀 수 없는 상자에서만 본문 글을 글자 사이에서도 꺾는다
+      if (t.getBoundingClientRect().width > box.clientWidth + 1 && getComputedStyle(box).overflowX === "visible") t.classList.add("fit-any");
       continue;
     } // 꺾는 표는 남는 폭이 없음(나누면 여백이 늘어 더 꺾임)
     const body = rows.filter((r) => r.parentElement?.tagName === "TBODY").slice(0, ROWS);
@@ -109,4 +111,16 @@ function fit(box: HTMLElement): void {
       c.style.paddingLeft = `calc(${base} + ${L}px)`; c.style.paddingRight = `calc(${base} + ${R}px)`;
     }
   }
+}
+
+/** 크기가 바뀌었다는 알림에 표를 다시 맞출지. 맞추면 표의 높이(때로는 상자의 폭)가 바뀌어 같은 알림이 또 오므로, 그대로 두면 '재고 → 맞추고 → 알림'이 끝없이 돌 수 있다(총괄 12-25 표 떨림).
+ *  ① 맞춘 뒤로 상자 폭이 그대로면 맞추지 않는다(글이 바뀌면 watchMore 가 따로 부른다)
+ *  ② 폭이 두 값 사이를 되풀이하면(a → b → a → b, 0.3초 안) 거기서 멈춘다 */
+const widths = new WeakMap<HTMLElement, [number, number][]>();
+export function fitAgain(box: HTMLElement): boolean {
+  const w = box.clientWidth, now = performance.now();
+  if (box.dataset.fitW === String(w)) return false;
+  const h = [...(widths.get(box) ?? []), [w, now] as [number, number]].slice(-4);
+  widths.set(box, h);
+  return !(h.length === 4 && h[0][0] === h[2][0] && h[1][0] === h[3][0] && now - h[0][1] < 300);
 }

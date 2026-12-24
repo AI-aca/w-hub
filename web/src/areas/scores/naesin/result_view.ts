@@ -87,7 +87,7 @@ export function studentTable(labels: string[], ls: TableLine[], pick: (key: stri
 /** 한 학생 회차표(원본 L2709~L2710) */
 export function personTable(cells: string[][], tones: string[]): TemplateResult {
   const head = ["회차", "학년", "점수", "점수 범위", "같은 학교·학년 평균", "성취도", "등급", "상태", "담당자", "비고"];
-  return html`<div class="tbox"><table class="t nr-tbl"><thead><tr>${head.map((h) => html`<th>${h}</th>`)}</tr></thead>
+  return html`<div class="tbox"><table class="t many nr-tbl"><thead><tr>${head.map((h) => html`<th>${h}</th>`)}</tr></thead>
     <tbody>${cells.map((r, i) => html`<tr>${r.map((c, j) => html`<td class="${j === 9 ? "l" : "c"} ${j === 2 ? tone(tones[i]) : ""}" data-wrap=${j === 9 ? "" : nothing}>${c}</td>`)}</tr>`)}</tbody></table></div>`;
 }
 
