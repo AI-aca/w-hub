@@ -122,8 +122,8 @@ test("4 · 5 · 2 · 1: 복사 칸 기본 · 빈 컷 줄 숨김 · 학년 채우
   await idle(page);
   await page.getByRole("button", { name: "+ 학생 넣기" }).first().click();
   const ad = page.getByRole("dialog", { name: "학생 넣기" });
-  await ad.getByLabel("이름 찾기").fill("가상고침");
-  await ad.getByRole("button", { name: "찾기" }).click();
+  await ad.getByLabel("이름 검색").fill("가상고침");
+  await ad.getByRole("button", { name: "검색" }).click();
   await expect(ad.locator("label.item")).toHaveCount(3);
   await ad.getByText("모두 고르기").click();
   await ad.getByRole("button", { name: "3명 넣기" }).click();

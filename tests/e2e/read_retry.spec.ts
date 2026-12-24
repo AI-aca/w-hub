@@ -132,10 +132,10 @@ test("진단 이력 읽기 실패: 그 자리 까닭 + [다시 시도]만 — �
   }
 });
 
-test("관리 대상 강사별 대응 현황: 강사 이름을 누르면 그 강사로 거른 표 · 강사 고르기 칸도 그 강사 · 같은 강사를 다시 골라도 그대로", async ({ page }) => {
+test("관리 대상 선생님별 대응 현황: 선생님 이름을 누르면 그 강사로 거른 표 · 선생님 고르기 칸도 그 선생님 · 같은 강사를 다시 골라도 그대로", async ({ page }) => {
   await open(page);
   await page.goto(`/#/${N.wsA}/class/${N.term}/care/teacher/all?f=all`);
-  const box = page.locator("main details", { hasText: "강사별 대응 현황" });
+  const box = page.locator("main details", { hasText: "선생님별 대응 현황" });
   await box.locator("summary").click();
   const names = box.locator("tbody a.lnk");
   await expect(names.first()).toBeVisible();
@@ -143,9 +143,9 @@ test("관리 대상 강사별 대응 현황: 강사 이름을 누르면 그 강�
   const name = (await names.nth(1).innerText()).trim();
   await names.nth(1).click();
   await expect(page).toHaveURL(/\/care\/teacher\/(?!all)[^/?]+\?/);
-  const pick = page.locator(".head .cond").getByLabel("강사", { exact: true });
+  const pick = page.locator(".head .cond").getByLabel("선생님", { exact: true });
   await expect(pick.locator("option:checked")).toHaveText(name);
-  await expect(page.locator("main details", { hasText: "강사별 대응 현황" }), "한 강사를 고르면 전체 현황 칸은 없음").toHaveCount(0);
+  await expect(page.locator("main details", { hasText: "선생님별 대응 현황" }), "한 강사를 고르면 전체 현황 칸은 없음").toHaveCount(0);
   const before = await page.locator("main").innerText();
   const url = page.url();
   await pick.selectOption({ label: name });
@@ -337,9 +337,9 @@ test("모의고사 [+ 학생 넣기] 창: 목록 받기 실패는 그 자리에 
   await expect(band).toHaveCount(0);
   await expect(d.getByText("넣을 학생이 없습니다"), "다시 시도로 목록을 받음(시험 자료의 학생은 모두 응시자라 빈 목록)").toBeVisible();
   // 이름 찾기도 같은 받기 — 실패하면 그 자리에 [다시 시도]
-  await d.getByLabel("이름 찾기", { exact: true }).fill("가상새학생");
+  await d.getByLabel("이름 검색", { exact: true }).fill("가상새학생");
   h.failOnce.add("mockStudents");
-  await d.getByRole("button", { name: "찾기", exact: true }).click();
+  await d.getByRole("button", { name: "검색", exact: true }).click();
   await expect(band).toContainText("불러오지 못했습니다");
   await band.getByRole("button", { name: "다시 시도" }).click();
   const pick = d.locator("label.item", { hasText: "가상새학생" }).locator("input[type=checkbox]");

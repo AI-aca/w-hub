@@ -264,10 +264,10 @@ export function setupMain(app: App): TemplateResult {
     <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-3)">
     <div style="display:flex;flex-wrap:wrap;gap:var(--sp-3)">${[[courseCard(app), 280], [termCard(app), 400], [subjectCard(app), 280]].map(([c, w]) => html`<div style=${`flex:1 1 ${w}px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr)`}>${c}</div>`)}</div>
     ${classList(app)}
-    <div class="card"><div class="ch"><h3>강사</h3><span class="chip">${m.staff.filter((s) => s.active).length}</span><div class="sp"></div>
+    <div class="card"><div class="ch"><h3>선생님</h3><span class="chip">${m.staff.filter((s) => s.active).length}</span><div class="sp"></div>
       ${app.me.user.is_owner ? html`<a class="btn sm" href=${href(app.ws, "admin", "org")}>관리에서 고치기</a>` : nothing}</div>
       <div class="cb">${m.staff.length ? m.staff.map((s) => html`<span class="chip" style="margin:0 6px 6px 0">${s.name}${s.subjects.length ? ` · ${s.subjects.join("·")}` : ""}${s.active ? "" : " (숨김)"}</span>`)
-        : html`<div class="note">강사는 원장님이 관리 › 센터·학교·강사에서 넣습니다.</div>`}</div></div>
+        : html`<div class="note">선생님은 원장님이 관리 › 센터·학교·선생님에서 넣습니다.</div>`}</div></div>
     ${letterTextsCard(app)}
     </div>
     ${S.termId ? nothing : html`<p class="note">과정과 학기를 만들면 시간표·진도 화면이 열립니다.</p>`}

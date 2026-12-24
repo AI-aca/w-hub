@@ -155,22 +155,22 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const after = () => { fuDirty.n++; app.redraw(); };
   const L = d ? sortRows(pickRows(allRows(d), p.by, p.pick)) : [];
   const s = stats(L);
-  const title = p.by === "class" ? (p.pick === "all" ? "모든 반" : className(Number(p.pick))) : (p.pick === "all" ? "모든 강사" : staffName(p.pick));
+  const title = p.by === "class" ? (p.pick === "all" ? "모든 반" : className(Number(p.pick))) : (p.pick === "all" ? "모든 선생님" : staffName(p.pick));
   const win = d?.f.wins.find((w) => w.k === d.f.k);
   const winLab = (w: Win) => (w.k ? `리포트 ${w.k}차 후 · ${mdText(w.label)}` : "지금까지");
   const ST: [St, string][] = [["open", `처리할 것 ${s.open}`], ["done", `조치 완료 ${s.done}`], ["all", `전체 ${s.n}`]];
   const body = d ? html`
     ${cf(html`<select class="sel" aria-label="묶음" @change=${(e: Event) => to({ by: (e.target as HTMLSelectElement).value as By, pick: "all" })}>
-      ${([["class", "반별"], ["teacher", "강사별"]] as [By, string][]).map(([v, l]) => html`<option value=${v} ?selected=${p.by === v}>${l}</option>`)}</select>`, "묶음")}
-    ${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label=${p.by === "class" ? "반" : "강사"} @change=${(e: Event) => to({ pick: (e.target as HTMLSelectElement).value })}>
+      ${([["class", "반별"], ["teacher", "선생님별"]] as [By, string][]).map(([v, l]) => html`<option value=${v} ?selected=${p.by === v}>${l}</option>`)}</select>`, "묶음")}
+    ${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label=${p.by === "class" ? "반" : "선생님"} @change=${(e: Event) => to({ pick: (e.target as HTMLSelectElement).value })}>
       <option value="all" ?selected=${p.pick === "all"}>전체</option>
       ${p.by === "class" ? classes().map((k) => html`<option value=${String(k.id)} ?selected=${p.pick === String(k.id)}>${k.name}</option>`)
-        : staffOf(d).map((id) => html`<option value=${id} ?selected=${p.pick === id}>${staffName(id) || "이름 없음"}</option>`)}</select>`, p.by === "class" ? "반" : "강사")}
-    ${cf(html`<select class="sel" aria-label="리포트 차수" @change=${(e: Event) => to({ k: Number((e.target as HTMLSelectElement).value) })}>
-      ${d.f.wins.map((w) => html`<option value=${String(w.k)} ?selected=${w.k === d.f.k}>${w.k ? `${w.k}차 리포트 후` : "지금까지"}</option>`)}</select>`, "리포트 차수")}
+        : staffOf(d).map((id) => html`<option value=${id} ?selected=${p.pick === id}>${staffName(id) || "이름 없음"}</option>`)}</select>`, p.by === "class" ? "반" : "선생님")}
+    ${cf(html`<select class="sel" aria-label="리포트 기간" @change=${(e: Event) => to({ k: Number((e.target as HTMLSelectElement).value) })}>
+      ${d.f.wins.map((w) => html`<option value=${String(w.k)} ?selected=${w.k === d.f.k}>${w.k ? `${w.k}차 리포트 후` : "지금까지"}</option>`)}</select>`, "리포트 기간")}
     ${cf(html`<select class="sel" aria-label="상태" @change=${(e: Event) => to({ f: (e.target as HTMLSelectElement).value as St })}>
       ${ST.map(([v, l]) => html`<option value=${v} ?selected=${p.f === v}>${l}</option>`)}</select>`, "상태")}` : undefined;
-  const cond = classCond(app, { summary: [p.by === "class" ? "반별" : "강사별", title, win ? winLab(win) : ""].filter(Boolean).join(" · "), lead: evalTabs(app, "care"), body: body && condRow(body) }); // 고르기 넷을 왼쪽에 붙임(흩어지지 않게 — 총괄 12-20)
+  const cond = classCond(app, { summary: [p.by === "class" ? "반별" : "선생님별", title, win ? winLab(win) : ""].filter(Boolean).join(" · "), lead: evalTabs(app, "care"), body: body && condRow(body) }); // 고르기 넷을 왼쪽에 붙임(흩어지지 않게 — 총괄 12-20)
   const hd = head({ cond, title: "평가", actions: d ? html`<button class="btn" ?disabled=${!s.open} @click=${() => copy(summaryText(L, title, d.a.today))}>요약 복사</button>` : undefined });
   if (C.err) return html`${hd}<div class="content">${failHere(C.err, () => { C.key = ""; C.err = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
@@ -224,8 +224,8 @@ function overall(app: App, d: { f: FResp; a: AResp }, p: { f: St; k: number | nu
   const all = allRows(d), al = d.a.alerts;
   const subs = subjects().filter((x) => al.some((a) => a.subject_id === x.id) || d.a.assign.some((y) => y.subject_id === x.id));
   return html`<div class="two" style="margin-bottom:var(--sp-3)">
-    <details class="card"><summary class="ch"><b>강사별 대응 현황</b></summary>
-      <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>강사</th><th class="num">처리할 것</th><th class="num">기한 경과</th><th class="num">조치 완료</th><th class="num">기한 내 대응률</th></tr></thead>
+    <details class="card"><summary class="ch"><b>선생님별 대응 현황</b></summary>
+      <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>선생님</th><th class="num">처리할 것</th><th class="num">기한 경과</th><th class="num">조치 완료</th><th class="num">기한 내 대응률</th></tr></thead>
       <tbody>${staffOf(d).map((id) => { const t = stats(pickRows(all, "teacher", id)); return html`<tr class=${t.over ? "warnrow" : ""}>
         <td class="l"><a class="lnk" href=${careHref(app, "teacher", id, p.f, p.k)}>${staffName(id) || "이름 없음"}</a></td><td class="num">${t.open}</td>
         <td class="num" style=${t.over ? "color:var(--bad);font-weight:800" : ""}>${t.over}</td><td class="num">${t.done}</td><td class="num">${t.rate == null ? "-" : `${t.rate.toFixed(0)}%`}</td></tr>`; })}</tbody></table></div></details>

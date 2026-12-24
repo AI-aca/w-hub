@@ -64,7 +64,7 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
   return html`<p class="note" style="margin:8px 0">${kind === "help" ? "학생에게 안 보임 · " : ""}제한 글자 수의 60% 이상이면 받을 수 있음</p>
     <div class="ps-row">
       ${canEdit ? html`<button class="btn sm" ?disabled=${!!job || !!E.busy || !!off || undecided} @click=${() => startAi(app, kind, it)}>${kind === "help" ? "AI 도움받기" : "체크리스트 확인"}</button>` : nothing}
-      ${admin && r ? html`<button class="btn sm" ?disabled=${!!job || !canEdit || ONE.busy} @click=${() => reset(app, kind, it, what)}>초기화</button>` : nothing}
+      ${admin && r ? html`<button class="btn sm" ?disabled=${!!job || !canEdit || ONE.busy} @click=${() => reset(app, kind, it, what)}>결과 삭제</button>` : nothing}
       ${changed(it.key) ? html`<span class="note">저장하지 않은 고친 글로 받습니다.</span>` : nothing}
     </div>
     ${aiWhy(app, off, "AI 키가 아직 없어 쓸 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}
@@ -75,7 +75,7 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
 /** 한 번에 하는 삭제(AI 결과 초기화·첨삭 삭제): 응답·다시 읽기 동안 다시 누르지 못하게(?disabled=${ONE.busy}) */
 const ONE = busyFlag();
 async function reset(app: App, kind: AiKind, it: Item, what: string): Promise<void> {
-  if (ONE.busy || !(await ask(`${what} 초기화`, `이 문항의 ${what} 결과를 모두 삭제할까요?`, "삭제"))) return;
+  if (ONE.busy || !(await ask(`${what} 결과 삭제`, `이 문항의 ${what} 결과를 모두 삭제할까요?`, "삭제"))) return;
   // 지우기 직전에 다시 받아, 그사이 새 결과가 나왔으면 지우지 않고 보인다(모두 지우는 일이라 못 본 결과도 지워졌음 — 저장 걷기 12-24)
   const newest = () => E.data?.ai.find((x) => x.kind === kind && x.school_name === it.school && x.question_label === it.label)?.id;
   try { await ONE.run(() => app.redraw(), async () => {
@@ -104,7 +104,7 @@ function annotPane(app: App, it: Item, canEdit: boolean): TemplateResult {
         : html`<span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>`}
       ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
       <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div>
-      ${canEdit ? html`<div><button class="btn sm" @click=${() => edit(app, it, x.a)}>수정</button> <button class="btn sm" ?disabled=${ONE.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}
+      ${canEdit ? html`<div><button class="btn sm" @click=${() => edit(app, it, x.a)}>고치기</button> <button class="btn sm" ?disabled=${ONE.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}
     </li>`)}</ol>` : html`<div class="empty">이 문항에는 아직 첨삭이 없습니다.</div>`}`;
 }
 
@@ -128,7 +128,7 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
     <label class="note" for="ps-annot-memo">메모(2,000자까지)</label>
     <textarea ${grow()} id="ps-annot-memo" class="ps-ta" maxlength="2000" .value=${memo} @input=${(e: Event) => { memo = (e.target as HTMLTextAreaElement).value; }}></textarea>
     ${err ? html`<div class="callout al-in" role="alert" style="margin-top:8px">${err}
-      ${stale ? html`<div style="margin-top:6px"><button class="btn sm" @click=${async () => { close(); E.sel = null; await load(app, E.tid); }}>새로 불러오기</button></div>` : nothing}</div>` : nothing}</div>
+      ${stale ? html`<div style="margin-top:6px"><button class="btn sm" @click=${async () => { close(); E.sel = null; await load(app, E.tid); }}>다시 불러오기</button></div>` : nothing}</div>` : nothing}</div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${sv.busy || stale} @click=${async () => {
       sv.busy = true; err = ""; redraw();
       try {

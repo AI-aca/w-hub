@@ -42,7 +42,7 @@ async function owner(page: Page, path: string): Promise<void> {
   await page.goto(`/#/weiz/class/${S.term}/${path}`);
 }
 
-test("준비: 가상 과정·반·강사·학생·시간표를 서버 기능으로 넣기", async ({ request }) => {
+test("준비: 가상 과정·반·선생님·학생·시간표를 서버 기능으로 넣기", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr");
   await call(request, "userSave", { email: "t4a1@test.kr", name: "가상강사일", status: "approved", memberships: [{ workspace_id: "weiz", area: "class", role: "editor" }, { workspace_id: "weiz", area: "scores_weekly", role: "editor" }] });
   await call(request, "staffSave", { name: "가상강사일", email: "t4a1@test.kr" });
@@ -105,7 +105,7 @@ test("시간표: 반 칸은 칸 저장(학기 전체를 다시 받지 않음 —
   await page.getByRole("tab", { name: "날짜별 회차" }).click();
   await page.locator("table.tt tbody tr").first().locator("td").nth(3).click();
   const n1 = got.length;
-  await dlg(page).getByLabel("강사").selectOption({ label: "가상강사이" });
+  await dlg(page).getByLabel("선생님").selectOption({ label: "가상강사이" });
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(dlg(page)).toHaveCount(0);
   await expect(page.locator("table.tt tbody tr").first().locator("td").nth(3)).toContainText("가상강사이");
@@ -286,7 +286,7 @@ test("설정: 768·390·360px 에서 반 목록 이름이 두 줄로 꺾이지 �
   }
 });
 
-test("담당 강사: 맡지 않은 반의 진도 칸은 처음부터 잠기고 담당 선생님 이름이 보임 · 그사이 남의 칸이 되면 서버 거절(403 not_mine)을 쉬운 말로", async ({ page, request }) => {
+test("담당 선생님: 맡지 않은 반의 진도 칸은 처음부터 잠기고 담당 선생님 이름이 보임 · 그사이 남의 칸이 되면 서버 거절(403 not_mine)을 쉬운 말로", async ({ page, request }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "t4a1@test.kr", "가상강사일");

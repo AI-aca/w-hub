@@ -45,7 +45,7 @@ export function foSciCols(app: App): Col<Row>[] {
     { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: (r) => one(targetCell(r)) },
     pass("result_1st"), pass("result_final"),
-    { key: "tn", label: "담당 강사", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">-</span>`) },
+    { key: "tn", label: "담당 선생님", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">-</span>`) },
     ...(ed ? [
       { key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
         : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>복사</button>`) },
@@ -59,8 +59,8 @@ export function foSciCols(app: App): Col<Row>[] {
 /** 지원학교를 바꿀 때 확인(자소서 상태를 다시 계산 — 최종 제출이 풀림). 바꾸지 않으면 묻지 않음 */
 async function askTarget(from: string, to: string): Promise<boolean> {
   if (from === to) return true;
-  if (!from) return ask("지원학교 정하기", `지원학교를 '${to}'(으)로 정합니다. 자소서 상태를 ${to} 문항 기준으로 다시 계산합니다. '지원학교 미정'으로 쓴 글은 지워지지 않고 남아 있습니다(새 문항으로 옮겨 쓰세요).`, "정하기");
-  return ask("지원학교 바꾸기", `지원학교를 '${from}'에서 '${to || "미정"}'(으)로 바꿉니다. 자소서 상태를 새 학교 글 기준으로 다시 계산하고, 최종 제출했으면 최종 제출이 풀립니다. 이미 쓴 글은 지워지지 않습니다.${to ? "" : " 미정인 동안에는 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문을 할 수 없습니다."}`, "바꾸기");
+  if (!from) return ask("지원학교 정하기", `지원학교를 '${to}'(으)로 정합니다. 자소서 상태를 ${to} 문항 기준으로 다시 계산합니다. '지원학교 미정'으로 쓴 글은 삭제되지 않고 남아 있습니다(새 문항으로 옮겨 쓰세요).`, "정하기");
+  return ask("지원학교 바꾸기", `지원학교를 '${from}'에서 '${to || "미정"}'(으)로 바꿉니다. 자소서 상태를 새 학교 글 기준으로 다시 계산하고, 최종 제출했으면 최종 제출이 풀립니다. 이미 쓴 글은 삭제되지 않습니다.${to ? "" : " 미정인 동안에는 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문을 할 수 없습니다."}`, "바꾸기");
 }
 
 /** [입시 정보] 창(작업공간 B) */
@@ -84,7 +84,7 @@ export function foEditDialog(app: App, r: Row): void {
     ${sel("지원학교", f.target, [["", "미정(아직 정하지 않음)"], ...schools.map((s): [string, string] => [s, s])], (x) => { f.target = x; redraw(); })}
     ${f.target !== was ? html`<div class="callout al-in" role="status">지원학교를 바꾸면 저장할 때 자소서 상태를 새 학교 기준으로 다시 계산합니다(최종 제출이 풀릴 수 있음).</div>` : nothing}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px">
-      <label class="fld"><span>담당 강사</span><input aria-label="담당 강사" maxlength="40" .value=${f.teacher} @input=${(e: Event) => { f.teacher = (e.target as HTMLInputElement).value; }}></label>
+      <label class="fld"><span>담당 선생님</span><input aria-label="담당 선생님" maxlength="40" .value=${f.teacher} @input=${(e: Event) => { f.teacher = (e.target as HTMLInputElement).value; }}></label>
       ${sel("학급", f.cls, [["", "미정"], ...CLASSES.map((c): [string, string] => [c, c])], (x) => { f.cls = x; })}</div>
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.ref} @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>
       참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>

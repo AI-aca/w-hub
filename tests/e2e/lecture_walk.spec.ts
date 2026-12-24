@@ -1,6 +1,6 @@
 // 실전특강을 새 과정 하나부터 선생님이 하는 일 순서로 화면에서 끝까지(PC 1707) — 걸음마다 누른 수 · 새로 고쳐도 값이 남는지 · 손 계산 대조.
 //   ① 만들기 ~ 시간표: 과정 · 학기 → 과목 · 반 → 학생 넣기 · 반편성(학년 · 지난 반 · 담임, 승급/유급 후보, 담임 돌려 맡기) → 요일 틀
-//      → 학기 모의고사 잇기 → 주차 일괄 생성(3주) → 날짜별 회차(모의고사 · 해설 칸, 휴강) → 요일 틀 아래(교시 구성 · 담당 강사 · 정상주/모의고사주 · 운영 원칙)
+//      → 학기 모의고사 잇기 → 주차 한꺼번에 만들기(3주) → 날짜별 회차(모의고사 · 해설 칸, 휴강) → 요일 틀 아래(교시 구성 · 담당 강사 · 정상주/모의고사주 · 운영 원칙)
 //      → 수업 현황 요약(학기 계획 · 작년과 달라지는 점) · 달력 특별 일정.
 //   누른 수 = 단추·링크·탭·고르기 한 번(글자 넣기는 따로). 새로 고침 확인은 page.reload() 뒤 화면 값.
 // 준비(다른 메뉴에서 하는 일)만 서버 기능으로: 강사 둘(관리 메뉴) · 학생 명부 여섯(학생 메뉴) · 모의고사 한 회(모의고사 메뉴).
@@ -68,7 +68,7 @@ test.beforeAll(() => { resetDb(); mkdirSync(OUT, { recursive: true }); });
 
 const STALL: string[] = []; // 걷다 만난 막힘(보고용)
 test.afterAll(() => { if (STALL.length) writeFileSync(`${OUT}/stall.txt`, STALL.join("\n"), "utf8"); });
-test("준비(다른 메뉴의 일): 실전특강 영역 · 강사 둘 · 학생 명부 여섯 · 모의고사 한 회", async ({ request }) => {
+test("준비(다른 메뉴의 일): 실전특강 영역 · 선생님 둘 · 학생 명부 여섯 · 모의고사 한 회", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly', 'scores_mock')`);
   S.owner = await token(request, "owner@test.kr", "원장");
   S.cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === "weiz" && c.name === C1)!.id;
@@ -110,11 +110,11 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await shot(page, "02_설정_과목반", true);
   done("2. 과목 둘 · 반 둘", "남음");
 
-  // 3. 학생 넣기: [학생·반편성] → [+ 학생 추가] → 찾기 → 여섯 고르기 → [넣기]
+  // 3. 학생 넣기: [학생·반편성] → [+ 학생 넣기] → 찾기 → 여섯 고르기 → [넣기]
   await press(side(page, "학생·반편성"));
-  await press(page.getByRole("button", { name: "+ 학생 추가" }));
-  await type(dlg(page).getByLabel("학생 찾기"), "가상특강");
-  await press(dlg(page).getByRole("button", { name: "찾기" }));
+  await press(page.getByRole("button", { name: "+ 학생 넣기" }));
+  await type(dlg(page).getByLabel("학생 검색"), "가상특강");
+  await press(dlg(page).getByRole("button", { name: "검색" }));
   await expect(dlg(page).locator("label.item")).toHaveCount(6, LOAD);
   for (const c of await dlg(page).locator("label.item input").all()) { clicks++; await c.check(); }
   await shot(page, "03_학생추가_창");
@@ -157,8 +157,8 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await press(page.getByRole("tab", { name: "학생별 담임" }));
   await press(page.getByRole("button", { name: "담임 돌려 맡기" }));
   for (const t of [T1, T2]) { const c = dlg(page).getByLabel(`${t} 맡기`); if (!(await c.isChecked())) { clicks++; await c.check(); } }
-  await press(dlg(page).getByRole("button", { name: "미리보기" }));
-  const pv = dlg(page).getByRole("table", { name: "돌려 맡기 미리보기" });
+  await press(dlg(page).getByRole("button", { name: "미리 보기" }));
+  const pv = dlg(page).getByRole("table", { name: "돌려 맡기 미리 보기" });
   await expect(pv.locator("tbody tr")).toHaveCount(6);
   const preview = await pv.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent?.trim()).join(" | ")));
   writeFileSync(`${OUT}/homeroom_preview.json`, JSON.stringify(preview, null, 1));
@@ -187,7 +187,7 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   const cell = async (when: string, cls: string, sub: string, tch: string) => {
     await press(page.getByRole("button", { name: `토 ${when} ${cls} 칸 고치기` }));
     await pick(dlg(page).getByLabel("과목"), { label: sub });
-    await pick(dlg(page).getByLabel("강사"), { label: `${tch} (수학·과학)` }); // 강사 이름 뒤에 맡는 과목
+    await pick(dlg(page).getByLabel("선생님"), { label: `${tch} (수학·과학)` }); // 선생님 이름 뒤에 맡는 과목
     await press(dlg(page).getByRole("button", { name: "저장" }));
     await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   };
@@ -209,23 +209,23 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await expect(page.getByRole("table", { name: "학기 모의고사 표" })).toContainText("1회", LOAD);
   done("7. 학기 모의고사 잇기", "-");
 
-  // 8. 주차 일괄 생성: [시간표] → [주차 일괄 생성] 한 번, 몇 주 = 3(1주차 11-07 · 2주차 11-14 · 3주차 11-21) → 날짜별 회차
+  // 8. 주차 한꺼번에 만들기: [시간표] → [주차 한꺼번에 만들기] 한 번, 몇 주 = 3(1주차 11-07 · 2주차 11-14 · 3주차 11-21) → 날짜별 회차
   await press(side(page, "시간표"));
-  await press(page.getByRole("button", { name: "주차 일괄 생성" }));
+  await press(page.getByRole("button", { name: "주차 한꺼번에 만들기" }));
   await type(dlg(page).getByLabel("토요일 날짜"), "2026-11-07");
   await type(dlg(page).getByLabel("몇 주"), "3");
   await expect(dlg(page).getByTestId("batch-plan")).toContainText("3주 만듦: 1주차 ~ 3주차");
-  await press(dlg(page).getByRole("button", { name: "복사 생성하기" }));
+  await press(dlg(page).getByRole("button", { name: "복사해 만들기" }));
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   const rows = page.locator("table.tt tbody tr");
   await expect(rows.filter({ hasText: "11-21" })).toHaveCount(2, LOAD);
   await expect(rows).toHaveCount(6);
-  done("8. 주차 일괄 생성 3주", "-", "창 한 번에 세 주(몇 주 = 3)");
+  done("8. 주차 한꺼번에 만들기 3주", "-", "창 한 번에 세 주(몇 주 = 3)");
 
-  // 9. 날짜별 회차: 모의고사 칸(11-14 마지막 회차 = 1회) · 해설 칸(그 뒤 첫 수업 = 1회 해설) · 휴강 추가
+  // 9. 날짜별 회차: 모의고사 칸(11-14 마지막 회차 = 1회) · 해설 칸(그 뒤 첫 수업 = 1회차 해설) · 휴강 추가
   const rowOf = (date: string, time: string) => rows.filter({ hasText: date }).filter({ hasText: time });
   await expect(rowOf("11-14", "13:00~15:00")).toContainText("1회", LOAD);
-  await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회 해설");
+  await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회차 해설");
   await press(page.getByRole("button", { name: "+ 휴강 추가" }));
   await type(dlg(page).getByLabel("날짜"), "2026-11-28");
   await type(dlg(page).getByLabel("휴강 사유"), "가상 휴강");
@@ -253,7 +253,7 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await page.reload();
   await expect(page.getByTestId("text-tt_rules").getByLabel("운영 원칙", { exact: true })).toHaveValue("가상 운영 원칙: 결석은 다음 주에 보충", LOAD);
   await shot(page, "08_요일틀_아래", true);
-  done("10. 요일 틀 아래 요약 · 운영 원칙", "남음(운영 원칙)", "담당 강사 회차 · 정상주/모의고사주 = 손 계산");
+  done("10. 요일 틀 아래 요약 · 운영 원칙", "남음(운영 원칙)", "담당 선생님 회차 · 정상주/모의고사주 = 손 계산");
 
   // 11. 수업 현황(PR 343): 요약의 학기 계획 · 작년과 달라지는 점(저장) · 달력 특별 일정 추가
   await press(side(page, "수업 현황"));
@@ -303,14 +303,14 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible(LOAD);
   done("② 시작: [실전특강](고른 과정 · 학기 그대로)");
 
-  // 12. 진도: [진도·계획] → 진도(수학) — 주차 일괄 생성이 만든 1~3주차 줄 · 반 칸에 진도 글 → 분야 과학으로 바꿔 한 칸
+  // 12. 진도: [진도·계획] → 진도(수학) — 주차 한꺼번에 만들기가 만든 1~3주차 줄 · 반 칸에 진도 글 → 분야 과학으로 바꿔 한 칸
   await press(side(page, "진도·계획"));
   for (const w of ["1주차", "2주차", "3주차"]) await expect(page.getByLabel(`${w} ${CLS[0]}`)).toBeVisible(LOAD);
   await type(page.getByLabel(`1주차 ${CLS[0]}`), "가상 대수 1단원 다항식");
   await typeTab(page.getByLabel(`1주차 ${CLS[1]}`), "가상 대수 1단원 다항식(B)");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await pick(page.getByLabel("분야", { exact: true }), "science");
-  // PR 351(총괄 결정 12-22): 주차 일괄 생성이 과학 진도 주차도 같은 이름으로 만든다(전에는 빈 표 → 손으로 [+ 주차 추가])
+  // PR 351(총괄 결정 12-22): 주차 한꺼번에 만들기가 과학 진도 주차도 같은 이름으로 만든다(전에는 빈 표 → 손으로 [+ 주차 추가])
   for (const w of ["1주차", "2주차", "3주차"]) await expect(page.getByLabel(`${w} ${CLS[0]}`)).toBeVisible(LOAD);
   await expect(page.getByText("주차가 없습니다.")).toHaveCount(0);
   await shot(page, "12a_진도_과학_주차");
@@ -322,7 +322,7 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   await expect(page.getByLabel(`1주차 ${CLS[0]}`)).toHaveValue("가상 대수 1단원 다항식", LOAD);
   await expect(page.getByLabel(`1주차 ${CLS[1]}`)).toHaveValue("가상 대수 1단원 다항식(B)");
   await shot(page, "12_진도_수학");
-  done("12. 진도(수학 두 칸 · 과학 한 칸)", "남음(세 칸)", "수학 · 과학 1~3주차 줄 모두 주차 일괄 생성이 만들어 둠(PR 351)");
+  done("12. 진도(수학 두 칸 · 과학 한 칸)", "남음(세 칸)", "수학 · 과학 1~3주차 줄 모두 주차 한꺼번에 만들기가 만들어 둠(PR 351)");
 
   // 13. 수업 계획서: 보기 탭 [수업 계획서] → 대수 카드 글 칸 넷 → '작성 완료' 칩
   await press(page.getByRole("tab", { name: "수업 계획서" }));
@@ -361,13 +361,13 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   await expect.poll(async () => (await printed()).length, LOAD).toBe(1);
   const p1 = (await printed())[0];
   expect([p1.pages, p1.text.includes(`${STU[0][0]} 학생 학부모님께`), p1.text.includes("가상 안내: 주차장 없음"), p1.text.includes("설정에서 넣기")]).toEqual([1, true, true, false]);
-  // 반을 A반으로 → 학생마다 인쇄(3명 → 3장)
+  // 반을 A반으로 → 반 전체 인쇄(3명 → 3장)
   await pick(page.locator(".head .cond").getByLabel("반", { exact: true }), { label: CLS[0] });
-  await press(page.getByRole("button", { name: /^학생마다 인쇄/ }));
+  await press(page.getByRole("button", { name: /^반 전체 인쇄/ }));
   await expect.poll(async () => (await printed()).length, LOAD).toBe(2);
   const p2 = (await printed())[1];
   expect([p2.pages, ...STU.filter(([, k]) => k === 0).map(([n]) => p2.text.includes(`${n} 학생 학부모님께`)), p2.text.includes(STU[3][0])]).toEqual([3, true, true, true, false]);
-  done("14. 학부모 안내장(손글 셋 · 받는 분 · 한 장 인쇄 · 학생마다 인쇄)", "남음(손글 셋)", `인쇄 종이 수 = 1장 · A반 3명 3장. 설정 머리 저장 표시: ${st14}`);
+  done("14. 학부모 안내장(손글 셋 · 받는 분 · 한 장 인쇄 · 반 전체 인쇄)", "남음(손글 셋)", `인쇄 종이 수 = 1장 · A반 3명 3장. 설정 머리 저장 표시: ${st14}`);
 
   // 15. 발송 기록: 보기 [발송 기록] → 한 학생 보낸 날 · 메모 → 새로 고침
   await pick(page.locator(".head .cond select[aria-label=\"보기\"]"), "sends");
@@ -477,7 +477,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   await press(page.getByRole("button", { name: new RegExp(`2026-11-18.*19:00 ${CLS[0]} 칸 고치기`) }));
   await pick(dlg(page).getByLabel("과목"), { label: "대수" });
-  await pick(dlg(page).getByLabel("강사"), { label: `${T1} (수학·과학)` });
+  await pick(dlg(page).getByLabel("선생님"), { label: `${T1} (수학·과학)` });
   await press(dlg(page).getByRole("button", { name: "저장" }));
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   done("16. 한 주 두 회차: 2주차 수요일 회차 추가 · A반 칸 대수");
@@ -601,13 +601,13 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await shot(page, "21_관리대상", true);
   writeFileSync(`${OUT}/care_text.txt`, await page.locator(".content").innerText());
   done("21. 관리 대상 보기");
-  // 22. 리포트 기간: 모의고사가 3회 미만이면 기간이 저절로 안 생김 → [실전특강 설정 › 평가·경보 기준] 리포트 기간 [고치기] → [기간 더하기] → 1회 고르기 → 저장
+  // 22. 리포트 기간: 모의고사가 3회 미만이면 기간이 저절로 안 생김 → [실전특강 설정 › 평가·경보 기준] 리포트 기간 [고치기] → [기간 추가] → 1회 고르기 → 저장
   await press(page.getByRole("link", { name: "실전특강 설정", exact: true }));
   await press(tab(page, "평가·경보 기준"));
   const rp = page.locator('[data-card="report-periods"]');
   await expect(rp).toBeVisible(LOAD);
   await press(rp.getByRole("button", { name: "고치기", exact: true }));
-  await press(rp.getByRole("button", { name: "기간 더하기", exact: true }));
+  await press(rp.getByRole("button", { name: "기간 추가", exact: true }));
   await press(rp.getByRole("checkbox", { name: /^1차 1회/ }));
   await press(rp.getByRole("button", { name: "리포트 기간 저장", exact: true }));
   if (await okIfAsked(page, "리포트 기간 바꾸기", "바꾸기")) clicks++; // 기록이 있는 학기면 묻는다(12-23)
@@ -646,7 +646,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   }
   await pick(stu, { label: "가상특강삼" });
   await type(inc.getByLabel("내용", { exact: true }), "가상: 2주차 두 회차 모두 결석 — 보충 안내");
-  await press(inc.getByRole("button", { name: "보고 등록" }));
+  await press(inc.getByRole("button", { name: "보고 쓰기" }));
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   await expect(page.locator(".content table")).toContainText("2주차 두 회차 모두 결석", LOAD);
   await page.reload();
@@ -658,7 +658,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   const rqd = page.getByRole("dialog", { name: "요청·건의 쓰기" });
   await type(rqd.getByLabel("제목", { exact: true }), "가상 요청: 교실 프린터 토너");
   await type(rqd.getByLabel("내용", { exact: true }), "가상: 토너가 떨어졌습니다");
-  await press(rqd.getByRole("button", { name: "건의 등록" }));
+  await press(rqd.getByRole("button", { name: "요청 쓰기" }));
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   await press(page.getByRole("link", { name: "가상 요청: 교실 프린터 토너" }));
   await pick(dlg(page).getByRole("combobox", { name: "상태", exact: true }), "done");

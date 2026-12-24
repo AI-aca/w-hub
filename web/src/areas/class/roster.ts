@@ -145,9 +145,9 @@ function addDialog(app: App): void {
     } catch (e) { toast(errMsg(e), "bad"); }
     st.finding = false; redraw();
   };
-  const d = openDialog("학생 추가", (close, redraw) => html`<div class="db">
-    <div class="bar"><input class="sel" type="search" placeholder="이름·학교" aria-label="학생 찾기" .value=${st.q} @input=${(e: Event) => { st.q = (e.target as HTMLInputElement).value; }}
-      @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void search(redraw); }}><button class="btn" ?disabled=${st.finding} @click=${() => search(redraw)}>찾기</button></div>
+  const d = openDialog("학생 넣기", (close, redraw) => html`<div class="db">
+    <div class="bar"><input class="sel" type="search" placeholder="이름·학교" aria-label="학생 검색" .value=${st.q} @input=${(e: Event) => { st.q = (e.target as HTMLInputElement).value; }}
+      @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void search(redraw); }}><button class="btn" ?disabled=${st.finding} @click=${() => search(redraw)}>검색</button></div>
     <label class="fld"><span>이름 붙여넣기 — 한 줄에 한 명(엑셀 이름 열 그대로 · 같은 이름은 '이름 (2)')</span>
       <textarea ${grow()} rows="3" style="width:100%" aria-label="이름 붙여넣기" .value=${live(st.paste)} @input=${(e: Event) => { st.paste = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea></label>
     <div class="bar"><button class="btn" ?disabled=${!st.paste.trim() || st.finding} @click=${() => findPasted(redraw)}>${st.finding ? `찾는 중 ${st.done} / ${st.total}` : "명부에서 찾아 고르기"}</button>
@@ -157,7 +157,7 @@ function addDialog(app: App): void {
     <div style="max-height:320px;overflow:auto">${st.rows.length ? st.rows.map((r) => html`<label class="item"><input type="checkbox" .checked=${st.pick.has(r.id)}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.pick.add(r.id); else st.pick.delete(r.id); redraw(); }}>
       ${r.name}${r.name_no ? ` (${r.name_no})` : ""}${st.dupIds.has(r.id) ? html` <span class="chip warn">같은 이름</span>` : nothing}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 ${can(app, "students", "editor") ? html`<a href=${href(app.ws, "students", "new", "many")}>학생 여러 명 등록</a>(엑셀 붙여넣기)에서` : "학생 메뉴에서"} 먼저 등록하세요.</div>`}</div>
-  </div><div class="df"><span class="note">${st.pick.size}명 선택</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
+  </div><div class="df"><span class="note">${st.pick.size}명 고름</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${!st.pick.size || st.busy || st.finding} @click=${async () => {
       st.busy = true; redraw();
       try {
@@ -205,17 +205,17 @@ export function rosterMain(app: App): TemplateResult {
   const set = (q: Partial<typeof V>) => { Object.assign(V, q); app.redraw(); };
   const cond = classCond(app, {
     lead: rosterViews(app, "now"),
-    summary: [V.cls === "all" ? "모든 반" : V.cls === "none" ? "미배정" : className(Number(V.cls)), V.center ? cn(V.center) : "", V.q ? `'${V.q}' 찾기` : "", V.showLeft ? "그만둔 학생 포함" : ""].filter(Boolean).join(" · "),
+    summary: [V.cls === "all" ? "모든 반" : V.cls === "none" ? "미배정" : className(Number(V.cls)), V.center ? cn(V.center) : "", V.q ? `'${V.q}' 검색` : "", V.showLeft ? "그만둔 학생 포함" : ""].filter(Boolean).join(" · "),
     body: html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => set({ cls: (e.target as HTMLSelectElement).value })}>
       <option value="all" ?selected=${V.cls === "all"}>전체</option>${cls0.map((c) => html`<option value=${String(c.id)} ?selected=${V.cls === String(c.id)}>${c.name}</option>`)}
       <option value="none" ?selected=${V.cls === "none"}>미배정</option></select>`, "반")}
       ${cens.length > 1 ? cf(html`<select class="sel" aria-label="센터" @change=${(e: Event) => set({ center: Number((e.target as HTMLSelectElement).value) })}>
       <option value="0" ?selected=${!V.center}>전체</option>${cens.map((id) => html`<option value=${String(id)} ?selected=${V.center === id}>${cn(id) || "센터 없음"}</option>`)}</select>`, "센터") : nothing}
-      ${cf(html`<input class="sel" style="width:200px" type="search" placeholder="이름·학교" aria-label="명단에서 찾기" .value=${live(V.q)} @input=${(e: Event) => set({ q: (e.target as HTMLInputElement).value })}>`, "찾기")}
+      ${cf(html`<input class="sel" style="width:200px" type="search" placeholder="이름·학교" aria-label="명단에서 검색" .value=${live(V.q)} @input=${(e: Event) => set({ q: (e.target as HTMLInputElement).value })}>`, "검색")}
       ${cf(html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${V.showLeft} @change=${(e: Event) => set({ showLeft: (e.target as HTMLInputElement).checked })}>그만둔 학생도 보기</label>`)}`,
   });
   const hd = (chips?: TemplateResult) => head({ cond, title: "학생·반편성", chips, tabs, tab: "roster", save: saveView(app, "roster", ed),
-    primary: ed ? html`<button class="btn pri" @click=${() => addDialog(app)}>+ 학생 추가</button>` : undefined,
+    primary: ed ? html`<button class="btn pri" @click=${() => addDialog(app)}>+ 학생 넣기</button>` : undefined,
     actions: classLogButton(app, "roster", () => loadRoster(app, S.courseId)) });
   // 명단을 못 받았으면 알림만 두고 '불러오는 중…'에 남지 않고 그 자리에 까닭 + [다시 시도](#161)
   if (!S.roster) return S.rosterErr ? html`${hd()}<div class="content">${failHere(S.rosterErr, () => { S.rosterErr = ""; S.rosterCourse = 0; app.redraw(); })}</div>` : html`${hd()}<div class="loading">불러오는 중…</div>`;
@@ -259,7 +259,7 @@ export function rosterMain(app: App): TemplateResult {
       head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th>${[0, 1, 2, 3, 4].map(() => html`<th style="border-bottom:0"></th>`)}<th colspan="4">반편성 시험 점수</th>${[0, 1, 2, ...(ed ? [3, 4] : [])].map(() => html`<th style="border-bottom:0"></th>`)}</tr>
         <tr>${th("name", "학생")}${th("center", "센터")}<th>학교</th>${th("grade", "학년")}${th("class", "반")}${th("prev", "지난 반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합")}${th("home", "담임")}<th style="min-width:112px">메모</th><th class="c">상태</th>${ed ? html`<th class="c">반 · 휴회</th><th class="c">그만둠</th>` : nothing}</tr>`,
       body,
-    }) : html`<div class="card"><div class="empty">${act.length ? "조건에 맞는 학생이 없습니다. 조건 줄의 반 · 센터 · 찾기를 바꿔 보세요." : S.roster.length ? "수강 중인 학생이 없습니다. 그만둔 학생은 조건 줄의 ‘그만둔 학생도 보기’로 봅니다." : `수강생이 없습니다. ${ed ? "‘+ 학생 추가’로 학생 명부에서 고르세요." : ""}`}</div></div>`}
+    }) : html`<div class="card"><div class="empty">${act.length ? "조건에 맞는 학생이 없습니다. 조건 줄의 반 · 센터 · 검색을 바꿔 보세요." : S.roster.length ? "수강 중인 학생이 없습니다. 그만둔 학생은 조건 줄의 ‘그만둔 학생도 보기’로 봅니다." : `수강생이 없습니다. ${ed ? "‘+ 학생 넣기’로 학생 명부에서 고르세요." : ""}`}</div></div>`}
     <div class="note" style="margin-top:8px">${ed ? "대수 · 기하 · 조합은 반편성 시험 점수입니다(합은 자동 계산). 위 반 칸의 ↑ 승급 · ↓ 유급은 반편성 합 기준 후보입니다(맨 위 반은 유급만 · 맨 아래 반은 승급만 · 가운데 반은 2명씩). 학년은 학생 명부의 입학 연도로 셉니다. Enter·화살표로 칸을 옮깁니다. 머리글을 누르면 정렬되고, 이름을 누르면 학생 요약이 옆에 열립니다." : "보기 전용입니다. 머리글을 누르면 정렬됩니다."}</div>
   </div>`;
 }

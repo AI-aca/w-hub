@@ -26,7 +26,7 @@ export function rowBase<R extends { id: number; ver: number }, F extends object>
     },
     /** 창 맨 위 상자(text = 지금 값을 사람이 읽는 글로) */
     box: (text: (r: R) => string): TemplateResult | typeof nothing => wait ? html`<div class="callout al-in" role="alert" data-testid="tt-clash"><b>${msg}</b> 다른 분이 바꾼 내용을 받는 중입니다…</div>`
-      : clash ? html`<div class="callout al-in" role="alert" data-testid="tt-clash"><b>${msg}</b> 새로 불러왔습니다 — 지금 값: ${text(clash)}. 내가 고친 칸은 쓴 값 그대로, 손대지 않은 칸은 지금 값으로 바꿨습니다. 확인한 뒤 [저장]을 다시 누르세요.</div>` : nothing,
+      : clash ? html`<div class="callout al-in" role="alert" data-testid="tt-clash"><b>${msg}</b> 다시 불러왔습니다 — 지금 값: ${text(clash)}. 내가 고친 칸은 쓴 값 그대로, 손대지 않은 칸은 지금 값으로 바꿨습니다. 확인한 뒤 [저장]을 다시 누르세요.</div>` : nothing,
     row: () => row,
     /** after() 뒤: 창에 쓴 값이 모두 지금 값과 같은가(답이 끊겼지만 내 저장은 들어간 경우 등) */
     same: (): boolean => !!clash && Object.entries(f).every(([k, v]) => String(v).trim() === String((seen as Record<string, unknown>)[k]).trim()),

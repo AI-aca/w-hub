@@ -42,7 +42,7 @@ export function mockScoreMain(app: App): TemplateResult {
   const body = M.err ? failHere(M.err, () => { M.term = 0; app.redraw(); })
     : !M.rounds || M.term !== S.termId ? html`<div class="loading">불러오는 중…</div>`
     : html`${ed ? nothing : html`<div class="callout" role="note" data-testid="need-mock" style="margin-bottom:var(--sp-3)">모의고사 입력 권한이 필요합니다 — 관리에 요청</div>`}
-      ${M.rounds.length ? table(M.rounds) : html`<div class="empty">이 학기에 이은 ${EV}가 없습니다. ${can(app, "scores_weekly", "admin") ? html`${termGo(app, "rules", "평가·경보 기준")}에서 이을 시험을 고릅니다.` : "원장님께 요청하세요."}</div>`}
+      ${M.rounds.length ? table(M.rounds) : html`<div class="empty">이 학기에 이은 ${EV}가 없습니다. ${can(app, "scores_weekly", "admin") ? html`${termGo(app, "rules", "평가·경보 기준")}에서 이을 시험을 고릅니다.` : "관리자에게 요청하세요."}</div>`}
       <p class="note">점수는 모의고사 › 성적 입력 한 곳에서 넣습니다. 여기는 이 학기 평가 · 리포트에 들어가는 시험만 보입니다.</p>`;
   return html`${head({ cond: classCond(app), title: `${EV} 점수` })}<div class="content">${body}</div>`;
 }

@@ -226,7 +226,7 @@ async function delItemOnce(app: App, it: Item, sb: Subj): Promise<void> {
       const i = s.items[sb].findIndex((x) => x.id === it.id);
       const m = /점수가 (\d+)개/.exec(e.message);
       const n = m ? Number(m[1]) : s.takers.filter((t) => (sb === "math" ? t.m : t.s)[i] != null).length;
-      if (!(await ask("문항 삭제", `${SUBJ_KO[sb]} ${it.no}번 문항을 삭제합니다. 삭제하면 이 문항의 점수 ${n}개도 함께 지워집니다. 지운 점수는 [바뀐 내역]에 남습니다.`, "삭제"))) return;
+      if (!(await ask("문항 삭제", `${SUBJ_KO[sb]} ${it.no}번 문항을 삭제합니다. 삭제하면 이 문항의 점수 ${n}개도 함께 삭제됩니다. 삭제한 점수는 [바뀐 내역]에 남습니다.`, "삭제"))) return;
       try { const r = await saving(app, () => go(true)); ok(); toast(`${SUBJ_KO[sb]} ${it.no}번 문항과 점수 ${typeof r.deleted_scores === "number" ? r.deleted_scores : n}개를 삭제했습니다.`, "ok"); } catch (e2) { toast(errMsg(e2), "bad"); }
     }
   } finally { UI.pend--; await loadSheet(app, M.id, true); }

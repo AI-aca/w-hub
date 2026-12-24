@@ -253,7 +253,7 @@ test("4 입시: 생기부 올리기(학기 고르기 없음) → 결과표 → �
   await idle(page);
   const TXT = "가상 갑은 영어 신문을 읽고 매주 한 편씩 요약했습니다.";
   await type(page.locator("textarea.ps-ta").first(), TXT);
-  await press(page.getByRole("button", { name: "저장하기" }));
+  await press(page.getByRole("button", { name: "저장", exact: true }));
   await press(dlg(page, "자소서 저장").getByRole("button", { name: "저장", exact: true }));
   await saved(page);
   await reload(page);
@@ -350,7 +350,7 @@ test("5 일일보고 · 온라인 진단: 있는 자료로 화면마다 맞춤 �
   done("5b. 온라인 진단 화면 모두", "-", links.map((x) => x.trim()).join(" / "));
 });
 
-test("6 관리: 선생님에게는 없음 · 원장은 학교 · 강사 넣기 → 선생님 권한 창 → 선생님 화면에 바로", async ({ page, browser }) => {
+test("6 관리: 선생님에게는 없음 · 원장은 학교 · 선생님 넣기 → 선생님 권한 창 → 선생님 화면에 바로", async ({ page, browser }) => {
   test.setTimeout(900_000);
   await open(page);
   expect.soft(await page.locator(".top").getByRole("link", { name: "관리", exact: true }).count(), "선생님 위 띠에 관리 없음").toBe(0);
@@ -361,13 +361,13 @@ test("6 관리: 선생님에게는 없음 · 원장은 학교 · 강사 넣기 �
   await open(op, "owner@test.kr", "원장");
   await press(op.locator(".top").getByRole("link", { name: "관리", exact: true }));
   await expect(side(op, "변경 기록")).toBeVisible();
-  const SCR = ["계정·권한", "센터·학교·강사", "영역 열기·닫기", "같은 학생 확인", "변경 기록", "관리 설정"];
+  const SCR = ["계정·권한", "센터·학교·선생님", "영역 열기·닫기", "같은 학생 확인", "변경 기록", "관리 설정"];
   for (const a of SCR) { await press(side(op, a)); await idle(op); await look(op, `관리_${a}`, true); }
   done("6a. 관리 화면 여섯", "-", SCR.join(" / "));
   // 학교 · 강사 넣기 → 새로 고침
-  await press(side(op, "센터·학교·강사"));
+  await press(side(op, "센터·학교·선생님"));
   await idle(op);
-  for (const [kind, nm] of [["학교", "가상비둘중학교"], ["강사", "가상비강사"]]) {
+  for (const [kind, nm] of [["학교", "가상비둘중학교"], ["선생님", "가상비강사"]]) {
     await press(op.locator(".card").filter({ has: op.getByRole("heading", { name: kind, exact: true }) }).getByRole("button", { name: "+ 추가" }));
     const d = dlg(op, `${kind} 추가`);
     await type(d.locator("[data-f=name]"), nm);
@@ -377,7 +377,7 @@ test("6 관리: 선생님에게는 없음 · 원장은 학교 · 강사 넣기 �
   }
   await reload(op);
   for (const nm of ["가상비둘중학교", "가상비강사"]) expect(await text(op)).toContain(nm);
-  done("6b. 학교 · 강사 추가", "새로 고친 뒤 남음");
+  done("6b. 학교 · 선생님 추가", "새로 고친 뒤 남음");
   // 권한: 이 선생님의 일일보고를 없음으로 → 선생님이 새로 고치면 메뉴에서 빠짐 → 되돌리면 다시 보임
   await go(page, "home");
   for (const [lv, n] of [["없음", 0], ["입력", 1]] as const) {

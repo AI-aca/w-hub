@@ -54,7 +54,7 @@ export function ciqSettingsTab(app: App): TemplateResult {
       <span class="note" style="min-width:28px;padding-top:8px">${i + 1}.</span>
       <textarea ${grow()} class="adm-ta" style="flex:1;min-width:0" aria-label=${`${i + 1}번째 질문`} maxlength=${C.data!.chars} ?readonly=${!wide} .value=${live(q)} @input=${(e: Event) => { C.qs[i] = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
       ${wide ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 질문 삭제`} @click=${() => { C.qs.splice(i, 1); set(); }}>삭제</button>` : nothing}</div>`)
-      : html`<div class="empty">${C.school === ALL ? "전체 공통" : C.school} 질문이 없습니다. 아래 [+ 1문항]으로 더하세요.</div>`}
+      : html`<div class="empty">${C.school === ALL ? "전체 공통" : C.school} 질문이 없습니다. 아래 [+ 1문항]으로 추가하세요.</div>`}
     ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn" ?disabled=${C.qs.length >= C.data.max} @click=${() => { C.qs.push(""); set(); }}>+ 1문항</button>
       <button class="btn pri" ?disabled=${C.busy || !C.dirty} @click=${() => save(app)}>${C.busy ? "저장 중…" : "저장"}</button>
@@ -75,7 +75,7 @@ async function save(app: App): Promise<void> {
     await load(app);
   } catch (e) {
     C.bad = true;
-    C.msg = e instanceof ApiError && e.status === 409 ? "다른 선생님이 이 학교 공통면접질문을 먼저 고쳤습니다. 덮어쓰지 않았습니다(내 고친 내용은 칸에 그대로). 내용을 따로 적어 두고 학교를 다시 골라 최신을 불러온 뒤 고쳐 주세요." : errMsg(e);
+    C.msg = e instanceof ApiError && e.status === 409 ? "다른 분이 이 학교 공통면접질문을 먼저 고쳤습니다. 덮어쓰지 않았습니다(내 고친 내용은 칸에 그대로). 내용을 따로 적어 두고 학교를 다시 골라 최신을 불러온 뒤 고쳐 주세요." : errMsg(e);
   }
   C.busy = false; app.redraw();
 }

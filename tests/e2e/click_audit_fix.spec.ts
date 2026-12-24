@@ -291,7 +291,7 @@ test("7. 실전특강 주간 기록: 조건 줄 주를 빠르게 두 번 — 끝
   expect(await mainText(page), "새로 연 같은 주소와 같은 화면").toBe(got.txt);
 });
 
-test("5. 실전특강 평가 › 관리 대상: 조건 줄 리포트 차수를 빠르게 두 번 — 끝 화면 = 나중 차수", async ({ page }) => {
+test("5. 실전특강 평가 › 관리 대상: 조건 줄 리포트 기간을 빠르게 두 번 — 끝 화면 = 나중 차수", async ({ page }) => {
   test.setTimeout(120_000);
   // 리포트 단추(차수)는 학기 모의고사 3회마다 하나 — 보통 자료(모의 3회)에 6회를 더해 단추 3개(1·2·3차)
   const tk = await token(page.request, ADMIN.email, ADMIN.name), c = (action: string, b: J = {}) => call(page.request, tk, action, b, S.wss[0]);
@@ -302,11 +302,11 @@ test("5. 실전특강 평가 › 관리 대상: 조건 줄 리포트 차수를 �
   const sat = (n: number) => { const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 1) % 7) + n * 7); return t; };
   for (let w = 2; w <= 7; w++) {
     await c("sessionSave", { term_id: term.id, on_date: ymd(sat(w)), start_t: "18:30", end_t: "21:30", week_label: `가상${w + 4}주`, mock: true, cells });
-    // 리포트 차수는 학기에 이은 모의고사 3회마다(실전특강 시험 = 모의고사, 총괄 결정 12-19) — 같은 날 가상 모의고사도 잇는다(점수 없음)
+    // 리포트 기간은 학기에 이은 모의고사 3회마다(실전특강 시험 = 모의고사, 총괄 결정 12-19) — 같은 날 가상 모의고사도 잇는다(점수 없음)
     await seedTermMock(c, { term_id: term.id, school_year: 2094, round: w, date: ymd(sat(w)), mathMax: 100, sciMax: 120, rows: [] });
   }
   await classOpen(page, "care");
-  const sel = page.locator(".head .cond").getByLabel("리포트 차수", { exact: true });
+  const sel = page.locator(".head .cond").getByLabel("리포트 기간", { exact: true });
   await expect(sel.locator("option")).toHaveCount(3, { timeout: 20_000 });
   const opts = await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
   const cur = await sel.inputValue();
@@ -315,7 +315,7 @@ test("5. 실전특강 평가 › 관리 대상: 조건 줄 리포트 차수를 �
   await sel.selectOption(v1);
   await page.waitForTimeout(300);
   w.close();
-  await page.locator(".head .cond").getByLabel("리포트 차수", { exact: true }).selectOption(v2);
+  await page.locator(".head .cond").getByLabel("리포트 기간", { exact: true }).selectOption(v2);
   await page.waitForTimeout(4500);
   console.log("[5] 요청", JSON.stringify(w.log));
   await expect(sel).toHaveValue(v2);
@@ -375,7 +375,7 @@ async function careShown(page: Page, kinds: string[]): Promise<number> {
   return page.locator(sel).count();
 }
 
-test("10. 홈 '처리할 과목 경보' 카드: 강사 연결 없는 관리자·원장은 전체 현황, 연결된 사람은 그 교사 — 카드 수 = 열린 화면의 처리할 경보 수", async ({ browser }) => {
+test("10. 홈 '처리할 과목 경보' 카드: 선생님 연결 없는 관리자·원장은 전체 현황, 연결된 사람은 그 교사 — 카드 수 = 열린 화면의 처리할 경보 수", async ({ browser }) => {
   test.setTimeout(180_000);
   const ws = S.wss[0];
   // 보통 자료의 실전특강 기록(모의·테스트 점수)으로는 경보가 0 → '가상수학' 강사 칸의 지난 수업마다 반의 첫 학생을 결석으로(결석 최근 3회 중 2회 = 경보). '가상과학'은 경보 0 — 교사를 바꿔 고르면 수가 달라지게
@@ -403,7 +403,7 @@ test("10. 홈 '처리할 과목 경보' 카드: 강사 연결 없는 관리자·
   };
   await run(ADMIN, "teacher/all");
   await run(OWNER, "teacher/all");
-  await run(ROLES[2], "teacher/all"); // 강사 연결 없는 열람 계정도 전체 현황(총괄 결정 — 읽기만, 조치 단추 없음)
+  await run(ROLES[2], "teacher/all"); // 선생님 연결 없는 열람 계정도 전체 현황(총괄 결정 — 읽기만, 조치 단추 없음)
   // 관리자를 강사 '가상수학'과 연결 → 카드·화면 모두 그 교사 것만
   sql(`update org.staff set email = '${ADMIN.email}' where name = '가상수학' and workspace_id = '${ws}'`);
   try { await run(ADMIN, "teacher/(?!all)[^/?]+"); }
@@ -421,7 +421,7 @@ test("10-2. 홈에서 연 길은 그 창의 기억(다른 교사·상태 거름�
     await page.goto("/");
     await loginAs(page, EDITOR.email, EDITOR.name);
     const cond = page.locator(".head .cond");
-    const pickT = () => cond.getByLabel("강사", { exact: true });
+    const pickT = () => cond.getByLabel("선생님", { exact: true });
     const pickedName = async () => (await pickT().locator("option:checked").innerText()).trim();
     // ① 처리할 과목 경보: 홈 → 평가 › 관리 대상 강사별(가상수학). 그 뒤 강사를 '가상과학'으로, 상태를 [전체]로 바꾸고 → 다시 홈 카드
     const a = await homeCard(page, ws, "weekly_alerts");
@@ -472,7 +472,7 @@ test("10-2. 홈에서 연 길은 그 창의 기억(다른 교사·상태 거름�
   }
 });
 
-test("같은 꼴 2. 홈 '집중관리 학생' 카드: 강사로 연결된 담당 강사(편집)는 교사별(내 과목 하위 3명), 그 밖은 반별 — 카드 수 = 열린 화면의 대상 줄 수", async ({ browser }) => {
+test("같은 꼴 2. 홈 '집중관리 학생' 카드: 강사로 연결된 담당 선생님(편집)는 교사별(내 과목 하위 3명), 그 밖은 반별 — 카드 수 = 열린 화면의 대상 줄 수", async ({ browser }) => {
   test.setTimeout(180_000);
   const ws = S.wss[0], EDITOR = ROLES[1];
   const run = async (who: { key: string; email: string; name: string }, view: string) => {
@@ -488,7 +488,7 @@ test("같은 꼴 2. 홈 '집중관리 학생' 카드: 강사로 연결된 담당
       // 반별 = 반 하위 5(담임) · 교사별 = 맡은 과목 하위 3. 관리 대상 표는 경보 줄도 같이 보이므로 종류로 센다
       expect.soft(await careShown(page, [view === "teacher" ? "low3" : "low5"]), `${who.key} → ${view}: 대상 줄 수`).toBe(c.n);
       expect.soft(page.url(), `${who.key} 주소`).toMatch(new RegExp(`/care/${view}/`));
-      if (view === "teacher") await expect.soft(page.locator(".head .cond").getByLabel("강사", { exact: true }).locator("option:checked"), `${who.key} 교사별(내 과목)`).toHaveText("가상수학");
+      if (view === "teacher") await expect.soft(page.locator(".head .cond").getByLabel("선생님", { exact: true }).locator("option:checked"), `${who.key} 교사별(내 과목)`).toHaveText("가상수학");
     } finally { await ctx.close(); }
   };
   await run(ADMIN, "class");
@@ -517,8 +517,8 @@ async function stuIqOpen(page: Page): Promise<{ tid: number }> {
 }
 async function stuIqSave(page: Page, text: string): Promise<void> {
   await page.getByLabel("내 답").fill(text);
-  await page.getByRole("button", { name: "답변 저장하기" }).click();
-  await page.getByRole("dialog", { name: "답변 저장하기" }).getByRole("button", { name: "저장" }).click();
+  await page.getByRole("button", { name: "답변 저장" }).click();
+  await page.getByRole("dialog", { name: "답변 저장" }).getByRole("button", { name: "저장" }).click();
 }
 
 test("저장 응답 1. 학생 링크 답 저장: 200 인데 본문이 HTML(JSON 아님)이면 성공으로 넘기지 않고 실패 안내 · 쓴 답은 남음", async ({ page }) => {

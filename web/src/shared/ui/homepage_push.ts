@@ -16,7 +16,7 @@ const sendLeave = (busy: () => boolean) => (how: "close" | "move"): LeaveAsk | n
 export interface PushOutcome { deduplicated?: boolean; review_url?: string | null }
 export interface AnalysisPushInfo { center: string; school: string; grade: string; year: number; semester: string; exam: string; subject: string; questions: number; comment: string }
 
-const NOTE = "학생 개인정보와 내부 메모(비고)는 포함되지 않습니다. 홈페이지 검토 대기로 등록됩니다.";
+const NOTE = "학생 개인정보와 비고는 포함되지 않습니다. 홈페이지 검토 대기로 등록됩니다.";
 const errText = (e: unknown): string => (e instanceof Error && e.message ? e.message : "보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
 const row = (k: string, v: unknown) => html`<tr><th style="width:96px;text-align:left;font-weight:600;color:var(--ink2);padding:4px 8px 4px 0">${k}</th><td style="padding:4px 0">${v}</td></tr>`;
 const table = (rows: [string, unknown][]) => html`<div class="tbox"><table style="width:100%;border-collapse:collapse">${rows.map(([k, v]) => row(k, v))}</table></div>`;

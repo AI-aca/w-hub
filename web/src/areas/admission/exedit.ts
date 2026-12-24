@@ -36,7 +36,7 @@ async function saveEdit(x: ExRow): Promise<void> {
     X.sv = "failed"; X.svMsg = msg;
     if (st === 409 || st === 403) await reload().catch(() => {});
     if (st === 403 || (st === 409 && X.rows.find((r) => r.id === x.id)?.ver !== x.ver)) {
-      exDlg?.close(); X.clash = st === 403 ? msg : "다른 선생님이 이 사례를 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.";
+      exDlg?.close(); X.clash = st === 403 ? msg : "다른 분이 이 사례를 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.";
     } else X.editErr = msg;
     rdx();
   }

@@ -41,7 +41,7 @@ const card = (page: Page, h: string) => page.locator(".card").filter({ has: page
 /** 본문이 옆으로 밀리지 않는다 */
 const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 
-test("준비: 원장 토큰 · 가상 계정(선생님·강사 연결용·두 번째 원장)", async ({ request }) => {
+test("준비: 원장 토큰 · 가상 계정(선생님·선생님 연결용·두 번째 원장)", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr");
   await call(request, "userSave", { email: "adm-t@test.kr", name: "가상선생", status: "approved", memberships: [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
   await call(request, "userSave", { email: "adm-link@test.kr", name: "가상연결", status: "approved", memberships: [] });
@@ -163,22 +163,22 @@ test("관리는 원장만: 선생님 계정은 주소로 들어와도 막힘", a
   }
 });
 
-test("센터·학교·강사: 넓은 화면 3열 · 390px 1열 · 이관 시절 문구 없음", async ({ page }) => {
+test("센터·학교·선생님: 넓은 화면 3열 · 390px 1열 · 이관 시절 문구 없음", async ({ page }) => {
   await as(page, "owner@test.kr", "원장");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/weiz/admin/org");
   const grid = page.locator(".content.org-grid");
   await expect(grid).toBeVisible();
   expect(await grid.getAttribute("style")).toBeNull(); // 인라인 격자 없음(admin.css)
-  const boxes = async () => Promise.all(["센터", "학교", "강사"].map(async (h) => (await card(page, h).boundingBox())!));
+  const boxes = async () => Promise.all(["센터", "학교", "선생님"].map(async (h) => (await card(page, h).boundingBox())!));
   // 크기를 바꾼(또는 막 연) 바로 뒤 다시 그려지기 전에 재면 흔들린다(항목 117 흔들림 표) — 그 모양이 될 때까지 다시 잰다(고정 시간 기다림 없음)
   const shape = async () => { const b = await boxes(); return { rows: new Set(b.map((x) => Math.round(x.y))).size, cols: new Set(b.map((x) => Math.round(x.x))).size, down: b[1].y > b[0].y && b[2].y > b[1].y }; };
   await expect.poll(shape).toMatchObject({ rows: 1, cols: 3 }); // 한 줄에 셋
   await expect(page.locator("main")).not.toContainText("옮겨 올 때");
   await expect(card(page, "학교")).toContainText("등록된 학교가 없습니다");
-  await expect(card(page, "강사")).toContainText("등록된 강사가 없습니다");
+  await expect(card(page, "선생님")).toContainText("등록된 선생님이 없습니다");
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(shape).toEqual({ rows: 3, cols: 1, down: true }); // 한 열 · 센터 → 학교 → 강사 차례로 아래로
+  await expect.poll(shape).toEqual({ rows: 3, cols: 1, down: true }); // 한 열 · 센터 → 학교 → 선생님 차례로 아래로
   await noOverflow(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await shot2(page, "c04_명부_빈");
@@ -188,12 +188,12 @@ test("센터·학교·강사: 넓은 화면 3열 · 390px 1열 · 이관 시절 
   await expect(page.locator("main")).not.toContainText("실전특강");
 });
 
-test("센터·학교·강사 SV5: 강사 이메일 겹침·이름 겹침은 그 칸 아래에 · 그 칸에 커서", async ({ page, request }) => {
+test("센터·학교·선생님 SV5: 선생님 이메일 겹침·이름 겹침은 그 칸 아래에 · 그 칸에 커서", async ({ page, request }) => {
   await call(request, "staffSave", { name: "가상강사갑", email: "adm-link@test.kr", subjects: ["수학"] });
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/org");
-  await card(page, "강사").getByRole("button", { name: "+ 추가" }).click();
-  const d = page.getByRole("dialog", { name: "강사 추가" });
+  await card(page, "선생님").getByRole("button", { name: "+ 추가" }).click();
+  const d = page.getByRole("dialog", { name: "선생님 추가" });
   await d.getByLabel("이름 (40자까지)").fill("가상강사을");
   await d.getByLabel("연결할 계정 이메일(선택)").fill("adm-link@test.kr");
   await d.getByRole("button", { name: "저장" }).click();
@@ -224,11 +224,11 @@ test("센터·학교·강사 SV5: 강사 이메일 겹침·이름 겹침은 그 
   await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click(); // 고친 채 [취소] → 공용 창이 묻는다(화면_기준 4-6)
 });
 
-test("센터·학교·강사 SV2: 창을 연 뒤 다른 창이 바꾸면 [다시 불러오기] → 지금 값으로 다시 열림", async ({ page, request }) => {
+test("센터·학교·선생님 SV2: 창을 연 뒤 다른 창이 바꾸면 [다시 불러오기] → 지금 값으로 다시 열림", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/org");
-  await card(page, "강사").getByRole("button", { name: "가상강사갑 고치기" }).click(); // 명부 표 [고치기](항목 117 짜임 글 27)
-  const d = page.getByRole("dialog", { name: "강사 고치기" });
+  await card(page, "선생님").getByRole("button", { name: "가상강사갑 고치기" }).click(); // 명부 표 [고치기](항목 117 짜임 글 27)
+  const d = page.getByRole("dialog", { name: "선생님 고치기" });
   await expect(d.getByLabel("이름 (40자까지)")).toHaveValue("가상강사갑");
   // 다른 창이 먼저 연락처를 바꿈(그 창이 받은 지문으로)
   const st = (await call(request, "orgList")).staff.find((s: J) => s.name === "가상강사갑");
@@ -242,7 +242,7 @@ test("센터·학교·강사 SV2: 창을 연 뒤 다른 창이 바꾸면 [다시
   // 저장되지 않음
   expect((await call(request, "orgList")).staff.find((s: J) => s.name === "가상강사갑").memo).toBe("");
   await box.getByRole("button", { name: "다시 불러오기" }).click();
-  const d2 = page.getByRole("dialog", { name: "강사 고치기" });
+  const d2 = page.getByRole("dialog", { name: "선생님 고치기" });
   await expect(d2.getByLabel("연락처 (30자까지)")).toHaveValue("010-0000-1111");
   await expect(d2.getByTestId("org-changed")).toHaveCount(0);
   await d2.getByLabel("비고 (500자까지)").fill("가상 메모");
@@ -251,7 +251,7 @@ test("센터·학교·강사 SV2: 창을 연 뒤 다른 창이 바꾸면 [다시
   expect((await call(request, "orgList")).staff.find((s: J) => s.name === "가상강사갑").memo).toBe("가상 메모");
 });
 
-test("센터·학교·강사: 내신 성적이 있어 거절된 409 는 [다시 불러오기]가 아니라 일반 안내", async ({ page, request }) => {
+test("센터·학교·선생님: 내신 성적이 있어 거절된 409 는 [다시 불러오기]가 아니라 일반 안내", async ({ page, request }) => {
   await call(request, "schoolSave", { name: "가상고등학교", level: "고" });
   await as(page, "owner@test.kr", "원장");
   // 서버의 내신 줄 거절(409 conflict)을 그대로 흉내(내신 성적을 시험 DB 에 넣지 않고)

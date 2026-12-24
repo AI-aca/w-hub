@@ -130,7 +130,7 @@ test("관리: 만들 기준 고르기 · 그 기준 생기부가 없으면 무�
   const tabs = basisTabs(page);
   // 영재학교만 지원 → 기본 영재학교용, 만들 수 있음
   await expect(tabs.getByRole("tab", { selected: true })).toContainText("영재학교용");
-  await expect(tabs.getByRole("tab", { name: /영재학교용/ })).toContainText("미생성 · 지원");
+  await expect(tabs.getByRole("tab", { name: /영재학교용/ })).toContainText("아직 없음 · 지원");
   await expect(page.getByRole("button", { name: "질문 만들기", exact: true })).toBeEnabled();
   await expect(page.getByText("아직 만든 생기부(영재학교용) 기반 예상질문이 없습니다")).toBeVisible();
   // 과학고용 = 3학년 1학기까지 생기부가 없어 무엇이 없는지 안내 · 단추 꺼짐
@@ -188,8 +188,8 @@ test("학생 링크: 기준마다 [연습하기] → 그 묶음만 · 저장도 
   await expect(page.getByLabel("질문 목록")).not.toContainText("옛 과학고");
   await page.getByLabel("질문 목록").getByRole("button", { name: /영재 둘/ }).click();
   await page.getByLabel("내 답").fill("가상 영재 둘 답");
-  await page.getByRole("button", { name: "답변 저장하기" }).click();
-  await page.getByRole("dialog", { name: "답변 저장하기" }).getByRole("button", { name: "저장" }).click();
+  await page.getByRole("button", { name: "답변 저장" }).click();
+  await page.getByRole("dialog", { name: "답변 저장" }).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("#toasts")).toContainText("저장했습니다");
   await shot(page, "06_학생_영재학교용_연습");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -228,8 +228,8 @@ test("두 학교 자소서 기반: 영재학교 자소서만 최종 제출 → �
   await kindTab(page, /자소서 기반/).click();
   const tabs = psTabs(page);
   await expect(tabs.getByRole("tab")).toHaveCount(2);
-  await expect(tabs.getByRole("tab", { name: /영재학교용/ })).toContainText("미생성 · 최종제출");
-  await expect(tabs.getByRole("tab", { name: /과학고용/ })).toContainText("미생성 · 작성중");
+  await expect(tabs.getByRole("tab", { name: /영재학교용/ })).toContainText("아직 없음 · 최종 제출");
+  await expect(tabs.getByRole("tab", { name: /과학고용/ })).toContainText("아직 없음 · 작성중");
   // 과학고용: 과학고 자소서가 제출 전 → 까닭 · [만들기] 꺼짐
   await tabs.getByRole("tab", { name: /과학고용/ }).click();
   await expect(tabs.getByRole("tab", { name: /과학고용/ })).toHaveAttribute("title", "과학고용 = 가상과고 자소서로 만든 예상질문");
@@ -273,8 +273,8 @@ test("두 학교 자소서 기반: 영재학교 자소서만 최종 제출 → �
   await expect(page.getByRole("heading", { name: /^자소서\(영재학교용\) 기반 예상 질문 연습$/ })).toBeVisible();
   await expect(page.getByLabel("질문 목록")).toContainText("영재 하나");
   await page.getByLabel("내 답").fill("가상 영재 자소서 답");
-  await page.getByRole("button", { name: "답변 저장하기" }).click();
-  await page.getByRole("dialog", { name: "답변 저장하기" }).getByRole("button", { name: "저장" }).click();
+  await page.getByRole("button", { name: "답변 저장" }).click();
+  await page.getByRole("dialog", { name: "답변 저장" }).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("#toasts")).toContainText("저장했습니다");
   const ans = ((await call(page.request, "admIqGet", { track_id: S.tD })).answers as J[]).filter((x) => x.kind === "ps").map((x) => `${x.basis}:${x.answer}`);
   expect(ans).toEqual(["gifted:가상 영재 자소서 답"]);

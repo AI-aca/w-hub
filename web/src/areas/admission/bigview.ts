@@ -49,10 +49,10 @@ export function bigView(o: { label: string; title: string | TemplateResult; clos
       @close=${() => document.body.classList.remove("bv-on")}>
     <div class="bv-h noprint">
       <h2 class="bv-t">${o.title}</h2>
-      ${nav ? html`<div class="bv-nav" role="group" aria-label="앞뒤 학생">
+      ${nav ? html`<div class="bv-nav" role="group" aria-label="앞·다음 학생">
         ${nav.prev ? html`<a class="btn sm" href=${nav.prev} @click=${swapTo(nav.prev)}>◀ 앞 학생</a>` : html`<button class="btn sm" disabled>◀ 앞 학생</button>`}
         ${nav.pos ? html`<span class="note">${nav.pos}</span>` : nothing}
-        ${nav.next ? html`<a class="btn sm" href=${nav.next} @click=${swapTo(nav.next)}>뒤 학생 ▶</a>` : html`<button class="btn sm" disabled>뒤 학생 ▶</button>`}</div>` : nothing}
+        ${nav.next ? html`<a class="btn sm" href=${nav.next} @click=${swapTo(nav.next)}>다음 학생 ▶</a>` : html`<button class="btn sm" disabled>다음 학생 ▶</button>`}</div>` : nothing}
       <div class="sp"></div>${o.actions ?? nothing}
       <button class="btn sm" aria-label="닫기" @click=${o.close}>✕</button>
     </div>

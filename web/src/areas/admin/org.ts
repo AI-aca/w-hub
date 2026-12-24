@@ -17,7 +17,7 @@ interface OrgStaff { id: string; name: string; title?: string; email: string | n
 interface Org { centers: OrgCenter[]; schools: OrgSchool[]; staff: OrgStaff[] }
 type OrgKind = "center" | "school" | "staff";
 const LIST = { center: "centers", school: "schools", staff: "staff" } as const;
-const KO = { center: "센터", school: "학교", staff: "강사" } as const;
+const KO = { center: "센터", school: "학교", staff: "선생님" } as const;
 
 // err = 처음 읽기 실패(받은 자료가 없을 때만 — 그 자리에 까닭 + [다시 시도], #161). 저장 뒤 다시 받기가 실패하면 앞 자료를 두고 알림
 const S = { org: null as Org | null, ws: "", err: "" };
@@ -36,7 +36,7 @@ const loadOrg = async (app: App): Promise<boolean> => {
 export function orgMain(app: App): TemplateResult {
   const o = S.org;
   const ws = app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "";
-  if (!o) return html`${head({ title: "센터·학교·강사" })}${S.err ? html`<div class="content">${failHere(S.err, () => { S.ws = ""; S.err = ""; app.redraw(); })}</div>` : html`<div class="loading">불러오는 중…</div>`}`;
+  if (!o) return html`${head({ title: "센터·학교·선생님" })}${S.err ? html`<div class="content">${failHere(S.err, () => { S.ws = ""; S.err = ""; app.redraw(); })}</div>` : html`<div class="loading">불러오는 중…</div>`}`;
   const cn = (id: number | null) => o.centers.find((c) => c.id === id)?.name ?? "—";
   const use = (a: boolean) => a ? "사용" : html`<span class="chip">사용 안 함</span>`;
   // 명부 셋은 표(항목 117 짜임 글 27 승인 msg_cf40a2eaba08): 줄 누르기 대신 끝 칸 [고치기]. 칸 = 이름 · 그 명부의 구분 · 사용 · 고치기
@@ -45,15 +45,15 @@ export function orgMain(app: App): TemplateResult {
     <div class="ch"><h3>${KO[kind]}</h3><div class="sp"></div><button class="btn sm" @click=${() => editOrg(app, kind, null)}>+ 추가</button></div>
     <div class="cb">${rows.length ? html`<div class="tbox"><table class="t" aria-label=${`${KO[kind]} 목록`}><thead><tr>${heads.map((h) => html`<th ?data-wrap=${h === "비고"}>${h}</th>`)}<th>사용</th><th>고치기</th></tr></thead>
       <tbody>${rows}</tbody></table></div>` : html`<div class="note org-empty">${empty}</div>`}</div></div>`;
-  return html`${head({ title: "센터·학교·강사", chips: html`<span class="chip">${ws} 것만 보입니다</span>` })}
+  return html`${head({ title: "센터·학교·선생님", chips: html`<span class="chip">${ws} 것만 보입니다</span>` })}
   <div class="content org-grid">
     ${card("center", ["센터"], o.centers.map((c) => html`<tr><td>${c.name}${c.kind === "past" ? html` <span class="chip">과거 자료용</span>` : nothing}</td><td>${use(c.active)}</td>${edit("center", c)}</tr>`),
       "등록된 센터가 없습니다. [+ 추가]를 눌러 센터를 등록하세요.")}
     ${card("school", ["학교", "학교급", "센터"], o.schools.map((s) => html`<tr><td>${s.name}</td><td>${LEVEL_KO[s.level] ?? s.level}</td><td>${cn(s.center_id)}</td><td>${use(s.active)}</td>${edit("school", s)}</tr>`),
       "등록된 학교가 없습니다. [+ 추가]를 눌러 학교를 등록하면 학생 정보와 내신에서 고를 수 있습니다.")}
-    ${card("staff", ["강사", "직함", "센터", "영역(과목)", "지메일", "연락처", "비고"], o.staff.map((s) => html`<tr><td>${s.name}</td><td>${s.title || "-"}</td><td>${s.center_id ? cn(s.center_id) : "-"}</td><td>${s.subjects.join("·") || "-"}</td>
+    ${card("staff", ["선생님", "직함", "센터", "영역(과목)", "지메일", "연락처", "비고"], o.staff.map((s) => html`<tr><td>${s.name}</td><td>${s.title || "-"}</td><td>${s.center_id ? cn(s.center_id) : "-"}</td><td>${s.subjects.join("·") || "-"}</td>
       <td>${s.email || "-"}</td><td>${s.phone || "-"}</td><td data-wrap style="max-width:280px">${s.memo || "-"}</td><td>${use(s.active)}</td>${edit("staff", s)}</tr>`),
-      "등록된 강사가 없습니다. [+ 추가]를 눌러 강사를 등록하세요.")}
+      "등록된 선생님이 없습니다. [+ 추가]를 눌러 선생님을 등록하세요.")}
   </div>`;
 }
 

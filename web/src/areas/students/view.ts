@@ -192,7 +192,7 @@ function openNewFromUrl(app: App): void {
   regAt = at;
   const here = () => { const r = parseRoute(); return `${r.ws}/${r.parts.join("/")}` === at && r.menu === "students"; };
   const back = () => { if (regAt === at) regAt = ""; if (here()) replaceHash(toList(app)); };
-  if (!can(app, "students", "editor")) { toast("학생 등록 권한이 없습니다. 원장님께 요청하세요.", "bad"); back(); return; }
+  if (!can(app, "students", "editor")) { toast("학생 등록 권한이 없습니다. 관리자에게 요청하세요.", "bad"); back(); return; }
   queueMicrotask(() => openReg(app, app.route.parts[1] === "many" ? "many" : "one", back));
 }
 

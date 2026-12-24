@@ -14,7 +14,7 @@ export const INNER: Record<"overview" | "timetable" | "plan" | "eval" | "setting
   overview: [{ key: "overview", label: "요약", area: "class", need: "viewer" }, { key: "calendar", label: "달력", area: "class", need: "viewer" }],
   // 시간표: 요일 틀 · 날짜별 회차 · 강사별(짜임 승인 12-20 — 강사 하나의 회차마다 수업 · 반 × 회차 한눈표)
   timetable: [{ key: "summary", label: "요일 틀", area: "class", need: "viewer" }, { key: "detail", label: "날짜별 회차", area: "class", need: "viewer" },
-    { key: "byteacher", label: "강사별", area: "class", need: "viewer" }],
+    { key: "byteacher", label: "선생님별", area: "class", need: "viewer" }],
   // 진도·계획(0044 짜임 승인 12-20): 진도(분야 수학 · 과학은 조건 줄 고르기 — 주소 math · science 그대로) · 수업 계획서 · 학부모 안내장
   plan: [{ key: "math", label: "진도", area: "class", need: "viewer" }, { key: "syllabus", label: "수업 계획서", area: "class", need: "viewer" },
     { key: "letter", label: "학부모 안내장", area: "class", need: "viewer" }],

@@ -1,4 +1,4 @@
-// 실전특강 걷기에서 나온 것 고치기(총괄 묶음 나, 2026-12-25): 주차 일괄 생성 '몇 주' · 시험 1 · 2회 학기의 [지금까지로 리포트 만들기] · 최종 종합 아래 셈한 날 ·
+// 실전특강 걷기에서 나온 것 고치기(총괄 묶음 나, 2026-12-25): 주차 한꺼번에 만들기 '몇 주' · 시험 1 · 2회 학기의 [지금까지로 리포트 만들기] · 최종 종합 아래 셈한 날 ·
 // 이번 주에 수업이 없을 때의 말(마지막 수업 주 · 밀린 입력) · 셈 방식을 바꿀 때 안 보이게 되는 칸 · 시험 날은 모의고사 시행일 하나만 · 과목 이름과 영역 이름이 다를 때 알림.
 // 자료는 모두 가상(날짜는 돌리는 날에 맞춰 만듦). 사진은 SHOTS_DIR 아래 lecture_flow_b/(왼쪽 위에 번호).
 import { mkdirSync } from "node:fs";
@@ -94,9 +94,9 @@ test("준비: 이번 주에 수업이 없는 학기 · 과목 대수 · 생물 �
   S.nodate = (await call(request, "mockCreate", { school_year: 2026, round: 3, title: "가상 시행일 없는 모의" })).id;
 });
 
-test("시간표 [주차 일괄 생성]: 몇 주 = 5 → 미리 보기 · 휴강 건너뜀 · 다음 번호로 이어 만듦", async ({ page }) => {
+test("시간표 [주차 한꺼번에 만들기]: 몇 주 = 5 → 미리 보기 · 휴강 건너뜀 · 다음 번호로 이어 만듦", async ({ page }) => {
   await enter(page, "owner@test.kr", "원장", `class/${S.term}/summary`);
-  await page.getByRole("button", { name: "주차 일괄 생성" }).click();
+  await page.getByRole("button", { name: "주차 한꺼번에 만들기" }).click();
   await dlg(page).getByLabel("토요일 날짜").fill(day(1, 5));
   await dlg(page).getByLabel("일요일 날짜").fill(day(1, 6));
   const plan = dlg(page).getByTestId("batch-plan");
@@ -105,7 +105,7 @@ test("시간표 [주차 일괄 생성]: 몇 주 = 5 → 미리 보기 · 휴강 
   await expect(plan).toContainText("5주 가운데 4주 만듦(3주차 ~ 6주차) · 1주는 모두 휴강이라 건너뜀");
   await expect(plan).toContainText("휴강이라 건너뜀: ");
   await shot(page, 1, "주차_일괄_생성_창");
-  await dlg(page).getByRole("button", { name: "복사 생성하기" }).click();
+  await dlg(page).getByRole("button", { name: "복사해 만들기" }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   await expect(page.locator("#toasts")).toContainText("5주 가운데 4주 만듦(3주차 ~ 6주차) · 1주는 모두 휴강이라 건너뜀. 새로 만든 회차 7개.");
   const rows = page.locator("table.tt tbody tr");
@@ -188,7 +188,7 @@ test("과목 하위 3: 세 명 반에서도 그 과목 반 평균보다 낮은 �
   await enter(page, "owner@test.kr", "원장", `class/${S.term}/care`);
   const cond = page.locator(".head .cond");
   await cond.getByLabel("묶음", { exact: true }).selectOption("teacher", LOAD);
-  await cond.getByLabel("강사", { exact: true }).selectOption({ label: "가상대수샘" });
+  await cond.getByLabel("선생님", { exact: true }).selectOption({ label: "가상대수샘" });
   const low = page.locator('table.fu tbody tr[data-kind="low3"]');
   await expect(low, "가 90 · 나 70 · 다 50 — 예전에는 셋 다").toHaveCount(1, LOAD);
   await expect(low).toContainText("가상학생다");

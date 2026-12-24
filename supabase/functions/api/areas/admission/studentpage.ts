@@ -39,7 +39,7 @@ async function saveRoom(tx: Tx, trackId: number, adding: number): Promise<void> 
   const [r] = await tx`select count(distinct saved_at) filter (where saved_at > now() - interval '1 minute')::int as m,
       count(*) filter (where saved_at > now() - interval '1 day')::int as d
     from admission.essays where track_id = ${trackId} and saved_by = ${BY}`;
-  if (r.m >= STU_SAVES_PER_MIN) fail(`저장이 너무 잦습니다. 1분쯤 뒤에 다시 [저장하기]를 눌러 주세요. ${KEEP}`, 429, "too_often");
+  if (r.m >= STU_SAVES_PER_MIN) fail(`저장이 너무 잦습니다. 1분쯤 뒤에 다시 [저장]을 눌러 주세요. ${KEEP}`, 429, "too_often");
   if (r.d + adding > STU_ROWS_PER_DAY) fail(`오늘 저장한 횟수가 너무 많아 더 저장할 수 없습니다. 내일 다시 저장하거나 선생님께 알려 주세요. ${KEEP}`, 429, "too_often");
 }
 /** 덮어쓰기 경고에서 선생님 이름(by_name)을 뺀다 — 학생에게는 쓴 사람 '학생/선생님'만(PR #58 검수 낮음 1, 52번 L-10) */

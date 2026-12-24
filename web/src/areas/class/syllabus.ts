@@ -107,7 +107,7 @@ export function syllabusMain(app: App): TemplateResult {
   const shown = d.subjects.filter((s) => (!YF.cat || s.category === YF.cat) && (YF.st === "all" || !done(s)));
   const card = (s: Sub) => html`<section class="card" style="padding:var(--sp-4)" aria-label=${`${s.name} 수업 계획서`}>
     <div style="display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)">
-      <h3 style="margin:0">${s.name}</h3><span class="note">${s.teachers.length ? s.teachers.join(", ") : "강사 미정"}</span>
+      <h3 style="margin:0">${s.name}</h3><span class="note">${s.teachers.length ? s.teachers.join(", ") : "선생님 미정"}</span>
       <div class="sp" style="flex:1"></div><span class="chip" style=${done(s) ? "background:var(--ok-soft);color:var(--ok)" : "background:var(--warn-soft);color:var(--warn)"}>${done(s) ? "작성 완료" : "작성 중"}</span></div>
     <div class="form">${SYL.map(([f, label, rec]) => textCell({
       key: `syl:${S.termId}:${s.id}:${f}`, label, saved: s[f], rec, max: rec * 2, edit: s.can,
@@ -152,7 +152,7 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
     title: "진도·계획", save: saveView(app, "plan", L.view === "sends" && can(app, "class", "editor")),
     // 인쇄 · PDF(옛 'PDF 저장' · '3개 반 공용 PDF' · 학생별 PDF): 브라우저 인쇄 창 — 대상에서 'PDF로 저장'
     actions: L.view === "letter" && Y.data && S.term ? html`<button class="btn" @click=${() => printLetters(app, [kids.find((r) => r.student_id === L.to) ?? null])}>인쇄·PDF</button>
-      ${kids.length ? html`<button class="btn" @click=${() => printLetters(app, kids)}>학생마다 인쇄 (${kids.length}명)</button>` : nothing}` : undefined });
+      ${kids.length ? html`<button class="btn" @click=${() => printLetters(app, kids)}>반 전체 인쇄 (${kids.length}명)</button>` : nothing}` : undefined });
   const wait = ready(app, hd);
   if (wait) return wait;
   return html`${hd}<div class="content">${L.view === "letter" ? letterPaper(app) : sendsTable(app, { kind: "letter", k: 0, cls: L.cls, sends: Y.data!.sends })}</div>`;

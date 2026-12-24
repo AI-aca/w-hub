@@ -111,7 +111,7 @@ export function listMain(app: App, open: (p: PaperItem, to: OpenTo) => void): Te
   if (!all && A.err) return failHere(A.err, () => { A.err = ""; void loadList(app, true); app.redraw(); });
   if (!all) return html`<div class="loading">불러오는 중…</div>`;
   const scope = A.school ? A.listScope : "all";
-  const rows = all.filter((p) => scope === "all" || (p.school_id === A.school && (scope === "school_all" || p.grade === A.grade)));
+  const rows = all.filter((p) => scope === "all" || (p.school_id === A.school && (scope === "school_all" || !A.grade || p.grade === A.grade)));
   return html`<div class="card"><div class="cb flush">${table(rows, listCols(open), LST, {
     redraw: () => app.redraw(),
     empty: html`<div class="blank-in">${blankLine(app, noRecord(scope === "all" ? 0 : A.school, scope === "school" ? A.grade : 0))}</div>`,

@@ -73,7 +73,7 @@ function baseCard(app: App, s: SetupResp): TemplateResult {
       ${bs.length ? html`${inputGrid({
       label: "학생수 기준값", cls: "daily-g daily-base",
       cols: html`<colgroup><col style="width:96px"><col style="width:132px"><col style="width:64px"><col style="width:64px"><col style="width:64px"><col style="width:70px"><col style="min-width:200px"><col style="width:110px"><col style="width:84px"></colgroup>`,
-      head: html`<tr><th>구분</th><th>날짜</th><th>정규</th><th>특강</th><th>별도</th><th>계</th><th>까닭</th><th>고친 분</th><th>삭제</th></tr>`,
+      head: html`<tr><th>구분</th><th>날짜</th><th>정규</th><th>특강</th><th>별도</th><th>계</th><th>까닭</th><th>고친 사람</th><th>삭제</th></tr>`,
       body: html`${bs.map((b, i) => baseRow(app, b, i))}`,
     })}<div class="daily-tip">${qtip("고치면 바뀌는 기간을 먼저 보여 묻습니다(자세히는 위 띠 ‘사용 안내’).")}</div>`
       : html`<div class="daily-msg" role="note" data-testid="daily-base-none">시작 기준값이 아직 없습니다. 위의 <b>시작 기준값 넣기</b>를 누르고, 시작하는 날 마감 뒤의 정규·특강·별도 인원을 넣으세요.

@@ -186,7 +186,7 @@ function todosPart(app: App, todos: Todo[]): TemplateResult {
   return html`<div class="ht-head"><h3>지금 바로 할 일</h3>${doing.length ? html`<span class="ht-sum">${doing.length}묶음 · ${n.toLocaleString()}건</span>` : nothing}</div>
   <div class="home-todo">
     ${doing.length ? grid(doing, "지금 바로 할 일") : html`<div class="cb home-none">지금 할 일이 없습니다.</div>`}
-    ${seeing.length ? html`<div class="ch ht-view"><h3>현황(보기만)</h3><span class="note">보기 권한 — 눌러서 봅니다</span></div>
+    ${seeing.length ? html`<div class="ch ht-view"><h3>현황(보기만)</h3><span class="note">열람 권한 — 눌러서 봅니다</span></div>
       ${grid(seeing, "현황(보기만)")}` : nothing}
   </div>`;
 }
@@ -231,7 +231,7 @@ export function homeView(app: App): View {
     solo: true,
     main: html`${title}
     <div class="content home">
-      ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 원장님께 권한을 요청하세요.</div></div>` : html`
+      ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 관리자에게 권한을 요청하세요.</div></div>` : html`
       ${progPart(app, d.progress, cardPanels(d.cards, [...(d.progress ?? []).map((p) => p.key), ...(d.roster ? ["students"] : [])]), d.roster)}
       <div class="hm-body ${edits ? "two" : ""}" ?data-flow=${edits}>${todosPart(app, d.todos)}${edits ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
     </div>`,

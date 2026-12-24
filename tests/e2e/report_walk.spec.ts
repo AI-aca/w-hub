@@ -1,8 +1,8 @@
 // 실전특강 › 학생 리포트를 선생님 일 차례로 끝까지(PC 1707) — 앞 걷기(lecture_walk 23: 목록 · 보기 창 한 번)가 안 걸은 곳만:
-//   반 · 리포트 차수(기간) 고르기 → 목록(모의 평균) → 학생 보기 창(첫 쪽 숫자 넷 · 반 평균) →
+//   반 · 리포트 기간(기간) 고르기 → 목록(모의 평균) → 학생 보기 창(첫 쪽 숫자 넷 · 반 평균) →
 //   모의고사 흐름 그래프(학생 · 반 평균 · 1지망 안전선 점 값) → [뒤 학생 ▶] → [인쇄] 미리 보기(종이 3쪽 · PDF 쪽 수) →
 //   차수 2차(기간 글 · 이번 기간 칸) → 두 학생 체크 [고른 학생 인쇄](6쪽).
-// 총괄 결정 12-23: 1) 기간 끝 회에 결시해도 리포트가 나오고(그 회는 '결시'로 적음, 숫자는 본 회만) 2) 반 평균 두 가지에 이름(숫자 칸 '본 회 반 평균' ·
+// 총괄 결정 12-23: 1) 기간 끝 회에 결시해도 리포트가 나오고(그 회는 '결시'로 적음, 숫자는 본 회만) 2) 반 평균 두 가지에 이름(숫자 칸 '본 회차 반 평균' ·
 //   강점 · 보완할 점 '반 평균' — 값은 그대로) 3) 흐름 그래프에서 결시 회는 학생 선을 끊고 그 자리에 '결시'. 보기 창 · 인쇄 종이 모두.
 // 준비(다른 메뉴의 일)는 서버 기능으로: 과정 · 학기 · 과목 둘 · 반 · 수업 두 칸 · 학생 셋 · 모의고사 여섯 회(학기에 이음) · 1지망 · 커트라인.
 // 모의고사 칸: 수학 한 문항(대수, 만점 40) · 과학 한 문항(물리, 만점 30). 환산 = 수학 × 3 + 과학 × 8/3(200점), 수학(100) = 수학 ÷ 40 × 100, 과학(100) = 과학 ÷ 30 × 100.
@@ -177,7 +177,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   await press(side(page, "학생 리포트"));
   await idle(page);
   await expect(page.getByLabel("반", { exact: true })).toHaveValue(String(S.cls));
-  const ks = page.getByLabel("리포트 차수");
+  const ks = page.getByLabel("리포트 기간");
   await expect(ks.locator("option")).toHaveText([/1차 · 1~3회/, /2차 · 4~6회/]);
   await expect(page.locator(".hfacts")).toContainText("03-21");
   const H1 = hand(1);
@@ -195,10 +195,10 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   await expect(v.locator(".rp-kpi")).toBeVisible();
   const want = (h: (typeof H1)[string]) => h.kpi.map(([a, b]) => [f1(a), f1(b)]);
   expect(await kpis(v), "갑 1차 숫자 넷 · 반 평균").toEqual(want(H1["가상리포갑"]));
-  // 반 평균 이름: 모의고사 숫자 셋 = '본 회 반 평균', 최종 = '반 평균', 아래 한 줄 풀이
+  // 반 평균 이름: 모의고사 숫자 셋 = '본 회차 반 평균', 최종 = '반 평균', 아래 한 줄 풀이
   await expect(v.getByTestId("rp-upto"), "최종 종합 아래: 어느 날까지 셈했는지 한 줄").toHaveText(/^\d\d-\d\d 까지$/);
-  expect((await v.locator(".rp-kpi > div > small:not([data-testid])").allInnerTexts()).map((t) => t.replace(/ [\d.-]+$/, "")), "숫자 칸 반 평균 이름").toEqual(["본 회 반 평균", "본 회 반 평균", "본 회 반 평균", "반 평균"]);
-  await expect(v.locator(".rp-avg")).toContainText("본 회 반 평균(위 숫자 칸) = 이번 기간에 이 학생이 본 회마다의 반 평균을 다시 평균한 값");
+  expect((await v.locator(".rp-kpi > div > small:not([data-testid])").allInnerTexts()).map((t) => t.replace(/ [\d.-]+$/, "")), "숫자 칸 반 평균 이름").toEqual(["본 회차 반 평균", "본 회차 반 평균", "본 회차 반 평균", "반 평균"]);
+  await expect(v.locator(".rp-avg")).toContainText("본 회차 반 평균(위 숫자 칸) = 이번 기간에 이 학생이 본 회차마다의 반 평균을 다시 평균한 값");
   const mk = await marks(v);
   for (const [m, c] of H1["가상리포갑"].me) expect(mk, `학생 ${m}회`).toContain(`가상리포갑 ${m}회차 ${f1(c)}점`);
   for (const [m, c] of H1["가상리포갑"].avg) expect(mk, `반 평균 ${m}회`).toContain(`반 평균 ${m}회차 ${f1(c)}점`);
@@ -209,7 +209,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
 
   // 3. [뒤 학생 ▶] → 병(1차도 셋 모두 리포트), 1지망이 없어 안전선 없음. 과학 반 평균 두 가지: 숫자 칸(본 회) · 보완할 점(학생 평균)
   await expect(v.locator(".pv-pos")).toHaveText("1번째 / 모두 3명");
-  await press(v.getByRole("button", { name: /뒤 학생/ }));
+  await press(v.getByRole("button", { name: /다음 학생/ }));
   await expect(v.locator(".pv-pos")).toHaveText("2번째 / 모두 3명");
   await expect(v.locator(".rp-id .namebox")).toHaveText("가상리포병");
   expect(await kpis(v), "병 1차 숫자 넷").toEqual(want(H1["가상리포병"]));
@@ -217,18 +217,18 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   const hb = H1["가상리포병"];
   await expect(v.locator(".rp-box.b")).toContainText(`모의고사 과학 평균 ${f1(hb.sciMine)}점, 반 평균 ${f1(hb.sciStu)}보다`);
   expect(f1(hb.kpi[2][1]) !== f1(hb.sciStu), "과학 반 평균이 두 가지(본 회 · 학생 평균)").toBe(true);
-  done("3. [뒤 학생 ▶] → 병", "-", `과학 본 회 반 평균 ${f1(hb.kpi[2][1])} · 보완할 점 반 평균 ${f1(hb.sciStu)}(이름으로 구별)`);
+  done("3. [뒤 학생 ▶] → 병", "-", `과학 본 회차 반 평균 ${f1(hb.kpi[2][1])} · 보완할 점 반 평균 ${f1(hb.sciStu)}(이름으로 구별)`);
 
   // 4. [인쇄] 미리 보기: 한 학생 = 종이 3쪽 · PDF 3쪽 · 문서 제목(파일 이름)
   const p1 = await printed(page, () => press(v.getByRole("button", { name: "인쇄", exact: true })), "인쇄미리보기_병_1차",
-    async (root) => { await expect(root.locator(".rp-avg")).toHaveCount(1); await expect(root.locator(".rp-kpi small").first()).toContainText("본 회 반 평균"); });
+    async (root) => { await expect(root.locator(".rp-avg")).toHaveCount(1); await expect(root.locator(".rp-kpi small").first()).toContainText("본 회차 반 평균"); });
   expect([p1.pages, p1.pdf], "한 학생 = 3쪽(종이 · PDF)").toEqual([3, 3]);
   expect(p1.title).toContain("[학습 성취 분석 리포트] 가상리포병(가상리포반)");
   done("4. [인쇄] 미리 보기(병 1차)", "-", `종이 ${p1.pages}쪽 · PDF ${p1.pdf}쪽 · 제목 '${p1.title}'`);
 
   // 4-2. 인쇄 바로 뒤 [뒤 학생 ▶] → 을(1차 끝 3회 결시): 숫자는 1 · 2회만, 그래프 3회 자리 '결시', 설명 글 · 성적표에 결시 — 보기 창 · 인쇄 종이 모두
   //   (인쇄 직후 이 누름이 가끔 버려지던 것은 고침 — tests/e2e/print_next.spec.ts)
-  await press(v.getByRole("button", { name: /뒤 학생/ }));
+  await press(v.getByRole("button", { name: /다음 학생/ }));
   await expect(v.locator(".pv-pos")).toHaveText("3번째 / 모두 3명");
   await expect(v.locator(".rp-id .namebox")).toHaveText("가상리포을");
   const he = H1["가상리포을"];

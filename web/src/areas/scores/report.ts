@@ -56,7 +56,7 @@ export function reportActions(app: App, s: Sheet): TemplateResult | typeof nothi
   const { list } = people(s), ex = toCalc(s), ids = list.map((p) => p.i);
   return html`${RP.busy ? html`<span class="note" role="status">만드는 중…</span>` : nothing}
     <button class="btn" title=${`고른 센터·학년 학생 ${list.length}명 PDF를 ZIP으로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "pdf")}>일괄 PDF (ZIP)</button>
-    <button class="btn" title=${`문자·카톡 전송용: 고른 센터·학년 학생 ${list.length}명마다 JPG 2장(1쪽·2쪽)을 ZIP으로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "img")}>일괄 ZIP 이미지</button>`;
+    <button class="btn" title=${`문자·카톡 전송용: 고른 센터·학년 학생 ${list.length}명마다 JPG 2장(1쪽·2쪽)을 ZIP으로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "img")}>일괄 이미지 (ZIP)</button>`;
 }
 
 /** 한 학생 성적표 2쪽(보기 창·인쇄 공용) */
@@ -118,7 +118,7 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
     if (!sel.length) { cb.checked = true; toast("평균은 하나 이상 골라야 합니다."); return; }
     if (RP.mode === "default") {
       cb.checked = !cb.checked; // 확인 전에는 그대로
-      if (!(await ask("평균 직접 고르기", "기본값은 학생마다 '자기 학년 평균 + 윗학년 평균'이 자동으로 들어갑니다(학년이 없으면 전체 평균). 평균을 직접 고르면 고른 평균이 모든 학생 성적표에 똑같이 들어갑니다(일괄 PDF·이미지 포함). 직접 고르시겠습니까? [기본값]을 누르면 언제든 되돌릴 수 있습니다.", "직접 고르기"))) return;
+      if (!(await ask("평균 직접 고르기", "기본값은 학생마다 '자기 학년 평균 + 윗학년 평균'이 자동으로 들어갑니다(학년이 없으면 전체 평균). 평균을 직접 고르면 고른 평균이 모든 학생 성적표에 똑같이 들어갑니다(일괄 PDF·일괄 이미지 포함). 직접 고르시겠습니까? [기본값]을 누르면 언제든 되돌릴 수 있습니다.", "직접 고르기"))) return;
       RP.mode = "pick";
     }
     RP.sel = sel; app.redraw();
