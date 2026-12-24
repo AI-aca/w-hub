@@ -253,3 +253,28 @@ test("AI 분석 검수: 방향을 못 정한 쪽이 스무 장이어도 안내�
   await expect(card.getByTestId("ai-orient")).toHaveText("AI 가 방향을 못 정한 쪽: 1, 2, 5~20쪽(7쪽 글자가 옆으로 누움). [쪽 그림 보기]로 확인해 주세요.");
   await expect(card).toContainText("방향을 못 정한 쪽: 1, 2, 5~20쪽");
 });
+
+test("표 폭 맞춤은 한 번에 끝남: 움직임 줄이기를 켜도 떨리지 않고, 띄어쓰기 없는 긴 이름도 카드 안(관리 학교 표 1280 · 1707)", async ({ page }) => {
+  sql(`insert into org.schools (workspace_id, name, level, center_id) select '${A}', '가상여중', '중', min(id) from org.centers where workspace_id = '${A}'`);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, `${A}/admin/org`);
+  const box = page.locator("[data-org=school] .tbox");
+  await expect(box.locator("tbody tr")).not.toHaveCount(0);
+  /** 화면이 다시 그려진 것처럼 본문을 한 번 바꾼 뒤 40프레임 동안 표 폭 · 상자 높이가 바뀐 횟수 */
+  const watch = (name: string) => box.evaluate(async (b, nm) => {
+    const t = b.querySelector("table")!, frame = () => new Promise((r) => requestAnimationFrame(r));
+    if (nm) t.tBodies[0].rows[0].cells[0].textContent = nm;
+    b.closest(".content")!.append(document.createComment("바뀜"));
+    let last = "", flips = 0;
+    for (let i = 0; i < 40; i++) { await frame(); const k = `${t.getBoundingClientRect().width.toFixed(1)} ${b.clientHeight}`; if (i > 2 && k !== last) flips++; last = k; }
+    return { flips, out: Math.max(0, Math.round(t.getBoundingClientRect().width - b.clientWidth)) };
+  }, name);
+  for (const w of [1280, 1366, 1440, 1707]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.waitForTimeout(200);
+    expect(await watch(""), String(w)).toEqual({ flips: 0, out: 0 });
+    expect(await watch("가상으로지어낸아주긴이름의국제고등학교부설중학교"), `${w} 긴 이름`).toEqual({ flips: 0, out: 0 });
+    await page.reload();
+    await expect(box.locator("tbody tr")).not.toHaveCount(0);
+  }
+});

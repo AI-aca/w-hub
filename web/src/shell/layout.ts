@@ -191,6 +191,17 @@ export const withHead = (hd: TemplateResult, body: TemplateResult): TemplateResu
 /** 넘치는 가로 줄의 '더 있음' 표시(둘러보기 8): 왼쪽·오른쪽에 숨은 것이 있으면 data-more="l"/"r"/"lr" — 그 끝을 흐리게(app.css [data-more]).
  *  굴릴 때·크기가 바뀔 때 다시 잰다(요소마다 한 번만 붙임) */
 const watched = new WeakSet<HTMLElement>();
+/** 크기가 바뀌었다는 알림에 표를 다시 맞출지. 맞추면 표의 높이(때로는 상자의 폭)가 바뀌어 같은 알림이 또 오므로, 그대로 두면 '재고 → 맞추고 → 알림'이 끝없이 돌 수 있다(총괄 12-25 표 떨림).
+ *  ① 맞춘 뒤로 상자 폭이 그대로면 맞추지 않는다(글이 바뀌면 watchMore 가 따로 부른다)
+ *  ② 폭이 두 값 사이를 되풀이하면(a → b → a → b, 0.3초 안) 거기서 멈춘다 */
+const widths = new WeakMap<HTMLElement, [number, number][]>();
+function again(box: HTMLElement): boolean {
+  const w = box.clientWidth, now = performance.now();
+  if (box.dataset.fitW === String(w)) return false;
+  const h = [...(widths.get(box) ?? []), [w, now] as [number, number]].slice(-4);
+  widths.set(box, h);
+  return !(h.length === 4 && h[0][0] === h[2][0] && h[1][0] === h[3][0] && now - h[0][1] < 300);
+}
 export function markMore(box: HTMLElement): void {
   const set = (fit = true) => {
     if (fit && box.matches(".tbox")) fitTables(box); // 목록 표 남는 폭 나눔(table_fit.ts) — 넘침을 재기 전에
@@ -220,7 +231,7 @@ export function markMore(box: HTMLElement): void {
     //   'ResizeObserver loop completed with undelivered notifications' 경고가 난다. 그림 틀에서 고친 크기는 다음 차례에 새 알림으로 온다.
     //   set 안 차례(--hacts-min 먼저 → 넘침)는 그대로 — 고친 뒤 읽는 scrollWidth 가 바뀐 배치를 잰다. 스크롤·처음 한 번은 바로 잰다
     let frame = 0;
-    const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; set(); }); };
+    const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; set(again(box)); }); };
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(later).observe(box);
     // 머리 단추·칩 줄: 키보드 초점이 간 것이 줄 끝에 걸쳐 있으면 다 보이게 민다(브라우저는 반쯤 보이면 밀지 않는다 — 보이는 차례 = Tab 차례)
     if (box.matches(".hacts, .hchips")) box.addEventListener("focusin", (e) => {
@@ -240,6 +251,7 @@ const MORE_SEL = ".tabs, .seg, .top .msub, .top .menu, .tbox, .gridwrap, .hacts,
 export function watchMore(root: HTMLElement = document.body): void {
   const run = () => { for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el); };
   new MutationObserver(run).observe(root, { childList: true, subtree: true, characterData: true });
+  document.fonts?.addEventListener("loadingdone", run); // 글꼴이 늦게 오면 상자 폭은 그대로여도 글 폭이 바뀐다
   run();
 }
 /** 탭 줄이 넘쳐 옆으로 밀릴 때 켜진 탭이 보이게(뼈대 확정 3절 — 좁은 화면). 그릴 때마다 켜진 탭이 상자 밖이면 그만큼만 민다.
