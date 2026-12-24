@@ -6,11 +6,12 @@
 //   run <작업> --apply [옵션]          실제 넣기(commit)
 //   undo <작업> [--apply]              되돌리기(기본은 시험 실행 rollback, 지울 개수만)
 //   undo-sql <작업> [--apply]          되돌리기 SQL(자료 없음 — SQL 편집기에 붙여도 됨)
+// 옵션(mock_users·weiz2028·mock_exams·naesin_papers·naesin_results): --confirm-prod=<W-HUB ref> · --approval="<승인 근거>"
+//                   실서버로 보이는 곳에 run --apply·undo --apply(·undo-sql --apply) 할 때 둘 다 필요(배포 도구 tools/deploy.mjs 와 같은 이름).
+//                   시험 DB 에는 필요 없음. 승인 글은 실행 기록에 남으니 이름·연락처를 적지 않는다. 나머지 작업(record·sci·ysie)은 아래 --live-ok
 // 옵션(mock_exams): --new-students=2028,2027  명부에 없는 우리 센터 응시자를 새 학생으로 만들 학년도(기본: 만들지 않음 → 보존용 기록)
 //                   --decide=<파일>           원장님 확인 결과(번호만, 51번 17-6) · --review=<파일>  확인 목록(번호만)을 파일로
 //                   --allow-shrink            옛 시험 응시 줄이 줄거나 빈 것을 그래도 넣기
-//                   --confirm-prod=<W-HUB ref> · --approval="<승인 근거>"  실서버로 보이는 곳에 run --apply·undo --apply(·undo-sql --apply) 할 때 둘 다 필요
-//                                             (배포 도구 tools/deploy.mjs 와 같은 이름). 시험 DB 에는 필요 없음. 승인 글은 실행 기록에 남으니 이름·연락처를 적지 않는다
 // 옵션(naesin_results): --new-students=weiz,yonsei  명부에 없는 옛 내신 학생을 새 학생으로 만들 작업공간(A-7 작업공간 A·A-8 작업공간 B, 기본: 둘 다). =none 이면 보존용 줄
 //                   --review=<파일>           확인 목록(학생 이름 없음)을 파일로. naesin_papers 를 먼저 넣는다(학교·과목).
 // 옵션(record — 생기부분석, 6-7): --years=<파일>  옛 학생 번호 → 입시 학년도 표({"years": {"<번호>": 2028}}). 표에 없는 학생은 넣지 않고 확인 목록
