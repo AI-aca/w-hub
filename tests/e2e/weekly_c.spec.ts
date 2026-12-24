@@ -7,6 +7,8 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
 import { SHEET_MODES } from "./sheet_rules";
+import { type EvRow, type EvStats, strengths, testWord } from "../../web/src/areas/class/evaltext";
+import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -249,6 +251,8 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await expect(dlg.locator(".rp-care")).toContainText("지난 리포트 이후(03-21 (토) ~ 04-11 (토)) 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
   await expect(dlg.locator("svg[aria-label='모의고사 종합 추이(200점)']")).toBeVisible();
   await shot(page, "38_리포트_2차_사후관리");
+  // 이 과정은 복습 테스트로 센다 → 표 머리도 복습 테스트
+  await expect(dlg.locator(".rp-page").nth(2).locator("th", { hasText: "테스트" })).toHaveText("복습 테스트");
   await dlg.locator(".rp-page").nth(2).screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
   await dlg.locator(".rp-page").nth(1).screenshot({ path: shots ? `${shots}/39_리포트_2차_2쪽.png` : undefined });
 });
@@ -348,5 +352,19 @@ test("엑셀 백업: 내려받은 .xlsx 의 시트 7개와 내용", async ({ pag
   expect(files["xl/worksheets/sheet6.xml"]).toContain("<v>160</v>"); // 커트라인 6회
   expect(files["xl/worksheets/sheet5.xml"]).toContain("오답 보충 40분");
   for (const f of Object.values(files)) expect(f).not.toContain("010-");
+  // 받은 파일을 엑셀 읽기로 열어 새 셈의 두 칸(발표 횟수 · 위클리테스트)을 확인. 넣은 값: 대수 1주 테스트 = 비율 + 5 − 차례, 물리 발표 = 차례 ÷ 3 의 나머지
+  const rec = (await readXlsx(new Uint8Array(buf))).find((s) => s.name === "성적기록")!.rows;
+  expect(rec[0]).toEqual(["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "적극성", "발표 횟수", "위클리테스트"]);
+  const at = (n: string, sub: string, col: string) => rec.find((r) => r[0] === "1주" && r[3] === n && r[4] === sub)?.[rec[0].indexOf(col)] ?? "";
+  expect(["강나래", "김도윤", "박서연"].map((n) => [at(n, "대수", "위클리테스트"), at(n, "물리", "발표 횟수")])).toEqual([[100, ""], [82, 1], [63, 2]]);
   await shot(page, "41_입력현황_백업_버튼");
+});
+
+test("평가 화면 강점 · 보완 글: 테스트 이름이 셈 방식을 따름(복습 테스트 · 위클리테스트)", () => {
+  const row = { sub: {}, trend: [], mockMath: null, mockSci: null, note: 0, ntM: 0, ntS: 0, agg: { att: null, hw: null, test: 90, act: 0 } } as unknown as EvRow;
+  const st = { sub: {}, mockMath: null, mockSci: null, note: null, test: 80, hw: null, act: null } as unknown as EvStats;
+  const say = (test_mode?: string) => strengths(row, st, [], testWord({ test_mode })).good.map((x) => x.t);
+  expect(say("review")).toEqual(["복습 테스트 평균 90.0점, 반 평균 80.0보다 +10.0"]);
+  expect(say("week")).toEqual(["위클리테스트 평균 90.0점, 반 평균 80.0보다 +10.0"]);
+  expect(say()).toEqual(say("week"));
 });
