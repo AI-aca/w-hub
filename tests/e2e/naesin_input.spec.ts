@@ -209,7 +209,7 @@ test("검수 F·확인 검수 1: 연결이 끊겨도 보관했다가 다시 보�
   down = true;
   await page.getByLabel("소라중 중2 입력가 점수").fill("71");
   await page.getByLabel("소라중 중2 입력가 점수").blur();
-  await expect(page.locator("#toasts")).toContainText("보관했다가");
+  await expect(page.locator("#toasts")).toContainText("연결되면 다시 보냅니다");
   await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /저장 실패 1칸/);
   await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /이 탭을 닫거나 새로 고치면 사라집니다/); // 보관은 메모리뿐이라 탭을 닫으면 사라짐을 알림(PR #80 고침 확인 검수 F-4)
   await expect(page.getByLabel("소라중 중2 입력가 점수")).toHaveValue("71");

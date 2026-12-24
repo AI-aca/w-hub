@@ -387,7 +387,8 @@ test("저장 실패·연결 끊김: 쓴 값은 화면에 남고 '저장 안 됨'
   await page.route(API, (r) => (down && r.request().postDataJSON()?.action === "dailyEntrySave" ? r.abort() : r.continue()));
   await cell(page, 1, "기록").fill("가상 끊김 기록");
   await cell(page, 1, "기록").press("Tab");
-  await expect(toasts(page).filter({ hasText: "연결되면 다시 보냅니다" })).toBeVisible();
+  await expect(page.locator(".daily-lock.bad")).toContainText("저장하지 못한 줄 1개");
+  await expect(toasts(page), "같은 말을 알림으로 겹치지 않음").toHaveCount(0);
   await expect(page.locator(".savest.bad")).toHaveText("저장 안 됨");
   await expect(page.locator(".daily-lock.bad")).toContainText("저장하지 못한 줄 1개");
   await expect(cell(page, 1, "기록")).toHaveValue("가상 끊김 기록");
@@ -449,7 +450,8 @@ test("응답을 못 받은 새 줄(서버는 저장함): 성공 안내 없이 �
   await cell(page, 1, "유형").selectOption("regular");
   await cell(page, 1, "학생").fill("가상응답잃음");
   await cell(page, 1, "학생").press("Tab");
-  await expect(toasts(page).filter({ hasText: "연결되면 다시 보냅니다" })).toBeVisible();
+  await expect(page.locator(".daily-lock.bad")).toContainText("저장하지 못한 줄 1개");
+  await expect(toasts(page), "같은 말을 알림으로 겹치지 않음").toHaveCount(0);
   await expect(page.locator(".savest.bad")).toHaveText("저장 안 됨");
   await expect(page.locator(".savest.ok")).toHaveCount(0);
   await expect(cell(page, 1, "학생")).toHaveValue("가상응답잃음");
