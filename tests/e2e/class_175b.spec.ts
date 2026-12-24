@@ -11,6 +11,7 @@ test.beforeAll(resetDb);
 type J = Record<string, any>;
 const S: J = {};
 const LOAD = { timeout: 15_000 };
+const maskWs = (page: Page) => page.addStyleTag({ content: ".top .ws-switch [role=tab]{font-size:0}.top .ws-switch [role=tab]::after{font-size:13px}.top .ws-switch [role=tab]:nth-child(1)::after{content:'작업공간 A'}.top .ws-switch [role=tab]:nth-child(2)::after{content:'작업공간 B'}" });
 
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
@@ -84,4 +85,23 @@ test("7 요일 틀 아래: 교시 구성 · 담당 강사(맡은 회차 수) · 
   await expect.poll(async () => (await call(page.request, "syllabusList", { term_id: S.term })).texts.tt_rules.body, LOAD).toBe("가상 운영 원칙: 결원 시 같은 반 다른 선생님이 대신");
   await page.reload();
   await expect(page.getByTestId("text-tt_rules").getByLabel("운영 원칙", { exact: true })).toHaveValue("가상 운영 원칙: 결원 시 같은 반 다른 선생님이 대신", LOAD);
+});
+
+test("진도 표: 주차 아래 수업 날짜 · 모의고사주, 머리에 담당 강사(과목별 · 학급별 보기)", async ({ page }) => {
+  await call(page.request, "weekSave", { term_id: S.term, category: "수학", label: "4주차" }); // 1~3주차는 회차를 만들 때 저절로 생김
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await owner(page, "math");
+  const t = page.locator("table.g.plan"), row = (n: number) => t.locator("tbody tr").nth(n).locator("td").first(), head = (n: string) => t.locator("thead tr").first().locator("th").filter({ hasText: n });
+  await expect(t).toBeVisible(LOAD);
+  await expect(page.getByRole("progressbar")).toHaveCount(0, LOAD);
+  if (process.env.SHOTS_DIR) { await maskWs(page); await page.screenshot({ path: `${process.env.SHOTS_DIR}/plan_dates_과목별_1707.png` }); }
+  await expect(row(0)).toHaveText(/^\s*1주차\s*11-07 \(토\)\s*$/);
+  await expect(row(1)).toHaveText(/^\s*2주차\s*11-14 \(토\)\s*모의고사주\s*$/, LOAD);
+  await expect(row(3)).toHaveText(/^\s*4주차\s*$/); // 회차가 없는 주차 = 이름만
+  await expect(head("가상가반")).toContainText("가상강사갑"); // 대수
+  await expect(head("가상나반")).toContainText("가상강사갑");
+  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "학급별 보기" });
+  await expect(head("대수")).toContainText("가상강사갑"); // 가상가반
+  await expect(head("기하")).toContainText("가상강사을");
+  await expect(row(0)).toContainText("11-07 (토)");
 });

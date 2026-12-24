@@ -67,8 +67,8 @@ function periods(): TemplateResult | typeof nothing {
     })}</div></section>`;
 }
 
-/** 담당 강사: 반 × 과목마다 맡은 강사(날짜별 회차에서 맡은 회차 수 — 많은 분이 먼저, 회차가 없으면 요일 틀 칸) */
-function teachers(): TemplateResult | typeof nothing {
+/** 반 × 과목마다 맡은 강사와 맡은 회차 수(많은 분이 먼저, 같으면 이름 차례). 회차가 없으면 요일 틀 칸 수. 열쇠 = '반:과목' */
+export function teacherCounts(): Map<string, [string, number][]> {
   const t = S.term!;
   const cnt = new Map<string, Map<string, number>>();
   const put = (c: { class_id: number; subject_id: number | null; staff_id: string | null }) => {
@@ -78,6 +78,12 @@ function teachers(): TemplateResult | typeof nothing {
   };
   const ss = t.sessions.filter((s) => s.kind === "class");
   if (ss.length) for (const s of ss) s.cells.forEach(put); else for (const x of t.slots) x.cells.forEach(put);
+  return new Map([...cnt].map(([k, m]) => [k, [...m].sort((a, b) => b[1] - a[1] || staffName(a[0]).localeCompare(staffName(b[0]), "ko"))]));
+}
+
+/** 담당 강사: 반 × 과목마다 맡은 강사(날짜별 회차에서 맡은 회차 수 — 많은 분이 먼저, 회차가 없으면 요일 틀 칸) */
+function teachers(): TemplateResult | typeof nothing {
+  const cnt = teacherCounts(), ss = S.term!.sessions.filter((s) => s.kind === "class");
   if (!cnt.size) return nothing;
   const cls = classes();
   const subIds = [...new Set([...cnt.keys()].map((k) => Number(k.split(":")[1])))];
@@ -85,29 +91,35 @@ function teachers(): TemplateResult | typeof nothing {
   return html`<section class="card" data-testid="tt-teachers" style="margin-top:var(--sp-4)"><div class="ch"><h3>담당 강사</h3><span class="note">${ss.length ? "날짜별 회차에서 맡은 회차 수 — 많은 분이 먼저" : "요일 틀 칸"}</span></div>
     <div class="cb"><div class="tbox"><table class="t" aria-label="반 · 과목별 담당 강사"><thead><tr><th class="l">반</th>${subs.map((s) => html`<th>${s.name}</th>`)}</tr></thead>
     <tbody>${cls.map((c) => html`<tr><td class="l">${c.name}</td>${subs.map((s) => {
-      const m = cnt.get(`${c.id}:${s.id}`);
-      if (!m) return html`<td class="c note">-</td>`;
-      const list = [...m].sort((a, b) => b[1] - a[1] || staffName(a[0]).localeCompare(staffName(b[0]), "ko"));
+      const list = cnt.get(`${c.id}:${s.id}`);
+      if (!list) return html`<td class="c note">-</td>`;
       return html`<td class="c">${list.map(([id, n], i) => html`${i ? " · " : ""}<span class="nw">${staffName(id) || "-"}${ss.length ? html` <small class="note">${n}회</small>` : nothing}</span>`)}</td>`;
     })}</tr>`)}</tbody></table></div></div></section>`;
 }
 
+/** 회차의 요일 · 시간 열쇠와, 월요일부터 시간 차례로 늘어놓은 열쇠들 */
+export const slotKey = (s: Session): string => `${new Date(`${s.on_date}T00:00:00`).getDay()}|${s.start_t}|${s.end_t}`;
+export const slotKeys = (ss: Session[]): string[] => [...new Set(ss.map(slotKey))].sort((a, b) => { const [wa, sa] = a.split("|"), [wb, sb] = b.split("|"); return ((Number(wa) + 6) % 7) - ((Number(wb) + 6) % 7) || sa.localeCompare(sb); });
+/** 주차 이름으로 묶은 주를 정상주 · 모의고사주로 나눔(모의고사 날이 든 주 = 모의고사주). 주차 회차가 없으면 빈 목록 */
+export function weekSplit(days: MockDay[]): { name: string; weeks: Session[][] }[] {
+  const byWeek = new Map<string, Session[]>();
+  for (const s of S.term!.sessions) if (s.kind === "class" && s.week_label) byWeek.set(s.week_label, [...(byWeek.get(s.week_label) ?? []), s]);
+  const isMock = (ss: Session[]) => { const ds = ss.map((s) => s.on_date).sort(); return days.some((d) => d.date >= ds[0] && d.date <= ds[ds.length - 1]); };
+  const all = [...byWeek.values()];
+  return [{ name: "정상주", weeks: all.filter((ss) => !isMock(ss)) }, { name: `${EV}주`, weeks: all.filter(isMock) }].filter((k) => k.weeks.length);
+}
+
 /** 정상주 / 모의고사주 시간표: 주차 이름으로 묶은 주를 둘로 나눠, 요일 · 시간마다 반 칸에 가장 많은 '과목 · 강사' */
 function weekKinds(days: MockDay[]): TemplateResult | typeof nothing {
-  const t = S.term!;
-  const byWeek = new Map<string, Session[]>();
-  for (const s of t.sessions) if (s.kind === "class" && s.week_label) byWeek.set(s.week_label, [...(byWeek.get(s.week_label) ?? []), s]);
-  if (!byWeek.size || !days.length) return nothing; // 모의고사 회차를 학기에 잇기 전에는 나눌 수 없음
-  const isMock = (ss: Session[]) => { const ds = ss.map((s) => s.on_date).sort(); return days.some((d) => d.date >= ds[0] && d.date <= ds[ds.length - 1]); };
-  const kinds: [string, Session[][]][] = [["정상주", [...byWeek.values()].filter((ss) => !isMock(ss))], [`${EV}주`, [...byWeek.values()].filter(isMock)]];
+  const kinds = weekSplit(days);
+  if (!kinds.length || !days.length) return nothing; // 모의고사 회차를 학기에 잇기 전에는 나눌 수 없음
   const cls = classes();
   const table = (name: string, weeks: Session[][]): TemplateResult => {
     const all = weeks.flat();
-    const keyOf = (s: Session) => `${new Date(`${s.on_date}T00:00:00`).getDay()}|${s.start_t}|${s.end_t}`;
-    const rows = [...new Set(all.map(keyOf))].sort((a, b) => { const [wa, sa] = a.split("|"), [wb, sb] = b.split("|"); return ((Number(wa) + 6) % 7) - ((Number(wb) + 6) % 7) || sa.localeCompare(sb); });
+    const rows = slotKeys(all);
     const top = (k: string, cid: number) => {
       const m = new Map<string, number>();
-      for (const s of all) if (keyOf(s) === k) { const c = s.cells.find((x) => x.class_id === cid && x.subject_id); if (c) { const v = `${subjName(c.subject_id)}${c.staff_id ? ` · ${staffName(c.staff_id)}` : ""}`; m.set(v, (m.get(v) ?? 0) + 1); } }
+      for (const s of all) if (slotKey(s) === k) { const c = s.cells.find((x) => x.class_id === cid && x.subject_id); if (c) { const v = `${subjName(c.subject_id)}${c.staff_id ? ` · ${staffName(c.staff_id)}` : ""}`; m.set(v, (m.get(v) ?? 0) + 1); } }
       return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "-";
     };
     return html`<div style="flex:1 1 360px;min-width:0"><h4 style="margin:0 0 var(--sp-2)">${name} 시간표 <small class="note">${weeks.length}주 · ${weeks.map((w) => w[0].week_label).join(", ")}</small></h4>
@@ -115,7 +127,7 @@ function weekKinds(days: MockDay[]): TemplateResult | typeof nothing {
       <tbody>${rows.map((k) => { const [w, a, b] = k.split("|"); return html`<tr><td class="l nw">${WD[Number(w)]} ${a}~${b}</td>${cls.map((c) => html`<td class="c">${top(k, c.id)}</td>`)}</tr>`; })}</tbody></table></div></div>`;
   };
   return html`<section class="card" data-testid="tt-weekkinds" style="margin-top:var(--sp-4)"><div class="ch"><h3>정상주 / ${EV}주 시간표</h3><span class="note">날짜별 회차를 주차 이름으로 묶어, ${EV} 날이 든 주를 ${EV}주로 셈 · 칸 = 그 요일 · 시간에 가장 많은 과목 · 강사</span></div>
-    <div class="cb" style="display:flex;gap:var(--sp-5);flex-wrap:wrap">${kinds.filter(([, ws]) => ws.length).map(([n, ws]) => table(n, ws))}</div></section>`;
+    <div class="cb" style="display:flex;gap:var(--sp-5);flex-wrap:wrap">${kinds.map((k) => table(k.name, k.weeks))}</div></section>`;
 }
 
 /** 날짜별 회차 표 아래: 수업 회차가 없는 날의 모의고사 */
