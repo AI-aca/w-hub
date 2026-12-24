@@ -10,7 +10,7 @@
 //   ⑦ 존칭·오타 고침 적용(원본 L1315~L1316, 이번에 처음) ⑧ 리포트 파일 이름(원본 L1735·L1742, 이번에 처음)
 // 씨앗 A3_SEEDS 고정(같은 씨앗 = 같은 자료), 건수 A3_CASES(기본 씨앗당 40).
 import { expect, test } from "@playwright/test";
-import * as R0 from "../server/wnaesin/result_original.js";
+import { isTie, resultOriginal } from "../server/wnaesin/tie";
 import * as P0 from "../server/wnaesin/paper_original.js";
 import * as A0 from "../server/wnaesin/a3_original.js";
 import * as W from "../../web/src/shared/core/naesin_calc";
@@ -19,7 +19,7 @@ import { ser, tokens } from "./mock_tokens";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
-const O: J = R0, P: J = P0, A: J = A0;
+const O: J = resultOriginal(), P: J = P0, A: J = A0;
 const SEEDS = [7001, 424242, 20261212];
 const CASES = Number(process.env.A3_CASES ?? 40);
 function rng(seed: number) { // xorshift32 — 개발 때 대조(mulberry32)와 다른 생성기
@@ -139,12 +139,13 @@ for (const seed of SEEDS) {
         expect([nums[0], nums[1], nums[3], nums[4]], `${at} 입력 요약`).toEqual([`${st.all}`, `${st.n}`, `${st.full}`, `${st.p90}`]);
         const mine = st.n ? W.f1(st.avg) : "-";
         if (nums[2] === mine || (nums[2] === "-" && mine === "-") || Number(nums[2]) === Number(mine)) avgSame++;
-        else { // 일부러 다름 C-05: 원본 (합÷n).toFixed(1) 과 W-HUB round(평균×10)÷10 의 반올림 차이만 허용
+        else { // 일부러 다름 C-05: 원본 (합÷n).toFixed(1) 과 W-HUB(손셈과 같은 반올림)의 차이만 허용
           avgDiff++;
           expect(nums[2], `${at} 원본 평균`).toBe(st.avg!.toFixed(1));
           expect(Math.abs(Number(nums[2]) - Number(mine)), `${at} 평균 차이`).toBeCloseTo(0.1, 6);
           // 0.1 차이는 평균의 소수 둘째 자리가 정확히 5(.x5 경계)일 때만 — 그 밖의 0.1 차이는 반올림 방식 차이가 아니므로 실패
-          expect(Math.abs(((st.avg! * 10) % 1) - 0.5), `${at} .x5 경계(평균 ${st.avg})`).toBeLessThan(1e-9);
+          expect(isTie(st.avg!), `${at} .x5 경계(평균 ${st.avg})`).toBe(true);
+          expect(Number(mine), `${at} 손셈은 올림`).toBeGreaterThan(Number(nums[2]));
         }
       }
       // ⑤ 출제 통계 그래프(문항이 많고 값이 많이 겹치거나 아주 여러 가지)

@@ -10,6 +10,7 @@ import { termPeriods } from "../../lib/report_periods.ts";
 import { novData } from "../class/report_more.ts";
 import { actionPlan, chartNote, fuSummary, hwLetter, mockTable, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
 import { mean } from "../../lib/weekly_eval.ts";
+import { round1 } from "../../lib/round1.ts";
 import { skipNotes } from "../../lib/class_mock.ts";
 import { cutOf, evalData, examWorld, termPre } from "./dashboard.ts";
 import { followsOf } from "./focus.ts";
@@ -286,7 +287,7 @@ export default [
         for (const [sid, o] of Object.entries(S.by)) {
           const c = S.cls[sid];
           mockRows.push([`${x.round}회`, x.date, c != null ? cname.get(c) ?? "" : "", nameOf(sid), ...W.partSubjects.map((s) => o[s.id] ?? ""), o.ms ?? "", o.ss ?? "", o.tot ?? "",
-            o.cm != null ? +o.cm.toFixed(1) : "", o.cs != null ? +o.cs.toFixed(1) : "", o.conv != null ? +o.conv.toFixed(1) : "", S.skip.has(sid) ? "빼기" : ""]);
+            o.cm != null ? round1(o.cm) : "", o.cs != null ? round1(o.cs) : "", o.conv != null ? round1(o.conv) : "", S.skip.has(sid) ? "빼기" : ""]);
         }
       }
       const sheets = [

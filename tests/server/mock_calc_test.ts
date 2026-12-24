@@ -126,3 +126,28 @@ Deno.test("pairCalc: 명부 학생으로 잇기 · 합계 석차(같은 점수 �
   const tie = W.pairCalc(a, a, ["가", null, "다", null, null], ["가", null, "다", null, null]); // 같은 점수(둘 다 100 + 100)는 같은 석차
   deepStrictEqual(tie.rows.map((r) => r.rk), [1, 1]);
 });
+
+// 손셈: 만점 수학 50 · 과학 60. 동점 · 안 본 과목 · 0점 · 둘 다 빈칸 · 환산 비율을 바꾼 뒤(화면 값은 tests/e2e/calc_hand.spec.ts 가 같은 자료로 봄)
+Deno.test("종합성적 손셈: 환산 · 합계 · 석차 · 백분위 · 평균, 환산 비율을 바꾸면 환산 석차만 바뀜, 0명 · 1명", () => {
+  const ex = (rows: [string, number | null, number | null][], math: string, sci: string): W.MockExam => ({
+    config: { math: { areas: ["대수"], items: [{ no: "1", area: "대수", max: 50 }] }, sci: { areas: ["물리"], items: [{ no: "1", area: "물리", max: 60 }] }, conv: { math, sci }, cutoffs: [] },
+    students: rows.map(([name, m, s]) => ({ name, center: "센터 1", grade: "중2", m: [m], s: [s] })),
+  });
+  const rows: [string, number | null, number | null][] = [["가", 40, 30], ["나", 35, 39], ["다", null, 45], ["라", 45, null], ["마", 0, 0], ["바", null, null]];
+  const see = (k: W.Calc, key: string) => k.cols[key].v.map((v, i) => [W.f1(v), k.cols[key].rk[i], W.fp(k.cols[key].pct[i])]);
+  const a = W.calc(ex(rows, "1.2", "2/3"));
+  // 가 48 + 20 = 68 · 나 42 + 26 = 68(동점) · 다 과학만 30 · 라 수학만 54 · 마 0점(본 것) · 바 미응시(석차 없음, 응시자 수에서 빠짐)
+  deepStrictEqual(see(a, "conv"), [["68.0", 1, "20.0%"], ["68.0", 1, "20.0%"], ["30.0", 4, "80.0%"], ["54.0", 3, "60.0%"], ["0.0", 5, "100.0%"], ["-", null, "-"]]);
+  deepStrictEqual(see(a, "tot"), [["70.0", 2, "40.0%"], ["74.0", 1, "20.0%"], ["45.0", 3, "60.0%"], ["45.0", 3, "60.0%"], ["0.0", 5, "100.0%"], ["-", null, "-"]]);
+  deepStrictEqual(see(a, "mt").map((x) => x[1]), [2, 3, null, 1, 4, null]);
+  deepStrictEqual(see(a, "st").map((x) => x[1]), [3, 2, 1, null, 4, null]);
+  deepStrictEqual([W.f1(a.A.mt), W.f1(a.A.st), W.f1(a.A.ct), W.fmax(a.max.ct)], ["30.0", "28.5", "55.0", "100"]); // 120 ÷ 4 · 114 ÷ 4 · 30 × 1.2 + 28.5 × 2/3 · 60 + 40
+  // 비율 1 · 1/3: 가 40 + 10 = 50 · 나 35 + 13 = 48 · 다 15 · 라 45 · 마 0
+  const b = W.calc(ex(rows, "1", "1/3"));
+  deepStrictEqual(see(b, "conv").slice(0, 5).map((x) => [x[0], x[1]]), [["50.0", 1], ["48.0", 2], ["15.0", 4], ["45.0", 3], ["0.0", 5]]);
+  deepStrictEqual(see(b, "tot"), see(a, "tot"), "총점 · 총점 석차는 비율과 상관없음");
+  deepStrictEqual([W.f1(b.A.ct), W.fmax(b.max.ct)], ["39.5", "70"]);
+  const none = W.calc(ex([], "1.2", "2/3")), one = W.calc(ex([["가", 40, 30]], "1.2", "2/3"));
+  deepStrictEqual([none.N, W.f1(none.A.ct)], [0, "-"]);
+  deepStrictEqual(see(one, "conv"), [["68.0", 1, "100.0%"]]);
+});

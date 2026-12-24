@@ -4,6 +4,7 @@
 //   응답에 칸을 더한 동작(classMeta 강사 직함 · rosterList 지난 반·담임 — 항목 175, weeklyStatus · homeData 갈 곳의 보기·범위 칸 view·t·f·k·only — 항목 117 누름 점검 #10, weeklyBackup 시트의 머리 줄 수 head)은 옛 칸만 골라 비교한다(더하기만 했는지).
 //   homeData 는 공용 틀(항목 117, ui/frame-117)이 응답을 바꿨다: 진행 판 progress · 재원 roster 를 더하고, 할 일 줄 5 → 8 · 이어서 하기 3 → 12 · 카드 4장 자르기에서 할 일 카드를 뺌,
 //     이어서 하기 줄에 head · sub 를 더함. 옛 모양으로 되돌려(더한 칸 빼고 · 앞 5줄 · 앞 3건 · 앞 4장) 비교한다 — 실전특강 셈(숫자·줄·갈 곳)은 그대로인지 지킴(oldHome)
+//   12-24 기준값 다시 만듦(손셈 대조): 고치기 전 · 뒤 응답 원문을 견줘 달라진 것이 두 가지뿐임을 확인 — 글 속 점수가 소수 오차로 0.1 낮던 것 · 손셈 동점의 석차가 갈라지던 것
 // 기준값 다시 만들기(계산을 일부러 바꿀 때만): CLASS_GOLDEN=write 로 돌린다.
 // 속도: classTerm · weeklyStatus · alertsTerm · homeData(원장·담당 강사)를 5번씩 재어 가운데 값을 적는다.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)

@@ -3,6 +3,8 @@
 // 원본과 차이 0 은 tests/server/mock_calc_test.ts 가 원본 함수(tests/server/wmock/calc_original.js)와 무작위 자료로 확인한다.
 // 이 파일은 아무것도 가져오지 않는다(Deno·브라우저 어디서나 그대로 돌아가게). 숫자 하나 바꾸면 대조 시험이 깨진다.
 
+import { R9, round1 } from "./round1.ts";
+
 export type Num = number | null;
 export interface MockItem { no: string; area: string; max: number }
 export interface MockSubj { areas: string[]; items: MockItem[] }
@@ -32,7 +34,7 @@ export function ratioOk(s: unknown): boolean {
   const n = parseRatio(t);
   return Number.isFinite(n) && n > 0;
 }
-export const R9 = (x: number): number => Math.round(x * 1e9) / 1e9;
+export { R9 };
 /** RANK.EQ(내림차순), 숫자만(C-07). 숫자가 아니면 null */
 export function rankOf(vals: unknown[]): Num[] {
   const nums = vals.filter(isNum).map(R9);
@@ -109,7 +111,7 @@ export function calc(ex: MockExam): Calc {
 /** 커트라인 백분위: min(1, (커트라인보다 큰 점수 수 + 1) ÷ 응시자 수) */
 export function cutPct(vals: Num[], cut: number): Num { const n = vals.filter(isNum); if (!n.length) return null; return Math.min(1, (n.filter((v) => R9(v) > R9(cut)).length + 1) / n.length); }
 /** 표시(C-19): 소수 1자리 · ×100 소수 1자리 % · 정수면 정수 */
-export const f1 = (v: unknown): string => (isNum(v) ? (Math.round(v * 10 + 1e-9) / 10).toFixed(1) : "-");
+export const f1 = (v: unknown): string => (isNum(v) ? round1(v).toFixed(1) : "-");
 export const fp = (v: unknown, dash = "-"): string => (isNum(v) ? (Math.round(v * 1000 + 1e-9) / 10).toFixed(1) + "%" : dash);
 export const fmax = (v: unknown): string => (isNum(v) ? (Number.isInteger(R9(v)) ? String(R9(v)) : f1(v)) : "-");
 

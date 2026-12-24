@@ -35,7 +35,7 @@ const HOPE = "경기과학고", CUT = [150, 150, 160, 160, 170, 170]; // 갑의 
 // ---- 손 계산(차수 k = 3k-2 ~ 3k 회, 그 기간 끝 회 날짜까지의 기록으로 셈) ----
 const comp = ([m, s]: [number, number]) => m * 3 + s * 8 / 3;
 const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
-const f1 = (x: number | null) => (x == null ? "-" : (Math.round(x * 10) / 10).toFixed(1));
+const f1 = (x: number | null) => (x == null ? "-" : (Math.round(x * 10 + 1e-9) / 10).toFixed(1));
 function hand(k: number) {
   const R = [3 * k - 2, 3 * k - 1, 3 * k], upto = 3 * k; // 회 번호(1부터)
   const took = (sc: Sc[], m: number) => sc[m - 1];

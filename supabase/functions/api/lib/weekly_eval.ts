@@ -13,6 +13,7 @@
 // 최종 = 수학 과목 종합 평균(과학 과목 점수가 있으면 수학:과학 비율). 석차 = 같은 점수 같은 석차(D8).
 // 주(주차) = 같은 주차 이름의 수업들(비면 날짜) — 출결·교재·태도는 주마다 한 번만 센다. 경보(lib/weekly_alerts.ts)도 이 주를 쓴다.
 
+import { R9, rankAmong as rankOf } from "./round1.ts";
 import { gradeScore, hwScore, reviewScore } from "./week_score.ts";
 
 export interface Rules {
@@ -69,7 +70,7 @@ const MATH = "수학", SCI = "과학";
 const ORDER: [keyof Comp, string][] = [["attendance", "att"], ["textbook", "book"], ["attitude", "beh"], ["homework", "hw"], ["activity", "act"], ["test", "test"], ["mock", "mock"]];
 
 /** 같은 점수 같은 석차(1,1,3) */
-export const rankOf = (vals: number[], v: number): number => 1 + vals.filter((x) => x > v).length;
+export { rankOf };
 
 /** 학기 수업을 주차로 묶는다. 주차 이름이 같으면 한 주, 비어 있으면 날짜마다 한 주. 날짜 순. */
 export function weeksOf(sessions: Session[]): { weeks: Week[]; weekOf: Map<number, number> } {
@@ -194,7 +195,7 @@ export function evaluate(inp: Input) {
     r.mockRecent = mean(r.trend.slice(-3).map((t) => t.comp)); r.mockPart = r.trend.slice(-3).filter((t) => t.part).map((t) => t.round);
     return r;
   });
-  const list = rows.filter((r) => r.final != null && r.nrec > 0).sort((a, b) => b.final! - a.final!);
+  const list = rows.filter((r) => r.final != null && r.nrec > 0).sort((a, b) => R9(b.final!) - R9(a.final!));
   const finals = list.map((r) => r.final!);
   for (const r of list) r.rank = rankOf(finals, r.final!);
   const avg = (f: (r: Row) => number | null) => mean(list.map(f).filter((v): v is number => v != null));
