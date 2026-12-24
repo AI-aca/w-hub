@@ -5,6 +5,7 @@ import { deepStrictEqual } from "node:assert";
 import { evaluate, type ExamIn, type Rec, type Review, weeksOf } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import { type EPart, type EScore, examOf, examStats } from "../../supabase/functions/api/lib/exam_calc.ts";
 import { subjectsOn, trackOf } from "../../supabase/functions/api/lib/class_track.ts";
+import { actionPlan, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
 import { fix1, sign1 } from "../../supabase/functions/api/lib/round1.ts";
 
 const near = (a: number | null | undefined, b: number, m: string) => { if (a == null || Math.abs(a - b) > 1e-9) throw new Error(`${m}: ${a} ≠ ${b}`); };
@@ -323,4 +324,24 @@ Deno.test("새 과정 기본 셈(손 계산): 비율 · 발표 1회 5점 · 위�
   // 셋 가운데 하나만 바꿔도 빈 항목은 빼고 셈(등급 · 복습 테스트도)
   const mix = run({ act_mode: "grade", test_mode: "review" }).rows.find((r) => r.student_id === "a")!.comp[1];
   deepStrictEqual([mix.activity, mix.test, mix.off], [null, null, ["act", "test"]], "등급 · 복습 테스트를 하나도 안 넣었으면 뺌");
+});
+
+Deno.test("리포트 고정 글: 발표를 횟수로 세는 과정은 발표 글(등급 글 없음), 등급 과정은 옛 글 그대로", () => {
+  // a = 대수 발표 6회(30점) · b = 1회(5점) → 반 평균 17.5. b: 17.5 − 5 = 12.5점 모자람 → 목표 ceil(17.5) = 18점, 13 ÷ 5 → 3회 더
+  const run = (act_mode: string, recs: Rec[]) => evaluate({ ...base, rules: { ...base.rules, mock_mode: "subject", act_mode, test_mode: "week" }, students: base.students.slice(0, 2),
+    subjectsOf: () => [1], records: recs, reviews: [], exam: ex({}) });
+  const say = (d: ReturnType<typeof run>, byCount: boolean) => {
+    const b = d.rows.find((r) => r.student_id === "b")!, only = d.subjects.filter(() => false); // 과목 줄은 빼고 발표 줄만
+    const sw = strengths(b, d.st, only, undefined, "위클리테스트", byCount);
+    return { bad: sw.bad.map((x) => [x.t, x.s]), plan: actionPlan(b, d.st, [], only, "", () => "", { tw: "위클리테스트", byCount }), sum: summaryText(b, d.st, [], 1, only, "", undefined, undefined, "위클리테스트", byCount) };
+  };
+  const c = say(run("count", [R(1, "a", 1, { act: 6 }), R(1, "b", 1, { act: 1 })]), true);
+  deepStrictEqual(c.bad, [["발표 점수 5.0점, 반 평균 17.5점보다 " + sign1(-12.5) + " (발표 1회 5점)", "수업 발표"]]);
+  deepStrictEqual(c.plan.map((p) => [p.t, p.goal]), [["수업 발표", "과목마다 발표 3회 더 · 발표 점수 5.0 → 18점 이상 (1회 5점 · 반 평균 17.5)"]]);
+  deepStrictEqual([c.sum.includes("다음 리포트까지 수업마다 한 번 이상 발표하는 것이 목표입니다."), /등급|적극성/.test(JSON.stringify(c))], [true, false]);
+  // 등급 과정: a = A(100) · b = C(20) → 반 평균 60
+  const g = say(run("grade", [R(1, "a", 1, { act_g: "A" }), R(1, "b", 1, { act_g: "C" })]), false);
+  deepStrictEqual(g.bad, [["적극성 20.0점, 반 평균 60.0점보다 " + sign1(-40), "수업 적극성"]]);
+  deepStrictEqual(g.plan.map((p) => [p.t, p.a, p.goal]), [["수업 적극성", "수업마다 1회 이상 풀이를 발표하거나 질문하는 것을 목표로, 발표할 문항을 미리 정해 옵니다.", "적극성 20.0 → 60점 이상 (반 평균 60.0)"]]);
+  deepStrictEqual(g.sum.includes("다음 리포트까지 수업 중 적극성 등급을 B 이상으로 유지하는 것이 목표입니다."), true);
 });
