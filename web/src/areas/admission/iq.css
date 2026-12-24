@@ -33,6 +33,7 @@
 .iq-grid.fit{height:var(--fit-h);grid-template-rows:minmax(0,1fr) auto;align-items:stretch}
 .iq-grid.fit>.card{display:flex;flex-direction:column;min-height:0}
 .iq-grid.fit>.card>.cb{flex:1 1 auto;min-height:0;max-height:none;overflow:auto}
+.iq-grid.fit>.iq-list>.cb::after{content:"";flex:none;position:sticky;bottom:calc(var(--sp-4)*-1);height:var(--sp-6);background:linear-gradient(transparent,var(--panel));pointer-events:none} /* 아래에 질문이 더 있으면 상자 끝을 흐리게 — 글 줄이 반만 잘려 보이던 것. 끝까지 내리면 마지막 질문 아래 빈 자리 */
 .iq-grid.fit>.iq-notes{max-height:calc(var(--fit-h) * 0.4)}
 .iq-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:var(--fs-s);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
 .iq-abtn{display:flex;gap:var(--sp-dense)}

@@ -60,7 +60,7 @@ function rowsCard(app: App, m: MonthResp): TemplateResult {
   ];
   const tabs = html`<div class="seg daily-seg" role="tablist" aria-label="구분 거르기">${GROUP_TABS.map(([k, l]) => html`<button role="tab" aria-selected=${g === k ? "true" : "false"} class=${g === k ? "on" : ""}
     @click=${() => { R.group = k; app.redraw(); }}>${l} ${n(m.group_counts[k] ?? 0)}</button>`)}</div>`;
-  return html`<div class="card" data-testid="daily-month-rows"><div class="ch"><h3>이 달 모든 줄</h3><span class="note">${m.can.edit ? "보기만 · 날짜를 누르면 그 날 일별 보고에서 고칩니다" : "보기만 · 날짜를 누르면 그 날 일별 보고를 봅니다"}</span></div>
+  return html`<div class="card daily-rows" data-testid="daily-month-rows"><div class="ch"><h3>이 달 모든 줄</h3><span class="note">${m.can.edit ? "보기만 · 날짜를 누르면 그 날 일별 보고에서 고칩니다" : "보기만 · 날짜를 누르면 그 날 일별 보고를 봅니다"}</span></div>
     <div class="cb">${tabs}${table(rows, cols, R.sort, { redraw: app.redraw, empty: "이 구분에 넣은 줄이 없습니다." })}</div></div>`;
 }
 

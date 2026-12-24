@@ -90,3 +90,7 @@ table.t.ds-st,.ds-full table.t{width:100%}
   #paper-print .paper.flow.dr-sheet.has-bn{padding-bottom:32mm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
   #paper-print .dr-sheet .dr-bn{position:fixed;right:var(--p-pad-x);bottom:2mm;margin:0;max-height:28mm}
 }
+/* 채점 옆 창: 칸이 일곱이라 보통 옆 창(780)보다 넓게 — 문항·학생 답·모범답안이 100px 남짓으로 눌려 한 문항이 화면 반을 차지하던 것 */
+@media (min-width:768px){dialog.sheet.diag-sheet{width:min(1180px,96vw)}}
+.diag-sheet table.t :is(th,td):is(:nth-child(1),:nth-child(2),:nth-child(7)){white-space:nowrap}
+@media (min-width:1100px){.diag-sheet table.t td.l{min-width:190px;overflow-wrap:anywhere} .diag-sheet table.t th:nth-child(4){width:40%}} /* 길게 쓰는 칸은 학생 답 */

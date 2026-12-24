@@ -71,7 +71,7 @@ export function statsMain(app: App): TemplateResult {
       { key: "n", label: "인원", value: (b) => b.n, num: true, cell: (b) => html`${bar((b.n / peak) * 100)} ${b.n}명` },
     ], { sort: "", desc: false }, { redraw: app.redraw })}</div></div>
     <div class="card"><div class="ch"><h3>문항별 정답률</h3>${d.questions.length ? nothing : html`<span class="note">문항별 점수가 있는 응시가 없습니다.</span>`}</div><div class="cb flush ds-full">${table(d.questions, [
-      { key: "no", label: "번호", value: (q) => q.no, num: true },
+      { key: "no", label: "번호", value: (q) => Number(q.no), num: true },
       { key: "sec", label: "영역", value: (q) => q.section, cell: (q) => ko(q.section) },
       { key: "dif", label: "난이도", value: (q) => q.difficulty },
       { key: "n", label: "채점한 수", value: (q) => q.n, num: true },
