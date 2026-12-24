@@ -8,7 +8,7 @@ let chain: Promise<unknown> = Promise.resolve();
 /** true = 내 값으로 바꾸기, false = 그대로 두기 */
 export function askConflict(body: TemplateResult | string, o: { mine?: string; keep?: string; testid?: string } = {}): Promise<boolean> {
   const p = chain.then(() => new Promise<boolean>((ok) => {
-    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid=${o.testid ?? "conflict"}>${typeof body === "string" ? html`<p style="white-space:pre-line">${body}</p>` : body}</div>
+    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid=${o.testid ?? "conflict"}>${typeof body === "string" ? html`<p style="margin:0;white-space:pre-line">${body}</p>` : body}</div>
       <div class="df"><button class="btn" @click=${() => { ok(true); close(); }}>${o.mine ?? "내 값으로 바꾸기"}</button>
         <button class="btn pri" @click=${() => close()}>${o.keep ?? "그대로 두기"}</button></div>`, { leave: null, onClose: () => ok(false) });
   }));
