@@ -145,22 +145,6 @@
    "수정 → 고치기": 1,
    "지우다 → 삭제": 2
   },
-  "web/src/areas/admission/foreign_basis.ts": {
-   "이력 → 바뀐 내역 · ○○ 기록 · 이전 버전": 2,
-   "다른 선생님 → 다른 분": 1
-  },
-  "web/src/areas/admission/foreign_guide.ts": {
-   "반별(작업공간 B 입시) → 학급별": 1,
-   "편집 → 고치기": 1,
-   "글자수 → 글자 수": 1
-  },
-  "web/src/areas/admission/foreign_list.ts": {
-   "반별(작업공간 B 입시) → 학급별": 3,
-   "생성 → 만들기 · 만듦 · 아직 없음": 1
-  },
-  "web/src/areas/admission/foreign_pass.ts": {
-   "지우다 → 삭제": 2
-  },
   "web/src/areas/admission/guide.ts": {
    "찾기(칸·단추 이름) → 검색": 1,
    "뒤 학생 → 다음 학생": 1,
