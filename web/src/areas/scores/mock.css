@@ -13,6 +13,7 @@ table.g.mki{width:100%}
 .content:has(.gridwrap[data-more*="r"]>table.mki) .mki-more{display:inline}
 .gridwrap[data-more*="r"]:has(>table.mki)::after{background:linear-gradient(90deg,transparent,var(--line))}
 table.g.mki td.inp input{height:30px}
+table.g.mki td.inp.lock{background:var(--neutral-soft)} /* 과목 선생님에게 잠긴 남의 과목 칸 */
 /* 결과 표(table.t): 머리 여러 줄이 함께 붙어 있게(줄마다 위 자리), 가운데 맞춤, 접기·과거 자료 줄 */
 table.t.mkr th,table.t.mk-tr th{text-align:center}
 table.t.mkr thead tr.r2 th,table.t.mk-tr thead tr.r2 th{top:var(--head2,42px)}

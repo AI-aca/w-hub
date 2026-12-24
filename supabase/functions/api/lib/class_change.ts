@@ -64,12 +64,12 @@ export interface TeacherScope { staff: string; classes: Set<number>; cells: Set<
  *  편집 계정이 강사(org.staff.email)로 이어져 있고 그 학기(term_id) 또는 과정(course_id, 모든 학기)에 맡은 칸(날짜별 회차 칸·요일 틀 칸)이 있으면
  *  → 그 강사 · 맡은 반 · 맡은 '반:과목'. 이어져 있지 않거나 맡은 칸이 없으면 null(담당 강사가 아님 — 지금 동작과 같음).
  *  첫 화면·과목 경보의 '내 담당'(areas/weekly/focus.ts mineOf: 강사로 이어져 있고 그 학기에 맡은 칸이 있음)과 같은 생각이다. */
-export async function teacherScope(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, f: { term_id?: number; course_id?: number }): Promise<TeacherScope | null> {
+export async function teacherScope(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, f: { term_id?: number; term_ids?: number[]; course_id?: number }): Promise<TeacherScope | null> {
   if (me.is_owner || !acc || ROLE_RANK[acc.role] >= ROLE_RANK.admin) return null;
   const [s] = await tx`select id from org.staff where workspace_id = ${ws} and email = ${me.email} limit 1`;
   if (!s) return null;
   const staff = String(s.id);
-  const terms = f.term_id != null ? [f.term_id] : (await tx`select id::int as id from class.terms where course_id = ${f.course_id ?? 0}`).map((r) => r.id as number);
+  const terms = f.term_ids ?? (f.term_id != null ? [f.term_id] : (await tx`select id::int as id from class.terms where course_id = ${f.course_id ?? 0}`).map((r) => r.id as number));
   const rows = await tx`select c.class_id::int as class_id, c.subject_id::int as subject_id from class.session_cells c join class.sessions x on x.id = c.session_id
                         where x.term_id = any(${terms}::bigint[]) and x.kind = 'class' and c.staff_id = ${staff}
                         union select c.class_id::int, c.subject_id::int from class.slot_cells c join class.slots x on x.id = c.slot_id
