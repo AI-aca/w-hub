@@ -52,8 +52,7 @@
 /* 글: 학습 TIP · 영역별 평 · 선생님 한마디. 상자와 줄은 쪽 사이에서 갈리지 않는다(한 쪽보다 길 때만 줄 사이에서) */
 .dr-rest{display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-4)}
 .dr-rest:empty{display:none}
-.dr-c{padding:var(--sp-3) var(--sp-4);border-radius:var(--r-m);background:var(--p-hi-bg);break-inside:avoid;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-.dr-c.dr-ov{background:var(--p-band)} /* 학습 TIP = 연남색(선생님 한마디는 노랑 그대로) */
+.dr-c{padding:var(--sp-3) var(--sp-4);border-radius:var(--r-m);background:var(--p-note-bg);break-inside:avoid;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .dr :is(.dr-c,.dr-say) p{white-space:pre-wrap;line-height:1.7}
 .dr-say{display:grid;grid-template-columns:44px minmax(0,1fr);gap:var(--sp-2);padding:var(--sp-2);border-top:1px solid var(--p-line2);break-inside:avoid}
 .dr-say:last-child{border-bottom:1px solid var(--p-line2)}
