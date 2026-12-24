@@ -1,5 +1,5 @@
 // 3차 모의고사 화면 시험: 조건 줄 공유(주소에 남고 화면을 옮겨도 이어짐, 계산은 늘 전체) · 모의고사 설정 칸 자동 저장과 거절 세 가지 ·
-// 두 브라우저 동시 수정 충돌 창(점수 칸·설정 칸) · 성적표 이미지(JPG 2장)·일괄 ZIP 이미지 · 권한 없는 주소·다른 센터 줄 ·
+// 두 브라우저 동시 수정 충돌 창(점수 칸·설정 칸) · 성적표 이미지(JPG 2장)·일괄 이미지 (ZIP) · 권한 없는 주소·다른 센터 줄 ·
 // [바뀐 내역] 옆 창(거르기·옛 주소·가져오기 되돌리기) · 넓은(1260~1440)·좁은(340~390) 화면 넘침 회귀 + 화면 캡처.
 // 자료는 모두 가상(학생 가명, 시험 센터 가명). MOCK_SHOTS 가 있으면 7화면 × 3폭 + 옆 창·충돌 창·이미지 캡처를 그 폴더에 남긴다.
 import { mkdirSync, readFileSync } from "node:fs";
@@ -103,7 +103,7 @@ test("조건 줄: 센터·학년이 주소에 남고 화면을 옮겨도·새로
   // 성적표: 학생 목록은 조건(센터 2·중1) 안, 조건 줄 끝은 이름 찾기 하나(학생 고르기 칸 없음 — 줄을 누르면 보기 창)
   await expect(page.locator(".main select[aria-label='학생']")).toHaveCount(0);
   await expect(page.locator(".main select[aria-label='센터']")).toHaveCount(1);
-  await expect(page.getByLabel("학생 이름 찾기", { exact: true })).toHaveCount(1);
+  await expect(page.getByLabel("학생 이름 검색", { exact: true })).toHaveCount(1);
   await expect(page.locator(".mk-rp-list tbody tr")).toHaveCount(2);
   // 성적 추이: 시험 칸 없음, 시행 칩 없음
   await nav(page).getByRole("link", { name: "성적 추이", exact: true }).click();
@@ -216,7 +216,7 @@ test("두 브라우저 동시 수정: 점수 칸·설정 칸 충돌 창 [내 값
 });
 
 const jpegSize = (b: Buffer) => { for (let p = 2; p < b.length;) { const m = b[p + 1], len = b.readUInt16BE(p + 2); if (m >= 0xc0 && m <= 0xc3) return [b.readUInt16BE(p + 7), b.readUInt16BE(p + 5)]; p += 2 + len; } return [0, 0]; };
-test("성적표 이미지: 이 학생 JPG 2장(1389×1965, 한 장 296,960바이트 이하) · 일괄 ZIP 이미지(학생마다 2장, 이름 규칙)", async ({ page }) => {
+test("성적표 이미지: 이 학생 JPG 2장(1389×1965, 한 장 296,960바이트 이하) · 일괄 이미지 (ZIP)(학생마다 2장, 이름 규칙)", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/report`);
   await page.locator(".mk-rp-list").getByRole("button", { name: `${NAMES[4]} 성적표 보기`, exact: true }).click();
@@ -237,7 +237,7 @@ test("성적표 이미지: 이 학생 JPG 2장(1389×1965, 한 장 296,960바이
   page.removeAllListeners("download");
   await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
   await page.getByLabel("센터", { exact: true }).selectOption(C2);
-  await page.getByRole("button", { name: "일괄 ZIP 이미지" }).click();
+  await page.getByRole("button", { name: "일괄 이미지 (ZIP)" }).click();
   await expect(page.locator("dialog[open]")).toContainText(`${C2} 학생 4명의 문자·카톡용 이미지(학생마다 JPG 2장: 1쪽·2쪽)`);
   const [zd] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.locator("dialog[open]").getByRole("button", { name: "만들기" }).click()]);
   expect(zd.suggestedFilename()).toBe(`2028학년도 1차 성적표이미지_${C2}_4명.zip`);

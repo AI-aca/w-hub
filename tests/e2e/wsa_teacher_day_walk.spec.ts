@@ -269,8 +269,8 @@ test("4 모의고사: 성적 입력(모의는 센터 전체) → 새로 고침 �
   if (await add.count()) {
     await press(add);
     const ad = page.getByRole("dialog", { name: "학생 넣기" });
-    await type(ad.getByLabel("이름 찾기"), "가상에이");
-    await press(ad.getByRole("button", { name: "찾기" }));
+    await type(ad.getByLabel("이름 검색"), "가상에이");
+    await press(ad.getByRole("button", { name: "검색" }));
     await page.waitForTimeout(800);
     const cand = (await ad.locator("label.item").allInnerTexts()).join(" / ");
     await shot(page, "모의_학생넣기_찾기");
