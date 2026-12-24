@@ -15,7 +15,7 @@ import { orgGo } from "../../../shell/denied";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { scoreSummary } from "./summary";
-import { addRows, cellKey, commitNew, D, type Field, label, newRows, type NewRow, paste, removeRow, ROSTER, saveCell, shown } from "./save";
+import { addRows, cellKey, commitNew, D, type Field, heldInv, label, newRows, type NewRow, paste, removeRow, ROSTER, saveCell, shown } from "./save";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
 
@@ -102,7 +102,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       ${o.opts.map(([v, l]) => html`<option value=${v} ?selected=${o.val === v}>${l}</option>`)}</select></td>`;
   /** 저장된 줄(수백 줄)의 고르기 칸: 보기는 칸을 쓰려는 순간에 채운다(shared/ui/lazy_opts) */
   const selR = (o: Sel & { k: string }) =>
-    html`<td class="inp sel3"><select ${lazyOpts(o.opts, D.value(o.k, o.val))} aria-label=${o.lab} ?disabled=${o.dis} data-gr=${o.r} data-gc=${o.c} @keydown=${(e: KeyboardEvent) => move(e, o.r, o.c)}
+    html`<td class="inp sel3"><select ${lazyOpts(o.opts, D.value(o.k, o.val))} aria-invalid=${heldInv(o.k)} aria-label=${o.lab} ?disabled=${o.dis} data-gr=${o.r} data-gc=${o.c} @keydown=${(e: KeyboardEvent) => move(e, o.r, o.c)}
       @input=${D.input(o.k)} @change=${(e: Event) => o.on((e.target as HTMLSelectElement).value)}></select></td>`;
   const schoolOpts = (cur: number, name: string): [string, string][] => {
     const l: [string, string][] = schools.filter((s) => s.active || s.id === cur).map((s) => [String(s.id), s.name]);
@@ -118,7 +118,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const i = ri++, pi = li++, vcols = vcolsOf(hi);
     const inp = (f: Field, c: number, lab: string, extra = "", cls = "") => {
       const k = cellKey(r.id, f), saved = shown(r, f);
-      return html`<td class="inp ${cls}"><input style=${extra} aria-label=${`${label(r)} ${lab}`} ?disabled=${!ed} data-gr=${i} data-gc=${c} inputmode=${f === "score" ? "decimal" : "text"}
+      return html`<td class="inp ${cls}"><input style=${extra} aria-label=${`${label(r)} ${lab}`} aria-invalid=${heldInv(k)} ?disabled=${!ed} data-gr=${i} data-gc=${c} inputmode=${f === "score" ? "decimal" : "text"}
         .value=${live(D.value(k, saved))} @input=${(e: Event) => { D.input(k)(e); if (f === "score") app.redraw(); }} @blur=${D.blur(k, saved)}
         @change=${(e: Event) => saveCell(app, r.id, f, (e.target as HTMLInputElement).value)}
         @keydown=${(e: KeyboardEvent) => move(e, i, c)}
