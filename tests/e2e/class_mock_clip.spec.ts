@@ -53,7 +53,7 @@ for (const [name, to] of [["시간표 날짜별 회차", "detail"], ["평가 반
       x.font = c.font;
       return [x.measureText(long).width, e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)];
     }, LONG);
-    expect(text).toBeLessThanOrEqual(room + 1);
+    expect(text).toBeLessThanOrEqual(room - 2); // 글 폭에 딱 맞으면 마지막 글자 끝이 깎여 보인다
   });
 }
 
@@ -96,6 +96,11 @@ test("모의고사 성적 입력(전체): 합계 머리글과 학년 · 삭제 �
   await expect(page.locator("table.mki th", { hasText: "과학 합계" })).toBeVisible();
   const bad = await page.locator("table.mki").evaluate((t) => [...t.querySelectorAll<HTMLElement>("thead th, tbody tr:first-child td")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => `${x.textContent!.trim()} ${x.scrollWidth}/${x.clientWidth}`));
   expect(bad).toEqual([]);
+  // 오른쪽에 칸이 더 있으면 알리고, 끝까지 밀면 사라진다
+  const more = page.getByText("표 오른쪽에 칸이 더 있습니다");
+  await expect(more).toBeVisible();
+  await page.locator("main.main .content .gridwrap").evaluate((g) => { g.scrollLeft = g.scrollWidth; });
+  await expect(more).toBeHidden();
 });
 
 test("모의고사 학생 넣기 창: 목록 마지막 줄이 반만 잘려 보이지 않는다", async ({ page }) => {
