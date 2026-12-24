@@ -5,8 +5,8 @@
 //   문항이 없는 영역(만점 0)은 표·그래프에서 뺀다(원장님 12-24).
 //   성적표 배너(원본 'Report Banner' 4852·인쇄 9731-9789): 관리 › 로고의 banner 자리에 올린 그림을 종이 끝 오른쪽에, 인쇄에서는 쪽마다 오른쪽 아래(아래 여백을 쪽마다 비워 둠 — 내용과 겹치지 않게, diag.css).
 //     올린 것이 없으면 아무것도 붙이지 않는다(빈자리·깨진 그림 없음).
-//   쪽: 기본 2쪽 · 최대 3쪽(원장님 12-24). 첫 쪽 = 성적(왼쪽 요약 기둥 + 그래프 · 표), 둘째 쪽부터 = 글(종합 → 영역별 평 → 기타사항) · 문항별 정답표.
-//     글이 짧으면(isShort) 균형도 · 난이도를 둘째 쪽으로 옮기고 글자를 키워 두 쪽을 고르게 채운다. 조금 넘치거나 3쪽을 넘으면 줄 사이를 좁힌다(fitPages — 인쇄 직전에 잼). 글을 자르거나 빼지는 않는다.
+//   쪽: 기본 2쪽 · 최대 3쪽(원장님 12-24). 첫 쪽 = 왼쪽 요약 기둥(총점 · 배정 반 · 백분위) + 영역별 그래프 · 종합 코멘트 · 균형도 · 난이도별, 둘째 쪽부터 = 영역표 · 영역별 평 · 선생님 한마디 · 문항별 정답표.
+//     종합 코멘트가 첫 쪽에 다 들지 않으면 나머지를 둘째 쪽 맨 앞에 잇는다(splitNote). 코멘트가 짧으면 그래프를 키우고, 둘째 쪽이 많이 비면(isShort) 글자를 키운다. 조금 넘치거나 3쪽을 넘으면 줄 사이를 좁힌다(fitPages — 인쇄 직전에 잼). 글을 자르거나 빼지는 않는다.
 //     상자(.dr-c · .dr-say · .dr-qt)는 쪽 사이에서 갈리지 않는다(상자 하나가 한 쪽보다 길 때만 줄 사이에서 이어짐). 쪽 머리의 이름 · 쪽 번호는 공용 틀(paper.ts flowPages).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { logo } from "../../shared/core/brand";
@@ -15,34 +15,70 @@ import { ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { wsName } from "../../shell/app";
 import { GRADE_KO } from "./common";
-import { lines, pctText, type Rep, totalLine, V } from "./report_data";
+import { commentOf, lines, NOTE_KO, pctText, type Rep, totalLine, V } from "./report_data";
 import { balance, columns, diffs, hasDiffs, legend, note, questionTable, ring, says, sectionTable, totalBars } from "./report_parts";
 import "./report.css";
 
 /** 성취 단계 일곱(diag_calc levelOf 와 같은 말), 높은 것부터 */
 const STEPS = ["매우 우수", "우수", "다소 우수", "일반 또는 평범", "다소 부족", "부족", "많이 부족"];
 
-/** 둘째 쪽에 갈 것이 반 쪽이 안 되는지(대강: 글 한 줄 = 50자 · 20px, 정답표 두 영역 = 100px). 가로 종이는 첫 쪽이 넓어 옮기지 않는다 */
+/** 글이 종이에서 차지할 높이(대강, px): 한 줄 = per 자 · 22px */
+const textTall = (body: string | undefined, per: number, pad = 56) => (body ? body.split("\n").reduce((n, x) => n + (Math.ceil(x.length / per) || 1), 0) * 22 + pad : 0);
+
+/** 둘째 쪽에 갈 것(영역표 · 영역별 평 · 선생님 한마디 · 정답표)이 한 쪽을 넉넉히 남기는지(대강). 그러면 글자를 키운다. 가로 종이는 쪽이 낮아 키우지 않는다 */
 function isShort(r: Rep, banner: boolean): boolean {
   if (V.land) return false;
-  const text = r.comments.reduce((n, c) => n + (c.body ? c.body.split("\n").reduce((k, x) => k + Math.ceil(x.length / 50) || 1, 0) * 20 + 24 : 0), 0);
-  const q = V.qtable && r.items.length ? 30 + lines(r).reduce((n, l) => n + Math.ceil(r.items.filter((x) => x.section === l.key).length / 10) * 50, 0) : 0;
-  return text + q + lines(r).length * 36 < (lines(r).length < 3 ? 560 : 480) - (banner ? 120 : 0); // 영역이 셋 이상이면 균형도도 함께 옮겨 가므로 자리가 더 든다
+  const n = lines(r).length, text = r.comments.reduce((t, c) => t + (c.kind === "overall" ? 0 : textTall(c.body, 50, c.kind === "section" ? 0 : 56)), 0);
+  const q = V.qtable && r.items.length ? 30 + lines(r).reduce((t, l) => t + Math.ceil(r.items.filter((x) => x.section === l.key).length / 10) * 50, 0) : 0;
+  return text + q + n * 36 + 80 + n * 30 < 640 - (banner ? 120 : 0);
 }
 
-/** 인쇄 직전(printPapers after): 첫 쪽을 성적으로 채우고 글을 둘째 쪽부터 놓는다.
+/** 종합 코멘트가 첫 쪽에 다 들지 않으면 들어가는 데까지만 두고 나머지를 둘째 쪽 맨 앞 상자로 잇는다(글은 한 글자도 빼지 않음).
+ *  over = 첫 쪽이 넘쳤는지. 낱말 사이에서 끊되, 가까이(80자 안)에 줄바꿈 · 문장 끝이 있으면 거기서 끊는다 */
+function splitNote(box: HTMLElement, rest: HTMLElement, over: () => boolean): void {
+  const p = box.querySelector<HTMLElement>("p"), full = p?.textContent ?? "";
+  if (!p || !over()) return;
+  const more = document.createElement("small"); // 끊긴 자리를 알리는 글
+  more.textContent = "다음 쪽에 이어집니다";
+  box.querySelector("h4")?.append(" ", more);
+  const cuts = [...full.matchAll(/\s+/g)].map((m) => m.index);
+  let lo = 0, hi = cuts.length - 1;
+  while (lo < hi) { // 넘치지 않는 가장 뒤 자리
+    const mid = Math.ceil((lo + hi) / 2);
+    p.textContent = full.slice(0, cuts[mid]);
+    if (over()) hi = mid - 1; else lo = mid;
+  }
+  const at = cuts[lo] ?? 0, near = Math.max(...[...full.slice(0, at + 1).matchAll(/[.!?。]\s|\n/g)].map((m) => m.index + (m[0] === "\n" ? 0 : 1)), 0);
+  const cut = near > 0 && at - near < 80 ? near : at;
+  p.textContent = full.slice(0, cut).trimEnd();
+  const next = box.cloneNode(true) as HTMLElement;
+  next.querySelector("p")!.textContent = full.slice(cut).trimStart();
+  next.querySelector("h4 small")!.textContent = "앞쪽에서 이어짐";
+  rest.prepend(next);
+}
+
+/** 인쇄 직전(printPapers after): 첫 쪽을 성적과 종합 코멘트로 채우고 나머지를 둘째 쪽부터 놓는다.
  *  쪽 안쪽 높이 = A4 - 쪽 여백(위 14 · 아래 12mm, paper.ts flowPages) - 배너 자리(diag.css 32mm). 10px 은 글꼴 차이 여유 */
 export function fitPages(root: HTMLElement): void {
   for (const p of root.querySelectorAll<HTMLElement>(".paper.dr-sheet")) {
     const grid = p.querySelector<HTMLElement>(".dr-grid"), rest = p.querySelector<HTMLElement>(".dr-rest");
-    if (!grid || !rest?.childElementCount) continue;
+    if (!grid || !rest) continue;
     const mm = (v: number) => (v * 96) / 25.4;
     const page = Math.floor(mm((p.classList.contains("land") ? 210 : 297) - 26 - (p.classList.contains("has-bn") ? 32 : 0)) - 10);
     const head = grid.getBoundingClientRect().top - p.getBoundingClientRect().top - parseFloat(getComputedStyle(p).paddingTop);
-    grid.style.minHeight = `${Math.floor(page - head)}px`;
+    const first = Math.floor(page - head), over = () => grid.getBoundingClientRect().height > first + 0.5;
+    grid.style.flex = "none"; // 화면 모양에서도 내용 높이 그대로 잰다(인쇄 모양은 report.css 에서 이미 none)
+    const box = grid.querySelector<HTMLElement>(".dr-ov"), side = grid.querySelector<HTMLElement>(".dr-side");
+    if (side) side.style.maxHeight = "0"; // 본문만 잰다(기둥이 높아도 코멘트를 자르지 않게)
+    if (box && over()) { // 몇 줄만 넘치면 이 상자의 줄 사이만 좁혀 한 쪽에. 그래도 넘치면 도로 넓게 하고 둘째 쪽으로 잇는다
+      box.classList.add("dr-close");
+      if (over()) { box.classList.remove("dr-close"); splitNote(box, rest, over); }
+    }
+    if (side) side.style.maxHeight = "";
+    grid.style.minHeight = `${first}px`;
     const tall = () => rest.getBoundingClientRect().height;
     let h = tall();
-    // 다음 쪽에 몇 줄만 남거나 글이 두 쪽(모두 3쪽)을 넘으면 줄 사이를 좁혀 본다. 좁혀도 그대로 넘치는 조금 긴 글은 도로 넓게
+    // 다음 쪽에 몇 줄만 남거나 둘째 쪽부터가 두 쪽(모두 3쪽)을 넘으면 줄 사이를 좁혀 본다. 좁혀도 그대로 넘치는 조금 긴 글은 도로 넓게
     if ((h > page && h < page * 1.25) || h > page * 1.9) {
       p.classList.add("dr-tight");
       h = tall();
@@ -56,24 +92,34 @@ export function fitPages(root: HTMLElement): void {
   }
 }
 
+/** 배정 반(저장된 등록 학급): 총점 숫자와 같은 크기. 긴 이름은 기둥 폭에 맞춰 한 단계씩 작게, 그래도 길면 줄을 바꾼다. 없으면 줄째 내지 않는다 */
+function classLine(name: string): TemplateResult | typeof nothing {
+  const n = [...name].reduce((t, c) => t + (/[ -~]/.test(c) ? 0.6 : 1), 0); // 글자 폭(영문 · 숫자는 한글의 0.6)
+  return name ? html`<div class="dr-big dr-cls" data-testid="diag-report-class-name"><span>배정 반</span> <b class=${n > 7 ? "dr-c3" : n > 4.5 ? "dr-c2" : ""}>${name}</b></div>` : nothing;
+}
+
 export function sheet(app: App, r: Rep): TemplateResult {
   const a = r.attempt;
   const info = [a.taker_name, a.grade, a.class_name, a.test_date ? ymd(a.test_date) : ""].filter(Boolean).join(" · ");
-  const cmp = r.chosen ? ` · 비교 학급: ${r.lowest ? "최저학급" : r.chosen}` : "";
+  const same = (x: string | null) => !!x && x === a.class_name; // 총점 아래 '배정 반'과 같은 이름은 각주에 되풀이하지 않는다
+  const cmp = r.chosen && (r.lowest || !same(r.chosen)) ? ` · 비교 학급: ${r.lowest ? "최저학급" : r.chosen}` : "";
   const bn = logo(app.ws, "banner");
-  const t = totalLine(r), few = lines(r).length < 3, land = V.land, short = isShort(r, !!bn);
-  const duo = html`<div class="dr-duo">${few ? nothing : html`<div class="dr-k dr-pic dr-ch-bal"><h4>영역별 균형도 <small>정답률 %</small></h4>${balance(r, short ? 290 : land ? 236 : 220)}</div>`}
+  const t = totalLine(r), n = lines(r).length, few = n < 3, land = V.land, short = isShort(r, !!bn), big = (few || short) && !land;
+  const ov = textTall(commentOf(r, "overall")?.body, big ? 38 : 44);
+  // 그래프 높이: 첫 쪽에서 종합 코멘트와 아래 그림(균형도 · 난이도별)이 쓰고 남는 만큼(대강). 코멘트가 길어도 230 아래로는 줄이지 않는다
+  const chart = land ? 230 : Math.max(230, Math.min(few || !ov ? 560 : 420, (few ? 690 : 600) - ov - (bn ? 120 : 0)));
+  const duo = html`<div class="dr-duo">${few ? nothing : html`<div class="dr-k dr-pic dr-ch-bal"><h4>영역별 균형도 <small>정답률 %</small></h4>${balance(r, land ? 236 : 220)}</div>`}
           ${hasDiffs(r) ? html`<div class="dr-k dr-dfs"><h4>난이도별</h4>${diffs(r)}</div>` : nothing}</div>`;
-  const base = html`<p class="dr-note" data-testid="diag-report-pop">백분위·전체 평균은 이 시험지를 본 전체 학생 ${r.overall.population}명 기준${r.recommend ? ` · 추천 학급: ${r.recommend}` : ""}${cmp}</p>`;
+  const base = html`<p class="dr-note" data-testid="diag-report-pop">백분위·전체 평균은 이 시험지를 본 전체 학생 ${r.overall.population}명 기준${r.recommend && !same(r.recommend) ? ` · 추천 학급: ${r.recommend}` : ""}${cmp}</p>`;
   const body = html`${a.grade_status !== "confirmed" ? html`<p class="dr-warn">채점 확정 전(${GRADE_KO[a.grade_status] ?? a.grade_status}) 점수입니다.</p>` : nothing}
-    <div class=${`dr${(few || short) && !land ? " dr-few" : ""}`}><div class="dr-grid">
-      <div class="dr-side"><div class="dr-kpi">${ring(r, 164)}<div class="dr-big"><span>전체 백분위</span> <b>${pctText(t.pct)}</b> <span>${r.overall.label}</span></div></div>
+    <div class=${`dr${big ? " dr-few" : ""}`}><div class="dr-grid">
+      <div class="dr-side"><div class="dr-kpi">${ring(r, 164)}${classLine(a.class_name)}<div class="dr-big dr-pct"><span>전체 백분위</span> <b>${pctText(t.pct)}</b> <span>${r.overall.label}</span></div></div>
         <div class="dr-k"><h4>성취 단계</h4><ol class="dr-lad">${STEPS.map((n) => html`<li class=${n === t.level ? "dr-on" : ""}>${n}</li>`)}</ol></div>
         <div class="dr-k"><h4>총점 비교</h4>${totalBars(r)}</div>${base}</div>
-      <div class="dr-main"><div class="dr-k dr-pic dr-ch-sec"><h4 class="dr-hl">영역별 점수 비교 ${legend(r)}</h4>${columns(r, 476, land ? 230 : short ? (few ? 560 : 400) : few ? 330 : 230)}</div>
-        <div class="dr-k dr-tabs"><h4>영역별 점수</h4>${sectionTable(r)}</div>
-        ${short ? nothing : duo}</div></div>
-      <div class="dr-rest">${short ? duo : nothing}${note(r, "overall", "종합 코멘트")}${says(r)}${note(r, "note", "기타사항")}${V.qtable ? questionTable(r, few && short) : nothing}</div></div>
+      <div class="dr-main"><div class="dr-k dr-pic dr-ch-sec"><h4 class="dr-hl">영역별 점수 비교 ${legend(r)}</h4>${columns(r, 476, chart)}</div>
+        ${note(r, "overall", "종합 코멘트")}
+        ${duo}</div></div>
+      <div class="dr-rest"><div class="dr-k dr-tabs"><h4>영역별 점수</h4>${sectionTable(r)}</div>${says(r)}${note(r, "note", NOTE_KO)}${V.qtable ? questionTable(r, few && short) : nothing}</div></div>
     ${bn ? html`<img class="dr-bn" src=${bn.url} alt="" data-testid="diag-report-banner">` : nothing}`;
   return paperSheet({ ws: app.ws, org: wsName(app), title: `${a.paper_title} 성적표`, info }, body, { page: 1, pages: 1, cls: `dr-sheet flow${bn ? " has-bn" : ""}`, land });
 }
