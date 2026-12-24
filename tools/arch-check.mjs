@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import * as sql from "./sql-scan.mjs";
 import { checkEncoding, TEXT_FILE } from "./encoding-check.mjs";
 import { FAINT_LINE, tokenHits } from "./design-tokens.mjs";
+import { sheetHits } from "./sheet-colors.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const walk = (d) => readdirSync(d).flatMap((f) => {
@@ -131,6 +132,13 @@ const RULES = [
     test: (src) => src.split("\n").filter((l) => /<(?:input|select|textarea)\b[^>]*\bstyle="[^"]*border[^";]*var\(--/.test(l) && /style="[^"]*border[^";]*var\(--(?:line2?|tr-line|brand-line)\)/.test(l) && FAINT_LINE.test(l)).map((l) => l.trim().slice(0, 100)),
     why: "입력 칸 테두리가 옅은 구분선이면 흰·회색 바탕에서 칸이 안 보인다(#154 검수 M-1). 입력 칸 테두리는 사이트 어디서나 한 값.",
     fix: "style 의 테두리를 var(--input-line) 으로(또는 테두리를 빼서 공용 칸 규칙을 따름). ",
+  },
+  {
+    id: "sheet-colors",
+    files: (f) => /^web\/src\/.+\.(?:ts|css)$/.test(f),
+    test: (src, f) => sheetHits(src, f),
+    why: "결과지마다 색을 따로 적으면 같은 뜻이 다른 색으로 나온다(원장님 12-24 '모든 결과지 색감 통일'). 예외는 tools/sheet-colors.mjs 의 SKIP 한곳에 까닭과 함께.",
+    fix: "web/src/shared/styles/print.css 의 뜻 이름을 쓴다: var(--p-me)·var(--p-avg-all)·var(--p-avg-grp)·var(--p-total-bg)·var(--p-hi-bg)… (화면_기준 '결과지 · 분석지' 표). 막대는 무늬 없이 꽉 찬 색.",
   },
   {
     id: "design-tokens",
