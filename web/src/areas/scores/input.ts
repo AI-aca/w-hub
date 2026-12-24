@@ -16,7 +16,7 @@ import type { App } from "../../shell/app";
 import { accessOf, can } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { calcOf, GRADES, isPast, type Item, labelOf, loadList, M, qOf, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
-import { D, grade, heldInv, keyOf, paste, removeTaker, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
+import { D, grade, gradeKey, gradeShown, heldInv, keyOf, paste, removeTaker, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
 import { mockHref } from "./cond";
 import { stuSees } from "../../shell/studentreg";
 import { stuName } from "../../shared/ui/stuname";
@@ -130,14 +130,14 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
 function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean, cols: [Subj, number][], rows: Taker[],
   areaCols: { sb: Subj; ai: number }[], aval: (sb: Subj, ai: number, ri: number) => number | null, both: boolean, ed: boolean): TemplateResult {
   const k = calcOf(s);
-  const name = labelOf(t);
+  const name = labelOf(t), gk = gradeKey(t), gv = gradeShown(t);
   const nameEl = stuName(name, t.student_id && stuSees(app, t.center_id) ? stuHref(app.ws, "mock", t.student_id) : "", { sheet: t.student_id ?? undefined }); // 목록 학생 이름 한 꼴(틀 기준 msg_29167e16f833)
   return html`<tr class=${isPast(t) ? "past" : ""}>
     <td class="fx c" style="left:0">${r + 1}</td>
     <td class="fx" style="left:40px" title=${name}>${nameEl}${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>
     <td title=${t.center}>${t.center || "-"}</td>
-    <td class="inp sel3"><select aria-label=${`${name} 학년`} ?disabled=${!can2} @change=${(e: Event) => grade(app, t.id, (e.target as HTMLSelectElement).value)}>
-      <option value="" ?selected=${!t.grade}>-</option>${GRADES.map((g) => html`<option ?selected=${t.grade === g}>${g}</option>`)}</select></td>
+    <td class=${`inp sel3${SAVING.has(gk) ? " saving" : ""}`}><select aria-label=${`${name} 학년`} aria-invalid=${heldInv(gk)} ?disabled=${!can2} @change=${(e: Event) => grade(app, t.id, (e.target as HTMLSelectElement).value)}>
+      <option value="" .selected=${live(!gv)}>-</option>${GRADES.map((g) => html`<option .selected=${live(gv === g)}>${g}</option>`)}</select></td>
     ${cols.map(([sb, i], c) => cell(app, t, s.items[sb][i], sb, i, r, c, can2, rows, cols))}
     ${areaCols.map((a) => html`<td class=${a.ai < 0 ? "tot" : "sum"}>${f1(aval(a.sb, a.ai, ri))}</td>`)}${both ? html`<td class="tot">${f1(k.rows[ri].tot)}</td>` : nothing}
     ${ed ? html`<td class="c">${can2 ? html`<button class="btn sm bad" ?disabled=${TAKER_DEL.busy} aria-label=${`${name} 응시자 삭제`} title="이 시험 응시자에서 삭제(점수도 삭제)" @click=${() => removeTaker(app, t)}>삭제</button>` : nothing}</td>` : nothing}
