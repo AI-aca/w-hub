@@ -8,7 +8,7 @@ import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
 import { can, type App } from "../../shell/app";
 import { A, codesOf } from "./state";
-import { addBlankRows, cKey, commitBlank, D, deleteRow, E, moveRowUp, openEditor, pasteCells, savePaperField, saveQCell } from "./editor";
+import { addBlankRows, cKey, commitBlank, D, deleteRow, E, heldInv, moveRowUp, openEditor, pasteCells, savePaperField, saveQCell } from "./editor";
 
 const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
 // 칸 폭(항목 150 뒤속 12-22): 번호·형태·난이도와 올리기·내리기·삭제는 글에 맞게 줄이고, 남는 폭은 폭을 적지 않은 단원·문항 내용·비고가 나눠 갖는다.
@@ -42,19 +42,19 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
         if (val && !o.includes(val)) o.push(val);
         return o;
       })();
-    return html`<td class="inp sel3 l${code === "unit" ? " unit" : ""}"><select aria-label=${lab} title=${code === "unit" && val ? val : nothing} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+    return html`<td class="inp sel3 l${code === "unit" ? " unit" : ""}"><select aria-label=${lab} aria-invalid=${heldInv(k)} title=${code === "unit" && val ? val : nothing} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
       @keydown=${move} @input=${k ? D.input(k) : null} @change=${(e: Event) => commit((e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!val}></option>${opts.map((o) => html`<option ?selected=${o === val}>${o}</option>`)}</select></td>`;
   }
   // 문항 내용·비고: 글 칸(손잡이 없이 글 길이만큼 — 화면_기준 4-2). 칸을 떠나 있으면 한 줄만, 들어가면 글 전체(analysis.css .qin td.txt)
-  if (TEXT_F.has(f)) return html`<td class="inp l txt t-${f}"><textarea ${grow()} aria-label=${lab} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+  if (TEXT_F.has(f)) return html`<td class="inp l txt t-${f}"><textarea ${grow()} aria-label=${lab} aria-invalid=${heldInv(k)} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
     .value=${live(val)}
     @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (k) D.input(k)(e); else row[f] = v; }}
     @blur=${k ? D.blur(k, saved) : null}
     @change=${(e: Event) => commit((e.target as HTMLTextAreaElement).value)}
     @keydown=${move}
     @paste=${!ro && row.id ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></textarea></td>`;
-  return html`<td class="inp ${f === "no" ? "q-no" : "l"}"><input aria-label=${lab} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+  return html`<td class="inp ${f === "no" ? "q-no" : "l"}"><input aria-label=${lab} aria-invalid=${heldInv(k)} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
     .value=${live(val)}
     @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (k) D.input(k)(e); else row[f] = v; }}
     @blur=${k ? D.blur(k, saved) : null}
@@ -92,13 +92,13 @@ export function inputMain(app: App): TemplateResult {
       note, viewOnly: ed ? undefined : "문항은",
     })}
     <div class="card" style="margin-top:14px"><div class="cb an-text">
-      <label class="fld"><span>총평 작성자</span><input aria-label="총평 작성자" ?disabled=${ro || E.busy} maxlength="40"
+      <label class="fld"><span>총평 작성자</span><input aria-label="총평 작성자" aria-invalid=${heldInv(ak)} ?disabled=${ro || E.busy} maxlength="40"
         .value=${live(D.value(ak, E.author))} @input=${D.input(ak)} @blur=${D.blur(ak, E.author)}
         @change=${(e: Event) => void savePaperField(app, "author", (e.target as HTMLInputElement).value)}></label>
-      <label class="fld"><span>비고 (내부 메모)</span><input aria-label="비고 (내부 메모)" ?disabled=${ro || E.busy}
+      <label class="fld"><span>비고 (내부 메모)</span><input aria-label="비고 (내부 메모)" aria-invalid=${heldInv(mk)} ?disabled=${ro || E.busy}
         .value=${live(D.value(mk, E.memo))} @input=${D.input(mk)} @blur=${D.blur(mk, E.memo)}
         @change=${(e: Event) => void savePaperField(app, "memo", (e.target as HTMLInputElement).value)}></label>
-      <label class="fld full"><span>문항 분석 총평</span><textarea ${grow()} aria-label="문항 분석 총평" ?disabled=${ro || E.busy}
+      <label class="fld full"><span>문항 분석 총평</span><textarea ${grow()} aria-label="문항 분석 총평" aria-invalid=${heldInv(ck)} ?disabled=${ro || E.busy}
         .value=${live(D.value(ck, E.comment))} @input=${(e: Event) => { D.input(ck)(e); sumCount(e.target as HTMLTextAreaElement); }} @blur=${D.blur(ck, E.comment)}
         @change=${(e: Event) => void savePaperField(app, "comment", (e.target as HTMLTextAreaElement).value)}></textarea>${countTag(D.value(ck, E.comment))}</label>
     </div></div>`;

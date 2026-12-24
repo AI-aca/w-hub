@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { okIfAsked } from "./ask_ok";
-import { resetDb } from "./fixtures";
+import { expectBad, resetDb } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -271,7 +271,10 @@ test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 
   await openAs(page, "owner@test.kr", url("settings", undefined, "&t=avg"));
   await expect(page.getByTestId("diag-avg-grade")).toHaveValue("중2");
   const vocab = page.getByLabel("가상A반 Vocab"), tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  await vocab.fill("가상"); // 숫자가 아닌 평균은 그 칸에 표시
+  await expectBad(vocab);
   await vocab.fill("2");
+  await expect(vocab).not.toHaveAttribute("aria-invalid", "true");
   // 다른 탭 → 묻기: [머무르기]면 고친 값 그대로
   await tab("학급 목록").click();
   await dlg(page, "화면을 옮길까요?").getByRole("button", { name: "머무르기" }).click();
@@ -293,6 +296,8 @@ test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 
   // 학급 목록: 이름을 고친 채 다른 화면 → 묻기 → [버리고 옮기기]면 옮기고, 돌아오면 저장된 이름
   const first = page.getByLabel("1번째 학급 이름", { exact: true });
   await expect(first).toHaveValue("가상A반");
+  await first.fill("가상B반"); // 2번째와 같은 이름
+  await expectBad(first);
   await first.fill("가상A반고침");
   await page.reload();
   expect(kinds).toEqual(["beforeunload", "beforeunload"]);
