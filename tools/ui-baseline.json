@@ -105,6 +105,9 @@
   "web/src/areas/admission/foreign_pass.ts": {
    "지우다 → 삭제": 2
   },
+  "web/src/areas/analysis/ai_text.ts": {
+   "고친 분 → 고친 사람 · 저장한 사람 · 올린 사람": 1
+  },
   "web/src/areas/class/care.ts": {
    "리포트 차수 → 리포트 기간": 2
   },
@@ -182,6 +185,7 @@
   },
   "web/src/areas/daily/settings.ts": {
    "지우다 → 삭제": 2,
+   "고친 분 → 고친 사람 · 저장한 사람 · 올린 사람": 1,
    "더하기 → 추가": 1
   },
   "web/src/areas/daily/view.ts": {
@@ -283,7 +287,8 @@
    "순위·등수 → 석차": 10
   },
   "web/src/areas/scores/settings.ts": {
-   "더하기 → 추가": 1
+   "더하기 → 추가": 1,
+   "고친 분 → 고친 사람 · 저장한 사람 · 올린 사람": 1
   },
   "web/src/areas/scores/setup_save.ts": {
    "지우다 → 삭제": 1

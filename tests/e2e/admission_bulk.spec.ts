@@ -364,9 +364,9 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   await clean(page, "설정");
   await shot(page, "05_설정_구간", true);
   // AI 지시문: 공통 지침 v1 → 고쳐 저장(v2) → 되돌리기(v3 = v1 글)
-  // 표(지시문 · 지금 버전 · 고친 날 · 고친 분 · 고치기) + [고치기]로 여는 창(내신 설정과 같은 꼴, 총괄 msg_a4987f725cdb)
+  // 표(지시문 · 지금 버전 · 고친 날 · 고친 사람 · 고치기) + [고치기]로 여는 창(내신 설정과 같은 꼴, 총괄 msg_a4987f725cdb)
   const card = page.getByLabel("AI 지시문", { exact: true });
-  await expect(card.getByRole("table", { name: "AI 지시문 목록" }).locator("thead th")).toHaveText(["지시문", "지금 버전", "고친 날", "고친 분", "고치기"]);
+  await expect(card.getByRole("table", { name: "AI 지시문 목록" }).locator("thead th")).toHaveText(["지시문", "지금 버전", "고친 날", "고친 사람", "고치기"]);
   await expect(card.getByRole("row").filter({ hasText: "공통 지침" })).toContainText("1번째");
   await card.getByRole("button", { name: "공통 지침 고치기" }).click();
   const pc = dlg(page, "AI 지시문 · 공통 지침").getByLabel("AI 지시문 고치기");
