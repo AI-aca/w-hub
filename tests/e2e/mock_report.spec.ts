@@ -143,7 +143,7 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   // 평균 직접 고르기: 전체 평균 칩 → 확인 → 고른 평균(중1 + 전체)이 들어감
   await page.locator(".avgbar label.chip", { hasText: "전체 평균" }).locator("input").click();
   await page.locator("dialog").getByRole("button", { name: "직접 고르기" }).click();
-  await expect(page.locator(".avgbar")).toContainText("직접 선택:");
+  await expect(page.locator(".avgbar")).toContainText("직접 고름:");
   O.S.avgMode = "custom"; O.S.avgSel = ["all", "중1"];
   await openRp(page, NAMES[0]);
   expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "직접 고른 평균").toEqual(orgFree(tokens(O.reportHtml(ex, k, i0), true)));
