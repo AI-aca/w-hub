@@ -108,6 +108,9 @@ export function calc(ex: MockExam): Calc {
   return { rows, cols, A, max, bands, cuts, km, ks, mA, sA, N: rows.length, itemAvg, stu: st };
 }
 
+/** 화면에 적는 '인원' = 점수가 하나라도 있는 학생 수(총괄 결정 12-25 — 백분위의 분모 · 학생 화면과 같은 수). 원본은 응시 줄 수(N)를 적는다 — 일부러 다름(51번 16-4) */
+export const scoredN = (k: Calc): number => k.cols.tot.n;
+
 /** 커트라인 백분위: min(1, (커트라인보다 큰 점수 수 + 1) ÷ 응시자 수) */
 export function cutPct(vals: Num[], cut: number): Num { const n = vals.filter(isNum); if (!n.length) return null; return Math.min(1, (n.filter((v) => R9(v) > R9(cut)).length + 1) / n.length); }
 /** 표시(C-19): 소수 1자리 · ×100 소수 1자리 % · 정수면 정수 */
