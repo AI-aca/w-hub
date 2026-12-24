@@ -5,7 +5,7 @@ import { deepStrictEqual } from "node:assert";
 import { evaluate, type ExamIn, type Rec, type Review, weeksOf } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import { type EPart, type EScore, examOf, examStats } from "../../supabase/functions/api/lib/exam_calc.ts";
 import { subjectsOn, trackOf } from "../../supabase/functions/api/lib/class_track.ts";
-import { actionPlan, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
+import { actionPlan, hwLetter, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
 import { FIELD_KO, valueKo } from "../../supabase/functions/api/lib/class_change.ts";
 import { fix1, sign1 } from "../../supabase/functions/api/lib/round1.ts";
 
@@ -145,7 +145,6 @@ Deno.test("과정 설정 셈 방식(총괄 결정 12-19): 모의 몫 과목마�
 
 // ── 경계 값(총괄 지시 12-21 '계산 끝에서 끝까지'): 손으로 셈한 기대 값 ──
 Deno.test("경계: 태도·출결·교재는 0 아래로 안 감 · 0점과 미응시는 0으로 셈(빈 칸은 안 셈) · 모의 0점은 본 회", async () => {
-  const { hwLetter } = await import("../../supabase/functions/api/lib/weekly_report.ts");
   const ss = Array.from({ length: 21 }, (_, i) => ({ id: 100 + i, on_date: new Date(Date.UTC(2026, 8, 5 + 7 * i)).toISOString().slice(0, 10), start_t: "18:30", week_label: `${i + 1}주차` }));
   const out = evaluate({ ...base, sessions: ss,
     records: [...ss.map((s) => R(s.id, "a", 1, { att: "결석", book: true })), R(100, "a", 1, { beh: 34, hw: "A" }), R(101, "a", 1, { hw: null }), R(100, "b", 1, { beh: 33 })],
@@ -349,7 +348,12 @@ Deno.test("리포트 고정 글: 발표를 횟수로 세는 과정은 발표 글
   deepStrictEqual(goal(g.sum), "수업 참여 등급을 B 이상으로 올리는 것");
   const act = (bs: string[]) => goal(say(run("grade", [R(1, "a", 1, { act_g: "A" }), ...bs.map((x, i) => R(i + 1, "b", 1, { act_g: x }))]), false).sum);
   deepStrictEqual([act(["B"]), act(["B", "C"])], ["수업 참여 등급을 B 이상으로 유지하는 것", "수업 참여 등급을 B 이상으로 올리는 것"], "경계: 60점은 유지, 40점은 올림");
-  // 과제도 같은 기준: a = A(100), b = B(60) · C(20)
+  // 과제는 표의 등급 글자와 같은 기준(50점부터 B): a = A(100), b = 넣은 과제의 평균. 실행 계획의 목표 점수는 60 그대로
+  const hws = (bs: string) => { const d = run("count", [R(1, "a", 1, { hw: "A" }), ...[...bs].map((x, i) => R(i + 1, "b", 1, { hw: x }))]), cur = d.rows.find((r) => r.student_id === "b")!.agg.hw;
+    return [Math.floor(cur!), hwLetter(cur), goal(say(d, true).sum)]; };
+  const keep = "과제 등급을 B 이상으로 유지하는 것", up = "과제 등급을 B 이상으로 올리는 것";
+  // 50 = (A + D) ÷ 2, 53.3 = (A + B + D) ÷ 3(표는 B, 60점 아래), 40 = (B + C) ÷ 2
+  deepStrictEqual([hws("AD"), hws("ABD"), hws("BC")], [[50, "B", keep], [53, "B", keep], [40, "C", up]]);
   const hw = (x: string) => { const p = say(run("count", [R(1, "a", 1, { hw: "A" }), R(1, "b", 1, { hw: x })]), true); return [goal(p.sum), p.plan[0].goal]; };
   deepStrictEqual([hw("B"), hw("C")], [["과제 등급을 B 이상으로 유지하는 것", "과제 평균 B 이상 유지 (현재 60.0점 · 반 평균 80.0)"], ["과제 등급을 B 이상으로 올리는 것", "과제 평균 20.0 → 60.0점 이상 (B 등급 · 반 평균 60.0)"]]);
 });

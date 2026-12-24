@@ -20,18 +20,21 @@ export interface Sw {
   d: number; t: string; s: string; g?: string; k?: string; sub?: number; cur?: number; avg?: number;
   first?: Trend; last?: Trend; n?: number; nm?: number; ns?: number;
 }
-/** B 등급 한 칸의 점수(A 100 · B 60 · C 20) — 등급 평균이 이보다 낮으면 '올리는 것', 이상이면 '유지하는 것'. 실행 계획의 과제 목표도 같은 기준 */
+/** 과제 평균 → 등급 글자의 아래 끝 점수. 리포트 표의 글자(hwLetter)와 총평 목표(GOALS.hw)가 같이 쓴다 */
+const HW_MIN = { A: 80, B: 50, C: 20 };
+/** B 등급 한 칸의 점수(A 100 · B 60 · C 20): 수업 참여 총평 목표(표에 등급 글자가 없고 점수만 나옴)와 실행 계획의 과제 목표 점수 */
 const B_PT = 60;
-const keepB = (cur: number) => `B 이상으로 ${cur >= B_PT ? "유지하는" : "올리는"} 것`;
+/** 지금 평균이 B 의 아래 끝(min)보다 낮으면 '올리는 것', 이상이면 '유지하는 것' */
+const keepB = (cur: number, min: number) => `B 이상으로 ${cur >= min ? "유지하는" : "올리는"} 것`;
 const GOALS = {
   sub: (s: string) => `${s} 종합을 반 평균 이상으로 올리는 것`,
   mm: () => `${EV} 수학을 반 평균 이상으로 올리는 것`,
   ms: () => `${EV} 과학을 반 평균 이상으로 올리는 것`,
   tr: () => `${EV} 하락 흐름을 되돌리는 것`,
   ts: (w: string) => `${w} 평균을 반 평균 이상으로 올리는 것`,
-  hw: (cur: number) => `과제 등급을 ${keepB(cur)}`,
+  hw: (cur: number) => `과제 등급을 ${keepB(cur, HW_MIN.B)}`,
   nt: () => "오답노트·이론노트 정리를 빠짐없이 하는 것",
-  ac: (byCount: boolean, cur: number) => byCount ? "수업마다 한 번 이상 발표하는 것" : `수업 참여 등급을 ${keepB(cur)}`,
+  ac: (byCount: boolean, cur: number) => byCount ? "수업마다 한 번 이상 발표하는 것" : `수업 참여 등급을 ${keepB(cur, B_PT)}`,
 };
 
 /** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회차', 바꾸기 전과 같음). tw: 테스트 이름(셈 방식에 따라 위클리테스트 · 복습 테스트).
@@ -346,7 +349,7 @@ export function fuSummary(studentId: string, k: number, wins: Win[], follows: { 
 }
 
 /** 과제 평균 → 등급 글자(원본 hwL) */
-export const hwLetter = (v: number | null) => v == null ? "-" : v >= 80 ? "A" : v >= 50 ? "B" : v >= 20 ? "C" : "D";
+export const hwLetter = (v: number | null) => v == null ? "-" : v >= HW_MIN.A ? "A" : v >= HW_MIN.B ? "B" : v >= HW_MIN.C ? "C" : "D";
 
 /** 차트 아래 설명 문장(원본 chartNote) */
 export function chartNote(r: Row, st: Stats, k: number, h1: Adm | null, hope1: string, R?: number[]): string {
