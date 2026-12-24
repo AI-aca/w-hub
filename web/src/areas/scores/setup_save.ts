@@ -11,7 +11,7 @@ import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { choose } from "./choose";
+import { askConflict } from "../../shared/ui/conflict";
 import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 
 export const SD = drafts();
@@ -99,7 +99,7 @@ const RQ = cellQueue<Q>({
   skipped: (q) => SD.saved(q.key, q.raw),
   quiet: (e) => e instanceof SetConflict,
   failed: async (q, e) => {
-    if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); return; }
+    if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${e.message}`, "bad"); return; }
     if (e instanceof ApiError && e.status === 404 && M.id === q.exam) await loadSheet(q.app, M.id, true);
   },
   busy,
@@ -176,9 +176,9 @@ async function conflict(q: Q, r: Res): Promise<void> {
   if (r.deleted) { toast(`${q.label}: 그사이 다른 분이 이 줄을 삭제해 저장하지 않았습니다.`, "bad"); await loadSheet(q.app, M.id, true); return; }
   apply(q.kind, q.row, { ...r, ver: undefined }); q.app.redraw();
   const theirs = txt(r.value) || "빈칸", mine = q.raw || "빈칸";
-  const a = await choose("다른 분이 먼저 바꿨습니다", `다른 분이 ${q.label} 칸을 "${theirs}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
-    [["mine", `내 값(${mine})으로 바꾸기`, true], ["theirs", `${theirs} 그대로 두기`]]);
-  if (a === "mine" && M.id === q.exam) await saveSetup(q.app, q.kind, q.row, q.field, q.raw, q.label);
+  const a = await askConflict(`다른 분이 ${q.label} 칸을 "${theirs}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
+    { mine: `내 값(${mine})으로 바꾸기`, keep: `${theirs} 그대로 두기` });
+  if (a && M.id === q.exam) await saveSetup(q.app, q.kind, q.row, q.field, q.raw, q.label);
 }
 
 /** 한 번에 적용하는 일(줄 더하기·삭제·옮기기·붙여넣기): 끝나면 시험 한 장을 다시 받는다(문항 자리가 바뀌면 점수 칸 자리도 바뀜) */

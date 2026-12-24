@@ -11,7 +11,7 @@ import { saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { busy, dropCalc, type Item, labelOf, loadList, loadSheet, M, saving, type Sheet, type Subj, SUBJ_KO, type Taker } from "./state";
-import { choose } from "./choose";
+import { askConflict } from "../../shared/ui/conflict";
 
 export const D = drafts();
 export const UI = { pend: 0, saved: "", failed: false };
@@ -152,10 +152,10 @@ async function conflict(q: Q, r: CellRes): Promise<void> {
   if (q.iid) setVal(q.aid, q.iid, r.value as number | null);
   touch(q.aid); q.app.redraw();
   const theirs = r.value == null || r.value === "" ? "빈칸" : String(r.value), mine = q.raw || "빈칸";
-  const a = await choose("다른 분이 먼저 바꿨습니다", `${personName(r.by, r.by_name, q.app.me.user) || "다른 분"}이(가) ${q.label}${q.iid ? " 점수를" : "을"} "${theirs}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
-    [["mine", `내 값(${mine})으로 바꾸기`, true], ["theirs", `${theirs} 그대로 두기`]]);
+  const a = await askConflict(`${personName(r.by, r.by_name, q.app.me.user) || "다른 분"}이(가) ${q.label}${q.iid ? " 점수를" : "을"} "${theirs}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
+    { mine: `내 값(${mine})으로 바꾸기`, keep: `${theirs} 그대로 두기` });
   const s = M.sheet; // 창을 보는 사이 5초 확인이 자료를 새로 받아 바꿔 놓으므로 답한 뒤의 자료를 쓴다(앞 자료와 견주면 [내 값으로 바꾸기]가 말없이 안 먹힘)
-  if (a !== "mine" || !s || M.id !== q.exam) return;
+  if (!a || !s || M.id !== q.exam) return;
   if (!q.iid) { await grade(q.app, q.aid, q.raw); return; }
   for (const sb of ["math", "sci"] as Subj[]) {
     const i = s.items[sb].findIndex((x) => x.id === q.iid);
