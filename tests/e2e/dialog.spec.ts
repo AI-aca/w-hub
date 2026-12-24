@@ -392,11 +392,11 @@ test("보통 알림은 마우스를 올리면 멈춤, 떠나면 다시 셈(#156 
   await expect(t).toHaveCount(0, { timeout: 3000 });
 });
 
-test("390 창 본문은 창 폭을 넘지 않음(#156 검수 M-2): 학생 추가", async ({ page }) => {
+test("390 창 본문은 창 폭을 넘지 않음(#156 검수 M-2): 학생 넣기", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await owner(page, `/#/weiz/class/${term}/roster`);
-  await page.getByRole("button", { name: /학생 추가/ }).first().click();
-  const dlg = page.getByRole("dialog", { name: "학생 추가" });
+  await page.getByRole("button", { name: /학생 넣기/ }).first().click();
+  const dlg = page.getByRole("dialog", { name: "학생 넣기" });
   await settle(dlg);
   const g = await dlg.evaluate((d) => { const b = d.querySelector(".db")!; const r = d.getBoundingClientRect(), x = b.getBoundingClientRect(); return { dr: Math.round(r.right), br: Math.round(x.right), sw: b.scrollWidth, cw: b.clientWidth }; });
   expect(g.br, "본문 오른쪽 끝 ≤ 창 오른쪽 끝").toBeLessThanOrEqual(g.dr);

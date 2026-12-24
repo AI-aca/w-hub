@@ -500,7 +500,7 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
     const rqd = tp.getByRole("dialog", { name: "요청·건의 쓰기" });
     await type(rqd.getByLabel("제목", { exact: true }), "가상 요청: 3주차 보강 교실");
     await type(rqd.getByLabel("내용", { exact: true }), "가상: 보강 교실이 필요합니다");
-    await press(rqd.getByRole("button", { name: "건의 등록" }));
+    await press(rqd.getByRole("button", { name: "요청 쓰기" }));
     await noDlg(tp);
     const trow = (p: Page) => p.locator(".content table tbody tr", { hasText: "가상 요청: 3주차 보강 교실" });
     await expect(trow(tp)).toBeVisible(LOAD);

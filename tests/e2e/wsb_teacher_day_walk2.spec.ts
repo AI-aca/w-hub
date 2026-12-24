@@ -253,7 +253,7 @@ test("4 입시: 생기부 올리기(학기 고르기 없음) → 결과표 → �
   await idle(page);
   const TXT = "가상 갑은 영어 신문을 읽고 매주 한 편씩 요약했습니다.";
   await type(page.locator("textarea.ps-ta").first(), TXT);
-  await press(page.getByRole("button", { name: "저장하기" }));
+  await press(page.getByRole("button", { name: "저장", exact: true }));
   await press(dlg(page, "자소서 저장").getByRole("button", { name: "저장", exact: true }));
   await saved(page);
   await reload(page);

@@ -162,11 +162,11 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await shot(page, "점수근거");
   done("진단 결과표(학부모용 → 선생님용) → 점수 근거");
 
-  const move = basis.getByRole("link", { name: /앞 학생|뒤 학생/ });
+  const move = basis.getByRole("link", { name: /앞 학생|다음 학생/ });
   await press(move.first());
   await expect(page.getByRole("dialog").locator(".bv-t")).toContainText(PEER);
   await shot(page, "앞뒤학생_넘김");
-  await press(page.getByRole("dialog").getByRole("link", { name: /앞 학생|뒤 학생/ }).first());
+  await press(page.getByRole("dialog").getByRole("link", { name: /앞 학생|다음 학생/ }).first());
   await expect(page.getByRole("dialog").locator(".bv-t")).toContainText(NAME);
   done("앞·뒤 학생 넘기기(갔다 오기)");
 
@@ -203,7 +203,7 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await idle(page);
   await expect(page.locator(".head")).toContainText(NAME);
   await type(page.locator("textarea.ps-ta").first(), "가상 학생이 쓴 첫 문단입니다. 선생님이 첨삭 화면에서 고쳐 저장합니다.");
-  await press(page.getByRole("button", { name: "저장하기" }));
+  await press(page.getByRole("button", { name: "저장", exact: true }));
   await press(page.getByRole("dialog", { name: "자소서 저장" }).getByRole("button", { name: "저장", exact: true })); // 저장 전 확인 창(원본 #btn-save-ps)
   await expect(page.locator(".head .savest"), "서버가 답한 뒤 머리 저장 표시").toHaveText("저장됨", { timeout: 15_000 });
   await expect(page.getByText("저장하지 않은 고친 글이 있습니다")).toHaveCount(0);

@@ -55,7 +55,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가상 학생(보통·참고�
 test("E8 참고용 학생: 자소서 칸은 '-'(상태·글자수·선생님 수정·마지막 저장) · 작성전 칩에 세지 않음 · 보통 학생은 그대로", async ({ page }) => {
   await open(page, "owner@test.kr", "/#/weiz/record");
   await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "첨삭", "자소서 보기"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "자소서 상태", "글자 수 현황", "선생님 고침", "마지막 저장", "첨삭", "자소서 보기"]);
   const cells = (name: string) => row(page, name).locator("td");
   await expect(cells("가상남갑").nth(4)).toHaveText("작성전");
   for (const i of [4, 5, 6, 7]) await expect(cells("가상남참고").nth(i), `참고용 칸 ${i}`).toHaveText("-");

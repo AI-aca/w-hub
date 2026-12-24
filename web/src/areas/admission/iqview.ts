@@ -15,6 +15,7 @@ import { head } from "../../shell/layout";
 import { parseRoute } from "../../shared/core/route";
 import { label, sch } from "./state";
 import { essayTabs } from "./essayedit";
+import { statusKo } from "./essayschools";
 import { workCtl, workOffPage } from "./work";
 import { iqFileName } from "./print";
 import { menuPrint, type PaperJob, paperSheet, printJob } from "../../shared/ui/paper";
@@ -76,14 +77,14 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
         ${sel ? notesCard(app, k, sel.title, answerOf(k, sel.title)?.answer ?? "") : nothing}
       </div>
       <div class="noprint iq-made"><span class="note" data-testid="iq-made">${dt(ymdhm(s.created_at))} · ${s.by_name || "관리자"} 만듦</span>${resetBtn(app, k)}</div>`
-      : html`<div class="card"><div class="empty">아직 만든 ${setKo(k)} 기반 예상질문이 없습니다(미생성).${hereMake(app, k)}</div></div>`}
+      : html`<div class="card"><div class="empty">아직 만든 ${setKo(k)} 기반 예상질문이 없습니다.${hereMake(app, k)}</div></div>`}
   </div>`;
 }
 
 /** 종류 단추의 개수 글: 묶음이 없으면 '미생성', 생기부 기반 두 기준 묶음이면 '영재학교용 n개 · 과학고용 m개' */
 function countOf(k: IqKind): string {
   const sets = (Q.data?.sets ?? []).filter((s) => s.kind === k);
-  if (!sets.length) return "미생성";
+  if (!sets.length) return "아직 없음";
   if (sets.length === 1 || !split(k)) return `${sets[0].questions.length}개`;
   return (Q.data!.bases?.list ?? []).map((x) => setOf(k, x.basis)).filter((s) => !!s).map((s) => `${BASIS_KO[s!.basis]} ${s!.questions.length}개`).join(" · ");
 }
@@ -105,7 +106,7 @@ function basisBar(app: App, k: IqKind): TemplateResult | typeof nothing {
     <div class="seg" role="tablist" aria-label=${`${IQ_KO[k]} 기반 기준`}>${d.bases.list.map((x) => {
       const s = setOf(k, x.basis), on = x.basis === bOf(k);
       return html`<button role="tab" aria-selected=${on ? "true" : "false"} class=${on ? "on" : ""} title=${what(x)} @click=${() => { Q.basis = x.basis; Q.sel = ""; app.redraw(); }}>${x.ko}
-        <span class="note">${s ? `${s.questions.length}개` : "미생성"}${ps ? (x.ps_status ? ` · ${x.ps_status}` : "") : x.applied ? " · 지원" : ""}</span></button>`;
+        <span class="note">${s ? `${s.questions.length}개` : "아직 없음"}${ps ? (x.ps_status ? ` · ${statusKo(x.ps_status)}` : "") : x.applied ? " · 지원" : ""}</span></button>`;
     })}</div></div>`;
 }
 

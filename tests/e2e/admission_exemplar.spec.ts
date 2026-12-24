@@ -165,15 +165,15 @@ test("① 업로드(관리): 파일명에서 합격자 이름 → 고치기 → 
 test("② 추출(관리): 고르기 → 확인 → 바로 저장 → ③에 신규 표시 · 안내는 '저장된 뒤 ③에서 확인' (작업은 가짜 응답)", async ({ page }) => {
   const started: number[] = [];
   await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
-  const card = page.getByLabel("추출할 파일 고르기");
-  await expect(card.getByRole("note")).toContainText("추출한 문장은 사람이 고르지 않고 바로 저장됩니다.");
+  const card = page.getByLabel("뽑을 파일 고르기");
+  await expect(card.getByRole("note")).toContainText("뽑은 문장은 사람이 고르지 않고 바로 저장됩니다.");
   await expect(card.getByRole("note")).toContainText("저장된 뒤 ③에서 꼭 확인");
   await expect(card).not.toContainText("저장 전에");
   await expect(card.locator("tbody tr"), "이미 사례가 있는 파일은 기본 목록에서 뺌").toHaveCount(2);
-  await card.getByText("이미 사례가 저장된 파일도 보기(다시 추출)").click();
+  await card.getByText("이미 사례가 저장된 파일도 보기(다시 뽑기)").click();
   await expect(card.locator("tbody tr")).toHaveCount(3);
   await expect(card.locator("tbody tr").filter({ hasText: "가상먼저" })).toContainText("사례 2건");
-  await card.getByText("이미 사례가 저장된 파일도 보기(다시 추출)").click();
+  await card.getByText("이미 사례가 저장된 파일도 보기(다시 뽑기)").click();
   let polls = 0;
   await page.route(API, async (r: Route) => {
     const b = r.request().postDataJSON() as J;
@@ -190,24 +190,24 @@ test("② 추출(관리): 고르기 → 확인 → 바로 저장 → ③에 신�
     }
     return r.continue();
   });
-  await expect(card.getByRole("button", { name: "고른 0건 추출" })).toBeDisabled();
+  await expect(card.getByRole("button", { name: "고른 0건 뽑기" })).toBeDisabled();
   await card.getByRole("button", { name: "전체 고르기" }).click();
   await clean(page, "추출 준비");
   await shot(page, "03_추출_준비");
-  await card.getByRole("button", { name: "고른 2건 추출" }).click();
-  await expect(dlg(page, "합격 사례 추출")).toContainText("고른 2건을 추출합니다. 시작할까요?");
-  await dlg(page, "합격 사례 추출").getByRole("button", { name: "확인" }).click();
+  await card.getByRole("button", { name: "고른 2건 뽑기" }).click();
+  await expect(dlg(page, "합격 사례 뽑기")).toContainText("고른 2건을 뽑습니다. 시작할까요?");
+  await dlg(page, "합격 사례 뽑기").getByRole("button", { name: "확인" }).click();
   await expect(card.locator("tbody tr").nth(0)).toContainText("진행 중");
-  const end = dlg(page, "추출 끝");
-  await expect(end).toContainText("추출이 모두 끝났습니다. (2건 완료)", { timeout: 20_000 });
+  const end = dlg(page, "뽑기 끝");
+  await expect(end).toContainText("뽑기가 모두 끝났습니다. (2건 완료)", { timeout: 20_000 });
   expect(started.length).toBe(2);
-  await expect(page.getByLabel("추출 로그")).toContainText("완료: 1건 저장 · 1건은 중복 등으로 건너뜀 (③ 저장된 합격 사례에서 확인)");
+  await expect(page.getByLabel("뽑기 로그")).toContainText("완료: 1건 저장 · 1건은 중복 등으로 건너뜀 (③ 저장된 합격 사례에서 확인)");
   await shot(page, "04_추출_끝");
   await end.getByRole("button", { name: "확인" }).click();
   const saved = page.getByLabel("저장된 합격 사례");
   await expect(saved.locator("tbody tr").filter({ hasText: "신규" })).toHaveCount(2);
   await expect(card.locator("tbody tr"), "다 뽑은 파일은 기본 목록에서 빠짐").toHaveCount(1);
-  await expect(card).toContainText("추출 대기 중인 파일이 없습니다.");
+  await expect(card).toContainText("뽑기 대기 중인 파일이 없습니다.");
 });
 
 test("저장된 사례 목록: 앞서 보낸 '거르기 풀기' 응답이 뒤에 보낸 검색 응답보다 늦게 와도 검색 결과를 덮지 않음(흔들림 원인, PR #80 고침 확인 검수 5절)", async ({ page }) => {
@@ -248,7 +248,7 @@ test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   await expect(saved.locator("tbody tr")).toContainText("빛의 굴절");
   // [수정] → 사례 고치기 창(뼈대 9절). 저장은 그 줄의 사례 번호로만 간다
   const [{ id: lightId }] = await db`select id::int as id from admission.exemplars where workspace_id = 'weiz' and content like ${"%빛의 굴절%"}`;
-  const fixBtn = () => saved.locator("tbody tr").getByRole("button", { name: "수정" });
+  const fixBtn = () => saved.locator("tbody tr").getByRole("button", { name: "고치기" });
   const ed = dlg(page, "사례 고치기");
   const exCase: DlgCase = { name: "사례 고치기", open: () => fixBtn().click(), opener: fixBtn, edit: () => ed.getByLabel("고칠 내용").fill("가상 버릴 글"),
     save: () => ed.getByRole("button", { name: "저장" }), action: "admExUpdate" };
@@ -288,7 +288,7 @@ test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   await expect(files.locator("tbody tr").filter({ hasText: "가상을 새가상중 영재학교 최종 합격" })).toHaveCount(1);
   // 숨기기 → 숨긴 파일 보기 → 다시 보이기 (지우지 않음)
   await files.locator("tbody tr").filter({ hasText: "가상먼저" }).getByRole("button", { name: "숨기기" }).click();
-  await expect(dlg(page, "파일 숨기기")).toContainText("원본 PDF와 바꾼 글자는 지우지 않으며");
+  await expect(dlg(page, "파일 숨기기")).toContainText("원본 PDF와 바꾼 글자는 삭제하지 않으며");
   await dlg(page, "파일 숨기기").getByRole("button", { name: "숨기기" }).click();
   await expect(files).toContainText("보관 중 2개");
   await files.getByText("숨긴 파일 보기").click();
@@ -309,20 +309,20 @@ test("③ 고치기 충돌(409, 6-C): 그새 다른 선생님이 고쳤으면 �
   await saved.getByLabel("내용 검색").fill("빛의 굴절");
   await saved.getByLabel("내용 검색").press("Enter");
   await expect(rows).toHaveCount(1);
-  await rows.getByRole("button", { name: "수정" }).click();
+  await rows.getByRole("button", { name: "고치기" }).click();
   const ed = dlg(page, "사례 고치기");
   await ed.getByLabel("고칠 내용").fill("가상 내가 고친 빛의 굴절 글(거절될 글)");
   const OTHER = "가상 다른 선생님이 먼저 고친 빛의 굴절 글";
   await db`update admission.exemplars set content = ${OTHER}, ver = ver + 1 where workspace_id = 'weiz' and content = ${"가상 탐구 문장으로 빛의 굴절을 다시 실험함"}`;
   await ed.getByRole("button", { name: "저장" }).click();
-  await expect(saved.getByRole("alert")).toHaveText("다른 선생님이 이 사례를 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.");
+  await expect(saved.getByRole("alert")).toHaveText("다른 분이 이 사례를 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.");
   await expect(ed, "고치기 창이 닫혀 거절된 글이 남지 않음").toHaveCount(0);
   await expect(rows).toHaveText([new RegExp(OTHER.replace(/[()]/g, "\\$&"))]);
   await expect(page.locator(".head .hsave")).toHaveText("저장 안 됨");
   expect((await db`select count(*)::int as n from admission.exemplars where content like ${"%거절될 글%"}`)[0].n).toBe(0);
   await clean(page, "사례 고치기 충돌");
   await shot(page, "07_사례_고치기_충돌409");
-  await rows.getByRole("button", { name: "수정" }).click();
+  await rows.getByRole("button", { name: "고치기" }).click();
   await expect(ed.getByLabel("고칠 내용")).toHaveValue(OTHER);
   await ed.getByLabel("고칠 내용").fill("가상 다시 고친 빛의 굴절 글");
   await ed.getByRole("button", { name: "저장" }).click();

@@ -113,7 +113,7 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   return html`${head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "report"), body: condRow(html`${clsSelect(c.id, (id) => to(id, kq))}${more}`) }), title: "학생 리포트", save: saveView(app, "report"), chips: d?.nov ? html`<span class="hfacts">${`새학기 전 ${d.title ?? ""} ${EV}`}</span>` : d?.win ? html`<span class="hfacts">${`기간 ${mdText(d.win.label)}`}</span>` : undefined,
     primary: d?.reports.length ? html`<button class="btn pri" ?disabled=${!picked.length} title="체크한 학생 리포트를 한 번에 인쇄(학생마다 새 쪽, 인쇄 창에서 PDF로 저장도 됨)"
       @click=${() => d && printReps(app, d, c.name, picked)}>고른 학생 인쇄${picked.length ? ` (${picked.length}명)` : ""}</button>` : undefined,
-    actions: html`${d?.reports.length ? html`<button class="btn" @click=${() => d && printReps(app, d, c.name, d.reports)}>반 전체 인쇄·PDF</button>` : nothing}${classLogButton(app, "report", reload, { extra: c.name })}` })}
+    actions: html`${d?.reports.length ? html`<button class="btn" @click=${() => d && printReps(app, d, c.name, d.reports)}>반 전체 인쇄</button>` : nothing}${classLogButton(app, "report", reload, { extra: c.name })}` })}
   <div class="content">${R.err ? failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); }) : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, c.id, kq)}</div>`;
 }
 
@@ -252,13 +252,13 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
       <span class="pill">${term} · <span class="nw">리포트 ${kn}</span> <span class="nw">(${EV} ${rl}회차)</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum"><p>${r.summary.text}</p>
-      <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}${partTag(x.part)}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>${x.l.startsWith(EV) ? "본 회 반 평균" : "반 평균"} ${f1(x.c)}</small></div>`)}</div></div>
+      <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}${partTag(x.part)}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>${x.l.startsWith(EV) ? "본 회차 반 평균" : "반 평균"} ${f1(x.c)}</small></div>`)}</div></div>
     <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선 · 연한 칸이 이번 기간</small></h3>
     <div class="rp-card">${trendFromSeries(r.name, r.chart)}</div>
     <div class="rp-call"><b>이 차트에서 보이는 것</b>${r.chartNote}</div>
     <div class="two rp-two"><div class="rp-box g"><b>이번 기간 강점</b><ul>${r.good.length ? r.good.map((x) => html`<li>${x}</li>`) : html`<li>${goodNone(r)}</li>`}</ul></div>
       <div class="rp-box b"><b>보완할 점</b><ul>${r.bad.length ? r.bad.map((x) => html`<li>${x}</li>`) : html`<li>반 평균보다 크게 낮은 항목 없음</li>`}</ul></div></div>
-    <p class="note rp-avg"><b>본 회 반 평균</b>(위 숫자 칸) = 이번 기간에 이 학생이 본 회마다의 반 평균을 다시 평균한 값 · 강점 · 보완할 점의 <b>반 평균</b> = 학기 첫 회부터 이 기간 끝 회까지 학생마다 낸 평균을 반 학생들끼리 평균한 값</p>
+    <p class="note rp-avg"><b>본 회차 반 평균</b>(위 숫자 칸) = 이번 기간에 이 학생이 본 회차마다의 반 평균을 다시 평균한 값 · 강점 · 보완할 점의 <b>반 평균</b> = 학기 첫 회부터 이 기간 끝 회까지 학생마다 낸 평균을 반 학생들끼리 평균한 값</p>
   `)}
   ${page(2, html`
     <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${rl}회차 · 과목별 원점수 · 평균 · 상위 %</small></h3>
@@ -287,7 +287,7 @@ function kSelect(d: Resp, on: (k: KP) => void): TemplateResult | typeof nothing 
   const nov = d.periods?.find((p) => p.no === 0);
   if (!d.wins.length && !nov) return nothing;
   const cur = d.nov ? "nov" : String(d.k);
-  return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="리포트 차수" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; on(v === "nov" ? NOV : Number(v)); }}>
+  return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="리포트 기간" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; on(v === "nov" ? NOV : Number(v)); }}>
     ${nov ? html`<option value="nov" ?selected=${cur === "nov"}>${nov.name}</option>` : nothing}
     ${d.wins.map((x) => html`<option value=${String(x.k)} ?selected=${String(x.k) === cur}>${`리포트 ${d.periods?.find((p) => p.no === x.k)?.name ?? `${x.k}차`} · ${kRounds(d, x.k)}회`}</option>`)}</select>`);
 }

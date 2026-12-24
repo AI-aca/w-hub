@@ -163,7 +163,7 @@ test("교사(열람): 관리자용 못 엶(서버가 막음)·인쇄/PDF 단추 
   await expect(page.getByRole("button", { name: "인쇄" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "조언 다시 만들기" }), "조언 다시 만들기는 관리만").toHaveCount(0);
   await page.getByRole("tab", { name: "관리자용" }).click();
-  await expect(page.locator("#toasts")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.");
+  await expect(page.locator("#toasts")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 권한을 요청하세요.");
   await page.goto(rep(S.id1, "admin"));
   await expect(page.getByRole("heading", { name: "진단 결과표를 열 수 없습니다" })).toBeVisible();
   await expect(page.locator(".content")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다.");
@@ -323,7 +323,7 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   await shot(page, "12_목록_진단대기", false);
   sql(`update core.jobs set status = 'stopped' where target->>'student_id' = '${S.B}'`);
   await page.goto(`/#/weiz/record/${S.A}`);
-  const hist = page.getByLabel("진단 이력");
+  const hist = page.getByLabel("진단 기록");
   // 진단 이력의 결과표 칸 = 글 링크 하나(항목 170 — 목록과 같음). 종류(학부모용·선생님용·관리자용·점수 근거)는 창 맨 위 탭
   await expect(hist.getByRole("link", { name: "결과표 · 점수 근거" }).first()).toBeVisible();
   await expect(hist.getByRole("link", { name: /^(학부모용|선생님용|관리자용)$/ }), "표 칸에는 링크 하나").toHaveCount(0);
@@ -358,12 +358,12 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   await expect(page.locator("dialog.bv")).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}(\\?(?!.*v=).*)?$`));
   // 연 링크로 커서: 다시 열고 선생님용 탭 → Esc
-  await page.getByLabel("진단 이력").getByRole("link", { name: "결과표 · 점수 근거" }).first().click();
+  await page.getByLabel("진단 기록").getByRole("link", { name: "결과표 · 점수 근거" }).first().click();
   await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "선생님용" }).click();
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg-warn")).toContainText("선생님용 보기");
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.bv")).toHaveCount(0);
-  await expect(page.getByLabel("진단 이력").getByRole("link", { name: "결과표 · 점수 근거" }).first()).toBeFocused();
+  await expect(page.getByLabel("진단 기록").getByRole("link", { name: "결과표 · 점수 근거" }).first()).toBeFocused();
   // 볼 권한이 없는 종류(열람의 관리자용)는 주소로 와도 예전 화면과 같은 말로 막힘
   await page.goto(`/#/weiz/record/${S.A}?v=r.${S.A}.${S.id2}.admin`);
   await expect(page.getByRole("dialog", { name: "진단 결과표" })).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다.");

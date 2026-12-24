@@ -100,7 +100,7 @@ export function workCtl(app: App, sid: string, here: string, tid?: number): Temp
   if (!reg) return nothing;
   const edit = can(app, "admission", "editor") && reg.status === "active";
   if (!edit) return workChip(reg);
-  return html`<label class="chk" title="끄면 생기부 진단만 하는 학생(자소서·면접 탭·합격·링크·학생 링크 없음). 자료는 지우지 않습니다.">
+  return html`<label class="chk" title="끄면 생기부 진단만 하는 학생(자소서·면접 탭·합격·링크·학생 링크 없음). 자료는 삭제하지 않습니다.">
       <input type="checkbox" aria-label=${`${reg.school_year}학년도 ${WORK_KO.manage}(자소서·면접·합불·학생 링크)`} .checked=${live(W.want?.id === reg.id ? W.want.on : isManage(reg))} ?disabled=${W.busy}
         @change=${(e: Event) => void save(app, sid, reg, (e.target as HTMLInputElement).checked, here)}>${WORK_KO.manage}(자소서·면접·합불·링크)</label>
     ${here !== "record" && here !== "basis" && W.busy ? html`<span class="note" role="status">바꾸는 중…</span>` : nothing}`;

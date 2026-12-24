@@ -1,5 +1,5 @@
 // 실전특강 주차 같이 생김 · 걷기 시험(12-21)에서 고친 두 곳 화면 시험(가짜 자료, 실제 학생 아님):
-//   (가) 시간표 [주차 일괄 생성]이 같은 이름의 진도 주차도 만들고(총괄 결정 msg_4c859afcf4a4), 새로 고치지 않고 [주간 기록]으로 가도 그 주가 바로 보임
+//   (가) 시간표 [주차 한꺼번에 만들기]가 같은 이름의 진도 주차도 만들고(총괄 결정 msg_4c859afcf4a4), 새로 고치지 않고 [주간 기록]으로 가도 그 주가 바로 보임
 //        (전에는 진도에서 같은 주차를 또 만들어야 했고, 만든 뒤에도 새로 고침 전까지 '주차가 없습니다'로 남았다 — state.ts termDirty)
 //   (나) 학부모 안내장의 보기 · 반은 주소에 둔다(letter/<letter|sends>/<반>) — 발송 기록을 보다 새로 고쳐도 같은 보기 · 같은 반
 //   안내장 발송 기록: 보낸 날을 넣으면 저장되고 새로 고쳐도 남음
@@ -54,16 +54,16 @@ test("준비: 과정·학기·과목·반 둘·요일 틀(토, 두 반)·학생 
   expect([t.weeks.length, t.sessions.length]).toEqual([0, 0]);
 });
 
-test("(가) 주간 기록이 비어 있음 → [시간표로 가기] → [주차 일괄 생성] → 새로 고치지 않고 [주간 기록]: 그 주 · 그 반 학생이 바로 보임", async ({ page }) => {
+test("(가) 주간 기록이 비어 있음 → [시간표로 가기] → [주차 한꺼번에 만들기] → 새로 고치지 않고 [주간 기록]: 그 주 · 그 반 학생이 바로 보임", async ({ page }) => {
   await owner(page, "week");
   await expect(page.getByText("이 학기에 아직 주차가 없습니다", { exact: false })).toBeVisible(LOAD);
   await page.getByRole("link", { name: "시간표로 가기", exact: true }).click();
   await expect.poll(() => hash(page), LOAD).toMatch(new RegExp(`^#/weiz/class/${S.term}/detail`));
-  await page.getByRole("button", { name: "주차 일괄 생성", exact: true }).click();
-  const d = page.getByRole("dialog", { name: "주차 일괄 생성" });
+  await page.getByRole("button", { name: "주차 한꺼번에 만들기", exact: true }).click();
+  const d = page.getByRole("dialog", { name: "주차 한꺼번에 만들기" });
   await d.getByLabel("주차 이름").fill("1주차");
   await d.locator("input[type=date]").fill("2026-11-07");
-  await d.getByRole("button", { name: "복사 생성하기" }).click();
+  await d.getByRole("button", { name: "복사해 만들기" }).click();
   await expect(d).toHaveCount(0, LOAD);
   await expect(page.locator("table.tt tbody tr")).toHaveCount(1, LOAD);
   // 새로 고침 없이 왼쪽 목록으로
@@ -77,14 +77,14 @@ test("(가) 주간 기록이 비어 있음 → [시간표로 가기] → [주차
   expect(t.weeks.filter((w: J) => w.label === "1주차").map((w: J) => w.category)).toEqual(["수학"]);
 });
 
-test("(가) 날짜별 회차 화면에서 다음 주를 [주차 일괄 생성]으로 더하면 새로 고치지 않고 [주간 기록] 주 고르기에 그 주가 더해짐", async ({ page }) => {
+test("(가) 날짜별 회차 화면에서 다음 주를 [주차 한꺼번에 만들기]로 더하면 새로 고치지 않고 [주간 기록] 주 고르기에 그 주가 더해짐", async ({ page }) => {
   await owner(page, "detail");
   await expect(page.locator("table.tt tbody tr")).toHaveCount(1, LOAD);
-  await page.getByRole("button", { name: "주차 일괄 생성", exact: true }).click();
-  const d = page.getByRole("dialog", { name: "주차 일괄 생성" });
+  await page.getByRole("button", { name: "주차 한꺼번에 만들기", exact: true }).click();
+  const d = page.getByRole("dialog", { name: "주차 한꺼번에 만들기" });
   await d.getByLabel("주차 이름").fill("2주차");
   await d.locator("input[type=date]").fill("2026-11-14");
-  await d.getByRole("button", { name: "복사 생성하기" }).click();
+  await d.getByRole("button", { name: "복사해 만들기" }).click();
   await expect(page.locator("table.tt tbody tr")).toHaveCount(2, LOAD);
   await side(page, "주간 기록").click();
   const wk = page.locator(".head .cond").getByLabel("주", { exact: true });

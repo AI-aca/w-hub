@@ -170,7 +170,7 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   await idle(page);
   const TXT = "가상 걸음 학생이 쓴 지원 동기 첫 문단입니다.";
   await type(page.locator("textarea.ps-ta").first(), TXT);
-  await press(page.getByRole("button", { name: "저장하기" }));
+  await press(page.getByRole("button", { name: "저장", exact: true }));
   await press(page.getByRole("dialog", { name: "자소서 저장" }).getByRole("button", { name: "저장", exact: true }));
   await expect(page.locator(".head .savest")).toHaveText("저장됨", { timeout: 15_000 });
   await reload(page);
@@ -249,7 +249,7 @@ test("작업공간 B: 학생 고르기 → 생기부 올리기·진단 → 자�
   await idle(page);
   const TXT = "가상 걸음 B 학생이 쓴 자기소개 첫 문단입니다.";
   await type(page.locator("textarea.ps-ta").first(), TXT);
-  await press(page.getByRole("button", { name: "저장하기" }));
+  await press(page.getByRole("button", { name: "저장", exact: true }));
   const conf = page.getByRole("dialog", { name: "자소서 저장" });
   if (await conf.isVisible().catch(() => false)) await press(conf.getByRole("button", { name: "저장", exact: true }));
   await expect(page.locator(".head .savest")).toHaveText("저장됨", { timeout: 15_000 });

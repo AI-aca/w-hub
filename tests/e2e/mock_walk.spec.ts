@@ -111,8 +111,8 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   await idle(page);
   await shot(page, "06_학생넣기_기본목록");
   const defaultEmpty = await ad.getByText("넣을 학생이 없습니다").count();
-  await type(ad.getByLabel("이름 찾기"), "가상모걸");
-  await press(ad.getByRole("button", { name: "찾기" }));
+  await type(ad.getByLabel("이름 검색"), "가상모걸");
+  await press(ad.getByRole("button", { name: "검색" }));
   await expect(ad.locator("label.item")).toHaveCount(4);
   await press(ad.getByText("모두 고르기"));
   await press(ad.getByRole("button", { name: "4명 넣기" }));
@@ -188,8 +188,8 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   await press(side(page, "성적 입력"));
   await idle(page);
   await press(page.getByRole("button", { name: "+ 학생 넣기" }).first());
-  await type(ad.getByLabel("이름 찾기"), "가상모걸");
-  await press(ad.getByRole("button", { name: "찾기" }));
+  await type(ad.getByLabel("이름 검색"), "가상모걸");
+  await press(ad.getByRole("button", { name: "검색" }));
   await expect(ad.locator("label.item")).toHaveCount(4);
   await press(ad.getByText("모두 고르기"));
   await press(ad.getByRole("button", { name: "4명 넣기" }));
@@ -216,7 +216,7 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   await expect(page.getByLabel("학생", { exact: true })).toHaveValue(/.+/);
   const trow = async (r: number) => (await tr.locator("tbody tr").nth(r).locator("td").allInnerTexts()).map((x) => x.trim());
   // 갑을 이름으로 찾아 고름
-  await type(page.getByLabel("학생 이름 찾기"), STU[0]);
+  await type(page.getByLabel("학생 이름 검색"), STU[0]);
   await idle(page);
   const r1 = await trow(0), r2 = await trow(1);
   await shot(page, "10_성적추이_갑");

@@ -315,8 +315,8 @@ const mtop = (page: Page) => page.locator("aside.side .s1.mtop");
 const LOAD = { timeout: process.env.GUIDE_CLIPS === "1" ? 120_000 : 15_000 };
 /** 학생 넣기 창: 기본 목록(영재학교·과학고·실전특강)에 없는 가상 학생은 이름으로 찾아 고른다 */
 async function findPick(p: Page, name: string, clip?: string): Promise<void> {
-  await type(p, dlg(p).getByLabel(clip ? ui(clip, 0) : "이름 찾기", { exact: true }), name);
-  await click(p, dlg(p).getByRole("button", { name: clip ? ui(clip, 1) : "찾기", exact: true }));
+  await type(p, dlg(p).getByLabel(clip ? ui(clip, 0) : "이름 검색", { exact: true }), name);
+  await click(p, dlg(p).getByRole("button", { name: clip ? ui(clip, 1) : "검색", exact: true }));
   await click(p, dlg(p).locator("label.item", { hasText: name }).locator("input"));
 }
 const mockUrl = (id: number, screen: string, q = "") => `/#/${WS}/mock/${id}/${screen}${q}`;
@@ -1272,7 +1272,7 @@ export const TASKS: Task[] = [
   { id: "s-report", prep: async (p) => { sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area = 'admission'`); await go(p, `/#/${WS}/students/${S.hb}`, true); }, steps: {
     "s-rep-1": async (p) => {
       await click(p, stuTab(p, ui("s-rep-1", 0)));
-      const h = p.getByLabel("진단 이력");
+      const h = p.getByLabel("진단 기록");
       await expect(h).toBeVisible(LOAD);
       await click(p, h.getByRole("link", { name: ui("s-rep-1", 1), exact: true }).first());
       await expect(dlg(p).locator(".dg .dg-page").first()).toBeVisible(LOAD);

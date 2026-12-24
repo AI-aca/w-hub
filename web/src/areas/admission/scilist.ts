@@ -80,7 +80,7 @@ export async function savePass(app: App, r: Row, k: PassKey, v: string, baseVer:
     PS.n--; PS.st = "failed";
     if (e instanceof ApiError && e.code === "conflict") {
       // 동시 수정(서버 ver 검사 409): 남의 값을 덮어쓰지 않는다 — 최신 값을 다시 불러와 보이고, 확인한 뒤 다시 고르게 한다
-      PS.err = `다른 선생님이 먼저 ${label(r)} 학생의 합불을 바꿨습니다. 최신 값을 다시 불러왔으니 확인한 뒤 다시 골라 주세요.`;
+      PS.err = `다른 분이 먼저 ${label(r)} 학생의 합불을 바꿨습니다. 최신 값을 다시 불러왔으니 확인한 뒤 다시 골라 주세요.`;
       PS.retry = null; // 앞서 실패한 다른 칸의 다시 보내기 단추도 남기지 않는다(새 값을 본 뒤 다시 고르게)
       toast(PS.err, "bad");
     } else {

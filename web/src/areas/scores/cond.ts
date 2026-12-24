@@ -17,7 +17,7 @@ export function setQ(app: App, fn: () => void): void { fn(); markQ("mock", qOf()
 /** 시험·화면 주소(지금 조건을 붙여서) */
 export const mockHref = (app: App, id: number | string, tab: string): string => withQ(href(app.ws, "mock", String(id), tab), qOf());
 
-/** 학생 고르기(성적 추이 조건 줄 끝): 이름 찾기(전체 센터) · 학생 · [앞 학생][다음 학생](글자 단추 — 짜임 글 11). find 를 주면(성적표) 이름 찾기만 두고 찾은 학생을 넘긴다(보기 창) */
+/** 학생 고르기(성적 추이 조건 줄 끝): 이름 검색(전체 센터) · 학생 · [앞 학생][다음 학생](글자 단추 — 짜임 글 11). find 를 주면(성적표) 이름 찾기만 두고 찾은 학생을 넘긴다(보기 창) */
 export interface Opt { key: string; label: string; center: string }
 /** ready = 학생 목록을 받았는가 — 받기 전에는 '학생 없음' 대신 '…', 받지 못했으면(fail) '받지 못함'(#161) */
 export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id: string; ready?: boolean | "fail"; find?: (hit: Opt) => void }): TemplateResult {
@@ -35,7 +35,7 @@ export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id:
     else if (hit.length > 1) toast(`${q} 학생이 ${hit.length}명입니다. 목록에서 센터까지 골라 주세요.`);
     else toast("해당 이름의 학생이 없습니다.");
   };
-  return html`${cf(html`<input class="sel mk-find" list=${o.id} placeholder="이름 찾기(전체 센터)" aria-label="학생 이름 찾기" @change=${search}>
+  return html`${cf(html`<input class="sel mk-find" list=${o.id} placeholder="이름 검색(전체 센터)" aria-label="학생 이름 검색" @change=${search}>
       <datalist id=${o.id}>${o.all.map((x) => html`<option value=${x.label}></option>`)}</datalist>`)}
     ${o.find ? nothing : html`
     ${cf(html`<select class="sel mk-stu" aria-label="학생" @change=${(e: Event) => goTo((e.target as HTMLSelectElement).value)}>

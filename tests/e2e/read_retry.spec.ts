@@ -337,9 +337,9 @@ test("모의고사 [+ 학생 넣기] 창: 목록 받기 실패는 그 자리에 
   await expect(band).toHaveCount(0);
   await expect(d.getByText("넣을 학생이 없습니다"), "다시 시도로 목록을 받음(시험 자료의 학생은 모두 응시자라 빈 목록)").toBeVisible();
   // 이름 찾기도 같은 받기 — 실패하면 그 자리에 [다시 시도]
-  await d.getByLabel("이름 찾기", { exact: true }).fill("가상새학생");
+  await d.getByLabel("이름 검색", { exact: true }).fill("가상새학생");
   h.failOnce.add("mockStudents");
-  await d.getByRole("button", { name: "찾기", exact: true }).click();
+  await d.getByRole("button", { name: "검색", exact: true }).click();
   await expect(band).toContainText("불러오지 못했습니다");
   await band.getByRole("button", { name: "다시 시도" }).click();
   const pick = d.locator("label.item", { hasText: "가상새학생" }).locator("input[type=checkbox]");

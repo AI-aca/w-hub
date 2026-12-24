@@ -152,7 +152,7 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
     title: "진도·계획", save: saveView(app, "plan", L.view === "sends" && can(app, "class", "editor")),
     // 인쇄 · PDF(옛 'PDF 저장' · '3개 반 공용 PDF' · 학생별 PDF): 브라우저 인쇄 창 — 대상에서 'PDF로 저장'
     actions: L.view === "letter" && Y.data && S.term ? html`<button class="btn" @click=${() => printLetters(app, [kids.find((r) => r.student_id === L.to) ?? null])}>인쇄·PDF</button>
-      ${kids.length ? html`<button class="btn" @click=${() => printLetters(app, kids)}>학생마다 인쇄 (${kids.length}명)</button>` : nothing}` : undefined });
+      ${kids.length ? html`<button class="btn" @click=${() => printLetters(app, kids)}>반 전체 인쇄 (${kids.length}명)</button>` : nothing}` : undefined });
   const wait = ready(app, hd);
   if (wait) return wait;
   return html`${hd}<div class="content">${L.view === "letter" ? letterPaper(app) : sendsTable(app, { kind: "letter", k: 0, cls: L.cls, sends: Y.data!.sends })}</div>`;

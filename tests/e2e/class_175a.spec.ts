@@ -1,5 +1,5 @@
 // 항목 175 묶음 A 화면 시험(가짜 자료, 실제 학생 아님): 옛 실전특강 사이트에서 빠졌던 것 둘
-//   9  학부모 안내장: 받는 분(학생 이름) 고르기 · [인쇄·PDF](공용 또는 받는 분 한 장) · [학생마다 인쇄](학생마다 한 장)
+//   9  학부모 안내장: 받는 분(학생 이름) 고르기 · [인쇄·PDF](공용 또는 받는 분 한 장) · [반 전체 인쇄](학생마다 한 장)
 //   10 평가 › 반 명단: [엑셀로 내보내기](관리 권한, 화면 정렬 차례의 이 반 명단)
 // 인쇄는 브라우저 인쇄 창을 열지 않게 window.print 를 바꿔 끼워, 인쇄 직전에 붙은 종이(#paper-print)의 글을 받아 본다.
 // 파일마다 DB 를 비우고(resetDb) 스스로 과정 · 학기 · 과목 · 반 · 요일 틀 · 학생 · 회차 · 기록을 만든다.
@@ -64,7 +64,7 @@ test("준비: 과정 · 학기 · 과목 · 반 둘 · 요일 틀 · 학생 셋 
   }
 });
 
-test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님께' · [인쇄·PDF] 는 그 한 장 · 공용은 이름 없음 · [학생마다 인쇄] 는 학생마다 한 장", async ({ page }) => {
+test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님께' · [인쇄·PDF] 는 그 한 장 · 공용은 이름 없음 · [반 전체 인쇄] 는 학생마다 한 장", async ({ page }) => {
   await owner(page, `letter/letter/${S.A}`);
   const to = page.locator(".head .cond").getByLabel("받는 분", { exact: true });
   await expect(to).toBeVisible(LOAD);
@@ -86,8 +86,8 @@ test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님
   p = (await printed(page))[1];
   expect(p.text).toContain("가상가반 공용");
   expect(p.text).not.toContain("학부모님께");
-  // 학생마다 인쇄: 가상가반 두 명 → 두 장
-  await page.getByRole("button", { name: "학생마다 인쇄 (2명)", exact: true }).click();
+  // 반 전체 인쇄: 가상가반 두 명 → 두 장
+  await page.getByRole("button", { name: "반 전체 인쇄 (2명)", exact: true }).click();
   await expect.poll(async () => (await printed(page)).length, LOAD).toBe(3);
   p = (await printed(page))[2];
   expect(p.pages).toBe(2);

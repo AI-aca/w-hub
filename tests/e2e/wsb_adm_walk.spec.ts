@@ -203,7 +203,7 @@ test("작업공간 B 입시: 학생 넣기 → 생기부·진단 → 손 채점 
   await shot(sp, "학생링크_첫화면");
   await sp.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await sp.getByLabel("자소서 글").fill(TXT);
-  await sp.getByRole("button", { name: "저장하기" }).click();
+  await sp.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(sp, "자소서 저장").getByRole("button", { name: "저장" }).click();
   await expect(sp.locator(".ps-top .savest")).toHaveText("저장됨");
   await sp.reload();

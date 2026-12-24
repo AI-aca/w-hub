@@ -47,7 +47,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
     <div class="pickbar"><div class="sp"></div>
       <button class="btn sm" @click=${bands}>구간별 환산 평균</button>
       <button class="btn sm" @click=${() => { const f = !(R.foldM || R.foldS); R.foldM = R.foldS = f; app.redraw(); }}>${R.foldM || R.foldS ? "전체 펼치기" : "전체 접기"}</button>
-      <button class="btn sm" ?disabled=${classWait()} title=${classWait() ? "반을 받은 뒤에 내보낼 수 있습니다." : ""} @click=${xls}>결과 엑셀 내보내기</button></div>
+      <button class="btn sm" ?disabled=${classWait()} title=${classWait() ? "반을 받은 뒤에 내보낼 수 있습니다." : ""} @click=${xls}>엑셀로 내보내기</button></div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="종합성적">
       <thead>
         <tr><th rowspan="3">번호</th><th rowspan="3">이름</th><th rowspan="3">센터</th><th rowspan="3">학년</th><th rowspan="3">반(지금)</th>
@@ -83,23 +83,23 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
   const sh = (key: string, f: "v" | "rk" | "pct", label: string) => html`<th class="num click" aria-sort=${sr && sr.key === key && sr.f === f ? (sr.asc ? "ascending" : "descending") : "none"}
     @click=${() => { R.sort = sr && sr.key === key && sr.f === f ? { ...sr, asc: !sr.asc } : { key, f, asc: f !== "v" }; app.redraw(); }}>${label}${sr && sr.key === key && sr.f === f ? (sr.asc ? " ▲" : " ▼") : ""}</th>`;
   const c3 = (key: string, i: number) => html`<td class="num">${f1(k.cols[key].v[i])}</td><td class="num note">${k.cols[key].rk[i] ?? "-"}</td><td class="num note">${fp(k.cols[key].pct[i])}</td>`;
-  const xls = () => downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 ${BY[R.by]}${M.center ? "_" + M.center : ""}${gradeTag()}.xlsx`, [{ name: "순위", rows: [
-    ["기준 순위", "학년 석차", "이름", "센터", "학년", "수학", "수학 순위", "수학 백분위", "과학", "과학 순위", "과학 백분위", "총점", "총점 순위", "총점 백분위", "환산", "환산 순위", "환산 백분위"],
+  const xls = () => downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 ${BY[R.by]}${M.center ? "_" + M.center : ""}${gradeTag()}.xlsx`, [{ name: "석차", rows: [
+    ["기준 석차", "학년 석차", "이름", "센터", "학년", "수학", "수학 석차", "수학 백분위", "과학", "과학 석차", "과학 백분위", "총점", "총점 석차", "총점 백분위", "환산", "환산 석차", "환산 백분위"],
     ...idx.map((i) => [col.rk[i] ?? "", gRk[i] ?? "-", labelOf(s.takers[i]), s.takers[i].center, k.rows[i].grade || "-",
       ...["mt", "st", "tot", "conv"].flatMap((key) => [k.cols[key].v[i] == null ? "-" : numFmt(k.cols[key].v[i], "0.0"), k.cols[key].rk[i] ?? "-", pctCell(k.cols[key].pct[i], "-")])])], head: 1 }]);
   return html`<div class="content">
     <div class="pickbar"><span class="note">기준</span>
       <select class="sel" style="width:auto" aria-label="기준" @change=${(e: Event) => { R.by = (e.target as HTMLSelectElement).value; R.sort = null; app.redraw(); }}>${Object.entries(BY).map(([key, l]) => html`<option value=${key} ?selected=${key === R.by}>${l}</option>`)}</select>
-      ${sr ? html`<button class="btn sm" @click=${() => { R.sort = null; app.redraw(); }}>기준 순위로</button>` : nothing}
-      <div class="sp"></div><button class="btn sm" @click=${xls}>결과 엑셀 내보내기</button></div>
+      ${sr ? html`<button class="btn sm" @click=${() => { R.sort = null; app.redraw(); }}>기준 석차로</button>` : nothing}
+      <div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 내보내기</button></div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="순위별 정리">
-      <thead><tr><th rowspan="2" class="num">기준 순위</th><th rowspan="2" class="num">학년 석차</th><th rowspan="2">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
+      <thead><tr><th rowspan="2" class="num">기준 석차</th><th rowspan="2" class="num">학년 석차</th><th rowspan="2">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
         <th class="grp" colspan="3">수학</th><th class="grp" colspan="3">과학</th><th class="grp" colspan="3">총점</th><th class="grp" colspan="3">환산 점수</th></tr>
-        <tr class="r2">${["mt", "st", "tot", "conv"].map((key) => html`${sh(key, "v", "점수")}${sh(key, "rk", "순위")}${sh(key, "pct", "백분위")}`)}</tr></thead>
+        <tr class="r2">${["mt", "st", "tot", "conv"].map((key) => html`${sh(key, "v", "점수")}${sh(key, "rk", "석차")}${sh(key, "pct", "백분위")}`)}</tr></thead>
       <tbody>${idx.length ? idx.map((i) => html`<tr class=${isPast(s.takers[i]) ? "past" : ""}>
         <td class="num"><b>${col.rk[i]}</b></td><td class="num" title=${k.rows[i].grade ? `${k.rows[i].grade} ${gN(k.rows[i].grade)}명 중` : "학년 미입력"}>${gRk[i] ?? "-"}</td>
         <td class="nw">${nameLink(app, s.takers[i])}</td><td class="nw">${s.takers[i].center || "-"}</td><td class="nw">${k.rows[i].grade || "-"}</td>
         ${c3("mt", i)}${c3("st", i)}${c3("tot", i)}${c3("conv", i)}</tr>`)
         : html`<tr><td colspan="17" class="empty">고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요.</td></tr>`}</tbody></table></div>
-    <p class="note" style="margin:var(--sp-2) 0 0">미응시 학생은 빠집니다. 순위는 전체 기준, 학년 석차는 같은 학년(전 센터) 안에서 기준 항목으로 매긴 순위입니다. ${PCT_NOTE}</p></div>`;
+    <p class="note" style="margin:var(--sp-2) 0 0">미응시 학생은 빠집니다. 석차는 전체 기준, 학년 석차는 같은 학년(전 센터) 안에서 기준 항목으로 매긴 석차입니다. ${PCT_NOTE}</p></div>`;
 }

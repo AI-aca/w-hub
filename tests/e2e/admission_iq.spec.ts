@@ -138,7 +138,7 @@ test("예상질문 보기(열람): 왼쪽 생기부 기반 질문 · 자소서 �
   await yr.selectOption("2028");
   await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(설계 2-2: 미생성 · 생성됨 · 답변 있음, 항목 117)
-  await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^미생성\d+$/, /^생성됨\d+$/, /^답변 있음\d+$/, /^답 확인 대기\d+$/]);
+  await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^아직 없음\d+$/, /^만듦\d+$/, /^답변 있음\d+$/, /^답 확인 대기\d+$/]);
   const a = row(page, "가상질갑");
   // 관리가 아닌 계정: 단추 대신 뜻(찾기 시험 A32 — '-'만 보여 질문이 없는 줄 앎). 이 종류는 없고 다른 종류(자소서 기반)에 있으면 문항 칸에 그 수
   await expect(a.locator("td").nth(5), "생기부 기반(과학고용) 질문 없음 — 열람은 [질문 만들기] 없이 '아직 없음 · 관리가 만듦'").toHaveText("아직 없음 · 관리가 만듦");
@@ -414,7 +414,7 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await sizes(page, "6-14 첨삭(관리)");
   await shot(page, "14_첨삭_목록_1440");
   // 고치기: 색·메모만
-  await notes.locator(".ps-alist li").nth(1).getByRole("button", { name: "수정" }).click();
+  await notes.locator(".ps-alist li").nth(1).getByRole("button", { name: "고치기" }).click();
   w = dlg(page, "첨삭 고치기");
   await w.getByRole("radio", { name: /파랑/ }).click();
   await w.getByLabel(/메모/).fill("가상 고친 메모");
@@ -422,7 +422,7 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await expect(page.locator("#toasts")).toContainText("첨삭을 고쳤습니다");
   await expect(d.locator(".an-bd mark.an-mk.blue")).toHaveText("지어낸 답");
   // 409: 창을 연 사이 다른 선생님이 먼저 고침 → 창에 까닭 · [저장 안 됨] · 쓴 메모 그대로 → [새로 불러오기]
-  await notes.locator(".ps-alist li").nth(1).getByRole("button", { name: "수정" }).click();
+  await notes.locator(".ps-alist li").nth(1).getByRole("button", { name: "고치기" }).click();
   w = dlg(page, "첨삭 고치기");
   await w.getByLabel(/메모/).fill("가상 늦은 메모");
   await db`update admission.interview_annotations set ver = ver + 1, memo = '가상 다른 선생님 메모' where track_id = ${S.tA} and quote = '지어낸 답'`;
@@ -431,7 +431,7 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await expect(w.getByLabel(/메모/)).toHaveValue("가상 늦은 메모");
   await expect(page.locator(".head .savest")).toHaveText("저장 안 됨");
   await shot(page, "15_첨삭_충돌", false);
-  await w.getByRole("button", { name: "새로 불러오기" }).click();
+  await w.getByRole("button", { name: "다시 불러오기" }).click();
   await expect(notes).toContainText("가상 다른 선생님 메모");
   // 삭제(확인 창) → 학생 답은 그대로
   await notes.locator(".ps-alist li").first().getByRole("button", { name: "삭제" }).click();
@@ -490,7 +490,7 @@ test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문�
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "학부모용" })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "점수 근거" })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("진단 요약")).toContainText(`지원: ${SCH}`);
-  const rep = page.getByLabel("AI 종합 평가 리포트");
+  const rep = page.getByLabel("종합 평가");
   await expect(rep).toContainText("가상 종합 평가");
   for (const t of ["가상 관리자 전용", "SYSTEM_DATA", "999"]) await expect(rep).not.toContainText(t);
   const cards = page.locator(".bs-card");

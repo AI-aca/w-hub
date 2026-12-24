@@ -157,7 +157,7 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   await expect(sp.getByRole("heading", { name: /공통과제 연습/ })).toBeVisible();
   await expect(sp.locator("body")).toContainText("가상 공통과제 하나");
   await sp.getByLabel("공통과제 1 내 답").fill(ASG);
-  await sp.getByRole("button", { name: "답 저장하기" }).click();
+  await sp.getByRole("button", { name: "답 저장" }).click();
   await expect.poll(async () => (await db`select answer from admission.assignment_answers where track_id = ${S.tid}`).map((r) => r.answer)).toEqual([ASG]);
   await sp.reload(); await idle(sp);
   await sp.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "과제 및 예상질문 연습" }).click();
@@ -172,7 +172,7 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   await sp.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "자기소개서" }).click();
   await sp.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await sp.getByLabel("자소서 글").fill(TXT);
-  await sp.getByRole("button", { name: "저장하기" }).click();
+  await sp.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(sp, "자소서 저장").getByRole("button", { name: "저장" }).click();
   await expect(sp.locator(".ps-top .savest")).toHaveText("저장됨");
   await sp.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();
@@ -233,7 +233,7 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   await expect(sp.getByLabel("자소서 글"), "앞 글 그대로").toHaveValue(TXT);
   await shot(sp, "13_학생_반려뒤_쓰기");
   await sp.getByLabel("자소서 글").fill(TXT2);
-  await sp.getByRole("button", { name: "저장하기" }).click();
+  await sp.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(sp, "자소서 저장").getByRole("button", { name: "저장" }).click();
   await expect(sp.locator(".ps-top .savest")).toHaveText("저장됨");
   await sp.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();

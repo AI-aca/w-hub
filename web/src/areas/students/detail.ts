@@ -117,7 +117,7 @@ function pending<T>(l: Load<T>, what: string, retry: () => void): TemplateResult
 }
 /** 묶음이 null(볼 수 없음)인데 주소로 들어온 경우 */
 const hiddenTab = (what: string, back: () => TemplateResult) => html`<div class="card" data-testid="stu-tab-hidden"><div class="cb">
-  <p style="margin:0 0 12px">이 계정으로는 이 학생의 ${what} 기록을 볼 수 없습니다. 필요하면 원장님께 권한을 요청해 주세요.</p>${back()}</div></div>`;
+  <p style="margin:0 0 12px">이 계정으로는 이 학생의 ${what} 기록을 볼 수 없습니다. 필요하면 원장님께 권한을 요청하세요.</p>${back()}</div></div>`;
 
 const KIND: Record<string, string> = { students: "학생 정보", class: "실전특강" };
 /** [바뀐 내역] 옆 창(공용 history_drawer — 다른 다섯 메뉴와 같은 모양, 항목 117 뼈대 9절). 머리의 보조 단추로 연다.

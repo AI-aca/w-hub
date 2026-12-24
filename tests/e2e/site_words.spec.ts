@@ -132,9 +132,9 @@ test("빈 자리 글이 가리키는 화면 이름 = 그 메뉴의 실제 왼쪽
   await side("센터·학교·강사");
   // 자소서 설정 카드(작업공간마다 이름이 다름 — 자소서 쓰기·뷰어의 빈 자리 글이 이 이름을 씀)
   await page.goto(`/#/${WS}/essay/settings`);
-  await expect(page.getByRole("heading", { name: "과학고별 자소서 문항 및 글자수" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "과학고별 자소서 문항 및 글자 수" })).toBeVisible({ timeout: 15_000 });
   await page.goto(`/#/yonsei/essay/settings`);
-  await expect(page.getByRole("heading", { name: "학교별 자소서 문항 및 글자수" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "학교별 자소서 문항 및 글자 수" })).toBeVisible({ timeout: 15_000 });
 });
 
 test("끝: 시험 DB 영역 다시 끄기", () => {

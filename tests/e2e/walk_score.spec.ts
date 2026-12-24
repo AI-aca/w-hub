@@ -3,8 +3,8 @@
 //   2 기출 시험 목록: 학교를 고르기 전에는 목록이 센터 전체 → 범위 칸도 '센터 전체 학교'(앞 둘은 고를 수 없음), 학교를 고르면 '고른 학교·학년'
 //   3·4 학생·반편성의 반 칸(1440·390) · 주간 기록의 출결 칸(390)이 글자를 자르지 않을 만큼 넓음
 //   5 (D1) 열람 계정은 모의고사·내신 첫 화면이 보는 화면(종합성적·성적 통계), 입력 화면을 열면 입력 방법 대신 '보기 전용' 한 줄. 입력 계정은 그대로
-//   6 (D3) 요일 틀이 비어 있으면 [주차 일괄 생성]이 잠기고 까닭 한 줄(날짜별 회차에서는 요일 틀로 가는 링크) — 12-17 결정 Q2 로 머리 단추 줄 밖 본문 맨 위
-//   7 (D2) 리포트 차수는 '리포트 n차'(고르기 이름 '리포트 차수' — 0044 부터 조건 줄 고르기)(실전특강 성적표는 모의고사로 옮김)
+//   6 (D3) 요일 틀이 비어 있으면 [주차 한꺼번에 만들기]가 잠기고 까닭 한 줄(날짜별 회차에서는 요일 틀로 가는 링크) — 12-17 결정 Q2 로 머리 단추 줄 밖 본문 맨 위
+//   7 (D2) 리포트 기간은 '리포트 n차'(고르기 이름 '리포트 기간' — 0044 부터 조건 줄 고르기)(실전특강 성적표는 모의고사로 옮김)
 //   8 (독립 둘러보기 12-17) 열람에게 고치는 방법 글을 보이지 않음(시간표 · 날짜별 회차 · 수업 현황 · 출제 통계), 출제 통계 기록 없음은 한 번
 //   9 (12-17 결정 Q2~Q5, Q1 만점·평균 줄 이름은 사용 안내 영상을 다시 찍어야 해 #243 뒤 따로) 시간표 잠금 까닭은 본문 맨 위 · 출제 통계 첫 시험 = 기록 있는 마지막 시험 ·
 //     표 위 안내는 390 에서 세 줄 이하(옮긴 글은 사용 안내의 실전특강 사용법 글에) · 390 모의 접힌 요약에 시험 이름 없음
@@ -111,23 +111,23 @@ test("5 (D1) 입력 계정: 모의고사·내신 첫 화면은 그대로 성적 
   await expect(page.getByTestId("view-only")).toHaveCount(0);
 });
 
-test("6 (D3) 요일 틀이 비면 [주차 일괄 생성] 잠김 + 까닭 한 줄", async ({ page }) => {
+test("6 (D3) 요일 틀이 비면 [주차 한꺼번에 만들기] 잠김 + 까닭 한 줄", async ({ page }) => {
   await open(page, `/#/${WS}/class/${S.tA2}/summary`);
   await calm(page);
   await expect(page.locator("main h1")).toHaveText("시간표");
-  await expect(page.getByRole("button", { name: "주차 일괄 생성" })).toBeDisabled();
-  await expect(page.getByTestId("batch-why")).toHaveText("[주차 일괄 생성]이 잠겨 있습니다: 요일 틀에 시간대를 먼저 넣으세요 → [+ 시간대 추가]");
+  await expect(page.getByRole("button", { name: "주차 한꺼번에 만들기" })).toBeDisabled();
+  await expect(page.getByTestId("batch-why")).toHaveText("[주차 한꺼번에 만들기]가 잠겨 있습니다: 요일 틀에 시간대를 먼저 넣으세요 → [+ 시간대 추가]");
   await page.goto(`/#/${WS}/class/${S.tA2}/detail`); await calm(page);
-  await expect(page.getByRole("button", { name: "주차 일괄 생성" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "주차 한꺼번에 만들기" })).toBeDisabled();
   await page.getByTestId("batch-why").getByRole("link", { name: "요일 틀" }).click();
   await expect(page).toHaveURL(new RegExp(`/class/${S.tA2}/summary$`));
 });
 
-test("7 (D2) 리포트 차수 = '리포트 n차'(고르기 이름 '리포트 차수') — 성적표는 모의고사로 옮김", async ({ page }) => {
+test("7 (D2) 리포트 기간 = '리포트 n차'(고르기 이름 '리포트 기간') — 성적표는 모의고사로 옮김", async ({ page }) => {
   await open(page, `/#/${WS}/class/${S.tA2}/report`);
   await calm(page);
-  // 0044: 차수는 조건 줄 고르기(이름 = aria-label '리포트 차수', 보기 탭과 모양을 나눔 — 총괄 판정)
-  const g = page.locator(".head .cond").getByLabel("리포트 차수", { exact: true });
+  // 0044: 차수는 조건 줄 고르기(이름 = aria-label '리포트 기간', 보기 탭과 모양을 나눔 — 총괄 판정)
+  const g = page.locator(".head .cond").getByLabel("리포트 기간", { exact: true });
   await expect(g.locator("option").first()).toHaveText(/^리포트 1차 · /);
 });
 
@@ -187,7 +187,7 @@ test("9 (12-17 결정) Q2 시간표 잠금 까닭은 머리 밖 본문 맨 위 �
   await expect(page.locator("main .head [data-testid=batch-why]")).toHaveCount(0);
   const b = (await why.boundingBox())!;
   expect(b.x >= 0 && b.x + b.width <= 390, "가로로 밀지 않아도 끝까지").toBe(true);
-  await expect(page.getByRole("button", { name: "주차 일괄 생성" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "주차 한꺼번에 만들기" })).toBeDisabled();
 });
 
 test("9 (12-17 결정) Q3 출제 통계 첫 시험 = 기록 있는 마지막 시험, 사람이 고르면 그대로", async ({ page }) => {

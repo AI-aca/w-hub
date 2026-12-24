@@ -736,9 +736,9 @@ test("결과 엑셀(종합성적 · 순위): 점수는 화면처럼 소수 한 �
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  for (const [tab, sheet, scoreCol] of [["total", "종합성적", 5], ["rank", "순위", 5]] as const) {
+  for (const [tab, sheet, scoreCol] of [["total", "종합성적", 5], ["rank", "석차", 5]] as const) {
     await page.goto(`/#/weiz/mock/${S.e1}/${tab}`);
-    const b = page.getByRole("button", { name: "결과 엑셀 내보내기" });
+    const b = page.getByRole("button", { name: "엑셀로 내보내기" });
     const [dl] = await Promise.all([page.waitForEvent("download"), b.click()]);
     const bytes = new Uint8Array(readFileSync(await dl.path())), raw = Buffer.from(bytes).toString("utf8");
     const [s] = await readXlsx(bytes);

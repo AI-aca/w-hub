@@ -26,20 +26,20 @@ export function editPage(d: Resp): TemplateResult {
   return html`<div class="stu-ed">
     <div class="ps-top"><button class="btn sm" @click=${() => closePage()}>← 닫기</button><span class="sp"></span>
       ${saveState(P.st === "saved" && dirty() ? "" : P.st, { detail: P.stMsg, retry: P.st === "failed" && w ? () => void save() : undefined })}
-      ${w || (!p.locked && dirty()) ? html`<button class="btn pri" ?disabled=${!!P.busy} @click=${() => save()}>${P.busy === "save" ? "저장 중…" : "저장하기"}</button>` : nothing}</div>
+      ${w || (!p.locked && dirty()) ? html`<button class="btn pri" ?disabled=${!!P.busy} @click=${() => save()}>${P.busy === "save" ? "저장 중…" : "저장"}</button>` : nothing}</div>
     <h1 class="stu-h">자기소개서 쓰기</h1>
     ${two ? (schools().some((s) => isFinal(s.name)) ? html`<div class="ps-row">${schools().filter((s) => isFinal(s.name)).map((s) => html`<span class="chip ok">${KIND_KO[s.kind]} 최종 제출 완료</span>`)}</div>` : nothing)
-      : html`<div class="ps-row"><span>${curSchool()?.kind === "gifted" ? KIND_KO.gifted : "지원 학교"}: <b>${curSchool()?.name || d.target || "미정"}</b></span>${fin ? html`<span class="chip ok">최종 제출 완료</span>` : nothing}</div>`}
-    ${p.locked ? html`<div class="callout al-in" role="alert"><b>[선생님 잠금]</b> 선생님이 자기소개서를 잠갔습니다. 지금은 수정·저장·최종제출을 할 수 없고 읽기만 할 수 있습니다.
+      : html`<div class="ps-row"><span>${curSchool()?.kind === "gifted" ? KIND_KO.gifted : "지원학교"}: <b>${curSchool()?.name || d.target || "미정"}</b></span>${fin ? html`<span class="chip ok">최종 제출 완료</span>` : nothing}</div>`}
+    ${p.locked ? html`<div class="callout al-in" role="alert"><b>[선생님 잠금]</b> 선생님이 자기소개서를 잠갔습니다. 지금은 고치기·저장·최종 제출을 할 수 없고 읽기만 할 수 있습니다.
       ${p.lock_note ? html`<div style="white-space:pre-wrap;margin-top:4px">선생님 메모: ${p.lock_note}</div>` : nothing}</div>` : nothing}
-    ${fin && two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> ${sname} 자기소개서는 최종 제출되었습니다. 이 학교 자소서는 더 이상 수정할 수 없습니다. 다른 학교 자소서는 계속 쓸 수 있습니다. 수정하려면 담당 선생님께 반려(잠금 해제)를 요청하십시오.</div>` : nothing}
-    ${fin && !two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> 본 자기소개서는 최종 제출되었습니다. 더 이상 수정할 수 없으며 저장하기 버튼이 숨김 처리되었습니다. 수정하려면 담당 선생님께 반려(잠금 해제)를 요청하십시오.</div>` : nothing}
+    ${fin && two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> ${sname} 자기소개서는 최종 제출되었습니다. 이 학교 자소서는 더 이상 고칠 수 없습니다. 다른 학교 자소서는 계속 쓸 수 있습니다. 고치려면 담당 선생님께 반려(잠금 해제)를 요청하세요.</div>` : nothing}
+    ${fin && !two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> 본 자기소개서는 최종 제출되었습니다. 더 이상 고칠 수 없으며 저장 단추가 보이지 않습니다. 고치려면 담당 선생님께 반려(잠금 해제)를 요청하세요.</div>` : nothing}
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); redraw(); })}
     ${it ? html`<div class="ps-grid">${writePane(d, it, w)}${side(d, it)}</div>
       ${w && d.target === UNASSIGNED ? html`<div class="callout al-in" role="status"><span>지원학교가 아직 정해지지 않아 '지원학교 미정' 문항으로 쓰고 있습니다. 쓰고 저장할 수는 있지만, <b>최종 제출</b>은 선생님이 지원학교를 정한 뒤에 할 수 있습니다.</span></div>` : nothing}
       ${w && d.target !== UNASSIGNED ? html`<div class="stu-submit"><button class="btn" ?disabled=${!!P.busy} @click=${() => submit()}>${P.busy === "submit" ? "제출 중…" : "모든 문항을 최종본으로 제출하기"}</button>
         <span class="note">제출하면 더 이상 고칠 수 없습니다.</span></div>` : nothing}`
-      : html`<div class="card"><div class="empty">${curSchool() ? `${curSchool()!.name}의 자소서 문항이 아직 없습니다. 선생님께 말씀해 주세요.` : "지원학교가 아직 정해지지 않았습니다. 선생님께 말씀해 주세요."}</div></div>`}
+      : html`<div class="card"><div class="empty">${curSchool() ? `${curSchool()!.name}의 자소서 문항이 아직 없습니다. 선생님께 요청하세요.` : "지원학교가 아직 정해지지 않았습니다. 선생님께 요청하세요."}</div></div>`}
   </div>`;
 }
 
@@ -61,7 +61,7 @@ function writePane(d: Resp, it: Item, w: boolean): TemplateResult {
           @input=${(e: Event) => { const a = [...parts]; a[i] = (e.target as HTMLTextAreaElement).value; set(a.join(SPLIT)); }}></textarea>`)}</div>`)
       : annotField(t, segs[0], shown, html`<textarea ${grow()} ${annotSync(segs[0], shown)} class="ps-ta ps-body" aria-label="자소서 글" ?readonly=${!w} .value=${live(t)} @input=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}></textarea>`)}
     <div class="ps-row" style="margin-top:6px">${counter(count(t), lim, true)}<span class="note">${(curSchool()?.conf ?? d.conf)?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
-      ${changed(it.key) && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 수정됨 (저장 불가)</span>` : changed(it.key) ? html`<span class="chip info">고침(저장 전)</span>` : nothing}</div>
+      ${changed(it.key) && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 바뀜 (저장 불가)</span>` : changed(it.key) ? html`<span class="chip info">고침(저장 전)</span>` : nothing}</div>
   </div></div>`;
 }
 const counter = (n: number, lim: number, total = false) => html`<span class=${lim && n > lim ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}${lim && n > lim ? " — 제한을 넘었습니다(저장은 됩니다)" : ""}</span>`;
@@ -72,13 +72,13 @@ function history(d: Resp, it: Item, w: boolean): TemplateResult {
   const list: typeof rows = [];
   for (const r of rows) if (r.content !== list.at(-1)?.content) list.push(r);
   if (!list.length) return html`<span class="note">저장한 글이 아직 없습니다.</span>`;
-  return html`<select class="sel" aria-label="과거 버전" @change=${async (e: Event) => {
+  return html`<select class="sel" aria-label="이전 버전" @change=${async (e: Event) => {
     const sel = e.target as HTMLSelectElement, r = list.find((x) => String(x.id) === sel.value);
     sel.value = "";
     if (!r) return;
-    if (!w) { openDialog(`과거 버전 — ${ymdhm(r.saved_at)}`, () => html`<div class="db"><div class="ps-read">${(r.content ?? "").split(SPLIT).join("\n\n")}</div></div>`, { leave: null }); return; }
-    if (await ask("과거 버전 불러오기", html`${nw(ymdhm(r.saved_at))} 에 저장한 글로 칸을 바꾸시겠습니까? [저장하기]를 눌러야 최신본이 됩니다.`, "불러오기")) { P.texts[it.key] = r.content ?? ""; redraw(); }
-  }}><option value="">과거 버전 ${list.length}개</option>
+    if (!w) { openDialog(`이전 버전 — ${ymdhm(r.saved_at)}`, () => html`<div class="db"><div class="ps-read">${(r.content ?? "").split(SPLIT).join("\n\n")}</div></div>`, { leave: null }); return; }
+    if (await ask("이전 버전 불러오기", html`${nw(ymdhm(r.saved_at))} 에 저장한 글로 칸을 바꾸시겠습니까? [저장]을 눌러야 최신본이 됩니다.`, "불러오기")) { P.texts[it.key] = r.content ?? ""; redraw(); }
+  }}><option value="">이전 버전 ${list.length}개</option>
     ${list.map((r, i) => html`<option value=${String(r.id)}>${ymdhm(r.saved_at)}${r.writer === "선생님" ? " · 선생님 저장" : ""}${i === 0 ? " (최신)" : ""}</option>`)}</select>`;
 }
 

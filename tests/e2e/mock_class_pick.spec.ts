@@ -53,7 +53,7 @@ async function rows(page: Page): Promise<Record<string, [string, string]>> {
 const want = (names: string[]) => Object.fromEntries(names.map((n) => [n, [NOW[n], RANK[n]]]));
 const pick = (page: Page) => page.getByLabel("반(지금 반 기준)");
 const excel = async (page: Page) => {
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "결과 엑셀 내보내기" }).click()]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
   return { name: dl.suggestedFilename(), rows: (await readXlsx(new Uint8Array(readFileSync((await dl.path())!))))[0].rows.map((r) => r.map(String)) };
 };
 
