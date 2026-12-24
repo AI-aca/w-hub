@@ -79,7 +79,7 @@ async function loadPending(): Promise<void> {
 export function bulkMain(app: App): TemplateResult {
   // 열람 계정이 주소로 바로 들어온 경우: 왼쪽 목록에 없는 화면 — 까닭과 갈 곳(화면_기준 5-4). 올리기·진단 동작은 서버도 막는다
   if (!can(app, "admission", "editor")) {
-    return deniedMain({ kind: "perm", msg: "생기부 일괄 올리기·진단은 입력 권한이 있는 선생님만 쓸 수 있습니다. 필요하면 원장님께 권한을 요청하세요.", go: { href: admHref(app.ws), label: "생기부 목록으로" } });
+    return deniedMain({ kind: "perm", msg: "생기부 일괄 올리기·진단은 입력 권한이 있는 선생님만 쓸 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws), label: "생기부 목록으로" } });
   }
   flow.redraw = app.redraw;
   wakeStopped();

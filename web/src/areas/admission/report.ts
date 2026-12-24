@@ -87,7 +87,7 @@ export function reportDialog(app: App, did0: string, mode0: string, o: { modeHre
 }
 const fileName = (s: Resp["student"], stage: Stage, mode: Mode) => `[진단 결과표] ${label(s)} ${sch(s.school_name)} ${TERM_KO[stage]}까지${mode === "teacher" ? " 선생님용" : ""}`.replace(/\s+/g, " ");
 /** 지금 열쇠(진단·종류)의 결과표를 부른다(바뀌면 앞 요청을 기다리지 않음 — 늦게 온 앞 응답은 load 가 버림) */
-const NO_ADMIN = "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 권한을 요청하세요.";
+const NO_ADMIN = "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 관리자에게 권한을 요청하세요.";
 function ensure(app: App, did: number, mode: Mode): void {
   const key = `${did}/${mode}`;
   if (R.key === key) return;

@@ -231,7 +231,7 @@ export function homeView(app: App): View {
     solo: true,
     main: html`${title}
     <div class="content home">
-      ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 원장님께 권한을 요청하세요.</div></div>` : html`
+      ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 관리자에게 권한을 요청하세요.</div></div>` : html`
       ${progPart(app, d.progress, cardPanels(d.cards, [...(d.progress ?? []).map((p) => p.key), ...(d.roster ? ["students"] : [])]), d.roster)}
       <div class="hm-body ${edits ? "two" : ""}" ?data-flow=${edits}>${todosPart(app, d.todos)}${edits ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
     </div>`,

@@ -120,7 +120,7 @@ export function foIqCols(app: App): Col<Row>[] {
   const at = base.findIndex((c) => c.key === "rec");
   return [...base.slice(0, at),
     { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
-    { key: "tn", label: "담당 강사", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">-</span>`) },
+    { key: "tn", label: "담당 선생님", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">-</span>`) },
     { key: "asg", label: "공통과제 답", value: (r) => (asgOf(r)?.generated ? asgOf(r)!.answered : -1), cell: (r) => asgCell(app, r, "n") },
     { key: "asgo", label: "공통과제 보기", act: true, value: (r) => (asgOf(r)?.generated ? 1 : 0), cell: (r) => asgCell(app, r, "go") },
     ...base.slice(at)];

@@ -107,7 +107,7 @@ export function syllabusMain(app: App): TemplateResult {
   const shown = d.subjects.filter((s) => (!YF.cat || s.category === YF.cat) && (YF.st === "all" || !done(s)));
   const card = (s: Sub) => html`<section class="card" style="padding:var(--sp-4)" aria-label=${`${s.name} 수업 계획서`}>
     <div style="display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)">
-      <h3 style="margin:0">${s.name}</h3><span class="note">${s.teachers.length ? s.teachers.join(", ") : "강사 미정"}</span>
+      <h3 style="margin:0">${s.name}</h3><span class="note">${s.teachers.length ? s.teachers.join(", ") : "선생님 미정"}</span>
       <div class="sp" style="flex:1"></div><span class="chip" style=${done(s) ? "background:var(--ok-soft);color:var(--ok)" : "background:var(--warn-soft);color:var(--warn)"}>${done(s) ? "작성 완료" : "작성 중"}</span></div>
     <div class="form">${SYL.map(([f, label, rec]) => textCell({
       key: `syl:${S.termId}:${s.id}:${f}`, label, saved: s[f], rec, max: rec * 2, edit: s.can,

@@ -68,7 +68,7 @@ function editCell(title: string, cur: Cell | undefined, classId: number, onSave:
   openDialog(title, (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld"><span>과목</span><select @change=${(e: Event) => { f.subject_id = Number((e.target as HTMLSelectElement).value) || null; }}>
       <option value="">(비움)</option>${subjects().filter((s) => s.active || s.id === f.subject_id).map((s) => html`<option value=${String(s.id)} ?selected=${s.id === f.subject_id}>${s.emoji} ${s.name}</option>`)}</select></label>
-    <label class="fld"><span>강사</span><select @change=${(e: Event) => { f.staff_id = (e.target as HTMLSelectElement).value || null; }}>
+    <label class="fld"><span>선생님</span><select @change=${(e: Event) => { f.staff_id = (e.target as HTMLSelectElement).value || null; }}>
       <option value="">(비움)</option>${staff.map((s) => html`<option value=${s.id} ?selected=${s.id === f.staff_id}>${s.name}${s.subjects.length ? ` (${s.subjects.join("·")})` : ""}</option>`)}</select></label>
     <label class="fld full"><span>메모</span><input maxlength="200" .value=${f.note} @input=${(e: Event) => { f.note = (e.target as HTMLInputElement).value; }}></label>
   </div></div><div class="df">
@@ -168,7 +168,7 @@ export function summaryMain(app: App): TemplateResult {
         () => editCell(`${WD[s.weekday]} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "slot", s, c.id, `${WD[s.weekday]} ${s.start_t} ${c.name}`, n)), cellView(cur, 0, "넣기")) : cellView(cur)}</td>`; })}
       ${ed ? html`<td class="act"><button class="btn sm" aria-label=${`${when} 시간대 고치기`} @click=${() => editSlot(app, s)}>고치기</button></td>` : nothing}
     </tr>`; })}</tbody></table></div>` : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : html`시간대가 없습니다. ${ed ? "‘+ 시간대 추가’로 요일·시간을 넣으세요." : ""}`}</div></div>`}
-    ${ed ? html`<div class="note" style="margin-top:8px">칸을 누르면 과목·강사를 고칩니다.</div>` : nothing}${summaryMore(app)}${courseTextCard(app, "tt_rules", "운영 원칙", "위클리테스트 · 결원 · 모의고사 점수 입력 담당 등 — 과정마다 한 칸", "timetable")}</div>`;
+    ${ed ? html`<div class="note" style="margin-top:8px">칸을 누르면 과목·선생님을 고칩니다.</div>` : nothing}${summaryMore(app)}${courseTextCard(app, "tt_rules", "운영 원칙", "위클리테스트 · 결원 · 모의고사 점수 입력 담당 등 — 과정마다 한 칸", "timetable")}</div>`;
 }
 
 function editSession(app: App, s: Session | null, kind: "class" | "holiday"): void {
@@ -265,7 +265,7 @@ export function detailMain(app: App): TemplateResult {
         ${ed ? html`<td class="act"><button class="btn sm" aria-label=${`${dlabel(s.on_date)} 회차 고치기`} @click=${() => editSession(app, s, s.kind)}>고치기</button></td>` : nothing}
       </tr>`;
     })}</tbody></table></div>${looseLine(app, mk)}` : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : html`회차가 없습니다. ${ed ? "‘주차 한꺼번에 만들기’으로 요약 틀을 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}`}</div></div>`}
-    ${ed ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 과목·강사를 고칩니다.</div>` : score ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 그 회차 · 그 반의 주간 기록으로 갑니다.</div>` : nothing}</div>`;
+    ${ed ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 과목·선생님을 고칩니다.</div>` : score ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 그 회차 · 그 반의 주간 기록으로 갑니다.</div>` : nothing}</div>`;
 }
 
 /** 반 하나를 골랐을 때 표 위 한 줄: 요일 틀에서 읽은 그 반의 요일마다 과목 차례(짜임 글 7절 4-5) */
@@ -286,11 +286,11 @@ export function teacherMain(app: App, want?: string): TemplateResult {
     .sort((a, b) => staffName(a).localeCompare(staffName(b), "ko"));
   const mine = S.meta?.staff.find((x) => x.email && x.email === app.me.user.email)?.id;
   const sid = want && ids.includes(want) ? want : mine && ids.includes(mine) ? mine : ids[0] ?? "";
-  const sel = ids.length ? cf(html`<select class="sel" aria-label="강사" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), "byteacher", (e.target as HTMLSelectElement).value); }}>
+  const sel = ids.length ? cf(html`<select class="sel" aria-label="선생님" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), "byteacher", (e.target as HTMLSelectElement).value); }}>
     ${ids.map((i) => html`<option value=${i} ?selected=${i === sid}>${staffName(i)}${i === mine ? " (나)" : ""}</option>`)}</select>`) : undefined;
-  const cond = classCond(app, { summary: sid ? staffName(sid) : "강사 없음", lead: viewTabs(app, "timetable", "byteacher"), body: sel });
+  const cond = classCond(app, { summary: sid ? staffName(sid) : "선생님 없음", lead: viewTabs(app, "timetable", "byteacher"), body: sel });
   const hd = head({ cond, title: "시간표" });
-  if (!sid) return html`${hd}<div class="content"><div class="card"><div class="empty">날짜별 회차에 강사가 정해진 칸이 없습니다.${can(app, "class", "editor") ? html` ${termGo(app, "detail", "날짜별 회차")}의 반 칸에서 강사를 정합니다.` : ""}</div></div></div>`;
+  if (!sid) return html`${hd}<div class="content"><div class="card"><div class="empty">날짜별 회차에 선생님이 정해진 칸이 없습니다.${can(app, "class", "editor") ? html` ${termGo(app, "detail", "날짜별 회차")}의 반 칸에서 선생님을 정합니다.` : ""}</div></div></div>`;
   const today = kstDay();
   // 내 수업 줄: 회차 × 반(같은 회차에 두 반을 맡으면 두 줄)
   const mineRows = ss.flatMap((s, i) => cls.flatMap((c) => { const x = s.cells.find((y) => y.class_id === c.id && y.staff_id === sid); return x ? [{ s, no: i + 1, c, x }] : []; }));
@@ -319,7 +319,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
       ${mineRows.length ? table(mineRows, tCols, TST, { redraw: () => app.redraw(), narrow: ["date"] }) : html`<div class="empty">이 학기에 맡은 수업이 없습니다.</div>`}
     </div>
     ${phone ? nothing : html`<div class="card" style="margin-top:var(--sp-4)"><div class="ch"><h3>한눈표</h3><div class="sp"></div><span class="note">반 × 회차, 맡은 칸에 과목</span></div>
-      <div class="tbox"><table class="t wide" aria-label="강사 한눈표">
+      <div class="tbox"><table class="t wide" aria-label="선생님 한눈표">
         <thead><tr><th class="fx" style="left:0">반</th>${ss.map((s, i) => html`<th title=${dlabel(s.on_date)}>${i + 1}</th>`)}</tr></thead>
         <tbody>${cls.map((c) => html`<tr><td class="fx c" style="left:0">${c.name}</td>${ss.map((s) => { const x = s.cells.find((y) => y.class_id === c.id && y.staff_id === sid);
           return html`<td class="c">${x ? html`<span class="sj" data-sj=${sjKey(x.subject_id)}>${subjName(x.subject_id) || "●"}</span>` : "-"}</td>`; })}</tr>`)}</tbody>

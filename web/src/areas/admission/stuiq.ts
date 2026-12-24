@@ -79,7 +79,7 @@ export function iqHome(h: Home): TemplateResult {
   // 작업공간 B(외고·국제고): 담당 1칸·공통과제 줄, 자소서 기반은 지원학교 미정이면 막힘(선생님도 만들 수 없음)
   if (isFoHome(h)) return html`<h1 class="stu-h">과제 및 예상질문 연습</h1>${rowCard([
     ["현재 학교", h.student.school_name], ["지원학교", h.undecided || !h.target ? "미정" : h.target],
-    ["담당 강사", h.teacher_name ?? ""], ["공통과제", h.has_common_assignment ? html`<button class="btn sm" @click=${() => stuAsgOpen(sapi, redraw)}>연습하기</button>` : html`<span class="note">아직 없음</span>`],
+    ["담당 선생님", h.teacher_name ?? ""], ["공통과제", h.has_common_assignment ? html`<button class="btn sm" @click=${() => stuAsgOpen(sapi, redraw)}>연습하기</button>` : html`<span class="note">아직 없음</span>`],
     ["생기부 기반 연습", cell("record")], ["자소서 기반 연습", h.undecided && !h.interviews.ps ? html`<span class="note">지원학교를 정한 뒤 만들어집니다</span>` : cell("ps")],
   ], "내 과제 및 예상질문 연습")}`;
   return html`<h1 class="stu-h">예상질문 연습</h1>${rowCard([

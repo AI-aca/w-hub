@@ -131,7 +131,7 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
       ${!admEd ? html`<span class="note" style="grid-column:1/-1">입시 정보를 넣으려면 입시 입력 권한이 필요합니다.</span>`
         : !inScope ? html`<span class="note" style="grid-column:1/-1">이 센터 학생의 입시 정보를 넣으려면 그 센터 입시 권한이 필요합니다.</span>`
         : fo ? html`${F.schools.length ? sel("지원학교", "tgt", [["", "미정(아직 정하지 않음)"], ...F.schools.map((s): [string, string] => [s, s])]) : inp("지원학교", "tgt", 60)}
-          ${inp("담당 강사", "tch", 40)}${sel("학급", "cls", [["", "미정"], ...FO_CLASSES.map((c): [string, string] => [c, c])])}${ref}`
+          ${inp("담당 선생님", "tch", 40)}${sel("학급", "cls", [["", "미정"], ...FO_CLASSES.map((c): [string, string] => [c, c])])}${ref}`
         : html`${inp("영재학교 지원학교", "gif", 60, "reg-adm-schools")}${inp("과학고 지원학교", "tgt", 60, "reg-adm-schools")}
           <datalist id="reg-adm-schools">${F.schools.map((s) => html`<option value=${s}></option>`)}</datalist>${ref}`}
     </div>`;

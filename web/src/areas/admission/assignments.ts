@@ -61,7 +61,7 @@ async function loadSettings(app: App, keep = ""): Promise<void> {
 export function asgMain(app: App): TemplateResult {
   const go = { href: admHref(app.ws, "interviews"), label: "예상질문·답변으로 가기" };
   if (app.ws !== "yonsei") return deniedMain({ kind: "missing", msg: "공통과제는 작업공간 B 에만 있습니다.", go });
-  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "공통과제 정하기는 입시 관리 권한이 있는 분만 할 수 있습니다. 필요하면 원장님께 권한을 요청하세요.", go });
+  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "공통과제 정하기는 입시 관리 권한이 있는 분만 할 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go });
   // 학년도 = 왼쪽 '입시 학년도'(화면 안 고르기 없음, 항목 117 E5). 왼쪽 고르기에 공용 범위 + 과제가 있는 학년도를 더하고, 고친 것이 있으면 바꾸기 전에 묻는다
   yearScreen({ extra: admYears(A.data?.sets.map((s) => s.school_year), A.year),
     guard: async () => !A.dirty || await ask("학년도 바꾸기", "저장하지 않은 공통과제가 있습니다. 다른 학년도를 열면 고친 내용은 사라집니다. 계속할까요?") });

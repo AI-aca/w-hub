@@ -40,8 +40,8 @@ export function areaName(app: App, area: string, ws = app.ws): string | undefine
 /** 원장만 쓰는 관리 › [센터·학교·강사]로 보내는 안내 한 곳(#215 qSetupGo 방식): 원장이면 그 화면 링크 + does, 아니면 원장님께 ask 요청.
  *  ask 는 조사까지(예: '학교 추가를') */
 export function orgGo(app: App, does: string, ask: string): TemplateResult {
-  return app.me.user.is_owner ? html`관리 › <a href=${href(app.ws, "admin", "org")}>[센터·학교·강사]</a>에서 ${does}`
-    : html`원장님께 ${ask} 요청하세요(관리 › [센터·학교·강사]는 원장님 계정만 씁니다)`;
+  return app.me.user.is_owner ? html`관리 › <a href=${href(app.ws, "admin", "org")}>[센터·학교·선생님]</a>에서 ${does}`
+    : html`관리자에게 ${ask} 요청하세요(관리 › [센터·학교·선생님]은 원장님 계정만 씁니다)`;
 }
 
 /** 내신 화면에 과목 · 학교가 없을 때 본문 안내 상자 하나(조건 줄에는 고르는 것만 — 총괄 결정 12-24). 없는 것만 한 줄씩, 다 있으면 null */
@@ -71,5 +71,5 @@ export function menuDenied(app: App, key: string): TemplateResult {
   if (app.me.user.is_owner || def.areas.some((a) => acc[a])) {
     return deniedMain({ kind: "soon", msg: `‘${name}’ 화면은 아직 열지 않았습니다. 열리면 위 메뉴에 나타납니다.`, go: home });
   }
-  return deniedMain({ kind: "perm", msg: `이 계정에는 ‘${name}’ 화면을 쓸 권한이 없습니다. 필요하면 원장님께 권한을 요청하세요.`, go: home });
+  return deniedMain({ kind: "perm", msg: `이 계정에는 ‘${name}’ 화면을 쓸 권한이 없습니다. 필요하면 관리자에게 권한을 요청하세요.`, go: home });
 }

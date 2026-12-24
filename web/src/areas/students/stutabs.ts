@@ -32,8 +32,9 @@ export function stuFacts(app: App, s: Student): string {
 /** [← ○○ 목록] = 학생 화면을 처음 연 목록(홈이면 ← 홈). 학생 목록에서 왔거나 처음 열기면 ← 학생 목록 */
 export function stuBack(app: App): { href: string; label: string } {
   const o = stuSlot.origin;
-  if (!o || o.menu === "students") return { href: toList(app), label: "← 학생 목록" };
-  return { href: o.hash, label: o.menu === "home" ? "← 홈" : `← ${MENUS.find((m) => m.key === o.menu)?.name ?? ""} 목록` };
+  const home = o?.menu === "home", name = MENUS.find((m) => m.key === o?.menu)?.name;
+  if (!o || o.menu === "students" || (!home && !name)) return { href: toList(app), label: "← 학생 목록" }; // 메뉴에 없는 화면(관리 등)에서 열었으면 학생 목록으로
+  return { href: o.hash, label: home ? "← 홈" : `← ${name} 목록` };
 }
 
 // 입시 화면이 부르는 자리. 학생 권한으로 못 여는 학생(stuSlot.away)·받는 중·받지 못한 학생은 null

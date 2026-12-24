@@ -156,7 +156,7 @@ export function settingsMain(app: App): TemplateResult {
   const want: SetPart = isAdmMenu(app.route.menu) ? app.route.menu : "record";
   // 주소가 바뀐 뒤 hashchange 보다 먼저 다른 일이 다시 그려도, 고친 지시문이 있으면 그 갈래를 버리지 않는다(물음은 dialog.ts 가 — #163 확인 검수 N3)
   const part: SetPart = S.part && S.part !== want && dirty() ? S.part : want, title = SET_TITLE[part];
-  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: `‘${title}’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청하세요.`, go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
+  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: `‘${title}’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`, go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null, part: "" }); B.split = null; svSet(""); }
   // 다른 갈래로 옮기면 그 갈래의 첫 지시문을 연다(고치던 글이 있으면 옮기기 전에 위 hashchange 가 묻는다)
   if (S.part !== part) {

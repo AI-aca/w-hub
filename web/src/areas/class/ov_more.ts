@@ -48,7 +48,7 @@ export function planCard(app: App, days: MockDay[]): TemplateResult {
       ${row("과목마다 누적", subs.length ? html`${subs.map((s, i) => { const v = [...acc.get(s.id)!.values()]; const lo = Math.min(...v), hi = Math.max(...v);
         return html`${i ? " · " : ""}<span class="nw">${s.name} ${lo === hi ? hours(lo) : `${hours(lo)}~${hours(hi)}`}시간</span>`; })}` : none)}
       ${row("준비 현황", html`${ks.length ? nothing : "반 없음"}${ks.map((k, i) => html`${i ? " · " : ""}<span class="nw">${k.name} ${roster.filter((r) => r.class_id === k.id).length}명</span>`)}
-        · <span class="nw">강사 ${staff.size}명</span> · <span class="nw">반 담임 ${ks.filter((k) => k.homeroom_staff_id).length} / ${ks.length}반</span> · <span class="nw">주간 기록 칸 ${cols.size}개(반 × 과목)</span>`)}
+        · <span class="nw">선생님 ${staff.size}명</span> · <span class="nw">반 담임 ${ks.filter((k) => k.homeroom_staff_id).length} / ${ks.length}반</span> · <span class="nw">주간 기록 칸 ${cols.size}개(반 × 과목)</span>`)}
     </tbody></table></div></div></section>`;
 }
 
