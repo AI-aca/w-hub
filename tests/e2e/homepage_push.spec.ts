@@ -129,7 +129,7 @@ test("기출 분석 리포트(관리 권한): 확인 창 → 설정 없음 안�
   await expect(dlg).toContainText("2학년"); // 화면 표기는 다른 곳과 같이 "2학년"(보내는 값은 열쇠 그대로)
   await expect(dlg).toContainText(`${year}학년도 1학기 중간고사`);
   await expect(dlg).toContainText("3문항");
-  await expect(dlg).toContainText("학생 개인정보와 내부 메모(비고)는 포함되지 않습니다.");
+  await expect(dlg).toContainText("학생 개인정보와 비고는 포함되지 않습니다.");
   await fits(page);
   await shot(page, "hp_02_분석리포트_확인창_1440");
   // 시험 서버에는 홈페이지 설정이 없다 → 503 안내(창은 그대로, 다시 누를 수 있음)

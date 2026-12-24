@@ -71,5 +71,5 @@ export function menuDenied(app: App, key: string): TemplateResult {
   if (app.me.user.is_owner || def.areas.some((a) => acc[a])) {
     return deniedMain({ kind: "soon", msg: `‘${name}’ 화면은 아직 열지 않았습니다. 열리면 위 메뉴에 나타납니다.`, go: home });
   }
-  return deniedMain({ kind: "perm", msg: `이 계정에는 ‘${name}’ 화면을 쓸 권한이 없습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: home });
+  return deniedMain({ kind: "perm", msg: `이 계정에는 ‘${name}’ 화면을 쓸 권한이 없습니다. 필요하면 원장님께 권한을 요청하세요.`, go: home });
 }

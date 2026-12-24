@@ -382,9 +382,6 @@
    "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 8,
    "문의·말씀·부탁·요청해 주세요 → 요청하세요": 2
   },
-  "web/src/areas/home/view.ts": {
-   "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 1
-  },
   "web/src/areas/scores/guide_text.ts": {
    "지우다 → 삭제": 2,
    "회차(모의고사) → 차수": 1,
@@ -422,26 +419,12 @@
   "web/src/areas/students/view.ts": {
    "찾기(칸·단추 이름) → 검색": 3
   },
-  "web/src/shared/ui/homepage_push.ts": {
-   "비고·메모 겹쳐 쓴 칸 → 비고": 1
-  },
-  "web/src/shared/ui/paper_viewer.ts": {
-   "뒤 학생 → 다음 학생": 1
-  },
   "web/src/shell/classmove.ts": {
    "결시 → 미응시": 1
   },
-  "web/src/shell/denied.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
-  },
-  "web/src/shell/gate.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
-  },
   "web/src/shell/guide/content.ts": {
-   "뒤 학생 → 다음 학생": 2,
    "더하기 → 추가": 2,
    "한글 파일 받기 → 한글 내려받기": 1,
-   "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 2,
    "편집 → 고치기": 1,
    "지우다 → 삭제": 1,
    "이력 → 바뀐 내역 · ○○ 기록 · 이전 버전": 1

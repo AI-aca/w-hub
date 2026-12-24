@@ -208,7 +208,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
 
   // 3. [뒤 학생 ▶] → 병(1차도 셋 모두 리포트), 1지망이 없어 안전선 없음. 과학 반 평균 두 가지: 숫자 칸(본 회) · 보완할 점(학생 평균)
   await expect(v.locator(".pv-pos")).toHaveText("1번째 / 모두 3명");
-  await press(v.getByRole("button", { name: /뒤 학생/ }));
+  await press(v.getByRole("button", { name: /다음 학생/ }));
   await expect(v.locator(".pv-pos")).toHaveText("2번째 / 모두 3명");
   await expect(v.locator(".rp-id .namebox")).toHaveText("가상리포병");
   expect(await kpis(v), "병 1차 숫자 넷").toEqual(want(H1["가상리포병"]));
@@ -227,7 +227,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
 
   // 4-2. 인쇄 바로 뒤 [뒤 학생 ▶] → 을(1차 끝 3회 결시): 숫자는 1 · 2회만, 그래프 3회 자리 '결시', 설명 글 · 성적표에 결시 — 보기 창 · 인쇄 종이 모두
   //   (인쇄 직후 이 누름이 가끔 버려지던 것은 고침 — tests/e2e/print_next.spec.ts)
-  await press(v.getByRole("button", { name: /뒤 학생/ }));
+  await press(v.getByRole("button", { name: /다음 학생/ }));
   await expect(v.locator(".pv-pos")).toHaveText("3번째 / 모두 3명");
   await expect(v.locator(".rp-id .namebox")).toHaveText("가상리포을");
   const he = H1["가상리포을"];

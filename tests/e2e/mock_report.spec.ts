@@ -483,10 +483,10 @@ test("보기 창: 앞·뒤 = 목록 차례·거른 그대로(끝에서 못 누�
   await expect(dlg.getByRole("button", { name: "◀ 앞 학생" })).toBeDisabled();
   await page.keyboard.press("ArrowLeft"); // 끝에서는 그대로
   await expect(pvPos(page)).toHaveText(`1번째 / 모두 ${n}명`);
-  for (let i = 1; i < n; i++) await dlg.getByRole("button", { name: "뒤 학생 ▶" }).click();
+  for (let i = 1; i < n; i++) await dlg.getByRole("button", { name: "다음 학생 ▶" }).click();
   await expect(pvName(page)).toHaveText(names[n - 1]);
   await expect(pvPos(page)).toHaveText(`${n}번째 / 모두 ${n}명`);
-  await expect(dlg.getByRole("button", { name: "뒤 학생 ▶" })).toBeDisabled();
+  await expect(dlg.getByRole("button", { name: "다음 학생 ▶" })).toBeDisabled();
   await page.keyboard.press("ArrowLeft");
   await expect(pvName(page)).toHaveText(names[n - 2]);
   if (shots) await shot(page, "pv01_보기창_1440_앞뒤");
@@ -533,7 +533,7 @@ test("보기 창: 앞·뒤 = 목록 차례·거른 그대로(끝에서 못 누�
   if (shots) await shot(page, "pv02b_보기창_390_글자크게");
   await page.locator("dialog.pv").getByRole("button", { name: "폭에 맞추기" }).click();
   await expect.poll(async () => (await page.locator("dialog.pv .mrp").first().boundingBox())?.width ?? 999).toBeLessThanOrEqual(390);
-  await page.locator("dialog.pv").getByRole("button", { name: "뒤 학생 ▶" }).click();
+  await page.locator("dialog.pv").getByRole("button", { name: "다음 학생 ▶" }).click();
   await expect(pvName(page)).toHaveText(names[1]);
   if (shots) await shot(page, "pv03_보기창_390_뒤학생");
   await page.setViewportSize({ width: 1440, height: 900 });

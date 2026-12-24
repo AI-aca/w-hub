@@ -31,7 +31,7 @@ export function renderGate(root: HTMLElement, st: GateState, clientId: string, o
     render(box("승인 대기 중", html`<b>${st.email}</b><br>원장님께 이 이메일을 알리고 승인을 요청하세요.<br>승인되면 이 화면에서 바로 들어갑니다.<br>창을 닫았으면 다시 로그인하세요.<br><span class="note" data-testid="pending-check">${now}</span>`,
       html`${st.expired ? nothing : html`<button class="btn" @click=${onRecheck}>다시 확인</button> `}<button class="btn" @click=${onBack}>로그인 화면으로</button>`), root);
   } else if (st.kind === "blocked") {
-    render(box("사용할 수 없는 계정", html`<b>${st.email}</b><br>원장님께 문의하세요.`,
+    render(box("사용할 수 없는 계정", html`<b>${st.email}</b><br>다시 쓰려면 원장님께 요청하세요.`,
       html`<button class="btn" @click=${onBack}>다른 계정으로 로그인</button>`), root);
   } else if (st.kind === "noarea") {
     render(box("아직 맡은 업무가 없습니다", html`<b>${st.email}</b><br>원장님께 쓸 영역(학생·모의고사·내신·실전특강…)을 정해 달라고 요청하세요.<br>정해지면 이 화면이 30초마다 확인해 바로 메뉴가 나타납니다.`,
