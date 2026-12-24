@@ -19,6 +19,8 @@ export const V = { mode: "all" as AvgMode, lowest: false, land: false, qtable: t
 
 /** 셋째 코멘트 칸(kind note)의 이름 — 종이 제목 · 고치는 칸 이름 한곳(원본 이름 '기타사항', 원장님 12-24) */
 export const NOTE_KO = "선생님 한마디";
+/** 첫째 코멘트 칸(kind overall)의 이름 — 종이 제목 · 고치는 칸 · 안내 글 한곳(원본 이름 '종합 코멘트', 원장님 12-24) */
+export const OVERALL_KO = "학습 TIP";
 export const commentOf = (r: Rep, kind: string, section = "") => r.comments.find((c) => c.kind === kind && c.section === section);
 export const pctText = (p: number) => `상위 ${pt(round1(p))}%`;
 const r1 = (v: number | null | undefined) => (v == null ? null : round1(v));

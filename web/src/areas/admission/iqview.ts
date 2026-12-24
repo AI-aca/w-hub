@@ -176,7 +176,7 @@ function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
  *  원본 PDF 와 같은 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 학생 답. 출제 의도는 원본처럼 넣지 않음 */
 function iqJob(app: App, k: IqKind, qs: IqQ[]): PaperJob {
   const d = Q.data!, target = d.target === UNASSIGNED || !d.target ? "미정" : d.target;
-  const info = [label(d.student), sch(d.student.school_name), `지원학교 ${target}`].filter(Boolean).join(" · ");
+  const info = html`<b>${label(d.student)}</b>${["", sch(d.student.school_name), `지원학교 ${target}`].filter((x, i) => !i || x).join(" · ")}`;
   return { t: () => paperSheet({ ws: app.ws, org: wsName(app), title: `${setKo(k)} 기반 예상 면접 질문`, info, center: d.student.center_id },
     html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${qs.map((q) => html`<tr><td><b>${noPic(q.title)}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>

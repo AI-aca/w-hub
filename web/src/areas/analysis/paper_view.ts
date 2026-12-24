@@ -8,7 +8,7 @@ import {
 } from "../../shared/core/paper_calc";
 import { fix1, pct1 } from "../../shared/core/round1";
 
-/** 도넛 한 개(rpDonut L1553): 제목 + SVG + 범례(이름·개수·%) */
+/** 비율 그림 한 개(rpDonut L1553): 제목 + 원형 그래프 + 범례(이름·개수·%). 저장 그림은 원형 그래프, 종이와 화면은 같은 범례 줄을 가로 막대로(--w = 몫, --bar = 난이도 단계 색 — analysis.css) */
 export function donutT(p: Panel, dOrder: string[]): TemplateResult {
   const color = (k: string, i: number) => (p.diff ? `var(--s${diffRank(k, dOrder)})` : palColor(k, i));
   const name = (k: string) => k; // 단원은 출제 통계와 같은 꼴 그대로("[중2] 수와 식 (22개정)" — 같은 이름이 학년·교육과정마다 있어 줄이지 않음, 걷기 (다) 총괄 판단)
@@ -20,7 +20,7 @@ export function donutT(p: Panel, dOrder: string[]): TemplateResult {
     off += len; return s;
   });
   return html`<h4 class="rp-sec">${p.label}</h4><div class="dn"><svg viewBox="0 0 42 42"><g transform="rotate(-90 21 21)"><circle r="15.5" cx="21" cy="21" fill="none" style="stroke:var(--ring)" stroke-width="6"/>${segs}</g><text x="21" y="21.2" text-anchor="middle" dominant-baseline="middle">${tot}</text></svg>
-    <div class="lg">${p.entries.length ? p.entries.map(([k, c], i) => html`<span><i style=${`background:${color(k, i)}`}></i><em>${name(k)}</em><b>${c}</b><small>${Math.round(c * 100 / (tot || 1))}%</small></span>`)
+    <div class="lg">${p.entries.length ? p.entries.map(([k, c], i) => html`<span style=${`--w:${(c * 100 / (tot || 1)).toFixed(1)}%${p.diff ? `;--bar:${color(k, i)}` : ""}`}><i style=${`background:${color(k, i)}`}></i><em>${name(k)}</em><b>${c}</b><small>${Math.round(c * 100 / (tot || 1))}%</small></span>`)
       : html`<span style="color:var(--mute)">기록 없음</span>`}</div></div>`;
 }
 
