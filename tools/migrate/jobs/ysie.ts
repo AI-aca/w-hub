@@ -7,7 +7,7 @@
 //   0023 새 표 7개(assignments·assignment_answers·common_interview_questions·common_interview_flags·mock_interview_days·slots·schools) · ai.prompts(작업공간 B) ·
 //   core.settings('admission_sms_notice_yonsei' — 작업공간 A 문자 문구 키를 덮지 않음) · admission.materials(작업공간 B 입학요강 — 7-C-2, 파일은 record_files_copy.ts --job=ysie).
 // 기준: 문서 54·58·62·65, 7단계 준비 조사 3-3, 문서 p7c(물리 칸 전수 대조). 과학고(jobs/sci.ts)와 같은 틀·같은 공통 규칙(admission_common.ts — 학생 맞추기·따라잡기·되돌리기).
-//   ① 학생: 이름·학교·센터 맞추기(D-18, 작업공간 B). 동명이인(옛 자료 안 같은 이름 둘)은 둘 다 넣지 않고 '확인 필요'(review_dup — E-14 merge_queue 대신 목록으로 멈춤).
+//   ① 학생: 이름·학교·센터 맞추기(D-18, 작업공간 B). 동명이인(옛 자료 안 같은 이름 둘)은 둘 다 넣지 않고 '확인 필요'(review_dup — E-14 merge_queue 대신 목록으로 멈춤. 사람이 정한 답은 --decide=<파일>).
 //      옛 링크 9~15자(9자 링크 1명 실존)를 'ysie' 별칭으로. 옛 링크로 열리려면 W-HUB 서버 OLD_LINK_RE(지금 10~15자)도 9자로 넓혀야 한다(7-A 서버 몫 — 이 도구 밖).
 //   ② 채점(E-21): 옛 총점 칸은 표시 글이라 숫자로 바꾸지 않고, 근거 JSON 을 W-HUB 160점 계산(admission_foreign.ts)으로 다시 계산해 total·tb_string·alert.
 //      옛 표시 글(점수·🚨)과 다르면 목록(score_differs, 고치지 않음).
@@ -15,7 +15,7 @@
 //   다시 돌려도 같은 결과 · 따라잡기(사람이 고친 줄은 덮지 않음) · 되돌리기(이 프로그램이 넣고 아무도 고치지 않은 줄만) — 과학고와 같은 규칙.
 // 개인정보: 자료는 매개변수로만(lib.ts). 미리 보기·확인 목록·결과에는 개수와 옛 번호만.
 import type { Job } from "../lib.ts";
-import { CU_SUMMARY, FILL_REPORT, FP, KEEP_STUDENTS, MATCH_PLAN, ROWS, UNDO_FILL, UNDO_STATE, UNDO_STATE_PRE, UNDO_STATE_REPORT } from "./admission_common.ts";
+import { CU_SUMMARY, DECIDE_BAD, FILL_REPORT, FP, KEEP_STUDENTS, MATCH_PLAN, ROWS, UNDO_FILL, UNDO_STATE, UNDO_STATE_PRE, UNDO_STATE_REPORT } from "./admission_common.ts";
 import { deriveYsie } from "./ysie_derive.ts";
 import { BY, extract, L_AI, L_ANN, L_BASIS, L_CIQ, L_FB, L_FLAG, L_IVN, L_MID, L_MIS, L_PARSED, L_PS, LIVE_OK, PROMPT_MAP, REF, SMS_KEY_B, SRC, WS_B } from "./ysie_src.ts";
 import { CU, CU_KEY, IN_ACTS, LK, MATCH, PF_FIELDS, PV, RES, RES_FREE, ROWS_ANY, TS_SQL } from "./ysie_parts.ts";
@@ -125,10 +125,10 @@ select jsonb_build_object(
     'missing', (select jsonb_build_object('by_details', count(*) filter (where x->>'missing_by' = 'details'), 'by_details_missing', count(*) filter (where x->>'missing_by' = 'details' and (x->>'missing')::boolean),
       'by_report', count(*) filter (where x->>'missing_by' = 'report'), 'by_report_missing', count(*) filter (where x->>'missing_by' = 'report' and (x->>'missing')::boolean)) from ${ROWS("basis")} q)),
   'broken', ${BROKEN},
-  'match', ${MATCH_PLAN("st")},
+  'match', ${MATCH_PLAN("st")}, 'decide_bad', ${DECIDE_BAD("st", IN_ACTS)},
   'review', coalesce((select jsonb_agg(v order by v->>'kind', v->>'reason', v->>'old_id') from (
       select jsonb_strip_nulls(jsonb_build_object('kind', 'student', 'old_id', okey, 'reason', act, 'same_name', nc, 'same_name_old', on_,
-        'fields', case when act = 'review_long' then x->'long_fields' end)) as v from st where act like 'review%'
+        'fields', case when act = 'review_long' then x->'long_fields' end)) as v from st where act like 'review%' or act = 'bad_decide'
       union all select jsonb_build_object('kind', 'student', 'old_id', okey, 'reason', 'value_changed', 'fields', x->'changed_fields') from st
         where act in ${IN_ACTS} and jsonb_array_length(coalesce(x->'changed_fields', '[]')) > 0
       union all select jsonb_build_object('kind', 'link', 'old_id', okey, 'reason', 'link_bad_shape') from st where act in ${IN_ACTS} and x->>'link' <> '' and not (x->>'link_ok')::boolean
@@ -139,7 +139,7 @@ select jsonb_build_object(
       union all select jsonb_build_object('kind', 'obj', 'old_id', s.id, 'reason', 'name_latin') from res s join ${ROWS("obj")} q on q.x->>'id' = s.id
         where s.t = 'obj' and s.oc = 'in' and (q.x->>'name_latin')::boolean
       union all select jsonb_build_object('kind', t, 'old_id', id, 'reason', oc) from res where oc not in ('in', 'ref', 'not_moved', 'empty', 'skip_range') and oc not like 'review%') q), '[]'::jsonb),
-  'review_how', '옛 번호(old_id)·칸 이름만. 학생 review_dup = 옛 자료 안 같은 이름 둘(동명이인 — 둘 다 넣지 않음, 원장님께 같은 사람인지 여쭘), review_long = W-HUB 칸 길이를 넘는 칸(fields, 자르지 않음). orphan = 학생 없는 줄(넣지 않음). link_bad_shape = 옛 링크 모양 밖(새 링크를 보냄). 채점 score_differs = 근거 JSON 으로 다시 계산한 160점 칸이 옛 표시 글과 다름(알림 — 다시 계산한 값을 넣음). 모의면접 칸 no_day = 그 날짜를 넣지 못함, exists = 같은 칸이 W-HUB 에 이미 있음. 공통과제 답 year_differs = 답의 학년도가 학생 학년도와 다름. 입학요강 파일(obj): name_latin = 이름에 영문 줄임이 남음(옮긴 뒤 W-HUB 에서 이름·학교를 고침), not_guide·kind_unknown·in_folder·not_pdf = 옛 입학요강 목록에 보이지 않던 파일(옮기지 않음).'
+  'review_how', '옛 번호(old_id)·칸 이름만. 학생 review_dup = 옛 자료 안 같은 이름 둘(동명이인 — 둘 다 넣지 않음, 원장님께 같은 사람인지 여쭌 뒤 --decide 로 정함), review_long = W-HUB 칸 길이를 넘는 칸(fields, 자르지 않음). orphan = 학생 없는 줄(넣지 않음). link_bad_shape = 옛 링크 모양 밖(새 링크를 보냄). 채점 score_differs = 근거 JSON 으로 다시 계산한 160점 칸이 옛 표시 글과 다름(알림 — 다시 계산한 값을 넣음). 모의면접 칸 no_day = 그 날짜를 넣지 못함, exists = 같은 칸이 W-HUB 에 이미 있음. 공통과제 답 year_differs = 답의 학년도가 학생 학년도와 다름. 입학요강 파일(obj): name_latin = 이름에 영문 줄임이 남음(옮긴 뒤 W-HUB 에서 이름·학교를 고침), not_guide·kind_unknown·in_folder·not_pdf = 옛 입학요강 목록에 보이지 않던 파일(옮기지 않음).'
 ) as plan`;
 
 const report = String.raw`select jsonb_build_object(

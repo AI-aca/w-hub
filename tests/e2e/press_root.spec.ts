@@ -79,7 +79,7 @@ test("학생 리포트 보기 창: 빠른 연속 누름 · 누른 직후 다른 
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
   const v = page.getByRole("dialog", { name: "학생 리포트" });
   const pos = v.locator(".pv-pos");
-  const fwd = v.getByRole("button", { name: /뒤 학생/ }), back = v.getByRole("button", { name: /앞 학생/ });
+  const fwd = v.getByRole("button", { name: /다음 학생/ }), back = v.getByRole("button", { name: /앞 학생/ });
   for (let n = 1; n <= 3; n++) {
     await list.locator(".pv-open").first().click();
     await expect(pos).toHaveText("1번째 / 모두 3명");

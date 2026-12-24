@@ -2,7 +2,7 @@
 //   학생(맞추기·새 학생·별칭·등록 줄 'foreign'·입시 칸·지원학교) → 따라잡기 판단 → 자소서 이력 → 피드백 → AI 결과·첨삭·답 첨삭 → 예상질문·답 →
 //   생기부 파일·채점 결과(160점 칸 total·tb_string·alert) → 학교별 문항·문자 문구(작업공간 B 키)·지시문(작업공간 B) → 입학요강 파일 줄 → 새 표 7개(ysie_extra) → 옛 링크 essay 줄 → 지문 적기.
 //   다시 돌려도 같은 결과(옛 번호 열쇠·'없을 때만'), 사람이 고친 줄은 덮지 않음(따라잡기 부딪힘).
-import { FILL_SCHOOL, ROWS, SAVE_STATE } from "./admission_common.ts";
+import { DECIDE_BAD, FILL_SCHOOL, ROWS, SAVE_STATE } from "./admission_common.ts";
 import { BY, PROMPT_MAP, REF, SMS_KEY_B, SRC, WS_B } from "./ysie_src.ts";
 import { CU, IN_ACTS, IQ_KINDS, LK, MATCH, PV, RES, RES_FREE } from "./ysie_parts.ts";
 import { CU_X, LOAD_X } from "./ysie_extra.ts";
@@ -19,6 +19,9 @@ if (select d->'opts' ? 'school_years' from _in) is not true then
   raise exception '넣기는 옮길 입시 학년도(--school-years)가 꼭 있어야 합니다. 아무것도 넣지 않았습니다.';
 end if;
 create temp table _st on commit drop as ${MATCH};
+if exists (select 1 from jsonb_each_text(${DECIDE_BAD("_st", IN_ACTS)}) e where e.value <> '0') then
+  raise exception '사람이 정한 답(--decide)에 맞지 않는 것이 있습니다(까닭별 수 %). 아무것도 넣지 않았습니다.', ${DECIDE_BAD("_st", IN_ACTS)};
+end if;
 ${FILL_SCHOOL("_st", BY)}
 alter table _st add column tid bigint;
 create temp table _lk on commit drop as ${LK};
@@ -27,8 +30,10 @@ analyze _st; analyze _res;
 -- 1) 학생: 새 학생(작업공간 B) → 별칭('ysie' id:<옛 번호> · 옛 링크 9~15자) → 등록 줄(track 'foreign', 숨김이거나 3월 1일이 지나면 끝냄)
 for v_rec in select okey, x, cen from _st where act = 'new' order by okey loop
   with ins as (
-    insert into people.students (workspace_id, name, center_id, school_name, student_phone, parent_phone, created_by, updated_by)
-    values ('${WS_B}', v_rec.x->>'name', v_rec.cen, v_rec.x->>'school', v_rec.x->>'phone', v_rec.x->>'parent', '${BY}', '${BY}') returning id)
+    -- 동명 번호: 같은 이름·센터·학교의 사용 중 학생이 이미 있을 때만(사람이 '다른 사람'이라고 정한 때) 다음 번호
+    insert into people.students (workspace_id, name, name_no, center_id, school_name, student_phone, parent_phone, created_by, updated_by)
+    values ('${WS_B}', v_rec.x->>'name', coalesce((select max(p.name_no) + 1 from people.students p where p.workspace_id = '${WS_B}' and p.status = 'active'
+        and p.name = v_rec.x->>'name' and p.center_id = v_rec.cen and p.school_name = v_rec.x->>'school'), 0), v_rec.cen, v_rec.x->>'school', v_rec.x->>'phone', v_rec.x->>'parent', '${BY}', '${BY}') returning id)
   update _st set sid = (select id from ins) where okey = v_rec.okey;
 end loop;
 insert into people.student_aliases (student_id, source, source_key) select sid, '${SRC}', 'id:' || okey from _st where act in ('new', 'link') on conflict do nothing;

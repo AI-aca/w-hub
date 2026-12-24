@@ -1,5 +1,5 @@
 // 공용 AI 지시문 표 + 고치기 창(항목 117 — 총괄 msg_50e8bd75bd03 '같은 일은 같은 모양'). 내신 설정의 꼴을 공용으로:
-//   표(지시문 · 지금 버전 · 고친 날 · 고친 분 · 고치기|보기) → [고치기] 창에서 글 고치기 → [저장] = 새 버전 · 이전 버전을 골라 [이 버전으로 되돌리기](새 버전으로 남음).
+//   표(지시문 · 지금 버전 · 고친 날 · 고친 사람 · 고치기|보기) → [고치기] 창에서 글 고치기 → [저장] = 새 버전 · 이전 버전을 골라 [이 버전으로 되돌리기](새 버전으로 남음).
 //   창 안에 쓰이는 때 · 함께 가는 자료 · 답 모양(있으면) · 앱이 덧붙이는 글(있으면). 고친 채 창을 닫으면 공용 물음(dialog.ts 가 창 안 칸을 봄).
 //   화면은 자료 받기·저장만 넘긴다(AiPromptKit). 쓰는 곳: 내신 설정(areas/analysis/ai_prompts.ts) · 온라인 진단 설정(areas/diag/settings_prompts.ts). 입시 설정도 이것으로 바꾼다.
 //   쓰는 법은 docs/화면_기준.md 'AI 지시문 표(aiPromptTable)'.
@@ -97,7 +97,7 @@ function open(kit: AiPromptKit, row: AiPromptRow): void {
 /** AI 지시문 표(카드 안에 넣음). 줄마다 [고치기](보기만이면 '보기' 글자 링크) → 고치기 창 */
 export function aiPromptTable(kit: AiPromptKit): TemplateResult {
   const rows = kit.rows ?? [];
-  return html`<div class="tbox"><table class="t" aria-label=${kit.label}><thead><tr><th>지시문</th><th>지금 버전</th><th>고친 날</th><th>고친 분</th><th>${kit.edit ? "고치기" : "보기"}</th></tr></thead>
+  return html`<div class="tbox"><table class="t" aria-label=${kit.label}><thead><tr><th>지시문</th><th>지금 버전</th><th>고친 날</th><th>고친 사람</th><th>${kit.edit ? "고치기" : "보기"}</th></tr></thead>
     <tbody>${kit.rows === null ? html`<tr><td colspan="5" class="empty">불러오는 중…</td></tr>` : rows.map((p) => html`<tr><td class="l">${p.name}</td><td>${p.version ? `${p.version}판` : "없음"}</td><td>${p.at ? ymdhm(p.at) : "-"}</td><td>${p.by || "-"}</td>
       <td class="act">${kit.edit ? html`<button class="btn sm" aria-label=${`${p.name} 고치기`} @click=${() => open(kit, p)}>고치기</button>` : html`<button class="lnk" aria-label=${`${p.name} 보기`} @click=${() => open(kit, p)}>보기</button>`}</td></tr>`)}</tbody></table></div>`;
 }

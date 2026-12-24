@@ -66,14 +66,14 @@ test("미등록 학생: 카드에 '등록되지 않았습니다' · [생기부] 
   await expect(page.getByTestId("stu-adm-none")).toContainText("[학생 정보] 탭의 '외고·국제고 입시' 카드(학생 관리 권한)에서 합니다.");
 });
 
-test("[입시 등록] 창: 학년도 + 지원학교·담당 강사·학급 → 카드 '관리 중' · 입시 목록·서버 값에 그대로", async ({ page, request }) => {
+test("[입시 등록] 창: 학년도 + 지원학교·담당 선생님·학급 → 카드 '관리 중' · 입시 목록·서버 값에 그대로", async ({ page, request }) => {
   await open(page, "owner@test.kr", `/#/yonsei/students/${S.a}`);
   await card(page).getByRole("button", { name: "입시 등록" }).click();
   const dlg = page.getByRole("dialog", { name: "입시 등록" });
   await dlg.getByLabel("외고·국제고 입시 학년도").selectOption(AY);
   const box = dlg.getByRole("group", { name: "입시 정보" });
   await box.getByLabel("지원학교").fill(SCH);
-  await box.getByLabel("담당 강사").fill("가상강사");
+  await box.getByLabel("담당 선생님").fill("가상강사");
   await box.getByLabel("학급").selectOption("B반");
   await shot(page, "등록창_1440");
   await dlg.getByRole("button", { name: "입시 등록" }).click();

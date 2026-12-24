@@ -314,7 +314,7 @@ test("3차 점검 C-7: 설정 권한이 없는 분(수업 editor)이 학기 없�
   await page.goto(`/#/weiz/class/${S.tA2}/overview`);
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
   await course(page).selectOption(String(S.cC));
-  await expect(page.locator("#toasts")).toContainText("이 과정에 아직 학기가 없습니다. 원장님께 요청하세요.");
+  await expect(page.locator("#toasts")).toContainText("이 과정에 아직 학기가 없습니다. 관리자에게 요청하세요.");
   expect(hash(page), "주소 그대로").toBe(`#/weiz/class/${S.tA2}/overview`);
   await expect(course(page), "과정 칸도 지금 과정으로 돌아옴").toHaveValue(String(S.cA));
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();

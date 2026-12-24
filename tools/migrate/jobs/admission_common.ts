@@ -35,34 +35,52 @@ export const NAME_SQL = (e: string) => `btrim(regexp_replace(${e}, '${SPACE_CLAS
  *   옛 자료 안 같은 이름 둘(review_dup)·W-HUB 같은 이름 여럿·보관·센터 다름·동명 번호는 어느 옵션에서도 잇지 않는다.
  *   열 how: link 는 'school'(학교까지 같음)·'same_center', review_match 는 까닭 'school_differs'(학교 글자 다름)·'school_empty'(W-HUB 학교 빈칸)·'other'.
  *   W-HUB 학교가 비어 있으면 옛 학교로 채울지는 FILL_SCHOOL(opts.fill_school)이 따로 정한다.
+ * 사람이 정한 답(o.decide 를 켠 작업만 — 외고, 명령 --decide=<파일>, 번호만): 옛 학생마다 opts.decide = [{old_id, to}].
+ *   to = 'new'(다른 사람 — 새 학생) · 'skip'(넣지 않음 → skip_decided) · W-HUB 학생 번호(그 학생에 이음, how = 'decided'. 사용 중인 그 작업공간 학생이 아니면 bad_decide).
+ *   이미 옮긴 학생(link_alias)이 먼저라 같은 파일로 다시 돌려도 같은 결과. 맞지 않는 답은 DECIDE_BAD 가 세고 넣기를 막는다.
  */
 export const SAME_CENTER_ON = String.raw`coalesce((select d->'opts'->>'same_center' from _in) = 'link', false)`;
+/** 사람이 정한 답(opts.decide)에서 옛 학생 번호 id(식)의 답. 없으면 null */
+const DECIDED = (id: string) => String.raw`(select q->>'to' from _in, jsonb_array_elements(coalesce(d->'opts'->'decide', '[]'::jsonb)) q where q->>'old_id' = ${id} limit 1)`;
+/**
+ * 맞지 않는 답의 수(st = 학생 맞추기 결과, source = 별칭). 하나라도 0 이 아니면 넣기를 막는다:
+ *   unknown = 옛 자료에 없는 번호 · bad_student = 그 작업공간의 사용 중 학생이 아닌 번호 · same_student = 옛 학생 둘이 한 학생·한 학년도로 모임 ·
+ *   moved_already = 이미 옮긴 학생인데 답이 다름(skip 이거나 다른 학생 번호 — 되돌린 뒤 다시 정해야 함)
+ */
+export const DECIDE_BAD = (st: string, inActs: string) => String.raw`(select jsonb_build_object(
+  'unknown', (select count(*) from _in, jsonb_array_elements(coalesce(d->'opts'->'decide', '[]'::jsonb)) q where q->>'old_id' not in (select okey from ${st} s0)),
+  'bad_student', (select count(*) from ${st} s1 where s1.act = 'bad_decide'),
+  'same_student', (select count(*) from (select 1 from ${st} s2 where s2.act in ${inActs} and s2.sid is not null group by s2.sid, s2.yr having count(*) > 1 and coalesce(bool_or(s2.how = 'decided'), false)) g),
+  'moved_already', (select count(*) from ${st} s3 where s3.act = 'link_alias' and coalesce(${DECIDED("s3.okey")}, 'new') not in ('new', s3.sid::text))))`;
 /**
  * 작업공간(7-C): o.ws 를 주면 그 작업공간에서 학생·센터를 찾는다(없으면 작업공간 A = WS — 과학고·생기부분석은 그대로).
  * o.cenEmptyOnly(7-C, 외고): 옛 센터 글자가 비었을 때만 그 작업공간의 사용 중 센터가 딱 하나면 그 센터로(작업공간 B 는 센터 1곳, E-8). 글자가 있는데 안 맞으면 그대로 review_center.
  */
-export function matchSql(o: { source: string; aliasKey: string; year: string; ws?: string; cenEmptyOnly?: boolean }): string {
+export function matchSql(o: { source: string; aliasKey: string; year: string; ws?: string; cenEmptyOnly?: boolean; decide?: boolean }): string {
   const ws = o.ws ?? WS;
+  const dto = o.decide ? DECIDED("x->>'id'") : "null::text";
   const only = o.cenEmptyOnly
     ? String.raw`, case when coalesce(x->>'center', '') = '' then (select case when count(*) = 1 then min(c.id) end from org.centers c where c.workspace_id = '${ws}' and c.kind = 'current') end`
     : "";
   return String.raw`
 select okey, x, act, case when act in ('link', 'link_alias') then sid end as sid, cen, yr, nc, on_,
-  case when act = 'link' then case when c1ok then 'school' else 'same_center' end
+  case when act = 'link' then case when dto is not null then 'decided' when c1ok then 'school' else 'same_center' end
        when act = 'review_match' then case when nc = 1 and c1same then case when c1school = '' then 'school_empty' else 'school_differs' end else 'other' end end as how
 from (
-  select x->>'id' as okey, x, cen, yr, nc, on_, coalesce(aid, c1) as sid, c1ok, c1same, c1school,
+  select x->>'id' as okey, x, cen, yr, nc, on_, coalesce(aid, dsid, c1) as sid, dto, c1ok, c1same, c1school,
     case when yr is null then 'review_year' when cen is null then 'review_center' when aid is not null then 'link_alias'
+         when dto = 'skip' then 'skip_decided' when dto = 'new' then 'new' when dto is not null then case when dsid is not null then 'link' else 'bad_decide' end
          when on_ > 1 then 'review_dup' when nc = 0 then 'new' when nc = 1 and c1ok then 'link'
          when nc = 1 and c1same and ${SAME_CENTER_ON} then 'link' else 'review_match' end as act
   from (
-    select x, (select a.student_id from people.student_aliases a where a.source = '${o.source}' and a.source_key = ${o.aliasKey}) as aid,
+    select a0.*, (select p.id from people.students p where p.id::text = a0.dto and p.workspace_id = '${ws}' and p.status = 'active') as dsid from (
+    select x, ${dto} as dto, (select a.student_id from people.student_aliases a where a.source = '${o.source}' and a.source_key = ${o.aliasKey}) as aid,
       coalesce((select case when count(*) = 1 then min(c.id) end from org.center_match('${ws}', x->>'center') c where c.kind = 'current')${only}) as cen,
       ${o.year} as yr,
       (select count(*) from people.students p where p.workspace_id = '${ws}' and ${NAME_SQL("p.name")} = ${NAME_SQL("x->>'name'")}) as nc,
       (select count(*) from ${ROWS("student")} q where ${NAME_SQL("q.x->>'name'")} = ${NAME_SQL("s.x->>'name'")}) as on_,
       (select p.id from people.students p where p.workspace_id = '${ws}' and ${NAME_SQL("p.name")} = ${NAME_SQL("x->>'name'")} order by p.id limit 1) as c1
-    from ${ROWS("student")} s
+    from ${ROWS("student")} s) a0
   ) a, lateral (select coalesce(bool_or(p.school_name = a.x->>'school'), false) as c1ok, count(*) > 0 as c1same, coalesce(min(p.school_name), '') as c1school
                 from people.students p where p.id = a.c1 and p.status = 'active' and p.center_id = a.cen and p.name_no = 0) b
 ) m`;
@@ -92,7 +110,7 @@ export const MATCH_PLAN = (st: string) => String.raw`jsonb_build_object(
     'review_match_by', (select coalesce(jsonb_object_agg(how, n), '{}') from (select how, count(*) as n from ${st} where act = 'review_match' group by 1) q),
     'school_fill', (select count(distinct s.sid) from ${st} s join people.students p on p.id = s.sid where s.act = 'link' and s.how = 'same_center'
       and p.school_name = '' and s.x->>'school' <> '' and coalesce((select (d->'opts'->>'fill_school')::boolean from _in), false)),
-    'how_words', 'linked_by: school = 학교까지 같음, same_center = 이름·센터로 이음(--same-center=link). review_match_by: school_differs = 학교 글자 다름, school_empty = W-HUB 학교 빈칸, other = 그 밖(같은 이름 여럿·보관·센터 다름·동명 번호). school_fill = --fill-school 로 학교를 채울 학생 수')`;
+    'how_words', 'linked_by: school = 학교까지 같음, same_center = 이름·센터로 이음(--same-center=link), decided = 사람이 정한 답(--decide). review_match_by: school_differs = 학교 글자 다름, school_empty = W-HUB 학교 빈칸, other = 그 밖(같은 이름 여럿·보관·센터 다름·동명 번호). school_fill = --fill-school 로 학교를 채울 학생 수')`;
 /** report 칸: 채운 학생 번호 → 채운 학교의 md5 */
 export const FILL_REPORT = String.raw`(select coalesce(jsonb_object_agg(sid::text, md5(school)), '{}') from _fill)`;
 /** 되돌리기: 이 작업(jobId)이 지금까지 채운 학교를, 그 뒤 아무도 바꾸지 않았으면(md5 가 그대로) 빈칸으로 */

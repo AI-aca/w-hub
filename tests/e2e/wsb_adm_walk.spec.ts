@@ -123,7 +123,7 @@ test("작업공간 B 입시: 학생 넣기 → 생기부·진단 → 손 채점 
   await pick(reg.getByLabel("1번째 줄 학년"), { label: grades.find((g) => /중3|중학교 3/.test(g)) ?? grades[1] });
   const box = reg.getByRole("group", { name: "입시 정보" });
   await pick(box.getByLabel("지원학교"), SCH);
-  await type(box.getByLabel("담당 강사"), TEACHER);
+  await type(box.getByLabel("담당 선생님"), TEACHER);
   const cls = (await box.getByLabel("학급").locator("option").allTextContents()).filter((t) => t.trim() && !/고르|없음|미정/.test(t));
   console.log("학급 고르기:", cls.join(" / "));
   if (cls[0]) await pick(box.getByLabel("학급"), { label: cls[0] });
@@ -137,7 +137,7 @@ test("작업공간 B 입시: 학생 넣기 → 생기부·진단 → 손 채점 
   S.sid = st.sid; S.tid = st.tid;
   expect([st.target_school, st.teacher_name], "등록 창 값이 DB 에").toEqual([SCH, TEACHER]);
   await shot(page, "생기부목록_학생");
-  done("학생 넣기(생기부 목록 → [+ 학생 등록] → 이름·학교·학년·지원학교·담당 강사·학급 → 등록)", `줄 남음(학년도 ${yr}, 학급 ${st.class_group || "-"})`);
+  done("학생 넣기(생기부 목록 → [+ 학생 등록] → 이름·학교·학년·지원학교·담당 선생님·학급 → 등록)", `줄 남음(학년도 ${yr}, 학급 ${st.class_group || "-"})`);
 
   // 2. 생기부 올리기 → 진단(가짜 AI)
   await press(row(page, NAME).locator('[data-act="record-up"]'));
@@ -203,7 +203,7 @@ test("작업공간 B 입시: 학생 넣기 → 생기부·진단 → 손 채점 
   await shot(sp, "학생링크_첫화면");
   await sp.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await sp.getByLabel("자소서 글").fill(TXT);
-  await sp.getByRole("button", { name: "저장하기" }).click();
+  await sp.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(sp, "자소서 저장").getByRole("button", { name: "저장" }).click();
   await expect(sp.locator(".ps-top .savest")).toHaveText("저장됨");
   await sp.reload();
@@ -310,7 +310,7 @@ test("학생 화면 탭 날짜는 한국 날짜: 한국 아침 8시 30분(UTC �
   await page.goto(`/#/${WS}/record/${S.sid}`);
   await idle(page);
   await expect(page.getByText("진단 12.22", { exact: true }), "생기부 탭 = 한국 날짜").toBeVisible();
-  await expect(page.getByLabel("점수 이력"), "점수 이력도 같은 날").toContainText("2026-12-22 (화)");
+  await expect(page.getByLabel("점수 기록"), "점수 기록도 같은 날").toContainText("2026-12-22 (화)");
   await shot(page, "탭날짜_한국날짜");
   await c.close();
 });

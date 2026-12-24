@@ -20,7 +20,7 @@ const GUIDE = /^web\/src\/(?:shell\/guide\/content\w*|areas\/(?:\w+\/)+(?:guide|
 const LEFT = /^web\/src\/(?:areas\/\w+\/view|areas\/admission\/tabs|areas\/scores\/naesin\/view|shell\/layout)\.ts$/;
 /** 코드가 이어 붙여 만드는 이름: 이름 → [만드는 파일, 그 파일에 있어야 하는 글자] */
 const MADE = {
-  "← 모의고사 목록": ["web/src/areas/students/stutabs.ts", '?.name ?? ""} 목록`'],
+  "← 모의고사 목록": ["web/src/areas/students/stutabs.ts", '← ${name} 목록`'],
   "생기부 기반": ["web/src/areas/admission/iqview.ts", "${IQ_KO[x]} 기반 질문"],
   "자소서 기반": ["web/src/areas/admission/iqview.ts", "${IQ_KO[x]} 기반 질문"],
   "1학기 중간": ["web/src/shell/naesin.ts", "${s}학기 ${p}"],

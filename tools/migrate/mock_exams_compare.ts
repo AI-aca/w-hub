@@ -44,7 +44,7 @@ export async function compareAll(sql: postgres.Sql, raw: unknown): Promise<Compa
   const alias = new Map((await sql`select source_key, student_id::text as sid from people.student_aliases where source = 'mock'`).map((a) => [a.source_key as string, a.sid as string]));
   for (const x of data.rows as J[]) {
     const where0 = `${x.year}학년도 ${x.round}차`;
-    const [e] = await sql`select id::int as id, workspace_id, school_year, round, title, date::text as date, config, in_mock_total, class_session_id, status, ver, updated_at, updated_by
+    const [e] = await sql`select id::int as id, workspace_id, school_year, round, title, date::text as date, config, in_mock_total, status, ver, updated_at, updated_by
                           from assess.assessments where workspace_id = 'weiz' and kind = 'mock' and legacy_ref = ${x.ref}`;
     if (!e) { bad(where0, "시험 없음"); continue; }
     res.exams++;

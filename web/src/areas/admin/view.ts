@@ -13,7 +13,7 @@ import { settingsMain } from "./settings";
 
 export function adminView(app: App): View {
   const sub = app.route.parts[0] ?? "users";
-  const items = [["users", "계정·권한", "shield"], ["org", "센터·학교·강사", "building"], ["areas", "영역 열기·닫기", "grid"], ["merge", "같은 학생 확인", "users"], ["logs", "변경 기록", "history"]];
+  const items = [["users", "계정·권한", "shield"], ["org", "센터·학교·선생님", "building"], ["areas", "영역 열기·닫기", "grid"], ["merge", "같은 학생 확인", "users"], ["logs", "변경 기록", "history"]];
   const pending = pendingCount();
   // 왼쪽 = 화면 목록 5개 + 아래 칸 '관리 설정'(다른 메뉴의 'OO 설정'과 같은 자리). 원장 계정만 이 메뉴가 보임
   const side = screenNav([{ items: items.map(([k, n, ic]) => ({ href: href(app.ws, "admin", k), label: n, icon: ic, on: k === sub, badge: k === "users" ? pending : "" })) }],

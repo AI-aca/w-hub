@@ -84,8 +84,8 @@ export function classLine(rows: Row[]): TemplateResult {
   const c = classCounts(rows.map((r) => ({ class_group: r.class_group ?? "", hidden: r.track_status !== "active" || r.student_status !== "active", school_year: r.school_year })),
     !L.withDone, L.year || "전체");
   // 칩(지원학교·학급·검색·한 학생 등, view.ts filtered)으로 좁히기 전 수(base) — 무엇을 센 수인지 앞에 붙여 칩 '전체'와 헷갈리지 않게(총괄 결정)
-  const what = L.year ? `${L.year}학년도 전체 · 반별` : "모든 학년도 · 반별";
-  return html`<p class="note fo-classes" aria-label="반별 인원" style="margin:0 0 8px">${what}: ${c.text}</p>`;
+  const what = L.year ? `${L.year}학년도 전체 · 학급별` : "모든 학년도 · 학급별";
+  return html`<p class="note fo-classes" aria-label="학급별 인원" style="margin:0 0 8px">${what}: ${c.text}</p>`;
 }
 
 // ── [면접] 보기: 예상질문 칸(iqlist) + 공통과제 상태 · 학급 ─────────────────────────
@@ -110,7 +110,7 @@ const asgOf = (r: Row) => AL.data?.get(r.track_id);
 function asgCell(app: App, r: Row, part: "n" | "go"): TemplateResult {
   const a = asgOf(r);
   if (!a || (part === "go" && !a.generated)) return html`<span class="note">-</span>`;
-  if (!a.generated) return html`<span class="note" title="그 학년도 공통과제가 아직 없습니다(면접 › 공통과제)">미생성</span>`;
+  if (!a.generated) return html`<span class="note" title="그 학년도 공통과제가 아직 없습니다(면접 › 공통과제)">아직 없음</span>`;
   if (part === "n") return one(html`<span data-act="asg-count">답 ${a.answered}/${a.total}</span>`);
   return html`<a class="btn sm" data-act="asg-answers" href=${admHref(app.ws, r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) asgOpenFor(r.track_id); }}>답 보기</a>`;
 }
@@ -120,7 +120,7 @@ export function foIqCols(app: App): Col<Row>[] {
   const at = base.findIndex((c) => c.key === "rec");
   return [...base.slice(0, at),
     { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
-    { key: "tn", label: "담당 강사", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">-</span>`) },
+    { key: "tn", label: "담당 선생님", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">-</span>`) },
     { key: "asg", label: "공통과제 답", value: (r) => (asgOf(r)?.generated ? asgOf(r)!.answered : -1), cell: (r) => asgCell(app, r, "n") },
     { key: "asgo", label: "공통과제 보기", act: true, value: (r) => (asgOf(r)?.generated ? 1 : 0), cell: (r) => asgCell(app, r, "go") },
     ...base.slice(at)];

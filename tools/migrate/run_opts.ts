@@ -32,6 +32,21 @@ export function yearsOpt(raw: unknown): Record<string, number> {
   return out;
 }
 
+/** --decide 파일(ysie): {"decide": [{"old_id": "<옛 학생 번호>", "to": "new" | "skip" | "<W-HUB 학생 번호>"}]}. 번호만 받는다(이름 없음). 틀리면 아무것도 하지 않고 멈춤 */
+export function decideOpt(raw: unknown): { old_id: string; to: string }[] {
+  const v = (raw as { decide?: unknown } | null)?.decide;
+  if (!Array.isArray(v) || !v.length) throw new Error('--decide 파일은 {"decide": [{"old_id": "<옛 학생 번호>", "to": "new"}]} 모양이어야 합니다.');
+  const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, seen = new Set<string>();
+  return v.map((x, i) => {
+    const { old_id, to } = (x ?? {}) as { old_id?: unknown; to?: unknown };
+    if (typeof old_id !== "string" || !uuid.test(old_id)) throw new Error(`--decide 파일 ${i + 1}번째 줄의 old_id 가 옛 학생 번호 모양이 아닙니다.`);
+    if (typeof to !== "string" || !(to === "new" || to === "skip" || uuid.test(to))) throw new Error(`--decide 파일 ${i + 1}번째 줄의 to 는 new · skip · W-HUB 학생 번호 가운데 하나여야 합니다.`);
+    if (seen.has(old_id)) throw new Error(`--decide 파일 ${i + 1}번째 줄의 옛 학생이 두 번 나옵니다.`);
+    seen.add(old_id);
+    return { old_id, to };
+  });
+}
+
 /** --school-years(sci): 옮길 입시 학년도(지난 학년도 범위). "2026,2027" 또는 "2026-2027". 프로그램이 정하지 않는다 — 넣기는 이것이 꼭 있어야 함 */
 export function schoolYearsOpt(v: string): number[] {
   const m = v.match(/^(20\d{2})-(20\d{2})$/);
@@ -49,7 +64,11 @@ export async function optsOf(args: string[], id: string): Promise<Record<string,
   if (ns !== undefined) o.new_students = newStudentsOpt(id, ns);
   if (args.includes("--allow-shrink")) o.allow_shrink = true;
   const d = val("decide");
-  if (d) o.decide = JSON.parse(await Deno.readTextFile(d)).decide ?? [];
+  if (d !== undefined) {
+    if (id !== "mock_exams" && id !== "ysie") throw new Error(`작업 ${id} 에는 --decide 옵션이 없습니다.`);
+    const raw = JSON.parse(await Deno.readTextFile(d));
+    o.decide = id === "ysie" ? decideOpt(raw) : raw.decide ?? [];
+  }
   const y = val("years");
   if (y !== undefined) {
     if (id !== "record") throw new Error(`작업 ${id} 에는 --years 옵션이 없습니다.`);

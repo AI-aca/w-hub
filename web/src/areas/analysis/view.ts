@@ -39,7 +39,7 @@ export function analysisView(app: App, want: string, cond: (tab: string) => Temp
   if (A.err && !A.boot) return { main: html`${head({ title: "기출 분석" })}<div class="content">${failHere(A.err, () => { A.err = ""; app.redraw(); })}</div>` };
   if (!A.boot) { void loadBoot(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const b = A.boot;
-  if (!b.centers.length) return empty("볼 수 있는 센터가 없습니다. 원장님께 담당 센터를 요청하세요.");
+  if (!b.centers.length) return empty("볼 수 있는 센터가 없습니다. 관리자에게 담당 센터를 요청하세요.");
   if (!b.centers.some((c) => c.id === A.center)) A.center = b.centers[0].id;
   if (!A.year) A.year = pickYear(thisSchoolYear(), b.years); // 올해 자료가 있으면 올해, 없으면 가장 최근 해(1월 1일 빈 화면 막기 — shared/core/year_pick.ts)
   const subs = activeSubjects();

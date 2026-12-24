@@ -60,7 +60,7 @@ function outText(w: FormOpt["win"], d: string): string {
   const span = w.from < "1000" ? `${md(last)}까지` : `${md(w.from)} ~ ${w.to > "9999" ? "학기 끝" : md(last)}`; // 차수가 없으면(지금까지) 처음 날이 없음
   return `이 기록은 고른 기간(${span}) 밖이라 이 목록에는 안 보${w.logs ? "입니다." : "이고 미조치로 남습니다."}`;
 }
-/** 조치 기록 적기 창(뼈대 9절 — 30초 일, 끝나면 보던 표로 돌아옴). 날짜·유형·작성 교사·내용. 저장되면 done().
+/** 조치 기록 적기 창(뼈대 9절 — 30초 일, 끝나면 보던 표로 돌아옴). 날짜·유형·작성 선생님·내용. 저장되면 done().
  *  고친 것이 있는 채 닫으면 묻고, [버리고 닫기]면 적던 것을 지운다(물음 글 그대로). 묻지 않고 닫힌 것(고친 것 없음)은 남겨 같은 학생·과목·경보로 다시 열면 그대로(F.key).
  *  저장 중에 닫으면 '저장은 끝까지 됩니다'라고 묻는다(savingLeave). 저장은 창을 연 그 학생(o.student_id)으로만 간다 */
 const F = { key: "", on_date: "", kind: KINDS[0], staff_id: "", body: "" };
@@ -99,8 +99,8 @@ export function openFu(o: FormOpt, done: () => void): void {
     <label class="fld"><span>날짜</span><input type="date" aria-describedby=${out ? "fu-out" : nothing} .value=${b0.on_date} @change=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; redraw(); }}></label>
     <label class="fld"><span>조치 유형</span><select @change=${(e: Event) => { f.kind = (e.target as HTMLSelectElement).value; }}>${KINDS.map((k) => html`<option ?selected=${k === f.kind}>${k}</option>`)}</select></label>
     ${out ? html`<p class="note full" id="fu-out" role="status" style="margin:0;color:var(--warn)">${out}</p>` : nothing}
-    <label class="fld full"><span>작성 교사</span><select @change=${(e: Event) => { f.staff_id = (e.target as HTMLSelectElement).value; }}>
-      <option value="">교사 선택</option>${staff.map((s) => html`<option value=${s.id} ?selected=${s.id === f.staff_id}>${s.name}</option>`)}</select></label>
+    <label class="fld full"><span>작성 선생님</span><select @change=${(e: Event) => { f.staff_id = (e.target as HTMLSelectElement).value; }}>
+      <option value="">선생님 고르기</option>${staff.map((s) => html`<option value=${s.id} ?selected=${s.id === f.staff_id}>${s.name}</option>`)}</select></label>
     <label class="fld full"><span>내용</span><input class="fu-body" maxlength="500" placeholder=${o.hint} .value=${f.body}
       @input=${(e: Event) => { f.body = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" && !e.isComposing) void save(close, redraw); }}></label>
   </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${cancel}>취소</button>

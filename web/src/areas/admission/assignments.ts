@@ -61,7 +61,7 @@ async function loadSettings(app: App, keep = ""): Promise<void> {
 export function asgMain(app: App): TemplateResult {
   const go = { href: admHref(app.ws, "interviews"), label: "예상질문·답변으로 가기" };
   if (app.ws !== "yonsei") return deniedMain({ kind: "missing", msg: "공통과제는 작업공간 B 에만 있습니다.", go });
-  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "공통과제 정하기는 입시 관리 권한이 있는 분만 할 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go });
+  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "공통과제 정하기는 입시 관리 권한이 있는 분만 할 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go });
   // 학년도 = 왼쪽 '입시 학년도'(화면 안 고르기 없음, 항목 117 E5). 왼쪽 고르기에 공용 범위 + 과제가 있는 학년도를 더하고, 고친 것이 있으면 바꾸기 전에 묻는다
   yearScreen({ extra: admYears(A.data?.sets.map((s) => s.school_year), A.year),
     guard: async () => !A.dirty || await ask("학년도 바꾸기", "저장하지 않은 공통과제가 있습니다. 다른 학년도를 열면 고친 내용은 사라집니다. 계속할까요?") });
@@ -85,7 +85,7 @@ export function asgSettingsTab(app: App): TemplateResult {
         ${wide ? html`<button class="btn sm" aria-label=${`${i + 1}번째 과제 위로 옮기기`} ?disabled=${i === 0 || A.busy} @click=${() => { A.rows.splice(i - 1, 0, ...A.rows.splice(i, 1)); set(); }}>위로 옮기기</button>
         <button class="btn sm bad" aria-label=${`${i + 1}번째 과제 삭제`} ?disabled=${A.busy} @click=${() => { A.rows.splice(i, 1); set(); }}>삭제</button>` : nothing}</div>
       <label class="fld"><span>과제 내용</span><textarea ${grow()} class="adm-ta adm-ta4" aria-label=${`${i + 1}번째 과제 내용`} maxlength=${A.data!.content_max} ?readonly=${A.busy || !wide} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea></label>
-    </div></div>`) : html`<div class="empty">${A.year}학년도 입시 공통과제가 없습니다(학생 화면에는 '아직 없음'). 아래 [+ 과제 추가]로 더하세요.</div>`}
+    </div></div>`) : html`<div class="empty">${A.year}학년도 입시 공통과제가 없습니다(학생 화면에는 '아직 없음'). 아래 [+ 과제 추가]를 누르세요.</div>`}
     ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn" ?disabled=${A.busy || A.rows.length >= A.data.max} @click=${() => { A.rows.push({ label: `공통과제 ${A.rows.length + 1}`, content: "", was: "" }); set(); }}>+ 과제 추가</button>
       <button class="btn pri" ?disabled=${A.busy || !A.dirty} @click=${() => saveSettings(app)}>${A.busy ? "저장 중…" : "저장"}</button>
@@ -96,7 +96,7 @@ export function asgSettingsTab(app: App): TemplateResult {
 /** 저장(관리). 응답을 기다리는 동안은 칸·학년도·단추를 막는다(검수 L2 — 그사이 친 글이 저장 뒤 서버 값으로 덮여 사라지지 않게, 입시 설정 지시문과 같음) */
 async function saveSettings(app: App): Promise<void> {
   const renamed = A.rows.filter((r) => r.was && r.was !== r.label.trim()).map((r) => r.was);
-  if (renamed.length && !await ask("과제 이름 바꾸기", `이름을 바꾼 과제가 있습니다(${renamed.join(", ")}). 학생 답은 과제 이름으로 이어지므로, 바꾼 과제에 학생이 쓴 답은 새 이름 과제에 보이지 않습니다(지워지지는 않음). 저장할까요?`, "저장")) return;
+  if (renamed.length && !await ask("과제 이름 바꾸기", `이름을 바꾼 과제가 있습니다(${renamed.join(", ")}). 학생 답은 과제 이름으로 이어지므로, 바꾼 과제에 학생이 쓴 답은 새 이름 과제에 보이지 않습니다(삭제되지는 않음). 저장할까요?`, "저장")) return;
   // [삭제]로 뺀 과제는 저장할 때 지워진다 — 학생 답은 남지만 보이지 않으므로 저장 전에 묻는다(지우기 훑기 12-23)
   const had = A.data?.sets.find((x) => String(x.school_year) === A.year)?.items.map((x) => x.label) ?? [];
   const dropped = had.filter((l) => !A.rows.some((r) => r.was === l));
@@ -108,7 +108,7 @@ async function saveSettings(app: App): Promise<void> {
     await loadSettings(app, A.year);
   } catch (e) {
     A.bad = true;
-    A.msg = e instanceof ApiError && e.status === 409 ? "다른 선생님이 이 학년도 공통과제를 먼저 고쳤습니다. 덮어쓰지 않았습니다. 고친 내용을 따로 적어 두고 [새로 불러오기]를 누른 뒤 다시 고쳐 주세요." : errMsg(e);
+    A.msg = e instanceof ApiError && e.status === 409 ? "다른 분이 이 학년도 공통과제를 먼저 고쳤습니다. 덮어쓰지 않았습니다. 고친 내용을 따로 적어 두고 [다시 불러오기]를 누른 뒤 다시 고쳐 주세요." : errMsg(e);
   }
   A.busy = false; app.redraw();
 }
@@ -132,7 +132,7 @@ export function asgTeacherCard(app: App, tid: number): TemplateResult {
   const d = T.data;
   // 읽기 실패는 접힌 카드 밖(위)에 까닭 + [다시 시도](항목 117) — 접혀 있으면 안에 둔 단추가 보이지 않는다
   return html`${T.err ? html`<div style="margin-bottom:8px">${failHere(T.err, () => { T.tid = 0; app.redraw(); })}</div>` : nothing}<details class="card noprint" style="margin-bottom:12px" aria-label="공통과제 답" ${cardOpen(tid)}><summary class="ch" style="cursor:pointer"><h3>공통과제 답</h3>
-      <span class="note">${T.err ? "불러오지 못했습니다" : !d ? "불러오는 중…" : !d.generated ? `${d.school_year}학년도 공통과제 미생성` : `${d.items.filter((x) => x.answer.trim()).length}/${d.items.length} 답함`}</span></summary>
+      <span class="note">${T.err ? "불러오지 못했습니다" : !d ? "불러오는 중…" : !d.generated ? `${d.school_year}학년도 공통과제 아직 없음` : `${d.items.filter((x) => x.answer.trim()).length}/${d.items.length} 답함`}</span></summary>
     ${d?.generated ? html`<div class="cb" style="display:grid;gap:10px">${d.items.map((x) => html`<div><b>${x.label}</b>
       <div class="note" style="white-space:pre-wrap;margin:4px 0">${x.content}</div>
       <div style="white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px">${x.answer || html`<span class="note">아직 답이 없습니다.</span>`}</div>
@@ -153,19 +153,19 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, h: Home): TemplateRes
       Object.assign(P, { open: false, data: null, drafts: {}, st: "", conflict: false }); redraw(); }}>← 닫기</button><span class="sp"></span>
     ${saveState(P.st === "saved" && stuDirty() ? "" : P.st, { detail: P.msg, retry: P.st === "failed" && !P.conflict ? () => void stuSave(sapi, redraw) : undefined })}
     ${P.data?.generated ? html`<button class="btn sm" @click=${() => void printJob(asgJob(h))}>인쇄·PDF</button>
-      <button class="btn pri" ?disabled=${P.busy || P.conflict} @click=${() => stuSave(sapi, redraw)}>${P.busy ? "저장 중…" : "답 저장하기"}</button>` : nothing}</div>`;
+      <button class="btn pri" ?disabled=${P.busy || P.conflict} @click=${() => stuSave(sapi, redraw)}>${P.busy ? "저장 중…" : "답 저장"}</button>` : nothing}</div>`;
   if (P.err) return html`${top}<div class="card">${stuFail(P.err, P.again ? () => { P.err = ""; redraw(); void stuLoad(sapi, redraw, false); } : null)}</div>`;
   if (!P.data) return html`${top}<div class="loading">불러오는 중…</div>`;
-  if (!P.data.generated) return html`${top}<h1 class="stu-h">공통과제 연습</h1><div class="card"><div class="empty">${P.data.school_year}학년도 공통과제가 아직 없습니다. 선생님께 말씀해 주세요.</div></div>`;
+  if (!P.data.generated) return html`${top}<h1 class="stu-h">공통과제 연습</h1><div class="card"><div class="empty">${P.data.school_year}학년도 공통과제가 아직 없습니다. 선생님께 요청하세요.</div></div>`;
   menuPrint("body.stu-body .asg-h", () => (P.data?.generated ? asgJob(h) : null)); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이
   return html`${top}<h1 class="stu-h asg-h noprint">공통과제 연습 <span class="note">${P.data.school_year}학년도</span></h1>
     ${P.conflict ? html`<div class="callout al-in noprint" role="alert"><b>다른 창에서 먼저 저장한 답이 있습니다.</b> 내가 쓴 답은 이 화면에 그대로 있고 아직 저장되지 않았습니다.
-      <div class="ps-row" style="margin-top:8px"><button class="btn" @click=${() => stuLoad(sapi, redraw, true)}>최신 불러오기(내 고친 답 버림)</button>
+      <div class="ps-row" style="margin-top:8px"><button class="btn" @click=${() => stuLoad(sapi, redraw, true)}>다시 불러오기(내 고친 답 버림)</button>
       <button class="btn" @click=${async () => { await stuLoad(sapi, redraw, false); P.conflict = false; void stuSave(sapi, redraw); }}>내 내용 유지</button></div></div>` : nothing}
     ${P.data.items.map((x) => html`<div class="card noprint" aria-label=${x.label}><div class="cb" style="display:grid;gap:6px">
       <h3 style="font-size:var(--fs-l);margin:0">${x.label}${draftOf(x) !== x.answer ? html` <span class="chip info">고침</span>` : nothing}</h3>
       <div style="white-space:pre-wrap;line-height:1.6">${x.content}</div>
-      <textarea ${grow()} class="ps-ta" maxlength="20000" aria-label=${`${x.label} 내 답`} placeholder="이 과제에 대한 내 답을 쓰세요. [답 저장하기]를 눌러야 저장됩니다." .value=${live(draftOf(x))}
+      <textarea ${grow()} class="ps-ta" maxlength="20000" aria-label=${`${x.label} 내 답`} placeholder="이 과제에 대한 내 답을 쓰세요. [답 저장]을 눌러야 저장됩니다." .value=${live(draftOf(x))}
         @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (v === x.answer) delete P.drafts[x.label]; else P.drafts[x.label] = v; redraw(); }}></textarea>
       <div class="note">${draftOf(x).length.toLocaleString()}자${x.updated_at ? ` · 마지막 저장 ${ymd(x.updated_at)}` : ""}</div></div></div>`)}`;
 }
@@ -196,6 +196,6 @@ async function stuSave(sapi: Sapi, redraw: () => void): Promise<void> {
     P.st = "failed"; P.msg = errMsg(e);
     const code = e instanceof ApiError ? e.code : "";
     if (code === "conflict") P.conflict = true;
-    else toast(code === "year_mismatch" ? "입시 학년도가 바뀌었습니다. 쓰던 답을 따로 옮겨 적은 뒤 화면을 새로 불러와 주세요." : P.msg, "bad");
+    else toast(code === "year_mismatch" ? "입시 학년도가 바뀌었습니다. 쓰던 답을 따로 옮겨 적은 뒤 화면을 다시 불러와 주세요." : P.msg, "bad");
   } finally { P.busy = false; redraw(); }
 }

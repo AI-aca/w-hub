@@ -315,8 +315,8 @@ const mtop = (page: Page) => page.locator("aside.side .s1.mtop");
 const LOAD = { timeout: process.env.GUIDE_CLIPS === "1" ? 120_000 : 15_000 };
 /** 학생 넣기 창: 기본 목록(영재학교·과학고·실전특강)에 없는 가상 학생은 이름으로 찾아 고른다 */
 async function findPick(p: Page, name: string, clip?: string): Promise<void> {
-  await type(p, dlg(p).getByLabel(clip ? ui(clip, 0) : "이름 찾기", { exact: true }), name);
-  await click(p, dlg(p).getByRole("button", { name: clip ? ui(clip, 1) : "찾기", exact: true }));
+  await type(p, dlg(p).getByLabel(clip ? ui(clip, 0) : "이름 검색", { exact: true }), name);
+  await click(p, dlg(p).getByRole("button", { name: clip ? ui(clip, 1) : "검색", exact: true }));
   await click(p, dlg(p).locator("label.item", { hasText: name }).locator("input"));
 }
 const mockUrl = (id: number, screen: string, q = "") => `/#/${WS}/mock/${id}/${screen}${q}`;
@@ -768,7 +768,7 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "c-foc-4": async (p) => {
-      await chooseLabel(p, hcond(p).getByLabel(ui("c-foc-4", 0), { exact: true }), "강사별"); await idle(p);
+      await chooseLabel(p, hcond(p).getByLabel(ui("c-foc-4", 0), { exact: true }), "선생님별"); await idle(p);
       await choose(p, hcond(p).getByLabel(ui("c-foc-4", 1), { exact: true }), "all"); await idle(p);
     },
   } },
@@ -1148,7 +1148,7 @@ export const TASKS: Task[] = [
     "a-org-2": async (p) => {
       await click(p, p.locator(".card[data-org=staff]").getByRole("button", { name: ui("a-org-2", 0), exact: true }));
       const nm = fld(p, "이름 (40자까지)");
-      await click(p, nm); await nm.fill("가상 강사");
+      await click(p, nm); await nm.fill("가상 선생님");
       await choose(p, dlg(p).getByLabel(ui("a-org-2", 1), { exact: true }), C1);
       const sj = fld(p, "과목(쉼표로 구분, 한 과목 20자·10개까지)");
       await click(p, sj); await sj.fill("수학");
@@ -1156,7 +1156,7 @@ export const TASKS: Task[] = [
     "a-org-3": async (p) => {
       await click(p, dlg(p).getByRole("button", { name: ui("a-org-3"), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
-      await expect(p.locator(".card[data-org=staff]")).toContainText("가상 강사", LOAD); await rest(p, 600);
+      await expect(p.locator(".card[data-org=staff]")).toContainText("가상 선생님", LOAD); await rest(p, 600);
     },
     "a-org-4": async (p) => {
       await click(p, p.locator(".card[data-org=school]").getByRole("button", { name: `${NS.m1} ${ui("a-org-4", 0)}`, exact: true })); // 명부 표 [고치기](항목 117 짜임 글 27)
@@ -1272,7 +1272,7 @@ export const TASKS: Task[] = [
   { id: "s-report", prep: async (p) => { sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area = 'admission'`); await go(p, `/#/${WS}/students/${S.hb}`, true); }, steps: {
     "s-rep-1": async (p) => {
       await click(p, stuTab(p, ui("s-rep-1", 0)));
-      const h = p.getByLabel("진단 이력");
+      const h = p.getByLabel("진단 기록");
       await expect(h).toBeVisible(LOAD);
       await click(p, h.getByRole("link", { name: ui("s-rep-1", 1), exact: true }).first());
       await expect(dlg(p).locator(".dg .dg-page").first()).toBeVisible(LOAD);

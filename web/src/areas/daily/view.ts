@@ -54,7 +54,7 @@ export function dailyView(app: App): View {
   if (missing) return { side: nav, main: missing };
   if (want === "settings") {
     lastScr = "settings";
-    if (!admin) return { side: nav, main: deniedMain({ kind: "perm", msg: "‘일일보고 설정’은 관리 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청하세요.", go: { href: href(app.ws, "daily", "day"), label: "‘일별 보고’ 화면으로 가기" } }) };
+    if (!admin) return { side: nav, main: deniedMain({ kind: "perm", msg: "‘일일보고 설정’은 관리 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: href(app.ws, "daily", "day"), label: "‘일별 보고’ 화면으로 가기" } }) };
     resetSetup(app.ws);
     return { side: nav, main: setupMain(app) };
   }
@@ -113,8 +113,8 @@ function cond(app: App, scr: Scr): TemplateResult {
 /** 칸이 잠긴 까닭(열람 · 마감된 달 · 앞날) — 보이는 한 줄. 뒤에 마감한 달은 학생수를 바꾸는 칸만 잠그므로 따로(chainNote) */
 function lockWhy(app: App): string {
   const d = D.data!;
-  if (!can(app, AREA, "editor")) return "보기만 할 수 있는 권한(열람)입니다. 줄을 넣거나 고치려면 원장님께 입력 권한을 요청하세요.";
-  if (d.closed) return d.can.admin ? "마감된 달이라 고칠 수 없습니다. 고치려면 머리의 ‘마감 풀기’를 먼저 누르세요." : "마감된 달이라 고칠 수 없습니다. 고쳐야 하면 원장님께 마감 풀기를 요청하세요.";
+  if (!can(app, AREA, "editor")) return "보기만 할 수 있는 권한(열람)입니다. 줄을 넣거나 고치려면 관리자에게 입력 권한을 요청하세요.";
+  if (d.closed) return d.can.admin ? "마감된 달이라 고칠 수 없습니다. 고치려면 머리의 ‘마감 풀기’를 먼저 누르세요." : "마감된 달이라 고칠 수 없습니다. 고쳐야 하면 관리자에게 마감 풀기를 요청하세요.";
   if (d.can.future) return "오늘보다 뒤 날에는 넣을 수 없습니다. ‘오늘’을 누르세요.";
   return "";
 }

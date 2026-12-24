@@ -13,6 +13,7 @@ import { membersOf } from "../../lib/class_on.ts";
 import { type SubCell, subjectsOn, trackOf } from "../../lib/class_track.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
 import { rules } from "./actions.ts";
+import { sameSubj } from "../../lib/subject_name.ts";
 
 /** 학기의 커트라인 표(이은 회차 번호 → 학교 번호(SCHOOLS 차례) → 값). 커트라인 = 그 회 모의고사의 커트라인 줄(assess.cutoffs, 모의고사 › 시험 설정에서 넣음 — 총괄 결정 12-19).
  *  회차 키가 있으면 그 회 모의고사에 커트라인 줄이 있다는 뜻(원본 cut[회차]). 학교와 줄은 줄 이름의 학교 글자로 잇는다(lib/weekly_admit.ts cutBySchool — 맞는 줄이 없거나 둘 이상이면 null).
@@ -74,6 +75,9 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }, gi
   for (const p of parts0) if (!keyOf.has(p.label)) { keyOf.set(p.label, keyOf.size + 1); catOf.set(p.label, p.category); }
   const partSubjects: Subject[] = [...keyOf].map(([name, id]) => ({ id, name, category: catOf.get(name)!, sort: id }));
   const keyName = (k: number) => partSubjects[k - 1]?.name ?? "";
+  // 평가가 과목마다 모의 몫을 찾을 때 쓰는 이름: 글자가 같은 과목이 없으면 같은 과목으로 보는 이름(생물 = 생명과학 — lib/subject_name.ts, 점수 입력과 같은 규칙)을 그 과목 이름으로
+  const evalNames = partSubjects.map((p) => subjects.some((s) => s.name === p.name) ? p.name : subjects.find((s) => s.category === p.category && sameSubj(s.name, p.name))?.name ?? p.name);
+  const evalName = (k: number) => evalNames[k - 1] ?? "";
   const partsOf = (roundId: number): EPart[] => parts0.filter((p) => p.round_id === roundId).map((p) => ({ ...p, key: keyOf.get(p.label)! }));
   const hasRound = new Set(scores0.filter((x) => x.score != null).map((x) => x.round_id));
   // 이름: 수강생 + 특강 밖 응시자(응시자 전체 석차 회차)
@@ -96,15 +100,15 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }, gi
     school_year: x.school_year, mock_round: x.round }));
   /** 평가 계산(evaluate)용 그 회 학생 값. 안 봤는데 시험 날 휴회 중이면 '빼기'(6절 — 휴회 기간 빈 칸은 0점으로 세지 않음) */
   const ofEval = (no: number, sid: string) => {
-    const o = examOf(statsOf(no), sid, keyName);
+    const o = examOf(statsOf(no), sid, evalName);
     if (o == null) { const x = roundOf(no); if (x?.date && track.pausedOn(sid, x.date)) return "skip" as const; }
     return o;
   };
   /** 그 회 과목 칸 100점(환산이 없는 회도 — 과학만 본 회의 과학 점수가 그 과목에 들게, 항목 186) */
-  const areasEval = (no: number, sid: string) => areasOf(statsOf(no), sid, keyName);
+  const areasEval = (no: number, sid: string) => areasOf(statsOf(no), sid, evalName);
   /** 그 회 환산 만점(수학 · 과학) — 모의고사 만점 × 환산 비율 */
   const convMax = (no: number) => { const S = statsOf(no), c = convOf.get(no) ?? { km: 1.2, ks: 2 / 3 }; return { m: (S.mx ?? 0) * c.km, s: (S.sx ?? 0) * c.ks }; };
-  return { rules: r, cw, subjects, classes, enr, track, rounds, parts: parts0, scores: scores0, partsOf, partSubjects, keyName, names, course, statsOf, ofEval, areasEval, convMax,
+  return { rules: r, cw, subjects, classes, enr, track, rounds, parts: parts0, scores: scores0, partsOf, partSubjects, keyName, evalNames, names, course, statsOf, ofEval, areasEval, convMax,
     max: (no: number) => statsOf(no).max, courseId: t.course_id }; // courseId: classes 를 읽은 과정(evalData 가 반 확인에 씀)
 }
 export type World = Awaited<ReturnType<typeof examWorld>>;
@@ -184,7 +188,7 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
     if (pz.length) x.pause = pz;
   }
   // 모의 몫이 과목마다일 때, 이은 모의고사에 같은 이름의 과목 칸이 없는 과목(그 과목은 모의 몫 없이 셈 — 화면이 알린다)
-  const named = new Set(W.partSubjects.map((x) => x.name));
+  const named = new Set(W.evalNames);
   const mockMiss = r.mock_mode === "subject" && named.size ? out.subjects.filter((s) => !named.has(s.name) && out.rows.some((x) => x.comp[s.id])).map((s) => s.name) : [];
   return { ...out, mockMiss, rules: r, cut: P.cut, on, upto: o.upto ?? null, rows: out.rows as XRow[], list: out.list as XRow[], rounds: W.rounds.map((x) => ({ round: x.round, id: x.id, name: x.name, date: x.date, has: x.has })) };
 }

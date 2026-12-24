@@ -13,6 +13,7 @@ import { aiKey, type AiKey, FO_AI, geminiJson, geminiPdf, geminiRaw, geminiText,
 import spellActions from "../../supabase/functions/api/areas/analysis/spell.ts";
 import { aiComments } from "../../supabase/functions/api/lib/diag_ai.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
+import { AI_BUSY, AI_KEY_BAD, AI_LIMIT, AI_MODEL_BAD, AI_SLOW, aiErrKo, aiWhy } from "../../supabase/functions/api/lib/ai_err.ts";
 
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const opts = { sanitizeOps: false, sanitizeResources: false };
@@ -110,7 +111,7 @@ Deno.test({ name: "③ 모두 실패 → 마지막 까닭 + 몇 개를 불렀는
 Deno.test({ name: "④ 넘기면 안 되는 실패(잘못된 요청 400·키 오류 401·403·안전 필터 PDF·읽지 못한 JSON 일반)는 다음 모델을 부르지 않음", ...opts, fn: async () => {
   for (const s of ["400", "401", "403"] as Say[]) {
     plan({ "fake-a": [s] });
-    eq(await errOf(() => text(K3, Date.now() + 120_000)), { msg: `AI 오류: 가상 오류 ${s}`, code: "ai_failed", status: 502 }, s);
+    eq(await errOf(() => text(K3, Date.now() + 120_000)), { msg: s === "400" ? "AI 오류: 가상 오류 400" : AI_KEY_BAD, code: "ai_failed", status: 502 }, s);
     eq(CALLS, ["fake-a"], `${s} 는 첫 모델에서 멈춤`);
     plan({ "fake-a": [s] });
     await rejects(geminiJson(K3, "가상", Date.now() + 120_000, FO_AI));
@@ -154,7 +155,7 @@ Deno.test({ name: "⑤ 기한: 첫 모델은 기한을 다 쓰고, 일찍 실패
   // 기한 40초(최소 10초): 33초 뒤 실패하면 남은 7초 → 다음 모델을 부르지 않고, 목록 가운데 몇 개를 불렀는지 알림
   plan({ "fake-a": ["wait33:503"] });
   eq((await errOf(() => text(K3, Date.now() + 40_000)))?.msg,
-    "AI 오류: 가상 오류 503 (모델 3개 가운데 1개를 불렀지만 모두 실패했고, 남은 시간이 모자라 나머지는 부르지 않았습니다.)");
+    `${AI_BUSY} (모델 3개 가운데 1개를 불렀지만 모두 실패했고, 남은 시간이 모자라 나머지는 부르지 않았습니다.)`);
   eq(CALLS, ["fake-a"]);
   // 첫 모델이 답하지 않으면 기한 끝까지 기다린 뒤 시간 초과(목록이 없을 때와 같은 시간)
   plan({ "fake-a": ["hang"], "fake-b": ["hang"], "fake-c": ["hang"] });
@@ -177,7 +178,7 @@ Deno.test({ name: "⑥ 모델이 하나면 예전과 똑같음: 같은 모델로
   plan({ "fake-a": ["400"] });
   eq((await errOf(() => text(K1)))?.msg, "AI 오류: 가상 오류 400");
   plan({ "fake-a": ["503", "503"] });
-  eq((await errOf(() => text(K1)))?.msg, "AI 오류: 가상 오류 503", "예전 글 그대로(모델 수 붙이지 않음)");
+  eq((await errOf(() => text(K1)))?.msg, AI_BUSY, "모델이 하나면 모델 수를 붙이지 않음");
   plan({ "fake-a": ["safety"] });
   eq((await text(K1)).model, "fake-a", "모델 하나면 안전 필터 빈 응답도 예전처럼 같은 모델로 한 번 더");
   eq(CALLS, ["fake-a", "fake-a"]);
@@ -271,4 +272,15 @@ Deno.test({ name: "⑨ 서버 기록은 모델 이름·상태만 · 진단 코�
     await sql`delete from core.settings where key in ('gemini_key', 'gemini_model', 'gemini_models')`;
     await sql.end();
   }
+}});
+
+Deno.test({ name: "⑩ 실패 글: 키 · 모델 이름 · 한도 · 시간 · 붐빔은 쉬운 말과 고칠 곳, 그 밖은 원래 글(실제 구글 응답 12-25)", ...opts, fn: () => {
+  eq(aiErrKo(400, "API key not valid. Please pass a valid API key."), AI_KEY_BAD);
+  eq([401, 403].map((s) => aiErrKo(s)), [AI_KEY_BAD, AI_KEY_BAD]);
+  eq(aiErrKo(404, "models/x is not found for API version v1beta"), AI_MODEL_BAD);
+  eq(aiErrKo(429), AI_LIMIT);
+  eq([408, 504].map((s) => aiErrKo(s)), [AI_SLOW, AI_SLOW]);
+  eq(aiErrKo(503), AI_BUSY);
+  eq([aiErrKo(400, "Invalid argument"), aiErrKo(500, "boom")], ["", ""]);
+  eq([aiWhy(["AI 오류: x", `${AI_LIMIT} (모델 2개)`]), aiWhy(["AI 오류: x", ""]), aiWhy([])], [AI_LIMIT, "", ""], "쪽마다 적힌 실패에서 까닭 고르기");
 }});

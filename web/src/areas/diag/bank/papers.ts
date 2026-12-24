@@ -79,7 +79,7 @@ function viewOnly(app: App): TemplateResult {
   ];
   // 문항을 더할 수 없는 까닭을 한 줄로(입력 권한 선생님이 더하기 단추를 한참 찾던 것 — 항목 117 찾기 시험 B06)
   return html`<div class="card"><div class="ch"><h3>${p.paper?.name ?? ""} 문항</h3><span class="chip">${p.questions.length}문항</span></div>
-    <p class="note" data-testid="diag-q-why" style="margin:0;padding:var(--sp-2) var(--sp-4)">보기만 할 수 있습니다. 문항을 추가하거나 고치려면 문제은행 관리 권한이 필요합니다(원장님께 요청).</p>
+    <p class="note" data-testid="diag-q-why" style="margin:0;padding:var(--sp-2) var(--sp-4)">보기만 할 수 있습니다. 문항을 추가하거나 고치려면 문제은행 관리 권한이 필요합니다(관리자에게 요청).</p>
     <div class="cb flush">${table(p.questions, cols, { sort: "no", desc: false }, { redraw: app.redraw })}</div></div>`;
 }
 

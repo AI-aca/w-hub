@@ -330,6 +330,16 @@ Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t
     await setSource(EXAMS);
   });
 
+  await t.step("칸 정리 SQL(supabase/pending/mock_link_drop.sql) 뒤에도 전수 대조와 다시 넣기가 그대로 됨", async () => {
+    const before = await compareAll(sql, data);
+    await sql.file(new globalThis.URL("../../supabase/pending/mock_link_drop.sql", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+    eq((await sql`select count(*)::int as n from information_schema.columns where table_schema = 'assess' and column_name in ('class_session_id', 'grp')`)[0].n, 0);
+    eq(await compareAll(sql, data), before);
+    const c0 = await C();
+    await load(job, URL, data, { apply: true, runBy: "test", opts: { new_students: [2028], allow_shrink: true } });
+    eq(await C(), c0, "다시 넣어도 줄 수 그대로");
+  });
+
   await t.step("되돌리기(M-3): 학생용 링크 등 연결이 있는 학생은 남기고, 지운 시험의 확인 목록만 지움", async () => {
     const [m] = await sql`select id from people.students where name = '마루' and created_by = 'migrate:mock'`;
     await sql`insert into people.student_access (student_id, purpose, token_hash, expires_at) values (${m.id}, 'essay', 'h-test', now() + interval '1 day')`;

@@ -17,7 +17,7 @@ import "./home.css";
 
 interface Card { key: string; label: string; value: number; unit: string; note: string; go: Go }
 interface Item { text: string; sub: string; go: Go }
-interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true } // view = 보기 권한뿐(서버가 가름 — H3)
+interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true; word?: string } // word = 서버가 정한 묶음 앞 말 · view = 보기 권한뿐(서버가 가름 — H3)
 interface Recent { what: string; head?: string; sub?: string; did: string; at: string; go: Go }
 interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; basis?: string; parts?: { name: string; n: number }[]; go: Go }
 interface HomeData { ws: string; today: string; cards: Card[]; progress?: Prog[]; roster?: { n: number; parts: { name: string; n: number }[] } | null; todos: Todo[]; recent: Recent[] }
@@ -150,7 +150,7 @@ const DO: Record<string, string> = { pending: "승인", weekly_missing: "입력"
 const subOf = (key: string, sub: string): string => (key.startsWith("adm") ? sub.replace(/^입시 (?=\d{4}학년도)/, "") : sub);
 /** 급한 정도(원장님 12-19 '현대적이고 깔끔한 대시보드' — 묶음마다 건수·급한 정도가 한눈에): 학생·계정이 기다리는 일 = 급함, 이번 주 기록 = 이번 주, 나머지 = 차례대로 */
 const URG: Record<string, [number, string, string]> = { weekly_alerts: [0, "bad", "급함"], weekly_focus: [0, "bad", "급함"], pending: [0, "bad", "급함"], weekly_missing: [1, "warn", "이번 주"] };
-const urg = (t: Todo): [number, string, string] => URG[t.key] ?? [2, "info", "차례대로"];
+const urg = (t: Todo): [number, string, string] => { const [n, tone, w] = URG[t.key] ?? [2, "info", "차례대로"]; return [n, tone, t.word ?? w]; };
 function todoGroup(app: App, t: Todo): TemplateResult {
   // 좁은 폭(767 아래)은 쪽 전체가 굴러 높이 제한이 없으므로 서버가 준 줄을 다 보임(총괄 061139 C)
   // 넓은 폭: 묶음마다 보이는 줄 상한은 하나(FIRST). 숨길 줄이 한 줄뿐이면 숨기지 않고 다 보임("1명 더"를 만들지 않음 — 총괄 판정 102516 7, 계정 · 단 수와 상관없이 같음)
@@ -186,7 +186,7 @@ function todosPart(app: App, todos: Todo[]): TemplateResult {
   return html`<div class="ht-head"><h3>지금 바로 할 일</h3>${doing.length ? html`<span class="ht-sum">${doing.length}묶음 · ${n.toLocaleString()}건</span>` : nothing}</div>
   <div class="home-todo">
     ${doing.length ? grid(doing, "지금 바로 할 일") : html`<div class="cb home-none">지금 할 일이 없습니다.</div>`}
-    ${seeing.length ? html`<div class="ch ht-view"><h3>현황(보기만)</h3><span class="note">보기 권한 — 눌러서 봅니다</span></div>
+    ${seeing.length ? html`<div class="ch ht-view"><h3>현황(보기만)</h3><span class="note">열람 권한 — 눌러서 봅니다</span></div>
       ${grid(seeing, "현황(보기만)")}` : nothing}
   </div>`;
 }
@@ -231,7 +231,7 @@ export function homeView(app: App): View {
     solo: true,
     main: html`${title}
     <div class="content home">
-      ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 원장님께 권한을 요청하세요.</div></div>` : html`
+      ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 관리자에게 권한을 요청하세요.</div></div>` : html`
       ${progPart(app, d.progress, cardPanels(d.cards, [...(d.progress ?? []).map((p) => p.key), ...(d.roster ? ["students"] : [])]), d.roster)}
       <div class="hm-body ${edits ? "two" : ""}" ?data-flow=${edits}>${todosPart(app, d.todos)}${edits ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
     </div>`,

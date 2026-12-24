@@ -258,12 +258,12 @@ test("R-5: 다시 보내는 옛 값(77)이 늦게 실패해도, 그사이 저장
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("R-2·R-10·R-14: 센터·강사 편집 창 — 한도를 미리 보이고, 거절되면 창 안 그 칸 아래에 까닭 · 이모지 이름은 눈에 보이는 글자 수로", async ({ page, request }) => {
+test("R-2·R-10·R-14: 센터·선생님 편집 창 — 한도를 미리 보이고, 거절되면 창 안 그 칸 아래에 까닭 · 이모지 이름은 눈에 보이는 글자 수로", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/org");
   const card = (h: string) => page.locator(".card").filter({ has: page.getByRole("heading", { name: h, exact: true }) });
-  await card("강사").getByRole("button", { name: "+ 추가" }).click();
-  const d = page.getByRole("dialog", { name: "강사 추가" });
+  await card("선생님").getByRole("button", { name: "+ 추가" }).click();
+  const d = page.getByRole("dialog", { name: "선생님 추가" });
   await expect(d.getByText("비고 (500자까지)")).toBeVisible();
   await expect(d.getByText("과목(쉼표로 구분, 한 과목 20자·10개까지)")).toBeVisible();
   await d.getByLabel("이름 (40자까지)").fill("가상강사");

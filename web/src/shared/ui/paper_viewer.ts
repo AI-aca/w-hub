@@ -1,5 +1,5 @@
 // 출력물 보기 창(docs/화면_기준.md 4-8 '출력물 보기 창'): 큰 창(openDialog size l) 하나로 학생 출력물을 읽고 인쇄만 한다(고치지 않음).
-//   머리: [◀ 앞 학생] [뒤 학생 ▶] (목록 차례·거른 그대로, 끝에서는 못 누름, 'n번째 / 모두 m명') · [인쇄] · [PDF로 저장] · (있으면 더 단추) · [고치러 가기] · [닫기]
+//   머리: [◀ 앞 학생] [다음 학생 ▶] (목록 차례·거른 그대로, 끝에서는 못 누름, 'n번째 / 모두 m명') · [인쇄] · [PDF로 저장] · (있으면 더 단추) · [고치러 가기] · [닫기]
 //   키: ← → 앞·뒤 학생, Esc 닫기. 깜빡임 없음: 새 학생을 다 그릴 때까지 지금 쪽을 그대로 두고, 늦게 온 옛 응답은 버린다(요청마다 대상 견주기).
 //   주소: 여는 쪽(화면)이 주소 조건을 적고(열기 = 방문 기록 하나), 뒤로 가기 = 닫기, 새로 고침·주소 공유 = 같은 창이 다시 열림.
 //   창이 닫히면(어느 길이든) 화면이 정한 onClose 가 불린다 — 목록의 같은 줄로 돌아가기(굴림·고른 줄 그대로)는 화면 몫.
@@ -115,7 +115,7 @@ export function openViewer(spec: ViewerSpec, key: string): void {
     return html`${list.length > 1 || i < 0 ? html`<div class="pv-tools" role="group" aria-label="학생 옮기기">
         <button class="btn" ?disabled=${i <= 0} @click=${() => void step(c, -1)} aria-keyshortcuts="ArrowLeft">◀ 앞 학생</button>
         <span class="pv-pos" role="status">${i >= 0 ? html`<b>${i + 1}</b>번째 / 모두 ${list.length}명` : `모두 ${list.length}명`}</span>
-        <button class="btn" ?disabled=${i < 0 || i >= list.length - 1} @click=${() => void step(c, 1)} aria-keyshortcuts="ArrowRight">뒤 학생 ▶</button></div>` : nothing}
+        <button class="btn" ?disabled=${i < 0 || i >= list.length - 1} @click=${() => void step(c, 1)} aria-keyshortcuts="ArrowRight">다음 학생 ▶</button></div>` : nothing}
       <div class="pv-tools" role="group" aria-label="출력">
         <button class="btn pri" ?disabled=${!ready || c.busy} @click=${() => run(() => c.spec.print(c.key))}>인쇄</button>
         <button class="btn pv-zoom" aria-pressed=${c.big ? "true" : "false"} @click=${() => { c.big = !c.big; c.h.redraw(); requestAnimationFrame(() => layout(c)); }}>${c.big ? "폭에 맞추기" : "글자 크게"}</button>
