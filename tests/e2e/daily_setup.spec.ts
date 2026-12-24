@@ -158,6 +158,11 @@ test("진단비 기본 금액: 새 진단 줄에만 쓰이고 이미 넣은 줄�
   await expect(page.getByText("0부터 1,000,000까지 숫자(원 단위)로 넣으세요. 이 값은 아직 저장하지 않았습니다.")).toBeVisible();
   await expect(fee).toHaveValue("2만"); // 넣은 글은 칸에 그대로
   expect((await settings(request)).settings.ver).toBe(ver0);
+  // Tab 으로 옮겨 간 [설명]: 초점 테두리는 글자 폭만(칸 폭 전체를 둘러 빈 상자로 보이던 것)
+  const tip = page.locator(".qtip>summary:focus");
+  await expect(tip).toHaveText("설명");
+  await expect(tip).toHaveCSS("outline-style", "solid");
+  expect((await tip.boundingBox())!.width, "[설명] 폭 = 글자 폭").toBeLessThan(60);
   await fee.fill("25,000");
   await fee.press("Tab");
   await saved(page);
