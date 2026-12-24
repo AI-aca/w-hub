@@ -197,7 +197,11 @@ test("평가 학생 상세 옆 창: 표가 옆으로 굴러가지 않음", async
   await page.locator('main [data-act="detail"]').first().click();
   const d = page.locator("dialog.ev-sheet");
   await expect(d.locator("h4", { hasText: "항목별 점수" })).toBeVisible();
-  expect(await d.locator(".tbox").evaluateAll((a) => a.filter((b) => b.scrollWidth > b.clientWidth + 1).length)).toBe(0);
+  for (const w of [1707, 1440]) {
+    await page.setViewportSize({ width: w, height: 897 });
+    await expect.poll(() => d.locator(".tbox").evaluateAll((a) => a.filter((b) => b.scrollWidth > b.clientWidth + 1).length), { message: String(w) }).toBe(0);
+    expect((await d.boundingBox())!.x, `${w}: 뒤의 명단이 왼쪽 삼분의 일 넘게 보임`).toBeGreaterThan(w / 3);
+  }
 });
 
 test("기출: '서답형 1' 같은 긴 문항 번호가 입력 표와 문항 리포트 종이에서 잘리지 않음", async ({ page }) => {
