@@ -125,7 +125,7 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
     expect(await heads(page).allInnerTexts(), `${v}: 센터 칸 없음`).not.toContain("센터");
   }
   await view(page, "합격·링크");
-  await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "지원학교", "서류 전형", "최종 합격", "담당 강사"]));
+  await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "지원학교", "서류 전형", "최종 합격", "담당 선생님"]));
   // 다섯째 묶음: 숫자 상자 대신 작업공간 A 와 같은 빠른 거름 칩(같은 셈) · 목록 위 안내 글 없음(입시 사용 안내에 있음)
   const chips = page.getByRole("group", { name: "빠른 거름" });
   await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^서류 전형 합격\d+$/, /^최종 합격\d+$/, /^불합격\d+$/, /^합불 미입력\d+$/, /^지원학교 미정\d+$/]);
@@ -178,7 +178,7 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await expect(page.locator(".head").getByRole("button", { name: "공통면접질문" }), "공통면접질문 단추는 면접 목록에만").toHaveCount(0);
   await widths(page, "생기부", "02_생기부");
   await view(page, "면접");
-  await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "담당 강사", "공통과제 답", "공통과제 보기"]));
+  await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "담당 선생님", "공통과제 답", "공통과제 보기"]));
   await widths(page, "면접", "03_면접");
   await view(page, "자소서");
   await widths(page, "자소서", "04_자소서");

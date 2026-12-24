@@ -323,7 +323,7 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   for (const [i, v] of [[1, "310"], [2, "290"], [3, "270"], [4, "250"]] as const) await expect(sc.getByLabel(`${i}번째 구간 점수`)).toHaveValue(v);
   await expect(sc.getByLabel("5번째 구간 점수")).toBeDisabled();
   await expect(sc).toContainText("지금은 처음 값");
-  await expect(page.getByLabel("다른 곳에 있는 설정")).toContainText("센터·학교·강사");
+  await expect(page.getByLabel("다른 곳에 있는 설정")).toContainText("센터·학교·선생님");
   await sc.getByLabel("목표 점수").fill("300");
   await sc.getByLabel("2번째 구간 점수").fill("320");
   await sc.getByRole("button", { name: "저장", exact: true }).click();

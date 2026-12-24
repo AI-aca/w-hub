@@ -135,7 +135,7 @@ test("8 (독립 둘러보기 12-17) 열람: 고치는 방법 글은 고칠 수 �
   await open(page, `/#/${WS}/class/${S.tA2}/summary`, USERS.viewer, USERS.viewer);
   await calm(page);
   await expect(page.locator("main h1")).toHaveText("시간표");
-  await expect(page.locator("main .content")).not.toContainText("칸을 누르면 과목·강사를 고칩니다");
+  await expect(page.locator("main .content")).not.toContainText("칸을 누르면 과목·선생님을 고칩니다");
   await page.goto(`/#/${WS}/class/${S.tA2}/detail`); await calm(page);
   await expect(page.locator("main .content")).not.toContainText("회차를 고치거나 지웁니다");
   await page.goto(`/#/${WS}/class/${S.tA2}/overview`); await calm(page);
@@ -150,7 +150,7 @@ test("8 (독립 둘러보기 12-17) 열람: 고치는 방법 글은 고칠 수 �
 test("8-2 원장: 시간표 · 출제 통계 안내 글은 그대로", async ({ page }) => {
   await open(page, `/#/${WS}/class/${S.tA2}/summary`);
   await calm(page);
-  await expect(page.locator("main .content")).toContainText("칸을 누르면 과목·강사를 고칩니다");
+  await expect(page.locator("main .content")).toContainText("칸을 누르면 과목·선생님을 고칩니다");
   await page.goto(`/#/${WS}/naesin/qstats`); await calm(page);
   await expect(page.locator("main .empty")).toHaveCount(1);
   await expect(page.locator("main .empty").getByRole("link", { name: "문항 입력으로 가기" })).toBeVisible();

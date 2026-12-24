@@ -109,7 +109,7 @@ test("7 실전특강 반이 없는 학기: 평가 대시보드·학생 리포트
   await expect(page.locator(".main .empty").getByRole("link", { name: "실전특강 설정" })).toBeVisible();
   const p2 = await browser.newPage();
   await open(p2, `/#/${WS}/class/${I.term}/dash`, VW);
-  await expect(p2.locator(".main .empty")).toContainText("반이 없습니다. 원장님께 요청하세요.");
+  await expect(p2.locator(".main .empty")).toContainText("반이 없습니다. 관리자에게 요청하세요.");
   await expect(p2.locator(".main .empty").getByRole("link")).toHaveCount(0);
   await p2.close();
 });
@@ -129,7 +129,7 @@ test("빈 자리 글이 가리키는 화면 이름 = 그 메뉴의 실제 왼쪽
   await expect(page.locator(".main").getByText("날짜별 회차", { exact: true }).first()).toBeVisible();
   // 관리 › [센터·학교·강사]
   await page.goto(`/#/${WS}/admin/users`);
-  await side("센터·학교·강사");
+  await side("센터·학교·선생님");
   // 자소서 설정 카드(작업공간마다 이름이 다름 — 자소서 쓰기·뷰어의 빈 자리 글이 이 이름을 씀)
   await page.goto(`/#/${WS}/essay/settings`);
   await expect(page.getByRole("heading", { name: "과학고별 자소서 문항 및 글자 수" })).toBeVisible({ timeout: 15_000 });

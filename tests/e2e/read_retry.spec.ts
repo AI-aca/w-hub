@@ -132,10 +132,10 @@ test("진단 이력 읽기 실패: 그 자리 까닭 + [다시 시도]만 — �
   }
 });
 
-test("관리 대상 강사별 대응 현황: 강사 이름을 누르면 그 강사로 거른 표 · 강사 고르기 칸도 그 강사 · 같은 강사를 다시 골라도 그대로", async ({ page }) => {
+test("관리 대상 선생님별 대응 현황: 선생님 이름을 누르면 그 강사로 거른 표 · 선생님 고르기 칸도 그 선생님 · 같은 강사를 다시 골라도 그대로", async ({ page }) => {
   await open(page);
   await page.goto(`/#/${N.wsA}/class/${N.term}/care/teacher/all?f=all`);
-  const box = page.locator("main details", { hasText: "강사별 대응 현황" });
+  const box = page.locator("main details", { hasText: "선생님별 대응 현황" });
   await box.locator("summary").click();
   const names = box.locator("tbody a.lnk");
   await expect(names.first()).toBeVisible();
@@ -143,9 +143,9 @@ test("관리 대상 강사별 대응 현황: 강사 이름을 누르면 그 강�
   const name = (await names.nth(1).innerText()).trim();
   await names.nth(1).click();
   await expect(page).toHaveURL(/\/care\/teacher\/(?!all)[^/?]+\?/);
-  const pick = page.locator(".head .cond").getByLabel("강사", { exact: true });
+  const pick = page.locator(".head .cond").getByLabel("선생님", { exact: true });
   await expect(pick.locator("option:checked")).toHaveText(name);
-  await expect(page.locator("main details", { hasText: "강사별 대응 현황" }), "한 강사를 고르면 전체 현황 칸은 없음").toHaveCount(0);
+  await expect(page.locator("main details", { hasText: "선생님별 대응 현황" }), "한 강사를 고르면 전체 현황 칸은 없음").toHaveCount(0);
   const before = await page.locator("main").innerText();
   const url = page.url();
   await pick.selectOption({ label: name });

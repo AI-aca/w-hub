@@ -148,7 +148,7 @@ for (const n of [3, 5]) {
     await expect(page.locator("table.fu tbody tr[data-kind=\"low5\"]").filter({ hasText: "학생1" })).toHaveCount(0);
     await shot(page, `66_반${n}개_관리대상`);
     await ownerAt(page, T, "care/teacher/all"); await heading("평가");
-    await shot(page, `67_반${n}개_관리대상_강사별`);
+    await shot(page, `67_반${n}개_관리대상_선생님별`);
     await ownerAt(page, T, "roster"); await heading("학생·반편성");
     await expect(page.locator(`.kpi[title="W${n}반"] .v`)).toHaveText("2명"); // 위 숫자 칸: 반마다 인원
     await shot(page, `68_반${n}개_반편성`);

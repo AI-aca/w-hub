@@ -163,7 +163,7 @@ test("교사(열람): 관리자용 못 엶(서버가 막음)·인쇄/PDF 단추 
   await expect(page.getByRole("button", { name: "인쇄" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "조언 다시 만들기" }), "조언 다시 만들기는 관리만").toHaveCount(0);
   await page.getByRole("tab", { name: "관리자용" }).click();
-  await expect(page.locator("#toasts")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 권한을 요청하세요.");
+  await expect(page.locator("#toasts")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 관리자에게 권한을 요청하세요.");
   await page.goto(rep(S.id1, "admin"));
   await expect(page.getByRole("heading", { name: "진단 결과표를 열 수 없습니다" })).toBeVisible();
   await expect(page.locator(".content")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다.");

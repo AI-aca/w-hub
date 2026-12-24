@@ -28,7 +28,7 @@ async function owner(page: Page, path: string) {
   await page.goto(`/#/weiz/class/${S.term}/${path}`);
 }
 
-test("준비: 과정 · 학기 · 과목 둘 · 반 둘 · 강사 둘 · 토요일 두 시간대 · 3주 회차 · 모의고사 두 회(날짜만)", async ({ request }) => {
+test("준비: 과정 · 학기 · 과목 둘 · 반 둘 · 선생님 둘 · 토요일 두 시간대 · 3주 회차 · 모의고사 두 회(날짜만)", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr");
   await call(request, "classSetup", { kind: "course", name: "가상 시간표과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;
@@ -97,7 +97,7 @@ test("8-2 해설 날 고치기(원장님 12-24): 다른 수업 날 · 수업 없
   await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회차 해설", LOAD);
 });
 
-test("7 요일 틀 아래: 교시 구성 · 담당 강사(맡은 회차 수) · 정상주 / 모의고사주 · 운영 원칙 글 칸(저장)", async ({ page }) => {
+test("7 요일 틀 아래: 교시 구성 · 담당 선생님(맡은 회차 수) · 정상주 / 모의고사주 · 운영 원칙 글 칸(저장)", async ({ page }) => {
   await owner(page, "summary");
   const per = page.getByTestId("tt-periods");
   await expect(per).toBeVisible(LOAD);

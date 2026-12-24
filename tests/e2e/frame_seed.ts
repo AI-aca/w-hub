@@ -117,7 +117,7 @@ export async function homeKinds(request: APIRequestContext, ws: J): Promise<{ ta
   const kinds: [string, "A" | "B", string[]][] = [
     ["5칸-센터관리자-입시닫힘", "A", ["students", "scores_mock", "scores_naesin", "scores_weekly", "class", "analysis"]],
     ["4칸-내신모의고사", "A", ["students", "scores_mock", "scores_naesin", "analysis"]],
-    ["3칸-B강사", "B", ["students", "scores_naesin", "analysis"]],
+    ["3칸-B선생님", "B", ["students", "scores_naesin", "analysis"]],
     ["2칸-담당강사", "A", ["students", "scores_weekly", "class"]],
     ["1칸-내신만", "A", ["scores_naesin"]],
   ];

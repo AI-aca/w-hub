@@ -178,7 +178,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(d.getByRole("button", { name: "입시 관리 끝내기" })).toHaveCount(0);
   await d.getByLabel("영재학교 지원학교").fill("가상영재학교");
   await d.getByLabel("과학고 지원학교").fill("가상과학고");
-  await d.getByLabel("수학 담당 강사").fill("가상수학");
+  await d.getByLabel("수학 담당 선생님").fill("가상수학");
   await clean(page, "입시 정보(입력)");
   await shot(page, "02_입시정보_입력", false);
   await d.getByRole("button", { name: "저장" }).click();

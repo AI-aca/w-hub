@@ -100,7 +100,7 @@ test("3차 점검 C-7: 실전특강 성적 권한이 없으면 다가오는 수�
   await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "실전특강" }).click();
   await side(page).getByRole("link", { name: "수업 현황", exact: true }).click();
   const card = page.locator(".card", { has: page.getByRole("heading", { name: "다가오는 수업" }) });
-  await expect(card.locator("tbody td").nth(5)).not.toHaveText("-"); // 반 칸에 과목(강사) 글자
+  await expect(card.locator("tbody td").nth(5)).not.toHaveText("-"); // 반 칸에 과목(선생님) 글자
   await expect(card.locator("tbody a")).toHaveCount(0);
 });
 
@@ -349,13 +349,13 @@ test("좁은 화면(1100px 아래): 왼쪽이 저절로 접히고, 펼치면 본
   await expect(page.getByLabel("과정")).toBeVisible();
 });
 
-test("관리: 강사 소속 센터", async ({ page }) => {
+test("관리: 선생님 소속 센터", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "관리" }).click();
-  await page.getByRole("link", { name: "센터·학교·강사" }).click();
-  await page.locator(".card", { has: page.getByRole("heading", { name: "강사", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
+  await page.getByRole("link", { name: "센터·학교·선생님" }).click();
+  await page.locator(".card", { has: page.getByRole("heading", { name: "선생님", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
   await dlg(page).getByLabel("이름").fill("소속선생");
   await dlg(page).getByLabel("소속 센터").selectOption({ label: "송도" });
   await dlg(page).getByRole("button", { name: "저장" }).click();
@@ -363,7 +363,7 @@ test("관리: 강사 소속 센터", async ({ page }) => {
   await expect(page.locator("[data-org=staff] tr", { hasText: "소속선생" })).toContainText("송도");
   await page.locator("[data-org=staff]").getByRole("button", { name: "소속선생 고치기" }).click(); // 명부 표 [고치기](항목 117 짜임 글 27)
   await expect(dlg(page).getByLabel("소속 센터").locator("option:checked")).toHaveText("송도");
-  await shot(page, "20_강사_소속센터");
+  await shot(page, "20_선생님_소속센터");
 });
 
 test("평가 › 반 명단: 석차·학생 상세·그래프", async ({ page }) => {
@@ -561,7 +561,7 @@ test("평가 › 반 명단 학생 상세 옆 창: 넘기기·기록·주소·�
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 
-test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정, 조치 기록, 경보 조치, 강사별", async ({ page }) => {
+test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정, 조치 기록, 경보 조치, 선생님별", async ({ page }) => {
   await owner(page);
   await side(page).getByRole("link", { name: "실전특강 설정", exact: true }).click();
   await page.getByRole("button", { name: "P반(Photon) 고치기" }).click(); // 설정 반 표: 줄 끝 [고치기]
@@ -644,11 +644,11 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await expect(page.locator('table.fu tbody tr[data-kind="alert"]', { hasText: "김하나" })).toContainText("늦은 조치");
   // 강사별 · 전체: 강사별 대응 현황(접힌 칸) · 강사를 고르면 그 강사의 과목 하위 3 + 경보
   await cond.getByLabel("묶음", { exact: true }).selectOption("teacher");
-  await expect(page.locator("details", { hasText: "강사별 대응 현황" })).toContainText("소속선생");
-  await cond.getByLabel("강사", { exact: true }).selectOption({ label: "소속선생" });
+  await expect(page.locator("details", { hasText: "선생님별 대응 현황" })).toContainText("소속선생");
+  await cond.getByLabel("선생님", { exact: true }).selectOption({ label: "소속선생" });
   await expect(page.locator('table.fu tbody tr[data-kind="low3"]', { hasText: "김하나" })).toContainText("P반(Photon)");
   await expect(page.locator('table.fu tbody tr[data-kind="low3"]', { hasText: "김하나" })).toContainText("과제 재제출");
-  await shot(page, "26_관리대상_강사별");
+  await shot(page, "26_관리대상_선생님별");
   // 옛 주간 입력의 '이번 회 경보' 알림 칸은 주간 기록에 없다(경보는 관리 대상 한 곳 — 짜임 승인 12-20). 그 회차·반 칸은 그대로 열림
   await page.goto(`/#/weiz/class/${term}/input/${s2}/${pClass}`);
   await expect(page.getByRole("heading", { name: "주간 기록" })).toBeVisible();

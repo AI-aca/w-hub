@@ -123,7 +123,7 @@ test("작업공간 B 입시: 학생 넣기 → 생기부·진단 → 손 채점 
   await pick(reg.getByLabel("1번째 줄 학년"), { label: grades.find((g) => /중3|중학교 3/.test(g)) ?? grades[1] });
   const box = reg.getByRole("group", { name: "입시 정보" });
   await pick(box.getByLabel("지원학교"), SCH);
-  await type(box.getByLabel("담당 강사"), TEACHER);
+  await type(box.getByLabel("담당 선생님"), TEACHER);
   const cls = (await box.getByLabel("학급").locator("option").allTextContents()).filter((t) => t.trim() && !/고르|없음|미정/.test(t));
   console.log("학급 고르기:", cls.join(" / "));
   if (cls[0]) await pick(box.getByLabel("학급"), { label: cls[0] });
@@ -137,7 +137,7 @@ test("작업공간 B 입시: 학생 넣기 → 생기부·진단 → 손 채점 
   S.sid = st.sid; S.tid = st.tid;
   expect([st.target_school, st.teacher_name], "등록 창 값이 DB 에").toEqual([SCH, TEACHER]);
   await shot(page, "생기부목록_학생");
-  done("학생 넣기(생기부 목록 → [+ 학생 등록] → 이름·학교·학년·지원학교·담당 강사·학급 → 등록)", `줄 남음(학년도 ${yr}, 학급 ${st.class_group || "-"})`);
+  done("학생 넣기(생기부 목록 → [+ 학생 등록] → 이름·학교·학년·지원학교·담당 선생님·학급 → 등록)", `줄 남음(학년도 ${yr}, 학급 ${st.class_group || "-"})`);
 
   // 2. 생기부 올리기 → 진단(가짜 AI)
   await press(row(page, NAME).locator('[data-act="record-up"]'));

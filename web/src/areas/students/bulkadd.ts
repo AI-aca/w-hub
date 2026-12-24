@@ -67,7 +67,7 @@ const admBox = (app: App, F: BulkState) => F.one && F.sci && (app.ws === "yonsei
 function admKey(msg: string): Line["admBad"] | null {
   if (msg.startsWith("영재학교 지원학교")) return "gif";
   if (msg.startsWith("지원학교")) return "tgt";
-  if (msg.startsWith("담당 강사")) return "tch";
+  if (/^담당 (강사|선생님)/.test(msg)) return "tch";
   if (msg.startsWith("학급")) return "cls";
   if (msg.startsWith("참고용")) return "ref";
   return /지원학교|입시 정보|입시 칸/.test(msg) ? "" : null;

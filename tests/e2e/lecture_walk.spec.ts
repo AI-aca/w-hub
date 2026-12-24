@@ -68,7 +68,7 @@ test.beforeAll(() => { resetDb(); mkdirSync(OUT, { recursive: true }); });
 
 const STALL: string[] = []; // 걷다 만난 막힘(보고용)
 test.afterAll(() => { if (STALL.length) writeFileSync(`${OUT}/stall.txt`, STALL.join("\n"), "utf8"); });
-test("준비(다른 메뉴의 일): 실전특강 영역 · 강사 둘 · 학생 명부 여섯 · 모의고사 한 회", async ({ request }) => {
+test("준비(다른 메뉴의 일): 실전특강 영역 · 선생님 둘 · 학생 명부 여섯 · 모의고사 한 회", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly', 'scores_mock')`);
   S.owner = await token(request, "owner@test.kr", "원장");
   S.cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === "weiz" && c.name === C1)!.id;
@@ -186,7 +186,7 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   const cell = async (when: string, cls: string, sub: string, tch: string) => {
     await press(page.getByRole("button", { name: `토 ${when} ${cls} 칸 고치기` }));
     await pick(dlg(page).getByLabel("과목"), { label: sub });
-    await pick(dlg(page).getByLabel("강사"), { label: `${tch} (수학·과학)` }); // 강사 이름 뒤에 맡는 과목
+    await pick(dlg(page).getByLabel("선생님"), { label: `${tch} (수학·과학)` }); // 선생님 이름 뒤에 맡는 과목
     await press(dlg(page).getByRole("button", { name: "저장" }));
     await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   };
@@ -252,7 +252,7 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await page.reload();
   await expect(page.getByTestId("text-tt_rules").getByLabel("운영 원칙", { exact: true })).toHaveValue("가상 운영 원칙: 결석은 다음 주에 보충", LOAD);
   await shot(page, "08_요일틀_아래", true);
-  done("10. 요일 틀 아래 요약 · 운영 원칙", "남음(운영 원칙)", "담당 강사 회차 · 정상주/모의고사주 = 손 계산");
+  done("10. 요일 틀 아래 요약 · 운영 원칙", "남음(운영 원칙)", "담당 선생님 회차 · 정상주/모의고사주 = 손 계산");
 
   // 11. 수업 현황(PR 343): 요약의 학기 계획 · 작년과 달라지는 점(저장) · 달력 특별 일정 추가
   await press(side(page, "수업 현황"));
@@ -476,7 +476,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   await press(page.getByRole("button", { name: new RegExp(`2026-11-18.*19:00 ${CLS[0]} 칸 고치기`) }));
   await pick(dlg(page).getByLabel("과목"), { label: "대수" });
-  await pick(dlg(page).getByLabel("강사"), { label: `${T1} (수학·과학)` });
+  await pick(dlg(page).getByLabel("선생님"), { label: `${T1} (수학·과학)` });
   await press(dlg(page).getByRole("button", { name: "저장" }));
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   done("16. 한 주 두 회차: 2주차 수요일 회차 추가 · A반 칸 대수");

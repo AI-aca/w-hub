@@ -768,7 +768,7 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "c-foc-4": async (p) => {
-      await chooseLabel(p, hcond(p).getByLabel(ui("c-foc-4", 0), { exact: true }), "강사별"); await idle(p);
+      await chooseLabel(p, hcond(p).getByLabel(ui("c-foc-4", 0), { exact: true }), "선생님별"); await idle(p);
       await choose(p, hcond(p).getByLabel(ui("c-foc-4", 1), { exact: true }), "all"); await idle(p);
     },
   } },
@@ -1148,7 +1148,7 @@ export const TASKS: Task[] = [
     "a-org-2": async (p) => {
       await click(p, p.locator(".card[data-org=staff]").getByRole("button", { name: ui("a-org-2", 0), exact: true }));
       const nm = fld(p, "이름 (40자까지)");
-      await click(p, nm); await nm.fill("가상 강사");
+      await click(p, nm); await nm.fill("가상 선생님");
       await choose(p, dlg(p).getByLabel(ui("a-org-2", 1), { exact: true }), C1);
       const sj = fld(p, "과목(쉼표로 구분, 한 과목 20자·10개까지)");
       await click(p, sj); await sj.fill("수학");
@@ -1156,7 +1156,7 @@ export const TASKS: Task[] = [
     "a-org-3": async (p) => {
       await click(p, dlg(p).getByRole("button", { name: ui("a-org-3"), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
-      await expect(p.locator(".card[data-org=staff]")).toContainText("가상 강사", LOAD); await rest(p, 600);
+      await expect(p.locator(".card[data-org=staff]")).toContainText("가상 선생님", LOAD); await rest(p, 600);
     },
     "a-org-4": async (p) => {
       await click(p, p.locator(".card[data-org=school]").getByRole("button", { name: `${NS.m1} ${ui("a-org-4", 0)}`, exact: true })); // 명부 표 [고치기](항목 117 짜임 글 27)

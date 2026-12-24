@@ -30,7 +30,7 @@ async function owner(page: Page, path: string) {
   await page.goto(`/#/weiz/class/${S.term}/${path}`);
 }
 
-test("준비: 과정 · 학기 · 과목 둘 · 반 둘 · 강사 둘 · 토요일 두 시간대 · 3주 회차 · 모의고사 두 회(날짜만)", async ({ request }) => {
+test("준비: 과정 · 학기 · 과목 둘 · 반 둘 · 선생님 둘 · 토요일 두 시간대 · 3주 회차 · 모의고사 두 회(날짜만)", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr");
   await call(request, "classSetup", { kind: "course", name: "가상 시간표과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;

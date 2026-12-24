@@ -125,7 +125,7 @@ test("167 열람 계정: 지원·합격에 표 고르기 없음 · 연락처가 
   await expect(page.locator(".content")).not.toContainText("010-0000");
 });
 
-test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학생·학급·학교·지원학교·담당 강사·학부모/학생 연락처 한 표(옛 외고 학생정보 탭, 문서 54 92줄)", async ({ page, request }) => {
+test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학생·학급·학교·지원학교·담당 선생님·학부모/학생 연락처 한 표(옛 외고 학생정보 탭, 문서 54 92줄)", async ({ page, request }) => {
   sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id = 'yonsei'`);
   const cid = ((await call(request, "me")).centers as { workspace_id: string; id: number }[]).find((c) => c.workspace_id === "yonsei")!.id;
   const tk = String(S.owner), yo = (a: string, b: J = {}) => call(request, a, b, tk, "yonsei");
@@ -136,7 +136,7 @@ test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학생·학급�
   await yo("admProfileSave", { track_id: t, target_school: "가상남외고", teacher_name: "가상담당", class_group: "가상반", ver: 0 });
   await open(page, "owner@test.kr", "/#/yonsei/apply");
   await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처·담당" }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "학급", "지원학교", "담당 강사", "학부모 연락처", "학생 연락처", "입시 정보"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "학급", "지원학교", "담당 선생님", "학부모 연락처", "학생 연락처", "입시 정보"]);
   const c = row(page, "가상남외").locator("td");
   await expect(c.nth(2)).toHaveText("가상반"); // 학생 · 학교 · 학급(항목 117 점검 1 — 학급은 학교 뒤)
   await expect(c.nth(3)).toHaveText("가상남외고");

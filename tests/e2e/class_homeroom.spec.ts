@@ -42,7 +42,7 @@ const STU: [string, number, number, [number, number | null]][] = [
   ["가상다1", 2, 50, [80, 80]], ["가상다2", 2, 40, [99, null]],
 ];
 
-test("준비: 가상 과정·반 셋·강사 셋(직함)·시간표·학생 여덟·모의고사 둘(11월)", async ({ request }) => {
+test("준비: 가상 과정·반 셋·선생님 셋(직함)·시간표·학생 여덟·모의고사 둘(11월)", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr");
   for (const [name, title] of [["가상강사갑", "팀장"], ["가상강사을", ""], ["가상강사병", ""]]) await call(request, "staffSave", { name, title, phone: "010-0000-0000", memo: "가상 비고", subjects: ["수학"] });
   await call(request, "classSetup", { kind: "course", name: "가상 담임과정" });
@@ -141,9 +141,9 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await expect(tch.getByRole("button", { name: /^가상강사병T/ })).toContainText("1");
 });
 
-test("관리 › 기관 강사: 직함 · 영역 · 지메일 · 연락처 · 비고 칸 · 편집 창 직함", async ({ page }) => {
+test("관리 › 기관 선생님: 직함 · 영역 · 지메일 · 연락처 · 비고 칸 · 편집 창 직함", async ({ page }) => {
   await owner(page, "/#/weiz/admin/org");
-  const t = page.getByRole("table", { name: "강사 목록" });
+  const t = page.getByRole("table", { name: "선생님 목록" });
   for (const h of ["직함", "영역(과목)", "지메일", "연락처", "비고"]) await expect(t.getByRole("columnheader", { name: h })).toBeVisible();
   const r = t.locator("tbody tr", { hasText: "가상강사갑" });
   await expect(r).toContainText("팀장");

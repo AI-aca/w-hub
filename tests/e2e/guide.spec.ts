@@ -260,7 +260,7 @@ test("홈·관리 '이 메뉴 사용법': 하려는 일·단계·그림 · 관�
   await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
   await expect(guide(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`#/${WS}/admin/org$`));
-  await expect(page.getByRole("heading", { level: 1, name: "센터·학교·강사" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "센터·학교·선생님" })).toBeVisible();
   // 열람 계정: 홈 일은 둘 다(권한 없이 누구나), 관리 주소에서는 관리 일이 하나도 없음 → 전체 사용법이 먼저, '이 메뉴 사용법'은 아직 없다는 글
   const p = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
   await open(p, `/#/${WS}/home`, 1440, 900, { email: USERS.viewer, name: USERS.viewer });

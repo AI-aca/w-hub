@@ -268,7 +268,7 @@ test("2 실전특강 › 시간표 · 진도·계획 · 수업 현황: 넣기 �
   await noDlg(page);
   await press(page.getByRole("button", { name: "수 19:00 가1반 칸 고치기" }));
   await pick(dlg(page).getByLabel("과목"), { label: "대수" });
-  await pick(dlg(page).getByLabel("강사"), (await dlg(page).getByLabel("강사").locator("option", { hasText: "가상수학" }).first().getAttribute("value"))!);
+  await pick(dlg(page).getByLabel("선생님"), (await dlg(page).getByLabel("선생님").locator("option", { hasText: "가상수학" }).first().getAttribute("value"))!);
   await press(dlg(page).getByRole("button", { name: "저장" }));
   await noDlg(page);
   await page.reload();

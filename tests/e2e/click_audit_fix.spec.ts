@@ -375,7 +375,7 @@ async function careShown(page: Page, kinds: string[]): Promise<number> {
   return page.locator(sel).count();
 }
 
-test("10. 홈 '처리할 과목 경보' 카드: 강사 연결 없는 관리자·원장은 전체 현황, 연결된 사람은 그 교사 — 카드 수 = 열린 화면의 처리할 경보 수", async ({ browser }) => {
+test("10. 홈 '처리할 과목 경보' 카드: 선생님 연결 없는 관리자·원장은 전체 현황, 연결된 사람은 그 교사 — 카드 수 = 열린 화면의 처리할 경보 수", async ({ browser }) => {
   test.setTimeout(180_000);
   const ws = S.wss[0];
   // 보통 자료의 실전특강 기록(모의·테스트 점수)으로는 경보가 0 → '가상수학' 강사 칸의 지난 수업마다 반의 첫 학생을 결석으로(결석 최근 3회 중 2회 = 경보). '가상과학'은 경보 0 — 교사를 바꿔 고르면 수가 달라지게
@@ -403,7 +403,7 @@ test("10. 홈 '처리할 과목 경보' 카드: 강사 연결 없는 관리자·
   };
   await run(ADMIN, "teacher/all");
   await run(OWNER, "teacher/all");
-  await run(ROLES[2], "teacher/all"); // 강사 연결 없는 열람 계정도 전체 현황(총괄 결정 — 읽기만, 조치 단추 없음)
+  await run(ROLES[2], "teacher/all"); // 선생님 연결 없는 열람 계정도 전체 현황(총괄 결정 — 읽기만, 조치 단추 없음)
   // 관리자를 강사 '가상수학'과 연결 → 카드·화면 모두 그 교사 것만
   sql(`update org.staff set email = '${ADMIN.email}' where name = '가상수학' and workspace_id = '${ws}'`);
   try { await run(ADMIN, "teacher/(?!all)[^/?]+"); }
@@ -421,7 +421,7 @@ test("10-2. 홈에서 연 길은 그 창의 기억(다른 교사·상태 거름�
     await page.goto("/");
     await loginAs(page, EDITOR.email, EDITOR.name);
     const cond = page.locator(".head .cond");
-    const pickT = () => cond.getByLabel("강사", { exact: true });
+    const pickT = () => cond.getByLabel("선생님", { exact: true });
     const pickedName = async () => (await pickT().locator("option:checked").innerText()).trim();
     // ① 처리할 과목 경보: 홈 → 평가 › 관리 대상 강사별(가상수학). 그 뒤 강사를 '가상과학'으로, 상태를 [전체]로 바꾸고 → 다시 홈 카드
     const a = await homeCard(page, ws, "weekly_alerts");
@@ -472,7 +472,7 @@ test("10-2. 홈에서 연 길은 그 창의 기억(다른 교사·상태 거름�
   }
 });
 
-test("같은 꼴 2. 홈 '집중관리 학생' 카드: 강사로 연결된 담당 강사(편집)는 교사별(내 과목 하위 3명), 그 밖은 반별 — 카드 수 = 열린 화면의 대상 줄 수", async ({ browser }) => {
+test("같은 꼴 2. 홈 '집중관리 학생' 카드: 강사로 연결된 담당 선생님(편집)는 교사별(내 과목 하위 3명), 그 밖은 반별 — 카드 수 = 열린 화면의 대상 줄 수", async ({ browser }) => {
   test.setTimeout(180_000);
   const ws = S.wss[0], EDITOR = ROLES[1];
   const run = async (who: { key: string; email: string; name: string }, view: string) => {
@@ -488,7 +488,7 @@ test("같은 꼴 2. 홈 '집중관리 학생' 카드: 강사로 연결된 담당
       // 반별 = 반 하위 5(담임) · 교사별 = 맡은 과목 하위 3. 관리 대상 표는 경보 줄도 같이 보이므로 종류로 센다
       expect.soft(await careShown(page, [view === "teacher" ? "low3" : "low5"]), `${who.key} → ${view}: 대상 줄 수`).toBe(c.n);
       expect.soft(page.url(), `${who.key} 주소`).toMatch(new RegExp(`/care/${view}/`));
-      if (view === "teacher") await expect.soft(page.locator(".head .cond").getByLabel("강사", { exact: true }).locator("option:checked"), `${who.key} 교사별(내 과목)`).toHaveText("가상수학");
+      if (view === "teacher") await expect.soft(page.locator(".head .cond").getByLabel("선생님", { exact: true }).locator("option:checked"), `${who.key} 교사별(내 과목)`).toHaveText("가상수학");
     } finally { await ctx.close(); }
   };
   await run(ADMIN, "class");

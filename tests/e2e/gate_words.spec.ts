@@ -31,7 +31,7 @@ test("로그인 → 승인 대기 → 영역 없음 → 첫 화면: 글마다 �
   await fits(page);
   await loginAs(page, EMAIL, NAME);
   await expect(page.getByRole("heading", { name: "승인 대기 중" })).toBeVisible();
-  await expect(box).toContainText("원장님께 이 이메일을 알리고 승인을 요청하세요.");
+  await expect(box).toContainText("관리자에게 이 이메일을 알리고 승인을 요청하세요.");
   await expect(box).toContainText("승인되면 이 화면에서 바로 들어갑니다.");
   await expect(box).toContainText("창을 닫았으면 다시 로그인하세요."); // 새로 고치면 로그인 화면(대기에는 로그인 토큰이 없음)
   await expect(page.getByTestId("pending-check")).toHaveText("이 화면이 30초마다 승인을 확인합니다.");
@@ -46,7 +46,7 @@ test("로그인 → 승인 대기 → 영역 없음 → 첫 화면: 글마다 �
   await ownerCall(request, "userSave", { email: EMAIL, status: "approved", memberships: [] });
   await box.getByRole("button", { name: "다시 확인" }).click();
   await expect(page.getByRole("heading", { name: "아직 맡은 업무가 없습니다" })).toBeVisible();
-  await expect(box).toContainText("원장님께 쓸 영역(학생·모의고사·내신·실전특강…)을 정해 달라고 요청하세요.");
+  await expect(box).toContainText("관리자에게 쓸 영역(학생·모의고사·내신·실전특강…)을 정해 달라고 요청하세요.");
   await expect(box).toContainText("정해지면 이 화면이 30초마다 확인해 바로 메뉴가 나타납니다.");
   await fits(page);
   await shot(page, "영역없음");
