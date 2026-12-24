@@ -57,7 +57,14 @@ test("준비: 지시문 · 학급 · 학급 평균 · 응시 셋(하나는 작�
 test("성적표: 그래프 셋 · 평균 보이기(모두·전체만·학급만) · 문항별 정답표 · 가로", async ({ page }) => {
   await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
   const v = await openReport(page, "가상학생일"), pages = v.locator(".pv-pages");
-  for (const name of ["총점 비교", "영역별 점수 비교", "영역별 균형도"]) await expect(pages.locator(`svg[aria-label="${name}"]`)).toHaveCount(1);
+  for (const name of ["총점 비교", "영역별 점수 비교", "영역별 균형도"]) await expect(pages.getByRole("img", { name, exact: true })).toHaveCount(1);
+  // 시험지에 없는 영역(어휘)은 표에 없음 · 코멘트가 없는 영역은 정해진 한 줄 평 · 문항별 정답표는 처음부터 들어감 · 막대에 무늬 없음
+  await expect(pages.locator(".dr-ch-tab tbody tr")).toHaveCount(5);
+  await expect(pages.locator(".dr-ch-tab")).not.toContainText("어휘");
+  await expect(pages.locator(".dr-say b")).toHaveText(["문법", "작문", "독해", "듣기"]);
+  await expect(pages.locator(".dr-say p").first()).toContainText("평균");
+  await expect(v.getByTestId("diag-report-qtable")).toBeChecked();
+  await expect(pages.locator("pattern")).toHaveCount(0);
   const th = (t: string) => pages.locator("th", { hasText: t });
   await expect(th("전체 평균")).toHaveCount(1);
   await expect(th("학급 평균")).toHaveCount(1);
@@ -313,6 +320,9 @@ test("인쇄: 성적표 배너 — 없으면 아무것도 안 붙음 · 올리�
     expect([got.banners, got.hasBn]).toEqual([1, true]);
     const pages = await pdfBoxes(got.file);
     expect(pages.length).toBeGreaterThanOrEqual(2); // 여러 쪽
+    const flat = pages.map((pg) => pg.texts.map((t) => t.s).join("")).join("").replace(/\s+/g, "");
+    for (const [t, n] of [["종합", 30], ["Grammar", 14], ["Vocabulary", 14], ["기타", 14]] as const) for (let i = 1; i <= n; i++) expect(flat, `${t} ${i}번째 줄이 종이에 있음`).toContain(`${t}가상코멘트${i}번째줄입니다.쪽이넘어가도배너와겹치지않아야합니다.`);
+    for (const [i, pg] of pages.entries()) { const all = pg.texts.map((t) => t.s).join("").replace(/\s+/g, ""); expect(all, `${i + 1}쪽 머리에 시험지 · 학생 이름`).toContain("가상성적표채우기성적표"); expect(all).toContain("가상학생이"); expect(all, "쪽 번호").toContain(`${i + 1}/${pages.length}`); }
     const cut = (a: number[], b: number[]) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
     for (const [i, pg] of pages.entries()) {
       const bn = pg.imgs.filter((r) => r[0] > pg.w / 2 && r[3] < pg.h * 0.3);
@@ -393,13 +403,13 @@ test("인쇄물 점검: 진단 성적표 세로 · 가로 — 잘림 · 넘침 �
   for (const land of [false, true]) {
     const v = await openReport(page, "가상학생일");
     await v.getByRole("button", { name: land ? "가로" : "세로", exact: true }).click();
-    await v.getByTestId("diag-report-qtable").check();
+    await expect(v.getByTestId("diag-report-qtable")).toBeChecked();
     await page.evaluate(() => { window.print = () => {}; });
     await v.getByRole("button", { name: "인쇄", exact: true }).click();
     const ask = dlg(page, "인쇄");
     await expect.poll(async () => (await page.locator("#paper-print .paper").count()) + (await ask.count()), { timeout: 20_000 }).toBeGreaterThan(0);
     if (await ask.count()) await ask.getByRole("button", { name: "인쇄", exact: true }).click();
-    await auditPrint(page, PRINT_OUT, land ? "B_진단성적표_가로" : "B_진단성적표_세로", { land, allowPages: land ? 3 : 2 }); // 가로는 쪽 높이가 낮아 글꼴(리눅스 CI)에 따라 코멘트가 셋째 쪽으로 이어짐 — 잘림 없이 이어지면 됨
+    await auditPrint(page, PRINT_OUT, land ? "B_진단성적표_가로" : "B_진단성적표_세로", { land, allowPages: land ? 3 : 2 }); // 세로 기본 2쪽(원장님 12-24) · 가로는 쪽 높이가 낮아 글꼴(리눅스 CI)에 따라 코멘트가 셋째 쪽으로 이어짐 — 잘림 없이 이어지면 됨
     await page.evaluate(() => dispatchEvent(new Event("afterprint")));
     await expect(page.locator("#paper-print")).toHaveCount(0);
     await v.getByRole("button", { name: "닫기", exact: true }).click();

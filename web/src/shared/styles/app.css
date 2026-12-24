@@ -73,6 +73,7 @@ select:disabled{appearance:none;-webkit-appearance:none;background-image:none;cu
 /* 글 칸(여러 줄)은 공용 부품 하나(shared/ui/textbox.ts grow): 손잡이 없음, 한 줄에서 시작해 글 분량만큼 늘고 화면 절반(50vh)부터는 칸 안에서 굴림(화면_기준 4-2) */
 textarea{resize:none}
 textarea.ta{min-height:var(--ctl);max-height:50vh;overflow-y:hidden;line-height:1.7}
+textarea.ta.ta-full{max-height:none} /* 창 하나로만 굴리는 곳(성적표 코멘트) */
 .num{font-variant-numeric:tabular-nums}
 /* 상단 */
 .top{--top-gap:var(--sp-dense);position:fixed;inset:0 0 auto 0;height:56px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:var(--top-gap);padding:0 var(--sp-4);z-index:var(--z-top)}

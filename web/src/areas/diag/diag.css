@@ -53,15 +53,6 @@
 .dr-sug p,.dr-hrow p{margin:0;white-space:pre-wrap;line-height:1.7}
 .dr-hrow{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-hair);padding-bottom:var(--sp-1);border-bottom:1px solid var(--line)}
 .dr-hrow:last-child{border-bottom:0;padding-bottom:0}
-/* 성적표 그래프·문항별 정답표(report_sheet.ts) · 통계 그래프(charts.ts) */
-.dr-qt{margin-top:var(--sp-1);break-inside:avoid}
-.dr-qg{width:100%;table-layout:fixed;margin-top:var(--sp-1)}
-.dr-qg th,.dr-qg td{text-align:center;padding:var(--sp-hair) 0}
-.dr-qt table.dr-qg :is(th,td){height:auto;padding:var(--sp-hair) 0} /* 줄 높이는 글 높이대로(화면 목록 표의 46px 가 끼면 정답표가 쪽마다 넘쳐 가로 A4 가 3쪽이 됐음) */
-.dr-qd{font-size:var(--fs-s);color:var(--mute)}
-.dr-qm{font-weight:700}
-.dr-qm.m-o{color:var(--ok)}
-.dr-qm.m-x{color:var(--bad)}
 .dr-acts{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--sp-1) var(--sp-3)}
 .dr-err-all{margin:0}
 .dx-chart{display:block;max-width:100%;height:auto}

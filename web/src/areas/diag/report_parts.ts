@@ -1,4 +1,4 @@
-// 온라인 진단 › 성적표 종이 부품(시안 셋이 같이 씀): 꽉 찬 색 막대 · 균형도 · 영역표 · 난이도 · 한 줄 평 · 문항별 정답표 · 코멘트.
+// 온라인 진단 › 성적표 종이 부품: 꽉 찬 색 막대 · 균형도 · 영역표 · 난이도 · 한 줄 평 · 문항별 정답표 · 코멘트.
 //   무늬 없이 색과 명암으로 가른다(흑백 인쇄에서도): 개인 = 남색(가장 진함) · 학급 평균 = 중간 파랑 · 전체 평균 = 금색(밝음) · 만점 = 아주 옅은 바탕.
 import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { SECTIONS } from "../../shared/core/diag_calc";
@@ -63,11 +63,6 @@ export function balance(r: Rep, size: number): TemplateResult {
     })}</svg>`;
 }
 
-/** 가로 겹침 막대 하나: 옅은 만점 칸 · 남색 개인 막대 · 평균 표시(전체 = 금색 위쪽, 학급 = 파랑 아래쪽 — 값이 같아도 둘 다 보이게) */
-export function track(l: Line): TemplateResult {
-  const mark = (v: number | null | undefined, k: "all" | "cls") => (v == null ? nothing : html`<b class=${`t-${k}`} style=${`left:${share(v, l.m)}%`}></b>`);
-  return html`<div class=${l.all != null && l.cls != null ? "dr-tr" : "dr-tr dr-one"}><i class="t-me" style=${`width:${share(l.s, l.m)}%`}></i>${mark(l.all, "all")}${mark(l.cls, "cls")}</div>`;
-}
 /** 개인 · 평균을 한 줄씩(총점 비교) */
 export function totalBars(r: Rep): TemplateResult {
   const l = totalLine(r);
@@ -89,16 +84,12 @@ const headRow = (r: Rep) => { const c = avgCols(r); return html`<thead><tr><th c
 export function sectionTable(r: Rep): TemplateResult {
   return html`<div class="dr-ch-tab"><div class="tbox"><table class="t">${headRow(r)}<tbody>${lines(r).map((l) => html`<tr>${cells(l)}</tr>`)}<tr class="dr-sum">${cells(totalLine(r), true)}</tr></tbody></table></div></div>`;
 }
-/** 영역표 + 겹침 막대 + 한 줄 평을 한 표로(시안 나) */
-export function barTable(r: Rep): TemplateResult {
-  const c = avgCols(r), span = 5 + Number(c.all) + Number(c.cls);
-  return html`<div class="dr-ch-tab dr-bt"><div class="tbox"><table class="t">${headRow(r)}
-    ${[...lines(r), totalLine(r)].map((l) => html`<tbody class=${l.key === "total" ? "dr-sum" : ""}><tr>${cells(l, true)}</tr>
-      <tr class="dr-br"><td colspan=${span}>${track(l)}${l.key === "total" ? nothing : html`<p>${say(l, clsLabel(r))}</p>`}</td></tr></tbody>`)}</table></div></div>`;
-}
-/** 영역별 한 줄 평 */
+/** 영역별 평: 그 영역 코멘트(AI · 선생님)가 있으면 그 글, 없으면 정해진 문장(report_data.ts say). 시험지에 없는 영역이라도 쓴 코멘트가 있으면 보인다 */
 export function says(r: Rep): TemplateResult {
-  return html`<div class="dr-says">${lines(r).map((l) => html`<b>${l.ko}</b><p>${say(l, clsLabel(r))}</p>`)}</div>`;
+  const ls = lines(r), more = SECTIONS.filter((k) => !ls.some((l) => l.key === k) && commentOf(r, "section", k)?.body);
+  const it = [...ls.map((l) => ({ ko: l.ko, body: commentOf(r, "section", l.key)?.body || say(l, clsLabel(r)) })),
+    ...more.map((k) => ({ ko: r.sections.find((x) => x.key === k)?.ko ?? k, body: commentOf(r, "section", k)!.body }))].filter((x) => x.body);
+  return it.length ? html`<div class="dr-says"><h4>영역별 평</h4>${it.map((x) => html`<div class="dr-say"><b>${x.ko}</b><p>${x.body}</p></div>`)}</div>` : html``;
 }
 /** 난이도별(문항이 있는 난이도만): 이름 · 막대 · 점수 */
 export function diffs(r: Rep): TemplateResult {
@@ -118,26 +109,24 @@ const mark = (q: Item): string => {
   if (q.max > 0 && q.score === 0) return "X";
   return "△";
 };
-/** 문항별 정답표: 영역마다 10칸씩 */
-export function questionTable(r: Rep): TemplateResult {
-  if (!r.items.length) return html`<div><h4>문항별 정답표</h4><p class="dr-note">영역별 점수만 넣은 기록이라 문항별 정답표가 없습니다.</p></div>`;
-  // 제목은 첫 영역 묶음 안에(쪽 끝에 제목만 남지 않게 — .dr-qt 는 쪽에서 갈리지 않음)
+/** 문항별 정답표: 두 영역씩 나란히, 한 줄에 5 ~ 10칸(가장 문항이 많은 영역이 고르게 나뉘는 칸 수 — 빈칸을 줄임). wide = 영역이 적고 글이 짧은 종이: 영역마다 한 줄 전체를 쓴다 */
+export function questionTable(r: Rep, wide = false): TemplateResult {
+  if (!r.items.length) return html``; // 영역별 점수만 넣은 기록 — 까닭은 종이 아래 고르기 옆에(학부모께 드리는 종이에는 안 적음)
+  const most = Math.max(...r.sections.map((s) => r.items.filter((q) => q.section === s.key).length)), cols = Math.max(5, Math.ceil(most / Math.ceil(most / 10)));
   const head = html`<h4>문항별 정답표 <small>O 맞음 · △ 부분 점수 · X 틀림</small></h4>`;
-  return html`<div>${r.sections.filter((s) => r.items.some((q) => q.section === s.key)).map((s, si) => {
+  return html`<div class="dr-qs">${head}<div class=${`dr-q2${wide ? " dr-wide" : ""}`}>${r.sections.filter((s) => r.items.some((q) => q.section === s.key)).map((s) => {
     const qs = r.items.filter((q) => q.section === s.key), rows: Item[][] = [];
-    for (let i = 0; i < qs.length; i += 10) rows.push(qs.slice(i, i + 10));
-    return html`<div class="dr-qt">${si ? nothing : head}<b>${s.ko}</b>${rows.map((g) => html`<div class="tbox"><table class="t dr-qg"><tbody>
-      <tr class="dr-qn">${g.map((q) => html`<th>${q.no}</th>`)}${Array.from({ length: 10 - g.length }, () => html`<th></th>`)}</tr>
-      <tr>${g.map((q) => html`<td class="dr-qd">${q.difficulty || "-"}</td>`)}${Array.from({ length: 10 - g.length }, () => html`<td></td>`)}</tr>
-      <tr>${g.map((q) => html`<td class=${`dr-qm m-${mark(q) === "O" ? "o" : mark(q) === "X" ? "x" : "p"}`}>${mark(q)}</td>`)}${Array.from({ length: 10 - g.length }, () => html`<td></td>`)}</tr>
+    for (let i = 0; i < qs.length; i += cols) rows.push(qs.slice(i, i + cols));
+    return html`<div class="dr-qt"><b>${s.ko}</b>${rows.map((g) => html`<div class="tbox"><table class="t dr-qg"><tbody>
+      <tr class="dr-qn">${g.map((q) => html`<th>${q.no}</th>`)}${Array.from({ length: cols - g.length }, () => html`<th></th>`)}</tr>
+      <tr>${g.map((q) => html`<td class="dr-qd">${q.difficulty || "-"}</td>`)}${Array.from({ length: cols - g.length }, () => html`<td></td>`)}</tr>
+      <tr>${g.map((q) => html`<td class=${`dr-qm m-${mark(q) === "O" ? "o" : mark(q) === "X" ? "x" : "p"}`}>${mark(q)}</td>`)}${Array.from({ length: cols - g.length }, () => html`<td></td>`)}</tr>
     </tbody></table></div>`)}</div>`;
-  })}</div>`;
+  })}</div></div>`;
 }
 
-/** 선생님 코멘트(쓴 칸만). 하나도 없으면 아무것도 그리지 않는다 */
-export function comments(r: Rep): TemplateResult | typeof nothing {
-  const it = [{ name: "종합", body: commentOf(r, "overall")?.body },
-    ...SECTIONS.map((k) => ({ name: r.sections.find((x) => x.key === k)?.ko ?? k, body: commentOf(r, "section", k)?.body })),
-    { name: "기타사항", body: commentOf(r, "note")?.body }].filter((x) => x.body);
-  return it.length ? html`<div class="dr-cs"><h4>선생님 코멘트</h4>${it.map((x) => html`<div class="dr-c"><b>${x.name}</b><p>${x.body}</p></div>`)}</div>` : nothing;
+/** 종합 코멘트 · 기타사항 상자(쓴 것만) */
+export function note(r: Rep, kind: "overall" | "note", title: string): TemplateResult | typeof nothing {
+  const body = commentOf(r, kind)?.body;
+  return body ? html`<div class="dr-c"><h4>${title}</h4><p>${body}</p></div>` : nothing;
 }

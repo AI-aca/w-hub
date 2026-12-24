@@ -14,9 +14,8 @@ export interface Rep {
   recommend: string | null; chosen: string; classes: string[]; class_avg: AvgSet | null; all_avg: AvgSet; lowest: boolean; comments: Comment[]; items: Item[];
 }
 export type AvgMode = "all" | "overall" | "class";
-export type Draft = "a" | "b" | "c";
-/** 성적표 화면 상태(보기 창을 닫아도 남는 고르기): 평균 보이기 · 최저학급 · 가로 인쇄 · 문항별 정답표 · (임시) 시안 */
-export const V = { mode: "all" as AvgMode, lowest: false, land: false, qtable: false, draft: "a" as Draft };
+/** 성적표 화면 상태(보기 창을 닫아도 남는 고르기): 평균 보이기 · 최저학급 · 가로 인쇄 · 문항별 정답표 */
+export const V = { mode: "all" as AvgMode, lowest: false, land: false, qtable: true };
 
 export const commentOf = (r: Rep, kind: string, section = "") => r.comments.find((c) => c.kind === kind && c.section === section);
 export const pctText = (p: number) => `상위 ${pt(round1(p))}%`;
@@ -52,7 +51,7 @@ const BANDS: [number, string][] = [
   [30, "흔들리는 부분이 많습니다. 기본 개념부터 다져야 합니다."],
   [0, "기초를 새로 세울 영역입니다. 쉬운 문제부터 시작합니다."],
 ];
-/** 영역별 한 줄 평 */
+/** 영역별 한 줄 평 — 그 영역의 코멘트(AI · 선생님)가 없을 때만 대신 쓴다(report_parts.ts says) */
 export function say(l: Line, clsName: string): string {
   if (l.s == null || l.rate == null) return "";
   const [name, avg] = l.all != null ? ["전체 평균", l.all] : [clsName, l.cls];
