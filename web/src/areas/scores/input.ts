@@ -101,6 +101,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
     <div class="pickbar">
       ${ed ? html`<button class="btn sm" @click=${() => addDialog(app)}>+ 학생 넣기</button>` : nothing}
       <span class="note">${rows.length}명${hidden ? ` (조건 줄로 숨긴 ${hidden}명)` : ""}</span>
+      <span class="note mki-more">→ 표 오른쪽에 칸이 더 있습니다</span>
       <div class="sp"></div>
       ${M.fresh ? html`<span class="note" aria-live="polite">${M.fresh}</span>` : nothing}
     </div>

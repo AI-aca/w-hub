@@ -126,7 +126,8 @@ export function syllabusMain(app: App): TemplateResult {
 export const SEL_W = "flex:none;width:calc(var(--sp-7) * 3 + var(--sp-2))";
 /** 글이 152px 에 다 들어가지 않는 고르기 칸(리포트 차수 · 요청·건의 상태)은 틀의 .fit 꼴(글 길이대로, 총괄 결정 12-21) — class="sel fit" 와 함께 쓴다 */
 // 요청·건의처럼 고르기가 .cond-f>.cf 안에 있으면 틀의 늘이기 규칙(frame.css 92줄, 폭 2칸)이 .fit 를 이겨 글이 잘려서 폭도 여기서 .fit 와 같은 값으로 준다
-export const SEL_FIT = "flex:none;width:auto;max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)";
+// calc-size 의 4px: 글 폭에 딱 맞추면 마지막 글자 끝이 깎여 보인다(특별반 → 특별빈). 모르는 브라우저는 앞의 auto 를 쓴다
+export const SEL_FIT = "flex:none;width:auto;width:calc-size(auto, size + 4px);max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)";
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 /** 학부모 안내장. 보기 · 반은 주소에 둔다(letter/<letter|sends>/<반 · 0 = 통합>) — 발송 기록을 쓰다가 새로 고쳐도 같은 보기로(걷기 시험 12-21: 새로 고치면 '안내장 내용 보기'로 돌아갔음) */
 export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {

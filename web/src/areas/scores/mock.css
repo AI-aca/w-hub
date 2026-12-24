@@ -8,6 +8,10 @@
 .cond .mk-past{display:flex;gap:var(--sp-1);align-items:center;white-space:nowrap;font-size:var(--fs-m);color:var(--ink2)}
 /* 성적 입력표: 표 안 칸은 30px(화면_기준 4-2 — 표 칸은 줄 높이를 꽉 채우지 않는다) */
 table.g.mki{width:100%}
+/* 표가 상자보다 넓어 오른쪽에 칸이 더 있을 때(markMore 의 data-more): 한 줄 알림 + 좁은 화면과 같은 진한 흐림(칸 바탕이 옅어 보통 흐림은 묻혔다) */
+.mki-more{display:none;font-weight:600;color:var(--ink2)}
+.content:has(.gridwrap[data-more*="r"]>table.mki) .mki-more{display:inline}
+.gridwrap[data-more*="r"]:has(>table.mki)::after{background:linear-gradient(90deg,transparent,var(--line))}
 table.g.mki td.inp input{height:30px}
 /* 결과 표(table.t): 머리 여러 줄이 함께 붙어 있게(줄마다 위 자리), 가운데 맞춤, 접기·과거 자료 줄 */
 table.t.mkr th,table.t.mk-tr th{text-align:center}
