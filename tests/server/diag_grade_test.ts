@@ -74,6 +74,47 @@ Deno.test({ name: "③ ④ 가짜 AI 채점 · 실패(500) → ai_failed → 다
   eq(ok200(await W("de", "diagGradeAi", { attempt_id: P.a1 })).graded, 1);
 }});
 
+Deno.test({ name: "제출을 다시 보내도 AI 는 한 번만: 채점이 끝난 뒤 · 채점하는 동안 · 같은 순간 셋 · AI 가 실패한 뒤", ...opts, fn: async () => {
+  await AIKEYS();
+  const submit = (session: string) => call({ action: "diagSubmit", session, answers: { [P.q[2]]: "가상 다시 보낸 작문" } });
+  const grades = () => AI.calls.filter((c) => c.includes("<<GRADE>>")).length;
+  AI.mode = "ok"; AI.score = 2;
+  try {
+    // 채점이 끝난 뒤
+    AI.calls.length = 0;
+    const a = await begin(P.pid, "가상다시하나");
+    const first = ok200(await submit(a.session));
+    await aiIdle();
+    eq(grades(), 1, "첫 제출은 AI 를 한 번 부름");
+    for (let i = 0; i < 3; i++) eq(ok200(await submit(a.session)), first);
+    await aiIdle();
+    eq(grades(), 1, "채점이 끝난 뒤 다시 보냄");
+    // 채점하는 동안
+    AI.calls.length = 0; AI.wait = 800;
+    const b = await begin(P.pid, "가상다시둘");
+    ok200(await submit(b.session));
+    ok200(await submit(b.session));
+    await aiIdle();
+    eq(grades(), 1, "채점하는 동안 다시 보냄");
+    // 같은 순간
+    AI.calls.length = 0;
+    const c = await begin(P.pid, "가상다시셋");
+    for (const r of await Promise.all([1, 2, 3].map(() => submit(c.session)))) ok200(r);
+    await aiIdle();
+    eq(grades(), 1, "같은 순간 셋");
+    // AI 가 실패한 뒤: 응시 화면의 다시 보내기는 AI 를 또 부르지 않음(다시 하기는 선생님만)
+    AI.wait = 0; AI.mode = "err";
+    const d = await begin(P.pid, "가상다시넷");
+    ok200(await submit(d.session));
+    await aiIdle();
+    eq((await scores(d.attempt))[P.q[2]].ai_failed, true);
+    AI.mode = "ok"; AI.calls.length = 0;
+    ok200(await submit(d.session));
+    await aiIdle();
+    eq([grades(), (await scores(d.attempt))[P.q[2]].score], [0, null], "실패한 뒤 다시 보냄");
+  } finally { AI.mode = "ok"; AI.wait = 0; }
+}});
+
 Deno.test({ name: "④-2 제출은 AI 를 기다리지 않음(뒤에서 채점) · 주관형 한꺼번에(상한 AI_PARALLEL, 여러 학생 합쳐도) · 문항·묶음 그림 보냄 · 뒤 작업 끊김 → 빈 점수로 보이고 다시 하기", ...opts, fn: async () => {
   await AIKEYS();
   // 가상 시험지: 주관형 AI 6개 — 1번은 문항 그림, 2번은 묶음 그림

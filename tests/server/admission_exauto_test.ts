@@ -207,6 +207,28 @@ Deno.test({ name: "이미 합격한 학생 채우기: 세기 → 등록(뽑기 �
   eq((await W(T.cad, "admExFileUrl", { file_id: R.f3 })).status, 200);
 }});
 
+Deno.test({ name: "이름 가리기: 파일 목록(admExFiles)·저장된 사례(admExList)도 보기(admExView)와 같게 센터 제한 관리는 빈 값 · 다른 칸과 줄 수는 전체 관리와 같음", ...opts, fn: async () => {
+  const NAME = "가상손올림이름";
+  const [f] = await sql`insert into admission.exemplar_files (workspace_id, source, outcome, display_name, school_name, storage_bucket, storage_path, file_size, parse_status, created_by)
+    values ('weiz', 'manual', 'sci_final', ${NAME}, '가상별중', 'exemplars', 'name-mask.pdf', 10, 'done', 'zad@test.kr') returning id::int as id`;
+  await sql`insert into admission.exemplars (workspace_id, file_id, category, kind, outcome, content) values ('weiz', ${f.id}, 'math_research', 'text', 'sci_final', '가상 이름 가리기 문장')`;
+  try {
+    const blank = (rows: J[], k: string) => rows.map((x) => ({ ...x, [k]: "" }));
+    const af = ok200(await W(T.ad, "admExFiles")).files as J[], cf = ok200(await W(T.cad, "admExFiles")).files as J[];
+    eq(af.find((x) => x.id === f.id)!.display_name, NAME, "전체 관리는 이름을 봄");
+    eq(cf, blank(af, "display_name"), "센터 제한 관리는 이름만 빈 값");
+    const al = ok200(await W(T.ad, "admExList", { file_id: f.id })).rows as J[], cl = ok200(await W(T.cad, "admExList", { file_id: f.id })).rows as J[];
+    eq(al.map((x) => x.file_name), [NAME], "전체 관리는 이름을 봄");
+    eq(cl, blank(al, "file_name"), "센터 제한 관리는 이름만 빈 값");
+    for (const a of ["admExView", "admExFiles", "admExList"]) ok(!JSON.stringify(ok200(await W(T.cad, a))).includes(NAME), `${a}: 이름 없음`);
+    await sql`update admission.exemplar_files set status = 'archived' where id = ${f.id}`;
+    eq((ok200(await W(T.cad, "admExFiles", { archived: true })).files as J[]).filter((x) => x.id === f.id).map((x) => x.display_name), [""], "숨긴 파일 목록도 같음");
+  } finally {
+    await sql`delete from admission.exemplars where file_id = ${f.id}`;
+    await sql`delete from admission.exemplar_files where id = ${f.id}`;
+  }
+}});
+
 Deno.test({ name: "채우기 두 번이 같은 순간에 와도 트랙마다 자동 사례 하나(트랙 잠금 · 고유 색인) — 3회", ...opts, fn: async () => {
   // 3회: 잠금이 없으면 두 부름이 모두 '없음'을 보고 넣으려다 고유 색인에 걸려 한쪽이 500 이 된다(틀이 5xx 를 막음). 회마다 새 트랙이라 결과가 서로 섞이지 않는다
   await race(["admExAutoFill"], {
