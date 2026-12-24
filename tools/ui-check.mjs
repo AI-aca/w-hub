@@ -7,6 +7,7 @@
 //   unit  (엄격) CSS 길이는 px(+ %, vh·vw, fr, 인쇄용 mm). rem·em·pt 등 글자 기준 단위는 쓰지 않는다(전역 규칙 5).
 //   color (늘리지 않기) 색은 app.css 의 :root·body.yonsei 토큰(var(--…))으로만. 그 밖의 색 글자(#hex·rgb()·hsl())는 파일별 개수가 기준보다 늘면 실패.
 //   word  (늘리지 않기) 화면 글자에서 같은 뜻의 다른 말을 하나로: 표(WORDS)의 '안 쓰는 말'이 파일별 개수보다 늘면 실패. 주석은 보지 않는다.
+//         WORDS 는 코드 글자 전체, 낱말 통일 25묶음(tools/ui-words.mjs)은 화면에 보이는 글자 토막(tools/ui-text.mjs)만 본다 — 저장 값을 견주는 곳은 걸리지 않는다.
 //   ban   (엄격, 예외 0) 화면_기준 6-2 1·4: 글 칸(textarea)은 공용 부품 grow() 하나로(손잡이 없이 글 길이만큼) · CSS resize 는 none 만 ·
 //         아직 안 된 것을 드러내는 말('N단계'·'옮기는 중'·'준비 중')을 화면에 쓰지 않는다(인쇄 성적표처럼 원본 글자 그대로인 곳만 keep).
 //         html`…` 의 정적 글자(${…}·<…> 뺀 것)에 개발 글자(ver·ID·null·undefined·NaN) · 브라우저 기본 파일 칸 · 메일 앞부분을 이름 대신 쓰기(화면_기준 2-3).
@@ -17,6 +18,8 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isLabel, shownText } from "./ui-text.mjs";
+import { SEEN_WORDS, seenHit, seenKey } from "./ui-words.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const BASE = join(ROOT, "tools/ui-baseline.json");
@@ -43,8 +46,8 @@ const WORDS = [
   { bad: /(?:수학|과학|\})\s?계(?![가-힣])/g, good: "수학 합계·과학 합계", why: "'수학 계'·'수학계'는 줄인 말 — '수학 합계'(모의 입력·종합성적·수업 모의고사 칸 같은 말)",
     keep: { "web/src/areas/scores/report_view.ts": "학생에게 주는 모의고사 성적표(인쇄 2쪽)는 원본과 글자까지 같게 맞춘 화면(mock_report 시험이 원본과 대조) — 일부러 '수학 계' 그대로" } },
   { bad: /코멘트 작성자/g, good: "총평 작성자", why: "분석 화면은 '총평'(목록 머리·입력 칸 같은 말)" },
-  { bad: /수업태도|적극성/g, good: "태도 점수·발표 점수", why: "평가 대시보드 값은 성적 입력의 '태도 지적'·'발표'를 100점으로 바꾼 점수 — 어디서 온 값인지 보이게" },
-  { bad: /(?<![가-힣]\s?)대시보드|수업\s?대시보드/g, good: "수업 현황 · 평가 대시보드", why: "'대시보드'만·'수업 대시보드'는 어느 화면인지 모름 — 수업 › 운영은 '수업 현황', 평가는 '평가 대시보드'" },
+  { bad: /수업태도|적극성/g, good: "태도 점수·발표 점수", why: "평가 › 반 명단 값은 성적 입력의 '태도 지적'·'발표'를 100점으로 바꾼 점수 — 어디서 온 값인지 보이게" },
+  { bad: /(?<![가-힣]\s?)대시보드|수업\s?대시보드/g, good: "수업 현황 · 평가", why: "'대시보드'만·'수업 대시보드'는 어느 화면인지 모름 — 왼쪽 목록 이름은 '수업 현황'·'평가'" },
   { bad: /(?<=[>"'`])(?:실전|영과)(?=[<"'`])/g, good: "실전특강·영재학교·과학고", why: "학생 목록 칩은 줄이지 않은 이름(좁으면 칩 모양·줄바꿈으로 맞춤)" },
   { bad: /toLocaleDateString|toLocaleTimeString|toLocaleString\(\s*["'`]ko|new Date\([^)]*\)\.toLocaleString\(\)|getMonth\(\)\s*\+\s*1\s*\}\s*\/|slice\(5,\s*7\)\}\//g, good: "ymd() · mdw() · ymdhm() · hm() (2026-12-05 (토) · 좁은 칸 12-05 (토))", why: "날짜 모양은 하나 — 손으로 날짜를 만들지 말고 shared/ui/ui.ts 의 ymd·mdw·ymdhm·hm 을 씀(화면_기준 1-13). 숫자 자리 쉼표는 인자 없는 toLocaleString()" },
   { bad: /<th\b[^>]*>\s*(?:No\.?|#)\s*<\/th>/g, good: "번호 · 순서", why: "표 머리는 기호·영어 대신 말: 학생 번호 칸 '번호', 줄 순서 칸 '순서'(화면_기준 1-5)",
@@ -56,8 +59,8 @@ const WORDS = [
   { bad: /칸\s*기록/g, good: "바뀐 내역", why: "고친 기록 화면은 '바뀐 내역'(화면_기준 1-2) — 옛 이름 '칸 기록'을 화면 글에 쓰지 않음" },
   { bad: /(?:왼쪽|사이드)\s*탭|(?:성적 입력|종합성적|순위별 정리|시험 목록|시험 설정|바뀐 내역|문항 입력|문항 리포트|출제 통계|기출 시험 목록|내신 설정|수업 현황|입력 현황|평가 대시보드|학생 리포트|집중관리|과목 경보)\s*탭/g,
     good: "화면(왼쪽 화면 목록 이름 그대로)", why: "왼쪽 화면 목록의 항목은 '탭'이 아니라 '화면'(화면_기준 3-0). '탭'은 한 화면 안의 갈래(관리자용 탭·학부모용 탭)와 엑셀 시트에만" },
-  { bad: /(?<!(?:실전특강|모의고사|학생|평가|\})\s?)성적표/g, good: "실전특강 성적표", only: /^web\/src\/areas\/class\//,
-    why: "실전특강 화면에서 '성적표'만 쓰면 모의고사 성적표와 헷갈림 — '실전특강 성적표'(화면_기준 2-1)" },
+  { bad: /(?<!(?:실전특강|모의고사|학생|평가|\})\s?)성적표/g, good: "모의고사 성적표 · 학생 리포트", only: /^web\/src\/areas\/class\//,
+    why: "실전특강 화면에서 '성적표'만 쓰면 어느 종이인지 모름 — '모의고사 성적표'·'학생 리포트'(화면_기준 2-1)" },
 ];
 
 /** 사람이 고치는 칸의 값 묶음인데 live(…) 를 쓰지 않은 것 */
@@ -156,6 +159,7 @@ function scan(file, src) {
   for (const b of BANS) { if ((css ? !b.css : !b.ts) || b.keep?.[file] || (b.only && !b.only.test(file))) continue; for (const m of (b.html ? ht : s).matchAll(b.bad)) inc("ban", `${m[0]} → ${b.why}`); }
   if (!css) for (const m of s.matchAll(LIVE)) { void m; inc("live", ".value·.checked 묶음에 live 없음"); }
   if (!css) for (const w of WORDS) { if (w.keep?.[file] || (w.only && !w.only.test(file))) continue; for (const m of s.matchAll(w.bad)) { void m; inc("word", `${w.bad.source} → ${w.good}`); } }
+  if (!css) for (const x of shownText(src)) for (const w of SEEN_WORDS) if (seenHit(w, file, x, isLabel)) inc("word", seenKey(w));
   return hits;
 }
 
@@ -200,7 +204,7 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'html`<div class="card"><table class="t"></table></div>`', "ban", 1], ["a.ts", 'html`<div class="card" style="overflow:auto">\n  <table class="g"></table></div>`', "ban", 1],
     ["a.ts", 'html`<div class="tbox"><table class="t"></table></div><div class="gridwrap tbox" style="x">\n <table class="g"></table></div>`', "ban", 0],
     ["a.ts", 'const s = `12-05\\u00a0(토)`;', "ban", 1], ["a.ts", 'html`<b>&nbsp;</b>`', "ban", 1], ["a.ts", 'const s = "12-05\u00a0(토)";', "ban", 1], ["a.ts", 'const s = `12-05 (토)`;', "ban", 0],
-    ["a.ts", 'html`<b>고등학교 · 수학 합계 · 총평 작성자 · 태도 점수 · 평가 대시보드 · 수업 현황 · 실전특강 · ${ymd(d)} · ${n.toLocaleString()}</b>`', "word", 0],
+    ["a.ts", 'html`<b>고등학교 · 수학 합계 · 총평 작성자 · 태도 점수 · 수업 현황 · 실전특강 · ${ymd(d)} · ${n.toLocaleString()}</b>`', "word", 0],
     // 보강 8번: 걸려야 하는 표본 8 · 안 걸려야 하는 표본 6(설계안 2-3 D) + 경계 표본 8
     ["a.ts", 'html`<h1>시험지 분석</h1>`', "word", 1], ["a.ts", 'html`<h3>칸 기록</h3>`', "word", 1], ["a.ts", 'html`<p>왼쪽 탭에서 성적 입력 탭을 누르세요</p>`', "word", 1], ["a.ts", 'html`<p>사이드 탭을 누르세요</p>`', "word", 1],
     ["a.ts", 'html`<input type="file" accept=".pdf">`', "ban", 1], ["a.ts", 'const name = email.split("@")[0];', "ban", 1], ["a.ts", 'html`<span>학생 ID</span>`', "ban", 1],
@@ -211,8 +215,47 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'html`<b>${ok ? html`<i>NaN</i>` : nothing}</b>`', "ban", 1], ["a.ts", 'const f = document.createElement("input"); f.type = "file";', "ban", 1],
     ["a.ts", 'html`<input class="x" @change=${(e) => go(e)} type="file">`', "ban", 1], ["a.ts", 'const who = u.email.slice(0, u.email.indexOf("@"));', "ban", 1],
     ["a.ts", 'const css = CSS.replace(/@media print\\{[\\s\\S]*$/, ""); html`<b title="ID">${v ?? "-"} · ${"null"} · ${`${n} ver`}</b>`', "ban", 0],
-    ["web/src/areas/class/x.ts", 'html`<h3>성적표</h3>`', "word", 1], ["web/src/areas/class/x.ts", 'html`<h3>${EV} 성적표 · 실전특강 성적표 · 모의고사 성적표</h3>`', "word", 0],
+    ["web/src/areas/class/x.ts", 'html`<h3>성적표</h3>`', "word", 1], ["web/src/areas/class/x.ts", 'html`<h3>${EV} 성적표 · 모의고사 성적표</h3>`', "word", 0],
     ["web/src/areas/scores/x.ts", 'html`<h3>성적표</h3>`', "word", 0],
+    // 낱말 통일 25묶음(ui-words.mjs): 묶음마다 걸리는 표본 하나 이상 · 뜻이 달라 안 걸리는 표본
+    ["a.ts", "toast(\"다른 선생님이 먼저 저장했습니다.\")", "word", 1],
+    ["a.ts", "html`<option>교사 선택</option>`", "word", 1],
+    ["a.ts", "html`<button>교사용</button>`", "word", 1],
+    ["a.ts", "html`<h1>생활기록부 진단</h1>`", "word", 1],
+    ["a.ts", "const KO = { a: \"생기부 분석만\" };", "word", 1],
+    ["web/src/areas/admission/x.ts", "html`<h3>AI 종합 평가 리포트</h3>`", "word", 1],
+    ["web/src/areas/scores/x.ts", "html`<th>회차</th>`", "word", 1],
+    ["web/src/areas/class/x.ts", "html`<th>${n}회 석차</th>`", "word", 1],
+    ["a.ts", "html`<select aria-label=\"리포트 차수\">`", "word", 1],
+    ["a.ts", "html`<option>${m ? \"과목별 보기\" : \"학급별 보기\"}</option>`", "word", 1],
+    ["a.ts", "html`<button>보기·PDF</button>`", "word", 1],
+    ["a.ts", "html`<button>결과 엑셀 내보내기</button>`", "word", 1],
+    ["a.ts", "html`<button>저장하기</button>`", "word", 1],
+    ["a.ts", "html`<p>점수도 함께 지워집니다.</p>`", "word", 1],
+    ["a.ts", "html`<button>기간 더하기</button>`", "word", 1],
+    ["a.ts", "html`<button>고친 것 취소</button>`", "word", 1],
+    ["a.ts", "html`<button>수정</button>`", "word", 1],
+    ["a.ts", "html`<button>새로 불러오기</button>`", "word", 1],
+    ["a.ts", "html`<h3>진단 이력</h3>`", "word", 1],
+    ["a.ts", "html`<button>뒤 학생 ▶</button>`", "word", 1],
+    ["a.ts", "html`<input placeholder=\"이름 찾기\">`", "word", 1],
+    ["a.ts", "html`<b>${n}명 선택</b>`", "word", 1],
+    ["a.ts", "toast(\"편집 권한이 있어야 합니다.\")", "word", 1],
+    ["a.ts", "html`<th>기준 순위</th>`", "word", 1],
+    ["a.ts", "html`<p>아래 버튼을 누르세요</p>`", "word", 1],
+    ["a.ts", "html`<th>글자수</th>`", "word", 1],
+    ["a.ts", "const s = { v: \"최종제출\" };", "word", 1],
+    ["a.ts", "html`<label>비고 (내부 메모)</label>`", "word", 1],
+    ["web/src/areas/admin/x.ts", "html`<th>명단 학생</th>`", "word", 1],
+    ["a.ts", "html`<p>왼쪽 목록의 [평가 대시보드]를 누릅니다</p>`", "word", 1],
+    ["a.ts", "if (e.status === \"최종제출\") go(); // 저장하기 · 버튼", "word", 0],
+    ["a.ts", "html`<b class=\"수정\">${s === \"이력\" ? 1 : 0}</b>`", "word", 0],
+    ["a.ts", "html`<p>다른 분이 수정한 내용을 반영했습니다. 과목(선택)은 비워도 됩니다.</p>`", "word", 0],
+    ["a.ts", "html`<h3>변경 기록</h3><th>마지막 수정</th><p>3회 연속 하락</p>`", "word", 0],
+    ["web/src/areas/class/x.ts", "html`<th>회차</th>`", "word", 0],
+    ["web/src/areas/admission/report.ts", "html`<button>교사용</button>`", "word", 0],
+    ["web/src/areas/scores/report_view.ts", "html`<b>직접 선택:</b>`", "word", 0],
+    ["a.ts", "html`<button>저장</button><button>삭제</button><button>다시 불러오기</button><button>다음 학생 ▶</button><h3>평가 · 관리 대상</h3>`", "word", 0],
     // live: 값 묶음은 live(…) 로(주석 안의 글은 보지 않음)
     ["a.ts", 'html`<textarea ${grow()} .value=${S.text}></textarea>`', "live", 1], ["a.ts", 'html`<input type="checkbox" .checked=${on}>`', "live", 1],
     ["a.ts", 'html`<select .value=${k}></select>`', "live", 1],
@@ -244,7 +287,7 @@ for (const [f, h] of Object.entries(now.unit)) for (const [k, n] of Object.entri
 for (const r of ["color", "word", "live"]) {
   for (const [f, h] of Object.entries(now[r])) for (const [k, n] of Object.entries(h)) {
     const b = base[r]?.[f]?.[k] ?? 0;
-    if (n > b) errs.push(`[${r}] ${f}: ${k} ${b} → ${n}곳 ` + (r === "color" ? "→ app.css 의 색 토큰 var(--…) 을 쓰세요(새 색이 꼭 필요하면 :root 에 토큰으로 더하고 docs/화면_기준.md 1절에 적기)" : r === "live" ? "→ .value=${live(…)} 처럼 live 로(입력 처리기가 상태를 늘 같이 고치는지 먼저 확인 — 아니면 live 가 쓰던 글을 지운다)" : `→ '${k.split(" → ")[1]}' 로(${WORDS.find((w) => k.startsWith(w.bad.source))?.why})`));
+    if (n > b) errs.push(`[${r}] ${f}: ${k} ${b} → ${n}곳 ` + (r === "color" ? "→ app.css 의 색 토큰 var(--…) 을 쓰세요(새 색이 꼭 필요하면 :root 에 토큰으로 더하고 docs/화면_기준.md 1절에 적기)" : r === "live" ? "→ .value=${live(…)} 처럼 live 로(입력 처리기가 상태를 늘 같이 고치는지 먼저 확인 — 아니면 live 가 쓰던 글을 지운다)" : `→ '${k.split(" → ")[1]}' 로(${(SEEN_WORDS.find((w) => seenKey(w) === k) ?? WORDS.find((w) => k.startsWith(w.bad.source)))?.why})`));
   }
   for (const [f, h] of Object.entries(base[r] ?? {})) for (const [k, b] of Object.entries(h)) if ((now[r][f]?.[k] ?? 0) < b) fewer.push(`[${r}] ${f}: ${k} ${b} → ${now[r][f]?.[k] ?? 0}`);
 }
