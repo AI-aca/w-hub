@@ -17,6 +17,7 @@ import { inCenters } from "../../lib/perm.ts";
 import { loadOne } from "../../lib/student_one.ts";
 import { ADM_WS_SET, AREA as ADM_AREA, isForeign, trackOfWs } from "../../lib/admission_scope.ts";
 import { str } from "../../lib/util.ts";
+import { diagRowsOf } from "../../lib/diag_student.ts";
 import { mockScoresFor } from "../mock/report.ts";
 import { naesinRowsOfStudent } from "../naesin/results.ts";
 import { evalData, termPre } from "../weekly/dashboard.ts";
@@ -45,17 +46,19 @@ const termPick = (tx: Tx) => tx`(select t.id from class.terms t where t.course_i
            t.starts_on desc nulls last, t.sort desc, t.id desc limit 1)`;
 
 export default [
-  /** [성적] 탭: 모의고사(시험마다 수학 계·과학 계·총점·환산·석차/응시자, 최근 30개) + 내신(줄마다 점수·성취도·석차 등급) */
+  /** [모의고사]·[내신]·[온라인 진단] 탭: 모의고사(시험마다 수학 계·과학 계·총점·환산·석차/응시자, 최근 30개) + 내신(줄마다 점수·성취도·석차 등급) + 이은 진단 응시 */
   defineAction({
     name: "studentScores", who: { area: "students", need: "viewer" },
     run: async (r) => {
       const sid = (await student(r)).id;
       const ma = await areaOpen(r.tx, r.me, r.ws, "scores_mock");
       const na = await areaOpen(r.tx, r.me, r.ws, "scores_naesin");
+      const da = await areaOpen(r.tx, r.me, r.ws, "scores_diag");
       return {
         ok: true, student_id: sid,
         mock: ma ? await mockScoresFor(r.tx, r.ws, [sid]) : null,
         naesin: na ? { rows: await naesinRowsOfStudent(r.tx, r.ws, na, sid) } : null,
+        diag: da ? { rows: await diagRowsOf(r.tx, r.ws, sid) } : null,
       };
     },
   }),

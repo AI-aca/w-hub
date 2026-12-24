@@ -20,7 +20,7 @@ import { tabLine, type TabKey } from "./tabline";
 import { trackChips } from "./tracks";
 
 /** 탭 이름(학생 화면 탭과 같은 말) */
-const LABEL: Record<TabKey, string> = { info: "학생 정보", mock: "모의고사", naesin: "내신", class: "실전특강", record: "생기부", essay: "자소서", interview: "면접", apply: "지원·합격" };
+const LABEL: Record<TabKey, string> = { info: "학생 정보", mock: "모의고사", naesin: "내신", diag: "온라인 진단", class: "실전특강", record: "생기부", essay: "자소서", interview: "면접", apply: "지원·합격" };
 /** 차례 = 학생 화면 탭과 같게 위 띠 메뉴 표(menu.ts MENUS) 차례(#202) */
 const ORDER = MENUS.map((m) => m.key).filter((k): k is TabKey => k !== "students" && k in STU_TAB_MENU);
 

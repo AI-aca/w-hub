@@ -5,7 +5,7 @@ import type { App } from "../../shell/app";
 import { kstDay } from "../../shared/core/kst";
 import type { AdmSum, TabSummary } from "./state";
 
-export type TabKey = "info" | "mock" | "naesin" | "class" | "record" | "essay" | "interview" | "apply";
+export type TabKey = "info" | "mock" | "naesin" | "diag" | "class" | "record" | "essay" | "interview" | "apply";
 export const ADM: readonly TabKey[] = ["record", "essay", "interview", "apply"];
 const UNSET = "지원학교 미정";
 
@@ -37,6 +37,11 @@ export function tabLine(app: App, sum: TabSummary | undefined, key: TabKey): Tab
     const n = sum.naesin;
     if (!n) return { hidden: true, dim: false, line: "" };
     return n.n && n.last ? ok(`${n.last.school_year} ${n.last.semester}학기 ${n.last.period}`) : none("기록 없음");
+  }
+  if (key === "diag") {
+    const g = sum.diag;
+    if (!g) return { hidden: true, dim: false, line: "" };
+    return g.n ? ok(g.last ? `${g.n}회 · ${md(g.last)}` : `${g.n}회`) : none("기록 없음");
   }
   if (key === "class") {
     const c = sum.class;

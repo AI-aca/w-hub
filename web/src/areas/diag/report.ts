@@ -24,7 +24,7 @@ import { below, clearBelow, commentDirty, hooks, R } from "./report_below";
 import { commentOf, type Rep, V } from "./report_data";
 import { fitPages, sheet } from "./report_sheet";
 
-const C = { ws: "", pid: -1, rows: null as AttemptRow[] | null, err: "", year: "", grade: "", recent: true, cols: [] as Col<AttemptRow>[] };
+const C = { ws: "", pid: -1, rows: null as AttemptRow[] | null, err: "", year: "", grade: "", recent: true, cols: [] as Col<AttemptRow>[], want: 0 };
 const TS: TableState = { sort: "", desc: false };
 // 응시 연도·최근 1개월 = 한국 날짜 기준 공용 규칙(dates.ts — 채점 관리·응시 기록과 같음)
 
@@ -51,6 +51,8 @@ function filters(app: App, rows: AttemptRow[]): TemplateResult {
 
 export function reportMain(app: App): TemplateResult {
   if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, rows: null, err: "", year: "", grade: "", recent: true });
+  // 학생 화면 › 온라인 진단에서 온 주소(?p=<시험지>&a=<응시>): 목록을 받으면 그 응시의 성적표를 바로 연다('최근 1개월만'은 끔). a 는 처음 그릴 때만 주소에 있어 받아 둔다
+  if (/^\d+$/.test(app.route.q.a ?? "")) C.want = Number(app.route.q.a);
   if (!S.pid) return withHead(head({ title: "성적표" }), pickFirst("이 시험지의 성적표", app.ws));
   if (C.pid !== S.pid) { C.rows = null; C.year = ""; C.grade = ""; void load(app); }
   const all = C.rows;
@@ -70,6 +72,12 @@ export function reportMain(app: App): TemplateResult {
     // 보기는 글 링크 꼴(항목 117 짜임 글 15 — 줄 누르기 없앰)
     { key: "go", label: "성적표", act: true, value: () => null, cell: (r) => html`<button class="lnk pv-open" aria-label=${`${r.taker_name} 성적표 보기`} @click=${() => open(app, r.id)}>보기</button>` },
   ];
+  if (C.want) {
+    const hit = all.find((r) => r.id === C.want);
+    C.want = 0;
+    if (hit) { Object.assign(C, { recent: false, year: "", grade: "" }); queueMicrotask(() => { app.redraw(); open(app, hit.id); }); }
+    else toast("그 응시를 찾을 수 없습니다. 삭제한 기록일 수 있습니다.", "bad");
+  }
   C.cols = cols; // 보기 창의 앞·뒤 학생 = 표에 보이는 차례(고른 정렬·거름 그대로)
   return withHead(hd, html`<div class="content diag"><div class="card"><div class="cb flush" data-testid="diag-report-list">${table(rows, cols, TS,
     { redraw: app.redraw, narrow: ["name", "go"], empty: all.length ? `고른 조건에 맞는 응시가 없습니다.${C.recent ? " ‘최근 1개월만’을 끄면 지난 응시도 보입니다." : ""}` : "아직 제출한 응시가 없습니다." })}</div></div>
