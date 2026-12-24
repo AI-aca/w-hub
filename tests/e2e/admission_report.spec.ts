@@ -464,7 +464,7 @@ test("인쇄: 로고를 받는 중이면 받은 뒤 인쇄(인쇄 순간 머리 
 });
 
 // #181 총괄 확인: 로고가 없는 작업공간의 PDF 그림에도 머리 글자 상자(.dg-mark — 색 상자 + CSS ::before 의 W)가 들어간다.
-//   PDF 첫 쪽 JPEG 를 브라우저에서 풀어 머리 오른쪽 위에서 강조색 상자를 찾고, 그 상자 안에 밝은 글자 점(W)이 있는지 본다.
+//   PDF 첫 쪽 JPEG 를 브라우저에서 풀어 머리 왼쪽 위에서 강조색 상자를 찾고, 그 상자 안에 밝은 글자 점(W)이 있는지 본다.
 test("PDF 그림: 로고가 없으면 머리 글자 상자(색 상자 + W)가 그림에 들어감", async ({ page }) => {
   test.setTimeout(90_000);
   sql(`delete from core.brand_assets`);
@@ -485,8 +485,8 @@ test("PDF 그림: 로고가 없으면 머리 글자 상자(색 상자 + W)가 �
     const bmp = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${b64}`)).blob());
     const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
     const x = c.getContext("2d")!; x.drawImage(bmp, 0, 0);
-    const X0 = Math.floor(bmp.width * 0.75), H = Math.floor(bmp.height * 0.12);
-    const d = x.getImageData(X0, 0, bmp.width - X0, H).data, W = bmp.width - X0;
+    const X0 = 0, H = Math.floor(bmp.height * 0.12);
+    const W = Math.floor(bmp.width * 0.16), d = x.getImageData(X0, 0, W, H).data;
     // 강조색이 세로로 이어지는(25점 넘게) 세로줄만 본다(밑줄·띠는 세로로 짧다 — W 가 지나는 줄도 위·아래 토막이 남음) → 가장 오른쪽 묶음 = 글자 상자
     const acc = (i: number, y: number) => { const k = (y * W + i) * 4; return Math.abs(d[k] - r0) < 40 && Math.abs(d[k + 1] - g0) < 40 && Math.abs(d[k + 2] - b0) < 40; };
     const col: { i: number; y0: number; y1: number }[] = [];

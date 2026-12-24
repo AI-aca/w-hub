@@ -1,11 +1,12 @@
 // 성적표 2쪽(A4) 그리기 — 원본 reportHtml(L1580~L1625)·reportPage2(L1627~L1656)·성적표 평균 칩(L1698~L1701)을 같은 구조·같은 글자로 옮겼다.
 // 숫자는 모두 계산 파일(mock_calc — 서버와 같은 파일)에서 나온다. 글자·표 모양이 원본과 같은지는 tests/e2e/mock_compare.spec.ts(무작위 자료)와
-// tests/e2e/mock_report.spec.ts(실제 화면)가 원본 함수 결과와 비교한다. 그래프는 원본 Chart.js 막대 그래프와 같은 값으로 SVG 로 그린다.
+// tests/e2e/mock_report.spec.ts(실제 화면)가 원본 함수 결과와 비교한다. 그림(report_pic.ts)은 원본 그래프와 같은 값으로 SVG 로 그린다.
+// 자리(원장님 12-24 "기존에서 더 예쁘게"): 글자·표의 차례는 원본 그대로 두고, 1쪽 그래프만 CSS 로 표 앞에 놓는다(data-o, report.css).
 // 이 파일은 그리기만 한다(이벤트는 평균 칩에서 넘겨받은 함수만). 원본에서 바꾼 것: 이름·센터는 계산 줄이 아니라 명부 학생에서 받는다(D-01).
-import { html, nothing, svg, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { type AvgLine, avgList, type Calc, f1, fmax, fp, GRADE_MIN, GRADES, isNum, type MockExam, type Num } from "../../shared/core/mock_calc";
 import { convNa } from "./conv_bad";
-import { chartYAxis } from "../../shared/ui/chart";
+import { scorePic, verdict, verdictPic } from "./report_pic";
 
 /** logo = 그 작업공간 출력물 로고(관리 설정 '로고'의 doc 자리, data: 주소). 없으면 글자 표시(W 상자). org = 작업공간 이름(서버가 주는 값 — 머리 그림 설명·꼬리 글) */
 export interface Who { year: number; round: number; title: string; name: string; center: string; logo?: string; org: string }
@@ -21,36 +22,6 @@ export function chartData(k: Calc, i: number, AVS: AvgLine[]): { labels: string[
       { label: "개인 점수", data: [r.cm, r.cs, r.conv].map(z) }],
   };
 }
-/** 성적표 그래프(원장님 12-24: 줄무늬·점무늬 없이): 만점 = 옅은 회색(가는 테두리) · 개인 점수 = 진한 남색 · 전체 평균 = 노랑 ·
- *  학년 평균 = 연한 녹색부터 차례 색(--rp-a1~4) — 결과지 모두 같은 색 갈래(print.css).
- *  막대마다 값이 있고 범례가 막대 차례와 같아 흑백 인쇄에서도 갈래가 갈린다. 세로축·눈금은 차트 공용 부품(shared/ui/chart.ts) */
-function chartSvg(d: ReturnType<typeof chartData>): TemplateResult {
-  const W = 688, H = 176, L = 34, R = 4, T = 18, B = 42;
-  const top = Math.max(1, ...d.sets.flatMap((s) => s.data));
-  const step = [1, 2, 5, 10, 20, 25, 50, 100].find((x) => top / x <= 5) ?? 100;
-  const ymax = Math.ceil(top / step) * step;
-  const y = (v: number) => T + (H - T - B) * (1 - v / ymax);
-  const last = d.sets.length - 1, gw = (W - L - R) / d.labels.length, slot = Math.min(44, (gw * 0.76) / d.sets.length), bw = slot * 0.8;
-  const grades = d.sets.slice(1, last).map((s) => s.label).filter((x) => x !== "전체 평균");
-  const col = (n: number) => (n === 0 ? "fill:var(--rp-max);stroke:var(--rp-ln2)" : `fill:var(${n === last ? "--rp-me" : d.sets[n].label === "전체 평균" ? "--rp-all" : `--rp-a${1 + (grades.indexOf(d.sets[n].label) % 4)}`})`);
-  const bar = (n: number, x: number, v: number) => { // 위 두 모서리만 둥근 막대(낮은 막대는 높이만큼만)
-    const h = Math.max(0, y(0) - y(v)), r = Math.min(3, h);
-    return svg`<path d=${`M${x},${y(0)} v${-(h - r)} q0,${-r} ${r},${-r} h${bw - 2 * r} q${r},0 ${r},${r} v${h - r} z`} style=${col(n)}><title>${`${d.sets[n].label} ${v.toFixed(1)}`}</title></path>`;
-  };
-  const ticks = Array.from({ length: ymax / step + 1 }, (_, n) => n * step);
-  let lx = 0;
-  const legend = d.sets.map((s, n) => { const x = lx; lx += 31 + [...s.label].reduce((a, c) => a + (c > "~" ? 10 : c === " " ? 3 : 6), 0); return { x, s, n }; });
-  const lw = lx - 16;
-  return svg`<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="성취도 그래프">
-    ${chartYAxis(ticks, y, L, W - R)}
-    ${d.labels.map((lab, g) => { const mid = L + gw * g + gw / 2, x0 = mid - (slot * d.sets.length) / 2;
-      return svg`<text x=${mid} y=${H - B + 17} text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--rp-head)">${lab}</text>
-      ${d.sets.map((s, n) => { const x = x0 + slot * n + (slot - bw) / 2, v = s.data[g], me = n === last;
-        return svg`${bar(n, x, v)}<text x=${x + bw / 2} y=${y(v) - 5} text-anchor="middle" font-size=${me ? "12" : "10.5"} font-weight=${me ? "700" : "400"} style=${`paint-order:stroke;stroke:var(--rp-paper);stroke-width:3px;fill:${me ? "var(--rp-wr)" : "var(--rp-sub)"}`}>${v.toFixed(1)}</text>`; })}`; })}
-    <g transform="translate(${(W - lw) / 2} ${H - 6})">${legend.map(({ x, s, n }) => svg`<rect x=${x} y="-9" width="10" height="10" rx="2" style=${col(n)}></rect><text x=${x + 15} y="0" font-size="10.5" style="fill:var(--rp-ink)">${s.label}</text>`)}</g>
-  </svg>`;
-}
-
 /** 성적표 1쪽·2쪽(원본 reportHtml + reportPage2). AVS = 평균 줄(avgList) */
 /** 머리 로고: 설정에 올린 그림, 없으면 글자 표시(W 상자) */
 const mark = (w: Who): TemplateResult => (w.logo ? html`<img src=${w.logo} alt=${w.org}>` : html`<div class="wmark" role="img" aria-label=${w.org}>W</div>`);
@@ -73,7 +44,7 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
      <tr><th class="rh">백분위</th><td>${fp(x.pm)}</td><td>${fp(x.ps)}</td><td data-sum>${fp(x.pt)}</td></tr>`);
   const kpi = (label: string, v: string, unit: string, cls = "") => html`<div class="kp ${cls}"><div class="k">${label}</div><div class="v">${v}${unit ? html`<small>${unit}</small>` : nothing}</div></div>`;
   const foot = (n: number) => html`<div class="foot"><span><b>${w.org}</b> · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · ${n}/2</span></div>`;
-  return html`<div class="mrp">
+  return html`<div class="mrp" data-p="1">
    <div class="hd">${mark(w)}
      <div class="tt"><div class="t1">${w.year}학년도 영재학교 대비</div><div class="t2">${w.title} <b>${w.round}차</b> 결과표</div></div></div>
    <div class="who">
@@ -81,6 +52,7 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
      ${kpi("환산 총점", f1(val("conv")), "/ " + fmax(k.max.ct), "hl")}
      ${kpi("환산 백분위", pct("conv"), "")}
      ${kpi("종합 점수", f1(val("tot")), "/ " + fmax(k.max.tot))}
+     ${verdictPic(verdict(k, i, AVS))}
    </div>
    <div class="sec">성취도 점수 <span>영역별 원점수</span></div>
    <div class="tbox"><table><thead>${head}</thead><tbody>${line("만점", maxes)}${AVS.map((a) => line(a.label, [...a.A.m, a.A.mt, ...a.A.s, a.A.st, a.A.tot].map(f1)))}${line("개인 점수", mine, "me")}${line("백분위", pcts)}</tbody></table></div>
@@ -97,8 +69,8 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
        <div class="tbox"><table><thead><tr><th colspan="2">구분</th><th>수학 환산</th><th>과학 환산</th><th>환산 총점</th></tr></thead><tbody>${cutRows.length ? cutRows : html`<tr><td colspan="5">-</td></tr>`}</tbody></table></div>
        <div class="note">▷ 최근 5개년 2단계 지필 통과 실적 기준의 '합격 안전선'입니다. 환산 총점과 수학 환산 점수를 함께 넘으면 안전권이며, 다소 못 미쳐도 합격 가능합니다. 서류·캠프·면접은 반영하지 않아 최종 합격을 보장하지 않습니다.</div></div>
    </div>
-   <div class="sec">성취도 그래프 <span>환산 점수 기준</span></div>
-   <div class="chartbox">${chartSvg(chartData(k, i, AVS))}</div>
+   <div class="sec" data-o="1">성취도 그래프 <span>환산 점수 기준</span></div>
+   <div class="chartbox" data-o="1">${scorePic(chartData(k, i, AVS))}</div>
    ${foot(1)}
   </div>${page2(ex, k, i, AVS, w)}`;
 }

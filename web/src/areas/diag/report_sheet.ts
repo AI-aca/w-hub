@@ -16,7 +16,7 @@ import type { App } from "../../shell/app";
 import { wsName } from "../../shell/app";
 import { GRADE_KO } from "./common";
 import { commentOf, lines, NOTE_KO, pctText, type Rep, totalLine, V } from "./report_data";
-import { balance, columns, diffs, hasDiffs, legend, note, questionTable, ring, says, sectionTable, totalBars } from "./report_parts";
+import { balance, columns, diffs, hasDiffs, legend, note, questionTable, ring, says, sectionTable, totalCols } from "./report_parts";
 import "./report.css";
 
 /** 성취 단계 일곱(diag_calc levelOf 와 같은 말), 높은 것부터 */
@@ -100,7 +100,8 @@ function classLine(name: string): TemplateResult | typeof nothing {
 
 export function sheet(app: App, r: Rep): TemplateResult {
   const a = r.attempt;
-  const info = [a.taker_name, a.grade, a.class_name, a.test_date ? ymd(a.test_date) : ""].filter(Boolean).join(" · ");
+  const rest = [a.grade, a.class_name, a.test_date ? ymd(a.test_date) : ""].filter(Boolean).join(" · ");
+  const info = html`${a.taker_name ? html`<b>${a.taker_name}</b>${rest ? " · " : ""}` : nothing}${rest}`;
   const same = (x: string | null) => !!x && x === a.class_name; // 총점 아래 '배정 반'과 같은 이름은 각주에 되풀이하지 않는다
   const cmp = r.chosen && (r.lowest || !same(r.chosen)) ? ` · 비교 학급: ${r.lowest ? "최저학급" : r.chosen}` : "";
   const bn = logo(app.ws, "banner");
@@ -115,7 +116,7 @@ export function sheet(app: App, r: Rep): TemplateResult {
     <div class=${`dr${big ? " dr-few" : ""}`}><div class="dr-grid">
       <div class="dr-side"><div class="dr-kpi">${ring(r, 164)}${classLine(a.class_name)}<div class="dr-big dr-pct"><span>전체 백분위</span> <b>${pctText(t.pct)}</b> <span>${r.overall.label}</span></div></div>
         <div class="dr-k"><h4>성취 단계</h4><ol class="dr-lad">${STEPS.map((n) => html`<li class=${n === t.level ? "dr-on" : ""}>${n}</li>`)}</ol></div>
-        <div class="dr-k"><h4>총점 비교</h4>${totalBars(r)}</div>${base}</div>
+        <div class="dr-k"><h4>총점 비교</h4>${totalCols(r, land ? 74 : bn ? 88 : 132)}</div>${base}</div>
       <div class="dr-main"><div class="dr-k dr-pic dr-ch-sec"><h4 class="dr-hl">영역별 점수 비교 ${legend(r)}</h4>${columns(r, 476, chart)}</div>
         ${note(r, "overall", "종합 코멘트")}
         ${duo}</div></div>

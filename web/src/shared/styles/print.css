@@ -14,14 +14,16 @@
   --p-paper:#fff; --p-head:#0e2240; --p-ink:#2a3344; --p-mute:#4a5466;
   --p-th-bg:#eef2f8; --p-th-ink:#0e2240; --p-line:#b9c4d6; --p-line2:#e3e8f0; --p-sum-bg:#f3f6fa; --p-hl-bg:#fcf0d0; --p-hl-ink:#8f6410;
   --p-main:#0e2240; --p-main2:#234680; --p-gold:#f2b632; --p-on-main:#fff; --p-on-main-2:#c8d2e2;
-  /* 결과지·분석지 색 한 벌(원장님 12-24 "남색·녹색 계열이 중심, 연노랑 곁들임, 통일성 있게"): 세 계열 × 네 단계(1 진한 · 2 중간 · 3 연한 · 4 바탕). 노랑 1 은 글자용 */
-  --p-navy-1:#0e2240; --p-navy-2:#234680; --p-navy-3:#8ea3c6; --p-navy-4:#eef2f8;
-  --p-green-1:#1c6b4a; --p-green-2:#2f8562; --p-green-3:#9ccdb5; --p-green-4:#e8f4ee;
-  --p-yellow-1:#7a5600; --p-yellow-2:#f0c64a; --p-yellow-3:#f9e6a6; --p-yellow-4:#fdf6dc;
-  /* 뜻(결과지는 이 이름을 쓴다 — 모든 결과지에서 같은 뜻 = 같은 색): 개인 · 전체 평균 · 반·학년(학급) 평균 · 만점(남은 칸) · 강조 글자·줄 · 소제목 띠 ·
-     합계 칸 바탕 · 개인 점수 줄·코멘트 바탕(형광펜 자리) · 더 얻을 수 있는 몫 · 목표 눈금 */
-  --p-me:var(--p-navy-1); --p-avg-all:var(--p-green-2); --p-avg-grp:var(--p-green-3); --p-full:var(--p-navy-4); --p-accent:var(--p-navy-2); --p-mark:var(--p-green-2);
-  --p-total-bg:var(--p-green-4); --p-hi-bg:var(--p-yellow-4); --p-hi-line:var(--p-yellow-3); --p-gain:var(--p-green-3); --p-goal:var(--p-yellow-2);
+  /* 결과지·분석지 색 한 벌(원장님 12-24 "남색·녹색 계열이 중심, 연노랑 곁들임"): 계열마다 단계로 쓴다. 1 = 가장 진함.
+     남색 1 은 글자·가는 선에만(넓은 면은 3 · 4 · 5), 6 은 바탕. 노랑 1 은 글자용. 회색 1 글자 · 2 눈금 · 3 선 · 4 바탕 */
+  --p-navy-1:#0e2240; --p-navy-2:#2b3a5c; --p-navy-3:#43557f; --p-navy-4:#7584a6; --p-navy-5:#b7c0d3; --p-navy-6:#edf0f5;
+  --p-green-1:#1f7a55; --p-green-2:#2e9d6e; --p-green-3:#7fcaa5; --p-green-4:#cfeadc; --p-green-5:#f0f8f3;
+  --p-yellow-1:#8a6600; --p-yellow-2:#f2b632; --p-yellow-3:#f9d877; --p-yellow-4:#fdf3d3;
+  --p-gray-1:#4a5466; --p-gray-2:#8794a7; --p-gray-3:#d5dce6; --p-gray-4:#f6f8fb;
+  /* 뜻(결과지는 이 이름을 쓴다 — 같은 뜻 = 같은 색): 개인 · 개인(한 단계 연하게) · 전체 평균 · 반·학년(학급) 평균 · 만점(남은 칸) · 강조 글자·줄 · 소제목 표시 ·
+     묶음 머리 띠 · 요약 판·기둥 바탕 · 합계 칸 바탕 · 개인 점수 줄·코멘트 바탕(형광펜 자리)과 선 · 더 얻을 수 있는 몫 · 목표·안전선 눈금 */
+  --p-me:var(--p-navy-3); --p-me2:var(--p-navy-4); --p-avg-all:var(--p-green-2); --p-avg-grp:var(--p-green-3); --p-full:var(--p-navy-6); --p-accent:var(--p-navy-2); --p-mark:var(--p-green-2);
+  --p-band:color-mix(in srgb,var(--p-navy-5) 42%,var(--p-paper)); --p-panel:var(--p-gray-4); --p-total-bg:var(--p-green-5); --p-hi-bg:var(--p-yellow-4); --p-hi-line:var(--p-yellow-3); --p-gain:var(--p-navy-5); --p-goal:var(--p-yellow-2);
   /* 등급·상태(종이 위, 흰 바탕 대비 4.5:1 이상) */
   --p-good:#1e7a4c; --p-warn:#9a5a0c; --p-bad:#b4232f; --p-bad-bg:#fbe9ea; --p-info:#2c5aa8;
   /* 인쇄 여백: 그림·PDF 바탕(794×1123px) 안쪽 여백. 브라우저 인쇄(@page)는 10mm */

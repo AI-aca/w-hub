@@ -7,6 +7,7 @@
 //   - 휴대폰 너비에서도 쓸 수 있게 한 칸으로 쌓는다(원본은 PC 크롬 권장 — 52번 4-11 일부러 다름).
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
+import { loadBrand } from "../../shared/core/brand";
 import { errMsg } from "../../shared/ui/ui";
 import { essayHome, essayPage } from "./stuessay";
 import { iqHome } from "./stuiq";
@@ -45,6 +46,7 @@ export function studentBoot(root: HTMLElement): void {
   document.title = "W-HUB 학생";
   document.body.classList.add("stu-body");
   redraw();
+  void loadBrand(); // 종이 머리 로고(작업공간 공통 — 로그인 없이 주는 자리. stupaper.ts)
   void loadHome();
 }
 export async function loadHome(): Promise<void> {

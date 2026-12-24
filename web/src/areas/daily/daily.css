@@ -75,3 +75,15 @@ table.g.daily-g td.inp.num input{text-align:center}
 .daily-paper :is(a,button){display:inline;height:auto;min-height:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:inherit;text-decoration:none;cursor:default}
 /* 등록 대기 표: 휴대폰에서 [바꾸기]·[오지 않음] 두 단추 칸이 표 상자를 밀지 않게 칸 양옆 여백을 8px 로(리눅스 글꼴에서 13px 넘침 — CI run 50592182493) */
 @media (max-width:767px){table.t.daily-pend :is(th,td){padding-left:var(--sp-2);padding-right:var(--sp-2)}}
+/* 종이: 결과지 공통 모양(화면_기준 4-1 '같은 구실이면 같은 모양'). 표를 담은 카드 테두리는 빼고(표 선과 겹선), 묶음 제목 = 녹색 표시, 표 머리 · 합계 줄 · 숫자 칸을 다른 결과지와 같게 */
+.daily-paper>.card{border:0;border-radius:0;box-shadow:none}
+.daily-paper>.card>.ch{border-bottom:0;padding-left:0;padding-right:0}
+.daily-paper>.card>.ch h3{padding-left:var(--sp-3);background:linear-gradient(var(--p-mark),var(--p-mark)) left center/4px 14px no-repeat}
+.daily-paper>.card>.cb{padding-left:0;padding-right:0;padding-top:0}
+.daily-paper table.t thead th{background:var(--p-band);color:var(--p-head);border-bottom-width:1px}
+.daily-paper table.t.rep tr.sum td{background:var(--p-total-bg)}
+.daily-paper table.t.rep tr.grp td{background:var(--p-gray-4)}
+.daily-paper .kpis{gap:0;padding:var(--sp-3) 0;border-radius:var(--r-l);background:var(--p-panel)}
+.daily-paper .kpi{margin:0;padding:0 var(--sp-4);border:0;border-left:1px solid var(--p-line);border-radius:0;background:none}
+.daily-paper .kpi:first-child{border-left:0}
+.daily-paper .kpi .v{color:var(--p-head)}

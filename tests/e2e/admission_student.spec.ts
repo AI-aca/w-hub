@@ -80,6 +80,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가상 학생·지원학교 �
     values ('weiz', 'guide', ${SCH}, '2028_가상링크과고_요강.pdf', 'materials', 'guide/1700000000001_aaaaaaaaaaaa.pdf', 1048576, 'owner@test.kr')`;
 });
 
+const DOT = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 test("잘못된 링크: 메뉴 없이 같은 쉬운 말 하나(없는 값·모양 틀림)", async ({ page }) => {
   for (const bad of ["AAAAAAAAAAAAAAAAAAAAAAAA", "가상"]) {
     await openStu(page, bad);
@@ -104,7 +105,7 @@ test("첫 화면: 메뉴 5개 · 경고 띠 · 자기 한 줄(원본 칸) · 학
   await clean(page, "첫 화면");
   await sizes(page, "첫 화면");
   await shot(page, "02_첫화면");
-  expect(acts.every((a) => a.startsWith("stu")), `학생용 동작만: ${acts.join(",")}`).toBe(true);
+  expect(acts.every((a) => a.startsWith("stu") || a === "brandGet"), `학생용 동작과 로고(로그인 없이 주는 brandGet)만: ${acts.join(",")}`).toBe(true);
 });
 
 test("자소서 쓰기: 저장 확인 줄(칩: 저장 대기·저장 불가 — 그림 글자 없음, 항목 170) → 저장 · 메모 저장 · 덮어쓰기 경고 · 콘솔 오류 0", async ({ page, request }) => {
@@ -223,6 +224,15 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
     await page.emulateMedia({ media: "screen" });
   });
   expect(t1).toMatch(/^\[자소서\] 가상링학생\(/);
+  // 출력물 로고(작업공간 공통)를 올리면 학생 링크 종이 머리에도 그 로고(원장님 12-24) — 지어낸 1×1 점 그림
+  await db`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height) values ('weiz', 'doc', null, 'image/png', decode(${DOT}, 'base64'), 1, 1)`;
+  try {
+    await page.reload();
+    await page.getByRole("button", { name: "보기", exact: true }).click();
+    await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF", exact: true }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
+      await expect(pp.locator(".paper-logo")).toHaveAttribute("src", `data:image/png;base64,${DOT}`);
+    }, 1);
+  } finally { await db`delete from core.brand_assets where workspace_id = 'weiz' and slot = 'doc' and center_id is null`; }
 });
 
 test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 → 저장 확인 → 저장 · 콘솔 오류 0", async ({ page }) => {
@@ -381,7 +391,7 @@ test("선생님이 로그인한 브라우저에서 열어도 학생 화면만 ·
   await nav(page, "예상질문 연습").click();
   await nav(page, "자기소개서").click();
   expect(acts.length).toBeGreaterThan(0);
-  expect(acts.every((a) => a.startsWith("stu")), `학생용 동작만: ${acts.join(",")}`).toBe(true);
+  expect(acts.every((a) => a.startsWith("stu") || a === "brandGet"), `학생용 동작과 로고(로그인 없이 주는 brandGet)만: ${acts.join(",")}`).toBe(true);
 });
 
 // #163 검수 L2: 좁은 화면 차림 기준을 600 → 767px 로 옮겼다 — 그 경계 양쪽(768·900px)에서 첫 화면·쓰는 창이 넘치지 않는지
