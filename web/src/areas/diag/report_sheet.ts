@@ -8,6 +8,7 @@
 //   쪽: 기본 2쪽 · 최대 3쪽(원장님 12-24). 첫 쪽 = 왼쪽 요약 기둥(총점 · 배정 반 · 백분위) + 영역별 그래프 · 영역표 · 학습 TIP · 균형도 · 난이도별, 둘째 쪽부터 = 영역별 평 · 선생님 한마디 · 문항별 정답표.
 //     학습 TIP 이 첫 쪽에 다 들지 않으면 나머지를 둘째 쪽 맨 앞에 잇는다(splitNote). 영역표는 학습 TIP 이 길어 첫 쪽에 같이 못 들면 둘째 쪽 맨 위로 간다(layout). 둘째 쪽이 많이 비면 글자(isShort) · 정답표 칸(fitPages)을 키운다. 조금 넘치거나 3쪽을 넘으면 줄 사이를 좁힌다(fitPages — 인쇄 직전에 잼). 글을 자르거나 빼지는 않는다.
 //     상자(.dr-c · .dr-say · .dr-qt)는 쪽 사이에서 갈리지 않는다(상자 하나가 한 쪽보다 길 때만 줄 사이에서 이어짐). 쪽 머리의 이름 · 쪽 번호는 공용 틀(paper.ts flowPages).
+//     가로 판이 넘치면 글은 두 단 · 정답표는 세 단(.dr-cols). 글 상자 · 영역 평은 단 사이에서도 갈리지 않고, 한 단보다 긴 상자만 전체 폭으로 놓는다. 글자 크기는 그대로.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { logo } from "../../shared/core/brand";
 import { paperSheet } from "../../shared/ui/paper";
@@ -69,6 +70,12 @@ export function fitPages(root: HTMLElement): void {
     const first = Math.floor(page - head), over = () => grid.getBoundingClientRect().height > first + 0.5;
     grid.style.flex = "none"; // 화면 모양에서도 내용 높이 그대로 잰다(인쇄 모양은 report.css 에서 이미 none)
     const box = grid.querySelector<HTMLElement>(".dr-ov"), side = grid.querySelector<HTMLElement>(".dr-side");
+    const foot = p.classList.contains("land") ? side?.querySelector<HTMLElement>(".dr-note") : null;
+    if (side && foot) { // 가로 판에서 기둥이 첫 쪽보다 길면 각주를 첫 쪽 맨 아래 한 줄로(기둥이 넘치면 학습 TIP · 난이도별까지 통째로 다음 쪽으로 밀린다)
+      side.style.alignSelf = "start";
+      if (side.getBoundingClientRect().height > first) { grid.classList.add("dr-foot"); grid.append(foot); }
+      side.style.alignSelf = "";
+    }
     if (side) side.style.maxHeight = "0"; // 본문만 잰다(기둥이 높아도 코멘트를 자르지 않게)
     if (box && over()) { // 몇 줄만 넘치면 이 상자의 줄 사이만 좁혀 한 쪽에. 그래도 넘치면 도로 넓게 하고 둘째 쪽으로 잇는다
       box.classList.add("dr-close");
@@ -76,8 +83,21 @@ export function fitPages(root: HTMLElement): void {
     }
     if (side) side.style.maxHeight = "";
     grid.style.minHeight = `${first}px`;
-    const tall = () => rest.getBoundingClientRect().height;
+    const tall = () => {
+      for (const c of rest.classList.contains("dr-cols") ? rest.querySelectorAll<HTMLElement>(":scope > .dr-c") : []) { // 두 단: 한 단보다 긴 상자만 전체 폭(줄 사이를 좁히면 드는지 잴 때마다 다시 본다)
+        c.classList.remove("dr-span");
+        c.classList.toggle("dr-span", c.getBoundingClientRect().height > page);
+      }
+      return rest.getBoundingClientRect().height;
+    };
     let h = tall();
+    // 가로 종이가 넘치면 글자는 그대로 두고 넓은 폭을 쓴다: 글은 두 단, 정답표는 세 단. 쪽이 줄지 않으면 도로 한 단
+    if (p.classList.contains("land") && h > page) {
+      const was = Math.ceil(h / page);
+      rest.classList.add("dr-cols");
+      h = tall();
+      if (Math.ceil(h / page) >= was) { rest.classList.remove("dr-cols"); h = tall(); }
+    }
     // 다음 쪽에 몇 줄만 남거나 둘째 쪽부터가 두 쪽(모두 3쪽)을 넘으면 줄 사이를 좁혀 본다. 좁혀도 그대로 넘치는 조금 긴 글은 도로 넓게
     if ((h > page && h < page * 1.25) || h > page * 1.9) {
       p.classList.add("dr-tight");
