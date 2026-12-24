@@ -303,7 +303,7 @@ test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균(머리 
   const sub = calc({ ...e1, students: e1.students.filter((s: J) => w1.has(s.name)) });
   const row1 = page.locator(".mtrend table.mk-tr tbody tr").first();
   await expect(row1.locator("td").nth(3)).toHaveText((Math.round(sub.A.ct! * 10 + 1e-9) / 10).toFixed(1));
-  await expect(row1.locator("td").nth(4)).toHaveText(`${sub.N}명`);
+  await expect(row1.locator("td").nth(4)).toHaveText(`${sub.cols.tot.n}명`);
   await shot(page, "58_모의_성적추이_반");
   await page.getByRole("tab", { name: "센터", exact: true }).click();
   await expect(page.locator(".mtrend thead")).toContainText("달빛(지역)");
