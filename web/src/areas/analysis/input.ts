@@ -54,7 +54,7 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
     @change=${(e: Event) => commit((e.target as HTMLTextAreaElement).value)}
     @keydown=${move}
     @paste=${!ro && row.id ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></textarea></td>`;
-  return html`<td class="inp ${f === "no" ? "" : "l"}"><input aria-label=${lab} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+  return html`<td class="inp ${f === "no" ? "q-no" : "l"}"><input aria-label=${lab} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
     .value=${live(val)}
     @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (k) D.input(k)(e); else row[f] = v; }}
     @blur=${k ? D.blur(k, saved) : null}

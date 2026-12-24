@@ -22,7 +22,24 @@ function textSpan(c: Element): [number, number] | null {
   return isFinite(l) ? [l, r] : null;
 }
 
+/** 표 상자 하나의 칸 폭을 맞춘다. 재는 동안 꺾인 줄이 잠깐 한 줄로 줄어 굴린 자리가 위로 당겨지므로(모의고사 순위별 정리 — 맨 끝 학생까지 내려갈 수 없었다) 끝나면 되돌린다 */
 export function fitTables(box: HTMLElement): void {
+  const rolls = [box, box.closest<HTMLElement>(".content")].filter((e) => !!e).map((e) => [e, e.scrollTop] as const);
+  fit(box);
+  for (const t of box.querySelectorAll<HTMLTableElement>(":scope > table.t")) headTops(t);
+  for (const [e, top] of rolls) if (e.scrollTop !== top) e.scrollTop = top;
+}
+/** 머리가 여러 줄인 표: 둘째 · 셋째 줄이 붙을 자리 = 윗줄들의 실제 높이(--head2 · --head3, mock.css). 정해 둔 값이 실제보다 작으면 윗줄과 겹치고 아래에 틈이 생겨 지나가는 줄이 비쳤다 */
+function headTops(t: HTMLTableElement): void {
+  const rows = t.tHead?.rows ?? [];
+  let top = 0;
+  for (let i = 1; i < rows.length; i++) {
+    top += rows[i - 1].getBoundingClientRect().height;
+    const k = `--head${i + 1}`, v = `${top}px`;
+    if (top && t.style.getPropertyValue(k) !== v) t.style.setProperty(k, v);
+  }
+}
+function fit(box: HTMLElement): void {
   // 이 상자를 마지막으로 맞춘 폭(화면 시험이 폭을 바꾼 뒤 맞춤이 끝났는지 기다리는 표 — uiux 453: 1440 → 1280 직후 다음 그림 차례의 맞춤 전에 재면 1440 여백이 남아 카드 밖으로 잡혔음)
   box.dataset.fitW = String(box.clientWidth);
   // 종이(출력물 .paper — 보기 창 · 인쇄 자리) 안 표는 나누지 않는다(머리말의 '종이 표는 그대로'): 화면 기준 24px 여백 + 남는 폭을 칸에 붙여

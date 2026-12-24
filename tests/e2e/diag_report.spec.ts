@@ -89,6 +89,8 @@ test("성적표: 그래프 셋 · 평균 보이기(모두·전체만·학급만)
   await expect(pages.locator(".dr-qm")).toHaveText(["O", "△", "O", "O"]);
   await shot(page, "report_qtable");
   await v.getByRole("button", { name: "가로", exact: true }).click();
+  // 가로 종이가 창보다 넓으면 창 안 폭에 맞게 줄어 옆으로 굴러가지 않음(전에는 15px 넘침)
+  await expect.poll(() => v.locator(".db").evaluate((e) => e.scrollWidth - e.clientWidth), { message: "창이 옆으로 굴러가지 않음" }).toBeLessThanOrEqual(0);
   await expect(pages.locator(".paper.land")).toHaveCount(1);
   await shot(page, "report_land");
   await v.getByRole("button", { name: "세로", exact: true }).click();

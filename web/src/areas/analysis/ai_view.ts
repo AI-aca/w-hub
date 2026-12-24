@@ -115,7 +115,7 @@ function cell(app: App, r: Run, q: Question, i: number, f: QField, ro: boolean):
       ${out ? html`<option selected>${v}</option>` : nothing}${opts.map((o) => html`<option ?selected=${o === v}>${o}</option>`)}</select></td>`;
   }
   // 쓰는 중에도 초안 사본에 바로 적는다(앞 저장 뒤 다시 받기가 끝나 화면을 다시 그려도 live 가 쓰던 글을 되돌리지 않게) — 저장은 칸을 벗어날 때
-  return html`<td class="inp ${f === "no" ? "" : "l"}"><input aria-label=${lab} ?disabled=${ro} .value=${live(v)} @input=${(e: Event) => { q[f] = (e.target as HTMLInputElement).value; }}
+  return html`<td class="inp ${f === "no" ? "q-no" : "l"}"><input aria-label=${lab} ?disabled=${ro} .value=${live(v)} @input=${(e: Event) => { q[f] = (e.target as HTMLInputElement).value; }}
     @change=${(e: Event) => set((e.target as HTMLInputElement).value)}></td>`;
 }
 

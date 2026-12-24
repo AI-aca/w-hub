@@ -192,8 +192,8 @@ export const withHead = (hd: TemplateResult, body: TemplateResult): TemplateResu
  *  굴릴 때·크기가 바뀔 때 다시 잰다(요소마다 한 번만 붙임) */
 const watched = new WeakSet<HTMLElement>();
 export function markMore(box: HTMLElement): void {
-  const set = () => {
-    if (box.matches(".tbox")) fitTables(box); // 목록 표 남는 폭 나눔(table_fit.ts) — 넘침을 재기 전에
+  const set = (fit = true) => {
+    if (fit && box.matches(".tbox")) fitTables(box); // 목록 표 남는 폭 나눔(table_fit.ts) — 넘침을 재기 전에
     // 머리 단추 묶음(.hacts): 가장 넓은 단추 폭(+ 초점 테두리 자리) = 제목 줄에 남아야 하는 폭(app.css 767 아래 flex-basis). 그만큼 남으면 제목 줄에서 밀고,
     //   아니면 다음 줄 — 어느 쪽이든 초점 간 단추 하나는 늘 다 보인다(제목 줄 자리가 단추 하나보다 좁아 잘린 채로 남지 않게).
     //   넘침(data-more)보다 먼저 잰다: 이 값을 바꾸면 상자 자리가 바뀌는데, 바뀐 뒤 크기가 앞서 알린 크기와 같으면 ResizeObserver 가 다시 부르지 않아
@@ -215,7 +215,7 @@ export function markMore(box: HTMLElement): void {
   };
   if (!watched.has(box)) {
     watched.add(box);
-    box.addEventListener("scroll", set, { passive: true });
+    box.addEventListener("scroll", () => set(false), { passive: true }); // 굴릴 때는 칸 폭이 그대로라 표를 다시 맞추지 않는다
     // 크기 바뀜은 다음 그림에서 잰다(상자마다 하나만 기다림). 감시 콜백 안에서 --hacts-min 을 바로 고치면 그 상자 크기가 같은 차례에 또 바뀌어
     //   'ResizeObserver loop completed with undelivered notifications' 경고가 난다. 그림 틀에서 고친 크기는 다음 차례에 새 알림으로 온다.
     //   set 안 차례(--hacts-min 먼저 → 넘침)는 그대로 — 고친 뒤 읽는 scrollWidth 가 바뀐 배치를 잰다. 스크롤·처음 한 번은 바로 잰다

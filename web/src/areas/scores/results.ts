@@ -95,7 +95,7 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
         <tr class="r2">${["mt", "st", "tot", "conv"].map((key) => html`${sh(key, "v", "점수")}${sh(key, "rk", "순위")}${sh(key, "pct", "백분위")}`)}</tr></thead>
       <tbody>${idx.length ? idx.map((i) => html`<tr class=${isPast(s.takers[i]) ? "past" : ""}>
         <td class="num"><b>${col.rk[i]}</b></td><td class="num" title=${k.rows[i].grade ? `${k.rows[i].grade} ${gN(k.rows[i].grade)}명 중` : "학년 미입력"}>${gRk[i] ?? "-"}</td>
-        <td>${nameLink(app, s.takers[i])}</td><td>${s.takers[i].center || "-"}</td><td>${k.rows[i].grade || "-"}</td>
+        <td class="nw">${nameLink(app, s.takers[i])}</td><td class="nw">${s.takers[i].center || "-"}</td><td class="nw">${k.rows[i].grade || "-"}</td>
         ${c3("mt", i)}${c3("st", i)}${c3("tot", i)}${c3("conv", i)}</tr>`)
         : html`<tr><td colspan="17" class="empty">고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요.</td></tr>`}</tbody></table></div>
     <p class="note" style="margin:var(--sp-2) 0 0">미응시 학생은 빠집니다. 순위는 전체 기준, 학년 석차는 같은 학년(전 센터) 안에서 기준 항목으로 매긴 순위입니다. ${PCT_NOTE}</p></div>`;

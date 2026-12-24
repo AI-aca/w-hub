@@ -43,7 +43,7 @@ export function answerBox(app: App, k: IqKind, title: string, answer: string): T
     if (prev !== key(A.sel)) app.redraw();
   };
   const shown = layoutAnnots(answer, list).shown, seg = segsOf([answer], "", false)[0];
-  const box = annotField(answer, seg, shown, html`<textarea ${grow()} ${annotSync(seg, shown)} class="ps-ta iq-read" readonly aria-label="학생 답(읽기만)" .value=${live(answer)}
+  const box = annotField(answer, seg, shown, html`<textarea ${grow()} ${annotSync(seg, shown)} class="ps-ta iq-read ta-full" readonly aria-label="학생 답(읽기만)" .value=${live(answer)}
       @mouseup=${pick} @keyup=${pick} @select=${pick}></textarea>`);
   // 색 자리 확인 한 줄(자소서 첨삭과 같은 규칙·같은 글, 항목 117): 학생이 첨삭 뒤에 답을 고쳤고 그 문장이 지금 두 번 이상일 때.
   //   예상질문 답은 고친 이력을 남기지 않아(답 한 칸) 첨삭 때 글과 개수를 견주지 못한다 — 두 번 이상만 본다
