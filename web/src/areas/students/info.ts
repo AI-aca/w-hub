@@ -2,7 +2,7 @@
 // 학생 정보는 읽는 모양으로 열고, 고치기는 [정보 고치기] 창에서 [저장](뼈대 확정 3절 · 원장님 결정 — 화면_기준 4-5 자동 저장 대신 창 [저장], 9절 창 안 주 단추).
 //   창은 공용 dialog.ts: 고친 칸이 있으면 닫기·뒤로 가기·다른 화면으로 옮기기·로그아웃 전에 먼저 묻는다(dirty).
 //   저장 응답을 기다리는 동안 칸·단추를 막는다(그사이 친 글이 저장된 값으로 덮이지 않게). 서버가 답하기 전에는 '저장했습니다'라 하지 않는다.
-// 동시 수정(studentSave 409 conflict, 5-3): 창 안에 [최신 불러오기] / [내 내용 유지]를 고르게 한다 — 고른 것 말고는 덮어쓰지 않는다(전과 같은 처리).
+// 동시 수정(studentSave 409 conflict, 5-3): 창 안에 [다시 불러오기] / [내 내용 유지]를 고르게 한다 — 고른 것 말고는 덮어쓰지 않는다(전과 같은 처리).
 // 창은 학생 화면을 열지 않고도 연다(입시 정보 창 등 — shell/studentreg.ts studentEdit, 뼈대 9절: 화면을 옮기지 않음). 창이 고치는 학생은 cur 하나(학생 화면에서 열면 그 화면의 S.detail 그 자체).
 // 새 학생 등록은 [학생 등록] 창(regdlg.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -178,7 +178,7 @@ async function openConflict(id: string, msg: string, redraw: () => void): Promis
   } catch (e) { toast(errMsg(e), "bad"); } finally { conflictWait = ""; }
 }
 
-/** 동시 수정 고르기 상자(창 안 맨 위). [최신 불러오기] = 서버에서 다시 받아 그 내용으로 칸을 바꾸고 내가 고친 칸은 버림(저장하지 않음) ·
+/** 동시 수정 고르기 상자(창 안 맨 위). [다시 불러오기] = 서버에서 다시 받아 그 내용으로 칸을 바꾸고 내가 고친 칸은 버림(저장하지 않음) ·
  *  [내 내용 유지] = 누르는 그때 내가 고친 칸만 내 내용으로, 나머지 칸은 다른 분 내용으로 다시 저장 */
 function conflictBox(app: App, redraw: () => void, save: () => Promise<void>): TemplateResult | typeof nothing {
   const cn = cnOf(app);
@@ -211,9 +211,9 @@ function conflictBox(app: App, redraw: () => void, save: () => Promise<void>): T
       ${mine.map((k) => html`<li>내가 고친 칸 — ${COL_KO[k]}: <b>${val(k, S.form?.[k])}</b></li>`)}
     </ul>
     <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center">
-      <button class="btn" @click=${() => void takeLatest()}>최신 불러오기</button>
+      <button class="btn" @click=${() => void takeLatest()}>다시 불러오기</button>
       <button class="btn" @click=${keepMine}>내 내용 유지</button>
-      <span class="note">최신 불러오기 = 다른 분 내용으로 바꾸고 내가 고친 칸은 버림 · 내 내용 유지 = 내가 고친 칸만 내 내용으로 저장(나머지는 다른 분 내용)</span>
+      <span class="note">다시 불러오기 = 다른 분 내용으로 바꾸고 내가 고친 칸은 버림 · 내 내용 유지 = 내가 고친 칸만 내 내용으로 저장(나머지는 다른 분 내용)</span>
     </div></div></div>`;
 }
 

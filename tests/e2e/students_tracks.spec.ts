@@ -196,7 +196,7 @@ test("400명 넘는 경우: 처음 화면은 고른 구분의 앞 400명 + 검�
   await expect(page.locator(".main .head")).toContainText("474명");
   await rows(page).first().click(); // 한 학생을 열면 왼쪽 명단은 앞 400명 + 찾기 안내
   await expect(side(page).locator(".item")).toHaveCount(400);
-  await expect(side(page)).toContainText("앞의 400명만 보입니다. 찾기로 좁혀 주세요.");
+  await expect(side(page)).toContainText("앞의 400명만 보입니다. 검색으로 좁혀 주세요.");
   await expect(side(page)).not.toContainText("새학생");
   await shot(page, "46_학생_400명넘음_처음화면");
 });
