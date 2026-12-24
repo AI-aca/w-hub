@@ -398,4 +398,40 @@ Deno.test({ name: "센터 겹침: 관리 화면이 막고, 겹친 자료가 있�
   }
 }});
 
+Deno.test({ name: "학년: 엑셀로 만든 새 시험의 응시 줄 학년을 같은 학년도 앞 차수(가장 가까운 차수)에서 채움 · 앞 차수에 없으면 빈칸 · 뒤 차수와 다른 학년도는 안 봄 · 이미 있는 줄은 그대로", ...opts, fn: async () => {
+  // 센터 이름은 DB 에서: 가온이 다니는 곳 · 다솜이 다니는 곳 · 과거 자료용
+  const nameOf = async (sid: string) => (await sql`select c.name from people.students s join org.centers c on c.id = s.center_id where s.id = ${sid}`)[0].name as string;
+  const here = await nameOf(S.가온), there = await nameOf(S.다솜), [{ name: old }] = await sql`select name from org.centers where id = ${C.대치}`;
+  const y = 2033, row = (name: string, center = here) => ({ name, center, m: [1, 1], s: [1] });
+  const imp = async (round: number, rows: J[], year = y) => {
+    const b = base(rows, { school_year: year, round }), c = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+    eq(c.errors, []);
+    return ok200(await W(T["imp-adm"], "mockImport", { ...b, expect: expectOf(c) })).exam_id as number;
+  };
+  const sheet = async (id: number) => ok200(await W(T.owner, "mockGet", { id }));
+  const gradesOf = async (id: number) => Object.fromEntries((await sheet(id)).takers.filter((t: J) => t.student_id).map((t: J) => [t.name + (t.name_no || ""), t.grade ?? ""]));
+  const setG = async (id: number, name: string, grade: string) => {
+    const t = (await sheet(id)).takers.find((x: J) => x.name + (x.name_no || "") === name);
+    ok200(await W(T.owner, "mockTakerSave", { id, attempt_id: t.id, ver: t.ver, grade }));
+  };
+  const e1 = await imp(1, [row("가온"), row("나래"), row("다솜", there)]);
+  eq(await gradesOf(e1), { 가온: "", 나래: "", 다솜: "" }, "앞 차수가 없으면 빈칸");
+  await setG(e1, "가온", "중1"); await setG(e1, "나래", "중3");
+  const e2 = await imp(2, [row("가온"), row("다솜", there)]);
+  eq(await gradesOf(e2), { 가온: "중1", 다솜: "" });
+  await setG(e2, "가온", "중2");
+  const e4 = await imp(4, [row("가온"), row("나래"), row("다솜", there), row("나래1"), row("옛응시", old)]);
+  eq(await gradesOf(e4), { 가온: "중2", 나래: "중3", 다솜: "", 나래1: "" }, "가온 = 가까운 2차, 나래 = 1차");
+  eq((await sheet(e4)).takers.filter((t: J) => !t.student_id).map((t: J) => t.grade ?? ""), [""], "보존용 기록은 빈칸");
+  // [+ 학생 넣기]와 같은 결과
+  const e5 = ok200(await W(T.owner, "mockCreate", { school_year: y, round: 5, title: "가상 5차" })).id;
+  ok200(await W(T.owner, "mockTakerAdd", { id: e5, student_ids: [S.가온, S.나래, S.다솜, S.나래1] }));
+  eq(await gradesOf(e5), { 가온: "중2", 나래: "중3", 다솜: "", 나래1: "" });
+  const e3 = await imp(3, [row("다솜", there)]);
+  await setG(e4, "다솜", "초6");
+  eq(await gradesOf(await imp(3, [{ ...row("다솜", there), m: [2, 2] }, row("나래")])), { 나래: "중3", 다솜: "" }, "덮어쓰기: 있던 줄 그대로, 새 줄만 채움. 뒤 차수(4차)는 안 봄");
+  ok(e3 > 0);
+  eq(await gradesOf(await imp(9, [row("가온")], 2034)), { 가온: "" }, "다른 학년도는 안 봄");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

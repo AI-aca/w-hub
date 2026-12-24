@@ -6,7 +6,7 @@
 // 다른 분이 새로 입력하면 '다른 분이 새로 입력한 점수가 있습니다 [다시 불러오기]'(원본 B-46, 자동으로 다시 그리지 않음 — 10초마다 시험 목록만 가볍게 확인).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { calc, f1, type Num } from "../../shared/core/mock_calc";
+import { calc, f1, type Num, scoredN } from "../../shared/core/mock_calc";
 import { href, parseRoute, withQ } from "../../shared/core/route";
 import { errMsg, every, loopAlive } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
@@ -111,7 +111,7 @@ function groupView(app: App, data: TExam[]): TemplateResult {
     : [...new Set(T.sheets.flatMap((s) => s.takers.filter((t) => t.student_id && t.center_kind === "current").map((t) => t.center)))].filter((c) => !M.center || c === M.center)
       .sort((a, b) => a.localeCompare(b, "ko")).map((c) => ({ key: c, label: c, take: (d, j) => { const t = T.sheets.find((s) => s.exam.id === d.id)!.takers[j]; return !!t.student_id && t.center === c; } }));
   const metric = TG.find((x) => x[0] === T.metric) ?? TG[0];
-  const cells = data.map((d) => ({ d, all: { v: avgPick(d.k.A, metric[0]), n: d.k.N }, g: groups.map((gr) => { const a = groupAvg(d.ex, (j) => gr.take(d, j)); return a ? { v: avgPick(a.A, metric[0]), n: a.N } : null; }) }));
+  const cells = data.map((d) => ({ d, all: { v: avgPick(d.k.A, metric[0]), n: scoredN(d.k) }, g: groups.map((gr) => { const a = groupAvg(d.ex, (j) => gr.take(d, j)); return a ? { v: avgPick(a.A, metric[0]), n: a.N } : null; }) }));
   const labels = data.map((d) => d.round + "차");
   const top = Math.max(...data.map((d) => metric[2](d.k)));
   const show = (c: { v: Num; n: number } | null) => (c ? html`<td class="num big">${f1(c.v)}</td><td class="num muted">${c.n}명</td>` : html`<td class="num muted">-</td><td class="num muted">-</td>`);
