@@ -112,6 +112,19 @@ export function toSciShape(r: StageScore): { totalScore: number; scores: Record<
   return { totalScore: r.currentTotal, scores, area1: r.areaCurrent[0], area2: r.areaCurrent[1], area3: r.areaCurrent[2] };
 }
 
+/** 뽑은 근거에서 반영 학기 밖의 것을 뺀다 — 아래 scoreByStage 가 점수를 셀 때 빼는 것과 같은 규칙(성적·하락 = 글 속 학기, 세특·추천 = 학기 열쇠, 행특·태도·교우 = 학년 열쇠).
+ *  점수 근거 화면이 쓴다: 셈에 들지 않은 기록이 근거처럼 보이지 않게(입시 걷기 12-25 — '1-2까지' 40/40점 옆에 '2-1 수학 B'). 전체(ALL)는 그대로 */
+export function withinStage(d0: unknown, stage: Stage): unknown {
+  const st = STAGES[stage];
+  if (stage === "ALL" || !st || !d0 || typeof d0 !== "object") return d0;
+  const d = { ...obj(d0) }, terms = st.terms, dr = obj(d.gradeDropsExtracted);
+  for (const k of ["mathGrades", "sciGrades"]) if (Array.isArray(d[k])) d[k] = keepByTerm(d[k], terms);
+  if (d.gradeDropsExtracted) d.gradeDropsExtracted = Object.fromEntries(Object.entries(dr).map(([k, v]) => [k, Array.isArray(v) ? keepByTerm(v, terms) : v]));
+  for (const k of ["mathSeteukExtracted", "sciSeteukExtracted", "mathRecommendExtracted", "sciRecommendExtracted", "infoRecommendExtracted"]) if (d[k]) d[k] = pickKeys(d[k], terms);
+  for (const k of ["mathSciBehaviorExtracted", "studyAttitudeExtracted", "peerRelationsExtracted"]) if (d[k]) d[k] = pickKeys(d[k], st.years);
+  return d;
+}
+
 /** 단계별 30항목 채점(원본 scoreByStage). d = AI 가 뽑은 근거(extracted_json) */
 export function scoreByStage(d0: unknown, stage: Stage, opts: Partial<Scoring> = {}): StageScore {
   const TARGET = opts.target ?? DEFAULT_SCORING.target, CUT = opts.cutoffs ?? CUTOFFS, st = STAGES[stage];
