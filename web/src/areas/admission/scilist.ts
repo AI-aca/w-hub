@@ -6,6 +6,7 @@
 //   링크·문자: 서버가 링크 값을 주면 화면이 주소(지금 사이트 주소?student=값, 52번 D-20 B안)와 원본 문구를 만들어 복사한다. 참고용 학생·끝낸 학생은 '-'(원본과 같음).
 //   [입시 정보]: 지원학교·수학/과학 담당·참고용(입력 이상), 입시 학년도·입시 관리 끝내기/다시 관리·새 링크(관리). 이름·학교·센터·연락처는 [학생]에서 고친다(같은 정보를 두 곳에 두지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
 import { ask, errMsg, leavingPage, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
@@ -117,9 +118,10 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
     ? html`<span class=${`chip mini ${PASS_CLS[of]}`} title=${`${KIND_KO[o]} 최종`}>${KIND_KO[o]} ${of}</span>` : nothing;
   const v = locked(r, k) ? "불" : shown(r[k]);
   if (!can(app, "admission", "editor")) return html`<div style=${PASS_W}><span class=${PASS_CLS[v] ?? "chip"}>${v}</span> ${side}</div>`;
+  // 값(.selected)으로 맞춘다: 사람이 한 번 고른 칸은 'selected' 속성 바뀜을 따르지 않아, 학교 구분 탭을 오가면 앞 탭의 값이 남아 보였다(2차 '불'이 '합'으로 — 입시 걷기 12-25)
   return html`<div style=${PASS_W}><select class="sel pass" style="text-align-last:center" aria-label=${`${label(r)} ${PASS_KO[k]}`} ?disabled=${locked(r, k)} @click=${stop}
     @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
-    ${["대기", "합", "불"].map((o) => html`<option value=${o} ?selected=${v === o}>${o}</option>`)}</select>${side}</div>`;
+    ${["대기", "합", "불"].map((o) => html`<option value=${o} .selected=${live(v === o)}>${o}</option>`)}</select>${side}</div>`;
 }
 
 /** 서버에서 링크 값 → 주소(지금 사이트 주소 + ?student=값) */
