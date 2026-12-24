@@ -352,8 +352,9 @@ Deno.test("빠진 학기: 고른 반영 학기 안에서 수학·과학 성취�
     ["수학만 있어도 빠진 것이 아님", { mathGrades: ["2-1 수학 A"] }, "B", []],
     ["전 과목 줄에 수학이 있으면 빠진 것이 아님", { allGrades: [{ term: "2-1", subject: "수학", grade: "A" }] }, "B", []],
     ["전 과목 줄에 국어만 있으면 빠진 것", { allGrades: [{ term: "2-1", subject: "국어", grade: "A" }] }, "B", ["2-1"]],
-    ["성적이 하나도 없음", {}, "ALL", ["2-1", "2-2", "3-1"]],
-    ["값이 없는 진단", null, "B", ["2-1"]],
+    ["성적이 하나도 없음", { mathGrades: [], sciGrades: [], allGrades: [] }, "ALL", ["2-1", "2-2", "3-1"]],
+    ["성적 자료가 없는 진단은 알 수 없음", null, "B", []],
+    ["성적 칸이 비어 있는 진단은 알 수 없음", { mathGrades: null, sciGrades: null, allGrades: null }, "ALL", []],
   ];
   for (const [name, d, st, want] of T) deepStrictEqual(W.missingTermsOf(d, st), want, name);
 });

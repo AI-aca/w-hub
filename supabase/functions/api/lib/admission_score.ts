@@ -207,6 +207,7 @@ export function missingGradeTerms(d0: unknown): boolean {
  *  1학년은 성적을 내지 않는 학기가 있어 보지 않는다. 원본 과학고(missingGradeTerms)는 수학·과학 중 하나만 없어도 참 — 헛알림을 줄이려 일부러 다름(대조표 52 의 12-2) */
 export function missingTermsOf(d0: unknown, stage: Stage): string[] {
   const d = obj(d0), list = (a: unknown) => (Array.isArray(a) ? a : []);
+  if (![d.mathGrades, d.sciGrades, d.allGrades].some(Array.isArray)) return []; // 뽑은 성적 자료가 없는 진단(옮겨 온 것 등)은 알 수 없음 — 알리지 않는다
   const txt = [...list(d.mathGrades), ...list(d.sciGrades)].map(String);
   const rows = list(d.allGrades).map(obj).filter((g) => /[A-E]/i.test(String(g.grade ?? "")) && MATHSCI.test(String(g.subject ?? ""))).map((g) => String(g.term ?? "").trim());
   return GRADE_TERMS_MATH_SCI.filter((t) => STAGES[stage]?.terms.includes(t) && !txt.some((x) => x.includes(t)) && !rows.includes(t));
