@@ -26,7 +26,7 @@ import { classes, className, type Enr, loadRoster, S, staffName } from "./state"
 import { classCond } from "./cond";
 import { BOX_SEL } from "./week_state";
 import { SEL_FIT } from "./syllabus";
-import { cellSave, classLogButton, heldRaw, saveOnce, saveView, sendingCell } from "./log";
+import { cellSave, classLogButton, heldInv, heldRaw, saveOnce, saveView, sendingCell } from "./log";
 import { stuSees } from "../../shell/studentreg";
 import { openMoveDialog } from "../../shell/classmove";
 
@@ -225,22 +225,22 @@ export function rosterMain(app: App): TemplateResult {
   const rows = [...all].sort((a, b) => { const x = val(a), y = val(b); const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "ko"); return V.desc ? -c : c; });
   const th = (k: string, label: string) => html`<th class=${k === "name" ? "sort fx" : "sort"} style=${k === "name" ? "left:0" : ""} @click=${() => { V.desc = V.sort === k ? !V.desc : !["name", "center", "class", "grade", "prev", "home"].includes(k); V.sort = k; app.redraw(); }}>${label}${V.sort === k ? (V.desc ? " ▼" : " ▲") : ""}</th>`;
   const busy = (r: Enr, f: F) => (sendingCell(qk(r, f)) ? "saving" : "");
-  const num = (r: Enr, i: number, f: F, c: number) => { const d = keep(r, f); return html`<td class="c ${busy(r, f)}"><input class="cin" style="width:56px;padding:0" type="number" step="0.5" min="0" placeholder="-" aria-label=${`${nameOf(r)} ${F_KO[f]}`}
+  const num = (r: Enr, i: number, f: F, c: number) => { const d = keep(r, f); return html`<td class="c ${busy(r, f)}"><input class="cin" style="width:56px;padding:0" type="number" step="0.5" min="0" placeholder="-" aria-label=${`${nameOf(r)} ${F_KO[f]}`} aria-invalid=${heldInv(qk(r, f))}
     ?readonly=${!ed} data-gr=${i} data-gc=${c} .value=${live(d.v)} @input=${d.input} @blur=${d.blur} @keydown=${(e: KeyboardEvent) => gridMove(e, i, c)}
     @change=${(e: Event) => saveText(app, r, f, (e.target as HTMLInputElement).value)}></td>`; };
   const staff = (S.meta?.staff ?? []);
   const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"), pv = keep(r, "prev_class"); const hm = heldRaw(qk(r, "homeroom_staff_id")) ?? (r.homeroom_staff_id ?? ""); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
     <td class="fx c" style="left:0">${stuName(nameOf(r), toStudent && stuSees(app, r.center_id) ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id })}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c" style="white-space:normal;overflow-wrap:anywhere;min-width:112px">${r.school_name || "-"}</td><td class="c">${gradeOf(r.entry_year) || "-"}</td>
-    <td class="c ${busy(r, "class_id")}"><select class="sel" style=${`${BOX_SEL};min-width:96px`} aria-label=${`${nameOf(r)} 반`} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
+    <td class="c ${busy(r, "class_id")}"><select class="sel" style=${`${BOX_SEL};min-width:96px`} aria-label=${`${nameOf(r)} 반`} aria-invalid=${heldInv(qk(r, "class_id"))} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
       @change=${(e: Event) => pickClass(app, r, (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>
-    <td class="c ${busy(r, "prev_class")}"><input class="cin" style="width:72px" maxlength="20" placeholder="-" aria-label=${`${nameOf(r)} 지난 반`} ?readonly=${!ed} data-gr=${i} data-gc=${1} .value=${live(pv.v)} @input=${pv.input} @blur=${pv.blur}
+    <td class="c ${busy(r, "prev_class")}"><input class="cin" style="width:72px" maxlength="20" placeholder="-" aria-label=${`${nameOf(r)} 지난 반`} aria-invalid=${heldInv(qk(r, "prev_class"))} ?readonly=${!ed} data-gr=${i} data-gc=${1} .value=${live(pv.v)} @input=${pv.input} @blur=${pv.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 1)} @change=${(e: Event) => saveText(app, r, "prev_class", (e.target as HTMLInputElement).value)}></td>
     ${SC.map(([k], j) => num(r, i, k, j + 2))}<td class="tot" style="text-align:center">${r.scores.total == null ? "-" : nt(r.scores.total)}</td>
-    <td class="c ${busy(r, "homeroom_staff_id")}"><select class="sel" style=${`${BOX_SEL};min-width:96px`} aria-label=${`${nameOf(r)} 담임`} ?disabled=${!ed} .value=${live(hm)} data-gr=${i} data-gc=${5}
+    <td class="c ${busy(r, "homeroom_staff_id")}"><select class="sel" style=${`${BOX_SEL};min-width:96px`} aria-label=${`${nameOf(r)} 담임`} aria-invalid=${heldInv(qk(r, "homeroom_staff_id"))} ?disabled=${!ed} .value=${live(hm)} data-gr=${i} data-gc=${5}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 5)} @change=${(e: Event) => save(app, r, "homeroom_staff_id", (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!hm}>없음</option>${staff.filter((t) => t.active || t.id === hm).map((t) => html`<option value=${t.id} ?selected=${t.id === hm}>${t.name}</option>`)}</select></td>
-    <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} ?readonly=${!ed} data-gr=${i} data-gc=${6} .value=${live(n.v)} @input=${n.input} @blur=${n.blur}
+    <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} aria-invalid=${heldInv(qk(r, "note"))} ?readonly=${!ed} data-gr=${i} data-gc=${6} .value=${live(n.v)} @input=${n.input} @blur=${n.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 6)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}></td>
     <td class="c"><span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span></td>
     ${ed ? html`<td class="c">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`반 · 휴회: ${nameOf(r)}`} @click=${() => openMoves(app, r)}>반 · 휴회</button>` : "-"}</td><td class="c">${r.status === "left"

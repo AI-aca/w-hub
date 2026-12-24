@@ -2,6 +2,7 @@
 // 여러 분이 같은 시험을 동시에 넣어도 다른 칸은 서로 지우지 않는다. 같은 칸을 그사이 다른 분이 바꿨으면 서버가 쓰지 않고(mockCell soft) 알려 주고,
 // 화면은 내신과 같은 충돌 창 [내 값으로 바꾸기][그대로 두기]를 띄운다. 만점 초과·음수·숫자 아님은 저장하지 않고 알린다(D-04, Q-05).
 // 연결이 끊기면 쓴 값을 보관했다가 다시 보낸다(shared/ui/cell_queue — 내신 입력표와 같은 장치). 쓰던 글은 shared/ui/drafts.ts 가 지킨다.
+import { nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { checkScore } from "../../shared/core/mock_calc";
@@ -63,6 +64,8 @@ const RQ = cellQueue<Q>({
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });
 /** 보관을 모두 비운다(작업공간을 바꿀 때. 로그인이 바뀌면 cell_queue 가 스스로 비운다). 남은 칸이 있었으면 알린다. */
+/** 못 보내 보관 중인 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
+export const heldInv = (key: string) => (RQ.has(key) ? "true" : nothing);
 export const clearQueue = (why: string): void => RQ.clear(why);
 function status(): void {
   if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`; }
