@@ -46,19 +46,29 @@ function boxStops(g: HTMLElement): number[] {
   return [...(t.tBodies[0]?.rows ?? [])].map((r) => r.getBoundingClientRect().top - zero - hold);
 }
 
-let push = 0; // 멈추기 전 마지막 휠이 민 쪽(+ 아래 · - 위)
-const aim = new WeakMap<HTMLElement, number>(); // 지금 옮겨 가고 있는 자리(닿으면 rest 로)
 const rest = new WeakMap<HTMLElement, number>(); // 굴러가는 것마다 앞서 멈춘 자리(굴리던 쪽을 알려고)
+const aim = new WeakMap<HTMLElement, number>(); // 지금 옮겨 가고 있는 자리 — 닿으면 rest 로(아래 scroll). 먼저 rest 에 적으면 옮기는 중에 또 굴렸을 때 가 보지도 않은 자리를 떠난 것으로 알고 되돌아갔다
+let push = 0; // 옮겨 가는 사이에 들어온 휠의 합(+ 아래 · - 위)
+function go(c: HTMLElement, to: number): void {
+  aim.set(c, to);
+  c.scrollTo({ top: to, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
 function stop(c: HTMLElement, at: number[]): void {
-  const s = c.scrollTop, max = c.scrollHeight - c.clientHeight;
+  const s = c.scrollTop, max = c.scrollHeight - c.clientHeight, tall = c.clientHeight * TALL, going = aim.get(c), by = push;
+  aim.delete(c);
+  push = 0;
+  // 옮겨 가던 중에 휠이 끼어듦: 브라우저가 하던 옮김을 그만두면서 그 휠 거리도 버린다(한 칸 굴린 것이 안 먹음) — 가던 자리에서 그만큼 더 간 곳의 줄로 잇는다
+  if (going !== undefined && by) {
+    const want = by > 0 ? Math.max(s, going + by) : Math.min(s, going + by);
+    const next = at.filter((x) => (by > 0 ? x > going + 2 : x < going - 2)).sort((x, y) => Math.abs(x - want) - Math.abs(y - want))[0];
+    return go(c, Math.max(0, Math.min(max, next === undefined || Math.abs(next - going) > Math.max(tall, Math.abs(by) + tall / 2) ? want : next)));
+  }
   const was = rest.get(c) ?? 0, i = at.filter((x) => x <= s + 1.5).length - 1;
   const up = at[i], down = at[i + 1];
-  if (up === undefined || s - up < 1.5 || down === undefined || down > max + 1 || down - up > c.clientHeight * TALL) { rest.set(c, s); return; }
+  if (up === undefined || s - up < 1.5 || down === undefined || down > max + 1 || down - up > tall) { rest.set(c, s); return; }
   let to = s - up <= down - s ? up : down;
   if (Math.abs(to - was) < 2) to = s > was ? down : up;
-  else if (push && Math.abs(to - (aim.get(c) ?? NaN)) < 2) to = push > 0 ? down : up; // 옮겨 가던 중에 휠이 끼어듦 — 하던 옮김을 잇지 않고 휠이 민 쪽으로
-  aim.set(c, to); // 앞서 멈춘 자리(rest)는 거기 닿은 뒤에 적는다(아래 scroll) — 옮기는 중에 또 굴리면 가 보지도 않은 자리를 떠난 것으로 알고 되돌아갔다
-  c.scrollTo({ top: to, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  go(c, to);
 }
 
 const boxes = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>(".gridwrap")].filter((g) => !g.closest("dialog"));
@@ -92,14 +102,13 @@ export function rowsOn(): void {
 export function watchRowStop(): void {
   document.addEventListener("scroll", (e) => {
     const c = e.target as HTMLElement, to = aim.get(c);
-    if (to !== undefined && Math.abs(c.scrollTop - to) < 2) { rest.set(c, to); aim.delete(c); }
+    if (to !== undefined && Math.abs(c.scrollTop - to) < 2) rest.set(c, to); // aim 은 scrollend 까지 둔다(닿기 직전에 들어온 휠도 잇게)
   }, { capture: true, passive: true });
-  document.addEventListener("wheel", (e) => { push = Math.sign(e.deltaY); }, { capture: true, passive: true });
+  document.addEventListener("wheel", (e) => { const c = main(); if (!e.ctrlKey && c) push += e.deltaY; }, { capture: true, passive: true });
   document.addEventListener("scrollend", (e) => {
     const c = main(), g = e.target;
     if (!c || !wide() || !(g instanceof HTMLElement)) return;
     if (g === c) stop(c, stops(c, c.scrollTop, true));
     else if (c.contains(g) && g.classList.contains("gridwrap")) stop(g, boxStops(g));
-    push = 0;
   }, true);
 }

@@ -297,6 +297,7 @@ test("주별 보고: 짧은 요약표가 끝나는 곳에서 멈춰도 표 머�
 });
 
 test("줄 맞춤이 옮겨 가는 사이에 또 굴려도 떠난 줄로 되돌아가지 않음", async ({ page }) => {
+  test.setTimeout(90_000);
   sql(`insert into daily.entries (workspace_id, day, kind, sub, course, student_name, school_name, grade, class_name, amount, memo, sort, created_by, updated_by)
     select '${B}', (now() at time zone 'Asia/Seoul')::date, 'in', 'new', 'regular', '가상넘김' || g, '가상중', 2, '가1반', 20000, repeat('가상 기록을 길게 적었습니다 ', 12), 200 + g, 'owner@test.kr', 'owner@test.kr' from generate_series(1, 25) g`);
   await open(page, `${B}/daily/month`);
@@ -318,4 +319,20 @@ test("줄 맞춤이 옮겨 가는 사이에 또 굴려도 떠난 줄로 되돌�
   }, ["옮기는 중", "닿기 직전"]);
   expect(got.h, "반 줄 굴림이 한 줄 안인 큰 줄이어야 하는 시험").toBeGreaterThan(80);
   expect(got).toMatchObject({ "옮기는 중": 1, "닿기 직전": 2 });
+
+  // 진짜 휠: 맞추는 사이 어느 때에 한 칸을 더 굴려도(위로 맞추는 중 · 아래로 맞추는 중) 그 한 칸이 사라지지 않고 다음 줄까지 나아감
+  await page.mouse.move(1000, 600);
+  for (const [part, ms] of [[0.6, 0], [0.6, 40], [0.6, 80], [0.6, 120], [1.3, 0], [1.3, 40], [1.3, 80]]) {
+    const [was, h] = await rows.nth(3).evaluate(async (row, p) => {
+      const c = document.querySelector<HTMLElement>("main.main>.content")!, wait = (t: number) => new Promise((r) => setTimeout(r, t));
+      row.scrollIntoView(); await wait(900); c.scrollTop += 4; await wait(900);
+      const at = c.scrollTop, hh = row.getBoundingClientRect().height;
+      c.scrollTop = at + p * hh;
+      return [at, hh];
+    }, part);
+    await page.waitForTimeout(ms);
+    await page.mouse.wheel(0, 60);
+    await page.waitForTimeout(1200);
+    expect(Math.round((await page.locator("main.main>.content").evaluate((c) => c.scrollTop) - was) / h * 10) / 10, `${part}줄 굴린 뒤 ${ms}ms 에 한 칸 더`).toBe(2);
+  }
 });
