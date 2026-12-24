@@ -17,7 +17,7 @@ import { grow } from "../../shared/ui/textbox";
 import { errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { type AvgMode, type Comment, commentOf, type Rep, V } from "./report_sheet";
+import { type AvgMode, type Comment, commentOf, type Rep, V } from "./report_data";
 
 interface Sug { kind: string; section: string; body: string; why: "teacher" | "changed" }
 interface Hist { id: number; body: string; source: string; why: string; replaced_at: string }
@@ -66,7 +66,7 @@ export function below(app: App, key: string): TemplateResult {
     <div class="diag-row"><span class="cf-l">인쇄 모양</span>
       <div class="seg" role="group" aria-label="인쇄 방향">${[{ k: false, label: "세로" }, { k: true, label: "가로" }].map((o) => html`<button class=${V.land === o.k ? "on" : ""}
         aria-pressed=${V.land === o.k ? "true" : "false"} @click=${() => { V.land = o.k; reloadViewer(); }}>${o.label}</button>`)}</div>
-      <label class="diag-inline"><input type="checkbox" data-testid="diag-report-qtable" .checked=${live(V.qtable)} @change=${(e: Event) => { V.qtable = (e.target as HTMLInputElement).checked; reloadViewer(); }}>문항별 정답표 넣기</label></div>
+      <label class="diag-inline"><input type="checkbox" data-testid="diag-report-qtable" .checked=${live(V.qtable)} @change=${(e: Event) => { V.qtable = (e.target as HTMLInputElement).checked; reloadViewer(); }}>문항별 정답표 넣기</label>${r.items.length ? nothing : html`<span class="note">영역별 점수만 넣은 기록이라 문항별 정답표가 없습니다.</span>`}</div>
     <div class="diag-row"><label class="diag-inline"><span class="cf-l">${ed ? "등록 학급" : "비교 학급"}</span>
       <select class="sel" aria-label=${ed ? "등록 학급" : "비교 학급"} data-testid="diag-report-class" .value=${live(picked)} @change=${(e: Event) => void pick((e.target as HTMLSelectElement).value)}>
         <option value="">(없음)</option>${opts.map((c) => html`<option value=${c} ?selected=${c === picked}>${c}${c === r.recommend ? " (추천)" : ""}</option>`)}</select></label>
@@ -136,7 +136,7 @@ function comments(key: string, r: Rep): TemplateResult {
       const kk = k(c.kind, c.section), cur = commentOf(r, c.kind, c.section), v = R.edit.get(kk) ?? cur?.body ?? "", dirty = R.edit.has(kk) && v !== (cur?.body ?? "");
       const id = `${c.kind}${c.section ? `-${c.section}` : ""}`, sug = R.sug.get(kk), hist = R.hist.get(kk);
       return html`<div class="dr-edit"><span class="cf-l">${c.label}${cur?.source === "ai" ? html` <span class="chip">AI</span>` : nothing}</span>
-        <textarea ${grow()} aria-label=${`${c.label} 코멘트`} data-testid=${`diag-comment-${id}`} maxlength="10000" .value=${live(v)}
+        <textarea ${grow()} class="ta-full" aria-label=${`${c.label} 코멘트`} data-testid=${`diag-comment-${id}`} maxlength="10000" .value=${live(v)}
           @input=${(e: Event) => { R.edit.set(kk, (e.target as HTMLTextAreaElement).value); redrawViewer(); }}></textarea>
         <div class="dr-acts">${c.kind !== "note" ? html`<button class="lnk" data-testid=${`diag-comment-ai-${id}`} ?disabled=${R.busy || noScore} @click=${() => void ai(c.kind === "overall" ? "overall" : c.section)}>${R.aiing === kk ? "AI 가 만드는 중…" : "AI 로 다시 만들기"}</button>` : nothing}
           <button class="lnk" data-testid=${`diag-comment-hist-${id}`} aria-expanded=${R.hist.has(kk) ? "true" : "false"} @click=${() => void toggleHist(kk, c.kind, c.section)}>바뀐 내역</button>
