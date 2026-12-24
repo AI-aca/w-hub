@@ -124,10 +124,8 @@ export function send(app: App, row: ERow | XRow, kind: "e" | "x"): void {
       const s = await Q.send(j);
       if (s === "ok") { UI.saved = `저장됨 ${now()}`; UI.failed = false; void loadDay(app); }
       else if (s === "fail") { if (asking.has(j)) UI.saved = ""; else UI.failed = true; if (!asking.has(j)) void loadDay(app); }
-      else if (s === "offline") {
-        toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad");
-        Q.arm(() => { status(); app.redraw(); if (!Q.size) void loadDay(app); });
-      }
+      // 알림은 띄우지 않는다: 화면 안의 안내 줄(view.ts '저장하지 못한 줄 N개를 … 보관하고 있습니다')이 줄 수와 함께 계속 보인다(총괄 12-25 — 같은 말은 하나)
+      else if (s === "offline") Q.arm(() => { status(); app.redraw(); if (!Q.size) void loadDay(app); });
     } finally { UI.pend--; status(); app.redraw(); }
   })();
 }

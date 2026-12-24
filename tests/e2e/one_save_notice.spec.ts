@@ -21,7 +21,7 @@ const savest = (page: Page) => page.locator(".hsave .savest");
 const cls = (scr: string) => `/#/weiz/class/${S.term}/${scr}`;
 
 /** 끊긴 채 고르기 칸을 바꾼다 → 알림 하나 · 값 남음 → 연결되면 저절로 저장됨 */
-async function resends(page: Page, o: { action: string; sel: Locator; name: string; saved: () => Promise<unknown>; picks: [[string, unknown], [string, unknown]]; held?: () => Promise<void> }) {
+async function resends(page: Page, o: { action: string; sel: Locator; name: string; saved: () => Promise<unknown>; picks: [[string, unknown], [string, unknown]]; held?: () => Promise<void>; line?: Locator }) {
   await expect(o.sel).toBeEnabled({ timeout: 15_000 });
   for (const how of ["cut", "500"] as const) {
     const [pick, want] = o.picks[how === "cut" ? 0 : 1];
@@ -30,8 +30,10 @@ async function resends(page: Page, o: { action: string; sel: Locator; name: stri
     await o.sel.selectOption(pick);
     await expect.poll(() => f.hit.length, `${o.name} ${how}: 보냄`).toBeGreaterThan(0);
     await page.waitForTimeout(700); // 실패 띠는 0.3초 뒤에 뜬다(net.ts)
-    await expect(bad(page), `${o.name} ${how}: 알림 하나`).toHaveCount(1);
-    await expect(bad(page)).toContainText("다시 보냅니다");
+    const said = o.line ?? bad(page); // line = 화면 안의 안내 줄이 알리는 화면(일일보고) — 알림은 겹치지 않는다
+    await expect(said, `${o.name} ${how}: 알림 하나`).toHaveCount(1);
+    await expect(said).toContainText("다시 보냅니다");
+    if (o.line) await expect(bad(page), `${o.name} ${how}: 알림을 겹치지 않음`).toHaveCount(0);
     await expect(band(page), `${o.name} ${how}: 띠 없음`).toHaveCount(0);
     await expect(o.sel).toHaveValue(pick);
     await (o.held ?? (() => expectBad(o.sel)))();
@@ -260,7 +262,7 @@ test("일일보고 › 일별 보고의 유형(줄째 저장 — 그 줄이 모�
   await openAs(page, "owner@test.kr", `/#/yonsei/daily/day?d=${DAY}`);
   const sel = page.getByLabel("1번째 줄 유형", { exact: true });
   const saved = async () => ((await apiCall(request, "dailyDay", { day: DAY }, S.owner, "yonsei")).rows as J[])[0].course;
-  await resends(page, { action: "dailyEntrySave", sel, name: "일일보고유형", saved, picks: [["special", "special"], ["regular", "regular"]], held: () => expect(sel.locator("xpath=..")).toHaveClass(/\bover\b/) });
+  await resends(page, { action: "dailyEntrySave", sel, name: "일일보고유형", saved, picks: [["special", "special"], ["regular", "regular"]], line: page.locator(".daily-lock.bad"), held: () => expect(sel.locator("xpath=..")).toHaveClass(/\bover\b/) });
 });
 
 test("기출 분석 › 문항 입력의 형태", async ({ page, request }) => {
