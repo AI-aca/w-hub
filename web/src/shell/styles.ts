@@ -9,6 +9,7 @@ import "../shared/ui/qchips.css";
 import "../areas/admin/admin.css";
 import "../areas/class/timetable.css";
 import "../areas/class/report.css";
+import "../areas/class/letter.css";
 import "../areas/scores/report.css";
 import "../areas/scores/mock.css";
 import "../areas/scores/naesin/result.css";
