@@ -86,6 +86,7 @@
 .ana-paper .rp-comment .by{display:none}
 .ana-sheet .ana-paper :is(.rp-brand, .rp-foot){display:none} /* 공용 종이(보기·인쇄)에서는 안쪽 머리(센터·EXAM … REPORT)·꼬리를 뺀다 — 공용 머리·꼬리와 겹침. 저장 그림은 그대로(둘러보기 12-17 결정 2) */
 .ana-paper .rp-foot{display:flex;justify-content:space-between;gap:16px;white-space:nowrap;margin-top:12px;padding-top:7px;border-top:1px solid var(--hair);font-size:8.5px;color:var(--mute);letter-spacing:0.17px}
+.ana-paper .rp-base{margin:6px 0 0;font-size:8.5px;color:var(--mute)}
 .ana-paper .rp-empty{color:var(--mute);padding:40px 0;text-align:center}
 /* 종이(보기·인쇄): 다른 결과지와 같은 구실이면 같은 모양(docs/화면_기준.md '17종 전체 계획') — 요약 판 · 알약 · 표 머리 · 소제목 · 총평. 저장 그림은 그대로 */
 .ana-sheet .ana-paper{--ink:var(--p-ink);--ink2:var(--p-mute);--mute:var(--p-mute);--hair:var(--p-line2);--rule:var(--p-line);--soft:var(--p-panel);--zebra:transparent;--chip:var(--p-navy-6);--ac:var(--p-mark);
@@ -267,6 +268,16 @@ table.g td.ai-out,table.g td.ai-out select{background:var(--bad-soft);color:var(
 /* 문항 입력 표 최소 폭: 768 이상 960(본문 폭을 채움), 767 아래는 칸 너비 합(옆으로 밀어 보는 폭 — 칸을 줄이면 단원 고르기 글이 잘림, 항목 117 총괄 msg_4d54a2e12db3) */
 table.g.qin{min-width:960px}
 @media (max-width:767px){table.g.qin{min-width:1240px}}
+/* 올리기 · 내리기 · 삭제는 오른쪽에 붙여 둔다: 폭 1280 에서는 칸 너비 합이 상자보다 199px 넓어 세 칸이 상자 밖에 숨었다(총괄 결정 12-25). 흐림 띠는 붙은 세 칸(184px) 왼쪽으로.
+   767 아래는 붙은 칸이 화면 절반을 덮으므로 그대로 옆으로 밀어 쓴다 */
+@media (min-width:768px){
+  table.g.qin :is(th,td):nth-last-child(-n+3):is(.act,.acth){position:sticky;background:var(--panel);box-sizing:border-box;z-index:1}
+  table.g.qin thead .acth{background:var(--th-plain);z-index:3}
+  table.g.qin :is(.act,.acth):nth-last-child(3){right:124px;width:60px;min-width:60px;max-width:60px;box-shadow:inset 1px 0 0 var(--line)}
+  table.g.qin :is(.act,.acth):nth-last-child(2){right:56px;width:68px;min-width:68px;max-width:68px}
+  table.g.qin :is(.act,.acth):nth-last-child(1){right:0;width:56px;min-width:56px;max-width:56px}
+  .gridwrap[data-more*="r"]:has(table.qin .act)::after{left:calc(100% - 216px + var(--more-l,0px))}
+}
 /* 단원 고르기는 긴 이름이 한 줄로 다 보이는 폭 아래로 줄지 않게(1366 에서 표 폭을 나눌 때 단원 칸만 125px 로 줄어 '[중2] 수와 식 (2' 에서 잘렸음 — 총괄 msg_bfe8e75ddbca). 남는 칸(문항 내용 · 비고)이 대신 줄어든다 */
 table.g.qin td.inp.unit{width:auto;min-width:220px}
 /* 고른 단원 이름이 길면 그 길이만큼 칸이 늘어남(항목 150 뒤속 12-22 — 잘리지 않게) */

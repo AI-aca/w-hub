@@ -20,6 +20,15 @@ export const FIELD_KO: Record<Field, string> = {
   school_id: "학교", grade_at: "학년", student_id: "이름", detail_subject: "상세 과목", score: "점수", status: "상태",
   achievement: "성취도", rank_grade: "등급", teacher_name: "담당자", memo: "비고",
 };
+/** 서버가 틀린 값이라고 받지 않은 점수 칸(100 넘음 · 글자 …). 쓴 값을 빨간 칸에 그대로 두고 줄 아래에 까닭을 보인다 — 전에는 칸이 앞 값으로 조용히 돌아가고
+ *  머리에 '저장됨'이 남아, 알림을 놓치면 저장된 줄 알았다(총괄 결정 12-25). base = 그때 저장돼 있던 값: 저장된 값이 바뀌면(다른 분 · 붙여넣기 · 되돌리기) 거둔다 */
+const BAD = new Map<string, { raw: string; why: string; base: string }>();
+export function badScore(r: Row): { raw: string; why: string } | undefined {
+  const k = cellKey(r.id, "score"), b = BAD.get(k);
+  if (b && b.base !== shown(r, "score")) { BAD.delete(k); return undefined; }
+  return b;
+}
+const badRows = (): Row[] => (BAD.size ? (N.sheet?.rows ?? []).filter((r) => badScore(r)) : []);
 export const cellKey = (aid: number | string, f: string) => `${examId()}:${aid}:${f}`;
 export const label = (r: Pick<Row, "school_name" | "grade_at" | "name" | "name_no">) => `${r.school_name} ${r.grade_at} ${r.name}${r.name_no || ""}`;
 /** 칸의 저장된 값(화면 글자) */
@@ -50,6 +59,7 @@ const RQ = cellQueue<Q>({
   skipped: (q) => D.saved(q.key, q.raw),
   failed: async (q, e) => {
     if (e instanceof Conflict) { if (examId() === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${e.message}`, "bad"); return; }
+    if (e instanceof ApiError && e.code === "bad_score") { const r = N.sheet?.rows.find((x) => x.id === q.aid); if (r && examId() === q.exam) BAD.set(q.key, { raw: q.raw, why: e.message, base: shown(r, "score") }); return; }
     if (e instanceof ApiError && (e.code === "dup_row" || e.code === "row_deleted") && examId() === q.exam) await loadSheet(q.app, true); },
   quiet: (e) => e instanceof Conflict, // 충돌 창이 알린다
   busy,
@@ -58,7 +68,7 @@ const RQ = cellQueue<Q>({
 export const held = () => RQ.size;
 /** 못 보내 보관 중인 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
 export const heldInv = (key: string) => (RQ.has(key) ? "true" : nothing);
-export const clearQueue = (why: string) => RQ.clear(why);
+export const clearQueue = (why: string) => { BAD.clear(); RQ.clear(why); };
 function status(): void {
   if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`; }
   else if (UI.failed) {
@@ -68,14 +78,20 @@ function status(): void {
 }
 export async function retryNow(app: App): Promise<void> { await RQ.retryNow(); status(); app.redraw(); }
 /** 화면 머리 오른쪽 저장 표시(공용 부품 하나). 서버가 답한 뒤에만 '저장됨' */
-export const naesinSave = (app: App) => saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
+export function naesinSave(app: App) {
+  const bad = UI.pend || RQ.size ? [] : badRows();
+  if (bad.length) return saveState("failed", { detail: `틀린 점수라 저장하지 않은 칸 ${bad.length}개 · 누르면 그 칸으로 갑니다`, retry: () => { // 보이는 칸 가운데 첫 칸으로(화면은 거른 줄만 그린다)
+    const el = document.querySelector<HTMLInputElement>('[data-bad-score] input[aria-invalid="true"]'); el?.scrollIntoView({ block: "center" }); el?.focus(); el?.select(); } });
+  return saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
   { detail: UI.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void retryNow(app) : undefined, auto: can(app, "scores_naesin", "editor") });
+}
 
 /** 있는 줄의 칸 하나 저장. raw = 보낼 값(학교·학생은 번호). 값이 그대로면 보내지 않는다 */
 export async function saveCell(app: App, aid: number, f: Field, raw: string): Promise<void> {
   const r = N.sheet?.rows.find((x) => x.id === aid);
   if (!r) return;
   const key = cellKey(aid, f), v = f === "teacher_name" ? raw.replace(/\s+/g, "") : raw.trim();
+  if (f === "score") BAD.delete(key);
   if (v === shown(r, f) && !RQ.has(key)) { D.drop(key); app.redraw(); return; }
   const q: Q = { key, app, aid, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: (RQ.current(key)?.before as string | number | null | undefined) ?? before(r, f), ...RQ.stamp(), exam: examId(), fails: 0 };
   if (!RQ.has(key)) D.sending(key);
@@ -124,7 +140,7 @@ export interface Roster { school: string; ey: number | null }
 export const ROSTER = new Map<number, Roster>();
 export const NEW = { key: "", rows: [] as NewRow[] };
 let lk = 0;
-token.onChange(() => { NEW.rows = []; ROSTER.clear(); }); // 앞 사람이 쓰다 둔 새 줄을 뒷사람 이름으로 만들지 않게
+token.onChange(() => { BAD.clear(); NEW.rows = []; ROSTER.clear(); }); // 앞 사람이 쓰다 둔 새 줄을 뒷사람 이름으로 만들지 않게
 export function newRows(): NewRow[] { if (NEW.key !== keyOf()) { NEW.key = keyOf(); NEW.rows = []; } return NEW.rows; }
 /** +1·+5·+10줄: 학교·학년·담당자는 앞 줄 값(원본 B-46) */
 export function addRows(n: number, last: { school_id: number; grade: number; teacher: string }): void {
