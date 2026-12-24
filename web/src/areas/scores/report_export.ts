@@ -67,9 +67,9 @@ export const saveImages = (app: App, ex: MockExam, k: Calc, s: Sheet, i: number)
 export async function zipAll(app: App, s: Sheet, ex: MockExam, k: Calc, list: number[], kind: "pdf" | "img"): Promise<void> {
   if (!list.length || RP.busy) return;
   const g = M.grade ? ` · ${M.grade === "none" ? "학년 미입력" : M.grade}` : "";
-  const avgTxt = RP.mode === "default" ? "평균: 기본값(학생마다 자기 학년 평균 + 윗학년 평균, 학년이 없으면 전체 평균)" : "평균(직접 선택): " + avgMsg(avsOf(ex, k, list[0]));
+  const avgTxt = RP.mode === "default" ? "평균: 기본값(학생마다 자기 학년 평균 + 윗학년 평균, 학년이 없으면 전체 평균)" : "평균(직접 고름): " + avgMsg(avsOf(ex, k, list[0]));
   const what = kind === "img" ? "문자·카톡용 이미지(학생마다 JPG 2장: 1쪽·2쪽)" : "성적표 PDF";
-  if (!(await ask(kind === "img" ? "일괄 ZIP 이미지" : "일괄 PDF (ZIP)", `${M.center || "전체 센터"}${g} 학생 ${list.length}명의 ${what}를 만들어 ZIP 파일로 내려받습니다. ${avgTxt}. 만드는 동안 화면을 닫지 마세요.`, "만들기"))) return;
+  if (!(await ask(kind === "img" ? "일괄 이미지 (ZIP)" : "일괄 PDF (ZIP)", `${M.center || "전체 센터"}${g} 학생 ${list.length}명의 ${what}를 만들어 ZIP 파일로 내려받습니다. ${avgTxt}. 만드는 동안 화면을 닫지 마세요.`, "만들기"))) return;
   let n = 0, packing = false, done = false, stop = false;
   const dlg = openDialog("성적표 만드는 중", () => html`<div class="db"><p>${packing ? "ZIP 파일로 묶는 중…" : `성적표 만드는 중… (${n}/${list.length})`}</p><progress max=${list.length} .value=${n} style="width:100%"></progress></div>`, {
     leave: (how) => (done ? null : { msg: "성적표를 만드는 중입니다. 만들기를 멈출까요? 멈추면 내려받지 않습니다.", go: how === "close" ? "멈추고 닫기" : "멈추고 옮기기", stay: "계속 만들기" }),

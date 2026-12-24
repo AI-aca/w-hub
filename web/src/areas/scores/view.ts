@@ -75,7 +75,7 @@ export function mockView(app: App): View {
   const def = want0 === "log" ? { label: "바뀐 내역", need: "editor" as Need } : TABS.find((t) => t.key === want0);
   if (def && !can(app, AREA, def.need)) {
     const who = def.need === "admin" ? "관리" : "입력";
-    return { side: nav(app, "", id), main: deniedMain({ kind: "perm", msg: `‘${def.label}’은(는) ${who} 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`,
+    return { side: nav(app, "", id), main: deniedMain({ kind: "perm", msg: `‘${def.label}’은(는) ${who} 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청하세요.`,
       go: { href: mockHref(app, id, "input"), label: "‘성적 입력’ 화면으로 가기" } }) };
   }
   // 메뉴 첫 화면: 입력 권한이면 성적 입력, 아니면(열람) 보는 화면 종합성적 — 주소에 화면이 있으면 그대로

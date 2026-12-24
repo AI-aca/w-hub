@@ -213,7 +213,7 @@ const cellsOf = (s: Sheet, t: Taker) => (["math", "sci"] as const).flatMap((sb) 
 export async function removeTaker(app: App, t: Taker): Promise<void> {
   if (TAKER_DEL.busy) return;
   let seen = cellsOf(M.sheet!, t), n = seen.length;
-  const askDel = (was?: number) => ask("응시자 삭제", `${was == null ? "" : `${was === n ? "그사이 다른 분이 점수를 고쳤습니다. " : `그사이 다른 분이 점수를 고쳐 ${was}칸에서 ${n}칸이 되었습니다. `}`}${labelOf(t)} 학생을 이 시험 응시자에서 삭제합니다. 이 학생의 수학·과학 점수 ${n}칸도 함께 삭제됩니다(지운 점수는 [바뀐 내역]에 남습니다). 삭제할까요?`, "삭제");
+  const askDel = (was?: number) => ask("응시자 삭제", `${was == null ? "" : `${was === n ? "그사이 다른 분이 점수를 고쳤습니다. " : `그사이 다른 분이 점수를 고쳐 ${was}칸에서 ${n}칸이 되었습니다. `}`}${labelOf(t)} 학생을 이 시험 응시자에서 삭제합니다. 이 학생의 수학·과학 점수 ${n}칸도 함께 삭제됩니다(삭제한 점수는 [바뀐 내역]에 남습니다). 삭제할까요?`, "삭제");
   if (!(await askDel())) return;
   await TAKER_DEL.run(() => app.redraw(), async () => {
     try {
