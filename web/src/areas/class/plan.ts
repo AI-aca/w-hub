@@ -4,12 +4,14 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { ask, busyFlag, openDialog, savingLeave } from "../../shared/ui/ui";
+import { ask, busyFlag, mdw, openDialog, savingLeave } from "../../shared/ui/ui";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { classes, type Curr, loadTerm, S, subjects, termCall, type Week } from "./state";
+import { classes, type Curr, loadTerm, S, staffName, subjects, termCall, type Week } from "./state";
+import { EV } from "../../shared/core/class_words";
+import { mockDays, teacherCounts, weekSplit } from "./tt_more";
 import { classCond, setupGo } from "./cond";
 import { drafts } from "../../shared/ui/drafts";
 import { grow } from "../../shared/ui/textbox";
@@ -78,6 +80,12 @@ function move(e: KeyboardEvent, r: number, c: number): void {
   gridMove(e, r, c, { onEndEnter: () => t.blur() });
 }
 
+/** 그 주차의 수업 날짜: 주차 이름이 같은 수업 회차 가운데 지금 보는 과목(반) 칸이 있는 날(대조표 30줄) */
+function weekDates(w: Week, v: { mode: "subject" | "class"; pick: number }, subIds: number[]): string[] {
+  return [...new Set(S.term!.sessions.filter((s) => s.kind === "class" && s.week_label === w.label
+    && s.cells.some((c) => c.subject_id != null && subIds.includes(c.subject_id) && (v.mode === "subject" ? c.subject_id : c.class_id) === v.pick)).map((s) => s.on_date))].sort();
+}
+
 export function planMain(app: App, cat: Cat): TemplateResult {
   const ed = can(app, "class", "editor");
   const v = V[cat];
@@ -88,6 +96,14 @@ export function planMain(app: App, cat: Cat): TemplateResult {
   const cols = v.mode === "subject" ? cls.map((c) => ({ id: c.id, name: c.name })) : subs.map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim() }));
   const weeks = S.term!.weeks.filter((w) => w.category === cat);
   const sc = (colId: number) => (v.mode === "subject" ? [v.pick, colId] : [colId, v.pick]) as [number, number];
+  const tc = teacherCounts(), subIds = subs.map((s) => s.id);
+  const mockWeeks = new Set(weekSplit(mockDays(app)).find((k) => k.name === `${EV}주`)?.weeks.map((ss) => ss[0].week_label));
+  /** 머리 칸의 담당 강사(많이 맡은 분이 먼저, 회차가 없으면 요일 틀 — 대조표 31줄) */
+  const teacher = (colId: number) => { const [s, k] = sc(colId); return (tc.get(`${k}:${s}`) ?? []).map(([id]) => staffName(id)).filter(Boolean).join(" · "); };
+  const when = (w: Week) => {
+    const ds = weekDates(w, v, subIds);
+    return html`${ds.map((d) => html`<div class="note nw">${mdw(d)}</div>`)}${ds.length && mockWeeks.has(w.label) ? html`<div class="note nw">${EV}주</div>` : nothing}`;
+  };
   const pickName = opts.find((o) => o.id === v.pick)?.name ?? "";
   const unit = v.mode === "subject" ? "과목" : "반";
   const cond = classCond(app, {
@@ -118,9 +134,9 @@ export function planMain(app: App, cat: Cat): TemplateResult {
     : inputGrid({
       label: `${cat} 진도 표`, cls: "plan", style: "width:100%",
       // 머리 두 줄(rowspan 없이 — 위 줄 빈 칸): 반(과목)마다 진도 · 중요. 주차 [고치기]는 맨 오른쪽(머리 "고치기" — 다른 표와 같은 이름)(짜임 12-20 (1)~(4))
-      head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th>${cols.map((c) => html`<th colspan="2">${c.name}</th>`)}${ed ? html`<th style="border-bottom:0"></th>` : nothing}</tr>
+      head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th>${cols.map((c) => html`<th colspan="2">${c.name}${teacher(c.id) ? html`<div class="note">${teacher(c.id)}</div>` : nothing}</th>`)}${ed ? html`<th style="border-bottom:0"></th>` : nothing}</tr>
         <tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map(() => html`<th class="l" style="min-width:160px">진도</th><th style="width:1%">중요</th>`)}${ed ? html`<th style="width:1%">고치기</th>` : nothing}</tr>`,
-      body: html`${weeks.map((w, r) => html`<tr><td class="fx" style="left:0;text-align:center"><b>${w.label}</b></td>
+      body: html`${weeks.map((w, r) => html`<tr><td class="fx" style="left:0;text-align:center"><b>${w.label}</b>${when(w)}</td>
         ${cols.map((c, ci) => cell(w, r, ci, c))}${ed ? html`<td class="c"><button class="btn sm" aria-label=${`${w.label} 고치기`} @click=${() => editWeek(app, cat, w)}>고치기</button></td>` : nothing}</tr>`)}`,
     });
   return html`${head({ cond, title: "진도·계획",

@@ -67,8 +67,8 @@ function periods(): TemplateResult | typeof nothing {
     })}</div></section>`;
 }
 
-/** 담당 강사: 반 × 과목마다 맡은 강사(날짜별 회차에서 맡은 회차 수 — 많은 분이 먼저, 회차가 없으면 요일 틀 칸) */
-function teachers(): TemplateResult | typeof nothing {
+/** 반 × 과목마다 맡은 강사와 맡은 회차 수(많은 분이 먼저, 같으면 이름 차례). 회차가 없으면 요일 틀 칸 수. 열쇠 = '반:과목' */
+export function teacherCounts(): Map<string, [string, number][]> {
   const t = S.term!;
   const cnt = new Map<string, Map<string, number>>();
   const put = (c: { class_id: number; subject_id: number | null; staff_id: string | null }) => {
@@ -78,6 +78,12 @@ function teachers(): TemplateResult | typeof nothing {
   };
   const ss = t.sessions.filter((s) => s.kind === "class");
   if (ss.length) for (const s of ss) s.cells.forEach(put); else for (const x of t.slots) x.cells.forEach(put);
+  return new Map([...cnt].map(([k, m]) => [k, [...m].sort((a, b) => b[1] - a[1] || staffName(a[0]).localeCompare(staffName(b[0]), "ko"))]));
+}
+
+/** 담당 강사: 반 × 과목마다 맡은 강사(날짜별 회차에서 맡은 회차 수 — 많은 분이 먼저, 회차가 없으면 요일 틀 칸) */
+function teachers(): TemplateResult | typeof nothing {
+  const cnt = teacherCounts(), ss = S.term!.sessions.filter((s) => s.kind === "class");
   if (!cnt.size) return nothing;
   const cls = classes();
   const subIds = [...new Set([...cnt.keys()].map((k) => Number(k.split(":")[1])))];
@@ -85,9 +91,8 @@ function teachers(): TemplateResult | typeof nothing {
   return html`<section class="card" data-testid="tt-teachers" style="margin-top:var(--sp-4)"><div class="ch"><h3>담당 강사</h3><span class="note">${ss.length ? "날짜별 회차에서 맡은 회차 수 — 많은 분이 먼저" : "요일 틀 칸"}</span></div>
     <div class="cb"><div class="tbox"><table class="t" aria-label="반 · 과목별 담당 강사"><thead><tr><th class="l">반</th>${subs.map((s) => html`<th>${s.name}</th>`)}</tr></thead>
     <tbody>${cls.map((c) => html`<tr><td class="l">${c.name}</td>${subs.map((s) => {
-      const m = cnt.get(`${c.id}:${s.id}`);
-      if (!m) return html`<td class="c note">-</td>`;
-      const list = [...m].sort((a, b) => b[1] - a[1] || staffName(a[0]).localeCompare(staffName(b[0]), "ko"));
+      const list = cnt.get(`${c.id}:${s.id}`);
+      if (!list) return html`<td class="c note">-</td>`;
       return html`<td class="c">${list.map(([id, n], i) => html`${i ? " · " : ""}<span class="nw">${staffName(id) || "-"}${ss.length ? html` <small class="note">${n}회</small>` : nothing}</span>`)}</td>`;
     })}</tr>`)}</tbody></table></div></div></section>`;
 }
