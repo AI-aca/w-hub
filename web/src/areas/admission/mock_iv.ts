@@ -132,7 +132,7 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
             .then((ok) => { if (!ok) { el.dataset.sent = ""; if (M.data?.school_year === d.school_year) el.value = mdIso(M.data.schools.find((x) => x.school_name === n)?.actual_date ?? "", d.school_year); } });
         };
         // 날짜 칸은 머리 · 칸 모두 왼쪽: 날짜 칸 글자를 가운데로 하면 칸 안 구획(연 · 월 · 일) 자리가 글자 폭마다 달라져 왼쪽 끝을 눌러 첫 구획으로 가는 손놀림이 빗나감
-        return html`<tr><td>${nw(n)}</td>
+        return html`<tr><td class="l">${nw(n)}</td>
         <td style="text-align:left"><input class="sel" type="date" style="max-width:220px" aria-label=${`${n} 실제 면접일`} .value=${iso} ?disabled=${M.busy}
           @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); commit(e.target as HTMLInputElement); } }}
           @blur=${(e: Event) => commit(e.target as HTMLInputElement)}

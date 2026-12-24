@@ -60,7 +60,7 @@ export function statsBody(v: StatsView, st: Stat, admin: boolean, redraw: () => 
 /** 점수 범위 표: 범위(칸 왼쪽 띠 = 그래프 조각과 같은 색, 무늬 없음) · 인원 · 비율(한 칸에 % 와 가로 막대 — 막대 이름에 같은 값, 총괄 결정 msg_d8f5e1eff423) */
 function bandTable(bands: [string, number][], n: number): TemplateResult {
   return html`<div class="tbox"><table class="t wide nr-tbl nr-band"><thead><tr><th>범위</th><th>인원</th><th>비율</th></tr></thead>
-    <tbody>${bands.map(([b, c], i) => html`<tr><td class="c nr-sw" style=${`--sw:${bandColor(i)}`}>${b}</td><td class="c">${c}</td>
+    <tbody>${bands.map(([b, c], i) => html`<tr><td class="l c nr-sw" style=${`--sw:${bandColor(i)}`}>${b}</td><td class="c">${c}</td>
       <td class="c"><div class="nr-rate"><span>${pc(c, n)}</span><svg viewBox="0 0 160 8" width="160" height="8" preserveAspectRatio="none" role="img" aria-label=${`비율 ${pc(c, n)}`}><rect width="160" height="8" rx="4" style="fill:var(--line2)"></rect><rect width=${n ? Math.round((c / n) * 160) : 0} height="8" rx="4" style=${`fill:${bandColor(i)}`}></rect></svg></div></td></tr>`)}</tbody></table></div>`;
 }
 
@@ -76,7 +76,7 @@ export function table(head: string[], rows: string[][], empty: string, narrow?: 
 export function studentTable(labels: string[], ls: TableLine[], pick: (key: string) => void): TemplateResult {
   return html`<div class="tbox"><table class="t nr-tbl nr-st"><thead><tr><th>이름</th><th>학년</th>${labels.map((l) => html`<th>${l}</th>`)}<th>추이</th><th>직전 대비</th></tr></thead>
     <tbody>${ls.map((p) => {
-      return html`<tr><td><a class="stu-name" href="#" @click=${(e: Event) => { e.preventDefault(); pick(p.key); }}>${p.name}</a></td><td class="c">${p.grade}</td>
+      return html`<tr><td class="l"><a class="stu-name" href="#" @click=${(e: Event) => { e.preventDefault(); pick(p.key); }}>${p.name}</a></td><td class="c">${p.grade}</td>
         ${p.cells.map((c) => html`<td class="c ${tone(c.tone)}">${c.text}</td>`)}
         <td class="c">${p.spark ? html`<svg width="70" height="20" aria-hidden="true"><polyline fill="none" style="stroke:var(--chart-1)" stroke-width="1.6" points=${p.spark}/></svg>` : nothing}</td>
         <td class="c ${p.diff.dir > 0 ? "nr-up" : p.diff.dir < 0 ? "nr-dn" : ""}">${p.diff.text}</td></tr>`;

@@ -68,7 +68,7 @@
    - 센터는 거름 줄이 아니라 화면 제목 옆 남색 꼬리표(.hctr — 왼쪽 막대 + 굵은 글자, 채우지 않음). 거름 줄 맨 앞은 학년도(굵은 글자 · 굵은 이름표), 뒤와는 세로 줄로 가른다.
    - 화면 고유 탭(시험처럼 내용을 통째로 바꾸는 것): 밑줄 탭 한 모양. 뒤와는 세로 줄로 가른다.
    - 좁히기(과목·학교급·학교·학년·반영 학기…): 고르기 한 모양 + 흐린 이름표, 보통 굵기 글자 */
-.cond{margin-top:var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-2) var(--sp-3)}
+.cond{margin-top:var(--sp-4);background:var(--panel);border:1px solid var(--box-edge);border-radius:var(--r-l);padding:var(--sp-2) var(--sp-3)}
 @media (min-width:768px){
   .cond{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3)}
   .cond>.cond-f{display:contents}
@@ -99,7 +99,7 @@
 .cond-first .cf-l{color:var(--head);font-weight:700}
 /* 거름 줄 고르기 글자는 한 가지(총괄 12-19 N3 — 범위 칸 #0e2240·700, 나머지 #2a3344·400 으로 갈려 보였다): 모두 --head · 600(제목 옆 센터 고르기와 같음) */
 .cond .cond-f select,.cond-first select{color:var(--head);font-weight:600}
-.cond-lead .seg{background:transparent;padding:0;gap:var(--sp-1);border-radius:0}
+.cond-lead .seg{background:transparent;box-shadow:none;padding:0;gap:var(--sp-1);border-radius:0}
 .cond-lead .seg button{height:var(--ctl);border-radius:0;background:transparent;box-shadow:none;color:var(--mute);border-bottom:2px solid transparent;padding:0 var(--sp-2);font-size:var(--fs-m)}
 .cond-lead .seg button.on{background:var(--brand-soft);box-shadow:inset 0 0 0 2px var(--brand);color:var(--brand);font-weight:700;border-bottom-color:transparent;border-radius:var(--r-s)} /* 고른 시험이 바로 보이게 옅은 바탕까지(항목 117 찾기 시험 A07·A14 — 밑줄·굵기만으로는 앞 화면에서 남은 시험을 못 알아봄): 옅은 바탕 + 테두리 */
 .cond-lead .seg button:hover:not(.on){color:var(--ink)}
@@ -151,7 +151,7 @@ main.main>.content{padding-bottom:calc(var(--sp-7) + var(--toast-room,0px))}
 /* 지우는 동작은 한 모양(항목 117 총괄 12-19 4): 위험 색 굵은 글자, 테두리·바탕 없음 — 여는 링크(남색)·보통 단추와 다른 꼴. 단추(.btn.bad)·글 링크(.lnk.bad) 모두 같게. 누르면 늘 묻는다 */
 :is(.btn,button.lnk).bad{color:var(--bad);font-size:var(--fs-m);font-weight:600;background:transparent;border-color:transparent;box-shadow:none}
 :is(.btn,button.lnk).bad:hover:not(:disabled){color:var(--bad);background:var(--bad-soft);border-color:transparent}
-.seg{border-radius:var(--r-pill)}
+.seg{border-radius:var(--r-pill);box-shadow:inset 0 0 0 1px var(--box-edge)} /* 옅은 바탕이 화면 바탕과 가까워 묶음의 끝이 보이게 선 하나 */
 .seg button{border-radius:var(--r-pill)}
 .seg button.on{color:var(--head)}
 
@@ -164,7 +164,7 @@ main.main>.content{padding-bottom:calc(var(--sp-7) + var(--toast-room,0px))}
 /* ── 목록 표(table.t): 표 상자와 줄은 본문 폭 끝까지. 칸은 모두 내용 폭이고 칸 사이 글자 간격은 넓은 화면 48px(양쪽 24) · 좁은 화면 32px —
    남는 폭은 칸마다 고르게 나눈다(shell/table_fit.ts — 총괄 결정 msg_03985a4c924e 2, 나눈 뒤 간격이 192px 넘으면 점수표가 "칸이 적은 표"로 잡음). 1px 아래 나머지만 마지막 칸 오른쪽 빈 칸(tr::after). 긴 글 칸(data-wrap)이 있는 표는 그 칸이 남는 폭을 받는다.
    줄의 할 일 칸(act — 단추·링크)은 칸 왼쪽에서 시작해 줄마다 단추·링크 자리가 세로로 맞는다. 한 칸에는 한 가지 종류(누르는 것이 둘 이상이고 줄마다 조합이 다르면 칸을 가른다).
-   머리는 한 줄(낱말 가운데서 꺾지 않음) · 흰 바탕 · 13px 굵은 흐린 글자 · 아래 가는 선. 머리 42 · 줄 높이 46 · 줄 사이 옅은 선.
+   머리는 한 줄(낱말 가운데서 꺾지 않음) · 옅은 남회색 바탕(--th-fill) · 13px 굵은 글자 · 아래 선은 값 줄보다 진하게(--th-edge) — 아래 '머리 줄 · 첫 칸 바탕'. 머리 42 · 줄 높이 46 · 줄 사이 옅은 선.
    맞춤은 하나: 머리와 칸 모두 가운데(원장님 12-14 '표는 가운데 정렬이 기본'). 긴 글 칸(메모·안내, data-wrap)만 왼쪽. 숫자는 자릿수 맞춤.
    종이(인쇄 꼴 .rp-t · .rp-page 안 표)는 그대로 */
 table.t th{height:42px;padding:0 var(--sp-4);background:var(--panel);color:var(--mute);font-weight:600;border-bottom:1px solid var(--line);word-break:keep-all}
@@ -186,7 +186,7 @@ main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :i
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none}
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td).nw{white-space:nowrap} /* 꺾는 표에서도 짧은 이름 칸(센터·이름·학년)은 한 줄 — '센터 / 1'로 꺾이던 것(모의고사 종합성적 1707, 총괄 msg_2bb2779a0563 2) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{content:"";display:table-cell;border-bottom:1px solid var(--line2)}
-main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{border-bottom-color:var(--line);position:sticky;top:0;background:var(--panel)} /* 머리 줄 끝 빈 칸도 머리 칸과 같이 붙음(안 붙으면 굴릴 때 그 자리로 표 줄이 보임 — 총괄 판정 075838 2 오른쪽 위 흰 조각) */
+main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{border-bottom-color:var(--line);position:sticky;top:0} /* 머리 줄 끝 빈 칸도 머리 칸과 같이 붙음(안 붙으면 굴릴 때 그 자리로 표 줄이 보임 — 총괄 판정 075838 2 오른쪽 위 흰 조각) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tbody tr:last-child::after{border-bottom:0}
 /* 빈 표(줄 없이 '… 없습니다' 한 칸): 머리 칸이 카드 폭을 나눠 가지고 빈 글은 가운데(총괄 msg_50e8bd75bd03 — 칸이 내용 폭이면 표가 반만 차고 글이 한쪽에 치우침).
    :has 안을 자손으로 적는다 — '>tbody>tr>td' 로 이으면 브라우저가 칸마다 표 줄을 처음부터 다시 훑어 줄 수의 제곱으로 느려진다(800줄 첫 그림 2,109 → 62ms · 1,000줄 학생 목록은 탭이 죽음) */
@@ -201,9 +201,21 @@ main table.t tbody tr.click:hover::after{background:var(--tr-hover)}
 /* 칸이 많은 표(.many — 칸 8개 이상인 표에만): 1600 아래에서 칸 양옆 12px(글자 칸이 여백에 밀려 좁아지지 않게 — 총괄 msg_d5964706723b). 1600 이상은 위 값. table_fit 도 같은 값에서 나눔 */
 @media (min-width:768px) and (max-width:1599px){table.t.many:where(:not(.paper table)) :is(th,td){padding-left:var(--sp-3);padding-right:var(--sp-3)}}
 table.t :is(th,td).act{text-align:center}
-.card>.tbox:first-child>table.t thead th:first-child{border-top-left-radius:var(--r-l)}
-/* 입력 표(table.g): 머리는 목록 표와 같은 흰 바탕 · 흐린 굵은 글자, 칸 사이 세로선은 옅게 */
-table.g thead th,table.g thead .fx,table.g thead tr.av th{background:var(--panel);color:var(--mute);font-weight:600}
+/* 머리 줄 · 첫 칸 바탕(원장님 12-24 '표가 진짜 배경이 다 똑같애서 정말 구분이 잘 안되요'): 화면의 모든 표가 이 묶음 하나로 칠한다. 화면별 css 에서 머리 색을 따로 주지 않는다.
+   - 머리 줄: 목록 표(table.t) · 입력 표(table.g) · 손으로 짠 표(문항 리포트 .rs-q · 관리 .mq-cmp)
+   - 첫 칸: 이름 · 번호 · 석차 · 날짜 · 고르기 칸을 가리지 않고 모든 표의 첫 칸과 줄 머리(tbody th). 바로 쓰는 입력 칸(.inp)과 여러 칸을 묶은 줄(colspan)은 빼고
+   - 종이(.paper · .rp-page · .rp-t)는 그대로(paper.css). :where 로 감싸 고른 줄 · 경고 줄 · 마우스 올림 바탕이 첫 칸에서도 앞선다 */
+table:is(.t,.g,.rs-q,.mq-cmp):where(:not(.rp-t):not(.paper table):not(.rp-page table)) thead :is(th,.fx),table.g thead tr.av th{background:var(--th-fill);color:var(--ink2);font-weight:700;border-bottom-color:var(--th-edge)}
+main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{background:linear-gradient(var(--th-fill),var(--th-fill)) 0 0 no-repeat;background-size:round(down,100%,1px) 100%;border-bottom-color:var(--th-edge)} /* 표가 상자를 꽉 채우면 이 빈 칸이 1px 보다 좁아 상자 테두리 위로 칠해지던 것 → 1px 아래는 칠하지 않음 */
+table.t:where(:not(.rp-t):not(.paper table):not(.rp-page table)) :where(tbody) th{background:var(--th-fill);color:var(--ink2);font-weight:700}
+table.t:where(:not(.rp-t):not(.paper table):not(.rp-page table)) :where(tbody td:first-child:not([colspan])){background:var(--th-fill)}
+table.g:where(:not(.paper table)) :where(tbody) td:where(:first-child:not([colspan]):not(.inp)){background:var(--th-fill)}
+table.g:where(:not(.paper table)) :where(tbody) .fx:where(:first-child:not([colspan]):not(.inp)){background:var(--th-fill)} /* 옆으로 밀 때 붙는 첫 칸(app.css 흰 바탕)도 같게 */
+@media (max-width:767px){.tbox>table.t:not(.rp-t) tbody tr:where(:not(.pick,.warnrow,.here)) td.l:where(:first-child:not([colspan])){background:var(--th-fill)}} /* 옆으로 밀 때 붙는 첫 칸(app.css 흰 바탕)도 같게 */
+/* 둥근 카드 안 표: 칠한 머리 · 첫 칸이 카드 모서리 밖으로 나오지 않게 */
+.card>:is(.tbox,.cb.flush):first-child table:is(.t,.g) thead tr:first-child th:first-child{border-top-left-radius:var(--r-l)}
+.card>:is(.tbox,.cb.flush):first-child table:is(.t,.g) thead tr:first-child :is(th:last-child){border-top-right-radius:var(--r-l)}
+.card>:is(.tbox,.cb.flush):last-child table:is(.t,.g):not(.nr-band) tbody:last-child tr:last-child>:first-child{border-bottom-left-radius:var(--r-l)}
 /* 입력 표 맞춤(D — 머리와 칸 같게, 기본 가운데): 칸 안 입력 글자도 가운데. 긴 글 칸(비고 · 문항 내용 — td 에 .l)만 내용 왼쪽, 머리는 가운데(요구 30)(입력 글자는 text-align-last 까지 왼쪽 — 위 줄의 가운데를 이겨야 함, 총괄 msg_4d54a2e12db3 (30)) */
 table.g td.inp :is(input,select){text-align:center;text-align-last:center}
 table.g td.l input{text-align:left;text-align-last:left;padding-left:var(--sp-3)}
@@ -255,7 +267,7 @@ tr.sub-h .sub-t{position:sticky;left:var(--sp-2);display:inline-block}
 @media (max-width:767px){
   :is(.tbox,.gridwrap)[data-more*="r"]::after{left:calc(100% - 40px + var(--more-l,0px));width:40px;background:linear-gradient(90deg,transparent,var(--line))}
   table.g :is(th,td).stk{position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:inset -1px 0 0 var(--line)}
-  table.g thead th.stk{z-index:3}
+  table.g thead th.stk{z-index:3;background:var(--th-fill)}
   .tbox>table.t:not(.rp-t) :is(th,td):first-child:not([colspan]){box-shadow:inset -1px 0 0 var(--line)}
 }
 /* 글 링크 모양 단추(button.lnk — 줄의 두 번째 일) · 막힌 단추: 막힌 것은 옅은 면 + 흐린 글자 + 금지 표시 손(까닭은 마우스를 올리면 뜸 — title) */
@@ -282,6 +294,10 @@ table.g td.act{text-align:center}
 /* ── 항목 117 총괄 12-19 판정 고침 ──
    면의 층(12): 일하는 곳 바탕을 한 단 짙게(--bg-main) — 흰 조건 줄 · 카드 · 표가 그 위에 놓여 구역이 갈린다. 반짝임·그림자 없이 바탕 차이만 */
 .main{background:var(--bg-main)}
+/* 화면 바탕 위에 바로 놓인 것이 붙어 보이지 않게(바탕을 밝힌 12-24): 리포트 상자의 테두리 · 회색 칩의 선 */
+.main :is(.dg-page,.rs-card,.an-chart){border-color:var(--box-edge)}
+.card .gridwrap{border-color:var(--line)} /* 상자 안의 표 상자는 옅은 선 그대로(선이 두 겹으로 진해지지 않게) */
+.head .chip:not(.ok,.warn,.bad,.info){box-shadow:inset 0 0 0 1px var(--box-edge)}
 /* 390 위 띠(원장님 12-19 '입시 안눌렀으면'): 묶음 이름표 한 칸으로 접지 않고, 넓은 화면처럼 연남색 상자 안에 네 메뉴를 그대로(메뉴 줄은 옆으로 밀어 봄) */
 @media (max-width:767px){
   .top .menu .mgrp{display:flex}
