@@ -6,6 +6,7 @@ import { evaluate, type ExamIn, type Rec, type Review, weeksOf } from "../../sup
 import { type EPart, type EScore, examOf, examStats } from "../../supabase/functions/api/lib/exam_calc.ts";
 import { subjectsOn, trackOf } from "../../supabase/functions/api/lib/class_track.ts";
 import { actionPlan, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
+import { FIELD_KO, valueKo } from "../../supabase/functions/api/lib/class_change.ts";
 import { fix1, sign1 } from "../../supabase/functions/api/lib/round1.ts";
 
 const near = (a: number | null | undefined, b: number, m: string) => { if (a == null || Math.abs(a - b) > 1e-9) throw new Error(`${m}: ${a} ≠ ${b}`); };
@@ -344,4 +345,10 @@ Deno.test("리포트 고정 글: 발표를 횟수로 세는 과정은 발표 글
   deepStrictEqual(g.bad, [["수업 참여 20.0점, 반 평균 60.0점보다 " + sign1(-40), "수업 참여"]]);
   deepStrictEqual(g.plan.map((p) => [p.t, p.a, p.goal]), [["수업 참여", "수업마다 1회 이상 풀이를 발표하거나 질문하는 것을 목표로, 발표할 문항을 미리 정해 옵니다.", "수업 참여 20.0 → 60.0점 이상 (반 평균 60.0)"]]);
   deepStrictEqual(g.sum.includes("다음 리포트까지 수업 참여 등급을 B 이상으로 유지하는 것이 목표입니다."), true);
+});
+
+Deno.test("바뀐 내역: 등급 칸과 등급 과정의 비율은 수업 참여, 횟수 과정은 발표", () => {
+  deepStrictEqual([FIELD_KO.record!.act_g, FIELD_KO.record!.act], ["수업 참여", "발표"]);
+  const say = (act_mode: string) => valueKo("rules", "*", { weights: { act: 5, hw: 10 }, act_mode });
+  deepStrictEqual([say("grade"), say("count")], ["수업 참여 5 · 과제 10 / 수학 60 : 과학 40", "발표 5 · 과제 10 / 수학 60 : 과학 40 / 발표 횟수로 셈"]);
 });
