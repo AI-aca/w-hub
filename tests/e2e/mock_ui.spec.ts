@@ -135,7 +135,7 @@ test("모의고사 설정: 칸마다 자동 저장 + 거절 세 가지(배점 �
   // ③ 점수가 있는 문항 삭제 → 확인 창(점수 개수·바뀐 내역) → 삭제
   await page.getByRole("button", { name: "수학 3번 문항 삭제" }).click();
   const dlg = page.locator("dialog[open]");
-  await expect(dlg).toContainText("삭제하면 이 문항의 점수 8개도 함께 지워집니다. 지운 점수는 [바뀐 내역]에 남습니다.");
+  await expect(dlg).toContainText("삭제하면 이 문항의 점수 8개도 함께 삭제됩니다. 삭제한 점수는 [바뀐 내역]에 남습니다.");
   await snap(page, "c09_시험설정_점수있는문항_삭제확인");
   await dlg.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(toasts).toContainText("점수 8개를 삭제했습니다");
@@ -155,7 +155,7 @@ test("모의고사 설정: 칸마다 자동 저장 + 거절 세 가지(배점 �
   const it3 = g2.items.sci.find((x: J) => x.no === "3");
   await call(request, S.owner, "mockPaste", { id: S.e2, cells: g2.takers.slice(0, 2).map((t: J) => ({ attempt_id: t.id, item_id: it3.id, value: 4, from: null })) });
   await page.getByRole("button", { name: "과학 3번 문항 삭제" }).click();
-  await expect(dlg).toContainText("삭제하면 이 문항의 점수 2개도 함께 지워집니다.");
+  await expect(dlg).toContainText("삭제하면 이 문항의 점수 2개도 함께 삭제됩니다.");
   await page.unrouteAll({ behavior: "ignoreErrors" }); // 확인 창까지는 5초 확인을 막아 둠(화면 자료는 옛 것)
   await dlg.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(toasts).toContainText("과학 3번 문항과 점수 2개를 삭제했습니다");
