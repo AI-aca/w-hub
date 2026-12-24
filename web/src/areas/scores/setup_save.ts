@@ -6,7 +6,7 @@ import { nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { ITEM_NO, ratioOk } from "../../shared/core/mock_calc";
 import { sendKeys } from "../../shared/core/resend";
-import { cellQueue, type Held } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
@@ -136,7 +136,7 @@ export async function saveSetup(app: App, kind: Kind, row: number, field: string
   try {
     const r = await RQ.send(q);
     if (r === "ok") ok();
-    if (r === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); RQ.arm(() => { status(); app.redraw(); }); }
+    if (r === "offline") { sayHeld(); RQ.arm(() => { status(); app.redraw(); }); }
   } finally { UI.pend--; SSAVING.delete(key); status(); app.redraw(); }
 }
 /** 점수가 하나라도 들어간 응시 학생 수(문항 자리를 주면 그 문항에 점수가 있는 학생만) */
