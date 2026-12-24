@@ -8,7 +8,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { sendKeys } from "../../shared/core/resend";
 import { go, href } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
-import { ask, busyFlag, errMsg, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, mdw, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
@@ -22,6 +22,7 @@ import { viewTabs } from "./inner";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { classLogButton, isCode, saveOnce, saveView } from "./log";
 import { kstDay } from "../../shared/core/kst";
+import { labelAfter, weekPlans, WEEKS_MAX } from "../../shared/core/week_label";
 import "./timetable.css";
 
 const wrap = (app: App, press: boolean) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn, press);
@@ -111,24 +112,43 @@ function editSlot(app: App, s: Slot | null): void {
 const KEYS = sendKeys();
 
 /** 주차 일괄 생성 알림 — 사실대로. 같은 날·같은 시각 회차가 이미 있으면 서버는 새로 만들지 않고 빠진 반 칸만 채운다(다시 눌러도 두 벌이 되지 않게, 항목 128) */
-const weekMsg = (label: string, made: number, existed: number, filled: number): string =>
-  !existed ? `${label} 회차를 만들었습니다.`
-    : `${label}: 새로 만든 회차 ${made}개 · 이미 있던 회차 ${existed}개 · 이미 있던 회차에 채운 반 칸 ${filled}개`;
+const weekMsg = (label: string, made: number, existed: number, filled: number, skip: string[] = []): string => {
+  const off = skip.length ? ` 휴강이라 건너뛴 날: ${skip.map(mdw).join(" · ")}` : "";
+  if (!made && !existed) return `모두 휴강 날이라 만든 회차가 없습니다.${off}`;
+  return (!existed ? `${label} 회차를 만들었습니다.`
+    : `${label}: 새로 만든 회차 ${made}개 · 이미 있던 회차 ${existed}개 · 이미 있던 회차에 채운 반 칸 ${filled}개.`) + off;
+};
+/** '3주차 ~ 14주차'(한 주면 그 이름만) */
+const span = (xs: string[]): string => xs.length > 1 ? `${xs[0]} ~ ${xs.at(-1)}` : xs[0] ?? "";
 
 function batchCreate(app: App): void {
   const days = [...new Set(S.term!.slots.map((s) => s.weekday))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   if (!days.length) { toast("먼저 시간표 › 요일 틀에 시간대를 하나 이상 넣으세요.", "bad"); return; }
   const labels = S.term!.sessions.map((s) => Number(s.week_label.replace(/\D/g, ""))).filter((n) => n > 0);
-  const f = { week_label: `${(labels.length ? Math.max(...labels) : 0) + 1}주차`, dates: {} as Record<string, string> };
+  const f = { week_label: `${(labels.length ? Math.max(...labels) : 0) + 1}주차`, dates: {} as Record<string, string>, weeks: 1 };
+  const off = new Map<string, string[]>();
+  for (const s of S.term!.sessions) if (s.kind === "holiday") off.set(s.on_date, [...(off.get(s.on_date) ?? []), s.week_label]);
+  const end = S.meta?.terms.find((t) => t.id === S.termId)?.ends_on ?? "";
+  const weeksOk = () => Number.isInteger(f.weeks) && f.weeks >= 1 && f.weeks <= WEEKS_MAX;
+  /** 만들어질 주 미리 보기 한 줄(서버와 같은 셈 — shared/core/week_label) */
+  const plan = (): TemplateResult | typeof nothing => {
+    if (!weeksOk() || days.some((d) => !f.dates[String(d)])) return nothing;
+    if (f.weeks > 1 && labelAfter(f.week_label, 1) == null) return html`<p class="note bad" data-testid="batch-plan">여러 주를 만들려면 주차 이름에 숫자를 넣어 주세요(예: 3주차).</p>`;
+    const ps = weekPlans(f.week_label, f.dates, f.weeks, off), live = ps.filter((p) => Object.keys(p.dates).length);
+    const on = live.flatMap((p) => Object.values(p.dates)).sort(), skip = ps.flatMap((p) => p.skip).sort(), late = end ? live.filter((p) => Object.values(p.dates).some((d) => d > end)).length : 0;
+    return html`<p class="note" data-testid="batch-plan">${live.length ? html`<b>${live.length}주</b> 만듦: ${span(live.map((p) => p.label))} · ${mdw(on[0])}${on.length > 1 ? ` ~ ${mdw(on.at(-1)!)}` : ""}` : "모두 휴강 날이라 만들 주가 없습니다"}${skip.length ? ` · 휴강이라 건너뜀: ${skip.map(mdw).join(" · ")}` : ""}${late ? ` · 학기 끝(${mdw(end)})을 넘는 주 ${late}개가 들어 있습니다` : ""}</p>`;
+  };
   const sv = busyFlag();
   openDialog("주차 일괄 생성", (close, redraw) => html`<div class="db">
     <p class="note" style="margin-top:0">시간표 › 요일 틀을 고른 날짜에 그대로 복사해 날짜별 회차에 회차를 만듭니다. 같은 이름의 주차가 진도에 없으면 같이 만듭니다(주간 기록에 바로 나옴).</p>
-    <div class="form"><label class="fld full"><span>주차 이름</span><input .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; }}></label>
-    ${days.map((d) => html`<label class="fld"><span>${WD[d]}요일 날짜</span><input type="date" @input=${(e: Event) => { f.dates[String(d)] = (e.target as HTMLInputElement).value; }}></label>`)}
-  </div></div><div class="df"><button class="btn" @click=${close}>취소</button>
+    <div class="form"><label class="fld full"><span>주차 이름</span><input .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; redraw(); }}></label>
+    ${days.map((d) => html`<label class="fld"><span>${WD[d]}요일 날짜</span><input type="date" @input=${(e: Event) => { f.dates[String(d)] = (e.target as HTMLInputElement).value; redraw(); }}></label>`)}
+    <label class="fld"><span>몇 주</span><input type="number" min="1" max=${WEEKS_MAX} step="1" value="1" @input=${(e: Event) => { f.weeks = Number((e.target as HTMLInputElement).value); redraw(); }}></label>
+  </div>${plan()}<p class="note">날짜는 첫 주 것만 고릅니다. 2 이상이면 다음 주부터 7일씩 뒤로, 주차 숫자도 하나씩 올려 만듭니다. 시간표에 휴강으로 적은 날은 건너뜁니다(그 주 수업이 모두 휴강이면 주차 숫자를 쓰지 않음).</p></div><div class="df"><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       if (days.some((d) => !f.dates[String(d)])) { toast("모든 요일의 날짜를 고르세요.", "bad"); return; }
-      if (await sv.run(redraw, (sent) => call(app, "sessionsFromSlots", f, (r) => weekMsg(f.week_label, Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0)), sent))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
+      if (!weeksOk()) { toast(`몇 주는 1~${WEEKS_MAX} 사이 정수로 넣어 주세요.`, "bad"); return; }
+      if (await sv.run(redraw, (sent) => call(app, "sessionsFromSlots", f, (r) => weekMsg(span((r.labels as string[] | undefined) ?? [f.week_label]), Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0), (r.skipped as string[] | undefined) ?? []), sent))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
     }}>복사 생성하기</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 

@@ -12,20 +12,23 @@ import { classes, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffN
 import { classCond, pickTerm } from "./cond";
 import { letterTextsCard } from "./syllabus";
 import { innerTabs } from "./inner";
+import { sameSubj, subjKey } from "../../shared/core/subject_name";
 import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from "./log";
 
 /** students = 수강 중(있으면 숨기기도 서버가 막음), left = 그만둔 학생 */
 interface Usage { id: number; students: number; left: number; slots: number; sessions: number; curriculum: number; records: number; followups: number; other?: number }
 /** 학기 · 과목에 묶인 것(서버 lib/class_usage.ts — 지우면 함께 사라지는 줄). 배포 전 서버면 없음 */
 interface Bound { id: number; n: number; text: string }
+/** 학기에 이은 모의고사에 있는 영역 이름(서버 lib/class_usage.ts termAreas) */
+interface Area { term_id: number; cat: string; area: string }
 /** err = 쓰임 수 읽기 실패 — 반 목록 자리에 까닭과 [다시 시도](항목 117 누름 점검: 알림만 뜨고 다시 받을 길이 없었다) */
-const U = { course: 0, rows: [] as Usage[], terms: [] as Bound[], subjects: [] as Bound[], ok: false, err: "" };
+const U = { course: 0, rows: [] as Usage[], terms: [] as Bound[], subjects: [] as Bound[], areas: [] as Area[], ok: false, err: "" };
 async function loadUsage(app: App): Promise<void> {
   // 과정을 빨리 바꾸면 늦게 온 앞 과정의 쓰임 수는 버린다(앞 과정 숫자로 새 과정 반을 숨기거나 지우는 판단을 하지 않게)
   const c = S.courseId;
   U.course = c; U.err = "";
-  try { const r = await api<{ usage: Usage[]; terms?: Bound[]; subjects?: Bound[] }>("classUsage", { course_id: c }); if (U.course !== c) return; U.rows = r.usage; U.terms = r.terms ?? []; U.subjects = r.subjects ?? []; U.ok = true; }
-  catch (e) { if (U.course !== c) return; U.rows = []; U.terms = []; U.subjects = []; U.ok = false; U.err = errMsg(e); }
+  try { const r = await api<{ usage: Usage[]; terms?: Bound[]; subjects?: Bound[]; areas?: Area[] }>("classUsage", { course_id: c }); if (U.course !== c) return; U.rows = r.usage; U.terms = r.terms ?? []; U.subjects = r.subjects ?? []; U.areas = r.areas ?? []; U.ok = true; }
+  catch (e) { if (U.course !== c) return; U.rows = []; U.terms = []; U.subjects = []; U.areas = []; U.ok = false; U.err = errMsg(e); }
   app.redraw();
 }
 const usageOf = (id: unknown) => U.rows.find((u) => u.id === id);
@@ -203,9 +206,17 @@ function termCard(app: App): TemplateResult {
   const xs = terms() as unknown as Record<string, unknown>[];
   return setCard(app, "term", xs.length, ["학기", "기간", "고치기"], xs.map((x) => html`<tr>${nameTd(x)}<td style=${NW}>${[x.starts_on, x.ends_on].filter(Boolean).join(" ~ ") || "-"}</td>${editTd(app, "term", x)}</tr>`), noneMsg("term"));
 }
+/** 지금 학기에 이은 모의고사에 같은 이름의 영역이 없는 과목(이은 모의고사가 없으면 묻지 않음). 이름 규칙은 점수 입력 · 평가와 같음(shared/core/subject_name) */
+function noArea(x: { name: string; category: string; active?: boolean }): boolean {
+  const all = U.areas.filter((a) => a.term_id === S.termId);
+  return !!all.length && x.active !== false && subjKey(x.name) !== x.category && !all.some((a) => a.cat === x.category && sameSubj(a.area, x.name));
+}
 function subjectCard(app: App): TemplateResult {
   const xs = subjects() as unknown as Record<string, unknown>[];
-  return setCard(app, "subject", xs.length, ["과목", "구분", "고치기"], xs.map((x) => html`<tr>${nameTd(x)}<td style=${NW}>${[x.category, x.emoji].filter(Boolean).join(" ")}</td>${editTd(app, "subject", x)}</tr>`), noneMsg("subject"));
+  const miss = subjects().filter(noArea), has = (cat: string) => U.areas.filter((a) => a.term_id === S.termId && a.cat === cat).map((a) => a.area).join(", ");
+  const warn = miss.length ? html`<div class="cb"><div class="callout" role="status" data-testid="no-area">이 학기에 이은 모의고사에 같은 이름의 영역이 없는 과목: <b>${miss.map((x) => x.name).join(", ")}</b>.
+    그 과목 선생님은 모의고사 점수를 넣을 수 없고, 평가에서도 모의고사 점수가 빠질 수 있습니다. [고치기]로 과목 이름을 영역 이름과 같게 맞추세요(있는 영역 — ${[...new Set(miss.map((x) => x.category))].map((c) => `${c}: ${has(c) || "없음"}`).join(" · ")}).</div></div>` : nothing;
+  return setCard(app, "subject", xs.length, ["과목", "구분", "고치기"], xs.map((x) => html`<tr>${nameTd(x)}<td style=${NW}>${[x.category, x.emoji].filter(Boolean).join(" ")}${miss.some((m) => m.id === x.id) ? html` <span class="note nw">· 영역 없음</span>` : nothing}</td>${editTd(app, "subject", x)}</tr>`), noneMsg("subject"), warn);
 }
 
 async function move(app: App, id: number, d: -1 | 1): Promise<void> {

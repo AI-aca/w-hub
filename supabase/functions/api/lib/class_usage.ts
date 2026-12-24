@@ -46,3 +46,11 @@ export async function classOther(tx: Tx, classId: number): Promise<number> {
       + (select count(*) from class.incidents where class_id = ${classId}))::int as n`;
   return Number(r?.n ?? 0);
 }
+
+/** 이 과정의 학기마다 이은 모의고사에 있는 영역 이름(분야별, 문항이 있는 것만). 설정의 과목 표가 '모의고사에 같은 이름의 영역이 없음'을 알릴 때 쓴다(읽기만) */
+export async function termAreas(tx: Tx, courseId: number): Promise<{ term_id: number; cat: string; area: string }[]> {
+  return (await tx`select distinct m.term_id::int as term_id, case s.key when 'math' then '수학' else '과학' end as cat, i.area
+    from class.term_mocks m join class.terms t on t.id = m.term_id join assess.assessments a on a.id = m.assessment_id and a.kind = 'mock' and a.status = 'active'
+    join assess.items i on i.assessment_id = a.id join assess.sections s on s.id = i.section_id
+    where t.course_id = ${courseId} and s.key in ('math', 'sci') and i.area <> '' order by 1, 2, 3`) as unknown as { term_id: number; cat: string; area: string }[];
+}

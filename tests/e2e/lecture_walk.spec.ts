@@ -75,6 +75,7 @@ test("준비(다른 메뉴의 일): 실전특강 영역 · 강사 둘 · 학생 
   for (const name of [T1, T2]) await call(request, "staffSave", { name, subjects: ["수학", "과학"] });
   for (const [name] of STU) await call(request, "studentSave", { name, center_id: S.cid, entry_year: 2025, school_name: "가상중학교" });
   S.mock = (await call(request, "mockCreate", { school_year: 2026, round: 1, title: "가상 걷기 모의" })).id;
+  sql(`update assess.assessments set date = '2026-11-14' where id = ${S.mock}`);
   // 담임 돌려 맡기는 모의고사 시험 둘의 합계 석차로 나눈다(시험이 둘 이상이어야 단추가 보임) — 두 번째 시험(앞 해 끝 회)도 둔다
   S.mock0 = (await call(request, "mockCreate", { school_year: 2025, round: 9, title: "가상 앞 모의" })).id;
 });
@@ -197,29 +198,29 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await expect(page.locator("table.tt tbody tr").first()).toContainText("대수");
   done("6. 요일 틀(시간대 둘 · 칸 넷)", "남음");
 
-  // 7. 학기 모의고사 잇기: [실전특강 설정] → [평가·경보 기준] → 이을 모의고사 → 시험 날(2주차 토요일) → [학기에 잇기]
+  // 7. 학기 모의고사 잇기: [실전특강 설정] → [평가·경보 기준] → 이을 모의고사 → [학기에 잇기]. 시험 날은 모의고사의 시행일 하나만 쓰고 여기서는 보기만(12-25 — 시행일은 준비에서 넣음: 2주차 토요일)
   await press(side(page, "실전특강 설정"));
   await press(page.getByRole("tab", { name: "평가·경보 기준" }).or(page.getByRole("link", { name: "평가·경보 기준", exact: true })).first());
   const mk = page.getByLabel("이을 모의고사");
   await pick(mk, (await mk.locator("option", { hasText: "가상 걷기 모의" }).getAttribute("value"))!);
-  await type(page.getByLabel("시험 날"), "2026-11-14");
+  await expect(page.getByTestId("tm-date")).toContainText("2026-11-14");
   await press(page.getByRole("button", { name: "학기에 잇기" }));
   if (await okIfAsked(page, "학기에 잇기", "잇기")) clicks++; // 응시가 있는 모의고사를 이으면 묻는다(12-23)
   await expect(page.getByRole("table", { name: "학기 모의고사 표" })).toContainText("1회", LOAD);
   done("7. 학기 모의고사 잇기", "-");
 
-  // 8. 주차 일괄 생성: [시간표] → [주차 일괄 생성] × 3(1주차 11-07 · 2주차 11-14 · 3주차 11-21) → 날짜별 회차
+  // 8. 주차 일괄 생성: [시간표] → [주차 일괄 생성] 한 번, 몇 주 = 3(1주차 11-07 · 2주차 11-14 · 3주차 11-21) → 날짜별 회차
   await press(side(page, "시간표"));
-  for (const d of ["2026-11-07", "2026-11-14", "2026-11-21"]) { // 만든 뒤 날짜별 회차로 옮겨 가고, 그 화면 머리에도 같은 단추가 있음
-    await press(page.getByRole("button", { name: "주차 일괄 생성" }));
-    await type(dlg(page).getByLabel("토요일 날짜"), d);
-    await press(dlg(page).getByRole("button", { name: "복사 생성하기" }));
-    await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
-  }
+  await press(page.getByRole("button", { name: "주차 일괄 생성" }));
+  await type(dlg(page).getByLabel("토요일 날짜"), "2026-11-07");
+  await type(dlg(page).getByLabel("몇 주"), "3");
+  await expect(dlg(page).getByTestId("batch-plan")).toContainText("3주 만듦: 1주차 ~ 3주차");
+  await press(dlg(page).getByRole("button", { name: "복사 생성하기" }));
+  await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   const rows = page.locator("table.tt tbody tr");
   await expect(rows.filter({ hasText: "11-21" })).toHaveCount(2, LOAD);
   await expect(rows).toHaveCount(6);
-  done("8. 주차 일괄 생성 3주", "-", "한 번에 한 주 — 주마다 창을 다시 엶(주차 이름은 다음 번호로 채워짐)");
+  done("8. 주차 일괄 생성 3주", "-", "창 한 번에 세 주(몇 주 = 3)");
 
   // 9. 날짜별 회차: 모의고사 칸(11-14 마지막 회차 = 1회) · 해설 칸(그 뒤 첫 수업 = 1회 해설) · 휴강 추가
   const rowOf = (date: string, time: string) => rows.filter({ hasText: date }).filter({ hasText: time });

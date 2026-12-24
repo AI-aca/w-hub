@@ -217,4 +217,37 @@ Deno.test({ name: "같이 쓰기: 빼기 켜기 둘 · 빼기와 풀기 · 새 �
   });
 }});
 
+Deno.test({ name: "평가의 모의 몫(과목마다): 과목 생물 = 영역 생명과학 — 이름이 달라도 그 과목 점수가 들어감 · 설정이 볼 영역 이름(classUsage areas)", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "course", name: "이름 과정" }));
+  const pick = async (k: string) => ok200(await W("owner", "classMeta"))[k].filter((x: J) => x.course_id === c);
+  const c = ok200(await W("owner", "classMeta")).courses.find((x: J) => x.name === "이름 과정").id as number;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: c, name: "1차", starts_on: "2026-09-01", ends_on: "2026-12-31" }));
+  for (const [name, category] of [["대수", "수학"], ["생물", "과학"], ["화학", "과학"]]) ok200(await W("owner", "classSetup", { kind: "subject", course_id: c, name, category }));
+  ok200(await W("owner", "classSetup", { kind: "class", course_id: c, name: "C반" }));
+  const term = (await pick("terms"))[0].id, cls = (await pick("classes"))[0].id, sub = Object.fromEntries((await pick("subjects")).map((s: J) => [s.name, s.id]));
+  const sess = ok200(await W("owner", "sessionSave", { term_id: term, on_date: "2026-09-05", start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [{ class_id: cls, subject_id: sub.대수 }] })).sessions[0].id;
+  await sql`insert into class.sessions (term_id, on_date, start_t, week_label) values (${term}, '2026-09-06', '10:00', '1주차'), (${term}, '2026-09-07', '10:00', '1주차')`;
+  await sql`insert into class.session_cells (session_id, class_id, subject_id) select id, ${cls}, case on_date when '2026-09-06' then ${sub.생물}::bigint else ${sub.화학}::bigint end from class.sessions where term_id = ${term} and id <> ${sess}`;
+  for (const s of [I.가, I.나]) await sql`insert into class.enrollments (course_id, student_id, class_id, status) values (${c}, ${s}, ${cls}, 'active')`;
+  const mock = async (round: number, bio: string) => {
+    const id = await mkMock(round, "2026-09-12", { [I.가]: [20, 20, 30, 30, 24, 15], [I.나]: [10, 10, 15, 15, 9, 15] });
+    await sql`update assess.items set area = ${bio} where assessment_id = ${id} and area = '물리'`;
+    await sql`update assess.assessments set config = ${sql.json({ conv: { math: "1.2", sci: "4/3" }, areas: { math: ["대수", "기하", "조합"], sci: [bio, "화학"] } })} where id = ${id}`;
+    return id;
+  };
+  const m = await mock(31, "생명과학");
+  ok200(await W("mgr", "termMockSave", { term_id: term, assessment_id: m }));
+  const r0 = ok200(await W("mgr", "rulesGet", { course_id: c })).rules;
+  ok200(await W("mgr", "rulesSave", { course_id: c, ...r0, mock_mode: "subject" }));
+  const ev = ok200(await W("viewer", "evalClass", { term_id: term, class_id: cls }));
+  const of = (sid: string) => ev.rows.find((r: J) => r.student_id === sid).comp;
+  eq([of(I.가)[sub.생물].mock, of(I.나)[sub.생물].mock, of(I.가)[sub.화학].mock], [80, 30, 50], "생물 = 생명과학 24/30 · 9/30");
+  eq(ev.mock_miss, []);
+  eq(ok200(await W("mgr", "classUsage", { course_id: c })).areas.map((a: J) => [a.term_id, a.cat, a.area]), [[term, "과학", "생명과학"], [term, "과학", "화학"], [term, "수학", "기하"], [term, "수학", "대수"], [term, "수학", "조합"]]);
+  // 맞는 이름이 없으면 그 과목에는 시험 점수가 안 들어감(넣은 값이 하나도 없는 과목은 셈에서 과목째 빠짐)
+  await sql`update assess.items set area = '생태' where assessment_id = ${m} and area = '생명과학'`;
+  const no = ok200(await W("viewer", "evalClass", { term_id: term, class_id: cls })).rows.find((r: J) => r.student_id === I.가).comp;
+  eq([no[sub.생물], no[sub.화학].mock], [undefined, 50]);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
