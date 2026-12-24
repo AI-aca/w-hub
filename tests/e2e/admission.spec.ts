@@ -167,7 +167,7 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
 test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점수 근거 탭 · 뒤로 가기 = 닫기 · 새로 고쳐도 같은 창", async ({ page }) => {
   await open(page, "owner@test.kr");
   const row = page.locator(".content table.t tbody tr", { hasText: "가상가" });
-  await row.getByRole("link", { name: "결과표 보기" }).click(); // 진단 결과표 칸의 글 링크(학부모용으로 열림)
+  await row.getByRole("link", { name: "결과표 · 점수 근거" }).click(); // 진단 결과표 칸의 글 링크(학부모용으로 열림)
   const dg = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(dg).toBeVisible({ timeout: 2_000 });
   await expect(page).toHaveURL(/[?&]v=r\.[^&]+\.parent/);
@@ -190,7 +190,7 @@ test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점�
   await expect(bs).toHaveCount(0);
   await expect(page).not.toHaveURL(/[?&]v=/);
   // 목록에서 열고 뒤로 가기 = 닫기
-  await row.getByRole("link", { name: "결과표 보기" }).click(); // 목록에는 진단 결과표 칸 글 링크 하나(교사용은 창 안 탭)
+  await row.getByRole("link", { name: "결과표 · 점수 근거" }).click(); // 목록에는 진단 결과표 칸 글 링크 하나(교사용은 창 안 탭)
   await expect(dg).toBeVisible({ timeout: 2_000 });
   await page.goBack();
   await expect(dg).toHaveCount(0);
@@ -218,7 +218,7 @@ test("학생 한 명([생기부] 탭): 올린 생기부·진단 이력(직전 �
   // 표 칸 이름(항목 170): 칸마다 한 종류 · 이름 없는 칸 없음
   await expect(page.getByLabel("올린 생기부").locator("thead th")).toHaveText(["올린 날", "반영 학기", "파일", "올린 사람", "바꾼 글자", "진단", "파일 관리"]);
   await expect(page.getByLabel("진단 이력").locator("thead th")).toHaveText(["진단일", "반영 학기", "점수", "변화", "내신 관문", "조언", "진단한 사람", "결과표", "숨기기"]);
-  await expect(page.getByLabel("진단 이력").getByRole("link", { name: "결과표 보기" })).toHaveCount(2);
+  await expect(page.getByLabel("진단 이력").getByRole("link", { name: "결과표 · 점수 근거" })).toHaveCount(2);
   await expect(page.getByLabel("올린 생기부")).toContainText("입시관리");
   await expect(page.getByLabel("진단 이력")).toContainText("입시관리");
   await expect(page.locator(".content"), "올린 사람·진단한 사람은 이름만(이메일 안 보임)").not.toContainText("@test.kr");

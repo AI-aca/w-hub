@@ -114,7 +114,7 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   await shot(page, "A_생기부올리기창");
   await press(up.getByRole("button", { name: "올리고 진단하기" }));
   await expect(up).toHaveCount(0, { timeout: 30_000 });
-  await expect(row(page, A.name).getByRole("link", { name: "결과표 보기" })).toBeVisible({ timeout: 120_000 });
+  await expect(row(page, A.name).getByRole("link", { name: "결과표 · 점수 근거" })).toBeVisible({ timeout: 120_000 });
   const score = (await db`select total::int as t from admission.diagnoses where student_id = ${S.A} and status = 'active' order by id desc limit 1`)[0].t as number;
   await expect(row(page, A.name)).toContainText(String(score));
   await reload(page);
@@ -123,7 +123,7 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   done(W, "생기부 올리기(3-1) → 진단", `점수 ${score} 남음`);
 
   // 3. 결과표 3종 · 점수 근거 · 인쇄
-  await press(row(page, A.name).getByRole("link", { name: "결과표 보기" }));
+  await press(row(page, A.name).getByRole("link", { name: "결과표 · 점수 근거" }));
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".dg-ring .c b").first()).toHaveText(String(score));
   for (const t of ["교사용", "관리자용"]) {
