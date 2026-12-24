@@ -95,6 +95,12 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await dc.getByRole("checkbox", { name: "모두 고르기" }).check();
   await dc.getByRole("button", { name: "선택한 2명 진단" }).click();
   await dlg(page, "일괄 진단").getByRole("button", { name: "확인" }).click();
+  // 가짜 AI 의 생기부 글은 1학년뿐인데 2-1까지로 골랐으므로 시작 전에 한 번 묻는다(그대로 진행)
+  const short = dlg(page, "반영 학기 확인");
+  await expect(short).toContainText("학생이 2명 있습니다", { timeout: 60_000 });
+  await expect(short).toContainText(`${A}`);
+  await shot(page, "5_일괄진단_학기확인");
+  await short.getByRole("button", { name: "그대로 진행" }).click();
   const fin = dlg(page, "진단 끝");
   await expect(fin).toContainText("진단이 모두 끝났습니다. (2명 완료)", { timeout: 150_000 });
   await expect(page.getByLabel("진단 진행 로그")).toContainText(`${A} 완료 (${WANT}점)`);

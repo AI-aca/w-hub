@@ -50,7 +50,7 @@ interface Rep {
 }
 interface Resp {
   student: { id: string; name: string; name_no: number; center_id: number | null; center?: string; school_name: string };
-  diagnosis: { id: number; stage: Stage; created_at: string; record_file_id: number | null; has_file: boolean; has_advice: boolean };
+  diagnosis: { id: number; stage: Stage; created_at: string; record_file_id: number | null; has_file: boolean; has_advice: boolean; no_terms?: string[] };
   report: Rep;
 }
 
@@ -103,7 +103,7 @@ function dgPaper(app: App, d: Resp, mode: Mode): TemplateResult {
   return html`<div class=${`dg${par ? "" : " lock"}`}>
     ${adm ? html`<div class="dg-warn">관리자 전용 보기 · 항목별 점수·배점 포함 · 학부모에게 제공하지 마세요</div>`
       : mode === "teacher" ? html`<div class="dg-warn">교사용 보기 · 인쇄·PDF 불가 · 학부모에게 제공하지 마세요</div>` : nothing}
-    ${par ? nothing : html`<div class="dg-pnote">교사용·관리자용 화면은 인쇄할 수 없습니다. 학부모용 탭에서 인쇄해 주세요.</div>`}
+    ${par ? nothing : html`${a.no_terms?.length ? html`<div class="dg-warn" aria-label="성적 누락 안내">${a.no_terms.join(" · ")} 성적이 생기부 파일에 없어 그 학기는 만점으로 셈했습니다</div>` : nothing}<div class="dg-pnote">교사용·관리자용 화면은 인쇄할 수 없습니다. 학부모용 탭에서 인쇄해 주세요.</div>`}
     ${pages(app, d.report, { name: label(s), school: s.school_name, center, center_id: s.center_id, stage: a.stage, did: a.id })}</div>`;
 }
 
