@@ -1,7 +1,7 @@
 // 수업 영역이 같이 쓰는 상태·자료 모양·불러오기. 화면 파일(overview·timetable·plan·roster·setup)은 이것만 가져다 쓴다.
 import { api } from "../../shared/core/api";
 import { errMsg, mdw, toast, ymd } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { type App, can } from "../../shell/app";
 import { kstDay, kstYear } from "../../shared/core/kst";
 
 export interface Course { id: number; name: string; sort: number; active: boolean }
@@ -105,6 +105,20 @@ export async function termCall(app: App, action: string, body: Record<string, un
     return false;
   }
 }
+
+/** 담당 선생님 범위(서버 lib/class_change.ts teacherScope 와 같은 규칙 — 막는 것은 서버, 화면은 미리 잠그기만): 이 학기에 내가 맡은 '반:과목'.
+ *  null = 제한 없음(실전특강 관리 이상 · 강사로 이어지지 않은 계정 · 이 학기에 맡은 칸이 없음) */
+export function myCells(app: App): Set<string> | null {
+  if (can(app, "class", "admin")) return null;
+  const mail = app.me.user.email, ids = new Set((S.meta?.staff ?? []).filter((x) => x.email && x.email === mail).map((x) => x.id));
+  const cells = termCells().filter((c) => c.staff_id && ids.has(c.staff_id));
+  return cells.length ? new Set(cells.filter((c) => c.subject_id != null).map((c) => `${c.class_id}:${c.subject_id}`)) : null;
+}
+/** 이 학기의 수업 칸 모두(날짜별 회차 — 휴강 빼고 · 요일 틀) */
+const termCells = (): Cell[] => [...(S.term?.sessions ?? []).filter((x) => x.kind === "class").flatMap((x) => x.cells), ...(S.term?.slots ?? []).flatMap((x) => x.cells)];
+/** 이 반 이 과목을 맡은 선생님 이름(여럿이면 모두, 없으면 "") */
+export const teachersOf = (classId: number, subjectId: number): string =>
+  [...new Set(termCells().filter((c) => c.class_id === classId && c.subject_id === subjectId && c.staff_id).map((c) => staffName(c.staff_id)).filter(Boolean))].join(" · ");
 
 export const subjects = (cat?: string) => (S.meta?.subjects ?? []).filter((s) => s.course_id === S.courseId && (!cat || s.category === cat));
 export const classes = (all = false) => (S.meta?.classes ?? []).filter((c) => c.course_id === S.courseId && (all || c.active));

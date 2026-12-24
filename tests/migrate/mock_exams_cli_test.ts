@@ -4,9 +4,12 @@
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
-import { extract, load, resolveTarget } from "../../tools/migrate/run.ts";
+import { assertLiveOk, extract, load, resolveTarget } from "../../tools/migrate/run.ts";
 import { mask } from "../../tools/migrate/conn.ts";
 import job from "../../tools/migrate/jobs/mock_exams.ts";
+import dailyJob from "../../tools/migrate/jobs/daily.ts";
+import { JOBS } from "../../tools/migrate/jobs/index.ts";
+import promptsJob from "../../tools/migrate/jobs/ysie_prompts.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 const u = new globalThis.URL(URL);
@@ -42,6 +45,8 @@ async function cmd(file: string, args: string[]) {
   ok(!NAMES.some((n) => out.includes(n)), "출력에 이름");
   return { code: r.code, out };
 }
+/** 실서버로 보이는 곳(cli:)에 넣기·되돌리기를 할 때 꼭 있어야 하는 두 가지(배포 도구와 같은 이름) */
+const OK = [`--confirm-prod=${REF}`, "--approval=시험-승인"];
 const jsonAfter = (out: string, mark: string) => JSON.parse(out.slice(out.indexOf("{", out.indexOf(mark))));
 
 Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실행 → 넣기 → 대조 → 되돌리기", async (t) => {
@@ -84,21 +89,38 @@ Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실�
     eq(d.code, 0, d.out);
     ok(d.out.includes("시험 실행(되돌림) 완료"));
     eq(await C(), base);
-    const a = await cmd("tools/migrate/run.ts", ["run", "mock_exams", "--apply", ...common]);
+    // --apply 만으로는 안 들어감: 확인 글자·승인 글이 하나라도 없거나 틀리면 CLI 를 부르기 전에 멈춤(항목: 모의고사 실서버 막기)
+    const calls = () => Deno.readTextFileSync(LOG).split("\n").filter(Boolean).length, c0 = calls();
+    for (const [more, why] of [
+      [[], /--confirm-prod 가 없습니다/], [[OK[1]], /--confirm-prod 가 없습니다/], [["--live-ok=아무거나"], /--confirm-prod 가 없습니다/],
+      [["--confirm-prod=bwohwhsrwasaykydjhkh", OK[1]], /값이 넣는 곳과 다릅니다/], [["--confirm-prod=", OK[1]], /값이 넣는 곳과 다릅니다/],
+      [[OK[0]], /승인 근거\)이 비었습니다/], [[OK[0], "--approval=  "], /승인 근거\)이 비었습니다/], [[OK[0], "--approval=<승인 근거>"], /승인 근거\)이 비었습니다/],
+      [[OK[0], `--approval=${"가".repeat(201)}`], /200자까지/],
+    ] as [string[], RegExp][]) {
+      for (const args of [["run", "mock_exams", "--apply", ...common, ...more], ["undo", "mock_exams", "--apply", `--target=cli:${REF}`, ...more], ["undo-sql", "mock_exams", "--apply", ...more.map((x) => x.replace(REF, "bwohwhsrwasaykydjhkh"))]]) {
+        if (args[0] === "undo-sql" && /다릅니다/.test(why.source) && more[0] !== "--confirm-prod=") continue; // 찍기만 하는 명령은 W-HUB ref 와 견줌
+        const no = await cmd("tools/migrate/run.ts", args);
+        ok(no.code !== 0 && why.test(no.out) && /아무것도 하지 않았습니다/.test(no.out), `${args.join(" ")}: ${no.out}`);
+      }
+    }
+    eq(calls(), c0, "멈춘 동안 CLI 를 한 번도 부르지 않음");
+    eq(await C(), base);
+    const a = await cmd("tools/migrate/run.ts", ["run", "mock_exams", "--apply", ...common, ...OK]);
     eq(a.code, 0, a.out);
     const n = await C();
     eq([n.exams, n.attempts, n.students - base.students], [2, 6, 3]);
     const c = await cmd("tools/migrate/mock_exams_compare.ts", [`--source=cli:${SRC}`, `--target=cli:${REF}`]);
     eq(c.code, 0, c.out);
     eq(jsonAfter(c.out, "").diffs, {});
-    eq((await sql`select run_by from core.migration_runs order by id desc limit 1`)[0].run_by, "run.ts");
+    const [log] = await sql`select run_by, detail->>'approval' as approval from core.migration_runs order by id desc limit 1`;
+    eq([log.run_by, log.approval], ["run.ts", "시험-승인"], "승인 근거가 실행 기록에 남음");
   });
 
   await t.step("명령 줄: 되돌리기 시험 실행 → 실제 되돌리기 → 처음 상태", async () => {
     const d = await cmd("tools/migrate/run.ts", ["undo", "mock_exams", `--target=cli:${REF}`]);
     eq(d.code, 0, d.out);
     ok((await C()).exams === 2);
-    const a = await cmd("tools/migrate/run.ts", ["undo", "mock_exams", "--apply", `--target=cli:${REF}`]);
+    const a = await cmd("tools/migrate/run.ts", ["undo", "mock_exams", "--apply", `--target=cli:${REF}`, ...OK]);
     eq(a.code, 0, a.out);
     eq(await C(), base);
   });
@@ -162,7 +184,7 @@ Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실�
     let killed = 0;
     await lock.begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(hashtext('mock-round|weiz|2027|1'))`; // 옮기기가 여기서 기다리게
-      const run = cmd("tools/migrate/run.ts", ["run", "mock_exams", "--apply", `--source=cli:${SRC}`, `--target=cli:${REF}`, "--new-students=2028,2027"]);
+      const run = cmd("tools/migrate/run.ts", ["run", "mock_exams", "--apply", `--source=cli:${SRC}`, `--target=cli:${REF}`, "--new-students=2028,2027", ...OK]);
       for (let i = 0; i < 200 && !killed; i++) {
         await new Promise((r) => setTimeout(r, 100));
         killed = (await sql`select count(*)::int as n from (select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'whub-migrate' and wait_event_type = 'Lock') q`)[0].n;
@@ -179,6 +201,54 @@ Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실�
     Deno.env.set("FAKE_PG_PASSWORD", "");
     await resolveTarget(`cli:${REF}`).then(() => ok(false), (e: Error) => ok(/임시 로그인 역할을 받지 못했습니다/.test(e.message)));
     Deno.env.set("FAKE_PG_PASSWORD", PASS);
+  });
+
+  await t.step("전수: --apply 만으로 실서버에 들어가는 옮기기가 하나도 없음(도구·작업을 모두 셈)", () => {
+    // 실서버에 쓸 수 있는 명령 줄 도구는 이 여섯뿐이고, 저마다 접속 전에 막는다. 새 도구가 생기면 여기서 실패 → 막기를 달고 목록에 더한다
+    const GUARD: Record<string, RegExp> = {
+      "daily.ts": /if \(apply\) assertLiveOk\(/, "diag.ts": /assertDiagLiveOk\(/, "diag_media_cli.ts": /storeFrom\(args, /,
+      "record_files_copy.ts": /\(cmd === "copy" \|\| apply\) && \(looksLive\(/, "run.ts": /cmd === "run" && apply\) assertLiveOk\(/, "ysie_prompts.ts": /cmd === "run" && apply\) assertLiveOk\(/,
+    };
+    const dir = new globalThis.URL("tools/migrate/", ROOT), text = (f: string) => Deno.readTextFileSync(new globalThis.URL(f, dir));
+    const tools = [...Deno.readDirSync(dir)].filter((x) => x.isFile && x.name.endsWith(".ts") && text(x.name).includes('"--apply"')).map((x) => x.name).sort();
+    eq(tools, Object.keys(GUARD).sort());
+    for (const f of tools) ok(GUARD[f].test(text(f)), `${f}: 실서버 막기가 보이지 않음`);
+    const all = [...JOBS, dailyJob, promptsJob];
+    eq(all.length, 10);
+    for (const j of all) {
+      ok(j.prodConfirm || j.liveConfirm, `${j.id}: 실서버 막기 없음`);
+      for (const to of ["cli:bwohwhsrwasaykydjhkh", "cli:unknown", "postgres://u@db.example.com:5432/postgres"]) {
+        let e = ""; try { assertLiveOk(j, to, ["--apply"]); } catch (x) { e = (x as Error).message; }
+        ok(/아무것도 하지 않았습니다/.test(e), `${j.id} → ${to}: --apply 만으로 통과함`);
+      }
+      assertLiveOk(j, URL, ["--apply"]); // 시험 DB 는 막지 않음
+    }
+    eq(all.filter((j) => j.prodConfirm).map((j) => j.id).sort(), ["mock_exams", "mock_users", "naesin_papers", "naesin_results", "weiz2028"]);
+  });
+
+  await t.step("명령 줄: mock_users·weiz2028·naesin_papers·naesin_results 도 두 가지가 다 있어야 하고, 없으면 CLI 를 부르기 전에 멈춤", async () => {
+    const calls = () => Deno.readTextFileSync(LOG).split("\n").filter(Boolean).length, c0 = calls(), b0 = await C();
+    await Promise.all(["mock_users", "weiz2028", "naesin_papers", "naesin_results"].map(async (id) => {
+      for (const [more, why] of [[[], /--confirm-prod 가 없습니다/], [[OK[0]], /승인 근거\)이 비었습니다/], [[OK[1]], /--confirm-prod 가 없습니다/]] as [string[], RegExp][]) {
+        for (const args of [["run", id, "--apply", `--source=cli:${SRC}`, `--target=cli:${REF}`, ...more], ["undo", id, "--apply", `--target=cli:${REF}`, ...more]]) {
+          const r = await cmd("tools/migrate/run.ts", args);
+          ok(r.code !== 0 && why.test(r.out) && /아무것도 하지 않았습니다/.test(r.out), `${args.join(" ")}: ${r.out}`);
+        }
+      }
+    }));
+    eq(calls(), c0, "멈춘 동안 CLI 를 한 번도 부르지 않음");
+    eq(await C(), b0);
+  });
+
+  await t.step("명령 줄: 두 가지가 다 있으면 들어가고 승인 근거가 남음(가상 계정, mock_users)", async () => {
+    await sql.unsafe(`create table mock.users (email text primary key, name text not null default '', role text not null, status text not null);
+      insert into mock.users values ('virtual-one@test.kr', '가온', 'member', 'approved')`);
+    const r = await cmd("tools/migrate/run.ts", ["run", "mock_users", "--apply", `--source=cli:${SRC}`, `--target=cli:${REF}`, ...OK]);
+    eq(r.code, 0, r.out);
+    eq((await sql`select role from core.memberships where email = 'virtual-one@test.kr' and area = 'scores_mock'`).length, 1);
+    eq((await sql`select detail->>'approval' as a from core.migration_runs order by id desc limit 1`)[0].a, "시험-승인");
+    await sql`delete from core.memberships where email = 'virtual-one@test.kr'`;
+    await sql`delete from core.users where email = 'virtual-one@test.kr'`;
   });
 
   await sql.unsafe("drop schema if exists mock cascade; drop role if exists cli_login_postgres;");

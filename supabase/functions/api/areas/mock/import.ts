@@ -23,6 +23,16 @@ const MAX_ROWS = 3000, MAX_CUTS = 20;
 /** 센터 글자 정리(원본 normCenter L1413): 공백 빼고 끝의 '센터' 떼기(‘센터’ 한 글자만이면 그대로) */
 const normCenter = (v: unknown) => { const t = String(v ?? "").replace(/\s+/g, ""); return t !== "센터" ? t.replace(/센터$/, "") : t; };
 
+interface CenterRow { id: number; name: string; kind: string }
+/** 센터 명부의 이름·옛 이름을 파일 글자와 같은 규칙(normCenter)으로 다듬어 찾는다. 파일 글자는 띄어쓰기와 끝의 '센터'가 빠져 있어,
+ *  이름이 '가명 센터'·'가명 1' 같은 센터는 그대로 견주면 W-HUB 에서 내보낸 엑셀도 다시 못 올린다. 지금 운영 센터가 먼저인 것은 org.center_match 와 같다 */
+async function looseCenters(tx: Tx, ws: string, text: string): Promise<CenterRow[]> {
+  const all = await tx`select id::int as id, name, kind, aliases from org.centers where workspace_id = ${ws} order by id`;
+  const hit = all.filter((c) => [c.name, ...((c.aliases ?? []) as string[])].some((n) => normCenter(n) === text));
+  const cur = hit.filter((c) => c.kind === "current");
+  return (cur.length ? cur : hit) as unknown as CenterRow[];
+}
+
 interface Row { name: string; center: string; m: Num[]; s: Num[] }
 interface CenterHit { text: string; id: number; name: string; kind: string; n: number }
 interface Target { row: Row; center_id: number; student_id: string | null; taker: string }
@@ -85,7 +95,8 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   for (const text of [...new Set(sel.map((r) => r.center))]) {
     const n = sel.filter((r) => r.center === text).length;
     if (!text) { errors.push(`센터가 빈 줄 ${n}줄`); continue; }
-    const use = await tx`select id::int as id, name, kind from org.center_match(${ws}, ${text})`;
+    let use: CenterRow[] = await tx`select id::int as id, name, kind from org.center_match(${ws}, ${text})`;
+    if (!use.length) use = await looseCenters(tx, ws, text);
     if (use.length !== 1) { errors.push(use.length ? `센터 '${text}' 가 명부의 ${use.map((c) => c.name).join("·")} 중 어느 것인지 정할 수 없습니다(${n}줄)` : `센터 명부에 없는 센터 '${text}'(${n}줄) — 과거 자료용 센터는 옛 자료 옮기기에서 만듭니다`); continue; }
     if (!inCenters(access, use[0].id as number)) { errors.push(`담당 센터가 아닌 '${use[0].name}' 줄 ${n}줄`); continue; }
     centers.push({ text, id: use[0].id as number, name: use[0].name as string, kind: use[0].kind as string, n });
@@ -95,7 +106,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   const studs = cur.length ? await tx`select id::text as id, name || case when name_no > 0 then name_no::text else '' end as label, center_id::int as center_id
                                       from people.students where workspace_id = ${ws} and status = 'active' and center_id = any(${cur.map((c) => c.id)})` : [];
   const byKey = new Map<string, string[]>();
-  for (const s of studs) { const k = `${s.center_id}|${s.label}`; byKey.set(k, [...(byKey.get(k) ?? []), s.id as string]); }
+  for (const s of studs) { const k = `${s.center_id}|${String(s.label).replace(/\s+/g, "")}`; byKey.set(k, [...(byKey.get(k) ?? []), s.id as string]); }
   const targets: Target[] = [], none: string[] = [], many: string[] = [];
   for (const r of sel) {
     const c = centers.find((x) => x.text === r.center);

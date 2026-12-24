@@ -50,7 +50,7 @@ async function paperSum(tx: Tx, ws: string, k: PaperKey) {
 }
 /** 이미 있음 — 어느 시험인지 적는다([시험지 정보로 바꾸기] 뒤에는 화면에서 고른 시험과 다른 시험이라). 화면은 이 글과 [그래도 새로 분석]을 함께 보인다 */
 const dupMsg = (k: PaperKey, n: number) =>
-  `${k.year}학년도 ${k.school} ${k.grade}학년 ${k.semester}학기 ${k.period} ${k.subject} 시험에는 이미 분석 자료가 있습니다(문항 ${n}개). 새로 분석해 확정하면 지금 내용은 직전 저장본으로 보관됩니다.`;
+  `${k.year}학년도 ${k.school} ${k.grade}학년 ${k.semester}학기 ${k.period} ${k.subject} 시험에는 이미 분석 자료가 있습니다(문항 ${n}개). 새로 분석해 확정하면 지금 내용은 이전 버전으로 보관됩니다.`;
 async function guardKey(tx: Tx, ws: string, k: PaperKey, dupOk: boolean, except = 0) {
   await lockKey(tx, k);
   if (await openRun(tx, k, except)) fail("같은 시험을 이미 분석하고 있습니다. 그 분석을 열어 이어 가거나 취소한 뒤 다시 해 주세요.", 409, "run_open");

@@ -343,6 +343,24 @@ Deno.test({ name: "센터 표기 바꿈: 옛 꼴·새 꼴 어느 상태에서도
   await sql`update org.centers set aliases = '{달빛}' where id = ${id}`;
 }});
 
+// 모의고사 끝까지 걷기(12-25): 띄어쓰기가 있거나 '센터'로 끝나는 센터 이름 · 띄어쓰기가 있는 학생 이름은 W-HUB 에서 내보낸 엑셀을 그대로 올려도 막혔다
+Deno.test({ name: "이름에 띄어쓰기·끝 '센터'가 있어도 그 센터·그 학생으로 이어짐, 다듬은 글자가 두 센터에 맞으면 고르지 않음", ...opts, fn: async () => {
+  const mk = async (name: string) => (await sql`insert into org.centers (workspace_id, name, kind) values ('weiz', ${name}, 'current') returning id::int as id`)[0].id as number;
+  const a = await mk("가상 7"), b = await mk("가상별빛센터");
+  const sa = ok200(await W(T.owner, "studentSave", { name: "가상 이름", center_id: a })).id, sb = ok200(await W(T.owner, "studentSave", { name: "가상둘", center_id: b })).id;
+  const body = base([{ name: "가상 이름", center: "가상 7", m: [4, 5], s: [6] }, { name: "가상둘", center: "가상별빛센터", m: [1, 2], s: [3] }], { round: 40 });
+  const c = ok200(await W(T["imp-adm"], "mockImportCheck", body));
+  eq([c.errors, c.reg, c.keep], [[], 2, 0]);
+  const r = ok200(await W(T["imp-adm"], "mockImport", { ...body, expect: expectOf(c) }));
+  const g = ok200(await W(T["imp-adm"], "mockGet", { id: r.exam_id }));
+  eq(g.takers.map((t: J) => [t.student_id, t.center_id, t.m, t.s]).sort(), [[sa, a, [4, 5], [6]], [sb, b, [1, 2], [3]]].sort());
+  // 담당 센터가 아니면 그대로 막힘
+  ok((ok200(await W(T["imp-cadm"], "mockImportCheck", body)).errors as string[]).join(" ").includes("담당 센터가 아닌 '가상 7'"));
+  const d = await mk("가 상7");
+  ok((ok200(await W(T["imp-adm"], "mockImportCheck", body)).errors as string[]).join(" ").includes("어느 것인지 정할 수 없습니다"), "둘에 맞으면 고르지 않음");
+  await sql`delete from org.centers where id = ${d}`;
+}});
+
 // 센터 겹침(0021 검수 높음 1): 한 글자가 두 센터를 가리키는 상태는 DB 가 막고(관리 화면은 알아듣기 쉬운 말로), 그래도 겹친 자료가 있으면
 // 가져오기가 지금 운영 센터를 먼저 고르고(과거 자료용은 지금 운영 센터에 없을 때만), 지금 운영 센터 둘이면 고르지 않고 막는다.
 // 겹친 자료는 트리거를 잠시 끄고 만든다(0021 앞에 생긴 자료 흉내, 시험 DB 에서만). 도구 넷의 같은 경우는 tests/migrate/center_match_test.ts.

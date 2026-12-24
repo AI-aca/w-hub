@@ -1,11 +1,12 @@
-// 모의고사 걷기(12-25)에서 나온 고침 여섯(총괄 결정 1·3~7)을 화면에서 확인(PC 1707×897). 자료는 모두 가상.
-//   1: 인원 = 점수가 하나라도 있는 학생 수 — 성적 추이의 석차 뒤 인원 · 센터(반과 같은 길) 평균의 인원 · 성적표 2쪽 '응시 n명 기준'과 아래 안내 줄
+// 모의고사 걷기(12-25)에서 나온 고침 일곱(총괄 결정 1~7)을 화면에서 확인(PC 1707×897). 자료는 모두 가상.
+//   1: 인원 = 점수가 하나라도 있는 학생 수 — 성적 추이의 석차 뒤 인원 · 반 · 센터 평균의 인원 · 성적표 2쪽 '응시 n명 기준'과 아래 안내 줄
+//   2: 엑셀로 만든 새 시험의 학년을 같은 학년도 앞 차수에서 채움(자세한 갈래는 서버 시험 tests/server/mock_import_test.ts)
 //   3: 일괄 PDF · 이미지에서 점수가 하나도 없는 학생은 빼고, 내보내기 전에 '점수가 없어 뺀 학생 n명: 이름'
 //   4: 점수 없는 막대는 0.0 이 아니라 '-'(막대 없음)
 //   5: 만점 넘는 값이 거절되어 앞 값으로 돌아오면 빨강도 지움
 //   6: 새 시험 만들기 창에서 학년도를 바꾸면 차수와 '복사할 시험'이 그 학년도 것으로
 //   7: 나눠 넣기의 센터 이름은 파일에 적힌 그대로(띄어쓰기 유지)
-// 엑셀 새 시험의 학년(2)은 서버 시험 tests/server/mock_import_test.ts. 사진은 SHOTS_DIR 아래 mock_count/.
+// 사진은 SHOTS_DIR 아래 mock_count/.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect as expect0, request as rqNew, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -61,6 +62,13 @@ test.beforeAll(async () => {
     });
     await call(rq, "mockPaste", { id, cells });
   }
+  // 실전특강 반 하나: 10~13(응시 줄 4, 점수가 있는 학생 2)
+  await call(rq, "classSetup", { kind: "course", name: "가상 과정" });
+  const course = (await call(rq, "classMeta")).courses[0].id;
+  await call(rq, "classSetup", { kind: "class", course_id: course, name: "가상 1반" });
+  const cls = (await call(rq, "classMeta")).classes.find((c: J) => c.name === "가상 1반").id;
+  await call(rq, "rosterAdd", { course_id: course, student_ids: ids.slice(9) });
+  for (const x of (await call(rq, "rosterList", { course_id: course })).rows) await call(rq, "rosterSave", { course_id: course, student_id: x.student_id, ver: x.ver, class_id: cls });
   await rq.dispose();
 });
 async function open(page: Page, path: string): Promise<void> {
@@ -76,13 +84,17 @@ async function viewer(page: Page, name: string): Promise<void> {
   await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
 }
 
-test("1: 성적 추이 — 석차 뒤 인원과 센터 평균의 인원이 점수가 있는 학생 수", async ({ page }) => {
+test("1: 성적 추이 — 석차 뒤 인원과 반 · 센터 평균의 인원이 점수가 있는 학생 수", async ({ page }) => {
   await open(page, `${S.e2}/trend`);
   await page.getByLabel("학생", { exact: true }).selectOption({ label: `${NAMES[0]} (센터 1)` });
   const row = page.locator(".mtrend table.mk-tr tbody tr").first();
   await expect(row).toContainText("1차");
   await shot(page, "1_추이_학생");
   await expect(row.locator("td").nth(2)).toHaveText(/ \/ 11$/);
+  await page.getByRole("tab", { name: "반", exact: true }).click();
+  await expect(page.locator(".mtrend thead")).toContainText("가상 1반");
+  await shot(page, "1_추이_반");
+  for (const [i, n] of [[2, 11], [4, 2]]) await expect(row.locator("td").nth(i)).toHaveText(`${n}명`);
   await page.getByRole("tab", { name: "센터", exact: true }).click();
   await expect(page.locator(".mtrend thead")).toContainText("센터 2");
   await shot(page, "1_추이_센터");
@@ -186,4 +198,22 @@ test("7: 엑셀 나눠 넣기의 센터 이름은 파일에 적힌 그대로, �
   await expect(page.locator(".mk-imp")).toContainText("넣을 칸 4 /");
   await shot(page, "7_나눠넣기_센터");
   expect(await sel.locator("option").allTextContents()).toEqual(["전체 센터", "센터 1", "센터 2"]);
+});
+
+test("2: 엑셀로 만든 새 시험 — 학년이 같은 학년도 앞 차수에서 채워짐", async ({ page }) => {
+  await open(page, `${S.e2}/manage`);
+  const file = xlsxBytes(toolSheets({ year: 2028, round: 3, title: "가상 3차 모의고사", items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] }, cutoffs: [],
+    rows: NAMES.map((name, i) => ({ name, center: i < 9 ? "센터 1" : "센터 2", m: [i % 10], s: [5] })), avg: { m: [5], s: [5] } }));
+  await page.locator("input[type=file]").setInputFiles({ name: "가상 3차.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(file) });
+  await expect(page.locator(".mk-imp")).toContainText("명부 학생 13명");
+  await page.getByRole("button", { name: "가져오기 실행" }).click();
+  await page.getByRole("dialog", { name: "가져오기 실행" }).getByRole("button", { name: "가져오기", exact: true }).click();
+  await expect(page.locator(".mk-imp")).toContainText("넣음: 바뀐 칸 26개");
+  await page.locator("tr", { hasText: "가상 3차 모의고사" }).getByRole("link", { name: "열기" }).click();
+  await expect(page).toHaveURL(/\/input/);
+  await expect(page.getByLabel(`${NAMES[0]} 학년`, { exact: true })).toHaveValue("중1");
+  const last = page.getByLabel(`${NAMES[12]} 학년`, { exact: true });
+  await expect(last).toHaveValue("중3");
+  await expect(page.getByText("1개 파일을 가져왔습니다.")).toHaveCount(0);
+  await shot(page, "2_엑셀_새시험_학년");
 });
