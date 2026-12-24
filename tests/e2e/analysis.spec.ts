@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Download, type Locator, type Page } from "@playwright/test";
-import { expectSaved, loginAs, prepare, resetDb } from "./fixtures";
+import { expectBad, expectSaved, loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { closeChecks, type DlgCase, saveChecks } from "./dlg_checks";
 import { auditPrint } from "./print_audit";
@@ -155,6 +155,7 @@ test("문항 입력 저장 끊김·서버 오류 3번 실패 → [저장 안 됨
   await main.getByLabel("1번째 줄 비고").fill("오류 보관 비고");
   await main.getByLabel("1번째 줄 비고").blur();
   await expect(page.locator(".hsave .savest")).toHaveText("저장 안 됨");
+  await expectBad(main.getByLabel("1번째 줄 비고")); // 보관 중인 칸
   // 5초마다 재시도하여 3번 실패하면 멈춤 → 수동 [저장 안 됨] 클릭으로 복구
   await expect(page.locator("#toasts")).toContainText("3번 실패", { timeout: 20_000 });
   fail500 = false;
@@ -639,7 +640,7 @@ test("단원 설명: 저장이 실패해도 쓴 글이 남고 [다시 저장]으
   await inp.blur();
   await expect(card.getByRole("alert")).toContainText("저장하지 못했습니다");
   await expect(inp, "실패해도 쓴 글이 칸에 남음").toHaveValue("가상 단원 설명: 실패 뒤에도 남는 글");
-  await expect(inp).toHaveAttribute("aria-invalid", "true");
+  await expectBad(inp);
   fail = false;
   await card.getByRole("button", { name: "다시 저장" }).click();
   await expect(card.getByRole("alert")).toHaveCount(0, { timeout: 15_000 });

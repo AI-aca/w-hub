@@ -27,7 +27,7 @@ import { classCond, EVC, setupGo, termGo } from "./cond";
 import { type EvResp, type EvRow, f1, noRec, partTag, pvClass, schoolLabel, sg, sheetWay, strengths, testWord } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
-import { cellSave, classLogButton, saveView } from "./log";
+import { cellSave, classLogButton, heldInv, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { mockHow, mockSkipTable } from "./mockskip";
 import { EV } from "../../shared/core/class_words";
@@ -220,7 +220,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
 /** 학교 고르기(영재학교 8곳). 입력 권한이 있을 때만 바꿀 수 있다. */
 function schoolSel(app: App, d: EvResp, r: EvRow, f: "hope1" | "hope2", ed: boolean): TemplateResult {
   const cur = r[f];
-  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} ?disabled=${!ed} .value=${live(cur ?? "")}
+  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(`dash:hope:${S.termId}:${r.student_id}:${f}`)} ?disabled=${!ed} .value=${live(cur ?? "")}
     @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = r[f] ?? ""; r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
     <option value="">선택 안 함</option>${d.groups.map((g) => html`<option value=${g} ?selected=${cur === g}>${schoolLabel(g)}</option>`)}</select>`;
 }
