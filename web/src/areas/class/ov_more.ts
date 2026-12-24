@@ -36,14 +36,15 @@ export function planCard(app: App, days: MockDay[]): TemplateResult {
   const staff = new Set([...t.sessions.flatMap((s) => s.cells), ...t.slots.flatMap((x) => x.cells)].map((c) => c.staff_id).filter(Boolean));
   const cols = new Set(cls.flatMap((s) => s.cells.filter((c) => c.subject_id).map((c) => `${c.class_id}:${c.subject_id}`)));
   const row = (k: string, v: TemplateResult | string) => html`<tr><th scope="row">${k}</th><td data-wrap>${v}</td></tr>`;
+  const day = (d: string) => html`<span class="nw">${dlabel(d)}</span>`; // 줄이 바뀌어도 날짜 가운데에서는 꺾이지 않게
   // 값이 없으면 "아직 없음"과 넣는 자리(고칠 수 있는 분에게만 가는 길)
   const none = html`<span class="note">아직 없음${can(app, "class", "editor") ? html` — 시간표 › ${termGo(app, "detail", "날짜별 회차")}에서 넣습니다.` : ""}</span>`;
   return html`<section class="card" data-testid="ov-plan" style="margin-top:var(--sp-4)"><div class="ch"><h3>학기 계획</h3><span class="note">시간표 · 수강생에서 셈(읽기만)</span></div>
     <div class="cb"><div class="tbox"><table class="t kvt" aria-label="학기 계획"><tbody>
-      ${row("기간", cls.length ? `${dlabel(cls[0].on_date)} ~ ${dlabel(cls[cls.length - 1].on_date)}` : none)}
+      ${row("기간", cls.length ? html`${day(cls[0].on_date)} ~ ${day(cls[cls.length - 1].on_date)}` : none)}
       ${row("수업", cls.length ? `${cls.length}회${byWd.length ? ` (${byWd.map(([w, n]) => `${WD[w]} ${n}회`).join(" · ")})` : ""}` : none)}
-      ${row("휴강", hol.length ? html`<span class="kvt-li"><b>${hol.length}일</b>${hol.map((s) => html`<span>${dlabel(s.on_date)}${s.note ? ` ${s.note}` : ""}</span>`)}</span>` : "없음")}
-      ${row(EV, days.length ? `${days.length}회 (${dlabel(days[0].date)} ~ ${dlabel(days[days.length - 1].date)})` : html`<span class="note">학기에 이은 회차 없음${can(app, "scores_weekly", "admin") ? html` — ${termGo(app, "rules", "실전특강 설정 › 평가·경보 기준")}에서 잇습니다.` : ""}</span>`)}
+      ${row("휴강", hol.length ? html`<span class="kvt-li"><b>${hol.length}일</b>${hol.map((s) => html`<span>${day(s.on_date)}${s.note ? ` ${s.note}` : ""}</span>`)}</span>` : "없음")}
+      ${row(EV, days.length ? html`${days.length}회 (${day(days[0].date)} ~ ${day(days[days.length - 1].date)})` : html`<span class="note">학기에 이은 회차 없음${can(app, "scores_weekly", "admin") ? html` — ${termGo(app, "rules", "실전특강 설정 › 평가·경보 기준")}에서 잇습니다.` : ""}</span>`)}
       ${row("과목마다 누적", subs.length ? html`${subs.map((s, i) => { const v = [...acc.get(s.id)!.values()]; const lo = Math.min(...v), hi = Math.max(...v);
         return html`${i ? " · " : ""}<span class="nw">${s.name} ${lo === hi ? hours(lo) : `${hours(lo)}~${hours(hi)}`}시간</span>`; })}` : none)}
       ${row("준비 현황", html`${ks.length ? nothing : "반 없음"}${ks.map((k, i) => html`${i ? " · " : ""}<span class="nw">${k.name} ${roster.filter((r) => r.class_id === k.id).length}명</span>`)}

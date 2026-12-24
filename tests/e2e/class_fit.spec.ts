@@ -67,6 +67,9 @@ const cut = (page: Page) => page.evaluate(() => {
   return out;
 });
 
+/** 자료까지 다 받은 뒤에 잰다(그리기 전에 재면 칸이 없어 그냥 통과한다) */
+const ready = async (page: Page) => { await page.waitForLoadState("networkidle"); await expect(page.locator(".loading, main[aria-busy=true]")).toHaveCount(0, LOAD); await expect(page.locator(".head select, .side select").first()).toBeVisible(LOAD); await page.waitForTimeout(400); };
+
 test("긴 자료: 휴강 14일(사유) · 이름이 긴 모의고사 둘", async ({ request }) => {
   const why = ["가상 연휴로 쉼", "가상 모의고사 감독", "가상 학교 시험 기간"];
   for (let i = 0; i < 14; i++) await call(request, "sessionSave", { term_id: S.term, on_date: new Date(Date.UTC(2026, 10, 29 + i * 2)).toISOString().slice(0, 10), start_t: "", end_t: "", kind: "holiday", week_label: "", note: why[i % 3], cells: [] });
@@ -86,6 +89,20 @@ test("학기 계획 표: 값이 상자 안에서 줄바꿈 · 왼쪽 맞춤", as
     return { bad, over: c.scrollWidth - c.clientWidth, align: getComputedStyle(td).textAlign };
   });
   expect(m).toEqual({ bad: [], over: 0, align: "left" });
+  // 좁은 폭에서도 줄은 날짜 앞뒤에서만 바뀐다
+  for (const w of [1024, 390]) {
+    await page.setViewportSize({ width: w, height: 844 });
+    await expect(card).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await card.evaluate((c) => {
+      const bad: string[] = [], tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode() as Text | null; n; n = tw.nextNode() as Text | null) for (const x of n.data.matchAll(/\d{4}-\d{2}-\d{2}/g)) {
+        const g = document.createRange(); g.setStart(n, x.index!); g.setEnd(n, x.index! + x[0].length);
+        if (new Set([...g.getClientRects()].map((q) => Math.round(q.top))).size > 1) bad.push(x[0]);
+      }
+      return { bad, over: c.scrollWidth - c.clientWidth };
+    }), String(w)).toEqual({ bad: [], over: 0 });
+  }
 });
 
 test("고르기 칸: 실전특강 · 모의고사에서 가장 긴 선택지도 잘리지 않음", async ({ page }) => {
@@ -94,10 +111,10 @@ test("고르기 칸: 실전특강 · 모의고사에서 가장 긴 선택지도 
   await owner(page, "roster/homeroom");
   await expect(page.getByLabel("1차 시험")).toBeVisible(LOAD);
   expect(await cut(page), "학생별 담임").toEqual([]);
-  for (const k of ["overview", "detail", "byteacher", "week", "report"]) {
+  for (const k of ["overview", "calendar", "detail", "byteacher", "math", "letter", "week", "dash", "care", "report", "roster", "incidents", "requests"]) {
     await page.goto(`/#/weiz/class/${S.term}/${k}`);
-    await expect(page.locator(".loading")).toHaveCount(0, LOAD);
-    expect(await cut(page), k).toEqual([]);
+    await ready(page);
+    expect.soft(await cut(page), k).toEqual([]);
   }
   for (const k of ["input", "total", "rank"]) {
     await page.goto(`/#/weiz/mock/${S.mock}/${k}`);
