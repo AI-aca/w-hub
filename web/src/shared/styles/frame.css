@@ -421,9 +421,10 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
 .duo .stu-card{max-width:none} /* 학생 정보 탭 두 칸(학생 정보 | 구분) 안에서는 칸 폭대로 */
 /* 설명 풍선(shared/ui/qtip.ts): 글자 [설명] 을 누르면 바로 아래에 뜬다. 긴 안내 문장은 화면에 늘어놓지 않고 여기에 */
 .qtip{position:relative;display:inline-block;vertical-align:middle}
-.qtip>summary{list-style:none;cursor:pointer;color:var(--info);font-size:var(--fs-s);font-weight:600;line-height:1.45}
+.qtip>summary{list-style:none;cursor:pointer;width:fit-content;color:var(--info);font-size:var(--fs-s);font-weight:600;line-height:1.45}
 .qtip>summary::-webkit-details-marker{display:none}
 .qtip>summary:hover{text-decoration:underline;text-underline-offset:2px}
+.qtip>summary:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:var(--r-s)} /* 초점 테두리는 글자 폭만(칸 폭 전체를 두르면 빈 상자로 보인다) */
 .qtip-b{position:absolute;z-index:var(--z-pop);left:0;top:calc(100% + var(--sp-1));width:max-content;max-width:320px;padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);box-shadow:var(--sh-pop);color:var(--ink2);font-size:var(--fs-s);font-weight:400;line-height:1.45;white-space:normal}
 /* 학생 한 명 › 모의고사·내신 탭: 표 아래 안내 한 줄 · 빈 자리 다음 할 일 · 과목별 추이 목록(줄 간격은 틀 값 1.7) */
 .stu-tnote{margin:var(--sp-2) 0 0}
