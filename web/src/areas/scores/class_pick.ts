@@ -37,7 +37,7 @@ export const inClass = (t: Taker): boolean => !M.cls || !K.ready || classesOf(t)
 /** 조건 줄 끝: 반 고르기(지금 반 기준) */
 export function classPick(app: App, s: Sheet): TemplateResult {
   const names = [...new Set([...s.takers.flatMap(classesOf), ...(M.cls ? [M.cls] : [])])].sort((a, b) => a.localeCompare(b, "ko"));
-  return html`${cf(html`<select class="sel" aria-label="반(지금 반 기준)" ?disabled=${!K.ready} @change=${(e: Event) => setQ(app, () => { M.cls = (e.target as HTMLSelectElement).value; })}>
+  return html`${cf(html`<select class="sel fit" aria-label="반(지금 반 기준)" ?disabled=${!K.ready} @change=${(e: Event) => setQ(app, () => { M.cls = (e.target as HTMLSelectElement).value; })}>
       <option value="" ?selected=${!M.cls}>${K.err ? "반을 받지 못함" : "전체 반(지금 반)"}</option>${names.map((c) => html`<option value=${c} ?selected=${c === M.cls}>${c}</option>`)}</select>`)}
     ${K.err ? cf(html`<button class="btn sm" title=${K.err} @click=${() => { clear(); app.redraw(); }}>반 다시 받기</button>`) : nothing}`;
 }
