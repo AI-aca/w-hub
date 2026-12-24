@@ -219,7 +219,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "n-paper", title: "문항 입력", need: { area: PAPER, role: "editor" }, steps: [
       { text: "왼쪽 목록 '기출 분석' 묶음의 [문항 입력]을 누릅니다. 조건 줄은 성적 화면에서 고른 값을 그대로 씁니다.", clip: "n-paper-1", go: nsn("qinput") },
       { text: "조건 줄에서 [학교]·[학년]·[시험]을 고르면 그 시험의 문항 표가 열립니다.", clip: "n-paper-2", go: nsn("qinput") },
-      { text: "표 아래 [+ 1문항]으로 줄을 더하고 번호·형태·문항 내용 같은 칸을 씁니다. 칸을 벗어나면 바로 저장됩니다(번호만 있는 줄은 저장되지 않음).", clip: "n-paper-3", go: nsn("qinput") },
+      { text: "표 아래 [+ 1문항]으로 줄을 추가하고 번호·형태·문항 내용 같은 칸을 씁니다. 칸을 벗어나면 바로 저장됩니다(번호만 있는 줄은 저장되지 않음).", clip: "n-paper-3", go: nsn("qinput") },
       { text: "아래 [문항 분석 총평]에 총평을 씁니다. 다 쓰면 [문항 리포트]에서 요약·난이도 분포·문항 표를 봅니다.", clip: "n-paper-4", go: nsn("qreport") },
     ] },
     { id: "n-honor", title: "우수자 명단", need: { area: NAESIN, role: "viewer" }, steps: [

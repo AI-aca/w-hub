@@ -160,6 +160,11 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   // 수학(작업공간 A)은 검수 표에 범주 칸이 그대로(영어에서만 감춤 — 12-22) · AI 값이 처음 값
   await expect(rv.getByRole("table", { name: "AI 분석 초안" }).locator("thead th", { hasText: "범주" })).toHaveCount(1);
   await expect(rv.getByLabel("1번째 줄 범주")).toHaveValue("일반/교과");
+  // 고른 글이 칸 끝에서 잘리지 않음('일반/교과'가 '일반/교고'로 보이던 것)
+  expect(await rv.getByLabel("1번째 줄 범주").evaluate((e: HTMLSelectElement) => {
+    const st = getComputedStyle(e), c = document.createElement("canvas").getContext("2d")!; c.font = st.font;
+    return e.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight) - c.measureText(e.selectedOptions[0].text).width;
+  }), "범주 글이 칸 안에 다 보임").toBeGreaterThanOrEqual(0);
   // 확정 전 총평 작성자는 'AI 초안'
   await expect(rv.getByTestId("ai-author")).toHaveValue("AI 초안");
   // 단원 칸: 긴 이름이 잘리지 않을 만큼 넓고(300px 넘음), 칸에 올리면 이름 전체(title)

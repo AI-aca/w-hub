@@ -185,7 +185,7 @@ function rotateCard(app: App, ed: boolean): TemplateResult {
 /** 범주 칸(일반/교과·신경향·융합 — AI 값이 처음 값, 확정 때 저장) */
 function catCell(app: App, d: Draft, i: number, ro: boolean): TemplateResult {
   const v = d.cats?.[i] ?? "";
-  return html`<td class="inp sel3 l"><select aria-label=${`${i + 1}번째 줄 범주`} ?disabled=${ro} @change=${(e: Event) => {
+  return html`<td class="inp sel3 l ai-cat"><select aria-label=${`${i + 1}번째 줄 범주`} ?disabled=${ro} @change=${(e: Event) => {
     d.cats ??= d.questions.map(() => ""); d.cats[i] = (e.target as HTMLSelectElement).value; saveDraft(app); }}>
     <option value="" ?selected=${!v}></option>${CATS.map((c) => html`<option ?selected=${c === v}>${c}</option>`)}</select></td>`;
 }
