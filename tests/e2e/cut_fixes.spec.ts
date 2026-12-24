@@ -212,3 +212,40 @@ test("기출: '서답형 1' 같은 긴 문항 번호가 입력 표와 문항 리
   await expect(cells).toHaveCount(30);
   expect(await cells.evaluateAll((a) => a.filter((e) => e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
 });
+
+test("모의고사 종합성적: 끝까지 내려도 표 머리 세 줄이 남고 본문은 굴러가지 않음 · 구간별 환산 평균은 창으로", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await open(page, `${A}/mock/${mock}/total`);
+  const g = page.locator("main .gridwrap");
+  await expect.poll(() => g.locator("tbody tr").count(), { timeout: 15_000 }).toBeGreaterThan(400);
+  await expect.poll(() => over(page), { message: "본문 굴림 없음" }).toBeLessThanOrEqual(0);
+  await g.evaluate((b) => { b.scrollTop = b.scrollHeight; });
+  await page.waitForTimeout(500);
+  const s = await g.evaluate((b) => { const top = b.getBoundingClientRect().top; return { left: Math.round(b.scrollHeight - b.clientHeight - b.scrollTop), heads: [...b.querySelectorAll("thead tr")].map((r) => Math.round(r.lastElementChild!.getBoundingClientRect().top - top)) }; });
+  expect(s.left, "끝 학생까지").toBeLessThanOrEqual(1);
+  expect(s.heads).toHaveLength(3);
+  expect(s.heads[0]).toBeLessThanOrEqual(2);
+  expect(s.heads[2], "셋째 머리 줄까지 상자 위에 붙음").toBeLessThan(120);
+  const bar = page.locator("main .pickbar");
+  await expect(bar).toHaveCount(1);
+  expect(new Set(await bar.getByRole("button").evaluateAll((a) => a.map((b) => Math.round(b.getBoundingClientRect().top)))).size, "단추 셋이 한 줄").toBe(1);
+  await bar.getByRole("button", { name: "구간별 환산 평균" }).click();
+  const d = page.locator("dialog[open]");
+  await expect(d.getByRole("heading", { name: "백분위 구간별 환산 점수 평균" })).toBeVisible();
+  await expect(d.locator("thead th")).toHaveText(["구분", "5~10%", "10~15%", "15~20%", "20~25%", "25~30%"]);
+  await expect(d.locator("tbody tr")).toHaveCount(2);
+});
+
+test("AI 분석 검수: 방향을 못 정한 쪽이 스무 장이어도 안내는 한 줄", async ({ page }) => {
+  const Q = JSON.stringify({ questions: [{ no: "1", form: "객관식", source: "", qtype: "계산", unit: "", difficulty: "중", variant: "", content: "가상 문항", note: "" }], comment: "", author: "" });
+  sql(`with p as (select workspace_id, school_id from exam_analysis.papers where workspace_id = '${A}' order by id limit 1),
+      r as (insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, status, draft, draft_ver, created_by)
+        select workspace_id, school_id, 2026, '수학', 3, 2, '기말', jsonb_build_object('school_id', school_id, 'school_year', 2026, 'subject', '수학', 'grade', 3, 'semester', 2, 'period', '기말'), 'review', '${Q}'::jsonb, 1, 'owner@test.kr' from p returning id),
+      f as (insert into exam_analysis.ai_files (run_id, seq, kind, storage_bucket, storage_path, file_size) select id, 1, 'jpg', 'exam', 'zz/orient.jpg', 1000 from r returning id, run_id)
+    insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, width, height, status, rotate_cw, orient_note, transcript)
+      select f.run_id, f.id, g, 'f1p' || g, 'zz/t' || g, 'zz/i' || g, 1000, 1414, 'read', case when g in (3, 4) then 0 end, case when g = 7 then '글자가 옆으로 누움' else '' end, '{"kind":"문항","review":[],"shared":[],"questions":[]}'::jsonb from f, generate_series(1, 20) g`);
+  await open(page, `${A}/naesin/qinput?${EXAM.replace(/&g=\d/, "&g=3").replace(/&e=[^&]*/, `&e=${encodeURIComponent("2-기말")}`)}`);
+  const card = page.getByRole("region", { name: "AI 분석 검수" });
+  await expect(card.getByTestId("ai-orient")).toHaveText("AI 가 방향을 못 정한 쪽: 1, 2, 5~20쪽(7쪽 글자가 옆으로 누움). [쪽 그림 보기]로 확인해 주세요.");
+  await expect(card).toContainText("방향을 못 정한 쪽: 1, 2, 5~20쪽");
+});
