@@ -2,7 +2,7 @@
 //   읽기(weekStatus · weekSheet · weekItemGrid)와 칸 저장 줄(recordSave · reviewSave — shared/ui/cell_queue, 옛 성적 입력 weekly.ts 와 같은 장치).
 import { api, ApiError } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
-import { cellQueue, type Held } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { html } from "lit-html";
 import { errMsg, openChoice, toast } from "../../shared/ui/ui";
@@ -174,7 +174,7 @@ export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | 
   try {
     const s = await track(sent);
     if (s === "ok") { W.saved = `저장됨 ${hm()}`; UI.failed = false; refresh(app); }
-    if (s === "offline") { if (first) toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad"); RQ.arm(() => { status(); if (!RQ.size) refresh(app); app.redraw(); }); }
+    if (s === "offline") { if (first) sayHeld(); RQ.arm(() => { status(); if (!RQ.size) refresh(app); app.redraw(); }); }
   } finally { UI.pend--; status(); app.redraw(); }
 }
 /** 그 칸이 지금 보는 주간 입력 표의 칸인가 */

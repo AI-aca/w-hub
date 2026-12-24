@@ -281,14 +281,14 @@ const rest = (page: Page, ms: number) => (pace ? page.waitForTimeout(ms) : Promi
 const at: { x: number; y: number } = { x: 640, y: 400 };
 /** 마우스를 그 칸 가운데로 천천히 옮긴다(없으면 실패 — 단계의 단추가 화면에서 사라짐) */
 async function point(page: Page, el: Locator): Promise<void> {
-  await expect(el, "사용 안내 단계의 화면 요소").toBeVisible({ timeout: 10_000 });
+  await expect(el, "사용 안내 단계의 화면 요소").toBeVisible(LOAD);
   // 찾은 뒤 화면이 그 단추를 새로 그리면(조건 줄 자리 맞춤 등) 붙잡은 요소가 떨어진다 — 같은 이름으로 다시 찾아 잰다(CI d-view-2)
   //   재기 직전에 떨어져도(boundingBox 가 null — 로컬 d-view-2) 같은 이름으로 다시 찾아 잰다. 세 번 모두 없으면 실패
   let b: { x: number; y: number; width: number; height: number } | null = null;
   for (let i = 0; ; i++) {
     try { await el.scrollIntoViewIfNeeded({ timeout: 5_000 }); b = await el.boundingBox(); if (b) break; } catch (e) { if (!String(e).includes("not attached")) throw e; }
     if (i >= 2) throw new Error("사용 안내 단계의 화면 요소가 그리는 중에 계속 바뀜(잴 수 없음)");
-    await expect(el).toBeVisible({ timeout: 10_000 });
+    await expect(el).toBeVisible(LOAD);
   }
   const x = b.x + Math.min(b.width / 2, 40), y = b.y + b.height / 2;
   await page.mouse.move(x, y, { steps: pace ? 18 : 1 });
@@ -311,7 +311,8 @@ const idle = (page: Page) => expect(page.locator("main.main[aria-busy=true]")).t
 /** 실전특강 왼쪽 위 칸(과정·학기) */
 const mtop = (page: Page) => page.locator("aside.side .s1.mtop");
 /** 서버 자료를 받아 그리기를 기다릴 때(시작 화면 go() 와 같은 15초) */
-const LOAD = { timeout: 15_000 };
+/** 서버를 기다리는 한도 — 찍을 때는 20분 가까이 이어 돌아, 이 PC 의 시험 서버가 1~2분 멎어도(2026-12-25 여러 번) 버리지 않게 길게 */
+const LOAD = { timeout: process.env.GUIDE_CLIPS === "1" ? 120_000 : 15_000 };
 /** 학생 넣기 창: 기본 목록(영재학교·과학고·실전특강)에 없는 가상 학생은 이름으로 찾아 고른다 */
 async function findPick(p: Page, name: string, clip?: string): Promise<void> {
   await type(p, dlg(p).getByLabel(clip ? ui(clip, 0) : "이름 찾기", { exact: true }), name);
@@ -446,14 +447,14 @@ async function pickExam(p: Page, name: string): Promise<void> {
   await point(p, btn);
   const [fc] = await Promise.all([p.waitForEvent("filechooser"), btn.click()]);
   await fc.setFiles({ name: "가상 시험지.pdf", mimeType: "application/pdf", buffer: EXAM_PDF });
-  await expect(d.getByRole("list", { name: "올릴 쪽" }).locator("li")).toHaveCount(2, { timeout: 30_000 });
+  await expect(d.getByRole("list", { name: "올릴 쪽" }).locator("li")).toHaveCount(2, LOAD);
   await expect(d.getByTestId("ai-render")).toHaveCount(0, LOAD);
   await rest(p, 900);
 }
 /** 쪽 방향 확인 카드: 둘째 쪽은 180°(가짜 AI) → [이 방향으로 읽기] */
 async function rotRead(p: Page, name: string): Promise<void> {
   const rot = p.getByRole("region", { name: "쪽 방향 확인" });
-  await expect(rot).toBeVisible({ timeout: 60_000 });
+  await expect(rot).toBeVisible({ timeout: Math.max(60_000, LOAD.timeout) });
   await expect(rot.getByLabel("2쪽 돌릴 각도")).toHaveValue("180", LOAD);
   await expect(rot.getByRole("img", { name: "2쪽" })).toBeVisible(LOAD);
   await click(p, rot.getByRole("button", { name, exact: true }));
@@ -475,7 +476,8 @@ async function aiDone(p: Page): Promise<void> {
   sql(`delete from core.settings where key in ('gemini_key', 'gemini_model')`);
 }
 
-export interface Task { id: string; prep: (page: Page) => Promise<void>; steps: Record<string, (page: Page) => Promise<void>> }
+/** pre = 그 단계를 찍기 시작하기 전에 할 일(쪽을 새로 여는 것처럼 화면이 비는 동안) */
+export interface Task { id: string; prep: (page: Page) => Promise<void>; pre?: Record<string, (page: Page) => Promise<void>>; steps: Record<string, (page: Page) => Promise<void>> }
 /** 일마다 시작 화면(prep, 찍지 않음) + 단계(clip 이름 → 동작). 차례대로 돈다(앞 일이 넣은 응시자·바뀐 내역을 뒤 일이 씀) */
 export const TASKS: Task[] = [
   { id: "g-menu", prep: (p) => go(p, `/#/${WS}/home`), steps: {
@@ -501,7 +503,7 @@ export const TASKS: Task[] = [
       await click(p, dlg(p).getByRole("button", { name: ui("g-dlg-3"), exact: true }));
       await expect(dlg(p).getByRole("button", { name: "1명 넣기" })).toBeVisible();
     },
-    "g-dlg-4": async (p) => { await click(p, dlg(p).getByRole("button", { name: ui("g-dlg-4", 0, 1) })); await expect(p.locator("dialog[open]")).toHaveCount(0); },
+    "g-dlg-4": async (p) => { await click(p, dlg(p).getByRole("button", { name: ui("g-dlg-4", 0, 1) })); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); },
   } },
   { id: "m-open", prep: (p) => go(p, `/#/${WS}/home`), steps: {
     "m-open-1": (p) => click(p, top(p, ui("m-open-1"))),
@@ -510,7 +512,7 @@ export const TASKS: Task[] = [
   } },
   { id: "m-score", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
     "m-score-1": (p) => click(p, p.getByRole("button", { name: ui("m-score-1") })),
-    "m-score-2": async (p) => { await findPick(p, NAMES[5]); await click(p, dlg(p).getByRole("button", { name: ui("m-score-2", 0, 1) })); await expect(p.locator("dialog[open]")).toHaveCount(0); },
+    "m-score-2": async (p) => { await findPick(p, NAMES[5]); await click(p, dlg(p).getByRole("button", { name: ui("m-score-2", 0, 1) })); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); },
     "m-score-3": async (p) => {
       for (const [n, v] of [["1", "8"], ["2", "7"], ["3", "10"]]) { await type(p, p.getByLabel(`${NAMES[5]} 수학 ${n}번`, { exact: true }), v); await p.keyboard.press("Tab"); await rest(p, 300); }
       await expect(p.locator(".hsave")).toContainText("저장");
@@ -544,7 +546,7 @@ export const TASKS: Task[] = [
     },
     "m-rep-3": async (p) => {
       await point(p, dlg(p).getByRole("button", { name: ui("m-rep-3", 0), exact: true })); await point(p, dlg(p).getByRole("button", { name: ui("m-rep-3", 1), exact: true }));
-      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
     "m-rep-4": async (p) => {
       await click(p, p.locator(".main tbody input[type=checkbox]").first());
@@ -615,7 +617,7 @@ export const TASKS: Task[] = [
     "c-input-4": async (p) => {
       await click(p, p.getByRole("button", { name: ui("c-input-4"), exact: true }));
       await point(p, dlg(p).getByLabel("붙여넣을 내용", { exact: true })); await rest(p, 600);
-      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
   } },
   { id: "c-dash", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/summary`), steps: {
@@ -720,7 +722,7 @@ export const TASKS: Task[] = [
       await click(p, side(p, ui("c-sht-3", 0)));
       await click(p, p.locator(".main tr[data-stu]").first().getByText(ui("c-sht-3", 1), { exact: true }));
       await point(p, dlg(p).getByRole("button", { name: ui("c-sht-3", 2), exact: true }));
-      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
   } },
 
@@ -738,12 +740,12 @@ export const TASKS: Task[] = [
     },
     "c-rep-3": async (p) => {
       await point(p, dlg(p).getByRole("button", { name: ui("c-rep-3", 0), exact: true })); await point(p, dlg(p).getByRole("button", { name: ui("c-rep-3", 1), exact: true }));
-      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
     "c-rep-4": async (p) => {
       await click(p, p.locator(".main table.rp-list").getByText(ui("c-rep-4"), { exact: true }).and(p.locator("button")).first());
       await expect(dlg(p)).toBeVisible(LOAD); await rest(p, 900);
-      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
     "c-rep-5": async (p) => {
       await click(p, p.locator(".main tbody input[type=checkbox]").first());
@@ -824,7 +826,8 @@ export const TASKS: Task[] = [
     },
     "n-paper-3": async (p) => {
       await click(p, p.getByRole("button", { name: ui("n-paper-3"), exact: true }));
-      await type(p, p.getByLabel("3번째 줄 번호", { exact: true }), "3");
+      const no = p.getByLabel("3번째 줄 번호", { exact: true }); // 새 줄은 다음 번호가 저절로 들어 있다(또 치면 33)
+      await expect(no).toHaveValue("3"); await point(p, no); await rest(p, 500);
       await choose(p, p.getByLabel("3번째 줄 형태", { exact: true }), "서술형");
       await type(p, p.getByLabel("3번째 줄 문항 내용", { exact: true }), "가상 문항 3"); await p.keyboard.press("Tab"); await rest(p, 900);
       await expect(p.locator(".main .savest")).toHaveText("저장됨", LOAD);
@@ -856,7 +859,7 @@ export const TASKS: Task[] = [
       await click(p, side(p, ui("n-trend-3", 0)));
       const sel = p.getByLabel(ui("n-trend-3", 1), { exact: true });
       await expect(sel.locator("option")).not.toHaveCount(1, LOAD);
-      const v = await sel.locator("option", { hasText: NAMES[0] }).first().getAttribute("value", { timeout: 10_000 });
+      const v = await sel.locator("option", { hasText: NAMES[0] }).first().getAttribute("value", LOAD);
       await choose(p, sel, v!);
       await expect(p.getByRole("img", { name: "추이 그래프" }).or(p.getByTestId("nr-few")).first()).toBeVisible(LOAD);
     },
@@ -906,6 +909,7 @@ export const TASKS: Task[] = [
       await click(p, side(p, ui("n-ai-1", 0)));
       await click(p, p.getByRole("button", { name: ui("n-ai-1", 1), exact: true }));
       const d = dlg(p);
+      await choose(p, d.getByLabel("학년도", { exact: true }), String(NS.year)); // 창은 늘 올해 학년도 이후로 열린다(1fb51067) — 가상 시험은 지난 학년도
       // 조건 줄 값(가상중 2학년 1학기 중간 수학)이 미리 들어 있다 — 칸을 짚어 보이기만(고르는 움직임마다 그림이 커져 300KB 를 넘었다)
       for (const [i, v] of [[2, String(S.sc[NS.m1])], [3, "2"], [4, "1"], [5, "중간"], [6, NS.subject]] as const) {
         const el = d.getByLabel(ui("n-ai-1", i), { exact: true });
@@ -916,7 +920,7 @@ export const TASKS: Task[] = [
     },
     "n-ai-2": async (p) => {
       await pickExam(p, ui("n-ai-2", 0));
-      await point(p, dlg(p).getByRole("button", { name: "2쪽 오른쪽으로 돌리기" })); await rest(p, 600);
+      await point(p, dlg(p).getByRole("button", { name: "2쪽 오른쪽으로 돌리기" })); // 쉬지 않음 — 쪽 그림이 있는 동안 파일이 커져 300KB 를 넘었다
       await click(p, dlg(p).getByRole("button", { name: ui("n-ai-2", 1), exact: true }));
       await expect(dlg(p).locator(".ai-sum")).toContainText("시험지 2쪽 (PDF 1개 포함)", LOAD);
       await click(p, dlg(p).getByRole("button", { name: ui("n-ai-2", 2), exact: true }));
@@ -925,13 +929,13 @@ export const TASKS: Task[] = [
     "n-ai-3": async (p) => {
       await click(p, dlg(p).getByRole("button", { name: ui("n-ai-3", 0), exact: true }));
       await rotRead(p, ui("n-ai-3", 1));
-      await expect(p.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" })).toBeVisible({ timeout: 60_000 });
+      await expect(p.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" })).toBeVisible({ timeout: Math.max(60_000, LOAD.timeout) });
     },
     "n-ai-4": async (p) => {
       const meta = p.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" });
       await click(p, meta.getByRole("button", { name: ui("n-ai-4", 0), exact: true }));
       const rv = p.getByRole("region", { name: "AI 분석 검수" });
-      await expect(rv).toBeVisible({ timeout: 60_000 });
+      await expect(rv).toBeVisible({ timeout: Math.max(60_000, LOAD.timeout) });
       const out = rv.getByRole("alert").filter({ hasText: "선택 목록에 없는 값" });
       await expect(out).toBeVisible(LOAD);
       // 셋째 줄(가짜 AI): 난이도 '특상'·형태 '서답형'이 이 과목 선택 목록 밖 → 목록 값으로(쉬는 시간을 줄여 그림 300KB 안 — 화면이 바뀌는 동안이 커짐)
@@ -955,7 +959,8 @@ export const TASKS: Task[] = [
         await expect(ok).toBeEnabled({ timeout: 1_000 });
       }).toPass({ timeout: 15_000 });
       await click(p, ok);
-      await expect(p.getByText("확정했습니다(문항 3개).")).toBeVisible(LOAD);
+      // 가짜 AI 는 총평을 곧바로 끝내 총평 알림이 확정 알림을 갈음할 수 있다(naesin_ai.spec 과 같은 판정)
+      await expect(p.locator("#toasts .toast.ok").filter({ hasText: /확정했습니다\(문항 3개\)\.|총평/ }).first()).toBeAttached(LOAD);
       await expect(p.getByRole("table", { name: "문항 입력 표" })).toBeVisible(LOAD);
     },
   } },
@@ -967,6 +972,7 @@ export const TASKS: Task[] = [
   }, steps: {
     "n-ai-hx-1": async (p) => {
       await click(p, p.getByRole("button", { name: ui("n-ai-hx-1", 0), exact: true }));
+      await choose(p, dlg(p).getByLabel("학년도", { exact: true }), String(NS.year)); // 시험지에 적힌 학년도와 같게(다르면 미스매칭 창이 뜬다)
       const r = dlg(p).getByRole("radio", { name: ui("n-ai-hx-1", 1), exact: true });
       await click(p, r);
       await expect(r).toBeChecked();
@@ -977,7 +983,7 @@ export const TASKS: Task[] = [
       await expect(dlg(p)).toContainText("한글 변환만", LOAD);
       await click(p, dlg(p).getByRole("button", { name: ui("n-ai-hx-2", 1), exact: true }));
       await rotRead(p, ui("n-ai-hx-2", 2));
-      await expect(p.getByRole("region", { name: "한글 변환 검수" })).toBeVisible({ timeout: 60_000 });
+      await expect(p.getByRole("region", { name: "한글 변환 검수" })).toBeVisible({ timeout: Math.max(60_000, LOAD.timeout) });
     },
     "n-ai-hx-3": async (p) => {
       const hv = p.getByRole("region", { name: "한글 변환 검수" });
@@ -1007,7 +1013,7 @@ export const TASKS: Task[] = [
     "d-day-4": async (p) => {
       await click(p, p.getByRole("button", { name: ui("d-day-4"), exact: true }));
       await point(p, dlg(p).getByLabel("붙여 넣을 줄", { exact: true })); await rest(p, 600);
-      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
   } },
   { id: "d-view", prep: (p) => go(p, `/#/${WSB}/daily/day?d=${DAY0}`), steps: {
@@ -1156,7 +1162,7 @@ export const TASKS: Task[] = [
       await click(p, p.locator(".card[data-org=school]").getByRole("button", { name: `${NS.m1} ${ui("a-org-4", 0)}`, exact: true })); // 명부 표 [고치기](항목 117 짜임 글 27)
       await point(p, dlg(p).getByRole("checkbox")); await rest(p, 600);
       await click(p, dlg(p).getByRole("button", { name: ui("a-org-4", 1), exact: true }));
-      await expect(p.locator("dialog[open]")).toHaveCount(0);
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
   } },
   { id: "a-logs", prep: (p) => go(p, `/#/${WS}/admin/org`), steps: {
@@ -1241,7 +1247,7 @@ export const TASKS: Task[] = [
       const g = dlg(p).getByRole("group", { name: "바뀐 내역 거르기" });
       for (const n of [0, 1, 2]) { await click(p, g.getByRole("button", { name: ui("s-hist-2", n), exact: true })); await rest(p, 400); }
     },
-    "s-hist-3": async (p) => { await point(p, dlg(p).getByRole("button", { name: "닫기", exact: true }).last()); await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 600); },
+    "s-hist-3": async (p) => { await point(p, dlg(p).getByRole("button", { name: "닫기", exact: true }).last()); await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 600); },
   } },
   { id: "s-sheet", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
     "s-sheet-1": async (p) => {
@@ -1252,7 +1258,7 @@ export const TASKS: Task[] = [
     "s-sheet-2": async (p) => {
       await point(p, p.getByTestId("stu-sheet").getByLabel("일마다 지금 상태"));
       await point(p, dlg(p).getByRole("button", { name: "닫기", exact: true }).last()); await p.keyboard.press("Escape");
-      await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 600);
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 600);
     },
     "s-sheet-3": async (p) => {
       await click(p, p.locator(".main table").getByRole("link", { name: NAMES[0], exact: true }).first());
@@ -1282,7 +1288,7 @@ export const TASKS: Task[] = [
     "s-rep-3": async (p) => {
       await point(p, dlg(p).getByRole("link", { name: ui("s-rep-3"), exact: true }));
       await p.keyboard.press("Escape");
-      await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 600);
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 600);
       sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area = 'admission'`);
     },
   } },
@@ -1328,7 +1334,7 @@ export const TASKS: Task[] = [
       await click(p, dlg(p).getByRole("tab", { name: ui("r-rep-3", 1), exact: true }));
       await expect(dlg(p).getByLabel("진단 요약")).toBeVisible(LOAD);
       await p.keyboard.press("Escape");
-      await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 600);
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 600);
     },
   } },
   { id: "r-ex", prep: (p) => go(p, `/#/${WS}/record`), steps: {
@@ -1379,22 +1385,30 @@ export const TASKS: Task[] = [
       await expect(p.locator(".ps-alist li")).toHaveCount(1, LOAD);
     },
   } },
-  { id: "e-lock", prep: (p) => go(p, `/#/${WS}/essay`), steps: {
+  { id: "e-lock", prep: (p) => go(p, `/#/${WS}/essay`), pre: {
+    // 선생님 화면 ↔ 학생 링크 화면은 쪽을 새로 여는 것이라 그동안 하얗게 빈다 — 찍기 전에 옮겨 둔다
+    "e-lk-2": async (p) => {
+      await p.goto(await p.evaluate(() => (window as unknown as { __copied: string }).__copied));
+      await expect(p.locator(".loading")).toHaveCount(0, LOAD);
+      await expect(p.getByText(NAMES[0]).first()).toBeVisible(LOAD);
+    },
+    "e-lk-3": async (p) => {
+      await go(p, `/#/${WS}/essay`, true);
+      // 첨삭 화면을 한 번 열었다 돌아온다 — 새로 연 쪽에서 처음 누르면 화면 파일까지 받느라 '불러오는 중'이 그림에 남는다
+      await click(p, stuRow(p, NAMES[0]).getByRole("link", { name: ui("e-lk-3", 1), exact: true }));
+      await expect(p.locator(".head").getByRole("button", { name: ui("e-lk-4", 0), exact: true })).toBeVisible(LOAD);
+      await click(p, top(p, ui("e-lk-3", 0)));
+      await settled(p);
+    },
+  }, steps: {
     "e-lk-1": async (p) => {
       await click(p, top(p, ui("e-lk-1", 0)));
       await noClipboard(p);
       await click(p, p.getByRole("button", { name: `${NAMES[0]} ${ui("e-lk-1", 1)}`, exact: true }).and(p.getByText(ui("e-lk-1", 2), { exact: true })));
       await expect(p.locator("#toasts")).toContainText("링크", LOAD);
     },
-    "e-lk-2": async (p) => {
-      const link = await p.evaluate(() => (window as unknown as { __copied: string }).__copied);
-      await p.goto(link);
-      await expect(p.locator(".loading")).toHaveCount(0, LOAD);
-      await expect(p.getByText(NAMES[0]).first()).toBeVisible(LOAD);
-      await rest(p, 1500);
-    },
+    "e-lk-2": async (p) => { await point(p, p.getByText(NAMES[0]).first()); await rest(p, 1500); },
     "e-lk-3": async (p) => {
-      await go(p, `/#/${WS}/essay`, true); // 홈을 거치지 않고 바로 자소서 목록(그림 300KB 이하로)
       await click(p, top(p, ui("e-lk-3", 0)));
       await click(p, stuRow(p, NAMES[0]).getByRole("link", { name: ui("e-lk-3", 1), exact: true }));
       await expect(p.locator(".head").getByRole("button", { name: ui("e-lk-4", 0), exact: true })).toBeVisible(LOAD);
@@ -1479,7 +1493,7 @@ export const TASKS: Task[] = [
       await click(p, p.getByRole("button", { name: ui("i-mk-4", 1), exact: true }));
       await expect(dlg(p).locator(".loading")).toHaveCount(0, LOAD);
       await click(p, dlg(p).getByRole("link", { name: ui("i-mk-4", 2), exact: true }));
-      await expect(p.locator("dialog[open]")).toHaveCount(0);
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "i-mk-5": async (p) => {
       await click(p, p.getByRole("button", { name: ui("i-mk-5", 0), exact: true }));
@@ -1560,7 +1574,7 @@ export const TASKS: Task[] = [
     "dg-q-4": async (p) => {
       await click(p, p.getByRole("button", { name: ui("dg-q-4", 0), exact: true }));
       const d = dlg(p);
-      await type(p, d.getByLabel("묶음 지문", { exact: true }), "가상 지문입니다. 다음 글을 읽고 물음에 답하세요.");
+      await type(p, d.getByLabel("묶음 지문", { exact: true }), "가상 지문입니다.");
       await click(p, d.getByLabel("1번 묶기", { exact: true }));
       await click(p, d.getByRole("button", { name: ui("dg-q-4", 1), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
@@ -1767,14 +1781,15 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
   } },
-  // 공통 글 b-cond 첫 단계(그림 하나): 메뉴 전체 고르기는 왼쪽 위 칸, 화면 조건(회차·반)은 조건 줄
+  // 공통 글 b-cond 첫 단계(그림 하나): 메뉴 전체 고르기는 왼쪽 위 칸, 화면 조건(주·반)은 조건 줄
   { id: "b-cond", prep: (p) => go(p, `/#/${WS}/class/c${S.cB}/summary`, true), steps: {
     "b-cond-1": async (p) => {
       await choose(p, mtop(p).getByLabel(ui("b-cond-1", 0), { exact: true }), String(S.cA));
-      await point(p, mtop(p).getByRole("group", { name: ui("b-cond-1", 1), exact: true }));
-      await click(p, side(p, "성적 입력"));
-      await point(p, p.locator(".head .cond").getByLabel("회차", { exact: true }));
-      await point(p, p.getByRole("tablist", { name: "반", exact: true }));
+      await point(p, mtop(p).getByLabel(ui("b-cond-1", 1), { exact: true })); // 학기도 고르는 칸
+      await click(p, side(p, ui("c-input-1")));
+      const c = p.locator(".head .cond"); // 주간 기록의 조건 줄(c-input-2 와 같은 칸)
+      await point(p, c.getByLabel(ui("c-input-2", 0), { exact: true }));
+      await point(p, c.getByLabel(ui("c-input-2", 1), { exact: true }));
     },
   } },
 ];
@@ -1806,10 +1821,7 @@ export async function skeleton(page: Page): Promise<string[]> {
     }
     return out;
   }, DATA);
-  // 불러오는 중에는 두 번 같아도 다 그려진 것이 아니다(학생 화면이 늦게 오면 본문 없이 같게 읽힘) — 먼저 다 불러오기를 기다린다
-  await expect(page.locator("main.main .loading, dialog[open] .loading")).toHaveCount(0, { timeout: 15_000 });
-  // 서버를 기다리는 동안 본문 자리는 aria-busy(공용 기다림 표시 net.ts, #161) — 앞 화면이 옅게 남아 있어도 다 받은 것이 아니다
-  await expect(page.locator("main.main[aria-busy=true]")).toHaveCount(0, { timeout: 15_000 });
+  await settled(page);
   let prev = await read();
   for (let i = 0; i < 20; i++) {
     await page.waitForTimeout(250);
@@ -1820,10 +1832,20 @@ export async function skeleton(page: Page): Promise<string[]> {
   return prev;
 }
 
+/** 자료가 다 뜰 때까지: 불러오는 중에는 두 번 같아도 다 그려진 것이 아니다(학생 화면이 늦게 오면 본문 없이 같게 읽힘) */
+export async function settled(page: Page): Promise<void> {
+  await expect(page.locator("main, .gatepage:not([aria-busy=true])").first()).toBeVisible(LOAD); // 새로 연 쪽은 처음에 비었다가 시작 화면('불러오는 중' gate.ts)이 뜬다
+  await expect(page.locator("main.main .loading, dialog[open] .loading")).toHaveCount(0, LOAD);
+  // 서버를 기다리는 동안 본문 자리는 aria-busy(공용 기다림 표시 net.ts, #161) — 앞 화면이 옅게 남아 있어도 다 받은 것이 아니다
+  await expect(page.locator("main.main[aria-busy=true]")).toHaveCount(0, LOAD);
+  // 표 · 칸 안에 글자로만 적는 곳(합격 사례 · 공통과제 · 변경 기록 등)
+  await expect(page.locator("main.main, dialog[open]").getByText(/(불러오는|계산) 중…/).filter({ visible: true })).toHaveCount(0, LOAD);
+}
+
 /** 시작 화면: 주소로 가서 그려질 때까지(불러오는 중이 없어질 때까지). fresh = 다시 읽기(영역을 켜고 끈 뒤 위 띠 메뉴를 새로 받게 — 주소 # 만 바꾸면 앞 메뉴가 남음) */
 async function go(page: Page, url: string, fresh = false): Promise<void> {
   await page.goto(url);
   if (fresh) await page.reload();
-  await expect(page.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
+  await settled(page);
   await page.mouse.move(at.x, at.y);
 }

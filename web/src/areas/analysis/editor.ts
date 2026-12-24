@@ -7,7 +7,7 @@ import { api, ApiError, token } from "../../shared/core/api";
 import { FIELD_LABEL, type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route";
-import { cellQueue, type Held, syncGuard } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, sayHeld, syncGuard } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, errMsg, every, loopAlive, openChoice, toast } from "../../shared/ui/ui";
@@ -41,12 +41,12 @@ export const E = {
 let G = syncGuard();
 export const cKey = (qid: number | 0, f: AnyField) => `${E.paper?.id ?? 0}:${qid}:${f}`;
 
-// ---- 충돌 창(성적 입력과 같은 모양) ----
+// ---- 충돌 창(성적 입력과 같은 모양). 단추 없이 닫으면(✕ · Esc) "" — 답이 없으면 그 뒤 창이 모두 막힌다 ----
 let chain: Promise<unknown> = Promise.resolve();
 function choose(title: string, msg: string, btns: [string, string, boolean?][]): Promise<string> {
   const p = chain.then(() => new Promise<string>((ok) => {
     openChoice(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
-      <div class="df">${btns.map(([v, l, pri]) => html`<button class=${pri ? "btn pri" : "btn"} @click=${() => { close(); ok(v); }}>${l}</button>`)}</div>`, { leave: null });
+      <div class="df">${btns.map(([v, l, pri]) => html`<button class=${pri ? "btn pri" : "btn"} @click=${() => { ok(v); close(); }}>${l}</button>`)}</div>`, { leave: null, onClose: () => ok("") });
   }));
   chain = p.catch(() => {});
   return p;
@@ -258,7 +258,7 @@ export async function saveQCell(app: App, qid: number, f: QField, raw: string, b
   try {
     const s = await PQ.send(q);
     if (s === "ok") { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; void loadList(app, true, false); }
-    if (s === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); PQ.arm(() => { syncStatus(); app.redraw(); }); }
+    if (s === "offline") { sayHeld(); PQ.arm(() => { syncStatus(); app.redraw(); }); }
   } finally { E.pend--; syncStatus(); app.redraw(); }
 }
 
@@ -278,7 +278,7 @@ export async function savePaperField(app: App, f: PaperField, raw: string): Prom
     sent = true;
     const s = await PQ.send(q);
     if (s === "ok") { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; void loadMarks(app, true); void loadList(app, true, false); }
-    if (s === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); PQ.arm(() => { syncStatus(); app.redraw(); }); }
+    if (s === "offline") { sayHeld(); PQ.arm(() => { syncStatus(); app.redraw(); }); }
   } catch (e) {
     if (!sent) { unsent.set(k, { f, key: E.key }); toast(`${fieldLabel(f)} 칸을 저장하지 못했습니다(${errMsg(e)}). 쓴 글은 칸에 남겨 두었습니다. 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요.`, "bad"); }
     else toast(errMsg(e), "bad");

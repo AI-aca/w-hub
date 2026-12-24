@@ -17,6 +17,8 @@ export type Sent = "ok" | "offline" | "stuck" | "fail" | "skip";
 export const netDown = (e: unknown) => e instanceof ApiError && (e.code === "network" || e.code === "timeout" || e.status === 0);
 export const serverErr = (e: unknown) => e instanceof ApiError && e.status >= 500;
 const MAX_5XX = 3;
+/** 못 보내 보관한 칸의 알림 글은 여기 하나(화면마다 다르게 적지 않는다). 보관했다가 저절로 다시 보내는 칸(send 가 "offline" → arm)에서만 부른다. again = [저장 안 됨]을 눌렀는데 또 못 보냄 */
+export const sayHeld = (again = false): void => toast(`${again ? "아직 " : ""}저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.`, "bad");
 
 export interface CellQueue<Q extends Held> {
   /** 보관 중인 칸 수(멈춘 칸 포함) */
@@ -48,6 +50,8 @@ export interface CellQueue<Q extends Held> {
 export function cellQueue<Q extends Held>(o: {
   what: string; put: (q: Q) => Promise<unknown>; dropped: (q: Q) => void; skipped?: (q: Q) => void;
   failed?: (q: Q, e: unknown) => Promise<void> | void; quiet?: (e: unknown) => boolean; busy?: () => boolean;
+  /** 화면 안의 안내 줄이 보관한 수를 늘 보이는 화면(일일보고) — 같은 말을 알림으로 겹치지 않는다 */
+  line?: boolean;
   /** 보관을 비운 뒤(남은 칸이 있었을 때) — 저장 상태 글자 지우기 등 */
   cleared?: () => void;
 }): CellQueue<Q> {
@@ -125,7 +129,7 @@ export function cellQueue<Q extends Held>(o: {
     for (const q of all) { if ((await queue(q, false)) === "offline") break; }
     // 멈춘 칸을 손으로 풀어 보냈는데 또 못 보냈으면(연결 끊김 등) 5초 다시 보내기를 다시 켠다.
     // 모든 칸이 멈춰 타이머가 꺼진 뒤라면 켜 주지 않으면 '연결되면 다시 보냅니다'라고 하고는 보내지 않는다(PR #80 고침 확인 검수 F-2)
-    if (after && [...m.values()].some((q) => !q.stuck)) { arm(after); toast("아직 저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad"); }
+    if (after && [...m.values()].some((q) => !q.stuck)) { arm(after); if (!o.line) sayHeld(true); }
   };
   return {
     get size() { return m.size; },

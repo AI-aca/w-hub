@@ -6,7 +6,7 @@
 //  ④ 충돌 창([내 값으로 바꾸기][그대로 두기]) · 담당 강사 403 not_mine 쉬운 안내(saveErr) — 화면마다 따로 만들지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
-import { cellQueue, type Held } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import { refused, saveState } from "../../shared/ui/save_state";
 import { ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
@@ -114,7 +114,7 @@ export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" 
     if (s === "ok") { UI.saved = `저장됨 ${now()}`; UI.failed = false; }
     else if (s === "fail") { if (asking.has(q)) UI.saved = ""; else UI.failed = true; }
     else if (s === "offline") {
-      toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad");
+      sayHeld();
       Q.arm(() => { status(); j.app.redraw(); });
     }
   } finally { UI.pend--; status(); j.app.redraw(); }
