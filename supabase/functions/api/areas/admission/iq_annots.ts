@@ -58,7 +58,7 @@ export default [
     name: "admIqAnnotSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
-      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       mustBeOpen(c, "선생님", "iq");
       const color = COLORS.includes(b.color as never) ? String(b.color) : fail("색을 고르세요.");
       if (b.memo != null && typeof b.memo !== "string") fail("메모의 모양이 맞지 않습니다.");
@@ -101,7 +101,7 @@ export default [
     name: "admIqAnnotDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
-      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       mustBeOpen(c, "선생님", "iq");
       const id = idIn(b.id), ver = verIn(b.ver);
       const [r] = await tx`delete from admission.interview_annotations where id = ${id} and track_id = ${c.track_id} and ver = ${ver} returning kind`;

@@ -1313,7 +1313,7 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "r-up-4": async (p) => {
-      await point(p, stuRow(p, NAMES[0]).getByRole("link", { name: ui("r-up-4", 0), exact: true })); // 목록의 결과표 링크(학부모용 · 교사용 둘 → [결과표 · 점수 근거] 하나, 공용 틀 2642ca4b)
+      await point(p, stuRow(p, NAMES[0]).getByRole("link", { name: ui("r-up-4", 0), exact: true })); // 목록의 결과표 링크(학부모용 · 선생님용 둘 → [결과표 · 점수 근거] 하나, 공용 틀 2642ca4b)
       await point(p, side(p, ui("r-up-4", 1)));
     },
   } },

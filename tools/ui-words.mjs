@@ -1,22 +1,18 @@
 // 같은 것을 가리키는 낱말을 하나로(낱말 통일 조사 2026-12-24, 25묶음). ui-check 의 word 규칙이 읽는다.
 //   ui-check.mjs 의 WORDS 는 코드 글자 전체를, 이 표는 화면에 보이는 글자 토막(tools/ui-text.mjs)만 본다 — 저장 값을 견주는 곳(=== "최종제출")·주석은 걸리지 않는다.
 //   지금 있는 것은 파일별 토막 수로 tools/ui-baseline.json 의 word 에 적혀 있다. 늘면 실패하고, 고치면 --write 로 줄인다(0 이 목표).
-// ②·③(교사용 · 생기부 분석만)은 지금 쓰는 파일을 keep 으로 그대로 두고, 다른 파일에 새로 쓰는 것만 막는다.
 // 칸: g 묶음 번호 · w 안 쓰는 말(이름) · bad 정규식 · good 쓸 말 · why 까닭
 //     label 이름(단추·제목·표 머리·칸 이름·짧은 글)에서만 본다 — 문장에서는 다른 뜻으로도 쓰는 말
 //     only 이 경로에서만 · skip 이런 글은 뺌(뜻이 다름) · keep 일부러 남긴 파일 → 까닭
-const ASK = "원장님께 여쭐 것(낱말 통일 결정 ②·③) — 정해질 때까지 그대로";
 const kept = (why, ...files) => Object.fromEntries(files.map((f) => [`web/src/${f}`, why]));
 
 export const SEEN_WORDS = [
   { g: 1, w: "작성 교사·교사 선택", bad: /작성 교사|교사 선택/, good: "작성 선생님 · 선생님 고르기", why: "우리 쪽 사람은 '강사'(칸 이름)·'선생님'(문장). '교사'는 학교 교사에게만" },
-  { g: 1, w: "교사용", bad: /교사용/, good: "정해진 이름(원장님 결정 전)", why: "진단 결과표의 '교사용'은 이름을 정하는 중 — 새 자리에 더 쓰지 않음",
-    keep: kept(ASK, ...["guide", "report", "stubig", "student", "view"].map((f) => `areas/admission/${f}.ts`), "shell/guide/content.ts", "shell/guide/content_adm.ts") },
+  { g: 1, w: "교사용", bad: /교사용/, good: "선생님용", why: "진단 결과표 종류 이름은 학부모용 · 선생님용 · 관리자용(원장님 결정 2026-12-25)" },
   { g: 1, w: "다른 선생님", bad: /다른 선생님/, good: "다른 분", why: "저장이 겹쳤을 때 안내는 '다른 분'(지금 105번)" },
   { g: 1, w: "다른 사람(저장 겹침)", bad: /다른 사람(?: 저장|이 먼저|\(학생)|^다른 사람$/, good: "다른 분", why: "저장이 겹쳤을 때 안내는 '다른 분'", only: /essaystate|stuessay|admission\/guide|log_text/ },
   { g: 2, w: "생활기록부", bad: /생활기록부/, good: "생기부", why: "메뉴 이름이 '생기부'(지금 236번)" },
-  { g: 3, w: "생기부 분석만", bad: /생기부 분석만/, good: "정해진 이름(원장님 결정 전)", why: "학생 구분 이름을 정하는 중 — 새 자리에 더 쓰지 않음",
-    keep: kept(ASK, ...["guide", "view", "work"].map((f) => `areas/admission/${f}.ts`), "areas/scores/input.ts", ...["bulkadd", "tab_admission", "tracks"].map((f) => `areas/students/${f}.ts`)) },
+  { g: 3, w: "생기부 분석만", bad: /생기부 분석만/, good: "생기부 진단만", why: "학생 구분 이름은 입시 관리 · 생기부 진단만(원장님 결정 2026-12-25)" },
   { g: 4, w: "생기부 진단 결과를 리포트·보고서로", bad: /생활기록부 진단 리포트|AI 종합 평가 리포트|분석 리포트가|결과표\(보고서\)/, good: "진단 결과표 · 종합 평가", why: "생기부 진단이 낸 종이는 '진단 결과표' 하나", only: /areas\/admission/ },
   { g: 5, w: "회차(모의고사)", bad: /회차/, good: "차수", why: "모의고사 화면은 '차수'(1차·2차). 실전특강 회차와 번호가 다름", only: /areas\/scores\/(?!naesin)/ },
   { g: 5, w: "홀로 쓴 회", bad: /(?:이|그|뺀|본|시험|한|첫|끝) 회(?![차색원복의고])|◇회 (?:해설|빼기|다시 넣기|석차|빼는)|◇회\(◇\)/, good: "회차", why: "실전특강에서 학기 안 차례는 '회차'(세는 말 '3회 연속'은 그대로)", label: true, only: /areas\/class|classmove/ },

@@ -220,7 +220,7 @@ Deno.test({ name: "진단(관리): 근거 뽑기 4번 → 6-2 채점과 같은 �
   const [d2] = await sql`select advice_json from admission.diagnoses where id = ${j2.result.diagnosis_id}`;
   eq([d2.advice_json.summary, d2.advice_json.finalChecks.length, d2.advice_json.penaltyWarnings, d2.advice_json.roadmap[0].what], ["가상 요약", 3, ["가상 주의"], "가상 할 일"]);
   eq(ok200(await W(T.vw, "admStudent", { student_id: S.A })).diagnoses.map((x: J) => x.has_advice), [true, false], "최신순");
-  // 결과 요약의 종합 의견은 교사용 규칙으로 거름('(+N점)' 지움, 52번 4-2 P-1): 열람·관리 모두. 목록·학생·작업 진행 응답에도 AI 문장이 없음
+  // 결과 요약의 종합 의견은 선생님용 규칙으로 거름('(+N점)' 지움, 52번 4-2 P-1): 열람·관리 모두. 목록·학생·작업 진행 응답에도 AI 문장이 없음
   const raw = "가상 요약 (최대 +3점) 하기 (연결 항목 4·5번)";
   await sql`update admission.diagnoses set advice_json = jsonb_set(advice_json, '{summary}', to_jsonb(${raw}::text)) where id = ${j2.result.diagnosis_id}`;
   for (const t of [T.vw, T.ad]) {
@@ -356,7 +356,7 @@ Deno.test({ name: "진단지 3종(6-4): 보기마다 서버가 고른 값만·�
   const tea = ok200(await W(T.vw, "admReport", { diagnosis_id: d.id, mode: "teacher" }));
   eq([par.report.items, par.report.advice.summary, par.report.advice.shortage, par.report.roadmap.tasks.every((t: J) => t.why === "")], [null, "가상 요약", [], true], "학부모용: 30항목 없음·'+N점'·'연결 항목' 지움·왜 없음");
   eq([tea.report.items.length, tea.report.items.some((i: J) => "current" in i || "max" in i), tea.report.advice.summary, tea.report.advice.shortage],
-    [30, false, "가상 요약 (연결 항목 4·5번)", []], "교사용: 30항목은 % 만(점수·배점 숫자 없음), '+N점'만 지움");
+    [30, false, "가상 요약 (연결 항목 4·5번)", []], "선생님용: 30항목은 % 만(점수·배점 숫자 없음), '+N점'만 지움");
   ok(!JSON.stringify(tea.report.items).includes('"current"'));
   eq([par.student.name, par.diagnosis.stage, par.diagnosis.has_file, par.diagnosis.has_advice, par.report.scores.areaMax], ["가상가", "B", true, true, [210, 75, 115]]);
   const adm = await W(T.vw, "admReport", { diagnosis_id: d.id, mode: "admin" });
