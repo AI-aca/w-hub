@@ -49,9 +49,11 @@ export function schoolChips<C>(schools: readonly School<C>[]): TemplateResult {
 /** 학교 상태(작성전·작성중·최종제출): 학교마다 따로. 학교가 없거나 옛 응답이면 fallback(등록 줄 상태) */
 export const statusOf = <C>(s: School<C> | undefined, fallback: string): string => s?.status ?? fallback;
 /** 상태 칩: 학교가 둘 이상이면 학교마다 이름과 함께('과학고 ○○ · 작성중' — 이때는 schoolChips 를 따로 두지 않음), 하나면 지금처럼 상태만 */
+/** 화면에 적는 상태 이름: 저장된 값 "최종제출"은 그대로 두고 보일 때만 띄어 쓴다 */
+export const statusKo = (st: string): string => (st === "최종제출" ? "최종 제출" : st);
 export function statusChips(schools: readonly { kind: School<unknown>["kind"]; name: string; status?: string }[], fallback: string, cls: Record<string, string>): TemplateResult {
-  if (schools.length < 2) { const st = statusOf(schools[0] as School<unknown> | undefined, fallback); return html`<span class=${cls[st] ?? "chip"}>${st}</span>`; }
-  return html`${schools.map((s) => { const st = s.status ?? fallback; return html`<span class=${cls[st] ?? "chip"}>${KIND_KO[s.kind]} ${s.name} · ${st}</span>`; })}`;
+  if (schools.length < 2) { const st = statusOf(schools[0] as School<unknown> | undefined, fallback); return html`<span class=${cls[st] ?? "chip"}>${statusKo(st)}</span>`; }
+  return html`${schools.map((s) => { const st = s.status ?? fallback; return html`<span class=${cls[st] ?? "chip"}>${KIND_KO[s.kind]} ${s.name} · ${statusKo(st)}</span>`; })}`;
 }
 /** 학교 고르기(둘 이상일 때만): 탭 모양. 누르면 그 학교 문항으로 옮긴다 */
 export function schoolTabs<C>(schools: readonly School<C>[], active: string, onPick: (name: string) => void): TemplateResult | typeof nothing {

@@ -1272,7 +1272,7 @@ export const TASKS: Task[] = [
   { id: "s-report", prep: async (p) => { sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area = 'admission'`); await go(p, `/#/${WS}/students/${S.hb}`, true); }, steps: {
     "s-rep-1": async (p) => {
       await click(p, stuTab(p, ui("s-rep-1", 0)));
-      const h = p.getByLabel("진단 이력");
+      const h = p.getByLabel("진단 기록");
       await expect(h).toBeVisible(LOAD);
       await click(p, h.getByRole("link", { name: ui("s-rep-1", 1), exact: true }).first());
       await expect(dlg(p).locator(".dg .dg-page").first()).toBeVisible(LOAD);

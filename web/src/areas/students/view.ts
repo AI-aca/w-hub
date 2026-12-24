@@ -137,13 +137,13 @@ function sideOne(app: App, sel: string, own: StuItem[], grp: string, empty: stri
   const near = f ? items.filter((r) => r.name.includes(f) || (r.note ?? "").includes(f)) : items;
   return html`
     <div class="s1"><a class="btn wide" href=${back.href}>${back.label}</a>
-      <input class="sel" type="search" data-find placeholder="명단에서 찾기" aria-label="명단에서 찾기" .value=${S.find} @input=${(e: Event) => { S.find = (e.target as HTMLInputElement).value; app.redraw(); }}></div>
+      <input class="sel" type="search" data-find placeholder="명단에서 검색" aria-label="명단에서 검색" .value=${S.find} @input=${(e: Event) => { S.find = (e.target as HTMLInputElement).value; app.redraw(); }}></div>
     ${metaBar}
     <nav class="s2" aria-label="학생 명단">
       ${cur ? html`<div class="grp">지금 학생 · 이 명단 밖</div>${row(cur)}` : nothing}
       <div class="grp">${grpLine}</div>
       ${near.slice(0, 400).map(row)}
-      ${near.length > 400 ? html`<div class="note side-empty">앞의 400명만 보입니다. 찾기로 좁혀 주세요.</div>` : nothing}
+      ${near.length > 400 ? html`<div class="note side-empty">앞의 400명만 보입니다. 검색으로 좁혀 주세요.</div>` : nothing}
       ${!near.length && (S.loaded || fromList) ? html`<div class="note side-empty">${f ? "찾는 학생이 없습니다." : empty}</div>` : nothing}
     </nav>`;
 }

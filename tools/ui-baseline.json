@@ -58,246 +58,25 @@
   }
  },
  "word": {
-  "web/src/areas/admission/assignments.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 2,
-   "더하기 → 추가": 1,
-   "지우다 → 삭제": 1,
-   "다른 선생님 → 다른 분": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 3,
-   "생성 → 만들기 · 만듦 · 아직 없음": 1,
-   "저장하기 → 저장": 2
-  },
-  "web/src/areas/admission/basis.ts": {
-   "생기부 진단 결과를 리포트·보고서로 → 진단 결과표 · 종합 평가": 3
-  },
-  "web/src/areas/admission/bigview.ts": {
-   "뒤 학생 → 다음 학생": 3
-  },
-  "web/src/areas/admission/bulk.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1,
-   "선택(고르는 동작) → 고른 · 고르기": 1,
-   "생성 → 만들기 · 만듦 · 아직 없음": 1
-  },
-  "web/src/areas/admission/common_iq.ts": {
-   "더하기 → 추가": 1,
-   "다른 선생님 → 다른 분": 1
-  },
-  "web/src/areas/admission/diaghidden.ts": {
-   "다른 선생님 → 다른 분": 2
-  },
-  "web/src/areas/admission/essayedit.ts": {
-   "저장하기 → 저장": 1,
-   "보기·PDF → 보기·인쇄": 1,
-   "수정 → 고치기": 1,
-   "과거 버전·직전 저장본 → 이전 버전": 4
-  },
   "web/src/areas/admission/essaylist.ts": {
-   "최종제출 → 최종 제출": 2,
-   "글자수 → 글자 수": 1,
-   "수정 → 고치기": 1
-  },
-  "web/src/areas/admission/essayside.ts": {
-   "초기화 → 비우기(칸) · 삭제(만든 것)": 2,
-   "수정 → 고치기": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/admission/essaystate.ts": {
-   "다른 사람(저장 겹침) → 다른 분": 2,
-   "과거 버전·직전 저장본 → 이전 버전": 1
-  },
-  "web/src/areas/admission/excases.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
-  },
-  "web/src/areas/admission/exedit.ts": {
-   "다른 선생님 → 다른 분": 1
-  },
-  "web/src/areas/admission/exemplars.ts": {
-   "추출(합격 사례) → 뽑기": 37,
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1,
-   "수정 → 고치기": 1,
-   "지우다 → 삭제": 2
-  },
-  "web/src/areas/admission/foreign_basis.ts": {
-   "이력 → 바뀐 내역 · ○○ 기록 · 이전 버전": 2,
-   "다른 선생님 → 다른 분": 1
-  },
-  "web/src/areas/admission/foreign_guide.ts": {
-   "반별(작업공간 B 입시) → 학급별": 1,
-   "편집 → 고치기": 1,
-   "글자수 → 글자 수": 1
-  },
-  "web/src/areas/admission/foreign_list.ts": {
-   "반별(작업공간 B 입시) → 학급별": 3,
-   "생성 → 만들기 · 만듦 · 아직 없음": 1
-  },
-  "web/src/areas/admission/foreign_pass.ts": {
-   "지우다 → 삭제": 2
-  },
-  "web/src/areas/admission/guide.ts": {
-   "찾기(칸·단추 이름) → 검색": 1,
-   "뒤 학생 → 다음 학생": 1,
-   "이력 → 바뀐 내역 · ○○ 기록 · 이전 버전": 5,
-   "생기부 진단 결과를 리포트·보고서로 → 진단 결과표 · 종합 평가": 1,
-   "지우다 → 삭제": 5,
-   "인쇄 단추 다른 이름 → PDF로 저장 · 인쇄·PDF · 반 전체 인쇄": 2,
-   "버튼 → 단추": 2,
-   "초기화 → 비우기(칸) · 삭제(만든 것)": 2,
-   "글자수 → 글자 수": 4,
-   "최종제출 → 최종 제출": 2,
-   "저장하기 → 저장": 1,
-   "수정 → 고치기": 1,
-   "과거 버전·직전 저장본 → 이전 버전": 2,
-   "다른 선생님 → 다른 분": 1,
-   "다른 사람(저장 겹침) → 다른 분": 1,
-   "보기·PDF → 보기·인쇄": 1,
-   "생성 → 만들기 · 만듦 · 아직 없음": 2,
-   "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 1,
-   "편집 → 고치기": 1
-  },
-  "web/src/areas/admission/iqannot.ts": {
-   "수정 → 고치기": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/admission/iqlist.ts": {
-   "지우다 → 삭제": 1,
-   "생성 → 만들기 · 만듦 · 아직 없음": 4
-  },
-  "web/src/areas/admission/iqstate.ts": {
-   "지우다 → 삭제": 1,
-   "생성 → 만들기 · 만듦 · 아직 없음": 1
-  },
-  "web/src/areas/admission/iqview.ts": {
-   "생성 → 만들기 · 만듦 · 아직 없음": 3
-  },
-  "web/src/areas/admission/mock_iv.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1,
-   "지우다 → 삭제": 1
-  },
-  "web/src/areas/admission/reclog.ts": {
-   "찾기(칸·단추 이름) → 검색": 1
-  },
-  "web/src/areas/admission/report.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1,
-   "생활기록부 → 생기부": 2,
-   "생기부 진단 결과를 리포트·보고서로 → 진단 결과표 · 종합 평가": 1,
-   "버튼 → 단추": 1
-  },
-  "web/src/areas/admission/scilist.ts": {
-   "다른 선생님 → 다른 분": 1
-  },
-  "web/src/areas/admission/sciset.ts": {
-   "글자수 → 글자 수": 10,
-   "다른 선생님 → 다른 분": 1
-  },
-  "web/src/areas/admission/settings.ts": {
-   "결과 엑셀 내보내기·엑셀로 내려받기 → 엑셀로 내보내기": 2,
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1,
-   "다른 선생님 → 다른 분": 1,
-   "이력 → 바뀐 내역 · ○○ 기록 · 이전 버전": 3,
-   "편집 → 고치기": 1
-  },
-  "web/src/areas/admission/student.ts": {
-   "이력 → 바뀐 내역 · ○○ 기록 · 이전 버전": 5,
-   "지우다 → 삭제": 2
-  },
-  "web/src/areas/admission/studentpage.ts": {
    "최종제출 → 최종 제출": 1
   },
-  "web/src/areas/admission/stuedit.ts": {
-   "저장하기 → 저장": 3,
-   "지원 학교 → 지원학교": 1,
-   "최종제출 → 최종 제출": 1,
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 4,
-   "버튼 → 단추": 1,
-   "수정 → 고치기": 1,
-   "과거 버전·직전 저장본 → 이전 버전": 4
-  },
-  "web/src/areas/admission/stuessay.ts": {
-   "글자수 → 글자 수": 1,
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 2,
-   "다른 사람(저장 겹침) → 다른 분": 3,
-   "과거 버전·직전 저장본 → 이전 버전": 1,
-   "수정 → 고치기": 2,
-   "변경 → 바꾸기 · 바뀐 …": 1,
-   "편집 → 고치기": 1
-  },
-  "web/src/areas/admission/stuiq.ts": {
-   "저장하기 → 저장": 3,
-   "변경 → 바꾸기 · 바뀐 …": 2,
-   "새로·최신 불러오기 → 다시 불러오기": 2
-  },
-  "web/src/areas/admission/stumore.ts": {
-   "지원 학교 → 지원학교": 2,
-   "저장하기 → 저장": 5,
-   "버튼 → 단추": 4,
-   "수정 → 고치기": 1,
-   "과거 버전·직전 저장본 → 이전 버전": 2
-  },
-  "web/src/areas/admission/upload.ts": {
-   "이력 → 바뀐 내역 · ○○ 기록 · 이전 버전": 2
-  },
-  "web/src/areas/admission/view.ts": {
-   "찾기(칸·단추 이름) → 검색": 2,
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
-  },
-  "web/src/areas/admission/work.ts": {
-   "지우다 → 삭제": 1
+  "web/src/areas/analysis/ai_text.ts": {
+   "고친 분 → 고친 사람 · 저장한 사람 · 올린 사람": 1
   },
   "web/src/areas/class/mockskip.ts": {
    "결시 → 미응시": 4
-  },
-  "web/src/areas/daily/help.ts": {
-   "지우다 → 삭제": 1
-  },
-  "web/src/areas/daily/log.ts": {
-   "지우다 → 삭제": 1
-  },
-  "web/src/areas/daily/settings.ts": {
-   "지우다 → 삭제": 2,
-   "더하기 → 추가": 1
-  },
-  "web/src/areas/daily/view.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
   },
   "web/src/areas/scores/guide_text.ts": {
    "지우다 → 삭제": 2,
    "회차(모의고사) → 차수": 1,
    "미리보기 → 미리 보기": 1
   },
-  "web/src/areas/students/detail.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
-  },
-  "web/src/areas/students/foreign_reg.ts": {
-   "지우다 → 삭제": 1
-  },
-  "web/src/areas/students/info.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 2
-  },
-  "web/src/areas/students/regpick.ts": {
-   "찾기(칸·단추 이름) → 검색": 1
-  },
-  "web/src/areas/students/tab_class.ts": {
-   "순위·등수 → 석차": 1,
-   "없어진 실전특강 화면 이름 → 평가 › 반 명단 · 평가 › 관리 대상 · 모의고사 › 성적표": 1
-  },
-  "web/src/areas/students/tracks.ts": {
-   "지우다 → 삭제": 4
-  },
-  "web/src/areas/students/view.ts": {
-   "찾기(칸·단추 이름) → 검색": 3
-  },
   "web/src/shell/classmove.ts": {
    "결시 → 미응시": 1
   },
   "web/src/shell/guide/content.ts": {
-   "더하기 → 추가": 2,
-   "이력 → 바뀐 내역 · ○○ 기록 · 이전 버전": 1
-  },
-  "web/src/shell/guide/content_adm.ts": {
-   "뽑다(인쇄) → 인쇄": 3,
-   "글자수 → 글자 수": 1,
-   "저장하기 → 저장": 1,
-   "최종제출 → 최종 제출": 1
+   "더하기 → 추가": 1
   }
  },
  "live": {

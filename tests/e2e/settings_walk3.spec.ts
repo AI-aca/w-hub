@@ -219,11 +219,11 @@ for (const [ws, wsName] of [["weiz", "A"], ["yonsei", "B"]] as const) {
             await shot(page, `06b_${title}_${wsName}_글자수음수`);
           }
           // 글자수를 줄여 저장 → 이미 쓴 자소서가 있으면 넘는 수와 함께 묻는다(12-23). 사진 뒤 [취소]
-          const l1 = d.getByLabel("1번 글자수", { exact: true });
+          const l1 = d.getByLabel("1번 글자 수", { exact: true });
           if (await l1.isVisible().catch(() => false)) {
             await d.getByLabel("적용 학년도", { exact: true }).fill("").catch(() => {});
             await l1.fill("30"); await clear(page); await sv.click();
-            const q = page.getByRole("dialog", { name: "글자수 바꾸기" });
+            const q = page.getByRole("dialog", { name: "글자 수 바꾸기" });
             if (await q.isVisible({ timeout: 6000 }).catch(() => false)) {
               note(`${title} ${wsName} 글자수 30 저장`, "1번 글자수 30", `확인 창: ${(await q.innerText()).replace(/\s+/g, " ").slice(0, 240)}`);
               await page.waitForTimeout(500); await shot(page, `06c_${title}_${wsName}_글자수_확인창`);
