@@ -42,6 +42,8 @@ export const M = {
   view: "math" as Subj | "all", mode: "stu" as "stu" | "class" | "center",
   /** 종합성적의 보기(주소 w=sum · b=견줄 시험 id): 이 시험 | 시험 둘 합계(pair.ts) */
   pair: false, pairId: 0,
+  /** 종합성적에서 고른 반(주소 k, 지금 수강 중인 반 — class_pick.ts). 빈 값 = 전체 */
+  cls: "",
   /** 바뀐 줄만 받기의 기준 시각(서버가 준 at) */
   at: "",
   stop: null as null | (() => void),
@@ -55,18 +57,18 @@ export const busy = (): boolean => G.inflight > 0;
 token.onChange(() => { M.stop?.(); M.stop = null; M.watchId = 0; });
 export function reset(ws: string): void {
   M.stop?.();
-  Object.assign(M, { ws, list: null, err: "", year: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, viewers: [], fresh: "", center: "", grade: "", showPast: false, stu: "", open: false, view: lastView(), mode: "stu", pair: false, pairId: 0, at: "", stop: null, watchId: 0 });
+  Object.assign(M, { ws, list: null, err: "", year: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, viewers: [], fresh: "", center: "", grade: "", showPast: false, stu: "", open: false, view: lastView(), mode: "stu", pair: false, pairId: 0, cls: "", at: "", stop: null, watchId: 0 });
   G = syncGuard();
 }
 
 /** 주소 조건 ↔ 상태(기본값은 주소에 적지 않음) */
-export const qOf = (): Record<string, string | number> => ({ c: M.center, g: M.grade, p: M.showPast ? 1 : 0, s: M.stu, o: M.open ? 1 : 0, v: M.view === "math" ? "" : M.view, m: M.mode === "stu" ? "" : M.mode, w: M.pair ? "sum" : "", b: M.pair && M.pairId ? M.pairId : "" });
+export const qOf = (): Record<string, string | number> => ({ c: M.center, g: M.grade, p: M.showPast ? 1 : 0, s: M.stu, o: M.open ? 1 : 0, v: M.view === "math" ? "" : M.view, m: M.mode === "stu" ? "" : M.mode, w: M.pair ? "sum" : "", b: M.pair && M.pairId ? M.pairId : "", k: M.cls });
 export function applyQ(q: Record<string, string>): void {
   M.center = q.c ?? ""; M.grade = GRADES.includes(q.g ?? "") || q.g === "none" ? q.g : ""; M.showPast = q.p === "1"; M.stu = q.s ?? ""; M.open = q.o === "1";
   M.view = q.v === "sci" || q.v === "all" || q.v === "math" ? q.v : lastView();
   if (q.v) rememberView(M.view);
   M.mode = q.m === "class" || q.m === "center" ? q.m : "stu";
-  M.pair = q.w === "sum"; M.pairId = Number(q.b) || 0;
+  M.pair = q.w === "sum"; M.pairId = Number(q.b) || 0; M.cls = q.k ?? "";
 }
 /** 성적 입력 보기 갈래는 이 브라우저에 기억(주소에 없을 때 쓰는 값) */
 const VKEY = "whub.mock.view";
