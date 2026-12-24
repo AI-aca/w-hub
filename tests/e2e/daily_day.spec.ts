@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { conflictLook } from "./conflict_kit";
 import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
@@ -524,7 +525,7 @@ test("두 사람이 같은 줄을 동시에 고침: 덮어쓰지 않고 충돌 �
   expect((await dbRows(DAY))[0].memo).toBe("가상 다른 분 둘째");
 });
 
-test("두 줄이 함께 충돌해 창이 겹침: 위 창을 ✕ 로 닫으면 그 줄은 바로 풀리고, 모두 닫은 뒤 고친 값이 저장됨", async ({ page, request }) => {
+test("두 줄이 함께 충돌: 창은 차례로 하나씩 · ✕ 로 닫으면 그 줄은 바로 풀리고 다음 창이 뜸 · 모두 닫은 뒤 고친 값이 저장됨", async ({ page, request }) => {
   test.setTimeout(60_000);
   const D3 = "2026-03-04";
   await call(request, "dailyEntryPaste", { day: D3, rows: [1, 2].map((i) => ({ type: "new", course: "regular", student_name: `가상겹침${i}`, school_name: "가상중", grade: 5, class_name: "", amount: 300000, memo: "" })) }, S.ad);
@@ -536,14 +537,17 @@ test("두 줄이 함께 충돌해 창이 겹침: 위 창을 ✕ 로 닫으면 �
   await page.route(API, async (r) => { if (r.request().postDataJSON()?.action === "dailyEntrySave") { sent++; await gate; } return r.continue(); });
   for (const n of [1, 2]) { await cell(page, n, "기록").fill(`가상 내 기록 ${n}`); await cell(page, n, "기록").press("Tab"); }
   await expect.poll(() => sent).toBe(2);
-  go(); // 두 답이 함께 와서 창 둘이 겹친다
+  go(); // 두 답이 함께 온다
+  let first = 0;
   const c = page.locator("dialog[open]").filter({ has: page.getByTestId("daily-conflict") });
-  await expect(c).toHaveCount(2);
-  const top = (await c.last().textContent())!.includes("가상겹침1") ? 1 : 2;
-  await c.last().getByRole("button", { name: "닫기", exact: true }).click();
-  await expect(c).toHaveCount(1);
-  await expect(cell(page, top, "기록"), "아래 창이 열려 있어도 닫은 줄은 풀림").toHaveValue("가상 다른 분");
-  await c.getByRole("button", { name: "닫기", exact: true }).click();
+  for (const left of [2, 1]) {
+    await expect(c, "한 번에 창 하나").toHaveCount(1);
+    await expect(c).toContainText(left === 2 ? /가상겹침[12]/ : first === 1 ? "가상겹침2" : "가상겹침1");
+    if (left === 2) first = (await c.textContent())!.includes("가상겹침1") ? 1 : 2;
+    await conflictLook(page, c);
+    await c.getByRole("button", { name: "닫기", exact: true }).click();
+    if (left === 2) await expect(cell(page, first, "기록"), "다음 창이 열려 있어도 닫은 줄은 풀림").toHaveValue("가상 다른 분");
+  }
   await expect(c).toHaveCount(0);
   for (const n of [1, 2]) await expect(cell(page, n, "기록")).toHaveValue("가상 다른 분");
   for (const n of [1, 2]) { await cell(page, n, "기록").fill(`가상 다시 ${n}`); await cell(page, n, "기록").press("Tab"); }

@@ -69,6 +69,7 @@ function val(v: unknown, k: string, c: Ctx): TemplateResult | string {
   if (typeof v === "string") {
     if (UUID.test(v)) return html`<span title=${v} style="text-decoration:underline dotted">내부 번호</span>`;
     if (k === "memberships") return membership(v, c);
+    if (v === "생기부 분석만") return "생기부 진단만"; // 학생 구분의 옛 이름(기록에는 이 값으로 남는다)
     return VAL[v] ?? v;
   }
   if (typeof v === "number") {

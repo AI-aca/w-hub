@@ -5,7 +5,7 @@ import { accessOf, type App } from "./app";
 export interface StudentRegOpt {
   /** 입시 등록까지 함께 켜 둠(입시가 있는 작업공간 A·B, 학생 관리 권한일 때) */
   sci?: boolean;
-  /** 미리 고를 입시 구분(입시 관리 / 생기부 분석만) */
+  /** 미리 고를 입시 구분(입시 관리 / 생기부 진단만) */
   work?: "manage" | "record";
   /** 미리 고를 입시 학년도('' = 내년) */
   year?: string;

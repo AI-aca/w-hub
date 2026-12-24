@@ -60,9 +60,10 @@ body.yonsei{ --accent:#2f5aa0; --th-point:var(--accent); --accent-soft:#e8eef8; 
   --point:var(--accent); --point-soft:var(--accent-soft); --edit-line:var(--gold);
   --pri-bg:#2f5aa0; --pri-bg2:#284d8a; --pri-fg:#fff; }
 *{box-sizing:border-box}
-/* 움직임 줄이기(prefers-reduced-motion): 시간으로 도는 움직임·옮겨 감을 모두 끈다(한곳). 위쪽 메뉴 끝 흐림은 시간이 아니라 밀기 위치로 도는 표시라 뺀다 */
+/* 움직임 줄이기(prefers-reduced-motion): 시간으로 도는 움직임·옮겨 감을 모두 끈다(한곳). 위쪽 메뉴 끝 흐림은 시간이 아니라 밀기 위치로 도는 표시라 뺀다.
+   옮겨 감은 시간을 1ms 로 줄이지 말고 아예 없앤다(none): 시간만 주면 옮겨 감이 없던 요소까지 모든 값이 1ms 동안 옮겨 가서, 칸 여백을 고친 바로 뒤에 재면 고치기 전 값이 나온다 — 표 폭 맞춤이 매 프레임 두 값을 오가며 떨렸다(관리 학교 표 1280, 총괄 12-25) */
 @media (prefers-reduced-motion:reduce){
-  *:not(.top .mlist),*::before,*::after{animation-duration:1ms !important;animation-iteration-count:1 !important;animation-delay:0ms !important;transition-duration:1ms !important;transition-delay:0ms !important;scroll-behavior:auto !important}
+  *:not(.top .mlist),*::before,*::after{animation-duration:1ms !important;animation-iteration-count:1 !important;animation-delay:0ms !important;transition:none !important;scroll-behavior:auto !important}
 }
 html,body{margin:0;height:100%}
 body{font-family:"Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;font-size:var(--fs-m);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
@@ -380,6 +381,7 @@ table.g td.c{text-align:center}
 table.g td.inp{padding:0;width:52px}
 table.g td.inp input{width:100%;height:calc(var(--row) - 1px);border:0;text-align:center;background:transparent;outline:0;font-variant-numeric:tabular-nums}
 table.g td.inp input:focus{background:var(--edit-bg);box-shadow:inset 0 -3px 0 var(--brand),inset 0 0 0 2px var(--edit-line)} /* 고치는 칸: 금색 테두리 + 아래 남색 3px(색 없이도 보이게 — #154 검수 L-1) */
+table.g td.inp input:not(:focus){text-overflow:ellipsis} /* 칸보다 긴 글: 글자 가운데서 끊지 않고 … 로(일일보고 설정 까닭 — 눌러 고칠 때는 그대로 굴러감) */
 table.g td.inp.over{background:var(--bad-soft)} table.g td.inp.over input{color:var(--bad);font-weight:700}
 table.g td.inp.saving{background:var(--edit-bg)}
 table.g td.sum{font-weight:700;text-align:right;background:var(--tr-sum)}

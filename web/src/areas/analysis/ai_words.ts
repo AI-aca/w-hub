@@ -17,6 +17,27 @@ export function pageName(key: string): string {
   const m = key.match(/^f(\d+)p(\d+)$/);
   return m ? `${m[1]}번 파일 ${m[2]}쪽` : key;
 }
+/** 쪽 열쇠 여럿 → 한 줄 '1, 2, 5~9쪽'(셋 넘게 이어지면 물결로 묶음). 목록에 없는 쪽은 'n번 파일 m쪽' 그대로 뒤에 붙인다 */
+export function pageList(keys: string[]): string {
+  const names = keys.map(pageName), n = names.map((s) => Number(s.match(/^(\d+)쪽$/)?.[1] ?? 0)).filter(Boolean).sort((a, b) => a - b);
+  const runs: string[] = [];
+  for (let i = 0; i < n.length;) {
+    let j = i;
+    while (n[j + 1] === n[j] + 1) j++;
+    if (j - i >= 2) runs.push(`${n[i]}~${n[j]}`); else for (let k = i; k <= j; k++) runs.push(String(n[k]));
+    i = j + 1;
+  }
+  return [...(runs.length ? [`${runs.join(", ")}쪽`] : []), ...names.filter((s) => !/^\d+쪽$/.test(s))].join(", ");
+}
+/** AI 가 방향을 정하지 못한 쪽 안내 한 줄(없으면 빈 글). AI 가 남긴 까닭은 같은 것끼리 묶어 괄호에 */
+export function orientLine(): string {
+  const list = AIS.got?.checks?.orient ?? [];
+  if (!list.length) return "";
+  const why = new Map<string, string[]>();
+  for (const o of list) if (o.note) why.set(o.note, [...(why.get(o.note) ?? []), o.page]);
+  const notes = [...why].map(([t, p]) => `${pageList(p)} ${t}`).join(" · ");
+  return `AI 가 방향을 못 정한 쪽: ${pageList(list.map((o) => o.page))}${notes ? `(${notes})` : ""}. [쪽 그림 보기]로 확인해 주세요.`;
+}
 const pageKeys = (s: string) => s.replace(/\bf\d+p\d+\b/g, (k) => pageName(k));
 
 /** [바꿀 꼴, 바꾼 글] — 위에서부터 처음 맞는 것 하나 */
@@ -50,5 +71,7 @@ export const numHead = (n: string | undefined) => !n ? "" : /번째 결과$/.tes
 export function plainTodo(s: string): string {
   const an = s.match(/^AI 분석 응답 점검 (\d+)건\(키·자료형·허용값 — 위 '분석 응답 점검'\)$/);
   if (an) return `AI 분석 결과 점검 ${an[1]}건(위 빨간 줄 'AI 분석 결과 점검')`;
+  const or = s.match(/^방향을 정하지 못한 쪽: (f\d+p\d+(?:, f\d+p\d+)*)$/);
+  if (or) return `방향을 못 정한 쪽: ${pageList(or[1].split(", "))}`;
   return pageKeys(s);
 }

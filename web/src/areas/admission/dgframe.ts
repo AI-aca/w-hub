@@ -1,4 +1,4 @@
-// 진단 결과표 네 탭(학부모용 · 교사용 · 관리자용 · 점수 근거)이 같이 쓰는 틀 조각: 제목 줄(제목 + 센터 출력물 로고) · 이름 상자(이름 + 작은 알약들).
+// 진단 결과표 네 탭(학부모용 · 선생님용 · 관리자용 · 점수 근거)이 같이 쓰는 틀 조각: 제목 줄(제목 + 센터 출력물 로고) · 이름 상자(이름 + 작은 알약들).
 //   색은 report.css 의 .dg-* (사이트 남색 — 총괄 msg_a65f99fe2c49). 결과표(report.ts)와 점수 근거(basis.ts)가 같은 조각을 써 탭을 바꿔도 머리 꼴이 같다.
 import { html, type TemplateResult } from "lit-html";
 import { paperLogo } from "../../shared/core/brand";

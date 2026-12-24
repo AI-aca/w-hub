@@ -264,9 +264,18 @@ test("⑥ 문항 삭제 → 되살리기로 같은 자리 · 복사 창(구분 B
   // 학생 기록 비우기: 이름을 다시 적어야 단추가 켜짐
   await page.goto(url("papers"));
   await page.getByTestId("diag-papers").getByRole("button", { name: "가상 되살림 시험지 설정", exact: true }).click();
+  // 쓰지 않은 코드가 남은 때의 경고 상자도 같이 본다(셈만 2개로 바꿔 받음): 윗글을 덮지 않아야 한다
+  await page.route((u) => u.href === API, async (r) => {
+    const b = JSON.parse(r.request().postData() ?? "{}");
+    if (b.action !== "bankRecordsClear" || !b.dry) return r.fallback();
+    const res = await r.fetch();
+    await r.fulfill({ response: res, json: { ...await res.json(), live: 2 } });
+  });
   await page.getByRole("dialog", { name: "시험지 고치기" }).getByTestId("diag-records-open").click();
   const rd = page.getByRole("dialog", { name: "학생 기록 비우기" });
   await expect(rd.getByTestId("diag-records-clear")).toContainText("1건");
+  const [lead, warn] = [(await rd.locator(".diag-lead").boundingBox())!, (await rd.locator(".diag-err").boundingBox())!];
+  expect(warn.y, "경고 상자가 윗글 아래에서 시작").toBeGreaterThanOrEqual(lead.y + lead.height);
   await expect(rd.getByTestId("diag-records-go")).toBeDisabled();
   await rd.getByTestId("diag-records-name").fill("가상 되살림 시험지");
   await shot(page, "records_1440");

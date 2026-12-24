@@ -110,8 +110,8 @@ async function saveSciTrack({ tx, ws, access, me }: Ctx, studentId: string, body
   if (!Number.isInteger(year) || year < 2000 || year > 2100) fail("입시 학년도를 확인하세요(예: 2028).");
   const status = body.status === "done" ? "done" : "active";
   if (status === "active" && (await tx`select status from people.students where id = ${s.id} for share`)[0]?.status !== "active") fail("보관한 학생입니다. 보관을 풀면 입시에 등록할 수 있습니다.", 409, "archived"); // 새 등록·다시 관리만 막음(입시 목록은 보관 아닌 학생만 — #220 검수 5), 끝냄은 받음. 여러 명 등록의 existing_id 줄도 여기를 탐. 줄을 잠그고 지금 상태로 봄(보관과 차례 — lib/student_live.ts)
-  // 새로 등록할 때의 구분(작업공간 A · 검수 낮음 3 — 한 명·여러 명 등록이 같은 선택): 입시 관리(기본) / 생기부 분석만(입시 칸을 꺼진 채로 만듦)
-  const admWork = body.adm_work === undefined || body.adm_work === "manage" ? "manage" : body.adm_work === "record" ? "record" : fail("입시 구분은 입시 관리·생기부 분석만 중에서 고르세요.");
+  // 새로 등록할 때의 구분(작업공간 A · 검수 낮음 3 — 한 명·여러 명 등록이 같은 선택): 입시 관리(기본) / 생기부 진단만(입시 칸을 꺼진 채로 만듦)
+  const admWork = body.adm_work === undefined || body.adm_work === "manage" ? "manage" : body.adm_work === "record" ? "record" : fail("입시 구분은 입시 관리·생기부 진단만 중에서 고르세요.");
   // 학생 화면에서 '학년도'는 입시 학년도에만 쓴다(검수 M-2) — 변경 기록에도 '입시 N학년도'로 남긴다
   const lab = (st?: string) => (st ? `입시 ${year}학년도 ${st === "active" ? "관리 중" : "끝냄"}` : "(없음)");
   const [cur] = await tx`select id, status, ver from people.student_tracks where student_id = ${s.id} and track = ${track} and school_year = ${year} for update`;
@@ -183,7 +183,7 @@ export default [
       const counts = countTracks(rows.filter((r) => r.status === "active").map((r) => String(r.id)), map);
       // track 을 주면 그 구분만(none = 지금 구분 없음). 안 주면 전부(화면이 고른 구분으로 거른다)
       const f = String(body.track ?? "");
-      // 옛 값 'sci'(0025 전 화면·주소) = 입시 관리 ∪ 생기부 분석만(영재학교·과학고 등록 모두 — 검수 낮음 1)
+      // 옛 값 'sci'(0025 전 화면·주소) = 입시 관리 ∪ 생기부 진단만(영재학교·과학고 등록 모두 — 검수 낮음 1)
       const out = isTrack(f) ? all2.filter((r) => r.tracks.includes(f))
         : f === "sci" ? all2.filter((r) => r.tracks.includes("manage") || r.tracks.includes("record")) : f === "none" ? all2.filter((r) => !r.tracks.length) : all2;
       return { ok: true, rows: out, counts };
@@ -273,8 +273,8 @@ export default [
       if (!rows.length) fail("등록할 줄이 없습니다. 이름을 한 명 이상 입력하세요.");
       if (rows.length > BULK_MAX) fail(`한 번에 ${BULK_MAX}명까지 등록할 수 있습니다. 나눠서 등록하세요.`);
       const sci = body.sci === true;
-      // 영재학교·과학고 등록의 구분(0025 · 항목 116): manage = 입시 관리(기본) / record = 생기부 분석만. 입시 화면에서 넣을 때 그 화면이 미리 고른다
-      const admWork = body.adm_work === undefined || body.adm_work === "manage" ? "manage" : body.adm_work === "record" ? "record" : fail("입시 구분은 입시 관리·생기부 분석만 중에서 고르세요.");
+      // 영재학교·과학고 등록의 구분(0025 · 항목 116): manage = 입시 관리(기본) / record = 생기부 진단만. 입시 화면에서 넣을 때 그 화면이 미리 고른다
+      const admWork = body.adm_work === undefined || body.adm_work === "manage" ? "manage" : body.adm_work === "record" ? "record" : fail("입시 구분은 입시 관리·생기부 진단만 중에서 고르세요.");
       if (sci) {
         if (!usesAdmTrack(ws)) fail("이 작업공간에는 학생 구분이 없습니다.");
         // 한 명 화면의 입시 등록(studentTrackSave)과 같은 권한

@@ -125,7 +125,7 @@ export async function admInfoForNew(tx: Tx, ws: string, adm: AreaAccess, student
   const t = await trackOf(tx, ws, adm, r?.id);
   const plan = await admInfoPlan(tx, ws, t, info);
   if (!plan.changed.length) return;
-  const [p] = await tx`select ver from admission.profiles where track_id = ${t.id}`; // 같은 줄에서 방금 만든 칸(생기부 분석만)이면 그 번호
+  const [p] = await tx`select ver from admission.profiles where track_id = ${t.id}`; // 같은 줄에서 방금 만든 칸(생기부 진단만)이면 그 번호
   await plan.save(p?.ver ?? 0, by);
   await log(tx, by, "입시 정보 고치기", { track_id: t.id, changes: plan.changed, via: "학생 등록" }, ws, AREA);
 }

@@ -9,7 +9,8 @@ import { api, ApiError } from "../../shared/core/api";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import { refused, saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
+import { ask, errMsg, hm, toast } from "../../shared/ui/ui";
+import { askConflict } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { saving, track } from "./busy";
@@ -25,21 +26,9 @@ export function saveErr(e: unknown): string {
 
 /** 충돌 창: 내가 고치는 사이 다른 분이 같은 칸을 먼저 바꿈 → 덮지 않고 두 값을 보여 고르게 한다.
  *  true = 내 값으로 바꾸기, false = 그대로 두기(✕·Esc 로 닫아도 그대로 두기 — 덮지 않는 쪽). 여러 칸이 겹치면 차례로 하나씩 묻는다. */
-let chain: Promise<unknown> = Promise.resolve();
-export function conflictAsk(what: string, theirs: string, mine: string): Promise<boolean> {
-  const p = chain.catch(() => {}).then(() => new Promise<boolean>((ok) => {
-    let done = false;
-    const fin = (v: boolean, close: () => void) => { if (!done) { done = true; close(); ok(v); } };
-    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="class-conflict">
-      <p style="margin:0 0 8px"><b>${what}</b> 칸을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
-      <p style="margin:0">다른 분이 넣은 값: <b>${theirs || "빈칸"}</b><br>내가 넣은 값: <b>${mine || "빈칸"}</b></p></div>
-      <div class="df"><button class="btn" @click=${() => fin(false, close)}>그대로 두기</button>
-        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`, { leave: null });
-    document.querySelector("[data-testid=class-conflict]")?.closest("dialog")?.addEventListener("close", () => { if (!done) { done = true; ok(false); } });
-  }));
-  chain = p;
-  return p;
-}
+export const conflictAsk = (what: string, theirs: string, mine: string): Promise<boolean> =>
+  askConflict(html`<p style="margin:0 0 8px"><b>${what}</b> 칸을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
+    <p style="margin:0">다른 분이 넣은 값: <b>${theirs || "빈칸"}</b><br>내가 넣은 값: <b>${mine || "빈칸"}</b></p>`, { testid: "class-conflict" });
 
 // ---- ② 칸 저장 줄 · ③ 한 번 저장 · 저장 표시 ----
 /** 칸 하나. key = 화면:대상:칸(같은 칸은 차례로), label = 충돌 창·알림에 쓸 이름(예: '김하나 대수'), raw = 보낼 값 글, before = from */

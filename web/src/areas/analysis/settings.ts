@@ -9,7 +9,8 @@ import { card } from "../../shared/ui/card";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
-import { ask, errMsg, nw, openChoice, toast } from "../../shared/ui/ui";
+import { ask, errMsg, nw, toast } from "../../shared/ui/ui";
+import { askConflict } from "../../shared/ui/conflict";
 import { failHere } from "../../shared/ui/net";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
@@ -122,12 +123,8 @@ async function saveCodes(app: App, raw: string, fromList: string[], force = fals
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
       SG.cText = null;
-      openChoice("다른 분이 먼저 바꿨습니다", (close) => html`
-        <div class="db">다른 분이 이 선택 목록을 먼저 바꿨습니다. 지금 저장된 목록을 그대로 두거나, 내가 적은 목록으로 바꿀 수 있습니다.</div>
-        <div class="df">
-          <button class="btn" @click=${() => { close(); SG.st = ""; app.redraw(); }}>그대로 두기</button>
-          <button class="btn pri" @click=${() => { close(); void saveCodes(app, raw, r.names ?? [], true); }}>내 목록으로 바꾸기</button>
-        </div>`, { leave: null });
+      void askConflict("다른 분이 이 선택 목록을 먼저 바꿨습니다. 지금 저장된 목록을 그대로 두거나, 내가 적은 목록으로 바꿀 수 있습니다.", { mine: "내 목록으로 바꾸기" })
+        .then((mine) => { if (mine) void saveCodes(app, raw, r.names ?? [], true); else { SG.st = ""; app.redraw(); } });
       return;
     }
     SG.cText = null;
@@ -146,12 +143,8 @@ async function saveCenterName(app: App, raw: string, fromVal: string, force = fa
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
       SG.center = null;
-      openChoice("다른 분이 먼저 바꿨습니다", (close) => html`
-        <div class="db">다른 분이 학원 표시 이름을 "${r.display_name || "빈칸"}"(으)로 먼저 바꿨습니다.</div>
-        <div class="df">
-          <button class="btn" @click=${() => { close(); SG.st = ""; app.redraw(); }}>그대로 두기</button>
-          <button class="btn pri" @click=${() => { close(); void saveCenterName(app, v, r.display_name, true); }}>내 이름으로 바꾸기</button>
-        </div>`, { leave: null });
+      void askConflict(`다른 분이 학원 표시 이름을 "${r.display_name || "빈칸"}"(으)로 먼저 바꿨습니다.`, { mine: "내 이름으로 바꾸기" })
+        .then((mine) => { if (mine) void saveCenterName(app, v, r.display_name, true); else { SG.st = ""; app.redraw(); } });
       return;
     }
     SG.center = null;
