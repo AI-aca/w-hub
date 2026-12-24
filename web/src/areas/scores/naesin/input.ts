@@ -213,7 +213,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const note = ed
     ? html`<span data-testid="naesin-fresh">${rowsAll.length < 5 ? "학생은 머리의 [+ 줄 추가]로 넣습니다 · " : ""}Enter·화살표로 이동 · 엑셀 붙여넣기${N.fresh ? ` · ${N.fresh}` : ""}</span>`
     : "";
-  return html`<div class="content">
+  return html`<div class="content" data-rows>
     ${rowsAll.length || examId() ? scoreSummary(st) : nothing}
     ${blocks.map((b, k) => { // 줄 넣기는 머리의 주된 단추 [+ 줄 추가] 하나(addLinesBtn) · 안내 한 줄은 마지막 덩이 아래에만
       const last = k === blocks.length - 1;

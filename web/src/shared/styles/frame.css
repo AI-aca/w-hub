@@ -148,7 +148,7 @@ main.main>:is(.head,.content){max-width:calc(1680px + 2 * var(--sp-6));box-sizin
 }
 @media (max-width:767px){.content{padding:var(--sp-3) var(--sp-4) var(--sp-6)}}
 /* 알림(오른쪽 아래 · 좁은 화면 아래 가운데)이 떠 있으면 그 높이만큼 본문 아래 여백(--toast-room, shared/ui/ui.ts restack) — 맨 아래 [다시 시도] 등을 굴려서 알림 위로 올려 누를 수 있게(총괄 msg_fba9a594d95d) */
-main.main>.content{padding-bottom:calc(var(--sp-7) + var(--toast-room,0px))}
+main.main>.content{padding-bottom:calc(var(--sp-7) + var(--toast-room,0px) + var(--row-pad,0px))} /* --row-pad: 끝까지 내린 자리를 줄 경계에(shared/ui/row_stop.ts) */
 @media (max-width:767px){main.main>.content{padding-bottom:calc(var(--sp-6) + var(--toast-room,0px))}}
 /* 붙는 자리 한 곳(총괄 판정 msg_61bd3f17c784 2): 본문이 굴러가는 상자(main 바로 아래 .content)의 위 안쪽 여백이 있으면 굴릴 때 표 머리(sticky top:0)가 그 여백만큼 내려 붙어
    거름 줄과 표 머리 사이로 표 줄이 보인다. 위 여백을 상자 맨 앞 빈 줄(::before)로 옮겨 굴림 상자의 위 끝 = 붙는 자리. 좁은 화면은 쪽 전체가 굴러가 해당 없음 */
@@ -218,7 +218,7 @@ table.t :is(th,td).act{text-align:center}
 /* 머리 줄 · 첫 칸 바탕(원장님 12-24 '표가 진짜 배경이 다 똑같애서 정말 구분이 잘 안되요'): 화면의 모든 표가 이 묶음 하나로 칠한다. 화면별 css 에서 머리 색을 따로 주지 않는다.
    - 머리 줄: 목록 표(table.t) · 입력 표(table.g) · 손으로 짠 표(문항 리포트 .rs-q · 관리 .mq-cmp)
    - 첫 칸: 이름 · 번호 · 석차 · 날짜 · 고르기 칸을 가리지 않고 모든 표의 첫 칸과 줄 머리(tbody th). 바로 쓰는 입력 칸(.inp)과 여러 칸을 묶은 줄(colspan)은 빼고
-   - 종이(.paper · .rp-page · .rp-t)는 그대로(paper.css). :where 로 감싸 고른 줄 · 경고 줄 · 마우스 올림 바탕이 첫 칸에서도 앞선다 */
+   - 종이(.paper · .rp-page · .rp-t)는 그대로(paper.css). :where 로 감싸 고른 줄 · 경고 줄 바탕이 첫 칸에서도 앞선다. 마우스를 올린 줄은 첫 칸 바탕을 남긴다(app.css 의 :hover 규칙이 첫 칸을 뺌) */
 table:is(.t,.g,.rs-q,.mq-cmp):where(:not(.rp-t):not(.paper table):not(.rp-page table)) thead :is(th,.fx),table.g thead tr.av th{background:var(--th-fill);color:var(--ink2);font-weight:700;border-bottom-color:var(--th-edge)}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{background:linear-gradient(var(--th-fill),var(--th-fill)) 0 0 no-repeat;background-size:round(down,100%,1px) 100%;border-bottom-color:var(--th-edge)} /* 표가 상자를 꽉 채우면 이 빈 칸이 1px 보다 좁아 상자 테두리 위로 칠해지던 것 → 1px 아래는 칠하지 않음 */
 table.t:where(:not(.rp-t):not(.paper table):not(.rp-page table)) :where(tbody) th{background:var(--th-fill);color:var(--ink2);font-weight:700}
@@ -278,6 +278,9 @@ button.qline{color:var(--ink);border-left:2px solid var(--info);border-radius:0;
 button.qline:hover{background:var(--tr-hover)}
 /* 표 묶음 줄(tr.sub-h — "○○중 14명")의 글: 표를 옆으로 밀어도 왼쪽에 붙어 남음(총괄 061139 E) */
 tr.sub-h .sub-t{position:sticky;left:var(--sp-2);display:inline-block}
+/* 묶음 줄은 표 머리 바로 아래에 같이 붙는다 — 머리 밑으로 들어가다 글자 위쪽이 걸려 보이지 않고, 지금 보는 줄이 어느 학교인지 남는다 */
+table.g tbody tr.sub-h td{position:sticky;top:var(--row);z-index:1}
+main.main>.content:has(.gridwrap tr.sub-h){scroll-padding-top:calc(var(--row)*2)} /* 화살표 · Tab 으로 옮긴 칸이 붙은 머리 밑에 가리지 않게 */
 /* 그림 크기 규칙(화면만): 폭을 따라 끝없이 커지는 선·막대 그림(width="100%")은 읽기 폭 760px 에서 멈춘다(높이도 비율대로 멈춤).
    남는 폭은 옆에 요약을 두는 데 쓴다(메뉴별 자리는 2단계). 종이(인쇄)·높이를 정해 둔 그림(height 있음)은 그대로 */
 @media screen{.content svg[role="img"][width="100%"]:not([height]){max-width:min(100%,760px)}}

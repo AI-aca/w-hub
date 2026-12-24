@@ -40,7 +40,7 @@ async function still(el: Locator): Promise<Buffer> {
   await expect.poll(async () => { await el.page().waitForTimeout(200); const now = await el.screenshot(), same = now.equals(last); last = now; return same; }, { message: "화면이 멈춤", timeout: 15_000 }).toBe(true);
   return last;
 }
-/** 두 사진에서 다른 화소의 수와 자리(같으면 null) */
+/** 두 사진에서 색값이 2 이상 다른 화소의 수와 자리(없으면 null) */
 const pixelDiff = (page: Page, a: Buffer, b: Buffer) => page.evaluate(async ([x, y]) => {
   const read = async (t: string) => {
     const m = await createImageBitmap(new Blob([Uint8Array.from(atob(t), (c) => c.charCodeAt(0))], { type: "image/png" }));
@@ -53,7 +53,7 @@ const pixelDiff = (page: Page, a: Buffer, b: Buffer) => page.evaluate(async ([x,
   let n = 0, x0 = p.width, y0 = p.height, x1 = -1, y1 = -1, most = 0;
   for (let i = 0; i < p.data.length; i += 4) {
     const d = Math.max(...[0, 1, 2, 3].map((k) => Math.abs(p.data[i + k] - q.data[i + k])));
-    if (!d) continue;
+    if (d <= 1) continue; // 색값 1(255 단계) 차이는 그리는 때마다 생기는 반올림 — CI 에서 같은 자리 점 3개가 가끔 1 만큼 달라 흔들렸다(12-24). 2 이상은 그대로 잡음
     const cx = (i / 4) % p.width, cy = Math.floor(i / 4 / p.width);
     n++; most = Math.max(most, d); x0 = Math.min(x0, cx); y0 = Math.min(y0, cy); x1 = Math.max(x1, cx); y1 = Math.max(y1, cy);
   }

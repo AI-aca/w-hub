@@ -4,6 +4,7 @@
 //   위 안내 띠 · 학교 탭 줄이 있으면 그만큼 줄어든다. 좁은 화면(767px 아래 한 칸 차례)에서는 맞추지 않는다(글 길이대로).
 // 다시 재는 때: 그릴 때마다(띠가 생기고 없어짐) · 창 크기 · 본문 상자 크기가 바뀔 때.
 import { noChange } from "lit-html";
+import { rowsOff, rowsOn, watchRowStop } from "./row_stop";
 import { Directive, directive, PartType, type ElementPart, type PartInfo } from "lit-html/directive.js";
 
 const MIN = 320; // 이보다 작게는 줄이지 않는다(낮은 창에서는 본문이 굴러감)
@@ -115,10 +116,11 @@ let gridQueued = false;
 function fitGridsLater(): void {
   if (gridQueued) return;
   gridQueued = true;
-  requestAnimationFrame(() => { gridQueued = false; fitGrids(); });
+  requestAnimationFrame(() => { gridQueued = false; rowsOff(); fitGrids(); rowsOn(); });
 }
 /** 앱을 띄울 때 한 번(main.ts): 화면이 바뀌거나(본문 안 태그가 늘고 줄 때) 창 크기가 바뀌면 표 상자 높이를 다시 잰다 */
 export function watchGridFit(): void {
+  watchRowStop();
   new MutationObserver(() => fitGridsLater()).observe(document.body, { childList: true, subtree: true });
   addEventListener("resize", () => fitGridsLater());
 }
