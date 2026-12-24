@@ -138,7 +138,7 @@ for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teach
     const c = await compare(page, S.d1, mode);
     expect(c.w.length, "쪽 수").toBe(c.o.length);
     for (let i = 0; i < c.o.length; i++) expect(c.w[i], `${mode} ${i + 1}쪽 글자`).toEqual(c.o[i]);
-    expect(c.wBan, "위 띠·인쇄 안내").toEqual(c.oBan);
+    expect(c.wBan, "위 띠·인쇄 안내(원본의 '교사용'은 원장님 결정으로 '선생님용' — 일부러 다름)").toEqual((c.oBan as string[]).map((t) => t.replaceAll("교사용", "선생님용")));
     // 글자만 같고 자리가 틀린 것(예: 공용 class 와 겹쳐 제목이 화면 위에 붙음)을 잡는다: 제목·상자가 모두 자기 쪽 안에 보임
     const out = await page.evaluate(() => [...document.querySelectorAll(".dg .dg-page :is(.dg-sec,.dg-gate,.dg-hero,.dg-sub,.dg-adv,.dg-ac)")].filter((e) => {
       const r = e.getBoundingClientRect(), p = e.closest(".dg-page")!.getBoundingClientRect(), st = getComputedStyle(e);

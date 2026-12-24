@@ -220,7 +220,7 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
       <option value="">전체</option>${CLASSES.map((c) => html`<option value=${c}>${c}</option>`)}<option value="-">미정</option></select>`, "학급");
   // 거름 더 보기(작업공간 A 생기부 목록): 반영 학기 · 구분 · 내신 관문(설계 2-2 '한 단계 뒤' — 반영 학기는 알약이 조건 줄에 들어와 자리를 내줌, 117)
   const more: [boolean, TemplateResult][] = !fo && diag ? [
-    [!!L.stage, stage], [!!L.work, cf(html`<select class="sel" aria-label="학생 구분" title="입시 관리 = 생기부 + 자소서·면접·합불·링크 / 생기부 진단만 = 생기부 진단만" .value=${L.work} @change=${set("work")}>
+    [!!L.stage, stage], [!!L.work, cf(html`<select class="sel" aria-label="학생 구분" title="입시 관리 = 생기부 + 자소서·면접·합불·링크 / 생기부 진단만 = 자소서·면접·합불·링크 없음" .value=${L.work} @change=${set("work")}>
       <option value="" ?selected=${!L.work}>전체</option>
       <option value="manage" ?selected=${L.work === "manage"}>${WORK_KO.manage} ${wn(true)}</option>
       <option value="record" ?selected=${L.work === "record"}>${WORK_KO.record} ${wn(false)}</option></select>`, "구분")],
