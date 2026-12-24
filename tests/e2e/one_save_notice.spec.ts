@@ -276,6 +276,16 @@ test("일일보고: 긴 표를 아래로 굴려 고쳐도 못 보낸 줄 안내�
   await sel.scrollIntoViewIfNeeded();
   await expect(line, "굴려도 안내 줄이 보임").toBeInViewport({ ratio: 1 });
   await expect(sel).toBeInViewport();
+  // 안내 줄과 표 머리(좁은 화면은 떠 있는 머리)가 서로 덮지 않음
+  for (const [w, h, head] of [[1707, 897, "table.daily-ent thead th"], [390, 844, ".thfloat thead th"]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await sel.scrollIntoViewIfNeeded();
+    const th = page.locator(head).first();
+    await expect(line).toBeInViewport({ ratio: 1 });
+    await expect(th, `${w}: 표 머리도 보임`).toBeInViewport({ ratio: 0.9 });
+    const [a, b] = [(await line.boundingBox())!, (await th.boundingBox())!];
+    expect(b.y, `${w}: 겹치지 않음`).toBeGreaterThanOrEqual(a.y + a.height - 1);
+  }
   await expect(bad(page)).toHaveCount(0);
   await shot(page, "일일보고_긴표_끊김");
   f.off();
