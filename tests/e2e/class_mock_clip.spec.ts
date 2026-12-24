@@ -88,3 +88,12 @@ test("모의고사 성적 입력(전체): 합계 머리글과 학년 · 삭제 �
   const bad = await page.locator("table.mki").evaluate((t) => [...t.querySelectorAll<HTMLElement>("thead th, tbody tr:first-child td")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => `${x.textContent!.trim()} ${x.scrollWidth}/${x.clientWidth}`));
   expect(bad).toEqual([]);
 });
+
+test("모의고사 학생 넣기 창: 목록 마지막 줄이 반만 잘려 보이지 않는다", async ({ page }) => {
+  await open(page, `mock/${S.mock}/input`);
+  await page.getByRole("button", { name: "+ 학생 넣기", exact: true }).click();
+  const row = page.locator("dialog[open] label.item");
+  await expect(row.first()).toBeVisible();
+  const r = await row.first().evaluate((e) => { const l = e.parentElement!, b = l.getBoundingClientRect().bottom; return { rolls: l.scrollHeight > l.clientHeight, off: Math.round(Math.min(...[...l.children].map((k) => Math.abs(k.getBoundingClientRect().bottom - b)))) }; });
+  expect(r).toEqual({ rolls: true, off: 0 });
+});
