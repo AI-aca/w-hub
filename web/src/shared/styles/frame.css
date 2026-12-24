@@ -212,6 +212,8 @@ table.t:where(:not(.rp-t):not(.paper table):not(.rp-page table)) :where(tbody td
 table.g:where(:not(.paper table)) :where(tbody) td:where(:first-child:not([colspan]):not(.inp)){background:var(--th-fill)}
 table.g:where(:not(.paper table)) :where(tbody) .fx:where(:first-child:not([colspan]):not(.inp)){background:var(--th-fill)} /* 옆으로 밀 때 붙는 첫 칸(app.css 흰 바탕)도 같게 */
 @media (max-width:767px){.tbox>table.t:not(.rp-t) tbody tr:where(:not(.pick,.warnrow,.here)) td.l:where(:first-child:not([colspan])){background:var(--th-fill)}} /* 옆으로 밀 때 붙는 첫 칸(app.css 흰 바탕)도 같게 */
+table:is(.t,.g):where(:not(.rp-t):not(.paper table):not(.rp-page table)) :is(th,tbody td:first-child){--point:var(--th-point);--ok:var(--th-ok);--warn:var(--th-warn);--naesin:var(--th-naesin)}
+:is(.mq-cmp,.mq-facts) tbody th{background:var(--th-fill)} /* 손으로 짠 이름표 칸 표(관리 › 같은 학생 확인) */
 /* 둥근 카드 안 표: 칠한 머리 · 첫 칸이 카드 모서리 밖으로 나오지 않게 */
 .card>:is(.tbox,.cb.flush):first-child table:is(.t,.g) thead tr:first-child th:first-child{border-top-left-radius:var(--r-l)}
 .card>:is(.tbox,.cb.flush):first-child table:is(.t,.g) thead tr:first-child :is(th:last-child){border-top-right-radius:var(--r-l)}
