@@ -67,7 +67,8 @@ Deno.test({ name: "준비: 두 영역 켜기·계정(관리·입력·열람·센
   ok(C.A && C.D && C.Y && C.A !== C.D, "시험 DB 의 센터(가명 달빛 포함)");
   await sql`update core.workspace_areas set ready = true where area in ('analysis', 'scores_naesin')`;
   const both = (ws: string, role: string, cids: number[] | null = null) => [{ workspace_id: ws, area: "analysis", role, center_ids: cids }, { workspace_id: ws, area: "scores_naesin", role, center_ids: cids }];
-  for (const [u, ms] of [["ad", both("weiz", "admin")], ["ed", both("weiz", "editor")], ["vw", both("weiz", "viewer")], ["dad", both("weiz", "admin", [C.D])], ["yad", both("yonsei", "admin")]] as [string, J[]][]) {
+  const hp = (role = "admin", cids: number[] | null = null) => ({ workspace_id: "weiz", area: "homepage_push", role, center_ids: cids }); // 보내기만 따로 주는 권한(0046)
+  for (const [u, ms] of [["ad", [...both("weiz", "admin"), hp()]], ["old", both("weiz", "admin")], ["only", [hp()]], ["hv", [...both("weiz", "admin"), hp("viewer")]], ["ed", both("weiz", "editor")], ["vw", both("weiz", "viewer")], ["dad", [...both("weiz", "admin", [C.D]), hp("admin", [C.D])]], ["yad", both("yonsei", "admin")]] as [string, J[]][]) {
     await login(`hp-${u}@test.kr`);
     ok200(await call({ action: "userSave", token: T.owner, email: `hp-${u}@test.kr`, status: "approved", memberships: ms }), u);
     T[u] = await login(`hp-${u}@test.kr`);
@@ -113,12 +114,16 @@ Deno.test({ name: "① 기출 분석 정상 전송: 서명 통과·허용 칸만
   eq([a[0].email, a[0].workspace_id, a[0].area, a[0].detail.ok, a[0].detail.center_code, a[0].detail.center_id, a[0].detail.http_status, a[1].detail.deduplicated],
     ["hp-ad@test.kr", "weiz", "analysis", true, "songdo", C.A, 200, true]);
   eq(a[0].detail.idempotency_key, fake.received[n0].key);
+  // 보내기 동작은 새 권한만 본다: 내신 · 분석 권한이 없어도 이 권한이면 됨(원장님 12-24 — 두 갈래로 보지 않게)
+  eq(ok200(await W("only", "anaPushHomepage", key())).deduplicated, true, "홈페이지 보내기 권한만 있는 계정");
 }});
 
 Deno.test({ name: "② 권한·범위: 열람·입력 403, 타 센터 403, 작업공간 B 403, 영역 꺼짐 403, 영어 400, 시험 없음 404 — 모두 보내지 않음", ...opts, fn: async () => {
   const n0 = fake.received.length;
   code(await W("vw", "anaPushHomepage", key()), 403, "forbidden", "열람");
   code(await W("ed", "anaPushHomepage", key()), 403, "forbidden", "입력(관리 이상만)");
+  // 원장님 12-24: 내신 · 분석 관리 권한만으로는 못 보냄(0046 을 넣은 뒤 있던 관리 계정은 모두 이 상태) · 새 권한도 '관리'(보낼 수 있음)일 때만
+  for (const u of ["old", "hv"]) code(await W(u, "anaPushHomepage", key()), 403, "forbidden", `${u}: 홈페이지 보내기 권한 없음`);
   code(await W("dad", "anaPushHomepage", key()), 403, "forbidden", "센터 D 만 맡은 관리 → 센터 A 시험");
   code(await W("yad", "anaPushHomepage", key({ school_id: SC.Y }), "yonsei"), 403, "forbidden", "작업공간 B");
   code(await W("owner", "anaPushHomepage", key({ school_id: SC.Y }), "yonsei"), 403, "forbidden", "작업공간 B 는 원장도");
@@ -129,9 +134,9 @@ Deno.test({ name: "② 권한·범위: 열람·입력 403, 타 센터 403, 작�
   code(await W("dad", "naesinPushHonors", honors({ center_id: C.A, subject: "수학" })), 403, "forbidden", "우수자 타 센터");
   code(await W("yad", "naesinPushHonors", honors({ center_id: C.Y, subject: "수학" }), "yonsei"), 403, "forbidden", "우수자 작업공간 B");
   code(await W("ad", "naesinPushHonors", honors({ center_id: C.A, subject: "영어" })), 410, "kind_retired", "우수자 그림은 그만둔 유형");
-  await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'analysis'`;
+  await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'homepage_push'`;
   try { code(await W("ad", "anaPushHomepage", key()), 403, "area_closed", "영역 꺼짐"); } finally {
-    await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'analysis'`;
+    await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'homepage_push'`;
   }
   eq(fake.received.length, n0, "하나도 보내지 않음");
 }});
@@ -288,6 +293,7 @@ Deno.test({ name: "명단 ③ 막기: 열람·입력 403 · 타 센터 403 · �
   const n0 = fake.received.length;
   code(await W("vw", "naesinPushHonorsList", list()), 403, "forbidden", "열람");
   code(await W("ed", "naesinPushHonorsList", list()), 403, "forbidden", "입력");
+  for (const u of ["old", "hv"]) code(await W(u, "naesinPushHonorsList", list()), 403, "forbidden", `${u}: 홈페이지 보내기 권한 없음`);
   code(await W("dad", "naesinPushHonorsList", list()), 403, "forbidden", "센터 D 만 맡은 관리 → 센터 A");
   code(await W("yad", "naesinPushHonorsList", list({ center_id: C.Y }), "yonsei"), 403, "forbidden", "작업공간 B");
   code(await W("owner", "naesinPushHonorsList", list({ center_id: C.Y }), "yonsei"), 403, "forbidden", "작업공간 B 는 원장도");
