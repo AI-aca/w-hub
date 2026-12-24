@@ -136,12 +136,12 @@ export function reportLinks(app: App, sid: string, a: { id: number; engine: stri
   return html`<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${go("parent", "학부모용")}${go("teacher", "교사용")}${can(app, "admission", "admin") ? go("admin", "관리자용") : nothing}${basis}</span>`;
 }
 
-/** 진단 이력 '결과표' 칸: 글 링크 하나(목록과 같음 — 학부모용 · 교사용 · 관리자용 · 점수 근거는 결과표 창 맨 위 탭에서 고름).
+/** 진단 이력 '결과표' 칸: 글 링크 하나(목록과 같음 · 처음 보는 선생님이 점수 근거도 여기 있음을 알게 둘을 적음, 단추를 늘리지 않음 — 학부모용 · 교사용 · 관리자용 · 점수 근거는 결과표 창 맨 위 탭에서 고름).
  *  옛 과학고 채점 결과(sci)는 결과표가 없어 점수 근거 창으로 */
 function reportLink(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
   if (a.engine === "sci") return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "b", sid, a.id)} @click=${openBig}>점수 근거 보기</a>`;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
-  return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "r", sid, a.id, "parent")} @click=${openBig}>결과표 보기</a>`;
+  return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "r", sid, a.id, "parent")} @click=${openBig}>결과표 · 점수 근거</a>`;
 }
 
 function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {

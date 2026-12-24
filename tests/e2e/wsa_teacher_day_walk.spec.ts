@@ -339,10 +339,10 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
     await oc.close();
   }
   await page.reload(); await idle(page);
-  await expect(row(page, who).getByRole("link", { name: "결과표 보기" }), "원장 진단 뒤 선생님 화면에 결과표").toBeVisible({ timeout: 30_000 });
+  await expect(row(page, who).getByRole("link", { name: "결과표 · 점수 근거" }), "원장 진단 뒤 선생님 화면에 결과표").toBeVisible({ timeout: 30_000 });
   const scoreTxt = (await row(page, who).innerText()).replace(/\s+/g, " ");
   done("5a2. (원장이 진단한 뒤) 선생님 목록에 결과표 보기", "새로 고친 뒤 남음", scoreTxt.slice(0, 100));
-  await press(row(page, who).getByRole("link", { name: "결과표 보기" }));
+  await press(row(page, who).getByRole("link", { name: "결과표 · 점수 근거" }));
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".dg-ring .c b").first()).toBeVisible();
   const tabs = await rep.getByRole("tab").allInnerTexts();

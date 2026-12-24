@@ -200,7 +200,7 @@ test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·합격·링크
   await expect.poll(async () => (await ths()).slice(1, 4)).toEqual(["진단 결과표", "센터", "학교"]); // 결과표는 넓은 화면에서도 학생 바로 뒤(원장님 12-22 6번)
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(async () => (await ths()).slice(0, 4)).toEqual(["학생", "생기부 올리기", "진단하기", "진단 결과표"]);
-  await expect(rows(page).filter({ hasText: "가상대기진" }).locator("td").nth(3).getByRole("link", { name: "결과표 보기" })).toBeVisible();
+  await expect(rows(page).filter({ hasText: "가상대기진" }).locator("td").nth(3).getByRole("link", { name: "결과표 · 점수 근거" })).toBeVisible();
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: `${OUT}/좁은폭차례_생기부_390.png` });
   await page.goto("/#/yonsei/apply");
