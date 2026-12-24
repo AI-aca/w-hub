@@ -10,11 +10,11 @@ export const IN_ACTS = "('new', 'link', 'link_alias')";
 export const SY = String.raw`(select array(select jsonb_array_elements_text(d->'opts'->'school_years')::int) from _in where d->'opts' ? 'school_years')`;
 /** 학년도 yr(정수 식)가 옮길 범위 안인가 */
 export const IN_RANGE = (yr: string) => String.raw`(${SY} is null or (${yr}) = any (coalesce(${SY}, array[]::int[])))`;
-/** 학생 맞추기(공통, 작업공간 B — 옛 센터 글자가 비었으면 하나뿐인 센터) + 범위 밖(skip_range) + 이름 모양(review_name) + 칸 길이(review_long) */
+/** 학생 맞추기(공통, 작업공간 B — 옛 센터 글자가 비었으면 하나뿐인 센터) + 범위 밖(skip_range) + 이름 모양(review_name) + 칸 길이(review_long). 사람이 정한 답(--decide)은 이 작업만 받는다 */
 export const MATCH = String.raw`select okey, x, case when yr is not null and not ${IN_RANGE("yr")} then 'skip_range'
     when act in ${IN_ACTS} and (x->>'name' = '' or length(x->>'name') > 40) then 'review_name'
     when act in ${IN_ACTS} and jsonb_array_length(coalesce(x->'long_fields', '[]')) > 0 then 'review_long' else act end as act, sid, cen, yr, nc, on_, how
-  from (${matchSql({ source: SRC, aliasKey: String.raw`'id:' || (x->>'id')`, year: String.raw`(substring(x->>'year_raw' from '20[0-9]{2}'))::int`, ws: WS_B, cenEmptyOnly: true })}) m0`;
+  from (${matchSql({ source: SRC, aliasKey: String.raw`'id:' || (x->>'id')`, year: String.raw`(substring(x->>'year_raw' from '20[0-9]{2}'))::int`, ws: WS_B, cenEmptyOnly: true, decide: true })}) m0`;
 /** 옛 학생 링크 값(링크·번호) → 옛 학생 번호. 두 학생에 걸리면 n > 1(목록) */
 export const LK = String.raw`select v, min(okey) as okey, count(distinct okey) as n from (
   select x->>'link' as v, x->>'id' as okey from ${ROWS("student")} s where x->>'link' <> '' union all select x->>'id', x->>'id' from ${ROWS("student")} s2) q group by v`;

@@ -21,6 +21,7 @@
 //                   --gifted=column|skip  옛 영재학교 결과(result_gifted) 처리 — 넣기(run)는 이 값이 꼭 있어야 함. column = 영재학교 칸(0017)으로:
 //                                         합·불 → 영재학교 최종, 대기·'-'·빈 값 → 빈 값, 그 밖은 넣지 않고 목록(gifted_bad). skip = 옮기지 않음(미리 보기에 값별 수)
 // 옵션(ysie — 외고·국제고, 7-C): --school-years 는 sci 와 같음(넣기는 꼭 있어야 함). 학생 잇기 옵션(--same-center·--fill-school)도 같음. --live-ok=<jobs/ysie_src.ts LIVE_OK>
+//                   --decide=<파일>       같은 이름 학생처럼 사람이 정해야 하는 옛 학생의 답(번호만): {"decide": [{"old_id": "<옛 학생 번호>", "to": "new"|"skip"|"<W-HUB 학생 번호>"}]}
 // 옵션(record·sci 학생 잇기): --same-center=link|stop  link = 이름·센터가 같고 W-HUB 에 그 이름이 한 명뿐(사용 중·동명 번호 0)이면 학교가 달라도 같은 학생으로 잇는다
 //                                         (W-HUB 학교는 바꾸지 않음). stop(기본) = 학교까지 같을 때만 잇고 나머지는 확인 필요
 //                   --fill-school         --same-center=link 로 이은 학생의 W-HUB 학교가 빈칸이면 옛 학교로 채운다(되돌리기에서 빈칸으로)
@@ -37,7 +38,7 @@ import { assertTargetRef, cliLogin, cliReadOnlyQuery, mask, type PgTarget, pgOpt
 import { ExtractResult, IN_DDL, IN_INSERT, IN_ROWS, type Job, parseFor, plBlock, sha256, undoScript } from "./lib.ts";
 import { JOBS } from "./jobs/index.ts";
 import { looksLive, optsOf } from "./run_opts.ts";
-export { newStudentsOpt, schoolYearsOpt, yearsOpt } from "./run_opts.ts";
+export { decideOpt, newStudentsOpt, schoolYearsOpt, yearsOpt } from "./run_opts.ts";
 
 export type OnQuery = (query: string, params: unknown[]) => void;
 /** 접속 대상: 주소 글자 또는 임시 로그인 역할(conn.ts) */
