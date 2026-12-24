@@ -4,12 +4,12 @@
    길이는 px 만 쓴다. */
 @import "../../shared/styles/print.css";
 /* 성적표 종이 색: 출력물 변수 한 벌(shared/styles/print.css)에서만 고른다 — 온라인 진단 성적표와 같은 색 갈래(원장님 12-24 "모든 결과지 색감 통일"):
-     개인 = 진한 남색 · 전체 평균 = 노랑 · 학년 평균 = 회청(둘째 학년부터 옅게) · 만점 = 옅은 남회색 바탕에 가는 테두리 · 강조 글자·줄 = 연남색(--p-main2).
+     개인 = 진한 남색 · 전체 평균 = 노랑 · 학년 평균 = 회청(둘째 학년부터 옅게) · 만점 = 옅은 남회색 바탕에 가는 테두리 · 강조 글자·줄 = 연남색.
    이 파일은 PDF·이미지 그림 안에도 그대로 들어가므로(그림 안에는 app.css 가 없음) 성적표 칸은 이 토큰만 쓴다.
    그래프 막대에 무늬는 쓰지 않는다 — 흑백에서는 밝기와 막대마다 적힌 값·범례 차례(= 막대 차례)로 가른다 */
-:root{--rp-wr:var(--p-main2);--rp-me:var(--p-main);--rp-ink:var(--p-ink);--rp-head:var(--p-head);--rp-sub:var(--p-mute);--rp-ln:var(--p-line2);--rp-ln2:var(--p-line);--rp-paper:var(--p-paper);
-  --rp-th:var(--p-sum-bg);--rp-soft:color-mix(in srgb,var(--p-main2) 10%,var(--p-paper));--rp-soft2:var(--p-line);--rp-shadow:color-mix(in srgb,var(--p-head) 18%,transparent);
-  --rp-max:var(--p-th-bg);--rp-all:var(--p-gold);--rp-a1:var(--chart-3);--rp-a2:color-mix(in srgb,var(--chart-3) 45%,var(--p-paper));--rp-a3:var(--chart-6);--rp-a4:var(--chart-4)}
+:root{--rp-wr:var(--p-accent);--rp-me:var(--p-me);--rp-ink:var(--p-ink);--rp-head:var(--p-head);--rp-sub:var(--p-mute);--rp-ln:var(--p-line2);--rp-ln2:var(--p-line);--rp-paper:var(--p-paper);
+  --rp-th:var(--p-sum-bg);--rp-soft:color-mix(in srgb,var(--p-accent) 10%,var(--p-paper));--rp-soft2:var(--p-line);--rp-shadow:color-mix(in srgb,var(--p-head) 18%,transparent);
+  --rp-max:var(--p-full);--rp-all:var(--p-avg-all);--rp-a1:var(--p-avg-grp);--rp-a2:color-mix(in srgb,var(--p-avg-grp) 45%,var(--p-paper));--rp-a3:var(--chart-6);--rp-a4:var(--chart-4)}
 .mrp-wrap{display:flex;flex-direction:column;align-items:safe center;gap:var(--sp-5);padding:var(--sp-2) 0 var(--sp-6);overflow:auto}
 .mrp{--wr:var(--rp-wr);--ink:var(--rp-ink);--sub2:var(--rp-sub);--ln:var(--rp-ln);
   width:794px;height:1123px;box-sizing:border-box;background:var(--rp-paper);color:var(--ink);padding:36px 44px 30px;display:flex;flex-direction:column;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:var(--p-fs-3);letter-spacing:-0.24px;box-shadow:0 10px 30px var(--rp-shadow);position:relative;overflow:hidden;line-height:1.35;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}

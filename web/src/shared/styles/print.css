@@ -14,6 +14,9 @@
   --p-paper:#fff; --p-head:#0e2240; --p-ink:#2a3344; --p-mute:#4a5466;
   --p-th-bg:#eef2f8; --p-th-ink:#0e2240; --p-line:#b9c4d6; --p-line2:#e3e8f0; --p-sum-bg:#f3f6fa; --p-hl-bg:#fcf0d0; --p-hl-ink:#8f6410;
   --p-main:#0e2240; --p-main2:#234680; --p-gold:#f2b632; --p-on-main:#fff; --p-on-main-2:#c8d2e2;
+  /* 결과지·분석지 색 갈래(원장님 12-24 "모든 결과지 색감 통일", 기준 = 온라인 진단 성적표) — 결과지는 색을 따로 적지 않고 이 이름을 쓴다:
+     개인(막대·선) · 전체 평균 · 반·학년(학급) 평균 · 만점(남은 칸) · 강조 글자·줄(연남색) */
+  --p-me:#0e2240; --p-avg-all:#f2b632; --p-avg-grp:#6b86b3; --p-full:#eef2f8; --p-accent:#234680;
   /* 등급·상태(종이 위, 흰 바탕 대비 4.5:1 이상) */
   --p-good:#1e7a4c; --p-warn:#9a5a0c; --p-bad:#b4232f; --p-info:#2c5aa8;
   /* 인쇄 여백: 그림·PDF 바탕(794×1123px) 안쪽 여백. 브라우저 인쇄(@page)는 10mm */
