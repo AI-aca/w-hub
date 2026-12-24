@@ -264,7 +264,7 @@ test("R-2·R-10·R-14: 센터·강사 편집 창 — 한도를 미리 보이고,
   const card = (h: string) => page.locator(".card").filter({ has: page.getByRole("heading", { name: h, exact: true }) });
   await card("강사").getByRole("button", { name: "+ 추가" }).click();
   const d = page.getByRole("dialog", { name: "강사 추가" });
-  await expect(d.getByText("메모 (500자까지)")).toBeVisible();
+  await expect(d.getByText("비고 (500자까지)")).toBeVisible();
   await expect(d.getByText("과목(쉼표로 구분, 한 과목 20자·10개까지)")).toBeVisible();
   await d.getByLabel("이름 (40자까지)").fill("가상강사");
   await d.locator("textarea").fill("메".repeat(501));
@@ -289,11 +289,11 @@ test("R-2·R-10·R-14: 센터·강사 편집 창 — 한도를 미리 보이고,
   expect((await call(request, "orgList")).centers.some((x: J) => x.name === "😀".repeat(21))).toBe(true);
 });
 
-test("R-13·R-6: 창을 연 뒤 다른 창이 바꾼 계정은 지우지 않고 알림 → 그사이 지워졌으면 [새로 불러오기]는 빈 '계정 추가' 창을 열지 않는다", async ({ page, request }) => {
+test("R-13·R-6: 창을 연 뒤 다른 창이 바꾼 계정은 지우지 않고 알림 → 그사이 지워졌으면 [다시 불러오기]는 빈 '계정 추가' 창을 열지 않는다", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/users");
   await page.getByRole("row", { name: /del97@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
-  const d = page.getByRole("dialog", { name: "계정 편집" });
+  const d = page.getByRole("dialog", { name: "계정 고치기" });
   await expect(d).toBeVisible();
   // 다른 창이 이름을 바꿈
   const u = (await call(request, "userList")).users.find((x: J) => x.email === "del97@test.kr");
@@ -302,9 +302,9 @@ test("R-13·R-6: 창을 연 뒤 다른 창이 바꾼 계정은 지우지 않고 
   await page.getByRole("dialog", { name: "계정 삭제" }).getByRole("button", { name: "삭제" }).click();
   await expect(d.getByTestId("user-changed")).toContainText("지우지 않았습니다");
   expect((await call(request, "userList")).users.some((x: J) => x.email === "del97@test.kr")).toBe(true);
-  // 이번엔 다른 창이 지움 → [새로 불러오기]
+  // 이번엔 다른 창이 지움 → [다시 불러오기]
   await call(request, "userDelete", { email: "del97@test.kr" });
-  await d.getByRole("button", { name: "새로 불러오기" }).click();
+  await d.getByRole("button", { name: "다시 불러오기" }).click();
   await expect(d).toBeHidden();
   await expect(page.getByRole("dialog", { name: "계정 추가" })).toHaveCount(0);
   await expect(page.locator(".toast").filter({ hasText: "이 계정은 그사이 삭제되었습니다" })).toBeVisible();

@@ -40,7 +40,7 @@ export function gradingMain(app: App): TemplateResult {
   const rows = all ? all.filter((r) => (!C.year || diagYear(r) === C.year) && (!C.recent || diagRecent(r))) : null;
   const hd = head({
     title: "채점 관리", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}건</span>` : nothing}`,
-    actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>`,
+    actions: html`<button class="btn" @click=${() => void load(app)}>다시 불러오기</button>`,
     // 거름은 공용 조건 줄 한 곳(항목 117 — 고르기가 줄 끝까지 늘어나 두 줄로 쌓이던 것)
     cond: condBar(app, { summary: [FILTERS.find((f) => f.k === C.status)?.l ?? "전체", C.year ? `${C.year}년` : "모든 해", C.recent ? "최근 1개월만" : ""].filter(Boolean).join(" · "), body: html`<div class="diag-row diag-filter" role="group" aria-label="채점 상태">${FILTERS.map((f) => html`<button class="btn sm" aria-pressed=${C.status === f.k ? "true" : "false"}
       @click=${() => { C.status = f.k; app.redraw(); }}>${f.l}</button>`)}</div>
@@ -91,7 +91,7 @@ async function gradeDialog(app: App, id: number): Promise<void> {
   const took = (r: One | undefined, msg: string) => {
     if (!r) return;
     one = r; edit.clear(); void load(app);
-    if (r.conflict) toast("그사이 다른 분이 이 채점을 고쳤습니다. 새로 불러온 값을 보고 다시 해 주세요.", "bad"); else toast(msg, "ok");
+    if (r.conflict) toast("그사이 다른 분이 이 채점을 고쳤습니다. 다시 불러온 값을 보고 다시 해 주세요.", "bad"); else toast(msg, "ok");
   };
   const save = async (redraw: () => void, confirm: boolean) => {
     err = "";

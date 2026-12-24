@@ -33,7 +33,7 @@ async function move(app: App, q: Question, to: number): Promise<void> {
   try {
     const r = await api<Parts & { same?: boolean }>("bankQuestionMove", { id: q.id, ver: q.ver, to });
     setParts(S.pid, r);
-    if (r.conflict) toast("그사이 다른 분이 문항을 고쳤습니다. 새로 불러온 차례를 보고 다시 옮겨 주세요.", "bad");
+    if (r.conflict) toast("그사이 다른 분이 문항을 고쳤습니다. 다시 불러온 차례를 보고 다시 옮겨 주세요.", "bad");
   } catch (e) {
     toast(errMsg(e), "bad");
   } finally {
@@ -60,7 +60,7 @@ export function questionsMain(app: App): TemplateResult {
     title: "문항 관리",
     chips: parts ? html`<span class="chip">${p?.name ?? parts.paper?.name ?? ""}</span><span class="chip">${qs.length}문항</span><span class="chip">배점 합 ${pts(qs.reduce((a, q) => a + q.score, 0))}</span>` : undefined,
     primary: S.pid && parts ? html`<button class="btn pri" data-testid="diag-q-new" @click=${() => questionDialog(app, S.pid, null)}>+ 새 문항</button>` : undefined,
-    actions: S.pid && parts ? html`<button class="btn" data-testid="diag-paste-new" @click=${() => pasteDialog(app, S.pid)}>붙여 넣어 더하기</button>
+    actions: S.pid && parts ? html`<button class="btn" data-testid="diag-paste-new" @click=${() => pasteDialog(app, S.pid)}>붙여 넣어 추가</button>
       <button class="btn" data-testid="diag-b-new" @click=${() => bundleDialog(app, S.pid, null, (parts.bundles.length ?? 0) + 1)}>+ 새 묶음</button>
       <button class="btn" data-testid="diag-q-trash" @click=${() => trashDialog(app, S.pid, p?.name ?? parts.paper?.name ?? "")}>되살리기</button>
       <button class="btn" @click=${() => { S.parts = null; void loadParts(app); app.redraw(); }}>다시 불러오기</button>` : undefined,
