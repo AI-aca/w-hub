@@ -15,8 +15,8 @@ function roller(t: HTMLElement, c: HTMLElement): HTMLElement | null {
   for (let e = t.parentElement; e && e !== c; e = e.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(e).overflowY)) return e;
   return null;
 }
-/** 굴린 자리 s 에 걸린 표의 멈출 자리들(없으면 빈 목록) */
-function stops(c: HTMLElement, s: number): number[] {
+/** 굴린 자리 s 에 걸린 표의 멈출 자리들(없으면 빈 목록). past = 표가 다 지나간 자리도 넣음 — 줄은 다 지나가고 붙어 있던 머리만 반쯤 걸린 채 멈추지 않게(일일보고 주별 · 월별 요약표) */
+function stops(c: HTMLElement, s: number, past = false): number[] {
   const zero = c.getBoundingClientRect().top - c.scrollTop;
   for (const t of c.querySelectorAll("table")) {
     const head = t.tHead?.getBoundingClientRect();
@@ -24,7 +24,7 @@ function stops(c: HTMLElement, s: number): number[] {
     const box = roller(t, c);
     if (box && box.scrollHeight > box.clientHeight + 1) continue; // 상자가 따로 위아래로 굴러감
     const hold = box ? 0 : head.height; // 옆으로만 미는 상자 안에서는 머리가 붙지 않고 지나간다(모의고사 종합성적) — 본문 위 끝이 곧 줄 경계
-    if (s <= head.top - zero || s >= t.getBoundingClientRect().bottom - zero - hold) continue;
+    if (s <= head.top - zero || s >= t.getBoundingClientRect().bottom - zero - (past ? 0 : hold)) continue;
     const at: number[] = [];
     let group = 0; // 머리 아래 같이 붙어 있는 묶음 줄의 높이
     for (const r of t.tBodies[0]?.rows ?? []) {
@@ -32,6 +32,7 @@ function stops(c: HTMLElement, s: number): number[] {
       if (r.classList.contains("sub-h")) group = box ? 0 : b.height;
       else at.push(b.top - zero - hold - group);
     }
+    if (past) at.push(t.getBoundingClientRect().bottom - zero);
     return at;
   }
   return [];
@@ -90,7 +91,7 @@ export function watchRowStop(): void {
   document.addEventListener("scrollend", (e) => {
     const c = main(), g = e.target;
     if (!c || !wide() || !(g instanceof HTMLElement)) return;
-    if (g === c) stop(c, stops(c, c.scrollTop));
+    if (g === c) stop(c, stops(c, c.scrollTop, true));
     else if (c.contains(g) && g.classList.contains("gridwrap")) stop(g, boxStops(g));
   }, true);
 }
