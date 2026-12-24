@@ -127,7 +127,7 @@ test("(c) 409 뒤 칸을 더 고치고 [내 내용 유지]: 더 고친 칸도 �
   expect([s.school_name, s.entry_year, s.memo]).toEqual(["학교둘", 2024, "다른 분 메모"]);
 });
 
-test("(c-2) [최신 불러오기]는 서버에 다시 묻는다: 409 뒤 또 바뀐 값도 칸에(L4)", async ({ page, request }) => {
+test("(c-2) [다시 불러오기]는 서버에 다시 묻는다: 409 뒤 또 바뀐 값도 칸에(L4)", async ({ page, request }) => {
   const id = await stu(request, "고침라");
   await open(page, "owner@test.kr", one(id));
   await edit(page, "고침라");
@@ -137,7 +137,7 @@ test("(c-2) [최신 불러오기]는 서버에 다시 묻는다: 409 뒤 또 바
   await d.getByRole("button", { name: "저장", exact: true }).click();
   await expect(box).toBeVisible();
   await otherSave(request, id, { memo: "둘째 메모" }); // 상자가 뜬 뒤 또 바뀜
-  await box.getByRole("button", { name: "최신 불러오기" }).click();
+  await box.getByRole("button", { name: "다시 불러오기" }).click();
   await expect(box).toHaveCount(0);
   await expect(d.locator('textarea[name="memo"]')).toHaveValue("둘째 메모");
   await expect(d.locator('input[name="school_name"]')).toHaveValue("가상중");
@@ -166,7 +166,7 @@ test("(c-3) 409 뒤 최신 학생을 늦게 받아도(느린 PC) 창 안 글 하
   await expect(q).toContainText("고친 내용이 저장되지 않았습니다", { timeout: 1000 });
   await q.getByRole("button", { name: "취소", exact: true }).click();
   await expect(d.getByRole("button", { name: "저장", exact: true }), "거절된 뒤에는 단추가 저장 중… 이 아님(받는 동안은 막힘)").toBeDisabled({ timeout: 1000 });
-  await expect(box.getByRole("button", { name: "최신 불러오기" })).toBeVisible();
+  await expect(box.getByRole("button", { name: "다시 불러오기" })).toBeVisible();
   await expect(page.locator("#net .net-band")).toHaveCount(0);
   await page.unroute(API);
 });
