@@ -98,7 +98,7 @@ test("첫 화면: 메뉴 5개 · 경고 띠 · 자기 한 줄(원본 칸) · 학
   await expect(page.getByRole("note")).toHaveText("공용 PC 에서는 다 쓴 뒤 브라우저를 닫아 주세요. 이 화면의 주소는 다른 사람에게 보내지 마세요.");
   const card = page.getByLabel("내 자기소개서");
   // 학년도 · 학생명은 화면 맨 위 한 줄에만(같은 정보 두 번 — 항목 170 A11)
-  await expect(card.locator("dt")).toHaveText(["센터명", "현재 학교", "지원학교", "최종여부", "글자수 현황", "자소서 보기", "쓰기"]);
+  await expect(card.locator("dt")).toHaveText(["센터명", "현재 학교", "지원학교", "최종여부", "글자 수 현황", "자소서 보기", "쓰기"]);
   await expect(page.locator(".stu-top")).toContainText("가상링학생 학생");
   await expect(card.getByRole("button", { name: "보기", exact: true }), "보기 = 글 링크").toHaveClass(/\blnk\b/);
   await expect(card).toContainText("0 / 200자");
@@ -113,20 +113,20 @@ test("자소서 쓰기: 저장 확인 줄(칩: 저장 대기·저장 불가 — 
   await openStu(page);
   await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await expect(page.getByRole("heading", { name: "자기소개서 쓰기" })).toBeVisible();
-  await expect(page.locator(".ps-row").filter({ hasText: "지원 학교:" }), "학교가 하나면 학교 탭이 없어 학교 줄을 둔다").toHaveCount(1);
+  await expect(page.locator(".ps-row").filter({ hasText: "지원학교:" }), "학교가 하나면 학교 탭이 없어 학교 줄을 둔다").toHaveCount(1);
   await expect(page.getByLabel("학생 메모", { exact: true }), "기준일은 다른 곳과 같은 날짜 글(네 자리 연도)").toContainText(/\(기준일: (-|\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2})\)/);
   await expect(page.getByText("선생님 문항별 피드백 조회 전용 영역입니다.")).toBeVisible();
   await page.getByLabel("자소서 글").fill("가상 학생이 링크로 쓴 첫 글입니다.");
-  await page.getByRole("button", { name: "저장하기" }).click();
+  await page.getByRole("button", { name: "저장", exact: true }).click();
   const d = dlg(page, "자소서 저장");
-  await expect(d).toContainText(`저장 대기 ${Q1} : 내용 수정됨`);
+  await expect(d).toContainText(`저장 대기 ${Q1} : 내용 바뀜`);
   await expect(d, "확인 창에 그림 글자 없음").not.toContainText(/\p{Extended_Pictographic}/u);
   await expect(d).toContainText(`저장 불가 ${Q2} : 빈 칸`);
   await shot(page, "03_저장_확인창", false);
   await d.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("전체 문항의 저장이 성공적으로 완료되었습니다.")).toBeVisible();
   await expect(page.locator(".ps-top .savest"), "공용 저장 표시: 서버가 답한 뒤 저장됨").toHaveText("저장됨");
-  await expect(page.locator(".ps-top .btn.pri")).toHaveText("저장하기");
+  await expect(page.locator(".ps-top .btn.pri")).toHaveText("저장");
   expect((await db`select writer from admission.essays where track_id = ${S.t} and question_label = ${Q1}`).map((r) => r.writer)).toEqual(["학생"]);
   await page.getByLabel("학생 메모 글").fill("가상 학생 메모");
   await page.getByRole("button", { name: "메모 저장" }).click();
@@ -135,10 +135,10 @@ test("자소서 쓰기: 저장 확인 줄(칩: 저장 대기·저장 불가 — 
   // 선생님이 먼저 저장 → 학생 저장은 덮어쓰기 경고 → 취소하면 저장 안 됨
   await call(request, "admEssaySave", { track_id: S.t, base: 0, force: true, items: [{ school: SCH, label: Q1, content: "가상 선생님이 고친 글입니다." }] });
   await page.getByLabel("자소서 글").fill("가상 학생 두 번째 글입니다.");
-  await page.getByRole("button", { name: "저장하기" }).click();
+  await page.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(page, "자소서 저장").getByRole("button", { name: "저장" }).click();
-  const w = dlg(page, "다른 사람이 먼저 저장했습니다");
-  await expect(w).toContainText("과거 버전 목록에 남습니다");
+  const w = dlg(page, "다른 분이 먼저 저장했습니다");
+  await expect(w).toContainText("이전 버전 목록에 남습니다");
   await w.getByRole("button", { name: "취소" }).click();
   expect((await db`select count(*)::int as n from admission.essays where content = '가상 학생 두 번째 글입니다.'`)[0].n).toBe(0);
   await clean(page, "자소서 쓰기");
@@ -153,9 +153,9 @@ test("선생님 잠금: 안내와 메모 · 칸 읽기만 · 저장·제출 단�
   await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "[선생님 잠금]" })).toContainText("선생님 메모: 가상 잠금 메모입니다.");
   await expect(page.getByLabel("자소서 글")).toHaveAttribute("readonly", "");
-  await expect(page.getByRole("button", { name: "저장하기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" })).toHaveCount(0);
-  await expect(page.getByLabel("과거 버전").locator("option").nth(1)).toContainText("· 선생님 저장 (최신)");
+  await expect(page.getByLabel("이전 버전").locator("option").nth(1)).toContainText("· 선생님 저장 (최신)");
   await clean(page, "선생님 잠금");
   await shot(page, "05_선생님_잠금");
   await call(request, "admEssayLock", { track_id: S.t, lock: false });
@@ -168,7 +168,7 @@ test("저장 중 연결 끊김: 쓰던 글·[저장 안 됨] 그대로 → 연�
   await page.getByLabel("자소서 글").fill(TXT);
   const isApi = (u: URL) => u.href === API;
   await page.route(isApi, (r) => r.abort());
-  await page.getByRole("button", { name: "저장하기" }).click();
+  await page.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(page, "자소서 저장").getByRole("button", { name: "저장" }).click();
   const retry = page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" });
   await expect(retry, "공용 저장 표시: 끊기면 저장 안 됨(다시 시도 단추)").toBeVisible();
@@ -245,11 +245,11 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
   await card.getByRole("button", { name: "연습하기" }).click();
   await expect(page.getByLabel("고른 질문")).toContainText("가상 출제 의도 1");
   await page.getByLabel("내 답").fill("가상 학생 면접 답입니다.");
-  await expect(page.getByLabel("저장 상태")).toContainText("저장 반영 답변이 변경된 질문 : Q1");
+  await expect(page.getByLabel("저장 상태")).toContainText("저장 반영 답변이 바뀐 질문 : Q1");
   await expect(page.locator("body"), "학생 링크 예상질문 화면에 그림 글자 없음").not.toContainText(/\p{Extended_Pictographic}/u);
-  await page.getByRole("button", { name: "답변 저장하기" }).click();
-  const d = dlg(page, "답변 저장하기");
-  await expect(d).toContainText("답변의 변경이 없는 질문(저장 미반영) : Q2");
+  await page.getByRole("button", { name: "답변 저장" }).click();
+  const d = dlg(page, "답변 저장");
+  await expect(d).toContainText("답변이 바뀌지 않은 질문(저장 미반영) : Q2");
   await d.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("작성하신 모든 답변 내용을 저장했습니다.")).toBeVisible();
   expect((await db`select answer from admission.interview_answers where track_id = ${S.t}`).map((r) => r.answer)).toEqual(["가상 학생 면접 답입니다."]);
@@ -274,8 +274,8 @@ async function practiceOpen(page: Page) {
   await expect(page.getByLabel("내 답")).toBeVisible();
 }
 async function saveAns(page: Page) {
-  await page.getByRole("button", { name: "답변 저장하기" }).click();
-  await dlg(page, "답변 저장하기").getByRole("button", { name: "저장" }).click();
+  await page.getByRole("button", { name: "답변 저장" }).click();
+  await dlg(page, "답변 저장").getByRole("button", { name: "저장" }).click();
 }
 
 test("예상질문 동시 수정(409): 다른 창이 먼저 저장 → 저장 거절 · 내 답은 칸에 그대로 · [내 내용 유지] 다시 저장 / [최신 불러오기]", async ({ page }) => {
@@ -289,13 +289,13 @@ test("예상질문 동시 수정(409): 다른 창이 먼저 저장 → 저장 �
   await expect(box).toContainText("다른 창이나 선생님이 이 답을 먼저 저장했습니다");
   await expect(st).toHaveText("저장 안 됨");
   await expect(ta, "내 답은 화면에 그대로").toHaveValue("가상 내 창 답입니다.");
-  await expect(page.getByRole("button", { name: "답변 저장하기" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "답변 저장" })).toBeDisabled();
   expect(await ans(), "덮어쓰지 않음").toEqual(["가상 다른 창 답입니다."]);
   await clean(page, "409 충돌");
   await shot(page, "14_예상질문_충돌");
   // [내 내용 유지] → 최신 저장 시각을 받고 다시 확인 창 → 저장 → 내 답이 최신본
   await box.getByRole("button", { name: "내 내용 유지" }).click();
-  await dlg(page, "답변 저장하기").getByRole("button", { name: "저장" }).click();
+  await dlg(page, "답변 저장").getByRole("button", { name: "저장" }).click();
   await expect(st).toHaveText("저장됨");
   await expect(box).toHaveCount(0);
   expect(await ans()).toEqual(["가상 내 창 답입니다."]);
@@ -310,8 +310,8 @@ test("예상질문 동시 수정(409): 다른 창이 먼저 저장 → 저장 �
   await db`update admission.interview_answers set answer = '가상 다른 창 셋째 답입니다.', updated_at = now() + interval '2 second' where track_id = ${S.t}`;
   await saveAns(page);
   await expect(box).toBeVisible();
-  await box.getByRole("button", { name: "최신 불러오기" }).click();
-  await dlg(page, "최신 불러오기").getByRole("button", { name: "불러오기" }).click();
+  await box.getByRole("button", { name: "다시 불러오기" }).click();
+  await dlg(page, "다시 불러오기").getByRole("button", { name: "불러오기" }).click();
   await expect(ta).toHaveValue("가상 다른 창 셋째 답입니다.");
   await expect(box).toHaveCount(0);
   await expect(st).toHaveCount(0);
@@ -333,7 +333,7 @@ test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바�
   await expect(d.locator(".an-bd mark.an-mk.blue")).toHaveText("셋째 답");
   await expect(notes).toContainText("첨삭 메모 1");
   await expect(notes).toContainText("가상 답 첨삭 메모");
-  for (const b of ["수정", "삭제", "색·메모 달기"]) await expect(page.getByRole("button", { name: b, exact: true })).toHaveCount(0);
+  for (const b of ["고치기", "삭제", "색·메모 달기"]) await expect(page.getByRole("button", { name: b, exact: true })).toHaveCount(0);
   await clean(page, "6-14 첨삭(학생)");
   await sizes(page, "6-14 첨삭(학생)");
   await shot(page, "15_첨삭_학생_1440");

@@ -65,6 +65,8 @@ const PAGE_TEXT = (roots: Element[]) => roots.map((root) => {
   while (tw.nextNode()) { const t = (tw.currentNode.nodeValue ?? "").replace(/\s+/g, " ").trim(); if (t) out.push(t); }
   return out;
 });
+/** 일부러 다름(화면 이름 통일 12-25): 종이 제목과 쪽 꼬리 두 글만 새 이름 — 나머지는 원본과 글자까지 같아야 함 */
+const newNames = (pages: string[][]) => pages.map((p) => p.map((t) => t === "생활기록부 진단 리포트" ? "생기부 진단 결과표" : t === "생활기록부 진단 · 가상가" ? "생기부 진단 · 가상가" : t));
 /** W-HUB 화면 쪽 글자 vs 원본 HTML 쪽 글자 */
 async function compare(page: Page, d: J, mode: string) {
   const html: string = await O.viewResultHtml({ student_id: "x", stage: d.stage, scores_json: d.scores, advice_json: d.advice }, { name: "가상가", school: "가상중학교", center_name: "송도" }, mode);
@@ -137,7 +139,7 @@ for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teach
     await expect(page.locator(".dg .dg-page").first()).toBeVisible();
     const c = await compare(page, S.d1, mode);
     expect(c.w.length, "쪽 수").toBe(c.o.length);
-    for (let i = 0; i < c.o.length; i++) expect(c.w[i], `${mode} ${i + 1}쪽 글자`).toEqual(c.o[i]);
+    for (let i = 0; i < c.o.length; i++) expect(c.w[i], `${mode} ${i + 1}쪽 글자`).toEqual(newNames(c.o)[i]);
     expect(c.wBan, "위 띠·인쇄 안내(원본의 '교사용'은 원장님 결정으로 '선생님용' — 일부러 다름)").toEqual((c.oBan as string[]).map((t) => t.replaceAll("교사용", "선생님용")));
     // 글자만 같고 자리가 틀린 것(예: 공용 class 와 겹쳐 제목이 화면 위에 붙음)을 잡는다: 제목·상자가 모두 자기 쪽 안에 보임
     const out = await page.evaluate(() => [...document.querySelectorAll(".dg .dg-page :is(.dg-sec,.dg-gate,.dg-hero,.dg-sub,.dg-adv,.dg-ac)")].filter((e) => {
@@ -151,7 +153,7 @@ for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teach
     await page.goto(rep(S.id2, mode));
     await expect(page.locator(".dg-rth").first()).toBeVisible();
     const c2 = await compare(page, S.d2, mode);
-    expect(c2.w).toEqual(c2.o);
+    expect(c2.w).toEqual(newNames(c2.o));
     await clean(page, `진단 결과표 옛 형식 ${mode}`);
     if (mode === "teacher") await shot(page, "04_진단 결과표_옛형식_선생님용");
   });
@@ -163,7 +165,7 @@ test("교사(열람): 관리자용 못 엶(서버가 막음)·인쇄/PDF 단추 
   await expect(page.getByRole("button", { name: "인쇄" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "조언 다시 만들기" }), "조언 다시 만들기는 관리만").toHaveCount(0);
   await page.getByRole("tab", { name: "관리자용" }).click();
-  await expect(page.locator("#toasts")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.");
+  await expect(page.locator("#toasts")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 관리자에게 권한을 요청하세요.");
   await page.goto(rep(S.id1, "admin"));
   await expect(page.getByRole("heading", { name: "진단 결과표를 열 수 없습니다" })).toBeVisible();
   await expect(page.locator(".content")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다.");
@@ -205,10 +207,10 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   await expect(page.locator(".side")).toBeHidden();
   await expect(page.locator(".dg-tabs")).toBeHidden();
   await shot(page, "08_인쇄모양_학부모용");
-  // 쪽 꼬리는 쪽 여백 칸에(둘러보기 12-17 결정 4): 종이 안 꼬리는 인쇄에서 숨김 · 여백 칸 = '생활기록부 진단 · 이름' + n / 전체 쪽
+  // 쪽 꼬리는 쪽 여백 칸에(둘러보기 12-17 결정 4): 종이 안 꼬리는 인쇄에서 숨김 · 여백 칸 = '생기부 진단 · 이름' + n / 전체 쪽
   await expect(page.locator("body"), "여백 칸을 그리는 브라우저(Chrome)에서 [인쇄]로 찍을 때만 종이 안 꼬리를 숨김").toHaveClass(/\bdg-mbox\b/);
   await expect(page.locator(".dg .dg-pf").first()).toBeHidden();
-  expect(await page.evaluate(() => [...document.querySelectorAll("head style")].map((x) => x.textContent ?? "").find((t) => t.includes("@page dg{@bottom-left")) ?? "")).toContain("@bottom-left{content:\"생활기록부 진단 · 가상가\"");
+  expect(await page.evaluate(() => [...document.querySelectorAll("head style")].map((x) => x.textContent ?? "").find((t) => t.includes("@page dg{@bottom-left")) ?? "")).toContain("@bottom-left{content:\"생기부 진단 · 가상가\"");
   // 이름 줄 = 이름 한 줄 + 칩 한 줄: 긴 이름(영문 섞어 20자쯤)·긴 학교여도 높이(본문 높이)가 그대로 — 이름 길이가 쪽 수를 바꾸지 않음. 줄어드는 것은 이름뿐, 칩은 잘리지 않음
   const stuH = () => page.locator(".dg .dg-stu").first().evaluate((e) => Math.round(e.getBoundingClientRect().height));
   const h0 = await stuH();
@@ -323,7 +325,7 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   await shot(page, "12_목록_진단대기", false);
   sql(`update core.jobs set status = 'stopped' where target->>'student_id' = '${S.B}'`);
   await page.goto(`/#/weiz/record/${S.A}`);
-  const hist = page.getByLabel("진단 이력");
+  const hist = page.getByLabel("진단 기록");
   // 진단 이력의 결과표 칸 = 글 링크 하나(항목 170 — 목록과 같음). 종류(학부모용·선생님용·관리자용·점수 근거)는 창 맨 위 탭
   await expect(hist.getByRole("link", { name: "결과표 · 점수 근거" }).first()).toBeVisible();
   await expect(hist.getByRole("link", { name: /^(학부모용|선생님용|관리자용)$/ }), "표 칸에는 링크 하나").toHaveCount(0);
@@ -358,12 +360,12 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   await expect(page.locator("dialog.bv")).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}(\\?(?!.*v=).*)?$`));
   // 연 링크로 커서: 다시 열고 선생님용 탭 → Esc
-  await page.getByLabel("진단 이력").getByRole("link", { name: "결과표 · 점수 근거" }).first().click();
+  await page.getByLabel("진단 기록").getByRole("link", { name: "결과표 · 점수 근거" }).first().click();
   await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "선생님용" }).click();
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg-warn")).toContainText("선생님용 보기");
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.bv")).toHaveCount(0);
-  await expect(page.getByLabel("진단 이력").getByRole("link", { name: "결과표 · 점수 근거" }).first()).toBeFocused();
+  await expect(page.getByLabel("진단 기록").getByRole("link", { name: "결과표 · 점수 근거" }).first()).toBeFocused();
   // 볼 권한이 없는 종류(열람의 관리자용)는 주소로 와도 예전 화면과 같은 말로 막힘
   await page.goto(`/#/weiz/record/${S.A}?v=r.${S.A}.${S.id2}.admin`);
   await expect(page.getByRole("dialog", { name: "진단 결과표" })).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다.");

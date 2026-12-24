@@ -11,7 +11,7 @@ import { can, centersOf } from "../../shell/app";
 import { label, type Row } from "./state";
 import { STATUS_CLS } from "./essayedit";
 import { foTarget, isFo } from "./fowords";
-import { KIND_KO } from "./essayschools";
+import { KIND_KO, statusKo } from "./essayschools";
 import { classCell, targetCell } from "./foreign_list";
 import type { QChip } from "../../shared/ui/qchips";
 import { markOpen } from "./bigview";
@@ -53,8 +53,8 @@ const pgOf = (x: ERowL): ERowL => { const s = sl(x); return s ? { ...x, progress
 /** 빠른 거름 칩(항목 117 — 통계 상자 대신, 같은 셈): 작성전 · 작성중 · 최종제출 · 첨삭 대기 · 선생님 잠금.
  *  첨삭 대기 = 서버 admEssayList 의 review_wait(최종제출 + 학생 마지막 저장 뒤 선생님 글·피드백·첨삭 없음) — 홈 할 일 '자소서 · 첨삭 대기'와 같은 판정(주소 f=rw) */
 export const essayChips = (): QChip<Row>[] => [
-  ...(["작성전", "작성중", "최종제출"] as const).map((s) => ({ key: s, label: s, test: (r: Row) => !r.is_reference && (of(r) ? stOf(of(r)!) : "작성전") === s })),
-  { key: "rw", label: "첨삭 대기", test: (r: Row) => !!of(r)?.review_wait, title: "최종제출한 뒤 학생이 마지막으로 저장한 다음 선생님 첨삭·피드백이 없는 학생" },
+  ...(["작성전", "작성중", "최종제출"] as const).map((s) => ({ key: s, label: statusKo(s), test: (r: Row) => !r.is_reference && (of(r) ? stOf(of(r)!) : "작성전") === s })),
+  { key: "rw", label: "첨삭 대기", test: (r: Row) => !!of(r)?.review_wait, title: "최종 제출하고 학생이 마지막으로 저장한 다음 선생님 첨삭·피드백이 없는 학생" },
   { key: "lock", label: "선생님 잠금", test: (r: Row) => !!of(r)?.locked },
 ];
 
@@ -77,10 +77,10 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
         cell: (r) => admSchoolCell(r.target_school, r.gifted_school) }, // 규칙은 shared/ui/adm_school.ts 한 곳(점수 근거·면접 목록·학생 화면과 같음)
     { key: "st", label: "자소서 상태", value: (r) => ({ 작성전: 0, 작성중: 1, 최종제출: 2 } as Record<string, number>)[of(r) ? stOf(of(r)!) : ""] ?? -1,
       // 선생님 잠금 = 상태 칩 뒤 '잠금' 칩(그림 글자 없이 · 학생 칸은 이름만, 항목 170)
-      cell: (r) => (!of(r) ? html`<span class="note">-</span>` : html`${SL.kind ? html`<span class=${STATUS_CLS[stOf(of(r)!)] ?? "chip"}>${stOf(of(r)!)}</span>` : perSchool(of(r)!, (s) => html`<span class=${STATUS_CLS[s.status] ?? "chip"}>${s.status}</span>`,
-        html`<span class=${STATUS_CLS[of(r)!.essay_status] ?? "chip"}>${of(r)!.essay_status}</span>`)}${of(r)!.locked ? html` <span class="chip warn" title=${of(r)!.lock_note || "선생님 잠금"}>잠금</span>` : nothing}`) },
-    { key: "pg", label: "글자수 현황", value: (r) => (of(r) ? pgOf(of(r)!).progress?.percent ?? -1 : -1), cell: (r) => (!of(r) ? progress(undefined) : SL.kind ? progress(pgOf(of(r)!)) : perSchool(of(r)!, (s) => progress({ ...of(r)!, progress: s.progress, target: s.name }), progress(of(r)))) },
-    { key: "te", label: "선생님 수정", num: true, value: (r) => of(r)?.teacher_edits ?? 0, cell: (r) => (of(r)?.teacher_edits ? `${of(r)!.teacher_edits}회` : html`<span class="note">-</span>`) },
+      cell: (r) => (!of(r) ? html`<span class="note">-</span>` : html`${SL.kind ? html`<span class=${STATUS_CLS[stOf(of(r)!)] ?? "chip"}>${statusKo(stOf(of(r)!))}</span>` : perSchool(of(r)!, (s) => html`<span class=${STATUS_CLS[s.status] ?? "chip"}>${statusKo(s.status)}</span>`,
+        html`<span class=${STATUS_CLS[of(r)!.essay_status] ?? "chip"}>${statusKo(of(r)!.essay_status)}</span>`)}${of(r)!.locked ? html` <span class="chip warn" title=${of(r)!.lock_note || "선생님 잠금"}>잠금</span>` : nothing}`) },
+    { key: "pg", label: "글자 수 현황", value: (r) => (of(r) ? pgOf(of(r)!).progress?.percent ?? -1 : -1), cell: (r) => (!of(r) ? progress(undefined) : SL.kind ? progress(pgOf(of(r)!)) : perSchool(of(r)!, (s) => progress({ ...of(r)!, progress: s.progress, target: s.name }), progress(of(r)))) },
+    { key: "te", label: "선생님 고침", num: true, value: (r) => of(r)?.teacher_edits ?? 0, cell: (r) => (of(r)?.teacher_edits ? `${of(r)!.teacher_edits}회` : html`<span class="note">-</span>`) },
     { key: "la", label: "마지막 저장", value: (r) => of(r)?.last_at ?? "", cell: (r) => (of(r)?.last_at ? html`<span class="note" style="white-space:nowrap">${ymdhm(of(r)!.last_at)}</span>` : html`<span class="note">-</span>`) },
     // 하는 일 칸 먼저 · 보는 일 칸 뒤(생기부 목록과 같은 차례): [첨삭] = 단추 [첨삭하기](입력 이상) · [자소서 보기] = 글 링크 '보기'(원장님 의견, 총괄 msg_26c80c9147f9)
     { key: "todo", label: "첨삭", act: true, value: () => "", cell: (r) => (blank(r) || !can(app, "admission", "editor") ? dash

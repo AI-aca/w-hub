@@ -23,7 +23,7 @@ const userDlg = async (page: Page) => {
   return d;
 };
 
-test("준비: 원장 토큰 · 가상 계정 하나 · 가상 강사 하나(API)", async ({ request }) => {
+test("준비: 원장 토큰 · 가상 계정 하나 · 가상 선생님 하나(API)", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr", "원장");
   await call(request, "userSave", { email: EM, name: "가상걷기계정", status: "approved", memberships: [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
   await call(request, "staffSave", { name: "가상걷기강사", subjects: ["수학"] });
@@ -69,10 +69,10 @@ test("계정 편집: 두 창 — 늦게 저장한 창은 '다른 창이 먼저 �
   await b.context().close();
 });
 
-test("기준 자료(강사 편집): 서버 오류·끊김이면 창이 열린 채 쓴 메모가 남음 → 다시 저장 · 새로 고쳐도 그대로", async ({ page, request }) => {
+test("기준 자료(선생님 편집): 서버 오류·끊김이면 창이 열린 채 쓴 메모가 남음 → 다시 저장 · 새로 고쳐도 그대로", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", "/#/weiz/admin/org");
   await page.locator(".card[data-org=staff]").getByRole("button", { name: "가상걷기강사 고치기" }).click();
-  const d = page.getByRole("dialog", { name: "강사 고치기" });
+  const d = page.getByRole("dialog", { name: "선생님 고치기" });
   const memo = d.getByLabel("비고 (500자까지)");
   await memo.fill("가상 걷기 메모");
   for (const how of ["500", "cut"] as const) {
@@ -91,7 +91,7 @@ test("기준 자료(강사 편집): 서버 오류·끊김이면 창이 열린 �
   expect(await memoOf()).toBe("가상 걷기 메모");
   await page.reload();
   await page.locator(".card[data-org=staff]").getByRole("button", { name: "가상걷기강사 고치기" }).click();
-  await expect(page.getByRole("dialog", { name: "강사 고치기" }).getByLabel("비고 (500자까지)")).toHaveValue("가상 걷기 메모");
+  await expect(page.getByRole("dialog", { name: "선생님 고치기" }).getByLabel("비고 (500자까지)")).toHaveValue("가상 걷기 메모");
 });
 
 /** 뜻 없는 정사각 PNG(RGBA) */

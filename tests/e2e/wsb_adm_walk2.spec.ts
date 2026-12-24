@@ -210,7 +210,7 @@ test("(나-2) 관리 계정: 이미 있는 학생 등록 → 지원·합격에�
   await idle(sp);
   await sp.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await sp.getByLabel("자소서 글").fill(TXT);
-  await sp.getByRole("button", { name: "저장하기" }).click();
+  await sp.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(sp, "자소서 저장").getByRole("button", { name: "저장" }).click();
   await expect(sp.locator(".ps-top .savest")).toHaveText("저장됨");
   await sp.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();

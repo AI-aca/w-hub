@@ -269,8 +269,8 @@ test("4 모의고사: 성적 입력(모의는 센터 전체) → 새로 고침 �
   if (await add.count()) {
     await press(add);
     const ad = page.getByRole("dialog", { name: "학생 넣기" });
-    await type(ad.getByLabel("이름 찾기"), "가상에이");
-    await press(ad.getByRole("button", { name: "찾기" }));
+    await type(ad.getByLabel("이름 검색"), "가상에이");
+    await press(ad.getByRole("button", { name: "검색" }));
     await page.waitForTimeout(800);
     const cand = (await ad.locator("label.item").allInnerTexts()).join(" / ");
     await shot(page, "모의_학생넣기_찾기");
@@ -360,7 +360,7 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
   await idle(page);
   const TXT = "가상 에이 학생이 쓴 지원 동기 첫 문단입니다.";
   await type(page.locator("textarea.ps-ta").first(), TXT);
-  await press(page.getByRole("button", { name: "저장하기" }));
+  await press(page.getByRole("button", { name: "저장", exact: true }));
   await press(page.getByRole("dialog", { name: "자소서 저장" }).getByRole("button", { name: "저장", exact: true }));
   await expect(page.locator(".head .savest")).toHaveText("저장됨", { timeout: 15_000 });
   await page.reload(); await idle(page);
@@ -391,7 +391,7 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
   await shot(page, "면접_예상질문_편집");
   const who2 = page.locator("[data-act=iq-make-who]");
   await expect(who2, "편집 선생님에게 누가 만드는지 한 줄").toHaveText("예상질문은 관리 권한 선생님이 만듭니다.");
-  const emptyLine = (await who2.innerText()) + (iqTxt.includes("미생성") ? " (미생성)" : "");
+  const emptyLine = (await who2.innerText()) + (iqTxt.includes("아직 없음") ? " (아직 없음)" : "");
   done("5d. 면접 → 학생 → 생기부 기반 예상질문(편집: 만들기 단추 없음)", "-", `단추 ${mk}개 · ${emptyLine}`);
   await page.goto(`/#/${WS}/interview/mock`);
   clicks++;

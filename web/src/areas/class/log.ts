@@ -17,7 +17,7 @@ import { saving, track } from "./busy";
 import { S } from "./state";
 
 // ---- ④ 오류 말 · 충돌 창 ----
-export const NOT_MINE = "담당하신 반·과목의 칸만 고칠 수 있습니다. 다른 반 칸은 그 반 담당 선생님이나 실전특강 관리 선생님께 부탁해 주세요.";
+export const NOT_MINE = "담당하신 반·과목의 칸만 고칠 수 있습니다. 다른 반 칸은 그 반 담당 선생님이나 실전특강 관리 선생님께 요청하세요.";
 export const isCode = (e: unknown, ...codes: string[]): boolean => e instanceof ApiError && codes.includes(e.code);
 /** 저장 실패 알림 글: 담당 강사 범위(403 not_mine)는 무엇을 하면 되는지까지, 나머지는 서버가 준 한국어 그대로 */
 export function saveErr(e: unknown): string {

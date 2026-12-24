@@ -3,7 +3,7 @@
 //   여러 쪽 PDF(쪽 그림으로) · 분석 중에 다른 화면에 갔다 오기 / 새로 고침(이어 보임) · ③ 문항 분석 실패 → [다시 하기] · 확정 뒤 문항 입력 표 · 총평.
 //   가짜 AI(tests/local/fake_ai.ts 표지) · 가짜 저장소. 실제 AI · 실제 시험지는 쓰지 않는다. 사진은 SHOTS_DIR 이 있을 때만.
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 
@@ -26,6 +26,12 @@ async function call(rq: APIRequestContext, action: string, body: J = {}, ws = "w
   if (j.ok === false) throw new Error(`${action}: ${j.error}`);
   return j;
 }
+/** 표의 고르기 칸 가운데 고른 글이 칸보다 긴 것(clientWidth 는 반올림한 값이라 1px 여유) */
+const cut = (t: Locator): Promise<string[]> => t.locator("tbody select").evaluateAll((all) => (all as HTMLSelectElement[]).flatMap((e) => {
+  const st = getComputedStyle(e), c = document.createElement("canvas").getContext("2d")!; c.font = st.font;
+  const text = e.selectedOptions[0]?.text ?? "", room = e.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
+  return c.measureText(text).width > room + 1 ? [`${e.getAttribute("aria-label")}: ${text}`] : [];
+}));
 /** 가상 PDF 세 쪽(A4) — 스캔본처럼 글자 층 없이 도형만 */
 function pdf3(): Buffer {
   const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R] /Count 3 >>"];
@@ -160,6 +166,8 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   // 수학(작업공간 A)은 검수 표에 범주 칸이 그대로(영어에서만 감춤 — 12-22) · AI 값이 처음 값
   await expect(rv.getByRole("table", { name: "AI 분석 초안" }).locator("thead th", { hasText: "범주" })).toHaveCount(1);
   await expect(rv.getByLabel("1번째 줄 범주")).toHaveValue("일반/교과");
+  // 고른 글이 칸 끝에서 잘리지 않음('일반/교과'가 '일반/교고'로 보이던 것) — 검수 표의 고르기 칸 모두
+  expect(await cut(rv.getByRole("table", { name: "AI 분석 초안" })), "고른 글이 잘린 칸").toEqual([]);
   // 확정 전 총평 작성자는 'AI 초안'
   await expect(rv.getByTestId("ai-author")).toHaveValue("AI 초안");
   // 단원 칸: 긴 이름이 잘리지 않을 만큼 넓고(300px 넘음), 칸에 올리면 이름 전체(title)
@@ -213,6 +221,7 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   await expect(table.getByLabel("1번째 줄 비고")).toHaveValue("가상 AI 비고: 그래프 그림 확인");
   await expect(table.getByLabel("3번째 줄 비고")).toHaveValue("가상 AI 비고: 서술 기준 확인");
   await expect(page.getByLabel("총평 작성자", { exact: true })).not.toHaveValue("");
+  expect(await cut(table), "문항 입력 표에서 고른 글이 잘린 칸").toEqual([]);
   S.headers = await table.locator("thead th").allTextContents();
   S.row1 = await table.locator("tbody tr").first().locator("input, select, textarea").evaluateAll((els) => els.map((e) => `${e.getAttribute("aria-label")}=${(e as HTMLInputElement).value}`));
   console.log("TABLE", JSON.stringify(S.headers), JSON.stringify(S.row1));

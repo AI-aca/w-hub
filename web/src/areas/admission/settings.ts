@@ -97,7 +97,7 @@ const B = { busy: "", split: null as BackupResp | null };
 /** 엑셀 백업(관리 권한만): 학생(연락처 없음)·자소서·피드백·AI 결과·첨삭·예상질문·답·생기부 파일·진단·문항 설정. 내려받은 사람·시각은 서버가 기록.
  *  자료가 한도보다 크면 서버가 글 대신 학년도별 크기를 주고, 화면은 '학년도를 골라 나눠 내려받으세요' 카드에 나눠 받는 단추를 보인다 */
 async function backup(app: App, pick?: { school_year: number; part?: Part }): Promise<void> {
-  if (!pick && !await ask("엑셀로 내려받기", "입시 학생의 자소서·피드백·예상질문 답·생기부 글자가 모두 들어간 엑셀 파일을 내려받습니다(연락처는 넣지 않음). 숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다. 내려받은 사람과 시각이 기록에 남습니다. 파일은 안전한 곳에 두고 다른 사람에게 보내지 마세요.", "내려받기")) return;
+  if (!pick && !await ask("엑셀로 내보내기", "입시 학생의 자소서·피드백·예상질문 답·생기부 글자가 모두 들어간 엑셀 파일을 내려받습니다(연락처는 넣지 않음). 숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다. 내려받은 사람과 시각이 기록에 남습니다. 파일은 안전한 곳에 두고 다른 사람에게 보내지 마세요.", "내려받기")) return;
   B.busy = pick ? `${pick.school_year}${pick.part ?? ""}` : "all"; app.redraw();
   try {
     const d = await api<BackupResp>("admBackup", pick ?? {});
@@ -156,7 +156,7 @@ export function settingsMain(app: App): TemplateResult {
   const want: SetPart = isAdmMenu(app.route.menu) ? app.route.menu : "record";
   // 주소가 바뀐 뒤 hashchange 보다 먼저 다른 일이 다시 그려도, 고친 지시문이 있으면 그 갈래를 버리지 않는다(물음은 dialog.ts 가 — #163 확인 검수 N3)
   const part: SetPart = S.part && S.part !== want && dirty() ? S.part : want, title = SET_TITLE[part];
-  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: `‘${title}’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
+  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: `‘${title}’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`, go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null, part: "" }); B.split = null; svSet(""); }
   // 다른 갈래로 옮기면 그 갈래의 첫 지시문을 연다(고치던 글이 있으면 옮기기 전에 위 hashchange 가 묻는다)
   if (S.part !== part) {
@@ -197,7 +197,7 @@ export function settingsMain(app: App): TemplateResult {
 function backupCard(app: App): TemplateResult {
   return html`<div class="card" aria-label="엑셀 백업"><div class="ch"><h3>엑셀 백업</h3></div><div class="cb">
     <p class="note" style="margin:0 0 10px">생기부·자소서·면접·지원·합격 네 메뉴의 자료를 한 엑셀 파일로 내려받습니다(연락처는 넣지 않음).</p>
-    <button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내려받기"}</button>
+    <button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기"}</button>
   </div></div>`;
 }
 
@@ -243,7 +243,7 @@ async function saveScoring(app: App): Promise<void> {
     if (rejected(e)) {
       if (S.data!.scoring) putScoring(S.data!.scoring); // 먼저 마지막으로 받은 서버 값으로(다시 읽기도 막혀도 거절된 값이 칸에 남지 않게)
       if ((e as ApiError).status === 409) try { const d = await api<SettingsResp>("admSettings"); Object.assign(S.data!, { scoring: d.scoring, scoring_saved: d.scoring_saved, scoring_at: d.scoring_at }); if (d.scoring) putScoring(d.scoring); } catch { /* 다시 읽기 실패 — 아래 안내만 */ }
-      S.sMsg = (e as ApiError).status === 409 ? "다른 선생님이 목표 점수·구간 기준을 먼저 고쳤습니다. 덮어쓰지 않고 최신 기준을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요." : errMsg(e);
+      S.sMsg = (e as ApiError).status === 409 ? "다른 분이 목표 점수·구간 기준을 먼저 고쳤습니다. 덮어쓰지 않고 최신 기준을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요." : errMsg(e);
     } else S.sMsg = errMsg(e);
   }
   S.sBusy = false; app.redraw();
@@ -275,12 +275,12 @@ function blockedBy(key: string): string {
   return "생기부 올리기·진단을 시작할 수 없습니다.";
 }
 
-/** AI 지시문 카드: 내신 설정과 같은 꼴 — 표(지시문 · 지금 버전 · 고친 날 · 고친 분 · 고치기) + [고치기]로 여는 창(analysis/ai_prompts.ts) */
+/** AI 지시문 카드: 내신 설정과 같은 꼴 — 표(지시문 · 지금 버전 · 고친 날 · 고친 사람 · 고치기) + [고치기]로 여는 창(analysis/ai_prompts.ts) */
 function promptCard(app: App): TemplateResult {
   const wide = admWide(app), ai = S.data?.ai;
   const key = ai == null ? nothing : ai ? html`<span class="chip ok">AI 키·모델 있음</span>` : html`<span class="chip warn">AI 키·모델 없음</span>`;
   return html`<div class="card" style="margin-top:14px" aria-label="AI 지시문"><div class="ch"><h3>AI 지시문</h3>${key}</div><div class="cb">
-    <div class="tbox"><table class="t" aria-label="AI 지시문 목록"><thead><tr><th>지시문</th><th>지금 버전</th><th>고친 날</th><th>고친 분</th><th>${wide ? "고치기" : "보기"}</th></tr></thead>
+    <div class="tbox"><table class="t" aria-label="AI 지시문 목록"><thead><tr><th>지시문</th><th>지금 버전</th><th>고친 날</th><th>고친 사람</th><th>${wide ? "고치기" : "보기"}</th></tr></thead>
       <tbody>${myPrompts().map((x) => html`<tr><td class="l">${x.name}</td><td>${x.version ? `${x.version}번째` : html`<span class="chip warn">없음</span>`}</td>
         <td>${x.created_at ? ymdhm(x.created_at) : "-"}</td><td>${x.by_name || "-"}</td>
         <td>${wide ? html`<button class="btn sm" aria-label=${`${x.name} 고치기`} @click=${() => openPrompt(app, x.key, x.name)}>고치기</button>`
@@ -299,7 +299,7 @@ function openPrompt(app: App, key: string, name: string): void {
 
 function promptBody(app: App): TemplateResult {
   const p = S.p, old = !!p && p.version !== p.current, wide = admWide(app);
-  return html`<div class="db" aria-label="AI 지시문 편집">
+  return html`<div class="db" aria-label="AI 지시문 고치기">
     <p class="note" style="margin:0 0 10px">저장할 때마다 새 버전으로 남고 언제든 되돌릴 수 있습니다. 중괄호 { } 로 된 '답 모양' 부분은 바꾸지 마세요(AI 답을 읽는 자리).</p>
     ${S.part === "record" && S.key === "advice" ? html`<dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:var(--fs-s);color:var(--mute)">
       <dt><code>{{PAYLOAD}}</code></dt><dd style="margin:0">학생 자료 자리(학생 점수·항목이 들어갈 자리). 없으면 저장되지 않습니다.</dd>
@@ -318,8 +318,8 @@ function promptBody(app: App): TemplateResult {
         <button class="btn pri" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
       </div>` : wideNote("AI 지시문")}
       ${S.pMsg ? html`<div class="note" role=${S.pOk ? "status" : "alert"} style=${`margin-top:8px;color:var(${S.pOk ? "--ok" : "--bad"})`}>${S.pMsg}</div>` : nothing}
-      ${p.history.length ? html`<h3 style="font-size:var(--fs-l);margin:16px 0 6px">버전 이력</h3>
-        <div class="tbox"><table class="t" aria-label="지시문 버전 이력"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th style="text-align:right">글자 수</th><th>메모</th><th>보기</th></tr></thead><tbody>
+      ${p.history.length ? html`<h3 style="font-size:var(--fs-l);margin:16px 0 6px">이전 버전</h3>
+        <div class="tbox"><table class="t" aria-label="지시문 이전 버전"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th style="text-align:right">글자 수</th><th>메모</th><th>보기</th></tr></thead><tbody>
           ${p.history.map((h) => html`<tr><td>${h.version}번째${h.version === p.current ? html` <span class="chip ok">지금 씀</span>` : nothing}</td><td>${dtcell(h.created_at)}</td><td>${h.by_name || "이름 없음"}</td>
             <td style="text-align:right">${h.chars.toLocaleString()}</td><td class="note">${h.note}</td>
             <td style="white-space:nowrap">${h.version !== p.version ? html`<button class="btn sm" @click=${async () => { if (!dirty() || await ask("이전 버전 보기", "저장하지 않은 글이 있습니다. 이전 버전을 열면 고친 글은 사라집니다. 계속할까요?")) void loadPrompt(app, S.key, h.version); }}>보기</button>` : html`<span class="note">보는 중</span>`}</td></tr>`)}
@@ -341,7 +341,7 @@ async function save(app: App): Promise<void> {
 }
 async function restore(app: App, version?: number): Promise<void> {
   const p = S.p!, from = version ?? p.current - 1;
-  if (!await ask("지시문 되돌리기", `${from}번째 버전의 글로 되돌립니다(새 ${p.current + 1}번째 버전으로 저장되고, 지금 글은 이력에 남습니다). 이후 진단부터 적용됩니다.`, "되돌리기")) return;
+  if (!await ask("지시문 되돌리기", `${from}번째 버전의 글로 되돌립니다(새 ${p.current + 1}번째 버전으로 저장되고, 지금 글은 이전 버전에 남습니다). 이후 진단부터 적용됩니다.`, "되돌리기")) return;
   S.pBusy = true; svSet("saving"); app.redraw(); pDlg?.redraw();
   try {
     const r = await api<{ version: number; from: number }>("admPromptRestore", { key: S.key, version: from, base: p.current });

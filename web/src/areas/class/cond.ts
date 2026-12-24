@@ -33,13 +33,13 @@ export const setupHref = (app: App, courseId = S.courseId): string =>
   href(app.ws, "class", S.termId && courseId === S.courseId ? String(S.termId) : courseId ? `c${courseId}` : "0", "setup");
 /** 빈 자리 뒤에 붙이는 다음 할 일(2절 표 7): 설정 권한이면 [실전특강 설정] 링크, 아니면 요청 안내 — setupLink 와 같은 말 */
 export const setupGo = (app: App, what: string): TemplateResult => (can(app, "class", "admin")
-  ? html` <a href=${setupHref(app)}>실전특강 설정</a>에서 ${what}을 넣습니다.` : html` 원장님께 요청하세요.`);
+  ? html` <a href=${setupHref(app)}>실전특강 설정</a>에서 ${what}을 넣습니다.` : html` 관리자에게 요청하세요.`);
 /** 빈 자리에서 그 단계 화면(지금 학기의 screen — 날짜별 회차 detail · 주간 기록 week · 학생·반편성 roster)으로 가는 링크. 학기가 없으면 글만 */
 export const termGo = (app: App, screen: string, label: string): TemplateResult => (S.termId
   ? html`<a href=${href(app.ws, "class", String(S.termId), screen)}>${label}</a>` : html`${label}`);
 /** 과정·학기를 만들 수 있는 분(실전특강 설정 = 수업 관리)에게만 그리로 가는 길 */
 const setupLink = (app: App, msg: string): TemplateResult => html`<p class="note mt-empty">${msg}${can(app, "class", "admin")
-  ? html` <a href=${setupHref(app)}>실전특강 설정</a>에서 만듭니다.` : " 원장님께 요청하세요."}</p>`;
+  ? html` <a href=${setupHref(app)}>실전특강 설정</a>에서 만듭니다.` : " 관리자에게 요청하세요."}</p>`;
 
 /** 좁은 폭에서 펼친 왼쪽의 고르기를 키보드로 바꾸면 주소가 바뀌며 왼쪽이 닫히고 같은 칸이 조건 줄 맨 앞으로 옮겨 간다 —
  *  초점이 사라지지 않게, 고르기 안에 있던 초점을 다시 그린 뒤 같은 칸(과정 칸 또는 켜진 학기 단추)으로 옮긴다(#183 검수 4) */
@@ -78,7 +78,7 @@ function pickCtl(app: App): TemplateResult {
     //   설정 권한이 없으면 그 화면은 권한 없음이라 옮기지 않고 지금 화면·과정 그대로 두고 알린다(3차 점검 C-7)
     if (t) go(app.ws, "class", String(t.id), now());
     else if (can(app, "class", "admin")) go(app.ws, "class", `c${courseId}`, "setup");
-    else { toast("이 과정에 아직 학기가 없습니다. 원장님께 요청하세요."); app.redraw(); }
+    else { toast("이 과정에 아직 학기가 없습니다. 관리자에게 요청하세요."); app.redraw(); }
   };
   // 실전특강 설정(과정·반)은 과정 단위라 학기가 결과를 바꾸지 않는다 — 효과 없는 칸은 보이지 않는다(화면_기준 3-0)
   const noTerm = screen === "setup";

@@ -205,7 +205,7 @@ export function rulesMain(app: App): TemplateResult {
   return html`${top({ chips: html`<span class="chip">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""}</span>`,
     primary: ad ? html`${bads.length ? html`<span class="note bad" id="rules-bad-why" role="alert">틀린 칸: ${bads.map(([, , m]) => m).join(" ")}</span>` : sumBad ? html`<span class="note bad" id="rules-sum-why">항목 가중치 합이 100 이어야 저장됩니다(지금 ${sum})</span>` : nothing}<button class="btn pri" ?disabled=${R.saving || off}
       aria-describedby=${bads.length ? "rules-bad-why" : sumBad ? "rules-sum-why" : nothing} @click=${() => void saveRules(app)}>저장</button>` : undefined,
-    actions: html`${ad ? html`<button class="btn" @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 취소</button>` : nothing}${classLogButton(app, "rules", async () => { await loadRules(app); await loadTm(app); await loadPeriods(app); })}` })}
+    actions: html`${ad ? html`<button class="btn" @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 버리기</button>` : nothing}${classLogButton(app, "rules", async () => { await loadRules(app); await loadTm(app); await loadPeriods(app); })}` })}
   <div class="content"><div class="rules" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))">
     <div class="card"><div class="ch"><b>항목 가중치</b><span class=${sum === 100 ? "note" : "note bad"}>합 ${sum}${sum === 100 ? "" : " — 100 이어야 함"}</span></div><div class="cb rl">
       ${WL.map(([k, l]) => html`<label>${wlName(f, k, l)}${n(f.weights, k, 100, "1", "weights")}</label>`)}</div></div>
@@ -249,7 +249,7 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
       <tbody>${d.rounds.map((r) => html`<tr><td class="num">${r.no}회</td>
         <td><a href=${href(app.ws, "mock", String(r.assessment_id), "total")} title="모의고사 종합성적으로 갑니다">${mlabel(r.school_year, r.mock_round, r.name)}</a></td>
         <td>${r.on_date ? nw(dlabel(r.on_date)) : html`<span class="note">날짜 없음</span>`}${r.mock_date || !r.on_date ? nothing : html` <span class="note">(전에 학기에서 넣은 날 · 모의고사에 시행일을 넣으면 그 날로 바뀜)</span>`}</td>
-        <td>${ad ? html`<select class="sel" style="min-width:120px;text-align:center;text-align-last:center" aria-label=${`${r.no}회 석차 기준`} ?disabled=${R.tmBusy}
+        <td>${ad ? html`<select class="sel" style="min-width:120px;text-align:center;text-align-last:center" aria-label=${`${r.no}회차 석차 기준`} ?disabled=${R.tmBusy}
           @change=${async (e: Event) => {
             const el = e.target as HTMLSelectElement, v = el.value, ko = (x: string) => (x === "all" ? "응시자 전체" : "특강 수강생");
             // 점수가 있는 회는 석차 · 백분위가 다시 계산되므로 묻는다(총괄 결정 12-23)
@@ -267,7 +267,7 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
     ${ad ? html`<div class="rl" style="margin-top:var(--sp-3)">
       <label><span style="white-space:nowrap">이을 모의고사</span><select class="sel" aria-label="이을 모의고사" ?disabled=${R.tmBusy} @change=${(e: Event) => { R.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
         <option value="0" ?selected=${!pick}>고르세요</option>${opts.map((m) => html`<option value=${String(m.id)} ?selected=${m.id === R.pick}>${mlabel(m.school_year, m.round, m.title)}${m.date ? ` (${dlabel(m.date)})` : " (날짜 없음)"} · 응시 ${m.takers}명</option>`)}</select></label>
-      ${pick ? html`<span data-testid="tm-date" style="align-self:center">시험 날 ${pick.date ? html`<b>${dlabel(pick.date)}</b>` : html`<b>없음</b> <span class="note bad">${can(app, "scores_mock", "admin") ? html`<a href=${href(app.ws, "mock", String(pick.id), "settings")}>모의고사 설정</a>에서 시행일을 먼저 넣어 주세요` : "시행일을 넣어 달라고 원장님께 요청하세요"}</span>`}</span>` : nothing}
+      ${pick ? html`<span data-testid="tm-date" style="align-self:center">시험 날 ${pick.date ? html`<b>${dlabel(pick.date)}</b>` : html`<b>없음</b> <span class="note bad">${can(app, "scores_mock", "admin") ? html`<a href=${href(app.ws, "mock", String(pick.id), "settings")}>모의고사 설정</a>에서 시행일을 먼저 넣어 주세요` : "시행일을 넣어 달라고 관리자에게 요청하세요"}</span>`}</span>` : nothing}
       <button class="btn" ?disabled=${!pick || R.tmBusy || needDate}
         @click=${async () => {
           // 응시가 있는 모의고사를 이으면 이 학기 평가의 모의고사 몫이 다시 계산되므로 묻는다
@@ -306,7 +306,7 @@ function periodCard(app: App, ad: boolean): TemplateResult {
       ${ad ? html`<div class="rl" style="margin-top:var(--sp-3)"><button class="btn" ?disabled=${PR.busy}
         @click=${() => { PR.draft = d.periods.map((p) => ({ no: p.no, name: p.name, ids: [...p.ids] })); app.redraw(); }}>고치기</button>
         ${d.saved ? html`<button class="btn" ?disabled=${PR.busy} @click=${async () => {
-          if (!await ask("3회씩으로 되돌릴까요?", `저장한 리포트 기간을 모두 지우고 3회씩 자동으로 묶습니다. 11월 진단도 빠집니다. ${periodsHit(d) || "손으로 고친 총평 · 실행 계획은 남습니다."}`, "되돌리기")) return;
+          if (!await ask("3회씩으로 되돌릴까요?", `저장한 리포트 기간을 모두 삭제하고 3회씩 자동으로 묶습니다. 11월 진단도 빠집니다. ${periodsHit(d) || "손으로 고친 총평 · 실행 계획은 남습니다."}`, "되돌리기")) return;
           await savePeriods(app, [], "3회씩으로 되돌렸습니다.", true);
         }}>3회씩으로 되돌리기</button>` : nothing}</div>` : nothing}`,
       `${termName} · ${d.saved ? "저장한 기간" : "저장한 기간 없음 — 3회씩 자동"}${ad ? "" : " · 보기 전용(관리 권한이 바꿈)"}`);
@@ -329,11 +329,11 @@ function periodCard(app: App, ad: boolean): TemplateResult {
           : html`<span class="note">학기에 잇지 않은 모의고사가 없습니다.</span>`)
         : d.rounds.map((r) => box(p, r.assessment_id, `${r.round}회 · ${r.date ? mdw(r.date) : "날짜 없음"}`))}`)}</div>`)}</div>
     <div class="rl" style="margin-top:var(--sp-3)">
-      <button class="btn" ?disabled=${PR.busy || !nextNo()} @click=${() => { const n = nextNo(); dr.push({ no: n, name: `${n}차`, ids: [] }); app.redraw(); }}>기간 더하기</button>
-      ${dr.some((p) => p.no === 0) ? nothing : html`<button class="btn" ?disabled=${PR.busy} @click=${() => { dr.push({ no: 0, name: "11월 진단", ids: [] }); app.redraw(); }}>11월 진단 더하기</button>`}
+      <button class="btn" ?disabled=${PR.busy || !nextNo()} @click=${() => { const n = nextNo(); dr.push({ no: n, name: `${n}차`, ids: [] }); app.redraw(); }}>기간 추가</button>
+      ${dr.some((p) => p.no === 0) ? nothing : html`<button class="btn" ?disabled=${PR.busy} @click=${() => { dr.push({ no: 0, name: "11월 진단", ids: [] }); app.redraw(); }}>11월 진단 추가</button>`}
       <span style="flex:1"></span>
       ${bad ? html`<span class="note bad" id="rp-why">${bad}</span>` : nothing}
-      <button class="btn" ?disabled=${PR.busy} @click=${() => { PR.draft = null; app.redraw(); }}>고친 것 취소</button>
+      <button class="btn" ?disabled=${PR.busy} @click=${() => { PR.draft = null; app.redraw(); }}>고친 것 버리기</button>
       <button class="btn" ?disabled=${PR.busy || !!bad} aria-describedby=${bad ? "rp-why" : nothing} @click=${() => void savePeriods(app, dr, "리포트 기간을 저장했습니다.")}>리포트 기간 저장</button></div>`,
     `${termName} · 고치는 중 — [리포트 기간 저장]을 눌러야 바뀝니다`);
 }

@@ -72,7 +72,7 @@ test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이�
   const href = (key: string) => goHref("weiz", cards.find((c) => c.key === key)!.go);
   expect(href("pending")).toBe("#/weiz/admin/users");
   expect(href("weekly_missing")).toBe(`#/weiz/class/${S.term}/status?only=0`); // 원장 = 모든 칸(홈이 센 범위를 주소에, 누름 점검 #10)
-  expect(href("weekly_alerts")).toBe(`#/weiz/class/${S.term}/alerts/all`); // 강사 연결 없는 원장 → 전체 현황(누름 점검 #10)
+  expect(href("weekly_alerts")).toBe(`#/weiz/class/${S.term}/alerts/all`); // 선생님 연결 없는 원장 → 전체 현황(누름 점검 #10)
   expect(href("weekly_focus")).toMatch(new RegExp(`^#/weiz/class/${S.term}/focus/class\\?k=\\d+$`)); // 원장 → 반별 + 센 리포트 구간(같은 꼴 2)
   expect(cards.find((c) => c.key === "weekly_missing")!.value).toBe(1);
   // 할 일: 승인 대기(신청자 이름 · 급함) · 성적 미입력(밀린 입력 · 그 반·과목·회차 칸으로 바로)

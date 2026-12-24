@@ -140,7 +140,7 @@ test("1 과정 · 학기만", async ({ page, request }) => {
   checkSeen("1과정학기");
 });
 
-test("2 반 · 과목 · 강사", async ({ page, request }) => {
+test("2 반 · 과목 · 선생님", async ({ page, request }) => {
   test.setTimeout(400_000);
   await call(request, "staffSave", { name: "가상첫강사" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "대수", category: "수학" });

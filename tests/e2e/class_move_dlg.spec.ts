@@ -105,7 +105,7 @@ async function checkEval(page: Page, ps: Per[], tag: string) {
   // 학생 리포트 2차(4~6회): 빈 회 글 = 손 계산
   await page.goto(`/#/weiz/class/${S.term}/report/${S.cls[0]}`);
   await idle(page);
-  await page.getByLabel("리포트 차수").selectOption({ label: "리포트 2차 · 4~6회" });
+  await page.getByLabel("리포트 기간").selectOption({ label: "리포트 2차 · 4~6회" });
   await idle(page);
   await page.getByRole("table", { name: "학생 리포트 목록" }).locator("tbody tr").filter({ hasText: JEONG }).locator(".pv-open").click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });

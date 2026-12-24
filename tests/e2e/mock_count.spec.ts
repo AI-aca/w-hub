@@ -141,7 +141,7 @@ test("3: 일괄 PDF — 점수가 하나도 없는 학생은 빼고 이름을 �
   // 중3 = 점수 없는 13 하나뿐
   await page.goto(`/#/weiz/mock/${S.e2}/report?g=${encodeURIComponent("중3")}`);
   await expect(page.locator(".mk-rp-list tbody tr")).toHaveCount(1);
-  await page.getByRole("button", { name: "일괄 ZIP 이미지" }).click();
+  await page.getByRole("button", { name: "일괄 이미지 (ZIP)" }).click();
   await expect(page.getByText("점수가 없어 뺀 학생 1명: 가상인원13")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

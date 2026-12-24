@@ -103,12 +103,12 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
         ${info ? html`<div role="group" aria-label="입시 정보" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3)">
             <b style="grid-column:1/-1">입시 정보 <small class="note">비워도 됩니다(나중에 지원·합격 표의 [고치기]에서 고침)</small></b>
             <label class="fld"><span>지원학교</span><input aria-label="지원학교" maxlength="60" ?readonly=${f.busy} .value=${live(f.tgt)} @input=${txt("tgt")}></label>
-            <label class="fld"><span>담당 강사</span><input aria-label="담당 강사" maxlength="40" ?readonly=${f.busy} .value=${live(f.tch)} @input=${txt("tch")}></label>
+            <label class="fld"><span>담당 선생님</span><input aria-label="담당 선생님" maxlength="40" ?readonly=${f.busy} .value=${live(f.tch)} @input=${txt("tch")}></label>
             <label class="fld"><span>학급</span><select class="sel" aria-label="학급" ?disabled=${f.busy} @change=${(e: Event) => { f.cls = (e.target as HTMLSelectElement).value; }}>
               <option value="" ?selected=${!f.cls}>미정</option>${FO_CLASSES.map((c) => html`<option value=${c} ?selected=${f.cls === c}>${c}</option>`)}</select></label>
             <label style="display:flex;gap:6px;align-items:center;grid-column:1/-1"><input type="checkbox" aria-label="참고용 학생" ?disabled=${f.busy} .checked=${live(f.ref)}
               @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label></div>`
-          : html`<span class="note">입시 정보(지원학교·담당 강사·학급)는 지원·합격 표의 [고치기]에서 넣습니다(입시 입력 권한).</span>`}
+          : html`<span class="note">입시 정보(지원학교·담당 선생님·학급)는 지원·합격 표의 [고치기]에서 넣습니다(입시 입력 권한).</span>`}
       </form>
       <div class="df"><button class="btn" ?disabled=${f.busy} @click=${cancel}>취소</button>
         <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;

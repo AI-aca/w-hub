@@ -28,7 +28,7 @@ async function owner(page: Page, path: string) {
   await page.goto(`/#/weiz/class/${S.term}/${path}`);
 }
 
-test("준비: 과정 · 학기 · 과목 둘 · 반 둘 · 강사 둘 · 토요일 두 시간대 · 3주 회차 · 휴강 · 학생 셋 · 모의고사 두 회(날짜만)", async ({ request }) => {
+test("준비: 과정 · 학기 · 과목 둘 · 반 둘 · 선생님 둘 · 토요일 두 시간대 · 3주 회차 · 휴강 · 학생 셋 · 모의고사 두 회(날짜만)", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr");
   await call(request, "classSetup", { kind: "course", name: "가상 현황과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;
@@ -71,7 +71,7 @@ test("5 요약: 학기 계획(기간 · 수업 · 휴강 · 모의고사 · 과�
   await expect(row("과목마다 누적")).toContainText("기하 6시간");
   await expect(row("준비 현황")).toContainText("가상가반 2명", LOAD);
   await expect(row("준비 현황")).toContainText("가상나반 1명");
-  await expect(row("준비 현황")).toContainText("강사 2명");
+  await expect(row("준비 현황")).toContainText("선생님 2명");
   await expect(row("준비 현황")).toContainText("반 담임 0 / 2반");
   await expect(row("준비 현황")).toContainText("주간 기록 칸 4개");
   const box = page.getByTestId("text-plan_diff").getByLabel("작년과 달라지는 점", { exact: true });

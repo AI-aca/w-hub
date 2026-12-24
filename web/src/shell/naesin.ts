@@ -119,7 +119,7 @@ export function naesinMenu(app: App): View {
   const want = app.route.parts[0] || (scoreOn ? (can(app, "scores_naesin", "editor") ? "" : "stats") : paperOn && !can(app, "analysis", "editor") ? "qstats" : "");
   const paperKey = PAPER_KEYS[want];
   const paper = paperOn && (!!paperKey || !scoreOn);
-  if (!scoreOn && !paperOn) return { main: html`${head({ title: "내신" })}<div class="content"><div class="empty">내신을 볼 권한이 없습니다. 원장님께 요청하세요.</div></div>` };
+  if (!scoreOn && !paperOn) return { main: html`${head({ title: "내신" })}<div class="content"><div class="empty">내신을 볼 권한이 없습니다. 관리자에게 요청하세요.</div></div>` };
   // 화면 목록에 없는 세부 주소는 안내(모의고사·실전특강·관리와 같은 판정)
   const missing = unknownScreen("내신", want, [...NAESIN_SCREENS.map((s) => s.key), "log", ...Object.keys(PAPER_KEYS)],
     { href: href(app.ws, "naesin"), label: `‘${scoreOn ? (can(app, "scores_naesin", "editor") ? "성적 입력" : "성적 통계") : can(app, "analysis", "editor") ? "문항 입력" : "출제 통계"}’ 화면으로 가기` });

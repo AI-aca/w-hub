@@ -137,11 +137,11 @@ test("② 입시 정보 창 → [정보 고치기]: 화면을 옮기지 않고 �
   await expect(ed).toHaveCount(0);
   await expect(info).toBeVisible();
   // 입시 정보에 고친 것이 있으면 넘어가기 전에 묻는다([취소]면 그대로)
-  await info.getByLabel("수학 담당 강사").fill("가상강사");
+  await info.getByLabel("수학 담당 선생님").fill("가상강사");
   await info.getByRole("button", { name: "정보 고치기" }).click();
   await expect(ask(page)).toBeVisible();
   await ask(page).getByRole("button", { name: "취소" }).click();
-  await expect(info.getByLabel("수학 담당 강사")).toHaveValue("가상강사");
+  await expect(info.getByLabel("수학 담당 선생님")).toHaveValue("가상강사");
   await expect(ed).toHaveCount(0);
   expect(page.url()).toBe(url);
 });

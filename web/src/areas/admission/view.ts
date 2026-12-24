@@ -179,7 +179,7 @@ function side(app: App, sel: string): TemplateResult {
   const list = filtered().filter((r) => !f || (r.name + r.school_name).includes(f)); // 명단을 받기 전·못 받았을 때 '학생 0명'으로 보이지 않게(#161)
   return html`
     <div class="s1"><a class="btn wide" href=${toList(app)}>← 목록으로</a>
-      <input class="sel" type="search" data-find placeholder="명단에서 찾기" aria-label="명단에서 찾기" .value=${find} @input=${(e: Event) => { find = (e.target as HTMLInputElement).value; app.redraw(); }}></div>
+      <input class="sel" type="search" data-find placeholder="명단에서 검색" aria-label="명단에서 검색" .value=${find} @input=${(e: Event) => { find = (e.target as HTMLInputElement).value; app.redraw(); }}></div>
     <nav class="s2" aria-label="학생 명단">
       <div class="grp">${L.data ? `학생 ${list.length}명` : L.err ? "학생 명단을 받지 못했습니다" : "학생 …"}</div>
       ${list.slice(0, 400).map((r) => html`<a class="item stu ${r.student_id === sel ? "on" : ""}" href=${withQ(admHref(app.ws, r.student_id), qOf())} aria-current=${r.student_id === sel ? "page" : "false"}>
@@ -387,7 +387,7 @@ function listMain(app: App, only = ""): TemplateResult {
       ${sci ? infoBar(app, L.withDone, fo ? nothing : kindSeg(app)) : nothing}
       ${fo ? classLine(all) : nothing}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}
-      ${L.data.ai || es || iq || fo || sci ? nothing : aiWhy(app, { code: "ai_off", msg: "" }, "AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 원장님께 AI 키를 넣어 달라고 말씀해 주세요.")}
+      ${L.data.ai || es || iq || fo || sci ? nothing : aiWhy(app, { code: "ai_off", msg: "" }, "AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 관리자에게 AI 키를 넣어 달라고 요청하세요.")}
       ${iq && IL.err ? loadErr(IL.err, () => { IL.err = ""; void loadIqList(app, L.withDone); }) : nothing}
       ${fo && iq ? asgErr(app) : nothing}
       ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}

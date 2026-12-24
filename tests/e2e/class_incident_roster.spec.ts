@@ -42,7 +42,7 @@ test("준비: 가상 과정 · 학기 · 반 둘 · 반 학생 하나씩", async
   }
 });
 
-test("명부가 늦게 와도(2초) 반을 고르면 그 반 학생이 학생 칸에 나온다 · 보고 등록", async ({ page }) => {
+test("명부가 늦게 와도(2초) 반을 고르면 그 반 학생이 학생 칸에 나온다 · 보고 쓰기", async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1707, height: 960 });
   await prepare(page);
@@ -70,7 +70,7 @@ test("명부가 늦게 와도(2초) 반을 고르면 그 반 학생이 학생 �
   await stu.selectOption({ label: "가상보고갑" });
   await inc.getByLabel("내용", { exact: true }).fill("가상: 숙제 노트를 두고 옴");
   await shot(page, "incident_roster_01_명부_늦게_와도_학생칸_1707");
-  await inc.getByRole("button", { name: "보고 등록" }).click();
+  await inc.getByRole("button", { name: "보고 쓰기" }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   const row = page.locator(".content table tbody tr", { hasText: "숙제 노트를 두고 옴" });
   await expect(row).toContainText("가상보고갑", LOAD);

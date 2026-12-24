@@ -26,5 +26,5 @@ export function myPerms(app: App): TemplateResult {
       const x = acc[a.area];
       return html`<li data-area=${a.area}><b>${a.name}</b><span class="mp-r">${a.area === PUSH_AREA ? "보낼 수 있음" : html`${ROLE_KO[x.role]}<small>${CAN_KO[x.role]}</small>`}</span>${a.uses_centers ? html`<span class="mp-c">${cname(x.center_ids)}</span>` : ""}</li>`;
     })}</ul>`
-      : html`<p class="mp-none">이 작업공간에서 쓸 수 있는 권한이 없습니다. 원장님께 요청하세요.</p>`}</div>`;
+      : html`<p class="mp-none">이 작업공간에서 쓸 수 있는 권한이 없습니다. 관리자에게 요청하세요.</p>`}</div>`;
 }

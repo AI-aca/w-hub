@@ -79,7 +79,7 @@ async function loadPending(): Promise<void> {
 export function bulkMain(app: App): TemplateResult {
   // 열람 계정이 주소로 바로 들어온 경우: 왼쪽 목록에 없는 화면 — 까닭과 갈 곳(화면_기준 5-4). 올리기·진단 동작은 서버도 막는다
   if (!can(app, "admission", "editor")) {
-    return deniedMain({ kind: "perm", msg: "생기부 일괄 올리기·진단은 입력 권한이 있는 선생님만 쓸 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: admHref(app.ws), label: "생기부 목록으로" } });
+    return deniedMain({ kind: "perm", msg: "생기부 일괄 올리기·진단은 입력 권한이 있는 선생님만 쓸 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws), label: "생기부 목록으로" } });
   }
   flow.redraw = app.redraw;
   wakeStopped();
@@ -259,7 +259,7 @@ function diagCard(app: App): TemplateResult {
           <td style="font-size:var(--fs-s);white-space:nowrap">${s?.did ? html`<a href=${admHref(app.ws, i.student_id, "report", String(s.did), "parent")}>결과 열기</a>` : s?.msg ?? ""}</td></tr>`;
       }) : html`<tr><td colspan=${oneC ? 9 : 10} class="empty" data-wrap>진단할 생기부가 없습니다. 위 1.에서 올리기·글자로 바꾸기가 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
-      <button class=${upFocus() ? "btn" : "btn pri"} ?disabled=${!selN || run || !!diagBlock()} @click=${async () => { if (await ask("일괄 진단", `선택한 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>선택한 ${selN}명 진단</button>
+      <button class=${upFocus() ? "btn" : "btn pri"} ?disabled=${!selN || run || !!diagBlock()} @click=${async () => { if (await ask("일괄 진단", `고른 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>고른 ${selN}명 진단</button>
       <button class="btn" ?disabled=${run || !Object.values(G.st).some((x) => x.state === "fail" || x.stopped) || !!diagBlock()} @click=${() => { Object.entries(G.st).forEach(([id, x]) => { if (x.state === "fail" || x.stopped) G.sel.add(Number(id)); }); void diagStart(); }}>실패·중지된 것 다시 진단</button>
       ${run ? html`<button class="btn" ?disabled=${G.stopping} @click=${() => stopFlow("일괄 진단", diagInfo(), () => { G.stop = true; G.stopping = true; }, G.logs)}>${G.stopping ? "중지 중…" : "중지"}</button>` : nothing}
       <span class="note" role="status">${G.phase === "idle" && !G.watching.size ? `표시 ${list.length}건` : `진단 완료 ${c("done")} · 실패 ${c("fail")} · 진행 중 ${c("run")}`}</span>
@@ -273,7 +273,7 @@ function diagInfo() {
   const e = Object.entries(G.st);
   return { run: e.filter(([, x]) => x.state === "run").map(([id]) => n(id)), wait: e.filter(([, x]) => x.state === "wait").length, done: e.filter(([, x]) => x.state === "done").length };
 }
-const STEP_SHORT: Record<string, string> = { extract: "채점", advice: "조언 생성", parse: "글자로 바꾸기" };
+const STEP_SHORT: Record<string, string> = { extract: "채점", advice: "조언 만들기", parse: "글자로 바꾸기" };
 const stepOf = (j: Job) => { const plan = (j.result?.plan ?? []) as string[]; return STEP_SHORT[plan[j.step] ?? ""] ?? ""; };
 
 async function follow(i: Pend, jobId: string): Promise<void> {

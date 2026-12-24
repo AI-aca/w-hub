@@ -74,7 +74,7 @@ const OTHER_CENTER = "다른 센터 학생이 든 칸은 그 센터 담당 선�
 const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.other_center ? "(다른 센터 학생)" : `${label(s)}${s.hidden ? " (숨김)" : ""}`);
 
 export function mockMain(app: App): TemplateResult {
-  if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답변으로 가기" : "생기부 기반 질문으로 가기" } });
+  if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답변으로 가기" : "생기부 기반 질문으로 가기" } });
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, data: null, err: "", st: "" });
   tab = kindOf(app);
   // 왼쪽 학년도나 학교 탭을 바꾸면 앞 일정은 내리고(그 칸을 고치지 않게) 새로 부른다
@@ -181,7 +181,7 @@ async function delDay(app: App, d: Resp, x: Day): Promise<void> {
   let seen = of(d), n = seen.length;
   const other = new Set(d.students.filter((s) => s.other_center).map((s) => s.id));
   const o = d.slots.filter((s) => s.day_id === x.id && other.has(s.student_id)).length;
-  if (o) { toast(`이 날짜에 다른 센터 학생이 든 칸이 ${o}개 있어 지울 수 없습니다. ${OTHER_CENTER}`, "bad"); return; }
+  if (o) { toast(`이 날짜에 다른 센터 학생이 든 칸이 ${o}개 있어 삭제할 수 없습니다. ${OTHER_CENTER}`, "bad"); return; }
   const askDel = (was?: number) => ask("모의면접 날짜 삭제", `${was == null ? "" : was === n ? "그사이 다른 분이 배정한 학생을 바꿨습니다. " : `그사이 다른 분이 배정을 바꿔 ${was}칸에서 ${n}칸이 되었습니다. `}${dayLabel(x.day_date)} 모의면접 날짜를 삭제할까요?${n ? ` 이 날 배정한 학생 칸 ${n}개도 함께 삭제됩니다.` : ""}`, "삭제");
   if (!await askDel()) return;
   // 지우기 직전에 다시 받아, 그사이 배정이 달라졌으면 지우지 않고 다시 묻는다. 받은 뒤 지우기까지의 짧은 틈은 본 칸들(slots)을 같이 보내 서버가 막는다(저장 걷기 12-24)

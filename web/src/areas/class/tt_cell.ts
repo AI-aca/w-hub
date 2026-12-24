@@ -10,7 +10,7 @@ import { conflictAsk, saveErr, saveOnce } from "./log";
 export type Row = Slot | Session;
 type Field = "subject_id" | "staff_id" | "note";
 const FIELDS: Field[] = ["subject_id", "staff_id", "note"];
-const FIELD_KO: Record<Field, string> = { subject_id: "과목", staff_id: "강사", note: "메모" };
+const FIELD_KO: Record<Field, string> = { subject_id: "과목", staff_id: "선생님", note: "메모" };
 const showField = (k: Field, v: unknown): string => (v == null || v === "" ? "" : k === "subject_id" ? subjName(Number(v)) : k === "staff_id" ? staffName(String(v)) : String(v));
 const showCell = (c: Cell | null | undefined): string => (c ? FIELDS.map((k) => showField(k, c[k])).filter(Boolean).join(" · ") : "");
 const withCell = (cells: Cell[], classId: number, c: Cell | null): Cell[] =>

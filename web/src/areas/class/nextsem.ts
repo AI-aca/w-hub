@@ -129,7 +129,7 @@ export function rosterViews(app: App, cur: "now" | "next"): TemplateResult | und
 
 export function nextMain(app: App, tabs: Tab[], part?: string): TemplateResult {
   if (!can(app, "scores_weekly", "viewer")) {
-    return deniedMain({ kind: "perm", msg: "새 학기 반 나누기는 성적을 보며 정하는 화면이라 ‘성적·실전특강’ 열람 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 요청하세요.", go: { href: href(app.ws, "class", String(S.termId), "roster"), label: "‘학생·반편성’ 화면으로 가기" } });
+    return deniedMain({ kind: "perm", msg: "새 학기 반 나누기는 성적을 보며 정하는 화면이라 ‘성적·실전특강’ 열람 권한이 있는 분만 볼 수 있습니다. 필요하면 관리자에게 요청하세요.", go: { href: href(app.ws, "class", String(S.termId), "roster"), label: "‘학생·반편성’ 화면으로 가기" } });
   }
   const ts = S.meta?.terms ?? [], cur = ts.find((t) => t.id === S.termId)!;
   const { list, def } = nextTerms(ts, cur);

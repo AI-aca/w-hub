@@ -1,4 +1,4 @@
-// 실전특강 › 평가 › 학생 상세의 모의고사 회차 표: [이 회 빼기](까닭 한 줄) · [다시 넣기] — 총괄 결정 12-22(PC 1707, 손 계산 대조).
+// 실전특강 › 평가 › 학생 상세의 모의고사 회차 표: [이 회차 빼기](까닭 한 줄) · [다시 넣기] — 총괄 결정 12-22(PC 1707, 손 계산 대조).
 //   빼면: 그 회가 흐리게 · 까닭 · 뺀 분이 보이고, 모의 몫 · 최종 · 석차가 바로 다시 셈되고, 새로 고쳐도 남고, [바뀐 내역]에 '모의고사 빼기'로 남는다.
 //   다시 넣으면 처음 값으로. 옛 빼기 기록(학생 · 까닭이 없는 모양 · 객체가 아닌 detail)은 '적지 않음' · '까닭 없음'으로 보이고 화면이 깨지지 않는다.
 //   학생 상세 머리글의 모의 몫 안내는 셈 방식(회 환산 평균 / 과목마다)에 맞는다. 결시 회는 그대로 셈에서 뺀다.
@@ -126,7 +126,7 @@ test("준비(다른 메뉴의 일): 과정 · 학기 · 과목 둘 · 반 · 수
   }
 });
 
-test("학생 상세 회차 표: 이 회 빼기(까닭) → 모의 몫 · 최종 · 석차 다시 셈 → 새로 고침 · 바뀐 내역 → 다시 넣기 · 옛 기록 · 셈 방식 안내", async ({ page }) => {
+test("학생 상세 회차 표: 이 회차 빼기(까닭) → 모의 몫 · 최종 · 석차 다시 셈 → 새로 고침 · 바뀐 내역 → 다시 넣기 · 옛 기록 · 셈 방식 안내", async ({ page }) => {
   test.setTimeout(300_000);
   await prepare(page);
   await page.setViewportSize({ width: 1707, height: 960 });
@@ -150,8 +150,8 @@ test("학생 상세 회차 표: 이 회 빼기(까닭) → 모의 몫 · 최종 
   await shot(page, "학생상세_회차표", rt);
 
   // 2. [1회 빼기] → 까닭 한 줄 → [빼기 저장]: 그 회 흐리게 · 까닭 · 뺀 분, 최종 · 석차 다시 셈(병 1회 30점을 빼면 200점 한 회 → 3위 → 1위)
-  await row(1).getByRole("button", { name: "1회 빼기" }).click();
-  await sh.getByLabel("1회 빼는 까닭").fill(WHY);
+  await row(1).getByRole("button", { name: "1회차 빼기" }).click();
+  await sh.getByLabel("1회차 빼는 까닭").fill(WHY);
   const saved = page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes("\"mockSkipSave\""));
   await sh.getByRole("button", { name: "빼기 저장" }).click();
   expect((await (await saved).json()).ok, "빼기 저장").toBe(true);
@@ -160,7 +160,7 @@ test("학생 상세 회차 표: 이 회 빼기(까닭) → 모의 몫 · 최종 
   await expect(row(1)).toContainText(`까닭: ${WHY}`);
   await expect(row(1)).toContainText("원장");
   await expect(row(1).locator("td").nth(2)).toHaveText("-");
-  await expect(row(1).getByRole("button", { name: "1회 다시 넣기" })).toBeVisible();
+  await expect(row(1).getByRole("button", { name: "1회차 다시 넣기" })).toBeVisible();
   await expect(sh.locator(".mini4")).toContainText(H1["가상회차병"].final.toFixed(1));
   await expect(sh.locator(".dh"), "석차 다시 셈").toContainText(`${H1["가상회차병"].rank}위 / 3명`);
   const mockCell = async () => { const t = sh.locator("table", { has: page.locator("th", { hasText: "과목 종합" }) }); const hd = (await t.locator("thead th").allInnerTexts()).map((x) => x.trim());
@@ -187,7 +187,7 @@ test("학생 상세 회차 표: 이 회 빼기(까닭) → 모의 몫 · 최종 
 
   // 4. [다시 넣기] → 처음 값 · 석차
   sh = await openDetail(page, "가상회차병");
-  await sh.getByRole("button", { name: "1회 다시 넣기" }).click();
+  await sh.getByRole("button", { name: "1회차 다시 넣기" }).click();
   await expect(sh.getByRole("table", { name: "가상회차병 모의고사 회차" }).locator('tbody tr[data-round="1"]')).toHaveAttribute("data-skip", "0");
   await expect(sh.locator(".dh")).toContainText(`${H0["가상회차병"].rank}위 / 3명`);
   await page.keyboard.press("Escape");

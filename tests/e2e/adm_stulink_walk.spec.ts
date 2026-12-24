@@ -93,7 +93,7 @@ test("링크 복사 → 학생 쓰기·저장·새로 고침 → 선생님 편�
   await student(sp, url1);
   await sp.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await sp.getByLabel("자소서 글").fill(TXT);
-  await sp.getByRole("button", { name: "저장하기" }).click();
+  await sp.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(sp, "자소서 저장").getByRole("button", { name: "저장" }).click();
   await expect(sp.locator(".ps-top .savest")).toHaveText("저장됨");
   await sp.reload();
@@ -157,12 +157,12 @@ test("링크 복사 → 학생 쓰기·저장·새로 고침 → 선생님 편�
   // 7. 아주 긴 글(2만 1자): 저장 거절 · 쉬운 말 · 쓴 글은 칸에 그대로 · DB 는 앞 글
   const LONG = "가".repeat(20001);
   await sp.getByLabel("자소서 글").fill(LONG);
-  await sp.getByRole("button", { name: "저장하기" }).click();
+  await sp.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(sp, "자소서 저장").getByRole("button", { name: "저장" }).click();
   await expect(sp.getByText(`'${Q1}' 문항 글이 너무 깁니다(2만 자까지).`).first()).toBeVisible();
   await expect(sp.getByLabel("자소서 글"), "쓴 글은 그대로").toHaveValue(LONG);
   await expect(sp.locator(".ps-cnt.over"), "800자 넘음은 색만이 아니라 글로도").toContainText("제한을 넘었습니다(저장은 됩니다)");
-  await expect(sp.getByRole("button", { name: "저장하기" }), "저장 중이 풀려 다시 누를 수 있음").toBeEnabled();
+  await expect(sp.getByRole("button", { name: "저장", exact: true }), "저장 중이 풀려 다시 누를 수 있음").toBeEnabled();
   expect((await db`select content from admission.essays where track_id = ${Number(S.tid)} and question_label = ${Q1} order by id desc limit 1`)[0].content, "DB 는 앞 글").toBe(TXT);
   await shot(sp, "04_아주긴글_거절");
   await tc.close(); await sc.close();

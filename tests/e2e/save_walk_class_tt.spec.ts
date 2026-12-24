@@ -1,7 +1,7 @@
 // 저장 걷기 — 실전특강 시간표: 시간대 추가·고치기·삭제(slotSave · slotDelete) · 반 칸(slotCellSave) · 회차 추가(sessionSave).
 //   동작마다: 넣기 → 새로 고침 → 그대로 · 두 창(늦은 쪽은 덮지 않고 안내) · 서버 오류·끊김 때 거짓 '저장했습니다' 없음 + 쓴 것 남음
 //   · 서버는 넣었는데 답이 끊긴 뒤 다시 눌러도 두 번 들어가지 않음.
-//   이미 다른 시험이 보는 것: [저장] 두 번 = 요청 하나 · 저장 중 닫기 물음(class — saveChecks) · 주차 일괄 생성 다시 누름(class_moves 등).
+//   이미 다른 시험이 보는 것: [저장] 두 번 = 요청 하나 · 저장 중 닫기 물음(class — saveChecks) · 주차 한꺼번에 만들기 다시 누름(class_moves 등).
 //   자료는 모두 지어낸 가상 자료.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
