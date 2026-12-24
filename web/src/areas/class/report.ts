@@ -271,9 +271,9 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
   `)}
   ${page(3, html`
     <h3 class="rp-h"><span class="dot">5</span>학습 태도 · 과제</h3>
-    <div class="tbox"><table class="t rp-t"><thead><tr><th>출결 점수</th><th>과제 평균</th><th>발표</th><th>위클리테스트</th><th>오답노트 미흡</th><th>이론노트 미흡</th></tr></thead>
+    <div class="tbox"><table class="t rp-t"><thead><tr><th>출결 점수</th><th>과제 평균</th><th>적극성</th><th>위클리테스트</th><th>오답노트 미흡</th><th>이론노트 미흡</th></tr></thead>
       <tbody><tr><td>${f1(h.att)} <span class="note">반 ${f1(h.attAvg)}</span></td><td>${h.hwL} <span class="note">${f1(h.hw)}점 · 반 ${f1(h.hwAvg)}</span></td>
-        <td>${h.act}회 <span class="note">반 ${f1(h.actAvg)}회</span></td><td>${f1(h.test)} <span class="note">반 ${f1(h.testAvg)}</span></td>
+        <td>${f1(h.act)} <span class="note">반 ${f1(h.actAvg)}</span></td><td>${f1(h.test)} <span class="note">반 ${f1(h.testAvg)}</span></td>
         <td>${h.ntM}회 <span class="note">반 ${f1(h.ntMAvg)}회</span></td><td>${h.ntS}회 <span class="note">반 ${f1(h.ntSAvg)}회</span></td></tr></tbody></table></div>
     ${r.care ? html`<div class="rp-care"><b>학원 사후관리</b><span>${mdText(r.care)}</span></div>` : nothing}
     <h3 class="rp-h"><span class="dot">6</span>다음 리포트까지 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>

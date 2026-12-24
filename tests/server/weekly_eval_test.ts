@@ -94,6 +94,9 @@ Deno.test("반 이력(lib/class_on.ts 를 학생 번호로 — dashboard.ts trac
   deepStrictEqual([T.classOn("a", "2026-10-17"), T.classOn("a", "2026-10-18"), T.classOn("a", "2026-12-01"), T.classOn("b", "2026-10-01"), T.classOn("x", "2026-10-01")], [2, 1, 1, 2, null]);
   deepStrictEqual([T.pausedOn("a", "2026-10-31"), T.pausedOn("a", "2026-11-01"), T.pausedOn("a", "2026-11-15"), T.pausedOn("b", "2026-10-01")], [false, true, false, true]);
   deepStrictEqual([T.movedIn("a", "2026-12-01"), T.movedIn("a", "2026-10-01"), T.classesOf("a").sort()], [{ on_date: "2026-10-18", from_class: 2 }, null, [1, 2]]);
+  // 그 날까지 있었던 반만(끝난 기간의 리포트에 나중 반의 과목이 0점으로 끼지 않게): 옮기기 전날 = 옛 반만 · 옮긴 날부터 둘 다 · 입반 전 = 없음
+  const U = trackOf(new Map([["n", { e: { student_id: "n", class_id: 3, status: "active" }, moves: [mv(4, "2026-10-01", null, 3, "입반")] }]]));
+  deepStrictEqual([T.classesOf("a", "2026-10-17"), T.classesOf("a", "2026-10-18").sort(), T.classesOf("b", "2026-01-01"), U.classesOf("n", "2026-09-30"), U.classesOf("n", "2026-10-01")], [[2], [1, 2], [2], [], [3]]);
 });
 
 Deno.test("복습 테스트: 미응시 = 0점, 빼기 회는 빼고, 모두 빼기면 0점(기록표 '2차만 반영' 빈칸 = 0)", () => {
