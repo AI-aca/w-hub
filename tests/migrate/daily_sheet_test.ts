@@ -4,7 +4,9 @@
 //   cd tests/migrate && deno test -A daily_sheet_test.ts
 import { deepStrictEqual, ok, throws } from "node:assert";
 import { calcOf, compareTabs, compareTotalsWith, entryText, extractOf, gradeOf, type LegacyEntry, notCheckedTotals, parseAll, parseMonth, planOf, preLinks, tabDay } from "../../tools/migrate/daily_sheet.ts";
-import { type Day, genDays, type Line, monthFile, rng, roundTrip, type Sheet, tabName } from "./daily_kit.ts";
+import { compareWeeks, parseWeekly, weekTitle } from "../../tools/migrate/daily_weekly.ts";
+import { addDays, weekOf } from "../../supabase/functions/api/lib/daily_calc.ts";
+import { type Day, genDays, type Line, monthFile, rng, roundTrip, type Sheet, tabName, weeklyTab, weeksOf } from "./daily_kit.ts";
 
 Deno.test("탭 이름·학년 규칙", () => {
   deepStrictEqual(tabDay("0305(목)", 2026), "2026-03-05");
@@ -100,6 +102,56 @@ Deno.test("총계 탭(#159 검수 중간 2): 칸 이름으로 찾아 다시 센 
   const nc = notCheckedTotals(all3.months, all3.totals);
   deepStrictEqual(nc.length, 1);
   ok(nc[0].startsWith("2026-02 총계 탭: 전월 말일 학생수·당월 학생수·") && nc[0].includes("진단비"), nc[0]);
+});
+
+Deno.test("주간 변화 탭: 있을 법한 네 짜임 모두 요일·주 끝 학생수 차이 0 · 한 칸 바꾸면 그 날·칸만 차이 · 계 칸 어긋남은 4절 ① · 못 읽은 주는 까닭과 자리로", async () => {
+  const start = [80, 8, 4], rand = rng(11), feb = genDays("2026-02", rand, null), mar = genDays("2026-03", rand, null), weeks = weeksOf([...feb, ...mar], start);
+  const plain = [monthFile("2026-02", feb, start)]; plain.push(monthFile("2026-03", mar, plain[0].end));
+  const all = parseAll(await Promise.all(plain.map(async (f) => parseMonth(await roundTrip(f.sheets))))), calc = calcOf(all)!;
+  const F = all.tabs[0].day, L = all.tabs.at(-1)!.day, needed = new Set(all.tabs.map((t) => weekOf(t.day).from)).size;
+  const blocks = async (tab: Sheet) => parseWeekly("2026-02", await roundTrip([tab]));
+  for (const shape of ["down", "side", "one", "days"] as const) {
+    const got = await blocks(weeklyTab(weeks, shape)), r = compareWeeks(got, calc, all.tabs, F, L);
+    deepStrictEqual([shape, got.length, got.filter((b) => b.problem).length, r.weeks, r.diffs, r.not_checked], [shape, weeks.length, 0, needed, [], []]);
+    // 한 칸(둘째 주 수요일 퇴원 특강) +1 · 주 끝 정규 +2 → 그 두 칸만(계 칸은 시트 안 어긋남이라 설명된 차이)
+    const w = structuredClone(weeks), day = w[1].inc.findIndex((x, i) => i > 1 && x), date = addDays(w[1].mon, day);
+    const tab = weeklyTab(w.map((x, i) => i === 1 ? { ...x, dec: x.dec.map((v, j) => j === day ? [v![0], v![1] + 1, v![2]] : v), end: [x.end[0] + 2, x.end[1], x.end[2]] } : x), shape);
+    const d = compareWeeks(await blocks(tab), calc, all.tabs, F, L);
+    deepStrictEqual(d.diffs.map((x) => [x.day, x.what, x.sheet! - x.calc!]), [
+      [date, "주간 변화 퇴원/휴원 special", 1], [date, "주간 변화 퇴원/휴원 계", 1], [addDays(w[1].mon, 5), "주 끝 학생수 regular", 2], [addDays(w[1].mon, 5), "주 끝 학생수 계", 2]], shape);
+  }
+  // 계 칸만 틀림 → 시트 자체 어긋남(4절 ①)
+  const t1 = weeklyTab(weeks, "down"), k = t1.rows.findIndex((r) => r[1] === "계"), c = t1.rows[k].findIndex((v, i) => i > 1 && typeof v === "number");
+  (t1.rows[k][c] as number) += 5;
+  deepStrictEqual(compareWeeks(await blocks(t1), calc, all.tabs, F, L).diffs.map((x) => x.why?.slice(0, 4)), ["4절 ①"]);
+  // 못 읽는 꼴: 주마다 까닭·자리가 '대조 안 함'에, 나머지 주는 그대로 견줌
+  const odd = async (f: (rows: Sheet["rows"], at: number) => void) => {
+    const t = weeklyTab(weeks, "down"), at = t.rows.findIndex((r) => r[0] === weeks[1].title);
+    f(t.rows, at);
+    const r = compareWeeks(await blocks(t), calc, all.tabs, F, L);
+    deepStrictEqual([r.weeks, r.diffs], [needed - 1, []]);
+    ok(r.not_checked.at(-1)!.includes(`채운 주 덩어리를 찾지 못함 — ${weeks[1].mon} 주`), r.not_checked.join("\n"));
+    return r.not_checked[0];
+  };
+  ok((await odd((r, at) => { r[at + 1][4] = "?"; })).includes(`요일(월~토) 글자를 찾지 못함 — ${weeks[1].mon} 주(2026-02 파일 A`));
+  ok((await odd((r, at) => { r[at + 2][2] = "셋"; })).includes("0 이상 정수가 아님"));
+  ok((await odd((r, at) => { r[at + 1][8] = "토"; r[at + 2][8] = 1; r[at + 2][7] = 1; })).includes("같은 요일·구분·유형 칸이 둘"));
+  ok((await odd((r, at) => { r[at][0] = weeks[1].title.replace("(월)", "(화)"); })).includes("날짜·요일이 맞지 않음"));
+  ok((await odd((r, at) => { for (let i = 2; i < 10; i++) for (let j = 2; j < 8; j++) r[at + i][j] = ""; })).includes("채운 주 덩어리를 찾지 못함"));
+  // 주 끝 학생수 칸만 못 찾으면 요일은 견주고 그것만 '대조 안 함'
+  const t2 = weeklyTab(weeks, "down");
+  for (const r of t2.rows) if (r[0] === "학생수") r[0] = "인원";
+  const n2 = compareWeeks(await blocks(t2), calc, all.tabs, F, L);
+  deepStrictEqual([n2.weeks, n2.diffs, n2.not_checked.length], [needed, [], 1]);
+  ok(n2.not_checked[0].includes("주 끝 학생수 칸을 하나로 정하지 못함"));
+  // 범위 밖 날은 견주지 않고 알림 · 해를 넘는 주 · 주 이름 규칙
+  const cut = compareWeeks(await blocks(weeklyTab(weeks, "down")), calc, all.tabs, F, all.tabs[8].day);
+  deepStrictEqual(cut.diffs, []);
+  deepStrictEqual(weekTitle("12/28(월)~1/2(토)", "2026-12"), { from: "2026-12-28", to: "2027-01-02" });
+  deepStrictEqual(weekTitle("12/29(월) ~ 1/3(토)", "2026-01"), { from: "2025-12-29", to: "2026-01-03" });
+  deepStrictEqual(weekTitle("3/2~7", "2026-03"), { from: "2026-03-02", to: "2026-03-07" });
+  deepStrictEqual([weekTitle("3/2(월)~3/14(토)", "2026-03"), weekTitle("2/30~3/5", "2026-03"), weekTitle("가상", "2026-03")], [null, null, null]);
+  deepStrictEqual(parseWeekly("2026-02", await roundTrip(plain[0].sheets)), [], "주 이름이 없는 탭");
 });
 
 Deno.test("멈추는 경우: 모르는 구분·진단에 유형·유형 빈칸·머리 없음·모르는 탭·같은 달 두 파일·총계 탭 없음 (메시지에 이름 없음)", async () => {

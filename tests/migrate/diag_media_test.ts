@@ -5,6 +5,7 @@
 //      (쓰는 것·받은 폴더에 없는 것은 남김, 잠금 안에서 다시 읽은 쓰는 경로도 남김)
 //   ④ 명령 줄(diag_media_cli.ts)을 따로 띄워 plan · run(시험) · compare 끝 코드 · 출력에 키·파일 이름 없음(목록 파일에만) · run --apply 는 --target 없으면 멈춤
 //   ⑤ 짝 표시 판정(pairVerdict) · 30MB 넘는 파일은 읽지 않음
+//   ⑥ 짝표 만들기(diag_manifest.ts): 드라이브 목록(폴더 줄 · path 줄 · 쪽 나눔) → 짝표 · 옛 파일 ↔ 새 저장소 파일 표 · 멈추는 경우 · 명령 줄(덮지 않음)이 만든 짝표로 올리기 계획까지
 // DB 가 있어야 하는 run --apply · undo · diag.ts 넣기 끝까지는 diag_media_db_test.ts. 자료는 모두 지어낸 것(tests/migrate/diag_kit.ts).
 //   cd tests/migrate && deno test -A diag_media_test.ts
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
@@ -13,6 +14,7 @@ import {
   attachIds, checkPlan, compareMedia, type LocalFile, md5Bytes, mediaPlan, mediaTarget, memoryStore, MIGRATED_PATH_RE, missingMedia, missingText, pairVerdict,
   type PlanItem, realMime, restStore, ruleOf, scanMedia, sha256Bytes, undoMedia, uploadPlan,
 } from "../../tools/migrate/diag_media.ts";
+import { make, manifestOf } from "../../tools/migrate/diag_manifest.ts";
 import { LIVE_OK, storeFrom } from "../../tools/migrate/diag_source.ts";
 import { ensurePrivate } from "../../tools/migrate/storage_rest.ts";
 import { MEDIA_BUCKET, sniff } from "../../supabase/functions/api/lib/bank_media_rules.ts";
@@ -369,4 +371,90 @@ Deno.test("옮기기 경로 모양: 이 도구가 만드는 것만 맞고 화면
   for (const p of ["cat_1/img/abc.png", "bak_2026_1/audio/n-0123456789abcdef.mp3", "brand/logo.png", "brand/other-0123456789abcdef.jpg", "cat_1/img/n-big31457281.png"]) ok(MIGRATED_PATH_RE.test(p), p);
   for (const p of ["ws1/12/image/1700000000000_abcdefabcdef.png", "cat_1/img/한글.png", "cat_1/img/a/b.png", "brand/logo", `whub-pair/${"0".repeat(32)}.png`]) ok(!MIGRATED_PATH_RE.test(p), p);
   strictEqual(md5Bytes(new TextEncoder().encode("abc")), "900150983cd24fb0d6963f7d28e17f72");
+});
+
+/** 가상 받은 폴더 → 드라이브 목록 꼴(폴더 줄 + 파일 줄, parents 로 이어짐). 이름·크기만(드라이브 목록에 지문이 없는 실제 꼴) */
+function listingOf(files: Map<string, Uint8Array>, manifest: { folder: string; box: string; name: string; drive_id: string }[]) {
+  const out: Record<string, unknown>[] = [], dirs = new Map<string, string>([["R", "root_0"]]);
+  const dir = (p: string): string => {
+    const had = dirs.get(p);
+    if (had) return had;
+    const i = p.lastIndexOf("/"), parent = dir(p.slice(0, i)), id = `dir_${dirs.size}`;
+    dirs.set(p, id); out.push({ id, name: p.slice(i + 1), mimeType: "application/vnd.google-apps.folder", parents: [parent] });
+    return id;
+  };
+  const left = [...manifest];
+  for (const [p, b] of files) {
+    const seg = p.split("/"), name = seg.at(-1)!, box = seg.at(-2) === "이미지창고" ? "image" : seg.at(-2) === "오디오창고" ? "audio" : "brand", folder = box === "brand" ? "" : seg.at(-3)!;
+    const i = left.findIndex((m) => m.folder === folder && m.box === box && m.name === name);
+    if (i < 0) continue;
+    out.push({ id: left.splice(i, 1)[0].drive_id, name, mimeType: "image/png", size: String(b.length), parents: [dir(p.slice(0, p.lastIndexOf("/")))] });
+  }
+  return out;
+}
+
+Deno.test("⑥ 짝표 만들기: 드라이브 목록 → 짝표가 손으로 만든 것과 같음 · 표의 새 위치 = 올릴 위치 · 이름 같은 그림은 크기로 · 멈추는 경우 · 명령 줄은 덮지 않음", async () => {
+  const { files, manifest, plan } = await setup();
+  const src = fakeSource(1), enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
+  for (const [list, dir] of [[src.folders, "R"], [src.backups, "R/백업"]] as const) {
+    for (const f of list) { files.set(`${dir}/${f.folder}/통합DB_가상.json`, enc(f.bank)); files.set(`${dir}/${f.folder}/학생DB_가상.json`, enc(f.students)); }
+  }
+  const list = listingOf(files, manifest), short = (m: { folder: string; box: string; name: string; drive_id: string }) => [m.folder, m.box, m.name, m.drive_id].join("|");
+  // 목록에 섞여 있을 법한 다른 줄: 시트 · 휴지통 · 루트 밖 · 창고 밖 · 두 번 적힌 줄
+  const noise = [{ id: "sheet1", name: "통합DB_가상", mimeType: "application/vnd.google-apps.spreadsheet", parents: ["dir_1"] }, { ...list.at(-1), id: "gone1", trashed: true },
+    { id: "far1", name: "x.png", size: 3, parents: ["elsewhere"] }, { id: "loose1", name: "메모.txt", size: 3, parents: ["root_0"] }, list.at(-1)!];
+  const m1 = manifestOf({ files: [...list, ...noise] });
+  eq(m1.rows.map(short).sort(), manifest.map(short).sort(), "짝표 = 손으로 만든 짝표");
+  ok(m1.rows.every((r) => Number(r.bytes) > 0), "모두 크기가 적힘");
+  eq(m1.notes, { "구글 문서·시트·바로가기(그림·듣기 아님)": 1, "휴지통에 있는 줄(뺌)": 1, "두 번 적힌 줄(하나로 봄)": 1, "루트 폴더 아래가 아닌 파일(뺌)": 1, "그림·듣기·로고 자리가 아닌 파일(뺌)": 1 });
+  // 쪽이 나뉜 목록 · path 로 적은 목록(다른 칸 이름) · 맥에서 온 자모 분리 이름도 같은 짝표
+  eq(manifestOf([{ files: list.slice(0, 5) }, { files: list.slice(5) }]).rows, m1.rows);
+  const backs = new Set(src.backups.map((b) => b.folder)), dirName = { image: "이미지창고", audio: "오디오창고", brand: "" } as const;
+  const flat = m1.rows.map((r) => ({ fileId: r.drive_id, fileSize: r.bytes, path: (r.box === "brand" ? r.name : `${backs.has(r.folder) ? "백업/" : ""}${r.folder}/${dirName[r.box]}/${r.name}`).normalize("NFD") }));
+  eq(manifestOf(flat).rows, m1.rows);
+  // 멈추는 경우(메시지에 파일 이름 없음)
+  const folderRow = list.find((e) => e.mimeType === "application/vnd.google-apps.folder" && String(e.name).startsWith("A_"))!, two = structuredClone(list) as Record<string, unknown>[];
+  two.push({ ...folderRow, id: "dirX", parents: ["root_9"] }, { id: "dirY", name: "이미지창고", mimeType: folderRow.mimeType, parents: ["dirX"] }, { id: "otherpic", name: "다른.png", size: 1, parents: ["dirY"] });
+  for (const [bad, why] of [[two, /맨 위 폴더가 2개/], [[], /모양을 읽지 못/], ["x", /모양을 읽지 못/], [[{ name: "가상_a.png" }], /ID 나 이름이 없는/], [[{ id: "a1", name: "가상_a.png", size: "큼" }], /크기 칸/],
+    [[{ id: "a1", name: "가상_a.png", size: 1 }, { id: "a1", name: "가상_b.png", size: 1 }], /같은 파일 ID/], [list.filter((e) => !String(e.mimeType).endsWith("folder")), /하나도 찾지 못/]] as [unknown, RegExp][]) {
+    let msg = "";
+    try { manifestOf(bad); } catch (e) { msg = (e as Error).message; }
+    ok(why.test(msg) && msg.includes("아무것도 만들지 않았습니다") && !msg.includes("가상_"), msg);
+  }
+  eq(manifestOf(two, "root_0").rows, m1.rows, "루트를 정해 주면 그 아래만");
+  // 이름이 같고 크기가 다른 그림 두 장(내려받을 때 '(1)' 이 붙음)은 크기로 갈라 옛 ID 를 붙임 · 목록에 없는 파일은 짝 없음
+  const pic = manifest.find((m) => m.box === "image" && files.has(`R/${m.folder}/이미지창고/${m.name}`))!, at = `R/${pic.folder}/이미지창고`, home = list.find((e) => e.id === pic.drive_id)!.parents;
+  const twinName = pic.name.replace(/(\.[^.]+)$/, "(1)$1"), twinBytes = bytes(pic.name, "크기가 다른 같은 이름 그림"), dup = files.get(`${at}/${pic.name}`)!;
+  files.set(`${at}/${twinName}`, twinBytes); files.set(`${at}/가상_목록에없음.png`, bytes("a.png", "목록에 없는 그림")); files.set(`${at}/가상_같은내용.png`, dup);
+  const listing = { files: [...list, { id: "twin_id_1", name: pic.name, size: twinBytes.length, parents: home }] };
+  files.set("S/설정.json", enc(src.settings)); files.set("S/목록.json", enc(listing));
+  const o = { source: "R", settings: "S/설정.json", listing: "S/목록.json" }, r = await make(o, fakeFs(files, ["R/System_Assets", "R/A_가상 빈 폴더"]));
+  const row = (n: string) => r.pairs.find((p) => p.folder === pic.folder && !p.backup && p.name === n)!;
+  eq([row(twinName).drive_id, row(twinName).how, row(pic.name).drive_id, row(pic.name).how], ["twin_id_1", "이름과 크기", pic.drive_id, "이름과 크기"]);
+  eq([row("가상_목록에없음.png").drive_id, row("가상_목록에없음.png").how, r.ok, r.summary.목록에만_있는_파일], ["", "짝 없음", false, 0]);
+  ok(row("가상_같은내용.png").path, "같은 내용 파일은 합쳐진 위치를 적음");
+  ok(r.pairs.every((p) => p.bucket === MEDIA_BUCKET.id && p.path && (p.path.includes(p.drive_id) || p.how === "로고·배너")), "모든 파일의 새 위치가 정해지고, 이은 파일은 옛 ID 가 위치에 들어감");
+  for (const it of plan.items.filter((i) => i.kind !== "brand")) ok(r.pairs.some((p) => p.path === it.path && p.sha256 === it.sha256), "표의 위치 = 올리기 계획의 위치");
+  // 목록에 있는데 받지 않은 파일
+  files.delete(`${at}/${twinName}`);
+  eq((await make(o, fakeFs(files, []))).summary.목록에만_있는_파일, 1);
+  files.set(`${at}/${twinName}`, twinBytes); files.delete(`${at}/가상_목록에없음.png`); files.delete(`${at}/가상_같은내용.png`);
+  // 명령 줄: 결과 두 파일은 받은 폴더 옆 · 화면에 파일 이름 없음 · 다시 돌리면 덮지 않고 멈춤 · 만든 짝표로 올리기 계획이 그대로 돎
+  const tmp = await Deno.makeTempDir({ prefix: "whub-diag-manifest-" });
+  try {
+    for (const [p, b] of files) { const full = `${tmp}/${p}`; await Deno.mkdir(full.slice(0, full.lastIndexOf("/")), { recursive: true }); await Deno.writeFile(full, b); }
+    const run = async (tool: string, args: string[]) => {
+      const c = await new Deno.Command(Deno.execPath(), { args: ["run", "-A", new URL(`../../tools/migrate/${tool}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), ...args, `--source=${tmp}/R`, `--settings=${tmp}/S/설정.json`] }).output();
+      return { code: c.code, out: new TextDecoder().decode(c.stdout) + new TextDecoder().decode(c.stderr) };
+    };
+    const a = await run("diag_manifest.ts", [`--listing=${tmp}/S/목록.json`]);
+    ok(a.code === 0 && !a.out.includes("가상_") && a.out.includes("R.diag-manifest.json"), a.out);
+    const made = JSON.parse(await Deno.readTextFile(`${tmp}/R.diag-manifest.json`));
+    eq(made.length, manifest.length + 1);
+    eq(JSON.parse(await Deno.readTextFile(`${tmp}/R.diag-pairs.json`)).length, manifest.length + 1);
+    const again = await run("diag_manifest.ts", [`--listing=${tmp}/S/목록.json`]);
+    ok(again.code === 1 && again.out.includes("이미 있습니다(덮지 않음)"), again.out);
+    const p = await run("diag_media_cli.ts", ["plan", `--manifest=${tmp}/R.diag-manifest.json`]);
+    ok(p.code === 0 && p.out.includes('"크기로_이음": 2') && p.out.includes('"짝_없음": 0'), p.out);
+  } finally { await Deno.remove(tmp, { recursive: true }); }
 });

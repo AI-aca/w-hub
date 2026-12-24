@@ -35,7 +35,7 @@ export function checkNotes(r: Run): { t: string; warn: boolean }[] {
   if (p.n) out.push({ t: `시험지 문항 ${p.n}개 · 배점 합계 ${Math.round(p.sum * 100) / 100}점${p.missing.length ? ` · 배점을 읽지 못한 문항 ${p.missing.length}개: ${p.missing.slice(0, 20).join(", ")}${p.missing.length > 20 ? " …" : ""}` : ""}`, warn: p.missing.length > 0 });
   const is = c.issues, list = (a: string[]) => `${a.slice(0, 20).join(", ")}${a.length > 20 ? " …" : ""}`;
   if (is?.missing.length) out.push({ t: `AI 분석에서 빠진 문항: ${list(is.missing)} — [+ 1문항]으로 넣거나 [분석 다시]를 눌러 주세요.`, warn: true });
-  if (is?.dup.length) out.push({ t: `AI 분석에 두 번 들어간 문항: ${list(is.dup)} — 한 줄을 지워 주세요.`, warn: true });
+  if (is?.dup.length) out.push({ t: `AI 분석에 두 번 들어간 문항: ${list(is.dup)} — 한 줄을 삭제하세요.`, warn: true });
   if (is?.extra.length) out.push({ t: `시험지 원문에 없는 문항 번호: ${list(is.extra)} — 번호를 확인해 주세요.`, warn: true });
   const rt = Math.max(c.read_total ?? 0, c.read.length);
   if (c.read.length) out.push({ t: `시험지 원문 점검: ${c.read.slice(0, 8).map((x) => `${pageName(x.page)}${x.number ? ` ${x.number}번` : ""} ${plainReason(x.reason)}`).join(" · ")}${rt > 8 ? ` 외 ${rt - 8}건` : ""}`, warn: false });

@@ -2,14 +2,14 @@
 // 옛 표 모양(52번 8-2·9-2 의 칸)을 지어낸 가상 자료로 흉내 낸다(실제 학생·글 없음). 옛 표는 시험 DB 의 public 에 잠깐 만들고 끝에 지운다.
 //   미리 보기(쓰지 않음·확인 목록에 이름 없음) · 시험 실행(되돌림) · 넣기 · 전수 대조 차이 0 · 새 계산과 다른 진단 목록 · 두 번 넣어도 같음 ·
 //   애매한 학생(동명이인·학교 다름)·학년도 없는 학생·센터 모름은 넣지 않음 · 사람이 고친 것은 덮지 않음 · 되돌리기(넣은 것만, 고친 것은 남김) ·
-//   중간 실패면 전부 안 들어감 · 실서버로 보이면 확인 글자 없이는 넣지 않음 · 저장소 파일 옮기기(목록·크기·지문 대조)
+//   중간 실패면 전부 안 들어감 · 실서버로 보이면 확인 글자 없이는 넣지 않음 · 저장소 파일 옮기기(목록·크기·지문 대조) · 올린 파일 되돌리기(쓰는 것·다시 올릴 수 없는 것은 남김)
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
 import postgres from "postgres";
 import { assertLiveOk, extract, load, looksLive, preview, undo, yearsOpt } from "../../tools/migrate/run.ts";
 import job, { BY, LIVE_OK, REF } from "../../tools/migrate/jobs/record.ts";
 import { compareRecord } from "../../tools/migrate/record_compare.ts";
-import { copyFiles, pairsOf, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
+import { copyFiles, FILE_JOBS, filesInUse, lockedFiles, oldIdOf, pairsOf, undoFiles, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
 import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
 import { gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score.ts";
 import "./admission_match_test.ts"; // 6-13 뒤: 학생 맞추기 vs 화면 같은 학생(CI 가 이 파일을 부르므로 함께 돈다. 먼저 돌고 자기 학생을 지운다)
@@ -20,6 +20,8 @@ const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 // deno-lint-ignore no-explicit-any
 type J = any;
+/** 파일 옮기기 시험이 남긴 옛·새 저장소 내용(자료를 되돌린 뒤 올린 파일 되돌리기 시험이 이어 씀) */
+let stored: { old: Map<string, Uint8Array>; now: Map<string, Uint8Array> } = { old: new Map(), now: new Map() };
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const O = { new1: id(1), link: id(2), dup: id(3), diff: id(4), noyear: id(5), nocenter: id(6), hidden: id(7), odA: id(8), odB: id(9), olA: id(41), olB: id(42) };
 const E = [id(51), id(52), id(53), id(54)], E_BAD = id(55);
@@ -232,6 +234,13 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
       const d = await copyFiles(pairs, src, dst, true);
       eq([d.differs, d.copied, new TextDecoder().decode(newS.files.get(key))], [1, 0, "%PDF-other"], "다른 파일은 덮지 않고 알림");
       ok(!hasName(JSON.stringify(d)));
+      newS.files.set(key, enc("%PDF-"));
+      // 되돌리기 자리 규칙 = 옮기기가 정한 새 자리(짝의 to) — 넣기 SQL 이 바뀌면 여기서 드러남
+      for (const p of pairs) eq(FILE_JOBS.record.rules.filter((u) => u.newBucket === p.to[0]).map((u) => oldIdOf(u, p.to[1])), [p.old_id]);
+      // 자료를 되돌리기 전에는 줄이 모두 가리키므로 하나도 지우지 않음
+      const u0 = await undoFiles(data, src, dst, { rules: FILE_JOBS.record.rules, inUse: await filesInUse(sql), apply: true, locked: (fn) => sql.begin((tx) => lockedFiles(tx, fn)) as Promise<never> });
+      eq([u0.listed, u0.kept_in_use, u0.removed, newS.files.size], [3, 3, 0, 3]);
+      stored = { old: new Map(oldS.files), now: new Map(newS.files) };
     } finally { await oldS.close(); await newS.close(); }
   });
 
@@ -255,6 +264,78 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
       ["가상다름", "가상동명", "가상동명", "가상새학생", "가상잇기", "가상잇기쌍"], "원래 있던 학생은 그대로 · 사람이 고친 진단이 딸린 학생은 남음");
     eq((await one(`select content from ai.prompts where key = 'gate'`)).content, "가상 W-HUB 관문 지시문");
     eq((await one(`select count(*)::int as n from people.student_aliases where source = 'record'`)).n, 2, "사람이 고친 입시 칸·진단이 남은 학생의 별칭만 남음");
+  });
+
+  await t.step("올린 파일 되돌리기: 가리키는 줄이 없는 것만 · 다시 올릴 수 없는 것·내용이 다른 것·화면에서 올린 것은 남김 · 시험은 지우지 않음 · 실서버는 확인 글자", async () => {
+    const port = () => { const l = Deno.listen({ port: 0 }); const p = (l.addr as Deno.NetAddr).port; l.close(); return p; };
+    const oldS = serveStorage(port()), newS = serveStorage(port()), enc = (s: string) => new TextEncoder().encode(s);
+    const fill = () => { newS.files.clear(); for (const [k, v] of stored.now) newS.files.set(k, v); oldS.files.clear(); for (const [k, v] of stored.old) oldS.files.set(k, v); };
+    try {
+      fill();
+      const src = { url: oldS.url, key: FAKE_KEY }, dst = { url: newS.url, key: FAKE_KEY }, rules = FILE_JOBS.record.rules;
+      const inUse = await filesInUse(sql), mine = [...stored.now.keys()].sort(), used = mine.filter((k) => inUse.has(k)), free = mine.filter((k) => !inUse.has(k));
+      ok(used.length > 0 && free.length > 0, "되돌린 뒤 남은 줄이 가리키는 파일과 아무도 안 가리키는 파일이 다 있음");
+      const own = ["records/77/2026-가상.pdf", "records/77/legacy-sci-1.pdf", `records/${free[0].split("/").at(-1)}`, `records/77/deep/legacy-${F.a}.pdf`, "exemplars/legacy-모르는번호.pdf"];
+      for (const k of own) newS.files.set(k, enc("%PDF-own")); // 화면에서 올린 것·다른 작업 것·모양이 다른 것
+      const all = () => [...newS.files.keys()].sort();
+      const lock = <T>(fn: (now: Set<string>) => Promise<T>) => sql.begin((tx) => lockedFiles(tx, fn)) as Promise<T>;
+      const go = (apply: boolean, locked = lock) => undoFiles(data, src, dst, { rules, inUse, apply, locked });
+      const dry = await go(false);
+      eq([dry.listed, dry.kept_in_use, dry.would_remove, dry.removed], [mine.length, used.length, free.length, undefined]);
+      eq(all(), [...mine, ...own].sort(), "시험은 지우지 않음");
+      // 옛 저장소에 없으면(다시 올릴 수 없음) · 내용이 다르면 남김
+      const f0 = free[0], id0 = f0.replace(/^.*legacy-|\.pdf$/g, ""), row0 = (data.rows as J[]).find((r) => r.id === id0 && r.path), oldKey = `${row0.t === "file" ? "records" : "exemplar-pdfs"}/${row0.path}`;
+      oldS.files.delete(oldKey);
+      const a = await go(true);
+      eq([a.kept_no_old, a.removed, a.failed], [1, free.length - 1, 0]);
+      ok(newS.files.has(f0));
+      fill();
+      newS.files.set(f0, enc("%PDF-바뀜"));
+      const b = await go(true);
+      eq([b.kept_differs, b.removed], [1, free.length - 1]);
+      fill();
+      // 보고 난 뒤 그 사이 가리키는 줄이 생기면 잠근 채 다시 보고 남김
+      const late = await go(true, (fn) => lock((now) => fn(new Set([...now, f0]))));
+      eq([late.kept_now_in_use, late.removed, newS.files.has(f0)], [1, free.length - 1, true]);
+      ok(!hasName(JSON.stringify([dry, a, b, late])) && !JSON.stringify([a, b]).includes("gasang"), "출력에 이름·위치 없음");
+      // 잠근 동안 W-HUB 파일 표에 새 줄이 못 들어옴
+      const other = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
+      await lock(async () => { await rejects(other.begin(async (tx) => { await tx`set local lock_timeout = '200ms'`; await tx`update admission.materials set file_name = file_name`; }), /lock timeout/); });
+      await other.end();
+      // 명령 줄로 끝까지(시험 DB 한 곳을 주소만 달리 불러 원본·대상으로)
+      fill();
+      for (const k of own) newS.files.set(k, enc("%PDF-own"));
+      const two = (h: string) => { const u = new globalThis.URL(URL); u.hostname = h; return u.toString(); };
+      const cmd = async (args: string[], more: Record<string, string> = {}, tgt = two("127.0.0.1")) => {
+        const r = await new Deno.Command(Deno.execPath(), { args: ["run", "-A", "--config", "tools/migrate/deno.json", "tools/migrate/record_files_copy.ts", ...args, `--source=${two("localhost")}`, `--target=${tgt}`],
+          cwd: new globalThis.URL("../../", import.meta.url), stdout: "piped", stderr: "piped",
+          env: { SOURCE_STORAGE_URL: oldS.url, SOURCE_STORAGE_KEY: FAKE_KEY, TARGET_STORAGE_URL: newS.url, TARGET_STORAGE_KEY: FAKE_KEY, ...more } }).output();
+        const out = new TextDecoder().decode(r.stdout) + new TextDecoder().decode(r.stderr);
+        ok(!out.includes(FAKE_KEY) && !hasName(out), out);
+        return { code: r.code, out };
+      };
+      const full = [...mine, ...own].sort();
+      for (const [args, more, tgt, why] of [
+        [["undo", "--apply"], {}, "cli:bwohwhsrwasaykydjhkh", /실서버로 보입니다.*지우지 않았습니다/],
+        [["undo", "--apply", "--live-ok=틀림"], { TARGET_STORAGE_URL: "https://example.invalid" }, undefined, /실서버로 보입니다/],
+        [["copy", "--apply"], {}, undefined, /--apply 는 undo 에만/],
+        [["undo"], { TARGET_STORAGE_URL: oldS.url }, undefined, /주소가 같습니다/],
+      ] as [string[], Record<string, string>, string | undefined, RegExp][]) {
+        const r = await cmd(args, more, tgt);
+        ok(r.code !== 0 && why.test(r.out), r.out);
+      }
+      const dir = await Deno.makeTempDir({ prefix: "whub-undo-list-" }), c0 = await cmd(["undo", `--list=${dir}/지울것.txt`]);
+      eq((await Deno.readTextFile(`${dir}/지울것.txt`)).trim().split("\n").map((x) => x.replace(/^.* /, "")).sort(), free, "목록 = 지울 파일");
+      const c2 = await cmd(["undo", "--apply", `--list=${dir}/지울것.txt`]);
+      ok(c2.code !== 0, "이미 있는 목록 파일은 덮지 않고, 지우기 전에 멈춤");
+      await Deno.remove(dir, { recursive: true });
+      ok(c0.code === 0 && c0.out.includes("되돌리기 시험(지우지 않음)") && c0.out.includes(`"would_remove": ${free.length}`), c0.out);
+      eq(all(), full, "막힌 것·시험 모두 지운 것 없음");
+      const c1 = await cmd(["undo", "--apply"]);
+      ok(c1.code === 0 && c1.out.includes(`"removed": ${free.length}`) && c1.out.includes("줄이 아직 가리켜 남깁니다"), c1.out);
+      eq(all(), [...used, ...own].sort(), "가리키는 줄이 없는 것만 지워짐");
+      ok((await cmd(["undo", "--apply"])).out.includes('"removed": 0'), "다시 돌려도 더 지우지 않음");
+    } finally { await oldS.close(); await newS.close(); }
   });
 
   await t.step("되돌리기: 이어 붙인 학생에 다른 영역 자료(성적)만 있으면 옮기기가 만든 등록 줄·입시 칸·별칭은 지우고 학생·성적은 그대로", async () => {

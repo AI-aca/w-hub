@@ -8,7 +8,8 @@
 //      진단수가 시트보다 많고 시트 칸이 빈칸(0 으로 읽음)이면 4절 ②(설명된 차이).
 //   ⑤ 달마다 숫자: 총계 탭(전월 말일·당월 변화·당월 학생수·진단수·진단비·월별 수강료 가감액)과 같은 계산기의 달 보고. 못 찾은 칸은 '대조 안 함'.
 //      진단수·진단비 차이가 그 달 4절 ② 날(빈칸) 차이의 합과 같으면 설명된 차이.
-//   대조 안 함(not_checked): 주간 변화 탭(주 덩어리 짜임 미확인 — 대조표 6-1), 총계 탭에서 못 찾은 칸, 잇기·마감 선택을 받지 못한 경우.
+//   ⑥ 주마다 숫자: 주간 변화 탭(요일마다 신규/재등록·퇴원/휴원 × 유형·계, 주 끝 학생수)과 같은 계산기. 자리는 글자로 찾는다(daily_weekly.ts — 실제 짜임 미확인).
+//   대조 안 함(not_checked): 주간 변화 탭에서 못 읽은 주·못 찾은 칸(까닭과 자리), 총계 탭에서 못 찾은 칸, 잇기·마감 선택을 받지 못한 경우.
 // 결과(result): 다름(설명 안 된 차이가 하나라도) · 부분(차이는 없지만 대조 안 한 것이 있음) · 같음(전부 대조했고 전부 같음). ok 는 '같음'일 때만 true.
 // 출력에는 개수·날짜·옛 줄 표시(legacy_key = 날짜·탭 안 행)만(학생 이름·학교·금액 없음). 아무것도 쓰지 않는다.
 // 사용: deno run -A tools/migrate/daily_compare.ts --source=<엑셀 폴더 또는 파일,파일> --target=<W-HUB 주소 | cli:<ref>> [--from=YYYY-MM-DD --to=YYYY-MM-DD]
@@ -21,13 +22,14 @@ import { readSource, todayKst } from "./daily.ts";
 import {
   type AllResult, compareTabsWith, compareTotalsWith, type Diff, entryText, expenseText, type LegacyEntry, type LegacyExpense, notCheckedTotals, parseAll, parseMonth, planOf,
 } from "./daily_sheet.ts";
+import { compareWeeks, parseWeekly, type WeekBlock } from "./daily_weekly.ts";
 import { sha256 } from "./lib.ts";
 import { assertWhub, explain, resolveTarget } from "./run.ts";
 
 const WS = "yonsei";
 const MAX_KEYS = 50;
-/** 늘 대조하지 않는 것(까닭과 함께) */
-export const WEEKLY_NOT_CHECKED = "주간 변화 탭: 주 덩어리 짜임(주 이름 자리·요일 열·주 끝 학생수 자리)을 실제 파일로 확인하지 못해 읽지 않음(대조표 6-1 '하려면 필요한 것' 1). 날마다 숫자(④)가 같으면 같은 줄에서 나온 주 합도 같다";
+/** 주간 변화 탭에서 주 이름('11/30(월)~12/5(토)' 꼴)을 하나도 못 찾았거나 탭을 받지 않았을 때 */
+export const WEEKLY_NOT_CHECKED = "주간 변화 탭: 주 이름 칸을 하나도 찾지 못해 견주지 않음(실제 짜임 미확인 — 대조표 6-1). 날마다 숫자(④)가 같으면 같은 줄에서 나온 주 합도 같다";
 // deno-lint-ignore no-explicit-any
 type J = any;
 
@@ -45,7 +47,7 @@ export interface KeyDiff { sheet: number; db: number; missing: string[]; extra: 
 export interface CompareReport {
   result: "같음" | "부분" | "다름"; ok: boolean; summary: string; from: string; to: string;
   entries: KeyDiff; expenses: KeyDiff; links: KeyDiff | null; closes: { want: string[]; missing: string[] } | null;
-  days: number; tabs: string[]; months: number; month_diffs: string[]; explained: string[]; not_checked: string[];
+  days: number; tabs: string[]; months: number; month_diffs: string[]; weeks: number; week_diffs: string[]; explained: string[]; not_checked: string[];
 }
 /** 옮길 때의 선택(잇기·마감). 주지 않으면 잇기·마감은 '대조 안 함' */
 export interface PlanSide { links: Map<string, string>; close: string[] }
@@ -80,8 +82,8 @@ function mapDiff(want: Map<string, string>, got: Map<string, string>): KeyDiff {
 }
 const line = (d: Diff) => `${d.day} ${d.what} 시트 ${d.sheet} · DB 로 다시 셈 ${d.calc}${d.why ? ` (${d.why})` : ""}`;
 
-/** 엑셀(parseAll 결과)과 DB 를 범위 안에서 견준다. 순수(DB 는 readDb 결과로 받음). plan = 옮길 때의 잇기·마감(없으면 그 둘은 대조 안 함) */
-export async function compareDaily(all: AllResult, db: DbSide, from: string, to: string, plan?: PlanSide): Promise<CompareReport> {
+/** 엑셀(parseAll 결과)과 DB 를 범위 안에서 견준다. 순수(DB 는 readDb 결과로 받음). plan = 옮길 때의 잇기·마감(없으면 그 둘은 대조 안 함) · weeks = 달마다 읽은 주간 변화 탭(parseWeekly) */
+export async function compareDaily(all: AllResult, db: DbSide, from: string, to: string, plan?: PlanSide, weeks: WeekBlock[] = []): Promise<CompareReport> {
   const inR = (d: string) => d >= from && d <= to;
   const entries = await keyDiff(all.entries.filter((e) => inR(e.day)), db.entries, entryText);
   const expenses = await keyDiff(all.expenses.filter((x) => inR(x.day)), db.expenses, expenseText);
@@ -110,8 +112,10 @@ export async function compareDaily(all: AllResult, db: DbSide, from: string, to:
     if (b && d.what === "진단비" && (d.calc ?? 0) - (d.sheet ?? 0) === b * 20000) return { ...d, why: "4절 ②: 그 달 날짜 탭 진단수 빈칸" };
     return d;
   });
-  notChecked.push(WEEKLY_NOT_CHECKED);
-  const explained = [...dayDiffs, ...monthDiffs].filter((d) => d.why).map(line);
+  const wk = weeks.length ? compareWeeks(weeks, calc, all.tabs, from, to) : { weeks: 0, diffs: [], not_checked: [WEEKLY_NOT_CHECKED] };
+  notChecked.push(...wk.not_checked);
+  const badWeeks = wk.diffs.filter((d) => !d.why).map(line);
+  const explained = [...dayDiffs, ...monthDiffs, ...wk.diffs].filter((d) => d.why).map(line);
   const badTabs = dayDiffs.filter((d) => !d.why).map(line), badMonths = monthDiffs.filter((d) => !d.why).map(line);
   const clean = (k: KeyDiff | null) => !k || (k.sheet === k.db && !k.missing_n && !k.extra_n && !k.differ_n);
   const bad: string[] = [];
@@ -121,11 +125,12 @@ export async function compareDaily(all: AllResult, db: DbSide, from: string, to:
   if (closes?.missing.length) bad.push(`마감 빠짐 ${closes.missing.length}달`);
   if (badTabs.length) bad.push(`날짜 탭 숫자 ${badTabs.length}`);
   if (badMonths.length) bad.push(`총계 탭 숫자 ${badMonths.length}`);
+  if (badWeeks.length) bad.push(`주간 변화 탭 숫자 ${badWeeks.length}`);
   const result = bad.length ? "다름" : notChecked.length ? "부분" : "같음";
   const summary = result === "다름" ? `다름 — ${bad.join(" · ")}` : result === "부분"
     ? `대조한 것은 모두 같음(설명된 차이 ${explained.length}). 대조 안 함 ${notChecked.length}가지 — not_checked`
     : `전부 같음(설명된 차이 ${explained.length})`;
-  return { result, ok: result === "같음", summary, from, to, entries, expenses, links, closes, days: tabs.length, tabs: badTabs, months: totals.length, month_diffs: badMonths, explained, not_checked: notChecked };
+  return { result, ok: result === "같음", summary, from, to, entries, expenses, links, closes, days: tabs.length, tabs: badTabs, months: totals.length, month_diffs: badMonths, weeks: wk.weeks, week_diffs: badWeeks, explained, not_checked: notChecked };
 }
 
 if (import.meta.main) {
@@ -133,8 +138,12 @@ if (import.meta.main) {
   const src = arg("source"), tgt = arg("target") ?? Deno.env.get("TARGET_DB_URL");
   if (!src || !tgt) { console.log("사용: deno run -A tools/migrate/daily_compare.ts --source=<엑셀 폴더 또는 파일> --target=<W-HUB 주소 | cli:<ref>> [--from= --to=] [--no-link-pre] [--no-close]"); Deno.exit(2); }
   const fail = (e: unknown): never => { console.error("멈춤:", explain(e)); Deno.exit(1); };
-  const months = [];
-  for (const b of await readSource(src).catch(fail)) months.push(parseMonth(await readXlsx(b)));
+  const months = [], weeks: WeekBlock[] = [];
+  for (const b of await readSource(src).catch(fail)) {
+    const sheets = await readXlsx(b), m = parseMonth(sheets);
+    months.push(m);
+    weeks.push(...parseWeekly(m.month, sheets));
+  }
   const all = parseAll(months);
   if (!all.tabs.length) fail(new Error("날짜 탭이 없습니다."));
   const from = arg("from") ?? all.tabs[0].day, to = arg("to") ?? all.tabs[all.tabs.length - 1].day;
@@ -147,7 +156,7 @@ if (import.meta.main) {
       await tx`set transaction read only`;
       if (typeof t !== "string") await tx.unsafe(`set local role ${t.role}`);
       await assertWhub(tx);
-      return await compareDaily(all, await readDb(tx, from, to), from, to, { links: p.links, close: p.close });
+      return await compareDaily(all, await readDb(tx, from, to), from, to, { links: p.links, close: p.close }, weeks);
     }).catch(fail);
     console.log(r.summary);
     console.log(JSON.stringify(r, null, 1));
