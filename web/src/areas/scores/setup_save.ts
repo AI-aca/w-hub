@@ -2,6 +2,7 @@
 // 기본 정보 = mockExamCell · 문항 칸 = mockItemCell · 커트라인 칸 = mockCutoffCell. 줄 더하기·삭제·↑↓·표 붙여넣기는 한 번에 적용하는 일이라 따로 보낸다.
 // 그사이 다른 분이 같은 칸을 바꿨으면 서버가 쓰지 않고 알려 주고 충돌 창 [내 값으로 바꾸기][그대로 두기]. 지금처럼 거절하는 세 가지:
 //   배점을 줄여 넣은 점수가 넘침(400 over_max, 그 칸만) · 학년도·차수 겹침(409 conflict) · 점수가 있는 문항 삭제(409 has_scores → 확인 창 뒤 confirm).
+import { nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { ITEM_NO, ratioOk } from "../../shared/core/mock_calc";
 import { sendKeys } from "../../shared/core/resend";
@@ -104,6 +105,8 @@ const RQ = cellQueue<Q>({
   busy,
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });
+/** 못 보내 보관 중인 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
+export const heldInv = (key: string) => (RQ.has(key) ? "true" : nothing);
 export const clearSetupQueue = (why: string): void => RQ.clear(why);
 function status(): void {
   if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }

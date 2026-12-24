@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
-import { resetDb } from "./fixtures";
+import { expectBad, resetDb } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -157,6 +157,7 @@ test("진단비 기본 금액: 새 진단 줄에만 쓰이고 이미 넣은 줄�
   await fee.press("Tab");
   await expect(page.getByText("0부터 1,000,000까지 숫자(원 단위)로 넣으세요. 이 값은 아직 저장하지 않았습니다.")).toBeVisible();
   await expect(fee).toHaveValue("2만"); // 넣은 글은 칸에 그대로
+  await expectBad(fee);
   expect((await settings(request)).settings.ver).toBe(ver0);
   await fee.fill("25,000");
   await fee.press("Tab");

@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { expectBad, loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -268,6 +268,17 @@ test("검수 6·8: 서버가 줄을 실패시키면(이미 그 학년도에 등�
   const noteY = (await note.boundingBox())!.y, memoY = (await reg.getByLabel("메모").boundingBox())!.y;
   expect(noteY > memoY, "사유는 메모 아래(창 아래 오류 자리)").toBe(true);
   await shot(page, "A_서버실패_사유_1440");
+  // 까닭이 한 칸 때문이면(글이 그 칸 이름으로 시작) 그 칸에 빨간 바깥선 — 칸의 글자 수 제한 때문에 화면으로는 못 만들어 서버 답을 바꿔 본다
+  await page.route((u) => u.href === API, async (r) => {
+    if (!String(r.request().postData() ?? "").includes('"studentBulkSave"')) return r.fallback();
+    const res = await r.fetch(), j = await res.json();
+    await r.fulfill({ response: res, json: JSON.parse(JSON.stringify(j).replace(/이 학생은 이미 입시[^"]*/, "지원학교은(는) 60자까지입니다. 줄여서 다시 등록하세요.")) });
+  });
+  await reg.getByRole("button", { name: "등록", exact: true }).click(); // 실패한 줄은 같은 학생 고르기부터 다시
+  await reg.getByRole("radio", { name: /이미 있는 학생으로/ }).check();
+  await reg.getByRole("button", { name: "등록", exact: true }).click();
+  await expectBad(reg.getByLabel("과학고 지원학교"));
+  await page.unroute((u) => u.href === API);
 });
 
 test("검수 7·A·B: 입시 등록을 끈 채 숨은 입시 칸은 닫을 때 묻지 않음 · 지원학교 목록 칸의 Enter 는 등록하지 않음 · 생기부 분석만은 입시 칸 없음", async ({ page, request }) => {
