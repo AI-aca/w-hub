@@ -243,9 +243,9 @@ for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
       expect.soft(await kpis(v), s.n).toEqual(kpi(cls, k, s));
       const dots = (await v.getByRole("img", { name: "모의고사 종합 추이(200점)" }).locator("title").allTextContents()).filter((t) => t.startsWith(`${s.n} `));
       expect.soft(dots, `${s.n} 흐름`).toEqual(s.mock.slice(0, 3 * k).flatMap((x, i) => x ? [`${s.n} ${i + 1}회차 ${f1(comp(x))}점`] : []));
-      // 학습 태도 · 과제: 출결 점수 · 적극성 = 과목마다 낸 점수의 평균(횟수가 아님)
+      // 학습 태도 · 과제: 출결 점수 · 발표 점수 = 과목마다 낸 점수의 평균(횟수가 아님)
       const h = hand(s, k), td = (await v.locator(".rp-page").nth(2).locator("table").first().locator("tbody td").allInnerTexts()).map((x) => x.trim().split(/\s/)[0]);
-      expect.soft([td[0], td[2]], `${s.n} 출결 · 적극성`).toEqual([f1(mean(Object.values(h.sub).map((c: J) => c.att))), f1(mean(Object.values(h.sub).map((c: J) => c.act)))]);
+      expect.soft([td[0], td[2]], `${s.n} 출결 · 발표 점수`).toEqual([f1(mean(Object.values(h.sub).map((c: J) => c.att))), f1(mean(Object.values(h.sub).map((c: J) => c.act)))]);
       await printOk(page, v, s.n);
       if (s.n === "가상표옮김" || s.n === "가상표일부") { await v.locator(".rp-page").nth(2).scrollIntoViewIfNeeded(); await shot(page, `보기_${s.n}_${k}차`); }
       await page.keyboard.press("Escape");

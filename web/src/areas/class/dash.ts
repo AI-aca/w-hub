@@ -242,7 +242,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
   const W = d.weights ?? {};
   // 칸 값은 성적 입력의 횟수가 아니라 100점으로 바꾼 점수다(서버 lib/weekly_eval.ts): 그래서 '태도 지적'·'발표' 대신 '태도 점수'·'발표 점수', 마우스를 올리면 계산식
   const items: [keyof EvRow["comp"][string], string, string][] = [["attendance", "출결", "att"], ["textbook", "교재", "book"], ["attitude", "태도 점수", "beh"], ["activity", "발표 점수", "act"], ["homework", "과제", "hw"], ["test", "테스트", "test"], ["mock", EV, "mock"]];
-  const HOW: Record<string, string> = { att: "100 − 결석×5 − 지각×2", book: "100 − 교재 미지참×5", beh: "100 − 성적 입력의 '태도 지적' 횟수×3", act: "적극성 등급 평균(횟수로 세는 과정은 '발표' 횟수×5, 100까지)", hw: "과제 등급 점수 평균", test: "위클리 테스트 평균", mock: mockHow(d.mock_mode) };
+  const HOW: Record<string, string> = { att: "100 − 결석×5 − 지각×2", book: "100 − 교재 미지참×5", beh: "100 − 성적 입력의 '태도 지적' 횟수×3", act: "수업 참여 등급 평균(횟수로 세는 과정은 '발표' 횟수×5, 100까지)", hw: "과제 등급 점수 평균", test: "위클리 테스트 평균", mock: mockHow(d.mock_mode) };
   const wsum = items.reduce((a, [, , k]) => a + Number(W[k] ?? 0), 0) || 1;
   const ed = can(app, "scores_weekly", "editor");
   const g1 = schoolAt(d, r.hope1);
@@ -269,7 +269,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
       <div><h4>과목별 종합 점수</h4>${subjectBars(r, st, d.subjects)}</div>
     </div>
     ${mockSkipTable(app, d, r)}
-    <h4>항목별 점수 <span class="note" style="font-weight:400">100점으로 바꾼 점수 · 태도 점수 = 100 − 태도 지적×3 · 발표 점수 = 적극성 등급 평균(횟수로 세는 과정은 발표 횟수×5, 100까지)</span></h4>
+    <h4>항목별 점수 <span class="note" style="font-weight:400">100점으로 바꾼 점수 · 태도 점수 = 100 − 태도 지적×3 · 발표 점수 = 수업 참여 등급 평균(횟수로 세는 과정은 발표 횟수×5, 100까지)</span></h4>
     <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>과목</th>${items.map(([, l, k]) => html`<th class="num" title=${HOW[k]}>${l} ${Math.round(Number(W[k] ?? 0) / wsum * 100)}%</th>`)}<th class="num">노트 미흡</th><th class="num">과목 종합</th><th class="num">반 평균 대비</th></tr></thead>
       <tbody>${subs.map((s) => { const c = r.comp[s.id], a = st.sub[s.id]; return html`<tr><td>${s.name}</td>
         ${items.map(([f]) => { const v = c[f] as number | null; return html`<td class="num" style=${v != null && v < 60 ? "color:var(--bad)" : ""}>${f1(v)}</td>`; })}
