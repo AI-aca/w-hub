@@ -105,11 +105,11 @@ test("① 서식: 응시 화면에 밑줄·굵게가 그대로 · DB 에 바로 
   expect(S.alerted ?? null).toBeNull();
 });
 
-test("③ 붙여 넣어 더하기: 글을 붙이면 문항·보기·정답·묶음으로 나뉘어 보이고 · 끈 문항은 빼고 한꺼번에 더함", async ({ page, request }) => {
+test("③ 붙여 넣어 추가: 글을 붙이면 문항·보기·정답·묶음으로 나뉘어 보이고 · 끈 문항은 빼고 한꺼번에 더함", async ({ page, request }) => {
   const pid = (await diagPaper(request, S.T.owner, "가상 붙여 넣기 시험지", 30)).pid;
   await openAs(page, "owner@test.kr", url("questions", pid));
   await page.getByTestId("diag-paste-new").click();
-  const d = dlg(page, "붙여 넣어 한꺼번에 더하기");
+  const d = dlg(page, "붙여 넣어 한꺼번에 추가");
   await d.getByTestId("diag-paste-text").fill([
     "[5~6] 다음 가상 글을 읽고 물음에 답하시오.",
     "가상 묶음 지문 한 줄",

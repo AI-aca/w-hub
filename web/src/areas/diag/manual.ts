@@ -1,7 +1,7 @@
 // 온라인 진단 › 수동 입력(성적·온라인 진단 편집): 종이 시험·밖에서 본 응시의 점수를 선생님이 넣는다(원본 saveStudentScore, 대조표 C-13).
-//   두 꼴: 문항별(문항마다 점수 — 문제은행 보기 권한으로 문항 목록을 받음) · 영역별(영역 5칸). 만점을 넘는 점수는 서버가 거절.
+//   두 꼴: 문항별(문항마다 점수 — 문제은행 열람 권한으로 문항 목록을 받음) · 영역별(영역 5칸). 만점을 넘는 점수는 서버가 거절.
 //   새로 넣기 = 응시 기록 한 줄(출처 '수동 입력', 확정) · 아래 목록의 [고치기] = 같은 줄의 점수를 바꿈(그사이 바뀜 확인).
-//   문항별로 넣은 기록을 문제은행 보기 권한 없이 고치면 점수 칸을 보이지 않고 이름·학년·학급·응시일만 고친다(diagAttemptSave) — 안 보이는 점수를 0 으로 덮지 않게.
+//   문항별로 넣은 기록을 문제은행 열람 권한 없이 고치면 점수 칸을 보이지 않고 이름·학년·학급·응시일만 고친다(diagAttemptSave) — 안 보이는 점수를 0 으로 덮지 않게.
 //   학년을 고르면 그 학년의 등록 학급만 고른다(classpick.ts, B-42). 점수를 넣으면 학급을 추천하고(원본 calcAndRecommendClass06 — 사람이 고르기 전까지는 추천을 따라감),
 //   추천과 다른 학급을 고르면 묻는다(원본 학급 변경 경고). 문항별↔영역별을 바꿀 때 넣은 점수가 있으면 묻고(원본 toggleQScoreMode·switchScoreInputMode),
 //   [초기화]는 넣은 것을 모두 비운다(원본 clearScoreInputs — 넣은 것이 있으면 묻는다).
@@ -70,10 +70,10 @@ export function manualMain(app: App): TemplateResult {
         ${gradeField({ value: f.grade, testid: "diag-man-grade", onPick: (v) => pickGrade(app, v) })}
         ${classField({ grade: f.grade, value: f.class_name, rec: f.keep ? undefined : rec, testid: "diag-man-class", onPick: (v) => void pickClass(app, v, rec) })}
         <label class="fld"><span>응시일</span><input type="date" .value=${live(f.test_date)} @input=${(e: Event) => set("test_date", (e.target as HTMLInputElement).value)}></label>
-        ${f.keep ? html`<p class="fld full note" data-testid="diag-man-keep">이 기록은 문항별로 넣은 점수입니다. 문항별 점수는 문제은행 보기 권한이 있어야 보이므로 여기서는 이름·학년·학급·응시일만 고치고 점수는 그대로 둡니다.</p>` : html`<div class="fld full"><span>입력 꼴</span><div class="diag-row" role="group" aria-label="입력 꼴">
+        ${f.keep ? html`<p class="fld full note" data-testid="diag-man-keep">이 기록은 문항별로 넣은 점수입니다. 문항별 점수는 문제은행 열람 권한이 있어야 보이므로 여기서는 이름·학년·학급·응시일만 고치고 점수는 그대로 둡니다.</p>` : html`<div class="fld full"><span>입력 꼴</span><div class="diag-row" role="group" aria-label="입력 꼴">
           <button class="btn sm" data-testid="diag-man-items-mode" aria-pressed=${f.mode === "items" ? "true" : "false"} ?disabled=${!itemsOk} @click=${() => void switchMode(app, "items")}>문항별</button>
           <button class="btn sm" data-testid="diag-man-sections" aria-pressed=${f.mode === "sections" ? "true" : "false"} @click=${() => void switchMode(app, "sections")}>영역별</button>
-          ${itemsOk ? nothing : html`<span class="note">문항별 입력은 문제은행 보기 권한이 있어야 합니다.</span>`}</div></div>`}
+          ${itemsOk ? nothing : html`<span class="note">문항별 입력은 문제은행 열람 권한이 있어야 합니다.</span>`}</div></div>`}
       </div>
       ${f.keep ? nothing : f.mode === "items" ? (qs === null ? html`<div class="loading">불러오는 중…</div>` : qs.length ? html`<div class="diag-scores" data-testid="diag-man-items">${qs.map((q) => html`<label class="diag-sc">
           <span>${q.no}번 <small class="note">${SECTION_KO[q.section as keyof typeof SECTION_KO] ?? q.section}</small></span>
@@ -85,7 +85,7 @@ export function manualMain(app: App): TemplateResult {
             @input=${(e: Event) => { f.sections[s] = (e.target as HTMLInputElement).value; app.redraw(); }}>${qs ? html` / ${pt(maxOf(s))}` : nothing}</span></label>`)}</div>`}
       ${f.keep ? nothing : html`<p class="note diag-gap">합계 <b>${pt(sum)}</b>점 · 빈 칸은 0점으로 저장합니다.</p>`}
       ${C.err ? html`<div class="diag-err diag-gap" role="alert">${C.err}</div>` : nothing}
-      <div class="diag-row diag-gap"><button class="btn" data-testid="diag-man-reset" ?disabled=${sv.busy} @click=${() => void reset(app)}>초기화</button><div class="sp"></div>${f.id ? html`<button class="btn" @click=${() => { setF(blank()); C.err = ""; app.redraw(); }}>고치기 그만두기</button>` : nothing}
+      <div class="diag-row diag-gap"><button class="btn" data-testid="diag-man-reset" ?disabled=${sv.busy} @click=${() => void reset(app)}>비우기</button><div class="sp"></div>${f.id ? html`<button class="btn" @click=${() => { setF(blank()); C.err = ""; app.redraw(); }}>고치기 그만두기</button>` : nothing}
         <button class="btn pri" data-testid="diag-man-save" ?disabled=${sv.busy || !f.taker_name.trim()} @click=${() => void save(app)}>${f.id ? "저장" : "넣기"}</button></div>
     </div></div>
     <div class="card"><div class="ch"><h3>수동으로 넣은 기록</h3>${C.rows ? html`<span class="chip">${C.rows.length}건</span>` : nothing}</div>
@@ -181,6 +181,6 @@ async function switchMode(app: App, m: Mode): Promise<void> {
 async function reset(app: App): Promise<void> {
   const f = C.f, b = blank();
   const any = f.id != null || f.taker_name.trim() || f.grade || f.class_name || hasScores(f.items) || hasScores(f.sections);
-  if (any && !(await ask("초기화", "넣은 이름·학년·학급·점수를 모두 비웁니다. 저장하지 않은 것은 사라집니다. 비울까요?", "비우기", "그대로 두기"))) return;
+  if (any && !(await ask("비우기", "넣은 이름·학년·학급·점수를 모두 비웁니다. 저장하지 않은 것은 사라집니다. 비울까요?", "비우기", "그대로 두기"))) return;
   setF(b); C.err = ""; app.redraw();
 }
