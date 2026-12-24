@@ -182,6 +182,7 @@ test("우수자 명단(관리 권한): 실제 이름을 켜도 가린 이름 미
   const dlg = page.locator("dialog[open]");
   await expect(dlg.getByRole("heading", { name: "홈페이지로 명단 보내기" })).toBeVisible();
   const prev = dlg.getByRole("region", { name: "보낼 명단 미리 보기" });
+  expect(await prev.evaluate((e) => getComputedStyle(e).overflowY), "명단은 창 본문 하나로 굴러감(굴림 안에 굴림 없음)").toBe("visible");
   await expect(prev).toContainText("푸O솔");
   await expect(prev).toContainText("하O빛");
   await expect(prev).toContainText("바O별");

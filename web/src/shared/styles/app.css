@@ -7,8 +7,8 @@
   --gold:#f2b632; --gold-on-brand:var(--gold); --gold-soft:#fbebc2; --on-brand:#fff; --on-brand-2:#c8d2e2;
   --on-brand-line:color-mix(in srgb,#fff 16%,transparent); --on-brand-raise:color-mix(in srgb,#fff 10%,transparent);
   --brand-grad:#1e3d6e;
-  /* 주 단추(.btn.pri, 화면에 하나): 홈페이지 봇의 주 단추와 같은 골드 바탕 + 짙은 남색 글자(8.7:1), 누르면 한 단계 짙은 골드(#e5a41c 위 남색 7.6:1).
-     작업공간 B 는 아래 body.yonsei 에서 로고 판의 파랑 바탕 + 흰 글자(6.6:1) */
+  /* 주 단추(.btn.pri, 화면에 하나): 홈페이지 봇의 주 단추와 같은 골드 바탕 + 짙은 남색 글자(8.7:1), 누르면 한 단계 짙은 골드(#e5a41c 위 남색 7.3:1).
+     작업공간 B 는 아래 body.yonsei 에서 로고 판의 파랑 바탕 + 흰 글자(6.8:1) */
   --pri-bg:#f2b632; --pri-bg2:#e5a41c; --pri-fg:#0e2240;
   /* 상태 색 넷(됨·주의·틀림/위험·알림): 남색·금색 옆에서 튀지 않게 채도를 낮춤. 글자/바탕 대비 — 흰 바탕·옅은 바탕(-soft)·본문 바탕 모두 4.5:1 이상(화면_기준 4-1 표) */
   --ok:#1e7a4c; --ok-soft:#e7f3ec; --ok-line:#bfe0cc; --warn:#9a5a0c; --warn-soft:#fbf0dc; --warn-line:#efd6a8;
@@ -354,8 +354,6 @@ button.savest.warn:hover{text-decoration:underline}
 .hfacts{color:var(--ink2);font-size:var(--fs-s);white-space:nowrap} /* 학생 머리의 사실 한 줄(학년 | 학교 | 센터) — 칩이 아닌 글자 */
 .stu-views{display:inline-flex;margin-bottom:var(--sp-3)} .stu-views button{flex:none;padding:0 var(--sp-3)} /* 학생 한 명 화면 [생기부] 탭 안의 보기 고르기(생기부 진단 · 점수 근거, 차례 4-2) */
 .content{flex:1;overflow:auto;padding:var(--sp-4) var(--sp-5) var(--sp-6)}
-/* 본문 최대 폭: 아주 넓은 화면에서 카드 줄·표가 끝없이 늘지 않게(왼쪽 맞춤 그대로, 남는 폭은 오른쪽에 비움) */
-.content>*{max-width:1600px}
 .card{background:var(--panel);border:1px solid var(--box-edge);border-radius:var(--r)}
 .card h3{margin:0;font-size:var(--fs-m);font-weight:700}
 .ch{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);border-bottom:1px solid var(--line2)}
