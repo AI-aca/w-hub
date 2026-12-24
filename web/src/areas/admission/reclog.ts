@@ -80,5 +80,5 @@ export function recLogMain(app: App): TemplateResult {
   if (G.rows) fillNarrow("올리기·진단 기록", 3);
   // 머리 옆 한 마디(총괄 msg_5dd1c7a93bf0 4): 300줄이 넘으면 '앞 300줄만'으로 바뀜
   const sub = html`<span class="hfacts">${G.more ? "최근 300줄만 — 기간을 줄이세요" : "최근 것부터"}</span>`;
-  return html`${head({ title: "올리기·진단 기록", chips: sub, cond })}<div class="content">${body}</div>`;
+  return html`${head({ title: "올리기·진단 기록", chips: sub, cond })}<div class="content" data-rows>${body}</div>`;
 }

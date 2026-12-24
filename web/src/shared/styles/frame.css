@@ -148,7 +148,7 @@ main.main>:is(.head,.content){max-width:calc(1680px + 2 * var(--sp-6));box-sizin
 }
 @media (max-width:767px){.content{padding:var(--sp-3) var(--sp-4) var(--sp-6)}}
 /* 알림(오른쪽 아래 · 좁은 화면 아래 가운데)이 떠 있으면 그 높이만큼 본문 아래 여백(--toast-room, shared/ui/ui.ts restack) — 맨 아래 [다시 시도] 등을 굴려서 알림 위로 올려 누를 수 있게(총괄 msg_fba9a594d95d) */
-main.main>.content{padding-bottom:calc(var(--sp-7) + var(--toast-room,0px))}
+main.main>.content{padding-bottom:calc(var(--sp-7) + var(--toast-room,0px) + var(--row-pad,0px))} /* --row-pad: 끝까지 내린 자리를 줄 경계에(shared/ui/row_stop.ts) */
 @media (max-width:767px){main.main>.content{padding-bottom:calc(var(--sp-6) + var(--toast-room,0px))}}
 /* 붙는 자리 한 곳(총괄 판정 msg_61bd3f17c784 2): 본문이 굴러가는 상자(main 바로 아래 .content)의 위 안쪽 여백이 있으면 굴릴 때 표 머리(sticky top:0)가 그 여백만큼 내려 붙어
    거름 줄과 표 머리 사이로 표 줄이 보인다. 위 여백을 상자 맨 앞 빈 줄(::before)로 옮겨 굴림 상자의 위 끝 = 붙는 자리. 좁은 화면은 쪽 전체가 굴러가 해당 없음 */
@@ -276,6 +276,9 @@ button.qline{color:var(--ink);border-left:2px solid var(--info);border-radius:0;
 button.qline:hover{background:var(--tr-hover)}
 /* 표 묶음 줄(tr.sub-h — "○○중 14명")의 글: 표를 옆으로 밀어도 왼쪽에 붙어 남음(총괄 061139 E) */
 tr.sub-h .sub-t{position:sticky;left:var(--sp-2);display:inline-block}
+/* 묶음 줄은 표 머리 바로 아래에 같이 붙는다 — 머리 밑으로 들어가다 글자 위쪽이 걸려 보이지 않고, 지금 보는 줄이 어느 학교인지 남는다 */
+table.g tbody tr.sub-h td{position:sticky;top:var(--row);z-index:1}
+main.main>.content:has(.gridwrap tr.sub-h){scroll-padding-top:calc(var(--row)*2)} /* 화살표 · Tab 으로 옮긴 칸이 붙은 머리 밑에 가리지 않게 */
 /* 그림 크기 규칙(화면만): 폭을 따라 끝없이 커지는 선·막대 그림(width="100%")은 읽기 폭 760px 에서 멈춘다(높이도 비율대로 멈춤).
    남는 폭은 옆에 요약을 두는 데 쓴다(메뉴별 자리는 2단계). 종이(인쇄)·높이를 정해 둔 그림(height 있음)은 그대로 */
 @media screen{.content svg[role="img"][width="100%"]:not([height]){max-width:min(100%,760px)}}

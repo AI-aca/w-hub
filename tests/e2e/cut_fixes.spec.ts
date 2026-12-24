@@ -27,6 +27,14 @@ async function open(page: Page, tail: string): Promise<void> {
 }
 /** 본문이 화면보다 얼마나 긴지(px) */
 const over = (page: Page) => page.locator("main.main>.content").evaluate((c) => c.scrollHeight - c.clientHeight);
+/** 붙은 표 머리(와 묶음 줄) 아래 끝에서 가장 가까운 줄 위 끝까지(px) — 0 이면 잘린 줄이 없음 */
+const cutBy = (page: Page) => page.evaluate(() => {
+  const top = document.querySelector("main.main>.content")!.getBoundingClientRect().top;
+  const t = [...document.querySelectorAll("main .content table")].find((x) => { const b = x.getBoundingClientRect(); return b.top < top && b.bottom > top + 120; })!;
+  const line = Math.max(...[...t.querySelectorAll("thead th, tr.sub-h td")].map((e) => e.getBoundingClientRect()).filter((b) => b.top < top + 45).map((b) => b.bottom));
+  return Math.min(...[...t.querySelectorAll("tbody tr:not(.sub-h)")].map((e) => Math.abs(Math.round(e.getBoundingClientRect().top - line))));
+});
+const roll = (page: Page, y: number) => page.locator("main.main>.content").evaluate((c, v) => { c.scrollTop = v; }, y);
 const bg = (el: Element) => getComputedStyle(el).backgroundColor;
 
 test("내신 성적 입력: 표가 둘일 때 끝까지 내려도 표 머리가 본문 위 끝에 다 보임 · 올린 줄의 첫 칸 바탕 그대로", async ({ page }) => {
@@ -37,6 +45,13 @@ test("내신 성적 입력: 표가 둘일 때 끝까지 내려도 표 머리가 
   const gap = () => page.locator("main table.g").last().locator("thead th").first().evaluate((th) => Math.round(th.getBoundingClientRect().top - document.querySelector("main.main>.content")!.getBoundingClientRect().top));
   await expect.poll(gap, { message: "표 머리 위 끝 = 본문 위 끝" }).toBeGreaterThanOrEqual(0);
   expect(await gap()).toBeLessThanOrEqual(1);
+  // 묶음 줄("가상고 14명")은 표 머리 바로 아래에 다 보이고, 그 아래 줄도 잘리지 않음(끝까지 · 중간에 멈춘 자리)
+  const under = () => page.locator("main table.g").last().evaluate((t) => Math.round(t.querySelector("tr.sub-h td")!.getBoundingClientRect().top - t.querySelector("thead th")!.getBoundingClientRect().bottom));
+  expect(await under(), "묶음 줄이 머리에 가리지 않음").toBe(0);
+  await expect.poll(() => cutBy(page), { message: "끝까지 내린 자리" }).toBeLessThanOrEqual(1);
+  await roll(page, 333);
+  await expect.poll(() => cutBy(page), { message: "중간에 멈춘 자리" }).toBeLessThanOrEqual(1);
+  await roll(page, 99_999);
   const row = page.locator("main table.g").last().locator("tbody tr:not(.sub-h)").last();
   const first = row.locator("td").first(), was = await first.evaluate(bg), other = await row.locator("td").nth(3).evaluate(bg);
   await row.locator("td").nth(3).hover();
@@ -47,6 +62,8 @@ test("내신 성적 입력: 표가 둘일 때 끝까지 내려도 표 머리가 
 test("생기부 올리기·진단 기록: 표가 상자 안 · 올린 줄의 첫 칸 바탕 그대로", async ({ page }) => {
   await open(page, `${A}/record/reclog`);
   await expect(page.locator("main .card>.tbox>table.t")).toHaveCount(1);
+  for (const y of [99_999, 170, 123]) { await roll(page, y); await expect.poll(() => cutBy(page), { message: `${y} 에 멈춘 자리` }).toBeLessThanOrEqual(1); }
+  await roll(page, 0);
   const row = page.locator("main table.t tbody tr").nth(2), first = row.locator("td").first(), was = await first.evaluate(bg);
   await row.locator("td").nth(1).hover();
   await expect.poll(() => row.locator("td").nth(1).evaluate(bg)).not.toBe("rgba(0, 0, 0, 0)");
