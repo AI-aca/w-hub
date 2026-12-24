@@ -252,7 +252,7 @@ export function calcOf(all: AllResult): DailyCalc | null {
   return new DailyCalc([all.baseline], all.entries.map((e) => ({ day: e.day, kind: e.kind, course: e.course, amount: e.amount })), all.expenses);
 }
 /** 계 칸: 시트의 계가 시트의 세 유형 합과 다르면 시트 자체의 어긋남(4절 ①)으로 설명된 차이, 아니면 다시 센 계와 견준다 */
-function cmpTotal(out: Diff[], day: string, what: string, sheet: C3T | null | undefined, v: { total: number } | null | undefined) {
+export function cmpTotal(out: Diff[], day: string, what: string, sheet: C3T | null | undefined, v: { total: number } | null | undefined) {
   if (sheet?.total == null) return;
   const sum = sheet.regular + sheet.special + sheet.separate;
   if (sheet.total !== sum) out.push({ day, what, sheet: sheet.total, calc: v?.total ?? null, why: `4절 ①: 시트 계 칸이 세 유형 합(${sum})과 다름` });
