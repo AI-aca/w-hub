@@ -76,7 +76,7 @@ export function openHonorsListPushModal(info: HonorsListInfo, send: (a: HonorsLi
     return html`<div class="db">
       ${table([["센터", info.center], ["학교", info.school], ["학년", info.grade], ["시험", `${info.year}학년도 ${info.semester} ${info.exam}`], ["과목", info.subject],
         ["기준", info.criteria], ["포함 인원", `${total.toLocaleString()}명 (${info.groups.map((g) => `${g.label} ${g.rows.length}`).join(" · ")})`]])}
-      <div role="region" aria-label="보낼 명단 미리 보기" style="margin-top:12px;max-height:280px;overflow:auto"><div class="tbox">
+      <div role="region" aria-label="보낼 명단 미리 보기" style="margin-top:12px"><div class="tbox">
         <table style="width:100%;border-collapse:collapse"><thead><tr>${["이름(가림)", "학교", "학년", "점수"].map((h) => html`<th style=${cell}>${h}</th>`)}</tr></thead>
         ${info.groups.map((g) => html`<tbody><tr><th colspan="4" style="${cell};background:var(--neutral-soft)">${g.label} · ${g.rows.length}명</th></tr>
           ${g.rows.map((r) => html`<tr><td style=${cell}>${r.name}</td><td style=${cell}>${r.school}</td><td style=${cell}>${r.grade}</td><td style=${cell}>${r.score}</td></tr>`)}</tbody>`)}
