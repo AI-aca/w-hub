@@ -6,13 +6,14 @@
 // ③ 소수 둘째 자리 값 반올림·개수(Rv272 M2) · 운영 응시 문항(bank_question_id)이 가리키는 옮긴 문항 → 시험지 통째로 남김, 번호 빈틈 없음(Rv272 M1)
 // ⑤ AI 지시문 같은 key 가 이미 있으면 건너뜀(개수) · 사람이 새 판을 낸 key 는 덮지도 되돌리기로 지우지도 않음 · 응시 코드만 발급된 시험지는 되돌리기가 남김(Rv274 낮음 5)
 // ⑥ 옛 시트에서 응시·문항 줄을 지운 뒤 다시 돌려도 학생ID·문항번호로 같은 줄을 찾음
+// ⑦ 학생과 이은 응시는 되돌리기·다시 돌리기가 지우지 않음(관리 › 같은 학생 확인에서 이은 것)
 // ④ 같은 이관 둘을 동시에 돌려도 응시가 두 벌 들어가지 않음(Rv272 L1 — 권고 잠금)
 // 끝나면 옮긴 줄·사람 흉내 줄을 지워 빈 DB 로 돌려 둔다.
 import "../local/guard_first.ts"; // 맨 앞: 시험 DB 지킴이
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import postgres from "postgres";
 import { compareDiag, sha256 } from "../../tools/migrate/diag_compare.ts";
-import { breakdown8b, projectDiag, ROUND1, round1 } from "../../tools/migrate/diag_project.ts";
+import { breakdown8b, parentKey, projectDiag, ROUND1, round1 } from "../../tools/migrate/diag_project.ts";
 import { type DiagSource, KINDS, parseDiag, type Records } from "../../tools/migrate/diag_sheet.ts";
 import { type DiagStore, planDiag, runDiag, undoDiag } from "../../tools/migrate/diag_store.ts";
 import { sqlStore } from "../../tools/migrate/diag_store_sql.ts";
@@ -243,6 +244,44 @@ Deno.test({
     const as = await sql`delete from bank.papers returning assessment_id`;
     await sql`delete from assess.assessments where id = any(${as.map((x) => x.assessment_id)}::bigint[])`;
     await sql`delete from core.migration_rows where job like 'diag\\_%'`;
+    await empty();
+  },
+});
+
+Deno.test({
+  ...T, name: "⑦ 학생과 이은 응시: 다시 돌려도 그대로 두고, 되돌리기가 그 응시 · 문항 점수 · 코멘트 · 시험지를 남김. 잇기를 풀면 모두 지움",
+  async fn() {
+    await empty();
+    const store = sqlStore(URL), src = await records();
+    await runDiag(store, src, true);
+    // 코멘트가 있는 응시 하나를 가상 학생과 잇는다(다른 칸은 그대로)
+    const ak = parentKey("comments", src.comments[0].key)!, det = src.item_details.find((r) => parentKey("item_details", r.key) === ak)!;
+    const cs = src.comments.filter((r) => parentKey("comments", r.key) === ak);
+    const [{ wid }] = await sql`select wid::float8 as wid from core.migration_rows where job = 'diag_attempts' and key = ${ak}`;
+    const [{ id: sid }] = await sql`insert into people.students (workspace_id, name, created_by, updated_by) values (${WS}, '가상이음', 'test', 'test') returning id::text as id`;
+    await sql`update assess.attempts set student_id = ${sid}::uuid, ver = ver + 1 where id = ${wid}`;
+    const kids = async () => [await count(`select count(*) as n from assess.item_scores where attempt_id = ${wid}`), await count(`select count(*) as n from assess.attempt_comments where attempt_id = ${wid}`)];
+    const before = await kids();
+    ok(before[0] > 0 && before[1] === cs.length);
+
+    // 원본에서 그 응시가 빠져도 지우지 않고 건너뜀
+    const less = structuredClone(src);
+    less.attempts = less.attempts.filter((r) => r.key !== ak);
+    less.item_details = less.item_details.filter((r) => r.key !== det.key);
+    less.comments = less.comments.filter((r) => !cs.some((c) => c.key === r.key));
+    const r = await runDiag(store, less, true);
+    deepStrictEqual([r.plan.total.remove, r.plan.kinds.find((k) => k.kind === "attempts")!.skip_keys], [0, [ak]]);
+    deepStrictEqual(await kids(), before);
+
+    const u = await undoDiag(store, true);
+    deepStrictEqual([u.kept_touched["응시 줄"], u.kept_touched["시험지"] ?? u.kept_touched["지운 시험지(백업)"]], [1, 1]);
+    strictEqual((await sql`select student_id::text as s from assess.attempts`).map((x) => x.s).join(), sid); // 이은 응시만 남음
+    deepStrictEqual(await kids(), before);
+
+    // 잇기를 풀면 옮긴 그대로라 모두 지워짐
+    await sql`update assess.attempts set student_id = null where id = ${wid}`;
+    deepStrictEqual((await undoDiag(store, true)).kept_touched, {});
+    await sql`delete from people.students where id = ${sid}::uuid`;
     await empty();
   },
 });
