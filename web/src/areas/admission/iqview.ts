@@ -59,16 +59,16 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
     primary: makeBtn(app, k),
     actions: html`${sh.back}${s ? html`<button class="btn" @click=${() => void printJob(iqJob(app, k, qs))}>인쇄·PDF</button>` : nothing}
       ${can(app, "admission", "editor") && open() ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 예상질문 답을 연습합니다" @click=${() => void copyLink({ track_id: tid })}>학생 링크 복사</button>` : nothing}`,
-  })}<div class="content">
+  })}<div class=${`content iqc-${k}`}>
     <div class="ps-top noprint">
-      <div class="seg" role="tablist" aria-label="예상질문 종류">${(["ps", "record"] as const).map((x) => html`<button role="tab" aria-selected=${k === x ? "true" : "false"} class=${k === x ? "on" : ""}
-        @click=${() => { Q.kind = x; Q.sel = ""; app.redraw(); }}>${IQ_KO[x]} 기반 <span class="note">${countOf(x)}</span></button>`)}</div>
+      <div class="seg" role="tablist" aria-label="예상질문 종류">${(["ps", "record"] as const).map((x) => html`<button role="tab" aria-selected=${k === x ? "true" : "false"} class=${`iqt-${x}${k === x ? " on" : ""}`}
+        @click=${() => { Q.kind = x; Q.sel = ""; app.redraw(); }}>${IQ_KO[x]} 기반 질문 <span class="note">${countOf(x)}</span></button>`)}</div>
     </div>
     ${basisBar(app, k)}
     ${app.ws === "yonsei" ? asgTeacherCard(app, tid) : nothing}
     ${callouts(app, k)}
     ${s ? html`<div class="iq-grid noprint" ${fitDown(true)}>
-        <div class="card iq-list" aria-label="질문 목록"><div class="ch"><h3>학생 답 ${answered(k)}/${qs.length}</h3></div>
+        <div class="card iq-list" aria-label="질문 목록"><div class="ch"><h3>${IQ_KO[k]} 답변 ${answered(k)}/${qs.length}</h3></div>
           <div class="cb">${qs.map((q) => html`<button class="iq-item ${q === sel ? "on" : ""}" aria-pressed=${q === sel ? "true" : "false"} @click=${() => { Q.sel = q.title; app.redraw(); }}>
             <span class="iq-t">${noPic(q.title)}</span>${(answerOf(k, q.title)?.answer ?? "").trim() ? html`<span class="chip ok">답 있음</span>` : html`<span class="chip">답 없음</span>`}
             ${annotsOf(k, q.title).length ? html`<span class="chip">첨삭 ${annotsOf(k, q.title).length}</span>` : nothing}</button>`)}</div></div>
@@ -164,10 +164,10 @@ function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
   const a = answerOf(k, q.title);
   return html`<div class="card iq-detail" aria-label="고른 질문"><div class="cb">
     <h3 class="iq-h">${noPic(q.title)}</h3>
-    <div class="iq-sec"><b>면접 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
+    <div class="iq-sec"><b class="iq-n">${IQ_KO[k]} 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
     <div class="iq-sec"><b>출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
     ${q.tailQuestions.length ? html`<div class="iq-sec"><b>꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul></div>` : nothing}
-    <div class="iq-sec iq-ans"><b>학생 답</b>${a?.answer.trim() ? html`<span class="note"> ${dt(ymdhm(a.updated_at))} 저장</span>${answerBox(app, k, q.title, a.answer)}`
+    <div class="iq-sec iq-ans"><b class="iq-n">${IQ_KO[k]} 답변</b>${a?.answer.trim() ? html`<span class="note"> ${dt(ymdhm(a.updated_at))} 저장</span>${answerBox(app, k, q.title, a.answer)}`
       : html`<div class="note">학생이 아직 답을 쓰지 않았습니다.</div>`}</div>
   </div></div>`;
 }
