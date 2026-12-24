@@ -53,11 +53,13 @@ const oldHome = (j: J): unknown => {
 };
 /** reportData: 자동 총평 글의 낱말만 바꿈(둘러보기 D2 — '1차 기간(… 1~3회)' → '리포트 1차 기간(… 1~3회차)', '종합 2회 → 3회' → '2회차 → 3회차').
  *  옛 낱말로 되돌려 비교한다 — 계산·나머지 글은 그대로인지 지킨다 */
-/** 리포트 기간(0044)이 더한 칸 periods · saved 는 빼고 비교(더하기만 했는지) */
-const oldWords = (j0: J): unknown => { const { periods: _p, saved: _s, ...j } = j0; return oldWords0(j); };
+/** 리포트 기간(0044)이 더한 칸 periods · saved, 테스트 이름용 test_mode 는 빼고 비교(더하기만 했는지) */
+const oldWords = (j0: J): unknown => { const { periods: _p, saved: _s, test_mode: _t, ...j } = j0; return oldWords0(j); };
 const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회차\)/g, "$1차 기간($2~$3회)").replace(/(종합|→) (\d+)회차 /g, "$1 $2회 "));
 /** weeklyBackup: 시트마다 더한 머리 줄 수(head — 화면 xlsx.ts 가 굵게 · 틀 고정, 항목 117 출력물 둘째 차례)만 빼고 나머지는 그대로 비교 */
-const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head"))) });
+/** '성적기록' 시트 끝에 더한 두 칸(발표 횟수 · 위클리테스트)도 빼고 비교 — 앞 칸과 줄은 그대로인지 지킨다 */
+const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head")),
+  rows: s.name === "성적기록" ? s.rows.map((r: unknown[]) => r.slice(0, 11)) : s.rows })) });
 const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
 
 /** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로.

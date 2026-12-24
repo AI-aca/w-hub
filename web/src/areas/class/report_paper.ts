@@ -35,6 +35,8 @@ export interface Resp {
   wins: Win[]; k: number; win: Win | null; students: { student_id: string; name: string; has: boolean }[]; reports: Rep[]; groups: string[]; schools: [string, number][]; mockCount: number;
   /** 리포트 기간(0044 — 저장본이 없으면 3회씩 기본, saved false) */
   periods?: Period[]; saved?: boolean;
+  /** 테스트 셈 방식(week · review) — '학습 태도' 표 머리 이름 */
+  test_mode?: string;
   /** 11월 진단(k 0): 회차 이름 · 묶음 이름('11월 1·2차') · 커트라인 줄이 하나도 없음 */
   nov?: boolean; names?: Record<number, string>; title?: string; noCut?: boolean;
 }
