@@ -4,7 +4,11 @@
 // 원본과 일부러 다른 곳(대조표에 적음):
 //   · 미달반 = 학급 칸(is_below). 등록 목록에 없는 학급 이름(응시 기록의 글자)만 원본 글자 규칙('미달'이 든 이름)으로 본다(Q-08).
 //   · 배점 0.5 단위를 받는다(원본 parseInt — 정수 배점이면 같은 값).
+//   · 백분위가 딱 .5 로 떨어질 때(40명 중 23명 = 57.5%) 손셈대로 올린다 — 원본은 컴퓨터 소수 오차로 1 낮았다(lib/round1.ts pct0).
+//   · 객관형을 안 쓰면 늘 0점(대조표 C-08 '학생이 안 쓰면 오답') — 원본은 정답 칸까지 비어 있으면 빈 답끼리 같다고 만점을 주었다.
 //   · 고유명사 바꾸기 짝은 설정에서 고친다(기본값 = 원본 PN_MAP 7묶음 그대로).
+
+import { pct0 } from "./round1.ts";
 
 export const SECTIONS = ["Grammar", "Writing", "Reading", "Listening", "Vocabulary"] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -49,7 +53,7 @@ export function gradeStep1(q: GradeIn, pairs: [string, string][] = DEFAULT_PAIRS
   const correct = String(q.answer || "").trim();
   if (q.qtype === "객관형") {
     const norm = (s: string) => String(s || "").split(",").map((a) => a.trim()).filter(Boolean).sort().join(",");
-    const ok = norm(ans) === norm(correct);
+    const ok = norm(ans) !== "" && norm(ans) === norm(correct); // 답을 안 쓰면 늘 오답 — 정답을 아직 안 넣은 문항에서 빈 답끼리 같아 만점이 되던 것
     return { score: ok ? maxQ : 0, correct: ok, graded: true, needAi: false };
   }
   if (!ans.trim()) return { score: 0, correct: false, graded: true, needAi: false };
@@ -88,7 +92,7 @@ export function sumScores(lines: ScoreLine[]): Sum {
 export function upperPct(all: (number | null)[], mine: number | null): number {
   const scores = all.map((v) => Number(v || 0)).filter((v) => !isNaN(v) && v > 0);
   const me = Number(mine || 0);
-  return scores.length > 0 ? Math.min(100, Math.round((scores.filter((s) => s > me).length / scores.length) * 100) + 1) : 50;
+  return scores.length > 0 ? Math.min(100, pct0(scores.filter((s) => s > me).length, scores.length) + 1) : 50;
 }
 /** 성취 7단계 말(상위 % → 매우 우수 … 많이 부족) */
 export function levelOf(pct: number): string {
@@ -263,7 +267,7 @@ export function classUpperPct(ctx: ClassCtx, grade: string, cls: string, mine: n
   const scores = ctx.records.filter((r) => normGrade(r.grade || "") === normGrade(grade) && String(r.class_name || "").trim() === String(cls).trim())
     .map((r) => Number(r.total || 0)).filter((v) => !isNaN(v) && v > 0).map((v) => v + shift);
   const me = Number(mine || 0);
-  return scores.length ? Math.min(100, Math.round((scores.filter((v) => v > me).length / scores.length) * 100) + 1) : null;
+  return scores.length ? Math.min(100, pct0(scores.filter((v) => v > me).length, scores.length) + 1) : null;
 }
 /** 원본 recalculateStudentReportShifts: 성적표 학급 평균 편차 = 설정 값 − 그 학급 실제 평균(등록 학급이 아니면 전체 평균). chosen = 화면에서 고른 학급(없으면 학생 등록학급) */
 export function shifts(ctx: ClassCtx, rec: { grade: string | null; class_name: string | null }, chosen = ""): Shifts {

@@ -2,6 +2,7 @@
 //   서버: supabase/functions/api/areas/diag/*(영역 scores_diag). 고른 시험지(주소 조건 p=)는 bank/state.ts 의 S.pid.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href } from "../../shared/core/route";
+import { fix1 } from "../../shared/core/round1";
 import { S } from "./bank/state";
 
 /** 응시 기록 한 줄(diagAttempts · diagGradeList 공통 칸) */
@@ -16,7 +17,7 @@ export const SOURCE_KO: Record<string, string> = { "": "온라인", online: "온
 export const STATUS_KO: Record<string, string> = { in_progress: "응시 중", submitted: "제출함" };
 
 /** 점수 글(0.5 단위) */
-export const pt = (n: number | null | undefined): string => (n == null ? "-" : Number.isInteger(n) ? String(n) : n.toFixed(1));
+export const pt = (n: number | null | undefined): string => (n == null ? "-" : Number.isInteger(n) ? String(n) : fix1(n));
 /** 총점 / 만점 */
 export const score = (t: number | null, m: number | null): string => (t == null ? "-" : `${pt(t)} / ${pt(m)}`);
 /** 채점 상태 칩 */

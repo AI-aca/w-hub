@@ -11,6 +11,7 @@ import { textIn } from "../../lib/bank_data.ts";
 import { normGrade, SECTIONS } from "../../lib/diag_calc.ts";
 import { sectionScores } from "../../lib/diag_grade.ts";
 import { DIAG } from "../../lib/diag_data.ts";
+import { round1 } from "../../lib/round1.ts";
 
 const COLS = ["listening", "reading", "writing", "vocab", "grammar"] as const;
 const SEC_OF: Record<(typeof COLS)[number], (typeof SECTIONS)[number]> = { listening: "Listening", reading: "Reading", writing: "Writing", vocab: "Vocabulary", grammar: "Grammar" };
@@ -33,7 +34,7 @@ async function load(tx: Tx, ws: string) {
     cur.n++; cur.total = (cur.total ?? 0) + Number(r.total);
     for (const c of COLS) cur[c] = (cur[c] ?? 0) + Number(sc[SEC_OF[c]] ?? 0);
   }
-  for (const v of Object.values(real)) for (const k of ["total", ...COLS]) v[k] = Math.round(((v[k] ?? 0) / v.n) * 10) / 10;
+  for (const v of Object.values(real)) for (const k of ["total", ...COLS]) v[k] = round1((v[k] ?? 0) / v.n);
   const grades = [...new Set([...classes.map((c) => c.grade as string), ...avgs.map((a) => a.grade as string)])].sort();
   const stamps: Record<string, string> = {};
   for (const g of grades) stamps[g] = (await sha256(JSON.stringify(avgs.filter((a) => a.grade === g).map((a) => [a.class_name, a.ver])))).slice(0, 16);

@@ -6,6 +6,7 @@ import { html, nothing, svg, type TemplateResult } from "lit-html";
 import {
   colW, diffRank, FIELD_LABEL, palColor, type Panel, type Question, type ReportView, type StatsResult,
 } from "../../shared/core/paper_calc";
+import { fix1, pct1 } from "../../shared/core/round1";
 
 /** 도넛 한 개(rpDonut L1553): 제목 + SVG + 범례(이름·개수·%) */
 export function donutT(p: Panel, dOrder: string[]): TemplateResult {
@@ -116,5 +117,5 @@ export function statsChart(t: "doughnut" | "bar", data: [string, number][], tota
   let off = 0;
   const segs = data.map(([, c], i) => { const len = c / tot * C; const s = svg`<circle r="15.5" cx="21" cy="21" fill="none" stroke=${palColor("", i)} stroke-width="7" stroke-dasharray=${`${len.toFixed(2)} ${(C - len).toFixed(2)}`} stroke-dashoffset=${(-off).toFixed(2)}/>`; off += len; return s; });
   return html`<div class="an-donut"><svg viewBox="0 0 42 42" width="150" height="150" role="img"><g transform="rotate(-90 21 21)">${segs}</g></svg>
-    <ul class="an-legend">${data.map(([k, c], i) => html`<li><i style=${`background:${palColor("", i)}`}></i><span>${k}</span><b>${c}</b><small>${(c / (total || 1) * 100).toFixed(1)}%</small></li>`)}</ul></div>`;
+    <ul class="an-legend">${data.map(([k, c], i) => html`<li><i style=${`background:${palColor("", i)}`}></i><span>${k}</span><b>${c}</b><small>${fix1(pct1(c, total))}%</small></li>`)}</ul></div>`;
 }

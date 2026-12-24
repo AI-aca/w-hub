@@ -18,7 +18,7 @@ import { studentEdit } from "../../shell/studentreg";
 import { stuSlot } from "../../shell/stuslot";
 import { AWAY } from "./student";
 import { L, label, loadList, type Row, sch } from "./state";
-import { essayLink, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
+import { essayLink, giftedOpen, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
 
 type PassKey = typeof PASS_KEYS[number];
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
@@ -52,10 +52,10 @@ export function autoSciKind(rows: Row[]): void {
   L.kindSet = true;
 }
 /** 학생 한 명으로 연 합격·링크(주소 ?s=, 작업공간 A — 찾기 시험 A35): 그 학생이 아직 넣을 것이 있는 학교 구분 탭으로.
- *  영재학교 지원학교가 있고 영재학교 최종이 비었거나 합격이면 영재학교(합격이면 과학고는 지원 안 함), 아니면 과학고 */
+ *  영재학교 지원학교가 있고 영재학교 최종이 아직 안 정해졌거나('대기' 포함) 합격이면 영재학교(합격이면 과학고는 지원 안 함), 아니면 과학고 */
 export function kindForOne(): void {
   const r = L.data?.rows.find((x) => x.student_id === L.sid && (!L.year || String(x.school_year) === L.year));
-  if (r) L.kind = r.gifted_school && (!r.gifted_final || r.gifted_final === "합") ? "gifted" : "sci";
+  if (r) L.kind = r.gifted_school && (giftedOpen(r) || giftedPassed(r)) ? "gifted" : "sci";
 }
 /** 링크·문자가 없는 학생(원본 '-') */
 export const noLink = (r: Row) => r.is_reference || r.track_status !== "active" || r.student_status !== "active";

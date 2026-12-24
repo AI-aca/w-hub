@@ -5,11 +5,12 @@
 //   채점: 객관형·주관형(괄호 펼침·고유명사·짧은 정답 부분 일치) · 합계 · 제출 때 만점 · 백분위·성취 단계·라벨.
 //   + 문서 66 2-4 의 경우 ①~⑪(정한 값과도 비교).
 //   씨앗(seed)은 SEEDS(같은 씨앗 = 같은 자료). 건수는 DIAG_CALC_CASES(기본 씨앗마다 5,000 → 4씨앗 2만 건).
-import { deepStrictEqual, strictEqual } from "node:assert";
+import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import * as O0 from "./wdiag/calc_original.js";
 // deno-lint-ignore no-explicit-any
 const O: any = O0; // 원본은 타입 없는 JS 라 그대로 받는다
 import * as W from "../../supabase/functions/api/lib/diag_calc.ts";
+import { fix1, pct0, pct1 } from "../../supabase/functions/api/lib/round1.ts";
 
 const SEEDS = [20261217, 8031, 42, 7];
 const CASES = Number(Deno.env.get("DIAG_CALC_CASES") ?? 5000);
@@ -115,6 +116,12 @@ for (const seed of SEEDS) {
       qs.forEach((q, i) => {
         const w = W.gradeStep1({ qtype: q.type, answer: q.correctAnswer, student: q.studentAnswer ?? null, max: q.maxScore ?? null });
         const o = og.questionScores[i];
+        // 일부러 다름(좁게): 객관형 · 정답 칸도 학생 답도 빈 때만 — 원본은 만점, W-HUB 는 안 쓴 답이라 0점
+        const none = (x: unknown) => String(x ?? "").split(",").every((y) => !y.trim());
+        if (q.type === "객관형" && none(q.correctAnswer) && none(q.studentAnswer)) {
+          deepStrictEqual([w, o.correct], [{ score: 0, correct: false, graded: true, needAi: false }, true], `${n} 정답 없는 객관형의 빈 답`);
+          return;
+        }
         deepStrictEqual(w, { score: o.score ?? null, correct: o.correct ?? null, graded: !!o._graded, needAi: og.aiNeeded.some((x: J) => x.no === o.no) }, `씨앗 ${seed} ${n} 채점 '${q.studentAnswer}' / '${q.correctAnswer}' (${q.type})`);
       });
       // 합계(점수가 다 매겨진 뒤 — AI 몫은 무작위 점수)
@@ -200,4 +207,31 @@ Deno.test("AI 코멘트 자료: 학급 안 총점 백분위(편차 더함 · 0 �
     strictEqual(a.reading, valid.reduce((s, x) => s + parseFloat(String(x.scores?.Reading || 0)), 0) / cnt);
   }
   strictEqual(W.classUpperPct({ classes: [], avgs: [], records: [] }, "중2", "A반", 5, 0), null, "기록 없음");
+});
+
+// ---- 손셈 대조(12-24): 원본도 같은 오차를 가진 자리라 원본 대조로는 잡히지 않는다. 기대 값은 정수 나눗셈(BigInt)이나 손으로 적은 수 ----
+Deno.test("비율 반올림: 0.5점 단위 점수 ÷ 만점 400까지 모두 = 정수 나눗셈으로 반올림한 값(컴퓨터 소수 오차 없음)", () => {
+  const half = (a: number, b: number, k: number) => Number((2n * BigInt(a) * BigInt(k) + BigInt(b)) / (2n * BigInt(b)));
+  let ties = 0;
+  for (let m = 1; m <= 400; m++) for (let s = 0; s <= m; s++) {
+    strictEqual(pct0(s / 2, m / 2), half(s, m, 100), `${s / 2}/${m / 2} 정수 %`);
+    strictEqual(pct1(s / 2, m / 2), half(s, m, 1000) / 10, `${s / 2}/${m / 2} 소수 한 자리 %`);
+    if (Math.round((s / m) * 100) !== half(s, m, 100)) ties++;
+  }
+  ok(ties > 0, "그대로 반올림하면 틀리는 짝이 있어야 뜻이 있는 시험");
+  strictEqual(pct0(11.5, 20), 58); strictEqual(pct0(230, 400), 58); strictEqual(fix1(pct1(23, 80)), "28.8"); strictEqual(pct1(100.5, 200), 50.3);
+  strictEqual(pct0(0, 0), 0); strictEqual(pct1(3, 0), 0);
+});
+Deno.test("상위 %: 40명 가운데 나보다 높은 23명 = 57.5 → 58 + 1 = 59 · 동점은 나보다 높지 않음 · 0점은 모집단에서 빠짐", () => {
+  const all = [...Array.from({ length: 23 }, () => 9), ...Array.from({ length: 17 }, () => 5), 0, 0, null];
+  strictEqual(W.upperPct(all, 5), 59); strictEqual(W.upperPct(all, 9), 1); strictEqual(W.upperPct(all, 0), 100); strictEqual(W.upperPct([], 5), 50);
+  const ctx: W.ClassCtx = { classes: [], avgs: [], records: all.map((total) => ({ grade: "중2", class_name: "A반", total })) };
+  strictEqual(W.classUpperPct(ctx, "중2", "A반", 5, 0), 59);
+});
+Deno.test("채점 경계: 객관형은 하나라도 틀리면 0점 · 안 쓰면 0점(정답 칸이 비어도) · 부분 점수(0.5)는 합계에 그대로 · 점수 없는 문항은 0 으로 더하고 만점에는 듦", () => {
+  const g = (answer: string, student: string | null) => W.gradeStep1({ qtype: "객관형", answer, student, max: 2.5 }).score;
+  deepStrictEqual([g("2", "2"), g("1,3", "3, 1"), g("1,3", "1"), g("1,3", "1,2,3"), g("2", null), g("2", ""), g("", ""), g("", null), g("", " , "), g("", "2")], [2.5, 2.5, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const s = W.sumScores([{ section: "Reading", difficulty: "상", score: 1.5, max: 2.5 }, { section: "Reading", difficulty: "하", score: null, max: 2 }, { section: "Writing", difficulty: "상", score: 3.5, max: 4 }]);
+  deepStrictEqual([s.total, s.max, s.sections.Reading, s.sections.Writing, s.sections.Grammar, s.difficulties["상"], s.difficulties["하"]],
+    [5, 8.5, { s: 1.5, m: 4.5 }, { s: 3.5, m: 4 }, { s: 0, m: 0 }, { s: 5, m: 6.5 }, { s: 0, m: 2 }]);
 });

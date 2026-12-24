@@ -5,9 +5,10 @@
 import { defineAction } from "../../lib/registry.ts";
 import { DIFFS, normGrade, SECTION_KO, SECTIONS } from "../../lib/diag_calc.ts";
 import { DIAG, paperAssessment } from "../../lib/diag_data.ts";
+import { pct1, round1 } from "../../lib/round1.ts";
 
-const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
-const rate = (s: number, m: number) => (m > 0 ? Math.round((s / m) * 1000) / 10 : null);
+const avg = (xs: number[]) => (xs.length ? round1(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
+const rate = (s: number, m: number) => (m > 0 ? pct1(s, m) : null);
 
 export default [
   /** 통계: { paper_id } */

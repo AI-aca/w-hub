@@ -2,6 +2,7 @@
 // 문구는 원본 진단 결과표(52번 4-2) 1쪽과 같게. 진단 결과표 3종(학부모용·교사용·관리자용)·30항목·조언·실행 계획은 진단 결과표 화면(report.ts, 6-4)에서.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { numText as nt } from "../../shared/core/numtext";
+import { pct0 } from "../../shared/core/round1";
 import { ymdhm } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
@@ -18,7 +19,7 @@ function bar(name: string, cur: number, max: number, best: number | null): Templ
   const pa = max ? Math.max(0, Math.min(100 - p, (add / max) * 100)) : 0;
   return html`<div style="margin:8px 0" aria-label=${name}>
     <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="min-width:150px">${name}</b><span>${nt(cur)} / ${nt(max)}점</span>
-      <span class="note">달성 ${Math.round(p)}%${add ? ` · 남은 학기에 최대 +${nt(add)}점` : ""} · 만점까지 ${nt(Math.max(0, max - cur))}점</span></div>
+      <span class="note">달성 ${Math.min(100, Math.max(0, pct0(cur, max)))}%${add ? ` · 남은 학기에 최대 +${nt(add)}점` : ""} · 만점까지 ${nt(Math.max(0, max - cur))}점</span></div>
     <div style="display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--neutral-soft);margin-top:4px">
       <i style="width:${p}%;background:var(--brand)"></i><i style="width:${pa}%;background:var(--info-soft)"></i></div></div>`;
 }
