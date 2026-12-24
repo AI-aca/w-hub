@@ -83,10 +83,10 @@ const picked = (it: MItem): boolean => S.ck.get(it.id) ?? !it.unsure;
 /** 온라인 진단 [고른 N건 잇기] */
 async function linkAll(app: App): Promise<void> {
   const picks = (S.data?.items ?? []).filter((x) => isBulk(x) && picked(x)).map((x) => ({ id: x.id, to: x.bulk_to! }));
-  if (S.busy || !picks.length || !await ask("한 번에 잇기", `고른 ${picks.length}건의 응시를 명단 학생과 잇습니다. 이은 뒤 [고른 것]에서 건마다 되돌릴 수 있습니다.`, "잇기")) return;
+  if (S.busy || !picks.length || !await ask("한 번에 잇기", `고른 ${picks.length}건의 응시를 명부 학생과 잇습니다. 이은 뒤 [고른 것]에서 건마다 되돌릴 수 있습니다.`, "잇기")) return;
   S.busy = true; S.msg = null; app.redraw();
   let linked = 0, skipped = 0;
-  const say = () => `${linked}건을 이었습니다.${skipped ? ` ${skipped}건은 그사이 명단이나 응시가 바뀌어 남겨 두었습니다.` : ""}`;
+  const say = () => `${linked}건을 이었습니다.${skipped ? ` ${skipped}건은 그사이 명부나 응시가 바뀌어 남겨 두었습니다.` : ""}`;
   try {
     for (let i = 0; i < picks.length; i += MAX_LINK) {
       const r = await api<{ linked: number; skipped: number }>("mergeDiagLink", { picks: picks.slice(i, i + MAX_LINK) });
@@ -108,8 +108,8 @@ async function choose(app: App, it: MItem, kind: "same" | "separate" | "later", 
   try {
     const r = await api<{ kept?: string[] }>("mergeDecide", { id: it.id, kind, to });
     // 모의: 이 기록의 학생에 다른 자료가 남아 그 학생을 명단에 그대로 두었으면 함께 적는다
-    const kept = r.kept?.length ? ` · ${it.own ? it.own.name : it.name}에 ${r.kept.join(", ")} 남아 명단에 그대로 둠` : "";
-    S.last = kind === "later" ? null : { id: it.id, src: it.source, text: `${nm(it.name, it.no)} — ${it.source === "diag" && kind === "same" ? "명단 학생과 이음" : DONE_KO[kind]}${kept}` };
+    const kept = r.kept?.length ? ` · ${it.own ? it.own.name : it.name}에 ${r.kept.join(", ")} 남아 명부에 그대로 둠` : "";
+    S.last = kind === "later" ? null : { id: it.id, src: it.source, text: `${nm(it.name, it.no)} — ${it.source === "diag" && kind === "same" ? "명부 학생과 이음" : DONE_KO[kind]}${kept}` };
     if (kind === "later") S.msg = { kind: "ok", text: `${nm(it.name, it.no)} — ${DONE_KO.later}` };
     S.busy = false;
     reload(app, here(app, { i: kind === "later" && !bulk ? (next?.id ?? it.id) : (next?.id ?? 0), b: bulk }));
@@ -184,7 +184,7 @@ export function mergeMain(app: App): TemplateResult {
     ? bulkCard(bulk, { busy: S.busy, redraw: app.redraw, picked, pick: (x, v) => S.ck.set(x.id, v), one: (x) => here(app, { i: x.id }), go: () => void linkAll(app) })
     : !it
     ? html`<div class="card mq-card"><div class="cb"><p><b>${done ? "아직 고른 건이 없습니다." : "남은 확인이 없습니다."}</b></p>
-      ${src === "diag" && !done ? html`<p class="note">[후보 찾기]를 누르면 아직 학생과 이어지지 않은 응시 가운데 명단에 같은 이름이 있는 것을 찾습니다.</p>` : nothing}</div></div>`
+      ${src === "diag" && !done ? html`<p class="note">[후보 찾기]를 누르면 아직 학생과 이어지지 않은 응시 가운데 명부에 같은 이름이 있는 것을 찾습니다.</p>` : nothing}</div></div>`
     : done
       ? doneCard(it, d.targets, { busy: S.busy, undo: () => void undoIt(app, it.id, src), block: S.blocked.get(it.id) ?? null, mate })
       : (src === "diag" ? diagCard : compareCard)(it, opt!);

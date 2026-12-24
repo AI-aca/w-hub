@@ -306,7 +306,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
   admin: { name: "관리", tasks: [
     { id: "a-users", title: "계정 승인하고 권한 주기", owner: true, steps: [
       { text: "위 띠 오른쪽 [관리]를 누르면 [계정·권한]이 열립니다. 처음 로그인한 선생님은 '승인 대기'로 들어옵니다.", clip: "a-user-1", go: to("admin", "users") },
-      { text: "승인 대기 줄의 [고치기]를 누르면 '계정 편집' 창이 뜹니다. [상태]를 '승인'으로 둡니다.", clip: "a-user-2", go: to("admin", "users") },
+      { text: "승인 대기 줄의 [고치기]를 누르면 '계정 고치기' 창이 뜹니다. [상태]를 '승인'으로 둡니다.", clip: "a-user-2", go: to("admin", "users") },
       { text: "작업공간마다 영역 줄(학생·모의고사·내신·실전특강…)에서 권한(없음·[열람]·입력·관리)을 누릅니다. 센터를 쓰는 영역은 [전체 센터] 또는 센터를 골라 그 센터 학생만 보게 합니다. 한 사람이 여러 영역을 가질 수 있습니다.", clip: "a-user-3", go: to("admin", "users") },
       { text: "[저장]을 누르면 목록에 상태와 권한이 나옵니다. 바뀐 권한은 바로 적용되고, 그 선생님 화면의 메뉴도 창으로 돌아오면 따라 바뀝니다.", clip: "a-user-4", go: to("admin", "users") },
     ] },
@@ -314,7 +314,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "관리의 왼쪽 목록에서 [센터·학교·강사]를 누릅니다. 지금 작업공간의 센터·학교·강사가 세 칸에 나옵니다.", clip: "a-org-1", go: to("admin", "org") },
       { text: "새로 넣을 때는 그 칸 머리의 [+ 추가]를 누르고(예: 강사) 이름을 쓰고 [소속 센터]·과목을 고르거나 적습니다.", clip: "a-org-2", go: to("admin", "org") },
       { text: "[저장]을 누르면 그 칸에 바로 나옵니다.", clip: "a-org-3", go: to("admin", "org") },
-      { text: "고칠 때는 그 줄의 [고치기]를 누릅니다. 그만 쓰는 것은 '사용 중'을 끄고 저장하면 지우지 않고 '사용 안 함'으로 남습니다. 고치지 않고 닫을 때는 [취소].", clip: "a-org-4", go: to("admin", "org") },
+      { text: "고칠 때는 그 줄의 [고치기]를 누릅니다. 그만 쓰는 것은 '사용 중'을 끄고 저장하면 삭제하지 않고 '사용 안 함'으로 남습니다. 고치지 않고 닫을 때는 [취소].", clip: "a-org-4", go: to("admin", "org") },
     ] },
     { id: "a-logs", title: "변경 기록 찾아보기·되돌리기", owner: true, steps: [
       { text: "관리의 왼쪽 목록에서 [변경 기록]을 누릅니다. 모든 작업공간에서 누가·언제·무엇을 바꿨는지 새것부터 나옵니다.", clip: "a-log-1", go: to("admin", "logs") },

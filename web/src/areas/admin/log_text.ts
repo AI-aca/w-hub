@@ -9,7 +9,7 @@ import type { MeResp } from "../../shared/core/types";
 
 const KEY: Record<string, string> = {
   email: "이메일", name: "이름", status: "상태", owner: "원장", memberships: "권한", active: "사용", level: "학교급",
-  center_id: "센터", center: "센터", key: "시험", n: "문항 수", force: "다른 사람 저장을 덮어씀", kind: "종류", subject: "과목", subject_id: "과목 번호",
+  center_id: "센터", center: "센터", key: "시험", n: "문항 수", force: "다른 분 저장을 덮어씀", kind: "종류", subject: "과목", subject_id: "과목 번호",
   chars: "글자 수", items: "항목 수", term_id: "학기 번호", term: "학기 번호", category: "분류", no: "주차", label: "주차 이름", week_id: "진도 주차 번호",
   class_id: "반 번호", id: "번호", on_date: "날짜", course_id: "과정 번호", count: "개수", student_id: "학생", result: "결과", to: "바꾼 뒤",
   what: "한 일", course: "과정", paper_id: "기출 시험 번호", remove: "삭제", ids: "순서(번호)", slot_id: "시간표 칸 번호", session_id: "수업 회차 번호", week_label: "주차 이름", school_year: "학년도",

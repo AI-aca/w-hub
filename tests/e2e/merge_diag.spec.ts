@@ -84,7 +84,7 @@ test("후보 찾기 → 1·2월 응시는 따로 표시하고 빼 둠 → 뺄 �
   await row("다온").getByRole("checkbox").uncheck(); // 뺄 것
   await bulk.getByRole("button", { name: "고른 2건 잇기" }).click();
   const dlg = page.getByRole("dialog");
-  await expect(dlg).toContainText("고른 2건의 응시를 명단 학생과 잇습니다.");
+  await expect(dlg).toContainText("고른 2건의 응시를 명부 학생과 잇습니다.");
   await dlg.getByRole("button", { name: "취소" }).click();
   expect(await linked("가온"), "취소하면 아무것도 잇지 않음").toBe(0);
   await bulk.getByRole("button", { name: "고른 2건 잇기" }).click();
@@ -101,7 +101,7 @@ test("후보 찾기 → 1·2월 응시는 따로 표시하고 빼 둠 → 뺄 �
   await expect(card).toContainText("2026-01-10");
   await shot(page, "merge_diag_2_one");
   await card.getByRole("button", { name: /^잇기/ }).click();
-  await expect(slotT(page)).toContainText("나래 — 명단 학생과 이음");
+  await expect(slotT(page)).toContainText("나래 — 명부 학생과 이음");
   await expect(bulk.locator("tbody tr")).toHaveCount(1);
   expect(await linked("나래")).toBe(1);
   // 고른 것에서 한 건만 되돌림
@@ -123,7 +123,7 @@ test("하나씩: 후보가 여럿이면 골라 잇고, 다른 사람은 응시�
   await expect(card).toContainText("이름·학년이 같은 학생 여럿");
   await expect(card.locator("[data-same]")).toHaveCount(2);
   await card.locator("[data-same]").nth(1).click();
-  await expect(slotT(page)).toContainText("라온 — 명단 학생과 이음");
+  await expect(slotT(page)).toContainText("라온 — 명부 학생과 이음");
   await expect(card.locator("h3")).toHaveText("마루"); // 다음 건
   await expect(card.locator("td.ne")).toContainText("다름");
   await card.getByRole("button", { name: /^따로 두기/ }).click();
