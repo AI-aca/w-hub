@@ -123,6 +123,36 @@ test("학교별로 두 사람 · 전학 한 사람 · 명부와 같음 → 고�
   await noOverflow(page);
 });
 
+test("반 전체의 학년이 1 어긋남: 미리 고르지 않음 → 원장님이 켠 것만 확정(두 기록이 새 학생 하나)", async ({ page }) => {
+  sql(`
+    insert into assess.attempts (assessment_id, center_id, taker_name, school_id, school_name_at, grade_at, teacher_name, score, source, legacy_ref)
+      select a.id, a.center_id, v.n, s.id, s.name, '중1', '가상샘', 80, 'legacy', 's' || v.n || a.school_year
+      from (values ('마루'), ('바다'), ('사랑')) v(n) join assess.assessments a on a.legacy_ref in ('naesin.results:20221중간', 'naesin.results:20231중간')
+      join org.schools s on s.workspace_id = 'weiz' and s.name = '누리중';
+    insert into people.merge_queue (workspace_id, source, source_key, payload, candidates, reason)
+      select 'weiz', 'naesin', 'grp:weiz|' || ${CA} || '|' || v.n || '|0|' || v.g, '{"kind":"q_multi","rows":1}', '{}', 'r'
+      from (values ('마루', 2022), ('마루', 2023), ('바다', 2022), ('바다', 2023), ('사랑', 2022), ('사랑', 2023)) v(n, g);
+  `);
+  await open(page);
+  const grp = page.getByTestId("mq-grp"), adds = page.getByTestId("mq-adds"), dlg = page.getByRole("dialog");
+  await side(page, "반 전체의 학년이 1 어긋남").click();
+  await expect(grp).toHaveAttribute("data-grp", "slip");
+  await expect(grp.locator("tbody tr")).toHaveCount(3); // 여섯 건이 세 줄(짝은 한 줄)
+  for (const c of await grp.locator("tbody").getByRole("checkbox").all()) await expect(c).not.toBeChecked();
+  await expect(grp.getByRole("button", { name: "고른 0건 확정" })).toBeDisabled();
+  await expect(adds).toContainText("고른 건이 없습니다.");
+  await expect(page.locator(".mq-list a").filter({ hasText: "마루" })).toHaveCount(0);
+  await noOverflow(page);
+  await shot(page, "merge_bulk_7_slip", 1707, 897);
+  await grp.locator("tbody tr").filter({ hasText: "마루" }).getByRole("checkbox").check();
+  await expect(adds).toContainText("새 학생 1명이 생깁니다");
+  await shot(page, "merge_bulk_8_slip_on", 1707, 897);
+  await grp.getByRole("button", { name: "고른 1건 확정" }).click();
+  await dlg.getByRole("button", { name: "확정", exact: true }).click();
+  await expect(slotT(page)).toContainText("같은 사람 1건 확정 · 새 학생 1명");
+  expect([await students("마루"), await students("바다")]).toEqual([1, 0]);
+});
+
 test("390: 목록 → 갈래 표 → [목록으로]", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);

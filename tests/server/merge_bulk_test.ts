@@ -38,7 +38,7 @@ const list = async (done = false) => ok200(await O("mergeList", { source: "naesi
 const exams = new Map<string, number>(), schools = new Map<string, number>();
 
 /** 옛 기록 하나(학생 없는 줄들 + 확인 목록 한 건). rows: [학년도, 학기, 시험, 학년, 학교] */
-async function rec(name: string, code: string, rows: [number, number, string, string, string][]): Promise<number> {
+async function rec(name: string, code: string, rows: [number, number, string, string, string][], teacher = ""): Promise<number> {
   let g = 0;
   for (const [y, s, p, gr, sc] of rows) {
     const k = `${y}|${s}|${p}`;
@@ -48,8 +48,8 @@ async function rec(name: string, code: string, rows: [number, number, string, st
     }
     if (!schools.has(sc)) schools.set(sc, (await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${cA}, ${sc}, ${gr[0]}) returning id::int as id`)[0].id);
     g = y - Number(gr[1]) + (gr[0] === "고" ? -2 : 1);
-    await sql`insert into assess.attempts (assessment_id, center_id, taker_name, school_id, school_name_at, grade_at, score, source, legacy_ref, created_by, updated_by)
-      values (${exams.get(k)!}, ${cA}, ${name}, ${schools.get(sc)!}, ${sc}, ${gr}, 80, 'legacy', ${"r" + ++n}, 'migrate:naesin', 'migrate:naesin')`;
+    await sql`insert into assess.attempts (assessment_id, center_id, taker_name, school_id, school_name_at, grade_at, teacher_name, score, source, legacy_ref, created_by, updated_by)
+      values (${exams.get(k)!}, ${cA}, ${name}, ${schools.get(sc)!}, ${sc}, ${gr}, ${teacher}, 80, 'legacy', ${"r" + ++n}, 'migrate:naesin', 'migrate:naesin')`;
   }
   return (await sql`insert into people.merge_queue (workspace_id, source, source_key, payload, candidates, reason)
     values ('weiz', 'naesin', ${`grp:weiz|${cA}|${name}|0|${g}`}, ${sql.json({ kind: code, rows: rows.length })}, '{}', '시험') returning id::int as id`)[0].id;
@@ -213,6 +213,51 @@ Deno.test({ name: "같은 순간: 두 번 확정 · 확정과 한 건 고르기 
     rounds: 4, setup: async () => { await clean(); return ok200(await O("mergeBulk", { picks })).batch as string; },
     calls: same(2, (b: string) => O("mergeBulkUndo", { batch: b })), statuses: [200, 200],
     check: async (rs) => { eq(rs.reduce((a, r) => a + r.json.undone, 0), 4); eq(await active(), was); },
+  });
+}});
+
+Deno.test({ name: "반 전체의 학년이 1 어긋남: 드는 것 · 안 드는 것 · 짝 한 줄 · 확정(새 학생 하나) · 되돌리기 · 같은 순간", ...opts, fn: async () => {
+  // 바른반: 2021 중1 뒤 2022 에도 중1 로 적힘(셋, 같은 선생님) → 드는 것
+  const pair = async (names: string[], sc: string, t1: string, t2: string) => { for (const nm of names) { await rec(nm, "q_multi", [[2021, 1, M, "중1", sc]], t1); await rec(nm, "q_multi", [[2022, 1, M, "중1", sc]], t2); } };
+  const alone = async (name: string, sc: string, y: number, t: string) => { await rec(name, "x", [[y, 1, M, "중1", sc]], t); await sql`delete from people.merge_queue where reason = '시험' and payload->>'kind' = 'x'`; };
+  await pair(["거울", "너울", "더덕"], "바른중", "가상샘", "가상샘");
+  await pair(["거북", "너른"], "둘만중", "가상샘", "가상샘"); // 둘만
+  await pair(["머루", "버들", "서리"], "다른샘중", "가상샘", "다른샘"); // 선생님이 다름
+  await pair(["어름", "저녁", "처마"], "큰반중", "가상샘", "가상샘"); // 셋이지만 절반이 안 됨
+  for (const y of [2021, 2022]) for (let i = 0; i < 4; i++) await alone(`큰반${"가나다라"[i]}${y === 2021 ? "봄" : "여름"}`, "큰반중", y, "가상샘");
+  // 한 시험에서는 셋(절반 안 됨), 다른 시험에서는 절반(한 명)뿐 — 두 조건을 다른 시험에서 따로 채운 것은 들지 않음
+  await rec("어름", "q_multi", [[2020, 2, E, "중1", "큰반중"]], "가상샘"); // 상대가 여럿이 되기도 함
+  // 같은 시험에 두 기록이 함께 있는 이름은 다른 사람 — 셋이어도 세지 않음
+  for (const nm of ["커튼", "터널", "퍼즐"]) { await rec(nm, "q_multi", [[2021, 1, M, "중1", "겹침중"], [2022, 1, M, "중2", "겹침중"]], "가상샘"); await rec(nm, "q_multi", [[2022, 1, M, "중1", "겹침중"]], "가상샘"); }
+  const its = await list(), of = (nm: string) => its.filter((x) => x.name === nm);
+  for (const nm of ["거울", "너울", "더덕"]) {
+    const [a, b] = of(nm).sort((x, y) => x.id - y.id);
+    eq([a.plan, b.plan], [{ grp: "slip", kind: "same", to: `q:${b.id}`, adds: 1 }, { grp: "slip", kind: "same", to: `q:${a.id}`, adds: 1, lead: a.id }], nm);
+  }
+  for (const nm of ["거북", "너른", "머루", "버들", "서리", "저녁", "처마"]) eq(of(nm).map((x) => x.plan), [null, null], nm);
+  ok(of("어름").every((x) => x.plan?.grp !== "slip"));
+  ok(["커튼", "터널", "퍼즐"].every((nm) => of(nm).every((x) => x.plan?.grp === "over")));
+  const base = await shape(), was = await active(), leads = its.filter((x) => x.plan?.grp === "slip" && !x.plan.lead).map((x) => ({ id: x.id, grp: "slip" }));
+  eq(leads.length, 3);
+  // 하나만 확정해도 남은 둘은 그대로 드는 것
+  const one = ok200(await O("mergeBulk", { picks: [leads[0]] }));
+  eq([one.done, one.created, one.skipped, await active()], [1, 1, 0, was + 1]);
+  eq((await sql`select count(*)::int as n, count(distinct student_id)::int as s from assess.attempts a join people.students s on s.id = a.student_id where s.name = '거울'`).map((r) => [r.n, r.s]), [[2, 1]]);
+  eq(of("거울").length, 2); eq((await list()).filter((x) => x.name === "거울").length, 0, "두 건이 함께 끝남");
+  const two = ok200(await O("mergeBulk", { batch: one.batch, picks: leads.slice(1) }));
+  eq([two.done, two.created], [2, 2]);
+  const u = ok200(await O("mergeBulkUndo", { batch: one.batch }));
+  eq([u.undone, u.left, await active()], [3, [], was]);
+  eq(await shape(), base);
+  // 딸린 짝 번호로는 확정하지 않는다
+  const lead = (await list()).find((x) => x.plan?.lead)!;
+  eq(ok200(await O("mergeBulk", { picks: [{ id: lead.id, grp: "slip" }] })).done, 0);
+  // 같은 순간: 표에서 확정 · 짝을 한 건씩 합치기
+  await race(["mergeBulk", "mergeDecide"], {
+    rounds: 6,
+    setup: async () => { for (const x of (await list(true)).filter((x) => ["거울", "너울", "더덕"].includes(x.name) && !x.decision.by_queue)) ok200(await O("mergeUndo", { id: x.id })); },
+    calls: [() => O("mergeBulk", { picks: leads }), () => O("mergeDecide", { id: lead.id, kind: "same", to: `q:${lead.plan.lead}` })],
+    check: async () => { eq((await sql`select count(*)::int as n, count(distinct a.student_id)::int as s from assess.attempts a join people.students s on s.id = a.student_id where s.name in ('거울', '너울', '더덕')`).map((r) => [r.n, r.s]), [[6, 3]]); eq(await active(), was + 3); },
   });
 }});
 

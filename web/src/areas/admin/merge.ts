@@ -83,7 +83,7 @@ async function find(app: App): Promise<void> {
     reload(app, here(app, { d: false }));
   } catch (e) { S.busy = false; S.msg = { kind: "bad", text: errMsg(e) }; app.redraw(); }
 }
-const picked = (it: MItem): boolean => S.ck.get(it.id) ?? !it.unsure;
+const picked = (it: MItem): boolean => S.ck.get(it.id) ?? (!it.unsure && it.plan?.grp !== "slip"); // 반 어긋남은 원장님이 켜야 확정
 /** 온라인 진단 [고른 N건 잇기] */
 async function linkAll(app: App): Promise<void> {
   const picks = (S.data?.items ?? []).filter((x) => isBulk(x) && picked(x)).map((x) => ({ id: x.id, to: x.bulk_to! }));

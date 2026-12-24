@@ -6,7 +6,8 @@ import type { Tx } from "./db.ts";
 import { log } from "./audit.ts";
 import { Fail } from "./util.ts";
 import { loadItems } from "./merge_review.ts";
-import { type Grp, planOf } from "./merge_plan.ts";
+import { type Grp, plansOf } from "./merge_plan.ts";
+import { slipOf } from "./merge_slip.ts";
 import { settle, undo } from "./merge_apply.ts";
 
 /** 한 번에 받는 건수(문장·연결 시간 한도 안에서 끝나게). 화면이 이만큼씩 나눠 보낸다 */
@@ -15,17 +16,22 @@ export interface Pick { id: number; grp: Grp }
 
 export async function confirmMany(tx: Tx, ws: string, picks: Pick[], batch: string, by: string): Promise<{ done: number; created: number; skipped: number }> {
   const want = new Map(picks.map((p) => [p.id, p.grp]));
+  // 반 어긋남(slip)은 짝 기록도 함께 끝나므로 짝까지 처음에 잠근다
+  const slips = picks.filter((p) => p.grp === "slip").map((p) => p.id);
+  const mates = slips.length ? (await loadItems(tx, slips)).flatMap((x) => x.cands.filter((c) => c.kind === "record" && !c.sure).map((c) => Number(c.id.slice(2)))) : [];
   // 잠금 차례는 한 건 고르기와 같게: 확인 목록 줄(번호 차례) → 성적 줄(번호 차례)
-  const ids = (await tx`select id::int as id from people.merge_queue where id = any(${[...want.keys()]}::bigint[]) and workspace_id = ${ws} and source = 'naesin' and status = 'open' order by id for update`).map((r) => r.id as number);
+  const ids = (await tx`select id::int as id from people.merge_queue where id = any(${[...new Set([...want.keys(), ...mates])]}::bigint[]) and workspace_id = ${ws} and source = 'naesin' and status = 'open' order by id for update`).map((r) => r.id as number);
   const rowsOf = (xs: Awaited<ReturnType<typeof loadItems>>) => new Map(xs.map((x) => [x.id, x.rows.map((r) => r.id).join()]));
   const first = ids.length ? await loadItems(tx, ids) : [], before = rowsOf(first);
   const aids = first.flatMap((x) => x.rows.map((r) => r.id));
   if (aids.length) await tx`select id from assess.attempts where id = any(${aids}::bigint[]) order by id for update`;
   let done = 0, created = 0, rows = 0;
   const queues: number[] = [];
-  for (const it of ids.length ? await loadItems(tx, ids) : []) {
-    const p = planOf(it);
-    if (!p || p.grp !== want.get(it.id) || before.get(it.id) !== it.rows.map((r) => r.id).join()) continue;
+  const now = ids.length ? await loadItems(tx, ids) : [];
+  const plans = plansOf(now, slips.length ? await slipOf(tx, ws) : () => false);
+  for (const it of now) {
+    const p = plans.get(it.id);
+    if (!p || p.lead || p.grp !== want.get(it.id) || before.get(it.id) !== it.rows.map((r) => r.id).join()) continue;
     try {
       rows += (await tx.savepoint((sp) => settle(sp as unknown as Tx, ws, it, p.kind, p.to, by, batch))).moved;
     } catch (e) {

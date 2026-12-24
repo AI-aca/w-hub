@@ -3,9 +3,10 @@
 import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
-import { loadItems, queueCounts, queueIds, SOURCES, type Src } from "../../lib/merge_review.ts";
+import { type Item, loadItems, queueCounts, queueIds, SOURCES, type Src } from "../../lib/merge_review.ts";
 import { decide, type Kind, undo } from "../../lib/merge_apply.ts";
-import { planOf, schoolsToSplit } from "../../lib/merge_plan.ts";
+import { slipOf } from "../../lib/merge_slip.ts";
+import { type Plan, plansOf, schoolsToSplit } from "../../lib/merge_plan.ts";
 import { confirmMany, MAX_BULK, type Pick, undoMany } from "../../lib/merge_bulk.ts";
 import { decideDiag, diagCounts, diagItems, findDiag, hasDiag, linkMany, MAX_LINK, undoDiag } from "../../lib/merge_diag.ts";
 
@@ -30,8 +31,14 @@ const isDiag = async (tx: Tx, ws: string, id: number): Promise<boolean> =>
   (await tx`select 1 from people.merge_queue where id = ${id} and workspace_id = ${ws} and source = 'diag'`).length > 0;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const KINDS: readonly Kind[] = ["same", "separate", "split", "later"];
-const GRPS = ["over", "gap", "school", "one", "split", "same"];
+const GRPS = ["over", "gap", "school", "one", "split", "same", "slip"];
 const uuidIn = (v: unknown): string => { const s = typeof v === "string" ? v.toLowerCase() : ""; if (!UUID.test(s)) fail("묶음 번호가 올바르지 않습니다."); return s; };
+
+/** 내신: 권하는 답(갈래)과 학교별로 나눌 수 있는지를 붙인다 */
+async function withPlans(tx: Tx, ws: string, xs: Item[], done: boolean) {
+  const plans = !done && xs.some((x) => x.source === "naesin") ? plansOf(xs, await slipOf(tx, ws)) : new Map<number, Plan>();
+  return xs.map((x) => ({ ...x, plan: plans.get(x.id) ?? null, can_split: !done && x.center_ok && !!schoolsToSplit(x) }));
+}
 
 export default [
   defineAction({
@@ -40,8 +47,7 @@ export default [
       const ws = await needWs(tx, b.ws);
       const diag = b.source === "diag", done = b.done === true;
       const items = diag ? (await diagItems(tx, ws, done)).map(({ attempts, decision, ...x }) => ({ ...x, rows: attempts, decision: decision as Record<string, unknown> | null }))
-        // 내신: 권하는 답(갈래)과 학교별로 나눌 수 있는지를 붙인다
-        : (await loadItems(tx, await queueIds(tx, ws, srcIn(b.source ?? "naesin"), done))).map((x) => ({ ...x, plan: planOf(x), can_split: !done && x.center_ok && !!schoolsToSplit(x) }));
+        : await withPlans(tx, ws, await loadItems(tx, await queueIds(tx, ws, srcIn(b.source ?? "naesin"), done)), done);
       // 화면에 줄 번호는 내지 않는다(개수만). 고른 기록은 무엇을 골랐는지만
       const out = items.map(({ rows: _r, decision, ...x }) => ({
         ...x, rows_n: _r.length,

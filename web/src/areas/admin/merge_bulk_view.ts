@@ -15,24 +15,25 @@ export const GRPS: Record<MGrp, { name: string; ans: string; why: string }> = {
   one: { name: "학교를 옮긴 한 사람", ans: "한 사람", why: "학년이 같고 두 학교의 기간이 겹치지 않아 전학으로 봅니다." },
   split: { name: "학교가 다른 두 사람", ans: "두 사람", why: "한 시험에 두 학교 성적이 함께 있어 두 사람입니다. 학교별로 나눕니다." },
   same: { name: "명부 학생과 같음", ans: "같은 사람", why: "명부 학생과 이름·학교·학년이 모두 같습니다." },
+  slip: { name: "반 전체의 학년이 1 어긋남", ans: "같은 사람", why: "같은 시험·학교·학년의 여러 학생이 함께 1년씩 어긋나고 선생님도 같아, 학년을 잘못 적은 한 사람으로 권합니다." },
 };
 const ORDER = Object.keys(GRPS) as MGrp[];
 
 /** 갈래별로 묶기(있는 갈래만, 정한 차례) */
 export function groupsOf(items: MItem[]): { grp: MGrp; items: MItem[] }[] {
-  return ORDER.map((grp) => ({ grp, items: items.filter((x) => x.plan?.grp === grp) })).filter((g) => g.items.length);
+  return ORDER.map((grp) => ({ grp, items: items.filter((x) => x.plan?.grp === grp && !x.plan.lead) })).filter((g) => g.items.length);
 }
 export const addsOf = (items: MItem[]): number => items.reduce((n, x) => n + (x.plan?.adds ?? 0), 0);
 /** 왼쪽 목록 맨 위 갈래 줄 */
 export const grpRow = (g: { grp: MGrp; items: MItem[] }, href: string, on: boolean): Row =>
-  ({ id: 0, href, on, name: GRPS[g.grp].ans, sub: GRPS[g.grp].name, tag: `${g.items.length}건`, rec: g.grp === "one" || g.grp === "same" ? "same" : "diff" });
+  ({ id: 0, href, on, name: GRPS[g.grp].ans, sub: GRPS[g.grp].name, tag: `${g.items.length}건`, rec: g.grp === "one" || g.grp === "same" || g.grp === "slip" ? "same" : "diff" });
 /** 확정 전 안내: 명부에 몇 명이 늘어나는가 */
 export const addsText = (adds: number, roster: number): string =>
   adds ? `확정하면 명부에 새 학생 ${adds}명이 생깁니다(지금 ${roster}명 → ${roster + adds}명).` : "확정해도 명부에 새 학생이 생기지 않습니다.";
 
 const span = (a: number | null, b: number | null) => (a == null ? "—" : a === b ? `${a}` : `${a}~${b}`);
 const other = (c: MCand) => html`<div><span class="nw">${c.kind === "student" ? "명부 학생" : "다른 기록"} ${nm(c.name, c.name_no)}</span> · ${c.school || "학교 모름"} · ${gradeKo(c.entry)} · ${c.years || "성적 없음"}</div>`;
-const what = (it: MItem): string => (it.plan!.grp === "split" ? "새 학생 2명" : it.plan!.adds ? "새 학생 1명"
+const what = (it: MItem): string => (it.plan!.grp === "split" ? "새 학생 2명" : it.plan!.grp === "slip" && it.plan!.adds ? "두 기록을 새 학생 1명으로" : it.plan!.adds ? "새 학생 1명"
   : `${it.cands.filter((c) => c.id === it.plan!.to).map((c) => nm(c.name, c.name_no))[0] ?? "명부 학생"}에 합침`);
 
 export interface GrpOpt { busy: boolean; roster: number; redraw: () => void; picked: (it: MItem) => boolean; pick: (it: MItem, v: boolean) => void; one: (it: MItem) => string; go: () => void }
@@ -53,8 +54,8 @@ export function grpCard(g: { grp: MGrp; items: MItem[] }, o: GrpOpt): TemplateRe
     <div class="ch"><h3>${t.ans} — ${t.name}</h3><span class="chip">${rows.length}건</span><div class="sp"></div>
       <button type="button" class="btn pri" data-act="confirm" ?disabled=${o.busy || !sel.length} @click=${o.go}>고른 ${sel.length}건 확정</button></div>
     <div class="cb">
-      <p class="note mq-lead">${t.why} 아닌 건은 체크를 풀어 주세요. 확정한 뒤 묶음째로 되돌릴 수 있습니다.</p>
-      <p class="mq-warn" role="note" data-testid="mq-adds"><b>${addsText(addsOf(sel), o.roster)}</b></p>
+      <p class="note mq-lead">${t.why} ${g.grp === "slip" ? "미리 고르지 않았습니다. 맞는 건만 체크해 주세요. 새 학생의 학년은 늦은 기록을 따르니 확정한 뒤 학생 화면에서 확인해 주세요." : "아닌 건은 체크를 풀어 주세요."} 확정한 뒤 묶음째로 되돌릴 수 있습니다.</p>
+      <p class="mq-warn" role="note" data-testid="mq-adds"><b>${sel.length ? addsText(addsOf(sel), o.roster) : "고른 건이 없습니다. 고르면 명부에 새로 생기는 학생 수가 나옵니다."}</b></p>
       ${table(rows, cols, TS, { redraw: o.redraw, label: `${t.ans} — ${t.name}`, narrow: ["pick", "name", "what"], empty: "" })}
     </div></div>`;
 }

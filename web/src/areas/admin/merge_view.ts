@@ -13,10 +13,10 @@ export interface MCand {
 }
 export interface MDecision { kind: "same" | "separate" | "split"; to: string | null; /** 두 사람으로 나눴을 때 둘째 학생 */ to2?: string | null; /** 한 번에 확정한 묶음 */ batch?: string | null; rows: number; created: boolean; archived: boolean; sib: number | null; by_queue: number | null }
 /** 내신 권하는 답의 갈래(서버 lib/merge_plan.ts) */
-export type MGrp = "over" | "gap" | "school" | "one" | "split" | "same";
+export type MGrp = "over" | "gap" | "school" | "one" | "split" | "same" | "slip";
 export interface MItem {
   /** 내신만: 규칙으로 나온 답(없으면 직접 볼 것) · 학교별로 두 사람으로 나눌 수 있음 */
-  plan?: { grp: MGrp; kind: string; to: string | null; adds: number } | null; can_split?: boolean;
+  plan?: { grp: MGrp; kind: string; to: string | null; adds: number; /** 앞 건에 딸린 짝(표에는 앞 건 한 줄) */ lead?: number } | null; can_split?: boolean;
   id: number; source: "naesin" | "mock" | "diag"; code: string; status: string; done_at: string | null; later: boolean;
   name: string; no: number; center_id: number | null; center: string; entry: number | null; school: string; schools: string[];
   exams: number; first_year: number | null; last_year: number | null; last_grade: string; rows_n: number;
