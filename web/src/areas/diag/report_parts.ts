@@ -58,8 +58,9 @@ export function balance(r: Rep, size: number): TemplateResult {
     ${ser.slice(1).map((s) => svg`<polygon points=${poly((l) => share(val(l, s.k), l.m))} fill="none" stroke-width="2.4" stroke-linejoin="round" style=${`stroke:${TONE[s.k]}`}></polygon>`)}
     ${ls.map((l, k) => { const [x, y] = at(k, share(l.s, l.m)); return svg`<circle cx=${x} cy=${y} r="3.4" style=${`fill:${TONE.me}`}></circle>`; })}
     ${ls.map((l, k) => {
-      const [x, y] = at(k, 100), dx = (x - c) / R, dy = (y - cy) / R;
-      return svg`<text x=${x + dx * 8} y=${y + (dy < -0.3 ? -7 : dy > 0.3 ? 15 : 4)} text-anchor=${dx > 0.3 ? "start" : dx < -0.3 ? "end" : "middle"} font-size="11.5" font-weight="700" style=${`fill:${INK}`}>${l.ko} ${l.rate}%</text>`;
+      const [x, y] = at(k, 100), dx = (x - c) / R, dy = (y - cy) / R, side = Math.abs(dx) > 0.3, tx = x + dx * 8;
+      const ty = y + (side ? (dy < -0.3 ? -10 : dy > 0.3 ? 10 : -3) : dy < 0 ? -7 : 15); // 옆 글자는 이름 · % 두 줄(글꼴이 넓어도 그림 밖으로 안 나가게)
+      return svg`<text x=${tx} y=${ty} text-anchor=${side ? (dx > 0 ? "start" : "end") : "middle"} font-size="11.5" font-weight="700" style=${`fill:${INK}`}>${l.ko} ${side ? svg`<tspan x=${tx} dy="14">${l.rate}%</tspan>` : `${l.rate}%`}</text>`;
     })}</svg>`;
 }
 
