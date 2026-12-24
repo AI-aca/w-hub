@@ -1,6 +1,6 @@
-// 입시 › 생기부 진단 › 진단 결과표 3종(학부모용·교사용·관리자용) — 원본 생기부분석 viewResult(7f88baf index.html 1408~1531)·xShow·downloadPdf. 6-4.
+// 입시 › 생기부 진단 › 진단 결과표 3종(학부모용·선생님용·관리자용) — 원본 생기부분석 viewResult(7f88baf index.html 1408~1531)·xShow·downloadPdf. 6-4.
 // 주소: #/<작업공간>/admission/<학생 id>/report/<진단 번호>/<parent|teacher|admin>
-// 글자·순서·쪽은 원본과 같게(52번 4-2). 값은 서버 admReport 가 보기마다 고른 것만 온다(교사용에는 30항목 점수·배점 숫자가 없다, P-1·D-12).
+// 글자·순서·쪽은 원본과 같게(52번 4-2). 값은 서버 admReport 가 보기마다 고른 것만 온다(선생님용에는 30항목 점수·배점 숫자가 없다, P-1·D-12).
 // 화면이 하는 계산은 막대 길이·% 와 점수 링 그리기뿐(원본과 같음). 고정 문구(감점 주의 2줄·안내 문장)는 원본 화면에 박힌 글 그대로.
 // 인쇄·PDF 는 학부모용만(원본과 같음). PDF 는 외부 도구 없이(shared/core/pdf.ts) 원본과 같은 규칙으로 자른다: A4 폭 184mm, 쪽 높이 271mm,
 //   상자(조언·카드·칸·문단 등) 경계에서 자르고 제목 바로 뒤에서는 자르지 않음, 3배 해상도, JPEG 92%.
@@ -25,7 +25,7 @@ import { swapTo } from "./bigview";
 import { dgHead, dgStu, noPicDeep } from "./dgframe";
 
 export type Mode = "parent" | "teacher" | "admin";
-const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "교사용", admin: "관리자용" };
+const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "선생님용", admin: "관리자용" };
 /** 원본 TERM_KO */
 const TERM_KO: Record<Stage, string> = { A: "1학년 2학기", B: "2학년 1학기", C: "2학년 2학기", ALL: "3학년 1학기" }; // ALL = 3-1까지(생기부 전체, 항목 116 고칠 것 3)
 const AREA_KO = ["학업역량", "진로적합성", "인성"];
@@ -85,7 +85,7 @@ export function reportDialog(app: App, did0: string, mode0: string, o: { modeHre
     body: dgPaper(app, d, mode),
   };
 }
-const fileName = (s: Resp["student"], stage: Stage, mode: Mode) => `[진단 결과표] ${label(s)} ${sch(s.school_name)} ${TERM_KO[stage]}까지${mode === "teacher" ? " 교사용" : ""}`.replace(/\s+/g, " ");
+const fileName = (s: Resp["student"], stage: Stage, mode: Mode) => `[진단 결과표] ${label(s)} ${sch(s.school_name)} ${TERM_KO[stage]}까지${mode === "teacher" ? " 선생님용" : ""}`.replace(/\s+/g, " ");
 /** 지금 열쇠(진단·종류)의 결과표를 부른다(바뀌면 앞 요청을 기다리지 않음 — 늦게 온 앞 응답은 load 가 버림) */
 const NO_ADMIN = "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.";
 function ensure(app: App, did: number, mode: Mode): void {
@@ -102,8 +102,8 @@ function dgPaper(app: App, d: Resp, mode: Mode): TemplateResult {
   const center = s.center || (centersOf(app).find((c) => c.id === s.center_id)?.name ?? ""); // 서버가 준 이름(지난 센터 포함) 먼저
   return html`<div class=${`dg${par ? "" : " lock"}`}>
     ${adm ? html`<div class="dg-warn">관리자 전용 보기 · 항목별 점수·배점 포함 · 학부모에게 제공하지 마세요</div>`
-      : mode === "teacher" ? html`<div class="dg-warn">교사용 보기 · 인쇄·PDF 불가 · 학부모에게 제공하지 마세요</div>` : nothing}
-    ${par ? nothing : html`${a.no_terms?.length ? html`<div class="dg-warn" aria-label="성적 누락 안내">${a.no_terms.join(" · ")} 성적이 생기부 파일에 없어 그 학기는 만점으로 셈했습니다</div>` : nothing}<div class="dg-pnote">교사용·관리자용 화면은 인쇄할 수 없습니다. 학부모용 탭에서 인쇄해 주세요.</div>`}
+      : mode === "teacher" ? html`<div class="dg-warn">선생님용 보기 · 인쇄·PDF 불가 · 학부모에게 제공하지 마세요</div>` : nothing}
+    ${par ? nothing : html`${a.no_terms?.length ? html`<div class="dg-warn" aria-label="성적 누락 안내">${a.no_terms.join(" · ")} 성적이 생기부 파일에 없어 그 학기는 만점으로 셈했습니다</div>` : nothing}<div class="dg-pnote">선생님용·관리자용 화면은 인쇄할 수 없습니다. 학부모용 탭에서 인쇄해 주세요.</div>`}
     ${pages(app, d.report, { name: label(s), school: s.school_name, center, center_id: s.center_id, stage: a.stage, did: a.id })}</div>`;
 }
 
@@ -173,7 +173,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
     <div class="dg-lg hero"><span><i class="k-cur"></i>현재 점수</span>${fin ? nothing : html`<span><i class="k-best"></i>남은 학기 최대 도달</span>`}<span><i class="k-tick"></i>목표 점수 위치</span></div>`;
   const rows = [0, 1, 2].map((i) => ({ name: `영역 ${i + 1} · ${AREA_KO[i]}`, cur: s.areaCurrent[i], max: s.areaMax[i], rem: s.areaRemaining[i] }));
 
-  // ④ 30개 항목(교사용·관리자용만 — 학부모용은 서버가 항목 값을 보내지 않는다)
+  // ④ 30개 항목(선생님용·관리자용만 — 학부모용은 서버가 항목 값을 보내지 않는다)
   // 합격자 근거 창에 사례가 없을 때 관리에게만 [합격 사례] 탭으로 가는 길(6-6)
   const exHref = can(app, "admission", "admin") ? admHref(app.ws, "exemplars") : "";
   const cell = (i: Cell) => {

@@ -1,7 +1,7 @@
 // 입시 › 학생 한 명 › [생기부 진단] 탭(원본 생기부분석 viewStudent). 6-3.
 //   학생 정보 = [학생] 것을 읽기만(고치기는 [학생]에서, 두 곳에서 따로 고치지 않게) · 지금 반영 학기·점수 + 생기부 올리기 · 진행 중인 작업
 //   · 올린 생기부(표는 recfiles.ts — A·B 같은 꼴) · 진단 이력(직전 대비 변화) · 고른 진단의 결과 요약.
-//   진단 이력 '결과표' 칸 = 글 링크 하나(목록과 같음 — 학부모용·교사용·관리자용·점수 근거는 결과표 창 맨 위 탭, 항목 170 · 총괄 msg_6193d5f6fc2e).
+//   진단 이력 '결과표' 칸 = 글 링크 하나(목록과 같음 — 학부모용·선생님용·관리자용·점수 근거는 결과표 창 맨 위 탭, 항목 170 · 총괄 msg_6193d5f6fc2e).
 //   진단일 = 아래 결과 요약 열기 글 링크(예전의 줄 누르기). 표 칸은 한 칸 한 종류, 긴 안내 문장 없음.
 //   품질 1차: 원본의 진단 삭제·원본 PDF 삭제·목록에서 삭제 = 지우지 않는 [숨기기](관리만) + '숨긴 생기부·진단' 카드의 [다시 보이기](서버 hide.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -31,7 +31,7 @@ import { bigHref, openBig, stuBig } from "./stubig";
 /** 학생 한 명 화면을 연다 — state.ts 한 곳(자소서·면접 탭도 탭 줄·입시 관리 표시 때문에 같이 씀). 여기서 다시 내보냄 */
 export { openStudent };
 /** 탭 줄: 자소서·예상질문 탭 = 관리 중 입시 등록 줄(없으면 가장 최근 등록 줄). 등록이 없으면(또는 아직 못 받았으면) 그 두 탭은 그리지 않는다.
- *  작업공간 A 의 '생기부 분석만' 학생(입시 관리 끔)은 자소서·면접 탭이 없다(essayTabs) */
+ *  작업공간 A 의 '생기부 진단만' 학생(입시 관리 끔)은 자소서·면접 탭이 없다(essayTabs) */
 export function studentTabs(app: App, id: string) {
   const regs = D.id === id ? D.data?.regs ?? [] : [];
   const reg = regs.find((r) => r.status === "active") ?? regs[0];
@@ -125,7 +125,7 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
       diagOff: !!blockOf(rd && [rd.diag], ai), upOff: !!blockOf(rd && [rd.parse], ai) })}</div>`;
 }
 
-/** 진단 결과표 3종 열기 단추(원본 진단 이력의 학부모용·교사용·관리자용) + [점수 근거](30개 항목 카드 — 새 진단·옮겨 온 결과도, 항목 116 고칠 것 2).
+/** 진단 결과표 3종 열기 단추(원본 진단 이력의 학부모용·선생님용·관리자용) + [점수 근거](30개 항목 카드 — 새 진단·옮겨 온 결과도, 항목 116 고칠 것 2).
  *  옛 과학고 채점 결과는 진단 결과표 대신 [점수 근거]만(6-10, 52번 P-3) */
 export function reportLinks(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
   // 화면을 옮기지 않고 큰 겹침으로 연다(입시 목록과 같은 bigView — stubig.ts). 새 탭으로 열면 같은 겹침이 뜬 학생 화면
@@ -133,10 +133,10 @@ export function reportLinks(app: App, sid: string, a: { id: number; engine: stri
   if (a.engine === "sci") return basis;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
   const go = (m: string, t: string) => html`<a class="btn sm" href=${bigHref(app, "r", sid, a.id, m)} @click=${openBig}>${t}</a>`;
-  return html`<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${go("parent", "학부모용")}${go("teacher", "교사용")}${can(app, "admission", "admin") ? go("admin", "관리자용") : nothing}${basis}</span>`;
+  return html`<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${go("parent", "학부모용")}${go("teacher", "선생님용")}${can(app, "admission", "admin") ? go("admin", "관리자용") : nothing}${basis}</span>`;
 }
 
-/** 진단 이력 '결과표' 칸: 글 링크 하나(목록과 같음 · 처음 보는 선생님이 점수 근거도 여기 있음을 알게 둘을 적음, 단추를 늘리지 않음 — 학부모용 · 교사용 · 관리자용 · 점수 근거는 결과표 창 맨 위 탭에서 고름).
+/** 진단 이력 '결과표' 칸: 글 링크 하나(목록과 같음 · 처음 보는 선생님이 점수 근거도 여기 있음을 알게 둘을 적음, 단추를 늘리지 않음 — 학부모용 · 선생님용 · 관리자용 · 점수 근거는 결과표 창 맨 위 탭에서 고름).
  *  옛 과학고 채점 결과(sci)는 결과표가 없어 점수 근거 창으로 */
 function reportLink(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
   if (a.engine === "sci") return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "b", sid, a.id)} @click=${openBig}>점수 근거 보기</a>`;

@@ -15,8 +15,8 @@ function roller(t: HTMLElement, c: HTMLElement): HTMLElement | null {
   for (let e = t.parentElement; e && e !== c; e = e.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(e).overflowY)) return e;
   return null;
 }
-/** 굴린 자리 s 에 걸린 표의 멈출 자리들(없으면 빈 목록) */
-function stops(c: HTMLElement, s: number): number[] {
+/** 굴린 자리 s 에 걸린 표의 멈출 자리들(없으면 빈 목록). past = 표가 다 지나간 자리도 넣음 — 줄은 다 지나가고 붙어 있던 머리만 반쯤 걸린 채 멈추지 않게(일일보고 주별 · 월별 요약표) */
+function stops(c: HTMLElement, s: number, past = false): number[] {
   const zero = c.getBoundingClientRect().top - c.scrollTop;
   for (const t of c.querySelectorAll("table")) {
     const head = t.tHead?.getBoundingClientRect();
@@ -24,7 +24,7 @@ function stops(c: HTMLElement, s: number): number[] {
     const box = roller(t, c);
     if (box && box.scrollHeight > box.clientHeight + 1) continue; // 상자가 따로 위아래로 굴러감
     const hold = box ? 0 : head.height; // 옆으로만 미는 상자 안에서는 머리가 붙지 않고 지나간다(모의고사 종합성적) — 본문 위 끝이 곧 줄 경계
-    if (s <= head.top - zero || s >= t.getBoundingClientRect().bottom - zero - hold) continue;
+    if (s <= head.top - zero || s >= t.getBoundingClientRect().bottom - zero - (past ? 0 : hold)) continue;
     const at: number[] = [];
     let group = 0; // 머리 아래 같이 붙어 있는 묶음 줄의 높이
     for (const r of t.tBodies[0]?.rows ?? []) {
@@ -32,6 +32,7 @@ function stops(c: HTMLElement, s: number): number[] {
       if (r.classList.contains("sub-h")) group = box ? 0 : b.height;
       else at.push(b.top - zero - hold - group);
     }
+    if (past) at.push(t.getBoundingClientRect().bottom - zero);
     return at;
   }
   return [];
@@ -46,16 +47,28 @@ function boxStops(g: HTMLElement): number[] {
 }
 
 const rest = new WeakMap<HTMLElement, number>(); // 굴러가는 것마다 앞서 멈춘 자리(굴리던 쪽을 알려고)
+const aim = new WeakMap<HTMLElement, number>(); // 지금 옮겨 가고 있는 자리 — 닿으면 rest 로(아래 scroll). 먼저 rest 에 적으면 옮기는 중에 또 굴렸을 때 가 보지도 않은 자리를 떠난 것으로 알고 되돌아갔다
+let push = 0; // 옮겨 가는 사이에 들어온 휠의 합(+ 아래 · - 위)
+function go(c: HTMLElement, to: number): void {
+  aim.set(c, to);
+  c.scrollTo({ top: to, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
 function stop(c: HTMLElement, at: number[]): void {
-  const s = c.scrollTop, max = c.scrollHeight - c.clientHeight;
+  const s = c.scrollTop, max = c.scrollHeight - c.clientHeight, tall = c.clientHeight * TALL, going = aim.get(c), by = push;
+  aim.delete(c);
+  push = 0;
+  // 옮겨 가던 중에 휠이 끼어듦: 브라우저가 하던 옮김을 그만두면서 그 휠 거리도 버린다(한 칸 굴린 것이 안 먹음) — 가던 자리에서 그만큼 더 간 곳의 줄로 잇는다
+  if (going !== undefined && by) {
+    const want = by > 0 ? Math.max(s, going + by) : Math.min(s, going + by);
+    const next = at.filter((x) => (by > 0 ? x > going + 2 : x < going - 2)).sort((x, y) => Math.abs(x - want) - Math.abs(y - want))[0];
+    return go(c, Math.max(0, Math.min(max, next === undefined || Math.abs(next - going) > Math.max(tall, Math.abs(by) + tall / 2) ? want : next)));
+  }
   const was = rest.get(c) ?? 0, i = at.filter((x) => x <= s + 1.5).length - 1;
-  rest.set(c, s);
   const up = at[i], down = at[i + 1];
-  if (up === undefined || s - up < 1.5 || down === undefined || down > max + 1 || down - up > c.clientHeight * TALL) return;
+  if (up === undefined || s - up < 1.5 || down === undefined || down > max + 1 || down - up > tall) { rest.set(c, s); return; }
   let to = s - up <= down - s ? up : down;
   if (Math.abs(to - was) < 2) to = s > was ? down : up;
-  rest.set(c, to);
-  c.scrollTo({ top: to, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  go(c, to);
 }
 
 const boxes = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>(".gridwrap")].filter((g) => !g.closest("dialog"));
@@ -87,10 +100,15 @@ export function rowsOn(): void {
 
 /** 앱을 띄울 때 한 번(fit.ts watchGridFit) */
 export function watchRowStop(): void {
+  document.addEventListener("scroll", (e) => {
+    const c = e.target as HTMLElement, to = aim.get(c);
+    if (to !== undefined && Math.abs(c.scrollTop - to) < 2) rest.set(c, to); // aim 은 scrollend 까지 둔다(닿기 직전에 들어온 휠도 잇게)
+  }, { capture: true, passive: true });
+  document.addEventListener("wheel", (e) => { const c = main(); if (!e.ctrlKey && c) push += e.deltaY; }, { capture: true, passive: true });
   document.addEventListener("scrollend", (e) => {
     const c = main(), g = e.target;
     if (!c || !wide() || !(g instanceof HTMLElement)) return;
-    if (g === c) stop(c, stops(c, c.scrollTop));
+    if (g === c) stop(c, stops(c, c.scrollTop, true));
     else if (c.contains(g) && g.classList.contains("gridwrap")) stop(g, boxStops(g));
   }, true);
 }

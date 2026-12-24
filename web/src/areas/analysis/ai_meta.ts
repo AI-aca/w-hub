@@ -12,12 +12,13 @@ import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { ask, errMsg, savingLeave, toast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { href, withQ } from "../../shared/core/route";
-import { A } from "./state";
+import { A, loadMarks } from "./state";
 import { AIS, follow, type MetaCheck, tick } from "./ai_state";
 
 export const META_KO: Record<string, string> = { school: "학교", year: "학년도", grade: "학년", semester: "학기", period: "시험", subject: "과목" };
 const FIELDS = ["school", "year", "grade", "semester", "period", "subject"];
-const show = (v: unknown, f: string) => (v === null || v === undefined || v === "" ? "(못 읽음)" : f === "grade" ? `${v}학년` : f === "semester" ? `${v}학기` : String(v));
+/** 단위는 숫자에만 붙인다 — 쪽마다 다르게 읽힌 글('2학년 / 3학년')에는 이미 들어 있다 */
+const show = (v: unknown, f: string) => (v === null || v === undefined || v === "" ? "(못 읽음)" : /^\d+$/.test(String(v)) && f === "grade" ? `${v}학년` : /^\d+$/.test(String(v)) && f === "semester" ? `${v}학기` : String(v));
 let dlg: DialogHandle | null = null;
 const M = { busy: false, edit: false, vals: {} as Record<string, string> };
 
@@ -83,11 +84,13 @@ async function toSheet(app: App, dup = false): Promise<void> {
     }
     await tick(app);
     const r = AIS.got?.run;
+    // 이 화면을 연 뒤 명부에 넣은 학교면 학교 목록을 다시 받는다 — 모르는 학교로 옮기면 조건 줄이 비고 분석 카드가 사라진다
+    if (r && !A.boot?.schools.some((s) => s.id === r.school_id)) await loadMarks(app, true);
     dlg?.close();
     toast("시험 정보를 시험지 값으로 바꿨습니다. 문항 분석을 시작합니다.", "ok");
     if (r) {
       AIS.key = "";
-      location.hash = withQ(href(app.ws, "naesin", "qinput"), { c: A.center, y: r.school_year, s: r.subject, l: r.level, sc: r.school_id, g: r.grade, e: `${r.semester}-${r.period}` });
+      location.hash = withQ(href(app.ws, "naesin", "qinput"), { c: r.center_id, y: r.school_year, s: r.subject, l: r.level, sc: r.school_id, g: r.grade, e: `${r.semester}-${r.period}` });
     }
     follow(app, AIS.runId);
   });

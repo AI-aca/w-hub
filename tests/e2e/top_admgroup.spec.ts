@@ -203,11 +203,11 @@ test("원장 홈: 숫자 판이 가는 메뉴가 위 띠 차례(서버가 고른
   expect(r.length, "숫자 판이 둘 이상(차례를 잴 수 있음)").toBeGreaterThan(1);
   expect(r, "숫자 판 차례 = 위 띠 차례").toEqual([...r].sort((x, y) => x - y));
   await shot(page, "A_홈_차례_1440");
-  // 학생 구분 고르기: 전체(처음 값 — 총괄 결정 12-23) · 내신 · 입시 관리 · 생기부 분석만 · 실전특강(그 구분이 속한 메뉴의 차례) · 구분 없음
+  // 학생 구분 고르기: 전체(처음 값 — 총괄 결정 12-23) · 내신 · 입시 관리 · 생기부 진단만 · 실전특강(그 구분이 속한 메뉴의 차례) · 구분 없음
   await page.goto("/#/weiz/students");
   await idle(page);
   expect(await page.getByLabel("구분", { exact: true }).first().locator(":scope > option").evaluateAll((os) => os.map((o) => o.textContent!.replace(/\s*\d+$/, "").trim())))
-    .toEqual(["전체", "내신", "입시 관리", "생기부 분석만", "실전특강", "구분 없음"]);
+    .toEqual(["전체", "내신", "입시 관리", "생기부 진단만", "실전특강", "구분 없음"]);
 });
 
 test("끝: 시험 DB 영역 다시 처음 상태로", () => {

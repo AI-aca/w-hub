@@ -261,7 +261,7 @@ export default [
                               and not exists (select 1 from assess.attempts a where a.assessment_id = ${e.id} and a.student_id = s.id)
                             order by s.name, s.name_no limit 2000`;
       const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
-      // 기본 목록 = 영재학교·과학고 등록(입시 관리·생기부 분석만 모두, Tracks.sci) ∪ 실전특강
+      // 기본 목록 = 영재학교·과학고 등록(입시 관리·생기부 진단만 모두, Tracks.sci) ∪ 실전특강
       const out = rows.filter((r) => { const t = map.get(String(r.id)); return q !== "" || !!t?.sci || !!t?.special; })
         .map((r) => ({ ...r, tracks: trackList(map.get(String(r.id))) }));
       return { ok: true, rows: out.slice(0, 500), searched: q !== "" };

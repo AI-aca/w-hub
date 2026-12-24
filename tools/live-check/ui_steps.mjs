@@ -103,12 +103,12 @@ export async function runSteps(h) {
       need(S.diag, "진단 이력이 없음");
     });
 
-    await step("report", "진단 결과표 3종(학부모용·교사용·관리자용)", async () => {
+    await step("report", "진단 결과표 3종(학부모용·선생님용·관리자용)", async () => {
       needAdm(); need(S.sid, "학생이 없음");
       if (!S.diag) await loadStudent();
       need(S.diag, "진단이 없음(생기부 올리기·진단을 먼저 — AI 필요)");
       const seen = [];
-      for (const [m, t] of [["parent", "학부모용"], ["teacher", "교사용"], ["admin", "관리자용"]]) {
+      for (const [m, t] of [["parent", "학부모용"], ["teacher", "선생님용"], ["admin", "관리자용"]]) {
         await act("admReport", () => fresh("admission", S.sid, "report", String(S.diag), m), 60_000);
         await shoot(`진단결과표_${t}`);
         seen.push(t);
