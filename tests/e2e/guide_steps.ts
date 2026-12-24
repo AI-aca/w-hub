@@ -1750,7 +1750,7 @@ export const TASKS: Task[] = [
   { id: "d-report", prep: (p) => go(p, dgUrl("attempts")), steps: {
     "dg-rep-1": async (p) => {
       await click(p, side(p, ui("dg-rep-1", 0)));
-      await click(p, p.getByTestId("diag-report-list").locator("tr", { hasText: DG.taker }).getByRole("button", { name: ui("dg-rep-1", 1), exact: true }));
+      await click(p, p.getByTestId("diag-report-list").locator("tr", { hasText: DG.taker }).getByRole("button", { name: new RegExp(` ${ui("dg-rep-1", 1)}$`) }));
       await expect(dlg(p).getByRole("heading", { name: "진단 성적표" })).toBeVisible(LOAD);
     },
     "dg-rep-2": async (p) => {
