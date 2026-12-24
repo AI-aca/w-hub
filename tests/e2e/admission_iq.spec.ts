@@ -55,6 +55,19 @@ async function open(page: Page, email: string, path = "/#/weiz/record") {
 }
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
+/** 지원학교 고르기: 긴 학교 이름도 칸 안에 다 보임(152px 고정이면 10자쯤에서 잘렸음). 칸에 가상 긴 이름을 넣어 재고 되돌린다 */
+async function schoolFits(page: Page) {
+  const left = await page.getByLabel("지원학교", { exact: true }).evaluate((e) => {
+    const s = e as HTMLSelectElement, was = s.selectedIndex, o = new Option("가상한누리국제외국어고등학교");
+    s.add(o); s.selectedIndex = o.index;
+    const cs = getComputedStyle(s), g = document.createElement("canvas").getContext("2d")!;
+    g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const v = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - g.measureText(o.text).width;
+    o.remove(); s.selectedIndex = was;
+    return v;
+  });
+  expect(left, "지원학교 고르기에서 남는 폭(px)").toBeGreaterThanOrEqual(-1);
+}
 /** 생기부 · 자소서 가르는 색(원장님 12-24): 화면 제목 · 질문/답변 칸 머리 · 왼쪽 켜진 줄이 같은 색이고, 다른 칸 머리는 그 색이 아님. 색은 칸 자리로 칠하므로(iq.css) 칸이 바뀌면 여기서 걸린다 */
 const seen: Record<string, string> = {};
 async function tone(page: Page, ko: "생기부" | "자소서") {
@@ -117,6 +130,7 @@ test("예상질문 보기(열람): 왼쪽 생기부 기반 질문 · 자소서 �
   await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
   await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "수학/과학 담당", "생기부 질문", "문항 · 답", "생기부 답변"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
   await tone(page, "생기부");
+  await schoolFits(page);
   // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로. 탭(주소 kind)은 그대로
   const yr = page.locator(".cond").getByLabel("입시 학년도", { exact: true });
   await yr.selectOption("");

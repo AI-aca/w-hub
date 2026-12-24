@@ -210,7 +210,7 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
     ? centerPick({ name: "", value: L.center, options: [["", cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"], ...cens.map((c): [string, string] => [String(c.id), c.name])],
       onPick: (v) => { L.center = v; markQ("admission", qOf(true)); app.redraw(); } })
     : centerPick({ name: cens[0]?.name ?? "" });
-  const school = cf(html`<select class="sel" aria-label="지원학교" .value=${L.school} @change=${set("school")}>
+  const school = cf(html`<select class="sel fit" aria-label="지원학교" .value=${L.school} @change=${set("school")}>
       <option value="">전체${L.view === "sci" && !fo ? ` (${KIND_KO[L.kind]})` : ""}</option>
       ${[...new Set([...(SL.kind === "gifted" && slicing() ? [] : L.data?.schools ?? []), ...(L.data?.rows ?? []).map(schoolFor).filter(Boolean)])].map((s) => html`<option value=${s}>${s}</option>`)}
       <option value="-">미정</option></select>`, "지원학교");
