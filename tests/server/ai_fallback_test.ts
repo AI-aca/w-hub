@@ -13,7 +13,7 @@ import { aiKey, type AiKey, FO_AI, geminiJson, geminiPdf, geminiRaw, geminiText,
 import spellActions from "../../supabase/functions/api/areas/analysis/spell.ts";
 import { aiComments } from "../../supabase/functions/api/lib/diag_ai.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
-import { AI_BUSY, AI_KEY_BAD, AI_LIMIT, AI_MODEL_BAD, AI_SLOW, aiErrKo } from "../../supabase/functions/api/lib/ai_err.ts";
+import { AI_BUSY, AI_KEY_BAD, AI_LIMIT, AI_MODEL_BAD, AI_SLOW, aiErrKo, aiWhy } from "../../supabase/functions/api/lib/ai_err.ts";
 
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const opts = { sanitizeOps: false, sanitizeResources: false };
@@ -282,4 +282,5 @@ Deno.test({ name: "⑩ 실패 글: 키 · 모델 이름 · 한도 · 시간 · �
   eq([408, 504].map((s) => aiErrKo(s)), [AI_SLOW, AI_SLOW]);
   eq(aiErrKo(503), AI_BUSY);
   eq([aiErrKo(400, "Invalid argument"), aiErrKo(500, "boom")], ["", ""]);
+  eq([aiWhy(["AI 오류: x", `${AI_LIMIT} (모델 2개)`]), aiWhy(["AI 오류: x", ""]), aiWhy([])], [AI_LIMIT, "", ""], "쪽마다 적힌 실패에서 까닭 고르기");
 }});

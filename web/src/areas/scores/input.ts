@@ -133,7 +133,7 @@ function ownLine(s: Sheet, subs: Subj[]): TemplateResult {
   const has = (sb: Subj) => s.items[sb].some((it) => ownItem(s, sb, it));
   const where = (["math", "sci"] as Subj[]).filter(has), here = where.some((sb) => subs.includes(sb));
   return html`<div class="note" role="note" data-testid="mock-own" style="margin:0 0 8px"><b>맡은 과목(${names}) 칸만 고칠 수 있습니다.</b> 다른 과목 칸은 그 과목 선생님이 넣습니다.${!where.length
-    ? " 이 시험에는 맡은 과목과 이름이 같은 영역이 없습니다. 실전특강 설정에서 과목 이름을 모의고사 영역 이름과 맞춰 달라고 원장님께 요청하세요." : here ? "" : ` 내 칸은 [${SUBJ_KO[where[0]]}만] 탭에 있습니다.`}</div>`;
+    ? " 이 시험에는 맡은 과목과 이름이 같은 영역이 없습니다. 관리자가 실전특강 설정에서 과목 이름을 모의고사 영역 이름과 맞추면 넣을 수 있습니다." : here ? "" : ` 내 칸은 [${SUBJ_KO[where[0]]}만] 탭에 있습니다.`}</div>`;
 }
 
 function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean, cols: [Subj, number][], rows: Taker[],

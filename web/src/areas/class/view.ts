@@ -25,9 +25,10 @@ import { rulesMain } from "./rules";
 import { dashMain } from "./dash";
 import { reportMain, reportSendMain } from "./report";
 import { careBadge, careMain, oldCareHref } from "./care";
+import { mockScoreMain } from "./mockscore";
 
 type Need = "viewer" | "editor" | "admin";
-/** 왼쪽 화면 목록(12개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
+/** 왼쪽 화면 목록(10개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
 const SCREENS: { key: string; label: string; group: string; icon: string; area: string; need: Need; inner?: keyof typeof INNER }[] = [
   // 짜임 글 2절(총괄 답 12-20): 묶음 셋 — 수업 · 성적 · 운영, 맨 아래 실전특강 설정. 보고·요청은 화면을 만들 때 운영 묶음에 넣는다
   { key: "overview", label: "수업 현황", group: "수업", icon: "dashboard", area: "class", need: "viewer", inner: "overview" },
@@ -35,6 +36,8 @@ const SCREENS: { key: string; label: string; group: string; icon: string; area: 
   { key: "math", label: "진도·계획", group: "수업", icon: "sigma", area: "class", need: "viewer", inner: "plan" },
   // 주간 기록(짜임 문서 1절): 옛 성적 입력 · 입력 현황을 합친 화면(보기 이번 주 · 항목별 · 입력 현황). 옛 주소 input · status 는 classView 가 이리로 보낸다
   { key: "week", label: "주간 기록", group: "성적", icon: "pencil", area: "scores_weekly", need: "viewer" },
+  // 모의고사 점수(총괄 결정 12-25): 이 학기에 이은 시험 목록과 모의고사 › 성적 입력으로 가는 길만(새 입력 화면이 아님)
+  { key: "mockscore", label: "모의고사 점수", group: "성적", icon: "list", area: "scores_weekly", need: "viewer" },
   // 평가: 반 명단 · 관리 대상(옛 평가 대시보드 · 집중관리 · 과목 경보). 옛 주소 focus · alerts 는 관리 대상의 같은 거르기로
   { key: "dash", label: "평가", group: "성적", icon: "trend", area: "scores_weekly", need: "viewer", inner: "eval" },
   { key: "report", label: "학생 리포트", group: "성적", icon: "doc", area: "scores_weekly", need: "viewer", inner: "report" },
@@ -150,6 +153,7 @@ export function classView(app: App): View {
     main = html`<div class="loading">불러오는 중…</div>`;
   } else if (screen === "week") main = weekMain(app, app.route.parts.slice(2));
   else if (screen === "rules") main = rulesMain(app);
+  else if (screen === "mockscore") main = mockScoreMain(app);
   else if (screen === "dash") main = dashMain(app, p1, p2);
   else if (screen === "report") main = reportMain(app, p1, p2);
   else if (screen === "reportsend") main = reportSendMain(app, p1, p2);

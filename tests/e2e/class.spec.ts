@@ -307,7 +307,7 @@ test("성적 권한만 있는 선생님: 평가 화면만, 시간표는 못 봄"
   await loginAs(page, "t2@test.kr", "선생님");
   await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "실전특강" }).click();
   await expect(page.getByRole("heading", { name: "주간 기록" })).toBeVisible();
-  await expect(side(page).getByRole("link")).toHaveText(["주간 기록", /^평가/, "학생 리포트"]);
+  await expect(side(page).getByRole("link")).toHaveText(["주간 기록", "모의고사 점수", /^평가/, "학생 리포트"]);
 });
 
 test("왼쪽 화면 목록 접기·펼치기(기억됨)", async ({ page }) => {

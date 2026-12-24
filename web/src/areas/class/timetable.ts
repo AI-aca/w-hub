@@ -112,10 +112,12 @@ function editSlot(app: App, s: Slot | null): void {
 const KEYS = sendKeys();
 
 /** 주차 일괄 생성 알림 — 사실대로. 같은 날·같은 시각 회차가 이미 있으면 서버는 새로 만들지 않고 빠진 반 칸만 채운다(다시 눌러도 두 벌이 되지 않게, 항목 128) */
-const weekMsg = (label: string, made: number, existed: number, filled: number, skip: string[] = []): string => {
+/** 넣은 '몇 주'와 만든 주가 다르면 두 수를 같이: '5주 가운데 4주 만듦(3주차 ~ 6주차) · 1주는 모두 휴강이라 건너뜀'(총괄 사진 판정 12-25) */
+const partOf = (weeks: number, live: number, label: string): string => `${weeks}주 가운데 ${live}주 만듦(${label}) · ${weeks - live}주는 모두 휴강이라 건너뜀`;
+const weekMsg = (label: string, made: number, existed: number, filled: number, skip: string[] = [], part = ""): string => {
   const off = skip.length ? ` 휴강이라 건너뛴 날: ${skip.map(mdw).join(" · ")}` : "";
   if (!made && !existed) return `모두 휴강 날이라 만든 회차가 없습니다.${off}`;
-  return (!existed ? `${label} 회차를 만들었습니다.`
+  return (part ? `${part}. ` : "") + (!existed ? part ? `새로 만든 회차 ${made}개.` : `${label} 회차를 만들었습니다.`
     : `${label}: 새로 만든 회차 ${made}개 · 이미 있던 회차 ${existed}개 · 이미 있던 회차에 채운 반 칸 ${filled}개.`) + off;
 };
 /** '3주차 ~ 14주차'(한 주면 그 이름만) */
@@ -136,7 +138,7 @@ function batchCreate(app: App): void {
     if (f.weeks > 1 && labelAfter(f.week_label, 1) == null) return html`<p class="note bad" data-testid="batch-plan">여러 주를 만들려면 주차 이름에 숫자를 넣어 주세요(예: 3주차).</p>`;
     const ps = weekPlans(f.week_label, f.dates, f.weeks, off), live = ps.filter((p) => Object.keys(p.dates).length);
     const on = live.flatMap((p) => Object.values(p.dates)).sort(), skip = ps.flatMap((p) => p.skip).sort(), late = end ? live.filter((p) => Object.values(p.dates).some((d) => d > end)).length : 0;
-    return html`<p class="note" data-testid="batch-plan">${live.length ? html`<b>${live.length}주</b> 만듦: ${span(live.map((p) => p.label))} · ${mdw(on[0])}${on.length > 1 ? ` ~ ${mdw(on.at(-1)!)}` : ""}` : "모두 휴강 날이라 만들 주가 없습니다"}${skip.length ? ` · 휴강이라 건너뜀: ${skip.map(mdw).join(" · ")}` : ""}${late ? ` · 학기 끝(${mdw(end)})을 넘는 주 ${late}개가 들어 있습니다` : ""}</p>`;
+    return html`<p class="note" data-testid="batch-plan">${live.length ? html`${live.length < f.weeks ? partOf(f.weeks, live.length, span(live.map((p) => p.label))) : html`<b>${live.length}주</b> 만듦: ${span(live.map((p) => p.label))}`} · ${mdw(on[0])}${on.length > 1 ? ` ~ ${mdw(on.at(-1)!)}` : ""}` : "모두 휴강 날이라 만들 주가 없습니다"}${skip.length ? ` · 휴강이라 건너뜀: ${skip.map(mdw).join(" · ")}` : ""}${late ? ` · 학기 끝(${mdw(end)})을 넘는 주 ${late}개가 들어 있습니다` : ""}</p>`;
   };
   const sv = busyFlag();
   openDialog("주차 일괄 생성", (close, redraw) => html`<div class="db">
@@ -148,7 +150,8 @@ function batchCreate(app: App): void {
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       if (days.some((d) => !f.dates[String(d)])) { toast("모든 요일의 날짜를 고르세요.", "bad"); return; }
       if (!weeksOk()) { toast(`몇 주는 1~${WEEKS_MAX} 사이 정수로 넣어 주세요.`, "bad"); return; }
-      if (await sv.run(redraw, (sent) => call(app, "sessionsFromSlots", f, (r) => weekMsg(span((r.labels as string[] | undefined) ?? [f.week_label]), Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0), (r.skipped as string[] | undefined) ?? []), sent))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
+      if (await sv.run(redraw, (sent) => call(app, "sessionsFromSlots", f, (r) => weekMsg(span((r.labels as string[] | undefined) ?? [f.week_label]), Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0), (r.skipped as string[] | undefined) ?? [],
+        r.labels && (r.labels as string[]).length < f.weeks ? partOf(f.weeks, (r.labels as string[]).length, span(r.labels as string[])) : ""), sent))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
     }}>복사 생성하기</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 

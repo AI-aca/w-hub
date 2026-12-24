@@ -55,6 +55,7 @@ test("준비: 이번 주에 수업이 없는 학기 · 과목 대수 · 생물 �
   S.owner = await token(request, "owner@test.kr");
   await call(request, "userSave", { email: "fb1@test.kr", name: "가상통합샘", status: "approved", memberships: ["class", "scores_weekly", "scores_mock"].map((a) => ({ workspace_id: "weiz", area: a, role: "editor" })) });
   await call(request, "staffSave", { name: "가상통합샘", email: "fb1@test.kr" });
+  await call(request, "staffSave", { name: "가상대수샘" });
   await call(request, "classSetup", { kind: "course", name: "가상 흐름과정" });
   const course = (await call(request, "classMeta")).courses[0].id;
   await call(request, "classSetup", { kind: "term", course_id: course, name: "가상 학기", starts_on: day(-8, 0), ends_on: day(8, 6) });
@@ -62,8 +63,8 @@ test("준비: 이번 주에 수업이 없는 학기 · 과목 대수 · 생물 �
   await call(request, "classSetup", { kind: "class", course_id: course, name: "가상A반" });
   const m = await call(request, "classMeta"), sub = (n: string) => m.subjects.find((x: J) => x.name === n).id;
   S.term = m.terms[0].id; S.cls = m.classes[0].id; S.course = course;
-  const staff_id = m.staff.find((x: J) => x.name === "가상통합샘").id;
-  const cell = (n: string) => [{ class_id: S.cls, subject_id: sub(n), staff_id: n === "통합과학" ? staff_id : null }];
+  const staff = (n: string) => m.staff.find((x: J) => x.name === n).id;
+  const cell = (n: string) => [{ class_id: S.cls, subject_id: sub(n), staff_id: n === "통합과학" ? staff("가상통합샘") : n === "대수" ? staff("가상대수샘") : null }];
   await call(request, "slotSave", { term_id: S.term, weekday: 6, start_t: "10:00", end_t: "12:00", cells: cell("대수") });
   await call(request, "slotSave", { term_id: S.term, weekday: 0, start_t: "14:00", end_t: "16:00", cells: cell("생물") });
   let first = 0;
@@ -101,11 +102,12 @@ test("시간표 [주차 일괄 생성]: 몇 주 = 5 → 미리 보기 · 휴강 
   const plan = dlg(page).getByTestId("batch-plan");
   await expect(plan).toContainText("1주 만듦: 3주차");
   await dlg(page).getByLabel("몇 주").fill("5");
-  await expect(plan).toContainText("4주 만듦: 3주차 ~ 6주차");
+  await expect(plan).toContainText("5주 가운데 4주 만듦(3주차 ~ 6주차) · 1주는 모두 휴강이라 건너뜀");
   await expect(plan).toContainText("휴강이라 건너뜀: ");
   await shot(page, 1, "주차_일괄_생성_창");
   await dlg(page).getByRole("button", { name: "복사 생성하기" }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
+  await expect(page.locator("#toasts")).toContainText("5주 가운데 4주 만듦(3주차 ~ 6주차) · 1주는 모두 휴강이라 건너뜀. 새로 만든 회차 7개.");
   const rows = page.locator("table.tt tbody tr");
   await expect(rows.filter({ hasText: day(5, 5) })).toHaveCount(1, LOAD);
   for (const [w, label] of [[1, "3주차"], [2, "4주차"], [4, "5주차"], [5, "6주차"]] as [number, string][]) await expect(rows.filter({ hasText: day(w, 5) })).toContainText(label);
@@ -178,6 +180,17 @@ test("과목 이름과 영역 이름: 생물 = 생명과학은 이어짐, 통합
 
 test("맞는 영역이 없는 과목 선생님의 점수 입력 화면", async ({ page }) => {
   await enter(page, "fb1@test.kr", "가상통합샘", `mock/${S.aid}/input`);
-  await expect(page.getByTestId("mock-own")).toContainText("맞춰 달라고 원장님께 요청하세요", LOAD);
+  await expect(page.getByTestId("mock-own")).toContainText("관리자가 실전특강 설정에서 과목 이름을 모의고사 영역 이름과 맞추면 넣을 수 있습니다", LOAD);
   await shot(page, 11, "점수_입력_알림");
+});
+
+test("과목 하위 3: 세 명 반에서도 그 과목 반 평균보다 낮은 학생만", async ({ page }) => {
+  await enter(page, "owner@test.kr", "원장", `class/${S.term}/care`);
+  const cond = page.locator(".head .cond");
+  await cond.getByLabel("묶음", { exact: true }).selectOption("teacher", LOAD);
+  await cond.getByLabel("강사", { exact: true }).selectOption({ label: "가상대수샘" });
+  const low = page.locator('table.fu tbody tr[data-kind="low3"]');
+  await expect(low, "가 90 · 나 70 · 다 50 — 예전에는 셋 다").toHaveCount(1, LOAD);
+  await expect(low).toContainText("가상학생다");
+  await shot(page, 13, "과목_하위_3");
 });
