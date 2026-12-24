@@ -95,7 +95,7 @@ export function inputMain(app: App): TemplateResult {
       <label class="fld"><span>총평 작성자</span><input aria-label="총평 작성자" aria-invalid=${heldInv(ak)} ?disabled=${ro || E.busy} maxlength="40"
         .value=${live(D.value(ak, E.author))} @input=${D.input(ak)} @blur=${D.blur(ak, E.author)}
         @change=${(e: Event) => void savePaperField(app, "author", (e.target as HTMLInputElement).value)}></label>
-      <label class="fld"><span>비고 (내부 메모)</span><input aria-label="비고 (내부 메모)" aria-invalid=${heldInv(mk)} ?disabled=${ro || E.busy}
+      <label class="fld"><span>비고</span><input aria-label="비고" aria-invalid=${heldInv(mk)} ?disabled=${ro || E.busy}
         .value=${live(D.value(mk, E.memo))} @input=${D.input(mk)} @blur=${D.blur(mk, E.memo)}
         @change=${(e: Event) => void savePaperField(app, "memo", (e.target as HTMLInputElement).value)}></label>
       <label class="fld full"><span>문항 분석 총평</span><textarea ${grow()} aria-label="문항 분석 총평" aria-invalid=${heldInv(ck)} ?disabled=${ro || E.busy}

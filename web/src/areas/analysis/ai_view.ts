@@ -247,7 +247,7 @@ async function confirmOnce(app: App, force: boolean): Promise<void> {
     }
     if (r.conflict) {
       if (force) { toast("확정하지 못했습니다. 다시 시도해 주세요.", "bad"); return; }
-      if (!(await ask("다른 분이 먼저 저장했습니다", `분석을 시작한 뒤 이 시험을 ${r.by ? `${r.by}님이 ` : ""}다른 길로 저장했습니다. 그래도 AI 분석 내용으로 바꿀까요? 지금 내용은 직전 저장본으로 보관됩니다.`, "그래도 확정"))) return;
+      if (!(await ask("다른 분이 먼저 저장했습니다", `분석을 시작한 뒤 이 시험을 ${r.by ? `${r.by}님이 ` : ""}다른 길로 저장했습니다. 그래도 AI 분석 내용으로 바꿀까요? 지금 내용은 이전 버전으로 보관됩니다.`, "그래도 확정"))) return;
       await confirmOnce(app, true);
       return;
     }

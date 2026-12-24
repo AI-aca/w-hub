@@ -48,7 +48,7 @@ async function paperSum(tx: Tx, ws: string, k: PaperKey) {
   const p = await paperOf(tx, ws, k);
   return p ? { id: p.id, ver: p.ver, n: (await questionsOf(tx, p.id)).length, at: p.updated_at, by: p.by_name } : null;
 }
-const dupMsg = (n: number) => `이 시험에는 이미 분석 자료가 있습니다(문항 ${n}개). 확정하면 지금 내용은 직전 저장본으로 보관됩니다. 그래도 새로 분석하려면 확인한 뒤 다시 해 주세요.`;
+const dupMsg = (n: number) => `이 시험에는 이미 분석 자료가 있습니다(문항 ${n}개). 확정하면 지금 내용은 이전 버전으로 보관됩니다. 그래도 새로 분석하려면 확인한 뒤 다시 해 주세요.`;
 async function guardKey(tx: Tx, ws: string, k: PaperKey, dupOk: boolean, except = 0) {
   await lockKey(tx, k);
   if (await openRun(tx, k, except)) fail("같은 시험을 이미 분석하고 있습니다. 그 분석을 열어 이어 가거나 취소한 뒤 다시 해 주세요.", 409, "run_open");

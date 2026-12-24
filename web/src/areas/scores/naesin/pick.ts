@@ -80,7 +80,7 @@ function newStudent(app: App, o: { school: number; grade: string; onPick: (p: Pi
       ${!sc || !o.grade ? html`<p class="note" style="color:var(--bad)"><b>먼저 그 줄의 학교와 학년을 고르세요.</b></p>` : html`
       <div class="frm"><label>이름 <input class="sel" aria-label="새 학생 이름" .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label></div>
       <p class="note">센터 ${N.boot?.centers.find((c) => c.id === N.center)?.name ?? ""} · ${sc.name} · ${o.grade}. 이름 끝 숫자(예: 김가현2)는 동명이인 번호로 저장됩니다.
-        중학생 입학연도는 학년도로 정하고, 고등학생 입학연도는 비워 둡니다(규칙을 정한 뒤 학생 탭에서 넣음).</p>`}
+        중학생 입학 연도는 학년도로 정하고, 고등학생 입학 연도는 비워 둡니다(규칙을 정한 뒤 학생 탭에서 넣음).</p>`}
       ${f.err ? html`<div class="note" style="color:var(--bad)"><b>${f.err}</b></div>` : nothing}
     </div>
     <div class="df"><button class="btn" @click=${close}>취소</button>

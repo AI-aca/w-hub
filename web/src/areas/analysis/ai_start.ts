@@ -214,7 +214,7 @@ async function guard(app: App): Promise<"new" | "dup" | ""> {
   }
   if (c.paper && c.paper.n > 0 && SD.mode === "full") {
     const v = await choose("이미 등록된 시험입니다", `이미 분석 자료가 있습니다(문항 ${c.paper.n}개, 마지막 저장 ${savedDay(c.paper.at)}${c.paper.by ? `, ${c.paper.by}님` : ""}).
-새로 분석해 확정하면 지금 내용은 직전 저장본으로 보관됩니다.`, [["", "취소"], ["open", "기존 것 열기"], ["dup", "그래도 새로 분석", true]]);
+새로 분석해 확정하면 지금 내용은 이전 버전으로 보관됩니다.`, [["", "취소"], ["open", "기존 것 열기"], ["dup", "그래도 새로 분석", true]]);
     if (v === "open") { closeAndGo(app); return ""; }
     return v === "dup" ? "dup" : "";
   }
