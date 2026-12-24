@@ -278,3 +278,17 @@ test("표 폭 맞춤은 한 번에 끝남: 움직임 줄이기를 켜도 떨리�
     await expect(box.locator("tbody tr")).not.toHaveCount(0);
   }
 });
+
+test("주별 보고: 짧은 요약표가 끝나는 곳에서 멈춰도 표 머리만 반쯤 걸리지 않음", async ({ page }) => {
+  await open(page, `${B}/daily/week`);
+  const c = page.locator("main.main>.content"), first = c.locator("table").first();
+  const top = await first.evaluate((t) => { const b = document.querySelector("main.main>.content")!; return t.getBoundingClientRect().bottom - b.getBoundingClientRect().top + b.scrollTop; });
+  await expect.poll(() => over(page), { message: "요약표를 지날 만큼 본문이 길어야 하는 시험" }).toBeGreaterThan(top + 10);
+  for (const back of [20, 60]) { // 요약표 아래 끝에서 20 · 60px 못 미친 자리 — 붙은 머리가 표와 같이 밀려 올라가는 중
+    await roll(page, top - back);
+    await expect.poll(() => page.evaluate(() => {
+      const y = document.querySelector("main.main>.content")!.getBoundingClientRect().top;
+      return [...document.querySelectorAll("main .content thead th")].filter((e) => { const b = e.getBoundingClientRect(); return b.top < y - 1.5 && b.bottom > y + 1.5; }).length;
+    }), { message: `${back}px 못 미친 자리` }).toBe(0);
+  }
+});

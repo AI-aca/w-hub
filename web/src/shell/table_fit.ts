@@ -112,3 +112,15 @@ function fit(box: HTMLElement): void {
     }
   }
 }
+
+/** 크기가 바뀌었다는 알림에 표를 다시 맞출지. 맞추면 표의 높이(때로는 상자의 폭)가 바뀌어 같은 알림이 또 오므로, 그대로 두면 '재고 → 맞추고 → 알림'이 끝없이 돌 수 있다(총괄 12-25 표 떨림).
+ *  ① 맞춘 뒤로 상자 폭이 그대로면 맞추지 않는다(글이 바뀌면 watchMore 가 따로 부른다)
+ *  ② 폭이 두 값 사이를 되풀이하면(a → b → a → b, 0.3초 안) 거기서 멈춘다 */
+const widths = new WeakMap<HTMLElement, [number, number][]>();
+export function fitAgain(box: HTMLElement): boolean {
+  const w = box.clientWidth, now = performance.now();
+  if (box.dataset.fitW === String(w)) return false;
+  const h = [...(widths.get(box) ?? []), [w, now] as [number, number]].slice(-4);
+  widths.set(box, h);
+  return !(h.length === 4 && h[0][0] === h[2][0] && h[1][0] === h[3][0] && now - h[0][1] < 300);
+}

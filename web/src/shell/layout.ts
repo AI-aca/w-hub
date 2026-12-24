@@ -1,9 +1,8 @@
 // 뼈대: 사이트 전체가 같은 네 자리(docs/화면_기준.md 3-0)
 //   위쪽 띠 = 어느 일인가(메뉴) · 왼쪽 = 이 메뉴의 화면 목록(screenNav) · 조건 줄 = 무엇을 볼지(condBar, 머리 안) · 본문 = 일하는 곳.
 //   화면이 하나뿐인 메뉴(홈·학생 목록)는 왼쪽이 없다. 한 건(학생 한 명)을 열었을 때만 왼쪽에 옆 건 명단(맨 위에 목록으로 가는 길).
-import { html, nothing, type TemplateResult } from "lit-html";
+import { html, noChange, nothing, type TemplateResult } from "lit-html";
 import { Directive, directive, type ElementPart, type PartInfo, PartType } from "lit-html/directive.js";
-import { noChange } from "lit-html";
 import { ADMIN_MENU, MENUS, type MenuDef } from "../shared/core/menu";
 import { href } from "../shared/core/route";
 import { icon, navItem } from "../shared/ui/icons";
@@ -12,7 +11,7 @@ import { myPerms } from "../areas/home/myperm";
 import type { App, View } from "./app";
 import { logo } from "../shared/core/brand";
 import { guideBtn } from "./guide/guide";
-import { fitTables } from "./table_fit";
+import { fitAgain, fitTables } from "./table_fit";
 import { pickMenu } from "../shared/ui/pick_menu";
 
 /** 위 띠 왼쪽 로고(흰 바탕, 항목 117 공용 틀): 서버가 준 그 작업공간의 top 로고 → 작업공간 A 는 저장소의 확정 로고(원 + W, 밝은 바탕용 — 홈페이지 머리와 같은 판)
@@ -191,17 +190,6 @@ export const withHead = (hd: TemplateResult, body: TemplateResult): TemplateResu
 /** 넘치는 가로 줄의 '더 있음' 표시(둘러보기 8): 왼쪽·오른쪽에 숨은 것이 있으면 data-more="l"/"r"/"lr" — 그 끝을 흐리게(app.css [data-more]).
  *  굴릴 때·크기가 바뀔 때 다시 잰다(요소마다 한 번만 붙임) */
 const watched = new WeakSet<HTMLElement>();
-/** 크기가 바뀌었다는 알림에 표를 다시 맞출지. 맞추면 표의 높이(때로는 상자의 폭)가 바뀌어 같은 알림이 또 오므로, 그대로 두면 '재고 → 맞추고 → 알림'이 끝없이 돌 수 있다(총괄 12-25 표 떨림).
- *  ① 맞춘 뒤로 상자 폭이 그대로면 맞추지 않는다(글이 바뀌면 watchMore 가 따로 부른다)
- *  ② 폭이 두 값 사이를 되풀이하면(a → b → a → b, 0.3초 안) 거기서 멈춘다 */
-const widths = new WeakMap<HTMLElement, [number, number][]>();
-function again(box: HTMLElement): boolean {
-  const w = box.clientWidth, now = performance.now();
-  if (box.dataset.fitW === String(w)) return false;
-  const h = [...(widths.get(box) ?? []), [w, now] as [number, number]].slice(-4);
-  widths.set(box, h);
-  return !(h.length === 4 && h[0][0] === h[2][0] && h[1][0] === h[3][0] && now - h[0][1] < 300);
-}
 export function markMore(box: HTMLElement): void {
   const set = (fit = true) => {
     if (fit && box.matches(".tbox")) fitTables(box); // 목록 표 남는 폭 나눔(table_fit.ts) — 넘침을 재기 전에
@@ -231,7 +219,7 @@ export function markMore(box: HTMLElement): void {
     //   'ResizeObserver loop completed with undelivered notifications' 경고가 난다. 그림 틀에서 고친 크기는 다음 차례에 새 알림으로 온다.
     //   set 안 차례(--hacts-min 먼저 → 넘침)는 그대로 — 고친 뒤 읽는 scrollWidth 가 바뀐 배치를 잰다. 스크롤·처음 한 번은 바로 잰다
     let frame = 0;
-    const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; set(again(box)); }); };
+    const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; set(fitAgain(box)); }); };
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(later).observe(box);
     // 머리 단추·칩 줄: 키보드 초점이 간 것이 줄 끝에 걸쳐 있으면 다 보이게 민다(브라우저는 반쯤 보이면 밀지 않는다 — 보이는 차례 = Tab 차례)
     if (box.matches(".hacts, .hchips")) box.addEventListener("focusin", (e) => {
