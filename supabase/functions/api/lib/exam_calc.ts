@@ -1,12 +1,15 @@
 // 실전특강 시험(= 모의고사, 점수는 모의고사 영역) 회차 계산(순수 함수, DB 없음). 기준 = 원장님 기록표(화면 짜임 '실전특강' 7절, 총괄 결정 D4·D5·D6·D8·D11).
 // 시험 한 회 = 칸 여럿(모의고사 과목 칸: 대수·기하·조합 · 물리·화학·생명과학·지구과학 …, lib/class_mock.ts mockParts). 학생마다:
 //   수학 합 / 수학 만점 × A + 과학 합 / 과학 만점 × B = 환산. A·B = 만점 × 모의고사 환산 비율(config.conv 수학 1.2 · 과학 2/3 → 120 · 80, 기록표와 같은 꼴).
-//   수학 칸에 점수가 하나도 없거나(빈칸·미응시) 어느 칸이든 '빼기'면 그 회는 '안 본 회'(환산·석차 없음). 과학 칸이 비면 과학 0점(기록표 N(빈칸)=0).
+//   **안 본 과목(빈칸·미응시)은 빼고 본 과목만으로** 합계·만점·백분율을 낸다(원장님 12-06 "안 본 과목이 있으면 본 과목만으로 합계·등수를 낸다", 문서 61 1-3-3, 총괄 12-24).
+//     수학이나 과학을 통째로 안 봤으면 환산 = 본 쪽 백분율 × 2(200점에 맞춤). 0점은 본 것이다. 한 과목도 안 봤거나 어느 칸이든 '빼기'면 '안 본 회'(환산·석차 없음).
+//     기록표(과학 빈칸 = 0점 · 수학 빈칸 = 안 본 회)와 일부러 다르다. 모의고사 메뉴의 환산(lib/mock_calc.ts)은 빈 쪽을 0으로 더하는 옛 셈 그대로라, 한쪽만 본 학생은 두 메뉴의 값이 다르다.
+//     그 회에 아무도 점수가 없는 과목은 안 본 것이 아니라 '입력 전'(셈은 같고 표시만 다름).
 //   그 회에 과학 칸이 아예 없으면 수학 백분율 × 2, 수학 칸이 없으면 과학 백분율 × 2(기록표에 없는 경우 — 일부러 정함).
 // 석차 = 같은 점수 같은 석차(1,1,3). 기준 인원 = rank_basis 'course'(특강 수강생만) · 'all'(점수가 있는 응시자 전체).
 // 결과는 옛 성적표 계산(lib/weekly_report.ts MockS)과 같은 모양이라 성적표·리포트·엑셀 백업이 그대로 읽는다. 칸 번호 = 학기 안 칸 이름 번호(key).
 import { R9, rankAmong as rankIn } from "./round1.ts";
-import type { MockS, MockStat, MockSum } from "./weekly_report.ts";
+import { type MockS, type MockStat, type MockSum, missNames, partOf } from "./weekly_report.ts";
 
 export interface EPart { id: number; key: number; label: string; category: string; max: number; sort: number }
 export type EState = "응시" | "미응시" | "빼기";
@@ -40,6 +43,8 @@ export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; 
     m.set(x.part_id, x);
   }
   const by: Record<string, MockSum> = {}, cls: Record<string, number | null> = {}, skip = new Set<string>(), ranked = new Set<string>();
+  /** 이 회에 한 명이라도 점수가 있는 과목 칸(없으면 '입력 전') */
+  const open = new Set(scores.filter((x) => x.score != null && x.state !== "미응시").map((x) => x.part_id));
   for (const [sid, m] of raw) {
     const o = {} as MockSum;
     let anyVal = false;
@@ -49,27 +54,31 @@ export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; 
     if (!anyVal && !marks.some((x) => x.state !== "응시")) continue; // 빈 줄(점수도 표시도 없음)
     by[sid] = o;
     const val = (p: EPart) => { const x = m.get(p.id); return x && x.score != null && x.state !== "미응시" ? x.score : null; };
-    const miss = P.filter((p) => val(p) == null).map((p) => p.key);
-    if (miss.length) { o.miss = miss; o.part = { m: math.some((p) => val(p) == null), s: sci.some((p) => val(p) == null) }; }
+    const none = P.filter((p) => val(p) == null), miss = none.filter((p) => open.has(p.id)).map((p) => p.key), wait = none.filter((p) => !open.has(p.id)).map((p) => p.key);
+    if (miss.length) o.miss = miss;
+    if (wait.length) o.wait = wait;
+    if (none.length) o.part = { m: math.some((p) => val(p) == null), s: sci.some((p) => val(p) == null) };
     if (marks.some((x) => x.state === "빼기")) { skip.add(sid); continue; }
-    const tookM = math.some((p) => val(p) != null), tookS = sci.some((p) => val(p) != null);
-    if (math.length ? !tookM : !tookS) continue; // 안 본 회
-    o.mx = mxAll; o.sx = sxAll;
-    if (math.length) { o.ms = math.reduce((a, p) => a + (val(p) ?? 0), 0); o.pm = o.ms / mxAll! * 100; }
-    if (sci.length) { o.ss = sci.reduce((a, p) => a + (val(p) ?? 0), 0); o.ps = o.ss / sxAll! * 100; }
-    o.tot = (o.ms ?? 0) + (o.ss ?? 0); o.tx = (mxAll ?? 0) + (sxAll ?? 0); o.pt = o.tot / o.tx * 100;
-    if (math.length && sci.length) { o.cm = o.ms! / mxAll! * A; o.cs = o.ss! / sxAll! * B; o.conv = o.ms! / mxAll! * A + o.ss! / sxAll! * B; }
-    else if (math.length) { o.cm = o.ms! / mxAll! * 200; o.conv = o.cm; }
-    else { o.cs = o.ss! / sxAll! * 200; o.conv = o.cs; }
+    const gotM = math.filter((p) => val(p) != null), gotS = sci.filter((p) => val(p) != null);
+    if (!gotM.length && !gotS.length) continue; // 안 본 회
+    o.mx = gotM.length ? gotM.reduce((a, p) => a + p.max, 0) : null; o.sx = gotS.length ? gotS.reduce((a, p) => a + p.max, 0) : null; // 만점 = 본 과목 만점의 합
+    if (gotM.length) { o.ms = gotM.reduce((a, p) => a + val(p)!, 0); o.pm = o.ms / o.mx! * 100; }
+    if (gotS.length) { o.ss = gotS.reduce((a, p) => a + val(p)!, 0); o.ps = o.ss / o.sx! * 100; }
+    o.tot = (o.ms ?? 0) + (o.ss ?? 0); o.tx = (o.mx ?? 0) + (o.sx ?? 0); o.pt = o.tot / o.tx * 100;
+    if (gotM.length && gotS.length) { o.cm = o.ms! / o.mx! * A; o.cs = o.ss! / o.sx! * B; o.conv = o.ms! / o.mx! * A + o.ss! / o.sx! * B; }
+    else if (gotM.length) { o.cm = o.ms! / o.mx! * 200; o.conv = o.cm; }
+    else { o.cs = o.ss! / o.sx! * 200; o.conv = o.cs; }
     if (basis == null || basis.has(sid)) ranked.add(sid);
   }
   const R = [...ranked];
   const col = (k: string | number): number[] => R.map((sid) => (by[sid] as Record<string | number, number>)[k]).filter((v): v is number => v != null && Number.isFinite(v));
   const stat = (k: string | number): MockStat => { const v = col(k); return { avg: mean(v), vals: v }; };
+  // 합계 원점수의 평균 · 석차는 그 갈래 과목을 다 본 학생끼리(안 본 과목이 있으면 만점이 달라 백분율로 견준다 — weekly_report.ts sumPct)
+  const sumStat = (k: "ms" | "ss" | "tot"): MockStat => { const v = R.filter((sid) => !partOf(by[sid], k)).map((sid) => by[sid][k]).filter((x): x is number => x != null); return { avg: mean(v), vals: v }; };
   const rk = col("conv");
   const max: Record<number, number | null> = Object.fromEntries(P.map((p) => [p.key, p.max]));
   const S: ExamS = {
-    max, mx: mxAll, sx: sxAll, by, sub: {}, ms: stat("ms"), ss: stat("ss"), tot: stat("tot"), conv: stat("conv"), cm: stat("cm"), cs: stat("cs"),
+    max, mx: mxAll, sx: sxAll, by, sub: {}, ms: sumStat("ms"), ss: sumStat("ss"), tot: sumStat("tot"), conv: stat("conv"), cm: stat("cm"), cs: stat("cs"),
     cnt: rk.length, rank: (v: number) => rankIn(rk, v), used: P.map((p) => p.key), of: () => P.map((p) => p.key),
     mixed: { m: false, s: false }, groups: [], pm: stat("pm"), ps: stat("ps"), pt: stat("pt"), wait: [], cls, skip, ranked,
   };
@@ -86,5 +95,5 @@ export function examOf(S: ExamS, sid: string, nameOf: (key: number) => string): 
   if (!o || o.conv == null) return null;
   const areas: Record<string, number> = {};
   for (const [k, mx] of Object.entries(S.max)) { const v = o[Number(k)]; if (v != null && mx) areas[nameOf(Number(k))] = v / mx * 100; }
-  return { math: o.pm ?? null, sci: o.ps ?? null, comp: o.conv, part: o.miss ? o.miss.map(nameOf) : null, areas };
+  return { math: o.pm ?? null, sci: o.ps ?? null, comp: o.conv, part: missNames(o, nameOf), areas };
 }
