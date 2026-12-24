@@ -6,6 +6,9 @@ import { html, nothing } from "lit-html";
 import type { LeaveAsk } from "./dialog";
 import { openDialog, toast } from "./ui";
 
+/** 보내기만 따로 주는 권한(DB 0046 의 영역 줄 homepage_push — 관리 › 계정·권한에서 켜고 끔). 원장 계정은 늘 됨. 메뉴가 아니다 */
+export const PUSH_AREA = "homepage_push";
+export const PUSH_DENIED = "홈페이지 보내기 권한이 있는 계정만 보낼 수 있습니다";
 const sendLeave = (busy: () => boolean) => (how: "close" | "move"): LeaveAsk | null => (busy()
   ? { msg: `보내는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 보내기는 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null);
 

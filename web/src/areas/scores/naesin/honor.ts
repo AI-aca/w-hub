@@ -11,7 +11,7 @@ import { stuHref } from "../../../shared/core/sturoute";
 import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorListPreview, maskName, nameDisp, type QRow } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
 import { duo } from "../../../shared/ui/duo";
-import { openHonorsListPushModal, type PushOutcome } from "../../../shared/ui/homepage_push";
+import { openHonorsListPushModal, PUSH_AREA, PUSH_DENIED, type PushOutcome } from "../../../shared/ui/homepage_push";
 import { toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
@@ -58,18 +58,19 @@ function setCut(app: App, raw: string, el?: HTMLInputElement): void {
   app.redraw();
 }
 
-/** 홈페이지로는 가린 명단만 보낸다(관리 권한 · 작업공간 A). 기준은 규격 값(90점 이상 · 만점)만 */
-function pushState(app: App): { canPush: boolean; subjOk: boolean; pushWhy: string } {
+/** 홈페이지로는 가린 명단만 보낸다(홈페이지 보내기 권한 · 작업공간 A — 권한이 없으면 단추는 꺼 두고 까닭을 글로, 원장님 12-24). 기준은 규격 값(90점 이상 · 만점)만 */
+function pushState(app: App): { shown: boolean; canPush: boolean; subjOk: boolean; pushWhy: string } {
   const subjOk = PUSH_SUBJECTS.includes(N.subject), cutOk = PUSH_CUTS.includes(H.cut);
-  return { canPush: app.ws === "weiz" && can(app, "scores_naesin", "admin"), subjOk,
-    pushWhy: !subjOk ? "홈페이지에는 수학·과학만 보낼 수 있습니다" : !cutOk ? "홈페이지로는 기준 '90점 이상' 또는 '만점'만 보낼 수 있습니다" : "" };
+  const canPush = can(app, PUSH_AREA, "admin");
+  return { shown: app.ws === "weiz", canPush, subjOk,
+    pushWhy: !canPush ? PUSH_DENIED : !subjOk ? "홈페이지에는 수학·과학만 보낼 수 있습니다" : !cutOk ? "홈페이지로는 기준 '90점 이상' 또는 '만점'만 보낼 수 있습니다" : "" };
 }
 /** 머리 주된 단추(항목 117 — 이 화면의 주된 일): [명단으로 홈페이지 보내기]. 보낼 사람이 없거나 규격 밖이면 막고 까닭은 마우스를 올리면 */
 export function honorPushBtn(app: App): TemplateResult | undefined {
-  const { canPush, pushWhy } = pushState(app), rows = qRows(app, false);
-  if (!canPush || !rows) return undefined;
+  const { shown, pushWhy } = pushState(app), rows = qRows(app, false);
+  if (!shown || !rows) return undefined;
   const n = honorGroups(rows, N.sem, N.period, H.cut, H.groups).reduce((a, [, rs]) => a + rs.length, 0);
-  return html`<button class="btn pri" ?disabled=${!n || !!pushWhy} aria-describedby=${!n && !pushWhy ? "nr-push-why" : nothing} title=${pushWhy || (!n ? "명단이 비어 보낼 것이 없습니다" : "") || "가린 이름 명단을 홈페이지 검토 대기로 보냅니다"}
+  return html`<button class="btn pri" ?disabled=${!n || !!pushWhy} aria-describedby=${pushWhy ? "nr-push-no" : !n ? "nr-push-why" : nothing} title=${pushWhy || (!n ? "명단이 비어 보낼 것이 없습니다" : "") || "가린 이름 명단을 홈페이지 검토 대기로 보냅니다"}
     @click=${() => pushHonorsList(app, centerName())}>명단으로 홈페이지 보내기</button>`;
 }
 
@@ -99,7 +100,7 @@ export function honorMain(app: App): TemplateResult {
   const countOf = (g: HonorGroup) => groups.find(([k]) => k === g)?.[1].length ?? 0;
   const tot = html`<tfoot><tr><td class="l"><b>모두</b></td>${on.map((g) => html`<td class="c num"><b>${countOf(g) || "-"}</b></td>`)}<td class="c num"><b>${n}</b></td></tr></tfoot>`; // 묶음마다 · 모두의 수는 이 줄 하나(옛 숫자 카드 다섯 장 대신 — 같은 수 한 곳)
 
-  const { canPush, subjOk, pushWhy } = pushState(app);
+  const { shown, canPush, subjOk, pushWhy } = pushState(app);
   const nameCell = (r: QRow) => {
     if (!real) return maskName(r.name);
     const t = nameDisp(r.name, r.name_no);
@@ -119,7 +120,7 @@ export function honorMain(app: App): TemplateResult {
         @change=${(e: Event) => { H.groups[k] = (e.target as HTMLInputElement).checked; app.redraw(); }}>${GROUP_LABEL[k]}</label>`)}</div>
       ${admin ? html`<label class="nr-chk"><input type="checkbox" .checked=${H.show} aria-label="실제 이름 확인" @change=${(e: Event) => { H.show = (e.target as HTMLInputElement).checked; app.redraw(); }}>
         <b>실제 이름 확인 (화면만)</b></label>` : html`<span class="note">이름은 가려서 보입니다(실제 이름 확인은 관리 권한).</span>`}
-      ${canPush && pushWhy && subjOk ? html`<span class="note">${pushWhy}</span>` : nothing}
+      ${shown && pushWhy && (subjOk || !canPush) ? html`<span class="note" id="nr-push-no">${pushWhy}</span>` : nothing}
     </div></div></div>`;
   return wrap(n ? duo([bar, html`
       <div class="card"><div class="ch"><h3>학교별</h3><span class="note">${schools.length}곳 · 줄을 누르면 명단을 그 학교만으로</span></div>
@@ -131,7 +132,7 @@ export function honorMain(app: App): TemplateResult {
           <tbody>${picked.map(({ r }) => html`<tr><td class="c">${nameCell(r)}</td><td class="l">${r.school_name}</td>
             <td class="c">${r.level}${r.grade}</td><td class="c num">${Number(r.score) >= FULL ? html`<b>${f1(Number(r.score))}</b>` : f1(Number(r.score))}</td></tr>`)}</tbody></table></div></div></div>`, "6+6")
     : html`${bar}<div class="card nr-mt"><div class="empty blank"><p>${cutText(H.cut)} 학생이 없습니다${otherExams()}</p>${scoreMark(N.marks, { sem: N.sem, period: N.period }) === 0 ? inputGo(app) : nothing}
-      ${canPush && !pushWhy ? html`<p class="note full" id="nr-push-why">명단이 비어 [명단으로 홈페이지 보내기]는 꺼져 있습니다.</p>` : nothing}</div></div>`);
+      ${shown && !pushWhy ? html`<p class="note full" id="nr-push-why">명단이 비어 [명단으로 홈페이지 보내기]는 꺼져 있습니다.</p>` : nothing}</div></div>`);
 }
 
 /** 빈 명단 아래: 이 학년도 다른 시험에 입력된 성적 수(찾기 시험 A07 — 처음 열린 시험이 비어 시험을 바꿔야 하는 줄 몰랐음). 시험은 위 시험 탭에서 고른다 */
