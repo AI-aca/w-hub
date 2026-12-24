@@ -65,6 +65,8 @@ const PAGE_TEXT = (roots: Element[]) => roots.map((root) => {
   while (tw.nextNode()) { const t = (tw.currentNode.nodeValue ?? "").replace(/\s+/g, " ").trim(); if (t) out.push(t); }
   return out;
 });
+/** 일부러 다름(화면 이름 통일 12-25): 종이 제목과 쪽 꼬리 두 글만 새 이름 — 나머지는 원본과 글자까지 같아야 함 */
+const newNames = (pages: string[][]) => pages.map((p) => p.map((t) => t === "생활기록부 진단 리포트" ? "생기부 진단 결과표" : t === "생활기록부 진단 · 가상가" ? "생기부 진단 · 가상가" : t));
 /** W-HUB 화면 쪽 글자 vs 원본 HTML 쪽 글자 */
 async function compare(page: Page, d: J, mode: string) {
   const html: string = await O.viewResultHtml({ student_id: "x", stage: d.stage, scores_json: d.scores, advice_json: d.advice }, { name: "가상가", school: "가상중학교", center_name: "송도" }, mode);
@@ -137,7 +139,7 @@ for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teach
     await expect(page.locator(".dg .dg-page").first()).toBeVisible();
     const c = await compare(page, S.d1, mode);
     expect(c.w.length, "쪽 수").toBe(c.o.length);
-    for (let i = 0; i < c.o.length; i++) expect(c.w[i], `${mode} ${i + 1}쪽 글자`).toEqual(c.o[i]);
+    for (let i = 0; i < c.o.length; i++) expect(c.w[i], `${mode} ${i + 1}쪽 글자`).toEqual(newNames(c.o)[i]);
     expect(c.wBan, "위 띠·인쇄 안내(원본의 '교사용'은 원장님 결정으로 '선생님용' — 일부러 다름)").toEqual((c.oBan as string[]).map((t) => t.replaceAll("교사용", "선생님용")));
     // 글자만 같고 자리가 틀린 것(예: 공용 class 와 겹쳐 제목이 화면 위에 붙음)을 잡는다: 제목·상자가 모두 자기 쪽 안에 보임
     const out = await page.evaluate(() => [...document.querySelectorAll(".dg .dg-page :is(.dg-sec,.dg-gate,.dg-hero,.dg-sub,.dg-adv,.dg-ac)")].filter((e) => {
@@ -151,7 +153,7 @@ for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teach
     await page.goto(rep(S.id2, mode));
     await expect(page.locator(".dg-rth").first()).toBeVisible();
     const c2 = await compare(page, S.d2, mode);
-    expect(c2.w).toEqual(c2.o);
+    expect(c2.w).toEqual(newNames(c2.o));
     await clean(page, `진단 결과표 옛 형식 ${mode}`);
     if (mode === "teacher") await shot(page, "04_진단 결과표_옛형식_선생님용");
   });

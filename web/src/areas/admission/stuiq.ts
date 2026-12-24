@@ -1,7 +1,7 @@
 // 학생 링크 화면 › 예상질문 연습(6-11) — 원본(과학고 사이트 eb11e38) '예상 면접 질문 연습' 학생 보기.
 //   첫 화면 = 자기 한 줄(학년도·센터명·학생명·현재 학교·지원학교·수학 담당·과학 담당·생기부 기반 연습·자소서 기반 연습). 질문이 있으면 [연습하기], 없으면 '미생성'.
 //   연습 창: 왼쪽 질문 목록 → 🗣️ 면접 질문 · 🎯 출제 의도 · 🔗 꼬리 질문 · ✍️ 내 답(쓰기). 다른 질문으로 옮겨도 쓴 답은 이 창에 남는다.
-//   위 줄에 '💾 답변이 변경된 질문(저장 반영)' · '🔒 답변의 변경이 없는 질문(저장 미반영)'. [답변 저장하기] = 확인 뒤 바뀐 답만 저장(규칙은 서버 lib saveAnswers).
+//   위 줄에 '💾 답변이 바뀐 질문(저장 반영)' · '🔒 답변이 바뀌지 않은 질문(저장 미반영)'. [답변 저장하기] = 확인 뒤 바뀐 답만 저장(규칙은 서버 lib saveAnswers).
 //   [인쇄·PDF] = 왼쪽 질문·꼬리 질문, 오른쪽 내 답 표(출제 의도 뺌), 파일 이름 '[종류_예상질문] 이름(현재 학교)' — 원본과 같음.
 //   동시 수정 보호(서버 SV4/5): 불러올 때 받은 종류별 마지막 저장 시각(answers_updated_at)을 저장할 때 base_at 으로 보낸다.
 //     다른 창·선생님이 그사이 저장했으면 서버가 409 로 거절 → 내 답은 화면에 그대로 두고 [최신 불러오기] / [내 내용 유지]를 고르게 한다.
@@ -176,7 +176,7 @@ async function save(): Promise<void> {
   const list = qs(), ch = list.filter((x) => isChanged(x.title)), k = Q.kind!;
   if (!ch.length) { toast("답변 변경 사항이 없어 서버에 저장할 내용이 없습니다."); return; }
   const un = list.filter((x) => !isChanged(x.title)).map((x) => short(x.title));
-  const msg = `[저장 확인]\n- 답변이 변경된 질문(저장 반영) : ${ch.map((x) => short(x.title)).join(" / ")}\n- 답변의 변경이 없는 질문(저장 미반영) : ${un.join(" / ") || "없음"}\n\n위 변경사항을 서버에 일괄 저장하시겠습니까?`;
+  const msg = `[저장 확인]\n- 답변이 바뀐 질문(저장 반영) : ${ch.map((x) => short(x.title)).join(" / ")}\n- 답변이 바뀌지 않은 질문(저장 미반영) : ${un.join(" / ") || "없음"}\n\n바뀐 답변을 서버에 일괄 저장하시겠습니까?`;
   if (!(await ask("답변 저장", msg, "저장"))) return;
   const items = ch.map((x) => ({ title: x.title, answer: draft(x.title) }));
   const at = Q.data!.answers_updated_at, b = Q.basis, key = setKey(k, b);
