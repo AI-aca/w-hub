@@ -30,7 +30,7 @@ async function source(): Promise<DiagSource> {
   for (const m of [...all, ...src.brand]) m.sha256 = await sha256(`가상 ${m.drive_id} ${m.name}`);
   return src;
 }
-const records = async (): Promise<Records> => projectDiag(parseDiag(await source()).records, "2026-12-17").records;
+const records = async (): Promise<Records> => projectDiag(parseDiag(await source()).records, 2026).records;
 const readAll = (store: DiagStore) => store.transaction(async (tx) => {
   const t = {} as Records;
   for (const k of KINDS) t[k] = await tx.read(k);
@@ -204,7 +204,7 @@ Deno.test({
     Object.assign(raw.attempts[0].data, { total: 10.05, max: 20.25 });
     const it = (raw.item_details[0].data.items as Record<string, unknown>[])[0];
     Object.assign(it, { max: 1.25, score: 1.25 });
-    const { records: src, dropped } = projectDiag(raw, "2026-12-17");
+    const { records: src, dropped } = projectDiag(raw, 2026);
     strictEqual(dropped[ROUND1], 6);
     strictEqual(src.class_avg[0].data.listening, 72.5);
     const store = sqlStore(URL);
@@ -309,7 +309,7 @@ Deno.test({
   ...T, name: "⑥ 옛 시트에서 줄을 지운 뒤 다시 돌리기: 응시·문항을 학생ID·문항번호로 찾아 새 사이트에서 고친 줄은 그대로, 뒤 줄은 빠지지 않음",
   async fn() {
     await empty();
-    const store = sqlStore(URL), src = await source(), proj = () => projectDiag(parseDiag(src).records, "2026-12-17").records;
+    const store = sqlStore(URL), src = await source(), proj = () => projectDiag(parseDiag(src).records, 2026).records;
     await runDiag(store, proj(), true);
     const st = src.folders[0].students![0].rows, qs = src.folders[0].bank![0].rows;
     const [aid] = (await sql`select assessment_id::float8 as a from bank.papers p where exists (select 1 from assess.attempts x where x.assessment_id = p.assessment_id

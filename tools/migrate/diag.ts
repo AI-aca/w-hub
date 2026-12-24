@@ -9,6 +9,8 @@
 //   시트 파일은 .xlsx(구글에서 받은 그대로) 또는 .json([{name, rows}] · {탭 이름: rows}). 시험지 폴더({A|B}_…, 백업/ 안)마다 이름에 '통합DB'·'학생DB' 가 든 파일 하나씩.
 //   (실제 받은 파일 이름은 미확인 — 둘 이상 맞거나 짜임이 다르면 멈춘다)
 // 실서버로 보이는 곳에 run --apply · undo --apply 는 --live-ok=<LIVE_OK> 가 같아야만 돈다(원장님 승인 뒤 총괄만, 접속하기 전에 본다).
+//   짝표에 있는데 받은 폴더에 없는 파일이 있으면 run · compare 는 멈춘다. 빼고 넣으려면 파일마다 --allow-missing=<폴더/상자/이름> 을 하나씩(미디어 명령과 같은 규칙).
+//   --school-year=<연도>(plan · run · compare 에 꼭): 옮기는 시험지의 학년도. 옛 자료에 없는 값이라 짐작하지 않는다(다시 돌릴 때도 같은 연도를 넘긴다).
 // DB 는 diag_store.ts 의 어댑터(DiagStore)로만 만난다. SQL 어댑터는 diag_store_sql.ts(8-A 0031 표 · 장부 core.migration_rows).
 //   원본 14종은 diag_project.ts 로 0031 이 담는 칸만 남긴 꼴로 바꿔 견준다(총괄 결정 B안). 옮기지 않는 칸은 '옮기지 않는 칸'으로 출력한다.
 // 출력에는 개수·key·합계만(학생 이름·점수·코멘트 글 없음). 미디어 파일 올리기는 diag_media_cli.ts(같은 받은 폴더·짝표).
@@ -24,7 +26,7 @@ import { type DiagParsed, parseDiag } from "./diag_sheet.ts";
 import { type MediaStore, type ManifestRow, missingMedia, missingText, pairVerdict, restStore } from "./diag_media.ts";
 import { type DiagStore, planDiag, runDiag, undoDiag } from "./diag_store.ts";
 import { compareDiag } from "./diag_compare.ts";
-import { assertDiagLiveOk, loadSourceFull, sourceSummary, storeFrom } from "./diag_source.ts";
+import { assertDiagLiveOk, loadSourceFull, sourceSummary, storeFrom, missingLeft, missingStop } from "./diag_source.ts";
 import { checkPair, pairOf } from "./diag_media_db.ts";
 import { EXCLUDED, projectDiag } from "./diag_project.ts";
 import { sqlStore } from "./diag_store_sql.ts";
@@ -53,6 +55,8 @@ async function main(args: string[]) {
   const tRaw = argVal(args, "target") ?? Deno.env.get("TARGET_DB_URL");
   if (!tRaw) throw new Error("--target 또는 환경 변수 TARGET_DB_URL 이 필요합니다.");
   if (apply) assertDiagLiveOk(tRaw, args); // 접속하기 전에
+  const yearRaw = argVal(args, "school-year") ?? "", year = /^\d{4}$/.test(yearRaw) ? Number(yearRaw) : 0;
+  if (cmd !== "undo" && !(year >= 2000 && year <= 2100)) throw new Error("--school-year=<연도>(2000~2100)가 필요합니다 — 옛 시험지에는 학년도가 없어 짐작하지 않습니다. 아무것도 하지 않았습니다.");
   let parsed: DiagParsed | null = null, ambiguous = 0, inLock: ((tx: Parameters<typeof pairOf>[0]) => Promise<void>) | undefined;
   if (cmd !== "undo") {
     const src = argVal(args, "source"), settings = argVal(args, "settings");
@@ -62,6 +66,9 @@ async function main(args: string[]) {
     const full = await loadSourceFull(src, { settings, classAvg: argVal(args, "class-avg"), prompts: argVal(args, "prompts"), manifest });
     parsed = parseDiag(full.src);
     ambiguous = full.att.ambiguous.length;
+    const lack = missingLeft(full.att.missing, args).length;
+    if (lack && cmd !== "plan") throw new Error(missingStop(lack));
+    if (lack) { console.log(missingStop(lack)); Deno.exitCode = 1; }
     console.log("받은 것 요약:", JSON.stringify(sourceSummary(parsed), null, 1));
   }
   if (cmd === "run" && apply && parsed && parsed.records.media.length + parsed.records.brand.length) {
@@ -77,7 +84,7 @@ async function main(args: string[]) {
   if (!SQL_ADAPTER.make) throw new Error(`W-HUB DB 어댑터(SQL)가 없습니다. ${parsed ? "받은 것 요약까지만 했고 " : ""}대상에는 붙지 않았습니다.`);
   const store = await SQL_ADAPTER.make(await resolveTarget(tRaw), timeoutOpt(args), { inLock });
   if (cmd === "undo") { console.log(apply ? "되돌리기(commit):" : "되돌리기 시험 실행(되돌림):", JSON.stringify(await undoDiag(store, apply), null, 1)); return; }
-  const proj = projectDiag(parsed!.records);
+  const proj = projectDiag(parsed!.records, year);
   console.log("옮기지 않는 칸(0031 에 칸 없음 — 일부러 다름):", JSON.stringify({ fields: EXCLUDED.map((e) => `${e.kind}.${e.field}`), values: proj.dropped }, null, 1));
   const rs = proj.records;
   if (cmd === "plan") console.log("미리 보기(쓰지 않음):", JSON.stringify(await planDiag(store, rs), null, 1));

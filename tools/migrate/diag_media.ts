@@ -136,10 +136,11 @@ export async function scanMedia(root: string, fs: FsLike = denoFs): Promise<{ fi
  *  dup = 같은 파일(같은 폴더·상자·이름·드라이브 ID)을 두 번 적은 짝표 줄 수 · ambiguous·unmatched = 애매한·짝 없는 시험지 미디어('폴더/상자/이름') ·
  *  name_only = md5 없이 이름만으로 이은 시험지 미디어(그 폴더·상자에 그 이름이 대소문자 무시하고 받은 파일·짝표 모두 하나뿐일 때만).
  *  by_size = md5 없이 이름(또는 '(1)' 을 뗀 이름)과 크기로 이은 시험지 미디어 ·
+ *  missing = 짝표에 있는데 받은 파일이 없는 줄('폴더/상자/이름', 같은 이름이 짝표에 여럿이면 뒤에 '#크기'). 같은 이름 무리의 애매한 파일이 있으면 그쪽(ambiguous)으로만 셈 ·
  *  이름·폴더는 NFC 로 맞춰 견준다(맥·윈도에서 받은 한글 이름의 자모 분리 차이) */
 export function attachIds(files: LocalFile[], manifest: ManifestRow[]): {
   folders: Map<string, { images: MediaFile[]; audios: MediaFile[] }>; brand: MediaFile[]; no_id: number; unused: number; dup: number;
-  ambiguous: string[]; unmatched: string[]; name_only: string[]; by_size: string[];
+  ambiguous: string[]; unmatched: string[]; name_only: string[]; by_size: string[]; missing: string[];
 } {
   const Z = "\u0000", N = (t: string) => String(t ?? "").normalize("NFC"), L = (t: string) => N(t).toLowerCase();
   const rows: ManifestRow[] = [], byName = new Map<string, number[]>(), byMd5 = new Map<string, number[]>(), seen = new Set<string>();
@@ -213,7 +214,12 @@ export function attachIds(files: LocalFile[], manifest: ManifestRow[]): {
     folders.set(f.folder, g);
   });
   const used = new Set([...claims].filter(([, c]) => c === 1).map(([i]) => i));
-  return { folders, brand, no_id, unused: rows.length - used.size, dup, ambiguous, unmatched, name_only, by_size };
+  // 짝표에 있는데 없는 파일(로고·배너 포함)
+  const group = (x: { folder: string; box: Box; name: string }) => [N(x.folder), x.box, bare(x.name)].join(Z);
+  const unsure = new Set(files.filter((_, n) => pick[n] === "many" || (typeof pick[n] === "number" && claims.get(pick[n] as number) !== 1)).map(group));
+  const labels = rows.map((m) => `${N(m.folder)}/${m.box}/${N(m.name)}`);
+  const missing = rows.flatMap((m, i) => used.has(i) || unsure.has(group(m)) ? [] : [labels.filter((l) => l === labels[i]).length > 1 ? `${labels[i]}#${m.bytes ?? ""}` : labels[i]]);
+  return { folders, brand, no_id, unused: rows.length - used.size, dup, ambiguous, unmatched, name_only, by_size, missing };
 }
 
 /** 시험지 key → 경로 조각('paper:cat_1' → 'cat_1', 'bak:2026…' → 'bak_2026…'). 영숫자·_·- 만 */

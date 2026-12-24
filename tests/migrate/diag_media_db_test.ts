@@ -61,7 +61,7 @@ Deno.test("미디어 올리기 → 짝 표시 → diag.ts 넣기(같은 내용 �
   const env = { TARGET_STORAGE_URL: S.url, TARGET_STORAGE_KEY: FAKE_KEY };
   const run = async (f: string, args: string[], withSrc = true) => {
     const o = await new Deno.Command(Deno.execPath(), {
-      args: ["run", "-A", tool(f), ...args, `--target=${URL}`, ...(withSrc ? [`--source=${tmp}/R`, `--settings=${tmp}/S/설정.json`, `--manifest=${tmp}/S/짝표.json`] : [`--source=${tmp}/R`])],
+      args: ["run", "-A", tool(f), ...args, ...(f === "diag.ts" && args[0] !== "undo" ? ["--school-year=2026"] : []), `--target=${URL}`, ...(withSrc ? [`--source=${tmp}/R`, `--settings=${tmp}/S/설정.json`, `--manifest=${tmp}/S/짝표.json`] : [`--source=${tmp}/R`])],
       env, clearEnv: false,
     }).output();
     const out = new TextDecoder().decode(o.stdout) + new TextDecoder().decode(o.stderr);

@@ -9,7 +9,7 @@ import { mediaTarget } from "./diag_media.ts";
 export const EXCLUDED: { kind: Kind; field: string; why: string }[] = [
   { kind: "settings", field: "(종류 전체)", why: "일반 설정 키/값을 담을 작업공간 표가 없음(bank.settings 는 고유명사·세부영역뿐, core.settings 는 전역 표). 로고·배너는 '로고·배너'로, 시험지·학급은 따로 옮김" },
   { kind: "class_avg", field: "legacy_row", why: "diag_class_avg 에 원본 행 번호 칸 없음" },
-  { kind: "papers", field: "created_date", why: "bank.papers 에 만든 날 칸 없음(시험 학년도 school_year 계산에만 씀 — 연도가 없으면 실행일 연도)" },
+  { kind: "papers", field: "created_date", why: "bank.papers 에 만든 날 칸 없음(시험 학년도는 --school-year 로 넘긴 값)" },
   { kind: "questions", field: "image(url:…)", why: "드라이브 주소가 아닌 사진 글자는 bank.media 줄이 없어 이을 수 없음(빈칸으로)" },
   { kind: "questions", field: "choices(배열 아님)", why: "choices 칸은 jsonb 배열만(읽지 못한 보기 글자는 빈 배열로)" },
   { kind: "bundles", field: "image·audio(url:…)", why: "드라이브 주소가 아닌 글자는 bank.media 줄이 없어 이을 수 없음(빈칸으로)" },
@@ -66,12 +66,9 @@ export function breakdown8b(v: unknown, drop: () => void): Record<string, unknow
   return { sections: part(b.section), difficulties: part(b.difficulty), mode: "legacy" };
 }
 
-/** 14종 → 0031 이 담는 꼴. key 는 그대로(다시 돌려도 같음) */
-export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)): Projected {
-  const year = (t: unknown) => {
-    const y = Number(str(t).match(/(20\d\d|2100)/)?.[1]);
-    return y >= 2000 && y <= 2100 ? y : Number(today.slice(0, 4));
-  };
+/** 14종 → 0031 이 담는 꼴. key 는 그대로(다시 돌려도 같음). schoolYear = 옮기는 시험지 모두의 학년도 — 옛 자료에 없는 값이라 부르는 쪽이 꼭 준다(날짜에서 짐작하지 않음) */
+export function projectDiag(src: Records, schoolYear: number): Projected {
+  if (!Number.isInteger(schoolYear) || schoolYear < 2000 || schoolYear > 2100) throw new Error("시험 학년도(2000~2100)를 넘겨야 합니다.");
   const out = Object.fromEntries(KINDS.map((k) => [k, [] as Rec[]])) as unknown as Records, dropped: Record<string, number> = {};
   const media = new Set(src.media.filter((m) => str(m.data.drive_id) !== "").map((m) => `${m.data.paper}\u0000${m.data.kind}\u0000${m.data.drive_id}`));
   const bundles = new Set(src.bundles.map((b) => `${b.data.paper}\u0000${b.data.set_id}`));
@@ -87,13 +84,12 @@ export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600
   for (const r of src.papers) {
     const d = r.data;
     if (d.time_limit_min == null) bump(dropped, "시험지 권장 시간 빈칸 → 0(무제한)");
-    if (!/(20\d\d|2100)/.test(str(d.created_date))) bump(dropped, "시험지 만든 날 없음 → 시험 학년도는 실행일 연도");
     push("papers", r.key, {
       name: d.name, classification: d.classification, target_grade: d.target_grade, time_limit_min: d.time_limit_min ?? 0, sort: d.sort, deleted: false,
-      school_year: year(d.created_date),
+      school_year: schoolYear,
     });
   }
-  for (const r of src.deleted_papers) push("deleted_papers", r.key, { ...r.data, school_year: year(r.data.deleted_at_legacy) });
+  for (const r of src.deleted_papers) push("deleted_papers", r.key, { ...r.data, school_year: schoolYear });
   for (const r of src.questions) {
     const d = r.data, p = str(d.paper), no = str(d.no);
     let choices = d.choices;

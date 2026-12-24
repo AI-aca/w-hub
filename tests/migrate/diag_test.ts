@@ -359,7 +359,7 @@ Deno.test("검수 Rv266: 드라이브 ID 없는 미디어가 한 폴더에 여�
   strictEqual((await compareMedia(plan, store)).result, "같음");
   // 짝표에 같은 파일 두 줄 · 안 맞는 줄은 개수로 보고
   const a2 = attachIds(scan.files, [...manifest, manifest[0], { folder: "A_없는 폴더", box: "image", name: "x.png", drive_id: "x" }]);
-  deepStrictEqual([a2.dup, a2.unused], [1, 1]);
+  deepStrictEqual([a2.dup, a2.unused, a2.missing], [1, 1, ["A_없는 폴더/image/x.png"]]);
 });
 
 Deno.test("성적표 배너(core.brand_assets banner 자리): PNG·WebP 400KB 이하만 줄 하나 · JPEG·큰 그림·둘 이상은 줄 없이 알림", () => {
@@ -455,7 +455,7 @@ Deno.test("넣기 핵심: 대조가 맞지 않으면 멈추고 아무것도 넣�
 });
 
 /** 옛 시트에서 줄을 지우거나 끼운 뒤 다시 읽은 것(DB 가 담는 꼴) */
-const projected = (src: DiagSource) => projectDiag(parseDiag(src).records, "2026-12-17").records;
+const projected = (src: DiagSource) => projectDiag(parseDiag(src).records, 2026).records;
 const refs = (db: ReturnType<typeof memoryDb>, paper: string) => db.rows("attempts").filter((a) => a.data.paper === paper).map((a) => String(a.data.legacy_ref)).sort();
 
 Deno.test("줄 번호가 밀려도 같은 줄로 찾는다: 옛 시트에서 응시 한 줄을 지운 뒤 다시 돌려도 새 사이트에서 고친 줄의 뒤 학생이 빠지지 않음", async () => {
@@ -520,4 +520,10 @@ Deno.test("학생DB 머리글: '(JSON)' 이 붙은 이름·안 붙은 이름 모
   odd.folders[0].students![0].rows[0][S_HEAD.indexOf("AI_영역코멘트(JSON)")] = "영역별 의견";
   strictEqual(parseDiag(odd).notes["학생DB 모르는 머리 칸(읽지 않음): 영역별 의견"], 1);
   strictEqual(Object.keys(parseDiag(src).notes).filter((k) => k.includes("모르는 머리 칸")).length, 0);
+});
+
+Deno.test("시험 학년도: 넘긴 연도를 모든 시험지에 그대로 — 만든 날·지운 날·돌린 날에서 짐작하지 않음", () => {
+  const r = projectDiag(parseDiag(fakeSource()).records, 2025).records;
+  deepStrictEqual([...r.papers, ...r.deleted_papers].map((p) => p.data.school_year), [2025, 2025, 2025]);
+  for (const y of [0, 1999, 2101, 2026.5, Number.NaN]) throws(() => projectDiag(parseDiag(fakeSource()).records, y), /학년도/);
 });

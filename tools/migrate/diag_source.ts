@@ -29,6 +29,15 @@ export async function storeFrom(args: string[], write: boolean, also: string[] =
   return s;
 }
 
+/** 짝표에 있는데 받은 폴더에 없는 파일(attachIds missing) 가운데 --allow-missing=<폴더/상자/이름> 으로 하나하나 허락하지 않은 것. 없는 파일이 아닌 이름을 허락하면 멈춤(잘못 적은 이름) */
+export function missingLeft(missing: string[], args: string[]): string[] {
+  const allow = new Set(args.filter((a) => a.startsWith("--allow-missing=")).map((a) => a.slice(16).normalize("NFC")));
+  const odd = [...allow].filter((a) => !missing.includes(a)).length;
+  if (odd) throw new Error(`--allow-missing 으로 적은 이름 ${odd}개는 없는 파일이 아닙니다(이름을 잘못 적었거나 이미 받음). diag_media_cli.ts plan 의 목록 파일에 있는 글자 그대로 적으세요. 아무것도 하지 않았습니다.`);
+  return missing.filter((m) => !allow.has(m));
+}
+export const missingStop = (n: number) => `짝표에 있는데 받은 폴더에 없는 파일이 ${n}개 있습니다 — 그대로 넣으면 그 그림·듣기 자리가 빈칸이 됩니다. diag_media_cli.ts plan 의 목록 파일(짝표에_있는데_없는_파일)을 보고 받아 넣으세요. 빼고 넣으려면 파일마다 --allow-missing=<목록의 이름> 을 하나씩 넘겨야 합니다. 아무것도 하지 않았습니다.`;
+
 /** 시트 파일(.xlsx · .json) → 탭들 */
 export async function readSheets(path: string, fs: FsLike = denoFs): Promise<ReadSheet[]> {
   const b = await fs.readFile(path);
