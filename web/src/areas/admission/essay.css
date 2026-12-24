@@ -13,6 +13,7 @@
 .ps-side.fit>.card{min-height:0}
 .ps-side.fit>.card:first-child{flex:0 1 auto;display:flex;flex-direction:column;max-height:clamp(96px,calc(var(--fit-h) - 360px),calc(var(--fit-h) * 0.4))} /* 메모는 많아야 4할, 아래 상자에 늘 360px 은 남김(낮은 창) */
 .ps-side.fit>.card:first-child>.cb{flex:1 1 auto;min-height:0;overflow:auto;max-height:none}
+.ps-side.fit>.ps-memo0:first-child{flex:none} /* 제목 한 줄뿐인 메모 칸은 줄이지 않는다 — 첨삭이 길면 5px 띠로 눌려 제목이 사라졌다 */
 .ps-side.fit>.card:last-child{flex:1 1 auto;display:flex;flex-direction:column}
 .ps-side.fit>.card:last-child>.cb{flex:1 1 auto;min-height:0;overflow:auto;padding-top:0}
 .ps-side.fit>.card:last-child>.cb>.seg:first-child{position:sticky;top:var(--sp-2);z-index:2;margin-top:var(--sp-4)}

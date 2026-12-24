@@ -1,39 +1,60 @@
 // 본문째 굴러가는 표에서 멈춘 자리를 줄 경계에 맞춘다(총괄 12-24: 굴린 뒤 표 머리 바로 아래 줄이 반쯤 잘려 보임).
-// 모든 화면의 본문에 걸린다(12-24 둘째 훑기 — 화면마다 표시를 달던 것을 없앰: 온라인 진단 · 일일보고 · 지원·합격 · 관리에서 같은 잘림). 머리가 본문 위 끝에 붙는 표만 — 상자가 따로 굴러가거나 머리가 붙지 않는 표는 건드리지 않는다.
+// 모든 화면의 본문에 걸린다(12-24 둘째 훑기 — 화면마다 표시를 달던 것을 없앰: 온라인 진단 · 일일보고 · 지원·합격 · 관리에서 같은 잘림). 상자가 따로 위아래로 굴러가는 표(학생·반편성 · 주간 기록 · 모의고사 입력)도 상자 안에서 ①을 똑같이 한다(그 상자의 아래 끝은 fit.ts 가 줄 경계에 맞춤).
 //   ① 굴림이 멈추면(scrollend) 머리(와 붙은 묶음 줄 tr.sub-h) 바로 아래가 줄의 시작이 되게 가까운 쪽으로 조금 옮긴다.
+//      가까운 쪽이 방금 떠난 자리면 굴리던 쪽의 다음 줄로 간다(높은 줄에서 조금씩 굴리면 제자리로 되돌아와 못 내려가지 않게).
+//      보이는 높이의 TALL 보다 높은 줄은 중간에 멈출 수 있게 둔다(맞추면 그 줄의 아래쪽을 읽을 수 없다).
 //   ② 맨 끝까지 내린 자리도 줄 경계가 되게 본문 아래 여백을 모자란 만큼(한 줄보다 적게) 늘린다(--row-pad, frame.css).
 // 좁은 화면(767 아래)은 쪽 전체가 굴러가므로(stickhead.ts) 하지 않는다.
-const STEP = 48; // 멈춘 뒤 한 번에 옮기는 한도(px) — 여러 줄 글이 든 큰 줄에서 크게 튀지 않게
-const PAD = 96; // 아래 여백을 늘리는 한도(px) — 두세 줄 글이 든 줄까지
+const TALL = 0.5; // 이보다 높은 줄(보이는 높이의 몫)은 줄 경계에 맞추지 않는다
+const PAD = 160; // 아래 여백을 늘리는 한도(px) — 여섯 줄쯤 되는 글이 든 줄까지
 const main = () => document.querySelector<HTMLElement>("main.main>.content");
 const wide = () => !matchMedia("(max-width:767px)").matches;
 
-/** 굴린 자리 s 에서 머리가 붙어 있는 표의 멈출 자리들(없으면 빈 목록) */
+/** 표와 본문 사이에서 굴러가는 상자(없으면 null = 머리가 본문 위 끝에 붙는다) */
+function roller(t: HTMLElement, c: HTMLElement): HTMLElement | null {
+  for (let e = t.parentElement; e && e !== c; e = e.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(e).overflowY)) return e;
+  return null;
+}
+/** 굴린 자리 s 에 걸린 표의 멈출 자리들(없으면 빈 목록) */
 function stops(c: HTMLElement, s: number): number[] {
   const zero = c.getBoundingClientRect().top - c.scrollTop;
   for (const t of c.querySelectorAll("table")) {
-    const box = t.closest<HTMLElement>(".gridwrap"), head = t.tHead?.getBoundingClientRect();
-    if (!head?.height || (box && /auto|scroll/.test(getComputedStyle(box).overflowY))) continue;
-    if (getComputedStyle(t.tHead!.rows[0]?.cells[0] ?? t.tHead!).position !== "sticky") continue;
-    if (s <= head.top - zero || s >= t.getBoundingClientRect().bottom - zero - head.height) continue;
+    const head = t.tHead?.getBoundingClientRect();
+    if (!head?.height || getComputedStyle(t.tHead!.rows[0]?.cells[0] ?? t.tHead!).position !== "sticky") continue;
+    const box = roller(t, c);
+    if (box && box.scrollHeight > box.clientHeight + 1) continue; // 상자가 따로 위아래로 굴러감
+    const hold = box ? 0 : head.height; // 옆으로만 미는 상자 안에서는 머리가 붙지 않고 지나간다(모의고사 종합성적) — 본문 위 끝이 곧 줄 경계
+    if (s <= head.top - zero || s >= t.getBoundingClientRect().bottom - zero - hold) continue;
     const at: number[] = [];
     let group = 0; // 머리 아래 같이 붙어 있는 묶음 줄의 높이
     for (const r of t.tBodies[0]?.rows ?? []) {
       const b = r.getBoundingClientRect();
-      if (r.classList.contains("sub-h")) group = b.height;
-      else at.push(b.top - zero - head.height - group);
+      if (r.classList.contains("sub-h")) group = box ? 0 : b.height;
+      else at.push(b.top - zero - hold - group);
     }
     return at;
   }
   return [];
 }
 
-function stop(): void {
-  const c = main();
-  if (!c || !wide()) return;
+/** 따로 위아래로 굴러가는 표 상자 안의 멈출 자리들(머리는 상자 위 끝에 붙어 있다) */
+function boxStops(g: HTMLElement): number[] {
+  const t = g.querySelector<HTMLTableElement>(":scope>table"), zero = g.getBoundingClientRect().top + g.clientTop - g.scrollTop;
+  if (!t?.tHead || getComputedStyle(t.tHead.rows[0]?.cells[0] ?? t.tHead).position !== "sticky" || t.querySelector("tr.sub-h")) return [];
+  const hold = t.tHead.getBoundingClientRect().height;
+  return [...(t.tBodies[0]?.rows ?? [])].map((r) => r.getBoundingClientRect().top - zero - hold);
+}
+
+const rest = new WeakMap<HTMLElement, number>(); // 굴러가는 것마다 앞서 멈춘 자리(굴리던 쪽을 알려고)
+function stop(c: HTMLElement, at: number[]): void {
   const s = c.scrollTop, max = c.scrollHeight - c.clientHeight;
-  const to = stops(c, s).filter((x) => x <= max + 1).sort((a, b) => Math.abs(a - s) - Math.abs(b - s))[0];
-  if (to === undefined || Math.abs(to - s) < 1.5 || Math.abs(to - s) > STEP) return;
+  const was = rest.get(c) ?? 0, i = at.filter((x) => x <= s + 1.5).length - 1;
+  rest.set(c, s);
+  const up = at[i], down = at[i + 1];
+  if (up === undefined || s - up < 1.5 || down === undefined || down > max + 1 || down - up > c.clientHeight * TALL) return;
+  let to = s - up <= down - s ? up : down;
+  if (Math.abs(to - was) < 2) to = s > was ? down : up;
+  rest.set(c, to);
   c.scrollTo({ top: to, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
 
@@ -66,5 +87,10 @@ export function rowsOn(): void {
 
 /** 앱을 띄울 때 한 번(fit.ts watchGridFit) */
 export function watchRowStop(): void {
-  document.addEventListener("scrollend", (e) => { if (e.target === main()) stop(); }, true);
+  document.addEventListener("scrollend", (e) => {
+    const c = main(), g = e.target;
+    if (!c || !wide() || !(g instanceof HTMLElement)) return;
+    if (g === c) stop(c, stops(c, c.scrollTop));
+    else if (c.contains(g) && g.classList.contains("gridwrap")) stop(g, boxStops(g));
+  }, true);
 }

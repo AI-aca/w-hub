@@ -15,8 +15,8 @@ table.g.mki{width:100%}
 table.g.mki td.inp input{height:30px}
 /* 결과 표(table.t): 머리 여러 줄이 함께 붙어 있게(줄마다 위 자리), 가운데 맞춤, 접기·과거 자료 줄 */
 table.t.mkr th,table.t.mk-tr th{text-align:center}
-table.t.mkr thead tr.r2 th,table.t.mk-tr thead tr.r2 th{top:34px}
-table.t.mkr thead tr.r3 th{top:68px}
+table.t.mkr thead tr.r2 th,table.t.mk-tr thead tr.r2 th{top:var(--head2,42px)}
+table.t.mkr thead tr.r3 th{top:var(--head3,84px)}
 table.t.mkr th.grp,table.t.mk-tr th.grp{border-left:1px solid var(--line)}
 table.t.mkr th.click{cursor:pointer}
 table.t.mkr td,table.t.mkr th,table.t.mk-tr td,table.t.mk-tr th{white-space:nowrap}

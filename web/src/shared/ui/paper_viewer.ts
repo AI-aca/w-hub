@@ -79,10 +79,10 @@ async function step(c: Cur, d: number): Promise<void> {
 function fitWidth(el: HTMLElement, w: number, big = false): void {
   const box = el.parentElement;
   if (!box) return;
-  const avail = box.clientWidth - 16;
+  const cs = getComputedStyle(box), avail = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); // 본문 안쪽 폭(여백을 어림으로 빼면 가로 종이가 15px 넘쳐 창이 옆으로 굴렀다)
   const z = !big && avail > 0 && avail < w ? avail / w : 1;
   el.classList.toggle("big", big);
-  el.style.setProperty("zoom", z < 1 ? z.toFixed(3) : "");
+  el.style.setProperty("zoom", z < 1 ? String(Math.floor(z * 1000) / 1000) : "");
 }
 
 /** 보기 창 열기(이미 열려 있으면 그 창에서 학생만 바꾼다) */

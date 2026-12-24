@@ -173,7 +173,7 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
   ];
   return html`${head({ title: "학생", chips: html`<span class="chip info" data-testid="stu-what">${what}</span>`, cond,
     primary: can(app, "students", "editor") ? html`<button class="btn pri" @click=${() => openReg(app, "one")}>+ 학생 등록</button>` : undefined })}
-    <div class="content"><div class="card" style="overflow:auto">
+    <div class="content"><div class="card">
       ${S.loading && !S.loaded ? html`<div class="loading">불러오는 중…</div>` : table(list, cols, S.tbl, { redraw: app.redraw, onRow: (r) => { location.hash = toOne(app, r.id); }, empty, wide: true })}
     </div>${more}</div>`;
 }

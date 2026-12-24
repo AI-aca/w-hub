@@ -210,7 +210,7 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
   }
   // 줄의 모든 칸을 세로 가운데로(다른 실전특강 표와 같게 — 글 가운데와 [기록 남기기] 단추 가운데가 같은 높이). 공용 table.t.fu td 의 위 맞춤은 다른 화면 것이라 여기서만 덮음
   const MID = "vertical-align:middle";
-  return html`<div class="card tbox" style="overflow:auto"><table class="t fu" aria-label="관리 대상"><thead><tr><th class="c">학생</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th>
+  return html`<div class="card tbox"><table class="t fu" aria-label="관리 대상"><thead><tr><th class="c">학생</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th>
     <th class="c">상태</th><th>최근 기록</th><th class="c">기록 남기기</th></tr></thead>
     <tbody>${L.map((r) => html`<tr data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st}>
       <td class="l" style="white-space:nowrap;${MID}"><b>${name(r)}</b></td><td style="white-space:nowrap;${MID}">${className(r.class_id)}</td>
