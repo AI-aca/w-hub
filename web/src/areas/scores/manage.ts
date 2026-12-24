@@ -24,6 +24,12 @@ interface Check {
 interface Pend { file: string; p?: ToolExam; err?: string; subj: "both" | "math" | "sci"; center: string; check?: Check; checking?: boolean; done?: string }
 const P = { list: [] as Pend[], running: false };
 
+/** 나눠 넣기의 센터 [맞춰 볼 글자(normCenter — 서버와 같은 규칙), 파일에 적힌 이름 그대로]. 표기만 다른 것(띄어쓰기 · 끝의 '센터')은 처음 나온 이름 하나로 */
+function centersOf(p: ToolExam): [string, string][] {
+  const m = new Map<string, string>();
+  for (const s of p.students) { const c = normCenter(s.center); if (!m.has(c)) m.set(c, s.center.trim()); }
+  return [...m].sort((a, b) => a[1].localeCompare(b[1], "ko"));
+}
 /** 서버로 보낼 몸통: 고른 센터 줄만, 고르지 않은 과목 점수는 빈 배열(서버가 문항 수만큼 빈칸으로 본다) */
 function payload(x: Pend): Record<string, unknown> {
   const p = x.p!;
@@ -151,7 +157,7 @@ export function manageMain(app: App): TemplateResult {
             <select class="sel" style="width:auto" aria-label="과목" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.subj = (e.target as HTMLSelectElement).value as Pend["subj"]; void check(app, x); }}>
               ${[["both", "두 과목"], ["math", "수학만"], ["sci", "과학만"]].map(([v, l]) => html`<option value=${v} ?selected=${x.subj === v}>${l}</option>`)}</select>
             <select class="sel" style="width:auto" aria-label="센터" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.center = (e.target as HTMLSelectElement).value; void check(app, x); }}>
-              <option value="">전체 센터</option>${[...new Set(x.p.students.map((s) => normCenter(s.center)))].sort((a, b) => a.localeCompare(b, "ko")).map((c) => html`<option ?selected=${x.center === c}>${c}</option>`)}</select></td>
+              <option value="">전체 센터</option>${centersOf(x.p).map(([c, name]) => html`<option value=${c} ?selected=${x.center === c}>${name}</option>`)}</select></td>
           <td>${statusOf(x)}</td></tr>` : html`<tr><td>${x.file}</td><td colspan="8">${statusOf(x)}</td></tr>`)}
       </tbody></table></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
