@@ -213,6 +213,7 @@ select jsonb_build_object(
 
 const job: Job = {
   id: "weiz2028",
+  prodConfirm: true,
   source: "School Record · weiz2028(2028 영재학교반)",
   target: "class.* · calendar.events · people.students · org.staff",
   extract, load, checkTarget, report,

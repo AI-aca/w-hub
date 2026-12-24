@@ -13,7 +13,7 @@ import { mediaField } from "./media";
 
 const KEYS = sendKeys();
 const CONFLICT = "그사이 다른 분이 이 묶음을 고쳐 저장하지 않았습니다. 창을 닫고 다시 열면 지금 내용이 보입니다.";
-const DEL_CONFLICT = "그사이 다른 분이 이 묶음을 고쳐 삭제하지 않았습니다. 새로 불러온 내용을 보고 다시 해 주세요.";
+const DEL_CONFLICT = "그사이 다른 분이 이 묶음을 고쳐 삭제하지 않았습니다. 다시 불러온 내용을 보고 다시 해 주세요.";
 
 export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: number): void {
   const qs = S.parts?.questions ?? [];

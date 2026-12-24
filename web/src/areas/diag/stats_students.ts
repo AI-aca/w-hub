@@ -53,7 +53,7 @@ function statTable(list: Row[], rows: { label: string; list: Row[] }[], first: s
 export function studentStats(app: App, tabs: Tab[]): TemplateResult {
   if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, rows: null, err: "", year: "" });
   if (C.pid !== S.pid) { C.rows = null; C.year = ""; void load(app); }
-  const hd = head({ title: "통계", chips: html`${paperChip()}`, tabs, tab: "students", actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>` });
+  const hd = head({ title: "통계", chips: html`${paperChip()}`, tabs, tab: "students", actions: html`<button class="btn" @click=${() => void load(app)}>다시 불러오기</button>` });
   const all = C.rows;
   if (!all) return withHead(hd, waiting(C.err, () => void load(app)));
   const years = [...new Set(all.map((r) => r.year).filter((y) => /^\d{4}$/.test(y)))].sort((a, b) => b.localeCompare(a));

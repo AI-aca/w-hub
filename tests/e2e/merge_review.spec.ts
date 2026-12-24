@@ -118,7 +118,7 @@ test("내신: 목록에서 한 건씩 보고 한 번 눌러 끝내기 → 방금
   expect(await val("select count(*) from people.students where name = '나래' and status = 'active'")).toBe("2");
   // 후보 없는 건(다음 건이 바로): 단추는 따로 두기·나중에 둘 → 나중에 = 맨 뒤로
   await expect(card.locator("h3")).toHaveText("라온");
-  await expect(card.locator(".mq-none")).toContainText("명단에 같은 이름 후보 없음");
+  await expect(card.locator(".mq-none")).toContainText("명부에 같은 이름 후보 없음");
   await expect(page.locator(".mq-acts .mq-act")).toHaveCount(2);
   await btn(page, /^나중에/).click();
   await expect(slotT(page)).toContainText("라온 — 나중에 보기로 뒤로 보냄");

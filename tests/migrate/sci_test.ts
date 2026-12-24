@@ -10,7 +10,7 @@ import { assertLiveOk, extract, load, preview, schoolYearsOpt, undo } from "../.
 import job, { BY, LIVE_OK, REF } from "../../tools/migrate/jobs/sci.ts";
 import { BY as RECORD_BY } from "../../tools/migrate/jobs/record.ts";
 import { compareSci } from "../../tools/migrate/sci_compare.ts";
-import { copyFiles, FILE_JOBS, isPdf, pairsOf, redact, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
+import { copyFiles, FILE_JOBS, isPdf, oldIdOf, pairsOf, redact, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
 import { matKindOf, matNameOf, totalOf } from "../../tools/migrate/jobs/sci_derive.ts";
 import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
 import { questionTitle } from "../../supabase/functions/api/lib/admission_iqparse.ts";
@@ -352,6 +352,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
       const c = await copyFiles(pairs, src, dst, true);
       eq([c.copied, c.verified, c.old_missing, c.size_note], [3, 3, 0, 0]);
       eq((await copyFiles(pairs, src, dst, true)).same, 3);
+      for (const p of pairs) eq(rules.filter((u) => u.newBucket === p.to[0]).map((u) => oldIdOf(u, p.to[1])), [p.old_id], "올린 파일 되돌리기 자리 = 옮기기가 정한 자리");
       ok([...newS.files.keys()].every((k) => k.startsWith("records/") || k.startsWith("materials/")));
     } finally {
       await oldS.close(); await newS.close();

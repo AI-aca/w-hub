@@ -1,6 +1,6 @@
 // 온라인 진단 › 문제은행 화면 시험(8-A). 자료는 모두 지어낸 가상 자료. 영역(bank·scores_diag)은 이 시험 DB 에서만 켠다.
-// 차례: 권한별 왼쪽 목록(보기 · 편집 = 시험지 보기만, 문항·시험지 고치기는 관리 — 결정 등록부 56:332 Q-14 · 관리) → 시험지 만들기 창 → 문항 더하기(객관형 정답 둘 · 주관형) → 순서 바꾸기 ↑ → 묶음(그림 올리기 · 문항 묶기) →
-//       시험지 복사·삭제·되살리기(관리) → 학급 목록 탭(학년 더하기·미달반·차례) → 보기만 권한의 시험지 화면 → 두 너비(1440·390) 사진.
+// 차례: 권한별 왼쪽 목록(보기 · 편집 = 시험지 보기만, 문항·시험지 고치기는 관리 — 결정 등록부 56:332 Q-14 · 관리) → 시험지 만들기 창 → 문항 추가(객관형 정답 둘 · 주관형) → 순서 바꾸기 ↑ → 묶음(그림 올리기 · 문항 묶기) →
+//       시험지 복사·삭제·되살리기(관리) → 학급 목록 탭(학년 추가·미달반·차례) → 보기만 권한의 시험지 화면 → 두 너비(1440·390) 사진.
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token, widthsCheck } from "./daily_kit";
@@ -155,11 +155,11 @@ test("관리: 시험지 복사 → 삭제 → 삭제한 시험지 보기에서 �
   expect(list.rows.map((r: J) => [r.name, r.q_count, r.bundle_count])).toEqual([["가상 레벨 진단 A", 3, 1], ["가상 레벨 진단 A (복사본)", 3, 1]]);
 });
 
-test("설정 › 학급 목록: 학년 더하기 · 학급 셋(미달반 하나) · 차례 바꾸기 · 저장", async ({ page, request }) => {
+test("설정 › 학급 목록: 학년 추가 · 학급 셋(미달반 하나) · 차례 바꾸기 · 저장", async ({ page, request }) => {
   await openAs(page, "db-ad@test.kr", url("settings"));
   await expect(page.locator(".head .tabs")).toContainText("학급 목록");
   await page.getByLabel("새 학년 이름").fill("중2");
-  await page.getByRole("button", { name: "학년 더하기" }).click();
+  await page.getByRole("button", { name: "학년 추가" }).click();
   await page.getByLabel("1번째 학급 이름").fill("가상A반");
   await page.getByRole("button", { name: "+ 1개 학급" }).click();
   await page.getByLabel("2번째 학급 이름").fill("가상B반");

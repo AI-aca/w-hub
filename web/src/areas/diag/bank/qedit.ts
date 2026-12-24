@@ -96,5 +96,5 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
       const v = values();
       if (q) await send(redraw, close, "bankQuestionSave", { id: q.id, ver: q.ver, values: v }, "저장했습니다.");
       else await send(redraw, close, "bankQuestionSave", { paper_id: paperId, client_key: KEYS.of([paperId, v]), values: v }, "문항을 더했습니다.", () => KEYS.done([paperId, v]));
-    }}>${q ? "저장" : "더하기"}</button></div>`; }, { size: "l", leave: savingLeave(() => sv.busy) });
+    }}>${q ? "저장" : "추가"}</button></div>`; }, { size: "l", leave: savingLeave(() => sv.busy) });
 }

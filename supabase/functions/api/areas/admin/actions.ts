@@ -126,7 +126,7 @@ export default [
         if (stamp && before) {
           const mems = await tx`select workspace_id, area, role, center_ids from core.memberships where email = ${email}`;
           if ((await userStamp(before as never, mems as unknown as MemRow[])) !== stamp) {
-            fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. [새로 불러오기]를 누른 뒤 다시 고쳐 주세요.", 409, USER_CHANGED);
+            fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. [다시 불러오기]를 누른 뒤 다시 고쳐 주세요.", 409, USER_CHANGED);
           }
         }
       }
@@ -172,7 +172,7 @@ export default [
       if (stamp && cur) {
         const mems = await tx`select workspace_id, area, role, center_ids from core.memberships where email = ${email}`;
         if ((await userStamp(cur as never, mems as unknown as MemRow[])) !== stamp) {
-          fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 지우지 않았습니다. [새로 불러오기]를 누른 뒤 다시 확인해 주세요.", 409, USER_CHANGED);
+          fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 지우지 않았습니다. [다시 불러오기]를 누른 뒤 다시 확인해 주세요.", 409, USER_CHANGED);
         }
       }
       if (cur?.is_owner && cur.status === "approved") {
