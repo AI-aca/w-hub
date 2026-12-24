@@ -142,6 +142,12 @@ export function headCols<K extends string>(rows: Cell[][], want: Record<K, strin
   throw new Error(`${where}: 머리 칸(${best.map((k) => want[k][0]).join("·")})을 찾지 못했습니다.`);
 }
 
+/** 머리 줄에서 도구가 모르는 칸을 이름으로 알린다 — 없어도 되는 칸(코멘트 등)의 머리글이 조금 다를 때 말없이 빠지지 않게 */
+export function strangers(head: Cell[], col: Record<string, number>, where: string, ctx: Ctx) {
+  const known = new Set(Object.values(col));
+  head.forEach((h, i) => { if (s(h) !== "" && !known.has(i)) ctx.note(`${where} 모르는 머리 칸(읽지 않음): ${s(h)}`); });
+}
+
 /** 숫자 칸: 숫자 그대로 · '12' '85.5%' 같은 글자는 숫자로 · 빈칸 null · 그 밖은 멈춤 */
 export function num(v: Cell | undefined, where: string): number | null {
   if (typeof v === "number") { if (!Number.isFinite(v)) throw new Error(`${where}: 숫자가 아닙니다.`); return v; }

@@ -1,7 +1,7 @@
 // 온라인 진단 옛 자료: 시험지 폴더 하나의 통합DB(Questions·Bundles) · 이미지창고·오디오창고 → 문항·묶음·미디어 줄. 대조표 55 7-1·7-2.
 // 순수 함수. 사진·오디오 주소는 드라이브 파일 ID 로 바꿔 'drive:<ID>' 로 적고(새 쪽은 media_id → legacy_drive_id 로 같은 값을 만든다),
 // 드라이브 주소가 아니면 원래 글자를 'url:<주소>' 로 남긴다. 폴더에 없는 파일을 가리키면 원본 불일치('끊어진 연결')로 보고한다.
-import { type Cell, type Ctx, headCols, keyPart, num, type PaperFolder, type Records, s } from "./diag_sheet.ts";
+import { type Cell, type Ctx, headCols, keyPart, num, type PaperFolder, type Records, s, strangers } from "./diag_sheet.ts";
 
 const Q_HEAD = {
   no: ["문항번호"], section: ["영역"], sub_type: ["세부영역"], qtype: ["문항유형"], difficulty: ["난이도"], score: ["배점"],
@@ -58,6 +58,7 @@ export function parseBank(paper: string, f: PaperFolder, ctx: Ctx, out: Records)
   if (bsh) parseBundles(paper, bsh.rows, files, sets, ctx, out);
   else ctx.note("Bundles 탭 없음(묶음 0)");
   const { row: hr, col } = headCols(qsh.rows, Q_HEAD, ["label_type", "model_answer", "set_id", "sub_type"], "Questions 탭");
+  strangers(qsh.rows[hr], col, "Questions 탭", ctx);
   for (let r = hr + 1; r < qsh.rows.length; r++) {
     const row = qsh.rows[r], at = (k: keyof typeof Q_HEAD): Cell | undefined => (col[k] < 0 ? undefined : row[col[k]]);
     const where = `Questions 탭 ${r + 1}행`, no = s(at("no")), key = `q:${paper}:${keyPart(no)}`;
@@ -94,6 +95,7 @@ export function parseBank(paper: string, f: PaperFolder, ctx: Ctx, out: Records)
 
 function parseBundles(paper: string, rows: Cell[][], files: Set<string>, sets: Set<string>, ctx: Ctx, out: Records) {
   const { row: hr, col } = headCols(rows, B_HEAD, ["audio_url", "audio_id", "max_play", "image"], "Bundles 탭");
+  strangers(rows[hr], col, "Bundles 탭", ctx);
   for (let r = hr + 1; r < rows.length; r++) {
     const row = rows[r], at = (k: keyof typeof B_HEAD): Cell | undefined => (col[k] < 0 ? undefined : row[col[k]]);
     const setId = s(at("set_id"));

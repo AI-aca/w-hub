@@ -4,14 +4,14 @@
 // 원본 안에서 이미 안 맞는 줄(문항 점수 합 ≠ 총점, 영역 합 ≠ 영역 점수, 만점 합 ≠ 만점)은 원본 불일치로 보고만 한다.
 // 문항별상세는 원문 JSON 글자를 그대로(raw) 두고 글자 수(len)와 읽은 문항 목록(items)을 함께 둔다 — 대조는 원문 지문과 다시 만든 목록 둘 다.
 import type { ReadSheet } from "../../web/src/shared/core/xlsx_read.ts";
-import { type Cell, cellText, type Ctx, hash16, headCols, keyPart, num, type Records, s } from "./diag_sheet.ts";
+import { type Cell, cellText, type Ctx, hash16, headCols, keyPart, num, type Records, s, strangers } from "./diag_sheet.ts";
 
 export const SECTIONS = ["Grammar", "Writing", "Reading", "Listening", "Vocabulary"] as const;
 export const LEVELS = ["최상", "상", "중", "하", "기초"] as const;
 const BASE = {
-  date: ["응시일"], sid: ["학생ID"], name: ["학생명"], grade: ["학년"], detail: ["문항별상세"],
+  date: ["응시일"], sid: ["학생ID"], name: ["학생명"], grade: ["학년"], detail: ["문항별상세(JSON)", "문항별상세"],
   total: ["총점"], max: ["만점"], rate: ["정답률(%)", "정답률"], cls: ["등록학급"],
-  c_overall: ["AI_종합코멘트"], c_section: ["AI_영역코멘트"], c_note: ["기타사항"], input_mode: ["입력방식"],
+  c_overall: ["AI_종합코멘트"], c_section: ["AI_영역코멘트(JSON)", "AI_영역코멘트"], c_note: ["기타사항"], input_mode: ["입력방식"],
 };
 type Col = keyof typeof BASE | `${(typeof SECTIONS)[number] | (typeof LEVELS)[number]}_${"점수" | "만점"}`;
 const HEAD: Record<Col, string[]> = { ...BASE } as Record<Col, string[]>;
@@ -56,6 +56,7 @@ export type DetailItem = ReturnType<typeof detailItem>;
 export function parseStudents(paper: string, sh: ReadSheet, qs: Map<string, { section: string; score: number | null }>, ctx: Ctx, out: Records) {
   const rows = sh.rows;
   const { row: hr, col } = headCols(rows, HEAD, OPTIONAL, "학생DB");
+  strangers(rows[hr], col, "학생DB", ctx);
   const ids = new Map<string, number>();
   const val = (r: number, k: Col) => s(col[k] < 0 ? undefined : rows[r][col[k]]);
   const live = rows.map((_, r) => r).filter((r) => r > hr && (val(r, "sid") !== "" || val(r, "name") !== ""));

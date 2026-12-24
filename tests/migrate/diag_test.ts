@@ -142,8 +142,8 @@ Deno.test("원본 불일치는 원본값 그대로 두고 따로 보고", () => 
   const st = src.folders[0].students![0].rows, h = st[0];
   st[1][h.indexOf("총점")] = 999;
   st[2][h.indexOf("Grammar_점수")] = 777;
-  st[3][h.indexOf("문항별상세")] = "{깨진 JSON";
-  st[4][h.indexOf("AI_영역코멘트")] = "글자만";
+  st[3][h.indexOf("문항별상세(JSON)")] = "{깨진 JSON";
+  st[4][h.indexOf("AI_영역코멘트(JSON)")] = "글자만";
   st[5][h.indexOf("학생ID")] = st[6][h.indexOf("학생ID")];
   src.classAvg![0].rows[1][7] = 99;
   const qr = src.folders[0].bank![0].rows;
@@ -307,7 +307,7 @@ Deno.test("검수 Rv266: 불 값 칸 FALSE 가 빈칸으로 사라지지 않음"
   const qRows = src.folders[0].bank![0].rows, sRows = src.folders[0].students![0].rows;
   qRows[1][10] = false; // O/X 문항 정답(엑셀 불 값 칸)
   qRows[2][10] = true;
-  const note = S_HEAD.indexOf("기타사항"), sec = S_HEAD.indexOf("AI_영역코멘트");
+  const note = S_HEAD.indexOf("기타사항"), sec = S_HEAD.indexOf("AI_영역코멘트(JSON)");
   sRows[1][note] = false;
   sRows[2][sec] = JSON.stringify({ Grammar: "가상 문법", Reading: null });
   const p = parseDiag(src);
@@ -508,4 +508,16 @@ Deno.test("학생ID 가 겹치거나 비거나 낯선 글자인 응시 줄: 이�
   rows.splice(1, 1);
   await runDiag(db, projected(src), true);
   strictEqual(db.rows("attempts").filter((x) => x.data.name === second).length, 1);
+});
+
+Deno.test("학생DB 머리글: '(JSON)' 이 붙은 이름·안 붙은 이름 모두 읽고, 모르는 칸은 말없이 버리지 않고 알림", () => {
+  const src = fakeSource(), real = parseDiag(src).records, n = (r: Records, kind: string) => r.comments.filter((c) => c.data.kind === kind).length;
+  ok(real.item_details.length > 0 && n(real, "section") > 0 && n(real, "overall") > 0);
+  const old = structuredClone(src);
+  for (const f of [...old.folders, ...old.backups]) f.students![0].rows[0] = f.students![0].rows[0].map((h) => String(h).replace("(JSON)", ""));
+  deepStrictEqual(parseDiag(old).records, real);
+  const odd = structuredClone(src);
+  odd.folders[0].students![0].rows[0][S_HEAD.indexOf("AI_영역코멘트(JSON)")] = "영역별 의견";
+  strictEqual(parseDiag(odd).notes["학생DB 모르는 머리 칸(읽지 않음): 영역별 의견"], 1);
+  strictEqual(Object.keys(parseDiag(src).notes).filter((k) => k.includes("모르는 머리 칸")).length, 0);
 });
