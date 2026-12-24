@@ -29,7 +29,7 @@ table.nr-tbl a{color:var(--info);font-weight:600;text-decoration:none;cursor:poi
 .nr-chk label{display:flex;gap:var(--sp-1);align-items:center;font-weight:600}
 .nr-cut{width:88px}
 /* 성적 통계 두 구역 나란히(6+6): 오른쪽 점수 범위 상자가 왼쪽 표 둘 높이로 늘면 그래프를 상자 안 가운데에(항목 117) */
-.card[data-chart-box]{display:flex;flex-direction:column} .card[data-chart-box]>.nr-donut-c{flex:1 1 auto;display:flex;align-items:center;justify-content:center}
+.card[data-chart-box]{display:flex;flex-direction:column} .card[data-chart-box]>.nr-donut-c{padding-top:var(--sp-3);padding-bottom:var(--sp-3);flex:1 1 auto;display:flex;align-items:center;justify-content:center}
 /* 점수 범위 표: 범위 칸 왼쪽 4px 띠 = 그래프 조각과 같은 색(무늬 없음) · 비율 막대(200×8 그림) */
 table.nr-band td.nr-sw{box-shadow:inset 4px 0 0 var(--sw)}
 table.nr-band .nr-rate{display:flex;align-items:center;justify-content:center;gap:var(--sp-2)}

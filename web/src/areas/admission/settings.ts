@@ -6,6 +6,7 @@
 //   6-8: 과학고 사이트 설정의 '과학고별 자소서 문항 및 글자수'·'문자 추가 안내' 카드를 이 화면 아래에 붙인다(sciset.ts — 설정 화면은 하나).
 // 지시문 글은 이 화면에서만 받는다(관리 권한, 서버도 관리만). 고치는 중에 다른 화면으로 가면 저장하지 않은 글은 사라진다고 알린다.
 // 저장 표시는 머리 오른쪽 끝 공용 saveState 하나(sciset.ts 의 SV). 목표·구간은 읽은 시각(base_at)을 보내 그새 다른 선생님이 저장했으면(409) 덮어쓰지 않고 서버 값을 다시 읽는다.
+import "./tabs.css";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
@@ -171,7 +172,7 @@ export function settingsMain(app: App): TemplateResult {
   if (!S.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
   const fo = app.ws === "yonsei", prompts = myPrompts().length ? promptCard(app) : nothing;
   if (part === "essay") return html`${hd}<div class="content">${sciSetCards(app, "essay")}${prompts}</div>`;
-  if (part === "apply") return html`${hd}<div class="content">${backupCard(app)}${splitCard(app)}${sciSetCards(app, "sms")}</div>`;
+  if (part === "apply") return html`${hd}<div class="content adm-cards">${backupCard(app)}${splitCard(app)}${sciSetCards(app, "sms")}</div>`;
   if (part === "interview") {
     // 작업공간 B: 공통면접질문 갈래(54번 E-11). 공통과제(E-6)는 예전 이 탭에서 찾던 분께 옮긴 곳을 한 줄로 알린다
     if (!fo) return html`${hd}<div class="content">${prompts}</div>`;
