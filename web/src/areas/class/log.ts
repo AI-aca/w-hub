@@ -4,7 +4,7 @@
 //     화면은 from(그 칸을 고치기 전에 본 값)을 같이 보내고, 서버가 200 { conflict: true, 지금 값 } 이면 쓰지 않은 것이므로 충돌 창을 띄운다.
 //  ③ 한 번에 보내는 저장(창 안 [저장] 단추·평가 기준 묶음) — 같은 저장 표시를 쓴다(saveOnce).
 //  ④ 충돌 창([내 값으로 바꾸기][그대로 두기]) · 담당 강사 403 not_mine 쉬운 안내(saveErr) — 화면마다 따로 만들지 않는다.
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
@@ -121,6 +121,8 @@ export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" 
 }
 /** 보관 중(못 보낸) 칸의 값: 화면이 서버 값 대신 이것을 보인다 */
 export const heldRaw = (key: string): string | undefined => Q.get(key)?.raw;
+/** 못 보내 보관 중인 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
+export const heldInv = (key: string) => (Q.has(key) ? "true" : nothing);
 /** 그 칸을 보내는 중인가(보관 중인 칸은 빼고) — 칸에 '저장 중' 표시 */
 export const sendingCell = (key: string): boolean => !!Q.current(key) && !Q.has(key);
 

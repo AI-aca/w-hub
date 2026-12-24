@@ -23,6 +23,8 @@ interface Resp {
   avgs: Avg[]; classes: { grade: string; name: string; is_below: boolean }[]; real: Record<string, Record<K, number> & { n: number }>; grades: string[]; stamps: Record<string, string>; conflict?: boolean;
   /** 학년마다 성적표에 학급 추천 · 학급 평균 비교가 나오는 응시 수(배포 전 서버는 없음) */ graded?: Record<string, number>;
 }
+/** 틀린 평균 글(0 이상 수가 아님). 빈 칸은 맞음 */
+const badAvg = (v: string) => { const t = v.trim(); return t !== "" && !(/^\d+(\.\d+)?$/.test(t) && Number(t) <= 99999); };
 const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Map<string, Vals> | null, sort: "" as K | "class" | "", desc: true, order: [] as string[],
   /** 사람이 넣은 Total 을 영역 합으로 다시 채운 줄(학급 → 넣었던 값·새 합) — 그 줄에 알림과 [되돌리기](저장 전이라 화면에서만) */ note: new Map<string, { old: string; sum: string }>() };
 const SECS = COLS.filter(([k]) => k !== "total").map(([k]) => k);
@@ -100,7 +102,7 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
   };
   const save = async () => {
     // 평균은 0 이상 수만(서버도 같은 검사 — 음수가 저장되던 것, 설정 걷기 3). 틀린 칸을 말하고 저장하지 않는다
-    const bad = rows.flatMap((r) => COLS.filter(([k]) => { const t = r.v[k].trim(); return t !== "" && !(/^\d+(\.\d+)?$/.test(t) && Number(t) <= 99999); }).map(([, l]) => `${r.cls} ${l}`));
+    const bad = rows.flatMap((r) => COLS.filter(([k]) => badAvg(r.v[k])).map(([, l]) => `${r.cls} ${l}`));
     if (bad.length) { toast(`${bad[0]}${bad.length > 1 ? ` 외 ${bad.length - 1}칸` : ""}: 학급 평균은 0 이상 숫자로 넣어 주세요.`, "bad"); return; }
     // 학급 평균을 바꾸면 이 학년 응시 성적표의 학급 추천 · 학급 평균 비교가 다시 계산된다 → 먼저 묻는다(총괄 결정 12-23). 걸리는 응시가 없으면 묻지 않음
     const n = d.graded?.[C.grade] ?? 0;
@@ -128,7 +130,7 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
     ${C.grade ? html`<div class="card"><div class="ch"><h3>${C.grade} 학급 평균</h3><span class="note">Total 을 비우면 학급 추천에서 ‘설정 없음’으로 봅니다.</span></div>
       <div class="cb flush"><div class="tbox"><table class="t wide" data-testid="diag-avg"><thead><tr>${th("class", "학급")}${COLS.map(([k, l]) => th(k, l))}</tr></thead>
       <tbody>${rows.length ? sorted(rows).map((r) => html`<tr><td class="l"><b>${r.cls}</b>${r.below ? html` <span class="chip">미달반</span>` : nothing}${r.listed ? nothing : html` <span class="chip warn">목록에 없음</span>`}</td>
-        ${COLS.map(([k, l]) => html`<td>${real(r.cls, k)}<input class="diag-score" inputmode="decimal" aria-label=${`${r.cls} ${l}`} .value=${live(r.v[k])} @input=${(e: Event) => put(r.cls, k, (e.target as HTMLInputElement).value, r.v)}>${k === "total" ? tnote(r.cls, r.v) : nothing}</td>`)}</tr>`)
+        ${COLS.map(([k, l]) => html`<td>${real(r.cls, k)}<input class="diag-score" inputmode="decimal" aria-label=${`${r.cls} ${l}`} aria-invalid=${badAvg(r.v[k]) ? "true" : nothing} .value=${live(r.v[k])} @input=${(e: Event) => put(r.cls, k, (e.target as HTMLInputElement).value, r.v)}>${k === "total" ? tnote(r.cls, r.v) : nothing}</td>`)}</tr>`)
         : html`<tr><td colspan="7" class="empty">이 학년에 학급이 없습니다. ${addClass(app)}</td></tr>`}</tbody></table></div></div></div>` : nothing}
   </div>` };
 }
