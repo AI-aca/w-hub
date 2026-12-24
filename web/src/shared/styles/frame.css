@@ -97,8 +97,8 @@
 @media (max-width:1599px){.cond .cf.cf-hl>.cf-l{display:none}}
 /* 768~1599: 고르기 칸은 글자 폭대로 112~152px(늘지 않음 — 항목 117 점검 1). 152px 고정이면 1440 내신 조건 줄(학년도 · 시험 넷 · 고르기 넷)이 두 줄로 꺾임(CI uiux). 1600 이상은 152px 고정 */
 @media (min-width:768px) and (max-width:1599px){.cond :is(.cond-f,.cond-first) select.sel:not(.fit){width:auto;min-width:calc(var(--sp-7) * 2 + var(--sp-4));max-width:calc(var(--sp-7) * 3 + var(--sp-2))}}
-/* 내신(시험이 맨 뒤 — lead-last)은 1600 이상도 같은 글자 폭: 기출 화면은 '리포트 있음' 글이 더 있어 152px 고정이면 1707 에서 시험이 둘째 줄로 꺾임 */
-@media (min-width:1600px){.cond.lead-last :is(.cond-f,.cond-first) select.sel:not(.fit){width:auto;min-width:calc(var(--sp-7) * 2 + var(--sp-4));max-width:calc(var(--sp-7) * 3 + var(--sp-2))}}
+/* 내신(시험이 맨 뒤 — lead-last)은 1600 이상도 같은 글자 폭: 기출 화면은 '리포트 있음' 글이 더 있어 152px 고정이면 1707 에서 시험이 둘째 줄로 꺾임. 가장 좁은 폭도 96px(112px 면 글자가 넓은 글꼴 — 리눅스 CI — 에서 27px 넘침) */
+@media (min-width:1600px){.cond.lead-last :is(.cond-f,.cond-first) select.sel:not(.fit){width:auto;min-width:calc(var(--sp-7) * 2);max-width:calc(var(--sp-7) * 3 + var(--sp-2))}}
 .cond-first .cf-l{color:var(--head);font-weight:700}
 /* 거름 줄 고르기 글자는 한 가지(총괄 12-19 N3 — 범위 칸 #0e2240·700, 나머지 #2a3344·400 으로 갈려 보였다): 모두 --head · 600(제목 옆 센터 고르기와 같음) */
 .cond .cond-f select,.cond-first select{color:var(--head);font-weight:600}
