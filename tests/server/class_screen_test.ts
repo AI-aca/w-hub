@@ -316,6 +316,10 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   for (const [k, v] of [["mock_mode", "x"], ["act_mode", "avg"], ["test_mode", 3], ["review_n", 0], ["review_n", 21], ["review_n", 2.5]] as const) {
     eq(code(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, [k]: v }))[0], 400, `${k}=${v}`);
   }
+  // 틀린 칸 알림의 이름 = 화면 칸 이름(셈 방식에 따라)
+  const why = async (k: "act" | "test", act_mode: string, test_mode: string) => (await W("adm", "rulesSave", { ...body, weights: { ...body.weights, [k]: -1 }, act_mode, test_mode })).json.error;
+  eq([await why("act", "grade", "review"), await why("test", "grade", "review"), await why("act", "count", "week"), await why("test", "count", "week")],
+    ["수업 참여 점수", "복습 테스트", "발표 점수", "위클리테스트"].map((n) => `항목 가중치 ${n} 칸은 0~100 사이 수로 넣어 주세요.`));
   ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, mock_mode: "avg", act_mode: "grade", test_mode: "review", review_n: r0.review_n }));
 }});
 

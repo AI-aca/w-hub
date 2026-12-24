@@ -17,7 +17,7 @@ import { classCond } from "./cond";
 import { EV } from "../../shared/core/class_words";
 import { innerTabs } from "./inner";
 import { weeklyDirty } from "./week_state";
-import { sheetWay } from "./evaltext";
+import { actWord, sheetWay, testWord } from "./evaltext";
 import { classLogButton, clearSaveState, isCode, saveOnce, saveView } from "./log";
 
 interface Rules {
@@ -113,6 +113,8 @@ async function loadRules(app: App): Promise<void> {
   app.redraw();
 }
 /** 기준 칸 검사(서버 rulesSave 와 같은 범위): 틀린 칸마다 [묶음 키, 칸 키, 알림 글] */
+/** 항목 가중치 칸 이름: 발표 · 테스트는 셈 방식에 따라 */
+const wlName = (f: Rules, k: string, l: string): string => k === "act" ? actWord(f) : k === "test" ? testWord(f) : l;
 const GROUPS: [keyof Rules, string, [string, string][], number][] = [
   ["weights", "항목 가중치", WL, 100], ["cat_weights", "최종 점수 비율", [["수학", "수학"], ["과학", "과학"]], 100],
   ["hw_scale", "과제 등급", [["A", "A"], ["B", "B"], ["C", "C"], ["D", "D"]], 100], ["alert", "경보 기준", AL.map(([k, l]) => [k, l]), 100]];
@@ -122,7 +124,7 @@ function badList(f: Rules): [string, string, string][] {
     const n = Number(v);
     if (!Number.isFinite(n) || n < 0 || n > max || (int && !Number.isInteger(n))) out.push([g, k, `${what} 칸은 ${int ? "" : "0~"}${max}${int ? " 까지의 정수" : " 사이 수"}로 넣어 주세요.`]);
   };
-  for (const [g, gl, keys, max] of GROUPS) for (const [k, l] of keys) chk(g, k, (f[g] as Record<string, unknown>)[k], max, `${gl} ${l}`);
+  for (const [g, gl, keys, max] of GROUPS) for (const [k, l] of keys) chk(g, k, (f[g] as Record<string, unknown>)[k], max, `${gl} ${g === "weights" ? wlName(f, k, l) : l}`);
   chk("note_penalty", "note_penalty", f.note_penalty, 20, "노트 미흡 감점 1회당");
   if (f.test_mode === "review" && (!Number.isInteger(Number(f.review_n)) || Number(f.review_n) < 1 || Number(f.review_n) > 20)) out.push(["review_n", "n", "복습 차수 칸은 1~20 사이 정수로 넣어 주세요."]);
   return out;
@@ -200,7 +202,7 @@ export function rulesMain(app: App): TemplateResult {
     actions: html`${ad ? html`<button class="btn" @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 취소</button>` : nothing}${classLogButton(app, "rules", async () => { await loadRules(app); await loadTm(app); await loadPeriods(app); })}` })}
   <div class="content"><div class="rules" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))">
     <div class="card"><div class="ch"><b>항목 가중치</b><span class=${sum === 100 ? "note" : "note bad"}>합 ${sum}${sum === 100 ? "" : " — 100 이어야 함"}</span></div><div class="cb rl">
-      ${WL.map(([k, l]) => html`<label>${l}${n(f.weights, k, 100, "1", "weights")}</label>`)}</div></div>
+      ${WL.map(([k, l]) => html`<label>${wlName(f, k, l)}${n(f.weights, k, 100, "1", "weights")}</label>`)}</div></div>
     ${modeCard(app, f, ad)}
     <div class="card"><div class="ch"><b>경보 기준</b></div><div class="cb rl">${AL.map(([k, l, u]) => html`<label style=${COL}><span style="white-space:nowrap">${l}</span><span style="display:flex;align-items:center;gap:var(--sp-2);white-space:nowrap">${n(f.alert, k, 100, "1", "alert")}${u}</span></label>`)}</div></div>
     <div class="card"><div class="ch"><b>최종 점수 비율</b><span class="note">${EV} 종합(200점)도 같은 비율</span></div><div class="cb rl">
@@ -219,7 +221,7 @@ function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
     @change=${(e: Event) => { f[k] = (e.target as HTMLSelectElement).value; app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${f[k] === v}>${l}</option>`)}</select></label>`;
   return html`<div class="card"><div class="ch"><b>셈 방식</b><span class="note">과정마다</span></div><div class="cb rl">
     ${sel("mock_mode", `${EV} 몫`, [["subject", "과목마다(그 과목 원점수 ÷ 만점)"], ["avg", "회 환산 평균(모든 과목 같은 값)"]])}
-    ${sel("act_mode", "발표 점수", [["count", "발표 1회 +5점(100까지)"], ["grade", "등급 평균"]])}
+    ${sel("act_mode", actWord(f), [["count", "발표 1회 +5점(100까지)"], ["grade", "등급 평균"]])}
     ${sel("test_mode", "테스트", [["week", "위클리테스트(수업마다 점수 칸)"], ["review", "복습 테스트 차수"]])}
     ${f.test_mode === "review" ? html`<label style="white-space:nowrap">복습 차수<input class="sel" style="width:80px" type="number" min="1" max="20" step="1" .value=${live(String(f.review_n ?? 2))} ?disabled=${!ad}
       @input=${(e: Event) => { f.review_n = Number((e.target as HTMLInputElement).value); app.redraw(); }}>회</label>` : nothing}

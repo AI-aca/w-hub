@@ -295,6 +295,11 @@ Deno.test({ name: "엑셀 백업 자료: 시트 7개, 연락처 없음, 권한(�
   const rec4 = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "성적기록").rows;
   eq(["가학생", "나학생", "다학생"].map((n) => rec4.find((r: J) => r[0] === "2주" && r[3] === n)?.slice(5)),
     [["출석", "", "", "", "", "", 3, ""], ["출석", "", "", "", "", "", "", 0], ["출석", "", "", "", "", "", "", 87.5]], "발표만 · 테스트 0점만 · 테스트만 넣은 줄");
+  // 복습 테스트 점수는 '복습 테스트' 시트에(성적기록의 '위클리테스트' 칸과 다른 값)
+  const rev = async (n: string, no: number, v: J) => eq((await W(tch, "reviewSave", { term_id: I.term, subject_id: I.mathSub, student_id: I[n], no, ...v })).status, 200, `${n} 복습 ${no}차`);
+  await rev("가학생", 1, { score: 82.5 }); await rev("가학생", 2, { score: 91 }); await rev("나학생", 1, { state: "미응시" });
+  const revRows = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "복습 테스트").rows as unknown[][];
+  eq(revRows.slice(1).map((r) => [r[0], r[1], r[3], r[4], r[5]]), [["대수", 1, "가학생", 82.5, "응시"], ["대수", 2, "가학생", 91, "응시"], ["대수", 1, "나학생", "", "미응시"]], "복습 테스트 시트");
   eq(sh("복습 테스트")[0], ["과목", "회", "반", "학생", "점수", "응시"]);
   const ex = sh("모의고사");
   eq(ex[0].slice(0, 6), ["회차", "날짜", "반", "학생", "대수", "물리"]);

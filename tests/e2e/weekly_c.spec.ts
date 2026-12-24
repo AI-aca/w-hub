@@ -7,7 +7,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
 import { SHEET_MODES } from "./sheet_rules";
-import { type EvRow, type EvStats, strengths, testWord } from "../../web/src/areas/class/evaltext";
+import { type EvRow, type EvStats, strengths } from "../../web/src/areas/class/evaltext";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 
 test.describe.configure({ mode: "serial" });
@@ -125,6 +125,7 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   await rows.filter({ hasText: "이준호" }).locator('[data-act="detail"]').click();
   await expect(sheet.locator(".dh .note")).toContainText("이준호");
   await expect(sheet.locator(".mini4")).toBeVisible(); // 아래 '없음' 은 옆 창이 열린 뒤 그 창 안에서 잰다(닫힌 채 재면 늘 통과)
+  await expect(sheet.locator("th", { hasText: "수업 참여 점수" })).toHaveCount(1); // 등급으로 세는 과정의 항목 이름
   await expect(sheet.getByLabel(/커트라인$/)).toHaveCount(0);
   await expect(sheet.getByRole("link", { name: "모의고사 설정·종합성적" })).toHaveAttribute("href", /#\/weiz\/mock$/);
   await page.getByLabel("1지망").selectOption({ label: "서울과학고" });
@@ -253,6 +254,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await shot(page, "38_리포트_2차_사후관리");
   // 이 과정은 복습 테스트로 센다 → 표 머리도 복습 테스트
   await expect(dlg.locator(".rp-page").nth(2).locator("th", { hasText: "테스트" })).toHaveText("복습 테스트");
+  await expect(dlg.locator(".rp-page").nth(2).locator("th", { hasText: "점수" })).toHaveText(["출결 점수", "수업 참여 점수"]); // 등급으로 세는 과정
   await dlg.locator(".rp-page").nth(2).screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
   await dlg.locator(".rp-page").nth(1).screenshot({ path: shots ? `${shots}/39_리포트_2차_2쪽.png` : undefined });
 });
@@ -360,11 +362,15 @@ test("엑셀 백업: 내려받은 .xlsx 의 시트 7개와 내용", async ({ pag
   await shot(page, "41_입력현황_백업_버튼");
 });
 
-test("평가 화면 강점 · 보완 글: 테스트 이름이 셈 방식을 따름(복습 테스트 · 위클리테스트)", () => {
+test("평가 화면 강점 · 보완 글: 발표 · 테스트 이름이 셈 방식을 따름", () => {
   const row = { sub: {}, trend: [], mockMath: null, mockSci: null, note: 0, ntM: 0, ntS: 0, agg: { att: null, hw: null, test: 90, act: 0 } } as unknown as EvRow;
   const st = { sub: {}, mockMath: null, mockSci: null, note: null, test: 80, hw: null, act: null } as unknown as EvStats;
-  const say = (test_mode?: string) => strengths(row, st, [], testWord({ test_mode })).good.map((x) => x.t);
+  const say = (test_mode?: string) => strengths(row, st, [], { test_mode }).good.map((x) => x.t);
   expect(say("review")).toEqual(["복습 테스트 평균 90.0점, 반 평균 80.0보다 +10.0"]);
   expect(say("week")).toEqual(["위클리테스트 평균 90.0점, 반 평균 80.0보다 +10.0"]);
   expect(say()).toEqual(say("week"));
+  const act = (act_mode?: string) => strengths({ ...row, agg: { ...row.agg, test: null, act: 60 } }, { ...st, act: 40 }, [], { act_mode }).good.map((x) => x.t);
+  expect(act("grade")).toEqual(["수업 참여 점수 60.0점, 반 평균 40.0점보다 +20.0"]);
+  expect(act("count")).toEqual(["발표 점수 60.0점, 반 평균 40.0점보다 +20.0"]);
+  expect(act()).toEqual(act("count"));
 });
