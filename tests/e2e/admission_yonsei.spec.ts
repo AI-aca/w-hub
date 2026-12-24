@@ -792,7 +792,7 @@ test("입학요강(입력): 기출 탭 없음 · 제목 '입학요강' · 사용
   await expect(page.locator(".content")).toContainText("서류 전형");
   await expect(page.locator(".content")).not.toContainText("400점");
   // 자소서 안내(기능 지도 739) · 관리 안내는 관리만(470)
-  await expect(page.locator(".content")).toContainText("자소서 편집·첨삭·선생님 잠금·최종 제출 반려는 영재학교·과학고와 같습니다. 외고·국제고 학교 문항은 띄어쓰기를 빼고 셉니다");
+  await expect(page.locator(".content")).toContainText("자소서 고치기·첨삭·선생님 잠금·최종 제출 반려는 영재학교·과학고와 같습니다. 외고·국제고 학교 문항은 띄어쓰기를 빼고 셉니다");
   await expect(page.locator(".content")).not.toContainText("5. 설정(관리");
   await widths(page, "사용안내", "18_사용안내");
   const ap = await browser.newPage(); // 관리 계정은 새 창에서(같은 창은 이미 로그인됨)
