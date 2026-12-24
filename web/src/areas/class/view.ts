@@ -1,6 +1,6 @@
 // 실전특강(위 메뉴): 왼쪽 = 위 칸 과정·학기 고르기(cond.ts classTop, 왼쪽이 접히면 조건 줄 맨 앞) + 화면을 묶음 셋 [수업]·[성적]·[운영]
 //   + 아래 칸 '실전특강 설정'(관리)으로(docs/화면_기준.md 1-2, 화면 뼈대 2절), 본문 = 고른 화면.
-// 주소: #/weiz/class/<학기 id>/<화면>  화면 = overview · summary·detail(시간표 안쪽 탭) · math·science(진도 안쪽 탭) · roster · week(옛 input · status) · dash·care(평가 안쪽 탭, 옛 focus · alerts) ·
+// 주소: #/weiz/class/<학기 id>/<화면>  화면 = overview · summary·detail(시간표 안쪽 탭) · math·science(진도 안쪽 탭) · roster · week(옛 input · status) · dash·rank·care(평가 안쪽 탭, 옛 focus · alerts) ·
 //       report · setup·rules(실전특강 설정 안쪽 탭). 안쪽 탭은 inner.ts. [업무 일정](tasks)은 원장님 결정(2026-12-10)으로 없앰 — 그 주소는 수업 현황으로.
 // 시간표·진도·학생은 '수업' 권한, 평가(성적 입력·입력 현황·평가 설정)는 '실전특강 평가' 권한(scores_weekly). 둘은 따로 줄 수 있다.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -25,6 +25,7 @@ import { rulesMain } from "./rules";
 import { dashMain } from "./dash";
 import { reportMain, reportSendMain } from "./report";
 import { careBadge, careMain, oldCareHref } from "./care";
+import { rankMain } from "./rank";
 import { mockScoreMain } from "./mockscore";
 
 type Need = "viewer" | "editor" | "admin";
@@ -38,7 +39,7 @@ const SCREENS: { key: string; label: string; group: string; icon: string; area: 
   { key: "week", label: "주간 기록", group: "성적", icon: "pencil", area: "scores_weekly", need: "viewer" },
   // 모의고사 점수(총괄 결정 12-25): 이 학기에 이은 시험 목록과 모의고사 › 성적 입력으로 가는 길만(새 입력 화면이 아님)
   { key: "mockscore", label: "모의고사 점수", group: "성적", icon: "list", area: "scores_weekly", need: "viewer" },
-  // 평가: 반 명단 · 관리 대상(옛 평가 대시보드 · 집중관리 · 과목 경보). 옛 주소 focus · alerts 는 관리 대상의 같은 거르기로
+  // 평가: 반 명단 · 합친 석차 · 관리 대상(옛 평가 대시보드 · 집중관리 · 과목 경보). 옛 주소 focus · alerts 는 관리 대상의 같은 거르기로
   { key: "dash", label: "평가", group: "성적", icon: "trend", area: "scores_weekly", need: "viewer", inner: "eval" },
   { key: "report", label: "학생 리포트", group: "성적", icon: "doc", area: "scores_weekly", need: "viewer", inner: "report" },
   { key: "roster", label: "학생·반편성", group: "운영", icon: "users", area: "class", need: "viewer" },
@@ -155,6 +156,7 @@ export function classView(app: App): View {
   else if (screen === "rules") main = rulesMain(app);
   else if (screen === "mockscore") main = mockScoreMain(app);
   else if (screen === "dash") main = dashMain(app, p1, p2);
+  else if (screen === "rank") main = rankMain(app, p1);
   else if (screen === "report") main = reportMain(app, p1, p2);
   else if (screen === "reportsend") main = reportSendMain(app, p1, p2);
   else if (screen === "care" && oldCare) {

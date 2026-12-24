@@ -1,6 +1,6 @@
 // 수업: 학생·반편성 › 반편성(짜임 글 4-4 · 7절, 총괄 승인 12-20) — 반 배정, 반편성 시험 점수(대수·기하·조합 → 합 자동), 반마다 인원·합 평균 숫자 칸,
 //   조건 줄 거르기(반 · 센터 · 이름 찾기 · 그만둔 학생), 머리글 정렬. 학년(명부 입학 연도로 셈) · 지난 반 · 담임 칸과 반마다 승급·유급 후보(0044, 항목 175).
-//   [반편성 | 담임] 탭: 담임 탭은 homeroom.ts(주소 …/roster/homeroom — 왼쪽 메뉴는 그대로).
+//   [반편성 | 담임] 탭: 담임 탭은 homeroom.ts(주소 …/roster/homeroom — 왼쪽 메뉴는 그대로). 보기 [지금 반 | 새 학기 반 나누기]: 새 학기는 nextsem.ts(…/roster/next).
 // 칸 저장은 rosterSave 칸 길(field·value·from): 칸마다 따로 보내 같은 학생의 다른 칸을 두 분이 동시에 고쳐도 둘 다 남는다.
 // 공용 칸 저장 줄(log.ts cellSave — 연결 끊김 보관·충돌 창·저장 표시)과 공용 입력 표(shared/ui/grid)를 쓴다. 학생 이름을 누르면 학생 요약 옆 창(센터 밖 학생은 이름 글자만).
 import { numText as nt } from "../../shared/core/numtext";
@@ -11,6 +11,7 @@ import { stuName } from "../../shared/ui/stuname";
 import { href } from "../../shared/core/route";
 import { gradeOf } from "../../shared/core/grade";
 import { classHomeroomLine, homeroomMain } from "./homeroom";
+import { nextMain, rosterViews } from "./nextsem";
 import { live } from "lit-html/directives/live.js";
 import { grow } from "../../shared/ui/textbox";
 import { repeat } from "lit-html/directives/repeat.js";
@@ -193,6 +194,7 @@ function kpis(rows: Enr[]): TemplateResult {
 export function rosterMain(app: App): TemplateResult {
   const tabs = [{ key: "roster", label: "반편성", href: href(app.ws, "class", String(S.termId), "roster") }, { key: "homeroom", label: "학생별 담임", href: href(app.ws, "class", String(S.termId), "roster", "homeroom") }];
   if (app.route.parts[2] === "homeroom") return homeroomMain(app, tabs);
+  if (app.route.parts[2] === "next") return nextMain(app, tabs, app.route.parts[3]);
   const ed = can(app, "class", "editor");
   const toStudent = can(app, "students", "viewer");
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
@@ -202,6 +204,7 @@ export function rosterMain(app: App): TemplateResult {
   if (V.cls !== "all" && V.cls !== "none" && !cls0.some((c) => String(c.id) === V.cls)) V.cls = "all";
   const set = (q: Partial<typeof V>) => { Object.assign(V, q); app.redraw(); };
   const cond = classCond(app, {
+    lead: rosterViews(app, "now"),
     summary: [V.cls === "all" ? "모든 반" : V.cls === "none" ? "미배정" : className(Number(V.cls)), V.center ? cn(V.center) : "", V.q ? `'${V.q}' 찾기` : "", V.showLeft ? "그만둔 학생 포함" : ""].filter(Boolean).join(" · "),
     body: html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => set({ cls: (e.target as HTMLSelectElement).value })}>
       <option value="all" ?selected=${V.cls === "all"}>전체</option>${cls0.map((c) => html`<option value=${String(c.id)} ?selected=${V.cls === String(c.id)}>${c.name}</option>`)}
