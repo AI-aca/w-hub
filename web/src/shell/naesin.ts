@@ -257,7 +257,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     const [s, p] = v.split("-"); pick(app, paper, both((x) => { x.sem = Number(s); x.period = p; }), true);
   }))}${reps?.length ? html`<span class="note rep-key" data-testid="rep-key"><i class="dot" aria-hidden="true"></i>리포트 있음</span>` : nothing}`;
   // 범위 칸(센터 → 학년도)은 늘 맨 앞(공용 틀 condBar first)
-  const first = html`${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`), "학년도")}`;
+  const first = html`${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`), "학년도", true)}`;
   const gradeOpt = ([v, l]: [string, string], cls: string) => html`<option class=${cls} value=${v} .selected=${live(v === String(S.grade))}>${l}</option>`;
   // 과목 · 학교가 없으면 칸만 빼고 안내는 본문 상자 한 곳(denied.ts naesinNeed) — 조건 줄에는 고르는 것만
   return condBar(app, { summary, lead, leadLast: true, first: noYear ? undefined : first, center, body: html`
