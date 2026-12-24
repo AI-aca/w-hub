@@ -78,10 +78,10 @@ table.g.daily-g td.inp.num input{text-align:center}
 @media (max-width:767px){table.t.daily-pend :is(th,td){padding-left:var(--sp-2);padding-right:var(--sp-2)}}
 /* 월별 보고 '이 달 모든 줄': 짧은 칸은 한 줄, 긴 이름·학교·학급은 칸 안에서 꺾고, 남는 폭은 기록 칸이(기록이 한 낱말 폭으로 눌려 한 줄이 화면만큼 길어지고 표가 카드 밖으로 나가던 것) */
 @media (min-width:1100px){
-  .daily-rows table.t td:not([data-wrap]){white-space:nowrap}
-  .daily-rows table.t td:is(:nth-child(4),:nth-child(5),:nth-child(7)):not([colspan]){white-space:normal;word-break:keep-all;overflow-wrap:break-word;max-width:200px}
-  .daily-rows table.t td:nth-child(7):not([colspan]){min-width:170px}
-  .daily-rows table.t td[data-wrap]{width:40%;overflow-wrap:anywhere}
+  main .daily-rows table.t td:not([data-wrap]){white-space:nowrap}
+  main .daily-rows table.t td:is(:nth-child(4),:nth-child(5),:nth-child(7)):not([colspan]){white-space:normal;word-break:keep-all;overflow-wrap:break-word;max-width:200px}
+  main .daily-rows table.t td:nth-child(7):not([colspan]){min-width:170px}
+  main .daily-rows table.t td[data-wrap]{width:40%;overflow-wrap:anywhere}
 }
 /* 종이: 결과지 공통 모양(화면_기준 4-1 '같은 구실이면 같은 모양'). 표를 담은 카드 테두리는 빼고(표 선과 겹선), 묶음 제목 = 녹색 표시, 표 머리 · 합계 줄 · 숫자 칸을 다른 결과지와 같게 */
 .daily-paper>.card{border:0;border-radius:0;box-shadow:none}
