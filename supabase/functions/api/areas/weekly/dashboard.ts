@@ -145,7 +145,7 @@ export function evalOf(P: TermPre, students: readonly Record<string, unknown>[],
     subs.set(c.class_id as number, s);
     s.add(c.subject_id as number);
   }
-  const subjectsOf = (sid: string) => [...new Set(tr.classesOf(sid).flatMap((c) => [...(subs.get(c) ?? [])]))];
+  const subjectsOf = (sid: string) => [...new Set(tr.classesOf(sid, upto).flatMap((c) => [...(subs.get(c) ?? [])]))];
   const r = W.rules;
   return evaluate({
     rules: { weights: r.weights, hw_scale: r.hw_scale, note_penalty: Number(r.note_penalty), cat_weights: r.cat_weights ?? { 수학: 60, 과학: 40 },
