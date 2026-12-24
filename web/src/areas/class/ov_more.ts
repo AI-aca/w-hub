@@ -73,7 +73,7 @@ export function editEvent(app: App, e: Ev | null, date = ""): void {
     <label class="fld"><span>제목</span><input maxlength="60" aria-label="일정 제목" placeholder="예: 자소서특강 · 캠프 · 휴원" .value=${live(f.title)} @input=${(ev: Event) => { f.title = (ev.target as HTMLInputElement).value; }}></label>
     <label class="fld full"><span>메모</span><input maxlength="300" aria-label="일정 메모" .value=${live(f.note)} @input=${(ev: Event) => { f.note = (ev.target as HTMLInputElement).value; }}></label>
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${live(f.important)} @change=${(ev: Event) => { f.important = (ev.target as HTMLInputElement).checked; }}>중요 표시</label>
-  </div><p class="note">달력의 그날 칸에 제목이 붙습니다(수업 회차와 따로). 휴강은 시간표 › 날짜별 회차의 [+ 휴강 추가]로 넣습니다.</p></div><div class="df">
+  </div><p class="note">달력의 그날 칸에 제목이 붙고, 학부모 안내장 일정 표에도 제목이 나갑니다(메모는 나가지 않습니다). 휴강은 시간표 › 날짜별 회차의 [+ 휴강 추가]로 넣습니다.</p></div><div class="df">
     ${e ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("일정 삭제", `${dlabel(e.on_date)} ‘${e.title}’ 일정을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => termCall(app, "eventSave", { id: e.id, remove: true }, "삭제했습니다.", undefined, sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
