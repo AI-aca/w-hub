@@ -71,16 +71,16 @@ test("존칭·오타 정정: 서버 오류·끊김이면 창과 고른 것이 �
   await page.locator(".head").getByRole("button", { name: "존칭·오타 검사" }).click();
   const d = page.getByRole("dialog", { name: "존칭·오타 검사" });
   await expect(d).toContainText("고칠 곳이 1곳", { timeout: 15_000 });
-  for (const [how, name] of [["500", "모두 정정"], ["cut", "다시 저장"]] as const) {
+  for (const [how, name] of [["500", "모두 고치기"], ["cut", "다시 저장"]] as const) {
     const f = await failAction(page, "anaCells", how);
     await d.getByRole("button", { name }).click();
     await expect.poll(() => f.hit.length, `${how}: 보냄`, { timeout: 15_000 }).toBeGreaterThan(0);
     f.off();
     await expect(d.locator(".ai-warn"), `${how}: 창에 까닭`).toContainText("저장하지 못했습니다");
-    await noFalseSaved(page, /정정해 저장했습니다/);
+    await noFalseSaved(page, /고쳐 저장했습니다/);
   }
   await d.getByRole("button", { name: "다시 저장" }).click();
-  await expect(lastToast(page)).toContainText("1곳을 정정해 저장했습니다", { timeout: 15_000 });
+  await expect(lastToast(page)).toContainText("1곳을 고쳐 저장했습니다", { timeout: 15_000 });
   await expect(d).toBeHidden();
   await page.reload();
   await expect(cm, "새로 고쳐도 그대로").toHaveValue("기본 계산 위주의 시험이었습니다.", { timeout: 45_000 });
@@ -150,7 +150,7 @@ test("분석 취소: 묻기([돌아가기]면 그대로) · 서버 오류·끊�
   await expect(rv).toHaveCount(0);
 });
 
-test("기록 가져오기: 미리보기 → 묻기(기존 문항은 교체된다고 알림 · [취소]면 그대로) · 서버 오류·끊김이면 멈춘 곳을 알리고 다시 실행 가능 → 새로 고쳐도 그대로", async ({ page, request }) => {
+test("기록 가져오기: 미리 보기 → 묻기(기존 문항은 교체된다고 알림 · [취소]면 그대로) · 서버 오류·끊김이면 멈춘 곳을 알리고 다시 실행 가능 → 새로 고쳐도 그대로", async ({ page, request }) => {
   await openAs(page, OWNER, SET);
   const card = page.locator(".card").filter({ has: page.getByRole("heading", { name: "기록 가져오기" }) });
   const run = card.getByRole("button", { name: "가져오기 실행" }), ask = page.getByRole("dialog", { name: "가져오기 실행" });
@@ -158,7 +158,7 @@ test("기록 가져오기: 미리보기 → 묻기(기존 문항은 교체된다
   const contents = async () => ((await call(request, "anaSheet", key("중간"))).questions as J[]).map((q) => q.content);
   await expect(card).toBeVisible({ timeout: 45_000 });
   await card.locator("input[type=file]").setInputFiles({ name: "가상 수학 기록.csv", mimeType: "text/csv", buffer: Buffer.from("\ufeff" + csv) });
-  await card.getByRole("button", { name: "미리보기" }).click();
+  await card.getByRole("button", { name: "미리 보기" }).click();
   await expect(card).toContainText("수학 시험 1개·문항 2개");
   await run.click();
   await expect(ask).toContainText("기존 문항은 교체됩니다");

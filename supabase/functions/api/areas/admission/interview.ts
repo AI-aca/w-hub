@@ -95,7 +95,7 @@ export default [
     name: "admIqAi", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
-      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       const kind = kindOf(b.kind);
       if (kind === "ps") blockUndecided(c, "iq_ps"); // 외고 지원학교 미정: 자소서 기반 예상질문 막음(생기부 기반은 됨, 54번 3-3)
       return await startIq(tx, c, me.email, { kind, basis: await basisOf(tx, c, kind, b.basis, true), req: str(b.req, 64), redo: b.redo === true, owner: access!.role === "owner" });
@@ -124,7 +124,7 @@ export default [
     name: "admIqReset", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id, true);
-      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       const kind = kindOf(b.kind);
       return { ok: true, deleted: await resetIq(tx, c, me.email, kind, await basisOf(tx, c, kind, b.basis, true), access!.role === "owner") };
     },

@@ -253,7 +253,7 @@ if (process.argv.includes("--self")) {
     ["a.ts", "html`<p>다른 분이 수정한 내용을 반영했습니다. 과목(선택)은 비워도 됩니다.</p>`", "word", 0],
     ["a.ts", "html`<h3>변경 기록</h3><th>마지막 수정</th><p>3회 연속 하락</p>`", "word", 0],
     ["web/src/areas/class/x.ts", "html`<th>회차</th>`", "word", 0],
-    ["web/src/areas/admission/report.ts", "html`<button>교사용</button>`", "word", 0],
+    ["web/src/areas/admission/report.ts", "html`<button>선생님용</button><option>생기부 진단만</option>`", "word", 0],
     ["web/src/areas/scores/report_view.ts", "html`<b>직접 선택:</b>`", "word", 0],
     ["a.ts", "html`<button>저장</button><button>삭제</button><button>다시 불러오기</button><button>다음 학생 ▶</button><h3>평가 · 관리 대상</h3>`", "word", 0],
     // live: 값 묶음은 live(…) 로(주석 안의 글은 보지 않음)

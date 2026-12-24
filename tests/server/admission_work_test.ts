@@ -3,7 +3,7 @@
 //      · 두 번 돌려도 같음(사람이 바꾼 값을 덮지 않음)
 //   ② 바꾸기(admProfileSave 의 work_manage 갈래): 입력 이상 · 센터 범위 · 끝낸 등록 409 · 입시 칸 번호(ver) 충돌 409 · 같은 값이면 바꾸지 않음 · 기록 · 작업공간 B 404
 //   ③ 끄면 학생 링크가 닫히고(같은 값, 같은 응답), 다시 켜면 같은 링크가 열림 · 끈 학생은 링크 복사 거절
-//   ④ 목록·학생 화면이 표시를 돌려줌(admList·admStudent·studentAdmission) · [학생] 구분 '입시 관리'·'생기부 분석만' 수와 고르기 · 작업공간 B 응답 모양 그대로
+//   ④ 목록·학생 화면이 표시를 돌려줌(admList·admStudent·studentAdmission) · [학생] 구분 '입시 관리'·'생기부 진단만' 수와 고르기 · 작업공간 B 응답 모양 그대로
 //   ⑤ 반영 학기 '3학년 1학기까지'(ALL)를 작업공간 A 에서 받음(올리기·여러 명 올리기 기다림)
 // 자료는 모두 지어낸 가상 자료. 로컬 Postgres(db_reset 후). AI 는 부르지 않는다.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
@@ -139,7 +139,7 @@ Deno.test({ name: "③ 끄면 학생 링크가 닫히고(같은 응답) 다시 �
   eq(await P("stuHome", tok), CLOSED, "끔: 닫힌 링크와 같은 응답");
   const no = await W(T.ad, "admLink", { track_id: K["자소"] });
   eq(no.status, 400);
-  ok(String(no.json.error).includes("생기부 분석만"), "끈 학생은 링크 복사 거절");
+  ok(String(no.json.error).includes("생기부 진단만"), "끈 학생은 링크 복사 거절");
   ok200(await W(T.ed, "admProfileSave", { track_id: K["자소"], ver: v + 1, work_manage: true }));
   eq((await P("stuHome", tok)).status, 200, "다시 켜면 같은 링크가 열림");
   eq(ok200(await W(T.ad, "admLink", { track_id: K["자소"] })).token, tok, "링크 값도 그대로");
@@ -154,13 +154,13 @@ Deno.test({ name: "④ 목록·학생 화면·[학생] 구분이 표시를 돌�
   eq(st.work[K["파일"]], { essays: 0, interviews: 0, answers: 0, targets: 0, results: 0, link: false }, "등록 줄마다 남는 자료 수");
   const sa = ok200(await W(T.owner, "studentAdmission", { id: S["파일"] }));
   eq(sa.admission.tracks.map((t: J) => t.work_manage), [false], "[학생] › 입시 탭");
-  // [학생] 구분: 입시 관리 / 생기부 분석만(겹치지 않음), 내신만 학생은 둘 다 아님
+  // [학생] 구분: 입시 관리 / 생기부 진단만(겹치지 않음), 내신만 학생은 둘 다 아님
   const l = ok200(await W(T.owner, "studentList", { q: "가상구분" }));
   const tr = Object.fromEntries((l.rows as J[]).filter((r) => String(r.name).startsWith("가상구분")).map((r) => [String(r.name).slice(4), r.tracks]));
   eq([tr["파일"], tr["자소"], tr["내신"]], [["record"], ["manage"], []]);
   const names = async (track: string) => ((ok200(await W(T.owner, "studentList", { track, q: "가상구분" })).rows as J[])
     .filter((r) => String(r.name).startsWith("가상구분")).map((r) => String(r.name).slice(4))).sort();
-  eq(await names("record"), ["남", "없음", "진단", "파일"].sort(), "생기부 분석만 고르기(② 에서 끈 없음 포함)");
+  eq(await names("record"), ["남", "없음", "진단", "파일"].sort(), "생기부 진단만 고르기(② 에서 끈 없음 포함)");
   ok(!(await names("manage")).includes("파일") && (await names("manage")).includes("자소"), "입시 관리 고르기");
   // 작업공간 B: 등록 줄 칸은 전과 같음(입시 관리 표시 없음)
   const yb = await W(T.yad, "admList", {}, "yonsei");
@@ -177,7 +177,7 @@ Deno.test({ name: "⑤ 반영 학기 '3학년 1학기까지'(ALL)를 작업공�
   eq((await W(T.ad, "admUploadUrl", { student_id: S["파일"], stage: "D", size: 10 })).status, 400, "모르는 단계는 거절");
 }});
 
-Deno.test({ name: "⑥ 학생 여러 명 등록에서 입시 구분을 고름(생기부 분석만 = 끔 줄을 함께 만듦 · 기본 = 입시 관리 · 모르는 값 거절)", ...opts, fn: async () => {
+Deno.test({ name: "⑥ 학생 여러 명 등록에서 입시 구분을 고름(생기부 진단만 = 끔 줄을 함께 만듦 · 기본 = 입시 관리 · 모르는 값 거절)", ...opts, fn: async () => {
   const B = (b: J) => W(T.owner, "studentBulkSave", b);
   const so = HOME;
   eq((await B({ sci: true, school_year: 2028, adm_work: "x", rows: [{ key: "a", name: "가상구분여럿x", center_id: so }] })).status, 400);
@@ -192,7 +192,7 @@ Deno.test({ name: "⑥ 학생 여러 명 등록에서 입시 구분을 고름(�
 
 // PR #150 검수 중간 1: 입시 관리를 끈 등록 줄의 자소서·예상질문 쓰기·AI 는 첫 줄에서 409(같은 안내 글), 읽기는 그대로
 Deno.test({ name: "⑦ 끈 학생: 자소서·예상질문 저장·잠금·첨삭·AI·초기화 = 409 work_off · 읽기는 됨 · 다시 켜면 막지 않음", ...opts, fn: async () => {
-  const MSG = "생기부 분석만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.";
+  const MSG = "생기부 진단만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.";
   eq(await wm("파일"), false, "준비: '파일' 학생은 끔");
   const t = K["파일"];
   const writes: [string, J][] = [
@@ -220,7 +220,7 @@ Deno.test({ name: "⑦ 끈 학생: 자소서·예상질문 저장·잠금·첨�
 }});
 
 // PR #150 검수 높음 1(확인)·낮음 1·낮음 3
-Deno.test({ name: "⑧ 첫 화면 '진단 전 입시 학생' = 생기부 파일을 올렸는데 진단이 없는 학생만 · 옛 구분 값 sci = 입시 관리 ∪ 생기부 분석만 · 한 명 등록도 구분을 고름", ...opts, fn: async () => {
+Deno.test({ name: "⑧ 첫 화면 '진단 전 입시 학생' = 생기부 파일을 올렸는데 진단이 없는 학생만 · 옛 구분 값 sci = 입시 관리 ∪ 생기부 진단만 · 한 명 등록도 구분을 고름", ...opts, fn: async () => {
   const home = async () => ((ok200(await call({ action: "homeData", token: T.ad, ws: "weiz" })).todos as J[]).find((x) => x.key === "admission")?.total ?? 0) as number;
   const want = Number((await sql`select count(distinct s.id)::int as n from people.students s join people.student_tracks t on t.student_id = s.id and t.track = 'sci' and t.status = 'active'
       where s.workspace_id = 'weiz' and s.status = 'active' and exists (select 1 from admission.record_files f where f.student_id = s.id and f.status = 'active')
@@ -234,7 +234,7 @@ Deno.test({ name: "⑧ 첫 화면 '진단 전 입시 학생' = 생기부 파일�
   // 옛 값 sci
   const names = async (track: string) => ((ok200(await W(T.owner, "studentList", { track, q: "가상구분" })).rows as J[])
     .filter((r) => String(r.name).startsWith("가상구분")).map((r) => String(r.name).slice(4))).sort();
-  eq(await names("sci"), [...await names("manage"), ...await names("record")].sort(), "sci = 입시 관리 ∪ 생기부 분석만");
+  eq(await names("sci"), [...await names("manage"), ...await names("record")].sort(), "sci = 입시 관리 ∪ 생기부 진단만");
   ok((await names("sci")).length > 0 && !(await names("sci")).includes("내신"));
   // 한 명 등록: 구분을 고름
   const one = ok200(await W(T.owner, "studentSave", { name: "가상구분한명", center_id: HOME, school_name: "가상중학교" })).id;
@@ -242,7 +242,7 @@ Deno.test({ name: "⑧ 첫 화면 '진단 전 입시 학생' = 생기부 파일�
   ok200(await W(T.owner, "studentTrackSave", { student_id: one, school_year: 2029, adm_work: "record" }));
   ok200(await W(T.owner, "studentTrackSave", { student_id: one, school_year: 2030 }));
   const rows = await sql`select t.school_year, p.work_manage from people.student_tracks t left join admission.profiles p on p.track_id = t.id where t.student_id = ${one} order by t.school_year`;
-  eq(rows.map((r) => [r.school_year, r.work_manage]), [[2029, false], [2030, null]], "생기부 분석만 = 끔 줄 · 기본 = 켬(줄 없음)");
+  eq(rows.map((r) => [r.school_year, r.work_manage]), [[2029, false], [2030, null]], "생기부 진단만 = 끔 줄 · 기본 = 켬(줄 없음)");
   const [lg] = await sql`select detail from core.audit_log where action = '구분 변경' and detail->>'id' = ${one} order by id limit 1`;
   eq(lg.detail.adm_work, "생기부 분석만", "기록에 구분");
 }});

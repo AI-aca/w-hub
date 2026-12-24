@@ -1,5 +1,5 @@
 // 생기부 진단 반영 학기별 화면 값(총괄 msg_31176ba7d5f3 (1)): 손으로 셈한 가상 근거(tests/server/wadmission/stage_hand.ts)를 반영 학기 넷(1-2·2-1·2-2·3-1)으로
-//   채점해 넣고, 화면의 진단 결과표 3종(학부모용·교사용·관리자용)과 점수 근거 탭에 그려진 영역 점수·총점이 손 계산과 같은지 본다.
+//   채점해 넣고, 화면의 진단 결과표 3종(학부모용·선생님용·관리자용)과 점수 근거 탭에 그려진 영역 점수·총점이 손 계산과 같은지 본다.
 //   진단 작업(AI)까지 이어진 저장 값은 서버 시험 admission_stagecalc_test.ts 가 본다. 여기서는 저장된 값이 화면에 그대로 나오는지.
 // 자료는 모두 지어낸 가상 자료(학생 이름·학교·근거 글).
 import { execFileSync } from "node:child_process";
@@ -19,7 +19,7 @@ const q = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const MODES = [["parent", "학부모용"], ["teacher", "교사용"], ["admin", "관리자용"]] as const;
+const MODES = [["parent", "학부모용"], ["teacher", "선생님용"], ["admin", "관리자용"]] as const;
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -80,7 +80,7 @@ test("반영 학기 넷 × 진단 결과표 3종 · 점수 근거 탭: 화면의
       const hs = page.locator(".dg-hs > div");
       await expect(hs.filter({ hasText: st === "ALL" ? "최종 반영 점수" : "남은 학기 최대 도달" }).locator("b"), `${TERM[st]} ${ko} 남은 학기 최대`).toHaveText(`${BEST[st]}점`);
       await expect(hs.filter({ hasText: "최대 도달 시 지원 구간" }).locator("b")).toHaveText(BEST_BAND[st]);
-      // 숫자 아래 한 줄(원장님 12-22 17번 — 학부모용·교사용 모두, 남은 학기가 없는 3-1 은 없음)
+      // 숫자 아래 한 줄(원장님 12-22 17번 — 학부모용·선생님용 모두, 남은 학기가 없는 3-1 은 없음)
       await expect(page.getByTestId("dg-best-note")).toHaveText(st === "ALL" ? [] : ["활동 개수를 늘렸을 때"]);
       const rem = (await page.locator(".dg-ar:not(.tot) .dg-arf span:nth-child(2)").allTextContents()).slice(0, 3);
       expect(rem, `${TERM[st]} ${ko} 영역별 남은 학기 최대`).toEqual(st === "ALL" ? ["남은 학기 없음", "남은 학기 없음", "남은 학기 없음"] : AREA_REM[st].map((n) => `남은 학기에 최대 +${n}점`));
@@ -96,12 +96,12 @@ test("반영 학기 넷 × 진단 결과표 3종 · 점수 근거 탭: 화면의
     await page.screenshot({ path: `${OUT}/${TERM[st]}_점수근거.png`, fullPage: false });
     rows.push(`| ${TERM[st]} | ${AREA[st].join(" · ")} = ${TOTAL[st]} | ${got.parent} | ${got.teacher} | ${got.admin} | ${m.join(" · ")} = ${num(await basisTotal(page).textContent())} |`);
   }
-  console.log(["[화면 값]", "| 반영 학기 | 손 계산 | 학부모용 | 교사용 | 관리자용 | 점수 근거 |", "|---|---|---|---|---|---|", ...rows].join("\n"));
+  console.log(["[화면 값]", "| 반영 학기 | 손 계산 | 학부모용 | 선생님용 | 관리자용 | 점수 근거 |", "|---|---|---|---|---|---|", ...rows].join("\n"));
 });
 
 // 소수 꼬리(보이는 자리만) + 인쇄물 점검: 받은 점수에 꼬리(120.30000000000001)가 있어도 결과표 막대 · 결과 요약 · 목록 총점은 짧게(numText).
-//   셈은 서버 값 그대로 — 응답만 바꿔 본다(DB 는 그대로). 이어서 결과표 학부모용 [인쇄] · 교사용(인쇄 안내 한 줄만)을 A4 로 점검
-test("입시 막대 · 결과 요약 · 목록 총점: 소수 꼬리 없이 · 결과표 학부모용 · 교사용 인쇄물 점검(A4 미리보기)", async ({ page }) => {
+//   셈은 서버 값 그대로 — 응답만 바꿔 본다(DB 는 그대로). 이어서 결과표 학부모용 [인쇄] · 선생님용(인쇄 안내 한 줄만)을 A4 로 점검
+test("입시 막대 · 결과 요약 · 목록 총점: 소수 꼬리 없이 · 결과표 학부모용 · 선생님용 인쇄물 점검(A4 미리보기)", async ({ page }) => {
   test.setTimeout(240_000);
   const PRINT_OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`;
   const tail = (o: unknown): void => {
@@ -136,7 +136,7 @@ test("입시 막대 · 결과 요약 · 목록 총점: 소수 꼬리 없이 · �
   await auditPrint(page, PRINT_OUT, "A_결과표_학부모용", { paper: ".dg .dg-page" });
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await open(page, `/#/weiz/record/${S.sid}/report/${S[st]}/teacher`);
-  await auditPrint(page, PRINT_OUT, "A_결과표_교사용", { paper: ".dg-pnote", allowPages: 1 });
+  await auditPrint(page, PRINT_OUT, "A_결과표_선생님용", { paper: ".dg-pnote", allowPages: 1 });
 });
 
 // 결과표 학부모용 [PDF로 저장](그림 PDF — 인쇄와 다른 길): 받은 파일을 열어 쪽 수 · A4 · 빈 쪽 · 쪽 경계에서 잘린 글자 + 미리보기 사진

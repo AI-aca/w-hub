@@ -767,4 +767,75 @@ Deno.test({ name: "동시 저장(틀): 응시자 넣기·고치기·빼기·커�
     } });
 }});
 
+Deno.test({ name: "과목 선생님(실전특강 학기에 이은 시험): 자기 과목 칸만 · 남의 과목이 섞인 붙여넣기는 통째로 거절 · 응시자 삭제 거절 · 관리·원장·담당 없는 계정·잇지 않은 시험은 그대로", ...opts, fn: async () => {
+  const mk = async (round: number) => {
+    const id = ok200(await W(T.adm, "mockCreate", { school_year: 2047, round, title: "과목 시험" })).id as number;
+    const m = ok200(await W(T.adm, "mockItemAdd", { id, subject: "math", items: [{ no: "1", area: "대수", max: 10 }, { no: "2", area: "기하", max: 10 }] })).items.map((x: J) => x.id) as number[];
+    const p = ok200(await W(T.adm, "mockItemAdd", { id, subject: "sci", items: [{ no: "1", area: "물리", max: 10 }, { no: "2", area: "생명과학", max: 10 }, { no: "3", area: "", max: 10 }] })).items.map((x: J) => x.id) as number[];
+    const a = taker(ok200(await W(T.ed, "mockTakerAdd", { id, student_ids: [S.가] })), "가").id as number;
+    return { id, m, p, a };
+  };
+  const x = await mk(1), y = await mk(2); // x 만 학기에 잇는다
+  // 실전특강: 과정 · 학기 · 과목 셋 · 반 하나, 선생님 셋(물리 · 생물 + 수학 분야 전부 · 맡은 칸이 없는 선생님)
+  const [{ id: course }] = await sql`insert into class.courses (workspace_id, name) values ('weiz', '가상 과목과정') returning id::int as id`;
+  const [{ id: term }] = await sql`insert into class.terms (course_id, name) values (${course}, '가상 학기') returning id::int as id`;
+  const [{ id: term2 }] = await sql`insert into class.terms (course_id, name) values (${course}, '가상 다음 학기') returning id::int as id`;
+  const [{ id: cls }] = await sql`insert into class.classes (course_id, name) values (${course}, '가상반') returning id::int as id`;
+  const sub = async (name: string, cat: string) => (await sql`insert into class.subjects (course_id, name, category) values (${course}, ${name}, ${cat}) returning id::int as id`)[0].id as number;
+  const phy = await sub("물 리", "과학"), bio = await sub("생물", "과학"), math = await sub("수학", "수학"), com = await sub("조합", "수학"); // '물 리' = 빈칸이 끼어도 같은 이름
+  for (const [u, role] of [["phy", "editor"], ["bio", "editor"], ["com", "editor"], ["none", "editor"], ["next", "editor"], ["chief", "editor"], ["boss", "admin"]]) {
+    await login(`mo-${u}@test.kr`);
+    ok200(await call({ action: "userSave", token: T.owner, email: `mo-${u}@test.kr`, status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_mock", role },
+      ...(u === "chief" ? [{ workspace_id: "weiz", area: "class", role: "admin" }] : [])] }), u);
+    T[`o_${u}`] = await login(`mo-${u}@test.kr`);
+    ok200(await call({ action: "staffSave", token: T.owner, ws: "weiz", name: `가상과목${u}`, email: `mo-${u}@test.kr` }));
+  }
+  const staff = async (u: string) => (await sql`select id from org.staff where email = ${`mo-${u}@test.kr`}`)[0].id as string;
+  const slot = async (t: number, sid: number, u: string, n: number) => {
+    const [{ id }] = await sql`insert into class.slots (term_id, weekday, start_t, end_t) values (${t}, 6, ${`${10 + n}:00`}, ${`${11 + n}:00`}) returning id::int as id`;
+    await sql`insert into class.slot_cells (slot_id, class_id, subject_id, staff_id) values (${id}, ${cls}, ${sid}, ${await staff(u)})`;
+  };
+  await slot(term, phy, "phy", 0); await slot(term, bio, "bio", 1); await slot(term, math, "bio", 2); await slot(term, com, "com", 3);
+  await slot(term, phy, "chief", 4); await slot(term, phy, "boss", 5); await slot(term2, phy, "next", 6);
+  const cell = (u: string, item: number, value: unknown, from: unknown = null, e = x) => W(T[`o_${u}`], "mockCell", { id: e.id, attempt_id: e.a, item_id: item, value, from });
+  // 아직 잇지 않은 시험: 물리 선생님도 전부 고친다
+  eq(ok200(await W(T.o_phy, "mockGet", { id: x.id })).own, undefined);
+  ok200(await cell("phy", x.m[0], 1)); ok200(await cell("phy", x.m[0], "", 1));
+  await sql`insert into class.term_mocks (term_id, no, assessment_id) values (${term}, 1, ${x.id})`;
+  // 물리 선생님: 물리만
+  eq(ok200(await W(T.o_phy, "mockGet", { id: x.id })).own, [{ name: "물 리", key: "sci" }]);
+  const ch = ok200(await W(T.o_phy, "mockChanged", { id: x.id }));
+  eq(ch.own, [{ name: "물 리", key: "sci" }], "처음 받기");
+  eq(ok200(await W(T.o_phy, "mockChanged", { id: x.id, since: ch.at, ver: ch.exam.ver })).own, [{ name: "물 리", key: "sci" }], "바뀐 줄만 받기");
+  ok200(await cell("phy", x.p[0], 7));
+  for (const it of [x.m[0], x.m[1], x.p[1], x.p[2]]) eq(code(await cell("phy", it, 5)), [403, "not_mine"], "남의 과목 · 영역이 빈 문항");
+  eq((await cell("phy", x.p[1], 5)).json.error, "맡은 과목(물 리) 칸만 고칠 수 있습니다. 2번(생명과학)은 그 과목 선생님이나 모의고사 관리 선생님께 부탁해 주세요.");
+  // 붙여넣기: 남의 과목 칸을 바꾸면 통째로 거절, 값이 같은 남의 칸이 섞인 것은 됨
+  const paste = (cells: [number, unknown, unknown][]) => W(T.o_phy, "mockPaste", { id: x.id, cells: cells.map(([i, value, from]) => ({ attempt_id: x.a, item_id: i, value, from })) });
+  eq(code(await paste([[x.p[0], 8, 7], [x.p[1], 3, null]])), [403, "not_mine"]);
+  const g1 = ok200(await W(T.adm, "mockGet", { id: x.id }));
+  eq([g1.takers[0].m, g1.takers[0].s, g1.own], [[null, null], [7, null, null], undefined], "아무것도 들어가지 않음 · 관리는 제한 없음");
+  const p1 = ok200(await paste([[x.p[0], 8, 7], [x.p[1], "", null]]));
+  eq([p1.changed, p1.own], [1, [{ name: "물 리", key: "sci" }]]);
+  // 응시자: 넣기 · 학년은 그대로, 삭제는 못 함
+  const ad = ok200(await W(T.o_phy, "mockTakerAdd", { id: x.id, student_ids: [S.나] }));
+  eq([ad.takers.length, ad.own?.length], [2, 1]);
+  eq(code(await W(T.o_phy, "mockTakerDelete", { id: x.id, attempt_id: x.a })), [403, "not_mine"]);
+  eq((await sql`select count(*)::int as n from assess.item_scores where attempt_id = ${x.a}`)[0].n, 1, "점수 그대로");
+  // 생물(= 생명과학) + 과목 이름이 '수학'이면 수학 전부
+  ok200(await cell("bio", x.p[1], 4)); ok200(await cell("bio", x.m[0], 4)); ok200(await cell("bio", x.m[1], 4));
+  eq(code(await cell("bio", x.p[0], 1, 8)), [403, "not_mine"]);
+  // 맞는 영역이 없는 과목(조합): 고칠 칸이 없음
+  for (const it of [...x.m, ...x.p]) eq(code(await cell("com", it, 1)), [403, "not_mine"], "조합 영역이 없는 시험");
+  // 그대로: 담당이 없는 입력 계정 · 다른 학기만 맡은 선생님 · 실전특강 관리 · 모의고사 관리 · 원장
+  for (const u of ["none", "next", "chief", "boss"]) {
+    eq(ok200(await W(T[`o_${u}`], "mockGet", { id: x.id })).own, undefined, u);
+    ok200(await cell(u, x.p[2], 2), u); ok200(await cell(u, x.p[2], "", 2), u);
+  }
+  ok200(await W(T.owner, "mockCell", { id: x.id, attempt_id: x.a, item_id: x.m[0], value: 9, from: 4 }));
+  // 잇지 않은 시험은 과목 선생님도 그대로(삭제까지)
+  ok200(await cell("phy", y.m[0], 3, null, y));
+  ok200(await W(T.o_phy, "mockTakerDelete", { id: y.id, attempt_id: y.a }));
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

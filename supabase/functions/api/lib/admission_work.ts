@@ -1,14 +1,14 @@
 // 입시(작업공간 A) 학생 구분 — 등록 줄(학생 × 입시 학년도)마다 '입시 관리' 표시 하나(0025, 항목 116). 이 파일 한 곳에서 이름·자료 세기를 정한다.
 //   생기부(올리기·진단·진단지·채점 근거)는 입시 등록 학생 모두의 것(끄는 표시 없음, 원장님 바로잡음 12-15).
-//   입시 관리 켬 = 생기부 + 자소서 + 면접 + 합불·학생 링크 / 끔 = 생기부 분석만([자소서]·[면접] 목록·합격·링크 보기에 안 나옴, 자소서·면접 탭 없음).
+//   입시 관리 켬 = 생기부 + 자소서 + 면접 + 합불·학생 링크 / 끔 = 생기부 진단만([자소서]·[면접] 목록·합격·링크 보기에 안 나옴, 자소서·면접 탭 없음).
 //   저장 = admission.profiles.work_manage(입시 칸 줄이 없으면 켬 — 읽을 때 coalesce(…, true)).
 //   끄는 것은 자료를 지우지 않는다. 끈 등록 줄로는 학생 링크가 열리지 않는다(lib/admission_studentlink.ts — 링크 값은 그대로라 다시 켜면 같은 링크).
 //   작업공간 B(외고·국제고)는 이 구분을 쓰지 않는다(칸은 있으나 늘 켬, 바꾸는 동작은 작업공간 A 만).
 import type { Tx } from "./db.ts";
 import { fail } from "./util.ts";
 
-/** 화면 이름(모든 화면 같은 말 — 입시·학생 메뉴). manage = 입시 관리까지, record = 생기부 분석만 */
-export const WORK_KO = { manage: "입시 관리", record: "생기부 분석만" } as const;
+/** 화면 이름(모든 화면 같은 말 — 입시·학생 메뉴). manage = 입시 관리까지, record = 생기부 진단만 */
+export const WORK_KO = { manage: "입시 관리", record: "생기부 진단만" } as const;
 
 /** 등록 줄 하나의 입시 관리 자료 개수(끌 때 '자료 n건은 그대로 남고 목록에서만 빠진다' 확인 글에 씀) */
 export async function workCounts(tx: Tx, trackId: number, studentId: string) {
@@ -25,8 +25,8 @@ export async function workCounts(tx: Tx, trackId: number, studentId: string) {
 }
 export type WorkCounts = Awaited<ReturnType<typeof workCounts>>;
 
-/** 끈 등록 줄(생기부 분석만)의 자소서·예상질문 쓰기·AI 동작을 첫 줄에서 막는 말(PR #150 검수 중간 1). 읽기는 막지 않는다(끈 뒤에도 자료는 남고 다시 켜면 보여야 함) */
-export const WORK_OFF_MSG = "생기부 분석만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.";
+/** 끈 등록 줄(생기부 진단만)의 자소서·예상질문 쓰기·AI 동작을 첫 줄에서 막는 말(PR #150 검수 중간 1). 읽기는 막지 않는다(끈 뒤에도 자료는 남고 다시 켜면 보여야 함) */
+export const WORK_OFF_MSG = "생기부 진단만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.";
 /** 그 등록 줄이 입시 관리 켬인지(입시 칸 줄이 없으면 켬). 끔이면 409 work_off. 작업공간 B 는 늘 켬이라 걸리지 않는다 */
 export async function mustManage(tx: Tx, trackId: number): Promise<void> {
   const [p] = await tx`select coalesce(work_manage, true) as on from admission.profiles where track_id = ${trackId}`;

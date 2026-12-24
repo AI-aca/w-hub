@@ -13,8 +13,8 @@ interface AnaLogRow {
   field: string; label: string; before: unknown; after: unknown; undoable: boolean;
 }
 const KIND_KO: Record<string, string> = {
-  edit: "수정", paste: "붙여넣기", spell: "존칭·오타 정정", add: "줄 추가", delete: "줄 삭제",
-  move: "순서 변경", upload: "엑셀 올리기", undo: "되돌리기", save: "저장", restore: "되돌리기", import: "일괄 가져오기",
+  edit: "고치기", paste: "붙여넣기", spell: "존칭·오타 고치기", add: "줄 추가", delete: "줄 삭제",
+  move: "순서 바꾸기", upload: "엑셀 올리기", undo: "되돌리기", save: "저장", restore: "되돌리기", import: "일괄 가져오기",
 };
 const PAPER_FIELD: Record<string, string> = { author: "총평 작성자", comment: "문항 분석 총평", memo: "비고", "#order": "순서", "*": "전체" };
 const fieldKo = (f: string) => PAPER_FIELD[f] ?? FIELD_LABEL[f as QField] ?? f;

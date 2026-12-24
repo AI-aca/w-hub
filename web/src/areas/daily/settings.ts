@@ -53,7 +53,7 @@ function baseRow(app: App, b: Base, i: number): TemplateResult {
       }}></td>
     ${C3.map(([f, l], c) => numCell(f, l, c + 2))}
     <td class="num"><b>${b.total.toLocaleString()}</b></td>
-    <td class="inp"><input aria-label=${`${ymd(b.day)} 기준값 까닭`} maxlength="200" placeholder="예: 출석부로 다시 셈" data-gr=${300 + i} data-gc=${5} @keydown=${mv(5)} ?disabled=${!!own} title=${own}
+    <td class="inp"><input aria-label=${`${ymd(b.day)} 기준값 까닭`} maxlength="200" placeholder="예: 출석부로 다시 셈" data-gr=${300 + i} data-gc=${5} @keydown=${mv(5)} ?disabled=${!!own} title=${[b.memo, own].filter(Boolean).join(" — ")}
       .value=${val(k("memo"), b.memo)} @input=${keep(k("memo"))}
       @change=${(e: Event) => void editBase(app, b, { memo: (e.target as HTMLInputElement).value }, [k("memo")])}></td>
     <td>${nw(b.updated_by_name || "-")}</td>

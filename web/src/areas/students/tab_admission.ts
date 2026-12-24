@@ -47,7 +47,7 @@ const foScore = (total: number, tb: string) => `${total.toFixed(1).replace(".0",
 
 /** 입시 탭 넷(위 띠와 같은 이름·차례, 뼈대 확정 3절) */
 export type AdmPart = "record" | "essay" | "interview" | "apply";
-/** 작업공간 A '생기부 분석만'(입시 관리 끔, 0025): 자소서·면접·지원·합격은 대상 아님 */
+/** 작업공간 A '생기부 진단만'(입시 관리 끔, 0025): 자소서·면접·지원·합격은 대상 아님 */
 const recOnly = (app: App, t: AdmTrack) => app.ws !== "yonsei" && t.work_manage === false;
 
 function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateResult {
@@ -78,8 +78,8 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
   } else if (rec) {
     // 체크칸 켜기 안내는 그 칸을 바꿀 수 있는 입시 입력 권한일 때만(열람은 사실만)
     rows = line("대상 아님", html`<span class="note">${ed
-      ? "생기부 분석만 하는 학생입니다(자소서·면접·합불·학생 링크 없음). [생기부] 탭 위쪽의 '입시 관리' 체크칸을 켜면 씁니다."
-      : "생기부 분석만 등록된 학생입니다."}</span>`);
+      ? "생기부 진단만 하는 학생입니다(자소서·면접·합불·학생 링크 없음). [생기부] 탭 위쪽의 '입시 관리' 체크칸을 켜면 씁니다."
+      : "생기부 진단만 등록된 학생입니다."}</span>`);
   } else if (part === "apply") {
     rows = fo
       ? html`${line("지원학교", html`${t.target_school && t.target_school !== UNSET ? t.target_school : html`<span class="note">미정</span>${applyGo}`}
@@ -106,7 +106,7 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
   return html`<div class="card" style="margin-bottom:14px" data-testid="stu-adm-track"><div class="ch">
       <h3>${t.school_year}학년도 입시</h3>
       ${t.track_status === "active" ? html`<span class="chip info">관리 중</span>` : html`<span class="chip">끝냄</span>`}
-      ${fo ? nothing : html`<span class="chip info">${rec ? "생기부 분석만" : "입시 관리"}</span>`}
+      ${fo ? nothing : html`<span class="chip info">${rec ? "생기부 진단만" : "입시 관리"}</span>`}
       ${t.is_reference ? html`<span class="chip">참고용</span>` : nothing}
       ${t.job ? html`<span class="chip info">진단 중</span>` : nothing}
       </div>
