@@ -1,7 +1,7 @@
 // 분석 › 설정 › 일괄 가져오기(관리, 원본 구글시트 기록 가져오기 L2015~L2101, C-26·B-40, Q-11): 파일 여러 개(.xlsx 시트마다·CSV)를
-// 문항 파일/총평 파일로 자동 구분(classify) → 과목은 파일 이름에서 추정 → 미리보기(buildImport, 원본과 대조) → 30시험씩 서버(anaImport, 관리 권한 검사).
+// 문항 파일/총평 파일로 자동 구분(classify) → 과목은 파일 이름에서 추정 → 미리 보기(buildImport, 원본과 대조) → 30시험씩 서버(anaImport, 관리 권한 검사).
 // 구글에 저장하지 않는다(파일을 읽기만). 같은 시험이면 문항 교체·총평 덮어씀, 바뀌기 전 내용은 직전 저장본으로 남김(일부러 다름).
-// 미리보기 때 보던 시험의 판(저장 표시 · 번호)을 같이 보내, 그사이 다른 분이 고친 시험은 서버가 그 시험만 빼고 넣는다 → 빠진 시험을 표시하고 알림 하나.
+// 미리 보기 때 보던 시험의 판(저장 표시 · 번호)을 같이 보내, 그사이 다른 분이 고친 시험은 서버가 그 시험만 빼고 넣는다 → 빠진 시험을 표시하고 알림 하나.
 // 학교 명부에 없는 학교가 있으면 가져오지 않는다(학교 추가는 원장만, 검수 L-4 — 원본은 새로 만들었음). 서버도 같은 검사.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -15,11 +15,11 @@ import { readSheets } from "./upload";
 import { confirmP } from "./dlg";
 
 interface IFile extends ImportFile { guessed: boolean }
-// center = 미리보기를 만든 센터. 센터를 바꾸면 앞 센터의 학교 목록으로 만든 미리보기는 버린다(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
+// center = 미리 보기를 만든 센터. 센터를 바꾸면 앞 센터의 학교 목록으로 만든 미리 보기는 버린다(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
 const IM = { files: [] as IFile[], plan: null as null | ReturnType<typeof buildImport>, info: "", busy: false, center: 0 as number | string, seen: new Map<string, { id: number; ver: number }>(), blocked: [] as string[] };
 const keyOf = (subject: string, year: number, school: string, grade: number, sem: number, term: string) => [subject, year, school, grade, sem, term].join("|");
 const nameOf = (g: ImportGroup) => `${g.subject} ${g.school} ${g.year % 100}년 ${g.semester}학기 ${g.term} ${g.grade}학년`;
-/** 가져올 시험들의 지금 판(미리보기 때 한 번): 학년도 × 과목마다 시험 목록 */
+/** 가져올 시험들의 지금 판(미리 보기 때 한 번): 학년도 × 과목마다 시험 목록 */
 async function seenOf(center: number | string, groups: ImportGroup[]): Promise<typeof IM.seen> {
   const out: typeof IM.seen = new Map();
   await Promise.all([...new Map(groups.map((g) => [`${g.subject}|${g.year}`, g])).values()].map(async (g) => {
@@ -87,7 +87,7 @@ async function runImport(app: App): Promise<void> {
       }
     }
     IM.info = `완료: 시험 ${done}개, 문항 ${qs}개를 가져왔습니다.`; IM.plan = null;
-    if (IM.blocked.length) toast(`${IM.blocked.length}개 시험은 그사이 다른 분이 고쳐 가져오지 않았습니다`, "", { keep: true }); // 파일은 남겨 [미리보기]부터 다시 할 수 있게
+    if (IM.blocked.length) toast(`${IM.blocked.length}개 시험은 그사이 다른 분이 고쳐 가져오지 않았습니다`, "", { keep: true }); // 파일은 남겨 [미리 보기]부터 다시 할 수 있게
     else { IM.files = []; toast("가져오기를 마쳤습니다.", "ok"); }
   } catch (e) { IM.info = `${done}/${all.length} 시험까지 가져온 뒤 멈췄습니다: ${errMsg(e)}`; toast(errMsg(e), "bad"); } finally { IM.busy = false; }
   await Promise.all([loadBoot(app), loadList(app, true)]);
@@ -100,7 +100,7 @@ export function importBox(app: App): TemplateResult {
   const subs = activeSubjects().map((s) => s.name);
   return card("기록 가져오기", html`
     <div class="an-tools">${filePick({ name: "가져올 파일 고르기", accept: ".xlsx,.csv,.tsv", multiple: true, onFiles: (fs) => pick(app, fs) })}
-      <button class="btn" ?disabled=${!IM.files.length || IM.busy} @click=${() => void preview(app)}>미리보기</button>
+      <button class="btn" ?disabled=${!IM.files.length || IM.busy} @click=${() => void preview(app)}>미리 보기</button>
       <button class="btn pri" ?disabled=${!IM.plan?.groups.length || !!IM.plan?.newSchools.length || IM.busy} @click=${() => void runImport(app)}>가져오기 실행</button></div>
     ${IM.files.map((f, i) => !f.kind ? html`<div class="note">－ ${f.name} · 학교·학기·중간/기말·학년 제목 줄이 없어 건너뜀 (분석 보고서 탭 등)</div>`
       : html`<div><span class="chip ok">읽음</span> ${f.name} · ${f.kind === "question" ? "문항" : "총평"} ${f.grid.length - 1}행 · 과목
@@ -108,8 +108,8 @@ export function importBox(app: App): TemplateResult {
           ${subs.map((x) => html`<option ?selected=${x === f.subject}>${x}</option>`)}</select>
         ${f.guessed ? nothing : html`<span style="color:var(--warn)">← 과목 확인</span>`}
         ${other(f.name) ? html`<span style="color:var(--warn)">← ${other(f.name)!.name} 자료로 보여요. ${other(f.name)!.name} 센터에서 가져오세요</span>` : nothing}</div>`)}
-    ${IM.info ? html`<div style="margin-top:8px;white-space:pre-line">${IM.plan ? html`<b>미리보기</b> (아직 저장되지 않았습니다. 내용이 맞으면 <b>가져오기 실행</b>을 누르세요)<br>` : nothing}${IM.info}</div>` : nothing}
-    ${IM.blocked.length ? html`<div class="note" style="margin-top:8px"><b>그사이 다른 분이 고쳐 가져오지 않은 시험</b> — 지금 내용을 확인한 뒤 가져오려면 [미리보기]부터 다시 하세요</div>
+    ${IM.info ? html`<div style="margin-top:8px;white-space:pre-line">${IM.plan ? html`<b>미리 보기</b> (아직 저장되지 않았습니다. 내용이 맞으면 <b>가져오기 실행</b>을 누르세요)<br>` : nothing}${IM.info}</div>` : nothing}
+    ${IM.blocked.length ? html`<div class="note" style="margin-top:8px"><b>그사이 다른 분이 고쳐 가져오지 않은 시험</b> — 지금 내용을 확인한 뒤 가져오려면 [미리 보기]부터 다시 하세요</div>
       ${IM.blocked.map((x) => html`<div><span class="chip warn">안 가져옴</span> ${x}</div>`)}` : nothing}`,
     `구글시트에서 내려받은 엑셀(.xlsx)·CSV 파일 여러 개 → ${centerName()}(으)로 들어갑니다`);
 }

@@ -1,5 +1,5 @@
 // 기출 분석 › 엑셀로 올리기(docs/내신화면_서버.md anaUpload):
-//   파일 읽기(.xlsx·CSV·TSV) → 미리보기 창(extractExam, 뼈대 9절 — 짧은 일이라 창) → [적용] 시 anaUpload 로 바로 저장(되돌리기는 [바뀐 내역]).
+//   파일 읽기(.xlsx·CSV·TSV) → 미리 보기 창(extractExam, 뼈대 9절 — 짧은 일이라 창) → [적용] 시 anaUpload 로 바로 저장(되돌리기는 [바뀐 내역]).
 //   올리기가 도는 동안 E.busy 로 삭제·되돌리기·올리기·검사 단추를 잠근다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
@@ -12,9 +12,9 @@ import type { App } from "../../shell/app";
 import { A, keyStr, loadList, loadMarks, schoolOf } from "./state";
 import { applySheetRes, E, ensurePaper, openEditor, type PaperRow, type SheetQ } from "./editor";
 
-// key = 미리보기를 만든 시험(keyStr). 시험을 바꾸면 앞 시험의 미리보기는 버린다 — 앞 시험 문항이 새 시험에 저장되지 않게(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
+// key = 미리 보기를 만든 시험(keyStr). 시험을 바꾸면 앞 시험의 미리 보기는 버린다 — 앞 시험 문항이 새 시험에 저장되지 않게(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
 export const UP = { open: false, name: "", info: "", err: "", plan: null as Extracted | null, key: "" };
-/** 열린 미리보기 창(하나) */
+/** 열린 미리 보기 창(하나) */
 let dlg: DialogHandle | null = null;
 const shut = () => { Object.assign(UP, { open: false, plan: null, info: "", err: "", key: "" }); const d = dlg; dlg = null; d?.close(); };
 const redraw = (app: App) => { dlg?.redraw(); app.redraw(); };
@@ -76,7 +76,7 @@ async function apply(app: App, force = false, p = UP.plan, key = UP.key): Promis
         <div class="df">
           <button class="btn" @click=${close}>취소</button>
           <button class="btn" @click=${() => { close(); void apply(app, true, p, key); }}>그래도 올리기</button>
-          <button class="btn pri" @click=${() => { close(); shut(); void openEditor(app, true); }}>최신 불러오기</button>
+          <button class="btn pri" @click=${() => { close(); shut(); void openEditor(app, true); }}>다시 불러오기</button>
         </div>`, { leave: null });
       return;
     }
@@ -89,10 +89,10 @@ export function uploadButton(app: App, label: string, disabled: boolean, title?:
   return filePick({ label, title, name: "엑셀 파일 고르기", accept: ".xlsx,.xls,.csv,.tsv", disabled, onFiles: (fs) => pick(app, fs) });
 }
 
-/** 지금 고른 시험이 미리보기를 만든 시험과 다르면(창이 열린 채 주소로 시험이 바뀜) 창을 닫는다 — 앞 시험 문항이 새 시험에 저장되지 않게 */
+/** 지금 고른 시험이 미리 보기를 만든 시험과 다르면(창이 열린 채 주소로 시험이 바뀜) 창을 닫는다 — 앞 시험 문항이 새 시험에 저장되지 않게 */
 export function uploadGuard(): void { if (UP.open && UP.key && UP.key !== keyStr()) shut(); }
 
-/** 미리보기 창 본문: 안내·미리보기·[다른 파일 고르기] · 아래 줄 [닫기][적용] */
+/** 미리 보기 창 본문: 안내·미리 보기·[다른 파일 고르기] · 아래 줄 [닫기][적용] */
 function uploadBody(app: App): TemplateResult {
   const sc = schoolOf()?.name ?? "", p = UP.plan;
   return html`<div class="db an-up">
@@ -101,7 +101,7 @@ function uploadBody(app: App): TemplateResult {
       총평·작성자는 열로 있거나 표 아래 '총평'·'작성자' 행으로 있으면 함께 들어갑니다.<br>
       <span class="note">적용하면 바로 저장되며, 올리기 전 내용은 [바뀐 내역]에서 되돌릴 수 있습니다.</span></div>
     <div style="margin-top:8px;white-space:pre-line">${UP.info}${UP.err ? html`<span class="err">${UP.err}</span>` : nothing}
-      ${p ? html`<b>미리보기</b> · ${UP.name}<br>문항 <b>${p.qs.length}개</b>${p.qs.length ? "" : " (문항은 그대로 둡니다)"} · 총평 <b>${p.comment ? "있음" : "없음"}</b> · 작성자 <b>${p.author || "없음"}</b>
+      ${p ? html`<b>미리 보기</b> · ${UP.name}<br>문항 <b>${p.qs.length}개</b>${p.qs.length ? "" : " (문항은 그대로 둡니다)"} · 총평 <b>${p.comment ? "있음" : "없음"}</b> · 작성자 <b>${p.author || "없음"}</b>
         <br><span class="note">읽은 시트: ${p.used.join(", ")}</span>${p.errors.length ? html`<br><span style="color:var(--warn)">${p.errors.join("\n")}</span>` : nothing}` : nothing}</div>
     <div class="an-tools" style="margin:10px 0 0">${uploadButton(app, "다른 파일 고르기", E.busy)}</div>
   </div>

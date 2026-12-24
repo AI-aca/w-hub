@@ -24,7 +24,13 @@ export interface Exam {
   areas: Record<Subj, string[]>; in_mock_total: boolean; ver: number;
   revs: Record<Subj, number>; updated_at: string; updated_by: string; updated_by_name?: string;
 }
-export interface Sheet { exam: Exam; items: Record<Subj, Item[]>; cutoffs: Cutoff[]; takers: Taker[] }
+/** own = 실전특강 과목 선생님이 맡은 과목(서버 lib/mock_own.ts) — 그 과목 칸만 고친다. 없으면 제한 없음. 칸마다 고칠 수 있는지는 ownItem */
+export interface Sheet { exam: Exam; items: Record<Subj, Item[]>; cutoffs: Cutoff[]; takers: Taker[]; own?: { name: string; key: Subj }[] }
+const ALIAS: Record<string, string> = { 생물: "생명과학", 지학: "지구과학" };
+const areaKey = (x: string): string => { const n = x.replace(/\s+/g, ""); return ALIAS[n] ?? n; };
+/** 이 문항 칸을 이 계정이 고칠 수 있는 과목인가(서버 ownArea 와 같은 규칙 — 막는 것은 서버, 화면은 미리 잠그기만) */
+export const ownItem = (s: Sheet, sb: Subj, it: Item): boolean =>
+  !s.own || s.own.some((o) => o.key === sb && (areaKey(o.name) === SUBJ_KO[sb] || (areaKey(it.area) !== "" && areaKey(o.name) === areaKey(it.area))));
 /** mockChanged 응답: 처음·전체(full) = 시험 한 장, 아니면 바뀐 줄만 */
 interface Changed extends Partial<Sheet> { full: boolean; at: string; ver?: number; revs?: Record<Subj, number>; removed?: number[]; exam?: Exam }
 
@@ -88,7 +94,7 @@ export function listSync(): void {
   Object.assign(row, { ver, title, school_year, round, in_mock_total, takers: s.takers.length });
 }
 
-const sheetOf = (r: Changed): Sheet => ({ exam: r.exam!, items: r.items!, cutoffs: r.cutoffs!, takers: r.takers! });
+const sheetOf = (r: Changed): Sheet => ({ exam: r.exam!, items: r.items!, cutoffs: r.cutoffs!, takers: r.takers!, own: r.own });
 /** keep: 화면을 비우지 않고 다시 받는다(저장 실패 뒤·문항 줄 바뀜 등). 시험 한 장 전체(mockChanged 처음 받기 = mockGet 과 같은 시험 + 기준 시각).
  *  늦게 온 응답이 더 새 값을 덮지 않게(원본 reloadExam L652~L677 과 같은 목적): 받는 사이에 내 저장이 있었거나 저장 중이면 그 응답은 버리고,
  *  저장이 끝난 뒤 한 번 더 받는다. 더 나중에 시작한 받기가 있으면 앞 응답도 버린다. */
@@ -122,7 +128,7 @@ export async function syncSheet(app: App, id: number): Promise<void> {
   else {
     const gone = new Set(r.removed ?? []), got = new Map((r.takers ?? []).map((x) => [x.id, x]));
     const takers = s.takers.filter((x) => !gone.has(x.id) && !got.has(x.id)).concat([...got.values()]).sort((a, b) => a.id - b.id);
-    M.sheet = r.exam ? { exam: r.exam, items: r.items ?? s.items, cutoffs: r.cutoffs ?? s.cutoffs, takers } : { ...s, exam: { ...s.exam, revs: r.revs ?? s.exam.revs }, takers };
+    M.sheet = r.exam ? { exam: r.exam, items: r.items ?? s.items, cutoffs: r.cutoffs ?? s.cutoffs, takers, own: r.own } : { ...s, exam: { ...s.exam, revs: r.revs ?? s.exam.revs }, takers, own: r.own };
   }
   M.at = r.at;
   app.redraw();

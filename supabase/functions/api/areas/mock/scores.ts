@@ -15,6 +15,7 @@ import { trackList, tracksOf } from "../../lib/student_tracks.ts";
 import { setLog } from "../../lib/mock_setup.ts";
 import { seenScores } from "../../lib/seen.ts";
 import { logOpts, logPage, OLD_FIELDS, UNDO_FIELDS, undoWhy } from "../../lib/mock_log.ts";
+import { mockOwn, notMine, ownArea, ownPart } from "../../lib/mock_own.ts";
 import syncActions from "./sync.ts";
 
 const AREA = "scores_mock";
@@ -39,10 +40,10 @@ function canEdit(a: AreaAccess, t: Att): void {
 /** 한 번에 붙여넣을 수 있는 칸 수. 넘으면 말없이 자르지 않고 아무것도 넣지 않고 알린다(화면도 미리 막는다) */
 const MAX_PASTE = 5000;
 async function itemOf(tx: Tx, e: Exam, id: unknown) {
-  const [i] = await tx`select i.id::int as id, i.no, i.max::float as max, s.key from assess.items i join assess.sections s on s.id = i.section_id
+  const [i] = await tx`select i.id::int as id, i.no, i.area, i.max::float as max, s.key from assess.items i join assess.sections s on s.id = i.section_id
                        where i.id = ${numIn(id, "문항 번호")} and i.assessment_id = ${e.id}`;
   if (!i) fail("이 시험의 문항이 아닙니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
-  return i as unknown as { id: number; no: string; max: number; key: Subj };
+  return i as unknown as { id: number; no: string; area: string; max: number; key: Subj };
 }
 async function cur(tx: Tx, attId: number, itemId: number): Promise<number | null> {
   const [r] = await tx`select score::float as v from assess.item_scores where attempt_id = ${attId} and item_id = ${itemId}`;
@@ -72,6 +73,8 @@ export default [
       const e = await examOf(tx, ws, body.id, true);
       const t = await attemptOf(tx, e, body.attempt_id, access!);
       const it = await itemOf(tx, e, body.item_id);
+      const own = await mockOwn(tx, ws, e.id, me, access!); // 실전특강 과목 선생님은 자기 과목 칸만(lib/mock_own.ts)
+      if (own && !ownArea(own, it.key, it.area)) notMine(own, `${it.no}번(${it.area || "영역 없음"})은`);
       const c = checkScore(body.value, it.max);
       if (!c.ok) fail(`${t.label} ${it.no}번: ${c.err}이라 저장하지 않았습니다.`, 400, "bad_score");
       const before = await cur(tx, t.id, it.id); // 응시 줄을 잠근 뒤 읽음(위 attemptOf) — 같은 칸 동시 저장은 하나만 통과
@@ -113,12 +116,13 @@ export default [
       const atts = new Map(attRows.map((r) => [r.id as number, r as unknown as Att]));
       if (atts.size !== new Set(cells.map((x) => String(x.attempt_id))).size) fail("이 시험의 응시 줄이 아닌 것이 있습니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
       for (const t of atts.values()) canEdit(access!, t);
-      type It = { id: number; no: string; max: number; key: Subj };
-      const items = new Map((await tx`select i.id::int as id, i.no, i.max::float as max, s.key from assess.items i join assess.sections s on s.id = i.section_id
+      type It = { id: number; no: string; area: string; max: number; key: Subj };
+      const items = new Map((await tx`select i.id::int as id, i.no, i.area, i.max::float as max, s.key from assess.items i join assess.sections s on s.id = i.section_id
                                       where i.assessment_id = ${e.id}`).map((r) => [r.id as number, r as unknown as It]));
       const now = new Map((await tx`select attempt_id::int as a, item_id::int as i, score::float as v from assess.item_scores
                                     where attempt_id = any(${aids}) and score is not null`).map((r) => [`${r.a}:${r.i}`, r.v as number]));
-      const bad: string[] = [], clash: string[] = [], todo: { a: number; i: number; key: Subj; before: number | null; v: number | null }[] = [];
+      const own = await mockOwn(tx, ws, e.id, me, access!); // 과목 선생님이면 남의 과목 칸을 바꾸는 붙여넣기는 통째로 거절(값이 같은 칸은 상관없음)
+      const bad: string[] = [], clash: string[] = [], lock: string[] = [], todo: { a: number; i: number; key: Subj; before: number | null; v: number | null }[] = [];
       const seen = new Set<string>();
       for (const x of cells) {
         const t = atts.get(Number(x.attempt_id))!, it = items.get(Number(x.item_id));
@@ -130,11 +134,13 @@ export default [
         if (!c.ok) { bad.push(`${t.label} ${it.no}번(${str(x.value, 10)}: ${c.err})`); continue; }
         const before = now.get(k) ?? null, v = (c as { v: number | null }).v;
         if (same(before, v)) continue;
+        if (own && !ownArea(own, it.key, it.area)) { lock.push(`${it.no}번(${it.area || "영역 없음"})`); continue; }
         const from = x.from == null || x.from === "" ? null : Number(x.from);
         if (!same(before, from)) { clash.push(`${t.label} ${it.no}번(지금 ${before ?? "빈칸"})`); continue; }
         todo.push({ a: t.id, i: it.id, key: it.key, before, v });
       }
       const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? " …" : ""}`;
+      if (own && lock.length) notMine(own, `남의 과목 칸 ${lock.length}개가 섞여 아무것도 넣지 않았습니다: ${list([...new Set(lock)])}.`);
       if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${list(bad)}`, 400, "bad_score");
       if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${list(clash)}. 새 값을 확인한 뒤 다시 붙여넣어 주세요.`, 409, "cell_conflict");
       const ups = todo.filter((x) => x.v != null), dels = todo.filter((x) => x.v == null);
@@ -154,7 +160,7 @@ export default [
       }
       for (const s of new Set(todo.map((x) => x.key))) await bump(tx, e.id, s, me.email);
       await log(tx, me.email, "모의 성적 붙여넣기", { id: e.id, cells: cells.length, changed: todo.length }, ws, AREA);
-      return { ...(await sheetOut(tx, await examOf(tx, ws, e.id), true)), changed: todo.length }; // 바꾼 뒤 시험(고친 사람·시각)을 다시 읽어 보냄(검수 J6n9 낮음 9)
+      return { ...(await sheetOut(tx, await examOf(tx, ws, e.id), true)), ...(own ? { own } : {}), changed: todo.length }; // 바꾼 뒤 시험(고친 사람·시각)을 다시 읽어 보냄(검수 J6n9 낮음 9)
     },
   }),
 
@@ -205,7 +211,7 @@ export default [
       }
       const added = ins.length;
       if (added) { await bump(tx, e.id, "math", me.email); await log(tx, me.email, "모의 응시자 넣기", { id: e.id, added }, ws, AREA); }
-      return await sheetOut(tx, await examOf(tx, ws, e.id), true); // 바꾼 뒤 시험을 다시 읽어 보냄(고친 사람 이름)
+      return { ...(await sheetOut(tx, await examOf(tx, ws, e.id), true)), ...(await ownPart(tx, ws, e.id, me, access!)) }; // 바꾼 뒤 시험을 다시 읽어 보냄(고친 사람 이름)
     },
   }),
 
@@ -226,12 +232,14 @@ export default [
     },
   }),
 
-  /** 응시자 빼기(그 줄의 점수도 함께 지워짐). 점수는 칸 기록에 남는다. 보존용 기록은 관리만. */
+  /** 응시자 빼기(그 줄의 점수도 함께 지워짐). 점수는 칸 기록에 남는다. 보존용 기록은 관리만. 실전특강 과목 선생님은 못 뺀다(다른 과목 점수까지 지워짐) */
   defineAction({
     name: "mockTakerDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
       const e = await examOf(tx, ws, body.id, true);
       const t = await attemptOf(tx, e, body.attempt_id, access!);
+      const own = await mockOwn(tx, ws, e.id, me, access!);
+      if (own) notMine(own, "응시자를 삭제하면 다른 과목 점수까지 지워집니다.");
       const sc = await tx`select item_id::int as item_id, score::float as score from assess.item_scores where attempt_id = ${t.id} and score is not null`;
       seenScores(sc as unknown as { item_id: number; score: number }[], body.seen, "그사이 다른 분이 이 학생의 점수를 고쳐 삭제하지 않았습니다. 바뀐 점수를 확인한 뒤 다시 삭제해 주세요."); // 화면이 본 점수 [{ item_id, score }] — 보낸 때만
       // 바뀐 내역(서버 바탕 4 — S2): 응시 줄 한 줄(지우면 응시 줄 번호가 비워지므로 번호·학생·센터·학년을 기록 안에) + 지금처럼 점수 칸마다 한 줄

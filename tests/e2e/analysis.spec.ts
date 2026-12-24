@@ -385,7 +385,7 @@ test("존칭·오타 검사 단추: 모의 AI 응답으로 정정 적용(anaCell
   await page.locator(".head").getByRole("button", { name: "존칭·오타 검사" }).click();
   const dlg = page.getByRole("dialog", { name: "존칭·오타 검사" });
   await expect(dlg).toContainText("고칠 곳이 1곳");
-  await dlg.getByRole("button", { name: "모두 정정" }).click();
+  await dlg.getByRole("button", { name: "모두 고치기" }).click();
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue("기본 개념 중심의 시험입니다.");
   await page.unroute("**/api");
 });
