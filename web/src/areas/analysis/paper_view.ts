@@ -59,7 +59,8 @@ export function reportExport(v: ReportView, qs: Question[], h: PaperHead): Templ
 
 /** 화면용 리포트(원본 renderReport 의 화면 카드 L1699): 왼쪽 요약·도넛·총평 / 오른쪽 문항 표 */
 // 일부러 다름(총괄 msg_14fc9f317c60, 대조표 53 문서): 화면 표의 짧은 열만 최소 폭을 넓힘 — 번호 52 → 72px, 난이도·형태·유형 최소 104px(영어 출처 96px). 세부 내용 열이 남는 폭을 다 가져가 짧은 칸이 왼쪽에 몰려 보이던 것. 저장 그림(reportExport)은 원본 그대로
-export function reportScreen(v: ReportView, qs: Question[], h: PaperHead): TemplateResult {
+// blank = 문항이 없을 때 원본의 한 줄 상자 대신 그릴 것(화면은 report.ts 가 넘김 — 갈 곳이 있는 상자). 안 넘기면 원본 그대로(대조 시험)
+export function reportScreen(v: ReportView, qs: Question[], h: PaperHead, blank?: TemplateResult): TemplateResult {
   const dk = v.dkey, d = v.dOrder, comment = h.comment.trim();
   const c = (q: Question) => html`<td class="c">${q.content ? q.content : html`<span class="empty-c">-</span>`}</td>`;
   const srows = !v.eng
@@ -84,7 +85,7 @@ export function reportScreen(v: ReportView, qs: Question[], h: PaperHead): Templ
       <section class="rs-right">
         <div class="rs-card"><h3>문항별 분석 <small>${v.n}문항</small></h3><div class="rs-qwrap tbox"><table class="rs-q">${srows}</table></div></div>
       </section>
-    </div>` : html`<div class="rs-card">이 시험은 아직 입력된 문항이 없습니다.</div>`}
+    </div>` : blank ?? html`<div class="rs-card">이 시험은 아직 입력된 문항이 없습니다.</div>`}
   </div>`;
 }
 

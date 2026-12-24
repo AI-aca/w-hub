@@ -329,23 +329,23 @@ export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { t
 }
 
 /** 조건 줄 부품 하나(머리 3줄째): 칸들이 한 줄로 놓이고 좁으면 줄이 바뀐다. 휴대폰(600px 아래)에서는 고른 값 요약 한 줄 → 누르면 펼친다.
- *  summary = 지금 고른 값을 짧게(예: '2026학년도 · 소라 · 수학 · 1학기 중간') */
+ *  summary = 지금 고른 값을 짧게(예: '2026학년도 · 소라 · 수학 · 1학기 중간').
+ *  leadLast = 넓은 화면에서 lead 를 맨 뒤에(내신: 학년도 → 과목 → 학교급 → 학교 → 학년 → 학기, 원장님 결정 12-24). 좁은 화면은 그대로 접지 않고 위에 */
 let condOpen = false, condMenu = "";
 /*  lead = 그 화면의 첫째 조건(시험·회차·날짜 가운데 하나): 좁은 화면에서도 접지 않고 고르기 칸 그대로 보인다(나머지만 [바꾸기] 안에, 덧붙임 9-10).
  *  넓은 화면에서는 다른 칸과 한 줄(맨 앞). summary(접은 요약)는 전과 같이 lead 값까지 모두 적는다 */
 /*  first = 범위 칸(센터 · 학년도 같은 기간, 항목 117): 넓은 화면에서 늘 맨 앞(lead 보다도 앞) — 고르는 칸 차례는 사이트 전체가 센터 → 기간 → 대상 → 검색.
- *  좁은 화면에서는 [바꾸기]로 펼칠 때만 보인다(접힌 요약 글에는 들어 있음) */
-/*  center = 센터 표시(centerPick): 거름 줄이 아니라 화면 제목 바로 옆(head 가 받아 그림 — 같은 그리기 차례에서 condBar 가 먼저 불림) */
+ *  좁은 화면에서는 [바꾸기]로 펼칠 때만 보인다(접힌 요약 글에는 들어 있음). center = 센터 표시(centerPick): 거름 줄이 아니라 화면 제목 바로 옆(head 가 받아 그림 — 같은 그리기 차례에서 condBar 가 먼저 불림) */
 let headCenter: TemplateResult | undefined;
-export function condBar(app: App, o: { summary: string; body?: TemplateResult; lead?: TemplateResult; first?: TemplateResult; center?: TemplateResult }): TemplateResult {
+export function condBar(app: App, o: { summary: string; body?: TemplateResult; lead?: TemplateResult; first?: TemplateResult; center?: TemplateResult; leadLast?: boolean }): TemplateResult {
   headCenter = o.center;
   if (condMenu !== app.route.menu) { condMenu = app.route.menu; condOpen = false; }
   // 좁은 화면은 범위 칸을 접힌 칸 맨 앞에 둔다(그리는 차례 = 보이는 차례 = Tab 차례)
-  const ph = !!phoneMq?.matches, first = o.first ? html`<div class="cond-first">${o.first}</div>` : nothing;
-  return html`<div class="cond ${condOpen ? "open" : ""} ${o.lead ? "has-lead" : ""}" role="group" aria-label="조건">${ph ? nothing : first}${o.lead ? html`<div class="cond-lead">${o.lead}</div>` : nothing}
+  const ph = !!phoneMq?.matches, first = o.first ? html`<div class="cond-first">${o.first}</div>` : nothing, last = !!o.leadLast && !ph, lead = o.lead ? html`<div class="cond-lead">${o.lead}</div>` : nothing;
+  return html`<div class="cond ${condOpen ? "open" : ""} ${o.lead ? "has-lead" : ""} ${last ? "lead-last" : ""}" role="group" aria-label="조건">${ph ? nothing : first}${last ? nothing : lead}
     ${o.body || o.first ? html`<button class="cond-sum" aria-expanded=${condOpen ? "true" : "false"} @click=${() => { condOpen = !condOpen; app.redraw(); }}>
       <span class="cond-v">${o.summary || "조건"}</span><b>${condOpen ? "접기" : "바꾸기"}</b></button>
-    <div class="cond-f">${ph ? first : nothing}${o.body ?? nothing}</div>` : nothing}</div>`;
+    <div class="cond-f">${ph ? first : nothing}${o.body ?? nothing}</div>` : nothing}${last ? lead : nothing}</div>`;
 }
 /** 센터 표시(항목 117 틀 확정): 화면 제목 바로 옆 하나. 볼 수 있는 센터가 하나면 이름만(누르지 않음),
  *  여럿이면 다른 고르기와 같은 꼴의 고르기(select.sel — 남색으로 채우지 않음, 총괄 12-19 '같은 것은 같은 모양'). 센터가 있는 모든 화면이 condBar 의 center 로 넘긴다 */

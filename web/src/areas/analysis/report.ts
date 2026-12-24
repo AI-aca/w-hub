@@ -9,10 +9,12 @@ import { errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type Band, f1, pc, type Stat } from "../../shared/core/naesin_calc";
 import { href, withQ } from "../../shared/core/route";
+import { kpiGrid } from "../../shared/ui/kpi";
 import { can, type App, wsName } from "../../shell/app";
-import { paperMark, scoreMark } from "../../shared/core/naesin_pick";
+import { scoreMark } from "../../shared/core/naesin_pick";
 import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
+import { blankBox, paperHref } from "./blank";
 import { A, centerName, codesOf, keyArgs, keyStr, schoolOf } from "./state";
 import { type PaperHead, reportExport, reportScreen } from "./paper_view";
 import { savePaperPdf, savePaperPng } from "./paper_export";
@@ -69,30 +71,37 @@ function openPaper(app: App): void {
   openPaperOne({ title: "문항 리포트", label: info, pages });
 }
 
+/** 문항이 없으면 만들 것이 없어 저장 · 인쇄 · 보내기를 모두 끈다. 까닭은 본문 빈 상자에 글로도(WHY_ID — 꺼진 단추가 가리킴) */
+const WHY_ID = "ana-blank-why", NO_Q = "문항이 없어 만들 것이 없습니다";
 /** 머리 단추(짜임 글 Zj4Wq8Rt2Kp6Ym3 5 — 본문 도구 줄을 없애고 머리로): 리포트를 다 받은 뒤에만 */
 const ready = (): boolean => R.key === keyStr() && !R.loading && !R.err;
-export const reportPrimary = (app: App): TemplateResult | undefined => (ready() ? html`<button class="btn pri" ?disabled=${R.busy} @click=${() => void save(app, "pdf")}>PDF로 저장</button>` : undefined);
+export const reportPrimary = (app: App): TemplateResult | undefined => (ready() ? html`<button class="btn pri" ?disabled=${R.busy || !R.qs.length} title=${R.qs.length ? nothing : NO_Q} aria-describedby=${R.qs.length ? nothing : WHY_ID} @click=${() => void save(app, "pdf")}>PDF로 저장</button>` : undefined);
 export const reportActions = (app: App): TemplateResult | typeof nothing => (ready() ? html`${canPush(app) ? html`<button class="btn" ?disabled=${R.busy || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
-        title=${!R.qs.length ? "저장된 문항이 없습니다" : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다"} @click=${push}>홈페이지로 보내기</button>` : nothing}
-      <button class="btn" ?disabled=${R.busy || !R.qs.length} @click=${() => openPaper(app)}>보기·인쇄</button>
-      <button class="btn" ?disabled=${R.busy} @click=${() => void save(app, "png")}>이미지로 저장</button>` : nothing);
+        aria-describedby=${R.qs.length ? nothing : WHY_ID} title=${!R.qs.length ? NO_Q : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다"} @click=${push}>홈페이지로 보내기</button>` : nothing}
+      <button class="btn" ?disabled=${R.busy || !R.qs.length} title=${R.qs.length ? nothing : NO_Q} aria-describedby=${R.qs.length ? nothing : WHY_ID} @click=${() => openPaper(app)}>보기·인쇄</button>
+      <button class="btn" ?disabled=${R.busy || !R.qs.length} title=${R.qs.length ? nothing : NO_Q} aria-describedby=${R.qs.length ? nothing : WHY_ID} @click=${() => void save(app, "png")}>이미지로 저장</button>` : nothing);
 
 export function reportMain(app: App): TemplateResult {
   const key = keyStr();
   if (R.key !== key) void load(app, key);
   if (R.err) return failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); });
   if (R.loading || R.key !== key) return html`<div class="loading">불러오는 중…</div>`;
-  return html`${reportScreen(view(), R.qs, head())}${otherPapers()}${scoresCard(app)}`;
+  return html`${reportScreen(view(), R.qs, head(), noQuestions(app))}${scoresCard(app)}`;
 }
 
-/** 문항이 없는 시험 아래: 같은 학교·학년의 다른 시험에 저장된 문항 수(셋째 찾기 시험 A14 — 처음 열린 시험이 비어 시험을 바꿔야 하는 줄 몰랐음.
- *  내신 성적의 빈 명단(scores/naesin/honor.ts otherExams, A07)과 같은 말). 시험은 위 시험 탭에서 고른다 */
-function otherPapers(): TemplateResult | typeof nothing {
-  if (R.qs.length) return nothing;
-  const o = ([[1, "중간"], [1, "기말"], [2, "중간"], [2, "기말"]] as [number, string][])
-    .filter(([sem, p]) => !(sem === A.sem && p === A.period))
-    .map(([sem, p]) => [`${sem}학기 ${p}`, paperMark(A.marks, { sem, period: p, school: A.school, grade: A.grade, exact: true })?.n ?? 0] as const).filter(([, n]) => n > 0);
-  return o.length ? html`<p class="note" data-testid="ana-other-papers">위 시험 탭에서 다른 시험을 골라 보세요(문항이 있는 시험: ${o.map(([l, n]) => `${l} ${n}문항`).join(" · ")}).</p>` : nothing;
+/** 문항이 없는 시험: 빈 상자 대신 까닭 + [문항 입력으로 가기] + 이 학교에서 리포트가 있는 시험(같은 학년도 · 과목, 모든 학년 — 누르면 그 리포트).
+ *  목록은 조건 줄이 이미 받은 기록(naesinPick marks.papers 의 문항 수) — 새로 부르지 않는다. 처음 열린 시험이 비어 시험을 바꿔야 하는 줄 몰랐던 것(셋째 찾기 시험 A14)도 이 목록으로 */
+function noQuestions(app: App): TemplateResult | undefined {
+  if (R.qs.length) return undefined;
+  const all = A.marks?.papers;
+  const has = (all ?? []).filter((p) => p.school_id === A.school && p.n > 0)
+    .sort((a, b) => a.grade - b.grade || a.semester - b.semester || (a.period === b.period ? 0 : a.period === "중간" ? -1 : 1));
+  const scope = `${A.year}학년도 ${A.subject}`;
+  return blankBox(app, "이 시험은 아직 입력된 문항이 없습니다.", html`
+    <p class="note full" id=${WHY_ID}>문항이 없어 만들 것이 없으므로 위의 저장 · 인쇄 · 보내기 단추는 꺼져 있습니다.</p>
+    ${!all ? nothing : has.length ? html`<div class="full an-reps" role="group" aria-label="이 학교에서 리포트가 있는 시험"><b>이 학교에서 리포트가 있는 시험</b><span class="note">${scope}</span>
+      <div>${has.map((p) => html`<a class="btn sm" href=${paperHref(app, "qreport", { g: p.grade, e: `${p.semester}-${p.period}` })}>${p.grade}학년 ${p.semester}학기 ${p.period} · ${p.n}문항</a>`)}</div></div>`
+      : html`<p class="note full">이 학교에는 ${scope} 리포트가 아직 없습니다.</p>`}`);
 }
 
 /** 우리 학생 점수(X-11): 같은 학교·학년·시험의 내신 성적 요약. 이름은 없고, 성적이 없으면 그리지 않는다 */
@@ -100,8 +109,9 @@ function scoresCard(app: App): TemplateResult | typeof nothing {
   const c = R.sc;
   if (!c?.linked) return nothing;
   const s = c.stat;
-  return html`<div class="card an-scores" aria-label="우리 학생 점수"><h3>우리 학생 점수 <small class="note">내신 › 성적 · 같은 학교·학년·시험 · 상태 정상만</small></h3>
-    <div class="kpis"><div class="kpi"><div class="k">응시(입력 ${s.all}명)</div><div class="v num">${s.n}</div></div><div class="kpi"><div class="k">평균</div><div class="v num">${f1(s.avg)}</div></div><div class="kpi"><div class="k">90점 이상 (${pc(s.p90, s.n)})</div><div class="v num">${s.p90}</div></div><div class="kpi"><div class="k">최고 / 최저</div><div class="v num">${f1(s.max)} / ${f1(s.min)}</div></div></div>
-    <div class="note">${c.bands.map(([b, n]) => `${b} ${n}명`).join(" · ")}</div>
-    ${(scoreMark(A.marks, { sem: A.sem, period: A.period, school: A.school, grade: A.grade }) ?? 0) > 0 ? html`<a class="btn sm" href=${withQ(href(app.ws, "naesin", "stats"), { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}` })}>이 시험의 성적 통계 보기</a>` : nothing}</div>`;
+  const toStats = (scoreMark(A.marks, { sem: A.sem, period: A.period, school: A.school, grade: A.grade }) ?? 0) > 0;
+  return html`<div class="card an-scores" aria-label="우리 학생 점수"><div class="ch"><h3>우리 학생 점수</h3><span class="note">내신 › 성적 · 같은 학교·학년·시험 · 상태 정상만</span></div><div class="cb">
+    ${kpiGrid([{ k: `응시(입력 ${s.all}명)`, v: String(s.n) }, { k: "평균", v: f1(s.avg) }, { k: `90점 이상 (${pc(s.p90, s.n)})`, v: String(s.p90) }, { k: "최고 / 최저", v: `${f1(s.max)} / ${f1(s.min)}` }])}
+    <div class="an-scores-f"><span class="note">${c.bands.map(([b, n]) => `${b} ${n}명`).join(" · ")}</span>
+    ${toStats ? html`<a class="btn sm" href=${withQ(href(app.ws, "naesin", "stats"), { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}` })}>이 시험의 성적 통계 보기</a>` : nothing}</div></div></div>`;
 }
