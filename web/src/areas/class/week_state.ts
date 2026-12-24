@@ -5,7 +5,8 @@ import { href } from "../../shared/core/route";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { html } from "lit-html";
-import { errMsg, openChoice, toast } from "../../shared/ui/ui";
+import { errMsg, toast } from "../../shared/ui/ui";
+import { askConflict } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { saving, track } from "./busy";
 import { isCode, NOT_MINE } from "./log";
@@ -188,21 +189,14 @@ function valOf(sh: Sheet, q: Q): unknown {
 const showVal = (q: Q, v: unknown): string =>
   q.f === "book" ? (v === true || v === "true" ? "미지참" : "지참") : v == null || v === "" || (["nt", "beh", "act"].includes(q.f) && String(v) === "0") ? "빈칸" : ["nt", "beh", "act"].includes(q.f) ? `${v}회` : String(v);
 /** 충돌 창: 내가 처음 본 뒤 다른 분이 이 칸을 바꿨다 → 덮지 않고 두 값을 보여 고르게 한다(옛 성적 입력 weekly.ts 와 같음 — PR #80 검수 R-1). 닫으면 '그대로 두기' */
-let chain: Promise<unknown> = Promise.resolve();
 async function conflict(q: Q, here: boolean): Promise<void> {
   const sh = here ? W.sheet : q.wk ? await api<Sheet>("weekSheet", { term_id: S.termId, class_id: q.cid, subject_id: q.sub, week_id: q.wk, session_id: q.sid }).catch(() => null) : null;
   if (!sh) { toast(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`, "bad"); return; }
   const theirs = valOf(sh, q);
   const mine = showVal(q, q.raw), t = showVal(q, theirs);
-  const pick = await (chain = chain.catch(() => {}).then(() => new Promise<string>((ok) => {
-    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="weekly-conflict">
-      <p style="margin:0 0 var(--sp-2)"><b>${q.label}</b> 칸을 내가 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
-      <p style="margin:0">다른 분이 넣은 값: <b>${t}</b><br>내가 넣은 값: <b>${mine}</b></p></div>
-      <div class="df"><button class="btn" @click=${() => { ok("theirs"); close(); }}>다른 분 값(${t}) 그대로 두기</button>
-        <button class="btn pri" @click=${() => { ok("mine"); close(); }}>내 값(${mine})으로 바꾸기</button></div>`, { leave: null });
-    document.querySelector("[data-testid=weekly-conflict]")?.closest("dialog")?.addEventListener("close", () => ok("theirs"));
-  }))) as string;
-  if (pick === "mine") {
+  const pick = await askConflict(html`<p style="margin:0 0 var(--sp-2)"><b>${q.label}</b> 칸을 내가 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
+    <p style="margin:0">다른 분이 넣은 값: <b>${t}</b><br>내가 넣은 값: <b>${mine}</b></p>`, { mine: `내 값(${mine})으로 바꾸기`, keep: `다른 분 값(${t}) 그대로 두기`, testid: "weekly-conflict" });
+  if (pick) {
     const m = sh.review.find((x) => x.no === q.no)?.rows.find((x) => x.student_id === q.st);
     const before = q.t === "rec" ? theirs : { score: m?.score ?? null, state: m?.state ?? "응시" };
     await send(q.app, { t: q.t, sid: q.sid, cid: q.cid, sub: q.sub, st: q.st, f: q.f, no: q.no, wk: q.wk, raw: q.raw, label: q.label, before });

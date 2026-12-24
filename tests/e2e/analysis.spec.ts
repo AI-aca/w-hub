@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Download, type Locator, type Page } from "@playwright/test";
+import { conflictLook } from "./conflict_kit";
 import { expectBad, expectSaved, loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { closeChecks, type DlgCase, saveChecks } from "./dlg_checks";
@@ -151,6 +152,7 @@ test("문항 입력 충돌 창을 ✕ 로 닫으면 '그대로 두기'와 같고
   await box.fill("내 첫째");
   await box.blur();
   await expect(dlg).toContainText("다른 분 첫째");
+  await conflictLook(page, dlg);
   await dlg.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(dlg).toHaveCount(0);
   await expect(box).toHaveValue("다른 분 첫째");

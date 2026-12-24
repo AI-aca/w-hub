@@ -253,7 +253,7 @@ test("그사이 다른 분이 설정을 바꿈: 덮지 않고 두 값을 보여 
   await fee.press("Tab");
   const q = dlg(page, "다른 분이 먼저 바꿨습니다");
   await expect(q).toContainText("다른 분 값: 30,000원 / 내 값: 22,000원");
-  await q.getByRole("button", { name: "취소" }).click();
+  await q.getByRole("button", { name: "그대로 두기" }).click();
   await expect(fee).toHaveValue("30,000");
   expect((await settings(request)).settings.diag_fee).toBe(30000);
   // 취소한 뒤로는 새 값을 들고 있으므로, 다른 분이 한 번 더 바꾼 경우로 '내 값으로 바꾸기'

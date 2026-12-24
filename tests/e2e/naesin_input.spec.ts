@@ -4,6 +4,7 @@
 // scores_naesin 영역은 운영에서 꺼져 있고(ready=false) 이 시험에서만 켠다.
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { conflictLook } from "./conflict_kit";
 import { expectBad, loginAs, prepare, resetDb } from "./fixtures";
 import { tableBoxLayer } from "./more_layer";
 import { API, SIGN, WEB } from "./urls";
@@ -174,10 +175,12 @@ test("충돌 창을 ✕ · Esc 로 닫으면 '그대로 두기'와 같고 다음
     await box.fill(String(mine));
     await box.blur();
     await expect(dlg, `${how}: 창이 뜸`).toContainText(`"${other}"`);
+    await conflictLook(page, dlg);
     if (how === "x") await dlg.getByRole("button", { name: "닫기", exact: true }).click();
     else if (how === "esc") await page.keyboard.press("Escape");
     else await dlg.getByRole("button", { name: `내 값(${mine})으로 바꾸기` }).click();
     await expect(dlg).toHaveCount(0);
+    await expect(page.locator("#toasts .toast.bad:not(.out)"), "고른 뒤에도 알림이 남지 않음").toHaveCount(0);
     from = how === "button" ? mine : other;
     await expect(box).toHaveValue(String(from));
     await expect.poll(() => scoreOf(request, "입력가")).toBe(from);

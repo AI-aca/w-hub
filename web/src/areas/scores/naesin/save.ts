@@ -8,6 +8,7 @@ import { cellQueue, type Held, sayHeld } from "../../../shared/ui/cell_queue";
 import { drafts } from "../../../shared/ui/drafts";
 import { saveState } from "../../../shared/ui/save_state";
 import { ask, errMsg, openChoice, toast } from "../../../shared/ui/ui";
+import { askConflict } from "../../../shared/ui/conflict";
 import { type App, can } from "../../../shell/app";
 import { busy, dropRow, examId, keyOf, loadList, loadMarks, loadSheet, myRev, N, putRow, type Row, saving } from "./state";
 
@@ -48,8 +49,9 @@ const RQ = cellQueue<Q>({
   dropped: (q) => D.drop(q.key),
   skipped: (q) => D.saved(q.key, q.raw),
   failed: async (q, e) => {
-    if (e instanceof Conflict) { if (examId() === q.exam) void conflict(q, e.res); return; }
+    if (e instanceof Conflict) { if (examId() === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${e.message}`, "bad"); return; }
     if (e instanceof ApiError && (e.code === "dup_row" || e.code === "row_deleted") && examId() === q.exam) await loadSheet(q.app, true); },
+  quiet: (e) => e instanceof Conflict, // 충돌 창이 알린다
   busy,
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });
@@ -103,9 +105,9 @@ async function conflict(q: Q, r: CellRes): Promise<void> {
   if (r.deleted) { toast(`다른 분이 ${label(r.row)} 학생 줄을 삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.`, "bad"); dropRow(q.aid); q.app.redraw(); return; }
   putRow(r.row); q.app.redraw();
   const t = theirs(r.row, q.field), mine = q.field === "school_id" || q.field === "student_id" ? "내가 고른 값" : q.raw || "빈칸";
-  const a = await choose("다른 분이 먼저 바꿨습니다", `${r.row.by_name || r.row.updated_by || "다른 분"}이(가) ${label(r.row)} 학생의 ${FIELD_KO[q.field]}을(를) "${t || "빈칸"}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
-    [["mine", `내 값(${mine})으로 바꾸기`, true], ["theirs", `${t || "빈칸"} 그대로 두기`]]);
-  if (a === "mine") await saveCell(q.app, q.aid, q.field, q.raw);
+  const a = await askConflict(`${r.row.by_name || r.row.updated_by || "다른 분"}이(가) ${label(r.row)} 학생의 ${FIELD_KO[q.field]}을(를) "${t || "빈칸"}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
+    { mine: `내 값(${mine})으로 바꾸기`, keep: `${t || "빈칸"} 그대로 두기` });
+  if (a) await saveCell(q.app, q.aid, q.field, q.raw);
 }
 
 // ---- 새 줄(원본 rAddRows·resultAdd): 학교·학년·이름(명부 학생)이 다 있어야 서버에 만든다 ----
@@ -159,7 +161,7 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
 async function merge(app: App, nr: NewRow, ex: Row): Promise<void> {
   app.redraw();
   const a = await choose("이미 입력된 학생입니다", `${label(ex)} 학생은 ${ex.by_name || ex.updated_by || "다른 분"}이(가) 이미 입력했습니다${ex.score != null ? ` (점수 ${ex.score})` : ""}.\n같은 학생이면 [이 줄로 합치기], 아니면 [이름 다시 고르기]를 누르세요.`,
-    [["merge", "이 줄로 합치기", true], ["rename", "이름 다시 고르기"]]);
+    [["rename", "이름 다시 고르기"], ["merge", "이 줄로 합치기", true]]);
   if (a !== "merge") { // 단추 없이 닫음도 여기: 합치지 않고 적던 줄을 남긴다
     NEW.rows.push({ ...nr, student: null });
     app.redraw(); return;
