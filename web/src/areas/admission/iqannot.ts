@@ -10,7 +10,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
-import { saveState, type SaveSt } from "../../shared/ui/save_state";
+import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -121,7 +121,7 @@ async function del(app: App, a: IqAnnot): Promise<void> {
       await api("admIqAnnotDelete", { track_id: tid, id: a.id, ver: a.ver });
       A.st = "saved"; toast("첨삭을 삭제했습니다.", "ok");
     } catch (e) {
-      A.st = "failed"; A.msg = errMsg(e); toast(A.msg, "bad");
+      A.st = refused(e) ? "" : "failed"; A.msg = errMsg(e); toast(A.msg, "bad"); // 막힌 삭제는 저장할 것이 없음
     }
     if (Q.tid === tid) await load(app, tid);
   });

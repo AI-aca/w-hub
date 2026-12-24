@@ -6,7 +6,7 @@
 import { html } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
-import { saveState } from "../../shared/ui/save_state";
+import { refused, saveState } from "../../shared/ui/save_state";
 import { ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import {
@@ -176,12 +176,14 @@ async function once(app: App, fn: () => Promise<{ conflict?: boolean } | unknown
   UI.pend++; UI.pastDay = !!D.data && D.day < D.data.today; app.redraw();
   try {
     const r = await guard.saving(fn, () => void loadDay(app)) as { conflict?: boolean } | null;
-    if (r?.conflict) { toast("그사이 다른 분이 이 줄을 바꿨습니다. 화면을 다시 불러왔으니 확인한 뒤 다시 해 주세요.", "bad"); UI.saved = ""; return false; }
+    if (r?.conflict) { toast("그사이 다른 분이 이 줄을 바꿨습니다. 화면을 다시 불러왔으니 확인한 뒤 다시 해 주세요.", "bad"); if (!UI.failed) UI.saved = ""; return false; }
     UI.saved = `저장됨 ${now()}`; UI.failed = false;
     if (done) toast(done, "ok");
     return true;
   } catch (e) {
-    toast(errMsg(e), "bad"); UI.failed = true; UI.saved = errMsg(e);
+    toast(errMsg(e), "bad");
+    // 서버가 막은 것(마감한 달 · 이어진 줄 · 이미 없음)은 저장할 것이 없으므로 '저장 안 됨'을 남기지 않는다(앞서 못 한 저장의 표시는 그대로)
+    if (!refused(e)) { UI.failed = true; UI.saved = errMsg(e); } else if (!UI.failed) UI.saved = "";
     return false;
   } finally {
     UI.pend--; status();

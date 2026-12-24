@@ -49,7 +49,7 @@ export async function saveItems(tx: Tx, examId: number, secId: number, old: Item
 
 /** 시험 목록(왼쪽 시험 목록의 응시 인원 takers 포함). 시험 목록 화면(mockList)과 첫 화면(areas/core/home.ts)이 같이 쓴다. */
 export async function mockRows(tx: Tx, ws: string) {
-  return await tx`select a.id::int as id, a.school_year, a.round, a.title, a.date::text as date, a.in_mock_total, a.updated_at, a.updated_by,
+  return await tx`select a.id::int as id, a.school_year, a.round, a.title, a.date::text as date, a.in_mock_total, a.updated_at, a.updated_by, a.ver,
                          coalesce(u.name, '') as updated_by_name,
                          (select count(*)::int from assess.attempts t where t.assessment_id = a.id) as takers
                   from assess.assessments a left join core.users u on u.email = a.updated_by where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
@@ -188,12 +188,14 @@ export default [
     },
   }),
 
-  /** 시험 삭제(관리). 지우지 않고 '삭제' 표시만(D-07) — 응시 줄·점수는 그대로 남고 되살릴 수 있다. 옛 연결 칸도 비운다. */
+  /** 시험 삭제(관리): { id, ver, takers? } — takers = 확인 창이 보인 응시 수(보낸 때만 견줌: 응시 줄을 넣고 빼는 것은 시험 판을 올리지 않으므로). 지우지 않고 '삭제' 표시만(D-07) — 응시 줄·점수는 그대로 남고 되살릴 수 있다. 옛 연결 칸도 비운다. */
   defineAction({
     name: "mockDelete", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const e = await examOf(tx, ws, body.id, true);
-      sameVer(e.ver, body.ver);
+      const n = body.takers == null ? null : numIn(body.takers, "응시 수", 0);
+      const moved = n != null && n !== (await tx`select count(*)::int as n from assess.attempts where assessment_id = ${e.id}`)[0].n;
+      if (Number(body.ver) !== e.ver || moved) fail("그사이 다른 분이 이 시험을 고쳐 삭제하지 않았습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요.", 409, "conflict");
       await clearOldLink(tx, e.id);
       await tx`update assess.assessments set status = 'deleted', ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${e.id}`;
       await setLog(tx, e.id, "exam_delete", { school_year: e.school_year, round: e.round, title: e.title }, null, me.email);

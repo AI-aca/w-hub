@@ -176,6 +176,55 @@ test("응시자 삭제: 묻기(점수 칸 수) · 서버 오류·끊김이면 �
   await expect(del, "새로 고쳐도 없음").toHaveCount(0);
 });
 
+test("시험 삭제(목록): 두 창 — 목록을 연 뒤 다른 창이 설정을 고쳤거나 응시자를 넣었으면 지우지 않고 알림 하나 · 새 목록이 보임 · 내가 고친 것은 막지 않음", async ({ page, request }) => {
+  await openAs(page, "owner@test.kr", url("settings"));
+  // 내가 이 창에서 고친 뒤 목록으로: 내 고침 때문에 '다른 분이 고침'으로 막히지 않아야 함
+  const c1 = page.getByLabel("커트라인 1 이름", { exact: true }); // 점수 칸은 점수 있는 학생이 있을 때만 물어 앞 시험에 따라 달라지므로 이름 칸을 고친다
+  await c1.fill("가상학교고침");
+  await sent(page, "mockCutoffCell", () => c1.press("Tab"));
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 15_000 });
+  await page.evaluate((h) => { location.hash = h; }, url("manage").slice(1));
+  const row = page.getByRole("row", { name: /가상 지우기 모의고사/ }), del = row.getByRole("button", { name: "삭제", exact: true });
+  const ask = dlg(page, "시험 삭제"), yes = ask.getByRole("button", { name: "삭제", exact: true });
+  const mine = async () => ((await call(request, "mockList")).rows as J[]).find((x) => x.id === S.id);
+  const body: J[] = [];
+  page.on("request", (q) => { if ((q.postData() ?? "").includes('"action":"mockDelete"')) body.push(q.postDataJSON()); });
+  await del.click();
+  await ask.getByRole("button", { name: "취소" }).click();
+  // ① 다른 창이 이름을 고침 — 목록은 옛 이름을 보이는 채
+  await call(request, "mockExamCell", { id: S.id, field: "title", value: "가상 지우기 모의고사 고침", from: "가상 지우기 모의고사" });
+  const stop = async () => {
+    await expect(del).toBeEnabled({ timeout: 15_000 });
+    await del.click();
+    await sent(page, "mockDelete", () => yes.click());
+    await expect(page.locator("#toasts .toast.bad:not(.out)")).toContainText("고쳐 삭제하지 않았습니다", { timeout: 15_000 });
+    await noFalseSaved(page, /삭제했습니다/);
+    await page.waitForTimeout(600); // 맨 위 실패 띠는 0.3초 뒤에 뜬다
+    await expect(page.locator("#toasts .toast.bad:not(.out)"), "알림 하나").toHaveCount(1);
+    await expect(page.locator(".net-band:visible"), "맨 위 띠가 같은 글을 또 알리지 않음").toHaveCount(0);
+    expect(await mine(), "지우지 않음").toBeTruthy();
+  };
+  await stop();
+  await expect(row, "새 이름이 보임").toContainText("모의고사 고침", { timeout: 15_000 });
+  await shot(page, "막힘_시험목록삭제");
+  // ② 다른 창이 응시자를 넣음(시험 판은 그대로) — 확인 창이 말한 응시 수와 달라 막음
+  const n = (await mine())!.takers as number;
+  const cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === "weiz").id;
+  const s3 = (await call(request, "studentSave", { name: "가상지움다", center_id: cid })).id;
+  await call(request, "mockTakerAdd", { id: S.id, student_ids: [s3] });
+  await page.getByRole("button", { name: "닫기" }).last().click();
+  await stop();
+  await expect(row, "새 응시 수가 보임").toContainText(`${n + 1}명`, { timeout: 15_000 });
+  // ③ 이제 본 것이 지금 값 → 보낸 판 · 응시 수가 서버와 같음(지우기는 아래 설정 시험이 하므로 여기서는 서버에 닿기 전에 끊음)
+  const f = await failAction(page, "mockDelete", "cut");
+  await del.click(); await yes.click();
+  await expect.poll(() => f.hit.length).toBeGreaterThan(0);
+  f.off();
+  const now = (await mine())!;
+  expect([body.at(-1)!.ver, body.at(-1)!.takers]).toEqual([now.ver, now.takers]);
+  await call(request, "mockExamCell", { id: S.id, field: "title", value: "가상 지우기 모의고사", from: "가상 지우기 모의고사 고침" });
+});
+
 test("시험 삭제(설정): 묻기 · 서버 오류·끊김이면 남음 · 그사이 다른 창이 설정을 고쳤으면 지우지 않고 안내 → 다시 삭제 · 새로 고쳐도 목록에 없음", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("settings"));
   const del = page.getByRole("button", { name: "시험 삭제" }), ask = dlg(page, "시험 삭제"), yes = ask.getByRole("button", { name: "삭제", exact: true });

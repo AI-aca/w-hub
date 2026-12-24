@@ -109,10 +109,10 @@ Deno.test({ name: "① 로그인 없는 동작 = core 의 config·login·logout 
 Deno.test({ name: "② 끝냄·만료·참고용·없는 값·모양 틀림·영역 꺼짐 = 같은 응답(같은 상태·같은 말) · 막히면 아무것도 쓰지 않음", ...opts, fn: async () => {
   ok200(await P("stuHome", L.A));
   const fake = L.A.slice(0, 23) + (L.A[23] === "A" ? "B" : "A");
-  for (const [why, v] of [["끝냄", L.D], ["만료", L.E], ["참고용", L.R], ["없는 값", fake], ["모양 틀림", "가상!!"], ["빈 값", ""], ["숫자", 12345]] as [string, unknown][]) {
-    for (const a of ["stuHome", "stuEssaySave", "stuMemoSave", "stuIqSave", "stuMatList"]) eq(await call({ action: a, link: v, memo: "가상", items: [] }), CLOSED, `${why} ${a}`);
+  for (const [why, v] of [["끝냄", L.D], ["만료", L.E], ["참고용", L.R], ["없는 값", fake], ["모양 틀림", "가상!!"], ["빈 값", ""], ["숫자", 12345], ["선생님 로그인 값", T.ad]] as [string, unknown][]) {
+    for (const a of SL.STUDENT_ACTIONS) eq(await call({ action: a, link: v, memo: "가상", items: [] }), CLOSED, `${why} ${a}`);
   }
-  eq((await call({ action: "stuHome" })), CLOSED, "링크 칸 없음");
+  for (const a of SL.STUDENT_ACTIONS) eq(await call({ action: a, track_id: K.B, student_id: S.B, memo: "가상", items: [] }), CLOSED, `링크 칸 없음 ${a}`);
   eq((await sql`select student_memo from admission.profiles where track_id = ${K.D}`)[0].student_memo, "", "막힌 링크로는 쓰지 않음");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
   try { for (const a of SL.STUDENT_ACTIONS) eq(await P(a, L.A, { kind: "guide" }), CLOSED, `영역 꺼짐 ${a}`); } finally {
@@ -286,6 +286,39 @@ Deno.test({ name: "⑧ 기록(감사)·오류 출력에 링크 값·학생 글�
   const txt = JSON.stringify(logs) + OUT.join("\n");
   for (const v of [...Object.values(L), OLD, "gasang0old34", TXT, "가상 학생 메모", "가상 학생 답", "가상 제출 전 고친 글"]) ok(!txt.includes(v), `기록에 없음: ${v.slice(0, 6)}…`);
   eq((await sql`select count(*)::int as n from people.student_access where student_id = ${S.A} and last_used is not null`)[0].n, 1, "마지막 사용 시각만 남김");
+}});
+
+Deno.test({ name: "⑨ 남의 번호: 학생 동작 전부에 다른 학생·등록 줄 번호를 넣어도 그 학생 것이 나오거나 바뀌지 않음 · 다른 작업공간 자료 파일은 404", ...opts, fn: async () => {
+  const MARK = "가상 남의 글 표지";
+  ok200(await P("stuMemoSave", L.B, { memo: MARK }));
+  const [y] = await sql`insert into admission.materials (workspace_id, kind, school_name, file_name, storage_bucket, storage_path, file_size, created_by)
+    values ('yonsei', 'guide', ${SCH}, ${MARK + ".pdf"}, 'materials', 'guide/1700000000003_cccccccccccc.pdf', 10, 'sad@test.kr') returning id::int as id`;
+  // B 의 모든 줄(학생·등록 줄 번호가 있는 입시·학생 표)의 지문
+  const cols = await sql`select c.table_schema as s, c.table_name as t, c.column_name as k from information_schema.columns c join information_schema.tables b using (table_schema, table_name)
+    where b.table_type = 'BASE TABLE' and c.table_schema in ('admission', 'people') and c.column_name in ('student_id', 'track_id') order by 1, 2, 3`;
+  ok(cols.length > 8, `학생 번호가 있는 표 ${cols.length}`);
+  const mine = async () => {
+    const out: string[] = [];
+    for (const { s, t, k } of cols) {
+      const [r] = await sql.unsafe(`select md5(coalesce(string_agg(x::text, '|' order by x::text), '')) as h from "${s}"."${t}" x where x."${k}"::text = $1`, [String(k === "track_id" ? K.B : S.B)]);
+      out.push(`${s}.${t}.${k}=${r.h}`);
+    }
+    return out;
+  };
+  const before = await mine();
+  const seen: string[] = [];
+  for (const a of SL.STUDENT_ACTIONS) {
+    // school = 이 학생의 지원학교가 아님(A 의 제출을 실제로 하지 않게)
+    const r = await P(a, L.A, { track_id: K.B, student_id: S.B, student: S.B, link_id: 1, id: y.id, kind: "guide", school: "가상없는학교", school_year: 2028, memo: "가상 학생 메모",
+      base: 0, items: [{ school: "가상없는학교", label: "가상 없는 문항", title: "가상 없는 질문", content: "가상", answer: "가상", ver: 0 }] });
+    seen.push(`${a} ${r.status}`);
+    ok(r.status < 500, `${a}: ${r.status}`);
+    for (const v of [MARK, "가상링나", S.B]) ok(!JSON.stringify(r.json).includes(v), `${a}: 다른 학생 것이 나옴`);
+  }
+  eq(await mine(), before, "다른 학생 줄이 바뀜");
+  eq((await P("stuMatUrl", L.A, { id: y.id })).status, 404, "다른 작업공간 자료 파일");
+  for (const a of ["stuHome", "stuEssayGet", "stuIqGet"]) ok(seen.includes(`${a} 200`), `${a} 는 실제로 불렸어야 함: ${seen.join(" ")}`);
+  await sql`delete from admission.materials where id = ${y.id}`;
 }});
 
 Deno.test({ name: "입시 SV3: 학생 보관(studentArchive)·구분 끝냄(studentTrackSave) 시 입시 링크 만료 연동(복원/다시 관리해도 옛 링크 거절, 다른 active 학년도 있으면 유지)", ...opts, fn: async () => {
