@@ -3,7 +3,7 @@
 import { NAMED } from "./design-tokens.mjs";
 
 /** 결과지 파일(이름으로): 종이 모양 CSS · 종이에 들어가는 그림과 조각 */
-const FILES = /^web\/src\/(?:areas\/(?:diag\/report[\w-]*|scores\/report[\w-]*|class\/(?:report[\w-]*|charts|syllabus)|admission\/(?:report|essay|basis|dgframe|essayview|iq|iqview|stu|stupaper)|daily\/(?:daily|cards)|analysis\/(?:analysis|paper_\w+|report|stats))|shared\/(?:ui\/(?:paper|chart)|styles\/paper))\.(?:ts|css)$/;
+const FILES = /^web\/src\/(?:areas\/(?:diag\/report[\w-]*|scores\/report[\w-]*|class\/(?:report[\w-]*|charts|syllabus|letter[\w-]*)|admission\/(?:report|essay|basis|dgframe|essayview|iq|iqview|stu|stupaper)|daily\/(?:daily|cards)|analysis\/(?:analysis|paper_\w+|report|stats))|shared\/(?:ui\/(?:paper|chart)|styles\/paper))\.(?:ts|css)$/;
 /** 새 결과지는 이름을 적어 두지 않아도 걸리게: 공용 종이 틀이나 결과지 쪽 class 를 쓰는 화면 코드 */
 const PAPER = /\bpaperSheet\(|class="?(?:mrp|dg-page)\b/;
 /** 예외(한곳에). part 가 있으면 그 파일에서 그 부분만 보지 않는다. 로고는 그림 파일이라 코드에 색이 없어 예외가 필요 없다 */
