@@ -92,6 +92,12 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 .mq-cmp td.ne{background:var(--warn-soft);color:var(--warn)}
 .mq-cmp td .mq-mk{color:inherit;font-weight:700}
 .mq-facts{width:auto;min-width:360px}
+.mq-lead{margin:0 0 var(--sp-2)}
+.mq-warn{margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--ink2);font-size:var(--fs-s)}
+.mq-warn b{color:var(--warn)}
+.mq-ck{width:18px;height:18px}
+.mq tr.mq-unsure td{background:var(--warn-soft)}
+.mq-cmp td.mq-tests{text-align:left}
 .mq-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--sp-2);margin-top:var(--sp-3)}
 .mq-acts.mq-one{grid-template-columns:minmax(180px,240px)}
 .btn.mq-act{height:auto;min-height:56px;flex-direction:column;gap:var(--sp-hair);white-space:nowrap;text-align:center;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m)}

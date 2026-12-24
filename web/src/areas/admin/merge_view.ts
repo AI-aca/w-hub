@@ -13,10 +13,12 @@ export interface MCand {
 }
 export interface MDecision { kind: "same" | "separate"; to: string | null; rows: number; created: boolean; archived: boolean; sib: number | null; by_queue: number | null }
 export interface MItem {
-  id: number; source: "naesin" | "mock"; code: string; status: string; done_at: string | null; later: boolean;
+  id: number; source: "naesin" | "mock" | "diag"; code: string; status: string; done_at: string | null; later: boolean;
   name: string; no: number; center_id: number | null; center: string; entry: number | null; school: string; schools: string[];
   exams: number; first_year: number | null; last_year: number | null; last_grade: string; rows_n: number;
   own: MCand | null; cands: MCand[]; rec: "" | "same" | "diff"; rec_to: string; decision: MDecision | null;
+  /** 온라인 진단만: 응시한 것(최근부터) · 한 번에 잇기 대상 학생(없으면 "") · 1·2월 응시라 학년 해가 분명하지 않음(entries = 볼 수 있는 입학 학년도 둘) */
+  tests?: { title: string; date: string; grade: string }[]; entries?: number[]; bulk_to?: string; unsure?: boolean;
 }
 export interface MTarget { id: string; name: string; name_no: number; status: string }
 /** 되돌리기가 막힌 까닭(서버 글에서 남은 자료 목록만)과 먼저 되돌릴 건 */
@@ -27,6 +29,8 @@ const WHY: Record<string, string> = {
   q_alias: "다른 학생 둘에 이어짐", q_a1: "학교가 둘", q_a2: "한 시험에 두 줄", q_a3: "중·고 학년이 안 이어짐",
   q_roster: "명단 학생과 학년이 다름", q_name_no: "명단 학생과 번호가 다름", q_multi: "학년이 다른 같은 이름 여럿",
   q_elsewhere: "다른 센터·보관에 같은 이름", q_entry: "기록마다 학년이 어긋남", m_digit: "이름 끝에 숫자", m_center: "다른 센터에 같은 이름",
+  d_one: "이름·학년이 같은 학생 한 명", d_season: "1·2월 응시라 학년이 분명하지 않음", d_multi: "이름·학년이 같은 학생 여럿", d_arch: "보관한 학생에도 같은 이름·학년",
+  d_grade: "이름은 같고 학년이 다름", d_nograde: "응시한 학년이나 날짜를 모름",
 };
 export const whyOf = (code: string) => WHY[code] ?? "같은 사람인지 확인";
 export const nm = (name: string, no: number) => (no ? `${name}${no}` : name);
@@ -36,7 +40,7 @@ const dash = (s: string) => s || "—";
 const cmp = (a: unknown, b: unknown) => (a == null || a === "" || b == null || b === "" ? "" : a === b ? "eq" : "ne");
 const mark = (k: string) => (k === "eq" ? html`<small class="mq-mk">같음</small>` : k === "ne" ? html`<small class="mq-mk">다름</small>` : nothing);
 /** 목록 줄 이름: 내신은 같은 이름·번호가 입학 학년도로 갈리므로 지금 학년을 붙여 구별 */
-const label = (it: MItem) => nm(it.name, it.no) + (it.source === "naesin" && it.entry != null ? ` · ${grade(it.entry)}` : "");
+export const label = (it: MItem) => nm(it.name, it.no) + (it.source !== "mock" && it.entry != null ? ` · ${grade(it.entry)}` : "");
 const recText = (r: "" | "same" | "diff") => (r === "same" ? "같은 사람 추천" : r === "diff" ? "다른 사람 추천" : "");
 
 /** 왼쪽 목록 한 줄 */
@@ -102,6 +106,7 @@ export function whatOf(it: MItem, targets: MTarget[]): string {
   if (!d) return it.status === "ignored" ? "확인함" : "—";
   const t = targets.find((x) => x.id === d.to);
   const tn = t ? nm(t.name, t.name_no) + (t.status === "active" ? "" : "(보관)") : "";
+  if (it.source === "diag") return d.kind === "same" ? `같은 사람 — ${tn}에 이음` : "다른 사람 — 응시자로 둠";
   if (d.kind === "same") return d.created || d.by_queue ? `같은 사람 — 새 학생 ${tn}` : `같은 사람 — ${tn}에 합침`;
   return d.created ? `다른 사람 — 새 학생 ${tn}` : "다른 사람 — 그대로 둠";
 }
@@ -121,7 +126,8 @@ export function doneCard(it: MItem, targets: MTarget[], o: DoneOpt): TemplateRes
         <tr><th scope="row">고른 것</th><td>${whatOf(it, targets)}</td></tr>
         ${o.mate ? html`<tr><th scope="row">함께 고른 건</th><td>${mateName}</td></tr>` : nothing}
         <tr><th scope="row">학년(지금)</th><td>${grade(it.entry)}</td></tr>
-        <tr><th scope="row">센터</th><td>${dash(it.center)}</td></tr>
+        ${it.source === "diag" ? html`<tr><th scope="row">응시한 것</th><td>${(it.tests ?? []).map((t) => html`<div>${ymd(t.date)} ${t.grade} · ${t.title}</div>`)}</td></tr>`
+          : html`<tr><th scope="row">센터</th><td>${dash(it.center)}</td></tr>`}
         <tr><th scope="row">고른 날</th><td>${it.done_at ? ymd(it.done_at) : "—"}</td></tr>
       </tbody></table></div>
       ${b ? html`<div class="mq-block" role="alert"><b>되돌릴 수 없습니다</b><span>${b.why}</span>

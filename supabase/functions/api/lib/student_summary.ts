@@ -9,6 +9,7 @@ import type { Tx } from "./db.ts";
 import type { Me } from "./auth.ts";
 import { inCenters } from "./perm.ts";
 import { areaOpen } from "./area_open.ts";
+import { diagRowsOf } from "./diag_student.ts";
 import { naesinReady } from "./naesin_rows.ts";
 import { ADM_WS_SET, AREA as ADM_AREA, trackOfWs } from "./admission_scope.ts";
 
@@ -20,6 +21,8 @@ export interface AdmSum {
 export interface TabSummary {
   mock: { n: number; last: string } | null;
   naesin: { n: number; last: { school_year: number; semester: number; period: string } | null } | null;
+  /** 이은 온라인 진단 응시 수와 가장 늦은 응시일 */
+  diag: { n: number; last: string } | null;
   class: { n: number; now: string } | null;
   admission: { registered: boolean; tracks: AdmSum[] } | null;
 }
@@ -55,6 +58,12 @@ export async function tabSummary(tx: Tx, me: Me, ws: string, sid: string, center
     }
   }
 
+  let diag: TabSummary["diag"] = null;
+  if (await areaOpen(tx, me, ws, "scores_diag")) {
+    const rows = await diagRowsOf(tx, ws, sid);
+    diag = { n: rows.length, last: rows[0]?.date ?? "" };
+  }
+
   let cls: TabSummary["class"] = null;
   if (seeClass || seeEval) {
     // 보이는 줄: 수업 열람이면 전부, 아니면 반에 수강 중인 줄만(studentClass 와 같음). 지금 = 쓰는 과정에 수강 중인 첫 줄(탭의 차례)
@@ -83,5 +92,5 @@ export async function tabSummary(tx: Tx, me: Me, ws: string, sid: string, center
       order by t.school_year desc`;
     admission = { registered: rows.length > 0, tracks: rows as unknown as AdmSum[] };
   }
-  return { mock, naesin, class: cls, admission };
+  return { mock, naesin, diag, class: cls, admission };
 }

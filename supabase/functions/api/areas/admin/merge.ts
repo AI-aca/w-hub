@@ -1,10 +1,11 @@
-// 관리(원장 전용) › 같은 학생 확인(항목 67): 옮겨 오기 때 같은 사람인지 애매해 남긴 확인 목록(내신·모의고사)을 원장님이 고른다.
-//   읽기·추천 = lib/merge_review.ts, 고르기·되돌리기 = lib/merge_apply.ts. 자동으로 합치지 않는다.
+// 관리(원장 전용) › 같은 학생 확인(항목 67): 옮겨 오기 때 같은 사람인지 애매해 남긴 확인 목록(내신·모의고사)과, 아직 학생과 이어지지 않은 온라인 진단 응시를 원장님이 고른다.
+//   읽기·추천 = lib/merge_review.ts, 고르기·되돌리기 = lib/merge_apply.ts. 온라인 진단은 읽기·고르기·한 번에 잇기 모두 lib/merge_diag.ts. 자동으로 합치지 않는다.
 import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
 import { loadItems, queueCounts, queueIds, SOURCES, type Src } from "../../lib/merge_review.ts";
 import { decide, type Kind, undo } from "../../lib/merge_apply.ts";
+import { decideDiag, diagCounts, diagItems, findDiag, hasDiag, linkMany, MAX_LINK, undoDiag } from "../../lib/merge_diag.ts";
 
 async function needWs(tx: Tx, raw: unknown): Promise<string> {
   if (typeof raw !== "string") fail("작업공간 형식이 올바르지 않습니다.");
@@ -14,7 +15,7 @@ async function needWs(tx: Tx, raw: unknown): Promise<string> {
   return ws;
 }
 const srcIn = (v: unknown): Src => {
-  if (!SOURCES.includes(v as Src)) fail("내신·모의고사 중에서 고르세요.");
+  if (!SOURCES.includes(v as Src)) fail("내신·모의고사·온라인 진단 중에서 고르세요.");
   return v as Src;
 };
 const idIn = (v: unknown): number => {
@@ -22,6 +23,10 @@ const idIn = (v: unknown): number => {
   if (typeof v === "boolean" || !Number.isSafeInteger(n) || n < 1) fail("확인할 건을 고르세요.");
   return n;
 };
+/** 이 확인 건이 온라인 진단 것인가 */
+const isDiag = async (tx: Tx, ws: string, id: number): Promise<boolean> =>
+  (await tx`select 1 from people.merge_queue where id = ${id} and workspace_id = ${ws} and source = 'diag'`).length > 0;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const KINDS: readonly Kind[] = ["same", "separate", "later"];
 
 export default [
@@ -29,9 +34,9 @@ export default [
     name: "mergeList", who: "owner",
     run: async ({ tx, body: b }) => {
       const ws = await needWs(tx, b.ws);
-      const source = srcIn(b.source ?? "naesin");
-      const done = b.done === true;
-      const items = await loadItems(tx, await queueIds(tx, ws, source, done));
+      const diag = b.source === "diag", done = b.done === true;
+      const items = diag ? (await diagItems(tx, ws, done)).map(({ attempts, decision, ...x }) => ({ ...x, rows: attempts, decision: decision as Record<string, unknown> | null }))
+        : await loadItems(tx, await queueIds(tx, ws, srcIn(b.source ?? "naesin"), done));
       // 화면에 줄 번호는 내지 않는다(개수만). 고른 기록은 무엇을 골랐는지만
       const out = items.map(({ rows: _r, decision, ...x }) => ({
         ...x, rows_n: _r.length,
@@ -42,7 +47,8 @@ export default [
       // 끝낸 건의 '고른 학생' 이름(후보 칸에 없을 수 있음 — 새로 만든 학생 등)
       const tos = [...new Set(out.map((x) => x.decision?.to).filter(Boolean))] as string[];
       const names = tos.length ? await tx`select id::text as id, name, name_no::int as name_no, status from people.students where id = any(${tos}::uuid[])` : [];
-      return { ok: true, items: out, counts: await queueCounts(tx, ws), targets: names };
+      // 온라인 진단 숫자는 그 영역이 있는 작업공간에만(없으면 화면이 탭을 그리지 않는다)
+      return { ok: true, items: out, counts: { ...await queueCounts(tx, ws), ...(await hasDiag(tx, ws) ? { diag: await diagCounts(tx, ws) } : {}) }, targets: names };
     },
   }),
   defineAction({
@@ -54,14 +60,40 @@ export default [
       const to = kind === "same" ? str(b.to, 40) : null;
       // 명부 학생 번호(uuid) 또는 같은 묶음의 다른 확인 건(q:<번호>)
       if (kind === "same" && !/^([0-9a-f-]{36}|q:[0-9]{1,15})$/i.test(to ?? "")) fail("합칠 학생을 고르세요.");
-      return { ok: true, ...(await decide(tx, ws, idIn(b.id), kind, to, me.email)) };
+      const id = idIn(b.id);
+      return { ok: true, ...(await isDiag(tx, ws, id) ? await decideDiag(tx, ws, id, kind, to, me.email) : await decide(tx, ws, id, kind, to, me.email)) };
     },
   }),
   defineAction({
     name: "mergeUndo", who: "owner", retry: 2,
     run: async ({ tx, body: b, me }) => {
       const ws = await needWs(tx, b.ws);
-      return { ok: true, ...(await undo(tx, ws, idIn(b.id), me.email)) };
+      const id = idIn(b.id);
+      return { ok: true, ...(await isDiag(tx, ws, id) ? await undoDiag(tx, ws, id, me.email) : await undo(tx, ws, id, me.email)) };
+    },
+  }),
+  /** 온라인 진단 [후보 찾기] → { added, removed } */
+  defineAction({
+    name: "mergeDiagFind", who: "owner", retry: 2,
+    run: async ({ tx, body: b, me }) => {
+      const ws = await needWs(tx, b.ws);
+      if (!(await hasDiag(tx, ws))) fail("온라인 진단이 없는 작업공간입니다.");
+      return { ok: true, ...(await findDiag(tx, ws, me.email)) };
+    },
+  }),
+  /** 온라인 진단 한 번에 잇기: { picks: [{ id, to }] } → { linked, rows, skipped } */
+  defineAction({
+    name: "mergeDiagLink", who: "owner", retry: 2,
+    run: async ({ tx, body: b, me }) => {
+      const ws = await needWs(tx, b.ws);
+      if (!Array.isArray(b.picks) || !b.picks.length || b.picks.length > MAX_LINK) fail(`한 번에 1~${MAX_LINK}건을 고르세요.`);
+      const picks = (b.picks as Record<string, unknown>[]).map((p) => {
+        const to = typeof p?.to === "string" ? p.to.toLowerCase() : "";
+        if (!UUID.test(to)) fail("이을 학생을 고르세요.");
+        return { id: idIn(p?.id), to };
+      });
+      if (new Set(picks.map((p) => p.id)).size !== picks.length) fail("같은 건이 두 번 들어 있습니다.");
+      return { ok: true, ...(await linkMany(tx, ws, picks, me.email)) };
     },
   }),
 ];

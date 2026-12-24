@@ -1,4 +1,4 @@
-// 학생 한 명 화면의 탭 줄(사이트에 하나 — 뼈대 확정 3절): 학생 정보 · 내신 · 모의고사 · 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕 · 실전특강.
+// 학생 한 명 화면의 탭 줄(사이트에 하나 — 뼈대 확정 3절): 학생 정보 · 내신 · 모의고사 · 온라인 진단(작업공간 B) · 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕 · 실전특강.
 //   학생 화면(detail.ts)과, 같은 학생의 입시 화면(자소서 편집 · 자소서 보기 · 예상질문 — 입시 영역)이 이 줄 하나를 쓴다(항목 117 E9 — 같은 학생은 한 틀).
 //   입시 화면은 자리(shell/stuslot.ts tabs)로 부른다. 그 학생을 아직 받지 않았으면 받기 시작하고 null(입시 화면은 받을 때까지 입시 탭만 그린다).
 // 머리(이름 + 사실 한 줄 "학년 | 학교 | 센터" 글자)와 [← ○○ 목록](처음 연 목록)도 여기 하나(stuFacts·stuBack — 자리 stuSlot.head).
@@ -11,9 +11,9 @@ import { centerName, type Detail, loadDetail, S, type Student, toList, toTab } f
 import { ADM, tabLine, type TabKey } from "./tabline";
 
 /** 탭 차례 = 위 띠 메뉴 표(MENUS) 그대로. 학생 정보 다음에 학생 탭이 있는 메뉴만 */
-const HAS: readonly TabKey[] = ["mock", "naesin", "class", "record", "essay", "interview", "apply"];
+const HAS: readonly TabKey[] = ["mock", "naesin", "diag", "class", "record", "essay", "interview", "apply"];
 export const TAB_KEYS: readonly TabKey[] = ["info", ...MENUS.map((m) => m.key).filter((k): k is TabKey => (HAS as readonly string[]).includes(k))];
-export const TAB_LABEL: Record<TabKey, string> = { info: "학생 정보", mock: "모의고사", naesin: "내신", class: "실전특강", record: "생기부", essay: "자소서", interview: "면접", apply: "지원·합격" };
+export const TAB_LABEL: Record<TabKey, string> = { info: "학생 정보", mock: "모의고사", naesin: "내신", diag: "온라인 진단", class: "실전특강", record: "생기부", essay: "자소서", interview: "면접", apply: "지원·합격" };
 
 /** 탭 줄. on = 켜진 탭. 위 띠에 없는 메뉴·요약이 null 인 탭은 숨기고(켜진 탭은 그대로), 기록이 없으면 흐리게 */
 export function stuTabRow(app: App, d: Detail, on: TabKey): Tab[] {
