@@ -89,6 +89,7 @@ test("준비: 선생님 계정(작업공간 A 내신 관리 — 센터 둘 · �
   await token(request, "nwa-adm@test.kr", "가상내신선생");
   await call(request, "userSave", { email: "nwa-adm@test.kr", status: "approved", memberships: [
     { workspace_id: WS, area: "scores_naesin", role: "admin", center_ids: [Number(S.c1), Number(S.c2)] },
+    { workspace_id: WS, area: "homepage_push", role: "admin", center_ids: [Number(S.c1), Number(S.c2)] }, // 보내기는 따로 준 권한(원장님 12-24)
     { workspace_id: WS, area: "students", role: "viewer", center_ids: [Number(S.c1), Number(S.c2)] }] });
   await call(request, "naesinSubjectSave", { center_id: Number(S.c1), name: "수학", layout: "basic" });
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('${WS}', ${S.c1}, '${SCH}', '중'), ('${WS}', ${S.c1}, '${SCH2}', '중')`);
@@ -195,7 +196,7 @@ test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학
   await shot(page, "학생별추이_가상걷기정");
   done("4. 학생별 추이(학교 표 → 이름 누름 → 한 학생)", "-", "직전 대비(갑 ↓4 · 을 ↑8 · 병 ↑5 · 정 ↑7) · 같은 학교·학년 평균 = 손 계산");
 
-  // 5. 우수자 명단(1학기 기말, 기준 90점 이상): 센터 전체 · 점수 → 학교 → 이름 차례 · 이름 가림 · 학교 줄을 누르면 그 학교만 · [명단으로 홈페이지 보내기](작업공간 A · 관리)
+  // 5. 우수자 명단(1학기 기말, 기준 90점 이상): 센터 전체 · 점수 → 학교 → 이름 차례 · 이름 가림 · 학교 줄을 누르면 그 학교만 · [명단으로 홈페이지 보내기](작업공간 A · 보내기 권한)
   await press(nav(page).getByRole("link", { name: "우수자 명단" }));
   await expect(page.locator(".main h1")).toHaveText("우수자 명단");
   await idle(page);
@@ -205,7 +206,7 @@ test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학
   const got = await Promise.all(top.map(async (_, i) => cells(list.nth(i))));
   expect(got.map((c) => [c[1], c[3]]), "90점 이상 = 손 계산(점수 높은 차례)").toEqual(top.map((s) => [s[1], String(s[3])]));
   for (const [i, s] of top.entries()) expect(got[i][0], "이름 가림").toBe(`${s[0][0]}OOO${s[0].slice(-1)}`);
-  await expect(page.getByRole("button", { name: /명단으로 홈페이지 보내기/ }), "작업공간 A 관리 = 보내기 단추 있음").toBeVisible();
+  await expect(page.getByRole("button", { name: /명단으로 홈페이지 보내기/ }), "작업공간 A · 보내기 권한 = 보내기 단추 있음").toBeVisible();
   await shot(page, "우수자명단_90");
   const foot = page.getByRole("table", { name: "학교별 우수자 수" });
   await expect(foot.locator("tbody tr")).toHaveCount(1); // 90점 이상은 가상걷기중만(가상물결중 64)
