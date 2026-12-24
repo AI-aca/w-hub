@@ -7,9 +7,10 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail } from "../../lib/util.ts";
-import { type Stage, STAGES } from "../../lib/admission_score.ts";
+import { missingTermsOf, type Stage, STAGES } from "../../lib/admission_score.ts";
 import { admStudent, AREA, isForeign, recordOf } from "../../lib/admission_scope.ts";
 import { claimStep, type Claim, newJob, startStep } from "../../lib/admission_job.ts";
+import { shortTerms } from "../../lib/admission_terms.ts";
 import { pub } from "../../lib/admission_pub.ts";
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? v as Record<string, unknown> : {});
@@ -27,11 +28,18 @@ export default [
       // 글자 바꾸기만 하던 작업이 멈춘 뒤 [다시 시작]을 눌렀는데 글자는 이미 저장돼 있는 경우도 여기로 온다(재검수 낮음 2) — 할 일이 없다고 쉬운 말로
       if (!diagnose && rec.has_text) fail("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", 409, "already_text");
       if (!rec.has_text && !rec.storage_path) fail("원본 PDF도 바꾼 글자도 없는 파일입니다.");
+      // check(화면이 처음 부를 때): 고른 반영 학기보다 글의 학기가 모자라면 시작하지 않고 그 학기를 알려 준다 — 화면이 묻고, 그대로 진행이면 check 없이 다시 부른다
+      if (diagnose && b.check === true && rec.has_text && !isForeign(ws)) {
+        const [t] = await tx`select parsed_text from admission.record_files where id = ${rec.id}`;
+        const short = shortTerms(String(t?.parsed_text ?? ""), rec.stage as Stage);
+        if (short.length) return { short_terms: short, stage: rec.stage };
+      }
       // 같은 파일 두 번 진단 막기(newJob): 진행 중이면 그 작업을 돌려주고(running), 진단이 이미 있으면 redo(한 명 화면의 확인 뒤) 없이는 막음
       return await newJob(tx, ws, me.email, { student_id: rec.student_id, record_file_id: rec.id, stage: rec.stage as Stage, diagnose }, rec.has_text, b.redo === true);
     },
     // 첫 단계는 트랜잭션이 끝난(작업 줄이 저장된) 뒤에 돌린다
     after: (j) => {
+      if ("short_terms" in (j as object)) return Promise.resolve({ ok: true, ...(j as { short_terms: string[]; stage: string }) });
       const { id, claim, running } = j as { id: string; claim: Claim | null; running?: boolean };
       void startStep(claim);
       return Promise.resolve({ ok: true, job_id: id, running: !!running });
@@ -64,7 +72,7 @@ export default [
       const n = Number(b.diagnosis_id);
       if (!Number.isSafeInteger(n)) fail("진단을 고르세요.");
       const [d] = await tx`select id::int as id, student_id::text as student_id, record_file_id::int as record_file_id, engine, stage, total::float8 as total,
-          gate_status, scores_json, advice_json is not null as has_advice, advice_json->>'summary' as summary, model, created_at from admission.diagnoses where id = ${n} and status = 'active'`;
+          gate_status, scores_json, advice_json is not null as has_advice, advice_json->>'summary' as summary, model, created_at, jsonb_build_object('mathGrades', extracted_json->'mathGrades', 'sciGrades', extracted_json->'sciGrades', 'allGrades', extracted_json->'allGrades') as grades from admission.diagnoses where id = ${n} and status = 'active'`;
       if (!d) fail("없는 진단입니다.", 404, "not_found");
       await admStudent(tx, ws, access!, d.student_id);
       const s = obj(d.scores_json), g = obj(s.gate);
@@ -74,7 +82,7 @@ export default [
         ok: true,
         diagnosis: {
           id: d.id, record_file_id: d.record_file_id, engine: d.engine, stage: d.stage, stage_label: STAGES[d.stage as Stage]?.label ?? "", total: d.total,
-          created_at: d.created_at, has_advice: d.has_advice, summary: pub(d.summary, "teacher"),
+          created_at: d.created_at, has_advice: d.has_advice, summary: pub(d.summary, "teacher"), no_terms: d.engine === "record" ? missingTermsOf(d.grades, d.stage as Stage) : [],
           scores: pick(s, ["currentTotal", "bestCaseTotal", "targetScore", "gapToTarget", "reachableTarget", "currentBand", "bestCaseBand", "areaCurrent", "areaMax"]),
           gate: Object.keys(g).length ? pick(g, ["status", "message", "counted", "bCount", "cCount", "mathSciB", "belowA", "reasons"]) : null,
         },

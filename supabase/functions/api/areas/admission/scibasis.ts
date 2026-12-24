@@ -9,6 +9,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { admStudent, AREA, onlyWeizAdm } from "../../lib/admission_scope.ts";
+import { missingTermsOf } from "../../lib/admission_score.ts";
 import { recordBasis, sciBasis } from "../../lib/admission_scicards.ts";
 
 export default [
@@ -17,15 +18,19 @@ export default [
     run: async ({ tx, ws, body: b, access }) => {
       onlyWeizAdm(ws); // 작업공간 A만(외고 점수 근거 카드는 foreign.ts)
       const s = await admStudent(tx, ws, access!, b.student_id);
-      const list = await tx`select id::int as id, engine, stage, total::float8 as total, missing_terms, created_at from admission.diagnoses
+      const rows = await tx`select id::int as id, engine, stage, total::float8 as total, missing_terms, created_at,
+          jsonb_build_object('mathGrades', extracted_json->'mathGrades', 'sciGrades', extracted_json->'sciGrades', 'allGrades', extracted_json->'allGrades') as grades from admission.diagnoses
         where student_id = ${s.id} and engine in ('sci', 'record') and status = 'active' order by created_at desc, id desc`;
+      // 새 진단은 저장된 성적으로 그때그때 가린다(알림이 생기기 전 진단도 보이게). 옛 과학고 채점은 옮겨 온 표시 그대로
+      const list = rows.map(({ grades, ...x }) => { const no_terms = x.engine === "record" ? missingTermsOf(grades, x.stage) : []; return { ...x, id: x.id as number, no_terms, missing_terms: x.engine === "record" ? no_terms.length > 0 : x.missing_terms === true }; });
       if (!list.length) return { ok: true, list: [], basis: null };
       const want = b.diagnosis_id ? Number(b.diagnosis_id) : list[0].id;
       if (!list.some((x) => x.id === want)) fail("채점 결과를 찾지 못했습니다(숨겼거나 없는 진단). 새로 불러온 뒤 다시 하세요.", 404, "not_found");
       const [d] = await tx`select id::int as id, engine, stage, total::float8 as total, missing_terms, created_at, extracted_json, scores_json, advice_json, report_md
         from admission.diagnoses where id = ${want} and status = 'active'`;
+      const missOf = (id: number) => { const x = list.find((y) => y.id === id)!; return { missing_terms: x.missing_terms, no_terms: x.no_terms }; };
       const admin = ROLE_RANK[access!.role] >= ROLE_RANK.admin; // 원장(owner) 포함
-      const head = { id: d.id, engine: d.engine, stage: d.stage, total: d.total, missing_terms: d.missing_terms, created_at: d.created_at };
+      const head = { id: d.id, engine: d.engine, stage: d.stage, total: d.total, ...missOf(want), created_at: d.created_at };
       return { ok: true, list, admin, basis: d.engine === "sci"
         ? { ...head, ...sciBasis(d.extracted_json, d.report_md, d.total, admin), missing: [], recomputed: false }
         : { ...head, ...recordBasis(d.extracted_json, d.scores_json, d.advice_json, d.stage, d.total, admin) } };

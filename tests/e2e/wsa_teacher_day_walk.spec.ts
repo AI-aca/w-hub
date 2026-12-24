@@ -332,6 +332,8 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
     // [진단하기] → 학생 화면으로 옮겨 3초마다 작업 확인(admJobGet) — 끝날 때까지 그 화면에 둔다
     const fin = op.waitForResponse(async (r) => { if (!(r.request().postData() ?? "").includes("admJobGet")) return false; try { const j = (await r.json()).job; return ["done", "failed", "stopped"].includes(j?.status); } catch { return false; } }, { timeout: 180_000 });
     await row(op, who).getByRole("button", { name: "진단하기" }).click();
+    // 가짜 AI 의 생기부 글은 1학년뿐인데 3-1까지로 골랐으므로 시작 전에 한 번 묻는다
+    await op.getByRole("dialog", { name: "반영 학기 확인" }).getByRole("button", { name: "그대로 진행" }).click({ timeout: 60_000 });
     const jr = await (await fin).json();
     expect(jr.job.status, `원장 진단 작업: ${jr.job.error ?? ""}`).toBe("done");
     await oc.close();

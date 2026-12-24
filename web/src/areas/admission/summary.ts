@@ -6,7 +6,7 @@ import { pct0 } from "../../shared/core/round1";
 import { ymdhm } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { D, GATE_CLS, loadDiag, STAGE_KO } from "./state";
+import { D, GATE_CLS, loadDiag, noTermText, STAGE_KO } from "./state";
 import { reportLinks } from "./student";
 
 const AREA_KO = ["영역 1 · 학업역량", "영역 2 · 진로적합성", "영역 3 · 인성"];
@@ -35,6 +35,7 @@ export function summaryCard(app: App): TemplateResult {
   return html`<div class="card" aria-label="결과 요약"><div class="ch"><h3>결과 요약</h3>
       <span class="note">${ymdhm(d.created_at)} · 반영 학기 ${STAGE_KO[d.stage as keyof typeof STAGE_KO] ?? d.stage_label}${d.engine === "sci" ? " · 옮겨 온 채점 결과" : ""}</span></div>
     <div class="cb">
+      ${d.no_terms?.length ? html`<div class="callout al-in" role="note" aria-label="성적 누락 안내">${noTermText(d.no_terms)}</div>` : nothing}
       ${g ? html`<h4 style="margin:0 0 6px">① 내신(성취도) 관문 <span class="note">※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</span></h4>
         <div class="callout" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:14px">
           <span class=${GATE_CLS[g.status]}>${GATE_HEAD[g.status]}</span>

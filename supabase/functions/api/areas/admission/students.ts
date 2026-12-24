@@ -13,6 +13,7 @@ import { recordReady, runningJob } from "../../lib/admission_job.ts";
 import { aiReady } from "../../lib/admission_ai.ts";
 import { UNASSIGNED } from "../../lib/admission_essaysave.ts";
 import { workCounts, type WorkCounts } from "../../lib/admission_work.ts";
+import { missingTermsOf } from "../../lib/admission_score.ts";
 import { FO_MIN_TEXT } from "../../lib/admission_foai.ts";
 
 /** 학생 목록 원자료(등록 줄마다 한 줄, 가장 최근 진단·끝나지 않은 작업 포함). 학생 목록 화면(admList)과 첫 화면(areas/core/home.ts)이 같이 쓴다. */
@@ -104,13 +105,14 @@ export default [
         from admission.record_files f left join core.users u on u.email = f.uploaded_by
         where f.student_id = ${s.id} and f.status = 'active' order by f.uploaded_at desc, f.id desc`;
       const diags = await tx`select d.id::int as id, d.stage, d.total::float8 as total, d.gate_status as gate, d.created_at, d.engine, d.record_file_id::int as record_file_id,
-          d.advice_json is not null as has_advice, coalesce(u.name, '') as by_name
+          d.advice_json is not null as has_advice, coalesce(u.name, '') as by_name, d.missing_terms,
+          jsonb_build_object('mathGrades', d.extracted_json->'mathGrades', 'sciGrades', d.extracted_json->'sciGrades', 'allGrades', d.extracted_json->'allGrades') as grades
         from admission.diagnoses d left join core.users u on u.email = d.created_by
         where d.student_id = ${s.id} and d.status = 'active' order by d.created_at desc, d.id desc`;
       const [hid] = await tx`select (select count(*)::int from admission.record_files where student_id = ${s.id} and status = 'archived')
           + (select count(*)::int from admission.diagnoses where student_id = ${s.id} and status = 'archived') as n`;
       const jid = await runningJob(tx, ws, s.id);
-      return { ok: true, student: s, regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status, ver: r.ver, diag_hidden: r.diag_hidden })) : regs, ...(fo ? {} : { work }), files, diagnoses: diags, hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx), ready: await recordReady(tx, ws) };
+      return { ok: true, student: s, regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status, ver: r.ver, diag_hidden: r.diag_hidden })) : regs, ...(fo ? {} : { work }), files, diagnoses: diags.map(({ grades, ...d }) => ({ ...d, no_terms: d.engine === "record" ? missingTermsOf(grades, d.stage) : [] })), hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx), ready: await recordReady(tx, ws) };
     },
   }),
 ];
