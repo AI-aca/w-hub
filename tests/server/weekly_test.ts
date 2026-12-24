@@ -15,7 +15,15 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
+import type { Tx } from "../../supabase/functions/api/lib/db.ts";
+import type { RecChange } from "../../supabase/functions/api/areas/weekly/actions.ts";
+import type { Field } from "../../supabase/functions/api/lib/weekly_cell.ts";
 const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
+// 서버 모듈은 위 환경 값을 넣은 뒤에 읽어야 해서 여기서도 import() 로 부른다
+const { default: weeklyActions, logRecords, mockInfo } = await import("../../supabase/functions/api/areas/weekly/actions.ts");
+const { putRecord, recVal } = await import("../../supabase/functions/api/lib/weekly_cell.ts");
+const { same } = await import("../../supabase/functions/api/lib/class_change.ts");
+const { cellOf } = await import("../../supabase/functions/api/lib/scope.ts");
 
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
@@ -290,6 +298,101 @@ Deno.test({ name: "붙여넣기: 다른 반 학생 줄이 섞이면 아무것도
   eq(bad.status, 400, "B반 학생이 섞임");
   eq((await W(tch, "weeklySheet", cell)).json.records.length, 0, "앞 줄(A반 학생)도 들어가지 않음");
   eq((await W(tch, "recordsPaste", { ...cell, field: "test", rows: [{ student_id: I.가학생, value: 60 }] })).json.records.length, 1);
+}});
+
+// ---- 붙여넣기를 한 번에 저장(속도): 고치기 전 코드(287a165c recordsPaste 의 학생마다 저장하던 줄)와 같은 값인지 ----
+type PasteCell = { id: number; session_id: number; class_id: number; term_id: number; course_id: number };
+/** 고치기 전: 학생마다 잠그고 · 학생마다 저장(putRecord). 권한 · 명단 확인은 부르는 쪽 시험이 따로 본다 */
+async function OLD_paste(tx: Tx, c: PasteCell, f: Field, rows: { student_id: string; value: unknown }[], by: string) {
+  for (const sid of [...new Set(rows.map((r) => r.student_id))].sort()) await tx`select pg_advisory_xact_lock(hashtext(${`weekly-rec|${c.session_id}|${c.class_id}|${sid}`}))`;
+  const mi = await mockInfo(tx, c);
+  const prev = new Map((await tx`select student_id::text as sid, ${tx(f)} as v from class.records where session_id = ${c.session_id} and class_id = ${c.class_id}`)
+    .map((x) => [x.sid as string, recVal(f, x.v)]));
+  const changes: RecChange[] = [];
+  for (const r of rows) {
+    const had = prev.has(r.student_id), was = had ? prev.get(r.student_id) : null;
+    const put = await putRecord(tx, c, r.student_id, f, r.value, by, mi);
+    if (!had || !same(was, put.value)) changes.push({ student_id: r.student_id, field: f, before: was ?? null, after: put.value, row_new: !had });
+    prev.set(r.student_id, put.value);
+  }
+  await logRecords(tx, "weiz", by, c, "paste", changes);
+}
+Deno.test({ name: "붙여넣기 한 번에 저장: 질의 수가 학생 수와 상관없음 · 기록 줄 · 판 번호 · 바뀐 내역 · 틀린 값 글이 학생마다 저장하던 때와 같음", ...opts, fn: async () => {
+  const on = "2027-03-20", ids: string[] = [];
+  for (let i = 1; i <= 12; i++) {
+    const s = (await W(owner, "studentSave", { name: `묶음${String(i).padStart(2, "0")}` })).json;
+    await W(owner, "rosterAdd", { course_id: I.course, student_ids: [s.id] });
+    const r = (await W(owner, "rosterList", { course_id: I.course })).json.rows.find((x: J) => x.student_id === s.id);
+    eq((await W(owner, "rosterSave", { course_id: I.course, student_id: s.id, ver: r.ver, class_id: I.A })).status, 200);
+    ids.push(s.id);
+  }
+  const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", mock: true, cells: [{ class_id: I.A, subject_id: I.sub, staff_id: I.staff }] })).json;
+  const cell = { session_id: d.sessions.find((x: J) => x.on_date === on).id as number, class_id: I.A as number };
+  // 앞 절반은 이미 기록 줄이 있음(값 · 다른 칸도 섞어서)
+  eq((await W(owner, "recordsPaste", { ...cell, field: "hw", rows: ids.slice(0, 6).map((student_id, i) => ({ student_id, value: "ABCD"[i % 4] })) })).status, 200);
+  eq((await W(owner, "recordsPaste", { ...cell, field: "test", rows: ids.slice(4, 8).map((student_id, i) => ({ student_id, value: 50 + i })) })).status, 200);
+  const act = weeklyActions.find((a) => a.name === "recordsPaste")!;
+  let n = 0;
+  const pg = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1, onnotice: () => {}, debug: () => { n++; } });
+  class Undo extends Error {}
+  /** 한 거래 안에서 저장하고 남은 것을 모두 읽은 뒤 되돌린다 → 같은 처음 상태에서 두 길을 견줌 */
+  const after = async (fn: (tx: Tx) => Promise<unknown>) => {
+    let out: unknown, q = 0;
+    await pg.begin(async (t) => {
+      const tx = t as unknown as Tx, [{ m }] = await tx`select coalesce(max(id), 0)::int as m from class.change_log`;
+      n = 0;
+      let err = "";
+      // 틀린 값은 저장점 안에서 — 서버는 거래째 되돌리므로 남는 줄이 없어야 한다(아래 화면 요청으로 따로 확인)
+      await t.savepoint((sp) => fn(sp as unknown as Tx)).catch((e: Error) => { err = `${(e as { status?: number }).status} ${e.message}`; });
+      q = n;
+      out = { err,
+        rows: await tx`select student_id::text as sid, att, book, beh, nt, hw, act, act_g, test::text as test, mock::text as mock, ver, updated_by, updated_at = now() as touched
+          from class.records where session_id = ${cell.session_id} and class_id = ${cell.class_id} order by 1`.then((r) => [...r]),
+        log: await tx`select student_id::text as sid, course_id, term_id, target, kind, field, session_id, class_id, subject_id, before, after, row_new, label, email
+          from class.change_log where id > ${m} order by id`.then((r) => [...r]) };
+      throw new Undo();
+    }).catch((e) => { if (!(e instanceof Undo)) throw e; });
+    return { out, q };
+  };
+  const me = { email: "owner@test.kr", name: "원장", is_owner: true };
+  const now = (f: string, rows: J[]) => (tx: Tx) => act.run({ tx, ws: "weiz", me, body: { ...cell, field: f, rows }, ctx: { ip: "", ua: "" }, access: { role: "owner", center_ids: null } as never });
+  const c = await pg.begin((t) => cellOf(t as unknown as Tx, "weiz", cell.session_id, cell.class_id)) as unknown as PasteCell;
+  const mix: [string, string, J[]][] = [
+    ["과제(있던 값 · 새 줄 · 같은 값)", "hw", ids.map((student_id, i) => ({ student_id, value: "ABBD"[i % 4] }))],
+    ["과제 비우기(빈 글 · null · 없음)", "hw", ids.map((student_id, i) => ({ student_id, ...(i % 3 ? { value: i % 3 === 1 ? "" : null } : {}) }))],
+    ["테스트 점수(소수 · 글자 숫자 · 빈칸)", "test", ids.map((student_id, i) => ({ student_id, value: i % 5 === 0 ? "" : i % 2 ? String(60.25 + i) : 60 + i }))],
+    ["평가 원점수", "mock", ids.map((student_id, i) => ({ student_id, value: 10.5 + i }))],
+    ["발표 횟수", "act", ids.map((student_id, i) => ({ student_id, value: String(i) }))],
+    ["수업 참여", "act_g", ids.map((student_id, i) => ({ student_id, value: "ABC"[i % 3] }))],
+    ["노트", "nt", ids.map((student_id, i) => ({ student_id, value: i % 4 }))],
+    ["태도", "beh", ids.map((student_id) => ({ student_id, value: 0 }))],
+    ["출결", "att", ids.map((student_id, i) => ({ student_id, value: ["출석", "지각", "결석"][i % 3] }))],
+    ["같은 학생이 여러 번(뒤의 값이 앞의 값에서)", "hw", [0, 9, 0, 1, 9, 0].map((k, i) => ({ student_id: ids[k], value: "ABCDAB"[i] }))],
+    ["가운데 틀린 값 둘 → 앞의 것을 알림", "test", ids.map((student_id, i) => ({ student_id, value: i === 5 ? 101 : i === 9 ? "글자" : 70 }))],
+    ["틀린 과제", "hw", ids.map((student_id, i) => ({ student_id, value: i === 3 ? "E" : "A" }))],
+  ];
+  for (const [name, f, rows] of mix) {
+    const a = await after((tx) => OLD_paste(tx, c, f as Field, rows as never, me.email)), b = await after(now(f, rows));
+    eq(b.out, a.out, name);
+  }
+  // 질의 수
+  const one = await after(now("hw", [{ student_id: ids[0], value: "C" }])), all = await after(now("hw", ids.map((student_id) => ({ student_id, value: "C" }))));
+  console.log(`recordsPaste 질의 수: 1명 ${one.q} · ${ids.length}명 ${all.q}`);
+  eq(all.q, one.q, "학생이 늘어도 질의 수가 같음");
+  // 화면 요청으로: 틀린 값이 섞이면 아무것도 남지 않고, 답은 고른 칸의 표 그대로
+  const before = (await W(owner, "weeklySheet", cell)).json;
+  const bad = await W(owner, "recordsPaste", { ...cell, field: "test", rows: ids.map((student_id, i) => ({ student_id, value: i === 11 ? 101 : 70 })) });
+  eq([bad.status, bad.json.error], [400, "위클리테스트는 100점까지입니다."]);
+  eq((await W(owner, "weeklySheet", cell)).json, before, "아무것도 들어가지 않음");
+  const got = (await W(owner, "recordsPaste", { ...cell, field: "act", rows: ids.map((student_id) => ({ student_id, value: 3 })) })).json;
+  eq(got, (await W(owner, "weeklySheet", cell)).json, "답 = 그 칸의 표");
+  // 같은 순간: 붙여넣기 둘 + 칸 저장(보던 값이 다르면 409) — 멈추지 않고(교착 없음) 마지막 값은 붙여넣기 하나의 값으로 모두 같음
+  await race(["recordsPaste", "recordSave"], { statuses: [200, 200, 409], calls: [
+    () => W(owner, "recordsPaste", { ...cell, field: "nt", rows: ids.map((student_id) => ({ student_id, value: 1 })) }),
+    () => W(tch, "recordsPaste", { ...cell, field: "nt", rows: [...ids].reverse().map((student_id) => ({ student_id, value: 2 })) }),
+    () => W(owner, "recordSave", { ...cell, student_id: ids[4], field: "nt", value: 9, from: 7 })] });
+  eq(new Set((await W(owner, "weeklySheet", cell)).json.records.filter((r: J) => ids.includes(r.student_id)).map((r: J) => r.nt)).size, 1, "두 붙여넣기가 섞이지 않음");
+  await pg.end();
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });
