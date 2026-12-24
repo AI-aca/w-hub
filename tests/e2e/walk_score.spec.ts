@@ -232,7 +232,7 @@ test("9 (12-17 결정) Q4 표 위 안내는 390 에서 세 줄 이하 · 옮긴 
   await page.goto(`/#/${WS}/class/${S.tA2}/input`); await calm(page);
   await page.getByRole("button", { name: "사용 안내" }).first().click();
   const old = page.getByRole("region", { name: "실전특강 사용법 글" });
-  for (const t of ["원점수 ÷ 만점 × 100", "모의고사 점수는 여기가 아니라 모의고사에서 넣습니다", "‘입력 전’으로 보고", "사후관리 기록을 한곳에서 확인합니다", "기한 경과로 바뀝니다"]) await expect(old).toContainText(t);
+  for (const t of ["원점수 ÷ 만점 × 100", "모의고사 점수는 여기가 아니라 모의고사에서 넣습니다", "모의고사 › 성적 입력에서 점수 칸을 비워 둡니다", "사후관리 기록을 한곳에서 확인합니다", "기한 경과로 바뀝니다"]) await expect(old).toContainText(t);
 });
 
 test("10 (12-17 결정) Q1 모의 성적 입력 표: 만점 · 평균 줄 첫 칸에 이름", async ({ page }) => {
