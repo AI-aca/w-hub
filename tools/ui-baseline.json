@@ -58,34 +58,6 @@
   }
  },
  "word": {
-  "web/src/areas/admin/areas.ts": {
-   "지우다 → 삭제": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/admin/form.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/admin/log_text.ts": {
-   "다른 사람(저장 겹침) → 다른 분": 1
-  },
-  "web/src/areas/admin/merge.ts": {
-   "명단 학생 → 명부 학생": 4
-  },
-  "web/src/areas/admin/merge_diag_view.ts": {
-   "명단 학생 → 명부 학생": 4
-  },
-  "web/src/areas/admin/merge_view.ts": {
-   "명단 학생 → 명부 학생": 4
-  },
-  "web/src/areas/admin/org.ts": {
-   "편집 → 고치기": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1,
-   "비고·메모 겹쳐 쓴 칸 → 비고": 1
-  },
-  "web/src/areas/admin/users.ts": {
-   "편집 → 고치기": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
   "web/src/areas/admission/assignments.ts": {
    "문의·말씀·부탁·요청해 주세요 → 요청하세요": 2,
    "더하기 → 추가": 1,
@@ -456,8 +428,6 @@
    "인쇄 단추 다른 이름 → PDF로 저장 · 인쇄·PDF · 반 전체 인쇄": 1,
    "고친 것 취소 → 고친 것 버리기": 1,
    "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 2,
-   "편집 → 고치기": 1,
-   "지우다 → 삭제": 1,
    "이력 → 바뀐 내역 · ○○ 기록 · 이전 버전": 1
   },
   "web/src/shell/guide/content_adm.ts": {
