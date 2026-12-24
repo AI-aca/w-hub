@@ -87,7 +87,7 @@ export function reportDialog(app: App, did0: string, mode0: string, o: { modeHre
 }
 const fileName = (s: Resp["student"], stage: Stage, mode: Mode) => `[진단 결과표] ${label(s)} ${sch(s.school_name)} ${TERM_KO[stage]}까지${mode === "teacher" ? " 선생님용" : ""}`.replace(/\s+/g, " ");
 /** 지금 열쇠(진단·종류)의 결과표를 부른다(바뀌면 앞 요청을 기다리지 않음 — 늦게 온 앞 응답은 load 가 버림) */
-const NO_ADMIN = "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.";
+const NO_ADMIN = "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 권한을 요청하세요.";
 function ensure(app: App, did: number, mode: Mode): void {
   const key = `${did}/${mode}`;
   if (R.key === key) return;
@@ -142,8 +142,8 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
   const fin = w.stage === "ALL";
   const FIN_GATE = { fail: "3학년 1학기까지 반영한 내신 기준으로는 서류 평가에서 불리한 상태입니다. 남은 학기가 없어 내신은 이대로 반영되니, 서류·면접 준비에 집중하세요.",
     warn: "3학년 1학기까지 반영한 내신에 B가 2개 있습니다. 남은 학기가 없어 내신은 이대로 반영됩니다.", pass: "3학년 1학기까지 반영한 내신 기준이 안정적입니다." } as const;
-  const head3 = dgHead(app, "생활기록부 진단 리포트", w.center_id, w.center); // 머리 로고 차례는 dgframe.ts(총괄 결정 2)
-  const foot = html`<div class="dg-pf"><span>생활기록부 진단 · ${w.name}</span><span></span></div>`;
+  const head3 = dgHead(app, "생기부 진단 결과표", w.center_id, w.center); // 머리 로고 차례는 dgframe.ts(총괄 결정 2)
+  const foot = html`<div class="dg-pf"><span>생기부 진단 · ${w.name}</span><span></span></div>`;
   const bar = (b: { name: string; cur: number; max: number; rem: number }, tot = false) => {
     // 배점(max)이 없는 진단(점수 칸이 빈 옛 자료)은 0% — NaN 이 글·막대 폭에 나오지 않게(총괄 msg_6534f48c2746 1)
     const c = Math.max(0, b.cur), p1 = b.max > 0 ? c / b.max * 100 : 0, p2 = b.max > 0 ? Math.max(0, Math.min(b.rem, b.max - c)) / b.max * 100 : 0;
@@ -290,7 +290,7 @@ async function pdf(btn: HTMLButtonElement, fname: string): Promise<void> {
   btn.disabled = true; btn.textContent = "PDF 만드는 중…";
   try {
     download(await pdfBytes(), safeName(fname + ".pdf"), "application/pdf");
-  } catch { toast("PDF를 만들지 못했습니다. 인쇄 버튼으로 PDF 저장을 이용해 주세요.", "bad"); }
+  } catch { toast("PDF를 만들지 못했습니다. 인쇄 단추로 PDF 저장을 이용해 주세요.", "bad"); }
   finally { btn.disabled = false; btn.textContent = lab; }
 }
 

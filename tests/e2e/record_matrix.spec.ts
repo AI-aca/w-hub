@@ -34,10 +34,10 @@ const KIDS: { k: string; name: string; sci: boolean; gifted: boolean; late?: boo
 ];
 const S: J = { tk: {}, sid: {}, tid: {}, did: {} };
 const call = (rq: APIRequestContext, action: string, body: J = {}, who = OW) => apiCall(rq, action, body, S.tk[who], "weiz");
-const hist = (page: Page) => page.getByLabel("진단 이력").locator("tbody tr:not(:has(td.empty))");
+const hist = (page: Page) => page.getByLabel("진단 기록").locator("tbody tr:not(:has(td.empty))");
 /** 지금 진단 이력 줄 수('이력이 없습니다' 줄은 세지 않음) */
 const histN = async (page: Page) => {
-  await expect(page.getByLabel("진단 이력")).toBeVisible({ timeout: SLOW });
+  await expect(page.getByLabel("진단 기록")).toBeVisible({ timeout: SLOW });
   return await hist(page).count();
 };
 const rec = (sid: string) => `/#/weiz/record/${sid}`;

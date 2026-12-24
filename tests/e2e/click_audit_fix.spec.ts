@@ -517,8 +517,8 @@ async function stuIqOpen(page: Page): Promise<{ tid: number }> {
 }
 async function stuIqSave(page: Page, text: string): Promise<void> {
   await page.getByLabel("내 답").fill(text);
-  await page.getByRole("button", { name: "답변 저장하기" }).click();
-  await page.getByRole("dialog", { name: "답변 저장하기" }).getByRole("button", { name: "저장" }).click();
+  await page.getByRole("button", { name: "답변 저장" }).click();
+  await page.getByRole("dialog", { name: "답변 저장" }).getByRole("button", { name: "저장" }).click();
 }
 
 test("저장 응답 1. 학생 링크 답 저장: 200 인데 본문이 HTML(JSON 아님)이면 성공으로 넘기지 않고 실패 안내 · 쓴 답은 남음", async ({ page }) => {

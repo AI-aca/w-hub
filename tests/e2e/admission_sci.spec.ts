@@ -386,7 +386,7 @@ test("입학요강(열람): 목록·보기만(업로드·내려받기·고치기
 test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → 저장 · 학년도 거르기) · 문자 추가 안내 저장", async ({ page }) => {
   await open(page, "sci-ad@test.kr", "/#/weiz/essay/settings");
   await expect(page.getByRole("heading", { name: "자소서 설정" })).toBeVisible();
-  const card = page.getByLabel("과학고별 자소서 문항 및 글자수");
+  const card = page.getByLabel("과학고별 자소서 문항 및 글자 수");
   await expect(card.locator("tbody tr")).toHaveText([/가상과학고\s*기본\s*포함\s*1개/]);
   const addBtn = () => card.getByRole("button", { name: "+ 과학고 추가" });
   const ed = page.getByLabel("자소서 문항 고치기");
@@ -408,7 +408,7 @@ test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → �
   await ed.getByLabel("1번 문항 내용").fill("가상 문항 내용입니다.");
   await ed.getByRole("button", { name: "+ 상세 추가" }).click();
   await ed.getByLabel("1번 소문항 1 제목").fill("가상 소문항");
-  await ed.getByLabel("1번 소문항 1 글자수").fill("500");
+  await ed.getByLabel("1번 소문항 1 글자 수").fill("500");
   await clean(page, "자소서 문항 고치기");
   await shot(page, "06_설정_자소서문항");
   { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_sci_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
@@ -471,7 +471,7 @@ test("합불 저장 표시·동시 수정(6-A): 다른 사람이 먼저 바꾸�
   const cur = ((await call(request, "admList")).rows as J[]).find((r) => r.track_id === S.tB)!;
   await call(request, "admPassSave", { track_id: S.tB, key: "result_1st", value: "합", ver: cur.ver });
   await sel.selectOption("불");
-  await expect(page.locator(".toast").last()).toContainText("다른 선생님이 먼저 가상과을 학생의 합불을 바꿨습니다. 최신 값을 다시 불러왔으니 확인한 뒤 다시 골라 주세요.");
+  await expect(page.locator(".toast").last()).toContainText("다른 분이 먼저 가상과을 학생의 합불을 바꿨습니다. 최신 값을 다시 불러왔으니 확인한 뒤 다시 골라 주세요.");
   await expect(page.locator(".hsave")).toHaveText("저장 안 됨");
   await expect(page.locator(".hsave").getByRole("button"), "충돌은 다시 보내지 않음(남의 값을 덮지 않게)").toHaveCount(0);
   await expect(sel, "최신 값(남이 고른 합)").toHaveValue("합");
@@ -523,7 +523,7 @@ test("합불 다시 보내기(PR #110 검수 중간): 저장 실패 뒤 그사�
   fail = false;
   await page.locator(".hsave").getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" }).click();
   // 다시 보내기는 처음 고를 때의 ver 로 보낸다 → 서버 409 → 충돌 안내, 다시 보내기 단추 없음, 남의 값 그대로
-  await expect(page.locator(".toast").last()).toContainText("다른 선생님이 먼저 가상과을 학생의 합불을 바꿨습니다.");
+  await expect(page.locator(".toast").last()).toContainText("다른 분이 먼저 가상과을 학생의 합불을 바꿨습니다.");
   await expect(page.locator(".hsave")).toHaveText("저장 안 됨");
   await expect(page.locator(".hsave").getByRole("button")).toHaveCount(0);
   await expect(sel).toHaveValue("불");

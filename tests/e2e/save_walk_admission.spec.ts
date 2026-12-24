@@ -40,7 +40,7 @@ test("준비: 입시 영역 켜기 · 가상 학생 · 지원학교 문항 · �
 
 /** [저장하기] → 확인 창 [저장] */
 async function saveEssay(page: Page) {
-  await page.getByRole("button", { name: "저장하기" }).click();
+  await page.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(page, "자소서 저장").getByRole("button", { name: "저장", exact: true }).click();
 }
 

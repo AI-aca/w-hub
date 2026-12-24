@@ -320,7 +320,7 @@ test("영재학교 지원 학생(선생님): 영재만 → \x27지원학교 미�
   await expect(page.locator(".head")).toContainText(`영재학교 ${GIFT}`);
   await expect(page.locator(".ps-prompt")).toHaveText("가상 영재학교 문항입니다.");
   await page.getByRole("textbox", { name: "자소서 글" }).fill("가상 영재학교만 지원한 학생의 글입니다.");
-  await page.getByRole("button", { name: "저장하기" }).click();
+  await page.getByRole("button", { name: "저장", exact: true }).click();
   await page.getByRole("dialog", { name: "자소서 저장" }).getByRole("button", { name: "저장" }).click();
   await expect(page.locator(".head .savest")).toHaveText("저장됨");
   expect((await db`select school_name from admission.essays where track_id = ${S.tB}`).map((r) => r.school_name)).toEqual([GIFT]);
@@ -335,7 +335,7 @@ test("영재학교 지원 학생(선생님): 영재만 → \x27지원학교 미�
   await expect(page.locator(".ps-prompt")).toHaveText("가상 영재학교 문항입니다.");
   await expect(page.getByRole("combobox", { name: "문항" }).locator("option")).toHaveText([`${GIFT} · ${GQ}`]);
   await shot(page, "12_둘다_영재학교_고름_1440");
-  await page.getByRole("link", { name: "보기·PDF" }).click();
+  await page.getByRole("link", { name: "보기·인쇄" }).click();
   await expect(page.locator(".ev-meta")).toContainText(`영재학교 ${GIFT}`);
   await expect(page.locator(".ev-q h2")).toHaveText([`[${GQ}]`]);
   // 목록(항목 170): 왼쪽 영재학교 자소서 · 과학고 자소서. 영재학교만 지원한 학생은 영재학교 자소서에만 · 지원학교 칸 = 그 학교
@@ -435,7 +435,7 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   await expect(ta).not.toHaveAttribute("readonly", "");
   await ta.evaluate((t: HTMLTextAreaElement) => { t.focus(); t.setSelectionRange(0, 0); });
   await page.keyboard.type("가상 영재 제출 뒤 과학고 글. ");
-  await page.getByRole("button", { name: "저장하기" }).click();
+  await page.getByRole("button", { name: "저장", exact: true }).click();
   await dlg("자소서 저장").getByRole("button", { name: "저장" }).click();
   await expect(page.locator(".ps-top .savest")).toHaveText("저장됨");
   expect((await db`select count(*)::int as n from admission.essays where track_id = ${S.tA} and school_name = ${SCH} and writer = '학생' and content like '가상 영재 제출 뒤 과학고 글.%'`)[0].n).toBe(1);
@@ -452,8 +452,8 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   const card = page.getByLabel("내 자기소개서");
   // 칸은 이름(dt)으로 찾음 — 학생 링크 첫 화면에서 학년도 · 학생명 줄을 뺀 뒤(항목 170 A11 · db285280) 차례 번호가 바뀌어 옛 화면 기준이던 것
   const kv = (k: string) => card.locator(`dt:text-is("${k}") + dd`);
-  await expect(kv("최종여부")).toContainText("과학고 최종제출");
-  await expect(kv("최종여부")).toContainText("영재학교 최종제출");
+  await expect(kv("최종여부")).toContainText("과학고 최종 제출");
+  await expect(kv("최종여부")).toContainText("영재학교 최종 제출");
   await expect(kv("글자수 현황")).toContainText("과학고");
   await expect(kv("글자수 현황")).toContainText("영재학교");
   await clean(page, "두 학교 제출 뒤 첫 화면");
@@ -468,11 +468,11 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   // 상태 칸은 차례 번호가 아니라 머리 이름(자소서 상태)으로 찾는다 — 목록 칸이 늘거나 줄어도(입시 학년도 칸 등) 같은 칸을 본다
   const stCell = async () => { await expect(rowA).toHaveCount(1); const hs = (await page.locator(".content table.t thead th").allInnerTexts()).map((x) => x.trim()); const i = hs.indexOf("자소서 상태"); expect(i, `자소서 상태 칸: ${hs.join(",")}`).toBeGreaterThan(-1); return rowA.locator("td").nth(i); };
   await expect(rowA.locator(".ps-per")).toHaveCount(0);
-  await expect(await stCell()).toHaveText("최종제출");
+  await expect(await stCell()).toHaveText("최종 제출");
   await shot(page, "17_목록_학교마다_상태");
   await page.locator(".side").getByRole("link", { name: "영재학교 자소서" }).click();
   await expect(page.getByRole("heading", { name: "영재학교 자소서" })).toBeVisible();
-  await expect(await stCell()).toHaveText("최종제출");
+  await expect(await stCell()).toHaveText("최종 제출");
   expect(errs, "콘솔 오류 0건").toEqual([]);
   sql(`update core.workspace_areas set ready = false where area = 'admission'`);
 });

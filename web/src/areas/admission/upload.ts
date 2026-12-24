@@ -24,7 +24,7 @@ let uploading = false;
  *  서버(admRecordAdd)는 같은 위치면 새 줄 없이 앞 등록을 알려 준다(again) — 파일이 둘이 되지 않는다 */
 let sent: { file: File; sid: string; stage: string; diagnose: boolean; path: string } | null = null;
 /** 작업공간 B 같은 파일 다시 진단 확인 창(제목·글·단추) — 파일 줄 [다시 진단](foreign_record.ts)과 멈춘 작업 [다시 시작]이 같이 쓴다 */
-export const FO_REDO_ASK = ["다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 이력에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단"] as const;
+export const FO_REDO_ASK = ["다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 진단 기록에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단"] as const;
 addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 /** [생기부 올리기] 창(항목 117 — 생기부 목록 줄 끝 · 학생 한 명 생기부 진단 탭이 같은 창을 쓴다). 칸은 uploadCard 그대로(반영 학기 1-2·2-1·2-2·3-1까지 + PDF).
@@ -145,7 +145,7 @@ export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void
   return startOnce(app, async () => {
     // 이미 진단한 파일을 다시 진단하기는 확인을 거친 뒤에만(서버도 redo 없이는 막음 — 같은 파일 두 번 진단 막기, PR #53 검수)
     const redo = diagnose && f.diagnosed;
-    if (redo && !await ask("다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 이력에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단")) return;
+    if (redo && !await ask("다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 진단 기록에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단")) return;
     try {
       const body = { record_file_id: f.id, diagnose, ...(redo ? { redo: true } : {}) };
       const r = diagnose && D.data ? await startChecked(app, D.id, label(D.data.student), body) : await api<{ job_id: string; running?: boolean }>("admDiagStart", body);

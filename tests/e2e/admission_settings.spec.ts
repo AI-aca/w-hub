@@ -74,7 +74,7 @@ test("권한: 입력 계정은 설정 주소로 와도 공용 권한 안내(학�
   await expect(d).toHaveAttribute("data-kind", "perm");
   await expect(d).toContainText("‘생기부 설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
   await expect(d.getByRole("link", { name: "학생 목록으로 가기" })).toHaveAttribute("href", "#/weiz/record");
-  await expect(page.getByRole("button", { name: "엑셀로 내려받기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "엑셀로 내보내기" })).toHaveCount(0);
   await clean(page, "설정 권한 안내", true);
   await page.goto("/#/weiz/record/exemplars");
   await expect(page.getByTestId("denied")).toContainText("‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");

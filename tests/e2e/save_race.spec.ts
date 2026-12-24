@@ -101,7 +101,7 @@ test("학생 링크 자소서(저장 2초 늦춤): [저장하기] 뒤 저장이 
   const ta = page.getByLabel("자소서 글");
   await ta.fill("가상 첫 글.");
   await slow(page, ["stuEssaySave"]);
-  await page.getByRole("button", { name: "저장하기" }).click();
+  await page.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(page, "자소서 저장").getByRole("button", { name: "저장" }).click();
   await ta.fill("가상 첫 글. 저장 중에 더 쓴 글.");
   // 더 쓴 글이 남았으므로 '전체 저장 완료'가 아니라, 더 쓴 글은 아직 저장 전이라는 알림
@@ -114,7 +114,7 @@ test("학생 링크 자소서(저장 2초 늦춤): [저장하기] 뒤 저장이 
   await shot(page, "01_학생자소서_저장중_더쓴글_남음");
   // 남은 글을 다시 저장하면 서버에도 들어감
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  await page.getByRole("button", { name: "저장하기" }).click();
+  await page.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(page, "자소서 저장").getByRole("button", { name: "저장" }).click();
   await expect(page.locator("#toasts .toast").last()).toContainText("전체 문항의 저장이 성공적으로 완료되었습니다.");
   await page.reload(); await idle(page);
@@ -132,7 +132,7 @@ test("학생 링크 공통과제(저장 2초 늦춤): [답 저장하기] 뒤 저
   const ta = page.getByLabel("공통과제 1 내 답");
   await ta.fill("가상 과제 답.");
   await slow(page, ["stuAsgSave"]);
-  await page.getByRole("button", { name: "답 저장하기" }).click();
+  await page.getByRole("button", { name: "답 저장" }).click();
   await ta.fill("가상 과제 답. 저장 중에 더 쓴 답.");
   await expect(page.locator("#toasts")).toContainText("답을 저장했습니다.");
   await page.waitForTimeout(1000); // 저장 뒤 그려진 뒤
@@ -153,7 +153,7 @@ test("선생님 자소서 편집창(저장 2초 늦춤): [저장하기] 뒤 저�
   await expect(ta).toHaveValue("가상 첫 글. 저장 중에 더 쓴 글.");
   await ta.fill("가상 선생님이 고친 글.");
   await slow(page, ["admEssaySave"]);
-  await page.locator(".head").getByRole("button", { name: "저장하기" }).click();
+  await page.locator(".head").getByRole("button", { name: "저장", exact: true }).click();
   await dlg(page, "자소서 저장").getByRole("button", { name: "저장" }).click();
   await ta.fill("가상 선생님이 고친 글. 저장 중에 더 고침.");
   await expect(page.locator("#toasts")).toContainText("저장했습니다.");
