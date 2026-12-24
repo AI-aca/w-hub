@@ -186,7 +186,9 @@ export default [
     },
   }),
 
-  /** 엑셀에서 붙여넣기: 한 항목을 여러 학생에게 한꺼번에. 하나라도 틀리면 아무것도 넣지 않는다. */
+  /** 엑셀에서 붙여넣기: 한 항목을 여러 학생에게 한꺼번에. 하나라도 틀리면 아무것도 넣지 않는다.
+   *  줄에 from(화면이 보던 값)이 있으면 칸 하나 저장(recordSave)과 같은 규칙으로 그 칸만 견준다: 그사이 바뀐 칸은 넣지 않고 나머지는 저장,
+   *  답에 blocked(막은 칸 = 학생 · 지금 값)를 붙인다. 이미 그 값인 칸은 그대로 둔다. from 이 없는 줄(옛 화면)은 견주지 않고 전처럼 저장. */
   defineAction({
     name: "recordsPaste", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
@@ -198,8 +200,8 @@ export default [
       if (!rows.length) fail("넣을 값이 없습니다.");
       const cleanRows = rows.map((r) => {
         if (!r || typeof r !== "object" || Array.isArray(r)) fail("붙여넣기 줄 모양이 올바르지 않습니다.");
-        const o = r as { student_id?: unknown; value?: unknown };
-        return { student_id: uuidIn(o.student_id, "학생"), value: o.value };
+        const o = r as { student_id?: unknown; value?: unknown; from?: unknown };
+        return { student_id: uuidIn(o.student_id, "학생"), value: o.value, ...("from" in o ? { from: o.from } : {}) };
       });
       await lockCell(tx, c);
       // 그 수업 날 이 반이던 학생(반 이력), 그날 휴회 학생은 뺀다(옛 규칙 = 지금 반·수강 중만)
@@ -211,16 +213,26 @@ export default [
       const prev = new Map((await tx`select student_id::text as sid, ${tx(f)} as v from class.records where session_id = ${c.session_id} and class_id = ${c.class_id}`)
         .map((x) => [x.sid as string, recVal(f, x.v)]));
       const changes: RecChange[] = [];
-      const vals = cleanRows.map((r) => ({ student_id: r.student_id, value: checkValue(f, r.value, mi) })); // 하나라도 틀리면 여기서 멈춤(넣기 전)
-      await putRecords(tx, c, f, vals, me.email);
-      for (const { student_id: sid, value } of vals) {
-        const had = prev.has(sid), was = had ? prev.get(sid) : null;
+      const all = cleanRows.map((r) => ({ ...r, value: checkValue(f, r.value, mi) })); // 하나라도 틀리면 여기서 멈춤(넣기 전)
+      // 견주는 값은 붙이기 전 값(같은 학생이 두 번 와도 첫 줄이 넣은 값을 남이 고친 것으로 보지 않게). 막힌 학생은 그 학생 줄 모두 넣지 않음
+      const blocked = new Map<string, unknown>();
+      for (const r of all) {
+        const now = prev.get(r.student_id) ?? null;
+        if ("from" in r && !same(now, r.value) && norm(f, now) !== norm(f, r.from)) blocked.set(r.student_id, now);
+      }
+      const vals: { student_id: string; value: unknown }[] = [];
+      for (const r of all) {
+        const sid = r.student_id, value = r.value, had = prev.has(sid), was = had ? prev.get(sid) : null;
+        if (blocked.has(sid) || ("from" in r && same(was, value))) continue;
+        vals.push({ student_id: sid, value });
         if (!had || !same(was, value)) changes.push({ student_id: sid, field: f, before: was ?? null, after: value, row_new: !had });
         prev.set(sid, value); // 같은 학생이 두 번 오면 두 번째는 첫 번째 값에서
       }
+      await putRecords(tx, c, f, vals, me.email);
       await logRecords(tx, ws, me.email, c, "paste", changes);
-      await log(tx, me.email, "성적 붙여넣기", { session_id: c.session_id, class_id: c.class_id, field: f, count: cleanRows.length }, ws, "scores_weekly");
-      return await sheet(tx, c);
+      await log(tx, me.email, "성적 붙여넣기", { session_id: c.session_id, class_id: c.class_id, field: f, count: cleanRows.length, ...(blocked.size ? { blocked: blocked.size } : {}) }, ws, "scores_weekly");
+      const out = await sheet(tx, c);
+      return cleanRows.some((r) => "from" in r) ? { ...out, blocked: [...blocked].map(([student_id, value]) => ({ student_id, value })) } : out;
     },
   }),
 

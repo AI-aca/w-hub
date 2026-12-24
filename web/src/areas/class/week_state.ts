@@ -77,7 +77,7 @@ export const sheetKey = (cls: number, sub: number, wk: number, sid = 0) => `${S.
 export async function loadSheet(app: App, cls: number, sub: number, wk: number, keep = false, sid = W.ksid): Promise<void> {
   const k = sheetKey(cls, sub, wk, sid), at = LOCAL.seq;
   W.key = k; W.err = ""; W.ksid = sid;
-  if (!keep) W.sheet = null;
+  if (!keep) { W.sheet = null; BLOCKED.clear(); }
   try { const d = await api<Sheet>("weekSheet", { term_id: S.termId, class_id: cls, subject_id: sub, week_id: wk, ...(sid ? { session_id: sid } : {}) }); if (W.key === k) { W.sheet = d; loadedAt(at); } }
   catch (e) {
     if (W.key !== k || (e instanceof ApiError && e.status === 401)) return;
@@ -167,6 +167,7 @@ export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | 
   const before = RQ.current(key)?.before ?? q.before;
   const item: Q = { ...q, key, app, before, ...RQ.stamp(), exam: S.termId, fails: 0 };
   if (!RQ.has(key)) D.sending(key);
+  BLOCKED.delete(key);
   const first = RQ.size === 0;
   const sent = RQ.send(item);
   UI.pend++; app.redraw();
@@ -216,10 +217,16 @@ const PICKED = new Map<string, string>();
 /** 보내는 중·보관 중인 값이 있으면 그 값, 저장이 끝났는데 지금 표가 그보다 앞선 것이면 저장한 값(A37), 없으면 서버 값(글자) — 서버 값이 빈 칸이면 이 창에서 고른 같은 뜻의 값 */
 export const shown = (key: string, v: unknown) => RQ.current(key)?.raw ?? RQ.get(key)?.raw ?? fresh(key) ?? (v == null || v === "" ? PICKED.get(key) ?? "" : String(v));
 export const held = (key: string) => RQ.has(key);
-export const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 머리 오른쪽 [저장 안 됨])";
+/** 붙여넣기에서 막힌 칸(그사이 다른 분이 고침): 그 칸을 다시 저장하거나 다시 붙여넣거나 다른 표로 옮길 때까지 표시 */
+export const BLOCKED = new Set<string>();
+const blockTip = "그사이 다른 분이 고친 칸 — 붙여넣지 않았습니다";
+/** 칸에 마우스를 올리면 보이는 까닭 · 화면 읽어 주는 도구가 '틀림'으로 읽을 칸인가 */
+export const tipOf = (key: string) => (held(key) ? heldTip : BLOCKED.has(key) ? blockTip : "");
+export const badOf = (key: string) => (tipOf(key) ? "true" : "false");
+const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 머리 오른쪽 [저장 안 됨])";
 /** 표 안 고르기 칸: 숫자 칸(input.cin)과 같은 상자(테두리 · 높이) — 총괄 판정 12-20 */
 export const BOX_SEL = "height:calc(var(--ctl) - 4px);width:auto;min-width:76px;border:1px solid var(--input-line);border-radius:var(--r-m);background-color:var(--panel);padding:0 var(--sp-6) 0 var(--sp-2)";
-export const mark = (key: string) => (held(key) ? "outline:2px solid var(--bad);outline-offset:-2px" : "");
+export const mark = (key: string) => (tipOf(key) ? `outline:2px solid var(--${held(key) ? "bad" : "warn"});outline-offset:-2px` : "");
 /** 숫자 칸(input.cin 상자): 꺼지면(휴회 · 보기 전용) 상자를 지우고 옅은 글로 — 틀이 꺼진 고르기를 글처럼 보이게 하는 것(app.css select:disabled)과 같은 뜻 */
 export const numStyle = (key: string, off: boolean) => mark(key) || (off ? "border-color:transparent;background:transparent;color:var(--ink2)" : "");
 export const who = (s: St) => `${s.name}${s.name_no > 1 ? ` (${s.name_no})` : ""}`;
