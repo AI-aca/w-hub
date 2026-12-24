@@ -27,7 +27,7 @@ test("준비: 가상 과정·학기·반(API)", async ({ request }) => {
 test("특이사항 쓰기: 서버 오류·끊김이면 창과 쓴 글이 남고 '보고했습니다' 없음 → 답이 끊긴 뒤 다시 눌러도 하나 · 새로 고쳐도 그대로", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("incidents"));
   await page.getByRole("button", { name: "+ 보고 쓰기" }).click();
-  const d = dlg(page, "특이사항 보고"), add = d.getByRole("button", { name: "보고 등록" });
+  const d = dlg(page, "특이사항 보고"), add = d.getByRole("button", { name: "보고 쓰기" });
   await d.getByLabel("내용").fill("가상 특이사항 하나");
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "incidentSave", how);
@@ -108,7 +108,7 @@ test("특이사항 고치기 · 확인: 두 창 — 늦은 창은 덮지 않음 
 test("요청 쓰기 · 고치기: 답이 끊긴 뒤 다시 눌러도 하나 · 두 창 — 늦은 창은 덮지 않음 · 새로 고쳐도 그대로", async ({ page, browser, request }) => {
   await openAs(page, "owner@test.kr", url("requests"));
   await page.getByRole("button", { name: "+ 요청 쓰기" }).click();
-  const d = dlg(page, "요청·건의 쓰기"), add = d.getByRole("button", { name: "건의 등록" });
+  const d = dlg(page, "요청·건의 쓰기"), add = d.getByRole("button", { name: "요청 쓰기" });
   await d.getByLabel("제목").fill("가상 요청 하나");
   await d.getByLabel("내용").fill("가상 내용");
   for (const how of ["500", "cut"] as const) {

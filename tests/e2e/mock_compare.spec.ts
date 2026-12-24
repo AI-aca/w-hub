@@ -13,7 +13,7 @@ import { type TExam, trendChart, trendRows, trendTable } from "../../web/src/are
 import { parseTool, toolSheets } from "../../web/src/areas/scores/tool";
 import { readXlsx, XLSX_LIMIT } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
-import { orgFree, ser, tableTokens, tokens } from "./mock_tokens";
+import { orgFree, perSubject, ser, tableTokens, tokens } from "./mock_tokens";
 
 // deno-lint-ignore no-explicit-any
 const O: any = O0;
@@ -50,9 +50,8 @@ function makeExam(r: () => number, people: { name: string; center: string }[], r
 }
 const peopleOf = (r: () => number, n: number) => Array.from({ length: n }, (_, i) => ({ name: `학생${i}${r() < 0.1 ? " " : ""}`.trim(), center: CENTERS[Math.floor(r() * CENTERS.length)] }));
 
-/** 일부러 다름(총괄 결정 12-25): 화면에 적는 인원은 점수가 하나라도 있는 학생 수 → 원본 함수에도 그 수를 N 으로 주고, 학년 평균 안내의 인원 글자도 그 수로 바꿔 대조한다 */
+/** 일부러 다름(총괄 결정 12-25): 화면에 적는 인원은 점수가 하나라도 있는 학생 수 (안내 줄 · 평균 칩 · 10명 미만 규칙) → 원본에는 점수가 하나도 없는 줄을 뺀 응시 명단과 그 수(N)를 준다 */
 const scored = (k: J): J => ({ ...k, N: k.cols.tot.n });
-const gradeNote = (t: string[], k: J): string[] => t.map((x) => x.replace(/이 시험 (초6|중1|중2|중3) 응시자\(\d+명\)/g, (_, g: string) => `이 시험 ${g} 응시자(${k.rows.filter((r: J) => r.grade === g && r.tot != null).length}명)`));
 
 let compared = 0;
 for (const seed of SEEDS) {
@@ -63,7 +62,8 @@ for (const seed of SEEDS) {
       const ex = makeExam(r, peopleOf(r, 5 + Math.floor(r() * 50)), 1 + (n % 9));
       // 일부러 다름(총괄 결정 12-22 판단 5): W-HUB 성적표는 값이 하나도 없는 커트라인 줄을 싣지 않는다 → 원본에는 그 줄을 뺀 시험을 준다(값 있는 줄은 그대로 대조)
       const exO = { ...ex, config: { ...ex.config, cutoffs: ex.config.cutoffs.filter((c) => c.math != null || c.sci != null) } };
-      const k = W.calc(structuredClone(ex) as W.MockExam), ko = O.calc(structuredClone(exO));
+      const k = W.calc(structuredClone(ex) as W.MockExam), ko = scored(O.calc(structuredClone(exO)));
+      const exS = { ...exO, students: exO.students.filter((_, i) => ko.rows[i].tot != null) }; // 이름 없는 학생이 없는 자료라 줄 차례가 같다
       if (!k.N) continue;
       for (const i of [0, k.N - 1, Math.floor(r() * k.N)]) {
         const modes: [string, string[]][] = [["default", []], ["pick", ["all", ...W.GRADES].filter(() => r() < 0.5)]];
@@ -71,15 +71,15 @@ for (const seed of SEEDS) {
           O.S.avgMode = mode === "default" ? "default" : "custom"; O.S.avgSel = sel; O.S.stu = i;
           const AVS = W.avgList(ex as W.MockExam, k, i, mode as "default" | "pick", sel);
           const who = { year: ex.year, round: ex.round, title: ex.config.title, name: k.rows[i].name, center: k.rows[i].center, logo: "LOGO", org: "가상 작업공간" };
-          const want = gradeNote(orgFree(tokens(O.reportHtml(exO, scored(ko), i), true)), ko), got = orgFree(tokens(ser(reportPages(ex as W.MockExam, k, i, AVS, who))));
+          const want = orgFree(tokens(O.reportHtml(exS, ko, i), true)), got = orgFree(tokens(ser(reportPages(ex as W.MockExam, k, i, AVS, who))));
           expect(got, `씨앗 ${seed} ${n} 학생 ${i} ${mode} 성적표`).toEqual(want);
-          O.drawChart({ querySelector: () => ({ parentElement: { clientHeight: 0 } }) }, ko, i, ex);
+          O.drawChart({ querySelector: () => ({ parentElement: { clientHeight: 0 } }) }, ko, i, exS);
           const cd = chartData(k, i, AVS);
           expect(cd.labels).toEqual(O.CAP.chart.data.labels);
           // 일부러 다름(총괄 결정 12-25): 원본은 점수 없음을 0 으로, W-HUB 는 null('-', 막대 없음) — 나머지 값은 같음
           expect(cd.sets.map((d) => ({ label: d.label, data: d.data.map((v) => v ?? 0) }))).toEqual(O.CAP.chart.data.datasets.map((d: J) => ({ label: d.label, data: d.data })));
           expect(cd.sets.at(-1)!.data.map((v) => v == null)).toEqual([k.rows[i].cm, k.rows[i].cs, k.rows[i].conv].map((v) => v == null));
-          expect(tokens(ser(avgBar(ex as W.MockExam, k, i, { mode: mode as "default" | "pick", sel }, () => {}))), `씨앗 ${seed} ${n} 평균 칩`).toEqual(tokens(O.avgBarOrig(ex, ko)));
+          expect(tokens(ser(avgBar(ex as W.MockExam, k, i, { mode: mode as "default" | "pick", sel }, () => {}))), `씨앗 ${seed} ${n} 평균 칩`).toEqual(tokens(O.avgBarOrig(exS, ko)));
           compared++;
         }
       }
@@ -93,7 +93,7 @@ for (const seed of SEEDS) {
     for (let n = 0; n < Math.ceil(CASES / 3); n++) {
       const people = peopleOf(r, 3 + Math.floor(r() * 40)).map((p, i) => ({ ...p, name: `학생${i}` })); // 이름+센터 = 한 사람(원본 묶음 기준과 학생 번호가 같게)
       const exams = Array.from({ length: 1 + Math.floor(r() * 6) }, (_, j) => makeExam(r, people, j + 1)).filter((e) => e.students.length);
-      const orig = exams.map((ex) => ({ round: ex.round, ex, k: scored(O.calc(structuredClone(ex))) }));
+      const orig = exams.map((ex) => ({ round: ex.round, ex, k: perSubject(O.calc(structuredClone(ex))) }));
       const mine: TExam[] = exams.map((ex, j) => {
         const k = W.calc(structuredClone(ex) as W.MockExam);
         return { id: j, round: ex.round, title: ex.config.title, ex: ex as W.MockExam, k, idx: new Map(ex.students.map((s, i) => [`${s.name}|${s.center}`, i])) };
@@ -104,7 +104,7 @@ for (const seed of SEEDS) {
         if (!rows.length) continue;
         for (const [g] of o.G) for (const t of ["점수", "석차", "백분위"]) {
           const a = o.chart(g, t), b = trendChart(rows, g, t);
-          expect([b.raw, b.maxY], `씨앗 ${seed} ${n} ${p.name} ${g} ${t}`).toEqual([a.raw, a.maxY]);
+          expect([b.raw, b.maxY], `씨앗 ${seed} ${n} ${p.name} ${g} ${t}`).toEqual([a.raw, t === "석차" ? Math.max(1, a.maxY) : a.maxY]); // 그 과목을 아무도 안 봤으면 눈금은 1까지
           for (const y of a.raw) if (y != null) expect(b.fmt(y)).toBe(a.fmt(y));
         }
         compared++;

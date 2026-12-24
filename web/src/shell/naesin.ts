@@ -119,7 +119,7 @@ export function naesinMenu(app: App): View {
   const want = app.route.parts[0] || (scoreOn ? (can(app, "scores_naesin", "editor") ? "" : "stats") : paperOn && !can(app, "analysis", "editor") ? "qstats" : "");
   const paperKey = PAPER_KEYS[want];
   const paper = paperOn && (!!paperKey || !scoreOn);
-  if (!scoreOn && !paperOn) return { main: html`${head({ title: "내신" })}<div class="content"><div class="empty">내신을 볼 권한이 없습니다. 원장님께 요청하세요.</div></div>` };
+  if (!scoreOn && !paperOn) return { main: html`${head({ title: "내신" })}<div class="content"><div class="empty">내신을 볼 권한이 없습니다. 관리자에게 요청하세요.</div></div>` };
   // 화면 목록에 없는 세부 주소는 안내(모의고사·실전특강·관리와 같은 판정)
   const missing = unknownScreen("내신", want, [...NAESIN_SCREENS.map((s) => s.key), "log", ...Object.keys(PAPER_KEYS)],
     { href: href(app.ws, "naesin"), label: `‘${scoreOn ? (can(app, "scores_naesin", "editor") ? "성적 입력" : "성적 통계") : can(app, "analysis", "editor") ? "문항 입력" : "출제 통계"}’ 화면으로 가기` });
@@ -258,12 +258,15 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   }))}${reps?.length ? html`<span class="note rep-key" data-testid="rep-key"><i class="dot" aria-hidden="true"></i>리포트 있음</span>` : nothing}`;
   // 범위 칸(센터 → 학년도)은 늘 맨 앞(공용 틀 condBar first)
   const first = html`${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`), "학년도", true)}`;
+  // 학년을 아직 안 골랐으면(성적 입력 · 출제 통계의 '전체 학년'에서 넘어옴) 빈 줄을 보인다 — 없으면 브라우저가 첫 학년을 고른 것처럼 보여,
+  //   고른 줄 알고 "고르세요"에 막히거나 목록이 "기록이 없습니다"로 비었다(내신 걷기 12-25)
+  const gradeHead: [string, string][] = allowAll ? grades : S.grade ? [] : [["0", tab === "list" ? "전체 학년" : "학년을 고르세요"]];
   const gradeOpt = ([v, l]: [string, string], cls: string) => html`<option class=${cls} value=${v} .selected=${live(v === String(S.grade))}>${l}</option>`;
   // 과목 · 학교가 없으면 칸만 빼고 안내는 본문 상자 한 곳(denied.ts naesinNeed) — 조건 줄에는 고르는 것만
   return condBar(app, { summary, lead, leadLast: true, first: noYear ? undefined : first, center, body: html`
     ${subs.length ? cf(sel("과목", (v) => pick(app, paper, both((s) => { s.subject = v; })), html`${subs.map((x) => html`<option value=${x.name} ?selected=${x.name === S.subject}>${x.name}</option>`)}`), "과목", true) : nothing}
     ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
     ${allSchools.length ? cf(schoolSel, "학교", true) : nothing}
-    ${cf(sel("학년", (v) => pick(app, paper, both((s) => { s.grade = Number(v); })), html`${grades.filter(([v]) => v === "0").map((g) => gradeOpt(g, ""))}${repGroups(grades.filter(([v]) => v !== "0"), ([v]) => reps!.some((p) => inSchool(p.school_id) && p.grade === Number(v)), "", gradeOpt)}`), "학년", true)}`}
+    ${cf(sel("학년", (v) => pick(app, paper, both((s) => { s.grade = Number(v); })), html`${gradeHead.filter(([v]) => v === "0").map((g) => gradeOpt(g, ""))}${repGroups(grades.filter(([v]) => v !== "0"), ([v]) => reps!.some((p) => inSchool(p.school_id) && p.grade === Number(v)), "", gradeOpt)}`), "학년", true)}`}
     ${scopeSel}` });
 }

@@ -152,10 +152,10 @@ export async function save(app: App): Promise<boolean> {
   try {
     let r = await api<{ ok: boolean; saved?: number; conflict?: { at: string; writer: string; by_name: string; what: string } }>("admEssaySave", body);
     if (!r.ok && r.conflict) {
-      const who = r.conflict.by_name ? `${r.conflict.writer}(${r.conflict.by_name})` : r.conflict.writer || "다른 사람";
+      const who = r.conflict.by_name ? `${r.conflict.writer}(${r.conflict.by_name})` : r.conflict.writer || "다른 분";
       const what = r.conflict.what === "feedback" ? "피드백" : "자소서";
       E.st = ""; app.redraw(); // 묻는 동안은 '저장 중'이 아니다
-      if (!(await ask("다른 사람이 먼저 저장했습니다", `이 창을 연 뒤에 ${who}이 이 학생의 ${what}를 먼저 저장했습니다. 지금 저장하면 이 화면의 글이 최신본이 됩니다(먼저 저장된 글은 과거 버전 목록에 남습니다). 그래도 저장하시겠습니까?`, "그래도 저장"))) return false;
+      if (!(await ask("다른 분이 먼저 저장했습니다", `이 창을 연 뒤에 ${who}이 이 학생의 ${what}를 먼저 저장했습니다. 지금 저장하면 이 화면의 글이 최신본이 됩니다(먼저 저장된 글은 이전 버전 목록에 남습니다). 그래도 저장하시겠습니까?`, "그래도 저장"))) return false;
       E.st = "saving"; app.redraw();
       r = await api("admEssaySave", { ...body, force: true });
     }

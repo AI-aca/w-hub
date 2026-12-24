@@ -13,6 +13,7 @@ import * as O0 from "./wadmission/foreign_original.js";
 import { foreignColumns, scoreForeign, scoreText } from "../../supabase/functions/api/lib/admission_foreign.ts";
 import { attFromAi, basisFromAi, foScore, missingTerms } from "../../supabase/functions/api/lib/admission_foai.ts";
 import { cutJson, FO_AI, geminiJson, readJson } from "../../supabase/functions/api/lib/admission_ai.ts";
+import { AI_BUSY } from "../../supabase/functions/api/lib/ai_err.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 import { cleanReport } from "../../supabase/functions/api/lib/admission_reporttext.ts";
 import { FO_REPORT } from "../../supabase/functions/api/areas/admission/foreign.ts";
@@ -156,7 +157,7 @@ Deno.test({ name: "작업공간 A 회귀: 설정 없이 부르면 요청 몸통�
   eq(await run(["broken"]), { err: "AI 결과를 읽지 못했습니다. 잠시 뒤 다시 해 주세요.", n: 1 });
   eq(await run(["400", "brace"]), { err: "AI 오류: 가상 오류", n: 1 }, "A 는 400 이면 바로 실패");
   eq((await run(["5xx", "brace"])).n, 2, "A 는 5xx 면 한 번 더");
-  eq(await run(["5xx", "5xx", "brace"]), { err: "AI 오류: 가상 오류", n: 2 });
+  eq(await run(["5xx", "5xx", "brace"]), { err: AI_BUSY, n: 2 }, "503 두 번은 붐빔 글(lib/ai_err.ts — 12-25)");
   eq((await run(["safety", "brace"])).n, 2, "빈 응답 한 번 더(A 글은 '빈 응답')");
   eq(await run(["safety", "safety"]), { err: "AI가 빈 응답을 보냈습니다.", n: 2 });
   eq(await run(["neterr", "brace"]), { err: "AI 서버에 연결하지 못했습니다.", n: 1 }, "A 는 연결 실패면 바로 실패(예전 그대로)");
@@ -260,7 +261,7 @@ Deno.test({ name: "L-7 AI 5xx 두 번 → 실패(새 채점 없음) · 429 한 �
   AI.calls = []; AI.queue = ["5xx", "5xx"];
   const j1 = await waitJob(ok200(await start(F.main, true)).job_id);
   eq([j1.status, AI.calls.length, await diagCount(F.main)], ["failed", 2, n0], "5xx 는 한 번 더 부르고 실패");
-  ok(j1.error.includes("AI 오류"), j1.error);
+  ok(j1.error.includes(AI_BUSY), j1.error);
   AI.calls = []; AI.queue = ["429"];
   const j2 = await waitJob(ok200(await start(F.main, true)).job_id);
   eq([j2.status, AI.calls.map((c) => c.kind), await diagCount(F.main)], ["done", ["area", "area", "report"], n0 + 1], "429 뒤 다시 불러 성공");

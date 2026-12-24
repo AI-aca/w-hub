@@ -1,6 +1,6 @@
 // 수업: 과정·학기·과목·반(설정). 읽기는 열람 이상, 고치기는 관리 이상. 강사 명부는 관리 메뉴(staffSave, 원장)에서.
 import { ready0044, staffTitleCol } from "../../lib/class_homeroom.ts";
-import { classOther, subjectUsage, termUsage } from "../../lib/class_usage.ts";
+import { classOther, subjectUsage, termAreas, termUsage } from "../../lib/class_usage.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -182,7 +182,7 @@ export default [
       const cid = await courseOf(tx, ws, body.course_id);
       // terms · subjects = 지우기 전에 묶인 것 수(화면 확인 창), 반 줄의 other = 지우면 반 칸이 비는 기록 수
       const usage = await Promise.all((await classUsage(tx, cid)).map(async (r) => ({ ...r, other: await classOther(tx, r.id as number) })));
-      return { ok: true, usage, terms: await termUsage(tx, cid), subjects: await subjectUsage(tx, cid) };
+      return { ok: true, usage, terms: await termUsage(tx, cid), subjects: await subjectUsage(tx, cid), areas: await termAreas(tx, cid) };
     },
   }),
 

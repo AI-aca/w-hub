@@ -1,6 +1,6 @@
 // 실전특강(위 메뉴): 왼쪽 = 위 칸 과정·학기 고르기(cond.ts classTop, 왼쪽이 접히면 조건 줄 맨 앞) + 화면을 묶음 셋 [수업]·[성적]·[운영]
 //   + 아래 칸 '실전특강 설정'(관리)으로(docs/화면_기준.md 1-2, 화면 뼈대 2절), 본문 = 고른 화면.
-// 주소: #/weiz/class/<학기 id>/<화면>  화면 = overview · summary·detail(시간표 안쪽 탭) · math·science(진도 안쪽 탭) · roster · week(옛 input · status) · dash·care(평가 안쪽 탭, 옛 focus · alerts) ·
+// 주소: #/weiz/class/<학기 id>/<화면>  화면 = overview · summary·detail(시간표 안쪽 탭) · math·science(진도 안쪽 탭) · roster · week(옛 input · status) · dash·rank·care(평가 안쪽 탭, 옛 focus · alerts) ·
 //       report · setup·rules(실전특강 설정 안쪽 탭). 안쪽 탭은 inner.ts. [업무 일정](tasks)은 원장님 결정(2026-12-10)으로 없앰 — 그 주소는 수업 현황으로.
 // 시간표·진도·학생은 '수업' 권한, 평가(성적 입력·입력 현황·평가 설정)는 '실전특강 평가' 권한(scores_weekly). 둘은 따로 줄 수 있다.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -25,9 +25,11 @@ import { rulesMain } from "./rules";
 import { dashMain } from "./dash";
 import { reportMain, reportSendMain } from "./report";
 import { careBadge, careMain, oldCareHref } from "./care";
+import { rankMain } from "./rank";
+import { mockScoreMain } from "./mockscore";
 
 type Need = "viewer" | "editor" | "admin";
-/** 왼쪽 화면 목록(12개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
+/** 왼쪽 화면 목록(10개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
 const SCREENS: { key: string; label: string; group: string; icon: string; area: string; need: Need; inner?: keyof typeof INNER }[] = [
   // 짜임 글 2절(총괄 답 12-20): 묶음 셋 — 수업 · 성적 · 운영, 맨 아래 실전특강 설정. 보고·요청은 화면을 만들 때 운영 묶음에 넣는다
   { key: "overview", label: "수업 현황", group: "수업", icon: "dashboard", area: "class", need: "viewer", inner: "overview" },
@@ -35,7 +37,9 @@ const SCREENS: { key: string; label: string; group: string; icon: string; area: 
   { key: "math", label: "진도·계획", group: "수업", icon: "sigma", area: "class", need: "viewer", inner: "plan" },
   // 주간 기록(짜임 문서 1절): 옛 성적 입력 · 입력 현황을 합친 화면(보기 이번 주 · 항목별 · 입력 현황). 옛 주소 input · status 는 classView 가 이리로 보낸다
   { key: "week", label: "주간 기록", group: "성적", icon: "pencil", area: "scores_weekly", need: "viewer" },
-  // 평가: 반 명단 · 관리 대상(옛 평가 대시보드 · 집중관리 · 과목 경보). 옛 주소 focus · alerts 는 관리 대상의 같은 거르기로
+  // 모의고사 점수(총괄 결정 12-25): 이 학기에 이은 시험 목록과 모의고사 › 성적 입력으로 가는 길만(새 입력 화면이 아님)
+  { key: "mockscore", label: "모의고사 점수", group: "성적", icon: "list", area: "scores_weekly", need: "viewer" },
+  // 평가: 반 명단 · 합친 석차 · 관리 대상(옛 평가 대시보드 · 집중관리 · 과목 경보). 옛 주소 focus · alerts 는 관리 대상의 같은 거르기로
   { key: "dash", label: "평가", group: "성적", icon: "trend", area: "scores_weekly", need: "viewer", inner: "eval" },
   { key: "report", label: "학생 리포트", group: "성적", icon: "doc", area: "scores_weekly", need: "viewer", inner: "report" },
   { key: "roster", label: "학생·반편성", group: "운영", icon: "users", area: "class", need: "viewer" },
@@ -93,13 +97,13 @@ export function classView(app: App): View {
     if (S.courseId !== cOnly.id) EVC.cls = 0;
     S.courseId = cOnly.id; S.termId = 0;
     return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app)
-      : html`${head({ title: "실전특강", cond: classCond(app) })}<div class="content"><div class="empty">이 과정에 아직 학기가 없습니다. 원장님께 요청하세요.</div></div>` };
+      : html`${head({ title: "실전특강", cond: classCond(app) })}<div class="content"><div class="empty">이 과정에 아직 학기가 없습니다. 관리자에게 요청하세요.</div></div>` };
   }
   if (!term && wantTerm) {
     const t = first ? pickTerm(m.terms.filter((x) => x.course_id === first.id)) : undefined;
     S.courseId = t?.course_id ?? first?.id ?? 0; S.termId = 0;
     const back = t ? { href: href(app.ws, "class", String(t.id), screen), label: "기본 학기로 가기" } : { href: href(app.ws, "home"), label: "홈으로 가기" };
-    return { side: sideNav(app, screen), main: html`${head({ title: "실전특강" })}<div class="content"><div class="card"><div class="empty">이 주소의 학기(번호 ${wantTerm})를 찾을 수 없습니다. 지운 학기이거나 볼 수 없는 과정의 학기입니다.
+    return { side: sideNav(app, screen), main: html`${head({ title: "실전특강" })}<div class="content"><div class="card"><div class="empty">이 주소의 학기(번호 ${wantTerm})를 찾을 수 없습니다. 삭제한 학기이거나 볼 수 없는 과정의 학기입니다.
       <div style="margin-top:var(--sp-3)"><a class="btn" href=${back.href}>${back.label}</a></div></div></div></div>` };
   }
   if (!term) {
@@ -109,7 +113,7 @@ export function classView(app: App): View {
     // 과정·학기가 없을 때 [평가·경보 기준] 탭을 누르면 아무 일 없이 [과정·반]에 남지 않고, 그 탭에서 까닭과 할 일을 보인다(누름 점검 무반응)
     if (want === "rules" && can(app, "scores_weekly", "admin")) return { side: sideNav(app, "setup"), main: html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules" })}
       <div class="content"><div class="card"><div class="empty">평가·경보 기준은 과정과 학기가 있어야 정할 수 있습니다. [과정·반] 탭에서 과정과 학기를 먼저 만드세요.</div></div></div>` };
-    return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app) : html`${head({ title: "실전특강", cond: classCond(app) })}<div class="content"><div class="empty">아직 과정·학기가 없습니다. 원장님께 요청하세요.</div></div>` };
+    return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app) : html`${head({ title: "실전특강", cond: classCond(app) })}<div class="content"><div class="empty">아직 과정·학기가 없습니다. 관리자에게 요청하세요.</div></div>` };
   }
   if (S.termId !== term.id) { if (S.courseId !== term.course_id) EVC.cls = 0; S.termId = term.id; S.courseId = term.course_id; S.term = null; S.termErr = ""; } // 반은 과정마다 달라 과정이 바뀌면 고른 반을 비움
   // 실패한 뒤에는 다시 부르지 않는다(그리기마다 요청·알림이 되풀이되던 것) — [다시 시도]가 termErr 를 비우면 다시 부른다
@@ -123,7 +127,7 @@ export function classView(app: App): View {
     // 없는 화면 판정·안내는 모든 메뉴가 shell/denied.ts unknownScreen 하나로(미리 훑기 ②)
     const allKeys = [...SCREENS.filter((s) => !s.inner).map((s) => s.key), ...Object.values(INNER).flat().map((t) => t.key)];
     main = deny === "perm" && known
-      ? deniedMain({ kind: "perm", msg: `‘${known.label}’ 화면은 ‘${areaName(app, known.area) ?? (known.area === "class" ? "수업" : "성적·실전특강")}’ ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: back })
+      ? deniedMain({ kind: "perm", msg: `‘${known.label}’ 화면은 ‘${areaName(app, known.area) ?? (known.area === "class" ? "수업" : "성적·실전특강")}’ ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`, go: back })
       : unknownScreen("실전특강", want, allKeys, back) ?? html``;
     return { side: sideNav(app, ""), main };
   }
@@ -150,7 +154,9 @@ export function classView(app: App): View {
     main = html`<div class="loading">불러오는 중…</div>`;
   } else if (screen === "week") main = weekMain(app, app.route.parts.slice(2));
   else if (screen === "rules") main = rulesMain(app);
+  else if (screen === "mockscore") main = mockScoreMain(app);
   else if (screen === "dash") main = dashMain(app, p1, p2);
+  else if (screen === "rank") main = rankMain(app, p1);
   else if (screen === "report") main = reportMain(app, p1, p2);
   else if (screen === "reportsend") main = reportSendMain(app, p1, p2);
   else if (screen === "care" && oldCare) {

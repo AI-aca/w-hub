@@ -48,7 +48,7 @@ export function planCard(app: App, days: MockDay[]): TemplateResult {
       ${row("과목마다 누적", subs.length ? html`${subs.map((s, i) => { const v = [...acc.get(s.id)!.values()]; const lo = Math.min(...v), hi = Math.max(...v);
         return html`${i ? " · " : ""}<span class="nw">${s.name} ${lo === hi ? hours(lo) : `${hours(lo)}~${hours(hi)}`}시간</span>`; })}` : none)}
       ${row("준비 현황", html`${ks.length ? nothing : "반 없음"}${ks.map((k, i) => html`${i ? " · " : ""}<span class="nw">${k.name} ${roster.filter((r) => r.class_id === k.id).length}명</span>`)}
-        · <span class="nw">강사 ${staff.size}명</span> · <span class="nw">반 담임 ${ks.filter((k) => k.homeroom_staff_id).length} / ${ks.length}반</span> · <span class="nw">주간 기록 칸 ${cols.size}개(반 × 과목)</span>`)}
+        · <span class="nw">선생님 ${staff.size}명</span> · <span class="nw">반 담임 ${ks.filter((k) => k.homeroom_staff_id).length} / ${ks.length}반</span> · <span class="nw">주간 기록 칸 ${cols.size}개(반 × 과목)</span>`)}
     </tbody></table></div></div></section>`;
 }
 
@@ -88,15 +88,15 @@ export function mockList(days: MockDay[]): TemplateResult {
   const t = S.term!;
   if (!days.length) return html`<div class="card"><div class="empty">이 학기에 이은 ${EV} 회차가 없습니다. 실전특강 설정 › 평가·경보 기준에서 ${EV} 회차를 잇습니다.</div></div>`;
   const mk = mockMarks(t.sessions, days);
-  const review = new Map<string, Session>();
-  for (const s of t.sessions) { const v = mk.review.get(s.id); if (v) for (const p of v.split(", ")) review.set(p.replace(" 해설", ""), s); }
+  const review = new Map<number, Session>(); // 회차 번호 → 해설하는 수업(글을 잘라 읽지 않음)
+  for (const s of t.sessions) for (const no of mk.rno.get(s.id) ?? []) review.set(no, s);
   const now = today();
   const gap = (d: string) => Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${now}T00:00:00Z`)) / 86_400_000);
   return html`<div class="card" data-testid="ov-mocks"><div class="tbox"><table class="t" aria-label=${`${EV} 일정`}>
     <thead><tr><th class="num">회차</th><th>날짜</th><th>그날 수업</th><th>해설</th><th class="num">남은 날</th></tr></thead>
     <tbody>${days.map((d) => {
       const same = t.sessions.filter((s) => s.on_date === d.date && s.kind === "class");
-      const rv = review.get(`${d.no}회`);
+      const rv = review.get(d.no);
       const g = gap(d.date);
       return html`<tr class=${d.date < now ? "past" : ""}><td class="num">${d.no}회</td><td class="c nw">${dlabel(d.date)}</td>
         <td class="c">${same.length ? `${same[0].week_label || "수업"} · ${[...new Set(same.flatMap((s) => s.cells.map((c) => subjName(c.subject_id)).filter(Boolean)))].join(", ")}` : "수업 없음"}</td>

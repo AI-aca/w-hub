@@ -67,7 +67,7 @@ export function infoCols(app: App): Col<Row>[] {
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: (r) => one(targetCell(r)) },
-    { key: "tn", label: "담당 강사", value: (r) => r.teacher_name || null, cell: (r) => txt(r.teacher_name ?? "") },
+    { key: "tn", label: "담당 선생님", value: (r) => r.teacher_name || null, cell: (r) => txt(r.teacher_name ?? "") },
     ...contact,
     { key: "m", label: "입시 정보", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { e.stopPropagation(); foEditDialog(app, r); }}>입시 정보</button>` },
   ];

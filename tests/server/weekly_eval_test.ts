@@ -8,6 +8,8 @@ import { subjectsOn, trackOf } from "../../supabase/functions/api/lib/class_trac
 import { actionPlan, hwLetter, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
 import { FIELD_KO, valueKo } from "../../supabase/functions/api/lib/class_change.ts";
 import { fix1, sign1 } from "../../supabase/functions/api/lib/round1.ts";
+import { lowPick } from "../../supabase/functions/api/lib/class_focus.ts";
+import { sameSubj } from "../../supabase/functions/api/lib/subject_name.ts";
 
 const near = (a: number | null | undefined, b: number, m: string) => { if (a == null || Math.abs(a - b) > 1e-9) throw new Error(`${m}: ${a} ≠ ${b}`); };
 const R = (session_id: number, student_id: string, subject_id: number, f: Partial<Rec>): Rec =>
@@ -144,6 +146,17 @@ Deno.test("과정 설정 셈 방식(총괄 결정 12-19): 모의 몫 과목마�
 });
 
 // ── 경계 값(총괄 지시 12-21 '계산 끝에서 끝까지'): 손으로 셈한 기대 값 ──
+Deno.test("과목 하위 3(lowPick — 총괄 결정 12-25): 과목 반 평균보다 낮은 학생 가운데 가장 낮은 셋, 평균과 같거나 높으면 안 잡음", () => {
+  const P = (xs: (number | null)[]) => lowPick(xs.map((v, i) => ({ i, v })), (r) => r.v).map((r) => r.i);
+  deepStrictEqual(P([90, 80, 70]), [2], "셋 반: 예전에는 셋 다");
+  deepStrictEqual(P([90, 10, 20, 30, 40, 95, 99]), [1, 2, 3], "낮은 넷 가운데 셋");
+  deepStrictEqual([P([70, 70, 70]), P([null, 50]), P([]), P([null, 60, 40])], [[], [], [], [2]], "모두 같음 · 하나 · 없음 · 빈 값은 평균에 안 들어감");
+});
+
+Deno.test("같은 과목으로 보는 이름(sameSubj): 띄어쓰기 · 생물 = 생명과학 · 지학 = 지구과학", () => {
+  deepStrictEqual([["생물", "생명과학"], ["지구 과학", "지학"], ["물 리", "물리"], ["대수", "정수"], ["", ""]].map(([a, b]) => sameSubj(a, b)), [true, true, true, false, false]);
+});
+
 Deno.test("경계: 태도·출결·교재는 0 아래로 안 감 · 0점과 미응시는 0으로 셈(빈 칸은 안 셈) · 모의 0점은 본 회", async () => {
   const ss = Array.from({ length: 21 }, (_, i) => ({ id: 100 + i, on_date: new Date(Date.UTC(2026, 8, 5 + 7 * i)).toISOString().slice(0, 10), start_t: "18:30", week_label: `${i + 1}주차` }));
   const out = evaluate({ ...base, sessions: ss,

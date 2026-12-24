@@ -10,7 +10,7 @@ import { fail, numIn, numOpt, str, uuidIn } from "../../lib/util.ts";
 import { type ACell, type AFollow, type ARec, type AReview, computeAlerts } from "../../lib/weekly_alerts.ts";
 import { type Session, testWord, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin } from "../../lib/weekly_focus.ts";
-import { focusPick } from "../../lib/class_focus.ts";
+import { focusPick, lowPick } from "../../lib/class_focus.ts";
 import { termPeriods } from "../../lib/report_periods.ts";
 import { evalData, evalOf, termPre, type TermPre } from "./dashboard.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
@@ -84,7 +84,7 @@ export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k:
       });
     const subjects = assign.filter((a) => a.class_id === c.id).map((a) => ({
       subject_id: a.subject_id as number, staff_id: a.staff_id as string,
-      items: d.list.filter((r) => r.sub[a.subject_id] != null).sort((x, y) => x.sub[a.subject_id] - y.sub[a.subject_id]).slice(0, 3)
+      items: lowPick(d.list, (r) => r.sub[a.subject_id])
         .map((r) => ({ student_id: r.student_id, name: r.name, score: r.sub[a.subject_id], avg: d.st.sub[a.subject_id] ?? null, cause: cause(r.comp[a.subject_id], testWord(P.world.rules)) })),
     }));
     out.push({ id: c.id, name: c.name, homeroom_staff_id: c.homeroom_staff_id, n: d.list.length, focus, subjects });
@@ -114,7 +114,7 @@ export async function focusLight(tx: Tx, t: { id: number; course_id: number }, p
       focus: focusTop(list).map((r) => ({ student_id: r.student_id, name: r.name })),
       subjects: assign.filter((a) => a.class_id === c.id).map((a) => ({
         subject_id: a.subject_id as number, staff_id: a.staff_id as string,
-        items: list.filter((r) => r.sub[a.subject_id] != null).sort((x, y) => x.sub[a.subject_id] - y.sub[a.subject_id]).slice(0, 3).map((r) => ({ student_id: r.student_id, name: r.name })),
+        items: lowPick(list, (r) => r.sub[a.subject_id]).map((r) => ({ student_id: r.student_id, name: r.name })),
       })),
     };
   });

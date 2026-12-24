@@ -133,7 +133,7 @@ function ownLine(s: Sheet, subs: Subj[]): TemplateResult {
   const has = (sb: Subj) => s.items[sb].some((it) => ownItem(s, sb, it));
   const where = (["math", "sci"] as Subj[]).filter(has), here = where.some((sb) => subs.includes(sb));
   return html`<div class="note" role="note" data-testid="mock-own" style="margin:0 0 8px"><b>맡은 과목(${names}) 칸만 고칠 수 있습니다.</b> 다른 과목 칸은 그 과목 선생님이 넣습니다.${!where.length
-    ? " 이 시험에는 맡은 과목과 이름이 같은 영역이 없습니다. 모의고사 관리 선생님께 영역 이름을 확인해 주세요." : here ? "" : ` 내 칸은 [${SUBJ_KO[where[0]]}만] 탭에 있습니다.`}</div>`;
+    ? " 이 시험에는 맡은 과목과 이름이 같은 영역이 없습니다. 관리자가 실전특강 설정에서 과목 이름을 모의고사 영역 이름과 맞추면 넣을 수 있습니다." : here ? "" : ` 내 칸은 [${SUBJ_KO[where[0]]}만] 탭에 있습니다.`}</div>`;
 }
 
 function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean, cols: [Subj, number][], rows: Taker[],
@@ -177,11 +177,11 @@ function addDialog(app: App): void {
     redraw();
   };
   const d = openDialog("학생 넣기", (close, redraw) => html`<div class="db">
-      <div style="display:flex;gap:8px"><input class="sel" data-nodirty aria-label="이름 찾기" placeholder="이름으로 찾기(명부 전체)" .value=${st.q}
+      <div style="display:flex;gap:8px"><input class="sel" data-nodirty aria-label="이름 검색" placeholder="이름으로 검색(명부 전체)" .value=${st.q}
         @input=${(e: Event) => { st.q = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void load(redraw); }}>
-        <button class="btn" @click=${() => load(redraw)}>찾기</button></div>
+        <button class="btn" @click=${() => load(redraw)}>검색</button></div>
       <p class="note">${st.searched ? "찾은 학생(명부 전체)" : "기본 목록: 영재학교·과학고·실전특강 지금 학생"} · 이미 넣은 학생은 빠져 있습니다.</p>
-      ${st.ferr ? failHere(st.ferr, () => void load(redraw)) : !st.rows ? html`<div class="loading">불러오는 중…</div>` : !st.rows.length ? html`<div class="empty" style="padding:20px">넣을 학생이 없습니다. 이름으로 찾아 [찾기]를 누르세요.</div>` : html`
+      ${st.ferr ? failHere(st.ferr, () => void load(redraw)) : !st.rows ? html`<div class="loading">불러오는 중…</div>` : !st.rows.length ? html`<div class="empty" style="padding:20px">넣을 학생이 없습니다. 이름을 쓰고 [검색]을 누르세요.</div>` : html`
         <label class="note" style="display:flex;gap:6px;margin-bottom:6px"><input type="checkbox" .checked=${st.pick.size === st.rows.length}
           @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.rows!.forEach((r) => st.pick.add(r.id)); else st.pick.clear(); redraw(); }}> 모두 고르기</label>
         <div style="max-height:320px;overflow:auto">${st.rows.map((r) => html`<label class="item" style="cursor:pointer"><input type="checkbox" .checked=${st.pick.has(r.id)}

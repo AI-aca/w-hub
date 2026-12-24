@@ -241,7 +241,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   done("4-3. 모두 빼기", "-", "새로 고침 없이 창으로 돌아오면 '아직 맡은 업무가 없습니다'");
 
   // 5. 기준 자료: 센터 을 '사용 안 함' → 계정 창의 센터 고르기에서 빠짐 / 학교 이름 고치기 → 새로 고쳐도 남음
-  await press(side(page, "센터·학교·강사"));
+  await press(side(page, "센터·학교·선생님"));
   await idle(page);
   const card = (k: string) => page.locator(`[data-org=${k}]`);
   await press(card("center").getByRole("button", { name: `${CB} 고치기` }));

@@ -247,7 +247,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
   await expect(page.locator("dialog.sheet")).toHaveCount(0);
   // 2차: 지난 기간 사후관리 한 줄(박서연 = 보충수업 1회, 학부모 상담 1회)
-  await page.locator(".head .cond").getByLabel("리포트 차수", { exact: true }).selectOption({ index: 1 }); // 2차(0044 — 차수는 조건 줄 고르기)
+  await page.locator(".head .cond").getByLabel("리포트 기간", { exact: true }).selectOption({ index: 1 }); // 2차(0044 — 차수는 조건 줄 고르기)
   await openStu("박서연");
   await expect(dlg.locator(".rp-care")).toContainText("지난 리포트 이후(03-21 (토) ~ 04-11 (토)) 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
   await expect(dlg.locator("svg[aria-label='모의고사 종합 추이(200점)']")).toBeVisible();

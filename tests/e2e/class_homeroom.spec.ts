@@ -42,7 +42,7 @@ const STU: [string, number, number, [number, number | null]][] = [
   ["가상다1", 2, 50, [80, 80]], ["가상다2", 2, 40, [99, null]],
 ];
 
-test("준비: 가상 과정·반 셋·강사 셋(직함)·시간표·학생 여덟·모의고사 둘(11월)", async ({ request }) => {
+test("준비: 가상 과정·반 셋·선생님 셋(직함)·시간표·학생 여덟·모의고사 둘(11월)", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr");
   for (const [name, title] of [["가상강사갑", "팀장"], ["가상강사을", ""], ["가상강사병", ""]]) await call(request, "staffSave", { name, title, phone: "010-0000-0000", memo: "가상 비고", subjects: ["수학"] });
   await call(request, "classSetup", { kind: "course", name: "가상 담임과정" });
@@ -111,8 +111,8 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await d.getByRole("button", { name: "가상강사을 위로" }).click(); // 이름순(갑 · 병 · 을) → 갑 · 을 · 병
   await d.getByRole("button", { name: "가상강사을 위로" }).click(); // → 을 · 갑 · 병
   await expect(d.getByRole("button", { name: "적용" })).toBeDisabled();
-  await d.getByRole("button", { name: "미리보기" }).click();
-  const pv = d.getByRole("table", { name: "돌려 맡기 미리보기" });
+  await d.getByRole("button", { name: "미리 보기" }).click();
+  const pv = d.getByRole("table", { name: "돌려 맡기 미리 보기" });
   await expect(pv.locator("tbody tr")).toHaveCount(8);
   await expect(pv.locator("tbody tr").first()).toContainText("가상가1");
   await expect(pv.locator("tbody tr").first().locator("td").last()).toHaveText("가상강사을");
@@ -141,9 +141,9 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await expect(tch.getByRole("button", { name: /^가상강사병T/ })).toContainText("1");
 });
 
-test("관리 › 기관 강사: 직함 · 영역 · 지메일 · 연락처 · 비고 칸 · 편집 창 직함", async ({ page }) => {
+test("관리 › 기관 선생님: 직함 · 영역 · 지메일 · 연락처 · 비고 칸 · 편집 창 직함", async ({ page }) => {
   await owner(page, "/#/weiz/admin/org");
-  const t = page.getByRole("table", { name: "강사 목록" });
+  const t = page.getByRole("table", { name: "선생님 목록" });
   for (const h of ["직함", "영역(과목)", "지메일", "연락처", "비고"]) await expect(t.getByRole("columnheader", { name: h })).toBeVisible();
   const r = t.locator("tbody tr", { hasText: "가상강사갑" });
   await expect(r).toContainText("팀장");
@@ -181,7 +181,7 @@ test("인쇄물 점검: 11월 진단 학생 리포트 반 전체 인쇄(A4 미�
   const saved = await call(request, "reportPeriodSave", { term_id: S.term, periods: [{ no: 0, name: "11월 진단", ids }], from: pv.saved ? (pv.periods as J[]).map((p) => ({ no: p.no, ver: p.ver })) : [] });
   expect(saved.conflict ?? false).toBe(false);
   await owner(page, `/#/weiz/class/${S.term}/report/${S.cls[0]}/nov`);
-  const all = page.getByRole("button", { name: "반 전체 인쇄·PDF" });
+  const all = page.getByRole("button", { name: "반 전체 인쇄" });
   await expect(all).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => { window.print = () => {}; });
   await all.click();

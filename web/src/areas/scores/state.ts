@@ -8,6 +8,7 @@ import { errMsg, every } from "../../shared/ui/ui";
 import { syncGuard } from "../../shared/ui/cell_queue";
 import type { App } from "../../shell/app";
 import { parseRoute } from "../../shared/core/route";
+import { sameSubj, subjKey } from "../../shared/core/subject_name";
 
 export type Subj = "math" | "sci";
 export const SUBJ_KO: Record<Subj, string> = { math: "수학", sci: "과학" };
@@ -26,11 +27,9 @@ export interface Exam {
 }
 /** own = 실전특강 과목 선생님이 맡은 과목(서버 lib/mock_own.ts) — 그 과목 칸만 고친다. 없으면 제한 없음. 칸마다 고칠 수 있는지는 ownItem */
 export interface Sheet { exam: Exam; items: Record<Subj, Item[]>; cutoffs: Cutoff[]; takers: Taker[]; own?: { name: string; key: Subj }[] }
-const ALIAS: Record<string, string> = { 생물: "생명과학", 지학: "지구과학" };
-const areaKey = (x: string): string => { const n = x.replace(/\s+/g, ""); return ALIAS[n] ?? n; };
 /** 이 문항 칸을 이 계정이 고칠 수 있는 과목인가(서버 ownArea 와 같은 규칙 — 막는 것은 서버, 화면은 미리 잠그기만) */
 export const ownItem = (s: Sheet, sb: Subj, it: Item): boolean =>
-  !s.own || s.own.some((o) => o.key === sb && (areaKey(o.name) === SUBJ_KO[sb] || (areaKey(it.area) !== "" && areaKey(o.name) === areaKey(it.area))));
+  !s.own || s.own.some((o) => o.key === sb && (subjKey(o.name) === SUBJ_KO[sb] || sameSubj(it.area, o.name)));
 /** mockChanged 응답: 처음·전체(full) = 시험 한 장, 아니면 바뀐 줄만 */
 interface Changed extends Partial<Sheet> { full: boolean; at: string; ver?: number; revs?: Record<Subj, number>; removed?: number[]; exam?: Exam }
 

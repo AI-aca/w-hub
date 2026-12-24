@@ -1,6 +1,6 @@
 // 실전특강 첫 사용 다듬기(총괄 12-23 task_da798b5c563f) — PC 1707.
 //   1. 안내뿐인 본문: 과목 · 반이 없으면 진도 [+ 주차 추가] · 요일 틀 [+ 시간대 추가] · 날짜별 회차 [+ 회차 추가]가 흐리고, 본문은 실전특강 설정으로 가는 길
-//   2. 학생 추가 창 이름 붙여넣기: 한 명 = 저절로 체크 · 같은 이름 둘 = 고르게 · 명부에 없는 이름 = '없음'(새 학생은 만들지 않음)
+//   2. 학생 넣기 창 이름 붙여넣기: 한 명 = 저절로 체크 · 같은 이름 둘 = 고르게 · 명부에 없는 이름 = '없음'(새 학생은 만들지 않음)
 //   3. 평가: 그 학기 기록이 하나도 없는 학생 = 최종 '기록 없음' · 석차 '—' · '성적 기록 n명'에 안 셈 · 반 통계에서 빠짐
 // 자료는 모두 가상(가명 학생 · 가명 강사 · 가명 센터 '달빛(지역)'). 사진은 SHOTS_DIR 아래 class_empty_eval/(작업공간 · 씨앗 센터 이름 가림).
 import { execFileSync } from "node:child_process";
@@ -86,7 +86,7 @@ test("1 과목 · 반이 없으면 주된 단추가 흐리고 본문은 설정�
   await shot(page, "날짜별회차_반과목없음_회차추가_흐림");
 });
 
-test("2 학생 추가 창 이름 붙여넣기: 한 명 체크 · 같은 이름 고르기 · 없음", async ({ page, request }) => {
+test("2 학생 넣기 창 이름 붙여넣기: 한 명 체크 · 같은 이름 고르기 · 없음", async ({ page, request }) => {
   await call(request, "staffSave", { name: "가상붙강사" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "대수", category: "수학" });
   await call(request, "classSetup", { kind: "class", course_id: S.course, name: "가상붙1반" });
@@ -100,8 +100,8 @@ test("2 학생 추가 창 이름 붙여넣기: 한 명 체크 · 같은 이름 �
   await open(page, `/#/weiz/class/${S.term}/summary`);
   await expect(page.getByRole("button", { name: "+ 시간대 추가" })).toBeEnabled();
   await open(page, `/#/weiz/class/${S.term}/roster`);
-  await page.getByRole("button", { name: "+ 학생 추가" }).click();
-  const dlg = page.getByRole("dialog", { name: "학생 추가" });
+  await page.getByRole("button", { name: "+ 학생 넣기" }).click();
+  const dlg = page.getByRole("dialog", { name: "학생 넣기" });
   await expect(dlg.locator("label.item").first()).toBeVisible();
   const posts: string[] = [];
   page.on("request", (r) => { const b = r.postData() ?? ""; if (b.includes("rosterCandidates")) posts.push(b); });
@@ -117,15 +117,15 @@ test("2 학생 추가 창 이름 붙여넣기: 한 명 체크 · 같은 이름 �
   const dups = dlg.locator("label.item", { hasText: "가상동명" });
   await expect(dups).toHaveCount(2);
   await expect(dups.locator("input:checked")).toHaveCount(0); // 같은 이름은 저절로 고르지 않음
-  await expect(dlg).toContainText("2명 선택");
+  await expect(dlg).toContainText("2명 고름");
   await dups.filter({ hasText: "가상두울중" }).locator("input").check();
-  await expect(dlg).toContainText("3명 선택");
+  await expect(dlg).toContainText("3명 고름");
   await shot(page, "학생추가_이름붙여넣기");
   // '이름 (2)' = 동명 번호로 바로 하나
   await dlg.getByLabel("이름 붙여넣기").fill("가상동명 (1)");
   await dlg.getByRole("button", { name: "명부에서 찾아 고르기" }).click();
   await expect(dlg.getByTestId("paste-sum")).toHaveText("1명 중 1명 골랐습니다");
-  await expect(dlg).toContainText("4명 선택");
+  await expect(dlg).toContainText("4명 고름");
   await dlg.locator(".df").getByRole("button", { name: "넣기" }).click();
   await expect(page.locator(".toast", { hasText: "4명을 넣었습니다." })).toBeVisible();
   const rows = (await call(request, "rosterList", { course_id: S.course })).rows as J[];

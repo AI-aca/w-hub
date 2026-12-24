@@ -93,7 +93,7 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   const dc = page.getByLabel("올린 생기부 진단");
   await expect(dc.locator("tbody tr")).toHaveCount(2);
   await dc.getByRole("checkbox", { name: "모두 고르기" }).check();
-  await dc.getByRole("button", { name: "선택한 2명 진단" }).click();
+  await dc.getByRole("button", { name: "고른 2명 진단" }).click();
   await dlg(page, "일괄 진단").getByRole("button", { name: "확인" }).click();
   // 가짜 AI 의 생기부 글은 1학년뿐인데 2-1까지로 골랐으므로 시작 전에 한 번 묻는다(그대로 진행)
   const short = dlg(page, "반영 학기 확인");
@@ -146,13 +146,13 @@ test("6. 합격 사례: 화면에서 PDF 올리기 → 진짜 서버(가짜 저�
   await q.fill("가상없는검색어");
   await q.dispatchEvent("change");
   await expect(page.getByLabel("저장된 합격 사례").locator("tbody tr").filter({ hasText: "신규" })).toHaveCount(0);
-  const pick = page.getByLabel("추출할 파일 고르기");
+  const pick = page.getByLabel("뽑을 파일 고르기");
   await expect(pick.locator("tbody tr").filter({ hasText: "가상사례갑" })).toHaveCount(1);
   await pick.getByRole("button", { name: "전체 고르기" }).click();
-  await pick.getByRole("button", { name: "고른 1건 추출" }).click();
-  await dlg(page, "합격 사례 추출").getByRole("button", { name: "확인" }).click();
-  const fin = dlg(page, "추출 끝");
-  await expect(fin).toContainText("추출이 모두 끝났습니다. (1건 완료)", { timeout: 150_000 });
+  await pick.getByRole("button", { name: "고른 1건 뽑기" }).click();
+  await dlg(page, "합격 사례 뽑기").getByRole("button", { name: "확인" }).click();
+  const fin = dlg(page, "뽑기 끝");
+  await expect(fin).toContainText("뽑기가 모두 끝났습니다. (1건 완료)", { timeout: 150_000 });
   await shot(page, "6_합격사례_추출_끝");
   await fin.getByRole("button", { name: "확인" }).click();
   await q.fill("");

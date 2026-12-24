@@ -23,7 +23,7 @@ test("준비: 보통 가상 자료 + 작업공간 B 일일보고 줄 하나(명�
 const nsq = (screen: string) => `naesin/${screen}?c=${D.cA}&y=${Y}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`;
 const first = (p: Page): Locator => p.locator(".main a[data-sheet]").first();
 const PLACES: [string, () => string, ((p: Page) => Promise<void>) | null, (p: Page) => Locator][] = [
-  ["실전특강 평가 › 관리 대상(강사별 전체)", () => `${D.wsA}/class/${D.term}/care/teacher/all?f=all`, null, first],
+  ["실전특강 평가 › 관리 대상(선생님별 전체)", () => `${D.wsA}/class/${D.term}/care/teacher/all?f=all`, null, first],
   ["실전특강 평가 › 관리 대상(반별 전체)", () => `${D.wsA}/class/${D.term}/care/class/all?f=all`, null, first],
   ["실전특강 성적표", () => `${D.wsA}/class/${D.term}/mock`, null, first],
   ["실전특강 학생 리포트(상세 칸)", () => `${D.wsA}/class/${D.term}/report`, null, (p) => p.locator(".rp-list td.det a[data-sheet]").first()],

@@ -57,7 +57,7 @@ const makeBtn = (app: App) => can(app, AREA, "admin") ? html`<button class="btn 
 /** 새 시험 기본 제목 — 서버 기본값(lib/mock_data.ts defaultTitle)과 같게: 작업공간 이름 + 전국 모의고사, 이름이 비면 '전국 모의고사' */
 const defaultTitle = (app: App): string => { const n = app.me.workspaces.find((w) => w.id === app.ws)?.name?.trim(); return n ? `${n} 전국 모의고사` : "전국 모의고사"; };
 export function mockView(app: App): View {
-  if (!can(app, AREA, "viewer")) return { main: html`${head({ title: "모의고사" })}<div class="content"><div class="empty">모의고사를 볼 권한이 없습니다. 원장님께 요청하세요.</div></div>` };
+  if (!can(app, AREA, "viewer")) return { main: html`${head({ title: "모의고사" })}<div class="content"><div class="empty">모의고사를 볼 권한이 없습니다. 관리자에게 요청하세요.</div></div>` };
   if (M.ws !== app.ws) { if (M.ws) { clearQueue("작업공간을 바꿔"); clearSetupQueue("작업공간을 바꿔"); } reset(app.ws); qChanged("mock", {}); }
   M.org = wsName(app);
   if (qChanged("mock", app.route.q)) applyQ(app.route.q);
@@ -76,7 +76,7 @@ export function mockView(app: App): View {
   const def = want0 === "log" ? { label: "바뀐 내역", need: "editor" as Need } : TABS.find((t) => t.key === want0);
   if (def && !can(app, AREA, def.need)) {
     const who = def.need === "admin" ? "관리" : "입력";
-    return { side: nav(app, "", id), main: deniedMain({ kind: "perm", msg: `‘${def.label}’은(는) ${who} 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`,
+    return { side: nav(app, "", id), main: deniedMain({ kind: "perm", msg: `‘${def.label}’은(는) ${who} 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`,
       go: { href: mockHref(app, id, "input"), label: "‘성적 입력’ 화면으로 가기" } }) };
   }
   // 메뉴 첫 화면: 입력 권한이면 성적 입력, 아니면(열람) 보는 화면 종합성적 — 주소에 화면이 있으면 그대로

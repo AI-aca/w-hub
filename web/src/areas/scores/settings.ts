@@ -68,7 +68,7 @@ function itemTable(app: App, s: Sheet, sb: Subj): TemplateResult {
         <td class=${tdCls("item", id, "area")}>${area(id, x.area, i)}</td>
         <td class=${tdCls("item", id, "max")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "item", sb, i, 2, e)}>${cell(app, "item", id, "max", `${rl} 배점`, { type: "number", gr: i, gc: base + 2, cls: "" })}</td>
         <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "item", id, "up", its[i - 1].id!)}>위로</button></td><td class="mk-act"><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === its.length - 1} @click=${() => void moveRow(app, "item", id, "down", its[i + 1].id!)}>아래로</button></td><td class="mk-act"><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 문항 삭제`} @click=${() => void delItem(app, x, sb)}>삭제</button></td></tr>`; })}
-    </tbody></table></div>${its.length ? html`<div class="note" style="margin-top:6px">엑셀에서 번호·영역·배점을 복사해 번호 칸에 붙여넣으면 한 번에 들어갑니다(넘친 줄은 새 문항으로).</div>` : html`<div class="empty">문항이 없습니다. [+ 문항]·[+ 10문항]으로 문항을 더하세요.</div>`}</div></div>`;
+    </tbody></table></div>${its.length ? html`<div class="note" style="margin-top:6px">엑셀에서 번호·영역·배점을 복사해 번호 칸에 붙여넣으면 한 번에 들어갑니다(넘친 줄은 새 문항으로).</div>` : html`<div class="empty">문항이 없습니다. [+ 문항]·[+ 10문항]으로 문항을 추가하세요.</div>`}</div></div>`;
 }
 
 function cutTable(app: App, s: Sheet): TemplateResult {
@@ -95,7 +95,7 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
   const e = s.exam;
   if (newFor !== e.id) { NEW.length = 0; newFor = e.id; }
   return html`<div class="content mk-set">
-    <div class="pickbar"><span class="note">칸을 고치고 다른 칸으로 옮기면 바로 저장됩니다. 마지막으로 고친 분: ${personName(e.updated_by, e.updated_by_name, app.me.user) || "-"}</span></div>
+    <div class="pickbar"><span class="note">칸을 고치고 다른 칸으로 옮기면 바로 저장됩니다. 마지막으로 고친 사람: ${personName(e.updated_by, e.updated_by_name, app.me.user) || "-"}</span></div>
     ${basic(app, s)}
     <div class="mk-cols" style="margin-top:12px">${itemTable(app, s, "math")}${itemTable(app, s, "sci")}</div>
     ${cutTable(app, s)}

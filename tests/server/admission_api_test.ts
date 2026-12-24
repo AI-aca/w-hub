@@ -550,10 +550,19 @@ Deno.test({ name: "숨기기 ↔ 작업 시작 동시(품질 2차): 다시 진�
     },
   });
   // 조언 다시 만들기 ↔ 진단 숨기기
-  const [fd] = await sql`select id::int as id from admission.record_files where student_id = ${sid} and status = 'active' order by id limit 1`;
+  let [fd] = await sql`select id::int as id from admission.record_files where student_id = ${sid} and status = 'active' order by id limit 1`;
   // 진짜 진단(앞 판에서 진단이 먼저 된 것)을 본떠 만든다 — 조언 단계가 읽는 채점·근거 모양이 그대로이게
-  const [real] = await sql`select id from admission.diagnoses where student_id = ${sid} and status = 'active' and scores_json <> '{}' order by id limit 1`;
-  ok(real, "진단이 먼저 된 판이 하나는 있어야 함");
+  const pickReal = async () => (await sql`select id from admission.diagnoses where student_id = ${sid} and status = 'active' and scores_json <> '{}' order by id limit 1`)[0];
+  let real = await pickReal();
+  // 모든 판에서 숨기기가 먼저 이길 수도 있다(어느 쪽이 이기는지는 운 — CI 에서 스무 판 모두 숨기기가 이겨 여기서 떨어진 일). 그때는 겨루지 않고 진단 하나를 끝까지 돌려 쓴다
+  if (!real) {
+    [fd] = await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text)
+      values (${sid}, 'B', ${`${sid}/race-real.pdf`}, '가상 경합 뒤.pdf', '가상 바꾼 글') returning id::int as id`;
+    ok200(await W(T.ad, "admDiagStart", { record_file_id: fd.id, redo: true }));
+    await settle();
+    real = await pickReal();
+  }
+  ok(real, "본뜰 진단 하나");
   const adv = { hideWon: 0, startWon: 0 };
   await race(["admAdviceRedo", "admDiagHide"], {
     rounds: Math.ceil(N / 2), ok: 1,

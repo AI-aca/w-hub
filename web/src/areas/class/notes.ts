@@ -165,7 +165,7 @@ function editIncident(app: App, i: Inc | null): void {
         }) || (base.settle(ver) && base.same()); // 답만 끊긴 내 저장이 이미 들어가 있으면 저장된 것
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
         if (ok) { close(); toast(i ? "고쳤습니다." : "보고했습니다.", "ok"); await reload(app); }
-      }}>${i ? "저장" : "보고 등록"}</button></div>`;
+      }}>${i ? "저장" : "보고 쓰기"}</button></div>`;
   }, { leave: savingLeave(() => sv.busy) });
   // 창은 app.redraw 로 다시 그려지지 않는다 — 명부가 창을 연 뒤에 오면 학생 칸이 '해당 학생 없음' 하나로 남았다(걷기 12-22)
   if (need) void loadRoster(app, S.courseId).then(h.redraw);
@@ -227,7 +227,7 @@ function editRequest(app: App, q: Req | null, after?: () => void): void {
         }) || (base.settle(ver) && base.same());
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
         if (ok) { close(); toast(q ? "고쳤습니다." : "등록했습니다.", "ok"); await reload(app); after?.(); }
-      }}>${q ? "저장" : "건의 등록"}</button></div>`, { leave: savingLeave(() => sv.busy) });
+      }}>${q ? "저장" : "요청 쓰기"}</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
 interface ReqOne { admin: boolean; request: Req; replies: { id: number; body: string; at: string; by: string }[] }

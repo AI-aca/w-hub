@@ -199,7 +199,7 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·선생님용)
   // 올리기는 목록·학생 화면 같은 창(항목 117) — 닫고 진단 이력으로
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  const hist = page.getByLabel("진단 이력");
+  const hist = page.getByLabel("진단 기록");
   await expect(hist).toContainText("3-1까지");
   // 결과표 칸 = 글 링크 하나(항목 170) → 창 맨 위 탭으로 종류를 고름
   for (const [m, name] of [["parent", "학부모용"], ["teacher", "선생님용"]]) {
@@ -222,8 +222,8 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·선생님용)
   await expect(bz).toBeVisible();
   await expect(bz.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
   await expect(bz.locator(".bs-card")).toHaveCount(30);
-  await expect(bz.getByLabel("AI 종합 평가 리포트")).toContainText("가상 종합 의견");
-  await expect(bz.getByLabel("AI 종합 평가 리포트")).toContainText("3학년 1학기까지 반영한 내신");
+  await expect(bz.getByLabel("종합 평가")).toContainText("가상 종합 의견");
+  await expect(bz.getByLabel("종합 평가")).toContainText("3학년 1학기까지 반영한 내신");
   await expect(page.getByRole("status").filter({ hasText: "강점·약점" })).toBeVisible();
   await clean(page, "점수 근거(3-1까지)");
   await shot(page, "08_채점근거_3-1까지_1440");

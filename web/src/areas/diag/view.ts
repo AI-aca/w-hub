@@ -89,8 +89,8 @@ export function diagView(app: App): View {
   if (missing) return { side: nav, main: missing };
   if (!ok.has(scr)) {
     const msg = ok.size
-      ? `‘${DIAG_SCREENS.find((s) => s.key === scr)?.label}’ 화면은 ${NEED[scr]} 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청하세요.`
-      : "온라인 진단 화면은 문제은행 또는 성적·온라인 진단 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청하세요.";
+      ? `‘${DIAG_SCREENS.find((s) => s.key === scr)?.label}’ 화면은 ${NEED[scr]} 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`
+      : "온라인 진단 화면은 문제은행 또는 성적·온라인 진단 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.";
     return { side: nav, main: deniedMain({ kind: "perm", msg, go: first ? { href: withQ(href(app.ws, "diag", first), q), label: "볼 수 있는 화면으로 가기" } : { href: href(app.ws, "home"), label: "홈으로 가기" } }) };
   }
   const base = href(app.ws, "diag", "settings");

@@ -217,7 +217,7 @@ export function settingsMain(app: App): TemplateResult {
     ${card("학교 목록", html`
       <div class="tbox"><table class="t" aria-label="학교 목록"><thead><tr><th>학교</th><th>학교급</th><th>사용</th><th>문항 분석 기록</th></tr></thead>
         <tbody>${scs.map((s) => html`<tr><td class="l">${s.name}</td><td>${s.level === "중" ? "중학교" : "고등학교"}</td><td>${s.active ? "사용" : "사용 안 함"}</td><td class="note">${SG.counts ? `${SG.counts.schools.get(s.id) ?? 0}건` : SG.countErr ? "?" : "…"}</td></tr>`)}</tbody></table></div>`,
-      app.me.user.is_owner ? "학교 추가·이름 바꾸기는 관리 › [센터·학교·강사]에서(학교는 성적·명부와 같이 씀)" : "학교 추가·이름 바꾸기는 원장님께 요청하세요(학교는 성적·명부와 같이 씀)")}
+      app.me.user.is_owner ? "학교 추가·이름 바꾸기는 관리 › [센터·학교·선생님]에서(학교는 성적·명부와 같이 씀)" : "학교 추가·이름 바꾸기는 관리자에게 요청하세요(학교는 성적·명부와 같이 씀)")}
     ${codesCard(app)}
     ${unitNotesCard(app)}
     ${importBox(app)}

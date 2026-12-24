@@ -9,15 +9,14 @@ import { type AreaAccess, ROLE_RANK } from "./perm.ts";
 import { teacherScope } from "./class_change.ts";
 import { type Subj, SUBJ_KO } from "./mock_data.ts";
 import { fail } from "./util.ts";
+import { sameSubj, subjKey } from "./subject_name.ts";
 
 /** 맡은 과목(실전특강 과목 이름 · 분야) */
 export interface OwnSubj { name: string; key: Subj }
-const ALIAS: Record<string, string> = { 생물: "생명과학", 지학: "지구과학" };
-const norm = (s: string) => { const n = s.replace(/\s+/g, ""); return ALIAS[n] ?? n; };
 
 /** 이 문항(분야 · 영역 이름)이 맡은 과목의 칸인가 */
 export const ownArea = (own: OwnSubj[], key: Subj, area: string): boolean =>
-  own.some((o) => o.key === key && (norm(o.name) === SUBJ_KO[key] || (norm(area) !== "" && norm(o.name) === norm(area))));
+  own.some((o) => o.key === key && (subjKey(o.name) === SUBJ_KO[key] || sameSubj(area, o.name)));
 
 /** 이 계정이 이 시험에서 맡은 과목. null = 제한 없음(위 '그대로 두는 계정') */
 export async function mockOwn(tx: Tx, ws: string, examId: number, me: Me, access: AreaAccess): Promise<OwnSubj[] | null> {
