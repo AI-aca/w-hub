@@ -122,7 +122,7 @@ for (const x of KIDS) {
       await expect(hist(page).nth(i)).toContainText(`${WANT[st]}점`);
     }
     await shot(page, `${x.k}_이력`);
-    await hist(page).first().getByRole("link", { name: "결과표 보기" }).click();
+    await hist(page).first().getByRole("link", { name: "결과표 · 점수 근거" }).click();
     const rep = page.getByRole("dialog", { name: "진단 결과표" });
     for (const m of ["학부모용", "교사용", "관리자용"]) {
       await rep.getByRole("tab", { name: m }).click();
@@ -178,7 +178,7 @@ test("빠진 학기(진단 뒤): 3-1 성적이 없는 3-1까지 진단 → 이�
   await expect(hist(page).first()).toContainText("3-1 성적 없음", { timeout: SLOW });
   await expect(page.getByLabel("성적 누락 안내").first()).toContainText("3-1 수학·과학 성적이 생기부에 없어");
   await shot(page, "빠진학기_이력");
-  await hist(page).first().getByRole("link", { name: "결과표 보기" }).click();
+  await hist(page).first().getByRole("link", { name: "결과표 · 점수 근거" }).click();
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".dg-ring .c b").first()).toHaveText(String(s.currentTotal), { timeout: SLOW });
   await expect(rep, "학부모용에는 없음").not.toContainText("만점으로 셈했습니다");

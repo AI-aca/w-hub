@@ -5,6 +5,7 @@
 //   남긴 시험지는 그 아래 옮긴 문항·묶음·미디어도 함께 남김(Rv272 M1)
 // ③ 소수 둘째 자리 값 반올림·개수(Rv272 M2) · 운영 응시 문항(bank_question_id)이 가리키는 옮긴 문항 → 시험지 통째로 남김, 번호 빈틈 없음(Rv272 M1)
 // ⑤ AI 지시문 같은 key 가 이미 있으면 건너뜀(개수) · 사람이 새 판을 낸 key 는 덮지도 되돌리기로 지우지도 않음 · 응시 코드만 발급된 시험지는 되돌리기가 남김(Rv274 낮음 5)
+// ⑥ 옛 시트에서 응시·문항 줄을 지운 뒤 다시 돌려도 학생ID·문항번호로 같은 줄을 찾음
 // ⑦ 학생과 이은 응시는 되돌리기·다시 돌리기가 지우지 않음(관리 › 같은 학생 확인에서 이은 것)
 // ④ 같은 이관 둘을 동시에 돌려도 응시가 두 벌 들어가지 않음(Rv272 L1 — 권고 잠금)
 // 끝나면 옮긴 줄·사람 흉내 줄을 지워 빈 DB 로 돌려 둔다.
@@ -30,7 +31,7 @@ async function source(): Promise<DiagSource> {
   for (const m of [...all, ...src.brand]) m.sha256 = await sha256(`가상 ${m.drive_id} ${m.name}`);
   return src;
 }
-const records = async (): Promise<Records> => projectDiag(parseDiag(await source()).records, "2026-12-17").records;
+const records = async (): Promise<Records> => projectDiag(parseDiag(await source()).records, 2026).records;
 const readAll = (store: DiagStore) => store.transaction(async (tx) => {
   const t = {} as Records;
   for (const k of KINDS) t[k] = await tx.read(k);
@@ -204,7 +205,7 @@ Deno.test({
     Object.assign(raw.attempts[0].data, { total: 10.05, max: 20.25 });
     const it = (raw.item_details[0].data.items as Record<string, unknown>[])[0];
     Object.assign(it, { max: 1.25, score: 1.25 });
-    const { records: src, dropped } = projectDiag(raw, "2026-12-17");
+    const { records: src, dropped } = projectDiag(raw, 2026);
     strictEqual(dropped[ROUND1], 6);
     strictEqual(src.class_avg[0].data.listening, 72.5);
     const store = sqlStore(URL);
@@ -333,6 +334,44 @@ Deno.test({
     else await sql`delete from assess.diag_sessions where paper_id = ${pid}`;
     await sql`delete from ai.prompts where workspace_id = ${WS} and area = 'diag'`;
     await sql`delete from assess.items`;
+    await sql`delete from bank.questions`;
+    await sql`delete from bank.bundles`;
+    await sql`delete from bank.media`;
+    const as = await sql`delete from bank.papers returning assessment_id`;
+    await sql`delete from assess.assessments where id = any(${as.map((x) => x.assessment_id)}::bigint[])`;
+    await sql`delete from core.migration_rows where job like 'diag\\_%'`;
+    await empty();
+  },
+});
+
+Deno.test({
+  ...T, name: "⑥ 옛 시트에서 줄을 지운 뒤 다시 돌리기: 응시·문항을 학생ID·문항번호로 찾아 새 사이트에서 고친 줄은 그대로, 뒤 줄은 빠지지 않음",
+  async fn() {
+    await empty();
+    const store = sqlStore(URL), src = await source(), proj = () => projectDiag(parseDiag(src).records, 2026).records;
+    await runDiag(store, proj(), true);
+    const st = src.folders[0].students![0].rows, qs = src.folders[0].bank![0].rows;
+    const [aid] = (await sql`select assessment_id::float8 as a from bank.papers p where exists (select 1 from assess.attempts x where x.assessment_id = p.assessment_id
+      and x.taker_name = ${String(st[4][2])})`).map((r) => r.a);
+    await sql`update assess.attempts set class_name = '사람이 고친 반' where assessment_id = ${aid} and legacy_ref = ${String(st[4][1])}`;
+    await sql`update bank.questions q set model_answer = '사람이 고친 답' from bank.papers p where p.id = q.paper_id and p.assessment_id = ${aid} and q.no = ${Number(qs[8][0])}`;
+    const scores = () => count(`select count(*) as n from assess.item_scores s join assess.attempts a on a.id = s.attempt_id where a.assessment_id = ${aid}`);
+    const was = await scores(), per = JSON.parse(String(st[2][4])).length;
+    st.splice(2, 1); qs.splice(7, 1); // 응시·문항 모두 고친 줄보다 앞의 한 줄
+    const r = await runDiag(store, proj(), true);
+    strictEqual(r.plan.total.insert, 0);
+    deepStrictEqual((await sql`select legacy_ref, taker_name from assess.attempts where assessment_id = ${aid} order by legacy_ref`).map((x) => [x.legacy_ref, x.taker_name]),
+      st.slice(1).map((x) => [String(x[1]), String(x[2])]).sort());
+    strictEqual(await count(`select count(*) as n from assess.attempts where assessment_id = ${aid} and class_name = '사람이 고친 반'`), 1);
+    deepStrictEqual((await sql`select q.no from bank.questions q join bank.papers p on p.id = q.paper_id where p.assessment_id = ${aid} order by q.no`).map((x) => Number(x.no)),
+      qs.slice(1).map((x) => Number(x[0])));
+    strictEqual(await count("select count(*) as n from bank.questions where model_answer = '사람이 고친 답'"), 1);
+    strictEqual(await scores(), was - per);
+    // 새 시트 줄 차례(회차 계산에 씀)도 따라옴 — 고치지 않은 줄만
+    deepStrictEqual((await sql`select legacy_ref from assess.attempts where assessment_id = ${aid} and class_name <> '사람이 고친 반' order by legacy_row`).map((x) => x.legacy_ref),
+      st.slice(1).map((x) => String(x[1])).filter((x) => x !== String(st[3][1])));
+    // 정리: 옮긴 줄은 되돌리기로, 남은 것(사람이 고친 줄과 그 시험지)은 지워 빈 DB 로
+    await undoDiag(store, true);
     await sql`delete from bank.questions`;
     await sql`delete from bank.bundles`;
     await sql`delete from bank.media`;
