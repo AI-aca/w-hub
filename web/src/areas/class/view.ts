@@ -99,7 +99,7 @@ export function classView(app: App): View {
     const t = first ? pickTerm(m.terms.filter((x) => x.course_id === first.id)) : undefined;
     S.courseId = t?.course_id ?? first?.id ?? 0; S.termId = 0;
     const back = t ? { href: href(app.ws, "class", String(t.id), screen), label: "기본 학기로 가기" } : { href: href(app.ws, "home"), label: "홈으로 가기" };
-    return { side: sideNav(app, screen), main: html`${head({ title: "실전특강" })}<div class="content"><div class="card"><div class="empty">이 주소의 학기(번호 ${wantTerm})를 찾을 수 없습니다. 지운 학기이거나 볼 수 없는 과정의 학기입니다.
+    return { side: sideNav(app, screen), main: html`${head({ title: "실전특강" })}<div class="content"><div class="card"><div class="empty">이 주소의 학기(번호 ${wantTerm})를 찾을 수 없습니다. 삭제한 학기이거나 볼 수 없는 과정의 학기입니다.
       <div style="margin-top:var(--sp-3)"><a class="btn" href=${back.href}>${back.label}</a></div></div></div></div>` };
   }
   if (!term) {
@@ -123,7 +123,7 @@ export function classView(app: App): View {
     // 없는 화면 판정·안내는 모든 메뉴가 shell/denied.ts unknownScreen 하나로(미리 훑기 ②)
     const allKeys = [...SCREENS.filter((s) => !s.inner).map((s) => s.key), ...Object.values(INNER).flat().map((t) => t.key)];
     main = deny === "perm" && known
-      ? deniedMain({ kind: "perm", msg: `‘${known.label}’ 화면은 ‘${areaName(app, known.area) ?? (known.area === "class" ? "수업" : "성적·실전특강")}’ ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: back })
+      ? deniedMain({ kind: "perm", msg: `‘${known.label}’ 화면은 ‘${areaName(app, known.area) ?? (known.area === "class" ? "수업" : "성적·실전특강")}’ ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청하세요.`, go: back })
       : unknownScreen("실전특강", want, allKeys, back) ?? html``;
     return { side: sideNav(app, ""), main };
   }

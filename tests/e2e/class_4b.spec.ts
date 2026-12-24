@@ -292,7 +292,7 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   await owner(page, `report/${S.A}/1`);
   await expect(page.getByRole("heading", { name: "학생 리포트" })).toBeVisible();
   const cond = page.locator(".cond");
-  await expect(cond.getByLabel("리포트 차수", { exact: true }).locator("option:checked")).toHaveText(/^리포트 1차/); // 차수는 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
+  await expect(cond.getByLabel("리포트 기간", { exact: true }).locator("option:checked")).toHaveText(/^리포트 1차/); // 차수는 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
   await expect(cond.getByLabel("학생")).toHaveCount(0); // 학생은 목록에서 고른다
   await expect(page.locator(".head .btn.pri")).toHaveText("고른 학생 인쇄");
   await expect(page.locator(".head .btn.pri")).toBeDisabled();
@@ -383,7 +383,7 @@ test("평가 › 관리 대상(옛 집중관리·과목 경보)·실전특강 �
   await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
   const cond = page.locator(".head .cond");
   await expect(cond.getByRole("tab", { name: "관리 대상" })).toHaveAttribute("aria-selected", "true");
-  await expect(cond.getByLabel("리포트 차수", { exact: true }).locator("option", { hasText: /1차 리포트 후/ })).toHaveCount(1);
+  await expect(cond.getByLabel("리포트 기간", { exact: true }).locator("option", { hasText: /1차 리포트 후/ })).toHaveCount(1);
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
   await expect(page.locator("table.fu").first().locator("a[data-sheet]").first()).toHaveAttribute("href", /\/class\/[0-9a-f-]{36}$/); // 학생 한 명 화면의 [실전특강] 탭(차례 4-2)
   await expect(cond.getByLabel("반", { exact: true }).locator("option", { hasText: "가반" })).toHaveCount(1);
@@ -495,7 +495,7 @@ test("인쇄물 점검 · 소수 꼬리: 학생 리포트 모의고사 표 칸 �
   await auditPrint(page, PRINT_OUT, "A_실전특강_학생리포트_고른학생", { allowPages: 6 });
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   for (let i = 0; i < 2; i++) await boxes.nth(i).uncheck();
-  await page.getByRole("button", { name: "반 전체 인쇄·PDF" }).click();
+  await page.getByRole("button", { name: "반 전체 인쇄" }).click();
   await auditPrint(page, PRINT_OUT, "A_실전특강_학생리포트_반전체");
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await page.unroute(API);

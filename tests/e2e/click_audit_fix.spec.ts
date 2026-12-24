@@ -291,7 +291,7 @@ test("7. 실전특강 주간 기록: 조건 줄 주를 빠르게 두 번 — 끝
   expect(await mainText(page), "새로 연 같은 주소와 같은 화면").toBe(got.txt);
 });
 
-test("5. 실전특강 평가 › 관리 대상: 조건 줄 리포트 차수를 빠르게 두 번 — 끝 화면 = 나중 차수", async ({ page }) => {
+test("5. 실전특강 평가 › 관리 대상: 조건 줄 리포트 기간을 빠르게 두 번 — 끝 화면 = 나중 차수", async ({ page }) => {
   test.setTimeout(120_000);
   // 리포트 단추(차수)는 학기 모의고사 3회마다 하나 — 보통 자료(모의 3회)에 6회를 더해 단추 3개(1·2·3차)
   const tk = await token(page.request, ADMIN.email, ADMIN.name), c = (action: string, b: J = {}) => call(page.request, tk, action, b, S.wss[0]);
@@ -302,11 +302,11 @@ test("5. 실전특강 평가 › 관리 대상: 조건 줄 리포트 차수를 �
   const sat = (n: number) => { const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 1) % 7) + n * 7); return t; };
   for (let w = 2; w <= 7; w++) {
     await c("sessionSave", { term_id: term.id, on_date: ymd(sat(w)), start_t: "18:30", end_t: "21:30", week_label: `가상${w + 4}주`, mock: true, cells });
-    // 리포트 차수는 학기에 이은 모의고사 3회마다(실전특강 시험 = 모의고사, 총괄 결정 12-19) — 같은 날 가상 모의고사도 잇는다(점수 없음)
+    // 리포트 기간은 학기에 이은 모의고사 3회마다(실전특강 시험 = 모의고사, 총괄 결정 12-19) — 같은 날 가상 모의고사도 잇는다(점수 없음)
     await seedTermMock(c, { term_id: term.id, school_year: 2094, round: w, date: ymd(sat(w)), mathMax: 100, sciMax: 120, rows: [] });
   }
   await classOpen(page, "care");
-  const sel = page.locator(".head .cond").getByLabel("리포트 차수", { exact: true });
+  const sel = page.locator(".head .cond").getByLabel("리포트 기간", { exact: true });
   await expect(sel.locator("option")).toHaveCount(3, { timeout: 20_000 });
   const opts = await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
   const cur = await sel.inputValue();
@@ -315,7 +315,7 @@ test("5. 실전특강 평가 › 관리 대상: 조건 줄 리포트 차수를 �
   await sel.selectOption(v1);
   await page.waitForTimeout(300);
   w.close();
-  await page.locator(".head .cond").getByLabel("리포트 차수", { exact: true }).selectOption(v2);
+  await page.locator(".head .cond").getByLabel("리포트 기간", { exact: true }).selectOption(v2);
   await page.waitForTimeout(4500);
   console.log("[5] 요청", JSON.stringify(w.log));
   await expect(sel).toHaveValue(v2);

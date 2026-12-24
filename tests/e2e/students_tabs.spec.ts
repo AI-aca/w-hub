@@ -269,7 +269,7 @@ test("모르는 탭 주소는 말없이 바꾸지 않고 공용 안내", async (
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
 });
 
-test("실전특강 평가 요약(최종·등수·평균·약한 과목·집중관리·리포트 차수)", async ({ page }) => {
+test("실전특강 평가 요약(최종·등수·평균·약한 과목·집중관리·리포트 기간)", async ({ page }) => {
   await prepare(page);
   // 평가 값 계산은 서버 시험(student_records_test)이 평가 화면과 같은지 본다. 여기서는 받은 값을 빠짐없이 보이는지만(응답에 값을 얹음)
   await page.route(API, async (r) => {
