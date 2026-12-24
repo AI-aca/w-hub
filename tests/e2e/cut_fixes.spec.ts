@@ -44,7 +44,7 @@ async function open(page: Page, tail: string): Promise<void> {
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.name);
   await page.goto(`/#/${tail}`);
-  await expect(page.locator("main.main>.content")).toBeVisible();
+  await expect(page.locator("main.main>.content")).toBeVisible({ timeout: 15_000 }); // 다른 일꾼과 같이 도는 PC 에서 첫 응답이 5초를 넘기도 한다
   await expect(page.locator("main .loading")).toHaveCount(0, { timeout: 15_000 });
 }
 /** 본문이 화면보다 얼마나 긴지(px) */
