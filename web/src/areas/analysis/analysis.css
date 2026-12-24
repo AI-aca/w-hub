@@ -178,6 +178,7 @@
 .rs .d3{background:var(--p3b);color:var(--p3f)}.rs .d4{background:var(--p4b);color:var(--p4f)}
 .rs-qwrap{overflow-x:auto;margin:0 calc(var(--sp-4)*-1) calc(var(--sp-4)*-1);border-top:1px solid var(--line)}
 .rs-qwrap .rs-q{min-width:520px}
+@media screen and (min-width:1600px){.rs-qwrap{overflow-x:visible}.rs-qwrap .rs-q thead th{position:sticky;top:0;z-index:2}} /* 넓은 화면: 문항이 많아 본문을 내려도 표 머리가 붙어 있게(옆으로 밀 일이 없는 폭만) */
 @media (max-width:1399px){.rs-grid{grid-template-columns:1fr}.rs-qwrap .rs-q{min-width:0}}
 
 /* ---------- 3) 입력·통계·목록 화면 ---------- */
@@ -209,9 +210,9 @@
 .an-legend i{display:block;width:10px;height:10px;border-radius:var(--r-s);flex:none}
 .an-legend span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .an-legend small{color:var(--mute);width:44px;text-align:right;font-size:var(--fs-xs)}
-.an-bars{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-s);color:var(--ink)}
-.an-bars div{display:grid;grid-template-columns:150px minmax(0,1fr) 36px;gap:var(--sp-2);align-items:center}
-.an-bars span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.an-bars{display:grid;grid-template-columns:fit-content(55%) minmax(60px,1fr) 36px;gap:var(--sp-1) var(--sp-2);font-size:var(--fs-s);color:var(--ink)}
+.an-bars div{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center} /* 이름 칸은 가장 긴 이름만큼(많아야 55%) — 150px 로 묶여 긴 단원 이름이 '…'로 똑같아 보이던 것 */
+.an-bars span{word-break:keep-all;overflow-wrap:anywhere}
 .an-bars i{display:block;height:12px;background:var(--neutral-soft);border-radius:var(--r-s);overflow:hidden}
 .an-bars em{display:block;height:100%;background:var(--ch1);border-radius:var(--r-s)}
 .an-bars b{text-align:right;font-variant-numeric:tabular-nums}
