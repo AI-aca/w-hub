@@ -47,20 +47,21 @@ export function lines(labels: string[], sets: Series[], unit = "", fill = false)
 
 /** 통계(원본 rRenderStats): 요약 줄(성적 입력과 같은 부품 — summary.ts) · 두 구역 나란히 6+6(왼쪽 표 둘 — 학교·학년별 · 담당자별(관리만),
  *  오른쪽 점수 범위 — 그래프 + 범위 · 인원 · 비율 표). 표는 상자 폭 그대로, 머리 줄이 상자 제목 바로 아래(.cb.flush) — 항목 117 총괄 결정 msg_2f64bae6bc24 */
-export function statsBody(v: StatsView, st: Stat, admin: boolean, redraw: () => void = () => {}): TemplateResult {
-  const card = (title: string, body: TemplateResult) => html`<div class="card"><div class="ch"><h3>${title}</h3></div><div class="cb flush">${body}</div></div>`;
+export function statsBody(v: StatsView, st: Stat, admin: boolean, redraw: () => void = () => {}, go: TemplateResult | typeof nothing = nothing): TemplateResult {
+  // none = 줄이 없을 때 표 아래 글(담당자별 — 머리 줄만 남아 잘린 표처럼 보이던 것. 표 안 줄은 원본 대조라 그대로)
+  const card = (title: string, body: TemplateResult, none: TemplateResult | typeof nothing = nothing) => html`<div class="card"><div class="ch"><h3>${title}</h3></div><div class="cb flush">${body}${none}</div></div>`;
   return html`
     ${scoreSummary(st)}
     ${duo([
       card("학교·학년별", table(["학교", "학년", "응시", "평균", "만점", "90점 이상"], v.bySchool, "기록이 없습니다", { keys: ["학교", "응시", "평균"], redraw })),
-      ...(admin ? [card("담당자별", table(["담당자", "응시", "평균", "만점", "90점 이상"], v.byTeacher, "", { keys: ["담당자", "응시", "평균"], redraw }))] : []),
-    ], html`<div class="card" data-chart-box><div class="ch"><h3>점수 범위 분포</h3></div>${st.n ? html`<div class="cb nr-donut-c">${donut(v.bands, st.n)}</div><div class="cb flush">${bandTable(v.bands, st.n)}</div>` : html`<div class="cb"><div class="note">응시 인원이 없습니다</div></div>`}</div>`, "6+6")}`;
+      ...(admin ? [card("담당자별", table(["담당자", "응시", "평균", "만점", "90점 이상"], v.byTeacher, "", { keys: ["담당자", "응시", "평균"], redraw }), v.byTeacher.length ? nothing : html`<div class="note nr-none">기록이 없습니다</div>`)] : []),
+    ], html`<div class="card" data-chart-box><div class="ch"><h3>점수 범위 분포</h3></div>${st.n ? html`<div class="cb nr-donut-c">${donut(v.bands, st.n)}</div><div class="cb flush">${bandTable(v.bands, st.n)}</div>` : html`<div class="empty blank"><p>응시 인원이 없습니다</p>${go}</div>`}</div>`, "6+6")}`;
 }
 
 /** 점수 범위 표: 범위(칸 왼쪽 띠 = 그래프 조각과 같은 색, 무늬 없음) · 인원 · 비율(한 칸에 % 와 가로 막대 — 막대 이름에 같은 값, 총괄 결정 msg_d8f5e1eff423) */
 function bandTable(bands: [string, number][], n: number): TemplateResult {
   return html`<div class="tbox"><table class="t nr-tbl nr-band"><thead><tr><th>범위</th><th>인원</th><th>비율</th></tr></thead>
-    <tbody>${bands.map(([b, c], i) => html`<tr><td class="c nr-sw" style=${`--sw:${bandColor(i)}`}>${b}</td><td class="c">${c}</td>
+    <tbody>${bands.map(([b, c], i) => html`<tr><td class="l c nr-sw" style=${`--sw:${bandColor(i)}`}>${b}</td><td class="c">${c}</td>
       <td class="c"><div class="nr-rate"><span>${pc(c, n)}</span><svg viewBox="0 0 160 8" width="160" height="8" preserveAspectRatio="none" role="img" aria-label=${`비율 ${pc(c, n)}`}><rect width="160" height="8" rx="4" style="fill:var(--line2)"></rect><rect width=${n ? Math.round((c / n) * 160) : 0} height="8" rx="4" style=${`fill:${bandColor(i)}`}></rect></svg></div></td></tr>`)}</tbody></table></div>`;
 }
 
@@ -76,7 +77,7 @@ export function table(head: string[], rows: string[][], empty: string, narrow?: 
 export function studentTable(labels: string[], ls: TableLine[], pick: (key: string) => void): TemplateResult {
   return html`<div class="tbox"><table class="t nr-tbl nr-st"><thead><tr><th>이름</th><th>학년</th>${labels.map((l) => html`<th>${l}</th>`)}<th>추이</th><th>직전 대비</th></tr></thead>
     <tbody>${ls.map((p) => {
-      return html`<tr><td><a class="stu-name" href="#" @click=${(e: Event) => { e.preventDefault(); pick(p.key); }}>${p.name}</a></td><td class="c">${p.grade}</td>
+      return html`<tr><td class="l"><a class="stu-name" href="#" @click=${(e: Event) => { e.preventDefault(); pick(p.key); }}>${p.name}</a></td><td class="c">${p.grade}</td>
         ${p.cells.map((c) => html`<td class="c ${tone(c.tone)}">${c.text}</td>`)}
         <td class="c">${p.spark ? html`<svg width="70" height="20" aria-hidden="true"><polyline fill="none" style="stroke:var(--chart-1)" stroke-width="1.6" points=${p.spark}/></svg>` : nothing}</td>
         <td class="c ${p.diff.dir > 0 ? "nr-up" : p.diff.dir < 0 ? "nr-dn" : ""}">${p.diff.text}</td></tr>`;

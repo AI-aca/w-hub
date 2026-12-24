@@ -16,6 +16,8 @@
   --mock:#b5410f; --mock-soft:#fdf1e7; --naesin:#0f766e; --weekly:#6d28d9; --diag:#2c5aa8; --adm:#be185d; --adm-soft:#fbe2ef;
   /* 표: 머리 줄 바탕 · 줄 사이 선 · 마우스 올림 · 고른 줄 · 합계 줄 / 입력 칸: 보통 테두리 · 초점 · 틀림 · 잠김 / 고치는 칸 바탕 · 창 뒤 가림 */
   --th-bg:#f3f6fa; --tr-line:#eef2f8; --tr-hover:#f7f9fc; --tr-pick:#eef2f8; --tr-sum:#f3f6fa;
+  --th-fill:#e3e9f3; --th-edge:var(--brand-line); /* 화면 표의 머리 줄 · 첫 칸 바탕과 머리 아래 선(원장님 12-24 '표가 배경이 다 똑같애서 구분이 안 되요', 색은 견본 ⑩을 고르심) — 칠하는 규칙은 frame.css 한 곳 */
+  --th-point:#85590c; --th-ok:#196b42; --th-warn:#85500a; --th-naesin:#0e6b63; /* 머리 줄 · 첫 칸 바탕 위의 색 글자: 흰 바탕용 색은 대비 4.3~4.49 라 한 단계 진하게(4.5 이상) */
   --input-line:#7a879b; --input-focus:var(--brand); --input-bad:var(--bad); --input-lock:#eef2f8;
   --edit-bg:#fff8e6; --edit-line:var(--gold); --scrim:color-mix(in srgb,#0e2240 40%,transparent);
   --row:40px; /* 입력 표 한 줄(공용 틀: 34 → 40, 글자 14.5 에 맞춰) */
@@ -40,7 +42,8 @@
   /* 고르기 칸 오른쪽 꺾쇠(공용 틀 select.sel — 기본 모양 대신) */
   --pic-caret:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%234a5466' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --kpi-tint:#e9effb; /* 홈·통계 숫자 카드 바탕(옅은 남색 한 계열, 틀 확정 4) */
-  --bg-main:#e8edf4; /* 일하는 곳(머리·본문) 바탕 — 흰 카드·조건 줄과 층이 갈리게(항목 117 총괄 12-19 (12), 반짝임·그림자 없이 바탕 차이만) */
+  --bg-main:#f3f5f8; /* 일하는 곳(머리·본문) 바탕 — 흰 카드·조건 줄과 층이 갈리게(항목 117 총괄 12-19 (12), 반짝임·그림자 없이 바탕 차이만). 더 밝은 중립 회색으로: 원장님 12-24 견본 ⑩ */
+  --box-edge:#d3dbe7; /* 화면 바탕 위에 바로 놓이는 상자(카드 · 조건 띠 · 숫자 카드 · 표 상자)의 테두리 — 바탕이 밝아져 상자 안 선(--line)으로는 붙어 보임(원장님 12-24 견본 ⑩). 종이 안은 paper.css 에서 --line 그대로 */
   --pic-caret-on:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ffffff' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); /* 남색 위 흰 꺾쇠(센터 표시) */
   --dlg-s:480px; --dlg-m:760px; --dlg-l:1080px; --sheet-w:780px; --toast-w:420px; --toast-life:2500ms;
   --dur-fast:120ms; --dur-mid:200ms; --dur-slow:320ms; --ease-out:cubic-bezier(.2,.7,.1,1); --ease-in:cubic-bezier(.4,0,1,1);
@@ -53,7 +56,7 @@
 /* 작업공간 B: 남색 계열(위 띠 바탕·제목·주 단추)은 A 와 같은 값(두 로고의 남색이 같다). 강조 색만 로고 판의 연한 파랑(#2f5aa0)과 그 옅은 바탕으로 바꾼다.
    켜짐 표시(--gold)도 그 파랑. 남색 위 띠 위의 켜짐 표시는 #2f5aa0 이 남색과 2.34:1 이라 같은 파랑의 밝은 단계(--gold-on-brand #8fb0e6, 7.20:1).
    :root 에서 var() 로 이어 둔 변수(--point·--edit-line)는 :root 에서 값이 굳으므로 여기서 다시 잇는다 */
-body.yonsei{ --accent:#2f5aa0; --accent-soft:#e8eef8; --gold:#2f5aa0; --gold-soft:#e8eef8; --gold-on-brand:#8fb0e6;
+body.yonsei{ --accent:#2f5aa0; --th-point:var(--accent); --accent-soft:#e8eef8; --gold:#2f5aa0; --gold-soft:#e8eef8; --gold-on-brand:#8fb0e6;
   --point:var(--accent); --point-soft:var(--accent-soft); --edit-line:var(--gold);
   --pri-bg:#2f5aa0; --pri-bg2:#284d8a; --pri-fg:#fff; }
 *{box-sizing:border-box}
@@ -353,7 +356,7 @@ button.savest.warn:hover{text-decoration:underline}
 .content{flex:1;overflow:auto;padding:var(--sp-4) var(--sp-5) var(--sp-6)}
 /* 본문 최대 폭: 아주 넓은 화면에서 카드 줄·표가 끝없이 늘지 않게(왼쪽 맞춤 그대로, 남는 폭은 오른쪽에 비움) */
 .content>*{max-width:1600px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.card{background:var(--panel);border:1px solid var(--box-edge);border-radius:var(--r)}
 .card h3{margin:0;font-size:var(--fs-m);font-weight:700}
 .ch{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);border-bottom:1px solid var(--line2)}
 /* 좁은 화면: 카드 제목이 한 글자씩 세로로 쌓이지 않게 — 제목은 한 줄, 옆 글·단추는 자리가 모자라면 다음 줄로(품질 3차) */
@@ -363,7 +366,7 @@ button.savest.warn:hover{text-decoration:underline}
 .note{font-size:var(--fs-s);color:var(--mute)}
 .kind{display:inline-block;font-size:var(--fs-xs);font-weight:700;border-radius:var(--r-s);padding:var(--sp-hair) var(--sp-dense);color:var(--on-brand)}
 /* 입력표 */
-.gridwrap{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:auto;max-height:calc(100vh - 260px)}
+.gridwrap{background:var(--panel);border:1px solid var(--box-edge);border-radius:var(--r);overflow:auto;max-height:calc(100vh - 260px)}
 table.g{border-collapse:separate;border-spacing:0;font-size:var(--fs-m)}
 table.g th,table.g td{border-right:1px solid var(--line2);border-bottom:1px solid var(--line2);height:var(--row);padding:0 var(--sp-2);white-space:nowrap}
 table.g thead th{position:sticky;background:var(--th-plain);color:var(--ink2);font-weight:700;font-size:var(--fs-s);z-index:2;text-align:center}
@@ -395,7 +398,7 @@ table.g td select{border:0;background:transparent;height:100%;width:100%;outline
 @media (min-width:768px){.kpis:has(>:only-child){--kc:1} .kpis:has(>:nth-child(2):last-child){--kc:2} .kpis:has(>:nth-child(3):last-child){--kc:3}
 .kpis:has(>:nth-child(5):last-child){--kc:5} .kpis:has(>:nth-child(6):last-child){--kc:6} .kpis:has(>:nth-child(9):last-child){--kc:3}
 .kpis:has(>:nth-child(10):last-child){--kc:5} .kpis:has(>:nth-child(11):last-child),.kpis:has(>:nth-child(12):last-child){--kc:6}}
-.kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:var(--sp-3) var(--sp-4);margin-bottom:var(--sp-3);display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:0;align-content:start} /* 이름표·숫자·덧글 세 줄을 옆 카드와 같은 줄(subgrid)로 — 이름표가 두 줄이 된 카드가 있어도 숫자 줄 높이가 같다 */
+.kpi{background:var(--panel);border:1px solid var(--box-edge);border-radius:var(--r);padding:var(--sp-3) var(--sp-4);margin-bottom:var(--sp-3);display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:0;align-content:start} /* 이름표·숫자·덧글 세 줄을 옆 카드와 같은 줄(subgrid)로 — 이름표가 두 줄이 된 카드가 있어도 숫자 줄 높이가 같다 */
 .kpis{margin-bottom:var(--sp-1)} .kpis:has(>.card){gap:var(--sp-3)} /* 카드 아래 여백(12px)이 카드 줄 사이 간격 — 줄 끝 여백은 4px 더해 원래 16px */
 .kpi .k{font-size:var(--fs-s);color:var(--mute);font-weight:600;display:flex;align-items:center;gap:var(--sp-dense)}
 .kpi .v{font-size:var(--fs-xxl);font-weight:700;margin-top:var(--sp-1);letter-spacing:-.4px}
@@ -847,8 +850,7 @@ table.rp-t td.b{font-weight:700}
    B 안(기본, 원장님 11-30 선택)은 아래 html[data-accent="b"] 묶음이 A 위에 더한다. A 로 돌리려면 index.html 의 data-accent="a" 하나만 바꾼다. 인쇄용 리포트·모의 성적표 표 머리는 그대로. */
 .kpi{box-shadow:none} /* 카드는 줄·바탕으로만 나눈다(금색은 켜진 것·숫자 하나에만, 덧붙임 6) */
 .kpi .v{color:var(--brand)}
-table.t th,table.g thead th,table.g thead .fx,table.g thead tr.av th{background:var(--brand-tint)}
-.rp-page table.t th,table.t.mk th{background:var(--th-plain)}
+.rp-page table.t th{background:var(--th-plain)}
 .menu a.on,.tabs a.on,.seg button.on{color:var(--brand)}
 .tabs a.on{border-color:var(--point)}
 .item.on .ic{color:var(--point)}
@@ -888,8 +890,6 @@ html[data-accent="b"] :is(.chip.ok,.chip.warn,.chip.bad,.chip.info):not(.rp-page
 .frm textarea{border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);font:inherit}
 .mk-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:var(--sp-3);align-items:start}
 table.g thead tr:nth-child(4) th{top:calc(var(--row)*3)}
-table.g.mk thead th.math{background:var(--brand-tint)} table.g.mk thead th.sci{background:var(--point-soft)}
-table.g.mk thead th.sumh{background:var(--neutral-soft)}
 table.g.mk td.inp input:disabled{color:var(--ink2);opacity:1}
 table.g.mk td.inp.sel3 select{width:100%;height:calc(var(--row) - 1px);border:0;background:transparent;text-align:center;outline:0}
 table.g.mk tr.past td{color:var(--mute);background:var(--neutral-soft)}

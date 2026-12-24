@@ -1,5 +1,5 @@
 // 기출 분석 › 출제 통계(V-06, 조건은 위 공용 조건 줄 한 곳) · 기출 시험 목록(V-07, 공용 table.t, 범위는 조건 줄 A.listScope).
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { LEVEL_NAME, type StatsArgs, statsCharts, statsFileBase, statsImageView, type StatsResult } from "../../shared/core/paper_calc";
 import { askTheme } from "../../shared/ui/image_save";
@@ -7,10 +7,11 @@ import { kpiGrid } from "../../shared/ui/kpi";
 import { failHere } from "../../shared/ui/net";
 import { table, type Col, type TableState } from "../../shared/ui/table";
 import { errMsg, nw, toast, ymd } from "../../shared/ui/ui";
-import { type App, can, wsName } from "../../shell/app";
+import { type App, wsName } from "../../shell/app";
 import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
 import { A, centerName, codesOf, layoutOf, loadList, type PaperItem, schoolsOf, statsLevel } from "./state";
+import { blankBox, blankLine } from "./blank";
 import { statsChart, statsImage } from "./paper_view";
 import { savePaperPng } from "./paper_export";
 
@@ -61,14 +62,16 @@ function openPaper(app: App): void {
   const pages = () => paperSheet({ ws: app.ws, org: wsName(app), title: "출제 통계", info }, html`<div class="ana-paper light">${statsImage(sv, r, f.year, A.subject, centerName())}</div>`, { page: 1, pages: 1, cls: "ana-sheet flow" });
   openPaperOne({ title: "출제 통계", label: info, pages });
 }
+/** 기록이 없어 꺼진 단추: 까닭은 본문 빈 상자에 글로도(WHY_ID) */
+const WHY_ID = "ana-stats-why", none = (): boolean => !!ST.r && !ST.r.total;
 /** 출제 통계 머리 보조 단추(보기·인쇄) */
-export const statsPaperBtn = (app: App): TemplateResult => html`<button class="btn" ?disabled=${ST.busy || !ST.r?.total} @click=${() => openPaper(app)}>보기·인쇄</button>`;
+export const statsPaperBtn = (app: App): TemplateResult => html`<button class="btn" ?disabled=${ST.busy || !ST.r?.total} title=${none() ? "기록이 없어 만들 것이 없습니다" : nothing} aria-describedby=${none() ? WHY_ID : nothing} @click=${() => openPaper(app)}>보기·인쇄</button>`;
 
 /** 출제 통계 머리 주 단추(이미지로 저장) */
 export function statsPrimary(app: App): TemplateResult | undefined {
   if (!A.subject) return undefined;
   ensure(app);
-  return html`<button class="btn pri" ?disabled=${ST.busy || !ST.r?.total} @click=${() => void saveImg(app)}>이미지로 저장</button>`;
+  return html`<button class="btn pri" ?disabled=${ST.busy || !ST.r?.total} title=${none() ? "기록이 없어 만들 것이 없습니다" : nothing} aria-describedby=${none() ? WHY_ID : nothing} @click=${() => void saveImg(app)}>이미지로 저장</button>`;
 }
 
 export function statsMain(app: App): TemplateResult {
@@ -83,7 +86,7 @@ export function statsMain(app: App): TemplateResult {
       { k: `${centerName()} · ${f.year}학년도 · ${LEVEL_NAME(f.level)}`, v: A.subject },
     ])}
     ${r.total ? html`<div class="an-charts">${charts.map((c) => html`<div class="an-chart"><h4>${c.title}</h4>${statsChart(c.t, c.data, r.total)}</div>`)}</div>`
-      : html`<div class="card"><div class="empty">${noRecord(app)}</div></div>`}`; // 기록이 없으면 그림 칸마다 같은 글을 되풀이하지 않고 한 번만
+      : blankBox(app, noRecord(A.school, A.grade, A.sem ? `${A.sem}학기 ${A.period}` : ""), html`<p class="note full" id=${WHY_ID}>기록이 없어 만들 것이 없으므로 위의 저장 · 인쇄 단추는 꺼져 있습니다.</p>`)}`; // 기록이 없으면 그림 칸마다 같은 글을 되풀이하지 않고 한 번만
 }
 
 /** 기출 시험 목록: 공용 table.t, 범위는 조건 줄(A.listScope). 시험 칸 글을 누르면 문항이 있는 시험은 문항 리포트로, 없으면 문항 입력으로.
@@ -111,10 +114,11 @@ export function listMain(app: App, open: (p: PaperItem, to: OpenTo) => void): Te
   const rows = all.filter((p) => scope === "all" || (p.school_id === A.school && (scope === "school_all" || p.grade === A.grade)));
   return html`<div class="card"><div class="cb flush">${table(rows, listCols(open), LST, {
     redraw: () => app.redraw(),
-    empty: noRecord(app),
+    empty: html`<div class="blank-in">${blankLine(app, noRecord(scope === "all" ? 0 : A.school, scope === "school" ? A.grade : 0))}</div>`,
   })}</div></div>`;
 }
-/** 기록 없음 글: 넣는 곳 안내는 넣을 수 있는 분(문항 입력 권한)에게만 */
-function noRecord(app: App): string {
-  return `${A.year}학년도 ${centerName()} ${A.subject} 기록이 없습니다.${can(app, "analysis", "editor") ? " 문항은 [문항 입력]에서 넣습니다." : ""}`;
+/** 기록 없음 글: 거른 조건(학교 · 학년 · 시험)까지 적는다 — 고른 학교에만 없는데 센터 전체에 없는 것처럼 보이지 않게 */
+function noRecord(school: number, grade: number, exam = ""): string {
+  const sc = school ? schoolsOf().find((s) => s.id === school)?.name ?? "" : "";
+  return `${[`${A.year}학년도`, centerName(), A.subject, sc, grade ? `${grade}학년` : "", exam].filter(Boolean).join(" ")} 기록이 없습니다.`;
 }
