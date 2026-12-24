@@ -126,7 +126,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     ] },
     { id: "m-report", title: "성적표 보기·인쇄", need: { area: MOCK, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [성적표]를 누릅니다. 성적표에 넣을 평균은 '성적표 평균' 줄에서 고르고, [기본값]을 켜 두면 학년 인원에 맞춰 저절로 고릅니다.", clip: "m-rep-1", go: mock("report") },
-      { text: "학생 이름을 누르면 성적표가 뽑히는 모양 그대로 큰 창에 뜹니다. [뒤 학생 ▶]으로 다음 학생을 봅니다.", clip: "m-rep-2", go: mock("report") },
+      { text: "학생 줄의 [보기]를 누르면 성적표가 뽑히는 모양 그대로 큰 창에 뜹니다. [뒤 학생 ▶]으로 다음 학생을 봅니다.", clip: "m-rep-2", go: mock("report") },
       { text: "창 머리의 [인쇄]·[PDF로 저장]으로 뽑습니다. ✕·Esc 로 닫으면 목록의 그 줄로 돌아옵니다.", clip: "m-rep-3", go: mock("report") },
       { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄]를 누릅니다. [일괄 PDF (ZIP)]은 목록 전체를 한 번에 받습니다.", clip: "m-rep-4", go: mock("report") },
     ] },
@@ -224,8 +224,8 @@ export const BY_MENU: Record<string, MenuGuide> = {
     ] },
     { id: "n-honor", title: "우수자 명단", need: { area: NAESIN, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [우수자 명단]을 누릅니다. 학교·학년과 상관없이 고른 시험의 센터 전체가 대상이고, 이름은 늘 가려집니다(예: 김O현).", clip: "n-honor-1", go: nsn("honor") },
-      { text: "[기준 점수]에 점수를 쓰거나 [만점만]·[90점 이상]을 누릅니다.", clip: "n-honor-2", go: nsn("honor") },
-      { text: "[넣을 묶음]에서 뺄 묶음(중1·중2·중3·고등학교)을 끕니다. '학교별' 표의 줄을 누르면 명단이 그 학교만으로 좁혀집니다.", clip: "n-honor-3", go: nsn("honor") },
+      { text: "[기준 점수]에 점수를 쓰거나 [만점만]을 누릅니다. 켜진 [만점만]을 다시 누르면 90점 이상으로 돌아갑니다.", clip: "n-honor-2", go: nsn("honor") },
+      { text: "기준 점수 아래에서 뺄 묶음(중1·중2·중3·고등학교)을 끕니다. '학교별' 표의 줄을 누르면 명단이 그 학교만으로 좁혀집니다.", clip: "n-honor-3", go: nsn("honor") },
     ] },
     { id: "n-trend", title: "학교별·학생별 추이 보기", need: { area: NAESIN, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [학교별 추이]를 누르면 모든 학년도의 시험이 이어진 평균 그래프가 나옵니다. 학교를 고르지 않으면 기록이 많은 학교 8곳과 센터 전체(점선)입니다. 시험 회차가 셋보다 적으면 그래프 없이 회차별 표만 나옵니다.", clip: "n-trend-1", go: nsn("school") },
@@ -241,7 +241,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "n-qstats", title: "출제 통계·기출 시험 목록 보기", need: { area: PAPER, role: "viewer" }, steps: [
       { text: "왼쪽 목록 '기출 분석' 묶음의 [출제 통계]를 누르면 고른 범위의 형태·단원·난이도·유형 비율이 나옵니다.", clip: "n-qst-1", go: nsn("qstats") },
       { text: "조건 줄의 [학년](예: 2학년)으로 범위를 좁힙니다. [보기·인쇄]·[이미지로 저장]으로 내보냅니다.", clip: "n-qst-2", go: nsn("qstats") },
-      { text: "[기출 시험 목록]에는 문항을 넣은 시험이 줄로 나옵니다. [범위]로 넓히거나 좁히고, 줄을 누르면 그 시험의 문항 입력으로 갑니다.", clip: "n-qst-3", go: nsn("qlist") },
+      { text: "[기출 시험 목록]에는 문항을 넣은 시험이 줄로 나옵니다. [범위]로 넓히거나 좁히고, 줄 끝의 [문항 입력]을 누르면 그 시험의 문항 입력으로 갑니다.", clip: "n-qst-3", go: nsn("qlist") },
     ] },
     { id: "n-set", title: "과목·선택 목록 정하기", need: { area: PAPER, role: "admin" }, steps: [
       { text: "왼쪽 목록 맨 아래 [내신 설정]을 누릅니다.", clip: "n-set-1", go: nsn("qsettings") },
@@ -306,7 +306,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
   admin: { name: "관리", tasks: [
     { id: "a-users", title: "계정 승인하고 권한 주기", owner: true, steps: [
       { text: "위 띠 오른쪽 [관리]를 누르면 [계정·권한]이 열립니다. 처음 로그인한 선생님은 '승인 대기'로 들어옵니다.", clip: "a-user-1", go: to("admin", "users") },
-      { text: "승인 대기 줄을 누르면 '계정 편집' 창이 뜹니다. [상태]를 '승인'으로 둡니다.", clip: "a-user-2", go: to("admin", "users") },
+      { text: "승인 대기 줄의 [고치기]를 누르면 '계정 편집' 창이 뜹니다. [상태]를 '승인'으로 둡니다.", clip: "a-user-2", go: to("admin", "users") },
       { text: "작업공간마다 영역 줄(학생·모의고사·내신·실전특강…)에서 권한(없음·[열람]·입력·관리)을 누릅니다. 센터를 쓰는 영역은 [전체 센터] 또는 센터를 골라 그 센터 학생만 보게 합니다. 한 사람이 여러 영역을 가질 수 있습니다.", clip: "a-user-3", go: to("admin", "users") },
       { text: "[저장]을 누르면 목록에 상태와 권한이 나옵니다. 바뀐 권한은 바로 적용되고, 그 선생님 화면의 메뉴도 창으로 돌아오면 따라 바뀝니다.", clip: "a-user-4", go: to("admin", "users") },
     ] },
@@ -314,7 +314,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "관리의 왼쪽 목록에서 [센터·학교·강사]를 누릅니다. 지금 작업공간의 센터·학교·강사가 세 칸에 나옵니다.", clip: "a-org-1", go: to("admin", "org") },
       { text: "새로 넣을 때는 그 칸 머리의 [+ 추가]를 누르고(예: 강사) 이름을 쓰고 [소속 센터]·과목을 고르거나 적습니다.", clip: "a-org-2", go: to("admin", "org") },
       { text: "[저장]을 누르면 그 칸에 바로 나옵니다.", clip: "a-org-3", go: to("admin", "org") },
-      { text: "고칠 때는 그 줄을 누릅니다. 그만 쓰는 것은 '사용 중'을 끄고 저장하면 지우지 않고 '사용 안 함'으로 남습니다. 고치지 않고 닫을 때는 [취소].", clip: "a-org-4", go: to("admin", "org") },
+      { text: "고칠 때는 그 줄의 [고치기]를 누릅니다. 그만 쓰는 것은 '사용 중'을 끄고 저장하면 지우지 않고 '사용 안 함'으로 남습니다. 고치지 않고 닫을 때는 [취소].", clip: "a-org-4", go: to("admin", "org") },
     ] },
     { id: "a-logs", title: "변경 기록 찾아보기·되돌리기", owner: true, steps: [
       { text: "관리의 왼쪽 목록에서 [변경 기록]을 누릅니다. 모든 작업공간에서 누가·언제·무엇을 바꿨는지 새것부터 나옵니다.", clip: "a-log-1", go: to("admin", "logs") },
