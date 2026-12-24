@@ -307,6 +307,12 @@ Deno.test({ name: "수업: 과목·반 지우기 — 쓰인 곳이 있으면 숨
   eq([tu.find((x) => x.id === t0.id)!.n, tu.find((x) => x.id === t1.id)!.text], [0, "조치 기록 1"], "학기에 묶인 것 수");
   const tr = await W(owner, "classSetup", { kind: "term", course_id: ids.course, id: t1.id, remove: true });
   eq([tr.status, tr.json.error], [400, "이 학기에 묶인 자료가 있어 지울 수 없습니다: 조치 기록 1. 자료를 남기려면 학기를 그대로 두세요."]);
+  // 요일 틀 시간대만 있는 학기도 지우지 않음(전에는 시간대까지 말없이 함께 지워짐) → 시간대를 빼면 빈 학기
+  const sl = (await W(owner, "slotSave", { term_id: t0.id, weekday: 6, start_t: "10:00", end_t: "12:00", cells: [] })).json.slots[0];
+  eq(((await W(owner, "classUsage", { course_id: ids.course })).json.terms as J[]).find((x) => x.id === t0.id)!.text, "시간표 시간대 1");
+  const ts = await W(owner, "classSetup", { kind: "term", course_id: ids.course, id: t0.id, remove: true });
+  eq([ts.status, ts.json.error], [400, "이 학기에 묶인 자료가 있어 지울 수 없습니다: 시간표 시간대 1. 자료를 남기려면 학기를 그대로 두세요."]);
+  eq((await W(owner, "slotDelete", { term_id: t0.id, id: sl.id, ver: sl.ver })).status, 200);
   eq((await W(owner, "classSetup", { kind: "term", course_id: ids.course, id: t0.id, remove: true })).status, 200, "빈 학기는 지워짐");
   eq((await W(owner, "followupDelete", { id: fu.json.id })).status, 200); // 뒤 시험(반 묶인 자료 건수)의 조치 수를 바꾸지 않게 지움
 }});

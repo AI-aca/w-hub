@@ -74,7 +74,7 @@ async function sendCell(app: App, kind: "slot" | "session", row: Row, classId: n
         }
       }
       return kept ? { conflict: true } : { ok: true };
-    });
+    }, !next);
   } catch (e) {
     toast(saveErr(e), "bad");
     return { ok: false, gap };

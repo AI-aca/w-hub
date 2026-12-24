@@ -8,7 +8,7 @@ import { html, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
-import { saveState } from "../../shared/ui/save_state";
+import { refused, saveState } from "../../shared/ui/save_state";
 import { ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -125,15 +125,17 @@ export const heldRaw = (key: string): string | undefined => Q.get(key)?.raw;
 export const sendingCell = (key: string): boolean => !!Q.current(key) && !Q.has(key);
 
 /** 한 번에 보내는 저장(창 안 [저장]·묶음). 실패하면 저장 표시가 '저장 안 됨'이 되고 오류를 그대로 던진다(창은 열어 두어 쓴 값이 남음).
- *  서버가 200 { conflict: true } 로 답하면 저장되지 않은 것이므로 '저장됨'으로 보이지 않는다(부른 쪽이 충돌 창). */
-export async function saveOnce<T>(app: App, screen: string, fn: () => Promise<T>): Promise<T> {
+ *  서버가 200 { conflict: true } 로 답하면 저장되지 않은 것이므로 '저장됨'으로 보이지 않는다(부른 쪽이 충돌 창).
+ *  press = 삭제 · 순서 바꾸기처럼 쓴 값이 없는 일: 서버가 막으면 저장할 것이 없으므로 '저장 안 됨'을 남기지 않는다(까닭은 부른 쪽 알림). */
+export async function saveOnce<T>(app: App, screen: string, fn: () => Promise<T>, press = false): Promise<T> {
   UI.pend++; UI.on = screen; app.redraw();
   try {
     const r = await track(fn());
     if ((r as { conflict?: boolean } | null)?.conflict) { UI.saved = ""; UI.failed = false; } else { UI.saved = `저장됨 ${now()}`; UI.failed = false; }
     return r;
   } catch (e) {
-    UI.failed = true; UI.saved = saveErr(e);
+    const blocked = press && refused(e);
+    UI.failed = !blocked; UI.saved = blocked ? "" : saveErr(e);
     throw e;
   } finally { UI.pend--; status(); app.redraw(); }
 }

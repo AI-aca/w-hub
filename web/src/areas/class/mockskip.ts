@@ -30,7 +30,7 @@ async function save(app: App, r: EvRow, mockId: number, skip: boolean, reason: s
   if (K.busy) return;
   K.busy = true; app.redraw();
   try {
-    await saveOnce(app, "dash", () => api("mockSkipSave", { term_id: S.termId, mock_id: mockId, student_id: r.student_id, skip, ...(skip ? { reason } : {}) }));
+    await saveOnce(app, "dash", () => api("mockSkipSave", { term_id: S.termId, mock_id: mockId, student_id: r.student_id, skip, ...(skip ? { reason } : {}) }), !skip);
     K.open = ""; K.why = "";
     weeklyDirty.n++; // 평가를 다시 읽어 모의 몫 · 최종 · 석차를 다시 셈
     toast(skip ? "그 회를 이 학생 셈에서 뺐습니다." : "그 회를 이 학생 셈에 다시 넣었습니다.", "ok");
