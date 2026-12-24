@@ -458,6 +458,7 @@ insert into _undo select jsonb_build_object(
 
 const job: Job = {
   id: "mock_exams",
+  prodConfirm: true,
   source: "School Record · mock.exams",
   target: "org.centers(과거 자료용) · people.students/aliases/merge_queue · assess.*(모의)",
   extract,

@@ -42,6 +42,8 @@ async function cmd(file: string, args: string[]) {
   ok(!NAMES.some((n) => out.includes(n)), "출력에 이름");
   return { code: r.code, out };
 }
+/** 실서버로 보이는 곳(cli:)에 넣기·되돌리기를 할 때 꼭 있어야 하는 두 가지(배포 도구와 같은 이름) */
+const OK = [`--confirm-prod=${REF}`, "--approval=시험-승인"];
 const jsonAfter = (out: string, mark: string) => JSON.parse(out.slice(out.indexOf("{", out.indexOf(mark))));
 
 Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실행 → 넣기 → 대조 → 되돌리기", async (t) => {
@@ -84,21 +86,38 @@ Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실�
     eq(d.code, 0, d.out);
     ok(d.out.includes("시험 실행(되돌림) 완료"));
     eq(await C(), base);
-    const a = await cmd("tools/migrate/run.ts", ["run", "mock_exams", "--apply", ...common]);
+    // --apply 만으로는 안 들어감: 확인 글자·승인 글이 하나라도 없거나 틀리면 CLI 를 부르기 전에 멈춤(항목: 모의고사 실서버 막기)
+    const calls = () => Deno.readTextFileSync(LOG).split("\n").filter(Boolean).length, c0 = calls();
+    for (const [more, why] of [
+      [[], /--confirm-prod 가 없습니다/], [[OK[1]], /--confirm-prod 가 없습니다/], [["--live-ok=아무거나"], /--confirm-prod 가 없습니다/],
+      [["--confirm-prod=bwohwhsrwasaykydjhkh", OK[1]], /값이 넣는 곳과 다릅니다/], [["--confirm-prod=", OK[1]], /값이 넣는 곳과 다릅니다/],
+      [[OK[0]], /승인 근거\)이 비었습니다/], [[OK[0], "--approval=  "], /승인 근거\)이 비었습니다/], [[OK[0], "--approval=<승인 근거>"], /승인 근거\)이 비었습니다/],
+      [[OK[0], `--approval=${"가".repeat(201)}`], /200자까지/],
+    ] as [string[], RegExp][]) {
+      for (const args of [["run", "mock_exams", "--apply", ...common, ...more], ["undo", "mock_exams", "--apply", `--target=cli:${REF}`, ...more], ["undo-sql", "mock_exams", "--apply", ...more.map((x) => x.replace(REF, "bwohwhsrwasaykydjhkh"))]]) {
+        if (args[0] === "undo-sql" && /다릅니다/.test(why.source) && more[0] !== "--confirm-prod=") continue; // 찍기만 하는 명령은 W-HUB ref 와 견줌
+        const no = await cmd("tools/migrate/run.ts", args);
+        ok(no.code !== 0 && why.test(no.out) && /아무것도 하지 않았습니다/.test(no.out), `${args.join(" ")}: ${no.out}`);
+      }
+    }
+    eq(calls(), c0, "멈춘 동안 CLI 를 한 번도 부르지 않음");
+    eq(await C(), base);
+    const a = await cmd("tools/migrate/run.ts", ["run", "mock_exams", "--apply", ...common, ...OK]);
     eq(a.code, 0, a.out);
     const n = await C();
     eq([n.exams, n.attempts, n.students - base.students], [2, 6, 3]);
     const c = await cmd("tools/migrate/mock_exams_compare.ts", [`--source=cli:${SRC}`, `--target=cli:${REF}`]);
     eq(c.code, 0, c.out);
     eq(jsonAfter(c.out, "").diffs, {});
-    eq((await sql`select run_by from core.migration_runs order by id desc limit 1`)[0].run_by, "run.ts");
+    const [log] = await sql`select run_by, detail->>'approval' as approval from core.migration_runs order by id desc limit 1`;
+    eq([log.run_by, log.approval], ["run.ts", "시험-승인"], "승인 근거가 실행 기록에 남음");
   });
 
   await t.step("명령 줄: 되돌리기 시험 실행 → 실제 되돌리기 → 처음 상태", async () => {
     const d = await cmd("tools/migrate/run.ts", ["undo", "mock_exams", `--target=cli:${REF}`]);
     eq(d.code, 0, d.out);
     ok((await C()).exams === 2);
-    const a = await cmd("tools/migrate/run.ts", ["undo", "mock_exams", "--apply", `--target=cli:${REF}`]);
+    const a = await cmd("tools/migrate/run.ts", ["undo", "mock_exams", "--apply", `--target=cli:${REF}`, ...OK]);
     eq(a.code, 0, a.out);
     eq(await C(), base);
   });
@@ -162,7 +181,7 @@ Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실�
     let killed = 0;
     await lock.begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(hashtext('mock-round|weiz|2027|1'))`; // 옮기기가 여기서 기다리게
-      const run = cmd("tools/migrate/run.ts", ["run", "mock_exams", "--apply", `--source=cli:${SRC}`, `--target=cli:${REF}`, "--new-students=2028,2027"]);
+      const run = cmd("tools/migrate/run.ts", ["run", "mock_exams", "--apply", `--source=cli:${SRC}`, `--target=cli:${REF}`, "--new-students=2028,2027", ...OK]);
       for (let i = 0; i < 200 && !killed; i++) {
         await new Promise((r) => setTimeout(r, 100));
         killed = (await sql`select count(*)::int as n from (select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'whub-migrate' and wait_event_type = 'Lock') q`)[0].n;
