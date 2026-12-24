@@ -2,7 +2,7 @@
 // 4-B 검수에서 나온 것을 처음부터 막는다: 같은 칸은 '고치기 전 값(from)'을 같이 보내 남의 값을 덮지 않음(서버가 줄을 잠가 동시 저장도 하나만),
 // 연결이 끊기면 쓴 값을 보관했다가 다시 보냄(보관은 로그인·작업공간·시험에 묶임 — shared/ui/cell_queue, 모의고사와 같은 장치),
 // 붙여넣기는 전부 아니면 없음·5,000칸, 늦게 온 응답은 버림(state.ts syncGuard·줄 ver).
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, token } from "../../../shared/core/api";
 import { cellQueue, type Held } from "../../../shared/ui/cell_queue";
 import { drafts } from "../../../shared/ui/drafts";
@@ -54,6 +54,8 @@ const RQ = cellQueue<Q>({
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });
 export const held = () => RQ.size;
+/** 못 보내 보관 중인 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
+export const heldInv = (key: string) => (RQ.has(key) ? "true" : nothing);
 export const clearQueue = (why: string) => RQ.clear(why);
 function status(): void {
   if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`; }

@@ -166,3 +166,9 @@ export async function rosterOneLine(page: Page): Promise<void> {
     expect(Math.abs(x.content - x.expect), `${at}: 내용 높이 = 가장 큰 칸(빈 여백 없음)`).toBeLessThanOrEqual(1);
   }
 }
+
+/** 틀린 칸 표시(frame.css '틀린 칸'): aria-invalid="true" 인 칸은 어느 화면에서나 안쪽 2px 빨간(--bad) 바깥선 */
+export async function expectBad(cell: import("@playwright/test").Locator): Promise<void> {
+  await expect(cell).toHaveAttribute("aria-invalid", "true");
+  for (const [k, v] of [["outline-style", "solid"], ["outline-width", "2px"], ["outline-offset", "-2px"], ["outline-color", "rgb(180, 35, 47)"]]) await expect(cell, "틀린 칸 빨간 바깥선").toHaveCSS(k, v);
+}

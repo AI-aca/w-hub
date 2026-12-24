@@ -95,7 +95,7 @@ export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
       ${dirty() ? html`<span class="chip warn">저장 안 됨</span>` : nothing}<span class="note">위에 있을수록 앞 학급입니다. 미달반은 학급 추천에서 빠집니다.</span></div>
       <div class="cb"><div class="diag-classes" data-testid="diag-classes">${rows.map((r, i) => html`<div class="diag-class">
         <span class="diag-n">${i + 1}</span>
-        <input aria-label=${`${i + 1}번째 학급 이름`} maxlength="40" placeholder="학급 이름" .value=${live(r.name)} @input=${(e: Event) => { const n = rowsNow(); n[i].name = (e.target as HTMLInputElement).value; C.edit = n; app.redraw(); }}>
+        <input aria-label=${`${i + 1}번째 학급 이름`} maxlength="40" placeholder="학급 이름" aria-invalid=${r.name.trim() && rows.some((x, j) => j !== i && x.name.trim() === r.name.trim()) ? "true" : nothing} .value=${live(r.name)} @input=${(e: Event) => { const n = rowsNow(); n[i].name = (e.target as HTMLInputElement).value; C.edit = n; app.redraw(); }}>
         <span class="diag-class-act"><label class="diag-inline"><input type="checkbox" aria-label=${`${i + 1}번째 학급 미달반`} .checked=${live(r.is_below)} @change=${(e: Event) => { const n = rowsNow(); n[i].is_below = (e.target as HTMLInputElement).checked; set(n); }}>미달반</label>
         <button class="btn sm" aria-label=${`${i + 1}번째 학급 위로`} ?disabled=${i === 0} @click=${() => { const n = rowsNow(); [n[i - 1], n[i]] = [n[i], n[i - 1]]; set(n); }}>위로</button>
         <button class="btn sm" aria-label=${`${i + 1}번째 학급 아래로`} ?disabled=${i === rows.length - 1} @click=${() => { const n = rowsNow(); [n[i + 1], n[i]] = [n[i], n[i + 1]]; set(n); }}>아래로</button>

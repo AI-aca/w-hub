@@ -3,7 +3,7 @@
 // scores_mock 영역은 운영에서 아직 꺼져 있다(ready=false). 이 시험에서만 켜고, 꺼져 있으면 메뉴에 안 보이는 것도 본다.
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { expectBad, loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -267,6 +267,7 @@ test("검수 F: 연결이 끊겨도 쓴 값을 버리지 않고 보관했다가 
   await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /저장 실패 1칸/);
   await expect(page.getByLabel("모의마 과학 1번")).toHaveValue("5");
   await expect(page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" })).toBeVisible();
+  await expectBad(page.getByLabel("모의마 과학 1번")); // 보관 중인 칸
   down = false; // 연결이 돌아오면 5초 안팎에 다시 보냄
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 15_000 });
   const sh = await call(request, S.owner, "mockGet", { id: S.exam });
