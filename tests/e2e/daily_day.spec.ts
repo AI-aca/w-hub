@@ -387,7 +387,8 @@ test("저장 실패·연결 끊김: 쓴 값은 화면에 남고 '저장 안 됨'
   await page.route(API, (r) => (down && r.request().postDataJSON()?.action === "dailyEntrySave" ? r.abort() : r.continue()));
   await cell(page, 1, "기록").fill("가상 끊김 기록");
   await cell(page, 1, "기록").press("Tab");
-  await expect(toasts(page).filter({ hasText: "연결되면 다시 보냅니다" })).toBeVisible();
+  await expect(page.locator(".daily-lock.bad")).toContainText("저장하지 못한 줄 1개");
+  await expect(toasts(page), "같은 말을 알림으로 겹치지 않음").toHaveCount(0);
   await expect(page.locator(".savest.bad")).toHaveText("저장 안 됨");
   await expect(page.locator(".daily-lock.bad")).toContainText("저장하지 못한 줄 1개");
   await expect(cell(page, 1, "기록")).toHaveValue("가상 끊김 기록");
@@ -449,7 +450,8 @@ test("응답을 못 받은 새 줄(서버는 저장함): 성공 안내 없이 �
   await cell(page, 1, "유형").selectOption("regular");
   await cell(page, 1, "학생").fill("가상응답잃음");
   await cell(page, 1, "학생").press("Tab");
-  await expect(toasts(page).filter({ hasText: "연결되면 다시 보냅니다" })).toBeVisible();
+  await expect(page.locator(".daily-lock.bad")).toContainText("저장하지 못한 줄 1개");
+  await expect(toasts(page), "같은 말을 알림으로 겹치지 않음").toHaveCount(0);
   await expect(page.locator(".savest.bad")).toHaveText("저장 안 됨");
   await expect(page.locator(".savest.ok")).toHaveCount(0);
   await expect(cell(page, 1, "학생")).toHaveValue("가상응답잃음");
@@ -520,6 +522,34 @@ test("두 사람이 같은 줄을 동시에 고침: 덮어쓰지 않고 충돌 �
   await dlg(page, "다른 분이 먼저 바꿨습니다").getByRole("button", { name: "그대로 두기" }).click();
   await expect(cell(page, 1, "기록")).toHaveValue("가상 다른 분 둘째");
   expect((await dbRows(DAY))[0].memo).toBe("가상 다른 분 둘째");
+});
+
+test("두 줄이 함께 충돌해 창이 겹침: 위 창을 ✕ 로 닫으면 그 줄은 바로 풀리고, 모두 닫은 뒤 고친 값이 저장됨", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const D3 = "2026-03-04";
+  await call(request, "dailyEntryPaste", { day: D3, rows: [1, 2].map((i) => ({ type: "new", course: "regular", student_name: `가상겹침${i}`, school_name: "가상중", grade: 5, class_name: "", amount: 300000, memo: "" })) }, S.ad);
+  await open(page, "dd-ed@test.kr", dayUrl(D3));
+  await expect(cell(page, 2, "기록")).toBeVisible();
+  for (const r of await dbRows(D3)) await call(request, "dailyEntrySave", { id: r.id, ver: r.ver, values: { memo: "가상 다른 분" } }, S.ad);
+  let go = () => {}, sent = 0;
+  const gate = new Promise<void>((ok) => { go = ok; });
+  await page.route(API, async (r) => { if (r.request().postDataJSON()?.action === "dailyEntrySave") { sent++; await gate; } return r.continue(); });
+  for (const n of [1, 2]) { await cell(page, n, "기록").fill(`가상 내 기록 ${n}`); await cell(page, n, "기록").press("Tab"); }
+  await expect.poll(() => sent).toBe(2);
+  go(); // 두 답이 함께 와서 창 둘이 겹친다
+  const c = page.locator("dialog[open]").filter({ has: page.getByTestId("daily-conflict") });
+  await expect(c).toHaveCount(2);
+  const top = (await c.last().textContent())!.includes("가상겹침1") ? 1 : 2;
+  await c.last().getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(c).toHaveCount(1);
+  await expect(cell(page, top, "기록"), "아래 창이 열려 있어도 닫은 줄은 풀림").toHaveValue("가상 다른 분");
+  await c.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(c).toHaveCount(0);
+  for (const n of [1, 2]) await expect(cell(page, n, "기록")).toHaveValue("가상 다른 분");
+  for (const n of [1, 2]) { await cell(page, n, "기록").fill(`가상 다시 ${n}`); await cell(page, n, "기록").press("Tab"); }
+  await expect.poll(async () => (await dbRows(D3)).map((r) => r.memo).sort()).toEqual(["가상 다시 1", "가상 다시 2"]);
+  await expect(page.locator(".savest.ok")).toHaveText("저장됨");
+  await page.unroute(API);
 });
 
 test("보통 날 사진(1440·390) + 날짜 없는 주소는 오늘", async ({ page, browser }) => {

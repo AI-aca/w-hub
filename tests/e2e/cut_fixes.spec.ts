@@ -158,6 +158,8 @@ test("월별 보고: 여러 줄짜리 줄에서 조금씩 굴려도 줄이 걸�
   for (let i = 0; i < 4; i++) {
     await page.mouse.wheel(0, 60);
     await expect.poll(at, { message: `${i + 1}번째 굴림은 아래로 나아감` }).toBeGreaterThan(was + 20);
+    // 줄 맞춤(row_stop.ts)이 다 끝난 뒤에 다음 굴림을 한다 — 맞추는 중에 굴리면 그 굴림이 맞춤에 묻힌다
+    await expect.poll(async () => { const a = await at(); await page.waitForTimeout(200); return Math.abs(await at() - a); }, { message: `${i + 1}번째 굴림이 멈춤` }).toBe(0);
     await expect.poll(() => cutBy(page), { message: `${i + 1}번째 멈춘 자리` }).toBeLessThanOrEqual(1);
     was = await at();
   }
