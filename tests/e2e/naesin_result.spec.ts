@@ -95,6 +95,12 @@ test("통계(관리 권한): 담당자별 표가 보임", async ({ page }) => {
   await expect(main.getByRole("heading", { name: "담당자별" })).toBeVisible();
   await expect(main.locator(".card", { hasText: "담당자별" }).locator("tbody tr")).toHaveCount(3);
   await shot(page, "75_내신_통계_관리_담당자별");
+  // 첫 칸이 이름이 아닌 표(성적 입력의 번호)도 첫 칸은 머리 줄과 같은 바탕(총괄 12-24 — 표마다 다르지 않게)
+  await page.goto("/#/weiz/naesin/input");
+  const no = main.locator("table.g tbody tr:not(.sub-h) td:first-child:not([colspan]):not(.inp)").first();
+  await expect(no).toBeVisible();
+  const bg = (el: Element) => getComputedStyle(el).backgroundColor;
+  expect(await no.evaluate(bg)).toBe(await main.locator("table.g thead th").first().evaluate(bg));
 });
 
 test("학교별 추이: 회차가 셋보다 적으면(이 자료 2회) 그래프 없이 안내 한 줄과 회차별 표(전 학년도) — 원장님 결정 12-22 8번", async ({ page }) => {

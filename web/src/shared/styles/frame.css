@@ -164,7 +164,7 @@ main.main>.content{padding-bottom:calc(var(--sp-7) + var(--toast-room,0px))}
 /* ── 목록 표(table.t): 표 상자와 줄은 본문 폭 끝까지. 칸은 모두 내용 폭이고 칸 사이 글자 간격은 넓은 화면 48px(양쪽 24) · 좁은 화면 32px —
    남는 폭은 칸마다 고르게 나눈다(shell/table_fit.ts — 총괄 결정 msg_03985a4c924e 2, 나눈 뒤 간격이 192px 넘으면 점수표가 "칸이 적은 표"로 잡음). 1px 아래 나머지만 마지막 칸 오른쪽 빈 칸(tr::after). 긴 글 칸(data-wrap)이 있는 표는 그 칸이 남는 폭을 받는다.
    줄의 할 일 칸(act — 단추·링크)은 칸 왼쪽에서 시작해 줄마다 단추·링크 자리가 세로로 맞는다. 한 칸에는 한 가지 종류(누르는 것이 둘 이상이고 줄마다 조합이 다르면 칸을 가른다).
-   머리는 한 줄(낱말 가운데서 꺾지 않음) · 옅은 남회색 바탕(--th-fill) · 13px 굵은 글자 · 아래 선은 값 줄보다 진하게(--th-edge) — 아래 '머리 줄 · 이름 칸 바탕'. 머리 42 · 줄 높이 46 · 줄 사이 옅은 선.
+   머리는 한 줄(낱말 가운데서 꺾지 않음) · 옅은 남회색 바탕(--th-fill) · 13px 굵은 글자 · 아래 선은 값 줄보다 진하게(--th-edge) — 아래 '머리 줄 · 첫 칸 바탕'. 머리 42 · 줄 높이 46 · 줄 사이 옅은 선.
    맞춤은 하나: 머리와 칸 모두 가운데(원장님 12-14 '표는 가운데 정렬이 기본'). 긴 글 칸(메모·안내, data-wrap)만 왼쪽. 숫자는 자릿수 맞춤.
    종이(인쇄 꼴 .rp-t · .rp-page 안 표)는 그대로 */
 table.t th{height:42px;padding:0 var(--sp-4);background:var(--panel);color:var(--mute);font-weight:600;border-bottom:1px solid var(--line);word-break:keep-all}
@@ -201,17 +201,18 @@ main table.t tbody tr.click:hover::after{background:var(--tr-hover)}
 /* 칸이 많은 표(.many — 칸 8개 이상인 표에만): 1600 아래에서 칸 양옆 12px(글자 칸이 여백에 밀려 좁아지지 않게 — 총괄 msg_d5964706723b). 1600 이상은 위 값. table_fit 도 같은 값에서 나눔 */
 @media (min-width:768px) and (max-width:1599px){table.t.many:where(:not(.paper table)) :is(th,td){padding-left:var(--sp-3);padding-right:var(--sp-3)}}
 table.t :is(th,td).act{text-align:center}
-/* 머리 줄 · 이름 칸 바탕(원장님 12-24 '표가 진짜 배경이 다 똑같애서 정말 구분이 잘 안되요'): 화면의 모든 표가 이 묶음 하나로 칠한다. 화면별 css 에서 머리 색을 따로 주지 않는다.
+/* 머리 줄 · 첫 칸 바탕(원장님 12-24 '표가 진짜 배경이 다 똑같애서 정말 구분이 잘 안되요'): 화면의 모든 표가 이 묶음 하나로 칠한다. 화면별 css 에서 머리 색을 따로 주지 않는다.
    - 머리 줄: 목록 표(table.t) · 입력 표(table.g) · 손으로 짠 표(문항 리포트 .rs-q · 관리 .mq-cmp)
-   - 이름 칸: 첫 칸이 이름 칸(.l — 공용 표의 left, 손으로 쓴 표의 class="l")이거나 줄 머리(tbody th)인 표, 입력 표의 붙는 첫 칸(.fx · .stk)
-   - 종이(.paper · .rp-page · .rp-t)는 그대로(paper.css). :where 로 감싸 고른 줄 · 경고 줄 · 마우스 올림 바탕이 이름 칸에서도 앞선다 */
+   - 첫 칸: 이름 · 번호 · 석차 · 날짜 · 고르기 칸을 가리지 않고 모든 표의 첫 칸과 줄 머리(tbody th). 바로 쓰는 입력 칸(.inp)과 여러 칸을 묶은 줄(colspan)은 빼고
+   - 종이(.paper · .rp-page · .rp-t)는 그대로(paper.css). :where 로 감싸 고른 줄 · 경고 줄 · 마우스 올림 바탕이 첫 칸에서도 앞선다 */
 table:is(.t,.g,.rs-q,.mq-cmp):where(:not(.rp-t):not(.paper table):not(.rp-page table)) thead :is(th,.fx),table.g thead tr.av th{background:var(--th-fill);color:var(--ink2);font-weight:700;border-bottom-color:var(--th-edge)}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{background:linear-gradient(var(--th-fill),var(--th-fill)) 0 0 no-repeat;background-size:round(down,100%,1px) 100%;border-bottom-color:var(--th-edge)} /* 표가 상자를 꽉 채우면 이 빈 칸이 1px 보다 좁아 상자 테두리 위로 칠해지던 것 → 1px 아래는 칠하지 않음 */
 table.t:where(:not(.rp-t):not(.paper table):not(.rp-page table)) :where(tbody) th{background:var(--th-fill);color:var(--ink2);font-weight:700}
-table.t:where(:not(.rp-t):not(.paper table):not(.rp-page table)) :where(tbody td.l:first-child:not([colspan])){background:var(--th-fill)}
-table.g:where(:not(.paper table)) :where(tbody) td:where(.fx,.stk):where(:first-child){background:var(--th-fill)}
+table.t:where(:not(.rp-t):not(.paper table):not(.rp-page table)) :where(tbody td:first-child:not([colspan])){background:var(--th-fill)}
+table.g:where(:not(.paper table)) :where(tbody) td:where(:first-child:not([colspan]):not(.inp)){background:var(--th-fill)}
+table.g:where(:not(.paper table)) :where(tbody) .fx:where(:first-child:not([colspan]):not(.inp)){background:var(--th-fill)} /* 옆으로 밀 때 붙는 첫 칸(app.css 흰 바탕)도 같게 */
 @media (max-width:767px){.tbox>table.t:not(.rp-t) tbody tr:where(:not(.pick,.warnrow,.here)) td.l:where(:first-child:not([colspan])){background:var(--th-fill)}} /* 옆으로 밀 때 붙는 첫 칸(app.css 흰 바탕)도 같게 */
-/* 둥근 카드 안 표: 칠한 머리 · 이름 칸이 카드 모서리 밖으로 나오지 않게 */
+/* 둥근 카드 안 표: 칠한 머리 · 첫 칸이 카드 모서리 밖으로 나오지 않게 */
 .card>:is(.tbox,.cb.flush):first-child table:is(.t,.g) thead tr:first-child th:first-child{border-top-left-radius:var(--r-l)}
 .card>:is(.tbox,.cb.flush):first-child table:is(.t,.g) thead tr:first-child :is(th:last-child){border-top-right-radius:var(--r-l)}
 .card>:is(.tbox,.cb.flush):last-child table:is(.t,.g):not(.nr-band) tbody:last-child tr:last-child>:first-child{border-bottom-left-radius:var(--r-l)}
@@ -266,7 +267,7 @@ tr.sub-h .sub-t{position:sticky;left:var(--sp-2);display:inline-block}
 @media (max-width:767px){
   :is(.tbox,.gridwrap)[data-more*="r"]::after{left:calc(100% - 40px + var(--more-l,0px));width:40px;background:linear-gradient(90deg,transparent,var(--line))}
   table.g :is(th,td).stk{position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:inset -1px 0 0 var(--line)}
-  table.g thead th.stk{z-index:3}
+  table.g thead th.stk{z-index:3;background:var(--th-fill)}
   .tbox>table.t:not(.rp-t) :is(th,td):first-child:not([colspan]){box-shadow:inset -1px 0 0 var(--line)}
 }
 /* 글 링크 모양 단추(button.lnk — 줄의 두 번째 일) · 막힌 단추: 막힌 것은 옅은 면 + 흐린 글자 + 금지 표시 손(까닭은 마우스를 올리면 뜸 — title) */
