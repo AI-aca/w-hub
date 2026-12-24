@@ -131,6 +131,10 @@ Deno.test({ name: "내 칸 · 고칠 수 있음: 담당 강사 · 원장 · 열�
 }});
 
 Deno.test({ name: "항목별(weekItemGrid): 학생 × 주차 · 그 주 그 반이었는가 · 휴회 · 학기 점수 = 평가 계산 · 복습 차수", ...opts, fn: async () => {
+  eq((await sheet("viewer", I.A, I.w1)).modes, { act: "count", test: "week", hw_scale: { A: 100, B: 60, C: 20, D: 0 } }, "규칙 줄이 없는 과정의 기본 = 발표 횟수 · 위클리테스트(항목 186)");
+  // 아래는 등급 · 복습 테스트 칸의 시험 — 과정 설정에 엑셀 기록표 방식을 적어 둔다(빈 항목 0점)
+  const d0 = ok200(await W("owner", "rulesGet", { course_id: I.course })).rules;
+  ok200(await W("owner", "rulesSave", { course_id: I.course, ...d0, weights: { att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, note_penalty: 0, mock_mode: "avg", act_mode: "grade", test_mode: "review" }));
   const g = await grid("act_g");
   eq(g.weeks.map((w: J) => [w.week.label, w.session_id]), [["1주차", I.s1], ["2주차", I.s2], ["3주차", I.s3], ["4주차", null]]);
   eq(names(g), ["가상가", "가상나", "가상다", "가상라"]);
@@ -196,9 +200,9 @@ Deno.test({ name: "옮긴 날짜 바로잡기: 바로잡음 → 지난 날짜로
   eq((await rec("owner", I.s1, I.B, I.라, "hw", "A")).json.class_name, "A반", "그날 B반 칸은 이제 막힘(그날 반 = A반)");
 }});
 
-Deno.test({ name: "셈 방식에 맞춘 칸(총괄 결정 12-20): 발표 횟수 · 수업마다 테스트 · 과제 환산 — 기본은 수업 참여 등급 · 복습", ...opts, fn: async () => {
+Deno.test({ name: "셈 방식에 맞춘 칸(총괄 결정 12-20): 발표 횟수 · 수업마다 테스트 · 과제 환산 — 앞에서 적어 둔 수업 참여 등급 · 복습에서 바꿈", ...opts, fn: async () => {
   const s0 = await sheet("viewer", I.A, I.w2);
-  eq(s0.modes, { act: "grade", test: "review", hw_scale: { A: 100, B: 60, C: 20, D: 0 } }, "기본 셈 방식");
+  eq(s0.modes, { act: "grade", test: "review", hw_scale: { A: 100, B: 60, C: 20, D: 0 } }, "과정에 적어 둔 엑셀 기록표 방식");
   eq(ok200(await W("viewer", "weekStatus", { term_id: I.term })).modes.test, "review");
   const cur = ok200(await W("owner", "rulesGet", { course_id: I.course })).rules;
   const body = { course_id: I.course, weights: cur.weights, hw_scale: { A: 100, B: 70, C: 30, D: 0 }, note_penalty: cur.note_penalty, alert: cur.alert, mock_default: cur.mock_default, cat_weights: cur.cat_weights };

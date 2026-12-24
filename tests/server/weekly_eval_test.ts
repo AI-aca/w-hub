@@ -136,7 +136,7 @@ Deno.test("과정 설정 셈 방식(총괄 결정 12-19): 모의 몫 과목마�
   const c = run({ act_mode: "count" });
   deepStrictEqual([c.comp[1].activity, c.comp[1].actN, c.comp[2].activity], [25, 5, 100], "발표 1회 5점: 대수 5회 = 25, 기하 30회 = 최대 100");
   const w = run({ test_mode: "week" });
-  deepStrictEqual([w.comp[1].test, w.comp[2].test, w.comp[3].test, w.agg.test], [70, 90, 0, 80], "수업마다: 대수 (80 + 60) / 2(빈칸 = 안 봄), 기하 90, 물리 넣은 칸 없음 = 0점 · 평균은 넣은 과목만");
+  deepStrictEqual([w.comp[1].test, w.comp[2].test, w.comp[3], w.agg.test], [70, 90, undefined, 80], "수업마다: 대수 (80 + 60) / 2(빈칸 = 안 봄), 기하 90, 물리는 넣은 값이 하나도 없어 과목째 뺌(항목 186) · 평균은 넣은 과목만");
   const h = run({ hw_scale: { A: 90, B: 50, C: 10, D: 0 } });
   deepStrictEqual(h.comp[1].homework, 70, "과제 등급표를 바꾸면 그 값으로: (90 + 50) / 2");
 });
@@ -290,4 +290,37 @@ Deno.test("정확한 분수 셈과 견줌: 보이는 점수(과목 종합 · 최
     }
   }
   deepStrictEqual(ties > 0, true, "동점 학생이 들어 있음");
+});
+
+// ── 새 기본 셈(원장님 결정 12-24, 항목 186 '지금 쓰시는 사이트 · 구성 정리 문서'): 모의 50 · 테스트 20 · 과제 10 · 출결 5 · 교재 5 · 태도 5 · 적극성 5, 노트 미흡 1회 −2 ──
+Deno.test("새 과정 기본 셈(손 계산): 비율 · 발표 1회 5점 · 위클리테스트 평균 · 과목마다 모의 · 노트 −2 · 수학 60 : 과학 40", async () => {
+  const { RULES_DEF } = await import("../../supabase/functions/api/lib/weekly_eval.ts");
+  deepStrictEqual([RULES_DEF.weights, RULES_DEF.hw_scale, RULES_DEF.note_penalty, RULES_DEF.cat_weights, RULES_DEF.mock_mode, RULES_DEF.act_mode, RULES_DEF.test_mode],
+    [{ att: 5, book: 5, beh: 5, hw: 10, act: 5, test: 20, mock: 50 }, { A: 100, B: 60, C: 20, D: 0 }, 2, { 수학: 60, 과학: 40 }, "subject", "count", "week"]);
+  // 가: 대수 = 지각 1 · 결석 1 · 미지참 1 · 지적 2 · 노트 미흡 1 · 과제 A · B · 발표 3 · 테스트 80 · 60 · 모의 30/40(75) · 20/40(50). 물리 = 출석만 + 모의 24/30(80). 기하 = 시간표에만 있음
+  const areas: Record<string, Record<number, Record<string, number>>> = { a: { 1: { 대수: 75, 물리: 80 }, 2: { 대수: 50 } } };
+  const exam: ExamIn = { rounds: [1, 2], of: (no, sid) => areas[sid]?.[no] ? { math: null, sci: null, comp: 100, areas: areas[sid][no] } : null, areasOf: (no, sid) => sid === "b" && no === 1 ? { 물리: 50 } : null };
+  const students = [...base.students, { student_id: "d", name: "라", name_no: 1 }];
+  const records = [R(1, "a", 1, { att: "지각", beh: 2, nt: 1, hw: "A", act: 3, test: 80 }), R(3, "a", 1, { att: "결석", book: true, hw: "B", test: 60 }), R(2, "a", 3, { att: "출석" }), R(1, "c", 1, { test: 90, act: 30 })];
+  const run = (rules: Record<string, unknown>) => evaluate({ ...base, students, rules: { ...RULES_DEF, ...rules }, records, reviews: [], exam, subjectsOf: () => [1, 2, 3] });
+  const out = run({}), of = (sid: string) => out.rows.find((r) => r.student_id === sid)!;
+  const a = of("a"), m = a.comp[1];
+  deepStrictEqual([m.attendance, m.textbook, m.attitude, m.homework, m.activity, m.test, m.mock, m.ded, m.off], [93, 95, 94, 80, 15, 70, 62.5, 2, []]);
+  near(a.sub[1], 66.1, "대수 = 4.65 + 4.75 + 4.7 + 8 + 0.75 + 14 + 31.25 = 68.1 − 2");
+  deepStrictEqual([a.comp[3].homework, a.comp[3].test, a.comp[3].mock, a.comp[3].activity, a.comp[3].off], [null, null, 80, 0, ["hw", "test"]], "빈 과제 · 테스트는 뺌, 발표는 기본점수 없이 0점");
+  near(a.sub[3], 5500 / 70, "물리 = (5 + 5 + 5 + 0 + 40) ÷ 70 × 100 = 78.571");
+  deepStrictEqual(a.comp[2], undefined, "기록이 하나도 없는 과목(기하)은 셈에 넣지 않음");
+  near(a.final, 66.1 * 0.6 + 5500 / 70 * 0.4, "최종 = 수학 60% + 과학 40% = 71.089");
+  const c = of("c");
+  near(c.sub[1], 95, "다 대수 = (15 + 발표 30회 → 100점 5 + 테스트 90 × 0.2 = 18) ÷ 40 × 100 = 95");
+  near(c.final, 95, "과학 기록이 없으면 수학만");
+  const b = of("b");
+  near(b.sub[3], 4000 / 70, "나 = 과학만 본 회의 물리 15/30 도 물리 점수에 듦: (15 + 25) ÷ 70 × 100");
+  deepStrictEqual([b.nrec, of("d").nrec, of("d").final, out.list.map((r) => [r.student_id, r.rank])], [1, 0, null, [["c", 1], ["a", 2], ["b", 3]]], "기록 없는 학생(라)은 석차에서 빠짐");
+  // 과정 규칙을 엑셀 기록표 값으로 적어 두면(지난 과정) 빈 항목 0점 그대로
+  const xl = run({ weights: base.rules.weights, note_penalty: 0, mock_mode: "avg", act_mode: "grade", test_mode: "review" });
+  near(xl.rows.find((r) => r.student_id === "a")!.sub[2], 20 + 50 * 0.35, "엑셀 방식: 기록 없는 기하도 20 + 모의 몫 50 × 0.35 = 37.5");
+  // 셋 가운데 하나만 바꿔도 빈 항목은 빼고 셈(등급 · 복습 테스트도)
+  const mix = run({ act_mode: "grade", test_mode: "review" }).rows.find((r) => r.student_id === "a")!.comp[1];
+  deepStrictEqual([mix.activity, mix.test, mix.off], [null, null, ["act", "test"]], "등급 · 복습 테스트를 하나도 안 넣었으면 뺌");
 });

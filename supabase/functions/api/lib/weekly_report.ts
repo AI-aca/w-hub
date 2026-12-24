@@ -25,14 +25,14 @@ const GOALS = {
   mm: () => `${EV} 수학을 반 평균 이상으로 올리는 것`,
   ms: () => `${EV} 과학을 반 평균 이상으로 올리는 것`,
   tr: () => `${EV} 하락 흐름을 되돌리는 것`,
-  ts: () => "복습 테스트 평균을 반 평균 이상으로 올리는 것",
+  ts: (w: string) => `${w} 평균을 반 평균 이상으로 올리는 것`,
   hw: () => "과제 등급을 B 이상으로 유지하는 것",
   nt: () => "오답노트·이론노트 정리를 빠짐없이 하는 것",
   ac: () => "수업 중 적극성 등급을 B 이상으로 유지하는 것",
 };
 
-/** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회차', 바꾸기 전과 같음) */
-export function strengths(r: Row, st: Stats, subjects: Subject[], rn?: (m: number) => string): { good: Sw[]; bad: Sw[] } {
+/** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회차', 바꾸기 전과 같음). tw: 테스트 이름(셈 방식에 따라 위클리테스트 · 복습 테스트) */
+export function strengths(r: Row, st: Stats, subjects: Subject[], rn?: (m: number) => string, tw = "복습 테스트"): { good: Sw[]; bad: Sw[] } {
   const RN = rn ?? ((m: number) => `${m}회차`);
   const G: Sw[] = [], B: Sw[] = [];
   const push = (d: number, t: string, s: string, g: string, k: Partial<Sw>) => {
@@ -51,7 +51,7 @@ export function strengths(r: Row, st: Stats, subjects: Subject[], rn?: (m: numbe
     const a = r.trend[0], b = r.trend[r.trend.length - 1], d = b.comp - a.comp;
     if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${RN(a.round)} ${f1(a.comp)} → ${RN(b.round)} ${f1(b.comp)} (${sg(d)}, 200점)`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`, GOALS.tr(), { k: "tr", first: a, last: b });
   }
-  if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `복습 테스트 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `복습 테스트(${sg(d)})`, GOALS.ts(), { k: "ts", cur: r.agg.test, avg: st.test }); }
+  if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `${tw} 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `${tw}(${sg(d)})`, GOALS.ts(tw), { k: "ts", cur: r.agg.test, avg: st.test }); }
   if (r.agg.hw != null && st.hw != null) { const d = (r.agg.hw - st.hw) / 3; push(d, `과제 평균 ${f1(r.agg.hw)}점, 반 평균 ${f1(st.hw)}`, "과제 성실도", GOALS.hw(), { k: "hw", cur: r.agg.hw, avg: st.hw }); }
   if (r.note >= 2) B.push({ d: 2 * r.note, t: `노트정리 미흡 ${r.note}회 (오답노트 ${r.ntM} · 이론노트 ${r.ntS})`, s: "노트정리", g: GOALS.nt(), k: "nt", n: r.note, nm: r.ntM, ns: r.ntS });
   else if (r.note === 0 && st.note != null && st.note >= 1.5) G.push({ d: st.note * 2, t: `노트정리 미흡 0회 (반 평균 ${f1(st.note)}회)`, s: "노트정리 성실도" });
@@ -67,8 +67,8 @@ export function strengths(r: Row, st: Stats, subjects: Subject[], rn?: (m: numbe
 export interface Plan { t: string; tag: string; a: string; h: string; goal: string }
 /** tch: 그 반·과목 담당 선생님 이름(원본은 하드코딩, W-HUB 는 시간표 담당). hope1: 1지망 학교 이름 */
 /** o.rn: 회차 이름(11월 진단 — 없으면 'n회'), o.keep: 할 일이 없을 때 목표(없으면 '최종 종합 n 이상 유지' — 바꾸기 전과 같음) */
-export function actionPlan(r: Row, st: Stats, adm: Adm[], subjects: Subject[], hope1: string, tch: (subjectId: number) => string, o: { rn?: (m: number) => string; keep?: string } = {}): Plan[] {
-  const sw = strengths(r, st, subjects, o.rn);
+export function actionPlan(r: Row, st: Stats, adm: Adm[], subjects: Subject[], hope1: string, tch: (subjectId: number) => string, o: { rn?: (m: number) => string; keep?: string; tw?: string } = {}): Plan[] {
+  const tw = o.tw ?? "복습 테스트", sw = strengths(r, st, subjects, o.rn, tw);
   const RN = o.rn ?? ((m: number) => `${m}회`);
   const tg = (c: number, a: number) => Math.ceil(Math.max(a, c + 3));
   const nameOf = (id?: number) => subjects.find((s) => s.id === id)?.name ?? "";
@@ -78,10 +78,10 @@ export function actionPlan(r: Row, st: Stats, adm: Adm[], subjects: Subject[], h
     const cur = b.cur as number, avg = b.avg as number;
     if (b.k === "sub" && subjects.find((s) => s.id === b.sub)?.category === "수학") {
       const n = nameOf(b.sub);
-      x = { t: `${n} 보강`, tag: "학원 + 가정", a: `복습 테스트와 ${EV}의 ${n} 오답을 유형별로 다시 풀고, 풀이를 끝까지 식으로 써서 ${tch(b.sub!)} 선생님께 확인받습니다. 토요일 수업 시간에 ${n} 오답을 먼저 정리합니다.`, h: `주 2회, 30분씩 ${n} 오답노트를 함께 보며 왜 틀렸는지 한 줄로 말해 보게 해 주세요.`, goal: `${n} 종합 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
+      x = { t: `${n} 보강`, tag: "학원 + 가정", a: `${tw}와 ${EV}의 ${n} 오답을 유형별로 다시 풀고, 풀이를 끝까지 식으로 써서 ${tch(b.sub!)} 선생님께 확인받습니다. 토요일 수업 시간에 ${n} 오답을 먼저 정리합니다.`, h: `주 2회, 30분씩 ${n} 오답노트를 함께 보며 왜 틀렸는지 한 줄로 말해 보게 해 주세요.`, goal: `${n} 종합 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
     } else if (b.k === "sub") {
       const n = nameOf(b.sub);
-      x = { t: `${n} 개념 다지기`, tag: "학원 + 가정", a: `일요일 ${n} 수업 뒤 이론노트에 핵심 개념을 그림과 식으로 정리하고, 복습 테스트 오답에는 개념 근거를 한 줄씩 더 써서 ${tch(b.sub!)} 선생님께 다시 확인받습니다.`, h: `${n} 이론노트를 주 1회 함께 넘겨 보며, 정리한 개념을 말로 설명할 수 있는지 확인해 주세요.`, goal: `${n} 종합 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
+      x = { t: `${n} 개념 다지기`, tag: "학원 + 가정", a: `일요일 ${n} 수업 뒤 이론노트에 핵심 개념을 그림과 식으로 정리하고, ${tw} 오답에는 개념 근거를 한 줄씩 더 써서 ${tch(b.sub!)} 선생님께 다시 확인받습니다.`, h: `${n} 이론노트를 주 1회 함께 넘겨 보며, 정리한 개념을 말로 설명할 수 있는지 확인해 주세요.`, goal: `${n} 종합 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
     } else if (b.k === "mm") {
       x = { t: `${EV} 수학`, tag: "학원", a: `${EV} 다음 회차 해설 수업에서 틀린 문항을 다시 풀고, 수업 시간에 문항별로 개념 부족, 계산 실수, 시간 부족 중 무엇이 원인인지 표시합니다. 100분 시간 배분도 함께 점검합니다.`, h: `${EV} 결과에서 수학 과목별 점수를 같이 보고, 가장 낮은 과목 하나를 2주 목표로 정해 주세요.`, goal: `${EV} 수학 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
     } else if (b.k === "ms") {
@@ -89,7 +89,7 @@ export function actionPlan(r: Row, st: Stats, adm: Adm[], subjects: Subject[], h
     } else if (b.k === "tr") {
       x = { t: `${EV} 흐름 회복`, tag: "학원 + 가정", a: `최근 ${EV} 오답을 유형별로 나누어 하락 원인(개념, 계산, 시간)을 찾고, 담당 선생님과 원인별 보완 과제를 정합니다.`, h: "최근 학교 일정이나 컨디션 변화가 있었는지 살펴봐 주시고, 학원과 함께 나눠 주세요.", goal: `다음 ${EV} 종합 ${f1(b.last!.comp)} → ${Math.ceil(b.first!.comp)}점 이상 회복 (${RN(b.first!.round)} 수준)` };
     } else if (b.k === "ts") {
-      x = { t: "복습 테스트", tag: "학원 + 가정", a: "복습 테스트 전날 그 주 수업 내용을 20분 복습하고, 틀린 문항은 다음 주 오답노트에 반드시 넣어 다시 풉니다.", h: "금요일 저녁 20분 복습 시간을 일정에 고정해 주세요.", goal: `복습 테스트 평균 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
+      x = { t: tw, tag: "학원 + 가정", a: `${tw} 전날 그 주 수업 내용을 20분 복습하고, 틀린 문항은 다음 주 오답노트에 반드시 넣어 다시 풉니다.`, h: "금요일 저녁 20분 복습 시간을 일정에 고정해 주세요.", goal: `${tw} 평균 ${f1(cur)} → ${tg(cur, avg)}점 이상 (반 평균 ${f1(avg)})` };
     } else if (b.k === "hw") {
       x = { t: "과제 성실도", tag: "학원 + 가정", a: "과제는 수업 전날까지 끝내고, 모르는 문항은 표시해서 수업 시간에 질문으로 가져옵니다.", h: "과제 마감 요일을 달력에 표시하고, 전날 밤 완료 여부만 확인해 주세요.", goal: cur >= 60 ? `과제 평균 B 이상 유지 (현재 ${f1(cur)}점 · 반 평균 ${f1(avg)})` : `과제 평균 ${f1(cur)} → ${Math.ceil(Math.max(60, avg))}점 이상 (B 등급 · 반 평균 ${f1(avg)})` };
     } else if (b.k === "nt") {
@@ -112,11 +112,11 @@ export function actionPlan(r: Row, st: Stats, adm: Adm[], subjects: Subject[], h
 
 /* ───────── 총평 자동 문안 (원본 summaryText) ───────── */
 /** R: 이 기간의 회차(리포트 기간 설정 — 없으면 3k-2~3k, 바꾸기 전과 같음) */
-export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: Subject[], hope1: string, R?: number[], name?: string): string {
+export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: Subject[], hope1: string, R?: number[], name?: string, tw?: string): string {
   const a = 3 * k - 2, b = 3 * k, RR = R ?? [a, a + 1, b];
   const rs = r.trend.filter((t) => RR.includes(t.round));
   const x = mean(rs.map((t) => t.comp)), y = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
-  const sw = strengths(r, st, subjects);
+  const sw = strengths(r, st, subjects, undefined, tw);
   const diff = (x as number) - ((y ?? 0) as number); // 원본은 null 을 0 으로 계산
   let s = `${r.name} 학생은 리포트 ${name ?? `${k}차`} 기간(${EV} ${roundsLabel(RR)}회차) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 반 평균 ${f1(y)}점보다 ${f1(Math.abs(diff))}점 ${(x as number) >= (y ?? 0) ? "높습니다" : "낮습니다"}. `;
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;

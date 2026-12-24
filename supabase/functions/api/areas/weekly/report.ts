@@ -9,7 +9,7 @@ import { type Adm, GROUPS, isSchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf 
 import { termPeriods } from "../../lib/report_periods.ts";
 import { novData } from "../class/report_more.ts";
 import { actionPlan, chartNote, fuSummary, hwLetter, mockTable, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
-import { mean } from "../../lib/weekly_eval.ts";
+import { mean, testWord } from "../../lib/weekly_eval.ts";
 import { round1 } from "../../lib/round1.ts";
 import { skipNotes } from "../../lib/class_mock.ts";
 import { cutOf, evalData, examWorld, termPre } from "./dashboard.ts";
@@ -71,7 +71,7 @@ export default [
       const saved = new Map((await tx`select student_id, body from class.reports where term_id = ${t.id} and k = ${k}`).map((x) => [x.student_id as string, x.body as string]));
       const tch = await tchOf(tx, t.id, classId);
       const dateOf = (m: number) => W.rounds.find((y) => y.round === m)?.label ?? "";
-      const st = d.st;
+      const st = d.st, tw = testWord(d.rules);
       // 빈 회(그래프 · 성적표 · 설명 글): 반이 본 회인데 이 학생 점수가 셈에 없는 회 = 결시, 그 회를 학생 상세에서 뺐으면 '뺌', 시험 날 휴회 중이었으면 '휴회'(평가 화면 학생 상세 회차 표와 같은 뜻)
       const roundOfMock = new Map(W.rounds.map((x) => [x.id, x.round]));
       const skipped = new Set((await skipNotes(tx, ws, t.id, d.rows.map((r) => r.student_id))).map((x) => `${x.student_id}|${roundOfMock.get(x.mock_id)}`));
@@ -84,8 +84,8 @@ export default [
         const pm = (f: "comp" | "math" | "sci") => mean(rs.map((x) => x[f]).filter((v): v is number => v != null));
         const pc = (f: "comp" | "math" | "sci") => mean(rs.map((x) => st.round[x.round] && st.round[x.round][f]).filter((v): v is number => v != null));
         const g1 = schoolOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null, rec = recommend(r.adm);
-        const sw = strengths(r, st, d.subjects);
-        const auto = summaryText(r, st, r.adm, k, d.subjects, r.hope1, RR, pname);
+        const sw = strengths(r, st, d.subjects, undefined, tw);
+        const auto = summaryText(r, st, r.adm, k, d.subjects, r.hope1, RR, pname, tw);
         const rounds: number[] = [];
         for (let m = 1; m <= b; m++) if (st.round[m] || r.trend.some((x) => x.round === m)) rounds.push(m);
         const gap = rounds.filter((m) => st.round[m] && !r.trend.some((x) => x.round === m))
@@ -116,7 +116,7 @@ export default [
             ntM: r.ntM, ntMAvg: st.ntM, ntS: r.ntS, ntSAvg: st.ntS,
           },
           care: fuSummary(r.student_id, k, wins, follows),
-          plan: actionPlan(r, st, r.adm, d.subjects, r.hope1, tch),
+          plan: actionPlan(r, st, r.adm, d.subjects, r.hope1, tch, { tw }),
         });
       }
       return {

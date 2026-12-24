@@ -10,6 +10,7 @@ import { seedTermMock } from "./term_mock_seed";
 import { okIfAsked } from "./ask_ok";
 import { failShown } from "./toast_kit";
 import { auditPrint } from "./print_audit";
+import { SHEET_MODES } from "./sheet_rules";
 const PRINT_OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`;
 
 test.describe.configure({ mode: "serial" });
@@ -69,7 +70,7 @@ test("준비: 가상 과정·반·강사·학생·평가 회차 3주·성적을 
   S.term = m.terms[0].id; [S.A, S.B] = m.classes.map((c: J) => c.id);
   S.alg = m.subjects.find((x: J) => x.name === "대수").id; S.phy = m.subjects.find((x: J) => x.name === "물리").id;
   S.t1 = m.staff.find((x: J) => x.name === "가상강사일").id; S.t2 = m.staff.find((x: J) => x.name === "가상강사이").id;
-  const base = { course_id: S.course, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
+  const base = { course_id: S.course, ...SHEET_MODES, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
   await call(request, "rulesSave", { ...base, mock_default: { [S.alg]: 40, [S.phy]: 30 } });
   // 평가 회차 3주(토 = 대수, 일 = 물리). 가반 대수는 가상강사일, 나머지는 가상강사이
   S.sess = [];

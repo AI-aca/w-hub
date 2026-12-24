@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { SHEET_MODES } from "./sheet_rules";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -45,7 +46,7 @@ async function build(rq: APIRequestContext, n: number): Promise<J> {
   const sub = (x: string) => m.subjects.find((s: J) => s.course_id === c && s.name === x).id;
   const stf = (x: string) => m.staff.find((s: J) => s.name === x).id;
   const math = sub("대수"), sci = sub("물리");
-  await call(rq, "rulesSave", { course_id: c, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 },
+  await call(rq, "rulesSave", { course_id: c, ...SHEET_MODES, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 },
     note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 }, mock_default: { [math]: 40, [sci]: 30 } });
   await call(rq, "slotSave", { term_id: term, weekday: 6, start_t: "10:00", end_t: "12:00", cells: cls.map((k: number) => ({ class_id: k, subject_id: math, staff_id: stf("반수학") })) });
   const sess: J[] = [];

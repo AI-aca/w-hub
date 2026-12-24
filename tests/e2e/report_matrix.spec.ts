@@ -7,6 +7,7 @@ import { expect as baseExpect, test, type APIRequestContext, type Locator, type 
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { seedTermMock } from "./term_mock_seed";
+import { SHEET_RULES } from "./sheet_rules";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ mode: "serial" });
@@ -110,6 +111,7 @@ test("준비: 과정 · 반 둘(과목이 다름) · 학생 열 · 주간 기록
   await call(request, "staffSave", { name: "가상표강사" });
   await call(request, "classSetup", { kind: "course", name: COURSE });
   const course = S.course = (await call(request, "classMeta")).courses.find((c: J) => c.name === COURSE).id;
+  await call(request, "rulesSave", { course_id: course, ...SHEET_RULES }); // 엑셀 방식 과정(손 계산 기준)
   await call(request, "classSetup", { kind: "term", course_id: course, name: "가상 표학기", starts_on: "2026-03-01", ends_on: "2026-08-31" });
   await call(request, "classSetup", { kind: "term", course_id: course, name: "가상 새학기", starts_on: "2026-09-01", ends_on: "2026-12-31" });
   for (const [n, c] of Object.entries(CAT)) await call(request, "classSetup", { kind: "subject", course_id: course, name: n, category: c === "m" ? "수학" : "과학" });
