@@ -113,6 +113,32 @@ test("인쇄물 점검: 학부모 안내장 [인쇄·PDF](A4 미리보기 — �
   await expect(page.locator("#paper-print")).toHaveCount(0);
 });
 
+test("종이 1쪽: 8주 · 모의고사 두 회 · 휴강 · 특별 일정 두 건이면 통합 · 반 모두 한 쪽 — 두 시간표는 나란히, 이어진 주차는 묶어서", async ({ page, request }) => {
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "가상 8주 학기" });
+  const term = (await call(request, "classMeta")).terms.find((x: J) => x.name === "가상 8주 학기").id;
+  for (const [a, b, x, y] of [["10:00", "12:00", S.alg, S.phy], ["13:00", "15:00", S.phy, S.alg]]) await call(request, "slotSave", { term_id: term, weekday: 6, start_t: a, end_t: b, cells: [{ class_id: S.A, subject_id: x }, { class_id: S.B, subject_id: y }] });
+  for (const [i, d] of ["2026-11-07", "2026-11-14", "2026-11-28", "2026-12-05", "2026-12-12", "2026-12-19", "2026-12-26", "2027-01-02"].entries()) await call(request, "sessionsFromSlots", { term_id: term, week_label: `${i + 1}주차`, dates: { 6: d } });
+  await call(request, "sessionSave", { term_id: term, kind: "holiday", on_date: "2026-11-21", start_t: "", end_t: "", week_label: "", note: "", cells: [] });
+  for (const [round, d] of [[3, "2026-11-14"], [4, "2026-11-18"]] as [number, string][]) await call(request, "termMockSave", { term_id: term, assessment_id: (await call(request, "mockCreate", { school_year: 2096, round, title: `가상 일정 모의 ${round}` })).id, on_date: d });
+  for (const [d, t] of [["2026-11-15", "가상 자소서특강"], ["2026-12-19", "가상 학부모 설명회"]]) await call(request, "eventSave", { term_id: term, on_date: d, title: t, note: "", important: false, status: "todo", client_key: crypto.randomUUID() });
+  await owner(page, "letter");
+  await page.goto(`/#/weiz/class/${term}/letter`);
+  await expect(page.locator('article[aria-label="학부모 안내장"]')).toContainText("7주 · 1주차, 3주차~8주차", LOAD);
+  const top = async (n: string) => (await page.getByRole("table", { name: n, exact: true }).boundingBox())!.y;
+  expect(await top("안내장 정상주 시간표")).toBe(await top("안내장 모의고사주 시간표"));
+  await page.evaluate(() => { window.print = () => {}; });
+  for (const [name, cls] of [["통합", ""], ["반", String(S.A)]]) {
+    if (cls) await page.locator(".head .cond").getByLabel("반", { exact: true }).selectOption(cls);
+    await page.locator(".head").getByRole("button", { name: "인쇄·PDF", exact: true }).click();
+    await expect(page.locator("#paper-print .paper")).toHaveCount(1);
+    const r = await auditPrint(page, `${shots ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, `A_실전특강_안내장_8주_${name}`);
+    expect(r.pages).toBe(1);
+    await page.emulateMedia({ media: "screen" });
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+    await expect(page.locator("#paper-print")).toHaveCount(0);
+  }
+});
+
 test("수업 현황 요약 머리 저장 표시: '쓰면 바로 저장' → 작년과 달라지는 점 저장 뒤 '저장됨'", async ({ page }) => {
   await owner(page, "overview");
   const box = page.getByTestId("text-plan_diff").getByLabel("작년과 달라지는 점", { exact: true });
