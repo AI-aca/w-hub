@@ -54,7 +54,7 @@ export function dailyView(app: App): View {
   if (missing) return { side: nav, main: missing };
   if (want === "settings") {
     lastScr = "settings";
-    if (!admin) return { side: nav, main: deniedMain({ kind: "perm", msg: "‘일일보고 설정’은 관리 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: href(app.ws, "daily", "day"), label: "‘일별 보고’ 화면으로 가기" } }) };
+    if (!admin) return { side: nav, main: deniedMain({ kind: "perm", msg: "‘일일보고 설정’은 관리 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청하세요.", go: { href: href(app.ws, "daily", "day"), label: "‘일별 보고’ 화면으로 가기" } }) };
     resetSetup(app.ws);
     return { side: nav, main: setupMain(app) };
   }
