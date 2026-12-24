@@ -93,10 +93,10 @@
 .dg-cell .mb{height:5px;border-radius:var(--r-s);background:color-mix(in srgb,var(--p-ink) 8%,transparent);margin-top:var(--sp-dense);overflow:hidden}
 .dg-cell .mb i{display:block;height:100%;background:var(--p-me)}
 .dg-cell.done,.dg-lg3 i.done{background:var(--p-green-5);border-color:var(--p-green-3)}
-.dg-cell.improvable,.dg-lg3 i.improvable{background:var(--p-yellow-4);border-color:var(--p-yellow-3)}
 .dg-cell.pending,.dg-lg3 i.pending{background:var(--p-navy-6);border-color:var(--p-navy-5)}
-.dg-cell.penalized,.dg-lg3 i.penalized{background:var(--p-bad-bg);border-color:color-mix(in srgb,var(--p-bad) 45%,var(--p-paper))}
-.dg-cell.safe,.dg-cell.locked,.dg-lg3 i.locked{background:var(--p-paper);border-color:var(--p-line)}
+.dg-cell.penalized,.dg-lg3 i.penalized{background:var(--p-yellow-4);border-color:var(--p-yellow-3)}
+.dg-cell.improvable,.dg-lg3 i.improvable{background:var(--p-paper);border-color:var(--p-line)}
+.dg-cell.safe,.dg-cell.locked,.dg-lg3 i.locked{background:var(--p-paper);border-color:var(--p-gray-2);border-style:dashed} /* 더 올릴 수 없음 = 같은 흰 바탕에 점선 테두리 */
 .dg-cell.xp{cursor:pointer}
 .dg-cell.xp:hover{border-color:var(--p-accent)}
 .dg-cell.xp .ct::after{content:" ▸";color:var(--p-accent);font-size:var(--fs-xxl);font-weight:700;line-height:1;vertical-align:-3px;margin-left:var(--sp-hair)}

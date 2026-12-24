@@ -485,19 +485,21 @@ test("PDF 그림: 로고가 없으면 머리 글자 상자(색 상자 + W)가 �
     const bmp = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${b64}`)).blob());
     const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
     const x = c.getContext("2d")!; x.drawImage(bmp, 0, 0);
-    const X0 = 0, H = Math.floor(bmp.height * 0.12);
+    const X0 = 0; let H = Math.floor(bmp.height * 0.12);
     const W = Math.floor(bmp.width * 0.16), d = x.getImageData(X0, 0, W, H).data;
-    // 강조색이 세로로 이어지는(25점 넘게) 세로줄만 본다(밑줄·띠는 세로로 짧다 — W 가 지나는 줄도 위·아래 토막이 남음) → 가장 오른쪽 묶음 = 글자 상자
+    // 강조색이 세로로 이어지는(25점 넘게) 세로줄만 본다(밑줄·띠는 세로로 짧다 — W 가 지나는 줄도 위·아래 토막이 남음) → 가장 넓은 묶음 = 글자 상자
     const acc = (i: number, y: number) => { const k = (y * W + i) * 4; return Math.abs(d[k] - r0) < 40 && Math.abs(d[k + 1] - g0) < 40 && Math.abs(d[k + 2] - b0) < 40; };
+    // 머리 아래 가로줄 위까지만 본다(줄 아래 학생 이름의 굵은 획이 비슷한 색)
+    for (let y = 0; y < H; y++) { let n = 0; for (let i = 0; i < W; i++) if (acc(i, y)) n++; if (n > W * 0.6) { H = y; break; } }
     const col: { i: number; y0: number; y1: number }[] = [];
     for (let i = 0; i < W; i++) {
       let best = 0, bs = 0, run = 0, rs = 0;
       for (let y = 0; y < H; y++) { if (acc(i, y)) { if (!run) rs = y; run++; if (run > best) { best = run; bs = rs; } } else run = 0; }
       if (best >= 25) col.push({ i, y0: bs, y1: bs + best - 1 });
     }
-    let k0 = col.length - 1;
-    while (k0 > 0 && col[k0 - 1].i >= col[k0].i - 2) k0--;
-    const grp = col.slice(k0), n = grp.length;
+    const grps: (typeof col)[] = [];
+    for (const g of col) { const last = grps.at(-1); if (last && g.i <= last.at(-1)!.i + 2) last.push(g); else grps.push([g]); }
+    const grp = grps.sort((a, b) => b.length - a.length)[0] ?? [], n = grp.length;
     const minX = grp[0]?.i ?? 0, maxX = grp[n - 1]?.i ?? -1, minY = Math.min(...grp.map((g) => g.y0)), maxY = Math.max(...grp.map((g) => g.y1));
     // 밝은 점은 상자 안쪽 가운데 60% 에서만 센다(둥근 모서리·가장자리 번짐은 빼고 W 글자만)
     const ix = Math.round((maxX - minX) * 0.2), iy = Math.round((maxY - minY) * 0.2);

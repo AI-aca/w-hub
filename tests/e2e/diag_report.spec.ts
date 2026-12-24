@@ -70,8 +70,8 @@ test("성적표: 그래프 셋 · 평균 보이기(모두·전체만·학급만)
   await expect(pages.getByTestId("diag-report-class-name")).toHaveText(/배정 반\s*가상A반/);
   expect(await size(".dr-cls b")).toBe(await size(".dr-ring b"));
   await expect(pages.getByTestId("diag-report-pop")).not.toContainText("가상A반");
-  // 영역별 점수 표는 영역별 평 바로 위(둘째 쪽)
-  await expect(pages.locator(".dr-rest > .dr-tabs + .dr-says")).toHaveCount(1);
+  // 영역별 점수 표는 막대 그림 바로 아래(첫 쪽) — 학습 TIP 이 길면 둘째 쪽 맨 위(아래 배너 시험)
+  await expect(pages.locator(".dr-main > .dr-ch-sec + .dr-tabs")).toHaveCount(1);
   const th = (t: string) => pages.locator("th", { hasText: t });
   await expect(th("전체 평균")).toHaveCount(1);
   await expect(th("학급 평균")).toHaveCount(1);
@@ -328,9 +328,9 @@ test("인쇄: 성적표 배너 — 없으면 아무것도 안 붙음 · 올리�
     const pages = await pdfBoxes(got.file);
     expect(pages.length).toBeGreaterThanOrEqual(2); // 여러 쪽
     const one = pages[0].texts.map((t) => t.s).join("").replace(/\s+/g, ""), two = pages[1].texts.map((t) => t.s).join("").replace(/\s+/g, "");
-    expect(one, "긴 종합 코멘트는 1쪽에서 시작").toContain("종합코멘트다음쪽에이어집니다");
+    expect(one, "긴 학습 TIP 은 1쪽에서 시작").toContain("학습TIP다음쪽에이어집니다");
     expect(one, "1쪽 아래 그래프가 밀려나지 않음").toContain("난이도별");
-    expect(two, "나머지는 2쪽 맨 앞에").toContain("종합코멘트앞쪽에서이어짐");
+    expect(two, "나머지는 2쪽 맨 앞에").toContain("학습TIP앞쪽에서이어짐");
     expect(two.indexOf("앞쪽에서이어짐")).toBeLessThan(two.includes("영역별점수") ? two.indexOf("영역별점수") : Infinity);
     const flat = pages.map((pg) => pg.texts.map((t) => t.s).join("")).join("").replace(/\s+/g, "");
     for (const [t, n] of [["종합", 30], ["Grammar", 14], ["Vocabulary", 14], ["기타", 14]] as const) for (let i = 1; i <= n; i++) expect(flat, `${t} ${i}번째 줄이 종이에 있음`).toContain(`${t}가상코멘트${i}번째줄입니다.쪽이넘어가도배너와겹치지않아야합니다.`);

@@ -22,7 +22,7 @@ import { type AttemptRow, attemptOf, classCtx, DIAG, reportOf } from "../../lib/
 export const NAME_SLOT = "{{이름}}";
 export const named = (t: string, name: string) => t.replace(/\{\{\s*이름\s*\}\}/g, () => name); // 함수로 넣어 이름 속 $ 글자를 바꿔치기 규칙으로 읽지 않음
 /** AI 답에서 못 읽은 칸이 있을 때 까닭(지시문의 답 모양을 보게) */
-const AI_SHAPE = "온라인 진단 설정 › AI 지시문에서 종합 코멘트 지시문(답 모양 comment)·영역별 코멘트 지시문(답 모양 comments 안에 영역 이름 Grammar·Writing·Reading·Listening·Vocabulary)을 확인해 주세요.";
+const AI_SHAPE = "온라인 진단 설정 › AI 지시문에서 학습 TIP 지시문(답 모양 comment)·영역별 코멘트 지시문(답 모양 comments 안에 영역 이름 Grammar·Writing·Reading·Listening·Vocabulary)을 확인해 주세요.";
 
 /** AI 코멘트 자료. cls = 성적표 화면에서 고른 비교 학급(없으면 등록 학급 → 추천 학급, reportOf 와 같음) */
 async function aiData(tx: Tx, ws: string, a: AttemptRow, cls: string) {
