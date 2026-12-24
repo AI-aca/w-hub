@@ -60,6 +60,15 @@ for (const [name, to] of [["시간표 날짜별 회차", "detail"], ["평가 반
 test("표 상자 마지막 줄이 반만 잘려 보이지 않는다 · 반편성 표는 옆으로 넘치지 않는다", async ({ page }) => {
   await open(page, `class/${S.term}/roster`);
   await expect.poll(() => cut(page)).toEqual({ rolls: true, off: 0, wide: 0 });
+  // 끝까지 굴려 둔 채 화면이 다시 그려져도 굴린 자리가 그대로
+  const at = await page.locator("main.main .content .gridwrap").evaluate(async (g) => {
+    g.scrollTop = g.scrollHeight; const before = g.scrollTop;
+    document.querySelector("main.main .content")!.append(document.createElement("i")); // 화면이 다시 그려진 것과 같은 알림(본문 안 태그가 늚)
+    for (let i = 0; i < 4; i++) await new Promise((ok) => requestAnimationFrame(ok));
+    return [before, g.scrollTop, g.scrollHeight - g.clientHeight];
+  });
+  expect(at[0]).toBeGreaterThan(100);
+  expect(Math.abs(at[1] - at[0])).toBeLessThanOrEqual(1);
   await page.goto(`/#/weiz/class/${S.term}/detail`);
   await expect(page.locator("main.main table.g.tt")).toBeVisible();
   await expect.poll(() => cut(page)).toEqual({ rolls: true, off: 0, wide: 0 });
