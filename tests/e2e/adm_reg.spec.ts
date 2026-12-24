@@ -281,7 +281,7 @@ test("검수 6·8: 서버가 줄을 실패시키면(이미 그 학년도에 등�
   await page.unroute((u) => u.href === API);
 });
 
-test("검수 7·A·B: 입시 등록을 끈 채 숨은 입시 칸은 닫을 때 묻지 않음 · 지원학교 목록 칸의 Enter 는 등록하지 않음 · 생기부 분석만은 입시 칸 없음", async ({ page, request }) => {
+test("검수 7·A·B: 입시 등록을 끈 채 숨은 입시 칸은 닫을 때 묻지 않음 · 지원학교 목록 칸의 Enter 는 등록하지 않음 · 생기부 진단만은 입시 칸 없음", async ({ page, request }) => {
   await open(page, "owner@test.kr", "/#/weiz/essay");
   let reg = await regOpen(page);
   const box = reg.getByRole("group", { name: "입시 정보" });
@@ -292,7 +292,7 @@ test("검수 7·A·B: 입시 등록을 끈 채 숨은 입시 칸은 닫을 때 �
   await page.waitForTimeout(800);
   await expect(reg).toBeVisible();
   expect(((await call(request, "studentList")).rows as J[]).filter((x) => x.name === "가상엔터").length, "Enter 로 등록되지 않음").toBe(0);
-  // B: 생기부 분석만 → 입시 칸 없음, 입시 관리로 돌리면 다시
+  // B: 생기부 진단만 → 입시 칸 없음, 입시 관리로 돌리면 다시
   await reg.getByRole("combobox", { name: "입시 구분" }).selectOption("record");
   await expect(box).toHaveCount(0);
   await reg.getByRole("combobox", { name: "입시 구분" }).selectOption("manage");

@@ -110,7 +110,7 @@ test("AI 지시문 되돌리기: 그사이 다른 분이 고쳐 막히면 까닭
 test("입시 관리 끄기: 그사이 다른 분이 입시 정보를 고쳐 막히면 '저장 안 됨'이 남지 않고, 새로 고치지 않아도 다시 누르면 꺼짐", async ({ page, request }) => {
   await openAs(page, OWNER, `/#/weiz/record/${S.sid}`);
   const box = page.getByRole("checkbox", { name: /입시 관리/ });
-  const press = async () => { await box.click(); await dlg(page, "입시 관리 끄기").getByRole("button", { name: "생기부 분석만으로" }).click(); };
+  const press = async () => { await box.click(); await dlg(page, "입시 관리 끄기").getByRole("button", { name: "생기부 진단만으로" }).click(); };
   await expect(box).toBeChecked({ timeout: 15_000 });
   const ver = async () => (await db`select ver from admission.profiles where track_id = ${S.tid}`)[0].ver;
   await blocked(page, "admProfileSave", async () => call(request, "admProfileSave", { track_id: S.tid, ver: await ver(), target_school: "" }), press, "다른");

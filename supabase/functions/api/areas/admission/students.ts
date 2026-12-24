@@ -70,7 +70,7 @@ export default [
           // 작업공간 B(외고·국제고): 학급·담당 1칸·160점 목록 칸(총점 = last.total, 동점자 글자·🚨) — 54번 E-2·E-9
           ...(fo ? { class_group: r.class_group, teacher_name: r.teacher_name,
             tb_string: r.diag_engine === "foreign" ? r.diag_tb : "", alert: r.diag_engine === "foreign" ? r.diag_alert : false, short_text: r.short_text === true }
-            // 작업공간 A: 등록 줄의 입시 관리 표시(0025 — lib/admission_work.ts). 끈 줄 = 생기부 분석만: [자소서]·[면접] 목록·합격·링크 보기에서 빠진다
+            // 작업공간 A: 등록 줄의 입시 관리 표시(0025 — lib/admission_work.ts). 끈 줄 = 생기부 진단만: [자소서]·[면접] 목록·합격·링크 보기에서 빠진다
             : { work_manage: r.work_manage }),
           track_id: r.track_id, student_id: r.student_id, name: r.name, name_no: r.name_no, center_id: r.center_id, school_name: r.school_name,
           school_year: r.school_year, track_status: r.track_status, student_status: r.student_status, files: r.files, job: r.job ?? null,

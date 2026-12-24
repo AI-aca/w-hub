@@ -156,7 +156,7 @@ function cell(app: App, t: Taker, it: Item, sb: Subj, i: number, r: number, c: n
 interface Cand { id: string; name: string; name_no: number; center: string; tracks: string[]; entry_year?: number | null }
 /** 넣을 학생의 학년 힌트(공용 학년 셈 — 명부 입학 연도, 시험 시행일 기준 · 없으면 오늘). 서버는 같은 학년도 앞 차수 시험에 적힌 학년을 먼저 쓰고, 없을 때 이 값(총괄 결정 12-22 판단 2) */
 const gradeHint = (c: Cand): string => { const g = gradeOf(c.entry_year, gradeYear(M.sheet?.exam.date ? new Date(M.sheet.exam.date) : undefined)); return GRADES.includes(g) ? g : ""; };
-const TK: Record<string, string> = { manage: "입시 관리", record: "생기부 분석만", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
+const TK: Record<string, string> = { manage: "입시 관리", record: "생기부 진단만", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
 /** 학생 넣기: 기본 목록 = 영재학교·과학고 ∪ 실전특강 지금 학생, 이름으로 찾으면 명부 전체(지난 학년도 학생 포함) */
 function addDialog(app: App): void {
   // ferr = 목록 받기 실패(그 자리에 까닭 + [다시 시도]) · err = 넣기(저장) 실패(아래 줄). 같은 칸을 쓰면 받기 실패에 '넣을 학생이 없습니다'가 같이 보였다

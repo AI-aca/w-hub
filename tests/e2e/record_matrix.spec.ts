@@ -1,4 +1,4 @@
-// 원장님 기준 끝까지 보기: "어떤 학생이든 1-2부터 3-1까지 선택해서 돌리고, 어떤 선택을 하든 학부모용·교사용 점수와 산정 근거가 나와야" · "과학고만 한 학생도 결과표가 나와야"
+// 원장님 기준 끝까지 보기: "어떤 학생이든 1-2부터 3-1까지 선택해서 돌리고, 어떤 선택을 하든 학부모용·선생님용 점수와 산정 근거가 나와야" · "과학고만 한 학생도 결과표가 나와야"
 //   · "영재학교는 2-2까지 · 과학고는 3-1까지를 기준으로 생기부 예상질문".
 //   학생 다섯 종류(영재학교만 · 과학고만 · 둘 다 · 지원학교 미정 · 입시 등록이 없던 학생을 등록) × 반영 학기 넷 = 진단 20건(서버 작업 → 가짜 AI) → 결과표 3종 · 점수 근거 30카드 · 권한 셋
 //   → 화면의 진단 이력 네 줄 · 점수 근거 '채점 결과 고르기' 네 학기 → 빠진 학기 알림(시작 전 · 시작 뒤) → 생기부 기반 예상질문의 기준 생기부.
@@ -124,7 +124,7 @@ for (const x of KIDS) {
     await shot(page, `${x.k}_이력`);
     await hist(page).first().getByRole("link", { name: "결과표 · 점수 근거" }).click();
     const rep = page.getByRole("dialog", { name: "진단 결과표" });
-    for (const m of ["학부모용", "교사용", "관리자용"]) {
+    for (const m of ["학부모용", "선생님용", "관리자용"]) {
       await rep.getByRole("tab", { name: m }).click();
       await expect(rep.getByRole("tab", { name: m })).toHaveAttribute("aria-selected", "true");
       await expect(rep.locator(".dg-ring .c b").first(), m).toHaveText(String(WANT.ALL), { timeout: SLOW });
@@ -164,7 +164,7 @@ test("면접 › 생기부 기반: 영재학교용은 2-2까지 · 과학고용�
   }
 });
 
-test("빠진 학기(진단 뒤): 3-1 성적이 없는 3-1까지 진단 → 이력 · 요약 · 점수 근거 · 교사용 · 관리자용에 알리고 학부모용에는 없음", async ({ page }) => {
+test("빠진 학기(진단 뒤): 3-1 성적이 없는 3-1까지 진단 → 이력 · 요약 · 점수 근거 · 선생님용 · 관리자용에 알리고 학부모용에는 없음", async ({ page }) => {
   test.setTimeout(240_000);
   const sid = S.sid["과학고만"];
   const no31 = JSON.parse(JSON.stringify(HAND)) as J;
@@ -182,7 +182,7 @@ test("빠진 학기(진단 뒤): 3-1 성적이 없는 3-1까지 진단 → 이�
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".dg-ring .c b").first()).toHaveText(String(s.currentTotal), { timeout: SLOW });
   await expect(rep, "학부모용에는 없음").not.toContainText("만점으로 셈했습니다");
-  for (const m of ["교사용", "관리자용"]) {
+  for (const m of ["선생님용", "관리자용"]) {
     await rep.getByRole("tab", { name: m }).click();
     await expect(rep.getByLabel("성적 누락 안내"), m).toHaveText("3-1 성적이 생기부 파일에 없어 그 학기는 만점으로 셈했습니다", { timeout: SLOW });
   }
