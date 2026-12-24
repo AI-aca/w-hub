@@ -281,7 +281,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
     <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>구분</th>${weeks.map((w) => html`<th class="c">${w.label}</th>`)}<th class="c">합계</th></tr></thead>
       <tbody>${([["수학 오답노트", r.ntBy.m, r.ntM], ["과학 이론노트", r.ntBy.s, r.ntS]] as [string, Record<string, number>, number][]).map(([l, o, t]) => html`<tr><td class="l"><b>${l}</b></td>
         ${weeks.map((w) => html`<td class="c">${o[w.no] ? html`<b style="color:var(--warn)">${o[w.no]}</b>` : html`<span class="note">·</span>`}</td>`)}<td class="c"><b>${t}</b></td></tr>`)}</tbody></table></div>
-    <p class="note" style="margin-top:10px">과목 종합 = 항목 점수 × 비율의 합(${sheetWay(d) ? `안 넣은 과제 · 발표 · 테스트 · ${EV}는 0점` : `안 넣은 과제 · 테스트 · ${EV}는 빼고 남은 비율로 셈`}) − 노트 미흡 감점 · 최종 = 수학 ${d.cat_weights?.["수학"] ?? 60} : 과학 ${d.cat_weights?.["과학"] ?? 40} ${subj(r.weak) ? `취약 과목: ${subj(r.weak)}` : ""}</p>
+    <p class="note" style="margin-top:10px">과목 종합 = 항목 점수 × 비율의 합(${sheetWay(d) ? `안 넣은 과제 · ${byCount ? "발표" : "수업 참여"} · 테스트 · ${EV}는 0점` : `안 넣은 과제 · 테스트 · ${EV}는 빼고 남은 비율로 셈`}) − 노트 미흡 감점 · 최종 = 수학 ${d.cat_weights?.["수학"] ?? 60} : 과학 ${d.cat_weights?.["과학"] ?? 40} ${subj(r.weak) ? `취약 과목: ${subj(r.weak)}` : ""}</p>
     ${mockFromScores(app, r.student_id, r.name)}`;
 }
 
