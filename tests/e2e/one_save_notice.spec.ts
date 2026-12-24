@@ -265,6 +265,24 @@ test("일일보고 › 일별 보고의 유형(줄째 저장 — 그 줄이 모�
   await resends(page, { action: "dailyEntrySave", sel, name: "일일보고유형", saved, picks: [["special", "special"], ["regular", "regular"]], line: page.locator(".daily-lock.bad"), held: () => expect(sel.locator("xpath=..")).toHaveClass(/\bover\b/) });
 });
 
+test("일일보고: 긴 표를 아래로 굴려 고쳐도 못 보낸 줄 안내가 보임(알림 없이 안내 줄 하나)", async ({ page, request }) => {
+  const day = "2026-03-12";
+  await apiCall(request, "dailyEntryPaste", { day, rows: Array.from({ length: 50 }, (_, i) => ({ type: "new", course: "regular", student_name: `가상긴표${i + 1}`, school_name: "가상중", grade: 5, class_name: "", amount: 300000, memo: "" })) }, S.owner, "yonsei");
+  await openAs(page, "owner@test.kr", `/#/yonsei/daily/day?d=${day}`);
+  const sel = page.getByLabel("45번째 줄 유형", { exact: true }), line = page.locator(".daily-lock.held");
+  const f = await failAction(page, "dailyEntrySave", "cut");
+  await sel.selectOption("special");
+  await expect(line).toContainText("저장하지 못한 줄 1개");
+  await sel.scrollIntoViewIfNeeded();
+  await expect(line, "굴려도 안내 줄이 보임").toBeInViewport({ ratio: 1 });
+  await expect(sel).toBeInViewport();
+  await expect(bad(page)).toHaveCount(0);
+  await shot(page, "일일보고_긴표_끊김");
+  f.off();
+  await expect(line).toHaveCount(0, { timeout: 20_000 });
+  await expect(savest(page)).toHaveText("저장됨");
+});
+
 test("기출 분석 › 문항 입력의 형태", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", "/#/weiz/analysis/input");
   await page.getByLabel("센터", { exact: true }).selectOption({ label: S.cname }, { timeout: 30_000 });

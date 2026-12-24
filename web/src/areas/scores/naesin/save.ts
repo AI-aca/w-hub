@@ -4,7 +4,7 @@
 // 붙여넣기는 전부 아니면 없음·5,000칸, 늦게 온 응답은 버림(state.ts syncGuard·줄 ver).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, token } from "../../../shared/core/api";
-import { cellQueue, type Held } from "../../../shared/ui/cell_queue";
+import { cellQueue, type Held, sayHeld } from "../../../shared/ui/cell_queue";
 import { drafts } from "../../../shared/ui/drafts";
 import { saveState } from "../../../shared/ui/save_state";
 import { ask, errMsg, openChoice, toast } from "../../../shared/ui/ui";
@@ -81,7 +81,7 @@ export async function saveCell(app: App, aid: number, f: Field, raw: string): Pr
   try {
     const s = await RQ.send(q);
     if (s === "ok") { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false; }
-    if (s === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); RQ.arm(() => { status(); app.redraw(); }); }
+    if (s === "offline") { sayHeld(); RQ.arm(() => { status(); app.redraw(); }); }
   } finally { UI.pend--; status(); app.redraw(); }
 }
 

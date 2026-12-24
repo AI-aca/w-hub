@@ -79,6 +79,7 @@ async function put(j: Job): Promise<unknown> {
 
 const Q = cellQueue<Job>({
   what: "일일보고",
+  line: true,
   put,
   dropped: (j) => { if (j.row.id != null) j.row.un = {}; }, // 서버가 거절: 서버 값으로 되돌려 보인다(새 줄은 고쳐 다시 넣게 남김)
   failed: async (j, e) => { if (e instanceof Conflict) { asking.add(j); await conflict(j, e.now, e.mine); } },

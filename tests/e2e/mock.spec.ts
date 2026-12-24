@@ -263,7 +263,7 @@ test("검수 F: 연결이 끊겨도 쓴 값을 버리지 않고 보관했다가 
   down = true;
   await page.getByLabel("모의마 과학 1번").fill("5");
   await page.getByLabel("모의마 과학 1번").blur();
-  await expect(page.locator("#toasts")).toContainText("보관했다가");
+  await expect(page.locator("#toasts")).toContainText("연결되면 다시 보냅니다");
   await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /저장 실패 1칸/);
   await expect(page.getByLabel("모의마 과학 1번")).toHaveValue("5");
   await expect(page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" })).toBeVisible();

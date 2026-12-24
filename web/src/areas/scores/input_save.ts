@@ -4,7 +4,7 @@
 // 연결이 끊기면 쓴 값을 보관했다가 다시 보낸다(shared/ui/cell_queue — 내신 입력표와 같은 장치). 쓰던 글은 shared/ui/drafts.ts 가 지킨다.
 import { nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
-import { cellQueue, type Held } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { checkScore } from "../../shared/core/mock_calc";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
@@ -133,7 +133,7 @@ async function sendQ(q: Q): Promise<void> {
   try {
     const r = await RQ.send(q);
     if (r === "ok") { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false; }
-    if (r === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); RQ.arm(() => { status(); app.redraw(); }); }
+    if (r === "offline") { sayHeld(); RQ.arm(() => { status(); app.redraw(); }); }
   } finally { UI.pend--; SAVING.delete(key); touch(aid); status(); app.redraw(); }
 }
 

@@ -7,7 +7,7 @@ import { api, ApiError, token } from "../../shared/core/api";
 import { FIELD_LABEL, type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route";
-import { cellQueue, type Held, syncGuard } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, sayHeld, syncGuard } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, errMsg, every, loopAlive, openChoice, toast } from "../../shared/ui/ui";
@@ -258,7 +258,7 @@ export async function saveQCell(app: App, qid: number, f: QField, raw: string, b
   try {
     const s = await PQ.send(q);
     if (s === "ok") { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; void loadList(app, true, false); }
-    if (s === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); PQ.arm(() => { syncStatus(); app.redraw(); }); }
+    if (s === "offline") { sayHeld(); PQ.arm(() => { syncStatus(); app.redraw(); }); }
   } finally { E.pend--; syncStatus(); app.redraw(); }
 }
 
@@ -278,7 +278,7 @@ export async function savePaperField(app: App, f: PaperField, raw: string): Prom
     sent = true;
     const s = await PQ.send(q);
     if (s === "ok") { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; void loadMarks(app, true); void loadList(app, true, false); }
-    if (s === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); PQ.arm(() => { syncStatus(); app.redraw(); }); }
+    if (s === "offline") { sayHeld(); PQ.arm(() => { syncStatus(); app.redraw(); }); }
   } catch (e) {
     if (!sent) { unsent.set(k, { f, key: E.key }); toast(`${fieldLabel(f)} 칸을 저장하지 못했습니다(${errMsg(e)}). 쓴 글은 칸에 남겨 두었습니다. 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요.`, "bad"); }
     else toast(errMsg(e), "bad");

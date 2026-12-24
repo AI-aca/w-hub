@@ -19,6 +19,7 @@
 .daily-msg{padding:var(--sp-3) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-m)}
 .daily-lock{margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-m)}
 .daily-lock.bad{background:var(--bad-soft);color:var(--bad)}
+.daily-lock.held{position:sticky;top:0;z-index:var(--z-sticky)} /* 못 보낸 줄 안내: 알림을 따로 띄우지 않으므로 표를 아래로 굴려도 보이게 */
 .daily-undo{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--info-soft);color:var(--info);font-size:var(--fs-m)}
 .daily-why{margin:0 0 var(--sp-2);color:var(--warn)}
 .daily-past{margin-left:var(--sp-2);color:var(--warn);font-weight:600;white-space:nowrap}
