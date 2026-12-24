@@ -28,7 +28,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
   /** 고치는 중인 휴회(줄 번호 → 칸) */
   let ed: { id: number; start: string; end: string; note: string } | null = null;
   let redrawRef = () => {};
-  const cname = (id: number | null) => (id == null ? "반 없음" : L?.classes.find((c) => c.id === id)?.name ?? "(지운 반)");
+  const cname = (id: number | null) => (id == null ? "반 없음" : L?.classes.find((c) => c.id === id)?.name ?? "(삭제한 반)");
   const load = async () => {
     try { L = await api<List>("classHistory", { course_id: o.course_id, student_id: o.student_id }); err = ""; } catch (e) { err = errMsg(e); }
     redrawRef();
@@ -39,7 +39,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     busy = true; redrawRef();
     try {
       const r = await api<T>(action, { course_id: o.course_id, student_id: o.student_id, from_ver: L.ver, ...body });
-      if (r.conflict) { toast("그사이 다른 분이 이 학생의 반 · 휴회를 바꿨습니다. 새로 불러왔으니 확인한 뒤 다시 하세요.", "bad"); await load(); return false; }
+      if (r.conflict) { toast("그사이 다른 분이 이 학생의 반 · 휴회를 바꿨습니다. 다시 불러왔으니 확인한 뒤 다시 하세요.", "bad"); await load(); return false; }
       toast(okMsg, "ok"); o.onDone(); await load(); return true;
     } catch (e) { toast(errMsg(e), "bad"); return false; } finally { busy = false; redrawRef(); }
   };
@@ -54,7 +54,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     const gone = new Set(l.fixes.flat());
     return l.moves.length ? html`<ol class="note" data-testid="move-history" style="margin:6px 0 0;padding-left:18px">${l.moves.map((m) => html`<li style=${gone.has(m.id) ? "text-decoration:line-through" : ""}>
       ${m.on_date} ${PAUSE.has(m.kind) ? m.kind : m.kind === "입반" ? `${cname(m.to_class)} 입반` : `${cname(m.from_class)} → ${cname(m.to_class)} ${m.kind}`}${m.note ? ` (${m.note})` : ""}${m.by ? ` · ${m.by}` : ""}</li>`)}</ol>`
-      : html`<p class="note" style="margin:6px 0 0">반 이력이 아직 없습니다.</p>`;
+      : html`<p class="note" style="margin:6px 0 0">반 이동 기록이 아직 없습니다.</p>`;
   };
   /** 바로 앞 반 이동을 바로잡을 수 있는가(서버 classMove 바로잡음과 같은 조건) */
   const fixable = (l: List): Move | null => {
@@ -78,7 +78,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     </div>
     ${fx ? html`<p class="note" style="margin:10px 0 0">바로 앞 반 이동(${fx.on_date} ${cname(fx.from_class)} → ${cname(fx.to_class)})이 잘못이었으면
       <button class="lnk" ?disabled=${busy} @click=${async () => {
-        if (await ask("반 이동 바로잡기", `${fx.on_date} ${cname(fx.from_class)} → ${cname(fx.to_class)} 이동을 없던 것으로 하고 ${cname(fx.from_class)}(으)로 되돌릴까요? 두 줄 모두 셈에서 빠지고 이력에는 남습니다.`, "바로잡기")) {
+        if (await ask("반 이동 바로잡기", `${fx.on_date} ${cname(fx.from_class)} → ${cname(fx.to_class)} 이동을 없던 것으로 하고 ${cname(fx.from_class)}(으)로 되돌릴까요? 두 줄 모두 셈에서 빠지고 기록에는 남습니다.`, "바로잡기")) {
           await send("classMove", { kind: "바로잡음", on_date: today() }, "바로잡았습니다.");
         }
       }}>바로잡기</button></p>` : nothing}`;
@@ -141,7 +141,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     return html`<div class="db" data-testid="move-dlg"><p style="margin:0 0 8px"><b>${o.name}</b></p>${card(l)}
       <div class="seg" role="tablist" aria-label="반 · 휴회" style="margin-bottom:10px;max-width:320px">${t("move", "반 옮기기")}${t("pause", "휴회 · 복귀")}</div>
       ${tab === "move" ? (left ? html`<p class="note">그만둔 학생입니다. 반편성 표에서 다시 수강으로 바꾼 뒤 옮기세요.</p>` : moveTab(l)) : pauseTab(l)}
-      <details style="margin-top:12px"><summary>반 이력 ${l.moves.length}줄</summary>${history(l)}</details></div>
+      <details style="margin-top:12px"><summary>반 이동 기록 ${l.moves.length}줄</summary>${history(l)}</details></div>
       <div class="df"><div class="sp"></div><button class="btn" @click=${close}>닫기</button>
         ${left ? nothing : tab === "move" ? html`<button class="btn pri" ?disabled=${busy} @click=${() => doMove(close)}>${busy ? "저장 중…" : "옮기기"}</button>`
           : open ? nothing : html`<button class="btn pri" ?disabled=${busy} @click=${doPause}>${busy ? "넣는 중…" : "휴회 넣기"}</button>`}</div>`;

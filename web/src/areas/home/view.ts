@@ -186,7 +186,7 @@ function todosPart(app: App, todos: Todo[]): TemplateResult {
   return html`<div class="ht-head"><h3>지금 바로 할 일</h3>${doing.length ? html`<span class="ht-sum">${doing.length}묶음 · ${n.toLocaleString()}건</span>` : nothing}</div>
   <div class="home-todo">
     ${doing.length ? grid(doing, "지금 바로 할 일") : html`<div class="cb home-none">지금 할 일이 없습니다.</div>`}
-    ${seeing.length ? html`<div class="ch ht-view"><h3>현황(보기만)</h3><span class="note">보기 권한 — 눌러서 봅니다</span></div>
+    ${seeing.length ? html`<div class="ch ht-view"><h3>현황(보기만)</h3><span class="note">열람 권한 — 눌러서 봅니다</span></div>
       ${grid(seeing, "현황(보기만)")}` : nothing}
   </div>`;
 }

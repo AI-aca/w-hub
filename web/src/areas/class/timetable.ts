@@ -1,4 +1,4 @@
-// 수업: 시간표 요약(요일 틀) · 시간표 상세(날짜별 회차·휴강) · 주차 일괄 생성
+// 수업: 시간표 요약(요일 틀) · 시간표 상세(날짜별 회차·휴강) · 주차 한꺼번에 만들기
 // 반 칸 하나(과목·강사·메모·비우기)는 칸 저장(slotCellSave·sessionCellSave + from): 바뀜 칸만 보내고, 학기 전체를 다시 받지 않고 그 줄의 ver·칸만 고친다.
 // 줄(날짜·시간·주차 이름·평가 회차·휴강)은 지금처럼 줄 저장(slotSave·sessionSave) — 서버가 칸 저장으로 줄 ver 를 올리므로 화면도 새 ver 를 들고 있다.
 //   단 칸 저장의 답 ver 는 하나만 올랐을 때만 받는다: 그보다 크면 그사이 다른 분이 그 줄(시간·다른 반 칸)을 바꾼 것인데 화면은 내 칸만 고쳤으므로,
@@ -110,7 +110,7 @@ function editSlot(app: App, s: Slot | null): void {
 /** 새 시간대·새 회차의 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 눌러도 같은 내용이면 서버가 또 만들지 않는다 */
 const KEYS = sendKeys();
 
-/** 주차 일괄 생성 알림 — 사실대로. 같은 날·같은 시각 회차가 이미 있으면 서버는 새로 만들지 않고 빠진 반 칸만 채운다(다시 눌러도 두 벌이 되지 않게, 항목 128) */
+/** 주차 한꺼번에 만들기 알림 — 사실대로. 같은 날·같은 시각 회차가 이미 있으면 서버는 새로 만들지 않고 빠진 반 칸만 채운다(다시 눌러도 두 벌이 되지 않게, 항목 128) */
 const weekMsg = (label: string, made: number, existed: number, filled: number): string =>
   !existed ? `${label} 회차를 만들었습니다.`
     : `${label}: 새로 만든 회차 ${made}개 · 이미 있던 회차 ${existed}개 · 이미 있던 회차에 채운 반 칸 ${filled}개`;
@@ -121,7 +121,7 @@ function batchCreate(app: App): void {
   const labels = S.term!.sessions.map((s) => Number(s.week_label.replace(/\D/g, ""))).filter((n) => n > 0);
   const f = { week_label: `${(labels.length ? Math.max(...labels) : 0) + 1}주차`, dates: {} as Record<string, string> };
   const sv = busyFlag();
-  openDialog("주차 일괄 생성", (close, redraw) => html`<div class="db">
+  openDialog("주차 한꺼번에 만들기", (close, redraw) => html`<div class="db">
     <p class="note" style="margin-top:0">시간표 › 요일 틀을 고른 날짜에 그대로 복사해 날짜별 회차에 회차를 만듭니다. 같은 이름의 주차가 진도에 없으면 같이 만듭니다(주간 기록에 바로 나옴).</p>
     <div class="form"><label class="fld full"><span>주차 이름</span><input .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; }}></label>
     ${days.map((d) => html`<label class="fld"><span>${WD[d]}요일 날짜</span><input type="date" @input=${(e: Event) => { f.dates[String(d)] = (e.target as HTMLInputElement).value; }}></label>`)}
@@ -129,21 +129,21 @@ function batchCreate(app: App): void {
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       if (days.some((d) => !f.dates[String(d)])) { toast("모든 요일의 날짜를 고르세요.", "bad"); return; }
       if (await sv.run(redraw, (sent) => call(app, "sessionsFromSlots", f, (r) => weekMsg(f.week_label, Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0)), sent))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
-    }}>복사 생성하기</button></div>`, { leave: savingLeave(() => sv.busy) });
+    }}>복사해 만들기</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
 /** 반 · 과목이 없으면 시간대 · 회차를 넣어도 칸(반 × 과목)이 없다 — [+ 시간대 추가] · [+ 회차 추가]를 흐리게 하고 본문은 설정으로 가는 길(총괄 12-23) */
 const noBase = (): boolean => !classes().length || !subjects().some((x) => x.active);
 const BASE_WHY = "반 · 과목을 먼저 넣으세요";
-/** [주차 일괄 생성] — 요일 틀이 비어 있으면 누르면 늘 실패하므로 잠근다. 까닭과 갈 곳은 batchWhy(본문 맨 위) */
+/** [주차 한꺼번에 만들기] — 요일 틀이 비어 있으면 누르면 늘 실패하므로 잠근다. 까닭과 갈 곳은 batchWhy(본문 맨 위) */
 function batchBtn(app: App): TemplateResult {
-  return html`<button class="btn" ?disabled=${!S.term!.slots.length} @click=${() => batchCreate(app)}>주차 일괄 생성</button>`;
+  return html`<button class="btn" ?disabled=${!S.term!.slots.length} @click=${() => batchCreate(app)}>주차 한꺼번에 만들기</button>`;
 }
 /** 잠긴 까닭 한 줄: 머리 단추 줄(390 에서 옆으로 밀림) 밖, 본문 맨 위(빈 상자 바로 위)에 둔다 — 390 머리가 이미 200px 를 넘어(요일 틀 235 · 날짜별 회차 298) 끝까지 읽히게. 접지 않는다.
  *  요일 틀 화면에서는 머리의 [+ 시간대 추가], 날짜별 회차에서는 요일 틀 링크 */
 function batchWhy(app: App, here: "summary" | "detail"): TemplateResult | typeof nothing {
   if (S.term!.slots.length || !can(app, "class", "editor") || noBase()) return nothing; // 반 · 과목이 없으면 본문이 설정으로 가는 길을 보임
-  return html`<p class="note" data-testid="batch-why" style="margin:0 0 8px">[주차 일괄 생성]이 잠겨 있습니다: ${here === "summary" ? "요일 틀에 시간대를 먼저 넣으세요 → [+ 시간대 추가]" : html`<a href=${href(app.ws, "class", String(S.termId), "summary")}>요일 틀</a>에 시간대를 먼저 넣으세요`}</p>`;
+  return html`<p class="note" data-testid="batch-why" style="margin:0 0 8px">[주차 한꺼번에 만들기]가 잠겨 있습니다: ${here === "summary" ? "요일 틀에 시간대를 먼저 넣으세요 → [+ 시간대 추가]" : html`<a href=${href(app.ws, "class", String(S.termId), "summary")}>요일 틀</a>에 시간대를 먼저 넣으세요`}</p>`;
 }
 
 export function summaryMain(app: App): TemplateResult {
@@ -264,7 +264,7 @@ export function detailMain(app: App): TemplateResult {
         <td class="c">${kind}</td>
         ${ed ? html`<td class="act"><button class="btn sm" aria-label=${`${dlabel(s.on_date)} 회차 고치기`} @click=${() => editSession(app, s, s.kind)}>고치기</button></td>` : nothing}
       </tr>`;
-    })}</tbody></table></div>${looseLine(app, mk)}` : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : html`회차가 없습니다. ${ed ? "‘주차 일괄 생성’으로 요약 틀을 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}`}</div></div>`}
+    })}</tbody></table></div>${looseLine(app, mk)}` : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : html`회차가 없습니다. ${ed ? "‘주차 한꺼번에 만들기’으로 요약 틀을 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}`}</div></div>`}
     ${ed ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 과목·강사를 고칩니다.</div>` : score ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 그 회차 · 그 반의 주간 기록으로 갑니다.</div>` : nothing}</div>`;
 }
 

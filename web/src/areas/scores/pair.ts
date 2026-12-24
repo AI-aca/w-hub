@@ -1,5 +1,5 @@
 // 모의고사 › 종합성적의 '시험 둘 합계' 보기(옛 11월 모의고사 1·2차 합계 — 짜임 글 Mk2Sum7Rv4Nq9Xw.md, 총괄 결정 msg_401469450000).
-//   같은 학년도 시험 둘(고른 시험 + 견줄 시험, 앞뒤는 차수 차례)을 명부 학생 번호로 이어 환산 점수만 본다: 합계 · 합계 석차 · 변화(뒤 − 앞) · 컷마다 '두 시험 평균 − 컷'(뒤 시험 컷).
+//   같은 학년도 시험 둘(고른 시험 + 견줄 시험, 앞뒤는 차수 차례)을 명부 학생 번호로 이어 환산 점수만 본다: 합계 · 합계 석차 · 변화(뒤 − 앞) · 컷마다 '두 시험 평균 − 커트라인'(뒤 시험 컷).
 //   계산은 서버와 같은 계산 파일(mock_calc pairCalc). 자료는 성적 추이와 같은 mockTrend(학년도 시험 전체)를 한 번 받아 쓴다(서버를 바꾸지 않음).
 //   석차는 두 시험을 다 본 학생 전체 기준이고, 조건 줄의 센터 · 학년 · 과거 자료 보기는 보이는 줄만 거른다(종합성적과 같음). 보존용 기록(명부 학생 아님)은 잇지 못해 뺀다.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -65,26 +65,26 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
   const rows = k.rows.filter((r) => shown(sb.takers[r.ib]));
   const tA = `${sa.exam.round}차`, tB = `${sb.exam.round}차`;
   const xls = () => {
-    const head: Cell[] = ["합계 석차", "이름", "센터", "학년", ...[tA, tB].flatMap((t) => [`${t} 수학 환산`, `${t} 과학 환산`, `${t} 환산 총점`]), `합계(만점 ${fmax(k.max)})`, "변화(뒤 − 앞)", ...k.cuts.map((c) => `${c.name} 평균 − 컷`)];
+    const head: Cell[] = ["합계 석차", "이름", "센터", "학년", ...[tA, tB].flatMap((t) => [`${t} 수학 환산`, `${t} 과학 환산`, `${t} 환산 총점`]), `합계(만점 ${fmax(k.max)})`, "변화(뒤 − 앞)", ...k.cuts.map((c) => `${c.name} 평균 − 커트라인`)];
     const n = (v: number | null) => (v == null ? "-" : numFmt(v, "0.0"));
     const body = rows.map((r) => { const t = sb.takers[r.ib]; return [r.rk, labelOf(t), t.center, t.grade || "", n(r.am), n(r.as), n(r.a), n(r.bm), n(r.bs), n(r.b), n(r.sum), n(r.diff), ...k.cuts.map((c) => n(r.avg - c.tot))] as Cell[]; });
     downloadXlsx(`${s.exam.school_year}학년도 ${tA}·${tB} 합계${M.center ? "_" + M.center : ""}.xlsx`, [{ name: "시험 둘 합계", rows: [head, ...body], head: 1 }]);
   };
   return html`<div class="content">
-    <div class="pickbar"><span class="note">${tA} · ${sa.exam.title} + ${tB} · ${sb.exam.title} — 환산 점수 기준</span><div class="sp"></div><button class="btn sm" @click=${xls}>결과 엑셀 내보내기</button></div>
+    <div class="pickbar"><span class="note">${tA} · ${sa.exam.title} + ${tB} · ${sb.exam.title} — 환산 점수 기준</span><div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 내보내기</button></div>
     <div class="kpis">${kpi("두 시험 응시", `${k.N}명`)}${kpi(`${tA} 환산 총점 평균`, f1(k.avgA))}${kpi(`${tB} 환산 총점 평균`, f1(k.avgB))}${kpi(`합계 평균(만점 ${fmax(k.max)})`, f1(k.avgSum))}${kpi("오른 학생", `${k.up}명`)}${kpi("내린 학생", `${k.down}명`)}
       ${k.cuts.map((c) => kpi(`${c.name} 이상(두 시험 평균)`, `${c.over}명`))}</div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="시험 둘 합계">
       <thead><tr><th rowspan="2" class="num">합계 석차</th><th rowspan="2">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
         <th class="grp" colspan="3">${tA} (앞)</th><th class="grp" colspan="3">${tB} (뒤)</th><th class="grp sum" colspan="2">합계</th>
-        ${k.cuts.length ? html`<th class="grp" colspan=${k.cuts.length}>두 시험 평균 − 컷</th>` : nothing}</tr>
+        ${k.cuts.length ? html`<th class="grp" colspan=${k.cuts.length}>두 시험 평균 − 커트라인</th>` : nothing}</tr>
         <tr class="r2">${[0, 1].map(() => html`<th class="num">수학 환산</th><th class="num">과학 환산</th><th class="num">환산 총점</th>`)}
-          <th class="num sum">합계 <span class="note">(만점 ${fmax(k.max)})</span></th><th class="num">변화</th>${k.cuts.map((c) => html`<th class="num">${c.name} <span class="note">(컷 ${f1(c.tot)})</span></th>`)}</tr></thead>
+          <th class="num sum">합계 <span class="note">(만점 ${fmax(k.max)})</span></th><th class="num">변화</th>${k.cuts.map((c) => html`<th class="num">${c.name} <span class="note">(커트라인 ${f1(c.tot)})</span></th>`)}</tr></thead>
       <tbody>${rows.length ? rows.map((r) => { const t = sb.takers[r.ib]; return html`<tr class=${isPast(t) ? "past" : ""}>
         <td class="num"><b>${r.rk}</b></td><td class="nw">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.grade || "-"}</td>
         <td class="num">${f1(r.am)}</td><td class="num">${f1(r.as)}</td><td class="num">${f1(r.a)}</td><td class="num">${f1(r.bm)}</td><td class="num">${f1(r.bs)}</td><td class="num">${f1(r.b)}</td>
         <td class="num sum"><b>${f1(r.sum)}</b></td><td class="num">${signed(r.diff)}</td>${k.cuts.map((c) => html`<td class="num">${signed(r.avg - c.tot)}</td>`)}</tr>`; })
         : html`<tr><td colspan=${12 + k.cuts.length} class="empty">${k.N ? "고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요." : "두 시험을 모두 본 학생이 없습니다."}</td></tr>`}</tbody></table></div>
     <p class="note" style="margin:var(--sp-2) 0 0">합계 석차는 두 시험을 모두 본 학생 전체(전 센터) 기준입니다.${k.onlyA + k.onlyB ? ` 한 시험만 본 학생 ${k.onlyA + k.onlyB}명(${tA}만 ${k.onlyA}명 · ${tB}만 ${k.onlyB}명)은 합계에서 빠집니다.` : ""}
-      컷은 ${tB} 커트라인입니다.${k.dropped.length ? ` ${tA}에만 있는 컷(${k.dropped.join(", ")})은 뺐습니다.` : ""}</p></div>`;
+      커트라인은 ${tB} 것입니다.${k.dropped.length ? ` ${tA}에만 있는 커트라인(${k.dropped.join(", ")})은 뺐습니다.` : ""}</p></div>`;
 }

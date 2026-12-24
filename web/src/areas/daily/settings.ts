@@ -57,7 +57,7 @@ function baseRow(app: App, b: Base, i: number): TemplateResult {
       .value=${val(k("memo"), b.memo)} @input=${keep(k("memo"))}
       @change=${(e: Event) => void editBase(app, b, { memo: (e.target as HTMLInputElement).value }, [k("memo")])}></td>
     <td>${nw(b.updated_by_name || "-")}</td>
-    <td class="act">${b.first ? html`<span class="note" title="시작 기준값은 지울 수 없습니다(날짜·숫자는 고칠 수 있음)">-</span>`
+    <td class="act">${b.first ? html`<span class="note" title="시작 기준값은 삭제할 수 없습니다(날짜·숫자는 고칠 수 있음)">-</span>`
       : html`<button class="btn sm bad" aria-label=${`${ymd(b.day)} 학생수 보정 삭제`} ?disabled=${!!lock} title=${lock} @click=${() => void deleteBase(app, b)}>삭제</button>`}</td>
   </tr>`;
 }
@@ -69,11 +69,11 @@ function baseCard(app: App, s: SetupResp): TemplateResult {
   const whys = [...new Set(locked.map((b) => closedWhy(b.day, cm)))];
   return html`<div class="card" data-testid="daily-base"><div class="ch"><h3>학생수 기준값</h3>
       <span class="note">그 날 마감 뒤 인원 · 맨 위가 시작 기준값, 그 아래는 학생수 보정(그 날부터 새 기준)</span></div>
-    <div class="cb">${locked.length ? html`<div class="daily-lock" role="note" data-testid="daily-base-locked">${locked.map((b) => ymd(b.day)).join(" · ")} 기준값은 지금 날짜·숫자를 고치거나 지울 수 없습니다${locked.some((b) => !monthWhy(b.day, cm)) ? "(뒤에 마감한 달만 있는 줄은 까닭 칸을 고칠 수 있음)" : ""}. ${whys.join(" ")}</div>` : nothing}
+    <div class="cb">${locked.length ? html`<div class="daily-lock" role="note" data-testid="daily-base-locked">${locked.map((b) => ymd(b.day)).join(" · ")} 기준값은 지금 날짜·숫자를 고치거나 삭제할 수 없습니다${locked.some((b) => !monthWhy(b.day, cm)) ? "(뒤에 마감한 달만 있는 줄은 까닭 칸을 고칠 수 있음)" : ""}. ${whys.join(" ")}</div>` : nothing}
       ${bs.length ? html`${inputGrid({
       label: "학생수 기준값", cls: "daily-g daily-base",
       cols: html`<colgroup><col style="width:96px"><col style="width:132px"><col style="width:64px"><col style="width:64px"><col style="width:64px"><col style="width:70px"><col style="min-width:200px"><col style="width:110px"><col style="width:84px"></colgroup>`,
-      head: html`<tr><th>구분</th><th>날짜</th><th>정규</th><th>특강</th><th>별도</th><th>계</th><th>까닭</th><th>고친 분</th><th>삭제</th></tr>`,
+      head: html`<tr><th>구분</th><th>날짜</th><th>정규</th><th>특강</th><th>별도</th><th>계</th><th>까닭</th><th>고친 사람</th><th>삭제</th></tr>`,
       body: html`${bs.map((b, i) => baseRow(app, b, i))}`,
     })}<div class="daily-tip">${qtip("고치면 바뀌는 기간을 먼저 보여 묻습니다(자세히는 위 띠 ‘사용 안내’).")}</div>`
       : html`<div class="daily-msg" role="note" data-testid="daily-base-none">시작 기준값이 아직 없습니다. 위의 <b>시작 기준값 넣기</b>를 누르고, 시작하는 날 마감 뒤의 정규·특강·별도 인원을 넣으세요.
@@ -161,7 +161,7 @@ function methodsBox(app: App, ms: string[]): TemplateResult {
           saveList((cur) => (cur.includes(t) ? cur : [...cur, t]), "m:new");
         }}></td><td class="act">-</td><td class="act">-</td><td class="act"><button class="btn sm bad" @click=${() => { NEWM.splice(NEWM.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`)}`,
   })}</div>
-    <button class="btn sm daily-addm" ?disabled=${ms.length + NEWM.length >= 20} @click=${() => { NEWM.push({ k: ++nk }); app.redraw(); }}>+ 구분 더하기</button>`;
+    <button class="btn sm daily-addm" ?disabled=${ms.length + NEWM.length >= 20} @click=${() => { NEWM.push({ k: ++nk }); app.redraw(); }}>+ 구분 추가</button>`;
 }
 
 function helpCard(app: App, s: SetupResp): TemplateResult {

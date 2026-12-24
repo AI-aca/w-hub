@@ -115,10 +115,10 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await expect(page.getByLabel("내신 관문")).toHaveCount(0);
   await expect(page.getByRole("tablist", { name: "학교 구분" }), "영재학교·과학고 구분 없음").toHaveCount(0);
   await expect(page.locator(".top .mgrp").getByRole("link")).toHaveText(["생기부", "자소서", "면접", "지원·합격"]);
-  await expect(page.getByLabel("반별 인원")).toContainText("A반 1명");
-  await expect(page.getByLabel("반별 인원")).toContainText("B반 1명");
+  await expect(page.getByLabel("학급별 인원")).toContainText("A반 1명");
+  await expect(page.getByLabel("학급별 인원")).toContainText("B반 1명");
   // 무엇을 센 수인지 앞에 이름(칩 '전체'와 다름 — 학년도 전체, 총괄 결정)
-  await expect(page.getByLabel("반별 인원")).toHaveText(/^(\d{4}학년도 전체|모든 학년도) · 반별: 전체 \d+명, /);
+  await expect(page.getByLabel("학급별 인원")).toHaveText(/^(\d{4}학년도 전체|모든 학년도) · 학급별: 전체 \d+명, /);
   for (const v of ["생기부", "합격·링크", "자소서", "면접"]) {
     await view(page, v);
     await expect(rows(page)).toHaveCount(3);
@@ -139,7 +139,7 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await chips.getByRole("button", { name: /^서류 전형 합격/ }).click();
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText("가상외가");
-  await expect(page.getByLabel("반별 인원"), "칩으로 좁혀도 반별 인원 줄은 학년도 전체").toContainText("전체 3명");
+  await expect(page.getByLabel("학급별 인원"), "칩으로 좁혀도 학급별 인원 줄은 학년도 전체").toContainText("전체 3명");
   await page.setViewportSize({ width: 1707, height: 960 });
   await page.addStyleTag({ content: ".top .ws-switch [role=tab],.chip.wsname{font-size:0}.top .ws-switch [role=tab]::after,.chip.wsname::after{font-size:12px;content:'작업공간 B'}" }); // 사진에 작업공간 이름을 남기지 않음
   await shot(page, "03b_반별인원_이름_칩과_다른_수", false);
@@ -273,7 +273,7 @@ test("지원학교 미정 4가지 막음: 자소서 AI 도움받기·체크리�
   await p2.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await expect(p2.getByText("최종 제출")).toBeVisible();
   await expect(p2.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" })).toHaveCount(0);
-  await expect(p2.getByRole("button", { name: "저장하기" })).toBeVisible();
+  await expect(p2.getByRole("button", { name: "저장", exact: true })).toBeVisible();
   await widths(p2, "학생 자소서(미정)", "08_학생_자소서_미정");
   await p2.close();
 });
@@ -385,7 +385,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
     await expect(p2.getByLabel("작업 진행")).toContainText("AI 자동 채점을 마쳤습니다", { timeout: 15_000 });
     expect(started).toEqual([`${f.id} true`]);
     await expect(p2.getByLabel("지금 점수")).toContainText("156 점", { timeout: 10_000 });
-    await expect(p2.getByLabel("점수 이력")).toContainText("AI 진단");
+    await expect(p2.getByLabel("점수 기록")).toContainText("AI 진단");
     await expect(p2.getByLabel("점수 넣기").getByLabel("영어 2학년 2학기"), "점수 넣기 칸도 새 진단 값").toHaveValue("B");
     await expect(p2.getByRole("textbox", { name: "종합 총평", exact: true })).toHaveValue("가상 사정관 총평");
     await expect(p2.locator(".btn.pri")).toHaveText(["점수 저장"]);
@@ -473,7 +473,7 @@ test("설정(관리): 생기부 설정에 400점 구간 없음 · 면접 설정�
   // #163 검수: 작업공간 B 의 자소서 설정(학교별 문항·글자수)·지원·합격 설정(입시 전체 백업·문자 추가 안내)도 열린다(예전에는 B 기본 탭이 같이 보였음)
   await page.goto(`/#/${WS}/essay/settings`);
   await expect(page.getByRole("heading", { name: "자소서 설정" })).toBeVisible();
-  await expect(page.locator('.card[aria-label$="별 자소서 문항 및 글자수"]')).toBeVisible();
+  await expect(page.locator('.card[aria-label$="별 자소서 문항 및 글자 수"]')).toBeVisible();
   await expect(page.locator(".phold"), "조언 자리 표시 안내는 생기부 설정에만").toHaveCount(0);
   await widths(page, "자소서 설정", "11b_설정_자소서");
   await page.goto(`/#/${WS}/apply/settings`);
@@ -792,7 +792,7 @@ test("입학요강(입력): 기출 탭 없음 · 제목 '입학요강' · 사용
   await expect(page.locator(".content")).toContainText("서류 전형");
   await expect(page.locator(".content")).not.toContainText("400점");
   // 자소서 안내(기능 지도 739) · 관리 안내는 관리만(470)
-  await expect(page.locator(".content")).toContainText("자소서 편집·첨삭·선생님 잠금·최종 제출 반려는 영재학교·과학고와 같습니다. 외고·국제고 학교 문항은 띄어쓰기를 빼고 셉니다");
+  await expect(page.locator(".content")).toContainText("자소서 고치기·첨삭·선생님 잠금·최종 제출 반려는 영재학교·과학고와 같습니다. 외고·국제고 학교 문항은 띄어쓰기를 빼고 셉니다");
   await expect(page.locator(".content")).not.toContainText("5. 설정(관리");
   await widths(page, "사용안내", "18_사용안내");
   const ap = await browser.newPage(); // 관리 계정은 새 창에서(같은 창은 이미 로그인됨)
@@ -806,7 +806,7 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await openStu(page, S.LF1);
   await expect(page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button")).toHaveText(["자기소개서", "과제 및 예상질문 연습", "입학요강", "사용안내"]);
   // 작업공간 B 는 센터 1곳뿐이라 센터명 줄 없음(원장님 확정 E-8 ①)
-  await expect(page.getByLabel("내 자기소개서").locator("dt")).toHaveText(["현재 학교", "지원학교", "최종여부", "글자수 현황", "자소서 보기", "쓰기"]);
+  await expect(page.getByLabel("내 자기소개서").locator("dt")).toHaveText(["현재 학교", "지원학교", "최종여부", "글자 수 현황", "자소서 보기", "쓰기"]);
   await widths(page, "학생 첫 화면", "19_학생_첫화면");
   await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "과제 및 예상질문 연습" }).click();
   await expect(page.getByRole("heading", { name: "과제 및 예상질문 연습" })).toBeVisible();
@@ -816,7 +816,7 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await card.getByRole("button", { name: "연습하기" }).first().click();
   await expect(page.getByRole("heading", { name: /공통과제 연습/ })).toBeVisible();
   await page.getByLabel("공통과제 1 내 답").fill("가상 학생 공통과제 답");
-  await page.getByRole("button", { name: "답 저장하기" }).click();
+  await page.getByRole("button", { name: "답 저장" }).click();
   await expect.poll(async () => (await db`select answer from admission.assignment_answers where track_id = ${S.tF1}`).map((r) => r.answer)).toContain("가상 학생 공통과제 답");
   await widths(page, "학생 공통과제", "21_학생_공통과제");
   // [인쇄·PDF] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 과제 | 내 답 · 누구 것 · 만든 날 · 로고 없음
@@ -871,7 +871,7 @@ test("학생 공통과제 답 저장 중 서버 오류(500)·연결 끊김: 쓰�
   const retry = page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" });
   // ① 서버 오류(500, 본문 없음)
   await page.route(isApi, (r) => r.fulfill({ status: 500, contentType: "text/plain", body: "" }));
-  await page.getByRole("button", { name: "답 저장하기" }).click();
+  await page.getByRole("button", { name: "답 저장" }).click();
   await expect(page.locator("#toasts"), "오류 안내").toContainText("요청에 실패했습니다 (500)");
   await expect(retry, "공용 저장 표시: 저장 안 됨(다시 시도 단추)").toBeVisible();
   await expect(box, "쓰던 답은 칸에 그대로").toHaveValue(TXT);

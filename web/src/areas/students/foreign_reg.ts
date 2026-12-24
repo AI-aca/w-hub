@@ -55,7 +55,7 @@ export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { bu
           <b>입시 ${g.school_year}학년도</b><span class=${g.status === "active" ? "chip info" : "chip"}>${g.status === "active" ? "관리 중" : "끝냄"}</span>
           <span class="note">${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, app.me.user)}</span>
           ${admin && !(archived && g.status !== "active") ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => void flip(g)}>${g.status === "active" ? "끝냄" : "다시 관리"}</button>
-            ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
+            ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봅니다(삭제하지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
         : html`<span class="note">${KO}에 등록되지 않았습니다.</span>`}
       ${admin && archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>`
         : admin

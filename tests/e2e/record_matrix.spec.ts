@@ -34,10 +34,10 @@ const KIDS: { k: string; name: string; sci: boolean; gifted: boolean; late?: boo
 ];
 const S: J = { tk: {}, sid: {}, tid: {}, did: {} };
 const call = (rq: APIRequestContext, action: string, body: J = {}, who = OW) => apiCall(rq, action, body, S.tk[who], "weiz");
-const hist = (page: Page) => page.getByLabel("진단 이력").locator("tbody tr:not(:has(td.empty))");
+const hist = (page: Page) => page.getByLabel("진단 기록").locator("tbody tr:not(:has(td.empty))");
 /** 지금 진단 이력 줄 수('이력이 없습니다' 줄은 세지 않음) */
 const histN = async (page: Page) => {
-  await expect(page.getByLabel("진단 이력")).toBeVisible({ timeout: SLOW });
+  await expect(page.getByLabel("진단 기록")).toBeVisible({ timeout: SLOW });
   return await hist(page).count();
 };
 const rec = (sid: string) => `/#/weiz/record/${sid}`;
@@ -67,7 +67,7 @@ test("준비: 권한 셋(관리 · 편집 · 보기) · 학생 다섯 종류 —
   await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await reg.getByRole("tab", { name: "이미 있는 학생" }).click();
-  await reg.getByLabel("학생 찾기").fill(late.name);
+  await reg.getByLabel("학생 검색").fill(late.name);
   await reg.getByRole("radio", { name: new RegExp(late.name) }).check();
   await reg.locator("[data-act=reg-pick-save]").click();
   await expect(reg).toHaveCount(0, { timeout: SLOW });

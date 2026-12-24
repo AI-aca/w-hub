@@ -170,7 +170,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   // 6-A: 주 단추는 화면에 하나 — 파일을 고르기 전에는 ② 진단, 파일을 골라 업로드 준비가 되면 ① 업로드 시작
   const pri = page.locator(".main .btn.pri");
   await expect(pri).toHaveCount(1);
-  await expect(pri).toHaveText("선택한 0명 진단");
+  await expect(pri).toHaveText("고른 0명 진단");
   const up = page.getByLabel("생기부 일괄 올리기", { exact: true });
   await up.getByLabel("반영 학기").selectOption("B");
   await up.getByLabel("생기부 PDF 여러 개").setInputFiles([{ name: "[생기부] 가상가 가상중.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") }]);
@@ -183,7 +183,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   await expect(card.locator("tbody tr")).toHaveCount(2);
   // 위 1. 올리기 카드는 학생 목록(admList)을 받기 전까지 '불러오는 중…' 한 줄이라, 늦게 받으면 커지며 아래 2. 진단 카드를 밀어 내림 — 그 사이 누르면 빗나가므로 다 그려지기를 기다린다
   await expect(up.getByLabel("반영 학기")).toBeVisible();
-  await expect(pri).toHaveText("선택한 0명 진단");
+  await expect(pri).toHaveText("고른 0명 진단");
   await page.route(API, async (r: Route) => {
     const b = r.request().postDataJSON() as J;
     if (b.action === "admDiagStart") { started.push(b.record_file_id); return r.fulfill({ json: { ok: true, job_id: `00000000-0000-4000-8000-${String(b.record_file_id).padStart(12, "0")}` } }); }
@@ -197,20 +197,20 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
     }
     return r.continue();
   });
-  await expect(card.getByRole("button", { name: "선택한 0명 진단" })).toBeDisabled();
+  await expect(card.getByRole("button", { name: "고른 0명 진단" })).toBeDisabled();
   await card.getByRole("checkbox", { name: "모두 고르기" }).check();
   // 모두 고르기를 다시 누르면 모두 풂(원본 [전체 해제] — 기능 지도 272): 0명 · 진단 단추 꺼짐
-  await expect(card.getByRole("button", { name: "선택한 2명 진단" })).toBeEnabled();
+  await expect(card.getByRole("button", { name: "고른 2명 진단" })).toBeEnabled();
   // 누른 뒤 화면이 다시 그려지는 사이 체크 상태를 바로 읽지 않고(uncheck() 는 그 사이에 '바뀌지 않음'으로 실패할 수 있음) 단추 · 칸이 바뀌기를 기다린다
   await card.getByRole("checkbox", { name: "모두 고르기" }).click();
-  await expect(card.getByRole("button", { name: "선택한 0명 진단" })).toBeDisabled();
+  await expect(card.getByRole("button", { name: "고른 0명 진단" })).toBeDisabled();
   await expect(card.locator("tbody input[type=checkbox]:checked")).toHaveCount(0);
   await expect(card.getByRole("checkbox", { name: "모두 고르기" })).not.toBeChecked();
   await card.getByRole("checkbox", { name: "모두 고르기" }).click();
-  await expect(card.getByRole("button", { name: "선택한 2명 진단" })).toBeEnabled();
+  await expect(card.getByRole("button", { name: "고른 2명 진단" })).toBeEnabled();
   await clean(page, "일괄 진단 준비");
   await shot(page, "03_일괄진단_준비", true);
-  await card.getByRole("button", { name: "선택한 2명 진단" }).click();
+  await card.getByRole("button", { name: "고른 2명 진단" }).click();
   await dlg(page, "일괄 진단").getByRole("button", { name: "확인" }).click();
   await expect(card.locator("tbody tr").nth(0)).toContainText("진행 중");
   const end = dlg(page, "진단 끝");
@@ -364,12 +364,12 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   await clean(page, "설정");
   await shot(page, "05_설정_구간", true);
   // AI 지시문: 공통 지침 v1 → 고쳐 저장(v2) → 되돌리기(v3 = v1 글)
-  // 표(지시문 · 지금 버전 · 고친 날 · 고친 분 · 고치기) + [고치기]로 여는 창(내신 설정과 같은 꼴, 총괄 msg_a4987f725cdb)
+  // 표(지시문 · 지금 버전 · 고친 날 · 고친 사람 · 고치기) + [고치기]로 여는 창(내신 설정과 같은 꼴, 총괄 msg_a4987f725cdb)
   const card = page.getByLabel("AI 지시문", { exact: true });
-  await expect(card.getByRole("table", { name: "AI 지시문 목록" }).locator("thead th")).toHaveText(["지시문", "지금 버전", "고친 날", "고친 분", "고치기"]);
+  await expect(card.getByRole("table", { name: "AI 지시문 목록" }).locator("thead th")).toHaveText(["지시문", "지금 버전", "고친 날", "고친 사람", "고치기"]);
   await expect(card.getByRole("row").filter({ hasText: "공통 지침" })).toContainText("1번째");
   await card.getByRole("button", { name: "공통 지침 고치기" }).click();
-  const pc = dlg(page, "AI 지시문 · 공통 지침").getByLabel("AI 지시문 편집");
+  const pc = dlg(page, "AI 지시문 · 공통 지침").getByLabel("AI 지시문 고치기");
   const ta = pc.getByLabel("지시문 내용");
   await expect(ta).toHaveValue("가상 공통 지시");
   await expect(pc.getByRole("button", { name: "이전 버전으로 되돌리기" })).toBeDisabled();
@@ -380,8 +380,8 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   await expect(pc.getByRole("status")).toHaveText("저장했습니다(2번째 버전).");
   await expect(card.getByRole("row").filter({ hasText: "공통 지침" })).toContainText("2번째");
   await expect(card.getByRole("row").filter({ hasText: "공통 지침" })).toContainText("일괄관리");
-  await expect(pc.getByLabel("지시문 버전 이력").locator("tbody tr")).toHaveCount(2);
-  await expect(pc.getByLabel("지시문 버전 이력").locator("tbody tr").nth(0)).toContainText("일괄관리");
+  await expect(pc.getByLabel("지시문 이전 버전").locator("tbody tr")).toHaveCount(2);
+  await expect(pc.getByLabel("지시문 이전 버전").locator("tbody tr").nth(0)).toContainText("일괄관리");
   await pc.getByRole("button", { name: "이전 버전으로 되돌리기" }).click();
   await expect(dlg(page, "지시문 되돌리기")).toContainText("1번째 버전의 글로 되돌립니다(새 3번째 버전으로 저장되고, 지금 글은 이력에 남습니다).");
   await dlg(page, "지시문 되돌리기").getByRole("button", { name: "되돌리기" }).click();
@@ -389,7 +389,7 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   await expect(ta).toHaveValue("가상 공통 지시");
   await shot(page, "06_설정_지시문_되돌리기", true);
   // 옛 버전 보기: 읽기만, [이 버전으로 되돌리기]
-  await pc.getByLabel("지시문 버전 이력").locator("tbody tr").nth(1).getByRole("button", { name: "보기" }).click();
+  await pc.getByLabel("지시문 이전 버전").locator("tbody tr").nth(1).getByRole("button", { name: "보기" }).click();
   await expect(ta).toHaveValue("가상 공통 지시 둘째");
   await expect(ta).toHaveAttribute("readonly", "");
   await expect(pc.getByRole("status")).toContainText("2번째 버전(이전 버전)을 보고 있습니다. 지금 쓰는 것은 3번째 버전입니다.");
@@ -401,7 +401,7 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   await dlg(page, "AI 지시문 · 공통 지침").getByRole("button", { name: "닫기" }).first().click();
   await expect(card.getByRole("row").filter({ hasText: "내신 관문 추출" })).toContainText("없음");
   await card.getByRole("button", { name: "내신 관문 추출 고치기" }).click();
-  await expect(dlg(page, "AI 지시문 · 내신 관문 추출").getByLabel("AI 지시문 편집").getByRole("status")).toContainText("아직 이 지시문이 없습니다. 없으면 생기부 올리기·진단을 시작할 수 없습니다.");
+  await expect(dlg(page, "AI 지시문 · 내신 관문 추출").getByLabel("AI 지시문 고치기").getByRole("status")).toContainText("아직 이 지시문이 없습니다. 없으면 생기부 올리기·진단을 시작할 수 없습니다.");
 });
 
 test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", async ({ page }) => {
@@ -438,9 +438,9 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
 
 test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연락처 빼고·기록 남김) → .xlsx 시트 10개", async ({ page }) => {
   await open(page, "bk-ad@test.kr", "/#/weiz/apply/settings"); // 입시 전체 백업은 지원·합격 설정(항목 117)
-  const btn = page.getByRole("button", { name: "엑셀로 내려받기" });
+  const btn = page.getByRole("button", { name: "엑셀로 내보내기" });
   await btn.click();
-  const d = dlg(page, "엑셀로 내려받기");
+  const d = dlg(page, "엑셀로 내보내기");
   await expect(d).toContainText("연락처는 넣지 않음");
   await expect(d).toContainText("기록");
   await clean(page, "백업 확인 창");
@@ -485,8 +485,8 @@ test("엑셀 백업 크기 한도(품질 2차): 크면 '학년도를 골라 나�
     }
     return r.continue();
   });
-  await page.getByRole("button", { name: "엑셀로 내려받기" }).click();
-  const d = dlg(page, "엑셀로 내려받기");
+  await page.getByRole("button", { name: "엑셀로 내보내기" }).click();
+  const d = dlg(page, "엑셀로 내보내기");
   await expect(d).toContainText("숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다");
   await d.getByRole("button", { name: "내려받기" }).click();
   const card = page.getByLabel("나눠 내려받기");
@@ -516,7 +516,7 @@ test("엑셀 백업 크기 한도(품질 2차): 크면 '학년도를 골라 나�
 test("엑셀 백업: 입력에게는 설정 탭도 단추도 없음", async ({ page }) => {
   await open(page, "bk-ed@test.kr", "/#/weiz/record");
   await expect(tabs(page)).not.toContainText(["생기부 설정"]);
-  await expect(page.getByRole("button", { name: "엑셀로 내려받기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "엑셀로 내보내기" })).toHaveCount(0);
 });
 
 test("끝: 시험 DB 입시 영역 다시 끄기", () => {

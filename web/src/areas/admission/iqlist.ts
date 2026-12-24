@@ -88,7 +88,7 @@ async function redo(app: App, r: Row): Promise<void> {
   const k = SL.iq, { key, b } = sliceKey(r), set = of(r)?.sets?.[key];
   if (!k || !set || redoing) return;
   const ko = b === null ? IQ_KO[k] : `${IQ_KO[k]}(${BASIS_KO[b]})`, n = of(r)?.answered?.[key] ?? 0;
-  if (!(await ask(`${ko} 예상질문 다시 만들기`, `${n ? `학생 답변 ${n}개가 있습니다. ` : ""}${label(r)} 학생은 이미 ${ko} 예상질문이 ${set.count}개 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다. AI 요금도 한 번 더 듭니다. 학생이 쓴 답은 지우지 않지만, 질문 제목이 바뀌면 새 질문 옆에는 나오지 않습니다. 그래도 다시 만드시겠습니까?`, "다시 만들기"))) return;
+  if (!(await ask(`${ko} 예상질문 다시 만들기`, `${n ? `학생 답변 ${n}개가 있습니다. ` : ""}${label(r)} 학생은 이미 ${ko} 예상질문이 ${set.count}개 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다. AI 요금도 한 번 더 듭니다. 학생이 쓴 답은 삭제하지 않지만, 질문 제목이 바뀌면 새 질문 옆에는 나오지 않습니다. 그래도 다시 만드시겠습니까?`, "다시 만들기"))) return;
   redoing = r.track_id; app.redraw();
   try {
     await api("admIqAi", { track_id: r.track_id, kind: k, ...(b === null ? {} : { basis: b }), req: crypto.randomUUID(), redo: true });
@@ -141,13 +141,13 @@ export function iqCols(app: App): Col<Row>[] {
  *  답 확인 대기 = 서버 admIqList 의 review_wait(답 있음 + 마지막 답 뒤 선생님 첨삭 없음) — 홈 할 일 '면접 · 답 확인 대기'와 같은 판정(주소 f=rw) */
 export const iqChips = (): QChip<Row>[] => (SL.iq ? [
   // 작업공간 A(항목 170): 지금 칸(종류·학교)의 묶음 하나로 센다. 답 확인 대기는 서버가 학생 단위로만 알려 줌(그 학생의 어느 묶음이든)
-  { key: "none", label: "미생성", test: (r) => !sliceSet(r) },
-  { key: "made", label: "생성됨", test: (r) => !!sliceSet(r) },
+  { key: "none", label: "아직 없음", test: (r) => !sliceSet(r) },
+  { key: "made", label: "만듦", test: (r) => !!sliceSet(r) },
   { key: "ans", label: "답변 있음", test: (r) => (of(r)?.answered?.[sliceKey(r).key] ?? 0) > 0 },
   { key: "rw", label: "답 확인 대기", test: (r) => !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(이 학교·종류만이 아니라 그 학생의 모든 답 기준)" },
 ] : [
-  { key: "none", label: "미생성", test: (r) => !has(r, "record") && !has(r, "ps") },
-  { key: "made", label: "생성됨", test: (r) => has(r, "record") || has(r, "ps") },
+  { key: "none", label: "아직 없음", test: (r) => !has(r, "record") && !has(r, "ps") },
+  { key: "made", label: "만듦", test: (r) => has(r, "record") || has(r, "ps") },
   { key: "ans", label: "답변 있음", test: (r) => Object.values(of(r)?.answered ?? {}).some((n) => (n ?? 0) > 0) },
   { key: "rw", label: "답 확인 대기", test: (r) => !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생" },
 ]);

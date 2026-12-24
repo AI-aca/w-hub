@@ -213,9 +213,9 @@ test("올리기·진단 기록(입력): 올린 생기부 줄 · 학생 이름 �
   await expect(page).toHaveURL(new RegExp(`#/weiz/record/${S.A}(\\?.*)?$`));
   await page.goBack();
   await expect(t.getByRole("row", { name: /가상합격가/ }).first()).toBeVisible();
-  await page.getByLabel("학생 이름 찾기").fill("가상합격다");
+  await page.getByLabel("학생 이름 검색").fill("가상합격다");
   await expect(t.locator("tbody tr")).toHaveCount(1);
-  await page.getByLabel("학생 이름 찾기").fill("");
+  await page.getByLabel("학생 이름 검색").fill("");
   await widths(page, "올리기·진단 기록", "03_올리기진단기록");
   await page.getByLabel("실패만").check();
   await expect(t).toContainText("이 기간에 실패한 기록이 없습니다.");

@@ -102,9 +102,9 @@ test("관리(원장)는 전부 고치고 [삭제]도 그대로", async ({ page }
   await shot(page, 2, "모의고사_관리");
 });
 
-test("진도(학급별 보기): 남의 과목 칸은 처음부터 잠기고 머리에 담당 선생님", async ({ page }) => {
+test("진도(반별 보기): 남의 과목 칸은 처음부터 잠기고 머리에 담당 선생님", async ({ page }) => {
   await enter(page, "mo1@test.kr", "가상물리샘", `class/${S.term}/science`);
-  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "학급별 보기" });
+  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "반별 보기" });
   const grid = page.getByRole("table", { name: "과학 진도 표" });
   await expect(grid.locator("thead")).toContainText("담당 가상대수샘", LOAD);
   await expect(grid.locator("thead")).toContainText("담당 가상물리샘");
@@ -114,7 +114,7 @@ test("진도(학급별 보기): 남의 과목 칸은 처음부터 잠기고 머�
   await mine.blur();
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await page.reload();
-  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "학급별 보기" });
+  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "반별 보기" });
   await expect(mine).toHaveValue("가상 1단원 힘", LOAD);
   await shot(page, 3, "진도_물리선생님");
 });

@@ -41,7 +41,7 @@ test("학생 리포트 보기 창: [인쇄] → 인쇄 창 닫힘 → 바로 [�
     await page.evaluate(() => dispatchEvent(new Event("afterprint"))); // 인쇄 창 닫힘
     await expect(page.locator("#paper-print")).toHaveCount(0);
     const d = at === 3 ? -1 : at === 1 ? 1 : n % 2 ? 1 : -1;
-    await v.getByRole("button", { name: d > 0 ? /뒤 학생/ : /앞 학생/ }).click();
+    await v.getByRole("button", { name: d > 0 ? /다음 학생/ : /앞 학생/ }).click();
     at += d;
     await expect(pos, `${n}번째 인쇄 뒤 ${d > 0 ? "뒤" : "앞"} 학생`).toHaveText(`${at}번째 / 모두 3명`, { timeout: 3_000 });
   }

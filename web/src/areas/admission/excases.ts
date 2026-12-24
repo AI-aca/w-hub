@@ -114,7 +114,7 @@ async function fill(app: App): Promise<void> {
 }
 
 export function exCasesMain(app: App): TemplateResult {
-  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
+  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청하세요.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", loading: false, src: "", chip: "", q: "" }); C.seq++; }
   if ((!C.data || away) && !C.err && !C.loading) void load(app);
   const d = C.data;

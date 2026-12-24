@@ -20,8 +20,8 @@ test.afterAll(() => db.end());
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const CLASH_SC = "다른 선생님이 목표 점수·구간 기준을 먼저 고쳤습니다. 덮어쓰지 않고 최신 기준을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요.";
-const CLASH_SMS = "다른 선생님이 문자 추가 안내를 먼저 고쳤습니다. 덮어쓰지 않고 최신 글을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요.";
+const CLASH_SC = "다른 분이 목표 점수·구간 기준을 먼저 고쳤습니다. 덮어쓰지 않고 최신 기준을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요.";
+const CLASH_SMS = "다른 분이 문자 추가 안내를 먼저 고쳤습니다. 덮어쓰지 않고 최신 글을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요.";
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -74,7 +74,7 @@ test("권한: 입력 계정은 설정 주소로 와도 공용 권한 안내(학�
   await expect(d).toHaveAttribute("data-kind", "perm");
   await expect(d).toContainText("‘생기부 설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
   await expect(d.getByRole("link", { name: "학생 목록으로 가기" })).toHaveAttribute("href", "#/weiz/record");
-  await expect(page.getByRole("button", { name: "엑셀로 내려받기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "엑셀로 내보내기" })).toHaveCount(0);
   await clean(page, "설정 권한 안내", true);
   await page.goto("/#/weiz/record/exemplars");
   await expect(page.getByTestId("denied")).toContainText("‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
@@ -283,7 +283,7 @@ test("바꿔 적은 기록 칸을 건너 두 칸 뒤로 가도 물음 · 머무�
 
 test("넓은(1440px)·좁은(390px) 화면: 설정 넷(생기부·자소서·면접·지원·합격)이 기준 위반 0건 · 가로로 넘치지 않음", async ({ page }) => {
   await open(page, "st-ad@test.kr");
-  for (const [menu, title, ready] of [["record", "생기부 설정", "목표 점수와 구간 기준"], ["essay", "자소서 설정", "과학고별 자소서 문항 및 글자수"], ["interview", "면접 설정", "AI 지시문"], ["apply", "지원·합격 설정", "엑셀 백업"]] as const) {
+  for (const [menu, title, ready] of [["record", "생기부 설정", "목표 점수와 구간 기준"], ["essay", "자소서 설정", "과학고별 자소서 문항 및 글자 수"], ["interview", "면접 설정", "AI 지시문"], ["apply", "지원·합격 설정", "엑셀 백업"]] as const) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/#/weiz/${menu}/settings`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();

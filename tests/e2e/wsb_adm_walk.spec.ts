@@ -203,7 +203,7 @@ test("작업공간 B 입시: 학생 넣기 → 생기부·진단 → 손 채점 
   await shot(sp, "학생링크_첫화면");
   await sp.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await sp.getByLabel("자소서 글").fill(TXT);
-  await sp.getByRole("button", { name: "저장하기" }).click();
+  await sp.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(sp, "자소서 저장").getByRole("button", { name: "저장" }).click();
   await expect(sp.locator(".ps-top .savest")).toHaveText("저장됨");
   await sp.reload();
@@ -310,7 +310,7 @@ test("학생 화면 탭 날짜는 한국 날짜: 한국 아침 8시 30분(UTC �
   await page.goto(`/#/${WS}/record/${S.sid}`);
   await idle(page);
   await expect(page.getByText("진단 12.22", { exact: true }), "생기부 탭 = 한국 날짜").toBeVisible();
-  await expect(page.getByLabel("점수 이력"), "점수 이력도 같은 날").toContainText("2026-12-22 (화)");
+  await expect(page.getByLabel("점수 기록"), "점수 기록도 같은 날").toContainText("2026-12-22 (화)");
   await shot(page, "탭날짜_한국날짜");
   await c.close();
 });
