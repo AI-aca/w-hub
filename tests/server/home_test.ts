@@ -739,7 +739,7 @@ Deno.test({ name: "홈 SV5: 학생 카드 = 학생 목록 인원 · 연도 계�
 }});
 
 // ---- 항목 117 뼈대 5: 홈 입시 할 일 세 묶음(자소서 · 첨삭 대기 / 면접 · 답 확인 대기 / 지원·합격 · 합불 미입력) ----
-// 화면 규칙(web admission/view.ts base: 생기부 분석만 빼고 → 학생마다 앞 줄 한 줄 → 칩 조건)을 목록 동작(admList·admEssayList·admIqList) 결과로 시험 안에서 다시 센다.
+// 화면 규칙(web admission/view.ts base: 생기부 진단만 빼고 → 학생마다 앞 줄 한 줄 → 칩 조건)을 목록 동작(admList·admEssayList·admIqList) 결과로 시험 안에서 다시 센다.
 // 합불 미입력은 lib 함수를 쓰지 않고 뜻(총괄 보고서 표)대로 여기서 따로 적는다.
 async function screenAdmTodo(u: string, ws = "weiz") {
   const fo = ws === "yonsei";
@@ -784,7 +784,7 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   await sql`insert into admission.targets (track_id, school_name) values (${await tr(sd[1001].id)}, '가상과고')`;
   await prof(sd[1001].id, { essay_status: "최종제출", gifted_school: "가상영재", gifted_essay_status: "작성중" }); // 두 학교 중 하나만 최종 → 작성중
   await prof(sd[1002].id, { gifted_school: "가상영재", gifted_essay_status: "최종제출" });                        // 영재학교만 최종제출(과학고 지원학교 없음)
-  await prof(sd[1003].id, { essay_status: "최종제출", work_manage: false });                                 // 생기부 분석만 → 세 묶음 모두 빠짐
+  await prof(sd[1003].id, { essay_status: "최종제출", work_manage: false });                                 // 생기부 진단만 → 세 묶음 모두 빠짐
   await prof(cn[200].id, { essay_status: "최종제출" });                                                       // 다래 → 소라 관리자는 못 봄
   // 대기 = 글마다 학생 저장 뒤 선생님 손 없음(#179 검수 중간 1) — 학생 글이 있어야 대기. sd[1000] 은 글 없이 두었다가 아래 시각 시험에서 넣는다
   for (const [sid, sch] of [[sd[1002].id, "가상영재"], [cn[200].id, ""]] as [string, string][]) await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_at) values (${await tr(sid)}, ${sch}, '가상 문항', '가상 학생 글', '학생', now() - interval '3 hours')`;
@@ -806,7 +806,7 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   // 1차 합을 넣으면 서버가 뒤 칸에 '대기'를 적음 — 그래도 미입력(과학고 1013 · 영재학교 1014). 영재학교 최종 합이면 과학고 '대기'는 세지 않음(1012)
   const wait = { result_1st: "합", result_2nd: "대기", result_final: "대기" };
   await tg(1013); await prof(sd[1013].id, wait); await prof(sd[1014].id, { gifted_school: "가상영재", gifted_1st: "합", gifted_2nd: "대기", gifted_final: "대기" }); await prof(sd[1012].id, wait);
-  await prof(sd[1003].id, { gifted_school: "가상영재" }); // 생기부 분석만 학생은 합불 미입력이어도 빠짐
+  await prof(sd[1003].id, { gifted_school: "가상영재" }); // 생기부 진단만 학생은 합불 미입력이어도 빠짐
 
   const A = await screenAdmTodo("owner");
   const want = { adm_essay: [1002], adm_iq: [1005], adm_pass: [1001, 1002, 1008, 1011, 1013, 1014] };

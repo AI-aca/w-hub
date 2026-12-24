@@ -370,4 +370,30 @@ Deno.test({ name: "수업: 반 이름·약어 바꾸기(감사 기록)·묶인 �
   ok(made.some((x: J) => x.cells.some((c: J) => c.class_id === ids.P)), "보이는 반 칸은 복사");
 }});
 
+Deno.test({ name: "수업: 주차 일괄 생성 여러 주(1~20) — 한 주씩 뒤로 · 휴강 날은 건너뜀 · 다시 보내도 그대로 · 몇 주를 안 보내면 예전 그대로(걷기 지적 12-25)", ...opts, fn: async () => {
+  await W(owner, "classSetup", { kind: "course", name: "여러 주 과정" });
+  const m0 = (await W(owner, "classMeta")).json, c = m0.courses.find((x: J) => x.name === "여러 주 과정").id;
+  await W(owner, "classSetup", { kind: "term", course_id: c, name: "가을", starts_on: "2027-09-01", ends_on: "2027-12-31" });
+  await W(owner, "classSetup", { kind: "subject", course_id: c, name: "대수", category: "수학" });
+  await W(owner, "classSetup", { kind: "class", course_id: c, name: "W반" });
+  const m = (await W(owner, "classMeta")).json, of = (k: string) => m[k].find((x: J) => x.course_id === c).id;
+  const T = of("terms"), cells = [{ class_id: of("classes"), subject_id: of("subjects") }];
+  for (const [weekday, start_t] of [[6, "10:00"], [0, "14:00"]]) eq((await W(ed, "slotSave", { term_id: T, weekday, start_t, end_t: "18:00", cells })).status, 200);
+  // 휴강: 9-11(토)만 · 9-18·19 토일 모두 · 10-02·03 모두(주차 이름 4주차를 적어 둔 휴강)
+  for (const [on_date, week_label] of [["2027-09-11", ""], ["2027-09-18", ""], ["2027-09-19", ""], ["2027-10-02", "4주차"], ["2027-10-03", "4주차"]]) eq((await W(ed, "sessionSave", { term_id: T, on_date, kind: "holiday", week_label, note: "휴강", cells: [] })).status, 200);
+  const dates = { 6: "2027-09-04", 0: "2027-09-05" }, go = (b: J) => W(ed, "sessionsFromSlots", { term_id: T, week_label: "1주차", dates, ...b });
+  for (const weeks of [0, 21, 1.5, "둘", -1]) eq((await go({ weeks })).json.error, "몇 주는 1~20 사이 정수로 넣어 주세요.", String(weeks));
+  eq((await go({ weeks: 2, week_label: "첫 주" })).json.error, "여러 주를 만들려면 주차 이름에 숫자를 넣어 주세요(예: 3주차).");
+  const r = (await go({ weeks: 6 })).json;
+  const made = (d: J) => (d.sessions as J[]).filter((s) => s.kind === "class").map((s) => [s.week_label, s.on_date.slice(5)]);
+  const want = [["1주차", "09-04"], ["1주차", "09-05"], ["2주차", "09-12"], ["3주차", "09-25"], ["3주차", "09-26"], ["5주차", "10-09"], ["5주차", "10-10"]];
+  eq(made(r), want, "휴강 주는 만들지 않고 이름도 안 씀, 4주차라고 적힌 휴강 주는 4 를 쓴 것으로");
+  eq([r.created, r.labels, r.skipped], [7, ["1주차", "2주차", "3주차", "5주차"], ["2027-09-11", "2027-09-18", "2027-09-19", "2027-10-02", "2027-10-03"]]);
+  const a = (await go({ weeks: 6 })).json;
+  eq([a.created, a.existed, made(a)], [0, 7, want], "다시 보내도 그대로");
+  // weeks 를 안 보내는 옛 화면: 한 주만, 휴강 날에도 예전처럼 만듦
+  const old = (await go({ week_label: "2주차", dates: { 6: "2027-09-11", 0: "2027-09-12" } })).json;
+  eq([old.created, old.existed, old.skipped], [1, 1, []]);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });

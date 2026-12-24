@@ -19,6 +19,10 @@
 .daily-msg{padding:var(--sp-3) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-m)}
 .daily-lock{margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-m)}
 .daily-lock.bad{background:var(--bad-soft);color:var(--bad)}
+/* 못 보낸 줄 안내: 조건 줄의 날짜 아래 둘째 줄 */
+.cond.has-lead>.cond-lead:has(>.daily-lock.held){flex:1 1 auto;flex-wrap:wrap}
+@media (min-width:768px){.cond.has-lead>.cond-lead:has(>.daily-lock.held){padding-right:0;border-right:0}}
+.cond.has-lead>.cond-lead>.daily-lock.held{flex:1 0 100%;margin:0}
 .daily-undo{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--info-soft);color:var(--info);font-size:var(--fs-m)}
 .daily-why{margin:0 0 var(--sp-2);color:var(--warn)}
 .daily-past{margin-left:var(--sp-2);color:var(--warn);font-weight:600;white-space:nowrap}
@@ -79,8 +83,8 @@ table.g.daily-g td.inp.num input{text-align:center}
 /* 월별 보고 '이 달 모든 줄': 짧은 칸은 한 줄, 긴 이름·학교·학급은 칸 안에서 꺾고, 남는 폭은 기록 칸이(기록이 한 낱말 폭으로 눌려 한 줄이 화면만큼 길어지고 표가 카드 밖으로 나가던 것) */
 @media (min-width:1100px){
   main .daily-rows table.t td:not([data-wrap]){white-space:nowrap}
-  main .daily-rows table.t td:is(:nth-child(4),:nth-child(5),:nth-child(7)):not([colspan]){white-space:normal;word-break:keep-all;overflow-wrap:break-word;max-width:200px}
-  main .daily-rows table.t td:nth-child(7):not([colspan]){min-width:170px}
+  main .daily-rows table.t td:is(:nth-child(4),:nth-child(5),:nth-child(7)):not([colspan]){white-space:normal;word-break:keep-all;overflow-wrap:break-word;max-width:150px}
+  main .daily-rows table.t td:nth-child(7):not([colspan]){min-width:150px}
   main .daily-rows table.t td[data-wrap]{width:40%;overflow-wrap:anywhere}
 }
 /* 종이: 결과지 공통 모양(화면_기준 4-1 '같은 구실이면 같은 모양'). 표를 담은 카드 테두리는 빼고(표 선과 겹선), 묶음 제목 = 녹색 표시, 표 머리 · 합계 줄 · 숫자 칸을 다른 결과지와 같게 */

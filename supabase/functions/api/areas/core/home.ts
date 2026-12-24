@@ -35,7 +35,7 @@ export type { Go };
 /** value null + defer = 이 카드 숫자는 따로 받는다(실전특강 세 칸 — homeWeekly). 자리·이름·단위는 그대로 */
 interface Card { key: string; label: string; value: number | null; unit: string; note: string; go: Go; defer?: "homeWeekly" }
 interface Item { text: string; sub: string; go: Go }
-interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true }
+interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true; word?: string } // word = 묶음 앞 말을 바꿀 때만(이번 주에 수업이 없으면 '밀린 입력')
 /** 진행 판(항목 117 홈 — 총괄 결정): 어떻게 되어 가는가. done/total 이 있으면 가는 진행 막대, parts 는 센터별 나눔. 할 일과 같은 수는 두지 않는다 */
 /** 진행 판 덧글의 '남은 n': 시작 전(0)이면 '아직 없음', 다 끝나면 '모두 끝' — 큰 수 '0 / n' 과 같은 수를 두 번 쓰지 않게(항목 117 B) */
 const left = (done: number, total: number, unit: string, none: string) => (total <= 0 ? "" : done <= 0 ? none : done >= total ? "모두 끝" : `남은 ${total - done}${unit}`);
@@ -154,7 +154,7 @@ function weeklyProg(W: NonNullable<WeeklyW>): Prog {
 /** 실전특강 할 일(미입력·경보·집중관리 미조치). view = 입력 권한이 없으면 보기만(homeData 의 규칙과 같음) */
 function weeklyTodos(W: WeeklyW, canEdit: boolean): Todo[] {
   const out: Todo[] = [];
-  if (W?.missing.n) out.push({ key: "weekly_missing", title: "실전특강 성적 미입력", total: W.missing.n, items: W.missing.items, more: W.go("status") });
+  if (W?.missing.n) out.push({ key: "weekly_missing", title: "실전특강 성적 미입력", total: W.missing.n, items: W.missing.items, more: W.go("status"), ...(W.week.total === 0 ? { word: "밀린 입력" } : {}) });
   if (W?.alerts.n) out.push({ key: "weekly_alerts", title: "처리할 과목 경보", total: W.alerts.n, items: W.alerts.items, more: W.go("alerts") });
   if (W?.focus.pend) out.push({ key: "weekly_focus", title: "집중관리 미조치", total: W.focus.pend, items: W.focus.items, more: W.go("focus") });
   if (!canEdit) for (const t of out) t.view = true;
@@ -240,7 +240,7 @@ const oneEach = (rs: AdmRow[]): AdmRow[] => { const seen = new Set<string>(); re
 
 /** 입시(작업공간 A 영재학교·과학고 · B 외고·국제고): 학생 목록 화면 처음(관리 중 전체, 학생마다 한 줄)의 '진단 전' 칸과 같은 조건 +
  *  할 일 세 묶음(항목 117 뼈대 5): 자소서 · 첨삭 대기 / 면접 · 답 확인 대기 / 지원·합격 · 합불 미입력.
- *  세 묶음은 그 목록(자소서·면접·지원·합격)과 같은 줄 — 입시 관리 학생만(생기부 분석만 빼고) 학생마다 가장 최근 등록 줄 한 줄(web admission/view.ts base: inWork 뒤 중복 빼기) —
+ *  세 묶음은 그 목록(자소서·면접·지원·합격)과 같은 줄 — 입시 관리 학생만(생기부 진단만 빼고) 학생마다 가장 최근 등록 줄 한 줄(web admission/view.ts base: inWork 뒤 중복 빼기) —
  *  에 그 목록 칩의 조건(자소서 '첨삭 대기' · 면접 '답 확인 대기' · 지원·합격 '합불 미입력')을 건다 — 대기 = 글(자소서)·묶음(면접)마다 학생 마지막 저장 뒤 그 글·묶음에 선생님 손이 없음(총괄 결정 1, lib essayReviewWait · admission/interview iqReviewWait). 자소서 상태·대기는 목록 동작과 같은 계산을 학생 모두 한 번에 읽는다(학생마다 묻지 않음) */
 async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const fo = isForeign(ws);

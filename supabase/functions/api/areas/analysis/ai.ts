@@ -48,12 +48,14 @@ async function paperSum(tx: Tx, ws: string, k: PaperKey) {
   const p = await paperOf(tx, ws, k);
   return p ? { id: p.id, ver: p.ver, n: (await questionsOf(tx, p.id)).length, at: p.updated_at, by: p.by_name } : null;
 }
-const dupMsg = (n: number) => `이 시험에는 이미 분석 자료가 있습니다(문항 ${n}개). 확정하면 지금 내용은 직전 저장본으로 보관됩니다. 그래도 새로 분석하려면 확인한 뒤 다시 해 주세요.`;
+/** 이미 있음 — 어느 시험인지 적는다([시험지 정보로 바꾸기] 뒤에는 화면에서 고른 시험과 다른 시험이라). 화면은 이 글과 [그래도 새로 분석]을 함께 보인다 */
+const dupMsg = (k: PaperKey, n: number) =>
+  `${k.year}학년도 ${k.school} ${k.grade}학년 ${k.semester}학기 ${k.period} ${k.subject} 시험에는 이미 분석 자료가 있습니다(문항 ${n}개). 새로 분석해 확정하면 지금 내용은 이전 버전으로 보관됩니다.`;
 async function guardKey(tx: Tx, ws: string, k: PaperKey, dupOk: boolean, except = 0) {
   await lockKey(tx, k);
   if (await openRun(tx, k, except)) fail("같은 시험을 이미 분석하고 있습니다. 그 분석을 열어 이어 가거나 취소한 뒤 다시 해 주세요.", 409, "run_open");
   const p = await paperSum(tx, ws, k);
-  if (p && p.n > 0 && !dupOk) fail(dupMsg(p.n), 409, "duplicate");
+  if (p && p.n > 0 && !dupOk) fail(dupMsg(k, p.n), 409, "duplicate");
   return p;
 }
 
@@ -317,7 +319,7 @@ export default [
           const blk = subjectBlock((await aiSubjects(tx, ws)).subjects, k.subject) ?? await examBlock(tx, ws, await layoutOf(tx, r.center_id, r.subject));
           if (blk) fail(blk.msg, 409, blk.code);
           const p = await paperSum(tx, ws, k);
-          if (p && p.n > 0 && b.dup_ok !== true) fail(dupMsg(p.n), 409, "duplicate");
+          if (p && p.n > 0 && b.dup_ok !== true) fail(dupMsg(k, p.n), 409, "duplicate");
           await tx`update exam_analysis.ai_runs set mode = 'full', base_paper_ver = ${p?.ver ?? 0}, base_paper_id = ${p?.id ?? 0} where id = ${r.id}`;
         }
         await tx`update exam_analysis.ai_runs set status = 'analyzing', updated_at = now() where id = ${r.id}`;

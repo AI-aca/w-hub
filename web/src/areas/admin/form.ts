@@ -26,8 +26,8 @@ export const showErr = (dlg: string, err: FormErr) => requestAnimationFrame(() =
   box?.scrollIntoView({ block: "nearest" });
   if (err.field) d?.querySelector<HTMLElement>(`[data-f="${err.field}"]`)?.focus();
 });
-/** 다른 창(또는 다른 분)이 먼저 바꿔 저장을 거절당했을 때 창 맨 위 안내 + [새로 불러오기](계정·명부 같은 모양) */
+/** 다른 창(또는 다른 분)이 먼저 바꿔 저장을 거절당했을 때 창 맨 위 안내 + [다시 불러오기](계정·명부 같은 모양) */
 export const changedBox = (testid: string, msg: string, reload: () => void): TemplateResult | typeof nothing => msg
   ? html`<div class="card" role="alert" data-testid=${testid} style="margin-bottom:12px;border-color:var(--bad);background:var(--bad-soft)"><div class="cb">
-      <b>${msg}</b><div style="margin-top:8px"><button class="btn pri" @click=${reload}>새로 불러오기</button></div></div></div>` : nothing;
+      <b>${msg}</b><div style="margin-top:8px"><button class="btn pri" @click=${reload}>다시 불러오기</button></div></div></div>` : nothing;
 export const showChanged = (testid: string) => requestAnimationFrame(() => document.querySelector(`[data-testid=${testid}]`)?.scrollIntoView({ block: "nearest" }));

@@ -27,6 +27,8 @@ export function donutT(p: Panel, dOrder: string[]): TemplateResult {
 const dPill = (v: string, d: string[]) => (v ? html`<span class=${`pill d${diffRank(v, d)}`}>${v}</span>` : nothing);
 const fPill = (q: Question) => (q.form ? html`<span class="pill f">${q.form}</span>` : nothing);
 const gPill = (q: Question) => (q.qtype ? html`<span class="pill g">${q.qtype}</span>` : nothing);
+/** 저장 그림·종이의 번호 칸: 숫자 번호는 원본 그대로 30px, 넉 자가 넘는 번호('서답형 1')가 있으면 한 줄에 들어갈 만큼 넓힌다(일부러 다름 — 원본은 옆 칸으로 넘침) */
+const noW = (qs: Question[]) => qs.reduce((m, q) => (q.no.length > 3 ? Math.max(m, Math.min(96, Math.ceil([...q.no].reduce((n, ch) => n + (/[가-힣]/.test(ch) ? 10 : 6.5), 14)))) : m), 30);
 const col = (w: number) => html`<col style=${`width:${w}px`}>`;
 
 /** 리포트 머리 글자(시험 이름) */
@@ -36,9 +38,9 @@ export interface PaperHead { school: string; grade: number; sem: number; period:
 export function reportExport(v: ReportView, qs: Question[], h: PaperHead): TemplateResult {
   const dk = v.dkey, d = v.dOrder, comment = h.comment.trim();
   const rows = !v.eng
-    ? html`<colgroup>${col(30)}${col(colW(qs, dk, "난이도", 9, 30, 40, 110))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "qtype", "유형", 9, 30, 44, 120))}<col>${col(150)}</colgroup>
+    ? html`<colgroup>${col(noW(qs))}${col(colW(qs, dk, "난이도", 9, 30, 40, 110))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "qtype", "유형", 9, 30, 44, 120))}<col>${col(150)}</colgroup>
       <thead><tr><th class="no">No.</th><th>난이도</th><th>형태</th><th>유형</th><th>세부 내용</th><th>단원</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td>${q.content}</td><td class="u">${q.unit}</td></tr>`)}</tbody>`
-    : html`<colgroup>${col(30)}${col(colW(qs, dk, FIELD_LABEL[dk], 9, 30, 40, 130))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "source", "출처", 9.5, 14, 36, 130))}${col(colW(qs, "qtype", "유형", 9.5, 14, 36, 140))}<col></colgroup>
+    : html`<colgroup>${col(noW(qs))}${col(colW(qs, dk, FIELD_LABEL[dk], 9, 30, 40, 130))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "source", "출처", 9.5, 14, 36, 130))}${col(colW(qs, "qtype", "유형", 9.5, 14, 36, 140))}<col></colgroup>
       <thead><tr><th class="no">No.</th><th>${FIELD_LABEL[dk]}</th><th>형태</th><th>출처</th><th>유형</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw u">${q.source}</td><td class="nw">${q.qtype}</td><td>${q.content}</td></tr>`)}</tbody>`;
   const kpis = html`<div class="rp-kpis">
     <div class="rp-kpi dark"><b>${v.n}<em>문항</em></b><span>총 문항 수</span></div>

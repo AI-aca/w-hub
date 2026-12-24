@@ -108,7 +108,7 @@ test("4 구분 카드: 관리 중이면 [다른 학년도 입시 등록] · 체�
   await open(page, `/#/${WS}/students/${I.가}`);
   const card = page.getByLabel("학생 구분");
   await expect(card.getByRole("button", { name: "다른 학년도 입시 등록", exact: true })).toBeVisible();
-  await expect(card).toContainText("끄면 생기부 분석만 하고 자소서·면접·지원·합격 목록에서 빠집니다");
+  await expect(card).toContainText("끄면 생기부 진단만 하고 자소서·면접·지원·합격 목록에서 빠집니다");
   await expect(card).toContainText("끝내면 입시 목록에서 빠집니다");
   await shot(page, "05_구분카드");
 });

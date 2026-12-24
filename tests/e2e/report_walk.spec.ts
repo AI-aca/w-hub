@@ -196,7 +196,8 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   const want = (h: (typeof H1)[string]) => h.kpi.map(([a, b]) => [f1(a), f1(b)]);
   expect(await kpis(v), "갑 1차 숫자 넷 · 반 평균").toEqual(want(H1["가상리포갑"]));
   // 반 평균 이름: 모의고사 숫자 셋 = '본 회 반 평균', 최종 = '반 평균', 아래 한 줄 풀이
-  expect((await v.locator(".rp-kpi > div > small").allInnerTexts()).map((t) => t.replace(/ [\d.-]+$/, "")), "숫자 칸 반 평균 이름").toEqual(["본 회 반 평균", "본 회 반 평균", "본 회 반 평균", "반 평균"]);
+  await expect(v.getByTestId("rp-upto"), "최종 종합 아래: 어느 날까지 셈했는지 한 줄").toHaveText(/^\d\d-\d\d 까지$/);
+  expect((await v.locator(".rp-kpi > div > small:not([data-testid])").allInnerTexts()).map((t) => t.replace(/ [\d.-]+$/, "")), "숫자 칸 반 평균 이름").toEqual(["본 회 반 평균", "본 회 반 평균", "본 회 반 평균", "반 평균"]);
   await expect(v.locator(".rp-avg")).toContainText("본 회 반 평균(위 숫자 칸) = 이번 기간에 이 학생이 본 회마다의 반 평균을 다시 평균한 값");
   const mk = await marks(v);
   for (const [m, c] of H1["가상리포갑"].me) expect(mk, `학생 ${m}회`).toContain(`가상리포갑 ${m}회차 ${f1(c)}점`);

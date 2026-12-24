@@ -2,11 +2,14 @@
 //   상자 사이 틈 · 상자 제목 여백 · 창 본문이 더 있으면 '아래에 더 있습니다' · 마우스를 올린 줄도 첫 칸 바탕 그대로. 모두 가상 자료.
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
-import { type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_seed";
+import { type J, OWNER, seedBase, seedMany, seedNormal, sql } from "./click_audit_seed";
 import { seedRecordList } from "./frame_seed";
+import { testDb } from "./test_db";
 
 let A = "", B = "";
+let term = 0, mock = 0;
 const EXAM = `c=1&y=2026&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=1&g=2&e=${encodeURIComponent("1-중간")}`; // seedNormal 이 만드는 기출 한 건
+test.describe.configure({ mode: "serial" }); // 준비에서 만든 값(A · B · 시험 번호)을 뒤 시험이 쓴다 — 하나가 실패하면 준비부터 다시
 test.use({ viewport: { width: 1707, height: 897 } });
 
 test("준비: 가상 학생 · 내신 · 생기부 기록", async ({ request }) => {
@@ -23,7 +26,17 @@ test("준비: 가상 학생 · 내신 · 생기부 기록", async ({ request }) 
   // 기출: 문항 30개, 앞부분이 같은 긴 단원 이름
   sql(`delete from exam_analysis.paper_questions where paper_id in (select id from exam_analysis.papers where workspace_id = '${A}');
     insert into exam_analysis.paper_questions (paper_id, seq, no, form, source, qtype, unit, difficulty, variant, content, note)
-      select p.id, g, g::text, '객관식', '가상 교과서', '계산', '[중2] 가상 단원 이름을 조금 길게 적은 것 ' || (g % 9), '중', '숫자 변형', '가상 문항 내용', '' from exam_analysis.papers p, generate_series(1, 30) g where p.workspace_id = '${A}'`);
+      select p.id, g, g::text, '객관식', '가상 교과서', '계산', '[중2] 가상 단원 이름을 조금 길게 적은 것 ' || (g % 9), '중', '숫자 변형', '가상 문항 내용', '' from exam_analysis.papers p, generate_series(1, 30) g where p.workspace_id = '${A}';
+    update exam_analysis.paper_questions set no = '서답형 ' || (seq - 28) where seq > 28`);
+  // 학생 500명(실전특강 · 모의고사)
+  const db = testDb();
+  try {
+    const id = async (q: string) => Number((await db.unsafe(q))[0].id);
+    term = await id("select id from class.terms order by id limit 1");
+    mock = await id("select id from assess.assessments where kind = 'mock' order by id limit 1");
+    const cA = await id(`select center_id id from people.students where workspace_id = '${A}' and center_id is not null limit 1`), cB = await id(`select center_id id from people.students where workspace_id = '${B}' and center_id is not null limit 1`);
+    seedMany({ wsA: A, wsB: B, cA, cB, term, mock });
+  } finally { await db.end(); }
 });
 
 async function open(page: Page, tail: string): Promise<void> {
@@ -31,7 +44,7 @@ async function open(page: Page, tail: string): Promise<void> {
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.name);
   await page.goto(`/#/${tail}`);
-  await expect(page.locator("main.main>.content")).toBeVisible();
+  await expect(page.locator("main.main>.content")).toBeVisible({ timeout: 15_000 }); // 다른 일꾼과 같이 도는 PC 에서 첫 응답이 5초를 넘기도 한다
   await expect(page.locator("main .loading")).toHaveCount(0, { timeout: 15_000 });
 }
 /** 본문이 화면보다 얼마나 긴지(px) */
@@ -131,4 +144,213 @@ test("계정 추가 창: 아래에 내용이 더 있으면 알리고, 끝까지 
   expect(await d.locator(".df").evaluate((e) => getComputedStyle(e, "::before").content)).toContain("아래에 더 있습니다");
   await d.locator(".db").evaluate((e) => { e.scrollTop = e.scrollHeight; });
   await expect(d).not.toHaveAttribute("data-below", "");
+});
+
+test("월별 보고: 여러 줄짜리 줄에서 조금씩 굴려도 줄이 걸치지 않고, 굴린 쪽으로 나아감", async ({ page }) => {
+  sql(`insert into daily.entries (workspace_id, day, kind, sub, course, student_name, school_name, grade, class_name, amount, memo, sort, created_by, updated_by)
+    select '${B}', (now() at time zone 'Asia/Seoul')::date, 'in', 'new', 'regular', '가상긴줄' || g, '가상중', 2, '가1반', 20000, repeat('가상 기록을 길게 적었습니다 ', 12), 100 + g, 'owner@test.kr', 'owner@test.kr' from generate_series(1, 25) g`);
+  await open(page, `${B}/daily/month`);
+  const rows = page.getByTestId("daily-month-rows").locator("tbody tr").filter({ hasText: "가상긴줄" });
+  await rows.nth(3).evaluate((e) => e.scrollIntoView());
+  const at = () => page.locator("main.main>.content").evaluate((c) => c.scrollTop);
+  // 줄 맞춤은 부드럽게 움직인다. 끝나기 1px 전에 굴리면 브라우저가 그 한 번을 먹는다(잰 것: 14번에 5번, 멈춘 뒤 굴리면 0번) — 멈춘 뒤 다음을 굴린다
+  const still = async () => { for (let last = -1, same = 0; same < 4;) { const y = await at(); same = y === last ? same + 1 : 0; last = y; await page.waitForTimeout(50); } return await at(); };
+  await page.mouse.move(1000, 600);
+  let was = await still();
+  for (let i = 0; i < 4; i++) {
+    await page.mouse.wheel(0, 60);
+    await expect.poll(at, { message: `${i + 1}번째 굴림은 아래로 나아감` }).toBeGreaterThan(was + 20);
+    // 줄 맞춤(row_stop.ts)이 다 끝난 뒤에 다음 굴림을 한다 — 맞추는 중에 굴리면 그 굴림이 맞춤에 묻힌다
+    await expect.poll(async () => { const a = await at(); await page.waitForTimeout(200); return Math.abs(await at() - a); }, { message: `${i + 1}번째 굴림이 멈춤` }).toBe(0);
+    await expect.poll(() => cutBy(page), { message: `${i + 1}번째 멈춘 자리` }).toBeLessThanOrEqual(1);
+    was = await still();
+  }
+  await roll(page, 99_999);
+  await expect.poll(() => cutBy(page), { message: "끝까지 내린 자리" }).toBeLessThanOrEqual(1);
+});
+
+test("줄이 아주 많은 표: 학생 목록 · 평가 반 명단은 내려도 표 머리가 붙어 있음", async ({ page }) => {
+  await open(page, `${A}/class/${term}/dash`);
+  for (const path of [`class/${term}/dash`, "students?y=all&k=all"]) {
+    await page.goto(`/#/${A}/${path}`);
+    await expect.poll(() => page.locator("main .content table tbody tr").count(), { message: path, timeout: 15_000 }).toBeGreaterThan(100);
+    await roll(page, 1500);
+    await expect.poll(() => page.locator("main .content table thead th").first().evaluate((th) => Math.round(th.getBoundingClientRect().top - document.querySelector("main.main>.content")!.getBoundingClientRect().top)), { message: `${path} 표 머리 위 끝` }).toBe(0);
+    await expect.poll(() => cutBy(page), { message: path }).toBeLessThanOrEqual(1);
+  }
+});
+
+test("상자 안에서 굴러가는 표: 멈춘 자리에서 줄이 걸치지 않고, 끝 학생까지 내려감 · 머리 두 줄 사이에 틈 없음", async ({ page }) => {
+  await open(page, `${A}/mock/${mock}/rank`);
+  for (const path of [`mock/${mock}/rank`, `class/${term}/roster`]) {
+    await page.goto(`/#/${A}/${path}`);
+    const g = page.locator("main .gridwrap");
+    await expect.poll(() => g.locator("tbody tr").count(), { message: path, timeout: 15_000 }).toBeGreaterThan(400);
+    const cut = () => g.evaluate((b) => { const line = Math.max(...[...b.querySelectorAll("thead th")].map((e) => e.getBoundingClientRect().bottom)); return Math.min(...[...b.querySelectorAll("tbody tr")].map((e) => Math.abs(Math.round(e.getBoundingClientRect().top - line)))); });
+    await g.evaluate((b) => { b.scrollTop = 333; });
+    await expect.poll(cut, { message: `${path} 중간` }).toBeLessThanOrEqual(1);
+    const heads = await g.evaluate((b) => { const r = [...b.querySelectorAll("thead tr")].map((t) => t.lastElementChild!.getBoundingClientRect()); return { gap: Math.round(r[1].top - r[0].bottom), end: Math.round(Math.max(...[...b.querySelectorAll("thead th")].map((e) => e.getBoundingClientRect().bottom)) - r[1].bottom) }; });
+    if (path.startsWith("mock")) expect(heads, "둘째 머리 줄이 윗줄 바로 아래, 머리 끝까지").toEqual({ gap: 0, end: 0 });
+    await g.evaluate((b) => { b.scrollTop = b.scrollHeight; });
+    await page.waitForTimeout(500); // 굴린 뒤 다시 맞추면서 당겨지지 않는지
+    expect(await g.evaluate((b) => Math.round(b.scrollHeight - b.clientHeight - b.scrollTop)), `${path} 끝에 머묾`).toBeLessThanOrEqual(1);
+  }
+});
+
+test("평가 학생 상세 옆 창: 표가 옆으로 굴러가지 않음", async ({ page }) => {
+  await open(page, `${A}/class/${term}/dash`);
+  await page.locator('main [data-act="detail"]').first().click();
+  const d = page.locator("dialog.ev-sheet");
+  await expect(d.locator("h4", { hasText: "항목별 점수" })).toBeVisible();
+  for (const w of [1707, 1440]) {
+    await page.setViewportSize({ width: w, height: 897 });
+    await expect.poll(() => d.locator(".tbox").evaluateAll((a) => a.filter((b) => b.scrollWidth > b.clientWidth + 1).length), { message: String(w) }).toBe(0);
+    expect((await d.boundingBox())!.x, `${w}: 뒤의 명단이 왼쪽 삼분의 일 넘게 보임`).toBeGreaterThan(w / 3);
+  }
+});
+
+test("기출: '서답형 1' 같은 긴 문항 번호가 입력 표와 문항 리포트 종이에서 잘리지 않음", async ({ page }) => {
+  await open(page, `${A}/naesin/qinput?${EXAM}`);
+  const no = page.locator("main td.q-no input");
+  await expect(no).toHaveCount(30);
+  expect(await no.last().inputValue()).toBe("서답형 2");
+  expect(await no.evaluateAll((a) => a.filter((e) => e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
+  await page.goto(`/#/${A}/naesin/qreport?${EXAM}`);
+  await page.getByRole("button", { name: "보기·인쇄" }).click();
+  const cells = page.locator("dialog[open] td.no");
+  await expect(cells).toHaveCount(30);
+  expect(await cells.evaluateAll((a) => a.filter((e) => e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
+});
+
+test("모의고사 종합성적: 끝까지 내려도 표 머리 세 줄이 남고 본문은 굴러가지 않음 · 구간별 환산 평균은 창으로", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await open(page, `${A}/mock/${mock}/total`);
+  const g = page.locator("main .gridwrap");
+  await expect.poll(() => g.locator("tbody tr").count(), { timeout: 15_000 }).toBeGreaterThan(400);
+  await expect.poll(() => over(page), { message: "본문 굴림 없음" }).toBeLessThanOrEqual(0);
+  await g.evaluate((b) => { b.scrollTop = b.scrollHeight; });
+  await page.waitForTimeout(500);
+  const s = await g.evaluate((b) => { const top = b.getBoundingClientRect().top; return { left: Math.round(b.scrollHeight - b.clientHeight - b.scrollTop), heads: [...b.querySelectorAll("thead tr")].map((r) => Math.round(r.lastElementChild!.getBoundingClientRect().top - top)) }; });
+  expect(s.left, "끝 학생까지").toBeLessThanOrEqual(1);
+  expect(s.heads).toHaveLength(3);
+  expect(s.heads[0]).toBeLessThanOrEqual(2);
+  expect(s.heads[2], "셋째 머리 줄까지 상자 위에 붙음").toBeLessThan(120);
+  const bar = page.locator("main .pickbar");
+  await expect(bar).toHaveCount(1);
+  expect(new Set(await bar.getByRole("button").evaluateAll((a) => a.map((b) => Math.round(b.getBoundingClientRect().top)))).size, "단추 셋이 한 줄").toBe(1);
+  await bar.getByRole("button", { name: "구간별 환산 평균" }).click();
+  const d = page.locator("dialog[open]");
+  await expect(d.getByRole("heading", { name: "백분위 구간별 환산 점수 평균" })).toBeVisible();
+  await expect(d.locator("thead th")).toHaveText(["구분", "5~10%", "10~15%", "15~20%", "20~25%", "25~30%"]);
+  await expect(d.locator("tbody tr")).toHaveCount(2);
+});
+
+test("AI 분석 검수: 방향을 못 정한 쪽이 스무 장이어도 안내는 한 줄", async ({ page }) => {
+  const Q = JSON.stringify({ questions: [{ no: "1", form: "객관식", source: "", qtype: "계산", unit: "", difficulty: "중", variant: "", content: "가상 문항", note: "" }], comment: "", author: "" });
+  sql(`with p as (select workspace_id, school_id from exam_analysis.papers where workspace_id = '${A}' order by id limit 1),
+      r as (insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, status, draft, draft_ver, created_by)
+        select workspace_id, school_id, 2026, '수학', 3, 2, '기말', jsonb_build_object('school_id', school_id, 'school_year', 2026, 'subject', '수학', 'grade', 3, 'semester', 2, 'period', '기말'), 'review', '${Q}'::jsonb, 1, 'owner@test.kr' from p returning id),
+      f as (insert into exam_analysis.ai_files (run_id, seq, kind, storage_bucket, storage_path, file_size) select id, 1, 'jpg', 'exam', 'zz/orient.jpg', 1000 from r returning id, run_id)
+    insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, width, height, status, rotate_cw, orient_note, transcript)
+      select f.run_id, f.id, g, 'f1p' || g, 'zz/t' || g, 'zz/i' || g, 1000, 1414, 'read', case when g in (3, 4) then 0 end, case when g = 7 then '글자가 옆으로 누움' else '' end, '{"kind":"문항","review":[],"shared":[],"questions":[]}'::jsonb from f, generate_series(1, 20) g`);
+  await open(page, `${A}/naesin/qinput?${EXAM.replace(/&g=\d/, "&g=3").replace(/&e=[^&]*/, `&e=${encodeURIComponent("2-기말")}`)}`);
+  const card = page.getByRole("region", { name: "AI 분석 검수" });
+  await expect(card.getByTestId("ai-orient")).toHaveText("AI 가 방향을 못 정한 쪽: 1, 2, 5~20쪽(7쪽 글자가 옆으로 누움). [쪽 그림 보기]로 확인해 주세요.");
+  await expect(card).toContainText("방향을 못 정한 쪽: 1, 2, 5~20쪽");
+});
+
+test("표 폭 맞춤은 한 번에 끝남: 움직임 줄이기를 켜도 떨리지 않고, 띄어쓰기 없는 긴 이름도 카드 안(관리 학교 표 1280 · 1707)", async ({ page }) => {
+  sql(`insert into org.schools (workspace_id, name, level, center_id) select '${A}', '가상여중', '중', min(id) from org.centers where workspace_id = '${A}'`);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, `${A}/admin/org`);
+  const box = page.locator("[data-org=school] .tbox");
+  await expect(box.locator("tbody tr")).not.toHaveCount(0);
+  /** 화면이 다시 그려진 것처럼 본문을 한 번 바꾼 뒤 40프레임 동안 표 폭 · 상자 높이가 바뀐 횟수 */
+  const watch = (name: string) => box.evaluate(async (b, nm) => {
+    const t = b.querySelector("table")!, frame = () => new Promise((r) => requestAnimationFrame(r));
+    if (nm) t.tBodies[0].rows[0].cells[0].textContent = nm;
+    b.closest(".content")!.append(document.createComment("바뀜"));
+    let last = "", flips = 0;
+    for (let i = 0; i < 40; i++) { await frame(); const k = `${t.getBoundingClientRect().width.toFixed(1)} ${b.clientHeight}`; if (i > 2 && k !== last) flips++; last = k; }
+    return { flips, out: Math.max(0, Math.round(t.getBoundingClientRect().width - b.clientWidth)) };
+  }, name);
+  for (const w of [1280, 1366, 1440, 1707]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.waitForTimeout(200);
+    expect(await watch(""), String(w)).toEqual({ flips: 0, out: 0 });
+    expect(await watch("가상으로지어낸아주긴이름의국제고등학교부설중학교"), `${w} 긴 이름`).toEqual({ flips: 0, out: 0 });
+    await page.reload();
+    await expect(box.locator("tbody tr")).not.toHaveCount(0);
+  }
+});
+
+test("주별 보고: 짧은 요약표가 끝나는 곳에서 멈춰도 표 머리만 반쯤 걸리지 않음", async ({ page }) => {
+  sql(`insert into daily.baselines (workspace_id, day, regular, special, separate, memo) select '${B}', (now() at time zone 'Asia/Seoul')::date - 30, 300, 40, 12, '가상 시작 기준값' on conflict do nothing`);
+  await page.setViewportSize({ width: 1707, height: 620 });
+  await open(page, `${B}/daily/week`);
+  const c = page.locator("main.main>.content"), first = page.getByTestId("daily-rep").locator("table").first();
+  const top = await first.evaluate((t) => { const b = document.querySelector("main.main>.content")!; return t.getBoundingClientRect().bottom - b.getBoundingClientRect().top + b.scrollTop; });
+  await expect.poll(() => over(page), { message: "요약표를 지날 만큼 본문이 길어야 하는 시험" }).toBeGreaterThan(top + 10);
+  for (const back of [20, 60]) { // 요약표 아래 끝에서 20 · 60px 못 미친 자리 — 붙은 머리가 표와 같이 밀려 올라가는 중
+    await roll(page, top - back);
+    await expect.poll(() => page.evaluate(() => {
+      const y = document.querySelector("main.main>.content")!.getBoundingClientRect().top;
+      return [...document.querySelectorAll("main .content thead th")].filter((e) => { const b = e.getBoundingClientRect(); return b.top < y - 1.5 && b.bottom > y + 1.5; }).length;
+    }), { message: `${back}px 못 미친 자리` }).toBe(0);
+  }
+});
+
+test("줄 맞춤이 옮겨 가는 사이에 또 굴려도 떠난 줄로 되돌아가지 않음", async ({ page }) => {
+  test.setTimeout(90_000);
+  sql(`insert into daily.entries (workspace_id, day, kind, sub, course, student_name, school_name, grade, class_name, amount, memo, sort, created_by, updated_by)
+    select '${B}', (now() at time zone 'Asia/Seoul')::date, 'in', 'new', 'regular', '가상넘김' || g, '가상중', 2, '가1반', 20000, repeat('가상 기록을 길게 적었습니다 ', 12), 200 + g, 'owner@test.kr', 'owner@test.kr' from generate_series(1, 25) g`);
+  await open(page, `${B}/daily/month`);
+  const rows = page.getByTestId("daily-month-rows").locator("tbody tr").filter({ hasText: "가상넘김" });
+  await expect(rows.nth(8)).toBeVisible();
+  const got = await rows.nth(3).evaluate(async (row, how) => {
+    const c = document.querySelector<HTMLElement>("main.main>.content")!, h = row.getBoundingClientRect().height, wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const out: Record<string, number> = { h };
+    for (const k of how) {
+      row.scrollIntoView(); await wait(900);
+      c.scrollTop += 4; await wait(900); // 줄 경계에서 멈춤
+      const was = c.scrollTop;
+      if (k === "옮기는 중") { c.scrollTop = was + 0.2 * h; for (let i = 0; i < 100 && c.scrollTop <= was + 0.2 * h + 2; i++) await wait(5); c.scrollTop = was + 0.45 * h; }
+      else { c.scrollTop = was + 0.6 * h; for (let i = 0; i < 200 && c.scrollTop < was + h - 1.6; i++) await wait(2); c.scrollTop = was + 1.4 * h; }
+      await wait(1100);
+      out[k] = Math.round((c.scrollTop - was) / h * 10) / 10;
+    }
+    return out;
+  }, ["옮기는 중", "닿기 직전"]);
+  expect(got.h, "반 줄 굴림이 한 줄 안인 큰 줄이어야 하는 시험").toBeGreaterThan(80);
+  expect(got).toMatchObject({ "옮기는 중": 1, "닿기 직전": 2 });
+
+  // 진짜 휠: 맞추는 사이 어느 때에 한 칸을 더 굴려도(위로 맞추는 중 · 아래로 맞추는 중) 그 한 칸이 사라지지 않고 다음 줄까지 나아감
+  await page.mouse.move(1000, 600);
+  for (const [part, ms] of [[0.6, 0], [0.6, 40], [0.6, 80], [0.6, 120], [1.3, 0], [1.3, 40], [1.3, 80]]) {
+    const [was, h] = await rows.nth(3).evaluate(async (row, p) => {
+      const c = document.querySelector<HTMLElement>("main.main>.content")!, wait = (t: number) => new Promise((r) => setTimeout(r, t));
+      row.scrollIntoView(); await wait(900); c.scrollTop += 4; await wait(900);
+      const at = c.scrollTop, hh = row.getBoundingClientRect().height;
+      c.scrollTop = at + p * hh;
+      return [at, hh];
+    }, part);
+    await page.waitForTimeout(ms);
+    await page.mouse.wheel(0, 60);
+    await page.waitForTimeout(1200);
+    expect(Math.round((await page.locator("main.main>.content").evaluate((c) => c.scrollTop) - was) / h * 10) / 10, `${part}줄 굴린 뒤 ${ms}ms 에 한 칸 더`).toBe(2);
+  }
+});
+
+test("폭 1280 · 움직임 줄이기: 성적 통계 · 학생별 추이 · 계정 · 합격·링크 표가 상자 안에 들어감", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, `${A}/home`);
+  for (const r of [`naesin/stats?${EXAM}`, "admin/users", "apply", `naesin/student?${EXAM}`]) {
+    await page.goto(`/#/${A}/${r}`);
+    if (r.includes("student")) { await page.getByLabel("학생", { exact: true }).selectOption({ index: 1 }); await expect(page.locator("main table.nr-tbl.many")).toBeVisible(); }
+    await expect(page.locator("main .tbox > table.t tbody tr").first()).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(400);
+    expect(await page.locator("main .tbox > table.t").evaluateAll((ts) => ts.map((t) => Math.round(t.getBoundingClientRect().right - t.parentElement!.getBoundingClientRect().right)).filter((d) => d > 1)), r).toEqual([]);
+  }
 });

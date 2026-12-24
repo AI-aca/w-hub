@@ -8,7 +8,7 @@
 //   시험지로 AI 분석(항목 150): <<EX_ORIENT>>{"f1p2":90}<<END>> → 그 쪽 돌림 · <<EX_READ>>{시험 정보}<<END>> → 첫 쪽에 그 시험 정보(detected_meta, 스캔 PDF 면 쪽 둘의 배열) ·
 //   <<EX_ANALYZE>> → 가상 문항 셋(EXAM_QS — 뒤에 {"q1":{칸:값}}<<END>> 가 있으면 그 칸을 바꿈) · <<EX_SUMMARY>> → 가상 총평(EXAM_SUMMARY). 표지 뒤 JSON 은 화면 시험이 지시문에 넣는다.
 //   쪽 차례 표지(가상 시험지 묶음 — PDF 한 개의 쪽과 같은 쪽을 그림 여러 장으로 올린 것이 같은 답을 받게): 쪽 열쇠 f<파일>p<쪽> 의 차례 #N = 파일이 1이면 쪽 번호, 아니면 파일 번호.
-//     <<EX_ORIENT>>{"#2":180}<<END>> → 그 차례 쪽 돌림 · <<EX_PAGES>>{"#1":{원문}, …}<<END>> → 그 차례 쪽의 원문(kind·questions·shared), 첫 쪽에 <<EX_READ>> 시험 정보.
+//     <<EX_ORIENT>>{"#2":180}<<END>> → 그 차례 쪽 돌림 · <<EX_PAGES>>{"#1":{원문}, …}<<END>> → 그 차례 쪽의 원문(kind·questions·shared), 첫 쪽에 <<EX_READ>> 시험 정보(쪽 원문에 detected_meta 를 적으면 그 쪽은 그것 — 쪽마다 다른 시험 정보).
 // 부른 기록은 시험 서버의 가짜 구글 포트 /ai-calls(GET 보기 · DELETE 비우기)로 본다(serve.ts).
 import { makeExtract, rng } from "../server/wadmission/gen.ts";
 
@@ -43,7 +43,8 @@ function examReply(kind: string, text: string): string {
   }
   if (kind === "READ" && text.includes("<<EX_PAGES>>")) {
     const page = text.match(/"page_id":"(f\d+p\d+)"/)?.[1] ?? "", n = idxOf(page);
-    return JSON.stringify({ page_id: page, kind: "시험문항", shared: [], review: [], ...(between(text, "<<EX_PAGES>>")[`#${n}`] ?? {}), detected_meta: n === 1 ? between(text, "<<EX_READ>>") : null });
+    const own = (between(text, "<<EX_PAGES>>")[`#${n}`] ?? {}) as J;
+    return JSON.stringify({ page_id: page, kind: "시험문항", shared: [], review: [], ...own, detected_meta: own.detected_meta ?? (n === 1 ? between(text, "<<EX_READ>>") : null) });
   }
   if (kind === "READ") {
     const page = text.match(/"page_id":"(f\d+p\d+)"/)?.[1] ?? "";

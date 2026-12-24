@@ -167,6 +167,10 @@ main.main>.content{padding-bottom:calc(var(--sp-7) + var(--toast-room,0px) + var
 .seg button{border-radius:var(--r-pill)}
 .seg button.on{color:var(--head)}
 
+/* ── 틀린 칸(값이 틀렸거나 저장하지 못해 보관 중인 칸) 한 모양: 2px 빨간 바깥선. 화면은 aria-invalid="true" 만 붙인다.
+   :not(#_) 는 칸마다 다른 옛 규칙(outline:0)보다 앞서게 하려는 것. 칸에 직접 쓴 표시(주간 입력의 막힌 칸 주황 등)는 그대로 이긴다 */
+:is(input,select,textarea)[aria-invalid=true]:not(#_){outline:2px solid var(--bad);outline-offset:-2px}
+
 /* ── 카드: 흰 면 · 가는 테두리 · 둥글기 14 · 그림자 없음. 카드 머리 = 제목(16px 굵게) + 오른쪽 덧글·단추, 아래 가는 선 */
 .card{border-radius:var(--r-l)}
 .ch{padding:var(--sp-3) var(--sp-4);min-height:52px}
@@ -197,6 +201,8 @@ main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){
 /* 넓은 표 상자(칸이 많은 표 — 총괄 msg_fb82cc9f1e7b): .tbox 에 .tbox-wide 를 붙이면 1599 아래에서 표 상자가 옆으로 밀리고, 1600 이상은 보통 상자처럼 밀지 않아 표 머리가 붙는다. 표시 없는 상자는 그대로(1099 아래만 밀림) */
 @media screen and (max-width:1599px){.tbox.tbox-wide{overflow-x:auto;max-width:100%}}
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:auto;white-space:normal;word-break:keep-all} /* 여백을 줄여도 상자보다 넓은 표만(table_fit.ts) — 낱말 단위로 줄바꿈해 카드 안에. 칸 폭은 브라우저가 글 분량대로 나눔(내용 폭 1% 로 두면 칸마다 가장 좁게 꺾이고 남는 폭이 오른쪽 빈 칸으로 감) */
+main table.t.fit-wrap.fit-tight:not(.rp-t):not(.rp-page table) :is(th,td){padding-left:var(--sp-2) !important;padding-right:var(--sp-2) !important} /* 꺾고도 넓은 표: 여백 8px(table_fit.ts 가 칸에 직접 쓴 12px 보다 앞서게) */
+main table.t.fit-wrap.fit-any:not(.rp-t):not(.rp-page table) td{overflow-wrap:anywhere} /* 띄어쓰기 없는 긴 이름 때문에 그래도 넓은 표: 본문 글을 글자 사이에서도 꺾음(table_fit.ts) */
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none}
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td).nw{white-space:nowrap} /* 꺾는 표에서도 짧은 이름 칸(센터·이름·학년)은 한 줄 — '센터 / 1'로 꺾이던 것(모의고사 종합성적 1707, 총괄 msg_2bb2779a0563 2) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{content:"";display:table-cell;border-bottom:1px solid var(--line2)}
@@ -417,9 +423,10 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
 .duo .stu-card{max-width:none} /* 학생 정보 탭 두 칸(학생 정보 | 구분) 안에서는 칸 폭대로 */
 /* 설명 풍선(shared/ui/qtip.ts): 글자 [설명] 을 누르면 바로 아래에 뜬다. 긴 안내 문장은 화면에 늘어놓지 않고 여기에 */
 .qtip{position:relative;display:inline-block;vertical-align:middle}
-.qtip>summary{list-style:none;cursor:pointer;color:var(--info);font-size:var(--fs-s);font-weight:600;line-height:1.45}
+.qtip>summary{list-style:none;cursor:pointer;width:fit-content;color:var(--info);font-size:var(--fs-s);font-weight:600;line-height:1.45}
 .qtip>summary::-webkit-details-marker{display:none}
 .qtip>summary:hover{text-decoration:underline;text-underline-offset:2px}
+.qtip>summary:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:var(--r-s)} /* 초점 테두리는 글자 폭만(칸 폭 전체를 두르면 빈 상자로 보인다) */
 .qtip-b{position:absolute;z-index:var(--z-pop);left:0;top:calc(100% + var(--sp-1));width:max-content;max-width:320px;padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);box-shadow:var(--sh-pop);color:var(--ink2);font-size:var(--fs-s);font-weight:400;line-height:1.45;white-space:normal}
 /* 학생 한 명 › 모의고사·내신 탭: 표 아래 안내 한 줄 · 빈 자리 다음 할 일 · 과목별 추이 목록(줄 간격은 틀 값 1.7) */
 .stu-tnote{margin:var(--sp-2) 0 0}

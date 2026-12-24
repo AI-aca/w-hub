@@ -1,8 +1,8 @@
-// 영재학교·과학고 입시 — 진단지 3종(학부모용·교사용·관리자용)에 보낼 값 고르기. 순수 계산(DB 없음).
+// 영재학교·과학고 입시 — 진단지 3종(학부모용·선생님용·관리자용)에 보낼 값 고르기. 순수 계산(DB 없음).
 // 원본: 생기부분석 화면(School-Record 7f88baf index.html) viewResult 1408~1531 · exList 430 · xClean 1392 · gateSum. 대조표 52번 4-2.
 // 보기 규칙은 이 파일 한 곳(52번 4-2 '보기 규칙 한눈에', 카드 P-1·D-12): 화면에서 숨기지 않고 **서버가 보기마다 필요한 값만** 보낸다.
 //   학부모용 = 30항목 쪽 없음(항목 값을 보내지 않음) · AI 문장에서 '(+N점)'과 '(연결 항목 N번)' 모양을 지움 · 할 일의 '왜' 없음
-//   교사용   = 30항목은 달성 %만(점수·배점 숫자는 보내지 않음) · AI 문장에서 '(+N점)' 모양만 지움
+//   선생님용   = 30항목은 달성 %만(점수·배점 숫자는 보내지 않음) · AI 문장에서 '(+N점)' 모양만 지움
 //   관리자용 = 모든 점수·배점·사례 부족 분류
 //   막대·점수 링의 숫자(영역 점수·남은 학기 최대 등)는 세 보기 모두 원본처럼 보인다(원본 pub 은 AI 문장에만 걸림).
 // 거르기 정규식(pub — lib/admission_pub.ts, 결과 요약과 같이 씀 · exList·xClean)은 원본 화면 코드를 글자 그대로 옮겼다(tests/server/admission_report_test.ts 가 원본 함수와 비교).
@@ -40,7 +40,7 @@ export function gateSum(belowA: unknown): string {
 /** 달성 %(원본 pc1): 소수 한 자리 글자 */
 const pc1 = (c: number, m: number) => (Math.max(0, c) / m * 100).toFixed(1) + "%";
 
-/** 30항목 칸: 관리자용 = current·max, 교사용 = pct(달성 %, 소수 한 자리. 만점이 0 인 감점형은 null → 화면 '감점 발생'/'감점 없음') */
+/** 30항목 칸: 관리자용 = current·max, 선생님용 = pct(달성 %, 소수 한 자리. 만점이 0 인 감점형은 null → 화면 '감점 발생'/'감점 없음') */
 export interface ReportItem { no: number; title: string; status: string; xp: boolean; current?: number; max?: number; pct?: number | null }
 export type Act = string | { what: string; why?: string; how: string };
 
@@ -60,7 +60,7 @@ export function reportOf(scores0: unknown, advice0: unknown, mode: Mode) {
     status: str(g0.status), message: str(g0.message), counted: num(g0.counted), belowA: arr(g0.belowA).map(str),
     remainingTerms: arr(g0.remainingTerms).map(str), sum: gateSum(g0.belowA),
   } : null;
-  // 30항목: 학부모용은 쪽이 없어 보내지 않는다. 교사용은 달성 %만(30번 감점형은 상태만), 관리자용은 점수·배점
+  // 30항목: 학부모용은 쪽이 없어 보내지 않는다. 선생님용은 달성 %만(30번 감점형은 상태만), 관리자용은 점수·배점
   const cells: ReportItem[] | null = par ? null : items.map((i) => {
     const no = num(i.no), mx = no === 30 ? 0 : num(i.max), base = { no, title: str(i.title), status: str(i.status), xp: !!ITEM_CATS[no] };
     if (adm) return { ...base, current: num(i.current), max: mx };

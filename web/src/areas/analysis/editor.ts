@@ -2,15 +2,16 @@
 //   anaSheet · anaEnsure · anaCell · anaCells · anaRowAdd · anaRowDelete · anaRowMove · anaStamp.
 //   칸 저장 약속은 성적 입력과 같다(shared/ui/cell_queue · drafts · syncGuard · saveState).
 //   빈 줄은 화면에만 두고 처음 값을 넣을 때 anaRowAdd, 칸을 비워 서버가 지우면(removed) 그 자리에 빈 줄을 남긴다.
-import { html } from "lit-html";
+import { nothing } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
 import { FIELD_LABEL, type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route";
-import { cellQueue, type Held, syncGuard } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, sayHeld, syncGuard } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, every, loopAlive, openChoice, toast } from "../../shared/ui/ui";
+import { ask, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
+import { askConflict } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { keyArgs, keyStr, loadList, loadMarks, myNextVer } from "./state";
 
@@ -40,17 +41,6 @@ export const E = {
 };
 let G = syncGuard();
 export const cKey = (qid: number | 0, f: AnyField) => `${E.paper?.id ?? 0}:${qid}:${f}`;
-
-// ---- 충돌 창(성적 입력과 같은 모양) ----
-let chain: Promise<unknown> = Promise.resolve();
-function choose(title: string, msg: string, btns: [string, string, boolean?][]): Promise<string> {
-  const p = chain.then(() => new Promise<string>((ok) => {
-    openChoice(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
-      <div class="df">${btns.map(([v, l, pri]) => html`<button class=${pri ? "btn pri" : "btn"} @click=${() => { close(); ok(v); }}>${l}</button>`)}</div>`, { leave: null });
-  }));
-  chain = p.catch(() => {});
-  return p;
-}
 
 interface CellRes { row?: SheetQ | null; paper?: PaperRow | null; ver?: number; prev_ver?: number; conflict?: boolean; deleted?: boolean; removed?: boolean }
 class Conflict extends ApiError { constructor(public res: CellRes) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
@@ -89,16 +79,17 @@ const PQ = cellQueue<Q>({
   dropped: (q) => D.drop(q.key),
   skipped: (q) => D.saved(q.key, q.raw),
   failed: async (q, e) => {
-    if (e instanceof Conflict) { if ((E.paper?.id ?? 0) === q.exam) void onConflict(q, e.res); return; }
+    if (e instanceof Conflict) { if ((E.paper?.id ?? 0) === q.exam) void onConflict(q, e.res); else toast(`${fieldLabel(q.field)}: ${e.message}`, "bad"); return; }
     if (e instanceof ApiError && (e.code === "not_found" || e.status === 404)) await openEditor(q.app, true);
   },
+  quiet: (e) => e instanceof Conflict, // 충돌 창이 알린다
   busy: () => G.inflight > 0 || E.pend > 0,
   cleared: () => { E.failed = false; E.saved = ""; },
 });
-
 token.onChange(() => { E.stop?.(); E.stop = null; });
 export const clearPaperQueue = (why: string) => { dropUnsent(why); PQ.clear(why); };
-export const paperHeld = () => PQ.size;
+/** 보관 중인 칸 수 · 그 칸인가(시험을 만들지 못해 남은 칸도 — aria-invalid, 빨간 바깥선은 frame.css '틀린 칸') */
+export const paperHeld = () => PQ.size, heldInv = (key: string) => (PQ.has(key) || unsent.has(key) ? "true" : nothing);
 
 const ROW_FIELDS = ["no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note"] as QField[];
 /** 넣는 중인 새 줄(같은 줄은 한 번에 하나만 anaRowAdd — 그사이 더 쓴 칸은 끝난 뒤 고침으로 잇는다) */
@@ -162,10 +153,8 @@ async function onConflict(q: Q, r: CellRes): Promise<void> {
   }
   q.app.redraw(); // 충돌 답의 판은 받지 않는다(내가 쓰지 않은 판 — 30초 확인이 새로 받음)
   const mine = q.raw || "빈칸";
-  const a = await choose("다른 분이 먼저 바꿨습니다",
-    `${fieldLabel(q.field)} 칸을 다른 분이 "${theirs || "빈칸"}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
-    [["mine", "내 값으로 바꾸기", true], ["theirs", "그대로 두기"]]);
-  if (a === "mine") {
+  const a = await askConflict(`${fieldLabel(q.field)} 칸을 다른 분이 "${theirs || "빈칸"}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`);
+  if (a) {
     if (q.qid) await saveQCell(q.app, q.qid, q.field as QField, q.raw);
     else await savePaperField(q.app, q.field as PaperField, q.raw);
   }
@@ -258,7 +247,7 @@ export async function saveQCell(app: App, qid: number, f: QField, raw: string, b
   try {
     const s = await PQ.send(q);
     if (s === "ok") { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; void loadList(app, true, false); }
-    if (s === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); PQ.arm(() => { syncStatus(); app.redraw(); }); }
+    if (s === "offline") { sayHeld(); PQ.arm(() => { syncStatus(); app.redraw(); }); }
   } finally { E.pend--; syncStatus(); app.redraw(); }
 }
 
@@ -278,7 +267,7 @@ export async function savePaperField(app: App, f: PaperField, raw: string): Prom
     sent = true;
     const s = await PQ.send(q);
     if (s === "ok") { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; void loadMarks(app, true); void loadList(app, true, false); }
-    if (s === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); PQ.arm(() => { syncStatus(); app.redraw(); }); }
+    if (s === "offline") { sayHeld(); PQ.arm(() => { syncStatus(); app.redraw(); }); }
   } catch (e) {
     if (!sent) { unsent.set(k, { f, key: E.key }); toast(`${fieldLabel(f)} 칸을 저장하지 못했습니다(${errMsg(e)}). 쓴 글은 칸에 남겨 두었습니다. 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요.`, "bad"); }
     else toast(errMsg(e), "bad");

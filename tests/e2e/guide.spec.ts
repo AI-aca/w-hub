@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { whubTmp } from "../../tools/tmp.mjs";
-import { CURSOR, DAY0, NS, OWNER, S, TASKS, USERS, WS, WSB, seed, setPace, skeleton, unusedUi } from "./guide_steps";
+import { CURSOR, DAY0, NS, OWNER, S, settled, TASKS, USERS, WS, WSB, seed, setPace, skeleton, unusedUi } from "./guide_steps";
 import { allClips, BY_MENU, clipTasks, GENERAL_BASE, GENERAL_BY_MENU, uiNames } from "../../web/src/shell/guide/content";
 
 test.describe.configure({ mode: "serial" });
@@ -23,6 +23,11 @@ const REC = process.env.GUIDE_CLIPS === "1";
 //   ① 단계·그림 검사와 ② 단계 끝까지 눌러 보기는 돌리지 않는다(지우지 않음). 다시 켤 조건: 맨 끝 사용 안내 단계에서 글·그림을 고치고 다시 찍을 때
 //   PAUSED 를 false 로( GUIDE_CLIPS=1 로 찍을 때는 늘 돈다). 규칙바꾼기록 28절.
 const PAUSED = !REC;
+// GUIDE_ONLY=c-dash,c-focus : 그 일(하려는 일 id)의 그림만 새로 찍는다. 앞 일이 넣은 자료를 뒤 일이 쓰므로 나머지도 눌러는 보되 찍지 않고, 그림 · 지문은 있던 것을 둔다
+const ids = (v?: string): string[] => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+const ONLY = ids(process.env.GUIDE_ONLY);
+// GUIDE_SKIP=c-pick,… : 누르지도 않고 건너뛴다(GUIDE_ONLY 와 함께, 고른 일이 그 일의 자료를 쓰지 않을 때만 — 짧게 끝내려고)
+const SKIP = ONLY.length ? ids(process.env.GUIDE_SKIP) : [];
 const PAUSE_WHY = "사용 안내 단계·그림 검사는 맨 끝 단계까지 쉼(규칙바꾼기록 28절)";
 const MAX = 300 * 1024;
 const CLIP_SIZE = { width: 720, height: 450 };
@@ -62,7 +67,7 @@ test.describe(() => {
   test.use({ viewport: { width: 1280, height: 800 } });
   test(`단계마다 실제 화면을 끝까지 눌러 봄(단추가 없어지면 실패, 화면 뼈대가 달라지면 다시 찍어야 함)${REC ? " + 영상 찍기" : ""}`, async ({ page }, info) => {
     test.skip(PAUSED, PAUSE_WHY);
-    test.setTimeout(REC ? 1_800_000 : 300_000);
+    test.setTimeout(REC ? 3_000_000 : 300_000);
     await prepare(page);
     if (REC) await page.addInitScript(CURSOR);
     // 찍을 때는 움직임 줄이기(app.css 한곳에서 시간으로 도는 움직임을 끔): 서버를 기다리는 동안 도는 저장 막대·창 열림 움직임이 그림 크기를 키워
@@ -73,27 +78,45 @@ test.describe(() => {
     const tmp = REC ? whubTmp("guide-clips") : ""; // 임시 자리 공용 규칙(tools/tmp.mjs)
     const saved = REC ? {} as Record<string, string[]> : JSON.parse(readFileSync(PRINTS, "utf8")) as Record<string, string[]>;
     const now: Record<string, string[]> = {};
-    await page.goto("/");
-    await loginAs(page, OWNER.email, OWNER.name);
-    for (const t of TASKS) {
-      await t.prep(page);
-      for (const [clip, act] of Object.entries(t.steps)) {
-        // 찍는 크기 = 사용 안내 창에 보이는 크기(가로 720 · 8:5 — guide.css .gd-clip). 더 크게 찍으면 보이는 그림은 같고 파일만 커져 찍을 때마다 300KB 한도를 넘나들었다
-        if (REC) { await page.screencast.start({ path: `${tmp}/${clip}.webm`, size: CLIP_SIZE }); await page.waitForTimeout(500); }
-        // 실패하면 그때 화면을 붙인다(어느 단계의 무엇이 없어졌는지 보이게)
-        try { await act(page); } catch (e) { const shot = info.outputPath(`실패_${clip}.png`); await page.screenshot({ path: shot }); await info.attach(`실패_${clip}`, { path: shot, contentType: "image/png" }); throw e; }
-        if (REC) { await page.waitForTimeout(500); await page.screencast.stop(); }
-        now[clip] = await skeleton(page);
-        if (!REC) expect.soft(now[clip], `${clip}: 화면 뼈대(보이는 단추·칸 이름)가 그림을 찍을 때와 다름 — 다시 찍어야 함(npm run guide:clips)`).toEqual(saved[clip]);
+    expect([...ONLY, ...SKIP].filter((x) => !TASKS.some((t) => t.id === x)), "GUIDE_ONLY · GUIDE_SKIP 에 없는 일 id").toEqual([]);
+    const shot: string[] = []; // 이번에 찍은 그림
+    const keepShots = async (): Promise<void> => {
+      await page.close(); // 영상 파일을 다 쓰고 닫게
+      for (const c of shot) copyFileSync(`${tmp}/${c}.webm`, `${CLIPS}/${c}.webm`);
+      const old = JSON.parse(readFileSync(PRINTS, "utf8")) as Record<string, string[]>;
+      writeFileSync(PRINTS, `${JSON.stringify(Object.fromEntries(allClips().map((c) => [c, shot.includes(c) ? now[c] : old[c]])), null, 1)}\n`); // 없어진 단계의 지문은 빠진다
+      rmSync(tmp, { recursive: true, force: true });
+      const left = TASKS.filter((t) => (!ONLY.length || ONLY.includes(t.id)) && !Object.keys(t.steps).every((c) => shot.includes(c)));
+      if (left.length) console.log(`아직 못 찍은 일: GUIDE_ONLY=${left.map((t) => t.id).join(",")}`);
+    };
+    try {
+      await page.goto("/");
+      await loginAs(page, OWNER.email, OWNER.name);
+      const last = ONLY.length ? Math.max(...ONLY.map((x) => TASKS.findIndex((t) => t.id === x))) : TASKS.length; // 고른 마지막 일 뒤는 누르지 않는다
+      for (const [i, t] of TASKS.entries()) {
+        if (i > last || (SKIP.includes(t.id) && !ONLY.includes(t.id))) continue;
+        const part: string[] = [];
+        const rec = REC && (!ONLY.length || ONLY.includes(t.id));
+        if (REC) setPace(rec ? 1 : 0);
+        await t.prep(page);
+        for (const [clip, act] of Object.entries(t.steps)) {
+          await t.pre?.[clip]?.(page);
+          // 찍는 크기 = 사용 안내 창에 보이는 크기(가로 720 · 8:5 — guide.css .gd-clip). 더 크게 찍으면 보이는 그림은 같고 파일만 커져 찍을 때마다 300KB 한도를 넘나들었다
+          // 자료가 다 뜬 뒤에 시작하고 끝낸다('계산 중…' · '불러오는 중…' 이 첫 장면이나 끝 장면에 남지 않게 — 창은 첫 장면을 멈춘 그림으로도 보인다). 0.4초는 표 너비 · 고른 줄 색이 자리를 잡는 시간
+          if (rec) { await settled(page); await page.waitForTimeout(400); await page.screencast.start({ path: `${tmp}/${clip}.webm`, size: CLIP_SIZE }); await page.waitForTimeout(500); }
+          // 실패하면 그때 화면을 붙인다(어느 단계의 무엇이 없어졌는지 보이게)
+          try { await act(page); } catch (e) { const fail = info.outputPath(`실패_${clip}.png`); await page.screenshot({ path: fail }); await info.attach(`실패_${clip}`, { path: fail, contentType: "image/png" }); throw e; }
+          if (rec) { await settled(page); await page.waitForTimeout(500); await page.screencast.stop(); part.push(clip); }
+          now[clip] = await skeleton(page);
+          if (!REC) expect.soft(now[clip], `${clip}: 화면 뼈대(보이는 단추·칸 이름)가 그림을 찍을 때와 다름 — 다시 찍어야 함(npm run guide:clips)`).toEqual(saved[clip]);
+        }
+        shot.push(...part); // 끝까지 찍은 일만
       }
-    }
-    expect(unusedUi(), "단계 글의 [ ] 이름 가운데 동작이 쓰지 않은 것").toEqual([]);
+    // 도중에 멈춰도 끝까지 찍은 일은 남긴다(20분 찍은 것을 버리지 않게) — 시험은 그대로 실패하고, 남은 일만 GUIDE_ONLY 로 이어 찍는다
+    } finally { if (REC) await keepShots(); }
+    if (!ONLY.length) expect(unusedUi(), "단계 글의 [ ] 이름 가운데 동작이 쓰지 않은 것").toEqual([]);
     if (!REC) return;
-    await page.close(); // 영상 파일을 다 쓰고 닫게
-    for (const c of allClips()) copyFileSync(`${tmp}/${c}.webm`, `${CLIPS}/${c}.webm`);
-    writeFileSync(PRINTS, `${JSON.stringify(now, null, 1)}\n`);
-    rmSync(tmp, { recursive: true, force: true });
-    for (const c of allClips()) expect(statSync(`${CLIPS}/${c}.webm`).size, `${c}.webm 크기(300KB 이하)`).toBeLessThanOrEqual(MAX);
+    for (const c of shot) expect.soft(statSync(`${CLIPS}/${c}.webm`).size, `${c}.webm 크기(300KB 이하)`).toBeLessThanOrEqual(MAX);
   });
 });
 

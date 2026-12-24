@@ -4,7 +4,8 @@
 // scores_naesin 영역은 운영에서 꺼져 있고(ready=false) 이 시험에서만 켠다.
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { conflictLook } from "./conflict_kit";
+import { expectBad, loginAs, prepare, resetDb } from "./fixtures";
 import { tableBoxLayer } from "./more_layer";
 import { API, SIGN, WEB } from "./urls";
 
@@ -158,6 +159,48 @@ test("다른 분 입력이 5초 안팎에 반영·함께 보는 중, 충돌 창(
   quiet = false;
 });
 
+// 단추를 누르지 않고 창을 닫으면(✕ · Esc) 답이 없는 것으로 남아, 차례를 기다리는 뒤 창이 하나도 뜨지 않았다
+test("충돌 창을 ✕ · Esc 로 닫으면 '그대로 두기'와 같고 다음 창도 뜸 · 합치기 창을 닫으면 점수를 덮지 않고 쓰던 줄이 남음", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const st = await call(request, S.owner, "studentSave", { name: "입력마", center_id: (await call(request, S.owner, "naesinExamGet", { id: S.exam })).exam.center_id, school_name: "소라중", entry_year: year - 1 });
+  await prepare(page);
+  await page.route((u) => u.href.endsWith("/api"), (route) => (isAction("naesinRev")(route.request()) ? route.abort("failed") : route.fallback())); // 화면은 옛 값을 본다
+  await open(page, "ni-ed1@test.kr", "입력선생1");
+  const box = page.getByLabel("소라중 중2 입력가 점수"), dlg = page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" });
+  await expect(box).toHaveValue(/\d/);
+  const ga = await rowOf(request, "입력가"), first = Number(ga.score);
+  let from = first;
+  for (const [how, other, mine] of [["x", 71, 61], ["esc", 72, 62], ["button", 73, 63]] as [string, number, number][]) {
+    await call(request, S.ed2, "naesinCell", { id: S.exam, attempt_id: ga.id, field: "score", value: String(other), from });
+    await box.fill(String(mine));
+    await box.blur();
+    await expect(dlg, `${how}: 창이 뜸`).toContainText(`"${other}"`);
+    await conflictLook(page, dlg);
+    if (how === "x") await dlg.getByRole("button", { name: "닫기", exact: true }).click();
+    else if (how === "esc") await page.keyboard.press("Escape");
+    else await dlg.getByRole("button", { name: `내 값(${mine})으로 바꾸기` }).click();
+    await expect(dlg).toHaveCount(0);
+    await expect(page.locator("#toasts .toast.bad:not(.out)"), "고른 뒤에도 알림이 남지 않음").toHaveCount(0);
+    from = how === "button" ? mine : other;
+    await expect(box).toHaveValue(String(from));
+    await expect.poll(() => scoreOf(request, "입력가")).toBe(from);
+  }
+  // 합치기 창: 다른 분이 먼저 넣은 학생을 새 줄로 넣다가 창을 닫음
+  const ex = (await call(request, S.ed2, "naesinRowAdd", { id: S.exam, school_id: ga.school_id, grade_at: "중2", student_id: st.id, score: "81" })).row as J;
+  await page.getByRole("button", { name: "+ 줄 추가" }).click();
+  await page.getByRole("menuitem", { name: "1줄", exact: true }).click();
+  await page.getByLabel("새 줄 학교").first().selectOption({ label: "소라중" });
+  await page.getByLabel("새 줄 점수").first().fill("70");
+  await pickName(page, page.getByLabel("새 줄 이름").first(), "입력마");
+  const merge = page.getByRole("dialog", { name: "이미 입력된 학생입니다" });
+  await merge.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(merge).toHaveCount(0);
+  await expect.poll(() => page.getByLabel("새 줄 점수").evaluateAll((es) => es.map((e) => (e as HTMLInputElement).value)), "쓰던 점수가 새 줄에 남음").toContain("70");
+  expect(await scoreOf(request, "입력마"), "합치지 않음").toBe(81);
+  await call(request, S.owner, "naesinRowDelete", { id: S.exam, attempt_id: ex.id });
+  await call(request, S.ed2, "naesinCell", { id: S.exam, attempt_id: ga.id, field: "score", value: String(first), from }); // 뒤 시험을 위해 처음 값으로
+});
+
 test("검수 D: 다른 메뉴에 갔다 돌아와도 5초 새로 받기가 다시 돎", async ({ page, request }) => {
   test.setTimeout(60_000);
   await prepare(page);
@@ -209,10 +252,11 @@ test("검수 F·확인 검수 1: 연결이 끊겨도 보관했다가 다시 보�
   down = true;
   await page.getByLabel("소라중 중2 입력가 점수").fill("71");
   await page.getByLabel("소라중 중2 입력가 점수").blur();
-  await expect(page.locator("#toasts")).toContainText("보관했다가");
+  await expect(page.locator("#toasts")).toContainText("연결되면 다시 보냅니다");
   await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /저장 실패 1칸/);
   await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /이 탭을 닫거나 새로 고치면 사라집니다/); // 보관은 메모리뿐이라 탭을 닫으면 사라짐을 알림(PR #80 고침 확인 검수 F-4)
   await expect(page.getByLabel("소라중 중2 입력가 점수")).toHaveValue("71");
+  await expectBad(page.getByLabel("소라중 중2 입력가 점수")); // 보내지 못해 보관 중인 칸
   await shot(page, "69_내신입력_연결끊김_보관");
   down = false;
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 15_000 });
@@ -310,7 +354,7 @@ test("이름 칸: 쓰고 고르지 않은 채 떠나면 글은 남고 \"목록�
   await expect(page.getByRole("listbox", { name: "명부 학생" }).getByRole("option", { name: /^입력가/ }).first()).toBeVisible();
   await page.getByLabel("새 줄 점수").first().click(); // 고르지 않고 다른 칸으로
   await expect(nm).toHaveValue("입력가");
-  await expect(nm).toHaveAttribute("aria-invalid", "true");
+  await expectBad(nm);
   const hint = page.getByRole("alert").filter({ hasText: "목록에서 골라 주세요" });
   await expect(hint).toBeVisible();
   await shot(page, "117_A06_이름칸_고르기안내");

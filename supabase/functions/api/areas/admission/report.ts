@@ -1,7 +1,7 @@
-// 입시 › 생기부 진단 — 진단지 3종(학부모용·교사용·관리자용) · 합격자 근거 창 · 조언 다시 만들기. 6-4.
+// 입시 › 생기부 진단 — 진단지 3종(학부모용·선생님용·관리자용) · 합격자 근거 창 · 조언 다시 만들기. 6-4.
 // 원본: 생기부분석(School-Record 7f88baf) viewResult·xShow + 서버 getAnalysis·listExemplars·advise. 대조표 52번 4-2·4-5.
-// 권한(52번 4-0·D-12, 카드 P-1): 학부모용·교사용 = 열람 이상, 관리자용 = 관리. 보기마다 보낼 값은 lib/admission_report.ts 한 곳에서 고른다
-//   (화면에서 숨기는 것이 아니라 서버가 그 보기에 필요한 값만 보냄 — 교사용 응답에는 30항목 점수·배점 숫자가 없다).
+// 권한(52번 4-0·D-12, 카드 P-1): 학부모용·선생님용 = 열람 이상, 관리자용 = 관리. 보기마다 보낼 값은 lib/admission_report.ts 한 곳에서 고른다
+//   (화면에서 숨기는 것이 아니라 서버가 그 보기에 필요한 값만 보냄 — 선생님용 응답에는 30항목 점수·배점 숫자가 없다).
 // 합격자 근거 창의 사례(원본 listExemplars — 강사에게도 열림) = 열람 이상. 조언 다시 만들기(원본 D) = 관리.
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -40,7 +40,7 @@ export default [
         ok: true,
         student: { id: s.id, name: s.name, name_no: s.name_no, center_id: s.center_id, center: (cn?.name as string | undefined) ?? "", school_name: s.school_name },
         diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json,
-          // 성적이 빠진 학기(만점으로 셈한 학기)는 교사용·관리자용에만 — 학부모용 응답에는 보내지 않는다(총괄 msg_6efeedaf53b6)
+          // 성적이 빠진 학기(만점으로 셈한 학기)는 선생님용·관리자용에만 — 학부모용 응답에는 보내지 않는다(총괄 msg_6efeedaf53b6)
           ...(mode === "parent" ? {} : { no_terms: missingTermsOf(d.grades, d.stage as Stage) }) },
         report: reportOf(d.scores_json, d.advice_json, mode),
       };

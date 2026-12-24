@@ -285,10 +285,21 @@ Deno.test({ name: "엑셀 백업 자료: 시트 7개, 연락처 없음, 권한(�
   const c2 = { session_id: I.sess[0].math, class_id: I.A, student_id: I["나학생"] };
   await W(tch, "recordSave", { ...c2, field: "beh", value: 1 });
   const rec3 = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "성적기록").rows;
-  eq(rec3[0], ["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "적극성"]);
+  eq(rec3[0], ["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "적극성", "발표 횟수", "위클리테스트"]);
   const rowOf = (n: string) => rec3.find((r: J) => r[0] === "1주" && r[3] === n && r[4] === "대수");
   eq(rowOf("가학생").slice(0, 9), ["1주", "2026-09-05", "A반", "가학생", "대수", "지각", "", "", ""], "0 은 빈칸(원본과 같음)");
   eq(rowOf("나학생").slice(5, 8), ["출석", "", 1], "빈 출결 = 출석, 1 이상은 숫자");
+  // 새 셈의 두 칸(발표 횟수 · 위클리테스트)만 넣은 줄도 빠지지 않는다. 테스트 0점은 0, 안 본 것은 빈칸
+  const only = async (n: string, field: string, value: number) => eq((await W(tch, "recordSave", { session_id: I.sess[1].math, class_id: I.A, student_id: I[n], field, value })).status, 200, `${n} ${field}`);
+  await only("가학생", "act", 3); await only("나학생", "test", 0); await only("다학생", "test", 87.5);
+  const rec4 = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "성적기록").rows;
+  eq(["가학생", "나학생", "다학생"].map((n) => rec4.find((r: J) => r[0] === "2주" && r[3] === n)?.slice(5)),
+    [["출석", "", "", "", "", "", 3, ""], ["출석", "", "", "", "", "", "", 0], ["출석", "", "", "", "", "", "", 87.5]], "발표만 · 테스트 0점만 · 테스트만 넣은 줄");
+  // 복습 테스트 점수는 '복습 테스트' 시트에(성적기록의 '위클리테스트' 칸과 다른 값)
+  const rev = async (n: string, no: number, v: J) => eq((await W(tch, "reviewSave", { term_id: I.term, subject_id: I.mathSub, student_id: I[n], no, ...v })).status, 200, `${n} 복습 ${no}차`);
+  await rev("가학생", 1, { score: 82.5 }); await rev("가학생", 2, { score: 91 }); await rev("나학생", 1, { state: "미응시" });
+  const revRows = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "복습 테스트").rows as unknown[][];
+  eq(revRows.slice(1).map((r) => [r[0], r[1], r[3], r[4], r[5]]), [["대수", 1, "가학생", 82.5, "응시"], ["대수", 2, "가학생", 91, "응시"], ["대수", 1, "나학생", "", "미응시"]], "복습 테스트 시트");
   eq(sh("복습 테스트")[0], ["과목", "회", "반", "학생", "점수", "응시"]);
   const ex = sh("모의고사");
   eq(ex[0].slice(0, 6), ["회차", "날짜", "반", "학생", "대수", "물리"]);

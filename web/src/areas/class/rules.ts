@@ -17,7 +17,7 @@ import { classCond } from "./cond";
 import { EV } from "../../shared/core/class_words";
 import { innerTabs } from "./inner";
 import { weeklyDirty } from "./week_state";
-import { sheetWay } from "./evaltext";
+import { actWord, sheetWay, testWord } from "./evaltext";
 import { classLogButton, clearSaveState, isCode, saveOnce, saveView } from "./log";
 
 interface Rules {
@@ -34,8 +34,8 @@ interface MockOpt { id: number; school_year: number; round: number; title: strin
 type MockData = { rounds: TermMock[]; mocks: MockOpt[]; term: number };
 // rulesErr = 읽기 실패(알림만 두면 본문이 '불러오는 중…'에 남거나 '회차가 없습니다'로 보인다 — 그 자리에 까닭 + [다시 시도], #161)
 const R = { course: 0, tmTerm: 0, rules: null as Rules | null, used: null as { terms: number; students: number } | null, form: null as Rules | null, tm: null as MockData | null, tmErr: "", rulesErr: "", saving: false,
-  /** 새로 이을 모의고사 · 날짜(모의고사에 날짜가 없을 때) · 보내는 중 */
-  pick: 0, pickDate: "", tmBusy: false };
+  /** 새로 이을 모의고사 · 보내는 중 */
+  pick: 0, tmBusy: false };
 const WL: [string, string][] = [["att", "출결"], ["book", "교재"], ["beh", "태도 점수"], ["act", "발표 점수"], ["hw", "과제"], ["test", "위클리테스트"], ["mock", EV]];
 const AL: [string, string, string][] = [["drop", `${EV} 반 평균 대비 위치 하락`, "점 이상"], ["gap", `${EV} 반 평균보다 낮음`, "점 이상"], ["rep", "연속 횟수", "회"], ["days", "대응 기한(수업일부터)", "일"]];
 // ── 리포트 기간(0044) ──────────────────────────────────────────────
@@ -96,7 +96,7 @@ async function tmDo(app: App, action: "termMockSave" | "termMockDelete", body: R
     await api(action, { term_id: term, ...body });
     weeklyDirty.n++;
     toast(done, "ok");
-    R.pick = 0; R.pickDate = "";
+    R.pick = 0;
   } catch (e) { toast(errMsg(e), "bad"); } finally { R.tmBusy = false; PR.term = 0; await loadTm(app); }
 }
 
@@ -113,6 +113,8 @@ async function loadRules(app: App): Promise<void> {
   app.redraw();
 }
 /** 기준 칸 검사(서버 rulesSave 와 같은 범위): 틀린 칸마다 [묶음 키, 칸 키, 알림 글] */
+/** 항목 가중치 칸 이름: 발표 · 테스트는 셈 방식에 따라 */
+const wlName = (f: Rules, k: string, l: string): string => k === "act" ? actWord(f) : k === "test" ? testWord(f) : l;
 const GROUPS: [keyof Rules, string, [string, string][], number][] = [
   ["weights", "항목 가중치", WL, 100], ["cat_weights", "최종 점수 비율", [["수학", "수학"], ["과학", "과학"]], 100],
   ["hw_scale", "과제 등급", [["A", "A"], ["B", "B"], ["C", "C"], ["D", "D"]], 100], ["alert", "경보 기준", AL.map(([k, l]) => [k, l]), 100]];
@@ -122,10 +124,16 @@ function badList(f: Rules): [string, string, string][] {
     const n = Number(v);
     if (!Number.isFinite(n) || n < 0 || n > max || (int && !Number.isInteger(n))) out.push([g, k, `${what} 칸은 ${int ? "" : "0~"}${max}${int ? " 까지의 정수" : " 사이 수"}로 넣어 주세요.`]);
   };
-  for (const [g, gl, keys, max] of GROUPS) for (const [k, l] of keys) chk(g, k, (f[g] as Record<string, unknown>)[k], max, `${gl} ${l}`);
+  for (const [g, gl, keys, max] of GROUPS) for (const [k, l] of keys) chk(g, k, (f[g] as Record<string, unknown>)[k], max, `${gl} ${g === "weights" ? wlName(f, k, l) : l}`);
   chk("note_penalty", "note_penalty", f.note_penalty, 20, "노트 미흡 감점 1회당");
   if (f.test_mode === "review" && (!Number.isInteger(Number(f.review_n)) || Number(f.review_n) < 1 || Number(f.review_n) > 20)) out.push(["review_n", "n", "복습 차수 칸은 1~20 사이 정수로 넣어 주세요."]);
   return out;
+}
+/** 셈 방식을 바꾸면 주간 기록에서 안 보이게 되는 칸과 대신 나오는 칸(넣은 값은 남음 — 걷기 12-25 표 7). 바뀌는 칸이 없으면 빈 글 */
+function hiddenCells(f: Rules, from: Rules): string {
+  const act = (r: Rules) => (r.act_mode === "grade" ? "수업 참여(A~C)" : "발표(횟수)"), test = (r: Rules) => (r.test_mode === "review" ? "복습 차수" : "테스트(점수)");
+  const xs = [...(act(f) !== act(from) ? [[act(from), act(f)]] : []), ...(test(f) !== test(from) ? [[test(from), test(f)]] : [])];
+  return xs.length ? ` 주간 기록에서 '${xs.map((x) => x[0]).join("' · '")}' 칸이 안 보이고 '${xs.map((x) => x[1]).join("' · '")}' 칸이 나옵니다(셈 방식을 되돌리면 전에 넣은 값이 다시 보임).` : "";
 }
 /** 바뀐 기준 묶음 이름과, 다시 계산되는 것을 알리는 확인 글(걸리는 기록이 없으면 빈 글) */
 function recalcAsk(f: Rules, from: Rules): string {
@@ -139,7 +147,7 @@ function recalcAsk(f: Rules, from: Rules): string {
   const alert = !same(f.alert, from.alert);
   if (!names.length && !alert) return "";
   const what = [names.length ? "평가 점수(과목 종합 · 수학 · 과학 · 최종)" : "", alert ? "경보(위험 학생 목록)" : ""].filter(Boolean).join("와 ");
-  return `바꾼 기준(${[...names, ...(alert ? ["경보 기준"] : [])].join(" · ")})으로 이 과정에 이미 기록이 있는 ${u.terms}개 학기 · 학생 ${u.students}명의 ${what}가 다시 계산됩니다. 지난 평가 · 리포트도 새 기준으로 보입니다. 넣은 기록은 그대로입니다. 바꿀까요?`;
+  return `바꾼 기준(${[...names, ...(alert ? ["경보 기준"] : [])].join(" · ")})으로 이 과정에 이미 기록이 있는 ${u.terms}개 학기 · 학생 ${u.students}명의 ${what}가 다시 계산됩니다. 지난 평가 · 리포트도 새 기준으로 보입니다. 넣은 기록은 그대로입니다.${hiddenCells(f, from)} 바꿀까요?`;
 }
 /** 평가·경보 기준 묶음 저장. from = 화면을 연 때의 기준. 그사이 다른 분이 바꿨으면(409 conflict) 저절로 다시 보내지 않고 묻는다:
  *  바뀐 기준 불러오기(내가 고친 값은 버림) / 취소 = 내 값 남기기(다시 [저장]을 누르면 내 값으로 바뀜) */
@@ -200,7 +208,7 @@ export function rulesMain(app: App): TemplateResult {
     actions: html`${ad ? html`<button class="btn" @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 취소</button>` : nothing}${classLogButton(app, "rules", async () => { await loadRules(app); await loadTm(app); await loadPeriods(app); })}` })}
   <div class="content"><div class="rules" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))">
     <div class="card"><div class="ch"><b>항목 가중치</b><span class=${sum === 100 ? "note" : "note bad"}>합 ${sum}${sum === 100 ? "" : " — 100 이어야 함"}</span></div><div class="cb rl">
-      ${WL.map(([k, l]) => html`<label>${l}${n(f.weights, k, 100, "1", "weights")}</label>`)}</div></div>
+      ${WL.map(([k, l]) => html`<label>${wlName(f, k, l)}${n(f.weights, k, 100, "1", "weights")}</label>`)}</div></div>
     ${modeCard(app, f, ad)}
     <div class="card"><div class="ch"><b>경보 기준</b></div><div class="cb rl">${AL.map(([k, l, u]) => html`<label style=${COL}><span style="white-space:nowrap">${l}</span><span style="display:flex;align-items:center;gap:var(--sp-2);white-space:nowrap">${n(f.alert, k, 100, "1", "alert")}${u}</span></label>`)}</div></div>
     <div class="card"><div class="ch"><b>최종 점수 비율</b><span class="note">${EV} 종합(200점)도 같은 비율</span></div><div class="cb rl">
@@ -219,7 +227,7 @@ function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
     @change=${(e: Event) => { f[k] = (e.target as HTMLSelectElement).value; app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${f[k] === v}>${l}</option>`)}</select></label>`;
   return html`<div class="card"><div class="ch"><b>셈 방식</b><span class="note">과정마다</span></div><div class="cb rl">
     ${sel("mock_mode", `${EV} 몫`, [["subject", "과목마다(그 과목 원점수 ÷ 만점)"], ["avg", "회 환산 평균(모든 과목 같은 값)"]])}
-    ${sel("act_mode", "발표 점수", [["count", "발표 1회 +5점(100까지)"], ["grade", "등급 평균"]])}
+    ${sel("act_mode", actWord(f), [["count", "발표 1회 +5점(100까지)"], ["grade", "등급 평균"]])}
     ${sel("test_mode", "테스트", [["week", "위클리테스트(수업마다 점수 칸)"], ["review", "복습 테스트 차수"]])}
     ${f.test_mode === "review" ? html`<label style="white-space:nowrap">복습 차수<input class="sel" style="width:80px" type="number" min="1" max="20" step="1" .value=${live(String(f.review_n ?? 2))} ?disabled=${!ad}
       @input=${(e: Event) => { f.review_n = Number((e.target as HTMLInputElement).value); app.redraw(); }}>회</label>` : nothing}
@@ -240,7 +248,7 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
     return html`${d.rounds.length ? html`<div class="tbox" style="overflow:auto"><table class="t" aria-label="학기 모의고사 표"><thead><tr><th class="num">회차</th><th>모의고사</th><th>시험 날</th><th>석차 기준</th><th>점수</th>${ad ? html`<th>풀기</th>` : nothing}</tr></thead>
       <tbody>${d.rounds.map((r) => html`<tr><td class="num">${r.no}회</td>
         <td><a href=${href(app.ws, "mock", String(r.assessment_id), "total")} title="모의고사 종합성적으로 갑니다">${mlabel(r.school_year, r.mock_round, r.name)}</a></td>
-        <td>${r.on_date ? nw(dlabel(r.on_date)) : html`<span class="note">날짜 없음</span>`}${r.mock_date || !r.on_date ? nothing : html` <span class="note">(학기 칸 날짜)</span>`}</td>
+        <td>${r.on_date ? nw(dlabel(r.on_date)) : html`<span class="note">날짜 없음</span>`}${r.mock_date || !r.on_date ? nothing : html` <span class="note">(전에 학기에서 넣은 날 · 모의고사에 시행일을 넣으면 그 날로 바뀜)</span>`}</td>
         <td>${ad ? html`<select class="sel" style="min-width:120px;text-align:center;text-align-last:center" aria-label=${`${r.no}회 석차 기준`} ?disabled=${R.tmBusy}
           @change=${async (e: Event) => {
             const el = e.target as HTMLSelectElement, v = el.value, ko = (x: string) => (x === "all" ? "응시자 전체" : "특강 수강생");
@@ -259,18 +267,18 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
     ${ad ? html`<div class="rl" style="margin-top:var(--sp-3)">
       <label><span style="white-space:nowrap">이을 모의고사</span><select class="sel" aria-label="이을 모의고사" ?disabled=${R.tmBusy} @change=${(e: Event) => { R.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
         <option value="0" ?selected=${!pick}>고르세요</option>${opts.map((m) => html`<option value=${String(m.id)} ?selected=${m.id === R.pick}>${mlabel(m.school_year, m.round, m.title)}${m.date ? ` (${dlabel(m.date)})` : " (날짜 없음)"} · 응시 ${m.takers}명</option>`)}</select></label>
-      ${needDate ? html`<label>시험 날<input class="sel" type="date" aria-label="시험 날" .value=${live(R.pickDate)} @input=${(e: Event) => { R.pickDate = (e.target as HTMLInputElement).value; app.redraw(); }}></label>` : nothing}
-      <button class="btn" ?disabled=${!pick || R.tmBusy || (needDate && !R.pickDate)}
+      ${pick ? html`<span data-testid="tm-date" style="align-self:center">시험 날 ${pick.date ? html`<b>${dlabel(pick.date)}</b>` : html`<b>없음</b> <span class="note bad">${can(app, "scores_mock", "admin") ? html`<a href=${href(app.ws, "mock", String(pick.id), "settings")}>모의고사 설정</a>에서 시행일을 먼저 넣어 주세요` : "시행일을 넣어 달라고 원장님께 요청하세요"}</span>`}</span>` : nothing}
+      <button class="btn" ?disabled=${!pick || R.tmBusy || needDate}
         @click=${async () => {
           // 응시가 있는 모의고사를 이으면 이 학기 평가의 모의고사 몫이 다시 계산되므로 묻는다
           if (pick && pick.takers && !(await ask("학기에 잇기", `${mlabel(pick.school_year, pick.round, pick.title)}(응시 ${pick.takers}명)을 이 학기에 이으면 이 학기 평가 · 리포트의 모의고사 몫(${EV})이 이 회를 넣어 다시 계산됩니다. 이을까요?`, "잇기"))) return;
-          await tmDo(app, "termMockSave", { assessment_id: R.pick, on_date: needDate ? R.pickDate : "" }, "학기에 이었습니다.");
+          await tmDo(app, "termMockSave", { assessment_id: R.pick }, "학기에 이었습니다.");
         }}>학기에 잇기</button></div>` : nothing}`;
   };
   return html`<div class="card" style="margin-top:12px"><div class="ch"><b>학기 모의고사</b>
     <span class="note">${S.meta?.terms.find((t) => t.id === S.termId)?.name ?? ""} · ${ad ? "잇기·풀기는 바로 바뀜" : "보기 전용(관리 권한이 바꿈)"}</span></div>
     <div class="cb">${body()}
-    <div class="note" style="margin-top:8px">점수·만점·커트라인은 <a href=${href(app.ws, "mock")}>모의고사</a>에서 넣습니다.</div></div></div>`;
+    <div class="note" style="margin-top:8px">시험 날(시행일)·점수·만점·커트라인은 <a href=${href(app.ws, "mock")}>모의고사</a>에서 넣습니다.</div></div></div>`;
 }
 
 /** 리포트 기간(0044): 기간마다 이름과 묶을 모의고사. 저장본이 없으면 학기 모의고사를 3회씩 나눈 기간(흐린 글)을 쓰고, [고치기]로 고치기 시작한다(카드 단추는 보통 모양 — 주된 단추는 화면 위 [저장] 하나).

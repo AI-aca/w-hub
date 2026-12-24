@@ -19,5 +19,15 @@ export function focusPick<T extends { final: number | null }>(list: T[]): T[] {
   return low.filter((r) => r.final! < avg - EPS);
 }
 
+/** 과목 하위 3(맡은 반 · 과목): 그 과목 반 평균보다 낮은 학생 가운데 가장 낮은 셋. 반 인원과 상관없이 평균과 같거나 높은 학생은 잡지 않는다
+ *  (총괄 결정 12-25 — 작은 반에서 평균보다 훨씬 높은 학생도 미조치로 잡히던 것). 같은 점수는 받은 목록 차례 */
+export const LOW_N = 3;
+export function lowPick<T>(list: T[], of: (r: T) => number | null | undefined): T[] {
+  const rows = list.filter((r) => of(r) != null);
+  if (!rows.length) return [];
+  const avg = rows.reduce((s, r) => s + of(r)!, 0) / rows.length;
+  return rows.filter((r) => of(r)! < avg - EPS).sort((a, b) => of(a)! - of(b)!).slice(0, LOW_N);
+}
+
 /** 화면 설명 글(관리 대상 '셈 기준 보기' · 사용 안내) */
-export const FOCUS_RULE = "반 하위 5 는 반 최종 종합점수가 가장 낮은 5명입니다. 반이 5명 이하이면 반 평균보다 낮은 학생만 잡습니다(평균과 같은 점수는 빼고).";
+export const FOCUS_RULE = "반 하위 5 는 반 최종 종합점수가 가장 낮은 5명입니다. 반이 5명 이하이면 반 평균보다 낮은 학생만 잡습니다(평균과 같은 점수는 빼고). 과목 하위 3 은 그 과목 반 평균보다 낮은 학생 가운데 가장 낮은 3명입니다.";

@@ -361,6 +361,7 @@ insert into _undo select jsonb_build_object(
 
 const job: Job = {
   id: "naesin_papers",
+  prodConfirm: true,
   source: "School Record · naesin(regions·schools·subjects·codes·exams·questions·exam_backups)",
   target: "org.centers.display_name · org.schools · exam_analysis.*",
   extract,

@@ -55,7 +55,7 @@ export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { bu
           <b>입시 ${g.school_year}학년도</b><span class=${g.status === "active" ? "chip info" : "chip"}>${g.status === "active" ? "관리 중" : "끝냄"}</span>
           <span class="note">${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, app.me.user)}</span>
           ${admin && !(archived && g.status !== "active") ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => void flip(g)}>${g.status === "active" ? "끝냄" : "다시 관리"}</button>
-            ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
+            ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봅니다(삭제하지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
         : html`<span class="note">${KO}에 등록되지 않았습니다.</span>`}
       ${admin && archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>`
         : admin
@@ -98,7 +98,7 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
     const txt = (k: "tgt" | "tch") => (e: Event) => { f[k] = (e.target as HTMLInputElement).value; };
     return html`<form class="db" style="display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--sp-3)" @submit=${go}>
         ${f.err ? html`<div role="alert" style="color:var(--bad);font-size:var(--fs-s)">${f.err}</div>` : nothing}
-        <label class="fld"><span>입시 학년도</span>${admYearSel({ value: f.year, label: `${KO} 학년도`, have: [...taken], disabled: f.busy, onChange: (v) => { f.year = v; f.err = ""; redraw(); } })}</label>
+        <label class="fld"><span>입시 학년도</span>${admYearSel({ value: f.year, label: `${KO} 학년도`, have: [...taken], disabled: f.busy, bad: !!f.err && f.err.startsWith("이미 입시"), onChange: (v) => { f.year = v; f.err = ""; redraw(); } })}</label>
         <p class="note" style="margin:0">처음 값은 학생 학년으로(중3 = 다음 학년도 입시). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</p>
         ${info ? html`<div role="group" aria-label="입시 정보" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3)">
             <b style="grid-column:1/-1">입시 정보 <small class="note">비워도 됩니다(나중에 지원·합격 표의 [고치기]에서 고침)</small></b>

@@ -49,6 +49,11 @@ export interface EvResp {
 /** 엑셀 기록표 방식(셈 방식 셋이 모두 기록표 꼴 — 빈 항목 0점)인가. 서버 lib/weekly_eval.ts sheetWay 와 같은 규칙 */
 export const sheetWay = (r: { mock_mode?: string; act_mode?: string; test_mode?: string }): boolean => r.mock_mode !== "subject" && r.act_mode !== "count" && r.test_mode !== "week";
 
+/** 테스트 이름: 복습 테스트로 세는 과정만 '복습 테스트'. 서버 lib/weekly_eval.ts testWord 와 같은 규칙(값이 없는 옛 응답은 기본 셈 이름) */
+export const testWord = (r: { test_mode?: string }): string => r.test_mode === "review" ? "복습 테스트" : "위클리테스트";
+/** 발표 항목 이름: 등급으로 세는 과정만 '수업 참여 점수'(주간 기록 입력 칸 이름과 같음). 값이 없는 옛 응답은 기본 셈 이름 */
+export const actWord = (r: { act_mode?: string }): string => r.act_mode === "grade" ? "수업 참여 점수" : "발표 점수";
+
 /** '일부 과목' 표(검수 M-2): 그 값에 결석 과목이 있어 본 과목만으로 낸 회차가 섞였을 때. 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */
 export function partTag(rounds: number[] | null | undefined, trend?: Trend[]): TemplateResult | typeof nothing {
   if (!rounds || !rounds.length) return nothing;
@@ -64,7 +69,7 @@ export { f1, sg };
 
 interface Item { d: number; t: string; s: string }
 /** 강점·보완할 점 각 3개까지(원본 strengths 와 같은 항목·기준·문구) */
-export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[]): { good: Item[]; bad: Item[] } {
+export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[], m: { act_mode?: string; test_mode?: string }): { good: Item[]; bad: Item[] } {
   const G: Item[] = [], B: Item[] = [];
   const push = (d: number, t: string, s: string) => { if (d >= 3) G.push({ d, t, s }); if (d <= -3) B.push({ d: -d, t, s }); };
   for (const sb of subjects) {
@@ -79,13 +84,13 @@ export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[]): { good:
     const a = r.trend[0], b = r.trend[r.trend.length - 1], d = b.comp - a.comp;
     if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${a.round}회차 ${f1(a.comp)} → ${b.round}회차 ${f1(b.comp)} (${sg(d)}, 200점)`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`);
   }
-  if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `위클리테스트 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `테스트(${sg(d)})`); }
+  if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `${testWord(m)} 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `테스트(${sg(d)})`); }
   if (r.agg.hw != null && st.hw != null) { const d = (r.agg.hw - st.hw) / 3; push(d, `과제 평균 ${f1(r.agg.hw)}점, 반 평균 ${f1(st.hw)}`, "과제 성실도"); }
   if (r.note >= 2) B.push({ d: 2 * r.note, t: `노트정리 미흡 ${r.note}회 (오답노트 ${r.ntM} · 이론노트 ${r.ntS})`, s: "노트정리" });
   else if (r.note === 0 && st.note != null && st.note >= 1.5) G.push({ d: st.note * 2, t: `노트정리 미흡 0회 (반 평균 ${f1(st.note)}회)`, s: "노트정리 성실도" });
   if (st.act != null) {
     const d = r.agg.act - st.act;
-    if (Math.abs(d) >= Math.max(3, st.act * 0.2)) push(Math.sign(d) * Math.max(3, Math.abs(d) / 3), `발표 점수 ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)}`, "수업 발표");
+    if (Math.abs(d) >= Math.max(3, st.act * 0.2)) push(Math.sign(d) * Math.max(3, Math.abs(d) / 3), `${actWord(m)} ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)}`, m.act_mode === "grade" ? "수업 참여" : "수업 발표");
   }
   G.sort((a, b) => b.d - a.d); B.sort((a, b) => b.d - a.d);
   return { good: G.slice(0, 3), bad: B.slice(0, 3) };

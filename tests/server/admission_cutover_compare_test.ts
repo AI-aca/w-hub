@@ -1,6 +1,6 @@
 // 6-13 전환 준비 — 옛·새 진단지 나란히 대조(DB 없음, 실제 AI 안 부름).
 //   지어낸 가상 생기부 몇 벌마다 옛 서버 사본의 계산(wadmission/record_original.js — v33 계산 부분을 그대로 떼어 온 것)과
-//   W-HUB 계산(lib/admission_score·advice)을 칸마다 나란히 놓고, 진단지 3종(학부모용·교사용·관리자용)에서는
+//   W-HUB 계산(lib/admission_score·advice)을 칸마다 나란히 놓고, 진단지 3종(학부모용·선생님용·관리자용)에서는
 //   W-HUB 서버가 보내는 값(lib/admission_report reportOf)이 '옛 계산 + 옛 화면'(wadmission/report_original.js viewResult)이 그린 글자에 그대로 있는지 센다.
 //   AI 가 만드는 글 칸(요약·항목 조언·할 일 문장·마지막 점검·감점 주의)은 두 쪽에 같은 가상 문장을 넣으므로 비교하지 않고 '실서버 시험 때 확인'으로 둔다.
 //   옛 서버의 조언 조립(값 묶기) 코드는 사본에 없어, 옛 쪽 조언은 옛 함수(adviceItemList·buildPlan·mergePlan·selectExamples)로 W-HUB 와 같은 모양으로 묶는다.

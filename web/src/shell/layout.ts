@@ -1,9 +1,8 @@
 // 뼈대: 사이트 전체가 같은 네 자리(docs/화면_기준.md 3-0)
 //   위쪽 띠 = 어느 일인가(메뉴) · 왼쪽 = 이 메뉴의 화면 목록(screenNav) · 조건 줄 = 무엇을 볼지(condBar, 머리 안) · 본문 = 일하는 곳.
 //   화면이 하나뿐인 메뉴(홈·학생 목록)는 왼쪽이 없다. 한 건(학생 한 명)을 열었을 때만 왼쪽에 옆 건 명단(맨 위에 목록으로 가는 길).
-import { html, nothing, type TemplateResult } from "lit-html";
+import { html, noChange, nothing, type TemplateResult } from "lit-html";
 import { Directive, directive, type ElementPart, type PartInfo, PartType } from "lit-html/directive.js";
-import { noChange } from "lit-html";
 import { ADMIN_MENU, MENUS, type MenuDef } from "../shared/core/menu";
 import { href } from "../shared/core/route";
 import { icon, navItem } from "../shared/ui/icons";
@@ -12,7 +11,7 @@ import { myPerms } from "../areas/home/myperm";
 import type { App, View } from "./app";
 import { logo } from "../shared/core/brand";
 import { guideBtn } from "./guide/guide";
-import { fitTables } from "./table_fit";
+import { fitAgain, fitTables } from "./table_fit";
 import { pickMenu } from "../shared/ui/pick_menu";
 
 /** 위 띠 왼쪽 로고(흰 바탕, 항목 117 공용 틀): 서버가 준 그 작업공간의 top 로고 → 작업공간 A 는 저장소의 확정 로고(원 + W, 밝은 바탕용 — 홈페이지 머리와 같은 판)
@@ -192,8 +191,8 @@ export const withHead = (hd: TemplateResult, body: TemplateResult): TemplateResu
  *  굴릴 때·크기가 바뀔 때 다시 잰다(요소마다 한 번만 붙임) */
 const watched = new WeakSet<HTMLElement>();
 export function markMore(box: HTMLElement): void {
-  const set = () => {
-    if (box.matches(".tbox")) fitTables(box); // 목록 표 남는 폭 나눔(table_fit.ts) — 넘침을 재기 전에
+  const set = (fit = true) => {
+    if (fit && box.matches(".tbox")) fitTables(box); // 목록 표 남는 폭 나눔(table_fit.ts) — 넘침을 재기 전에
     // 머리 단추 묶음(.hacts): 가장 넓은 단추 폭(+ 초점 테두리 자리) = 제목 줄에 남아야 하는 폭(app.css 767 아래 flex-basis). 그만큼 남으면 제목 줄에서 밀고,
     //   아니면 다음 줄 — 어느 쪽이든 초점 간 단추 하나는 늘 다 보인다(제목 줄 자리가 단추 하나보다 좁아 잘린 채로 남지 않게).
     //   넘침(data-more)보다 먼저 잰다: 이 값을 바꾸면 상자 자리가 바뀌는데, 바뀐 뒤 크기가 앞서 알린 크기와 같으면 ResizeObserver 가 다시 부르지 않아
@@ -215,12 +214,12 @@ export function markMore(box: HTMLElement): void {
   };
   if (!watched.has(box)) {
     watched.add(box);
-    box.addEventListener("scroll", set, { passive: true });
+    box.addEventListener("scroll", () => set(false), { passive: true }); // 굴릴 때는 칸 폭이 그대로라 표를 다시 맞추지 않는다
     // 크기 바뀜은 다음 그림에서 잰다(상자마다 하나만 기다림). 감시 콜백 안에서 --hacts-min 을 바로 고치면 그 상자 크기가 같은 차례에 또 바뀌어
     //   'ResizeObserver loop completed with undelivered notifications' 경고가 난다. 그림 틀에서 고친 크기는 다음 차례에 새 알림으로 온다.
     //   set 안 차례(--hacts-min 먼저 → 넘침)는 그대로 — 고친 뒤 읽는 scrollWidth 가 바뀐 배치를 잰다. 스크롤·처음 한 번은 바로 잰다
     let frame = 0;
-    const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; set(); }); };
+    const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; set(fitAgain(box)); }); };
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(later).observe(box);
     // 머리 단추·칩 줄: 키보드 초점이 간 것이 줄 끝에 걸쳐 있으면 다 보이게 민다(브라우저는 반쯤 보이면 밀지 않는다 — 보이는 차례 = Tab 차례)
     if (box.matches(".hacts, .hchips")) box.addEventListener("focusin", (e) => {
@@ -240,6 +239,7 @@ const MORE_SEL = ".tabs, .seg, .top .msub, .top .menu, .tbox, .gridwrap, .hacts,
 export function watchMore(root: HTMLElement = document.body): void {
   const run = () => { for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el); };
   new MutationObserver(run).observe(root, { childList: true, subtree: true, characterData: true });
+  document.fonts?.addEventListener("loadingdone", run); // 글꼴이 늦게 오면 상자 폭은 그대로여도 글 폭이 바뀐다
   run();
 }
 /** 탭 줄이 넘쳐 옆으로 밀릴 때 켜진 탭이 보이게(뼈대 확정 3절 — 좁은 화면). 그릴 때마다 켜진 탭이 상자 밖이면 그만큼만 민다.

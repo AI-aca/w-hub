@@ -9,6 +9,7 @@ const OWNERS = `select lower(e) from core.settings, jsonb_array_elements_text(
 
 const job: Job = {
   id: "mock_users",
+  prodConfirm: true,
   source: "School Record · mock.users",
   target: "core.users · core.memberships(weiz/scores_mock)",
   extract: `

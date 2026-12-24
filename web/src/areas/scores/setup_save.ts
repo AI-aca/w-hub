@@ -2,15 +2,16 @@
 // 기본 정보 = mockExamCell · 문항 칸 = mockItemCell · 커트라인 칸 = mockCutoffCell. 줄 더하기·삭제·↑↓·표 붙여넣기는 한 번에 적용하는 일이라 따로 보낸다.
 // 그사이 다른 분이 같은 칸을 바꿨으면 서버가 쓰지 않고 알려 주고 충돌 창 [내 값으로 바꾸기][그대로 두기]. 지금처럼 거절하는 세 가지:
 //   배점을 줄여 넣은 점수가 넘침(400 over_max, 그 칸만) · 학년도·차수 겹침(409 conflict) · 점수가 있는 문항 삭제(409 has_scores → 확인 창 뒤 confirm).
+import { nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { ITEM_NO, ratioOk } from "../../shared/core/mock_calc";
 import { sendKeys } from "../../shared/core/resend";
-import { cellQueue, type Held } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { choose } from "./choose";
+import { askConflict } from "../../shared/ui/conflict";
 import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 
 export const SD = drafts();
@@ -98,12 +99,14 @@ const RQ = cellQueue<Q>({
   skipped: (q) => SD.saved(q.key, q.raw),
   quiet: (e) => e instanceof SetConflict,
   failed: async (q, e) => {
-    if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); return; }
+    if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${e.message}`, "bad"); return; }
     if (e instanceof ApiError && e.status === 404 && M.id === q.exam) await loadSheet(q.app, M.id, true);
   },
   busy,
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });
+/** 못 보내 보관 중인 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
+export const heldInv = (key: string) => (RQ.has(key) ? "true" : nothing);
 export const clearSetupQueue = (why: string): void => RQ.clear(why);
 function status(): void {
   if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
@@ -133,7 +136,7 @@ export async function saveSetup(app: App, kind: Kind, row: number, field: string
   try {
     const r = await RQ.send(q);
     if (r === "ok") ok();
-    if (r === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); RQ.arm(() => { status(); app.redraw(); }); }
+    if (r === "offline") { sayHeld(); RQ.arm(() => { status(); app.redraw(); }); }
   } finally { UI.pend--; SSAVING.delete(key); status(); app.redraw(); }
 }
 /** 점수가 하나라도 들어간 응시 학생 수(문항 자리를 주면 그 문항에 점수가 있는 학생만) */
@@ -173,9 +176,9 @@ async function conflict(q: Q, r: Res): Promise<void> {
   if (r.deleted) { toast(`${q.label}: 그사이 다른 분이 이 줄을 삭제해 저장하지 않았습니다.`, "bad"); await loadSheet(q.app, M.id, true); return; }
   apply(q.kind, q.row, { ...r, ver: undefined }); q.app.redraw();
   const theirs = txt(r.value) || "빈칸", mine = q.raw || "빈칸";
-  const a = await choose("다른 분이 먼저 바꿨습니다", `다른 분이 ${q.label} 칸을 "${theirs}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
-    [["mine", `내 값(${mine})으로 바꾸기`, true], ["theirs", `${theirs} 그대로 두기`]]);
-  if (a === "mine" && M.id === q.exam) await saveSetup(q.app, q.kind, q.row, q.field, q.raw, q.label);
+  const a = await askConflict(`다른 분이 ${q.label} 칸을 "${theirs}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
+    { mine: `내 값(${mine})으로 바꾸기`, keep: `${theirs} 그대로 두기` });
+  if (a && M.id === q.exam) await saveSetup(q.app, q.kind, q.row, q.field, q.raw, q.label);
 }
 
 /** 한 번에 적용하는 일(줄 더하기·삭제·옮기기·붙여넣기): 끝나면 시험 한 장을 다시 받는다(문항 자리가 바뀌면 점수 칸 자리도 바뀜) */

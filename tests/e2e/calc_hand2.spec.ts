@@ -1,6 +1,6 @@
 // 화면에 숫자로 보이는 셈 값 = 가상 자료로 손셈한 값, 둘째(총괄 과제 12-24 — 첫째는 calc_hand.spec.ts). 기대 값은 모두 손으로 셈해 숫자 그대로 적는다.
 //   다른 시험이 이미 보는 값(30항목 · 영역 · 총점 admission_stagecalc, 채점 diag_grade_test, 일일보고 daily_range, 출제 통계 개수 paper_compare)은 다시 하지 않는다.
-//   보는 것: ① 온라인 진단 성적표 · 통계 — 딱 .5 로 떨어지는 정답률 · 평균 · 백분위 · 점수 분포  ② 진단 결과표 학부모용 = 교사용(달성 % 포함)
+//   보는 것: ① 온라인 진단 성적표 · 통계 — 딱 .5 로 떨어지는 정답률 · 평균 · 백분위 · 점수 분포  ② 진단 결과표 학부모용 = 선생님용(달성 % 포함)
 //   ③ 지원·합격 알약 — '대기'도 합불 미입력, 영재학교 합격이면 과학고는 안 셈 · 홈 수와 같음  ④ 비율 글자(도넛 범례).
 // 자료는 모두 지어낸 것(가명 학생 · 학교).
 import { execFileSync } from "node:child_process";
@@ -116,7 +116,7 @@ test("지원·합격 알약 · 홈: 1차 합을 넣어도 최종이 정해질 �
   await want({ "과학고 최종 합격": 1, "합격 합계": 2, "합불 미입력": 1 });
 });
 
-test("진단 결과표: 학부모용과 교사용의 총점 · 영역 · 달성 %가 같음(230 / 400 = 57.5% → 58%)", async ({ page }) => {
+test("진단 결과표: 학부모용과 선생님용의 총점 · 영역 · 달성 %가 같음(230 / 400 = 57.5% → 58%)", async ({ page }) => {
   const q = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
   const s = { ...scoreByStage(HAND, "C", DEFAULT_SCORING), gate: gateByStage(HAND, "C"), currentTotal: 230, areaCurrent: [120, 50, 60], gapToTarget: 80 };
   sql(`insert into admission.diagnoses (student_id, stage, total, gate_status, scores_json, model, created_by, created_by_role) values ('${S["손셈마"]}', 'C', 230, 'pass', ${q(s)}, 'test-model', 'owner@test.kr', 'admin')`);
@@ -126,7 +126,7 @@ test("진단 결과표: 학부모용과 교사용의 총점 · 영역 · 달성 
   for (const m of ["parent", "teacher"]) {
     await page.goto(`/#/weiz/record/${S["손셈마"]}/report/${id}/${m}`);
     await expect(page.locator(".dg-ring b")).toHaveText("230", { timeout: SLOW });
-    await expect(page.locator(".dg-tabs a.on")).toHaveText(m === "parent" ? "학부모용" : "교사용");
+    await expect(page.locator(".dg-tabs a.on")).toHaveText(m === "parent" ? "학부모용" : "선생님용");
     expect(squash(await page.locator(".dg-arn").allInnerTexts()), m).toEqual(["120 / 210점", "50 / 75점", "60 / 115점", "230 / 400점"]);
     expect(squash(await page.locator(".dg-arf span:first-child").allInnerTexts()), m).toEqual(["달성 57%", "달성 67%", "달성 52%", "달성 58%"]);
     expect(squash(await page.locator(".dg-arf span:last-child").allInnerTexts()), m).toEqual(["만점까지 90점", "만점까지 25점", "만점까지 55점", "만점까지 170점"]);

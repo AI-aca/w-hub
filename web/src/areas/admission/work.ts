@@ -1,6 +1,6 @@
 // 입시(작업공간 A) 학생 구분 — '입시 관리' 표시 하나(0025 · 항목 116, 원장님 바로잡음 12-15). 화면 이름·표시·머리의 켜고 끄기를 이 파일 한 곳에 둔다.
 //   생기부(올리기·진단·진단 결과표·점수 근거)는 입시 등록 학생 모두의 것 — 끄는 표시 없음.
-//   입시 관리 켬 = 생기부 + 자소서 + 면접 + 합불·학생 링크 / 끔 = 생기부 분석만: [자소서]·[면접] 목록·합격·링크 보기에서 빠지고 자소서·면접 탭이 없다.
+//   입시 관리 켬 = 생기부 + 자소서 + 면접 + 합불·학생 링크 / 끔 = 생기부 진단만: [자소서]·[면접] 목록·합격·링크 보기에서 빠지고 자소서·면접 탭이 없다.
 //   바꾸기 = 학생 한 명 머리(입력 이상, 관리 중 등록 줄만) → 서버 admProfileSave 의 work_manage 갈래(입시 칸 번호 ver 로 동시 수정 막음).
 //   끄는 것은 자료를 지우지 않는다. 자료가 있으면 'n건은 그대로 남고 목록에서만 빠진다·학생 링크도 닫힌다'를 묻는다. 작업공간 B 는 이 표시를 쓰지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -17,7 +17,7 @@ import { admCrumb } from "./crumb";
 import { stuDrop, stuSlot } from "../../shell/stuslot";
 
 /** 화면 이름(입시·학생 메뉴 모두 같은 말) */
-export const WORK_KO = { manage: "입시 관리", record: "생기부 분석만" } as const;
+export const WORK_KO = { manage: "입시 관리", record: "생기부 진단만" } as const;
 /** 입시 관리까지 하는 줄인지(값이 없으면 = 켬: 작업공간 B·입시 칸이 없는 줄) */
 export const isManage = (r: { work_manage?: boolean } | undefined): boolean => r?.work_manage !== false;
 /** 줄·머리에 붙이는 구분 표 */
@@ -31,9 +31,9 @@ export function regOf(sid: string, tid?: number): Reg | undefined {
   return (tid ? regs.find((r) => r.id === tid) : undefined) ?? regs.find((r) => r.status === "active") ?? regs[0];
 }
 
-/** 입시 관리를 끈 학생(생기부 분석만)의 자소서·면접 주소를 직접 열었을 때 — 편집창 대신 안내와 [학생 화면으로]만(검수 중간 1).
+/** 입시 관리를 끈 학생(생기부 진단만)의 자소서·면접 주소를 직접 열었을 때 — 편집창 대신 안내와 [학생 화면으로]만(검수 중간 1).
  *  주소의 등록 줄이 학생 정보에 있고 그 줄이 꺼져 있을 때만(학생 정보를 아직 못 받았으면 null — 받으면 다시 그림). 서버도 쓰기·AI 를 409 로 막는다. */
-export const WORK_OFF_MSG = "생기부 분석만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.";
+export const WORK_OFF_MSG = "생기부 진단만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.";
 export function workOffPage(app: App, sid: string, tid: number): TemplateResult | null {
   if (app.ws !== "weiz") return null;
   openStudent(app, sid);
@@ -66,7 +66,7 @@ export function offMessage(c: WorkCounts | undefined, link = "학생 링크도 �
 
 async function save(app: App, sid: string, reg: Reg, on: boolean, here: string): Promise<void> {
   if (W.busy) return;
-  if (!on && !await ask("입시 관리 끄기", offMessage(D.data?.work?.[reg.id], linkOff(reg, D.data?.regs ?? [reg])), "생기부 분석만으로")) { app.redraw(); return; }
+  if (!on && !await ask("입시 관리 끄기", offMessage(D.data?.work?.[reg.id], linkOff(reg, D.data?.regs ?? [reg])), "생기부 진단만으로")) { app.redraw(); return; }
   W.busy = true; W.st = "saving"; W.err = ""; W.retry = null; W.want = { id: reg.id, on }; app.redraw();
   try {
     const r = await api<{ ver: number; work_manage: boolean; counts?: WorkCounts }>("admProfileSave", { track_id: reg.id, ver: reg.ver ?? 0, work_manage: on });
@@ -100,7 +100,7 @@ export function workCtl(app: App, sid: string, here: string, tid?: number): Temp
   if (!reg) return nothing;
   const edit = can(app, "admission", "editor") && reg.status === "active";
   if (!edit) return workChip(reg);
-  return html`<label class="chk" title="끄면 생기부 분석만 하는 학생(자소서·면접 탭·합격·링크·학생 링크 없음). 자료는 지우지 않습니다.">
+  return html`<label class="chk" title="끄면 생기부 진단만 하는 학생(자소서·면접 탭·합격·링크·학생 링크 없음). 자료는 지우지 않습니다.">
       <input type="checkbox" aria-label=${`${reg.school_year}학년도 ${WORK_KO.manage}(자소서·면접·합불·학생 링크)`} .checked=${live(W.want?.id === reg.id ? W.want.on : isManage(reg))} ?disabled=${W.busy}
         @change=${(e: Event) => void save(app, sid, reg, (e.target as HTMLInputElement).checked, here)}>${WORK_KO.manage}(자소서·면접·합불·링크)</label>
     ${here !== "record" && here !== "basis" && W.busy ? html`<span class="note" role="status">바꾸는 중…</span>` : nothing}`;

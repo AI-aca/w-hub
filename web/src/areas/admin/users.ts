@@ -1,4 +1,4 @@
-// 관리 › 계정·권한: 계정 목록 · 계정 추가/편집 창(영역 권한 · 마지막 승인 원장 보호 SV6 · 동시 수정 [새로 불러오기])
+// 관리 › 계정·권한: 계정 목록 · 계정 추가/편집 창(영역 권한 · 마지막 승인 원장 보호 SV6 · 동시 수정 [다시 불러오기])
 import { PUSH_AREA } from "../../shared/ui/homepage_push";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
@@ -98,7 +98,7 @@ function editUser(app: App, u: User | null): void {
   const stamp = u?.stamp ?? "";
   const guard = ownerGuard(app, u, d.users);
   let busy = false, changed = "", err: FormErr | null = null;
-  const dlg = u ? "계정 편집" : "계정 추가";
+  const dlg = u ? "계정 고치기" : "계정 추가";
   const row = (a: AreaDef, redraw: () => void) => {
     const k = a.workspace_id + "/" + a.area;
     const m = f.mem.get(k);
@@ -138,7 +138,7 @@ function editUser(app: App, u: User | null): void {
       fail(e, redraw);
     }
   };
-  /** 거절 까닭을 창 안에 남김(원장 보호 거절 400 도 창을 닫지 않는다). 다른 창이 먼저 바꾼 것이면 [새로 불러오기] 안내(창 맨 위) */
+  /** 거절 까닭을 창 안에 남김(원장 보호 거절 400 도 창을 닫지 않는다). 다른 창이 먼저 바꾼 것이면 [다시 불러오기] 안내(창 맨 위) */
   const fail = (e: unknown, redraw: () => void) => {
     if (e instanceof ApiError && e.code === "user_changed") { changed = errMsg(e); err = null; redraw(); showChanged("user-changed"); }
     else { err = formErr(e); redraw(); showErr(dlg, err); }
@@ -146,10 +146,10 @@ function editUser(app: App, u: User | null): void {
   /** 다른 창에서 바뀐 계정: 목록을 새로 받고 그 계정의 지금 값으로 편집 창을 다시 연다.
    *  못 받았으면 창을 닫지 않고(고치던 값이 남게) 안내, 그사이 지워졌으면 창을 닫고 알린다(검수 R-6) */
   const reopen = async (close: () => void, redraw: () => void) => {
-    if (!(await loadUsers(app))) { err = { msg: "목록을 새로 불러오지 못했습니다. 연결을 확인한 뒤 [새로 불러오기]를 다시 눌러 주세요.", field: "" }; redraw(); return; }
+    if (!(await loadUsers(app))) { err = { msg: "목록을 다시 불러오지 못했습니다. 연결을 확인한 뒤 [다시 불러오기]를 다시 눌러 주세요.", field: "" }; redraw(); return; }
     const fresh = S.users?.users.find((x) => x.email === (u?.email ?? f.email.trim().toLowerCase()));
     close();
-    if (u && !fresh) { toast("이 계정은 그사이 삭제되었습니다. 목록을 새로 불러왔습니다.", "bad"); return; }
+    if (u && !fresh) { toast("이 계정은 그사이 삭제되었습니다. 목록을 다시 불러왔습니다.", "bad"); return; }
     editUser(app, fresh ?? null);
   };
   const del = async (close: () => void, redraw: () => void) => {

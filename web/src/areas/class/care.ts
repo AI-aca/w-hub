@@ -117,10 +117,10 @@ function readPick(d: { f: FResp; a: AResp } | null, parts: string[]): { by: By; 
 export const careHref = (app: App, by: By, pick: string, f: St = "open", k: number | null = null): string =>
   `${href(app.ws, "class", String(S.termId), "care", by, pick)}?${new URLSearchParams({ f, ...(k != null ? { k: String(k) } : {}) })}`;
 
-/** 평가 보기 탭(반 명단 · 관리 대상) — 조건 줄 맨 앞(주간 기록 보기 탭과 같은 자리) */
-export function evalTabs(app: App, cur: "dash" | "care"): TemplateResult {
+/** 평가 보기 탭(반 명단 · 합친 석차 · 관리 대상) — 조건 줄 맨 앞(주간 기록 보기 탭과 같은 자리) */
+export function evalTabs(app: App, cur: "dash" | "rank" | "care"): TemplateResult {
   const tabs: [string, string, string][] = [["dash", "반 명단", href(app.ws, "class", String(S.termId), "dash", ...(EVC.cls ? [String(EVC.cls)] : []))],
-    ["care", "관리 대상", href(app.ws, "class", String(S.termId), "care")]];
+    ["rank", "합친 석차", href(app.ws, "class", String(S.termId), "rank")], ["care", "관리 대상", href(app.ws, "class", String(S.termId), "care")]];
   return html`<div class="seg" role="tablist" aria-label="보기">${tabs.map(([k, l, h]) => html`<button role="tab" class=${k === cur ? "on" : ""} aria-selected=${k === cur ? "true" : "false"}
     data-view=${k} @click=${() => { if (k !== cur) location.hash = h; }}>${l}</button>`)}</div>`;
 }
@@ -210,7 +210,7 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
   }
   // 줄의 모든 칸을 세로 가운데로(다른 실전특강 표와 같게 — 글 가운데와 [기록 남기기] 단추 가운데가 같은 높이). 공용 table.t.fu td 의 위 맞춤은 다른 화면 것이라 여기서만 덮음
   const MID = "vertical-align:middle";
-  return html`<div class="card tbox" style="overflow:auto"><table class="t fu" aria-label="관리 대상"><thead><tr><th class="c">학생</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th>
+  return html`<div class="card tbox"><table class="t fu" aria-label="관리 대상"><thead><tr><th class="c">학생</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th>
     <th class="c">상태</th><th>최근 기록</th><th class="c">기록 남기기</th></tr></thead>
     <tbody>${L.map((r) => html`<tr data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st}>
       <td class="l" style="white-space:nowrap;${MID}"><b>${name(r)}</b></td><td style="white-space:nowrap;${MID}">${className(r.class_id)}</td>

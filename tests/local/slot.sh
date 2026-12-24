@@ -16,7 +16,7 @@ case "$WHUB_TEST_SLOT" in 0|1|2|3|4|5|6|7) ;; *) echo "WHUB_TEST_SLOT 은 0~7 �
 export WHUB_TEST_SLOT
 SLOT_OFFSET=$((WHUB_TEST_SLOT * 200))
 export PGPORT="${PGPORT:-$((5433 + SLOT_OFFSET))}"
-export SUPABASE_DB_URL="${SUPABASE_DB_URL:-postgres://postgres@localhost:$PGPORT/postgres}"
+export SUPABASE_DB_URL="${SUPABASE_DB_URL:-postgres://postgres@127.0.0.1:$PGPORT/postgres}"
 # 시험 DB 주소가 이 PC 밖(PGHOST·PGPORT·SUPABASE_DB_URL·PGSERVICE 등)이면 source 한 스크립트째 멈춘다(규칙은 sql.mjs --check 한 곳).
 #   DB 에 접속하지 않는 일(시험 DB 끄기 npm run stop:win)은 WHUB_SLOT_NO_DB=1 로 건너뛴다. 대화형 셸에서 source 했으면 셸을 닫지 않고 돌아간다(return).
 if [ "${WHUB_SLOT_NO_DB:-}" != 1 ] && ! node "$(dirname "${BASH_SOURCE[0]}")/sql.mjs" --check; then

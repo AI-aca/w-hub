@@ -20,12 +20,12 @@ function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
   return html`
     ${ev ? kpiGrid([
       { k: "최종 점수", v: n1(ev.final), s: `수학 ${n1(ev.math)} · 과학 ${n1(ev.sci)} · 최근 모의 ${n1(ev.mock_recent)}` },
-      { k: "반 등수", v: ev.rank == null ? "-" : `${ev.rank} / ${ev.n}`, s: `평가 학생 ${ev.n}명` },
+      { k: "반 석차", v: ev.rank == null ? "-" : `${ev.rank} / ${ev.n}`, s: `평가 학생 ${ev.n}명` },
       { k: "반 평균", v: n1(ev.avg) },
       { k: "약한 과목", v: ev.weak_name || "-", bad: !!ev.weak_name },
     ]) : html`<p class="note" style="margin:0 0 10px">이번 학기 평가 기록이 아직 없습니다.</p>`}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px">
-      ${w.focus ? html`<span class="chip ${w.focus.in_focus ? "warn" : ""}" data-testid="stu-focus">${w.focus.label} 집중관리 ${w.focus.in_focus ? "대상" : "대상 아님"}</span>
+      ${w.focus ? html`<span class="chip ${w.focus.in_focus ? "warn" : ""}" data-testid="stu-focus">${w.focus.label} 관리 ${w.focus.in_focus ? "대상" : "대상 아님"}</span>
         ${t ? html`<a class="btn sm" href=${href(app.ws, "class", t, "care")}>관리 대상 화면</a>` : nothing}` : nothing}
       ${c.hope1 || c.hope2 ? html`<span class="note">1지망 ${c.hope1 || "-"} · 2지망 ${c.hope2 || "-"}</span>` : nothing}
     </div>

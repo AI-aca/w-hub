@@ -42,7 +42,7 @@ export function stuBig(app: App, sid: string): TemplateResult | typeof nothing {
     const rec = BIG.key === `${sid}|${a}` && BIG.data?.basis?.engine === "record";
     const kinds = rec ? (["parent", "teacher", ...(can(app, "admission", "admin") ? ["admin"] : [])] as const) : [];
     const tabs = html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${kinds.map((x) =>
-      html`<a role="tab" aria-selected="false" href=${bigHref(app, "r", sid, a, x)} @click=${(e: Event) => { e.preventDefault(); replaceHash(bigHref(app, "r", sid, a, x)); }}>${({ parent: "학부모용", teacher: "교사용", admin: "관리자용" })[x]}</a>`)}
+      html`<a role="tab" aria-selected="false" href=${bigHref(app, "r", sid, a, x)} @click=${(e: Event) => { e.preventDefault(); replaceHash(bigHref(app, "r", sid, a, x)); }}>${({ parent: "학부모용", teacher: "선생님용", admin: "관리자용" })[x]}</a>`)}
       <a role="tab" aria-selected="true" class="on">점수 근거</a></div>`;
     return bigView({ label: "점수 근거", title: html`${st ? label(st) : ""} 점수 근거`, close, tabs,
       actions: html`<a class="btn sm" href=${admHref(app.ws, sid, "basis", a)}>고치러 가기</a>`,
