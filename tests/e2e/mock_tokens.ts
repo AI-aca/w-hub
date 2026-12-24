@@ -24,6 +24,15 @@ export function ser(v: unknown): string {
   return out;
 }
 
+/** 일부러 다름(총괄 결정 12-25): 추이의 석차 뒤 인원 · 석차 눈금은 응시 줄 수(N)가 아니라 그 값이 있는 학생 수(cols[g].n).
+ *  원본 추이 함수는 늘 k.cols[g] 를 읽은 바로 뒤에 k.N 을 읽으므로, N 이 방금 읽은 열의 인원을 돌려주게 감싸 원본 함수를 그대로 쓴다 */
+// deno-lint-ignore no-explicit-any
+export function perSubject(k: any): any {
+  let last = "tot";
+  const cols = new Proxy(k.cols, { get: (t, g) => { last = String(g); return t[g]; } });
+  return { ...k, cols, get N() { return k.cols[last].n; } };
+}
+
 const dec = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, n: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " }[n]!));
 export function tokens(src: string, orig = false): string[] {
   const h = src.replace(/<!--[\s\S]*?-->/g, "").replace(/<canvas\b[\s\S]*?<\/canvas>/g, "").replace(/<svg\b[\s\S]*?<\/svg>/g, "");
