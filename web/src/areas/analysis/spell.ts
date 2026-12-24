@@ -59,14 +59,14 @@ export async function spellCheck(app: App): Promise<void> {
       }
     }
     const seen = () => { for (const t of targets) spellOk.add(nextText.get(t.id) ?? t.text); };
-    if (!cells.length) { seen(); doneClose(close); toast("정정한 항목이 없습니다."); return; }
+    if (!cells.length) { seen(); doneClose(close); toast("고친 것이 없습니다."); return; }
     try {
       const pid = await ensurePaper(app);
       const r = await api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number; changed: number }>("anaCells", { id: pid, cells, why: "spell" });
       applySheetRes(r);
       seen();
       E.saved = `자동 저장됨 ${new Date().toTimeString().slice(0, 5)}`; E.failed = false;
-      toast(`존칭·오타 ${cells.length}곳을 정정해 저장했습니다.`, "ok");
+      toast(`존칭·오타 ${cells.length}곳을 고쳐 저장했습니다.`, "ok");
     } catch (e) {
       // 저장이 안 됐으면 창을 닫지 않는다(고른 것이 사라지고 AI 검사를 처음부터 다시 해야 했다). 다른 분이 고친 칸이면 새로 받고 닫는다
       if (!(e instanceof ApiError && e.code === "cell_conflict")) { st.applying = false; st.err = errMsg(e); d.redraw(); return; }
@@ -80,12 +80,12 @@ export async function spellCheck(app: App): Promise<void> {
   const d = openDialog("존칭·오타 검사", (close, redraw) => {
     const left = st.fixes.filter((f) => !f.choice).length;
     const btns = html`<div class="df"><button class="btn" ?disabled=${st.applying} @click=${() => doneClose(close)}>닫기</button>
-      ${st.phase === "list" ? html`<button class="btn pri" ?disabled=${st.applying} @click=${() => { st.fixes.forEach((f) => { f.choice = "fix"; }); void applyAll(close); }}>모두 정정</button>` : nothing}</div>`;
+      ${st.phase === "list" ? html`<button class="btn pri" ?disabled=${st.applying} @click=${() => { st.fixes.forEach((f) => { f.choice = "fix"; }); void applyAll(close); }}>모두 고치기</button>` : nothing}</div>`;
     if (st.phase === "wait") return html`<div class="db">존칭·오타를 검사 중입니다… (문항 내용·총평·비고 ${targets.length}칸 · 총평은 존칭도 검사)</div>${btns}`;
     if (st.phase === "err") return html`<div class="db"><b>존칭·오타 검사를 하지 못했습니다</b><br>${st.err}</div>${btns}`;
     return html`<div class="db" style="max-width:640px">
-      <p>고칠 곳이 <b>${st.fixes.length}곳</b> 있습니다 (존칭 <b>${honorN()}곳</b> · 오타 <b>${st.fixes.length - honorN()}곳</b>). 항목마다 <b>[정정]</b> 또는 <b>[그대로 두기]</b>를 누르세요. 모두 고르면 바로 반영됩니다.</p>
-      ${st.err ? html`<p class="ai-warn" role="alert">정정한 것을 저장하지 못했습니다: ${st.err} <button class="btn sm" @click=${() => void applyAll(close)}>다시 저장</button></p>`
+      <p>고칠 곳이 <b>${st.fixes.length}곳</b> 있습니다 (존칭 <b>${honorN()}곳</b> · 오타 <b>${st.fixes.length - honorN()}곳</b>). 항목마다 <b>[고치기]</b> 또는 <b>[그대로 두기]</b>를 누르세요. 모두 고르면 바로 반영됩니다.</p>
+      ${st.err ? html`<p class="ai-warn" role="alert">고친 것을 저장하지 못했습니다: ${st.err} <button class="btn sm" @click=${() => void applyAll(close)}>다시 저장</button></p>`
         : html`<p class="note">${left ? html`남은 확인 <b>${left}곳</b>` : "반영 중…"}</p>`}
       ${st.fixes.map((f) => html`<div class="an-spit ${f.choice ?? ""}"><div class="loc">${byId.get(f.id)?.label}</div>
         <div class="ctx">${ctx(byId.get(f.id)?.text ?? "", f.wrong, f.right)}</div>
@@ -93,7 +93,7 @@ export async function spellCheck(app: App): Promise<void> {
         <div class="acts">${(["fix", "keep"] as const).map((c) => html`<button class="btn sm ${f.choice === c ? "on" : ""}" ?disabled=${st.applying} @click=${() => {
           f.choice = c; redraw();
           if (st.fixes.every((x) => x.choice)) void applyAll(close);
-        }}>${c === "fix" ? "정정" : "그대로 두기"}</button>`)}</div></div>`)}
+        }}>${c === "fix" ? "고치기" : "그대로 두기"}</button>`)}</div></div>`)}
     </div>${btns}`;
   }, { leave: savingLeave(() => st.applying), onClose: () => { st.cancelled = true; if (!st.applying) release(); } }); // 반영 중이면 applyAll 끝의 doneClose 가 푼다
 

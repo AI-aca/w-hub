@@ -1,7 +1,7 @@
 // 항목 150 화면 시험(총괄 결정 1·2·13): 가상 시험지 묶음 — 같은 시험을 PDF 한 개로, 또 같은 쪽을 그림 네 장으로 올려 한글 변환 전용으로 끝까지.
 //   가상 PDF 네 쪽(양면 스캔처럼 짝수 쪽이 뒤집힘 — 빨간 네모가 홀수 쪽은 왼쪽 위, 짝수 쪽은 오른쪽 아래) · 3번 문항이 2쪽에서 3쪽으로 이어짐 · 2번은 그림 선지 · 4쪽은 정답지.
 //   ① 브라우저가 PDF 를 쪽마다 그림으로(pdf.js, 진행 n/N) → 시작 요청은 PDF 원본 + 쪽 그림 넷(쪽 번호 no) → ① 가짜 AI 가 짝수 쪽 180° → 쪽 방향 확인 → 돌린 그림(빨강이 왼쪽 위)
-//   → ② 글자 읽기 → 한글 변환 검수(확정 단추 없음) → [한글 파일 받기](이어진 3번·그림 선지, 정답지 빠짐)
+//   → ② 글자 읽기 → 한글 변환 검수(확정 단추 없음) → [한글 내려받기](이어진 3번·그림 선지, 정답지 빠짐)
 //   ② 같은 쪽을 그림 네 장(JPG)으로 → 같은 원문(anaAiHwpx 문항·본문이 쪽 열쇠만 빼고 같음) → [분석·총평 이어 하기] → 보통 검수(범주 칸).
 //   가짜 AI(tests/local/fake_ai.ts)는 쪽 차례(#N)로 답한다 — 실제 AI 가 이 그림을 이렇게 읽는지는 이 시험의 범위 밖.
 //   자료는 모두 가상(가상 학교 가상다중). 실제 AI·저장소는 부르지 않는다.
@@ -157,7 +157,7 @@ test("① PDF 한 개: 쪽 그림으로 바꿔 올림 → 짝수 쪽 돌림 → 
   await noOverflow(page);
   await shot(page, "ai_b2_한글변환검수_1440");
   const dl = page.waitForEvent("download");
-  await hv.getByRole("button", { name: "한글 파일 받기" }).click();
+  await hv.getByRole("button", { name: "한글 내려받기" }).click();
   const ask = page.getByRole("dialog", { name: "한글 파일 확인" });
   const first = await Promise.race([dl.then(() => "dl"), ask.waitFor().then(() => "ask")]);
   if (first === "ask") await ask.getByRole("button", { name: "그래도 내려받기" }).click();
