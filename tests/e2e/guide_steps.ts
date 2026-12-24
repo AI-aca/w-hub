@@ -619,15 +619,16 @@ export const TASKS: Task[] = [
   } },
   { id: "c-dash", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/summary`), steps: {
     "c-dash-1": async (p) => {
-      await click(p, side(p, ui("c-dash-1", 0)));
-      await click(p, p.getByRole("tablist", { name: ui("c-dash-1", 1), exact: true }).getByRole("tab", { name: K.k2, exact: true }));
+      await click(p, p.locator("aside.side").getByRole("link", { name: new RegExp(`^${ui("c-dash-1", 0)}`) })); // 이름 뒤에 처리할 수가 붙음
+      await point(p, hcond(p).getByRole("tab", { name: ui("c-dash-1", 1), exact: true }));
+      await chooseLabel(p, hcond(p).getByLabel(ui("c-dash-1", 2), { exact: true }), K.k2);
       await expect(p.locator(".main table.ev tbody tr")).toHaveCount(2, LOAD);
     },
     "c-dash-2": async (p) => { const th = p.locator(".main table.ev th", { hasText: new RegExp(`^${ui("c-dash-2")}`) }); await click(p, th); await click(p, th); },
     "c-dash-3": async (p) => {
-      await click(p, p.locator(".main table.ev tbody tr").first());
+      await click(p, p.locator(".main table.ev tbody tr").first().getByRole("link", { name: ui("c-dash-3", 0) }));
       const sh = p.locator("dialog.ev-sheet"); // 옆 창은 학생을 넘길 때마다 창 전체가 바뀌어 그림이 커진다(300KB) — 가리키며 멈추지 않고 한 번만 넘긴다
-      await click(p, sh.getByRole("button", { name: ui("c-dash-3", 0) }));
+      await click(p, sh.getByRole("button", { name: ui("c-dash-3", 1) }));
     },
   } },
   // 실전특강 나머지 화면. 시간표는 갑 과정 [1차](회차 없음 — [2차] 성적·리포트가 바뀌지 않게), 나머지는 [2차]. 수강생 넣기는 시우(NAMES[4])를 가상 1반에
@@ -658,7 +659,9 @@ export const TASKS: Task[] = [
   { id: "c-plan", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
     "c-plan-1": async (p) => {
       await click(p, side(p, ui("c-plan-1", 0)));
-      await click(p, p.getByRole("button", { name: ui("c-plan-1", 2), exact: true })); await click(p, p.getByRole("button", { name: ui("c-plan-1", 1), exact: true }));
+      await point(p, hcond(p).getByRole("tab", { name: ui("c-plan-1", 1), exact: true }));
+      const v = hcond(p).getByLabel("보기", { exact: true }).and(p.locator("select"));
+      for (const n of [3, 2]) await chooseLabel(p, v, ui("c-plan-1", n));
     },
     "c-plan-2": async (p) => {
       await click(p, p.getByRole("button", { name: ui("c-plan-2", 0), exact: true }));
@@ -704,21 +707,27 @@ export const TASKS: Task[] = [
   } },
   { id: "c-sheet", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
     "c-sht-1": async (p) => {
-      await click(p, side(p, ui("c-sht-1", 0)));
-      await click(p, p.locator(".head").getByRole("tab", { name: ui("c-sht-1", 1), exact: true }));
+      await click(p, top(p, ui("c-sht-1", 0)));
+      await click(p, side(p, ui("c-sht-1", 1)));
+      await expect(p.getByRole("table", { name: "종합성적", exact: true })).toBeVisible(LOAD);
     },
-    "c-sht-2": async (p) => { await click(p, p.locator(".head").getByText(ui("c-sht-2"), { exact: true })); await idle(p); },
+    "c-sht-2": async (p) => {
+      await point(p, hcond(p).getByLabel(ui("c-sht-2"), { exact: true }));
+      await chooseLabel(p, hcond(p).getByLabel("반(지금 반 기준)", { exact: true }), K.k1); await idle(p);
+    },
     "c-sht-3": async (p) => {
-      await click(p, p.getByRole("button", { name: ui("c-sht-3", 0), exact: true }));
-      await point(p, dlg(p).getByRole("button", { name: ui("c-sht-3", 1), exact: true }));
+      await click(p, side(p, ui("c-sht-3", 0)));
+      await click(p, p.locator(".main tr[data-stu]").first().getByText(ui("c-sht-3", 1), { exact: true }));
+      await point(p, dlg(p).getByRole("button", { name: ui("c-sht-3", 2), exact: true }));
       await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
     },
   } },
+
   { id: "c-report", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
     "c-rep-1": async (p) => {
       await click(p, side(p, ui("c-rep-1", 0)));
       await expect(p.locator(".main button.pv-open").first()).toBeVisible(LOAD); // 계산이 끝난 뒤(계산 중에는 머리가 다시 그려짐)
-      await click(p, p.locator(".head").getByRole("tab", { name: K.k1, exact: true })); await idle(p);
+      await chooseLabel(p, hcond(p).getByLabel("반", { exact: true }), K.k1); await idle(p);
       await point(p, p.locator(".head").getByLabel(ui("c-rep-1", 1), { exact: true }).first());
     },
     "c-rep-2": async (p) => {
@@ -731,7 +740,7 @@ export const TASKS: Task[] = [
       await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
     },
     "c-rep-4": async (p) => {
-      await click(p, p.getByRole("button", { name: ui("c-rep-4"), exact: true }).first());
+      await click(p, p.locator(".main table.rp-list").getByText(ui("c-rep-4"), { exact: true }).and(p.locator("button")).first());
       await expect(dlg(p)).toBeVisible(LOAD); await rest(p, 900);
       await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
     },
@@ -741,7 +750,11 @@ export const TASKS: Task[] = [
     },
   } },
   { id: "c-focus", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
-    "c-foc-1": async (p) => { await click(p, side(p, ui("c-foc-1"))); await expect(p.getByRole("button", { name: "+ 기록" }).first()).toBeVisible(LOAD); },
+    "c-foc-1": async (p) => {
+      await click(p, p.locator("aside.side").getByRole("link", { name: new RegExp(`^${ui("c-foc-1", 0)}`) })); // 이름 뒤에 처리할 수가 붙음
+      await click(p, hcond(p).getByRole("tab", { name: ui("c-foc-1", 1), exact: true }));
+      await expect(p.getByRole("button", { name: "기록 남기기", exact: true }).first()).toBeVisible(LOAD);
+    },
     "c-foc-2": async (p) => {
       await click(p, p.getByRole("button", { name: ui("c-foc-2"), exact: true }).first());
       await expect(fld(p, "내용")).toBeVisible(LOAD);
@@ -752,8 +765,8 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "c-foc-4": async (p) => {
-      await click(p, p.locator("aside.side").getByRole("link", { name: new RegExp(`^${ui("c-foc-4", 0)}`) })); // 이름 뒤에 경보 수가 붙음
-      for (const n of [1, 2]) await click(p, p.locator(".head").getByText(ui("c-foc-4", n), { exact: true }));
+      await chooseLabel(p, hcond(p).getByLabel(ui("c-foc-4", 0), { exact: true }), "강사별"); await idle(p);
+      await choose(p, hcond(p).getByLabel(ui("c-foc-4", 1), { exact: true }), "all"); await idle(p);
     },
   } },
   { id: "c-set", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
@@ -1371,7 +1384,7 @@ export const TASKS: Task[] = [
     "e-lk-1": async (p) => {
       await click(p, top(p, ui("e-lk-1", 0)));
       await noClipboard(p);
-      await click(p, p.getByRole("button", { name: `${NAMES[0]} ${ui("e-lk-1", 1)} 복사`, exact: true }));
+      await click(p, p.getByRole("button", { name: `${NAMES[0]} ${ui("e-lk-1", 1)}`, exact: true }).and(p.getByText(ui("e-lk-1", 2), { exact: true })));
       await expect(p.locator("#toasts")).toContainText("링크", LOAD);
     },
     "e-lk-2": async (p) => {
@@ -1498,9 +1511,9 @@ export const TASKS: Task[] = [
     },
     "p-ps-4": async (p) => {
       await noClipboard(p);
-      await click(p, p.getByRole("button", { name: `${NAMES[1]} ${ui("p-ps-4", 0)} 복사`, exact: true }));
+      await click(p, p.getByRole("button", { name: `${NAMES[1]} ${ui("p-ps-4", 0)}`, exact: true }));
       await expect(p.locator("#toasts")).toContainText("링크", LOAD);
-      await click(p, p.getByRole("button", { name: `${NAMES[1]} ${ui("p-ps-4", 1)} 복사`, exact: true }));
+      await click(p, p.getByRole("button", { name: `${NAMES[1]} ${ui("p-ps-4", 1)}`, exact: true }));
       await rest(p, 900);
       sql(`update core.workspace_areas set ready = false where workspace_id in ('${WS}', '${WSB}') and area = 'admission'`);
     },
@@ -1696,8 +1709,7 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "dg-rec-3": async (p) => {
-      const n = await p.locator(".main table tbody tr").count();
-      await point(p, p.getByRole("button", { name: ui("dg-rec-3", 0, n), exact: true }));
+      await point(p, p.getByRole("checkbox", { name: ui("dg-rec-3", 0), exact: true }));
       await click(p, p.getByRole("checkbox", { name: "가상학생나 고르기" }));
       await click(p, p.getByRole("button", { name: ui("dg-rec-3", 1, 1), exact: true }));
       await click(p, dlg(p).getByRole("button", { name: "삭제", exact: true }));
