@@ -3061,7 +3061,7 @@
   {
    "action": "diagCommentSave",
    "area": "scores_diag",
-   "does": "작업공간 B 온라인 진단 — 코멘트 고쳐 쓰기(편집): 종합·영역·기타사항, ver 확인",
+   "does": "작업공간 B 온라인 진단 — 코멘트 고쳐 쓰기(편집): 종합·영역·선생님 한마디(원본 '기타사항'), ver 확인",
    "from": [
     "온라인 진단 기능:SAVE_AI_COMMENT"
    ]
@@ -7273,7 +7273,7 @@
    "feature": "화면:📝 기타사항",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
    "status": "완료",
-   "note": "성적표 보기 창 아래 기타사항 코멘트 — diagCommentSave (8-B)"
+   "note": "성적표 보기 창 아래 '선생님 한마디' 코멘트(원본 이름 '기타사항') — diagCommentSave (8-B)"
   },
   {
    "site": "연세 온라인 진단",

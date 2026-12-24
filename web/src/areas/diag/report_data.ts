@@ -17,6 +17,8 @@ export type AvgMode = "all" | "overall" | "class";
 /** 성적표 화면 상태(보기 창을 닫아도 남는 고르기): 평균 보이기 · 최저학급 · 가로 인쇄 · 문항별 정답표 */
 export const V = { mode: "all" as AvgMode, lowest: false, land: false, qtable: true };
 
+/** 셋째 코멘트 칸(kind note)의 이름 — 종이 제목 · 고치는 칸 이름 한곳(원본 이름 '기타사항', 원장님 12-24) */
+export const NOTE_KO = "선생님 한마디";
 export const commentOf = (r: Rep, kind: string, section = "") => r.comments.find((c) => c.kind === kind && c.section === section);
 export const pctText = (p: number) => `상위 ${pt(round1(p))}%`;
 const r1 = (v: number | null | undefined) => (v == null ? null : round1(v));

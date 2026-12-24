@@ -17,7 +17,7 @@ import { grow } from "../../shared/ui/textbox";
 import { errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { type AvgMode, type Comment, commentOf, type Rep, V } from "./report_data";
+import { type AvgMode, type Comment, commentOf, NOTE_KO, type Rep, V } from "./report_data";
 
 interface Sug { kind: string; section: string; body: string; why: "teacher" | "changed" }
 interface Hist { id: number; body: string; source: string; why: string; replaced_at: string }
@@ -86,10 +86,10 @@ async function toggleHist(kk: string, kind: string, section: string): Promise<vo
 }
 
 function comments(key: string, r: Rep): TemplateResult {
-  const kinds = [{ kind: "overall", section: "", label: "종합" }, ...SECTIONS.map((s) => ({ kind: "section", section: s, label: r.sections.find((x) => x.key === s)?.ko ?? s })), { kind: "note", section: "", label: "기타사항" }];
+  const kinds = [{ kind: "overall", section: "", label: "종합" }, ...SECTIONS.map((s) => ({ kind: "section", section: s, label: r.sections.find((x) => x.key === s)?.ko ?? s })), { kind: "note", section: "", label: NOTE_KO }];
   const k = (kind: string, section: string) => `${key}|${kind}|${section}`;
   /** 칸 하나 저장(판 확인). sug = AI 제안을 그대로 넣기.
-   *  실패·충돌은 그 칸 [저장] 바로 아래 글로 알린다(빨강 알림 없음) — 성적표 창의 알림은 창 아래 오른쪽에 떠 아래쪽 칸(기타사항)의 [저장]을 덮어,
+   *  실패·충돌은 그 칸 [저장] 바로 아래 글로 알린다(빨강 알림 없음) — 성적표 창의 알림은 창 아래 오른쪽에 떠 아래쪽 칸(선생님 한마디)의 [저장]을 덮어,
    *  다시 누르려면 알림을 먼저 닫아야 했다(저장 걷기 CI). 창 맨 위 오류 줄과 겹쳐 같은 글이 두 번 보이던 것도 없앰.
    *  요청은 조용히(quietly) 보낸다 — 공용 연결 띠(맨 위 빨간 띠)가 칸 아래 글과 다른 글로 같이 뜨거나, 느린 PC 에서 앞 차례 글이 띠에 남던 것(12-23 총괄).
    *  '저장됐는지 모름'(시간 넘김)은 칸 아래 글 자체가 "저장됐을 수 있으니 새로 고침해 확인"이라 알린다(api.ts) */
