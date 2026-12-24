@@ -64,7 +64,7 @@
 .title{font-size:var(--fs-xxl);font-weight:700;letter-spacing:-.4px;color:var(--head)}
 .hrow{min-height:var(--ctl)}
 /* 고르는 칸 줄(거름 줄): 흰 판 하나 안에 한 줄. 차례는 모든 화면 같게 — 학년도 | 화면 고유 탭(시험 등) | 좁히기(고르기, 이름표) → 찾기 → 더 보기
-   (layout.ts condBar 의 first · lead · body). 급이 다르다:
+   (layout.ts condBar 의 first · lead · body). 내신만 시험(학기)이 맨 뒤 — 학년도 → 과목 → 학교급 → 학교 → 학년 → 학기(leadLast, 원장님 결정 12-24). 급이 다르다:
    - 센터는 거름 줄이 아니라 화면 제목 옆 남색 꼬리표(.hctr — 왼쪽 막대 + 굵은 글자, 채우지 않음). 거름 줄 맨 앞은 학년도(굵은 글자 · 굵은 이름표), 뒤와는 세로 줄로 가른다.
    - 화면 고유 탭(시험처럼 내용을 통째로 바꾸는 것): 밑줄 탭 한 모양. 뒤와는 세로 줄로 가른다.
    - 좁히기(과목·학교급·학교·학년·반영 학기…): 고르기 한 모양 + 흐린 이름표, 보통 굵기 글자 */
@@ -74,6 +74,7 @@
   .cond>.cond-f{display:contents}
   .cond .cf:has(>input[type=search]){flex:0 1 200px;min-width:160px} /* 검색 칸은 알약이 많아도 160px 아래로 줄지 않고 다음 줄로(생기부 진단 1280 에서 17px 로 눌리던 것) */
   .cond>.cond-first,.cond.has-lead>.cond-lead{display:flex;align-items:center;gap:var(--sp-2) var(--sp-3);padding-right:var(--sp-3);border-right:1px solid var(--line)}
+  .cond.has-lead.lead-last>.cond-lead{padding-right:0;border-right:0;padding-left:var(--sp-3);border-left:1px solid var(--line)}
 }
 .cond-f{gap:var(--sp-2) var(--sp-3)}
 @media (max-width:767px){.cond-first{display:contents}}
@@ -96,6 +97,8 @@
 @media (max-width:1599px){.cond .cf.cf-hl>.cf-l{display:none}}
 /* 768~1599: 고르기 칸은 글자 폭대로 112~152px(늘지 않음 — 항목 117 점검 1). 152px 고정이면 1440 내신 조건 줄(학년도 · 시험 넷 · 고르기 넷)이 두 줄로 꺾임(CI uiux). 1600 이상은 152px 고정 */
 @media (min-width:768px) and (max-width:1599px){.cond :is(.cond-f,.cond-first) select.sel:not(.fit){width:auto;min-width:calc(var(--sp-7) * 2 + var(--sp-4));max-width:calc(var(--sp-7) * 3 + var(--sp-2))}}
+/* 내신(시험이 맨 뒤 — lead-last)은 768 이상 모두 글자 폭: 기출 화면은 '리포트 있음' 글이 더 있어 152px 고정이면 1707 에서 시험이 둘째 줄로 꺾임. 가장 좁은 폭도 96px(112px 면 글자가 넓은 글꼴 — 리눅스 CI — 에서 27px 넘침) */
+@media (min-width:768px){.cond.lead-last :is(.cond-f,.cond-first) select.sel:not(.fit){width:auto;min-width:calc(var(--sp-7) * 2);max-width:calc(var(--sp-7) * 3 + var(--sp-2))}}
 .cond-first .cf-l{color:var(--head);font-weight:700}
 /* 거름 줄 고르기 글자는 한 가지(총괄 12-19 N3 — 범위 칸 #0e2240·700, 나머지 #2a3344·400 으로 갈려 보였다): 모두 --head · 600(제목 옆 센터 고르기와 같음) */
 .cond .cond-f select,.cond-first select{color:var(--head);font-weight:600}
@@ -103,6 +106,15 @@
 .cond-lead .seg button{height:var(--ctl);border-radius:0;background:transparent;box-shadow:none;color:var(--mute);border-bottom:2px solid transparent;padding:0 var(--sp-2);font-size:var(--fs-m)}
 .cond-lead .seg button.on{background:var(--brand-soft);box-shadow:inset 0 0 0 2px var(--brand);color:var(--brand);font-weight:700;border-bottom-color:transparent;border-radius:var(--r-s)} /* 고른 시험이 바로 보이게 옅은 바탕까지(항목 117 찾기 시험 A07·A14 — 밑줄·굵기만으로는 앞 화면에서 남은 시험을 못 알아봄): 옅은 바탕 + 테두리 */
 .cond-lead .seg button:hover:not(.on){color:var(--ink)}
+/* 리포트가 있는 시험(기출 분석, 원장님 12-24): 진한 글자 + 점, 없는 시험은 흐린 보통 굵기(고를 수는 있음). 점은 자리를 차지하지 않게 단추 모서리에 — 1440 한 줄이 꺾이지 않게.
+   점의 뜻은 줄 끝 '리포트 있음' 글(1600 이상)과 단추 설명(title)으로 */
+.cond-lead .seg button.rep{position:relative;color:var(--ink)}
+.cond-lead .seg button.rep .dot{position:absolute;top:var(--sp-1);right:var(--sp-hair);margin:0}
+.cond-lead .seg button.norep:not(.on){font-weight:400}
+.cond-lead .rep-key{display:inline-flex;align-items:center;gap:var(--sp-1)}
+.cond-lead .rep-key .dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+@media (max-width:1599px){.cond-lead .rep-key{display:none}}
+.cond select option.norep{color:var(--mute);font-weight:400}
 .head .tabs{margin-top:var(--sp-4);border-bottom:1px solid var(--line)}
 /* 탭 줄 오른쪽 끝 고르기(head tabEnd — 모의고사 시험 둘 합계의 견줄 시험, 총괄 msg_51e70bd50811): 탭과 한 줄, 밑줄은 줄 전체. 좁으면 탭 아래 줄로 */
 .head .tabrow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2) var(--sp-3);margin-top:var(--sp-4);border-bottom:1px solid var(--line)}
@@ -238,6 +250,11 @@ html[data-accent="b"] .kpi .k::before{display:none}
 /* ── 빈 화면: 왜 비었는지 한마디 + 그 자리에서 하는 단추 하나. 그림은 두지 않는다 */
 div.empty:not(dialog div.empty)::before,.home-none::before{display:none}
 .empty{padding:var(--sp-7) var(--sp-4);color:var(--mute);font-size:var(--fs-m)}
+/* 자료가 없고 갈 곳이 있는 상자(내신 — 원장님 12-24): 높이는 내용만큼, 까닭 한 줄 옆에 갈 곳 단추, 덧붙이는 줄은 아래 */
+.empty.blank{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);padding:var(--sp-4);text-align:left}
+.blank-in{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--sp-2) var(--sp-3)} /* 표 안 빈 줄(td.empty) 속 — 여백은 칸이 준다 */
+:is(.empty.blank,.blank-in)>p{margin:0}
+.empty.blank>.full{flex:1 1 100%}
 
 /* ── 저장 상태(머리 오른쪽): 알약 하나 */
 .savest{height:30px;padding:0 var(--sp-3)}

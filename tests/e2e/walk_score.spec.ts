@@ -153,7 +153,7 @@ test("8-2 원장: 시간표 · 출제 통계 안내 글은 그대로", async ({ 
   await expect(page.locator("main .content")).toContainText("칸을 누르면 과목·강사를 고칩니다");
   await page.goto(`/#/${WS}/naesin/qstats`); await calm(page);
   await expect(page.locator("main .empty")).toHaveCount(1);
-  await expect(page.locator("main .empty")).toContainText("문항은 [문항 입력]에서 넣습니다.");
+  await expect(page.locator("main .empty").getByRole("link", { name: "문항 입력으로 가기" })).toBeVisible();
 });
 
 /** 본문(표·칸) 위 안내 글 줄 수(390) — 줄 높이로 나눈 값의 합 */
