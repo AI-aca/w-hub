@@ -68,7 +68,7 @@
    - 센터는 거름 줄이 아니라 화면 제목 옆 남색 꼬리표(.hctr — 왼쪽 막대 + 굵은 글자, 채우지 않음). 거름 줄 맨 앞은 학년도(굵은 글자 · 굵은 이름표), 뒤와는 세로 줄로 가른다.
    - 화면 고유 탭(시험처럼 내용을 통째로 바꾸는 것): 밑줄 탭 한 모양. 뒤와는 세로 줄로 가른다.
    - 좁히기(과목·학교급·학교·학년·반영 학기…): 고르기 한 모양 + 흐린 이름표, 보통 굵기 글자 */
-.cond{margin-top:var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-2) var(--sp-3)}
+.cond{margin-top:var(--sp-4);background:var(--panel);border:1px solid var(--box-edge);border-radius:var(--r-l);padding:var(--sp-2) var(--sp-3)}
 @media (min-width:768px){
   .cond{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3)}
   .cond>.cond-f{display:contents}
@@ -99,7 +99,7 @@
 .cond-first .cf-l{color:var(--head);font-weight:700}
 /* 거름 줄 고르기 글자는 한 가지(총괄 12-19 N3 — 범위 칸 #0e2240·700, 나머지 #2a3344·400 으로 갈려 보였다): 모두 --head · 600(제목 옆 센터 고르기와 같음) */
 .cond .cond-f select,.cond-first select{color:var(--head);font-weight:600}
-.cond-lead .seg{background:transparent;padding:0;gap:var(--sp-1);border-radius:0}
+.cond-lead .seg{background:transparent;box-shadow:none;padding:0;gap:var(--sp-1);border-radius:0}
 .cond-lead .seg button{height:var(--ctl);border-radius:0;background:transparent;box-shadow:none;color:var(--mute);border-bottom:2px solid transparent;padding:0 var(--sp-2);font-size:var(--fs-m)}
 .cond-lead .seg button.on{background:var(--brand-soft);box-shadow:inset 0 0 0 2px var(--brand);color:var(--brand);font-weight:700;border-bottom-color:transparent;border-radius:var(--r-s)} /* 고른 시험이 바로 보이게 옅은 바탕까지(항목 117 찾기 시험 A07·A14 — 밑줄·굵기만으로는 앞 화면에서 남은 시험을 못 알아봄): 옅은 바탕 + 테두리 */
 .cond-lead .seg button:hover:not(.on){color:var(--ink)}
@@ -151,7 +151,7 @@ main.main>.content{padding-bottom:calc(var(--sp-7) + var(--toast-room,0px))}
 /* 지우는 동작은 한 모양(항목 117 총괄 12-19 4): 위험 색 굵은 글자, 테두리·바탕 없음 — 여는 링크(남색)·보통 단추와 다른 꼴. 단추(.btn.bad)·글 링크(.lnk.bad) 모두 같게. 누르면 늘 묻는다 */
 :is(.btn,button.lnk).bad{color:var(--bad);font-size:var(--fs-m);font-weight:600;background:transparent;border-color:transparent;box-shadow:none}
 :is(.btn,button.lnk).bad:hover:not(:disabled){color:var(--bad);background:var(--bad-soft);border-color:transparent}
-.seg{border-radius:var(--r-pill)}
+.seg{border-radius:var(--r-pill);box-shadow:inset 0 0 0 1px var(--box-edge)} /* 옅은 바탕이 화면 바탕과 가까워 묶음의 끝이 보이게 선 하나 */
 .seg button{border-radius:var(--r-pill)}
 .seg button.on{color:var(--head)}
 
@@ -206,7 +206,7 @@ table.t :is(th,td).act{text-align:center}
    - 이름 칸: 첫 칸이 이름 칸(.l — 공용 표의 left, 손으로 쓴 표의 class="l")이거나 줄 머리(tbody th)인 표, 입력 표의 붙는 첫 칸(.fx · .stk)
    - 종이(.paper · .rp-page · .rp-t)는 그대로(paper.css). :where 로 감싸 고른 줄 · 경고 줄 · 마우스 올림 바탕이 이름 칸에서도 앞선다 */
 table:is(.t,.g,.rs-q,.mq-cmp):where(:not(.rp-t):not(.paper table):not(.rp-page table)) thead :is(th,.fx),table.g thead tr.av th{background:var(--th-fill);color:var(--ink2);font-weight:700;border-bottom-color:var(--th-edge)}
-main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{background:var(--th-fill);border-bottom-color:var(--th-edge)}
+main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{background:linear-gradient(var(--th-fill),var(--th-fill)) 0 0 no-repeat;background-size:round(down,100%,1px) 100%;border-bottom-color:var(--th-edge)} /* 표가 상자를 꽉 채우면 이 빈 칸이 1px 보다 좁아 상자 테두리 위로 칠해지던 것 → 1px 아래는 칠하지 않음 */
 table.t:where(:not(.rp-t):not(.paper table):not(.rp-page table)) :where(tbody) th{background:var(--th-fill);color:var(--ink2);font-weight:700}
 table.t:where(:not(.rp-t):not(.paper table):not(.rp-page table)) :where(tbody td.l:first-child:not([colspan])){background:var(--th-fill)}
 table.g:where(:not(.paper table)) :where(tbody) td:where(.fx,.stk):where(:first-child){background:var(--th-fill)}
@@ -293,6 +293,10 @@ table.g td.act{text-align:center}
 /* ── 항목 117 총괄 12-19 판정 고침 ──
    면의 층(12): 일하는 곳 바탕을 한 단 짙게(--bg-main) — 흰 조건 줄 · 카드 · 표가 그 위에 놓여 구역이 갈린다. 반짝임·그림자 없이 바탕 차이만 */
 .main{background:var(--bg-main)}
+/* 화면 바탕 위에 바로 놓인 것이 붙어 보이지 않게(바탕을 밝힌 12-24): 리포트 상자의 테두리 · 회색 칩의 선 */
+.main :is(.dg-page,.rs-card,.an-chart){border-color:var(--box-edge)}
+.card .gridwrap{border-color:var(--line)} /* 상자 안의 표 상자는 옅은 선 그대로(선이 두 겹으로 진해지지 않게) */
+.head .chip:not(.ok,.warn,.bad,.info){box-shadow:inset 0 0 0 1px var(--box-edge)}
 /* 390 위 띠(원장님 12-19 '입시 안눌렀으면'): 묶음 이름표 한 칸으로 접지 않고, 넓은 화면처럼 연남색 상자 안에 네 메뉴를 그대로(메뉴 줄은 옆으로 밀어 봄) */
 @media (max-width:767px){
   .top .menu .mgrp{display:flex}
