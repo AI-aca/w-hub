@@ -149,7 +149,7 @@ test("3 평가: 기록 없는 학생은 '기록 없음' · 석차 — · 성적 
   const by = Object.fromEntries((ev.rows as J[]).map((r) => [r.student_id, r]));
   expect([by[S.stu["가상붙갑"]].nrec, by[S.stu["가상붙을"]].nrec, by[S.dup1].nrec, by[S.stu["가상붙병"]].nrec]).toEqual([1, 1, 0, 0]);
   expect(ev.st.n, "반 통계는 기록 있는 둘만").toBe(2);
-  expect(by[S.dup1].final, "점수 셈은 그대로(감점식 20)").toBeCloseTo(20, 6);
+  expect(by[S.dup1].final, "넣은 값이 하나도 없으면 최종도 없음(항목 186 새 기본)").toBeNull();
   expect(ev.st.final).toBeCloseTo((by[S.stu["가상붙갑"]].final + by[S.stu["가상붙을"]].final) / 2, 6);
 
   await prepare(page);

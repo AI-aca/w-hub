@@ -6,6 +6,7 @@ import { inflateRawSync } from "node:zlib";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { SHEET_MODES } from "./sheet_rules";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -55,7 +56,7 @@ test("준비: 과정·모의 6주·학생 6명·성적·조치 기록을 서버 
   const sub = (n: string) => m.subjects.find((s: J) => s.course_id === c && s.name === n).id;
   const stf = (n: string) => m.staff.find((s: J) => s.name === n).id;
   Object.assign(S, { course: c, term: term.id, cls: cls.id, math: sub("대수"), sci: sub("물리") });
-  const base = { course_id: c, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
+  const base = { course_id: c, ...SHEET_MODES, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
   await call(request, o, "rulesSave", { ...base, mock_default: { [S.math]: 40, [S.sci]: 30 } });
   S.sess = [];
   for (const [i, d] of SAT.entries()) {

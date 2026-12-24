@@ -381,43 +381,46 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
 });
 
 // ③ 기록 ~ 리포트: A반 대수 주간 기록(한 주 두 회차 · 엑셀 붙여넣기) → 평가 반 명단 · 관리 대상 · 엑셀 → 학생 리포트 → 보고 · 요청.
-// 손 계산(아래 hand): 항목 점수 = 기록표 식(출결 100−5×결석 주−2×지각 주 · 교재 100−5×미지참 주 · 태도 100−3×지적 횟수 · 과제/참여 A5 B3 C1 D0 평균×20 · 복습 평균)
-//   · 모의 몫 = (수학합/100×120 + 과학합/120×80) ÷ 2(모의고사 메뉴 점수) · 과목 종합 = 비율 합(평가 설정 기본) · 최종 = 수학 60 : 과학 40.
-type Rec = { att?: string; book?: boolean; beh?: number; hw?: string; act?: string };
+// 손 계산(아래 hand): 항목 점수 = 새 과정 기본 방식(구성 정리 문서, 항목 186: 출결 100−5×결석 주−2×지각 주 · 교재 100−5×미지참 주 · 태도 100−3×지적 횟수 · 과제 A100 B60 C20 D0 평균
+//   · 적극성 발표 1회 5점, 최대 100 · 테스트 = 넣은 위클리테스트 평균) · 모의 몫 = 그 과목 원점수 ÷ 만점 × 100 · 과목 종합 = 비율 합 − 노트 미흡 1회 2점(빈 과제 · 테스트 · 모의는 빼고 남은 비율로) · 최종 = 수학 60 : 과학 40.
+type Rec = { att?: string; book?: boolean; beh?: number; hw?: string; act?: number; test?: number; nt?: number };
 // A반 학생 셋의 대수 기록: w1 · w2a(11-14 토) · w2b(11-18 수 — 같은 2주차 두 번째 회차) · w3(엑셀 붙여넣기 과제만)
-const REC: Record<string, { w1: Rec; w2a: Rec; w2b: Rec; w3: Rec; rev: number[] }> = {
-  가상특강일: { w1: { att: "출석", beh: 1, hw: "A", act: "A" }, w2a: { att: "출석", beh: 0, hw: "B", act: "A" }, w2b: { att: "지각", beh: 2 }, w3: { hw: "C" }, rev: [80, 90] },
-  가상특강이: { w1: { att: "지각", book: true, beh: 0, hw: "B", act: "B" }, w2a: { att: "출석", beh: 2, hw: "A", act: "C" }, w2b: { att: "출석", beh: 1 }, w3: { hw: "A" }, rev: [60] },
-  가상특강삼: { w1: { att: "결석" }, w2a: { att: "지각", beh: 1, hw: "C" }, w2b: { att: "결석" }, w3: { hw: "B" }, rev: [] },
+const REC: Record<string, { w1: Rec; w2a: Rec; w2b: Rec; w3: Rec }> = {
+  가상특강일: { w1: { att: "출석", beh: 1, hw: "A", act: 2, test: 80 }, w2a: { att: "출석", beh: 0, hw: "B", act: 1, test: 90, nt: 1 }, w2b: { att: "지각", beh: 2 }, w3: { hw: "C" } },
+  가상특강이: { w1: { att: "지각", book: true, beh: 0, hw: "B", act: 21, test: 60 }, w2a: { att: "출석", beh: 2, hw: "A" }, w2b: { att: "출석", beh: 1, nt: 2 }, w3: { hw: "A" } },
+  가상특강삼: { w1: { att: "결석" }, w2a: { att: "지각", beh: 1, hw: "C" }, w2b: { att: "결석" }, w3: { hw: "B" } }, // 위클리테스트를 안 봄 → 테스트 몫을 빼고 셈
 };
 // 모의고사 메뉴 점수: [대수, 기하 | 물리, 화학] (만점 50 · 50 | 60 · 60). 가상특강육은 응시 안 함
 const MOCK: Record<string, [number, number, number, number]> = {
   가상특강일: [40, 35, 45, 30], 가상특강이: [30, 30, 30, 30], 가상특강삼: [20, 25, 24, 36], 가상특강사: [50, 50, 60, 60], 가상특강오: [10, 10, 12, 12],
 };
-const PT: Record<string, number> = { A: 5, B: 3, C: 1, D: 0 };
-const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+const PT: Record<string, number> = { A: 100, B: 60, C: 20, D: 0 };
+const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 function hand(name: string, W: Record<string, number>, CW: Record<string, number>) {
   const m = MOCK[name];
   const mock = m ? ((m[0] + m[1]) / 100 * 120 + (m[2] + m[3]) / 120 * 80) / 2 : 0;
-  const tot = (v: Record<string, number>) => Object.keys(W).reduce((a, k) => a + v[k] * W[k] / 100, 0);
+  // 빈 항목(null)은 빼고 남은 비율로
+  const tot = (v: Record<string, number | null>, nt = 0) => { const on = Object.keys(W).filter((k) => v[k] != null); return on.reduce((a, k) => a + v[k]! * W[k], 0) / on.reduce((a, k) => a + W[k], 0) - 2 * nt; };
+  const mAlg = m ? m[0] / 50 * 100 : null, mPhy = m ? m[2] / 60 * 100 : null;
   const r = REC[name];
-  let alg: Record<string, number>;
-  if (!r) alg = { att: 100, book: 100, beh: 100, hw: 0, act: 0, test: 0, mock };
+  let alg: Record<string, number | null>, nt = 0;
+  if (!r) alg = { att: 100, book: 100, beh: 100, hw: null, act: 0, test: null, mock: mAlg };
   else {
     const weeks = [[r.w1], [r.w2a, r.w2b], [r.w3]];
     const code = (x: Rec) => (x.att === "결석" ? 2 : x.att === "지각" ? 1 : 0);
     const wk = weeks.map((w) => Math.max(...w.map(code)));
     const all = [r.w1, r.w2a, r.w2b, r.w3];
+    nt = all.reduce((a, x) => a + (x.nt ?? 0), 0);
     alg = {
       att: 100 - 5 * wk.filter((c) => c === 2).length - 2 * wk.filter((c) => c === 1).length,
       book: 100 - 5 * weeks.filter((w) => w.some((x) => x.book)).length,
       beh: Math.max(0, 100 - 3 * all.reduce((a, x) => a + (x.beh ?? 0), 0)),
-      hw: avg(all.filter((x) => x.hw).map((x) => PT[x.hw!])) * 20, act: avg(all.filter((x) => x.act).map((x) => PT[x.act!])) * 20,
-      test: avg(r.rev), mock,
+      hw: avg(all.filter((x) => x.hw).map((x) => PT[x.hw!])), act: Math.min(100, 5 * all.reduce((a, x) => a + (x.act ?? 0), 0)),
+      test: avg(all.filter((x) => x.test != null).map((x) => x.test!)), mock: mAlg,
     };
   }
-  const phy = { att: 100, book: 100, beh: 100, hw: 0, act: 0, test: 0, mock };
-  const a = tot(alg), p = tot(phy);
+  const phy = { att: 100, book: 100, beh: 100, hw: null, act: 0, test: null, mock: mPhy };
+  const a = tot(alg, nt), p = tot(phy);
   return { alg: a, phy: p, final: (a * CW["수학"] + p * CW["과학"]) / (CW["수학"] + CW["과학"]), mock, items: alg };
 }
 const f1 = (v: number) => v.toFixed(1);
@@ -443,7 +446,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   }
   await call(request, "mockPaste", { id: S.mock, cells });
   const R = (await call(request, "rulesGet", { course_id: S.course })).rules;
-  expect([R.weights, R.cat_weights, R.hw_scale, Number(R.note_penalty)]).toEqual([{ att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, { 수학: 60, 과학: 40 }, { A: 100, B: 60, C: 20, D: 0 }, 0]);
+  expect([R.weights, R.cat_weights, R.hw_scale, Number(R.note_penalty)]).toEqual([{ att: 5, book: 5, beh: 5, hw: 10, act: 5, test: 20, mock: 50 }, { 수학: 60, 과학: 40 }, { A: 100, B: 60, C: 20, D: 0 }, 2]);
   const H = Object.fromEntries(STU.map(([n]) => [n, hand(n, R.weights, R.cat_weights)]));
   writeFileSync(`${OUT}/hand.json`, JSON.stringify(H, null, 1));
 
@@ -494,16 +497,18 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
     if (r.book) { clicks++; await page.getByLabel(`${n} 교재 미지참`, { exact: true }).check(); }
     if (r.beh != null) await typeTab(page.getByLabel(`${n} 태도 지적`, { exact: true }), String(r.beh));
     if (r.hw) await pick(page.getByLabel(`${n} 과제`, { exact: true }), r.hw);
-    if (r.act) await pick(page.getByLabel(`${n} 수업 참여`, { exact: true }), r.act);
+    if (r.nt != null) await typeTab(page.getByLabel(`${n} 노트 미흡`, { exact: true }), String(r.nt));
+    if (r.act != null) await typeTab(page.getByLabel(`${n} 발표`, { exact: true }), String(r.act));
+    if (r.test != null) await typeTab(page.getByLabel(`${n} 테스트`, { exact: true }), String(r.test));
   };
   await pickStarts(cond.getByLabel("주", { exact: true }), "1주차");
   await expect(page.getByLabel(`가상특강일 출결`, { exact: true })).toBeVisible(LOAD);
-  // 찾은 것: 주간 입력에는 복습 칸이 없다(그 회차에 이미 적힌 차수만 보임) — 복습은 아래 [항목별] › 복습 테스트에서 넣는다
-  const revCol = await page.getByLabel("가상특강일 복습 1차", { exact: true }).count(); // PR 361 뒤에는 다음 차수 빈 칸이 있음(복습은 아래 항목별에서 넣는 길 그대로 걷는다)
+  // 새 과정 기본 방식(항목 186): 칸 = 발표(횟수) · 테스트(점수) · 노트 미흡(횟수). 수업 참여(A~C) · 복습 칸은 없음
+  for (const x of ["수업 참여", "복습 1차"]) await expect(page.getByLabel(`가상특강일 ${x}`, { exact: true })).toHaveCount(0);
   for (const [n, r] of Object.entries(REC)) await fillRec(r.w1, n);
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await shot(page, "16_주간기록_1주차");
-  done("17a. 주간 기록 1주차(A반 대수 셋)", "-", revCol ? "주간 입력 표에 복습 1차 빈 칸 있음" : "주간 입력 표에 복습 칸 없음");
+  done("17a. 주간 기록 1주차(A반 대수 셋)", "-", "발표 횟수 · 테스트 점수 · 노트 미흡 칸");
   await pickStarts(cond.getByLabel("주", { exact: true }), "2주차");
   const ses = cond.getByLabel("회차", { exact: true });
   await expect(ses).toBeVisible(LOAD);
@@ -520,16 +525,13 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await shot(page, "17_주간기록_2주차_둘째회차");
   done("17b. 주간 기록 2주차(회차 둘 — 회차 고르기로 따로)", "남음(둘째 회차 값)", "같은 주 두 회차 = 회차 고르기 칸 두 개");
 
-  // 17c. 복습 테스트: 보기 [항목별] → 항목 '복습 테스트' → 학생마다 1 · 2차 점수
+  // 17c. 위클리테스트: 보기 [항목별] → 항목 '테스트' → 주간 입력에서 넣은 점수가 주마다 보임
   await press(cond.getByRole("tab", { name: "항목별", exact: true }));
-  await pick(cond.getByLabel("항목", { exact: true }), "review");
-  await expect(page.getByLabel("가상특강일 복습 1차 점수", { exact: true })).toBeVisible(LOAD);
-  for (const [n, r] of Object.entries(REC)) for (const [i, v] of r.rev.entries()) await typeTab(page.getByLabel(`${n} 복습 ${i + 1}차 점수`, { exact: true }), String(v));
-  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
-  await page.reload();
-  await expect(page.getByLabel("가상특강일 복습 2차 점수", { exact: true })).toHaveValue("90", LOAD);
-  await shot(page, "17c_항목별_복습", true);
-  done("17c. 복습 테스트([항목별] › 복습 테스트, 1 · 2차)", "남음");
+  await pick(cond.getByLabel("항목", { exact: true }), "test");
+  await expect(page.getByLabel("가상특강일 1주차 테스트", { exact: true })).toHaveValue("80", LOAD);
+  await expect(page.getByLabel("가상특강이 1주차 테스트", { exact: true })).toHaveValue("60");
+  await shot(page, "17c_항목별_테스트", true);
+  done("17c. 위클리테스트([항목별] › 테스트)", "-", "주간 입력에서 넣은 점수가 그대로 보임");
   await press(cond.getByRole("tab", { name: "주간 입력", exact: true }));
 
   // 18. 3주차: [엑셀에서 붙여넣기] 과제(이름 · 등급 세 줄)

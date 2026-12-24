@@ -10,6 +10,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { seedTermMock } from "./term_mock_seed";
 import { API, SIGN, WEB } from "./urls";
 import { failShown } from "./toast_kit";
+import { SHEET_RULES } from "./sheet_rules";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ mode: "serial" });
@@ -127,6 +128,7 @@ test("준비: 과정 · 학기 · 과목 둘 · 반 둘 · 학생 둘(1반) · �
   await call(request, "classSetup", { kind: "course", name: COURSE });
   let m = await call(request, "classMeta");
   S.course = m.courses.find((c: J) => c.name === COURSE).id;
+  await call(request, "rulesSave", { course_id: S.course, ...SHEET_RULES }); // 엑셀 방식 과정(손 계산 기준)
   await call(request, "classSetup", { kind: "term", course_id: S.course, name: TERM, starts_on: "2026-03-01", ends_on: "2026-12-31" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "대수", category: "수학" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "물리", category: "과학" });

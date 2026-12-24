@@ -17,6 +17,7 @@ import { classCond } from "./cond";
 import { EV } from "../../shared/core/class_words";
 import { innerTabs } from "./inner";
 import { weeklyDirty } from "./week_state";
+import { sheetWay } from "./evaltext";
 import { classLogButton, clearSaveState, isCode, saveOnce, saveView } from "./log";
 
 interface Rules {
@@ -212,16 +213,17 @@ export function rulesMain(app: App): TemplateResult {
   ${periodCard(app, ad)}</div>`;
 }
 
-/** 셈 방식(짜임 글 4-8): 과정마다 고른다. 기본값은 지금 셈. 위 [저장]으로 다른 기준과 한 번에 적용 */
+/** 셈 방식(짜임 글 4-8): 과정마다 고른다. 맨 위 것이 기본(구성 정리 방식, 항목 186), 셋을 모두 아래 것으로 두면 엑셀 기록표 방식(빈 항목 0점). 위 [저장]으로 다른 기준과 한 번에 적용 */
 function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
   const sel = (k: "mock_mode" | "act_mode" | "test_mode", label: string, opts: [string, string][]) => html`<label style=${COL}><span style="white-space:nowrap">${label}</span><select class="sel" style="width:100%;max-width:none" ?disabled=${!ad} aria-label=${label}
     @change=${(e: Event) => { f[k] = (e.target as HTMLSelectElement).value; app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${f[k] === v}>${l}</option>`)}</select></label>`;
-  return html`<div class="card"><div class="ch"><b>셈 방식</b><span class="note">과정마다 · 기본은 지금 셈</span></div><div class="cb rl">
-    ${sel("mock_mode", `${EV} 몫`, [["avg", "회 환산 평균(모든 과목 같은 값)"], ["subject", "과목마다(그 과목 원점수 ÷ 만점)"]])}
-    ${sel("act_mode", "발표 점수", [["grade", "등급 평균"], ["count", "발표 1회 +5점(100까지)"]])}
-    ${sel("test_mode", "테스트", [["review", "복습 테스트 차수"], ["week", "수업마다 테스트 칸(빈칸 뺌)"]])}
+  return html`<div class="card"><div class="ch"><b>셈 방식</b><span class="note">과정마다</span></div><div class="cb rl">
+    ${sel("mock_mode", `${EV} 몫`, [["subject", "과목마다(그 과목 원점수 ÷ 만점)"], ["avg", "회 환산 평균(모든 과목 같은 값)"]])}
+    ${sel("act_mode", "발표 점수", [["count", "발표 1회 +5점(100까지)"], ["grade", "등급 평균"]])}
+    ${sel("test_mode", "테스트", [["week", "위클리테스트(수업마다 점수 칸)"], ["review", "복습 테스트 차수"]])}
     ${f.test_mode === "review" ? html`<label style="white-space:nowrap">복습 차수<input class="sel" style="width:80px" type="number" min="1" max="20" step="1" .value=${live(String(f.review_n ?? 2))} ?disabled=${!ad}
-      @input=${(e: Event) => { f.review_n = Number((e.target as HTMLInputElement).value); app.redraw(); }}>회</label>` : nothing}</div></div>`;
+      @input=${(e: Event) => { f.review_n = Number((e.target as HTMLInputElement).value); app.redraw(); }}>회</label>` : nothing}
+    <p class="note" style="margin:0;flex:1 1 100%" data-testid="blank-how">${sheetWay(f) ? "빈 항목: 0점으로 셈(엑셀 기록표 방식)" : "빈 항목: 과제 · 테스트 · 모의고사가 비면 빼고 남은 비율로 셈"}</p></div></div>`;
 }
 
 /** 학기 모의고사: 이 학기의 ${EV} 회차 = 모의고사 시험을 잇는다(관리 권한). 점수·커트라인은 모의고사에서 넣고 여기서는 잇기·풀기·석차 기준만 */

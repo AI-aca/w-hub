@@ -194,12 +194,12 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
   near(ga.mock[0].conv.v, 200, "환산 총점"); eq(ga.mock[0].conv.pct, 33.3); near(ga.mock[0].conv.avg, (200 + 100 + 154) / 3, "환산 평균");
   eq(ga.adm.length, 8); eq(ga.rec, { gname: "서울과학고", pv: "안전" });
   eq(ga.plan.length >= 1 && ga.plan.every((p: J) => p.t && p.a && p.h && p.goal), true, "실행 계획");
-  // 과목 종합(7절, 이 과정 비율 출결·교재·태도·적극성 5 · 과제 10 · 복습 20 · 모의 50) = 출결·교재·태도 100×5% ×3 + 빈 항목 0 + 모의 몫 m×50%
-  //   모의 몫 = 회 환산 ÷ 2 의 평균, 과목마다 같은 값 → 가 100 · 나 50 · 다 77
-  const tot = (m: number) => 15 + 0.5 * m;
+  // 과목 종합(구성 정리 방식, 항목 186): 출결·교재·태도 100 × 5% 셋 + 발표 0 + 모의 m × 50%, 빈 과제 · 테스트는 빼고 남은 비율 70 으로 나눔
+  //   모의 = 과목마다 원점수 ÷ 만점: 대수 가 40/40 · 나 20/40 · 다 30/40 = 100 · 50 · 75, 물리 30/30 · 15/30 · 24/30 = 100 · 50 · 80
+  const tot = (m: number) => (15 + 0.5 * m) / 0.7;
   eq(ga.bars.map((b: J) => b.name), ["대수", "물리"]);
-  near(ga.bars[0].v, tot(100), "가 대수 종합"); near(ga.bars[0].avg, (tot(100) + tot(50) + tot(77)) / 3, "대수 반 평균");
-  near(ga.bars[1].avg, (tot(100) + tot(50) + tot(77)) / 3, "물리 반 평균(모의 몫은 세 과목 같은 값)");
+  near(ga.bars[0].v, tot(100), "가 대수 종합"); near(ga.bars[0].avg, (tot(100) + tot(50) + tot(75)) / 3, "대수 반 평균");
+  near(ga.bars[1].avg, (tot(100) + tot(50) + tot(80)) / 3, "물리 반 평균(모의 몫은 과목마다)");
   // 총평: 입력 권한만 저장, 빈 문안이면 자동 문안으로
   const save = (token: string, body: string) => W(token, "reportTextSave", { term_id: I.term, student_id: I["가학생"], k: 1, body });
   eq((await save(viewer, "고친 총평")).status, 403);

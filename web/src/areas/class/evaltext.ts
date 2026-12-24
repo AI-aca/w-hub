@@ -40,7 +40,14 @@ export interface EvResp {
   cut: Cut; groups: string[]; schools: [string, number][];
   /** 모의 몫 셈 방식(avg = 회 환산 평균 · subject = 과목마다) */
   mock_mode: string; skips: EvSkip[];
+  /** 적극성(count = 발표 횟수 · grade = 등급) · 테스트(week = 위클리테스트 · review = 복습 테스트) 셈 방식 */
+  act_mode?: string; test_mode?: string;
+  /** 모의 몫이 과목마다인데 이은 모의고사에 같은 이름의 칸이 없는 과목 */
+  mock_miss?: string[];
 }
+
+/** 엑셀 기록표 방식(셈 방식 셋이 모두 기록표 꼴 — 빈 항목 0점)인가. 서버 lib/weekly_eval.ts sheetWay 와 같은 규칙 */
+export const sheetWay = (r: { mock_mode?: string; act_mode?: string; test_mode?: string }): boolean => r.mock_mode !== "subject" && r.act_mode !== "count" && r.test_mode !== "week";
 
 /** '일부 과목' 표(검수 M-2): 그 값에 결석 과목이 있어 본 과목만으로 낸 회차가 섞였을 때. 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */
 export function partTag(rounds: number[] | null | undefined, trend?: Trend[]): TemplateResult | typeof nothing {

@@ -306,10 +306,10 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   for (const x of ["mock_max", "cut", "hope", "report", "rules"]) ok(t.includes(x), x);
   const rl = (await logs()).filter((x) => x.target === "rules").at(-1)!;
   eq([rl.before.weights.test, rl.after.weights.test], [30, 25]);
-  // 셈 방식 셋 · 복습 차수(총괄 결정 12-19): 기본값 = 지금 셈, 보내지 않으면 그대로, 틀린 값은 400
+  // 셈 방식 셋 · 복습 차수(총괄 결정 12-19): 기본값 = 구성 정리 방식(항목 186), 보내지 않으면 그대로, 틀린 값은 400
   const md = (r: J) => [r.mock_mode, r.act_mode, r.test_mode, r.review_n];
   const r0 = ok200(await W("adm", "rulesGet", { course_id: I.course })).rules;
-  eq(md(r0).slice(0, 3), ["avg", "grade", "review"], "기본값");
+  eq(md(r0).slice(0, 3), ["subject", "count", "week"], "기본값 = 구성 정리 방식(항목 186)");
   const m1 = ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, mock_mode: "subject", act_mode: "count", test_mode: "week", review_n: 6 })).rules;
   eq(md(m1), ["subject", "count", "week", 6]);
   eq(md(ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, from: m1 })).rules), ["subject", "count", "week", 6], "옛 화면처럼 셈 방식을 안 보내면 그대로");

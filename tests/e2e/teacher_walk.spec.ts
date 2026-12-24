@@ -418,7 +418,9 @@ function hand(nm: string, R: J): J {
     test: tests.length ? tests.reduce((a, b) => a + b, 0) / tests.length : 0, mock: 0,
   };
   const Wt = R.weights;
-  const total = (c.att * Wt.att + c.book * Wt.book + c.beh * Wt.beh + c.hw * Wt.hw + c.act * Wt.act + c.test * Wt.test + c.mock * Wt.mock) / 100;
+  // 모의고사는 보지 않은 과정: 엑셀 방식이 아니면 빈 항목(모의 · 안 본 테스트)은 빼고 남은 비율로 나눈다(항목 186)
+  const on = ["att", "book", "beh", "hw", "act", ...(tests.length ? ["test"] : [])] as (keyof typeof c)[];
+  const total = on.reduce((a, k) => a + c[k] * Wt[k], 0) / on.reduce((a, k) => a + Number(Wt[k]), 0);
   return { ...c, total };
 }
 
