@@ -8,6 +8,7 @@
 // 비밀값 규칙: adminCode·masterCode·geminiKey 와 이름이 코드·키·비밀번호 꼴인 설정은 값을 읽지 않는다(키 이름만 목록에).
 //   GAS 주소·폴더 링크(masterUrl·mainServerLink·시험지 targetFolderUrl)도 옮기지 않는다.
 // 멈추는 경우(throw)는 원본 짜임이 설계와 다를 때뿐이고, 메시지에는 시트 이름·줄 번호·칸 이름만 넣는다(학생 이름·점수 값 없음).
+import { createHash } from "node:crypto";
 import type { ReadSheet } from "../../web/src/shared/core/xlsx_read.ts";
 import { MAX_BYTES as BANNER_MAX, sniff as brandSniff } from "../../supabase/functions/api/lib/brand_rules.ts";
 import { parseBank } from "./diag_sheet_bank.ts";
@@ -28,6 +29,11 @@ export const KIND_LABEL: Record<Kind, string> = {
 export interface Rec { key: string; data: Record<string, unknown> }
 export type Records = Record<Kind, Rec[]>;
 /** 받은 파일 하나(이미지·오디오·로고). 내용은 받지 않고 지문만 */
+/** 옛 줄 이름(학생ID·문항번호) → key 조각. 시트 줄 번호는 앞줄을 지우면 밀리므로 쓰지 않는다(옛 사이트도 응시는 학생ID, 문항은 문항번호로 줄을 찾음).
+ *  영숫자·_·- 만이면 그대로, 아니면(한글·':' 등) 지문 — key 는 화면·장부에 나가므로 이름 같은 글자를 넣지 않는다 */
+export const keyPart = (id: string): string => (/^[A-Za-z0-9_-]{1,60}$/.test(id) ? id : `~${hash16(id)}`);
+export const hash16 = (t: string): string => createHash("sha256").update(t).digest("hex").slice(0, 16);
+
 /** mime = 머리 바이트로 본 실제 종류가 그 자리에 허용되면 그것(diag_media.ts realMime). 없으면 이름 확장자로 */
 export interface MediaFile { name: string; drive_id: string; bytes: number; sha256: string; mime?: string; /** 로고·배너 파일의 내용(성적표 배너 자리용, 400KB 이하만) */ data?: Uint8Array }
 /** 시험지 폴더 하나({A|B}_{이름} 또는 백업/ 안의 지운 시험지 폴더) */
@@ -134,6 +140,12 @@ export function headCols<K extends string>(rows: Cell[][], want: Record<K, strin
   }
   if (!best) throw new Error(`${where}: 머리 줄이 없습니다.`);
   throw new Error(`${where}: 머리 칸(${best.map((k) => want[k][0]).join("·")})을 찾지 못했습니다.`);
+}
+
+/** 머리 줄에서 도구가 모르는 칸을 이름으로 알린다 — 없어도 되는 칸(코멘트 등)의 머리글이 조금 다를 때 말없이 빠지지 않게 */
+export function strangers(head: Cell[], col: Record<string, number>, where: string, ctx: Ctx) {
+  const known = new Set(Object.values(col));
+  head.forEach((h, i) => { if (s(h) !== "" && !known.has(i)) ctx.note(`${where} 모르는 머리 칸(읽지 않음): ${s(h)}`); });
 }
 
 /** 숫자 칸: 숫자 그대로 · '12' '85.5%' 같은 글자는 숫자로 · 빈칸 null · 그 밖은 멈춤 */

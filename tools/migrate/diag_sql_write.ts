@@ -141,7 +141,7 @@ export class Writer {
       }
       case "item_details": return await this.details(key, d);
       case "comments": {
-        const att = this.wid("attempts", key.replace(/^c:((?:paper|bak):[^:]+:\d+).*$/, "att:$1"));
+        const att = this.wid("attempts", key.replace(/^c:((?:paper|bak):[^:]+:[^:]+).*$/, "att:$1"));
         if (att == null) throw new Error(`코멘트의 응시 줄이 없습니다(${key}).`);
         if (old != null && await upd(tx`update assess.attempt_comments set attempt_id = ${att}, kind = ${s(d.kind)}, section = ${s(d.section)}, body = ${s(d.body)},
             source = 'legacy', ver = ver + 1, updated_by = ${BY}, updated_at = now() where id = ${old} returning id`) != null) return old;

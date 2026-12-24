@@ -21,7 +21,8 @@ import { S } from "./bank/state";
 import { type AttemptRow, gradeChip, paperChip, pickFirst, score, waiting } from "./common";
 import { diagRecent as recent, diagYear as yearOf, diagYears } from "./dates";
 import { below, clearBelow, commentDirty, hooks, R } from "./report_below";
-import { commentOf, type Rep, sheet, V } from "./report_sheet";
+import { commentOf, type Rep, V } from "./report_data";
+import { fitPages, sheet } from "./report_sheet";
 
 const C = { ws: "", pid: -1, rows: null as AttemptRow[] | null, err: "", year: "", grade: "", recent: true, cols: [] as Col<AttemptRow>[] };
 const TS: TableState = { sort: "", desc: false };
@@ -90,7 +91,7 @@ function open(app: App, id: number): void {
     if (!r) return;
     if (commentDirty() && !(await ask("인쇄", "저장하지 않고 고치던 코멘트가 있습니다. 저장한 글로 인쇄할까요?", "인쇄"))) return;
     if (!commentOf(r, "overall")?.body && !(await ask("인쇄", "종합 코멘트가 아직 없습니다. 코멘트 없이 인쇄할까요?", "인쇄"))) return;
-    return printPapers(() => sheet(app, r), undefined, `${r.attempt.taker_name} 성적표`);
+    return printPapers(() => sheet(app, r), fitPages, `${r.attempt.taker_name} 성적표`);
   };
   const spec: ViewerSpec = {
     title: "진단 성적표", list, print,

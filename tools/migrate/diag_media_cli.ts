@@ -14,12 +14,13 @@
 //   출력: 화면에는 개수·합계와 옮길 줄 key 만. 파일 이름·받은 폴더 안 위치가 든 목록은 받은 폴더 옆 <받은 폴더>.diag-media-list.txt 에만 적는다(저장소·문서에 남기지 않음). 학생 이름·점수 없음.
 //   run --apply 는 짝 없음·규칙 위반·받은 파일 없는 줄이 있으면 --accept-gaps 없이는 올리지 않는다(검수 Rv284 9 — 목록 파일을 보고 그대로 가도 되는지 사람이 정함).
 //   DB 에는 짝 표시가 없고 저장소에만 하나 있으면(앞서 올리다 끊김 등) 저절로 잇지 않고 멈춘다 — 이 DB 가 맞으면 멈춤 안내에 나온 값을 그대로 --adopt-pair=<값> 으로(검수 Rv284 A2 · N2).
+//   짝표에 있는데 받은 폴더에 없는 파일이 있으면 run · compare 는 멈춘다(--accept-gaps 로도 못 넘어감). 빼고 넣으려면 파일마다 --allow-missing=<목록 파일의 이름> 을 하나씩(diag.ts 도 같음).
 //   undo 와 run(·diag.ts run --apply)은 같이 돌리지 않는다(검수 Rv284 8·C). 같이 돌아도 diag.ts 넣기는 잠금 안에서 다시 보고 멈추지만, 올리기가 '같음'으로 건너뛴 파일을 undo 가 지울 수는 있다.
 //   끝 코드: 실패·다름·애매·규칙 위반·받은 파일 없음이 있으면 1.
 import { parseDiag } from "./diag_sheet.ts";
 import { checkPlan, compareMedia, denoFs, type ManifestRow, mediaPlan, restStore, scanMedia, scanSummary, undoMedia, uploadPlan } from "./diag_media.ts";
 import { checkPair, lockedInUse, readDbSide } from "./diag_media_db.ts";
-import { loadSourceFull, storeFrom } from "./diag_source.ts";
+import { loadSourceFull, missingLeft, missingStop, storeFrom } from "./diag_source.ts";
 import { explain } from "./run.ts";
 import { ensurePrivate } from "./storage_rest.ts";
 import { MEDIA_BUCKET } from "../../supabase/functions/api/lib/bank_media_rules.ts";
@@ -41,7 +42,7 @@ export async function planOf(args: string[]) {
   const local = new Map(plan.items.map((i) => [i.key, i.local]));
   const summary = {
     받은_파일: scanSummary(scan.files, att.no_id),
-    짝짓기: { 짝표_줄: manifest.length, 안_맞은_짝표_줄: att.unused, 겹친_짝표_줄: att.dup, 애매: att.ambiguous.length, 짝_없음: att.unmatched.length, 이름만으로_이음: att.name_only.length },
+    짝짓기: { 짝표_줄: manifest.length, 안_맞은_짝표_줄: att.unused, 짝표에_있는데_없는_파일: att.missing.length, 겹친_짝표_줄: att.dup, 애매: att.ambiguous.length, 짝_없음: att.unmatched.length, 이름만으로_이음: att.name_only.length, 크기로_이음: att.by_size.length },
     계획: {
       올릴_파일: plan.items.length, 바이트: plan.items.reduce((a, i) => a + i.bytes, 0), 받은_파일_없는_줄: plan.missing_local.length,
       확장자와_실제_종류가_달라_실제_종류로_올림: plan.renamed.length, notes: { ...scan.notes, ...plan.notes },
@@ -49,13 +50,14 @@ export async function planOf(args: string[]) {
     규칙_위반: { 크기_초과: issues.filter((i) => i.why === "too_big").length, 종류_다름_또는_읽지_못함: issues.filter((i) => i.why === "bad_type").length },
   };
   const lists: Record<string, string[]> = {
-    애매한_파일: att.ambiguous, 짝_없는_파일: att.unmatched, 이름만으로_이은_파일: att.name_only, 받은_파일_없는_줄: plan.missing_local,
+    짝표에_있는데_없는_파일: att.missing,
+    애매한_파일: att.ambiguous, 짝_없는_파일: att.unmatched, 이름만으로_이은_파일: att.name_only, 크기로_이은_파일: att.by_size, 받은_파일_없는_줄: plan.missing_local,
     실제_종류로_올리는_파일: plan.renamed.map((k) => `${k} · ${rel(root, local.get(k) ?? "")}`),
     규칙_위반_파일: issues.map((i) => `${i.why} · ${rel(root, i.local)} · ${i.detail}`),
   };
   const bad = att.ambiguous.length + issues.length + plan.missing_local.length;
   const gaps = { 짝_없음: att.unmatched.length, 규칙_위반: issues.length, 받은_파일_없는_줄: plan.missing_local.length };
-  return { root, plan, summary, lists, bad, ambiguous: att.ambiguous.length, gaps };
+  return { root, plan, summary, lists, bad, ambiguous: att.ambiguous.length, gaps, missing: att.missing };
 }
 
 /** 목록 파일 쓰기(받은 폴더 옆). 화면에는 개수와 이 파일 위치만 */
@@ -87,11 +89,13 @@ async function main(args: string[]): Promise<number> {
     console.log(apply ? "되돌리기:" : "되돌리기 시험(지우지 않음):", JSON.stringify(r, null, 1));
     return 0;
   }
-  const { root, plan, summary, lists, bad, ambiguous, gaps } = await planOf(args);
+  const { root, plan, summary, lists, bad, ambiguous, gaps, missing } = await planOf(args);
   console.log("미리 보기:", JSON.stringify(summary, null, 1));
   const lp = await writeLists(root, lists);
   if (lp) console.log(`파일 이름이 든 목록: ${lp}(받은 폴더 옆에만 적음)`);
-  if (cmd === "plan") return bad ? 1 : 0;
+  const lack = missingLeft(missing, args).length;
+  if (cmd === "plan") { if (lack) console.log(missingStop(lack)); return bad || lack ? 1 : 0; }
+  if (lack) throw new Error(missingStop(lack));
   if (apply && !target) throw new Error("run --apply 는 --target(또는 TARGET_DB_URL)이 필요합니다 — DB·저장소 양쪽에 짝 표시를 남기거나 맞춰 봅니다. 아무것도 올리지 않았습니다.");
   if (apply && ambiguous && !args.includes("--accept-ambiguous")) {
     throw new Error(`짝이 애매한 파일이 ${ambiguous}개 있습니다(목록 파일 참고). 짝표를 고치거나, 그 파일들을 드라이브 ID 없이 올려도 되면 --accept-ambiguous 를 함께 넘기세요. 아무것도 올리지 않았습니다.`);

@@ -8,8 +8,8 @@
   --chart-1:#0e2240; --chart-2:#b3861a; --chart-3:#6b86b3; --chart-4:#8f6410; --chart-5:#8592a8; --chart-6:#4a5466;
   /* 차트 축·눈금·글자 */
   --chart-axis:#8794a7; --chart-grid:#e3e8f0; --chart-text:#4a5466; --chart-fs:11px; --chart-fs-s:10px;
-  /* 종이 글자 크기 6단계(A4 794px 바탕): 각주 · 작은 칸 · 본문·표 · 소제목 · 제목 · 큰 숫자 */
-  --p-fs-1:9px; --p-fs-2:10.5px; --p-fs-3:12px; --p-fs-4:14px; --p-fs-5:18px; --p-fs-6:22px;
+  /* 종이 글자 크기 7단계(A4 794px 바탕): 각주 · 작은 칸 · 본문·표 · 소제목 · 제목 · 큰 숫자 · 가장 큰 숫자(진단 성적표 총점) */
+  --p-fs-1:9px; --p-fs-2:10.5px; --p-fs-3:12px; --p-fs-4:14px; --p-fs-5:18px; --p-fs-6:22px; --p-fs-7:36px;
   /* 종이 글자·표 */
   --p-paper:#fff; --p-head:#0e2240; --p-ink:#2a3344; --p-mute:#4a5466;
   --p-th-bg:#eef2f8; --p-th-ink:#0e2240; --p-line:#b9c4d6; --p-line2:#e3e8f0; --p-sum-bg:#f3f6fa; --p-hl-bg:#fcf0d0; --p-hl-ink:#8f6410;

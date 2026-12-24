@@ -1,5 +1,6 @@
 // 글 칸(여러 줄) 공용 부품 하나(docs/화면_기준.md 4-2): 잡아 늘리는 손잡이 없이(resize:none) 글 분량에 맞게 높이가 늘고 준다.
 // 한 줄 높이에서 시작해 화면 높이의 절반(50vh)까지 늘고, 그보다 길면 칸 안에서 굴린다.
+//   창 전체가 이미 굴러가는 곳(성적표 보기 창의 코멘트)은 class="ta-full" 을 붙인다: 글 전체를 펼쳐 굴림이 창 하나뿐(칸 안 굴림과 겹치지 않음).
 // 쓰는 법: html`<textarea ${grow()} .value=${v} @input=${…}></textarea>` — 사이트의 모든 <textarea> 가 이것을 쓴다(tools/ui-check.mjs 가 검사).
 // 높이를 다시 재는 때: 처음 그릴 때 · 값이 밖에서 바뀌어 다시 그릴 때 · 입력·붙여넣기(input) · 칸 넓이가 바뀔 때(줄바꿈이 달라짐) · 숨어 있다가 보일 때.
 import { noChange } from "lit-html";
@@ -38,8 +39,9 @@ function fitMany(all: HTMLTextAreaElement[]): void {
   const border = els.map((el) => { const cs = getComputedStyle(el); return parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth); });
   for (const el of els) el.style.height = "auto";
   const want = els.map((el, i) => el.scrollHeight + border[i]);
-  const max = Math.round(innerHeight * MAX_SHARE);
+  const half = Math.round(innerHeight * MAX_SHARE);
   els.forEach((el, i) => {
+    const max = el.classList.contains("ta-full") ? Infinity : half;
     el.style.height = `${Math.min(want[i], max)}px`;
     el.style.overflowY = want[i] > max ? "auto" : "hidden";
     fitted.set(el, el.value);
