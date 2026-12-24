@@ -15,7 +15,8 @@ if (SLOT !== 0 && !env.PGPORT && !env.SUPABASE_DB_URL) {
 const port = (k: string, def: number) => Number(env[k] ?? def + SLOT * 200);
 // 화면(vite) 포트는 E2E_WEB_PORT 로 바꿀 수 있다. 시험 서버(tests/local/serve.ts)도 같은 값으로 허용 출처를 정한다.
 export const WEB_PORT = port("E2E_WEB_PORT", 5199);
-export const WEB = `http://localhost:${WEB_PORT}`;
+// localhost 가 아니라 127.0.0.1: 이 PC(Windows)에서 localhost 는 ::1 을 먼저 두드리는데 그 연결이 가끔 10초씩 멈춰 화면 시험이 시간 초과했다(12-25 잼)
+export const WEB = `http://127.0.0.1:${WEB_PORT}`;
 // 시험 서버 포트도 E2E_API_PORT · E2E_SIGN_PORT 로 바꿀 수 있다(tests/local/serve.ts 와 같은 값).
-export const API = `http://localhost:${port("E2E_API_PORT", 8000)}/api`;
-export const SIGN = `http://localhost:${port("E2E_SIGN_PORT", 8099)}/sign`;
+export const API = `http://127.0.0.1:${port("E2E_API_PORT", 8000)}/api`;
+export const SIGN = `http://127.0.0.1:${port("E2E_SIGN_PORT", 8099)}/sign`;
