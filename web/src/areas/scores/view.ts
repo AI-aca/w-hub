@@ -7,6 +7,7 @@
 // 권한(Q-03): 보기 = 열람, 점수 입력 = 입력, 시험 만들기·설정·삭제·되돌리기 = 관리. 서버가 같은 규칙으로 막는다.
 //   권한이 없는 화면 주소로 들어오면 말없이 다른 화면으로 보내지 않고 까닭과 갈 곳을 보인다(화면_기준 5-4).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href, markQ, qChanged, replaceHash, withQ } from "../../shared/core/route";
 import { errMsg, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
@@ -154,14 +155,15 @@ function nav(app: App, tab: string, id: number): TemplateResult {
 function createDialog(app: App): void {
   // 새 시험의 학년도는 올해가 기본(지난 해를 보고 있어도 — 1월에 앞 해 시험이 보일 때 새 해 시험을 지난 해로 만들지 않게). 올해 뒤 해를 보고 있으면 그 해
   const year = Math.max(thisYear(), M.year);
-  const list = (M.list ?? []).filter((e) => e.school_year === year);
-  const prev = [...list].sort((a, b) => b.round - a.round)[0];
+  /** 그 학년도의 마지막 차수 시험(= 복사할 시험). 학년도를 바꾸면 차수와 함께 그 학년도 것으로 바뀐다(총괄 결정 12-25) */
+  const last = (y: number) => (M.list ?? []).filter((e) => e.school_year === y).sort((a, b) => b.round - a.round)[0];
+  const next = (y: number) => (last(y)?.round ?? 0) + 1;
   // 같은 학년도에 앞 차수 시험이 있으면 복사 칸을 처음부터 켠다(모의고사 걷기 12-22, 총괄 결정 4) — 없으면 칸 자체가 없음
-  const f = { year, round: list.length ? Math.max(...list.map((e) => e.round)) + 1 : 1, title: defaultTitle(app), copy: !!prev, err: "", busy: false };
-  openDialog("새 시험 만들기", (close, redraw) => html`<div class="db">
+  const f = { year, round: next(year), title: defaultTitle(app), copy: true, err: "", busy: false };
+  openDialog("새 시험 만들기", (close, redraw) => { const prev = last(f.year); return html`<div class="db">
       <div class="frm">
-        <label>학년도 <input class="sel" type="number" aria-label="학년도" .value=${String(f.year)} @input=${(e: Event) => { f.year = Number((e.target as HTMLInputElement).value); }}></label>
-        <label>차수 <input class="sel" type="number" aria-label="차수" .value=${String(f.round)} @input=${(e: Event) => { f.round = Number((e.target as HTMLInputElement).value); }}></label>
+        <label>학년도 <input class="sel" type="number" aria-label="학년도" .value=${String(year)} @input=${(e: Event) => { f.year = Number((e.target as HTMLInputElement).value); f.round = next(f.year); redraw(); }}></label>
+        <label>차수 <input class="sel" type="number" aria-label="차수" .value=${live(String(f.round))} @input=${(e: Event) => { f.round = Number((e.target as HTMLInputElement).value); }}></label>
         <label>시험 이름 <input class="sel" aria-label="시험 이름" .value=${f.title} @input=${(e: Event) => { f.title = (e.target as HTMLInputElement).value; }}></label>
       </div>
       ${prev ? html`<label style="display:flex;gap:6px;align-items:center;margin-top:12px"><input type="checkbox" .checked=${f.copy} @change=${(e: Event) => { f.copy = (e.target as HTMLInputElement).checked; }}>
@@ -177,5 +179,5 @@ function createDialog(app: App): void {
           close(); M.year = f.year; await loadList(app); toast("시험을 만들었습니다. 문항 구성을 입력하세요.", "ok");
           go(app.ws, "mock", String(r.id), "settings");
         } catch (e) { f.err = errMsg(e); f.busy = false; redraw(); }
-      }}>만들기</button></div>`, { leave: savingLeave(() => f.busy) });
+      }}>만들기</button></div>`; }, { leave: savingLeave(() => f.busy) });
 }

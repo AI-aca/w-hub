@@ -40,15 +40,19 @@ function makeExam(r: () => number, people: { name: string; center: string }[], r
   const score = (max: number) => { const x = r(); return x < 0.12 ? null : x < 0.2 ? 0 : x < 0.45 ? Math.min(max, pick([0, 1, 2, 2.5, 3])) : Math.round(r() * max * 2) / 2; };
   const big = pick(W.GRADES);
   const students = people.filter(() => r() < 0.85).map((p) => {
-    const only = r();
+    const only = r(), none = r() < 0.06; // none = 응시 줄만 있고 점수가 하나도 없음
     return { name: p.name, center: p.center, grade: r() < 0.45 ? big : pick(["", "초6", "중1", "중2", "중3"]),
-      m: math.items.map((it) => (only < 0.08 ? null : score(it.max))), s: sci.items.map((it) => (only > 0.92 ? null : score(it.max))) };
+      m: math.items.map((it) => (none || only < 0.08 ? null : score(it.max))), s: sci.items.map((it) => (none || only > 0.92 ? null : score(it.max))) };
   });
   const cut = () => (r() < 0.3 ? null : Math.round(r() * 1200) / 10);
   const cutoffs = Array.from({ length: int(0, 5) }, (_, i) => ({ name: pick(["서울, 경기, KSA", "인천, 대구, 대전", "광주, 세종", `줄${i}`]), math: cut(), sci: cut() }));
   return { year: 2028, round, config: { title: pick(["가상 전국 모의고사", "가상 11.07 모의고사", "1학년 11.21 형성평가"]), math, sci, conv: { math: pick(["1.2", "1", "0.8"]), sci: pick(["2/3", "0.5", "1"]) }, cutoffs }, students };
 }
 const peopleOf = (r: () => number, n: number) => Array.from({ length: n }, (_, i) => ({ name: `학생${i}${r() < 0.1 ? " " : ""}`.trim(), center: CENTERS[Math.floor(r() * CENTERS.length)] }));
+
+/** 일부러 다름(총괄 결정 12-25): 화면에 적는 인원은 점수가 하나라도 있는 학생 수 → 원본 함수에도 그 수를 N 으로 주고, 학년 평균 안내의 인원 글자도 그 수로 바꿔 대조한다 */
+const scored = (k: J): J => ({ ...k, N: k.cols.tot.n });
+const gradeNote = (t: string[], k: J): string[] => t.map((x) => x.replace(/이 시험 (초6|중1|중2|중3) 응시자\(\d+명\)/g, (_, g: string) => `이 시험 ${g} 응시자(${k.rows.filter((r: J) => r.grade === g && r.tot != null).length}명)`));
 
 let compared = 0;
 for (const seed of SEEDS) {
@@ -67,12 +71,14 @@ for (const seed of SEEDS) {
           O.S.avgMode = mode === "default" ? "default" : "custom"; O.S.avgSel = sel; O.S.stu = i;
           const AVS = W.avgList(ex as W.MockExam, k, i, mode as "default" | "pick", sel);
           const who = { year: ex.year, round: ex.round, title: ex.config.title, name: k.rows[i].name, center: k.rows[i].center, logo: "LOGO", org: "가상 작업공간" };
-          const want = orgFree(tokens(O.reportHtml(exO, ko, i), true)), got = orgFree(tokens(ser(reportPages(ex as W.MockExam, k, i, AVS, who))));
+          const want = gradeNote(orgFree(tokens(O.reportHtml(exO, scored(ko), i), true)), ko), got = orgFree(tokens(ser(reportPages(ex as W.MockExam, k, i, AVS, who))));
           expect(got, `씨앗 ${seed} ${n} 학생 ${i} ${mode} 성적표`).toEqual(want);
           O.drawChart({ querySelector: () => ({ parentElement: { clientHeight: 0 } }) }, ko, i, ex);
           const cd = chartData(k, i, AVS);
           expect(cd.labels).toEqual(O.CAP.chart.data.labels);
-          expect(cd.sets).toEqual(O.CAP.chart.data.datasets.map((d: J) => ({ label: d.label, data: d.data })));
+          // 일부러 다름(총괄 결정 12-25): 원본은 점수 없음을 0 으로, W-HUB 는 null('-', 막대 없음) — 나머지 값은 같음
+          expect(cd.sets.map((d) => ({ label: d.label, data: d.data.map((v) => v ?? 0) }))).toEqual(O.CAP.chart.data.datasets.map((d: J) => ({ label: d.label, data: d.data })));
+          expect(cd.sets.at(-1)!.data.map((v) => v == null)).toEqual([k.rows[i].cm, k.rows[i].cs, k.rows[i].conv].map((v) => v == null));
           expect(tokens(ser(avgBar(ex as W.MockExam, k, i, { mode: mode as "default" | "pick", sel }, () => {}))), `씨앗 ${seed} ${n} 평균 칩`).toEqual(tokens(O.avgBarOrig(ex, ko)));
           compared++;
         }
@@ -87,7 +93,7 @@ for (const seed of SEEDS) {
     for (let n = 0; n < Math.ceil(CASES / 3); n++) {
       const people = peopleOf(r, 3 + Math.floor(r() * 40)).map((p, i) => ({ ...p, name: `학생${i}` })); // 이름+센터 = 한 사람(원본 묶음 기준과 학생 번호가 같게)
       const exams = Array.from({ length: 1 + Math.floor(r() * 6) }, (_, j) => makeExam(r, people, j + 1)).filter((e) => e.students.length);
-      const orig = exams.map((ex) => ({ round: ex.round, ex, k: O.calc(structuredClone(ex)) }));
+      const orig = exams.map((ex) => ({ round: ex.round, ex, k: scored(O.calc(structuredClone(ex))) }));
       const mine: TExam[] = exams.map((ex, j) => {
         const k = W.calc(structuredClone(ex) as W.MockExam);
         return { id: j, round: ex.round, title: ex.config.title, ex: ex as W.MockExam, k, idx: new Map(ex.students.map((s, i) => [`${s.name}|${s.center}`, i])) };
