@@ -12,6 +12,7 @@ import { fail, numIn, str } from "../../lib/util.ts";
 import { ITEM_NO, R9 } from "../../lib/mock_calc.ts";
 import { clearOldLink, DEF_AREAS, DEF_CUTS, examOf, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
 import { areasIn, convIn, dupRound, ensureSections, lockRound, MAX_CUTS, MAX_ITEMS, numOrNull, roundOf, setLog, yearOf } from "../../lib/mock_setup.ts";
+import { ownPart } from "../../lib/mock_own.ts";
 import setupActions from "./setup.ts";
 import cutActions from "./setup_cut.ts";
 
@@ -67,7 +68,10 @@ export default [
 
   defineAction({
     name: "mockGet", who: { area: AREA, need: "viewer" },
-    run: async ({ tx, ws, body, access }) => await sheetOut(tx, await examOf(tx, ws, body.id), ROLE_RANK[access!.role] >= ROLE_RANK.editor),
+    run: async ({ tx, ws, body, me, access }) => {
+      const e = await examOf(tx, ws, body.id);
+      return { ...(await sheetOut(tx, e, ROLE_RANK[access!.role] >= ROLE_RANK.editor)), ...(await ownPart(tx, ws, e.id, me, access!)) }; // own = 과목 선생님이 맡은 과목(lib/mock_own.ts)
+    },
   }),
 
   /** 변경 번호만 가볍게(5초마다) + 함께 보는 중 신호(ping). 다른 사람이 넣은 점수를 알아채는 데 쓴다(원본 examRev·ping). */
