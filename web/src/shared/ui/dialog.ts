@@ -5,6 +5,7 @@
 // 알림(toast) 상자는 하나: 창이 열려 있으면 맨 위 창 안으로 옮겨 붙고(창 밖은 비활성이라 거기 두면 읽히지도 눌리지도 않음), 창이 닫히면 본문으로 돌아간다.
 // 기다림·실패 자리(#net, shared/ui/net.ts — 불러오는 띠·8초 안내·실패 띠)도 같은 길(raiseToasts)로 맨 위 창 안에 붙는다(#161 검수 중간 1).
 // 실패 알림은 그 창의 오류 줄에만 적는다(오른쪽 아래 알림과 겹치지 않게 — dlgerr.ts, 총괄 12-24). 고친 창이 열린 채 화면을 옮기려 하면 옮기기 전에 묻는다(확인 검수 M-B).
+import { watchBelow } from "./dialog_below";
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { logo } from "../core/brand";
 import { parseRoute, replaceHash } from "../core/route";
@@ -244,12 +245,14 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   // 창 크기가 바뀌면(다시 그림·결과 화면 등) 아래 단추 줄이 움직이므로 알림 자리를 다시 잰다(맨 위 창일 때만)
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (top()?.d === d) placeToasts(); }) : null;
   ro?.observe(d);
+  const below = watchBelow(d);
   let shut = false;
   const er = errRow(d);
   const close = () => {
     if (shut) return;
     shut = true;
     ro?.disconnect();
+    below.stop();
     const i = OPEN.findIndex((x) => x.d === d);
     if (i >= 0) OPEN.splice(i, 1);
     sync(); // 목록에서 뺀 뒤 알림 상자를 다음 창이나 본문으로 먼저 옮기고(창과 같이 없어지지 않게)
@@ -285,7 +288,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     void ask("닫을까요?", la?.msg ?? "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", la?.go ?? "버리고 닫기", la?.stay ?? "취소").then((y) => { asking = false; if (y) close(); });
   };
   // 오류 줄은 본문을 다시 그리지 않고 글만 바꾼다(다시 그리면 live() 로 묶인 칸이 저장된 값으로 되돌아가 사람이 쓴 글이 없어짐 — 총평 3000자 넘김 등)
-  const redraw = () => { if (!shut) { render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); er.show(); } };
+  const redraw = () => { if (!shut) { render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); er.show(); below.look(); } };
   const onEdit = (e: Event) => {
     const t = e.target;
     if (isField(t)) touched.add(t);

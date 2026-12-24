@@ -126,6 +126,5 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 
 /* 관리 › 영역 열기·닫기(areas.ts): 작업공간마다 카드 하나 · 확인 창의 가려지는 것 목록 */
 .area-card{margin-top:var(--sp-3)}
-.area-card h3{margin:0 0 var(--sp-2)}
 .area-hide{margin:var(--sp-2) 0;padding-left:var(--sp-5)}
 .area-hide li{margin:var(--sp-1) 0}

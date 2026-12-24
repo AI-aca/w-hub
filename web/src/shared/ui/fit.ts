@@ -75,15 +75,22 @@ export const fitDown = directive(FitDown);
 //   본문에 표 상자가 하나 = 그 상자의 최대 높이 = 본문 보이는 높이 − 상자 위치 − 상자 아래 줄 − 본문 아래 여백(본문은 굴러가지 않음).
 //   남는 높이가 MIN 보다 작거나 표 상자가 여럿 = 상자 높이를 묶지 않음(본문째 하나로 굴림 — 긴 화면이 본문째 굴러가는 것은 괜찮다).
 //   창(모달) 안 표 · 767px 아래(좁은 화면은 이미 묶지 않음, frame.css)는 건드리지 않는다. 상자 · 본문의 굴린 자리는 그대로 둔다.
+/** 높이를 묶지 않는 상자: 본문이 굴러가므로 표 머리(sticky)가 본문 위 끝에 붙게 상자를 굴림 상자에서 뺀다(clip — 둥근 모서리는 그대로 잘림).
+ *  굴림 상자(auto)로 두면 머리가 상자 기준으로만 붙어, 본문을 내리면 머리가 조건 줄 밑으로 올라가 반쯤 잘려 보였다(내신 성적 입력). 표가 상자보다 넓으면 옆으로 밀어야 하므로 그대로 둔다 */
+function free(g: HTMLElement): void {
+  g.style.removeProperty("overflow");
+  g.style.maxHeight = "none";
+  if (g.scrollWidth <= g.clientWidth + 1) g.style.overflow = "clip";
+}
 function fitGrids(): void {
   const c = document.querySelector<HTMLElement>("main.main>.content");
   if (!c) return;
   const all = [...c.querySelectorAll<HTMLElement>(".gridwrap")].filter((g) => !g.closest("dialog") && g.getClientRects().length > 0);
   if (!all.length) return;
-  if (matchMedia("(max-width:767px)").matches) { for (const g of all) g.style.removeProperty("max-height"); return; }
-  if (all.length > 1) { for (const g of all) g.style.maxHeight = "none"; return; }
+  if (matchMedia("(max-width:767px)").matches) { for (const g of all) { g.style.removeProperty("max-height"); g.style.removeProperty("overflow"); } return; }
+  if (all.length > 1) { for (const g of all) free(g); return; }
   const g = all[0], keep = g.scrollTop, keepC = c.scrollTop;
-  g.style.maxHeight = "none"; // 제 높이로 펴서 잰다(묶인 높이로 재면 표가 길어져도 늘지 않음)
+  g.style.removeProperty("overflow"); g.style.maxHeight = "none"; // 제 높이로 펴서 잰다(묶인 높이로 재면 표가 길어져도 늘지 않음)
   const cr = c.getBoundingClientRect(), gr = g.getBoundingClientRect();
   const top = gr.top - cr.top + c.scrollTop, bottom = gr.bottom - cr.top + c.scrollTop;
   let last = bottom;
@@ -93,7 +100,7 @@ function fitGrids(): void {
   }
   const pad = parseFloat(getComputedStyle(c).paddingBottom) || 0;
   const h = Math.floor(c.clientHeight - top - (last - bottom) - pad);
-  g.style.maxHeight = h >= MIN ? `${h}px` : "none";
+  if (h >= MIN) g.style.maxHeight = `${h}px`; else free(g);
   g.scrollTop = keep; c.scrollTop = keepC;
 }
 let gridQueued = false;

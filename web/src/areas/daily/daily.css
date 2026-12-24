@@ -1,5 +1,6 @@
 /* 일일보고 화면 모양(이 영역만). 보고 표의 가운데 정렬은 공용 app.css 의 table.t.rep 하나(화면_기준 4-3) — 여기서 따로 칠하지 않는다. */
-.daily .card{margin-bottom:var(--sp-3)}
+.daily .card{margin-bottom:var(--sp-3)} .daily>.card:last-child{margin-bottom:0}
+.daily .cb>.empty{padding-top:var(--sp-5);padding-bottom:var(--sp-5)} /* 상자 안 빈 안내 한 줄: 상자 여백이 이미 있어 위아래를 덜 둔다(설정 화면이 조금 넘쳐 굴러가던 것) */
 .daily-date{display:inline-flex;align-items:center;gap:var(--sp-dense);flex-wrap:nowrap}
 .daily-date .sel{width:auto}
 .daily-wd{font-size:var(--fs-m);color:var(--ink2);white-space:nowrap}
