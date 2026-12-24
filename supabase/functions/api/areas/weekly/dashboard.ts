@@ -10,7 +10,7 @@ import { evaluate, rankOf, type Rec, type Review, type Row, type Session, type S
 import { type EPart, type EScore, type ExamS, examOf, examStats } from "../../lib/exam_calc.ts";
 import { type MockData, skipNotes, termMockData } from "../../lib/class_mock.ts";
 import { membersOf } from "../../lib/class_on.ts";
-import { trackOf } from "../../lib/class_track.ts";
+import { type SubCell, subjectsOn, trackOf } from "../../lib/class_track.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
 import { rules } from "./actions.ts";
 
@@ -139,13 +139,8 @@ export function evalOf(P: TermPre, students: readonly Record<string, unknown>[],
   const idSet = new Set(students.map((s) => s.student_id as string));
   const records = P.records.filter((x) => x.hc && idSet.has(x.student_id as string) && sIds.has(x.session_id as number));
   const reviews = P.reviews.filter((x) => idSet.has(x.student_id as string) && (x.on_date == null || x.on_date <= upto));
-  const subs = new Map<number, Set<number>>();
-  for (const c of P.cells) if (c.subject_id != null && (c.on_date as string) <= upto) {
-    const s = subs.get(c.class_id as number) ?? new Set<number>();
-    subs.set(c.class_id as number, s);
-    s.add(c.subject_id as number);
-  }
-  const subjectsOf = (sid: string) => [...new Set(tr.classesOf(sid, upto).flatMap((c) => [...(subs.get(c) ?? [])]))];
+  const cells = (P.cells as unknown as SubCell[]).filter((c) => c.on_date <= upto).sort((a, b) => a.on_date.localeCompare(b.on_date)), today = todayKST();
+  const subjectsOf = (sid: string) => subjectsOn(tr, sid, cells, upto, today);
   const r = W.rules;
   return evaluate({
     rules: { weights: r.weights, hw_scale: r.hw_scale, note_penalty: Number(r.note_penalty), cat_weights: r.cat_weights ?? { 수학: 60, 과학: 40 },
