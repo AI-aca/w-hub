@@ -25,6 +25,7 @@ import { cf, head } from "../../shell/layout";
 import { classes, className, type Enr, loadRoster, S, staffName } from "./state";
 import { classCond } from "./cond";
 import { BOX_SEL } from "./week_state";
+import { SEL_FIT } from "./syllabus";
 import { cellSave, classLogButton, heldRaw, saveOnce, saveView, sendingCell } from "./log";
 import { stuSees } from "../../shell/studentreg";
 import { openMoveDialog } from "../../shell/classmove";
@@ -202,7 +203,7 @@ export function rosterMain(app: App): TemplateResult {
   const set = (q: Partial<typeof V>) => { Object.assign(V, q); app.redraw(); };
   const cond = classCond(app, {
     summary: [V.cls === "all" ? "모든 반" : V.cls === "none" ? "미배정" : className(Number(V.cls)), V.center ? cn(V.center) : "", V.q ? `'${V.q}' 찾기` : "", V.showLeft ? "그만둔 학생 포함" : ""].filter(Boolean).join(" · "),
-    body: html`${cf(html`<select class="sel" aria-label="반" @change=${(e: Event) => set({ cls: (e.target as HTMLSelectElement).value })}>
+    body: html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => set({ cls: (e.target as HTMLSelectElement).value })}>
       <option value="all" ?selected=${V.cls === "all"}>전체</option>${cls0.map((c) => html`<option value=${String(c.id)} ?selected=${V.cls === String(c.id)}>${c.name}</option>`)}
       <option value="none" ?selected=${V.cls === "none"}>미배정</option></select>`, "반")}
       ${cens.length > 1 ? cf(html`<select class="sel" aria-label="센터" @change=${(e: Event) => set({ center: Number((e.target as HTMLSelectElement).value) })}>
@@ -229,7 +230,7 @@ export function rosterMain(app: App): TemplateResult {
     @change=${(e: Event) => saveText(app, r, f, (e.target as HTMLInputElement).value)}></td>`; };
   const staff = (S.meta?.staff ?? []);
   const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"), pv = keep(r, "prev_class"); const hm = heldRaw(qk(r, "homeroom_staff_id")) ?? (r.homeroom_staff_id ?? ""); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
-    <td class="fx c" style="left:0">${stuName(nameOf(r), toStudent && stuSees(app, r.center_id) ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id })}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c">${r.school_name || "-"}</td><td class="c">${gradeOf(r.entry_year) || "-"}</td>
+    <td class="fx c" style="left:0">${stuName(nameOf(r), toStudent && stuSees(app, r.center_id) ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id })}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c" style="white-space:normal;overflow-wrap:anywhere;min-width:112px">${r.school_name || "-"}</td><td class="c">${gradeOf(r.entry_year) || "-"}</td>
     <td class="c ${busy(r, "class_id")}"><select class="sel" style=${`${BOX_SEL};min-width:96px`} aria-label=${`${nameOf(r)} 반`} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
       @change=${(e: Event) => pickClass(app, r, (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>
@@ -253,7 +254,7 @@ export function rosterMain(app: App): TemplateResult {
     ${rows.length ? inputGrid({
       label: "학생·반편성 표", cls: "roster full",
       head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th>${[0, 1, 2, 3, 4].map(() => html`<th style="border-bottom:0"></th>`)}<th colspan="4">반편성 시험 점수</th>${[0, 1, 2, ...(ed ? [3, 4] : [])].map(() => html`<th style="border-bottom:0"></th>`)}</tr>
-        <tr>${th("name", "학생")}${th("center", "센터")}<th>학교</th>${th("grade", "학년")}${th("class", "반")}${th("prev", "지난 반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합")}${th("home", "담임")}<th style="min-width:160px">메모</th><th class="c">상태</th>${ed ? html`<th class="c">반 · 휴회</th><th class="c">그만둠</th>` : nothing}</tr>`,
+        <tr>${th("name", "학생")}${th("center", "센터")}<th>학교</th>${th("grade", "학년")}${th("class", "반")}${th("prev", "지난 반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합")}${th("home", "담임")}<th style="min-width:112px">메모</th><th class="c">상태</th>${ed ? html`<th class="c">반 · 휴회</th><th class="c">그만둠</th>` : nothing}</tr>`,
       body,
     }) : html`<div class="card"><div class="empty">${act.length ? "조건에 맞는 학생이 없습니다. 조건 줄의 반 · 센터 · 찾기를 바꿔 보세요." : S.roster.length ? "수강 중인 학생이 없습니다. 그만둔 학생은 조건 줄의 ‘그만둔 학생도 보기’로 봅니다." : `수강생이 없습니다. ${ed ? "‘+ 학생 추가’로 학생 명부에서 고르세요." : ""}`}</div></div>`}
     <div class="note" style="margin-top:8px">${ed ? "대수 · 기하 · 조합은 반편성 시험 점수입니다(합은 자동 계산). 위 반 칸의 ↑ 승급 · ↓ 유급은 반편성 합 기준 후보입니다(맨 위 반은 유급만 · 맨 아래 반은 승급만 · 가운데 반은 2명씩). 학년은 학생 명부의 입학 연도로 셉니다. Enter·화살표로 칸을 옮깁니다. 머리글을 누르면 정렬되고, 이름을 누르면 학생 요약이 옆에 열립니다." : "보기 전용입니다. 머리글을 누르면 정렬됩니다."}</div>
