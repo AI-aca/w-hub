@@ -78,7 +78,7 @@ test("원장: 한 선생님에게 학생(소라)·내신·실전특강 권한", 
   await loginAs(page, "owner@test.kr");
   await page.goto("/#/weiz/admin/users");
   await page.getByRole("row", { name: /kim@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
-  const d = page.getByRole("dialog", { name: "계정 편집" });
+  const d = page.getByRole("dialog", { name: "계정 고치기" });
   const weiz = d.locator('.perm-ws[data-ws="weiz"]');
   const stu = weiz.locator('.perm-row[data-area="students"]');
   await stu.getByRole("button", { name: "입력" }).click();

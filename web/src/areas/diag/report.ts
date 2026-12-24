@@ -58,7 +58,7 @@ export function reportMain(app: App): TemplateResult {
   const all = C.rows;
   const rows = shownRows();
   const hd = head({ title: "성적표", chips: html`${paperChip()}${all ? html`<span class="chip">${rows.length === all.length ? `${all.length}명` : `${rows.length} / ${all.length}명`}</span>` : ""}`,
-    actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>`,
+    actions: html`<button class="btn" @click=${() => void load(app)}>다시 불러오기</button>`,
     // 거름은 공용 조건 줄 한 곳(항목 117)
     cond: all ? condBar(app, { summary: [C.year ? `${C.year}년` : "모든 해", C.grade || "모든 학년", C.recent ? "최근 1개월만" : ""].filter(Boolean).join(" · "), body: filters(app, all) }) : undefined });
   if (!all) return withHead(hd, waiting(C.err, () => void load(app)));

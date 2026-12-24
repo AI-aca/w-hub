@@ -14,12 +14,12 @@ test("문항 관리: 시험지가 없으면 [시험지 관리로 가기]가 그 
 test("진단 설정: '학급 목록' 탭이 없는 선생님에게는 누가 더하는지, 원장에게는 그 탭을", async ({ page, browser }) => {
   await login(page, EDITOR);
   await open(page, "diag/settings", "진단_설정_편집");
-  await expect(page.locator("main.main")).toContainText("학급은 문제은행 관리 권한 선생님이 더합니다.");
+  await expect(page.locator("main.main")).toContainText("학급은 문제은행 관리 권한 선생님이 추가합니다.");
   await expect(page.locator("main.main")).not.toContainText("학급 목록");
   const op = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
   await login(op, OWNER);
   await open(op, "diag/settings?t=avg", "진단_설정_원장");
-  await expect(op.locator("main.main")).toContainText("학급은 ‘학급 목록’ 탭에서 더합니다.");
+  await expect(op.locator("main.main")).toContainText("학급은 ‘학급 목록’ 탭에서 추가합니다.");
   await op.context().close();
 });
 test("시험지는 있고 아직 고르지 않음: 네 화면의 안내 글", async ({ page, request }) => {

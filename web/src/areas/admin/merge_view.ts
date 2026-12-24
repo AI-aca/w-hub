@@ -27,7 +27,7 @@ export interface MBlock { id: number; why: string; first: { label: string; href:
 /** 옮기기 도구가 남긴 까닭(코드)을 한마디로 */
 const WHY: Record<string, string> = {
   q_alias: "다른 학생 둘에 이어짐", q_a1: "학교가 둘", q_a2: "한 시험에 두 줄", q_a3: "중·고 학년이 안 이어짐",
-  q_roster: "명단 학생과 학년이 다름", q_name_no: "명단 학생과 번호가 다름", q_multi: "학년이 다른 같은 이름 여럿",
+  q_roster: "명부 학생과 학년이 다름", q_name_no: "명부 학생과 번호가 다름", q_multi: "학년이 다른 같은 이름 여럿",
   q_elsewhere: "다른 센터·보관에 같은 이름", q_entry: "기록마다 학년이 어긋남", m_digit: "이름 끝에 숫자", m_center: "다른 센터에 같은 이름",
   d_one: "이름·학년이 같은 학생 한 명", d_season: "1·2월 응시라 학년이 분명하지 않음", d_multi: "이름·학년이 같은 학생 여럿", d_arch: "보관한 학생에도 같은 이름·학년",
   d_grade: "이름은 같고 학년이 다름", d_nograde: "응시한 학년이나 날짜를 모름",
@@ -81,7 +81,7 @@ export function compareCard(it: MItem, o: CardOpt): TemplateResult {
     <div class="cb">
       ${cs.length ? html`<div class="tbox mq-box"><table class="mq-cmp">
         <thead><tr><th></th><th class="mq-me">이 기록<small>옮겨 온 ${kindKo}</small></th>
-          ${cs.map((c, i) => html`<th data-kind=${c.kind}>후보 ${i + 1}<small>${c.kind === "record" ? "다른 기록(학생 없음)" : "명단 학생"}</small>${c.why ? html`<small class="mq-why">${c.why}</small>` : nothing}</th>`)}</tr></thead>
+          ${cs.map((c, i) => html`<th data-kind=${c.kind}>후보 ${i + 1}<small>${c.kind === "record" ? "다른 기록(학생 없음)" : "명부 학생"}</small>${c.why ? html`<small class="mq-why">${c.why}</small>` : nothing}</th>`)}</tr></thead>
         <tbody>
           ${row("이름", nm(it.name, it.no), (c) => [nm(c.name, c.name_no), ""])}
           ${row("센터", dash(it.center), (c) => [dash(c.center), cmp(it.center_id, c.center_id)])}
@@ -91,7 +91,7 @@ export function compareCard(it: MItem, o: CardOpt): TemplateResult {
           ${row("기록 기간", it.first_year ? (it.first_year === it.last_year ? `${it.first_year}` : `${it.first_year}~${it.last_year}`) : "—", (c) => [c.years || "—", ""])}
           ${row("같은 시험에 둘 다", "—", (c) => [c.overlap ? `${c.overlap}개` : "없음", c.overlap ? "ne" : ""])}
           ${row("같은 해 다른 학년", "—", (c) => [c.clash ? `${c.clash}개 해` : "없음", c.clash ? "ne" : ""])}
-        </tbody></table></div>` : html`<p class="mq-none"><span class="chip">명단에 같은 이름 후보 없음</span></p>`}
+        </tbody></table></div>` : html`<p class="mq-none"><span class="chip">명부에 같은 이름 후보 없음</span></p>`}
       <div class="mq-acts">
         ${cs.map(sameBtn)}
         <button type="button" class=${it.rec === "diff" ? "btn pri mq-act" : "btn mq-act"} data-act="separate" ?disabled=${o.busy} @click=${o.separate}>따로 두기${sepSub}</button>

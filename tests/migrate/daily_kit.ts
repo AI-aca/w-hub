@@ -61,12 +61,49 @@ export function totalTab(month: string, days: Day[], start: number[], end: numbe
   ] };
 }
 
+/** 주 하나의 숫자(시트 방식: 날짜 탭의 변화를 옮겨 적고 주 끝 = 마지막 탭의 당일). days 는 월~토 여섯 칸, null = 탭 없는 날(빈칸) */
+export interface Week { title: string; mon: string; inc: (number[] | null)[]; dec: (number[] | null)[]; end: number[] }
+const plus = (d: string, n: number) => { const [y, m, dd] = d.split("-").map(Number); return new Date(Date.UTC(y, m - 1, dd + n)).toISOString().slice(0, 10); };
+/** 여러 달 날짜 탭 → 주마다 숫자(달을 걸친 주는 자르지 않음) */
+export function weeksOf(days: Day[], start: number[]): Week[] {
+  const by = new Map(days.map((d) => [d.day, d])), out: Week[] = [], md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}(${WD[wd(d)]})`;
+  let cur = [...start];
+  const first = days[0].day, last = days[days.length - 1].day;
+  for (let mon = plus(first, -((wd(first) + 6) % 7)); mon <= last; mon = plus(mon, 7)) {
+    const w: Week = { title: `${md(mon)}~${md(plus(mon, 5))}`, mon, inc: [], dec: [], end: cur };
+    for (let i = 0; i < 6; i++) {
+      const d = by.get(plus(mon, i)), n = (k: "in" | "out") => CO.map((_, c) => d!.lines.filter((l) => l.kind === k && l.course === c).length);
+      w.inc.push(d ? n("in") : null); w.dec.push(d ? n("out") : null);
+      if (d) { const a = n("in"), b = n("out"); cur = cur.map((x, c) => x + a[c] - b[c]); }
+    }
+    w.end = cur; out.push(w);
+  }
+  return out;
+}
+/** 주간 변화 탭. 실제 짜임은 미확인(대조표 6-1) — 있을 법한 네 가지로 흉내 낸다:
+ *  down = 덩어리가 아래로, 요일이 칸·유형이 줄 · side = 덩어리가 옆으로 · one = 구분과 유형이 한 칸에 이어짐 · days = 요일이 줄, 구분(합친 칸)·유형이 칸 */
+export type WeekShape = "down" | "side" | "one" | "days";
+export function weeklyTab(weeks: Week[], shape: WeekShape): Sheet {
+  const T = [...CO, "계"], D = ["월", "화", "수", "목", "금", "토"], tot = (a: number[] | null): V[] => (a ? [...a, a[0] + a[1] + a[2]] : ["", "", "", ""]);
+  const block = (w: Week): V[][] => {
+    const inc = w.inc.map(tot), dec = w.dec.map(tot), end = tot(w.end);
+    if (shape === "days") return [[w.title], ["", KO.in, "", "", "", KO.out], ["요일", ...T, ...T], ...D.map((d, i) => [d, ...inc[i], ...dec[i]] as V[]), ["주 끝 학생수", ...end]];
+    if (shape === "one") return [[w.title, ...D, "주 끝 학생수"], [KO.in], ...T.map((t, k) => [t, ...inc.map((x) => x[k]), end[k]] as V[]), [KO.out], ...T.map((t, k) => [t, ...dec.map((x) => x[k])] as V[])];
+    return [[w.title], ["구분", "유형", ...D, "계"], ...T.map((t, k) => [k ? "" : KO.in, t, ...inc.map((x) => x[k]), ""] as V[]), ...T.map((t, k) => [k ? "" : KO.out, t, ...dec.map((x) => x[k]), ""] as V[]),
+      ...T.map((t, k) => [k ? "" : "학생수", t, end[k]] as V[])];
+  };
+  const rows: V[][] = [["가상 주간 변화"], []];
+  if (shape !== "side") { for (const w of weeks) rows.push(...block(w), []); return { name: "주간 변화", rows }; }
+  weeks.forEach((w, i) => block(w).forEach((r, y) => { const row = rows[2 + y] ??= []; while (row.length < i * 10) row.push(""); row.push(...r); }));
+  return { name: "주간 변화", rows };
+}
+
 /** 한 달 파일: 총계 · 양식 · 날짜 탭(최근 날이 앞) · 주간 변화 */
-export function monthFile(month: string, days: Day[], start: number[], o: { bareTotal?: boolean } = {}): { sheets: Sheet[]; end: number[] } {
+export function monthFile(month: string, days: Day[], start: number[], o: { bareTotal?: boolean; weekly?: Sheet } = {}): { sheets: Sheet[]; end: number[] } {
   let prev = start;
   const tabs: Sheet[] = [];
   for (const d of days) { const t = dayTab(d, prev); tabs.push(t.sheet); prev = t.cur; }
-  return { sheets: [totalTab(month, days, start, prev, o.bareTotal), { name: "양식", rows: [HEAD] }, ...tabs.reverse(), { name: "주간 변화", rows: [["가상"]] }], end: prev };
+  return { sheets: [totalTab(month, days, start, prev, o.bareTotal), { name: "양식", rows: [HEAD] }, ...tabs.reverse(), o.weekly ?? { name: "주간 변화", rows: [["가상"]] }], end: prev };
 }
 
 /** 가상 자료: 영업일(월~토, 무작위로 쉬는 날)마다 0~12줄, 한 날은 40줄 */

@@ -55,8 +55,8 @@ function shown(app: App): Set<Key> {
 }
 /** 이 화면에 필요한 권한(막힘 안내 글) */
 const NEED: Record<Key, string> = {
-  questions: "문제은행 관리", papers: "문제은행 보기", sessions: "성적·온라인 진단 편집", grading: "성적·온라인 진단 편집", manual: "성적·온라인 진단 편집",
-  report: "성적·온라인 진단 편집", attempts: "성적·온라인 진단 보기", stats: "성적·온라인 진단 편집", settings: "문제은행 관리 또는 성적·온라인 진단 편집",
+  questions: "문제은행 관리", papers: "문제은행 열람", sessions: "성적·온라인 진단 입력", grading: "성적·온라인 진단 입력", manual: "성적·온라인 진단 입력",
+  report: "성적·온라인 진단 입력", attempts: "성적·온라인 진단 열람", stats: "성적·온라인 진단 입력", settings: "문제은행 관리 또는 성적·온라인 진단 입력",
 };
 
 export function diagView(app: App): View {
@@ -89,8 +89,8 @@ export function diagView(app: App): View {
   if (missing) return { side: nav, main: missing };
   if (!ok.has(scr)) {
     const msg = ok.size
-      ? `‘${DIAG_SCREENS.find((s) => s.key === scr)?.label}’ 화면은 ${NEED[scr]} 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`
-      : "온라인 진단 화면은 문제은행 또는 성적·온라인 진단 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.";
+      ? `‘${DIAG_SCREENS.find((s) => s.key === scr)?.label}’ 화면은 ${NEED[scr]} 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청하세요.`
+      : "온라인 진단 화면은 문제은행 또는 성적·온라인 진단 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청하세요.";
     return { side: nav, main: deniedMain({ kind: "perm", msg, go: first ? { href: withQ(href(app.ws, "diag", first), q), label: "볼 수 있는 화면으로 가기" } : { href: href(app.ws, "home"), label: "홈으로 가기" } }) };
   }
   const base = href(app.ws, "diag", "settings");

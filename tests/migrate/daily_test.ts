@@ -1,6 +1,6 @@
 // 일일보고서 옛 자료 옮기기 — 시험 DB 에서 끝까지(가상 엑셀만). 대조표 65 6-1~6-6, 총괄 기본값 12-15.
 //   bash tests/local/db_reset.sh && cd tests/migrate && deno test -A daily_test.ts
-// 미리 보기(쓰지 않음) → 시험 실행(되돌림) → 넣기 → 전수 대조(이음·마감 포함, 주간 변화 탭은 대조 안 함이라 '부분') → 다시 넣어도 그대로 →
+// 미리 보기(쓰지 않음) → 시험 실행(되돌림) → 넣기 → 전수 대조(이음·마감·주간 변화 탭 포함 — 탭이 있으면 '같음', 주 이름을 못 찾으면 '부분') → 다시 넣어도 그대로 →
 // 엑셀 한 칸 고침·한 줄 없앰 → 사람이 고친 줄·사람이 마감한 달은 건너뜀(미리 보기에 줄로) · 달을 이름으로 적어야 덮음 →
 // 범위(--from·--to) · 잇기·마감 끄기 → 실서버 막기(--live-ok) → 되돌리기(사람이 손댄 줄은 남기고 목록). 넣은 줄로 다시 센 학생수 = 엑셀 탭 숫자.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
@@ -9,12 +9,13 @@ import postgres from "postgres";
 import { DailyCalc } from "../../supabase/functions/api/lib/daily_calc.ts";
 import { prepare } from "../../tools/migrate/daily.ts";
 import { compareDaily, readDb, WEEKLY_NOT_CHECKED } from "../../tools/migrate/daily_compare.ts";
+import { parseWeekly } from "../../tools/migrate/daily_weekly.ts";
 import { entryText, type LegacyEntry, LEGACY_BY, parseAll, parseMonth, planOf } from "../../tools/migrate/daily_sheet.ts";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read.ts";
 import job, { LIVE_OK, undoFor } from "../../tools/migrate/jobs/daily.ts";
 import preActs from "../../supabase/functions/api/areas/daily/pre.ts";
 import { assertLiveOk, load, preview, undo } from "../../tools/migrate/run.ts";
-import { type Day, genDays, monthFile, rng, xlsxBytesOf } from "./daily_kit.ts";
+import { type Day, genDays, monthFile, rng, weeklyTab, weeksOf, xlsxBytesOf } from "./daily_kit.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
@@ -100,9 +101,37 @@ Deno.test({ name: "옮기기: 미리 보기 · 시험 실행 · 넣기 · 다시
   const c0 = await cmp();
   deepStrictEqual([c0.result, c0.ok, c0.entries.sheet, c0.entries.db, c0.expenses.sheet === c0.expenses.db, c0.days, c0.tabs, c0.months, c0.month_diffs],
     ["부분", false, n, n, true, all.tabs.length, [], 3, []]);
-  deepStrictEqual(c0.not_checked, [WEEKLY_NOT_CHECKED], "대조 안 한 것은 주간 변화 탭만(총계 탭·이음·마감은 대조함)");
+  deepStrictEqual(c0.not_checked, [WEEKLY_NOT_CHECKED], "주 이름을 못 찾은 주간 변화 탭만 대조 안 함(총계 탭·이음·마감은 대조함)");
   deepStrictEqual([c0.links!.sheet, c0.links!.db, c0.links!.missing_n, c0.closes!.missing], [P.links.size, P.links.size, 0, []]);
   ok(c0.summary.startsWith("대조한 것은 모두 같음"), c0.summary);
+  // 주간 변화 탭까지(달마다 그 달에 걸친 주를 적은 파일) → 대조 안 한 것 없이 '같음'(명령 줄 끝 코드 0) · DB 퇴원 줄 하나를 지우면 그 날 칸과 주 끝 학생수가 '다름'
+  const wks = weeksOf(ds.flat(), [120, 12, 6]);
+  let st = [120, 12, 6];
+  const wf = ds.map((d, i) => { const m = `2026-0${i + 1}`, f = monthFile(m, d, st, { weekly: weeklyTab(wks.filter((w) => [0, 5].some((k) => new Date(Date.parse(w.mon) + k * 86400000).toISOString().startsWith(m))), "down") }); st = f.end; return xlsxBytesOf(f.sheets); });
+  const wb = (await Promise.all(wf.map(async (b, i) => parseWeekly(`2026-0${i + 1}`, await readXlsx(b))))).flat();
+  const withW = async () => await compareDaily(all, await readDb(sql, F, T), F, T, { links: P.links, close: P.close }, wb);
+  const w0 = await withW();
+  deepStrictEqual([w0.result, w0.ok, w0.week_diffs, w0.not_checked], ["같음", true, [], []]);
+  ok(w0.weeks >= 12, "석 달의 모든 주");
+  const dir = await Deno.makeTempDir({ prefix: "whub-daily-weekly-" });
+  const cli = async () => {
+    const o = await new Deno.Command(Deno.execPath(), { args: ["run", "-A", "--config", "tools/migrate/deno.json", "tools/migrate/daily_compare.ts", `--source=${dir}`, `--target=${URL}`], cwd: new globalThis.URL("../../", import.meta.url), stdout: "piped", stderr: "piped" }).output();
+    return { code: o.code, out: new TextDecoder().decode(o.stdout) + new TextDecoder().decode(o.stderr) };
+  };
+  const o1 = rows.find((r) => r.kind === "out" && r.day > "2026-01-20")!;
+  try {
+    for (const [i, b] of wf.entries()) await Deno.writeFile(`${dir}/${i + 1}.xlsx`, b);
+    const c = await cli();
+    ok(c.code === 0 && c.out.startsWith("전부 같음"), c.out.slice(0, 800));
+    await sql`update daily.entries set deleted_at = now() where legacy_key = ${o1.legacy_key}`;
+    const w1 = await withW();
+    ok(w1.week_diffs.some((t) => t.startsWith(`${o1.day} 주간 변화 퇴원/휴원 ${o1.course}`)) && w1.week_diffs.some((t) => t.includes(`주 끝 학생수 ${o1.course}`)), w1.week_diffs.join("\n"));
+    ok(w1.summary.includes("주간 변화 탭 숫자") && !JSON.stringify(w1).includes("가상학생"), w1.summary);
+    deepStrictEqual((await cli()).code, 1);
+  } finally {
+    await sql`update daily.entries set deleted_at = null where legacy_key = ${o1.legacy_key}`;
+    await Deno.remove(dir, { recursive: true });
+  }
   // 이음을 모두 끊고 2월 마감을 지우면 ok 가 아님(#159 검수 중간 2) — 잇기·마감 선택을 안 주면 그 둘은 '대조 안 함'
   const linked = await sql`select id, pre_id from daily.entries where workspace_id = 'yonsei' and pre_id is not null`;
   await sql`update daily.entries set pre_id = null where workspace_id = 'yonsei'`;
