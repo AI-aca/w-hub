@@ -223,3 +223,34 @@ test("학생 상세 회차 표: 이 회 빼기(까닭) → 모의 몫 · 최종 
   await shot(page, "학생상세_가상회차을_결시_과목마다", sh.getByRole("table", { name: "가상회차을 모의고사 회차" }));
   await page.keyboard.press("Escape");
 });
+
+test("한쪽만 본 회: 본 과목 백분율 × 2 로 환산 · '일부 과목' 표시 · 아무도 안 넣은 과목은 '입력 전'(원장님 12-06, 총괄 12-24)", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  // 3회: 갑 대수 32/40 만 = 80% → 160 · 을 물리 15/30 만 = 50% → 100 · 병 둘 다 20/40 · 30/30 → 60 + 80 = 140. 4회: 물리를 아무도 안 넣음 — 갑 대수 20/40 = 50% → 100
+  const add = (round: number, date: string, v: [string, number | null, number | null][]) => seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2026, round, date,
+    mathMax: 40, sciMax: 30, rows: v.map(([nm, m, s]) => ({ student_id: S.stu[nm], m, s })), title: `가상 회차모의 ${round}회` });
+  await add(3, "2026-03-21", [["가상회차갑", 32, null], ["가상회차을", null, 15], ["가상회차병", 20, 30]]);
+  await add(4, "2026-03-28", [["가상회차갑", 20, null]]);
+  await prepare(page);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
+  await idle(page);
+  const row = (sh: Locator, nm: string, no: number) => sh.getByRole("table", { name: `${nm} 모의고사 회차` }).locator(`tbody tr[data-round="${no}"]`);
+  let sh = await openDetail(page, "가상회차갑");
+  await shot(page, "학생상세_한쪽만본회", row(sh, "가상회차갑", 4));
+  await expect(row(sh, "가상회차갑", 3)).toContainText("160.0");
+  await expect(row(sh, "가상회차갑", 3)).toContainText("일부 과목");
+  await expect(row(sh, "가상회차갑", 3)).toContainText("물리 안 봄 · 본 과목만으로 셈");
+  await expect(row(sh, "가상회차갑", 4)).toContainText("100.0");
+  await expect(row(sh, "가상회차갑", 4)).toContainText("물리 입력 전 · 본 과목만으로 셈");
+  await page.keyboard.press("Escape");
+  sh = await openDetail(page, "가상회차을");
+  await expect(row(sh, "가상회차을", 3)).toContainText("100.0");
+  await expect(row(sh, "가상회차을", 3)).toContainText("대수 안 봄");
+  await page.keyboard.press("Escape");
+  sh = await openDetail(page, "가상회차병");
+  await expect(row(sh, "가상회차병", 3)).toContainText("140.0");
+  await expect(row(sh, "가상회차병", 3)).not.toContainText("일부 과목");
+});

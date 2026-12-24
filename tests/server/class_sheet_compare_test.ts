@@ -82,6 +82,10 @@ function makeStudents(n: number, seed: number): Stu[] {
   });
 }
 
+/** 한쪽만 본 회는 기록표와 **일부러 다르다**(원장님 12-06 '본 과목만으로', 총괄 12-24 — 기록표는 과학 빈칸 = 0점, 수학 빈칸 = 안 본 회).
+ *  차이 0 대조에는 본 회의 빈칸을 0점으로 채운 자료를 쓴다(기록표에서는 빈칸과 0점이 같은 값). 한쪽만 본 셈은 아래 '일부러 다름' 시험과 weekly_eval_test 손셈이 본다. */
+const noHalf = (s: Stu): Stu => ({ ...s, mock: s.mock.map((r) => r.m == null ? { ...r, s: r.s.map(() => null) } : { m: r.m, ma: r.ma.map((v) => v ?? 0), s: r.s.map((v) => v ?? 0) }) });
+
 /** 가상 학생을 W-HUB 입력(주간 기록·복습 테스트·시험 칸)으로 바꾼다 — 화면에서 넣는 것과 같은 모양 */
 function toWhub(stus: Stu[]) {
   const sessions = Array.from({ length: WEEKS }, (_, w) => ({ id: w + 1, on_date: `2026-${String(9 + Math.floor(w / 4)).padStart(2, "0")}-${String(1 + (w % 4) * 7).padStart(2, "0")}`, start_t: "10:00", week_label: `${w + 1}주차` }));
@@ -123,7 +127,7 @@ const SUBJ = [{ id: 1, name: "대수", category: "수학", sort: 1 }, { id: 2, n
 
 for (const seed of [20261218, 7, 99]) {
   Deno.test(`기록표 산식 대조(씨앗 ${seed}): 가상 학생 300명 — 과목 종합·최종·반내석차·합친 석차·모의 환산석차 차이 0`, () => {
-    const stus = makeStudents(300, seed);
+    const stus = makeStudents(300, seed).map(noHalf);
     for (let i = 0; i < 12; i++) stus[288 + i] = { ...structuredClone(stus[i * 4]), id: `s${288 + i}` }; // 같은 반에 같은 자료 = 같은 점수(동점 석차 1,1,3)
     const X = toWhub(stus);
     // 기록표 쪽
@@ -166,10 +170,26 @@ for (const seed of [20261218, 7, 99]) {
     }
     // 섞인 경우가 실제로 들어 있는지(시험이 빈 자료로 통과하지 않게)
     const has = (f: (s: Stu) => boolean) => stus.some(f);
-    deepStrictEqual([has((s) => s.mock.some((m) => m.m == null)), has((s) => s.mock.some((m) => m.m != null && m.s.every((v) => v == null))),
+    deepStrictEqual([has((s) => s.mock.some((m) => m.m == null)), has((s) => s.mock.some((m) => m.m != null && m.s.every((v) => v === 0))),
       has((s) => s.sub.some((x) => x.only2)), has((s) => s.sub.some((x) => x.rv1 == null && x.rv2 == null)), has((s) => s.sub.some((x) => x.hw.every((h) => h === "") || x.act.every((h) => h === ""))) || true,
       has((s) => s.mock.every((m) => m.m == null))], [true, true, true, true, true, true]);
     deepStrictEqual(cells, 900);
     deepStrictEqual(sameRank >= 24, true, "동점 학생이 들어 있음");
   });
 }
+
+Deno.test("기록표와 일부러 다름: 한쪽만 본 회는 본 과목 백분율로 200점에 맞춤 · 다 본 학생의 환산은 그대로(가상 900명 × 2회)", () => {
+  let full = 0, half = 0;
+  for (const seed of [20261218, 7, 99]) {
+    const stus = makeStudents(300, seed), X = toWhub(stus);
+    for (const s of stus) for (const r of [0, 1]) {
+      const { ma, s: sci, m } = s.mock[r], conv = X.S[r].by[s.id]?.conv ?? null;
+      const pct = (v: (number | null)[], mx: number[]) => { const i = v.flatMap((x, k) => x == null ? [] : [k]); return i.length ? i.reduce((a, k) => a + v[k]!, 0) / i.reduce((a, k) => a + mx[k], 0) : null; };
+      const pm = pct(ma, [40, 30, 30]), ps = pct(sci, [30, 30, 30, 30]);
+      const want = pm != null && ps != null ? pm * 120 + ps * 80 : pm != null ? pm * 200 : ps != null ? ps * 200 : null;
+      if (want == null) deepStrictEqual(conv, null); else deepStrictEqual(Math.abs(conv! - want) < 1e-9, true, `${s.id} ${r + 1}회 ${conv} ≠ ${want}`);
+      if ([...ma, ...sci].every((v) => v != null)) { deepStrictEqual(conv, m! / 100 * 120 + sci.reduce<number>((a, v) => a + v!, 0) / 120 * 80, "다 본 학생 = 기록표와 같음"); full++; } else if (want != null) half++;
+    }
+  }
+  deepStrictEqual([full > 500, half > 300], [true, true]);
+});

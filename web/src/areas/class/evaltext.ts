@@ -3,7 +3,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { EV } from "../../shared/core/class_words";
 import { fix1 as f1, sign1 as sg } from "../../shared/core/round1";
 export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number }
-/** part: 그 회차에 결석한 과목 이름(있으면 본 과목만으로 낸 값 — '일부 과목') */
+/** part: 그 회차에 점수가 없는 과목 이름(있으면 본 과목만으로 낸 값 — '일부 과목'). 그 회에 아무도 점수가 없는 과목은 '<과목> 입력 전' */
 export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
 /** 커트라인 판단(그룹마다): 학생 최근 실전특강 평가 3회 평균 − 그룹 안전선 평균 */
 export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[] }
@@ -42,11 +42,16 @@ export interface EvResp {
   mock_mode: string; skips: EvSkip[];
 }
 
+/** 점수가 없는 과목들을 글로: '물리·화학 안 봄' · '과학 입력 전' · 둘 다면 이어서 */
+export function missWords(names: string[]): string {
+  const W = " 입력 전", wait = names.filter((n) => n.endsWith(W)).map((n) => n.slice(0, -W.length)), off = names.filter((n) => !n.endsWith(W));
+  return [off.length ? `${off.join("·")} 안 봄` : "", wait.length ? `${wait.join("·")}${W}` : ""].filter(Boolean).join(", ");
+}
 /** '일부 과목' 표(검수 M-2): 그 값에 결석 과목이 있어 본 과목만으로 낸 회차가 섞였을 때. 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */
 export function partTag(rounds: number[] | null | undefined, trend?: Trend[]): TemplateResult | typeof nothing {
   if (!rounds || !rounds.length) return nothing;
-  const t = rounds.map((m) => { const x = trend?.find((y) => y.round === m); return `${m}회${x?.part ? `(${x.part.join("·")} 안 봄)` : ""}`; }).join(", ");
-  return html` <span class="chip warn" title=${`${t} — 안 본 과목을 빼고 본 과목만으로 계산한 회차가 들어 있습니다`}>일부 과목</span>`;
+  const t = rounds.map((m) => { const x = trend?.find((y) => y.round === m); return `${m}회${x?.part ? `(${missWords(x.part)})` : ""}`; }).join(", ");
+  return html` <span class="chip warn" title=${`${t} — 점수가 없는 과목은 빼고 본 과목만으로 계산한 회차가 들어 있습니다(한쪽만 봤으면 그 백분율 × 2)`}>일부 과목</span>`;
 }
 
 /** 판단 글자(안전·근접·소신·도전) → 칩 색 */
