@@ -21,7 +21,8 @@ export function chartData(k: Calc, i: number, AVS: AvgLine[]): { labels: string[
       { label: "개인 점수", data: [r.cm, r.cs, r.conv].map(z) }],
   };
 }
-/** 성적표 그래프(원장님 12-24: 줄무늬·점무늬 없이): 만점 = 옅은 회색(가는 테두리) · 평균 줄 = 차례 색(--rp-a1~5) · 개인 점수 = 초록.
+/** 성적표 그래프(원장님 12-24: 줄무늬·점무늬 없이): 만점 = 옅은 회색(가는 테두리) · 개인 점수 = 진한 남색 · 전체 평균 = 노랑 ·
+ *  학년 평균 = 회청부터 차례 색(--rp-a1~4) — 온라인 진단 성적표와 같은 색 갈래.
  *  막대마다 값이 있고 범례가 막대 차례와 같아 흑백 인쇄에서도 갈래가 갈린다. 세로축·눈금은 차트 공용 부품(shared/ui/chart.ts) */
 function chartSvg(d: ReturnType<typeof chartData>): TemplateResult {
   const W = 688, H = 176, L = 34, R = 4, T = 18, B = 42;
@@ -30,7 +31,8 @@ function chartSvg(d: ReturnType<typeof chartData>): TemplateResult {
   const ymax = Math.ceil(top / step) * step;
   const y = (v: number) => T + (H - T - B) * (1 - v / ymax);
   const last = d.sets.length - 1, gw = (W - L - R) / d.labels.length, slot = Math.min(44, (gw * 0.76) / d.sets.length), bw = slot * 0.8;
-  const col = (n: number) => (n === 0 ? "fill:var(--rp-max);stroke:var(--rp-ln2)" : `fill:var(${n === last ? "--rp-wr" : `--rp-a${1 + ((n - 1) % 5)}`})`);
+  const grades = d.sets.slice(1, last).map((s) => s.label).filter((x) => x !== "전체 평균");
+  const col = (n: number) => (n === 0 ? "fill:var(--rp-max);stroke:var(--rp-ln2)" : `fill:var(${n === last ? "--rp-me" : d.sets[n].label === "전체 평균" ? "--rp-all" : `--rp-a${1 + (grades.indexOf(d.sets[n].label) % 4)}`})`);
   const bar = (n: number, x: number, v: number) => { // 위 두 모서리만 둥근 막대(낮은 막대는 높이만큼만)
     const h = Math.max(0, y(0) - y(v)), r = Math.min(3, h);
     return svg`<path d=${`M${x},${y(0)} v${-(h - r)} q0,${-r} ${r},${-r} h${bw - 2 * r} q${r},0 ${r},${r} v${h - r} z`} style=${col(n)}><title>${`${d.sets[n].label} ${v.toFixed(1)}`}</title></path>`;

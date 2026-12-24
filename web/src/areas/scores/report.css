@@ -1,18 +1,19 @@
-/* 모의고사 성적표(2쪽 A4)·성적 추이. 성적표의 짜임(칸 차례·쪽수·글자)은 원본 성적표(.rp)와 같고, 모양은 원본의 초록 분위기를 가볍게 다듬은 판이다(원장님 12-24):
-     진한 표 머리·꽉 찬 색 카드·노란 줄·무늬 막대 없음 — 옅은 머리 + 초록 가는 선, 개인 점수만 초록으로 강조, 합계 칸(data-sum)은 옅은 바탕.
+/* 모의고사 성적표(2쪽 A4)·성적 추이. 성적표의 짜임(칸 차례·쪽수·글자)은 원본 성적표(.rp)와 같고, 모양은 가볍게 다듬은 판이다(원장님 12-24):
+     진한 표 머리·꽉 찬 색 카드·노란 줄·무늬 막대 없음 — 옅은 머리 + 연남색 가는 선, 개인 점수 줄만 강조, 합계 칸(data-sum)은 옅은 바탕.
    PDF 로 저장할 때도 이 파일 글자를 그림 안에 그대로 넣는다(shared/core/pdf.ts) — 성적표 칸은 이 파일만으로 모양이 나와야 한다.
    길이는 px 만 쓴다. */
 @import "../../shared/styles/print.css";
-/* 성적표 종이 색: 출력물 변수 한 벌(shared/styles/print.css)에서만 고른다. 주 색 = 출력물의 초록(--p-good), 옅은 바탕은 그 초록을 종이 색에 섞은 것.
+/* 성적표 종이 색: 출력물 변수 한 벌(shared/styles/print.css)에서만 고른다 — 온라인 진단 성적표와 같은 색 갈래(원장님 12-24 "모든 결과지 색감 통일"):
+     개인 = 진한 남색 · 전체 평균 = 노랑 · 학년 평균 = 회청(둘째 학년부터 옅게) · 만점 = 옅은 남회색 바탕에 가는 테두리 · 강조 글자·줄 = 연남색(--p-main2).
    이 파일은 PDF·이미지 그림 안에도 그대로 들어가므로(그림 안에는 app.css 가 없음) 성적표 칸은 이 토큰만 쓴다.
-   그래프: 만점 --rp-max · 평균 줄 --rp-a1~5(차례대로) · 개인 점수 --rp-wr. 무늬는 쓰지 않는다 — 흑백에서는 막대마다 적힌 값과 범례 차례(= 막대 차례)로 가른다(평균이 셋이면 둘째·셋째 밝기가 비슷함) */
-:root{--rp-wr:var(--p-good);--rp-wr2:color-mix(in srgb,var(--p-good) 45%,var(--p-info));--rp-ink:var(--p-ink);--rp-head:var(--p-head);--rp-sub:var(--p-mute);--rp-ln:var(--p-line2);--rp-ln2:var(--p-line);--rp-paper:var(--p-paper);
-  --rp-th:var(--p-sum-bg);--rp-soft:color-mix(in srgb,var(--p-good) 7%,var(--p-paper));--rp-soft2:color-mix(in srgb,var(--p-good) 35%,var(--p-paper));--rp-shadow:color-mix(in srgb,var(--p-head) 18%,transparent);
-  --rp-max:var(--p-line2);--rp-a1:var(--chart-3);--rp-a2:var(--p-gold);--rp-a3:color-mix(in srgb,var(--p-info) 45%,var(--p-paper));--rp-a4:var(--chart-4);--rp-a5:var(--chart-5)}
+   그래프 막대에 무늬는 쓰지 않는다 — 흑백에서는 밝기와 막대마다 적힌 값·범례 차례(= 막대 차례)로 가른다 */
+:root{--rp-wr:var(--p-main2);--rp-me:var(--p-main);--rp-ink:var(--p-ink);--rp-head:var(--p-head);--rp-sub:var(--p-mute);--rp-ln:var(--p-line2);--rp-ln2:var(--p-line);--rp-paper:var(--p-paper);
+  --rp-th:var(--p-sum-bg);--rp-soft:color-mix(in srgb,var(--p-main2) 10%,var(--p-paper));--rp-soft2:var(--p-line);--rp-shadow:color-mix(in srgb,var(--p-head) 18%,transparent);
+  --rp-max:var(--p-th-bg);--rp-all:var(--p-gold);--rp-a1:var(--chart-3);--rp-a2:color-mix(in srgb,var(--chart-3) 45%,var(--p-paper));--rp-a3:var(--chart-6);--rp-a4:var(--chart-4)}
 .mrp-wrap{display:flex;flex-direction:column;align-items:safe center;gap:var(--sp-5);padding:var(--sp-2) 0 var(--sp-6);overflow:auto}
 .mrp{--wr:var(--rp-wr);--ink:var(--rp-ink);--sub2:var(--rp-sub);--ln:var(--rp-ln);
   width:794px;height:1123px;box-sizing:border-box;background:var(--rp-paper);color:var(--ink);padding:36px 44px 30px;display:flex;flex-direction:column;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:var(--p-fs-3);letter-spacing:-0.24px;box-shadow:0 10px 30px var(--rp-shadow);position:relative;overflow:hidden;line-height:1.35;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.mrp::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:linear-gradient(180deg,var(--wr),var(--rp-wr2))}
+.mrp::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--wr)}
 .mrp .hd{display:flex;align-items:center;gap:18px;padding-bottom:14px;border-bottom:2px solid var(--wr)}
 .mrp .hd img{flex:none;height:var(--p-logo-h-big);width:auto;max-width:var(--p-logo-max-w);object-fit:contain}
 .mrp .hd .wmark{width:54px;height:54px;box-sizing:border-box;border:2px solid var(--wr);border-radius:12px;color:var(--wr);display:grid;place-items:center;font-weight:700;font-size:var(--p-fs-6);flex:none}
@@ -37,7 +38,7 @@
 .mrp table{border-collapse:separate;border-spacing:0;width:100%;border:1px solid var(--rp-ln2);border-radius:8px;overflow:hidden;font-size:var(--p-fs-3)}
 .mrp th,.mrp td{border:0;border-bottom:1px solid var(--ln);padding:6px 4px;text-align:center;font-variant-numeric:tabular-nums;color:inherit;background:transparent;height:auto;white-space:normal}
 .mrp tbody tr:last-child>*,.mrp tbody tr:nth-last-child(2)>th[rowspan]{border-bottom:none}
-/* 머리 바탕·초록 선·개인 점수 바탕은 칸이 아니라 묶음(thead · tr)에 칠한다 — 칸마다 칠하면 인쇄본에서 칸 사이가 흰 틈으로 보인다 */
+/* 머리 바탕·연남색 선·개인 점수 바탕은 칸이 아니라 묶음(thead · tr)에 칠한다 — 칸마다 칠하면 인쇄본에서 칸 사이가 흰 틈으로 보인다 */
 .mrp thead{background:linear-gradient(var(--wr),var(--wr)) left bottom/100% 1px no-repeat var(--rp-th)}
 .mrp thead th{color:var(--rp-head);font-weight:700;font-size:var(--p-fs-3);position:static}
 .mrp thead tr:last-child th,.mrp thead th[rowspan]{border-bottom-color:transparent}
