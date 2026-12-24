@@ -58,34 +58,6 @@
   }
  },
  "word": {
-  "web/src/areas/admin/areas.ts": {
-   "지우다 → 삭제": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/admin/form.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/admin/log_text.ts": {
-   "다른 사람(저장 겹침) → 다른 분": 1
-  },
-  "web/src/areas/admin/merge.ts": {
-   "명단 학생 → 명부 학생": 4
-  },
-  "web/src/areas/admin/merge_diag_view.ts": {
-   "명단 학생 → 명부 학생": 4
-  },
-  "web/src/areas/admin/merge_view.ts": {
-   "명단 학생 → 명부 학생": 4
-  },
-  "web/src/areas/admin/org.ts": {
-   "편집 → 고치기": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1,
-   "비고·메모 겹쳐 쓴 칸 → 비고": 1
-  },
-  "web/src/areas/admin/users.ts": {
-   "편집 → 고치기": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
   "web/src/areas/admission/assignments.ts": {
    "문의·말씀·부탁·요청해 주세요 → 요청하세요": 2,
    "더하기 → 추가": 1,
@@ -271,46 +243,6 @@
   "web/src/areas/admission/work.ts": {
    "지우다 → 삭제": 1
   },
-  "web/src/areas/analysis/ai_checks.ts": {
-   "지우다 → 삭제": 1
-  },
-  "web/src/areas/analysis/ai_hxview.ts": {
-   "한글 파일 받기 → 한글 내려받기": 1,
-   "과거 버전·직전 저장본 → 이전 버전": 1
-  },
-  "web/src/areas/analysis/ai_start.ts": {
-   "과거 버전·직전 저장본 → 이전 버전": 1
-  },
-  "web/src/areas/analysis/ai_text.ts": {
-   "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 1,
-   "이력 → 바뀐 내역 · ○○ 기록 · 이전 버전": 4,
-   "지우다 → 삭제": 1
-  },
-  "web/src/areas/analysis/ai_view.ts": {
-   "과거 버전·직전 저장본 → 이전 버전": 1
-  },
-  "web/src/areas/analysis/help.ts": {
-   "더하기 → 추가": 1,
-   "정정 → 고치기": 1
-  },
-  "web/src/areas/analysis/import.ts": {
-   "미리보기 → 미리 보기": 3
-  },
-  "web/src/areas/analysis/input.ts": {
-   "비고·메모 겹쳐 쓴 칸 → 비고": 2
-  },
-  "web/src/areas/analysis/log.ts": {
-   "수정 → 고치기": 1,
-   "정정 → 고치기": 1,
-   "변경 → 바꾸기 · 바뀐 …": 1
-  },
-  "web/src/areas/analysis/spell.ts": {
-   "정정 → 고치기": 6
-  },
-  "web/src/areas/analysis/upload.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1,
-   "미리보기 → 미리 보기": 1
-  },
   "web/src/areas/class/care.ts": {
    "리포트 차수 → 리포트 기간": 2
   },
@@ -393,61 +325,6 @@
   "web/src/areas/daily/view.ts": {
    "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
   },
-  "web/src/areas/diag/attempts.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 2
-  },
-  "web/src/areas/diag/bank/bundle.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/bank/papers.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1,
-   "더하기 → 추가": 1
-  },
-  "web/src/areas/diag/bank/paste.ts": {
-   "더하기 → 추가": 2
-  },
-  "web/src/areas/diag/bank/qedit.ts": {
-   "더하기 → 추가": 1
-  },
-  "web/src/areas/diag/bank/questions.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1,
-   "더하기 → 추가": 1
-  },
-  "web/src/areas/diag/bank/words.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/grading.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 2
-  },
-  "web/src/areas/diag/manual.ts": {
-   "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 2,
-   "초기화 → 비우기(칸) · 삭제(만든 것)": 2
-  },
-  "web/src/areas/diag/report.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/sessions.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/settings_avg.ts": {
-   "더하기 → 추가": 2,
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/settings_classes.ts": {
-   "지우다 → 삭제": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1,
-   "더하기 → 추가": 1
-  },
-  "web/src/areas/diag/stats.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/stats_students.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/view.ts": {
-   "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 8,
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 2
-  },
   "web/src/areas/home/view.ts": {
    "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 1
   },
@@ -472,16 +349,6 @@
    "결과 엑셀 내보내기·엑셀로 내려받기 → 엑셀로 내보내기": 2,
    "수정 → 고치기": 2,
    "미리보기 → 미리 보기": 1
-  },
-  "web/src/areas/scores/naesin/log.ts": {
-   "수정 → 고치기": 1,
-   "복구 → 되살리기": 1
-  },
-  "web/src/areas/scores/naesin/pick.ts": {
-   "입학연도 → 입학 연도": 1
-  },
-  "web/src/areas/scores/naesin/results.ts": {
-   "선택(고르는 동작) → 고른 · 고르기": 1
   },
   "web/src/areas/scores/pair.ts": {
    "컷 → 커트라인": 5,
@@ -538,10 +405,7 @@
    "리포트 차수 → 리포트 기간": 1,
    "인쇄 단추 다른 이름 → PDF로 저장 · 인쇄·PDF · 반 전체 인쇄": 1,
    "고친 것 취소 → 고친 것 버리기": 1,
-   "한글 파일 받기 → 한글 내려받기": 1,
    "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 2,
-   "편집 → 고치기": 1,
-   "지우다 → 삭제": 1,
    "이력 → 바뀐 내역 · ○○ 기록 · 이전 버전": 1
   },
   "web/src/shell/guide/content_adm.ts": {
@@ -549,12 +413,6 @@
    "글자수 → 글자 수": 1,
    "저장하기 → 저장": 1,
    "최종제출 → 최종 제출": 1
-  },
-  "web/src/shell/guide/content_diag.ts": {
-   "더하기 → 추가": 3,
-   "초기화 → 비우기(칸) · 삭제(만든 것)": 1,
-   "지우다 → 삭제": 3,
-   "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 1
   }
  },
  "live": {

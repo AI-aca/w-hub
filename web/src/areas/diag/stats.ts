@@ -44,7 +44,7 @@ export function statsMain(app: App): TemplateResult {
   if (tab === "students") return studentStats(app, tabs);
   if (C.pid !== S.pid) { C.data = null; void load(app); }
   const d = C.data;
-  const hd = head({ title: "통계", chips: html`${paperChip()}`, tabs, tab, actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>` });
+  const hd = head({ title: "통계", chips: html`${paperChip()}`, tabs, tab, actions: html`<button class="btn" @click=${() => void load(app)}>다시 불러오기</button>` });
   if (!d) return withHead(hd, waiting(C.err, () => void load(app)));
   const peak = Math.max(1, ...d.bins.map((b) => b.n));
   return withHead(hd, html`<div class="content diag" data-testid="diag-stats">

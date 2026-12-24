@@ -136,7 +136,7 @@ test("(가-2) 그만두기 → 이어하기 코드 → 이어 풀고 제출 · �
   done("2. 응시 PC: 갑 1 · 2번 풀고 [그만두기]", "-", `앞 코드로 다시 넣으면: ${S.reuseMsg}`);
 
   // 3. 선생님: 응시 관리에서 갑 [이어하기 코드] → 새 코드
-  await press(page.getByRole("button", { name: "새로 불러오기" }).first());
+  await press(page.getByRole("button", { name: "다시 불러오기" }).first());
   await idle(page);
   const row = page.getByTestId("diag-sessions").locator("tr", { hasText: STU.gap });
   await expect(row.getByRole("button", { name: `${STU.gap} 이어하기 코드` })).toBeVisible();
@@ -214,7 +214,7 @@ test("(가-2) 그만두기 → 이어하기 코드 → 이어 풀고 제출 · �
   await paperPick(page, "가상 이어하기 진단");
   const gl = page.getByTestId("diag-grading");
   await expect(gl).toContainText(STU.byeong);
-  for (let k = 0; k < 20 && /AI 대기|채점 중|AI 중/.test(await gl.innerText()); k++) { await page.waitForTimeout(1000); await page.getByRole("button", { name: "새로 불러오기" }).click(); await idle(page); }
+  for (let k = 0; k < 20 && /AI 대기|채점 중|AI 중/.test(await gl.innerText()); k++) { await page.waitForTimeout(1000); await page.getByRole("button", { name: "다시 불러오기" }).click(); await idle(page); }
   console.log("GRADING", await flat(gl));
   for (const [nm, t] of [[STU.gap, "9 / 10"], [STU.eul, "3 / 10"], [STU.byeong, "8 / 10"]]) await expect(gl.locator("tr", { hasText: nm })).toContainText(t);
   await shot(page, "09_채점관리_AI뒤");
@@ -316,7 +316,7 @@ test("(가-2) 진단 열람 계정 — 응시 기록만 보이고 나머지는 �
   for (const scr of ["sessions", "grading", "stats", "report"]) {
     await page.goto(`/#/${WS}/diag/${scr}?p=${S.p.pid}`); await idle(page);
     denied[scr] = (await flat(page.locator(".main"))).slice(0, 160);
-    expect(denied[scr], `${scr} 막힘 안내`).toContain("성적·온라인 진단 편집");
+    expect(denied[scr], `${scr} 막힘 안내`).toContain("성적·온라인 진단 입력");
   }
   console.log("VW denied", JSON.stringify(denied));
   await shot(page, "13_열람_통계주소_막힘");
