@@ -18,7 +18,7 @@ import { type PaperMeta, paperSheet, printPapers } from "../../shared/ui/paper";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { barsChart, trendFromSeries } from "./charts";
+import { frameBars, trendFromSeries } from "./charts";
 import { f1, partTag, sg } from "./evaltext";
 import { cellSave, classLogButton, heldRaw, saveView } from "./log";
 import { classes, mdText, S } from "./state";
@@ -266,8 +266,8 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3개 회차 · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "-"}</small></h3>
     ${admTable(r)}
     <p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>
-    <h3 class="rp-h"><span class="dot">4</span>과목별 성취 <small>과목 종합점수 · 점선 반 평균</small></h3>
-    <div class="rp-card fill">${barsChart(r.bars ?? [])}</div>
+    <h3 class="rp-h"><span class="dot">4</span>과목별 성취 <small>과목 종합점수 · 학생 / 반 평균</small></h3>
+    <div class="rp-card fill">${frameBars(r.bars ?? [])}</div>
   `)}
   ${page(3, html`
     <h3 class="rp-h"><span class="dot">5</span>학습 태도 · 과제</h3>

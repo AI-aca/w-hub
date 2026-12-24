@@ -32,6 +32,7 @@ import { mockFromScores } from "./mockread";
 import { mockHow, mockSkipTable } from "./mockskip";
 import { EV } from "../../shared/core/class_words";
 import { careCount, careHref, evalTabs } from "./care";
+import { SEL_FIT } from "./syllabus";
 
 /** seq = 요청 번호: 같은 반을 잇달아 다시 읽을 때(1지망·2지망 저장 뒤 등) 늦게 온 앞 읽기가 뒤 결과를 덮지 않게 마지막 요청의 답만 쓴다(#161 세 번째 확인 검수 L4) */
 const D = { key: "", dirty: -1, data: null as EvResp | null, err: "", sort: "rank", desc: false, seq: 0 };
@@ -73,7 +74,7 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
     else if (d && !D.err && sPart && !found) { replaceHash(base); toast("이 반 평가 명단에 없는 학생입니다(성적이 아직 없으면 보이지 않습니다).", "bad"); }
     sheetSync();
   });
-  return html`${head({ cond: classCond(app, { summary: k.name, lead: evalTabs(app, "dash"), body: cf(html`<select class="sel" aria-label="반" @change=${(e: Event) => to(Number((e.target as HTMLSelectElement).value))}>
+  return html`${head({ cond: classCond(app, { summary: k.name, lead: evalTabs(app, "dash"), body: cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => to(Number((e.target as HTMLSelectElement).value))}>
     ${cls.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === k.id}>${c.name}</option>`)}</select>`, "반") }), title: "평가", save: saveView(app, "dash"),
     // 엑셀로 내보내기(옛 평가 대시보드 단추 — 총괄 항목 175): 이 반 명단(화면 정렬 차례 그대로). 학생 이름 · 점수가 든 파일이라 주간 기록 백업과 같게 관리 권한만
     actions: html`${d && can(app, "scores_weekly", "admin") && d.rows.some((r) => r.final != null) ? html`<button class="btn" @click=${() => exportDash(d, k.name)}>엑셀로 내보내기</button>` : nothing}${classLogButton(app, "dash", reload)}` })}

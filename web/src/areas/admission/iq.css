@@ -47,6 +47,7 @@
 /* 예상질문 · 공통과제 인쇄 종이(공용 종이 틀 안 — 선생님 iqview · 학생 링크 stupaper.ts): 왼쪽 질문·과제, 오른쪽 답 — 반반 · 줄바꿈 그대로 */
 .paper .sp-t{table-layout:fixed}
 .paper .sp-t :is(th,td){padding:var(--sp-dense) var(--sp-2); vertical-align:top; text-align:left; white-space:pre-wrap; font-size:var(--fs-m); line-height:1.45}
+.paper .sp-t thead th{background:var(--p-band);border-bottom-width:1px}
 .paper .sp-t ul{margin:var(--sp-1) 0 0; padding-left:var(--sp-4)}
 .bs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:var(--sp-2)}
 .bs-card{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);background:var(--panel)}
@@ -60,6 +61,8 @@
 .bs-tot b{font-size:var(--fs-num);color:var(--brand)}
 /* 진단 결과표 큰 창의 [점수 근거] 탭(basis.ts paper): 결과표 탭과 같은 폭(.dg 900px)·같은 종이 꼴 머리, 그 아래 카드는 그대로(총괄 msg_5cc91d41c578 1) */
 .bs-paper{max-width:900px;margin:0 auto}
+.bs-paper .bs-tot b{color:var(--p-me)}
+:is(.bs-paper,.bs-card) .chip.info{background:var(--p-navy-6);color:var(--p-accent);box-shadow:none}
 .bs-pick{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-top:var(--sp-3)}
 .bs-rep{font-size:var(--fs-m);line-height:1.7}
 .bs-rep h4{font-size:var(--fs-m);margin:var(--sp-3) 0 var(--sp-dense)}

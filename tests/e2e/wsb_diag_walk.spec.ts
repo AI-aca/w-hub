@@ -331,7 +331,7 @@ test("(가) 온라인 진단 걷기 — 관리 계정(1707)", async ({ page, bro
     expect(below, `${nm} 학급 추천`).toContain(want[3]);
     if (nm === STU.byeong) expect(sec, "병 작문 2/4 · 50% · 상위 51%(3·2 가운데 둘째)").toContain("작문 2 / 4 50% 상위 51%");
     if (nm === STU.gap) { // 막대 그림: 숫자 · 막대가 그림 밖으로 넘치지 않음(만점을 맞은 영역도), 총점 비교에 개인 점수
-      await expect(v.locator(".pv-pages .dr-tb").locator("b").first()).toHaveText("11");
+      await expect(v.locator(".pv-pages .dr-tb").locator("text.v").first()).toHaveText("11");
       const g = v.locator(".pv-pages svg[aria-label=\"영역별 점수 비교\"]");
       expect(await g.locator("text").allTextContents(), "만점 · 영역 이름").toEqual(expect.arrayContaining(["만점 2", "문법"]));
       expect(await g.locator("text").evaluateAll((ts) => Math.min(...ts.map((t) => Number(t.getAttribute("y"))))), "숫자가 그림 위로 넘치지 않음").toBeGreaterThan(8);

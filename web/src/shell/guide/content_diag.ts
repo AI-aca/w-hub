@@ -64,7 +64,7 @@ export const DIAG_MENUS: Record<string, MenuGuide> = {
     ] },
     { id: "d-report", title: "성적표 보고 인쇄하기", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 [성적표]에서 학생 줄의 [보기]를 누르면 성적표가 큰 창으로 열립니다.", clip: "dg-rep-1", go: to("report") },
-      { text: "(편집 권한이 있을 때) 창 아래 '코멘트 고치기'에서 [종합 코멘트]를 쓰고 바로 옆 [저장]을 누릅니다. 성적표에 바로 나옵니다.", clip: "dg-rep-2", go: to("report") },
+      { text: "(편집 권한이 있을 때) 창 아래 '코멘트 고치기'에서 [학습 TIP]을 쓰고 바로 옆 [저장]을 누릅니다. 성적표에 바로 나옵니다.", clip: "dg-rep-2", go: to("report") },
       { text: "창 위 [인쇄]·[PDF로 저장]으로 내보냅니다. 다 보면 [닫기]를 누릅니다.", clip: "dg-rep-3", go: to("report") },
     ] },
   ] },

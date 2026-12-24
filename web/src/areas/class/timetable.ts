@@ -17,7 +17,7 @@ import { saveCell } from "./tt_cell";
 import { rowBase } from "./rowbase";
 import { classCond, condRow, setupGo, termGo } from "./cond";
 import { looseLine, mockDays, mockMarks, reviewCell, summaryMore } from "./tt_more";
-import { courseTextCard } from "./syllabus";
+import { courseTextCard, SEL_FIT } from "./syllabus";
 import { viewTabs } from "./inner";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { classLogButton, isCode, saveOnce, saveView } from "./log";
@@ -238,7 +238,7 @@ export function detailMain(app: App): TemplateResult {
     const k = `${c.class_id}:${c.subject_id}`;
     nth.set(`${s.id}:${c.class_id}`, (cnt[k] = (cnt[k] ?? 0) + 1));
   }
-  const clsSel = cf(html`<select class="sel" aria-label="반" @change=${(e: Event) => { TV.cls = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
+  const clsSel = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => { TV.cls = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
     <option value="0" ?selected=${!TV.cls}>모든 반</option>${all.map((c) => html`<option value=${String(c.id)} ?selected=${TV.cls === c.id}>${c.name}</option>`)}</select>`);
   const past = cf(html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${hidePast} @change=${(e: Event) => { hidePast = (e.target as HTMLInputElement).checked; app.redraw(); }}>지난 회차 숨기기</label>`);
   const cond = classCond(app, { summary: [TV.cls ? className(TV.cls) : "모든 반", hidePast ? "지난 회차 숨김" : ""].filter(Boolean).join(" · "), lead: viewTabs(app, "timetable", "detail"), body: condRow(html`${clsSel}${past}`) }); // 왼쪽에 붙임(총괄 12-20)
@@ -274,7 +274,7 @@ function orderLine(classId: number): TemplateResult | typeof nothing {
     const names = S.term!.slots.filter((x) => x.weekday === w).map((x) => subjName(x.cells.find((c) => c.class_id === classId)?.subject_id ?? null)).filter(Boolean);
     return names.length ? html`<span data-wd=${w}><b class=${`wd${w}`}>${WD[w]}요일</b> ${names.join(" → ")}</span>` : null;
   }).filter((x) => x !== null);
-  return parts.length ? html`<div class="card" data-testid="class-order" style="margin-bottom:var(--sp-3);display:flex;gap:var(--sp-5);flex-wrap:wrap">${parts}</div>` : nothing;
+  return parts.length ? html`<div class="card" data-testid="class-order" style="margin-bottom:var(--sp-3);padding:var(--sp-3) var(--sp-4);display:flex;gap:var(--sp-5);flex-wrap:wrap">${parts}</div>` : nothing;
 }
 
 /** 시간표 › 강사별(짜임 승인 12-20): 강사 하나의 회차마다 수업(날짜 · 주차 · 시간 · 반 · 과목 · 분)과 반 × 회차 한눈표. 보기만.

@@ -18,12 +18,13 @@ import { cf, head } from "../../shell/layout";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
-import { classes, className, type Enr, loadRoster, S, staffName, subjName } from "./state";
+import { classes, className, type Enr, loadRoster, S } from "./state";
 import { classCond, setupGo } from "./cond";
 import { viewTabs } from "./inner";
 import { mockDays } from "./tt_more";
-import { EV } from "../../shared/core/class_words";
+import { scheduleTable, timeTables } from "./letter_tables";
 import { cellSave, heldRaw, saveView, sendingCell } from "./log";
+import "./letter.css";
 
 /** 계획서 카드 한 줄 칸 수: 넷이면 2×2, 그 밖은 셋까지(마지막 줄에 카드 하나만 남아 빈 곳이 뭉치지 않게) */
 const colsOf = (n: number): number => (n === 4 ? 2 : Math.min(Math.max(n, 1), 3));
@@ -126,8 +127,8 @@ export function syllabusMain(app: App): TemplateResult {
 export const SEL_W = "flex:none;width:calc(var(--sp-7) * 3 + var(--sp-2))";
 /** 글이 152px 에 다 들어가지 않는 고르기 칸(리포트 차수 · 요청·건의 상태)은 틀의 .fit 꼴(글 길이대로, 총괄 결정 12-21) — class="sel fit" 와 함께 쓴다 */
 // 요청·건의처럼 고르기가 .cond-f>.cf 안에 있으면 틀의 늘이기 규칙(frame.css 92줄, 폭 2칸)이 .fit 를 이겨 글이 잘려서 폭도 여기서 .fit 와 같은 값으로 준다
-export const SEL_FIT = "flex:none;width:auto;max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)";
-const WD = ["일", "월", "화", "수", "목", "금", "토"];
+// calc-size 의 4px: 글 폭에 딱 맞추면 마지막 글자 끝이 깎여 보인다(특별반 → 특별빈). 모르는 브라우저는 앞의 auto 를 쓴다
+export const SEL_FIT = "flex:none;width:auto;width:calc-size(auto, size + 4px);max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)";
 /** 학부모 안내장. 보기 · 반은 주소에 둔다(letter/<letter|sends>/<반 · 0 = 통합>) — 발송 기록을 쓰다가 새로 고쳐도 같은 보기로(걷기 시험 12-21: 새로 고치면 '안내장 내용 보기'로 돌아갔음) */
 export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
   const cls = classes();
@@ -176,40 +177,25 @@ function letterPaper(app: App): TemplateResult {
 
 /** 안내장 본문. r = 받는 분(없으면 반 공용), paper = 인쇄 종이(제목은 종이 머리에 — 화면용 제목 · 설정 링크는 뺌) */
 function letterBody(app: App, r: Enr | null, paper: boolean): TemplateResult {
-  const d = Y.data!, t = S.term!;
+  const d = Y.data!, t = S.term!, mocks = mockDays(app);
   const cls = L.cls ? classes().filter((c) => c.id === L.cls) : classes();
   const inCls = (c: { class_id: number }) => cls.some((k) => k.id === c.class_id);
   const subIds = new Set([...t.slots.flatMap((x) => x.cells), ...t.sessions.flatMap((x) => x.cells)].filter((c) => inCls(c) && c.subject_id != null).map((c) => c.subject_id as number));
   const subs = d.subjects.filter((s) => !L.cls || subIds.has(s.id));
   const roster = (S.roster ?? []).filter((r) => r.status !== "left");
-  const part = (p: Part) => d.texts[p].body ? html`<p style="white-space:pre-wrap;margin:0">${d.texts[p].body}</p>`
-    : html`<p class="note" style="margin:0">(아직 넣지 않음)${d.admin && !paper ? html` <a class="lnk" href=${href(app.ws, "class", String(S.termId), "setup")}>설정에서 넣기</a>` : nothing}</p>`;
-  const sec = (title: string, inner: TemplateResult) => html`<section style="margin-top:var(--sp-5)"><h3 style="margin:0 0 var(--sp-2)">${title}</h3>${inner}</section>`;
-  const sessions = t.sessions.filter((x) => x.kind === "holiday" || x.cells.some(inCls));
-  // 일정 = 날짜 한 줄(총괄 결정 12-22 msg_dea4d287c1b3): 반별 안내장은 그 반의 시간 차례로 '10:00 대수 · 13:00 물리', 통합은 과목을 한 번씩 '대수, 물리'.
-  //   모의고사 메뉴의 시험 날(시간표 날짜별 회차의 모의고사 칸과 같은 자료 — termMockDays, 읽기만)도 그날 줄 끝에 '모의고사 n회'(수업 없는 날은 그 말만)
-  const md = mockDays(app);
-  const days = [...new Set([...sessions.map((x) => x.on_date), ...md.map((m) => m.date)])].sort();
-  const dayLine = (on: string): string => {
-    const ss = sessions.filter((x) => x.on_date === on).sort((a, b) => a.start_t.localeCompare(b.start_t));
-    const cl = ss.filter((x) => x.kind !== "holiday");
-    const subj = L.cls
-      ? cl.map((x) => { const n = subjName(x.cells.find((y) => y.class_id === L.cls)?.subject_id ?? null); return n ? `${x.start_t.slice(0, 5)} ${n}` : ""; }).filter(Boolean).join(" · ")
-      : [...new Set(cl.flatMap((x) => x.cells.filter(inCls).map((y) => subjName(y.subject_id))).filter(Boolean))].join(", ");
-    const mk = md.filter((m) => m.date === on).map((m) => `${EV} ${m.no}회`);
-    return [`${on.slice(5).replace("-", "/")} (${WD[new Date(`${on}T00:00:00`).getDay()]})`, [...new Set(ss.map((x) => x.week_label).filter(Boolean))].join(", "),
-      ss.some((x) => x.kind === "holiday") ? "휴강" : "", subj, !mk.length && cl.some((x) => x.mock) ? EV : "", ...mk].filter(Boolean).join(" · ");
-  };
+  const part = (p: Part) => d.texts[p].body ? html`<p class="lt-body">${d.texts[p].body}</p>`
+    : html`<p class="note">(아직 넣지 않음)${d.admin && !paper ? html` <a class="lnk" href=${href(app.ws, "class", String(S.termId), "setup")}>설정에서 넣기</a>` : nothing}</p>`;
+  const sec = (title: string, inner: TemplateResult) => html`<section class="lt-sec"><h3>${title}</h3>${inner}</section>`;
   return html`${paper ? nothing : html`<h2 style="margin:0">${`${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""} 안내`}</h2>
     <div class="note">${L.cls ? className(L.cls) : "모든 반"}</div>`}
     ${r ? html`<p style="margin:var(--sp-3) 0 0" data-testid="letter-to"><b>${kidName(r)} 학생 학부모님께</b> — ${r.class_id ? `${className(r.class_id)}에 배정되었습니다.` : "반 배정 전입니다."}</p>` : nothing}
-    ${sec("반 배정 안내", html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${cls.filter((c) => roster.some((x) => x.class_id === c.id)).map((c) => html`<li>${`${c.name} ${roster.filter((x) => x.class_id === c.id).length}명`}</li>`)}</ul>`)}
+    ${sec("반 배정 안내", html`<ul>${cls.filter((c) => roster.some((x) => x.class_id === c.id)).map((c) => html`<li>${`${c.name} ${roster.filter((x) => x.class_id === c.id).length}명`}</li>`)}</ul>`)}
     ${sec(PART_KO.overview, part("overview"))}
     ${sec(PART_KO.rules, part("rules"))}
-    ${sec("과목별 수업 계획", subs.length ? html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${subs.map((s) => html`<li><b>${s.name}</b> ${s.summary || "(아직 쓰지 않음)"}</li>`)}</ul>` : html`<p class="note">과목이 없습니다.</p>`)}
-    ${sec("일정", days.length ? html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${days.map((on) => html`<li>${dayLine(on)}</li>`)}</ul>` : html`<p class="note">회차가 없습니다.</p>`)}
-    ${sec("시간표", t.slots.length ? html`<ul style="margin:0;padding-left:var(--sp-5);line-height:1.9">${t.slots.map((x) => html`<li><b>${`${WD[x.weekday]} ${x.start_t}~${x.end_t}`}</b> ${cls.map((c) => { const k = x.cells.find((y) => y.class_id === c.id); return k?.subject_id ? `${c.name} ${subjName(k.subject_id)}${k.staff_id ? `(${staffName(k.staff_id)})` : ""}` : ""; }).filter(Boolean).join(" · ") || "수업 없음"}</li>`)}</ul>` : html`<p class="note">요일 틀이 없습니다.</p>`)}
-    ${sec(PART_KO.notice, part("notice"))}`;
+    ${sec("과목별 수업 계획", subs.length ? html`<ul>${subs.map((s) => html`<li><b>${s.name}</b> ${s.summary || "(아직 쓰지 않음)"}</li>`)}</ul>` : html`<p class="note">과목이 없습니다.</p>`)}
+    ${sec("일정", scheduleTable(cls, L.cls, mocks))}
+    <div class="lt-end">${sec("시간표", timeTables(cls, mocks))}
+    ${sec(PART_KO.notice, part("notice"))}</div>`;
 }
 
 /** 발송 기록 표(안내장 · 리포트 함께): 학생마다 보낸 날 · 보낸 사람 · 메모. 칸 하나씩 저장(sendSave). sends 는 화면 자료 — 저장하면 그 자리에서 고친다 */

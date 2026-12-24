@@ -20,6 +20,7 @@ import { condRow, classCond, EVC } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { type Alert, isOpen, stChip } from "./alerts";
 import { EV } from "../../shared/core/class_words";
+import { SEL_FIT } from "./syllabus";
 
 interface Item { student_id: string; name: string; score: number; avg: number | null; weak?: number | null; weakScore?: number | null; cause?: string; hope1?: string; h1pv?: string | null; h1part?: number[] | null }
 interface Win { k: number; upto: number; from: string; to: string; label: string }
@@ -161,7 +162,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const body = d ? html`
     ${cf(html`<select class="sel" aria-label="묶음" @change=${(e: Event) => to({ by: (e.target as HTMLSelectElement).value as By, pick: "all" })}>
       ${([["class", "반별"], ["teacher", "강사별"]] as [By, string][]).map(([v, l]) => html`<option value=${v} ?selected=${p.by === v}>${l}</option>`)}</select>`, "묶음")}
-    ${cf(html`<select class="sel" aria-label=${p.by === "class" ? "반" : "강사"} @change=${(e: Event) => to({ pick: (e.target as HTMLSelectElement).value })}>
+    ${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label=${p.by === "class" ? "반" : "강사"} @change=${(e: Event) => to({ pick: (e.target as HTMLSelectElement).value })}>
       <option value="all" ?selected=${p.pick === "all"}>전체</option>
       ${p.by === "class" ? classes().map((k) => html`<option value=${String(k.id)} ?selected=${p.pick === String(k.id)}>${k.name}</option>`)
         : staffOf(d).map((id) => html`<option value=${id} ?selected=${p.pick === id}>${staffName(id) || "이름 없음"}</option>`)}</select>`, p.by === "class" ? "반" : "강사")}

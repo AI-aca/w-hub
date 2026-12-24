@@ -311,7 +311,7 @@ function pdfCss(): string {
   const vars = [...new Set([...CSS.matchAll(/var\((--[\w-]+)\)/g)].map((x) => x[1]))].map((v) => `${v}:${cs.getPropertyValue(v).trim()}`).join(";");
   // 글꼴은 화면 body 와 같게 적는다 — 그림 안에는 body 규칙이 없어 기본 글꼴로 그려지면 쪽을 자를 자리(화면에서 잰 높이)와 그림 속 줄 높이가 어긋나 줄이 쪽 사이에서 잘림(총괄 msg_13ddb8dc9814 3)
   const font = getComputedStyle(document.body).fontFamily.replace(/[{}<]/g, "");
-  return `.dg-pdf{${vars};font-family:${font};color:var(--ink);font-size:14px;line-height:1.5;background:var(--panel);word-break:keep-all;overflow-wrap:break-word}${CSS.replace(/@media print\{[\s\S]*$/, "")}${extra}.dg-pdf .dg-page{border:0;border-radius:0;padding:0;margin:0}`;
+  return `.dg-pdf{${vars};font-family:${font};color:var(--p-ink);font-size:14px;line-height:1.5;background:var(--p-paper);word-break:keep-all;overflow-wrap:break-word}${CSS.replace(/@media print\{[\s\S]*$/, "")}${extra}.dg-pdf .dg-page{border:0;border-radius:0;padding:0;margin:0}`;
 }
 
 async function pdfBytes(): Promise<Uint8Array> {
