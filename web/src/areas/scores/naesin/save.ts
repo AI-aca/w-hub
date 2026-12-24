@@ -85,12 +85,12 @@ export async function saveCell(app: App, aid: number, f: Field, raw: string): Pr
   } finally { UI.pend--; status(); app.redraw(); }
 }
 
-/** 확인 창(버튼 여러 개, 원본 rAsk). 겹치면 앞 창이 닫힌 뒤 차례로 */
+/** 확인 창(버튼 여러 개, 원본 rAsk). 겹치면 앞 창이 닫힌 뒤 차례로. 단추 없이 닫으면(✕ · Esc · 화면 옮김) "" — 답이 없으면 그 뒤 창이 모두 막힌다 */
 let chain: Promise<unknown> = Promise.resolve();
 export function choose(title: string, msg: string, btns: [string, string, boolean?][]): Promise<string> {
   const p = chain.then(() => new Promise<string>((ok) => {
     openChoice(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
-      <div class="df">${btns.map(([v, l, pri]) => html`<button class=${pri ? "btn pri" : "btn"} @click=${() => { close(); ok(v); }}>${l}</button>`)}</div>`, { leave: null });
+      <div class="df">${btns.map(([v, l, pri]) => html`<button class=${pri ? "btn pri" : "btn"} @click=${() => { ok(v); close(); }}>${l}</button>`)}</div>`, { leave: null, onClose: () => ok("") });
   }));
   chain = p.catch(() => {});
   return p;
@@ -160,7 +160,10 @@ async function merge(app: App, nr: NewRow, ex: Row): Promise<void> {
   app.redraw();
   const a = await choose("이미 입력된 학생입니다", `${label(ex)} 학생은 ${ex.by_name || ex.updated_by || "다른 분"}이(가) 이미 입력했습니다${ex.score != null ? ` (점수 ${ex.score})` : ""}.\n같은 학생이면 [이 줄로 합치기], 아니면 [이름 다시 고르기]를 누르세요.`,
     [["merge", "이 줄로 합치기", true], ["rename", "이름 다시 고르기"]]);
-  if (a === "rename") { NEW.rows.push({ ...nr, student: null }); app.redraw(); return; }
+  if (a !== "merge") { // 단추 없이 닫음도 여기: 합치지 않고 적던 줄을 남긴다
+    NEW.rows.push({ ...nr, student: null });
+    app.redraw(); return;
+  }
   if (nr.f.score !== "" && nr.f.score !== shown(ex, "score")) await saveCell(app, ex.id, "score", nr.f.score); // 합칠 때 내가 적은 점수가 다르면 점수만 다시 저장(원본)
 }
 
