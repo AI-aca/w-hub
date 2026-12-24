@@ -42,26 +42,35 @@ function segments(ss: Session[], cid: number): string[] {
   return uniq(xs.map((x) => x.v)).map((v) => `${v} ${xs.filter((x) => x.v === v).length}회`);
 }
 
+/** 주차 이름을 이어진 것끼리 묶어: '1주차, 3주차~8주차'(번호가 아닌 이름은 그대로) */
+function weekRanges(xs: string[]): string {
+  const no = (x: string) => Number(/^(\d+)주차$/.exec(x)?.[1] ?? NaN);
+  const runs: string[][] = [];
+  for (const x of xs) { const r = runs[runs.length - 1]; if (r && no(x) === no(r[r.length - 1]) + 1) r.push(x); else runs.push([x]); }
+  return runs.map((r) => r.length > 1 ? `${r[0]}~${r[r.length - 1]}` : r[0]).join(", ");
+}
+
 /** 시간표: 정상주 · 모의고사주 표(회차에서), 없으면 요일 틀 한 표 */
 export function timeTables(cls: Klass[], mocks: MockDay[]): TemplateResult {
   const t = S.term!;
   const table = (name: string, note: string, rows: { when: string; cells: string[][] }[]) => {
     const body = rows.filter((r) => r.cells.some((c) => c.length));
-    return body.length ? html`<div style="margin-top:var(--sp-3)">${note ? html`<h4 style="margin:0 0 var(--sp-2)">${name} <small class="note">${note}</small></h4>` : nothing}
+    return body.length ? html`<div class="lt-tt">${note ? html`<h4>${name} <small class="note">${note}</small></h4>` : nothing}
       <div class="tbox"><table class="t" aria-label=${`안내장 ${name}`}><thead><tr><th>요일 · 시간</th>${cls.map((c) => html`<th>${c.name}</th>`)}</tr></thead>
         <tbody>${body.map((r) => html`<tr><td class="nw">${r.when}</td>${r.cells.map((c) => html`<td>${c.length ? c.map((x) => html`<div>${x}</div>`) : "-"}</td>`)}</tr>`)}</tbody></table></div></div>` : nothing;
   };
   const kinds = weekSplit(mocks);
   if (kinds.length) {
-    const labels = (ws: Session[][]) => ws.map((w) => w[0].week_label).join(", ");
-    return html`${kinds.map(({ name, weeks }) => {
+    const labels = (ws: Session[][]) => weekRanges(ws.map((w) => w[0].week_label));
+    // 반이 셋까지면 두 표를 나란히(종이 1쪽에 담기게), 넷부터는 칸이 좁아져 위아래로
+    return html`<div class=${cls.length <= 3 ? "lt-two" : ""}>${kinds.map(({ name, weeks }) => {
       const all = weeks.flat().sort((a, b) => a.on_date.localeCompare(b.on_date));
       return table(`${name} 시간표`, `${weeks.length}주 · ${labels(weeks)}`, slotKeys(all).map((k) => {
         const [w, a, b] = k.split("|"), ss = all.filter((s) => slotKey(s) === k);
         const wk = uniq(ss.map((s) => s.week_label));
         return { when: `${WD[Number(w)]} ${a}~${b}${wk.length < weeks.length ? ` (${wk.length > 3 ? `${wk.length}주` : wk.join(", ")})` : ""}`, cells: cls.map((c) => segments(ss, c.id)) };
       }));
-    })}`;
+    })}</div>`;
   }
   if (!t.slots.length) return html`<p class="note">요일 틀이 없습니다.</p>`;
   return html`${table("시간표", "", t.slots.map((x) => ({ when: `${WD[x.weekday]} ${x.start_t}~${x.end_t}`, cells: cls.map((c) => [cellText(x.cells.find((y) => y.class_id === c.id))].filter(Boolean)) })))}`;
