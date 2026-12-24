@@ -22,7 +22,7 @@ export function chartData(k: Calc, i: number, AVS: AvgLine[]): { labels: string[
   };
 }
 /** 성적표 그래프(원장님 12-24: 줄무늬·점무늬 없이): 만점 = 옅은 회색(가는 테두리) · 개인 점수 = 진한 남색 · 전체 평균 = 노랑 ·
- *  학년 평균 = 회청부터 차례 색(--rp-a1~4) — 온라인 진단 성적표와 같은 색 갈래.
+ *  학년 평균 = 연한 녹색부터 차례 색(--rp-a1~4) — 결과지 모두 같은 색 갈래(print.css).
  *  막대마다 값이 있고 범례가 막대 차례와 같아 흑백 인쇄에서도 갈래가 갈린다. 세로축·눈금은 차트 공용 부품(shared/ui/chart.ts) */
 function chartSvg(d: ReturnType<typeof chartData>): TemplateResult {
   const W = 688, H = 176, L = 34, R = 4, T = 18, B = 42;

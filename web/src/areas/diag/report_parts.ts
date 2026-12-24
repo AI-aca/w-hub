@@ -1,5 +1,5 @@
 // 온라인 진단 › 성적표 종이 부품: 꽉 찬 색 막대 · 균형도 · 영역표 · 난이도 · 한 줄 평 · 문항별 정답표 · 코멘트.
-//   무늬 없이 색과 명암으로 가른다(흑백 인쇄에서도): 개인 = 남색(가장 진함) · 학급 평균 = 중간 파랑 · 전체 평균 = 금색(밝음) · 만점 = 아주 옅은 바탕.
+//   무늬 없이 색과 명암으로 가른다(흑백 인쇄에서도): 개인 = 진한 남색 · 전체 평균 = 중간 녹색 · 학급 평균 = 연한 녹색 · 만점 = 아주 옅은 남색 바탕(색 한 벌 = print.css).
 import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { SECTIONS } from "../../shared/core/diag_calc";
 import { pct0 } from "../../shared/core/round1";
@@ -7,7 +7,7 @@ import { pt, score } from "./common";
 import { avgCols, clsLabel, commentOf, type Item, type Line, lines, pctText, type Rep, say, totalLine } from "./report_data";
 
 /** 갈래 색(색 변수만) */
-const TONE = { me: "var(--p-main)", all: "var(--p-gold)", cls: "var(--chart-3)", full: "var(--p-th-bg)" } as const;
+const TONE = { me: "var(--p-me)", all: "var(--p-avg-all)", cls: "var(--p-avg-grp)", full: "var(--p-full)" } as const;
 type Tone = keyof typeof TONE;
 const INK = "var(--p-ink)";
 /** 보이는 갈래: 개인 · (전체 평균) · (학급 평균) */
@@ -37,7 +37,7 @@ export function columns(r: Rep, w: number, h: number): TemplateResult {
           if (v == null) return nothing;
           const inside = bh > H - 16; // 만점에 가까우면 숫자를 막대 안에(만점 글과 겹치지 않게)
           return svg`<rect x=${x + 1} y=${y} width=${bw - 2} height=${bh} rx=${Math.min(3, bh / 2)} style=${`fill:${TONE[s.k]}`}><title>${l.ko} ${s.label} ${pt(v)}</title></rect>
-            <text x=${x + bw / 2} y=${inside ? y + 14 : y - 4} text-anchor="middle" font-size="11" font-weight="700" style=${`fill:${inside && s.k !== "all" ? "var(--p-on-main)" : INK}`}>${pt(v)}</text>`;
+            <text x=${x + bw / 2} y=${inside ? y + 14 : y - 4} text-anchor="middle" font-size="11" font-weight="700" style=${`fill:${inside && s.k !== "cls" ? "var(--p-on-main)" : INK}`}>${pt(v)}</text>`;
         })}
         <line x1=${x0} x2=${x0 + box} y1=${top + H} y2=${top + H} style="stroke:var(--p-main)"></line>
         <text x=${cx} y=${h - 5} text-anchor="middle" font-size="12" font-weight="700" style=${`fill:${INK}`}>${l.ko}</text>`;

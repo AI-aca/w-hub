@@ -11,17 +11,17 @@
 .dr-k{min-width:0;break-inside:avoid}
 .dr-pic svg{margin:0 auto}
 .dr-pic>.dr-lg{margin-bottom:var(--sp-2)}
-/* 색 갈래: 진함 → 옅음 = 개인 · 학급 평균 · 전체 평균 · 만점(흑백에서도 갈림) */
-.dr .t-me{background:var(--p-main)}
-.dr .t-all{background:var(--p-gold)}
-.dr .t-cls{background:var(--chart-3)}
-.dr .t-full{background:var(--p-th-bg);box-shadow:inset 0 0 0 1px var(--p-line)}
+/* 색 갈래: 진함 → 옅음 = 개인 · 전체 평균 · 학급 평균 · 만점(흑백에서도 갈림) */
+.dr .t-me{background:var(--p-me)}
+.dr .t-all{background:var(--p-avg-all)}
+.dr .t-cls{background:var(--p-avg-grp)}
+.dr .t-full{background:var(--p-full);box-shadow:inset 0 0 0 1px var(--p-line)}
 .dr-lg{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);font-size:var(--fs-s);font-weight:400;color:var(--ink)}
 .dr-lg span{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
 .dr-lg i{width:12px;height:12px;border-radius:0}
 .dr h4.dr-hl{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-1) var(--sp-3)}
 /* 가로 막대 */
-.dr-tr{position:relative;height:12px;border-radius:var(--r-s);background:var(--p-th-bg);box-shadow:inset 0 0 0 1px var(--p-line)}
+.dr-tr{position:relative;height:12px;border-radius:var(--r-s);background:var(--p-full);box-shadow:inset 0 0 0 1px var(--p-line)}
 .dr-tr>i{display:block;height:100%;border-radius:var(--r-s)}
 .dr-tb{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--sp-2);font-size:var(--fs-s)}
 .dr-tb>b{text-align:right;font-size:var(--fs-m)}
@@ -41,7 +41,8 @@
 .dr-ch-tab table.t td{white-space:nowrap}
 .dr-ch-tab table.t th{white-space:normal;word-break:keep-all}
 .dr-ch-tab table.t .l{text-align:left}
-.dr-ch-tab .dr-sum td{background:var(--p-sum-bg)}
+.dr-ch-tab .dr-sum td{background:var(--p-total-bg)}
+.dr-ch-tab table.t thead th{background:var(--p-navy-4)}
 .dr-ch-tab tr.dr-sum td{border-top:2px solid var(--p-line)}
 .dr.dr-few .dr-ch-tab table.t :is(th,td){padding-top:var(--sp-3);padding-bottom:var(--sp-3)}
 .dr.dr-few .dr-df{gap:var(--sp-4)}
@@ -49,7 +50,7 @@
 /* 글: 종합 · 영역별 평 · 선생님 한마디. 상자와 줄은 쪽 사이에서 갈리지 않는다(한 쪽보다 길 때만 줄 사이에서) */
 .dr-rest{display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-4)}
 .dr-rest:empty{display:none}
-.dr-c{padding:var(--sp-3) var(--sp-4);border-radius:var(--r-m);background:var(--p-sum-bg);break-inside:avoid;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.dr-c{padding:var(--sp-3) var(--sp-4);border-radius:var(--r-m);background:var(--p-hi-bg);break-inside:avoid;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .dr :is(.dr-c,.dr-say) p{white-space:pre-wrap;line-height:1.7}
 .dr-say{display:grid;grid-template-columns:44px minmax(0,1fr);gap:var(--sp-2);padding:var(--sp-2);border-top:1px solid var(--p-line2);break-inside:avoid}
 .dr-say:last-child{border-bottom:1px solid var(--p-line2)}
@@ -108,7 +109,7 @@
 .land.has-bn .dr-side>:nth-child(n+3){grid-column:1 / -1}
 .dr-lad{display:flex;flex-direction:column;gap:var(--sp-hair);margin:0;padding:0;list-style:none;font-size:var(--fs-s);text-align:center}
 .dr-lad li{padding:var(--sp-1);background:var(--p-paper);color:var(--mute)}
-.dr-lad li.dr-on{padding:var(--sp-2) var(--sp-1);background:var(--p-main);color:var(--p-on-main);font-weight:700;font-size:var(--fs-m)}
+.dr-lad li.dr-on{padding:var(--sp-2) var(--sp-1);background:var(--p-me);color:var(--p-on-main);font-weight:700;font-size:var(--fs-m)}
 .dr-ring{position:relative}
 .dr-ring>div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-hair);font-size:var(--fs-s);color:var(--mute)}
 .dr-ring b{font-size:var(--fs-num);line-height:1;color:var(--head)}

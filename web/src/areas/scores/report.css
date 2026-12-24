@@ -1,15 +1,15 @@
 /* 모의고사 성적표(2쪽 A4)·성적 추이. 성적표의 짜임(칸 차례·쪽수·글자)은 원본 성적표(.rp)와 같고, 모양은 가볍게 다듬은 판이다(원장님 12-24):
-     진한 표 머리·꽉 찬 색 카드·노란 줄·무늬 막대 없음 — 옅은 머리 + 연남색 가는 선, 개인 점수 줄만 강조, 합계 칸(data-sum)은 옅은 바탕.
+     진한 표 머리·꽉 찬 색 카드·노란 줄·무늬 막대 없음 — 옅은 남색 머리 + 남색 가는 선, 개인 점수 줄은 연노랑, 합계 칸(data-sum)은 옅은 녹색.
    PDF 로 저장할 때도 이 파일 글자를 그림 안에 그대로 넣는다(shared/core/pdf.ts) — 성적표 칸은 이 파일만으로 모양이 나와야 한다.
    길이는 px 만 쓴다. */
 @import "../../shared/styles/print.css";
-/* 성적표 종이 색: 출력물 변수 한 벌(shared/styles/print.css)에서만 고른다 — 온라인 진단 성적표와 같은 색 갈래(원장님 12-24 "모든 결과지 색감 통일"):
-     개인 = 진한 남색 · 전체 평균 = 노랑 · 학년 평균 = 회청(둘째 학년부터 옅게) · 만점 = 옅은 남회색 바탕에 가는 테두리 · 강조 글자·줄 = 연남색.
+/* 성적표 종이 색: 출력물 변수 한 벌(shared/styles/print.css)에서만 고른다 — 결과지 모두 같은 뜻 = 같은 색(원장님 12-24 "남색·녹색 중심, 연노랑 곁들임"):
+     개인 = 진한 남색 · 전체 평균 = 중간 녹색 · 학년 평균 = 연한 녹색(둘째부터 연한 남색 · 중간 남색 · 진한 녹색) · 만점 = 옅은 남색 바탕에 가는 테두리 · 강조 글자·줄 = 중간 남색 · 소제목 띠 = 녹색.
    이 파일은 PDF·이미지 그림 안에도 그대로 들어가므로(그림 안에는 app.css 가 없음) 성적표 칸은 이 토큰만 쓴다.
    그래프 막대에 무늬는 쓰지 않는다 — 흑백에서는 밝기와 막대마다 적힌 값·범례 차례(= 막대 차례)로 가른다 */
 :root{--rp-wr:var(--p-accent);--rp-me:var(--p-me);--rp-ink:var(--p-ink);--rp-head:var(--p-head);--rp-sub:var(--p-mute);--rp-ln:var(--p-line2);--rp-ln2:var(--p-line);--rp-paper:var(--p-paper);
-  --rp-th:var(--p-sum-bg);--rp-soft:color-mix(in srgb,var(--p-accent) 10%,var(--p-paper));--rp-soft2:var(--p-line);--rp-shadow:color-mix(in srgb,var(--p-head) 18%,transparent);
-  --rp-max:var(--p-full);--rp-all:var(--p-avg-all);--rp-a1:var(--p-avg-grp);--rp-a2:color-mix(in srgb,var(--p-avg-grp) 45%,var(--p-paper));--rp-a3:var(--chart-6);--rp-a4:var(--chart-4)}
+  --rp-th:var(--p-navy-4);--rp-sum:var(--p-total-bg);--rp-hi:var(--p-hi-bg);--rp-mark:var(--p-mark);--rp-soft:var(--p-navy-4);--rp-soft2:var(--p-line);--rp-shadow:color-mix(in srgb,var(--p-head) 18%,transparent);
+  --rp-max:var(--p-full);--rp-all:var(--p-avg-all);--rp-a1:var(--p-avg-grp);--rp-a2:var(--p-navy-3);--rp-a3:var(--p-navy-2);--rp-a4:var(--p-green-1)}
 .mrp-wrap{display:flex;flex-direction:column;align-items:safe center;gap:var(--sp-5);padding:var(--sp-2) 0 var(--sp-6);overflow:auto}
 .mrp{--wr:var(--rp-wr);--ink:var(--rp-ink);--sub2:var(--rp-sub);--ln:var(--rp-ln);
   width:794px;height:1123px;box-sizing:border-box;background:var(--rp-paper);color:var(--ink);padding:36px 44px 30px;display:flex;flex-direction:column;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:var(--p-fs-3);letter-spacing:-0.24px;box-shadow:0 10px 30px var(--rp-shadow);position:relative;overflow:hidden;line-height:1.35;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -33,12 +33,12 @@
 .mrp .kp.hl .k{color:var(--wr);font-weight:700}
 .mrp .kp.hl .v{font-size:var(--p-fs-6);color:var(--wr);line-height:1.2}
 .mrp .sec{display:flex;align-items:baseline;gap:8px;font-size:var(--p-fs-4);font-weight:700;color:var(--rp-head);margin:20px 0 8px}
-.mrp .sec::before{content:"";align-self:center;width:4px;height:14px;border-radius:2px;background:var(--wr)}
+.mrp .sec::before{content:"";align-self:center;width:4px;height:14px;border-radius:2px;background:var(--rp-mark)}
 .mrp .sec span{font-size:var(--p-fs-2);font-weight:400;color:var(--sub2)}
 .mrp table{border-collapse:separate;border-spacing:0;width:100%;border:1px solid var(--rp-ln2);border-radius:8px;overflow:hidden;font-size:var(--p-fs-3)}
 .mrp th,.mrp td{border:0;border-bottom:1px solid var(--ln);padding:6px 4px;text-align:center;font-variant-numeric:tabular-nums;color:inherit;background:transparent;height:auto;white-space:normal}
 .mrp tbody tr:last-child>*,.mrp tbody tr:nth-last-child(2)>th[rowspan]{border-bottom:none}
-/* 머리 바탕·연남색 선·개인 점수 바탕은 칸이 아니라 묶음(thead · tr)에 칠한다 — 칸마다 칠하면 인쇄본에서 칸 사이가 흰 틈으로 보인다 */
+/* 머리 바탕·남색 선·개인 점수 바탕은 칸이 아니라 묶음(thead · tr)에 칠한다 — 칸마다 칠하면 인쇄본에서 칸 사이가 흰 틈으로 보인다 */
 .mrp thead{background:linear-gradient(var(--wr),var(--wr)) left bottom/100% 1px no-repeat var(--rp-th)}
 .mrp thead th{color:var(--rp-head);font-weight:700;font-size:var(--p-fs-3);position:static}
 .mrp thead tr:last-child th,.mrp thead th[rowspan]{border-bottom-color:transparent}
@@ -47,8 +47,8 @@
 .mrp thead th:first-child[rowspan],.mrp thead th[colspan="2"]:first-child{border-right:1px solid var(--ln)}
 /* 합계 칸(수학 계 · 과학 계 · 종합 · 환산 총점): 옅은 바탕 + 굵게, 과목 묶음 끝 선 */
 .mrp [data-sum]:not(:last-child){border-right:1px solid var(--ln)}
-.mrp td[data-sum]{background:var(--rp-th);font-weight:700;color:var(--rp-head)}
-.mrp tr.me{background:var(--rp-soft)}
+.mrp td[data-sum]{background:var(--rp-sum);font-weight:700;color:var(--rp-head)}
+.mrp tr.me{background:var(--rp-hi)}
 .mrp tr.me>*{background:transparent;color:var(--wr);font-weight:700}
 .mrp .note{font-size:var(--p-fs-2);color:var(--sub2);margin-top:6px;line-height:1.55;word-break:keep-all}
 /* 두 표(환산 점수 · 커트라인)는 위·아래 끝을 맞춘다: 제목 · 표 · 안내 글 세 줄을 함께 씀 */
