@@ -40,8 +40,8 @@ function conflictAsk(label: string, diffs: [string, string, string][]): Promise<
       <div class="tbox"><table class="t"><thead><tr><th>칸</th><th>다른 분이 넣은 값</th><th>내가 넣은 값</th></tr></thead>
       <tbody>${diffs.map(([f, a, b]) => html`<tr><td class="l">${f}</td><td>${a}</td><td><b>${b}</b></td></tr>`)}</tbody></table></div></div>
       <div class="df"><button class="btn" @click=${() => fin(false, close)}>그대로 두기</button>
-        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`, { leave: null });
-    document.querySelector("[data-testid=daily-conflict]")?.closest("dialog")?.addEventListener("close", () => { if (!done) { done = true; ok(false); } });
+        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`,
+      { leave: null, onClose: () => { if (!done) { done = true; ok(false); } } }); // 두 줄이 함께 충돌하면 창이 겹친다: 닫힘은 그 창 자신에게서 받는다(답이 없으면 그 줄이 '저장 중'에 묶임)
   });
 }
 

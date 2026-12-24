@@ -41,12 +41,12 @@ export const E = {
 let G = syncGuard();
 export const cKey = (qid: number | 0, f: AnyField) => `${E.paper?.id ?? 0}:${qid}:${f}`;
 
-// ---- 충돌 창(성적 입력과 같은 모양) ----
+// ---- 충돌 창(성적 입력과 같은 모양). 단추 없이 닫으면(✕ · Esc) "" — 답이 없으면 그 뒤 창이 모두 막힌다 ----
 let chain: Promise<unknown> = Promise.resolve();
 function choose(title: string, msg: string, btns: [string, string, boolean?][]): Promise<string> {
   const p = chain.then(() => new Promise<string>((ok) => {
     openChoice(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
-      <div class="df">${btns.map(([v, l, pri]) => html`<button class=${pri ? "btn pri" : "btn"} @click=${() => { close(); ok(v); }}>${l}</button>`)}</div>`, { leave: null });
+      <div class="df">${btns.map(([v, l, pri]) => html`<button class=${pri ? "btn pri" : "btn"} @click=${() => { ok(v); close(); }}>${l}</button>`)}</div>`, { leave: null, onClose: () => ok("") });
   }));
   chain = p.catch(() => {});
   return p;
