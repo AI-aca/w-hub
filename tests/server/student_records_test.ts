@@ -215,11 +215,11 @@ Deno.test({ name: "탭 조회 [실전특강]: 과정·반·평가 요약(evalCla
   eq((await W(T.oth, "studentClass", { id: S.기록가 })).status, 403, "다른 센터 학생");
   eq(ok200(await W(T.owner, "studentClass", { id: S.기록영 })).courses, [], "수강 0건 = 빈 목록");
   const arch = ok200(await W(T.owner, "studentClass", { id: S.기록보 })).courses[0];
-  // 7절(기록표 기준): 기록이 없어도 반 시간표의 과목은 빈 항목 0점으로 계산 — 출결·교재·태도 100 → 과목 종합 20(비율 5·5·10)
+  // 7-1절(새 과정 기본, 항목 186): 넣은 값이 하나도 없는 과목은 과목째 뺌 → 기록 없는 학생은 최종이 비어 있음(엑셀 방식에서는 20.0 이었음)
   const w2Ev = ok200(await W(T.owner, "evalClass", { term_id: I.term, class_id: I.W2 })), archEv = w2Ev.rows.find((r: J) => r.student_id === S.기록보);
-  eq((w2Ev.rows as J[]).filter((r) => r.final != null).map((r) => r.student_id), [S.기록보], "W2반 평가 줄 = 기록보 혼자");
-  eq([arch.now, arch.class_name, archEv?.final, archEv?.nrec, archEv?.rank, w2Ev.st.n, arch.weekly.eval, arch.weekly.focus.in_focus], [true, "W2반(옛)", 20, 0, 0, 0, null, false],
-    "보관 학생: 수강 줄 그대로(지금 이름). 기록이 없어 점수는 빈 항목 0점으로 셈(20)하되 '기록 없음'(nrec 0) — 석차 · 반 통계에서 빠지고 학생 화면 평가 요약도 없음(총괄 12-23). 집중관리 아님");
+  eq((w2Ev.rows as J[]).map((r) => r.student_id), [S.기록보], "W2반 평가 줄 = 기록보 혼자");
+  eq([arch.now, arch.class_name, archEv?.final, archEv?.nrec, archEv?.rank, w2Ev.st.n, arch.weekly.eval, arch.weekly.focus.in_focus], [true, "W2반(옛)", null, 0, 0, 0, null, false],
+    "보관 학생: 수강 줄 그대로(지금 이름). 기록이 없어 점수가 비고 '기록 없음'(nrec 0) — 석차 · 반 통계에서 빠지고 학생 화면 평가 요약도 없음(총괄 12-23). 집중관리 아님");
   ok200(await save(T.owner, S.기록보, await enr(S.기록보), { status: "left" }));
   const left = ok200(await W(T.owner, "studentClass", { id: S.기록보 })).courses[0];
   eq([left.weekly, left.now, left.status, "hope1" in left], [null, false, "left", false], "빠진 학생: 성적·주말반 화면에 안 보이는 줄이라 평가 묶음·지망 없음, 수강 줄은 보임(수업 화면)");

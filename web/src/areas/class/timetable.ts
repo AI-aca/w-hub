@@ -16,8 +16,8 @@ import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type 
 import { saveCell } from "./tt_cell";
 import { rowBase } from "./rowbase";
 import { classCond, condRow, setupGo, termGo } from "./cond";
-import { looseLine, mockDays, mockMarks, summaryMore } from "./tt_more";
-import { courseTextCard } from "./syllabus";
+import { looseLine, mockDays, mockMarks, reviewCell, summaryMore } from "./tt_more";
+import { courseTextCard, SEL_FIT } from "./syllabus";
 import { viewTabs } from "./inner";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { classLogButton, isCode, saveOnce, saveView } from "./log";
@@ -238,7 +238,7 @@ export function detailMain(app: App): TemplateResult {
     const k = `${c.class_id}:${c.subject_id}`;
     nth.set(`${s.id}:${c.class_id}`, (cnt[k] = (cnt[k] ?? 0) + 1));
   }
-  const clsSel = cf(html`<select class="sel" aria-label="반" @change=${(e: Event) => { TV.cls = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
+  const clsSel = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => { TV.cls = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
     <option value="0" ?selected=${!TV.cls}>모든 반</option>${all.map((c) => html`<option value=${String(c.id)} ?selected=${TV.cls === c.id}>${c.name}</option>`)}</select>`);
   const past = cf(html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${hidePast} @change=${(e: Event) => { hidePast = (e.target as HTMLInputElement).checked; app.redraw(); }}>지난 회차 숨기기</label>`);
   const cond = classCond(app, { summary: [TV.cls ? className(TV.cls) : "모든 반", hidePast ? "지난 회차 숨김" : ""].filter(Boolean).join(" · "), lead: viewTabs(app, "timetable", "detail"), body: condRow(html`${clsSel}${past}`) }); // 왼쪽에 붙임(총괄 12-20)
@@ -260,11 +260,11 @@ export function detailMain(app: App): TemplateResult {
             return html`<td class="c">${ed ? cellBtn(`${dlabel(s.on_date)} ${s.start_t} ${c.name} 칸 고치기`,
               () => editCell(`${dlabel(s.on_date)} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "session", s, c.id, `${dlabel(s.on_date)} ${s.start_t} ${c.name}`, n)), v, s.on_date < today)
               : cur && score ? html`<a class="lnk" href=${href(app.ws, "class", String(S.termId), "week", "now", String(c.id), String(cur.subject_id ?? 0), `s${s.id}`)}>${v}</a>` : v}</td>`; })}
-        <td class="c nw">${mk.on.get(s.id) ?? "-"}</td><td class="c nw">${mk.review.get(s.id) ?? "-"}</td>
+        <td class="c nw">${mk.on.get(s.id) ?? "-"}</td><td class="c nw">${reviewCell(app, mk, s.id)}</td>
         <td class="c">${kind}</td>
         ${ed ? html`<td class="act"><button class="btn sm" aria-label=${`${dlabel(s.on_date)} 회차 고치기`} @click=${() => editSession(app, s, s.kind)}>고치기</button></td>` : nothing}
       </tr>`;
-    })}</tbody></table></div>${looseLine(mk.loose)}` : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : html`회차가 없습니다. ${ed ? "‘주차 일괄 생성’으로 요약 틀을 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}`}</div></div>`}
+    })}</tbody></table></div>${looseLine(app, mk)}` : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : html`회차가 없습니다. ${ed ? "‘주차 일괄 생성’으로 요약 틀을 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}`}</div></div>`}
     ${ed ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 과목·강사를 고칩니다.</div>` : score ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 그 회차 · 그 반의 주간 기록으로 갑니다.</div>` : nothing}</div>`;
 }
 
@@ -274,7 +274,7 @@ function orderLine(classId: number): TemplateResult | typeof nothing {
     const names = S.term!.slots.filter((x) => x.weekday === w).map((x) => subjName(x.cells.find((c) => c.class_id === classId)?.subject_id ?? null)).filter(Boolean);
     return names.length ? html`<span data-wd=${w}><b class=${`wd${w}`}>${WD[w]}요일</b> ${names.join(" → ")}</span>` : null;
   }).filter((x) => x !== null);
-  return parts.length ? html`<div class="card" data-testid="class-order" style="margin-bottom:var(--sp-3);display:flex;gap:var(--sp-5);flex-wrap:wrap">${parts}</div>` : nothing;
+  return parts.length ? html`<div class="card" data-testid="class-order" style="margin-bottom:var(--sp-3);padding:var(--sp-3) var(--sp-4);display:flex;gap:var(--sp-5);flex-wrap:wrap">${parts}</div>` : nothing;
 }
 
 /** 시간표 › 강사별(짜임 승인 12-20): 강사 하나의 회차마다 수업(날짜 · 주차 · 시간 · 반 · 과목 · 분)과 반 × 회차 한눈표. 보기만.
@@ -318,7 +318,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
     <div class="card"><div class="ch"><h3>${staffName(sid)} 수업</h3></div>
       ${mineRows.length ? table(mineRows, tCols, TST, { redraw: () => app.redraw(), narrow: ["date"] }) : html`<div class="empty">이 학기에 맡은 수업이 없습니다.</div>`}
     </div>
-    ${phone ? nothing : html`<div class="card"><div class="ch"><h3>한눈표</h3><div class="sp"></div><span class="note">반 × 회차, 맡은 칸에 과목</span></div>
+    ${phone ? nothing : html`<div class="card" style="margin-top:var(--sp-4)"><div class="ch"><h3>한눈표</h3><div class="sp"></div><span class="note">반 × 회차, 맡은 칸에 과목</span></div>
       <div class="tbox"><table class="t wide" aria-label="강사 한눈표">
         <thead><tr><th class="fx" style="left:0">반</th>${ss.map((s, i) => html`<th title=${dlabel(s.on_date)}>${i + 1}</th>`)}</tr></thead>
         <tbody>${cls.map((c) => html`<tr><td class="fx c" style="left:0">${c.name}</td>${ss.map((s) => { const x = s.cells.find((y) => y.class_id === c.id && y.staff_id === sid);

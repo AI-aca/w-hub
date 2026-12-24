@@ -8,6 +8,7 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { SHEET_RULES } from "./sheet_rules";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -69,6 +70,7 @@ test("준비: 과정·학기·한 회차에 반 둘(가상가반·가상나반)�
   S.owner = await token(request, "owner@test.kr");
   await call(request, "classSetup", { kind: "course", name: "검수R 시험과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "rulesSave", { course_id: S.course, ...SHEET_RULES }); // 엑셀 방식 과정(손 계산 기준)
   await call(request, "classSetup", { kind: "term", course_id: S.course, name: "[시험] R" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "대수", category: "수학" });
   for (const n of ["가상가반", "가상나반"]) await call(request, "classSetup", { kind: "class", course_id: S.course, name: n });

@@ -3,3 +3,36 @@
 .rp-page table.rk :is(th,td){padding-left:var(--sp-1);padding-right:var(--sp-1)}
 .rp-page .rp-dense p.note{margin:var(--sp-1) 0;line-height:1.45}
 .rp-page .rp-dense .rp-plan .pl .pd p{line-height:1.45}
+
+/* 결과지 공통 모양(화면_기준 4-1 '같은 구실이면 같은 모양'). 뼈대 규칙(rp-*)은 app.css, 여기는 종이 안에서만 덮는다. 색 = print.css 결과지 색 한 벌 */
+.rp-page{--accent:var(--p-me);--chart-1:var(--p-me);--chart-2:var(--p-avg-grp);--chart-4:var(--p-goal);--chart-cut-ink:var(--p-yellow-1);--cht-band:var(--p-gray-4)}
+.rp-page .pill,.rp-page .pill.t{background:var(--p-navy-6);color:var(--p-accent)}
+/* 요약: 옅은 판 하나, 숫자 칸은 가는 선으로만 가른다 */
+.rp-page .rp-sum{border:0;background:var(--p-panel)}
+.rp-page .rp-kpi{gap:0;margin-top:var(--sp-3)}
+.rp-page .rp-kpi>div{background:none;border:0;border-left:1px solid var(--p-line);border-radius:0;padding:0 var(--sp-3)}
+.rp-page .rp-kpi>div:first-child{border-left:0;padding-left:0}
+.rp-page .rp-kpi b{font-size:var(--fs-xxl);line-height:1.25;color:var(--p-head)}
+.rp-page .rp-kpi em.p{color:var(--p-me)}
+.rp-page .rp-kpi em.n{color:var(--p-yellow-1)}
+.rp-page .rp-h .dot,.rp-page .rp-plan .pl .pn{background:var(--p-band);color:var(--p-accent)}
+/* 판정 한 줄: 상자 없이 굵은 앞말 + 글 */
+.rp-page .rp-call{background:none;padding:0 var(--sp-1)}
+.rp-page .rp-call b{display:inline;margin:0 var(--sp-2) 0 0;color:var(--p-head)}
+/* 강점 · 보완할 점: 같은 판 둘, 제목 글자로 가른다(연노랑 바탕은 선생님 글에만) */
+.rp-page .rp-box{border:0;background:var(--p-panel)}
+.rp-page .rp-box.g>b{color:var(--p-me)}
+.rp-page .rp-box.b>b{color:var(--p-yellow-1)}
+.rp-page .rp-care{border-left:0;background:var(--p-panel)}
+.rp-page table.t thead th{background:var(--p-band);border-bottom-width:1px}
+.rp-page table.rp-t tr.sumr td{background:var(--p-total-bg)}
+/* 실행 계획: 상자 없이 가는 선으로 나눈다 */
+.rp-page .rp-plan{gap:0}
+.rp-page .rp-plan .pl{border:0;border-top:1px solid var(--p-line2);border-radius:0;padding:var(--sp-3) var(--sp-1)}
+.rp-page .rp-plan .pl .pg{display:block;background:none;padding:0} /* display: 홈 화면의 .pg(판)가 새어 들어와 '목표'가 따로 한 줄을 차지하던 것 */
+.rp-page .rp-plan .pl .pg span{display:inline-block;min-width:34px;margin-right:var(--sp-1);color:var(--accent)}
+.rp-lg{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--sp-1) var(--sp-3);font-size:var(--fs-s);color:var(--p-ink)}
+.rp-lg span{display:inline-flex;align-items:center;gap:var(--sp-1)}
+.rp-lg i{width:12px;height:12px;border-radius:0;background:var(--p-full);box-shadow:inset 0 0 0 1px var(--p-line)}
+.rp-lg i.me{background:var(--p-me);box-shadow:none}
+.rp-lg i.av{background:var(--p-avg-grp);box-shadow:none}

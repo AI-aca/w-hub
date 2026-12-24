@@ -1,13 +1,16 @@
 // 온라인 진단 › 성적표 종이 부품: 꽉 찬 색 막대 · 균형도 · 영역표 · 난이도 · 한 줄 평 · 문항별 정답표 · 코멘트.
-//   무늬 없이 색과 명암으로 가른다(흑백 인쇄에서도): 개인 = 남색(가장 진함) · 학급 평균 = 중간 파랑 · 전체 평균 = 금색(밝음) · 만점 = 아주 옅은 바탕.
+//   무늬 없이 색과 명암으로 가른다(흑백 인쇄에서도): 개인 = 중간 남색 · 전체 평균 = 녹색 · 학급 평균 = 노랑(이 성적표만, 원장님 12-24) · 만점 = 가장 옅은 남색(색 한 벌 = print.css).
 import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { SECTIONS } from "../../shared/core/diag_calc";
 import { pct0 } from "../../shared/core/round1";
 import { pt, score } from "./common";
 import { avgCols, clsLabel, commentOf, type Item, type Line, lines, pctText, type Rep, say, totalLine } from "./report_data";
 
-/** 갈래 색(색 변수만) */
-const TONE = { me: "var(--p-main)", all: "var(--p-gold)", cls: "var(--chart-3)", full: "var(--p-th-bg)" } as const;
+/** 갈래 색(색 변수만). 학급 평균 = 노랑: 막대는 연하게 칠하고 테두리만 한 단계 진하게, 균형도의 선은 진한 쪽(가는 선도 보이게) */
+const TONE = { me: "var(--p-me)", all: "var(--p-avg-all)", cls: "var(--p-yellow-3)", full: "var(--p-full)" } as const;
+const LINE = { ...TONE, cls: "var(--p-yellow-2)" } as const;
+/** 막대 한 개의 색(노랑만 테두리) */
+const barTone = (k: Tone) => `fill:${TONE[k]}${k === "cls" ? `;stroke:${LINE.cls}` : ""}`;
 type Tone = keyof typeof TONE;
 const INK = "var(--p-ink)";
 /** 보이는 갈래: 개인 · (전체 평균) · (학급 평균) */
@@ -36,8 +39,8 @@ export function columns(r: Rep, w: number, h: number): TemplateResult {
           const v = val(l, s.k), bh = (H * share(v, l.m)) / 100, x = x0 + 6 + bw * k, y = top + H - bh;
           if (v == null) return nothing;
           const inside = bh > H - 16; // 만점에 가까우면 숫자를 막대 안에(만점 글과 겹치지 않게)
-          return svg`<rect x=${x + 1} y=${y} width=${bw - 2} height=${bh} rx=${Math.min(3, bh / 2)} style=${`fill:${TONE[s.k]}`}><title>${l.ko} ${s.label} ${pt(v)}</title></rect>
-            <text x=${x + bw / 2} y=${inside ? y + 14 : y - 4} text-anchor="middle" font-size="11" font-weight="700" style=${`fill:${inside && s.k !== "all" ? "var(--p-on-main)" : INK}`}>${pt(v)}</text>`;
+          return svg`<rect x=${x + 1} y=${y} width=${bw - 2} height=${bh} rx=${Math.min(3, bh / 2)} style=${barTone(s.k)}><title>${l.ko} ${s.label} ${pt(v)}</title></rect>
+            <text x=${x + bw / 2} y=${inside ? y + 14 : y - 4} text-anchor="middle" font-size="11" font-weight="700" style=${`fill:${inside && s.k === "me" ? "var(--p-on-main)" : INK}`}>${pt(v)}</text>`;
         })}
         <line x1=${x0} x2=${x0 + box} y1=${top + H} y2=${top + H} style="stroke:var(--p-main)"></line>
         <text x=${cx} y=${h - 5} text-anchor="middle" font-size="12" font-weight="700" style=${`fill:${INK}`}>${l.ko}</text>`;
@@ -54,8 +57,8 @@ export function balance(r: Rep, size: number): TemplateResult {
     <polygon points=${poly(() => 100)} style="fill:var(--p-sum-bg);stroke:var(--p-line)"></polygon>
     ${[25, 50, 75].map((v) => svg`<polygon points=${poly(() => v)} fill="none" style="stroke:var(--p-line2)"></polygon>`)}
     ${ls.map((_, k) => { const [x, y] = at(k, 100); return svg`<line x1=${c} y1=${cy} x2=${x} y2=${y} style="stroke:var(--p-line2)"></line>`; })}
-    <polygon points=${poly((l) => share(l.s, l.m))} fill-opacity="0.16" stroke-width="2.4" stroke-linejoin="round" style=${`fill:${TONE.me};stroke:${TONE.me}`}></polygon>
-    ${ser.slice(1).map((s) => svg`<polygon points=${poly((l) => share(val(l, s.k), l.m))} fill="none" stroke-width="2.4" stroke-linejoin="round" style=${`stroke:${TONE[s.k]}`}></polygon>`)}
+    <polygon points=${poly((l) => share(l.s, l.m))} fill-opacity="0.38" stroke-width="2.4" stroke-linejoin="round" style=${`fill:var(--p-navy-5);stroke:${TONE.me}`}></polygon>
+    ${ser.slice(1).map((s) => svg`<polygon points=${poly((l) => share(val(l, s.k), l.m))} fill="none" stroke-width="2.4" stroke-linejoin="round" style=${`stroke:${LINE[s.k]}`}></polygon>`)}
     ${ls.map((l, k) => { const [x, y] = at(k, share(l.s, l.m)); return svg`<circle cx=${x} cy=${y} r="3.4" style=${`fill:${TONE.me}`}></circle>`; })}
     ${ls.map((l, k) => {
       const [x, y] = at(k, 100), dx = (x - c) / R, dy = (y - cy) / R, side = Math.abs(dx) > 0.3, tx = x + dx * 8;
@@ -64,16 +67,23 @@ export function balance(r: Rep, size: number): TemplateResult {
     })}</svg>`;
 }
 
-/** 개인 · 평균을 한 줄씩(총점 비교) */
-export function totalBars(r: Rep): TemplateResult {
-  const l = totalLine(r);
-  return html`<div class="dr-tb" role="img" aria-label="총점 비교">${series(r).map((s) => html`<span>${s.label}</span><div class="dr-tr"><i class=${`t-${s.k}`} style=${`width:${share(val(l, s.k), l.m)}%`}></i></div><b>${pt(val(l, s.k))}</b>`)}</div>`;
+/** 총점 비교: 영역별 그림과 같은 모양(만점 틀 하나 안에 개인 · 평균 세로 막대). 이름은 막대 아래에, 두 낱말이면 두 줄로 */
+export function totalCols(r: Rep, h: number): TemplateResult {
+  const l = totalLine(r), ser = series(r), W = 172, top = 4, bot = 28, H = h - top - bot, slot = (W - 8) / 3, x0 = (W - slot * ser.length - 8) / 2;
+  return html`<svg class="dr-tb" viewBox="0 0 ${W} ${h}" width=${W} height=${h} role="img" aria-label="총점 비교">
+    <rect x=${x0} y=${top} width=${slot * ser.length + 8} height=${H} rx="4" style=${`fill:${TONE.full};stroke:var(--p-line)`}></rect>
+    ${ser.map((s, k) => {
+      const v = val(l, s.k), bh = (H * share(v, l.m)) / 100, y = top + H - bh, cx = x0 + 4 + slot * (k + 0.5), inside = bh > H - 16, [a, ...b] = s.label.split(" ");
+      return svg`<rect x=${cx - 17} y=${y} width="34" height=${bh} rx=${Math.min(3, bh / 2)} style=${barTone(s.k)}></rect>
+        <text class="v" x=${cx} y=${inside ? y + 14 : y - 4} text-anchor="middle" font-size="11" font-weight="700" style=${`fill:${inside && s.k === "me" ? "var(--p-on-main)" : INK}`}>${pt(v)}</text>
+        <text x=${cx} y=${h - 16} text-anchor="middle" font-size="10.5" style=${`fill:${INK}`}>${a}${b.length ? svg`<tspan x=${cx} dy="12">${b.join(" ")}</tspan>` : nothing}</text>`;
+    })}<line x1=${x0} x2=${W - x0} y1=${top + H} y2=${top + H} style="stroke:var(--p-main)"></line></svg>`;
 }
 /** 둥근 총점 그림(정답률만큼 채움) */
 export function ring(r: Rep, size: number): TemplateResult {
   const l = totalLine(r), R = size / 2 - 9, C = 2 * Math.PI * R, len = (C * share(l.s, l.m)) / 100;
   return html`<div class="dr-ring"><svg viewBox="0 0 ${size} ${size}" width=${size} height=${size} aria-hidden="true">
-      <circle cx=${size / 2} cy=${size / 2} r=${R} fill="none" stroke-width="13" style="stroke:var(--p-line2)"></circle>
+      <circle cx=${size / 2} cy=${size / 2} r=${R} fill="none" stroke-width="13" style="stroke:var(--p-gray-3)"></circle>
       <circle cx=${size / 2} cy=${size / 2} r=${R} fill="none" stroke-width="13" style=${`stroke:${TONE.me}`} stroke-dasharray=${`${len} ${C - len}`} transform=${`rotate(-90 ${size / 2} ${size / 2})`}></circle></svg>
     <div><span>총점</span> <b>${pt(l.s)}</b> <span>/ ${pt(l.m)}</span></div></div>`;
 }
@@ -126,8 +136,8 @@ export function questionTable(r: Rep, wide = false): TemplateResult {
   })}</div></div>`;
 }
 
-/** 종합 코멘트 · 기타사항 상자(쓴 것만) */
+/** 학습 TIP · 선생님 한마디 상자(쓴 것만) */
 export function note(r: Rep, kind: "overall" | "note", title: string): TemplateResult | typeof nothing {
   const body = commentOf(r, kind)?.body;
-  return body ? html`<div class="dr-c"><h4>${title}</h4><p>${body}</p></div>` : nothing;
+  return body ? html`<div class=${`dr-c${kind === "overall" ? " dr-ov" : ""}`}><h4>${title}</h4><p>${body}</p></div>` : nothing;
 }

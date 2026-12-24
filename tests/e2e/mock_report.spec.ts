@@ -568,7 +568,7 @@ test("보기 창: 늦게 온 옛 응답은 지금 학생을 덮지 않음 · 새
   await expect(page.locator("dialog.pv")).toHaveCount(0);
 });
 
-test("고른 학생 인쇄: 체크한 학생만 · 학생마다 새 쪽(성적표 2쪽씩) · 흑백 그래프(밝기·무늬) + 캡처", async ({ page }) => {
+test("고른 학생 인쇄: 체크한 학생만 · 학생마다 새 쪽(성적표 2쪽씩) · 흑백 그래프(막대마다 값·범례 차례) + 캡처", async ({ page }) => {
   test.setTimeout(90_000);
   await prepare(page);
   await page.goto("/");
@@ -583,7 +583,7 @@ test("고른 학생 인쇄: 체크한 학생만 · 학생마다 새 쪽(성적�
   await page.getByRole("button", { name: "고른 학생 인쇄 (3명)" }).click();
   await expect(page.locator("#paper-print .mrp")).toHaveCount(6);
   await expect(page, "인쇄 창 PDF 파일 이름 = 시험·학생 수(둘러보기 12-17)").toHaveTitle(/ 결과표 3명$/);
-  // 흑백: 인쇄 종이 그래프를 흑백으로 찍어 밝기·무늬로 갈래가 갈리는지 눈으로(사진)
+  // 흑백: 인쇄 종이 그래프를 흑백으로 찍어 막대 값·범례 차례로 갈래가 갈리는지 눈으로(사진)
   if (shots) {
     await page.locator("#paper-print").evaluate((e) => { e.style.cssText = "position:absolute;left:0;top:0;z-index:9999;filter:grayscale(1);background:#fff"; });
     await page.locator("#paper-print .mrp .chartbox").first().screenshot({ path: `${shots}/pv05_그래프_흑백.png` });
@@ -736,7 +736,7 @@ test("결과 엑셀(종합성적 · 순위): 점수는 화면처럼 소수 한 �
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  for (const [tab, sheet, scoreCol] of [["total", "종합성적", 4], ["rank", "순위", 5]] as const) {
+  for (const [tab, sheet, scoreCol] of [["total", "종합성적", 5], ["rank", "순위", 5]] as const) {
     await page.goto(`/#/weiz/mock/${S.e1}/${tab}`);
     const b = page.getByRole("button", { name: "결과 엑셀 내보내기" });
     const [dl] = await Promise.all([page.waitForEvent("download"), b.click()]);

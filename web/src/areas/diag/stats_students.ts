@@ -46,7 +46,7 @@ function statTable(list: Row[], rows: { label: string; list: Row[] }[], first: s
   const mx = totalMax(list);
   return html`<div class="tbox"><table class="t ds-st" data-testid=${testid}><thead><tr><th>${first}</th><th>응시자 수</th><th>점수<br><small>${mx ? `만점 ${pt(mx)}점` : "-"}</small></th>
     ${SECTIONS.map((k) => { const m = maxOf(list, k); return html`<th>${SECTION_KO[k]}<br><small>${m ? `${pt(m)}점` : "문항 없음"}</small></th>`; })}</tr></thead>
-    <tbody>${rows.map((g) => html`<tr><td><b>${g.label}</b></td><td>${g.list.length}명</td><td><b>${scoreOf(g.list) > 0 ? pt(scoreOf(g.list)) : "-"}</b></td>
+    <tbody>${rows.map((g) => html`<tr><td class="l"><b>${g.label}</b></td><td>${g.list.length}명</td><td><b>${scoreOf(g.list) > 0 ? pt(scoreOf(g.list)) : "-"}</b></td>
       ${SECTIONS.map((k) => { const v = avgOf(g.list, k); return html`<td>${v == null || maxOf(g.list, k) == null ? "-" : pt(v)}</td>`; })}</tr>`)}</tbody></table></div>`;
 }
 

@@ -17,7 +17,7 @@ import { grow } from "../../shared/ui/textbox";
 import { errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { type AvgMode, type Comment, commentOf, type Rep, V } from "./report_data";
+import { type AvgMode, type Comment, commentOf, NOTE_KO, type Rep, V, OVERALL_KO } from "./report_data";
 
 interface Sug { kind: string; section: string; body: string; why: "teacher" | "changed" }
 interface Hist { id: number; body: string; source: string; why: string; replaced_at: string }
@@ -86,10 +86,10 @@ async function toggleHist(kk: string, kind: string, section: string): Promise<vo
 }
 
 function comments(key: string, r: Rep): TemplateResult {
-  const kinds = [{ kind: "overall", section: "", label: "종합" }, ...SECTIONS.map((s) => ({ kind: "section", section: s, label: r.sections.find((x) => x.key === s)?.ko ?? s })), { kind: "note", section: "", label: "기타사항" }];
+  const kinds = [{ kind: "overall", section: "", label: OVERALL_KO }, ...SECTIONS.map((s) => ({ kind: "section", section: s, label: r.sections.find((x) => x.key === s)?.ko ?? s })), { kind: "note", section: "", label: NOTE_KO }];
   const k = (kind: string, section: string) => `${key}|${kind}|${section}`;
   /** 칸 하나 저장(판 확인). sug = AI 제안을 그대로 넣기.
-   *  실패·충돌은 그 칸 [저장] 바로 아래 글로 알린다(빨강 알림 없음) — 성적표 창의 알림은 창 아래 오른쪽에 떠 아래쪽 칸(기타사항)의 [저장]을 덮어,
+   *  실패·충돌은 그 칸 [저장] 바로 아래 글로 알린다(빨강 알림 없음) — 성적표 창의 알림은 창 아래 오른쪽에 떠 아래쪽 칸(선생님 한마디)의 [저장]을 덮어,
    *  다시 누르려면 알림을 먼저 닫아야 했다(저장 걷기 CI). 창 맨 위 오류 줄과 겹쳐 같은 글이 두 번 보이던 것도 없앰.
    *  요청은 조용히(quietly) 보낸다 — 공용 연결 띠(맨 위 빨간 띠)가 칸 아래 글과 다른 글로 같이 뜨거나, 느린 PC 에서 앞 차례 글이 띠에 남던 것(12-23 총괄).
    *  '저장됐는지 모름'(시간 넘김)은 칸 아래 글 자체가 "저장됐을 수 있으니 새로 고침해 확인"이라 알린다(api.ts) */
@@ -130,13 +130,13 @@ function comments(key: string, r: Rep): TemplateResult {
   };
   const noScore = r.attempt.total == null;
   return html`<div class="diag-row diag-gap"><b>코멘트 고치기</b><div class="sp"></div>
-      <button class="btn" data-testid="diag-comment-ai" ?disabled=${R.busy || noScore} @click=${() => void ai("")}>${R.aiing === AI_ALL ? "AI 가 만드는 중…" : "AI 로 종합·영역 코멘트 모두 만들기"}</button></div>
+      <button class="btn" data-testid="diag-comment-ai" ?disabled=${R.busy || noScore} @click=${() => void ai("")}>${R.aiing === AI_ALL ? "AI 가 만드는 중…" : `AI 로 ${OVERALL_KO}·영역 코멘트 모두 만들기`}</button></div>
     ${R.err.has(AI_ALL) ? html`<div class="dr-err dr-err-all" role="alert" data-testid="diag-comment-err-all">${R.err.get(AI_ALL)}</div>` : nothing}
     ${kinds.map((c) => {
       const kk = k(c.kind, c.section), cur = commentOf(r, c.kind, c.section), v = R.edit.get(kk) ?? cur?.body ?? "", dirty = R.edit.has(kk) && v !== (cur?.body ?? "");
       const id = `${c.kind}${c.section ? `-${c.section}` : ""}`, sug = R.sug.get(kk), hist = R.hist.get(kk);
       return html`<div class="dr-edit"><span class="cf-l">${c.label}${cur?.source === "ai" ? html` <span class="chip">AI</span>` : nothing}</span>
-        <textarea ${grow()} class="ta-full" aria-label=${`${c.label} 코멘트`} data-testid=${`diag-comment-${id}`} maxlength="10000" .value=${live(v)}
+        <textarea ${grow()} class="ta-full" aria-label=${c.kind === "overall" ? c.label : `${c.label} 코멘트`} data-testid=${`diag-comment-${id}`} maxlength="10000" .value=${live(v)}
           @input=${(e: Event) => { R.edit.set(kk, (e.target as HTMLTextAreaElement).value); redrawViewer(); }}></textarea>
         <div class="dr-acts">${c.kind !== "note" ? html`<button class="lnk" data-testid=${`diag-comment-ai-${id}`} ?disabled=${R.busy || noScore} @click=${() => void ai(c.kind === "overall" ? "overall" : c.section)}>${R.aiing === kk ? "AI 가 만드는 중…" : "AI 로 다시 만들기"}</button>` : nothing}
           <button class="lnk" data-testid=${`diag-comment-hist-${id}`} aria-expanded=${R.hist.has(kk) ? "true" : "false"} @click=${() => void toggleHist(kk, c.kind, c.section)}>바뀐 내역</button>

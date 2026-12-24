@@ -69,7 +69,7 @@ function printEssay(app: App, fname: string): Promise<void> {
   const d = E.data!;
   const sc = curSchool(), target = sc?.name ?? d.target;
   // 누구 것인지 한 줄 + 날짜 기준(본문 첫머리 제목·정보 두 줄은 종이에서 빠지므로 — 같은 정보를 두 번 적지 않게, 항목 170 A10)
-  const info = `${label(d.student)} · ${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"} · ${d.school_year}학년도 입시 · ${ymd(new Date())} 기준`;
+  const info = html`<b>${label(d.student)}</b> · ${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"} · ${d.school_year}학년도 입시 · ${ymd(new Date())} 기준`;
   return printPapers(() => paperSheet({ ws: app.ws, org: wsName(app), title: "자기소개서", info, center: d.student.center_id }, html`<div class="adm-ev ev-sheet">${evPage(app)}</div>`, { page: 1, pages: 1, cls: "flow" }), undefined, fname);
 }
 

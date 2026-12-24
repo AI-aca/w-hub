@@ -84,7 +84,8 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
   const noItems = !s.items.math.length && !s.items.sci.length;
   // 칸 너비를 정해 두면(table-layout: fixed) 평균·합계 글자가 바뀌어도 브라우저가 수만 칸 표 전체의 너비를 다시 재지 않는다(150명 × 200문항에서 저장마다 멈추던 원인).
   // 표는 카드 너비를 다 쓴다(넓으면 칸이 고르게 넓어지고, 좁으면 이 너비 합에서 옆으로 밀림)
-  const colW = [40, 110, 84, 64, ...cols.map(() => 52), ...areaCols.map(() => 66), ...(subs.length === 2 ? [66] : []), ...(ed ? [56] : [])];
+  // 영역 · 합계 칸은 이름 글자 수만큼(글꼴이 넓은 PC 에서 '생명과학'이 잘렸다)
+  const colW = [40, 128, 84, 84, ...cols.map(() => 52), ...areaCols.map((a) => Math.max(66, a.label.length * 14 + 20)), ...(subs.length === 2 ? [66] : []), ...(ed ? [76] : [])];
   const n = shownRows(app, M.id, `${M.view}|${M.showPast}|${M.center}|${M.grade}`, rows.length, colW.length);
   const hidden = s.takers.filter((t) => !shown(t)).length;
   if (noItems) {
@@ -172,7 +173,7 @@ function addDialog(app: App): void {
       ${st.ferr ? failHere(st.ferr, () => void load(redraw)) : !st.rows ? html`<div class="loading">불러오는 중…</div>` : !st.rows.length ? html`<div class="empty" style="padding:20px">넣을 학생이 없습니다. 이름으로 찾아 [찾기]를 누르세요.</div>` : html`
         <label class="note" style="display:flex;gap:6px;margin-bottom:6px"><input type="checkbox" .checked=${st.pick.size === st.rows.length}
           @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.rows!.forEach((r) => st.pick.add(r.id)); else st.pick.clear(); redraw(); }}> 모두 고르기</label>
-        <div style="max-height:340px;overflow:auto">${st.rows.map((r) => html`<label class="item" style="cursor:pointer"><input type="checkbox" .checked=${st.pick.has(r.id)}
+        <div style="max-height:320px;overflow:auto">${st.rows.map((r) => html`<label class="item" style="cursor:pointer"><input type="checkbox" .checked=${st.pick.has(r.id)}
           @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.pick.add(r.id); else st.pick.delete(r.id); redraw(); }}>
           <b>${r.name}${r.name_no > 0 ? r.name_no : ""}</b><span class="note">${r.center}</span>${r.tracks.map((x) => html`<span class="chip">${TK[x] ?? x}</span>`)}</label>`)}</div>`}
       ${st.err ? html`<div class="note" style="color:var(--bad)"><b>${st.err}</b></div>` : nothing}

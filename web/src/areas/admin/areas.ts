@@ -92,7 +92,7 @@ export function areasMain(app: App): TemplateResult {
             aria-label=${`${w.name} ${a.name} ${a.ready ? "닫기" : "열기"}`} @click=${() => toggle(app, a, w.name)}>${a.ready ? "닫기" : "열기"}</button>` },
       ];
       S.t[w.id] ??= { sort: "", desc: false };
-      return html`<div class="card area-card"><h3>${w.name}</h3>${table(rows, cols, S.t[w.id], { redraw: app.redraw, label: `${w.name} 영역`, empty: "영역이 없습니다." })}</div>`;
+      return html`<div class="card area-card"><div class="ch"><h3>${w.name}</h3></div>${table(rows, cols, S.t[w.id], { redraw: app.redraw, label: `${w.name} 영역`, empty: "영역이 없습니다." })}</div>`;
     });
   return html`${head({ title: "영역 열기·닫기" })}<div class="content">
     <p class="note">닫은 영역은 원장님을 포함해 모두의 메뉴에서 사라집니다. 자료와 권한은 그대로 두므로 [열기]로 언제든 되돌릴 수 있습니다.</p>${body}</div>`;

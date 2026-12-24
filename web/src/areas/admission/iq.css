@@ -46,6 +46,7 @@
 /* 예상질문 · 공통과제 인쇄 종이(공용 종이 틀 안 — 선생님 iqview · 학생 링크 stupaper.ts): 왼쪽 질문·과제, 오른쪽 답 — 반반 · 줄바꿈 그대로 */
 .paper .sp-t{table-layout:fixed}
 .paper .sp-t :is(th,td){padding:var(--sp-dense) var(--sp-2); vertical-align:top; text-align:left; white-space:pre-wrap; font-size:var(--fs-m); line-height:1.45}
+.paper .sp-t thead th{background:var(--p-band);border-bottom-width:1px}
 .paper .sp-t ul{margin:var(--sp-1) 0 0; padding-left:var(--sp-4)}
 .bs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:var(--sp-2)}
 .bs-card{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);background:var(--panel)}
@@ -59,9 +60,35 @@
 .bs-tot b{font-size:var(--fs-num);color:var(--brand)}
 /* 진단 결과표 큰 창의 [점수 근거] 탭(basis.ts paper): 결과표 탭과 같은 폭(.dg 900px)·같은 종이 꼴 머리, 그 아래 카드는 그대로(총괄 msg_5cc91d41c578 1) */
 .bs-paper{max-width:900px;margin:0 auto}
+.bs-paper .bs-tot b{color:var(--p-me)}
+:is(.bs-paper,.bs-card) .chip.info{background:var(--p-navy-6);color:var(--p-accent);box-shadow:none}
 .bs-pick{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-top:var(--sp-3)}
 .bs-rep{font-size:var(--fs-m);line-height:1.7}
 .bs-rep h4{font-size:var(--fs-m);margin:var(--sp-3) 0 var(--sp-dense)}
 .bs-rep p{margin:0 0 var(--sp-dense)}
 /* 예상질문 맨 아래 만든 날 줄 + (관리) [○○ 질문과 답 지우기](항목 170 — 머리에서 옮김) */
 .iq-made{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-top:var(--sp-2)}
+
+/* 생기부 · 자소서 가르는 색(원장님 12-24): 종류마다 하나 — 목록 제목 · 질문/답변 칸 머리 · 왼쪽 목록 줄(tabs.css) · 학생 화면의 종류 단추와 질문/답변 이름에 같은 색.
+   이름도 함께 적으므로 색만으로 가르지 않는다. 글자 대비 흰 바탕 · 본문 바탕 · 옅은 바탕 모두 4.5:1 이상 */
+:root{--iq-record:var(--naesin);--iq-record-soft:var(--naesin-soft);--iq-ps:var(--weekly);--iq-ps-soft:var(--weekly-soft)}
+.iqc-record{--iqc:var(--iq-record);--iqc-soft:var(--iq-record-soft)}
+.iqc-ps{--iqc:var(--iq-ps);--iqc-soft:var(--iq-ps-soft)}
+.head:has(+.content .adm-list.iqc-record) .title{color:var(--iq-record)}
+.head:has(+.content .adm-list.iqc-ps) .title{color:var(--iq-ps)}
+/* 칸 머리(iqlist.ts 가 이 칸들을 늘 맨 뒤에 둠): 작업공간 A = 끝 세 칸(질문 · 문항·답 · 답변), 작업공간 B = 끝 네 칸(생기부 둘 · 자소서 둘). 좁은 화면은 학생 바로 뒤(view.ts narrow) */
+@media (min-width:768px){
+  .adm-list:is(.iqc-record,.iqc-ps) table.t thead th:nth-last-child(-n+3){background:var(--iqc-soft);color:var(--iqc)}
+  .adm-list.iqc-both table.t thead th:nth-last-child(-n+4){background:var(--iq-record-soft);color:var(--iq-record)}
+  .adm-list.iqc-both table.t thead th:nth-last-child(-n+2){background:var(--iq-ps-soft);color:var(--iq-ps)}
+}
+@media (max-width:767px){
+  .adm-list:is(.iqc-record,.iqc-ps) table.t thead th:nth-child(n+2):nth-child(-n+4){background:var(--iqc-soft);color:var(--iqc)}
+  .adm-list.iqc-both table.t thead th:nth-child(n+2):nth-child(-n+3){background:var(--iq-record-soft);color:var(--iq-record)}
+  .adm-list.iqc-both table.t thead th:nth-child(n+4):nth-child(-n+5){background:var(--iq-ps-soft);color:var(--iq-ps)}
+}
+/* 학생 한 명 */
+.ps-top .seg button.iqt-record{color:var(--iq-record)}
+.ps-top .seg button.iqt-ps{color:var(--iq-ps)}
+.ps-top .seg button.on:is(.iqt-record,.iqt-ps){box-shadow:inset 0 0 0 1px currentColor}
+:is(.iqc-record,.iqc-ps) :is(.iq-list .ch h3,.iq-n){color:var(--iqc)}

@@ -65,6 +65,13 @@ test("성적표: 그래프 셋 · 평균 보이기(모두·전체만·학급만)
   await expect(pages.locator(".dr-say p").first()).toContainText("평균");
   await expect(v.getByTestId("diag-report-qtable")).toBeChecked();
   await expect(pages.locator("pattern")).toHaveCount(0);
+  // 배정 반: 총점 바로 아래, 총점 숫자와 같은 크기 · 같은 이름을 각주에 되풀이하지 않음(원장님 12-24)
+  const size = (s: string) => pages.locator(s).evaluate((e) => getComputedStyle(e).fontSize);
+  await expect(pages.getByTestId("diag-report-class-name")).toHaveText(/배정 반\s*가상A반/);
+  expect(await size(".dr-cls b")).toBe(await size(".dr-ring b"));
+  await expect(pages.getByTestId("diag-report-pop")).not.toContainText("가상A반");
+  // 영역별 점수 표는 막대 그림 바로 아래(첫 쪽) — 학습 TIP 이 길면 둘째 쪽 맨 위(아래 배너 시험)
+  await expect(pages.locator(".dr-main > .dr-ch-sec + .dr-tabs")).toHaveCount(1);
   const th = (t: string) => pages.locator("th", { hasText: t });
   await expect(th("전체 평균")).toHaveCount(1);
   await expect(th("학급 평균")).toHaveCount(1);
@@ -102,7 +109,7 @@ test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모�
   await page.getByTestId("diag-report-recent").uncheck();
   await expect(list.locator("tbody tr")).toHaveCount(3);
   v = await openReport(page, "가상학생이");
-  const pct = await v.locator(".dr-kpi > div").nth(1).locator("b").innerText();
+  const pct = await v.locator(".dr-kpi .dr-pct b").innerText();
   await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지를 본 전체 학생 3명 기준");
   await page.keyboard.press("Escape");
   await expect(v).toHaveCount(0);
@@ -111,7 +118,7 @@ test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모�
   await expect(page.getByTestId("diag-report-list").locator("tbody tr")).toHaveCount(2);
   await expect(page.getByTestId("diag-report-list")).not.toContainText("가상학생삼");
   v = await openReport(page, "가상학생이");
-  await expect(v.locator(".dr-kpi > div").nth(1).locator("b")).toHaveText(pct);
+  await expect(v.locator(".dr-kpi .dr-pct b")).toHaveText(pct);
   await expect(v.getByTestId("diag-report-pop")).toContainText("이 시험지를 본 전체 학생 3명 기준");
   await page.keyboard.press("Escape");
   await page.getByRole("combobox", { name: "응시 연도" }).selectOption("2025");
@@ -320,6 +327,11 @@ test("인쇄: 성적표 배너 — 없으면 아무것도 안 붙음 · 올리�
     expect([got.banners, got.hasBn]).toEqual([1, true]);
     const pages = await pdfBoxes(got.file);
     expect(pages.length).toBeGreaterThanOrEqual(2); // 여러 쪽
+    const one = pages[0].texts.map((t) => t.s).join("").replace(/\s+/g, ""), two = pages[1].texts.map((t) => t.s).join("").replace(/\s+/g, "");
+    expect(one, "긴 학습 TIP 은 1쪽에서 시작").toContain("학습TIP다음쪽에이어집니다");
+    expect(one, "1쪽 아래 그래프가 밀려나지 않음").toContain("난이도별");
+    expect(two, "나머지는 2쪽 맨 앞에").toContain("학습TIP앞쪽에서이어짐");
+    expect(two.indexOf("앞쪽에서이어짐")).toBeLessThan(two.includes("영역별점수") ? two.indexOf("영역별점수") : Infinity);
     const flat = pages.map((pg) => pg.texts.map((t) => t.s).join("")).join("").replace(/\s+/g, "");
     for (const [t, n] of [["종합", 30], ["Grammar", 14], ["Vocabulary", 14], ["기타", 14]] as const) for (let i = 1; i <= n; i++) expect(flat, `${t} ${i}번째 줄이 종이에 있음`).toContain(`${t}가상코멘트${i}번째줄입니다.쪽이넘어가도배너와겹치지않아야합니다.`);
     for (const [i, pg] of pages.entries()) { const all = pg.texts.map((t) => t.s).join("").replace(/\s+/g, ""); expect(all, `${i + 1}쪽 머리에 시험지 · 학생 이름`).toContain("가상성적표채우기성적표"); expect(all).toContain("가상학생이"); expect(all, "쪽 번호").toContain(`${i + 1}/${pages.length}`); }

@@ -4,6 +4,7 @@
 //   위 안내 띠 · 학교 탭 줄이 있으면 그만큼 줄어든다. 좁은 화면(767px 아래 한 칸 차례)에서는 맞추지 않는다(글 길이대로).
 // 다시 재는 때: 그릴 때마다(띠가 생기고 없어짐) · 창 크기 · 본문 상자 크기가 바뀔 때.
 import { noChange } from "lit-html";
+import { rowsOff, rowsOn, watchRowStop } from "./row_stop";
 import { Directive, directive, PartType, type ElementPart, type PartInfo } from "lit-html/directive.js";
 
 const MIN = 320; // 이보다 작게는 줄이지 않는다(낮은 창에서는 본문이 굴러감)
@@ -95,15 +96,31 @@ function fitGrids(): void {
   const h = Math.floor(c.clientHeight - top - (last - bottom) - pad);
   g.style.maxHeight = h >= MIN ? `${h}px` : "none";
   g.scrollTop = keep; c.scrollTop = keepC;
+  rowEdge(g, keep);
+}
+const CUT = 96; // 줄 경계에 맞추느라 이보다 많이 줄이지는 않는다(글이 여러 줄인 큰 줄은 그대로 둠)
+/** 상자 맨 아래에서 표 줄이 반만 잘려 보이지 않게, 정한 최대 높이를 줄 경계까지 줄인다(맨 위로 굴렸을 때 기준). 높이를 묶지 않은 상자 · 표가 다 들어가는 상자는 그대로 */
+function rowEdge(g: HTMLElement, keep: number): void {
+  const h = parseFloat(g.style.maxHeight);
+  if (!(h > 0) || g.scrollHeight <= g.clientHeight) return;
+  const zero = g.getBoundingClientRect().top + g.clientTop - g.scrollTop, frame = g.offsetHeight - g.clientHeight; // frame = 테두리 + 옆 굴림 막대
+  let edge = 0;
+  for (const r of g.querySelectorAll(":scope>table>tbody>tr")) {
+    const b = r.getBoundingClientRect().bottom - zero + frame;
+    if (b > h) break;
+    edge = b;
+  }
+  if (edge > 0 && h - edge <= CUT) { g.style.maxHeight = `${Math.ceil(edge)}px`; g.scrollTop = keep; } // 끝까지 굴려 둔 자리는 줄이기 전 높이로는 다 돌아가지 못하므로 다시 맞춘다
 }
 let gridQueued = false;
 function fitGridsLater(): void {
   if (gridQueued) return;
   gridQueued = true;
-  requestAnimationFrame(() => { gridQueued = false; fitGrids(); });
+  requestAnimationFrame(() => { gridQueued = false; rowsOff(); fitGrids(); rowsOn(); });
 }
 /** 앱을 띄울 때 한 번(main.ts): 화면이 바뀌거나(본문 안 태그가 늘고 줄 때) 창 크기가 바뀌면 표 상자 높이를 다시 잰다 */
 export function watchGridFit(): void {
+  watchRowStop();
   new MutationObserver(() => fitGridsLater()).observe(document.body, { childList: true, subtree: true });
   addEventListener("resize", () => fitGridsLater());
 }

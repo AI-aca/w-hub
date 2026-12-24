@@ -20,6 +20,7 @@ import { condRow, classCond, EVC } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { type Alert, isOpen, stChip } from "./alerts";
 import { EV } from "../../shared/core/class_words";
+import { SEL_FIT } from "./syllabus";
 
 interface Item { student_id: string; name: string; score: number; avg: number | null; weak?: number | null; weakScore?: number | null; cause?: string; hope1?: string; h1pv?: string | null; h1part?: number[] | null }
 interface Win { k: number; upto: number; from: string; to: string; label: string }
@@ -161,7 +162,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const body = d ? html`
     ${cf(html`<select class="sel" aria-label="묶음" @change=${(e: Event) => to({ by: (e.target as HTMLSelectElement).value as By, pick: "all" })}>
       ${([["class", "반별"], ["teacher", "강사별"]] as [By, string][]).map(([v, l]) => html`<option value=${v} ?selected=${p.by === v}>${l}</option>`)}</select>`, "묶음")}
-    ${cf(html`<select class="sel" aria-label=${p.by === "class" ? "반" : "강사"} @change=${(e: Event) => to({ pick: (e.target as HTMLSelectElement).value })}>
+    ${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label=${p.by === "class" ? "반" : "강사"} @change=${(e: Event) => to({ pick: (e.target as HTMLSelectElement).value })}>
       <option value="all" ?selected=${p.pick === "all"}>전체</option>
       ${p.by === "class" ? classes().map((k) => html`<option value=${String(k.id)} ?selected=${p.pick === String(k.id)}>${k.name}</option>`)
         : staffOf(d).map((id) => html`<option value=${id} ?selected=${p.pick === id}>${staffName(id) || "이름 없음"}</option>`)}</select>`, p.by === "class" ? "반" : "강사")}
@@ -212,7 +213,7 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
   return html`<div class="card tbox" style="overflow:auto"><table class="t fu" aria-label="관리 대상"><thead><tr><th class="c">학생</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th>
     <th class="c">상태</th><th>최근 기록</th><th class="c">기록 남기기</th></tr></thead>
     <tbody>${L.map((r) => html`<tr data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st}>
-      <td class="c" style="white-space:nowrap;${MID}"><b>${name(r)}</b></td><td style="white-space:nowrap;${MID}">${className(r.class_id)}</td>
+      <td class="l" style="white-space:nowrap;${MID}"><b>${name(r)}</b></td><td style="white-space:nowrap;${MID}">${className(r.class_id)}</td>
       <td style="white-space:nowrap;${MID}">${r.subject_id ? subjName(r.subject_id) : "-"}</td>
       <td style=${MID}>${kind(r)}</td><td class="l" style=${MID}>${whyText(r)}</td><td style="white-space:nowrap;${MID}">${r.date}</td><td class="c" style=${MID}>${r.chip}</td>
       <td style=${MID}>${logLines(app, r.logs.slice(0, 2), after)}</td><td class="c" style=${MID}>${btn(r)}</td></tr>`)}</tbody></table></div>`;
@@ -226,11 +227,11 @@ function overall(app: App, d: { f: FResp; a: AResp }, p: { f: St; k: number | nu
     <details class="card"><summary class="ch"><b>강사별 대응 현황</b></summary>
       <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>강사</th><th class="num">처리할 것</th><th class="num">기한 경과</th><th class="num">조치 완료</th><th class="num">기한 내 대응률</th></tr></thead>
       <tbody>${staffOf(d).map((id) => { const t = stats(pickRows(all, "teacher", id)); return html`<tr class=${t.over ? "warnrow" : ""}>
-        <td><a class="lnk" href=${careHref(app, "teacher", id, p.f, p.k)}>${staffName(id) || "이름 없음"}</a></td><td class="num">${t.open}</td>
+        <td class="l"><a class="lnk" href=${careHref(app, "teacher", id, p.f, p.k)}>${staffName(id) || "이름 없음"}</a></td><td class="num">${t.open}</td>
         <td class="num" style=${t.over ? "color:var(--bad);font-weight:800" : ""}>${t.over}</td><td class="num">${t.done}</td><td class="num">${t.rate == null ? "-" : `${t.rate.toFixed(0)}%`}</td></tr>`; })}</tbody></table></div></details>
     <details class="card"><summary class="ch"><b>과목·반별 경보 수</b><span class="note">학기 전체 · 괄호는 지금 처리할 경보</span></summary>
       <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>반</th>${subs.map((x) => html`<th class="c">${x.name}</th>`)}<th class="c">합계</th></tr></thead>
-      <tbody>${classes().map((k) => { const r = al.filter((a) => a.class_id === k.id); return html`<tr><td><b>${k.name}</b></td>${subs.map((x) => {
+      <tbody>${classes().map((k) => { const r = al.filter((a) => a.class_id === k.id); return html`<tr><td class="l"><b>${k.name}</b></td>${subs.map((x) => {
         const q = r.filter((a) => a.subject_id === x.id), o = q.filter(isOpen).length;
         return html`<td class="c">${q.length}${o ? html` <b style="color:var(--bad)">(${o})</b>` : nothing}</td>`; })}<td class="c"><b>${r.length}</b></td></tr>`; })}</tbody></table></div></details></div>`;
 }

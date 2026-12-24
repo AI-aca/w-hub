@@ -49,3 +49,10 @@ button.lnk.adm-lnk,button.lnk.adm-more{min-height:24px}
 .side .side-flt .qc:hover{background:var(--side-hover)}
 .side .side-flt .qc.on{background:var(--side-line);outline:1px solid var(--on-brand-2);outline-offset:-1px;font-weight:700}
 .side .side-flt .qc:focus-visible{outline:2px solid var(--on-brand);outline-offset:-2px;box-shadow:none}
+/* 면접 왼쪽 두 줄(작업공간 A 생기부 기반 질문 · 자소서 기반 질문): 아이콘 자리를 그 종류 색(iq.css)으로 — 남색 판 위에서도 보이게 옅은 바탕 + 같은 색 아이콘. 켜진 줄은 글자도 같은 색 */
+body:not(.yonsei) .side .item[href$="/interview"]{--iqc:var(--iq-record);--iqc-soft:var(--iq-record-soft)}
+body:not(.yonsei) .side .item[href$="/interview/ps"]{--iqc:var(--iq-ps);--iqc-soft:var(--iq-ps-soft)}
+body:not(.yonsei) .side .item:is([href$="/interview"],[href$="/interview/ps"]) .ic{background:var(--iqc-soft);color:var(--iqc);border-radius:var(--r-s);outline:3px solid var(--iqc-soft)}
+body:not(.yonsei) .side .item.on:is([href$="/interview"],[href$="/interview/ps"]){color:var(--iqc)}
+/* 지원·합격 설정: 위아래로 쌓은 상자 사이(붙어 보이던 것) */
+.adm-cards>.card+.card{margin-top:var(--sp-3)}

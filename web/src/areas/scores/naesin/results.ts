@@ -3,6 +3,7 @@
 // 여기서는 그리기만 한다(result_view.ts). 사이드바의 학교·학년·학교급·시험을 그대로 쓴다(원본과 같음).
 // 다른 탭(성적 입력)에 다녀오면 새로 받는다(원본은 탭을 옮길 때 다시 계산). 담당자별 통계는 관리 권한만(원본 '관리자만', Q-03).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { href, withQ } from "../../../shared/core/route";
 import { stuHref as oneHref } from "../../../shared/core/sturoute";
 import { stuName } from "../../../shared/ui/stuname";
 import { gradeTxt, inSchoolOf, peopleOf, personKey, personView, type QRow, qFilter, schoolTable, schoolTrend, stat, statsView } from "../../../shared/core/naesin_calc";
@@ -52,11 +53,16 @@ export const wrap = (body: TemplateResult): TemplateResult => html`<div class="c
   : body}</div>`;
 const loading = html`<div class="loading">불러오는 중…</div>`;
 
+/** 자료가 없을 때 갈 곳: 입력 권한이면 [성적 입력으로 가기](고른 조건 그대로), 아니면 누가 넣는지(원장님 12-24 — 빈 상자에 무엇을 할지가 없던 것) */
+export const inputGo = (app: App): TemplateResult => can(app, "scores_naesin", "editor")
+  ? html`<a class="btn" href=${withQ(href(app.ws, "naesin", "input"), { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}` })}>성적 입력으로 가기</a>`
+  : html`<p>점수는 입력 권한이 있는 선생님이 넣습니다.</p>`;
+
 /** 성적 통계(원본 rRenderStats): 고른 시험·학교·학년·학교급 */
 export function statsMain(app: App): TemplateResult {
   const rows = qRows(app, false);
   if (!rows) return loading;
-  return wrap(statsBody(statsView(rows, pick()), stat(qFilter(rows, pick())), can(app, "scores_naesin", "admin"), () => app.redraw()));
+  return wrap(statsBody(statsView(rows, pick()), stat(qFilter(rows, pick())), can(app, "scores_naesin", "admin"), () => app.redraw(), inputGo(app)));
 }
 
 /** 학교별 재원생 평균 추이(원본 rRenderTSchool): 전 학년도, 학년·학교급만 거름 */
@@ -64,7 +70,7 @@ export function schoolMain(app: App): TemplateResult {
   const all = qRows(app, true);
   if (!all) return loading;
   const t = schoolTrend(all, { school: N.school, schoolName: schoolName(), grade: N.grade, level: N.level });
-  if (!t.labels.length) return wrap(html`<div class="card"><div class="empty">기록이 없습니다. 점수는 [성적 입력]에서 넣습니다.</div></div>`);
+  if (!t.labels.length) return wrap(html`<div class="card"><div class="empty blank"><p>기록이 없습니다.</p>${inputGo(app)}</div></div>`);
   // 회차가 셋보다 적으면 그래프 대신 표만(점 몇 개뿐인 넓은 판 — 원장님 결정 12-22 8번)
   const few = t.labels.length < MIN_TREND;
   // 두 그래프는 나란히(공용 두 구역 6+6 — 그래프는 읽기 폭 760 에서 멈추므로 넓은 화면의 남는 폭을 둘째 그래프에, 1100 아래 한 줄) · 표는 상자 폭 그대로(항목 117)
@@ -104,6 +110,7 @@ export function studentMain(app: App): TemplateResult {
       <span class="nr-step"><button class="btn sm" @click=${() => step(-1)}>앞 학생</button><button class="btn sm" @click=${() => step(1)}>다음 학생</button></span>
       <span class="note">위 조건 줄에서 학교·학년을 고르면 목록이 좁혀집니다</span></div></div>`;
   if (!me) {
+    if (!people.length) return wrap(html`${bar}<div class="card"><div class="empty blank"><p>이 센터에 입력된 ${N.subject} 성적이 없습니다.</p>${inputGo(app)}</div></div>`);
     if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">학교나 학생을 고르면 회차별 점수가 나옵니다</div></div>`);
     const t = schoolTable(all, inSchool, N.school);
     return wrap(html`${bar}<div class="card"><div class="ch"><h3>${schoolName()} ${N.grade ? `${N.grade}학년(올해 기준)` : "전체"} 학생별 점수</h3>

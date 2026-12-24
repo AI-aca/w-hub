@@ -210,7 +210,7 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
     ? centerPick({ name: "", value: L.center, options: [["", cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"], ...cens.map((c): [string, string] => [String(c.id), c.name])],
       onPick: (v) => { L.center = v; markQ("admission", qOf(true)); app.redraw(); } })
     : centerPick({ name: cens[0]?.name ?? "" });
-  const school = cf(html`<select class="sel" aria-label="지원학교" .value=${L.school} @change=${set("school")}>
+  const school = cf(html`<select class="sel fit" aria-label="지원학교" .value=${L.school} @change=${set("school")}>
       <option value="">전체${L.view === "sci" && !fo ? ` (${KIND_KO[L.kind]})` : ""}</option>
       ${[...new Set([...(SL.kind === "gifted" && slicing() ? [] : L.data?.schools ?? []), ...(L.data?.rows ?? []).map(schoolFor).filter(Boolean)])].map((s) => html`<option value=${s}>${s}</option>`)}
       <option value="-">미정</option></select>`, "지원학교");
@@ -280,7 +280,7 @@ const SCHOOL_COL: Col<Row> = { key: "s", label: "학교", fit: true, value: (r) 
 function lean(cols: Col<Row>[]): Col<Row>[] {
   // 네 목록(생기부 · 자소서 · 면접 · 지원·합격)의 앞 칸 = 학생 · 센터 · 학교 · (B 는 학급) — 항목 117 점검 1 총괄 결정(앞선 msg_880f9b7b7a47 의 'B 는 학급을 센터 자리'를 바꿈).
   // 까닭: 내신 · 모의고사 입력 표와 실전특강 명단이 이미 이름 바로 뒤 센터이고, 입력 표는 붙여넣기 칸 차례라 옮길 수 없어 사이트 전체를 이 기준 하나로 맞춘다
-  const kept = cols.filter((c) => !["s", "c", "cg", "y"].includes(c.key)).map((c) => (c.key !== "n" ? c : { ...c, label: "학생", fit: true })), sc = cols.find((c) => c.key === "s");
+  const kept = cols.filter((c) => !["s", "c", "cg", "y"].includes(c.key)).map((c) => (c.key !== "n" ? c : { ...c, label: "학생", fit: true, left: true })), sc = cols.find((c) => c.key === "s");
   // 생기부 진단 표의 진단 결과표 칸(v)은 학생 이름 바로 뒤에 붙여 둔다(원장님 결정 12-22 6번 — 가장 많이 누르는 칸). 센터 · 학교는 그 뒤
   const at = kept.findIndex((c) => c.key === "n") + 1 + (kept[kept.findIndex((c) => c.key === "n") + 1]?.key === "v" ? 1 : 0), cc = cols.filter((c) => c.key === "c" || c.key === "cg" || (c.key === "y" && !L.year)); // 센터(B 는 학급) · 입시 학년도(관리 중 전체일 때만, 학교 뒤)
   // 학생 줄 표 공통 차례(항목 117 점검 1): 이름 → 센터 → 학교 → 학년(B 는 학급) → 그 밖. 학급은 센터가 아니므로 학교 뒤
@@ -391,7 +391,7 @@ function listMain(app: App, only = ""): TemplateResult {
       ${iq && IL.err ? loadErr(IL.err, () => { IL.err = ""; void loadIqList(app, L.withDone); }) : nothing}
       ${fo && iq ? asgErr(app) : nothing}
       ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}
-      <div class="lst"><div class="card adm-list">
+      <div class="lst"><div class=${`card adm-list${iq ? ` iqc-${SL.iq || "both"}` : ""}`}>
         ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, rowCls: sci && !fo && L.kind === "sci" ? (r) => (giftedOnly(r) ? "faded" : "") : undefined, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
           empty: all.length ? "조건에 맞는 학생이 없습니다." : slicedAway(() => base(false).length) || (!can(app, "students", "admin") ? "입시 학생이 없습니다. 입시 등록은 학생 관리 권한이 있는 선생님이 합니다." : `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.`) })}
       </div></div>

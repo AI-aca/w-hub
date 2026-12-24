@@ -162,7 +162,7 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   const got5: Record<string, string[]> = {};
   for (const n of STU) {
     const cells = (await tt.locator("tbody tr").filter({ hasText: n }).locator("td").allInnerTexts()).map((x) => x.trim());
-    const v = cells.slice(4); // 번호·이름·센터·학년 뒤: 대수 3칸 · 기하 3칸 · 수학 합계 3칸 · 물리 3 · 화학 3 · 과학 합계 3 · 총점 3 · 환산 3
+    const v = cells.slice(5); // 번호·이름·센터·학년·반 뒤: 대수 3칸 · 기하 3칸 · 수학 합계 3칸 · 물리 3 · 화학 3 · 과학 합계 3 · 총점 3 · 환산 3
     got5[n] = [v[6], v[15], v[18], v[21], v[22]];
   }
   const pct = await Promise.all(STU.map(async (n) => (await tt.locator("tbody tr").filter({ hasText: n }).locator("td").last().innerText()).trim()));

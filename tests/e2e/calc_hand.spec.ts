@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { expect as baseExpect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { SHEET_RULES } from "./sheet_rules";
 import { seedTermMock } from "./term_mock_seed";
 import { API, SIGN, WEB } from "./urls";
 
@@ -81,6 +82,7 @@ test("준비: 가상 학생 · 모의고사 한 회 · 실전특강 반 · 내�
   await call(request, "classSetup", { kind: "course", name: "가상 손셈과정" });
   let m = await call(request, "classMeta");
   const course = m.courses.find((c: J) => c.name === "가상 손셈과정").id;
+  await call(request, "rulesSave", { course_id: course, ...SHEET_RULES }); // 엑셀 방식 과정(손 계산 기준)
   await call(request, "classSetup", { kind: "term", course_id: course, name: "가상 손셈학기", starts_on: "2026-03-01", ends_on: "2026-12-31" });
   await call(request, "classSetup", { kind: "subject", course_id: course, name: "대수", category: "수학" });
   await call(request, "classSetup", { kind: "subject", course_id: course, name: "물리", category: "과학" });

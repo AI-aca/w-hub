@@ -106,8 +106,9 @@ export default [
     },
   }),
 
-  /** 이 학기에 반영하는 모의고사 회차 잇기·고치기(관리 권한). 보냄 { term_id, id?(고치기), ver?(고치기), no?, assessment_id, on_date?, rank_basis? }.
+  /** 이 학기에 반영하는 모의고사 회차 잇기·고치기(관리 권한). 보냄 { term_id, id?(고치기), ver?(고치기), no?, assessment_id, on_date?, rank_basis?, review_on? }.
    *  on_date: 모의고사 날짜가 비었을 때 쓰는 날짜(시험 날의 반을 찾는 데 씀) — 모의고사 날짜도 이 칸도 비면 거절.
+   *  review_on: 손으로 정한 해설 날(0045). 보내지 않으면 지금 값 그대로, 빈 값이면 지움(다음 수업 날로 보임). 모의고사 날보다 앞이면 거절. 다른 모의고사로 바꾸면 지움.
    *  번호를 바꾸면 그 번호의 커트라인도 같이 옮긴다(새 번호에 커트라인이 있으면 거절). 점수는 모의고사 영역에 그대로 있다. */
   defineAction({
     name: "termMockSave", who: { area: "scores_weekly", need: "admin" },
@@ -116,11 +117,14 @@ export default [
       const id = numOpt(body.id, "회차");
       const aid = numIn(body.assessment_id, "모의고사");
       const on = body.on_date == null || body.on_date === "" ? null : ymdDate(body.on_date);
+      const review = body.review_on == null || body.review_on === "" ? null : ymdDate(body.review_on);
       const basis = body.rank_basis == null || body.rank_basis === "" ? "course" : str(body.rank_basis, 10);
       if (!BASIS.includes(basis)) fail("석차 기준이 올바르지 않습니다.");
       const [a] = await tx`select id, date::text as date from assess.assessments where id = ${aid} and workspace_id = ${ws} and kind = 'mock' and status = 'active' for share`;
       if (!a) fail("없는 모의고사입니다.", 404, "not_found");
       if (a.date == null && on == null) fail("이 모의고사에는 날짜가 없습니다. 시험 날짜를 넣으세요(시험 날의 반을 찾는 데 씁니다).");
+      const day = (a.date ?? on) as string;
+      if (review != null && review < day) fail(`해설 날은 모의고사 날(${day})보다 앞일 수 없습니다.`);
       // 같은 학기 회차 번호 정하기는 차례로(다음 번호 두 개가 같은 번호를 받지 않게)
       await tx`select pg_advisory_xact_lock(hashtext(${`term-mock|${t.id}`}))`;
       const dup = await tx`select id::int as id from class.term_mocks where term_id = ${t.id} and assessment_id = ${aid}`;
@@ -130,8 +134,8 @@ export default [
         const no = body.no == null || body.no === "" ? (mx.n as number) + 1 : numIn(body.no, "회차 번호");
         if (no < 1 || no > 99) fail("회차 번호는 1~99 입니다.");
         if ((await tx`select 1 from class.term_mocks where term_id = ${t.id} and no = ${no}`).length) fail(`${no}회가 이미 있습니다.`);
-        const [r] = await tx`insert into class.term_mocks (term_id, no, assessment_id, on_date, rank_basis, updated_by)
-                             values (${t.id}, ${no}, ${aid}, ${on}, ${basis}, ${me.email}) returning id::int as id, ver::int as ver`;
+        const [r] = await tx`insert into class.term_mocks (term_id, no, assessment_id, on_date, rank_basis, review_on, updated_by)
+                             values (${t.id}, ${no}, ${aid}, ${on}, ${basis}, ${review}, ${me.email}) returning id::int as id, ver::int as ver`;
         await log(tx, me.email, `${EV} 회차 잇기`, { term: t.id, no, assessment: aid }, ws, "scores_weekly");
         return { ok: true, id: r.id, no, ver: r.ver };
       }
@@ -146,9 +150,11 @@ export default [
       }
       // 다른 모의고사로 바꾸면 그 회의 빼기 표시는 앞 시험 것이라 지운다
       if (aid !== cur.assessment_id) await tx`delete from class.mock_skips where mock_id = ${id}`;
-      const [r] = await tx`update class.term_mocks set no = ${no}, assessment_id = ${aid}, on_date = ${on}, rank_basis = ${basis}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+      const [was] = await tx`select review_on::text as v from class.term_mocks where id = ${id}`;
+      const rv = body.review_on !== undefined ? review : aid !== cur.assessment_id ? null : was.v as string | null;
+      const [r] = await tx`update class.term_mocks set no = ${no}, assessment_id = ${aid}, on_date = ${on}, rank_basis = ${basis}, review_on = ${rv}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                            where id = ${id} returning ver::int as ver`;
-      await log(tx, me.email, `${EV} 회차 고치기`, { term: t.id, id, no, was: cur.no, assessment: aid }, ws, "scores_weekly");
+      await log(tx, me.email, `${EV} 회차 고치기`, { term: t.id, id, no, was: cur.no, assessment: aid, ...(rv !== was.v ? { review_on: rv, review_was: was.v } : {}) }, ws, "scores_weekly");
       return { ok: true, id, no, ver: r.ver };
     },
   }),

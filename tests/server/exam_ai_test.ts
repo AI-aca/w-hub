@@ -202,7 +202,7 @@ Deno.test({ name: "준비: 영역 켜기·계정(열람·입력·관리·센터 
   C.A = cs[0].id; C.B = cs[1].id;
   await sql`update core.workspace_areas set ready = true where area = 'analysis'`;
   const m = (role: string, cids: number[] | null = null) => [{ workspace_id: "weiz", area: "analysis", role, center_ids: cids }];
-  for (const [u, ms] of [["vw", m("viewer")], ["ed", m("editor")], ["ed2", m("editor")], ["ad", m("admin")], ["bed", m("editor", [C.B])], ["cad", m("admin", [C.A])]] as [string, J[]][]) {
+  for (const [u, ms] of [["vw", m("viewer")], ["ed", m("editor")], ["ed2", m("editor")], ["ad", [...m("admin"), { workspace_id: "weiz", area: "homepage_push", role: "admin", center_ids: null }]], ["bed", m("editor", [C.B])], ["cad", m("admin", [C.A])]] as [string, J[]][]) {
     await login(`x${u}@test.kr`);
     ok200(await call({ action: "userSave", token: T.owner, email: `x${u}@test.kr`, status: "approved", memberships: ms }));
     T[u] = await login(`x${u}@test.kr`);
