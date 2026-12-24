@@ -88,12 +88,14 @@
 .dr-cols :is(.dr-c,.dr-say){break-inside:auto} /* 단 끝에 빈 곳이 남지 않게 글은 다음 단으로 잇는다(세 줄부터) */
 .dr-cols p{orphans:3;widows:3}
 .dr-cols .dr-say{display:flow-root} /* 격자는 쪽 · 단 사이에서 이어질 때 다음 상자와 겹친다 */
-.dr-cols .dr-say b{float:left;width:44px}
-.dr-cols .dr-say p{margin-left:52px}
+.dr-cols .dr-say b{float:left}
+.dr-cols .dr-say p{margin-left:calc(var(--sp-7) + var(--sp-1))}
 .dr-cols .dr-q2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 
 /* 왼쪽 요약 기둥 + 오른쪽 본문(성적) */
 .dr-grid{flex:1;display:grid;grid-template-columns:196px minmax(0,1fr);gap:var(--sp-5)}
+.dr-grid.dr-foot{grid-template-rows:1fr auto;row-gap:var(--sp-2)} /* 각주를 첫 쪽 맨 아래로(fitPages) */
+.dr-foot>.dr-note{grid-column:1 / -1}
 .dr-side{display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-4);padding:var(--sp-4) var(--sp-3);border-radius:var(--r-l);background:var(--p-panel)}
 .dr-side .dr-kpi{display:flex;flex-direction:column;align-items:center;gap:var(--sp-3);text-align:center}
 .dr-side .dr-kpi .dr-big{align-items:center}

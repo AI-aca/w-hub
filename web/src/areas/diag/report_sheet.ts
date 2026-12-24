@@ -70,6 +70,12 @@ export function fitPages(root: HTMLElement): void {
     const first = Math.floor(page - head), over = () => grid.getBoundingClientRect().height > first + 0.5;
     grid.style.flex = "none"; // 화면 모양에서도 내용 높이 그대로 잰다(인쇄 모양은 report.css 에서 이미 none)
     const box = grid.querySelector<HTMLElement>(".dr-ov"), side = grid.querySelector<HTMLElement>(".dr-side");
+    const foot = p.classList.contains("land") ? side?.querySelector<HTMLElement>(".dr-note") : null;
+    if (side && foot) { // 가로 판에서 기둥이 첫 쪽보다 길면 각주를 첫 쪽 맨 아래 한 줄로(기둥이 넘치면 학습 TIP · 난이도별까지 통째로 다음 쪽으로 밀린다)
+      side.style.alignSelf = "start";
+      if (side.getBoundingClientRect().height > first) { grid.classList.add("dr-foot"); grid.append(foot); }
+      side.style.alignSelf = "";
+    }
     if (side) side.style.maxHeight = "0"; // 본문만 잰다(기둥이 높아도 코멘트를 자르지 않게)
     if (box && over()) { // 몇 줄만 넘치면 이 상자의 줄 사이만 좁혀 한 쪽에. 그래도 넘치면 도로 넓게 하고 둘째 쪽으로 잇는다
       box.classList.add("dr-close");

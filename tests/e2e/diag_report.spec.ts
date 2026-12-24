@@ -257,7 +257,7 @@ test("인쇄: 실제 A4 PDF — 세로는 세로 쪽, 가로는 가로 쪽", asy
 });
 
 /** 그 학생 성적표를 인쇄 모양으로 만들어 실제 A4 PDF 로(a4 와 같은 길). 돌려줌 = 파일 경로 · 인쇄 종이의 배너 그림 수 */
-async function printPdf(page: Page, name: string, file: string): Promise<{ file: string; banners: number; hasBn: boolean }> {
+async function printPdf(page: Page, name: string, file: string, land = false): Promise<{ file: string; banners: number; hasBn: boolean }> {
   const p = await page.context().newPage();
   await prepare(p);
   await p.goto(url("report", S.p.pid));
@@ -270,6 +270,7 @@ async function printPdf(page: Page, name: string, file: string): Promise<{ file:
     }) as typeof window.addEventListener;
   });
   const v = await openReport(p, name);
+  await v.getByRole("button", { name: land ? "가로" : "세로", exact: true }).click();
   await v.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(p.locator("#paper-print .paper")).toHaveCount(1);
   await expect(p.locator("body")).toHaveClass(/pr-paper/);
@@ -277,7 +278,7 @@ async function printPdf(page: Page, name: string, file: string): Promise<{ file:
   const hasBn = await p.locator("#paper-print .paper.has-bn").count() > 0;
   await p.emulateMedia({ media: "print" });
   const path = `${SHOTS}/${file}`;
-  await p.pdf({ path, format: "A4", printBackground: true });
+  await p.pdf({ path, format: "A4", landscape: land, printBackground: true });
   await p.close();
   return { file: path, banners, hasBn };
 }
@@ -308,6 +309,12 @@ async function pdfBoxes(file: string): Promise<{ w: number; h: number; imgs: num
   return out;
 }
 
+/** 선생님 한마디 제목과 그 바로 위 글 사이(pt). 앞 글이 단 · 쪽을 넘어 이어질 때 상자가 글을 덮으면 5pt 쯤으로 줄어든다(제대로면 13pt 넘음) */
+function noteGap(texts: { s: string; box: number[] }[]): number {
+  const at = texts.find((t) => t.s.startsWith("선생님"))?.box;
+  return at ? Math.min(...texts.filter((t) => t.box[1] > at[1] + 2 && t.box[0] < at[0] + 150 && t.box[2] > at[0]).map((t) => t.box[1] - at[3])) : Infinity;
+}
+
 test("인쇄: 성적표 배너 — 없으면 아무것도 안 붙음 · 올리면 쪽마다 오른쪽 아래, 글이 가장 긴 성적표에서도 내용과 겹치지 않음", async ({ page, request }) => {
   await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
   // 코멘트를 칸마다 길게(이 시험의 가장 긴 성적표 — 여러 쪽으로 흐름)
@@ -319,6 +326,14 @@ test("인쇄: 성적표 배너 — 없으면 아무것도 안 붙음 · 올리�
   const none = await printPdf(page, "가상학생이", "report_banner_none.pdf");
   expect([none.banners, none.hasBn]).toEqual([0, false]);
   expect((await pdfBoxes(none.file)).every((pg) => pg.imgs.length === 0)).toBe(true); // 빈자리·깨진 그림 없음
+  // 가로 판도 이 긴 글이 최대 3쪽(글 두 단 · 정답표 세 단) — 빠진 글 없음 · 상자가 앞 글을 덮지 않음
+  const wide = await pdfBoxes((await printPdf(page, "가상학생이", "report_long_land.pdf", true)).file);
+  expect(wide.length, "가로 판 쪽수").toBeLessThanOrEqual(3);
+  expect(wide[0].texts.map((t) => t.s).join("").replace(/\s+/g, ""), "가로 판 1쪽에 난이도별 · 각주까지").toMatch(/난이도별.*전체학생3명기준|전체학생3명기준.*난이도별/);
+  const said = wide.map((pg) => pg.texts.map((t) => t.s).join("")).join("").replace(/\s+/g, "");
+  for (const [t, n] of [["종합", 30], ["Grammar", 14], ["Vocabulary", 14], ["기타", 14]] as const) for (let i = 1; i <= n; i++) expect(said, `가로 판 ${t} ${i}번째 줄`).toContain(`${t}가상코멘트${i}번째줄입니다.`);
+  expect(wide.some((pg) => pg.texts.some((t) => t.s.startsWith("선생님"))), "한마디 제목이 종이에 있음").toBe(true);
+  for (const [i, pg] of wide.entries()) expect(noteGap(pg.texts), `가로 판 ${i + 1}쪽 한마디 상자와 앞 글 사이`).toBeGreaterThan(10);
   // 배너 올리기(원장, 관리 › 로고의 성적표 배너 자리와 같은 동작) — 가로로 긴 가상 그림
   const png = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 900; c.height = 150; const g = c.getContext("2d")!; g.fillStyle = "#c0307a"; g.fillRect(0, 0, 900, 150); return c.toDataURL("image/png"); });
   await apiCall(request, "brandSave", { ws: WS, slot: "banner", data: png }, S.T.owner, WS);
