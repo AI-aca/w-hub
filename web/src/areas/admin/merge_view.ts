@@ -11,8 +11,12 @@ export interface MCand {
   kind: "student" | "record"; id: string; name: string; name_no: number; center_id: number | null; center: string; school: string; entry: number | null;
   naesin: number; mock: number; years: string; overlap: number; clash: number; rec: "" | "same" | "diff"; why: string;
 }
-export interface MDecision { kind: "same" | "separate"; to: string | null; rows: number; created: boolean; archived: boolean; sib: number | null; by_queue: number | null }
+export interface MDecision { kind: "same" | "separate" | "split"; to: string | null; /** 두 사람으로 나눴을 때 둘째 학생 */ to2?: string | null; /** 한 번에 확정한 묶음 */ batch?: string | null; rows: number; created: boolean; archived: boolean; sib: number | null; by_queue: number | null }
+/** 내신 권하는 답의 갈래(서버 lib/merge_plan.ts) */
+export type MGrp = "over" | "gap" | "school" | "one" | "split" | "same";
 export interface MItem {
+  /** 내신만: 규칙으로 나온 답(없으면 직접 볼 것) · 학교별로 두 사람으로 나눌 수 있음 */
+  plan?: { grp: MGrp; kind: string; to: string | null; adds: number } | null; can_split?: boolean;
   id: number; source: "naesin" | "mock" | "diag"; code: string; status: string; done_at: string | null; later: boolean;
   name: string; no: number; center_id: number | null; center: string; entry: number | null; school: string; schools: string[];
   exams: number; first_year: number | null; last_year: number | null; last_grade: string; rows_n: number;
@@ -35,6 +39,7 @@ const WHY: Record<string, string> = {
 export const whyOf = (code: string) => WHY[code] ?? "같은 사람인지 확인";
 export const nm = (name: string, no: number) => (no ? `${name}${no}` : name);
 const grade = (entry: number | null) => (entry == null ? "모름" : gradeOf(entry) || "모름");
+export const gradeKo = grade;
 const dash = (s: string) => s || "—";
 /** 두 값을 다 알면 같음(eq)·다름(ne) */
 const cmp = (a: unknown, b: unknown) => (a == null || a === "" || b == null || b === "" ? "" : a === b ? "eq" : "ne");
@@ -56,7 +61,7 @@ export const openRow = (it: MItem, href: string, on: boolean): Row =>
 /** 단추 작은 글 "누구 · 무엇": 넓은 폭은 한 줄, 좁은 폭은 '·' 자리에서 두 줄(말 중간에서 꺾이지 않게) */
 const sub = (who: string, what: string) => html`<small><span>${who}</span><span class="mq-dot"> · </span><span>${what}</span></small>`;
 
-export interface CardOpt { pos: string; busy: boolean; same: (to: string) => void; separate: () => void; later: () => void }
+export interface CardOpt { pos: string; busy: boolean; same: (to: string) => void; separate: () => void; later: () => void; split?: () => void }
 
 /** 남은 건 하나: 비교 표 + 바로 아래 고르는 단추 한 줄 */
 export function compareCard(it: MItem, o: CardOpt): TemplateResult {
@@ -73,7 +78,7 @@ export function compareCard(it: MItem, o: CardOpt): TemplateResult {
     ?disabled=${o.busy || c.overlap > 0} @click=${() => o.same(c.id)}>합치기
     ${c.overlap > 0 ? sub("같은 시험에 둘 다", "못 합침")
       : sub(one ? "같은 사람" : `후보 ${i + 1}`, c.kind === "record" ? "새 학생 하나로" : `${nm(c.name, c.name_no)}에 합침`)}</button>`;
-  const sepSub = sub("다른 사람", it.own ? "지금 학생 그대로" : it.rows_n ? "새 학생으로" : "확인만 표시");
+  const sepSub = sub(it.code === "q_a1" ? "한 사람" : "다른 사람", it.own ? "지금 학생 그대로" : it.rows_n ? "새 학생으로" : "확인만 표시");
   return html`<div class="card mq-card" data-item=${it.id}>
     <div class="ch"><h3>${nm(it.name, it.no)}</h3><span class="chip">${o.pos}</span><span class="chip">${whyOf(it.code)}</span>
       ${it.rec ? html`<span class=${it.rec === "same" ? "chip ok" : "chip warn"} data-rec=${it.rec}>${recText(it.rec)}(참고)</span>` : nothing}
@@ -95,6 +100,7 @@ export function compareCard(it: MItem, o: CardOpt): TemplateResult {
       <div class="mq-acts">
         ${cs.map(sameBtn)}
         <button type="button" class=${it.rec === "diff" ? "btn pri mq-act" : "btn mq-act"} data-act="separate" ?disabled=${o.busy} @click=${o.separate}>따로 두기${sepSub}</button>
+        ${it.can_split && o.split ? html`<button type="button" class=${it.plan?.grp === "split" ? "btn pri mq-act" : "btn mq-act"} data-act="split" ?disabled=${o.busy} @click=${o.split}>둘로 나누기${sub("두 사람", "학교별로")}</button>` : nothing}
         <button type="button" class="btn mq-act" data-act="later" ?disabled=${o.busy} @click=${o.later}>나중에<small>목록 맨 뒤로</small></button>
       </div>
     </div></div>`;
@@ -108,13 +114,14 @@ export function whatOf(it: MItem, targets: MTarget[]): string {
   const tn = t ? nm(t.name, t.name_no) + (t.status === "active" ? "" : "(보관)") : "";
   if (it.source === "diag") return d.kind === "same" ? `같은 사람 — ${tn}에 이음` : "다른 사람 — 응시자로 둠";
   if (d.kind === "same") return d.created || d.by_queue ? `같은 사람 — 새 학생 ${tn}` : `같은 사람 — ${tn}에 합침`;
-  return d.created ? `다른 사람 — 새 학생 ${tn}` : "다른 사람 — 그대로 둠";
+  if (d.kind === "split") { const u = targets.find((x) => x.id === d.to2); return `두 사람 — 새 학생 ${tn} · ${u ? nm(u.name, u.name_no) + (u.status === "active" ? "" : "(보관)") : ""}`; }
+  return d.created ? `${it.code === "q_a1" ? "한 사람" : "다른 사람"} — 새 학생 ${tn}` : "다른 사람 — 그대로 둠";
 }
 /** 고른 건 목록 한 줄: 내신은 입학 학년도가 다르면 같은 이름 두 줄이 구별되게 지금 학년을 붙인다 */
 export const doneRow = (it: MItem, targets: MTarget[], href: string, on: boolean): Row =>
   ({ id: it.id, href, on, name: label(it), sub: whatOf(it, targets), tag: "", rec: "" });
 
-export interface DoneOpt { busy: boolean; undo: () => void; block: MBlock | null; mate: MItem | null }
+export interface DoneOpt { busy: boolean; undo: () => void; block: MBlock | null; mate: MItem | null; /** 이 건이 든 '한 번에 확정' 묶음의 건수와 모두 되돌리기 */ batch: { n: number; undo: () => void } | null }
 /** 고른 건 하나: 무엇을 골랐는지 + [되돌리기] + (막혔으면) 까닭·먼저 되돌릴 건 */
 export function doneCard(it: MItem, targets: MTarget[], o: DoneOpt): TemplateResult {
   const b = o.block && o.block.id === it.id ? o.block : null;
@@ -133,5 +140,6 @@ export function doneCard(it: MItem, targets: MTarget[], o: DoneOpt): TemplateRes
       ${b ? html`<div class="mq-block" role="alert"><b>되돌릴 수 없습니다</b><span>${b.why}</span>
         ${b.first.length ? html`<div class="mq-first">${b.first.map((f) => html`<a class="btn sm" href=${f.href}>먼저 되돌릴 건: ${f.label}</a>`)}</div>` : nothing}</div>`
         : html`<div class="mq-acts mq-one"><button type="button" class="btn mq-act" data-act="undo" ?disabled=${o.busy || !it.decision} @click=${o.undo}>되돌리기<small>${o.mate ? "함께 고른 건도 같이" : "다시 고를 수 있게"}</small></button></div>`}
+      ${o.batch ? html`<p class="note mq-batch">한 번에 확정한 ${o.batch.n}건 가운데 하나입니다. <button type="button" class="btn sm" data-act="undo-batch" ?disabled=${o.busy} @click=${o.batch.undo}>${o.batch.n}건 모두 되돌리기</button></p>` : nothing}
     </div></div>`;
 }
