@@ -15,7 +15,7 @@ export type School = PickSchool;
 export interface Code { kind: CodeKind; subject: string; level: string; name: string; sort: number }
 export interface PaperItem {
   id: number; school_id: number; school: string; level: string; grade: number; semester: number; period: string; author: string;
-  has_comment: boolean; updated_at: string; by_name: string; n: number;
+  has_comment: boolean; updated_at: string; by_name: string; n: number; ver: number;
 }
 
 export const A = {

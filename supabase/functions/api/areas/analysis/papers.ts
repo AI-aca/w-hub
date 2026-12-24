@@ -11,7 +11,7 @@ import { naesinCenter, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { PAPER_LIMIT, type Question } from "../../lib/paper_calc.ts";
 import { band, type Band, BANDS, isValid, type ScoreRow, stat } from "../../lib/naesin_calc.ts";
 import {
-  backupOf, type BackupData, keyText, lockKey, type PaperKey, paperKey, paperOf, type PaperRow, putBackup, questionsIn, questionsOf, sameQs, textIn,
+  backupOf, baseIn, type BackupData, keyText, lockKey, moved, type PaperKey, paperKey, paperOf, type PaperRow, putBackup, questionsIn, questionsOf, sameQs, textIn,
 } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import { logWhole, type WholeKind, wholeSum } from "../../lib/paper_cells.ts";
@@ -21,7 +21,7 @@ const AREA = "analysis";
 /** 한 센터·학년도의 기출 시험 목록. subject 를 주면 그 과목만(화면 anaList), null 이면 모든 과목(첫 화면 areas/core/home.ts 의 건수). */
 export async function paperList(tx: Tx, ws: string, cid: number, year: number, subject: string | null) {
   return await tx`
-    select p.id::int as id, p.school_id::int as school_id, s.name as school, s.level, p.grade, p.semester, p.period, p.author,
+    select p.id::int as id, p.school_id::int as school_id, s.name as school, s.level, p.grade, p.semester, p.period, p.author, p.ver,
            length(p.comment) > 0 as has_comment, p.updated_at, coalesce(nullif(u.name, ''), p.legacy_by, '') as by_name,
            (select count(*)::int from exam_analysis.paper_questions q where q.paper_id = p.id) as n
     from exam_analysis.papers p join org.schools s on s.id = p.school_id left join core.users u on u.email = p.updated_by
@@ -29,10 +29,6 @@ export async function paperList(tx: Tx, ws: string, cid: number, year: number, s
     order by s.level, s.sort, s.name, p.grade, p.semester, p.period desc`;
 }
 
-const baseIn = (v: unknown): number | null => (v == null || v === "" ? null : Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : fail("저장 표시가 올바르지 않습니다."));
-/** 화면이 연 것과 지금 시험이 다른가: 저장 표시(ver) 또는 시험 번호(base_id 를 보냈을 때) */
-const moved = (p: PaperRow | null, base: number | null, baseId: number | null) =>
-  base !== null && ((p?.ver ?? 0) !== base || (baseId !== null && (p?.id ?? 0) !== baseId));
 const stampOf = async (tx: Tx, p: PaperRow | null) =>
   p ? { exists: true, id: p.id, ver: p.ver, at: p.updated_at, by: p.by_name, n: (await questionsOf(tx, p.id)).length } : { exists: false, id: 0, ver: 0, at: null, by: "", n: 0 };
 const backupInfo = (b: Awaited<ReturnType<typeof backupOf>>) =>
