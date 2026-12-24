@@ -287,5 +287,5 @@ table.g td.inp.q-no input{width:auto;min-width:100%;field-sizing:content;padding
 .ai-todo{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3)}
 /* 검수 표 단원 칸: 긴 단원 이름('[중3] 다항식의 곱셈과 인수분해 (15개정)')이 잘리지 않게 — td.inp 의 좁은 폭(52px)보다 앞서게(항목 150 실제 AI 확인 12-22) */
 table.g td.inp.ai-unit{width:330px;min-width:330px}
-/* 글꼴이 넓은 PC 에서도 고른 이름이 다 보이게 — 고른 값 길이만큼 칸이 늘어남(330px 아래로는 줄지 않음) */
-table.g td.inp.ai-unit select,table.g td.inp.ai-cat select{width:auto;min-width:100%;field-sizing:content}
+/* 고른 이름이 다 보이게(형태 · 유형 · 난이도 · 범주 · 단원) — 고른 값 길이만큼 칸이 늘어남(단원은 330px 아래로는 줄지 않음). "일반/교과"가 "일반/교고"로 잘리던 것 */
+table.g td.inp.ai-unit select,table.g td.inp.ai-fit select{width:auto;min-width:100%;field-sizing:content}
