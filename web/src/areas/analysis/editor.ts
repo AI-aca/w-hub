@@ -2,7 +2,7 @@
 //   anaSheet · anaEnsure · anaCell · anaCells · anaRowAdd · anaRowDelete · anaRowMove · anaStamp.
 //   칸 저장 약속은 성적 입력과 같다(shared/ui/cell_queue · drafts · syncGuard · saveState).
 //   빈 줄은 화면에만 두고 처음 값을 넣을 때 anaRowAdd, 칸을 비워 서버가 지우면(removed) 그 자리에 빈 줄을 남긴다.
-import { html } from "lit-html";
+import { html, nothing } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
 import { FIELD_LABEL, type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
@@ -95,10 +95,10 @@ const PQ = cellQueue<Q>({
   busy: () => G.inflight > 0 || E.pend > 0,
   cleared: () => { E.failed = false; E.saved = ""; },
 });
-
 token.onChange(() => { E.stop?.(); E.stop = null; });
 export const clearPaperQueue = (why: string) => { dropUnsent(why); PQ.clear(why); };
-export const paperHeld = () => PQ.size;
+/** 보관 중인 칸 수 · 그 칸인가(시험을 만들지 못해 남은 칸도 — aria-invalid, 빨간 바깥선은 frame.css '틀린 칸') */
+export const paperHeld = () => PQ.size, heldInv = (key: string) => (PQ.has(key) || unsent.has(key) ? "true" : nothing);
 
 const ROW_FIELDS = ["no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note"] as QField[];
 /** 넣는 중인 새 줄(같은 줄은 한 번에 하나만 anaRowAdd — 그사이 더 쓴 칸은 끝난 뒤 고침으로 잇는다) */

@@ -54,7 +54,7 @@ export function nameCell(app: App, o: { k: string; now: string; school: number; 
   };
   return html`<div>
     <input aria-label=${o.label} autocomplete="off" placeholder="이름(명부에서 고르기)" ?disabled=${o.disabled} data-gr=${o.r ?? nothing} data-gc=${o.c ?? nothing} .value=${open ? PK.q : left ?? o.now}
-      aria-invalid=${left !== undefined ? "true" : "false"} style=${left !== undefined ? "border-color:var(--bad)" : ""}
+      aria-invalid=${!open && left !== undefined ? "true" : "false"}
       @focus=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = LEFT.get(o.k) ?? o.now; PK.rows = []; (e.target as HTMLInputElement).select(); app.redraw(); if (PK.q) void search(app, o.school); }}
       @input=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = (e.target as HTMLInputElement).value.replace(/\s+/g, ""); void search(app, o.school); }}
       @blur=${() => { if (PK.target === o.k) { const q = PK.q.trim(); if (q && q !== o.now) LEFT.set(o.k, q); else LEFT.delete(o.k); PK.target = ""; app.redraw(); } }} @keydown=${key}>

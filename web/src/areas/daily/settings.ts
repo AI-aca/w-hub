@@ -171,7 +171,7 @@ function helpCard(app: App, s: SetupResp): TemplateResult {
   return html`<div class="card" data-testid="daily-helpset"><div class="ch"><h3>일별 보고 입력 도움</h3><span class="note">앞으로 넣는 줄에만 쓰입니다 · 이미 넣은 줄의 금액·구분은 바뀌지 않습니다</span></div>
     <div class="cb"><div class="form daily-form">
       <div class="fld"><span>진단비 기본 금액</span>
-        <span class="daily-fee"><input inputmode="numeric" aria-label="진단비 기본 금액" .value=${val("diag_fee", st.diag_fee.toLocaleString())}
+        <span class="daily-fee"><input inputmode="numeric" aria-label="진단비 기본 금액" aria-invalid=${feeBad ? "true" : "false"} .value=${val("diag_fee", st.diag_fee.toLocaleString())}
           @input=${(e: Event) => { keep("diag_fee")(e); app.redraw(); }}
           @change=${(e: Event) => { const n = num((e.target as HTMLInputElement).value); if (n == null || Number.isNaN(n) || n > 1_000_000) return; void saveSetting(app, "diag_fee", n); }}> 원</span>
         ${feeBad ? html`<div class="daily-ferr" role="alert">0부터 1,000,000까지 숫자(원 단위)로 넣으세요. 이 값은 아직 저장하지 않았습니다.</div>` : nothing}

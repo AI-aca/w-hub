@@ -4,7 +4,7 @@
 // scores_naesin 영역은 운영에서 꺼져 있고(ready=false) 이 시험에서만 켠다.
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { expectBad, loginAs, prepare, resetDb } from "./fixtures";
 import { tableBoxLayer } from "./more_layer";
 import { API, SIGN, WEB } from "./urls";
 
@@ -213,6 +213,7 @@ test("검수 F·확인 검수 1: 연결이 끊겨도 보관했다가 다시 보�
   await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /저장 실패 1칸/);
   await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /이 탭을 닫거나 새로 고치면 사라집니다/); // 보관은 메모리뿐이라 탭을 닫으면 사라짐을 알림(PR #80 고침 확인 검수 F-4)
   await expect(page.getByLabel("소라중 중2 입력가 점수")).toHaveValue("71");
+  await expectBad(page.getByLabel("소라중 중2 입력가 점수")); // 보내지 못해 보관 중인 칸
   await shot(page, "69_내신입력_연결끊김_보관");
   down = false;
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 15_000 });
@@ -310,7 +311,7 @@ test("이름 칸: 쓰고 고르지 않은 채 떠나면 글은 남고 \"목록�
   await expect(page.getByRole("listbox", { name: "명부 학생" }).getByRole("option", { name: /^입력가/ }).first()).toBeVisible();
   await page.getByLabel("새 줄 점수").first().click(); // 고르지 않고 다른 칸으로
   await expect(nm).toHaveValue("입력가");
-  await expect(nm).toHaveAttribute("aria-invalid", "true");
+  await expectBad(nm);
   const hint = page.getByRole("alert").filter({ hasText: "목록에서 골라 주세요" });
   await expect(hint).toBeVisible();
   await shot(page, "117_A06_이름칸_고르기안내");
