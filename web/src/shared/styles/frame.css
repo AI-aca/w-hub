@@ -201,6 +201,7 @@ main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){
 /* 넓은 표 상자(칸이 많은 표 — 총괄 msg_fb82cc9f1e7b): .tbox 에 .tbox-wide 를 붙이면 1599 아래에서 표 상자가 옆으로 밀리고, 1600 이상은 보통 상자처럼 밀지 않아 표 머리가 붙는다. 표시 없는 상자는 그대로(1099 아래만 밀림) */
 @media screen and (max-width:1599px){.tbox.tbox-wide{overflow-x:auto;max-width:100%}}
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:auto;white-space:normal;word-break:keep-all} /* 여백을 줄여도 상자보다 넓은 표만(table_fit.ts) — 낱말 단위로 줄바꿈해 카드 안에. 칸 폭은 브라우저가 글 분량대로 나눔(내용 폭 1% 로 두면 칸마다 가장 좁게 꺾이고 남는 폭이 오른쪽 빈 칸으로 감) */
+main table.t.fit-wrap.fit-tight:not(.rp-t):not(.rp-page table) :is(th,td){padding-left:var(--sp-2) !important;padding-right:var(--sp-2) !important} /* 꺾고도 넓은 표: 여백 8px(table_fit.ts 가 칸에 직접 쓴 12px 보다 앞서게) */
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none}
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td).nw{white-space:nowrap} /* 꺾는 표에서도 짧은 이름 칸(센터·이름·학년)은 한 줄 — '센터 / 1'로 꺾이던 것(모의고사 종합성적 1707, 총괄 msg_2bb2779a0563 2) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{content:"";display:table-cell;border-bottom:1px solid var(--line2)}

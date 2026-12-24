@@ -203,7 +203,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   </div>
   ${careLine(app, Number(cls))}
   ${d.mock_miss?.length ? html`<div class="callout" role="status" data-testid="mock-miss" style="margin-bottom:var(--sp-3)">${EV}에 같은 이름의 과목 칸이 없어 ${EV} 점수를 빼고 셈한 과목: <b>${d.mock_miss.join(", ")}</b>. 과목 이름을 ${EV} 설정의 영역 이름과 같게 하면 들어갑니다.</div>` : nothing}
-  ${phone() ? cards(rows, fset, link, see) : html`<div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>반 명단</b><span class="note">머리글을 누르면 정렬</span></div>
+  ${phone() ? cards(rows, fset, link, see) : html`<div class="card" style="margin-bottom:12px"><div class="ch"><b>반 명단</b><span class="note">머리글을 누르면 정렬</span></div>
     <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "name" ? html`<th class="c">평가 상세</th><th class="c" title="최종 종합 하위 5명 · 반이 5명 이하이면 반 평균보다 낮은 학생만(관리 대상 › 반별)">집중관리</th>` : nothing}`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class=${r.student_id === pick ? "pick" : ""} data-sid=${r.student_id}>${cols.map((c) => {
       const v = c.v(r);

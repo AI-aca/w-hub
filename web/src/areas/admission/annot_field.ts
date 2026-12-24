@@ -144,6 +144,11 @@ class AnnotSync extends Directive {
 /** 쓰는 칸에 다는 부품: <textarea ${grow()} ${annotSync(seg, shown)}> — annotField 안에서 쓴다 */
 export const annotSync = directive(AnnotSync);
 
+/** 칸을 감싼, 위아래로 굴러가는 상자 */
+function scrollBox(el: HTMLElement): HTMLElement | null {
+  for (let e = el.parentElement; e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e;
+  return null;
+}
 /** 목록에서 첨삭을 누르면: root 안 쓰는 칸 중 그 문장이 든 칸에서 문장을 고르고, 칸 안·화면을 굴려 보이게 한 뒤 메모를 띄운다.
  *  못 찾으면(원문 수정됨·겹침으로 칠하지 않음) false */
 export function annotGoTo(root: ParentNode, x: { s: number; e: number }): boolean {
@@ -157,6 +162,12 @@ export function annotGoTo(root: ParentNode, x: { s: number; e: number }): boolea
     if (c) ta.scrollTop += (c.top - tr.top) - ta.clientHeight / 3;
     sync(ta);
     ta.scrollIntoView({ block: "nearest" });
+    // 글 전체를 펼친 칸(ta-full — 예상질문 답)은 칸이 아니라 감싼 상자가 굴러간다: 고른 문장이 상자 밖이면 상자를 그 줄로
+    const box = scrollBox(ta), at = caretRect(ta, r.a);
+    if (box && at) {
+      const b = box.getBoundingClientRect();
+      if (at.top < b.top || at.top > b.bottom - 40) box.scrollTop += at.top - b.top - box.clientHeight / 3;
+    }
     return true;
   }
   return false;

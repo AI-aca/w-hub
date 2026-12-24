@@ -262,7 +262,7 @@ table.g td.ai-out,table.g td.ai-out select{background:var(--bad-soft);color:var(
 .tx-q{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2);display:grid;gap:var(--sp-1)}
 .tx-q legend{display:flex;gap:var(--sp-1);align-items:center;flex-wrap:wrap}
 .tx-b{display:grid;gap:var(--sp-hair)}
-.tx-b textarea{width:100%;font:inherit}
+.tx-b textarea{width:100%;font:inherit;line-height:1.7;border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);background:var(--panel)}
 @media (max-width:767px){.tx-two{grid-template-columns:1fr}}
 /* 문항 입력 표 최소 폭: 768 이상 960(본문 폭을 채움), 767 아래는 칸 너비 합(옆으로 밀어 보는 폭 — 칸을 줄이면 단원 고르기 글이 잘림, 항목 117 총괄 msg_4d54a2e12db3) */
 table.g.qin{min-width:960px}
@@ -281,6 +281,10 @@ table.g.qin td.inp.txt textarea:not(:focus){height:calc(var(--row) - 1px)!import
 table.g.qin td.inp.txt textarea:focus{background:var(--edit-bg);box-shadow:inset 0 -3px 0 var(--brand),inset 0 0 0 2px var(--edit-line)}
 /* 총평 글자 수: 600자(지시문 윗선)를 넘으면 눈에 띄게만 */
 .an-count.an-over{color:var(--bad);font-weight:700}
+/* 문항 번호 칸(문항 입력 · AI 검수): '서답형 1'처럼 긴 번호가 '서답'에서 잘리지 않게 글 길이만큼 늘어난다(짧은 번호는 그대로) */
+table.g td.inp.q-no input{width:auto;min-width:100%;field-sizing:content;padding:0 var(--sp-dense)}
+/* 확정 전에 확인할 것: 다른 상자와 같은 선 */
+.ai-todo{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3)}
 /* 검수 표 단원 칸: 긴 단원 이름('[중3] 다항식의 곱셈과 인수분해 (15개정)')이 잘리지 않게 — td.inp 의 좁은 폭(52px)보다 앞서게(항목 150 실제 AI 확인 12-22) */
 table.g td.inp.ai-unit{width:330px;min-width:330px}
 /* 글꼴이 넓은 PC 에서도 고른 이름이 다 보이게 — 고른 값 길이만큼 칸이 늘어남(330px 아래로는 줄지 않음) */
