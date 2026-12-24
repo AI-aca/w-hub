@@ -1,6 +1,7 @@
 // 실전특강 걷기 12-22(총괄 결정 msg_dea4d287c1b3):
-//   (2) 학부모 안내장 '일정'은 날짜 한 줄 — 반별은 그 반의 시간 차례로 '10:00 대수 · 13:00 물리', 통합은 과목을 한 번씩 '대수, 물리'(전에는 시간대마다 시각 없이 두 줄).
-//   (3) 모의고사 메뉴의 시험 날(시간표 날짜별 회차의 모의고사 칸과 같은 자료)도 '모의고사 n회'로 붙는다(수업 없는 날은 그 말만).
+//   (2) 학부모 안내장 '일정'은 날짜마다 표 한 줄(날짜 · 주차 · 수업 · 모의고사 · 비고) — 반별은 그 반의 시간 차례로 '10:00 대수 · 13:00 물리', 통합은 과목을 한 번씩 '대수, 물리'(전에는 시간대마다 시각 없이 두 줄).
+//       비고 = 휴강 · 달력의 특별 일정 제목(메모는 안 나감). '시간표'는 정상주 · 모의고사주 표 — 중간에 바뀐 과목은 바뀐 차례로 · 회차가 없으면 요일 틀.
+//   (3) 모의고사 메뉴의 시험 날(시간표 날짜별 회차의 모의고사 칸과 같은 자료)도 모의고사 칸에 'n회'로(수업 없는 날도 한 줄).
 //   (4) 수업 현황 요약 머리에 저장 표시('쓰면 바로 저장' → 작년과 달라지는 점을 저장하면 '저장됨').
 // 자료는 서버 기능으로 넣는다(가상 이름). 파일마다 DB 를 비우고(resetDb) 스스로 만든다. 1707 사진.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -48,7 +49,7 @@ test("준비: 과정 · 학기 · 대수 · 물리 · 반 둘 · 토요일 두 �
   S.term = m.terms[0].id;
   const sub = (n: string) => m.subjects.find((x: J) => x.name === n).id, cls = (n: string) => m.classes.find((x: J) => x.name === n).id;
   const [A, B, alg, phy] = [cls("가상일정A반"), cls("가상일정B반"), sub("대수"), sub("물리")];
-  S.A = A; S.B = B;
+  S.A = A; S.B = B; S.alg = alg; S.phy = phy;
   // 13:00 시간대를 먼저 넣어도 줄 안 차례는 시각 차례
   await call(request, "slotSave", { term_id: S.term, weekday: 6, start_t: "13:00", end_t: "15:00", cells: [{ class_id: A, subject_id: phy }, { class_id: B, subject_id: alg }] });
   await call(request, "slotSave", { term_id: S.term, weekday: 6, start_t: "10:00", end_t: "12:00", cells: [{ class_id: A, subject_id: alg }, { class_id: B, subject_id: phy }] });
@@ -64,34 +65,46 @@ test("준비: 과정 · 학기 · 대수 · 물리 · 반 둘 · 토요일 두 �
   await call(request, "rosterSave", { course_id: S.course, student_id: st.id, ver: r.ver, class_id: A });
 });
 
-test("안내장 일정: 통합 = 날짜 한 줄 · 과목 한 번씩 · 모의고사 n회, 반별 = 그 반 시간 차례", async ({ page }) => {
+const rows = async (page: Page, table: string) => (await page.getByRole("table", { name: table, exact: true }).locator("tbody tr").all().then((xs) => Promise.all(xs.map((x) => x.locator("td").allInnerTexts())))).map((r) => r.map((c) => c.replace(/\s*\n\s*/g, " / ").trim()).join(" | "));
+
+test("안내장 일정 표: 통합 = 과목 한 번씩 · 모의고사 n회 · 특별 일정, 반별 = 그 반 시간 차례 · 일정 메모는 안 나감", async ({ page, request }) => {
+  await call(request, "eventSave", { term_id: S.term, on_date: "2026-11-15", title: "가상 자소서특강", note: "가상 안쪽 메모", important: false, status: "todo", client_key: crypto.randomUUID() });
   await owner(page, "letter");
-  const sched = page.locator("section").filter({ has: page.getByRole("heading", { name: "일정", exact: true }) }).locator("li");
-  await expect(sched).toHaveText([
-    "11/07 (토) · 1주차 · 대수, 물리",
-    "11/14 (토) · 2주차 · 대수, 물리 · 모의고사 1회",
-    "11/18 (수) · 모의고사 2회",
-    "11/21 (토) · 휴강",
-  ], LOAD);
+  const both = ["11/07 (토) | 1주차 | 대수, 물리 | - | -", "11/14 (토) | 2주차 | 대수, 물리 | 1회 | -", "11/15 (일) | - | - | - | 가상 자소서특강", "11/18 (수) | - | - | 2회 | -", "11/21 (토) | - | - | - | 휴강"];
+  await expect.poll(() => rows(page, "안내장 일정"), LOAD).toEqual(both);
+  await expect(page.locator('article[aria-label="학부모 안내장"]')).not.toContainText("가상 안쪽 메모");
   await shot(page, "letter_sched_01_통합_1707", true);
-  await page.locator(".head .cond").getByLabel("반", { exact: true }).selectOption(String(S.A));
-  await expect(sched).toHaveText([
-    "11/07 (토) · 1주차 · 10:00 대수 · 13:00 물리",
-    "11/14 (토) · 2주차 · 10:00 대수 · 13:00 물리 · 모의고사 1회",
-    "11/18 (수) · 모의고사 2회",
-    "11/21 (토) · 휴강",
-  ], LOAD);
-  await page.locator(".head .cond").getByLabel("반", { exact: true }).selectOption(String(S.B));
-  await expect(sched.first()).toHaveText("11/07 (토) · 1주차 · 10:00 물리 · 13:00 대수", LOAD);
-  await page.locator(".head .cond").getByLabel("반", { exact: true }).selectOption(String(S.A));
-  await expect(sched.first()).toHaveText("11/07 (토) · 1주차 · 10:00 대수 · 13:00 물리", LOAD);
+  const cls = page.locator(".head .cond").getByLabel("반", { exact: true });
+  const one = (a: string, b: string) => both.map((x) => x.replace("대수, 물리", `10:00 ${a} · 13:00 ${b}`));
+  await cls.selectOption(String(S.B));
+  await expect.poll(() => rows(page, "안내장 일정"), LOAD).toEqual(one("물리", "대수"));
+  await cls.selectOption(String(S.A));
+  await expect.poll(() => rows(page, "안내장 일정"), LOAD).toEqual(one("대수", "물리"));
   await shot(page, "letter_sched_02_A반_1707", true);
+});
+
+test("안내장 시간표: 정상주 · 모의고사주 두 표 — 한 주만 있는 시간은 그 주차 · 중간에 바뀐 과목은 바뀐 차례로", async ({ page, request }) => {
+  await owner(page, "letter");
+  const base = ["토 10:00~12:00 | 대수 | 물리", "토 13:00~15:00 | 물리 | 대수"];
+  await expect.poll(() => rows(page, "안내장 정상주 시간표"), LOAD).toEqual(base);
+  await expect.poll(() => rows(page, "안내장 모의고사주 시간표")).toEqual(base);
+  // 3주차(정상주)는 10시 A반 과목이 물리로 바뀌고, 수요일 보강이 한 번 더 있음
+  await call(request, "sessionSave", { term_id: S.term, kind: "class", on_date: "2026-11-28", start_t: "10:00", end_t: "12:00", week_label: "3주차", note: "", cells: [{ class_id: S.A, subject_id: S.phy }, { class_id: S.B, subject_id: S.phy }] });
+  await call(request, "sessionSave", { term_id: S.term, kind: "class", on_date: "2026-11-25", start_t: "19:00", end_t: "21:00", week_label: "3주차", note: "", cells: [{ class_id: S.A, subject_id: S.alg }] });
+  await page.reload();
+  await expect.poll(() => rows(page, "안내장 정상주 시간표"), LOAD).toEqual([
+    "수 19:00~21:00 (3주차) | 대수 | -",
+    "토 10:00~12:00 | 대수 1주차 / 물리 3주차 | 물리",
+    "토 13:00~15:00 (1주차) | 물리 | 대수",
+  ]);
+  await expect(page.locator('article[aria-label="학부모 안내장"]')).toContainText("2주 · 1주차, 3주차");
+  await shot(page, "letter_sched_04_시간표_1707", true);
 });
 
 test("인쇄물 점검: 학부모 안내장 [인쇄·PDF](A4 미리보기 — 잘림 · 넘침 · 빈 쪽 · 화면 단추)", async ({ page }) => {
   await owner(page, "letter");
   await page.locator(".head .cond").getByLabel("반", { exact: true }).selectOption(String(S.A));
-  await expect(page.locator("section").filter({ has: page.getByRole("heading", { name: "일정", exact: true }) }).locator("li").first()).toBeVisible(LOAD);
+  await expect(page.locator("section").filter({ has: page.getByRole("heading", { name: "일정", exact: true }) }).locator("tbody tr").first()).toBeVisible(LOAD);
   await page.evaluate(() => { window.print = () => {}; });
   await page.locator(".head").getByRole("button", { name: "인쇄·PDF", exact: true }).click();
   await expect(page.locator("#paper-print .paper")).toHaveCount(1);
