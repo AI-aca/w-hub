@@ -177,7 +177,7 @@ test("온라인 진단 설정(작업공간 B): 학년 빈 이름 · 학급 빈 �
   await page.goto("/#/yonsei/diag/settings");
   const g = page.getByLabel("새 학년 이름");
   await expect(g).toBeVisible({ timeout: 30_000 });
-  const more = page.getByRole("button", { name: "학년 더하기" });
+  const more = page.getByRole("button", { name: "학년 추가" });
   await expect(more).toBeDisabled();
   note("새 학년", "(빈 값)", "단추 꺼짐");
   const save = page.getByTestId("diag-classes-save");

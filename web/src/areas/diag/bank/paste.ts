@@ -1,4 +1,4 @@
-// 붙여 넣어 한꺼번에 더하기 창(대조서 B-24 '전체 등록'): 시험지 글을 붙여 넣으면 문항·보기·정답·묶음 지문으로 나눠(parse.ts) 바로 미리 보이고,
+// 붙여 넣어 한꺼번에 추가 창(대조서 B-24 '전체 등록'): 시험지 글을 붙여 넣으면 문항·보기·정답·묶음 지문으로 나눠(parse.ts) 바로 미리 보이고,
 //   선생님이 뺄 문항·묶음을 끈 뒤 [N문항 더하기]를 누르면 서버 bankQuestionBulk 가 한 번에 더한다(하나라도 틀리면 아무것도 더하지 않음).
 //   영역·난이도·배점은 모두 같은 값으로 넣고, 더한 뒤 문항마다 고친다.
 //   정답으로 읽은 줄은 문항마다 원문째 보이고, 잘못 읽었으면 [정답 줄 아님]으로 그 줄을 다시 글(질문·지문·보기)로 돌린다.
@@ -43,7 +43,7 @@ export function pasteDialog(app: App, paperId: number): void {
   };
   const sel = (v: string, opts: readonly string[], set: (x: string) => void, name: string, show: (x: string) => string = (x) => x) =>
     html`<select class="sel" aria-label=${name} .value=${live(v)} @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}>${opts.map((o) => html`<option value=${o} ?selected=${o === v}>${show(o)}</option>`)}</select>`;
-  openDialog("붙여 넣어 한꺼번에 더하기", (close, redraw) => {
+  openDialog("붙여 넣어 한꺼번에 추가", (close, redraw) => {
     const n = picked().length;
     return html`<div class="db"><div class="form">
       <label class="fld full"><span>시험지 글(문항은 "1." 처럼 번호로 시작, 보기는 ①·(1)·(A), 정답은 "정답: ③" 줄)</span>
@@ -85,6 +85,6 @@ export function pasteDialog(app: App, paperId: number): void {
           toast(`${r.added}문항을 더했습니다.`, "ok");
           close();
         } catch (e) { err = errMsg(e); redraw(); }
-      }}>${n ? `${n}문항 더하기` : "더할 문항 없음"}</button></div>`;
+      }}>${n ? `${n}문항 추가` : "추가할 문항 없음"}</button></div>`;
   }, { size: "l", leave: savingLeave(() => sv.busy) });
 }

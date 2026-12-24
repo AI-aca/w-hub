@@ -1,4 +1,4 @@
-// 관리 › 센터·학교·강사: 지금 작업공간의 명부 세 카드 · 편집 창(동시 수정 [새로 불러오기] SV2 · 칸별 거절 안내 SV5)
+// 관리 › 센터·학교·강사: 지금 작업공간의 명부 세 카드 · 편집 창(동시 수정 [다시 불러오기] SV2 · 칸별 거절 안내 SV5)
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
@@ -63,7 +63,7 @@ const isChanged = (e: unknown) => e instanceof ApiError && e.code === "conflict"
 function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff | null): void {
   const o = S.org!;
   const f: Record<string, unknown> = cur ? { ...cur } : { active: true, level: "고", subjects: [] };
-  const title = KO[kind] + (cur ? " 편집" : " 추가");
+  const title = KO[kind] + (cur ? " 고치기" : " 추가");
   let err: FormErr | null = null, changed = "", busy = false;
   const bad = (k: string) => ({ inv: err?.field === k ? "true" : "false", st: err?.field === k ? BAD : "" });
   const inp = (k: string, label: string, type = "text", ph = "") => html`<label class="fld"><span>${label}</span><input type=${type} data-f=${k} placeholder=${ph}
@@ -84,11 +84,11 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
   };
   /** 명부를 새로 받고 그 항목의 지금 값으로 창을 다시 연다. 못 받았으면 창을 그대로(고치던 값 유지), 그사이 지워졌으면 닫고 알린다 */
   const reopen = async (close: () => void, redraw: () => void) => {
-    if (!(await loadOrg(app))) { err = { msg: "명부를 새로 불러오지 못했습니다. 연결을 확인한 뒤 [새로 불러오기]를 다시 눌러 주세요.", field: "" }; redraw(); return; }
+    if (!(await loadOrg(app))) { err = { msg: "명부를 다시 불러오지 못했습니다. 연결을 확인한 뒤 [다시 불러오기]를 다시 눌러 주세요.", field: "" }; redraw(); return; }
     const list: (OrgCenter | OrgSchool | OrgStaff)[] = S.org?.[LIST[kind]] ?? [];
     const fresh = cur ? list.find((x) => x.id === cur.id) : null;
     close();
-    if (cur && !fresh) { toast(`이 ${KO[kind]}은(는) 그사이 삭제되었습니다. 명부를 새로 불러왔습니다.`, "bad"); return; }
+    if (cur && !fresh) { toast(`이 ${KO[kind]}은(는) 그사이 삭제되었습니다. 명부를 다시 불러왔습니다.`, "bad"); return; }
     if (fresh) editOrg(app, kind, fresh);
   };
   // 연 때의 값: 고친 채 [취소]·Esc·바깥 누르기로 닫으면 한 번 묻는다(공용 창 dirty)
@@ -104,7 +104,7 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
         ${inp("title", "직함 (20자까지, 예: 팀장)")}${inp("email", "지메일 — 연결할 계정 이메일(선택)")}${inp("phone", "연락처 (30자까지)", "tel", "010-0000-0000")}
         <label class="fld"><span>과목(쉼표로 구분, 한 과목 20자·10개까지)</span><input data-f="subjects" aria-invalid=${bad("subjects").inv} style=${bad("subjects").st}
           .value=${Array.isArray(f.subjects) ? f.subjects.join(", ") : String(f.subjects ?? "")} @input=${(e: Event) => { f.subjects = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "subjects")}</label>
-        <label class="fld full"><span>비고 · 메모 (500자까지)</span><textarea ${grow()} data-f="memo" aria-invalid=${bad("memo").inv} style=${bad("memo").st}
+        <label class="fld full"><span>비고 (500자까지)</span><textarea ${grow()} data-f="memo" aria-invalid=${bad("memo").inv} style=${bad("memo").st}
           .value=${String(f.memo ?? "")} @input=${(e: Event) => { f.memo = (e.target as HTMLTextAreaElement).value; }}></textarea>${fieldMsg(err, "memo")}</label>` : nothing}
       ${kind !== "staff" ? inp("sort", "순서", "number") : nothing}
       <label class="fld"><span>사용</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" .checked=${f.active !== false}

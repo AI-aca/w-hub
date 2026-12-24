@@ -57,7 +57,7 @@ export function sessionsMain(app: App): TemplateResult {
   const hd = head({
     title: "응시 관리", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}건</span>` : nothing}`,
     primary: html`<button class="btn pri" data-testid="diag-issue" @click=${() => issueDialog(app)}>+ 입장 코드 발급</button>`,
-    actions: html`<button class="btn" data-testid="diag-this-pc" @click=${() => void thisPc()}>이 PC에서 응시 시작</button><button class="btn" @click=${() => void load(app)}>새로 불러오기</button>`,
+    actions: html`<button class="btn" data-testid="diag-this-pc" @click=${() => void thisPc()}>이 PC에서 응시 시작</button><button class="btn" @click=${() => void load(app)}>다시 불러오기</button>`,
   });
   if (!rows) return withHead(hd, waiting(C.err, () => void load(app)));
   const cols: Col<Row>[] = [

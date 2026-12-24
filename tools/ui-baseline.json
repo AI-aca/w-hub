@@ -58,34 +58,6 @@
   }
  },
  "word": {
-  "web/src/areas/admin/areas.ts": {
-   "지우다 → 삭제": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/admin/form.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/admin/log_text.ts": {
-   "다른 사람(저장 겹침) → 다른 분": 1
-  },
-  "web/src/areas/admin/merge.ts": {
-   "명단 학생 → 명부 학생": 4
-  },
-  "web/src/areas/admin/merge_diag_view.ts": {
-   "명단 학생 → 명부 학생": 4
-  },
-  "web/src/areas/admin/merge_view.ts": {
-   "명단 학생 → 명부 학생": 4
-  },
-  "web/src/areas/admin/org.ts": {
-   "편집 → 고치기": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1,
-   "비고·메모 겹쳐 쓴 칸 → 비고": 1
-  },
-  "web/src/areas/admin/users.ts": {
-   "편집 → 고치기": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
   "web/src/areas/admission/assignments.ts": {
    "문의·말씀·부탁·요청해 주세요 → 요청하세요": 2,
    "더하기 → 추가": 1,
@@ -287,61 +259,6 @@
   "web/src/areas/daily/view.ts": {
    "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
   },
-  "web/src/areas/diag/attempts.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 2
-  },
-  "web/src/areas/diag/bank/bundle.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/bank/papers.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1,
-   "더하기 → 추가": 1
-  },
-  "web/src/areas/diag/bank/paste.ts": {
-   "더하기 → 추가": 2
-  },
-  "web/src/areas/diag/bank/qedit.ts": {
-   "더하기 → 추가": 1
-  },
-  "web/src/areas/diag/bank/questions.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1,
-   "더하기 → 추가": 1
-  },
-  "web/src/areas/diag/bank/words.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/grading.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 2
-  },
-  "web/src/areas/diag/manual.ts": {
-   "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 2,
-   "초기화 → 비우기(칸) · 삭제(만든 것)": 2
-  },
-  "web/src/areas/diag/report.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/sessions.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/settings_avg.ts": {
-   "더하기 → 추가": 2,
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/settings_classes.ts": {
-   "지우다 → 삭제": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1,
-   "더하기 → 추가": 1
-  },
-  "web/src/areas/diag/stats.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/stats_students.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/diag/view.ts": {
-   "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 8,
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 2
-  },
   "web/src/areas/scores/guide_text.ts": {
    "지우다 → 삭제": 2,
    "회차(모의고사) → 차수": 1,
@@ -374,8 +291,6 @@
   },
   "web/src/shell/guide/content.ts": {
    "더하기 → 추가": 2,
-   "편집 → 고치기": 1,
-   "지우다 → 삭제": 1,
    "이력 → 바뀐 내역 · ○○ 기록 · 이전 버전": 1
   },
   "web/src/shell/guide/content_adm.ts": {
@@ -383,12 +298,6 @@
    "글자수 → 글자 수": 1,
    "저장하기 → 저장": 1,
    "최종제출 → 최종 제출": 1
-  },
-  "web/src/shell/guide/content_diag.ts": {
-   "더하기 → 추가": 3,
-   "초기화 → 비우기(칸) · 삭제(만든 것)": 1,
-   "지우다 → 삭제": 3,
-   "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 1
   }
  },
  "live": {
