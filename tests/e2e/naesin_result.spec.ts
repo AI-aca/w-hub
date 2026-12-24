@@ -45,7 +45,8 @@ test("준비: 영역 켜기·계정(관리·열람)·과목·학교·학생·두
   S.c = Object.fromEntries(centers.map((c) => [`${c.workspace_id}:${c.name}`, c.id]));
   for (const [e, role] of [["nr-adm@test.kr", "admin"], ["nr-vw@test.kr", "viewer"]]) {
     await token(request, e);
-    await call(request, S.owner, "userSave", { email: e, status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_naesin", role, center_ids: null }] });
+    await call(request, S.owner, "userSave", { email: e, status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_naesin", role, center_ids: null },
+      ...(role === "admin" ? [{ workspace_id: "weiz", area: "homepage_push", role, center_ids: null }] : [])] }); // 홈페이지 보내기는 따로 준 권한(원장님 12-24)
   }
   const cid = S.c["weiz:송도"]; S.cid = cid;
   await call(request, S.owner, "naesinSubjectSave", { center_id: cid, name: "수학", layout: "basic" });
@@ -235,8 +236,9 @@ test("우수자 명단(열람): 숫자가 맨 앞, 이름은 가림, 특강신�
   await expect(main.getByLabel("저장 종류")).toHaveCount(0);
   await expect(main.getByLabel("맨 위 문구")).toHaveCount(0);
   await expect(main.locator(".hof")).toHaveCount(0);
-  // 열람 권한은 홈페이지 보내기 단추도 없음
-  await expect(main.getByRole("button", { name: "명단으로 홈페이지 보내기" })).toHaveCount(0);
+  // 홈페이지 보내기 권한이 없으면 단추는 보이되 꺼져 있고 까닭이 보임(원장님 12-24)
+  await expect(main.getByRole("button", { name: "명단으로 홈페이지 보내기" })).toBeDisabled();
+  await expect(main.getByText("홈페이지 보내기 권한이 있는 계정만 보낼 수 있습니다")).toBeVisible();
   await shot(page, "79_내신_우수자명단_열람_이름가림");
 });
 
