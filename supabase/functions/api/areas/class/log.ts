@@ -19,7 +19,8 @@ import { ENROLL_ACTIONS } from "../../lib/class_log.ts";
 import { SKIP_ACTION } from "../../lib/class_mock.ts";
 import { changeLogReady, FIELD_KO, kindKo, type Target, TARGET_KO, valueKo } from "../../lib/class_change.ts";
 import { LATER, type ULog, undoWhy } from "../../lib/class_undo.ts";
-import { type Field, lockCell, lockStudents, logRecords, mockInfo, putRecord, recVal } from "../weekly/actions.ts";
+import { lockCell, logRecords, mockInfo } from "../weekly/actions.ts";
+import { type Field, lockStudents, putRecord, recVal } from "../../lib/weekly_cell.ts";
 import { rosterWrite } from "./roster.ts";
 import { currWrite } from "./plan.ts";
 

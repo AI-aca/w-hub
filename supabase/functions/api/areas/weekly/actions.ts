@@ -11,22 +11,7 @@ import { EV } from "../../lib/class_words.ts";
 import { RULE_KO, usedBy } from "../../lib/weekly_rules_used.ts";
 import { changeLogReady, logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
 import { classOn, membersOf, pausedOn } from "../../lib/class_on.ts";
-
-export const FIELDS = ["att", "book", "beh", "nt", "hw", "act", "test", "mock", "act_g"] as const;
-export type Field = typeof FIELDS[number];
-
-export function clean(f: Field, v: unknown): string | number | boolean | null {
-  if (v == null || v === "") return null;
-  if (f === "att") { const s = str(v, 4); if (!["출석", "지각", "결석"].includes(s)) fail("출결 값이 올바르지 않습니다."); return s; }
-  if (f === "hw") { const s = str(v, 1); if (!["A", "B", "C", "D"].includes(s)) fail("과제는 A~D 입니다."); return s; }
-  if (f === "act_g") { const s = str(v, 1); if (!["A", "B", "C"].includes(s)) fail("적극성은 A~C 입니다."); return s; }
-  if (f === "book") return v === true || v === 1 || v === "1";
-  const n = numVal(v, "0 이상의 숫자를 넣으세요."); // 참·거짓·배열·객체는 400(검수 낮음-3)
-  if (!Number.isFinite(n) || n < 0) fail("0 이상의 숫자를 넣으세요.");
-  if (["beh", "nt", "act"].includes(f)) { if (!Number.isInteger(n) || n > 50) fail("횟수는 0~50 입니다."); return n; }
-  if (f === "test" && n > 100) fail("위클리테스트는 100점까지입니다.");
-  return Math.round(n * 10) / 10;
-}
+import { checkValue, clean, type Field, FIELDS, lockStudents, norm, putRecord, putRecords, recVal } from "../../lib/weekly_cell.ts";
 
 const DEF = { mock_default: {} as Record<string, number>, cat_weights: { 수학: 60, 과학: 40 }, weights: { att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 0, review_n: 2, mock_mode: "avg", act_mode: "grade", test_mode: "review", alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
 export async function rules(tx: Tx, courseId: number) {
@@ -94,32 +79,6 @@ async function sheet(tx: Tx, c: { session_id: number; class_id: number; course_i
   return { ok: true, info, students, records };
 }
 
-/** 칸 값 하나를 검사해서 넣는다(입력표·붙여넣기 공용). 실전특강 평가 원점수는 평가 회차에서만, 만점을 넘지 못함. */
-export async function putRecord(tx: Tx, c: { session_id: number; class_id: number; course_id: number }, sid: string, f: Field, raw: unknown, by: string, mx: { mock: boolean; max: number | null }) {
-  const v = clean(f, raw);
-  if (f === "mock" && v != null) {
-    if (!mx.mock) fail(`${EV} 회차가 아닙니다.`);
-    if (mx.max != null && Number(v) > mx.max) fail(`만점(${mx.max})을 넘을 수 없습니다.`);
-  }
-  const row = { session_id: c.session_id, class_id: c.class_id, student_id: sid, [f]: v, updated_by: by };
-  const [r] = await tx`insert into class.records ${tx(row)}
-                       on conflict (session_id, class_id, student_id) do update
-                       set ${tx({ [f]: v, updated_by: by })}, ver = class.records.ver + 1, updated_at = now()
-                       returning ver`;
-  return { ver: r.ver as number, value: v };
-}
-
-/** 칸 값 비교용: 빈 출결 = 출석, 빈 교재 = 지참(false), 숫자는 숫자로 */
-export function norm(f: Field, x: unknown): string | number | boolean | null {
-  if (x === "") x = null;
-  if (f === "att") return x == null ? "출석" : String(x);
-  if (f === "book") return x === true || x === 1 || x === "1" || x === "true";
-  if (x == null) return null;
-  if (f === "hw" || f === "act_g") return String(x);
-  const n = Number(x);
-  return Number.isFinite(n) ? n : String(x);
-}
-
 /** 성적을 쓰기 전에 회차 줄을 잠근다(같이 쓰기 D1). 회차 삭제·회차 고치기는 같은 줄을 for update 로 잠그므로
  *  ① 저장이 먼저면 삭제는 저장이 끝난 뒤 성적을 보고 거절하고 ② 삭제가 먼저면 저장은 '없는 회차 칸'으로 거절된다.
  *  잠근 뒤 칸이 아직 있는지 다시 본다(그사이 회차 고치기로 반 칸이 빠졌을 수 있음). */
@@ -128,11 +87,6 @@ export async function lockCell(tx: Tx, c: { session_id: number; class_id: number
                         where s.id = ${c.session_id} for share of s`;
   if (!ok) fail("없는 회차 칸입니다. 그사이 회차가 지워졌거나 반 칸이 빠졌습니다. 새로 불러오세요.", 404, "not_found");
 }
-/** 같은 학생·같은 회차 칸의 저장을 차례로(칸 저장·붙여넣기 공용). 여러 명이면 번호 순서로 잠가 서로 기다리다 멈추지 않게 한다. */
-export async function lockStudents(tx: Tx, c: { session_id: number; class_id: number }, sids: string[]) {
-  for (const sid of [...new Set(sids)].sort()) await tx`select pg_advisory_xact_lock(hashtext(${`weekly-rec|${c.session_id}|${c.class_id}|${sid}`}))`;
-}
-
 /** 그 회차 날짜에 이 반이던 학생(반 이력 lib/class_on.ts — 주간 기록 weekSheet 명단과 같음) → 그날 휴회였는가.
  *  그만둔 학생은 그만두기 전 반으로 본다(지난 칸 고치기 — 옛 recordSave 는 과정 수강생이면 받았다). */
 export async function onRoster(tx: Tx, c: { session_id: number; class_id: number; course_id: number }): Promise<Map<string, boolean>> {
@@ -164,8 +118,6 @@ export async function mockInfo(tx: Tx, c: { session_id: number; class_id: number
   return { mock: m.mock as boolean, max: m.mock ? await maxOf(tx, c.session_id, m.subject_id, c.course_id) : null };
 }
 
-/** DB 에서 읽은 칸 값 → 응답과 같은 모양(numeric 은 글자로 오므로 숫자로) */
-export const recVal = (f: Field, v: unknown) => (v == null ? null : f === "test" || f === "mock" ? Number(v) : v) as string | number | boolean | null;
 export interface RecChange { student_id: string; field: Field; before: unknown; after: unknown; row_new: boolean }
 /** 성적 칸 바뀐 내역(0020 class.change_log, lib/class_change.ts). 칸 이름 = 그때 반 이름·회차 날짜·과목(학생 이름은 읽을 때 붙임) */
 export async function logRecords(tx: Tx, ws: string, email: string, c: { session_id: number; class_id: number; term_id: number; course_id: number }, kind: "edit" | "paste" | "undo", list: RecChange[]) {
@@ -259,13 +211,12 @@ export default [
       const prev = new Map((await tx`select student_id::text as sid, ${tx(f)} as v from class.records where session_id = ${c.session_id} and class_id = ${c.class_id}`)
         .map((x) => [x.sid as string, recVal(f, x.v)]));
       const changes: RecChange[] = [];
-      for (const r of cleanRows) {
-        const sid = r.student_id;
-        if (!ok.has(sid)) fail("이 반 수강생이 아닌 학생이 있습니다.");
+      const vals = cleanRows.map((r) => ({ student_id: r.student_id, value: checkValue(f, r.value, mi) })); // 하나라도 틀리면 여기서 멈춤(넣기 전)
+      await putRecords(tx, c, f, vals, me.email);
+      for (const { student_id: sid, value } of vals) {
         const had = prev.has(sid), was = had ? prev.get(sid) : null;
-        const put = await putRecord(tx, c, sid, f, r.value, me.email, mi);
-        if (!had || !same(was, put.value)) changes.push({ student_id: sid, field: f, before: was ?? null, after: put.value, row_new: !had });
-        prev.set(sid, put.value); // 같은 학생이 두 번 오면 두 번째는 첫 번째 값에서
+        if (!had || !same(was, value)) changes.push({ student_id: sid, field: f, before: was ?? null, after: value, row_new: !had });
+        prev.set(sid, value); // 같은 학생이 두 번 오면 두 번째는 첫 번째 값에서
       }
       await logRecords(tx, ws, me.email, c, "paste", changes);
       await log(tx, me.email, "성적 붙여넣기", { session_id: c.session_id, class_id: c.class_id, field: f, count: cleanRows.length }, ws, "scores_weekly");
