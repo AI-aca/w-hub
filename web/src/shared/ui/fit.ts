@@ -93,21 +93,23 @@ function fitGrids(): void {
   }
   const pad = parseFloat(getComputedStyle(c).paddingBottom) || 0;
   const h = Math.floor(c.clientHeight - top - (last - bottom) - pad);
-  g.style.maxHeight = h >= MIN ? `${rowEdge(g, h)}px` : "none";
+  g.style.maxHeight = h >= MIN ? `${h}px` : "none";
   g.scrollTop = keep; c.scrollTop = keepC;
+  rowEdge(g);
 }
 const CUT = 96; // 줄 경계에 맞추느라 이보다 많이 줄이지는 않는다(글이 여러 줄인 큰 줄은 그대로 둠)
-/** 상자 맨 아래에서 표 줄이 반만 잘려 보이지 않게 h 를 줄 경계까지 줄인다. 상자가 표보다 크거나 큰 줄이면 h 그대로. 재는 동안 상자는 맨 위로 굴려져 있어야 한다(높이를 풀어 두면 그렇다) */
-function rowEdge(g: HTMLElement, h: number): number {
-  const top = g.getBoundingClientRect().top, frame = g.offsetHeight - g.clientHeight; // 테두리 + 옆 굴림 막대
-  if (g.offsetHeight <= h) return h;
+/** 상자 맨 아래에서 표 줄이 반만 잘려 보이지 않게, 정한 최대 높이를 줄 경계까지 줄인다(맨 위로 굴렸을 때 기준). 높이를 묶지 않은 상자 · 표가 다 들어가는 상자는 그대로 */
+function rowEdge(g: HTMLElement): void {
+  const h = parseFloat(g.style.maxHeight);
+  if (!(h > 0) || g.scrollHeight <= g.clientHeight) return;
+  const zero = g.getBoundingClientRect().top + g.clientTop - g.scrollTop, frame = g.offsetHeight - g.clientHeight; // frame = 테두리 + 옆 굴림 막대
   let edge = 0;
   for (const r of g.querySelectorAll(":scope>table>tbody>tr")) {
-    const b = r.getBoundingClientRect().bottom - top - g.clientTop + frame;
+    const b = r.getBoundingClientRect().bottom - zero + frame;
     if (b > h) break;
     edge = b;
   }
-  return edge > 0 && h - edge <= CUT ? Math.ceil(edge) : h;
+  if (edge > 0 && h - edge <= CUT) g.style.maxHeight = `${Math.ceil(edge)}px`;
 }
 let gridQueued = false;
 function fitGridsLater(): void {
