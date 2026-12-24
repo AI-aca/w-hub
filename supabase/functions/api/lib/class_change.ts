@@ -96,7 +96,7 @@ export const TARGET_KO: Record<Target, string> = {
 export const KIND_KO: Record<Kind, string> = { edit: "고침", paste: "붙여넣기", add: "추가", delete: "삭제", undo: "되돌리기", bulk: "한꺼번에 만들기", order: "순서 바꿈" };
 const CELL_F = { subject_id: "과목", staff_id: "강사", note: "메모", "": "칸" };
 export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
-  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수`, act_g: "적극성" },
+  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수`, act_g: "수업 참여" },
   slot: { weekday: "요일", start_t: "시작", end_t: "끝", "": "시간대" },
   slot_cell: CELL_F, session_cell: CELL_F,
   session: { on_date: "날짜", start_t: "시작", end_t: "끝", kind: "구분", week_label: "주차 이름", note: "메모", important: "중요", mock: `${EV} 회차`, "": "회차" },
@@ -119,9 +119,9 @@ export function valueKo(target: string, field: string, v: unknown): string {
     if ("name" in o && "id" in o) return String(o.name ?? "") || "빈칸";
     if (target === "rules") {
       const w = (o.weights ?? {}) as Record<string, number>, cw = (o.cat_weights ?? {}) as Record<string, number>;
-      const how = [o.mock_mode === "subject" ? "모의 과목별" : "", o.act_mode === "count" ? "적극성 발표 횟수" : "", o.test_mode === "week" ? "테스트 수업마다" : "",
+      const how = [o.mock_mode === "subject" ? "모의 과목별" : "", o.act_mode === "count" ? "발표 횟수로 셈" : "", o.test_mode === "week" ? "테스트 수업마다" : "",
         o.review_n != null && Number(o.review_n) !== 2 ? `복습 ${o.review_n}차` : ""].filter(Boolean);
-      return `${Object.entries(w).map(([k, x]) => `${RULE_KO[k] ?? k} ${x}`).join(" · ")} / 수학 ${cw["수학"] ?? 60} : 과학 ${cw["과학"] ?? 40}${how.length ? ` / ${how.join(" · ")}` : ""}`;
+      return `${Object.entries(w).map(([k, x]) => `${k === "act" && o.act_mode === "grade" ? "수업 참여" : RULE_KO[k] ?? k} ${x}`).join(" · ")} / 수학 ${cw["수학"] ?? 60} : 과학 ${cw["과학"] ?? 40}${how.length ? ` / ${how.join(" · ")}` : ""}`;
     }
     const parts = [o.subject, o.staff].map((x) => (x && typeof x === "object" ? String((x as Record<string, unknown>).name ?? "") : "")).filter(Boolean);
     if ("note" in o && o.note) parts.push(String(o.note));
