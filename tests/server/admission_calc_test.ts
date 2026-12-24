@@ -12,6 +12,7 @@ import * as R0 from "./wadmission/record_original.js";
 import * as S0 from "./wadmission/sci_original.js";
 import * as W from "../../supabase/functions/api/lib/admission_score.ts";
 import * as P from "../../supabase/functions/api/lib/admission_plan.ts";
+import { shortTerms } from "../../supabase/functions/api/lib/admission_terms.ts";
 import { makeExtract, makeScoring, rng, shuffleBy } from "./wadmission/gen.ts";
 import { type PassKey, passCascade, type PassValue } from "../../supabase/functions/api/lib/admission_essay.ts";
 import { passOpen, type PassRow, yearOpen } from "../../supabase/functions/api/lib/admission_sci.ts";
@@ -339,4 +340,34 @@ Deno.test("합불 미입력(알약 · 홈 할 일 · 첫 학년도 고르기): �
     ["작업공간 B 지원학교 미정", {}, true, false, true],
   ];
   for (const [name, r, fo, pass, year] of T) deepStrictEqual([passOpen(r, r.target ?? "", fo), yearOpen(r, r.target ?? "", fo)], [pass, year], name);
+});
+
+// ── 빠진 학기(대조표 52 의 12-2): 채점 뒤 = 저장된 성적으로(missingTermsOf) · 시작 전 = 생기부 글로(shortTerms) ──
+Deno.test("빠진 학기: 고른 반영 학기 안에서 수학·과학 성취도가 하나도 없는 2-1·2-2·3-1", () => {
+  const upTo22 = { mathGrades: ["2-1 수학 A", "2-2 수학 B"], sciGrades: ["2-1 과학 A"], allGrades: [] };
+  const T: [string, unknown, W.Stage, string[]][] = [
+    ["1-2까지는 보지 않음", {}, "A", []],
+    ["2-2까지 적힌 생기부 · 2-2까지", upTo22, "C", []],
+    ["2-2까지 적힌 생기부 · 3-1까지", upTo22, "ALL", ["3-1"]],
+    ["수학만 있어도 빠진 것이 아님", { mathGrades: ["2-1 수학 A"] }, "B", []],
+    ["전 과목 줄에 수학이 있으면 빠진 것이 아님", { allGrades: [{ term: "2-1", subject: "수학", grade: "A" }] }, "B", []],
+    ["전 과목 줄에 국어만 있으면 빠진 것", { allGrades: [{ term: "2-1", subject: "국어", grade: "A" }] }, "B", ["2-1"]],
+    ["성적이 하나도 없음", {}, "ALL", ["2-1", "2-2", "3-1"]],
+    ["값이 없는 진단", null, "B", ["2-1"]],
+  ];
+  for (const [name, d, st, want] of T) deepStrictEqual(W.missingTermsOf(d, st), want, name);
+});
+Deno.test("진단 시작 전 확인: 생기부 글에 보이지 않는 학기(알 수 없으면 알리지 않음)", () => {
+  const T: [string, string, W.Stage, string[]][] = [
+    ["학년 표기가 없는 글은 알 수 없음", "가상 생기부 글자", "ALL", []],
+    ["1학년만 · 2-1까지", "[1학년] 가상", "B", ["2-1"]],
+    ["1학년만 · 3-1까지", "[1학년] 가상", "ALL", ["2-1", "2-2", "3-1"]],
+    ["1-2까지는 보지 않음", "[1학년] 가상", "A", []],
+    ["2학년까지 · 3-1까지", "[1학년] 가상 [2 학년] 가상 (2학기)수학", "ALL", ["3-1"]],
+    ["3학년까지", "1학년 2학년 3학년", "ALL", []],
+    ["2학년 1학기까지 · 2-2까지", "1학년 2학기 가상 2학년 1학기 가상", "C", ["2-2"]],
+    ["2학년 1학기 회장 글이 있어도 2학기 글이 있으면 알리지 않음", "2학년 1학기 학급회장 (2학기)수학: 가상", "C", []],
+    ["학기를 2-1 꼴로 적은 글", "1학년 가상 2-1 수학 A 2-2 수학 A", "C", []],
+  ];
+  for (const [name, t, st, want] of T) deepStrictEqual(shortTerms(t, st), want, name);
 });

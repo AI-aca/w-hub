@@ -203,6 +203,15 @@ export function missingGradeTerms(d0: unknown): boolean {
   return ["2-1", "2-2", "3-1"].some((t) => !m.includes(t) || !s.includes(t));
 }
 
+/** 새 진단(engine 'record')에서 성적이 빠진 학기: 고른 반영 학기 안의 2-1·2-2·3-1 가운데 수학·과학 성취도가 하나도 없는 학기(그 학기는 감점이 없어 만점으로 셈).
+ *  1학년은 성적을 내지 않는 학기가 있어 보지 않는다. 원본 과학고(missingGradeTerms)는 수학·과학 중 하나만 없어도 참 — 헛알림을 줄이려 일부러 다름(대조표 52 의 12-2) */
+export function missingTermsOf(d0: unknown, stage: Stage): string[] {
+  const d = obj(d0), list = (a: unknown) => (Array.isArray(a) ? a : []);
+  const txt = [...list(d.mathGrades), ...list(d.sciGrades)].map(String);
+  const rows = list(d.allGrades).map(obj).filter((g) => /[A-E]/i.test(String(g.grade ?? "")) && MATHSCI.test(String(g.subject ?? ""))).map((g) => String(g.term ?? "").trim());
+  return GRADE_TERMS_MATH_SCI.filter((t) => STAGES[stage]?.terms.includes(t) && !txt.some((x) => x.includes(t)) && !rows.includes(t));
+}
+
 // ---- 내신(성취도) 관문 (원본 gateByStage) ----
 const EXCLUDE = /음악|미술|체육|스포츠|예술|생활|중국어|일본어|독일어|프랑스어|스페인어|러시아어|아랍어|베트남어|한문/;
 const MATHSCI = /수학|과학|물리|화학|생명|지구/;

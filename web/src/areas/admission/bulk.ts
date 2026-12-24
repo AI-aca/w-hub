@@ -21,6 +21,7 @@ import { type Job, L, label, type ListResp, type RecordReady, type Row, sch, typ
 import { aiWhy, blockOf } from "./ailock";
 import { STAGE_RANK, STAGES_A } from "./stagepick";
 import { matchFile } from "./bulkmatch";
+import { askShort } from "./termcheck";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
 
 const MAX = 18 * 1024 * 1024;
@@ -287,16 +288,24 @@ async function follow(i: Pend, jobId: string): Promise<void> {
   S({ state: "done", did, step: "" });
   addLog(G.logs, `${label(i)} 완료 (${j.result?.total ?? ""}점)`, "o");
 }
-async function diagOne(i: Pend): Promise<void> {
+/** 고른 반영 학기보다 글의 학기가 모자라 시작하지 않고 기다리는 학생(물어본 뒤 diagSure 로 시작) */
+const held: { i: Pend; terms: string[] }[] = [];
+const diagSure = (i: Pend) => diagOne(i, true);
+async function diagOne(i: Pend, sure = false): Promise<void> {
   const S = (o: Partial<DgSt>) => { G.st[i.record_file_id] = Object.assign(G.st[i.record_file_id] ?? { state: "wait" }, o); flow.redraw(); };
   try {
     S({ state: "run", step: "채점", msg: "", t0: Date.now(), dur: 0, stopped: false }); addLog(G.logs, `${label(i)} 채점 시작`);
-    let r: { job_id: string; running?: boolean };
-    try { r = await retry(() => api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: i.record_file_id, diagnose: true }), label(i) + " 채점", G.logs); } catch (e) {
+    let r: { job_id: string; running?: boolean; short_terms?: string[] };
+    try { r = await retry(() => api<typeof r>("admDiagStart", { record_file_id: i.record_file_id, diagnose: true, ...(sure ? {} : { check: true }) }), label(i) + " 채점", G.logs); } catch (e) {
       // 같은 파일 두 번 진단 막기(서버, PR #53 검수): 그사이 다른 화면에서 진단을 마친 파일은 건너뜀(다시 진단은 학생 화면에서 확인 뒤)
       if (!(e instanceof ApiError && e.code === "already_diagnosed")) throw e;
       const st = G.st[i.record_file_id]!; tEnd(st); G.sel.delete(i.record_file_id);
       S({ state: "done", step: "", msg: "이미 진단됨(다시 하지 않음)" }); addLog(G.logs, `${label(i)} 이미 진단된 파일이라 다시 하지 않았습니다(다시 진단은 학생 화면에서)`, "w");
+      return;
+    }
+    if (r.short_terms) {
+      held.push({ i, terms: r.short_terms }); tEnd(G.st[i.record_file_id]!); S({ state: "wait", step: "" });
+      addLog(G.logs, `${label(i)} 생기부 글에 ${r.short_terms.join("·")} 내용이 보이지 않아 확인을 기다립니다`, "w");
       return;
     }
     if (r.running) addLog(G.logs, `${label(i)} 이미 다른 화면에서 진단 중 → 그 진단을 이어서 지켜봅니다`, "w");
@@ -319,7 +328,13 @@ async function diagStart(): Promise<void> {
   G.phase = "run"; G.stop = false; G.stopping = false; ticker();
   list.forEach((i) => { G.st[i.record_file_id] = { state: "wait" }; });
   addLog(G.logs, `진단 시작 (2명씩, ${list.length}명)`);
-  await pool(list, 2, diagOne, () => G.stop, diagSkip);
+  held.length = 0;
+  await pool(list, 2, (i) => diagOne(i), () => G.stop, diagSkip);
+  if (held.length) {
+    const wait = held.splice(0), go = !G.stop && await askShort([], "", wait.map((x) => `${label(x.i)} — ${x.terms.join(" · ")}`)) === "go";
+    if (go) await pool(wait.map((x) => x.i), 2, diagSure, () => G.stop, diagSkip);
+    else for (const { i } of wait) { G.st[i.record_file_id] = { state: "skip", stopped: true, msg: "반영 학기 확인 — 시작하지 않음" }; addLog(G.logs, `${label(i)} 시작하지 않음(반영 학기 확인 — 학생 화면에서 다시 올릴 수 있습니다)`, "w"); }
+  }
   G.phase = "end"; G.stopping = false;
   const c = (s: DgState) => Object.values(G.st).filter((x) => x.state === s).length, skN = c("skip");
   addLog(G.logs, `전체 종료 — 완료 ${c("done")} · 실패 ${c("fail")}`, c("fail") ? "w" : "o");

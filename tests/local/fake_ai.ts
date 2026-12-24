@@ -80,7 +80,7 @@ export function installFakeAi(): AiCall[] {
     calls.push({ kind, text: text.slice(0, 200) });
     if (kind === "?") return new Response(JSON.stringify({ error: { message: "가짜 AI: 이 시험이 정하지 않은 지시문" } }), { status: 400 });
     // PDF 는 올린 파일의 글자를 그대로 돌려준다(시험이 PDF 안에 넣은 가상 이름·학교로 일괄 올리기의 이름 확인을 끝까지 본다)
-    const pdfText = () => { try { return new TextDecoder().decode(Uint8Array.from(atob(String((parts[0].inline_data as J).data)), (c) => c.charCodeAt(0))); } catch { return ""; } };
+    const pdfText = () => { try { return new TextDecoder().decode(Uint8Array.from(atob(String((parts[0].inline_data as J).data)), (c) => c.charCodeAt(0))).replaceAll("\0", ""); } catch { return ""; } }; // 진짜 PDF 의 0 글자는 DB 글 칸에 들어가지 않아 뺀다
     const out = kind === "pdf" ? `가상 생기부 글자: 1학년 1학기 수학 A\n${pdfText()}`
       : kind === "advice" ? JSON.stringify(ADVICE)
       : kind === "ESSAY" ? "### 가상 AI 결과\n- 가상 **AI 조언** 한 줄"
