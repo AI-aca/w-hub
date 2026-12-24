@@ -65,10 +65,10 @@
 .ana-paper .dn .lg b{font-variant-numeric:tabular-nums}
 .ana-paper .dn .lg small{color:var(--mute);width:26px;text-align:right;font-size:8.5px;font-variant-numeric:tabular-nums}
 .ana-paper .rp-body{flex:1}
-.ana-paper .rp-sec{font-size:9px;font-weight:800;letter-spacing:1.44px;color:var(--ink);margin:0 0 6px;display:flex;align-items:center;gap:6px}
+.ana-paper .rp-sec{font-size:var(--sec-fs,9px);font-weight:800;letter-spacing:1.44px;color:var(--ink);margin:0 0 6px;display:flex;align-items:center;gap:6px}
 .ana-paper .rp-sec::before{content:"";width:3px;height:10px;border-radius:2px;background:var(--ac)}
 .ana-paper table.rp-q{width:100%;border-collapse:collapse;table-layout:fixed}
-.ana-paper .rp-q th{font-size:8.5px;font-weight:700;color:var(--mute);letter-spacing:0.68px;text-align:left;padding:0 6px 5px;border-bottom:1px solid var(--rule)}
+.ana-paper .rp-q th{font-size:var(--th-fs,8.5px);font-weight:700;color:var(--mute);letter-spacing:0.68px;text-align:left;padding:0 6px 5px;border-bottom:1px solid var(--rule)}
 .ana-paper .rp-q td{padding:3.5px 6px;border-bottom:1px solid var(--hair);vertical-align:top;overflow:hidden;text-align:left}
 .ana-paper .rp-q td.nw{white-space:normal;word-break:keep-all} /* 칸 너비 상한(colW)을 넘는 긴 난이도·형태·유형은 잘리지 않고 줄을 바꾼다(원본은 잘림 — 일부러 다름, 출력물 둘러보기 12-17) */
 .ana-paper .rp-q tr:nth-child(even) td{background:var(--zebra)}
@@ -87,11 +87,41 @@
 .ana-sheet .ana-paper :is(.rp-brand, .rp-foot){display:none} /* 공용 종이(보기·인쇄)에서는 안쪽 머리(센터·EXAM … REPORT)·꼬리를 뺀다 — 공용 머리·꼬리와 겹침. 저장 그림은 그대로(둘러보기 12-17 결정 2) */
 .ana-paper .rp-foot{display:flex;justify-content:space-between;gap:16px;white-space:nowrap;margin-top:12px;padding-top:7px;border-top:1px solid var(--hair);font-size:8.5px;color:var(--mute);letter-spacing:0.17px}
 .ana-paper .rp-empty{color:var(--mute);padding:40px 0;text-align:center}
+/* 종이(보기·인쇄): 다른 결과지와 같은 구실이면 같은 모양(docs/화면_기준.md '17종 전체 계획') — 요약 판 · 알약 · 표 머리 · 소제목 · 총평. 저장 그림은 그대로 */
+.ana-sheet .ana-paper{--ink:var(--p-ink);--ink2:var(--p-mute);--mute:var(--p-mute);--hair:var(--p-line2);--rule:var(--p-line);--soft:var(--p-panel);--zebra:transparent;--chip:var(--p-navy-6);--ac:var(--p-mark);
+  --on-bg:var(--p-navy-6);--on-fg:var(--p-accent);--sec-fs:var(--p-fs-2);--th-fs:var(--p-fs-1)}
+.ana-sheet .ana-paper .rp-title{color:var(--p-head)}
+.ana-sheet .ana-paper .rp-kpis{gap:0;background:var(--p-panel);border-radius:var(--r-l);padding:var(--sp-2) 0}
+.ana-sheet .ana-paper .rp-kpi,.ana-sheet .ana-paper .rp-kpi.dark{background:none;border:0;border-radius:0;padding:0 var(--sp-3);color:var(--p-head)}
+.ana-sheet .ana-paper .rp-kpi+.rp-kpi{border-left:1px solid var(--p-line)}
+.ana-sheet .ana-paper .rp-kpi.dark b{color:var(--p-me)}
+.ana-sheet .ana-paper .rp-kpi.dark :is(span,em){color:var(--ink2)}
+.ana-sheet .ana-paper .rp-sec{letter-spacing:0;color:var(--p-head)}
+.ana-sheet .ana-paper .rp-sec::before{border-radius:0}
+.ana-sheet .ana-paper .rp-q th{letter-spacing:0;color:var(--p-th-ink);background:var(--p-band);padding:var(--sp-1) var(--sp-dense)}
+.ana-sheet .ana-paper .rp-comment{background:var(--p-hi-bg);padding-left:var(--sp-3)}
+.ana-sheet .ana-paper .rp-comment::before{display:none}
 
 /* ---------- 2) 화면용 리포트 카드 ---------- */
-.rs{--ink:#141a33;--ink2:#4a5170;--muted:var(--mute);--hair:#e4e6ee;--chip:#eef0f6;--ring:#eef0f6;--sub:#4a5170;--text:#141a33;
-  --s0:#d6336c;--s1:#5b4be0;--s2:#3b82f6;--s3:#14b8a6;--s4:#b4bac8;
-  --p0b:#1d1650;--p0f:#fff;--p1b:#4b3fd6;--p1f:#fff;--p2b:#dcd9fb;--p2f:#2c2380;--p3b:#eef0f6;--p3f:#4a5170;--p4b:#f5f6f9;--p4f:var(--mute);color:var(--ink)}
+.rs{--ink:var(--p-ink);--ink2:var(--p-mute);--muted:var(--mute);--hair:var(--p-line2);--chip:var(--p-navy-6);--ring:var(--p-navy-6);--sub:var(--p-mute);--text:var(--p-ink);color:var(--ink)}
+/* 종이(보기·인쇄)와 화면 카드가 같이 쓰는 결과지 색: 난이도 단계는 남색을 한 단계씩 연하게(01 난이도별과 같은 순서) */
+.rs,.ana-sheet .ana-paper{--s0:var(--p-navy-2);--s1:var(--p-navy-3);--s2:var(--p-navy-4);--s3:var(--p-navy-4);--s4:var(--p-navy-5);
+  --p0b:var(--p-navy-2);--p0f:var(--p-on-main);--p1b:var(--p-navy-3);--p1f:var(--p-on-main);--p2b:var(--p-navy-5);--p2f:var(--p-navy-1);--p3b:var(--p-navy-6);--p3f:var(--p-navy-2);--p4b:var(--p-gray-4);--p4f:var(--p-gray-1)}
+/* 비율 그림 = 가로 막대(원형 그래프는 저장 그림에만): 이름 · 개수 · % 한 줄과 그 아래 막대. 칸 전체 = 100% */
+:is(.rs,.ana-sheet .ana-paper) .dn{display:block}
+:is(.rs,.ana-sheet .ana-paper) .dn svg,:is(.rs,.ana-sheet .ana-paper) .dn .lg i{display:none}
+:is(.rs,.ana-sheet .ana-paper) .dn .lg span{position:relative;padding-bottom:var(--sp-dense)}
+:is(.rs,.ana-sheet .ana-paper) .dn .lg span::before,:is(.rs,.ana-sheet .ana-paper) .dn .lg span::after{content:"";position:absolute;left:0;bottom:0;height:4px;border-radius:var(--r-pill);background:var(--p-full);width:100%}
+:is(.rs,.ana-sheet .ana-paper) .dn .lg span::after{background:var(--bar,var(--p-me));width:var(--w,0)}
+/* 두 칸짜리(출제 통계)는 칸이 넓어 막대를 이름과 개수 사이에: 줄 수가 많아도 길이가 늘지 않게 */
+.ana-sheet .ana-paper .rp-panels:not(.two) .dn .lg{gap:var(--sp-hair)}
+.ana-sheet .ana-paper .rp-panels.two .dn .lg{max-width:none}
+.ana-sheet .ana-paper .rp-panels.two .dn .lg span{padding-bottom:0;align-items:center}
+.ana-sheet .ana-paper .rp-panels.two .dn .lg em{flex:none;width:52%;padding-right:var(--sp-2)}
+.ana-sheet .ana-paper .rp-panels.two .dn .lg b{margin-left:auto}
+.ana-sheet .ana-paper .rp-panels.two .dn .lg span::before,.ana-sheet .ana-paper .rp-panels.two .dn .lg span::after{left:52%;top:50%;bottom:auto;transform:translateY(-50%);width:28%}
+.ana-sheet .ana-paper .rp-panels.two .dn .lg span::after{width:calc(var(--w,0%)*.28)}
+:is(.rs,.ana-sheet .ana-paper) .dn .lg span:not([style*="--w"])::before{display:none}
 .rs-head{display:flex;align-items:center;gap:var(--sp-2) var(--sp-4);flex-wrap:wrap;margin:var(--sp-1) 0 var(--sp-4)}
 .rs-head h2{font-size:var(--fs-xxl);font-weight:700;letter-spacing:-0.6px;margin:0;word-break:keep-all}
 .rs-head h2 small{font-size:var(--fs-m);color:var(--muted);font-weight:600;margin-left:var(--sp-dense);white-space:nowrap;display:inline-block}

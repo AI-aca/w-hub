@@ -6,18 +6,21 @@ import { NAMED } from "./design-tokens.mjs";
 const FILES = /^web\/src\/(?:areas\/(?:diag\/report[\w-]*|scores\/report[\w-]*|class\/(?:report[\w-]*|charts|syllabus)|admission\/(?:report|essay|basis|dgframe|essayview|iq|iqview|stu|stupaper)|daily\/(?:daily|cards)|analysis\/(?:analysis|paper_\w+|report|stats))|shared\/(?:ui\/(?:paper|chart)|styles\/paper))\.(?:ts|css)$/;
 /** 새 결과지는 이름을 적어 두지 않아도 걸리게: 공용 종이 틀이나 결과지 쪽 class 를 쓰는 화면 코드 */
 const PAPER = /\bpaperSheet\(|class="?(?:mrp|dg-page)\b/;
-/** 예외(한곳에). 로고는 그림 파일이라 코드에 색이 없어 예외가 필요 없다 */
+/** 예외(한곳에). part 가 있으면 그 파일에서 그 부분만 보지 않는다. 로고는 그림 파일이라 코드에 색이 없어 예외가 필요 없다 */
 export const SKIP = [
-  { files: /^web\/src\/areas\/analysis\//, why: "내신 문항 리포트·출제 통계: 이 파일을 고치는 다른 작업이 끝난 뒤 색을 맞추고 이 줄을 지운다" },
+  { files: /^web\/src\/areas\/analysis\/paper_export\.ts$/, why: "내신 저장 그림의 쪽 번호 글자(D-13 원본 그대로)" },
+  { files: /^web\/src\/areas\/analysis\/analysis\.css$/, part: /^\.ana-paper(?:\.light)?\{[^}]*\}/gm, why: "내신 저장 그림(PNG·PDF)의 색 두 묶음만: 이미 홍보에 쓰는 그림 모양을 원본 그대로 둔다(D-13). 같은 파일의 종이(보기·인쇄)·화면 색은 본다" },
 ];
 const RAW = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(/i;
 const PROP = /(?:^|[\s;"'`{(])(?:fill|stroke|color|background(?:-color)?|border(?:-[a-z]+)*|stop-color|outline|box-shadow)\s*[:=]\s*([^;}<>]*)/gi;
 
 /** 걸린 것 ["줄 번호: 글 — 까닭"] */
 export function sheetHits(src, file) {
-  if (SKIP.some((s) => s.files.test(file)) || !(FILES.test(file) || (/^web\/src\/.+\.ts$/.test(file) && PAPER.test(src)))) return [];
+  const skip = SKIP.filter((s) => s.files.test(file));
+  if (skip.some((s) => !s.part) || !(FILES.test(file) || (/^web\/src\/.+\.ts$/.test(file) && PAPER.test(src)))) return [];
   const blank = (m) => m.replace(/[^\n]/g, " ");
   let s = src.replace(/\/\*[\s\S]*?\*\//g, blank);
+  for (const k of skip) s = s.replace(k.part, blank);
   if (file.endsWith(".ts")) s = s.replace(/(^|[\s;,{}()])\/\/.*$/gm, blank);
   const hits = [];
   s.split("\n").forEach((l, i) => {
