@@ -357,7 +357,7 @@ test("회전 보정 실패 → 멈춤·다시 하기 → 시험지 정보 고치
   expect((sheet.questions as J[]).length).toBe(3);
 });
 
-// ---- 검수 Rv267 회귀: 올리기 중간 실패 → 다시 누르면 같은 요청 열쇠로 같은 분석에 이어 올림('다른 분이 분석 중' 창 없음) ----
+// ---- 검수 Rv267 회귀: 올리기 중간 실패 → 다시 누르면 같은 요청 열쇠로 같은 분석에 이어 올림('이미 분석 중인 시험입니다' 창 없음) ----
 test("올리기 중간 실패 → 같은 요청 열쇠로 이어 올리기", async ({ page, request }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -393,7 +393,7 @@ test("올리기 중간 실패 → 같은 요청 열쇠로 이어 올리기", asy
   await expect(failShown(page).filter({ hasText: "파일을 올리지 못했습니다(400). 다시 올려 주세요." })).toHaveCount(1);
   await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
   await expect(page.locator("#toasts").getByText("시험지를 올렸습니다. AI 분석이 진행됩니다.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "다른 분이 분석 중" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "이미 분석 중인 시험입니다" })).toHaveCount(0);
   expect(starts.length).toBe(2);
   expect(starts[1].key).toBe(starts[0].key);
   expect(starts[1].res.run_id).toBe(starts[0].res.run_id);

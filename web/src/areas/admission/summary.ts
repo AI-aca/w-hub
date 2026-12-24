@@ -1,5 +1,5 @@
 // 입시 › 학생 한 명 — 고른 진단의 결과 요약(진단 결과표 1쪽의 값: 총점·남은 학기 최대·목표·구간·영역별·내신 관문). 6-3.
-// 문구는 원본 진단 결과표(52번 4-2) 1쪽과 같게. 진단 결과표 3종(학부모용·교사용·관리자용)·30항목·조언·실행 계획은 진단 결과표 화면(report.ts, 6-4)에서.
+// 문구는 원본 진단 결과표(52번 4-2) 1쪽과 같게. 진단 결과표 3종(학부모용·선생님용·관리자용)·30항목·조언·실행 계획은 진단 결과표 화면(report.ts, 6-4)에서.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { numText as nt } from "../../shared/core/numtext";
 import { pct0 } from "../../shared/core/round1";

@@ -13,6 +13,7 @@ import { api } from "../../shared/core/api";
 import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { grow } from "../../shared/ui/textbox";
 import { ask, errMsg, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
+import { askConflict } from "../../shared/ui/conflict";
 import { can, type App } from "../../shell/app";
 import { AIS, tick } from "./ai_state";
 
@@ -118,7 +119,7 @@ async function save(reset: boolean): Promise<void> {
       // 다른 분이 먼저 이 쪽을 고침: 그분의 원문을 불러와 보이고, 내 고침은 버린다(다시 고쳐 저장). 내 것이 필요하면 [고친 기록]에서 볼 수 없으므로 먼저 묻는다
       const keep = T.work;
       T.busy = false;
-      const mine = await ask("다른 분이 먼저 고쳤습니다", `이 쪽 원문을 ${r.edited_by || "다른 분"}이(가) 먼저 고쳐 저장했습니다. 그분의 원문을 불러올까요? [내 것으로 바꾸기]를 누르면 그분의 고침 위에 내 고침을 저장합니다(그분의 고침은 [고친 기록]에 남음).`, "내 것으로 바꾸기", "그분 원문 불러오기");
+      const mine = await askConflict(`이 쪽 원문을 ${r.edited_by || "다른 분"}이(가) 먼저 고쳐 저장했습니다. 그분의 원문을 불러올까요? [내 것으로 바꾸기]를 누르면 그분의 고침 위에 내 고침을 저장합니다(그분의 고침은 [고친 기록]에 남음).`, { mine: "내 것으로 바꾸기", keep: "그분 원문 불러오기" });
       await load();
       if (mine) { T.work = keep; T.dirty = true; await save(reset); }
       return;

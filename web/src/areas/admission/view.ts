@@ -54,7 +54,7 @@ import { onYearPick, yearScreen, yearSel } from "./yearsel";
 import { diagMainBtn, reupLink } from "./upload";
 import { aiWhy } from "./ailock";
 
-/** 이 목록에서 [학생 여러 명 등록]으로 넣는 학생의 구분(입시 화면에서 손으로 넣을 때 그 자리가 미리 고름, 항목 116): [생기부] 목록 = 생기부 분석만 · [자소서]·[면접] 목록·합격·링크·자소서·면접 보기 = 입시 관리 · (없앤 전체 목록) 생기부 보기 = 구분 거름 값(없으면 입시 관리) */
+/** 이 목록에서 [학생 여러 명 등록]으로 넣는 학생의 구분(입시 화면에서 손으로 넣을 때 그 자리가 미리 고름, 항목 116): [생기부] 목록 = 생기부 진단만 · [자소서]·[면접] 목록·합격·링크·자소서·면접 보기 = 입시 관리 · (없앤 전체 목록) 생기부 보기 = 구분 거름 값(없으면 입시 관리) */
 const addWork = (): "manage" | "record" => (page0 === "record" ? "record" : page0 || L.view !== "diag" ? "manage" : L.work || "manage");
 
 /** 학생 한 명 주소(#/<작업공간>/admission/<학생 id>/<여기>)에 올 수 있는 세부 이름과 진단 결과표 3종 */
@@ -124,7 +124,7 @@ let page0 = "";
 const mine: Record<string, { gate: string; stage: string; work: string; school: string }> = {}; // 목록마다 따로 기억하는 거름 값(위 ① 설명)
 let yearWs = ""; // 첫 학년도를 정한 작업공간
 /** 이 목록에 나오는 줄인지(작업공간 A 학생 구분, 0025 · 항목 116 · 생기부 목록에서 숨긴 줄은 생기부 목록에서만 빠짐 0030):
- *  [자소서]·[면접] 목록과 합격·링크·자소서·면접 표 보기 = 입시 관리 학생만(생기부 분석만 학생은 그 일을 하지 않음).
+ *  [자소서]·[면접] 목록과 합격·링크·자소서·면접 표 보기 = 입시 관리 학생만(생기부 진단만 학생은 그 일을 하지 않음).
  *  [생기부] 목록 = 입시 등록 학생 모두(생기부는 모두의 것) − 생기부 목록에서 숨긴 줄. 진단 보기(diag)는 생기부 목록에서만 쓰인다(옛 전체 목록 주소도 생기부 목록으로 감) */
 const inWork = (r: Row, slice = true) => (L.view !== "diag" ? isManage(r) : !r.diag_hidden) && (page0 !== "record" || !L.work || (L.work === "manage") === isManage(r)) // 생기부 목록은 숨긴 줄 빼고(0030 · 71번)
   && (!slice || !slicing() || inSlice(r)); // 작업공간 A 자소서·면접 목록은 그 학교 구분 학생 + 학교 미정 학생(항목 170). slice=false = 다른 학교 구분까지(빈 목록 안내의 수)
@@ -220,7 +220,7 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
       <option value="">전체</option>${CLASSES.map((c) => html`<option value=${c}>${c}</option>`)}<option value="-">미정</option></select>`, "학급");
   // 거름 더 보기(작업공간 A 생기부 목록): 반영 학기 · 구분 · 내신 관문(설계 2-2 '한 단계 뒤' — 반영 학기는 알약이 조건 줄에 들어와 자리를 내줌, 117)
   const more: [boolean, TemplateResult][] = !fo && diag ? [
-    [!!L.stage, stage], [!!L.work, cf(html`<select class="sel" aria-label="학생 구분" title="입시 관리 = 생기부 + 자소서·면접·합불·링크 / 생기부 분석만 = 생기부 진단만" .value=${L.work} @change=${set("work")}>
+    [!!L.stage, stage], [!!L.work, cf(html`<select class="sel" aria-label="학생 구분" title="입시 관리 = 생기부 + 자소서·면접·합불·링크 / 생기부 진단만 = 자소서·면접·합불·링크 없음" .value=${L.work} @change=${set("work")}>
       <option value="" ?selected=${!L.work}>전체</option>
       <option value="manage" ?selected=${L.work === "manage"}>${WORK_KO.manage} ${wn(true)}</option>
       <option value="record" ?selected=${L.work === "record"}>${WORK_KO.record} ${wn(false)}</option></select>`, "구분")],
@@ -333,7 +333,7 @@ function listDialog(app: App, order: Row[]): TemplateResult | typeof nothing {
     if (k === "b") {
       const row = order.find((r) => r.student_id === sid);
       const tabs = html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${(["parent", "teacher", ...(can(app, "admission", "admin") ? ["admin"] : [])] as const).map((m) =>
-        html`<a role="tab" aria-selected="false" href=${dlgHref(app, "r", sid, a || row?.last?.id || 0, m)} @click=${(e: Event) => { e.preventDefault(); replaceHash(dlgHref(app, "r", sid, a || row?.last?.id || 0, m)); }}>${({ parent: "학부모용", teacher: "교사용", admin: "관리자용" })[m]}</a>`)}
+        html`<a role="tab" aria-selected="false" href=${dlgHref(app, "r", sid, a || row?.last?.id || 0, m)} @click=${(e: Event) => { e.preventDefault(); replaceHash(dlgHref(app, "r", sid, a || row?.last?.id || 0, m)); }}>${({ parent: "학부모용", teacher: "선생님용", admin: "관리자용" })[m]}</a>`)}
         <a role="tab" aria-selected="true" class="on">점수 근거</a></div>`;
       return bigView({ label: "점수 근거", title: html`${row ? label(row) : ""} 점수 근거`, close, nav, tabs,
         actions: html`<a class="btn sm" href=${admHref(app.ws, sid, "basis")}>고치러 가기</a>`,

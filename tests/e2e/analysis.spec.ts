@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Download, type Locator, type Page } from "@playwright/test";
+import { conflictLook } from "./conflict_kit";
 import { expectBad, expectSaved, loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { closeChecks, type DlgCase, saveChecks } from "./dlg_checks";
@@ -139,6 +140,28 @@ test("문항 입력 동시 수정 충돌 창(내 값으로 바꾸기 / 그대로
   await expect(page.locator("#toasts")).toContainText("되돌렸습니다");
   await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+});
+
+test("문항 입력 충돌 창을 ✕ 로 닫으면 '그대로 두기'와 같고 다음 충돌 창도 뜸", async ({ page, request }) => {
+  await open(page, "an-ed@test.kr");
+  const box = page.locator(".main").getByLabel("1번째 줄 문항 내용"), dlg = page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" });
+  await expect(box).toHaveValue("기울기 구하기");
+  const other = await token(request, "an-ed2@test.kr"), sh = await call(request, other, "anaSheet", key());
+  const put = (value: string, from: string) => call(request, other, "anaCell", { id: sh.paper.id, q_id: sh.questions[0].id, field: "content", value, from });
+  await put("다른 분 첫째", "기울기 구하기");
+  await box.fill("내 첫째");
+  await box.blur();
+  await expect(dlg).toContainText("다른 분 첫째");
+  await conflictLook(page, dlg);
+  await dlg.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(box).toHaveValue("다른 분 첫째");
+  await put("다른 분 둘째", "다른 분 첫째");
+  await box.fill("기울기 구하기"); // 뒤 시험이 보는 처음 값
+  await box.blur();
+  await expect(dlg, "앞 창을 닫은 뒤에도 뜸").toContainText("다른 분 둘째");
+  await dlg.getByRole("button", { name: "내 값으로 바꾸기" }).click();
+  await expect.poll(async () => (await call(request, other, "anaSheet", key())).questions[0].content).toBe("기울기 구하기");
 });
 
 test("문항 입력 저장 끊김·서버 오류 3번 실패 → [저장 안 됨] 눌러 다시 보내기", async ({ page }) => {

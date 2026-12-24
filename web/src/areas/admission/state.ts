@@ -31,7 +31,7 @@ export interface Row {
   gifted_school: string; gifted_1st: string; gifted_2nd: string; gifted_final: string;
   /** 작업공간 B(외고·국제고, 7단계)만: 학급(''=미정)·담당 1칸·160점 동점자 글자(8칸)·🚨 */
   class_group?: string; teacher_name?: string; tb_string?: string; alert?: boolean;
-  /** 작업공간 A만: 입시 관리 표시(0025 · 항목 116). false = 생기부 분석만([자소서]·[면접]·합격·링크에서 빠짐) */
+  /** 작업공간 A만: 입시 관리 표시(0025 · 항목 116). false = 생기부 진단만([자소서]·[면접]·합격·링크에서 빠짐) */
   work_manage?: boolean;
   /** 생기부 목록에서만 숨김(0030 · 항목 116 71번): 생기부 목록·일괄 올리기에서만 빠짐(자소서·면접·지원·합격 목록과 학생 링크는 그대로) */
   diag_hidden?: boolean;
@@ -75,7 +75,7 @@ export const L = {
   kindSet: false,
   /** 작업공간 B 학급 거르기('' = 전체, '-' = 미정, 'A반' …) */
   cls: "",
-  /** 작업공간 A 구분 거르기(생기부 목록 조건 줄, 0025 · 항목 116): '' = 전체 · manage = 입시 관리 · record = 생기부 분석만 */
+  /** 작업공간 A 구분 거르기(생기부 목록 조건 줄, 0025 · 항목 116): '' = 전체 · manage = 입시 관리 · record = 생기부 진단만 */
   work: "" as "" | "manage" | "record",
   /** 항목 117 목록 틀: chip = 켜진 빠른 거름 칩('' = 전체, 주소 ?f=) · more = '거름 더 보기' 펼침 · v = 목록 위 큰 창 주소 값(?v=, bigview.ts) */
   chip: "", more: false, v: "",

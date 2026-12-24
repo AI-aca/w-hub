@@ -99,13 +99,15 @@ function cond(app: App, scr: Scr): TemplateResult {
   const mon = monday(day);
   const period = scr === "week" ? `${mdw(mon)} ~ ${mdw(addDays(mon, 6))}` : scr === "month" ? monthTitle(day) : "";
   // 날짜가 이 화면의 조건 전부 = 첫째 조건(lead): 좁은 화면에서도 접지 않는다(덧붙임 9-10)
+  // 못 보낸 줄 안내도 여기: 알림을 따로 띄우지 않으므로 표를 아래로 굴려도 보여야 하고, 날짜 줄은 어느 폭에서나 굴러가지 않아 표 머리와 겹치지 않는다
+  const held = scr === "day" ? queueSize() : 0;
   return condBar(app, { summary: "", lead: html`${cf(html`<span class="daily-date">
     <button class="btn sm" @click=${() => void goDay(app, shift(scr, day, -1), scr)}>${pl}</button>
     <input class="sel" type="date" aria-label="날짜" .value=${day} max=${today} @change=${(e: Event) => { const el = e.target as HTMLInputElement; void goDay(app, el.value, scr, el); }}>
     <span class="daily-wd" aria-hidden="true">(${ymd(day).slice(-2, -1)})</span>
     <button class="btn sm" title=${open ? nothing : NOT_YET[scr]} ?disabled=${!open} @click=${() => void goDay(app, nextDay(scr, day, today), scr)}>${nl}</button>
     <button class="btn sm" ?disabled=${day === today} @click=${() => void goDay(app, today, scr)}>오늘</button>
-    ${period ? html`<span class="daily-period" data-testid="daily-period">${scr === "week" ? "이 주" : "이 달"} ${period}</span>` : nothing}</span>`, "날짜")}` });
+    ${period ? html`<span class="daily-period" data-testid="daily-period">${scr === "week" ? "이 주" : "이 달"} ${period}</span>` : nothing}</span>`, "날짜")}${held ? html`<div class="daily-lock bad held" role="alert">저장하지 못한 줄 ${held}개를 이 화면에 보관하고 있습니다. 연결되면 저절로 다시 보냅니다(머리의 ‘저장 안 됨’을 누르면 바로 보냄).</div>` : nothing}` });
 }
 
 /** 칸이 잠긴 까닭(열람 · 마감된 달 · 앞날) — 보이는 한 줄. 뒤에 마감한 달은 학생수를 바꾸는 칸만 잠그므로 따로(chainNote) */
@@ -141,7 +143,6 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
   if (!d) return withHead(hd, html`<div class="loading">불러오는 중…</div>`);
   const why = lockWhy(app);
   const chain = ed ? chainWhy(d.later_closed, can(app, "daily", "admin")) : ""; // 까닭 한마디는 권한별(period.ts unlockMsg)
-  const held = queueSize();
   const other = [...new Set([...D.rows.filter(waitingE), ...D.exps.filter(waitingX)].map((r) => r.day).filter((x) => x !== D.day))].sort();
   phoneApp = app;
   const work = html`<div class="card" data-testid="daily-rows-card"><div class="ch"><h3>그날 줄</h3><span class="chip">${D.rows.filter((r) => r.day === D.day).length}줄</span>
@@ -154,7 +155,6 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
     ${chain ? html`<div class="daily-lock" role="note" data-testid="daily-chain-lock">${chain} 신규·재등록·퇴원·휴원으로 바꾸기·유형·삭제·되살리기는 꺼 두었습니다. 진단·가등록 줄, 비용, 학생·학교·학년·학급·금액·기록 칸은 고칠 수 있습니다.</div>` : nothing}
     ${d.reopened ? reopenedNote(d.can.admin, () => void closeMonth(app, () => void loadDay(app))) : nothing}
     ${reopenedMonthsNote(app, d.reopened_months, [d.day.slice(0, 8) + "01"])}
-    ${held ? html`<div class="daily-lock bad" role="alert">저장하지 못한 줄 ${held}개를 이 화면에 보관하고 있습니다. 연결되면 저절로 다시 보냅니다(머리의 ‘저장 안 됨’을 누르면 바로 보냄).</div>` : nothing}
     ${other.length ? html`<div class="daily-lock bad" role="note" data-testid="daily-wait-other">다른 날에 칸이 비어 아직 저장하지 않은 줄이 있습니다:
       ${other.map((x) => html`<button class="btn sm" @click=${() => void goDay(app, x, "day")}>${mdw(x)}</button> `)}</div>` : nothing}
     ${phoneMq?.matches ? html`${work}${dayCountCard(d)}` : html`${dayCountCard(d)}${work}`}

@@ -1,5 +1,5 @@
 // 생기부 진단 끝에서 끝까지(총괄 msg_31176ba7d5f3 (1)): 손으로 셈한 가상 근거 하나를 반영 학기 4가지(1-2·2-1·2-2·3-1 = 단계 A·B·C·ALL)로
-//   진단 작업(가짜 AI)까지 돌리고, 저장 값 · 결과 요약 · 진단 결과표 3종(학부모용·교사용·관리자용) · 점수 근거 탭(admSciBasis)이
+//   진단 작업(가짜 AI)까지 돌리고, 저장 값 · 결과 요약 · 진단 결과표 3종(학부모용·선생님용·관리자용) · 점수 근거 탭(admSciBasis)이
 //   손 계산과 같은지, 영역 합 = 총점인지 본다. 기대 값은 lib 계산을 부르지 않고 숫자로 적는다(계산이 바뀌면 여기서 걸림).
 // 손 계산과 가상 근거는 wadmission/stage_hand.ts(화면 시험 admission_stagecalc.spec.ts 와 같이 씀).
 // 자료는 모두 지어낸 가상 자료. AI 는 가짜 응답(밖으로 나가지 않음). 로컬 Postgres(db_reset 후).
@@ -109,17 +109,17 @@ for (const st of STAGES) {
     eq(sum(Object.values(got) as number[]), d.total, "30항목 합 = 총점");
   }});
 
-  Deno.test({ name: `반영 학기 ${TERM[st]}(단계 ${st}): 결과 요약 · 학부모용 · 교사용 · 관리자용 · 점수 근거 탭이 모두 나오고 같은 점수`, ...opts, fn: async () => {
+  Deno.test({ name: `반영 학기 ${TERM[st]}(단계 ${st}): 결과 요약 · 학부모용 · 선생님용 · 관리자용 · 점수 근거 탭이 모두 나오고 같은 점수`, ...opts, fn: async () => {
     const g = ok200(await W("vw", "admDiagGet", { diagnosis_id: D[st] })).diagnosis;
     eq([g.total, g.stage, g.scores.areaCurrent], [TOTAL[st], st, AREA[st]], "결과 요약");
     const par = ok200(await W("vw", "admReport", { diagnosis_id: D[st], mode: "parent" }));
     const tea = ok200(await W("vw", "admReport", { diagnosis_id: D[st], mode: "teacher" }));
     const adm = ok200(await W("ad", "admReport", { diagnosis_id: D[st], mode: "admin" }));
-    for (const [k, r] of [["학부모용", par], ["교사용", tea], ["관리자용", adm]] as [string, J][]) {
+    for (const [k, r] of [["학부모용", par], ["선생님용", tea], ["관리자용", adm]] as [string, J][]) {
       eq([r.diagnosis.stage, r.report.scores.currentTotal, r.report.scores.areaCurrent], [st, TOTAL[st], AREA[st]], `${k} 점수`);
       eq([r.report.scores.bestCaseTotal, r.report.scores.areaRemaining, r.report.scores.bestCaseBand], [BEST[st], AREA_REM[st], BEST_BAND[st]], `${k} 남은 학기 최대`);
     }
-    eq([par.report.items, tea.report.items.length, adm.report.items.length], [null, 30, 30], "학부모용은 30항목 없음 · 교사용·관리자용 30항목");
+    eq([par.report.items, tea.report.items.length, adm.report.items.length], [null, 30, 30], "학부모용은 30항목 없음 · 선생님용·관리자용 30항목");
     eq(sum((adm.report.items as J[]).map((i) => i.current)), TOTAL[st], "관리자용 30항목 합 = 총점");
     const b = ok200(await W("ad", "admSciBasis", { student_id: S.sid, diagnosis_id: D[st] })).basis;
     const cardSum = (a: number, z: number) => sum((b.cards as J[]).slice(a, z).map((c) => c.score));
@@ -132,7 +132,7 @@ for (const st of STAGES) {
 }
 
 Deno.test({ name: "손 계산 · 서버 값 표 출력", ...opts, fn: () => {
-  console.log(["[반영 학기별 점수]", "| 반영 학기 | 손 계산(영역 1·2·3 = 총점) | 결과 요약 | 학부모용 총점 | 교사용 총점 | 관리자용 총점 | 점수 근거 카드 영역 합 |", "|---|---|---|---|---|---|---|", ...rows].join("\n"));
+  console.log(["[반영 학기별 점수]", "| 반영 학기 | 손 계산(영역 1·2·3 = 총점) | 결과 요약 | 학부모용 총점 | 선생님용 총점 | 관리자용 총점 | 점수 근거 카드 영역 합 |", "|---|---|---|---|---|---|---|", ...rows].join("\n"));
   eq(rows.length, 4);
 }});
 

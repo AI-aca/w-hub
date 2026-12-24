@@ -16,7 +16,7 @@ import type { App } from "../../shell/app";
 import { accessOf, can } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { calcOf, GRADES, isPast, type Item, labelOf, loadList, M, qOf, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
-import { D, grade, heldInv, keyOf, paste, removeTaker, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
+import { D, grade, gradeKey, gradeShown, heldInv, keyOf, paste, removeTaker, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
 import { mockHref } from "./cond";
 import { stuSees } from "../../shell/studentreg";
 import { stuName } from "../../shared/ui/stuname";
@@ -130,14 +130,14 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
 function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean, cols: [Subj, number][], rows: Taker[],
   areaCols: { sb: Subj; ai: number }[], aval: (sb: Subj, ai: number, ri: number) => number | null, both: boolean, ed: boolean): TemplateResult {
   const k = calcOf(s);
-  const name = labelOf(t);
+  const name = labelOf(t), gk = gradeKey(t), gv = gradeShown(t);
   const nameEl = stuName(name, t.student_id && stuSees(app, t.center_id) ? stuHref(app.ws, "mock", t.student_id) : "", { sheet: t.student_id ?? undefined }); // 목록 학생 이름 한 꼴(틀 기준 msg_29167e16f833)
   return html`<tr class=${isPast(t) ? "past" : ""}>
     <td class="fx c" style="left:0">${r + 1}</td>
     <td class="fx" style="left:40px" title=${name}>${nameEl}${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>
     <td title=${t.center}>${t.center || "-"}</td>
-    <td class="inp sel3"><select aria-label=${`${name} 학년`} ?disabled=${!can2} @change=${(e: Event) => grade(app, t.id, (e.target as HTMLSelectElement).value)}>
-      <option value="" ?selected=${!t.grade}>-</option>${GRADES.map((g) => html`<option ?selected=${t.grade === g}>${g}</option>`)}</select></td>
+    <td class=${`inp sel3${SAVING.has(gk) ? " saving" : ""}`}><select aria-label=${`${name} 학년`} aria-invalid=${heldInv(gk)} ?disabled=${!can2} @change=${(e: Event) => grade(app, t.id, (e.target as HTMLSelectElement).value)}>
+      <option value="" .selected=${live(!gv)}>-</option>${GRADES.map((g) => html`<option .selected=${live(gv === g)}>${g}</option>`)}</select></td>
     ${cols.map(([sb, i], c) => cell(app, t, s.items[sb][i], sb, i, r, c, can2, rows, cols))}
     ${areaCols.map((a) => html`<td class=${a.ai < 0 ? "tot" : "sum"}>${f1(aval(a.sb, a.ai, ri))}</td>`)}${both ? html`<td class="tot">${f1(k.rows[ri].tot)}</td>` : nothing}
     ${ed ? html`<td class="c">${can2 ? html`<button class="btn sm bad" ?disabled=${TAKER_DEL.busy} aria-label=${`${name} 응시자 삭제`} title="이 시험 응시자에서 삭제(점수도 삭제)" @click=${() => removeTaker(app, t)}>삭제</button>` : nothing}</td>` : nothing}
@@ -156,7 +156,7 @@ function cell(app: App, t: Taker, it: Item, sb: Subj, i: number, r: number, c: n
 interface Cand { id: string; name: string; name_no: number; center: string; tracks: string[]; entry_year?: number | null }
 /** 넣을 학생의 학년 힌트(공용 학년 셈 — 명부 입학 연도, 시험 시행일 기준 · 없으면 오늘). 서버는 같은 학년도 앞 차수 시험에 적힌 학년을 먼저 쓰고, 없을 때 이 값(총괄 결정 12-22 판단 2) */
 const gradeHint = (c: Cand): string => { const g = gradeOf(c.entry_year, gradeYear(M.sheet?.exam.date ? new Date(M.sheet.exam.date) : undefined)); return GRADES.includes(g) ? g : ""; };
-const TK: Record<string, string> = { manage: "입시 관리", record: "생기부 분석만", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
+const TK: Record<string, string> = { manage: "입시 관리", record: "생기부 진단만", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
 /** 학생 넣기: 기본 목록 = 영재학교·과학고 ∪ 실전특강 지금 학생, 이름으로 찾으면 명부 전체(지난 학년도 학생 포함) */
 function addDialog(app: App): void {
   // ferr = 목록 받기 실패(그 자리에 까닭 + [다시 시도]) · err = 넣기(저장) 실패(아래 줄). 같은 칸을 쓰면 받기 실패에 '넣을 학생이 없습니다'가 같이 보였다

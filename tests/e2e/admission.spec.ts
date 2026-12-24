@@ -164,7 +164,7 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await shot(page, "02_목록_끝낸학생포함");
 });
 
-test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점수 근거 탭 · 뒤로 가기 = 닫기 · 새로 고쳐도 같은 창", async ({ page }) => {
+test("목록 위 큰 창: 진단 결과표 [학부모용] → 선생님용 · 점수 근거 탭 · 뒤로 가기 = 닫기 · 새로 고쳐도 같은 창", async ({ page }) => {
   await open(page, "owner@test.kr");
   const row = page.locator(".content table.t tbody tr", { hasText: "가상가" });
   await row.getByRole("link", { name: "결과표 · 점수 근거" }).click(); // 진단 결과표 칸의 글 링크(학부모용으로 열림)
@@ -178,7 +178,7 @@ test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점�
   const navy = (v: string) => page.evaluate((x) => { const e = document.body.appendChild(document.createElement("i")); e.style.color = `var(${x})`; const c = getComputedStyle(e).color; e.remove(); return c; }, v);
   for (const [s, v] of [[".dg-trk i.a", "--p-me2"], [".dg-ar.tot .dg-trk i.a", "--p-me"], [".dg-lg i.k-bar", "--p-me"]]) { await expect(dg.locator(s).first()).toHaveCSS("background-color", await navy(v)); await expect(dg.locator(s).first()).toHaveCSS("background-image", "none"); }
   await shot(page, "03_큰창_결과표_학부모용");
-  await dg.getByRole("tab", { name: "교사용" }).click();
+  await dg.getByRole("tab", { name: "선생님용" }).click();
   await expect(page).toHaveURL(/[?&]v=r\.[^&]+\.teacher/);
   await dg.getByRole("tab", { name: "점수 근거" }).click();
   const bs = page.getByRole("dialog", { name: "점수 근거" });
@@ -190,7 +190,7 @@ test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점�
   await expect(bs).toHaveCount(0);
   await expect(page).not.toHaveURL(/[?&]v=/);
   // 목록에서 열고 뒤로 가기 = 닫기
-  await row.getByRole("link", { name: "결과표 · 점수 근거" }).click(); // 목록에는 진단 결과표 칸 글 링크 하나(교사용은 창 안 탭)
+  await row.getByRole("link", { name: "결과표 · 점수 근거" }).click(); // 목록에는 진단 결과표 칸 글 링크 하나(선생님용은 창 안 탭)
   await expect(dg).toBeVisible({ timeout: 2_000 });
   await page.goBack();
   await expect(dg).toHaveCount(0);
