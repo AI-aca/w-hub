@@ -95,7 +95,7 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
   const e = s.exam;
   if (newFor !== e.id) { NEW.length = 0; newFor = e.id; }
   return html`<div class="content mk-set">
-    <div class="pickbar"><span class="note">칸을 고치고 다른 칸으로 옮기면 바로 저장됩니다. 마지막으로 고친 분: ${personName(e.updated_by, e.updated_by_name, app.me.user) || "-"}</span></div>
+    <div class="pickbar"><span class="note">칸을 고치고 다른 칸으로 옮기면 바로 저장됩니다. 마지막으로 고친 사람: ${personName(e.updated_by, e.updated_by_name, app.me.user) || "-"}</span></div>
     ${basic(app, s)}
     <div class="mk-cols" style="margin-top:12px">${itemTable(app, s, "math")}${itemTable(app, s, "sci")}</div>
     ${cutTable(app, s)}
