@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { SHEET_RULES } from "./sheet_rules";
 import { seedTermMock } from "./term_mock_seed";
 import { okIfAsked } from "./ask_ok";
 import { API, SIGN, WEB } from "./urls";
@@ -31,13 +32,14 @@ const comp = ([m, s]: [number, number]) => m * 120 / 40 + s * 80 / 30; // 환산
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
 const took = (r: (typeof STU)[number]) => [r[1], ...(r[2] ? [r[2]] : [])];
 /** 기본 비율(출결 5 · 교재 5 · 태도 10 · 과제 15 · 적극성 5 · 복습 25 · 모의 35): 기록 없음 = 출결 · 교재 · 태도 100, 과제 · 적극성 · 복습 0 → 20 + 0.35 × 모의 */
-const sub = (mock: number) => 20 + 0.35 * mock;
+//   셈 방식을 과목마다로 바꾸면 빈 과제 · 적극성 · 복습은 빼고 남은 비율(5 + 5 + 10 + 35 = 55)로 나눈다(항목 186)
+const sub = (mock: number, mode: "avg" | "subject") => (20 + 0.35 * mock) / (mode === "avg" ? 1 : 0.55);
 function hand(mode: "avg" | "subject") {
   return Object.fromEntries(STU.map((r) => {
     const t = took(r);
     const avg = mean(t.map(comp)) / 2; // 모의 몫 = 본 회 환산 ÷ 2 의 평균
     const mAlg = mode === "avg" ? avg : mean(t.map(([m]) => m / 40 * 100)), mPhy = mode === "avg" ? avg : mean(t.map(([, s]) => s / 30 * 100));
-    const alg = sub(mAlg), phy = sub(mPhy);
+    const alg = sub(mAlg, mode), phy = sub(mPhy, mode);
     return [r[0], { mAlg, mPhy, alg, phy, final: alg * 0.6 + phy * 0.4, conv: mean(t.map(comp)) }];
   }));
 }
@@ -90,6 +92,7 @@ test("준비(다른 메뉴의 일): 과정 · 학기 · 과목 둘 · 반 · 수
   await call(request, "classSetup", { kind: "course", name: COURSE });
   let m = await call(request, "classMeta");
   S.course = m.courses.find((c: J) => c.name === COURSE).id;
+  await call(request, "rulesSave", { course_id: S.course, ...SHEET_RULES }); // 엑셀 방식 과정(항목 186 — 새 과정 기본은 구성 정리 방식)
   await call(request, "classSetup", { kind: "term", course_id: S.course, name: TERM, starts_on: "2026-03-01", ends_on: "2026-12-31" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "대수", category: "수학" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "물리", category: "과학" });
@@ -197,7 +200,7 @@ test("모의고사 순위별 정리 · 시험 둘 합계 → 실전특강 학기
   await shot(page, "설정_학기모의고사_둘");
   done("3. 학기에 모의고사 두 회 잇기", "-", "모의고사에 날짜가 있어 시험 날은 넣지 않음");
 
-  // 4. 평가 › 반 명단: 대수 · 물리 · 최종 · 모의고사 환산(최근 3개 회차 평균) = 손 계산(셈 방식 기본 = 회 환산 평균)
+  // 4. 평가 › 반 명단: 대수 · 물리 · 최종 · 모의고사 환산(최근 3개 회차 평균) = 손 계산(엑셀 방식 = 회 환산 평균)
   const ev = page.locator("table.ev");
   const near = (a: number, b: number) => Math.abs(a - b) <= 0.05 + 1e-9;
   const check = async (mode: "avg" | "subject") => {

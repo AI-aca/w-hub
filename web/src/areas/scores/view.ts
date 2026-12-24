@@ -16,6 +16,7 @@ import { deniedMain, unknownScreen } from "../../shell/denied";
 import { can, wsName } from "../../shell/app";
 import { head, screenNav, type Tab } from "../../shell/layout";
 import { applyQ, ensureWatch, isPast, listSync, loadList, loadSheet, M, qOf, reset, type Sheet, visible } from "./state";
+import { classPick, ensureClasses } from "./class_pick";
 import { mockCond, mockHref, thisYear } from "./cond";
 import { pickYear } from "../../shared/core/year_pick";
 import { inputMain, inputTabs } from "./input";
@@ -105,8 +106,9 @@ export function mockView(app: App): View {
     : tab === "total" ? (M.pair ? pairMain(app, s) : totalMain(app, s)) : tab === "rank" ? rankMain(app, s) : tab === "report" ? reportMain(app, s) : tab === "settings" ? settingsMain(app, s) : inputMain(app, s);
   const label = TABS.find((t) => t.key === tab)!.label;
   const rc = tab === "report" && s ? reportCond(app, s) : null, tc = tab === "trend" ? trendCond(app) : null;
+  const byCls = tab === "total" && !M.pair && s ? (ensureClasses(app, s), classPick(app, s)) : undefined; // 반 고르기는 종합성적 '이 시험' 보기에만
   const cond = tab === "manage" ? undefined : tab === "trend" ? mockCond(app, { tab, id, centers: tc!.centers, extra: tc!.extra, stuLabel: tc!.label })
-    : mockCond(app, { tab, id, centers, past, extra: rc?.extra, stuLabel: rc?.label });
+    : mockCond(app, { tab, id, centers, past, extra: byCls ?? rc?.extra, stuLabel: byCls ? M.cls : rc?.label });
   const tt: { tabs: Tab[]; on: string } | undefined = tab === "input" && s ? inputTabs(app) : tab === "trend" ? trendTabs(app) : tab === "total" && s ? pairTabs(app, id) : undefined;
   const examChips = tab !== "trend" && tab !== "manage";
   const date = s ? s.exam.date : ex.date, inTotal = s ? s.exam.in_mock_total : ex.in_mock_total; // 칸 저장 직후에도 맞게(시험 한 장이 목록보다 새것)

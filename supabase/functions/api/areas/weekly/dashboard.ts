@@ -7,7 +7,7 @@ import { termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numMsg } from "../../lib/util.ts";
 import { type Adm, admission, type Cut, cutBySchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
 import { evaluate, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
-import { type EPart, type EScore, type ExamS, examOf, examStats } from "../../lib/exam_calc.ts";
+import { type EPart, type EScore, type ExamS, areasOf, examOf, examStats } from "../../lib/exam_calc.ts";
 import { type MockData, skipNotes, termMockData } from "../../lib/class_mock.ts";
 import { membersOf } from "../../lib/class_on.ts";
 import { type SubCell, subjectsOn, trackOf } from "../../lib/class_track.ts";
@@ -100,9 +100,11 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }, gi
     if (o == null) { const x = roundOf(no); if (x?.date && track.pausedOn(sid, x.date)) return "skip" as const; }
     return o;
   };
+  /** 그 회 과목 칸 100점(환산이 없는 회도 — 과학만 본 회의 과학 점수가 그 과목에 들게, 항목 186) */
+  const areasEval = (no: number, sid: string) => areasOf(statsOf(no), sid, keyName);
   /** 그 회 환산 만점(수학 · 과학) — 모의고사 만점 × 환산 비율 */
   const convMax = (no: number) => { const S = statsOf(no), c = convOf.get(no) ?? { km: 1.2, ks: 2 / 3 }; return { m: (S.mx ?? 0) * c.km, s: (S.sx ?? 0) * c.ks }; };
-  return { rules: r, cw, subjects, classes, enr, track, rounds, parts: parts0, scores: scores0, partsOf, partSubjects, keyName, names, course, statsOf, ofEval, convMax,
+  return { rules: r, cw, subjects, classes, enr, track, rounds, parts: parts0, scores: scores0, partsOf, partSubjects, keyName, names, course, statsOf, ofEval, areasEval, convMax,
     max: (no: number) => statsOf(no).max, courseId: t.course_id }; // courseId: classes 를 읽은 과정(evalData 가 반 확인에 씀)
 }
 export type World = Awaited<ReturnType<typeof examWorld>>;
@@ -144,11 +146,11 @@ export function evalOf(P: TermPre, students: readonly Record<string, unknown>[],
   const r = W.rules;
   return evaluate({
     rules: { weights: r.weights, hw_scale: r.hw_scale, note_penalty: Number(r.note_penalty), cat_weights: r.cat_weights ?? { 수학: 60, 과학: 40 },
-      mock_mode: r.mock_mode ?? "avg", act_mode: r.act_mode ?? "grade", test_mode: r.test_mode ?? "review" },
+      mock_mode: r.mock_mode, act_mode: r.act_mode, test_mode: r.test_mode },
     subjects: W.subjects, sessions,
     students: students as unknown as { student_id: string; name: string; name_no: number }[],
     records: records as unknown as Rec[], reviews: reviews as unknown as Review[],
-    exam: { rounds: W.rounds.filter((x) => x.date <= upto).map((x) => x.round), of: W.ofEval },
+    exam: { rounds: W.rounds.filter((x) => x.date <= upto).map((x) => x.round), of: W.ofEval, areasOf: W.areasEval },
     subjectsOf,
   });
 }
@@ -181,7 +183,10 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
     const pz = W.rounds.filter((m) => m.has && m.date && m.date <= upto && !row.trend.some((t) => t.round === m.round) && tr.pausedOn(row.student_id, m.date)).map((m) => m.round);
     if (pz.length) x.pause = pz;
   }
-  return { ...out, rules: r, cut: P.cut, on, upto: o.upto ?? null, rows: out.rows as XRow[], list: out.list as XRow[], rounds: W.rounds.map((x) => ({ round: x.round, id: x.id, name: x.name, date: x.date, has: x.has })) };
+  // 모의 몫이 과목마다일 때, 이은 모의고사에 같은 이름의 과목 칸이 없는 과목(그 과목은 모의 몫 없이 셈 — 화면이 알린다)
+  const named = new Set(W.partSubjects.map((x) => x.name));
+  const mockMiss = r.mock_mode === "subject" && named.size ? out.subjects.filter((s) => !named.has(s.name) && out.rows.some((x) => x.comp[s.id])).map((s) => s.name) : [];
+  return { ...out, mockMiss, rules: r, cut: P.cut, on, upto: o.upto ?? null, rows: out.rows as XRow[], list: out.list as XRow[], rounds: W.rounds.map((x) => ({ round: x.round, id: x.id, name: x.name, date: x.date, has: x.has })) };
 }
 export type EvalD = Awaited<ReturnType<typeof evalData>>;
 
@@ -215,7 +220,7 @@ export default [
       // skips = 이 반 학생들의 모의고사 빼기와 까닭(학생 상세의 회차 표 — 뺀 회는 흐리게 · 까닭 한 줄). mock_mode = 학생 상세 머리글 안내를 셈 방식에 맞춤
       const skips = await skipNotes(tx, ws, t.id, d.rows.map((r) => r.student_id));
       return { ok: true, on_date: d.on, rows: d.rows, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, st: d.st, weeks: d.weeks, rounds: d.rounds, subjects: d.subjects, cat_weights: d.rules.cat_weights, weights: d.rules.weights,
-        mock_mode: d.rules.mock_mode ?? "avg", skips };
+        mock_mode: d.rules.mock_mode, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, mock_miss: d.mockMiss, skips }; // 셈 방식 셋 = 항목 이름 · 계산식 글을 맞춤
     },
   }),
 ];

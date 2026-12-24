@@ -3,6 +3,7 @@
 // 자료는 서버 기능으로 넣는다(가상 이름). 파일마다 DB 를 비우고(resetDb) 스스로 만든다. 1707 사진.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { SHEET_RULES } from "./sheet_rules";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -31,6 +32,7 @@ test("준비: 가상 과정 · 학기 · 대수 · 반 하나 · 주차 둘 · �
   S.owner = await token(request, "owner@test.kr");
   await call(request, "classSetup", { kind: "course", name: "가상 복습과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "rulesSave", { course_id: S.course, ...SHEET_RULES }); // 엑셀 방식 과정(항목 186 — 새 과정 기본은 구성 정리 방식)
   await call(request, "classSetup", { kind: "term", course_id: S.course, name: "가상 학기" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "대수", category: "수학" });
   await call(request, "classSetup", { kind: "class", course_id: S.course, name: "가상복습반" });

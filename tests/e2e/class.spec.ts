@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { SHEET_RULES } from "./sheet_rules";
 import { API } from "./urls";
 import { testDb } from "./test_db";
 import { closeChecks, type DlgCase, noOverflow, saveChecks } from "./dlg_checks";
@@ -208,6 +209,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await owner(page);
   await expect(side(page).getByRole("link", { name: "수업 현황", exact: true })).toBeVisible();
   const m = await apiCall(page, "classMeta");
+  await apiCall(page, "rulesSave", { course_id: m.courses[0].id, ...SHEET_RULES }); // 엑셀 방식 과정(항목 186 — 새 과정 기본은 구성 정리 방식)
   const course = m.courses[0].id, pClass = m.classes.find((c: { name: string }) => c.name.startsWith("P반")).id;
   for (const name of ["김하나", "이두리"]) {
     const s = await apiCall(page, "studentSave", { name });
@@ -277,7 +279,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await side(page).getByRole("link", { name: "실전특강 설정" }).click();
   await page.getByRole("tab", { name: "평가·경보 기준" }).click();
   const w = page.locator("label", { hasText: "위클리테스트" }).locator("input");
-  await expect(w).toHaveValue("25"); // 새 과정 기본 = 기록표 종합 AK 의 복습 몫 AG×0.25(짜임 문서 7절·8-4, D7). 칸 이름은 옛 화면 그대로 '위클리테스트'(키 test)
+  await expect(w).toHaveValue("25"); // 위에서 저장한 엑셀 규칙 = 기록표 종합 AK 의 복습 몫 AG×0.25(짜임 문서 7절·8-4, D7). 칸 이름은 옛 화면 그대로 '위클리테스트'(키 test)
   await w.fill("30");
   // 항목 가중치 합은 100 이어야 저장(기록표는 비율을 곱해 더한다 — 총괄 결정): 105 면 까닭이 보이고 [저장]이 눌리지 않음
   const why = page.locator("#rules-sum-why");

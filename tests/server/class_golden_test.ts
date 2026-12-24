@@ -118,8 +118,8 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["weeklyBackup P", "owner", "weeklyBackup", { term_id: tP }, noHead],
     ["weeklyBackup Q", "owner", "weeklyBackup", { term_id: tQ }, noHead],
   ];
-  // evalClass 에 더한 칸(모의 빼기 화면 — 총괄 결정 12-22): 셈 방식 mock_mode · 빼기 skips · 회차 id · name. 빼고 비교(셈 숫자는 그대로인지 지킴) · 기록 수 nrec
-  const oldEval = (j: J) => { const { mock_mode: _m, skips: _s, ...x } = j; return { ...x, on_date: null, rows: x.rows.map(({ nrec: _r, ...r }: J) => r), rounds: x.rounds.map(({ id: _i, name: _n, ...r }: J) => r) }; }; // nrec(기록 수 — 총괄 12-23)도 더한 칸
+  // evalClass 에 더한 칸(모의 빼기 화면 — 총괄 결정 12-22): 셈 방식 mock_mode · act_mode · test_mode · mock_miss · 빼기 skips · 회차 id · name. 빼고 비교(셈 숫자는 그대로인지 지킴) · 기록 수 nrec
+  const oldEval = (j: J) => { const { mock_mode: _m, act_mode: _a, test_mode: _t, mock_miss: _x, skips: _s, ...x } = j; return { ...x, on_date: null, rows: x.rows.map(({ nrec: _r, ...r }: J) => r), rounds: x.rounds.map(({ id: _i, name: _n, ...r }: J) => r) }; }; // nrec(기록 수 — 총괄 12-23)도 더한 칸
   for (const [ti, t] of w.terms.entries()) {
     for (const c of w.classes[ti]) {
       out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c, on_date: "2026-12-19" }, oldEval]); // 기준일을 정해 둠(없으면 오늘 — 입시 일꾼 보고 12-20). 이 가지의 기준값은 응답 on_date 를 뺀 것이라 빼기도 둠

@@ -16,7 +16,7 @@ import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type 
 import { saveCell } from "./tt_cell";
 import { rowBase } from "./rowbase";
 import { classCond, condRow, setupGo, termGo } from "./cond";
-import { looseLine, mockDays, mockMarks, summaryMore } from "./tt_more";
+import { looseLine, mockDays, mockMarks, reviewCell, summaryMore } from "./tt_more";
 import { courseTextCard } from "./syllabus";
 import { viewTabs } from "./inner";
 import { type Col, table, type TableState } from "../../shared/ui/table";
@@ -260,11 +260,11 @@ export function detailMain(app: App): TemplateResult {
             return html`<td class="c">${ed ? cellBtn(`${dlabel(s.on_date)} ${s.start_t} ${c.name} 칸 고치기`,
               () => editCell(`${dlabel(s.on_date)} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "session", s, c.id, `${dlabel(s.on_date)} ${s.start_t} ${c.name}`, n)), v, s.on_date < today)
               : cur && score ? html`<a class="lnk" href=${href(app.ws, "class", String(S.termId), "week", "now", String(c.id), String(cur.subject_id ?? 0), `s${s.id}`)}>${v}</a>` : v}</td>`; })}
-        <td class="c nw">${mk.on.get(s.id) ?? "-"}</td><td class="c nw">${mk.review.get(s.id) ?? "-"}</td>
+        <td class="c nw">${mk.on.get(s.id) ?? "-"}</td><td class="c nw">${reviewCell(app, mk, s.id)}</td>
         <td class="c">${kind}</td>
         ${ed ? html`<td class="act"><button class="btn sm" aria-label=${`${dlabel(s.on_date)} 회차 고치기`} @click=${() => editSession(app, s, s.kind)}>고치기</button></td>` : nothing}
       </tr>`;
-    })}</tbody></table></div>${looseLine(mk.loose)}` : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : html`회차가 없습니다. ${ed ? "‘주차 일괄 생성’으로 요약 틀을 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}`}</div></div>`}
+    })}</tbody></table></div>${looseLine(app, mk)}` : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : html`회차가 없습니다. ${ed ? "‘주차 일괄 생성’으로 요약 틀을 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}`}</div></div>`}
     ${ed ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 과목·강사를 고칩니다.</div>` : score ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 그 회차 · 그 반의 주간 기록으로 갑니다.</div>` : nothing}</div>`;
 }
 

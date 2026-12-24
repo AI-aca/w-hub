@@ -58,6 +58,9 @@ Deno.test({ name: "준비: 과정 A(반 P·Q 한 묶음, 학기 1차·2차(지�
     ok200(await W("owner", "classSetup", { kind: "term", course_id: cid, name, starts_on: s, ends_on: e }));
   }
   ok200(await W("owner", "classSetup", { kind: "subject", course_id: I.A, name: "대수", category: "수학" }));
+  // 석차를 복습 점수로 만든다 → 엑셀 방식 규칙(새 과정 기본은 위클리테스트 · 과목별 모의라 복습 점수를 읽지 않음, 항목 186)
+  ok200(await W("owner", "rulesSave", { course_id: I.A, weights: { att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, cat_weights: { 수학: 60, 과학: 40 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 0,
+    alert: { drop: 15, gap: 20, rep: 2, days: 7 }, mock_default: {}, mock_mode: "avg", act_mode: "grade", test_mode: "review" }));
   for (const [cid, n] of [[I.A, "P반"], [I.A, "Q반"], [I.B, "W1"], [I.B, "W2"]] as [number, string][]) ok200(await W("owner", "classSetup", { kind: "class", course_id: cid, name: n }));
   const m = ok200(await W("owner", "classMeta"));
   const tm = (n: string) => m.terms.find((x: J) => x.name === n).id, cl = (n: string) => m.classes.find((x: J) => x.name === n);

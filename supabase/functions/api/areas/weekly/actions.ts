@@ -10,10 +10,11 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { EV } from "../../lib/class_words.ts";
 import { RULE_KO, usedBy } from "../../lib/weekly_rules_used.ts";
 import { changeLogReady, logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
+import { RULES_DEF } from "../../lib/weekly_eval.ts";
 import { classOn, membersOf, pausedOn } from "../../lib/class_on.ts";
 import { checkValue, clean, type Field, FIELDS, lockStudents, norm, putRecord, putRecords, recVal } from "../../lib/weekly_cell.ts";
 
-const DEF = { mock_default: {} as Record<string, number>, cat_weights: { 수학: 60, 과학: 40 }, weights: { att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 0, review_n: 2, mock_mode: "avg", act_mode: "grade", test_mode: "review", alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
+const DEF = RULES_DEF; // 규칙 줄이 없는 과정 = 구성 정리 방식(항목 186)
 export async function rules(tx: Tx, courseId: number) {
   const [r] = await tx`select r.weights, r.hw_scale, r.note_penalty::float as note_penalty, r.review_n, r.alert, r.mock_default, r.cat_weights, r.mock_mode, r.act_mode, r.test_mode, r.updated_at, r.updated_by,
                               coalesce(u.name, '') as updated_by_name

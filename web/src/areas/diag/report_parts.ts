@@ -126,8 +126,8 @@ export function questionTable(r: Rep, wide = false): TemplateResult {
   })}</div></div>`;
 }
 
-/** 종합 코멘트 · 기타사항 상자(쓴 것만) */
+/** 종합 코멘트 · 선생님 한마디 상자(쓴 것만) */
 export function note(r: Rep, kind: "overall" | "note", title: string): TemplateResult | typeof nothing {
   const body = commentOf(r, kind)?.body;
-  return body ? html`<div class="dr-c"><h4>${title}</h4><p>${body}</p></div>` : nothing;
+  return body ? html`<div class=${`dr-c${kind === "overall" ? " dr-ov" : ""}`}><h4>${title}</h4><p>${body}</p></div>` : nothing;
 }
