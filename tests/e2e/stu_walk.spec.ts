@@ -236,13 +236,13 @@ test("A 4. 실전특강 › 학생·반편성: 넣기 · 반 넣기 · 반 옮�
   await open(page);
   await page.goto(`/#/weiz/class/${S.term}/roster`); await idle(page);
   writeFileSync(`${OUT}/A08_반편성_처음.yml`, await page.locator("main").ariaSnapshot());
-  await press(page.locator("main").getByRole("button", { name: "+ 학생 추가" }));
-  const d = page.getByRole("dialog", { name: "학생 추가" });
-  await type(d.getByLabel("학생 찾기"), "가상걷기");
-  await press(d.getByRole("button", { name: "찾기", exact: true }));
+  await press(page.locator("main").getByRole("button", { name: "+ 학생 넣기" }));
+  const d = page.getByRole("dialog", { name: "학생 넣기" });
+  await type(d.getByLabel("학생 검색"), "가상걷기");
+  await press(d.getByRole("button", { name: "검색", exact: true }));
   await expect(d.locator("label.item")).toHaveCount(3);
   for (const n of ["가상걷기갑", "가상걷기을"]) await press(d.locator("label.item", { hasText: n }).getByRole("checkbox"));
-  await expect(d).toContainText("2명 선택");
+  await expect(d).toContainText("2명 고름");
   await press(d.getByRole("button", { name: "넣기", exact: true }));
   await expect(d).toHaveCount(0);
   await idle(page);

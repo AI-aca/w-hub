@@ -88,15 +88,15 @@ export function mockList(days: MockDay[]): TemplateResult {
   const t = S.term!;
   if (!days.length) return html`<div class="card"><div class="empty">이 학기에 이은 ${EV} 회차가 없습니다. 실전특강 설정 › 평가·경보 기준에서 ${EV} 회차를 잇습니다.</div></div>`;
   const mk = mockMarks(t.sessions, days);
-  const review = new Map<string, Session>();
-  for (const s of t.sessions) { const v = mk.review.get(s.id); if (v) for (const p of v.split(", ")) review.set(p.replace(" 해설", ""), s); }
+  const review = new Map<number, Session>(); // 회차 번호 → 해설하는 수업(글을 잘라 읽지 않음)
+  for (const s of t.sessions) for (const no of mk.rno.get(s.id) ?? []) review.set(no, s);
   const now = today();
   const gap = (d: string) => Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${now}T00:00:00Z`)) / 86_400_000);
   return html`<div class="card" data-testid="ov-mocks"><div class="tbox"><table class="t" aria-label=${`${EV} 일정`}>
     <thead><tr><th class="num">회차</th><th>날짜</th><th>그날 수업</th><th>해설</th><th class="num">남은 날</th></tr></thead>
     <tbody>${days.map((d) => {
       const same = t.sessions.filter((s) => s.on_date === d.date && s.kind === "class");
-      const rv = review.get(`${d.no}회`);
+      const rv = review.get(d.no);
       const g = gap(d.date);
       return html`<tr class=${d.date < now ? "past" : ""}><td class="num">${d.no}회</td><td class="c nw">${dlabel(d.date)}</td>
         <td class="c">${same.length ? `${same[0].week_label || "수업"} · ${[...new Set(same.flatMap((s) => s.cells.map((c) => subjName(c.subject_id)).filter(Boolean)))].join(", ")}` : "수업 없음"}</td>

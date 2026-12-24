@@ -111,8 +111,8 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await d.getByRole("button", { name: "가상강사을 위로" }).click(); // 이름순(갑 · 병 · 을) → 갑 · 을 · 병
   await d.getByRole("button", { name: "가상강사을 위로" }).click(); // → 을 · 갑 · 병
   await expect(d.getByRole("button", { name: "적용" })).toBeDisabled();
-  await d.getByRole("button", { name: "미리보기" }).click();
-  const pv = d.getByRole("table", { name: "돌려 맡기 미리보기" });
+  await d.getByRole("button", { name: "미리 보기" }).click();
+  const pv = d.getByRole("table", { name: "돌려 맡기 미리 보기" });
   await expect(pv.locator("tbody tr")).toHaveCount(8);
   await expect(pv.locator("tbody tr").first()).toContainText("가상가1");
   await expect(pv.locator("tbody tr").first().locator("td").last()).toHaveText("가상강사을");
@@ -181,7 +181,7 @@ test("인쇄물 점검: 11월 진단 학생 리포트 반 전체 인쇄(A4 미�
   const saved = await call(request, "reportPeriodSave", { term_id: S.term, periods: [{ no: 0, name: "11월 진단", ids }], from: pv.saved ? (pv.periods as J[]).map((p) => ({ no: p.no, ver: p.ver })) : [] });
   expect(saved.conflict ?? false).toBe(false);
   await owner(page, `/#/weiz/class/${S.term}/report/${S.cls[0]}/nov`);
-  const all = page.getByRole("button", { name: "반 전체 인쇄·PDF" });
+  const all = page.getByRole("button", { name: "반 전체 인쇄" });
   await expect(all).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => { window.print = () => {}; });
   await all.click();

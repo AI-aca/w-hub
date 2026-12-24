@@ -27,6 +27,6 @@ export function openLog(scope: { day: string } | { month: string } | { setup: tr
       }));
       return { rows, more: r.next != null };
     },
-    note: isSetup ? "기준값을 바꾸면 그 날부터 학생수가 다시 셈해집니다. 되돌리려면 같은 값을 다시 넣습니다." : "지운 줄은 그 날 일별 보고 아래 ‘삭제한 줄’에서 되살립니다.",
+    note: isSetup ? "기준값을 바꾸면 그 날부터 학생수가 다시 셈해집니다. 되돌리려면 같은 값을 다시 넣습니다." : "삭제한 줄은 그 날 일별 보고 아래 ‘삭제한 줄’에서 되살립니다.",
   });
 }

@@ -156,9 +156,9 @@ for (const n of [3, 5]) {
     const rc = page.locator(".head .cond");
     await rc.getByLabel("반", { exact: true }).selectOption({ label: `W${n}반` });
     await expect(page.locator("table.roster tbody tr")).toHaveCount(2);
-    await rc.getByLabel("명단에서 찾기").fill("가상없는이름");
+    await rc.getByLabel("명단에서 검색").fill("가상없는이름");
     await expect(page.locator(".content .empty")).toContainText("조건에 맞는 학생이 없습니다");
-    await rc.getByLabel("명단에서 찾기").fill("");
+    await rc.getByLabel("명단에서 검색").fill("");
     await rc.getByLabel("반", { exact: true }).selectOption("all");
     await expect(page.locator("table.roster tbody tr")).toHaveCount(2 * n);
     // 엑셀 백업(서버): 반 이름이 시트에 들어가고 반 수와 관계없이 시트 7개(복습 테스트 더함)

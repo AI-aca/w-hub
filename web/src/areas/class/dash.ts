@@ -130,7 +130,7 @@ function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: str
       weeklyDirty.n++; // 판단을 다시 계산해 표·숫자 칸에 반영
       return { value: x.value };
     },
-    show: (x) => (x ? String(x) : "선택 안 함"), set: (x) => { r[f] = String(x ?? ""); },
+    show: (x) => (x ? String(x) : "고르지 않음"), set: (x) => { r[f] = String(x ?? ""); },
     drop: () => { r[f] = prev; app.redraw(); },
   });
 }
@@ -204,7 +204,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   ${careLine(app, Number(cls))}
   ${d.mock_miss?.length ? html`<div class="callout" role="status" data-testid="mock-miss" style="margin-bottom:var(--sp-3)">${EV}에 같은 이름의 과목 칸이 없어 ${EV} 점수를 빼고 셈한 과목: <b>${d.mock_miss.join(", ")}</b>. 과목 이름을 ${EV} 설정의 영역 이름과 같게 하면 들어갑니다.</div>` : nothing}
   ${phone() ? cards(rows, fset, link, see) : html`<div class="card" style="margin-bottom:12px"><div class="ch"><b>반 명단</b><span class="note">머리글을 누르면 정렬</span></div>
-    <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "name" ? html`<th class="c">평가 상세</th><th class="c" title="최종 종합 하위 5명 · 반이 5명 이하이면 반 평균보다 낮은 학생만(관리 대상 › 반별)">집중관리</th>` : nothing}`)}</tr></thead>
+    <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "name" ? html`<th class="c">평가 상세</th><th class="c" title="최종 종합 하위 5명 · 반이 5명 이하이면 반 평균보다 낮은 학생만(관리 대상 › 반별)">관리 대상</th>` : nothing}`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class=${r.student_id === pick ? "pick" : ""} data-sid=${r.student_id}>${cols.map((c) => {
       const v = c.v(r);
       if (c.k === "name") return html`<td class="l"><b>${link(r)}</b></td><td class="c">${see(r)}</td><td class="c">${fset.has(r.student_id) ? "집중" : "-"}</td>`;
@@ -222,7 +222,7 @@ function schoolSel(app: App, d: EvResp, r: EvRow, f: "hope1" | "hope2", ed: bool
   const cur = r[f];
   return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(`dash:hope:${S.termId}:${r.student_id}:${f}`)} ?disabled=${!ed} .value=${live(cur ?? "")}
     @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = r[f] ?? ""; r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
-    <option value="">선택 안 함</option>${d.groups.map((g) => html`<option value=${g} ?selected=${cur === g}>${schoolLabel(g)}</option>`)}</select>`;
+    <option value="">고르지 않음</option>${d.groups.map((g) => html`<option value=${g} ?selected=${cur === g}>${schoolLabel(g)}</option>`)}</select>`;
 }
 
 /** 학교 이름 → 지원 가능 표의 줄 번호(서버 groups = 학교 8곳 차례). 없으면 null */

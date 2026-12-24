@@ -80,160 +80,19 @@
   "web/src/areas/analysis/ai_text.ts": {
    "고친 분 → 고친 사람 · 저장한 사람 · 올린 사람": 1
   },
-  "web/src/areas/class/care.ts": {
-   "리포트 차수 → 리포트 기간": 2
-  },
-  "web/src/areas/class/dash.ts": {
-   "선택(고르는 동작) → 고른 · 고르기": 2,
-   "없어진 실전특강 화면 이름 → 평가 › 반 명단 · 평가 › 관리 대상 · 모의고사 › 성적표": 1
-  },
-  "web/src/areas/class/followup.ts": {
-   "작성 교사·교사 선택 → 작성 선생님 · 선생님 고르기": 2,
-   "선택(고르는 동작) → 고른 · 고르기": 1
-  },
-  "web/src/areas/class/guide_text.ts": {
-   "리포트 차수 → 리포트 기간": 3
-  },
-  "web/src/areas/class/homeroom.ts": {
-   "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 1,
-   "미리보기 → 미리 보기": 3,
-   "선택(고르는 동작) → 고른 · 고르기": 1
-  },
-  "web/src/areas/class/log.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
-  },
   "web/src/areas/class/mockskip.ts": {
-   "결시 → 미응시": 4,
-   "홀로 쓴 회 → 회차": 4
-  },
-  "web/src/areas/class/notes.ts": {
-   "보고 등록·건의 등록 → 보고 쓰기 · 요청 쓰기": 2
-  },
-  "web/src/areas/class/plan.ts": {
-   "지우다 → 삭제": 1,
-   "학급별 보기(실전특강) → 반별 보기": 2
-  },
-  "web/src/areas/class/report.ts": {
-   "인쇄 단추 다른 이름 → PDF로 저장 · 인쇄·PDF · 반 전체 인쇄": 1,
-   "홀로 쓴 회 → 회차": 2,
-   "리포트 차수 → 리포트 기간": 1
-  },
-  "web/src/areas/class/roster.ts": {
-   "학생 추가 → 학생 넣기": 3,
-   "찾기(칸·단추 이름) → 검색": 6,
-   "선택(고르는 동작) → 고른 · 고르기": 1
-  },
-  "web/src/areas/class/rowbase.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/class/rules.ts": {
-   "고친 것 취소 → 고친 것 버리기": 2,
-   "홀로 쓴 회 → 회차": 1,
-   "지우다 → 삭제": 1,
-   "더하기 → 추가": 2
-  },
-  "web/src/areas/class/syllabus.ts": {
-   "인쇄 단추 다른 이름 → PDF로 저장 · 인쇄·PDF · 반 전체 인쇄": 1
-  },
-  "web/src/areas/class/timetable.ts": {
-   "생성 → 만들기 · 만듦 · 아직 없음": 5
-  },
-  "web/src/areas/class/tt_more.ts": {
-   "홀로 쓴 회 → 회차": 5,
-   "새로·최신 불러오기 → 다시 불러오기": 1
-  },
-  "web/src/areas/class/view.ts": {
-   "지우다 → 삭제": 1,
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
-  },
-  "web/src/areas/class/week.ts": {
-   "생성 → 만들기 · 만듦 · 아직 없음": 1
-  },
-  "web/src/areas/daily/help.ts": {
-   "지우다 → 삭제": 1
-  },
-  "web/src/areas/daily/log.ts": {
-   "지우다 → 삭제": 1
+   "결시 → 미응시": 4
   },
   "web/src/areas/daily/settings.ts": {
-   "지우다 → 삭제": 2,
-   "고친 분 → 고친 사람 · 저장한 사람 · 올린 사람": 1,
-   "더하기 → 추가": 1
-  },
-  "web/src/areas/daily/view.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
+   "고친 분 → 고친 사람 · 저장한 사람 · 올린 사람": 1
   },
   "web/src/areas/home/view.ts": {
    "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 1
   },
-  "web/src/areas/scores/cond.ts": {
-   "찾기(칸·단추 이름) → 검색": 2
-  },
   "web/src/areas/scores/guide_text.ts": {
    "지우다 → 삭제": 2,
-   "결과 엑셀 내보내기·엑셀로 내려받기 → 엑셀로 내보내기": 1,
-   "일괄 ZIP 이미지 → 일괄 이미지 (ZIP)": 1,
-   "찾기(칸·단추 이름) → 검색": 1,
    "회차(모의고사) → 차수": 1,
    "미리보기 → 미리 보기": 1
-  },
-  "web/src/areas/scores/input.ts": {
-   "찾기(칸·단추 이름) → 검색": 4
-  },
-  "web/src/areas/scores/input_save.ts": {
-   "지우다 → 삭제": 1
-  },
-  "web/src/areas/scores/manage.ts": {
-   "결과 엑셀 내보내기·엑셀로 내려받기 → 엑셀로 내보내기": 2,
-   "수정 → 고치기": 2,
-   "미리보기 → 미리 보기": 1
-  },
-  "web/src/areas/scores/pair.ts": {
-   "컷 → 커트라인": 5,
-   "결과 엑셀 내보내기·엑셀로 내려받기 → 엑셀로 내보내기": 1
-  },
-  "web/src/areas/scores/report.ts": {
-   "일괄 ZIP 이미지 → 일괄 이미지 (ZIP)": 2
-  },
-  "web/src/areas/scores/report_export.ts": {
-   "선택(고르는 동작) → 고른 · 고르기": 1,
-   "일괄 ZIP 이미지 → 일괄 이미지 (ZIP)": 1
-  },
-  "web/src/areas/scores/results.ts": {
-   "결과 엑셀 내보내기·엑셀로 내려받기 → 엑셀로 내보내기": 2,
-   "순위·등수 → 석차": 10
-  },
-  "web/src/areas/scores/settings.ts": {
-   "더하기 → 추가": 1,
-   "고친 분 → 고친 사람 · 저장한 사람 · 올린 사람": 1
-  },
-  "web/src/areas/scores/setup_save.ts": {
-   "지우다 → 삭제": 1
-  },
-  "web/src/areas/scores/view.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
-  },
-  "web/src/areas/students/detail.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
-  },
-  "web/src/areas/students/foreign_reg.ts": {
-   "지우다 → 삭제": 1
-  },
-  "web/src/areas/students/info.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 2
-  },
-  "web/src/areas/students/regpick.ts": {
-   "찾기(칸·단추 이름) → 검색": 1
-  },
-  "web/src/areas/students/tab_class.ts": {
-   "순위·등수 → 석차": 1,
-   "없어진 실전특강 화면 이름 → 평가 › 반 명단 · 평가 › 관리 대상 · 모의고사 › 성적표": 1
-  },
-  "web/src/areas/students/tracks.ts": {
-   "지우다 → 삭제": 4
-  },
-  "web/src/areas/students/view.ts": {
-   "찾기(칸·단추 이름) → 검색": 3
   },
   "web/src/shared/ui/homepage_push.ts": {
    "비고·메모 겹쳐 쓴 칸 → 비고": 1
@@ -242,9 +101,6 @@
    "뒤 학생 → 다음 학생": 1
   },
   "web/src/shell/classmove.ts": {
-   "지우다 → 삭제": 1,
-   "새로·최신 불러오기 → 다시 불러오기": 1,
-   "이력 → 바뀐 내역 · ○○ 기록 · 이전 버전": 3,
    "결시 → 미응시": 1
   },
   "web/src/shell/denied.ts": {
@@ -254,18 +110,8 @@
    "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
   },
   "web/src/shell/guide/content.ts": {
-   "찾기(칸·단추 이름) → 검색": 2,
-   "결과 엑셀 내보내기·엑셀로 내려받기 → 엑셀로 내보내기": 1,
-   "뽑다(인쇄) → 인쇄": 4,
    "뒤 학생 → 다음 학생": 2,
-   "더하기 → 추가": 3,
-   "학기 칸에서 차수 → 학기": 1,
-   "생성 → 만들기 · 만듦 · 아직 없음": 2,
-   "학급별 보기(실전특강) → 반별 보기": 1,
-   "학생 추가 → 학생 넣기": 1,
-   "리포트 차수 → 리포트 기간": 1,
-   "인쇄 단추 다른 이름 → PDF로 저장 · 인쇄·PDF · 반 전체 인쇄": 1,
-   "고친 것 취소 → 고친 것 버리기": 1,
+   "더하기 → 추가": 1,
    "보기 권한·편집 권한 → 열람 권한 · 입력 권한": 2
   }
  },

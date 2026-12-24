@@ -177,9 +177,9 @@ test("진단비 기본 금액: 새 진단 줄에만 쓰이고 이미 넣은 줄�
   await expect(page.getByText("금액은 진단비(기본 25,000원)")).toBeVisible();
 });
 
-test("비용 구분 목록: 더하기 · 이름 바꾸기 · 순서 · 빼기(묻고) — 이미 넣은 비용 줄의 구분은 그대로", async ({ page, request }) => {
+test("비용 구분 목록: 추가 · 이름 바꾸기 · 순서 · 빼기(묻고) — 이미 넣은 비용 줄의 구분은 그대로", async ({ page, request }) => {
   await openAs(page, "ds-ad@test.kr", SET);
-  await page.getByRole("button", { name: "+ 구분 더하기" }).click();
+  await page.getByRole("button", { name: "+ 구분 추가" }).click();
   await page.getByLabel("새 비용 구분").fill("가상현금");
   await page.getByLabel("새 비용 구분").press("Tab");
   await saved(page);
@@ -394,7 +394,7 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await expect(call(request, "dailyEntrySave", { day: "2026-02-28", values: { type: "new", course: "regular", student_name: "가상학생50", amount: 100000 } }, S.ed)).rejects.toThrow(serverWhy);
   // 설정: 시작 기준값(2월) 줄의 날짜·숫자가 잠기고 표 위에 까닭 — 까닭(메모) 칸은 고칠 수 있음
   await openAs(page, "ds-ad@test.kr", SET);
-  await expect(page.getByTestId("daily-base-locked")).toHaveText(`2026-02-27 (금) 기준값은 지금 날짜·숫자를 고치거나 지울 수 없습니다(뒤에 마감한 달만 있는 줄은 까닭 칸을 고칠 수 있음). ${why}`);
+  await expect(page.getByTestId("daily-base-locked")).toHaveText(`2026-02-27 (금) 기준값은 지금 날짜·숫자를 고치거나 삭제할 수 없습니다(뒤에 마감한 달만 있는 줄은 까닭 칸을 고칠 수 있음). ${why}`);
   await expect(baseRow(page, 0).getByLabel("2026-02-27 (금) 기준값 특강")).toBeDisabled();
   await expect(baseRow(page, 0).getByLabel("시작 기준값 날짜")).toBeDisabled();
   const memo = baseRow(page, 0).getByLabel("2026-02-27 (금) 기준값 까닭");

@@ -67,7 +67,7 @@ test("준비: 권한 셋(관리 · 편집 · 보기) · 학생 다섯 종류 —
   await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await reg.getByRole("tab", { name: "이미 있는 학생" }).click();
-  await reg.getByLabel("학생 찾기").fill(late.name);
+  await reg.getByLabel("학생 검색").fill(late.name);
   await reg.getByRole("radio", { name: new RegExp(late.name) }).check();
   await reg.locator("[data-act=reg-pick-save]").click();
   await expect(reg).toHaveCount(0, { timeout: SLOW });

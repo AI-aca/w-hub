@@ -48,7 +48,7 @@ test("원장: 수업 설정 — 과정·학기·과목·반", async ({ page }) =
   await shot(page, "11_수업_설정");
 });
 
-test("시간표 요약 → 주차 일괄 생성 → 상세", async ({ page }) => {
+test("시간표 요약 → 주차 한꺼번에 만들기 → 상세", async ({ page }) => {
   await owner(page);
   await side(page).getByRole("link", { name: "시간표" }).click();
   await page.getByRole("button", { name: "+ 시간대 추가" }).click();
@@ -63,9 +63,9 @@ test("시간표 요약 → 주차 일괄 생성 → 상세", async ({ page }) =>
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("table.tt tbody")).toContainText("대수");
   await shot(page, "12_시간표_요약");
-  await page.getByRole("button", { name: "주차 일괄 생성" }).click();
+  await page.getByRole("button", { name: "주차 한꺼번에 만들기" }).click();
   await dlg(page).getByLabel("토요일 날짜").fill("2026-08-22");
-  await dlg(page).getByRole("button", { name: "복사 생성하기" }).click();
+  await dlg(page).getByRole("button", { name: "복사해 만들기" }).click();
   await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
   await expect(page.locator("table.tt tbody tr")).toHaveCount(1);
   await expect(page.locator("table.tt tbody")).toContainText("2026-08-22 (토)");
@@ -180,15 +180,15 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정은 없앰"
   await expect(page.locator(".toast.bad")).toHaveCount(0);
   await shot(page, "14_진도_수학");
   await planAligned(page, "진도 수학 과목별 보기");
-  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "학급별 보기" }); // 보기 방식은 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
-  await planAligned(page, "진도 수학 학급별 보기");
+  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "반별 보기" }); // 보기 방식은 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
+  await planAligned(page, "진도 수학 반별 보기");
   await side(page).getByRole("link", { name: "진도" }).click();
   await page.getByRole("combobox", { name: "분야" }).selectOption({ label: "과학" }); // 분야(수학 · 과학)는 진도 보기 탭의 조건 줄 고르기(0044)
   await page.getByRole("button", { name: "+ 주차 추가" }).click();
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await planAligned(page, "진도 과학 과목별 보기");
-  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "학급별 보기" }); // 보기 방식은 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
-  await planAligned(page, "진도 과학 학급별 보기");
+  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "반별 보기" }); // 보기 방식은 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
+  await planAligned(page, "진도 과학 반별 보기");
   // 업무 일정은 원장님 결정(2026-12-10)으로 없앰: 왼쪽에 없고, 옛 주소는 수업 현황으로 간다
   await expect(side(page).getByRole("link", { name: "업무 일정" })).toHaveCount(0);
   await page.evaluate(() => { location.hash = location.hash.replace(/\/[^/]+$/, "/tasks"); });
@@ -574,7 +574,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await cond.getByRole("tab", { name: "관리 대상" }).click();
   await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
   await expect(cond.getByLabel("묶음", { exact: true })).toHaveValue("class"); // 강사로 연결되지 않은 원장 = 반별
-  await expect(cond.getByLabel("리포트 차수", { exact: true }).locator("option:checked")).toHaveText("지금까지");
+  await expect(cond.getByLabel("리포트 기간", { exact: true }).locator("option:checked")).toHaveText("지금까지");
   await cond.getByLabel("반", { exact: true }).selectOption({ label: "P반(Photon)" });
   await cond.getByLabel("상태", { exact: true }).selectOption("all"); // 조치한 줄도 보이게(처리할 것만 보면 기록한 줄은 빠짐)
   const low = page.locator('table.fu tbody tr[data-kind="low5"]');
@@ -597,7 +597,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await fuBtn().click();
   await expect(dlg(page)).toHaveAttribute("aria-label", "조치 기록 — 이두리");
   await expect(dlg(page).getByLabel("내용"), "버리고 닫은 글은 남지 않음").toHaveValue("");
-  await expect(dlg(page).getByLabel("작성 교사").locator("option:checked")).toHaveText("소속선생");
+  await expect(dlg(page).getByLabel("작성 선생님").locator("option:checked")).toHaveText("소속선생");
   await dlg(page).getByLabel("조치 유형").selectOption("학부모 상담");
   await dlg(page).getByLabel("내용").fill("전화 상담 15분");
   { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_fu_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
