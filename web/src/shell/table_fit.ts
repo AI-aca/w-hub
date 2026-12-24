@@ -47,7 +47,7 @@ function fit(box: HTMLElement): void {
   //   화면 카드를 옮겨 담은 종이(일일보고 보기·인쇄)는 화면에서 붙은 여백(글자에 바로 쓴 값)을 지우고 끝낸다 — 남기면 종이 폭을 넘는다
   if (box.closest(".paper")) {
     for (const t of box.querySelectorAll<HTMLTableElement>(":scope > table.t")) {
-      t.classList.remove("fit-wrap");
+      t.classList.remove("fit-wrap", "fit-tight");
       for (const r of t.rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
     }
     return;
@@ -58,7 +58,7 @@ function fit(box: HTMLElement): void {
     const n = head.cells.length;
     const rows = [...t.rows].filter((r) => r.cells.length === n);
     for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
-    t.classList.remove("fit-wrap");
+    t.classList.remove("fit-wrap", "fit-tight");
     if (t.querySelector("td[data-wrap]")) continue;
     const over = t.getBoundingClientRect().width > box.clientWidth + 1;
     if (!wide?.matches && over) continue;
@@ -71,7 +71,12 @@ function fit(box: HTMLElement): void {
     // 여백을 줄여도 넓은 화면에서 상자보다 넓으면 칸 글자를 낱말 단위로 줄바꿈하게 한다(frame.css .fit-wrap — 카드 밖으로 나가지 않게, CI 화면 흠 '표_카드밖' 둘째)
     //   넓은 표 상자(.tbox-wide)는 1599 아래에서 옆으로 밀리므로 줄바꿈하지 않는다(1600 이상에서 넘칠 때만)
     const rolls = box.classList.contains("tbox-wide") && !wide1600?.matches;
-    if (wide?.matches && !rolls && base === "var(--sp-3)" && t.getBoundingClientRect().width > box.clientWidth + 1) { t.classList.add("fit-wrap"); continue; } // 꺾는 표는 남는 폭이 없음(나누면 여백이 늘어 더 꺾임)
+    if (wide?.matches && !rolls && base === "var(--sp-3)" && t.getBoundingClientRect().width > box.clientWidth + 1) {
+      t.classList.add("fit-wrap");
+      // 꺾고도 몇 px 넓으면(모의고사 순위별 정리 17칸) 여백을 8px 까지 줄인다(frame.css .fit-tight — 머리가 여러 줄인 표는 본문 칸이 위 12px 를 받지 못한다) — 표가 옆으로 조금 밀리지 않게
+      if (t.getBoundingClientRect().width > box.clientWidth + 1) t.classList.add("fit-tight");
+      continue;
+    } // 꺾는 표는 남는 폭이 없음(나누면 여백이 늘어 더 꺾임)
     const body = rows.filter((r) => r.parentElement?.tagName === "TBODY").slice(0, ROWS);
     const lo: number[] = [], hi: number[] = [];
     for (let i = 0; i < n; i++) {
