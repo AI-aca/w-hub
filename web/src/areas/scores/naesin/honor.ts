@@ -16,7 +16,7 @@ import { toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { N } from "./state";
-import { centerName, qRows, wrap } from "./results";
+import { centerName, inputGo, qRows, wrap } from "./results";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
 import { scoreMark } from "../../../shared/core/naesin_pick";
@@ -69,7 +69,7 @@ export function honorPushBtn(app: App): TemplateResult | undefined {
   const { canPush, pushWhy } = pushState(app), rows = qRows(app, false);
   if (!canPush || !rows) return undefined;
   const n = honorGroups(rows, N.sem, N.period, H.cut, H.groups).reduce((a, [, rs]) => a + rs.length, 0);
-  return html`<button class="btn pri" ?disabled=${!n || !!pushWhy} title=${pushWhy || "가린 이름 명단을 홈페이지 검토 대기로 보냅니다"}
+  return html`<button class="btn pri" ?disabled=${!n || !!pushWhy} aria-describedby=${!n && !pushWhy ? "nr-push-why" : nothing} title=${pushWhy || (!n ? "명단이 비어 보낼 것이 없습니다" : "") || "가린 이름 명단을 홈페이지 검토 대기로 보냅니다"}
     @click=${() => pushHonorsList(app, centerName())}>명단으로 홈페이지 보내기</button>`;
 }
 
@@ -130,7 +130,8 @@ export function honorMain(app: App): TemplateResult {
         <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="우수자 명단"><thead><tr><th>이름</th><th>학교</th><th>학년</th><th>점수</th></tr></thead>
           <tbody>${picked.map(({ r }) => html`<tr><td class="l">${nameCell(r)}</td><td class="l">${r.school_name}</td>
             <td class="c">${r.level}${r.grade}</td><td class="c num">${Number(r.score) >= FULL ? html`<b>${f1(Number(r.score))}</b>` : f1(Number(r.score))}</td></tr>`)}</tbody></table></div></div></div>`, "6+6")
-    : html`${bar}<div class="card nr-mt"><div class="empty">${cutText(H.cut)} 학생이 없습니다${otherExams()}</div></div>`);
+    : html`${bar}<div class="card nr-mt"><div class="empty blank"><p>${cutText(H.cut)} 학생이 없습니다${otherExams()}</p>${scoreMark(N.marks, { sem: N.sem, period: N.period }) === 0 ? inputGo(app) : nothing}
+      ${canPush && !pushWhy ? html`<p class="note full" id="nr-push-why">명단이 비어 [명단으로 홈페이지 보내기]는 꺼져 있습니다.</p>` : nothing}</div></div>`);
 }
 
 /** 빈 명단 아래: 이 학년도 다른 시험에 입력된 성적 수(찾기 시험 A07 — 처음 열린 시험이 비어 시험을 바꿔야 하는 줄 몰랐음). 시험은 위 시험 탭에서 고른다 */

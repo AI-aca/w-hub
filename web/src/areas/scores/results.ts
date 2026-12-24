@@ -1,6 +1,7 @@
 // 모의고사 › 종합성적(원본 L1252~L1310)·순위별 정리(원본 L1313~L1359). 숫자는 모두 계산 파일(서버와 같은 파일, 원본과 차이 0).
 // 결과를 보여 주는 표라 목록 표(table.t, 화면_기준 4-3). 센터·학년·과거 자료 보기는 조건 줄(cond.ts)에서 고르고 보이는 줄만 거른다:
 // 석차·백분위는 늘 시험 전체(전 센터, 보존용 기록 포함) 기준이고, 센터를 고르면 그 센터 학생만 보이며 번호는 그 안에서 다시 매긴다(C-22).
+// 종합성적의 반(지금 수강 중인 반)도 보이는 줄만 거른다(class_pick.ts).
 // 백분위 = 석차 ÷ 응시자 수(작을수록 상위, Q-11 그대로 — 화면에 '상위 몇 %' 설명).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
@@ -12,6 +13,7 @@ import type { App } from "../../shell/app";
 import { calcOf, isPast, labelOf, M, type Sheet, shown, type Taker } from "./state";
 import { stuSees } from "../../shell/studentreg";
 import { stuName } from "../../shared/ui/stuname";
+import { classWait, classText, inClass } from "./class_pick";
 import { convNa } from "./conv_bad";
 
 const R = { foldM: false, foldS: false, by: "conv", sort: null as null | { key: string; f: "v" | "rk" | "pct"; asc: boolean } };
@@ -25,19 +27,19 @@ const EMPTY = "입력된 학생이 없습니다. [성적 입력]에서 + 학생 
 export function totalMain(app: App, s: Sheet): TemplateResult {
   const k = calcOf(s);
   if (!k.N) return noRows(EMPTY);
-  const shownIdx = s.takers.map((_, i) => i).filter((i) => shown(s.takers[i]));
+  const shownIdx = s.takers.map((_, i) => i).filter((i) => shown(s.takers[i]) && inClass(s.takers[i]));
   const keys: [string, string, number][] = [...k.mA.map((a, i) => ["m" + i, a, k.max.m[i]] as [string, string, number]), ["mt", "수학 합계", k.max.mt],
     ...k.sA.map((a, i) => ["s" + i, a, k.max.s[i]] as [string, string, number]), ["st", "과학 합계", k.max.st], ["tot", "총점", k.max.tot], ["conv", "환산 점수", k.max.ct]];
   const avgOf = (key: string) => (key === "mt" ? k.A.mt : key === "st" ? k.A.st : key === "tot" ? k.A.tot : key === "conv" ? k.A.ct : k.cols[key].avg);
   const vis = keys.filter(([key]) => (key[0] === "m" && key !== "mt" ? !R.foldM : key[0] === "s" && key !== "st" ? !R.foldS : true));
   const sumCls = (key: string) => (["mt", "st", "tot", "conv"].includes(key) ? "sum" : "");
   const xls = () => {
-    const rows: Cell[][] = [["번호", "이름", "센터", "학년", ...keys.flatMap(([, l]) => [l, l + " 석차", l + " 백분위"])]];
-    shownIdx.forEach((i, n) => { const t = s.takers[i]; rows.push([n + 1, labelOf(t), t.center, t.grade || "", ...keys.flatMap(([key]) => { const c = k.cols[key]; return [c.v[i] == null ? "-" : numFmt(c.v[i], "0.0"), c.rk[i] ?? "미응시", pctCell(c.pct[i], "미응시")]; })]); });
-    downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}${gradeTag()}.xlsx`, [{ name: "종합성적", rows, head: 1 }]);
+    const rows: Cell[][] = [["번호", "이름", "센터", "학년", "반(지금)", ...keys.flatMap(([, l]) => [l, l + " 석차", l + " 백분위"])]];
+    shownIdx.forEach((i, n) => { const t = s.takers[i]; rows.push([n + 1, labelOf(t), t.center, t.grade || "", classText(t), ...keys.flatMap(([key]) => { const c = k.cols[key]; return [c.v[i] == null ? "-" : numFmt(c.v[i], "0.0"), c.rk[i] ?? "미응시", pctCell(c.pct[i], "미응시")]; })]); });
+    downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}${gradeTag()}${M.cls ? "_" + M.cls : ""}.xlsx`, [{ name: "종합성적", rows, head: 1 }]);
   };
   return html`<div class="content">
-    <div class="pickbar"><div class="sp"></div><button class="btn sm" @click=${xls}>결과 엑셀 내보내기</button></div>
+    <div class="pickbar"><div class="sp"></div><button class="btn sm" ?disabled=${classWait()} title=${classWait() ? "반을 받은 뒤에 내보낼 수 있습니다." : ""} @click=${xls}>결과 엑셀 내보내기</button></div>
     <div class="card" style="margin-bottom:14px"><div class="ch"><h3>백분위 구간별 환산 점수 평균</h3></div><div class="cb tbox">
       <table class="t mk-band"><thead><tr><th>구분</th>${k.bands.map((b) => html`<th>${Math.round(b.lo * 100)}~${Math.round(b.hi * 100)}%</th>`)}</tr></thead>
       <tbody><tr><td class="l">수학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.m)}</td>`)}</tr><tr><td>과학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.s)}</td>`)}</tr></tbody></table></div></div>
@@ -45,7 +47,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
       <button class="btn sm" @click=${() => { const f = !(R.foldM || R.foldS); R.foldM = R.foldS = f; app.redraw(); }}>${R.foldM || R.foldS ? "전체 펼치기" : "전체 접기"}</button></div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="종합성적">
       <thead>
-        <tr><th rowspan="3">번호</th><th rowspan="3">이름</th><th rowspan="3">센터</th><th rowspan="3">학년</th>
+        <tr><th rowspan="3">번호</th><th rowspan="3">이름</th><th rowspan="3">센터</th><th rowspan="3">학년</th><th rowspan="3">반(지금)</th>
           <th class="grp click" colspan=${(R.foldM ? 1 : k.mA.length + 1) * 3} @click=${() => { R.foldM = !R.foldM; app.redraw(); }}>수학 ${R.foldM ? "▸" : "▾"}</th>
           <th class="grp click" colspan=${(R.foldS ? 1 : k.sA.length + 1) * 3} @click=${() => { R.foldS = !R.foldS; app.redraw(); }}>과학 ${R.foldS ? "▸" : "▾"}</th>
           <th class="grp" colspan="6">합계</th></tr>
@@ -53,11 +55,11 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
         <tr class="r3">${vis.map(() => html`<th class="num">점수</th><th class="num">석차</th><th class="num">백분위</th>`)}</tr>
       </thead>
       <tbody>${shownIdx.length ? shownIdx.map((i, n) => { const t = s.takers[i]; return html`<tr class=${isPast(t) ? "past" : ""}>
-        <td class="num">${n + 1}</td><td class="nw">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.grade || "-"}</td>
+        <td class="num">${n + 1}</td><td class="nw">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.grade || "-"}</td><td class="nw">${classText(t)}</td>
         ${vis.map(([key]) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "미응시") : "미응시"; return html`<td class="num ${sumCls(key)}">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? na}</td><td class="num note">${fp(c.pct[i], na)}</td>`; })}</tr>`; })
-        : html`<tr><td colspan=${4 + vis.length * 3} class="empty">고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요.</td></tr>`}
+        : html`<tr><td colspan=${5 + vis.length * 3} class="empty">고른 센터·학년·반에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]·[전체 반]을 고르세요.</td></tr>`}
       </tbody></table></div>
-    <p class="note" style="margin:var(--sp-2) 0 0">석차·백분위는 전체(전 센터) 기준입니다. 머리글의 [수학]·[과학]을 누르면 영역별 점수를 접거나 펼칩니다. ${PCT_NOTE}</p></div>`;
+    <p class="note" style="margin:var(--sp-2) 0 0">석차·백분위는 전체(전 센터) 기준입니다. 반은 지금 수강 중인 실전특강 반 기준입니다(시험 날의 반이 아님). 머리글의 [수학]·[과학]을 누르면 영역별 점수를 접거나 펼칩니다. ${PCT_NOTE}</p></div>`;
 }
 
 const BY: Record<string, string> = { mt: "수학 석차", st: "과학 석차", tot: "총점(종합) 석차", conv: "환산 석차" };

@@ -163,7 +163,11 @@
 .an-filters select{height:var(--ctl);min-width:110px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-2);background:var(--panel);font-size:var(--fs-m);color:var(--ink)}
 .set-stack{display:flex;flex-direction:column;gap:var(--sp-3)}
 .an-scores{margin-top:var(--sp-3)}
-.an-scores h3{margin:0 0 var(--sp-2);font-size:var(--fs-m)}
+.an-scores .kpis{margin-top:0}
+.an-scores-f{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3)}
+/* 문항이 없는 시험: 이 학교에서 리포트가 있는 시험 목록(report.ts) */
+.an-reps{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-2);padding-top:var(--sp-3);border-top:1px solid var(--line2);color:var(--ink)}
+.an-reps>div{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .an-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3)}
 @media (max-width:1099px){.an-charts{grid-template-columns:1fr}}
 .an-chart{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-3) var(--sp-3);min-width:0}
