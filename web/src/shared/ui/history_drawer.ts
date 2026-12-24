@@ -34,13 +34,13 @@ export function openHistoryDrawer(o: {
 }): { close: () => void; reload: () => Promise<void> } {
   const st = { loading: true, busy: false, err: "", rows: [] as HistoryRow[], more: false, filter: o.filters?.[0]?.key ?? "", moreBusy: false, saving: false };
   const body = (): TemplateResult => {
-    const filters = o.filters?.length ? html`<div class="seg hd-filter" role="group" aria-label="바뀐 내역 거르기" style="margin-bottom:10px;width:fit-content">${o.filters.map((f) =>
+    const filters = o.filters?.length ? html`<div class="seg hd-filter" role="group" aria-label="바뀐 내역 거르기" style="margin-bottom:10px;width:fit-content;max-width:100%;flex-wrap:wrap">${o.filters.map((f) =>
       html`<button class=${st.filter === f.key ? "on" : ""} aria-pressed=${st.filter === f.key ? "true" : "false"} @click=${() => { if (st.filter !== f.key) { st.filter = f.key; void reload(); } }}>${f.label}</button>`)}</div>` : nothing;
     if (st.loading) return html`${filters}<div class="loading">불러오는 중…</div>`;
     if (st.err) return html`${filters}<div class="empty" role="alert">${st.err}<div style="margin-top:10px"><button class="btn sm" @click=${() => void reload()}>다시 시도</button></div></div>`;
     const canUndo = !!o.onUndo;
     return html`${filters}
-      <div class="tbox"><table class="t" aria-label="바뀐 내역">
+      <div class="tbox"><table class="t hd-t" aria-label="바뀐 내역">
         <thead><tr><th>시각</th><th>누가</th><th>동작</th><th>대상</th><th>칸</th><th>이전 → 이후</th>${canUndo ? html`<th></th>` : nothing}</tr></thead>
         <tbody>${st.rows.length ? st.rows.map((r) => html`<tr>
           <td>${dtcell(r.at)}</td>

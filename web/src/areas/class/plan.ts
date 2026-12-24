@@ -14,7 +14,7 @@ import { classCond, setupGo } from "./cond";
 import { drafts } from "../../shared/ui/drafts";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
-import { SEL_W } from "./syllabus";
+import { SEL_FIT, SEL_W } from "./syllabus";
 import { href } from "../../shared/core/route";
 import { cellSave, classLogButton, heldRaw, saveOnce, saveView, sendingCell } from "./log";
 
@@ -97,7 +97,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
         ${(["math", "science"] as const).map((k) => html`<option value=${k} ?selected=${(k === "math") === (cat === "수학")}>${k === "math" ? "수학" : "과학"}</option>`)}</select>`}
       ${html`<select class="sel" style=${SEL_W} aria-label="보기" @change=${(e: Event) => { v.mode = (e.target as HTMLSelectElement).value as typeof v.mode; v.pick = 0; app.redraw(); }}>
         ${(["subject", "class"] as const).map((m) => html`<option value=${m} ?selected=${v.mode === m}>${m === "subject" ? "과목별 보기" : "학급별 보기"}</option>`)}</select>`}
-      ${opts.length ? html`<select class="sel" style=${SEL_W} aria-label=${`보기 ${unit}`} @change=${(e: Event) => { v.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
+      ${opts.length ? html`<select class="sel fit" style=${SEL_FIT} aria-label=${`보기 ${unit}`} @change=${(e: Event) => { v.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
         ${opts.map((o) => html`<option value=${String(o.id)} ?selected=${o.id === v.pick}>${o.name}</option>`)}</select>` : html`<span class="note">고를 ${cat} ${unit}이 없습니다</span>`}`),
   });
   const cell = (w: Week, r: number, ci: number, col: { id: number; name: string }) => {
