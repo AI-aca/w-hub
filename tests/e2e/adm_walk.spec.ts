@@ -126,7 +126,7 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   await press(row(page, A.name).getByRole("link", { name: "결과표 · 점수 근거" }));
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".dg-ring .c b").first()).toHaveText(String(score));
-  for (const t of ["교사용", "관리자용"]) {
+  for (const t of ["선생님용", "관리자용"]) {
     await press(rep.getByRole("tab", { name: t }));
     await expect(rep.getByRole("tab", { name: t })).toHaveAttribute("aria-selected", "true");
     await expect(rep.locator(".dg-ring .c b").first(), `${t} 점수`).toHaveText(String(score));
@@ -143,7 +143,7 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);
   await press(rep.getByRole("button", { name: "닫기" }));
   await expect(rep).toHaveCount(0);
-  done(W, "결과표(학부모용 → 교사용 → 관리자용) → 점수 근거 → 학부모용 인쇄 → 닫기");
+  done(W, "결과표(학부모용 → 선생님용 → 관리자용) → 점수 근거 → 학부모용 인쇄 → 닫기");
 
   // 4. 예상질문 만들기(생기부 기반, 가짜 AI)
   await press(top(page, "면접"));

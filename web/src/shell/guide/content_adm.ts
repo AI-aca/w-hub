@@ -20,7 +20,7 @@ export const ADM_MENUS: Record<string, MenuGuide> = {
     { id: "r-rep", title: "진단 결과표·점수 근거 보고 인쇄하기", ws: "weiz", need: { area: ADM, role: "viewer" }, steps: [
       { text: "[생기부 진단] 목록 줄의 [결과표 · 점수 근거]를 누르면 진단 결과표가 목록 위 큰 창으로 열립니다.", clip: "r-rep-1", go: to("record") },
       { text: "창 위 [인쇄]·[PDF로 저장]으로 바로 뽑습니다(학부모용만 인쇄합니다).", clip: "r-rep-2", go: to("record") },
-      { text: "교사용과 점수 근거는 창 위 [교사용]·[점수 근거] 탭으로 봅니다. 학부모에게 보여 주거나 전달하지 않습니다. ✕·Esc 로 닫으면 보던 목록 그대로입니다.", clip: "r-rep-3", go: to("record") },
+      { text: "선생님용과 점수 근거는 창 위 [선생님용]·[점수 근거] 탭으로 봅니다. 학부모에게 보여 주거나 전달하지 않습니다. ✕·Esc 로 닫으면 보던 목록 그대로입니다.", clip: "r-rep-3", go: to("record") },
     ] },
     // 항목 169: 합격 사례는 손으로 올리지 않는다 — 지원·합격 최종 합격으로 자동 등록, 왼쪽 [합격 사례]는 보기 전용
     { id: "r-ex", title: "합격 사례 보기", ws: "weiz", need: { area: ADM, role: "admin" }, steps: [

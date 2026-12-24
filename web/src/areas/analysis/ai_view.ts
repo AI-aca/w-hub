@@ -16,7 +16,7 @@ import type { Deg } from "./ai_image";
 import { openTranscript } from "./ai_text";
 import { META_KO, metaTable, openMeta } from "./ai_meta";
 import { checkNotes, gapNotes, pages, todoLeft, todoList, unitGap } from "./ai_checks";
-import { pageName } from "./ai_words";
+import { orientLine } from "./ai_words";
 import { hxReview } from "./ai_hxview";
 
 const STEPS = ["① 쪽 방향 확인", "② 시험지 글자 읽기", "③ 문항 분석", "④ 총평(확정 뒤)"];
@@ -141,7 +141,7 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     ${noUnit ? html`<p class="ai-warn" role="alert" data-testid="ai-unit-empty">${noUnit}</p>` : nothing}
     ${gapNotes().map((g) => html`<p class="ai-warn" role="alert">${g}</p>`)}
     ${checkNotes(r).map((g) => html`<p class=${g.warn ? "ai-warn" : "note"} role=${g.warn ? "alert" : "status"} data-testid="ai-check">${g.t}</p>`)}
-    ${(AIS.got?.checks?.orient ?? []).map((o) => html`<p class="note" role="status">${pageName(o.page)}: AI 가 방향을 정하지 못했습니다${o.note ? `(${o.note})` : ""}. [쪽 그림 보기]로 확인해 주세요.</p>`)}
+    ${orientLine() ? html`<p class="note" role="status" data-testid="ai-orient">${orientLine()}</p>` : nothing}
     ${AIS.got?.checks?.stale && ed ? html`<p class="ai-warn" role="alert">분석한 뒤에 시험지 원문을 고쳤습니다. 고친 원문으로 다시 분석하려면 <button class="btn sm" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void redo(app, "analyze")}>분석 다시</button></p>` : nothing}
     ${outs ? html`<p class="ai-warn" role="alert">선택 목록에 없는 값 ${outs}칸(빨간 칸) — 목록에서 고른 뒤 확정할 수 있습니다.</p>` : nothing}
     <div class="gridwrap tbox"><table class="g full" aria-label="AI 분석 초안" style="min-width:1300px">

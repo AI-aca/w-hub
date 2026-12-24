@@ -240,7 +240,7 @@ const oneEach = (rs: AdmRow[]): AdmRow[] => { const seen = new Set<string>(); re
 
 /** 입시(작업공간 A 영재학교·과학고 · B 외고·국제고): 학생 목록 화면 처음(관리 중 전체, 학생마다 한 줄)의 '진단 전' 칸과 같은 조건 +
  *  할 일 세 묶음(항목 117 뼈대 5): 자소서 · 첨삭 대기 / 면접 · 답 확인 대기 / 지원·합격 · 합불 미입력.
- *  세 묶음은 그 목록(자소서·면접·지원·합격)과 같은 줄 — 입시 관리 학생만(생기부 분석만 빼고) 학생마다 가장 최근 등록 줄 한 줄(web admission/view.ts base: inWork 뒤 중복 빼기) —
+ *  세 묶음은 그 목록(자소서·면접·지원·합격)과 같은 줄 — 입시 관리 학생만(생기부 진단만 빼고) 학생마다 가장 최근 등록 줄 한 줄(web admission/view.ts base: inWork 뒤 중복 빼기) —
  *  에 그 목록 칩의 조건(자소서 '첨삭 대기' · 면접 '답 확인 대기' · 지원·합격 '합불 미입력')을 건다 — 대기 = 글(자소서)·묶음(면접)마다 학생 마지막 저장 뒤 그 글·묶음에 선생님 손이 없음(총괄 결정 1, lib essayReviewWait · admission/interview iqReviewWait). 자소서 상태·대기는 목록 동작과 같은 계산을 학생 모두 한 번에 읽는다(학생마다 묻지 않음) */
 async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const fo = isForeign(ws);
