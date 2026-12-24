@@ -55,6 +55,17 @@ async function open(page: Page, email: string, path = "/#/weiz/record") {
 }
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
+/** 생기부 · 자소서 가르는 색(원장님 12-24): 화면 제목 · 질문/답변 칸 머리 · 왼쪽 켜진 줄이 같은 색이고, 다른 칸 머리는 그 색이 아님. 색은 칸 자리로 칠하므로(iq.css) 칸이 바뀌면 여기서 걸린다 */
+const seen: Record<string, string> = {};
+async function tone(page: Page, ko: "생기부" | "자소서") {
+  const color = (l: ReturnType<Page["locator"]>) => l.evaluate((e) => getComputedStyle(e).color);
+  const c = await color(page.locator(".head h1.title")), th = page.locator(".content table.t thead th");
+  for (const n of [`${ko} 질문`, "문항 · 답", `${ko} 답변`]) expect(await color(th.filter({ hasText: n })), `${n} 칸 머리`).toBe(c);
+  expect(await color(page.locator(".side a.item.on")), "왼쪽 켜진 줄").toBe(c);
+  expect(await color(th.filter({ hasText: "지원학교" })), "다른 칸 머리").not.toBe(c);
+  seen[ko] = c;
+  if (seen["생기부"] && seen["자소서"]) expect(seen["생기부"], "두 화면의 색이 다름").not.toBe(seen["자소서"]);
+}
 const iqUrl = (k = "A") => `/#/weiz/interview/${S[k]}/${S["t" + k]}`;
 
 test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리·소라 관리)·가상 학생·자소서 최종제출·글자 생기부·가상 예상질문·답·옛 과학고 채점", async ({ request }) => {
@@ -104,11 +115,12 @@ test("예상질문 보기(열람): 왼쪽 생기부 기반 질문 · 자소서 �
   await tabs.getByRole("tab", { name: "과학고" }).click();
   await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
   await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "수학/과학 담당", "질문", "문항 · 답", "답변"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "수학/과학 담당", "생기부 질문", "문항 · 답", "생기부 답변"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
+  await tone(page, "생기부");
   // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로. 탭(주소 kind)은 그대로
   const yr = page.locator(".cond").getByLabel("입시 학년도", { exact: true });
   await yr.selectOption("");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "입시 학년도", "지원학교", "수학/과학 담당", "질문", "문항 · 답", "답변"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "입시 학년도", "지원학교", "수학/과학 담당", "생기부 질문", "문항 · 답", "생기부 답변"]);
   await yr.selectOption("2028");
   await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(설계 2-2: 미생성 · 생성됨 · 답변 있음, 항목 117)
@@ -120,6 +132,7 @@ test("예상질문 보기(열람): 왼쪽 생기부 기반 질문 · 자소서 �
   // 왼쪽 [자소서 기반 질문]으로 옮겨도 고른 탭(과학고)은 그대로
   await page.locator(".side").getByRole("link", { name: "자소서 기반 질문" }).click();
   await expect(page.getByRole("heading", { name: "자소서 기반 질문" })).toBeVisible();
+  await tone(page, "자소서");
   await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
   await expect(a.locator("td").nth(6), "문항 · 답 칸(글)").toHaveText(/^\d+문항 · 답 \d+$/);
   await expect(a.locator("td").nth(7).locator('[data-act="iq-answers"]'), "답변 칸(단추만 — 한 칸에 한 종류)").toBeVisible();
@@ -235,7 +248,7 @@ test("만들기: 학생 답이 있는 묶음은 원장만 [다시 만들기](관
   await expect(page.locator(".iq-made [data-act=iq-reset]")).toHaveText("자소서 질문과 답 삭제");
   await expect(page.getByTestId("iq-made")).toContainText("만듦");
   // 고른 질문의 칸 이름에 그림 글자 없음(총괄 (나))
-  await expect(page.getByLabel("고른 질문").locator(".iq-sec > b")).toHaveText(["면접 질문", "출제 의도", "꼬리 질문", "학생 답"]);
+  await expect(page.getByLabel("고른 질문").locator(".iq-sec > b")).toHaveText(["자소서 질문", "출제 의도", "꼬리 질문", "자소서 답변"]);
   await sizes(page, "예상질문 탭(관리)");
   await again.click();
   const d = dlg(page, "자소서 예상질문 다시 만들기");
