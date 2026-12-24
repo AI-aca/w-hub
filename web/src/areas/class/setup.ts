@@ -2,6 +2,7 @@
 // 네 카드(과정·학기·과목·반)는 같은 꼴의 표 — 줄 끝 [고치기]로 고치는 창. 반은 묶인 자료 건수(학생·시간표·진도·성적·조치)를 쓰임 칸과 지우기 확인 창에 보여 주고, 올리기 · 내리기 칸의 [위로] · [아래로]로 순서를 바꾼다.
 // 이미 있는 항목을 고치면 바뀐 칸만 칸 저장(setupCell + from) — 그사이 다른 분이 같은 칸을 바꿨으면 충돌 창. 만들기·삭제는 그대로 classSetup.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href, parseRoute, replaceHash } from "../../shared/core/route";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
@@ -143,13 +144,24 @@ async function removeClass(app: App, cur: Record<string, unknown>, close: () => 
   if (await ask(title, msg, okLabel) && await send((sent) => call(app, { kind: "class", id: cur.id, remove: true }, "삭제했습니다.", close, sent))) close();
 }
 
+/** 석차 묶음 고르기: 이 과정에 이미 있는 묶음에서 고르고, 새 이름은 '새 묶음 만들기'를 골랐을 때만 쓴다(오타로 다른 묶음이 되지 않게 — 총괄 12-25) */
+function rankPick(f: Record<string, unknown>, st: { newGrp: boolean }, redraw: () => void): TemplateResult {
+  const cur = String(f.rank_grp ?? ""), gs = [...new Set([...classes(true).map((k) => k.rank_grp ?? ""), st.newGrp ? "" : cur].filter(Boolean))];
+  return html`<label class="fld"><span>석차 묶음(같은 묶음의 반끼리 합친 석차)</span><select aria-label="석차 묶음" @change=${(e: Event) => {
+      const v = (e.target as HTMLSelectElement).value; st.newGrp = v === "new"; f.rank_grp = v.startsWith("g~") ? v.slice(2) : ""; redraw(); }}>
+      <option value="" ?selected=${!st.newGrp && !cur}>없음(이 반만)</option>${gs.map((g) => html`<option value=${`g~${g}`} ?selected=${!st.newGrp && g === cur}>${g}</option>`)}
+      <option value="new" ?selected=${st.newGrp}>새 묶음 만들기</option></select></label>
+    ${st.newGrp ? html`<label class="fld"><span>새 묶음 이름(20자)</span><input maxlength="20" .value=${live(cur)} @input=${(e: Event) => { f.rank_grp = (e.target as HTMLInputElement).value; }}></label>` : nothing}`;
+}
+
 function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
   const f: Record<string, unknown> = { name: "", sort: 0, category: "수학", emoji: "", starts_on: "", ends_on: "", active: true, ...(kind === "class" ? { homeroom_staff_id: "", short: "", cap: 20, rank_grp: "" } : {}), ...(cur ?? {}) };
   const inp = (k: string, label: string, type = "text") => html`<label class="fld"><span>${label}</span><input type=${type} .value=${String(f[k] ?? "")}
     @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; }}></label>`;
-  const st = { busy: false }; // 저장을 기다리는 동안 저장 단추를 막는다(느린 인터넷에서 두 번 눌러 두 개 생기지 않게)
+  const st = { busy: false, newGrp: false }; // 저장을 기다리는 동안 저장 단추를 막는다(느린 인터넷에서 두 번 눌러 두 개 생기지 않게)
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
+    if (st.newGrp && !String(f.rank_grp ?? "").trim()) return void toast("새 묶음 이름을 쓰거나, 석차 묶음을 다시 고르세요.", "bad");
     st.busy = true; redraw();
     const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }) : await call(app, { kind, ...f, course_id: kind === "course" ? undefined : S.courseId }, "저장했습니다.", close, () => { st.busy = false; });
     st.busy = false;
@@ -162,7 +174,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date")}${inp("ends_on", "끝나는 날", "date")}` : nothing}
     ${kind === "class" ? html`<label class="fld"><span>반 담임</span><select aria-label="반 담임" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; }}>
       <option value="">미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} ?selected=${s.id === f.homeroom_staff_id}>${s.name}</option>`)}</select></label>
-      ${inp("cap", "정원(비우면 없음 · 새 학기 반 나누기에서 씀)", "number")}${inp("rank_grp", "석차 묶음(선택, 20자 · 같은 글을 넣은 반끼리 합친 석차)")}` : nothing}
+      ${inp("cap", "정원(비우면 없음 · 새 학기 반 나누기에서 씀)", "number")}${rankPick(f, st, redraw)}` : nothing}
     ${cur && kind !== "term" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.active !== false}
       @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>목록에 보이기</label>` : nothing}
     ${kind === "class" ? html`<p class="note full">반 이름을 바꾸면 시간표·진도·성적·리포트에 바로 바뀌어 보입니다. 수강 중 학생이 있는 반은 먼저 학생을 옮겨야 숨길 수 있고, 시간표·성적이 묶인 반은 삭제하지 않고 숨깁니다.</p>` : nothing}

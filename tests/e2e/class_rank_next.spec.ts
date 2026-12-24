@@ -87,8 +87,17 @@ test("석차 묶음이 없으면 반마다 · 설정에서 석차 묶음과 정�
   for (const [name, cap] of [["가1반", "1"], ["가2반", ""]]) {
     await page.locator("tr").filter({ hasText: name }).getByRole("button", { name: /고치기/ }).click();
     await dlg(page).getByLabel(/^정원/).fill(cap);
-    await dlg(page).getByLabel(/^석차 묶음/).fill("가묶음");
-    if (name === "가1반") await shot(page, 2, "반고치기_정원_석차묶음");
+    const g = dlg(page).getByLabel("석차 묶음", { exact: true });
+    if (name === "가1반") { // 처음에는 묶음이 없어 '새 묶음 만들기'로 이름을 쓰고, 둘째 반은 있는 묶음에서 고른다(다시 쓰지 않음)
+      await expect(g.locator("option")).toHaveText(["없음(이 반만)", "새 묶음 만들기"]);
+      await g.selectOption({ label: "새 묶음 만들기" });
+      await dlg(page).getByLabel("새 묶음 이름").fill("가묶음");
+      await shot(page, 2, "반고치기_새묶음");
+    } else {
+      await g.selectOption({ label: "가묶음" });
+      await expect(dlg(page).getByLabel("새 묶음 이름")).toHaveCount(0);
+      await shot(page, 9, "반고치기_있는묶음_고르기");
+    }
     await dlg(page).getByRole("button", { name: "저장", exact: true }).click();
     await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   }
@@ -115,6 +124,9 @@ test("새 학기 반 나누기: 고르기 · 끌어 놓기 · 정원 넘침 빨�
   // 석차 묶음이 둘(가묶음 · 가3반)이라 묶음 차례로 모이고 묶음 칸이 보인다
   expect(await page.locator('table[aria-label="새 학기 반 나누기 명단"] tbody tr').evaluateAll((trs) => trs.map((tr) => [...(tr as HTMLTableRowElement).cells].slice(0, 2).map((c) => c.textContent!.trim()))))
     .toEqual([["가묶음", "1"], ["가묶음", "1"], ["가묶음", "3"], ["가묶음", "4"], ["가3반", "1"], ["가3반", "2"]]);
+  const btns = await page.locator(".head .hrow button").allTextContents();
+  expect(btns.map((t) => t.trim()).filter((t) => /^(저장|적용하기)$/.test(t))).toEqual(["저장", "적용하기"]);
+  await expect(page.getByTestId("next-how")).toHaveText("저장 = 예정만 적음 · 적용하기 = 다음 학기 시작일부터 등록");
   await shot(page, 4, "새학기_처음");
   await pick(page, 1).selectOption({ label: "가1반" });
   await row(page, 2).locator("td").first().dragTo(box(page, "가1반"));

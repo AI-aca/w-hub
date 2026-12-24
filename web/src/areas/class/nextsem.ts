@@ -147,8 +147,10 @@ export function nextMain(app: App, tabs: Tab[], part?: string): TemplateResult {
     @change=${(e: Event) => go(app.ws, "class", String(cur.id), "roster", "next", (e.target as HTMLSelectElement).value)}>
     ${list.map((t) => html`<option value=${String(t.id)} ?selected=${t.id === nt.id}>${lab(t)}</option>`)}</select>`, "다음 학기") });
   const hd = head({ cond, title: "학생·반편성", tabs, tab: "roster", save: saveView(app, "roster"),
-    primary: ed && d ? html`<button class="btn pri" ?disabled=${!n || N.busy} @click=${() => void save(app, key, nt.id)}>${N.busy ? "저장 중…" : n ? `저장 (${n}명)` : "저장"}</button>` : undefined,
-    actions: ed && d ? html`<button class="btn" ?disabled=${n > 0 || N.busy} title=${n ? "고친 배정을 먼저 저장하세요" : ""} @click=${() => void applyDialog(app, key, nt)}>적용하기</button>` : undefined });
+    // 하는 차례대로 [저장] → [적용하기], 둘의 뜻은 단추 바로 옆 한 줄(총괄 12-25)
+    actions: ed && d ? html`<span class="note" data-testid="next-how">저장 = 예정만 적음 · 적용하기 = 다음 학기 시작일부터 등록</span>` : undefined,
+    primary: ed && d ? html`<button class="btn pri" ?disabled=${!n || N.busy} @click=${() => void save(app, key, nt.id)}>${N.busy ? "저장 중…" : n ? `저장 (${n}명)` : "저장"}</button>
+      <button class="btn" ?disabled=${n > 0 || N.busy} title=${n ? "고친 배정을 먼저 저장하세요" : ""} @click=${() => void applyDialog(app, key, nt)}>적용하기</button>` : undefined });
   if (N.err && !d) return html`${hd}<div class="content">${failHere(N.err, () => { N.key = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const ks = d.target.classes;
@@ -156,7 +158,7 @@ export function nextMain(app: App, tabs: Tab[], part?: string): TemplateResult {
     ${N.late ? html`<div class="callout al-in" role="alert" data-testid="next-late" style="margin-bottom:var(--sp-3)">${N.late}</div>` : nothing}
     ${!ks.length ? html`<div class="callout" role="status" style="margin-bottom:var(--sp-3)">다음 학기 과정에 반이 없습니다.${setupGo(app, "반")}</div>` : nothing}
     ${d.rows.length ? html`<div class="two" style="align-items:start">${table(app, d, ed)}${boxes(app, d, ed)}</div>` : html`<div class="card"><div class="empty">반에 있는 수강생이 없습니다. [지금 반]에서 학생을 먼저 넣으세요.</div></div>`}
-    <p class="note" style="margin-top:var(--sp-2)">${ed ? "이름 줄을 오른쪽 반 칸으로 끌어 놓거나 [배정 반]에서 고릅니다. [저장]은 예정만 적어 두고, [적용하기]를 눌러야 다음 학기 수강 등록에 들어갑니다. 정원을 넘어도 저장은 됩니다." : "보기 전용입니다. 배정은 수업 관리 권한이 있는 분이 합니다."}
+    <p class="note" style="margin-top:var(--sp-2)">${ed ? "이름 줄을 오른쪽 반 칸으로 끌어 놓거나 [배정 반]에서 고릅니다. 정원을 넘어도 저장은 됩니다." : "보기 전용입니다. 배정은 수업 관리 권한이 있는 분이 합니다."}
       석차는 이번 학기 합친 석차입니다(석차 묶음이 다르면 묶음마다 따로 매깁니다).</p></div>`;
 }
 

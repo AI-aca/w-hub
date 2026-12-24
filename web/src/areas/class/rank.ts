@@ -1,5 +1,5 @@
 // 실전특강 › 평가 › 합친 석차(짜임 글 4절 · 부록 A8, 총괄 승인 12-25): 여러 반을 합쳐 매긴 석차 — 원장님 기록표의 '합친 석차' 시트와 같은 칸.
-//   석차 묶음 = 설정 › 반 [고치기]의 '석차 묶음'(classes.rank_grp)에 같은 글을 넣은 반끼리. 비면 그 반 혼자. 셈은 서버 evalResult view=group 그대로(화면에서 다시 셈하지 않음).
+//   석차 묶음 = 설정 › 반 [고치기]의 '석차 묶음'(classes.rank_grp)이 같은 반끼리. 비면 그 반 혼자. 셈은 서버 evalResult view=group 그대로(화면에서 다시 셈하지 않음).
 // 주소: #/<ws>/class/<학기>/rank/<g~묶음 글 | 반 id>
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -92,7 +92,7 @@ export function rankMain(app: App, part?: string): TemplateResult {
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const none = !gs.some((x) => x.classes.length > 1);
-  const how = can(app, "class", "admin") ? html`<a class="lnk" href=${setupHref(app)}>실전특강 설정</a>의 반 [고치기]에서 '석차 묶음'에 같은 글을 넣으면 그 반끼리 한 석차로 매깁니다.`
+  const how = can(app, "class", "admin") ? html`<a class="lnk" href=${setupHref(app)}>실전특강 설정</a>의 반 [고치기]에서 '석차 묶음'을 같은 것으로 고르면 그 반끼리 한 석차로 매깁니다.`
     : "실전특강 설정에서 관리 권한이 있는 분이 반마다 석차 묶음을 정하면 그 반끼리 한 석차로 매깁니다.";
   return html`${hd}<div class="content">
     ${none ? html`<div class="callout" role="status" data-testid="rank-none" style="margin-bottom:var(--sp-3)">아직 합칠 반을 정하지 않아 반마다 따로 매긴 석차입니다. ${how}</div>` : nothing}
