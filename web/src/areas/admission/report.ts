@@ -270,7 +270,7 @@ async function xShow(no: number, title: string, exHref = ""): Promise<void> {
 /** 인쇄(학부모용만): 확인 → 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄(원본과 같음) */
 async function printIt(fname: string): Promise<void> {
   if (!(await ask("인쇄", "학부모용 진단 결과표입니다. 인쇄하시겠습니까?", "인쇄"))) return;
-  // 쪽 꼬리(생활기록부 진단 · 이름)와 쪽 번호는 쪽 여백 칸에 — 그때만 종이 안 꼬리를 숨김(body.dg-mbox, report.css). 인쇄가 끝나면 지움.
+  // 쪽 꼬리(생기부 진단 · 이름)와 쪽 번호는 쪽 여백 칸에 — 그때만 종이 안 꼬리를 숨김(body.dg-mbox, report.css). 인쇄가 끝나면 지움.
   //   여백 칸을 못 그리는 브라우저(paper.ts marginBoxes)는 종이 안 꼬리 그대로
   if (marginBoxes()) {
     const who = document.querySelector(".dg .dg-pf span")?.textContent?.replace(/\s+/g, " ").trim() ?? "";

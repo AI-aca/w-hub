@@ -205,10 +205,10 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   await expect(page.locator(".side")).toBeHidden();
   await expect(page.locator(".dg-tabs")).toBeHidden();
   await shot(page, "08_인쇄모양_학부모용");
-  // 쪽 꼬리는 쪽 여백 칸에(둘러보기 12-17 결정 4): 종이 안 꼬리는 인쇄에서 숨김 · 여백 칸 = '생활기록부 진단 · 이름' + n / 전체 쪽
+  // 쪽 꼬리는 쪽 여백 칸에(둘러보기 12-17 결정 4): 종이 안 꼬리는 인쇄에서 숨김 · 여백 칸 = '생기부 진단 · 이름' + n / 전체 쪽
   await expect(page.locator("body"), "여백 칸을 그리는 브라우저(Chrome)에서 [인쇄]로 찍을 때만 종이 안 꼬리를 숨김").toHaveClass(/\bdg-mbox\b/);
   await expect(page.locator(".dg .dg-pf").first()).toBeHidden();
-  expect(await page.evaluate(() => [...document.querySelectorAll("head style")].map((x) => x.textContent ?? "").find((t) => t.includes("@page dg{@bottom-left")) ?? "")).toContain("@bottom-left{content:\"생활기록부 진단 · 가상가\"");
+  expect(await page.evaluate(() => [...document.querySelectorAll("head style")].map((x) => x.textContent ?? "").find((t) => t.includes("@page dg{@bottom-left")) ?? "")).toContain("@bottom-left{content:\"생기부 진단 · 가상가\"");
   // 이름 줄 = 이름 한 줄 + 칩 한 줄: 긴 이름(영문 섞어 20자쯤)·긴 학교여도 높이(본문 높이)가 그대로 — 이름 길이가 쪽 수를 바꾸지 않음. 줄어드는 것은 이름뿐, 칩은 잘리지 않음
   const stuH = () => page.locator(".dg .dg-stu").first().evaluate((e) => Math.round(e.getBoundingClientRect().height));
   const h0 = await stuH();

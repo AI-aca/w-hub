@@ -383,7 +383,7 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   await expect(pc.getByLabel("지시문 이전 버전").locator("tbody tr")).toHaveCount(2);
   await expect(pc.getByLabel("지시문 이전 버전").locator("tbody tr").nth(0)).toContainText("일괄관리");
   await pc.getByRole("button", { name: "이전 버전으로 되돌리기" }).click();
-  await expect(dlg(page, "지시문 되돌리기")).toContainText("1번째 버전의 글로 되돌립니다(새 3번째 버전으로 저장되고, 지금 글은 이력에 남습니다).");
+  await expect(dlg(page, "지시문 되돌리기")).toContainText("1번째 버전의 글로 되돌립니다(새 3번째 버전으로 저장되고, 지금 글은 이전 버전에 남습니다).");
   await dlg(page, "지시문 되돌리기").getByRole("button", { name: "되돌리기" }).click();
   await expect(pc.getByRole("status")).toHaveText("이전 버전으로 되돌렸습니다(1번째 → 3번째 버전).");
   await expect(ta).toHaveValue("가상 공통 지시");
