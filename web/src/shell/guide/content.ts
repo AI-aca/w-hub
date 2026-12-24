@@ -92,7 +92,7 @@ export const GENERAL_BY_MENU: Record<string, GuideTask[]> = {
     ] },
     { id: "g-dialog", title: "창 열고 닫기", need: { area: MOCK, role: "editor" }, steps: [
       { text: "[+ 학생 넣기]처럼 창을 여는 단추를 누르면 화면 가운데에 창이 뜹니다. 창이 떠 있는 동안 뒤 화면은 멈춥니다.", clip: "g-dlg-1", go: mock("input") },
-      { text: "창 안에서 고르거나 적습니다(예: [이름 찾기] 칸에 이름을 쓰고 [찾기]).", clip: "g-dlg-2", go: mock("input") },
+      { text: "창 안에서 고르거나 적습니다(예: [이름 검색] 칸에 이름을 쓰고 [검색]).", clip: "g-dlg-2", go: mock("input") },
       { text: "창 머리 오른쪽 ✕·Esc·창 바깥을 누르면 닫힙니다. 고친 것이 있으면 먼저 묻고, [취소]를 누르면 창에 남습니다.", clip: "g-dlg-3", go: mock("input") },
       { text: "할 일을 마치면 아래 줄 오른쪽 단추(예: [N명 넣기])를 누릅니다.", clip: "g-dlg-4", go: mock("input") },
     ] },
@@ -122,12 +122,12 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [종합성적]을 누르면 학생마다 문항·영역 점수와 석차·백분위가 나옵니다. 석차·백분위는 늘 전체 센터 기준입니다.", clip: "m-view-1", go: mock("total") },
       { text: "[전체 접기]를 누르면 문항 칸이 접혀 합계만 보입니다. [전체 펼치기]로 다시 펼칩니다.", clip: "m-view-2", go: mock("total") },
       { text: "[순위별 정리]에서 [기준](수학·과학·총점·환산 석차)을 고르면 그 차례로 줄을 세웁니다.", clip: "m-view-3", go: mock("rank") },
-      { text: "두 화면 모두 [결과 엑셀 내보내기]로 표를 엑셀 파일로 받습니다.", clip: "m-view-4", go: mock("rank") },
+      { text: "두 화면 모두 [엑셀로 내보내기]로 표를 엑셀 파일로 받습니다.", clip: "m-view-4", go: mock("rank") },
     ] },
     { id: "m-report", title: "성적표 보기·인쇄", need: { area: MOCK, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [성적표]를 누릅니다. 성적표에 넣을 평균은 '성적표 평균' 줄에서 고르고, [기본값]을 켜 두면 학년 인원에 맞춰 저절로 고릅니다.", clip: "m-rep-1", go: mock("report") },
-      { text: "학생 줄의 [보기]를 누르면 성적표가 뽑히는 모양 그대로 큰 창에 뜹니다. [뒤 학생 ▶]으로 다음 학생을 봅니다.", clip: "m-rep-2", go: mock("report") },
-      { text: "창 머리의 [인쇄]·[PDF로 저장]으로 뽑습니다. ✕·Esc 로 닫으면 목록의 그 줄로 돌아옵니다.", clip: "m-rep-3", go: mock("report") },
+      { text: "학생 줄의 [보기]를 누르면 성적표가 인쇄되는 모양 그대로 큰 창에 뜹니다. [뒤 학생 ▶]으로 다음 학생을 봅니다.", clip: "m-rep-2", go: mock("report") },
+      { text: "창 머리의 [인쇄]·[PDF로 저장]으로 인쇄하거나 파일로 받습니다. ✕·Esc 로 닫으면 목록의 그 줄로 돌아옵니다.", clip: "m-rep-3", go: mock("report") },
       { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄]를 누릅니다. [일괄 PDF (ZIP)]은 목록 전체를 한 번에 받습니다.", clip: "m-rep-4", go: mock("report") },
     ] },
     { id: "m-trend", title: "학생 성적 추이 보기", need: { area: MOCK, role: "viewer" }, steps: [
@@ -138,7 +138,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "m-set", title: "시험 설정 고치기", need: { area: MOCK, role: "admin" }, steps: [
       { text: "왼쪽 목록 맨 아래 [모의고사 설정]을 누르면 지금 고른 시험의 설정이 열립니다.", clip: "m-set-1", go: mock("settings") },
       { text: "[시행일]·환산 비율 같은 칸을 고치고 다른 칸으로 옮기면 그 칸만 바로 저장됩니다.", clip: "m-set-2", go: mock("settings") },
-      { text: "[+ 문항]으로 문항 줄을 더하고 영역·배점을 씁니다. 배점을 줄여 이미 넣은 점수가 넘치면 그 칸은 저장하지 않습니다.", clip: "m-set-3", go: mock("settings") },
+      { text: "[+ 문항]으로 문항 줄을 추가하고 영역·배점을 씁니다. 배점을 줄여 이미 넣은 점수가 넘치면 그 칸은 저장하지 않습니다.", clip: "m-set-3", go: mock("settings") },
       { text: "새 시험은 [시험 목록]의 [+ 새 시험 만들기]로 만듭니다.", clip: "m-set-4", go: mock("manage") },
     ] },
   ] },
@@ -285,7 +285,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "실제 학생수가 다르면 머리의 [+ 학생수 보정]을 누르고 날짜와 정규·특강·별도 학생수를 씁니다. 창에 그 날 지금 센 학생수가 나옵니다.", clip: "d-set-2", go: day("settings") },
       { text: "[넣기]를 누르면 표에 '학생수 보정' 줄이 생기고 그 날부터 새 기준이 됩니다. 마감한 달에는 넣을 수 없습니다.", clip: "d-set-3", go: day("settings") },
       { text: "'일별 보고 입력 도움'의 [진단비 기본 금액]을 고치고 칸을 벗어나면 저장됩니다. 일별 보고에서 '진단'을 고르면 이 금액이 미리 들어갑니다.", clip: "d-set-4", go: day("settings") },
-      { text: "비용 구분은 [+ 구분 더하기]로 줄을 더해 이름을 쓰면 저장됩니다. 올리기 칸 [위로] · 내리기 칸 [아래로]로 차례를 바꾸고, 맨 위 구분이 새 비용 줄에 먼저 들어갑니다.", clip: "d-set-5", go: day("settings") },
+      { text: "비용 구분은 [+ 구분 추가]로 줄을 추가해 이름을 쓰면 저장됩니다. 올리기 칸 [위로] · 내리기 칸 [아래로]로 차례를 바꾸고, 맨 위 구분이 새 비용 줄에 먼저 들어갑니다.", clip: "d-set-5", go: day("settings") },
     ] },
   ] },
   // 홈(항목 117 ②): 할 일 카드·줄에서 그 일로 가기 + 보기 권한뿐인 분의 '현황(보기만)'. 카드·할 일은 서버가 권한으로 골라 준다
