@@ -62,7 +62,7 @@ async function send<T>(action: string, body: Record<string, unknown>): Promise<T
     done(net, notSaved(r as Record<string, unknown>));
     return r;
   } catch (e) {
-    fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "");
+    fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "", e instanceof ApiError ? e.status : 0);
     throw e;
   }
 }
