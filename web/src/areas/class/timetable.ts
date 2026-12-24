@@ -318,7 +318,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
     <div class="card"><div class="ch"><h3>${staffName(sid)} 수업</h3></div>
       ${mineRows.length ? table(mineRows, tCols, TST, { redraw: () => app.redraw(), narrow: ["date"] }) : html`<div class="empty">이 학기에 맡은 수업이 없습니다.</div>`}
     </div>
-    ${phone ? nothing : html`<div class="card"><div class="ch"><h3>한눈표</h3><div class="sp"></div><span class="note">반 × 회차, 맡은 칸에 과목</span></div>
+    ${phone ? nothing : html`<div class="card" style="margin-top:var(--sp-4)"><div class="ch"><h3>한눈표</h3><div class="sp"></div><span class="note">반 × 회차, 맡은 칸에 과목</span></div>
       <div class="tbox"><table class="t wide" aria-label="강사 한눈표">
         <thead><tr><th class="fx" style="left:0">반</th>${ss.map((s, i) => html`<th title=${dlabel(s.on_date)}>${i + 1}</th>`)}</tr></thead>
         <tbody>${cls.map((c) => html`<tr><td class="fx c" style="left:0">${c.name}</td>${ss.map((s) => { const x = s.cells.find((y) => y.class_id === c.id && y.staff_id === sid);

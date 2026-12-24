@@ -280,7 +280,7 @@ function promptCard(app: App): TemplateResult {
   const key = ai == null ? nothing : ai ? html`<span class="chip ok">AI 키·모델 있음</span>` : html`<span class="chip warn">AI 키·모델 없음</span>`;
   return html`<div class="card" style="margin-top:14px" aria-label="AI 지시문"><div class="ch"><h3>AI 지시문</h3>${key}</div><div class="cb">
     <div class="tbox"><table class="t" aria-label="AI 지시문 목록"><thead><tr><th>지시문</th><th>지금 버전</th><th>고친 날</th><th>고친 분</th><th>${wide ? "고치기" : "보기"}</th></tr></thead>
-      <tbody>${myPrompts().map((x) => html`<tr><td>${x.name}</td><td>${x.version ? `${x.version}번째` : html`<span class="chip warn">없음</span>`}</td>
+      <tbody>${myPrompts().map((x) => html`<tr><td class="l">${x.name}</td><td>${x.version ? `${x.version}번째` : html`<span class="chip warn">없음</span>`}</td>
         <td>${x.created_at ? ymdhm(x.created_at) : "-"}</td><td>${x.by_name || "-"}</td>
         <td>${wide ? html`<button class="btn sm" aria-label=${`${x.name} 고치기`} @click=${() => openPrompt(app, x.key, x.name)}>고치기</button>`
           : html`<button class="lnk" style="min-height:24px" aria-label=${`${x.name} 보기`} @click=${() => openPrompt(app, x.key, x.name)}>보기</button>`}</td></tr>`)}</tbody></table></div>

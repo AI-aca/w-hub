@@ -25,7 +25,7 @@ const M = { busy: false, edit: false, vals: {} as Record<string, string> };
 export function metaTable(c: MetaCheck): TemplateResult {
   return html`<div class="tbox"><table class="t" aria-label="시험 정보 대조"><thead><tr><th>칸</th><th>고른 값</th><th>시험지 값</th><th>판정</th></tr></thead>
     <tbody>${FIELDS.map((f) => { const x = c.fields[f]; if (!x) return nothing; return html`<tr class=${x.state === "mismatch" ? "ai-bad" : ""}>
-      <td>${META_KO[f]}</td><td>${show(x.cur, f)}</td><td>${show(x.sheet ?? x.text, f)}${x.reason === "not_in_roster" ? html` <span class="chip bad">명부에 없음</span>` : nothing}
+      <td class="l">${META_KO[f]}</td><td>${show(x.cur, f)}</td><td>${show(x.sheet ?? x.text, f)}${x.reason === "not_in_roster" ? html` <span class="chip bad">명부에 없음</span>` : nothing}
         ${x.text && String(x.sheet ?? "") !== x.text ? html`<div class="note">시험지 글: ${x.text}</div>` : nothing}${x.note ? html`<div class="note" data-testid="meta-note">${x.note}</div>` : nothing}</td>
       <td>${x.state === "match" ? "같음" : x.state === "mismatch" ? html`<b>다름</b>` : x.state === "conflict" ? "쪽마다 다름" : "확인 못 함"}</td></tr>`; })}</tbody></table></div>`;
 }

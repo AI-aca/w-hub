@@ -38,7 +38,7 @@ function conflictAsk(label: string, diffs: [string, string, string][]): Promise<
     openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="daily-conflict">
       <p style="margin:0 0 8px"><b>${label}</b> 줄을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
       <div class="tbox"><table class="t"><thead><tr><th>칸</th><th>다른 분이 넣은 값</th><th>내가 넣은 값</th></tr></thead>
-      <tbody>${diffs.map(([f, a, b]) => html`<tr><td>${f}</td><td>${a}</td><td><b>${b}</b></td></tr>`)}</tbody></table></div></div>
+      <tbody>${diffs.map(([f, a, b]) => html`<tr><td class="l">${f}</td><td>${a}</td><td><b>${b}</b></td></tr>`)}</tbody></table></div></div>
       <div class="df"><button class="btn" @click=${() => fin(false, close)}>그대로 두기</button>
         <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`, { leave: null });
     document.querySelector("[data-testid=daily-conflict]")?.closest("dialog")?.addEventListener("close", () => { if (!done) { done = true; ok(false); } });

@@ -141,9 +141,9 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
   const pick = L.view === "letter" ? cf(html`<select class="sel fit" aria-label="받는 분" @change=${(e: Event) => { L.to = (e.target as HTMLSelectElement).value; app.redraw(); }}>
       <option value="" ?selected=${!L.to}>${L.cls ? className(L.cls) : "모든 반"} 공용(이름 없음)</option>${kids.map((r) => html`<option value=${r.student_id} ?selected=${r.student_id === L.to}>${kidName(r)}</option>`)}</select>`, "받는 분") : nothing;
   if (S.rosterCourse !== S.courseId) void loadRoster(app, S.courseId);
-  const body = cf(html`<select class="sel" style=${SEL_W} aria-label="반" @change=${(e: Event) => { L.cls = Number((e.target as HTMLSelectElement).value); to(); }}>
+  const body = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => { L.cls = Number((e.target as HTMLSelectElement).value); to(); }}>
       <option value="0" ?selected=${!L.cls}>통합(모든 반)</option>${cls.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === L.cls}>${c.name}</option>`)}</select>
-    <select class="sel" style=${SEL_W} aria-label="보기" @change=${(e: Event) => { L.view = (e.target as HTMLSelectElement).value as typeof L.view; to(); }}>
+    <select class="sel fit" style=${SEL_FIT} aria-label="보기" @change=${(e: Event) => { L.view = (e.target as HTMLSelectElement).value as typeof L.view; to(); }}>
       <option value="letter" ?selected=${L.view === "letter"}>안내장 내용 보기</option><option value="sends" ?selected=${L.view === "sends"}>안내장 발송 기록</option></select>
     ${pick}
     ${L.view === "sends" && Y.data && S.roster ? html`<span class="note" style="margin-left:auto">${`보낸 학생 ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls) && Y.data!.sends.some((x) => x.student_id === r.student_id && x.sent_on)).length} / ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls)).length}명`}</span>` : nothing}`);
@@ -240,7 +240,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
       ${rows.map((r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "";
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`;
-        return html`<tr><td>${stuName(r.name, stuOk ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id })}</td><td>${className(r.class_id) || "-"}</td>
+        return html`<tr><td class="l">${stuName(r.name, stuOk ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id })}</td><td>${className(r.class_id) || "-"}</td>
           <td class=${sendingCell(kd) ? "c saving" : "c"}><input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} ?disabled=${!ed} .value=${live(heldRaw(kd) ?? on)}
             @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}></td>
           <td>${s?.sent_by || "-"}</td>

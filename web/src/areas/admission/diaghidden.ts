@@ -58,7 +58,7 @@ export function hiddenStudentsCard(app: App): TemplateResult {
       : !H.rows.length ? html`<p class="note" role="status" style="margin:0">숨긴 학생이 없습니다.</p>`
       : html`<div class="tbox"><table class="t" aria-label="숨긴 학생 목록">
         <thead><tr><th>학생</th>${soleCenter() ? nothing : html`<th>센터</th>`}<th>입시 학년도</th><th>숨긴 때</th><th>다시 보이기</th></tr></thead><tbody>
-        ${H.rows.map((r) => html`<tr><td><b>${label(r)}</b>${st(r)}</td>${soleCenter() ? nothing : html`<td>${cn(r.center_id)}</td>`}<td>${r.school_year}</td><td>${dtcell(r.hidden_at)}</td>
+        ${H.rows.map((r) => html`<tr><td class="l"><b>${label(r)}</b>${st(r)}</td>${soleCenter() ? nothing : html`<td>${cn(r.center_id)}</td>`}<td>${r.school_year}</td><td>${dtcell(r.hidden_at)}</td>
           <td><button class="btn sm" ?disabled=${!!H.busy} aria-label=${`${label(r)} 다시 보이기`} @click=${() => void show(app, r)}>${H.busy === r.track_id ? "바꾸는 중…" : "다시 보이기"}</button></td></tr>`)}
       </tbody></table></div>`}
   </div></div>`;

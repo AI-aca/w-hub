@@ -127,7 +127,7 @@ function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateRe
   const subs = st.cols.filter((c) => c.class_id === p.cls);
   // 반을 바꾸면 같은 과목(그 반에 없으면 그 반의 첫 과목)
   const toCls = (c: number) => to({ cls: c, sub: st.cols.some((k) => k.class_id === c && k.subject_id === p.sub) ? p.sub : st.cols.find((k) => k.class_id === c)!.subject_id });
-  const pickOne = (label: string, items: [number, string][], cur: number, on: (v: number) => void) => cf(html`<select class="sel" aria-label=${label} @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
+  const pickOne = (label: string, items: [number, string][], cur: number, on: (v: number) => void) => cf(html`<select class="sel fit" aria-label=${label} @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
     ${items.map(([v, l]) => html`<option value=${String(v)} ?selected=${v === cur}>${l}</option>`)}</select>`, label);
   let first: TemplateResult, sum: string, short: string | undefined;
   if (p.view === "now") {
