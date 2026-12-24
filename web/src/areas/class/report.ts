@@ -223,7 +223,7 @@ function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
       set: (v) => { const t = String(v ?? ""); r.summary.text = t || r.summary.auto; r.summary.saved = !!t; redraw?.(); },
       ok: () => { T.done(key, body); redraw?.(); },
       drop: () => { T.done(key, body); weeklyDirty.n++; app.redraw(); redraw?.(); }, // 서버가 막음(담당 강사의 남의 반 학생 등) → 서버 값으로 다시 읽고 칸도 되돌림
-    });
+    }).then(() => redraw?.()); // 보관 중이면 창의 칸에도 빨간 바깥선(옆 창은 app.redraw 로 다시 그려지지 않음)
     return true;
   };
   const h = openSheet(`${r.name} 리포트 ${kn} 고치기`, (_close, redraw) => html`<div class="db"><div class="rp-sum">
@@ -337,7 +337,7 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
     set: (x) => { put(line, f, String(x ?? "")); redraw(); },
     ok: () => { T.done(keyOf(line, f), v); redraw(); },
     drop: () => { T.done(keyOf(line, f), v); redraw(); },
-  });
+  }).then(redraw);
   const hd = html`<h3 style="margin:var(--sp-5) 0 var(--sp-2)">실행 계획</h3>`;
   if (!extraOk(k)) return html`${hd}${E.err ? failHere(E.err, () => { void extraReady(app, k).then(redraw); redraw(); }) : html`<div class="loading">불러오는 중…</div>`}`;
   return html`${hd}
