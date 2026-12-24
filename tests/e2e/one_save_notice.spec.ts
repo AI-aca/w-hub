@@ -79,7 +79,7 @@ test.beforeAll(async ({ request }) => {
   S.mock = (await call(request, "mockCreate", { school_year: 2028, round: 1, title: "가상 알림 모의고사" })).id;
   const g = await call(request, "mockGet", { id: S.mock });
   await call(request, "mockConfigSave", { id: S.mock, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round: 1, title: g.exam.title, date: "2026-11-07", conv: g.exam.conv, memo: "",
-    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: [{ id: null, no: "1", area: "대수", max: 10 }], sci: [{ id: null, no: "1", area: "물리", max: 10 }] }, cutoffs: [] });
+    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: [{ id: null, no: "1", area: "대수", max: 10 }, { id: null, no: "2", area: "대수", max: 10 }], sci: [{ id: null, no: "1", area: "물리", max: 10 }] }, cutoffs: [] });
   await call(request, "mockTakerAdd", { id: S.mock, student_ids: [S.st] });
   sql("update core.workspace_areas set ready = true where (workspace_id, area) in (('weiz', 'analysis'), ('yonsei', 'daily'))");
   S.cname = ((await call(request, "me")).centers as J[]).find((c) => c.id === S.cid)!.name;
@@ -94,7 +94,9 @@ const roster = async (rq: APIRequestContext) => ((await call(rq, "rosterList", {
 const openHope = async (page: Page) => {
   await openAs(page, "owner@test.kr", cls("dash"));
   await page.locator("table.ev tbody tr", { hasText: NAME }).locator('[data-act="detail"]').click();
-  return page.locator("dialog.ev-sheet").getByLabel("1지망");
+  const sel = page.locator("dialog.ev-sheet").getByLabel("1지망");
+  await expect(sel.locator("option").nth(4), "학교 목록이 채워진 뒤에 고른다").toBeAttached({ timeout: 15_000 });
+  return sel;
 };
 
 test("실전특강 › 평가 › 학생 상세의 1지망", async ({ page }) => {
@@ -251,8 +253,8 @@ test("성적 › 모의고사 점수 칸: 충돌 창을 보는 사이 다른 분
 
 test("성적 › 모의고사 설정의 문항 영역", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", `/#/weiz/mock/${S.mock}/settings`);
-  const sel = page.locator("select[data-gr][data-gc]").first();
-  const area = async () => ((await call(request, "mockGet", { id: S.mock })).items as J).math[0].area;
+  const sel = page.getByLabel("수학 2번 영역", { exact: true }); // 1번은 앞 시험이 점수를 넣어, 영역을 바꾸면 확인 창이 먼저 뜬다
+  const area = async () => ((await call(request, "mockGet", { id: S.mock })).items as J).math[1].area;
   await expect(sel).toBeEnabled({ timeout: 15_000 });
   const was = await sel.inputValue(), to = (await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).find((x) => x && x !== was)!;
   await resends(page, { action: "mockItemCell", sel, name: "모의고사설정", saved: area, picks: [[to, to], [was, was]] });
