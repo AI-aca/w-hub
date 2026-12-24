@@ -12,7 +12,7 @@ interface Log {
   id: number; at: string; email: string; by_name: string; legacy_by: string; action: string; field: string; before: unknown; after: unknown;
   attempt_id: number | null; school_name: string; grade_at: string; name: string; name_no: number; deleted: boolean;
 }
-const ACT: Record<string, string> = { add: "추가", edit: "수정", paste: "붙여넣기", delete: "삭제", restore: "복구", undo: "되돌리기" };
+const ACT: Record<string, string> = { add: "추가", edit: "고치기", paste: "붙여넣기", delete: "삭제", restore: "되살리기", undo: "되돌리기" };
 const val = (v: unknown): string => (v == null ? "" : typeof v === "object" ? ("name" in (v as object) ? String((v as { name: unknown }).name) : "") : String(v));
 
 let waitKey = "";

@@ -136,13 +136,13 @@ test("기출 분석 걷기(1707): 엑셀 올리기 → 존칭·오타 검사 →
   await expect(sp).toContainText("고칠 곳이 1곳");
   await page.waitForTimeout(400); // 창 열리는 움직임
   await shot(page, "04_존칭오타_창");
-  await press(sp.getByRole("button", { name: "모두 정정" }));
+  await press(sp.getByRole("button", { name: "모두 고치기" }));
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue("기본 계산 위주의 시험이었습니다.");
   await page.unroute((u) => u.href.endsWith("/api"));
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 15_000 });
   await page.reload();
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue("기본 계산 위주의 시험이었습니다.");
-  done("3. 존칭·오타 검사 → 모두 정정", "남음(고친 총평)");
+  done("3. 존칭·오타 검사 → 모두 고치기", "남음(고친 총평)");
 
   // 4. 시험지로 AI 분석: 같은 학교 1학기 기말 · 그림 2장 → 확인 → (쪽 방향 그대로) → 검수 → 확정
   await press(page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 기말" }));

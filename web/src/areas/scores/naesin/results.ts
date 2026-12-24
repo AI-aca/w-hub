@@ -105,7 +105,7 @@ export function studentMain(app: App): TemplateResult {
       <input class="sel" style="width:220px" placeholder="학생 이름 검색 (센터 전체)" aria-label="학생 이름 검색" list="nr-names" @change=${search}>
       <datalist id="nr-names">${people.map((p) => html`<option value=${`${p.name} · ${p.school} ${gradeTxt(p)}`}></option>`)}</datalist>
       <select class="sel" style="width:auto;min-width:180px;max-width:100%" aria-label="학생" @change=${(e: Event) => go((e.target as HTMLSelectElement).value)}>
-        <option value="" ?selected=${!me}>학생 선택 (${list.length}명)</option>
+        <option value="" ?selected=${!me}>학생 고르기 (${list.length}명)</option>
         ${list.map((p) => html`<option value=${p.key} ?selected=${!!me && p.key === me.key}>${p.name} (${p.school} ${gradeTxt(p)})</option>`)}</select>
       <span class="nr-step"><button class="btn sm" @click=${() => step(-1)}>앞 학생</button><button class="btn sm" @click=${() => step(1)}>다음 학생</button></span>
       <span class="note">위 조건 줄에서 학교·학년을 고르면 목록이 좁혀집니다</span></div></div>`;

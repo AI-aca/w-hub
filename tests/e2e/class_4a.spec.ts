@@ -2,6 +2,7 @@
 // 공용 충돌 창([내 값으로 바꾸기][그대로 두기]) · [바뀐 내역] 옆 창 · 되돌리기 · 담당 강사 403 not_mine 안내 · 학생 상세 링크 · 평가 기준 묶음 충돌(409) · 커트라인 입력 자리(평가·경보 기준).
 // 자료는 서버 기능으로 넣는다(가상 자료, 실제 학생 아님). 파일마다 DB 를 비우고(resetDb) 스스로 만든다.
 // SHOTS_4A=<폴더> 이면 마지막 시험이 바뀐 화면을 1440·1280·390 너비로 찍는다(사람이 눈으로 확인하는 사진).
+import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
@@ -13,6 +14,7 @@ test.beforeAll(resetDb);
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const dlg = (page: Page) => page.locator("dialog[open]");
 const conflictBox = (page: Page) => page.locator("dialog[open]", { has: page.getByTestId("class-conflict") });
 const savest = (page: Page) => page.locator(".hsave .savest");
@@ -284,17 +286,32 @@ test("설정: 768·390·360px 에서 반 목록 이름이 두 줄로 꺾이지 �
   }
 });
 
-test("담당 강사: 맡지 않은 반의 진도 칸은 서버가 막고(403 not_mine) 쉬운 말로 안내", async ({ page }) => {
+test("담당 강사: 맡지 않은 반의 진도 칸은 처음부터 잠기고 담당 선생님 이름이 보임 · 그사이 남의 칸이 되면 서버 거절(403 not_mine)을 쉬운 말로", async ({ page, request }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "t4a1@test.kr", "가상강사일");
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${S.term}/math`);
-  const b = page.getByLabel("2주 B반");
-  await b.fill("남의 반 진도");
-  await b.blur();
+  const b = page.getByLabel("2주 B반", { exact: true }), grid = page.getByRole("table", { name: "수학 진도 표" });
+  await expect(b).toHaveAttribute("readonly", "");
+  await expect(b).toHaveAttribute("title", "담당 가상강사이");
+  await expect(grid.locator("thead")).toContainText("B반담당 가상강사이");
+  await expect(page.getByTestId("plan-own")).toContainText("담당하신 반·과목의 칸만 고칠 수 있습니다");
+  await expect(page.getByRole("button", { name: "B반 2주 중요" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "A반 2주 중요" })).toBeVisible();
+  // 화면을 연 뒤 원장이 A반 대수를 다른 선생님에게 맡김 → 서버가 막고 칸은 서버 값으로
+  const own = page.getByLabel("2주 A반", { exact: true }), was = await own.inputValue();
+  await expect(own).not.toHaveAttribute("readonly", "");
+  const give = (staff: unknown) => { for (const t of ["slot", "session"]) sql(`update class.${t}_cells set staff_id = '${staff}' where class_id = ${S.A} and subject_id = ${S.alg}`); };
+  give(S.t2);
+  await call(request, "slotSave", { term_id: S.term, weekday: 0, start_t: "20:00", end_t: "21:00", cells: [{ class_id: S.B, subject_id: S.phy, staff_id: S.t1 }] }); // 그래도 담당 선생님으로 남게 다른 칸 하나
+  await own.fill("이제 남의 진도");
+  await own.blur();
   await expect(page.locator(".toast.bad", { hasText: "담당하신 반·과목의 칸만 고칠 수 있습니다" })).toBeVisible();
-  await expect(b).toHaveValue("B반 진도"); // 막힌 값은 남기지 않고 서버 값으로
+  await expect(own).toHaveValue(was);
+  give(S.t1);
+  const extra = (await call(request, "classTerm", { term_id: S.term })).slots.find((x: J) => x.start_t === "20:00");
+  sql(`delete from class.slots where id = ${extra.id}`);
   const a = page.getByLabel("1주 A반");
   await a.fill("내 반 진도");
   await a.blur();
