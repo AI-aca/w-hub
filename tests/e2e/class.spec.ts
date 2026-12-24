@@ -279,6 +279,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await side(page).getByRole("link", { name: "실전특강 설정" }).click();
   await page.getByRole("tab", { name: "평가·경보 기준" }).click();
   const w = page.locator("label", { hasText: "복습 테스트" }).locator("input");
+  await expect(page.locator("label", { hasText: "수업 참여 점수" }).locator("input")).toHaveValue("5"); // 등급으로 세는 과정
   await expect(w).toHaveValue("25"); // 위에서 저장한 엑셀 규칙 = 기록표 종합 AK 의 복습 몫 AG×0.25(짜임 문서 7절·8-4, D7). 복습으로 세는 과정이라 칸 이름도 복습 테스트(키 test)
   await w.fill("30");
   // 항목 가중치 합은 100 이어야 저장(기록표는 비율을 곱해 더한다 — 총괄 결정): 105 면 까닭이 보이고 [저장]이 눌리지 않음
