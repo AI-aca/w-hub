@@ -1,5 +1,5 @@
 // 실전특강 › 성적 › 학생 리포트: 학생 종류 × 경우의 표(총괄 과제 12-24). 앞 시험이 덮는 칸(결시 · 휴회 · 3회 미만 · 동점 · 작은 반)은 여기서 다시 하지 않는다.
-//   학생 종류: 다 넣은 학생 · 주간 기록이 일부만 · 모의고사를 안 봄 · 반을 옮김(1반 → 2반) · 반마다 과목이 다름(1반 대수·물리, 2반 대수·기하·화학) · 관리 대상(7명 반의 하위 5) · 학기 첫 주.
+//   학생 종류: 다 넣은 학생 · 주간 기록이 일부만 · 모의고사를 안 봄 · 반을 옮김(1반 → 2반) · 반마다 과목이 다름(1반 대수·물리, 2반 대수·기하·화학) · 관리 대상(8명 반의 하위 5) · 학기 첫 주.
 //   보는 것: 리포트가 열림 · 첫 쪽 숫자 넷 · 평가 표의 석차와 과목 종합 · 태도 100 − 3n · 모의 몫(환산 ÷ 2 의 평균) · 흐름 그래프 점 · 인쇄 3쪽(넘침 없음).
 // 손셈은 아래 REC · MOCK 표에서 따로 낸다(셈 파일을 부르지 않음). 자료는 모두 가상(가명 학생 · 가명 강사 · 가명 센터).
 import { execFileSync } from "node:child_process";
@@ -18,7 +18,7 @@ const call = (rq: APIRequestContext, a: string, b: J = {}) => apiCall(rq, a, b, 
 
 const COURSE = "가상 표과정", K1 = "가상일반", K2 = "가상이반";
 /** 수업 넷(주마다 하루): 앞의 셋은 1차 기간 끝(3-21) 안, 넷째는 2차 기간 */
-const WEEKS = ["2026-03-07", "2026-03-14", "2026-03-21", "2026-04-04"], MOVE = "2026-03-25";
+const WEEKS = ["2026-03-07", "2026-03-14", "2026-03-21", "2026-04-04"], MOVE = "2026-03-25", LATE = "2026-04-08"; // LATE = 마지막 수업(4-04) 뒤 — 새 반 수업을 아직 한 번도 안 들음
 const MOCK_ON = ["2026-03-07", "2026-03-14", "2026-03-21", "2026-03-28", "2026-04-04", "2026-04-11"];
 const SUBS: Record<string, string[]> = { [K1]: ["대수", "물리"], [K2]: ["대수", "기하", "화학"] };
 const CAT: Record<string, "m" | "s"> = { 대수: "m", 기하: "m", 물리: "s", 화학: "s" };
@@ -36,6 +36,8 @@ const STU: Stu[] = [
   // 옮김: 3-25 부터 2반
   { n: "가상표옮김", cls: (d) => d < MOVE ? K1 : K2, rec: { 대수: [ok, { beh: 1, hw: "B", act_g: "A" }, ok, { hw: "A", beh: 2, act_g: "B" }], 물리: [ok, ok, { hw: "B" }, null], 기하: [null, null, null, { hw: "B", act_g: "B" }], 화학: [null, null, null, { hw: "A", att: "지각" }] },
     rev: { 대수: 88, 물리: 76 }, mock: [[30, 21], [32, 18], [34, 24], [30, 27], [36, 24], [32, 21]] },
+  // 막 옮김: 4-08 부터 2반. 새 반 수업이 아직 없어 기하 · 화학은 세지 않음(원장님 답 12-24, 항목 185)
+  { n: "가상표막옮김", cls: (d) => d < LATE ? K1 : K2, rec: { 대수: [ok, ok, ok, ok], 물리: [ok, ok, ok, ok] }, rev: { 대수: 80, 물리: 80 }, mock: [[30, 15], [30, 15], [30, 15], [30, 15], [30, 15], [30, 15]] },
   { n: "가상표하위가", cls: one(K1), rec: { 대수: [{ beh: 3, hw: "D" }, null, { book: true }, null], 물리: [{ hw: "C" }, null, null, null] }, rev: { 대수: 30, 물리: 20 }, mock: [[10, 6], [12, 9], [8, 6], [10, 9], [12, 6], [10, 6]] },
   { n: "가상표하위나", cls: one(K1), rec: { 대수: [{ hw: "C", act_g: "C" }, null, null, null], 물리: [{ att: "결석" }, { att: "결석" }, null, null] }, rev: { 대수: 45 }, mock: [[14, 9], [16, 12], [18, 9], [16, 9], [14, 12], [18, 9]] },
   { n: "가상표하위다", cls: one(K1), rec: { 대수: [{ hw: "B", act_g: "B" }, null, null, null], 물리: [{ hw: "B" }, null, null, null] }, rev: { 대수: 60, 물리: 50 }, mock: [[24, 18], [22, 15], [26, 18], [24, 15], [26, 21], [24, 18]] },
@@ -100,7 +102,7 @@ async function printOk(page: Page, v: Locator, name: string) {
 
 test.beforeAll(() => { resetDb(); });
 
-test("준비: 과정 · 반 둘(과목이 다름) · 학생 아홉 · 주간 기록 · 복습 테스트 · 모의고사 여섯 회 · 한 명은 3-25 에 반을 옮김", async ({ request }) => {
+test("준비: 과정 · 반 둘(과목이 다름) · 학생 열 · 주간 기록 · 복습 테스트 · 모의고사 여섯 회 · 두 명은 3-25 · 4-08 에 반을 옮김", async ({ request }) => {
   test.setTimeout(240_000);
   S.owner = await token(request, "owner@test.kr", "원장");
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly', 'scores_mock')`);
@@ -145,8 +147,10 @@ test("준비: 과정 · 반 둘(과목이 다름) · 학생 아홉 · 주간 기
   for (const [i, date] of MOCK_ON.entries()) await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2026, round: i + 1, date, mathMax: 40, sciMax: 30, title: `가상 표모의 ${i + 1}회`,
     rows: STU.filter((s) => s.mock[i]).map((s) => ({ student_id: S.stu[s.n], m: s.mock[i]![0], s: s.mock[i]![1] })), cutoffs: [{ name: "경기", math: 150, sci: null }] });
   S.before = (await call(request, "reportData", { term_id: S.term, class_id: S.cls[K1], k: 1 })).reports.map((r: J) => [r.name, f1(r.kpi[3].v), r.rank]); // 옮기기 전 1차
-  const mv = ((await call(request, "rosterList", { course_id: course })).rows as J[]).find((x) => x.student_id === S.stu["가상표옮김"])!;
-  await call(request, "classMove", { course_id: course, student_id: S.stu["가상표옮김"], to_class: S.cls[K2], on_date: MOVE, kind: "승급", note: "", from_ver: mv.ver });
+  for (const [n, on_date] of [["가상표옮김", MOVE], ["가상표막옮김", LATE]]) {
+    const mv = ((await call(request, "rosterList", { course_id: course })).rows as J[]).find((x) => x.student_id === S.stu[n])!;
+    await call(request, "classMove", { course_id: course, student_id: S.stu[n], to_class: S.cls[K2], on_date, kind: "승급", note: "", from_ver: mv.ver });
+  }
   for (const s of STU) await put(s, 3);
 });
 
@@ -180,6 +184,13 @@ for (const [cls, k] of [[K1, 1], [K1, 2], [K2, 1], [K2, 2]] as [string, K][]) {
 test("반을 옮긴 학생: 이미 끝난 1차 리포트의 숫자와 석차는 옮긴 뒤에도 그대로", async ({ request }) => {
   const after = (await call(request, "reportData", { term_id: S.term, class_id: S.cls[K1], k: 1 })).reports.map((r: J) => [r.name, f1(r.kpi[3].v), r.rank]);
   expect(after).toEqual(S.before);
+});
+
+test("막 옮긴 학생(새 반 수업이 아직 없음): 새 반 과목은 평가 점수에 들어가지 않음 — 수업을 한 번 들은 학생은 들어감", async ({ request }) => {
+  // 모의 몫 (90 + 40) ÷ 2 = 65. 대수 = 물리 = 5 + 5 + 10 + 15 + 5 + 80 × 0.25 + 65 × 0.35 = 82.75. 기하 · 화학(빈 과목 42.75)을 넣으면 62.75 로 내려감
+  const d = await call(request, "evalClass", { term_id: S.term, class_id: S.cls[K2] });
+  const of = (n: string) => { const r = (d.rows as J[]).find((x) => x.name === n)!; return [Object.keys(CAT).filter((k) => r.sub[S.sub[k]] != null), f1(r.final)]; };
+  expect([of("가상표막옮김"), of("가상표옮김")]).toEqual([[["대수", "물리"], "82.8"], [["대수", "기하", "물리", "화학"], f1(hand(STU.find((s) => s.n === "가상표옮김")!, 2).final)]]);
 });
 
 /** 평가 › 반 명단 표: 학생 → 칸 이름 → 글자 */
@@ -216,10 +227,10 @@ for (const cls of [K1, K2]) {
   });
 }
 
-test("관리 대상 화면: 1차 — 7명 반의 하위 5명(손셈 차례) · 옮긴 학생은 1차에 옛 반", async ({ request }) => {
+test("관리 대상 화면: 1차 — 8명 반의 하위 5명(손셈 차례) · 옮긴 학생은 1차에 옛 반", async ({ request }) => {
   const d = await call(request, "focusData", { term_id: S.term, k: 1 });
   const L = inClass(K1, 1);
-  expect(L.length).toBe(7);
+  expect(L.length).toBe(8);
   expect((d.classes as J[]).find((c) => c.name === K1)!.focus.map((x: J) => [x.name, f1(x.score)])).toEqual([...L].sort((a, b) => hand(a, 1).final - hand(b, 1).final).slice(0, 5).map((x) => [x.n, f1(hand(x, 1).final)]));
 });
 

@@ -4,7 +4,7 @@ import "../local/guard_first.ts"; // 맨 앞: 가져오는 서버 코드가 DB �
 import { deepStrictEqual } from "node:assert";
 import { evaluate, type ExamIn, type Rec, type Review, weeksOf } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import { type EPart, type EScore, examOf, examStats } from "../../supabase/functions/api/lib/exam_calc.ts";
-import { trackOf } from "../../supabase/functions/api/lib/class_track.ts";
+import { subjectsOn, trackOf } from "../../supabase/functions/api/lib/class_track.ts";
 import { fix1, sign1 } from "../../supabase/functions/api/lib/round1.ts";
 
 const near = (a: number | null | undefined, b: number, m: string) => { if (a == null || Math.abs(a - b) > 1e-9) throw new Error(`${m}: ${a} ≠ ${b}`); };
@@ -93,10 +93,25 @@ Deno.test("반 이력(lib/class_on.ts 를 학생 번호로 — dashboard.ts trac
   ]));
   deepStrictEqual([T.classOn("a", "2026-10-17"), T.classOn("a", "2026-10-18"), T.classOn("a", "2026-12-01"), T.classOn("b", "2026-10-01"), T.classOn("x", "2026-10-01")], [2, 1, 1, 2, null]);
   deepStrictEqual([T.pausedOn("a", "2026-10-31"), T.pausedOn("a", "2026-11-01"), T.pausedOn("a", "2026-11-15"), T.pausedOn("b", "2026-10-01")], [false, true, false, true]);
-  deepStrictEqual([T.movedIn("a", "2026-12-01"), T.movedIn("a", "2026-10-01"), T.classesOf("a").sort()], [{ on_date: "2026-10-18", from_class: 2 }, null, [1, 2]]);
-  // 그 날까지 있었던 반만(끝난 기간의 리포트에 나중 반의 과목이 0점으로 끼지 않게): 옮기기 전날 = 옛 반만 · 옮긴 날부터 둘 다 · 입반 전 = 없음
-  const U = trackOf(new Map([["n", { e: { student_id: "n", class_id: 3, status: "active" }, moves: [mv(4, "2026-10-01", null, 3, "입반")] }]]));
-  deepStrictEqual([T.classesOf("a", "2026-10-17"), T.classesOf("a", "2026-10-18").sort(), T.classesOf("b", "2026-01-01"), U.classesOf("n", "2026-09-30"), U.classesOf("n", "2026-10-01")], [[2], [1, 2], [2], [], [3]]);
+  deepStrictEqual([T.movedIn("a", "2026-12-01"), T.movedIn("a", "2026-10-01")], [{ on_date: "2026-10-18", from_class: 2 }, null]);
+});
+
+Deno.test("학생이 듣는 과목(subjectsOn): 옮겨 간 반의 과목은 옮긴 뒤 그 수업 날이 한 번 지난 다음부터(원장님 답 12-24, 항목 185)", () => {
+  const mv = (id: number, on_date: string, from_class: number | null, to_class: number, kind: string) => ({ id, student_id: "s", on_date, from_class, to_class, kind, note: "", by: "", at: "", ver: 1 });
+  const of = (class_id: number, moves: ReturnType<typeof mv>[]) => trackOf(new Map([["s", { e: { student_id: "s", class_id, status: "active" }, moves }]]));
+  // 반 1 = 과목 1 · 3, 반 2 = 과목 1 · 2(기하). 수업 날 9-05 · 9-12 · 9-19(9-19 에 반 2 는 과목 4 도 처음)
+  const cells = ["2026-09-05", "2026-09-12", "2026-09-19"].flatMap((on_date) => [[1, 1], [1, 3], [2, 1], [2, 2]].map(([class_id, subject_id]) => ({ on_date, class_id, subject_id }))).concat([{ on_date: "2026-09-19", class_id: 2, subject_id: 4 }]);
+  const end = "9999-12-31", moved = of(2, [mv(1, "2026-09-10", 1, 2, "승급")]);
+  const run = (tr: ReturnType<typeof trackOf>, upto: string, today: string) => subjectsOn(tr, "s", cells, upto, today).sort();
+  deepStrictEqual(run(moved, end, "2026-09-10"), [1, 3], "옮긴 날: 새 과목 없음");
+  deepStrictEqual(run(moved, end, "2026-09-12"), [1, 3], "수업 당일: 아직(기록을 넣으면 셈이 셈)");
+  deepStrictEqual(run(moved, end, "2026-09-13"), [1, 2, 3], "수업 날이 지남: 기하부터. 아직 안 한 과목 4 는 아님");
+  deepStrictEqual(run(moved, end, "2026-09-20"), [1, 2, 3, 4]);
+  deepStrictEqual(run(moved, "2026-09-05", "2026-12-01"), [1, 3], "이미 끝난 기간: 나중 반의 과목 없음");
+  deepStrictEqual(run(of(2, []), end, "2026-09-01"), [1, 2, 4], "안 옮긴 학생: 시간표 그대로");
+  deepStrictEqual(run(of(2, [mv(1, "2026-09-10", null, 2, "입반")]), end, "2026-09-10"), [1, 2, 4], "처음 들어온 반: 시간표 그대로");
+  deepStrictEqual(run(of(2, [mv(1, "2026-03-10", 1, 2, "승급")]), end, "2026-09-01"), [1, 2, 4], "지난 학기에 옮김: 지금 반만(옛 반 과목 3 없음)");
+  deepStrictEqual(run(of(1, [mv(1, "2026-09-06", 1, 2, "기타"), mv(2, "2026-09-08", 2, 1, "바로잡음")]), end, "2026-12-01"), [1, 3], "바로잡음: 옮기지 않은 것과 같음");
 });
 
 Deno.test("복습 테스트: 미응시 = 0점, 빼기 회는 빼고, 모두 빼기면 0점(기록표 '2차만 반영' 빈칸 = 0)", () => {
