@@ -1,5 +1,5 @@
 // 분석 › 문항 리포트 → [홈페이지로 보내기](항목 99, 받는 쪽 whub-ingest 의 exam_analysis).
-//   권한: 분석 영역 관리(admin) 이상, 작업공간 A 만(작업공간 B 는 홈페이지 센터가 아님), 학교의 센터가 계정 범위 안(paperKey → paperSchool, 타 센터 403).
+//   권한: 따로 주는 홈페이지 보내기 권한(homepage_push, 0046 — 원장님 12-24. 분석 영역 관리만으로는 안 됨), 작업공간 A 만(작업공간 B 는 홈페이지 센터가 아님), 학교의 센터가 계정 범위 안(paperKey → paperSchool, 타 센터 403).
 //   ① run(짧은 트랜잭션): 설정 확인(없으면 503) → 저장된 시험·문항·선택 목록 읽기 → 센터 코드 → 허용 칸만 조립·개인정보 검사(lib/homepage_push.ts).
 //   ② after(트랜잭션 밖): 서명해 보내고 결과를 따로 짧게 기록(core.audit_log). 홈페이지 응답을 기다리는 동안 DB 연결을 잡지 않는다(spell.ts 와 같은 방식).
 //   같은 내용을 다시 보내면 멱등 키가 같아 받는 쪽이 deduplicated 로 돌려준다(실패 뒤 다시 보내기도 같은 키).
@@ -11,14 +11,15 @@ import {
   type AnalysisPayload, buildAnalysisPayload, type HomepageConfig, loadHomepageConfig, pushAndAudit, resolveCenterCode,
 } from "../../lib/homepage_push.ts";
 
-const AREA = "analysis";
+const AREA = "analysis"; // 보낸 기록(core.audit_log)에 적는 영역
+const PUSH_AREA = "homepage_push"; // 보내기만 따로 주는 권한 줄(0046)
 const HOMEPAGE_WS = "weiz"; // 홈페이지 센터는 작업공간 A 에만 있다
 
 interface Prep { cfg: HomepageConfig; payload: AnalysisPayload; centerId: number }
 
 export default [
   defineAction({
-    name: "anaPushHomepage", who: { area: AREA, need: "admin" },
+    name: "anaPushHomepage", who: { area: PUSH_AREA, need: "admin" },
     run: async ({ tx, ws, body: b, access }): Promise<Prep> => {
       if (ws !== HOMEPAGE_WS) fail("이 작업공간은 홈페이지로 보내지 않습니다.", 403, "forbidden");
       const cfg = loadHomepageConfig();

@@ -60,7 +60,7 @@ export function narrowIdx(heads: string[], keys: string[], redraw: () => void): 
   return narrowOrder(heads.map((h, i) => ({ key: h, i })), keys, redraw).map((c) => c.i);
 }
 
-export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string; narrow?: string[]; wide?: boolean; label?: string; rowCls?: (r: T) => string }): TemplateResult {
+export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string | TemplateResult; narrow?: string[]; wide?: boolean; label?: string; rowCls?: (r: T) => string }): TemplateResult {
   const cols = narrowOrder(sole ? allCols.filter((c) => !c.center) : allCols, opt.narrow, opt.redraw);
   const sorted = sortRows(rows, cols, st);
   const click = (k: string) => { st.desc = st.sort === k ? !st.desc : false; st.sort = k; opt.redraw(); };

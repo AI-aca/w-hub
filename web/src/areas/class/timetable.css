@@ -4,3 +4,10 @@ table.g.tt td{height:46px;vertical-align:middle}
 /* 고칠 수 있는 빈 칸: 옅은 테두리 칩 "+ 넣기" — 채운 칸(과목 칩 .sj)과 같은 크기 · 모서리라 누르는 것으로 보이고, 색이 없어 표가 단추로 가득해 보이지 않는다 */
 table.g.tt .tt-add{display:inline;padding:var(--sp-hair) var(--sp-dense);border:1px solid var(--line);border-radius:var(--r-s);color:var(--mute);white-space:nowrap}
 table.g.tt .ttb:hover .tt-add,table.g.tt .ttb:focus-visible .tt-add{border-color:var(--brand);color:var(--brand)}
+/* 이름 칸 + 값 칸 표(수업 현황 › 학기 계획): 값은 왼쪽 맞춤에 칸 안 줄바꿈(원장님 12-24 — 값이 한 줄로 표 밖까지 나가던 것). 이름 칸 바탕 · 굵기는 공용 표 틀을 따른다 */
+main table.t.kvt tbody th{width:140px;position:static}
+main table.t.kvt tbody tr:last-child th{border-bottom:0}
+.kvt-li{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-4)} .kvt-li>*{white-space:nowrap}
+@media (max-width:767px){.kvt-li>*{white-space:normal}}
+/* 왼쪽 위 과정 · 학기: 이름이 길어 한 줄(이름표 + 칸)에 다 안 들어갈 때만 칸이 이름표 아래로 내려가 왼쪽 폭을 다 쓴다(짧은 이름은 지금처럼 한 줄) */
+.side .mt-pick .cf{flex-wrap:wrap} .side .mt-pick .sel{max-width:100%}

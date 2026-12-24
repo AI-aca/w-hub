@@ -128,7 +128,7 @@
 .rs-comment .by{text-align:right;margin-top:var(--sp-2);font-size:var(--fs-s);color:var(--muted)}
 .rs-comment{box-shadow:inset 3px 0 0 var(--accent)}
 .rs-q{width:100%;border-collapse:collapse;table-layout:fixed}
-.rs-q th{font-size:var(--fs-s);color:var(--muted);font-weight:600;text-align:center;padding:var(--sp-2) var(--sp-3);white-space:nowrap;border-bottom:1px solid var(--line);background:var(--th-plain)}
+.rs-q th{font-size:var(--fs-s);color:var(--muted);font-weight:600;text-align:center;padding:var(--sp-2) var(--sp-3);white-space:nowrap;border-bottom:1px solid var(--line)}
 .rs-q td{padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line2);font-size:var(--fs-m);vertical-align:middle;text-align:center}
 /* 짧은 칸(번호·난이도·형태·유형·출처)은 머리·칸 가운데, 길게 쓰는 글 칸(단원·세부 내용)만 머리·칸 왼쪽(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
 /* 단원·세부 내용 칸만 왼쪽 — 머리는 class 를 더하지 않고 자리로 고름(원본 대조 시험 paper_compare 가 태그·class 를 원본과 견줌): 세부 내용 = 끝 칸, 단원 = 단원 칸(td.u)이 있는 표의 5째 */
@@ -163,7 +163,11 @@
 .an-filters select{height:var(--ctl);min-width:110px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-2);background:var(--panel);font-size:var(--fs-m);color:var(--ink)}
 .set-stack{display:flex;flex-direction:column;gap:var(--sp-3)}
 .an-scores{margin-top:var(--sp-3)}
-.an-scores h3{margin:0 0 var(--sp-2);font-size:var(--fs-m)}
+.an-scores .kpis{margin-top:0}
+.an-scores-f{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3)}
+/* 문항이 없는 시험: 이 학교에서 리포트가 있는 시험 목록(report.ts) */
+.an-reps{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-2);padding-top:var(--sp-3);border-top:1px solid var(--line2);color:var(--ink)}
+.an-reps>div{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .an-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3)}
 @media (max-width:1099px){.an-charts{grid-template-columns:1fr}}
 .an-chart{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-3) var(--sp-3);min-width:0}
