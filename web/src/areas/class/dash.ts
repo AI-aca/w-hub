@@ -24,7 +24,7 @@ import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classes, S, today } from "./state";
 import { classCond, EVC, setupGo, termGo } from "./cond";
-import { type EvResp, type EvRow, f1, noRec, partTag, pvClass, schoolLabel, sg, sheetWay, strengths } from "./evaltext";
+import { type EvResp, type EvRow, f1, noRec, partTag, pvClass, schoolLabel, sg, sheetWay, strengths, testWord } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, saveView } from "./log";
@@ -239,7 +239,7 @@ function admTable(d: EvResp, r: EvRow): TemplateResult {
 
 /** 학생 상세 옆 창의 본문(제목 줄의 이름·반·석차는 옆 창 머리) */
 function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => string): TemplateResult {
-  const st = d.st, sw = strengths(r, st, d.subjects);
+  const st = d.st, sw = strengths(r, st, d.subjects, testWord(d));
   const subs = d.subjects.filter((s) => r.comp[s.id]);
   const W = d.weights ?? {};
   // 칸 값은 성적 입력의 횟수가 아니라 100점으로 바꾼 점수다(서버 lib/weekly_eval.ts): 그래서 '태도 지적'·'발표' 대신 '태도 점수'·'발표 점수', 마우스를 올리면 계산식

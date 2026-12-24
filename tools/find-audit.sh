@@ -17,7 +17,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 case "${WHUB_TEST_SLOT:-}" in 1|2|3|4|5|6|7) ;; *) echo "WHUB_TEST_SLOT(1~7)을 주세요(지금: '${WHUB_TEST_SLOT:-}'). 자리 0(DB 5433)은 쓰지 않습니다. 예: WHUB_TEST_SLOT=1 npm run audit:find" >&2; exit 254 ;; esac
-WIN=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1; export PGHOST="${PGHOST:-localhost}" ;; esac
+WIN=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1; export PGHOST="${PGHOST:-127.0.0.1}" ;; esac
 [ -n "$WIN" ] || { echo "지금은 Windows(Git Bash) 시험 DB(setup:win)만 받습니다 — 그 DB 가 이 자리 것인지 확인할 수 있어야 해서." >&2; exit 254; }
 if [ -n "$WIN" ]; then DENO=("$ROOT/node_modules/deno/deno.exe"); else DENO=(npx deno); fi
 # shellcheck source=../tests/local/slot.sh
@@ -28,7 +28,7 @@ export FIND_AUDIT_HEAD="${FIND_AUDIT_HEAD:-$(git rev-parse --short HEAD 2>/dev/n
 echo "== 포트 묶음 $WHUB_TEST_SLOT: DB $PGPORT · 시험 서버 $E2E_API_PORT/$E2E_SIGN_PORT/$E2E_JWKS_PORT · 화면 $E2E_WEB_PORT"
 slot_busy "$E2E_API_PORT" "$E2E_SIGN_PORT" "$E2E_JWKS_PORT" "$E2E_WEB_PORT" || exit 254
 slot_db_own || { echo "DB $PGPORT 가 이 자리(WHUB_TEST_SLOT=$WHUB_TEST_SLOT)의 자료 폴더에서 켠 DB 가 아닙니다(꺼져 있거나 남의 것). 붙지 않고 멈춥니다. 먼저: WHUB_TEST_SLOT=$WHUB_TEST_SLOT npm run setup:win" >&2; exit 254; }
-OTHERS="$(node -e 'import("postgres").then(async ({ default: pg }) => { const s = pg({ host: "localhost", port: Number(process.env.PGPORT), user: "postgres", database: "postgres", max: 1, onnotice() {} }); const r = await s.unsafe("select count(*)::int as n from pg_stat_activity where backend_type = \x27client backend\x27 and pid <> pg_backend_pid()"); console.log(r[0].n); await s.end(); })' 2>/dev/null)" || OTHERS=x
+OTHERS="$(node -e 'import("postgres").then(async ({ default: pg }) => { const s = pg({ host: "127.0.0.1", port: Number(process.env.PGPORT), user: "postgres", database: "postgres", max: 1, onnotice() {} }); const r = await s.unsafe("select count(*)::int as n from pg_stat_activity where backend_type = \x27client backend\x27 and pid <> pg_backend_pid()"); console.log(r[0].n); await s.end(); })' 2>/dev/null)" || OTHERS=x
 [ "$OTHERS" = 0 ] || { echo "DB $PGPORT 에 다른 접속이 있습니다($OTHERS). 누가 쓰는 중일 수 있어 멈춥니다." >&2; exit 254; }
 echo "== 자리 $WHUB_TEST_SLOT 의 시험 DB 를 지우고 새로 채웁니다 — 자리 번호는 나눠 받은 것만 쓰세요(같은 번호의 남의 쉬는 DB 는 가리지 못함)"
 # spec 은 이 값이 있어야 돈다(스크립트 없이 spec 만 돌려 남의 DB 를 지우지 않게)
@@ -51,7 +51,7 @@ rm -rf "$FIND_AUDIT_OUT/shots"
 (cd tests/local && exec "${DENO[@]}" run -A serve.ts) > "$FIND_AUDIT_OUT/serve.log" 2>&1 &
 SERVE_PID=$!
 up=""
-for _ in $(seq 1 30); do curl -sf -X POST "localhost:$E2E_API_PORT/api" -d '{"action":"config"}' >/dev/null && { up=1; break; }; sleep 1; done
+for _ in $(seq 1 30); do curl -sf -X POST "127.0.0.1:$E2E_API_PORT/api" -d '{"action":"config"}' >/dev/null && { up=1; break; }; sleep 1; done
 [ -n "$up" ] || { echo "시험 서버가 30초 안에 뜨지 않았습니다. 기록: $FIND_AUDIT_OUT/serve.log" >&2; tail -20 "$FIND_AUDIT_OUT/serve.log" >&2 || true; exit 254; }
 rc=0
 npx playwright test -c tests/e2e/playwright.config.ts find_audit.spec.ts --reporter=list --output "$FIND_AUDIT_OUT/pw" > "$FIND_AUDIT_OUT/playwright.log" 2>&1 || rc=$?
