@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
-WIN=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1; export PGHOST="${PGHOST:-localhost}" ;; esac
+WIN=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1; export PGHOST="${PGHOST:-127.0.0.1}" ;; esac
 if [ -n "$WIN" ]; then DENO=("$ROOT/node_modules/deno/deno.exe"); else DENO=(npx deno); fi
 # shellcheck source=../tests/local/slot.sh
 source "$ROOT/tests/local/slot.sh"
@@ -24,7 +24,7 @@ mkdir -p test-results web/src/shell/guide/clips
 bash tests/local/db_reset.sh
 (cd tests/local && exec "${DENO[@]}" run -A serve.ts) > "$ROOT/test-results/guide-serve.log" 2>&1 &
 SERVE_PID=$!
-for _ in $(seq 1 60); do curl -sf -X POST "localhost:$E2E_API_PORT/api" -d '{"action":"config"}' >/dev/null && break; sleep 1; done
+for _ in $(seq 1 60); do curl -sf -X POST "127.0.0.1:$E2E_API_PORT/api" -d '{"action":"config"}' >/dev/null && break; sleep 1; done
 echo "== 그림 찍기"
 GUIDE_CLIPS=1 npx playwright test -c tests/e2e/playwright.config.ts guide.spec.ts
 echo "== 확인(그림 파일·크기·창)"
