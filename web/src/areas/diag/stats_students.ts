@@ -10,6 +10,7 @@ import { html, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { SECTION_KO, SECTIONS } from "../../shared/core/diag_calc";
+import { round1 } from "../../shared/core/round1";
 import { errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head, type Tab, withHead } from "../../shell/layout";
@@ -30,7 +31,7 @@ async function load(app: App): Promise<void> {
 /** 원본 calcAvg: 값이 있는 기록의 평균(없으면 null) */
 const avgOf = (list: Row[], k: Sec): number | null => {
   const v = list.map((r) => r.sections[k]?.s).filter((x): x is number => x != null && !isNaN(x));
-  return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null;
+  return v.length ? round1(v.reduce((a, b) => a + b, 0) / v.length) : null;
 };
 /** 원본 calcMax: 만점 > 0 인 기록에서 가장 많이 나온 만점(없으면 null = 그 영역 문항 없음) */
 const maxOf = (list: Row[], k: Sec): number | null => {
@@ -38,7 +39,7 @@ const maxOf = (list: Row[], k: Sec): number | null => {
   for (const r of list) { const m = r.sections[k]?.m; if (m != null && m > 0) f.set(m, (f.get(m) ?? 0) + 1); }
   return f.size ? [...f].sort((a, b) => b[1] - a[1])[0][0] : null;
 };
-const scoreOf = (list: Row[]) => Math.round(SECTIONS.reduce((a, k) => a + (avgOf(list, k) ?? 0), 0) * 10) / 10;
+const scoreOf = (list: Row[]) => round1(SECTIONS.reduce((a, k) => a + (avgOf(list, k) ?? 0), 0));
 const totalMax = (list: Row[]) => SECTIONS.reduce((a, k) => a + (maxOf(list, k) ?? 0), 0);
 
 function statTable(list: Row[], rows: { label: string; list: Row[] }[], first: string, testid: string): TemplateResult {

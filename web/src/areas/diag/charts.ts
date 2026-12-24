@@ -3,10 +3,11 @@
 //   그래프 종류·값만 따르고 모양은 차트 공용 부품(shared/ui/chart.ts: 색 차례 --chart-1..6 · 막대 무늬 · 점 모양 · 축 값 · 범례 · 도넛 조각)으로 그린다.
 //   흑백 인쇄에서도 갈래가 보이게 막대는 무늬, 선은 선 모양·점 모양으로 가른다.
 import { html, svg, type TemplateResult } from "lit-html";
+import { fix1, pct1 } from "../../shared/core/round1";
 import { chartBar, chartColor, chartDash, chartLegend, chartMark, chartPatterns, chartYAxis, donutSegs, niceTicks } from "../../shared/ui/chart";
 
 const INK = "var(--chart-text)";
-const f1 = (v: number): string => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+const f1 = (v: number): string => (Number.isInteger(v) ? String(v) : fix1(v));
 
 /** 갈래 하나(막대 묶음의 한 색): label = 범례 이름, i = 색·무늬 차례 */
 export interface Series { label: string; i: number }
@@ -84,5 +85,5 @@ export function donut(items: { label: string; n: number }[], label: string, unit
   if (!tot) return html`<p class="note">그릴 값이 없습니다.</p>`;
   return html`<div class="dx-donut"><svg viewBox="0 0 42 42" width="140" height="140" role="img" aria-label=${label}>${donutSegs(items.map((x) => x.n))}
       <text x="21" y="23" text-anchor="middle" font-size="5" font-weight="700" style=${`fill:${INK}`}>${tot}${unit}</text></svg>
-    <ul>${items.map((it, i) => html`<li><i style=${`background:${chartColor(i)}`}></i><span>${it.label}</span><b>${it.n}${unit}</b><small>${((it.n / tot) * 100).toFixed(1)}%</small></li>`)}</ul></div>`;
+    <ul>${items.map((it, i) => html`<li><i style=${`background:${chartColor(i)}`}></i><span>${it.label}</span><b>${it.n}${unit}</b><small>${fix1(pct1(it.n, tot))}%</small></li>`)}</ul></div>`;
 }

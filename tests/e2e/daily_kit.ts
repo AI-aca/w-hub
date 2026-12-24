@@ -24,12 +24,12 @@ export async function apiCall(rq: APIRequestContext, action: string, body: J, tk
   return j;
 }
 /** 로그인해서 주소를 열고 '불러오는 중'이 사라질 때까지 */
-export async function openAs(page: Page, email: string, path: string): Promise<void> {
+export async function openAs(page: Page, email: string, path: string, timeout = 15_000): Promise<void> {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, email, email);
   await page.goto(path);
-  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout });
 }
 /** 사진 찍기(SHOTS_DIR 아래 dir/) */
 export function shooter(dir: string): (page: Page, name: string) => Promise<void> {

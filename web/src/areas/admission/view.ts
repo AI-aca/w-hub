@@ -261,7 +261,7 @@ function chipsOf(rows: Row[]): QChip<Row>[] {
       { key: "sa", label: "과학고 지원", test: (r) => !giftedPassed(r), title: "영재학교 최종 합격 학생은 뺌" },
       { key: "nd", label: `지원학교 미정(${KIND_KO[L.kind]})`, test: (r) => (L.kind === "gifted" ? !r.gifted_school : !giftedPassed(r) && !r.target_school && !giftedOnly(r)), tone: "warn", ...(L.kind === "sci" ? { title: "영재학교만 지원한 학생은 뺌" } : {}) },
       // 홈 할 일 '지원·합격 · 합불 미입력'과 같은 판정(lib admission_sci passOpen, 주소 f=nr)
-      { key: "nr", label: "합불 미입력", test: (r) => passOpen(r, foTarget(r.target_school), false), tone: "warn", title: "지원했는데 최종 합불이 비어 있고 1·2차에서 떨어지지 않은 학생" },
+      { key: "nr", label: "합불 미입력", test: (r) => passOpen(r, foTarget(r.target_school), false), tone: "warn", title: "지원했는데 최종이 아직 합·불로 정해지지 않은 학생('대기' 포함)" },
     ];
   }
   return [

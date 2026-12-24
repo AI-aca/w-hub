@@ -7,6 +7,9 @@ export const R9 = (x: number): number => Math.round(x * 1e9) / 1e9;
 export const round1 = (v: number): number => Math.round(v * 10 + 1e-9) / 10;
 /** 소수 한 자리 글자('80.0'). 값이 없으면 '-' */
 export const fix1 = (v: number | null | undefined): string => (v == null || Number.isNaN(v) ? "-" : round1(v).toFixed(1));
+/** 비율(%): 정수 반올림 · 소수 한 자리. 11.5 / 20 = 57.5% 를 컴퓨터는 57.4999… 로 들고 있어 그대로 반올림하면 손셈(58%)보다 낮다. 전체가 0 이면 0 */
+export const pct0 = (part: number, whole: number): number => (whole > 0 ? Math.round(part / whole * 100 + 1e-9) : 0);
+export const pct1 = (part: number, whole: number): number => (whole > 0 ? round1(part / whole * 100) : 0);
 /** 부호를 붙인 차이('+1.2' · '−0.5'). 0.0 으로 보이는 차이는 빼기로 적지 않는다 */
 export const sign1 = (v: number | null | undefined): string =>
   (v == null || Number.isNaN(v) ? "" : (v >= 0 || round1(-v) === 0 ? "+" : "−") + fix1(Math.abs(v)));

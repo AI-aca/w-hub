@@ -9,6 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { logo } from "../../shared/core/brand";
 import { type AvgSet, SECTIONS } from "../../shared/core/diag_calc";
+import { pct0, round1 } from "../../shared/core/round1";
 import { paperSheet } from "../../shared/ui/paper";
 import { ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -30,10 +31,10 @@ export type AvgMode = "all" | "overall" | "class";
 export const V = { mode: "all" as AvgMode, lowest: false, land: false, qtable: false };
 
 export const commentOf = (r: Rep, kind: string, section = "") => r.comments.find((c) => c.kind === kind && c.section === section);
-const pctText = (p: number) => `상위 ${pt(Math.round(p * 10) / 10)}%`;
-const r1 = (v: number | null | undefined) => (v == null ? null : Math.round(v * 10) / 10);
+const pctText = (p: number) => `상위 ${pt(round1(p))}%`;
+const r1 = (v: number | null | undefined) => (v == null ? null : round1(v));
 /** 정답률 % — 표와 같은 정수(균형도·표가 같은 수를 보이게) */
-const rate = (s: number, m: number) => (m ? Math.round((s / m) * 100) : 0);
+const rate = pct0;
 /** 표·그래프에 보일 평균 갈래(학급만인데 학급 평균이 없으면 전체 평균 — 원본 updateSectionHeaders) */
 export function avgCols(r: Rep): { all: boolean; cls: boolean } {
   const has = !!r.class_avg;
@@ -68,10 +69,10 @@ function sectionTable(r: Rep): TemplateResult {
   const av = (v: number | null | undefined, m: number) => (m && v != null ? pt(r1(v)) : "-");
   return html`<h4>영역별</h4><div class="tbox"><table class="t"><thead><tr><th class="l">영역</th><th>점수</th><th>정답률</th><th>백분위</th><th>단계</th>
       ${c.all ? html`<th>전체 평균</th>` : nothing}${c.cls ? html`<th>${clsLabel(r)}</th>` : nothing}</tr></thead><tbody>
-    ${r.sections.map((s) => html`<tr><td class="l">${s.ko}</td><td>${pt(s.s)} / ${pt(s.m)}</td><td>${s.m ? `${Math.round((s.s / s.m) * 100)}%` : "-"}</td>
+    ${r.sections.map((s) => html`<tr><td class="l">${s.ko}</td><td>${pt(s.s)} / ${pt(s.m)}</td><td>${s.m ? `${rate(s.s, s.m)}%` : "-"}</td>
       <td>${s.m ? pctText(s.pct) : "-"}</td><td>${s.m ? s.level : "-"}</td>
       ${c.all ? html`<td>${av(r.all_avg[s.key as keyof AvgSet], s.m)}</td>` : nothing}${c.cls ? html`<td>${av(ca?.[s.key as keyof AvgSet], s.m)}</td>` : nothing}</tr>`)}
-    <tr><td class="l"><b>합계</b></td><td><b>${score(a.total, a.max)}</b></td><td>${a.max ? `${Math.round(((a.total ?? 0) / a.max) * 100)}%` : "-"}</td><td>${pctText(r.overall.pct)}</td><td>${r.overall.level}</td>
+    <tr><td class="l"><b>합계</b></td><td><b>${score(a.total, a.max)}</b></td><td>${a.max ? `${rate(a.total ?? 0, a.max)}%` : "-"}</td><td>${pctText(r.overall.pct)}</td><td>${r.overall.level}</td>
       ${c.all ? html`<td>${av(r.all_avg.total, 1)}</td>` : nothing}${c.cls ? html`<td>${av(ca?.total, 1)}</td>` : nothing}</tr></tbody></table></div>`;
 }
 

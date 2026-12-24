@@ -747,7 +747,7 @@ async function screenAdmTodo(u: string, ws = "weiz") {
   const es = new Map((ok200(await W(T[u], "admEssayList", {}, ws)).rows as J[]).map((x) => [x.track_id, x]));
   const iq = new Map((ok200(await W(T[u], "admIqList", {}, ws)).rows as J[]).map((x) => [x.track_id, x]));
   const seen = new Set<string>(), base = rows.filter((r) => r.work_manage !== false).filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id));
-  const open = (a: string, b: string, c: string) => !c && a !== "불" && b !== "불";
+  const open = (a: string, b: string, c: string) => !["합", "불"].includes(c) && a !== "불" && b !== "불"; // '대기'는 아직 안 정함(총괄 결정 12-24)
   const tgt = (r: J) => (fo && r.target_school === "지원학교 미정" ? "" : String(r.target_school ?? ""));
   const pass = (r: J) => fo ? !!tgt(r) && open(r.result_1st, r.result_2nd, r.result_final)
     : (!!r.gifted_school && open(r.gifted_1st, r.gifted_2nd, r.gifted_final)) || (r.gifted_final !== "합" && !!tgt(r) && open(r.result_1st, r.result_2nd, r.result_final));
@@ -803,10 +803,13 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   const tg = async (i: number) => { await sql`insert into admission.targets (track_id, school_name) values (${await tr(sd[i].id)}, '가상과고')`; };
   await tg(1008); await tg(1009); await prof(sd[1009].id, { result_1st: "불" }); await tg(1010); await prof(sd[1010].id, { result_final: "합" });
   await prof(sd[1011].id, { gifted_school: "가상영재" }); await tg(1012); await prof(sd[1012].id, { gifted_school: "가상영재", gifted_final: "합" });
+  // 1차 합을 넣으면 서버가 뒤 칸에 '대기'를 적음 — 그래도 미입력(과학고 1013 · 영재학교 1014). 영재학교 최종 합이면 과학고 '대기'는 세지 않음(1012)
+  const wait = { result_1st: "합", result_2nd: "대기", result_final: "대기" };
+  await tg(1013); await prof(sd[1013].id, wait); await prof(sd[1014].id, { gifted_school: "가상영재", gifted_1st: "합", gifted_2nd: "대기", gifted_final: "대기" }); await prof(sd[1012].id, wait);
   await prof(sd[1003].id, { gifted_school: "가상영재" }); // 생기부 분석만 학생은 합불 미입력이어도 빠짐
 
   const A = await screenAdmTodo("owner");
-  const want = { adm_essay: [1002], adm_iq: [1005], adm_pass: [1001, 1002, 1008, 1011] };
+  const want = { adm_essay: [1002], adm_iq: [1005], adm_pass: [1001, 1002, 1008, 1011, 1013, 1014] };
   for (const k of ADM_KEYS) eq(A[k].slice().sort(), (await Promise.all(want[k].map((i) => nm(sd[i].id)))).concat(k === "adm_essay" ? [await nm(cn[200].id)] : []).sort(), `${k}: 화면 규칙으로 센 학생`);
   for (const u of ["owner", "cadm", "avw"]) {
     const h = await home(u), s = await screenAdmTodo(u);
@@ -878,7 +881,7 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   eq(await iqN(), 1, "그 뒤 학생이 답을 고침 → 다시 대기");
   for (const u of ["owner", "cadm"]) { const h = await home(u), s = await screenAdmTodo(u); for (const k of ["adm_essay", "adm_iq"] as const) eq(todoOf(h, k).items.map((x: J) => x.text), s[k].slice(0, 8), `${u} ${k}: 시각 규칙 뒤에도 홈 = 목록 review_wait`); }
   // 여덟 줄 상한: 합불 미입력을 7명 더 → 수는 다 세고 줄은 8
-  for (const i of [1013, 1014, 1015, 1016, 1017, 1018, 1019]) await tg(i);
+  for (const i of [1014, 1015, 1016, 1017, 1018, 1019]) await tg(i); // 1013 은 위에서 이미 넣음
   const p = todoOf(await home("owner"), "adm_pass");
   eq([p.total, p.items.length], [(await screenAdmTodo("owner")).adm_pass.length, 8]); eq(p.total, 11);
   const sp = (await screenAdmTodo("owner")).adm_pass;

@@ -13,6 +13,8 @@ import * as S0 from "./wadmission/sci_original.js";
 import * as W from "../../supabase/functions/api/lib/admission_score.ts";
 import * as P from "../../supabase/functions/api/lib/admission_plan.ts";
 import { makeExtract, makeScoring, rng, shuffleBy } from "./wadmission/gen.ts";
+import { type PassKey, passCascade, type PassValue } from "../../supabase/functions/api/lib/admission_essay.ts";
+import { passOpen, type PassRow, yearOpen } from "../../supabase/functions/api/lib/admission_sci.ts";
 import * as E0 from "./wadmission/ex_original.js";
 import * as X from "../../supabase/functions/api/lib/admission_exemplar.ts";
 import { exNorm } from "../../supabase/functions/api/lib/admission_exwords.ts";
@@ -298,3 +300,43 @@ function eq0(diff: number, what: string) {
   console.log(`  ${what}: 비교 ${c?.n ?? 0}건 · 차이 ${diff}건${c?.skipped ? ` · 원본 오류로 뺀 것 ${c.skipped}건` : ""}`);
   deepStrictEqual(diff, 0, `${what} 차이 ${diff}건`);
 }
+
+// ---- 손셈 대조(12-24): 문턱 값 바로 위 · 바로 아래 ----
+Deno.test("내신 관문 문턱(손으로 적은 판정): B 2개 = 주의 · 3개 = 위기 · C 1개 = 위기 · 수학·과학 B 1개 = 위기 · 예체능·한문은 안 셈 · 반영 학기 밖은 안 셈", () => {
+  const g = (list: string, stage: W.Stage) => W.gateByStage({ allGrades: list.split(",").filter(Boolean).map((x) => { const [term, subject, grade] = x.split(" "); return { term, subject, grade }; }) }, stage).status;
+  const T: [string, W.Stage, W.GateStatus][] = [
+    ["", "A", "pass"], ["1-1 국어 B", "A", "pass"], ["1-1 국어 B,1-2 영어 B", "A", "warn"], ["1-1 국어 B,1-2 영어 B,1-2 역사 B", "A", "fail"],
+    ["1-1 국어 C", "A", "fail"], ["1-1 수학 B", "A", "fail"], ["1-2 과학 B", "A", "fail"], ["1-1 음악 C,1-1 체육 B,1-2 한문 D,1-2 중국어 E", "A", "pass"],
+    ["2-1 수학 B", "A", "pass"], ["2-1 수학 B", "B", "fail"], ["2-2 국어 C", "B", "pass"], ["2-2 국어 C", "C", "fail"], ["3-1 수학 B", "C", "pass"], ["3-1 수학 B", "ALL", "fail"],
+    ["1-1 국어 B,2-1 영어 B,3-1 사회 B", "A", "pass"], ["1-1 국어 B,2-1 영어 B,3-1 사회 B", "B", "warn"], ["1-1 국어 B,2-1 영어 B,3-1 사회 B", "C", "warn"], ["1-1 국어 B,2-1 영어 B,3-1 사회 B", "ALL", "fail"],
+  ];
+  for (const [list, st, want] of T) deepStrictEqual(g(list, st), want, `${st}: ${list || "성적 없음"}`);
+});
+Deno.test("지원 구간 문턱: 310 · 290 · 270 · 250 은 그 구간, 1점 아래는 다음 구간", () => {
+  const L = W.CUTOFFS.map((c) => c.label);
+  for (const [i, m] of [310, 290, 270, 250].entries()) deepStrictEqual([W.bandFor(m), W.bandFor(m - 1), W.bandFor(m - 0.5)], [L[i], L[i + 1], L[i + 1]], String(m));
+});
+Deno.test("합불 미입력(알약 · 홈 할 일 · 첫 학년도 고르기): 최종이 합·불일 때만 정해진 것 — 1차 합 뒤 저절로 적힌 '대기'도 미입력", () => {
+  const sci = (k: PassKey, v: PassValue) => ({ target: "가상과고", ...passCascade(k, v) }), gif = (k: PassKey, v: PassValue) => ({ gifted_school: "가상영재", ...passCascade(k, v) });
+  // [줄, 과학고(B 는 외고) 지원학교, 작업공간 B, 합불 미입력, 학년도 고르기에서 안 정해짐]
+  const T: [string, PassRow & { target?: string }, boolean, boolean, boolean][] = [
+    ["과학고 지원 · 아무것도 안 넣음", { target: "가상과고" }, false, true, true],
+    ["과학고 1차 합(2차·최종 '대기'로 저장됨)", sci("result_1st", "합"), false, true, true],
+    ["과학고 2차 합", sci("result_2nd", "합"), false, true, true],
+    ["과학고 최종 대기", sci("result_final", "대기"), false, true, true],
+    ["과학고 1차 불", sci("result_1st", "불"), false, false, false],
+    ["과학고 2차 불", sci("result_2nd", "불"), false, false, false],
+    ["과학고 최종 합", sci("result_final", "합"), false, false, false],
+    ["영재학교 1차 합 · 과학고 없음", gif("gifted_1st", "합"), false, true, true],
+    ["영재학교 최종 합 · 과학고 지원학교 있고 '대기'", { ...sci("result_1st", "대기"), ...gif("gifted_final", "합") }, false, false, false],
+    ["영재학교 최종 합 · 과학고 지원학교 있고 빈 칸", { target: "가상과고", ...gif("gifted_final", "합") }, false, false, false],
+    ["영재학교 1차 불 · 과학고 아직 빈 칸", { target: "가상과고", ...gif("gifted_1st", "불") }, false, true, true],
+    ["영재학교 1차 합 · 과학고 최종 불", { ...sci("result_final", "불"), ...gif("gifted_1st", "합") }, false, true, true],
+    ["지원학교 없음", {}, false, false, true],
+    ["작업공간 B 서류 합", sci("result_1st", "합"), true, true, true],
+    ["작업공간 B 서류 불", sci("result_1st", "불"), true, false, false],
+    ["작업공간 B 최종 불", sci("result_final", "불"), true, false, false],
+    ["작업공간 B 지원학교 미정", {}, true, false, true],
+  ];
+  for (const [name, r, fo, pass, year] of T) deepStrictEqual([passOpen(r, r.target ?? "", fo), yearOpen(r, r.target ?? "", fo)], [pass, year], name);
+});
