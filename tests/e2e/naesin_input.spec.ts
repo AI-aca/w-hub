@@ -394,8 +394,10 @@ test("새 줄 학교를 고등학교로: 커서가 옮겨 간 줄(고등학교 �
   await expect(note).toContainText("명부에는 학교 소라중 · 학년 중2입니다");
   await shot(page, "74_내신입력_고등학교로_옮긴_줄_명부다름_알림");
   // 줄의 학교·학년을 명부대로 고치면 알림이 사라짐
+  await page.getByLabel("소라고 고1 입력나 학교").focus(); // 저장된 줄의 보기는 칸에 들어갈 때 채워짐(사람은 늘 칸을 먼저 누름)
   await page.getByLabel("소라고 고1 입력나 학교").selectOption({ label: "소라중" });
   await expect(page.getByLabel(/소라중 중\d 입력나 학년/)).toBeVisible();
+  await page.getByLabel(/소라중 중\d 입력나 학년/).focus();
   await page.getByLabel(/소라중 중\d 입력나 학년/).selectOption("2");
   await expect(note).toHaveCount(0);
 });

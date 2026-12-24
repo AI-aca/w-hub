@@ -56,6 +56,12 @@ export async function paperOf(tx: Tx, ws: string, k: PaperKey, lock = false): Pr
   return (p as unknown as PaperRow) ?? null;
 }
 
+/** 화면이 보던 저장 표시(ver) · 시험 번호(id). 없으면 null = 견주지 않음(옛 화면), 0 = 화면이 볼 때 없던 시험 */
+export const baseIn = (v: unknown): number | null => (v == null || v === "" ? null : Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : fail("저장 표시가 올바르지 않습니다."));
+/** 화면이 연 것과 지금 시험이 다른가: 저장 표시(ver) 또는 시험 번호(base_id 를 보냈을 때) */
+export const moved = (p: PaperRow | null, base: number | null, baseId: number | null) =>
+  base !== null && ((p?.ver ?? 0) !== base || (baseId !== null && (p?.id ?? 0) !== baseId));
+
 export const questionsOf = async (tx: Tx, paperId: number): Promise<Question[]> =>
   (await tx`select no, form, source, qtype, unit, difficulty, variant, content, note from exam_analysis.paper_questions
             where paper_id = ${paperId} order by seq`) as unknown as Question[];

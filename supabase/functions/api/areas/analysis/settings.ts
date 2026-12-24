@@ -6,7 +6,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
 import { naesinCenter, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { CODE_KINDS, type CodeKind, PAPER_LIMIT, type Question, statsOf } from "../../lib/paper_calc.ts";
-import { lockKey, type PaperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
+import { baseIn, lockKey, moved, type PaperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import { writePaper } from "./papers.ts";
 
@@ -120,6 +120,8 @@ export default [
     // 일괄 가져오기(원본 import S-24, 관리 Q-11): 화면이 시트를 읽어 묶은 시험(30개씩)을 받아 저장.
     //   학교는 이 센터 명부에 있어야 한다 — 없으면 아무것도 넣지 않고 멈춘다(학교 추가는 원장만 관리 › 센터·학교에서, 검수 L-4. 원본은 새로 만들었음).
     //   선택 목록에 없는 값은 목록 끝에, 같은 시험이면 문항 교체·총평 덮어씀(바뀌기 전 내용은 직전 저장본).
+    //   시험마다 base·base_id(미리보기 때 보던 저장 표시·시험 번호, 없던 시험 0)를 보내면 anaSave 와 같은 규칙으로 그사이 바뀐 시험만 넣지 않고
+    //   나머지는 저장, blocked: [{ at(보낸 차례), by, saved_at }]로 알린다. 이미 같은 내용이면 막지 않음. 안 보내면(옛 화면) 견주지 않고 전처럼.
     name: "anaImport", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const cid = await naesinCenter(tx, ws, access!, b.center_id);
@@ -135,6 +137,7 @@ export default [
       if (missing.length) fail(`학교 명부에 없는 학교가 있어 가져오지 않았습니다: ${missing.join(", ")}. 원장님이 관리 › 센터·학교에서 학교를 먼저 추가한 뒤 다시 가져오세요.`);
       await tx`select pg_advisory_xact_lock(hashtext(${`paper-codes|${ws}`}))`;
       let exams = 0, questions = 0;
+      const blocked: { at: number; by: string; saved_at: string | null }[] = [];
       for (const [i, raw] of groups.entries()) {
         const name = names[i], s = known.get(name)!;
         if (s.level !== "중" && s.level !== "고") fail(`${name} 은(는) 중·고등학교가 아닙니다.`);
@@ -142,6 +145,7 @@ export default [
         if (![1, 2, 3].includes(grade)) fail("학년은 1~3 입니다.");
         const k: PaperKey = { school_id: s.id, school: name, center_id: cid, level: s.level as "중" | "고", year: yearIn(raw.year), subject: subj.name, layout: subj.layout,
           grade, semester: semIn(raw.semester), period: periodIn(raw.term) };
+        const base = baseIn(raw.base), baseId = baseIn(raw.base_id);
         await lockKey(tx, k);
         const p = await paperOf(tx, ws, k, true);
         const qs = raw.questions == null ? (p ? await questionsOf(tx, p.id) : []) : questionsIn(raw.questions, k.year, k.grade);
@@ -150,9 +154,12 @@ export default [
           comment: raw.comment == null ? p?.comment ?? "" : textIn(raw.comment, PAPER_LIMIT.comment, "총평"),
           memo: p?.memo ?? "", questions: qs,
         };
+        const diff = moved(p, base, baseId);
+        if (!p && diff) { blocked.push({ at: i, by: "", saved_at: null }); continue; } // 그사이 다른 분이 지운 시험
         if (p) {
           const old = { author: p.author, comment: p.comment, memo: p.memo, questions: await questionsOf(tx, p.id), saved_at: p.updated_at, saved_by: p.by_name };
           if (old.author === c.author && old.comment === c.comment && sameQs(old.questions, qs)) { exams++; questions += qs.length; continue; }
+          if (diff) { blocked.push({ at: i, by: p.by_name, saved_at: p.updated_at }); continue; }
           await putBackup(tx, ws, k, old, me.email);
         }
         await writePaper(tx, ws, k, p, c, me.email, "import");
@@ -169,8 +176,8 @@ export default [
         }
         exams++; questions += qs.length;
       }
-      await log(tx, me.email, "문항 분석 일괄 가져오기", { center_id: cid, subject: subj.name, exams, questions }, ws, AREA);
-      return { ok: true, exams, questions };
+      await log(tx, me.email, "문항 분석 일괄 가져오기", { center_id: cid, subject: subj.name, exams, questions, ...(blocked.length ? { blocked: blocked.length } : {}) }, ws, AREA);
+      return { ok: true, exams, questions, ...(groups.some((x) => x.base != null) ? { blocked } : {}) };
     },
   }),
 ];

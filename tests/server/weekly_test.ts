@@ -395,4 +395,54 @@ Deno.test({ name: "붙여넣기 한 번에 저장: 질의 수가 학생 수와 �
   await pg.end();
 }});
 
+Deno.test({ name: "붙여넣기 두 창: 보던 값(from)을 보내면 그사이 바뀐 칸만 막고 나머지는 저장 · 바뀐 내역도 넣은 칸만 · from 이 없으면(옛 화면) 전처럼", ...opts, fn: async () => {
+  const on = "2027-04-03", ids: string[] = [];
+  for (const n of ["창하나", "창두리", "창세찬", "창네온"]) {
+    const s = (await W(owner, "studentSave", { name: n })).json;
+    await W(owner, "rosterAdd", { course_id: I.course, student_ids: [s.id] });
+    const r = (await W(owner, "rosterList", { course_id: I.course })).json.rows.find((x: J) => x.student_id === s.id);
+    eq((await W(owner, "rosterSave", { course_id: I.course, student_id: s.id, ver: r.ver, class_id: I.A })).status, 200);
+    ids.push(s.id);
+  }
+  const [a, b, c, d] = ids;
+  const t = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub, staff_id: I.staff }] })).json;
+  const cell = { session_id: t.sessions.find((x: J) => x.on_date === on).id as number, class_id: I.A as number };
+  const put = async (student_id: string, field: string, value: unknown) => eq((await W(owner, "recordSave", { ...cell, student_id, field, value })).status, 200);
+  const of = (j: J, f: string) => ids.map((x) => j.records.find((r: J) => r.student_id === x)?.[f] ?? null);
+  const now = async (f: string) => of((await W(owner, "weeklySheet", cell)).json, f);
+  const paste = (field: string, rows: J[]) => W(owner, "recordsPaste", { ...cell, field, rows });
+  await put(a, "hw", "A");
+  // 창 1 이 표를 받음(A · 빈칸 셋) → 창 2(다른 분)가 하나를 C, 셋째를 D 로 고침 → 창 1 이 넷 모두 D 로 붙여넣음
+  eq((await W(tch, "recordSave", { ...cell, student_id: a, field: "hw", value: "C" })).status, 200);
+  eq((await W(tch, "recordSave", { ...cell, student_id: c, field: "hw", value: "D" })).status, 200); // 셋째는 이미 붙일 값 → 충돌 아님(칸 저장과 같음)
+  const r = await paste("hw", [{ student_id: a, value: "D", from: "A" }, { student_id: b, value: "D", from: null }, { student_id: c, value: "D", from: null }, { student_id: d, value: "B", from: "" }]);
+  eq(r.status, 200);
+  eq(r.json.blocked, [{ student_id: a, value: "C" }], "막은 칸 = 지금 값과 함께");
+  eq(of(r.json, "hw"), ["C", "D", "D", "B"], "막은 칸은 그대로 · 나머지는 저장");
+  const log = (await W(owner, "classLog", { term_id: I.term, session_id: cell.session_id, class_id: I.A })).json;
+  eq(log.rows.filter((x: J) => x.kind === "paste").length, 2, "바뀐 내역 = 넣은 두 칸만(이미 같은 값 · 막은 칸은 없음)");
+  // 다시 넣기: 새 값을 본 뒤(from = C)에는 들어감
+  const again = await paste("hw", [{ student_id: a, value: "D", from: "C" }]);
+  eq([again.json.blocked, of(again.json, "hw")], [[], ["D", "D", "D", "B"]]);
+  // 같은 뜻의 값(빈 출결 = 출석)은 바뀐 것이 아님 · 숫자는 글자로 와도 같음
+  await put(a, "att", "출석"); await put(b, "nt", 2);
+  eq((await paste("att", [{ student_id: a, value: "지각", from: null }])).json.blocked, []);
+  eq((await paste("nt", [{ student_id: b, value: 3, from: "2" }])).json.blocked, []);
+  // 같은 학생이 두 번: 첫 줄이 넣은 값을 둘째 줄이 '남이 고친 것'으로 보지 않음 · 막히면 두 줄 다
+  eq((await paste("nt", [{ student_id: b, value: 4, from: 3 }, { student_id: b, value: 5, from: 3 }])).json.blocked, []);
+  eq((await now("nt"))[1], 5);
+  eq((await paste("nt", [{ student_id: b, value: 7, from: 3 }, { student_id: b, value: 8, from: 3 }])).json.blocked, [{ student_id: b, value: 5 }]);
+  eq((await now("nt"))[1], 5);
+  // 틀린 값이 섞이면 막을 칸이 있어도 전처럼 아무것도 넣지 않음
+  eq((await paste("hw", [{ student_id: a, value: "A", from: "B" }, { student_id: b, value: "E", from: "D" }])).status, 400);
+  eq(await now("hw"), ["D", "D", "D", "B"]);
+  // 모두 막히면 아무것도 바뀌지 않음(200 · 판 번호도 그대로)
+  const v0 = (await W(owner, "weeklySheet", cell)).json;
+  const all = await paste("hw", [{ student_id: a, value: "A", from: "B" }]);
+  eq([all.status, all.json.blocked.length, all.json.records], [200, 1, v0.records]);
+  // 옛 화면(from 없음): 전처럼 덮어쓰고 답의 모양도 전과 같음
+  const old = await paste("hw", [{ student_id: a, value: "A" }]);
+  eq([old.status, "blocked" in old.json, of(old.json, "hw")[0]], [200, false, "A"]);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });
