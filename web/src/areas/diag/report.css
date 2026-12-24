@@ -1,0 +1,118 @@
+/* 온라인 진단 성적표 종이(report_sheet.ts · report_parts.ts · report_draft.ts). 색·글자·간격은 변수만.
+   빈 곳이 아래에 뭉치지 않게: 종이 본문이 남은 높이를 채우고(.dr flex:1) 남는 만큼 묶음 사이가 고르게 벌어진다. */
+.dr{--fs-num:var(--p-fs-7);flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-4);font-size:var(--fs-m)}
+/* 영역이 둘 이하인 시험지: 글자를 한 단계 키우고 그림을 크게 해 종이를 채운다 */
+.dr.dr-few{--fs-s:var(--p-fs-3);--fs-m:var(--p-fs-4)}
+.dr-top{display:flex;flex-direction:column;gap:var(--sp-2)}
+.dr-sheet .paper-info{font-size:var(--fs-m);font-weight:600;color:var(--ink)}
+.dr h4{margin:0 0 var(--sp-2);font-size:var(--fs-l);color:var(--head)}
+.dr h4 small{font-weight:400;font-size:var(--fs-s);color:var(--mute)}
+.dr p{margin:0;word-break:keep-all;overflow-wrap:break-word;text-wrap:pretty}
+.dr-note{font-size:var(--fs-s);color:var(--mute)}
+.dr-k{min-width:0;break-inside:avoid}
+.dr-pic svg{margin:0 auto}
+.dr-pic>.dr-lg{margin-bottom:var(--sp-2)}
+/* 색 갈래: 진함 → 옅음 = 개인 · 학급 평균 · 전체 평균 · 만점(흑백에서도 갈림) */
+.dr .t-me{background:var(--p-main)}
+.dr .t-all{background:var(--p-gold)}
+.dr .t-cls{background:var(--chart-3)}
+.dr .t-full{background:var(--p-th-bg);box-shadow:inset 0 0 0 1px var(--p-line)}
+.dr-lg{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);font-size:var(--fs-s);font-weight:400;color:var(--ink)}
+.dr-lg span{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
+.dr-lg i{width:12px;height:12px;border-radius:0}
+.dr h4.dr-hl{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-1) var(--sp-3)}
+/* 가로 막대 */
+.dr-tr{position:relative;height:12px;border-radius:var(--r-s);background:var(--p-th-bg);box-shadow:inset 0 0 0 1px var(--p-line)}
+.dr-tr>i{display:block;height:100%;border-radius:var(--r-s)}
+.dr-tr>b{position:absolute;width:6px;height:14px;transform:translateX(-50%);border-radius:0;border:1px solid var(--p-main)}
+.dr-tr>b.t-all{top:-6px}
+.dr-tr>b.t-cls{bottom:-6px}
+.dr-tr.dr-one>b{top:-5px;bottom:-5px;height:auto}
+.dr-tb{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--sp-2);font-size:var(--fs-s)}
+.dr-tb>b{text-align:right;font-size:var(--fs-m)}
+.dr-df{display:flex;flex-direction:column;gap:var(--sp-2)}
+.dr-df>div{display:grid;grid-template-columns:32px minmax(0,1fr) auto 32px;align-items:center;gap:var(--sp-2);font-size:var(--fs-m)}
+.dr-df b{white-space:nowrap}
+.dr-df small{font-size:var(--fs-s);color:var(--mute);text-align:right}
+/* 큰 숫자 */
+.dr-kpi{break-inside:avoid}
+.dr-kpi .dr-big{display:flex;flex-direction:column;gap:var(--sp-1);white-space:nowrap}
+.dr-kpi .dr-big span{font-size:var(--fs-s);color:var(--mute)}
+.dr-kpi .dr-big b{font-size:var(--fs-num);line-height:1;color:var(--head);font-variant-numeric:tabular-nums}
+.dr-kpi .dr-big small{font-size:var(--fs-xl);font-weight:600}
+.dr-kpi em{align-self:flex-start;margin-top:var(--sp-1);padding:var(--sp-hair) var(--sp-2);border-radius:var(--r-pill);background:var(--p-gold);color:var(--p-head);font-style:normal;font-weight:700;font-size:var(--fs-m)}
+/* 표: 줄 높이는 글 높이대로(화면 목록 표의 46px 대신), 칸 글은 꺾이지 않고 머리만 낱말 단위로 */
+.dr table.t :is(th,td){height:auto;padding:var(--sp-dense) var(--sp-1)}
+.dr-ch-tab table.t{font-size:var(--fs-m)}
+.dr-ch-tab table.t td{white-space:nowrap}
+.dr-ch-tab table.t th{white-space:normal;word-break:keep-all}
+.dr-ch-tab table.t .l{text-align:left}
+.dr-ch-tab .dr-sum td{background:var(--p-sum-bg)}
+.dr-ch-tab tr.dr-sum td{border-top:2px solid var(--p-line)}
+.dr.dr-few .dr-ch-tab table.t :is(th,td){padding-top:var(--sp-3);padding-bottom:var(--sp-3)}
+.dr.dr-few .dr-df{gap:var(--sp-4)}
+.dr.dr-few .dr-df .dr-tr{height:16px}
+/* 한 줄 평 · 코멘트 */
+.dr-says{display:grid;grid-template-columns:auto minmax(0,1fr);border-top:1px solid var(--p-line2)}
+.dr-says>*{padding:var(--sp-dense) var(--sp-2);border-bottom:1px solid var(--p-line2)}
+.dr-says>b{color:var(--head)}
+.dr.dr-few .dr-says>*{padding-top:var(--sp-3);padding-bottom:var(--sp-3)}
+.dr-cs{padding:var(--sp-3) var(--sp-4);border-radius:var(--r-m);background:var(--p-sum-bg);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.dr-c+.dr-c{margin-top:var(--sp-2)}
+.dr-c p{margin-top:var(--sp-hair);white-space:pre-wrap;line-height:1.7}
+
+/* 가: 남색 요약 띠 + 두 단 */
+.d-a .dr-kpi{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:var(--sp-6);padding:var(--sp-4) var(--sp-5);border-radius:var(--r-l);background:var(--p-main);color:var(--p-on-main)}
+.d-a .dr-kpi .dr-big span{color:var(--p-on-main-2)}
+.d-a .dr-kpi .dr-big b{color:var(--p-on-main)}
+.d-a .dr-kpi>.dr-big{align-self:start}
+.d-a .dr-kpi .dr-tr{background:var(--p-main2);box-shadow:none}
+.d-a .dr-kpi .dr-tr>.t-me{background:var(--p-paper)}
+.dr-two{display:grid;grid-template-columns:minmax(0,1fr) 296px;gap:var(--sp-5);align-items:stretch}
+.dr-col{display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-4);min-width:0}
+.land .dr-two{grid-template-columns:minmax(0,1fr) 340px}
+
+/* 나: 큰 숫자 + 백분위 자, 영역마다 한 줄 */
+.d-b .dr-kpi{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:start;gap:var(--sp-6)}
+.dr-rule{position:relative;font-size:var(--fs-xs)}
+.dr-rule h5{margin:0;padding-bottom:var(--sp-5);font-size:var(--fs-s);font-weight:400;color:var(--mute)}
+.dr-rule ol{display:flex;gap:var(--sp-hair);margin:0;padding:0;list-style:none}
+.dr-rule li{flex-basis:0;min-width:0;padding:var(--sp-dense) 0;background:var(--p-th-bg);color:var(--mute);text-align:center;word-break:keep-all;line-height:1.25;display:grid;place-items:center}
+.dr-rule li.dr-on{background:var(--p-main);color:var(--p-on-main);font-weight:700}
+.dr-rule .dr-pin{position:absolute;top:24px;width:12px;height:12px;transform:translateX(-50%);background:var(--p-gold);clip-path:polygon(0 0,100% 0,50% 100%)}
+.dr-rule p{display:flex;justify-content:space-between;margin-top:var(--sp-hair);color:var(--mute)}
+.dr-bt table.t tbody{break-inside:avoid}
+.dr-bt table.t td{border-left:0;border-right:0;border-bottom:0}
+.dr-bt table.t th{border-left:0;border-right:0;border-top:0}
+.dr-bt tbody tr:first-child td{border-top:1px solid var(--p-line);font-size:var(--fs-m)}
+.dr-bt tr.dr-br td{border-top:0;padding:var(--sp-1) var(--sp-1) var(--sp-3);white-space:normal;text-align:left}
+.dr-bt .dr-tr{height:16px}
+.dr-bt .dr-tr:not(.dr-one)>b{height:16px}
+.dr-bt tr.dr-br p{margin-top:var(--sp-2)}
+.dr.dr-few .dr-bt tr.dr-br td{padding-bottom:var(--sp-5)}
+.dr.dr-few .dr-bt .dr-tr{height:32px}
+.dr.dr-few .dr-bt .dr-tr:not(.dr-one)>b{height:20px}
+.d-b .dr-df{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--sp-2) var(--sp-5)}
+
+/* 다: 왼쪽 요약 기둥 + 오른쪽 본문 */
+.d-c{display:grid;grid-template-columns:196px minmax(0,1fr);gap:var(--sp-5)}
+.dr-side{display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-5);padding:var(--sp-4) var(--sp-3);border-radius:var(--r-l);background:var(--p-sum-bg);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.dr-side .dr-kpi{display:flex;flex-direction:column;align-items:center;gap:var(--sp-4);text-align:center}
+.dr-side .dr-kpi .dr-big{align-items:center}
+.dr-side .dr-kpi .dr-big b{font-size:var(--fs-xxl)}
+.dr-side .dr-kpi em{align-self:center}
+.dr-lad{display:flex;flex-direction:column;gap:var(--sp-hair);margin:0;padding:0;list-style:none;font-size:var(--fs-s);text-align:center}
+.dr-lad li{padding:var(--sp-1);background:var(--p-paper);color:var(--mute)}
+.dr-lad li.dr-on{padding:var(--sp-2) var(--sp-1);background:var(--p-main);color:var(--p-on-main);font-weight:700;font-size:var(--fs-m)}
+.dr-side .dr-df>div{grid-template-columns:auto minmax(0,1fr) auto}
+.dr-side .dr-df .dr-tr{grid-row:2;grid-column:1 / -1}
+.dr-ring{position:relative}
+.dr-ring>div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-hair);font-size:var(--fs-s);color:var(--mute)}
+.dr-ring b{font-size:var(--fs-num);line-height:1;color:var(--head)}
+.dr-main{display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-4);min-width:0}
+/* 인쇄: 흐르는 종이의 최소 높이를 한 쪽(297 - 위 14 - 아래 12mm)에 맞춰 화면처럼 채운다. 조금 작게 잡아 빈 둘째 쪽이 생기지 않게 */
+@media print{
+  #paper-print .paper.flow.dr-sheet.mbox:not(.land){min-height:269mm}
+  #paper-print .paper.flow.dr-sheet{overflow:visible} /* 묶음을 다음 쪽으로 민 만큼 길어진 글이 종이 끝에서 잘리지 않게 */
+  #paper-print .paper.flow.dr-sheet.mbox.land{height:auto;min-height:182mm}
+}

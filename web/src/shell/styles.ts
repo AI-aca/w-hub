@@ -23,4 +23,5 @@ import "../shared/ui/rich.css";
 import "../areas/diag/exam/exam.css";
 import "../areas/daily/daily.css";
 import "../areas/diag/diag.css";
+import "../areas/diag/report.css";
 import "../areas/diag/bank/bank.css";

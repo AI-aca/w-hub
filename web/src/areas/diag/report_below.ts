@@ -17,7 +17,8 @@ import { grow } from "../../shared/ui/textbox";
 import { errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { type AvgMode, type Comment, commentOf, type Rep, V } from "./report_sheet";
+import { type AvgMode, type Comment, commentOf, type Rep, V } from "./report_data";
+import { DRAFTS } from "./report_draft";
 
 interface Sug { kind: string; section: string; body: string; why: "teacher" | "changed" }
 interface Hist { id: number; body: string; source: string; why: string; replaced_at: string }
@@ -59,6 +60,8 @@ export function below(app: App, key: string): TemplateResult {
     } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; redrawViewer(); }
   };
   return html`<div class="dr-below" data-testid="diag-report-below">
+    <div class="diag-row"><span class="cf-l">시안(임시)</span><div class="seg" role="group" aria-label="시안">${DRAFTS.map((d) => html`<button class=${V.draft === d.k ? "on" : ""} aria-pressed=${V.draft === d.k ? "true" : "false"}
+        @click=${() => { V.draft = d.k; reloadViewer(); }}>${d.label}</button>`)}</div></div>
     <div class="diag-row"><span class="cf-l">평균 보이기</span>
       <div class="seg" role="group" aria-label="평균 보이기">${MODES.map((m) => html`<button class=${V.mode === m.k ? "on" : ""} aria-pressed=${V.mode === m.k ? "true" : "false"}
         @click=${() => { V.mode = m.k; reloadViewer(); }}>${m.label}</button>`)}</div>

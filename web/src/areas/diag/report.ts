@@ -21,7 +21,8 @@ import { S } from "./bank/state";
 import { type AttemptRow, gradeChip, paperChip, pickFirst, score, waiting } from "./common";
 import { diagRecent as recent, diagYear as yearOf, diagYears } from "./dates";
 import { below, clearBelow, commentDirty, hooks, R } from "./report_below";
-import { commentOf, type Rep, sheet, V } from "./report_sheet";
+import { commentOf, type Rep, V } from "./report_data";
+import { sheet } from "./report_sheet";
 
 const C = { ws: "", pid: -1, rows: null as AttemptRow[] | null, err: "", year: "", grade: "", recent: true, cols: [] as Col<AttemptRow>[] };
 const TS: TableState = { sort: "", desc: false };
