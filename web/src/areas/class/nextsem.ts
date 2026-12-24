@@ -20,7 +20,8 @@ import { stuSees } from "../../shell/studentreg";
 import { classCond, setupGo } from "./cond";
 import { f1 } from "./evaltext";
 import { saveOnce, saveView } from "./log";
-import { className, S, subjects, type Term } from "./state";
+import { rankGroups } from "./rank";
+import { classes, className, S, subjects, type Term } from "./state";
 import { SEL_FIT } from "./syllabus";
 import { BOX_SEL } from "./week_state";
 
@@ -46,6 +47,12 @@ const planOf = (r: Row): Plan => N.edit.get(r.student.id) ?? saved(r);
 function setPlan(r: Row, p: Plan): void {
   const s = saved(r);
   if (s.cls === p.cls && s.paused === p.paused) N.edit.delete(r.student.id); else N.edit.set(r.student.id, p);
+}
+/** 석차 묶음이 둘 이상이면 묶음 차례 → 석차 차례(서로 다른 묶음의 1위가 섞이지 않게). 하나면 서버가 준 석차 차례 그대로 */
+function byGroup(d: Board): { rows: Row[]; name: ((r: Row) => string) | null } {
+  const gs = rankGroups(classes(true)), at = (r: Row) => gs.findIndex((g) => g.classes.some((k) => k.id === r.now_class));
+  const many = new Set(d.rows.map(at)).size > 1;
+  return { rows: many ? [...d.rows].sort((a, b) => at(a) - at(b)) : d.rows, name: many ? (r) => { const g = gs[at(r)]; return g ? g.grp || g.classes[0].name : "-"; } : null };
 }
 /** 반 칸의 지금 인원 = 서버가 센 예정 인원 − 저장된 배정 + 화면의 배정(이 명단에 없는 학생의 예정도 그대로 셈) */
 const countOf = (d: Board, k: KBox): number => k.count + d.rows.reduce((n, r) => n + (planOf(r).cls === k.id ? 1 : 0) - (r.next_class === k.id ? 1 : 0), 0);
@@ -146,7 +153,7 @@ export function nextMain(app: App, tabs: Tab[], part?: string): TemplateResult {
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const ks = d.target.classes;
   return html`${hd}<div class="content">
-    ${N.late ? html`<div class="callout warn" role="alert" data-testid="next-late" style="margin-bottom:var(--sp-3)">${N.late}</div>` : nothing}
+    ${N.late ? html`<div class="callout al-in" role="alert" data-testid="next-late" style="margin-bottom:var(--sp-3)">${N.late}</div>` : nothing}
     ${!ks.length ? html`<div class="callout" role="status" style="margin-bottom:var(--sp-3)">다음 학기 과정에 반이 없습니다.${setupGo(app, "반")}</div>` : nothing}
     ${d.rows.length ? html`<div class="two" style="align-items:start">${table(app, d, ed)}${boxes(app, d, ed)}</div>` : html`<div class="card"><div class="empty">반에 있는 수강생이 없습니다. [지금 반]에서 학생을 먼저 넣으세요.</div></div>`}
     <p class="note" style="margin-top:var(--sp-2)">${ed ? "이름 줄을 오른쪽 반 칸으로 끌어 놓거나 [배정 반]에서 고릅니다. [저장]은 예정만 적어 두고, [적용하기]를 눌러야 다음 학기 수강 등록에 들어갑니다. 정원을 넘어도 저장은 됩니다." : "보기 전용입니다. 배정은 수업 관리 권한이 있는 분이 합니다."}
@@ -156,13 +163,13 @@ export function nextMain(app: App, tabs: Tab[], part?: string): TemplateResult {
 function table(app: App, d: Board, ed: boolean): TemplateResult {
   const subs = subjects().filter((s) => d.rows.some((r) => r.sub[s.id] != null)), toStudent = can(app, "students", "viewer");
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
-  const NW = "white-space:nowrap";
-  return html`<div class="card"><div class="ch"><b>이번 학기 명단</b><span class="note">${d.rows.length}명 · 합친 석차순</span></div>
-    <div class="tbox"><table class="t" aria-label="새 학기 반 나누기 명단"><thead><tr><th class="num">석차</th><th class="l">학생</th><th>배정 반</th><th>휴회로 시작</th><th>지금 반</th>${subs.map((s) => html`<th class="num">${s.name}</th>`)}<th class="num">과학(100)</th><th class="num">최종</th><th>센터</th></tr></thead>
-    <tbody>${repeat(d.rows, (r) => r.student.id, (r) => {
+  const NW = "white-space:nowrap", { rows, name: grp } = byGroup(d);
+  return html`<div class="card"><div class="ch"><b>이번 학기 명단</b><span class="note">${d.rows.length}명 · ${grp ? "석차 묶음마다 석차순" : "합친 석차순"}</span></div>
+    <div class="tbox"><table class="t" aria-label="새 학기 반 나누기 명단"><thead><tr>${grp ? html`<th>석차 묶음</th>` : nothing}<th class="num">석차</th><th class="l">학생</th><th>배정 반</th><th>휴회로 시작</th><th>지금 반</th>${subs.map((s) => html`<th class="num">${s.name}</th>`)}<th class="num">과학(100)</th><th class="num">최종</th><th>센터</th></tr></thead>
+    <tbody>${repeat(rows, (r) => r.student.id, (r) => {
       const p = planOf(r), id = r.student.id;
       return html`<tr data-sid=${id} draggable=${ed ? "true" : "false"} style=${ed ? "cursor:grab" : ""} @dragstart=${(e: DragEvent) => { e.dataTransfer?.setData("text/plain", id); }}>
-        <td class="num"><b>${r.rank ?? "-"}</b></td><td class="l" style=${NW}><b>${stuName(nameOf(r), toStudent && stuSees(app, r.student.center_id) ? stuHref(app.ws, "class", id) : null, { sheet: id })}</b>${r.paused ? html` <span class="chip">휴회</span>` : nothing}</td>
+        ${grp ? html`<td style=${NW}>${grp(r)}</td>` : nothing}<td class="num"><b>${r.rank ?? "-"}</b></td><td class="l" style=${NW}><b>${stuName(nameOf(r), toStudent && stuSees(app, r.student.center_id) ? stuHref(app.ws, "class", id) : null, { sheet: id })}</b>${r.paused ? html` <span class="chip">휴회</span>` : nothing}</td>
         <td><select class="sel" style=${`${BOX_SEL};min-width:96px${N.edit.has(id) ? ";border-color:var(--brand)" : ""}`} aria-label=${`${nameOf(r)} 배정 반`} ?disabled=${!ed || N.busy} .value=${live(p.cls == null ? "" : String(p.cls))}
           @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; setPlan(r, { ...p, cls: v ? Number(v) : null }); app.redraw(); }}>
           <option value="" ?selected=${p.cls == null}>미배정</option>${d.target.classes.map((k) => html`<option value=${String(k.id)} ?selected=${k.id === p.cls}>${k.name}</option>`)}</select></td>
@@ -185,5 +192,6 @@ function boxes(app: App, d: Board, ed: boolean): TemplateResult {
         ${other > 0 ? html`<span class="note">이 명단에 없는 학생 ${other}명</span>` : nothing}${cnt ? nothing : html`<span class="note">${id && ed ? "여기로 끌어 놓으세요" : "없음"}</span>`}</div></div>`;
   };
   const none = d.rows.filter((r) => planOf(r).cls == null);
-  return html`<div aria-label="다음 학기 반">${d.target.classes.map((k) => box(k.id, k.name, d.rows.filter((r) => planOf(r).cls === k.id), countOf(d, k), k.cap))}${box(0, "미배정", none, none.length, null)}</div>`;
+  // 명단이 길어도 반 칸이 화면에 남아 끌어 놓을 수 있게 붙여 둔다(칸이 많으면 그 안에서 굴림)
+  return html`<div role="group" aria-label="다음 학기 반" style="position:sticky;top:var(--sp-2);max-height:calc(100vh - 120px);overflow:auto">${d.target.classes.map((k) => box(k.id, k.name, d.rows.filter((r) => planOf(r).cls === k.id), countOf(d, k), k.cap))}${box(0, "미배정", none, none.length, null)}</div>`;
 }
