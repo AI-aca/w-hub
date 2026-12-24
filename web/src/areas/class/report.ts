@@ -29,7 +29,7 @@ import { EV } from "../../shared/core/class_words";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
 import { admTable, goodNone, hasK, kName, type KP, kpiCls, kRounds, kSeg, mockTable, NOV, novSheet, type Plan, type Rep, type Resp } from "./report_paper";
-import { type Send, SEL_FIT, SEL_W, sendsTable } from "./syllabus";
+import { type Send, SEL_FIT, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 
 
@@ -351,7 +351,7 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
 
 /** 반 고르기(조건 줄 — 보기 탭과 모양이 겹치지 않게 고르기) */
 function clsSelect(cur: number, on: (id: number) => void): TemplateResult {
-  return cf(html`<select class="sel" style=${SEL_W} aria-label="반" @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
+  return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
     ${classes().map((c) => html`<option value=${String(c.id)} ?selected=${c.id === cur}>${c.name}</option>`)}</select>`);
 }
 
