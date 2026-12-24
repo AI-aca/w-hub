@@ -98,6 +98,6 @@ function open(kit: AiPromptKit, row: AiPromptRow): void {
 export function aiPromptTable(kit: AiPromptKit): TemplateResult {
   const rows = kit.rows ?? [];
   return html`<div class="tbox"><table class="t" aria-label=${kit.label}><thead><tr><th>지시문</th><th>지금 버전</th><th>고친 날</th><th>고친 분</th><th>${kit.edit ? "고치기" : "보기"}</th></tr></thead>
-    <tbody>${kit.rows === null ? html`<tr><td colspan="5" class="empty">불러오는 중…</td></tr>` : rows.map((p) => html`<tr><td>${p.name}</td><td>${p.version ? `${p.version}판` : "없음"}</td><td>${p.at ? ymdhm(p.at) : "-"}</td><td>${p.by || "-"}</td>
+    <tbody>${kit.rows === null ? html`<tr><td colspan="5" class="empty">불러오는 중…</td></tr>` : rows.map((p) => html`<tr><td class="l">${p.name}</td><td>${p.version ? `${p.version}판` : "없음"}</td><td>${p.at ? ymdhm(p.at) : "-"}</td><td>${p.by || "-"}</td>
       <td class="act">${kit.edit ? html`<button class="btn sm" aria-label=${`${p.name} 고치기`} @click=${() => open(kit, p)}>고치기</button>` : html`<button class="lnk" aria-label=${`${p.name} 보기`} @click=${() => open(kit, p)}>보기</button>`}</td></tr>`)}</tbody></table></div>`;
 }

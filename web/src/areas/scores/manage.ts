@@ -145,7 +145,7 @@ export function manageMain(app: App): TemplateResult {
         hint: "여러 개를 한꺼번에 고를 수 있습니다(.xlsx)", onFiles: (fs) => addFiles(app, fs) })}</div>
       ${P.list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>파일</th><th>학년도</th><th>차수</th><th>수학</th><th>과학</th><th>학생</th><th>커트라인</th><th>나눠 넣기</th><th>미리보기</th></tr></thead><tbody>
         ${P.list.map((x) => x.p ? html`<tr>
-          <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis" title=${x.file}>${x.file}</td><td>${x.p.year}</td><td>${x.p.round}차</td>
+          <td class="l" style="max-width:200px;overflow:hidden;text-overflow:ellipsis" title=${x.file}>${x.file}</td><td>${x.p.year}</td><td>${x.p.round}차</td>
           <td>${x.p.config.math.items.length}문항</td><td>${x.p.config.sci.items.length}문항</td><td>${x.p.students.length}명</td><td>${x.p.config.cutoffs.length}줄</td>
           <td style="white-space:nowrap">
             <select class="sel" style="width:auto" aria-label="과목" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.subj = (e.target as HTMLSelectElement).value as Pend["subj"]; void check(app, x); }}>

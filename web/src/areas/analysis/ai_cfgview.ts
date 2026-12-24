@@ -84,7 +84,7 @@ export function unitNotesCard(app: App): TemplateResult {
     </div>
     ${C.err ? html`<p class="ai-warn" role="alert">${C.err}</p>` : nothing}
     ${!units.length ? html`<p class="note">이 과목·학교급의 단원 목록이 비어 있습니다. 위 [선택 목록]에서 단원을 먼저 적어 주세요.</p>` : html`<div class="tbox"><table class="t" aria-label="단원 설명"><thead><tr><th style="width:1%;white-space:nowrap">단원</th><th class="w">설명(AI 가 단원을 고를 때 참고)</th></tr></thead>
-      <tbody>${units.map((u) => html`<tr><td style="white-space:nowrap">${u}</td><td data-wrap><input class="sel" style="width:100%" maxlength="500" aria-label=${`${u} 설명`} ?disabled=${!wide || C.busy || !C.notes}
+      <tbody>${units.map((u) => html`<tr><td class="l" style="white-space:nowrap">${u}</td><td data-wrap><input class="sel" style="width:100%" maxlength="500" aria-label=${`${u} 설명`} ?disabled=${!wide || C.busy || !C.notes}
         .value=${live(C.draft[dk(u)] ?? C.notes?.[u] ?? "")} aria-invalid=${C.failed[dk(u)] ? "true" : "false"}
         @input=${(e: Event) => { C.draft[dk(u)] = (e.target as HTMLInputElement).value; }} @change=${(e: Event) => void saveNote(app, u, (e.target as HTMLInputElement).value)}>
         ${C.failed[dk(u)] ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:4px">저장하지 못했습니다(${C.failed[dk(u)]}). <button class="btn sm" ?disabled=${C.busy} @click=${() => void saveNote(app, u, C.draft[dk(u)] ?? "")}>다시 저장</button></div>` : nothing}</td></tr>`)}</tbody></table></div>`}

@@ -84,7 +84,7 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 .mq-box{max-width:100%;overflow-x:auto}
 .mq-cmp,.mq-facts{border-collapse:separate;border-spacing:0;font-size:var(--fs-m);width:100%}
 .mq-cmp th,.mq-cmp td,.mq-facts th,.mq-facts td{border-bottom:1px solid var(--line2);padding:var(--sp-2) var(--sp-3);text-align:center;vertical-align:middle}
-.mq-cmp thead th{background:var(--th-plain);color:var(--ink2);font-size:var(--fs-s);font-weight:700}
+.mq-cmp thead th{font-size:var(--fs-s)}
 .mq-cmp th small,.mq-cmp td small{display:block;font-size:var(--fs-xs);font-weight:400;color:var(--mute)}
 .mq-cmp tbody th,.mq-facts th{width:140px;color:var(--ink2);font-size:var(--fs-s);font-weight:600;text-align:left;white-space:nowrap}
 .mq-cmp .mq-me{background:var(--brand-tint)}

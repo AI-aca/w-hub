@@ -128,7 +128,7 @@ export function honorMain(app: App): TemplateResult {
             title=${on1 ? "다시 누르면 모든 학교" : "명단을 이 학교만으로 거르기"} @click=${() => toggle(id)} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(id); } }}><td class="l">${s}</td>${on.map((g) => html`<td class="c num">${c[g] || "-"}</td>`)}<td class="c num"><b>${sum(c)}</b></td></tr>`; })}</tbody>${tot}</table></div></div></div>`], html`
       <div class="card"><div class="ch"><h3>명단</h3>${filtered ? html`<span class="chip info">${pickedName}만 · ${picked.length}명</span><button class="btn sm" @click=${() => toggle(H.school)}>모든 학교 보기</button>` : nothing}<span class="note">${real ? "실제 이름(화면만) · 이름을 누르면 학생 요약" : "이름 가림"}</span></div>
         <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="우수자 명단"><thead><tr><th>이름</th><th>학교</th><th>학년</th><th>점수</th></tr></thead>
-          <tbody>${picked.map(({ r }) => html`<tr><td class="c">${nameCell(r)}</td><td class="l">${r.school_name}</td>
+          <tbody>${picked.map(({ r }) => html`<tr><td class="l">${nameCell(r)}</td><td class="l">${r.school_name}</td>
             <td class="c">${r.level}${r.grade}</td><td class="c num">${Number(r.score) >= FULL ? html`<b>${f1(Number(r.score))}</b>` : f1(Number(r.score))}</td></tr>`)}</tbody></table></div></div></div>`, "6+6")
     : html`${bar}<div class="card nr-mt"><div class="empty">${cutText(H.cut)} 학생이 없습니다${otherExams()}</div></div>`);
 }

@@ -25,7 +25,7 @@ const n = (v: number) => v.toLocaleString();
 export function block(title: string, cols: [string, Counts][], label: string): TemplateResult {
   return html`<div class="tbox"><table class="t rep" aria-label=${label}>
     <thead><tr><th colspan=${cols.length + 1}>${title}</th></tr><tr><th>구분</th>${cols.map(([h]) => html`<th>${h}</th>`)}</tr></thead>
-    <tbody>${ROWS.map(([k, l]) => html`<tr class=${k === "total" ? "sum" : ""}><td>${l}</td>${cols.map(([, c]) => html`<td>${n(c[k])}</td>`)}</tr>`)}</tbody>
+    <tbody>${ROWS.map(([k, l]) => html`<tr class=${k === "total" ? "sum" : ""}><td class="l">${l}</td>${cols.map(([, c]) => html`<td>${n(c[k])}</td>`)}</tr>`)}</tbody>
   </table></div>`;
 }
 /** 학생수 카드에 넘기는 것: 세 덩어리 이름(앞 학생수 · 변화 · 끝 학생수), 기간 이름(이 날·이 주·이 달) */
@@ -126,7 +126,7 @@ export function deletedCard(app: App, d: DayResp, ed: boolean): TemplateResult |
       <button class="btn sm" aria-expanded=${D.showDeleted ? "true" : "false"} @click=${() => { D.showDeleted = !D.showDeleted; app.redraw(); }}>${D.showDeleted ? "접기" : "펼치기"}</button></div>
     ${D.showDeleted ? html`<div class="cb"><div class="tbox"><table class="t" aria-label="삭제한 줄">
       <thead><tr><th>무엇</th><th>구분</th><th>학생·내용</th><th>금액</th>${ed ? html`<th></th>` : nothing}</tr></thead>
-      <tbody>${e.map((o) => html`<tr><td>그날 줄</td><td>${TYPE_KO[o.type as Type]}</td><td>${o.student_name}</td><td>${o.amount == null ? "" : `${n(o.amount)}원`}</td>
+      <tbody>${e.map((o) => html`<tr><td class="l">그날 줄</td><td>${TYPE_KO[o.type as Type]}</td><td>${o.student_name}</td><td>${o.amount == null ? "" : `${n(o.amount)}원`}</td>
         ${ed ? html`<td><button class="btn sm" ?disabled=${(!!chain && !!sideOf(o.type)) || onceBusy()} title=${chain && sideOf(o.type) ? chain : ""} aria-label=${`${o.student_name} 되살리기`} @click=${() => void restoreEntry(app, o)}>되살리기</button></td>` : nothing}</tr>`)}
       ${x.map((o) => html`<tr><td>비용 지출</td><td>${o.method}</td><td data-wrap>${o.note}</td><td>${n(o.amount)}원</td>
         ${ed ? html`<td><button class="btn sm" ?disabled=${onceBusy()} aria-label=${`비용 ${o.method} 되살리기`} @click=${() => void restoreExpense(app, o)}>되살리기</button></td>` : nothing}</tr>`)}</tbody>
