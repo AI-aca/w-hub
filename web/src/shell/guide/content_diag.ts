@@ -43,7 +43,7 @@ export const DIAG_MENUS: Record<string, MenuGuide> = {
     ] },
     { id: "d-grade", title: "채점하고 확정하기", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 [채점 관리]를 누르고 위 [채점 중]을 누르면 아직 확정하지 않은 응시만 남습니다. 처음에는 '최근 1개월만'이 켜져 있습니다.", clip: "dg-grade-1", go: to("grading") },
-      { text: "줄을 누르면 문항별 학생 답·정답·판정이 창에 나옵니다. 빈 점수(서술형 등)를 넣고 [저장]을 누릅니다.", clip: "dg-grade-2", go: to("grading") },
+      { text: "줄의 [채점하기]를 누르면 문항별 학생 답·정답·판정이 창에 나옵니다. 빈 점수(서술형 등)를 넣고 [저장]을 누릅니다.", clip: "dg-grade-2", go: to("grading") },
       { text: "빈 점수가 없으면 [확정]을 누릅니다. AI 키가 있으면 [AI 채점 다시 하기]로 서술형을 다시 매기고, '끝나면 바로 확정'을 켜 두면 빈 점수가 없을 때 바로 확정됩니다.", clip: "dg-grade-3", go: to("grading") },
     ] },
     { id: "d-manual", title: "종이 시험 점수 넣기 — 수동 입력", need: { area: DG, role: "editor" }, steps: [
@@ -53,14 +53,14 @@ export const DIAG_MENUS: Record<string, MenuGuide> = {
     ] },
     { id: "d-records", title: "응시 기록 고치기·여럿 삭제·되살리기", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 [응시 기록]에서 위 [응시 연도]·[학년]으로 좁힙니다.", clip: "dg-rec-1", go: to("attempts") },
-      { text: "줄을 누르면 이름·학년·학급·응시일을 고치는 창이 뜹니다. 고친 뒤 [저장]을 누릅니다. 그 기록을 지우려면 창의 [삭제]를 누릅니다.", clip: "dg-rec-2", go: to("attempts") },
+      { text: "줄의 [고치기]를 누르면 이름·학년·학급·응시일을 고치는 창이 뜹니다. 고친 뒤 [저장]을 누릅니다. 그 기록을 지우려면 창의 [삭제]를 누릅니다.", clip: "dg-rec-2", go: to("attempts") },
       { text: "여럿을 지울 때는 줄 앞 칸을 고르거나 표 머리의 [모두 고르기] 칸을 누른 뒤 [고른 N건 삭제]를 누릅니다.", clip: "dg-rec-3", go: to("attempts") },
       { text: "지운 기록은 [삭제한 기록 보기]를 누르고 줄 앞 칸으로 골라 [고른 N건 되살리기]를 누르면 되살아납니다. 2건 이상 한 번에 지운 것은 위 '한 번에 삭제한 묶음' 카드에서 '묶음 되살리기'로 한꺼번에, '펼치기'를 누른 뒤 하나씩 되살립니다.", clip: "dg-rec-4", go: to("attempts") },
     ] },
     { id: "d-avg", title: "학급 평균 정하기 — 학급 추천의 기준", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 맨 아래 [온라인 진단 설정]에서 [학급 평균] 탭을 누르고 [학년]을 고릅니다. 칸 위 회색 글자가 그 학급 학생 기록의 실제 평균입니다.", clip: "dg-avg-1", go: to("settings") },
       { text: "영역 점수를 고치면 Total 이 영역 합으로 다시 채워집니다. Total 만 따로 정하려면 영역을 다 고친 뒤 Total 을 고칩니다.", clip: "dg-avg-2", go: avgTab },
-      { text: "[실제 평균 넣기]로 실제 평균을 한꺼번에 채울 수도 있습니다. 다 고쳤으면 머리의 [저장]을 누릅니다.", clip: "dg-avg-3", go: avgTab },
+      { text: "[실제 평균 넣기]로 실제 평균을 한꺼번에 채울 수도 있습니다. 다 고쳤으면 머리의 [저장]을 누릅니다. 그 학년에 이미 본 시험이 있으면 확인 창이 뜨니 창의 '저장'을 한 번 더 누릅니다.", clip: "dg-avg-3", go: avgTab },
     ] },
     { id: "d-report", title: "성적표 보고 인쇄하기", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 [성적표]에서 학생 줄의 [보기]를 누르면 성적표가 큰 창으로 열립니다.", clip: "dg-rep-1", go: to("report") },
