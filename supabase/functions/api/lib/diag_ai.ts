@@ -16,12 +16,12 @@ import { resum } from "./diag_grade.ts";
 import { lockAttempts } from "./diag_locks.ts";
 
 export const DIAG_PROMPT_AREA = "diag";
-/** 진단 AI 지시문 키: common 공통 지침(채점·코멘트 호출 앞) · grade 주관형 채점 · overall 종합 코멘트 · section 영역별 코멘트 ·
+/** 진단 AI 지시문 키: common 공통 지침(채점·코멘트 호출 앞) · grade 주관형 채점 · overall 학습 TIP · section 영역별 코멘트 ·
  *  문항 보조 4종(문항 관리 창, areas/bank/ai.ts — 공통 지침은 붙이지 않음): q_analyze 문항 분석 · q_choices 보기 만들기 · q_model 모범답안 제안 · q_refine 지문 다듬기 */
 export const DIAG_PROMPT_KEYS = ["common", "grade", "overall", "section", "q_analyze", "q_choices", "q_model", "q_refine"] as const;
 export type DiagPromptKey = typeof DIAG_PROMPT_KEYS[number];
 export const DIAG_PROMPT_KO: Record<DiagPromptKey, string> = {
-  common: "공통 지침", grade: "주관형 채점", overall: "종합 코멘트", section: "영역별 코멘트",
+  common: "공통 지침", grade: "주관형 채점", overall: "학습 TIP", section: "영역별 코멘트",
   q_analyze: "문항 보조: 문항 분석", q_choices: "문항 보조: 보기 만들기", q_model: "문항 보조: 모범답안 제안", q_refine: "문항 보조: 지문 다듬기",
 };
 

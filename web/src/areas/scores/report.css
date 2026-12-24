@@ -1,65 +1,79 @@
-/* 모의고사 성적표(2쪽 A4)·성적 추이. 성적표 모양은 원본 성적표(.rp, L205~L254)를 그대로 옮겼다(흰 종이·녹색 계열, D-12).
+/* 모의고사 성적표(2쪽 A4)·성적 추이. 글자·표·쪽수는 원본 성적표(.rp)와 같고 기존 결과표에서 나아지는 곳만 바꿨다(원장님 12-24):
+     카드 네 개 → 요약 판 하나(큰 환산 총점 · 한 줄 판정), 맨 아래 작던 그래프 → 표 앞에 크게, 검은 표 머리 → 옅은 남색.
    PDF 로 저장할 때도 이 파일 글자를 그림 안에 그대로 넣는다(shared/core/pdf.ts) — 성적표 칸은 이 파일만으로 모양이 나와야 한다.
-   길이는 px 만 쓴다(원본의 em 글자 간격은 그 글자 크기로 px 로 바꿈). */
+   길이는 px 만 쓴다. */
 @import "../../shared/styles/print.css";
-/* 성적표 종이 색: 출력물 변수 한 벌(shared/styles/print.css, 원장님 12-15 "성적표·분석표도 같은 톤으로")에 잇는다 — 옛 녹색 계열 → 남색·금색 가족.
-   이 파일은 PDF·이미지 그림 안에도 그대로 들어가므로(그림 안에는 app.css 가 없음) 성적표 칸은 이 토큰만 쓴다. */
-:root{--rp-wr:var(--p-main);--rp-wr2:var(--p-main2);--rp-wg:var(--p-gold);--rp-ink:var(--p-head);--rp-sub:var(--p-mute);--rp-ln:var(--p-line2);--rp-pale:var(--p-sum-bg);--rp-paper:var(--p-paper);
-  --rp-dark:var(--p-main);--rp-dark2:var(--p-main2);--rp-me:var(--p-hl-bg);--rp-me2:var(--p-th-bg);--rp-shadow:color-mix(in srgb,#0e2240 18%,transparent);--rp-on-dark:var(--p-on-main-2);
-  --rp-max:var(--p-line2)}
+/* 성적표 종이 색: 출력물 변수 한 벌(shared/styles/print.css)에서만 고른다 — 결과지 모두 같은 뜻 = 같은 색(원장님 12-24 "남색·녹색 중심, 연노랑 곁들임"):
+     개인 = 중간 남색 · 전체 평균 = 녹색 · 학년 평균 = 연한 녹색부터 차례로 · 만점 틀 = 가장 옅은 남색 · 안전선 = 노랑. 가장 진한 남색은 글자에만.
+   이 파일은 PDF·이미지 그림 안에도 그대로 들어가므로(그림 안에는 app.css 가 없음) 성적표 칸은 이 토큰만 쓴다.
+   그래프 막대에 무늬는 쓰지 않는다 — 흑백에서는 밝기와 막대마다 적힌 값·범례 차례(= 막대 차례)로 가른다 */
+:root{--rp-wr:var(--p-accent);--rp-me:var(--p-me);--rp-ink:var(--p-ink);--rp-head:var(--p-head);--rp-sub:var(--p-mute);--rp-ln:var(--p-line2);--rp-ln2:var(--p-line);--rp-paper:var(--p-paper);
+  --rp-th:var(--p-band);--rp-panel:var(--p-panel);--rp-sum:var(--p-total-bg);--rp-hi:var(--p-hi-bg);--rp-mark:var(--p-mark);--rp-shadow:color-mix(in srgb,var(--p-head) 18%,transparent);
+  --rp-max:var(--p-full);--rp-all:var(--p-avg-all);--rp-a1:var(--p-avg-grp);--rp-a2:var(--p-green-1);--rp-a3:var(--p-green-4);--rp-a4:var(--p-gray-2)}
 .mrp-wrap{display:flex;flex-direction:column;align-items:safe center;gap:var(--sp-5);padding:var(--sp-2) 0 var(--sp-6);overflow:auto}
-.mrp{--wr:var(--rp-wr);--wr2:var(--rp-wr2);--wg:var(--rp-wg);--ink:var(--rp-ink);--sub2:var(--rp-sub);--ln:var(--rp-ln);--pale:var(--rp-pale);
-  width:794px;height:1123px;box-sizing:border-box;background:var(--rp-paper);color:var(--ink);padding:36px 44px 30px;display:flex;flex-direction:column;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:12px;letter-spacing:-0.24px;box-shadow:0 10px 30px var(--rp-shadow);position:relative;overflow:hidden;line-height:1.35;text-align:left}
-.mrp::before{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;background:linear-gradient(180deg,var(--wr),var(--wr2))}
-.mrp .hd{display:flex;align-items:center;gap:18px;padding-bottom:12px;border-bottom:3px solid var(--wr);position:relative}
-.mrp .hd::after{content:"";position:absolute;left:0;right:0;bottom:-7px;height:1px;background:var(--wg)}
+.mrp{--wr:var(--rp-wr);--ink:var(--rp-ink);--sub2:var(--rp-sub);--ln:var(--rp-ln);
+  width:794px;height:1123px;box-sizing:border-box;background:var(--rp-paper);color:var(--ink);padding:36px 44px 48px;display:flex;flex-direction:column;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:var(--p-fs-3);letter-spacing:-0.24px;box-shadow:0 10px 30px var(--rp-shadow);position:relative;overflow:hidden;line-height:1.35;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.mrp .hd{display:flex;align-items:center;gap:18px;padding-bottom:14px;border-bottom:2px solid var(--wr)}
 .mrp .hd img{flex:none;height:var(--p-logo-h-big);width:auto;max-width:var(--p-logo-max-w);object-fit:contain}
-.mrp .hd .wmark{width:54px;height:54px;border-radius:12px;background:linear-gradient(135deg,var(--wr),var(--wr2));color:var(--rp-paper);display:grid;place-items:center;font-weight:800;font-size:28px;flex:none}
-.mrp .hd.sm .wmark{width:40px;height:40px;font-size:21px;border-radius:9px}
+.mrp .hd .wmark{width:54px;height:54px;box-sizing:border-box;border:2px solid var(--wr);border-radius:12px;color:var(--wr);display:grid;place-items:center;font-weight:700;font-size:var(--p-fs-6);flex:none}
+.mrp .hd.sm .wmark{width:40px;height:40px;font-size:var(--p-fs-5);border-radius:10px}
 .mrp .hd .tt{flex:1;text-align:right}
-.mrp .t1{font-size:12px;font-weight:700;color:var(--wr);letter-spacing:1.44px}
-.mrp .t2{font-size:22px;font-weight:800;color:var(--ink);margin-top:2px;letter-spacing:-0.66px}
+.mrp .t1{font-size:var(--p-fs-3);font-weight:700;color:var(--wr);letter-spacing:0.6px}
+.mrp .t2{font-size:var(--p-fs-6);font-weight:700;color:var(--rp-head);margin-top:2px;letter-spacing:-0.66px}
 .mrp .t2 b{color:var(--wr)}
-.mrp .who{display:flex;gap:10px;margin:22px 0 0;align-items:stretch}
-.mrp .who .id{flex:0 0 210px;box-sizing:border-box;border:1px solid var(--ln);border-radius:10px;padding:10px 14px;background:var(--pale);display:flex;flex-direction:column;justify-content:center}
-.mrp .who .id .k{font-size:11px;color:var(--sub2)}.mrp .who .id .v{font-size:17px;font-weight:800;margin-top:1px}
-.mrp .who .id .c{font-size:11.5px;color:var(--sub2);margin-top:3px}
-.mrp .kp{flex:1;border:1px solid var(--ln);border-radius:10px;padding:10px 12px;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center}
-.mrp .kp .k{font-size:11px;color:var(--sub2)}.mrp .kp .v{font-size:19px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
-.mrp .kp .v small{font-size:11px;color:var(--sub2);font-weight:600;margin-left:2px}
-.mrp .kp.hl{background:linear-gradient(135deg,var(--wr),var(--wr2));border-color:var(--wr2);color:var(--rp-paper)}
-.mrp .kp.hl .k,.mrp .kp.hl .v small{color:var(--rp-on-dark)}
-.mrp .sec{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:800;color:var(--ink);margin:22px 0 8px}
-.mrp .sec::before{content:"";width:4px;height:14px;border-radius:2px;background:var(--wr)}
-.mrp .sec span{font-size:11px;font-weight:600;color:var(--sub2)}
-.mrp table{border-collapse:separate;border-spacing:0;width:100%;border:1px solid var(--ln);border-radius:8px;overflow:hidden;font-size:12px}
-.mrp th,.mrp td{border-right:1px solid var(--ln);border-bottom:1px solid var(--ln);padding:6px 4px;text-align:center;font-variant-numeric:tabular-nums;color:inherit;background:transparent;height:auto;white-space:normal}
-.mrp tr>*:last-child{border-right:none}.mrp tbody tr:last-child>*{border-bottom:none}
-.mrp thead th{background:var(--rp-dark);color:var(--rp-paper);font-weight:700;font-size:11.5px;border-color:var(--rp-dark2);position:static}
-.mrp thead tr:first-child th{border-bottom:2px solid var(--wg)}
-.mrp th.rh{background:var(--pale);font-weight:700;color:var(--rp-dark2)}
-.mrp tr.me td{font-weight:800;color:var(--wr);background:var(--rp-me)}
-.mrp tr.me th.rh{background:var(--rp-me2);color:var(--wr)}
-.mrp .note{font-size:11px;color:var(--sub2);margin-top:5px;line-height:1.6}
-.mrp .two{display:grid;grid-template-columns:43% 1fr;gap:16px}
-.mrp .chartbox{flex:1;min-height:200px;margin:2px 0 38px;border:1px solid var(--ln);border-radius:10px;padding:8px 8px 4px;overflow:hidden}
-.mrp .foot{position:absolute;left:44px;right:44px;bottom:16px;font-size:11px;color:var(--sub2);display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--ln);padding-top:7px}
-.mrp .foot b{color:var(--wr);font-weight:800;letter-spacing:0.6px}
-.mrp .hd.sm img{height:40px}.mrp .hd.sm .t2{font-size:18px}
-.mrp .who2{display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 0;font-size:12px;color:var(--sub2)}
-.mrp .who2 b{font-size:16px;color:var(--ink);font-weight:800;margin-right:6px}
-.mrp table.qt{table-layout:fixed;margin-bottom:10px}.mrp .p2sec{margin-top:26px}
-.mrp table.qt th,.mrp table.qt td{padding:7px 1px;font-size:11.5px}
-.mrp table.qt thead th{font-size:11px}
-.mrp table.qt th.rh{width:66px;font-size:11px}
-.mrp table.qt td.ar{color:var(--sub2);font-size:11px}
+/* 요약 판: 이름 | 점수 셋, 아래 줄 = 한 줄 판정 */
+.mrp .who{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:10px 0;margin:16px 0 0;padding:14px;align-items:center;background:var(--rp-panel);border:1px solid var(--rp-ln);border-radius:12px}
+.mrp .who .say{grid-column:1 / -1;display:block;padding-top:10px;border-top:1px solid var(--rp-ln)}
+.mrp .who .id .k{font-size:var(--p-fs-2);color:var(--sub2)}.mrp .who .id .v{font-size:var(--p-fs-6);font-weight:700;color:var(--rp-head);line-height:1.25}
+.mrp .who .id .c{font-size:var(--p-fs-3);color:var(--sub2);margin-top:2px}
+.mrp .kp{padding:0 14px;border-left:1px solid var(--rp-ln2)}
+.mrp .kp .k{font-size:var(--p-fs-2);color:var(--sub2)}.mrp .kp .v{font-size:var(--p-fs-6);font-weight:700;color:var(--rp-head);line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mrp .kp .v small{font-size:var(--p-fs-3);color:var(--sub2);font-weight:400;margin-left:4px}
+.mrp .kp.hl .k{color:var(--rp-me);font-weight:700}
+.mrp .kp.hl .v{font-size:var(--p-fs-7);color:var(--rp-me);line-height:1.1}
+/* 묶음 머리: 녹색 표시 + 굵은 제목(결과지 모두 같은 모양) */
+.mrp .sec{display:flex;align-items:baseline;gap:8px;font-size:var(--p-fs-4);font-weight:700;color:var(--rp-head);margin:18px 0 8px}
+.mrp .sec::before{content:"";align-self:center;width:4px;height:14px;border-radius:2px;background:var(--rp-mark)}
+/* 1쪽 자리: 요약 판 → 그림(data-o 1) → 표. 글자 차례는 원본 그대로라 자리만 옮긴다 */
+.mrp[data-p]>:not(.hd,.who,[data-o]){order:2}.mrp>[data-o]{order:1}
+.mrp .sec span{font-size:var(--p-fs-2);font-weight:400;color:var(--sub2)}
+.mrp table{border-collapse:separate;border-spacing:0;width:100%;border:1px solid var(--rp-ln2);border-radius:8px;overflow:hidden;font-size:var(--p-fs-3)}
+.mrp th,.mrp td{border:0;border-bottom:1px solid var(--ln);padding:6px 4px;text-align:center;font-variant-numeric:tabular-nums;color:inherit;background:transparent;height:auto;white-space:normal}
+.mrp tbody tr:last-child>*,.mrp tbody tr:nth-last-child(2)>th[rowspan]{border-bottom:none}
+/* 머리 바탕·남색 선·개인 점수 바탕은 칸이 아니라 묶음(thead · tr)에 칠한다 — 칸마다 칠하면 인쇄본에서 칸 사이가 흰 틈으로 보인다 */
+.mrp thead{background:linear-gradient(var(--wr),var(--wr)) left bottom/100% 1px no-repeat var(--rp-th)}
+.mrp thead th{color:var(--rp-head);font-weight:700;font-size:var(--p-fs-3);position:static}
+.mrp thead tr:last-child th,.mrp thead th[rowspan]{border-bottom-color:transparent}
+.mrp th.rh{font-weight:400;color:var(--sub2);border-right:1px solid var(--ln)}
+.mrp th.rh[rowspan]{font-weight:700;color:var(--ink)}
+.mrp thead th:first-child[rowspan],.mrp thead th[colspan="2"]:first-child{border-right:1px solid var(--ln)}
+/* 합계 칸(수학 계 · 과학 계 · 종합 · 환산 총점): 옅은 바탕 + 굵게, 과목 묶음 끝 선 */
+.mrp [data-sum]:not(:last-child){border-right:1px solid var(--ln)}
+.mrp td[data-sum]{background:var(--rp-sum);font-weight:700;color:var(--rp-head)}
+.mrp tr.me{background:var(--rp-hi)}
+.mrp tr.me>*{background:transparent;color:var(--wr);font-weight:700}
+.mrp .note{font-size:var(--p-fs-2);color:var(--sub2);margin-top:6px;line-height:1.55;word-break:keep-all}
+/* 두 표(환산 점수 · 커트라인)는 위·아래 끝을 맞춘다: 제목 · 표 · 안내 글 세 줄을 함께 씀 */
+.mrp .two{display:grid;grid-template-columns:43% 1fr;grid-template-rows:auto auto auto;column-gap:16px;row-gap:0}
+.mrp .two>div{display:grid;grid-row:span 3;grid-template-rows:subgrid;min-width:0}
+.mrp .two table{height:100%}
+.mrp .chartbox{flex:1 0 190px;min-height:0;max-height:210px;margin:0;overflow:hidden}
+.mrp .foot{position:absolute;left:44px;right:44px;bottom:16px;font-size:var(--p-fs-2);color:var(--sub2);display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--ln);padding-top:7px}
+.mrp .foot b{color:var(--wr);font-weight:700}
+.mrp .hd.sm img{height:40px}.mrp .hd.sm .t2{font-size:var(--p-fs-5)}
+.mrp .who2{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 0;font-size:var(--p-fs-3);color:var(--sub2)}
+.mrp .who2 b{font-size:var(--p-fs-5);color:var(--rp-head);font-weight:700;margin-right:6px}
+.mrp table.qt{table-layout:fixed;margin-bottom:10px}.mrp .p2sec{margin-top:24px}
+.mrp table.qt th,.mrp table.qt td{padding:7px 1px}
+.mrp table.qt th.rh{width:66px}
+.mrp table.qt td.ar{color:var(--sub2);font-size:var(--p-fs-2)}
 .mrp table.qt td.pad,.mrp table.qt th.pad{background:var(--rp-paper)}
-.mrp table.qt thead th.rh{background:var(--rp-dark);color:var(--rp-paper)}
-.mrp.g1 .chartbox{min-height:150px}.mrp.g2 .chartbox{min-height:110px}
-.mrp.f1 th,.mrp.f1 td{padding-top:4px;padding-bottom:4px}.mrp.f1 .sec{margin:15px 0 6px}.mrp.f1 .p2sec{margin-top:16px}.mrp.f1 table.qt th,.mrp.f1 table.qt td{padding-top:4px;padding-bottom:4px}.mrp.f1 .who{margin-top:16px}
-.mrp.f2 th,.mrp.f2 td{padding-top:3px;padding-bottom:3px;font-size:11px}.mrp.f2 table.qt{margin-bottom:6px}.mrp.f2 table.qt th,.mrp.f2 table.qt td{padding-top:3px;padding-bottom:3px;font-size:11px}.mrp.f2 .chartbox{margin-bottom:34px}.mrp.f2 .note{line-height:1.45}
-.mrp.f3 th,.mrp.f3 td{padding-top:2px;padding-bottom:2px;font-size:11px}.mrp.f3 table.qt th,.mrp.f3 table.qt td{padding-top:2px;padding-bottom:2px;font-size:11px}.mrp.f3 .sec{margin:10px 0 4px}.mrp.f3 .p2sec{margin-top:10px}.mrp.f3 .chartbox{min-height:100px}.mrp.f3 .who{margin-top:10px}
-.mrp thead th.pad{background:var(--rp-paper)!important;border-color:var(--ln)!important}
+.mrp table.qt thead th.rh{color:var(--rp-head);font-weight:700}
+.mrp.g1 .chartbox{flex-basis:174px}.mrp.g2 .chartbox{flex-basis:158px}
+.mrp.f1 th,.mrp.f1 td{padding-top:4px;padding-bottom:4px}.mrp.f1 .sec{margin:12px 0 6px}.mrp.f1 .p2sec{margin-top:12px}.mrp.f1 table.qt th,.mrp.f1 table.qt td{padding-top:3.5px;padding-bottom:3.5px}.mrp.f1 .who{margin-top:10px;padding:9px 14px}
+.mrp.f2 th,.mrp.f2 td{padding-top:3px;padding-bottom:3px;font-size:var(--p-fs-2)}.mrp.f2 table.qt{margin-bottom:6px}.mrp.f2 table.qt th,.mrp.f2 table.qt td{padding-top:3px;padding-bottom:3px;font-size:var(--p-fs-2)}.mrp.f2 .note{line-height:1.45}
+.mrp.f3 th,.mrp.f3 td{padding-top:2px;padding-bottom:2px}.mrp.f3 table.qt th,.mrp.f3 table.qt td{padding-top:2px;padding-bottom:2px}.mrp.f3 .sec{margin:10px 0 4px}.mrp.f3 .p2sec{margin-top:10px}.mrp.f3 .chartbox{flex-basis:130px}.mrp.f3 .who{margin-top:10px}
+.mrp thead th.pad{border-color:var(--ln)}
 /* 화면 공용 class(app.css 의 .me·.ar·.two·.note)와 이름이 같아 성적표 안에서는 되돌린다(원본과 같은 class 이름을 쓰기 위해) */
 .mrp tr.me{display:table-row;margin:0;gap:0}
 .mrp td.ar{display:table-cell}

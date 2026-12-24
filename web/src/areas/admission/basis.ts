@@ -91,7 +91,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
       ${sel}</div>
       <div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <div style="flex:1;min-width:220px"><span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
-      <div style="text-align:right"><b style="font-size:var(--fs-xxl);color:var(--accent)">${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}
+      <div style="text-align:right"><b style="font-size:var(--fs-xxl);color:var(--p-me)">${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}
         ${b.missing_terms ? html`<div class="note">${b.no_terms?.length ? `${b.no_terms.join(" · ")} 성적을 만점으로 본 점수입니다` : "성적이 빠진 학기를 만점으로 본 점수입니다"}</div>` : nothing}
         ${b.recomputed ? html`<div class="note">진단 때 저장한 총점</div>` : nothing}</div>
     </div></div>`}

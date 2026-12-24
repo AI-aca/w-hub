@@ -5,8 +5,8 @@
 //   문항이 없는 영역(만점 0)은 표·그래프에서 뺀다(원장님 12-24).
 //   성적표 배너(원본 'Report Banner' 4852·인쇄 9731-9789): 관리 › 로고의 banner 자리에 올린 그림을 종이 끝 오른쪽에, 인쇄에서는 쪽마다 오른쪽 아래(아래 여백을 쪽마다 비워 둠 — 내용과 겹치지 않게, diag.css).
 //     올린 것이 없으면 아무것도 붙이지 않는다(빈자리·깨진 그림 없음).
-//   쪽: 기본 2쪽 · 최대 3쪽(원장님 12-24). 첫 쪽 = 왼쪽 요약 기둥(총점 · 배정 반 · 백분위) + 영역별 그래프 · 종합 코멘트 · 균형도 · 난이도별, 둘째 쪽부터 = 영역표 · 영역별 평 · 선생님 한마디 · 문항별 정답표.
-//     종합 코멘트가 첫 쪽에 다 들지 않으면 나머지를 둘째 쪽 맨 앞에 잇는다(splitNote). 코멘트가 짧으면 그래프를 키우고, 둘째 쪽이 많이 비면(isShort) 글자를 키운다. 조금 넘치거나 3쪽을 넘으면 줄 사이를 좁힌다(fitPages — 인쇄 직전에 잼). 글을 자르거나 빼지는 않는다.
+//   쪽: 기본 2쪽 · 최대 3쪽(원장님 12-24). 첫 쪽 = 왼쪽 요약 기둥(총점 · 배정 반 · 백분위) + 영역별 그래프 · 영역표 · 학습 TIP · 균형도 · 난이도별, 둘째 쪽부터 = 영역별 평 · 선생님 한마디 · 문항별 정답표.
+//     학습 TIP 이 첫 쪽에 다 들지 않으면 나머지를 둘째 쪽 맨 앞에 잇는다(splitNote). 영역표는 학습 TIP 이 길어 첫 쪽에 같이 못 들면 둘째 쪽 맨 위로 간다(layout). 둘째 쪽이 많이 비면 글자(isShort) · 정답표 칸(fitPages)을 키운다. 조금 넘치거나 3쪽을 넘으면 줄 사이를 좁힌다(fitPages — 인쇄 직전에 잼). 글을 자르거나 빼지는 않는다.
 //     상자(.dr-c · .dr-say · .dr-qt)는 쪽 사이에서 갈리지 않는다(상자 하나가 한 쪽보다 길 때만 줄 사이에서 이어짐). 쪽 머리의 이름 · 쪽 번호는 공용 틀(paper.ts flowPages).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { logo } from "../../shared/core/brand";
@@ -15,8 +15,8 @@ import { ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { wsName } from "../../shell/app";
 import { GRADE_KO } from "./common";
-import { commentOf, lines, NOTE_KO, pctText, type Rep, totalLine, V } from "./report_data";
-import { balance, columns, diffs, hasDiffs, legend, note, questionTable, ring, says, sectionTable, totalBars } from "./report_parts";
+import { commentOf, lines, NOTE_KO, OVERALL_KO, pctText, type Rep, totalLine, V } from "./report_data";
+import { balance, columns, diffs, hasDiffs, legend, note, questionTable, ring, says, sectionTable, totalCols } from "./report_parts";
 import "./report.css";
 
 /** 성취 단계 일곱(diag_calc levelOf 와 같은 말), 높은 것부터 */
@@ -33,7 +33,7 @@ function isShort(r: Rep, banner: boolean): boolean {
   return text + q + n * 36 + 80 + n * 30 < 640 - (banner ? 120 : 0);
 }
 
-/** 종합 코멘트가 첫 쪽에 다 들지 않으면 들어가는 데까지만 두고 나머지를 둘째 쪽 맨 앞 상자로 잇는다(글은 한 글자도 빼지 않음).
+/** 학습 TIP 이 첫 쪽에 다 들지 않으면 들어가는 데까지만 두고 나머지를 둘째 쪽 맨 앞 상자로 잇는다(글은 한 글자도 빼지 않음).
  *  over = 첫 쪽이 넘쳤는지. 낱말 사이에서 끊되, 가까이(80자 안)에 줄바꿈 · 문장 끝이 있으면 거기서 끊는다 */
 function splitNote(box: HTMLElement, rest: HTMLElement, over: () => boolean): void {
   const p = box.querySelector<HTMLElement>("p"), full = p?.textContent ?? "";
@@ -57,7 +57,7 @@ function splitNote(box: HTMLElement, rest: HTMLElement, over: () => boolean): vo
   rest.prepend(next);
 }
 
-/** 인쇄 직전(printPapers after): 첫 쪽을 성적과 종합 코멘트로 채우고 나머지를 둘째 쪽부터 놓는다.
+/** 인쇄 직전(printPapers after): 첫 쪽을 성적과 학습 TIP 으로 채우고 나머지를 둘째 쪽부터 놓는다.
  *  쪽 안쪽 높이 = A4 - 쪽 여백(위 14 · 아래 12mm, paper.ts flowPages) - 배너 자리(diag.css 32mm). 10px 은 글꼴 차이 여유 */
 export function fitPages(root: HTMLElement): void {
   for (const p of root.querySelectorAll<HTMLElement>(".paper.dr-sheet")) {
@@ -88,8 +88,28 @@ export function fitPages(root: HTMLElement): void {
     if (h > page && h < page * 1.7 && h - qh > page * 0.55 && h - qh <= page) { // 정답표를 셋째 쪽에 통째로(표 한 줄만 넘어가지 않게). 칸을 키우고 영역마다 한 줄 전체를 써서 쪽을 채우되, 한 쪽을 넘으면 도로 나란히 · 작게
       q?.classList.add("dr-next", "dr-roomy", "dr-wide");
       for (const c of ["dr-wide", "dr-roomy"]) if (q && q.getBoundingClientRect().height > page) q.classList.remove(c);
-    } else if (h <= page && h > page * 0.55) rest.style.minHeight = `${page}px`; // 거의 찬 쪽은 묶음 사이를 고르게 벌려 끝까지
+    } else if (q && h < page * 0.92) { // 둘째 쪽이 많이 비면 줄 사이와 정답표 칸을 키우고, 그래도 넉넉하면 영역마다 한 줄 전체를 쓴다(한 쪽을 넘으면 도로)
+      const add = (el: HTMLElement, c: string) => { el.classList.add(c); h = tall(); if (h > page) { el.classList.remove(c); h = tall(); } };
+      add(rest, "dr-roomy"); add(q, "dr-wide");
+    }
+    if (h <= page && h > page * 0.72) rest.style.minHeight = `${page}px`; // 거의 찬 쪽은 묶음 사이를 고르게 벌려 끝까지
   }
+}
+
+/** 첫 쪽 짜임(대강, px): 막대 그림 · 균형도 높이와 영역표를 첫 쪽에 둘지. 막대 그림은 낮게 두고(원장님 12-24 "쓸데없이 상하로 깁니다") 남는 자리에 영역표를 올린다.
+ *  학습 TIP 이 길어 영역표까지 못 들면 표는 둘째 쪽으로 보내고 글을 첫 쪽에 더 담는다 */
+function layout(r: Rep, banner: boolean, big: boolean): { chart: number; radar: number; tab1: boolean } {
+  const n = lines(r).length, land = V.land, gap = 16, head = 30, low = land ? 150 : 190;
+  const ov = textTall(commentOf(r, "overall")?.body, big ? 38 : land && !banner ? 48 : 44), tip = ov ? ov + gap : 0;
+  const tab = head + 34 + (n + 1) * (big ? 40 : 31) + gap;
+  if (land) { // 배너가 있는 가로 판은 쪽이 낮아 영역표를 늘 둘째 쪽에
+    const room = 610 - (banner ? 121 : 0) - head - tip, tab1 = !banner && room - tab >= low;
+    return { chart: Math.max(banner ? 210 : low, Math.min(250, room - (tab1 ? tab : 0))), radar: 236, tab1 };
+  }
+  const room = 940 - (banner ? 121 : 0) - head - gap - tip - (n < 3 ? (hasDiffs(r) ? 220 : 0) : head + 220);
+  const tab1 = room - tab >= low, left = room - (tab1 ? tab : 0);
+  const radar = 220 + Math.max(0, Math.min(40, left - 250));
+  return { chart: Math.max(low, Math.min(n < 3 ? 300 : 250, left - (radar - 220))), radar, tab1 };
 }
 
 /** 배정 반(저장된 등록 학급): 총점 숫자와 같은 크기. 긴 이름은 기둥 폭에 맞춰 한 단계씩 작게, 그래도 길면 줄을 바꾼다. 없으면 줄째 내지 않는다 */
@@ -100,26 +120,26 @@ function classLine(name: string): TemplateResult | typeof nothing {
 
 export function sheet(app: App, r: Rep): TemplateResult {
   const a = r.attempt;
-  const info = [a.taker_name, a.grade, a.class_name, a.test_date ? ymd(a.test_date) : ""].filter(Boolean).join(" · ");
+  const rest = [a.grade, a.class_name, a.test_date ? ymd(a.test_date) : ""].filter(Boolean).join(" · ");
+  const info = html`${a.taker_name ? html`<b>${a.taker_name}</b>${rest ? " · " : ""}` : nothing}${rest}`;
   const same = (x: string | null) => !!x && x === a.class_name; // 총점 아래 '배정 반'과 같은 이름은 각주에 되풀이하지 않는다
   const cmp = r.chosen && (r.lowest || !same(r.chosen)) ? ` · 비교 학급: ${r.lowest ? "최저학급" : r.chosen}` : "";
   const bn = logo(app.ws, "banner");
-  const t = totalLine(r), n = lines(r).length, few = n < 3, land = V.land, short = isShort(r, !!bn), big = (few || short) && !land;
-  const ov = textTall(commentOf(r, "overall")?.body, big ? 38 : 44);
-  // 그래프 높이: 첫 쪽에서 종합 코멘트와 아래 그림(균형도 · 난이도별)이 쓰고 남는 만큼(대강). 코멘트가 길어도 230 아래로는 줄이지 않는다
-  const chart = land ? 230 : Math.max(230, Math.min(few || !ov ? 560 : 420, (few ? 690 : 600) - ov - (bn ? 120 : 0)));
-  const duo = html`<div class="dr-duo">${few ? nothing : html`<div class="dr-k dr-pic dr-ch-bal"><h4>영역별 균형도 <small>정답률 %</small></h4>${balance(r, land ? 236 : 220)}</div>`}
+  const t = totalLine(r), few = lines(r).length < 3, land = V.land, short = isShort(r, !!bn), big = (few || short) && !land;
+  const { chart, radar, tab1 } = layout(r, !!bn, big), tab = html`<div class="dr-k dr-tabs"><h4>영역별 점수</h4>${sectionTable(r)}</div>`;
+  const duo = html`<div class="dr-duo">${few ? nothing : html`<div class="dr-k dr-pic dr-ch-bal"><h4>영역별 균형도 <small>정답률 %</small></h4>${balance(r, radar)}</div>`}
           ${hasDiffs(r) ? html`<div class="dr-k dr-dfs"><h4>난이도별</h4>${diffs(r)}</div>` : nothing}</div>`;
   const base = html`<p class="dr-note" data-testid="diag-report-pop">백분위·전체 평균은 이 시험지를 본 전체 학생 ${r.overall.population}명 기준${r.recommend && !same(r.recommend) ? ` · 추천 학급: ${r.recommend}` : ""}${cmp}</p>`;
   const body = html`${a.grade_status !== "confirmed" ? html`<p class="dr-warn">채점 확정 전(${GRADE_KO[a.grade_status] ?? a.grade_status}) 점수입니다.</p>` : nothing}
     <div class=${`dr${big ? " dr-few" : ""}`}><div class="dr-grid">
       <div class="dr-side"><div class="dr-kpi">${ring(r, 164)}${classLine(a.class_name)}<div class="dr-big dr-pct"><span>전체 백분위</span> <b>${pctText(t.pct)}</b> <span>${r.overall.label}</span></div></div>
         <div class="dr-k"><h4>성취 단계</h4><ol class="dr-lad">${STEPS.map((n) => html`<li class=${n === t.level ? "dr-on" : ""}>${n}</li>`)}</ol></div>
-        <div class="dr-k"><h4>총점 비교</h4>${totalBars(r)}</div>${base}</div>
+        <div class="dr-k"><h4>총점 비교</h4>${totalCols(r, land ? 74 : bn ? 88 : 132)}</div>${base}</div>
       <div class="dr-main"><div class="dr-k dr-pic dr-ch-sec"><h4 class="dr-hl">영역별 점수 비교 ${legend(r)}</h4>${columns(r, 476, chart)}</div>
-        ${note(r, "overall", "종합 코멘트")}
+        ${tab1 ? tab : nothing}
+        ${note(r, "overall", OVERALL_KO)}
         ${duo}</div></div>
-      <div class="dr-rest"><div class="dr-k dr-tabs"><h4>영역별 점수</h4>${sectionTable(r)}</div>${says(r)}${note(r, "note", NOTE_KO)}${V.qtable ? questionTable(r, few && short) : nothing}</div></div>
+      <div class="dr-rest">${tab1 ? nothing : tab}${says(r)}${note(r, "note", NOTE_KO)}${V.qtable ? questionTable(r, few && short) : nothing}</div></div>
     ${bn ? html`<img class="dr-bn" src=${bn.url} alt="" data-testid="diag-report-banner">` : nothing}`;
   return paperSheet({ ws: app.ws, org: wsName(app), title: `${a.paper_title} 성적표`, info }, body, { page: 1, pages: 1, cls: `dr-sheet flow${bn ? " has-bn" : ""}`, land });
 }
