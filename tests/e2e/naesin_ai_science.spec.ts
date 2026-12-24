@@ -21,7 +21,7 @@ const shots = process.env.SHOTS_DIR;
 const hide: [string, string][] = [];
 const shot = async (page: Page, name: string) => {
   if (!shots) return;
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null)))); // 창이 다 뜬 뒤에
+  await page.waitForTimeout(400); // 창이 다 뜬 뒤에
   await page.evaluate((names) => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let x = w.nextNode(); x; x = w.nextNode()) for (const [a, b] of names) if (x.nodeValue?.includes(a)) x.nodeValue = x.nodeValue.split(a).join(b); }, hide);
   await page.screenshot({ path: `${shots}/${name}.png`, fullPage: false });
 };
