@@ -188,9 +188,10 @@ main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :i
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{content:"";display:table-cell;border-bottom:1px solid var(--line2)}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{border-bottom-color:var(--line);position:sticky;top:0;background:var(--panel)} /* 머리 줄 끝 빈 칸도 머리 칸과 같이 붙음(안 붙으면 굴릴 때 그 자리로 표 줄이 보임 — 총괄 판정 075838 2 오른쪽 위 흰 조각) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tbody tr:last-child::after{border-bottom:0}
-/* 빈 표(줄 없이 '… 없습니다' 한 칸): 머리 칸이 카드 폭을 나눠 가지고 빈 글은 가운데(총괄 msg_50e8bd75bd03 — 칸이 내용 폭이면 표가 반만 차고 글이 한쪽에 치우침) */
-main table.t:not(.rp-t):not(.rp-page table):has(>tbody>tr>td.empty:only-child) :is(th,td){width:auto}
-main table.t:not(.rp-t):not(.rp-page table):has(>tbody>tr>td.empty:only-child) tr::after{display:none}
+/* 빈 표(줄 없이 '… 없습니다' 한 칸): 머리 칸이 카드 폭을 나눠 가지고 빈 글은 가운데(총괄 msg_50e8bd75bd03 — 칸이 내용 폭이면 표가 반만 차고 글이 한쪽에 치우침).
+   :has 안을 자손으로 적는다 — '>tbody>tr>td' 로 이으면 브라우저가 칸마다 표 줄을 처음부터 다시 훑어 줄 수의 제곱으로 느려진다(800줄 첫 그림 2,109 → 62ms · 1,000줄 학생 목록은 탭이 죽음) */
+main table.t:not(.rp-t):not(.rp-page table):has(td.empty:only-child) :is(th,td){width:auto}
+main table.t:not(.rp-t):not(.rp-page table):has(td.empty:only-child) tr::after{display:none}
 main table.t td.empty{text-align:center}
 main table.t tbody tr.click:hover::after{background:var(--tr-hover)}
 /* 넓은 화면: 양쪽 24px. 남는 폭은 shell/table_fit.ts 가 칸 양옆 여백으로 모두 고르게 나눔(간격 좁은 곳부터)

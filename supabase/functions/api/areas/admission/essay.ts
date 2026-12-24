@@ -67,9 +67,11 @@ export default [
         order by t.school_year desc, s.name, s.name_no`;
       const tids = tracks.map((t) => t.track_id as number);
       const rv = await essayReviewWait(tx, tids); // 첨삭 대기(최종제출 + 글마다 학생 마지막 저장 뒤 그 글에 선생님 손 없음) — 홈 할 일과 같은 함수
+      // 글은 문항마다 마지막 것만 보낸다(글자 수는 마지막 글로 셈 — essayCharMap). 앞 글은 시각 · 쓴 사람만(선생님 수정 횟수 · 마지막 저장)
       // 글자 수만 필요하므로 글 대신 길이를 읽는다(원본 getAllPsProgress 와 같은 계산: 표지 빼고 띄어쓰기 포함·제외)
       const rows = tids.length ? await tx`select e.track_id::text as student, e.school_name as school, e.question_label as question, e.writer, e.saved_at,
-          regexp_replace(e.content, '\\[상세분할\\]', '', 'g') as content
+          case when row_number() over (partition by e.track_id, e.school_name, e.question_label, e.content is null order by e.saved_at desc, e.id desc) = 1
+            then regexp_replace(e.content, '\\[상세분할\\]', '', 'g') end as content
         from admission.essays e where e.track_id = any(${tids}::bigint[]) order by e.saved_at, e.id` : [];
       const confs = await tx`select s.school_name as name, s.school_year as "admissionYear", s.include_spaces as "includeSpaces",
           coalesce((select json_agg(json_build_object('label', q.label, 'limit', q.limit_chars,

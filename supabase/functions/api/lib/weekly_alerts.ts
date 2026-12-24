@@ -144,8 +144,8 @@ export function computeAlerts(inp: AInput): Alert[] {
     if (L.length) { a.days = Math.max(0, dDiff(L[0].on_date, a.date)); a.st = L[0].on_date <= a.due ? "done" : "late"; }
     else { a.st = inp.today > a.due ? "over" : "wait"; a.left = dDiff(a.due, inp.today); }
   }
-  const nm = (x: Alert) => x.name;
-  return out.sort((a, b) => b.date.localeCompare(a.date) || a.class_id - b.class_id || nm(a).localeCompare(nm(b), "ko"));
+  const ko = new Intl.Collator("ko"); // localeCompare(…, "ko") 와 같은 차례 — 견줄 때마다 새로 만들지 않아 빠름(경보 수천 건)
+  return out.sort((a, b) => b.date.localeCompare(a.date) || a.class_id - b.class_id || ko.compare(a.name, b.name));
 }
 
 export const isOpen = (a: Alert) => a.st === "wait" || a.st === "over";

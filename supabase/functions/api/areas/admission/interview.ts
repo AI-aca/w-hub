@@ -42,22 +42,25 @@ export default [
     run: async ({ tx, ws, body: b, access }) => {
       const track = trackOfWs(ws);
       const ids = centerIds(access!), withDone = b.include_done === true, only = onlyStudent(b);
-      const rows = await tx`select t.id::int as track_id,
+      // 질문 제목(q)은 등록 줄마다 한 번만 펼친다 — 답 줄마다 그 묶음의 질문 전체를 다시 펼치면 답 수 × 질문 수로 늘어난다
+      const rows = await tx`with t as (select t.id from people.student_tracks t join people.students s on s.id = t.student_id
+          where s.workspace_id = ${ws} and t.track = ${track} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
+            and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)),
+        q as (select distinct i.track_id, i.kind, i.basis, left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
+            || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) as title
+          from t join admission.interviews i on i.track_id = t.id, jsonb_array_elements(i.questions_json) q),
+        a as (select x.track_id, x.kind || case when x.basis = '' then '' else '_' || x.basis end as k, count(*)::int as n
+          from q join admission.interview_answers x on x.track_id = q.track_id and x.kind = q.kind and x.basis = q.basis and x.question_title = q.title
+          where trim(x.answer) <> '' group by 1, 2)
+        select t.id::int as track_id,
           (select json_object_agg(i.kind || case when i.basis = '' then '' else '_' || i.basis end, json_build_object('count', jsonb_array_length(i.questions_json), 'at', i.created_at))
              from admission.interviews i where i.track_id = t.id) as sets,
-          (select json_object_agg(a.k, a.n) from (select x.kind || case when x.basis = '' then '' else '_' || x.basis end as k, count(*)::int as n
-             from admission.interview_answers x where x.track_id = t.id and trim(x.answer) <> ''
-             and x.question_title in (select left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
-               || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) from admission.interviews i, jsonb_array_elements(i.questions_json) q
-               where i.track_id = t.id and i.kind = x.kind and i.basis = x.basis)
-             group by 1) a) as answered,
+          (select json_object_agg(a.k, a.n order by a.k) from a where a.track_id = t.id) as answered,
           (select json_agg(j.kind || case when coalesce(j.target->>'basis', '') = '' then '' else '_' || (j.target->>'basis') end) from core.jobs j
              where j.workspace_id = ${ws} and j.area = ${AREA} and j.kind in ('iq_ps', 'iq_record')
              and j.target->>'track_id' = t.id::text and j.status in ('queued', 'running')
              and coalesce(j.heartbeat_at, j.started_at, j.created_at) >= now() - make_interval(mins => ${STEP_LIMIT_MIN})) as running
-        from people.student_tracks t join people.students s on s.id = t.student_id
-        where s.workspace_id = ${ws} and t.track = ${track} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
-          and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)`;
+        from t`;
       const wait = await iqReviewWait(tx, rows.map((r) => r.track_id as number)); // 답 확인 대기 — 홈 할 일과 같은 함수
       return { ok: true, rows: rows.map((r) => ({ ...r, review_wait: wait.has(r.track_id as number) })) };
     },

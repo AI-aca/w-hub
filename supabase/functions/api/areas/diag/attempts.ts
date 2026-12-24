@@ -18,7 +18,7 @@ async function list(tx: Tx, ws: string, paperId: number | null, deleted: boolean
   return await tx`select a.id::int as id, p.id::int as paper_id, p.name as paper_title, a.taker_name, a.grade_at, a.class_name, a.status, a.grade_status, a.source,
       a.test_date, a.started_at, a.submitted_at, a.is_overtime, a.total_score::float8 as total, a.max_score::float8 as max, a.deleted_at, a.deleted_batch::int as batch, a.ver
     from assess.attempts a join assess.assessments x on x.id = a.assessment_id join bank.papers p on p.assessment_id = x.id
-    where x.workspace_id = ${ws} and x.kind = 'diag' and (${paperId}::bigint is null or p.id = ${paperId})
+    where x.workspace_id = ${ws} and x.kind = 'diag' and a.kind = 'diag' and (${paperId}::bigint is null or p.id = ${paperId})
       and (case when ${deleted} then a.deleted_at is not null else a.deleted_at is null end)
     order by coalesce(a.submitted_at, a.started_at, a.test_date::timestamptz, a.created_at) desc, a.id desc limit 1000`;
 }
