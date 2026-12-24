@@ -11,7 +11,8 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { live } from "lit-html/directives/live.js";
 import { go, href, markQ, qChanged, withQ } from "../../shared/core/route";
-import { errMsg, openSheet, toast } from "../../shared/ui/ui";
+import { ask, errMsg, openSheet, toast } from "../../shared/ui/ui";
+import { kstDay } from "../../shared/core/kst";
 import { failHere } from "../../shared/ui/net";
 import { backToRow, closeViewer, openViewer, viewerKey, type ViewerSpec } from "../../shared/ui/paper_viewer";
 import { type PaperMeta, paperSheet, printPapers } from "../../shared/ui/paper";
@@ -158,8 +159,36 @@ function viewerSpec(app: App, d: Resp, cname: string): ViewerSpec {
 const rulesGo = (app: App): TemplateResult | string => (can(app, "class", "admin")
   ? html` ${termGo(app, "rules", "평가·경보 기준")}에서 ${EV}를 학기에 잇거나 기간을 직접 정합니다.` : "");
 
+/** 리포트가 셈한 마지막 날('11-14') = 그 기간 마지막 시험 날, 아직 안 온 날이면 오늘(서버 evalData 의 기준일과 같음). 평가 화면은 오늘까지라 같은 학생 점수가 다를 수 있음 */
+const countDay = (upto: string): string => { const t = kstDay(new Date()); return (upto && upto < t ? upto : t).slice(5); };
+
+/** 시험을 1 · 2회만 본 학기: 지금까지 본 시험으로 '1차' 기간을 저장해 리포트를 연다(관리 권한 — reportPeriodSave). 저장하면 3회씩 저절로 묶기가 멈추므로 먼저 묻는다 */
+const MK = { busy: false };
+async function makeNow(app: App): Promise<void> {
+  if (MK.busy) return;
+  MK.busy = true; app.redraw();
+  try {
+    const t = S.termId, p = await api<{ ready: boolean; saved: boolean; periods: { no: number; ver: number }[]; rounds: { round: number; date: string; assessment_id: number }[] }>("reportPeriods", { term_id: t });
+    const day = kstDay(new Date()), rs = p.rounds.filter((r) => r.date && r.date <= day);
+    if (!p.ready) { toast("리포트 기간을 저장할 곳이 아직 준비되지 않았습니다.", "bad"); return; }
+    if (p.saved || p.periods.length) { R.dirty = -1; toast("그사이 리포트 기간이 생겨 다시 불러왔습니다."); return; }
+    if (!rs.length) { toast(`시험 날이 지난 ${EV}가 아직 없습니다. 시험을 본 뒤 다시 눌러 주세요.`, "bad"); return; }
+    if (!(await ask("지금까지로 리포트 만들기", `지금까지 본 ${rs.map((r) => `${r.round}회차(${r.date.slice(5)})`).join(" · ")}로 '1차' 리포트를 만듭니다. 이 뒤로는 이 학기 리포트가 3회씩 저절로 묶이지 않습니다. 시험을 더 보면 실전특강 설정 › 평가·경보 기준의 '리포트 기간'에서 회차를 넣거나 [3회씩으로 되돌리기]를 누르세요.`, "만들기"))) return;
+    const x = await api<{ conflict?: boolean }>("reportPeriodSave", { term_id: t, from: [], periods: [{ no: 1, name: "1차", ids: rs.map((r) => r.assessment_id) }] });
+    weeklyDirty.n++;
+    toast(x.conflict ? "그사이 다른 분이 리포트 기간을 정해 다시 불러왔습니다." : "리포트를 만들었습니다.", x.conflict ? "bad" : "ok");
+  } catch (e) { toast(errMsg(e), "bad"); } finally { MK.busy = false; app.redraw(); }
+}
+/** 리포트 기간이 없을 때의 빈 자리 */
+function noPeriod(app: App, d: Resp): TemplateResult {
+  const ad = can(app, "scores_weekly", "admin");
+  return html`<div class="card"><div class="empty">아직 리포트 기간이 없습니다. 학기에 이은 ${EV} 3회마다 한 기간이 저절로 생깁니다(지금 ${d.mockCount}회).${rulesGo(app)}
+    ${d.mockCount ? ad ? html`<div style="margin-top:var(--sp-3)"><button class="btn pri" ?disabled=${MK.busy} @click=${() => void makeNow(app)}>지금까지로 리포트 만들기</button></div>`
+      : html`<p class="note">3회 전에 리포트가 필요하면 관리자에게 요청하세요.</p>` : nothing}</div></div>`;
+}
+
 function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
-  if (!hasK(d)) return html`<div class="card"><div class="empty">아직 리포트 기간이 없습니다. 학기에 이은 ${EV} 3회마다 한 기간이 저절로 생깁니다(지금 ${d.mockCount}회).${rulesGo(app)}</div></div>`;
+  if (!hasK(d)) return noPeriod(app, d);
   const k = d.k, kn = kName(d);
   const ed = can(app, "scores_weekly", "editor"), stuOk = can(app, "students", "viewer");
   if (!d.students.length) return html`<div class="card"><div class="empty">이 반에 수강생이 없습니다.${can(app, "class", "editor") ? html` <a href=${href(app.ws, "class", String(S.termId), "roster")}>학생·반편성</a>에서 반에 넣습니다.` : nothing}</div></div>`;
@@ -252,7 +281,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
       <span class="pill">${term} · <span class="nw">리포트 ${kn}</span> <span class="nw">(${EV} ${rl}회차)</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum"><p>${r.summary.text}</p>
-      <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}${partTag(x.part)}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>${x.l.startsWith(EV) ? "본 회차 반 평균" : "반 평균"} ${f1(x.c)}</small></div>`)}</div></div>
+      <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}${partTag(x.part)}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>${x.l.startsWith(EV) ? "본 회차 반 평균" : "반 평균"} ${f1(x.c)}</small>${x.l === "최종 종합점수" && d.win ? html`<small data-testid="rp-upto">${countDay(d.win.upto)} 까지</small>` : nothing}</div>`)}</div></div>
     <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선 · 연한 칸이 이번 기간</small></h3>
     <div class="rp-card">${trendFromSeries(r.name, r.chart)}</div>
     <div class="rp-call"><b>이 차트에서 보이는 것</b>${r.chartNote}</div>
@@ -310,7 +339,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); })}</div>`;
   if (d && hasK(d) && E.err) return html`${hd}<div class="content">${failHere(E.err, () => { void loadExtra(app, d.k); app.redraw(); })}</div>`;
   if (!d || (hasK(d) && !extraOk(d.k))) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  if (!hasK(d)) return html`${hd}<div class="content"><div class="card"><div class="empty">아직 리포트 기간이 없습니다(학기 ${EV} 3회마다 한 기간).${rulesGo(app)}</div></div></div>`;
+  if (!hasK(d)) return html`${hd}<div class="content">${noPeriod(app, d)}</div>`;
   return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends })}</div>`;
 }
 

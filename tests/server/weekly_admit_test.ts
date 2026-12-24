@@ -1,7 +1,7 @@
 // 커트라인·1지망 판단·리포트 계산 단위 시험(DB 없음). 숫자는 손으로 계산한 값(문서 50 규칙).
 // 참고사이트 admission·recommend·mockStats·fuSummary 와의 대조는 무작위 자료 10묶음(약 12만 건)으로 따로 함.
 import { deepStrictEqual } from "node:assert";
-import { admission, cutBySchool, grpOf, GROUPS, isSchool, pvOf, recommend, SCHOOL_NAMES, SCHOOL_WORDS, SCHOOLS, schoolOf } from "../../supabase/functions/api/lib/weekly_admit.ts";
+import { admission, cutBySchool, gapOf, grpOf, GROUPS, isSchool, pvOf, recommend, SCHOOL_NAMES, SCHOOL_WORDS, SCHOOLS, schoolOf } from "../../supabase/functions/api/lib/weekly_admit.ts";
 import { fuSummary, mockStats, mockTable, pctOf, roundSubjects, sg, sumPct } from "../../supabase/functions/api/lib/weekly_report.ts";
 import type { Row, Subject } from "../../supabase/functions/api/lib/weekly_eval.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
@@ -12,6 +12,18 @@ Deno.test("학교·그룹: 8개 학교가 4개 그룹에, 부산은 이름에만
   eq([isSchool("경기과학고"), isSchool("경기"), isSchool("")], [true, false, false]);
 });
 
+Deno.test("판단 경계: 손셈으로 딱 0 · −10 · −20 은 소수 계산 오차가 있어도 그 칸 · 0.1 아래는 다음 칸", () => {
+  // 세 회 점수(수학 · 과학)와 그 환산에서 정한 만큼 뺀 커트라인. 손셈(정수)으로 차이가 정확히 off 점
+  const P = [[41.5, 85.9], [64.3, 47.1], [95.1, 55.9]], conv = (m: number, s: number) => (Math.round(m * 10) * 12 + Math.round(s * 10) * 8) / 100;
+  for (const [off, pv] of [[0.1, "안전"], [0, "안전"], [-0.1, "근접"], [-10, "근접"], [-10.1, "소신"], [-20, "소신"], [-20.1, "도전"]] as [number, string][]) {
+    for (const n of [1, 2, 3]) {
+      const xs = P.slice(0, n), trend = xs.map(([m, s], i) => ({ round: i + 1, math: m, sci: s, comp: m * 1.2 + s * 0.8 }));
+      const cut = Object.fromEntries(xs.map(([m, s], i) => [i + 1, { 0: Number((conv(m, s) - off).toFixed(2)) }]));
+      eq(admission(trend, cut, ["가상"])[0].pv, pv, `차이 ${off} · ${n}회`);
+    }
+  }
+  eq([gapOf(100, 100), gapOf(90.00000000000001, 100), gapOf(89.9, 100) < -10], [0, -10, true]);
+});
 Deno.test("판단 구간: 0 이상 안전, −10 이상 근접, −20 이상 소신, 그 아래 도전(경계 포함)", () => {
   eq([0, 12, -0.1, -10, -10.1, -20, -20.1, -300].map(pvOf), ["안전", "안전", "근접", "근접", "소신", "소신", "도전", "도전"]);
   eq(pvOf(null), null);

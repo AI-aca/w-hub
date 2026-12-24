@@ -17,6 +17,7 @@
 import type { Tx } from "./db.ts";
 import { fail, Fail } from "./util.ts";
 import { encodeBase64 } from "./b64.ts";
+import { AI_SLOW, aiErrKo } from "./ai_err.ts";
 
 export const PROMPT_AREA = "admission";
 /** ex_keep = 합격 사례 추출의 두 번째 거르기(6-6). 원본은 서버 코드에 박혀 있었다 — W-HUB 는 설정에서 넣는 지시문(없으면 거르지 않음, 52번 4-7) */
@@ -115,12 +116,14 @@ async function post(k: AiKey, body: unknown, until?: number, model = k.model): P
       headers: { "content-type": "application/json", "x-goog-api-key": k.key }, body: JSON.stringify(body),
     });
   } catch (e) {
-    if (["TimeoutError", "AbortError"].includes((e as Error).name)) fail("AI 응답이 너무 오래 걸려 멈췄습니다.", 504, "ai_timeout");
+    if (["TimeoutError", "AbortError"].includes((e as Error).name)) fail(AI_SLOW, 504, "ai_timeout");
     fail("AI 서버에 연결하지 못했습니다.", 502, "ai_failed");
   }
   return { status: res!.status, d: obj(await res!.json().catch(() => ({}))) };
 }
+/** 실패 글: 키 · 모델 · 한도 · 시간 · 붐빔은 쉬운 말(lib/ai_err.ts), 그 밖은 구글 글 앞 120자 */
 const errText = (d: Record<string, unknown>, status: number) => String(obj(d.error).message ?? status).slice(0, 120);
+export const aiErr = (d: Record<string, unknown>, status: number): string => aiErrKo(status, String(obj(d.error).message ?? "")) || `AI 오류: ${errText(d, status)}`;
 const textOf = (c: unknown) => arr(obj(obj(c).content).parts).map((p) => String(obj(p).text ?? "")).join("");
 const SAFETY_OFF = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"]
   .map((category) => ({ category, threshold: "BLOCK_NONE" }));
@@ -139,7 +142,7 @@ async function textOnce(k: AiKey, parts: Part[], asJson: boolean, until: number 
     ? { contents: [{ role: "user", parts }], generationConfig: opt.maxOut ? { ...gen, maxOutputTokens: opt.maxOut } : gen, ...(opt.safetyOff ? { safetySettings: SAFETY_OFF } : {}) }
     : { contents: [{ role: "user", parts }], generationConfig: gen };
   const { status, d } = await post(k, body, until, model);
-  if (status < 200 || status >= 300) return { err: `AI 오류: ${errText(d, status)}`, soft: status >= 500 || status === 429, status };
+  if (status < 200 || status >= 300) return { err: aiErr(d, status), soft: status >= 500 || status === 429, status };
   const c = arr(d.candidates)[0], text = textOf(c);
   if (text) return { text };
   // 안전 필터에 걸린 빈 응답은 까닭을 알린다(설정을 더한 호출만 — 작업공간 A 글은 그대로).
@@ -243,7 +246,7 @@ export async function geminiPdf(k: AiKey, pdf: Uint8Array, prompt: string, until
   };
   const once = async (model: string, end?: number): Promise<Once<string>> => {
     const { status, d } = await post(k, body, end, model);
-    if (status < 200 || status >= 300) return { err: `PDF 글자 바꾸기 실패 — ${errText(d, status)}`, next: nextOk({ soft: status >= 500 || status === 429, status }), tag: String(status) };
+    if (status < 200 || status >= 300) return { err: `PDF 글자 바꾸기 실패 — ${aiErrKo(status, String(obj(d.error).message ?? "")) || errText(d, status)}`, next: nextOk({ soft: status >= 500 || status === 429, status }), tag: String(status) };
     const c = arr(d.candidates)[0];
     if (obj(c).finishReason === "SAFETY") return { err: "PDF 글자 바꾸기 실패 — 안전 필터 차단", next: false, tag: "안전 필터" };
     const text = textOf(c);
@@ -266,7 +269,7 @@ export async function geminiRaw(k: AiKey, body: unknown, until?: number): Promis
   return await overModels<{ status: number; d: Record<string, unknown> }>(k, until, async (model, end) => {
     const r = await post(k, body, end, model);
     if (r.status >= 200 && r.status < 300) return { ok: r };
-    return { err: `AI 오류: ${errText(r.d, r.status)}`, next: nextOk({ soft: r.status >= 500 || r.status === 429, status: r.status }), tag: String(r.status) };
+    return { err: aiErr(r.d, r.status), next: nextOk({ soft: r.status >= 500 || r.status === 429, status: r.status }), tag: String(r.status) };
   }).then(({ v, model }) => ({ ...v, model }));
 }
 

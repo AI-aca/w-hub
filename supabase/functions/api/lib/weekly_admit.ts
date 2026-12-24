@@ -46,6 +46,10 @@ export type Cut = Record<number, Record<number, number | null>>;
 const PVL: readonly (readonly [number, string])[] = [[0, "안전"], [-10, "근접"], [-20, "소신"], [-1e9, "도전"]];
 export const pvOf = (m: number | null): string | null => m == null ? null : PVL.find((p) => m >= p[0])![1];
 
+/** 학생 평균 − 안전선 평균. 손셈으로 딱 0 · −10 · −20 인 차이가 소수 계산 오차(−0.00000000000003)로 한 칸 아래 판단이 되지 않게 경계 값으로 맞춘다
+ *  (전에는 안전선과 딱 같은 학생 열에 하나쯤이 '안전' 대신 '근접' — 12-25 경계값 확인). 경계가 아닌 값은 그대로 */
+export const gapOf = (stu: number, cut: number): number => { const m = stu - cut; return PVL.find(([b]) => Math.abs(m - b) < 1e-9)?.[0] ?? m; };
+
 /** part: 판단에 쓴 회차 중 '일부 과목'(결석 과목이 있어 본 과목만으로 낸 값) 회차 — 화면이 표시한다(검수 M-2) */
 export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[] }
 
@@ -55,7 +59,7 @@ export function admission(trend: Trend[], cut: Cut, names: readonly string[] = G
   return names.map((gname, gi) => {
     const rs = rounds.filter((t) => cut[t.round][gi] != null);
     if (!rs.length) return { gi, gname, cut: null, stu: null, m: null, pv: null };
-    const c = mean(rs.map((t) => cut[t.round][gi] as number))!, s = mean(rs.map((t) => t.comp))!, m = s - c;
+    const c = mean(rs.map((t) => cut[t.round][gi] as number))!, s = mean(rs.map((t) => t.comp))!, m = gapOf(s, c);
     const part = rs.filter((t) => t.part).map((t) => t.round);
     return { gi, gname, cut: c, stu: s, m, pv: pvOf(m), rounds: rs.map((t) => t.round), ...(part.length ? { part } : {}) };
   });

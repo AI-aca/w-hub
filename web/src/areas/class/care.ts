@@ -117,10 +117,10 @@ function readPick(d: { f: FResp; a: AResp } | null, parts: string[]): { by: By; 
 export const careHref = (app: App, by: By, pick: string, f: St = "open", k: number | null = null): string =>
   `${href(app.ws, "class", String(S.termId), "care", by, pick)}?${new URLSearchParams({ f, ...(k != null ? { k: String(k) } : {}) })}`;
 
-/** 평가 보기 탭(반 명단 · 관리 대상) — 조건 줄 맨 앞(주간 기록 보기 탭과 같은 자리) */
-export function evalTabs(app: App, cur: "dash" | "care"): TemplateResult {
+/** 평가 보기 탭(반 명단 · 합친 석차 · 관리 대상) — 조건 줄 맨 앞(주간 기록 보기 탭과 같은 자리) */
+export function evalTabs(app: App, cur: "dash" | "rank" | "care"): TemplateResult {
   const tabs: [string, string, string][] = [["dash", "반 명단", href(app.ws, "class", String(S.termId), "dash", ...(EVC.cls ? [String(EVC.cls)] : []))],
-    ["care", "관리 대상", href(app.ws, "class", String(S.termId), "care")]];
+    ["rank", "합친 석차", href(app.ws, "class", String(S.termId), "rank")], ["care", "관리 대상", href(app.ws, "class", String(S.termId), "care")]];
   return html`<div class="seg" role="tablist" aria-label="보기">${tabs.map(([k, l, h]) => html`<button role="tab" class=${k === cur ? "on" : ""} aria-selected=${k === cur ? "true" : "false"}
     data-view=${k} @click=${() => { if (k !== cur) location.hash = h; }}>${l}</button>`)}</div>`;
 }

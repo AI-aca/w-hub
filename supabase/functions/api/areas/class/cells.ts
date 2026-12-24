@@ -13,7 +13,7 @@ import type { AreaAccess } from "../../lib/perm.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, termOf, ymdDate } from "../../lib/scope.ts";
-import { fail, numIn, strIn } from "../../lib/util.ts";
+import { fail, numIn, numOpt, strIn } from "../../lib/util.ts";
 import { logChanges, mustOwn, refName, same, teacherScope } from "../../lib/class_change.ts";
 import { CELL_FIELDS, type CellSnap, cellChanges, cellsSnap, sessionLabel, sessionRow, noActiveStudents, SETUP_FIELDS, setupRow, slotLabel, slotRow } from "../../lib/class_tt.ts";
 
@@ -129,6 +129,9 @@ export default [
       else if (field === "sort") { val = numIn(body.value, "순서", -1000000); if ((val as number) > 1000000) fail("순서이(가) 올바르지 않습니다."); } // int 칸 넘침 500 대신 400(검수 중간-1)
       else if (field === "active") { if (typeof body.value !== "boolean") fail("목록에 보이기는 참·거짓입니다."); val = body.value; }
       else if (field === "starts_on" || field === "ends_on") val = body.value == null || body.value === "" ? null : ymdDate(body.value);
+      // 정원(비우면 없음) · 석차 묶음: classSetup 과 같은 범위(전에는 담임 갈래로 넘어가 '강사' 오류 — 화면이 생기며 찾음 12-25)
+      else if (field === "cap") { val = numOpt(body.value, "정원"); if (((val as number | null) ?? 0) > 200) fail("정원은 1~200 명입니다."); }
+      else if (field === "rank_grp") val = strIn(body.value, 20, "석차 묶음은", String(row.rank_grp ?? "")).trim();
       else val = (await refsOf(tx, ws, cid, { staff_id: body.value })).staff_id; // 담임
       if (same(cur, val)) return { ok: true, row, value: cur };
       if ("from" in body && !same(cur, body.from)) return { ok: true, conflict: true, value: cur, row };

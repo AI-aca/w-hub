@@ -75,7 +75,7 @@ test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이�
   expect(href("weekly_alerts")).toBe(`#/weiz/class/${S.term}/alerts/all`); // 선생님 연결 없는 원장 → 전체 현황(누름 점검 #10)
   expect(href("weekly_focus")).toMatch(new RegExp(`^#/weiz/class/${S.term}/focus/class\\?k=\\d+$`)); // 원장 → 반별 + 센 리포트 구간(같은 꼴 2)
   expect(cards.find((c) => c.key === "weekly_missing")!.value).toBe(1);
-  // 할 일: 승인 대기(신청자 이름 · 급함) · 성적 미입력(이번 주 · 그 반·과목·회차 칸으로 바로)
+  // 할 일: 승인 대기(신청자 이름 · 급함) · 성적 미입력(밀린 입력 · 그 반·과목·회차 칸으로 바로)
   const pend = page.locator('.ht-g[data-key="pending"]');
   await expect(pend).toContainText("가상신청자");
   await expect(pend).toHaveAttribute("data-u", "bad");
@@ -85,7 +85,7 @@ test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이�
   await expect(pend.locator(".ht-more")).toHaveCount(0);
   await expect(pend.locator(".ht-list a").first()).toHaveAttribute("href", "#/weiz/admin/users");
   const miss = page.locator('.ht-g[data-key="weekly_missing"]');
-  await expect(miss.locator(".ht-u")).toHaveText("이번 주");
+  await expect(miss.locator(".ht-u")).toHaveText("밀린 입력"); // 준비한 수업은 이레 전뿐 — 이번 주(월~일)에는 수업이 없다
   await expect(miss.locator(".ht-list a")).toHaveCount(1);
   await expect(miss.locator(".ht-list a")).toContainText("A반 대수");
   await expect(miss.locator(".ht-list a")).toHaveAttribute("href", `#/weiz/class/${S.term}/input/${S.sess}/${S.cls}`);
@@ -362,4 +362,10 @@ test("이름이 빈 계정의 인사는 '선생님, 안녕하세요'(선생님�
   await page.unroute(API);
   await page.reload();
   await expect(page.getByRole("heading", { name: "원장님, 안녕하세요", exact: true })).toBeVisible();
+});
+
+test("이번 주에 수업이 있으면 성적 미입력 묶음의 앞 말은 '이번 주'", async ({ page, request }) => {
+  await call(request, "sessionSave", { term_id: S.term, on_date: day(0), start_t: "10:00", end_t: "12:00", week_label: "2주", cells: [{ class_id: S.cls, subject_id: S.sub, staff_id: S.staff }] });
+  await login(page, "owner@test.kr", "원장");
+  await expect(page.locator('.ht-g[data-key="weekly_missing"] .ht-u')).toHaveText("이번 주");
 });

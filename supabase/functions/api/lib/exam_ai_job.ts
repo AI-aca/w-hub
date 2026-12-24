@@ -14,6 +14,7 @@ import { errLog } from "./errlog.ts";
 import { log } from "./audit.ts";
 import { Fail, fail } from "./util.ts";
 import { stepDeadline } from "./admission_ai.ts";
+import { aiWhy } from "./ai_err.ts";
 import { analyzeKey, analyzeOf, CUT_CODE, CUT_MSG, imageJson, orientOf, pdfJson, readOf, readPdfOf, stepPrompts, textJson, EXAM_ADDON } from "./exam_ai.ts";
 import { unitNotes } from "./exam_ai_cfg.ts";
 import { examInfo, runMeta, summaryDone, summaryStep } from "./exam_ai_sum.ts";
@@ -339,8 +340,10 @@ async function finishPhase(tx: Tx, ws: string, kind: ExamJobKind, runId: number,
   if (!r || ["confirmed", "cancelled"].includes(r.status)) return "분석이 이미 끝나 결과를 버렸습니다.";
   const [{ failed }] = await tx`select count(*) filter (where status = 'failed')::int as failed from exam_analysis.ai_pages where run_id = ${runId}`;
   const stopAt = async (msg: string) => { await tx`update exam_analysis.ai_runs set error = ${msg}, updated_at = now() where id = ${runId}`; return msg; };
+  // AI 쪽 까닭(키 · 모델 이름 · 한도 · 시간 · 붐빔)이면 무엇을 고치면 되는지 같이 적는다(총괄 결정 12-25)
+  const why = failed ? aiWhy((await tx`select distinct error from exam_analysis.ai_pages where run_id = ${runId} and status = 'failed'`).map((x) => String(x.error ?? ""))) : "";
   if (kind === "exam_orient") {
-    if (failed) return await stopAt(`${failed}쪽의 방향을 확인하지 못했습니다. [다시 하기]를 눌러 주세요.`);
+    if (failed) return await stopAt(`${failed}쪽의 방향을 확인하지 못했습니다. ${why || "[다시 하기]를 눌러 주세요."}`);
     // 돌릴 쪽이나 AI 가 방향을 정하지 못한 쪽(null)이 있으면 'rotate' 에서 선생님이 각도를 확인·고친 뒤 올린다(자동으로 돌리지 않음 — 독립 점검 Rvk98 꼭 고칠 것 8 · 총괄 ㉳)
     const [{ n }] = await tx`select count(*)::int as n from exam_analysis.ai_pages where run_id = ${runId} and (rotate_cw in (90, 180, 270) or rotate_cw is null)`;
     if (n) { await tx`update exam_analysis.ai_runs set status = 'rotate', updated_at = now() where id = ${runId}`; return `쪽 방향을 확인했습니다. 방향을 확인할 쪽 ${n}장`; }
@@ -352,7 +355,7 @@ async function finishPhase(tx: Tx, ws: string, kind: ExamJobKind, runId: number,
     if (failed) {
       // 잘린 응답(출력 한도)은 읽기 실패와 나누어 알린다(총괄 결정 5)
       const [{ cut }] = await tx`select count(*)::int as cut from exam_analysis.ai_pages where run_id = ${runId} and status = 'failed' and error like ${CUT_MSG.slice(0, 20) + "%"}`;
-      return await stopAt(`${failed}쪽을 읽지 못했습니다${cut ? `(그중 ${cut}쪽은 결과가 출력 한도에서 잘림)` : ""}. [다시 하기]를 누르면 그 쪽만 다시 읽습니다.`);
+      return await stopAt(`${failed}쪽을 읽지 못했습니다${cut ? `(그중 ${cut}쪽은 결과가 출력 한도에서 잘림)` : ""}. ${why ? `${why} ` : ""}[다시 하기]를 누르면 그 쪽만 다시 읽습니다.`);
     }
     const [{ read }] = await tx`select count(*)::int as read from exam_analysis.ai_pages where run_id = ${runId} and status = 'read'`;
     if (!read) return await stopAt("시험지에서 읽은 쪽이 없습니다. [다시 하기]를 눌러 주세요.");
