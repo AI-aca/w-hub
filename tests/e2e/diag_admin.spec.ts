@@ -36,7 +36,7 @@ test("권한: 진단 보기는 응시 기록만 · 응시 관리 · 성적표 ·
   await wide(page, "side_viewer_1707"); // 숨긴 뒤 왼쪽 목록에 빈 묶음이 없는지 보는 사진
   for (const scr of ["sessions", "report", "stats"]) {
     await page.goto(url(scr, S.p.pid));
-    await expect(page.getByText("성적·온라인 진단 편집 권한이 있어야 열 수 있습니다.", { exact: false })).toBeVisible();
+    await expect(page.getByText("성적·온라인 진단 입력 권한이 있어야 열 수 있습니다.", { exact: false })).toBeVisible();
   }
 });
 
@@ -185,7 +185,7 @@ test("이 PC에서 응시 시작: 확인 → 선생님 로그아웃 → 응시 �
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /token/i.test(k)))).toEqual([]);
 });
 
-test("수동 입력: 문제은행 보기 권한 없이 문항별 기록을 고치면 이름 등만 바뀌고 점수는 그대로", async ({ page, request }) => {
+test("수동 입력: 문제은행 열람 권한 없이 문항별 기록을 고치면 이름 등만 바뀌고 점수는 그대로", async ({ page, request }) => {
   const q = S.p.q as number[];
   const made = await apiCall(request, "diagManualSave", { paper_id: S.p.pid, client_key: `e2e${Date.now()}manitems`,
     values: { taker_name: "가상문항별", grade: "중2", class_name: "", test_date: null, mode: "items", items: { [q[0]]: 2, [q[1]]: 1 }, sections: {} } }, S.T.owner, WS);
