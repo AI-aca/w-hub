@@ -283,7 +283,7 @@ test("바꿔 적은 기록 칸을 건너 두 칸 뒤로 가도 물음 · 머무�
 
 test("넓은(1440px)·좁은(390px) 화면: 설정 넷(생기부·자소서·면접·지원·합격)이 기준 위반 0건 · 가로로 넘치지 않음", async ({ page }) => {
   await open(page, "st-ad@test.kr");
-  for (const [menu, title, ready] of [["record", "생기부 설정", "목표 점수와 구간 기준"], ["essay", "자소서 설정", "과학고별 자소서 문항 및 글자수"], ["interview", "면접 설정", "AI 지시문"], ["apply", "지원·합격 설정", "엑셀 백업"]] as const) {
+  for (const [menu, title, ready] of [["record", "생기부 설정", "목표 점수와 구간 기준"], ["essay", "자소서 설정", "과학고별 자소서 문항 및 글자 수"], ["interview", "면접 설정", "AI 지시문"], ["apply", "지원·합격 설정", "엑셀 백업"]] as const) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/#/weiz/${menu}/settings`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();

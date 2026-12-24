@@ -473,7 +473,7 @@ test("설정(관리): 생기부 설정에 400점 구간 없음 · 면접 설정�
   // #163 검수: 작업공간 B 의 자소서 설정(학교별 문항·글자수)·지원·합격 설정(입시 전체 백업·문자 추가 안내)도 열린다(예전에는 B 기본 탭이 같이 보였음)
   await page.goto(`/#/${WS}/essay/settings`);
   await expect(page.getByRole("heading", { name: "자소서 설정" })).toBeVisible();
-  await expect(page.locator('.card[aria-label$="별 자소서 문항 및 글자수"]')).toBeVisible();
+  await expect(page.locator('.card[aria-label$="별 자소서 문항 및 글자 수"]')).toBeVisible();
   await expect(page.locator(".phold"), "조언 자리 표시 안내는 생기부 설정에만").toHaveCount(0);
   await widths(page, "자소서 설정", "11b_설정_자소서");
   await page.goto(`/#/${WS}/apply/settings`);

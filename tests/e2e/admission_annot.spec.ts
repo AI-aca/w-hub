@@ -454,8 +454,8 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   const kv = (k: string) => card.locator(`dt:text-is("${k}") + dd`);
   await expect(kv("최종여부")).toContainText("과학고 최종 제출");
   await expect(kv("최종여부")).toContainText("영재학교 최종 제출");
-  await expect(kv("글자수 현황")).toContainText("과학고");
-  await expect(kv("글자수 현황")).toContainText("영재학교");
+  await expect(kv("글자 수 현황")).toContainText("과학고");
+  await expect(kv("글자 수 현황")).toContainText("영재학교");
   await clean(page, "두 학교 제출 뒤 첫 화면");
   await shot(page, "16_두학교_둘다_제출_첫화면");
   await narrow("16_두학교_둘다_제출_첫화면_390");
