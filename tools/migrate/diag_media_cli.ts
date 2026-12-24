@@ -41,7 +41,7 @@ export async function planOf(args: string[]) {
   const local = new Map(plan.items.map((i) => [i.key, i.local]));
   const summary = {
     받은_파일: scanSummary(scan.files, att.no_id),
-    짝짓기: { 짝표_줄: manifest.length, 안_맞은_짝표_줄: att.unused, 겹친_짝표_줄: att.dup, 애매: att.ambiguous.length, 짝_없음: att.unmatched.length, 이름만으로_이음: att.name_only.length },
+    짝짓기: { 짝표_줄: manifest.length, 안_맞은_짝표_줄: att.unused, 겹친_짝표_줄: att.dup, 애매: att.ambiguous.length, 짝_없음: att.unmatched.length, 이름만으로_이음: att.name_only.length, 크기로_이음: att.by_size.length },
     계획: {
       올릴_파일: plan.items.length, 바이트: plan.items.reduce((a, i) => a + i.bytes, 0), 받은_파일_없는_줄: plan.missing_local.length,
       확장자와_실제_종류가_달라_실제_종류로_올림: plan.renamed.length, notes: { ...scan.notes, ...plan.notes },
@@ -49,7 +49,7 @@ export async function planOf(args: string[]) {
     규칙_위반: { 크기_초과: issues.filter((i) => i.why === "too_big").length, 종류_다름_또는_읽지_못함: issues.filter((i) => i.why === "bad_type").length },
   };
   const lists: Record<string, string[]> = {
-    애매한_파일: att.ambiguous, 짝_없는_파일: att.unmatched, 이름만으로_이은_파일: att.name_only, 받은_파일_없는_줄: plan.missing_local,
+    애매한_파일: att.ambiguous, 짝_없는_파일: att.unmatched, 이름만으로_이은_파일: att.name_only, 크기로_이은_파일: att.by_size, 받은_파일_없는_줄: plan.missing_local,
     실제_종류로_올리는_파일: plan.renamed.map((k) => `${k} · ${rel(root, local.get(k) ?? "")}`),
     규칙_위반_파일: issues.map((i) => `${i.why} · ${rel(root, i.local)} · ${i.detail}`),
   };

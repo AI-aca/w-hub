@@ -4,8 +4,11 @@
 //     짝표(folder·box·name·drive_id, 있으면 bytes·md5 — 드라이브 목록이 주는 크기·md5Checksum)로 잇는다. 짝짓기 규칙(짐작하지 않음):
 //       ① 같은 폴더·상자·이름(NFC 로 맞춤)의 짝표 줄이 하나(크기·md5 가 적혀 있으면 그것도 맞아야 함)면 그 줄. 그 줄에 md5 가 없으면(이름만으로 잇는 것)
 //          그 폴더·상자에 그 이름이 대소문자를 가리지 않고 받은 파일·짝표 모두 하나뿐일 때만 잇고 name_only 로 따로 센다.
+//          md5 가 없어도 크기가 적혀 있고, 그 이름(대소문자 무시)인 받은 파일·짝표 줄 가운데 그 크기가 하나씩뿐이면 크기로 잇고 by_size 로 센다
+//          (옛 창고에 이름은 같고 크기가 다른 그림이 5쌍 — 드라이브 목록에는 md5 가 없고 크기만 있음).
 //       ② 이름으로 못 찾으면 같은 폴더·상자에서 md5(+크기)가 같은 줄이 하나일 때만(옛 사이트는 올린 사람의 파일 이름을 그대로 써서 —
 //          API script.gs saveImg·saveAudio — 한 폴더에 같은 이름이 여럿일 수 있고, 내려받을 때 이름이 바뀔 수 있다).
+//       ②-2 그래도 없으면 내려받을 때 붙은 '(1)' 을 뗀 이름의 줄 가운데 크기가 같은 것이 하나이고, 그 이름 무리의 받은 파일 가운데 그 크기도 하나뿐일 때만(by_size).
 //       ③ 후보가 둘 이상이거나 짝표 한 줄을 두 파일이 가리키면 '애매'로 알리고 잇지 않는다(drive_id 빈칸). 후보가 없으면 '짝 없음'.
 //     짝이 없으면 drive_id 빈칸(사진 주소와 못 이음 → 끊어진 연결로 드러남). 빈칸 파일이 한 폴더에 여럿이어도 멈추지 않는다(경로는 내용 지문, 같은 내용이면 한 경로로 합침).
 //   mediaTarget(줄) → 저장 경로·mime(mediaPlan·diag_sql_write·missingMedia 가 모두 이것만 씀). 경로는 다시 돌려도 같은 값:
@@ -132,10 +135,11 @@ export async function scanMedia(root: string, fs: FsLike = denoFs): Promise<{ fi
  *  no_id = 드라이브 ID 를 못 붙인 시험지 미디어 수(로고·배너는 드라이브 ID 가 필요 없어 세지 않음) · unused = 어떤 받은 파일과도 안 맞은 짝표 줄 수 ·
  *  dup = 같은 파일(같은 폴더·상자·이름·드라이브 ID)을 두 번 적은 짝표 줄 수 · ambiguous·unmatched = 애매한·짝 없는 시험지 미디어('폴더/상자/이름') ·
  *  name_only = md5 없이 이름만으로 이은 시험지 미디어(그 폴더·상자에 그 이름이 대소문자 무시하고 받은 파일·짝표 모두 하나뿐일 때만).
+ *  by_size = md5 없이 이름(또는 '(1)' 을 뗀 이름)과 크기로 이은 시험지 미디어 ·
  *  이름·폴더는 NFC 로 맞춰 견준다(맥·윈도에서 받은 한글 이름의 자모 분리 차이) */
 export function attachIds(files: LocalFile[], manifest: ManifestRow[]): {
   folders: Map<string, { images: MediaFile[]; audios: MediaFile[] }>; brand: MediaFile[]; no_id: number; unused: number; dup: number;
-  ambiguous: string[]; unmatched: string[]; name_only: string[];
+  ambiguous: string[]; unmatched: string[]; name_only: string[]; by_size: string[];
 } {
   const Z = "\u0000", N = (t: string) => String(t ?? "").normalize("NFC"), L = (t: string) => N(t).toLowerCase();
   const rows: ManifestRow[] = [], byName = new Map<string, number[]>(), byMd5 = new Map<string, number[]>(), seen = new Set<string>();
@@ -153,7 +157,16 @@ export function attachIds(files: LocalFile[], manifest: ManifestRow[]): {
   }
   for (const f of files) { const kl = [N(f.folder), f.box, L(f.name)].join(Z); lowFiles.set(kl, (lowFiles.get(kl) ?? 0) + 1); }
   const fits = (m: ManifestRow, f: LocalFile) => (m.bytes == null || Number(m.bytes) === f.bytes) && (!m.md5 || m.md5.toLowerCase() === f.md5);
-  const nameOnly = new Set<number>();
+  const nameOnly = new Set<number>(), bySize = new Set<number>();
+  // 내려받을 때 같은 이름에 붙는 '(1)'·' (1)' 을 뗀 이름(소문자). 안 붙었으면 그대로
+  const bare = (t: string) => L(t).replace(/\s*\(\d+\)(?=\.[^.]*$|$)/, "");
+  /** 같은 폴더·상자의 이름 무리(like)에서 크기로 하나를 고른다: 크기가 같거나 안 적힌 짝표 줄이 하나(크기가 적힌 것)이고 받은 파일도 그 크기가 하나뿐일 때만 */
+  const sized = (f: LocalFile, rowLike: (name: string) => boolean, fileLike: (name: string) => boolean): number | "many" | null => {
+    const near = (x: { folder: string; box: Box }) => N(x.folder) === N(f.folder) && x.box === f.box;
+    const cand = rows.map((_, i) => i).filter((i) => near(rows[i]) && rowLike(rows[i].name) && fits(rows[i], f));
+    if (!cand.some((i) => rows[i].bytes != null)) return null;
+    return cand.length === 1 && files.filter((x) => near(x) && fileLike(x.name) && x.bytes === f.bytes).length === 1 ? cand[0] : "many";
+  };
   // 파일마다 후보(①이름 → ②내용). 둘 이상이면 애매
   const pick = files.map((f, n): number | "many" | null => {
     const named = (byName.get([N(f.folder), f.box, N(f.name)].join(Z)) ?? []).filter((i) => fits(rows[i], f));
@@ -163,17 +176,24 @@ export function attachIds(files: LocalFile[], manifest: ManifestRow[]): {
       // md5 없는 짝표 줄: 이름만으로는 그 이름이 폴더·상자에 하나뿐일 때만(대소문자만 다른 이름이 있으면 애매)
       const kl = [N(f.folder), f.box, L(f.name)].join(Z);
       if (lowRows.get(kl) === 1 && lowFiles.get(kl) === 1) { nameOnly.add(n); return named[0]; }
-      return "many";
+      const p = sized(f, (t) => L(t) === L(f.name), (t) => L(t) === L(f.name) || bare(t) === L(f.name));
+      if (typeof p === "number") bySize.add(n);
+      return p ?? "many";
     }
     if (!f.md5) return null;
     const byContent = (byMd5.get([N(f.folder), f.box, f.md5].join(Z)) ?? []).filter((i) => fits(rows[i], f));
-    return byContent.length === 1 ? byContent[0] : byContent.length > 1 ? "many" : null;
+    if (byContent.length) return byContent.length === 1 ? byContent[0] : "many";
+    const base = bare(f.name);
+    if (base === L(f.name)) return null;
+    const p = sized(f, (t) => L(t) === base, (t) => bare(t) === base);
+    if (typeof p === "number") bySize.add(n);
+    return p;
   });
   // 짝표 한 줄을 두 파일이 가리키면 둘 다 애매
   const claims = new Map<number, number>();
   for (const p of pick) if (typeof p === "number") claims.set(p, (claims.get(p) ?? 0) + 1);
   const folders = new Map<string, { images: MediaFile[]; audios: MediaFile[] }>(), brand: MediaFile[] = [], ambiguous: string[] = [], unmatched: string[] = [];
-  const name_only: string[] = [];
+  const name_only: string[] = [], by_size: string[] = [];
   let no_id = 0;
   files.forEach((f, n) => {
     const p = pick[n], ok = typeof p === "number" && claims.get(p) === 1;
@@ -185,6 +205,7 @@ export function attachIds(files: LocalFile[], manifest: ManifestRow[]): {
       else unmatched.push(label);
     }
     if (ok && nameOnly.has(n) && f.box !== "brand") name_only.push(label);
+    if (ok && bySize.has(n) && f.box !== "brand") by_size.push(label);
     const m: MediaFile = { name: f.name, drive_id, bytes: f.bytes, sha256: f.sha256, mime: realMime(f.box, null, f.name, f.mime), ...(f.data ? { data: f.data } : {}) };
     if (f.box === "brand") { brand.push(m); return; }
     const g = folders.get(f.folder) ?? { images: [], audios: [] };
@@ -192,7 +213,7 @@ export function attachIds(files: LocalFile[], manifest: ManifestRow[]): {
     folders.set(f.folder, g);
   });
   const used = new Set([...claims].filter(([, c]) => c === 1).map(([i]) => i));
-  return { folders, brand, no_id, unused: rows.length - used.size, dup, ambiguous, unmatched, name_only };
+  return { folders, brand, no_id, unused: rows.length - used.size, dup, ambiguous, unmatched, name_only, by_size };
 }
 
 /** 시험지 key → 경로 조각('paper:cat_1' → 'cat_1', 'bak:2026…' → 'bak_2026…'). 영숫자·_·- 만 */

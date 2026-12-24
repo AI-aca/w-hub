@@ -81,6 +81,27 @@ Deno.test("① 짝짓기: md5 없는 짝표는 폴더에 그 이름이 하나뿐
   eq([r4.no_id, r4.unmatched, r4.brand.length], [1, ["A_가상/image/image.png"], 1]);
 });
 
+Deno.test("①-2 이름이 같은 그림: md5 가 없어도 크기로 가름 · 내려받으며 '(1)' 이 붙어도 이음 · 크기까지 같으면 애매", async () => {
+  const F = "A_가상", a = await local(F, "batch_6.png", "가상 옛 판"), b = await local(F, "batch_6(1).png", "가상 새 판 — 더 긴 내용");
+  const row = (drive_id: string, bytes?: number, name = "batch_6.png") => ({ folder: F, box: "image" as const, name, drive_id, ...(bytes == null ? {} : { bytes }) });
+  const ids = (r: ReturnType<typeof attachIds>) => r.folders.get(F)!.images.map((x) => x.drive_id);
+  // 드라이브 목록(이름·크기만 있음)의 같은 이름 둘 → 차례와 상관없이 크기로
+  for (const m of [[row("idA", a.bytes), row("idB", b.bytes)], [row("idB", b.bytes), row("idA", a.bytes)]]) {
+    const r = attachIds([a, b], m);
+    eq([ids(r), r.ambiguous, r.unmatched, r.unused, r.name_only, r.by_size], [["idA", "idB"], [], [], 0, [], [`${F}/image/batch_6.png`, `${F}/image/batch_6(1).png`]]);
+  }
+  for (const name of ["batch_6 (1).png", "BATCH_6 (2).png"]) eq(ids(attachIds([a, { ...b, name }], [row("idA", a.bytes), row("idB", b.bytes)])), ["idA", "idB"]);
+  // 크기까지 같은 둘은 짐작하지 않음(짝표에 둘 · 받은 파일이 둘)
+  eq(attachIds([a, b], [row("idA", a.bytes), row("idB", a.bytes)]).ambiguous, [`${F}/image/batch_6.png`]);
+  const twin = { ...a, name: "batch_6(1).png" };
+  eq([ids(attachIds([a, twin], [row("idA", a.bytes), row("idB", b.bytes)])), attachIds([a, twin], [row("idA", a.bytes), row("idB", b.bytes)]).ambiguous.length], [["", ""], 2]);
+  // 짝표 한 줄에 크기가 없으면 그 줄일 수도 있으므로 잇지 않음
+  eq(ids(attachIds([a, b], [row("idA", a.bytes), row("idB")])), ["", ""]);
+  // 크기가 맞는 줄이 없으면 짝 없음, 이름 바탕이 다르면 크기만 같아도 잇지 않음
+  eq(attachIds([b], [row("idA", a.bytes)]).unmatched.length, 1);
+  eq(attachIds([b], [row("idX", b.bytes, "다른.png")]).unmatched.length, 1);
+});
+
 Deno.test("② 화면 올리기와 같은 규칙 · 확장자와 실제 종류가 다르면 실제 종류로(경로·mime 이 한 함수)", async () => {
   const it = (kind: PlanItem["kind"], mime: string): PlanItem => ({ key: "m:가상", kind, path: "p/img/x.png", mime, bytes: 0, sha256: "", local: "L" });
   eq(ruleOf(it("image", "image/png"), bytes("a.png", "가상")), null);

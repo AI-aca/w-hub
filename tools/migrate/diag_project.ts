@@ -16,6 +16,7 @@ export const EXCLUDED: { kind: Kind; field: string; why: string }[] = [
   { kind: "attempts", field: "rate", why: "assess.attempts 에 정답률 칸 없음(총점·만점으로 다시 셈)" },
   { kind: "attempts", field: "input_mode", why: "assess.attempts 에 입력 방식 칸 없음" },
   { kind: "attempts", field: "test_date 의 시각", why: "test_date 는 date 칸(날만). 날짜 꼴이 아닌 글자는 빈 값" },
+  { kind: "item_details", field: "legacy_row", why: "응시 줄(attempts.legacy_row)에 한 번만 둠 — 줄이 밀려도 문항 점수를 다시 쓰지 않게" },
   { kind: "item_details", field: "raw·len", why: "문항별상세 원문 JSON 글자를 담을 칸 없음(원문 지문 대조는 못 함 — 문항마다 펼친 값만 대조)" },
   { kind: "item_details", field: "items[].id·type·correct_answer·graded·verified", why: "assess.items·item_scores 에 칸 없음" },
   { kind: "comments", field: "section_raw 줄", why: "영역 코멘트 JSON 을 읽지 못한 원문 한 줄 — attempt_comments 는 영역 이름 없는 'section' 줄을 막음" },
@@ -135,7 +136,7 @@ export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600
     const d = r.data, items = (d.items ?? []) as Record<string, unknown>[];
     if (d.items == null) bump(dropped, "문항별상세 읽지 못함 → 문항 0");
     push("item_details", r.key, {
-      paper: d.paper, legacy_row: d.legacy_row,
+      paper: d.paper,
       items: items.map((i) => ({
         no: str(i.no) || "-", section: str(i.section), difficulty: str(i.difficulty), max: r1(i.max ?? 0), score: r1(i.score ?? null),
         answer: i.answer == null ? null : typeof i.answer === "string" ? i.answer : JSON.stringify(i.answer),
@@ -155,7 +156,7 @@ export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600
 export function parentKey(kind: Kind, key: string): string | null {
   if (kind === "questions" || kind === "bundles" || kind === "media" || kind === "attempts") return key.match(/^(?:q|b|m|att):((?:paper|bak):[^:]+):/)?.[1] ?? null;
   const r = { key };
-  const m = r.key.match(/^(?:det|c):((?:paper|bak):[^:]+):(\d+)(?::|$)/);
+  const m = r.key.match(/^(?:det|c):((?:paper|bak):[^:]+):([^:]+)(?::|$)/);
   if ((kind === "item_details" || kind === "comments") && m) return `att:${m[1]}:${m[2]}`;
   return null;
 }

@@ -8,6 +8,7 @@ import { driveId } from "../../tools/migrate/diag_sheet_bank.ts";
 import { excelDate } from "../../tools/migrate/diag_sheet_attempts.ts";
 import { attachIds, compareMedia, type FsLike, mediaPlan, memoryStore, scanMedia, scanSummary, sha256Bytes, storagePath, uploadPlan } from "../../tools/migrate/diag_media.ts";
 import { assertDiagLiveOk, LIVE_OK, loadSource } from "../../tools/migrate/diag_source.ts";
+import { projectDiag } from "../../tools/migrate/diag_project.ts";
 import { type DiagStore, memoryStore as memoryDb, planDiag, runDiag, undoDiag } from "../../tools/migrate/diag_store.ts";
 import { fakeFs, fakeMediaRoot, fakeSource, paperFolder, rng, S_HEAD, SECRET_MARKS, studentNames } from "./diag_kit.ts";
 
@@ -310,14 +311,14 @@ Deno.test("검수 Rv266: 불 값 칸 FALSE 가 빈칸으로 사라지지 않음"
   sRows[1][note] = false;
   sRows[2][sec] = JSON.stringify({ Grammar: "가상 문법", Reading: null });
   const p = parseDiag(src);
-  const q = (row: number) => p.records.questions.find((x) => x.key === `q:paper:cat_1700000000001:${row}`)!.data;
-  strictEqual(q(2).answer, "FALSE");
-  strictEqual(q(3).answer, "TRUE");
-  deepStrictEqual(p.intentional.find((x) => x.rule.startsWith("정답 참/거짓"))?.keys, ["q:paper:cat_1700000000001:2", "q:paper:cat_1700000000001:3"]);
-  strictEqual(p.records.comments.find((c) => c.key === "c:paper:cat_1700000000001:2:note")?.data.body, "FALSE");
+  const q = (no: number) => p.records.questions.find((x) => x.key === `q:paper:cat_1700000000001:${no}`)!.data; // key 는 문항번호
+  strictEqual(q(1).answer, "FALSE");
+  strictEqual(q(2).answer, "TRUE");
+  deepStrictEqual(p.intentional.find((x) => x.rule.startsWith("정답 참/거짓"))?.keys, ["q:paper:cat_1700000000001:1", "q:paper:cat_1700000000001:2"]);
+  strictEqual(p.records.comments.find((c) => c.key === "c:paper:cat_1700000000001:1000:note")?.data.body, "FALSE");
   // 값 없는 영역 코멘트(null)는 글자 'null' 로 옮기지 않는다
-  ok(!p.records.comments.some((c) => c.key.startsWith("c:paper:cat_1700000000001:3:section:Reading")));
-  ok(p.records.comments.some((c) => c.key === "c:paper:cat_1700000000001:3:section:Grammar"));
+  ok(!p.records.comments.some((c) => c.key.startsWith("c:paper:cat_1700000000001:1001:section:Reading")));
+  ok(p.records.comments.some((c) => c.key === "c:paper:cat_1700000000001:1001:section:Grammar"));
 });
 
 Deno.test("검수 Rv266: 비밀 꼴 키는 끝이 아니어도 막음", () => {
@@ -451,4 +452,60 @@ Deno.test("넣기 핵심: 대조가 맞지 않으면 멈추고 아무것도 넣�
   throws(() => assertDiagLiveOk("postgres://u:p@db.example.test:5432/postgres", ["--apply"]), /실서버로 보입니다/);
   throws(() => assertDiagLiveOk("cli:abcdefghijklmnopqrst", ["--live-ok=틀림"]), /실서버로 보입니다/);
   assertDiagLiveOk("cli:abcdefghijklmnopqrst", [`--live-ok=${LIVE_OK}`]);
+});
+
+/** 옛 시트에서 줄을 지우거나 끼운 뒤 다시 읽은 것(DB 가 담는 꼴) */
+const projected = (src: DiagSource) => projectDiag(parseDiag(src).records, "2026-12-17").records;
+const refs = (db: ReturnType<typeof memoryDb>, paper: string) => db.rows("attempts").filter((a) => a.data.paper === paper).map((a) => String(a.data.legacy_ref)).sort();
+
+Deno.test("줄 번호가 밀려도 같은 줄로 찾는다: 옛 시트에서 응시 한 줄을 지운 뒤 다시 돌려도 새 사이트에서 고친 줄의 뒤 학생이 빠지지 않음", async () => {
+  const src = fakeSource(), before = projected(src), db = memoryDb(), paper = before.papers[0].key;
+  await runDiag(db, before, true);
+  const rows = src.folders[0].students![0].rows, gone = String(rows[2][1]), kept = String(rows[4][1]), later = String(rows[5][1]);
+  // 선생님이 새 사이트에서 5번째 줄 학생을 고침 → 옛 시트에서는 3번째 줄을 지움(뒤 줄이 한 칸씩 당겨짐)
+  const hit = db.rows("attempts").find((a) => a.data.paper === paper && a.data.legacy_ref === kept)!;
+  db.touch("attempts", hit.key, { ...hit.data, class_name: "사람이 고친 반" });
+  rows.splice(2, 1);
+  const after = projected(src), pl = await planDiag(db, after);
+  const n = (k: string) => { const x = pl.kinds.find((p) => p.kind === k)!; return [x.insert, x.remove]; };
+  deepStrictEqual([n("attempts"), n("item_details")], [[0, 1], [0, 1]]);
+  strictEqual(pl.kinds.find((p) => p.kind === "item_details")!.update, 0); // 문항 점수는 다시 쓰지 않음
+  await runDiag(db, after, true);
+  deepStrictEqual(refs(db, paper), rows.slice(1).map((r) => String(r[1])).sort()); // 남은 학생이 한 번씩
+  ok(!refs(db, paper).includes(gone) && refs(db, paper).includes(later));
+  strictEqual(db.rows("attempts").find((a) => a.data.legacy_ref === kept && a.data.paper === paper)!.data.class_name, "사람이 고친 반");
+  // 코멘트도 제 학생에게 붙어 있음
+  const own = new Map(after.comments.map((c) => [c.key, c.data.body]));
+  for (const c of db.rows("comments")) strictEqual(c.data.body, own.get(c.key));
+});
+
+Deno.test("줄 번호가 밀려도 같은 줄로 찾는다: 옛 문항 하나를 지운 뒤 다시 돌려도 새 사이트에서 고친 문항의 뒤 문항이 빠지지 않음", async () => {
+  const src = fakeSource(), before = projected(src), db = memoryDb(), paper = before.papers[0].key;
+  await runDiag(db, before, true);
+  const rows = src.folders[0].bank![0].rows, kept = Number(rows[8][0]);
+  const hit = db.rows("questions").find((q) => q.data.paper === paper && q.data.no === kept)!;
+  db.touch("questions", hit.key, { ...hit.data, title: "사람이 고친 질문" });
+  rows.splice(7, 1);
+  await runDiag(db, projected(src), true);
+  const mine = db.rows("questions").filter((q) => q.data.paper === paper);
+  deepStrictEqual(mine.map((q) => Number(q.data.no)).sort((a, b) => a - b), rows.slice(1).map((r) => Number(r[0])));
+  strictEqual(mine.find((q) => q.data.no === kept)!.data.title, "사람이 고친 질문");
+});
+
+Deno.test("학생ID 가 겹치거나 비거나 낯선 글자인 응시 줄: 이름·응시일·학년으로 갈라 모두 남고, key 에 이름이 없음", async () => {
+  const src = fakeSource(), rows = src.folders[0].students![0].rows, db = memoryDb();
+  rows[2][1] = rows[1][1]; // 다른 학생인데 학생ID 가 같음(옛 기록에 1쌍)
+  rows[3][1] = ""; rows[4][1] = "가상 손:입력";
+  rows.push([...rows[5]]); // 모든 칸이 같은 줄이 둘
+  const a = projected(src), paper = a.papers[0].key, mine = a.attempts.filter((x) => x.data.paper === paper);
+  strictEqual(new Set(mine.map((x) => x.key)).size, rows.length - 1);
+  ok(mine.every((x) => /^att:paper:[^:]+:[A-Za-z0-9_.~-]+$/.test(x.key)) && !studentNames(src).some((n) => mine.some((x) => x.key.includes(n))));
+  await runDiag(db, a, true);
+  strictEqual((await runDiag(db, projected(src), true)).plan.total.same, KINDS.reduce((n, k) => n + a[k].length, 0));
+  // 겹친 둘 가운데 새 사이트에서 고친 앞 줄을 옛 시트에서 지워도 뒤 학생은 남는다
+  const first = mine[0], second = String(rows[2][2]);
+  db.touch("attempts", first.key, { ...first.data, class_name: "사람이 고친 반" });
+  rows.splice(1, 1);
+  await runDiag(db, projected(src), true);
+  strictEqual(db.rows("attempts").filter((x) => x.data.name === second).length, 1);
 });
