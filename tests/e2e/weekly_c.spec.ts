@@ -253,6 +253,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await shot(page, "38_리포트_2차_사후관리");
   // 이 과정은 복습 테스트로 센다 → 표 머리도 복습 테스트
   await expect(dlg.locator(".rp-page").nth(2).locator("th", { hasText: "테스트" })).toHaveText("복습 테스트");
+  await expect(dlg.locator(".rp-page").nth(2).locator("th", { hasText: "점수" })).toHaveText(["출결 점수", "수업 참여 점수"]); // 등급으로 세는 과정
   await dlg.locator(".rp-page").nth(2).screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
   await dlg.locator(".rp-page").nth(1).screenshot({ path: shots ? `${shots}/39_리포트_2차_2쪽.png` : undefined });
 });

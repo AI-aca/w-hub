@@ -52,10 +52,12 @@ const oldHome = (j: J): unknown => {
     recent: (j.recent as J[]).slice(0, 3).map(({ head: _h, sub: _s, ...r }) => r) });
 };
 /** reportData: 자동 총평 글의 낱말만 바꿈(둘러보기 D2 — '1차 기간(… 1~3회)' → '리포트 1차 기간(… 1~3회차)', '종합 2회 → 3회' → '2회차 → 3회차').
+ *  실행 계획 목표 점수의 자리수('→ 74점' → '→ 74.0점')와 등급 과정의 이름('적극성' → '수업 참여')도 되돌린다.
  *  옛 낱말로 되돌려 비교한다 — 계산·나머지 글은 그대로인지 지킨다 */
-/** 리포트 기간(0044)이 더한 칸 periods · saved, 테스트 이름용 test_mode 는 빼고 비교(더하기만 했는지) */
-const oldWords = (j0: J): unknown => { const { periods: _p, saved: _s, test_mode: _t, ...j } = j0; return oldWords0(j); };
-const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회차\)/g, "$1차 기간($2~$3회)").replace(/(종합|→) (\d+)회차 /g, "$1 $2회 "));
+/** 리포트 기간(0044)이 더한 칸 periods · saved, 표 머리 이름용 act_mode · test_mode 는 빼고 비교(더하기만 했는지) */
+const oldWords = (j0: J): unknown => { const { periods: _p, saved: _s, act_mode: _a, test_mode: _t, ...j } = j0; return oldWords0(j); };
+const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회차\)/g, "$1차 기간($2~$3회)").replace(/(종합|→) (\d+)회차 /g, "$1 $2회 ")
+  .replace(/→ (\d+)\.0점 이상/g, "→ $1점 이상").replace(/수업 참여 등급을 B/g, "수업 중 적극성 등급을 B").replace(/수업 참여 (\d+\.\d)(점| →)/g, "적극성 $1$2").replace(/수업 참여/g, "수업 적극성"));
 /** weeklyBackup: 시트마다 더한 머리 줄 수(head — 화면 xlsx.ts 가 굵게 · 틀 고정, 항목 117 출력물 둘째 차례)만 빼고 나머지는 그대로 비교 */
 /** '성적기록' 시트 끝에 더한 두 칸(발표 횟수 · 위클리테스트)도 빼고 비교 — 앞 칸과 줄은 그대로인지 지킨다 */
 const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head")),
