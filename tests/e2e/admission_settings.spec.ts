@@ -20,8 +20,8 @@ test.afterAll(() => db.end());
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const CLASH_SC = "다른 선생님이 목표 점수·구간 기준을 먼저 고쳤습니다. 덮어쓰지 않고 최신 기준을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요.";
-const CLASH_SMS = "다른 선생님이 문자 추가 안내를 먼저 고쳤습니다. 덮어쓰지 않고 최신 글을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요.";
+const CLASH_SC = "다른 분이 목표 점수·구간 기준을 먼저 고쳤습니다. 덮어쓰지 않고 최신 기준을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요.";
+const CLASH_SMS = "다른 분이 문자 추가 안내를 먼저 고쳤습니다. 덮어쓰지 않고 최신 글을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요.";
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();

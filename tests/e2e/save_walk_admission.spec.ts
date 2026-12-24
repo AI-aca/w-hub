@@ -79,7 +79,7 @@ test("자소서 편집: 두 창 — 늦게 저장한 창은 '먼저 저장했습
   await expect(lastToast(page)).toContainText("저장했습니다.");
   await tb.fill(`${S.now} 가상 늦은 창.`);
   await saveEssay(b);
-  const w = dlg(b, "다른 사람이 먼저 저장했습니다");
+  const w = dlg(b, "다른 분이 먼저 저장했습니다");
   await expect(w, "늦은 창에는 경고").toBeVisible();
   await w.getByRole("button", { name: "취소" }).click();
   expect(await latest(), "덮이지 않음").toBe(`${S.now} 가상 먼저 창.`);
