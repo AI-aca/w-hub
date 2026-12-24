@@ -333,7 +333,7 @@ test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바�
   await expect(d.locator(".an-bd mark.an-mk.blue")).toHaveText("셋째 답");
   await expect(notes).toContainText("첨삭 메모 1");
   await expect(notes).toContainText("가상 답 첨삭 메모");
-  for (const b of ["수정", "삭제", "색·메모 달기"]) await expect(page.getByRole("button", { name: b, exact: true })).toHaveCount(0);
+  for (const b of ["고치기", "삭제", "색·메모 달기"]) await expect(page.getByRole("button", { name: b, exact: true })).toHaveCount(0);
   await clean(page, "6-14 첨삭(학생)");
   await sizes(page, "6-14 첨삭(학생)");
   await shot(page, "15_첨삭_학생_1440");

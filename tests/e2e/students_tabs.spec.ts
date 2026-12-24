@@ -159,7 +159,7 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   // 입시 넷: [생기부] 탭 = 입시 화면의 생기부 진단 본문(학생 화면은 사이트에 하나, 차례 4-2) — 머리에 입시 등록 칩·입시 관리 켜기
   await tabOf(page, "record").click();
   await expect(page.getByLabel("올린 생기부")).toBeVisible();
-  await expect(page.getByLabel("진단 이력")).toBeVisible();
+  await expect(page.getByLabel("진단 기록")).toBeVisible();
   await expect(page.locator(".head .hrow")).toContainText(`${Y + 2}학년도 입시`);
   await expect(page.locator(".head .hrow").getByRole("checkbox", { name: /입시 관리/ })).toBeChecked();
   await shot(page, "5a_04_생기부_1440");
