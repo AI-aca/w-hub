@@ -90,7 +90,7 @@ test("(가) 온라인 진단 걷기 — 관리 계정(1707)", async ({ page, bro
   await press(side(page, "온라인 진단 설정"));
   await idle(page);
   await type(page.getByLabel("새 학년 이름"), "중2");
-  await press(page.getByRole("button", { name: "학년 더하기" }));
+  await press(page.getByRole("button", { name: "학년 추가" }));
   await type(page.getByLabel("1번째 학급 이름"), "가상A반");
   await press(page.getByRole("button", { name: "+ 1개 학급" }));
   await type(page.getByLabel("2번째 학급 이름"), "가상B반");
@@ -279,8 +279,8 @@ test("(가) 온라인 진단 걷기 — 관리 계정(1707)", async ({ page, bro
   await idle(page);
   const gl = page.getByTestId("diag-grading");
   await expect(gl).toContainText(STU.byeong);
-  // AI 는 제출 뒤 따로 돈다 — 끝날 때까지 [새로 불러오기]
-  for (let k = 0; k < 20 && /AI 대기|채점 중|AI 중/.test(await gl.innerText()); k++) { await page.waitForTimeout(1000); await page.getByRole("button", { name: "새로 불러오기" }).click(); await idle(page); }
+  // AI 는 제출 뒤 따로 돈다 — 끝날 때까지 [다시 불러오기]
+  for (let k = 0; k < 20 && /AI 대기|채점 중|AI 중/.test(await gl.innerText()); k++) { await page.waitForTimeout(1000); await page.getByRole("button", { name: "다시 불러오기" }).click(); await idle(page); }
   await shot(page, "19_채점관리_목록");
   console.log("GRADING", (await gl.innerText()).replace(/\s+/g, " "));
   S.gradeList = (await gl.innerText()).replace(/\s+/g, " ");

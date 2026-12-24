@@ -13,7 +13,7 @@ import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 
 /** 학급을 더하는 곳 — '학급 목록' 탭은 문제은행 관리 권한에만 있다(view.ts tabsOk.classes). 탭이 없는 분에게는 누가 하는지 */
-const addClass = (app: App): string => can(app, "bank", "admin") ? "학급은 ‘학급 목록’ 탭에서 더합니다." : "학급은 문제은행 관리 권한 선생님이 더합니다.";
+const addClass = (app: App): string => can(app, "bank", "admin") ? "학급은 ‘학급 목록’ 탭에서 추가합니다." : "학급은 문제은행 관리 권한 선생님이 추가합니다.";
 
 const COLS = [["listening", "Listening"], ["reading", "Reading"], ["writing", "Writing"], ["vocab", "Vocabulary"], ["grammar", "Grammar"], ["total", "Total"]] as const;
 type K = (typeof COLS)[number][0];
@@ -112,7 +112,7 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
       const r = await sv.run(app.redraw, () => api<Resp>("diagClassAvgSave", body));
       if (!r) return;
       C.data = r; C.edit = null; C.note.clear();
-      if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다. 새로 불러온 값을 보고 다시 고쳐 주세요.", "bad"); else toast("저장했습니다.", "ok");
+      if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다. 다시 불러온 값을 보고 다시 고쳐 주세요.", "bad"); else toast("저장했습니다.", "ok");
     } catch (e) { toast(errMsg(e), "bad"); }
     app.redraw();
   };
