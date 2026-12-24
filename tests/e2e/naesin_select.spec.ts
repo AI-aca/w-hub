@@ -2,7 +2,7 @@
 //   390줄이면 보기만 2만 개가 넘어 화면 요소의 70% 였다. 첫 시험(보기 수)만 고치기 전 코드에서 실패하고,
 //   나머지(겉모습 · 마우스 · 키보드 · 붙여넣기 · 저장되는 값 · 다른 분이 고친 값 · 열람)는 고치기 전에도 똑같이 통과해야 하는 '그대로' 시험이다.
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 
@@ -34,6 +34,31 @@ async function open(page: Page, email = "owner@test.kr", name = "원장", path =
   if (await c.count()) await c.selectOption({ label: "달빛(지역)" });
   await expect(page.getByLabel("고르가중 중1 고르01 학교")).toBeVisible();
 }
+/** 화면이 멈춘 뒤의 사진: 0.2초 사이를 두고 두 번 이어 같은 사진이 나올 때까지(불러오는 동안의 흐림 · 테두리 변화가 섞이지 않게) */
+async function still(el: Locator): Promise<Buffer> {
+  let last = await el.screenshot();
+  await expect.poll(async () => { await el.page().waitForTimeout(200); const now = await el.screenshot(), same = now.equals(last); last = now; return same; }, { message: "화면이 멈춤", timeout: 15_000 }).toBe(true);
+  return last;
+}
+/** 두 사진에서 다른 화소의 수와 자리(같으면 null) */
+const pixelDiff = (page: Page, a: Buffer, b: Buffer) => page.evaluate(async ([x, y]) => {
+  const read = async (t: string) => {
+    const m = await createImageBitmap(new Blob([Uint8Array.from(atob(t), (c) => c.charCodeAt(0))], { type: "image/png" }));
+    const g = new OffscreenCanvas(m.width, m.height).getContext("2d")!;
+    g.drawImage(m, 0, 0);
+    return g.getImageData(0, 0, m.width, m.height);
+  };
+  const p = await read(x), q = await read(y);
+  if (p.width !== q.width || p.height !== q.height) return { size: [p.width, p.height, q.width, q.height] };
+  let n = 0, x0 = p.width, y0 = p.height, x1 = -1, y1 = -1, most = 0;
+  for (let i = 0; i < p.data.length; i += 4) {
+    const d = Math.max(...[0, 1, 2, 3].map((k) => Math.abs(p.data[i + k] - q.data[i + k])));
+    if (!d) continue;
+    const cx = (i / 4) % p.width, cy = Math.floor(i / 4 / p.width);
+    n++; most = Math.max(most, d); x0 = Math.min(x0, cx); y0 = Math.min(y0, cy); x1 = Math.max(x1, cx); y1 = Math.max(y1, cy);
+  }
+  return n ? { pixels: n, most, box: [x0, y0, x1, y1] } : null;
+}, [a.toString("base64"), b.toString("base64")] as const);
 /** 저장된 줄의 고르기 칸들 */
 const saved = "tr[data-row] td.sel3 select";
 const act = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
@@ -72,7 +97,7 @@ test("보기 수: 열었을 때 칸마다 고른 보기 하나뿐 → 누르거�
   expect(n).toBeGreaterThan(1);
 });
 
-test("겉모습 그대로: 채우기 전과 모두 채운 뒤의 표가 화소까지 같고, 고른 글 · 값도 같음", async ({ page }) => {
+test("겉모습 그대로: 채우기 전과 모두 채운 뒤의 표가 화소까지 같고, 고른 글 · 값도 같음", async ({ page }, info) => {
   await open(page);
   const look = () => page.locator(saved).evaluateAll((l) => (l as HTMLSelectElement[]).map((e) => {
     const b = e.getBoundingClientRect();
@@ -80,13 +105,15 @@ test("겉모습 그대로: 채우기 전과 모두 채운 뒤의 표가 화소�
   }));
   const tb = page.locator("table.g.mk").first();
   await page.mouse.move(0, 0);
-  const l0 = await look(), p0 = await tb.screenshot();
+  const p0 = await still(tb), l0 = await look();
   expect(l0[0]).toContain("고르가중 중1 고르01 학교|");
   expect(l0.map((x) => x.split("|")[2]).slice(0, 9)).toEqual(["고르가중", "1학년", "정상", "고르가중", "1학년", "정상", "고르가중", "2학년", "미응시"]);
   await page.evaluate((s) => { for (const e of document.querySelectorAll<HTMLElement>(s)) e.focus({ preventScroll: true }); (document.activeElement as HTMLElement).blur(); }, saved);
   expect(await page.locator(saved).first().evaluate((e) => (e as HTMLSelectElement).options.length)).toBeGreaterThan(2);
   expect(await look()).toEqual(l0);
-  expect((await tb.screenshot()).equals(p0), "화소까지 같음").toBe(true);
+  const p1 = await still(tb), diff = await pixelDiff(page, p0, p1);
+  if (diff) for (const [name, body] of [["채우기 전", p0], ["채운 뒤", p1]] as const) await info.attach(name, { body, contentType: "image/png" });
+  expect(diff, "화소까지 같음").toBeNull();
 });
 
 test("보기의 내용: 학교는 그 센터 학교 모두 · 학년 셋 · 상태(지금 값이 골라져 있음)", async ({ page }) => {
