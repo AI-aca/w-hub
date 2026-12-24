@@ -42,7 +42,7 @@ export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () =>
     <p class="note" style="margin:0 0 10px">학생 명단에 이미 있는 학생을 골라 ${what} 입시 명단에 넣습니다. 새 학생을 만들지 않습니다.</p>
     ${admin ? nothing : html`<div class="callout al-in" role="status">입시 명단에 넣기는 학생 관리 권한(관리)이 있어야 합니다. 원장님께 요청하세요.</div>`}
     <div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px">
-      <input type="search" aria-label="학생 찾기" placeholder="학생 이름·학교" style="flex:1 1 200px;min-width:0;margin:0" .value=${live(P.q)} @input=${(e: Event) => { P.q = (e.target as HTMLInputElement).value; redraw(); }}>
+      <input type="search" aria-label="학생 검색" placeholder="학생 이름·학교" style="flex:1 1 200px;min-width:0;margin:0" .value=${live(P.q)} @input=${(e: Event) => { P.q = (e.target as HTMLInputElement).value; redraw(); }}>
       <label style="display:flex;gap:6px;align-items:center;white-space:nowrap">입시 학년도
         ${admYearSel({ value: P.year, style: "width:auto", onChange: (v) => { P.year = v; P.yearSet = true; } })}</label>
     </div>

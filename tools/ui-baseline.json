@@ -507,28 +507,6 @@
   "web/src/areas/scores/view.ts": {
    "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
   },
-  "web/src/areas/students/detail.ts": {
-   "문의·말씀·부탁·요청해 주세요 → 요청하세요": 1
-  },
-  "web/src/areas/students/foreign_reg.ts": {
-   "지우다 → 삭제": 1
-  },
-  "web/src/areas/students/info.ts": {
-   "새로·최신 불러오기 → 다시 불러오기": 2
-  },
-  "web/src/areas/students/regpick.ts": {
-   "찾기(칸·단추 이름) → 검색": 1
-  },
-  "web/src/areas/students/tab_class.ts": {
-   "순위·등수 → 석차": 1,
-   "없어진 실전특강 화면 이름 → 평가 › 반 명단 · 평가 › 관리 대상 · 모의고사 › 성적표": 1
-  },
-  "web/src/areas/students/tracks.ts": {
-   "지우다 → 삭제": 4
-  },
-  "web/src/areas/students/view.ts": {
-   "찾기(칸·단추 이름) → 검색": 3
-  },
   "web/src/shared/ui/homepage_push.ts": {
    "비고·메모 겹쳐 쓴 칸 → 비고": 1
   },
