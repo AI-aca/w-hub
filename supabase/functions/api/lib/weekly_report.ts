@@ -20,15 +20,18 @@ export interface Sw {
   d: number; t: string; s: string; g?: string; k?: string; sub?: number; cur?: number; avg?: number;
   first?: Trend; last?: Trend; n?: number; nm?: number; ns?: number;
 }
+/** B 등급 한 칸의 점수(A 100 · B 60 · C 20) — 등급 평균이 이보다 낮으면 '올리는 것', 이상이면 '유지하는 것'. 실행 계획의 과제 목표도 같은 기준 */
+const B_PT = 60;
+const keepB = (cur: number) => `B 이상으로 ${cur >= B_PT ? "유지하는" : "올리는"} 것`;
 const GOALS = {
   sub: (s: string) => `${s} 종합을 반 평균 이상으로 올리는 것`,
   mm: () => `${EV} 수학을 반 평균 이상으로 올리는 것`,
   ms: () => `${EV} 과학을 반 평균 이상으로 올리는 것`,
   tr: () => `${EV} 하락 흐름을 되돌리는 것`,
   ts: (w: string) => `${w} 평균을 반 평균 이상으로 올리는 것`,
-  hw: () => "과제 등급을 B 이상으로 유지하는 것",
+  hw: (cur: number) => `과제 등급을 ${keepB(cur)}`,
   nt: () => "오답노트·이론노트 정리를 빠짐없이 하는 것",
-  ac: (byCount: boolean) => byCount ? "수업마다 한 번 이상 발표하는 것" : "수업 참여 등급을 B 이상으로 유지하는 것",
+  ac: (byCount: boolean, cur: number) => byCount ? "수업마다 한 번 이상 발표하는 것" : `수업 참여 등급을 ${keepB(cur)}`,
 };
 
 /** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회차', 바꾸기 전과 같음). tw: 테스트 이름(셈 방식에 따라 위클리테스트 · 복습 테스트).
@@ -53,12 +56,12 @@ export function strengths(r: Row, st: Stats, subjects: Subject[], rn?: (m: numbe
     if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${RN(a.round)} ${f1(a.comp)} → ${RN(b.round)} ${f1(b.comp)} (${sg(d)}, 200점)`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`, GOALS.tr(), { k: "tr", first: a, last: b });
   }
   if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `${tw} 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `${tw}(${sg(d)})`, GOALS.ts(tw), { k: "ts", cur: r.agg.test, avg: st.test }); }
-  if (r.agg.hw != null && st.hw != null) { const d = (r.agg.hw - st.hw) / 3; push(d, `과제 평균 ${f1(r.agg.hw)}점, 반 평균 ${f1(st.hw)}`, "과제 성실도", GOALS.hw(), { k: "hw", cur: r.agg.hw, avg: st.hw }); }
+  if (r.agg.hw != null && st.hw != null) { const d = (r.agg.hw - st.hw) / 3; push(d, `과제 평균 ${f1(r.agg.hw)}점, 반 평균 ${f1(st.hw)}`, "과제 성실도", GOALS.hw(r.agg.hw), { k: "hw", cur: r.agg.hw, avg: st.hw }); }
   if (r.note >= 2) B.push({ d: 2 * r.note, t: `노트정리 미흡 ${r.note}회 (오답노트 ${r.ntM} · 이론노트 ${r.ntS})`, s: "노트정리", g: GOALS.nt(), k: "nt", n: r.note, nm: r.ntM, ns: r.ntS });
   else if (r.note === 0 && st.note != null && st.note >= 1.5) G.push({ d: st.note * 2, t: `노트정리 미흡 0회 (반 평균 ${f1(st.note)}회)`, s: "노트정리 성실도" });
   if (st.act != null) {
     const d = r.agg.act - st.act;
-    if (Math.abs(d) >= Math.max(3, st.act * 0.2)) push(Math.sign(d) * Math.max(3, Math.abs(d) / 3), byCount ? `발표 점수 ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)} (발표 1회 5점)` : `수업 참여 ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)}`, byCount ? "수업 발표" : "수업 참여", GOALS.ac(byCount), { k: "ac", cur: r.agg.act, avg: st.act });
+    if (Math.abs(d) >= Math.max(3, st.act * 0.2)) push(Math.sign(d) * Math.max(3, Math.abs(d) / 3), byCount ? `발표 점수 ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)} (발표 1회 5점)` : `수업 참여 ${f1(r.agg.act)}점, 반 평균 ${f1(st.act)}점보다 ${sg(d)}`, byCount ? "수업 발표" : "수업 참여", GOALS.ac(byCount, r.agg.act), { k: "ac", cur: r.agg.act, avg: st.act });
   }
   G.sort((a, b) => b.d - a.d); B.sort((a, b) => b.d - a.d);
   return { good: G.slice(0, 3), bad: B.slice(0, 3) };
@@ -92,7 +95,7 @@ export function actionPlan(r: Row, st: Stats, adm: Adm[], subjects: Subject[], h
     } else if (b.k === "ts") {
       x = { t: tw, tag: "학원 + 가정", a: `${tw} 전날 그 주 수업 내용을 20분 복습하고, 틀린 문항은 다음 주 오답노트에 반드시 넣어 다시 풉니다.`, h: "금요일 저녁 20분 복습 시간을 일정에 고정해 주세요.", goal: `${tw} 평균 ${f1(cur)} → ${f1(tg(cur, avg))}점 이상 (반 평균 ${f1(avg)})` };
     } else if (b.k === "hw") {
-      x = { t: "과제 성실도", tag: "학원 + 가정", a: "과제는 수업 전날까지 끝내고, 모르는 문항은 표시해서 수업 시간에 질문으로 가져옵니다.", h: "과제 마감 요일을 달력에 표시하고, 전날 밤 완료 여부만 확인해 주세요.", goal: cur >= 60 ? `과제 평균 B 이상 유지 (현재 ${f1(cur)}점 · 반 평균 ${f1(avg)})` : `과제 평균 ${f1(cur)} → ${f1(Math.ceil(Math.max(60, avg)))}점 이상 (B 등급 · 반 평균 ${f1(avg)})` };
+      x = { t: "과제 성실도", tag: "학원 + 가정", a: "과제는 수업 전날까지 끝내고, 모르는 문항은 표시해서 수업 시간에 질문으로 가져옵니다.", h: "과제 마감 요일을 달력에 표시하고, 전날 밤 완료 여부만 확인해 주세요.", goal: cur >= B_PT ? `과제 평균 B 이상 유지 (현재 ${f1(cur)}점 · 반 평균 ${f1(avg)})` : `과제 평균 ${f1(cur)} → ${f1(Math.ceil(Math.max(B_PT, avg)))}점 이상 (B 등급 · 반 평균 ${f1(avg)})` };
     } else if (b.k === "nt") {
       x = { t: "오답노트 · 이론노트 정리", tag: "학원 + 가정", a: `수학 오답노트와 과학 이론노트를 매주 완성해 담당 선생님께 확인받습니다. ${EV} 주에는 토요일 수업 시간에 함께 점검합니다.`, h: "주말 수업 뒤 노트를 사진으로 함께 확인해 주세요. 빠진 회차가 있으면 다음 주에 보충합니다.", goal: `노트정리 미흡 0회 (이번까지 ${b.n}회)` };
     } else if (b.k === "ac" && o.byCount) {

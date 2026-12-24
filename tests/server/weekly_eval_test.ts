@@ -344,7 +344,14 @@ Deno.test("리포트 고정 글: 발표를 횟수로 세는 과정은 발표 글
   const g = say(run("grade", [R(1, "a", 1, { act_g: "A" }), R(1, "b", 1, { act_g: "C" })]), false);
   deepStrictEqual(g.bad, [["수업 참여 20.0점, 반 평균 60.0점보다 " + sign1(-40), "수업 참여"]]);
   deepStrictEqual(g.plan.map((p) => [p.t, p.a, p.goal]), [["수업 참여", "수업마다 1회 이상 풀이를 발표하거나 질문하는 것을 목표로, 발표할 문항을 미리 정해 옵니다.", "수업 참여 20.0 → 60.0점 이상 (반 평균 60.0)"]]);
-  deepStrictEqual(g.sum.includes("다음 리포트까지 수업 참여 등급을 B 이상으로 유지하는 것이 목표입니다."), true);
+  // 지금 등급이 B(60점) 아래면 올리는 것, B 이상이면 유지하는 것
+  const goal = (s: string) => /다음 리포트까지 (.*)이 목표입니다/.exec(s)?.[1];
+  deepStrictEqual(goal(g.sum), "수업 참여 등급을 B 이상으로 올리는 것");
+  const act = (bs: string[]) => goal(say(run("grade", [R(1, "a", 1, { act_g: "A" }), ...bs.map((x, i) => R(i + 1, "b", 1, { act_g: x }))]), false).sum);
+  deepStrictEqual([act(["B"]), act(["B", "C"])], ["수업 참여 등급을 B 이상으로 유지하는 것", "수업 참여 등급을 B 이상으로 올리는 것"], "경계: 60점은 유지, 40점은 올림");
+  // 과제도 같은 기준: a = A(100), b = B(60) · C(20)
+  const hw = (x: string) => { const p = say(run("count", [R(1, "a", 1, { hw: "A" }), R(1, "b", 1, { hw: x })]), true); return [goal(p.sum), p.plan[0].goal]; };
+  deepStrictEqual([hw("B"), hw("C")], [["과제 등급을 B 이상으로 유지하는 것", "과제 평균 B 이상 유지 (현재 60.0점 · 반 평균 80.0)"], ["과제 등급을 B 이상으로 올리는 것", "과제 평균 20.0 → 60.0점 이상 (B 등급 · 반 평균 60.0)"]]);
 });
 
 Deno.test("바뀐 내역: 등급 칸과 등급 과정의 비율은 수업 참여, 횟수 과정은 발표", () => {

@@ -8,7 +8,7 @@ import { cellOf, courseOf, termOf } from "../../lib/scope.ts";
 import { Fail, fail, numIn, numVal, str, uuidIn } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { EV } from "../../lib/class_words.ts";
-import { RULE_KO, usedBy } from "../../lib/weekly_rules_used.ts";
+import { ruleKo, usedBy } from "../../lib/weekly_rules_used.ts";
 import { changeLogReady, logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
 import { RULES_DEF } from "../../lib/weekly_eval.ts";
 import { classOn, membersOf, pausedOn } from "../../lib/class_on.ts";
@@ -321,10 +321,11 @@ export default [
         fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 새로 불러온 뒤 다시 적용해 주세요.", 409, "conflict");
       }
       // 틀린 칸은 이름으로 알린다(실전특강 걷기 12-23: 어느 칸인지 말하지 않던 것)
+      const modes = { act_mode: body.act_mode || was.act_mode, test_mode: body.test_mode || was.test_mode }; // 칸 이름은 화면이 고른 셈 방식대로
       const pick = (src: unknown, keys: string[], max: number, group = "") => {
         if (src == null || typeof src !== "object" || Array.isArray(src)) fail("설정 값이 올바르지 않습니다.");
         const o = src as Record<string, unknown>, out: Record<string, number> = {};
-        for (const k of keys) { const w = `${group} ${RULE_KO[k] ?? k} 칸은 0~${max} 사이 수로 넣어 주세요.`.trim(), n = numVal(o[k], w); if (!Number.isFinite(n) || n < 0 || n > max) fail(w, 400, "bad_field"); out[k] = n; }
+        for (const k of keys) { const w = `${group} ${ruleKo(k, modes)} 칸은 0~${max} 사이 수로 넣어 주세요.`.trim(), n = numVal(o[k], w); if (!Number.isFinite(n) || n < 0 || n > max) fail(w, 400, "bad_field"); out[k] = n; }
         return out;
       };
       const weights = pick(body.weights, Object.keys(DEF.weights), 100, "항목 가중치");
