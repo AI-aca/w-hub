@@ -9,6 +9,7 @@ import { testDb } from "./test_db";
 let A = "", B = "";
 let term = 0, mock = 0;
 const EXAM = `c=1&y=2026&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=1&g=2&e=${encodeURIComponent("1-중간")}`; // seedNormal 이 만드는 기출 한 건
+test.describe.configure({ mode: "serial" }); // 준비에서 만든 값(A · B · 시험 번호)을 뒤 시험이 쓴다 — 하나가 실패하면 준비부터 다시
 test.use({ viewport: { width: 1707, height: 897 } });
 
 test("준비: 가상 학생 · 내신 · 생기부 기록", async ({ request }) => {
@@ -293,4 +294,28 @@ test("주별 보고: 짧은 요약표가 끝나는 곳에서 멈춰도 표 머�
       return [...document.querySelectorAll("main .content thead th")].filter((e) => { const b = e.getBoundingClientRect(); return b.top < y - 1.5 && b.bottom > y + 1.5; }).length;
     }), { message: `${back}px 못 미친 자리` }).toBe(0);
   }
+});
+
+test("줄 맞춤이 옮겨 가는 사이에 또 굴려도 떠난 줄로 되돌아가지 않음", async ({ page }) => {
+  sql(`insert into daily.entries (workspace_id, day, kind, sub, course, student_name, school_name, grade, class_name, amount, memo, sort, created_by, updated_by)
+    select '${B}', (now() at time zone 'Asia/Seoul')::date, 'in', 'new', 'regular', '가상넘김' || g, '가상중', 2, '가1반', 20000, repeat('가상 기록을 길게 적었습니다 ', 12), 200 + g, 'owner@test.kr', 'owner@test.kr' from generate_series(1, 25) g`);
+  await open(page, `${B}/daily/month`);
+  const rows = page.getByTestId("daily-month-rows").locator("tbody tr").filter({ hasText: "가상넘김" });
+  await expect(rows.nth(8)).toBeVisible();
+  const got = await rows.nth(3).evaluate(async (row, how) => {
+    const c = document.querySelector<HTMLElement>("main.main>.content")!, h = row.getBoundingClientRect().height, wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const out: Record<string, number> = { h };
+    for (const k of how) {
+      row.scrollIntoView(); await wait(900);
+      c.scrollTop += 4; await wait(900); // 줄 경계에서 멈춤
+      const was = c.scrollTop;
+      if (k === "옮기는 중") { c.scrollTop = was + 0.2 * h; for (let i = 0; i < 100 && c.scrollTop <= was + 0.2 * h + 2; i++) await wait(5); c.scrollTop = was + 0.45 * h; }
+      else { c.scrollTop = was + 0.6 * h; for (let i = 0; i < 200 && c.scrollTop < was + h - 1.6; i++) await wait(2); c.scrollTop = was + 1.4 * h; }
+      await wait(1100);
+      out[k] = Math.round((c.scrollTop - was) / h * 10) / 10;
+    }
+    return out;
+  }, ["옮기는 중", "닿기 직전"]);
+  expect(got.h, "반 줄 굴림이 한 줄 안인 큰 줄이어야 하는 시험").toBeGreaterThan(80);
+  expect(got).toMatchObject({ "옮기는 중": 1, "닿기 직전": 2 });
 });
