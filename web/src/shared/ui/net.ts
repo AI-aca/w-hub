@@ -203,11 +203,17 @@ export function fail(r: Req | null, msg: string, code = ""): void {
   const unsure = saving(r) && (!!r.long || code === "timeout" || code === "network");
   // 화면이 실패에 새 창으로 답했으면(덮어쓰기 확인 등 — 409) 화면이 알린 것으로 본다
   const dlg = topDialog(), seq = started.get(r.action ?? "");
+  // 그 글을 보고 곧바로(0.3초 안) 다음 단추를 눌러 화면이 글을 바꾼 것도 화면이 알린 것이다 — 누르는 순간 보이던 글이면 띠로 또 알리지 않는다
+  //   (계정 창: 저장이 거절되자마자 [삭제] → 창 안 붉은 안내가 둘. admin.spec 흔들림, CI 82e4a50f)
+  let seen = false;
+  const look = () => { seen ||= shownSomewhere(msg); };
+  document.addEventListener("click", look, true);
   after(300, () => {
+    document.removeEventListener("click", look, true);
     if (location.hash !== hash) return;
     if (!unsure && started.get(r.action ?? "") !== seq) return; // 그새 같은 동작을 다시 시작함(다시 누름) — 화면이 새 요청 때문에 앞 안내를 지웠을 수 있다
     if (topDialog() !== dlg && topDialog() !== null) return;
-    if (unsure || !shownSomewhere(msg)) { showBand(msg, kind, unsure); bandOf = kind === "write" && !unsure ? r.action ?? "" : ""; }
+    if (unsure || !(seen || shownSomewhere(msg))) { showBand(msg, kind, unsure); bandOf = kind === "write" && !unsure ? r.action ?? "" : ""; }
   });
 }
 function shownSomewhere(msg: string): boolean {

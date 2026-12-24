@@ -28,6 +28,8 @@ async function blocked(page: Page, action: string, other: () => Promise<unknown>
   await page.waitForTimeout(700); // 표시를 다시 그린 뒤
   await expect(page.locator(".savest").filter({ hasText: "저장 중" })).toHaveCount(0, { timeout: 15_000 });
   await expect(unsaved(page), "저장할 것이 없으므로 '저장 안 됨'이 남지 않음").toHaveCount(0);
+  await expect(page.locator("#toasts .toast.bad:not(.out), dialog[open] [role=alert]:not(#toasts *):visible"), "알림 하나(오른쪽 아래든 창 안이든)").toHaveCount(1);
+  await expect(page.locator(".net-band:visible"), "실패 띠 없음").toHaveCount(0);
 }
 
 test("준비: 영역 켜기 · 일일보고 줄 · 학기 · 내신 과목 · 지시문 두 판 · 입시 학생 · 예상질문 첨삭(API · 시험 DB)", async ({ request }) => {
@@ -76,10 +78,10 @@ test("일일보고 비용 줄 삭제: 서버 오류는 '저장 안 됨' 그대�
 test("실전특강 학기 삭제: 그사이 자료가 묶여 막히면 '저장 안 됨'이 남지 않음", async ({ page, request }) => {
   await openAs(page, OWNER, `/#/weiz/class/${S.keep}/setup`);
   await page.getByRole("button", { name: "[시험] 지울 학기 고치기" }).click();
-  await blocked(page, "classSetup", () => call(request, "sessionSave", { term_id: S.gone, on_date: "2026-05-02", start_t: "10:00", end_t: "12:00", week_label: "", cells: [] }), async () => {
+  await blocked(page, "classSetup", () => call(request, "slotSave", { term_id: S.gone, weekday: 6, start_t: "10:00", end_t: "12:00", cells: [] }), async () => {
     await dlg(page, "학기 고치기").getByRole("button", { name: "삭제", exact: true }).click();
     await dlg(page, "학기 삭제").getByRole("button", { name: "삭제", exact: true }).click();
-  }, "묶인 자료가 있어 지울 수 없습니다");
+  }, "묶인 자료가 있어 지울 수 없습니다: 시간표 시간대 1.");
   await dlg(page, "학기 고치기").getByRole("button", { name: "취소" }).click();
   await shot(page, "막힘_학기삭제");
 });
@@ -136,6 +138,8 @@ test("학생 최종 제출: 고친 글 없이 제출만 막히면(선생님 잠�
   await prepare(page);
   await page.goto(`/?student=${encodeURIComponent(S.link)}`);
   await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
+  // 막힌 뒤 새로 받기가 느려도(0.3초 넘음) 실패 띠가 같은 일을 또 알리지 않음
+  await page.route((u) => u.href.endsWith("/api"), async (r) => { if ((r.request().postData() ?? "").includes('"action":"stuEssayGet"')) await new Promise((ok) => setTimeout(ok, 1500)); await r.fallback(); });
   await blocked(page, "stuEssaySubmit", () => call(request, "admEssayLock", { track_id: S.tid, lock: true }), async () => {
     await page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();
     await page.getByRole("dialog", { name: "최종 제출 — 1차 경고" }).getByRole("button", { name: "진행" }).click();

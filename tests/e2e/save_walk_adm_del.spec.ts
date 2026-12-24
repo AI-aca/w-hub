@@ -129,6 +129,7 @@ test("모의면접 날짜 삭제: 묻기(배정 칸 수) · 서버 오류·끊�
   const n = async () => (await db`select 1 from admission.mock_interview_days where day_date = '2027-07-10'`).length;
   await fails(page, "admMockDayDelete", async () => { await open(); await yes.click(); }, /삭제했습니다/);
   expect(await n()).toBe(1);
+  await page.reload(); // 앞의 서버 오류 · 끊김이 남긴 알림 · 실패 띠를 비우고 막힌 삭제만 본다
   await open();
   await expect(ask).not.toContainText("함께 삭제됩니다");
   const d = (await call(request, "admMockGet", { school_year: 2028, kind: "gifted" })).days[0];
@@ -153,6 +154,9 @@ test("모의면접 날짜 삭제: 묻기(배정 칸 수) · 서버 오류·끊�
   expect(await n(), "서버가 막음").toBe(1);
   await expect(page.getByLabel(/ 09:00 면접관 1 학생$/)).toBeEnabled({ timeout: 15_000 }); // 다시 받기까지 끝난 뒤
   await expect(page.locator(".hsave .savest").filter({ hasText: "저장 안 됨" }), "저장할 것이 없으므로 '저장 안 됨'이 남지 않음").toHaveCount(0);
+  await page.waitForTimeout(600); // 맨 위 실패 띠는 0.3초 뒤에 뜬다
+  await expect(page.locator("#toasts .toast.bad:not(.out)"), "알림 하나").toHaveCount(1);
+  await expect(page.locator(".net-band:visible"), "실패 띠 없음").toHaveCount(0);
   await shot(page, "막힘_모의면접날짜삭제");
   await page.unrouteAll({ behavior: "wait" });
   const who = page.getByLabel(/ 09:00 면접관 1 학생$/);
