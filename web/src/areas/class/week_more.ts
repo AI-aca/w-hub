@@ -16,7 +16,7 @@ import { classCond } from "./cond";
 import { track } from "./busy";
 import { saveErr } from "./log";
 import { className, classes, S, staffName, subjName } from "./state";
-import { AREA, BOX_SEL, D, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, numStyle, type Pick, qKey, refresh, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
+import { AREA, BLOCKED, BOX_SEL, D, fresh, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, numStyle, type Pick, qKey, refresh, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
 
 // ---- 항목별 ----
 export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
@@ -130,10 +130,19 @@ export function fillView(app: App, st: Status, p: Pick): TemplateResult {
 }
 
 // ---- 엑셀에서 붙여넣기(이번 주 한 항목 한 열) ----
+/** 붙여넣을 수 있는 항목(교재는 체크 칸이라 빠짐 — 서버와 같음) */
+const PASTE_F: Field[] = ["hw", "act", "act_g", "test", "nt", "beh", "att"];
 export function pasteDialog(app: App, sh: Sheet, cls: number): void {
   if (!sh.cell) return;
   const sid = sh.cell.session_id, list = sh.rows.filter((r) => !r.paused);
   W.pmsg = ""; W.pt = "";
+  // 창을 열 때 보던 값(칸마다 서버에 같이 보냄 — 칸 하나 저장의 from 과 같음). 방금 내가 저장했는데 표가 아직 옛것이면 저장한 값
+  const seen = new Map<string, unknown>();
+  const see = (st: string, r: Record<string, unknown>) => { for (const f of PASTE_F) seen.set(`${st}:${f}`, r[f] ?? null); };
+  for (const r of list) {
+    see(r.student.id, r as unknown as Record<string, unknown>);
+    for (const f of PASTE_F) { const x = fresh(qKey("rec", sid, cls, r.student.id, f)); if (x !== undefined) seen.set(`${r.student.id}:${f}`, x); }
+  }
   const sv = busyFlag();
   openDialog("엑셀에서 붙여넣기", (close, redraw) => {
     const fields: [Field, string][] = [["hw", "과제 (A~D)"], sh.modes?.act === "count" ? ["act", "발표 횟수"] : ["act_g", "수업 참여 (A~C)"], ...(sh.modes?.test === "week" ? [["test", "테스트 점수"] as [Field, string]] : []),
@@ -158,9 +167,19 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
       else if (!rows.length) W.pmsg = "읽을 수 있는 값이 없습니다. 한 줄에 값 하나, 또는 '이름 값' 형식으로 붙여넣어 주세요.";
       else {
         try {
-          const got = await sv.run(redraw, () => track(api("recordsPaste", { session_id: sid, class_id: cls, field: W.pf, rows })));
+          const f = W.pf;
+          const got = await sv.run(redraw, () => track(api<{ records: Record<string, unknown>[]; blocked?: { student_id: string }[] }>("recordsPaste",
+            { session_id: sid, class_id: cls, field: f, rows: rows.map((r) => ({ ...r, from: seen.get(`${r.student_id}:${f}`) ?? null })) })));
           if (!got) return;
           weeklyDirty.n++;
+          for (const r of got.records) see(String(r.student_id), r); // 같은 창에서 다시 붙여넣으면 지금 값이 보던 값
+          BLOCKED.clear();
+          for (const b of got.blocked ?? []) BLOCKED.add(qKey("rec", sid, cls, b.student_id, f));
+          if (got.blocked?.length) { // 막힌 칸이 표에 보이게 창을 닫고 알림 하나로
+            W.pt = ""; refresh(app); close();
+            toast(`${got.blocked.length}칸은 그사이 다른 분이 고쳐 붙여넣지 않았습니다`, "", { keep: true });
+            return;
+          }
           W.pmsg = `${rows.length}명에게 넣었습니다${byName ? "(이름으로 맞춤)" : "(표 순서대로)"}.`;
           W.pt = "";
           refresh(app);

@@ -155,4 +155,20 @@ Deno.test({ name: "같이 쓰기: 같은 칸을 같은 from 으로 동시에 →
     } });
 }});
 
+Deno.test({ name: "붙여넣기: 보던 값(from)을 보내면 그사이 바뀐 칸만 막고 나머지는 저장 · 안 보내면 전처럼", ...opts, fn: async () => {
+  const paste = (rows: J[]) => W("tch", "reviewPaste", { term_id: I.term, subject_id: I.sub2, no: 2, rows });
+  eq("blocked" in ok200(await paste([I.가, I.나, I.다].map((sid) => ({ student_id: sid, score: 50 })))), false, "from 없는 답은 전과 같은 모양");
+  ok200(await W("owner", "reviewSave", { term_id: I.term, subject_id: I.sub2, student_id: I.나, no: 2, score: 60 })); // 그사이 다른 분
+  ok200(await W("owner", "reviewSave", { term_id: I.term, subject_id: I.sub2, student_id: I.다, no: 2, state: "빼기" }));
+  const from = { score: 50, state: "응시" };
+  const p = ok200(await paste([I.가, I.나, I.다].map((sid) => ({ student_id: sid, score: 90, from }))));
+  eq([p.rows, p.blocked], [1, [{ student_id: I.나, score: 60, state: "응시" }, { student_id: I.다, score: 50, state: "빼기" }]]);
+  const got = async () => new Map((await sql`select student_id::text as s, score::float as v from class.review_scores where subject_id = ${I.sub2} and no = 2`).map((x) => [x.s, x.v]));
+  const m = await got();
+  eq([I.가, I.나, I.다].map((x) => m.get(x)), [90, 60, 50]);
+  eq(ok200(await paste([{ student_id: I.나, score: 60, from }])).blocked, [], "이미 같은 값이면 충돌 아님");
+  eq(ok200(await paste([{ student_id: I.나, score: 95, from: { score: 60 } }])).blocked, [], "새 값을 본 뒤에는 들어감");
+  eq((await got()).get(I.나), 95);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

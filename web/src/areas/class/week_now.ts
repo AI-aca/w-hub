@@ -13,7 +13,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { NOT_MINE } from "./log";
 import { className, S, staffName, subjName } from "./state";
-import { AREA, BOX_SEL, D, type Field, held, heldTip, hwLine, KO, mark, numStyle, type Pick, qKey, type Row, RQ, savedVal, send, type Sheet, shown, W, who } from "./week_state";
+import { AREA, badOf, BOX_SEL, D, type Field, held, hwLine, KO, mark, numStyle, type Pick, qKey, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, W, who } from "./week_state";
 
 const ATT_HINT = "빈 출결(-)은 출석으로 셉니다";
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
@@ -46,10 +46,10 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const dis = (r: Row) => !ed || r.paused;
   // 칸 하나의 넣는 것(표 칸 · 카드 줄이 같이 씀)
   const sel = (r: Row, ri: number, ci: number, f: Field, opts: [string, string][], cur: string) => html`<select class="sel" .value=${live(cur)} ?disabled=${dis(r)}
-    style=${card ? mark(k(r.student.id, f)) : `${BOX_SEL};${mark(k(r.student.id, f))}`} aria-invalid=${held(k(r.student.id, f)) ? "true" : "false"} title=${held(k(r.student.id, f)) ? heldTip : ""} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci}
+    style=${card ? mark(k(r.student.id, f)) : `${BOX_SEL};${mark(k(r.student.id, f))}`} aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f))} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci}
     @keydown=${mv(ri, ci)} @change=${(e: Event) => save(r, f, (e.target as HTMLSelectElement).value)}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${cur === v}>${l}</option>`)}</select>`;
   const chk = (r: Row, ri: number, ci: number, f: "book", on: boolean) => html`<input type="checkbox" .checked=${live(on)} ?disabled=${dis(r)} style=${mark(k(r.student.id, f))}
-    aria-invalid=${held(k(r.student.id, f)) ? "true" : "false"} title=${held(k(r.student.id, f)) ? heldTip : ""} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)}
+    aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f))} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)}
     @change=${(e: Event) => save(r, f, String((e.target as HTMLInputElement).checked))}>`;
   // 숫자 칸(총괄 판정 12-20 — 고르기보다 치는 쪽이 빠름, Tab 으로 다음 칸): 횟수(태도 지적 · 노트 미흡 · 발표) = 0~50 정수, 빈 칸 = 0(셈) ·
   //   넣은 0 은 0 으로, 빈칸만 '-'(넣은 0 도 'N명 입력'에 들어가므로 보이게 · 지우면 빈칸으로 — 총괄 12-23)
@@ -58,7 +58,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
     const int = f !== "test", max = int ? 50 : 100, v = r[f];
     const key = k(r.student.id, f), saved = savedVal(key, v == null ? "" : String(v));
     return html`<input class=${card ? "sel" : "cin"} type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder="-" style=${numStyle(key, dis(r))}
-      aria-invalid=${held(key) ? "true" : "false"} ?disabled=${dis(r)} .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)}
+      aria-invalid=${badOf(key)} title=${tipOf(key)} ?disabled=${dis(r)} .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)}
       aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)} @change=${(e: Event) => {
         const x = (e.target as HTMLInputElement).value.trim(), n = Number(x);
         if (x !== "" && !(n >= 0 && n <= max && (!int || Number.isInteger(n)))) {
