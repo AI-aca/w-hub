@@ -35,9 +35,9 @@ table.nr-band td.nr-sw{box-shadow:inset 4px 0 0 var(--sw)}
 table.nr-band .nr-rate{display:flex;align-items:center;justify-content:center;gap:var(--sp-2)}
 table.nr-band .nr-rate span{min-width:40px;text-align:right;font-variant-numeric:tabular-nums}
 table.nr-band .nr-rate svg{flex:none;width:160px}
-/* 점수 범위 표는 칸 셋 · 짧은 글이라 본문 폭으로 늘리면 끝 칸 뒤가 비어 한쪽에 몰림 → 내용 폭 표를 카드 가운데(항목 117 총괄 msg_4d54a2e12db3 (11)) */
-main table.t.nr-band:not(.rp-t):not(.rp-page table){width:auto;margin:0 auto}
+/* 표는 상자 안쪽 폭에 맞추고 아래 · 양옆은 다른 상자와 같은 여백(원장님 12-24 '칼처럼 잘린 느낌' — 앞서는 내용 폭 표를 가운데 두고 마지막 줄이 상자 끝에 붙었음) */
+.card[data-chart-box]>.cb.flush{padding:0 var(--sp-4) var(--sp-4)}
 main table.t.nr-band:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none}
-main table.t.nr-band:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:auto} /* 칸 1% 는 내용 폭 표를 본문 폭까지 늘림(백분율 칸의 표 폭 계산) */
+main table.t.nr-band:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:auto} /* 칸 셋이 상자 폭을 나눠 가짐 */
 @media (max-width:767px){table.nr-band .nr-rate svg{width:64px}} /* 390 에서 표가 옆으로 밀리지 않게 */
 .nr-line svg text{font-size:var(--fs-m)} /* 그래프 눈금 · 회차 글: 두 그래프를 나란히 두면 그림이 줄어 10px 글이 더 작아짐(항목 117) */

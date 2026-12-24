@@ -78,6 +78,17 @@ test("통계: 요약·점수 범위(개수)·학교·학년별, 담당자별 표
   const band = main.locator("table.nr-band tbody tr", { hasText: "90점대" }); // 범위 · 인원 · 비율(% 와 막대 한 칸)
   await expect(band.locator("td").nth(1)).toHaveText("1");
   await expect(band.getByRole("img", { name: "비율 33.3%" })).toBeVisible();
+  // 표 아래 · 양옆 여백(원장님 12-24 '칼처럼 잘린 느낌'): 마지막 줄이 상자 끝에 붙지 않고, 표 폭은 상자 안쪽 폭 — 1707 · 390
+  for (const [w, h] of [[1707, 897], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await expect.poll(() => main.locator(".card[data-chart-box]").evaluate((c) => {
+      const b = c.getBoundingClientRect(), t = c.querySelector("table.nr-band")!.getBoundingClientRect();
+      return [b.bottom - t.bottom, t.left - b.left, b.right - t.right].every((x) => x >= 14 && x <= 18);
+    })).toBe(true);
+    await main.locator(".card[data-chart-box]").scrollIntoViewIfNeeded();
+    await shot(page, `점수범위_${w}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await expect(main.getByRole("heading", { name: "담당자별" })).toHaveCount(0);
   // 표 구분(원장님 12-24): 머리 줄과 이름 칸은 같은 바탕, 값 칸은 바탕 없음, 머리 아래 선은 값 줄 선과 다른 색
   const css = (sel: string, k: "backgroundColor" | "borderBottomColor") => main.locator(sel).first().evaluate((el, p) => getComputedStyle(el)[p], k);
