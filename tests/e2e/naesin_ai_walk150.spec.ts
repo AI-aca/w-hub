@@ -164,7 +164,7 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   expect(await rv.getByLabel("1번째 줄 범주").evaluate((e: HTMLSelectElement) => {
     const st = getComputedStyle(e), c = document.createElement("canvas").getContext("2d")!; c.font = st.font;
     return e.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight) - c.measureText(e.selectedOptions[0].text).width;
-  }), "범주 글이 칸 안에 다 보임").toBeGreaterThanOrEqual(0);
+  }), "범주 글이 칸 안에 다 보임(clientWidth 는 반올림한 값이라 1px 여유)").toBeGreaterThan(-1);
   // 확정 전 총평 작성자는 'AI 초안'
   await expect(rv.getByTestId("ai-author")).toHaveValue("AI 초안");
   // 단원 칸: 긴 이름이 잘리지 않을 만큼 넓고(300px 넘음), 칸에 올리면 이름 전체(title)
