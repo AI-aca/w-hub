@@ -79,6 +79,13 @@ test("통계: 요약·점수 범위(개수)·학교·학년별, 담당자별 표
   await expect(band.locator("td").nth(1)).toHaveText("1");
   await expect(band.getByRole("img", { name: "비율 33.3%" })).toBeVisible();
   await expect(main.getByRole("heading", { name: "담당자별" })).toHaveCount(0);
+  // 표 구분(원장님 12-24): 머리 줄과 이름 칸은 같은 바탕, 값 칸은 바탕 없음, 머리 아래 선은 값 줄 선과 다른 색
+  const css = (sel: string, k: "backgroundColor" | "borderBottomColor") => main.locator(sel).first().evaluate((el, p) => getComputedStyle(el)[p], k);
+  const fill = await css("table.t thead th", "backgroundColor");
+  expect(await css("table.t tbody td.l:first-child", "backgroundColor")).toBe(fill);
+  expect(await css("table.nr-band tbody td:first-child", "backgroundColor")).toBe(fill);
+  expect(await css("table.t tbody td:nth-child(2)", "backgroundColor")).not.toBe(fill);
+  expect(await css("table.t thead th", "borderBottomColor")).not.toBe(await css("table.t tbody td", "borderBottomColor"));
   await shot(page, "74_내신_통계_열람");
 });
 

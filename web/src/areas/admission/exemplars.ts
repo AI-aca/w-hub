@@ -136,7 +136,7 @@ function upCard(): TemplateResult {
     ${X.up.length ? html`<div class="tbox" style="margin-top:12px"><table class="t" style="font-size:var(--fs-m)"><thead><tr><th>파일명</th><th style="min-width:160px">합격자 이름</th><th>상태</th><th>경과</th><th>메모</th></tr></thead>
       <tbody>${X.up.map((u, i) => {
         const m = ST[u.state];
-        return html`<tr><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title=${u.file.name}>${u.file.name}</td>
+        return html`<tr><td class="l" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title=${u.file.name}>${u.file.name}</td>
           <td><input class="sel" style="max-width:200px" aria-label=${`${i + 1}번째 파일의 합격자 이름`} ?disabled=${run || u.state === "done"} .value=${live(u.person)}
             @input=${(e: Event) => { u.person = (e.target as HTMLInputElement).value; }}></td>
           <td style="white-space:nowrap">${ready && u.state === "wait" ? nothing : sb(m[0], m[1], m[2])}</td><td style="white-space:nowrap">${fmtDur(elapsed(u))}</td>
@@ -323,7 +323,7 @@ function savedCard(wide: boolean): TemplateResult {
     <div class="note" role="status" style="margin-top:8px">${!X.sLoaded ? (X.sErr ? "" : "불러오는 중…") : html`저장된 사례 ${all}건 (문장 ${text} · 명칭 ${all - text}) · 조건에 맞는 ${X.total}건${X.total > X.rows.length ? ` (${X.rows.length}건까지 표시)` : ""}`}</div>
     <div class="tbox" style="margin-top:10px"><table class="t" style="font-size:var(--fs-m)"><thead><tr><th>분류</th><th>구분</th><th>내용</th><th></th></tr></thead>
       <tbody>${X.rows.length ? X.rows.map((x) => html`<tr>
-        <td style="width:140px;font-size:var(--fs-s)">${CAT_KO[x.category] ?? x.category}</td><td class="note" style="white-space:nowrap">${OUT_KO[x.outcome] ?? "기존 요약"}</td>
+        <td class="l" style="width:140px;font-size:var(--fs-s)">${CAT_KO[x.category] ?? x.category}</td><td class="note" style="white-space:nowrap">${OUT_KO[x.outcome] ?? "기존 요약"}</td>
         <td data-wrap style="font-size:var(--fs-m)">${X.newIds.has(x.id) ? html`<b style="color:var(--ok);font-size:var(--fs-s)">신규</b> ` : nothing}${x.content}</td>
         <td style="width:130px;text-align:right;white-space:nowrap">${wide ? html`<button class="btn sm" @click=${() => openEx(x)}>수정</button> <button class="btn sm bad" ?disabled=${ROW.busy} @click=${() => del(x)}>삭제</button>` : nothing}</td></tr>`) : !X.sLoaded ? html`<tr><td colspan="4">${X.sErr ? failHere(X.sErr, () => { X.sErr = ""; X.sLoaded = false; flow.redraw(); }) : html`<span class="note">불러오는 중…</span>`}</td></tr>` : html`<tr><td colspan="4" class="note">없음</td></tr>`}</tbody></table></div>
     ${X.more ? html`<div style="margin-top:8px"><button class="btn sm" @click=${() => loadSaved(true).catch((e) => { X.sErr = errMsg(e); flow.redraw(); })}>150건 더 보기</button></div>` : nothing}
@@ -343,7 +343,7 @@ function filesCard(wide: boolean): TemplateResult {
       <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${X.showHidden} @change=${(e: Event) => { X.showHidden = (e.target as HTMLInputElement).checked; void loadFiles().catch((er) => { X.loadErr = errMsg(er); flow.redraw(); }); }}> 숨긴 파일 보기</label></div>
     <div class="tbox"><table class="t" style="font-size:var(--fs-m)"><thead><tr><th>파일명</th><th>구분</th><th>크기</th><th>올린 날</th><th>사례</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((f) => html`<tr>
-        <td data-wrap style="font-size:var(--fs-s)">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
+        <td class="l" data-wrap style="font-size:var(--fs-s)">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
         <td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td><td class="note">${f.cases}건</td>
         <td style="text-align:right;white-space:nowrap">
           <button class="btn sm" @click=${() => openPdf(f)}>생기부 보기</button>

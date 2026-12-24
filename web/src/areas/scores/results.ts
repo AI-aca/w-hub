@@ -40,7 +40,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
     <div class="pickbar"><div class="sp"></div><button class="btn sm" @click=${xls}>결과 엑셀 내보내기</button></div>
     <div class="card" style="margin-bottom:14px"><div class="ch"><h3>백분위 구간별 환산 점수 평균</h3></div><div class="cb tbox">
       <table class="t mk-band"><thead><tr><th>구분</th>${k.bands.map((b) => html`<th>${Math.round(b.lo * 100)}~${Math.round(b.hi * 100)}%</th>`)}</tr></thead>
-      <tbody><tr><td>수학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.m)}</td>`)}</tr><tr><td>과학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.s)}</td>`)}</tr></tbody></table></div></div>
+      <tbody><tr><td class="l">수학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.m)}</td>`)}</tr><tr><td>과학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.s)}</td>`)}</tr></tbody></table></div></div>
     <div class="pickbar"><div class="sp"></div>
       <button class="btn sm" @click=${() => { const f = !(R.foldM || R.foldS); R.foldM = R.foldS = f; app.redraw(); }}>${R.foldM || R.foldS ? "전체 펼치기" : "전체 접기"}</button></div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="종합성적">

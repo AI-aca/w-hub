@@ -16,6 +16,7 @@
   --mock:#b5410f; --mock-soft:#fdf1e7; --naesin:#0f766e; --weekly:#6d28d9; --diag:#2c5aa8; --adm:#be185d; --adm-soft:#fbe2ef;
   /* 표: 머리 줄 바탕 · 줄 사이 선 · 마우스 올림 · 고른 줄 · 합계 줄 / 입력 칸: 보통 테두리 · 초점 · 틀림 · 잠김 / 고치는 칸 바탕 · 창 뒤 가림 */
   --th-bg:#f3f6fa; --tr-line:#eef2f8; --tr-hover:#f7f9fc; --tr-pick:#eef2f8; --tr-sum:#f3f6fa;
+  --th-fill:var(--btn2-bg-h); --th-edge:var(--brand-line); /* 화면 표의 머리 줄 · 이름 칸 바탕과 머리 아래 선(원장님 12-24 '표가 배경이 다 똑같애서 구분이 안 되요') — 칠하는 규칙은 frame.css 한 곳 */
   --input-line:#7a879b; --input-focus:var(--brand); --input-bad:var(--bad); --input-lock:#eef2f8;
   --edit-bg:#fff8e6; --edit-line:var(--gold); --scrim:color-mix(in srgb,#0e2240 40%,transparent);
   --row:40px; /* 입력 표 한 줄(공용 틀: 34 → 40, 글자 14.5 에 맞춰) */
@@ -847,8 +848,7 @@ table.rp-t td.b{font-weight:700}
    B 안(기본, 원장님 11-30 선택)은 아래 html[data-accent="b"] 묶음이 A 위에 더한다. A 로 돌리려면 index.html 의 data-accent="a" 하나만 바꾼다. 인쇄용 리포트·모의 성적표 표 머리는 그대로. */
 .kpi{box-shadow:none} /* 카드는 줄·바탕으로만 나눈다(금색은 켜진 것·숫자 하나에만, 덧붙임 6) */
 .kpi .v{color:var(--brand)}
-table.t th,table.g thead th,table.g thead .fx,table.g thead tr.av th{background:var(--brand-tint)}
-.rp-page table.t th,table.t.mk th{background:var(--th-plain)}
+.rp-page table.t th{background:var(--th-plain)}
 .menu a.on,.tabs a.on,.seg button.on{color:var(--brand)}
 .tabs a.on{border-color:var(--point)}
 .item.on .ic{color:var(--point)}
@@ -888,8 +888,6 @@ html[data-accent="b"] :is(.chip.ok,.chip.warn,.chip.bad,.chip.info):not(.rp-page
 .frm textarea{border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);font:inherit}
 .mk-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:var(--sp-3);align-items:start}
 table.g thead tr:nth-child(4) th{top:calc(var(--row)*3)}
-table.g.mk thead th.math{background:var(--brand-tint)} table.g.mk thead th.sci{background:var(--point-soft)}
-table.g.mk thead th.sumh{background:var(--neutral-soft)}
 table.g.mk td.inp input:disabled{color:var(--ink2);opacity:1}
 table.g.mk td.inp.sel3 select{width:100%;height:calc(var(--row) - 1px);border:0;background:transparent;text-align:center;outline:0}
 table.g.mk tr.past td{color:var(--mute);background:var(--neutral-soft)}
