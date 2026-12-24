@@ -91,7 +91,7 @@ test("관리 걷기(1707)", async ({ browser }) => {
 
   // 4. 강사 고치기: [고치기] → 과목에 화학 더함 → [저장] → 새로 고침
   await press(card("staff").getByRole("button", { name: `${STAFF} 고치기` }));
-  dlg = page.getByRole("dialog", { name: "강사 편집" });
+  dlg = page.getByRole("dialog", { name: "강사 고치기" });
   await expect(dlg.getByLabel(/과목/)).toHaveValue("수학, 물리");
   await type(dlg.getByLabel(/과목/), "수학, 물리, 화학");
   await press(dlg.getByRole("button", { name: "저장" }));
@@ -165,7 +165,7 @@ test("관리 걷기(1707)", async ({ browser }) => {
 
   // 7. 권한 낮추기: 원장이 모의고사 입력 → 열람, 학생 열람 → 없음 → 낮은 계정이 새로 고치면 따라오는지
   await press(page.getByRole("button", { name: `${LOWN} 고치기` }));
-  dlg = page.getByRole("dialog", { name: "계정 편집" });
+  dlg = page.getByRole("dialog", { name: "계정 고치기" });
   const ws1e = dlg.locator(".perm-ws").first();
   await press(role(ws1e, "성적·모의고사", "열람"));
   await press(role(ws1e, "학생", "없음"));

@@ -1,5 +1,5 @@
 // 관리 › 같은 학생 확인 › 온라인 진단 — 그리기만(상태·서버는 merge.ts). 다른 두 탭과 다른 곳만 여기 둔다.
-//   오른쪽 첫 화면 = '한 번에 잇기' 표: 이름·학년이 같은 명단 학생이 한 명뿐인 건. 뺄 것만 빼고 한 번에 누른다. 1·2월 응시(학년 해가 분명하지 않음)는
+//   오른쪽 첫 화면 = '한 번에 잇기' 표: 이름·학년이 같은 명부 학생이 한 명뿐인 건. 뺄 것만 빼고 한 번에 누른다. 1·2월 응시(학년 해가 분명하지 않음)는
 //   맨 위에 색과 글로 따로 보이고 기본으로 골라 두지 않는다. 그 가운데 새 학년으로 보면 같은 건만 버튼 하나로 한꺼번에 고른다. 나머지 건은 왼쪽 목록에서 하나씩(diagCard).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -35,14 +35,14 @@ export function bulkCard(items: MItem[], o: BulkOpt): TemplateResult {
       .checked=${live(o.picked(r))} ?disabled=${o.busy} @change=${(e: Event) => { o.pick(r, (e.target as HTMLInputElement).checked); o.redraw(); }}>` },
     { key: "name", label: "이름", left: true, value: (r) => r.name, cell: (r) => html`<a class="lnk" href=${o.one(r)}>${r.name}</a>` },
     { key: "test", label: "응시", left: true, value: (r) => r.tests?.[0]?.date ?? "", cell: (r) => html`${testLine(r.tests![0])}${r.exams > 1 ? html` <span class="note nw">외 ${r.exams - 1}건</span>` : nothing}` },
-    { key: "to", label: "이을 명단 학생", left: true, value: (r) => target(r)?.name ?? "", cell: (r) => { const c = target(r)!; return html`<span class="nw">${nm(c.name, c.name_no)} · 지금 ${grade(c.entry)}</span>${c.school ? html` · <span class="nw">${c.school}</span>` : nothing}`; } },
+    { key: "to", label: "이을 명부 학생", left: true, value: (r) => target(r)?.name ?? "", cell: (r) => { const c = target(r)!; return html`<span class="nw">${nm(c.name, c.name_no)} · 지금 ${grade(c.entry)}</span>${c.school ? html` · <span class="nw">${c.school}</span>` : nothing}`; } },
     { key: "why", label: "확인할 것", value: (r) => (r.unsure ? `0${seasonOf(r)}` : "1"), cell: (r) => (r.unsure ? html`<span class="chip warn">1·2월 응시</span> <span class="nw">${seasonOf(r)}</span>` : "-") },
   ];
   return html`<div class="card mq-card" data-testid="mq-bulk">
     <div class="ch"><h3>한 번에 잇기</h3><span class="chip">${rows.length}건</span><div class="sp"></div>
       <button type="button" class="btn pri" data-act="bulk" ?disabled=${o.busy || !sel.length} @click=${o.go}>고른 ${sel.length}건 잇기</button></div>
     <div class="cb">
-      <p class="note mq-lead">이름과 학년이 같은 명단 학생이 한 명뿐인 응시입니다. 다른 사람이면 체크를 풀어 주세요. 이은 뒤에도 건마다 되돌릴 수 있습니다.</p>
+      <p class="note mq-lead">이름과 학년이 같은 명부 학생이 한 명뿐인 응시입니다. 다른 사람이면 체크를 풀어 주세요. 이은 뒤에도 건마다 되돌릴 수 있습니다.</p>
       ${unsure.length ? html`<p class="mq-warn" role="note"><b>1·2월 응시 ${unsure.length}건은 미리 고르지 않았습니다.</b> 적힌 학년이 지난 학년인지 새 학년인지 알 수 없습니다. 이름을 눌러 확인한 뒤 골라 주세요.
         ${fresh.length ? html`<button type="button" class="btn sm" data-act="fresh" ?disabled=${o.busy} @click=${() => { for (const x of fresh) o.pick(x, !freshOn); o.redraw(); }}>새 학년으로 보면 같은 ${fresh.length}건 ${freshOn ? "빼기" : "고르기"}</button>` : nothing}</p>` : nothing}
       ${table(rows, cols, TS, { redraw: o.redraw, rowCls: (r) => (r.unsure ? "mq-unsure" : ""), label: "한 번에 잇기", narrow: ["pick", "name", "to"], empty: "한 번에 이을 건이 없습니다." })}
@@ -58,13 +58,13 @@ export function diagCard(it: MItem, o: CardOpt): TemplateResult {
       ${it.later ? html`<span class="chip">나중에 보기로 한 건</span>` : nothing}</div>
     <div class="cb">
       ${cs.length ? html`<div class="tbox mq-box"><table class="mq-cmp">
-        <thead><tr><th></th><th class="mq-me">이 응시<small>온라인 진단</small></th>${cs.map((_, i) => html`<th data-kind="student">후보 ${i + 1}<small>명단 학생</small></th>`)}</tr></thead>
+        <thead><tr><th></th><th class="mq-me">이 응시<small>온라인 진단</small></th>${cs.map((_, i) => html`<th data-kind="student">후보 ${i + 1}<small>명부 학생</small></th>`)}</tr></thead>
         <tbody>
           <tr><th scope="row">이름</th><td class="mq-me">${it.name}</td>${cs.map((c) => html`<td>${nm(c.name, c.name_no)}</td>`)}</tr>
           <tr><th scope="row">학년(지금)</th><td class="mq-me">${it.entries?.length ? it.entries.map(grade).reverse().join(" 또는 ") : "모름"}</td>${cs.map((c) => html`<td class=${fit(c.entry)}>${grade(c.entry)}${mk(fit(c.entry))}</td>`)}</tr>
           <tr><th scope="row">학교</th><td class="mq-me">—</td>${cs.map((c) => html`<td>${c.school || "—"}</td>`)}</tr>
           <tr><th scope="row">응시한 것</th><td class="mq-me mq-tests" colspan=${cs.length + 1}>${tests.map((t) => html`<div>${testLine(t)}</div>`)}</td></tr>
-        </tbody></table></div>` : html`<p class="mq-none"><span class="chip">명단에 같은 이름 후보 없음</span></p>`}
+        </tbody></table></div>` : html`<p class="mq-none"><span class="chip">명부에 같은 이름 후보 없음</span></p>`}
       <div class="mq-acts">
         ${cs.map((c, i) => html`<button type="button" class=${c.rec === "same" ? "btn pri mq-act" : "btn mq-act"} data-same=${c.id} ?disabled=${o.busy || !tests.length} @click=${() => o.same(c.id)}>잇기
           <small><span>${cs.length === 1 ? "같은 사람" : `후보 ${i + 1}`}</span><span class="mq-dot"> · </span><span>${nm(c.name, c.name_no)}</span></small></button>`)}

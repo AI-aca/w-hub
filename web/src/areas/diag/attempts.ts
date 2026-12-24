@@ -33,7 +33,7 @@ async function load(app: App): Promise<void> {
   C.sel.clear();
   app.redraw();
 }
-const CONFLICT = "그사이 다른 분이 이 기록을 고쳤습니다. 목록을 새로 불러왔으니 다시 해 주세요.";
+const CONFLICT = "그사이 다른 분이 이 기록을 고쳤습니다. 목록을 다시 불러왔으니 다시 해 주세요.";
 
 // 응시 연도 = 한국 날짜 기준 공용 규칙(dates.ts — 채점 관리·성적표와 같음)
 /** 받은 목록을 이 화면 조건(고른 시험지)으로 */
@@ -63,7 +63,7 @@ export function attemptsMain(app: App): TemplateResult {
   const hd = head({
     title: "응시 기록", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}건</span>` : nothing}`,
     actions: html`${ed ? html`<button class="btn" aria-pressed=${C.deleted ? "true" : "false"} @click=${() => { C.deleted = !C.deleted; app.redraw(); }}>${C.deleted ? "삭제한 기록 접기" : "삭제한 기록 보기"}</button>` : nothing}
-      <button class="btn" @click=${() => void load(app)}>새로 불러오기</button>`,
+      <button class="btn" @click=${() => void load(app)}>다시 불러오기</button>`,
     cond: condBar(app, { summary: [C.year ? `${C.year}년` : "모든 해", C.grade || "모든 학년"].join(" · "), body: html`<div class="diag-row"><label class="cf"><span class="cf-l">응시 연도</span><select class="sel" data-testid="diag-att-year" .value=${live(C.year)} @change=${(e: Event) => pick("year", (e.target as HTMLSelectElement).value)}>
         <option value="" ?selected=${!C.year}>모든 해</option>${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}년</option>`)}</select></label>
       <label class="cf"><span class="cf-l">학년</span><select class="sel" data-testid="diag-att-grade" .value=${live(C.grade)} @change=${(e: Event) => pick("grade", (e.target as HTMLSelectElement).value)}>

@@ -11,7 +11,7 @@ import { extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrat
 import job, { BY, REF, SMS_KEY_B } from "../../tools/migrate/jobs/ysie.ts";
 import { assignmentsOf, asgAnswersOf, basisOf, matOf, YSIE_LINK_RE } from "../../tools/migrate/jobs/ysie_derive.ts";
 import { compareYsie } from "../../tools/migrate/ysie_compare.ts";
-import { copyFiles, FILE_JOBS, pairsOf, sha256Bytes, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
+import { copyFiles, FILE_JOBS, oldIdOf, pairsOf, sha256Bytes, undoFiles, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
 import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -266,6 +266,11 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
         eq([...newS.files.keys()].filter((x) => x.startsWith("materials/legacy-ysie-")).length, 2);
         const again = await copyFiles(pairs, src, dst, true);
         eq([again.same, again.copied], [3, 0], "두 번째는 같은 파일이라 건너뜀");
+        // 올린 파일 되돌리기: 자리 = 옮기기가 정한 자리 · 가리키는 줄이 없다고 치면 이 작업이 올린 3개만 지우고 작업공간 A 파일은 그대로
+        for (const p of pairs) eq(rules.filter((u) => u.newBucket === p.to[0]).map((u) => oldIdOf(u, p.to[1])), [p.old_id]);
+        const kept = new Map(newS.files), un = await undoFiles(data, src, dst, { rules, inUse: new Set(), apply: true, locked: (fn) => fn(new Set()) });
+        eq([un.listed, un.removed, un.failed, [...newS.files.keys()].sort()], [3, 3, 0, weiz.map(([p]) => p).sort()], JSON.stringify(un));
+        for (const [p, v] of kept) newS.files.set(p, v);
         const mt = pairs.find((p) => p.kind === "입학요강")!.to;
         newD.files.set(`${mt[0]}/${mt[1]}`, enc("%PDF-1 가상 다른 파일"));
         const d = await copyFiles(pairs, src, { url: newD.url, key: FAKE_KEY }, true);
