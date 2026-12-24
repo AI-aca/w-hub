@@ -336,3 +336,17 @@ test("줄 맞춤이 옮겨 가는 사이에 또 굴려도 떠난 줄로 되돌�
     expect(Math.round((await page.locator("main.main>.content").evaluate((c) => c.scrollTop) - was) / h * 10) / 10, `${part}줄 굴린 뒤 ${ms}ms 에 한 칸 더`).toBe(2);
   }
 });
+
+test("폭 1280 · 움직임 줄이기: 성적 통계 · 학생별 추이 · 계정 · 합격·링크 표가 상자 안에 들어감", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, `${A}/home`);
+  for (const r of [`naesin/stats?${EXAM}`, "admin/users", "apply", `naesin/student?${EXAM}`]) {
+    await page.goto(`/#/${A}/${r}`);
+    if (r.includes("student")) { await page.getByLabel("학생", { exact: true }).selectOption({ index: 1 }); await expect(page.locator("main table.nr-tbl.many")).toBeVisible(); }
+    await expect(page.locator("main .tbox > table.t tbody tr").first()).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(400);
+    expect(await page.locator("main .tbox > table.t").evaluateAll((ts) => ts.map((t) => Math.round(t.getBoundingClientRect().right - t.parentElement!.getBoundingClientRect().right)).filter((d) => d > 1)), r).toEqual([]);
+  }
+});
