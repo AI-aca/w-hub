@@ -64,6 +64,39 @@ test("8 날짜별 회차: 모의고사 날 회차 = '1회'(같은 날 마지막 
   await expect(page.getByTestId("tt-mock-loose")).toContainText("2회");
 });
 
+test("8-2 해설 날 고치기(원장님 12-24): 다른 수업 날 · 수업 없는 날 · 다음 수업 날로 되돌리기 · 새로 고침 뒤에도 그대로", async ({ page }) => {
+  await owner(page, "detail");
+  const rowOf = (date: string, time: string) => page.locator("table.tt tbody tr").filter({ hasText: date }).filter({ hasText: time });
+  const dlg = page.locator("dialog[open]");
+  const edit = page.getByRole("button", { name: "1회 해설 날 고치기" });
+  const set = async (d: string) => { await edit.click(); await dlg.getByLabel("해설 날").fill(d); await dlg.getByRole("button", { name: "저장", exact: true }).click(); await expect(dlg).toHaveCount(0, LOAD); };
+  await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회 해설", LOAD);
+  // 뒤에 수업이 없는 2회는 표 아래에서 정한다
+  await expect(page.getByTestId("tt-review-off")).toContainText("2회 해설 날 없음");
+  // 모의고사 날보다 앞이면 저장되지 않고 까닭이 보임
+  await edit.click();
+  await dlg.getByLabel("해설 날").fill("2026-11-07");
+  await dlg.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(dlg.getByRole("alert")).toContainText("앞일 수 없습니다", LOAD);
+  await dlg.getByRole("button", { name: "취소" }).click();
+  await page.getByRole("button", { name: "버리고 닫기" }).click();
+  await expect(dlg).toHaveCount(0);
+  // 시험 날 당일 수업으로
+  await set("2026-11-14");
+  await expect(rowOf("11-14", "10:00~12:00")).toContainText("1회 해설", LOAD);
+  await expect(rowOf("11-21", "10:00~12:00")).not.toContainText("해설");
+  // 수업이 없는 날로(센터에서 따로 하는 해설) → 표 아래 한 줄, 새로 고쳐도 그대로
+  await set("2026-11-25");
+  await expect(page.getByTestId("tt-review-off")).toContainText("1회 해설 2026-11-25", LOAD);
+  await page.reload();
+  await expect(page.getByTestId("tt-review-off")).toContainText("1회 해설 2026-11-25", LOAD);
+  await expect(page.locator("table.tt tbody")).not.toContainText("1회 해설");
+  // 다음 수업 날로 되돌리기
+  await edit.click();
+  await dlg.getByRole("button", { name: "다음 수업 날로 되돌리기" }).click();
+  await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회 해설", LOAD);
+});
+
 test("7 요일 틀 아래: 교시 구성 · 담당 강사(맡은 회차 수) · 정상주 / 모의고사주 · 운영 원칙 글 칸(저장)", async ({ page }) => {
   await owner(page, "summary");
   const per = page.getByTestId("tt-periods");

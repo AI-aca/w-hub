@@ -600,4 +600,29 @@ Deno.test({ name: "모의고사 날짜(termMockDays, 항목 175): 수업 열람 
   eq(Object.keys(d).sort(), ["days", "ok"], "점수 칸 없음");
 }});
 
+Deno.test({ name: "해설 날(0045 review_on): 손으로 정함 · 안 보내면 그대로 · 비우면 지움 · 모의고사 날보다 앞이면 거절 · 다른 모의고사로 바꾸면 지움 · 관리 권한만", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.c, name: "가상 해설날학기", starts_on: "2027-07-01", ends_on: "2027-08-31" }));
+  const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.c && x.name === "가상 해설날학기").id;
+  const mk = async (round: number, date: string) => (await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
+    values ('weiz', 'mock', 2089, ${round}, ${`가상 해설날 ${round}`}, ${date}, ${sql.json({})}) returning id::int as id`)[0].id as number;
+  const a1 = await mk(1, "2027-07-10"), a2 = await mk(2, "2027-07-24");
+  const { id } = ok200(await W("owner", "termMockSave", { term_id: t, assessment_id: a1 }));
+  const days = async () => ok200(await W("nv", "termMockDays", { term_id: t })).days;
+  const save = async (b: J, who = "owner") => { const r = ok200(await W("owner", "evalRounds", { term_id: t })).rounds.find((x: J) => x.id === id); return W(who, "termMockSave", { term_id: t, id, ver: r.ver, assessment_id: a1, ...b }); };
+  eq(await days(), [{ no: 1, date: "2027-07-10" }], "정하지 않은 회는 칸이 없음(다음 수업 날로 셈)");
+  ok200(await save({ review_on: "2027-07-31" }));
+  eq(await days(), [{ no: 1, date: "2027-07-10", review_on: "2027-07-31" }]);
+  ok200(await save({ rank_basis: "all" })); // 설정 화면의 석차 기준 바꾸기는 해설 날을 보내지 않는다
+  eq((await days())[0].review_on, "2027-07-31", "안 보내면 그대로");
+  const bad = await save({ rank_basis: "all", review_on: "2027-07-09" });
+  eq([bad.status, String(bad.json.error).includes("앞일 수 없습니다")], [400, true]);
+  eq((await save({ review_on: "2027-08-07" }, "nv")).status, 403, "관리 권한이 아니면 거절");
+  eq((await days())[0].review_on, "2027-07-31", "거절한 저장은 바꾸지 않음");
+  ok200(await save({ review_on: "" }));
+  eq(await days(), [{ no: 1, date: "2027-07-10" }], "비우면 지움");
+  ok200(await save({ review_on: "2027-07-31" }));
+  ok200(await save({ assessment_id: a2 }));
+  eq(await days(), [{ no: 1, date: "2027-07-24" }], "다른 모의고사로 바꾸면 앞 시험의 해설 날은 지움");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

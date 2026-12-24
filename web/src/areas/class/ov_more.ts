@@ -95,7 +95,7 @@ export function mockList(days: MockDay[]): TemplateResult {
       const g = gap(d.date);
       return html`<tr class=${d.date < now ? "past" : ""}><td class="num">${d.no}회</td><td class="c nw">${dlabel(d.date)}</td>
         <td class="c">${same.length ? `${same[0].week_label || "수업"} · ${[...new Set(same.flatMap((s) => s.cells.map((c) => subjName(c.subject_id)).filter(Boolean)))].join(", ")}` : "수업 없음"}</td>
-        <td class="c nw">${rv ? `${dlabel(rv.on_date)}${rv.week_label ? ` · ${rv.week_label}` : ""}` : "-"}</td>
+        <td class="c nw">${rv ? `${dlabel(rv.on_date)}${rv.week_label ? ` · ${rv.week_label}` : ""}` : d.review_on ? `${dlabel(d.review_on)} · 수업 없음` : "-"}</td>
         <td class="num">${g > 0 ? `${g}일 뒤` : g === 0 ? "오늘" : "지남"}</td></tr>`;
-    })}</tbody></table></div><p class="note" style="margin:var(--sp-2) var(--sp-4)">해설 = ${EV} 날 뒤 첫 수업 회차. 응시 대상 학년은 ${EV} 자료에 칸이 없어 보이지 않습니다.</p></div>`;
+    })}</tbody></table></div><p class="note" style="margin:var(--sp-2) var(--sp-4)">해설 = ${EV} 날 뒤 첫 수업 회차(손으로 정한 회는 그 날짜 — 시간표 › 날짜별 회차에서 고칩니다). 응시 대상 학년은 ${EV} 자료에 칸이 없어 보이지 않습니다.</p></div>`;
 }
