@@ -113,12 +113,12 @@ export async function readKind(tx: Tx, l: Ledger, k: Kind): Promise<Map<string, 
           grade: r.grade_at ?? "", class_name: r.class_name, total: num(r.total), max: num(r.max), breakdown: r.score_breakdown,
         }));
     case "item_details":
-      return rows(l, k, (x) => tx`select a.id::float8 as id, a.assessment_id, a.legacy_row,
+      return rows(l, k, (x) => tx`select a.id::float8 as id, a.assessment_id,
           coalesce(jsonb_agg(jsonb_build_object('no', i.no, 'section', i.area, 'difficulty', i.difficulty, 'max', i.max::float8, 'score', s.score::float8,
             'answer', s.answer, 'correct', s.correct, 'ai_graded', s.ai_graded, 'feedback', s.feedback) order by i.sort) filter (where i.id is not null), '[]'::jsonb) as items
           from assess.attempts a left join assess.item_scores s on s.attempt_id = a.id left join assess.items i on i.id = s.item_id
           where a.id = any(${x}::bigint[]) group by a.id`,
-        (r) => ({ paper: pm!.byAssess.get(Number(r.assessment_id)) ?? "", legacy_row: r.legacy_row, items: r.items }));
+        (r) => ({ paper: pm!.byAssess.get(Number(r.assessment_id)) ?? "", items: r.items }));
     case "comments":
       return rows(l, k, (x) => tx`select id::float8 as id, kind, section, body from assess.attempt_comments where id = any(${x}::bigint[])`,
         (r) => ({ kind: r.kind, section: r.section, body: r.body }));

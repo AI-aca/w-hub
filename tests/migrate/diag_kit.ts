@@ -16,12 +16,13 @@ const pick = <T>(r: () => number, a: readonly T[]) => a[Math.floor(r() * a.lengt
 const did = (p: string, i: number) => `${p}${String(i).padStart(12, "0")}xyz`;
 const media = (p: string, i: number, ext: string): MediaFile => ({ name: `가상_${i}.${ext}`, drive_id: did(p, i), bytes: 1000 + i, sha256: `${p}${i}`.padEnd(64, "0") });
 
-const Q_HEAD = ["문항번호", "영역", "세부영역", "문항유형", "난이도", "배점", "질문 내용", "지문 내용", "이미지URL", "보기(JSON)", "정답(텍스트 형식)", "모범답안", "세트번호", "라벨타입"];
+const Q_HEAD = ["문항번호", "영역", "세부영역", "문항유형", "난이도", "배점", "질문 내용", "지문 내용", "이미지URL", "보기(JSON)", "정답", "모범답안", "세트번호", "라벨타입"];
 const B_HEAD = ["세트번호", "질문 내용", "지문 내용", "이미지URL", "연결문항번호", "오디오URL", "오디오파일ID", "최대재생횟수"];
+/** 실제 옛 시트의 머리글 그대로(2026-12-24 받은 자료로 확인) */
 export const S_HEAD = [
-  "응시일", "학생ID", "학생명", "학년", "문항별상세",
+  "응시일", "학생ID", "학생명", "학년", "문항별상세(JSON)",
   ...SECTIONS.flatMap((x) => [`${x}_점수`, `${x}_만점`]), ...LEVELS.flatMap((x) => [`${x}_점수`, `${x}_만점`]),
-  "총점", "만점", "정답률(%)", "등록학급", "AI_종합코멘트", "AI_영역코멘트", "기타사항",
+  "총점", "만점", "정답률(%)", "등록학급", "AI_종합코멘트", "AI_영역코멘트(JSON)", "기타사항",
 ];
 
 export interface PaperSpec { prefix: string; questions: number; students: number; bundles: number }

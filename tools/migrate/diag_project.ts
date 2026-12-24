@@ -9,13 +9,14 @@ import { mediaTarget } from "./diag_media.ts";
 export const EXCLUDED: { kind: Kind; field: string; why: string }[] = [
   { kind: "settings", field: "(종류 전체)", why: "일반 설정 키/값을 담을 작업공간 표가 없음(bank.settings 는 고유명사·세부영역뿐, core.settings 는 전역 표). 로고·배너는 '로고·배너'로, 시험지·학급은 따로 옮김" },
   { kind: "class_avg", field: "legacy_row", why: "diag_class_avg 에 원본 행 번호 칸 없음" },
-  { kind: "papers", field: "created_date", why: "bank.papers 에 만든 날 칸 없음(시험 학년도 school_year 계산에만 씀 — 연도가 없으면 실행일 연도)" },
+  { kind: "papers", field: "created_date", why: "bank.papers 에 만든 날 칸 없음(시험 학년도는 --school-year 로 넘긴 값)" },
   { kind: "questions", field: "image(url:…)", why: "드라이브 주소가 아닌 사진 글자는 bank.media 줄이 없어 이을 수 없음(빈칸으로)" },
   { kind: "questions", field: "choices(배열 아님)", why: "choices 칸은 jsonb 배열만(읽지 못한 보기 글자는 빈 배열로)" },
   { kind: "bundles", field: "image·audio(url:…)", why: "드라이브 주소가 아닌 글자는 bank.media 줄이 없어 이을 수 없음(빈칸으로)" },
   { kind: "attempts", field: "rate", why: "assess.attempts 에 정답률 칸 없음(총점·만점으로 다시 셈)" },
   { kind: "attempts", field: "input_mode", why: "assess.attempts 에 입력 방식 칸 없음" },
   { kind: "attempts", field: "test_date 의 시각", why: "test_date 는 date 칸(날만). 날짜 꼴이 아닌 글자는 빈 값" },
+  { kind: "item_details", field: "legacy_row", why: "응시 줄(attempts.legacy_row)에 한 번만 둠 — 줄이 밀려도 문항 점수를 다시 쓰지 않게" },
   { kind: "item_details", field: "raw·len", why: "문항별상세 원문 JSON 글자를 담을 칸 없음(원문 지문 대조는 못 함 — 문항마다 펼친 값만 대조)" },
   { kind: "item_details", field: "items[].id·type·correct_answer·graded·verified", why: "assess.items·item_scores 에 칸 없음" },
   { kind: "comments", field: "section_raw 줄", why: "영역 코멘트 JSON 을 읽지 못한 원문 한 줄 — attempt_comments 는 영역 이름 없는 'section' 줄을 막음" },
@@ -65,12 +66,9 @@ export function breakdown8b(v: unknown, drop: () => void): Record<string, unknow
   return { sections: part(b.section), difficulties: part(b.difficulty), mode: "legacy" };
 }
 
-/** 14종 → 0031 이 담는 꼴. key 는 그대로(다시 돌려도 같음) */
-export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)): Projected {
-  const year = (t: unknown) => {
-    const y = Number(str(t).match(/(20\d\d|2100)/)?.[1]);
-    return y >= 2000 && y <= 2100 ? y : Number(today.slice(0, 4));
-  };
+/** 14종 → 0031 이 담는 꼴. key 는 그대로(다시 돌려도 같음). schoolYear = 옮기는 시험지 모두의 학년도 — 옛 자료에 없는 값이라 부르는 쪽이 꼭 준다(날짜에서 짐작하지 않음) */
+export function projectDiag(src: Records, schoolYear: number): Projected {
+  if (!Number.isInteger(schoolYear) || schoolYear < 2000 || schoolYear > 2100) throw new Error("시험 학년도(2000~2100)를 넘겨야 합니다.");
   const out = Object.fromEntries(KINDS.map((k) => [k, [] as Rec[]])) as unknown as Records, dropped: Record<string, number> = {};
   const media = new Set(src.media.filter((m) => str(m.data.drive_id) !== "").map((m) => `${m.data.paper}\u0000${m.data.kind}\u0000${m.data.drive_id}`));
   const bundles = new Set(src.bundles.map((b) => `${b.data.paper}\u0000${b.data.set_id}`));
@@ -86,13 +84,12 @@ export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600
   for (const r of src.papers) {
     const d = r.data;
     if (d.time_limit_min == null) bump(dropped, "시험지 권장 시간 빈칸 → 0(무제한)");
-    if (!/(20\d\d|2100)/.test(str(d.created_date))) bump(dropped, "시험지 만든 날 없음 → 시험 학년도는 실행일 연도");
     push("papers", r.key, {
       name: d.name, classification: d.classification, target_grade: d.target_grade, time_limit_min: d.time_limit_min ?? 0, sort: d.sort, deleted: false,
-      school_year: year(d.created_date),
+      school_year: schoolYear,
     });
   }
-  for (const r of src.deleted_papers) push("deleted_papers", r.key, { ...r.data, school_year: year(r.data.deleted_at_legacy) });
+  for (const r of src.deleted_papers) push("deleted_papers", r.key, { ...r.data, school_year: schoolYear });
   for (const r of src.questions) {
     const d = r.data, p = str(d.paper), no = str(d.no);
     let choices = d.choices;
@@ -135,7 +132,7 @@ export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600
     const d = r.data, items = (d.items ?? []) as Record<string, unknown>[];
     if (d.items == null) bump(dropped, "문항별상세 읽지 못함 → 문항 0");
     push("item_details", r.key, {
-      paper: d.paper, legacy_row: d.legacy_row,
+      paper: d.paper,
       items: items.map((i) => ({
         no: str(i.no) || "-", section: str(i.section), difficulty: str(i.difficulty), max: r1(i.max ?? 0), score: r1(i.score ?? null),
         answer: i.answer == null ? null : typeof i.answer === "string" ? i.answer : JSON.stringify(i.answer),
@@ -155,7 +152,7 @@ export function projectDiag(src: Records, today = new Date(Date.now() + 9 * 3600
 export function parentKey(kind: Kind, key: string): string | null {
   if (kind === "questions" || kind === "bundles" || kind === "media" || kind === "attempts") return key.match(/^(?:q|b|m|att):((?:paper|bak):[^:]+):/)?.[1] ?? null;
   const r = { key };
-  const m = r.key.match(/^(?:det|c):((?:paper|bak):[^:]+):(\d+)(?::|$)/);
+  const m = r.key.match(/^(?:det|c):((?:paper|bak):[^:]+):([^:]+)(?::|$)/);
   if ((kind === "item_details" || kind === "comments") && m) return `att:${m[1]}:${m[2]}`;
   return null;
 }

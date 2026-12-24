@@ -81,6 +81,27 @@ Deno.test("① 짝짓기: md5 없는 짝표는 폴더에 그 이름이 하나뿐
   eq([r4.no_id, r4.unmatched, r4.brand.length], [1, ["A_가상/image/image.png"], 1]);
 });
 
+Deno.test("①-2 이름이 같은 그림: md5 가 없어도 크기로 가름 · 내려받으며 '(1)' 이 붙어도 이음 · 크기까지 같으면 애매", async () => {
+  const F = "A_가상", a = await local(F, "batch_6.png", "가상 옛 판"), b = await local(F, "batch_6(1).png", "가상 새 판 — 더 긴 내용");
+  const row = (drive_id: string, bytes?: number, name = "batch_6.png") => ({ folder: F, box: "image" as const, name, drive_id, ...(bytes == null ? {} : { bytes }) });
+  const ids = (r: ReturnType<typeof attachIds>) => r.folders.get(F)!.images.map((x) => x.drive_id);
+  // 드라이브 목록(이름·크기만 있음)의 같은 이름 둘 → 차례와 상관없이 크기로
+  for (const m of [[row("idA", a.bytes), row("idB", b.bytes)], [row("idB", b.bytes), row("idA", a.bytes)]]) {
+    const r = attachIds([a, b], m);
+    eq([ids(r), r.ambiguous, r.unmatched, r.unused, r.name_only, r.by_size], [["idA", "idB"], [], [], 0, [], [`${F}/image/batch_6.png`, `${F}/image/batch_6(1).png`]]);
+  }
+  for (const name of ["batch_6 (1).png", "BATCH_6 (2).png"]) eq(ids(attachIds([a, { ...b, name }], [row("idA", a.bytes), row("idB", b.bytes)])), ["idA", "idB"]);
+  // 크기까지 같은 둘은 짐작하지 않음(짝표에 둘 · 받은 파일이 둘)
+  eq(attachIds([a, b], [row("idA", a.bytes), row("idB", a.bytes)]).ambiguous, [`${F}/image/batch_6.png`]);
+  const twin = { ...a, name: "batch_6(1).png" };
+  eq([ids(attachIds([a, twin], [row("idA", a.bytes), row("idB", b.bytes)])), attachIds([a, twin], [row("idA", a.bytes), row("idB", b.bytes)]).ambiguous.length], [["", ""], 2]);
+  // 짝표 한 줄에 크기가 없으면 그 줄일 수도 있으므로 잇지 않음
+  eq(ids(attachIds([a, b], [row("idA", a.bytes), row("idB")])), ["", ""]);
+  // 크기가 맞는 줄이 없으면 짝 없음, 이름 바탕이 다르면 크기만 같아도 잇지 않음
+  eq(attachIds([b], [row("idA", a.bytes)]).unmatched.length, 1);
+  eq(attachIds([b], [row("idX", b.bytes, "다른.png")]).unmatched.length, 1);
+});
+
 Deno.test("② 화면 올리기와 같은 규칙 · 확장자와 실제 종류가 다르면 실제 종류로(경로·mime 이 한 함수)", async () => {
   const it = (kind: PlanItem["kind"], mime: string): PlanItem => ({ key: "m:가상", kind, path: "p/img/x.png", mime, bytes: 0, sha256: "", local: "L" });
   eq(ruleOf(it("image", "image/png"), bytes("a.png", "가상")), null);
@@ -216,6 +237,25 @@ Deno.test("④ 명령 줄: plan · run(시험) · compare 끝 코드 · 출력�
     };
     const p = await run(["plan"], {});
     eq(p.code, 0, p.out);
+    // 짝표에 있는데 받은 폴더에 없는 파일: 스스로 멈춤 · 이름을 하나하나 허락해야만 넘어감 · 화면에는 수만, 이름은 목록 파일에
+    const heard = files.keys().filter((k) => k.includes("오디오창고")).toArray().slice(0, 2), names = heard.map((k) => { const s = k.split("/"); return `${s.at(-3)}/audio/${s.at(-1)}`; });
+    for (const k of heard) await Deno.rename(`${tmp}/${k}`, `${tmp}/빼둠_${k.split("/").at(-3)}_${k.split("/").at(-1)}`);
+    const lack = await run(["plan"], {});
+    eq(lack.code, 1, lack.out);
+    ok(lack.out.includes('"짝표에_있는데_없는_파일": 2'), lack.out);
+    const lackList = await Deno.readTextFile(`${tmp}/R.diag-media-list.txt`);
+    ok(names.every((n) => lackList.includes(n)), lackList);
+    for (const extra of [[], [`--allow-missing=${names[0]}`], ["--accept-gaps", "--accept-ambiguous"]]) {
+      const r = await run(["run", ...extra]);
+      eq([r.code, S.files.size], [1, 0], r.out);
+      ok(r.out.includes(`짝표에 있는데 받은 폴더에 없는 파일이 ${extra.length === 1 ? 1 : 2}개`), r.out);
+    }
+    const typo = await run(["run", ...names.map((n) => `--allow-missing=${n}`), "--allow-missing=A_없는/audio/x.mp3"]);
+    eq(typo.code, 1, typo.out);
+    ok(typo.out.includes("없는 파일이 아닙니다"), typo.out);
+    eq((await run(["run", ...names.map((n) => `--allow-missing=${n}`)])).code, 0, "모두 이름으로 허락하면 돎");
+    for (const k of heard) await Deno.rename(`${tmp}/빼둠_${k.split("/").at(-3)}_${k.split("/").at(-1)}`, `${tmp}/${k}`);
+    eq((await run(["plan"], {})).code, 0, "다 갖추면 다시 통과");
     ok(p.out.includes(`"올릴_파일": ${plan.items.length}`), p.out);
     // 짝표에 md5 가 없어 모두 이름만으로 이음 → 그 수를 따로, 이름은 받은 폴더 옆 목록 파일에만
     const named = plan.items.filter((i) => i.kind !== "brand").length;
@@ -224,8 +264,29 @@ Deno.test("④ 명령 줄: plan · run(시험) · compare 끝 코드 · 출력�
     ok(listed.includes(`이름만으로_이은_파일(${named})`) && listed.includes("가상_"), listed);
     // 파일 먼저: 저장소가 비어 있으면 diag.ts run --apply 는 DB 에 붙기 전에 멈춘다(대상 DB 는 닿을 수 없는 주소 — 붙으려 했다면 접속 오류가 남)
     const diag = cli.replace(/diag_media_cli\.ts$/, "diag.ts");
+    const dcli = async (args: string[]) => {
+      const o = await new Deno.Command(Deno.execPath(), { args: ["run", "-A", diag, ...args, `--source=${tmp}/R`, `--settings=${tmp}/S/설정.json`, `--manifest=${tmp}/S/짝표.json`, "--target=postgres://postgres@localhost:1/none"],
+        env: { TARGET_STORAGE_URL: S.url, TARGET_STORAGE_KEY: FAKE_KEY }, clearEnv: false }).output();
+      return { code: o.code, out: new TextDecoder().decode(o.stdout) + new TextDecoder().decode(o.stderr) };
+    };
+    // 시험 학년도는 짐작하지 않음: 안 주거나 해가 아니면 접속하기 전에 멈춤
+    for (const y of [[], ["--school-year="], ["--school-year=26"], ["--school-year=2101"]]) {
+      for (const c of [["plan"], ["run"], ["compare"]]) {
+        if (c[0] !== "plan" && y.length) continue;
+        const r = await dcli([...c, ...y]);
+        eq(r.code, 1, r.out);
+        ok(r.out.includes("--school-year=<연도>") && !/ECONNREFUSED|connect/i.test(r.out), r.out);
+      }
+    }
+    // 파일이 없으면 DB 쪽도 같은 규칙으로 멈춤(시험 실행도)
+    const one = heard[0], hide = `${tmp}/빼둠.mp3`;
+    await Deno.rename(`${tmp}/${one}`, hide);
+    const dl = await dcli(["run", "--school-year=2026"]);
+    eq(dl.code, 1, dl.out);
+    ok(dl.out.includes("짝표에 있는데 받은 폴더에 없는 파일이 1개") && !dl.out.includes("가상_") && !/ECONNREFUSED/.test(dl.out), dl.out);
+    await Deno.rename(hide, `${tmp}/${one}`);
     const d0 = await new Deno.Command(Deno.execPath(), {
-      args: ["run", "-A", diag, "run", "--apply", `--source=${tmp}/R`, `--settings=${tmp}/S/설정.json`, `--manifest=${tmp}/S/짝표.json`, "--target=postgres://postgres@localhost:1/none"],
+      args: ["run", "-A", diag, "run", "--apply", "--school-year=2026", `--source=${tmp}/R`, `--settings=${tmp}/S/설정.json`, `--manifest=${tmp}/S/짝표.json`, "--target=postgres://postgres@localhost:1/none"],
       env: { TARGET_STORAGE_URL: S.url, TARGET_STORAGE_KEY: FAKE_KEY }, clearEnv: false,
     }).output();
     const dout = new TextDecoder().decode(d0.stdout) + new TextDecoder().decode(d0.stderr);

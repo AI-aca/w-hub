@@ -37,7 +37,7 @@ async function source(): Promise<DiagSource> {
 async function sha256Bytes(b: Uint8Array) {
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b as Uint8Array<ArrayBuffer>))].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
-const records = async (): Promise<Records> => projectDiag(parseDiag(await source()).records, "2026-12-18").records;
+const records = async (): Promise<Records> => projectDiag(parseDiag(await source()).records, 2026).records;
 const banner = () => sql`select mime, width, height, data, updated_by from core.brand_assets where workspace_id = ${WS} and slot = 'banner' and center_id is null`;
 const ledger = () => count("select count(*) as n from core.migration_rows where job = 'diag_banner'");
 const kindOf = (p: { kinds: { kind: string; insert: number; update: number; same: number; remove: number; skip: number }[] }) => {
