@@ -12,7 +12,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { admHref, withQ } from "../../shared/core/route";
 import { ask, errMsg, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
-import { saveState, type SaveSt } from "../../shared/ui/save_state";
+import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -59,11 +59,11 @@ async function load(app: App): Promise<void> {
   } catch (e) { if (my !== M.seq) return; M.err = errMsg(e); M.errY = y; M.errK = k; }
   M.loadingYear = ""; app.redraw();
 }
-/** 저장 하나(칸·날짜·면접일): 서버가 답한 뒤에만 '저장됨'. 409 면 남의 값을 덮지 않고 새로 불러와 알린다 */
-async function run(app: App, fn: () => Promise<unknown>, ok: string): Promise<boolean> {
+/** 저장 하나(칸·날짜·면접일): 서버가 답한 뒤에만 '저장됨'. 409 면 남의 값을 덮지 않고 새로 불러와 알린다. del = 삭제(막히면 저장할 것이 없으므로 '저장 안 됨'을 남기지 않음) */
+async function run(app: App, fn: () => Promise<unknown>, ok: string, del = false): Promise<boolean> {
   M.busy = true; M.st = "saving"; M.msg = ""; app.redraw();
   try { await fn(); M.st = "saved"; M.msg = ok; return true; } catch (e) {
-    M.st = "failed"; M.msg = errMsg(e);
+    M.st = del && refused(e) ? "" : "failed"; M.msg = errMsg(e);
     toast(e instanceof ApiError && e.status === 409 ? `${M.msg} 최신 일정을 다시 불러왔습니다.` : M.msg, "bad");
     return false;
   } finally { M.busy = false; await load(app); }
@@ -176,21 +176,23 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
 }
 
 async function delDay(app: App, d: Resp, x: Day): Promise<void> {
-  let n = d.slots.filter((s) => s.day_id === x.id).length;
+  const of = (r: Resp | null) => (r?.slots ?? []).filter((s) => s.day_id === x.id).map((s) => ({ id: s.id, ver: s.ver }));
+  const sig = (L: { id: number; ver: number }[]) => L.map((s) => `${s.id}:${s.ver}`).sort().join();
+  let seen = of(d), n = seen.length;
   const other = new Set(d.students.filter((s) => s.other_center).map((s) => s.id));
   const o = d.slots.filter((s) => s.day_id === x.id && other.has(s.student_id)).length;
   if (o) { toast(`이 날짜에 다른 센터 학생이 든 칸이 ${o}개 있어 지울 수 없습니다. ${OTHER_CENTER}`, "bad"); return; }
-  const askDel = (was?: number) => ask("모의면접 날짜 삭제", `${was == null ? "" : `그사이 다른 분이 배정을 바꿔 ${was}칸에서 ${n}칸이 되었습니다. `}${dayLabel(x.day_date)} 모의면접 날짜를 삭제할까요?${n ? ` 이 날 배정한 학생 칸 ${n}개도 함께 삭제됩니다.` : ""}`, "삭제");
+  const askDel = (was?: number) => ask("모의면접 날짜 삭제", `${was == null ? "" : was === n ? "그사이 다른 분이 배정한 학생을 바꿨습니다. " : `그사이 다른 분이 배정을 바꿔 ${was}칸에서 ${n}칸이 되었습니다. `}${dayLabel(x.day_date)} 모의면접 날짜를 삭제할까요?${n ? ` 이 날 배정한 학생 칸 ${n}개도 함께 삭제됩니다.` : ""}`, "삭제");
   if (!await askDel()) return;
-  // 지우기 직전에 다시 받아, 그사이 배정한 칸 수가 달라졌으면 지우지 않고 새 수로 다시 묻는다(칸 배정은 날짜의 판을 올리지 않아 서버가 막지 못함 — 저장 걷기 12-24)
+  // 지우기 직전에 다시 받아, 그사이 배정이 달라졌으면 지우지 않고 다시 묻는다. 받은 뒤 지우기까지의 짧은 틈은 본 칸들(slots)을 같이 보내 서버가 막는다(저장 걷기 12-24)
   for (;;) {
     try { await load(app); if (M.err) throw new Error(M.err); } catch (e) { toast(errMsg(e), "bad"); return; }
-    const was = n;
-    n = (M.data?.slots ?? []).filter((s) => s.day_id === x.id).length;
-    if (n === was) break;
-    if (!await askDel(was)) return;
+    const was = seen;
+    seen = of(M.data); n = seen.length;
+    if (sig(seen) === sig(was)) break;
+    if (!await askDel(was.length)) return;
   }
-  await run(app, () => api("admMockDayDelete", { id: x.id, ver: x.ver }), "삭제했습니다.");
+  await run(app, () => api("admMockDayDelete", { id: x.id, ver: x.ver, slots: seen }), "삭제했습니다.", true);
 }
 
 /** 날짜 추가·고치기 창: 날짜·구분·시작·끝·칸 길이·휴식 칸(칸 시각 중 고름)·면접관(쉼표로 나눔).

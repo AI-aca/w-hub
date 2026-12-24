@@ -6,7 +6,7 @@ import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { CODE_KINDS, type CodeKind, KIND_LABEL } from "../../shared/core/paper_calc";
 import { card } from "../../shared/ui/card";
-import { saveState, type SaveSt } from "../../shared/ui/save_state";
+import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, nw, openChoice, toast } from "../../shared/ui/ui";
@@ -42,14 +42,16 @@ async function loadCounts(app: App): Promise<void> {
   app.redraw();
 }
 
-async function run(app: App, fn: () => Promise<void>): Promise<void> {
+/** del = 삭제: 서버가 막으면 저장할 것이 없으므로 '저장 안 됨'을 남기지 않는다 */
+async function run(app: App, fn: () => Promise<void>, del = false): Promise<void> {
   if (SG.busy) return;
   SG.busy = true; SG.st = "saving"; SG.stMsg = ""; SG.retry = null; app.redraw();
   try {
     await fn();
     if (SG.st === "saving") { SG.st = "saved"; SG.stMsg = `자동 저장됨 ${nowHm()}`; }
   } catch (e) {
-    SG.st = "failed"; SG.stMsg = errMsg(e); SG.retry = () => void run(app, fn);
+    if (del && refused(e)) SG.st = "";
+    else { SG.st = "failed"; SG.stMsg = errMsg(e); SG.retry = () => void run(app, fn, del); }
     toast(errMsg(e), "bad");
   } finally { SG.busy = false; app.redraw(); }
 }
@@ -66,7 +68,7 @@ async function saveSubject(app: App, s: Subject, patch: Partial<Subject> & { del
     putSubjects(r.subjects);
     void loadCounts(app);
     if (patch.delete) toast("삭제했습니다.", "ok");
-  });
+  }, patch.delete === true);
 }
 
 async function moveSubject(app: App, list: Subject[], idx: number, dir: "up" | "down"): Promise<void> {
@@ -123,7 +125,7 @@ async function saveCodes(app: App, raw: string, fromList: string[], force = fals
       openChoice("다른 분이 먼저 바꿨습니다", (close) => html`
         <div class="db">다른 분이 이 선택 목록을 먼저 바꿨습니다. 지금 저장된 목록을 그대로 두거나, 내가 적은 목록으로 바꿀 수 있습니다.</div>
         <div class="df">
-          <button class="btn" @click=${() => { close(); app.redraw(); }}>그대로 두기</button>
+          <button class="btn" @click=${() => { close(); SG.st = ""; app.redraw(); }}>그대로 두기</button>
           <button class="btn pri" @click=${() => { close(); void saveCodes(app, raw, r.names ?? [], true); }}>내 목록으로 바꾸기</button>
         </div>`, { leave: null });
       return;
@@ -147,7 +149,7 @@ async function saveCenterName(app: App, raw: string, fromVal: string, force = fa
       openChoice("다른 분이 먼저 바꿨습니다", (close) => html`
         <div class="db">다른 분이 학원 표시 이름을 "${r.display_name || "빈칸"}"(으)로 먼저 바꿨습니다.</div>
         <div class="df">
-          <button class="btn" @click=${() => { close(); app.redraw(); }}>그대로 두기</button>
+          <button class="btn" @click=${() => { close(); SG.st = ""; app.redraw(); }}>그대로 두기</button>
           <button class="btn pri" @click=${() => { close(); void saveCenterName(app, v, r.display_name, true); }}>내 이름으로 바꾸기</button>
         </div>`, { leave: null });
       return;

@@ -18,6 +18,7 @@ const C = { busy: false, subj: "", level: "중" as "중" | "고", key: "", notes
 const dk = (u: string) => `${C.subj}|${C.level}|${u}`;
 const wideOf = (app: App) => !accessOf(app, "analysis")?.center_ids;
 
+/** 켜고 끄기는 그 과목 하나만 보낸다(서버가 지금 저장된 목록에서 그 과목만 바꿈) — 목록을 통째로 보내면 그사이 다른 분이 켜고 끈 과목이 말없이 되돌아간다(저장 걷기 12-24) */
 async function saveSubjects(app: App, body: Record<string, unknown>): Promise<void> {
   if (C.busy) return;
   C.busy = true; app.redraw();
@@ -32,13 +33,10 @@ export function aiSubjectsCard(app: App): TemplateResult {
   void loadReady(app);
   // 고를 과목 = 과목 표의 과목 + 지금 대상·기본값에 든 과목(과목 표에 아직 없는 '과학' 같은 것도 보이게 — 항목 117 총괄 판정 msg_d25bb3d6a1a7)
   const r = AIS.ready, wide = wideOf(app);
-  const subs = [...new Set([...subjectsOf().map((s) => s.name), ...(r?.subjects ?? []), ...(r?.base ?? [])])].map((name) => ({ name }));
+  const all = () => [...new Set([...subjectsOf().map((s) => s.name), ...(AIS.ready?.subjects ?? []), ...(AIS.ready?.base ?? [])])].map((name) => ({ name }));
+  const subs = all();
   const on = (name: string) => !subjectOff(name);
-  const flip = (name: string, v: boolean) => {
-    const list = subs.filter((s) => (s.name === name ? v : on(s.name))).map((s) => s.name);
-    if (!list.length) { toast("대상 과목을 하나 이상 켜 주세요.", "bad"); app.redraw(); return; }
-    void saveSubjects(app, { subjects: list });
-  };
+  const flip = (name: string, v: boolean) => void saveSubjects(app, { subject: name, on: v, all: all().map((s) => s.name) });
   const now = r ? (r.subjects.length ? r.subjects.join("·") : "모든 과목") : "…";
   return card("AI 분석 대상 과목", html`
     <p class="note" style="margin:0 0 8px">지금: ${now}${r && !r.set ? " (기본값)" : ""} · 대상이 아닌 과목은 [시험지로 AI 분석]을 끄고 까닭을 보입니다.</p>

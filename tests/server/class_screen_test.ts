@@ -169,7 +169,7 @@ Deno.test({ name: "S1 반편성 칸 저장: 칸 이름 + from · 이미 그 값 
 Deno.test({ name: "S2 시간표 칸 하나: 응답은 칸만 · 충돌 · 성적 있는 칸 비우기 막음 · 휴강 칸 막음 · 회차 줄(평가 표시·날짜·주차 이름)은 그대로 · 옛 줄 저장은 409 · 담당 강사", ...opts, fn: async () => {
   const s0 = await sess(I.s2);
   let j = ok200(await W("ed", "sessionCellSave", { term_id: I.term, session_id: I.s2, class_id: I.A, field: "note", value: "보강", from: "" }));
-  eq(Object.keys(j).sort(), ["cell", "ok", "ver"], "학기 전체를 다시 보내지 않음");
+  eq(Object.keys(j).sort(), ["cell", "ok", "prev_ver", "ver"], "학기 전체를 다시 보내지 않음");
   eq([j.cell.note, j.cell.subject_id, j.cell.staff_id, j.ver], ["보강", I.alg, I.S1, s0.ver + 1]);
   eq(ok200(await W("ed", "sessionCellSave", { term_id: I.term, session_id: I.s2, class_id: I.A, field: "note", value: "다른", from: "옛" })).conflict, true);
   j = ok200(await W("ed", "sessionCellSave", { term_id: I.term, session_id: I.s2, class_id: I.A, field: "subject_id", value: I.phy, from: I.alg }));
@@ -195,7 +195,19 @@ Deno.test({ name: "S2 시간표 칸 하나: 응답은 칸만 · 충돌 · 성적
   ok200(await W("ed", "sessionCellSave", { term_id: I.term, session_id: I.s2, class_id: I.B, field: "staff_id", value: I.S2, from: null }));
   // 요일 틀 칸
   j = ok200(await W("ed", "slotCellSave", { term_id: I.term, slot_id: I.slot, class_id: I.B, field: "note", value: "틀 메모", from: "" }));
-  eq(Object.keys(j).sort(), ["cell", "ok", "ver"]);
+  eq(Object.keys(j).sort(), ["cell", "ok", "prev_ver", "ver"]);
+  eq(j.ver, j.prev_ver + 1, "내 저장이 하나 올림");
+  j = ok200(await W("ed", "slotCellSave", { term_id: I.term, slot_id: I.slot, class_id: I.B, field: "note", value: "틀 메모", from: "옛 값" }));
+  eq(j.ver, j.prev_ver, "이미 그 값이면 안 올림");
+  // 줄 고치기: cells 를 안 보내면 반 칸은 그대로(성적 있는 칸이 있어도 됨), 휴강으로 바꾸기는 지금처럼 막힘
+  const slotNow = async () => ok200(await W("ed", "classTerm", { term_id: I.term })).slots.find((x: J) => x.id === I.slot);
+  const sl0 = await slotNow();
+  ok200(await W("ed", "slotSave", { term_id: I.term, id: I.slot, ver: sl0.ver, weekday: sl0.weekday, start_t: sl0.start_t, end_t: sl0.end_t }));
+  eq((await slotNow()).cells, sl0.cells, "시간대: 반 칸 그대로");
+  const { cells: c0, ...r0 } = await sess(I.s1);
+  ok200(await W("ed", "sessionSave", { term_id: I.term, ...r0 }));
+  eq((await sess(I.s1)).cells, c0, "회차: 반 칸 그대로");
+  eq((await W("ed", "sessionSave", { term_id: I.term, ...r0, ver: r0.ver + 1, kind: "holiday" })).status, 400, "성적 있는 회차는 휴강으로 못 바꿈");
   eq(ok200(await W("ed", "slotCellSave", { term_id: I.term, slot_id: I.slot, class_id: I.B, remove: true })).cell, null);
   ok200(await W("ed", "slotCellSave", { term_id: I.term, slot_id: I.slot, class_id: I.B, field: "subject_id", value: I.phy, from: null }));
   ok200(await W("ed", "slotCellSave", { term_id: I.term, slot_id: I.slot, class_id: I.B, field: "staff_id", value: I.S2, from: null }));

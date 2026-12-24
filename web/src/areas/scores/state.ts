@@ -12,7 +12,7 @@ import { parseRoute } from "../../shared/core/route";
 export type Subj = "math" | "sci";
 export const SUBJ_KO: Record<Subj, string> = { math: "수학", sci: "과학" };
 export const GRADES = ["초6", "중1", "중2", "중3"];
-export interface ExamRow { id: number; school_year: number; round: number; title: string; date: string | null; in_mock_total: boolean; takers: number; updated_at: string; updated_by: string; updated_by_name?: string }
+export interface ExamRow { id: number; school_year: number; round: number; title: string; date: string | null; in_mock_total: boolean; takers: number; updated_at: string; updated_by: string; updated_by_name?: string; /** 시험 판(삭제할 때 본 판으로 보냄). 배포 전 서버면 없음 */ ver?: number }
 export interface Item { id: number | null; no: string; area: string; max: number }
 export interface Cutoff { id?: number; name: string; math: Num; sci: Num; total?: Num }
 export interface Taker {
@@ -76,6 +76,14 @@ export function rememberView(v: Subj | "all"): void { try { localStorage.setItem
 export async function loadList(app: App): Promise<void> {
   try { M.list = (await api<{ rows: ExamRow[] }>("mockList")).rows; M.err = ""; } catch (e) { M.err = errMsg(e); M.list = []; }
   app.redraw();
+}
+
+/** 지금 연 시험을 새로 받았거나 내가 고쳤으면 목록의 그 줄도 같은 판으로 — 내가 고친 것을 '그사이 다른 분이 고침'으로 막지 않게 */
+export function listSync(): void {
+  const s = M.sheet, row = s && M.list?.find((x) => x.id === s.exam.id);
+  if (!s || !row || row.ver == null || s.exam.ver < row.ver) return;
+  const { ver, title, school_year, round, in_mock_total } = s.exam;
+  Object.assign(row, { ver, title, school_year, round, in_mock_total, takers: s.takers.length });
 }
 
 const sheetOf = (r: Changed): Sheet => ({ exam: r.exam!, items: r.items!, cutoffs: r.cutoffs!, takers: r.takers! });

@@ -34,7 +34,7 @@ type St = "open" | "done" | "all";
 interface Row {
   kind: "low5" | "low3" | "alert"; student_id: string; name: string; class_id: number; subject_id: number | null; staff_id: string | null;
   why: string; date: string; score: number | null; avg: number | null; logs: Fu[]; st: "over" | "wait" | "pend" | "late" | "done";
-  chip: TemplateResult; fu: { from: string; alert_key?: string };
+  chip: TemplateResult; fu: { from: string; alert_key?: string; win?: { from: string; to: string; logs: number } };
 }
 const KIND: Record<Row["kind"], string> = { low5: "반 하위 5", low3: "과목 하위 3", alert: "경보" };
 const RANK: Record<Row["st"], number> = { over: 0, wait: 1, pend: 2, late: 3, done: 4 };
@@ -74,12 +74,12 @@ function allRows(d: { f: FResp; a: AResp }): Row[] {
     for (const r of c.focus) {
       const logs = f.follows.filter((x) => x.student_id === r.student_id);
       out.push({ kind: "low5", student_id: r.student_id, name: r.name, class_id: c.id, subject_id: null, staff_id: c.homeroom_staff_id, score: r.score, avg: r.avg, logs,
-        st: logs.length ? "done" : "pend", chip: pend(logs.length), fu: { from: f.win.from }, date: "-", why: `취약 과목 ${subjName(r.weak ?? null) || "-"}` });
+        st: logs.length ? "done" : "pend", chip: pend(logs.length), fu: { from: f.win.from, win: { from: f.win.from, to: f.win.to, logs: logs.length } }, date: "-", why: `취약 과목 ${subjName(r.weak ?? null) || "-"}` });
     }
     for (const s of c.subjects) for (const r of s.items) {
       const logs = f.follows.filter((x) => x.student_id === r.student_id && x.subject_id === s.subject_id);
       out.push({ kind: "low3", student_id: r.student_id, name: r.name, class_id: c.id, subject_id: s.subject_id, staff_id: s.staff_id, score: r.score, avg: r.avg, logs,
-        st: logs.length ? "done" : "pend", chip: pend(logs.length), fu: { from: f.win.from }, date: "-", why: `낮은 항목 ${r.cause || "-"}` });
+        st: logs.length ? "done" : "pend", chip: pend(logs.length), fu: { from: f.win.from, win: { from: f.win.from, to: f.win.to, logs: logs.length } }, date: "-", why: `낮은 항목 ${r.cause || "-"}` });
     }
   }
   for (const x of a.alerts) {
@@ -183,7 +183,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
       <div class="kpi"><div class="k">처리할 것</div><div class="v" style=${s.open ? "color:var(--bad)" : ""}>${s.open}<small>건</small></div><div class="s">미조치 ${s.pend} · 경보 대기 ${s.wait} · 기한 경과 ${s.over}</div></div>
       <div class="kpi"><div class="k">조치 완료</div><div class="v">${s.done}<small>/ ${s.n}건</small></div><div class="s">늦은 조치 포함</div></div>
       <div class="kpi"><div class="k">경보 기한 내 대응률</div><div class="v">${s.rate == null ? "-" : s.rate.toFixed(0)}<small>%</small></div><div class="s">기한 ${c.days}일 안에 조치 기록</div></div>
-      <div class="kpi"><div class="k">경보 평균 대응 일수</div><div class="v">${s.avg == null ? "-" : s.avg.toFixed(1)}<small>일</small></div><div class="s">경보 뒤 첫 조치까지</div></div></div>
+      <div class="kpi"><div class="k">경보 평균 대응 일수</div><div class="v">${s.avg == null ? "-" : f1(s.avg)}<small>일</small></div><div class="s">경보 뒤 첫 조치까지</div></div></div>
     ${p.pick === "all" && p.by === "teacher" ? overall(app, d, p) : nothing}
     ${table(app, F, after)}</div>`;
 }
@@ -199,7 +199,7 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
   // 까닭 칸 글: 점수가 있는 줄(반 하위)은 "… · 62.0점 · 반 평균 −12.0"까지(점수 · 반 평균 대비 칸을 따로 두지 않음 — 경보 줄은 둘 다 비어 있었음, 총괄 결정 12-21)
   const whyText = (r: Row) => r.score == null ? r.why : `${r.why} · ${f1(r.score)}점${r.avg == null ? "" : ` · 반 평균 ${gap(r)}`}`;
   const fuKey = (r: Row) => `${r.kind}:${r.student_id}:${r.subject_id ?? ""}:${r.fu.alert_key ?? ""}`;
-  const btn = (r: Row) => ed ? html`<button class="btn sm" data-act="fu" data-fu=${fuKey(r)} @click=${() => openFu({ student_id: r.student_id, name: r.name, subject_id: r.subject_id, staff_id: r.staff_id, from: r.fu.from, back: fuKey(r),
+  const btn = (r: Row) => ed ? html`<button class="btn sm" data-act="fu" data-fu=${fuKey(r)} @click=${() => openFu({ student_id: r.student_id, name: r.name, subject_id: r.subject_id, staff_id: r.staff_id, from: r.fu.from, win: r.fu.win, back: fuKey(r),
     alert_key: r.fu.alert_key ?? null, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 상담 15분 등)" }, after)}>기록 남기기</button>` : "-";
   if (phone()) {
     return html`<div role="list" aria-label="관리 대상">${L.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st} style="margin-bottom:var(--sp-3)">

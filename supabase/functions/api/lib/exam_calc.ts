@@ -5,6 +5,7 @@
 //   그 회에 과학 칸이 아예 없으면 수학 백분율 × 2, 수학 칸이 없으면 과학 백분율 × 2(기록표에 없는 경우 — 일부러 정함).
 // 석차 = 같은 점수 같은 석차(1,1,3). 기준 인원 = rank_basis 'course'(특강 수강생만) · 'all'(점수가 있는 응시자 전체).
 // 결과는 옛 성적표 계산(lib/weekly_report.ts MockS)과 같은 모양이라 성적표·리포트·엑셀 백업이 그대로 읽는다. 칸 번호 = 학기 안 칸 이름 번호(key).
+import { R9, rankAmong as rankIn } from "./round1.ts";
 import type { MockS, MockStat, MockSum } from "./weekly_report.ts";
 
 export interface EPart { id: number; key: number; label: string; category: string; max: number; sort: number }
@@ -21,7 +22,7 @@ export interface ExamS extends MockS {
 
 const mean = (a: number[]): number | null => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 /** 같은 점수 같은 석차: 1 + 나보다 높은 점수 수 */
-export const rankIn = (vals: number[], v: number): number => 1 + vals.filter((x) => x > v).length;
+export { rankIn };
 
 /** 한 회차 계산. basis: 석차 기준 인원(null = 점수가 있는 응시자 전체). conv: 모의고사 환산 비율(수학 km · 과학 ks) */
 export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; ks: number }, basis: Set<string> | null): ExamS {
@@ -29,7 +30,7 @@ export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; 
   const byId = new Map(P.map((p) => [p.id, p]));
   const math = P.filter((p) => p.category === "수학"), sci = P.filter((p) => p.category === "과학");
   const mxAll = math.length ? math.reduce((a, p) => a + p.max, 0) : null, sxAll = sci.length ? sci.reduce((a, p) => a + p.max, 0) : null;
-  const R9 = (x: number) => Math.round(x * 1e9) / 1e9; // 100 × 1.2 · 120 × 2/3 을 120 · 80 으로(소수 끝 자리 흔들림 없이 기록표와 같은 수)
+  // 100 × 1.2 · 120 × 2/3 을 120 · 80 으로(소수 끝 자리 흔들림 없이 기록표와 같은 수)
   const A = R9((mxAll ?? 0) * conv.km), B = R9((sxAll ?? 0) * conv.ks);
   const raw = new Map<string, Map<number, EScore>>();
   for (const x of scores) {

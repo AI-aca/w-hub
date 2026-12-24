@@ -104,6 +104,28 @@ test("계정·권한 SV6: 내 계정은 원장 해제·삭제 전에 안내, 거
   expect((await call(page.request, "userList")).users.find((u: J) => u.email === "owner@test.kr").is_owner).toBe(true);
 });
 
+test("계정·권한 SV6: 거절 글을 보자마자(0.3초 안) [삭제]를 눌러도 붉은 안내는 하나 — 이미 보인 앞 까닭을 실패 띠가 또 알리지 않음", async ({ page }) => {
+  await as(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/admin/users");
+  await page.getByRole("row", { name: /owner@test.kr/ }).getByRole("button", { name: /고치기$/ }).click();
+  const d = page.getByRole("dialog", { name: "계정 편집" });
+  await d.getByLabel("원장 권한").uncheck();
+  // 거절 글이 그려지는 대로 곧바로 누른다(사람 손 · 빠른 시험에서 나던 틈을 늘 똑같이)
+  await d.evaluate((el) => {
+    const o = new MutationObserver(() => {
+      if (!el.querySelector("[data-testid=form-error]")) return;
+      o.disconnect();
+      setTimeout(() => [...el.querySelectorAll<HTMLButtonElement>(".df button")].find((b) => b.textContent === "삭제")!.click(), 50);
+    });
+    o.observe(el, { childList: true, subtree: true });
+  });
+  await d.getByRole("button", { name: "저장" }).click();
+  await expect(d.getByTestId("form-error")).toContainText("삭제할 수 없습니다");
+  await page.waitForTimeout(600); // 실패 띠는 0.3초 뒤에 뜬다
+  await expect(d.locator("[role=alert]")).toHaveCount(1);
+  await expect(page.locator(".net-band")).toHaveCount(0);
+});
+
 test("계정·권한 SV6: 승인된 원장이 그 계정 하나뿐이면 미리 안내(다른 원장이 있으면 안내 없음)", async ({ page }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/users");

@@ -76,14 +76,15 @@ const rowOf = setupRow;
 const CATS = ["수학", "과학", "기타"];
 
 export default [
-  /** 요일 틀 반 칸 하나(과목·강사·메모) 또는 칸 비우기. 받음: { ok, cell(반 칸 또는 null), ver(줄의 새 ver) } */
+  /** 요일 틀 반 칸 하나(과목·강사·메모) 또는 칸 비우기. 받음: { ok, cell(반 칸 또는 null), ver(줄의 새 ver), prev_ver(이 저장 직전 ver — 화면이 본 판과 다르면 그사이 다른 저장이 끼었음) } */
   defineAction({
     name: "slotCellSave", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
       const id = numIn(body.slot_id, "시간대");
-      if (!(await tx`select 1 from class.slots where id = ${id} and term_id = ${t.id} for update`).length) fail("없는 시간대입니다.", 404, "not_found");
-      return await cellSave(tx, ws, me, access, t, "slot", id, body);
+      const [s] = await tx`select ver from class.slots where id = ${id} and term_id = ${t.id} for update`;
+      if (!s) fail("없는 시간대입니다.", 404, "not_found");
+      return { ...(await cellSave(tx, ws, me, access, t, "slot", id, body)), prev_ver: s.ver };
     },
   }),
 
@@ -93,10 +94,10 @@ export default [
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
       const id = numIn(body.session_id, "회차");
-      const [s] = await tx`select kind from class.sessions where id = ${id} and term_id = ${t.id} for update`;
+      const [s] = await tx`select kind, ver from class.sessions where id = ${id} and term_id = ${t.id} for update`;
       if (!s) fail("없는 회차입니다.", 404, "not_found");
       if (s.kind === "holiday") fail("휴강 회차에는 반 칸이 없습니다. 회차를 수업으로 바꾼 뒤 넣으세요.", 400, "holiday");
-      return await cellSave(tx, ws, me, access, t, "session", id, body);
+      return { ...(await cellSave(tx, ws, me, access, t, "session", id, body)), prev_ver: s.ver };
     },
   }),
 

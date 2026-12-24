@@ -126,7 +126,8 @@ function rosterBox(r: NonNullable<HomeData["roster"]>): TemplateResult {
 function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeData["roster"]): TemplateResult | typeof nothing {
   if (!ps?.length && !cards.length && !roster) return nothing;
   ps ??= [];
-  const pct = (a: number, b: number) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0);
+  // 다 끝났을 때만 100%, 하나도 안 했을 때만 0%(199/200 이 반올림으로 100% · 1/300 이 0% 로 보이지 않게)
+  const pct = (a: number, b: number) => (b <= 0 || a <= 0 ? 0 : a >= b ? 100 : Math.min(99, Math.max(1, Math.round((a / b) * 100))));
   const bar = (p: Prog) => (p.total !== null
     ? html`<span class="pg-bar" role="img" aria-label=${`${pct(p.done, p.total)}%`}><i style=${`width:${pct(p.done, p.total)}%`}></i></span>`
     : nothing);

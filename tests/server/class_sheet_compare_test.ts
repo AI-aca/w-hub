@@ -32,7 +32,8 @@ const SUBS = [1, 2, 3]; // 대수·기하·조합
 const WEEKS = 12;
 
 /* ───── 기록표 산식(옮겨 적음) ───── */
-const RANK = (v: number, all: number[]) => 1 + all.filter((x) => x > v).length;
+/** 같은 점수 같은 석차(D8). 손셈으로 같은 점수가 소수 끝자리(10억 분의 1 아래)만 다르게 셈된 것은 같은 점수로 본다(셈 차례가 달라 동점의 석차가 갈라지던 것) */
+const RANK = (v: number, all: number[]) => 1 + all.filter((x) => x - v > 1e-9).length;
 const AVERAGE = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x != null); if (!v.length) throw new Error("#DIV/0!"); let s = 0; for (const x of v) s += x; return s / v.length; };
 const IFERROR = (f: () => number, d: number) => { try { const v = f(); return Number.isFinite(v) ? v : d; } catch { return d; } };
 /** G 저해 = 지적 횟수 합: 지적 주마다 1 + 짝수 주에 같은 주 두 번째 줄 2(아래 기록 만들기와 같음). 태도 지적은 횟수대로(원장님 확정 12-20) */

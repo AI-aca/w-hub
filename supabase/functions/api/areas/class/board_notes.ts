@@ -10,6 +10,7 @@ import { type AreaAccess, ROLE_RANK } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, sameVer, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, str, uuidIn } from "../../lib/util.ts";
+import { seenVer } from "../../lib/seen.ts";
 
 export const INCIDENT_KINDS = ["학생 생활", "건강·안전", "수업 운영", "학부모 연락", "기타"] as const;
 export const REQUEST_KINDS = ["수업 자료", "운영", "물품", "기타"] as const;
@@ -101,13 +102,14 @@ export default [
     },
   }),
 
-  /** 특이사항 확인(admin). 이미 확인된 것은 그대로(누가 · 언제 바뀌지 않음) */
+  /** 특이사항 확인(admin): id · ver(화면이 본 판 — 있으면 견주고, 그사이 글이 바뀌었으면 409: 안 읽은 글이 '확인함'이 되지 않게). 이미 확인된 것은 그대로(누가 · 언제 바뀌지 않음) */
   defineAction({
     name: "incidentCheck", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
       if (!isAdmin(me, access)) fail("확인은 부원장 · 원장만 합니다.", 403, "forbidden");
       const r = await incidentOf(tx, ws, body.id);
       if (r.checked_at) return { ok: true, ver: r.ver, already: true };
+      seenVer(r.ver, body.ver, "그사이 글이 바뀌어 확인하지 않았습니다. 바뀐 글을 읽은 뒤 다시 확인해 주세요.");
       const [x] = await tx`update class.incidents set checked_by = ${me.email}, checked_at = now(), ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                            where id = ${r.id} returning ver`;
       await log(tx, me.email, "특이사항 확인", { id: r.id }, ws, "class");
@@ -161,13 +163,16 @@ export default [
     },
   }),
 
-  /** 상태 바꾸기 · 답글(admin). 둘 다 주면 한 번에. 상태는 ver 확인 */
+  /** 상태 바꾸기 · 답글(admin). 둘 다 주면 한 번에. 상태는 ver 확인.
+   *  client_key: 답을 못 받아 다시 보낸 것이면(앞 저장이 이미 들어감) 또 쓰지 않고 again — 앞 저장이 판을 올렸으므로 판보다 먼저 본다 */
   defineAction({
     name: "requestAnswer", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
       if (!isAdmin(me, access)) fail("답글 · 상태는 부원장 · 원장만 바꿉니다.", 403, "forbidden");
       const r = await requestOf(tx, ws, body.id);
       let ver = r.ver as number;
+      const rs = await resendOf(tx, ws, "requestAnswer", body.client_key, me.email);
+      if (rs.had) return { ok: true, again: true, ver };
       if (body.status != null) {
         const st = pick(body.status, STATUSES, "상태를 고르세요.");
         if (st !== r.status) {
@@ -182,6 +187,7 @@ export default [
         await tx`insert into class.request_replies (request_id, body, created_by) values (${r.id}, ${text}, ${me.email})`;
         await log(tx, me.email, "요청 답글", { id: r.id }, ws, "class");
       }
+      await rs.keep(r.id as number);
       return { ok: true, ver };
     },
   }),

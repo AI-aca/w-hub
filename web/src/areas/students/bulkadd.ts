@@ -126,7 +126,7 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
       @change=${(e: Event) => { l.ref = (e.target as HTMLInputElement).checked; }}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>`;
     const inScope = admCenterOk(app, centerOf(F, l));
     return html`<div role="group" aria-label="입시 정보" style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3);margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:1px dashed var(--line)">
-      <b style="grid-column:1/-1">입시 정보${admEd && inScope ? html` <small class="note">비워도 됩니다(나중에 입시 화면의 [입시 정보]에서 고침)</small>` : nothing}</b>
+      <b style="grid-column:1/-1">입시 정보${admEd && inScope ? html` <small class="note">비워도 됩니다(나중에 지원·합격 표의 [고치기]에서 고침)</small>` : nothing}</b>
       ${l.admErr ? html`<div role="alert" style="grid-column:1/-1;color:var(--bad);font-size:var(--fs-s)">${l.admErr}</div>` : nothing}
       ${!admEd ? html`<span class="note" style="grid-column:1/-1">입시 정보를 넣으려면 입시 입력 권한이 필요합니다.</span>`
         : !inScope ? html`<span class="note" style="grid-column:1/-1">이 센터 학생의 입시 정보를 넣으려면 그 센터 입시 권한이 필요합니다.</span>`

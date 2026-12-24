@@ -6,7 +6,8 @@ import { thisSchoolYear } from "../../../shared/core/naesin_calc";
 import { pickYear } from "../../../shared/core/year_pick";
 import { paperMark } from "../../../shared/core/naesin_pick";
 import { href, withQ } from "../../../shared/core/route";
-import { can, type App, type View } from "../../../shell/app";
+import type { App, View } from "../../../shell/app";
+import { naesinNeed } from "../../../shell/denied";
 import { head } from "../../../shell/layout";
 import { failHere } from "../../../shared/ui/net";
 import { autoPick, ensureWatch, keyOf, loadBoot, loadList, loadMarks, loadSheet, N, resetN, schoolsOf, subjectsOf } from "./state";
@@ -74,7 +75,8 @@ function main(app: App, want: string, cond: TemplateResult): TemplateResult {
     actions: html`${toReport}${logBtn}`,
     save: tab === "input" && N.subject ? naesinSave(app) : undefined,
   });
-  if (!N.subject) return html`${hd}<div class="content"><div class="card"><div class="empty">과목이 없습니다. ${can(app, "analysis", "admin") ? html`<a class="btn sm" href=${href(app.ws, "naesin", "qsettings")}>내신 설정에서 과목 넣기</a>` : "과목은 내신 설정(관리 권한)에서 만듭니다."}</div></div></div>`;
+  // 과목이 없으면 안내 상자 하나(학교도 없으면 같은 상자에). 학교만 없으면 화면은 그대로 두고 성적 입력 표의 빈 줄이 안내한다(input.ts) — 학교 없이 남은 옛 기록을 가리지 않게
+  if (!N.subject) return html`${hd}<div class="content">${naesinNeed(app, false, schoolsOf(N.center).length > 0)}</div>`;
   if (tab === "stats") return html`${hd}${statsMain(app)}`;
   if (tab === "school") return html`${hd}${schoolMain(app)}`;
   if (tab === "student") return html`${hd}${studentMain(app)}`;

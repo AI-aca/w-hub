@@ -6,7 +6,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
 import { textIn } from "../../lib/paper_scope.ts";
-import { aiSubjects } from "../../lib/exam_ai_cfg.ts";
+import { aiSubjectOk, aiSubjects } from "../../lib/exam_ai_cfg.ts";
 import { runDocs } from "../../lib/exam_ai_hx.ts";
 import { AREA, runOf } from "../../lib/exam_ai_run.ts";
 import { directPage, viewUrl } from "../../lib/exam_ai_store.ts";
@@ -16,14 +16,24 @@ const wideOnly = (centerIds: unknown, what: string) => { if (centerIds) fail(`${
 
 export default [
   defineAction({
-    // AI 분석 대상 과목 저장(관리): subjects = 과목 이름 글자들(과목 이름에 들어 있으면 대상). reset = 설정을 지워 기본값으로
+    // AI 분석 대상 과목 저장(관리): subjects = 과목 이름 글자들(과목 이름에 들어 있으면 대상). reset = 설정을 지워 기본값으로.
+    //   subject · on · all(화면에 보이는 과목 이름들) = 과목 하나만 켜고 끔: 지금 저장된 목록에서 그 과목만 바꾼다(두 분이 다른 과목을 같이 눌러도 둘 다 남음)
     name: "anaAiSubjectsSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       wideOnly(access!.center_ids, "AI 대상 과목");
+      await tx`select pg_advisory_xact_lock(hashtext(${`ana-ai-subjects|${ws}`}))`;
       if (b.reset === true) await tx`delete from exam_analysis.ai_settings where workspace_id = ${ws}`;
       else {
-        if (!Array.isArray(b.subjects)) fail("대상 과목 목록이 올바르지 않습니다.");
-        const list = [...new Set((b.subjects as unknown[]).map((x) => textIn(x, 20, "과목 이름")).filter(Boolean))];
+        const names = (v: unknown) => {
+          if (!Array.isArray(v)) fail("대상 과목 목록이 올바르지 않습니다.");
+          return [...new Set((v as unknown[]).map((x) => textIn(x, 20, "과목 이름")).filter(Boolean))];
+        };
+        let list: string[];
+        if (b.subject != null) {
+          const one = textIn(b.subject, 20, "과목 이름"), cur = await aiSubjects(tx, ws);
+          if (!one || typeof b.on !== "boolean") fail("켜거나 끌 과목이 올바르지 않습니다.");
+          list = [...new Set([...names(b.all ?? []), ...cur.subjects, ...cur.base, one])].filter((n) => (n === one ? b.on : aiSubjectOk(cur.subjects, n)));
+        } else list = names(b.subjects);
         if (!list.length) fail("대상 과목을 하나 이상 고르세요(모두 끄려면 AI 지시문을 비워 두면 됩니다).");
         if (list.length > 30) fail("대상 과목은 30개까지입니다.");
         await tx`insert into exam_analysis.ai_settings (workspace_id, subjects, updated_by, updated_at) values (${ws}, ${tx.json(list as never)}, ${me.email}, now())

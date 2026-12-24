@@ -11,7 +11,7 @@ import { paperMark, scoreMark } from "../shared/core/naesin_pick";
 import type { App, View } from "./app";
 import { can } from "./app";
 import { cf, centerPick, condBar, head, screenNav } from "./layout";
-import { orgGo, unknownScreen } from "./denied";
+import { unknownScreen } from "./denied";
 import { NAESIN_SCREENS, naesinView } from "../areas/scores/naesin/view";
 import { loadMarks as loadNMarks, N, savePick as saveN, schoolsOf as nSchools, subjectsOf as nSubjects } from "../areas/scores/naesin/state";
 import { applyHonorQ, honorQ } from "../areas/scores/naesin/honor";
@@ -169,7 +169,6 @@ const sel = (lab: string, on: (v: string) => void, body: TemplateResult) =>
 
 /** 조건 줄 하나(두 묶음 공통). paper = 기출 분석 묶음, tab = 그 묶음의 탭 키 */
 function cond(app: App, paper: boolean, tab: string): TemplateResult {
-  const adm0 = can(app, "analysis", "admin");
   const S = paper ? A : N;
   const boot = S.boot!;
   const both = (fn: (s: typeof N | typeof A) => void) => () => { fn(N); fn(A); };
@@ -245,11 +244,11 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   }));
   // 범위 칸(센터 → 학년도)은 늘 맨 앞(공용 틀 condBar first)
   const first = html`${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`), "학년도")}`;
+  // 과목 · 학교가 없으면 칸만 빼고 안내는 본문 상자 한 곳(denied.ts naesinNeed) — 조건 줄에는 고르는 것만
   return condBar(app, { summary, lead, first: noYear ? undefined : first, center, body: html`
-    ${subs.length ? cf(sel("과목", (v) => pick(app, paper, both((s) => { s.subject = v; })), html`${subs.map((x) => html`<option value=${x.name} ?selected=${x.name === S.subject}>${x.name}</option>`)}`), "과목", true)
-      : html`<span class="note">이 센터에 쓰는 과목이 없습니다 — ${adm0 ? html`<a href=${href(app.ws, "naesin", "qsettings")}>내신 설정</a>에서 넣습니다` : "내신 설정(관리 권한)에서 넣습니다"}</span>`}
+    ${subs.length ? cf(sel("과목", (v) => pick(app, paper, both((s) => { s.subject = v; })), html`${subs.map((x) => html`<option value=${x.name} ?selected=${x.name === S.subject}>${x.name}</option>`)}`), "과목", true) : nothing}
     ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
-    ${allSchools.length ? cf(schoolSel, "학교", true) : html`<span class="note">등록된 학교가 없습니다 — ${orgGo(app, "넣습니다", "학교 추가를")}</span>`}
+    ${allSchools.length ? cf(schoolSel, "학교", true) : nothing}
     ${cf(sel("학년", (v) => pick(app, paper, both((s) => { s.grade = Number(v); })), html`${grades.map(([v, l]) => html`<option value=${v} ?selected=${v === String(S.grade)}>${l}</option>`)}`), "학년", true)}`}
     ${scopeSel}` });
 }

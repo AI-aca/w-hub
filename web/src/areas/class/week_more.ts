@@ -2,6 +2,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { fix1 } from "../../shared/core/round1";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
@@ -26,7 +27,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
   }
   const toStudent = can(app, "students", "viewer");
   const name = (r: GRow) => html`<td class="fx c" style="left:0">${stuName(r.student.name, toStudent ? stuHref(app.ws, "class", r.student.id) : null, { sheet: r.student.id })}${r.student.name_no > 1 ? html`<small class="note"> (${r.student.name_no})</small>` : nothing}</td>`;
-  const scoreTd = (r: GRow) => html`<td class="c"><b>${r.score == null ? "-" : r.score.toFixed(1).replace(/\.0$/, "")}</b></td>`;
+  const scoreTd = (r: GRow) => html`<td class="c"><b>${r.score == null ? "-" : fix1(r.score).replace(/\.0$/, "")}</b></td>`;
   const off = html`<td class="c note">-</td>`;
   if (g.item === "review") {
     const ns = Array.from({ length: g.review_n ?? 0 }, (_, i) => i + 1);

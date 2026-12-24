@@ -127,6 +127,31 @@ Deno.test({ name: "수업: 주차 일괄 생성 — 같은 시각 시간대 두 
   eq((d.slots as J[]).map((s) => s.weekday), [6, 0]);
 }});
 
+Deno.test({ name: "시간대 · 회차 삭제: 화면이 본 판이 낡았으면(시각이나 반 칸을 그사이 고침) 409 로 남김 · 판 없는 옛 화면은 전처럼 · 지운 반 칸 내용은 바뀐 내역에 남음", ...opts, fn: async () => {
+  const T = ids.term, WED = "2026-07-01";
+  const m = (await W(ed, "classMeta")).json, cls = (m.classes as J[]).find((c) => c.course_id === ids.course)!.id;
+  const cell = { class_id: cls, subject_id: null, staff_id: null, note: "가상 처음 칸" };
+  for (const [kind, del, cellSave, key, mk] of [
+    ["slot", "slotDelete", "slotCellSave", "slots", { weekday: 3 }], ["session", "sessionDelete", "sessionCellSave", "sessions", { on_date: WED, week_label: "" }],
+  ] as const) {
+    const make = async () => ((await W(ed, `${kind}Save`, { term_id: T, start_t: "20:00", end_t: "21:00", cells: [cell], ...mk })).json[key] as J[]).find((x) => x.start_t.startsWith("20:00") && (x.weekday === 3 || x.on_date === WED))!;
+    const a = await make();
+    const c = (await W(ed, cellSave, { term_id: T, [`${kind}_id`]: a.id, class_id: cls, field: "note", value: "가상 못 본 칸", from: "가상 처음 칸" })).json;
+    eq(c.ver, a.ver + 1);
+    const r = await W(ed, del, { term_id: T, id: a.id, ver: a.ver });
+    eq([r.status, r.json.code], [409, "conflict"], `${kind}: 낡은 판`);
+    const left = ((await W(ed, "classTerm", { term_id: T })).json[key] as J[]).find((x) => x.id === a.id)!;
+    eq(left.cells[0].note, "가상 못 본 칸", "줄과 칸이 남음");
+    eq((await W(ed, del, { term_id: T, id: a.id, ver: true })).status, 400, "틀린 판");
+    eq((await W(ed, del, { term_id: T, id: a.id, ver: c.ver })).status, 200, "지금 판이면 지움");
+    const logs = (await W(ed, "classLog", { course_id: ids.course, term_id: T, screen: "timetable" })).json.rows as J[];
+    eq(logs.some((x) => x.target === `${kind}_cell` && x.kind === "delete" && JSON.stringify(x.before).includes("가상 못 본 칸")), true, "지운 반 칸 내용이 바뀐 내역에");
+    const b = await make();
+    await W(ed, cellSave, { term_id: T, [`${kind}_id`]: b.id, class_id: cls, field: "note", value: "가상 옛 화면", from: "가상 처음 칸" });
+    eq((await W(ed, del, { term_id: T, id: b.id })).status, 200, "판을 안 보내는 옛 화면은 전처럼");
+  }
+}});
+
 Deno.test({ name: "수업: 주차 일괄 생성 — 있던 회차와 시간대는 반 칸이 겹치는 것끼리 짝지음(같은 반이 같은 시각 두 회차에 들어가지 않음) · 채운 반 칸은 바뀐 내역에 남음(#168 확인 검수 N1·N2)", ...opts, fn: async () => {
   const T = ids.term, WED = "2026-09-02";
   const slot = async (start_t: string, end_t: string, cells: J[]) => (await W(ed, "slotSave", { term_id: T, weekday: 3, start_t, end_t, cells })).json;
@@ -282,6 +307,12 @@ Deno.test({ name: "수업: 과목·반 지우기 — 쓰인 곳이 있으면 숨
   eq([tu.find((x) => x.id === t0.id)!.n, tu.find((x) => x.id === t1.id)!.text], [0, "조치 기록 1"], "학기에 묶인 것 수");
   const tr = await W(owner, "classSetup", { kind: "term", course_id: ids.course, id: t1.id, remove: true });
   eq([tr.status, tr.json.error], [400, "이 학기에 묶인 자료가 있어 지울 수 없습니다: 조치 기록 1. 자료를 남기려면 학기를 그대로 두세요."]);
+  // 요일 틀 시간대만 있는 학기도 지우지 않음(전에는 시간대까지 말없이 함께 지워짐) → 시간대를 빼면 빈 학기
+  const sl = (await W(owner, "slotSave", { term_id: t0.id, weekday: 6, start_t: "10:00", end_t: "12:00", cells: [] })).json.slots[0];
+  eq(((await W(owner, "classUsage", { course_id: ids.course })).json.terms as J[]).find((x) => x.id === t0.id)!.text, "시간표 시간대 1");
+  const ts = await W(owner, "classSetup", { kind: "term", course_id: ids.course, id: t0.id, remove: true });
+  eq([ts.status, ts.json.error], [400, "이 학기에 묶인 자료가 있어 지울 수 없습니다: 시간표 시간대 1. 자료를 남기려면 학기를 그대로 두세요."]);
+  eq((await W(owner, "slotDelete", { term_id: t0.id, id: sl.id, ver: sl.ver })).status, 200);
   eq((await W(owner, "classSetup", { kind: "term", course_id: ids.course, id: t0.id, remove: true })).status, 200, "빈 학기는 지워짐");
   eq((await W(owner, "followupDelete", { id: fu.json.id })).status, 200); // 뒤 시험(반 묶인 자료 건수)의 조치 수를 바꾸지 않게 지움
 }});

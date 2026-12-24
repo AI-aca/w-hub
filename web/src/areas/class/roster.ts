@@ -4,6 +4,7 @@
 // 칸 저장은 rosterSave 칸 길(field·value·from): 칸마다 따로 보내 같은 학생의 다른 칸을 두 분이 동시에 고쳐도 둘 다 남는다.
 // 공용 칸 저장 줄(log.ts cellSave — 연결 끊김 보관·충돌 창·저장 표시)과 공용 입력 표(shared/ui/grid)를 쓴다. 학생 이름을 누르면 학생 요약 옆 창(센터 밖 학생은 이름 글자만).
 import { numText as nt } from "../../shared/core/numtext";
+import { fix1 } from "../../shared/core/round1";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
@@ -181,7 +182,7 @@ const cand = (dir: "up" | "down", L: Enr[]) => L.map((r) => html`<div data-promo
 /** 위 숫자 칸: 반마다 인원 · 반편성 시험 합 평균 · 승급·유급 후보 + 미배정(거르기 전 수강생 전체 — 반을 나누는 판) */
 function kpis(rows: Enr[]): TemplateResult {
   const cls = classes(), ids = cls.map((c) => c.id);
-  const avg = (L: Enr[]) => { const v = L.map((r) => r.scores.total).filter((x): x is number => x != null); return v.length ? (v.reduce((x, y) => x + y, 0) / v.length).toFixed(1) : "-"; };
+  const avg = (L: Enr[]) => { const v = L.map((r) => r.scores.total).filter((x): x is number => x != null); return v.length ? fix1(v.reduce((x, y) => x + y, 0) / v.length) : "-"; };
   const un = rows.filter((r) => !cls.some((c) => c.id === r.class_id));
   return html`<div class="kpis" aria-label="반마다 인원">${cls.map((c) => { const L = rows.filter((r) => r.class_id === c.id); return html`<div class="kpi" title=${c.name} data-cls=${String(c.id)}>
     <div class="k">${c.name}</div><div class="v">${L.length}<small>명</small></div><div class="s">합 평균 ${avg(L)}${(({ up, down }) => [...cand("up", up), ...cand("down", down)])(promo(rows, ids, c.id))}</div></div>`; })}

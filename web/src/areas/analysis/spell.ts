@@ -38,7 +38,7 @@ export async function spellCheck(app: App): Promise<void> {
 
   const applyAll = async (close: () => void) => {
     if (st.applying) return;
-    st.applying = true;
+    st.applying = true; st.err = ""; d.redraw();
     const nextText = new Map<string, string>();
     for (const f of st.fixes) {
       if (f.choice !== "fix") continue;
@@ -58,17 +58,20 @@ export async function spellCheck(app: App): Promise<void> {
         if (r?.id) cells.push({ q_id: r.id, field, value: val, from });
       }
     }
-    for (const t of targets) spellOk.add(nextText.get(t.id) ?? t.text);
-    if (!cells.length) { doneClose(close); toast("정정한 항목이 없습니다."); return; }
+    const seen = () => { for (const t of targets) spellOk.add(nextText.get(t.id) ?? t.text); };
+    if (!cells.length) { seen(); doneClose(close); toast("정정한 항목이 없습니다."); return; }
     try {
       const pid = await ensurePaper(app);
       const r = await api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number; changed: number }>("anaCells", { id: pid, cells, why: "spell" });
       applySheetRes(r);
+      seen();
       E.saved = `자동 저장됨 ${new Date().toTimeString().slice(0, 5)}`; E.failed = false;
-      toast(`존칭·오타 ${r.changed}곳을 정정해 저장했습니다.`, "ok");
+      toast(`존칭·오타 ${cells.length}곳을 정정해 저장했습니다.`, "ok");
     } catch (e) {
+      // 저장이 안 됐으면 창을 닫지 않는다(고른 것이 사라지고 AI 검사를 처음부터 다시 해야 했다). 다른 분이 고친 칸이면 새로 받고 닫는다
+      if (!(e instanceof ApiError && e.code === "cell_conflict")) { st.applying = false; st.err = errMsg(e); d.redraw(); return; }
       toast(errMsg(e), "bad");
-      if (e instanceof ApiError && e.code === "cell_conflict") await openEditor(app, true);
+      await openEditor(app, true);
     }
     doneClose(close);
   };
@@ -82,7 +85,8 @@ export async function spellCheck(app: App): Promise<void> {
     if (st.phase === "err") return html`<div class="db"><b>존칭·오타 검사를 하지 못했습니다</b><br>${st.err}</div>${btns}`;
     return html`<div class="db" style="max-width:640px">
       <p>고칠 곳이 <b>${st.fixes.length}곳</b> 있습니다 (존칭 <b>${honorN()}곳</b> · 오타 <b>${st.fixes.length - honorN()}곳</b>). 항목마다 <b>[정정]</b> 또는 <b>[그대로 두기]</b>를 누르세요. 모두 고르면 바로 반영됩니다.</p>
-      <p class="note">${left ? html`남은 확인 <b>${left}곳</b>` : "반영 중…"}</p>
+      ${st.err ? html`<p class="ai-warn" role="alert">정정한 것을 저장하지 못했습니다: ${st.err} <button class="btn sm" @click=${() => void applyAll(close)}>다시 저장</button></p>`
+        : html`<p class="note">${left ? html`남은 확인 <b>${left}곳</b>` : "반영 중…"}</p>`}
       ${st.fixes.map((f) => html`<div class="an-spit ${f.choice ?? ""}"><div class="loc">${byId.get(f.id)?.label}</div>
         <div class="ctx">${ctx(byId.get(f.id)?.text ?? "", f.wrong, f.right)}</div>
         <div class="loc">${/존칭/.test(f.reason) ? "존칭 · 반말 → 존댓말" : `오타${f.reason ? " · " + f.reason : ""}`}</div>

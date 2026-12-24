@@ -127,10 +127,10 @@ function paperDialog(app: App, p: Paper | null): void {
     } catch (e) { err = errMsg(e); redraw(); }
   };
   /** 비우기: 지우기 직전에 다시 받아, 그사이 문항·묶음 수가 달라졌으면 멈추고 새 수로 다시 묻는다
-   *  (문항·묶음 저장은 시험지의 판을 올리지 않아 서버가 막지 못함 — 저장 걷기 12-24) */
+   *  (문항·묶음 저장은 시험지의 판을 올리지 않음). 받은 뒤 비우기까지의 짧은 틈은 본 수를 같이 보내 서버가 막는다(저장 걷기 12-24) */
   const clear = async (x: Paper, redraw: () => void, close: () => void) => {
     const count = (y: Paper) => `문항 ${y.q_count}개와 묶음 ${y.bundle_count}개`;
-    let seen = count(x), was = "";
+    let at = x, seen = count(x), was = "";
     for (;;) {
       if (!await ask("시험지 비우기", `${was ? `그사이 다른 분이 고쳐 ${was}에서 바뀌었습니다. ` : ""}‘${x.name}’의 ${seen}를 모두 삭제할까요? 시험지 이름과 올린 파일은 남고, ‘되살리기’에서 되돌릴 수 있습니다.`, "비우기")) return;
       err = "";
@@ -143,9 +143,9 @@ function paperDialog(app: App, p: Paper | null): void {
       const now = paperOf(x.id);
       if (!now || count(now) === seen) break; // 시험지가 없어졌으면 서버가 알린다
       was = seen;
-      seen = count(now);
+      at = now; seen = count(now);
     }
-    await send(redraw, close, "bankPaperClear", { id: x.id, ver: x.ver }, "시험지를 비웠습니다.", () => { if (S.pid === x.id) S.partsFor = 0; });
+    await send(redraw, close, "bankPaperClear", { id: x.id, ver: x.ver, q_count: at.q_count, bundle_count: at.bundle_count }, "시험지를 비웠습니다.", () => { if (S.pid === x.id) S.partsFor = 0; });
   };
   const lock = !ed;
   /** 시험지 창 안 단추가 여는 다른 창(복사·되살리기·학생 기록 비우기): 창 위에 보통 창을 겹치지 않게 시험지 창을 먼저 닫는다(화면 기준 '겹침').

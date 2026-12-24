@@ -8,7 +8,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { sendKeys } from "../../shared/core/resend";
 import { go, href } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
-import { ask, busyFlag, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
@@ -20,12 +20,12 @@ import { looseLine, mockDays, mockMarks, summaryMore } from "./tt_more";
 import { courseTextCard } from "./syllabus";
 import { viewTabs } from "./inner";
 import { type Col, table, type TableState } from "../../shared/ui/table";
-import { classLogButton, saveOnce, saveView } from "./log";
+import { classLogButton, isCode, saveOnce, saveView } from "./log";
 import { kstDay } from "../../shared/core/kst";
 import "./timetable.css";
 
-const wrap = (app: App) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn);
-const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "", sent?: () => void, told?: (e: unknown) => boolean) => termCall(app, action, body, okMsg, wrap(app), sent, told);
+const wrap = (app: App, press: boolean) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn, press);
+const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "", sent?: () => void, told?: (e: unknown) => boolean) => termCall(app, action, body, okMsg, wrap(app, action === "slotDelete" || action === "sessionDelete"), sent, told);
 /** [바뀐 내역]: 시간표 줄·칸 기록(보기만). 되돌리기가 없으니 닫은 뒤에도 화면 자료는 그대로 — after 는 학기 자료 다시 받기 */
 const logBtn = (app: App) => classLogButton(app, "timetable", () => loadTerm(app, S.termId));
 
@@ -77,6 +77,17 @@ function editCell(title: string, cur: Cell | undefined, classId: number, onSave:
     <button class="btn pri" ?disabled=${st.busy} @click=${() => run({ ...f }, close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy) });
 }
 
+/** 줄 삭제(시간대 · 회차): 창을 연 때 본 판을 보내, 그사이 다른 분이 시각이나 반 칸을 고쳤으면 서버가 지우지 않는다(409).
+ *  그때는 창을 닫고 새로 받은 표를 보이며 까닭을 알린다 — 창은 옛 줄을 보이고 있어 남겨 두면 못 본 채 다시 누르게 됨 */
+async function delRow(app: App, action: "slotDelete" | "sessionDelete", id: number, ver: number | undefined, run: (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean | undefined>, close: () => void): Promise<void> {
+  const stale = (e: unknown): boolean => {
+    if (!isCode(e, "conflict")) return false;
+    close(); toast(errMsg(e), "bad"); // 곧바로(표를 새로 받기 전에) 알린다 — 늦으면 맨 위 실패 띠(net.ts 0.3초)가 같은 글을 또 알림
+    return true;
+  };
+  if (await run((sent) => call(app, action, { id, ver }, "삭제했습니다.", sent, stale))) close();
+}
+
 function editSlot(app: App, s: Slot | null): void {
   const f = { weekday: s?.weekday ?? 6, start_t: s?.start_t ?? "", end_t: s?.end_t ?? "" };
   const sv = busyFlag(), base = rowBase(s, f, (id) => S.term?.slots.find((x) => x.id === id));
@@ -87,10 +98,10 @@ function editSlot(app: App, s: Slot | null): void {
     <label class="fld"><span>시작</span><input type="time" .value=${f.start_t} @input=${(e: Event) => { f.start_t = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>끝</span><input type="time" .value=${f.end_t} @input=${(e: Event) => { f.end_t = (e.target as HTMLInputElement).value; }}></label>
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} 줄을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => call(app, "slotDelete", { id: s.id }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} 줄을 삭제할까요?`, "삭제")) await delRow(app, "slotDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
-      const r = base.row(), b = { id: s?.id, ver: r?.ver, ...f, cells: r?.cells ?? [] };
+      const b = { id: s?.id, ver: base.row()?.ver, ...f, ...(s ? {} : { cells: [] }) }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠 — 칸은 따로 저장)
       if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.", sent, told(redraw)))) { KEYS.done(b); close(); }
       else { base.settle(b.ver); redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
@@ -174,7 +185,7 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.important} @change=${(e: Event) => { f.important = (e.target as HTMLInputElement).checked; }}>중요 표시</label>
     ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>${EV} 회차(성적 입력에 ‘${EV} 원점수’ 칸이 생깁니다. ${wsName(app)} 모의고사는 모의고사에서 넣습니다)</label>` : nothing}
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} ${s.cells.length ? `줄과 반 칸 ${s.cells.length}개를` : "줄을"} 삭제할까요?${s.mock ? ` ${EV} 회차라 이 회차의 회차별 만점도 함께 삭제됩니다.` : ""} 성적이 들어간 회차는 삭제되지 않습니다. 삭제한 줄은 [바뀐 내역]에 남습니다.`, "삭제") && await sv.run(redraw, (sent) => call(app, "sessionDelete", { id: s.id }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} ${s.cells.length ? `줄과 반 칸 ${s.cells.length}개를` : "줄을"} 삭제할까요?${s.mock ? ` ${EV} 회차라 이 회차의 회차별 만점도 함께 삭제됩니다.` : ""} 성적이 들어간 회차는 삭제되지 않습니다. 삭제한 줄은 [바뀐 내역]에 남습니다.`, "삭제")) await delRow(app, "sessionDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { const v = base.row()?.ver; if (await saveSession(app, s, f, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
@@ -190,7 +201,7 @@ async function saveSession(app: App, s: Session | null, f: Record<string, unknow
     if (pick === null) return false;
     rename = pick;
   }
-  const b = { id: s?.id, ver: row?.ver, ...f, cells: row?.cells ?? [], rename_week: rename }; // row = 바탕 줄(409 뒤에는 새로 받은 줄 — rowBase)
+  const b = { id: s?.id, ver: row?.ver, ...f, ...(s ? {} : { cells: [] }), rename_week: rename }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠) · row = 바탕 줄(409 뒤에는 새로 받은 줄 — rowBase)
   const ok = !!await send((sent) => call(app, "sessionSave", s ? b : { ...b, client_key: KEYS.of(b) }, // 바쁨은 보내는 동안만(주차 이름 물음은 빼고)
     rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 '${now || "(빈 이름)"}'(으)로 바꿨습니다.` : "저장했습니다.", sent, told));
   if (ok) KEYS.done(b);

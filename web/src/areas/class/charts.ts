@@ -3,6 +3,7 @@
 // 범례·끝값 표시, 마우스를 올리면 값. SVG 는 속성 대신 style 로 칠한다(var() 는 style 에서만 확실히 먹음).
 import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { chartColor, chartDash, chartLegend, chartMark, chartYAxis } from "../../shared/ui/chart";
+import { R9 } from "../../shared/core/round1";
 import { type EvRow, type EvStats, type EvSubject, f1 } from "./evaltext";
 import { EV } from "../../shared/core/class_words";
 
@@ -91,7 +92,7 @@ export function barsChart(items: { name: string; v: number; avg: number | null }
       return svg`<path d=${`M${cx - bw / 2},${y(0)} V${top + rr} Q${cx - bw / 2},${top} ${cx - bw / 2 + rr},${top} H${cx + bw / 2 - rr} Q${cx + bw / 2},${top} ${cx + bw / 2},${top + rr} V${y(0)} Z`}
           style=${`fill:${STU}`}><title>${s.name} ${f1(v)}점 · 반 평균 ${f1(a)}</title></path>
         ${a != null ? svg`<line x1=${cx - bw / 2 - 6} x2=${cx + bw / 2 + 6} y1=${y(a)} y2=${y(a)} style=${`stroke:${AVG}`} stroke-width="2" stroke-linecap="round"><title>${s.name} 반 평균 ${f1(a)}</title></line>` : svg``}
-        <text x=${cx} y=${Math.min(top, a != null ? y(a) : top) - 6} text-anchor="middle" font-size="11" font-weight="700" style=${`fill:${INK2}`}>${v.toFixed(0)}</text>
+        <text x=${cx} y=${Math.min(top, a != null ? y(a) : top) - 6} text-anchor="middle" font-size="11" font-weight="700" style=${`fill:${INK2}`}>${R9(v).toFixed(0)}</text>
         <text x=${cx} y=${H - 8} text-anchor="middle" font-size="11" style=${`fill:${INK2}`}>${s.name}</text>`;
     })}
   </svg>`;

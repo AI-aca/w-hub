@@ -15,7 +15,7 @@ const showField = (k: Field, v: unknown): string => (v == null || v === "" ? "" 
 const showCell = (c: Cell | null | undefined): string => (c ? FIELDS.map((k) => showField(k, c[k])).filter(Boolean).join(" · ") : "");
 const withCell = (cells: Cell[], classId: number, c: Cell | null): Cell[] =>
   [...cells.filter((x) => x.class_id !== classId), ...(c && (c.subject_id || c.staff_id || c.note) ? [c] : [])];
-interface CellResp { ok: boolean; conflict?: boolean; cell: Cell | null; ver: number }
+interface CellResp { ok: boolean; conflict?: boolean; cell: Cell | null; ver: number; prev_ver?: number }
 
 /** 반 칸 하나 저장: 바뀜 칸(과목·강사·메모)마다 from(창을 열 때 본 값)을 같이 보낸다. next = null 이면 칸 비우기.
  *  그사이 다른 분이 바꿨으면(200 conflict) 충돌 창 → 내 값이면 지금 값을 from 으로 다시. 서버가 돌려준 그 줄의 ver·칸만 화면 자료에 넣는다.
@@ -44,7 +44,7 @@ async function sendCell(app: App, kind: "slot" | "session", row: Row, classId: n
   let cur = row.cells.find((x) => x.class_id === classId) ?? null, gap = false;
   // 창을 연 뒤 학기를 새로 받았으면 row 는 화면에서 빠진 옛 줄이다 — 저장한 값은 지금 화면의 그 줄에 얹는다(옛 줄에 얹으면 저장됐는데 화면은 옛 값)
   const live = (): Row => (S.termId === tid ? (kind === "slot" ? S.term?.slots : S.term?.sessions)?.find((x: Row) => x.id === row.id) : undefined) ?? row;
-  const apply = (r: CellResp) => { const w = live(), v = r.conflict ? w.ver : myNextVer(w.ver, r.ver); gap ||= v !== r.ver && r.ver > w.ver; w.ver = v; w.cells = withCell(w.cells, classId, r.cell); cur = r.cell; termDirty.n++; app.redraw(); }; // 칸이 바뀌면 주간 기록의 반 · 과목 목록도 다시 받게
+  const apply = (r: CellResp) => { const w = live(), v = r.conflict ? w.ver : myNextVer(w.ver, r.ver, r.prev_ver); gap ||= v !== r.ver && r.ver > w.ver; w.ver = v; w.cells = withCell(w.cells, classId, r.cell); cur = r.cell; termDirty.n++; app.redraw(); }; // 칸이 바뀌면 주간 기록의 반 · 과목 목록도 다시 받게
   let kept = false;
   try {
     await saveOnce(app, "timetable", async () => {
@@ -74,7 +74,7 @@ async function sendCell(app: App, kind: "slot" | "session", row: Row, classId: n
         }
       }
       return kept ? { conflict: true } : { ok: true };
-    });
+    }, !next);
   } catch (e) {
     toast(saveErr(e), "bad");
     return { ok: false, gap };

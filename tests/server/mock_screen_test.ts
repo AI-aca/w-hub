@@ -224,7 +224,12 @@ Deno.test({ name: "S1 커트라인: 더하기·칸(총점 다시 계산)·이름
   const mv = ok200(await W(T.adm, "mockCutoffMove", { id: I.e, cutoff_id: sj, dir: "up", over: I.c[0] }));
   eq(mv.order[0], sj);
   eq(code(await W(T.adm, "mockCutoffMove", { id: I.e, cutoff_id: sj, dir: "down", over: I.c[2] })), [409, "order_changed"]);
-  ok200(await W(T.adm, "mockCutoffDelete", { id: I.e, cutoff_id: sj }));
+  const cn = (await get()).cutoffs.find((c: J) => c.id === sj), from = { name: cn.name, math: cn.math, sci: cn.sci };
+  const cd = ok200(await W(T.adm, "mockCutoffDelete", { id: I.e, cutoff_id: sj, from: { ...from, math: 30 } }));
+  eq([cd.conflict, cd.cutoff.math], [true, null], "화면이 본 값과 다르면 지우지 않고 지금 줄");
+  ok((await get()).cutoffs.some((c: J) => c.id === sj), "남음");
+  ok200(await W(T.adm, "mockCutoffDelete", { id: I.e, cutoff_id: sj, from }));
+  ok((await get()).cutoffs.every((c: J) => c.id !== sj), "같으면 지움");
   ok200(await W(T.adm, "mockCutoffDelete", { id: I.e, cutoff_id: sj }), "이미 없으면 그대로 성공");
   eq((await W(T.adm, "mockCutoffAdd", { id: I.e, rows: Array.from({ length: 18 }, (_, i) => ({ name: `줄${i}` })) })).json.code, "too_many", "20줄까지");
   eq((await W(T.adm, "mockCutoffAdd", { id: I.e, rows: [{ name: "" }] })).status, 400);
@@ -316,7 +321,14 @@ Deno.test({ name: "S2 바뀐 내역: 응시자 넣기(학생마다 한 줄)·삭
   eq((await get()).takers.length, n);
   const sc = (await get()).takers.find((t: J) => t.id === I.다);
   const filled = [...sc.m, ...sc.s].filter((v: unknown) => v != null).length;
-  ok200(await W(T.ed, "mockTakerDelete", { id: I.e, attempt_id: I.다 }));
+  const g0 = await get(), seen = (["math", "sci"] as const).flatMap((sb) => g0.items[sb].flatMap((it: J, i: number) => { const v = sc[sb === "math" ? "m" : "s"][i]; return v == null ? [] : [{ item_id: it.id, score: v }]; }));
+  eq(seen.length, filled);
+  for (const bad of [seen.slice(1), seen.map((x: J, i: number) => (i ? x : { ...x, score: x.score + 0.5 }))]) {
+    eq(code(await W(T.ed, "mockTakerDelete", { id: I.e, attempt_id: I.다, seen: bad })), [409, "conflict"], "못 본 점수 · 고쳐진 점수가 있으면 지우지 않음");
+  }
+  eq((await W(T.ed, "mockTakerDelete", { id: I.e, attempt_id: I.다, seen: "x" })).status, 400);
+  eq((await get()).takers.length, n, "그대로");
+  ok200(await W(T.ed, "mockTakerDelete", { id: I.e, attempt_id: I.다, seen: [...seen].reverse() }));
   const l1 = await logs();
   const rm = l1.find((l: J) => l.field === "taker_remove")!;
   eq([rm.attempt_id, rm.before.id, rm.before.student_id, rm.before.keep, rm.before.n], [null, I.다, S.다, false, filled], "응시 줄 번호는 비워지고 기록 안에 남음");

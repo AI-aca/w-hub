@@ -207,6 +207,42 @@ test("시간대 삭제: 서버 오류·끊김이면 그대로 · 거짓 '삭제�
   await expect(page.locator("table.tt tbody"), "새로 고쳐도 없음").not.toContainText("일요일 14:00");
 });
 
+for (const [scr, key, action, cellAction, name, edit] of [["summary", "slots", "slotDelete", "slotCellSave", "시간대", /^금요일 18:00~19:00.* 시간대 고치기$/], ["detail", "sessions", "sessionDelete", "sessionCellSave", "회차", /^2026-05-01.*회차 고치기$/]] as const) {
+  test(`${name} 삭제: 두 창 — 창을 연 사이 다른 창이 반 칸을 채웠으면 지우지 않고 알림 하나 · 새 칸이 보임 → 다시 누르면 삭제 · 새로 고쳐도 없음`, async ({ page, browser, request }) => {
+    if (scr === "summary") await call(request, "slotSave", { term_id: S.term, weekday: 5, start_t: "18:00", end_t: "19:00", cells: [] });
+    else await call(request, "sessionSave", { term_id: S.term, on_date: "2026-05-01", start_t: "18:00", end_t: "19:00", week_label: "", cells: [] });
+    const n = async () => ((await term(request))[key] as J[]).filter((x) => x.weekday === 5 || x.on_date === "2026-05-01").length;
+    await openAs(page, "owner@test.kr", url(scr));
+    const b = await secondWindow(browser, "owner@test.kr", url(scr));
+    const row = (p: Page) => p.locator("table.tt tbody tr", { has: p.getByRole("button", { name: edit }) });
+    await row(page).getByRole("button", { name: edit }).click();
+    await row(b).getByRole("button", { name: /가상시간반 칸 고치기$/ }).click();
+    const cell = b.locator("dialog[open]").last();
+    await cell.getByLabel("메모").fill("가상 못 본 메모");
+    await sent(b, cellAction, () => cell.getByRole("button", { name: "저장" }).click());
+    const d = dlg(page, `${name} 고치기`);
+    const del = async () => { await d.getByRole("button", { name: "삭제" }).click(); await sent(page, action, () => dlg(page, `${name} 삭제`).getByRole("button", { name: "삭제" }).click()); };
+    await del();
+    await noFalseSaved(page, /^삭제했습니다/);
+    await expect(d, "옛 줄을 보이던 창은 닫힘").toHaveCount(0, { timeout: 15_000 });
+    await expect(page.locator("#toasts .toast.bad:not(.out)"), "알림 하나").toHaveCount(1);
+    await expect(page.locator(".net-band:visible"), "맨 위 띠가 같은 글을 또 알리지 않음").toHaveCount(0);
+    await expect(lastToast(page)).toContainText("고쳐 삭제하지 않았습니다");
+    await expect(row(page), "다른 창이 채운 칸이 보임").toContainText("가상 못 본 메모", { timeout: 15_000 });
+    await expect(page.locator(".net-band:visible"), "새로 받은 뒤에도 띠 없음").toHaveCount(0);
+    expect(await n(), "지우지 않음").toBe(1);
+    await expect(page.locator(".hsave .savest").filter({ hasText: "저장 안 됨" }), "저장할 것이 없으므로 '저장 안 됨'이 남지 않음").toHaveCount(0);
+    if (scr === "summary") await shot(page, "시간대삭제_그사이바뀜");
+    await row(page).getByRole("button", { name: edit }).click();
+    await del();
+    await expect.poll(n, { message: "본 뒤 다시 누르면 지움" }).toBe(0);
+    await page.reload();
+    await expect(page.getByRole("button", { name: /^토요일 .* 시간대 고치기$/ }).or(page.getByRole("button", { name: "+ 회차 추가" })).first()).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByRole("button", { name: edit }), "새로 고쳐도 없음").toHaveCount(0);
+    await b.context().close();
+  });
+}
+
 test("회차 추가(날짜별 회차): 답이 끊긴 뒤 다시 눌러도 회차 하나 · 새로 고쳐도 그대로", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("detail"));
   await page.getByRole("button", { name: "+ 회차 추가" }).click();

@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ADMIN_MENU, MENUS } from "../shared/core/menu";
 import { href } from "../shared/core/route";
-import type { App } from "./app";
+import { type App, can } from "./app";
 import { head } from "./layout";
 
 export type DenyKind = "perm" | "missing" | "soon";
@@ -42,6 +42,14 @@ export function areaName(app: App, area: string, ws = app.ws): string | undefine
 export function orgGo(app: App, does: string, ask: string): TemplateResult {
   return app.me.user.is_owner ? html`관리 › <a href=${href(app.ws, "admin", "org")}>[센터·학교·강사]</a>에서 ${does}`
     : html`원장님께 ${ask} 요청하세요(관리 › [센터·학교·강사]는 원장님 계정만 씁니다)`;
+}
+
+/** 내신 화면에 과목 · 학교가 없을 때 본문 안내 상자 하나(조건 줄에는 고르는 것만 — 총괄 결정 12-24). 없는 것만 한 줄씩, 다 있으면 null */
+export function naesinNeed(app: App, subject: boolean, school: boolean): TemplateResult | null {
+  if (subject && school) return null;
+  return html`<div class="card" data-testid="naesin-need"><div class="empty">
+    ${subject ? nothing : html`<div>이 센터에 사용 중인 과목이 없습니다. ${can(app, "analysis", "admin") ? html`<a class="btn sm" href=${href(app.ws, "naesin", "qsettings")}>내신 설정에서 과목 넣기</a>` : "과목은 내신 설정(관리 권한)에서 만듭니다."}</div>`}
+    ${school ? nothing : html`<div style=${subject ? "" : "margin-top:var(--sp-2)"}>이 센터에 등록된 학교가 없습니다. ${orgGo(app, "추가합니다", "학교 추가를")}.</div>`}</div></div>`;
 }
 
 /** 위 메뉴 단위(#/작업공간/메뉴): 이 사람이 못 여는 메뉴 주소 */

@@ -5,8 +5,9 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { failAction, lastToast, noFalseSaved, sent } from "./save_walk_kit";
+import { between, failAction, lastToast, noFalseSaved, sent, shot, shotNames } from "./save_walk_kit";
 import { testDb } from "./test_db";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
@@ -28,11 +29,12 @@ async function fails(page: Page, action: string, press: () => Promise<void>, ok:
   }
 }
 
-test("준비: 입시 영역 켜기 · 가상 학생 둘 · 문항 · 글 · 첨삭 · AI 결과 · 모의면접 날짜(API · 시험 DB)", async ({ request }) => {
+test("준비: 입시 영역 켜기 · 가상 학생 셋 · 문항 · 글 · 첨삭 · AI 결과 · 모의면접 날짜(API · 시험 DB)", async ({ request }) => {
   execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`], { stdio: "inherit" });
+  shotNames();
   S.owner = await token(request, "owner@test.kr", "원장");
   const cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === "weiz").id;
-  for (const [k, n] of [["sid", "가상지움갑"], ["sid2", "가상지움을"]] as const) {
+  for (const [k, n] of [["sid", "가상지움갑"], ["sid2", "가상지움을"], ["sid3", "가상지움병"]] as const) {
     S[k] = (await call(request, "studentSave", { name: n, center_id: cid, school_name: "가상중학교" })).id;
     await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
   }
@@ -84,6 +86,12 @@ test("자소서 AI 결과 초기화: 묻기 · 서버 오류·끊김이면 남�
   await expect(card, "새 결과를 보임").toContainText("가상 AI 결과 둘", { timeout: 15_000 });
   await noFalseSaved(page, /^삭제했습니다/);
   expect(await n(), "못 본 결과가 있으면 지우지 않음").toBe(2);
+  // 다시 받은 뒤 지우기가 닿기 직전에 새 결과 → 서버가 지우지 않음
+  await between(page, "admEssayAiReset", () => db`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model, created_at) values (${S.tid}, 'help', ${SCH}, ${Q1}, '가상 AI 결과 셋', 'test-model', now() + interval '2 minutes')`);
+  await press();
+  await expect(card, "틈에 나온 결과를 보임").toContainText("가상 AI 결과 셋", { timeout: 15_000 });
+  await noFalseSaved(page, /^삭제했습니다/);
+  expect(await n(), "틈에 나온 결과가 있으면 지우지 않음").toBe(3);
   await press();
   await expect(lastToast(page)).toContainText("삭제했습니다", { timeout: 15_000 });
   expect(await n()).toBe(0);
@@ -121,6 +129,7 @@ test("모의면접 날짜 삭제: 묻기(배정 칸 수) · 서버 오류·끊�
   const n = async () => (await db`select 1 from admission.mock_interview_days where day_date = '2027-07-10'`).length;
   await fails(page, "admMockDayDelete", async () => { await open(); await yes.click(); }, /삭제했습니다/);
   expect(await n()).toBe(1);
+  await page.reload(); // 앞의 서버 오류 · 끊김이 남긴 알림 · 실패 띠를 비우고 막힌 삭제만 본다
   await open();
   await expect(ask).not.toContainText("함께 삭제됩니다");
   const d = (await call(request, "admMockGet", { school_year: 2028, kind: "gifted" })).days[0];
@@ -130,6 +139,28 @@ test("모의면접 날짜 삭제: 묻기(배정 칸 수) · 서버 오류·끊�
   expect(await n(), "아직 지우지 않음").toBe(1);
   await ask.getByRole("button", { name: "취소" }).click();
   await expect(page.getByLabel(/ 09:00 면접관 1 학생$/), "새 배정이 보임").not.toHaveValue("", { timeout: 15_000 });
+  // 칸 수는 같은데 학생만 바뀜 → 다시 물음
+  const slot = async () => ((await call(request, "admMockGet", { school_year: 2028, kind: "gifted" })).slots as J[])[0];
+  const put = async (student_id: string) => { const s = await slot(); await call(request, "admMockSlotSave", { day_id: d.id, slot_time: "09:00", interviewer: "면접관 1", slot_id: s.id, ver: s.ver, student_id }); };
+  await open();
+  await put(S.sid3);
+  await yes.click();
+  await expect(ask).toContainText("그사이 다른 분이 배정한 학생을 바꿨습니다", { timeout: 15_000 });
+  // 다시 받은 뒤 지우기가 서버에 닿기 전에 또 바뀜(화면이 못 막는 틈) → 서버가 지우지 않음
+  await page.route(API, async (r) => { if ((r.request().postData() ?? "").includes('"action":"admMockDayDelete"')) await put(S.sid2); await r.fallback(); });
+  await sent(page, "admMockDayDelete", () => yes.click());
+  await noFalseSaved(page, /삭제했습니다/);
+  await expect(page.locator("#toasts .toast.bad").filter({ hasText: "학생 배정을 바꿔 삭제하지 않았습니다" })).toBeVisible({ timeout: 15_000 });
+  expect(await n(), "서버가 막음").toBe(1);
+  await expect(page.getByLabel(/ 09:00 면접관 1 학생$/)).toBeEnabled({ timeout: 15_000 }); // 다시 받기까지 끝난 뒤
+  await expect(page.locator(".hsave .savest").filter({ hasText: "저장 안 됨" }), "저장할 것이 없으므로 '저장 안 됨'이 남지 않음").toHaveCount(0);
+  await page.waitForTimeout(600); // 맨 위 실패 띠는 0.3초 뒤에 뜬다
+  await expect(page.locator("#toasts .toast.bad:not(.out)"), "알림 하나").toHaveCount(1);
+  await expect(page.locator(".net-band:visible"), "실패 띠 없음").toHaveCount(0);
+  await shot(page, "막힘_모의면접날짜삭제");
+  await page.unrouteAll({ behavior: "wait" });
+  const who = page.getByLabel(/ 09:00 면접관 1 학생$/);
+  await expect(who, "새로 받은 배정이 보임").toHaveValue(String(S.sid2), { timeout: 15_000 });
   await open(); await yes.click();
   await expect.poll(n, { timeout: 15_000 }).toBe(0);
   await page.reload();

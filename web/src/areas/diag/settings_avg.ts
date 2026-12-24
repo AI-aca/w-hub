@@ -10,7 +10,10 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { guardLeave } from "../../shared/ui/dialog";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { type App, can } from "../../shell/app";
+
+/** 학급을 더하는 곳 — '학급 목록' 탭은 문제은행 관리 권한에만 있다(view.ts tabsOk.classes). 탭이 없는 분에게는 누가 하는지 */
+const addClass = (app: App): string => can(app, "bank", "admin") ? "학급은 ‘학급 목록’ 탭에서 더합니다." : "학급은 문제은행 관리 권한 선생님이 더합니다.";
 
 const COLS = [["listening", "Listening"], ["reading", "Reading"], ["writing", "Writing"], ["vocab", "Vocabulary"], ["grammar", "Grammar"], ["total", "Total"]] as const;
 type K = (typeof COLS)[number][0];
@@ -115,7 +118,7 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
   // [다시 불러오기]는 머리 오른쪽 보통 단추(학급 목록 탭과 같은 자리, 총괄 msg_e737452f8470)
   const actions = html`<button class="btn" ?disabled=${sv.busy} @click=${() => void load(app)}>다시 불러오기</button>`;
   return { primary, actions, body: html`<div class="content diag">
-    <div class="card"><div class="ch"><h3>학년</h3><span class="note">학년마다 따로 저장합니다. 학급은 ‘학급 목록’ 탭에서 더합니다.</span></div><div class="cb diag-row">
+    <div class="card"><div class="ch"><h3>학년</h3><span class="note">학년마다 따로 저장합니다. ${addClass(app)}</span></div><div class="cb diag-row">
       <select class="sel fit" aria-label="학년" data-testid="diag-avg-grade" .value=${live(C.grade)} @change=${(e: Event) => {
         if (avgDirty()) { toast("고친 학급 평균을 먼저 저장하거나 다시 불러오세요.", "bad"); (e.target as HTMLSelectElement).value = C.grade; return; }
         C.grade = (e.target as HTMLSelectElement).value; C.sort = ""; app.redraw(); }}>
@@ -126,6 +129,6 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
       <div class="cb flush"><div class="tbox"><table class="t wide" data-testid="diag-avg"><thead><tr>${th("class", "학급")}${COLS.map(([k, l]) => th(k, l))}</tr></thead>
       <tbody>${rows.length ? sorted(rows).map((r) => html`<tr><td class="l"><b>${r.cls}</b>${r.below ? html` <span class="chip">미달반</span>` : nothing}${r.listed ? nothing : html` <span class="chip warn">목록에 없음</span>`}</td>
         ${COLS.map(([k, l]) => html`<td>${real(r.cls, k)}<input class="diag-score" inputmode="decimal" aria-label=${`${r.cls} ${l}`} .value=${live(r.v[k])} @input=${(e: Event) => put(r.cls, k, (e.target as HTMLInputElement).value, r.v)}>${k === "total" ? tnote(r.cls, r.v) : nothing}</td>`)}</tr>`)
-        : html`<tr><td colspan="7" class="empty">이 학년에 학급이 없습니다. ‘학급 목록’ 탭에서 먼저 더하세요.</td></tr>`}</tbody></table></div></div></div>` : nothing}
+        : html`<tr><td colspan="7" class="empty">이 학년에 학급이 없습니다. ${addClass(app)}</td></tr>`}</tbody></table></div></div></div>` : nothing}
   </div>` };
 }

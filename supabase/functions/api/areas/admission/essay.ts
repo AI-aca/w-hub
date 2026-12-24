@@ -10,7 +10,7 @@ import type { Tx } from "../../lib/db.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { log } from "../../lib/audit.ts";
 import { resendOf } from "../../lib/resend.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, numIn, str } from "../../lib/util.ts";
 import { AREA, centerIds, isForeign, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
 import { aiReady, softBlock } from "../../lib/admission_ai.ts";
 import { type EssayRow, essayCharMap, essayProgress, findSchoolConfig, teacherEditCounts } from "../../lib/admission_essay.ts";
@@ -236,7 +236,9 @@ export default [
     name: "admEssayAiJob", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
-      return { ok: true, job: await essayAiJob(tx, ws, c.track_id, str(b.job_id, 64)) };
+      const id = str(b.job_id, 64);
+      if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) fail("작업을 고르세요."); // 없거나 모양이 틀린 번호는 DB 까지 가지 않고 400
+      return { ok: true, job: await essayAiJob(tx, ws, c.track_id, id) };
     },
   }),
 
@@ -248,7 +250,11 @@ export default [
       await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       const k = keyIn(b), kind = kindIn(b.kind);
       mustBeOpen(c);
-      const r = await tx`delete from admission.ai_results where track_id = ${c.track_id} and kind = ${kind} and school_name = ${k.school} and question_label = ${k.label} returning id`;
+      // last_id = 화면이 보인 가장 새 결과(admEssayGet 과 같은 차례). 보낸 때만 견주고, 여기서 읽은 것만 지운다(읽은 뒤 나온 새 결과는 남음)
+      const had = await tx`select id::int as id from admission.ai_results where track_id = ${c.track_id} and kind = ${kind} and school_name = ${k.school} and question_label = ${k.label}
+        order by created_at desc, id desc for update`;
+      if (b.last_id != null && had.length && had[0].id !== numIn(b.last_id, "화면이 본 결과 번호")) fail("그사이 결과가 바뀌어 삭제하지 않았습니다. 지금 결과를 확인한 뒤 다시 눌러 주세요.", 409, "conflict");
+      const r = had.length ? await tx`delete from admission.ai_results where id = any(${had.map((x) => x.id as number)}::bigint[]) returning id` : [];
       await log(tx, me.email, "자소서 AI 결과 초기화", { track_id: c.track_id, question: k.label, kind, count: r.length }, ws, AREA);
       return { ok: true, deleted: r.length };
     },

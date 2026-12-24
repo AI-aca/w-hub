@@ -283,7 +283,16 @@ Deno.test({ name: "모의면접: 칸 시각(끝을 넘는 칸 없음)·날짜 �
     statuses: [200, 404],
   });
   d = (await get()).days.find((x: J) => x.id === d1.id);
-  eq(ok200(await Y(T.ed, "admMockDayDelete", { id: d1.id, ver: d.ver })).slots_removed, 4, "날짜를 지우면 칸도 함께");
+  // 화면이 본 칸들(slots)이 지금과 다르면 지우지 않음: 못 본 칸이 있음 · 수는 같은데 판이 다름 · 이제 없는 칸. 틀린 모양은 400
+  const seen = ((await get()).slots as J[]).filter((x) => x.day_id === d1.id).map((x) => ({ id: x.id, ver: x.ver }));
+  eq(seen.length, 4);
+  for (const [why, slots] of [["못 본 칸", seen.slice(1)], ["고친 칸", seen.map((x, i) => (i ? x : { ...x, ver: x.ver + 1 }))], ["겹친 칸", [seen[0], ...seen.slice(0, 3)]], ["아무 칸도 못 봄", []]] as const) {
+    const r = await Y(T.ed, "admMockDayDelete", { id: d1.id, ver: d.ver, slots });
+    eq([r.status, r.json.code], [409, "conflict"], why);
+  }
+  for (const slots of ["1:1", [null], [{ id: 1 }]]) eq((await Y(T.ed, "admMockDayDelete", { id: d1.id, ver: d.ver, slots })).status, 400);
+  eq((await sql`select count(*)::int as n from admission.mock_interview_slots where day_id = ${d1.id}`)[0].n, 4, "거절하는 동안 그대로");
+  eq(ok200(await Y(T.ed, "admMockDayDelete", { id: d1.id, ver: d.ver, slots: [...seen].reverse() })).slots_removed, 4, "날짜를 지우면 칸도 함께(본 차례는 상관없음)");
   eq((await call({ action: "admMockGet", ws: "yonsei", link: L.G1, school_year: YR })).status, 401, "학생 링크로 못 봄");
 }});
 

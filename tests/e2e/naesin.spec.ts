@@ -147,6 +147,8 @@ test("작업공간 B: 센터 고르기 없이 영어 과목", async ({ page }) =
   await expect(page.getByRole("group", { name: "조건" }).getByLabel("과목")).toHaveValue("영어");
   await expect(page.locator(".cond-v")).toContainText("영어");
   await expect(page.locator(".main")).toContainText("이 시험에 입력된 성적이 없습니다");
+  await expect(page.locator(".main"), "학교가 없으면 표의 빈 줄에서 안내(고르기 줄 아님)").toContainText("이 센터에 등록된 학교가 없습니다");
+  await expect(page.locator(".cond")).not.toContainText("없습니다");
   await shot(page, "66_내신_작업공간 B_센터고르기없음");
 });
 

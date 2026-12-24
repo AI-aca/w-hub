@@ -11,6 +11,7 @@
 import { deepStrictEqual } from "node:assert";
 import postgres from "postgres";
 import * as O0 from "../../tests/server/wnaesin/calc_original.js";
+import { origRound } from "../../tests/server/wnaesin/tie.ts";
 import * as W from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { parseExtract, sha256 } from "./lib.ts";
 import { assertDifferent, assertWhub, explain, extract, resolveTarget } from "./run.ts";
@@ -204,7 +205,7 @@ export async function compareAll(sql: postgres.Sql | postgres.TransactionSql, pa
     const k = `${t.unit_ref.slice("naesin.results:".length)}`;
     (wUnits.get(k) ?? wUnits.set(k, []).get(k)!).push(t);
   }
-  const fmt = (s: J) => [s.n, s.all, O.f1(s.avg), s.full, s.p90, s.max, s.min];
+  const fmt = (s: J) => [s.n, s.all, s.avg == null ? "-" : String(origRound(s.avg)) /* .x5 평균만 손셈처럼(일부러 다름 C-05) */, s.full, s.p90, s.max, s.min];
   const fmtW = (s: W.Stat) => [s.n, s.all, W.f1(s.avg), s.full, s.p90, s.max, s.min];
   for (const [k, list] of units) {
     const wl = wUnits.get(k) ?? [];

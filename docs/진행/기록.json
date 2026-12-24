@@ -3,10 +3,10 @@
   "as_of": "2026-12-24",
   "deploys": {
     "server": {
-      "commit": "357d37de",
-      "bundle_sha256_16": "961de023cd9bc214",
+      "commit": "2b8e193d",
+      "bundle_sha256_16": "0ebd571abe0205ab",
       "date": "2026-12-24",
-      "how": "2026-12-24 04:23(한국) 357d37de 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,246,605B) 배포하고 다시 내려받아 64자 sha256(961de023cd9bc214ff4d178e5a6d5b6195775e541a66748d2fb12a9b3e95226f) 일치 · POST config HTTP 200 확인. 근거: 항목 117 원장님 답 12-21 (가) DB 변경 때만 승인 — 셋째 묶음은 DB 변경 없음(항목 180). 넣기 전 실서버 함수는 앞 기록과 같은 5fdc36f6ff337386(백업해 둠). DB 는 바꾸지 않음(새 migration 0개, 0044 그대로)"
+      "how": "2026-12-24 14:01(한국) 2b8e193d 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,252,437B) 배포하고 다시 내려받아 64자 sha256(0ebd571abe0205ab6a78c0b7daa360d25569e435527bac1a59835981b8493f01) 일치 · POST config HTTP 200 확인. 근거: 항목 117 원장님 답 12-21 (가) DB 변경 때만 승인 — 넷째 묶음은 DB 변경 없음. 넣기 전 실서버 함수는 앞 기록과 같은 961de023cd9bc214(백업해 둠). DB 는 바꾸지 않음(새 migration 0개, 0044 그대로)"
     },
     "db": {
       "last_migration": "0044",
@@ -14,9 +14,9 @@
       "how": "2026-12-23 원장님 승인(항목 176) 뒤 tools/deploy.mjs --only=db 로 0031~0044 14개 적용(supabase migration list 로 0001~0044 일치). 넣기 전·뒤 읽기 전용 조회로 옛 표 86개 줄 합 87,062 와 값 지문이 같음, 새 표 32개 있음·빈 채·접근 규칙 켬, 더한 칸 38줄 맞음, 앱 계정 권한 344→470 확인"
     },
     "screen": {
-      "commit": "357d37de",
+      "commit": "2b8e193d",
       "date": "[채움: 화면 배포 날짜 YYYY-MM-DD]",
-      "how": "GitHub Actions '검사 및 배포' [채움: 실행 번호 · 끝난 시각 · 화면 시험 통과/흔들림/실패 수] (main 머리 [채움: 합친 커밋], 화면 코드는 357d37de 와 같음) 및 실제 사이트 [채움: 파일 해시 대조 · 직접 본 화면] 확인"
+      "how": "GitHub Actions '검사 및 배포' [채움: 실행 번호 · 끝난 시각 · 화면 시험 통과/흔들림/실패 수] (main 머리 [채움: 합친 커밋], 화면 코드는 2b8e193d 와 같음) 및 실제 사이트 [채움: 파일 해시 대조 · 직접 본 화면] 확인"
     }
   },
   "data_copies": [

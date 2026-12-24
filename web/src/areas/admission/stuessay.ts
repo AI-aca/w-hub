@@ -10,7 +10,7 @@ import { chips, type Home, isFoHome, loadHome, redraw, rowCard, sapi, ST } from 
 import { editPage } from "./stuedit";
 import { essayFileName } from "./print";
 import { stuPrint, stuWho } from "./stupaper";
-import type { SaveSt } from "../../shared/ui/save_state";
+import { refused, type SaveSt } from "../../shared/ui/save_state";
 import { activeSchool, currentItem, KIND_KO, type School, schoolItems, schoolsOf, schoolTabs, statusOf } from "./essayschools";
 import { retryable, stuFail } from "./stufail";
 import "./essay.css";
@@ -125,8 +125,9 @@ function dropSent(cur: Record<string, string>, sent: Record<string, string>): vo
 }
 
 type SaveResp = { ok: boolean; saved?: number; status?: string; conflict?: { writer: string } };
+/** 서버가 말한 까닭을 그대로 담는다 — 다른 말로 바꾸면 실패 띠(net.ts)가 알리지 않은 줄 알고 같은 일을 또 알린다 */
 const lockMsg = (e: unknown) => ((e as { code?: string }).code === "PS_TEACHER_LOCKED"
-  ? "[선생님 잠금] 선생님이 자기소개서를 잠가서 저장되지 않았습니다. 작성한 글은 화면에 그대로 있습니다. 필요하면 복사해 두세요. (잠금이 풀리면 다시 저장할 수 있습니다.)" : errMsg(e));
+  ? `[선생님 잠금] ${errMsg(e)} 이번 것은 저장되지 않았고, 작성한 글은 화면에 그대로 있습니다. 필요하면 복사해 두세요. (잠금이 풀리면 다시 저장할 수 있습니다.)` : errMsg(e));
 /** 서버가 답하고 거절(잠금·최종 제출 등)했을 때만 다시 불러온다. 연결 끊김·시간 초과(status 0)면 쓰던 글과 [저장 안 됨] 다시 시도를 그대로 둔다 */
 const refusal = (e: unknown): boolean => ((e as { status?: number }).status ?? 0) > 0;
 const OVERWRITE = "이 창을 연 뒤에 다른 사람(학생 또는 선생님)이 이 학생의 자소서를 먼저 저장했습니다. 지금 저장하면 이 화면의 글이 최신본이 됩니다(먼저 저장된 글은 과거 버전 목록에 남습니다). 그래도 저장하시겠습니까? [취소]를 누르면 저장하지 않습니다.";
@@ -191,7 +192,7 @@ export async function submit(): Promise<void> {
     P.st = "saved";
     toast(`${r.saved ? `제출 전에 수정한 글(${r.saved}개 문항)을 먼저 저장했습니다. ` : ""}${two ? `성공적으로 최종 제출 처리되어 ${sch} 자기소개서가 잠겼습니다. 다른 학교 자소서는 계속 쓸 수 있습니다.` : "성공적으로 최종 제출 처리되어 자기소개서 편집창이 잠겼습니다."}`, "ok");
     await load(); void loadHome();
-  } catch (e) { P.st = "failed"; P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
+  } catch (e) { P.st = refused(e) && !ch.length ? "" : "failed"; /* 고친 글 없이 제출만 막혔으면 저장할 것이 없음 */ P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
 }
 
 const cnt = (pr: Home["progress"] | undefined) => (pr ? html`<span class="ps-cnt">${pr.written.toLocaleString()} / ${pr.limit.toLocaleString()}자</span>` : html`<span class="note">정보없음</span>`);

@@ -82,7 +82,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     ${it ? html`<div class="ps-grid">${editPane(app, it, ed && open)}${sidePane(app, it, ed && open, admin)}</div>`
       : html`<div class="card"><div class="empty">${curSchool() ? html`${curSchool()!.name}의 자소서 문항이 아직 없습니다. ${qSetupGo(app)}`
         : app.ws === "yonsei" ? "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 합격·링크 표에서 지원학교를 먼저 고르세요."
-          : "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 합격·링크 › [입시 정보]에서 과학고 또는 영재학교 지원학교를 먼저 정하세요."}</div></div>`}
+          : "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 합격·링크 표의 [고치기]에서 과학고 또는 영재학교 지원학교를 먼저 정하세요."}</div></div>`}
   </div>`;
 }
 
@@ -98,7 +98,7 @@ function callouts(app: App, open: boolean): TemplateResult {
     : !open ? line("입시 관리를 끝냈거나 보관한 학생이라 볼 수만 있습니다.")
     : !can(app, "admission", "editor") ? line("열람 권한이라 볼 수만 있습니다(고치려면 원장님께 입력 권한 요청).", "essay-viewer")
     : nothing;
-  return html`${why}${d.target === UNASSIGNED ? line("지원학교 미정 — 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문은 지원학교를 정한 뒤 됩니다(지원·합격 › 합격·링크 › [입시 정보]).") : nothing}`;
+  return html`${why}${d.target === UNASSIGNED ? line("지원학교 미정 — 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문은 지원학교를 정한 뒤 됩니다(지원·합격 › 합격·링크 표의 [고치기]).") : nothing}`;
 }
 
 function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {

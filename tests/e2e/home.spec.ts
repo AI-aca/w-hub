@@ -102,6 +102,12 @@ test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이�
   expect(shown).toBeLessThanOrEqual(all.length);
   for (const h of await rec.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) expect(h).toMatch(/^#\/weiz\/(students|class|mock|naesin|record)(\/|\?|$)/);
   const more = page.locator(".home-recent .hr-more");
+  // 줄 높이는 모두 같다(긴 줄만 꺾여 높아지지 않게 — 총괄 결정 12-24). 폭이 달라도
+  for (const w of [1707, 1440]) {
+    await page.setViewportSize({ width: w, height: 897 });
+    const hs = await page.locator(".hr-list li:not([hidden])").evaluateAll((x) => x.map((e) => e.getBoundingClientRect().height));
+    expect(Math.max(...hs) - Math.min(...hs), `이어서 하기 줄 높이 ${w}: ${hs}`).toBeLessThan(1.5);
+  }
   if (shown < all.length) {
     await expect(more).toHaveText(`더 보기 (${all.length - shown}건)`);
     await more.click();
@@ -195,6 +201,14 @@ async function fakeHome(page: Page, data: J | null): Promise<void> {
   });
 }
 
+/** 홈을 떠났다가 다시 열기(홈 자료를 새로 받음). 학생 화면이 그려진 것을 본 뒤에 돌아온다 —
+ *  주소를 잇달아 두 번 바꾸면 화면이 첫 번째를 보기 전에 다시 홈이라, 홈을 떠난 적이 없는 것이 되어 자료를 새로 받지 않는다(느린 CI 에서 앞 자료가 그대로 남던 까닭) */
+async function reHome(page: Page): Promise<void> {
+  await page.goto("/#/weiz/students");
+  await expect(page.locator('header.top a[aria-current="page"]')).toHaveText("학생");
+  await page.goto("/#/weiz/home");
+}
+
 test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소로(전수)", async ({ page }) => {
   const cases: [J, string][] = [
     [{ menu: "admin", screen: "users" }, "#/weiz/admin/users"],
@@ -245,8 +259,7 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
     todos: [{ key: "all", title: "모든 갈 곳", total: cases.length, items: cases.map(([go], i) => ({ text: `줄${i}`, sub: "", go })), more: { menu: "admin", screen: "users" } }],
     recent: cases.slice(0, 3).map(([go], i) => ({ what: `대상${i}`, did: "학생 변경", at: new Date().toISOString(), go })),
   });
-  await page.goto("/#/weiz/students");
-  await page.goto("/#/weiz/home");
+  await reHome(page);
   await expect(page.locator(".ht-list a")).toHaveCount(cases.length);
   const got = await page.locator(".ht-list a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
   expect(got).toEqual(cases.map(([, h]) => h));
@@ -260,20 +273,17 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
   await expect(page.locator(".ht-more")).toHaveText(`모두 보기 (${cases.length - 5}건 더)`);
   // 빈 묶음: 할 일 없음 · 이어서 하기 없음 → 쉬운 안내
   await fakeHome(page, { cards: [{ key: "students", label: "학생", value: 0, unit: "명", note: "", go: { menu: "students", params: { year: "2026" } } }] });
-  await page.goto("/#/weiz/students");
-  await page.goto("/#/weiz/home");
+  await reHome(page);
   await expect(page.locator(".home-todo")).toContainText("지금 할 일이 없습니다.");
   await expect(page.locator(".home-recent")).toContainText("최근 30일 동안 고친 것이 없습니다."); // 고친 것이 없어도 칸은 그 자리에(짜임은 계정에 따라 달라지지 않음 — 총괄 결정 msg_b381a217f346)
   // 세 묶음이 모두 비어도 위 띠에 메뉴가 있으면 '메뉴 없음'이 아니다(작업공간 B 걷기 H1) — 그 안내는 위 띠 메뉴(홈 빼고)가 0개일 때만
   await fakeHome(page, {});
-  await page.goto("/#/weiz/students");
-  await page.goto("/#/weiz/home");
+  await reHome(page);
   await expect(page.locator(".home-todo")).toContainText("지금 할 일이 없습니다.");
   await expect(page.locator(".home")).not.toContainText("쓸 수 있는 메뉴가 아직 없습니다");
   // 불러오지 못함 → 안내 + 다시 불러오기
   await fakeHome(page, null);
-  await page.goto("/#/weiz/students");
-  await page.goto("/#/weiz/home");
+  await reHome(page);
   await expect(page.getByRole("alert")).toContainText("홈 자료를 불러오지 못했습니다");
   await page.unroute(API);
   await page.getByRole("button", { name: "다시 불러오기" }).click();

@@ -4,7 +4,7 @@
 import type { Tx } from "./db.ts";
 
 /** 학기에 묶인 것(이름, 수) — 학기를 지우면 함께 사라지는 줄 */
-const TERM_KO: [string, string][] = [["sessions", "시간표 회차"], ["weeks", "진도 주차"], ["mocks", "이은 모의고사"], ["review", "복습 점수"], ["periods", "리포트 기간"],
+const TERM_KO: [string, string][] = [["slots", "시간표 시간대"], ["sessions", "시간표 회차"], ["weeks", "진도 주차"], ["mocks", "이은 모의고사"], ["review", "복습 점수"], ["periods", "리포트 기간"],
   ["reports", "리포트 총평"], ["plans", "실행 계획"], ["followups", "조치 기록"], ["cutlines", "커트라인"], ["next", "다음 학기 자리"], ["sends", "발송 기록"], ["syllabus", "수업 계획서"]];
 /** 과목에 묶인 것 — 과목을 지우면 함께 사라지는 줄(복습 점수 · 수업 계획서 · 회차별 만점) + 칸 · 진도 · 조치 */
 const SUBJ_KO: [string, string][] = [["curriculum", "진도"], ["cells", "시간표 칸"], ["followups", "조치 기록"], ["review", "복습 점수"], ["syllabus", "수업 계획서"], ["mock_max", "회차별 만점"]];
@@ -17,7 +17,7 @@ const pack = (r: Record<string, unknown>, ko: [string, string][]): Usage => {
 
 /** 과정의 학기마다 묶인 것. id 를 주면 그 학기만 */
 export async function termUsage(tx: Tx, courseId: number, id: number | null = null): Promise<Usage[]> {
-  const rows = await tx`select t.id::int as id,
+  const rows = await tx`select t.id::int as id, (select count(*)::int from class.slots x where x.term_id = t.id) as slots,
       (select count(*)::int from class.sessions x where x.term_id = t.id) as sessions, (select count(*)::int from class.weeks x where x.term_id = t.id) as weeks,
       (select count(*)::int from class.term_mocks x where x.term_id = t.id) as mocks, (select count(*)::int from class.review_scores x where x.term_id = t.id) as review,
       (select count(*)::int from class.report_periods x where x.term_id = t.id) as periods, (select count(*)::int from class.reports x where x.term_id = t.id) as reports,

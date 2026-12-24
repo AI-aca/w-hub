@@ -3,7 +3,7 @@
 //   [가져오기 실행]은 오류 없는 줄만 하나씩 mockImport 로 넣는다. 한 파일 = 전부 넣거나 전부 안 넣기. 5,000칸이 넘으면 과목·센터로 나눠 넣는다.
 // 내보내기: 시험 한 장을 같은 양식 엑셀로(다시 가져오면 같은 시험). 원본에는 없던 기능.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { downloadXlsx } from "../../shared/core/xlsx";
 import { readXlsx } from "../../shared/core/xlsx_read";
 import { ask, busyFlag, dtcell, errMsg, personName, toast } from "../../shared/ui/ui";
@@ -90,18 +90,23 @@ async function exportExam(e: ExamRow): Promise<void> {
   } catch (err) { toast(errMsg(err), "bad"); }
 }
 
-/** 시험 삭제: 확인 창 뒤 응답을 기다리는 동안 [삭제]를 다시 누르지 못하게(?disabled=${DEL.busy}, UX 3차 점검 1) */
+/** 시험 삭제: 목록에서 본 판(ver)과 확인 창에 적은 응시 수를 보내, 그사이 다른 분이 고쳤으면 서버가 지우지 않는다(409) → 목록을 새로 받아 보인다.
+ *  확인 창 뒤 응답을 기다리는 동안 [삭제]를 다시 누르지 못하게(?disabled=${DEL.busy}, UX 3차 점검 1) */
 const DEL = busyFlag();
 async function del(app: App, e: ExamRow): Promise<void> {
   if (DEL.busy) return;
-  if (!(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험(응시 ${e.takers}명)을 삭제할까요? 지우지 않고 '삭제' 표시만 하므로 응시 줄·점수는 남고, 되살릴 수 있습니다(실전특강 연결은 풀림).`, "삭제"))) return;
+  const seen = { ver: e.ver, takers: e.takers }; // 묻는 동안 줄이 새 값으로 바뀌어도(listSync) 확인 창이 말한 것을 보낸다
+  if (!(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험(응시 ${e.takers}명)을 삭제할까요? 모든 화면에서 사라지고 실전특강 연결도 풀립니다. 응시 줄·점수 기록은 남지만, 화면에서 되살리는 기능은 없습니다.`, "삭제"))) return;
   await DEL.run(() => app.redraw(), async () => {
     try {
-      const s = await api<Sheet>("mockGet", { id: e.id });
-      await api("mockDelete", { id: e.id, ver: s.exam.ver });
+      const ver = seen.ver ?? (await api<Sheet>("mockGet", { id: e.id })).exam.ver; // 판이 없는 목록(배포 전 서버)이면 전처럼
+      await api("mockDelete", { id: e.id, ver, takers: seen.takers });
       if (M.id === e.id) { M.id = 0; M.sheet = null; }
       await loadList(app); toast("삭제했습니다.", "ok");
-    } catch (err) { toast(errMsg(err), "bad"); }
+    } catch (err) {
+      toast(errMsg(err), "bad"); // 곧바로(목록을 새로 받기 전에) — 늦으면 맨 위 실패 띠가 같은 글을 또 알림
+      if (err instanceof ApiError && (err.status === 409 || err.status === 404)) await loadList(app);
+    }
   });
 }
 

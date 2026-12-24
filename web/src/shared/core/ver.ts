@@ -3,5 +3,8 @@
 //   받으면 '바뀌었나' 확인(판 비교)이 그 고침을 끝내 가져오지 않고, 판으로 막는 저장(줄 저장 · 엑셀 올리기 · 시험 삭제)이
 //   못 본 다른 분 고침을 안내 없이 덮었다(저장 걷기 12-23).
 
-/** 받을 판: v 가 cur + 1 이면 v, 아니면 cur 그대로 */
-export const myNextVer = (cur: number, v: number | null | undefined): number => (v != null && v === cur + 1 ? v : cur);
+//   서버가 내 저장 직전 판(prev)을 알려 주면 그것으로 가린다: '이미 그 값'이라 쓰지 않은 답은 판이 하나 올라 있어도 다른 분이 올린 것이다
+//   (전에는 +1 이면 내 것으로 보아 그 고침을 못 봤다 — 저장 걷기 12-24).
+
+/** 받을 판: 내 저장 직전 판(prev)이 cur 와 같을 때만 v, 아니면 cur 그대로. prev 를 안 주는 옛 서버면 v 가 cur + 1 일 때만 */
+export const myNextVer = (cur: number, v: number | null | undefined, prev?: number | null): number => (v != null && (prev != null ? prev === cur : v === cur + 1) ? v : cur);

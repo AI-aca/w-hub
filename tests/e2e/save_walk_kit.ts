@@ -87,6 +87,15 @@ export async function retryFits(page: Page): Promise<void> {
   expect(m.edge, "화면 오른쪽 밖").toBeGreaterThanOrEqual(0);
 }
 
+/** 화면이 새로 받은 뒤 이 저장이 서버에 닿기 직전에 다른 창이 고치는 틈(화면만으로는 못 막음): 그 저장이 나가면 other 를 한 번 먼저 부르고 보낸다 */
+export async function between(page: Page, action: string, other: () => Promise<unknown>): Promise<void> {
+  let once = false;
+  await page.route((u) => u.href.endsWith("/api"), async (r) => {
+    if (!once && (r.request().postData() ?? "").includes(`"action":"${action}"`)) { once = true; await other(); }
+    await r.fallback();
+  });
+}
+
 /** 409 안내는 창 안 상자 하나: 알림(toast) · 창 안 빨간 줄 · 맨 위 실패 띠(실패 0.3초 뒤에 뜸 — net.ts)가 같은 일을 또 알리지 않음(총괄 12-24) */
 export async function oneNotice(page: Page, box: string): Promise<void> {
   await expect(page.getByTestId(box)).toBeVisible({ timeout: 15_000 });
@@ -104,5 +113,6 @@ export function shotNames(): void {
 export async function shot(page: Page, name: string): Promise<void> {
   if (!process.env.SHOTS_DIR) return;
   await page.setViewportSize({ width: 1707, height: 897 });
+  await page.waitForTimeout(500); // 창이 나타나는 움직임이 끝난 뒤(비쳐 보이는 사진이 되지 않게)
   await page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}.png` });
 }
