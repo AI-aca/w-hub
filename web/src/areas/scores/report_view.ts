@@ -115,7 +115,7 @@ export const avgMsg = (L: AvgLine[]): string => (L.length === 1 ? `${L[0].label}
 export interface AvgState { mode: "default" | "pick"; sel: string[] }
 /** 평균 칩 줄 안내 글(avgBar 의 .avgmsg · .hint 와 같은 말). 화면은 이 글을 칩 줄에 늘어놓지 않고 [설명] 풍선에 둔다 — avgBar 는 원본과 같은 짜임 그대로(시험이 원본과 대조), 줄 안 두 글은 화면 CSS 로 숨김(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
 export const avgNote = (ex: MockExam, k: Calc, i: number, st: AvgState): string[] =>
-  [(st.mode === "default" ? `기본값: 이 학생${k.rows[i]?.grade ? `(${k.rows[i].grade})` : "(학년 없음)"}은 ` : "직접 고름: ") + avgMsg(avgList(ex, k, i, st.mode, st.sel)), `응시 ${GRADE_MIN}명 미만인 학년은 평균에서 제외합니다(${GRADE_MIN}명부터 가능).`];
+  [(st.mode === "default" ? `기본값: 이 학생${k.rows[i]?.grade ? `(${k.rows[i].grade})` : "(학년 없음)"}은 ` : "직접 선택: ") + avgMsg(avgList(ex, k, i, st.mode, st.sel)), `응시 ${GRADE_MIN}명 미만인 학년은 평균에서 제외합니다(${GRADE_MIN}명부터 가능).`];
 /** 성적표 평균 칩(원본 L1698~L1701): 기본값 · 전체 · 학년별(응시 10명 미만 학년은 끔). onPick(key, checked) 은 화면이 받는다 */
 export function avgBar(ex: MockExam, k: Calc, i: number, st: AvgState, onPick: (key: string, e: Event) => void): TemplateResult {
   const L = avgList(ex, k, i, st.mode, st.sel);
@@ -124,7 +124,7 @@ export function avgBar(ex: MockExam, k: Calc, i: number, st: AvgState, onPick: (
   return html`<div class="row noprint avgbar"><span class="sub">성적표 평균</span><label class="chip def ${st.mode === "default" ? "on" : ""}" title="학생마다 자기 학년 평균 + 윗학년 평균(학년이 없으면 전체 평균)"><input type="checkbox" data-avg="default" ?checked=${st.mode === "default"} @change=${(e: Event) => onPick("default", e)}>기본값</label><span class="sep2"></span>${chips.map(([key, label, n]) => {
       const off = key !== "all" && n < GRADE_MIN, on = !off && L.some((a) => a.key === key);
       return html`<label class="chip ${on ? "on" : ""} ${off ? "off" : ""}" title=${off ? `응시 ${GRADE_MIN}명 미만이라 평균에서 제외합니다` : ""}><input type="checkbox" data-avg=${key} ?checked=${on} ?disabled=${off} @change=${(e: Event) => onPick(key, e)}>${label} <small>${n}명</small></label>`; })}
-      <span class="avgmsg">${(st.mode === "default" ? `기본값: 이 학생${k.rows[i]?.grade ? `(${k.rows[i].grade})` : "(학년 없음)"}은 ` : "직접 고름: ") + avgMsg(L)}</span><span class="hint">※ 응시 ${GRADE_MIN}명 미만인 학년은 평균에서 제외합니다(${GRADE_MIN}명부터 가능).</span></div>`;
+      <span class="avgmsg">${(st.mode === "default" ? `기본값: 이 학생${k.rows[i]?.grade ? `(${k.rows[i].grade})` : "(학년 없음)"}은 ` : "직접 선택: ") + avgMsg(L)}</span><span class="hint">※ 응시 ${GRADE_MIN}명 미만인 학년은 평균에서 제외합니다(${GRADE_MIN}명부터 가능).</span></div>`;
 }
 
 /** 한 쪽이 A4 를 넘치면 그래프 높이부터 줄이고(g1·g2) 그래도 넘치면 표를 촘촘하게(f1~f3) — 원본 fitRp(L1573).
