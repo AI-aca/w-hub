@@ -100,5 +100,5 @@ export function serveStorage(port: number): FakeStorage {
     }
     return json({ error: "no route" }, 404);
   });
-  return { url: `http://localhost:${port}`, buckets, files, signs, close: async () => { ac.abort(); await server.finished; } };
+  return { url: `http://127.0.0.1:${port}`, buckets, files, signs, close: async () => { ac.abort(); await server.finished; } };
 }

@@ -174,7 +174,7 @@ test("자리 값 — CI 표시가 있으면 값 없이 자리 0 으로 돎", () 
   expect(a.stdout.trim()).toBe("0 5199");
   const b = urlsTs(bare({ CI: "true" }));
   expect(b.status, b.stderr).toBe(0);
-  expect(b.stdout.trim()).toBe("http://localhost:8000/api");
+  expect(b.stdout.trim()).toBe("http://127.0.0.1:8000/api");
 });
 
 test("남은 것 끄기 — 바깥 주소의 같은 포트 줄은 고르지 않음(netstat 견본)", () => {
