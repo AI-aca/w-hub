@@ -19,8 +19,9 @@ async function load(tx: Tx, ws: string) {
   const avgs = await tx`select grade, class_name, listening::float8 as listening, reading::float8 as reading, writing::float8 as writing, vocab::float8 as vocab,
       grammar::float8 as grammar, total::float8 as total, ver from assess.diag_class_avg where workspace_id = ${ws} order by grade, class_name`;
   const classes = await tx`select grade, name, is_below from assess.diag_classes where workspace_id = ${ws} and deleted_at is null order by grade, sort, id`;
+  // a.kind 를 같이 적는다(시험의 kind 와 늘 같다) — 없으면 진단 줄 색인을 못 써 시험지마다 응시 줄 표 전체를 훑는다. 채점 관리 · 응시 기록 · 학급 목록도 같다
   const recs = await tx`select a.grade_at, a.class_name, a.total_score::float8 as total, a.score_breakdown from assess.attempts a join assess.assessments x on x.id = a.assessment_id
-    where x.workspace_id = ${ws} and x.kind = 'diag' and a.status = 'submitted' and a.deleted_at is null and a.total_score is not null`;
+    where x.workspace_id = ${ws} and x.kind = 'diag' and a.kind = 'diag' and a.status = 'submitted' and a.deleted_at is null and a.total_score is not null`;
   const real: Record<string, Record<string, number | null> & { n: number }> = {};
   // graded = 학년마다 성적표에 학급 추천 · 학급 평균 비교가 나오는 응시 수(학급 없는 응시 포함) — 평균을 바꾸면 이 성적표들이 다시 계산된다고 화면이 묻는 데 씀
   const graded: Record<string, number> = {};

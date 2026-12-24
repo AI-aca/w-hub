@@ -27,11 +27,11 @@ export async function naesinYears(tx: Tx, ws: string, ids: number[]): Promise<nu
 }
 /** 한 센터·학년도의 내신 시험 목록(rows = 응시 줄, scored = 점수 넣은 줄). 시험 목록(naesinExamList)과 첫 화면이 같이 쓴다. */
 export async function naesinExams(tx: Tx, ws: string, cid: number, year: number) {
+  // kind 조건(응시 줄의 kind 는 시험의 kind 와 늘 같다 — 0012 트리거)이 있어야 내신 줄 색인(attempts_naesin_list_idx)을 쓴다. 없으면 시험마다 응시 줄 표 전체를 두 번 훑는다
   return await tx`
-    select x.id::int as id, x.semester, x.period, x.subject, x.rev, x.updated_at,
-           (select count(*)::int from assess.attempts a where a.assessment_id = x.id and a.deleted_at is null) as rows,
-           (select count(*)::int from assess.attempts a where a.assessment_id = x.id and a.deleted_at is null and a.score is not null) as scored
-    from assess.assessments x
+    select x.id::int as id, x.semester, x.period, x.subject, x.rev, x.updated_at, n.rows, n.scored
+    from assess.assessments x cross join lateral (
+      select count(*)::int as rows, count(a.score)::int as scored from assess.attempts a where a.assessment_id = x.id and a.kind = 'naesin' and a.deleted_at is null) n
     where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = ${cid} and x.school_year = ${year}
     order by x.subject, x.semester, x.period desc`;
 }

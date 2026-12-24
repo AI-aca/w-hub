@@ -73,7 +73,7 @@ async function lockRound(tx: Tx, termId: number, id: number, mode: "share" | "up
 /** 이을 수 있는 모의고사(이 작업공간 · 지우지 않은 것, 최근 학년도·회차부터) */
 async function mockOptions(tx: Tx, ws: string) {
   return await tx`select a.id::int as id, a.school_year::int as school_year, a.round::int as round, a.title, a.date::text as date,
-                         (select count(*)::int from assess.attempts t where t.assessment_id = a.id and t.student_id is not null) as takers
+                         (select count(*)::int from assess.attempts t where t.assessment_id = a.id and t.kind = 'mock' and t.student_id is not null) as takers
                   from assess.assessments a where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
                   order by a.school_year desc, a.round desc, a.id desc limit 60`;
 }

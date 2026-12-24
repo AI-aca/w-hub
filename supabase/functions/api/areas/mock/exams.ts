@@ -47,12 +47,15 @@ export async function saveItems(tx: Tx, examId: number, secId: number, old: Item
   }
 }
 
-/** 시험 목록(왼쪽 시험 목록의 응시 인원 takers 포함). 시험 목록 화면(mockList)과 첫 화면(areas/core/home.ts)이 같이 쓴다. */
+/** 시험 목록(왼쪽 시험 목록의 응시 인원 takers 포함). 시험 목록 화면(mockList)과 첫 화면(areas/core/home.ts)이 같이 쓴다.
+ *  응시 인원은 응시 줄을 한 번만 훑어 시험마다 센다 — 시험 줄마다 따로 세면 응시 줄 표 전체를 시험 수만큼 훑는다(시험 62개 · 응시 줄 6만에서 0.6초) */
 export async function mockRows(tx: Tx, ws: string) {
   return await tx`select a.id::int as id, a.school_year, a.round, a.title, a.date::text as date, a.in_mock_total, a.updated_at, a.updated_by, a.ver,
                          coalesce(u.name, '') as updated_by_name,
-                         (select count(*)::int from assess.attempts t where t.assessment_id = a.id) as takers
-                  from assess.assessments a left join core.users u on u.email = a.updated_by where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
+                         coalesce(t.n, 0) as takers
+                  from assess.assessments a left join core.users u on u.email = a.updated_by
+                    left join (select assessment_id, count(*)::int as n from assess.attempts where kind = 'mock' group by assessment_id) t on t.assessment_id = a.id
+                  where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
                   order by a.school_year desc, a.round`;
 }
 

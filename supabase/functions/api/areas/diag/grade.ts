@@ -18,7 +18,7 @@ async function list(tx: Tx, ws: string, paperId: number | null, status: string) 
       (select count(*)::int from assess.item_scores s where s.attempt_id = a.id and s.score is null) as pending,
       (select count(*)::int from assess.item_scores s where s.attempt_id = a.id and s.score is null and s.ai_failed) as ai_failed
     from assess.attempts a join assess.assessments x on x.id = a.assessment_id join bank.papers p on p.assessment_id = x.id
-    where x.workspace_id = ${ws} and x.kind = 'diag' and a.status = 'submitted' and a.deleted_at is null
+    where x.workspace_id = ${ws} and x.kind = 'diag' and a.kind = 'diag' and a.status = 'submitted' and a.deleted_at is null
       and (${paperId}::bigint is null or p.id = ${paperId}) and (${status} = '' or a.grade_status = ${status})
     order by coalesce(a.submitted_at, a.test_date::timestamptz) desc nulls last, a.id desc limit 500`;
 }

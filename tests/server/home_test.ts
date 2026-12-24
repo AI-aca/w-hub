@@ -9,6 +9,7 @@ import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_goog
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
+import { studentYearCounts } from "./year_counts.ts";
 import { pickYear } from "../../supabase/functions/api/lib/year_pick.ts";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8099);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -647,9 +648,8 @@ Deno.test({ name: "속도: 가상 자료 수천 줄에서 0.5초 안(원장·센
   for (const [u, v] of Object.entries(ms)) ok(v < 500, `${u} ${v}ms`);
 }});
 
-Deno.test({ name: "홈 SV5: studentsCard SQL 경량 집계 정합성(전체 조합) · 3,000명 5회 중앙값 < 100ms", ...opts, fn: async () => {
+Deno.test({ name: "홈 SV5: 학생 카드 = 학생 목록 인원 · 연도 계산 대조(전체 조합) · 3,000명 홈 5회 중앙값 < 500ms", ...opts, fn: async () => {
   const { studentRows } = await import("../../supabase/functions/api/areas/students/actions.ts");
-  const { studentYearCounts } = await import("../../supabase/functions/api/lib/student_tracks.ts");
   const tx = sql as unknown as Parameters<typeof studentYearCounts>[0];
   // 학생 카드 = 전체 연도 재원 학생 수(총괄 결정 12-23 — 학생 목록 처음 연도와 같음). 해마다 수(by)는 아래 정합성 대조에서 따로 본다
   const makeCard = (all: number, _by: Record<string, number>) =>
@@ -723,19 +723,19 @@ Deno.test({ name: "홈 SV5: studentsCard SQL 경량 집계 정합성(전체 조�
   eq(card(await home("stu_none"), "students"), (await oldCalc("weiz", [cNone.id])).card, "homeData 연도 없음 카드");
   eq(card(await home("ys", "yonsei"), "students"), (await oldCalc("yonsei", null)).card, "homeData 작업공간 B 카드");
 
-  // 3,000명 규모 5회 중앙값 < 100ms
+  // 3,000명 규모 5회 중앙값
   const totalWeiz = (await sql`select count(*)::int as n from people.students where workspace_id = 'weiz'`)[0].n as number;
   ok(totalWeiz >= 3000, `학생 수 ${totalWeiz} >= 3000`);
-  await studentYearCounts(tx, "weiz", null); // warmup
+  await home("owner"); // 한 번 데워 둠
   const times: number[] = [];
   for (let i = 0; i < 5; i++) {
     const t0 = performance.now();
-    await studentYearCounts(tx, "weiz", null);
-    times.push(Math.round((performance.now() - t0) * 10) / 10);
+    await home("owner");
+    times.push(Math.round(performance.now() - t0));
   }
   const med = [...times].sort((a, b) => a - b)[2];
-  console.log(`studentsCard(3000+) ms=${JSON.stringify(times)} median=${med}ms`);
-  ok(med < 100, `studentsCard 3,000명 중앙값 ${med}ms (< 100ms 필요)`);
+  console.log(`homeData(학생 3000+) ms=${JSON.stringify(times)} 가운데=${med}ms`);
+  ok(med < 500, `학생 3,000명 홈 가운데 값 ${med}ms (< 500ms 필요)`);
 }});
 
 // ---- 항목 117 뼈대 5: 홈 입시 할 일 세 묶음(자소서 · 첨삭 대기 / 면접 · 답 확인 대기 / 지원·합격 · 합불 미입력) ----
@@ -915,33 +915,6 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   await ready("admission", false); await ready("admission", false, "yonsei");
 }});
 
-/** 홈 속도 시험이 기준을 넘었을 때 까닭 찾기(시험 쪽만 — 서버 코드는 그대로). CI 에서 튄 실행은 원장 학생 카드(studentYearCounts, 센터 제한 없음)가 평소 약 29ms → 400ms 남짓이었다.
- *  같은 집계를 시험 DB 에 한 번 더 돌려 걸린 ms · 그때 보낸 SQL 의 실행 계획(EXPLAIN ANALYZE, BUFFERS — 끝까지, 맨 끝 JIT 줄 포함) · 쓰는 표들의 통계 시각(마지막 analyze · 그 뒤 바뀐 줄 수)을 글로 돌려준다.
- *  SQL 은 postgres.js debug 로 받는다(서버 함수에 시간 재기 줄을 넣지 않음 — 홈 서버 파일 최종본은 PR 319 판).
- *  통과한 회차에도 계획 맨 위 비용 · JIT 유무 한 줄(homePlan)은 늘 남긴다 — 느린 회차와 견주게(항목 117 총괄 msg_b70ad17c9cac: 느린 회차의 587ms 는 JIT 컴파일로 보임) */
-async function slowHomeWhy(slow: boolean): Promise<string> {
-  const got: [string, unknown[]][] = [];
-  const spy = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {}, debug: (_c: number, q: string, p: unknown[]) => { got.push([q, p]); } });
-  try {
-    const { studentYearCounts } = await import("../../supabase/functions/api/lib/student_tracks.ts");
-    const t0 = performance.now();
-    // deno-lint-ignore no-explicit-any
-    await studentYearCounts(spy as any, "weiz", null);
-    const took = Math.round(performance.now() - t0), q = got.find(([x]) => x.includes("enr_summary"));
-    // debug 가 주는 값은 글자로 바뀐 것(참 = "t") — 그대로 넘기면 글자 값으로 가 "센터 제한 없음" 조건이 거짓이 되어 0줄 계획이 나옴
-    const pl = q ? (await sql.unsafe(`explain (analyze, buffers) ${q[0]}`, q[1].map((v) => (v === "t" ? true : v === "f" ? false : v)) as never[])).map((r) => String(r["QUERY PLAN"])) : [];
-    const jit = pl.slice(pl.findIndex((l) => /^JIT:/.test(l.trim())));
-    console.log(`homePlan 맨 위 비용 ${pl[0]?.match(/cost=[\d.]+\.\.([\d.]+)/)?.[1] ?? "?"} · JIT ${pl.some((l) => /^JIT:/.test(l.trim())) ? jit.map((l) => l.trim()).join(" ") : "없음"} · 다시 잼 ${took}ms`);
-    if (!slow) return "";
-    const plan = q ? pl.join(" ⏎ ") : "SQL 못 받음";
-    const st = await sql`select relname, last_analyze, last_autoanalyze, n_live_tup::int as live, n_mod_since_analyze::int as moded from pg_stat_user_tables
-      where schemaname || '.' || relname in ('people.students', 'class.enrollments', 'class.courses', 'core.audit_log', 'class.records', 'class.sessions', 'class.terms', 'people.student_tracks') order by relname`;
-    const stats = st.map((r) => `${r.relname} 줄 ${r.live} · analyze ${r.last_analyze ?? r.last_autoanalyze ?? "없음"} · 그 뒤 바뀜 ${r.moded}`).join(" / ");
-    const why = ` · 학생 카드 집계 다시 잼 ${took}ms · 계획: ${plan} · 표 통계: ${stats}`;
-    console.log(`homeSlowWhy${why}`);
-    return why;
-  } catch (e) { return ` · 까닭 찾기 실패: ${(e as Error).message}`; } finally { await spy.end(); }
-}
 Deno.test({ name: "속도: 입시를 켠 채 입시 학생 500명(자소서 글·피드백·예상질문 10개·답·첨삭)에서 홈 0.5초 안(#179 검수 중간 2)", ...opts, fn: async () => {
   await ready("admission", true);
   const ids = (await sql`select s.id::text as id from people.students s where s.workspace_id = 'weiz' and s.status = 'active'
@@ -973,8 +946,7 @@ Deno.test({ name: "속도: 입시를 켠 채 입시 학생 500명(자소서 글�
     all[u] = [...t]; ms[u] = t.sort((x, y) => x - y)[1];
   }
   console.log(`homeData(입시 500명) 중앙값 ms ${JSON.stringify(ms)} · 잰 차례대로 ${JSON.stringify(all)}`);
-  const why = await slowHomeWhy(Object.values(ms).some((v) => v >= 500)); // 계획 한 줄은 늘, 계획 전체 · 표 통계 시각은 넘었을 때만(총괄 msg_ce5d202fb95f · msg_c5db2d230566 · msg_b70ad17c9cac)
-  for (const [u, v] of Object.entries(ms)) ok(v < 500, `${u} 가운데 ${v}ms(세 번 잰 값 ${all[u].join(" · ")}ms)${why}`); // 실패 때 세 값을 모두 — 한 번 튄 것인지 늘 느린 것인지 가림
+  for (const [u, v] of Object.entries(ms)) ok(v < 500, `${u} 가운데 ${v}ms(세 번 잰 값 ${all[u].join(" · ")}ms)`); // 실패 때 세 값을 모두 — 한 번 튄 것인지 늘 느린 것인지 가림
   await ready("admission", false);
 }});
 

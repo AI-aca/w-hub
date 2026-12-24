@@ -146,7 +146,7 @@ export default [
 /** 11월 진단에 고를 수 있는 시험: 이 작업공간의 모의고사(사용 중) 중 이 학기에 잇지 않은 것. 날짜 늦은 것 먼저 */
 export async function novChoices(tx: Tx, ws: string, termId: number) {
   return await tx`select a.id::int as id, a.title, a.date::text as date, a.school_year::int as school_year, a.round::int as round,
-                         (select count(*)::int from assess.attempts t where t.assessment_id = a.id and t.student_id is not null) as takers,
+                         (select count(*)::int from assess.attempts t where t.assessment_id = a.id and t.kind = 'mock' and t.student_id is not null) as takers,
                          exists (select 1 from assess.cutoffs c where c.assessment_id = a.id) as has_cut
                   from assess.assessments a
                   where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'

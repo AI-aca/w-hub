@@ -10,7 +10,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail } from "../../lib/util.ts";
 import { calc } from "../../lib/mock_calc.ts";
-import { examOf, loadSheets, sheetOut, toCalc } from "../../lib/mock_data.ts";
+import { type Exam, examOf, loadSheets, sheetsOut, toCalc } from "../../lib/mock_data.ts";
 import { yearOf } from "./exams.ts";
 
 const AREA = "scores_mock";
@@ -23,9 +23,10 @@ export default [
     run: async ({ tx, ws, body, access }) => {
       const year = yearOf(body.school_year);
       const seeKeep = ROLE_RANK[access!.role] >= ROLE_RANK.editor;
-      const ids = await tx`select id::int as id from assess.assessments where workspace_id = ${ws} and kind = 'mock' and status = 'active' and school_year = ${year} order by round, id`;
-      // 시험들을 한꺼번에 읽는다(서버 바탕 4 — 속도 2, mockScoresFor 와 같은 방법: 한 연결에 질의를 이어 보내 왕복을 줄임). 응답 순서·값은 차례로 읽을 때와 같다(시험으로 고정)
-      const exams = await Promise.all(ids.map(async (r) => await sheetOut(tx, await examOf(tx, ws, r.id), seeKeep)));
+      const list = await tx`select id::int as id, workspace_id, school_year, round, title, date::text as date, config, in_mock_total, status, ver, updated_at, updated_by
+                             from assess.assessments where workspace_id = ${ws} and kind = 'mock' and status = 'active' and school_year = ${year} order by round, id`;
+      // 시험들을 한꺼번에 읽는다(sheetsOut — 질의 수가 시험 수와 상관없음). 응답 순서·값은 차례로 읽을 때와 같다(시험으로 고정)
+      const exams = await sheetsOut(tx, list as unknown as Exam[], seeKeep);
       const sids = [...new Set(exams.flatMap((x) => x.takers.map((t) => t.student_id).filter((v): v is string => !!v)))];
       const students = sids.length ? await tx`
         select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id, coalesce(c.name, '') as center, coalesce(c.kind, '') as center_kind,

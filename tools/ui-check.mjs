@@ -82,6 +82,7 @@ const BANS = [
   { bad: /(?<![A-Za-z_])(?:ver|ID|null|undefined|NaN)(?![A-Za-z_])/g, ts: true, html: true,
     why: "화면 글자에 개발 글자(ver·ID·null·undefined·NaN)를 쓰지 않는다 — 번호·빈칸·'-'·한글 상태로(화면_기준 2-3). 값은 ${…} 안에서 바꿔 보인다" },
   { bad: /\\u00a0|&nbsp;|\u00a0/g, ts: true, css: true, why: "줄이 안 나뉘는 띄어쓰기 글자(U+00A0)를 값에 넣지 않는다 — 복사·내려받기·검색에 섞임. 줄바꿈 막기는 그릴 때 nw·dt·dtcell 로" },
+  { bad: /:has\(\s*>\s*(?:tbody|thead|tr)\s*>/g, css: true, why: "표 전체에 거는 :has(>tbody>tr>…) 는 줄 수의 제곱으로 느려진다(학생 1,000줄에서 탭이 멈춤) — :has(td.empty:only-child) 처럼 자손으로 적는다" },
 ];
 
 /** 주석 지우기: CSS 는 블록 주석, TS 는 블록 주석과 줄 주석(주소의 // 는 남김) */
@@ -193,6 +194,7 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'html`<span>옛 과학고 채점</span>`', "ban", 1], ["a.ts", 'const t = "(구) 항목"', "ban", 1], ["a.ts", '// 옛 사이트와 같게', "ban", 0],
     ["a.ts", 'html`<span>옮기는 중</span>`', "ban", 1], ["a.ts", 'html`<p>준비 중입니다</p>`', "ban", 1],
     ["a.ts", 'html`<textarea ${grow()} .value=${v}></textarea>` // 5단계 준비 중', "ban", 0], ["a.css", "textarea{resize:none}", "ban", 0],
+    ["a.css", "table.t:has(>tbody>tr>td.empty:only-child) th{width:auto}", "ban", 1], ["a.css", "table.t:has(td.empty:only-child) th{width:auto}", "ban", 0], ["a.css", ".x:has(>.card){gap:0}", "ban", 0],
     ["web/src/areas/scores/report_view.ts", 'html`<p>2단계 지필</p>`', "ban", 0],
     ["a.ts", 'ask("시험 삭제", "점수는 DB 에 남습니다")', "ban", 1], ["a.ts", 'const DBX = 1; // DB 에 남김', "ban", 0],
     ["a.ts", 'html`<div class="card"><table class="t"></table></div>`', "ban", 1], ["a.ts", 'html`<div class="card" style="overflow:auto">\n  <table class="g"></table></div>`', "ban", 1],

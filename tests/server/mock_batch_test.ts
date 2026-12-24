@@ -8,7 +8,7 @@ import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
-import { type Cutoff, loadSheet, loadSheets, type Sheet, SUBJ, type Subj, toCalc } from "../../supabase/functions/api/lib/mock_data.ts";
+import { type Cutoff, examOf, loadSheet, loadSheets, type Sheet, sheetOut, sheetsOut, SUBJ, type Subj, toCalc } from "../../supabase/functions/api/lib/mock_data.ts";
 import type { Num } from "../../supabase/functions/api/lib/mock_calc.ts";
 import { mockParts, mocksLoad, type TermMock } from "../../supabase/functions/api/lib/class_mock.ts";
 import { setLog } from "../../supabase/functions/api/lib/mock_setup.ts";
@@ -139,6 +139,25 @@ Deno.test({ name: "① loadSheets · loadSheet = 고치기 전 loadSheet(시험�
     eq(flat(await loadSheet(t, 987654321)), flat(await OLD_loadSheet(t, 987654321)), "없는 시험");
     eq((await loadSheets(t, [])).size, 0, "빈 목록은 질의 없이 빈 결과");
   });
+}});
+
+Deno.test({ name: "①-2 sheetsOut(성적 추이가 시험 여럿을 한 번에) = sheetOut(시험마다) · 받은 차례 그대로 · mockTrend 질의 수는 시험 수와 상관없음", ...opts, fn: async () => {
+  await sql.begin(async (tx) => {
+    const t = tx as unknown as Tx;
+    await tx`update assess.assessments set updated_by = '' where id = ${E[1]}`; // 고친 사람을 모르는 시험(이름 빈칸)
+    const es = [];
+    for (const id of [E[2], E[0], E[1]]) es.push(await examOf(t, "weiz", id));
+    for (const keep of [true, false]) {
+      const each = [];
+      for (const e of es) each.push(await sheetOut(t, e, keep));
+      eq(await sheetsOut(t, es, keep), each, `보존용 이름 ${keep ? "보임" : "가림"}`);
+    }
+    eq((await sheetOut(t, es[1], true)).takers.some((x) => x.keep), true, "보존용 기록 포함");
+    eq(await sheetsOut(t, [], true), [], "시험이 없으면 빈 목록");
+  });
+  const tr = ok200(await W("owner", "mockTrend", { school_year: 2051 }));
+  eq(tr.exams.map((x: J) => x.exam.id), E, "회차 차례");
+  for (const x of tr.exams) { const { ok: _o, ...one } = ok200(await W("owner", "mockGet", { id: x.exam.id })), { ok: _p, ...many } = x; eq(many, one, `시험 ${x.exam.id}: 추이 = 시험 열기`); }
 }});
 
 Deno.test({ name: "② mocksLoad(학기 회차 한 번에) = 고치기 전 mocksLoad(회차마다)", ...opts, fn: async () => {
