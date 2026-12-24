@@ -156,7 +156,8 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
 function cell(app: App, t: Taker, it: Item, sb: Subj, i: number, r: number, c: number, can2: boolean, mine: boolean, rows: Taker[], cols: [Subj, number][]): TemplateResult {
   const key = keyOf(t, it), saved = str((sb === "math" ? t.m : t.s)[i]), v = D.value(key, saved);
   const cls = `inp${mine ? "" : " lock"}${overOf(v, it.max) ? " over" : ""}${SAVING.has(key) ? " saving" : ""}`;
-  return html`<td class=${cls}><input inputmode="decimal" data-gr=${r} data-gc=${c} aria-label=${`${labelOf(t)} ${SUBJ_KO[sb]} ${it.no}번`} aria-invalid=${heldInv(key)} ?disabled=${!can2 || !mine}
+  // live: 쓰는 동안의 빨강은 markOver 가 칸에 바로 붙인다 → 거절되어 앞 값으로 돌아오면 그 빨강도 지워지게 지금 class 와 견준다
+  return html`<td class=${live(cls)}><input inputmode="decimal" data-gr=${r} data-gc=${c} aria-label=${`${labelOf(t)} ${SUBJ_KO[sb]} ${it.no}번`} aria-invalid=${heldInv(key)} ?disabled=${!can2 || !mine}
     .value=${live(v)} @input=${(e: Event) => { D.input(key)(e); markOver(it.max)(e); }} @blur=${D.blur(key, saved)}
     @change=${(e: Event) => saveCell(app, t.id, sb, i, (e.target as HTMLInputElement).value)}
     @keydown=${(e: KeyboardEvent) => gridMove(e, r, c)} @paste=${(e: ClipboardEvent) => paste(app, rows, cols, r, c, e)}></td>`;

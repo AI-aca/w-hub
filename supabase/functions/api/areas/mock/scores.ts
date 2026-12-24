@@ -10,7 +10,7 @@ import { type AreaAccess, inCenters, ROLE_RANK } from "../../lib/perm.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, numIn, str } from "../../lib/util.ts";
 import { checkScore, R9 } from "../../lib/mock_calc.ts";
-import { bump, type Exam, examOf, MOCK_GRADES, sheetOut, type Subj } from "../../lib/mock_data.ts";
+import { bump, type Exam, examOf, MOCK_GRADES, prevGrades, sheetOut, type Subj } from "../../lib/mock_data.ts";
 import { trackList, tracksOf } from "../../lib/student_tracks.ts";
 import { setLog } from "../../lib/mock_setup.ts";
 import { seenScores } from "../../lib/seen.ts";
@@ -178,16 +178,11 @@ export default [
       if (studs.length !== new Set(ids).size) fail("작업공간 명부에 없는 학생이 있습니다.");
       // 학년 채우기(모의고사 걷기 12-22, 총괄 결정 2): 같은 학년도 앞 차수 시험(가장 가까운 차수)에 적힌 그 학생 학년 →
       //   없으면 화면이 보낸 학년(공용 학년 셈 web/src/shared/core/grade.ts — 명부 입학 연도, body.grades) → 없으면 빈칸. 넣은 뒤 손으로 바꿀 수 있다(mockTakerSave)
-      const prev = new Map<string, string>();
-      for (const r of await tx`select distinct on (a.student_id) a.student_id::text as sid, a.grade_at
-                               from assess.attempts a join assess.assessments x on x.id = a.assessment_id
-                               where x.workspace_id = ${ws} and x.kind = 'mock' and x.status = 'active' and x.school_year = ${e.school_year} and x.round < ${e.round}
-                                 and a.student_id::text = any(${ids}) and coalesce(a.grade_at, '') <> ''
-                               order by a.student_id, x.round desc`) prev.set(String(r.sid), String(r.grade_at));
+      const prev = await prevGrades(tx, ws, e.school_year, e.round, ids);
       const hint = (body.grades && typeof body.grades === "object" && !Array.isArray(body.grades) ? body.grades : {}) as Record<string, unknown>;
       const gradeFor = (sid: string): string | null => {
-        const p = prev.get(sid) ?? "", h = str(hint[sid], 4);
-        return MOCK_GRADES.includes(p) ? p : MOCK_GRADES.includes(h) ? h : null;
+        const h = str(hint[sid], 4);
+        return prev.get(sid) ?? (MOCK_GRADES.includes(h) ? h : null);
       };
       // 담당 센터 밖 학생이 하나라도 있으면 아무것도 넣지 않는다(예전: 그 학생 차례에서 멈춰 앞 줄까지 되돌림 — 결과 같음)
       for (const s of studs) if (!inCenters(access!, s.center_id as number | null)) fail("담당 센터의 학생이 아닙니다.", 403, "forbidden");
