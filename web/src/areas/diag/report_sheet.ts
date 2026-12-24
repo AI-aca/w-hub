@@ -8,6 +8,7 @@
 //   쪽: 기본 2쪽 · 최대 3쪽(원장님 12-24). 첫 쪽 = 왼쪽 요약 기둥(총점 · 배정 반 · 백분위) + 영역별 그래프 · 영역표 · 학습 TIP · 균형도 · 난이도별, 둘째 쪽부터 = 영역별 평 · 선생님 한마디 · 문항별 정답표.
 //     학습 TIP 이 첫 쪽에 다 들지 않으면 나머지를 둘째 쪽 맨 앞에 잇는다(splitNote). 영역표는 학습 TIP 이 길어 첫 쪽에 같이 못 들면 둘째 쪽 맨 위로 간다(layout). 둘째 쪽이 많이 비면 글자(isShort) · 정답표 칸(fitPages)을 키운다. 조금 넘치거나 3쪽을 넘으면 줄 사이를 좁힌다(fitPages — 인쇄 직전에 잼). 글을 자르거나 빼지는 않는다.
 //     상자(.dr-c · .dr-say · .dr-qt)는 쪽 사이에서 갈리지 않는다(상자 하나가 한 쪽보다 길 때만 줄 사이에서 이어짐). 쪽 머리의 이름 · 쪽 번호는 공용 틀(paper.ts flowPages).
+//     가로 판이 넘치면 글은 두 단 · 정답표는 세 단(.dr-cols). 이때 글 상자는 단 끝에서 다음 단으로 이어진다. 글자 크기는 그대로.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { logo } from "../../shared/core/brand";
 import { paperSheet } from "../../shared/ui/paper";
@@ -78,6 +79,13 @@ export function fitPages(root: HTMLElement): void {
     grid.style.minHeight = `${first}px`;
     const tall = () => rest.getBoundingClientRect().height;
     let h = tall();
+    // 가로 종이가 넘치면 글자는 그대로 두고 넓은 폭을 쓴다: 글은 두 단, 정답표는 세 단. 쪽이 줄지 않으면 도로 한 단
+    if (p.classList.contains("land") && h > page) {
+      const was = Math.ceil(h / page);
+      rest.classList.add("dr-cols");
+      h = tall();
+      if (Math.ceil(h / page) >= was) { rest.classList.remove("dr-cols"); h = tall(); }
+    }
     // 다음 쪽에 몇 줄만 남거나 둘째 쪽부터가 두 쪽(모두 3쪽)을 넘으면 줄 사이를 좁혀 본다. 좁혀도 그대로 넘치는 조금 긴 글은 도로 넓게
     if ((h > page && h < page * 1.25) || h > page * 1.9) {
       p.classList.add("dr-tight");
