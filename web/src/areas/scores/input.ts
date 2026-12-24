@@ -84,7 +84,8 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
   const noItems = !s.items.math.length && !s.items.sci.length;
   // 칸 너비를 정해 두면(table-layout: fixed) 평균·합계 글자가 바뀌어도 브라우저가 수만 칸 표 전체의 너비를 다시 재지 않는다(150명 × 200문항에서 저장마다 멈추던 원인).
   // 표는 카드 너비를 다 쓴다(넓으면 칸이 고르게 넓어지고, 좁으면 이 너비 합에서 옆으로 밀림)
-  const colW = [40, 128, 84, 84, ...cols.map(() => 52), ...areaCols.map((a) => (a.ai < 0 ? 84 : 66)), ...(subs.length === 2 ? [66] : []), ...(ed ? [76] : [])];
+  // 영역 · 합계 칸은 이름 글자 수만큼(글꼴이 넓은 PC 에서 '생명과학'이 잘렸다)
+  const colW = [40, 128, 84, 84, ...cols.map(() => 52), ...areaCols.map((a) => Math.max(66, a.label.length * 14 + 20)), ...(subs.length === 2 ? [66] : []), ...(ed ? [76] : [])];
   const n = shownRows(app, M.id, `${M.view}|${M.showPast}|${M.center}|${M.grade}`, rows.length, colW.length);
   const hidden = s.takers.filter((t) => !shown(t)).length;
   if (noItems) {
