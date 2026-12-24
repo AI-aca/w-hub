@@ -333,6 +333,8 @@ test("인쇄: 성적표 배너 — 없으면 아무것도 안 붙음 · 올리�
   const said = wide.map((pg) => pg.texts.map((t) => t.s).join("")).join("").replace(/\s+/g, "");
   for (const [t, n] of [["종합", 30], ["Grammar", 14], ["Vocabulary", 14], ["기타", 14]] as const) for (let i = 1; i <= n; i++) expect(said, `가로 판 ${t} ${i}번째 줄`).toContain(`${t}가상코멘트${i}번째줄입니다.`);
   expect(wide.some((pg) => pg.texts.some((t) => t.s.startsWith("선생님"))), "한마디 제목이 종이에 있음").toBe(true);
+  // 한마디 상자 · 한 영역의 평은 단이나 쪽 사이에서 갈리지 않음(줄 머리가 모두 같은 쪽 · 같은 단)
+  for (const t of ["Grammar", "Writing", "Reading", "Listening", "Vocabulary", "기타"]) expect(new Set(wide.flatMap((pg, i) => pg.texts.filter((x) => x.s.startsWith(t)).map((x) => `${i + 1}쪽 ${x.box[0] < pg.w / 2 ? "왼쪽" : "오른쪽"} 단`))).size, `${t} 글이 한 자리에`).toBe(1);
   for (const [i, pg] of wide.entries()) expect(noteGap(pg.texts), `가로 판 ${i + 1}쪽 한마디 상자와 앞 글 사이`).toBeGreaterThan(10);
   // 배너 올리기(원장, 관리 › 로고의 성적표 배너 자리와 같은 동작) — 가로로 긴 가상 그림
   const png = await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 900; c.height = 150; const g = c.getContext("2d")!; g.fillStyle = "#c0307a"; g.fillRect(0, 0, 900, 150); return c.toDataURL("image/png"); });

@@ -85,12 +85,13 @@
 .dr-rest.dr-cols{display:block;column-count:2;column-gap:var(--sp-5)}
 .dr-cols>*{margin-bottom:var(--sp-4)}
 .dr-cols>.dr-qs{column-span:all;margin-bottom:0;padding-top:var(--sp-4)} /* 단 끝의 바깥 여백은 사라져 안 여백으로 띄운다 */
-.dr-cols :is(.dr-c,.dr-say){break-inside:auto} /* 단 끝에 빈 곳이 남지 않게 글은 다음 단으로 잇는다(세 줄부터) */
+.dr-cols>.dr-c.dr-span{column-span:all} /* 한 단에 다 들지 않을 만큼 긴 상자만 전체 폭(상자 · 영역 평은 단 사이에서 갈리지 않는다) */
 .dr-cols p{orphans:3;widows:3}
 .dr-cols .dr-say{display:flow-root} /* 격자는 쪽 · 단 사이에서 이어질 때 다음 상자와 겹친다 */
 .dr-cols .dr-say b{float:left}
 .dr-cols .dr-say p{margin-left:calc(var(--sp-7) + var(--sp-1))}
 .dr-cols .dr-q2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.dr-cols .dr-q2:not(:has(tr>:nth-child(8))){grid-template-columns:repeat(auto-fit,minmax(180px,1fr))} /* 한 줄이 7칸까지인 작은 표는 다섯 단까지 */
 
 /* 왼쪽 요약 기둥 + 오른쪽 본문(성적) */
 .dr-grid{flex:1;display:grid;grid-template-columns:196px minmax(0,1fr);gap:var(--sp-5)}
