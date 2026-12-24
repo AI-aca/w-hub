@@ -280,8 +280,10 @@ test("표 폭 맞춤은 한 번에 끝남: 움직임 줄이기를 켜도 떨리�
 });
 
 test("주별 보고: 짧은 요약표가 끝나는 곳에서 멈춰도 표 머리만 반쯤 걸리지 않음", async ({ page }) => {
+  sql(`insert into daily.baselines (workspace_id, day, regular, special, separate, memo) select '${B}', (now() at time zone 'Asia/Seoul')::date - 30, 300, 40, 12, '가상 시작 기준값' on conflict do nothing`);
+  await page.setViewportSize({ width: 1707, height: 620 });
   await open(page, `${B}/daily/week`);
-  const c = page.locator("main.main>.content"), first = c.locator("table").first();
+  const c = page.locator("main.main>.content"), first = page.getByTestId("daily-rep").locator("table").first();
   const top = await first.evaluate((t) => { const b = document.querySelector("main.main>.content")!; return t.getBoundingClientRect().bottom - b.getBoundingClientRect().top + b.scrollTop; });
   await expect.poll(() => over(page), { message: "요약표를 지날 만큼 본문이 길어야 하는 시험" }).toBeGreaterThan(top + 10);
   for (const back of [20, 60]) { // 요약표 아래 끝에서 20 · 60px 못 미친 자리 — 붙은 머리가 표와 같이 밀려 올라가는 중
