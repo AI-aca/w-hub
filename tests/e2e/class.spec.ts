@@ -307,7 +307,7 @@ test("성적 권한만 있는 선생님: 평가 화면만, 시간표는 못 봄"
   await loginAs(page, "t2@test.kr", "선생님");
   await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "실전특강" }).click();
   await expect(page.getByRole("heading", { name: "주간 기록" })).toBeVisible();
-  await expect(side(page).getByRole("link")).toHaveText(["주간 기록", /^평가/, "학생 리포트"]);
+  await expect(side(page).getByRole("link")).toHaveText(["주간 기록", "모의고사 점수", /^평가/, "학생 리포트"]);
 });
 
 test("왼쪽 화면 목록 접기·펼치기(기억됨)", async ({ page }) => {
@@ -646,8 +646,9 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await cond.getByLabel("묶음", { exact: true }).selectOption("teacher");
   await expect(page.locator("details", { hasText: "강사별 대응 현황" })).toContainText("소속선생");
   await cond.getByLabel("강사", { exact: true }).selectOption({ label: "소속선생" });
-  await expect(page.locator('table.fu tbody tr[data-kind="low3"]', { hasText: "김하나" })).toContainText("P반(Photon)");
-  await expect(page.locator('table.fu tbody tr[data-kind="low3"]', { hasText: "김하나" })).toContainText("과제 재제출");
+  // 과목 하위 3 도 과목 반 평균보다 낮은 학생만(총괄 결정 12-25): 두 명 가운데 평균 위인 김하나는 안 잡힘
+  await expect(page.locator('table.fu tbody tr[data-kind="low3"]', { hasText: "이두리" })).toContainText("P반(Photon)");
+  await expect(page.locator('table.fu tbody tr[data-kind="low3"]')).toHaveCount(1);
   await shot(page, "26_관리대상_강사별");
   // 옛 주간 입력의 '이번 회 경보' 알림 칸은 주간 기록에 없다(경보는 관리 대상 한 곳 — 짜임 승인 12-20). 그 회차·반 칸은 그대로 열림
   await page.goto(`/#/weiz/class/${term}/input/${s2}/${pClass}`);

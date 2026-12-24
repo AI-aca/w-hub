@@ -193,7 +193,8 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await ackAll(rv);
   figureOn("f1p1");
   await rv.getByRole("button", { name: "확정 저장" }).click();
-  await expect(page.getByText("확정했습니다(문항 3개).")).toBeVisible();
+  // 가짜 AI 는 총평을 곧바로 끝내 총평 알림이 확정 알림을 접기도 한다(ui.ts toast — 새 성공 알림이 앞 성공 알림을 접음) → 둘 가운데 하나. 문항 3개는 바로 아래 표와 다음 시험이 본다
+  await expect(page.locator("#toasts")).toContainText(/확정했습니다\(문항 3개\)\.|확정한 문항으로 총평을 써서/);
   await expect(rv).toHaveCount(0);
   const table = page.getByRole("table", { name: "문항 입력 표" });
   await expect(table.getByLabel("3번째 줄 문항 내용")).toHaveValue("가상 확률 서술");

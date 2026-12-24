@@ -234,6 +234,14 @@ Deno.test({ name: "S3 설정 칸 하나: 이름·약어·순서·담임·구분�
   eq([j.value, j.row.short, j.row.name], ["A", "A", "A반"]);
   eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "short", value: "AA", from: "x" })), { ok: true, conflict: true, value: "A", row: j.row });
   eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "homeroom_staff_id", value: I.S1, from: null })).row.homeroom_staff_id, I.S1);
+  // 정원 · 석차 묶음(묶음 라 12-25): 저장 · 비우기 · 충돌 · 범위 밖
+  eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "cap", value: 12, from: 20 })).row.cap, 12);
+  eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "cap", value: 13, from: 20 })).conflict, true);
+  eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "cap", value: null, from: 12 })).row.cap, null);
+  for (const value of [0, -1, 201, 1.5, "글자"]) eq(code(await W("adm", "setupCell", { kind: "class", id: I.A, field: "cap", value }))[0], 400, `cap=${value}`);
+  eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "rank_grp", value: " 가묶음 ", from: "" })).row.rank_grp, "가묶음");
+  eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "rank_grp", value: "", from: "가묶음" })).row.rank_grp, "");
+  eq(code(await W("adm", "setupCell", { kind: "class", id: I.A, field: "rank_grp", value: "가".repeat(21) }))[0], 400);
   eq(code(await W("adm", "setupCell", { kind: "class", id: I.A, field: "name", value: "B반", from: "A반" })), [400, "duplicate"]);
   eq(code(await W("adm", "setupCell", { kind: "class", id: I.A, field: "active", value: false, from: true })), [400, "class_has_students"]);
   eq(ok200(await W("adm", "setupCell", { kind: "subject", id: I.phy, field: "category", value: "기타", from: "과학" })).row.category, "기타");

@@ -29,7 +29,7 @@ export interface Rep {
   /** 11월 진단: 커트라인 줄(그룹)마다 안전선 평균 · 학생 평균 · 차이 · 판단 · 지망(1 · 2) */
   grp?: { name: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; hope: number[] }[];
 }
-export interface Win { k: number; upto: number; from: string; to: string; label: string }
+export interface Win { k: number; upto: string; from: string; to: string; label: string }
 export interface Period { no: number; name: string; ids: number[]; rounds: number[]; ver: number }
 export interface Resp {
   wins: Win[]; k: number; win: Win | null; students: { student_id: string; name: string; has: boolean }[]; reports: Rep[]; groups: string[]; schools: [string, number][]; mockCount: number;

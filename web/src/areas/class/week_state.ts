@@ -238,6 +238,13 @@ export function nowWeek(ws: Wk[]): Wk | undefined {
     ?? ws.find((w) => w.from && monday(w.from) <= d && d <= addDays(monday(w.to || w.from), 6))
     ?? ws.filter((w) => w.from && w.from <= d).at(-1) ?? ws[0];
 }
+/** nowWeek 가 고른 주에 붙일 말: 이번 주(달력 월~일)에 든 수업 주면 '이번 주', 이번 주에 수업이 없으면 '마지막 수업 주'(지난 주) · '첫 수업 주'(아직 시작 전). 수업 날이 없으면 빈 글 */
+export function weekWord(w: Wk): string {
+  const d = today();
+  if (!w.from) return "";
+  if (w.from <= d && d <= w.to || monday(w.from) <= d && d <= addDays(monday(w.to || w.from), 6)) return "이번 주";
+  return w.from > d ? "첫 수업 주" : "마지막 수업 주";
+}
 /** 처음 들어오면: 내가 맡은 반·과목(강사로 이어진 계정) → 첫 반·과목 */
 export function firstCol(st: Status): { class_id: number; subject_id: number } | undefined {
   return st.cols.find((c) => st.me_staff && c.staff_id === st.me_staff) ?? st.cols[0];
