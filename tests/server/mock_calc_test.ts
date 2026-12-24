@@ -62,7 +62,16 @@ function makeExam(r: () => number) {
   return { config: { math, sci, conv, cutoffs }, students };
 }
 
-let compared = 0;
+/** 일부러 다름(총괄 결정 12-25): 성적표 평균의 인원과 '10명 미만' 규칙은 점수가 하나라도 있는 학생만 센다. 원본은 응시 줄을 센다
+ *  → 원본에는 점수가 있는 학생이 10명 미만인 학년을 뺀 명단을 주고, 나온 줄의 N 만 점수가 있는 학생 수로 바꿔 대조한다(평균 값은 손대지 않음) */
+// deno-lint-ignore no-explicit-any
+function avgWant(ex: any, k: any) {
+  const n = (g: string) => k.rows.filter((r: W.Row) => r.tot !== null && (g === "all" || r.grade === g)).length;
+  const min = { ...ex, students: ex.students.filter((s: W.MockStu) => n(s.grade) >= O.GRADE_MIN) };
+  return (i: number) => O.avgList(min, k, i).map((a: W.AvgLine) => ({ ...a, N: n(a.key) }));
+}
+
+let compared = 0, dropped = 0;
 for (const seed of SEEDS) {
   Deno.test(`원본 calc·cutPct·학년 석차·avgList·표시와 차이 0 (씨앗 ${seed}, ${CASES}건)`, () => {
     const r = rng(seed);
@@ -80,12 +89,14 @@ for (const seed of SEEDS) {
         strictEqual(W.cutPct(got.cols[key].v, c), O.cutPct(want.cols[key].v, c));
       }
       for (const v of Object.values(want.max).flat()) strictEqual(W.fmax(v), O.fmax(v));
+      const wantAvg = avgWant(ex, want);
+      for (const g of O.GRADES) { const all = want.rows.filter((x: W.Row) => x.grade === g); if (all.length >= 10 && all.filter((x: W.Row) => x.tot !== null).length < 10) dropped++; }
       for (let i = 0; i < want.rows.length; i++) {
         O.S.avgMode = "default"; O.S.avgSel = [];
-        deepStrictEqual(W.avgList(ex as W.MockExam, got, i, "default", []), O.avgList(ex, want, i), `씨앗 ${seed} ${n} avgList 기본 ${i}`);
+        deepStrictEqual(W.avgList(ex as W.MockExam, got, i, "default", []), wantAvg(i), `씨앗 ${seed} ${n} avgList 기본 ${i}`);
         const sel = ["all", ...O.GRADES].filter(() => r() < 0.4);
         O.S.avgMode = "pick"; O.S.avgSel = sel;
-        deepStrictEqual(W.avgList(ex as W.MockExam, got, i, "pick", sel), O.avgList(ex, want, i), `씨앗 ${seed} ${n} avgList 고름 ${i}`);
+        deepStrictEqual(W.avgList(ex as W.MockExam, got, i, "pick", sel), wantAvg(i), `씨앗 ${seed} ${n} avgList 고름 ${i}`);
       }
       for (const s of RATIOS) strictEqual(W.parseRatio(s), O.parseRatio(s));
       compared++;
@@ -94,7 +105,7 @@ for (const seed of SEEDS) {
 }
 
 Deno.test("대조 건수 기록", () => {
-  console.log(`[계산 대조] 씨앗 ${SEEDS.join(",")} · 자료 ${compared}건 · 차이 0`);
+  console.log(`[계산 대조] 씨앗 ${SEEDS.join(",")} · 자료 ${compared}건 · 차이 0 · 점수 없는 줄 때문에 원본과 달리 빠진 학년 ${dropped}개`);
   strictEqual(compared, SEEDS.length * CASES);
 });
 
@@ -125,6 +136,19 @@ Deno.test("pairCalc: 명부 학생으로 잇기 · 합계 석차(같은 점수 �
   strictEqual(k.avgA, (100 + 160 + 100) / 3); strictEqual(k.avgB, (120 + 140 + 80) / 3);
   const tie = W.pairCalc(a, a, ["가", null, "다", null, null], ["가", null, "다", null, null]); // 같은 점수(둘 다 100 + 100)는 같은 석차
   deepStrictEqual(tie.rows.map((r) => r.rk), [1, 1]);
+});
+
+// 총괄 결정 12-25: 성적표 평균의 인원과 '10명 미만' 규칙 = 점수가 하나라도 있는 학생 수
+Deno.test("성적표 평균: 응시 줄 10 · 점수 9명인 학년은 빠지고, 한 명이 한 과목이라도 보면 들어감. 0점은 본 것", () => {
+  const ex = (last: [number | null, number | null]): W.MockExam => ({
+    config: { math: { areas: ["대수"], items: [{ no: "1", area: "대수", max: 50 }] }, sci: { areas: ["물리"], items: [{ no: "1", area: "물리", max: 60 }] }, conv: { math: "1", sci: "1" }, cutoffs: [] },
+    students: [...Array.from({ length: 9 }, () => [10, 20] as [number, number]), last].map(([m, s], i) => ({ name: `가상${i}`, center: "센터 1", grade: "중1", m: [m], s: [s] })),
+  });
+  const see = (e: W.MockExam) => W.avgList(e, W.calc(e), 0, "default", []).map((a) => [a.key, a.N]);
+  deepStrictEqual(see(ex([null, null])), [["all", 9]]);
+  deepStrictEqual(see(ex([0, null])), [["중1", 10]]);
+  const k = W.calc(ex([null, null]));
+  deepStrictEqual([k.N, W.scoredN(k), W.gradeScoredN(k, "중1"), W.gradeScoredN(k, "중2")], [10, 9, 9, 0]);
 });
 
 // 손셈: 만점 수학 50 · 과학 60. 동점 · 안 본 과목 · 0점 · 둘 다 빈칸 · 환산 비율을 바꾼 뒤(화면 값은 tests/e2e/calc_hand.spec.ts 가 같은 자료로 봄)

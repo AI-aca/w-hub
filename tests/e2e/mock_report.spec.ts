@@ -14,7 +14,7 @@ import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
-import { orgFree, tableTokens, tokens } from "./mock_tokens";
+import { orgFree, tableTokens, tokens, perSubject } from "./mock_tokens";
 import { API, SIGN, WEB } from "./urls";
 import { whubTmp } from "../../tools/tmp.mjs";
 
@@ -275,7 +275,7 @@ test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균(머리 
   await expect(page.locator(".mtrend table.mk-tr")).toBeVisible();
   await expect(page.getByLabel("시험", { exact: true })).toHaveCount(0); // 성적 추이는 학년도 전체 — 조건 줄에 시험 칸 없음
   const tr = await call(request, S.owner, "mockTrend", { school_year: 2028 });
-  const data = tr.exams.map((g: J) => { const ex = origExam(g); return { round: g.exam.round, ex, k: O.calc(ex) }; });
+  const data = tr.exams.map((g: J) => { const ex = origExam(g); return { round: g.exam.round, ex, k: perSubject(O.calc(ex)) }; });
   for (const n of [NAMES[3], NAMES[23]]) {
     const st = tr.students.find((s: J) => labelOf(s) === n);
     await page.getByLabel("학생", { exact: true }).selectOption({ label: `${n} (${st.center})` });

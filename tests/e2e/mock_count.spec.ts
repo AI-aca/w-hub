@@ -1,5 +1,6 @@
 // 모의고사 걷기(12-25)에서 나온 고침 일곱(총괄 결정 1~7)을 화면에서 확인(PC 1707×897). 자료는 모두 가상.
 //   1: 인원 = 점수가 하나라도 있는 학생 수 — 성적 추이의 석차 뒤 인원 · 반 · 센터 평균의 인원 · 성적표 2쪽 '응시 n명 기준'과 아래 안내 줄
+//      추이의 석차 뒤 인원은 그 과목(값)이 있는 학생 수, 성적표 평균 칩의 인원과 '10명 미만' 규칙도 점수가 있는 학생만
 //   2: 엑셀로 만든 새 시험의 학년을 같은 학년도 앞 차수에서 채움(자세한 갈래는 서버 시험 tests/server/mock_import_test.ts)
 //   3: 일괄 PDF · 이미지에서 점수가 하나도 없는 학생은 빼고, 내보내기 전에 '점수가 없어 뺀 학생 n명: 이름'
 //   4: 점수 없는 막대는 0.0 이 아니라 '-'(막대 없음)
@@ -48,15 +49,17 @@ test.beforeAll(async () => {
   for (const [i, n] of NAMES.entries()) ids.push((await call(rq, "studentSave", { name: n, center_id: cid(i < 9 ? "센터 1" : "센터 2") })).id);
   const make = async (year: number, round: number) => (await call(rq, "mockCreate", { school_year: year, round, title: `가상 ${round}차 모의고사` })).id as number;
   S.e1 = await make(2028, 1); S.e2 = await make(2028, 2); await make(2029, 5);
-  for (const id of [S.e1, S.e2]) {
+  S.e3 = await make(2027, 1); // 중1 응시 줄 10 · 점수가 있는 학생 9(열째는 점수 없음)
+  for (const id of [S.e1, S.e2, S.e3]) {
+    const small = id === S.e3, who = small ? ids.slice(0, 10) : ids;
     let g = await call(rq, "mockGet", { id });
     const it = (s: "math" | "sci") => ITEMS[s].map(([no, max]) => ({ id: null, no, area: g.exam.areas[s][0], max }));
-    await call(rq, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round: g.exam.round, title: g.exam.title, date: null, conv: g.exam.conv, memo: "", areas: g.exam.areas,
+    await call(rq, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: g.exam.school_year, round: g.exam.round, title: g.exam.title, date: null, conv: g.exam.conv, memo: "", areas: g.exam.areas,
       in_mock_total: true, class_session_id: null, items: { math: it("math"), sci: it("sci") }, cutoffs: [] });
-    g = await call(rq, "mockTakerAdd", { id, student_ids: ids, grades: Object.fromEntries(ids.map((x, i) => [x, i === 12 ? "중3" : "중1"])) });
+    g = await call(rq, "mockTakerAdd", { id, student_ids: who, grades: Object.fromEntries(who.map((x, i) => [x, i === 12 ? "중3" : "중1"])) });
     const cells = g.takers.flatMap((t: J) => {
       const i = ids.indexOf(t.student_id);
-      if (i >= 11) return [];
+      if (i >= (small ? 9 : 11)) return [];
       return [...g.items.math.map((x: J, n: number) => ({ attempt_id: t.id, item_id: x.id, value: n ? i % 6 : 10 - (i % 8), from: null })),
         ...(i === 10 ? [] : g.items.sci.map((x: J) => ({ attempt_id: t.id, item_id: x.id, value: 3 + (i % 7), from: null })))];
     });
@@ -90,7 +93,12 @@ test("1: 성적 추이 — 석차 뒤 인원과 반 · 센터 평균의 인원�
   const row = page.locator(".mtrend table.mk-tr tbody tr").first();
   await expect(row).toContainText("1차");
   await shot(page, "1_추이_학생");
-  await expect(row.locator("td").nth(2)).toHaveText(/ \/ 11$/);
+  // 환산 · 총점 · 수학은 11명, 과학은 10명(11 은 수학만 봄). 옆 백분위 = 석차 ÷ 이 인원
+  for (const [i, n] of [[2, 11], [5, 11], [8, 11], [11, 10]]) {
+    const td = row.locator("td"), t = (await td.nth(i).innerText()).trim();
+    expect(t).toMatch(new RegExp(` / ${n}$`));
+    await expect(td.nth(i + 1)).toHaveText(`${(Math.round(Number(t.split(" / ")[0]) / n * 1000 + 1e-9) / 10).toFixed(1)}%`);
+  }
   await page.getByRole("tab", { name: "반", exact: true }).click();
   await expect(page.locator(".mtrend thead")).toContainText("가상 1반");
   await shot(page, "1_추이_반");
@@ -110,6 +118,24 @@ test("1: 성적표 2쪽 — '응시 n명 기준'과 아래 안내 줄이 점수�
   await shot(page, "1_성적표_2쪽");
   await expect(p2.locator(".who2")).toContainText("응시 11명 기준");
   await expect(p2.locator(".note").last()).toContainText("중1 응시자(11명)"); // 중1 응시 줄 12 중 11
+});
+
+test("1: 성적표 평균 칩 — 인원은 점수가 있는 학생만, 응시 줄 10 · 점수 9명인 학년은 평균에서 빠짐", async ({ page }) => {
+  await open(page, `${S.e2}/report`);
+  const chip = (t: string) => page.locator(".avgbar label.chip", { hasText: t });
+  await expect(chip("전체 평균")).toContainText("11명");
+  await expect(chip("중1 평균")).toContainText("11명"); // 응시 줄 12
+  await expect(chip("중1 평균")).toHaveClass(/on/);
+  await expect(chip("중3 평균")).toHaveCount(0); // 점수 없는 한 명뿐
+  await shot(page, "1_성적표_평균칩");
+  await page.goto(`/#/weiz/mock/${S.e3}/report`);
+  await expect(chip("중1 평균")).toContainText("9명");
+  await expect(chip("중1 평균")).toHaveClass(/off/);
+  await expect(chip("전체 평균")).toHaveClass(/on/);
+  await shot(page, "1_성적표_10명미만");
+  await viewer(page, NAMES[0]);
+  await expect(page.locator("dialog.pv .mrp").first()).toContainText("전체 평균");
+  await expect(page.locator("dialog.pv .mrp").first()).not.toContainText("중1 평균");
 });
 
 test("4: 점수가 없는 막대는 '-' — 하나도 없는 학생은 셋 다, 수학만 본 학생은 과학만", async ({ page }) => {
