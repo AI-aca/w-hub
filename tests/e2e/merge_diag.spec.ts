@@ -28,10 +28,10 @@ test("준비: 가상 시험지 · 응시 · 명부 학생", async () => {
       insert into bank.papers (workspace_id, assessment_id, name) select 'yonsei', id, '가상 진단 시험지' from a;
     insert into people.students (workspace_id, name, name_no, center_id, school_name, entry_year, created_by, updated_by)
       select 'yonsei', v.n, v.no, (select id from org.centers where workspace_id = 'yonsei' and kind = 'current' order by sort, id limit 1), v.sc, v.e, 'test', 'test'
-      from (values ('가온', 0, '가람중', 2025), ('나래', 0, '누리중', 2025), ('다온', 0, '가람중', 2025), ('라온', 0, '가람중', 2025), ('라온', 1, '누리중', 2025), ('마루', 0, '가람중', 2024)) v(n, no, sc, e);
+      from (values ('가온', 0, '가람중', 2025), ('나래', 0, '누리중', 2025), ('다온', 0, '가람중', 2025), ('라온', 0, '가람중', 2025), ('라온', 1, '누리중', 2025), ('마루', 0, '가람중', 2024), ('바다', 0, '누리중', 2026)) v(n, no, sc, e);
     insert into assess.attempts (assessment_id, taker_name, grade_at, test_date, status, source, total_score, max_score, class_name, grade_status)
       select p.assessment_id, v.n, v.g, v.d::date, 'submitted', 'legacy', 70, 100, '가상반', 'confirmed' from bank.papers p,
-      (values ('가온', '중1', '2025-05-01'), ('가온', '중1', '2025-09-01'), ('나래', '중1', '2026-01-10'), ('다온', '중1', '2025-05-01'), ('라온', '중1', '2025-05-01'), ('마루', '중1', '2025-05-01'), ('없음', '중1', '2025-05-01')) v(n, g, d)
+      (values ('가온', '중1', '2025-05-01'), ('가온', '중1', '2025-09-01'), ('나래', '중1', '2026-01-10'), ('바다', '중1', '2026-02-10'), ('다온', '중1', '2025-05-01'), ('라온', '중1', '2025-05-01'), ('마루', '중1', '2025-05-01'), ('없음', '중1', '2025-05-01')) v(n, g, d)
       where p.name = '가상 진단 시험지';
   `);
 });
@@ -47,17 +47,17 @@ test("후보 찾기 → 1·2월 응시는 따로 표시하고 빼 둠 → 뺄 �
   await page.getByRole("tab", { name: /온라인 진단/ }).click();
   await expect(page.locator(".mq-card")).toContainText("남은 확인이 없습니다.");
   await page.getByRole("button", { name: "후보 찾기" }).click();
-  await expect(slotT(page)).toContainText("새 후보 5건");
-  await expect(page.getByRole("tab", { name: /온라인 진단/ })).toContainText("남은 것 5건");
+  await expect(slotT(page)).toContainText("새 후보 6건");
+  await expect(page.getByRole("tab", { name: /온라인 진단/ })).toContainText("남은 것 6건");
   const bulk = page.getByTestId("mq-bulk"), row = (n: string) => bulk.locator("tbody tr").filter({ hasText: n });
-  await expect(bulk.locator("tbody tr")).toHaveCount(3); // 가온 · 다온 · 나래(1월)
+  await expect(bulk.locator("tbody tr")).toHaveCount(4); // 가온 · 다온 · 나래(1월) · 바다(2월)
   // 1·2월 응시: 맨 위, 색과 글, 기본으로 고르지 않음
   await expect(bulk.locator("tbody tr").first()).toContainText("나래");
   await expect(row("나래")).toHaveClass(/mq-unsure/);
   await expect(row("나래")).toContainText("1·2월 응시");
   await expect(row("나래")).toContainText("지난 학년으로 보면 같음"); // 2026-01 중1, 명단은 2025 입학
   await expect(row("나래").getByRole("checkbox")).not.toBeChecked();
-  await expect(bulk).toContainText("1·2월 응시 1건은 빼 두었습니다.");
+  await expect(bulk).toContainText("1·2월 응시 2건은 미리 고르지 않았습니다.");
   await expect(row("가온").getByRole("checkbox")).toBeChecked();
   await expect(row("가온")).toContainText("외 1건");
   await expect(bulk.getByRole("button", { name: "고른 2건 잇기" })).toBeEnabled();
@@ -71,16 +71,26 @@ test("후보 찾기 → 1·2월 응시는 따로 표시하고 빼 둠 → 뺄 �
   await expect(bulk.getByRole("button", { name: "고른 0건 잇기" })).toBeDisabled();
   await all.check();
   await expect(row("나래").getByRole("checkbox")).not.toBeChecked();
+  // 새 학년으로 보면 같은 건만 한꺼번에 고르고, 다시 누르면 뺀다. 지난 학년으로 볼 때만 맞는 건은 그대로
+  await expect(row("바다")).toContainText("새 학년으로 보면 같음");
+  await expect(row("바다").getByRole("checkbox")).not.toBeChecked();
+  await bulk.getByRole("button", { name: "새 학년으로 보면 같은 1건 고르기" }).click();
+  await expect(row("바다").getByRole("checkbox")).toBeChecked();
+  await expect(row("나래").getByRole("checkbox")).not.toBeChecked();
+  await expect(bulk.getByRole("button", { name: "고른 3건 잇기" })).toBeEnabled();
+  await bulk.getByRole("button", { name: "새 학년으로 보면 같은 1건 빼기" }).click();
+  await expect(bulk.getByRole("button", { name: "고른 2건 잇기" })).toBeEnabled();
+  await bulk.getByRole("button", { name: "새 학년으로 보면 같은 1건 고르기" }).click();
   await row("다온").getByRole("checkbox").uncheck(); // 뺄 것
-  await bulk.getByRole("button", { name: "고른 1건 잇기" }).click();
+  await bulk.getByRole("button", { name: "고른 2건 잇기" }).click();
   const dlg = page.getByRole("dialog");
-  await expect(dlg).toContainText("고른 1건의 응시를 명단 학생과 잇습니다.");
+  await expect(dlg).toContainText("고른 2건의 응시를 명단 학생과 잇습니다.");
   await dlg.getByRole("button", { name: "취소" }).click();
   expect(await linked("가온"), "취소하면 아무것도 잇지 않음").toBe(0);
-  await bulk.getByRole("button", { name: "고른 1건 잇기" }).click();
+  await bulk.getByRole("button", { name: "고른 2건 잇기" }).click();
   await dlg.getByRole("button", { name: "잇기", exact: true }).click();
-  await expect(slotT(page)).toContainText("1건을 이었습니다.");
-  expect([await linked("가온"), await linked("다온"), await linked("나래")]).toEqual([2, 0, 0]);
+  await expect(slotT(page)).toContainText("2건을 이었습니다.");
+  expect([await linked("가온"), await linked("바다"), await linked("다온"), await linked("나래")]).toEqual([2, 1, 0, 0]);
   await expect(bulk.locator("tbody tr")).toHaveCount(2);
   // 1월 응시는 이름을 눌러 보고 하나로 잇는다 → 표로 돌아옴
   await row("나래").getByRole("link", { name: "나래" }).click();
@@ -95,7 +105,7 @@ test("후보 찾기 → 1·2월 응시는 따로 표시하고 빼 둠 → 뺄 �
   await expect(bulk.locator("tbody tr")).toHaveCount(1);
   expect(await linked("나래")).toBe(1);
   // 고른 것에서 한 건만 되돌림
-  await page.getByRole("button", { name: /고른 것 2건/ }).click();
+  await page.getByRole("button", { name: /고른 것 3건/ }).click();
   await page.locator(".mq-list a").filter({ hasText: "가온" }).click();
   await expect(card).toContainText("같은 사람 — 가온에 이음");
   await shot(page, "merge_diag_3_done");

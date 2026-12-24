@@ -1,6 +1,6 @@
 // 관리 › 같은 학생 확인 › 온라인 진단 — 그리기만(상태·서버는 merge.ts). 다른 두 탭과 다른 곳만 여기 둔다.
 //   오른쪽 첫 화면 = '한 번에 잇기' 표: 이름·학년이 같은 명단 학생이 한 명뿐인 건. 뺄 것만 빼고 한 번에 누른다. 1·2월 응시(학년 해가 분명하지 않음)는
-//   맨 위에 색과 글로 따로 보이고 기본으로 골라 두지 않는다. 나머지 건은 왼쪽 목록에서 하나씩(diagCard).
+//   맨 위에 색과 글로 따로 보이고 기본으로 골라 두지 않는다. 그 가운데 새 학년으로 보면 같은 건만 버튼 하나로 한꺼번에 고른다. 나머지 건은 왼쪽 목록에서 하나씩(diagCard).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { gradeOf } from "../../shared/core/grade";
@@ -14,7 +14,8 @@ const grade = (entry: number | null) => (entry == null ? "모름" : gradeOf(entr
 export const isBulk = (it: MItem): boolean => !!it.bulk_to;
 const target = (it: MItem) => it.cands.find((c) => c.id === it.bulk_to);
 /** 1·2월 응시: 명단 학생이 적힌 학년을 그해 3월의 새 학년으로 본 쪽과 맞는지, 지난 학년으로 본 쪽과 맞는지(entries = [지난, 새]) */
-const seasonOf = (it: MItem) => (target(it)?.entry === it.entries?.[1] ? "새 학년으로 보면 같음" : "지난 학년으로 보면 같음");
+const isNew = (it: MItem) => target(it)?.entry === it.entries?.[1];
+const seasonOf = (it: MItem) => (isNew(it) ? "새 학년으로 보면 같음" : "지난 학년으로 보면 같음");
 /** 응시 한 줄 글: 25-05-01 중1 · 시험지 */
 const testLine = (t: { title: string; date: string; grade: string }) => html`<span class="nw">${ymd(t.date) || "응시일 모름"} ${t.grade || "학년 모름"}</span> · ${t.title}`;
 
@@ -25,6 +26,7 @@ export interface BulkOpt { busy: boolean; redraw: () => void; picked: (it: MItem
 export function bulkCard(items: MItem[], o: BulkOpt): TemplateResult {
   const rows = [...items].sort((a, b) => Number(!!b.unsure) - Number(!!a.unsure)), sel = rows.filter(o.picked), unsure = rows.filter((x) => x.unsure);
   const sure = rows.filter((x) => !x.unsure), allOn = sure.length > 0 && sure.every(o.picked);
+  const fresh = unsure.filter(isNew), freshOn = fresh.every(o.picked);
   // 머리 체크는 학년이 분명한 건만 켜고 끈다. 1·2월 응시는 하나씩 보고 고른다
   const all = html`<input type="checkbox" class="mq-ck" aria-label="학년이 분명한 건 모두 고르기" .checked=${live(allOn)} ?disabled=${o.busy || !sure.length}
     @change=${(e: Event) => { const v = (e.target as HTMLInputElement).checked; for (const x of sure) o.pick(x, v); o.redraw(); }}>`;
@@ -41,7 +43,8 @@ export function bulkCard(items: MItem[], o: BulkOpt): TemplateResult {
       <button type="button" class="btn pri" data-act="bulk" ?disabled=${o.busy || !sel.length} @click=${o.go}>고른 ${sel.length}건 잇기</button></div>
     <div class="cb">
       <p class="note mq-lead">이름과 학년이 같은 명단 학생이 한 명뿐인 응시입니다. 다른 사람이면 체크를 풀어 주세요. 이은 뒤에도 건마다 되돌릴 수 있습니다.</p>
-      ${unsure.length ? html`<p class="mq-warn" role="note"><b>1·2월 응시 ${unsure.length}건은 빼 두었습니다.</b> 적힌 학년이 지난 학년인지 새 학년인지 알 수 없습니다. 이름을 눌러 확인한 뒤 골라 주세요.</p>` : nothing}
+      ${unsure.length ? html`<p class="mq-warn" role="note"><b>1·2월 응시 ${unsure.length}건은 미리 고르지 않았습니다.</b> 적힌 학년이 지난 학년인지 새 학년인지 알 수 없습니다. 이름을 눌러 확인한 뒤 골라 주세요.
+        ${fresh.length ? html`<button type="button" class="btn sm" data-act="fresh" ?disabled=${o.busy} @click=${() => { for (const x of fresh) o.pick(x, !freshOn); o.redraw(); }}>새 학년으로 보면 같은 ${fresh.length}건 ${freshOn ? "빼기" : "고르기"}</button>` : nothing}</p>` : nothing}
       ${table(rows, cols, TS, { redraw: o.redraw, rowCls: (r) => (r.unsure ? "mq-unsure" : ""), label: "한 번에 잇기", narrow: ["pick", "name", "to"], empty: "한 번에 이을 건이 없습니다." })}
     </div></div>`;
 }
