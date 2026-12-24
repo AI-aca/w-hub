@@ -128,7 +128,7 @@ export function manageMain(app: App): TemplateResult {
   // 표 안 할 일은 한 모양(btn sm) — 삭제만 틀의 지우기 색(.bad). 화면 제목과 같은 카드 제목은 뺌(항목 117 총괄 판정 msg_d25bb3d6a1a7)
   return html`<div class="content">
     <div class="card" style="margin-bottom:14px"><div class="cb">
-      ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>고친 때</th><th>고친 분</th><th>성적 입력</th>${adm ? html`<th>설정</th>` : nothing}<th>입력 양식</th>${adm ? html`<th>삭제</th>` : nothing}</tr></thead><tbody>
+      ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>고친 때</th><th>고친 사람</th><th>성적 입력</th>${adm ? html`<th>설정</th>` : nothing}<th>입력 양식</th>${adm ? html`<th>삭제</th>` : nothing}</tr></thead><tbody>
         ${ys.map((y) => list.filter((e) => e.school_year === y).sort((a, b) => a.round - b.round).map((e, i) => html`<tr>
           <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
           <td class="note">${dtcell(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
