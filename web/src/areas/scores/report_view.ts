@@ -4,17 +4,17 @@
 // 자리(원장님 12-24 "기존에서 더 예쁘게"): 글자·표의 차례는 원본 그대로 두고, 1쪽 그래프만 CSS 로 표 앞에 놓는다(data-o, report.css).
 // 이 파일은 그리기만 한다(이벤트는 평균 칩에서 넘겨받은 함수만). 원본에서 바꾼 것: 이름·센터는 계산 줄이 아니라 명부 학생에서 받는다(D-01).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { type AvgLine, avgList, type Calc, f1, fmax, fp, GRADE_MIN, GRADES, isNum, type MockExam, type Num } from "../../shared/core/mock_calc";
+import { type AvgLine, avgList, type Calc, f1, fmax, fp, GRADE_MIN, GRADES, isNum, type MockExam, type Num, scoredN } from "../../shared/core/mock_calc";
 import { convNa } from "./conv_bad";
 import { scorePic, verdict, verdictPic } from "./report_pic";
 
 /** logo = 그 작업공간 출력물 로고(관리 설정 '로고'의 doc 자리, data: 주소). 없으면 글자 표시(W 상자). org = 작업공간 이름(서버가 주는 값 — 머리 그림 설명·꼬리 글) */
 export interface Who { year: number; round: number; title: string; name: string; center: string; logo?: string; org: string }
 
-/** 성적표 그래프 값(원본 drawChart L1657~L1677 의 datasets 와 같은 값·같은 반올림) */
-export function chartData(k: Calc, i: number, AVS: AvgLine[]): { labels: string[]; sets: { label: string; data: number[] }[] } {
+/** 성적표 그래프 값(원본 drawChart L1657~L1677 의 datasets 와 같은 값·같은 반올림). 점수가 없으면 원본은 0, 여기는 null → 막대 없이 '-'(표와 같게 — 일부러 다름, 총괄 결정 12-25) */
+export function chartData(k: Calc, i: number, AVS: AvgLine[]): { labels: string[]; sets: { label: string; data: Num[] }[] } {
   const r = k.rows[i];
-  const z = (x: Num) => (isNum(x) ? Math.round(x * 10) / 10 : 0);
+  const z = (x: Num): Num => (isNum(x) ? Math.round(x * 10) / 10 : null);
   return {
     labels: ["수학 환산", "과학 환산", "환산 총점"],
     sets: [{ label: "만점", data: [k.max.cm, k.max.cs, k.max.ct].map(z) },
@@ -96,13 +96,15 @@ function page2(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): Templa
     const sum = key === "math" ? r.mt : r.st, mx = key === "math" ? k.max.mt : k.max.st, aa = AVS.map((a) => `${a.label} ${f1(key === "math" ? a.A.mt : a.A.st)}`).join(" · ");
     return html`<div class="sec p2sec">${label} 문항별 점수 <span>${items.length}문항 · 개인 ${isNum(sum) ? fmax(sum) : "미응시"} / 만점 ${fmax(mx)} · ${aa}</span></div>${tbls}`;
   };
+  // 인원 = 점수가 하나라도 있는 학생 수(원본은 응시 줄 수 — 일부러 다름, 총괄 결정 12-25). 같은 쪽의 '응시 n명 기준'과 아래 안내 줄이 같은 수가 되게
+  const inGrade = (g: string) => k.rows.filter((x) => x.grade === g && isNum(x.tot)).length;
   return html`<div class="mrp">
    <div class="hd sm">${mark(w)}
      <div class="tt"><div class="t1">${w.year}학년도 영재학교 대비</div><div class="t2">${w.title} <b>${w.round}차</b> 문항별 상세 점수</div></div></div>
-   <div class="who2"><span><b>${w.name}</b>${w.center} 센터</span><span>응시 ${k.N}명 기준</span></div>
+   <div class="who2"><span><b>${w.name}</b>${w.center} 센터</span><span>응시 ${scoredN(k)}명 기준</span></div>
    ${block("math", "수학")}
    ${block("sci", "과학")}
-   <div class="note">▷ ${AVS.map((a) => a.key === "all" ? `전체 평균은 이 시험 응시자 전체(${a.N}명)` : `${a.label}은 이 시험 ${a.key} 응시자(${a.N}명)`).join(", ")}의 문항별 평균입니다. '-'는 해당 문항 점수가 입력되지 않은 경우입니다.</div>
+   <div class="note">▷ ${AVS.map((a) => a.key === "all" ? `전체 평균은 이 시험 응시자 전체(${scoredN(k)}명)` : `${a.label}은 이 시험 ${a.key} 응시자(${inGrade(a.key)}명)`).join(", ")}의 문항별 평균입니다. '-'는 해당 문항 점수가 입력되지 않은 경우입니다.</div>
    <div class="foot"><span><b>${w.org}</b> · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · 2/2</span></div>
   </div>`;
 }

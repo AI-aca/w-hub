@@ -1,10 +1,11 @@
 // 학생별 성적 추이 표·그래프 값 — 원본 viewTrend(L1507~L1524 표, L1535~L1541 그래프 값)를 같은 구조·같은 글자로 옮겼다.
 // 다른 점(D-01, 일부러 다름): 원본은 시험마다 '이름+센터'가 같은 줄을 한 학생으로 묶었고, W-HUB 는 명부 학생 번호로 묶는다(이름·센터를 시험마다 다르게 써도 한 사람).
 // 반·센터 추이(원본에 없음, 새로 만듦): 그 반·센터 학생만으로 계산 파일을 다시 돌린 평균(성적표 학년 평균과 같은 방법 — 원본 avgList 의 학년 평균 L1556).
+// 인원(일부러 다름, 총괄 결정 12-25): 석차 뒤 · 무리의 인원은 응시 줄 수가 아니라 점수가 하나라도 있는 학생 수(scoredN).
 // 숫자는 모두 계산 파일(mock_calc). 원본과 같은지는 tests/e2e/mock_compare.spec.ts 가 무작위 자료로 본다.
 import { html, svg, type TemplateResult } from "lit-html";
 import { chartColor, chartMark, chartYAxis } from "../../shared/ui/chart";
-import { type Avgs, calc, type Calc, f1, fp, isNum, type MockExam, type Num } from "../../shared/core/mock_calc";
+import { type Avgs, calc, type Calc, f1, fp, isNum, type MockExam, type Num, scoredN } from "../../shared/core/mock_calc";
 
 export interface TExam { id: number; round: number; title: string; ex: MockExam; k: Calc; idx: Map<string, number> }
 export interface TRow { round: number; k: Calc; i: number }
@@ -14,7 +15,7 @@ export const TG: [string, string, (k: Calc) => number][] = [["conv", "환산 점
 export const trendRows = (data: TExam[], sid: string): TRow[] =>
   data.map((d) => { const i = d.idx.get(sid) ?? -1; return i < 0 ? null : { round: d.round, k: d.k, i }; }).filter((x): x is TRow => !!x);
 
-const cell = (r: TRow, g: string) => { const c = r.k.cols[g]; return c.v[r.i] == null ? html`<td class="num muted">미응시</td><td class="num muted">-</td><td class="num muted">-</td>` : html`<td class="num big">${f1(c.v[r.i])}</td><td class="num">${c.rk[r.i]} <span class="muted">/ ${r.k.N}</span></td><td class="num">${fp(c.pct[r.i])}</td>`; };
+const cell = (r: TRow, g: string) => { const c = r.k.cols[g]; return c.v[r.i] == null ? html`<td class="num muted">미응시</td><td class="num muted">-</td><td class="num muted">-</td>` : html`<td class="num big">${f1(c.v[r.i])}</td><td class="num">${c.rk[r.i]} <span class="muted">/ ${scoredN(r.k)}</span></td><td class="num">${fp(c.pct[r.i])}</td>`; };
 /** 추이 표(원본 L1521~L1524) */
 export function trendTable(rows: TRow[]): TemplateResult {
   return html`<div class="gridwrap tbox" style="margin-bottom:16px"><table class="t mk-tr" aria-label="학생 성적 추이"><thead>
@@ -27,7 +28,7 @@ export function trendTable(rows: TRow[]): TemplateResult {
 export function trendChart(rows: TRow[], g: string, t: string): { raw: Num[]; maxY: number; fmt: (y: number) => string } {
   const gi = TG.find((x) => x[0] === g)!;
   const raw = rows.map((r) => { const c = r.k.cols[g]; return t === "점수" ? c.v[r.i] : t === "석차" ? c.rk[r.i] : (isNum(c.pct[r.i]) ? Math.round(c.pct[r.i]! * 1000) / 10 : null); });
-  const maxY = t === "점수" ? Math.max(...rows.map((r) => gi[2](r.k))) : t === "석차" ? Math.max(...rows.map((r) => r.k.N)) : 100;
+  const maxY = t === "점수" ? Math.max(...rows.map((r) => gi[2](r.k))) : t === "석차" ? Math.max(...rows.map((r) => scoredN(r.k))) : 100;
   const fmt = (y: number) => (t === "점수" ? f1(y) : t === "석차" ? y + "등" : y.toFixed(1) + "%");
   return { raw, maxY, fmt };
 }
@@ -55,12 +56,12 @@ export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, re
 }
 export const lineIdx = (g: string): number => IDX[g] ?? 0;
 
-/** 반·센터 평균: 그 무리 학생만으로 계산 파일을 다시 돌린 평균(A)과 인원(N). 무리에 학생이 없으면 null */
+/** 반·센터 평균: 그 무리 학생만으로 계산 파일을 다시 돌린 평균(A)과 인원(N = 점수가 하나라도 있는 학생 수). 무리에 학생이 없으면 null */
 export function groupAvg(ex: MockExam, take: (j: number) => boolean): { A: Avgs; N: number } | null {
   const students = ex.students.filter((s, j) => s.name && take(j));
   if (!students.length) return null;
   const kg = calc({ ...ex, students });
-  return { A: kg.A, N: kg.N };
+  return { A: kg.A, N: scoredN(kg) };
 }
 /** 평균 값 고르기: 환산 = 환산 평균(ct), 총점 = 총 평균, 수학·과학 = 과목 평균(영역 평균의 합, C-10) */
 export const avgPick = (A: Avgs, g: string): Num => (g === "conv" ? A.ct : g === "tot" ? A.tot : g === "mt" ? A.mt : A.st);

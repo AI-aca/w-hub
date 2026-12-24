@@ -18,6 +18,16 @@ export async function defaultTitle(tx: Tx, ws: string): Promise<string> {
   return name ? `${name} 전국 모의고사` : "전국 모의고사";
 }
 export const MOCK_GRADES = ["초6", "중1", "중2", "중3"];
+/** 같은 학년도 앞 차수 시험(가장 가까운 차수)에 적힌 명부 학생의 학년(학생 번호 → 학년). [+ 학생 넣기]와 엑셀 가져오기가 같이 쓴다 */
+export async function prevGrades(tx: Tx, ws: string, year: number, round: number, ids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const r of await tx`select distinct on (a.student_id) a.student_id::text as sid, a.grade_at
+                           from assess.attempts a join assess.assessments x on x.id = a.assessment_id
+                           where x.workspace_id = ${ws} and x.kind = 'mock' and x.status = 'active' and x.school_year = ${year} and x.round < ${round}
+                             and a.student_id::text = any(${ids}) and coalesce(a.grade_at, '') <> ''
+                           order by a.student_id, x.round desc`) if (MOCK_GRADES.includes(String(r.grade_at))) out.set(String(r.sid), String(r.grade_at));
+  return out;
+}
 
 export interface Exam {
   id: number; workspace_id: string; school_year: number; round: number; title: string; date: string | null;
