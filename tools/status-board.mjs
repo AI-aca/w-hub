@@ -90,6 +90,8 @@ function linker(fm) {
 function build() {
   const fm = JSON.parse(readWork(FM));
   const rec = JSON.parse(readWork(REC));
+  // 기록.json 에는 기관 이름을 적을 수 없어(공개 저장소) 상황판에 내는 이름(작업공간 B …)으로 적은 줄도 같은 사이트로 센다
+  for (const x of [...(rec.data_copies ?? []), ...(rec.switchovers ?? [])]) x.site = SITES.find(([s, shown]) => x.site === s || x.site === shown)?.[0] ?? x.site;
   const head = { fm, names: actionNames(walk(join(ROOT, AREAS)).map((f) => readFileSync(f, "utf8"))) };
   const link = linker(fm);
   const testSrc = walk(join(ROOT, "tests")).filter((f) => /\.(ts|mjs|js)$/.test(f)).map((f) => readFileSync(f, "utf8")).join("\n");
