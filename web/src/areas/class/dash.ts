@@ -30,7 +30,7 @@ import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { mockHow, mockSkipTable } from "./mockskip";
-import { EV } from "../../shared/core/class_words";
+import { EV, MOCK_MEAN } from "../../shared/core/class_words";
 import { careCount, careHref, evalTabs } from "./care";
 import { SEL_FIT } from "./syllabus";
 
@@ -145,7 +145,7 @@ function colsOf(d: EvResp): Col[] {
     ...math.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => noRec(r) ? null : r.sub[s.id] ?? null, num: true })), { k: "math", l: "수학", v: (r) => noRec(r) ? null : r.math, num: true },
     ...sci.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => noRec(r) ? null : r.sub[s.id] ?? null, num: true })), { k: "sci", l: "과학", v: (r) => noRec(r) ? null : r.sci, num: true },
     { k: "ntM", l: "오답노트 미흡", v: (r) => noRec(r) ? null : r.ntM, num: true }, { k: "ntS", l: "이론노트 미흡", v: (r) => noRec(r) ? null : r.ntS, num: true },
-    { k: "mock", l: `${EV} 환산`, v: (r) => r.mockRecent, num: true }, { k: "final", l: "최종", v: (r) => noRec(r) ? null : r.final, num: true },
+    { k: "mock", l: MOCK_MEAN, v: (r) => r.mockRecent, num: true }, { k: "final", l: "최종", v: (r) => noRec(r) ? null : r.final, num: true },
     { k: "h1", l: "1지망 판단", v: (r) => r.h1?.m ?? -999 },
   ];
 }
@@ -197,7 +197,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   return html`<div class="kpis k5">
     <div class="kpi"><div class="k">${cname} 인원</div><div class="v">${d.rows.length}<small>명</small></div><div class="s">성적 기록 ${list.length}명</div></div>
     <div class="kpi"><div class="k">최종 종합 평균</div><div class="v">${f1(st.final)}</div><div class="s">수학 ${cw["수학"] ?? 60} · 과학 ${cw["과학"] ?? 40}</div></div>
-    <div class="kpi"><div class="k">${EV} 환산 총점 평균</div><div class="v">${f1(st.mockRecent)}<small>/200</small></div><div class="s">최근 3개 회차 · 수학·과학 같은 비율${nPart ? ` · 일부 과목 ${nPart}명 포함` : ""}</div></div>
+    <div class="kpi"><div class="k">${MOCK_MEAN}</div><div class="v">${f1(st.mockRecent)}<small>/200</small></div><div class="s">반 전체 · 수학·과학 같은 비율${nPart ? ` · 일부 과목 ${nPart}명 포함` : ""}</div></div>
     <div class="kpi"><div class="k">1지망 안전선 통과</div><div class="v">${pass}<small>명</small></div><div class="s">근접 ${near}명 · 안전선 −10점 이내</div></div>
     <div class="kpi"><div class="k">노트 미흡 평균</div><div class="v">${f1(st.note)}<small>회</small></div><div class="s">오답 ${f1(st.ntM)} · 이론 ${f1(st.ntS)}</div></div>
   </div>
@@ -253,8 +253,8 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
   const now = today();
   const weeks = d.weeks.filter((w) => w.from <= now); // 지난 주차까지
   const mini = (l: string, v: number | null, a: number | null) => html`<div><span>${l}</span><b>${f1(v)}</b><em>${v != null && a != null ? sg(v - a) : ""}</em></div>`;
-  const nr = noRec(r); // 기록 없음: 최종 · 수학 · 과학은 빈 값('-') — 모의고사 환산은 그대로
-  return html`<div class="mini4">${mini(nr ? "최종 종합 · 기록 없음" : "최종 종합", nr ? null : r.final, st.final)}${mini("수학", nr ? null : r.math, st.math)}${mini("과학", nr ? null : r.sci, st.sci)}${mini(`${EV} 환산 (최근 3개 회차 · 200)`, r.mockRecent, st.mockRecent)}</div>
+  const nr = noRec(r); // 기록 없음: 최종 · 수학 · 과학은 빈 값('-') — 최근 모의 평균은 그대로
+  return html`<div class="mini4">${mini(nr ? "최종 종합 · 기록 없음" : "최종 종합", nr ? null : r.final, st.final)}${mini("수학", nr ? null : r.math, st.math)}${mini("과학", nr ? null : r.sci, st.sci)}${mini(`${MOCK_MEAN} · 200점`, r.mockRecent, st.mockRecent)}</div>
     <p class="note" style="margin:4px 0 12px">작은 숫자는 반 평균과의 차이${r.mockPart?.length ? html` · 최근 3개 회차에 안 본 과목이 있는 회차(${r.mockPart.map((m) => `${m}회차 ${r.trend.find((t) => t.round === m)?.part?.join("·") ?? ""} 안 봄`).join(", ")})가 있어 그 회차는 본 과목만으로 계산했습니다${partTag(r.mockPart, r.trend)}` : nothing}</p>
     <div class="hope"><label>1지망 ${schoolSel(app, d, r, "hope1", ed)}</label><label>2지망 ${schoolSel(app, d, r, "hope2", ed)}</label>
       <div class="rec"><span class="note">우리 판단 · 지원 가능 (안전선 기준)</span>
