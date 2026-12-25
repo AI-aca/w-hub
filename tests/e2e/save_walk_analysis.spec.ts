@@ -148,7 +148,7 @@ test("두 창: 다른 창이 줄을 지운 뒤 옛 화면에서 [위로] — 보
   expect(await contents(request), "서버: 다른 창이 지운 줄 빼고 내가 옮긴 순서").toEqual(["가상 문항 4", "가상 문항 1"]);
   // 내 저장의 답이 돌려준 판 번호에 다른 창 삭제가 들어 있어도, 화면은 그 삭제를 아직 모른다 → 30초 확인이 새로 받아야 함
   await expect.poll(() => shown(page, 3), { timeout: 75_000, message: "지워진 줄이 화면에 남음" }).toEqual(["가상 문항 4", "가상 문항 1"]);
-  await expect(page.locator("#toasts")).toContainText("다른 분이 수정한 내용을 반영했습니다");
+  await expect(page.locator("#toasts")).toContainText("다른 분이 고친 내용을 반영했습니다");
 });
 
 test("시험 삭제: 다른 창이 고친 뒤 내가 다른 칸을 저장했어도 지우지 않고 안내 · 서버 오류·끊김이면 시험이 남음 → 지우면 새로 고쳐도 없음", async ({ page, request }) => {
@@ -162,7 +162,7 @@ test("시험 삭제: 다른 창이 고친 뒤 내가 다른 칸을 저장했어�
   await sent(page, "anaCell", () => cell(page, 1).blur());
   await main(page).getByRole("button", { name: "시험 삭제" }).click();
   await confirm(page, "시험 삭제").click();
-  await expect(lastToast(page), "다른 창이 고친 것을 못 본 채 지우지 않음").toContainText("다른 분이 먼저 수정했습니다", { timeout: 30_000 });
+  await expect(lastToast(page), "다른 창이 고친 것을 못 본 채 지우지 않음").toContainText("다른 분이 먼저 고쳤습니다", { timeout: 30_000 });
   expect((await sheet(request)).paper, "지우지 않음").toBeTruthy();
   await expect(cell(page, 2), "새로 받은 값").toHaveValue("다른 창 문항", { timeout: 30_000 });
   await expect(cell(page, 1), "내 저장도 그대로").toHaveValue("내가 고친 문항 4");

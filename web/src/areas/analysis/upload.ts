@@ -71,8 +71,8 @@ async function apply(app: App, force = false, p = UP.plan, key = UP.key): Promis
   } catch (e) {
     if (e instanceof ApiError && e.status === 409 && e.code === "conflict") {
       E.busy = false; redraw(app);
-      openChoice("다른 분이 먼저 수정했습니다", (close) => html`
-        <div class="db">이 시험을 연 뒤에 다른 분이 수정했습니다. 최신 내용을 불러오거나, 그래도 올릴 수 있습니다(올리기 전 내용은 [바뀐 내역]에서 되돌릴 수 있습니다).</div>
+      openChoice("다른 분이 먼저 고쳤습니다", (close) => html`
+        <div class="db">이 시험을 연 뒤에 다른 분이 고쳤습니다. 최신 내용을 불러오거나, 그래도 올릴 수 있습니다(올리기 전 내용은 [바뀐 내역]에서 되돌릴 수 있습니다).</div>
         <div class="df">
           <button class="btn" @click=${close}>취소</button>
           <button class="btn" @click=${() => { close(); void apply(app, true, p, key); }}>그래도 올리기</button>

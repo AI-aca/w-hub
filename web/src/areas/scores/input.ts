@@ -122,7 +122,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
         const sig = [t.id, r, s.exam.ver, subs.join(), ed, adm, can2, t.grade, t.ver, t.center, labelOf(t), t.m.join(), t.s.join(), TOUCH.get(t.id) ?? 0, TAKER_DEL.busy, s.own?.map((o) => o.name).join()].join("|");
         return guard([sig], () => row(app, s, t, r, ri, can2, cols, rows, areaCols, aval, subs.length === 2, del));
       })}</tbody></table></div>
-    <div class="note" style="margin-top:8px">${n < rows.length ? `아래 ${rows.length - n}줄을 그리는 중… ` : ""}${ed ? html`칸을 바꾸면 그 칸만 바로 저장됩니다. <b>0점은 0, 미응시는 빈칸</b>(빈칸은 평균·순위에서 빠집니다). 만점을 넘거나 숫자가 아니면 칸이 빨갛게 되고 저장하지 않습니다.
+    <div class="note" style="margin-top:8px">${n < rows.length ? `아래 ${rows.length - n}줄을 그리는 중… ` : ""}${ed ? html`칸을 바꾸면 그 칸만 바로 저장됩니다. <b>0점은 0, 미응시는 빈칸</b>(빈칸은 평균·석차에서 빠집니다). 만점을 넘거나 숫자가 아니면 칸이 빨갛게 되고 저장하지 않습니다.
       엑셀에서 여러 칸을 복사해 칸에 붙여넣으면 그 칸부터 오른쪽·아래로 채웁니다(틀린 칸이 하나라도 있으면 아무것도 넣지 않음). Enter·↓ 아래 칸, ↑ 위 칸.` : nothing}</div>
   </div>`;
 }

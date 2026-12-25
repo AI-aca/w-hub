@@ -1,5 +1,5 @@
 // 실전특강 › 평가 › 학생 상세: 이 학기에 이은 모의고사 회차 표 + 회차마다 [이 회차 빼기] · [다시 넣기](총괄 결정 12-22 — 서버 mockSkipSave 는 있었는데 누를 곳이 없었음).
-//   뺀 회는 흐리게 보이고 까닭 한 줄(비워도 됨) · 뺀 분 · 뺀 날을 적는다. 빼거나 넣으면 평가를 다시 읽어 모의 몫 · 최종 · 석차가 바로 다시 셈된다.
+//   뺀 회차는 흐리게 보이고 까닭 한 줄(비워도 됨) · 뺀 분 · 뺀 날을 적는다. 빼거나 넣으면 평가를 다시 읽어 모의 몫 · 최종 · 석차가 바로 다시 셈된다.
 //   권한은 서버 규칙 그대로(성적·실전특강 입력). 까닭은 변경 기록에 남고 [바뀐 내역](평가 › 반 명단)에 '모의고사 빼기'로 보인다.
 //   결시 회는 빼기와 따로 — 원래대로 평균에서 뺀다(총괄 결정 12-22 3).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -22,8 +22,8 @@ const K = { open: "", why: "", busy: false };
 /** 학생 상세 머리글의 모의 몫 안내(셈 방식마다 — 총괄 결정 12-22 2) */
 export function mockHow(mode: string | undefined): string {
   return mode === "subject"
-    ? `${EV} 이 과목 칸 (원점수 ÷ 만점 × 100) 의 평균 — 본 회만(미응시 · 휴회 · 뺀 회는 셈에서 뺌)`
-    : `${EV} 회 환산 총점(200점) ÷ 2 의 평균 — 본 회만(미응시 · 휴회 · 뺀 회는 셈에서 뺌)`;
+    ? `${EV} 이 과목 칸 (원점수 ÷ 만점 × 100) 의 평균 — 본 회차만(미응시 · 휴회 · 뺀 회차는 셈에서 뺌)`
+    : `${EV} 회 환산 총점(200점) ÷ 2 의 평균 — 본 회차만(미응시 · 휴회 · 뺀 회차는 셈에서 뺌)`;
 }
 
 async function save(app: App, r: EvRow, mockId: number, skip: boolean, reason: string): Promise<void> {
@@ -33,7 +33,7 @@ async function save(app: App, r: EvRow, mockId: number, skip: boolean, reason: s
     await saveOnce(app, "dash", () => api("mockSkipSave", { term_id: S.termId, mock_id: mockId, student_id: r.student_id, skip, ...(skip ? { reason } : {}) }), !skip);
     K.open = ""; K.why = "";
     weeklyDirty.n++; // 평가를 다시 읽어 모의 몫 · 최종 · 석차를 다시 셈
-    toast(skip ? "그 회를 이 학생 셈에서 뺐습니다." : "그 회를 이 학생 셈에 다시 넣었습니다.", "ok");
+    toast(skip ? "그 회차를 이 학생 셈에서 뺐습니다." : "그 회차를 이 학생 셈에 다시 넣었습니다.", "ok");
   } catch (e) { toast(saveErr(e), "bad"); }
   finally { K.busy = false; app.redraw(); }
 }
@@ -43,7 +43,7 @@ export function mockSkipTable(app: App, d: EvResp, r: EvRow): TemplateResult | t
   if (!d.rounds.length) return nothing;
   const ed = can(app, "scores_weekly", "editor");
   const skips = d.skips ?? [];
-  return html`<h4>평가에 넣는 ${EV} 회차 <span class="note" style="font-weight:400">뺀 회는 이 학생의 ${EV} 몫 · 최종 · 석차 셈에서 빠집니다. 미응시 · 휴회(시험 날 휴회 중)한 회도 셈에서 빠집니다</span></h4>
+  return html`<h4>평가에 넣는 ${EV} 회차 <span class="note" style="font-weight:400">뺀 회차는 이 학생의 ${EV} 몫 · 최종 · 석차 셈에서 빠집니다. 미응시 · 휴회(시험 날 휴회 중)한 회차도 셈에서 빠집니다</span></h4>
     <div class="tbox" style="overflow:auto"><table class="t" aria-label=${`${r.name} ${EV} 회차`}><thead><tr><th class="c">회</th><th>${EV}</th><th class="num">환산 (200)</th><th>셈</th>${ed ? html`<th>빼기 · 다시 넣기</th>` : nothing}</tr></thead>
       <tbody>${d.rounds.map((x) => {
         const sk = skips.find((s) => s.mock_id === x.id && s.student_id === r.student_id);

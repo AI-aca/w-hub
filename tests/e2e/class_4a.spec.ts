@@ -163,7 +163,7 @@ test("진도: 칸 길(field·from) · 충돌 창 그대로 두기 · Enter 로 �
   });
   try {
     await row.getByRole("button", { name: "되돌리기" }).click();
-    await page.locator("dialog[open]", { hasText: "이 변경을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
+    await page.locator("dialog[open]", { hasText: "이 내역을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
     await expect.poll(() => held).toBe(1);
     await page.keyboard.press("Escape");
     const ask = page.getByRole("dialog", { name: "닫을까요?" });

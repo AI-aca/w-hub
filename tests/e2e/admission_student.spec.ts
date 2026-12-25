@@ -220,7 +220,7 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
   await page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();
   await dlg(page, "최종 제출 — 1차 경고").getByRole("button", { name: "진행" }).click();
   await dlg(page, "최종 제출 — 최종 경고").getByRole("button", { name: "최종 제출" }).click();
-  await expect(page.getByText("제출 전에 수정한 글(1개 문항)을 먼저 저장했습니다.")).toBeVisible();
+  await expect(page.getByText("제출 전에 고친 글(1개 문항)을 먼저 저장했습니다.")).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "[최종 제출 완료]" })).toBeVisible();
   await expect(page.getByLabel("자소서 글")).toHaveAttribute("readonly", "");
   expect((await db`select essay_status from admission.profiles where track_id = ${S.t}`)[0].essay_status).toBe("최종제출");

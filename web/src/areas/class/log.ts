@@ -194,7 +194,7 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
       }));
     },
     onUndo: edit && undoable ? async (row, send) => {
-      if (!(await ask("되돌리기", `${row.target} ${row.field}: ${row.diff} — 이 변경을 되돌릴까요?`, "되돌리기"))) return false;
+      if (!(await ask("되돌리기", `${row.target} ${row.field}: ${row.diff} — 이 내역을 되돌릴까요?`, "되돌리기"))) return false;
       try {
         await send(() => track(api("classUndo", { log_id: row.id })));
         toast("되돌렸습니다.", "ok");

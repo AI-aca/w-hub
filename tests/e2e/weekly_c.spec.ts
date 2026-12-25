@@ -348,7 +348,7 @@ test("엑셀 백업: 내려받은 .xlsx 의 시트 7개와 내용", async ({ pag
   }
   expect(Object.keys(files).sort()).toEqual(["[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/styles.xml", "xl/workbook.xml",
     ...[1, 2, 3, 4, 5, 6, 7].map((i) => `xl/worksheets/sheet${i}.xml`)].sort());
-  for (const nm of ["학생", "성적기록", "복습 테스트", "모의고사", "사후관리", "커트라인", "모의고사 만점"]) expect(files["xl/workbook.xml"]).toContain(`name="${nm}"`);
+  for (const nm of ["학생", "성적기록", "복습 테스트", "모의고사", "조치 기록", "커트라인", "모의고사 만점"]) expect(files["xl/workbook.xml"]).toContain(`name="${nm}"`);
   expect(files["xl/worksheets/sheet1.xml"]).toContain("강나래");
   expect(files["xl/worksheets/sheet1.xml"]).toContain("서울과학고"); // 위 시험에서 고른 지망
   expect(files["xl/worksheets/sheet6.xml"]).toContain("<v>160</v>"); // 커트라인 6회

@@ -139,7 +139,7 @@ export const paperSave = (app: App) => saveState(
 
 async function onConflict(q: Q, r: CellRes): Promise<void> {
   if (r.deleted) {
-    toast("다른 분이 이 줄을 삭제하거나 변경해 최신 내용을 다시 불러옵니다.", "bad");
+    toast("다른 분이 이 줄을 삭제하거나 고쳐 최신 내용을 다시 불러옵니다.", "bad");
     await openEditor(q.app, true);
     return;
   }
@@ -219,7 +219,7 @@ function watchStamp(app: App, key: string): void {
     if (E.key !== key) return false;
     if (r.ver === E.ver && (r.id ?? 0) === (E.paper?.id ?? 0)) return true;
     await openEditor(app, true);
-    toast("다른 분이 수정한 내용을 반영했습니다.");
+    toast("다른 분이 고친 내용을 반영했습니다.");
     return true;
   });
 }
@@ -380,7 +380,7 @@ export async function deletePaper(app: App): Promise<void> {
   E.busy = true; app.redraw();
   try {
     const r = await api<{ conflict?: boolean }>("anaDelete", { ...keyArgs(), base: E.ver, base_id: E.paper.id });
-    if (r.conflict) { toast("다른 분이 먼저 수정했습니다. 최신 내용을 불러옵니다.", "bad"); await openEditor(app, true); return; }
+    if (r.conflict) { toast("다른 분이 먼저 고쳤습니다. 최신 내용을 불러옵니다.", "bad"); await openEditor(app, true); return; }
     toast("삭제했습니다.", "ok");
     void loadMarks(app, true); void loadList(app, true, false);
     await openEditor(app);

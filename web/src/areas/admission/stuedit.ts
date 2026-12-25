@@ -100,7 +100,7 @@ function side(d: Resp, it: Item): TemplateResult {
 function feedback(d: Resp, it: Item): TemplateResult {
   const f = d.feedback.find((x) => k2(x.school_name, x.question_label) === it.key);
   return f ? html`<div class="ps-read stu-fb" aria-label="문항별 선생님 피드백">${f.feedback}</div><div class="note">${dt(ymdhm(f.updated_at))} 저장</div>`
-    : html`<div class="empty stu-lockbox">선생님 문항별 피드백 조회 전용 영역입니다. 학생은 수정할 수 없습니다.</div>`;
+    : html`<div class="empty stu-lockbox">선생님 문항별 피드백 보기 전용 영역입니다. 학생은 고칠 수 없습니다.</div>`;
 }
 function checklist(d: Resp, it: Item): TemplateResult {
   const c = d.checklist.find((x) => k2(x.school_name, x.question_label) === it.key);
