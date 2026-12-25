@@ -11,6 +11,7 @@ import { termOf } from "../../lib/scope.ts";
 import { fail, numIn, str } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { classOn, joinedOn, type Member, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { FILLED, fillRows, pendingSessions, REV_FILLED } from "../../lib/week_fill.ts";
 import { teacherScope } from "../../lib/class_change.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { evalOf, termPre } from "./dashboard.ts";
@@ -53,10 +54,6 @@ async function studentsOf(tx: Tx, ids: string[]): Promise<Map<string, Student>> 
 const byName = (S: Map<string, Student>) => (a: string, b: string) =>
   (S.get(a)?.name ?? "").localeCompare(S.get(b)?.name ?? "", "ko") || (S.get(a)?.name_no ?? 0) - (S.get(b)?.name_no ?? 0);
 const inClass = (m: Member, cls: number, d: string) => m.e.status !== "left" && classOn(m.e, m.moves, d) === cls;
-/** 기록 줄에 값이 하나라도 있는가(입력 현황 statusRows 와 같은 칸들) */
-const FILLED = (r: Record<string, unknown>) => ["att", "book", "beh", "nt", "hw", "act", "act_g", "test", "mock"].some((k) => r[k] != null);
-/** 복습 테스트 칸에 값이 있는가(점수, 또는 응시가 아닌 표시) — 복습만 넣은 학생도 '입력'으로 센다(총괄 12-22: 복습만 넣으면 '0/2명 입력'으로 보였음) */
-const REV_FILLED = (v: Record<string, unknown>) => v.score != null || (v.state != null && v.state !== "응시");
 
 async function classSub(tx: Tx, t: T, body: Record<string, unknown>) {
   const cls = numIn(body.class_id, "반");
@@ -219,16 +216,11 @@ export default [
     name: "weekStatus", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const [weeks, cells, mem, staff, order] = await Promise.all([termWeeks(tx, t.id), termCells(tx, t.id), membersOf(tx, t.course_id), meStaff(tx, ws, me.email),
+      const [weeks, rows, staff, order] = await Promise.all([termWeeks(tx, t.id), fillRows(tx, t), meStaff(tx, ws, me.email),
         tx`select (select coalesce(json_object_agg(id, rn), '{}') from (select id, row_number() over (order by sort, name, id) as rn from class.classes where course_id = ${t.course_id}) k) as cls,
                   (select coalesce(json_object_agg(id, rn), '{}') from (select id, row_number() over (order by sort, id) as rn from class.subjects where course_id = ${t.course_id}) s) as sub`]);
-      const filled = new Set((await tx`select r.session_id::int as s, r.class_id::int as k, r.student_id::text as st, r.att, r.book, r.beh, r.nt, r.hw, r.act, r.act_g, r.test, r.mock
-                                       from class.records r join class.sessions x on x.id = r.session_id where x.term_id = ${t.id}`)
-        .filter(FILLED).map((r) => `${r.s}|${r.k}|${r.st}`));
-      // 복습 테스트 칸만 넣은 학생도 그 수업(회차 · 과목)에서 '입력'으로(weekSheet 와 같은 셈)
-      const revFilled = new Set((await tx`select v.session_id::int as s, v.subject_id::int as sub, v.student_id::text as st, v.score::float as score, v.state
-                                         from class.review_scores v where v.term_id = ${t.id} and v.session_id is not null`)
-        .filter(REV_FILLED).map((r) => `${r.s}|${r.sub}|${r.st}`));
+      // 이 표는 주차에 이어지고 과목을 정한 수업 칸만(나머지는 todo 로 따로 알림). 수업마다의 셈은 홈 '성적 미입력'과 같은 줄
+      const cells = rows.filter((c): c is typeof c & { week_id: number; subject_id: number } => c.week_id != null && c.subject_id != null);
       const colKey = (c: { class_id: number; subject_id: number }) => `${c.class_id}|${c.subject_id}`;
       const colMap = new Map<string, { class_id: number; subject_id: number; staff_id: string | null; mine: boolean }>();
       for (const c of cells) {
@@ -249,14 +241,13 @@ export default [
         if (!keep.has(colKey(c))) continue;
         let x = seen.get(k);
         if (!x) { x = { week_id: c.week_id, class_id: c.class_id, subject_id: c.subject_id, session_id: c.session_id, sessions: 0, done: 0, total: 0 }; seen.set(k, x); out.push(x); }
-        const ids = [...mem].filter(([, m]) => inClass(m, c.class_id, c.on_date) && !pausedOn(m.e, m.moves, c.on_date)).map(([id]) => id);
         x.sessions++;
-        x.done += ids.filter((id) => filled.has(`${c.session_id}|${c.class_id}|${id}`) || revFilled.has(`${c.session_id}|${c.subject_id}|${id}`)).length;
-        x.total += ids.length;
+        x.done += c.filled;
+        x.total += c.total;
       }
-      // no_week: 주차에 이어지지 않은 수업 회차 수(휴강 빼고) — 이 보기들에 나오지 않으므로 화면이 알린다(총괄 결정 12-21)
-      const [nw] = await tx`select count(*)::int as n from class.sessions where term_id = ${t.id} and kind = 'class' and week_id is null`;
-      return { ok: true, weeks, cols: cols.map(({ class_id, subject_id, staff_id }) => ({ class_id, subject_id, staff_id })), cells: out, me_staff: staff, modes: await sheetModes(tx, t.course_id), no_week: nw.n as number };
+      // 정할 것이 남은 수업 회차(주차 · 과목) — 이 보기들에 나오지 않으므로 화면이 알린다(총괄 결정 12-21 · 12-26). 홈 할 일과 같은 줄
+      const pend = await pendingSessions(tx, t.id), todo = { n: pend.length, week: pend.filter((p) => p.no_week).length, subject: pend.filter((p) => p.no_subject.length).length };
+      return { ok: true, weeks, cols: cols.map(({ class_id, subject_id, staff_id }) => ({ class_id, subject_id, staff_id })), cells: out, me_staff: staff, modes: await sheetModes(tx, t.course_id), no_week: todo.week, todo };
     },
   }),
 ];

@@ -118,7 +118,7 @@ test("(다) 주차가 일부만 있는 학기: 주차에 안 이어진 수업 n�
   await call(page.request, "sessionSave", { term_id: S.term, on_date: "2026-11-22", kind: "holiday", start_t: "", end_t: "", week_label: "", cells: [] });
   await owner(page, "week");
   const note = page.getByTestId("no-week");
-  await expect(note).toContainText("주차에 이어지지 않은 수업 1개 — 시간표에서 주차 이름을 넣으면 보입니다", LOAD);
+  await expect(note).toContainText("정할 것이 남은 수업 1개(주차 없음 1) — 시간표에서 정하면 여기에 보입니다", LOAD);
   await note.getByRole("link", { name: "시간표로 가기", exact: true }).click();
   await expect.poll(() => hash(page), LOAD).toMatch(new RegExp(`^#/weiz/class/${S.term}/detail`));
   // 그 회차에 '4주차'를 넣고(3주차를 건너뜀), 다음 회차를 '3주차'로 더함 → 진도 주차 순서는 이름 차례(1 · 2 · 3 · 4)

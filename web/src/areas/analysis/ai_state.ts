@@ -93,8 +93,11 @@ export async function findRun(app: App): Promise<void> {
   resetAi(); AIS.key = key;
   if (!can(app, "analysis", "editor")) return;
   try {
-    const r = await api<{ open_run: { id: number } | null }>("anaAiCheck", keyArgs());
-    if (AIS.key === key && r.open_run) follow(app, r.open_run.id);
+    const r = await api<{ open_run: { id: number } | null; sum_run?: { id: number; cut: boolean } | null }>("anaAiCheck", keyArgs());
+    if (AIS.key !== key) return;
+    if (r.open_run) follow(app, r.open_run.id);
+    // 확정한 뒤 총평만 실패한 분석: 화면을 다시 열어도 까닭과 [총평 다시]가 보이게(홈 할 일 '실패한 AI 작업'이 여기로 온다)
+    else if (r.sum_run) { follow(app, r.sum_run.id); if (r.sum_run.cut) AIS.sumWait = r.sum_run.id; }
   } catch { /* 열쇠가 맞지 않는 등 — 분석 카드 없이 */ }
 }
 

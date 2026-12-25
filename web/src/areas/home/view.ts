@@ -84,7 +84,7 @@ function load(app: App): void {
   );
 }
 /** 홈에 다시 들어올 때마다 새로 받는다(다른 화면에서 고친 숫자가 바로 보이게, main.ts). 보낸 요청의 응답은 버린다 */
-export const resetHome = (): void => { Object.assign(H, { ws: "", data: null, err: "", busy: "", seq: H.seq + 1 }); Object.assign(R, { fit: null, open: false }); };
+export const resetHome = (): void => { Object.assign(H, { ws: "", data: null, err: "", busy: "", seq: H.seq + 1 }); Object.assign(R, { fit: null, open: false }); AI_OPEN.clear(); };
 /** 제목 옆 센터 표시(다른 화면과 같은 자리 — 항목 117 16번): 볼 수 있는 센터가 여럿이면 전체/센터 고르기, 하나면 이름만. 작업공간 B(센터 하나)도 이름만 — 문서의 "작업공간 B 센터 고르기를 두지 않는다"(계획서 349 · tasks 5 · 7 · 8)는 고르기 이야기라 이름만 꼴은 둠(총괄 결정 msg_4cb28463b030 다) */
 /** 제목 옆에 보이는 센터 이름(한 센터 계정 · 센터를 고른 때) — 재원 학생 상자가 같은 이름을 다시 찍지 않게(같은 글 두 번 없음, 072532 의심 4) */
 let ctrShown = "";
@@ -142,25 +142,35 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
 }
 
 /** 할 일 묶음의 세는 말 = 같은 것을 센 위 카드와 같게(승인 대기 계정 n개 · 집중관리·진단 전 학생 n명, 나머지 건) */
-const TODO_UNIT: Record<string, string> = { pending: "개", weekly_focus: "명", admission: "명" };
+const TODO_UNIT: Record<string, string> = { pending: "개", weekly_focus: "명", admission: "명", class_todo: "개" };
 /** 할 일 줄 끝 글자(누르면 하는 일 — 줄 전체가 그 화면으로 가는 링크, 항목 117 15번) */
-const DO: Record<string, string> = { pending: "승인", weekly_missing: "입력", weekly_alerts: "대응", weekly_focus: "조치", admission: REC_ACT.diag, adm_essay: "첨삭", adm_iq: "확인", adm_pass: "입력", board: "답하기" };
+const DO: Record<string, string> = { pending: "승인", weekly_missing: "입력", weekly_alerts: "대응", weekly_focus: "조치", admission: REC_ACT.diag, adm_essay: "첨삭", adm_iq: "확인", adm_pass: "입력", board: "답하기", ai_fail: "다시 하기", class_todo: "정하기" };
 
 /** 입시 묶음 줄의 덧글: 묶음 이름이 이미 입시 메뉴 이름이라 앞의 '입시'를 되풀이하지 않는다 — 뒤의 상태('최종 합불 미입력')가 말줄임으로 잘리지 않게(본문 폭을 맞춘 뒤, 요구 1) */
 const subOf = (key: string, sub: string): string => (key.startsWith("adm") ? sub.replace(/^입시 (?=\d{4}학년도)/, "") : sub);
 /** 급한 정도(원장님 12-19 '현대적이고 깔끔한 대시보드' — 묶음마다 건수·급한 정도가 한눈에): 학생·계정이 기다리는 일 = 급함, 이번 주 기록 = 이번 주, 나머지 = 차례대로 */
-const URG: Record<string, [number, string, string]> = { weekly_alerts: [0, "bad", "급함"], weekly_focus: [0, "bad", "급함"], pending: [0, "bad", "급함"], weekly_missing: [1, "warn", "이번 주"] };
+const URG: Record<string, [number, string, string]> = { weekly_alerts: [0, "bad", "급함"], weekly_focus: [0, "bad", "급함"], pending: [0, "bad", "급함"], weekly_missing: [1, "warn", "이번 주"], ai_fail: [1, "warn", "실패"] };
+/** 그 자리에서 펼친 묶음(실패한 AI 작업 — 여러 화면의 것이라 '모두 보기'로 갈 목록이 없음). 홈에 다시 들어오면 접힌 채 */
+const AI_OPEN = new Set<string>();
 const urg = (t: Todo): [number, string, string] => { const [n, tone, w] = URG[t.key] ?? [2, "info", "차례대로"]; return [n, tone, t.word ?? w]; };
+/** 실패한 AI 작업의 [더 보기]·[접기](그 자리에서 펼침). over = 서버가 준 줄보다 더 있는 수 */
+function aiMore(app: App, id: string, opened: boolean, hid: number, over: number): TemplateResult | typeof nothing {
+  const set = (on: boolean) => { if (on) AI_OPEN.add(id); else AI_OPEN.delete(id); app.redraw(); };
+  if (hid > 0) return html`<button class="ht-more lnk" aria-expanded="false" @click=${() => set(true)}>더 보기 (${(hid + over).toLocaleString()}건)</button>`;
+  return html`${over > 0 ? html`<span class="note">최근 것부터 보입니다. 앞의 것을 다시 하면 나머지 ${over.toLocaleString()}건이 나옵니다.</span>` : nothing}${opened
+    ? html`<button class="ht-more lnk" aria-expanded="true" @click=${() => set(false)}>접기</button>` : nothing}`;
+}
 function todoGroup(app: App, t: Todo): TemplateResult {
   // 좁은 폭(767 아래)은 쪽 전체가 굴러 높이 제한이 없으므로 서버가 준 줄을 다 보임(총괄 061139 C)
   // 넓은 폭: 묶음마다 보이는 줄 상한은 하나(FIRST). 숨길 줄이 한 줄뿐이면 숨기지 않고 다 보임("1명 더"를 만들지 않음 — 총괄 판정 102516 7, 계정 · 단 수와 상관없이 같음)
-  const cap = Math.min(t.items.length, FIRST), shown = matchMedia("(max-width:767px)").matches ? t.items.length : t.total - cap === 1 && t.items.length > cap ? cap + 1 : cap;
+  const here = t.key === "ai_fail", id = t.view ? "view" : "do", opened = here && AI_OPEN.has(id);
+  const cap = Math.min(t.items.length, FIRST), shown = matchMedia("(max-width:767px)").matches || opened ? t.items.length : t.total - cap === 1 && t.items.length > cap ? cap + 1 : cap;
   const rest = t.total - shown, unit = TODO_UNIT[t.key] ?? "건", [, tone, word] = urg(t);
   // data-more = 그 묶음 전체 목록 주소('모두 보기'가 가는 곳 — 링크는 다 못 보인 줄이 있을 때만 보이므로 시험이 늘 같은 표시로 찾게, 총괄 공통 규칙 12-20 (3))
   return html`<section class="ht-g" data-u=${tone} data-key=${t.key} data-more=${goHref(app.ws, t.more)} aria-label=${t.title}>
     <div class="ht-h"><span class="ht-u">${word}</span><h4>${t.title}</h4><span class="ht-n"><b>${t.total.toLocaleString()}</b>${unit}</span></div>
     <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span title=${i.sub}>${dt(subOf(t.key, i.sub))}</span><em class="ht-go lnk">${t.view ? "보기" : DO[t.key] ?? "열기"}</em></a></li>`)}</ul>
-    ${rest > 0 ? html`<a class="ht-more lnk" href=${goHref(app.ws, t.more)}>모두 보기 (${rest.toLocaleString()}${unit} 더)</a>` : nothing}
+    ${here ? aiMore(app, id, opened, t.items.length - shown, t.total - t.items.length) : rest > 0 ? html`<a class="ht-more lnk" href=${goHref(app.ws, t.more)}>모두 보기 (${rest.toLocaleString()}${unit} 더)</a>` : nothing}
   </section>`;
 }
 

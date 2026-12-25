@@ -90,6 +90,8 @@ test("준비(다른 메뉴의 일): 보통 자료 · 센터 하나만 맡은 선
   // 셈 방식이 다른 걷기 과정(발표 = 횟수 × 5 · 테스트 = 수업마다 넣은 칸 평균). 학기는 지난 날(홈의 '이번 학기'는 보통 자료 과정 그대로)
   const c = (action: string, body: J = {}) => call(request, owner, action, body, n.wsA);
   await c("classSetup", { kind: "course", name: "가상 걷기 셈과정" });
+  // 보통 자료의 미입력 칸은 이번(지난) 토 · 일 수업 하나뿐이라, 토요일 18:30 전에 돌리면 아직 시작 전이라 홈에 없다 → 오늘 수업은 0시에 시작한 것으로(시험 DB 만)
+  sql(`update class.sessions set start_t = '00:00' where on_date = (now() at time zone 'Asia/Seoul')::date`);
   let m = await c("classMeta");
   const course = (m.courses as J[]).find((x) => x.name === "가상 걷기 셈과정").id;
   const today = kstDay();
@@ -125,20 +127,20 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
   const m0 = await todo(page, A, "weekly_missing");
   expect(m0.n, "보통 자료에 미입력 수업 칸이 있어야 뜻이 있다").toBeGreaterThan(0);
   await page.goto(`/${m0.href}`);
-  // 입력 현황(원장 = 모든 칸): 오늘까지(홈과 같게 오늘 수업 포함) 지난 수업 칸 중 아무도 넣지 않은 칸(칸 글 '0/n'). 화면에는 합계가 없어 칸을 하나씩 센다.
+  // 입력 현황(원장 = 모든 칸): 시작한 수업(홈과 같게 오늘 수업은 시작 시각이 지난 것만 — 총괄 결정 12-26) 칸 중 아무도 넣지 않은 칸(칸 글 '0/n'). 화면에는 합계가 없어 칸을 하나씩 센다.
   //   날짜는 칸마다 그 수업 날로 가린다 — 줄(주)의 첫날로 가르면 수업이 있는 토요일에 오늘 칸이 빠져 홈보다 적게 셌다(토요일에만 떨어지던 것, PR 593 CI 12-26)
   const stTable = page.getByRole("table", { name: "주간 기록 입력 현황" });
   const missCount = async () => {
     await expect(stTable.locator("tbody a").first()).toBeVisible(LOAD);
     await idle(page);
     const [st, days] = await Promise.all([call(page.request, S.owner, "weekStatus", { term_id: S.term }, A), call(page.request, S.owner, "weeklyStatus", { term_id: S.term }, A)]);
-    const dayOf = new Map((days.rows as J[]).map((r) => [r.session_id, String(r.on_date)])), today = kstDay();
-    const later = (st.cells as J[]).filter((c) => dayOf.get(c.session_id)! > today).map((c) => `/week/now/${c.class_id}/${c.subject_id}/${c.week_id}`);
+    const dayOf = new Map((days.rows as J[]).map((r) => [r.session_id, `${r.on_date} ${r.start_t}`])), now = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
+    const later = (st.cells as J[]).filter((c) => dayOf.get(c.session_id)! > now).map((c) => `/week/now/${c.class_id}/${c.subject_id}/${c.week_id}`);
     return await stTable.locator("tbody a").evaluateAll((as, skip) => as.filter((a) => /^0\/[1-9]/.test((a.textContent ?? "").trim()) && !skip.some((x) => a.getAttribute("href")!.endsWith(x))).length, later);
   };
   const stN = await missCount();
   await shot(page, "00_입력현황_원장");
-  expect(stN, `홈 미입력 ${m0.n} = 입력 현황의 오늘까지 아무도 넣지 않은 칸 수`).toBe(m0.n);
+  expect(stN, `홈 미입력 ${m0.n} = 입력 현황의 시작한 수업 가운데 아무도 넣지 않은 칸 수`).toBe(m0.n);
   await page.goto(`/#/${A}/home`);
   const first = page.locator('.ht-g[data-key="weekly_missing"] .ht-list a').first();
   const firstText = (await first.innerText()).replace(/\s+/g, " ").trim();

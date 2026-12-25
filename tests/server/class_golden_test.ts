@@ -52,7 +52,7 @@ const HOME_OLD: Record<string, string> = { "처리할 경보": "처리할 과목
 const oldNames = (j: unknown): unknown => JSON.parse(JSON.stringify(j), (_k, v) => (typeof v === "string" ? HOME_OLD[v] ?? v : v));
 const oldHome = (j: J): unknown => {
   const { progress: _p, roster: _r, ...rest } = j;
-  return oldNames(oldGo({ ...rest, cards: (j.cards as J[]).slice(0, 4), todos: (j.todos as J[]).map((t) => ({ ...t, items: (t.items as J[]).slice(0, 5) })),
+  return oldNames(oldGo({ ...rest, cards: (j.cards as J[]).slice(0, 4), todos: (j.todos as J[]).filter((t) => t.key !== "class_todo").map((t) => ({ ...t, items: (t.items as J[]).slice(0, 5) })),
     recent: (j.recent as J[]).slice(0, 3).map(({ head: _h, sub: _s, ...r }) => r) }) as J);
 };
 /** reportData: 자동 총평 글의 낱말만 바꿈(둘러보기 D2 — '1차 기간(… 1~3회)' → '리포트 1차 기간(… 1~3회차)', '종합 2회 → 3회' → '2회차 → 3회차').
@@ -70,6 +70,9 @@ const HEAD_OLD: Record<string, string> = { "입학 연도": "입학연도", "수
 const oldHead = (rows: unknown[][]) => rows.map((r, i) => (i ? r : r.map((v) => HEAD_OLD[v as string] ?? v)));
 const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head")), name: s.name === "조치 기록" ? "사후관리" : s.name,
   rows: oldHead(s.name === "성적기록" ? s.rows.map((r: unknown[]) => r.slice(0, 11)) : s.rows) })) });
+// 12-26: weeklyStatus · homeData 기준값 넷을 새로 씀 — '성적 미입력'의 셈을 입력 현황과 하나로(lib/week_fill.ts: 그 수업 날 학생에서 휴회 뺌 · 복습 테스트도 입력).
+//   셈만 옛것으로 되돌리면 옛 기준값 그대로 통과함을 확인하고 바꿨다
+// 12-26 이어서: homeData 둘 — 이 가상 자료의 수업은 진도 주차가 없어 미입력 셈('일부만 n')에서 빠지고 '정할 것이 남은 수업'(class_todo, 더한 묶음이라 비교에서 뺌)으로 간다
 const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
 
 /** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로.

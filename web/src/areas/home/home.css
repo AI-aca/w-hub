@@ -158,3 +158,8 @@ a.pg{text-decoration:none} a.pg:hover{background:var(--tr-hover)} /* 수 하나 
   .hm-body.two>.home-todo{grid-column:1 / 10;grid-row:2}
   .hm-body.two>.home-recent{grid-column:10 / 13;grid-row:2}
 }
+/* 실패한 AI 작업: 까닭까지 다 읽혀야 하므로 두 줄 꼴 — 첫 줄 무엇 · 누구, 둘째 줄 언제 · 까닭(말줄임 없음) */
+.ht-g[data-key=ai_fail] .ht-list a{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.ht-g[data-key=ai_fail] .ht-list a>b,.ht-g[data-key=ai_fail] .ht-list a>span{grid-column:1;max-width:none;white-space:normal;overflow-wrap:anywhere}
+.ht-g[data-key=ai_fail] .ht-list a>.ht-go{grid-area:1/2/span 2}
+.home .ht-g button.ht-more{padding-left:0;text-align:left}

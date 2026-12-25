@@ -12,6 +12,7 @@ import { ruleKo, usedBy } from "../../lib/weekly_rules_used.ts";
 import { changeLogReady, logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
 import { RULES_DEF } from "../../lib/weekly_eval.ts";
 import { classOn, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { fillRows } from "../../lib/week_fill.ts";
 import { checkValue, clean, type Field, FIELDS, lockStudents, norm, putRecord, putRecords, recVal } from "../../lib/weekly_cell.ts";
 
 const DEF = RULES_DEF; // 규칙 줄이 없는 과정 = 구성 정리 방식(항목 186)
@@ -131,20 +132,6 @@ export async function logRecords(tx: Tx, ws: string, email: string, c: { session
     course_id: c.course_id, term_id: c.term_id, target: "record" as const, kind, field: x.field, session_id: c.session_id, class_id: c.class_id,
     subject_id: k?.subject_id ?? null, student_id: x.student_id, before: x.before, after: x.after, row_new: x.row_new, label,
   })));
-}
-
-/** 입력 현황 칸(회차 × 반)마다 수강생 수·입력한 학생 수. 입력 현황 화면(weeklyStatus)과 첫 화면(areas/core/home.ts)이 같이 쓴다.
- *  칸의 날짜·과목·담당 강사도 함께 준다(화면은 쓰지 않는 칸 — 첫 화면의 '미입력 반·과목' 줄과 '내 담당' 거르기용). */
-export async function statusRows(tx: Tx, t: { id: number; course_id: number }) {
-  return await tx`
-    select sc.session_id::int as session_id, sc.class_id::int as class_id,
-           (select count(*)::int from class.enrollments e where e.course_id = ${t.course_id} and e.class_id = sc.class_id and e.status = 'active') as total,
-           (select count(*)::int from class.records r where r.session_id = sc.session_id and r.class_id = sc.class_id
-              and (r.att is not null or r.book is not null or r.beh is not null or r.nt is not null or r.hw is not null
-                   or r.act is not null or r.test is not null or r.mock is not null or r.act_g is not null)) as filled,
-           s.on_date::text as on_date, s.start_t, s.week_label, s.week_id::int as week_id, sc.subject_id::int as subject_id, sc.staff_id
-    from class.session_cells sc join class.sessions s on s.id = sc.session_id
-    where s.term_id = ${t.id} and s.kind = 'class'`;
 }
 
 export default [
@@ -284,14 +271,14 @@ export default [
     },
   }),
 
-  /** 입력 현황: 학기의 수업 칸마다 수강생 수 · 입력한 학생 수 */
+  /** 학기의 수업 칸마다 그 수업 날 학생 수 · 입력한 학생 수(셈 = lib/week_fill.ts — 입력 현황 화면 weekStatus · 홈과 같음) */
   defineAction({
     name: "weeklyStatus", who: { area: "scores_weekly", need: "viewer" },
     // 줄마다 회차 날짜·시작·주차 이름·과목·담당 강사를 더 준다(더하기만 — 화면이 '내 칸만'을 짐작하지 않게, 총괄 결정 1).
     // mine = 처음 '내 칸만'으로 볼 강사 번호: 편집까지인 담당 강사(강사로 이어져 있고 이 학기에 맡은 칸이 있음)면 그 번호, 원장·관리·그 밖은 null(전체).
     //   첫 화면 '실전특강 성적 미입력' 카드(areas/core/home.ts)와 같은 규칙 — 카드 숫자 = 눌러 간 화면 숫자. me_staff = 이 계정과 이어진 강사(없으면 null).
     run: async ({ tx, ws, body, me, access }) => {
-      const rows = await statusRows(tx, await termOf(tx, ws, body.term_id));
+      const rows = await fillRows(tx, await termOf(tx, ws, body.term_id));
       const [s] = await tx`select id from org.staff where workspace_id = ${ws} and email = ${me.email} limit 1`;
       const meStaff = (s?.id as string | undefined) ?? null;
       const teacher = meStaff != null && rows.some((r) => r.staff_id === meStaff && r.subject_id != null);

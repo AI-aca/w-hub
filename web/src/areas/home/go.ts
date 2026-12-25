@@ -7,10 +7,14 @@
 //   class     status {term_id, only}                   → #/ws/class/:term/status?only=1|0 (내 칸만 — 홈에서 연 길은 그 창이 기억한 고름보다 앞섬)
 //   class     input {term_id, session_id, class_id}    → #/ws/class/:term/input/:session/:class (그 반·과목·회차 칸)
 //   class     requests·incidents {term_id, id | st}    → #/ws/class/:term/<requests|incidents>?id=글 · ?st=todo|open (홈 '답하지 않은 보고·요청' — 그 글 · 처리 전/확인 전으로 거른 목록)
+//   class     detail {term_id, todo, id?}              → #/ws/class/:term/detail?todo=1[&id=회차] (홈 '정할 것이 남은 수업' — 시간표 날짜별 회차를 그런 수업만 모아)
 //   class     (없음) {term_id}                          → #/ws/class/:term (그 학기 첫 화면) · 학기 없음 → #/ws/class
 //   mock      input {id}                               → #/ws/mock/:id/input · 시험 없음 → #/ws/mock
 //   naesin    input {school_year?|exam_id?}            → #/ws/naesin/input[?y=학년도] (시험 번호만 오면 성적 입력 첫 화면)
 //   naesin    papers {school_year?}                    → #/ws/naesin/qlist[?y=학년도] (기출 시험 목록)
+//   naesin    qinput {center_id, school_year, subject, level, school_id, grade, exam} → #/ws/naesin/qinput?c=&y=&s=&l=&sc=&g=&e= (실패한 AI 작업 — 그 시험의 문항 입력, 멈춘 분석 카드)
+//   diag      grading {p, a}                           → #/ws/diag/grading?p=시험지&a=응시 (실패한 AI 작업 — 그 학생 채점 창)
+//   admission exemplars                                → #/ws/record/exemplars (실패한 AI 작업 — 합격 사례 올리기)
 //   students  {year} · {id}                            → #/ws/students?y=연도 · #/ws/students/:id
 //   admission list · student {student_id}              → #/ws/record?g=none · #/ws/record/:student_id (입시 › 생기부, shared/core/admroute.ts)
 //             list = 홈 '진단 전 입시 학생' 카드·할 일 → 생기부 목록을 '진단 전'으로 거른 채(두 작업공간 같은 주소 값, 뜻은 서버 카드와 같음 — A 파일만 있고 진단 없음 · B 진단 없음)
@@ -38,13 +42,16 @@ export function goHref(ws: string, g: Go): string {
       const term = s(p.term_id);
       if (!term) return href(ws, "class");
       if (g.screen === "input" && s(p.session_id) && s(p.class_id)) return href(ws, "class", term, "input", s(p.session_id), s(p.class_id));
-      const q = { t: s(p.t), f: s(p.f), k: s(p.k), only: s(p.only), st: s(p.st), id: s(p.id) };
+      const q = { t: s(p.t), f: s(p.f), k: s(p.k), only: s(p.only), st: s(p.st), id: s(p.id), todo: s(p.todo) };
       if (g.screen && VIEWS[g.screen]?.has(s(p.view))) return withQ(href(ws, "class", term, g.screen, s(p.view)), q);
       return g.screen ? withQ(href(ws, "class", term, g.screen), q) : href(ws, "class", term);
     }
     case "mock":
       return g.screen === "input" && s(p.id) ? href(ws, "mock", s(p.id), "input") : href(ws, "mock");
     case "naesin":
+      if (g.screen === "qinput") {
+        return withQ(href(ws, "naesin", "qinput"), { c: s(p.center_id), y: s(p.school_year), s: s(p.subject), l: s(p.level), sc: s(p.school_id), g: s(p.grade), e: s(p.exam) });
+      }
       return withQ(href(ws, "naesin", g.screen === "papers" ? "qlist" : "input"), { y: s(p.school_year) });
     case "students":
       return s(p.id) ? href(ws, "students", s(p.id)) : withQ(href(ws, "students"), { y: s(p.year) });
@@ -55,9 +62,12 @@ export function goHref(ws: string, g: Go): string {
         // 지원·합격 할 일(최종 합불 미입력 등)은 넣는 곳 — 그 학생 줄만 보이는 합격·링크 목록(찾기 시험 A35)
         return page === "apply" ? withQ(href(ws, "apply"), { y: "all", s: s(p.student_id) }) : admHref(ws, s(p.student_id));
       }
+      if (g.screen === "exemplars") return admHref(ws, "exemplars");
       if (g.screen === "list" && page) return withQ(href(ws, page), { y: "all", f: s(p.f) });
       return g.screen === "list" ? withQ(admHref(ws), { g: "none", y: "all" }) : admHref(ws);
     }
+    case "diag":
+      return withQ(href(ws, "diag", "grading"), { p: s(p.p), a: s(p.a) });
     case "daily":
       return withQ(href(ws, "daily", "day"), { d: s(p.d) });
     default:

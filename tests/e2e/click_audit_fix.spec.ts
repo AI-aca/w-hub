@@ -450,25 +450,23 @@ test("10-2. 홈에서 연 길은 그 창의 기억(다른 교사·상태 거름�
     await page.goto(`/${f2.href}`); // 홈 묶음의 전체 목록 주소(data-more)
     await expect.poll(pickedName, { message: "다른 교사를 고른 뒤 홈 카드 → 다시 내 교사", timeout: 20_000 }).toBe("가상수학");
     expect(await careShown(page, ["low3"])).toBe(f2.n);
-    // ③ 입력 현황: 홈 → 내 칸만. [모든 칸]으로 바꾼 뒤 다시 홈 카드.
-    //    항목 117 홈: 미입력이 없으면 할 일 묶음이 없고 진행 판(이번 주 입력 n / n칸)에만 남는다 — 그때는 홈에서 여는 길이 없어 이 단계는 건너뜀
-    await page.goto(`/#/${ws}/home`);
-    await expect(page.getByRole("region", { name: "진행" })).toBeVisible({ timeout: 20_000 });
-    if (await page.locator('.ht-g[data-key="weekly_missing"]').count()) {
-      const m = await homeCard(page, ws, "weekly_missing");
-      await page.goto(`/${m.href}`); // 홈 묶음의 전체 목록 주소(data-more)
-      // 화면은 단추([내 칸만] · [모든 칸])에서 조건 줄의 '보는 칸' 고르기로 바뀌었다. 이 갈래는 오늘까지 미입력 수업이 있을 때(가상 수업 날인 토요일)만 돌아 평일 CI 가 놓치던 것.
-      //   미입력 합계는 이제 화면에 없다(칸마다 '0/n') — 홈 수와 칸 수를 견주는 일은 teacher_walk 1a 가 본다
-      const view = cond.getByLabel("보는 칸", { exact: true });
-      await expect(view).toHaveValue("mine", { timeout: 20_000 });
-      await view.selectOption("all");
-      await expect(page).toHaveURL(/\/week\/fill\/.*\/all(\?|$)/);
-      await expect(view).toHaveValue("all");
-      const m2 = await homeCard(page, ws, "weekly_missing");
-      expect(m2.n, "모든 칸을 봤다고 홈 수가 바뀌지 않음").toBe(m.n);
-      await page.goto(`/${m2.href}`); // 홈 묶음의 전체 목록 주소(data-more)
-      await expect(view, "모든 칸을 고른 뒤 홈 카드 → 다시 내 칸만").toHaveValue("mine", { timeout: 20_000 });
-    }
+    // ③ 입력 현황: 홈 → 내 칸만. [모든 칸]으로 바꾼 뒤 다시 홈 묶음.
+    //    이 선생님의 지난 수업 한 칸을 비워 어느 날 돌려도 미입력이 하나는 있게(전에는 토요일에만 이 단계가 돌았다)
+    sql(`delete from class.records r using (select sc.session_id, sc.class_id from class.session_cells sc join class.sessions s on s.id = sc.session_id
+      where s.on_date < (now() at time zone 'Asia/Seoul')::date and sc.staff_id = (select id from org.staff where name = '가상수학' and workspace_id = '${ws}') order by s.on_date desc, sc.class_id limit 1) x
+      where r.session_id = x.session_id and r.class_id = x.class_id`);
+    const m = await homeCard(page, ws, "weekly_missing");
+    expect(m.n).toBeGreaterThan(0);
+    await page.goto(`/${m.href}`); // 홈 묶음의 전체 목록 주소(data-more)
+    const which = page.getByLabel("보는 칸", { exact: true });
+    await expect(which).toHaveValue("mine", { timeout: 20_000 });
+    await which.selectOption("all");
+    await expect(page).toHaveURL(/\/all$/);
+    const m2 = await homeCard(page, ws, "weekly_missing");
+    expect(m2.n).toBe(m.n);
+    await page.goto(`/${m2.href}`);
+    await expect(which, "[모든 칸]을 고른 뒤 홈 묶음 → 다시 내 칸만").toHaveValue("mine", { timeout: 20_000 });
+    await expect(page.getByRole("table", { name: "주간 기록 입력 현황" }).locator("a[aria-label*=' 0/'][aria-label$='명 입력']").first(), "비운 칸이 표에도").toBeVisible();
   } finally {
     await ctx.close();
     sql(`update org.staff set email = null where name = '가상수학' and workspace_id = '${ws}'`);

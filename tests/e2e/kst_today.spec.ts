@@ -26,8 +26,8 @@ test("준비: 보통 자료 + 한국 오늘 수업 하나(입력 없음)", async
   const term = (m.terms as J[]).find((t) => t.name === "가상 학기").id;
   const sub = (m.subjects as J[]).find((s) => s.name === "대수").id, stf = (m.staff as J[]).find((s) => s.name === "가상수학").id;
   const cells = (m.classes as J[]).map((k) => ({ class_id: k.id, subject_id: sub, staff_id: stf }));
-  // 시간을 07:00 으로 — 보통 자료의 토·일 수업(18:30 · 10:00)과 겹치지 않게
-  await call(request, owner, "sessionSave", { term_id: term, on_date: kstMon(), start_t: "07:00", end_t: "08:00", week_label: "오늘", mock: false, cells }, ws);
+  // 시작 시각 없이 — 홈은 시작한 수업만 세므로(시각이 없으면 그날부터) 월요일 새벽에 돌려도 늘 세어지게
+  await call(request, owner, "sessionSave", { term_id: term, on_date: kstMon(), start_t: "", end_t: "", week_label: "오늘", mock: false, cells }, ws);
   S.ws = ws;
 });
 
