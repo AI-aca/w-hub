@@ -3,10 +3,10 @@
   "as_of": "[채움: 배포한 날 YYYY-MM-DD]",
   "deploys": {
     "server": {
-      "commit": "260ae62f",
+      "commit": "854de55f",
       "bundle_sha256_16": "cad2eda4d324ccf0",
       "date": "[채움: 서버 배포 날짜 YYYY-MM-DD]",
-      "how": "[채움: 배포 시각] 260ae62f 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,305,591B) 배포하고 다시 내려받아 64자 sha256(cad2eda4d324ccf0331c3d199ca5e04e6e9ef0f258e3b70f68223df2f59f40f5) [채움: 일치 여부] · POST config [채움: HTTP 응답] 확인. 근거: [채움: 승인 근거]. 넣기 전 실서버 함수는 [채움: 앞 기록과 같은 9320a3de8c7e1a14 인지](백업해 둠). DB 변경은 없음(0046 그대로)"
+      "how": "[채움: 배포 시각] 854de55f 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,305,591B) 배포하고 다시 내려받아 64자 sha256(cad2eda4d324ccf0331c3d199ca5e04e6e9ef0f258e3b70f68223df2f59f40f5) [채움: 일치 여부] · POST config [채움: HTTP 응답] 확인. 근거: [채움: 승인 근거]. 넣기 전 실서버 함수는 [채움: 앞 기록과 같은 9320a3de8c7e1a14 인지](백업해 둠). DB 변경은 없음(0046 그대로)"
     },
     "db": {
       "last_migration": "0046",
@@ -14,9 +14,9 @@
       "how": "2026-12-25 원장님 승인(항목 191) 뒤 11:51(한국 시각)에 tools/deploy.mjs --only=db 로 0045(모의고사 해설 날 빈 칸 하나) · 0046(홈페이지 보내기 권한 줄 하나) 2개 적용(supabase migration list 로 0001~0046 일치, 46개). 있는 자료의 줄 수 · 값은 넣기 전·뒤 읽기 전용 조회로 영역 줄만 16→17(더한 권한 줄 하나)이고 나머지는 같음, 해설 날 칸 1 · 권한 줄 1 있음 확인. 증거: verify-archive/deploy-logs/20261225-115121_365bd7b.json. 그 앞: 2026-12-23 원장님 승인(항목 176) 뒤 tools/deploy.mjs --only=db 로 0031~0044 14개 적용(supabase migration list 로 0001~0044 일치). 넣기 전·뒤 읽기 전용 조회로 옛 표 86개 줄 합 87,062 와 값 지문이 같음, 새 표 32개 있음·빈 채·접근 규칙 켬, 더한 칸 38줄 맞음, 앱 계정 권한 344→470 확인"
     },
     "screen": {
-      "commit": "260ae62f",
+      "commit": "854de55f",
       "date": "[채움: 화면 배포 날짜 YYYY-MM-DD]",
-      "how": "GitHub Actions '검사 및 배포' [채움: 실행 번호 · 끝난 시각 · 화면 시험 통과/흔들림/실패 수] (main 머리 [채움: 합친 커밋], 화면 코드는 260ae62f 와 같음) 및 실제 사이트 [채움: 파일 해시 대조 · 직접 본 화면] 확인"
+      "how": "GitHub Actions '검사 및 배포' [채움: 실행 번호 · 끝난 시각 · 화면 시험 통과/흔들림/실패 수] (main 머리 [채움: 합친 커밋], 화면 코드는 854de55f 와 같음) 및 실제 사이트 [채움: 파일 해시 대조 · 직접 본 화면] 확인"
     }
   },
   "data_copies": [
