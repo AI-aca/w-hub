@@ -78,7 +78,7 @@ export function lookChecks(items: TItem[]): Look[] {
   const out: Look[] = [], add = (kind: Look["kind"], numbers: string[], text: (n: string) => string) => { if (numbers.length) out.push({ kind, numbers, text: text(numbers.join(", ")) }); };
   add("underline", underline, (n) => `밑줄: ${n} — 시험지에 밑줄 친 낱말이 있는데 빠졌는지 확인해 주세요`);
   add("choices", choices, (n) => `선지: ${n} — 선지가 빠지거나 숫자·부호·차례가 다르게 읽혔는지 확인해 주세요`);
-  add("order", order, (n) => `기호 차례: ${n} — ㉠·(가)·(A) 같은 기호를 늘어놓은 선지입니다. 차례가 시험지와 같은지 확인해 주세요`);
+  add("order", order, (n) => `기호 차례: ${n} — ㉠·(가) 같은 기호를 늘어놓은 선지입니다. 차례가 시험지와 같은지 확인해 주세요`);
   add("figure", figure, (n) => `그림 자리: ${n} — 그림이 글 사이 제자리에 들어갔는지 확인해 주세요`);
   return out;
 }
