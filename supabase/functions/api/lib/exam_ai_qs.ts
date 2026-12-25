@@ -197,8 +197,8 @@ export function inlineChoices(bs: Blk[]): boolean {
   const at = [...t.replace(/[①-⑩]\s*[~∼～\-–]\s*[①-⑩]/g, "").matchAll(/(^|\n)?[ \t]*([①-⑩])/g)].filter((m) => m[1] === undefined && m.index > 0);
   return new Set(at.map((m) => m[2])).size > 3;
 }
-/** 기호만 있고 글이 하나도 없는 선지 블록 */
-export const emptyChoices = (b: Blk): boolean => b.type === "choices" && arr(b.items).every((x) => !str(x).trim());
+/** 기호만 있고 글이 하나도 없는 선지 블록(글 자리에 ① 을 되풀이해 적은 것도) */
+export const emptyChoices = (b: Blk): boolean => b.type === "choices" && arr(b.items).every((x) => !str(x).replace(/^\s*[①-⑩]\s*$/, "").trim());
 
 /** ③ 에 보내는 문항(정답은 빼고) · 공통 자료 */
 export function analyzeInput(items: TItem[]) {

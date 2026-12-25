@@ -98,6 +98,7 @@ Deno.test("영어 선지: 답 번호가 지문 속에 있으면 선지 없음 ·
   ]), { choices: ["3번", "4번"], order: ["5번"] });
   const bs = (...x: unknown[]) => x.map((b) => ({ ...(b as Blk), page: "f1p1" })), kinds = (b: ReturnType<typeof bs>) => docBlocks(b, () => 0).map((x) => x.type);
   deepStrictEqual(kinds(bs(text("들어가기에 알맞은 곳은?"), text("A ( ① ) B ( ② ) C ( ③ ) D ( ④ ) E ( ⑤ )"), empty)), ["text", "text"], "한글 파일에 빈 ①~⑤ 줄을 넣지 않음");
+  deepStrictEqual(kinds(bs(text("들어가기에 알맞은 곳은?"), text("A ( ① ) B ( ② ) C ( ③ ) D ( ④ ) E ( ⑤ )"), five("①", "②", "③", "④", "⑤"))), ["text", "text"], "글 자리에 기호를 되풀이한 것도");
   deepStrictEqual(kinds(bs(text("알맞은 것은?"), empty)), ["text", "choices"], "그 밖의 빈 선지는 그대로");
 });
 
