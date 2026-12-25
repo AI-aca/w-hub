@@ -268,7 +268,7 @@ Deno.test({ name: "엑셀 백업 자료: 시트 7개, 연락처 없음, 권한(�
   const row = (await W(owner, "studentSave", { id: I["가학생"], name: "가학생", parent_phone: "010-1111-2222", student_phone: "010-3333-4444" })).json;
   void row;
   const d = (await W(mgr, "weeklyBackup", { term_id: I.term })).json;
-  eq(d.sheets.map((s: J) => s.name), ["학생", "성적기록", "복습 테스트", "모의고사", "사후관리", "커트라인", "모의고사 만점"]);
+  eq(d.sheets.map((s: J) => s.name), ["학생", "성적기록", "복습 테스트", "모의고사", "조치 기록", "커트라인", "모의고사 만점"]);
   const sh = (n: string) => d.sheets.find((s: J) => s.name === n).rows;
   eq(sh("학생")[0], ["이름", "반", "센터", "학교", "입학 연도", "1지망", "2지망", "비고", "상태"]);
   eq(sh("학생").length, 4);

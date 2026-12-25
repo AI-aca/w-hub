@@ -45,7 +45,7 @@ function body(app: App): TemplateResult {
   const split = FIELDS.filter((f) => c.fields[f]?.reason === "split").map((f) => META_KO[f]);
   const editRows = html`<div class="an-filters">${FIELDS.map((f) => html`<label>${META_KO[f]}<input class="sel" aria-label=${`시험지의 ${META_KO[f]}`} .value=${live(M.vals[f] ?? "")}
       ?disabled=${M.busy} @input=${(e: Event) => { M.vals[f] = (e.target as HTMLInputElement).value; }}></label>`)}</div>
-    <p class="note">시험지에 인쇄된 그대로 적습니다(예: 가상중학교 · 2026 · 2 · 1 · 중간 · 수학). 고친 값은 원문 사람 수정본으로 남고 AI 원본은 그대로 둡니다.</p>`;
+    <p class="note">시험지에 인쇄된 그대로 적습니다(예: 가상중학교 · 2026 · 2 · 1 · 중간 · 수학). 고친 값은 사람이 고친 원문으로 남고 AI 원본은 그대로 둡니다.</p>`;
   return html`<div class="db">
     <p><b>시험지 정보가 우선입니다.</b> 고른 시험 정보와 시험지에 인쇄된 정보가 다릅니다.</p>
     ${metaTable(c)}

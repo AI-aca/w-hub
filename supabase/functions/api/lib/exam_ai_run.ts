@@ -9,6 +9,7 @@ import { type CodeKind, type Question, unitOptions } from "./paper_calc.ts";
 import { pdfGaps } from "./exam_ai_pdf.ts";
 import { cleanNo } from "./hwpx/tidy.ts";
 import { type CurKey, META_KO, type MetaField } from "./exam_ai_meta.ts";
+import { type Look, lookChecks } from "./exam_ai_look.ts";
 import { NOT_EXAM, pointsSummary, readChecks, transcriptItems, transcriptLoose } from "./exam_ai_qs.ts";
 
 export const AREA = "analysis";
@@ -150,7 +151,7 @@ export async function checksOf(tx: Tx, runId: number) {
   const anChecks = (Array.isArray(a?.an_checks) ? a.an_checks : []) as { id: string; number: string; reason: string }[];
   const base = { read, read_total: all.length, points: pointsSummary(items), issues, stale, items: items.length, orient, an_checks: anChecks.slice(0, 30),
     scope_units: (Array.isArray(a?.scope_units) ? a.scope_units : []) as string[], cover_scope_text: String(a?.cover_scope_text ?? ""), mode: String(a?.mode ?? "full") };
-  return { ...base, todo: todoOf({ ...base, all, anChecks, edits: ps.map((p) => `${p.page_key}${p.ea}`).join("|") }, a ?? {}, await pdfGapsOf(tx, runId)) };
+  return { ...base, todo: todoOf({ ...base, all, look: lookChecks(items), anChecks, edits: ps.map((p) => `${p.page_key}${p.ea}`).join("|") }, a ?? {}, await pdfGapsOf(tx, runId)) };
 }
 
 /** 화면에 보낼 원문 점검: 잇지 못한 원문(loose) · AI 확인 요청·번호로 이은 곳(review) · 그 밖에서 종류마다 max/3 개까지 먼저, 남은 자리는 차례대로 */
@@ -190,11 +191,11 @@ export function qsSig(qs: Question[]): string {
 }
 
 /** 확정 전에 선생님이 하나씩 확인했다고 눌러야 하는 것(독립 점검 Rvk98 꼭 고칠 것 5 · 총괄 ㉰). key 가 같으면 같은 확인 거리 — anaAiConfirm 의 acks 에 모두 있어야 확정한다.
- *  AI 가 확인 필요라 한 줄(uncertain) · 읽지 않은 PDF 쪽 · 분석 빠짐/겹침/목록에 없음 · 문항 수 다름 · 과목 불일치 · 분석 뒤 원문 고침 · 확인 못 한 시험 정보 · AI 확인 요청(review·〔판독 확인〕) · 방향을 못 정한 쪽 */
+ *  AI 가 확인 필요라 한 줄(uncertain) · 읽지 않은 PDF 쪽 · 분석 빠짐/겹침/목록에 없음 · 문항 수 다름 · 과목 불일치 · 분석 뒤 원문 고침 · 확인 못 한 시험 정보 · AI 확인 요청(review·〔판독 확인〕) · 방향을 못 정한 쪽 · 시험지와 견주어 볼 곳(밑줄·선지·그림 자리 — lib/exam_ai_look.ts) */
 export interface Todo { key: string; text: string }
 type ReadCheck = { page: string; number: string; reason: string; review?: boolean; loose?: boolean };
 /** 열쇠 = 종류 + 개수·지문(검수 Rv286 좋은 4): 선생님이 확인한 뒤 개수나 내용이 바뀌면 열쇠가 달라져 다시 확인해야 확정된다 */
-function todoOf(c: { all: ReadCheck[]; issues: { missing: string[]; dup: string[]; extra: string[] } | null; stale: boolean; items: number; orient: { page: string; note: string }[];
+function todoOf(c: { all: ReadCheck[]; look: Look[]; issues: { missing: string[]; dup: string[]; extra: string[] } | null; stale: boolean; items: number; orient: { page: string; note: string }[];
   anChecks: { id: string; number: string; reason: string }[]; edits: string },
   a: Record<string, unknown>, gaps: { file: number; missing: number[]; untrusted: boolean }[]): Todo[] {
   const out: Todo[] = [];
@@ -217,6 +218,7 @@ function todoOf(c: { all: ReadCheck[]; issues: { missing: string[]; dup: string[
   if (rv.length) out.push({ key: `review:${rv.length}:${fp(rv)}`, text: `AI 의 확인 요청·앱이 번호로 이은 곳 ${rv.length}건(위 '시험지 원문 점검')` });
   const lo = c.all.filter((x) => x.loose);
   if (lo.length) out.push({ key: `loose:${lo.length}:${fp(lo)}`, text: `앱이 문항에 잇지 못한 원문 ${lo.length}곳(번호 없는 문항·어느 문항의 것인지 모르는 공통 자료) — [원문 보기·고치기]에서 고쳐 주세요(위 '시험지 원문 점검')` });
+  for (const l of c.look) out.push({ key: `look:${l.kind}:${fp(l.numbers)}`, text: l.text });
   if (c.orient.length) out.push({ key: `orient:${c.orient.map((o) => o.page).join(".")}`, text: `방향을 정하지 못한 쪽: ${c.orient.map((o) => o.page).join(", ")}` });
   return out;
 }

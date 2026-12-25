@@ -7,6 +7,7 @@ import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시�
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
 import postgres from "postgres";
 import { assertLiveOk, extract, load, looksLive, preview, undo, yearsOpt } from "../../tools/migrate/run.ts";
+import { loadOver } from "./conflict_kit.ts";
 import job, { BY, LIVE_OK, REF } from "../../tools/migrate/jobs/record.ts";
 import { compareRecord } from "../../tools/migrate/record_compare.ts";
 import { copyFiles, FILE_JOBS, filesInUse, lockedFiles, oldIdOf, pairsOf, undoFiles, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
@@ -201,7 +202,7 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
     await sql`update admission.profiles p set teacher_name = '사람이 고친 담당', ver = 2, updated_by = 'owner@test.kr' from people.student_tracks t
       where t.id = p.track_id and t.created_by = ${BY} and t.school_year = 2029`;
     await sql`insert into ai.prompts (workspace_id, area, key, version, content, note, created_by) values ('weiz', 'admission', 'advice', 3, '사람이 넣은 새 판', '', 'owner@test.kr')`;
-    await load(job, URL, data, { apply: true, runBy: "test", opts });
+    await loadOver(2, job, URL, data, { apply: true, runBy: "test", opts });
     eq((await one(`select content from admission.exemplars where legacy_key = '${REF.ex}${E[1]}'`)).content, "사람이 고친 사례");
     const r = await compareRecord(sql, data, YEARS);
     eq(r.diffs, {});

@@ -240,7 +240,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   };
   await gapIs(trend(v), [3]);
   expect((await marks(v)).filter((t) => t.startsWith("가상리포을 ")).length, "을 점 = 본 회 1 · 2회").toBe(2);
-  await expect(v.locator(".rp-call")).toContainText("3회는 미응시(점수 없음)이라 기간 평균은 본 회만으로 냈습니다.");
+  await expect(v.locator(".rp-call")).toContainText("3회는 미응시(점수 없음)이라 기간 평균은 본 회차만으로 냈습니다.");
   await expect(v.locator(".rp-gap"), "성적표 3회 칸 = 결시").toHaveText(/미응시/);
   await expect(v.locator(".rp-t.rk thead th").filter({ hasText: "3회차" })).toHaveCount(1);
   await shot(page, "보기창_을_1차_끝회결시");

@@ -161,7 +161,7 @@ test("주간 기록 › 주간 입력: 주·반·과목은 조건 줄 고르기 
   const row = drawer.locator("tbody tr", { hasText: "A → D" });
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "되돌리기" }).click();
-  await page.locator("dialog[open]", { hasText: "이 변경을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
+  await page.locator("dialog[open]", { hasText: "이 내역을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
   await expect(page.locator(".toast", { hasText: "되돌렸습니다." })).toBeVisible();
   await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(t).toHaveValue("A");

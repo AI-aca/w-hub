@@ -1,7 +1,7 @@
 // 관리(원장 전용): 계정·영역 권한·센터·학교·강사·기록
 import { ready0044, staffTitleCol } from "../../lib/class_homeroom.ts";
 import type { Tx } from "../../lib/db.ts";
-import { actionName, actionNames, log } from "../../lib/audit.ts";
+import { actionName, actionNames, areaDetail, areaNamed, log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { usableCenter } from "../../lib/centers.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
@@ -53,7 +53,7 @@ export default [
                          from core.memberships m where m.email = u.email), '[]'::json) as memberships
         from core.users u
         order by case u.status when 'pending' then 0 when 'approved' then 1 else 2 end, u.is_owner desc, u.name, u.email`;
-      const areas = await tx`select workspace_id, area, name, sort, ready, uses_centers from core.workspace_areas order by workspace_id, sort`;
+      const areas = areaNamed(await tx`select workspace_id, area, name, sort, ready, uses_centers from core.workspace_areas order by workspace_id, sort`);
       const workspaces = await tx`select id, name, sort from core.workspaces order by sort`;
       const centers = await tx`select id::int as id, workspace_id, name, sort, active, kind from org.centers order by sort, name`;
       for (const u of users) u.stamp = await userStamp(u as never, u.memberships as MemRow[]);
@@ -126,7 +126,7 @@ export default [
         if (stamp && before) {
           const mems = await tx`select workspace_id, area, role, center_ids from core.memberships where email = ${email}`;
           if ((await userStamp(before as never, mems as unknown as MemRow[])) !== stamp) {
-            fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. [다시 불러오기]를 누른 뒤 다시 고쳐 주세요.", 409, USER_CHANGED);
+            fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 내가 바꾼 것은 저장하지 않았습니다. [다시 불러오기]를 누른 뒤 다시 고쳐 주세요.", 409, USER_CHANGED);
           }
         }
       }
@@ -219,7 +219,7 @@ export default [
       if (id != null && stamp !== undefined) {
         if (!oldC) fail("그사이 이 센터가 삭제되었습니다. 목록을 다시 불러오세요.", 409, "conflict");
         if ((await centerStamp(oldC as never)) !== stamp) {
-          fail("다른 창(또는 다른 분)이 이 센터를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
+          fail("다른 창(또는 다른 분)이 이 센터를 먼저 바꿨습니다. 내가 바꾼 것은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
         }
       }
       try {
@@ -263,7 +263,7 @@ export default [
       if (id != null && stamp !== undefined) {
         if (!old) fail("그사이 이 학교가 삭제되었습니다. 목록을 다시 불러오세요.", 409, "conflict");
         if ((await schoolStamp(old as never)) !== stamp) {
-          fail("다른 창(또는 다른 분)이 이 학교를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
+          fail("다른 창(또는 다른 분)이 이 학교를 먼저 바꿨습니다. 내가 바꾼 것은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
         }
       }
       await usableCenter(tx, ws, centerId, old?.center_id ?? null);
@@ -322,7 +322,7 @@ export default [
       if (id != null && stamp !== undefined) {
         if (!old) fail("그사이 이 선생님이 삭제되었습니다. 목록을 다시 불러오세요.", 409, "conflict");
         if ((await staffStamp(old as never)) !== stamp) {
-          fail("다른 창(또는 다른 분)이 이 선생님을 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
+          fail("다른 창(또는 다른 분)이 이 선생님을 먼저 바꿨습니다. 내가 바꾼 것은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
         }
       }
       if (em) {
@@ -388,8 +388,8 @@ export default [
         order by l.at desc, l.id desc
         limit ${limit + 1}`;
       const has_more = fetched.length > limit;
-      // 옛 이름으로 쌓인 기록은 지금 이름으로 보인다(lib/audit.ts ACTION_ALIAS)
-      const rows = (has_more ? fetched.slice(0, limit) : fetched).map((r) => ({ ...r, action: actionName(r.action) }));
+      // 옛 이름으로 쌓인 기록은 지금 이름으로 보인다(lib/action_names.ts)
+      const rows = (has_more ? fetched.slice(0, limit) : fetched).map((r) => ({ ...r, action: actionName(r.action), detail: areaDetail(r.action, r.detail) }));
       const actions = withActions ? [...new Set((await tx`select distinct action from core.audit_log order by 1`).map((a) => actionName(a.action)))] : [];
       return { ok: true, rows, actions, has_more };
     },

@@ -255,7 +255,8 @@ perform 1 from assess.assessments a where a.workspace_id = 'weiz' and a.kind = '
 -- 2) 분류(잠근 뒤)
 create temp table _xe on commit drop as with ${CTE} select ref, year, round, hash, j, aid, action, takers, have from xe;
 select count(*) into v_n from _xe where action = 'conflict';
-if v_n > 0 then raise exception '같은 학년도·차수 시험이 W-HUB 에 이미 있어(옛 자료가 아닌 시험) 아무것도 넣지 않았습니다: %건', v_n; end if;
+if v_n > 0 then raise exception '같은 학년도·차수 시험이 W-HUB 에 이미 있어(옛 자료가 아닌 시험) 아무것도 넣지 않았습니다: %건(예: %)', v_n,
+  (select string_agg(year || '학년도 ' || round || '차', ', ') from (select year, round from _xe where action = 'conflict' order by 1, 2 limit 5) q); end if;
 create temp table _cm0 on commit drop as with ${CTE} select text, n, center_id, kind, fresh, hits from cm;
 if exists (select 1 from _cm0 where hits > 1) then raise exception '센터 글자가 명부의 여러 센터에 맞아 정할 수 없습니다. 아무것도 넣지 않았습니다.'; end if;
 select count(*) into v_n from (with ${CTE} select 1 from shrink) q;

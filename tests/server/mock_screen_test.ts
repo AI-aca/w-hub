@@ -639,11 +639,11 @@ Deno.test({ name: "검수 K5wP 낮음-1: 학년도·차수·커트라인 값이 
 Deno.test({ name: "검수 K5wP 낮음-2: 홈 '이어서 하기' — 시험 만들기·설정 저장·응시자 넣기 직후 이름이 99cfe4e 그대로, 새 설정 칸 동작은 '성적 입력'으로 안 나옴, 점수 칸은 '성적 입력'", ...opts, fn: async () => {
   const top = async () => { const r = ok200(await W(T.adm2, "homeData")).recent as J[]; return r[0] ? { did: r[0].did, id: r[0].go?.params?.id } : null; };
   const id = ok200(await W(T.adm2, "mockCreate", { school_year: 2044, round: 5, title: "홈" })).id;
-  eq(await top(), { did: "모의 시험 만들기", id });
+  eq(await top(), { did: "모의고사 시험 만들기", id });
   ok200(await W(T.adm2, "mockConfigSave", { id, ...cfgOf(await get("adm2", id)), memo: "설정" }));
-  eq(await top(), { did: "모의 시험 설정", id });
+  eq(await top(), { did: "모의고사 시험 설정", id });
   ok200(await W(T.adm2, "mockTakerAdd", { id, student_ids: [S.가] }));
-  eq(await top(), { did: "모의 응시자 넣기", id });
+  eq(await top(), { did: "모의고사 응시자 넣기", id });
   // 새 설정 동작 11개(바뀐 줄 받기 포함)는 core.audit_log 에 남기지 않으므로 홈에 새 줄을 만들지 않고, '성적 입력'으로도 바뀌지 않음
   const it = ok200(await W(T.adm2, "mockItemAdd", { id, subject: "math", items: [{ no: "1", area: "대수", max: 10 }, { no: "2", area: "대수", max: 10 }] })).items.map((x: J) => x.id);
   const cut = (await get("adm2", id)).cutoffs;
@@ -657,7 +657,7 @@ Deno.test({ name: "검수 K5wP 낮음-2: 홈 '이어서 하기' — 시험 만�
   ok200(await W(T.adm2, "mockCutoffDelete", { id, cutoff_id: nc[nc.length - 1].id }));
   ok200(await W(T.adm2, "mockSetupPaste", { id, cells: [{ table: "item", row_id: it[0], field: "max", value: 8, from: 9 }] }));
   ok200(await W(T.adm2, "mockChanged", { id }));
-  eq(await top(), { did: "모의 응시자 넣기", id }, "설정 칸 동작 뒤에도 '성적 입력'이 아님");
+  eq(await top(), { did: "모의고사 응시자 넣기", id }, "설정 칸 동작 뒤에도 '성적 입력'이 아님");
   const att = taker(await get("adm2", id), "가").id;
   ok200(await W(T.adm2, "mockCell", { id, attempt_id: att, item_id: it[0], value: 3, from: null }));
   eq(await top(), { did: "성적 입력", id }, "점수 칸은 지금처럼 '성적 입력'");

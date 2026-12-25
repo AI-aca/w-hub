@@ -440,8 +440,8 @@ function aiPrep(): void {
   const meta = JSON.stringify({ school: { text: NS.m2 }, year: { text: `${NS.year}학년도`, value: NS.year }, grade: { text: "2학년", value: 2 }, semester: { text: "1학기", value: 1 },
     period: { text: "1학기 중간고사", value: "중간" }, subject: { text: NS.subject, value: NS.subject } });
   const pages = { "#1": { questions: [
-    { number: "1", blocks: [{ type: "text", text: "가상 일차함수 그래프의 기울기를 구하시오." }, { type: "choices", labels: ["①", "②", "③"], items: ["가상 1", "가상 2", "가상 3"] }] },
-    { number: "2", blocks: [{ type: "text", text: "가상 연립방정식을 세워 푸시오." }] }] },
+    { number: "1", blocks: [{ type: "text", text: "가상 일차함수 그래프에 대한 설명으로 옳지 않은 것은?" }, { type: "choices", labels: ["①", "②", "③"], items: ["가상 1", "가상 2", "가상 3"] }] },
+    { number: "2", blocks: [{ type: "text", text: "가상 풀이 과정을 차례대로 늘어놓은 것은?" }, { type: "choices", labels: ["①", "②", "③"], items: ["㉠-㉡-㉢", "㉡-㉠-㉢", "㉢-㉡-㉠"] }] }] },
   "#2": { questions: [{ number: "서답형 1", blocks: [{ type: "text", text: "가상 확률을 구하는 과정을 서술하시오." }] }] } };
   const P: [string, string][] = [["common", "가상 공통 지시문"], ["orient", `<<EX_ORIENT>>{"#2":180}<<END>>`], ["read", `<<EX_READ>>${meta}<<END>> <<EX_PAGES>>${JSON.stringify(pages)}<<END>>`],
     ["analyze_basic", "<<EX_ANALYZE>>"], ["summary", "<<EX_SUMMARY>>"]];
@@ -481,6 +481,30 @@ async function aiDone(p: Page): Promise<void> {
   if (c.open_run) await pcall(p, "anaAiCancel", { run_id: c.open_run.id });
   sql(`delete from core.settings where key in ('gemini_key', 'gemini_model')`);
 }
+
+/** 오늘 일별 보고 첫 줄을 다른 분이 고친 것처럼 서버로 바로 저장(지금 보이는 화면은 아직 옛 값) */
+async function otherSaves(p: Page, values: J): Promise<void> {
+  const day = await p.locator(".head .cond").getByLabel("날짜", { exact: true }).inputValue();
+  const r = (await pcall(p, "dailyDay", { day }, WSB)).rows[0] as J;
+  await pcall(p, "dailyEntrySave", { id: r.id, ver: r.ver, values }, WSB);
+}
+/** 같은 학생 확인(a-merge) 가상 기록: 같은 시험에 성적이 따로인 두 이름(네 건) · 학교를 옮긴 한 이름. 앞 그림(홈 할 일·내신 표)이 그대로이게 이 일의 시작에서 넣고, 끝나면 mergeDone 이 치운다 */
+const MG = "guide-merge";
+function mergeSeed(): void {
+  const c = S.nc;
+  sql(`insert into assess.assessments (workspace_id, kind, school_year, center_id, semester, period, subject, legacy_ref)
+         values ('${WS}', 'naesin', 2023, ${c}, 1, '중간', '${NS.subject}', '${MG}:1'), ('${WS}', 'naesin', 2023, ${c}, 2, '중간', '${NS.subject}', '${MG}:2');
+       insert into assess.attempts (assessment_id, center_id, taker_name, school_id, school_name_at, grade_at, score, source, legacy_ref)
+         select a.id, a.center_id, v.n, s.id, s.name, v.g, 80, 'legacy', '${MG}:' || v.i
+           from (values (1, '가온', 1, '중1', '${NS.m1}'), (2, '가온', 1, '중2', '${NS.m1}'), (3, '나래', 1, '중1', '${NS.m2}'), (4, '나래', 1, '중3', '${NS.m2}'),
+                        (5, '카이', 1, '중1', '${NS.m1}'), (6, '카이', 2, '중1', '${NS.m2}')) v(i, n, e, g, sc)
+           join assess.assessments a on a.legacy_ref = '${MG}:' || v.e join org.schools s on s.workspace_id = '${WS}' and s.name = v.sc;
+       insert into people.merge_queue (workspace_id, source, source_key, payload, candidates, reason)
+         select '${WS}', 'naesin', 'grp:${WS}|${c}|' || v.n || '|0|' || v.g, jsonb_build_object('kind', v.k, 'rows', 1), '{}', '${MG}'
+           from (values ('가온', 2023, 'q_multi'), ('가온', 2022, 'q_multi'), ('나래', 2023, 'q_multi'), ('나래', 2021, 'q_multi'), ('카이', 2023, 'q_a1')) v(n, g, k)`);
+}
+/** a-merge 가 넣은 것만 치운다(되돌린 뒤라 기록은 학생과 이어져 있지 않다) */
+const mergeDone = () => sql(`delete from assess.attempts where legacy_ref like '${MG}:%'; delete from assess.assessments where legacy_ref like '${MG}:%'; delete from people.merge_queue where reason = '${MG}'`);
 
 /** pre = 그 단계를 찍기 시작하기 전에 할 일(쪽을 새로 여는 것처럼 화면이 비는 동안) */
 export interface Task { id: string; prep: (page: Page) => Promise<void>; pre?: Record<string, (page: Page) => Promise<void>>; steps: Record<string, (page: Page) => Promise<void>> }
@@ -953,12 +977,23 @@ export const TASKS: Task[] = [
       }
       await expect(out).toHaveCount(0, LOAD);
     },
-    "n-ai-5": async (p) => {
-      const rv = p.getByRole("region", { name: "AI 분석 검수" });
-      const ok = rv.getByRole("button", { name: ui("n-ai-5", 0), exact: true }), box = rv.getByTestId("ai-todo");
+  } },
+  // 확정 전에 확인할 것(n-ai 가 연 검수 표에 이어서): 가짜 원문 1번은 '옳지 않은'에 밑줄이 없고 2번은 기호 차례 선지라 알림 두 줄이 뜬다(aiPrep)
+  { id: "n-ai-ok", prep: async () => {}, steps: {
+    "n-ai-ok-1": async (p) => {
+      const box = p.getByRole("region", { name: "AI 분석 검수" }).getByTestId("ai-todo");
       await expect(box).toBeVisible(LOAD);
-      // 원문 창은 한글 변환 일(n-ai-hx-3)에서 연다 — 여기서는 단추만 짚는다(창을 열면 그림이 300KB 를 넘었다)
-      await point(p, rv.getByRole("button", { name: ui("n-ai-5", 1), exact: true }));
+      for (const t of ["밑줄: 1번", "기호 차례: 2번"]) await point(p, box.getByText(t));
+      await rest(p, 900);
+    },
+    "n-ai-ok-2": async (p) => {
+      const rv = p.getByRole("region", { name: "AI 분석 검수" });
+      await peekText(p, rv, ui("n-ai-ok-2", 0));
+      await point(p, rv.getByRole("button", { name: ui("n-ai-ok-2", 1), exact: true }));
+    },
+    "n-ai-ok-3": async (p) => {
+      const rv = p.getByRole("region", { name: "AI 분석 검수" });
+      const ok = rv.getByRole("button", { name: ui("n-ai-ok-3"), exact: true }), box = rv.getByTestId("ai-todo");
       // 목록은 초안 저장 뒤 다시 받으므로 다 그려질 때까지 — 남은 칸을 차례로 누름
       await expect(async () => {
         for (const c of await box.getByRole("checkbox").all()) if (!(await c.isChecked())) { await point(p, c); await c.check(); await rest(p, 300); }
@@ -1020,6 +1055,31 @@ export const TASKS: Task[] = [
       await click(p, p.getByRole("button", { name: ui("d-day-4"), exact: true }));
       await point(p, dlg(p).getByLabel("붙여 넣을 줄", { exact: true })); await rest(p, 600);
       await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
+    },
+  } },
+  // 함께 적기: d-day 가 오늘 넣은 첫 줄을 '다른 분'(같은 줄을 서버로 바로 고침)과 함께 고친다. 마지막은 [그대로 두기]
+  { id: "d-both", prep: (p) => go(p, `/#/${WSB}/daily/day`), steps: {
+    "d-both-1": async (p) => {
+      const memo = p.getByLabel("1번째 줄 기록", { exact: true }), fee = p.getByLabel("1번째 줄 수강료", { exact: true });
+      await expect(fee).toHaveValue("280,000", LOAD);
+      await otherSaves(p, { amount: 290000 });
+      await point(p, fee); await rest(p, 500);
+      await type(p, memo, "가상 상담함"); await p.keyboard.press("Tab");
+      await expect(fee).toHaveValue("290,000", LOAD);
+      await expect(p.locator("dialog[open]")).toHaveCount(0);
+      await point(p, fee); await rest(p, 700);
+    },
+    "d-both-2": async (p) => {
+      await otherSaves(p, { memo: "가상 상담 예약" });
+      const memo = p.getByLabel("1번째 줄 기록", { exact: true });
+      await click(p, memo); await memo.fill("가상 상담 끝남"); await rest(p, 600); await p.keyboard.press("Tab");
+      await expect(dlg(p).getByTestId("daily-conflict")).toBeVisible(LOAD);
+      await point(p, dlg(p).locator("tbody tr").first()); await rest(p, 900);
+    },
+    "d-both-3": async (p) => {
+      await point(p, dlg(p).getByRole("button", { name: ui("d-both-3", 0), exact: true }));
+      await click(p, dlg(p).getByRole("button", { name: ui("d-both-3", 1), exact: true }));
+      await expect(p.getByLabel("1번째 줄 기록", { exact: true })).toHaveValue("가상 상담 예약", LOAD); await rest(p, 600);
     },
   } },
   { id: "d-view", prep: (p) => go(p, `/#/${WSB}/daily/day?d=${DAY0}`), steps: {
@@ -1209,8 +1269,36 @@ export const TASKS: Task[] = [
       await rest(p, 600);
     },
   } },
+  // 같은 학생 확인(그림 a-mrg-*): 가온·나래 네 건 가운데 하나를 빼고 확정 → 묶음째 되돌림
+  { id: "a-merge", prep: async (p) => { mergeSeed(); await go(p, `/#/${WS}/admin/users`); }, steps: {
+    "a-mrg-1": async (p) => {
+      await click(p, p.locator("aside.side").getByRole("link", { name: new RegExp(`^${ui("a-mrg-1")}`) }));
+      await expect(p.getByTestId("mq-grp")).toBeVisible(LOAD);
+      await click(p, p.locator(".mq-list a").filter({ hasText: "같은 시험에 성적이 따로" }));
+      await expect(p.getByTestId("mq-grp").locator("tbody tr")).toHaveCount(4, LOAD); await rest(p, 600);
+    },
+    "a-mrg-2": async (p) => {
+      const g = p.getByTestId("mq-grp");
+      await point(p, p.getByTestId("mq-adds")); await rest(p, 500);
+      await click(p, g.locator("tbody").getByRole("checkbox").last());
+      await expect(p.getByTestId("mq-adds")).toContainText("새 학생 3명", LOAD);
+      await point(p, p.getByTestId("mq-adds")); await rest(p, 600);
+    },
+    "a-mrg-3": async (p) => {
+      await click(p, p.getByTestId("mq-grp").getByRole("button", { name: "고른 3건 확정", exact: true }));
+      await rest(p, 700);
+      await click(p, dlg(p).getByRole("button", { name: ui("a-mrg-3"), exact: true }));
+      await expect(p.locator(".mq-slot")).toContainText("3건 확정", LOAD); await rest(p, 600);
+    },
+    "a-mrg-4": async (p) => {
+      await click(p, p.locator(".mq-slot").getByRole("button", { name: ui("a-mrg-4"), exact: true }));
+      await click(p, dlg(p).getByRole("button", { name: ui("a-mrg-4"), exact: true }));
+      await expect(p.locator(".mq-slot")).toContainText("3건을 되돌렸습니다", LOAD);
+      await point(p, p.locator(".mq-seg").getByRole("button", { name: /^고른 것/ })); await rest(p, 600);
+    },
+  } },
   // 학생(그림 s-*): 한별(NAMES[0]) 학생 화면 · 새 학생 가람(NEW) 등록 · 모의고사 성적 입력 표의 이름 → 요약 옆 창 · 생기부 탭 진단 이력 → 큰 창
-  { id: "s-tabs", prep: (p) => go(p, `/#/${WS}/students`), steps: {
+  { id: "s-tabs", prep: (p) => { mergeDone(); return go(p, `/#/${WS}/students`); }, steps: {
     "s-tab-1": async (p) => {
       await p.getByLabel("학생 검색", { exact: true }).fill(""); // 앞 단계(목록 검색)의 글이 남아 있을 수 있음
       await type(p, p.getByLabel("학생 검색", { exact: true }), NAMES[0]); // 가상 학생은 올해 목록 밖일 수 있어 검색(연도와 상관없이 전체에서)

@@ -66,7 +66,7 @@ export function openPaperLog(app: App): void {
     onUndo: ed ? async (row, send) => {
       if (E.busy) { toast("다른 작업이 끝난 뒤 다시 시도해 주세요."); return false; }
       const what = row.undoLabel ?? "되돌리기";
-      if (!(await ask(what, `${row.target} — 이 변경을 ${what === "되살리기" ? "되살릴" : "되돌릴"}까요?`, what))) return false;
+      if (!(await ask(what, `${row.target} — 이 내역을 ${what === "되살리기" ? "되살릴" : "되돌릴"}까요?`, what))) return false;
       try {
         const r = await send(() => api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaUndo", { id, log_id: row.id }));
         applySheetRes(r);

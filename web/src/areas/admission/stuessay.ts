@@ -148,7 +148,7 @@ export async function save(): Promise<void> {
       : !ch ? line("bad", "저장 불가", `${name(i)} : 빈 칸`) : line("bad", "저장 불가", `${name(i)} : 내용이 빈 칸으로 바뀜`);
   }).filter((x): x is TemplateResult => x !== null);
   const its = all.filter((i) => changed(i.key) && !blank(text(i.key)) && !isFinal(i.school));
-  if (!its.length) { toast("수정한 문항이 없거나 모두 빈 칸이어서 저장할 항목이 없습니다."); return; }
+  if (!its.length) { toast("고친 문항이 없거나 모두 빈 칸이어서 저장할 항목이 없습니다."); return; }
   if (!(await askLines("자소서 저장", lines, "위 상태로 최종 저장하시겠습니까?", "저장"))) return;
   const body = { base: P.base, items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
   const sent = { ...P.texts }; // 저장 중에 더 쓴 글은 남긴다(보낸 그대로인 칸만 비움 — 12-23 저장 중 글 버림 점검)
@@ -180,9 +180,9 @@ export async function submit(): Promise<void> {
   // 학교가 둘이면 고른 학교만 잠긴다는 것을 먼저 알린다(학교마다 따로 — 영재학교 제출 뒤에도 과학고 자소서는 쓴다)
   const two = schools().length > 1;
   const first = two ? html`<b>[1차 경고]</b> ${sch} 자소서를 최종 제출합니다. 다른 학교 자소서는 그대로 쓸 수 있습니다. ${sch} 자소서의 <b>'모든 문항'</b>이 한 번에 최종본으로 제출되고, 제출 뒤에는 이 학교 문항을 더 고칠 수 없습니다. 진행하시겠습니까?`
-    : html`<b>[1차 경고]</b> 자소서의 <b>'모든 문항'</b>이 한 번에 최종본으로 제출됩니다. 제출 완료 후에는 어떤 문항도 더 이상 수정할 수 없으며, 영구적으로 잠깁니다. 진행하시겠습니까?`;
+    : html`<b>[1차 경고]</b> 자소서의 <b>'모든 문항'</b>이 한 번에 최종본으로 제출됩니다. 제출 완료 후에는 어떤 문항도 더 이상 고칠 수 없으며, 영구적으로 잠깁니다. 진행하시겠습니까?`;
   if (!(await ask("최종 제출 — 1차 경고", first, "진행"))) return;
-  if (!(await ask("최종 제출 — 최종 경고", html`<b>[최종 경고]</b> 정말로 ${two ? `${sch} ` : ""}자소서의 <b>'모든 문항'</b>을 작성 및 수정이 불가능한 '최종본'으로 일괄 제출하는 것이 확실합니까?`, "최종 제출"))) return;
+  if (!(await ask("최종 제출 — 최종 경고", html`<b>[최종 경고]</b> 정말로 ${two ? `${sch} ` : ""}자소서의 <b>'모든 문항'</b>을 더 쓰거나 고칠 수 없는 '최종본'으로 일괄 제출하는 것이 확실합니까?`, "최종 제출"))) return;
   const ch = items().filter((i) => changed(i.key) && !blank(text(i.key)) && !isFinal(i.school));
   const body = { base: P.base, school: sch, items: ch.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
   P.busy = "submit"; P.st = "saving"; P.stMsg = ""; redraw();
@@ -196,7 +196,7 @@ export async function submit(): Promise<void> {
     }
     for (const i of items()) delete P.texts[i.key];
     P.st = "saved";
-    toast(`${r.saved ? `제출 전에 수정한 글(${r.saved}개 문항)을 먼저 저장했습니다. ` : ""}${two ? `성공적으로 최종 제출 처리되어 ${sch} 자기소개서가 잠겼습니다. 다른 학교 자소서는 계속 쓸 수 있습니다.` : "성공적으로 최종 제출 처리되어 자기소개서 쓰는 칸이 잠겼습니다."}`, "ok");
+    toast(`${r.saved ? `제출 전에 고친 글(${r.saved}개 문항)을 먼저 저장했습니다. ` : ""}${two ? `성공적으로 최종 제출 처리되어 ${sch} 자기소개서가 잠겼습니다. 다른 학교 자소서는 계속 쓸 수 있습니다.` : "성공적으로 최종 제출 처리되어 자기소개서 쓰는 칸이 잠겼습니다."}`, "ok");
     await load(); void loadHome();
   } catch (e) { P.st = refused(e) && !ch.length ? "" : "failed"; /* 고친 글 없이 제출만 막혔으면 저장할 것이 없음 */ P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
 }

@@ -120,7 +120,7 @@ export default [
       //   자소서 기반은 영재학교용 묶음만 '자소서(영재학교용)'(두 학교 학생의 과학고용 묶음은 '자소서' — 학생마다 학교를 다시 읽지 않음)
       const iqKo = (r: { kind: string; basis: string }) => (splitBasis(ws, r.kind as IqKind) || (r.kind === "ps" && r.basis === "gifted") ? setKo(ws, r.kind as IqKind, r.basis as IqBasis) : KIND[r.kind] ?? r.kind);
       const all = [
-        sheetOf("학생", ["학생", "센터", "학교", "입시 학년도", "입시 관리", "학생 상태", "참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 교사",
+        sheetOf("학생", ["학생", "센터", "학교", "입시 학년도", "입시 관리", "학생 상태", "참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 선생님",
           "영재학교 1차", "영재학교 2차", "영재학교 최종", "과학고 1차", "과학고 2차", "과학고 최종", "자소서 상태", "영재학교 자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],
           stu.map((r) => [who(r), r.center, r.school_name, r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "사용 중" : "보관", yn(r.ref), r.gs, r.targets,
             r.math, r.sci, r.teacher, r.g1, r.g2, r.gf, r.r1, r.r2, r.rf, r.essay_status, r.gs ? r.gifted_essay_status : "", yn(r.lock), r.note, r.smemo])),

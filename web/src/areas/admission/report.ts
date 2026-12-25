@@ -238,7 +238,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
     ${page(html`
       <div class="dg-sec t0">${par ? "④" : "⑤"} 종합 의견</div>
       ${adviceItems}
-      ${adm && adv && adv.shortage.length ? html`<p class="dg-muted" style="font-size:12.5px;margin-top:8px"><b>사례 부족 분류(관리자 전용):</b> ${adv.shortage.join(" · ")} — 합격 사례를 더 추출하면 채워집니다.</p>` : nothing}`)}
+      ${adm && adv && adv.shortage.length ? html`<p class="dg-muted" style="font-size:12.5px;margin-top:8px"><b>사례 부족 분류(관리자 전용):</b> ${adv.shortage.join(" · ")} — 합격 사례를 더 뽑으면 채워집니다.</p>` : nothing}`)}
     ${rmPages}`;
 }
 
@@ -260,7 +260,7 @@ async function xShow(no: number, title: string, exHref = ""): Promise<void> {
   let shown = pick();
   const name = `${no}. ${title} · 합격자 근거`;
   const dlg = openDialog(name, () => html`<div class="db">${pool.length ? html`<div class="dg-xq"><ul>${shown.map((v) => html`<li>${v}</li>`)}</ul></div>`
-      : html`<p class="dg-muted">이 항목에 저장된 합격 사례가 아직 없습니다.${exHref ? html` <a href=${exHref} @click=${() => dlg.close()}>합격 사례 탭에서 추출하기</a>` : nothing}</p>`}
+      : html`<p class="dg-muted">이 항목에 저장된 합격 사례가 아직 없습니다.${exHref ? html` <a href=${exHref} @click=${() => dlg.close()}>합격 사례 탭에서 뽑기</a>` : nothing}</p>`}
     <div class="dg-xf"><span>저장된 합격 사례 중 무작위 ${Math.min(7, pool.length)}개</span>${pool.length > 7 ? html`<button class="btn sm" @click=${() => { shown = pick(); dlg.redraw(); }}>다른 사례 보기</button>` : nothing}</div></div>`, { leave: null });
   // 바깥(어두운 곳)을 누르면 닫힘(원본과 같음). Esc 는 공용 대화상자가 닫는다
   const el = [...document.querySelectorAll("dialog")].find((d) => d.getAttribute("aria-label") === name);

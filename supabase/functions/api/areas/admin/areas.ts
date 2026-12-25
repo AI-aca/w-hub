@@ -2,7 +2,7 @@
 //   ready = false 이면 그 영역 메뉴가 원장을 포함해 모두에게 안 보이고(web shell/layout.ts · lib/area_open.ts menuAreas),
 //   원장이 아닌 계정은 서버 동작도 막힌다(lib/area_open.ts areaOpen). 권한 줄(core.memberships)은 지우지 않으므로 다시 열면 그대로 돌아온다.
 //   닫으면 따라 닫히는 것: 입시(admission) = 학생 링크 화면(lib/admission_studentlink.ts), 진단(scores_diag) = 응시 화면(lib/diag_exam.ts diagOpen).
-import { log } from "../../lib/audit.ts";
+import { areaNamed, log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
 
@@ -14,11 +14,11 @@ export default [
     name: "areaList", who: "owner",
     run: async ({ tx }) => {
       const workspaces = await tx`select id, name, sort from core.workspaces order by sort, id`;
-      const areas = await tx`
+      const areas = areaNamed(await tx`
         select a.workspace_id, a.area, a.name, a.sort, a.ready,
                (select count(*)::int from core.memberships m join core.users u on u.email = m.email
                  where m.workspace_id = a.workspace_id and m.area = a.area and u.status = 'approved' and not u.is_owner) as members
-        from core.workspace_areas a order by a.workspace_id, a.sort, a.area`;
+        from core.workspace_areas a order by a.workspace_id, a.sort, a.area`);
       return { ok: true, workspaces, areas };
     },
   }),

@@ -7,6 +7,7 @@ import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시�
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
 import postgres from "postgres";
 import { assertLiveOk, extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";
+import { loadOver } from "./conflict_kit.ts";
 import job, { BY, LIVE_OK, REF } from "../../tools/migrate/jobs/sci.ts";
 import { BY as RECORD_BY } from "../../tools/migrate/jobs/record.ts";
 import { compareSci } from "../../tools/migrate/sci_compare.ts";
@@ -19,6 +20,7 @@ import { essayToken, linkToken } from "../../supabase/functions/api/lib/admissio
 import { sha256 } from "../../supabase/functions/api/lib/util.ts";
 import "./sci_gifted_test.ts"; // 검수 낮음 고치기(12-08): 사람이 만든 입시 칸의 영재학교 결과 · 학교 채우기 ver — 먼저 돌고 자기 것을 지운다
 import "./catchup_test.ts"; // 다시 옮기기 따라잡기(12-09): 과학고·생기부분석 — 먼저 돌고 자기 것을 모두 지운다
+import "./conflict_test.ts"; // 부딪힘 멈춤 장치의 셈·옵션(DB 없음)
 import "./sci_size_test.ts"; // 넣기 크기(12-09): 큰 자료도 시간 한도 안에 · 멈추면 단계 이름 — 시험 실행만(남는 것 없음)
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -232,10 +234,10 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     await rejects(load(job, URL, data, { apply: true, runBy: "test", opts: { school_years: opts.school_years } }), /--gifted=skip/);
     await rejects(load(job, URL, data, { apply: true, runBy: "test", opts: { ...opts, gifted: "가상" } }), /--gifted=column/);
     eq(await counts(), before);
-    const sk = await load(job, URL, data, { apply: false, runBy: "test", opts: { ...opts, gifted: "skip" } }) as J;
+    const sk = await loadOver(1, job, URL, data, { apply: false, runBy: "test", opts: { ...opts, gifted: "skip" } }) as J;
     eq([sk.report.gifted, sk.report.gifted_moved, sk.report.gifted_not_moved, sk.report.gifted_bad], ["skip", 0, 2, 0], "skip 이면 옮기지 않은 학생 수(합·불)를 결과에");
     eq(await counts(), before);
-    await load(job, URL, data, { apply: false, runBy: "test", opts });
+    await loadOver(1, job, URL, data, { apply: false, runBy: "test", opts });
     eq(await counts(), before);
   });
 
@@ -251,8 +253,32 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     eq(await counts(), before, "학생·이력·링크 줄 하나도 남지 않음");
   });
 
+  const u = new globalThis.URL(URL), other = new globalThis.URL(URL); // 옛 자료와 W-HUB 가 같은 시험 DB 라, 같은 곳 막기에 걸리지 않게 호스트 이름만 다르게
+  other.hostname = u.hostname === "localhost" ? "127.0.0.1" : "localhost";
+  const go = async (cmd: string[], ...more: string[]) => {
+    const r = await new Deno.Command(Deno.execPath(), { args: ["run", "-A", "--config", "tools/migrate/deno.json", "tools/migrate/run.ts", ...cmd, "sci", `--school-years=${PAST}-${FUT}`, "--gifted=column", ...more],
+      cwd: new globalThis.URL("../../", import.meta.url), env: { SOURCE_DB_URL: other.toString(), TARGET_DB_URL: URL }, stdout: "piped", stderr: "piped" }).output();
+    const out = new TextDecoder().decode(r.stdout) + new TextDecoder().decode(r.stderr);
+    ok(!hasName(out), "출력에 이름 없음");
+    return { code: r.code, out };
+  };
+  const why = "--conflict-reason=가상 원장님 확인", APPLY = ["run", "--apply"];
+  const over = ["--allow-conflicts=1", why];
+  await t.step("명령 줄: 부딪힘이 있으면 미리 보기·시험 실행·넣기 모두 멈춤(수와 예) · 줄 수와 까닭을 함께 줘야 넘어감", async () => {
+    const runs = async () => (await one("select count(*)::int as n from core.migration_runs")).n, c0 = await counts(), n0 = await runs();
+    for (const r of await Promise.all([go(["plan"]), go(["run"]), go(APPLY)])) {
+      ok(r.code === 1 && new RegExp(`부딪힘\\(conflict\\) 1줄 — fb 1\\. 예: fb:${U(2)}`).test(r.out) && !/완료:/.test(r.out), r.out);
+    }
+    const bad = await Promise.all([go(APPLY, "--allow-conflicts=1"), go(APPLY, why), go(APPLY, "--allow-conflicts=2", why)]);
+    ok(bad.every((r) => r.code === 1 && /아무것도 (하지|넣지) 않았습니다/.test(r.out)) && /수가 다릅니다/.test(bad[2].out), bad.map((r) => r.out).join("\n"));
+    eq([await counts(), await runs()], [c0, n0], "멈춘 동안 아무것도 바뀌지 않음");
+    const [p, d] = await Promise.all([go(["plan"], ...over), go(["run"], ...over)]);
+    ok(p.code === 0 && /부딪힘 1줄을 넘깁니다/.test(p.out) && d.code === 0 && /시험 실행\(되돌림\) 완료/.test(d.out), p.out + d.out);
+    eq(await runs(), n0);
+  });
+
   await t.step("넣기: 새 학생 3 · 6-7 학생에 잇기 · 끝냄 2 · 깨진 줄은 넣지 않음 · 사람이 쓴 피드백·학교 설정은 덮지 않음", async () => {
-    const r = await load(job, URL, data, { apply: true, runBy: "test", opts }) as J;
+    const r = await loadOver(1, job, URL, data, { apply: true, runBy: "test", opts }) as J;
     eq([r.report.students_new, r.report.tracks_new, r.report.tracks_done, r.report.profiles_filled, r.report.essays, r.report.record_files, r.report.diags],
       [3, 3, 2, 1, 8, 2, 2]);
     eq([r.report.interviews, r.report.answers, r.report.schools, r.report.materials, r.report.access_rows], [1, 1, 1, 2, 2]);
@@ -308,9 +334,16 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     }
   });
 
+  await t.step("명령 줄: 줄 수와 까닭을 주면 부딪힌 줄만 빼고 넣고, 까닭이 실행 기록에 남음", async () => {
+    const a = await go(APPLY, ...over);
+    ok(a.code === 0 && /반영 완료/.test(a.out), a.out);
+    eq((await one("select detail->'allow_conflicts' as a from core.migration_runs order by id desc limit 1")).a, { n: 1, reason: "가상 원장님 확인" });
+    eq((await one("select feedback from admission.essay_feedback where updated_by = 'owner@test.kr'")).feedback, "가상 W-HUB 피드백", "사람이 쓴 피드백은 덮지 않음");
+  });
+
   await t.step("두 번 넣어도 같음", async () => {
     const c = await counts(), iv = await ivRows();
-    const r = await load(job, URL, data, { apply: true, runBy: "test", opts }) as J;
+    const r = await loadOver(1, job, URL, data, { apply: true, runBy: "test", opts }) as J;
     eq(await counts(), c);
     eq(await ivRows(), iv, "답 첨삭: 같은 줄 번호·ver 그대로(legacy_key 로 다시 넣지 않음)");
     eq(r.report.catchup.by_type.ivn, { same: 2 });
@@ -325,11 +358,11 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
       const p = await preview(job, URL, d2, opts) as J;
       eq(p.catchup.by_type.ivn, { fix: 1, conflict: 1 });
       ok(p.catchup.conflicts.includes(`ivn:${U(2)}`));
-      const r = await load(job, URL, d2, { apply: true, runBy: "test", opts }) as J;
+      const r = await loadOver(2, job, URL, d2, { apply: true, runBy: "test", opts }) as J;
       eq(r.report.catchup.by_type.ivn, { fix: 1, conflict: 1 });
       eq((await ivRows()).map((x) => [x.color, x.memo, x.ver, x.updated_by]), [["red", "가상 답 첨삭 고침", 2, BY], ["blue", "가상 선생님 고침", 2, "가상선생님@test.kr"]]);
       eq((await compareSci(sql, d2)).diffs, {});
-      eq((await load(job, URL, d2, { apply: true, runBy: "test", opts }) as J).report.catchup.by_type.ivn, { same: 1, conflict: 1 }, "다시 넣으면 그대로");
+      eq((await loadOver(2, job, URL, d2, { apply: true, runBy: "test", opts }) as J).report.catchup.by_type.ivn, { same: 1, conflict: 1 }, "다시 넣으면 그대로");
     } finally {
       await sql`update science.iv_annotations set memo = left(memo, length(memo) - 3) where memo like '% 고침'`;
       await sql`update science.iv_annotations set color = case id when ${U(1)} then 'green' else 'blue' end where id in (${U(1)}, ${U(2)})`;
@@ -501,7 +534,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   });
 
   await t.step("다시 넣고 6-7 학생에게 선생님이 새 링크를 만든 뒤 되돌리기: 남는 학생의 6-7 입시 칸은 처음 값으로 되돌리지 않음 · 막힌 줄 남김 · 옛 링크 닫힌 채", async () => {
-    await load(job, URL, data, { apply: true, runBy: "test", opts });
+    await loadOver(3, job, URL, data, { apply: true, runBy: "test", opts });
     const p0 = await one(`select essay_status, updated_by from admission.profiles where track_id = ${recTrack}`);
     eq([p0.essay_status, p0.updated_by, await opens(LINK.rec)], ["작성중", BY, true], "다시 넣으면 6-7 빈 입시 칸을 다시 채우고 옛 링크가 열림");
     const recSid = (await one(`select student_id::text as s from people.student_tracks where id = ${recTrack}`)).s;

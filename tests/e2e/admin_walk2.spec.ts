@@ -41,7 +41,7 @@ const type = async (l: Locator, v: string) => { typed++; await l.fill(v); };
 const done = (step: string, kept = "-", note = "") => { steps.push({ step, clicks, typed, kept, note }); clicks = 0; typed = 0; };
 const idle = (page: Page) => expect(page.locator(".loading")).toHaveCount(0, { timeout: 20_000 });
 const side = (page: Page, name: string) => page.getByRole("navigation", { name: "관리 화면" }).getByRole("link", { name, exact: true });
-const toastHas = (page: Page, t: string) => expect(page.locator("#toasts")).toContainText(t);
+const toastHas = (page: Page, t: string, timeout = 5_000) => expect(page.locator("#toasts")).toContainText(t, { timeout });
 const ctxOpt = { viewport: { width: 1707, height: 960 }, locale: "ko-KR", timezoneId: "Asia/Seoul" };
 
 /** 사진: 작업공간 이름(위 띠 탭 · 표 머리 · 창 제목)과 씨앗 센터 이름이 든 칸은 칠해서 가린다(시험 DB 값 — 실제처럼 보일 수 있음). 화면 글은 건드리지 않음 */
@@ -188,7 +188,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await expect(np.locator(".content"), "누르기 전에는 앞서 받은 목록").toContainText(SA);
   await np.locator(".content tbody tr").filter({ hasText: SA }).first().getByText(SA, { exact: true }).click();
   await expect(np, "403 → 권한을 다시 읽어 홈으로").toHaveURL(/#\/weiz\/home/, { timeout: 20_000 });
-  await toastHas(np, "권한이 바뀌어 이 화면을 더 볼 수 없습니다");
+  await toastHas(np, "권한이 바뀌어 이 화면을 더 볼 수 없습니다", 45_000); // 화면을 다시 불러온 뒤에 뜬다(받아 둔 자료 비우기 — shell main.ts dropStale)
   const menu = np.getByRole("navigation", { name: "메뉴" });
   await expect(menu).toContainText("실전특강");
   await expect(menu.getByRole("link", { name: "학생", exact: true })).toHaveCount(0);
@@ -215,7 +215,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await expect(arow).toContainText("닫힘");
   await expect(np.locator("#toasts")).not.toContainText("권한이 바뀌어", { timeout: 20_000 }); // 앞 걸음(4)의 알림이 사라진 뒤
   await backTo(np, async () => (/#\/weiz\/home/.test(np.url()) ? 1 : 0), "닫힌 영역 화면에 있던 선생님 → 창으로 돌아오면 홈으로");
-  await toastHas(np, "권한이 바뀌어 이 화면을 더 볼 수 없습니다");
+  await toastHas(np, "권한이 바뀌어 이 화면을 더 볼 수 없습니다", 45_000); // 화면을 다시 불러온 뒤에 뜬다(받아 둔 자료 비우기 — shell main.ts dropStale)
   await expect(np.getByRole("navigation", { name: "메뉴" })).not.toContainText("실전특강");
   await shot(np, "10_영역닫힘_선생님_홈으로");
   // [열기]도 [닫기]와 같은 테두리 단추 — 줄마다 노란 주된 단추가 생기지 않게(총괄 12-23). 화면의 주된 단추는 없음

@@ -228,6 +228,11 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'const css = CSS.replace(/@media print\\{[\\s\\S]*$/, ""); html`<b title="ID">${v ?? "-"} · ${"null"} · ${`${n} ver`}</b>`', "ban", 0],
     ["web/src/areas/class/x.ts", 'html`<h3>성적표</h3>`', "word", 1], ["web/src/areas/class/x.ts", 'html`<h3>${EV} 성적표 · 모의고사 성적표</h3>`', "word", 0],
     ["web/src/areas/scores/x.ts", 'html`<h3>성적표</h3>`', "word", 0],
+    // 저장되는 동작 이름: 옛 말이면 lib/action_names.ts 표에 있어야 통과(표의 새 이름도 낱말 규칙에 걸림)
+    ["supabase/functions/api/areas/x.ts", 'await log(tx, me.email, "강사 변경", {}, ws);', "word", 0], ["supabase/functions/api/areas/x.ts", 'await log(tx, by, `예상질문 초기화(${ko})`, {}, ws);', "word", 0],
+    ["supabase/functions/api/areas/x.ts", 'await log(tx, me.email, "가상 표 지우기", {}, ws);', "word", 1], ["supabase/functions/api/areas/x.ts", 'await log(tx, me.email, "가상 줄 지움", {}, ws);', "word", 1],
+    ["supabase/functions/api/lib/action_names.ts", 'const A = {\n  "강사 변경": "강사 저장",\n};', "word", 1],
+    ["a.ts", "html`<h3>시험지 분석</h3>`", "word", 1], ["a.ts", "html`<h3>일일보고서</h3>`", "word", 1], ["a.ts", "html`<h3>업무 일정</h3>`", "word", 1], ["a.ts", "html`<h3>새학기 반 나누기</h3>`", "word", 1],
     // 낱말 통일 26묶음(ui-words.mjs): 묶음마다 걸리는 표본 하나 이상 · 뜻이 달라 안 걸리는 표본
     ["a.ts", "toast(\"다른 선생님이 먼저 저장했습니다.\")", "word", 1],
     ["a.ts", "html`<option>교사 선택</option>`", "word", 1],
@@ -265,7 +270,9 @@ if (process.argv.includes("--self")) {
     ["web/src/areas/class/x.ts", "html`<th>최근 모의 평균(3회)</th><th>환산 총점</th><th>모의 평균</th>`", "word", 0],
     ["a.ts", "if (e.status === \"최종제출\") go(); // 저장하기 · 버튼", "word", 0],
     ["a.ts", "html`<b class=\"수정\">${s === \"이력\" ? 1 : 0}</b>`", "word", 0],
-    ["a.ts", "html`<p>다른 분이 수정한 내용을 반영했습니다. 과목(선택)은 비워도 됩니다.</p>`", "word", 0],
+    ["a.ts", "html`<p>다른 분이 고친 내용을 반영했습니다. 과목(선택)은 비워도 됩니다.</p>`", "word", 0],
+    ["a.ts", "html`<p>다른 분이 수정한 내용을 반영했습니다. 다시 불러오세요.</p>`", "word", 1], ["a.ts", "html`<p>다른 분이 이 줄을 먼저 변경해 다시 불러옵니다.</p>`", "word", 1],
+    ["web/src/areas/class/x.ts", "html`<p>뺀 회는 셈에서 빠집니다. 3회는 그대로입니다.</p>`", "word", 1], ["a.ts", "html`<p>빈칸은 평균·순위에서 빠집니다.</p>`", "word", 1], ["a.ts", "html`<b>모의 시험 만들기</b>`", "word", 1], ["a.ts", "html`<h3>사후관리 기록</h3>`", "word", 1], ["a.ts", "html`<th>담당 교사</th>`", "word", 1],
     ["a.ts", "html`<h3>변경 기록</h3><th>마지막 수정</th><p>3회 연속 하락</p>`", "word", 0],
     ["web/src/areas/class/x.ts", "html`<th>회차</th>`", "word", 0],
     ["web/src/areas/admission/report.ts", "html`<button>선생님용</button><option>생기부 진단만</option>`", "word", 0],

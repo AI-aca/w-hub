@@ -12,6 +12,16 @@ import { compareDiag, type DiagCompareReport, fingerprints } from "./diag_compar
 import { parentKey } from "./diag_project.ts";
 import { type Kind, KIND_LABEL, KINDS, type Rec, type Records } from "./diag_sheet.ts";
 
+/** 문항별상세를 쓰면 바뀌는 줄 수. items_* = 문항 줄(assess.items), scores_* = 응시의 문항 점수 줄(assess.item_scores) */
+export interface DetailImpact {
+  /** 점수 줄을 다른 문항 줄로 옮겨 이음(지우지 않음) */ scores_relinked: number;
+  /** 점수·답·맞음·피드백 값이 바뀜 */ scores_changed: number;
+  scores_inserted: number; scores_deleted: number;
+  items_inserted: number;
+  /** 점수 줄이 하나도 없어 지우는 문항 줄(점수 줄을 다른 문항 줄로 옮겨 이어 합쳐진 것 포함) */ items_deleted: number;
+}
+/** 건너뛰는 응시 때문에 고쳐지지 않고 남는 것: 응시 수(그 가운데 학생과 이은 것) · 옛 문항 줄에 남는 점수 줄 · 지우지 못하는 겹친 문항 줄 */
+export interface SplitLeft { attempts: number; linked: number; scores: number; items: number }
 /** 한 트랜잭션 안에서 대상 DB 를 만나는 일(SQL 어댑터가 채운다) */
 export interface DiagTx {
   /** 이 종류의 옮긴 줄(옮긴 표시가 있는 줄만, diag_sheet 꼴로) */
@@ -22,6 +32,12 @@ export interface DiagTx {
   upsert(kind: Kind, recs: Rec[]): Promise<void>;
   /** 옮긴 줄 지우기 */
   remove(kind: Kind, keys: string[]): Promise<void>;
+  /** 문항별상세를 이렇게 쓰면 문항 줄·점수 줄이 몇 개 바뀌는지(읽기만). 메모리 DB 에는 그 줄이 없어 비움 */
+  detailPlan?(put: Rec[], del: string[]): Promise<DetailImpact>;
+  /** 건너뛰는 상세(skip) 때문에 문항이 두 줄로 남는 수(읽기만). now = detailPlan 의 결과 */
+  splitLeft?(put: Rec[], del: string[], skip: Rec[], now: DetailImpact): Promise<SplitLeft>;
+  /** 이 트랜잭션에서 실제로 바뀐 수 */
+  detailDone?(): Promise<DetailImpact>;
 }
 /** 대상 DB. transaction(fn, commit): fn 이 끝나면 commit 이 true 일 때만 반영, 아니면 되돌림. fn 이 던지면 늘 되돌림 */
 export interface DiagStore {
@@ -30,18 +46,18 @@ export interface DiagStore {
 
 const MAX_KEYS = 50;
 export interface KindPlan { kind: Kind; label: string; source: number; target: number; insert: number; update: number; same: number; remove: number; skip: number; skip_keys: string[] }
-export interface DiagPlan { kinds: KindPlan[]; total: { insert: number; update: number; same: number; remove: number; skip: number } }
-interface Work { plan: KindPlan; put: Rec[]; del: string[]; touched: Set<string> }
+export interface DiagPlan { kinds: KindPlan[]; total: { insert: number; update: number; same: number; remove: number; skip: number }; /** 문항별상세가 바꾸는 문항 줄·점수 줄 수(diag_details.ts) */ details?: DetailImpact; /** 건너뛰는 응시 때문에 문항이 두 줄로 남는 수 */ left_split?: SplitLeft }
+interface Work { plan: KindPlan; put: Rec[]; del: string[]; /** 건너뛰는 줄(원본에 있는 것) */ skipped: Rec[]; touched: Set<string> }
 
 async function work(tx: DiagTx, kind: Kind, src: Rec[]): Promise<Work> {
   const [tgt, touched] = [await tx.read(kind), await tx.touched(kind)];
   const sf = await fingerprints(src, kind), tf = await fingerprints(tgt, kind);
-  const put: Rec[] = [], del: string[] = [], skip: string[] = [];
+  const put: Rec[] = [], del: string[] = [], skip: string[] = [], skipped: Rec[] = [];
   let insert = 0, update = 0, same = 0;
   for (const r of src) {
     const t = tf.get(r.key);
     if (t === sf.get(r.key)) { same++; continue; }
-    if (touched.has(r.key)) { skip.push(r.key); continue; }
+    if (touched.has(r.key)) { skip.push(r.key); skipped.push(r); continue; }
     put.push(r);
     if (t === undefined) insert++; else update++;
   }
@@ -52,7 +68,7 @@ async function work(tx: DiagTx, kind: Kind, src: Rec[]): Promise<Work> {
   skip.sort();
   return {
     plan: { kind, label: KIND_LABEL[kind], source: src.length, target: tgt.length, insert, update, same, remove: del.length, skip: skip.length, skip_keys: skip.slice(0, MAX_KEYS) },
-    put, del, touched,
+    put, del, skipped, touched,
   };
 }
 const totalOf = (ks: KindPlan[]) => ({
@@ -65,11 +81,18 @@ async function works(tx: DiagTx, src: Records): Promise<Work[]> {
   return out;
 }
 
+/** 문항별상세 셈: 바뀌는 줄 수(details) · 건너뛰어 두 줄로 남는 수(left_split). 메모리 DB 에는 그 줄이 없어 둘 다 비움 */
+async function detailsOf(tx: DiagTx, ws: Work[]): Promise<{ details?: DetailImpact; left_split?: SplitLeft }> {
+  const w = ws.find((x) => x.plan.kind === "item_details")!, details = await tx.detailPlan?.(w.put, w.del);
+  const left_split = details && await tx.splitLeft?.(w.put, w.del, w.skipped, details);
+  return { ...(details ? { details } : {}), ...(left_split ? { left_split } : {}) };
+}
+
 /** 미리 보기(쓰지 않음 — 읽기만 하고 늘 되돌림) */
 export function planDiag(store: DiagStore, src: Records): Promise<DiagPlan> {
   return store.transaction(async (tx) => {
-    const ks = (await works(tx, src)).map((w) => w.plan);
-    return { kinds: ks, total: totalOf(ks) };
+    const ws = await works(tx, src), ks = ws.map((w) => w.plan);
+    return { kinds: ks, total: totalOf(ks), ...await detailsOf(tx, ws) };
   }, false);
 }
 
@@ -91,16 +114,19 @@ async function leftDiff(src: Records, after: Records, ws: Work[]): Promise<{ lef
 /** 넣기: plan 대로 쓰고 다시 읽어 전수 대조. 사람이 고친 줄 말고 차이가 있으면 멈춤(되돌려짐). apply 가 아니면 대조까지 하고 되돌림 */
 export function runDiag(store: DiagStore, src: Records, apply: boolean): Promise<DiagRun> {
   return store.transaction(async (tx) => {
-    const ws = await works(tx, src);
+    const ws = await works(tx, src), det = await detailsOf(tx, ws), details = det.details;
     for (const w of ws) if (w.put.length) await tx.upsert(w.plan.kind, w.put);
     for (const w of [...ws].reverse()) if (w.del.length) await tx.remove(w.plan.kind, w.del);
+    // 미리보기에서 알린 수와 실제로 바뀐 수가 다르면(문항 점수 줄이 뜻밖에 지워지는 일 등) 멈추고 되돌린다
+    const done = await tx.detailDone?.();
+    if (details && JSON.stringify(done) !== JSON.stringify(details)) throw new Error(`문항별상세가 바꾼 줄 수가 미리보기와 달라 멈췄습니다(아무것도 넣지 않음). 미리보기 ${JSON.stringify(details)} · 실제 ${JSON.stringify(done)}`);
     const after = {} as Records;
     for (const kind of KINDS) after[kind] = await tx.read(kind);
     const compare = await compareDiag(src, after);
     const { left, skipped } = await leftDiff(src, after, ws);
     if (left) throw new Error(`넣은 뒤 전수 대조가 맞지 않아 멈췄습니다(차이 ${left}줄 — 아무것도 넣지 않음). ${compare.summary}`);
     const ks = ws.map((w) => w.plan);
-    return { applied: apply, plan: { kinds: ks, total: totalOf(ks) }, compare, skipped_diff: skipped };
+    return { applied: apply, plan: { kinds: ks, total: totalOf(ks), ...det }, compare, skipped_diff: skipped };
   }, apply);
 }
 

@@ -11,6 +11,7 @@ import { extract, load, type OnQuery, preview, undo } from "../../tools/migrate/
 import { IN_INSERT } from "../../tools/migrate/lib.ts";
 import job from "../../tools/migrate/jobs/mock_exams.ts";
 import { compareAll } from "../../tools/migrate/mock_exams_compare.ts";
+import { conflictsOf } from "../../tools/migrate/conflict.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 const LOG = Deno.env.get("WHUB_PG_LOG");
@@ -321,6 +322,15 @@ Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t
     const d = await extract(job, URL);
     eq(((await preview(job, URL, d)) as J).blockers.same_student_twice, 1);
     await rejects(load(job, URL, d, { apply: true, runBy: "test" }), (e: Error) => /두 줄/.test(e.message) && !hasName(e.message + JSON.stringify(e)));
+  });
+
+  await t.step("새 사이트에 따로 만든 같은 시험이 있으면 미리 보기에서 부딪힘으로 세고 넣기는 멈춤(예로 학년도·차수)", async () => {
+    const d = await extract(job, URL);
+    await sql`update assess.assessments set legacy_ref = null where legacy_ref = 'mock.exams:3'`;
+    const c = conflictsOf(await preview(job, URL, d, {}));
+    eq([c.n, c.blocked, c.examples], [1, 1, ['{"year":2028,"round":1}']]);
+    await rejects(load(job, URL, d, { apply: true, runBy: "test" }), /이미 있어.*1건\(예: 2028학년도 1차\)/);
+    await sql`update assess.assessments set legacy_ref = 'mock.exams:3' where workspace_id = 'weiz' and kind = 'mock' and school_year = 2028 and round = 1`;
   });
 
   await t.step("H-1: DB 오류(제약 위반)가 나도 오류 글자·DETAIL 에 이름이 없음", async () => {
