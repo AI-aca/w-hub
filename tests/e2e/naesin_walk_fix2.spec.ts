@@ -56,10 +56,14 @@ for (const [w, h] of [[1280, 720], [1707, 897]]) {
       const cells = [...b.querySelectorAll("tbody tr:nth-child(2) td.act")].map(r), heads = [...b.querySelectorAll("th.acth")].map(r);
       const top = [...b.querySelectorAll<HTMLElement>("tbody tr:nth-child(2) td.act button")].map((x) => { const q = r(x); return x.contains(document.elementFromPoint((q.left + q.right) / 2, (q.top + q.bottom) / 2)); });
       return { n: cells.length, inside: cells.every((c) => c.left >= B.left && c.right <= B.right + 1), order: cells.every((c, i) => !i || c.left >= cells[i - 1].right - 1),
-        line: heads.every((x, i) => Math.abs(x.left - cells[i].left) <= 1), top, over: b.scrollWidth - b.clientWidth };
+        line: heads.every((x, i) => Math.abs(x.left - cells[i].left) <= 1), top, over: b.scrollWidth - b.clientWidth,
+        // 단추가 제 칸을 넘지 않음: 글꼴이 넓은 컴퓨터에서 [삭제]가 칸보다 넓어 표가 4px 넘쳤다(PR 555 CI)
+        fit: [...b.querySelectorAll<HTMLElement>("tbody tr:nth-child(2) td.act")].every((c) => r(c.querySelector("button")!).right <= r(c).right + 0.5) };
     });
     const a = await look();
-    expect(a, JSON.stringify(a)).toMatchObject({ n: 3, inside: true, order: true, line: true, top: [true, true, true] });
+    expect(a, JSON.stringify(a)).toMatchObject({ n: 3, inside: true, order: true, line: true, fit: true, top: [true, true, true] });
+    await page.addStyleTag({ content: "table.qin td.act .btn.sm{letter-spacing:2px}" }); // CI 처럼 글이 넓을 때
+    expect((await look()).fit, "글꼴이 넓어도 단추가 칸 안").toBe(true);
     if (w === 1280) {
       await box.evaluate((b) => { b.scrollLeft = 9999; }); // 끝까지 밀어도 비고 칸을 덮지 않음
       expect(await look()).toMatchObject({ inside: true, order: true });
