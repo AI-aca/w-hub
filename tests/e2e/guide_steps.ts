@@ -256,6 +256,8 @@ export const CURSOR = `(() => {
     const st = document.createElement("style"); st.textContent = "main.main[data-net=load]>*{opacity:1!important}"; document.head.appendChild(st);
     const addr = () => { for (const e of document.querySelectorAll("[data-testid=diag-exam-url], dialog[open] .note")) for (const n of e.childNodes) if (n.nodeType === 3 && n.nodeValue.includes(location.origin)) n.nodeValue = n.nodeValue.replaceAll(location.origin, "https://w-hub.example"); };
     new MutationObserver(addr).observe(document.body, { childList: true, subtree: true, characterData: true });
+    // 찍을 때만: AI 분석 상태를 묻는 간격(3초)을 줄임 — PC 가 느려 한 번을 놓치면 기다리는 장면이 3초 늘어 300KB 를 넘었다
+    const st0 = window.setTimeout; window.setTimeout = (f, ms, ...a) => st0(f, ms === 3000 ? 500 : ms, ...a);
     const raise = () => { try { if (c.matches(":popover-open")) c.hidePopover(); c.showPopover(); } catch {} };
     raise();
     new MutationObserver(raise).observe(document.body, { childList: true });

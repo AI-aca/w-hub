@@ -44,7 +44,7 @@ export function mockSkipTable(app: App, d: EvResp, r: EvRow): TemplateResult | t
   const ed = can(app, "scores_weekly", "editor");
   const skips = d.skips ?? [];
   return html`<h4>평가에 넣는 ${EV} 회차 <span class="note" style="font-weight:400">뺀 회는 이 학생의 ${EV} 몫 · 최종 · 석차 셈에서 빠집니다. 미응시 · 휴회(시험 날 휴회 중)한 회도 셈에서 빠집니다</span></h4>
-    <div class="tbox" style="overflow:auto"><table class="t" aria-label=${`${r.name} ${EV} 회차`}><thead><tr><th class="c">회</th><th>${EV}</th><th class="num">환산 (200)</th><th>셈</th>${ed ? html`<th></th>` : nothing}</tr></thead>
+    <div class="tbox" style="overflow:auto"><table class="t" aria-label=${`${r.name} ${EV} 회차`}><thead><tr><th class="c">회</th><th>${EV}</th><th class="num">환산 (200)</th><th>셈</th>${ed ? html`<th>빼기 · 다시 넣기</th>` : nothing}</tr></thead>
       <tbody>${d.rounds.map((x) => {
         const sk = skips.find((s) => s.mock_id === x.id && s.student_id === r.student_id);
         const t = r.trend.find((y) => y.round === x.round);

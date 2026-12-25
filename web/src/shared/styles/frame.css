@@ -187,9 +187,11 @@ table.t th{height:42px;padding:0 var(--sp-4);background:var(--panel);color:var(-
 table.t td{height:46px;padding:var(--sp-dense) var(--sp-4);border-bottom:1px solid var(--line2)}
 /* 칸 사이 세로 선: 모든 표(보기 표 · 입력 표)가 같은 옅은 선 하나(총괄 결정 12-19 — 원장님 '어디는 열 구분선이 있고 어디는 없고') */
 main table.t:not(.rp-t):not(.rp-page table) :is(th,td):not(:last-child){border-right:1px solid var(--line2)}
+dialog table.t:not(.rp-t):not(:is(.rp-page,.paper) table) :is(th,td):not(:last-child){border-right:1px solid var(--line2)} /* 창 · 옆 창은 main 밖(body)에 뜬다. 종이 미리 보기는 그대로 */
 table.t :is(th,td).l{text-align:center}
 /* 맞춤 규칙 한 곳: 머리는 모두 가운데. 긴 글 칸(공용 표 wrap · 비고 · 메모)은 칸 내용만 왼쪽(요구 30 "어떤 건 중앙정렬 어떤 건 좌측정렬", 총괄 task_b489edf234f1 — 앞의 msg_3b47c89607e6 "머리도 왼쪽"을 바꿈) */
 table.t td[data-wrap]{text-align:left}
+table.t td[data-wrap=mid]{text-align:center} /* 짧은 글이지만 좁을 때 꺾여야 하는 칸(이름 · 대상): 꺾임은 긴 글 칸과 같고 맞춤은 가운데 */
 table.t.hd-t :is(th,td){padding-left:var(--sp-2);padding-right:var(--sp-2)} /* 바뀐 내역 옆 창(history_drawer.ts): 칸이 일곱이라 보통 여백이면 표가 창보다 넓어 [되돌리기]가 잘렸다 */
 table.t.hd-t thead th{top:calc(var(--sp-4) * -1)} /* 창 본문의 위 여백(--sp-4)만큼 올려 붙인다 — 굴리면 머리 줄 위 틈으로 지나간 줄이 비쳐 보였다 */
 main table:is(.t,.g):not(.rp-t):not(.rp-page table) thead th{text-align:center}
