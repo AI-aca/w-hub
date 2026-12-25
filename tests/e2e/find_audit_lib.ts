@@ -76,8 +76,9 @@ export interface Edge { label: string; where: string; to: string; text: boolean;
 export interface Graph { start: string; nodes: Map<string, St & { depth: number }>; edges: Map<string, Edge[]>; byKey: Map<string, { parent: string; cand: Cand }>; skipped: string[] }
 export async function reach(page: Page, g: Graph, key: string): Promise<void> {
   // 그 상태로 돌아간다(앞 단계로 돌아가기): 그 주소로 가고, 같은 주소 안에서 누른 것(탭·서랍)만 처음 닿을 때처럼 다시 누른다
-  if ((await state(page)).key === key) return;
-  const n = g.nodes.get(key)!;
+  // 열쇠가 같아도 다른 학생일 수 있다(번호를 :id 로 묶음 — [다음 학생]을 눌러 본 뒤 점수 없는 학생의 탭을 재던 것, 12-26) → 주소까지 같아야 그대로 둔다
+  const n = g.nodes.get(key)!, bare = (h: string) => h.split("?")[0], s0 = await state(page);
+  if (s0.key === key && (!key.includes(":id") || bare(s0.hash) === bare(n.hash))) return;
   const chain: Cand[] = [];
   let root = key; // 같은 주소로 처음 닿은 상태(주소만 열면 되는 곳)
   for (let k = key; k !== g.start;) {

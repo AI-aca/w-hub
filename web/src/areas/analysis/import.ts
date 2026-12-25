@@ -3,6 +3,7 @@
 // 구글에 저장하지 않는다(파일을 읽기만). 같은 시험이면 문항 교체·총평 덮어씀, 바뀌기 전 내용은 직전 저장본으로 남김(일부러 다름).
 // 미리 보기 때 보던 시험의 판(저장 표시 · 번호)을 같이 보내, 그사이 다른 분이 고친 시험은 서버가 그 시험만 빼고 넣는다 → 빠진 시험을 표시하고 알림 하나.
 // 학교 명부에 없는 학교가 있으면 가져오지 않는다(학교 추가는 원장만, 검수 L-4 — 원본은 새로 만들었음). 서버도 같은 검사.
+import { href } from "../../shared/core/route";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { buildImport, classify, type ImportFile, type ImportGroup } from "../../shared/core/paper_calc";
@@ -98,7 +99,7 @@ export function importBox(app: App): TemplateResult {
   // 파일 이름에 다른 센터 이름이 들어 있으면 그 센터 자료로 보인다고 알린다(센터 이름은 서버가 주는 목록 — 코드에 적지 않음)
   const other = (name: string) => A.boot?.centers.find((c) => c.id !== A.center && !!c.name && name.includes(c.name));
   const subs = activeSubjects().map((s) => s.name);
-  return card("기록 가져오기", html`
+  return card("기록 가져오기", html`<div class="note">기출 문항 기록(문항 · 총평) 파일용입니다. 학생 점수는 <a class="lnk" href=${href(app.ws, "naesin", "input")}>성적 입력</a>에서 엑셀 칸을 붙여넣습니다.</div>
     <div class="an-tools">${filePick({ name: "가져올 파일 고르기", accept: ".xlsx,.csv,.tsv", multiple: true, onFiles: (fs) => pick(app, fs) })}
       <button class="btn" ?disabled=${!IM.files.length || IM.busy} @click=${() => void preview(app)}>미리 보기</button>
       <button class="btn pri" ?disabled=${!IM.plan?.groups.length || !!IM.plan?.newSchools.length || IM.busy} @click=${() => void runImport(app)}>가져오기 실행</button></div>

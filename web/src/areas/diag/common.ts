@@ -3,6 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href } from "../../shared/core/route";
 import { fix1 } from "../../shared/core/round1";
+import { paperLinks } from "./bank/picks";
 import { S } from "./bank/state";
 
 /** 응시 기록 한 줄(diagAttempts · diagGradeList 공통 칸) */
@@ -32,7 +33,7 @@ export const waiting = (err: string, retry: () => void): TemplateResult => html`
 export const pickFirst = (what: string, ws: string): TemplateResult => !S.papers && !S.err ? html`<div class="content"><div class="loading">불러오는 중…</div></div>` : html`<div class="content"><div class="card"><div class="empty" data-testid="diag-pick-first">${!S.papers ? S.err : !S.papers.length
   ? S.bankOk ? html`아직 시험지가 없습니다. 먼저 시험지를 만들고 문항을 넣으세요.<div class="diag-gap"><a class="btn pri" href=${href(ws, "diag", "papers")}>시험지 관리로 가기</a></div>`
     : html`아직 시험지가 없습니다. 시험지를 만들면 여기서 고릅니다(문제은행 권한).`
-  : html`왼쪽 위 ‘시험지’에서 시험지를 고르면 여기에 ${what} 화면이 나옵니다.`}</div></div></div>`;
+  : html`시험지를 고르면 여기에 ${what} 화면이 나옵니다.${paperLinks()}`}</div></div></div>`;
 
 /** 고른 시험지 이름 칩 */
 export const paperChip = (): TemplateResult | typeof nothing => {

@@ -302,3 +302,8 @@ table.g td.inp.q-no input{width:auto;min-width:100%;field-sizing:content;padding
 table.g td.inp.ai-unit{width:330px;min-width:330px}
 /* 고른 이름이 다 보이게(형태 · 유형 · 난이도 · 범주 · 단원) — 고른 값 길이만큼 칸이 늘어남(단원은 330px 아래로는 줄지 않음). "일반/교과"가 "일반/교고"로 잘리던 것 */
 table.g td.inp.ai-unit select,table.g td.inp.ai-fit select{width:auto;min-width:100%;field-sizing:content}
+/* 고르기 전: 문항이 있는 시험 바로 열기 */
+.ana-picks{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--sp-2);margin-top:var(--sp-3)}
+.ana-picks>.note{flex:1 1 100%}
+/* 내신 설정: 카드로 바로 가는 줄 */
+.ana-jump{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
