@@ -80,7 +80,7 @@ export function dailyView(app: App): View {
 async function goDay(app: App, day: string, scr: Scr, el?: HTMLInputElement): Promise<void> {
   if (!isDay(day) || day === D.day) { if (el) el.value = D.day; return; }
   const n = scr === "day" ? unsavedHere() : 0;
-  if (n && !(await ask("저장 안 된 줄", `이 날에 아직 저장되지 않은 줄이 ${n}개 있습니다(칸이 비었거나 연결이 끊김). 날짜를 옮겨도 그 줄은 화면에 남아 이 날로 돌아오면 이어서 고칠 수 있지만, 저장되기 전까지는 학생수에 들어가지 않습니다. 날짜를 옮길까요?`, "옮기기"))) {
+  if (n && !(await ask("저장 안 된 줄", `이 날에 아직 저장되지 않은 줄이 ${n}개 있습니다(칸이 비었거나 0원이거나 연결이 끊김). 날짜를 옮겨도 그 줄은 화면에 남아 이 날로 돌아오면 이어서 고칠 수 있지만, 저장되기 전까지는 학생수에 들어가지 않습니다. 날짜를 옮길까요?`, "옮기기"))) {
     if (el) el.value = D.day;
     return;
   }
@@ -155,7 +155,7 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
     ${chain ? html`<div class="daily-lock" role="note" data-testid="daily-chain-lock">${chain} 신규·재등록·퇴원·휴원으로 바꾸기·유형·삭제·되살리기는 꺼 두었습니다. 진단·가등록 줄, 비용, 학생·학교·학년·학급·금액·기록 칸은 고칠 수 있습니다.</div>` : nothing}
     ${d.reopened ? reopenedNote(d.can.admin, () => void closeMonth(app, () => void loadDay(app))) : nothing}
     ${reopenedMonthsNote(app, d.reopened_months, [d.day.slice(0, 8) + "01"])}
-    ${other.length ? html`<div class="daily-lock bad" role="note" data-testid="daily-wait-other">다른 날에 칸이 비어 아직 저장하지 않은 줄이 있습니다:
+    ${other.length ? html`<div class="daily-lock bad" role="note" data-testid="daily-wait-other">다른 날에 칸이 비었거나 0원이라 아직 저장하지 않은 줄이 있습니다:
       ${other.map((x) => html`<button class="btn sm" @click=${() => void goDay(app, x, "day")}>${mdw(x)}</button> `)}</div>` : nothing}
     ${phoneMq?.matches ? html`${work}${dayCountCard(d)}` : html`${dayCountCard(d)}${work}`}
     ${pendingCard(app, d, ed)}
