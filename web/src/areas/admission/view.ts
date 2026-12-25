@@ -48,7 +48,7 @@ import { mockMain } from "./mock_iv";
 import { asgMain } from "./assignments";
 import { CLASSES, foTarget, isFo } from "./fowords";
 import { ciqViewDialog } from "./common_iq";
-import { isManage, WORK_KO } from "./work";
+import { isManage, noFile, waiting, WORK_KO } from "./work"; import { listAway } from "./emptyyear";
 import { autoYear, defaultYear, openCount, saveYear } from "./yearpick";
 import { onYearPick, yearScreen, yearSel } from "./yearsel";
 import { diagMainBtn, reupLink } from "./upload";
@@ -141,10 +141,8 @@ function base(slice = true): Row[] {
 }
 /** 거르기에 쓰는 지원학교: 합격·링크 보기에서는 고른 학교 구분(영재학교|과학고)의 것, 다른 보기는 과학고 것(자소서·예상질문이 과학고 지원학교 기준) */
 const schoolFor = (r: Row) => (r.class_group !== undefined ? foTarget(r.target_school) : L.view === "sci" ? schoolOf(r) : slicing() ? sliceSchool(r) : r.target_school);
-/** 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생 / 생기부 없음 = 올린 파일도 없음(검수 높음 1 — 첫 화면 '진단 전 입시 학생'과 같은 조건).
- *  작업공간 B 는 첫 화면 카드와 같이 진단이 없는 학생 모두(서버 core/home.ts admission) — 카드의 수 = 카드로 간 목록의 줄 수 */
-const waiting = (r: Row) => !r.last && (isFo(L.ws) || r.files > 0);
-const noFile = (r: Row) => !r.last && !r.files;
+const emptyYear = (app: App) => listAway(app, (slice) => (L.data?.rows ?? []).filter((r) => (!L.center || String(r.center_id ?? "") === L.center) && inWork(r, slice)),
+  () => markQ("admission", qOf(true)), (to) => { SL.kind = to; location.hash = withQ(SL.iq ? listHref(app) : admHref(app.ws, to === "sci" ? "essays" : "essays_gifted"), qOf()); }); // 고른 학년도가 비었을 때의 안내
 /** 지원학교·검색·내신 관문·반영 학기까지(원본 draw · 과학고 대시보드의 지원학교 거르기). gate=false = 내신 관문은 빼고(왼쪽 거름 상자의 수) */
 function filtered(gate = true): Row[] {
   const q = L.q.trim();
@@ -266,7 +264,7 @@ function chipsOf(rows: Row[]): QChip<Row>[] {
   }
   return [
     { key: "done", label: "진단 끝", test: (r) => !!r.last },
-    { key: "wait", label: "진단 전", test: waiting, title: "생기부 파일을 올렸는데 아직 진단하지 않은 학생" },
+    { key: "wait", label: "진단 전", test: waiting, title: "생기부 파일을 올렸는데 아직 진단하지 않은 학생(최종 결과가 정해진 학생은 뺌)" },
     ...midChips(rows),
     { key: "warn", label: "내신 주의", test: (r) => r.last?.gate === "warn", tone: "warn" },
     { key: "fail", label: "내신 위기", test: (r) => r.last?.gate === "fail", tone: "bad" },
@@ -393,7 +391,7 @@ function listMain(app: App, only = ""): TemplateResult {
       ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}
       <div class="lst"><div class=${`card adm-list${iq ? ` iqc-${SL.iq || "both"}` : ""}`}>
         ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, rowCls: sci && !fo && L.kind === "sci" ? (r) => (giftedOnly(r) ? "faded" : "") : undefined, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
-          empty: all.length ? "조건에 맞는 학생이 없습니다." : slicedAway(() => base(false).length) || (!admRegOk(app) ? "입시 학생이 없습니다. 입시 등록은 학생 입력 권한이 있는 선생님이 합니다." : `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.`) })}
+          empty: all.length ? "조건에 맞는 학생이 없습니다." : slicedAway(() => base(false).length) || emptyYear(app) || (!admRegOk(app) ? "입시 학생이 없습니다. 입시 등록은 학생 입력 권한이 있는 선생님이 합니다." : `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.`) })}
       </div></div>
     </div>${listDialog(app, sortRows(shown, cols, L.tbl))}`;
 }

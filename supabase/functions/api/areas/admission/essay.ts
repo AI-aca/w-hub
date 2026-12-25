@@ -5,6 +5,7 @@
 //   - 권한(원본 교사·관리자와 같게): 보기 = 열람 이상, 저장·피드백·첨삭·잠금·AI = 입력 이상, 최종 제출 반려·AI 결과 초기화 = 관리.
 //   - 끝낸·보관 학생(52번 E-12)은 읽기만: 바꾸는 동작은 모두 lib 의 mustBeOpen 한 곳에서 거부한다(보기·AI 진행 보기는 됨).
 //   - 학생 메모는 학생만 쓴다(원본과 같음, 여기서는 읽기만). 감사 기록에는 글을 넣지 않는다(문항 이름·글자 수만).
+import { doneTracks } from "../../lib/admission_done.ts";
 import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
@@ -66,7 +67,7 @@ export default [
           and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)
         order by t.school_year desc, s.name, s.name_no`;
       const tids = tracks.map((t) => t.track_id as number);
-      const rv = await essayReviewWait(tx, tids); // 첨삭 대기(최종제출 + 글마다 학생 마지막 저장 뒤 그 글에 선생님 손 없음) — 홈 할 일과 같은 함수
+      const rv = await essayReviewWait(tx, tids), over = await doneTracks(tx, ws, tids); // 첨삭 대기(최종제출 + 글마다 학생 마지막 저장 뒤 그 글에 선생님 손 없음 · 끝난 학생 빼고) — 홈 할 일과 같은 조건
       // 글은 문항마다 마지막 것만 보낸다(글자 수는 마지막 글로 셈 — essayCharMap). 앞 글은 시각 · 쓴 사람만(선생님 수정 횟수 · 마지막 저장)
       // 글자 수만 필요하므로 글 대신 길이를 읽는다(원본 getAllPsProgress 와 같은 계산: 표지 빼고 띄어쓰기 포함·제외)
       const rows = tids.length ? await tx`select e.track_id::text as student, e.school_name as school, e.question_label as question, e.writer, e.saved_at,
@@ -95,7 +96,7 @@ export default [
           });
           const first = schools[0];
           const st = overallStatus(schools.map((s) => s.status), t.essay_status);
-          return { ...row, essay_status: st, review_wait: st === "최종제출" && rv.has(t.track_id as number), essay_school: first?.name ?? "", progress: first?.progress ?? null,
+          return { ...row, essay_status: st, review_wait: st === "최종제출" && rv.has(t.track_id as number) && !over.has(t.track_id as number), essay_school: first?.name ?? "", progress: first?.progress ?? null,
             schools, teacher_edits: edits[k] ?? 0, last_at: lastAt[k] ?? null, has_conf: !!first?.has_conf, ...(fo ? { undecided } : {}) };
         }),
       };

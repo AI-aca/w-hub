@@ -21,6 +21,7 @@ import { label } from "./state";
 import { dayLabel, isFo, slotTimes } from "./fowords";
 import { admYears } from "../../shared/ui/admyear";
 import { oneYear, oneYearCond, yearScreen } from "./yearsel";
+import { oneYearAway } from "./emptyyear";
 import { SL, type SliceKind } from "./kindslice";
 import { KIND_KO } from "./essayschools";
 
@@ -96,7 +97,7 @@ export function mockMain(app: App): TemplateResult {
     ${d.warnings.length ? html`<div class="callout al-in" role="alert" aria-label="확인 필요"><b>확인 필요 ${d.warnings.length}건</b>
       <ul style="margin:6px 0 0;padding-left:18px">${d.warnings.map((w) => html`<li>${w}</li>`)}</ul></div>` : nothing}
     ${schoolsCard(app, d)}
-    ${d.days.length ? d.days.map((x) => dayCard(app, d, x)) : html`<div class="card"><div class="empty">${yearOf()}학년도 ${tabKo}모의면접 날짜가 없습니다. 위 [+ 날짜 추가]를 누르세요.</div></div>`}
+    ${d.days.length ? d.days.map((x) => dayCard(app, d, x)) : html`<div class="card"><div class="empty">${yearOf()}학년도 ${tabKo}모의면접 날짜가 없습니다. 위 [+ 날짜 추가]를 누르세요.${oneYearAway(app, yearOf()) ?? nothing}</div></div>`}
   </div>`;
 }
 

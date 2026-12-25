@@ -22,6 +22,7 @@ import { stuJob, stuWho } from "./stupaper";
 import { menuPrint, type PaperJob, printJob } from "../../shared/ui/paper";
 import type { Home } from "./studentpage";
 import { oneYear, oneYearCond, yearScreen } from "./yearsel";
+import { oneYearAway } from "./emptyyear";
 import { retryable, stuFail } from "./stufail";
 import { admWide, wideNote } from "./wide";
 import "./iq.css";
@@ -85,7 +86,7 @@ export function asgSettingsTab(app: App): TemplateResult {
         ${wide ? html`<button class="btn sm" aria-label=${`${i + 1}번째 과제 위로 옮기기`} ?disabled=${i === 0 || A.busy} @click=${() => { A.rows.splice(i - 1, 0, ...A.rows.splice(i, 1)); set(); }}>위로 옮기기</button>
         <button class="btn sm bad" aria-label=${`${i + 1}번째 과제 삭제`} ?disabled=${A.busy} @click=${() => { A.rows.splice(i, 1); set(); }}>삭제</button>` : nothing}</div>
       <label class="fld"><span>과제 내용</span><textarea ${grow()} class="adm-ta adm-ta4" aria-label=${`${i + 1}번째 과제 내용`} maxlength=${A.data!.content_max} ?readonly=${A.busy || !wide} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea></label>
-    </div></div>`) : html`<div class="empty">${A.year}학년도 입시 공통과제가 없습니다(학생 화면에는 '아직 없음'). 아래 [+ 과제 추가]를 누르세요.</div>`}
+    </div></div>`) : html`<div class="empty">${A.year}학년도 입시 공통과제가 없습니다(학생 화면에는 '아직 없음'). 아래 [+ 과제 추가]를 누르세요.${oneYearAway(app, A.year) ?? nothing}</div>`}
     ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn" ?disabled=${A.busy || A.rows.length >= A.data.max} @click=${() => { A.rows.push({ label: `공통과제 ${A.rows.length + 1}`, content: "", was: "" }); set(); }}>+ 과제 추가</button>
       <button class="btn pri" ?disabled=${A.busy || !A.dirty} @click=${() => saveSettings(app)}>${A.busy ? "저장 중…" : "저장"}</button>

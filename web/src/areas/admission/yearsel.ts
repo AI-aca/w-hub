@@ -21,6 +21,12 @@ export const oneYear = (): string => L.year || String(L.data?.years[0]?.school_y
 /** 그 화면 조건 줄에 보일 글 */
 export const oneYearText = (): string => `관리 중 전체 — 가장 최근 ${oneYear()}학년도 입시를 봅니다`;
 
+/** 학년도 바꾸기(고르기 칸 · 빈 화면의 'n학년도 보기' 단추). 고친 것이 있으면 묻고, 그만두면 false */
+export async function setYear(app: App, y: string): Promise<boolean> {
+  if (guard && !await guard()) return false;
+  L.year = y; pick(app, y);
+  return true;
+}
 /** 불러오는 동안 숫자 자리는 '…'. 고른 값은 사람마다 기억 */
 export function yearSel(app: App): TemplateResult {
   const ys = L.data?.years ?? [];
@@ -29,9 +35,7 @@ export function yearSel(app: App): TemplateResult {
   const all = [...ys.map((y) => ({ y: String(y.school_year) })), ...[...new Set(more)].map((y) => ({ y }))]
     .sort((a, b) => b.y.localeCompare(a.y));
   return html`<select class="sel" aria-label="입시 학년도" .value=${live(L.year)} @change=${async (e: Event) => {
-    const y = (e.target as HTMLSelectElement).value;
-    if (guard && !await guard()) { app.redraw(); return; }
-    L.year = y; pick(app, y); app.redraw();
+    await setYear(app, (e.target as HTMLSelectElement).value); app.redraw();
   }}>
         <option value="" ?selected=${!L.year}>${L.withDone ? "전체 학년도" : "관리 중 전체"}</option>
         ${all.map((o) => html`<option value=${o.y} ?selected=${L.year === o.y}>${o.y}학년도 입시</option>`)}
