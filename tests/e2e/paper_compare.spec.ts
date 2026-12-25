@@ -140,7 +140,8 @@ for (const seed of SEEDS) {
       expect(W.chartPlan(w.subj.layout, w.level)).toEqual(O.chartPlan(w.subj.name, w.level));
       const comment = w.pick(["", "  ", "총평입니다", "abc"]), memo = w.pick(["", "메모", "memo"]);
       O.S.rows = w.qs.map((x) => ({ ...x })); O.OUT.el = { inComment: { value: comment }, inMemo: { value: memo } };
-      const ot = O.spellTargets().map((x: J) => ({ id: x.id === "inComment" ? "comment" : x.id === "inMemo" ? "memo" : x.id, text: x.text, label: x.label, ...(x.honor === undefined ? {} : x.honor ? { honor: true } : {}) }));
+      // 비고 칸 이름만 일부러 다름(이름 통일: '비고 (내부 메모)' → '비고')
+      const ot = O.spellTargets().map((x: J) => ({ id: x.id === "inComment" ? "comment" : x.id === "inMemo" ? "memo" : x.id, text: x.text, label: x.label === "비고 (내부 메모)" ? "비고" : x.label, ...(x.honor === undefined ? {} : x.honor ? { honor: true } : {}) }));
       expect(W.spellTargets(w.qs, W.fieldsOf(w.subj.layout, w.level), comment, memo, new Set()).map((x) => ({ ...x, ...(x.honor === false ? { honor: undefined } : {}) })).map((x) => JSON.parse(JSON.stringify(x))), `${at} 존칭·오타 대상`).toEqual(ot);
       const tx = w.qs.map((x) => x.content).join(" ") || "가나다", wrong = r() < 0.2 ? "없는글" : tx.slice(w.int(0, Math.max(0, tx.length - 3)), w.int(1, 3) + w.int(0, tx.length));
       if (wrong) {
