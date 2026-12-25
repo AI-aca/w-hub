@@ -84,7 +84,7 @@ function evPage(app: App): TemplateResult {
   const d = E.data!;
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student), qs = (sc ? sc.conf : d.conf)?.questions ?? [];
   return html`<div class="ev-page">
-      <h2 class="ev-title noprint">${name} 학생의 자기소개서</h2>
+      <h2 class="ev-title noprint">${name} 학생의 자소서</h2>
       <div class="ev-meta noprint">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(kstDay()))} 기준</div>
       ${qs.length ? qs.map((q) => {
         const t = saved(`${target}|${q.label}`);

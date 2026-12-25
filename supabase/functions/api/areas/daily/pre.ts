@@ -13,7 +13,7 @@ import { AREA, chainOpen, changeLog, dayIn, entryLock, entryOne, notFuture, open
 
 async function preDay(tx: Tx, ws: string, id: number): Promise<string> {
   const [r] = await tx`select day::text as day from daily.entries where id = ${id} and workspace_id = ${ws}`;
-  if (!r) fail("없는 가등록 줄입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!r) fail("없는 가등록 줄입니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
   return r.day;
 }
 const linked = async (tx: Tx, id: number) => (await tx`select id::int as id, day::text as day from daily.entries where pre_id = ${id} and deleted_at is null limit 1`)[0] ?? null;

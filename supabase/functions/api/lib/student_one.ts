@@ -6,7 +6,7 @@ import { fail } from "./util.ts";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function loadOne(tx: Tx, ws: string, id: string, a: AreaAccess) {
-  if (!UUID.test(id)) fail("학생 번호가 올바르지 않습니다. 학생 목록을 다시 불러온 뒤 다시 하세요.", 400, "bad_id");
+  if (!UUID.test(id)) fail("학생 번호가 올바르지 않습니다. 학생 목록을 다시 불러온 뒤 해 주세요.", 400, "bad_id");
   const [s] = await tx`select id, name, name_no, center_id::int as center_id, school_name, entry_year, student_phone, parent_phone,
                               memo, status, ver, created_at, created_by, updated_at, updated_by
                        from people.students where id = ${id} and workspace_id = ${ws}`;

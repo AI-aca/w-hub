@@ -218,9 +218,9 @@ Deno.test({ name: "첨삭: 달기·색 고치기·삭제 · 다른 학생 줄 �
   const first = ok200(await W(T.ed, "admAnnotSave", { track_id: K.A, id: a.id, base_at: opened, color: "blue", memo: "가상 고친 메모" }));
   ok(first.base_at > opened, "고치면 번호가 늘어남");
   const late = await W(T.ad, "admAnnotSave", { track_id: K.A, id: a.id, base_at: opened, color: "red", memo: "가상 늦은 메모" });
-  eq([late.status, late.json.error, late.json.code], [409, "다른 분이 이 첨삭을 먼저 고쳤습니다. 다시 불러온 뒤 다시 고치세요.", "conflict"]);
+  eq([late.status, late.json.error, late.json.code], [409, "다른 분이 이 첨삭을 먼저 고쳤습니다. 다시 불러온 뒤 고치세요.", "conflict"]);
   const lateDel = await W(T.ad, "admAnnotDelete", { track_id: K.A, id: a.id, base_at: opened });
-  eq([lateDel.status, lateDel.json.error], [409, "다른 분이 이 첨삭을 먼저 고쳤습니다. 다시 불러온 뒤 다시 삭제하세요."]);
+  eq([lateDel.status, lateDel.json.error], [409, "다른 분이 이 첨삭을 먼저 고쳤습니다. 다시 불러온 뒤 삭제하세요."]);
   eq((await W(T.ed, "admAnnotSave", { track_id: K.A, id: a.id, color: "red" })).status, 400, "번호 없음(옛 화면)");
   eq((await W(T.ad, "admAnnotSave", { track_id: K.B, id: a.id, base_at: first.base_at, color: "red" })).status, 404, "다른 학생 줄");
   let g = await get();
@@ -447,7 +447,7 @@ Deno.test({ name: "영재학교 지원 학생 자소서(항목 116): 영재만 �
   ok(sheet("첨삭").some((x) => x[0] === "가상자영" && x[2] === GIFT), "백업 첨삭에 영재학교 첨삭");
   ok(sheet("학생").some((x) => x[0] === "가상자영" && x[7] === GIFT && x[8] === SCH), "백업 학생 줄: 영재학교·과학고 지원학교 칸");
   // 지금 지원학교가 아닌 학교 이름(검수 Tz4 낮음 1 — 화면을 열어 둔 사이 지원학교가 바뀜): 첫 학교로 바꿔 치지 않고 409 · 아무것도 바뀌지 않음
-  const GONE = "지원학교가 바뀌었습니다. 다시 불러온 뒤 다시 하세요.";
+  const GONE = "지원학교가 바뀌었습니다. 다시 불러온 뒤 해 주세요.";
   const gone = (x: { status: number; json: J }, what: string) => eq([x.status, x.json.code, x.json.error], [409, "conflict", GONE], what);
   eq(await pst(), { sci: "최종제출", gift: "작성중" });
   gone(await W(T.ad, "admEssayUnlock", { track_id: K.G, school: "가상엉뚱고" }), "모르는 학교 반려 → 과학고를 풀지 않음");

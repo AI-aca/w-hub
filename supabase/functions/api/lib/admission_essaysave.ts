@@ -84,8 +84,8 @@ export function essaySchools(ws: string, target: string, gifted: string, sciStat
 
 /** 학생이 막혔을 때 보이는 말(원본 PS_TEACHER_LOCK_SAVE_MSG 등). 화면은 code 로 알아본다 */
 export const BLOCK_MSG = {
-  PS_TEACHER_LOCKED: "선생님이 자기소개서를 잠갔습니다. 지금은 고치기·저장·최종 제출을 할 수 없고 읽기만 할 수 있습니다.",
-  ESSAY_FINAL: "최종 제출한 자기소개서는 고칠 수 없습니다. 고쳐야 하면 선생님께 요청하세요.",
+  PS_TEACHER_LOCKED: "선생님이 자소서를 잠갔습니다. 지금은 고치기·저장·최종 제출을 할 수 없고 읽기만 할 수 있습니다.",
+  ESSAY_FINAL: "최종 제출한 자소서는 고칠 수 없습니다. 고쳐야 하면 선생님께 요청하세요.",
 } as const;
 const NO_PROFILE: Profile = { essay_status: "작성전", essay_teacher_lock: false, essay_lock_note: "", essay_locked_at: null, student_memo: "" };
 
@@ -140,7 +140,7 @@ export async function essayCtx(tx: Tx, trackId: number, lock = false, pick = "",
   return { ...base, target: chosen?.name ?? "", conf: chosen?.conf ?? null, profile: { ...prof, essay_status: chosen?.status ?? prof.essay_status }, undecided, schools, primary: schools[0]?.name ?? "" };
 }
 
-export const SCHOOL_GONE = "지원학교가 바뀌었습니다. 다시 불러온 뒤 다시 하세요.";
+export const SCHOOL_GONE = "지원학교가 바뀌었습니다. 다시 불러온 뒤 해 주세요.";
 /** 학교 이름을 받아 쓰는 동작(AI 시작·첨삭 달기): 지금 지원학교도, 이 등록 줄에 글이 있는 학교((구) 문항)도 아니면 멈춘다(빈 이름은 예전처럼 둠) */
 export async function mustSchool(tx: Tx, ctx: EssayCtx, school: string): Promise<void> {
   if (!school || ctx.schools.some((x) => x.name === school)) return;
@@ -226,14 +226,14 @@ export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string
   const rows = await essayRows(tx, ctx.track_id) as unknown as ERow[];
   const ok = allowedKeys(ctx, rows), latest = latestOf(rows, ctx.primary);
   const items = p.items.filter((i) => {
-    if (!ok.has(`${i.school}|${i.label}`)) fail(`'${i.label}' 문항은 이 학생의 문항이 아닙니다. 다시 불러온 뒤 다시 하세요.`, 409, "conflict");
+    if (!ok.has(`${i.school}|${i.label}`)) fail(`'${i.label}' 문항은 이 학생의 문항이 아닙니다. 다시 불러온 뒤 해 주세요.`, 409, "conflict");
     if (i.content.length > 100000) fail(`'${i.label}' 문항 글이 너무 깁니다(10만 자까지).`);
     const prev = latest.get(`${i.school}|${i.label}`)?.content ?? "";
     return i.content !== prev && i.content.split(SPLIT_MARK).join("").trim() !== ""; // 바뀌었고 빈 칸이 아닌 것만
   });
   const fbs: FbItem[] = [];
   for (const f of p.feedback ?? []) {
-    if (!ok.has(`${f.school}|${f.label}`)) fail(`'${f.label}' 문항은 이 학생의 문항이 아닙니다. 다시 불러온 뒤 다시 하세요.`, 409, "conflict");
+    if (!ok.has(`${f.school}|${f.label}`)) fail(`'${f.label}' 문항은 이 학생의 문항이 아닙니다. 다시 불러온 뒤 해 주세요.`, 409, "conflict");
     if (f.feedback.length > 20000) fail(`'${f.label}' 문항 피드백이 너무 깁니다(2만 자까지).`);
     const [cur] = await tx`select f.ver, f.feedback, f.updated_at, coalesce(u.name, '') as by_name from admission.essay_feedback f left join core.users u on u.email = f.updated_by
       where f.track_id = ${ctx.track_id} and f.school_name = ${f.school} and f.question_label = ${f.label}`;

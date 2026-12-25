@@ -264,7 +264,7 @@ Deno.test({ name: "리포트 기간: 이어지지 않는 기간(1·3회) · 11�
   near(g.kpi[0].v, avg([comp(...S4[0][0]), comp(...S4[2][0])]), "가: 1 · 3회 평균");
   near(g.kpi[0].c, avg([avg(c1(0)), avg(c1(2))]), "반 평균: 1 · 3회 반 평균의 평균");
   eq(g.mock.map((m: J) => m.round), [1, 3], "성적표는 1 · 3회만");
-  ok(g.summary.auto.includes("리포트 가을 1차 기간(모의고사 1·3회차)"), g.summary.auto);
+  ok(g.summary.auto.includes("리포트 가을 1차 기간(모의고사 1·3회)"), g.summary.auto);
   ok(g.chartNote.startsWith("1·3회 모의고사 환산 총점은 "), g.chartNote);
   const r2 = ok200(await W("nv", "reportData", { term_id: I.t, class_id: I.P, k: 2 }));
   eq(r2.reports.find((x: J) => x.student_id === I.가).mock.map((m: J) => m.round), [4]);

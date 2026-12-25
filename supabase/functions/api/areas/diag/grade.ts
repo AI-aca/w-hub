@@ -63,7 +63,7 @@ export default [
       let n = 0;
       for (const [k, v] of Object.entries(sc as Record<string, unknown>)) {
         const it = maxOf.get(Number(k));
-        if (!it) fail("이 응시에 없는 문항이 있습니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+        if (!it) fail("이 응시에 없는 문항이 있습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
         const s = scoreIn(v, it!.max as number, `${it!.no}번 점수`);
         const u = await tx`update assess.item_scores set score = ${s}, correct = ${s == null ? null : s >= (it!.max as number)}, ai_failed = case when ${s == null} then ai_failed else false end,
             ver = ver + 1, updated_at = now(), updated_by = ${me.email} where attempt_id = ${a.id} and item_id = ${Number(k)} and score is distinct from ${s} returning item_id`;

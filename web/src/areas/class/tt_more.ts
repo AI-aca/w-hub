@@ -1,6 +1,6 @@
 // 시간표 덧붙임(옛 실전특강 사이트에서 빠졌던 것 — 총괄 항목 175 묶음 B, 대조표 reports/ui/Gp22Miss7Kq4Rv8.md 7 · 8):
 //   날짜별 회차의 모의고사 · 해설 칸(8) — 학기에 이은 모의고사 회차 날짜(서버 termMockDays, 점수 없음)로 셈:
-//     그 날짜의 회차 줄 = 'n회', 모의고사 날 뒤 첫 수업 회차 = 'n회차 해설'(옛 규칙 글 "해설은 다음 특강 회차 수업에서 진행").
+//     그 날짜의 회차 줄 = 'n회', 모의고사 날 뒤 첫 수업 회차 = 'n회 해설'(옛 규칙 글 "해설은 다음 특강 회차 수업에서 진행").
 //     해설 날을 손으로 정한 회(0045 review_on)는 그 날짜. 관리 권한은 해설 칸을 눌러 고친다(원장님 12-24).
 //   요일 틀 아래 세 표(7): 교시 구성(요일마다 시간대 차례 · 사이 쉬는 시간) · 담당 강사(반 × 과목, 맡은 회차 많은 차례) ·
 //     정상주 / 모의고사주 시간표(주차 이름으로 묶은 주 가운데 모의고사 날이 든 주 = 모의고사주, 칸마다 가장 많은 과목 · 강사).
@@ -37,7 +37,7 @@ export function mockMarks(ss: Session[], days: MockDay[]): { on: Map<number, str
     // 같은 날 회차가 여럿이면 마지막(저녁) 회차에 — 모의고사는 수업 뒤 저녁에 본다(옛 계획 글 18:20~22:00)
     if (same.length) add(on, same[same.length - 1].id, `${d.no}회`); else loose.push(d);
     const next = d.review_on ? cls.find((s) => s.on_date === d.review_on) : cls.find((s) => s.on_date > d.date);
-    if (next) { add(review, next.id, `${d.no}회차 해설`); rno.set(next.id, [...(rno.get(next.id) ?? []), d.no]); } else off.push({ no: d.no, date: d.review_on ?? null });
+    if (next) { add(review, next.id, `${d.no}회 해설`); rno.set(next.id, [...(rno.get(next.id) ?? []), d.no]); } else off.push({ no: d.no, date: d.review_on ?? null });
   }
   return { on, review, loose, rno, off };
 }
@@ -132,11 +132,11 @@ function weekKinds(days: MockDay[]): TemplateResult | typeof nothing {
 
 /** 해설 날을 고칠 수 있는가(회차 저장 termMockSave 와 같은 권한) */
 const canReview = (app: App): boolean => can(app, "scores_weekly", "admin");
-const reviewBtn = (app: App, no: number, label: string) => html`<button class="btn sm" aria-label=${`${no}회차 해설 날 고치기`} @click=${() => reviewDialog(app, no)}>${label}</button>`;
+const reviewBtn = (app: App, no: number, label: string) => html`<button class="btn sm" aria-label=${`${no}회 해설 날 고치기`} @click=${() => reviewDialog(app, no)}>${label}</button>`;
 /** 날짜별 회차의 해설 칸: 관리 권한이면 누르는 단추, 아니면 글자 */
 export function reviewCell(app: App, mk: ReturnType<typeof mockMarks>, id: number): TemplateResult | string {
   const nos = mk.rno.get(id) ?? [];
-  return !nos.length ? "-" : canReview(app) ? html`${nos.map((n) => reviewBtn(app, n, `${n}회차 해설`))}` : mk.review.get(id)!;
+  return !nos.length ? "-" : canReview(app) ? html`${nos.map((n) => reviewBtn(app, n, `${n}회 해설`))}` : mk.review.get(id)!;
 }
 
 /** 해설 날 고치기: 날짜 하나. 비우면 다음 수업 날로 돌아간다 */
@@ -144,7 +144,7 @@ function reviewDialog(app: App, no: number): void {
   const term = S.termId, day = mockDays(app).find((d) => d.no === no);
   if (!day) return;
   let v = day.review_on ?? "", busy = false, err = "";
-  openDialog(`${no}회차 해설 날`, (close, redraw) => {
+  openDialog(`${no}회 해설 날`, (close, redraw) => {
     const save = async (to: string) => {
       if (busy) return;
       busy = true; err = ""; redraw();
@@ -166,5 +166,5 @@ function reviewDialog(app: App, no: number): void {
 /** 날짜별 회차 표 아래: 수업 회차가 없는 날의 모의고사 · 해설 */
 export function looseLine(app: App, mk: ReturnType<typeof mockMarks>): TemplateResult {
   return html`${mk.loose.length ? html`<div class="note" data-testid="tt-mock-loose" style="margin-top:8px">수업 회차가 없는 날의 ${EV}: ${mk.loose.map((d) => `${d.no}회 ${dlabel(d.date)}`).join(" · ")}</div>` : nothing}
-    ${mk.off.length ? html`<div class="note" data-testid="tt-review-off" style="margin-top:8px">수업 회차가 없는 날의 해설: ${mk.off.map((x) => { const t = `${x.no}회차 해설 ${x.date ? dlabel(x.date) : "날 없음"}`; return canReview(app) ? html`${reviewBtn(app, x.no, t)} ` : `${t} `; })}</div>` : nothing}`;
+    ${mk.off.length ? html`<div class="note" data-testid="tt-review-off" style="margin-top:8px">수업 회차가 없는 날의 해설: ${mk.off.map((x) => { const t = `${x.no}회 해설 ${x.date ? dlabel(x.date) : "날 없음"}`; return canReview(app) ? html`${reviewBtn(app, x.no, t)} ` : `${t} `; })}</div>` : nothing}`;
 }

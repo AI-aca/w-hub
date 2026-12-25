@@ -79,7 +79,7 @@ export default [
       const exclude = school !== ALL_SCHOOLS && b.exclude_common === true;
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-ciq|${ws}|${year}|${school}`}))`;
       const cur = await groupOf(tx, ws, year, school);
-      if (String(b.sig ?? "") !== cur.sig) fail("그사이 다른 분이 이 학교 공통면접질문을 고쳤습니다. 다시 불러온 뒤 다시 저장하세요.", 409, "conflict");
+      if (String(b.sig ?? "") !== cur.sig) fail("그사이 다른 분이 이 학교 공통면접질문을 고쳤습니다. 다시 불러온 뒤 저장하세요.", 409, "conflict");
       if (JSON.stringify(cur.questions) === JSON.stringify(qs) && cur.exclude_common === exclude) return { ok: true, unchanged: true, ...cur };
       await tx`delete from admission.common_interview_questions where workspace_id = ${ws} and school_year = ${year} and school_name = ${school}`;
       if (qs.length) {

@@ -1,5 +1,5 @@
 // 학생 링크 화면(6-11) — 로그인 없이 `?student=<링크>`(또는 옛 주소처럼 `?id=`)로 여는 화면. 원본(과학고 사이트 eb11e38)의 학생 모드:
-//   메뉴 5개 = 자기소개서 · 예상질문 연습 · 입학요강 · 기출문제 · 사용안내. 처음은 자기소개서(원본과 같음).
+//   메뉴 5개 = 자소서 · 예상질문 연습 · 입학요강 · 기출문제 · 사용안내. 처음은 자소서(원본과 같음).
 //   - 이 화면은 선생님 화면(로그인·메뉴·작업공간)을 전혀 그리지 않는다. main.ts 의 boot 첫 줄이 주소를 보고 여기로 보낸다.
 //   - 서버는 학생용 동작(stu*)만 부른다. 로그인한 선생님이 이 주소를 열어도 학생 화면만 보이고, 선생님 동작은 부르지 않는다
 //     (보내는 요청에 선생님 로그인 값이 붙어도 학생용 동작은 링크만 보고 그 값을 쓰지 않는다 — 서버 lib/admission_studentlink.ts).
@@ -17,9 +17,9 @@ import { stuAsgPage } from "./assignments";
 import "./stu.css";
 
 export type Menu = "ps" | "interview" | "guide" | "exam" | "help";
-const MENUS: [Menu, string][] = [["ps", "자기소개서"], ["interview", "예상질문 연습"], ["guide", "입학요강"], ["exam", "기출문제"], ["help", "사용안내"]];
+const MENUS: [Menu, string][] = [["ps", "자소서"], ["interview", "예상질문 연습"], ["guide", "입학요강"], ["exam", "기출문제"], ["help", "사용안내"]];
 /** 작업공간 B(외고·국제고, 7단계): 4개 — 기출문제 없음, 예상질문 연습에 공통과제를 더해 '과제 및 예상질문 연습'(54번 E-6·E-12) */
-const FO_MENUS: [Menu, string][] = [["ps", "자기소개서"], ["interview", "과제 및 예상질문 연습"], ["guide", "입학요강"], ["help", "사용안내"]];
+const FO_MENUS: [Menu, string][] = [["ps", "자소서"], ["interview", "과제 및 예상질문 연습"], ["guide", "입학요강"], ["help", "사용안내"]];
 export const isFoHome = (h: Home | null): boolean => h?.ws === "yonsei";
 export interface Home {
   student: { name: string; school_name: string; center: string }; school_year: number; target: string; essay_status: string; locked: boolean;
@@ -70,7 +70,7 @@ function view(): TemplateResult {
 
 function body(h: Home): TemplateResult {
   switch (ST.menu) {
-    case "ps": return html`<h1 class="stu-h">자기소개서</h1>${warning()}${essayHome(h)}`;
+    case "ps": return html`<h1 class="stu-h">자소서</h1>${warning()}${essayHome(h)}`;
     case "interview": return (isFoHome(h) ? stuAsgPage(sapi, redraw, h) : null) ?? iqHome(h);
     case "guide": return matPage(ST.menu, isFoHome(h));
     case "exam": return isFoHome(h) ? matPage("guide", true) : matPage(ST.menu);
@@ -78,7 +78,7 @@ function body(h: Home): TemplateResult {
   }
 }
 
-/** 학생 경고 띠(자기소개서 메뉴): 지켜야 할 것 한 줄만. 크롬 권장 글은 사용안내 메뉴에 둔다(총괄 msg_18847f17d3c4) */
+/** 학생 경고 띠(자소서 메뉴): 지켜야 할 것 한 줄만. 크롬 권장 글은 사용안내 메뉴에 둔다(총괄 msg_18847f17d3c4) */
 const warning = () => html`<div class="callout al-in stu-warn" role="note">공용 PC 에서는 다 쓴 뒤 브라우저를 닫아 주세요. 이 화면의 주소는 다른 사람에게 보내지 마세요.</div>`;
 
 /** 원본 표의 한 줄을 칸 이름 · 값으로 쌓아 보인다(휴대폰에서 옆으로 밀지 않게) */

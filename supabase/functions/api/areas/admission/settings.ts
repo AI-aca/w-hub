@@ -12,11 +12,11 @@ import { fail, str } from "../../lib/util.ts";
 import { admWideOnly, admWs, AREA, baseAtOpt, isForeign, onlyWeizAdm, sameAt, scoringOf } from "../../lib/admission_scope.ts";
 import { aiReady, FOREIGN_ONLY_KEYS, PROMPT_AREA, PROMPT_KEYS, type PromptKey } from "../../lib/admission_ai.ts";
 
-/** 지시문 이름(원본 viewSettings 의 PN 그대로). fo_report = 작업공간 B AI 자동 채점의 종합 총평(7-D) */
+/** 지시문 이름(원본 viewSettings 의 PN 그대로). fo_report = 작업공간 B AI 자동 채점의 총평(7-D) */
 export const PROMPT_NAME: Record<PromptKey, string> = {
   pdf: "글자로 바꾸기", common: "공통 지침", area1: "영역1 학업역량(1~12)", area2: "영역2 진로적합성(13~18)", area3: "영역3 인성(19~30)", gate: "내신 관문 뽑기", advice: "처방(조언) 만들기", ex_keep: "합격 사례 문장 거르기",
   essay_help: "자소서 AI 도움받기", essay_check: "자소서 항목별 체크리스트", iq_ps: "예상질문 만들기(자소서 기반)", iq_record: "예상질문 만들기(생기부 기반)",
-  fo_report: "AI 채점 종합 총평(외고·국제고)",
+  fo_report: "AI 채점 총평(외고·국제고)",
 };
 const MAX_PROMPT = 100_000;
 /** 작업공간마다 고를 수 있는 지시문(작업공간 B 전용 키는 B 에만) */

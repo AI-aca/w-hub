@@ -94,7 +94,7 @@ export default [
       if (d.field === "*") {
         const cur = { author: p.author, comment: p.comment, questions: rows.map((r) => pickQ(r)) };
         const aft = d.after as { author: string; comment: string; questions: (Question & { id: number })[] };
-        if (!same(cur, { author: aft.author, comment: aft.comment, questions: aft.questions.map((q) => pickQ(q)) })) fail("올린 뒤에 내용이 바뀌었습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
+        if (!same(cur, { author: aft.author, comment: aft.comment, questions: aft.questions.map((q) => pickQ(q)) })) fail("올린 뒤에 내용이 바뀌었습니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
         const bef = d.before as typeof aft;
         await writeOrder(tx, p.id, bef.questions.map((q) => ({ id: q.id, q: pickQ(q) })) /* 올리기 전 번호 그대로(올릴 때 지운 번호라 지금 줄과 겹치지 않음) */);
         await tx`update exam_analysis.papers set author = ${bef.author}, comment = ${bef.comment} where id = ${p.id}`;
@@ -104,7 +104,7 @@ export default [
       } else if (d.field === "") {
         const has = rows.some((r) => r.id === d.q_id);
         const want = d.before as RowSnap | null, was = d.after as RowSnap | null;
-        if (has !== (was !== null)) fail("그 뒤에 이 줄이 바뀌었습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
+        if (has !== (was !== null)) fail("그 뒤에 이 줄이 바뀌었습니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
         if (want === null) {
           const s = snapOf(rows, d.q_id!);
           await tx`delete from exam_analysis.paper_questions where id = ${d.q_id}`;
@@ -120,7 +120,7 @@ export default [
         }
       } else if (d.field === "#order") {
         const s = snapOf(rows, d.q_id!) ?? fail("삭제된 줄입니다. 먼저 줄 삭제를 되돌리세요.", 409, "row_deleted");
-        if (s.after_id !== Number(d.after)) fail("그 뒤에 줄 순서가 또 바뀌었습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
+        if (s.after_id !== Number(d.after)) fail("그 뒤에 줄 순서가 또 바뀌었습니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
         const target = Number(d.before);
         if (target !== 0 && !rows.some((r) => r.id === target && r.id !== d.q_id)) fail("원래 위에 있던 줄이 지워져 자리를 되돌릴 수 없습니다.", 409, "conflict");
         const order: { id?: number; q: Question }[] = rows.filter((r) => r.id !== d.q_id).map((r) => ({ id: r.id, q: pickQ(r) }));
@@ -131,14 +131,14 @@ export default [
       } else if (d.q_id == null) {
         if (!isPaperField(d.field)) fail("되돌릴 수 있는 칸이 아닙니다.");
         const f = d.field as PaperField, now = String(p[f] ?? "");
-        if (now !== String(d.after ?? "")) fail("그 뒤에 이 칸이 또 바뀌었습니다. 다시 불러온 뒤 다시 하세요.", 409, "cell_conflict");
+        if (now !== String(d.after ?? "")) fail("그 뒤에 이 칸이 또 바뀌었습니다. 다시 불러온 뒤 해 주세요.", 409, "cell_conflict");
         await tx`update exam_analysis.papers set ${tx({ [f]: String(d.before ?? "") } as Record<string, string>)} where id = ${p.id}`;
         await undo({ q_id: null, field: f, before: now, after: String(d.before ?? ""), label: d.label });
       } else {
         if (!isQField(d.field)) fail("되돌릴 수 있는 칸이 아닙니다.");
         const f = d.field as QField, r = rows.find((x) => x.id === d.q_id);
         if (!r) fail("삭제된 줄입니다. 먼저 줄 삭제를 되돌리세요.", 409, "row_deleted");
-        if (r![f] !== String(d.after ?? "")) fail("그 뒤에 이 칸이 또 바뀌었습니다. 다시 불러온 뒤 다시 하세요.", 409, "cell_conflict");
+        if (r![f] !== String(d.after ?? "")) fail("그 뒤에 이 칸이 또 바뀌었습니다. 다시 불러온 뒤 해 주세요.", 409, "cell_conflict");
         const v = String(d.before ?? "");
         if (blankRow({ ...pickQ(r!), [f]: v })) fail("되돌리면 빈 줄이 됩니다. 줄 삭제를 쓰세요.", 409, "empty_row");
         await tx`update exam_analysis.paper_questions set ${tx({ [f]: v } as Record<string, string>)} where id = ${r!.id}`;

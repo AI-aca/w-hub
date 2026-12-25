@@ -100,7 +100,7 @@ async function kpis(v: Locator): Promise<[string, string][]> {
   const b = await v.locator(".rp-kpi > div > b").allInnerTexts(), c = await v.locator(".rp-kpi > div > small").allInnerTexts();
   return b.map((x, i) => [x.trim(), c[i].trim().split(" ").at(-1)!]);
 }
-/** 흐름 그래프의 점 값(마우스를 올리면 보이는 글): '이름 n회차 v점' */
+/** 흐름 그래프의 점 값(마우스를 올리면 보이는 글): '이름 n회 v점' */
 const trend = (v: Locator) => v.getByRole("img", { name: "모의고사 종합 추이(200점)" });
 const marks = (v: Locator) => trend(v).locator("title").allTextContents();
 /** 학생 선 조각 수(학생 색 --chart-1 선). 결시 회에서 끊기면 조각이 늘어난다 */
@@ -200,8 +200,8 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   expect((await v.locator(".rp-kpi > div > small:not([data-testid])").allInnerTexts()).map((t) => t.replace(/ [\d.-]+$/, "")), "숫자 칸 반 평균 이름").toEqual(["본 회차 반 평균", "본 회차 반 평균", "본 회차 반 평균", "반 평균"]);
   await expect(v.locator(".rp-avg")).toContainText("본 회차 반 평균(위 숫자 칸) = 이번 기간에 이 학생이 본 회차마다의 반 평균을 다시 평균한 값");
   const mk = await marks(v);
-  for (const [m, c] of H1["가상리포갑"].me) expect(mk, `학생 ${m}회`).toContain(`가상리포갑 ${m}회차 ${f1(c)}점`);
-  for (const [m, c] of H1["가상리포갑"].avg) expect(mk, `반 평균 ${m}회`).toContain(`반 평균 ${m}회차 ${f1(c)}점`);
+  for (const [m, c] of H1["가상리포갑"].me) expect(mk, `학생 ${m}회`).toContain(`가상리포갑 ${m}회 ${f1(c)}점`);
+  for (const [m, c] of H1["가상리포갑"].avg) expect(mk, `반 평균 ${m}회`).toContain(`반 평균 ${m}회 ${f1(c)}점`);
   await expect(v.getByRole("img", { name: "모의고사 종합 추이(200점)" })).toContainText(`안전선 ${f1(CUT[2])}`);
   await expect(v.getByRole("img", { name: "모의고사 종합 추이(200점)" })).toContainText(`학생 ${f1(H1["가상리포갑"].me.at(-1)![1])}`);
   await shot(page, "보기창_갑_1차_흐름그래프");
@@ -236,13 +236,13 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   expect(await kpis(v), "을 1차 숫자 넷(1 · 2회만)").toEqual(want(he));
   const gapIs = async (c: Locator, m: number[]) => {
     await expect(c.locator(".tr-gap"), "그래프 빈 회 글자").toHaveCount(m.length);
-    for (const x of m) await expect(c.locator(".tr-gap title").filter({ hasText: new RegExp(`^미응시: .+ ${x}회차\\(점수 없음\\)$`) }), `${x}회 결시`).toHaveCount(1);
+    for (const x of m) await expect(c.locator(".tr-gap title").filter({ hasText: new RegExp(`^미응시: .+ ${x}회\\(점수 없음\\)$`) }), `${x}회 결시`).toHaveCount(1);
   };
   await gapIs(trend(v), [3]);
   expect((await marks(v)).filter((t) => t.startsWith("가상리포을 ")).length, "을 점 = 본 회 1 · 2회").toBe(2);
   await expect(v.locator(".rp-call")).toContainText("3회는 미응시(점수 없음)이라 기간 평균은 본 회차만으로 냈습니다.");
   await expect(v.locator(".rp-gap"), "성적표 3회 칸 = 결시").toHaveText(/미응시/);
-  await expect(v.locator(".rp-t.rk thead th").filter({ hasText: "3회차" })).toHaveCount(1);
+  await expect(v.locator(".rp-t.rk thead th").filter({ hasText: "3회" })).toHaveCount(1);
   await shot(page, "보기창_을_1차_끝회결시");
   await v.locator(".rp-gap").scrollIntoViewIfNeeded();
   await shot(page, "보기창_을_1차_성적표_결시");
@@ -267,8 +267,8 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   await expect(v.locator(".rp-id .namebox")).toHaveText("가상리포을");
   expect(await kpis(v), "을 2차 숫자 넷").toEqual(want(H2["가상리포을"]));
   const mk2 = await marks(v);
-  for (const [m, c] of H2["가상리포을"].me) expect(mk2, `을 ${m}회`).toContain(`가상리포을 ${m}회차 ${f1(c)}점`);
-  expect(mk2.some((t) => t.startsWith("가상리포을 3회차")), "을은 3회를 안 봐 점 없음").toBe(false);
+  for (const [m, c] of H2["가상리포을"].me) expect(mk2, `을 ${m}회`).toContain(`가상리포을 ${m}회 ${f1(c)}점`);
+  expect(mk2.some((t) => t.startsWith("가상리포을 3회")), "을은 3회를 안 봐 점 없음").toBe(false);
   await gapIs(trend(v), H2["가상리포을"].gap);
   expect(await stuRuns(trend(v)), "학생 선이 3회에서 끊김(1~2회 · 4~6회 두 조각)").toBe(2);
   await expect(v.getByRole("img", { name: "모의고사 종합 추이(200점)" }).locator("rect").first(), "이번 기간(4~6회) 칸").toBeVisible();

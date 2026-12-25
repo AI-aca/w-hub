@@ -76,7 +76,7 @@ export default [
       if (ids.some((x) => !Number.isSafeInteger(x))) fail("줄 번호가 올바르지 않습니다.");
       ids.sort((x, y) => x - y);
       const locked = await tx`select id::int as id from assess.attempts where assessment_id = ${e.id} and kind = 'naesin' and id = any(${ids}::bigint[]) order by id for update`;
-      if (locked.length !== ids.length) fail("이 시험의 줄이 아닌 것이 있습니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+      if (locked.length !== ids.length) fail("이 시험의 줄이 아닌 것이 있습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
       const rows = new Map((await rowsOf(tx, e.id, { ids })).map((r) => [r.id, r]));
       const bad: string[] = [], clash: string[] = [], todo: { r: NRow; f: Field; before: unknown; v: string | number | null }[] = [];
       const seen = new Set<string>();

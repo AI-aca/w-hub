@@ -29,7 +29,7 @@ async function attemptOf(tx: Tx, e: Exam, id: unknown, a: AreaAccess): Promise<A
                               coalesce(s.name || case when s.name_no > 0 then s.name_no::text else '' end, '보존용 기록') as label
                        from assess.attempts x left join people.students s on s.id = x.student_id
                        where x.id = ${numIn(id, "응시 줄 번호")} and x.assessment_id = ${e.id} for update of x`;
-  if (!t) fail("이 시험의 응시 줄이 아닙니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!t) fail("이 시험의 응시 줄이 아닙니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
   canEdit(a, t as unknown as Att);
   return t as unknown as Att;
 }
@@ -42,7 +42,7 @@ const MAX_PASTE = 5000;
 async function itemOf(tx: Tx, e: Exam, id: unknown) {
   const [i] = await tx`select i.id::int as id, i.no, i.area, i.max::float as max, s.key from assess.items i join assess.sections s on s.id = i.section_id
                        where i.id = ${numIn(id, "문항 번호")} and i.assessment_id = ${e.id}`;
-  if (!i) fail("이 시험의 문항이 아닙니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!i) fail("이 시험의 문항이 아닙니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
   return i as unknown as { id: number; no: string; area: string; max: number; key: Subj };
 }
 async function cur(tx: Tx, attId: number, itemId: number): Promise<number | null> {
@@ -114,7 +114,7 @@ export default [
                                from assess.attempts x left join people.students s on s.id = x.student_id
                                where x.assessment_id = ${e.id} and x.id = any(${aids}) order by x.id for update of x`;
       const atts = new Map(attRows.map((r) => [r.id as number, r as unknown as Att]));
-      if (atts.size !== new Set(cells.map((x) => String(x.attempt_id))).size) fail("이 시험의 응시 줄이 아닌 것이 있습니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+      if (atts.size !== new Set(cells.map((x) => String(x.attempt_id))).size) fail("이 시험의 응시 줄이 아닌 것이 있습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
       for (const t of atts.values()) canEdit(access!, t);
       type It = { id: number; no: string; area: string; max: number; key: Subj };
       const items = new Map((await tx`select i.id::int as id, i.no, i.area, i.max::float as max, s.key from assess.items i join assess.sections s on s.id = i.section_id
@@ -126,7 +126,7 @@ export default [
       const seen = new Set<string>();
       for (const x of cells) {
         const t = atts.get(Number(x.attempt_id))!, it = items.get(Number(x.item_id));
-        if (!it) return fail("이 시험의 문항이 아닌 것이 있습니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+        if (!it) return fail("이 시험의 문항이 아닌 것이 있습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
         const k = `${t.id}:${it.id}`;
         if (seen.has(k)) continue;
         seen.add(k);

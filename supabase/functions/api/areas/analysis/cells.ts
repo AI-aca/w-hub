@@ -137,7 +137,7 @@ export default [
         todo.push({ c, where, before: now, v });
       }
       if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${list(bad)}`, 400, "bad_value");
-      if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${list(clash)}. 다시 불러온 뒤 다시 해 주세요.`, 409, "cell_conflict");
+      if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${list(clash)}. 다시 불러온 뒤 해 주세요.`, 409, "cell_conflict");
       const next = new Map(rows.map((r) => [r.id, pickQ(r)]));
       const pset: Record<string, string> = {};
       for (const t of todo) {
@@ -232,10 +232,10 @@ export default [
       const { paper: p } = await paperById(tx, ws, access!, b.id, true);
       const rows = await qRows(tx, p.id), ids = rows.map((r) => r.id);
       const i = ids.indexOf(qid), j = ids.indexOf(over);
-      if (i < 0 || j < 0) fail("그사이 줄이 삭제됐습니다. 다시 불러온 뒤 다시 해 주세요.", 409, "order_changed");
+      if (i < 0 || j < 0) fail("그사이 줄이 삭제됐습니다. 다시 불러온 뒤 해 주세요.", 409, "order_changed");
       const done = up ? i === j - 1 : i === j + 1;
       if (done) return { ok: true, order: ids, ver: p.ver, prev_ver: p.ver };
-      if (up ? j !== i - 1 : j !== i + 1) fail("그사이 줄 순서가 바뀌었습니다. 다시 불러온 뒤 다시 해 주세요.", 409, "order_changed");
+      if (up ? j !== i - 1 : j !== i + 1) fail("그사이 줄 순서가 바뀌었습니다. 다시 불러온 뒤 해 주세요.", 409, "order_changed");
       const before = snapOf(rows, qid)!.after_id;
       const order = rows.map((r) => ({ id: r.id, q: pickQ(r) }));
       [order[i], order[j]] = [order[j], order[i]];

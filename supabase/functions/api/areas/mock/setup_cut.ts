@@ -156,7 +156,7 @@ export default [
         todo.push({ table: c.table, id: c.id, field: c.field, want });
       }
       if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${list(bad)}`, 400, "bad_value");
-      if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${list(clash)}. 다시 불러온 뒤 다시 해 주세요.`, 409, "cell_conflict");
+      if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${list(clash)}. 다시 불러온 뒤 해 주세요.`, 409, "cell_conflict");
       const subj = new Set<Subj>();
       for (const t of todo) {
         if (t.table === "item") {

@@ -139,7 +139,7 @@ async function lockItems(tx: Tx, ws: string, ids: number[]): Promise<Map<number,
   if (aids.length) await tx`select id from assess.attempts where id = any(${aids}::bigint[]) order by id for update`;
   // 잠그는 사이에 이름·학년을 고쳤거나 지웠으면 다시 읽은 묶음에서 빠지거나 옮겨 간다. 잠그지 않은 응시는 잇지 않는다
   const now = await read(), locked = new Set(aids);
-  for (const it of now.values()) if (it.attempts.some((a) => !locked.has(a))) fail("그사이 응시가 바뀌었습니다. 다시 불러온 뒤 다시 고르세요.", 409, "conflict");
+  for (const it of now.values()) if (it.attempts.some((a) => !locked.has(a))) fail("그사이 응시가 바뀌었습니다. 다시 불러온 뒤 고르세요.", 409, "conflict");
   return now;
 }
 /** 고른 건들의 응시를 학생과 잇고 확인 목록을 끝낸다(바뀌기 전 값은 payload.decision) */
@@ -169,7 +169,7 @@ export async function decideDiag(tx: Tx, ws: string, id: number, kind: "same" | 
   }
   if (!it.attempts.length) fail("이을 응시가 없습니다. [후보 찾기]를 눌러 목록을 새로 고치세요.", 409, "conflict");
   if (kind === "same") {
-    if (!to || !it.cands.some((c) => c.id === to) || !(await liveOf(tx, ws, [to])).has(to)) fail("후보에 없는 학생입니다. 다시 불러온 뒤 다시 고르세요.", 409, "conflict");
+    if (!to || !it.cands.some((c) => c.id === to) || !(await liveOf(tx, ws, [to])).has(to)) fail("후보에 없는 학생입니다. 다시 불러온 뒤 고르세요.", 409, "conflict");
     const n = await link(tx, [{ it, to: to! }], by);
     await log(tx, by, "같은 학생 합치기", { queue: id, source: SRC, to, rows: n }, ws, "students");
     return out(n);

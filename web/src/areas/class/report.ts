@@ -173,7 +173,7 @@ async function makeNow(app: App): Promise<void> {
     if (!p.ready) { toast("리포트 기간을 저장할 곳이 아직 준비되지 않았습니다.", "bad"); return; }
     if (p.saved || p.periods.length) { R.dirty = -1; toast("그사이 리포트 기간이 생겨 다시 불러왔습니다."); return; }
     if (!rs.length) { toast(`시험 날이 지난 ${EV}가 아직 없습니다. 시험을 본 뒤 다시 눌러 주세요.`, "bad"); return; }
-    if (!(await ask("지금까지로 리포트 만들기", `지금까지 본 ${rs.map((r) => `${r.round}회차(${r.date.slice(5)})`).join(" · ")}로 '1차' 리포트를 만듭니다. 이 뒤로는 이 학기 리포트가 3회씩 저절로 묶이지 않습니다. 시험을 더 보면 실전특강 설정 › 평가·경보 기준의 '리포트 기간'에서 회차를 넣거나 [3회씩으로 되돌리기]를 누르세요.`, "만들기"))) return;
+    if (!(await ask("지금까지로 리포트 만들기", `지금까지 본 ${rs.map((r) => `${r.round}회(${r.date.slice(5)})`).join(" · ")}로 '1차' 리포트를 만듭니다. 이 뒤로는 이 학기 리포트가 3회씩 저절로 묶이지 않습니다. 시험을 더 보면 실전특강 설정 › 평가·경보 기준의 '리포트 기간'에서 회차를 넣거나 [3회씩으로 되돌리기]를 누르세요.`, "만들기"))) return;
     const x = await api<{ conflict?: boolean }>("reportPeriodSave", { term_id: t, from: [], periods: [{ no: 1, name: "1차", ids: rs.map((r) => r.assessment_id) }] });
     weeklyDirty.n++;
     toast(x.conflict ? "그사이 다른 분이 리포트 기간을 정해 다시 불러왔습니다." : "리포트를 만들었습니다.", x.conflict ? "bad" : "ok");
@@ -273,13 +273,13 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
   const course = S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
   const org = wsName(app); // 학원 이름은 서버가 준 작업공간 이름(코드에 적지 않음)
   // 머리·꼬리 = 출력물 공용 틀(shared/ui/paper.ts): 출력물 로고 · 기관 이름 · 제목 · 한 줄 정보 / 만든 날 · 쪽 · 작업공간 이름
-  const meta: PaperMeta = { ws: app.ws, org, title: "학습 성취 분석 리포트", info: `${course} · ${term} · 리포트 ${kn} (${EV} ${rl}회차) · ${r.name}` };
+  const meta: PaperMeta = { ws: app.ws, org, title: "학습 성취 분석 리포트", info: `${course} · ${term} · 리포트 ${kn} (${EV} ${rl}회) · ${r.name}` };
   const page = (n: number, inner: TemplateResult) => paperSheet(meta, inner, { page: n, pages: 3, cls: "rp-page" });
   const h = r.habit!;
   return html`<div class="rp-sheet">
   ${page(1, html`
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
-      <span class="pill">${term} · <span class="nw">리포트 ${kn}</span> <span class="nw">(${EV} ${rl}회차)</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
+      <span class="pill">${term} · <span class="nw">리포트 ${kn}</span> <span class="nw">(${EV} ${rl}회)</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum"><p>${r.summary.text}</p>
       <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}${partTag(x.part)}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>${x.l.startsWith(EV) ? "본 회차 반 평균" : "반 평균"} ${f1(x.c)}</small>${x.l === "최종 종합점수" && d.win ? html`<small data-testid="rp-upto">${countDay(d.win.upto)} 까지</small>` : nothing}</div>`)}</div></div>
     <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선 · 연한 칸이 이번 기간</small></h3>
@@ -290,7 +290,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
     <p class="note rp-avg"><b>본 회차 반 평균</b>(위 숫자 칸) = 이번 기간에 이 학생이 본 회차마다의 반 평균을 다시 평균한 값 · 강점 · 보완할 점의 <b>반 평균</b> = 학기 첫 회부터 이 기간 끝 회까지 학생마다 낸 평균을 반 학생들끼리 평균한 값</p>
   `)}
   ${page(2, html`
-    <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${rl}회차 · 과목별 원점수 · 평균 · 상위 %</small></h3>
+    <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${rl}회 · 과목별 원점수 · 평균 · 상위 %</small></h3>
     ${mockTable(r.mock, undefined, r.mockGap)}
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3개 회차 · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "-"}</small></h3>
     ${admTable(r)}

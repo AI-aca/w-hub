@@ -26,7 +26,7 @@ async function list(tx: Tx, ws: string, paperId: number | null) {
 }
 const sessionOfWs = async (tx: Tx, ws: string, id: unknown) => {
   const [s] = await tx`select id::int as id, status, attempt_id::int as attempt_id, ver from assess.diag_sessions where id = ${numIn(id, "응시 번호")} and workspace_id = ${ws} for update`;
-  if (!s) fail("없는 응시입니다. 목록을 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!s) fail("없는 응시입니다. 목록을 다시 불러온 뒤 해 주세요.", 404, "not_found");
   return s;
 };
 /** 겹치지 않는 새 코드(지문이 겹치면 다시 뽑음) */

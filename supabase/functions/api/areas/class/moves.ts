@@ -47,7 +47,7 @@ export default [
         if (!last) fail("바로잡을 반 이동이 없습니다.", 400, "no_fix");
         if (last!.kind === "바로잡음") fail("바로 앞 줄이 이미 바로잡음입니다. 다시 옮기려면 승급·하락·기타로 옮기세요.", 400, "no_fix");
         if (last!.from_class == null) fail("반이 없던 학생의 입반은 바로잡을 수 없습니다. 반편성 표에서 반을 비우세요.", 400, "no_fix");
-        if (last!.to_class !== b.cur.class_id) fail("지금 반이 마지막 반 이동과 다릅니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
+        if (last!.to_class !== b.cur.class_id) fail("지금 반이 마지막 반 이동과 다릅니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
         if (body.to_class != null && body.to_class !== "" && Number(body.to_class) !== last!.from_class) fail("바로잡음은 바로 앞 반 이동의 옛 반으로만 됩니다.", 400, "no_fix");
         fixes = last!.id;
       }
@@ -123,7 +123,7 @@ export default [
       if (sc) mustOwn(b.cur.class_id != null && sc.classes.has(b.cur.class_id));
       const periods = pausePeriods(await movesOf(tx, b.cid, b.sid));
       const id = body.id == null || body.id === "" ? null : numIn(body.id, "휴회", 1);
-      const target = id == null ? null : periods.find((p) => p.id === id) ?? fail("고칠 휴회가 없습니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+      const target = id == null ? null : periods.find((p) => p.id === id) ?? fail("고칠 휴회가 없습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
       const span = (p: { start: string; end: string | null } | null) => (p ? `${p.start} ~ ${p.end ? `${p.end} 복귀` : "복귀 전"}` : "");
       let after: { start: string; end: string | null } | null = null;
       if (body.drop === true) {

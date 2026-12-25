@@ -305,7 +305,7 @@ export default [
       await tx`select pg_advisory_xact_lock(hashtext(${`weekly-rules|${cid}`}))`;
       const was = ruleSet(await rules(tx, cid));
       if (body.from != null && JSON.stringify(ruleSet(body.from as Record<string, unknown>)) !== JSON.stringify(was)) {
-        fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 다시 불러온 뒤 다시 적용해 주세요.", 409, "conflict");
+        fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 다시 불러온 뒤 적용해 주세요.", 409, "conflict");
       }
       // 틀린 칸은 이름으로 알린다(실전특강 걷기 12-23: 어느 칸인지 말하지 않던 것)
       const modes = { act_mode: body.act_mode || was.act_mode, test_mode: body.test_mode || was.test_mode }; // 칸 이름은 화면이 고른 셈 방식대로
@@ -330,8 +330,8 @@ export default [
         if (!ok.includes(x)) fail("셈 방식이 올바르지 않습니다.");
         return x;
       };
-      const rn = body.review_n == null || body.review_n === "" ? was.review_n : numVal(body.review_n, "복습 테스트 차수가 올바르지 않습니다.");
-      if (!Number.isInteger(rn) || rn < 1 || rn > 20) fail("복습 테스트 차수는 1~20 입니다.");
+      const rn = body.review_n == null || body.review_n === "" ? was.review_n : numVal(body.review_n, "복습 차수가 올바르지 않습니다.");
+      if (!Number.isInteger(rn) || rn < 1 || rn > 20) fail("복습 차수는 1~20 입니다.");
       const v = {
         course_id: cid, weights: tx.json(weights), hw_scale: tx.json(pick(body.hw_scale, ["A", "B", "C", "D"], 100, "과제 등급")),
         mock_mode: mode("mock_mode", ["avg", "subject"]), act_mode: mode("act_mode", ["grade", "count"]), test_mode: mode("test_mode", ["review", "week"]), review_n: rn,

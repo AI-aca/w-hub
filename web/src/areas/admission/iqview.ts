@@ -1,4 +1,4 @@
-// 입시 › 학생 한 명 › [예상질문] 탭(원본 과학고 사이트 '예상 면접 질문 연습' 창의 선생님 보기 = 답변 확인). 6-10.
+// 입시 › 학생 한 명 › [예상질문] 탭(원본 과학고 사이트 '예상 면접 질문 연습' 창의 선생님 보기 = 답 확인). 6-10.
 //   머리: 학생·학년도·학교·지원학교 칩 + 주 단추 (관리) [만들기/다시 만들기] + [인쇄·PDF]. 본문 위: [자소서 기반 | 생기부 기반] 고르기
 //   맨 아래 만든 날 줄 옆: (관리) [○○ 질문과 답 삭제] — 지울 질문 수 · 답 수를 적은 확인 창. 답이 있는 묶음은 원장만(서버 resetIq · 다시 만들기와 같은 규칙, 항목 170)
 //   안내 띠는 까닭이 있을 때 한 줄만(만드는 중 > 끝낸 학생 > 지원학교 미정 > 준비 까닭 > AI) · 긴 안내 문장 · 그림 글자 없음(총괄 msg_6193d5f6fc2e)
@@ -69,7 +69,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
     ${app.ws === "yonsei" ? asgTeacherCard(app, tid) : nothing}
     ${callouts(app, k)}
     ${s ? html`<div class="iq-grid noprint" ${fitDown(true)}>
-        <div class="card iq-list" aria-label="질문 목록"><div class="ch"><h3>${IQ_KO[k]} 답변 ${answered(k)}/${qs.length}</h3></div>
+        <div class="card iq-list" aria-label="질문 목록"><div class="ch"><h3>${IQ_KO[k]} 답 ${answered(k)}/${qs.length}</h3></div>
           <div class="cb">${qs.map((q) => html`<button class="iq-item ${q === sel ? "on" : ""}" aria-pressed=${q === sel ? "true" : "false"} @click=${() => { Q.sel = q.title; app.redraw(); }}>
             <span class="iq-t">${noPic(q.title)}</span>${(answerOf(k, q.title)?.answer ?? "").trim() ? html`<span class="chip ok">답 있음</span>` : html`<span class="chip">답 없음</span>`}
             ${annotsOf(k, q.title).length ? html`<span class="chip">첨삭 ${annotsOf(k, q.title).length}</span>` : nothing}</button>`)}</div></div>
@@ -119,7 +119,7 @@ function makeBtn(app: App, k: IqKind): TemplateResult | undefined {
   // 작업공간 B 지원학교 미정: 자소서 기반 예상질문은 막힘(생기부 기반은 됨) — 서버 409 target_unset 과 같은 규칙
   const off = !!Q.busy || run || !open() || !!why || !!iqBlock(k) || (k === "ps" && d.target === UNASSIGNED);
   // 학생 답이 있는 묶음은 원장만 다시 만든다 — 다른 계정은 단추 대신 까닭 한 줄(서버 startIq 도 막음, 총괄 msg_fea2cdb2e323)
-  if (s && !run && answered(k) && accessOf(app, "admission")?.role !== "owner") return html`<span class="note" data-act="iq-redo-blocked">답변이 있어 다시 만들 수 없음</span>`;
+  if (s && !run && answered(k) && accessOf(app, "admission")?.role !== "owner") return html`<span class="note" data-act="iq-redo-blocked">답이 있어 다시 만들 수 없음</span>`;
   return html`<button class="btn pri" ?disabled=${off} @click=${() => start(app, k)}>${run ? "만드는 중…" : s ? "다시 만들기" : "만들기"}</button>`;
 }
 /** 빈 묶음 칸 안의 [질문 만들기](관리 — 빈 묶음의 주 단추 하나, 머리에는 단추를 두지 않음). 못 만들면 단추는 꺼지고 옆에 '위 안내' 한 줄 — 까닭 글은 바로 위 안내 줄(callouts)에 이미 있어 되풀이하지 않음(찾기 시험 A33) */
@@ -137,7 +137,7 @@ function hereMake(app: App, k: IqKind): TemplateResult | typeof nothing {
 function resetBtn(app: App, k: IqKind): TemplateResult | typeof nothing {
   if (!can(app, "admission", "admin") || !setOf(k)) return nothing;
   // 학생 답이 있는 묶음은 원장만 삭제한다 — 다른 계정은 단추 대신 까닭 한 줄(서버 resetIq 도 막음, 다시 만들기와 같은 규칙)
-  if (answered(k) && accessOf(app, "admission")?.role !== "owner") return html`<span class="note" data-act="iq-reset-blocked">답변이 있어 삭제할 수 없음(원장만)</span>`;
+  if (answered(k) && accessOf(app, "admission")?.role !== "owner") return html`<span class="note" data-act="iq-reset-blocked">답이 있어 삭제할 수 없음(원장만)</span>`;
   const key = jobKey(k, bOf(k));
   return html`<button class="btn bad" data-act="iq-reset" ?disabled=${!!Q.busy || !!Q.jobs[key] || !open()} @click=${() => reset(app, k)}>${Q.busy === `reset-${key}` ? "삭제 중…" : resetKo(k)}</button>`;
 }
@@ -168,7 +168,7 @@ function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
     <div class="iq-sec"><b class="iq-n">${IQ_KO[k]} 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
     <div class="iq-sec"><b>출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
     ${q.tailQuestions.length ? html`<div class="iq-sec"><b>꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul></div>` : nothing}
-    <div class="iq-sec iq-ans"><b class="iq-n">${IQ_KO[k]} 답변</b>${a?.answer.trim() ? html`<span class="note"> ${dt(ymdhm(a.updated_at))} 저장</span>${answerBox(app, k, q.title, a.answer)}`
+    <div class="iq-sec iq-ans"><b class="iq-n">${IQ_KO[k]} 답</b>${a?.answer.trim() ? html`<span class="note"> ${dt(ymdhm(a.updated_at))} 저장</span>${answerBox(app, k, q.title, a.answer)}`
       : html`<div class="note">학생이 아직 답을 쓰지 않았습니다.</div>`}</div>
   </div></div>`;
 }

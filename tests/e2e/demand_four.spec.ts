@@ -150,10 +150,10 @@ test("30 · 31 · 63 평가 › 학생 상세 옆 창 · 바뀐 내역 옆 창",
   await mid(adm.locator("tbody td").first(), "영재학교 이름");
   if (!BEFORE) await expect(mk.locator("thead th").last()).toHaveText("빼기 · 다시 넣기");
   await clean(page, "학생 상세 옆 창");
-  await mk.locator("tbody tr").first().getByRole("button", { name: "1회차 빼기" }).click();
-  await d.getByLabel("1회차 빼는 까닭").fill("시험 날 몸이 아팠음(가상)");
+  await mk.locator("tbody tr").first().getByRole("button", { name: "1회 빼기" }).click();
+  await d.getByLabel("1회 빼는 까닭").fill("시험 날 몸이 아팠음(가상)");
   await d.getByRole("button", { name: "빼기 저장" }).click();
-  await expect(mk.getByRole("button", { name: "1회차 다시 넣기" })).toBeVisible();
+  await expect(mk.getByRole("button", { name: "1회 다시 넣기" })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   const lg = page.getByRole("table", { name: "바뀐 내역" });

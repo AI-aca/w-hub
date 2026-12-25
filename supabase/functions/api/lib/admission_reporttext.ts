@@ -1,4 +1,4 @@
-// 입시 채점 보고서 글 다듬기 — 작업공간 A(옛 과학고 채점, admission_scicards.ts sciReport)와 작업공간 B(외고·국제고 '종합 총평', areas/admission/foreign.ts)가 같이 쓴다.
+// 입시 채점 보고서 글 다듬기 — 작업공간 A(옛 과학고 채점, admission_scicards.ts sciReport)와 작업공간 B(외고·국제고 '총평', areas/admission/foreign.ts)가 같이 쓴다.
 //   원본: 옛 과학고·옛 외고 script.js openScoreDetailsModal 의 같은 두 식 — ① '## … SYSTEM_DATA' 뒤 전부 지우기 ② ADMIN_ONLY 구역(뒤에 '---' 가 올 때) 지우기.
 //     원본은 이 창에서 관리자 전용 구역을 누구에게나 지웠다(관리자에게도). 그래서 W-HUB 도 서버에서 역할과 상관없이 지운다.
 //   작업공간 A 는 원본과 글자까지 같게(admission_scibasis_test 무작위 대조) 기본값 그대로 쓴다.
