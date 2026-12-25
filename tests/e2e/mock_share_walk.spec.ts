@@ -1,6 +1,6 @@
 // 모의고사 두 회를 실전특강 종합 점수의 '모의고사 몫'까지 선생님이 하는 일 차례로 화면에서 걷는다(PC 1707) — 손 계산 대조.
 //   앞 걷기(모의고사 메뉴 · 실전특강 걷기)가 안 걸은 곳만: 모의고사 [순위별 정리] · 종합성적 [시험 둘 합계] →
-//   [실전특강 설정 › 평가·경보 기준] 학기에 두 회 잇기 → [평가] 반 명단(과목 종합 · 최종 · 모의고사 환산) · 학생 상세 항목별 점수(모의고사 몫) →
+//   [실전특강 설정 › 평가·경보 기준] 학기에 두 회 잇기 → [평가] 반 명단(과목 종합 · 최종 · 최근 모의 평균(3회)) · 학생 상세 항목별 점수(모의고사 몫) →
 //   셈 방식 '모의고사 몫 = 과목마다'로 바꿔 저장 → 같은 화면 값.
 //   준비(다른 메뉴의 일 — 모의고사 만들기 · 점수 넣기는 앞 걷기가 화면으로 봄)만 서버 기능으로: 과정 · 학기 · 과목 둘 · 반 · 수업 두 칸 · 학생 셋 · 모의고사 두 회(학기에는 잇지 않음).
 // 모의고사 칸: 수학 한 문항(대수, 만점 40) · 과학 한 문항(물리, 만점 30) · 환산 = 수학 × 120/40 + 과학 × 80/30(200점).
@@ -200,7 +200,7 @@ test("모의고사 순위별 정리 · 시험 둘 합계 → 실전특강 학기
   await shot(page, "설정_학기모의고사_둘");
   done("3. 학기에 모의고사 두 회 잇기", "-", "모의고사에 날짜가 있어 시험 날은 넣지 않음");
 
-  // 4. 평가 › 반 명단: 대수 · 물리 · 최종 · 모의고사 환산(최근 3개 회차 평균) = 손 계산(엑셀 방식 = 회 환산 평균)
+  // 4. 평가 › 반 명단: 대수 · 물리 · 최종 · 최근 모의 평균(3회) = 손 계산(엑셀 방식 = 회 환산 평균)
   const ev = page.locator("table.ev");
   const near = (a: number, b: number) => Math.abs(a - b) <= 0.05 + 1e-9;
   const check = async (mode: "avg" | "subject") => {
@@ -211,7 +211,7 @@ test("모의고사 순위별 정리 · 시험 둘 합계 → 실전특강 학기
     const out: string[] = [];
     for (const [nm] of STU) {
       const td = await ev.locator("tbody tr").filter({ hasText: nm }).locator("td").allInnerTexts();
-      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("최종")]), conv: Number(td[at("모의고사 환산")]) };
+      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("최종")]), conv: Number(td[at("최근 모의 평균(3회)")]) };
       const w = H[nm];
       out.push(`${nm} 대수 ${got.alg}/${f1(w.alg)} · 물리 ${got.phy}/${f1(w.phy)} · 최종 ${got.final}/${f1(w.final)} · 환산 ${got.conv}/${f1(w.conv)}`);
       expect([near(got.alg, w.alg), near(got.phy, w.phy), near(got.final, w.final), near(got.conv, w.conv)], out[out.length - 1]).toEqual([true, true, true, true]);
