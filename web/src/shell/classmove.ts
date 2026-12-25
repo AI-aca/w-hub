@@ -110,7 +110,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
               await send("classPauseSet", { id: p.id, drop: true }, "휴회를 거뒀습니다.");
             }
           }}>거두기</button>`}</td></tr>`;
-    return html`${l.periods.length ? html`<div class="tbox" style="margin-bottom:12px"><table class="t" data-testid="pause-list"><thead><tr><th>휴회 시작 날</th><th>복귀 날</th><th>메모</th><th></th></tr></thead>
+    return html`${l.periods.length ? html`<div class="tbox" style="margin-bottom:12px"><table class="t" data-testid="pause-list"><thead><tr><th>휴회 시작 날</th><th>복귀 날</th><th>메모</th><th>고치기 · 거두기</th></tr></thead>
       <tbody>${l.periods.map(row)}</tbody></table></div>` : html`<p class="note" style="margin:0 0 12px">휴회한 적이 없습니다.</p>`}
       ${left ? html`<p class="note">그만둔 학생입니다. 반편성 표에서 다시 수강으로 바꾼 뒤 휴회를 넣거나 고치세요.</p>`
         : open ? html`<div class="form" data-testid="pause-back"><label class="fld"><span>복귀 날(이날부터 다시 셈)</span><input type="date" aria-label="복귀 날" max=${today()} .value=${live(np.end || today())}

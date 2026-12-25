@@ -125,10 +125,10 @@ export function deletedCard(app: App, d: DayResp, ed: boolean): TemplateResult |
   return html`<div class="card"><div class="ch"><h3>삭제한 줄</h3><span class="chip">${e.length + x.length}개</span>
       <button class="btn sm" aria-expanded=${D.showDeleted ? "true" : "false"} @click=${() => { D.showDeleted = !D.showDeleted; app.redraw(); }}>${D.showDeleted ? "접기" : "펼치기"}</button></div>
     ${D.showDeleted ? html`<div class="cb"><div class="tbox"><table class="t" aria-label="삭제한 줄">
-      <thead><tr><th>무엇</th><th>구분</th><th>학생·내용</th><th>금액</th>${ed ? html`<th></th>` : nothing}</tr></thead>
+      <thead><tr><th>무엇</th><th>구분</th><th>학생·내용</th><th>금액</th>${ed ? html`<th>되살리기</th>` : nothing}</tr></thead>
       <tbody>${e.map((o) => html`<tr><td class="l">그날 줄</td><td>${TYPE_KO[o.type as Type]}</td><td>${o.student_name}</td><td>${o.amount == null ? "" : `${n(o.amount)}원`}</td>
         ${ed ? html`<td><button class="btn sm" ?disabled=${(!!chain && !!sideOf(o.type)) || onceBusy()} title=${chain && sideOf(o.type) ? chain : ""} aria-label=${`${o.student_name} 되살리기`} @click=${() => void restoreEntry(app, o)}>되살리기</button></td>` : nothing}</tr>`)}
-      ${x.map((o) => html`<tr><td>비용 지출</td><td>${o.method}</td><td data-wrap>${o.note}</td><td>${n(o.amount)}원</td>
+      ${x.map((o) => html`<tr><td>비용 지출</td><td>${o.method}</td><td data-wrap="mid">${o.note}</td><td>${n(o.amount)}원</td>
         ${ed ? html`<td><button class="btn sm" ?disabled=${onceBusy()} aria-label=${`비용 ${o.method} 되살리기`} @click=${() => void restoreExpense(app, o)}>되살리기</button></td>` : nothing}</tr>`)}</tbody>
     </table></div></div>` : nothing}</div>`;
 }
