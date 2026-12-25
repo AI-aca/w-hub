@@ -48,7 +48,6 @@ export function statsMain(app: App): TemplateResult {
   if (!d) return withHead(hd, waiting(C.err, () => void load(app)));
   const peak = Math.max(1, ...d.bins.map((b) => b.n));
   return withHead(hd, html`<div class="content diag" data-testid="diag-stats">
-    ${composition(d.composition)}
     <h3 class="diag-h4">응시 결과</h3>
     ${kpiGrid([
       { k: "제출한 응시", v: `${d.count}명`, s: d.ungraded ? `채점 중 ${d.ungraded}명은 평균에서 뺌` : undefined },
@@ -56,6 +55,15 @@ export function statsMain(app: App): TemplateResult {
       { k: "최고", v: d.total.top == null ? "-" : `${pt(d.total.top)}점` },
       { k: "최저", v: d.total.low == null ? "-" : `${pt(d.total.low)}점` },
     ], 4)}
+    ${/* 문항별 정답률이 이 화면의 주된 일(많이 틀린 문제) — 요약 숫자 바로 아래. 시험지 짜임(응시와 무관)은 맨 끝(찾기 시험 12-26: 1280 에서 첫 화면에 안 보였다) */ nothing}
+    <div class="card" data-testid="diag-stats-questions"><div class="ch"><h3>문항별 정답률</h3>${d.questions.length ? nothing : html`<span class="note">문항별 점수가 있는 응시가 없습니다.</span>`}</div><div class="cb flush ds-full">${table(d.questions, [
+      { key: "no", label: "번호", value: (q) => Number(q.no), num: true },
+      { key: "sec", label: "영역", value: (q) => q.section, cell: (q) => ko(q.section) },
+      { key: "dif", label: "난이도", value: (q) => q.difficulty },
+      { key: "n", label: "채점한 수", value: (q) => q.n, num: true },
+      { key: "correct", label: "만점 수", value: (q) => q.correct, num: true },
+      { key: "rate", label: "정답률", value: (q) => q.rate, num: true, cell: (q) => html`${bar(q.rate)} ${rate(q.rate)}` },
+    ], { sort: "no", desc: false }, { redraw: app.redraw, empty: "문항이 없습니다." })}</div></div>
     <div class="diag-two">
       <div class="card"><div class="ch"><h3>영역별 평균 정답률</h3></div><div class="cb flush ds-full">${table(d.sections, [
         { key: "ko", label: "영역", value: (s) => s.ko, left: true },
@@ -70,14 +78,7 @@ export function statsMain(app: App): TemplateResult {
       { key: "from", label: "구간", value: (b) => b.from, cell: (b) => `${b.from}~${b.from === 90 ? 100 : b.from + 10}%` },
       { key: "n", label: "인원", value: (b) => b.n, num: true, cell: (b) => html`${bar((b.n / peak) * 100)} ${b.n}명` },
     ], { sort: "", desc: false }, { redraw: app.redraw })}</div></div>
-    <div class="card"><div class="ch"><h3>문항별 정답률</h3>${d.questions.length ? nothing : html`<span class="note">문항별 점수가 있는 응시가 없습니다.</span>`}</div><div class="cb flush ds-full">${table(d.questions, [
-      { key: "no", label: "번호", value: (q) => Number(q.no), num: true },
-      { key: "sec", label: "영역", value: (q) => q.section, cell: (q) => ko(q.section) },
-      { key: "dif", label: "난이도", value: (q) => q.difficulty },
-      { key: "n", label: "채점한 수", value: (q) => q.n, num: true },
-      { key: "correct", label: "만점 수", value: (q) => q.correct, num: true },
-      { key: "rate", label: "정답률", value: (q) => q.rate, num: true, cell: (q) => html`${bar(q.rate)} ${rate(q.rate)}` },
-    ], { sort: "no", desc: false }, { redraw: app.redraw, empty: "문항이 없습니다." })}</div></div>
+    ${composition(d.composition)}
   </div>`);
 }
 
