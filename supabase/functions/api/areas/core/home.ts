@@ -18,6 +18,7 @@ import { thisSchoolYear } from "../../lib/naesin_calc.ts";
 import { pickYear } from "../../lib/year_pick.ts";
 import { type Go, label, recent } from "../../lib/home_recent.ts";
 import { board, courseTerm } from "../../lib/home_board.ts";
+import { aiFails } from "../../lib/home_aifail.ts";
 import { statusRows } from "../weekly/actions.ts";
 import { alertsCalc, assignOf, focusLight, followsOf, meStaff, mineOf } from "../weekly/focus.ts";
 import { termPre } from "../weekly/dashboard.ts";
@@ -42,8 +43,10 @@ const left = (done: number, total: number, unit: string, none: string) => (total
 /** basis = 덧글 가운데 할 일 묶음과 세는 것이 다른 까닭만(좁은 화면은 덧글 대신 이것만 보임 — 총괄 051252 결정 나)) */
 interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; basis?: string; parts?: { name: string; n: number }[]; go: Go }
 
-const AREAS = ["scores_weekly", "scores_mock", "scores_naesin", "analysis", "students", "admission", "class", "daily"];
+const AREAS = ["scores_weekly", "scores_mock", "scores_naesin", "analysis", "students", "admission", "class", "daily", "scores_diag"];
 // 할 일 묶음 줄: 화면은 처음 5줄, 칸 높이를 맞춰 상자에 줄 높이 넘는 빈 곳이 생기면 8줄까지 채움(총괄 051252 새1 — 빈 곳이 있는데 줄을 숨기지 않게)
+// '실패한 AI 작업'은 여러 화면의 것이라 '모두 보기'로 갈 목록이 하나로 없다 → 줄을 넉넉히 주고 화면이 그 자리에서 펼친다
+const MAX_AI = 50;
 const MAX_ITEMS = 8, MAX_CARDS = 4, MAX_RECENT = 12;
 /** 할 일 묶음으로 옮겨 그리는 카드(화면 view.ts TODO_CARD 와 같음) — 4장 자르기 셈에서 뺌 */
 const TODO_CARDS = new Set(["pending", "weekly_missing", "weekly_alerts", "weekly_focus", "admission"]);
@@ -312,13 +315,14 @@ export default [
       const defer = body.weekly === "defer";
       // 서로 기대지 않는 셈은 한꺼번에 보낸다(같은 연결에 차례로 쌓여 결과는 같고, 왕복 기다림과 계산이 겹침 — 홈 0.5초, 총괄 msg_43f83b5418a0)
       const boardAdmin = !!A.class && (me.is_owner || ROLE_RANK[A.class.role] >= ROLE_RANK.admin);
-      const [W, adm, pending, roster, nc, bd] = await Promise.all([
+      const [W, adm, pending, roster, nc, bd, ai] = await Promise.all([
         A.scores_weekly && !defer ? weekly(tx, ws, me, A.scores_weekly, today) : null,
         A.admission ? admission(tx, ws, A.admission) : null,
         me.is_owner ? tx`select name, created_at from core.users where status = 'pending' order by created_at, name` : [],
         A.students ? studentsByCenter(tx, ws, A.students) : null,
         A.scores_naesin ? naesinCount(tx, ws, nIds) : null, // 내신 카드·진행 판이 같이 씀(한 번만 셈)
         boardAdmin ? board(tx, ws, today) : null,
+        aiFails(tx, ws, A, aIds),
       ]);
       const wcards = A.scores_weekly ? (defer ? WEEKLY_CARDS.map(([key, label, unit]): Card => ({ key, label, value: null, unit, note: "불러오는 중", go: { menu: "class" }, defer: "homeWeekly" })) : weeklyCards(W)) : [];
       // 카드 차례(작업공간 A). 작업공간 B는 영역이 없는 것이 빠져 원장 1 · 일일보고 · 내신 · 기출 · 학생 차례가 된다
@@ -365,11 +369,16 @@ export default [
       }
       // 보고·요청은 답할 권한이 있는 계정에만 세므로 늘 할 일(보기만 없음)
       if (bd) todos.push({ key: "board", title: "답하지 않은 보고·요청", total: bd.n, items: bd.items, more: bd.more });
+      // 실패한 AI 작업(lib/home_aifail.ts): 줄마다 다시 돌리는 권한이 달라(진단·예상질문 관리, 자소서·분석 입력) 할 수 있는 줄은 할 일, 아니면 현황(보기만)으로 나눠 준다
+      for (const mine of [true, false]) {
+        const rows = ai.filter((x) => x.can === mine);
+        if (rows.length) todos.push({ key: "ai_fail", title: "실패한 AI 작업", total: rows.length, items: rows.slice(0, MAX_AI).map(({ text, sub, go }) => ({ text, sub, go })), more: { menu: "home" }, ...(mine ? {} : { view: true as const }) });
+      }
       // 할 일은 그 일을 하는 화면의 입력 권한이 있을 때만(H3 총괄 결정). 보기만이면 view — 홈 '현황(보기만)' 묶음으로 내린다(숫자·갈 곳 그대로).
       //   그 일의 저장은 editor: recordSave · followupSave(경보·집중관리 조치) · admEssaySave · admIqAnnotSave · admPassSave. 승인 대기는 원장만 받음
       //   '진단 전 입시 학생'의 진단(admDiagStart diagnose · admForeignSave)은 입시 admin — editor 에게는 보기만(3차 점검 C-1)
       const doer = (area: string, need: "editor" | "admin") => !!A[area] && ROLE_RANK[A[area].role] >= ROLE_RANK[need];
-      for (const t of todos) if (t.key !== "pending" && t.key !== "board" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission", t.key === "admission" ? "admin" : "editor")) t.view = true;
+      for (const t of todos) if (t.key !== "pending" && t.key !== "board" && t.key !== "ai_fail" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission", t.key === "admission" ? "admin" : "editor")) t.view = true;
       return { ok: true, ws, today, cards, progress, roster: roster && { n: roster.done, parts: roster.parts }, todos, recent: rc };
     },
   }),
