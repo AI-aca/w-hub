@@ -74,7 +74,9 @@ Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·�
   await sql`delete from core.settings where key in ('admission_sms_notice', 'admission_link_key')`;
   await sql`delete from admission.essay_schools where workspace_id = 'weiz'`;
   const r = await rows();
+  // 합불은 그 구분의 지원학교가 있어야 고를 수 있다(과학고 = targets, 영재학교 = 아래 합불 시험에서 넣음)
   for (const [k, n] of [["A", "가상과가:2028"], ["B", "가상과나:2028"], ["R", "가상과참:2028"], ["Y", "가상과해:2028"], ["Y9", "가상과해:2029"]]) K[k] = r[n].track_id;
+  for (const k of ["A", "B"]) await sql`insert into admission.targets (track_id, school_name) values (${K[k]}, '가상과학고')`;
 }});
 
 Deno.test({ name: "권한: 열람은 보기만 · 입력은 합불·입시 정보·링크(숨김·새 링크·학년도·자료 올리기·설정은 관리) · 다른 센터·다른 작업공간·영역 꺼짐 막음", ...opts, fn: async () => {
@@ -107,6 +109,15 @@ Deno.test({ name: "합불: 원본 연쇄(1차 불 → 2·최종 불, 1차 합·�
   const gift = (r: J) => [r.gifted_1st, r.gifted_2nd, r.gifted_final];
   let ver = (await rows())["가상과가:2028"].ver;
   eq([ver, pass((await rows())["가상과가:2028"])], [1, ["", "", "대기"]], "앞 시험의 최종 대기");
+  // 지원학교가 없는 구분은 고를 수 없고, 이미 든 값은 지우지 않는다
+  await sql`update admission.profiles set gifted_1st = '합' where track_id = ${K.A}`;
+  for (const key of ["gifted_1st", "gifted_final"]) {
+    const no = await W(T.ed, "admPassSave", { track_id: K.A, key, value: "합", ver });
+    eq([no.status, no.json.code, no.json.error], [409, "no_school", "영재학교 지원학교가 없습니다. [고치기]에서 지원학교를 먼저 넣으세요."], key);
+  }
+  eq((await W(T.ed, "admPassSave", { track_id: K.R, key: "result_1st", value: "합", ver: 0 })).json.error, "과학고 지원학교가 없습니다. [고치기]에서 지원학교를 먼저 넣으세요.");
+  eq(gift((await rows())["가상과가:2028"])[0], "합", "이미 든 값은 그대로");
+  await sql`update admission.profiles set gifted_1st = '', gifted_school = '가상영재학교' where track_id = ${K.A}`;
   let r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_1st", value: "불", ver }));
   eq(pass(r), ["불", "불", "불"]);
   // 영재학교 1차·2차·최종(0017): 과학고와 같은 연쇄·잠금을 영재학교 안에서만 — 과학고 칸은 건드리지 않음
@@ -132,6 +143,7 @@ Deno.test({ name: "합불: 원본 연쇄(1차 불 → 2·최종 불, 1차 합·�
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_2nd", value: "합", ver: r.ver }));
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_final", value: "합", ver: r.ver }));
   eq(pass(r), ["합", "합", "합"]);
+  await sql`update admission.profiles set gifted_school = '' where track_id = ${K.A}`;
   ver = r.ver;
   eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_1st", value: "", ver })).json.error, "합불은 대기·합·불 중에서 고르세요.");
   eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "nope", value: "합", ver })).json.error, "영재학교·과학고의 1차·2차·최종 중에서 고르세요.");

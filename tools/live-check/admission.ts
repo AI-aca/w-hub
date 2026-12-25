@@ -211,6 +211,7 @@ export async function run(o: Opts): Promise<Report> {
     const sc = (st.schools as J[]).find((x) => (x.school_year == null || x.school_year === year) && (x.questions as J[]).length);
     need(sc, "자소서 문항이 정해진 학교가 없음(설정을 만들지 않음 — 실제 설정을 바꾸지 않으려고)");
     const r = await call("admProfileSave", { track_id: S.track, target_school: sc.school_name, ver: 0 });
+    S.school = sc.school_name;
     S.pver = Number(r.ver ?? 0);
   });
   await step("자소서 저장", async () => {
@@ -257,6 +258,8 @@ export async function run(o: Opts): Promise<Report> {
   await step("합불·영재학교 결과 저장", async () => {
     need(S.track, "입시 등록이 없음");
     let ver = Number(S.pver ?? 0);
+    // 합불은 그 구분의 지원학교가 있어야 고를 수 있다(작업공간 A) — 가상 학교 이름으로 채운다. 과학고는 앞에서 정한 학교가 있으면 그대로
+    if (ws !== "yonsei") ver = Number((await call("admProfileSave", { track_id: S.track, target_school: S.school ?? "가상시험과학고", gifted_school: "가상시험영재학교", ver })).ver);
     for (const [key, value] of [["gifted_final", "불"], ["result_1st", "합"]]) ver = Number((await call("admPassSave", { track_id: S.track, key, value, ver })).ver);
   });
   await step(`여러 명 등록 ${bulkN}줄`, async () => {

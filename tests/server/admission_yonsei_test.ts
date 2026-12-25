@@ -157,6 +157,10 @@ Deno.test({ name: "160점 채점 저장: 음수·아주 큰·소수 출결과 �
   const ad = ok200(await Y(T.yad, "admForeignGet", { student_id: S.F1 }));
   ok(Object.keys(ad.basis.cards[0]).length > 4 && ad.basis.input.attendance.unexcusedAbsences === 365 && ad.basis.report === "가상 보고", "관리는 점수·입력값까지");
   eq(ok200(await Y(T.yad, "admList")).rows.find((r: J) => r.name === "가상외가").tb_string, s.tb_string, "목록에 동점자 글자");
+  // 국어·사회가 한 칸도 없으면 동점자 카드가 (안정)이 아니라 [성적 없음](총괄 12-25). 점수는 그대로 · 한 칸이라도 있으면 원본대로
+  const tie = async (g: J) => { const r = ok200(await Y(T.yad, "admForeignSave", { student_id: S.F1, basis: { ...basis(), koreanGrades: g } })); return [r.total, ok200(await Y(T.yvw, "admForeignGet", { student_id: S.F1 })).basis.cards[2].title]; };
+  eq(await tie({}), [156, "3. 동점자 사정 우선순위 [성적 없음]"], "국어·사회 성적 없음");
+  eq(await tie({ "3-1": "A" }), [156, "3. 동점자 사정 우선순위 (안정)"], "한 칸이라도 있으면 원본대로");
   // 같은 학생을 두 관리가 동시에 채점 저장 → 둘 다 이력으로 남음(덮어쓰지 않음, 원본도 저장마다 새 줄). 3회
   await race(["admForeignSave"], {
     rounds: 3,

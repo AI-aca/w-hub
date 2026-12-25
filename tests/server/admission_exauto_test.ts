@@ -56,10 +56,20 @@ async function waitJob(id: string, action = "admExJobGet", token = T.ad): Promis
   throw new Error("작업이 끝나지 않음");
 }
 
+/** 진행을 묻지 않고(서버 동작을 부르지 않고) DB 만 보며 끝을 기다린다 */
+async function waitDb(id: string): Promise<string> {
+  for (let i = 0; i < 200; i++) {
+    const [j] = await sql`select status from core.jobs where id = ${id}`;
+    if (j.status === "done" || j.status === "failed") return j.status;
+    await sleep(50);
+  }
+  throw new Error("화면이 묻지 않으면 끝나지 않음");
+}
+
 // ---- 가짜 AI(지어낸 응답) ----
 const S1 = "가상 탐구 문장으로 빛의 굴절을 조사함", S2 = "가상 수학 탐구로 소수의 분포를 정리함";
 const DOC = ["가상 학교생활기록부", "학교명 가상별중학교", S1, S2, "가상 채움 글 ".repeat(30)].join("\n");
-const AI = { calls: [] as { kind: string; text: string }[] };
+const AI = { calls: [] as { kind: string; text: string }[], broken: false };
 const real = globalThis.fetch;
 globalThis.fetch = ((u: string | URL | Request, init?: RequestInit) => {
   const url = String(u);
@@ -68,6 +78,7 @@ globalThis.fetch = ((u: string | URL | Request, init?: RequestInit) => {
   const text = parts.map((p) => p.text ?? "").join("");
   const kind = parts[0].inline_data ? "pdf" : (text.match(/<<(A1|A2|A3)>>/)?.[1] ?? "?");
   AI.calls.push({ kind, text });
+  if (AI.broken && kind !== "pdf") return Promise.resolve(new Response("{}", { status: 400 }));
   const out = kind === "pdf" ? DOC : kind === "A1" ? JSON.stringify({ sciResearchExtracted: [S1], mathResearchExtracted: [S2] }) : "{}";
   return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: out }] } }] })));
 }) as typeof fetch;
@@ -108,6 +119,11 @@ Deno.test({ name: "준비: 계정(열람·입력·관리·센터 제한 관리)�
     S[k] = s.id;
     K[k] = (await sql`insert into people.student_tracks (student_id, track, school_year) values (${S[k]}, 'sci', 2028) returning id::int as id`)[0].id;
   }
+  // 합불은 그 구분의 지원학교가 있어야 고를 수 있다: P1·P3 은 과학고·영재학교 모두 지원
+  for (const k of ["P1", "P3"]) {
+    await sql`insert into admission.targets (track_id, school_name) values (${K[k]}, '가상과고')`;
+    V[k] = (await sql`insert into admission.profiles (track_id, gifted_school) values (${K[k]}, '가상영재고') returning ver::int as ver`)[0].ver;
+  }
   const rec = async (k: string, stage: string, ago: string) => (await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text, uploaded_at)
     values (${S[k]}, ${stage}, ${`${S[k]}/${stage}.pdf`}, ${`[생기부] 가상 ${stage}.pdf`}, ${DOC}, now() - ${ago}::interval) returning id::int as id`)[0].id as number;
   R.P1C = await rec("P1", "C", "1 day");
@@ -133,7 +149,9 @@ Deno.test({ name: "과학고 최종 합 → 자동 사례(생기부 ALL 을 가�
   eq([f.source, f.status, f.outcome, f.record_file_id, f.storage_bucket, f.storage_path, f.display_name, f.parsed_text, f.parse_status],
     ["auto", "active", "sci_final", R.P1ALL, "records", `${S.P1}/ALL.pdf`, "", null, "done"], "학생 생기부(ALL)를 가리킴 · 이름·글자 복사 없음");
   R.f1 = f.id;
+  // 합격을 넣은 입력 권한은 합격 사례 화면을 열 수 없다: 아무 화면도 진행을 묻지 않아도(admExJobGet 없이) 서버가 뽑기 → 저장까지 끝낸다
   const [j0] = await exJobs(f.id);
+  await waitDb(j0.id);
   const j = await waitJob(j0.id);
   eq([j.status, j.result.added], ["done", 2]);
   ok(AI.calls.filter((c) => c.kind !== "pdf").every((c) => c.text.includes("3학년 1학기까지 완료") && c.text.includes(S1)), "과학고 = 3학년 1학기까지 · 학생 생기부 글자를 읽음");
@@ -205,6 +223,27 @@ Deno.test({ name: "이미 합격한 학생 채우기: 세기 → 등록(뽑기 �
   eq([c.wide, c.files.every((x: J) => x.name === "" && x.name_no == null), c.fill], [false, true, 0]);
   eq((await W(T.cad, "admExFileUrl", { file_id: f.id })).status, 403);
   eq((await W(T.cad, "admExFileUrl", { file_id: R.f3 })).status, 200);
+}});
+
+Deno.test({ name: "뽑기 실패는 합격 사례 보기에 까닭이 남고 다시 하기로 끝남 · 끊긴 채 남은 뽑기는 다음 진단이 이어 돌림", ...opts, fn: async () => {
+  const f = await autoOf("P2");
+  const view = async () => (ok200(await W(T.ad, "admExView")).files as J[]).find((x) => x.id === f.id)!;
+  eq((await view()).failed, null, "실패 없음");
+  AI.broken = true;
+  try {
+    const st = ok200(await W(T.ad, "admExExtractStart", { file_id: f.id, redo: true }));
+    eq(await waitDb(st.job_id), "failed");
+  } finally { AI.broken = false; }
+  ok(String((await view()).failed).length > 0, "실패 까닭");
+  const again = ok200(await W(T.ad, "admExExtractStart", { file_id: f.id, redo: true }));
+  eq([await waitDb(again.job_id), (await view()).failed], ["done", null], "다시 하기로 끝남");
+  // 끊긴 뽑기(대기로 남음): 학생 진단을 시작하면 서버가 이어서 끝낸다
+  await sql`update core.jobs set status = 'queued', step = 0, result = result - 'run' where id = ${again.job_id}`;
+  for (const k of ["gate", "advice"]) await sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', ${k}, 1, '가상 지시')`;
+  const [rf] = await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${S.P4}, 'C', ${S.P4 + "/C.pdf"}, '[생기부] 가상.pdf', ${DOC}) returning id::int as id`;
+  const dj = ok200(await W(T.ad, "admDiagStart", { student_id: S.P4, record_file_id: rf.id, stage: "C" }));
+  eq(await waitDb(again.job_id), "done", "진단이 끊긴 뽑기를 이음");
+  await sql`delete from core.jobs where id = ${dj.job_id}`;
 }});
 
 Deno.test({ name: "이름 가리기: 파일 목록(admExFiles)·저장된 사례(admExList)도 보기(admExView)와 같게 센터 제한 관리는 빈 값 · 다른 칸과 줄 수는 전체 관리와 같음", ...opts, fn: async () => {

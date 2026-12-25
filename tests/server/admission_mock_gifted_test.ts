@@ -114,6 +114,20 @@ Deno.test({ name: "실제 면접일 표: 탭의 학교만(영재학교 = 입시 
   eq(sch(await get("sci")), ["가상과고:5/1", "가상기타고:5/2"], "과학고 탭에 영재학교 학교 없음");
 }});
 
+Deno.test({ name: "생기부 진단만 하는 학생(입시 관리 끔)은 고르는 목록에 없고 칸에도 못 넣음 · 이미 든 칸은 그대로 보임 · 다시 켜면 나옴", ...opts, fn: async () => {
+  const has = async (k: string, kind: string) => (await get(kind)).students.some((x: J) => x.name === `가상면접${k}`);
+  const manage = (k: string, on: boolean) => sql`insert into admission.profiles (track_id, work_manage) values (${K[k]}, ${on}) on conflict (track_id) do update set work_manage = ${on}`;
+  const s1 = ok200(await W(T.ed, "admMockDaySave", { ...DAY, kind: "sci", day_date: "2029-04-20" })).id;
+  eq([await has("과고", "sci"), await has("영재", "gifted")], [true, true], "끄기 전");
+  await manage("과고", false); await manage("영재", false); await manage("미정", false);
+  eq([await has("과고", "sci"), await has("영재", "gifted")], [false, false], "고르는 목록에서 빠짐");
+  eq([await has("미정", "sci"), (await get("sci")).slots.some((x: J) => x.student_id === S["미정"])], [true, true], "이미 든 칸과 이름은 그대로");
+  const no = await put(s1, "09:00", S["과고"]);
+  eq([no.status, no.json.code], [409, "work_off"], "칸에 못 넣음");
+  for (const k of ["과고", "영재", "미정"]) await manage(k, true);
+  eq([await has("과고", "sci"), await has("영재", "gifted")], [true, true], "다시 켜면 나옴");
+}});
+
 Deno.test({ name: "작업공간 B: 구분 없이 지금처럼(기본 '' 날짜)", ...opts, fn: async () => {
   const d = ok200(await W(T.owner, "admMockDaySave", { ...DAY, day_date: "2029-05-01", category: "가상외고" }, "yonsei"));
   eq((await sql`select kind from admission.mock_interview_days where id = ${d.id}`)[0].kind, "");

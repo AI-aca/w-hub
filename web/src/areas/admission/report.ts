@@ -22,7 +22,7 @@ import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
 import { swapTo } from "./bigview";
-import { dgHead, dgStu, noPicDeep } from "./dgframe";
+import { dgHead, dgStu, noPicDeep, TERM_CHECKS } from "./dgframe";
 
 export type Mode = "parent" | "teacher" | "admin";
 const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "선생님용", admin: "관리자용" };
@@ -191,7 +191,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
   const adv = r.advice;
   const adviceItems = adv ? html`
     <div class="dg-sum">${adv.summary}</div>
-    <div class="dg-sub"><b>우선 보완 항목별 방법</b><small>우선순위 순</small></div>
+    ${adv.items.length ? html`<div class="dg-sub"><b>우선 보완 항목별 방법</b><small>우선순위 순</small></div>` : nothing}
     ${adv.items.map((x) => html`<div class="dg-adv"><div class="dg-ar2"><b>${x.no != null ? `${x.no}. ` : ""}${x.title}</b>${x.right ? html`<span class="dg-w">${x.right}</span>` : nothing}</div><div>${x.advice}</div>
       ${x.examples.length ? html`<div class="dg-ex"><b>합격자 기록 사례</b><div class="dg-chips">${x.examples.map((e) => html`<span>${e}</span>`)}</div></div>` : nothing}</div>`)}`
     : html`<p class="dg-muted">조언을 만들지 못했습니다. ${can(app, "admission", "admin") ? html`<button class="btn sm noprint" ?disabled=${!!R.busy} @click=${() => void redo(app, w.did)}>다시 만들기</button>` : nothing}</p>`;
@@ -215,7 +215,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
   const page = (body: unknown) => html`<section class="dg-page">${head3}${body}${foot}</section>`;
   const rmPages = rm.kind === "new"
     // 남은 학기가 없으면 '매 학기 내신 방어' 할 일은 뺀다(더 반영될 학기가 없음)
-    ? page(html`${rmHead}<div class="dg-rt2">${(fin ? rm.tasks.filter((t) => t.term !== "매 학기") : rm.tasks).map(task)}</div>${blk("전체 점검 및 감점 주의", "실행 계획을 마친 뒤 확인 · 지켜야 할 점수", [...rm.finalChecks, ...penaltyLines])}`)
+    ? page(html`${rmHead}<div class="dg-rt2">${(fin ? rm.tasks.filter((t) => t.term !== "매 학기") : rm.tasks).map(task)}</div>${blk("전체 점검 및 감점 주의", fin ? "지켜야 할 점수" : "실행 계획을 마친 뒤 확인 · 지켜야 할 점수", [...(fin ? rm.finalChecks.filter((c) => !TERM_CHECKS.includes(c)) : rm.finalChecks), ...penaltyLines])}`)
     : rm.kind === "old"
     ? rm.terms.map((t, i) => page(html`${i === 0 ? rmHead : nothing}<div class="dg-rt"><div class="dg-rth"><span class="dg-pill">${t.term}학기</span>${t.focus ? html`<span class="f">${t.focus}</span>` : nothing}</div>${t.actions.map(act)}</div>${chk(t.checks)}${i === rm.terms.length - 1 ? blk("감점 주의", "지켜야 할 점수", penaltyLines) : nothing}`))
     : page(html`${rmHead}<p class="dg-muted">실행 계획이 아직 없습니다.</p>${blk("감점 주의", "지켜야 할 점수", penaltyLines)}`);
