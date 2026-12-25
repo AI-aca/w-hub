@@ -33,7 +33,7 @@ import ysieJob, { LIVE_OK as YSIE_OK, REF as YSIE_REF } from "./jobs/ysie.ts";
 import { OLD_MAT_BUCKET as YSIE_MAT_BUCKET, OLD_REC_BUCKET as YSIE_REC_BUCKET } from "./jobs/ysie_derive.ts";
 import { MAT_BUCKET } from "../../supabase/functions/api/lib/admission_mat.ts";
 import type { Job } from "./lib.ts";
-import { cliStore, wantsCli } from "./storage_cli.ts";
+import { approveStore, cliStore, wantsCli } from "./storage_cli.ts";
 import { assertProdMark } from "./run_opts.ts";
 import { ask, bucketInfo, ensurePrivate, getFile, listAll, putFile, redact, removeFiles, sha256Bytes, sizeOf, type Store } from "./storage_rest.ts";
 // 저장소 REST 조각은 storage_rest.ts 로 옮겼다(diag_media 와 같이 씀). 예전 이름으로 가져오던 시험을 위해 그대로 내보낸다
@@ -247,7 +247,11 @@ if (import.meta.main) {
   const src = await storeOf("source", srcDb).catch(fail), dst = await storeOf("target", tgtDb).catch(fail);
   if ((cmd === "copy" || apply) && (looksLive(tgtDb!) || looksLive(dst.url)) && arg("live-ok") !== fj.liveOk) fail(new Error(`넣는 곳이 실서버로 보입니다. 원장님 승인 뒤 --live-ok=<확인 글자> 를 함께 넘기세요. 아무것도 ${apply ? "지우지" : "올리지"} 않았습니다.`));
   if ((cmd === "copy" || apply) && (looksLive(tgtDb!) || looksLive(dst.url))) {
-    try { assertProdMark(`파일 ${apply ? "지우기" : "올리기"}(${jobName})`, tgtDb!, Deno.args); } catch (e) { fail(e); }
+    try {
+      const what = `파일 ${apply ? "지우기" : "올리기"}(${jobName})`;
+      assertProdMark(what, tgtDb!, Deno.args);
+      approveStore(dst, what, Deno.args);
+    } catch (e) { fail(e); }
   }
   if (cmd === "undo" && src.url === dst.url) fail(new Error("옛 저장소와 W-HUB 저장소 주소가 같습니다. 아무것도 지우지 않았습니다."));
   const raw = await extract(fj.job, srcDb!).catch(fail);
