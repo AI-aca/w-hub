@@ -22,6 +22,7 @@
 //   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
 import { html, type TemplateResult } from "lit-html";
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
+import { shownSomewhere } from "./dlgerr";
 import { after, bandSaid, inLoop, toast } from "./ui";
 
 /** 읽기만 하는 서버 동작(이 밖은 저장으로 본다). 이름 목록만 빌드 때 web/vite.config.ts 가 tests/server/race_map.json 에서 뽑아 넣는다
@@ -221,12 +222,9 @@ export function fail(r: Req | null, msg: string, code = "", status = 0): void {
     if (unsure || !(seen || shownSomewhere(msg))) { showBand(msg, kind, unsure); bandOf = kind === "write" && !unsure ? r.action ?? "" : ""; }
   });
 }
-function shownSomewhere(msg: string): boolean {
-  const key = msg.slice(0, 24);
-  // .gatepage = 시작·로그인 틀(시작 요청이 실패하면 그 화면이 까닭과 [다시 시도]를 보인다 — 띠를 겹치지 않게)
-  for (const el of document.querySelectorAll<HTMLElement>("#toasts .toast.bad, main, dialog[open], .gatepage")) if (el.innerText.includes(key)) return true;
-  return false;
-}
+/** 화면이 이 실패를 알고 다른 화면으로 이어 갔다(예: 입시 주소의 센터 밖 학생 403 → 예전 입시 학생 화면 — students/state.ts) — 실패한 것이 아니므로 실패 띠를 띄우지 않는다.
+ *  api() 가 던진 오류를 받은 자리(catch)에서 곧바로 부른다. '같은 동작을 다시 시작함'과 같은 길로 0.3초 뒤 확인을 거둔다 */
+export const failHandled = (action: string): void => { started.set(action, (started.get(action) ?? 0) + 1); };
 
 // ── 그리기(본문 위 고정 자리 하나: 불러오는 띠 · 오래 걸림 · 실패 띠 · 연결 끊김) ──
 const ui: { box: HTMLElement | null; say: HTMLElement | null; bar: HTMLElement | null; long: HTMLElement | null; band: HTMLElement | null; conn: HTMLElement | null } = { box: null, say: null, bar: null, long: null, band: null, conn: null };

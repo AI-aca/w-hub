@@ -11,8 +11,8 @@ import { isStuId, stuTabOf } from "./shared/core/sturoute";
 import { isAdmMenu } from "./shared/core/admroute";
 import { setCurrentWs } from "./shared/core/ws";
 import type { MeResp } from "./shared/core/types";
-import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
-import { initNet, quietly } from "./shared/ui/net";
+import { after, errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
+import { initNet, quietly, whenQuiet } from "./shared/ui/net";
 import { watchStickHeads } from "./shared/ui/stickhead";
 import { watchGridFit } from "./shared/ui/fit";
 import { watchMiniTip } from "./shell/minitip";
@@ -23,7 +23,7 @@ import { stuSlot, visibleStudents } from "./shell/stuslot";
 import { studentSheet } from "./shell/studentreg";
 import { renderGate } from "./shell/gate";
 import { type LoginResp, stopPendingWatch, watchPending } from "./shell/pendwatch";
-import { stopNoareaWatch, tellAccessChange, watchAccess, watchNoarea } from "./shell/permwatch";
+import { stopNoareaWatch, tellAccessChange, watchAccess, watchNoarea, wouldLose } from "./shell/permwatch";
 import { layout, visibleMenus, watchMore } from "./shell/layout";
 import { MENUS } from "./shared/core/menu";
 import { menuDenied } from "./shell/denied";
@@ -99,6 +99,7 @@ function draw(): void {
   if (drawing) { drawAgain = true; return; }
   drawing = true;
   try { drawNow(); } finally { drawing = false; }
+  dropStale();
   if (!drawAgain) { redraws = 0; return; }
   drawAgain = false;
   if (++redraws > MAX_REDRAWS) {
@@ -173,18 +174,38 @@ function sheetClick(e: MouseEvent): void {
 }
 
 /** 권한이 바뀐 뒤(shell/permwatch.ts — 창으로 돌아올 때 · 403): 메뉴·화면을 새 권한으로 맞춘다(총괄 결정 12-23).
- *  지금 화면을 더 볼 수 없을 때에만 안내와 함께 홈으로 — 쓰던 글이 있으면 옮기기 전에 묻는다(shared/ui/dialog.ts 떠날 때 묻기). 볼 수 있으면 다시 그리기만 */
+ *  화면을 새로 불러와 받아 둔 자료까지 비운다(dropStale). 지금 화면을 더 볼 수 없을 때에만 안내와 함께 홈으로 — 쓰던 글이 있으면 옮기기 전에 묻는다(shared/ui/dialog.ts 떠날 때 묻기). 볼 수 있으면 다시 그리기만 */
 function accessChanged(me: MeResp): void {
   if (!app) return;
+  staleData = "권한이 바뀌어 화면을 다시 불러왔습니다.";
   if (!me.workspaces.length) { gate({ kind: "noarea", email: me.user.email }); return; }
   const old = app.me;
   app.me = me;
   tellAccessChange(old, me);
   const r = parseRoute(), inWs = me.workspaces.some((w) => w.id === r.ws);
   const ok = inWs && (r.menu === "home" || (!!stuTabOf(r) && oneOk(r)) || visibleMenus({ ...app, ws: r.ws }).some((m) => m.key === r.menu));
-  if (ok) { draw(); return; }
-  toast("권한이 바뀌어 이 화면을 더 볼 수 없습니다. 홈으로 옮겼습니다.");
+  if (ok) {
+    if (wouldLose()) toast("권한이 바뀌었습니다. 쓰던 내용이 있어 화면을 그대로 두었습니다. 저장하거나 버리면 화면을 다시 불러옵니다.", "", { keep: true });
+    draw(); return;
+  }
+  const msg = "권한이 바뀌어 이 화면을 더 볼 수 없습니다. 홈으로 옮겼습니다.";
+  staleData = msg;
+  toast(msg);
   replaceHash(href(inWs ? r.ws : me.workspaces[0].id, "home"));
+}
+
+/** 권한이 바뀌어 받아 둔 자료(이제 볼 수 없는 센터의 학생 · 성적 · 자소서)를 버려야 하는가 — 새로 불러온 뒤 보일 알림 글. 비면 아님 */
+let staleData = "", dropping = false;
+/** 바뀐 권한으로 화면을 새로 불러온다(로그아웃과 같은 길 — 영역마다 비우면 빠지는 곳이 생긴다).
+ *  쓰던 글 · 보내는 중인 저장이 있으면 기다렸다가(2초마다 다시 봄) 저장하거나 버린 뒤에 한다 */
+function dropStale(): void {
+  if (!staleData || dropping) return;
+  dropping = true;
+  whenQuiet(() => {
+    if (wouldLose()) { after(2000, () => { dropping = false; dropStale(); }); return; }
+    holdToasts(); toast(staleData);
+    reloadPage();
+  });
 }
 
 /** 이 학생 주소를 학생 한 명 화면으로 여는가(아니면 그 메뉴 화면 — 입시는 예전 입시 학생 화면, 그 밖은 '못 여는 메뉴') */
