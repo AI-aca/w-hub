@@ -552,4 +552,29 @@ Deno.test({ name: "변경 기록: 옛 이름으로 저장된 동작은 지금 �
   }
 }});
 
+Deno.test({ name: "영역 이름: DB 의 '일일보고서'는 그대로 두고 내 정보·계정·영역 목록·변경 기록에는 '일일보고'로 보냄(다른 영역 이름은 저장된 그대로)", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  const at = { workspace_id: "yonsei", area: "daily" };
+  const [was] = await db`select ready from core.workspace_areas where workspace_id = 'yonsei' and area = 'daily'`;
+  try {
+    const saved = Object.fromEntries((await db`select workspace_id || '/' || area as k, name from core.workspace_areas`).map((r) => [r.k, r.name]));
+    eq(saved["yonsei/daily"], "일일보고서", "DB 값");
+    const me = (await call({ action: "me", token: owner })).json;
+    const lists: J = { me: me.areas, ws_areas: me.ws_areas,
+      userList: (await call({ action: "userList", token: owner })).json.areas, areaList: (await call({ action: "areaList", token: owner })).json.areas };
+    for (const [from, rows] of Object.entries(lists) as [string, J[]][]) {
+      eq(rows.length, Object.keys(saved).length, from);
+      for (const a of rows) { const k = `${a.workspace_id}/${a.area}`; eq(a.name, k === "yonsei/daily" ? "일일보고" : saved[k], `${from} ${k}`); }
+    }
+    for (const [ready, from] of [[!was.ready, was.ready], [was.ready, !was.ready]]) eq((await call({ action: "areaReadySet", token: owner, ...at, ready, from })).status, 200);
+    const rows = (await call({ action: "logList", token: owner, workspace_id: "yonsei", limit: 2 })).json.rows;
+    eq(rows.map((x: J) => x.detail), [{ name: "일일보고", ready: was.ready }, { name: "일일보고", ready: !was.ready }]);
+    eq((await db`select detail->>'name' as n from core.audit_log where id = any(${rows.map((x: J) => x.id)})`).map((r) => r.n), ["일일보고서", "일일보고서"], "저장된 기록은 그대로");
+  } finally {
+    await db`update core.workspace_areas set ready = ${was.ready} where workspace_id = 'yonsei' and area = 'daily'`;
+    await db.end();
+  }
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });

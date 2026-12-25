@@ -2,7 +2,7 @@
 import { db } from "../../lib/db.ts";
 import { clientId, createSession, type GoogleId, isBootOwner, verifyGoogle } from "../../lib/auth.ts";
 import { accessMap } from "../../lib/perm.ts";
-import { log } from "../../lib/audit.ts";
+import { areaNamed, log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, sha256, str } from "../../lib/util.ts";
 import home from "./home.ts"; // 첫 화면 조회(homeData) — handler.ts 를 고치지 않으려고 이 파일이 같이 내보낸다
@@ -72,8 +72,8 @@ export default [
       const access = await accessMap(tx, me);
       const wsIds = Object.keys(access);
       const workspaces = await tx`select id, name, sort from core.workspaces where id = any(${wsIds}) order by sort, id`;
-      const all = await tx`select workspace_id, area, name, sort, ready, uses_centers
-                            from core.workspace_areas where workspace_id = any(${wsIds}) order by sort, area`;
+      const all = areaNamed(await tx`select workspace_id, area, name, sort, ready, uses_centers
+                            from core.workspace_areas where workspace_id = any(${wsIds}) order by sort, area`);
       const areas = all.filter((a) => access[a.workspace_id]?.[a.area]);
       // 내 작업공간에 있는 영역 이름(권한과 무관, 이름만): 권한 없는 화면 안내가 '권한 없음'과 '이 작업공간에 없는 화면'을 가르고
       // 어느 영역 권한이 필요한지 말하게(PR #80 검수 R-11)
