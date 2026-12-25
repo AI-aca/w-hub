@@ -205,7 +205,7 @@ Deno.test({ name: "진단(관리): 근거 뽑기 4번 → 6-2 채점과 같은 �
   const g = ok200(await W(T.vw, "admDiagGet", { diagnosis_id: d.id })).diagnosis;
   eq([g.total, g.stage_label, g.scores.bestCaseTotal, g.scores.areaMax, g.gate.status, "items" in g.scores, g.has_advice], [want.currentTotal, "2학년 1학기까지 완료", want.bestCaseTotal, [210, 75, 115], want.gate.status, false, false]);
   const l = ok200(await W(T.vw, "admList")).rows.find((r: J) => r.student_id === S.A);
-  eq([l.last.id, l.last.stage, l.last.total, l.last.gate, l.files], [d.id, "B", want.currentTotal, want.gate.status, 1], "목록은 최근 진단 1건");
+  eq([l.last.id, l.last.stage, l.last.total, l.last.gate, l.files], [d.id, "B", want.currentTotal, "blank", 1], "목록은 최근 진단 1건(반영 과목 0개라 관문은 성적 없음 — 저장 값은 통과 그대로)");
   // 조언 지시문을 넣고 다시 진단 → 조언까지(원본 모양), 마지막 점검은 3개까지 채움
   await putPrompts(["advice"]);
   // 같은 파일 두 번 진단 막기(PR #53 검수 중간): 진단이 이미 있으면 redo(한 명 화면의 확인 뒤) 없이는 막음 — 작업도 AI 도 안 부름
