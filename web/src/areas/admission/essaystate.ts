@@ -42,6 +42,8 @@ export const E = {
   /** 불러온 횟수(저장·잠금 뒤 다시 불러오면 늘어남 — 목록 자소서 칸이 이것을 보고 새로 받음) */
   loads: 0,
   key: "", texts: {} as Record<string, string>, fbs: {} as Record<string, string>,
+  /** 쓰기 시작할 때 본 판(저장 때 견줌): base = 마지막 자소서 줄 · fbVer = 문항 피드백의 ver. 쓰던 글이 있으면 다시 불러와도(AI 결과 · 첨삭 · 잠금 뒤) 그대로 둔다 — 못 본 글을 묻지 않고 덮지 않게 */
+  base: 0, fbVer: {} as Record<string, number>,
   /** 고른 자소서 학교(영재학교·과학고 둘 다 지원한 학생). '' = 첫 학교 */
   school: "",
   /** 처음 열 학교 구분(작업공간 A 영재학교 자소서·과학고 자소서 목록에서 연 학생 — 그 학교 탭으로, 항목 170). '' = 첫 학교 */
@@ -103,7 +105,17 @@ export const count = (t: string, includeSpaces = (curSchool()?.conf ?? E.data?.c
 /** 문항 제한(6-2 모듈 questionLimit — 목록 글자수 현황과 같은 규칙): 문항 제한, 없으면 세부 항목 제한 합. 0 = 제한 없음 */
 export const limitOf = (q: Q | null): number => (!q ? 0 : questionLimit(q));
 
-export async function load(app: App, tid: number): Promise<void> {
+/** 다시 불러온 자료로 바꾸기 전에: 쓰던 글 · 피드백이 있으면 그것을 쓸 때 본 판을 지킨다. sent = 방금 저장한 피드백(새 판을 봄) */
+function keepSeen(d: EssayResp, sent: string[]): void {
+  // 고쳤다가 되돌린 칸은 새 글을 보인다(옛 글이 고친 글로 남지 않게)
+  for (const k of Object.keys(E.texts)) if (!changed(k)) delete E.texts[k];
+  for (const k of Object.keys(E.fbs)) if (!fbChanged(k)) delete E.fbs[k];
+  if (!Object.keys(E.texts).length) E.base = d.base;
+  E.fbVer = Object.fromEntries(Object.keys(E.fbs).filter((k) => !sent.includes(k)).map((k) => [k, seenFbVer(k)]));
+}
+const seenFbVer = (key: string): number => E.fbVer[key] ?? fbOf(key)?.ver ?? 0;
+
+export async function load(app: App, tid: number, sent: string[] = []): Promise<void> {
   const my = ++E.seq;
   E.loadingTid = tid;
   try {
@@ -111,6 +123,7 @@ export async function load(app: App, tid: number): Promise<void> {
     if (my !== E.seq) return; // 그사이 다른 요청(다른 학생·다시 불러오기)이 나감 → 이 응답은 버림
     const fresh = E.tid !== tid;
     if (fresh) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { texts: {}, fbs: {}, jobs: {}, key: "", school: "", hist: "", sel: null, tab: "fb", st: "", stMsg: "" }); }
+    if (fresh || !E.data) { E.base = d.base; E.fbVer = {}; } else keepSeen(d, sent);
     E.tid = tid; E.data = d; E.err = ""; E.loads++;
     if (fresh && E.pref) pickKind(E.pref);
     if (E.school && !schools().some((s) => s.name === E.school)) E.school = "";
@@ -143,14 +156,14 @@ export async function save(app: App): Promise<boolean> {
   if (!(await ask("자소서 저장", `${msg} — 저장하시겠습니까?`, "저장"))) return false;
   if (E.busy) return false;
   const body = {
-    track_id: d.track_id, base: d.base,
+    track_id: d.track_id, base: E.base,
     items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })),
-    feedback: fbs.map((i) => ({ school: i.school, label: i.label, feedback: fbText(i.key), ver: fbOf(i.key)?.ver ?? 0 })),
+    feedback: fbs.map((i) => ({ school: i.school, label: i.label, feedback: fbText(i.key), ver: seenFbVer(i.key) })),
   };
   const sentT = { ...E.texts }, sentF = { ...E.fbs }; // 저장 중에 더 쓴 글은 남긴다(보낸 그대로인 칸만 비움)
   E.busy = "save"; E.st = "saving"; E.stMsg = ""; app.redraw();
   try {
-    let r = await api<{ ok: boolean; saved?: number; conflict?: { at: string; writer: string; by_name: string; what: string } }>("admEssaySave", body);
+    let r = await api<{ ok: boolean; saved?: number; last?: number; conflict?: { at: string; writer: string; by_name: string; what: string } }>("admEssaySave", body);
     if (!r.ok && r.conflict) {
       const who = r.conflict.by_name ? `${r.conflict.writer}(${r.conflict.by_name})` : r.conflict.writer || "다른 분";
       const what = r.conflict.what === "feedback" ? "피드백" : "자소서";
@@ -161,9 +174,10 @@ export async function save(app: App): Promise<boolean> {
     }
     for (const i of [...its, ...empty]) if (E.texts[i.key] === sentT[i.key]) delete E.texts[i.key];
     for (const i of fbs) if (E.fbs[i.key] === sentF[i.key]) delete E.fbs[i.key];
+    if (r.saved && r.last) E.base = r.last; // 저장하는 동안 더 쓴 글은 방금 저장한 판을 보고 쓴 것
     E.st = "saved";
     toast("저장했습니다.", "ok");
-    await load(app, d.track_id);
+    await load(app, d.track_id, fbs.map((i) => i.key));
     return true;
   } catch (e) {
     // 저장 안 됨: 고친 글(E.texts·E.fbs)은 그대로 남는다(칸 글이 사라지지 않게). 머리 표시를 누르면 다시 보낸다
