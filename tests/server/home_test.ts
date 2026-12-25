@@ -1015,7 +1015,7 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
   eq(ad.note, [`남은 ${ad.total - ad.done}명`, noFile > 0 ? "생기부 없는 학생 포함" : ""].filter(Boolean).join(" · "), "생기부 진단 덧글 = 남은 · 생기부 없는 학생 포함(진단 전 할 일은 파일 올린 학생만)");
   ok(wk.total === 0 || String(wk.note).includes("오늘 뒤 수업 포함"), "실전특강 판 덧글: 오늘 뒤 수업 포함");
   // basis = 덧글 가운데 세는 것이 다른 까닭만(좁은 화면은 이것만 보임 — 총괄 051252 결정 나))
-  eq([ad.basis ?? "", wk.basis ?? ""], [noFile > 0 ? "생기부 없는 학생 포함" : "", wk.total > 0 ? "오늘 뒤 수업 포함" : ""], "판 basis");
+  eq([ad.basis ?? "", wk.basis ?? ""], [noFile > 0 ? "생기부 없는 학생 포함" : "", wk.total > 0 ? "전 센터 · 오늘 뒤 수업 포함" : "전 센터"], "판 basis(실전특강은 센터로 나뉘지 않는 수)");
   // 센터 고르기: 원장이 센터 하나를 고르면 학생·내신·입시가 그 센터만 = 그 센터만 맡은 센터 관리자와 같은 수. 실전특강은 센터로 나뉘지 않아 그대로
   const c1 = Number((await sql`select id from org.centers where workspace_id = 'weiz' and name = ${cp[0].name}`)[0].id);
   const h1 = await home("owner", "weiz", c1);

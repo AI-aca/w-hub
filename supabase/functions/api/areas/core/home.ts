@@ -148,7 +148,7 @@ function weeklyCards(W: WeeklyW): Card[] {
 /** 진행 판의 실전특강 이번 주 입력 한 칸 — homeData(늦추지 않을 때)·homeWeekly 가 같은 함수로 만든다.
  *  판 '남은'은 이번 주 수업 칸 전체(오늘 뒤 포함), 할 일 '미입력'은 오늘까지 지난 수업 — 덧글에 '오늘 뒤 수업 포함'(총괄 12-19 H5) */
 function weeklyProg(W: NonNullable<WeeklyW>): Prog {
-  return { key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸", basis: W.week.total > 0 ? "오늘 뒤 수업 포함" : undefined,
+  return { key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸", basis: [W.mine ? "" : ALL_CENTERS, W.week.total > 0 ? "오늘 뒤 수업 포함" : ""].filter(Boolean).join(" · ") || undefined,
     note: [W.mine ? "" : ALL_CENTERS, `${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "오늘 뒤 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") };
 }
 /** 실전특강 할 일(미입력·경보·집중관리 미조치). view = 입력 권한이 없으면 보기만(homeData 의 규칙과 같음) */
