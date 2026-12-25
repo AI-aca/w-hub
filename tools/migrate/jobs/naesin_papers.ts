@@ -8,10 +8,12 @@
 //     지금 운영 센터가 먼저 — 과거 자료용만 맞으면 못 찾음, 이름의 꼴은 보지 않음. 둘 이상이면 막음).
 //     작업공간은 별빛 = 작업공간 B, 나머지 = 작업공간 A(작업 카드 5-E). 센터를 새로 만들지 않는다(없으면 막음).
 //     학원 표시 이름(옛 center_name)은 W-HUB 표시 이름이 비어 있을 때만 넣는다(W-HUB 에서 고친 이름은 덮지 않음).
-//  2) 학교 140: 같은 센터에 같은 이름 학교가 있으면 그 학교(Q-16 합침), 없으면 만든다(비활성은 비활성 그대로, 옛 순서). 학교급이 다르면 막음.
+//  2) 학교 140: 이미 옮긴 학교는 이름이 아니라 번호로 찾는다(SCHOOL_FIND — W-HUB 에서 이름을 바꿨어도 그 학교). 옮긴 적이 없으면 같은 센터·같은 이름 학교(Q-16 합침),
+//     그것도 없으면 만든다(비활성은 비활성 그대로, 옛 순서). 다시 옮길 때 새로 만드는 학교가 있으면 미리 보기 warnings 에 적는다. 학교급이 다르면 막음.
 //  3) 과목 18: 센터마다(없으면 만든다, 있으면 그대로 — 형식이 다르면 막음). 선택 목록 204: 작업공간마다 하나(Q-14, 6센터가 같음 → 합침).
 //  4) 시험 337·문항: 옛 시험 한 줄 = W-HUB 시험 하나(legacy_ref 'naesin.exams:<id>'). 작성자·총평·비고·옛 저장자 글자(legacy_by)·옛 저장 시각.
-//     문항은 순서(seq) 그대로·번호 겹침 그대로(Q-15)·칸 값 그대로(목록 밖 난이도도 보존).
+//     문항은 순서(seq) 그대로·번호 겹침 그대로(Q-15)·칸 값 그대로(목록 밖 난이도도 보존). 다만 번호 칸이 한도(20자)를 넘으면
+//     그 문항의 차례(seq)를 번호로 넣고 원래 글은 비고 앞에 옮긴다(원본에서 읽을 때 — 대조도 같은 값). 몇 줄인지 warnings·결과(long_no)에 적는다.
 //  5) 직전 저장본 25: 시험 열쇠당 하나. W-HUB 에서 새로 생긴 저장본(옮기기가 넣은 것이 아님)은 덮지 않는다.
 //  6) 다시 돌려도 같은 결과: 시험 내용이 같으면 건너뜀(same), 바뀌었고 W-HUB 에서 아무도 안 고쳤으면(ver 1·옮기기가 마지막 저장) 새로 채움(refresh),
 //     W-HUB 에서 고친 시험은 덮지 않음(kept). 같은 열쇠의 W-HUB 시험(옮긴 것이 아님)이 있으면 막음(conflict).
@@ -34,12 +36,43 @@ export const CENTER_MAP = (rg: string) => String.raw`
     where c.kind = 'current'
   ) h on true`;
 
+/** 학교 찾기(두 작업 같이 씀): ① 앞 실행이 남긴 표(core.migration_runs report.school_map — 옛 번호 → W-HUB 번호) ② 같은 센터·같은 이름
+ *  ③ 앞서 옮긴 줄이 가리키는 학교(응시 줄에 남은 옮길 때 이름 school_name_at, 문항 분석은 옮긴 시험도) — 다른 옛 학교의 이름이 아니고 딱 한 곳일 때만.
+ *  ②는 표가 없던 2026-12-05 실행을 위해, ③은 그 뒤 W-HUB 에서 이름을 바꾼 학교를 위해 둔다. 결과: id·level·how */
+export const SCHOOL_MAP_CTE = String.raw`
+smap as (
+  select e.key::bigint as oid, (e.value #>> '{}')::bigint as sid
+  from (select r.detail->'report'->'school_map' as m from core.migration_runs r
+        where r.result = 'ok' and r.detail->>'job' = 'naesin_papers' and jsonb_typeof(r.detail->'report'->'school_map') = 'object' order by r.id desc limit 1) q,
+       jsonb_each(q.m) e
+),
+-- 앞서 옮긴 응시 줄이 가리키는 학교(③). 학교마다 응시 줄을 다시 훑지 않게 한 번만 추린다
+sev as materialized (
+  select distinct t.center_id, t.school_name_at as name, t.school_id as sid from assess.attempts t where t.kind = 'naesin' and t.source = 'legacy' and t.school_id is not null
+)`;
+export const SCHOOL_FIND = (p: { ws: string; center: string; oid: string; name: string; oldNames: string; more?: string }) => String.raw`(
+  select s.id, s.level, s.name, c.how from (
+    select 1 as o, m.sid, 'number' as how from smap m where m.oid = ${p.oid}
+    union all
+    select 2, s0.id, 'name' from org.schools s0 where s0.workspace_id = ${p.ws} and s0.center_id = ${p.center} and s0.name = ${p.name}
+    union all
+    select 3, min(e.sid), 'record' from (
+      select v.sid from sev v where v.center_id = ${p.center} and v.name = ${p.name} ${p.more ?? ""}) e
+    where not exists (select 1 from org.schools sx where sx.id = e.sid and sx.name in (${p.oldNames})) having count(distinct e.sid) = 1
+  ) c join org.schools s on s.id = c.sid and s.workspace_id = ${p.ws} and s.center_id = ${p.center}
+  order by c.o limit 1)`;
+
+/** 문항 번호 칸 한도(서버 lib/paper_cells.ts 와 같음). 넘으면 차례를 번호로, 원래 글은 비고 앞으로 */
+export const NO_LIMIT = 20;
+const Q_NO = `case when length(q.no) > ${NO_LIMIT} then q.seq::text else q.no end`;
+const Q_NOTE = `case when length(q.no) > ${NO_LIMIT} then q.no || case when q.note = '' then '' else ' / ' || q.note end else q.note end`;
+
 /** 시험 한 줄의 대조 지문(원본 rows 의 j 와 W-HUB 에서 다시 만든 j 가 같은 식) */
 const LINE = (j: string) => String.raw`((${j}->>'ref') || ':' || md5(jsonb_build_array(${j}->'region', ${j}->'sname', ${j}->'year', ${j}->'subject', ${j}->'grade',
   ${j}->'semester', ${j}->'term', ${j}->'author', ${j}->'comment', ${j}->'memo', ${j}->'by', ${j}->'q')::text))`;
-/** W-HUB 시험 줄(p) → 원본 j 와 같은 모양 */
-const WJ = (p: string, region: string) => String.raw`jsonb_build_object('ref', ${p}.legacy_ref, 'region', ${region},
-  'sname', (select s.name from org.schools s where s.id = ${p}.school_id), 'year', ${p}.school_year, 'subject', ${p}.subject, 'grade', ${p}.grade,
+/** W-HUB 시험 줄(p) → 원본 j 와 같은 모양(학교 이름은 이어진 옛 학교의 이름 — W-HUB 에서 이름을 바꿨어도 같은 학교면 같음) */
+const WJ = (p: string, region: string, sname: string) => String.raw`jsonb_build_object('ref', ${p}.legacy_ref, 'region', ${region},
+  'sname', ${sname}, 'year', ${p}.school_year, 'subject', ${p}.subject, 'grade', ${p}.grade,
   'semester', ${p}.semester, 'term', ${p}.period, 'author', ${p}.author, 'comment', ${p}.comment, 'memo', ${p}.memo, 'by', ${p}.legacy_by,
   'q', coalesce((select jsonb_agg(jsonb_build_array(q.seq, q.no, q.form, q.source, q.qtype, q.unit, q.difficulty, q.variant, q.content, q.note) order by q.seq)
                  from exam_analysis.paper_questions q where q.paper_id = ${p}.id), '[]'::jsonb))`;
@@ -64,8 +97,9 @@ const SRC_CHECK = (rows: string) => String.raw`
 const extract = String.raw`
 with ex as (
   select e.id, s.region, s.name as sname, e.year, e.subject, e.grade, e.semester, e.term, e.author, e.comment, e.memo, e.updated_by, e.updated_at, e.school_id,
-    coalesce((select jsonb_agg(jsonb_build_array(q.seq, q.no, q.form, q.source, q.qtype, q.unit, q.difficulty, q.variant, q.content, q.note) order by q.seq)
-              from naesin.questions q where q.exam_id = e.id), '[]'::jsonb) as q
+    coalesce((select jsonb_agg(jsonb_build_array(q.seq, ${Q_NO}, q.form, q.source, q.qtype, q.unit, q.difficulty, q.variant, q.content, ${Q_NOTE}) order by q.seq)
+              from naesin.questions q where q.exam_id = e.id), '[]'::jsonb) as q,
+    coalesce((select jsonb_agg(q.seq order by q.seq) from naesin.questions q where q.exam_id = e.id and length(q.no) > ${NO_LIMIT}), '[]'::jsonb) as longno
   from naesin.exams e join naesin.schools s on s.id = e.school_id
 ),
 xr as (
@@ -78,7 +112,7 @@ xr as (
   select 4, lpad(id::text, 12, '0'), jsonb_build_object('t', 'code', 'region', region, 'kind', kind, 'subject', subject, 'level', level, 'name', name, 'sort', sort) from naesin.codes
   union all
   select 5, lpad(id::text, 12, '0'), jsonb_build_object('t', 'exam', 'ref', 'naesin.exams:' || id, 'region', region, 'school', school_id, 'sname', sname, 'year', year,
-    'subject', subject, 'grade', grade, 'semester', semester, 'term', term, 'author', author, 'comment', comment, 'memo', memo, 'by', updated_by, 'at', updated_at, 'q', q) from ex
+    'subject', subject, 'grade', grade, 'semester', semester, 'term', term, 'author', author, 'comment', comment, 'memo', memo, 'by', updated_by, 'at', updated_at, 'q', q, 'longno', longno) from ex
   union all
   select 6, concat_ws('|', s.region, s.name, b.year, b.subject, b.grade, b.semester, b.term),
     jsonb_build_object('t', 'backup', 'region', s.region, 'school', b.school_id, 'sname', s.name, 'year', b.year, 'subject', b.subject, 'grade', b.grade,
@@ -96,12 +130,17 @@ op as (select coalesce(d->'opts', '{}'::jsonb) as o from _in),
 xs as (select x from _in, jsonb_array_elements(d->'rows') x),
 rg0 as (select x->>'region' as region, (x->>'sort')::int as sort, coalesce(x->>'cn', '') as cn from xs where x->>'t' = 'region'),
 cm as (${CENTER_MAP("rg0")}),
+${SCHOOL_MAP_CTE},
 so as (select (x->>'id')::bigint as oid, x->>'region' as region, x->>'name' as name, x->>'level' as level, (x->>'active')::boolean as active, (x->>'sort')::int as sort
        from xs where x->>'t' = 'school'),
+pev as materialized (
+  select distinct (x->>'school')::bigint as oid, p.school_id as sid from xs join exam_analysis.papers p on p.legacy_ref = x->>'ref' and p.ver = 1 and p.updated_by = '${BY}' where x->>'t' = 'exam'
+),
 sm as (
-  select so.*, cm.ws, cm.center_id, s.id as sid, s.level as wlevel
+  select so.*, cm.ws, cm.center_id, s.id as sid, s.level as wlevel, s.name as wname, s.how
   from so join cm on cm.region = so.region
-  left join org.schools s on s.workspace_id = cm.ws and s.center_id = cm.center_id and s.name = so.name
+  left join lateral ${SCHOOL_FIND({ ws: "cm.ws", center: "cm.center_id", oid: "so.oid", name: "so.name", oldNames: "select o.name from so o where o.region = so.region",
+    more: "union all select v.sid from pev v where v.oid = so.oid" })} s on true
 ),
 su as (
   select x->>'region' as region, x->>'name' as name, x->>'layout' as layout, (x->>'sort')::int as sort, (x->>'active')::boolean as active,
@@ -128,7 +167,7 @@ xe as (
            case when exists (select 1 from exam_analysis.papers o where o.school_id = sm.sid and o.school_year = ex.year and o.subject = ex.subject
                              and o.grade = ex.grade and o.semester = ex.semester and o.period = ex.term) then 'conflict' else 'new' end
          when p.ver = 1 and p.updated_by = '${BY}' then
-           case when p.school_id = sm.sid and ${LINE(WJ("p", "ex.region"))} = ${LINE("ex.j")} then 'same' else 'refresh' end
+           case when p.school_id = sm.sid and ${LINE(WJ("p", "ex.region", "ex.j->>'sname'"))} = ${LINE("ex.j")} then 'same' else 'refresh' end
          else 'kept' end as action
   from ex join sm on sm.oid = ex.oid
   left join exam_analysis.papers p on p.workspace_id = sm.ws and p.legacy_ref = ex.ref
@@ -193,6 +232,13 @@ select jsonb_build_object(
      from cm group by cm.ws) q),
   'exam_actions', (select coalesce(jsonb_object_agg(action, n), '{}') from (select action, count(*) as n from xe group by 1) q),
   'backup_actions', (select coalesce(jsonb_object_agg(action, n), '{}') from (select action, count(*) as n from xb group by 1) q),
+  'whub_changes', jsonb_build_object(
+     'kept_exams', (select count(*) from xe where action = 'kept'), 'kept_backups', (select count(*) from xb where action = 'kept'),
+     'renamed_schools', (select coalesce(jsonb_agg(sid order by sid), '[]') from sm where sid is not null and wname <> name)),
+  'kept_exams', (select coalesce(jsonb_agg(jsonb_build_object('ref', xe.ref, 'whub_id', xe.pid, 'year', xe.year, 'semester', xe.semester, 'period', xe.term, 'subject', xe.subject,
+                   'grade', xe.grade, 'why', '새 사이트에서 고침', 'old_changed', (xe.j->>'at')::timestamptz > p.created_at) order by xe.ref), '[]')
+                 from xe join exam_analysis.papers p on p.id = xe.pid where xe.action = 'kept'),
+  'long_no', (select coalesce(jsonb_agg(jsonb_build_object('ref', ex.ref, 'seq', ex.j->'longno') order by ex.ref), '[]') from ex where jsonb_array_length(ex.j->'longno') > 0),
   'question_no_repeats', (select count(*) from (select ex.ref from ex, jsonb_array_elements(ex.j->'q') q group by ex.ref having count(distinct q->>1) < count(*)) z),
   'gone_in_old', (select count(*) from gone),
   'blockers', jsonb_build_object(
@@ -202,8 +248,20 @@ select jsonb_build_object(
      'subject_layout_mismatch', (select count(*) from su where su.wid is not null and su.wlayout <> su.layout),
      'conflict_exams', (select count(*) from xe where action = 'conflict'),
      'bad_values', (select coalesce(jsonb_object_agg(k, n), '{}') from bad where n > 0)),
+  'stops', (select coalesce(jsonb_agg(w), '[]') from (
+     select '옛 센터를 새 사이트에서 찾지 못함 ' || count(*) || '곳' as w from cm where center_id is null having count(*) > 0
+     union all select '옛 센터 글자가 새 사이트의 여러 센터에 맞음 ' || count(*) || '곳' from cm where hits > 1 having count(*) > 0
+     union all select '새 사이트의 같은 학교가 학교급이 다름 ' || count(*) || '곳' from sm where sid is not null and wlevel <> level having count(*) > 0
+     union all select '새 사이트의 같은 이름 과목이 입력 형식이 다름 ' || count(*) || '개' from su where wid is not null and wlayout <> layout having count(*) > 0
+     union all select '새 사이트에서 따로 만든 같은 시험이 있음 ' || count(*) || '개' from xe where action = 'conflict' having count(*) > 0
+     union all select '칸 한도를 넘는 값이 있음 ' || sum(n) || '건(blockers.bad_values)' from bad having sum(n) > 0) q),
   'warnings', (select coalesce(jsonb_agg(w), '[]') from (
-     select '옛 사이트에서 없어진 시험이 W-HUB 에 ' || count(*) || '개 남아 있음(지우지 않음 — 확인 필요)' as w from gone having count(*) > 0
+     select '번호 칸이 길어 이렇게 옮긴 줄 ' || sum(jsonb_array_length(ex.j->'longno')) || '개(차례를 번호로, 원래 글은 비고로 — long_no)' as w from ex having sum(jsonb_array_length(ex.j->'longno')) > 0
+     union all select '새 사이트에서 고쳐 건너뛸 시험 ' || count(*) || '개(kept_exams) — 옛 사이트에서 그 뒤 바뀐 것은 손으로 맞춰야 함' from xe where action = 'kept' having count(*) > 0
+     union all select '옛 사이트와 이름이 달라진 학교 ' || count(*) || '곳 — 번호로 찾아 같은 학교로 이음(이름은 새 사이트 것 그대로)' from sm where sid is not null and wname <> name having count(*) > 0
+     union all select '다시 옮기는데 새로 만드는 학교 ' || count(*) || '곳 — 새 사이트에서 이름을 바꿨거나 옛 사이트에 새로 생긴 학교인지 확인' from sm
+       where sid is null and exists (select 1 from core.migration_runs r where r.result = 'ok' and r.detail->>'job' = 'naesin_papers') and exists (select 1 from exam_analysis.papers p where p.legacy_ref like 'naesin.exams:%') having count(*) > 0
+     union all select '옛 사이트에서 없어진 시험이 W-HUB 에 ' || count(*) || '개 남아 있음(지우지 않음 — 확인 필요)' as w from gone having count(*) > 0
      union all select '목록에 같은 값이 센터마다 다른 순서로 있음: ' || count(*) || '줄(가장 앞 순서로 합침)'
        from (select 1 from xs join cm on cm.region = x->>'region' where x->>'t' = 'code'
              group by cm.ws, x->>'kind', x->>'subject', x->>'level', x->>'name' having count(distinct x->>'sort') > 1) z having count(*) > 0) q)
@@ -284,7 +342,7 @@ update org.centers c set display_name = d.value from _dn d where c.id = d.center
 /** W-HUB 쪽 대조값: 옮긴 시험은 W-HUB 표에서 다시 만들고, W-HUB 에서 고쳐 건너뛴 시험(kept)·저장본만 옛 자료로 센다(덮지 않았으므로). */
 const checkTarget = String.raw`
 with mine as (select x.ref, x.region, p.id from _xe x join exam_analysis.papers p on p.workspace_id = x.ws and p.legacy_ref = x.ref where x.action <> 'kept'),
-wj as (select ${WJ("p", "(select m2.region from _cm m2 join org.schools s2 on s2.center_id = m2.center_id where s2.id = p.school_id)")} as j
+wj as (select ${WJ("p", "(select m2.region from _cm m2 join org.schools s2 on s2.center_id = m2.center_id where s2.id = p.school_id)", "(select m3.name from _sm m3 where m3.sid = p.school_id limit 1)")} as j
        from mine m join exam_analysis.papers p on p.id = m.id
        union all select j from _xe where action = 'kept'),
 xs as (select x from _in, jsonb_array_elements(d->'rows') x),
@@ -301,7 +359,7 @@ bkw as (
 select jsonb_build_object(
   'rows', (select count(*) from xs),
   'regions', (select count(*) from _cm m join org.centers c on c.id = m.center_id),
-  'schools', (select count(*) from _sm sm join org.schools s on s.id = sm.sid and s.name = sm.name and s.level = sm.level and s.center_id = sm.center_id),
+  'schools', (select count(*) from _sm sm join org.schools s on s.id = sm.sid and s.level = sm.level and s.center_id = sm.center_id),
   'subjects', (select count(*) from xs join _cm m on m.region = x->>'region'
                join exam_analysis.subjects w on w.center_id = m.center_id and w.name = x->>'name' and w.layout = x->>'layout' where x->>'t' = 'subject'),
   'codes', (select count(*) from xs join _cm m on m.region = x->>'region'
@@ -318,6 +376,9 @@ const report = String.raw`select jsonb_build_object(
   'exam_actions', (select coalesce(jsonb_object_agg(action, n), '{}') from (select action, count(*) as n from _xe group by 1) q),
   'backup_actions', (select coalesce(jsonb_object_agg(action, n), '{}') from (select action, count(*) as n from _xb group by 1) q),
   'questions_written', (select coalesce(sum(qn), 0) from _xe where action in ('new', 'refresh')),
+  'long_no', jsonb_build_object('rows', (select coalesce(sum(jsonb_array_length(j->'longno')), 0) from _xe where action <> 'kept'),
+    'text', (select '번호 칸이 길어 이렇게 옮긴 줄 ' || coalesce(sum(jsonb_array_length(j->'longno')), 0) || '개' from _xe where action <> 'kept')),
+  'school_map', (select coalesce(jsonb_object_agg(oid::text, sid), '{}') from _sm),
   'new_school_ids', (select coalesce(jsonb_agg(id order by id), '[]') from _new_sc),
   'new_subject_ids', (select coalesce(jsonb_agg(id order by id), '[]') from _new_su),
   'new_code_ids', (select coalesce(jsonb_agg(id order by id), '[]') from _new_co),
