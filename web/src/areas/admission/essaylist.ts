@@ -54,7 +54,7 @@ const pgOf = (x: ERowL): ERowL => { const s = sl(x); return s ? { ...x, progress
  *  첨삭 대기 = 서버 admEssayList 의 review_wait(최종제출 + 학생 마지막 저장 뒤 선생님 글·피드백·첨삭 없음) — 홈 할 일 '자소서 · 첨삭 대기'와 같은 판정(주소 f=rw) */
 export const essayChips = (): QChip<Row>[] => [
   ...(["작성전", "작성중", "최종제출"] as const).map((s) => ({ key: s, label: statusKo(s), test: (r: Row) => !r.is_reference && (of(r) ? stOf(of(r)!) : "작성전") === s })),
-  { key: "rw", label: "첨삭 대기", test: (r: Row) => !!of(r)?.review_wait, title: "최종 제출하고 학생이 마지막으로 저장한 다음 선생님 첨삭·피드백이 없는 학생" },
+  { key: "rw", label: "첨삭 대기", test: (r: Row) => !!of(r)?.review_wait, title: "최종 제출하고 학생이 마지막으로 저장한 다음 선생님 첨삭·피드백이 없는 학생(최종 결과가 정해진 학생은 뺌)" },
   { key: "lock", label: "선생님 잠금", test: (r: Row) => !!of(r)?.locked },
 ];
 

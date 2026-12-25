@@ -17,6 +17,7 @@ import { saveCell } from "./tt_cell";
 import { rowBase } from "./rowbase";
 import { classCond, condRow, setupGo, termGo } from "./cond";
 import { looseLine, mockDays, mockMarks, reviewCell, summaryMore } from "./tt_more";
+import { missing, noSubject, todoLine, todoPick, unlinkedNote, weekCell } from "./tt_todo";
 import { courseTextCard, SEL_FIT } from "./syllabus";
 import { viewTabs } from "./inner";
 import { type Col, table, type TableState } from "../../shared/ui/table";
@@ -198,7 +199,7 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
   const f = { on_date: s?.on_date ?? "", start_t: s?.start_t ?? "", end_t: s?.end_t ?? "", week_label: s?.week_label ?? "", note: s?.note ?? "", important: s?.important ?? kind === "holiday", kind: s?.kind ?? kind, mock: s?.mock ?? false };
   const sv = busyFlag(), base = rowBase(s, f, (id) => S.term?.sessions.find((x) => x.id === id));
   const nowOf = (x: Session) => `${dlabel(x.on_date)}${x.start_t ? ` ${x.start_t}~${x.end_t}` : ""}${x.week_label ? ` · ${x.week_label}` : ""}${x.note ? ` · ${x.note}` : ""}`;
-  openDialog(s ? "회차 고치기" : kind === "holiday" ? "휴강 추가" : "회차 추가", (close, redraw) => html`<div class="db">${base.box(nowOf)}<div class="form">
+  openDialog(s ? "회차 고치기" : kind === "holiday" ? "휴강 추가" : "회차 추가", (close, redraw) => html`<div class="db">${base.box(nowOf)}${unlinkedNote(s)}<div class="form">
     <label class="fld"><span>날짜</span><input type="date" .value=${f.on_date} @input=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>주차</span><input placeholder="예: 3주차" .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; }}></label>
     ${f.kind === "class" ? html`
@@ -247,11 +248,12 @@ function renameAsk(old: string, now: string, n: number): Promise<boolean | null>
 export function detailMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const score = can(app, "scores_weekly", "viewer"); // 시간표를 못 고치는 선생님은 칸을 누르면 성적 입력으로
-  const all = classes();
+  const all = classes(), pick = todoPick();
+  if (pick.fresh) { TV.cls = 0; hidePast = false; }
   if (TV.cls && !all.some((c) => c.id === TV.cls)) TV.cls = 0;
   const cls = TV.cls ? all.filter((c) => c.id === TV.cls) : all;
   const today = kstDay();
-  const rows = S.term!.sessions.filter((s) => !hidePast || s.on_date >= today);
+  const rows = S.term!.sessions.filter((s) => (!hidePast || s.on_date >= today) && (!pick.todo || missing(s)));
   // 모의고사 · 해설 칸(총괄 항목 175): 학기에 이은 모의고사 회차 날짜로 셈(tt_more.ts)
   const mk = mockMarks(S.term!.sessions, mockDays(app));
   // 반마다 과목이 몇 번째 수업인지(옛 사이트의 '대수 3차' 표시)
@@ -268,18 +270,19 @@ export function detailMain(app: App): TemplateResult {
   return html`${head({ cond, title: "시간표", save: saveView(app, "timetable"),
     primary: ed ? html`<button class="btn pri" ?disabled=${noBase()} title=${noBase() ? BASE_WHY : ""} @click=${() => editSession(app, null, "class")}>+ 회차 추가</button>` : undefined,
     actions: html`${ed ? html`${batchBtn(app)}<button class="btn" @click=${() => editSession(app, null, "holiday")}>+ 휴강 추가</button>` : nothing}${logBtn(app)}` })}
-  <div class="content">${batchWhy(app, "detail")}${TV.cls ? orderLine(TV.cls) : nothing}${rows.length ? html`<div class="gridwrap tbox"><table class="g tt" style="width:100%">
+  <div class="content">${batchWhy(app, "detail")}${pick.todo ? todoLine(app, rows.length) : nothing}${TV.cls ? orderLine(TV.cls) : nothing}${rows.length ? html`<div class="gridwrap tbox"><table class="g tt" style="width:100%">
     <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th><th>시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}<th>${EV}</th><th>해설</th><th>구분</th>${ed ? html`<th>고치기</th>` : nothing}</tr></thead>
     <tbody>${rows.map((s) => {
       const day = html`<span class="nw">${dlabel(s.on_date)}</span>`;
       // 구분 칸: 휴강 · 모의 회차 · 중요 표시(글자로 — 기호만 쓰지 않음, 총괄 12-20). 날짜 칸은 날짜 하나
       const kind = [s.kind === "holiday" ? "휴강" : "", s.mock ? EV : "", s.important ? "중요" : ""].filter(Boolean).join(", ") || "-";
-      return html`<tr class=${s.kind === "holiday" ? "hol" : s.on_date < today ? "past" : ""}>
-        <td class="fx c" style="left:0">${s.week_label || "-"}</td>
+      const mis = missing(s);
+      return html`<tr class=${`${s.kind === "holiday" ? "hol" : s.on_date < today ? "past" : ""}${s.id === pick.id ? " here" : ""}`} data-ses=${s.id}>
+        <td class="fx c" style="left:0">${weekCell(s, mis)}</td>
         <td class="c">${day}</td>
         <td class="c">${s.kind === "holiday" ? "-" : `${s.start_t}~${s.end_t}`}</td>
         ${s.kind === "holiday" ? html`<td colspan=${cls.length} class="holnote c">${s.note || "휴강"}</td>`
-          : cls.map((c) => { const cur = s.cells.find((x) => x.class_id === c.id); const v = cellView(cur, nth.get(`${s.id}:${c.id}`), ed ? "넣기" : "-");
+          : cls.map((c) => { const cur = s.cells.find((x) => x.class_id === c.id); const v0 = cellView(cur, nth.get(`${s.id}:${c.id}`), ed ? "넣기" : "-"), v = mis?.cls.has(c.id) ? html`${noSubject}${cur?.staff_id || cur?.note ? html` ${v0}` : nothing}` : v0;
             return html`<td class="c">${ed ? cellBtn(`${dlabel(s.on_date)} ${s.start_t} ${c.name} 칸 고치기`,
               () => editCell(`${dlabel(s.on_date)} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "session", s, c.id, `${dlabel(s.on_date)} ${s.start_t} ${c.name}`, n)), v, s.on_date < today)
               : cur && score ? html`<a class="lnk" href=${href(app.ws, "class", String(S.termId), "week", "now", String(c.id), String(cur.subject_id ?? 0), `s${s.id}`)}>${v}</a>` : v}</td>`; })}
@@ -287,7 +290,7 @@ export function detailMain(app: App): TemplateResult {
         <td class="c">${kind}</td>
         ${ed ? html`<td class="act"><button class="btn sm" aria-label=${`${dlabel(s.on_date)} 회차 고치기`} @click=${() => editSession(app, s, s.kind)}>고치기</button></td>` : nothing}
       </tr>`;
-    })}</tbody></table></div>${looseLine(app, mk)}` : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : html`회차가 없습니다. ${ed ? "‘주차 한꺼번에 만들기’으로 요약 틀을 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}`}</div></div>`}
+    })}</tbody></table></div>${looseLine(app, mk)}` : pick.todo ? nothing : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : html`회차가 없습니다. ${ed ? "‘주차 한꺼번에 만들기’으로 요약 틀을 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}`}</div></div>`}
     ${ed ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 과목·선생님을 고칩니다.</div>` : score ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 그 회차 · 그 반의 주간 기록으로 갑니다.</div>` : nothing}</div>`;
 }
 

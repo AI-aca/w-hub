@@ -19,6 +19,7 @@ import {
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { AREA, checksOf, curKey, jobOpen, keyBody, layoutOf, needState, newJob, newReadJob, OPEN_RUN, pagesOf, pdfGapsOf, runById, runOf, type RunRow } from "../../lib/exam_ai_run.ts";
 import { beginOrient, beginRead, type Claim, claimStep, judgeRun, startStep } from "../../lib/exam_ai_job.ts";
+import { runStuck } from "../../lib/exam_ai_stuck.ts";
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
 const int = (v: unknown, lo: number, hi: number, what: string): number => {
@@ -41,6 +42,13 @@ async function openRun(tx: Tx, k: PaperKey, except = 0) {
   const [r] = await tx`select id::int as id, status, created_by, created_at from exam_analysis.ai_runs
     where school_id = ${k.school_id} and school_year = ${k.year} and subject = ${k.subject} and grade = ${k.grade} and semester = ${k.semester} and period = ${k.period}
       and status = any(${OPEN_RUN as unknown as string[]}) and id <> ${except}`;
+  return r ?? null;
+}
+/** 확정했지만 ④ 총평을 쓰지 못한 채 남은 분석(없으면 null) — 화면이 [총평 다시] 카드를 다시 보인다(홈 '실패한 AI 작업'과 같은 조건 runStuck). cut = 작업이 끊긴 채 남음 */
+async function sumRun(tx: Tx, k: PaperKey) {
+  const [r] = await tx`select r.id::int as id, j.status <> 'failed' as cut from exam_analysis.ai_runs r join core.jobs j on j.id = r.job_id join exam_analysis.papers p on p.id = r.paper_id
+    where p.school_id = ${k.school_id} and p.school_year = ${k.year} and p.subject = ${k.subject} and p.grade = ${k.grade} and p.semester = ${k.semester} and p.period = ${k.period}
+      and r.status = 'confirmed' and ${runStuck(tx)} order by r.id desc limit 1`;
   return r ?? null;
 }
 /** 같은 열쇠에 저장된 시험 요약(없으면 null) */
@@ -87,7 +95,7 @@ export default [
       const k = await paperKey(tx, ws, access!, b), mode = modeIn(b.mode);
       // AI 대상 과목 제한은 분석(③④)에만 — 한글 변환 전용은 시험지 한글 복원 도구라 걸지 않는다(총괄 결정, 검수 Rv286 2차 7). 이어 하기(anaAiRedo analyze)에서 다시 본다
       const block = (mode === "full" ? subjectBlock((await aiSubjects(tx, ws)).subjects, k.subject) : null) ?? await softBlock(examBlock(tx, ws, k.layout, mode));
-      return { ok: true, layout: k.layout, paper: await paperSum(tx, ws, k), open_run: await openRun(tx, k), block };
+      return { ok: true, layout: k.layout, paper: await paperSum(tx, ws, k), open_run: await openRun(tx, k), sum_run: await sumRun(tx, k), block };
     },
   }),
 

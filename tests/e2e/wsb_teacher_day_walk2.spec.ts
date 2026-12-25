@@ -94,7 +94,7 @@ test("1 빈 화면: 자료가 하나도 없을 때 메뉴마다 다음에 할 �
   test.setTimeout(900_000);
   await open(page);
   await look(page, "빈_홈");
-  const ADM = /입시 등록은 학생 관리 권한이 있는 선생님이 합니다/; // 편집 선생님은 [+ 학생 등록]을 해도 입시 목록에 넣지 못함
+  const ADM = /\[\+ 학생 등록\]으로 '외고·국제고' 입시 학생을 등록하세요/; // 학생 입력 + 입시 입력이면 직접 등록(목록 19)
   const say: [string, string, RegExp][] = [
     ["학생", "students", /\[\+ 학생 등록\]/], ["내신 성적", "naesin/input", /내신 설정\(관리 권한\)/], ["기출 분석", "naesin/qinput", /내신 설정\(관리 권한\)/],
     ["진단 응시 관리", "diag/sessions", /시험지를 만들면 여기서 고릅니다\(문제은행 권한\)/], ["진단 설정", "diag/settings", /관리 권한/],
@@ -105,7 +105,7 @@ test("1 빈 화면: 자료가 하나도 없을 때 메뉴마다 다음에 할 �
   done("1. 빈 화면 열셋", "-", "메뉴마다 다음에 할 일");
 });
 
-test("2 학생: 등록 → 정보 고치기 → 새로 고침 · 입시 등록은 관리 권한 · 센터 고르기에 둘째 센터 없음", async ({ page, request }) => {
+test("2 학생: 등록 → 정보 고치기 → 새로 고침 · 입시 등록 칸을 켤 수 있음 · 센터 고르기에 둘째 센터 없음", async ({ page, request }) => {
   test.setTimeout(900_000);
   // 다른 메뉴의 일: 원장이 학교 · 지원학교 문항 · 다른 학생 둘을 넣어 둠
   for (const c of [S.c1, S.c2]) await call(request, "schoolSave", { name: SCH, level: "중", center_id: c, active: true });
@@ -126,8 +126,8 @@ test("2 학생: 등록 → 정보 고치기 → 새로 고침 · 입시 등록�
   const centers = (await cSel.count()) ? (await cSel.locator("option").allTextContents()).join(" / ") : "(칸 없음)";
   expect.soft(centers, "센터 고르기에 둘째 센터 없음").not.toContain(C2);
   const both = d.getByLabel("외고·국제고 입시 등록까지 함께");
-  await expect.soft(both, "입시 등록은 관리 권한").toBeDisabled();
-  await expect.soft(d, "꺼진 까닭이 보임").toContainText("입시 등록은 관리 권한이 있어야 합니다.");
+  await expect.soft(both, "입시 입력 권한이 있는 선생님은 입시 등록도 할 수 있음(목록 19) — 학생 메뉴에서 연 창이라 꺼진 채").toBeEnabled();
+  await expect.soft(both).not.toBeChecked();
   await look(page, "학생_등록창");
   await press(d.getByRole("button", { name: "등록", exact: true }));
   await expect(d).toHaveCount(0);
@@ -210,7 +210,7 @@ test("3 내신: 성적 입력 → 통계 · 추이 · 우수자 명단 → 기�
 
 test("4 입시: 생기부 올리기(학기 고르기 없음) → 결과표 → 자소서 저장 · 첨삭 → 예상질문 → 모의면접 → 지원·합격", async ({ page, request, browser }) => {
   test.setTimeout(900_000);
-  await call(request, "studentTrackSave", { student_id: S.sid, school_year: year + 2 }); // 입시 등록 = 관리 권한(원장)의 일
+  await call(request, "studentTrackSave", { student_id: S.sid, school_year: year + 2 }); // 입시 등록은 원장이 해 둠(선생님이 하는 길은 students_bulk 가 봄)
   await open(page);
   await press(top(page, "생기부"));
   await idle(page);

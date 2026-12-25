@@ -60,6 +60,12 @@ async function homepageCtl(req: Request, center: string): Promise<unknown> {
   return { on: true };
 }
 
+// 시험 서버의 '지금'(Date.now)만 옮긴다 — 어느 날 · 몇 시에 돌려도 같은 결과가 필요한 화면 시험용(홈 '성적 미입력'은 수업 시작 시각을 본다).
+//   SIGN 포트의 /clock?at=<ISO 시각> 이면 그때부터 흐르고, at 이 없으면 진짜 시각으로 되돌린다. new Date() 와 DB 시각(로그인 기한 등)은 그대로
+const realNow = Date.now.bind(Date);
+let shift = 0;
+Date.now = () => realNow() + shift;
+
 const jwks = serveJwks(JWKS_PORT);
 Deno.serve({ port: SIGN_PORT, onListen: () => {} }, async (req) => {
   const u = new URL(req.url);
@@ -69,6 +75,11 @@ Deno.serve({ port: SIGN_PORT, onListen: () => {} }, async (req) => {
   if (u.pathname === "/ai-calls") {
     if (req.method === "DELETE") aiCalls.length = 0;
     return Response.json(aiCalls, { headers: cors });
+  }
+  if (u.pathname === "/clock") {
+    const at = u.searchParams.get("at");
+    shift = at ? Date.parse(at) - realNow() : 0;
+    return Response.json({ now: new Date(Date.now()).toISOString() }, { headers: cors });
   }
   if (u.pathname === "/homepage") return Response.json(await homepageCtl(req, u.searchParams.get("center") ?? ""), { headers: cors });
   // 띄울 때 읽은 서버 함수 코드의 지문 — 화면 시험이 시작 전에 지금 코드와 견준다(tests/e2e/api_fresh.ts: 띄워 둔 채 가지를 바꾼 낡은 서버 막기)

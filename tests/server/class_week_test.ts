@@ -228,4 +228,112 @@ Deno.test({ name: "셈 방식에 맞춘 칸(총괄 결정 12-20): 발표 횟수 
   eq([s2.modes.act, s2.modes.test, rowOf(s2, I.가).act, rowOf(s2, I.가).test], ["grade", "review", 3, 80]);
 }});
 
+Deno.test({ name: "홈 '성적 미입력' = 입력 현황과 같은 셈(총괄 결정 12-26): 복습만 넣어도 입력 · 그 수업 날 학생에서 휴회 뺌 · 시작한 수업부터(수요일 · 토요일 · 시각 없음)", ...opts, fn: async () => {
+  // 날짜를 고정: 홈을 부르는 동안만 서버의 '지금'을 옮긴다(어느 날 돌려도 같음)
+  const real = Date.now;
+  const homeAt = async (at: string) => {
+    Date.now = () => Date.parse(`${at}:00+09:00`);
+    try {
+      const h = ok200(await call({ action: "homeData", token: T.owner, ws: "weiz" }));
+      return Number((h.cards as J[]).find((c) => c.key === "weekly_missing")!.value);
+    } finally { Date.now = real; }
+  };
+  const mk = async (d: string, start_t: string, label: string, cls: number) => ok200(await W("owner", "sessionSave", { term_id: I.term, on_date: d, start_t, end_t: "", week_label: label, cells: [{ class_id: cls, subject_id: I.geo }] }))
+    .sessions.find((x: J) => x.on_date === d).id as number;
+  const ver = async (sid: string) => (await sql`select ver::int as v from class.enrollments where course_id = ${I.course} and student_id = ${sid}`)[0].v;
+  /** 같은 수업을 세 조회가 같게: 입력 현황 칸 · 수업마다 줄 · 주간 입력 아래 글 */
+  const fill = async (ses: number, cls: number) => {
+    const c = (ok200(await W("owner", "weekStatus", { term_id: I.term })).cells as J[]).find((x) => x.session_id === ses && x.class_id === cls)!;
+    const r = (ok200(await W("owner", "weeklyStatus", { term_id: I.term })).rows as J[]).find((x) => x.session_id === ses && x.class_id === cls)!;
+    eq([r.filled, r.total], [c.done, c.total], "수업마다 줄 = 입력 현황 칸");
+    eq((await sheet("owner", cls, c.week_id, I.geo)).fill, { done: c.done, total: c.total }, "주간 입력 = 입력 현황 칸");
+    return [c.done, c.total];
+  };
+  const b = await homeAt("2026-10-06T12:00");
+  // 수요일 17:00 수업: 시작 시각이 지나야 셈
+  const x = await mk("2026-10-07", "17:00", "5주차", I.A);
+  eq([await homeAt("2026-10-07T09:00"), await homeAt("2026-10-07T16:59"), await homeAt("2026-10-07T17:00"), await homeAt("2026-10-08T00:10")], [b, b, b + 1, b + 1], "수요일: 시작 전에는 아님");
+  // 복습 테스트 점수만 넣음 → 입력한 것
+  ok200(await W("owner", "reviewSave", { term_id: I.term, subject_id: I.geo, student_id: I.가, no: 1, score: 90, state: "응시", session_id: x }));
+  eq((await fill(x, I.A))[0], 1);
+  eq(await homeAt("2026-10-08T12:00"), b, "복습만 넣어도 홈에서 빠짐");
+  // 토요일 18:30, B반: 수업 날에는 아무도 없었고 나는 다음 날 옮겨 옴 → 지금 B반이어도 세지 않음
+  const y = await mk("2026-10-10", "18:30", "6주차", I.B);
+  ok200(await W("owner", "classMove", { course_id: I.course, student_id: I.나, to_class: I.B, on_date: "2026-10-11", kind: "하락", note: "", from_ver: await ver(I.나) }));
+  eq(await fill(y, I.B), [0, 0]);
+  eq(await homeAt("2026-10-12T12:00"), b, "수업 날의 반 학생이 없으면 미입력 아님");
+  // 다음 토요일 18:30: 나 한 명 — 아침에는 아님, 시작하면 셈. 그 전에 휴회면 다시 빠짐
+  const z = await mk("2026-10-17", "18:30", "7주차", I.B);
+  eq(await fill(z, I.B), [0, 1]);
+  eq([await homeAt("2026-10-17T08:00"), await homeAt("2026-10-17T18:29"), await homeAt("2026-10-17T18:30")], [b, b, b + 1], "토요일 18:30: 아침에는 아님");
+  ok200(await W("owner", "classPause", { course_id: I.course, student_id: I.나, paused: true, on_date: "2026-10-15", note: "", from_ver: await ver(I.나) }));
+  eq(await fill(z, I.B), [0, 0]);
+  eq(await homeAt("2026-10-17T19:00"), b, "그날 휴회 학생뿐이면 미입력 아님");
+  // 지금은 휴회여도 휴회 전 수업은 그날 학생으로 셈
+  const w = await mk("2026-10-14", "17:00", "8주차", I.B);
+  eq(await fill(w, I.B), [0, 1]);
+  eq(await homeAt("2026-10-14T18:00"), b + 1, "휴회 전날 수업");
+  // 시작 시각이 없는 수업은 그날 0시부터
+  await mk("2026-10-21", "", "9주차", I.A);
+  eq([await homeAt("2026-10-20T23:59"), await homeAt("2026-10-21T00:00")], [b + 1, b + 2], "시각이 없으면 그날부터");
+}});
+
+Deno.test({ name: "정할 것이 남은 수업(총괄 결정 12-26): 주차 · 과목이 없는 수업은 미입력이 아니라 따로 한 묶음 = 입력 현황 안내 수 · 숨긴 반은 안 셈 · 시간표 입력 권한만", ...opts, fn: async () => {
+  const real = Date.now;
+  /** 토요일 밤으로 고정한 홈: [미입력 수, 정할 것 수, 줄] · 입력 현황 안내 수가 늘 같음 */
+  const at = async (u = "owner", when = "2026-11-28T22:00") => {
+    Date.now = () => Date.parse(`${when}:00+09:00`);
+    try {
+      const h = ok200(await call({ action: "homeData", token: T[u], ws: "weiz" })), t = (h.todos as J[]).find((x) => x.key === "class_todo");
+      return { miss: Number((h.cards as J[]).find((c) => c.key === "weekly_missing")!.value), n: Number(t?.total ?? 0), items: (t?.items ?? []) as J[], more: t?.more };
+    } finally { Date.now = real; }
+  };
+  const todo = async () => ok200(await W("owner", "weekStatus", { term_id: I.term })).todo;
+  const save = async (b: J) => ok200(await W("owner", "sessionSave", { term_id: I.term, start_t: "18:30", end_t: "", ...b })).sessions.find((x: J) => x.on_date === b.on_date && x.start_t === (b.start_t ?? "18:30"));
+  const b0 = await at();
+  eq([b0.n, await todo()], [0, { n: 0, week: 0, subject: 0 }], "모두 정해진 학기: 묶음 없음");
+  // ① 주차 이름을 비운 수업(토) → 미입력 그대로, 정할 것 1
+  const x = await save({ on_date: "2026-11-21", week_label: "", cells: [{ class_id: I.A, subject_id: I.geo }] });
+  let h = await at();
+  eq([h.miss, h.n, await todo()], [b0.miss, 1, { n: 1, week: 1, subject: 0 }]);
+  eq(h.items[0], { text: "11-21 (토) 18:30", sub: "가상 과정 · 주차 없음", go: { menu: "class", screen: "detail", params: { term_id: I.term, todo: 1, id: x.id } } });
+  eq(h.more, { menu: "class", screen: "detail", params: { term_id: I.term, todo: 1 } });
+  // ② 과목을 정하지 않은 반 칸(수). 같은 수업의 과목을 정한 반은 지금처럼 미입력으로 셈
+  const y = await save({ on_date: "2026-11-25", week_label: "12주차", cells: [{ class_id: I.A, subject_id: I.geo }, { class_id: I.B, subject_id: null, note: "가상 메모" }] });
+  h = await at();
+  eq([h.miss, h.n, await todo()], [b0.miss + 1, 2, { n: 2, week: 1, subject: 1 }]);
+  eq([h.items[0].text, h.items[0].sub], ["11-25 (수) 18:30", "가상 과정 · 과목 없음(B반)"], "최근 날짜부터");
+  // 주차도 과목도 없으면 한 수업 = 한 줄
+  await save({ on_date: "2026-11-26", week_label: "", cells: [{ class_id: I.A, subject_id: null, note: "가상" }] });
+  h = await at();
+  eq([h.miss, h.n, h.items[0].sub, await todo()], [b0.miss + 1, 3, "가상 과정 · 주차 없음 · 과목 없음(A반)", { n: 3, week: 2, subject: 2 }]);
+  // ③ 숨긴 반: 미입력도 정할 것도 아님(정해진 수업 · 정하지 않은 수업 모두)
+  ok200(await W("owner", "classSetup", { kind: "class", course_id: I.course, name: "가상숨김반" }));
+  const k = (ok200(await W("owner", "classMeta")).classes as J[]).find((c) => c.name === "가상숨김반")!.id;
+  const s = ok200(await W("owner", "studentSave", { name: "가상숨김학생" }));
+  ok200(await W("owner", "rosterAdd", { course_id: I.course, student_ids: [s.id] }));
+  const r = ok200(await W("owner", "rosterList", { course_id: I.course })).rows.find((q: J) => q.student_id === s.id);
+  ok200(await W("owner", "rosterSave", { course_id: I.course, student_id: s.id, ver: r.ver, class_id: k }));
+  await save({ on_date: "2026-11-27", week_label: "13주차", cells: [{ class_id: k, subject_id: I.geo }] });
+  await save({ on_date: "2026-11-28", week_label: "", cells: [{ class_id: k, subject_id: null, note: "가상" }] });
+  h = await at();
+  eq([h.miss, h.n], [b0.miss + 2, 4], "숨기기 전");
+  await sql`update class.classes set active = false where id = ${k}`;
+  h = await at();
+  eq([h.miss, h.n, await todo()], [b0.miss + 1, 3, { n: 3, week: 2, subject: 2 }], "숨긴 뒤");
+  // 권한: 시간표를 고칠 수 없는 계정(열람)에게는 묶음이 없음. 수업 입력 권한이면 있음
+  eq([(await at("viewer")).n, (await at("tch")).n], [0, 3]);
+  // 정하면 미입력으로 옮겨 감: 이름만 넣기 · 진도에서 주차를 지워 떨어진 수업은 그대로 저장해도 이어짐
+  await save({ id: x.id, ver: x.ver, on_date: "2026-11-21", week_label: "11주차" });
+  h = await at();
+  eq([h.miss, h.n], [b0.miss + 2, 2]);
+  const w = (await sql`select id::int as id from class.weeks where term_id = ${I.term} and category = '수학' and label = '12주차'`)[0].id;
+  ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", id: w, remove: true }));
+  h = await at();
+  eq([h.miss, h.n, h.items.find((i) => i.go.params.id === y.id)!.sub], [b0.miss + 1, 2, "가상 과정 · 주차 없음 · 과목 없음(B반)"], "진도에서 주차를 지움");
+  const y2 = (ok200(await W("owner", "classTerm", { term_id: I.term })).sessions as J[]).find((q) => q.id === y.id)!;
+  await save({ id: y.id, ver: y2.ver, on_date: y2.on_date, week_label: "12주차" });
+  eq([(await at()).miss, (await todo()).week], [b0.miss + 2, 1], "같은 이름으로 다시 저장 → 이어짐");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

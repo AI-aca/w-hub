@@ -13,6 +13,8 @@
 }
 button.item.gd-row{width:100%;border:0;background:transparent;font:inherit;text-align:left}
 
+/* 사용 안내 창만 큰 창보다 넓다: 그림 속 글자(표 13px)가 읽히게 그림을 1120px 로 보인다(찍은 크기와 같음 — guide.spec CLIP_SIZE). 좁은 화면에서는 창 폭만큼 줄어든다 */
+@media (min-width:768px){dialog.dlg.size-l:has(.gd){width:min(var(--dlg-xl),94vw)}}
 .gd{display:flex;flex-direction:column;gap:var(--sp-3)}
 .gd .gd-tabs{width:fit-content;max-width:100%}
 .gd-body{display:grid;grid-template-columns:240px minmax(0,1fr);gap:var(--sp-5);align-items:start}
@@ -26,7 +28,7 @@ button.item.gd-row{width:100%;border:0;background:transparent;font:inherit;text-
 .gd-step{border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2);background:var(--panel)}
 .gd-t{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0;line-height:1.45}
 .gd-n{flex:none;width:var(--sp-5);height:var(--sp-5);border-radius:50%;background:var(--brand);color:var(--on-brand);display:inline-grid;place-items:center;font-size:var(--fs-s)}
-.gd-clip{display:block;width:100%;max-width:720px;aspect-ratio:8/5;border:1px solid var(--line);border-radius:var(--r-m);background:var(--bg)}
+.gd-clip{display:block;width:100%;max-width:1120px;aspect-ratio:8/5;border:1px solid var(--line);border-radius:var(--r-m);background:var(--bg)}
 .gd-go{align-self:flex-start}
 .gd-none{padding:var(--sp-5)}
 .gd-note{margin:0;color:var(--mute);font-size:var(--fs-s)}

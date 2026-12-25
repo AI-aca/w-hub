@@ -1,7 +1,7 @@
 // 사이트 전체 훑기(항목 117 2절 표) PR 1 — 글·빈 자리. 화면에서 확인하는 것만(단추 이름 바꿈은 그 화면 시험이 새 이름으로 누름):
 //   8  학생 › 모의고사·내신·실전특강 탭의 빈 자리: 입력 권한이면 그 입력 화면 링크 하나 · 열람은 글만
 //   8  학생 정보 › 구분 카드 '실전특강 반 없음' 옆 [학생·반편성으로](수업 입력 권한만)
-//   32 구분 카드: 관리 권한이 아니면 '입시 등록·끝내기는 학생 관리 권한' 한 줄
+//   32 구분 카드: 입시 등록을 할 수 없으면 누가 할 수 있는지 한 줄
 //   7  실전특강 평가 대시보드·학생 리포트 '반이 없습니다' 뒤 [실전특강 설정](설정 권한) / 요청 안내
 //   11 입시 '옛 …' 글은 화면 기준 검사(tools/ui-check.mjs '옛·예전·(구)' 규칙)가 막는다
 // 자료는 모두 가상.
@@ -82,17 +82,17 @@ test("8 학생 탭 빈 자리: 입력 권한이면 입력 화면 링크(모의�
   await p2.close();
 });
 
-test("8·32 구분 카드: 반 없음 옆 [학생·반편성으로](수업 입력) · 관리 권한이 아니면 입시 등록이 누구 일인지 한 줄", async ({ page, browser }) => {
+test("8·32 구분 카드: 반 없음 옆 [학생·반편성으로](수업 입력) · 등록할 수 없으면 입시 등록이 누구 일인지 한 줄", async ({ page, browser }) => {
   await open(page, `/#/${WS}/students/${I.빈}`);
   await calm(page);
   const card = page.getByLabel("학생 구분");
   await expect(card.getByRole("link", { name: "학생·반편성으로" })).toBeVisible();
-  await expect(card).not.toContainText("학생 관리 권한이 필요합니다");
+  await expect(card).not.toContainText("입시 등록은 학생 관리 권한, 또는 학생 입력과 입시 입력 권한이 함께 있어야 합니다.");
   const p2 = await browser.newPage();
   await open(p2, `/#/${WS}/students/${I.빈}`, VW);
   await calm(p2);
   const c2 = p2.getByLabel("학생 구분");
-  await expect(c2).toContainText("입시 등록·끝내기는 학생 관리 권한이 필요합니다.");
+  await expect(c2).toContainText("입시 등록은 학생 관리 권한, 또는 학생 입력과 입시 입력 권한이 함께 있어야 합니다.");
   await expect(c2.getByRole("button", { name: "입시 등록" })).toHaveCount(0);
   await expect(c2.getByRole("link", { name: "학생·반편성으로" })).toHaveCount(0);
   await shot(p2, "03_구분카드_열람");
