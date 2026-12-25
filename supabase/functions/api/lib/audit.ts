@@ -1,5 +1,5 @@
 import type { Tx } from "./db.ts";
-export { actionName, actionNames } from "./action_names.ts"; // 저장된 이름 → 보여 줄 이름
+export { actionName, actionNames, areaDetail, areaNamed } from "./action_names.ts"; // 저장된 이름 → 보여 줄 이름
 
 /** 변경 기록. 누가·언제·어느 작업공간/영역에서·무엇을 */
 export async function log(
