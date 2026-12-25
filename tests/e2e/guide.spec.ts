@@ -1,5 +1,5 @@
 // 사용 안내 창(web/src/shell/guide) 시험 + 그림 만들기.
-//   늘(CI): ① 글의 단계 · 누르는 동작(guide_steps.ts) · 그림 파일 · 화면 뼈대 지문(prints.json)이 하나씩 맞고 그림은 300KB 이하
+//   늘(CI): ① 글의 단계 · 누르는 동작(guide_steps.ts) · 그림 파일 · 화면 뼈대 지문(prints.json)이 하나씩 맞고 그림은 700KB 이하
 //   ② 단계를 실제 화면에서 끝까지 눌러 봄(단추가 없어지면 실패, 글의 [ ] 이름을 동작이 안 쓰면 실패, 단계 끝 화면 뼈대가 찍을 때와 다르면 '다시 찍어야 함')
 //   ③ 창: 위 띠 단추(어느 폭이든 내 계정 단추 바로 앞)·왼쪽 맨 아래 줄에서 열림, 지금 메뉴가 먼저, 권한으로 거른 일, 메뉴에 맞춘 전체 사용법 예시,
 //      입시 메뉴는 옛 입시 안내 글, [그 화면으로 가기], 1440·390 폭, 움직임 줄이기(저절로 재생 안 함·첫 장면은 그려짐), 그림을 못 불러오면 알림.
@@ -24,8 +24,8 @@ const ids = (v?: string): string[] => (v ?? "").split(",").map((x) => x.trim()).
 const ONLY = ids(process.env.GUIDE_ONLY);
 // GUIDE_SKIP=c-pick,… : 누르지도 않고 건너뛴다(GUIDE_ONLY 와 함께, 고른 일이 그 일의 자료를 쓰지 않을 때만 — 짧게 끝내려고)
 const SKIP = ONLY.length ? ids(process.env.GUIDE_SKIP) : [];
-const MAX = 300 * 1024;
-const CLIP_SIZE = { width: 720, height: 450 };
+const MAX = 700 * 1024; // 1120px 로 찍은 그림 244개: 가운데값 200KB · 가장 큰 것 613KB(2026-12-25)
+const CLIP_SIZE = { width: 1120, height: 700 };
 const OUT = process.env.SHOTS_DIR;
 if (OUT) mkdirSync(OUT, { recursive: true });
 const snap = async (page: Page, name: string) => { if (OUT) await page.screenshot({ path: `${OUT}/${name}.png` }); };
@@ -39,7 +39,7 @@ test("준비: 가상 자료(작업공간·센터 가명, 학생 6명, 모의고�
   await seed(request);
 });
 
-test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(300KB 이하) + 화면 뼈대 지문, 남는 그림 없음", () => {
+test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(700KB 이하) + 화면 뼈대 지문, 남는 그림 없음", () => {
   const clips = allClips();
   expect(new Set(clips).size, "그림 이름이 겹침").toBe(clips.length);
   const tasks = clipTasks();
@@ -60,7 +60,7 @@ test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(300KB 이�
 test.describe(() => {
   test.use({ viewport: { width: 1280, height: 800 } });
   test(`단계마다 실제 화면을 끝까지 눌러 봄(단추가 없어지면 실패, 화면 뼈대가 달라지면 다시 찍어야 함)${REC ? " + 영상 찍기" : ""}`, async ({ page }, info) => {
-    test.setTimeout(REC ? 3_000_000 : 900_000);
+    test.setTimeout(REC ? 3_000_000 : 600_000);
     await prepare(page);
     if (REC) await page.addInitScript(CURSOR);
     // 찍을 때는 움직임 줄이기(app.css 한곳에서 시간으로 도는 움직임을 끔): 서버를 기다리는 동안 도는 저장 막대·창 열림 움직임이 그림 크기를 키워
@@ -94,7 +94,7 @@ test.describe(() => {
         await t.prep(page);
         for (const [clip, act] of Object.entries(t.steps)) {
           await t.pre?.[clip]?.(page);
-          // 찍는 크기 = 사용 안내 창에 보이는 크기(가로 720 · 8:5 — guide.css .gd-clip). 더 크게 찍으면 보이는 그림은 같고 파일만 커져 찍을 때마다 300KB 한도를 넘나들었다
+          // 찍는 크기 = 사용 안내 창에 보이는 크기(가로 1120 · 8:5 — guide.css .gd-clip). 720 으로 줄여 찍었을 때는 표 글자가 7px 쯤이라 읽히지 않았다(2026-12-25)
           // 자료가 다 뜬 뒤에 시작하고 끝낸다('계산 중…' · '불러오는 중…' 이 첫 장면이나 끝 장면에 남지 않게 — 창은 첫 장면을 멈춘 그림으로도 보인다). 0.4초는 표 너비 · 고른 줄 색이 자리를 잡는 시간
           if (rec) { await settled(page); await page.waitForTimeout(400); await page.screencast.start({ path: `${tmp}/${clip}.webm`, size: CLIP_SIZE }); await page.waitForTimeout(500); }
           // 실패하면 그때 화면을 붙인다(어느 단계의 무엇이 없어졌는지 보이게)
@@ -109,7 +109,7 @@ test.describe(() => {
     } finally { if (REC) await keepShots(); }
     if (!ONLY.length) expect(unusedUi(), "단계 글의 [ ] 이름 가운데 동작이 쓰지 않은 것").toEqual([]);
     if (!REC) return;
-    for (const c of shot) expect.soft(statSync(`${CLIPS}/${c}.webm`).size, `${c}.webm 크기(300KB 이하)`).toBeLessThanOrEqual(MAX);
+    for (const c of shot) expect.soft(statSync(`${CLIPS}/${c}.webm`).size, `${c}.webm 크기(700KB 이하)`).toBeLessThanOrEqual(MAX);
   });
 });
 
