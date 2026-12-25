@@ -3,9 +3,9 @@
 //   같은 화면에 머무는 동안의 저장은 그 화면이 스스로 새로 받으므로 여기서 다시 받지 않는다.
 import { saveCount } from "../shared/core/api";
 
-/** 다른 화면으로 옮긴 수(main.ts 가 센다 — 주소 뒤 조건만 바뀐 것은 빼고) */
-let moves = 0;
-export const countMove = (): void => { moves++; };
+/** 다른 화면으로 옮긴 수(main.ts 가 센다 — 주소 뒤 조건만 바뀐 것은 빼고). place = 그 화면의 이름: 같은 학생의 탭 사이는 한 화면으로 본다 */
+let moves = 0, last = "";
+export const countMove = (place: string): void => { if (place !== last) { last = place; moves++; } };
 
 /** 목록마다 하나. move = 마지막으로 그 목록을 그린 때 · save = 그 목록을 받기 시작한 때의 저장 수 */
 export interface Fresh { move: number; save: number }

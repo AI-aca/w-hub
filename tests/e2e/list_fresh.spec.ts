@@ -1,4 +1,5 @@
 // 받아 둔 명단이 다른 화면의 저장을 따라가는지(web/src/shell/fresh.ts — 학생 · 홈 · 관리 걷기 12-25): 입시 목록 넷과 학생 목록을 열어 둔 채
+//   학생 한 명 화면도 같다: 다른 메뉴에서 바뀐 뒤 같은 학생으로 돌아오면 탭 줄이 새 값이다.
 //   [학생]에서 등록 · 보관하고 새로 고침 없이 돌아오면 네 목록에 나타나고 빠진다. 저장이 없으면 다시 받지 않는다. 두 작업공간 · 가상 학생.
 import { expect as base, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
@@ -60,4 +61,37 @@ for (const ws of ["weiz", "yonsei"]) test(`다른 화면에서 등록 · 보관 
   await p.locator("dialog[open]").getByRole("button", { name: "보관", exact: true }).click();
   await expect(p.locator("dialog[open]")).toHaveCount(0);
   for (const m of [...LISTS, "학생"]) { await top(p, m); await expect(row(p, NEW), `보관 뒤 ${m}`).toHaveCount(0); await expect(row(p, OLD), m).toHaveCount(1); }
+});
+
+test("학생 한 명: 같은 학생 확인에서 진단을 잇고 되돌린 뒤 돌아오면 [온라인 진단] 탭 줄이 따라옴 · 탭 사이는 다시 받지 않음 (작업공간 B)", async ({ page: p }) => {
+  test.setTimeout(120_000);
+  await db`update core.workspace_areas set ready = true where workspace_id = 'yonsei' and area in ('bank', 'scores_diag', 'scores_naesin')`;
+  const [s] = await db`insert into people.students (workspace_id, name, center_id, school_name, entry_year, created_by, updated_by)
+    values ('yonsei', '가상이음', (select id from org.centers where workspace_id = 'yonsei' and kind = 'current' order by sort, id limit 1), '가상중', 2025, 'test', 'test') returning id::text as id`;
+  const [a] = await db`insert into assess.assessments (workspace_id, kind, school_year) values ('yonsei', 'diag', 2025) returning id`;
+  await db`insert into bank.papers (workspace_id, assessment_id, name) values ('yonsei', ${a.id}, '가상 진단지')`;
+  await db`insert into assess.attempts (assessment_id, taker_name, grade_at, test_date, status, source, total_score, max_score, grade_status) values (${a.id}, '가상이음', '중1', '2025-05-01', 'submitted', 'legacy', 7, 10, 'confirmed')`;
+  const calls: string[] = [];
+  p.on("request", (r) => { if (r.url().endsWith("/api") && r.method() === "POST") calls.push(String((r.postDataJSON() as J | null)?.action)); });
+  const tab = p.getByRole("tab", { name: /온라인 진단/ }), slot = p.locator(".mq-slot"), go = async (h: string) => { await p.goto(h); await idle(p); };
+  await openAs(p, OW, `/#/yonsei/students/${s.id}`, 30_000);
+  await expect(tab).toContainText("기록 없음");
+  calls.length = 0;
+  await p.getByRole("tab", { name: /내신/ }).click(); await idle(p);
+  await tab.click(); await idle(p);
+  expect(calls.filter((x) => x === "studentGet"), "탭 사이는 다시 받지 않음").toEqual([]);
+  await go("/#/yonsei/admin/merge?s=diag");
+  await p.getByRole("button", { name: "후보 찾기" }).click();
+  await p.getByTestId("mq-bulk").getByRole("button", { name: "고른 1건 잇기" }).click();
+  await p.getByRole("dialog").getByRole("button", { name: "잇기", exact: true }).click();
+  await expect(slot).toContainText("1건을 이었습니다.");
+  await go(`/#/yonsei/students/${s.id}`);
+  await expect(tab, "이은 뒤").toContainText("1회");
+  await go("/#/yonsei/admin/merge?s=diag");
+  await p.getByRole("button", { name: /고른 것 1건/ }).click();
+  await p.locator(".mq-list a").filter({ hasText: "가상이음" }).click();
+  await p.locator(".mq-card[data-item]").getByRole("button", { name: /^되돌리기/ }).click();
+  await expect(slot).toContainText("되돌렸습니다.");
+  await go(`/#/yonsei/students/${s.id}`);
+  await expect(tab, "되돌린 뒤").toContainText("기록 없음");
 });
