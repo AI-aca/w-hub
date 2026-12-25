@@ -13,7 +13,7 @@ async function bundleOf(tx: Tx, ws: string, id: unknown) {
   const bid = numIn(id, "묶음 번호");
   const [b] = await tx`select b.id::int as id, b.paper_id::int as paper_id, b.ver from bank.bundles b join bank.papers p on p.id = b.paper_id
     where b.id = ${bid} and p.workspace_id = ${ws} and p.deleted_at is null`;
-  if (!b) fail("없는 묶음입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!b) fail("없는 묶음입니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
   return b as { id: number; paper_id: number; ver: number };
 }
 /** 묶을 문항 번호 목록(같은 시험지 것만) */
@@ -22,7 +22,7 @@ async function qidsIn(tx: Tx, paperId: number, v: unknown): Promise<number[]> {
   if (!Array.isArray(v) || v.length > 200) fail("묶을 문항 목록이 올바르지 않습니다.");
   const ids = [...new Set((v as unknown[]).map((x) => numIn(x, "문항 번호")))];
   if (ids.length && (await tx`select count(*)::int as n from bank.questions where paper_id = ${paperId} and id = any(${ids}::bigint[])`)[0].n !== ids.length) {
-    fail("같은 시험지의 문항만 묶을 수 있습니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+    fail("같은 시험지의 문항만 묶을 수 있습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
   }
   return ids;
 }
@@ -62,7 +62,7 @@ export default [
         await rs.keep(id);
       } else {
         const [b] = await tx`select id::int as id, ver from bank.bundles where id = ${numIn(body.id, "묶음 번호")}`;
-        if (!b) fail("이미 삭제한 묶음입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+        if (!b) fail("이미 삭제한 묶음입니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
         if (verIn(body.ver) !== b.ver) return await out(tx, ws, paperId, { conflict: true, id: b.id });
         id = b.id;
         await tx`update bank.bundles set title = ${vals.title}, body_html = ${vals.body_html}, image_media_id = ${image}, audio_media_id = ${audio}, audio_max_play = ${maxPlay},
@@ -92,7 +92,7 @@ export default [
       const b0 = await bundleOf(tx, ws, body.id);
       await lockPaper(tx, b0.paper_id);
       const [b] = await tx`select id::int as id, ver from bank.bundles where id = ${b0.id}`;
-      if (!b) fail("이미 삭제한 묶음입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+      if (!b) fail("이미 삭제한 묶음입니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
       if (verIn(body.ver) !== b.ver) return await out(tx, ws, b0.paper_id, { conflict: true });
       await toTrashBundle(tx, ws, b0.paper_id, b.id, me.email);
       await tx`update bank.questions set bundle_id = null, ver = ver + 1, updated_by = ${me.email}, updated_at = now() where bundle_id = ${b.id}`;

@@ -64,7 +64,7 @@ export default [
       if (!Array.isArray(b.ids) || !b.ids.length || b.ids.length > 60) fail("파일을 1개부터 60개까지 고르세요.");
       const ids = [...new Set((b.ids as unknown[]).map((x) => numIn(x, "파일 번호")))];
       const rows = await tx`select id::int as id, storage_path from bank.media where workspace_id = ${ws} and id = any(${ids}::bigint[])`;
-      if (rows.length !== ids.length) fail("없는 파일이 있습니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+      if (rows.length !== ids.length) fail("없는 파일이 있습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
       return rows.map((r) => ({ id: r.id as number, path: r.storage_path as string }));
     },
     after: async (prep) => {

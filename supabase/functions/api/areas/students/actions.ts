@@ -137,7 +137,7 @@ async function saveSciTrack({ tx, ws, access, me }: Ctx, studentId: string, body
         await tx`insert into admission.profiles (track_id, work_manage, created_by, updated_by) values (${t.id}, false, ${me.email}, ${me.email})`;
       }
     } catch (e) {
-      if ((e as { code?: string }).code === "23505") fail("이미 등록된 입시 학년도입니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
+      if ((e as { code?: string }).code === "23505") fail("이미 등록된 입시 학년도입니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
       throw e;
     }
   }
@@ -243,7 +243,7 @@ export default [
       await usableCenter(tx, ws, v.center_id, before.center_id ?? null);
       if (!inCenters(access!, v.center_id)) fail("담당 센터에만 학생을 둘 수 있습니다.", 403, "forbidden");
       try {
-        if (Number(body.ver) !== before.ver) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 저장하세요.", 409, "conflict");
+        if (Number(body.ver) !== before.ver) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 저장하세요.", 409, "conflict");
         const changes: Record<string, [unknown, unknown]> = {};
         for (const k of COLS) if (String(before[k] ?? "") !== String(v[k] ?? "")) changes[KO[k]] = [before[k], v[k]];
         if (!Object.keys(changes).length) return { ok: true, id: before.id, ver: before.ver };
@@ -252,7 +252,7 @@ export default [
         // 번호 비교와 고치기를 한 문장으로(읽은 뒤 고치기 전에 다른 저장이 끼어들면 여기서 0줄 → 409). 따로 하면 동시 저장 둘이 모두 통과해 앞 저장이 말없이 덮였다(#185·#186 검수 확인 6-①)
         const [r] = await tx`update people.students set ${tx(v)}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                              where id = ${before.id} and ver = ${before.ver} returning id, ver`;
-        if (!r) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 저장하세요.", 409, "conflict");
+        if (!r) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 저장하세요.", 409, "conflict");
         await log(tx, me.email, "학생 변경", { id: r.id, name: v.name, changes }, ws, "students");
         return { ok: true, id: r.id, ver: r.ver };
       } catch (e) {

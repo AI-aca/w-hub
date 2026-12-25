@@ -182,7 +182,7 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
   near(ga.kpi[0].v, 200, "가 환산"); near(ga.kpi[0].c, (200 + 100 + 154) / 3, "반 평균 환산"); near(ga.kpi[1].v, 100, "가 수학");
   eq(ga.chart.rounds, [1, 2, 3]); eq(ga.chart.cut, [{ round: 1, value: 90 }, { round: 2, value: 110 }], "1지망(서울) 안전선 선 — 3회는 커트라인 없음");
   eq(ga.summary.saved, false);
-  eq(ga.summary.text.startsWith("가학생 학생은 리포트 1차 기간(모의고사 1~3회차) 모의고사 종합 평균 200.0점(200점 만점)으로 반 평균 151.3점보다 48.7점 높습니다. "), true, ga.summary.text);
+  eq(ga.summary.text.startsWith("가학생 학생은 리포트 1차 기간(모의고사 1~3회) 모의고사 종합 평균 200.0점(200점 만점)으로 반 평균 151.3점보다 48.7점 높습니다. "), true, ga.summary.text);
   eq(ga.summary.text.includes("1지망(서울과학고)은 합격 안전선보다 100.0점 높아 '안전' 구간입니다."), true);
   eq(ga.care, null, "1차 리포트에는 사후관리 한 줄 없음");
   // 모의고사 성적표: 대수 원점수 40·20·30 → 평균 30, 상위 % = 석차 ÷ 3명 = 33.3, 100, 66.7(작을수록 잘함, 문서 61 1-5)
@@ -237,7 +237,7 @@ Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지�
   const ga = d.reports.find((x: J) => x.student_id === I["가학생"]);
   eq(ga.care, "지난 리포트 이후(1/16 ~ 2/6) 학원에서 보충수업 2회, 학부모 상담 1회를 진행했습니다.", "1차 기간 안의 기록만(2/10·1/10 제외)");
   eq(ga.chart.rounds, [1, 2, 3, 4, 5, 6]);
-  eq(ga.summary.text.startsWith("가학생 학생은 리포트 2차 기간(모의고사 4~6회차)"), true);
+  eq(ga.summary.text.startsWith("가학생 학생은 리포트 2차 기간(모의고사 4~6회)"), true);
   const d1 = (await W(viewer, "reportData", { term_id: t2, class_id: I.A, k: 1 })).json;
   eq(d1.reports.find((x: J) => x.student_id === I["가학생"]).care, null);
 }});

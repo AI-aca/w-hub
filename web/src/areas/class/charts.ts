@@ -52,7 +52,7 @@ function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[]
   const x = (m: number) => pl + (W - pl - pr) * (rounds.length > 1 ? rounds.indexOf(m) / (rounds.length - 1) : 0.5);
   const ticks: number[] = []; for (let v = lo; v <= hi; v += 20) ticks.push(v);
   const line = (pts: Pt[], c: string, dash = "") => pts.length ? svg`<polyline fill="none" style=${`stroke:${c}`} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray=${dash} points=${pts.map((p) => `${x(p.m)},${y(p.v)}`).join(" ")}></polyline>` : svg``;
-  const dots = (pts: Pt[], i: number, who: string) => pts.map((p) => chartMark(i, x(p.m), y(p.v), 4.5, `${who} ${rn ? RN(p.m) : `${p.m}회차`} ${f1(p.v)}점`));
+  const dots = (pts: Pt[], i: number, who: string) => pts.map((p) => chartMark(i, x(p.m), y(p.v), 4.5, `${who} ${rn ? RN(p.m) : `${p.m}회`} ${f1(p.v)}점`));
   const meLast = me.at(-1)?.v ?? 0, avLast = av.at(-1)?.v ?? 0;
   // 끝 글자(학생·평균·안전선): 값이 가까우면 겹치므로 위에서부터 12px 이상 벌린다
   const labs = [
@@ -69,7 +69,7 @@ function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[]
     ${rounds.map((m) => svg`<text x=${x(m)} y=${H - 10} text-anchor="middle" font-size="11" style=${`fill:${MUTE}`}>${RN(m)}</text>`)}
     ${line(cut, CUTC, "2 4")}${cut.length === 1 ? dots(cut, CUT, "1지망 안전선") : svg``}
     ${line(av, AVG, chartDash(AV))}${runs(me, rounds).map((p) => line(p, STU))}${dots(av, AV, "반 평균")}${dots(me, ME, name)}
-    ${gap.filter((g) => rounds.includes(g.round)).map((g) => svg`<text class="tr-gap" x=${x(g.round)} y=${H - pb - 6} text-anchor="middle" font-size="11" font-weight="700" style=${`fill:${STU}`}>${g.t}<title>${`${g.t}: ${name} ${rn ? RN(g.round) : `${g.round}회차`}(점수 없음)`}</title></text>`)}
+    ${gap.filter((g) => rounds.includes(g.round)).map((g) => svg`<text class="tr-gap" x=${x(g.round)} y=${H - pb - 6} text-anchor="middle" font-size="11" font-weight="700" style=${`fill:${STU}`}>${g.t}<title>${`${g.t}: ${name} ${rn ? RN(g.round) : `${g.round}회`}(점수 없음)`}</title></text>`)}
     ${ends}
   </svg>${me.length ? nothing : html`<p class="note chart-none">이 학생의 ${EV} 기록이 아직 없습니다(반 평균만 보입니다).</p>`}`;
 }

@@ -45,7 +45,7 @@ async function lockItem(tx: Tx, ws: string, id: number): Promise<Item> {
   const ids = first.rows.map((r) => r.id);
   if (ids.length) await tx`select id from assess.attempts where id = any(${ids}::bigint[]) order by id for update`;
   const it = (await loadItems(tx, [id]))[0];
-  if (it.rows.map((r) => r.id).join() !== ids.join()) fail("그사이 성적이 바뀌었습니다. 다시 불러온 뒤 다시 고르세요.", 409, "conflict");
+  if (it.rows.map((r) => r.id).join() !== ids.join()) fail("그사이 성적이 바뀌었습니다. 다시 불러온 뒤 고르세요.", 409, "conflict");
   return it;
 }
 
@@ -125,11 +125,11 @@ export async function settle(tx: Tx, ws: string, it: Item, kind: Exclude<Kind, "
   const groups: Item[] = [it];
   if (kind === "same") {
     const c = it.cands.find((x) => x.id === to);
-    if (!c) fail("후보에 없는 학생입니다. 다시 불러온 뒤 다시 고르세요.", 409, "conflict");
+    if (!c) fail("후보에 없는 학생입니다. 다시 불러온 뒤 고르세요.", 409, "conflict");
     if (c!.overlap > 0) fail("같은 시험에 두 사람 성적이 따로 있어 합칠 수 없습니다(다른 사람으로 보입니다).", 409, "conflict");
     if (c!.kind === "record") {
       const sib = await lockItem(tx, ws, Number(c!.id.slice(2)));
-      if (sib.status !== "open" || sib.own) fail("그 기록은 그사이 정리됐습니다. 다시 불러온 뒤 다시 고르세요.", 409, "conflict");
+      if (sib.status !== "open" || sib.own) fail("그 기록은 그사이 정리됐습니다. 다시 불러온 뒤 고르세요.", 409, "conflict");
       groups.push(sib);
       dec.sib = sib.id;
       dec.created = await newStudent(tx, [...groups].sort((a, b) => (b.last_year ?? 0) - (a.last_year ?? 0)), by);

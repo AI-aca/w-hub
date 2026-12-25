@@ -71,7 +71,7 @@ export function smsText(center: string, name: string, url: string, notice: strin
   const o = String(org ?? "").trim();
   const head = foreign ? (foreign.head.trim() ? `[${foreign.head.trim()}]\n\n` : "") : `[${o ? `${o} ` : ""}${center}]\n\n`;
   return `${head}${foreign ? "외고·국제고" : "과학고"} 합격을 위한 개별 관리 링크를 보내드립니다.
-이 링크를 통해 자소서 작성 및 예상질문 답변을 작성해 주세요.
+이 링크를 통해 자소서 작성 및 예상질문 답을 작성해 주세요.
 ${n ? n + "\n" : ""}* 모바일이 아닌 PC나 노트북 환경의 크롬 브라우저를 권장 드립니다.
 
 ${name} 학생의 링크

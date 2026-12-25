@@ -185,7 +185,7 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   const gm = gateBlank(gate) ? GATE_BLANK_MSG : st === "ALL" && typeof gate.status === "string" && gate.status in FIN_GATE ? FIN_GATE[gate.status as keyof typeof FIN_GATE] : gate.message;
   if (typeof gm === "string" && gm) parts.push(`**내신 관문**: ${pub(gm, mode)}`);
   const summary = adv ? pub(adv.summary, mode).trim() : "";
-  if (summary) parts.push(`**종합 의견**\n\n${summary}`);
+  if (summary) parts.push(`**총평**\n\n${summary}`);
   const warns = adv && Array.isArray(adv.penaltyWarnings) ? (adv.penaltyWarnings as unknown[]).map((w) => pub(w, mode).trim()).filter(Boolean) : [];
   if (warns.length) parts.push(`**감점 주의**\n\n${warns.map((w) => `- ${w}`).join("\n")}`);
   return {

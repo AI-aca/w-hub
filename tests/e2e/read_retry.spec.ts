@@ -230,9 +230,9 @@ test("학생 링크 화면 5곳: 연결을 한 번 끊음 → 그 자리에 [다
   await expect(page.getByRole("heading", { name: "화면을 불러오지 못했습니다" })).toBeVisible({ timeout: 15_000 });
   await shot(page, "stu_home_fail_1440");
   await stuRetry(page, "stuHome", () => expect(nav).toBeVisible());
-  // ② 자기소개서 보기(stuEssayGet)
+  // ② 자소서 보기(stuEssayGet)
   h.cutOnce.add("stuEssayGet");
-  await page.getByLabel("내 자기소개서").getByRole("button", { name: "보기", exact: true }).click();
+  await page.getByLabel("내 자소서").getByRole("button", { name: "보기", exact: true }).click();
   await stuRetry(page, "stuEssayGet", () => expect(page.getByRole("button", { name: "인쇄·PDF", exact: true })).toBeVisible());
   await page.getByRole("button", { name: "← 닫기" }).click();
   // ③ 예상질문 연습(stuIqGet)

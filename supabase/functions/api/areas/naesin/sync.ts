@@ -76,7 +76,7 @@ export default [
       if (later) fail("이 줄(칸)에 더 나중 기록이 있습니다. 최근 기록부터 되돌려 주세요.", 409, "not_latest");
       if (l.field === "") {
         const want = !!(l.before as { deleted?: boolean } | null)?.deleted, was = !!(l.after as { deleted?: boolean } | null)?.deleted;
-        if (r.deleted !== was) fail("그 뒤에 이 줄이 바뀌었습니다. 기록을 다시 불러온 뒤 다시 하세요.", 409, "conflict");
+        if (r.deleted !== was) fail("그 뒤에 이 줄이 바뀌었습니다. 기록을 다시 불러온 뒤 해 주세요.", 409, "conflict");
         if (!want) {
           const d = await sameRow(tx, e.id, r, r.id);
           if (d) fail("그사이 같은 학생 줄이 새로 생겨 되살릴 수 없습니다.", 409, "dup_row");
@@ -87,7 +87,7 @@ export default [
         if (!isField(l.field)) fail("되돌릴 수 있는 칸이 아닙니다.");
         const f = l.field as Field;
         if (r.deleted) fail("삭제된 줄입니다. 먼저 되살린 뒤 되돌리세요.", 409, "row_deleted");
-        if (rowCmp(r, f) !== logCmp(f, l.after)) fail("그 뒤에 이 칸이 또 바뀌었습니다. 기록을 다시 불러온 뒤 다시 하세요.", 409, "cell_conflict");
+        if (rowCmp(r, f) !== logCmp(f, l.after)) fail("그 뒤에 이 칸이 또 바뀌었습니다. 기록을 다시 불러온 뒤 해 주세요.", 409, "cell_conflict");
         const v = l.before && typeof l.before === "object" ? (l.before as { id: unknown }).id : l.before;
         if (f === "student_id" && v == null) fail("명부 밖 이름으로는 되돌릴 수 없습니다.");
         await applyCell(tx, ws, e, access!, r, f, v, me.email, "undo");

@@ -75,7 +75,7 @@ const OTHER_CENTER = "다른 센터 학생이 든 칸은 그 센터 담당 선�
 const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.other_center ? "(다른 센터 학생)" : `${label(s)}${s.hidden ? " (숨김)" : ""}`);
 
 export function mockMain(app: App): TemplateResult {
-  if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답변으로 가기" : "생기부 기반 질문으로 가기" } });
+  if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답으로 가기" : "생기부 기반 질문으로 가기" } });
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, data: null, err: "", st: "" });
   tab = kindOf(app);
   // 왼쪽 학년도나 학교 탭을 바꾸면 앞 일정은 내리고(그 칸을 고치지 않게) 새로 부른다

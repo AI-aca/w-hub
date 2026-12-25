@@ -17,7 +17,7 @@ export const UNDO_FIELDS = ["score", "paste", "revert", "import"];
  *  now = 지금 칸 값, max = 지금 문항 배점(문항이 지워진 기록은 두 쪽 모두 이 함수 전에 거름). null = 됨, 아니면 거절 이유 */
 export function undoWhy(l: { before: unknown; after: unknown }, now: number | null, max: number): { msg: string; status: number; code: string } | null {
   const after = l.after == null ? null : Number(l.after), before = l.before == null ? null : Number(l.before);
-  if (!sameNum(now, after)) return { msg: "그 뒤에 이 칸이 또 바뀌었습니다. 바뀐 내역을 다시 불러온 뒤 다시 하세요.", status: 409, code: "cell_conflict" };
+  if (!sameNum(now, after)) return { msg: "그 뒤에 이 칸이 또 바뀌었습니다. 바뀐 내역을 다시 불러온 뒤 해 주세요.", status: 409, code: "cell_conflict" };
   const c = checkScore(before, max);
   if (!c.ok) return { msg: `되돌릴 값이 지금 배점에 맞지 않습니다(${c.err}).`, status: 400, code: "bad_score" };
   return null;

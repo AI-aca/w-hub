@@ -167,7 +167,7 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
   await expect(k0.locator("small")).toHaveText(`본 회차 반 평균 ${f1(pc)}`);
   const gapIs = async (c: Locator, nm: string, want: Record<number, string>) => {
     await expect(c.locator(".tr-gap"), `${nm} 빈 회 글자 수`).toHaveCount(Object.keys(want).length);
-    for (const [m, t] of Object.entries(want)) await expect(c.locator(".tr-gap title").filter({ hasText: new RegExp(`^${t}: ${nm} ${m}회차\\(점수 없음\\)$`) }), `${nm} ${m}회 ${t}`).toHaveCount(1);
+    for (const [m, t] of Object.entries(want)) await expect(c.locator(".tr-gap title").filter({ hasText: new RegExp(`^${t}: ${nm} ${m}회\\(점수 없음\\)$`) }), `${nm} ${m}회 ${t}`).toHaveCount(1);
   };
   await gapIs(trend(v), "가상휴회정", WHY["가상휴회정"]);
   expect(await trend(v).locator('polyline[style*="--chart-1)"]').count(), "정 학생 선: 1~3회 · 6회 두 조각").toBe(2);

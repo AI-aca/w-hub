@@ -169,7 +169,7 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   done("2. 학생: 문자의 링크 → 과제 및 예상질문 연습 → 공통과제 답 저장 → 인쇄·PDF", "답 남음", `학생 카드: ${String(S.stuCard).slice(0, 80)}`);
 
   // 3. 학생: 자소서 쓰기 → 저장 → 최종 제출(경고 둘)
-  await sp.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "자기소개서" }).click();
+  await sp.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "자소서" }).click();
   await sp.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await sp.getByLabel("자소서 글").fill(TXT);
   await sp.getByRole("button", { name: "저장", exact: true }).click();
@@ -244,9 +244,9 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   await expect(page.locator(".head")).toContainText("최종");
   done("6. 관리: 최종 제출 반려(묻기 → 반려) → 학생 다시 쓰고 최종 제출", "작성중 → 최종제출", `묻는 글: ${S.rejectAsk}`);
 
-  // 7. 학생: 내 자기소개서 '자소서 보기' [보기] → [인쇄·PDF]
+  // 7. 학생: 내 자소서 '자소서 보기' [보기] → [인쇄·PDF]
   await sp.reload(); await idle(sp);
-  await press(sp.getByLabel("내 자기소개서").getByRole("button", { name: "보기", exact: true }));
+  await press(sp.getByLabel("내 자소서").getByRole("button", { name: "보기", exact: true }));
   await expect(sp.locator(".adm-ev")).toContainText(TXT2);
   await shot(sp, "14a_학생_자소서보기");
   S.stuEvPaper = await printShot(sp, sp.getByRole("button", { name: "인쇄·PDF" }).first(), "14b_학생_자소서_인쇄모양", ["자기소개서", NAME, TXT2]);

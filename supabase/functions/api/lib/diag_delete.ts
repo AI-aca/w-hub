@@ -90,7 +90,7 @@ export async function restoreBatch(tx: Tx, ws: string, id: number, by: string): 
     await lockAttempts(tx, aids);
   }
   const t = await batchOf(tx, ws, id);
-  if (!t) fail("없는 묶음입니다. 목록을 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!t) fail("없는 묶음입니다. 목록을 다시 불러온 뒤 해 주세요.", 404, "not_found");
   if (t!.restored_at) return { restored: 0, same: true, kind: t!.kind };
   return { restored: await closeBatch(tx, t!, by), same: false, kind: t!.kind };
 }

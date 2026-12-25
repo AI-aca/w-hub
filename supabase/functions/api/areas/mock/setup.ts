@@ -183,7 +183,7 @@ export default [
       if (b.dir !== "up" && b.dir !== "down") fail("옮길 쪽은 up 또는 down 입니다.");
       const e = await examOf(tx, ws, b.id, true);
       const [row] = await tx`select sec.key from assess.items x join assess.sections sec on sec.id = x.section_id where x.id = ${iid} and x.assessment_id = ${e.id}`;
-      if (!row) fail("그사이 문항이 삭제됐습니다. 다시 불러온 뒤 다시 해 주세요.", 409, "order_changed");
+      if (!row) fail("그사이 문항이 삭제됐습니다. 다시 불러온 뒤 해 주세요.", 409, "order_changed");
       const s = row.key as Subj;
       const rows = await itemRows(tx, e.id, s), ids = rows.map((x) => x.id);
       const next = moveOrder(ids, iid, over, b.dir === "up");

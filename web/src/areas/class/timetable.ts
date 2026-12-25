@@ -46,7 +46,7 @@ function cellView(c: Cell | undefined, nth = 0, empty = "-"): TemplateResult {
   if (!c || (!c.subject_id && !c.staff_id && !c.note)) return empty === "넣기" ? html`<span class="tt-add">+ 넣기</span>` : html`<span class="note">${empty}</span>`; // 고칠 수 있는 빈 칸은 옅은 테두리 칩 "+ 넣기"(timetable.css — 누르는 것으로 보이게, 총괄 12-21)
   const s = subjOf(c.subject_id);
   // 칸 하나 = 한 줄 글 하나(과목 n회차 (강사) - 메모) — 점수판 B·A(한 칸 한 정보 · 한 줄), 글은 한 덩이로 그린다
-  const t = [s ? `${s.emoji} ${s.name}`.trim() : "", s && nth ? `${nth}회차` : "", c.staff_id ? `(${staffName(c.staff_id)})` : "", c.note ? `- ${c.note}` : ""].filter(Boolean).join(" ");
+  const t = [s ? `${s.emoji} ${s.name}`.trim() : "", s && nth ? `${nth}회` : "", c.staff_id ? `(${staffName(c.staff_id)})` : "", c.note ? `- ${c.note}` : ""].filter(Boolean).join(" ");
   return html`<span class="ttc nw ${s ? "sj" : ""}" data-sj=${s ? sjKey(s.id) : nothing} title=${t}>${t}</span>`;
 }
 /** 칸을 누르면 하는 일(고치기 창)이 있는 칸: 칸 전체가 단추 하나(눌리는 것은 단추 — 손가락 커서만 있는 칸 없음) */

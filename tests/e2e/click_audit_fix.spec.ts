@@ -518,8 +518,8 @@ async function stuIqOpen(page: Page): Promise<{ tid: number }> {
 }
 async function stuIqSave(page: Page, text: string): Promise<void> {
   await page.getByLabel("내 답").fill(text);
-  await page.getByRole("button", { name: "답변 저장" }).click();
-  await page.getByRole("dialog", { name: "답변 저장" }).getByRole("button", { name: "저장" }).click();
+  await page.getByRole("button", { name: "답 저장" }).click();
+  await page.getByRole("dialog", { name: "답 저장" }).getByRole("button", { name: "저장" }).click();
 }
 
 test("저장 응답 1. 학생 링크 답 저장: 200 인데 본문이 HTML(JSON 아님)이면 성공으로 넘기지 않고 실패 안내 · 쓴 답은 남음", async ({ page }) => {
@@ -534,7 +534,7 @@ test("저장 응답 1. 학생 링크 답 저장: 200 인데 본문이 HTML(JSON 
   const TXT = "가상 답: 응답을 못 읽어도 남아야 하는 글";
   await stuIqSave(page, TXT);
   await expect(page.locator("#toasts"), "실패 안내").toContainText("서버 응답을 읽지 못했습니다", { timeout: 10_000 });
-  await expect(page.getByText("작성하신 모든 답변 내용을 저장했습니다."), "성공 알림 없음").toHaveCount(0);
+  await expect(page.getByText("작성하신 모든 답을 저장했습니다."), "성공 알림 없음").toHaveCount(0);
   await expect(page.getByLabel("내 답"), "쓴 답은 칸에 그대로").toHaveValue(TXT);
 });
 
@@ -570,7 +570,7 @@ test("저장 응답 3. 학생 링크 답 저장: 머리 200 뒤 몸을 받는 �
   const TXT = "가상 답: 몸이 끊겨도 남아야 하는 글";
   await stuIqSave(page, TXT);
   await expect(page.locator("#toasts"), "실패 안내").toContainText("서버 응답을 끝까지 받지 못했습니다", { timeout: 10_000 });
-  await expect(page.getByText("작성하신 모든 답변 내용을 저장했습니다."), "성공 알림 없음").toHaveCount(0);
+  await expect(page.getByText("작성하신 모든 답을 저장했습니다."), "성공 알림 없음").toHaveCount(0);
   await expect(page.getByLabel("내 답"), "쓴 답은 칸에 그대로").toHaveValue(TXT);
 });
 

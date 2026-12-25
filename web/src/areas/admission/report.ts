@@ -236,7 +236,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
       <div class="dg-lg dg-lg3"><span><i class="improvable"></i>보완하면 더 얻을 수 있는 항목</span><span><i class="pending"></i>현재 감점이 없는 감점형 항목</span><span><i class="penalized"></i>현재 감점이 발생한 감점형 항목</span><span><i class="locked"></i>더 올릴 수 없는 항목</span></div>
       ${grp}`)}
     ${page(html`
-      <div class="dg-sec t0">${par ? "④" : "⑤"} 종합 의견</div>
+      <div class="dg-sec t0">${par ? "④" : "⑤"} 총평</div>
       ${adviceItems}
       ${adm && adv && adv.shortage.length ? html`<p class="dg-muted" style="font-size:12.5px;margin-top:8px"><b>사례 부족 분류(관리자 전용):</b> ${adv.shortage.join(" · ")} — 합격 사례를 더 뽑으면 채워집니다.</p>` : nothing}`)}
     ${rmPages}`;
