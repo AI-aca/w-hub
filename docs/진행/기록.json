@@ -3,10 +3,10 @@
   "as_of": "2026-12-25",
   "deploys": {
     "server": {
-      "commit": "365bd7b3",
-      "bundle_sha256_16": "def76c09a72bc59e",
+      "commit": "f09dbb3b",
+      "bundle_sha256_16": "9320a3de8c7e1a14",
       "date": "2026-12-25",
-      "how": "2026-12-25 11:52(한국 시각) 365bd7b3 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,280,048B) 배포하고 다시 내려받아 64자 sha256(def76c09a72bc59e26d8b60fd3bffabc18a687adf906fa4354b30b188f47edbd) 일치 · POST config 200 확인. 근거: 원장님 승인(항목 191, 지금 넣고 이어서 고침). 넣기 전 실서버 함수는 앞 기록과 같은 0ebd571abe0205ab(백업해 둠: verify-archive/deploy-backup/20261225-115213_0ebd571abe0205ab/index.ts). 증거: verify-archive/deploy-logs/20261225-115213_365bd7b.json. 서버보다 먼저 DB 0045 · 0046 을 넣음(아래 db 줄)"
+      "how": "2026-12-25 17:30(한국 시각) f09dbb3b 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,296,013B) 배포하고 다시 내려받아 64자 sha256(9320a3de8c7e1a14889299c1811a82089e7aeb3d2a08f1ae8c028ecb9033ed47) 일치 · POST config 200 확인. 근거: 원장님 답(항목 117 (가) — 화면 · 서버만 바뀌는 배포는 넣기 전후에 알림). 넣기 전 실서버 함수는 앞 기록과 같은 def76c09a72bc59e(백업해 둠: verify-archive/deploy-backup/20261225-172947_def76c09a72bc59e/index.ts). 증거: verify-archive/deploy-logs/20261225-172947_f09dbb3.json. 넣기 전 읽기 전용 조회에서 DB 46개(마지막 0046) · 도는 작업 없음 확인. DB 변경은 없음(0046 그대로)"
     },
     "db": {
       "last_migration": "0046",
@@ -14,9 +14,9 @@
       "how": "2026-12-25 원장님 승인(항목 191) 뒤 11:51(한국 시각)에 tools/deploy.mjs --only=db 로 0045(모의고사 해설 날 빈 칸 하나) · 0046(홈페이지 보내기 권한 줄 하나) 2개 적용(supabase migration list 로 0001~0046 일치, 46개). 있는 자료의 줄 수 · 값은 넣기 전·뒤 읽기 전용 조회로 영역 줄만 16→17(더한 권한 줄 하나)이고 나머지는 같음, 해설 날 칸 1 · 권한 줄 1 있음 확인. 증거: verify-archive/deploy-logs/20261225-115121_365bd7b.json. 그 앞: 2026-12-23 원장님 승인(항목 176) 뒤 tools/deploy.mjs --only=db 로 0031~0044 14개 적용(supabase migration list 로 0001~0044 일치). 넣기 전·뒤 읽기 전용 조회로 옛 표 86개 줄 합 87,062 와 값 지문이 같음, 새 표 32개 있음·빈 채·접근 규칙 켬, 더한 칸 38줄 맞음, 앱 계정 권한 344→470 확인"
     },
     "screen": {
-      "commit": "afaa8b06a92cd427e7c270e11af258f8867619ca",
-      "date": "2026-12-25",
-      "how": "GitHub Actions '검사 및 배포' 51717215566 성공(화면 올림이 끝난 때 2026-12-25 03:58 UTC = 한국 12-25 12:58, main 머리 afaa8b06, 화면 코드는 365bd7b3 와 같음, 화면 시험 전체 1541 중 1518 통과·흔들림 0·실패 0·건너뜀 23). 배포 묶음(github-pages)의 파일 307개(35,667,178B)를 실제 사이트에서 모두 내려받아 sha256 대조 — 307개 같음(assets/index-DoJvajOn.js 200,414B · assets/style-Djs1boPl.css 229,314B 포함). 새 메뉴 글 '모의고사 점수' · '합친 석차'가 올라간 묶음 파일에 있음. 로그인한 뒤의 화면을 눈으로 본 것은 이 기록에 없음(확인 못 함)"
+      "commit": "f09dbb3b",
+      "date": "[채움: 화면 배포 날짜 YYYY-MM-DD]",
+      "how": "GitHub Actions '검사 및 배포' [채움: 실행 번호 · 끝난 시각 · 화면 시험 통과/흔들림/실패 수] (main 머리 [채움: 합친 커밋], 화면 코드는 f09dbb3b 와 같음) 및 실제 사이트 [채움: 파일 해시 대조 · 직접 본 화면] 확인"
     }
   },
   "data_copies": [

@@ -164,19 +164,23 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     </div></div>`;
 }
 /** 쪽 방향 확인(상태 rotate): AI 가 고른 각도(못 정한 쪽은 0 + 표시)를 선생님이 보고 고친 뒤 [이 방향으로 읽기] — 자동으로 돌리지 않는다(총괄 ㉳ · 독립 점검 Rvk98 꼭 고칠 것 8).
- *  그림은 지금 각도만큼 돌려 보여 준다(바로 선 모양이 되면 맞음) */
+ *  그림은 지금 각도만큼 돌려 보여 준다(바로 선 모양이 되면 맞음). 못 받은 그림은 NO_PIC 로 두고 [다시 불러오기] — '불러오는 중'이 끝없이 남지 않게 */
+const NO_PIC = "!";
 const DEGS: Deg[] = [0, 90, 180, 270];
 function rotateCard(app: App, ed: boolean): TemplateResult {
   const ps = AIS.got?.pages ?? [], id = AIS.runId;
+  const noPic = (k: string): void => { if (AIS.runId === id) { AIS.thumbs[k] = NO_PIC; app.redraw(); } };
   for (const p of ps) if (!(p.page_key in AIS.thumbs)) {
     AIS.thumbs[p.page_key] = "";
-    void api<{ url: string }>("anaAiImage", { run_id: id, page_key: p.page_key, which: "thumb" }).then((x) => { if (AIS.runId === id) { AIS.thumbs[p.page_key] = x.url; app.redraw(); } }, () => {});
+    void api<{ url: string }>("anaAiImage", { run_id: id, page_key: p.page_key, which: "thumb" }).then((x) => { if (AIS.runId === id) { AIS.thumbs[p.page_key] = x.url; app.redraw(); } }, () => noPic(p.page_key));
   }
   const busy = AIS.rotating === id;
   return html`<div class="card ai-card" role="region" aria-label="쪽 방향 확인"><div class="ch"><h3>쪽 방향 확인</h3>
     <span class="note">그림이 바로 서 보이면 맞습니다. 누운 쪽은 각도를 고른 뒤 [이 방향으로 읽기]를 눌러 주세요.</span></div>
     <div class="cb"><div class="ai-rot">${ps.map((p) => { const d = AIS.rotPick[p.page_key] ?? 0, u = AIS.thumbs[p.page_key];
-      return html`<figure data-testid="ai-rot-page"><div class="ai-rot-img">${u ? html`<img src=${u} alt=${`${p.seq}쪽`} style=${`transform:rotate(${d}deg)`}>` : html`<span class="note">불러오는 중…</span>`}</div>
+      return html`<figure data-testid="ai-rot-page"><div class="ai-rot-img">${u === NO_PIC ? html`<div style="display:grid;gap:8px;justify-items:center"><span class="note">그림을 받지 못했습니다</span>
+          <button class="btn" aria-label=${`${p.seq}쪽 그림 다시 불러오기`} @click=${() => { delete AIS.thumbs[p.page_key]; app.redraw(); }}>다시 불러오기</button></div>`
+        : u ? html`<img src=${u} alt=${`${p.seq}쪽`} style=${`transform:rotate(${d}deg)`} @error=${() => noPic(p.page_key)}>` : html`<span class="note">불러오는 중…</span>`}</div>
         <figcaption>${p.seq}쪽${p.rotate_cw === null ? html` <span class="chip bad">AI 가 방향을 정하지 못함</span>` : nothing}
         <select aria-label=${`${p.seq}쪽 돌릴 각도`} ?disabled=${!ed || busy} @change=${(e: Event) => { AIS.rotPick[p.page_key] = Number((e.target as HTMLSelectElement).value) as Deg; app.redraw(); }}>
           ${DEGS.map((x) => html`<option value=${x} ?selected=${x === d}>${x ? `시계 방향 ${x}°` : "그대로"}</option>`)}</select></figcaption></figure>`; })}</div>
