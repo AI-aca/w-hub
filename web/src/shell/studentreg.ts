@@ -1,9 +1,9 @@
 // 다른 영역 화면에서 [학생 등록]·[학생 정보 고치기] 창을 띄우는 자리(항목 117 — 뼈대 9절: 30초 안에 끝나는 일은 창, 화면을 옮기지 않음).
 // 영역끼리는 서로 가져다 쓰지 않으므로(구조 검사 area-isolation) 창은 [학생] 영역이 만들어 여기에 걸어 두고(students/regdlg.ts·info.ts), 입시 영역은 여기서 부른다.
-import { accessOf, type App } from "./app";
+import { accessOf, type App, can } from "./app";
 
 export interface StudentRegOpt {
-  /** 입시 등록까지 함께 켜 둠(입시가 있는 작업공간 A·B, 학생 관리 권한일 때) */
+  /** 입시 등록까지 함께 켜 둠(입시가 있는 작업공간 A·B, 입시에 등록할 수 있을 때 — admRegOk) */
   sci?: boolean;
   /** 미리 고를 입시 구분(입시 관리 / 생기부 진단만) */
   work?: "manage" | "record";
@@ -19,6 +19,17 @@ export interface StudentRegOpt {
   closed?: () => void;
 }
 export const studentReg: { open: ((app: App, o: StudentRegOpt) => void) | null } = { open: null };
+
+/** 입시 등록을 할 수 있는가(서버 lib/student_adm_reg.ts 와 같은 판정): 학생 관리, 또는 학생 입력 + 입시 입력. cid 를 주면 그 센터 학생을(입시 권한의 센터 범위) */
+export function admRegOk(app: App, cid?: number | null): boolean {
+  if (can(app, "students", "admin")) return true;
+  if (!can(app, "students", "editor") || !can(app, "admission", "editor") || !app.me.areas.some((a) => a.workspace_id === app.ws && a.area === "admission" && a.ready)) return false;
+  const ids = accessOf(app, "admission")?.center_ids;
+  return cid === undefined || !ids || (cid !== null && ids.includes(cid));
+}
+export const ADM_REG_WHY = "입시 등록은 학생 관리 권한, 또는 학생 입력과 입시 입력 권한이 함께 있어야 합니다.";
+/** 학생 화면의 입시 등록 카드 아래 글: 등록 · 끝냄을 다 할 수 있으면 빈 글 */
+export const admRegNote = (admin: boolean, reg: boolean): string => (admin ? "" : reg ? "입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다." : `${ADM_REG_WHY} 입시에서 맡은 센터 학생만 등록할 수 있습니다.`);
 
 /** [학생 정보 고치기] 창을 다른 화면에서 열 때.
  *  closed = 창이 닫힌 뒤(저장이든 취소든 — 부른 화면이 새 값으로 다시 그림)

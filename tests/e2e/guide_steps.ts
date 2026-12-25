@@ -256,7 +256,7 @@ export const CURSOR = `(() => {
     const st = document.createElement("style"); st.textContent = "main.main[data-net=load]>*{opacity:1!important}"; document.head.appendChild(st);
     const addr = () => { for (const e of document.querySelectorAll("[data-testid=diag-exam-url], dialog[open] .note")) for (const n of e.childNodes) if (n.nodeType === 3 && n.nodeValue.includes(location.origin)) n.nodeValue = n.nodeValue.replaceAll(location.origin, "https://w-hub.example"); };
     new MutationObserver(addr).observe(document.body, { childList: true, subtree: true, characterData: true });
-    // 찍을 때만: AI 분석 상태를 묻는 간격(3초)을 줄임 — PC 가 느려 한 번을 놓치면 기다리는 장면이 3초 늘어 300KB 를 넘었다
+    // 찍을 때만: AI 분석 상태를 묻는 간격(3초)을 줄임 — PC 가 느려 한 번을 놓치면 기다리는 장면이 3초 늘어 크기 한도 를 넘었다
     const st0 = window.setTimeout; window.setTimeout = (f, ms, ...a) => st0(f, ms === 3000 ? 500 : ms, ...a);
     const raise = () => { try { if (c.matches(":popover-open")) c.hidePopover(); c.showPopover(); } catch {} };
     raise();
@@ -660,7 +660,7 @@ export const TASKS: Task[] = [
     "c-dash-2": async (p) => { const th = p.locator(".main table.ev th", { hasText: new RegExp(`^${ui("c-dash-2")}`) }); await click(p, th); await click(p, th); },
     "c-dash-3": async (p) => {
       await click(p, p.locator(".main table.ev tbody tr").first().getByRole("link", { name: ui("c-dash-3", 0) }));
-      const sh = p.locator("dialog.ev-sheet"); // 옆 창은 학생을 넘길 때마다 창 전체가 바뀌어 그림이 커진다(300KB) — 가리키며 멈추지 않고 한 번만 넘긴다
+      const sh = p.locator("dialog.ev-sheet"); // 옆 창은 학생을 넘길 때마다 창 전체가 바뀌어 그림이 커진다(크기 한도) — 가리키며 멈추지 않고 한 번만 넘긴다
       await click(p, sh.getByRole("button", { name: ui("c-dash-3", 1) }));
     },
   } },
@@ -698,7 +698,7 @@ export const TASKS: Task[] = [
     },
     "c-plan-2": async (p) => {
       await click(p, p.getByRole("button", { name: ui("c-plan-2", 0), exact: true }));
-      await point(p, fld(p, ui("c-plan-2", 1))); // 비워 두면 1주차(그림이 300KB 를 넘지 않게 글자는 치지 않음)
+      await point(p, fld(p, ui("c-plan-2", 1))); // 비워 두면 1주차(그림이 크기 한도 를 넘지 않게 글자는 치지 않음)
       await click(p, dlg(p).getByRole("button", { name: ui("c-plan-2", 2), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
@@ -793,7 +793,7 @@ export const TASKS: Task[] = [
       await expect(fld(p, "내용")).toBeVisible(LOAD);
     },
     "c-foc-3": async (p) => {
-      const body = fld(p, ui("c-foc-3", 0)); await point(p, body); await body.fill("가상 보충"); await rest(p, 500); // 한 글자씩 치면 그림이 300KB 를 넘음
+      const body = fld(p, ui("c-foc-3", 0)); await point(p, body); await body.fill("가상 보충"); await rest(p, 500); // 한 글자씩 치면 그림이 크기 한도 를 넘음
       await click(p, dlg(p).getByRole("button", { name: ui("c-foc-3", 1), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
@@ -806,7 +806,7 @@ export const TASKS: Task[] = [
     "c-set-1": async (p) => { await click(p, side(p, ui("c-set-1", 0))); await point(p, p.locator(".head").getByText(ui("c-set-1", 1), { exact: true })); },
     "c-set-2": async (p) => {
       await click(p, p.locator(".main").getByRole("button", { name: ui("c-set-2", 0), exact: true }).last());
-      const nm = dlg(p).locator("input:not([type=checkbox])").first(); // 한 글자씩 치지 않고 채움(그림 길이 = 파일 크기, 300KB 안)
+      const nm = dlg(p).locator("input:not([type=checkbox])").first(); // 한 글자씩 치지 않고 채움(그림 길이 = 파일 크기, 크기 한도 안)
       await click(p, nm); await nm.fill("가상 3반"); await rest(p, 500);
       await click(p, dlg(p).getByRole("button", { name: ui("c-set-2", 1), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
@@ -940,7 +940,7 @@ export const TASKS: Task[] = [
       await click(p, p.getByRole("button", { name: ui("n-ai-1", 1), exact: true }));
       const d = dlg(p);
       await choose(p, d.getByLabel("학년도", { exact: true }), String(NS.year)); // 창은 늘 올해 학년도 이후로 열린다(1fb51067) — 가상 시험은 지난 학년도
-      // 조건 줄 값(가상중 2학년 1학기 중간 수학)이 미리 들어 있다 — 칸을 짚어 보이기만(고르는 움직임마다 그림이 커져 300KB 를 넘었다)
+      // 조건 줄 값(가상중 2학년 1학기 중간 수학)이 미리 들어 있다 — 칸을 짚어 보이기만(고르는 움직임마다 그림이 커져 크기 한도 를 넘었다)
       for (const [i, v] of [[2, String(S.sc[NS.m1])], [3, "2"], [4, "1"], [5, "중간"], [6, NS.subject]] as const) {
         const el = d.getByLabel(ui("n-ai-1", i), { exact: true });
         await expect(el).toHaveValue(v); await point(p, el);
@@ -950,7 +950,7 @@ export const TASKS: Task[] = [
     },
     "n-ai-2": async (p) => {
       await pickExam(p, ui("n-ai-2", 0));
-      await point(p, dlg(p).getByRole("button", { name: "2쪽 오른쪽으로 돌리기" })); // 쉬지 않음 — 쪽 그림이 있는 동안 파일이 커져 300KB 를 넘었다
+      await point(p, dlg(p).getByRole("button", { name: "2쪽 오른쪽으로 돌리기" })); // 쉬지 않음 — 쪽 그림이 있는 동안 파일이 커져 크기 한도 를 넘었다
       await click(p, dlg(p).getByRole("button", { name: ui("n-ai-2", 1), exact: true }));
       await expect(dlg(p).locator(".ai-sum")).toContainText("시험지 2쪽 (PDF 1개 포함)", LOAD);
       await click(p, dlg(p).getByRole("button", { name: ui("n-ai-2", 2), exact: true }));
@@ -968,7 +968,7 @@ export const TASKS: Task[] = [
       await expect(rv).toBeVisible({ timeout: Math.max(60_000, LOAD.timeout) });
       const out = rv.getByRole("alert").filter({ hasText: "선택 목록에 없는 값" });
       await expect(out).toBeVisible(LOAD);
-      // 셋째 줄(가짜 AI): 난이도 '특상'·형태 '서답형'이 이 과목 선택 목록 밖 → 목록 값으로(쉬는 시간을 줄여 그림 300KB 안 — 화면이 바뀌는 동안이 커짐)
+      // 셋째 줄(가짜 AI): 난이도 '특상'·형태 '서답형'이 이 과목 선택 목록 밖 → 목록 값으로(쉬는 시간을 줄여 그림 크기 한도 안 — 화면이 바뀌는 동안이 커짐)
       for (const [lab, v] of [["3번째 줄 난이도", "상"], ["3번째 줄 형태", "서술형"]]) {
         const saved = p.waitForResponse((r) => r.url() === API && r.request().postDataJSON()?.action === "anaAiDraft");
         const el = rv.getByRole("table", { name: "AI 분석 초안" }).getByLabel(lab, { exact: true });
@@ -1345,7 +1345,7 @@ export const TASKS: Task[] = [
   } },
   { id: "s-sheet", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
     "s-sheet-1": async (p) => {
-      await point(p, side(p, ui("s-sheet-1"))); // 성적 입력 화면에서 시작(화면을 옮기는 장면을 빼 그림 크기 300KB 안으로)
+      await point(p, side(p, ui("s-sheet-1"))); // 성적 입력 화면에서 시작(화면을 옮기는 장면을 빼 그림 크기 크기 한도 안으로)
       await click(p, p.locator(".main table").getByRole("link", { name: NAMES[0], exact: true }).first());
       await expect(p.getByTestId("stu-sheet")).toBeVisible(LOAD);
     },
@@ -1596,7 +1596,7 @@ export const TASKS: Task[] = [
       await expect(p.getByRole("button", { name: ui("i-mk-5", 1), exact: true })).toBeDisabled(LOAD);
     },
   } },
-  // 지원·합격 목록에서 시작(홈을 거치면 첫 그림이 300KB 를 넘음)
+  // 지원·합격 목록에서 시작(홈을 거치면 첫 그림이 크기 한도 를 넘음)
   { id: "p-pass", prep: (p) => go(p, `/#/${WS}/apply`, true), steps: {
     "p-ps-1": async (p) => {
       await click(p, top(p, ui("p-ps-1", 0)));
@@ -1897,7 +1897,7 @@ export async function skeleton(page: Page): Promise<string[]> {
   const read = () => page.evaluate((data) => {
     const out: string[] = [];
     // 학생 화면 탭 아래 한 줄의 마지막 저장 날(입시 자소서 탭 '저장 3.2')도 값 — 선생님이 저장하면 찍는 날이 들어간다
-    const clean = (t: string) => { let x = t.replace(/\s+/g, " ").trim(); for (const d of data) x = x.split(d).join("＊"); return x.replace(/센터 \d+/g, "＊").replace(/\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2}/g, "＊")
+    const clean = (t: string) => { let x = t.replace(/\s+/g, " ").trim(); for (const d of data) x = x.split(d).join("＊"); return x.replace(/센터 \d+/g, "＊").replace(/\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2}/g, "＊").replace(/\b\d{1,2}-\d{1,2} \d{2}:\d{2}/g, "＊")
       .replace(/(\d+회차) \S+ 커트라인/g, "$1 ＊ 커트라인")
       .replace(/저장 \d{1,2}\.\d{1,2}$/, "저장 ＊"); }; // 커트라인 그룹 이름은 서버 자료(값) — 지역 이름이 화면 뼈대 파일(공개)에 남지 않게 // 날짜·시각은 값(브라우저 시간대에 따라 글자가 다름 — CI 는 UTC)
     const add = (k: string) => { if (!out.includes(k)) out.push(k); };
@@ -1938,8 +1938,9 @@ export async function settled(page: Page): Promise<void> {
 
 /** 시작 화면: 주소로 가서 그려질 때까지(불러오는 중이 없어질 때까지). fresh = 다시 읽기(영역을 켜고 끈 뒤 위 띠 메뉴를 새로 받게 — 주소 # 만 바꾸면 앞 메뉴가 남음) */
 async function go(page: Page, url: string, fresh = false): Promise<void> {
+  // 새로 읽기는 빈 쪽을 거쳐 연다: 주소로 간 뒤 곧바로 다시 읽으면, 그 사이 화면이 고른 조건(학생 명단의 연도·구분)을 주소에 적었는지에 따라 다시 읽은 명단이 달랐다(s-rep-1~3)
+  if (fresh) await page.goto("about:blank");
   await page.goto(url);
-  if (fresh) await page.reload();
   await settled(page);
   await page.mouse.move(at.x, at.y);
 }

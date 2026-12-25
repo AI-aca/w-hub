@@ -17,7 +17,7 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { studentEdit } from "../../shell/studentreg";
 import { stuSlot } from "../../shell/stuslot";
-import { AWAY } from "./student";
+import { awayWhy } from "./student";
 import { L, label, loadList, type Row, sch } from "./state";
 import { essayLink, giftedOpen, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
 
@@ -187,9 +187,9 @@ export function sciCols(app: App): Col<Row>[] {
  *  학생을 볼 수 있으면 「학생 화면에서 보기」 링크도 둔다(검수 9). 고칠 권한이 없으면 예전처럼 학생 화면 링크. 센터 밖 학생이면 둘 다 없이 그 까닭 한 줄 */
 export function editStudentBtn(app: App, r: Row, o: { dirty: () => boolean; close: () => void; redraw: () => void; again: (r: Row) => void; f: { busy: boolean; err: string } }): TemplateResult {
   // 학생 권한의 센터 밖 학생(입시 목록이 적어 둔 stuSlot.away): 학생 화면·학생 정보를 받을 수 없어 링크·단추 대신 한 줄
-  if (stuSlot.away.has(r.student_id)) return html`학생 화면에서 고칩니다(<span data-testid="adm-away">${AWAY}</span>).`;
+  if (stuSlot.away.has(r.student_id) || !can(app, "students", "viewer")) return html`학생 화면에서 고칩니다(<span data-testid="adm-away">${awayWhy(app)}</span>).`;
   const view = can(app, "students", "viewer") ? html` · <a href=${href(app.ws, "students", r.student_id)}>학생 화면에서 보기</a>` : nothing;
-  if (!can(app, "students", "editor") || !studentEdit.open) return can(app, "students", "viewer") ? html`<a href=${href(app.ws, "students", r.student_id)}>학생</a> 화면에서 고칩니다.` : html`학생 화면에서 고칩니다.`;
+  if (!can(app, "students", "editor") || !studentEdit.open) return html`<a href=${href(app.ws, "students", r.student_id)}>학생</a> 화면에서 고칩니다.`;
   const go = async (btn: HTMLElement) => {
     if (o.f.busy) return;
     if (o.dirty() && !await ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "버리고 닫기", "취소")) return;

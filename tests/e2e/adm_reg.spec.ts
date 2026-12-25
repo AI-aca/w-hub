@@ -67,12 +67,12 @@ test("준비: 입시 영역 켜기(시험 DB 만)·지원학교 문항(두 작�
   }
   await call(request, "userSave", { email: "reg-st@test.kr", status: "approved", memberships: [
     { workspace_id: "weiz", area: "students", role: "admin", center_ids: null }, { workspace_id: "weiz", area: "admission", role: "viewer", center_ids: null }] });
-  // 학생 입력만(입시 등록 못 함) · 입시 권한이 한 센터뿐 · 작업공간 B 학생 관리 + 입시 입력(입시 영역을 끈 때 보기)
+  // 학생 입력 + 입시 열람(입시 등록 못 함) · 입시 권한이 한 센터뿐 · 작업공간 B 학생 관리 + 입시 입력(입시 영역을 끈 때 보기)
   const cens = ((await call(request, "me")).centers as { workspace_id: string; id: number }[]).filter((c) => c.workspace_id === "weiz").map((c) => c.id);
   expect(cens.length, "작업공간 A 의 센터 둘 이상(센터 범위 시험)").toBeGreaterThanOrEqual(2);
   S.c1 = String(cens[0]); S.c2 = String(cens[1]);
   await call(request, "userSave", { email: "reg-ed@test.kr", status: "approved", memberships: [
-    { workspace_id: "weiz", area: "students", role: "editor", center_ids: null }, { workspace_id: "weiz", area: "admission", role: "editor", center_ids: null }] });
+    { workspace_id: "weiz", area: "students", role: "editor", center_ids: null }, { workspace_id: "weiz", area: "admission", role: "viewer", center_ids: null }] });
   await call(request, "userSave", { email: "reg-c1@test.kr", status: "approved", memberships: [
     { workspace_id: "weiz", area: "students", role: "admin", center_ids: null }, { workspace_id: "weiz", area: "admission", role: "editor", center_ids: [cens[0]] }] });
   await call(request, "userSave", { email: "reg-b@test.kr", status: "approved", memberships: [
@@ -254,7 +254,7 @@ test("검수 3·8: 입시 권한이 한 센터뿐이면 그 밖 센터를 고를
   await expect(box.getByRole("textbox")).toHaveCount(0);
   await reg.getByLabel("센터", { exact: true }).selectOption(S.c1);
   await expect(box.getByLabel("과학고 지원학교")).toBeVisible();
-  // 학생 입력 권한만(관리 아님): 입시 등록 칸이 잠겨 있고 입시 정보 칸 없음
+  // 학생 입력 + 입시 열람: 입시 등록 칸이 잠겨 있고 입시 정보 칸 없음
   const p2 = await page.context().browser()!.newPage();
   await open(p2, "reg-ed@test.kr", "/#/weiz/essay");
   await p2.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
