@@ -17,7 +17,7 @@ import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
-import { type Job, label, sch, type Stage, TERM_UP } from "./state";
+import { GATE_BLANK, gateOf, type Job, label, sch, type Stage, TERM_UP } from "./state";
 import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
@@ -137,7 +137,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
 
 /** 쪽들(원본 viewResult 의 section.page 들). 화면 시험이 원본과 글자를 대조한다 */
 function pages(app: App, r: Rep, w: { name: string; school: string; center: string; center_id: number | null; stage: Stage; did: number }): TemplateResult {
-  const s = r.scores, g = r.gate, par = r.mode === "parent", adm = r.mode === "admin";
+  const s = r.scores, g = r.gate, par = r.mode === "parent", adm = r.mode === "admin", blank = !!g && gateOf(g) === "blank"; // blank: 반영할 성적이 한 과목도 없으면 통과가 아니라 '성적 없음'
   // 3학년 1학기까지(생기부 전체, 항목 116 고칠 것 3): 남은 학기가 없다 — '남은 학기(…)'·'+0점' 대신 끝난 생기부라고 쓴다(원본에 없던 단계라 원본 글과 대조하지 않음)
   const fin = w.stage === "ALL";
   const FIN_GATE = { fail: "3학년 1학기까지 반영한 내신 기준으로는 서류 평가에서 불리한 상태입니다. 남은 학기가 없어 내신은 이대로 반영되니, 서류·면접 준비에 집중하세요.",
@@ -151,10 +151,10 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
       <div class="dg-trk"><i class="a" style=${`width:${p1}%`}></i><i class="b" style=${`left:${p1}%;width:${p2}%`}></i></div>
       <div class="dg-arf"><span>달성 ${pct0(c, b.max)}%</span><span>${fin ? "남은 학기 없음" : `남은 학기에 최대 +${nt(b.rem)}점`}</span><span>만점까지 ${nt(b.max - c)}점</span></div></div>`;
   };
-  const gateHtml = g ? html`<div class=${`dg-gate ${g.status}`}><b class="t">${g.status === "fail" ? "위기" : g.status === "warn" ? "주의 (B 2개)" : "현재 통과"}</b>
-    <div>${fin ? FIN_GATE[g.status] : g.status === "fail" ? "내신 기준에서 위기 단계입니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
+  const gateHtml = g ? html`<div class=${`dg-gate ${blank ? "warn" : g.status}`}><b class="t">${blank ? "성적 없음" : g.status === "fail" ? "위기" : g.status === "warn" ? "주의 (B 2개)" : "현재 통과"}</b>
+    <div>${blank ? GATE_BLANK : fin ? FIN_GATE[g.status] : g.status === "fail" ? "내신 기준에서 위기 단계입니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
     <div class="dg-muted s">반영 과목 ${g.counted}개</div>
-    <div class="s"><b>B 이하 과목:</b> ${g.belowA.length ? g.belowA.join(", ") : "없음 (전 과목 A)"}</div>
+    ${blank ? nothing : html`<div class="s"><b>B 이하 과목:</b> ${g.belowA.length ? g.belowA.join(", ") : "없음 (전 과목 A)"}</div>`}
     ${g.sum ? html`<ul><li>${g.sum}</li></ul>` : nothing}</div>` : nothing;
   // 점수 링: 현재(진한 색) + 남은 학기 최대(연한 색) + 목표 눈금(원본 R=78, 188×188)
   const RR = 78, C = 2 * Math.PI * RR, pc = Math.max(0, s.currentTotal) / 400, pb = Math.max(pc, Math.min(1, s.bestCaseTotal / 400)), tg = Math.min(1, s.targetScore / 400);

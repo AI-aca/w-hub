@@ -7,6 +7,7 @@ import { deepStrictEqual, ok } from "node:assert";
 import * as S0 from "./wadmission/sci_original.js";
 import * as M0 from "./wadmission/sci_more_original.js";
 import * as C from "../../supabase/functions/api/lib/admission_scicards.ts";
+import { advicePrep } from "../../supabase/functions/api/lib/admission_advice.ts";
 import * as W from "../../supabase/functions/api/lib/admission_score.ts";
 import { makeExtract, rng } from "./wadmission/gen.ts";
 // deno-lint-ignore no-explicit-any
@@ -145,6 +146,18 @@ Deno.test({ name: "새 진단 점수 근거: 역할 거르기(관리 = 점수·�
   deepStrictEqual(a.missing[0], "영역별 강점·약점 글이 없어 조언 요약으로 대신합니다.", "화면 글에 옛 사이트 이름 없음(둘러보기 7)");
   ok(a.missing.every((m: string) => !m.includes("옛")), "알림 줄에 '옛' 없음");
   deepStrictEqual(C.recordBasis(d, sc, null, "ALL", 250, true).missing, ["영역별 강점·약점 글과 조언이 없습니다. [생기부 진단] 탭에서 조언을 만들면 나옵니다."], "조언이 없어도 한 줄(항목 170)");
+}});
+
+Deno.test({ name: "반영할 성적이 한 과목도 없으면 관문을 '안정적'이라 하지 않음(셈은 원본대로 통과): 점수 근거 글 · 조언 AI 에 보내는 값. 한 과목이라도 있으면 그대로", ...opts, fn: () => {
+  const none = { allGrades: [{ term: "2-1", subject: "음악", grade: "A" }] }, one = { allGrades: [{ term: "2-1", subject: "국어", grade: "A" }] };
+  for (const st of ["B", "ALL"] as const) {
+    const sc = (d: unknown) => ({ ...W.scoreByStage(d, st), gate: W.gateByStage(d, st) }), n = sc(none), o = sc(one);
+    deepStrictEqual([n.gate.status, n.gate.counted, W.gateBlank(n.gate), o.gate.counted, W.gateBlank(o.gate)], ["pass", 0, true, 1, false]);
+    const rn = C.recordBasis(none, n, null, st, n.currentTotal, true).report, ro = C.recordBasis(one, o, null, st, o.currentTotal, true).report;
+    ok(rn.includes(`**내신 관문**: ${W.GATE_BLANK_MSG}`) && !rn.includes("안정적"), `${st}: 성적 없음`);
+    ok(ro.includes("안정적") && !ro.includes(W.GATE_BLANK_MSG), `${st}: 한 과목`);
+    deepStrictEqual([advicePrep(n, st, none, {}).payload.gate!.message, advicePrep(o, st, one, {}).payload.gate!.message], [W.GATE_BLANK_MSG, W.gateMessage("pass")]);
+  }
 }});
 
 Deno.test({ name: "새 진단 점수 근거: 반영 학기 밖의 기록은 근거로 보이지 않음(셈에서 빼는 것과 같은 규칙) — 뺀 근거로 다시 셈해도 점수가 같음 · 손으로 본 '1-2까지'", ...opts, fn: () => {
