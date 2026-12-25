@@ -241,6 +241,7 @@ Deno.test({ name: "숫자마다 그 화면 조회가 주는 값과 같음(실전
 
   const mk = await screenMock("mk"), hm = card(await home("mk"), "mock");
   eq([hm.value, hm.go.params.id], [mk.takers, mk.id], "모의고사: 처음 열리는 시험(가장 큰 차수)·응시 인원"); eq(mk.takers, 80);
+  ok(hm.note.startsWith("전 센터 · ") && hm.basis === "전 센터", "모의고사 덧글: 센터로 나뉘지 않는 수라고 적음");
   eq(card(await home("nae"), "naesin").value, await screenNaesin("nae"), "내신만 계정 내신");
   eq(card(await home("nae"), "naesin").value, 400, "소라만: 소라 줄 400(지운 줄·다래 줄 빼고)");
   eq(card(await home("ys", "yonsei"), "naesin").value, await screenNaesin("ys", "yonsei"), "작업공간 B 내신");
@@ -289,7 +290,7 @@ Deno.test({ name: "0 건도 카드로 주고, 할 일은 있을 때만", ...opts
   // 모의고사가 하나도 없으면 0 과 '시험 없음'
   await sql`update assess.assessments set status = 'deleted' where kind = 'mock'`;
   const c = card(await home("mk"), "mock");
-  eq([c.value, c.go], [0, { menu: "mock" }]); ok(c.note.includes("시험 없음"));
+  eq([c.value, c.go], [0, { menu: "mock" }]); ok(c.note.includes("시험 없음") && c.note.startsWith("전 센터 · "));
   await sql`update assess.assessments set status = 'active' where kind = 'mock'`;
   // 승인 대기가 없으면 카드는 0, 할 일 묶음은 없음
   await sql`update core.users set status = 'approved' where status = 'pending'`;

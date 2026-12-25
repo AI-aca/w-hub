@@ -16,6 +16,7 @@ import { enrollHistory, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { expireLinks, lockLink } from "../../lib/admission_link.ts";
 import { loadOne } from "../../lib/student_one.ts";
 import records from "./records.ts";
+import { studentHistory } from "../../lib/student_history.ts";
 import { tabSummary } from "../../lib/student_summary.ts";
 
 const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
@@ -195,9 +196,8 @@ export default [
     run: async ({ tx, ws, access, body, me }) => {
       const s = await loadOne(tx, ws, str(body.id, 40), access!);
       const aliases = await tx`select source, source_key from people.student_aliases where student_id = ${s.id} order by source`;
-      // 고친 사람은 이메일 대신 이름으로 보이게 이름 칸을 더한다(남은 화면 일, 화면 기준 3절). 담당 센터 학생일 때만(loadOne 이 먼저 거름)
-      const own = await tx`select l.at, l.email, coalesce(u.name, '') as name, l.action, l.detail, 'students' as area from core.audit_log l left join core.users u on u.email = l.email
-                           where l.workspace_id = ${ws} and l.area = 'students' and l.detail->>'id' = ${s.id} order by l.at desc limit 50`;
+      // 학생 정보 줄 + 입시 화면에서 바꾼 구분. 담당 센터 학생일 때만(loadOne 이 먼저 거름)
+      const own = await studentHistory(tx, ws, String(s.id));
       // 실전특강 수강 바뀐 내역(수강 추가·반 이동 W2반 → W3반·수강 빼기, lib/class_log.ts)도 같은 목록에 — 수업 화면(rosterHistory 와 같은 수업 영역 열람)을 볼 수 있는 사람에게만 — 성적·주말반 화면에는 반편성 점수·메모·반 이동이 없다(검수 R8kP 높음-2).
       // 같은 모양(action·detail.changes)으로 넣고 detail.course 에 과정 이름(그때 이름). 이 줄은 이메일 없이 이름만.
       const seeClass = !!(await areaOpen(tx, me, ws, "class"));
