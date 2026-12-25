@@ -1,7 +1,7 @@
 // 학생 명부(작업공간별). 센터 범위가 있는 사람은 그 센터 학생만 본다.
 // 작업공간 A는 학생마다 구분(영재학교·과학고·실전특강·내신, 겹칠 수 있음)을 함께 돌려준다. 계산은 lib/student_tracks.ts 한 곳.
 import type { Tx } from "../../lib/db.ts";
-import { log } from "../../lib/audit.ts";
+import { actionName, log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { type AreaAccess, inCenters, ROLE_RANK } from "../../lib/perm.ts";
 import { usableCenter } from "../../lib/centers.ts";
@@ -213,7 +213,7 @@ export default [
                    where e.student_id = ${s.id} and e.status = 'active'
                    order by c.active desc, c.sort, c.name`
         : [];
-      const history = [...own, ...cls].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 50);
+      const history = [...own.map((l) => ({ ...l, at: l.at, action: actionName(l.action) })), ...cls].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 50); // 동작은 지금 이름으로
       const [who] = await tx`select coalesce(name, '') as name from core.users where email = ${s.updated_by}`;
       // years = 연도별 구분(두 작업공간 같음, 작업공간 B는 구분 없이 해만 — 검수 L-5). 학생 화면은 목록과 같은 이 값으로 상세를 보인다(M-3)
       const years = (await yearsOf(tx, ws, [String(s.id)])).get(String(s.id)) ?? {};

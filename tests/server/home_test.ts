@@ -382,7 +382,9 @@ Deno.test({ name: "중간-1: 볼 수 없는 시험 칸 기록·변경 기록이 
   await logAs("cadm", "students", "학생 변경", { id: sd, name: "가상" }, "3 hours");
   await sql`insert into core.audit_log (at, email, workspace_id, area, action, detail) select now() - g * interval '1 second', 'cadm@test.kr', 'weiz', 'scores_weekly', '엑셀 백업', '{}'::jsonb from generate_series(1, 200) g`;
   for (const s of cnS.slice(0, 30)) await logAs("cadm", "students", "학생 변경", { id: s.id, name: "가상" }, "30 minutes");
-  eq((await recentOf("cadm")).map((x) => x.go.menu), ["naesin", "students"], "볼 수 있는 2건이 다 나옴");
+  const seen2 = await recentOf("cadm");
+  eq(seen2.map((x) => x.go.menu), ["naesin", "students"], "볼 수 있는 2건이 다 나옴");
+  eq(seen2[1].did, "학생 고치기", "저장은 '학생 변경', 보일 때 지금 이름");
   await clearLogs("cadm");
 }});
 

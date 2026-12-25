@@ -162,7 +162,7 @@ Deno.test({ name: "권한: 보기·입력은 등록 못 함, 관리만. 담당 �
   eq((await W(T.sadm, "studentTrackSave", body)).status, 200, "소라 관리가 소라 학생");
   let d = (await W(T.vw, "studentGet", { id: S.라 })).json;
   eq(d.tracks.list, ["manage"]);
-  eq(d.history[0].action, "구분 변경");
+  eq(d.history[0].action, "구분 바꾸기");
   eq(d.history[0].detail.changes["영재학교·과학고"], ["(없음)", "입시 2028학년도 관리 중"]);
   const reg = d.tracks.sci_regs[0];
   eq((await W(T.adm, "studentTrackSave", { ...body, status: "done", ver: reg.ver + 5 })).status, 409, "옛 ver");
