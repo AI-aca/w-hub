@@ -23,3 +23,5 @@ export function noPicDeep<T>(v: T): T {
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, noPicDeep(x)])) as T;
   return v;
 }
+/** 채워 넣은 점검 문장(서버 admission_advice.ts FINAL_CHECKS_FILL) 가운데 남은 학기가 있어야 맞는 둘 — 3-1까지 진단에는 실행 계획도 남은 학기도 없어 내지 않는다(이미 저장된 조언도, 총괄 12-25) */
+export const TERM_CHECKS = ["위 실행 계획을 권장 학기에 맞춰 실행하고 교사와 기록 협의를 진행하십시오.", "남은 학기 전 과목 A를 유지하고 있는지 확인하십시오."];
