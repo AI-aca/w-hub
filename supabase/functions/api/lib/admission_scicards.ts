@@ -4,7 +4,7 @@
 //   원본 줄은 tests/server/wadmission/sci_more_original.js 에 손대지 않고 떼어 두었고 tests/server/admission_scibasis_test.ts 가 무작위 자료로 비교한다(차이 0).
 //   점수는 저장된 숫자가 아니라 근거 JSON 에 계산을 다시 돌려 만든다(원본과 같음 — 6-2 계산 모듈 scoreByStage 단계 '전체' = calculateRecordScore).
 //   역할: 관리 권한 = 원본 '관리자'(점수/배점·설명·소계), 그 밖(열람·입력) = 원본 '교사'(근거 문장만). 거르기는 서버가 한다(원본은 화면이 숨김 — 52번 4-10).
-import { scoreByStage, type Stage, toSciShape, withinStage } from "./admission_score.ts";
+import { GATE_BLANK_MSG, gateBlank, scoreByStage, type Stage, toSciShape, withinStage } from "./admission_score.ts";
 import { type Mode, pub } from "./admission_pub.ts";
 import { cleanReport } from "./admission_reporttext.ts";
 
@@ -108,7 +108,7 @@ export function sciCards(d: unknown, scores: Record<string, number>): SciCard[] 
 export function sciReport(report: string | null | undefined, cards: { score: number }[], total: number | null | undefined): string {
   const sum = (a: number, b: number) => { let s = 0; for (let i = a; i < b; i++) if (cards[i]) s += cards[i].score; return s; };
   const a1 = sum(0, 12), a2 = sum(12, 18), a3 = sum(18, 30), fin = total || (a1 + a2 + a3) || 0;
-  return cleanReport(report || "분석 리포트가 존재하지 않습니다.", {
+  return cleanReport(report || "진단 결과표가 아직 없습니다.", {
     between: (r) => r
       .replace(/\*\*학업역량.*\*\*.*점/g, "**학업역량 (210점 만점)**: " + a1 + " 점")
       .replace(/\*\*진로적합성.*\*\*.*점/g, "**진로적합성 (75점 만점)**: " + a2 + " 점")
@@ -182,7 +182,7 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   ];
   const parts = [lines.join("\n\n")];
   // 3학년 1학기까지(ALL)는 남은 학기가 없다 — 저장된 관문 문장('남은 학기 전 과목 A 유지')대신 끝난 생기부 문장(진단지 report.ts 와 같은 말)
-  const gm = st === "ALL" && typeof gate.status === "string" && gate.status in FIN_GATE ? FIN_GATE[gate.status as keyof typeof FIN_GATE] : gate.message;
+  const gm = gateBlank(gate) ? GATE_BLANK_MSG : st === "ALL" && typeof gate.status === "string" && gate.status in FIN_GATE ? FIN_GATE[gate.status as keyof typeof FIN_GATE] : gate.message;
   if (typeof gm === "string" && gm) parts.push(`**내신 관문**: ${pub(gm, mode)}`);
   const summary = adv ? pub(adv.summary, mode).trim() : "";
   if (summary) parts.push(`**종합 의견**\n\n${summary}`);

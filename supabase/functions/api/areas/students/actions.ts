@@ -136,7 +136,7 @@ async function saveSciTrack({ tx, ws, access, me }: Ctx, studentId: string, body
         await tx`insert into admission.profiles (track_id, work_manage, created_by, updated_by) values (${t.id}, false, ${me.email}, ${me.email})`;
       }
     } catch (e) {
-      if ((e as { code?: string }).code === "23505") fail("이미 등록된 입시 학년도입니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
+      if ((e as { code?: string }).code === "23505") fail("이미 등록된 입시 학년도입니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
       throw e;
     }
   }
@@ -242,7 +242,7 @@ export default [
       await usableCenter(tx, ws, v.center_id, before.center_id ?? null);
       if (!inCenters(access!, v.center_id)) fail("담당 센터에만 학생을 둘 수 있습니다.", 403, "forbidden");
       try {
-        if (Number(body.ver) !== before.ver) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 저장하세요.", 409, "conflict");
+        if (Number(body.ver) !== before.ver) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 저장하세요.", 409, "conflict");
         const changes: Record<string, [unknown, unknown]> = {};
         for (const k of COLS) if (String(before[k] ?? "") !== String(v[k] ?? "")) changes[KO[k]] = [before[k], v[k]];
         if (!Object.keys(changes).length) return { ok: true, id: before.id, ver: before.ver };
@@ -251,7 +251,7 @@ export default [
         // 번호 비교와 고치기를 한 문장으로(읽은 뒤 고치기 전에 다른 저장이 끼어들면 여기서 0줄 → 409). 따로 하면 동시 저장 둘이 모두 통과해 앞 저장이 말없이 덮였다(#185·#186 검수 확인 6-①)
         const [r] = await tx`update people.students set ${tx(v)}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                              where id = ${before.id} and ver = ${before.ver} returning id, ver`;
-        if (!r) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 저장하세요.", 409, "conflict");
+        if (!r) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 저장하세요.", 409, "conflict");
         await log(tx, me.email, "학생 변경", { id: r.id, name: v.name, changes }, ws, "students");
         return { ok: true, id: r.id, ver: r.ver };
       } catch (e) {
@@ -278,7 +278,7 @@ export default [
       if (sci) {
         if (!usesAdmTrack(ws)) fail("이 작업공간에는 학생 구분이 없습니다.");
         // 한 명 화면의 입시 등록(studentTrackSave)과 같은 권한
-        if (ROLE_RANK[access!.role] < ROLE_RANK.admin) fail(`${admTrackKo(ws)} 입시 등록은 관리 권한이 있어야 합니다. 등록을 끄고 학생만 저장하거나 원장님께 요청하세요.`, 403, "forbidden");
+        if (ROLE_RANK[access!.role] < ROLE_RANK.admin) fail(`${admTrackKo(ws)} 입시 등록은 관리 권한이 있어야 합니다. 등록을 끄고 학생만 저장하거나 관리자에게 요청하세요.`, 403, "forbidden");
         const y = Number(body.school_year);
         if (!Number.isInteger(y) || y < 2000 || y > 2100) fail("입시 학년도를 확인하세요(예: 2028).");
       }
@@ -334,7 +334,7 @@ export default [
         }
       } catch (e) {
         // 그래도 물리면(이미 있는 학생 줄의 입시 등록이 엇갈릴 때 등) 서버 오류 대신 쉬운 말. 이 묶음은 저장되지 않는다.
-        if ((e as { code?: string }).code === "40P01") fail("다른 사람이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요.", 409, "busy");
+        if ((e as { code?: string }).code === "40P01") fail("다른 분이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요.", 409, "busy");
         throw e;
       }
       const n = (k: string) => out.filter((x) => x.result === k).length;

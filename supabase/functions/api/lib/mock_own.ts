@@ -37,4 +37,4 @@ export async function ownPart(tx: Tx, ws: string, examId: number, me: Me, access
 }
 export const ownNames = (own: OwnSubj[]): string => [...new Set(own.map((o) => o.name))].join(" · ");
 export const notMine = (own: OwnSubj[], what: string): never =>
-  fail(`맡은 과목(${ownNames(own)}) 칸만 고칠 수 있습니다. ${what} 그 과목 선생님이나 모의고사 관리 선생님께 부탁해 주세요.`, 403, "not_mine");
+  fail(`맡은 과목(${ownNames(own)}) 칸만 고칠 수 있습니다. ${what} 그 과목 선생님이나 모의고사 관리 선생님께 요청하세요.`, 403, "not_mine");

@@ -231,7 +231,7 @@ export default [
       const id = numIn(body.id, "기록 번호");
       const [f] = await tx`select f.id, f.created_by from class.followups f join class.courses c on c.id = f.course_id where f.id = ${id} and c.workspace_id = ${ws}`;
       if (!f) fail("없는 기록입니다.", 404, "not_found");
-      if (f.created_by !== me.email && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("직접 쓴 기록만 지울 수 있습니다.", 403, "forbidden");
+      if (f.created_by !== me.email && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("직접 쓴 기록만 삭제할 수 있습니다.", 403, "forbidden");
       await tx`delete from class.followups where id = ${id}`;
       await log(tx, me.email, "조치 기록 지움", { id }, ws, "scores_weekly");
       return { ok: true };

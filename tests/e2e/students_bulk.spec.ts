@@ -150,7 +150,7 @@ test("좁은 화면(390px): 한 줄의 칸이 아래로 접히고 옆으로 넘�
 
 // 검수 Tz4K 2-2 뒤: 그래도 물리면(다른 저장이 같은 학생 잠금을 거꾸로 쥠) 서버 오류 대신 쉬운 말이 화면에 보이고, 표의 줄은 그대로 남아 다시 누를 수 있음.
 //   시험 쪽 연결이 둘째 이름 잠금을 쥐고, 화면의 등록이 첫째 이름을 잡은 뒤 둘째를 기다릴 때 시험 쪽이 첫째를 청함 → 먼저 기다린 등록 쪽이 끊김(시험 쪽은 늦게 알아채게).
-test("물림(409): '다른 사람이 같은 학생을 저장하는 중입니다'가 화면에 보이고 줄이 남음 · 다시 누르면 등록", async ({ page, request }) => {
+test("물림(409): '다른 분이 같은 학생을 저장하는 중입니다'가 화면에 보이고 줄이 남음 · 다시 누르면 등록", async ({ page, request }) => {
   const db = testDb();
   try {
     await open(page, "owner@test.kr", "/#/weiz/students/new/many");
@@ -168,7 +168,7 @@ test("물림(409): '다른 사람이 같은 학생을 저장하는 중입니다'
       await t`select pg_advisory_xact_lock(hashtext(${lk("물림가")}))`;
       expect((await done).status()).toBe(409);
     });
-    await expect(form(page)).toContainText("다른 사람이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요.");
+    await expect(form(page)).toContainText("다른 분이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요.");
     await expect(form(page).getByRole("row")).toHaveCount(3);
     await expect(row(page, 1, "이름")).toHaveValue("물림가");
     expect(await count(request, "물림가")).toBe(0);

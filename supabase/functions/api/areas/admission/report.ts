@@ -25,7 +25,7 @@ export default [
       const n = Number(b.diagnosis_id), mode = String(b.mode ?? "parent") as Mode;
       if (!Number.isSafeInteger(n)) fail("진단을 고르세요.");
       if (!MODES.includes(mode)) fail("진단 결과표 종류를 고르세요.");
-      if (mode === "admin" && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.", 403, "forbidden");
+      if (mode === "admin" && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 관리자에게 요청하세요.", 403, "forbidden");
       const [d] = await tx`select d.id::int as id, d.student_id::text as student_id, d.record_file_id::int as record_file_id, d.engine, d.stage, d.created_at,
           d.scores_json, d.advice_json, jsonb_build_object('mathGrades', d.extracted_json->'mathGrades', 'sciGrades', d.extracted_json->'sciGrades', 'allGrades', d.extracted_json->'allGrades') as grades, f.storage_path is not null and f.status = 'active' as has_file
         from admission.diagnoses d left join admission.record_files f on f.id = d.record_file_id where d.id = ${n} and d.status = 'active'`;

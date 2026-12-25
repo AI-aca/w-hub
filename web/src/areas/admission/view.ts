@@ -17,7 +17,7 @@ import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import { type App, can, centersOf, myCenters, type View } from "../../shell/app";
 import { cf, centerPick, condBar, head } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
-import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, TERM_UP } from "./state";
+import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, staleList, TERM_UP } from "./state";
 import { noStudentView } from "./loading";
 import { offerList, studentMain } from "./stupart"; // stupart = 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문·왼쪽 명단을 자리(shell/stuslot.ts)에 건다
 import { reportDialog, reportMain } from "./report";
@@ -80,7 +80,7 @@ export function admissionView(app: App): View {
   if (sel !== "bulk") bulkForget();
   // 왼쪽 [생기부]·[자소서]·[면접](원장님 12-14): 입시 목록을 그 보기로 고정해 연다
   if (Object.hasOwn(LIST_PAGES, sel) && p.length === 1) {
-    L.view = LIST_PAGES[sel].view;
+    L.view = LIST_PAGES[sel].view; if (staleList()) { EL.seen = IL.seen = AL.seen = -1; void loadList(app); }
     enterSlice(sel, LIST_PAGES[sel], isFo(app.ws), app.route.q.kind); // 작업공간 A 자소서·면접 목록은 학교 구분 하나만(항목 170 — kindslice.ts)
     if (L.view === "essay") E.pref = SL.kind; // 이 목록에서 연 학생(줄·보기·첨삭·큰 창 앞뒤)은 그 학교 탭으로
     // 목록마다 칩이 다르다 — 다른 목록으로 옮기면 칩은 '전체'로(주소에 f 가 있으면 applyQ 가 다시 켬)
@@ -225,7 +225,7 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
       <option value="manage" ?selected=${L.work === "manage"}>${WORK_KO.manage} ${wn(true)}</option>
       <option value="record" ?selected=${L.work === "record"}>${WORK_KO.record} ${wn(false)}</option></select>`, "구분")],
     ...(chipsInSide() ? [] : [[!!L.gate, cf(html`<select class="sel" aria-label="내신 관문" .value=${L.gate} @change=${set("gate")}>
-      <option value="">전체</option><option value="pass">통과</option><option value="warn">주의</option><option value="fail">위기</option><option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`, "내신 관문")] as [boolean, TemplateResult]]), // 왼쪽 거름 상자와 같은 조건이라 상자가 보이면 두지 않음
+      <option value="">전체</option><option value="pass">통과</option><option value="warn">주의</option><option value="fail">위기</option>${L.gate === "blank" || L.data?.rows.some((r) => r.last?.gate === "blank") ? html`<option value="blank">성적 없음</option>` : nothing}<option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`, "내신 관문")] as [boolean, TemplateResult]]), // 왼쪽 거름 상자와 같은 조건이라 상자가 보이면 두지 않음
   ] : [];
   const on = more.filter(([a]) => a).length;
   // 작업공간 B 생기부 목록: 진단 상태(홈 '진단 전 입시 학생'에서 오면 ?g=none 으로 걸린 채) — 작업공간 A 는 '거름 더 보기'의 내신 관문 칸
@@ -308,7 +308,7 @@ function diagCols(app: App, target: number): Col<Row>[] {
     { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? TERM_UP[r.last.stage] : D) },
     { key: "p", label: `점수 (목표 ${target})`, num: true, value: (r) => r.last?.total ?? null,
       cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${nt(r.last.total)}</b>` : D) },
-    { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
+    { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ blank: -1, fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
       cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : D) },
     { key: "up", label: "생기부 올리기", act: true, value: (r) => r.files, cell: (r) => (!r.files && ed && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : r.files && r.short_text && !r.last && ed && r.track_status === "active" ? reupLink(app, r) : D) },
     ...(can(app, "admission", "admin") ? [{ key: "r", label: "진단하기", act: true, value: () => "", cell: (r: Row) => (r.files && !r.last && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : D) }] : []), // 진단은 관리 권한만 — 아니면 칸을 두지 않음(총괄 결정 12-24)

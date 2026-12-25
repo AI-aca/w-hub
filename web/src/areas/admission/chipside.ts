@@ -9,13 +9,14 @@ import { L, type Row } from "./state";
 const wide = typeof matchMedia === "function" ? matchMedia("(min-width:1100px)") : null;
 /** 지금 거름이 왼쪽 목록 안에 있는가(폭이 바뀌거나 접으면 layout.ts 가 다시 그린다) */
 export const chipsInSide = (): boolean => L.view === "diag" && L.ws === "weiz" && !!wide?.matches && !sideFolded();
-/** 있을 때만 나오는 줄: 진단 중(끝나지 않은 작업이 있는 학생이 있을 때) · 내신 통과(상자가 '거름 더 보기'의 내신 관문을 대신할 때) */
+/** 있을 때만 나오는 줄: 진단 중(끝나지 않은 작업이 있는 학생이 있을 때) · 내신 통과(상자가 '거름 더 보기'의 내신 관문을 대신할 때) · 성적 없음(그런 진단이 있을 때) */
 export const midChips = (rows: Row[]): QChip<Row>[] => [
   ...(rows.some((r) => r.job) || L.chip === "job" ? [{ key: "job", label: "진단 중", test: (r: Row) => !!r.job, title: "진단이 돌고 있거나 이어지기를 기다리는 학생" }] : []),
   ...(chipsInSide() || L.chip === "pass" ? [{ key: "pass", label: "내신 통과", test: (r: Row) => r.last?.gate === "pass" }] : []),
+  ...(rows.some((r) => r.last?.gate === "blank") || L.chip === "blank" ? [{ key: "blank", label: "성적 없음", test: (r: Row) => r.last?.gate === "blank", tone: "warn", title: "진단한 생기부에서 반영할 과목 성취도를 찾지 못한 학생" } as QChip<Row>] : []),
 ];
 /** 주소 · 홈에서 온 내신 관문 값(?g=)과 같은 조건의 줄 */
-const OF_GATE: Record<string, string> = { none: "wait", nofile: "nofile", pass: "pass", warn: "warn", fail: "fail" };
+const OF_GATE: Record<string, string> = { none: "wait", nofile: "nofile", pass: "pass", warn: "warn", fail: "fail", blank: "blank" };
 
 /** rows = 이 거름을 빼고 거른 줄(센터 · 학년도 · 찾기 등은 건 채). 줄을 누르면 그 학생만, 켜진 줄을 다시 누르면 전체 */
 export function sideChips<T>(rows: T[], chips: QChip<T>[], set: (k: string) => void): TemplateResult {

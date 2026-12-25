@@ -30,10 +30,10 @@ export async function termOf(tx: Tx, ws: string, id: unknown): Promise<{ id: num
 export async function refsOf(tx: Tx, ws: string, courseId: number, v: { class_id?: unknown; subject_id?: unknown; staff_id?: unknown }) {
   const cls = v.class_id == null || v.class_id === "" ? null : idIn(v.class_id, "이 과정의 반이 아닙니다.");
   const sub = v.subject_id == null || v.subject_id === "" ? null : idIn(v.subject_id, "이 과정의 과목이 아닙니다.");
-  const stf = v.staff_id == null || v.staff_id === "" ? null : uuidIn(v.staff_id, "강사");
+  const stf = v.staff_id == null || v.staff_id === "" ? null : uuidIn(v.staff_id, "선생님");
   if (cls != null && !(await tx`select 1 from class.classes where id = ${cls} and course_id = ${courseId}`).length) fail("이 과정의 반이 아닙니다.");
   if (sub != null && !(await tx`select 1 from class.subjects where id = ${sub} and course_id = ${courseId}`).length) fail("이 과정의 과목이 아닙니다.");
-  if (stf != null && !(await tx`select 1 from org.staff where id = ${stf} and workspace_id = ${ws}`).length) fail("이 작업공간의 강사가 아닙니다.");
+  if (stf != null && !(await tx`select 1 from org.staff where id = ${stf} and workspace_id = ${ws}`).length) fail("이 작업공간의 선생님이 아닙니다.");
   return { class_id: cls, subject_id: sub, staff_id: stf };
 }
 
@@ -51,7 +51,7 @@ export function ymdDate(v: unknown): string {
 
 /** 동시 수정 검사: 화면이 가진 ver 와 DB ver 가 다르면 거절 */
 export function sameVer(dbVer: number, sent: unknown): void {
-  if (Number(sent) !== Number(dbVer)) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
+  if (Number(sent) !== Number(dbVer)) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
 }
 
 /** 회차 칸(회차 × 반) → 학기·과정 (작업공간 확인 포함) */

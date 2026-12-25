@@ -26,7 +26,7 @@ export async function staffOf(tx: Tx, ws: string, v: unknown): Promise<string | 
   if (v == null || v === "") return null;
   const id = uuidIn(v, "담임");
   const [s] = await tx`select id from org.staff where id = ${id} and workspace_id = ${ws}`;
-  if (!s) fail("이 작업공간의 강사가 아닙니다.");
+  if (!s) fail("이 작업공간의 선생님이 아닙니다.");
   return id;
 }
 

@@ -46,7 +46,7 @@ export async function examBlock(tx: Tx, ws: string, layout: string, mode = "full
   if (!(await aiKey(tx))) return { code: "ai_off", msg: AI_OFF_MSG };
   const need = needKeys(layout, mode), p = await examPrompts(tx, ws, need), miss = need.filter((k) => !p.text[k]);
   return miss.length
-    ? { code: "prompt_missing", msg: `시험지 분석 AI 지시문이 아직 없습니다(${miss.map((k) => EXAM_KEY_KO[k]).join(", ")}). 원장님이 [내신 설정]에서 넣은 뒤 다시 해 주세요.`, exam_keys: miss }
+    ? { code: "prompt_missing", msg: `시험지 AI 분석 지시문이 아직 없습니다(${miss.map((k) => EXAM_KEY_KO[k]).join(", ")}). 원장님이 [내신 설정]에서 넣은 뒤 다시 해 주세요.`, exam_keys: miss }
     : null;
 }
 
@@ -55,7 +55,7 @@ export async function stepPrompts(tx: Tx, ws: string, keys: ExamKey[]): Promise<
   const key = await aiKey(tx);
   if (!key) fail(AI_OFF_MSG, 409, "ai_off");
   const p = await examPrompts(tx, ws, keys), miss = keys.filter((k) => !p.text[k]);
-  if (miss.length) fail(`시험지 분석 AI 지시문이 아직 없습니다(${miss.map((k) => EXAM_KEY_KO[k]).join(", ")}).`, 409, "prompt_missing");
+  if (miss.length) fail(`시험지 AI 분석 지시문이 아직 없습니다(${miss.map((k) => EXAM_KEY_KO[k]).join(", ")}).`, 409, "prompt_missing");
   return { key: key!, text: p.text as Record<string, string>, vers: p.vers };
 }
 

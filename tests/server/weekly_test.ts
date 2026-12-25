@@ -274,14 +274,37 @@ Deno.test({ name: "같이 쓰기: 고치기 전 값(from)이 지금 값과 다�
   eq([late.status, late.json.code], [409, "cell_conflict"], "뒷사람은 앞사람 값을 보고 다시");
   eq((await W(tch, "recordSave", { ...cell, field: "test", value: 70, from: null })).status, 200, "이미 그 값이면 통과(다시 보내기)");
   eq((await W(owner, "recordSave", { ...cell, field: "test", value: 90, from: 70 })).json.value, 90, "지금 값을 보고 고치면 통과");
-  eq((await W(tch, "recordSave", { ...cell, field: "att", value: "지각", from: "출석" })).status, 200, "빈 출결 = 출석");
-  eq((await W(tch, "recordSave", { ...cell, field: "book", value: true, from: false })).status, 200, "빈 교재 = 지참(false)");
+  // 셈에서는 빈 출결 = 출석 · 빈 교재 = 지참이지만, 저장할 때 견주는 값으로는 다르다(남이 넣은 '출석'을 알림 없이 덮지 않게)
+  eq((await W(tch, "recordSave", { ...cell, field: "att", value: "지각", from: "출석" })).json.code, "cell_conflict", "빈 출결과 출석은 다름");
+  eq((await W(tch, "recordSave", { ...cell, field: "book", value: true, from: false })).json.code, "cell_conflict", "빈 교재와 지참은 다름");
+  eq((await W(tch, "recordSave", { ...cell, field: "att", value: "지각", from: null })).status, 200);
+  eq((await W(tch, "recordSave", { ...cell, field: "book", value: true, from: null })).status, 200);
   eq((await W(tch, "recordSave", { ...cell, field: "hw", value: "A", from: "B" })).status, 409);
   // 셋째 찾기 시험 A37: 빈칸에 '출석'·'지참'을 고르면 저장된다(보기에만 같은 값이라 건너뛰면 칸이 '-'로 돌아가고 'N명 입력'이 늘지 않음)
   const blank = { ...cell, student_id: I.가학생 };
   eq((await W(tch, "recordSave", { ...blank, field: "att", value: "출석", from: null })).json.value, "출석", "빈 출결에 출석 저장");
   eq((await W(tch, "recordSave", { ...blank, field: "book", value: false, from: null })).json.value, false, "빈 교재에 지참 저장");
   eq((await W(owner, "recordSave", { ...blank, field: "att", value: "출석", from: null })).status, 200, "이미 출석이면 통과(다시 보내기)");
+  const over = await W(owner, "recordSave", { ...blank, field: "att", value: "지각", from: null });
+  eq([over.status, over.json.code, String(over.json.error).includes("출석")], [409, "cell_conflict", true], "빈칸을 보고 넣은 지각은 그사이 들어온 출석을 덮지 않음");
+  const pasted = await W(owner, "recordsPaste", { session_id: cell.session_id, class_id: I.A, field: "att", rows: [{ student_id: I.가학생, value: "지각", from: null }] });
+  eq([pasted.status, pasted.json.blocked], [200, [{ student_id: I.가학생, value: "출석" }]], "붙여넣기도 그 칸만 막음");
+  // 빈칸을 본 두 사람이 같은 순간에 출석 · 지각(교재는 지참 · 미지참): 20번 모두 하나만 저장되고, 저장됨을 받은 값이 남는다(알림 없이 덮인 수 0)
+  const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1, onnotice: () => {} });
+  for (const [field, a, b] of [["att", "출석", "지각"], ["book", false, true]] as const) {
+    let silent = 0;
+    for (let k = 0; k < 20; k++) {
+      await sql`update class.records set att = null, book = null where session_id = ${cell.session_id} and student_id = ${I.가학생}`;
+      const send = (who: typeof tch, value: unknown) => W(who, "recordSave", { ...blank, field, value, from: null });
+      const rs = await Promise.all(k % 2 ? [send(tch, a), send(owner, b)] : [send(owner, b), send(tch, a)]);
+      const vals = k % 2 ? [a, b] : [b, a];
+      const [now] = await sql`select att, book from class.records where session_id = ${cell.session_id} and student_id = ${I.가학생}`;
+      if (rs.some((r, i) => r.status === 200 && now[field] !== vals[i])) silent++;
+      eq(rs.map((r) => r.status).sort(), [200, 409], `${field} ${k + 1}번째: 하나만 저장`);
+    }
+    eq(silent, 0, `${field}: 알림 없이 덮인 수`);
+  }
+  await sql.end();
   // 동시에 같은 칸: 하나만 통과
   await race(["recordSave"], { statuses: [200, 409], calls: [80, 85].map((v) => () => W(v === 80 ? tch : owner, "recordSave", { ...cell, field: "beh", value: v === 80 ? 0 : 1, from: null })) });
 }});
@@ -424,9 +447,10 @@ Deno.test({ name: "붙여넣기 두 창: 보던 값(from)을 보내면 그사이
   // 다시 넣기: 새 값을 본 뒤(from = C)에는 들어감
   const again = await paste("hw", [{ student_id: a, value: "D", from: "C" }]);
   eq([again.json.blocked, of(again.json, "hw")], [[], ["D", "D", "D", "B"]]);
-  // 같은 뜻의 값(빈 출결 = 출석)은 바뀐 것이 아님 · 숫자는 글자로 와도 같음
+  // 그사이 들어온 '출석'은 빈칸을 보고 붙여도 덮지 않음(셈에서는 빈 출결 = 출석이지만 견줄 때는 다른 값) · 숫자는 글자로 와도 같음
   await put(a, "att", "출석"); await put(b, "nt", 2);
-  eq((await paste("att", [{ student_id: a, value: "지각", from: null }])).json.blocked, []);
+  eq((await paste("att", [{ student_id: a, value: "지각", from: null }])).json.blocked, [{ student_id: a, value: "출석" }]);
+  eq((await paste("att", [{ student_id: a, value: "지각", from: "출석" }])).json.blocked, []);
   eq((await paste("nt", [{ student_id: b, value: 3, from: "2" }])).json.blocked, []);
   // 같은 학생이 두 번: 첫 줄이 넣은 값을 둘째 줄이 '남이 고친 것'으로 보지 않음 · 막히면 두 줄 다
   eq((await paste("nt", [{ student_id: b, value: 4, from: 3 }, { student_id: b, value: 5, from: 3 }])).json.blocked, []);

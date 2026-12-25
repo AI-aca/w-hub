@@ -101,7 +101,7 @@ export default [
       const id = numIn(body.id, "묶음 번호");
       await lockDeletes(tx, ws);
       const kind = await batchKind(tx, ws, id);
-      if (!kind) fail("없는 묶음입니다. 목록을 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+      if (!kind) fail("없는 묶음입니다. 목록을 다시 불러온 뒤 다시 하세요.", 404, "not_found");
       if (kind === "records" && !(await recordsAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden");
       const r = await restoreBatch(tx, ws, id, me.email);
       if (!r.same) await log(tx, me.email, "진단 응시 기록 묶음 되살리기", { batch: id, kind, n: r.restored }, ws, DIAG);

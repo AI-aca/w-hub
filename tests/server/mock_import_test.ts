@@ -116,7 +116,7 @@ Deno.test({ name: "덮어쓰기: 점수만·바뀐 칸만, 파일의 빈칸은 �
   const rows = [{ name: "가온", center: "송도", m: [9, 0], s: [null] }, { name: "옛학생", center: "대치", m: [6, 1], s: [2] }];
   const c = ok200(await W(T["imp-adm"], "mockImportCheck", base(rows, { title: "다른 이름", cutoffs: [] })));
   eq([c.exists, c.changes, c.blank_kept, c.untouched, c.new_takers, c.errors], [true, 1, 1, 3, 0, []]);
-  ok(c.notes.some((n: string) => n.includes("빈칸 1칸은 이미 있는 점수를 지우지 않고")), JSON.stringify(c.notes));
+  ok(c.notes.some((n: string) => n.includes("빈칸 1칸은 이미 있는 점수를 비우지 않고")), JSON.stringify(c.notes));
   ok(c.notes.some((n: string) => n.includes("점수만")), JSON.stringify(c.notes));
   // 미리보기 뒤에 입력 계정이 칸 하나를 바꿈 → 실행은 충돌, 아무것도 안 넣음
   const g = ok200(await W(T["imp-ed"], "mockGet", { id: I.e }));
@@ -169,7 +169,7 @@ Deno.test({ name: "검수 L-1: 같은 학년도·차수 새 시험을 동시에 
       return { ...b, expect: expectOf(c) };
     },
     calls: same(2, (body: J) => W(T["imp-adm"], "mockImport", body)),
-    check: (rs) => ok(rs.find((r) => r.status === 409)!.json.error.includes("미리보기를 다시")),
+    check: (rs) => ok(rs.find((r) => r.status === 409)!.json.error.includes("미리 보기를 다시")),
   });
   const [n] = await sql`select count(*)::int as n from assess.assessments where workspace_id = 'weiz' and school_year = ${Y} and round between 10 and 14 and status = 'active'`;
   eq(n.n, 5, "차수마다 시험 하나");
@@ -189,8 +189,8 @@ Deno.test({ name: "4-D: 같은 차수 가져오기와 시험 만들기(mockCreat
     calls: [({ body }) => W(T["imp-adm"], "mockImport", body), ({ round }) => W(T["imp-adm"], "mockCreate", { school_year: Y4D, round, title: "만들기" })],
     check: async (rs, { round }) => {
       const lost = rs.find((r) => r.status === 409)!.json;
-      ok(/미리보기를 다시|이미 있습니다|방금 다른 곳/.test(lost.error), lost.error);
-      seen.add(lost.error.includes("미리보기") ? "import" : "create");
+      ok(/미리 보기를 다시|이미 있습니다|방금 다른 곳/.test(lost.error), lost.error);
+      seen.add(lost.error.includes("미리 보기") ? "import" : "create");
       const [x] = await sql`select count(*)::int as n from assess.assessments where workspace_id = 'weiz' and school_year = ${Y4D} and round = ${round} and status = 'active'`;
       eq(x.n, 1, "차수마다 시험 하나");
     },

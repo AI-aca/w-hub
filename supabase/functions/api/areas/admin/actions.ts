@@ -33,7 +33,7 @@ async function userStamp(u: { name: string; status: string; is_owner: boolean },
   return (await sha256(JSON.stringify([u.name, u.status, u.is_owner === true, m]))).slice(0, 24);
 }
 const USER_CHANGED = "user_changed";
-const ALREADY = "이미 등록된 계정입니다(다른 창에서 먼저 등록했을 수 있습니다). 목록을 새로 불러온 뒤 그 계정을 눌러 고쳐 주세요.";
+const ALREADY = "이미 등록된 계정입니다(다른 창에서 먼저 등록했을 수 있습니다). 목록을 다시 불러온 뒤 그 계정을 눌러 고쳐 주세요.";
 
 const dup = (e: unknown, msg: string) => {
   if ((e as { code?: string }).code === "23505") fail(msg);
@@ -122,7 +122,7 @@ export default [
       const name = strIn(rawName, 60, "이름은", before?.name);
       if (stamp !== undefined) {
         if (!stamp && before) fail(ALREADY, 409, USER_CHANGED);
-        if (stamp && !before) fail("그사이 이 계정이 삭제되었습니다. 목록을 새로 불러와 주세요.", 409, USER_CHANGED);
+        if (stamp && !before) fail("그사이 이 계정이 삭제되었습니다. 목록을 다시 불러오세요.", 409, USER_CHANGED);
         if (stamp && before) {
           const mems = await tx`select workspace_id, area, role, center_ids from core.memberships where email = ${email}`;
           if ((await userStamp(before as never, mems as unknown as MemRow[])) !== stamp) {
@@ -172,7 +172,7 @@ export default [
       if (stamp && cur) {
         const mems = await tx`select workspace_id, area, role, center_ids from core.memberships where email = ${email}`;
         if ((await userStamp(cur as never, mems as unknown as MemRow[])) !== stamp) {
-          fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 지우지 않았습니다. [다시 불러오기]를 누른 뒤 다시 확인해 주세요.", 409, USER_CHANGED);
+          fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 삭제하지 않았습니다. [다시 불러오기]를 누른 뒤 다시 확인해 주세요.", 409, USER_CHANGED);
         }
       }
       if (cur?.is_owner && cur.status === "approved") {
@@ -217,9 +217,9 @@ export default [
       const name = strIn(rawName, 40, "센터 이름은", oldC?.name);
       if (!name) fail("센터 이름을 입력하세요.");
       if (id != null && stamp !== undefined) {
-        if (!oldC) fail("그사이 이 센터가 삭제되었습니다. 목록을 새로 불러와 주세요.", 409, "conflict");
+        if (!oldC) fail("그사이 이 센터가 삭제되었습니다. 목록을 다시 불러오세요.", 409, "conflict");
         if ((await centerStamp(oldC as never)) !== stamp) {
-          fail("다른 창(또는 다른 분)이 이 센터를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 새로 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
+          fail("다른 창(또는 다른 분)이 이 센터를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
         }
       }
       try {
@@ -234,7 +234,7 @@ export default [
         // 0021: 이름·옛 이름(aliases)이 다른 센터와 겹치면 centers_alias_clash, 옛 이름이 30개를 넘으면 centers_aliases_check
         const c = (e as { constraint_name?: string; detail?: string }).constraint_name;
         if (c === "centers_alias_clash") fail(`'${name}' 은(는) 다른 센터(${(e as { detail?: string }).detail ?? ""})의 이름이나 옛 이름으로 쓰이고 있습니다. 한 글자는 한 센터만 가리켜야 합니다.`);
-        if (c === "centers_aliases_check") fail("이 센터의 옛 이름이 너무 많습니다(30개까지). 관리자에게 옛 이름 정리를 요청해 주세요.");
+        if (c === "centers_aliases_check") fail("이 센터의 옛 이름이 너무 많습니다(30개까지). 관리자에게 옛 이름 정리를 요청하세요.");
         dup(e, "같은 이름의 센터가 이미 있습니다.");
       }
       await log(tx, me.email, "센터 변경", { name, active }, ws);
@@ -261,9 +261,9 @@ export default [
       const name = strIn(rawName, 40, "학교 이름은", old?.name);
       if (!name) fail("학교 이름을 입력하세요.");
       if (id != null && stamp !== undefined) {
-        if (!old) fail("그사이 이 학교가 삭제되었습니다. 목록을 새로 불러와 주세요.", 409, "conflict");
+        if (!old) fail("그사이 이 학교가 삭제되었습니다. 목록을 다시 불러오세요.", 409, "conflict");
         if ((await schoolStamp(old as never)) !== stamp) {
-          fail("다른 창(또는 다른 분)이 이 학교를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 새로 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
+          fail("다른 창(또는 다른 분)이 이 학교를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
         }
       }
       await usableCenter(tx, ws, centerId, old?.center_id ?? null);
@@ -291,8 +291,8 @@ export default [
     name: "staffSave", who: "owner",
     run: async ({ tx, body: b, me }) => {
       const ws = await needWs(tx, b.ws);
-      const id = b.id === undefined || b.id === null ? null : uuidIn(b.id, "강사 번호");
-      const rawName = strOpt(b.name, "강사 이름");
+      const id = b.id === undefined || b.id === null ? null : uuidIn(b.id, "선생님 번호");
+      const rawName = strOpt(b.name, "선생님 이름");
       const rawEm = strOpt(b.email, "이메일");
       const rawPhone = strOpt(b.phone, "연락처");
       const rawMemo = strOpt(b.memo, "메모"), rawTitle = strOpt(b.title, "직함"); // 직함(0044, 항목 175)
@@ -311,7 +311,7 @@ export default [
       const [old] = id != null
         ? await tx`select id, name, ${staffTitleCol(tx, await ready0044(tx))}, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where id = ${id} and workspace_id = ${ws} for update`
         : [];
-      const name = strIn(rawName, 40, "강사 이름은", old?.name);
+      const name = strIn(rawName, 40, "선생님 이름은", old?.name);
       if (!name) fail("이름을 입력하세요.");
       // 예전에 들어간 긴 과목·과목 수·메모는 그대로 두면 받아 준다(검수 R-4)
       const oldSubs: string[] = Array.isArray(old?.subjects) ? old.subjects : [];
@@ -320,9 +320,9 @@ export default [
       const memo = strIn(rawMemo, 500, "메모는", old?.memo), title = rawTitle === undefined ? String(old?.title ?? "") : strIn(rawTitle, 20, "직함은", old?.title); // 안 보내면 그대로(옛 화면)
       const phone = phoneIn(strIn(rawPhone, 30, "연락처는", old?.phone), old?.phone); // 원본 formatPhone(바뀐 때만, lib/contact.ts). 30자를 넘으면 자르지 않고 거절(검수 R-10)
       if (id != null && stamp !== undefined) {
-        if (!old) fail("그사이 이 강사가 삭제되었습니다. 목록을 새로 불러와 주세요.", 409, "conflict");
+        if (!old) fail("그사이 이 선생님이 삭제되었습니다. 목록을 다시 불러오세요.", 409, "conflict");
         if ((await staffStamp(old as never)) !== stamp) {
-          fail("다른 창(또는 다른 분)이 이 강사를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 새로 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
+          fail("다른 창(또는 다른 분)이 이 선생님을 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
         }
       }
       if (em) {
@@ -330,7 +330,7 @@ export default [
         const [taken] = id != null
           ? await tx`select name from org.staff where workspace_id = ${ws} and email = ${em} and id <> ${id} limit 1`
           : await tx`select name from org.staff where workspace_id = ${ws} and email = ${em} limit 1`;
-        if (taken) fail(`이미 ${taken.name} 강사에 연결된 계정입니다.`);
+        if (taken) fail(`이미 ${taken.name} 선생님에 연결된 계정입니다.`);
       }
       await usableCenter(tx, ws, centerId, old?.center_id ?? null);
       try {
@@ -338,7 +338,7 @@ export default [
           const [r] = await tx`update org.staff set name = ${name}, email = ${em}, phone = ${phone}, subjects = ${subjects},
                                  memo = ${memo}, ${t44 ? tx`title = ${title},` : tx``} active = ${active}, center_id = ${centerId}, updated_at = now()
                                where id = ${id} and workspace_id = ${ws} returning id`;
-          if (!r) fail("없는 강사입니다.", 404, "not_found");
+          if (!r) fail("없는 선생님입니다.", 404, "not_found");
         } else {
           if (t44) {
             await tx`insert into org.staff (workspace_id, name, email, phone, subjects, memo, title, active, center_id)
@@ -350,8 +350,8 @@ export default [
         }
       } catch (e) {
         // 0028: 한 계정은 한 강사에만(위에서 먼저 찾지만, 두 분이 같은 순간에 같은 계정을 연결하면 DB 가 막는다)
-        if ((e as { constraint_name?: string }).constraint_name === "staff_email_uq") fail("그사이 다른 강사에 이 계정이 연결되었습니다. 목록을 새로 불러와 확인해 주세요.", 409, "conflict");
-        dup(e, "같은 이름의 강사가 이미 있습니다.");
+        if ((e as { constraint_name?: string }).constraint_name === "staff_email_uq") fail("그사이 다른 선생님에 이 계정이 연결되었습니다. 목록을 다시 불러와 확인해 주세요.", 409, "conflict");
+        dup(e, "같은 이름의 선생님이 이미 있습니다.");
       }
       await log(tx, me.email, "강사 변경", { name, active, center_id: centerId }, ws);
       return { ok: true };

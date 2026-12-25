@@ -534,7 +534,7 @@ Deno.test({ name: "여러 명 등록: 반대 순서 동시(되풀이) · 서버 
     await t`select pg_advisory_xact_lock(hashtext(${lk("물림가")}))`;
     return await req;
   });
-  eq([dl.status, dl.json.error], [409, "다른 사람이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요."]);
+  eq([dl.status, dl.json.error], [409, "다른 분이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요."]);
   eq((await sql`select count(*)::int as n from people.students where name like ${"물림%"}`)[0].n, 0, "물린 묶음은 저장되지 않음");
 
   // 낮음: 이름 정리(안쪽 탭·빈칸 → 한 칸) · 40자 넘으면 자르지 않고 그 줄 실패 · 줄 모양이 아니면 실패 줄(결과 수 = 보낸 줄 수)

@@ -55,7 +55,7 @@ export default [
       const e = await unitOf(tx, ws, access!, b);
       // 학생 명부 영역이 닫혀 있으면(원장 아님) 입력 권한이 있어도 막는다 — 학생 영역 액션과 같은 areaOpen(3차 점검 C-3)
       const st = await areaOpen(tx, me, ws, "students", "editor");
-      if (!st) fail("명부에 학생을 새로 넣으려면 학생 명부 입력 권한이 필요합니다. 원장님께 요청하세요.", 403, "forbidden");
+      if (!st) fail("명부에 학생을 새로 넣으려면 학생 명부 입력 권한이 필요합니다. 관리자에게 요청하세요.", 403, "forbidden");
       if (!inCenters(st!, e.center_id)) fail("이 센터 학생 명부의 입력 권한이 없습니다.", 403, "forbidden");
       const sc = await schoolOf(tx, e.center_id, b.school_id);
       const g = gradeOf(b.grade_at, sc);

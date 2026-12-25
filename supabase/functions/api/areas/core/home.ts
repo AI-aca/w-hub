@@ -134,15 +134,15 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
 }
 
 type WeeklyW = Awaited<ReturnType<typeof weekly>>;
-const WEEKLY_CARDS = [["weekly_missing", "실전특강 성적 미입력", "건"], ["weekly_alerts", "처리할 과목 경보", "건"], ["weekly_focus", "집중관리 학생", "명"]] as const;
+const WEEKLY_CARDS = [["weekly_missing", "실전특강 성적 미입력", "건"], ["weekly_alerts", "처리할 경보", "건"], ["weekly_focus", "관리 대상 학생", "명"]] as const;
 /** 실전특강 세 카드(미입력·과목 경보·집중관리) — homeData(늦추지 않을 때)·homeWeekly 가 같은 함수로 만든다 */
 function weeklyCards(W: WeeklyW): Card[] {
   const wk = (key: string, lab: string, v: number, note: string, screen: string, mine: boolean): Card =>
     ({ key, label: lab, value: v, unit: "건", note: W ? `${W.t.course} ${W.t.name}${mine ? " · 내 담당" : ""}${note}` : "학기 없음", go: W ? W.go(screen) : { menu: "class" } });
   return [
     wk("weekly_missing", "실전특강 성적 미입력", W?.missing.n ?? 0, W ? ` · 일부만 ${W.missing.part}` : "", "status", !!W?.mine),
-    wk("weekly_alerts", "처리할 과목 경보", W?.alerts.n ?? 0, W ? ` · 기한 경과 ${W.alerts.over}` : "", "alerts", !!W?.mineA),
-    { ...wk("weekly_focus", "집중관리 학생", W?.focus.n ?? 0, W ? ` · 미조치 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" },
+    wk("weekly_alerts", "처리할 경보", W?.alerts.n ?? 0, W ? ` · 기한 경과 ${W.alerts.over}` : "", "alerts", !!W?.mineA),
+    { ...wk("weekly_focus", "관리 대상 학생", W?.focus.n ?? 0, W ? ` · 미조치 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" },
   ];
 }
 /** 진행 판의 실전특강 이번 주 입력 한 칸 — homeData(늦추지 않을 때)·homeWeekly 가 같은 함수로 만든다.
@@ -155,8 +155,8 @@ function weeklyProg(W: NonNullable<WeeklyW>): Prog {
 function weeklyTodos(W: WeeklyW, canEdit: boolean): Todo[] {
   const out: Todo[] = [];
   if (W?.missing.n) out.push({ key: "weekly_missing", title: "실전특강 성적 미입력", total: W.missing.n, items: W.missing.items, more: W.go("status"), ...(W.week.total === 0 ? { word: "밀린 입력" } : {}) });
-  if (W?.alerts.n) out.push({ key: "weekly_alerts", title: "처리할 과목 경보", total: W.alerts.n, items: W.alerts.items, more: W.go("alerts") });
-  if (W?.focus.pend) out.push({ key: "weekly_focus", title: "집중관리 미조치", total: W.focus.pend, items: W.focus.items, more: W.go("focus") });
+  if (W?.alerts.n) out.push({ key: "weekly_alerts", title: "처리할 경보", total: W.alerts.n, items: W.alerts.items, more: W.go("alerts") });
+  if (W?.focus.pend) out.push({ key: "weekly_focus", title: "관리 대상 미조치", total: W.focus.pend, items: W.focus.items, more: W.go("focus") });
   if (!canEdit) for (const t of out) t.view = true;
   return out;
 }

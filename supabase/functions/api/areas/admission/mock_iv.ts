@@ -37,7 +37,7 @@ function kindIn(ws: string, v: unknown): Kind {
 }
 const TRACK_KO = { sci: "영재학교·과학고", foreign: "외고·국제고" } as const;
 const TIME_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
-const CONFLICT = "그사이 다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.";
+const CONFLICT = "그사이 다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 하세요.";
 const yearIn = (v: unknown): number => {
   const y = Number(v);
   if (!Number.isInteger(y) || y < 2000 || y > 2100) fail("입시 학년도를 확인하세요(예: 2027).");
@@ -75,7 +75,7 @@ function dayIn(b: Record<string, unknown>): DayIn {
 async function dayOf(tx: Tx, ws: string, id: unknown, lock: "" | "update" | "share" = "") {
   const [d] = await tx`select id::int as id, school_year, kind, to_char(day_date, 'YYYY-MM-DD') as day_date, category, start_time, end_time, slot_minutes, breaks, interviewers, ver
     from admission.mock_interview_days where id = ${idIn(id, "날짜")} and workspace_id = ${ws} ${lock === "update" ? tx`for update` : lock === "share" ? tx`for share` : tx``}`;
-  if (!d) fail("없는 날짜입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!d) fail("없는 날짜입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
   return d;
 }
 /** 센터가 정해진 계정은 다른 센터 학생이 든 칸을 비우거나 바꾸거나 날짜와 함께 지울 수 없다(항목 116 검수 — 넣는 학생만 보던 빈틈) */
@@ -195,7 +195,7 @@ export default [
       const d = await dayOf(tx, ws, b.id, "update");
       sameVer(d.ver, b.ver);
       const other = await otherCenterSlots(tx, access!, { day: d.id });
-      if (other) fail(`이 날짜에 다른 센터 학생이 든 칸이 ${other}개 있어 지울 수 없습니다. ${OTHER_CENTER}`, 403, "other_center");
+      if (other) fail(`이 날짜에 다른 센터 학생이 든 칸이 ${other}개 있어 삭제할 수 없습니다. ${OTHER_CENTER}`, 403, "other_center");
       // 화면이 본 칸들(slots: [{ id, ver }] — 있으면 견줌): 칸 배정은 날짜의 판을 올리지 않아, 묻는 사이 배정한 학생이 말없이 함께 지워졌다
       const cur = await tx`select id::int as id, ver from admission.mock_interview_slots where day_id = ${d.id}`;
       seenRows(cur as unknown as { id: number; ver: number }[], b.slots, "그사이 다른 분이 이 날짜의 학생 배정을 바꿔 삭제하지 않았습니다.");
@@ -256,7 +256,7 @@ export default [
       const [r] = await tx`insert into admission.mock_interview_slots (workspace_id, day_id, slot_time, interviewer, student_id, round, created_by, updated_by)
         values (${ws}, ${d.id}, ${time}, ${who}, ${s.id}, ${round}, ${me.email}, ${me.email})
         on conflict (day_id, slot_time, interviewer) do nothing returning id::int as id, ver, round`;
-      if (!r) fail("같은 칸에 다른 사람이 먼저 학생을 넣었습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
+      if (!r) fail("같은 칸에 다른 분이 먼저 학생을 넣었습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
       await log(tx, me.email, "모의면접 칸 넣기", { day_id: d.id, slot_id: r.id, round }, ws, AREA);
       return { ok: true, ...r };
     },

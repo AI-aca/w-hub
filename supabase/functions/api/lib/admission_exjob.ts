@@ -63,7 +63,7 @@ export async function exExtract(ws: string, fileId: number, until: number): Prom
     const [r] = await tx`select coalesce(f.parsed_text, rf.parsed_text) as parsed_text, f.outcome from admission.exemplar_files f
       left join admission.record_files rf on rf.id = f.record_file_id where f.id = ${fileId} and f.workspace_id = ${ws}`;
     const text = String(r?.parsed_text ?? "");
-    if (text.trim().length < EX_DOC_MIN) fail("바꾼 글자가 너무 짧아(200자 미만) 추출할 수 없습니다. 원본 PDF를 확인해 주세요.");
+    if (text.trim().length < EX_DOC_MIN) fail("바꾼 글자가 너무 짧아(200자 미만) 사례를 뽑을 수 없습니다. 원본 PDF를 확인해 주세요.");
     const key = await aiKey(tx), p = await promptsOf(tx, ws, EX_KEYS);
     if (!key) fail("AI 키가 없습니다.");
     const miss = missingPrompts(p, EX_KEYS);
