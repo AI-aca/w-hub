@@ -6,6 +6,7 @@ import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시�
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { extract, load, preview, undo } from "../../tools/migrate/run.ts";
+import { loadOver } from "./conflict_kit.ts";
 import job, { BY } from "../../tools/migrate/jobs/sci.ts";
 import { compareSci } from "../../tools/migrate/sci_compare.ts";
 
@@ -81,13 +82,13 @@ Deno.test({ name: "과학고 옮기기: 사람이 만든 입시 칸의 영재학
     });
 
     await t.step("넣기: 빈 영재 칸만 채움(ver +1, 고친 사람 그대로) · 사람이 넣은 값은 그대로 · 학교 채우기는 ver +1·고친 사람 = 옮기기 · 대조 차이 0", async () => {
-      const r = await load(job, URL, data, { apply: true, runBy: "test", opts }) as J;
+      const r = await loadOver(4, job, URL, data, { apply: true, runBy: "test", opts }) as J;
       eq([r.report.gifted_filled_existing, r.report.gifted_kept_people], [{ [String(W.ga.tid)]: "합" }, 1]);
       eq(await prof("ga"), { gifted_final: "합", ver: before.ga.ver + 1, updated_by: OWNER });
       eq([await prof("na"), await prof("da")], [before.na, before.da], "사람이 넣은 값(다른 값·같은 값)은 손대지 않음");
       eq(await stu("ra"), { school_name: "가상중", ver: before.ra.ver + 1, updated_by: BY }, "학교 채우기: 열어 둔 화면의 옛 ver 저장을 막음");
       eq((await compareSci(sql, data)).diffs, {});
-      const r2 = await load(job, URL, data, { apply: true, runBy: "test", opts }) as J;
+      const r2 = await loadOver(4, job, URL, data, { apply: true, runBy: "test", opts }) as J;
       eq([r2.report.gifted_filled_existing, (await prof("ga")).ver, (await stu("ra")).ver], [{}, before.ga.ver + 1, before.ra.ver + 1], "다시 넣어도 같음(ver 그대로)");
     });
 
@@ -98,7 +99,7 @@ Deno.test({ name: "과학고 옮기기: 사람이 만든 입시 칸의 영재학
       eq([await prof("na"), await prof("da")], [before.na, before.da]);
       eq(await stu("ra"), { school_name: "", ver: before.ra.ver + 2, updated_by: BY });
       // 넣기 → 되돌리기 → 다시 넣기: 되돌리기가 비운 칸은 다시 채워 처음 넣었을 때와 같음(값·사람 칸·학교·결과 기록)
-      const again = await load(job, URL, data, { apply: true, runBy: "test", opts }) as J;
+      const again = await loadOver(4, job, URL, data, { apply: true, runBy: "test", opts }) as J;
       eq([(await prof("ga")).gifted_final, await prof("na"), await prof("da"), (await stu("ra")).school_name], ["합", before.na, before.da, "가상중"], "다시 넣으면 처음 넣었을 때와 같음");
       eq([again.report.gifted_filled_existing, again.report.gifted_kept_people], [{ [String(W.ga.tid)]: "합" }, 1]);
       eq((await compareSci(sql, data)).diffs, {}, "다시 넣은 뒤 대조 차이 0");
@@ -107,11 +108,11 @@ Deno.test({ name: "과학고 옮기기: 사람이 만든 입시 칸의 영재학
       await undo(job, URL, true);
       eq((await undo(job, URL, true) as J).gifted_reset_people_profile, 0);
       eq((await preview(job, URL, data, opts) as J).gifted_people_profile, { fill: 1, kept: 1 }, "되돌린 칸은 미리 보기에서 다시 채울 수로");
-      await load(job, URL, data, { apply: true, runBy: "test", opts });
+      await loadOver(4, job, URL, data, { apply: true, runBy: "test", opts });
       eq((await prof("ga")).gifted_final, "합");
       // 다시 넣은 뒤 사람이 비운 칸은 또 넣어도 다시 채우지 않음 · 되돌리기도 손대지 않음
       await sql`update admission.profiles set gifted_final = '', ver = ver + 1 where track_id = ${W.ga.tid}`;
-      await load(job, URL, data, { apply: true, runBy: "test", opts });
+      await loadOver(5, job, URL, data, { apply: true, runBy: "test", opts });
       eq((await prof("ga")).gifted_final, "", "사람이 비운 칸은 다시 채우지 않음");
       await undo(job, URL, true);
       eq((await prof("ga")).gifted_final, "");

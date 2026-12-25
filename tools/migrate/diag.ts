@@ -24,7 +24,7 @@
 // 받은 폴더 읽기·실서버 안전장치는 diag_source.ts, 넣기·대조·되돌리기 핵심은 diag_store.ts(둘 다 DB 없이 시험).
 import { type DiagParsed, parseDiag } from "./diag_sheet.ts";
 import { type MediaStore, type ManifestRow, missingMedia, missingText, pairVerdict, restStore } from "./diag_media.ts";
-import { type DetailImpact, type DiagStore, planDiag, runDiag, undoDiag } from "./diag_store.ts";
+import { type DetailImpact, type DiagStore, planDiag, runDiag, type SplitLeft, undoDiag } from "./diag_store.ts";
 import { compareDiag } from "./diag_compare.ts";
 import { assertDiagLiveOk, loadSourceFull, sourceSummary, storeFrom, missingLeft, missingStop } from "./diag_source.ts";
 import { checkPair, pairOf } from "./diag_media_db.ts";
@@ -48,6 +48,11 @@ export const mediaRecheck = (records: Parameters<typeof missingMedia>[0], media:
 /** 문항별상세가 바꾸는 줄 수를 사람이 읽는 글로 */
 export const detailText = (d: DetailImpact) => `문항별상세: 점수 줄 — 다른 문항 줄로 고쳐 이음 ${d.scores_relinked} · 값 바뀜 ${d.scores_changed} · 넣기 ${d.scores_inserted} · 지우기 ${d.scores_deleted}`
   + ` / 문항 줄 — 넣기 ${d.items_inserted} · 점수 줄이 없어 지우기(합쳐진 것) ${d.items_deleted}`;
+
+/** 건너뛰는 응시 때문에 문항이 두 줄로 남으면 경고 글, 없으면 null */
+export const splitWarning = (s?: SplitLeft): string | null => !s?.attempts ? null
+  : `경고: 건너뛰는 응시 가운데 문항이 두 줄로 남는 것 ${s.attempts}건(학생과 이은 것 ${s.linked} · 사람이 고친 것 ${s.attempts - s.linked}) — 옛 문항 줄에 남는 점수 줄 ${s.scores} · 지우지 못하는 겹친 문항 줄 ${s.items}.`
+    + (s.linked ? " 학생 잇기를 온라인 진단 고침보다 먼저 한 것입니다. 잇기를 풀고 미리 보기부터 다시 하면 고쳐집니다." : "");
 
 const argVal = (args: string[], k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 
@@ -96,6 +101,8 @@ async function main(args: string[]) {
     const p = await planDiag(store, rs);
     console.log("미리 보기(쓰지 않음):", JSON.stringify(p, null, 1));
     if (p.details) console.log(detailText(p.details));
+    const warn = splitWarning(p.left_split);
+    if (warn) console.log(warn);
   }
   else if (cmd === "compare") {
     const r = await store.transaction(async (tx) => {
@@ -107,6 +114,8 @@ async function main(args: string[]) {
   } else {
     const r = await runDiag(store, rs, apply);
     if (r.plan.details) console.log(detailText(r.plan.details));
+    const warn = splitWarning(r.plan.left_split);
+    if (warn) console.log(warn);
     const pr = r.plan.kinds.find((k) => k.kind === "prompts")!;
     console.log(`${apply ? "반영" : "시험 실행(되돌림)"} 완료:`, JSON.stringify({ total: r.plan.total, compare: r.compare.summary, skipped_diff: r.skipped_diff }, null, 1));
     // 같은 key 가 이미 있는 AI 지시문(사람이 지시문 화면에서 저장)은 덮지도 겹치지도 않고 건너뜀

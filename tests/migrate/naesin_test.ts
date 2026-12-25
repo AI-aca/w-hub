@@ -15,6 +15,7 @@ import { IN_INSERT, undoScript } from "../../tools/migrate/lib.ts";
 import papers from "../../tools/migrate/jobs/naesin_papers.ts";
 import results from "../../tools/migrate/jobs/naesin_results.ts";
 import { compareAll } from "../../tools/migrate/naesin_compare.ts";
+import { conflictsOf } from "../../tools/migrate/conflict.ts";
 import { decide, undo as undoDecision } from "../../supabase/functions/api/lib/merge_apply.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -288,7 +289,14 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     // 옮긴 것이 아닌 같은 단위 시험
     const [u] = await sql`select id, legacy_ref from assess.assessments where legacy_ref like 'naesin.results:세종%'`;
     await sql`update assess.assessments set legacy_ref = null where id = ${u.id}`;
-    await rejects(load(results, URL, rd, { apply: true, runBy: "test" }), /이미 있어/);
+    await rejects(load(results, URL, rd, { apply: true, runBy: "test" }), /이미 있어.*1개\(예: .*영어/);
+    const rc = conflictsOf(await preview(results, URL, rd, {}));
+    eq([rc.n, rc.blocked, rc.examples.length], [1, 1, 1], "미리 보기도 막는 부딪힘으로 셈");
+    // 문항 분석도 같다: 옮긴 것이 아닌 같은 시험
+    await sql`update exam_analysis.papers set legacy_ref = null where legacy_ref = 'naesin.exams:101'`;
+    await rejects(load(papers, URL, pd, { apply: true, runBy: "test" }), /이미 있어.*1개\(예: naesin\.exams:101\)/);
+    eq(conflictsOf(await preview(papers, URL, pd, {})).examples, ["naesin.exams:101"]);
+    await sql`update exam_analysis.papers set legacy_ref = 'naesin.exams:101' where workspace_id = 'weiz' and legacy_ref is null`;
     await sql`update assess.assessments set legacy_ref = ${u.legacy_ref} where id = ${u.id}`;
   });
 
