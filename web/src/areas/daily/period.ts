@@ -35,6 +35,18 @@ export function nextOpen(scr: Scr, day: string, today: string): boolean {
 /** ▶ 로 갈 날: 오늘을 넘으면 오늘(이번 주·이번 달은 오늘까지만 있음) */
 export const nextDay = (scr: Scr, day: string, today: string): string => { const n = shift(scr, day, 1); return n > today ? today : n; };
 export const mko = (m: string): string => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5, 7))}월`;
+/** 오늘이 그 달 안이고 말일이 아직 남았으면 그 달 말일과 남은 날 수, 아니면(지난 달 · 오늘이 말일) null */
+export function monthLeft(month: string, today: string): { last: string; days: number } | null {
+  const last = addDays(addMonths(monthStart(month), 1), -1);
+  if (monthStart(today) !== monthStart(month) || today >= last) return null;
+  return { last, days: Number(last.slice(8)) - Number(today.slice(8)) };
+}
+/** 그 달보다 앞이면서 아직 마감하지 않은 달(1일). from = 처음 세기 시작한 날(시작 기준값) — 그 앞 달은 보지 않는다 */
+export function openBefore(month: string, closed: string[], from: string): string[] {
+  const shut = new Set(closed.map(monthStart)), end = monthStart(month), out: string[] = [];
+  for (let m = monthStart(from); m < end; m = addMonths(m, 1)) if (!shut.has(m)) out.push(m);
+  return out;
+}
 /** 마감을 푸는 곳 한마디. admin = 일일보고 관리 권한(마감을 풀 수 있음)이면 '먼저 푸세요', 아니면 관리 권한이 있는 분이 풀어야 한다고(항목 117 A1).
  *  마감 풀기는 위 띠 [관리]가 아니라 일일보고 [월별 보고]·[일일보고 설정]에 있다 */
 export const unlockMsg = (what: string, admin: boolean): string => (admin

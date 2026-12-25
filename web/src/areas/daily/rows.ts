@@ -18,8 +18,8 @@ import { can } from "../../shell/app";
 import { chainWhy, sideOf } from "./period";
 import { editEntry, editExpense, deleteEntry, deleteExpense, heldRow, onceBusy, sendingRow } from "./save";
 import {
-  clientKey, COURSE_OPTS, type Course, curE, curX, D, EMPTY, entryMissing, type EntryVals, type ERow, feeMissing, loadHelp, newKey, rosterLabel,
-  type Type, TYPE_KO, TYPE_OPTS, waitingE, waitWhy, type XRow,
+  clientKey, COURSE_OPTS, type Course, curE, curX, D, EMPTY, entryMissing, type EntryVals, type ERow, expMissing, feeMissing, loadHelp, newKey, rosterLabel,
+  type Type, TYPE_KO, TYPE_OPTS, waitingE, waitingX, waitWhy, waitWhyX, type XRow,
 } from "./state";
 
 const num = (s: string): number | null => { const t = s.replace(/[,\s원]/g, ""); return t === "" ? null : /^\d+$/.test(t) ? Number(t) : NaN; };
@@ -151,7 +151,7 @@ export function entryGrid(app: App, ed: boolean): TemplateResult {
 }
 
 function expRow(app: App, r: XRow, i: number, ed: boolean): TemplateResult {
-  const v = curX(r), methods = D.data?.settings.expense_methods ?? [];
+  const v = curX(r), miss = expMissing(v), methods = D.data?.settings.expense_methods ?? [];
   const da = keep(r.key, "amount", money(v.amount)), dn = keep(r.key, "note", v.note);
   const opts = v.method && !methods.includes(v.method) ? [...methods, v.method] : methods;
   const g = 100 + i; // 그날 줄 표와 다른 줄 번호(화살표 이동이 섞이지 않게)
@@ -160,13 +160,13 @@ function expRow(app: App, r: XRow, i: number, ed: boolean): TemplateResult {
     <td class=${cellCls("inp", r, "x")}><select aria-label=${`비용 ${i + 1}번째 줄 구분`} ?disabled=${!ed} data-gr=${g} data-gc=${1} @keydown=${mv(1)}
       @change=${(e: Event) => editExpense(app, r, { method: (e.target as HTMLSelectElement).value })}>
       ${opts.map((m) => html`<option value=${m} ?selected=${v.method === m}>${m}</option>`)}</select></td>
-    <td class=${cellCls(`inp amt ${v.amount == null ? "need" : ""}`, r, "x")}><input aria-label=${`비용 ${i + 1}번째 줄 금액`} inputmode="numeric" ?disabled=${!ed} data-gr=${g} data-gc=${2}
+    <td class=${cellCls(`inp amt ${miss === "amount" || miss === "zero" ? "need" : ""}`, r, "x")}><input aria-label=${`비용 ${i + 1}번째 줄 금액`} inputmode="numeric" ?disabled=${!ed} data-gr=${g} data-gc=${2}
       placeholder=${v.amount == null ? "금액을 넣으세요" : ""} .value=${da.v} @input=${da.input} @blur=${da.blur} @keydown=${mv(2)}
       @change=${(e: Event) => { const el = e.target as HTMLInputElement, n = num(el.value); if (Number.isNaN(n)) { el.value = money(v.amount); toast("금액은 숫자(원 단위)로 넣으세요.", "bad"); return; } editExpense(app, r, { amount: n }); }}></td>
     <td class=${cellCls("inp l", r, "x")}><input aria-label=${`비용 ${i + 1}번째 줄 내용`} ?disabled=${!ed} data-gr=${g} data-gc=${3} .value=${dn.v} @input=${dn.input} @blur=${dn.blur} @keydown=${mv(3)}
       @change=${(e: Event) => editExpense(app, r, { note: (e.target as HTMLInputElement).value.trim() })}></td>
     ${ed ? html`<td class="act"><button class="btn sm bad" ?disabled=${onceBusy()} aria-label=${`비용 ${i + 1}번째 줄 삭제`} @click=${() => void deleteExpense(app, r)}>삭제</button></td>` : nothing}
-  </tr>`;
+  </tr>${waitingX(r) ? html`<tr class="daily-wait-row"><td colspan=${ed ? 4 : 3} class=${`daily-wait ${r.id == null && miss !== "zero" ? "soft" : ""}`} role="note" data-testid="daily-wait-x">${waitWhyX(r, i + 1)}</td></tr>` : nothing}`;
 }
 export function expenseGrid(app: App, ed: boolean): TemplateResult {
   const rows = D.exps.filter((r) => r.day === D.day);
