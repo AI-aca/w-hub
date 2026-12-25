@@ -40,12 +40,12 @@ const nm = (it: Item) => (it.no ? `${it.name}${it.no}` : it.name);
 /** 확인 목록 한 줄을 잠그고 지금 모양으로 읽는다. 성적 줄도 잠근 뒤 다시 읽어 그사이 바뀌지 않았는지 본다 */
 async function lockItem(tx: Tx, ws: string, id: number): Promise<Item> {
   const [q] = await tx`select id from people.merge_queue where id = ${id} and workspace_id = ${ws} and source in ('naesin', 'mock') for update`;
-  if (!q) fail("확인 목록에 없는 건입니다. 새로 불러오세요.", 404, "not_found");
+  if (!q) fail("확인 목록에 없는 건입니다. 다시 불러오세요.", 404, "not_found");
   const first = (await loadItems(tx, [id]))[0];
   const ids = first.rows.map((r) => r.id);
   if (ids.length) await tx`select id from assess.attempts where id = any(${ids}::bigint[]) order by id for update`;
   const it = (await loadItems(tx, [id]))[0];
-  if (it.rows.map((r) => r.id).join() !== ids.join()) fail("그사이 성적이 바뀌었습니다. 새로 불러온 뒤 다시 고르세요.", 409, "conflict");
+  if (it.rows.map((r) => r.id).join() !== ids.join()) fail("그사이 성적이 바뀌었습니다. 다시 불러온 뒤 다시 고르세요.", 409, "conflict");
   return it;
 }
 
@@ -107,7 +107,7 @@ const movedOf = (it: Pick<Item, "rows">): Moved[] => it.rows.map((r) => ({ id: r
 /** 고르기. later 는 목록 뒤로만 */
 export async function decide(tx: Tx, ws: string, id: number, kind: Kind, to: string | null, by: string): Promise<{ moved: number; created: boolean; archived: boolean; kept: string[] }> {
   const it = await lockItem(tx, ws, id);
-  if (it.status !== "open") fail("이미 고른 건입니다. 새로 불러오세요.", 409, "conflict");
+  if (it.status !== "open") fail("이미 고른 건입니다. 다시 불러오세요.", 409, "conflict");
   if (kind === "later") {
     await tx`update people.merge_queue set payload = payload || jsonb_build_object('later_at', now()) where id = ${id}`;
     await log(tx, by, "같은 학생 확인 나중에", { queue: id, source: it.source }, ws, "students");
@@ -125,18 +125,18 @@ export async function settle(tx: Tx, ws: string, it: Item, kind: Exclude<Kind, "
   const groups: Item[] = [it];
   if (kind === "same") {
     const c = it.cands.find((x) => x.id === to);
-    if (!c) fail("후보에 없는 학생입니다. 새로 불러온 뒤 다시 고르세요.", 409, "conflict");
+    if (!c) fail("후보에 없는 학생입니다. 다시 불러온 뒤 다시 고르세요.", 409, "conflict");
     if (c!.overlap > 0) fail("같은 시험에 두 사람 성적이 따로 있어 합칠 수 없습니다(다른 사람으로 보입니다).", 409, "conflict");
     if (c!.kind === "record") {
       const sib = await lockItem(tx, ws, Number(c!.id.slice(2)));
-      if (sib.status !== "open" || sib.own) fail("그 기록은 그사이 정리됐습니다. 새로 불러온 뒤 다시 고르세요.", 409, "conflict");
+      if (sib.status !== "open" || sib.own) fail("그 기록은 그사이 정리됐습니다. 다시 불러온 뒤 다시 고르세요.", 409, "conflict");
       groups.push(sib);
       dec.sib = sib.id;
       dec.created = await newStudent(tx, [...groups].sort((a, b) => (b.last_year ?? 0) - (a.last_year ?? 0)), by);
       if (!dec.created) fail("두 기록 모두 과거 자료용 센터라 새 학생을 만들 수 없습니다. 명부 학생 후보와 합치거나 나중에 보세요.", 409, "conflict");
       dec.to = dec.created;
     } else {
-      if (!it.rows.length && it.source !== "mock") fail("옮길 성적이 없습니다. 새로 불러오세요.", 409, "conflict");
+      if (!it.rows.length && it.source !== "mock") fail("옮길 성적이 없습니다. 다시 불러오세요.", 409, "conflict");
       dec.to = c!.id;
       await liveStudents(tx, ws, [dec.to!]); // 후보 목록을 읽은 뒤 보관됐으면 막음(줄 잠금)
     }
@@ -186,9 +186,9 @@ export async function settle(tx: Tx, ws: string, it: Item, kind: Exclude<Kind, "
 export async function undo(tx: Tx, ws: string, id: number, by: string): Promise<{ moved: number }> {
   const [q] = await tx`select id, status, source, payload->'decision' as d from people.merge_queue
                        where id = ${id} and workspace_id = ${ws} and source in ('naesin', 'mock') for update`;
-  if (!q) fail("확인 목록에 없는 건입니다. 새로 불러오세요.", 404, "not_found");
+  if (!q) fail("확인 목록에 없는 건입니다. 다시 불러오세요.", 404, "not_found");
   const d = q.d as Decision | null;
-  if (q.status !== "done" || !d) fail("되돌릴 것이 없습니다. 새로 불러오세요.", 409, "conflict");
+  if (q.status !== "done" || !d) fail("되돌릴 것이 없습니다. 다시 불러오세요.", 409, "conflict");
   if (d!.by_queue) return await undo(tx, ws, d!.by_queue, by);
   // 나눔(split)이면 두 사람 몫을 함께
   const back = [...d!.rows.map((r) => ({ ...r, old: d!.to })), ...(d!.more?.rows ?? []).map((r) => ({ ...r, old: d!.more!.to as string | null }))];

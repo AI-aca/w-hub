@@ -23,7 +23,7 @@ export default [
       const diagnose = b.diagnose !== false;
       // 400점 진단(단계·관문·진단지)은 작업공간 A만. 외고·국제고(작업공간 B)의 진단 = 160점 AI 자동 채점(7-D, 작업 단계 fo_score — lib/admission_foai.ts,
       //   원본 evaluateStudentRecord 관리자만). 글자로 바꾸기만은 두 작업공간이 같이 쓴다(54번 E-1·E-12)
-      if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail(isForeign(ws) ? "AI 자동 채점은 관리 권한이 있어야 합니다. 원장님께 요청하세요." : "진단은 관리 권한이 있어야 합니다. 원장님께 요청하세요.", 403, "forbidden");
+      if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail(isForeign(ws) ? "AI 자동 채점은 관리 권한이 있어야 합니다. 관리자에게 요청하세요." : "진단은 관리 권한이 있어야 합니다. 관리자에게 요청하세요.", 403, "forbidden");
       const { rec } = await recordOf(tx, ws, access!, b.record_file_id);
       // 글자 바꾸기만 하던 작업이 멈춘 뒤 [다시 시작]을 눌렀는데 글자는 이미 저장돼 있는 경우도 여기로 온다(재검수 낮음 2) — 할 일이 없다고 쉬운 말로
       if (!diagnose && rec.has_text) fail("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", 409, "already_text");

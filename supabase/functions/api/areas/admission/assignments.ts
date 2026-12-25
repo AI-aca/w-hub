@@ -77,7 +77,7 @@ export default [
       const year = yearIn(b.school_year), items = itemsIn(b.items);
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-asg|${ws}|${year}`}))`;
       const cur = await setOf(tx, ws, year);
-      if (String(b.sig ?? "") !== cur.sig) fail("그사이 다른 사람이 이 학년도 과제를 고쳤습니다. 새로 불러온 뒤 다시 저장하세요.", 409, "conflict");
+      if (String(b.sig ?? "") !== cur.sig) fail("그사이 다른 분이 이 학년도 과제를 고쳤습니다. 다시 불러온 뒤 다시 저장하세요.", 409, "conflict");
       const keep = new Set(items.map((i) => i.label));
       const gone = cur.items.filter((r) => !keep.has(r.label as string)).map((r) => r.id as number);
       if (gone.length) await tx`delete from admission.assignments where id = any(${gone}::bigint[])`;
@@ -136,25 +136,25 @@ export default [
       onlyForeignAdm(link.ws);
       const c = await essayCtx(tx, link.track_id, true);
       mustBeOpen(c, "학생", "iq");
-      if (Number(b.school_year) !== c.school_year) fail("입시 학년도가 바뀌었습니다. 화면을 새로 불러온 뒤 다시 저장해 주세요.", 409, "year_mismatch");
+      if (Number(b.school_year) !== c.school_year) fail("입시 학년도가 바뀌었습니다. 화면을 다시 불러온 뒤 다시 저장해 주세요.", 409, "year_mismatch");
       if (!Array.isArray(b.items) || (b.items as unknown[]).length > ASG_MAX) fail("저장할 답의 모양이 맞지 않습니다.");
       const { items: set } = await setOf(tx, link.ws, c.school_year);
-      if (!set.length) fail("이 학년도 공통과제가 아직 만들어지지 않았습니다. 선생님께 말씀해 주세요.", 409, "not_generated");
+      if (!set.length) fail("이 학년도 공통과제가 아직 만들어지지 않았습니다. 선생님께 요청하세요.", 409, "not_generated");
       const labels = new Set(set.map((r) => r.label as string));
       let saved = 0;
       for (const x0 of b.items as unknown[]) {
         const x = (x0 && typeof x0 === "object" ? x0 : {}) as Record<string, unknown>;
         const label = str(x.label, 40), answer = typeof x.answer === "string" ? x.answer : fail("답은 글자로 보내 주세요.");
-        if (!labels.has(label)) fail(`'${label}' 과제가 없습니다. 화면을 새로 불러온 뒤 다시 저장해 주세요.`, 409, "conflict");
+        if (!labels.has(label)) fail(`'${label}' 과제가 없습니다. 화면을 다시 불러온 뒤 다시 저장해 주세요.`, 409, "conflict");
         if (answer.length > ANSWER_MAX) fail(`'${label}' 답이 너무 깁니다(${ANSWER_MAX.toLocaleString()}자까지).`);
         const [cur] = await tx`select ver, answer from admission.assignment_answers where track_id = ${c.track_id} and label = ${label} for update`;
         if ((cur?.answer ?? "") === answer) continue; // 이미 그 답(응답을 못 받은 내 앞 저장을 다시 보냄 등) — 판이 달라도 충돌 아님(항목 128 L8)
-        if ((cur?.ver ?? 0) !== Number(x.ver ?? 0)) fail("다른 창에서 먼저 저장한 답이 있습니다. 새로 불러온 뒤 다시 저장해 주세요(쓰던 글은 화면에 그대로 있습니다).", 409, "conflict");
+        if ((cur?.ver ?? 0) !== Number(x.ver ?? 0)) fail("다른 창에서 먼저 저장한 답이 있습니다. 다시 불러온 뒤 다시 저장해 주세요(쓰던 글은 화면에 그대로 있습니다).", 409, "conflict");
         if (cur) await tx`update admission.assignment_answers set answer = ${answer}, ver = ver + 1, updated_at = now(), updated_by = ${BY} where track_id = ${c.track_id} and label = ${label}`;
         else {
           const r = await tx`insert into admission.assignment_answers (track_id, label, answer, updated_by) values (${c.track_id}, ${label}, ${answer}, ${BY})
             on conflict (track_id, label) do nothing returning id`;
-          if (!r.length) fail("다른 창에서 먼저 저장한 답이 있습니다. 새로 불러온 뒤 다시 저장해 주세요(쓰던 글은 화면에 그대로 있습니다).", 409, "conflict");
+          if (!r.length) fail("다른 창에서 먼저 저장한 답이 있습니다. 다시 불러온 뒤 다시 저장해 주세요(쓰던 글은 화면에 그대로 있습니다).", 409, "conflict");
         }
         saved++;
       }

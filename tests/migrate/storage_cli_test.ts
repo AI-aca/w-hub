@@ -11,7 +11,7 @@ import { fakeMediaRoot, fakeSource } from "./diag_kit.ts";
 import { leftTemp, PROD_OK, REF, SRC, storeKit } from "./store_kit.ts";
 import { PAIR_JOB } from "../../tools/migrate/diag_media_db.ts";
 import { LIVE_OK } from "../../tools/migrate/diag_source.ts";
-import { cliStore, wantsCli } from "../../tools/migrate/storage_cli.ts";
+import { approveStore, cliMakeBucket, cliStore, wantsCli } from "../../tools/migrate/storage_cli.ts";
 import { bucketInfo, ensurePrivate, getFile, listAll, listLevel, putFile, removeFiles, sizeOf } from "../../tools/migrate/storage_rest.ts";
 import { MEDIA_BUCKET } from "../../supabase/functions/api/lib/bank_media_rules.ts";
 
@@ -31,6 +31,7 @@ Deno.test("저장소 CLI 길: 받기·올리기·지우기 · 승인 없이는 �
       const s = cliStore(`cli:${REF}`, "target");
       eq([s.key, s.url], ["", `cli:${REF}`], "키를 들고 있지 않음");
       eq([(await bucketInfo(s, B.id)).status, await getFile(s, B.id, "a.pdf"), await listAll(s, B.id)], [404, null, []]);
+      approveStore(s, "시험", PROD_OK);
       await ensurePrivate(s, B);
       const b = await K.bucket(REF, B.id);
       eq([b.public, Number(b.file_size_limit), b.allowed_mime_types], [false, B.maxBytes, B.mime], "비공개 · 크기 한도 · 종류까지 서버 규칙대로");
@@ -41,6 +42,7 @@ Deno.test("저장소 CLI 길: 받기·올리기·지우기 · 승인 없이는 �
       eq([...(await K.files(REF)).keys()].sort(), ["gasang/1/a.pdf", "gasang/b.png", `gasang/${odd}`].sort());
       // 새로 연 저장소로 다시 봄(적어 둔 목록이 아니라 실제)
       const s2 = cliStore(`cli:${REF}`, "target");
+      approveStore(s2, "시험", PROD_OK);
       eq(new TextDecoder().decode((await getFile(s2, B.id, odd))!), "%PDF-22");
       eq([await sizeOf(s2, B.id, "1/a.pdf"), await sizeOf(s2, B.id, "없음.pdf")], [6, null]);
       eq((await listLevel(s2, B.id, "")).map((e) => [e.name, e.folder, e.size]).sort(), [["1", true, -1], ["b.png", false, 3], ["가상 폴더", true, -1]]);
@@ -58,6 +60,23 @@ Deno.test("저장소 CLI 길: 받기·올리기·지우기 · 승인 없이는 �
       await K.setPublic(REF, B.id, true);
       await rejects(ensurePrivate(s2, B), /공개로 되어 있어/);
       ok(!K.calls().some((c) => /--recursive| -r /.test(c)), "덮어쓰는 --recursive 는 쓰지 않음");
+    });
+
+    await t.step("① 승인(--confirm-prod · --approval)을 확인하지 않은 저장소에는 쓰지 않음 · CLI 를 부르기 전에 멈춤 · 확인(--yes)은 쓰기에만", async () => {
+      const s = cliStore(`cli:${REF}`, "target"), n = K.calls().length, had = (await K.files(REF)).size;
+      for (const args of [[], [PROD_OK[0]], [PROD_OK[1]], [PROD_OK[0], "--approval="], [PROD_OK[0], "--approval=<승인 근거>"], ["--confirm-prod=bwohwhsrwasaykydjhkh", PROD_OK[1]]]) {
+        throws(() => approveStore(s, "시험", args), /실서버로 보입니다.*아무것도 하지 않았습니다/, args.join(" "));
+        await rejects(putFile(s, B.id, "new.pdf", bytes("%PDF-1")), /승인.*아무것도 하지 않았습니다/);
+        await rejects(removeFiles(s, B.id, ["late.pdf"]), /승인.*아무것도 하지 않았습니다/);
+        await rejects(cliMakeBucket(s, { ...B, id: "gasang2" }), /승인.*아무것도 하지 않았습니다/);
+      }
+      eq([K.calls().length, (await K.files(REF)).size, await K.bucket(REF, "gasang2")], [n, had, undefined], "CLI 를 한 번도 부르지 않음");
+      const src = cliStore(`cli:${SRC}`, "source");
+      throws(() => approveStore(src, "시험", PROD_OK), /W-HUB.*만 됩니다/, "옛 사이트는 승인이 있어도 안 됨");
+      // 쓰는 명령에는 모두 --yes, 읽는 명령(받기 · 질의)에는 하나도 없음
+      const w = (c: string) => /^storage rm |^seed buckets /.test(c) || (/^storage cp /.test(c) && c.includes(" put.bin "));
+      const all = K.calls();
+      ok(all.filter(w).length > 3 && all.every((c) => w(c) === / --yes( |$)/.test(c)), all.filter((c) => w(c) !== / --yes( |$)/.test(c)).join("\n"));
     });
 
     await t.step("① 옛 사이트 저장소는 받기만 · 진짜 옛 사이트 번호는 넣는 곳이 될 수 없음 · CLI 를 부르기 전에 멈춤", async () => {

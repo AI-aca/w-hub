@@ -55,7 +55,7 @@ export async function lockRow(tx: Tx, examId: number, id: unknown): Promise<NRow
   const n = Number(id);
   if (typeof id === "boolean" || Array.isArray(id) || !Number.isSafeInteger(n)) fail("줄을 고르세요.");
   const [t] = await tx`select id from assess.attempts where id = ${n} and assessment_id = ${examId} and kind = 'naesin' for update`;
-  if (!t) fail("이 시험의 줄이 아닙니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!t) fail("이 시험의 줄이 아닙니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
   return (await rowsOf(tx, examId, { ids: [n] }))[0];
 }
 

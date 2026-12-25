@@ -17,7 +17,7 @@ import { kstToday } from "../../lib/week_score.ts";
 
 export const SCORE_KEYS = ["alg", "geo", "com"] as const;
 const ROSTER_FIELDS = ["class_id", "status", "alg", "geo", "com", "note", "prev_class", "homeroom_staff_id"]; // 지난 반 · 담임(0044, 항목 175)
-const PAUSE_MSG = "휴회 중인 학생입니다. 복귀는 반편성의 [복귀]로 하세요(반 이력에 남습니다).";
+const PAUSE_MSG = "휴회 중인 학생입니다. 복귀는 반편성의 [복귀]로 하세요(반 이동 기록에 남습니다).";
 const SCORE_KO: Record<typeof SCORE_KEYS[number], string> = { alg: "대수", geo: "기하", com: "조합" };
 
 /** 0044 칸 둘(없는 DB 면 빈 값) — 배포 순서가 어긋나도 반편성이 돌게 */
@@ -106,7 +106,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
                                 ${r44 ? tx`prev_class = ${v.prev_class}, homeroom_staff_id = ${v.homeroom_staff_id},` : tx``}
                                 ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                          where course_id = ${cid} and student_id = ${sid} and ver = ${e.ver} returning ver`;
-    if (!x) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict"); // 잠금과 함께 두 번째 지킴
+    if (!x) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict"); // 잠금과 함께 두 번째 지킴
     // 반 이력(lib/class_move.ts): 반이 바뀌면 오늘 날짜 '기타' 한 줄(반이 없던 학생은 '입반'). 이력이 아직 없는 학생의 첫 반 정하기(빈 반 → 반)는
     // 학기 처음부터의 반으로 보고 줄을 남기지 않는다(이력이 없으면 어느 날이든 지금 반 — lib/class_on.ts)
     if (v.class_id !== e.class_id) {

@@ -59,7 +59,7 @@ async function insertEntry(tx: Tx, ws: string, email: string, v: EntryVals, ck: 
 /** 지금 줄의 날짜를 잠그기 전에 읽는다(달 잠금 → 줄 잠금 순서. 잠근 뒤 날짜가 바뀌었으면 충돌) */
 async function dayOfEntry(tx: Tx, ws: string, id: number): Promise<string> {
   const [r] = await tx`select day::text as day from daily.entries where id = ${id} and workspace_id = ${ws}`;
-  if (!r) fail("없는 줄입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!r) fail("없는 줄입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
   return r.day;
 }
 const linkedIn = async (tx: Tx, preId: number) =>
@@ -108,7 +108,7 @@ export default [
         if (!r.deleted && sent.length && sent.every((k) => patch[k as EntryField] === cur[k as EntryField])) return { ok: true, row: await entryOne(tx, ws, id), same: true };
         return { ok: true, conflict: true, row: await entryOne(tx, ws, id) };
       }
-      if (r.deleted) fail("지운 줄입니다. 되살린 뒤 고치세요.", 409, "deleted");
+      if (r.deleted) fail("삭제한 줄입니다. 되살린 뒤 고치세요.", 409, "deleted");
       const before = valsOf(r);
       const v: EntryVals = { ...before, ...(patch as Partial<EntryVals>) };
       if (r.pre_id != null && v.day !== before.day) {
@@ -209,7 +209,7 @@ export default [
       if (chainKey(valsOf(r))) await chainOpen(tx, ws, day);
       if (r.kind === "pre") {
         const l = await linkedIn(tx, id);
-        if (l) fail(`등록으로 바꾼 가등록입니다. 이어진 등록 줄(${l.day})을 먼저 지우세요.`, 409, "linked");
+        if (l) fail(`등록으로 바꾼 가등록입니다. 이어진 등록 줄(${l.day})을 먼저 삭제하세요.`, 409, "linked");
       }
       await tx`update daily.entries set deleted_at = now(), ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${id}`;
       await changeLog(tx, ws, me.email, "entry", id, day, "", "delete", { ...valsOf(r), pre_id: r.pre_id }, null);
@@ -231,8 +231,8 @@ export default [
       if (chainKey(valsOf(r))) await chainOpen(tx, ws, day);
       if (r.pre_id != null) {
         const [p] = await tx`select kind, pre_closed, deleted_at is not null as deleted from daily.entries where id = ${r.pre_id} and workspace_id = ${ws} for update`;
-        if (await linkedIn(tx, r.pre_id)) fail("이 가등록은 이미 다른 등록 줄과 이어져 있습니다. 그 등록 줄을 쓰거나 먼저 지우세요.", 409, "linked");
-        if (!p || p.kind !== "pre" || p.deleted || p.pre_closed) fail("이어진 가등록 줄이 지워졌거나 '오지 않음'입니다. 가등록 줄을 먼저 되살리거나 되돌린 뒤 하세요.", 409, "linked");
+        if (await linkedIn(tx, r.pre_id)) fail("이 가등록은 이미 다른 등록 줄과 이어져 있습니다. 그 등록 줄을 쓰거나 먼저 삭제하세요.", 409, "linked");
+        if (!p || p.kind !== "pre" || p.deleted || p.pre_closed) fail("이어진 가등록 줄이 삭제됐거나 '오지 않음'입니다. 가등록 줄을 먼저 되살리거나 되돌린 뒤 하세요.", 409, "linked");
       }
       await tx`update daily.entries set deleted_at = null, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${id}`;
       await changeLog(tx, ws, me.email, "entry", id, day, "", "restore", null, valsOf(r));

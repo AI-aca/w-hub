@@ -270,7 +270,7 @@ Deno.test({ name: "엑셀 백업 자료: 시트 7개, 연락처 없음, 권한(�
   const d = (await W(mgr, "weeklyBackup", { term_id: I.term })).json;
   eq(d.sheets.map((s: J) => s.name), ["학생", "성적기록", "복습 테스트", "모의고사", "사후관리", "커트라인", "모의고사 만점"]);
   const sh = (n: string) => d.sheets.find((s: J) => s.name === n).rows;
-  eq(sh("학생")[0], ["이름", "반", "센터", "학교", "입학연도", "1지망", "2지망", "비고", "상태"]);
+  eq(sh("학생")[0], ["이름", "반", "센터", "학교", "입학 연도", "1지망", "2지망", "비고", "상태"]);
   eq(sh("학생").length, 4);
   eq(JSON.stringify(d).includes("010-1111-2222") || JSON.stringify(d).includes("010-3333-4444"), false, "연락처는 백업에 넣지 않음");
   eq(sh("학생").find((r: J) => r[0] === "나학생").slice(5), ["경기과학고", "인천과학예술영재학교", "", "수강"]);
@@ -285,7 +285,7 @@ Deno.test({ name: "엑셀 백업 자료: 시트 7개, 연락처 없음, 권한(�
   const c2 = { session_id: I.sess[0].math, class_id: I.A, student_id: I["나학생"] };
   await W(tch, "recordSave", { ...c2, field: "beh", value: 1 });
   const rec3 = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "성적기록").rows;
-  eq(rec3[0], ["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "적극성", "발표 횟수", "위클리테스트"]);
+  eq(rec3[0], ["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"]);
   const rowOf = (n: string) => rec3.find((r: J) => r[0] === "1주" && r[3] === n && r[4] === "대수");
   eq(rowOf("가학생").slice(0, 9), ["1주", "2026-09-05", "A반", "가학생", "대수", "지각", "", "", ""], "0 은 빈칸(원본과 같음)");
   eq(rowOf("나학생").slice(5, 8), ["출석", "", 1], "빈 출결 = 출석, 1 이상은 숫자");

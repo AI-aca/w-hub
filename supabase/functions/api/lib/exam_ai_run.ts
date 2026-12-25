@@ -41,7 +41,7 @@ export async function runById(tx: Tx, ws: string, id: number, lock = false): Pro
 /** 화면이 보낸 분석 번호 → 분석(없으면 404, 범위 밖 403) */
 export async function runOf(tx: Tx, ws: string, access: AreaAccess, v: unknown, lock = false): Promise<RunRow> {
   const r = await runById(tx, ws, numIn(v, "분석 번호"), lock);
-  if (!r) fail("없는 시험지 분석입니다.", 404, "not_found");
+  if (!r) fail("없는 시험지 AI 분석입니다.", 404, "not_found");
   await paperSchool(tx, ws, access, r!.school_id);
   return r!;
 }
@@ -216,7 +216,7 @@ function todoOf(c: { all: ReadCheck[]; issues: { missing: string[]; dup: string[
   const rv = c.all.filter((x) => x.review);
   if (rv.length) out.push({ key: `review:${rv.length}:${fp(rv)}`, text: `AI 의 확인 요청·앱이 번호로 이은 곳 ${rv.length}건(위 '시험지 원문 점검')` });
   const lo = c.all.filter((x) => x.loose);
-  if (lo.length) out.push({ key: `loose:${lo.length}:${fp(lo)}`, text: `앱이 문항에 잇지 못한 원문 ${lo.length}곳(번호 없는 문항·어느 문항의 것인지 모르는 공통 자료) — 원문 편집에서 고쳐 주세요(위 '시험지 원문 점검')` });
+  if (lo.length) out.push({ key: `loose:${lo.length}:${fp(lo)}`, text: `앱이 문항에 잇지 못한 원문 ${lo.length}곳(번호 없는 문항·어느 문항의 것인지 모르는 공통 자료) — [원문 보기·고치기]에서 고쳐 주세요(위 '시험지 원문 점검')` });
   if (c.orient.length) out.push({ key: `orient:${c.orient.map((o) => o.page).join(".")}`, text: `방향을 정하지 못한 쪽: ${c.orient.map((o) => o.page).join(", ")}` });
   return out;
 }

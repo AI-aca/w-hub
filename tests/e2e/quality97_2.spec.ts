@@ -300,7 +300,7 @@ test("R-13·R-6: 창을 연 뒤 다른 창이 바꾼 계정은 지우지 않고 
   await call(request, "userSave", { email: "del97@test.kr", name: "가상바뀜", status: "approved", memberships: u.memberships, stamp: u.stamp });
   await d.getByRole("button", { name: "삭제" }).click();
   await page.getByRole("dialog", { name: "계정 삭제" }).getByRole("button", { name: "삭제" }).click();
-  await expect(d.getByTestId("user-changed")).toContainText("지우지 않았습니다");
+  await expect(d.getByTestId("user-changed")).toContainText("삭제하지 않았습니다");
   expect((await call(request, "userList")).users.some((x: J) => x.email === "del97@test.kr")).toBe(true);
   // 이번엔 다른 창이 지움 → [다시 불러오기]
   await call(request, "userDelete", { email: "del97@test.kr" });

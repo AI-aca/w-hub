@@ -218,7 +218,7 @@ async function runStep(c: Claim | null, end?: number): Promise<void> {
         : tx`update core.jobs set status = 'failed', error = ${msg}, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
     } else {
       const msg = job.kind === "ex_parse" ? "글자로 바꾸기를 마쳤습니다."
-        : job.kind === "ex_extract" ? `추출을 마쳤습니다: ${Number(result.added ?? 0)}건 저장${Number(result.skipped ?? 0) ? ` · ${Number(result.skipped)}건은 이미 있는 사례와 겹쳐 건너뜀` : ""}`
+        : job.kind === "ex_extract" ? `사례 뽑기를 마쳤습니다: ${Number(result.added ?? 0)}건 저장${Number(result.skipped ?? 0) ? ` · ${Number(result.skipped)}건은 이미 있는 사례와 겹쳐 건너뜀` : ""}`
         : !t.diagnose ? "글자로 바꾸기를 마쳤습니다."
         : job.kind === "record_fo" ? `AI 자동 채점을 마쳤습니다: ${String(result.text ?? "")}${result.report_note ? ` (${String(result.report_note)})` : ""}`
         : result.advice === "done" ? "진단을 마쳤습니다." : `진단을 마쳤습니다. ${String(result.advice_note ?? "")}`.trim();

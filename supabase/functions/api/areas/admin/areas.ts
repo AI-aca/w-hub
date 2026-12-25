@@ -33,7 +33,7 @@ export default [
       const ready = b.ready as boolean, from = b.from as boolean;
       const [cur] = await tx`select name, ready from core.workspace_areas where workspace_id = ${ws} and area = ${area} for update`;
       if (!cur) fail("없는 영역입니다.");
-      if (cur.ready !== from) fail("다른 창(또는 다른 분)이 이 영역을 먼저 바꿨습니다. 목록을 새로 불러와 주세요.", 409, AREA_CHANGED);
+      if (cur.ready !== from) fail("다른 창(또는 다른 분)이 이 영역을 먼저 바꿨습니다. 목록을 다시 불러오세요.", 409, AREA_CHANGED);
       if (cur.ready === ready) return { ok: true, ready, changed: false };
       await tx`update core.workspace_areas set ready = ${ready} where workspace_id = ${ws} and area = ${area}`;
       await log(tx, me.email, ready ? "영역 열기" : "영역 닫기", { name: cur.name, ready }, ws, area);

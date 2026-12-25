@@ -3,7 +3,7 @@
 //   db dump --dry-run --remote=<ref>               → 진짜 CLI 처럼 PG* 변수가 든 스크립트를 표준 출력에(FAKE_PG_HOST·FAKE_PG_PORT·FAKE_PG_PASSWORD)
 //   db query --read-only --remote=<ref> -o json -f <파일> → 로컬 DB(FAKE_SRC_URL)에서 읽기 전용으로 돌려 진짜 CLI 와 같은 JSON 모양으로
 //   FAKE_STORE=1 이면 저장소도 흉내(storage cp · rm, seed buckets — store_kit.ts): 프로젝트마다 로컬 DB 의 스키마 "fs_<ref>" 의 objects(내용 포함)·buckets 를 쓰고,
-//     질의 속 storage.objects·storage.buckets 도 그 스키마로 읽는다. 실제 CLI 3.4.0 과 맞춰 본 동작: 하나 올리기는 덮지 않음(409) · 'C:/…' 경로는 거절 · 받기는 새 파일에만 · rm 은 --yes 필요
+//     질의 속 storage.objects·storage.buckets 도 그 스키마로 읽는다. 실제 CLI 3.4.0 과 맞춰 본 동작: 하나 올리기는 덮지 않음(409) · 'C:/…' 경로는 거절 · 받기는 새 파일에만 · 쓰기(cp 올리기 · rm · seed buckets)는 --yes 필요(묻지 못하는 실행이라 멈춤 — 12-25 실서버에서 본 글)
 // 받은 인자를 FAKE_CLI_LOG 파일에 한 줄씩 남긴다(시험이 '어떤 명령을 불렀는지' 확인).
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import postgres from "postgres";
@@ -47,17 +47,16 @@ hint: password ${pw} PGPASSWORD=${pw} password=${pw}
   try {
     if (process.env.FAKE_STORE_LEAK) die(`Error status 500: apikey ${process.env.FAKE_STORE_LEAK} ${args.join(" ")}`); // 키·경로를 흘리며 실패하는 CLI 흉내
     else if (!args.includes("--experimental") || args.includes("-r") || args.includes("--recursive")) die("Unsupported flags");
-    else if (args[0] === "seed") {
+    else if ((args[0] === "seed" || args[1] === "rm" || pos[1]?.startsWith("ss:///")) && !args.includes("--yes")) {
+      die(`Confirmation required: ${args[0] === "seed" ? "Seed buckets" : args[1] === "rm" ? "Delete objects" : `Upload ${pos[0]} to ${pos[1]}`} (target: project ${ref}). This run can't ask because it is running in agent mode. Nothing was changed.`);
+    } else if (args[0] === "seed") {
       const toml = readFileSync("supabase/config.toml", "utf8"), id = toml.match(/\[storage\.buckets\.([\w-]+)\]/)[1], one = toml.slice(toml.indexOf(`[storage.buckets.${id}]`));
       await sql`insert into ${t}.buckets values (${id}, ${/public = true/.test(one)}, ${Number(one.match(/file_size_limit = "(\d+)MiB"/)[1]) * 1024 * 1024}, ${JSON.parse(one.match(/allowed_mime_types = (\[.*\])/)[1])})`;
       done({ buckets_created: [id] });
     } else if (args[1] === "rm") {
-      if (!args.includes("--yes")) die("Deleting objects needs confirmation");
-      else {
-        const deleted = [];
-        for (const [b, p] of pos.map(ss)) deleted.push(...(await sql`delete from ${t}.objects where bucket_id = ${b} and name = ${p} returning name`).map((r) => r.name));
-        done({ deleted });
-      }
+      const deleted = [];
+      for (const [b, p] of pos.map(ss)) deleted.push(...(await sql`delete from ${t}.objects where bucket_id = ${b} and name = ${p} returning name`).map((r) => r.name));
+      done({ deleted });
     } else if (args[1] === "cp" && pos.length === 2 && pos.filter((p) => p.startsWith("ss:///")).length === 1 && !pos.some((p) => /^[A-Za-z]:/.test(p))) {
       const up = pos[1].startsWith("ss:///"), [b, p] = ss(pos[up ? 1 : 0]);
       if (up) {

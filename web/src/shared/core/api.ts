@@ -34,6 +34,8 @@ export const setForbiddenHandler = (h: Handler) => { onForbidden = h; };
 const inFlight = new Map<string, { p: Promise<unknown>; gen: number }>();
 /** 끝난 저장(읽기 아닌 동작) 수 — 성공·실패 모두(실패해도 서버에서 일부 바뀌었을 수 있음) */
 let savesDone = 0;
+/** 끝난 저장 수 — 받아 둔 목록이 그 뒤로 낡았는지 보는 데 쓴다(shell/fresh.ts) */
+export const saveCount = (): number => savesDone;
 
 export function api<T = Record<string, unknown>>(action: string, body: Record<string, unknown> = {}): Promise<T> {
   let key = "";

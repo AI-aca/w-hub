@@ -77,9 +77,9 @@ async function ttStaff(tx: Tx, cid: number): Promise<Map<string, string[]>> {
 
 /** 돌려 맡기를 할 수 있는가(까닭 글 = 못 함) */
 async function rotateWhy(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, cid: number, ma: AreaAccess | null): Promise<string> {
-  if (!ma) return "모의고사 보기 권한이 있어야 돌려 맡길 수 있습니다(차례를 모의고사 점수로 정합니다).";
+  if (!ma) return "모의고사 열람 권한이 있어야 돌려 맡길 수 있습니다(차례를 모의고사 점수로 정합니다).";
   if (ma.center_ids) return "모의고사 점수를 모든 센터에서 볼 수 있는 분만 돌려 맡길 수 있습니다(일부 학생 점수만으로 차례를 정하지 않게).";
-  if (await teacherScope(tx, ws, me, acc, { course_id: cid })) return "담당 강사 계정은 돌려 맡기를 할 수 없습니다. 반편성 줄의 담임 칸에서 맡은 반 학생만 바꿉니다.";
+  if (await teacherScope(tx, ws, me, acc, { course_id: cid })) return "담당 선생님 계정은 돌려 맡기를 할 수 없습니다. 반편성 줄의 담임 칸에서 맡은 반 학생만 바꿉니다.";
   return "";
 }
 
@@ -95,7 +95,7 @@ export default [
         .filter((s) => s.active || tt.has(s.id as string)).map((s) => ({ id: s.id, name: s.name, title: s.title ?? "", active: s.active, tt: tt.get(s.id as string) ?? [] }));
       const ma = await areaOpen(tx, me, ws, "scores_mock");
       const ed = await areaOpen(tx, me, ws, "class", "editor");
-      const why = ed ? await rotateWhy(tx, ws, me, access, cid, ma) : "수업 편집 권한이 있어야 돌려 맡길 수 있습니다.";
+      const why = ed ? await rotateWhy(tx, ws, me, access, cid, ma) : "수업 입력 권한이 있어야 돌려 맡길 수 있습니다.";
       const base = { ok: true, students: await students(tx, cid), staff, rotate_why: why };
       if (!ma) return { ...base, mock: null };
       const exams = await examList(tx, ws);
@@ -119,7 +119,7 @@ export default [
       if (!ids.length) fail("맡을 선생님을 한 분 이상 고르세요.");
       if (new Set(ids).size !== ids.length) fail("같은 선생님을 두 번 고를 수 없습니다.");
       const ok = await tx`select id from org.staff where id = any(${ids}::uuid[]) and workspace_id = ${ws}`;
-      if (ok.length !== ids.length) fail("이 작업공간의 강사가 아닌 것이 있습니다.");
+      if (ok.length !== ids.length) fail("이 작업공간의 선생님이 아닌 것이 있습니다.");
       const p = await pairOf(tx, ws, ma!, body.exam_a, body.exam_b);
       const apply = body.apply === true;
       const st = apply

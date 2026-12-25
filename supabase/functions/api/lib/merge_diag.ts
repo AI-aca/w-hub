@@ -139,7 +139,7 @@ async function lockItems(tx: Tx, ws: string, ids: number[]): Promise<Map<number,
   if (aids.length) await tx`select id from assess.attempts where id = any(${aids}::bigint[]) order by id for update`;
   // 잠그는 사이에 이름·학년을 고쳤거나 지웠으면 다시 읽은 묶음에서 빠지거나 옮겨 간다. 잠그지 않은 응시는 잇지 않는다
   const now = await read(), locked = new Set(aids);
-  for (const it of now.values()) if (it.attempts.some((a) => !locked.has(a))) fail("그사이 응시가 바뀌었습니다. 새로 불러온 뒤 다시 고르세요.", 409, "conflict");
+  for (const it of now.values()) if (it.attempts.some((a) => !locked.has(a))) fail("그사이 응시가 바뀌었습니다. 다시 불러온 뒤 다시 고르세요.", 409, "conflict");
   return now;
 }
 /** 고른 건들의 응시를 학생과 잇고 확인 목록을 끝낸다(바뀌기 전 값은 payload.decision) */
@@ -160,8 +160,8 @@ const liveOf = async (tx: Tx, ws: string, ids: string[]) =>
 export async function decideDiag(tx: Tx, ws: string, id: number, kind: "same" | "separate" | "later", to: string | null, by: string): Promise<{ moved: number; created: false; archived: false; kept: string[] }> {
   const out = (moved: number) => ({ moved, created: false as const, archived: false as const, kept: [] });
   const it = (await lockItems(tx, ws, [id])).get(id);
-  if (!it) return fail("확인 목록에 없는 건입니다. 새로 불러오세요.", 404, "not_found");
-  if (it.status !== "open") fail("이미 고른 건입니다. 새로 불러오세요.", 409, "conflict");
+  if (!it) return fail("확인 목록에 없는 건입니다. 다시 불러오세요.", 404, "not_found");
+  if (it.status !== "open") fail("이미 고른 건입니다. 다시 불러오세요.", 409, "conflict");
   if (kind === "later") {
     await tx`update people.merge_queue set payload = payload || jsonb_build_object('later_at', now()) where id = ${id}`;
     await log(tx, by, "같은 학생 확인 나중에", { queue: id, source: SRC }, ws, "students");
@@ -169,7 +169,7 @@ export async function decideDiag(tx: Tx, ws: string, id: number, kind: "same" | 
   }
   if (!it.attempts.length) fail("이을 응시가 없습니다. [후보 찾기]를 눌러 목록을 새로 고치세요.", 409, "conflict");
   if (kind === "same") {
-    if (!to || !it.cands.some((c) => c.id === to) || !(await liveOf(tx, ws, [to])).has(to)) fail("후보에 없는 학생입니다. 새로 불러온 뒤 다시 고르세요.", 409, "conflict");
+    if (!to || !it.cands.some((c) => c.id === to) || !(await liveOf(tx, ws, [to])).has(to)) fail("후보에 없는 학생입니다. 다시 불러온 뒤 다시 고르세요.", 409, "conflict");
     const n = await link(tx, [{ it, to: to! }], by);
     await log(tx, by, "같은 학생 합치기", { queue: id, source: SRC, to, rows: n }, ws, "students");
     return out(n);
@@ -193,9 +193,9 @@ export async function linkMany(tx: Tx, ws: string, picks: { id: number; to: stri
 export async function undoDiag(tx: Tx, ws: string, id: number, by: string): Promise<{ moved: number }> {
   await lockAll(tx, ws);
   const [q] = await tx`select status, source_key as key, payload->'decision' as d from people.merge_queue where id = ${id} and workspace_id = ${ws} and source = ${SRC} for update`;
-  if (!q) fail("확인 목록에 없는 건입니다. 새로 불러오세요.", 404, "not_found");
+  if (!q) fail("확인 목록에 없는 건입니다. 다시 불러오세요.", 404, "not_found");
   const d = q.d as Decision | null;
-  if (q.status !== "done" || !d) fail("되돌릴 것이 없습니다. 새로 불러오세요.", 409, "conflict");
+  if (q.status !== "done" || !d) fail("되돌릴 것이 없습니다. 다시 불러오세요.", 409, "conflict");
   const ids = d!.rows.map((r) => r.id);
   if (ids.length) {
     const cur = await tx`select student_id::text as sid from assess.attempts where id = any(${ids}::bigint[]) order by id for update`;

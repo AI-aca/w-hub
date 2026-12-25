@@ -36,7 +36,7 @@ export async function saveProfile(tx: Tx, trackId: number, ver: unknown, by: str
   sameVer(0, ver);
   const [r] = await tx`insert into admission.profiles ${tx({ track_id: trackId, ...set, created_by: by, updated_by: by } as never)}
     on conflict (track_id) do nothing returning ver`;
-  if (!r) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
+  if (!r) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
   return r.ver as number;
 }
 
@@ -90,7 +90,7 @@ export async function admInfoPlan(tx: Tx, ws: string, t: TrackRow, b: Record<str
 const ADM_KEYS = (ws: string) => (isForeign(ws) ? ["target_school", "teacher_name", "class_group", "is_reference"] : ["target_school", "gifted_school", "is_reference"]);
 
 /** 칸마다 이름·최대 글자 수(입시 칸 DB 검사와 같음 — 0015·0017·0023) */
-const ADM_TEXT: Record<string, [string, number]> = { target_school: ["지원학교", 60], gifted_school: ["영재학교 지원학교", 60], teacher_name: ["담당 강사", 40], class_group: ["학급", 20] };
+const ADM_TEXT: Record<string, [string, number]> = { target_school: ["지원학교", 60], gifted_school: ["영재학교 지원학교", 60], teacher_name: ["담당 선생님", 40], class_group: ["학급", 20] };
 
 /** 등록 줄에 입시 칸이 있는가(빈 글자·참고용 꺼짐은 '보내지 않음'). 모양이 틀리면 그 줄 실패 —
  *  글자 칸에 글자가 아닌 값·최대 글자 수를 넘는 값, 참고용에 참·거짓이 아닌 값은 말없이 바꾸지 않고 어느 칸인지 알려 실패(PR #195 검수 5) */
@@ -112,7 +112,7 @@ export function admInfoOf(ws: string, adm: unknown): Record<string, unknown> | n
 export function admInfoAllowed(adm: AreaAccess | null, sci: boolean): AreaAccess {
   if (!sci) fail("입시 등록을 켜야 지원학교·참고용을 함께 넣을 수 있습니다. 입시 등록을 켜거나 입시 칸을 비우세요.");
   if (!adm || ROLE_RANK[adm.role] < ROLE_RANK.editor) {
-    fail("입시 정보를 고칠 권한이 없어 이 줄을 저장하지 않았습니다(지원학교·참고용). 입시 칸을 비우고 다시 등록하거나 원장님께 요청하세요.", 403, "forbidden");
+    fail("입시 정보를 고칠 권한이 없어 이 줄을 저장하지 않았습니다(지원학교·참고용). 입시 칸을 비우고 다시 등록하거나 관리자에게 요청하세요.", 403, "forbidden");
   }
   return adm!;
 }

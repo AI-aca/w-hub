@@ -126,7 +126,7 @@ test("로고 올리기: 서버 오류·끊김이면 실패 알림 · '올림'이
   await expect(page.locator('.brand-ws[data-ws="weiz"] .brand-slot[data-slot="doc"] .chip', { hasText: "올림" })).toBeVisible({ timeout: 15_000 });
 });
 
-test("계정 삭제: 묻기([취소]면 그대로) · 서버 오류·끊김이면 남음 · 다른 창이 먼저 바꾼 계정이면 지우지 않고 안내 → 새로 불러와 삭제 · 새로 고쳐도 없음", async ({ page, request }) => {
+test("계정 삭제: 묻기([취소]면 그대로) · 서버 오류·끊김이면 남음 · 다른 창이 먼저 바꾼 계정이면 지우지 않고 안내 → 다시 불러와 삭제 · 새로 고쳐도 없음", async ({ page, request }) => {
   const u0 = (await userOf(request))!;
   await openAs(page, "owner@test.kr", "/#/weiz/admin/users");
   const open = async (name: string) => { await page.getByRole("button", { name: `${name} 고치기` }).click(); };

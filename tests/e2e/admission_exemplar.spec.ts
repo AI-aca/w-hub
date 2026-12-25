@@ -186,7 +186,7 @@ test("② 추출(관리): 고르기 → 확인 → 바로 저장 → ③에 신�
         sql(`insert into admission.exemplars (workspace_id, file_id, category, kind, outcome, content, created_by) values
           ('weiz', ${id}, 'sci_research', 'text', 'gifted_doc', '가상 탐구 문장 ${id}번 파일에서 용액의 농도를 비교함', 'ex-ad@test.kr')`);
       }
-      return r.fulfill({ json: { ok: true, job: job(b.job_id, "done", { kind: "ex_extract", step: 2, steps: 2, message: "추출을 마쳤습니다: 1건 저장 · 1건은 이미 있는 사례와 겹쳐 건너뜀", result: { added: 1, skipped: 1 } }) } });
+      return r.fulfill({ json: { ok: true, job: job(b.job_id, "done", { kind: "ex_extract", step: 2, steps: 2, message: "사례 뽑기를 마쳤습니다: 1건 저장 · 1건은 이미 있는 사례와 겹쳐 건너뜀", result: { added: 1, skipped: 1 } }) } });
     }
     return r.continue();
   });

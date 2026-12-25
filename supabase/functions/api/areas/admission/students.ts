@@ -40,13 +40,14 @@ export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone
         left join (select distinct on (x.target->>'student_id') x.target->>'student_id' as sid, x.status from core.jobs x
                    where x.workspace_id = ${ws} and x.area = ${AREA} and x.status in ('queued', 'running') and x.target ? 'student_id'
                    order by x.target->>'student_id', x.created_at desc) j on j.sid = s.id::text
-        left join lateral (select x.id::int as id, x.stage, x.total, x.gate_status, x.created_at, x.engine, x.tb_string, x.alert from admission.diagnoses x
+        left join lateral (select x.id::int as id, x.stage, x.total, case when x.scores_json->'gate'->>'counted' = '0' then 'blank' else x.gate_status end as gate_status, x.created_at, x.engine, x.tb_string, x.alert from admission.diagnoses x
                            where x.student_id = s.id and x.status = 'active' order by x.created_at desc, x.id desc limit 1) d on true
         where s.workspace_id = ${ws} and t.track = ${trackOfWs(ws)} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
           and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)
         order by t.school_year desc, s.name, s.name_no`;
 }
 
+// 내신 관문 'blank' = 반영할 성적이 한 과목도 없는 진단(저장 값은 원본 셈대로 'pass' — lib/admission_score.ts gateBlank)
 export default [
   defineAction({
     name: "admList", who: { area: AREA, need: "viewer" },
@@ -104,7 +105,7 @@ export default [
           (select count(*)::int from admission.diagnoses d where d.record_file_id = f.id and d.status = 'active') as diagnosed
         from admission.record_files f left join core.users u on u.email = f.uploaded_by
         where f.student_id = ${s.id} and f.status = 'active' order by f.uploaded_at desc, f.id desc`;
-      const diags = await tx`select d.id::int as id, d.stage, d.total::float8 as total, d.gate_status as gate, d.created_at, d.engine, d.record_file_id::int as record_file_id,
+      const diags = await tx`select d.id::int as id, d.stage, d.total::float8 as total, case when d.scores_json->'gate'->>'counted' = '0' then 'blank' else d.gate_status end as gate, d.created_at, d.engine, d.record_file_id::int as record_file_id,
           d.advice_json is not null as has_advice, coalesce(u.name, '') as by_name, d.missing_terms,
           jsonb_build_object('mathGrades', d.extracted_json->'mathGrades', 'sciGrades', d.extracted_json->'sciGrades', 'allGrades', d.extracted_json->'allGrades') as grades
         from admission.diagnoses d left join core.users u on u.email = d.created_by

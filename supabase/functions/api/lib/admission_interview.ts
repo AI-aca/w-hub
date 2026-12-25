@@ -76,7 +76,7 @@ async function giftedApplied(tx: Tx, trackId: number): Promise<boolean> {
 async function defaultBasis(tx: Tx, ctx: EssayCtx, kind: IqKind = "record", strict = false): Promise<IqBasis> {
   const sets = await tx`select basis from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind}`;
   if (sets.length === 1) return sets[0].basis as IqBasis;
-  if (strict && sets.length > 1) fail("영재학교용·과학고용 중 어느 예상질문인지 고르세요. 새로 불러온 뒤 다시 하세요.", 409, "basis_needed");
+  if (strict && sets.length > 1) fail("영재학교용·과학고용 중 어느 예상질문인지 고르세요. 다시 불러온 뒤 다시 하세요.", 409, "basis_needed");
   return kind === "record" && !sciApplied(ctx) && await giftedApplied(tx, ctx.track_id) ? "gifted" : "";
 }
 /** 요청의 기준 칸 → 기준. 'gifted' = 영재학교용, '' 또는 'sci' = 과학고용, 없음 = defaultBasis. 나누지 않는 묶음은 늘 '' */
@@ -286,7 +286,7 @@ export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, b
   if (answered && !owner) fail(`학생 답변이 ${answered}개 있어 ${ko} 예상질문을 삭제할 수 없습니다(삭제하면 학생 답도 함께 삭제됩니다). 원장만 삭제할 수 있습니다.`, 403, "has_answers");
   await keepSet(tx, ctx.track_id, kind, basis, "reset", by); // 지우기 전 질문을 남김(답 지우기는 그대로, 총괄 msg_d224a6557dcf)
   const [set] = await tx`delete from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis} returning questions_json as q`;
-  if (!set) fail(`지울 ${ko} 예상질문이 없습니다. 새로 불러온 뒤 확인하세요.`, 404, "not_found");
+  if (!set) fail(`삭제할 ${ko} 예상질문이 없습니다. 다시 불러온 뒤 확인하세요.`, 404, "not_found");
   const titles = (Array.isArray(set.q) ? set.q as IqQuestion[] : []).map(questionTitle);
   const a = await tx`delete from admission.interview_answers where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis} and question_title = any(${titles}::text[]) returning id`;
   const n = { questions: titles.length, answers: a.length };
@@ -343,7 +343,7 @@ export async function saveAnswers(
   const ch = items.filter((i) => {
     if (typeof i?.title !== "string" || typeof i?.answer !== "string") fail("저장할 답의 모양이 맞지 않습니다.");
     // 질문이 바뀐 것은 '다른 창·선생님이 먼저 저장'(sameAt 의 conflict)과 다른 까닭 — 학생 화면이 다른 안내를 보이게 따로 부른다(항목 117)
-    if (!ok.has(i.title)) fail("질문이 바뀌었습니다. 새로 불러온 뒤 다시 저장하세요.", 409, "questions_changed");
+    if (!ok.has(i.title)) fail("질문이 바뀌었습니다. 다시 불러온 뒤 다시 저장하세요.", 409, "questions_changed");
     if (i.answer.length > 20000) fail("답이 너무 깁니다(2만 자까지).");
     return (cur.get(i.title) ?? "").trim() !== i.answer.trim();
   });

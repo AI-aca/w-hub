@@ -6,11 +6,11 @@ import { pct0 } from "../../shared/core/round1";
 import { ymdhm } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { D, GATE_CLS, loadDiag, noTermText, STAGE_KO } from "./state";
+import { D, GATE_BLANK, GATE_CLS, gateOf, loadDiag, noTermText, STAGE_KO } from "./state";
 import { reportLinks } from "./student";
 
 const AREA_KO = ["영역 1 · 학업역량", "영역 2 · 진로적합성", "영역 3 · 인성"];
-const GATE_HEAD = { fail: "위기", warn: "주의 (B 2개)", pass: "현재 통과" } as const;
+const GATE_HEAD = { fail: "위기", warn: "주의 (B 2개)", pass: "현재 통과", blank: "성적 없음" } as const;
 /** 진단에 그 값이 없을 때(점수 칸이 빈 옛 자료) — '-' · '목표 -점' 대신 말로(총괄 msg_6534f48c2746 3) */
 const NONE = html`<span class="note">기록 없음</span>`;
 
@@ -28,7 +28,7 @@ export function summaryCard(app: App): TemplateResult {
   if (D.diagErr) return failHere(D.diagErr, () => void loadDiag(app, D.diag));
   const d = D.diagData;
   if (!d || d.id !== D.diag) return html`<div class="card"><div class="loading">결과 요약 불러오는 중…</div></div>`;
-  const s = d.scores, g = d.gate, cur = s.currentTotal ?? d.total ?? 0, best = s.bestCaseTotal ?? null, target = s.targetScore ?? null;
+  const s = d.scores, g = d.gate, gs = g ? gateOf(g) : "", cur = s.currentTotal ?? d.total ?? 0, best = s.bestCaseTotal ?? null, target = s.targetScore ?? null;
   const ac = s.areaCurrent ?? [], am = s.areaMax ?? [];
   const gap = target != null ? Math.max(0, target - cur) : null;
   const box = (k: string, v: string | TemplateResult) => html`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`;
@@ -36,11 +36,11 @@ export function summaryCard(app: App): TemplateResult {
       <span class="note">${ymdhm(d.created_at)} · 반영 학기 ${STAGE_KO[d.stage as keyof typeof STAGE_KO] ?? d.stage_label}${d.engine === "sci" ? " · 옮겨 온 채점 결과" : ""}</span></div>
     <div class="cb">
       ${d.no_terms?.length ? html`<div class="callout al-in" role="note" aria-label="성적 누락 안내">${noTermText(d.no_terms)}</div>` : nothing}
-      ${g ? html`<h4 style="margin:0 0 6px">① 내신(성취도) 관문 <span class="note">※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</span></h4>
+      ${g && gs ? html`<h4 style="margin:0 0 6px">① 내신(성취도) 관문 <span class="note">※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</span></h4>
         <div class="callout" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:14px">
-          <span class=${GATE_CLS[g.status]}>${GATE_HEAD[g.status]}</span>
-          <div style="margin-top:6px">${g.status === "fail" ? "내신 기준에서 위기 단계입니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
-          <div class="note" style="margin-top:4px">반영 과목 ${g.counted}개 · B 이하 과목: ${g.belowA?.length ? g.belowA.join(", ") : "없음 (전 과목 A)"}</div></div>` : nothing}
+          <span class=${GATE_CLS[gs]}>${GATE_HEAD[gs]}</span>
+          <div style="margin-top:6px">${gs === "blank" ? GATE_BLANK : gs === "fail" ? "내신 기준에서 위기 단계입니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
+          <div class="note" style="margin-top:4px">반영 과목 ${g.counted}개${gs === "blank" ? nothing : html` · B 이하 과목: ${g.belowA?.length ? g.belowA.join(", ") : "없음 (전 과목 A)"}`}</div></div>` : nothing}
       <h4 style="margin:0 0 6px">② 생기부 총점 <span class="note">내신 관문 통과 후 평가</span></h4>
       <div class="kpis" style="margin:6px 0 14px">
         ${box("현재 점수", `${nt(cur)} / 400점`)}
