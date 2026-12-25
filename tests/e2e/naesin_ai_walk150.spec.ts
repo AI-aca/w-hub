@@ -145,6 +145,19 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   await page.reload();
   await expect(page.getByRole("region", { name: "쪽 방향 확인" })).toBeVisible({ timeout: 30_000 });
   await shot(page, "w150_07_갔다와도이어보임");
+  // 쪽 그림을 못 받으면 '불러오는 중'으로 남지 않고 알린 뒤 [다시 불러오기]로 받는다
+  const isApi = (u: URL) => u.href === API;
+  await page.route(isApi, async (r) => { if (r.request().postDataJSON()?.action === "anaAiImage") await r.abort(); else await r.continue(); });
+  await page.reload();
+  const rePic = rot.getByRole("button", { name: /쪽 그림 다시 불러오기$/ });
+  await expect(rot).toBeVisible({ timeout: 30_000 });
+  const n = await rot.getByTestId("ai-rot-page").count();
+  await expect(rePic).toHaveCount(n);
+  await expect(rot).not.toContainText("불러오는 중");
+  await shot(page, "w150_07b_쪽그림못받음");
+  await page.unroute(isApi);
+  for (let i = n; i > 0; i--) { await rePic.first().click(); await expect(rePic).toHaveCount(i - 1); }
+  await expect(rot.locator("img")).toHaveCount(n);
   await page.getByRole("region", { name: "쪽 방향 확인" }).getByRole("button", { name: "이 방향으로 읽기" }).click();
   // 미스매칭: 시험지의 학교가 다름 → 시험지 정보가 우선
   const mm = page.locator("dialog[open]").filter({ hasText: "시험지 정보가 우선입니다" });
