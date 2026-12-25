@@ -41,12 +41,12 @@ export function openHistoryDrawer(o: {
     const canUndo = !!o.onUndo;
     return html`${filters}
       <div class="tbox"><table class="t hd-t" aria-label="바뀐 내역">
-        <thead><tr><th>시각</th><th>누가</th><th>동작</th><th>대상</th><th>칸</th><th>이전 → 이후</th>${canUndo ? html`<th></th>` : nothing}</tr></thead>
+        <thead><tr><th>시각</th><th>누가</th><th>동작</th><th>대상</th><th>칸</th><th>이전 → 이후</th>${canUndo ? html`<th>되돌리기</th>` : nothing}</tr></thead>
         <tbody>${st.rows.length ? st.rows.map((r) => html`<tr>
           <td>${dtcell(r.at)}</td>
           <td>${r.who}</td>
           <td>${r.action}</td>
-          <td data-wrap>${r.targetHref ? html`<a href=${r.targetHref}>${r.target}</a>` : r.target}</td>
+          <td data-wrap="mid">${r.targetHref ? html`<a href=${r.targetHref}>${r.target}</a>` : r.target}</td>
           <td>${r.field}</td>
           <td data-wrap>${r.diff}</td>
           ${canUndo ? html`<td>${r.undoable ? html`<button class="btn sm" ?disabled=${st.busy} @click=${() => void undo(r)}>${r.undoLabel ?? "되돌리기"}</button>` : nothing}</td>` : nothing}

@@ -12,6 +12,8 @@ export interface Col<T> {
   left?: boolean;
   /** 긴 글 칸(내용·메모·비고·안내·칩 목록). 좁은 화면에서 이 칸만 띄어쓰기에서 줄바꿈(최소 200px), 나머지 칸은 한 줄(화면_기준 4-3). */
   wrap?: boolean;
+  /** wrap 과 같이: 글이 짧은 칸 — 꺾임은 그대로, 맞춤만 가운데 */
+  mid?: boolean;
   /** 내용 폭 칸(이름·학교처럼 짧고 늘 보는 칸): 표가 넓어져도 늘지 않는다. 남는 폭은 나머지 칸이 나눠 가진다(항목 117 표 규칙) */
   fit?: boolean;
   /** 줄의 할 일 칸(단추·링크): 내용 폭으로 표 오른쪽 끝에 붙고 왼쪽 맞춤 — 줄마다 단추 시작 자리가 같다 */
@@ -68,7 +70,7 @@ export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { on
   return html`<div class="tbox"><table class=${["t", opt.wide ? "wide" : "", cols.length >= 8 ? "many" : ""].filter(Boolean).join(" ")} ?data-narrow=${!!opt.narrow?.length} aria-label=${opt.label ?? nothing}>
     <thead><tr>${cols.map((c) => c.head ? html`<th class=${[c.fit ? "fit" : "", c.act ? "act" : ""].filter(Boolean).join(" ")} aria-label=${c.label}>${c.head}</th>` : html`<th @click=${() => click(c.key)} class=${[c.left || c.wrap ? "l" : "", c.wrap ? "w" : "", c.fit ? "fit" : "", c.act ? "act" : "", "sort"].filter(Boolean).join(" ")}>${c.label}${st.sort === c.key ? html` <span class="sort-ar">${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
     <tbody>${sorted.length ? sorted.map((r) => html`<tr class=${[opt.onRow ? "click" : "", opt.rowCls?.(r) ?? ""].filter(Boolean).join(" ")} tabindex=${opt.onRow ? "0" : nothing} @click=${() => opt.onRow?.(r)} @keydown=${(e: KeyboardEvent) => { if (opt.onRow && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); opt.onRow(r); } }}>
-        ${cols.map((c) => html`<td class=${[c.num ? "num" : "", c.left ? "l" : "", c.fit ? "fit" : "", c.act ? "act" : ""].join(" ").trim()} data-wrap=${c.wrap ? "" : nothing}>${c.cell ? c.cell(r) : c.value(r) ?? ""}</td>`)}</tr>`)
+        ${cols.map((c) => html`<td class=${[c.num ? "num" : "", c.left ? "l" : "", c.fit ? "fit" : "", c.act ? "act" : ""].join(" ").trim()} data-wrap=${c.wrap ? (c.mid ? "mid" : "") : nothing}>${c.cell ? c.cell(r) : c.value(r) ?? ""}</td>`)}</tr>`)
       : html`<tr><td colspan=${cols.length} class="empty">${opt.empty ?? "자료가 없습니다."}</td></tr>`}</tbody>
   </table></div>`;
 }

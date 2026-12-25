@@ -54,6 +54,13 @@ export async function loadSetup(app: App): Promise<void> {
   if (d) { ST.data = d; ST.ws = ws; } else ST.err = err;
   app.redraw();
 }
+/** 월별·일별 보고에서 달을 마감하거나 풀었을 때 '마감한 달'을 맞춘다. 응답(설정 화면 전체)에서 마감 목록만 옮긴다 — 설정 칸을 저장하는 중이면 그 값을 옛것으로 되돌리지 않게.
+ *  응답을 못 받았으면(r = null, 서버에서는 됐을 수 있음) 설정을 열 때 다시 받게 비운다. 저장 중이거나 못 보낸 칸이 있으면 비우지 않는다 */
+export function syncClosed(ws: string, r: SetupResp | null): void {
+  if (ST.ws !== ws || !ST.data) return;
+  if (r?.closed) ST.data = { ...ST.data, closed: r.closed };
+  else if (!pend && !failed.size) ST.data = null;
+}
 export function resetSetup(ws: string): void { if (ST.ws !== ws) { ST.ws = ws; ST.data = null; ST.err = ""; ST.sv = ""; DV.clear(); failed.clear(); } }
 /** '저장 안 됨'을 누름: 남은 실패를 모두 다시 보낸다 */
 export const setupRetry = (): void => { const all = [...failed.values()]; failed.clear(); for (const f of all) f.again(); };
