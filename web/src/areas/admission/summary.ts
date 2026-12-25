@@ -1,11 +1,12 @@
 // 입시 › 학생 한 명 — 고른 진단의 결과 요약(진단 결과표 1쪽의 값: 총점·남은 학기 최대·목표·구간·영역별·내신 관문). 6-3.
-// 문구는 원본 진단 결과표(52번 4-2) 1쪽과 같게. 진단 결과표 3종(학부모용·교사용·관리자용)·30항목·조언·실행 계획은 진단 결과표 화면(report.ts, 6-4)에서.
+// 문구는 원본 진단 결과표(52번 4-2) 1쪽과 같게. 진단 결과표 3종(학부모용·선생님용·관리자용)·30항목·조언·실행 계획은 진단 결과표 화면(report.ts, 6-4)에서.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { numText as nt } from "../../shared/core/numtext";
+import { pct0 } from "../../shared/core/round1";
 import { ymdhm } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { D, GATE_CLS, loadDiag, STAGE_KO } from "./state";
+import { D, GATE_CLS, loadDiag, noTermText, STAGE_KO } from "./state";
 import { reportLinks } from "./student";
 
 const AREA_KO = ["영역 1 · 학업역량", "영역 2 · 진로적합성", "영역 3 · 인성"];
@@ -18,7 +19,7 @@ function bar(name: string, cur: number, max: number, best: number | null): Templ
   const pa = max ? Math.max(0, Math.min(100 - p, (add / max) * 100)) : 0;
   return html`<div style="margin:8px 0" aria-label=${name}>
     <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="min-width:150px">${name}</b><span>${nt(cur)} / ${nt(max)}점</span>
-      <span class="note">달성 ${Math.round(p)}%${add ? ` · 남은 학기에 최대 +${nt(add)}점` : ""} · 만점까지 ${nt(Math.max(0, max - cur))}점</span></div>
+      <span class="note">달성 ${Math.min(100, Math.max(0, pct0(cur, max)))}%${add ? ` · 남은 학기에 최대 +${nt(add)}점` : ""} · 만점까지 ${nt(Math.max(0, max - cur))}점</span></div>
     <div style="display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--neutral-soft);margin-top:4px">
       <i style="width:${p}%;background:var(--brand)"></i><i style="width:${pa}%;background:var(--info-soft)"></i></div></div>`;
 }
@@ -34,6 +35,7 @@ export function summaryCard(app: App): TemplateResult {
   return html`<div class="card" aria-label="결과 요약"><div class="ch"><h3>결과 요약</h3>
       <span class="note">${ymdhm(d.created_at)} · 반영 학기 ${STAGE_KO[d.stage as keyof typeof STAGE_KO] ?? d.stage_label}${d.engine === "sci" ? " · 옮겨 온 채점 결과" : ""}</span></div>
     <div class="cb">
+      ${d.no_terms?.length ? html`<div class="callout al-in" role="note" aria-label="성적 누락 안내">${noTermText(d.no_terms)}</div>` : nothing}
       ${g ? html`<h4 style="margin:0 0 6px">① 내신(성취도) 관문 <span class="note">※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</span></h4>
         <div class="callout" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:14px">
           <span class=${GATE_CLS[g.status]}>${GATE_HEAD[g.status]}</span>

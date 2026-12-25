@@ -64,12 +64,12 @@ export interface TeacherScope { staff: string; classes: Set<number>; cells: Set<
  *  편집 계정이 강사(org.staff.email)로 이어져 있고 그 학기(term_id) 또는 과정(course_id, 모든 학기)에 맡은 칸(날짜별 회차 칸·요일 틀 칸)이 있으면
  *  → 그 강사 · 맡은 반 · 맡은 '반:과목'. 이어져 있지 않거나 맡은 칸이 없으면 null(담당 강사가 아님 — 지금 동작과 같음).
  *  첫 화면·과목 경보의 '내 담당'(areas/weekly/focus.ts mineOf: 강사로 이어져 있고 그 학기에 맡은 칸이 있음)과 같은 생각이다. */
-export async function teacherScope(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, f: { term_id?: number; course_id?: number }): Promise<TeacherScope | null> {
+export async function teacherScope(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, f: { term_id?: number; term_ids?: number[]; course_id?: number }): Promise<TeacherScope | null> {
   if (me.is_owner || !acc || ROLE_RANK[acc.role] >= ROLE_RANK.admin) return null;
   const [s] = await tx`select id from org.staff where workspace_id = ${ws} and email = ${me.email} limit 1`;
   if (!s) return null;
   const staff = String(s.id);
-  const terms = f.term_id != null ? [f.term_id] : (await tx`select id::int as id from class.terms where course_id = ${f.course_id ?? 0}`).map((r) => r.id as number);
+  const terms = f.term_ids ?? (f.term_id != null ? [f.term_id] : (await tx`select id::int as id from class.terms where course_id = ${f.course_id ?? 0}`).map((r) => r.id as number));
   const rows = await tx`select c.class_id::int as class_id, c.subject_id::int as subject_id from class.session_cells c join class.sessions x on x.id = c.session_id
                         where x.term_id = any(${terms}::bigint[]) and x.kind = 'class' and c.staff_id = ${staff}
                         union select c.class_id::int, c.subject_id::int from class.slot_cells c join class.slots x on x.id = c.slot_id
@@ -96,7 +96,7 @@ export const TARGET_KO: Record<Target, string> = {
 export const KIND_KO: Record<Kind, string> = { edit: "고침", paste: "붙여넣기", add: "추가", delete: "삭제", undo: "되돌리기", bulk: "한꺼번에 만들기", order: "순서 바꿈" };
 const CELL_F = { subject_id: "과목", staff_id: "강사", note: "메모", "": "칸" };
 export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
-  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수`, act_g: "적극성" },
+  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수`, act_g: "수업 참여" },
   slot: { weekday: "요일", start_t: "시작", end_t: "끝", "": "시간대" },
   slot_cell: CELL_F, session_cell: CELL_F,
   session: { on_date: "날짜", start_t: "시작", end_t: "끝", kind: "구분", week_label: "주차 이름", note: "메모", important: "중요", mock: `${EV} 회차`, "": "회차" },
@@ -119,9 +119,9 @@ export function valueKo(target: string, field: string, v: unknown): string {
     if ("name" in o && "id" in o) return String(o.name ?? "") || "빈칸";
     if (target === "rules") {
       const w = (o.weights ?? {}) as Record<string, number>, cw = (o.cat_weights ?? {}) as Record<string, number>;
-      const how = [o.mock_mode === "subject" ? "모의 과목별" : "", o.act_mode === "count" ? "적극성 발표 횟수" : "", o.test_mode === "week" ? "테스트 수업마다" : "",
+      const how = [o.mock_mode === "subject" ? "모의 과목별" : "", o.act_mode === "count" ? "발표 횟수로 셈" : "", o.test_mode === "week" ? "테스트 수업마다" : "",
         o.review_n != null && Number(o.review_n) !== 2 ? `복습 ${o.review_n}차` : ""].filter(Boolean);
-      return `${Object.entries(w).map(([k, x]) => `${RULE_KO[k] ?? k} ${x}`).join(" · ")} / 수학 ${cw["수학"] ?? 60} : 과학 ${cw["과학"] ?? 40}${how.length ? ` / ${how.join(" · ")}` : ""}`;
+      return `${Object.entries(w).map(([k, x]) => `${k === "act" && o.act_mode === "grade" ? "수업 참여" : RULE_KO[k] ?? k} ${x}`).join(" · ")} / 수학 ${cw["수학"] ?? 60} : 과학 ${cw["과학"] ?? 40}${how.length ? ` / ${how.join(" · ")}` : ""}`;
     }
     const parts = [o.subject, o.staff].map((x) => (x && typeof x === "object" ? String((x as Record<string, unknown>).name ?? "") : "")).filter(Boolean);
     if ("note" in o && o.note) parts.push(String(o.note));

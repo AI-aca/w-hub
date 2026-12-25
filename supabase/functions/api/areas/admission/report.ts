@@ -1,13 +1,13 @@
-// 입시 › 생기부 진단 — 진단지 3종(학부모용·교사용·관리자용) · 합격자 근거 창 · 조언 다시 만들기. 6-4.
+// 입시 › 생기부 진단 — 진단지 3종(학부모용·선생님용·관리자용) · 합격자 근거 창 · 조언 다시 만들기. 6-4.
 // 원본: 생기부분석(School-Record 7f88baf) viewResult·xShow + 서버 getAnalysis·listExemplars·advise. 대조표 52번 4-2·4-5.
-// 권한(52번 4-0·D-12, 카드 P-1): 학부모용·교사용 = 열람 이상, 관리자용 = 관리. 보기마다 보낼 값은 lib/admission_report.ts 한 곳에서 고른다
-//   (화면에서 숨기는 것이 아니라 서버가 그 보기에 필요한 값만 보냄 — 교사용 응답에는 30항목 점수·배점 숫자가 없다).
+// 권한(52번 4-0·D-12, 카드 P-1): 학부모용·선생님용 = 열람 이상, 관리자용 = 관리. 보기마다 보낼 값은 lib/admission_report.ts 한 곳에서 고른다
+//   (화면에서 숨기는 것이 아니라 서버가 그 보기에 필요한 값만 보냄 — 선생님용 응답에는 30항목 점수·배점 숫자가 없다).
 // 합격자 근거 창의 사례(원본 listExemplars — 강사에게도 열림) = 열람 이상. 조언 다시 만들기(원본 D) = 관리.
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail } from "../../lib/util.ts";
-import type { Stage } from "../../lib/admission_score.ts";
+import { missingTermsOf, type Stage } from "../../lib/admission_score.ts";
 import { ITEM_CATS } from "../../lib/admission_plan.ts";
 import { admStudent, AREA, onlyWeizAdm } from "../../lib/admission_scope.ts";
 import { type Claim, newAdviceJob, startStep } from "../../lib/admission_job.ts";
@@ -27,7 +27,7 @@ export default [
       if (!MODES.includes(mode)) fail("진단 결과표 종류를 고르세요.");
       if (mode === "admin" && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.", 403, "forbidden");
       const [d] = await tx`select d.id::int as id, d.student_id::text as student_id, d.record_file_id::int as record_file_id, d.engine, d.stage, d.created_at,
-          d.scores_json, d.advice_json, f.storage_path is not null and f.status = 'active' as has_file
+          d.scores_json, d.advice_json, jsonb_build_object('mathGrades', d.extracted_json->'mathGrades', 'sciGrades', d.extracted_json->'sciGrades', 'allGrades', d.extracted_json->'allGrades') as grades, f.storage_path is not null and f.status = 'active' as has_file
         from admission.diagnoses d left join admission.record_files f on f.id = d.record_file_id where d.id = ${n} and d.status = 'active'`;
       if (!d) fail("없는 진단입니다.", 404, "not_found");
       onlyWeizAdm(ws); // 400점 진단지·조언 = 작업공간 A만(외고는 foreign.ts 160점 근거 카드)
@@ -39,7 +39,9 @@ export default [
       return {
         ok: true,
         student: { id: s.id, name: s.name, name_no: s.name_no, center_id: s.center_id, center: (cn?.name as string | undefined) ?? "", school_name: s.school_name },
-        diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json },
+        diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json,
+          // 성적이 빠진 학기(만점으로 셈한 학기)는 선생님용·관리자용에만 — 학부모용 응답에는 보내지 않는다(총괄 msg_6efeedaf53b6)
+          ...(mode === "parent" ? {} : { no_terms: missingTermsOf(d.grades, d.stage as Stage) }) },
         report: reportOf(d.scores_json, d.advice_json, mode),
       };
     },

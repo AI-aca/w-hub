@@ -8,6 +8,7 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { SHEET_RULES } from "./sheet_rules";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -69,6 +70,7 @@ test("준비: 과정·학기·한 회차에 반 둘(가상가반·가상나반)�
   S.owner = await token(request, "owner@test.kr");
   await call(request, "classSetup", { kind: "course", name: "검수R 시험과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "rulesSave", { course_id: S.course, ...SHEET_RULES }); // 엑셀 방식 과정(손 계산 기준)
   await call(request, "classSetup", { kind: "term", course_id: S.course, name: "[시험] R" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "대수", category: "수학" });
   for (const n of ["가상가반", "가상나반"]) await call(request, "classSetup", { kind: "class", course_id: S.course, name: n });
@@ -256,13 +258,13 @@ test("R-5: 다시 보내는 옛 값(77)이 늦게 실패해도, 그사이 저장
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("R-2·R-10·R-14: 센터·강사 편집 창 — 한도를 미리 보이고, 거절되면 창 안 그 칸 아래에 까닭 · 이모지 이름은 눈에 보이는 글자 수로", async ({ page, request }) => {
+test("R-2·R-10·R-14: 센터·선생님 편집 창 — 한도를 미리 보이고, 거절되면 창 안 그 칸 아래에 까닭 · 이모지 이름은 눈에 보이는 글자 수로", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/org");
   const card = (h: string) => page.locator(".card").filter({ has: page.getByRole("heading", { name: h, exact: true }) });
-  await card("강사").getByRole("button", { name: "+ 추가" }).click();
-  const d = page.getByRole("dialog", { name: "강사 추가" });
-  await expect(d.getByText("메모 (500자까지)")).toBeVisible();
+  await card("선생님").getByRole("button", { name: "+ 추가" }).click();
+  const d = page.getByRole("dialog", { name: "선생님 추가" });
+  await expect(d.getByText("비고 (500자까지)")).toBeVisible();
   await expect(d.getByText("과목(쉼표로 구분, 한 과목 20자·10개까지)")).toBeVisible();
   await d.getByLabel("이름 (40자까지)").fill("가상강사");
   await d.locator("textarea").fill("메".repeat(501));
@@ -287,11 +289,11 @@ test("R-2·R-10·R-14: 센터·강사 편집 창 — 한도를 미리 보이고,
   expect((await call(request, "orgList")).centers.some((x: J) => x.name === "😀".repeat(21))).toBe(true);
 });
 
-test("R-13·R-6: 창을 연 뒤 다른 창이 바꾼 계정은 지우지 않고 알림 → 그사이 지워졌으면 [새로 불러오기]는 빈 '계정 추가' 창을 열지 않는다", async ({ page, request }) => {
+test("R-13·R-6: 창을 연 뒤 다른 창이 바꾼 계정은 지우지 않고 알림 → 그사이 지워졌으면 [다시 불러오기]는 빈 '계정 추가' 창을 열지 않는다", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/users");
   await page.getByRole("row", { name: /del97@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
-  const d = page.getByRole("dialog", { name: "계정 편집" });
+  const d = page.getByRole("dialog", { name: "계정 고치기" });
   await expect(d).toBeVisible();
   // 다른 창이 이름을 바꿈
   const u = (await call(request, "userList")).users.find((x: J) => x.email === "del97@test.kr");
@@ -300,9 +302,9 @@ test("R-13·R-6: 창을 연 뒤 다른 창이 바꾼 계정은 지우지 않고 
   await page.getByRole("dialog", { name: "계정 삭제" }).getByRole("button", { name: "삭제" }).click();
   await expect(d.getByTestId("user-changed")).toContainText("지우지 않았습니다");
   expect((await call(request, "userList")).users.some((x: J) => x.email === "del97@test.kr")).toBe(true);
-  // 이번엔 다른 창이 지움 → [새로 불러오기]
+  // 이번엔 다른 창이 지움 → [다시 불러오기]
   await call(request, "userDelete", { email: "del97@test.kr" });
-  await d.getByRole("button", { name: "새로 불러오기" }).click();
+  await d.getByRole("button", { name: "다시 불러오기" }).click();
   await expect(d).toBeHidden();
   await expect(page.getByRole("dialog", { name: "계정 추가" })).toHaveCount(0);
   await expect(page.locator(".toast").filter({ hasText: "이 계정은 그사이 삭제되었습니다" })).toBeVisible();

@@ -14,7 +14,7 @@ import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
-import { orgFree, tableTokens, tokens } from "./mock_tokens";
+import { orgFree, tableTokens, tokens, perSubject } from "./mock_tokens";
 import { API, SIGN, WEB } from "./urls";
 import { whubTmp } from "../../tools/tmp.mjs";
 
@@ -275,7 +275,7 @@ test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균(머리 
   await expect(page.locator(".mtrend table.mk-tr")).toBeVisible();
   await expect(page.getByLabel("시험", { exact: true })).toHaveCount(0); // 성적 추이는 학년도 전체 — 조건 줄에 시험 칸 없음
   const tr = await call(request, S.owner, "mockTrend", { school_year: 2028 });
-  const data = tr.exams.map((g: J) => { const ex = origExam(g); return { round: g.exam.round, ex, k: O.calc(ex) }; });
+  const data = tr.exams.map((g: J) => { const ex = origExam(g); return { round: g.exam.round, ex, k: perSubject(O.calc(ex)) }; });
   for (const n of [NAMES[3], NAMES[23]]) {
     const st = tr.students.find((s: J) => labelOf(s) === n);
     await page.getByLabel("학생", { exact: true }).selectOption({ label: `${n} (${st.center})` });
@@ -303,7 +303,7 @@ test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균(머리 
   const sub = calc({ ...e1, students: e1.students.filter((s: J) => w1.has(s.name)) });
   const row1 = page.locator(".mtrend table.mk-tr tbody tr").first();
   await expect(row1.locator("td").nth(3)).toHaveText((Math.round(sub.A.ct! * 10 + 1e-9) / 10).toFixed(1));
-  await expect(row1.locator("td").nth(4)).toHaveText(`${sub.N}명`);
+  await expect(row1.locator("td").nth(4)).toHaveText(`${sub.cols.tot.n}명`);
   await shot(page, "58_모의_성적추이_반");
   await page.getByRole("tab", { name: "센터", exact: true }).click();
   await expect(page.locator(".mtrend thead")).toContainText("달빛(지역)");
@@ -483,10 +483,10 @@ test("보기 창: 앞·뒤 = 목록 차례·거른 그대로(끝에서 못 누�
   await expect(dlg.getByRole("button", { name: "◀ 앞 학생" })).toBeDisabled();
   await page.keyboard.press("ArrowLeft"); // 끝에서는 그대로
   await expect(pvPos(page)).toHaveText(`1번째 / 모두 ${n}명`);
-  for (let i = 1; i < n; i++) await dlg.getByRole("button", { name: "뒤 학생 ▶" }).click();
+  for (let i = 1; i < n; i++) await dlg.getByRole("button", { name: "다음 학생 ▶" }).click();
   await expect(pvName(page)).toHaveText(names[n - 1]);
   await expect(pvPos(page)).toHaveText(`${n}번째 / 모두 ${n}명`);
-  await expect(dlg.getByRole("button", { name: "뒤 학생 ▶" })).toBeDisabled();
+  await expect(dlg.getByRole("button", { name: "다음 학생 ▶" })).toBeDisabled();
   await page.keyboard.press("ArrowLeft");
   await expect(pvName(page)).toHaveText(names[n - 2]);
   if (shots) await shot(page, "pv01_보기창_1440_앞뒤");
@@ -533,7 +533,7 @@ test("보기 창: 앞·뒤 = 목록 차례·거른 그대로(끝에서 못 누�
   if (shots) await shot(page, "pv02b_보기창_390_글자크게");
   await page.locator("dialog.pv").getByRole("button", { name: "폭에 맞추기" }).click();
   await expect.poll(async () => (await page.locator("dialog.pv .mrp").first().boundingBox())?.width ?? 999).toBeLessThanOrEqual(390);
-  await page.locator("dialog.pv").getByRole("button", { name: "뒤 학생 ▶" }).click();
+  await page.locator("dialog.pv").getByRole("button", { name: "다음 학생 ▶" }).click();
   await expect(pvName(page)).toHaveText(names[1]);
   if (shots) await shot(page, "pv03_보기창_390_뒤학생");
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -568,7 +568,7 @@ test("보기 창: 늦게 온 옛 응답은 지금 학생을 덮지 않음 · 새
   await expect(page.locator("dialog.pv")).toHaveCount(0);
 });
 
-test("고른 학생 인쇄: 체크한 학생만 · 학생마다 새 쪽(성적표 2쪽씩) · 흑백 그래프(밝기·무늬) + 캡처", async ({ page }) => {
+test("고른 학생 인쇄: 체크한 학생만 · 학생마다 새 쪽(성적표 2쪽씩) · 흑백 그래프(막대마다 값·범례 차례) + 캡처", async ({ page }) => {
   test.setTimeout(90_000);
   await prepare(page);
   await page.goto("/");
@@ -583,7 +583,7 @@ test("고른 학생 인쇄: 체크한 학생만 · 학생마다 새 쪽(성적�
   await page.getByRole("button", { name: "고른 학생 인쇄 (3명)" }).click();
   await expect(page.locator("#paper-print .mrp")).toHaveCount(6);
   await expect(page, "인쇄 창 PDF 파일 이름 = 시험·학생 수(둘러보기 12-17)").toHaveTitle(/ 결과표 3명$/);
-  // 흑백: 인쇄 종이 그래프를 흑백으로 찍어 밝기·무늬로 갈래가 갈리는지 눈으로(사진)
+  // 흑백: 인쇄 종이 그래프를 흑백으로 찍어 막대 값·범례 차례로 갈래가 갈리는지 눈으로(사진)
   if (shots) {
     await page.locator("#paper-print").evaluate((e) => { e.style.cssText = "position:absolute;left:0;top:0;z-index:9999;filter:grayscale(1);background:#fff"; });
     await page.locator("#paper-print .mrp .chartbox").first().screenshot({ path: `${shots}/pv05_그래프_흑백.png` });
@@ -736,9 +736,9 @@ test("결과 엑셀(종합성적 · 순위): 점수는 화면처럼 소수 한 �
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  for (const [tab, sheet, scoreCol] of [["total", "종합성적", 4], ["rank", "순위", 5]] as const) {
+  for (const [tab, sheet, scoreCol] of [["total", "종합성적", 5], ["rank", "석차", 5]] as const) {
     await page.goto(`/#/weiz/mock/${S.e1}/${tab}`);
-    const b = page.getByRole("button", { name: "결과 엑셀 내보내기" });
+    const b = page.getByRole("button", { name: "엑셀로 내보내기" });
     const [dl] = await Promise.all([page.waitForEvent("download"), b.click()]);
     const bytes = new Uint8Array(readFileSync(await dl.path())), raw = Buffer.from(bytes).toString("utf8");
     const [s] = await readXlsx(bytes);

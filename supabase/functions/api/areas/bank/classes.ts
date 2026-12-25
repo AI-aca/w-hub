@@ -22,7 +22,7 @@ async function listOut(tx: Tx, ws: string) {
   //   graded = 학년마다 성적표에 학급 추천 · 학급 평균 비교가 나오는 응시(제출 · 총점 있음) 수 — 학급 목록 · 학급 평균을 바꾸면 이 성적표들이 다시 계산된다(묻는 데 씀)
   const took = await tx`select a.grade_at, a.class_name, count(*)::int as n, count(*) filter (where a.status = 'submitted' and a.total_score is not null)::int as sub
     from assess.attempts a join assess.assessments s on s.id = a.assessment_id
-    where s.workspace_id = ${ws} and s.kind = 'diag' and a.deleted_at is null group by a.grade_at, a.class_name`;
+    where s.workspace_id = ${ws} and s.kind = 'diag' and a.kind = 'diag' and a.deleted_at is null group by a.grade_at, a.class_name`;
   const taken = new Map<string, number>(), graded = new Map<string, number>();
   for (const t of took) {
     const g = normGrade(t.grade_at as string | null), k = `${g}|${t.class_name}`;

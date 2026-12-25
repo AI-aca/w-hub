@@ -60,7 +60,7 @@ function rowsCard(app: App, m: MonthResp): TemplateResult {
   ];
   const tabs = html`<div class="seg daily-seg" role="tablist" aria-label="구분 거르기">${GROUP_TABS.map(([k, l]) => html`<button role="tab" aria-selected=${g === k ? "true" : "false"} class=${g === k ? "on" : ""}
     @click=${() => { R.group = k; app.redraw(); }}>${l} ${n(m.group_counts[k] ?? 0)}</button>`)}</div>`;
-  return html`<div class="card" data-testid="daily-month-rows"><div class="ch"><h3>이 달 모든 줄</h3><span class="note">${m.can.edit ? "보기만 · 날짜를 누르면 그 날 일별 보고에서 고칩니다" : "보기만 · 날짜를 누르면 그 날 일별 보고를 봅니다"}</span></div>
+  return html`<div class="card daily-rows" data-testid="daily-month-rows"><div class="ch"><h3>이 달 모든 줄</h3><span class="note">${m.can.edit ? "보기만 · 날짜를 누르면 그 날 일별 보고에서 고칩니다" : "보기만 · 날짜를 누르면 그 날 일별 보고를 봅니다"}</span></div>
     <div class="cb">${tabs}${table(rows, cols, R.sort, { redraw: app.redraw, empty: "이 구분에 넣은 줄이 없습니다." })}</div></div>`;
 }
 
@@ -82,7 +82,7 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
   if (R.err && !m) return withHead(hd, html`<div class="content">${failHere(R.err, reload)}</div>`);
   if (!m) return withHead(hd, html`<div class="loading">불러오는 중…</div>`);
   return withHead(hd, html`<div class="content daily">${R.err ? failHere(R.err, reload, true) : nothing}
-    ${m.closed ? html`<div class="daily-lock" role="note">${monthTitle(m.month)}은 마감된 달입니다. 이 달 줄은 고칠 수 없습니다${m.can.admin ? "(고치려면 머리의 ‘마감 풀기’)" : "(고쳐야 하면 원장님께 마감 풀기를 요청하세요)"}.</div>`
+    ${m.closed ? html`<div class="daily-lock" role="note">${monthTitle(m.month)}은 마감된 달입니다. 이 달 줄은 고칠 수 없습니다${m.can.admin ? "(고치려면 머리의 ‘마감 풀기’)" : "(고쳐야 하면 관리자에게 마감 풀기를 요청하세요)"}.</div>`
       : m.later_closed?.length ? html`<div class="daily-lock" role="note" data-testid="daily-later-closed">${laterMsg(m.later_closed, m.can.admin)}</div>` : nothing}
     ${m.reopened ? reopenedNote(m.can.admin, () => void closeMonth(app, reload)) : nothing}
     ${reopenedMonthsNote(app, m.reopened_months, [m.month])}

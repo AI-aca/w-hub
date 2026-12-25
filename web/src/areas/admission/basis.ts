@@ -12,7 +12,7 @@ import { admGo } from "../../shared/core/route";
 import { errMsg, ymdhm } from "../../shared/ui/ui";
 import { type App, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { D, L, label, sch, type Stage, TERM_UP } from "./state";
+import { D, L, label, noTermText, sch, type Stage, TERM_UP } from "./state";
 import { openStudent, studentTabs } from "./student";
 import { workCtl, workSave } from "./work";
 import { md } from "./essayside";
@@ -24,8 +24,8 @@ import { dgHead, dgStu } from "./dgframe";
 
 interface Card { title: string; quote: unknown[]; max?: number; score?: number; desc?: string }
 interface BasisResp {
-  list: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; created_at: string }[]; admin?: boolean;
-  basis: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; created_at: string; report: string; cards: Card[]; missing: string[]; recomputed: boolean } | null;
+  list: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; no_terms?: string[]; created_at: string }[]; admin?: boolean;
+  basis: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; no_terms?: string[]; created_at: string; report: string; cards: Card[]; missing: string[]; recomputed: boolean } | null;
 }
 /** 결과 고르기 한 줄의 이름: 날짜 · 반영 학기 · 점수 · 어디서 채점 */
 const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옮겨 온 채점 결과" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " · 빠진 학기 있음" : ""}`;
@@ -80,22 +80,23 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
       <div class="bs-sum">${dgStu(s ? label(s) : "", [[s ? sch(s.school_name) || "학교 미입력" : ""], ...(cn ? [[cn] as [string]] : []), [`지원: ${target || "미정"}`],
         [`평가일시 ${ymdhm(b.created_at)}`], [old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`, true]])}
         <div class="bs-tot"><b>${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}
-          ${b.missing_terms ? html`<div class="note">성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}
+          ${b.missing_terms ? html`<div class="note">${b.no_terms?.length ? `${b.no_terms.join(" · ")} 성적을 만점으로 본 점수입니다` : "성적이 빠진 학기를 만점으로 본 점수입니다"}</div>` : nothing}
           ${b.recomputed ? html`<div class="note">진단 때 저장한 총점</div>` : nothing}</div></div>
       ${sel === nothing ? nothing : html`<div class="bs-pick">${sel}</div>`}</section>` : nothing;
   return box(html`<div class=${paper ? "bs-paper" : ""}>
+    ${b.no_terms?.length ? html`<div class="callout al-in" role="note" aria-label="성적 누락 안내">${noTermText(b.no_terms)}</div>` : nothing}
     ${b.missing.length ? html`<div class="callout al-in" role="status">${b.missing.join(" ")}</div>` : nothing}
     ${paper ? sum : html`<div class="card" style="margin-bottom:12px" aria-label="진단 요약"><div class="ch">
       <h3 style="margin:0;font-size:var(--fs-l)">${s ? sch(s.school_name) || "학교 미입력" : ""} · 지원: ${target || "미정"}</h3><div class="sp"></div>
       ${sel}</div>
       <div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <div style="flex:1;min-width:220px"><span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
-      <div style="text-align:right"><b style="font-size:var(--fs-xxl);color:var(--accent)">${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}
-        ${b.missing_terms ? html`<div class="note">성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}
+      <div style="text-align:right"><b style="font-size:var(--fs-xxl);color:var(--p-me)">${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}
+        ${b.missing_terms ? html`<div class="note">${b.no_terms?.length ? `${b.no_terms.join(" · ")} 성적을 만점으로 본 점수입니다` : "성적이 빠진 학기를 만점으로 본 점수입니다"}</div>` : nothing}
         ${b.recomputed ? html`<div class="note">진단 때 저장한 총점</div>` : nothing}</div>
     </div></div>`}
-    <div class="card" style="margin-bottom:12px" aria-label="AI 종합 평가 리포트"><div class="ch"><h3>${old ? "AI 종합 평가 리포트" : "종합 평가(영역 점수·종합 의견)"}</h3></div>
-      <div class="cb bs-rep">${b.report.trim() ? noPicText(b.report).split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">분석 리포트가 존재하지 않습니다.</span>`}</div></div>
+    <div class="card" style="margin-bottom:12px" aria-label="종합 평가"><div class="ch"><h3>${old ? "종합 평가" : "종합 평가(영역 점수·종합 의견)"}</h3></div>
+      <div class="cb bs-rep">${b.report.trim() ? noPicText(b.report).split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">종합 평가가 없습니다.</span>`}</div></div>
     <div class="card" aria-label="30개 세부 항목별 채점 주요 근거"><div class="ch"><h3>30개 세부 항목별 채점 주요 근거</h3>${b.recomputed ? html`<span class="chip info" title=${RECOMP}>다시 계산함</span>` : nothing}</div>
       <div class="cb">${b.recomputed ? html`<p class="note" style="margin:0 0 var(--sp-2)">${RECOMP}</p>` : nothing}${b.cards.length ? html`<div class="bs-grid">${b.cards.map((c) => card(c, !!d.admin))}</div>` : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</div></div>
   </div>`);

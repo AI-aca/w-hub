@@ -41,14 +41,7 @@
 .diag-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--sp-3)}
 .diag-bar{display:inline-block;width:80px;height:8px;border-radius:var(--r-s);background:var(--line);vertical-align:middle;overflow:hidden}
 .diag-bar>i{display:block;height:100%;background:var(--accent)}
-.dr h4{margin:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-m)}
 .dr-warn{margin:0 0 var(--sp-2);color:var(--bad);font-weight:600}
-.dr-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-2)}
-.dr-kpi>div{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m)}
-.dr-kpi span{font-size:var(--fs-s);color:var(--mute)}
-.dr-note{margin:var(--sp-2) 0 0;font-size:var(--fs-s);color:var(--mute)}
-.dr-c{margin-top:var(--sp-2)}
-.dr-c p{margin:var(--sp-1) 0 0;white-space:pre-wrap;line-height:1.7}
 .dr-below{display:flex;flex-direction:column;gap:var(--sp-2)}
 /* 코멘트 한 칸: 이름 | 글 칸, 그 아래 오른쪽 한 줄에 [AI 로 다시 만들기] · [바뀐 내역](글 단추) · [저장](주된 단추 하나) — 단추 셋을 한 열에 세로로 쌓던 것(줄이 단추 높이만큼 길었음, 12-23 원장님) */
 .dr-edit{display:grid;grid-template-columns:120px minmax(0,1fr);align-items:start;gap:var(--sp-1) var(--sp-2)}
@@ -60,33 +53,6 @@
 .dr-sug p,.dr-hrow p{margin:0;white-space:pre-wrap;line-height:1.7}
 .dr-hrow{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-hair);padding-bottom:var(--sp-1);border-bottom:1px solid var(--line)}
 .dr-hrow:last-child{border-bottom:0;padding-bottom:0}
-/* 성적표 그래프·문항별 정답표(report_sheet.ts) · 통계 그래프(charts.ts) */
-.dr h4 small{font-weight:400;font-size:var(--fs-s);color:var(--mute)}
-.dr-charts{display:grid;grid-template-columns:210px 70px minmax(0,1fr);grid-template-areas:"tot sec sec" "bal bal tab";gap:var(--sp-3);align-items:start}
-.land .dr-charts{grid-template-columns:220px minmax(0,1fr) 300px;grid-template-areas:"tot sec bal" "tab tab tab"}
-.dr-ch{min-width:0;break-inside:avoid}
-.dr-ch-total{grid-area:tot}
-.dr-ch-sec{grid-area:sec}
-.dr-ch-bal{grid-area:bal}
-.dr-ch-tab{grid-area:tab}
-/* 영역표: 칸 글이 두 줄로 쪼개지지 않게(세로 A4 에서 '상위 1%'·'매우 우수'·'1 / 1'이 갈리던 것) */
-/* 성적표 종이 표 줄 높이: 화면 목록 표의 46px(frame.css) 대신 글 높이 + 위아래 6px — 가로 A4 에서 영역표 · 난이도표가 쪽을 넘겨 3쪽이 되던 것 */
-.dr table.t :is(th,td){height:auto;padding-top:var(--sp-dense);padding-bottom:var(--sp-dense)}
-.dr-ch-tab table.t{font-size:var(--fs-s)}
-.dr-ch-tab table.t td{white-space:nowrap;padding-left:var(--sp-1);padding-right:var(--sp-1)}
-/* 머리 칸은 낱말 단위로 꺾는다('전체 평균' → 두 줄) — 칸이 일곱(전체 · 학급 평균)이면 세로 A4 에서 표가 종이 머리 선보다 12px 나가던 것. 칸이 늘어도 머리가 꺾여 종이 안 */
-.dr-ch-tab table.t th{white-space:normal;word-break:keep-all;padding-left:var(--sp-1);padding-right:var(--sp-1)}
-/* 가로 A4: 영역표는 그래프 아래 넓게 — 통째로 다음 쪽으로 넘기지 않고(첫 쪽 아래가 비던 것) 줄 단위로 나눈다(줄 · 머리 되풀이는 paper.css) */
-.land .dr-ch-tab{break-inside:auto}
-.dr-ch-tab table.t .l{text-align:left}
-.dr-qt{margin-top:var(--sp-1);break-inside:avoid}
-.dr-qg{width:100%;table-layout:fixed;margin-top:var(--sp-1)}
-.dr-qg th,.dr-qg td{text-align:center;padding:var(--sp-hair) 0}
-.dr-qt table.dr-qg :is(th,td){height:auto;padding:var(--sp-hair) 0} /* 줄 높이는 글 높이대로(화면 목록 표의 46px 가 끼면 정답표가 쪽마다 넘쳐 가로 A4 가 3쪽이 됐음) */
-.dr-qd{font-size:var(--fs-s);color:var(--mute)}
-.dr-qm{font-weight:700}
-.dr-qm.m-o{color:var(--ok)}
-.dr-qm.m-x{color:var(--bad)}
 .dr-acts{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--sp-1) var(--sp-3)}
 .dr-err-all{margin:0}
 .dx-chart{display:block;max-width:100%;height:auto}
@@ -124,3 +90,7 @@ table.t.ds-st,.ds-full table.t{width:100%}
   #paper-print .paper.flow.dr-sheet.has-bn{padding-bottom:32mm;box-decoration-break:clone;-webkit-box-decoration-break:clone}
   #paper-print .dr-sheet .dr-bn{position:fixed;right:var(--p-pad-x);bottom:2mm;margin:0;max-height:28mm}
 }
+/* 채점 옆 창: 칸이 일곱이라 보통 옆 창(780)보다 넓게 — 문항·학생 답·모범답안이 100px 남짓으로 눌려 한 문항이 화면 반을 차지하던 것 */
+@media (min-width:768px){dialog.sheet.diag-sheet{width:min(1180px,96vw)}}
+.diag-sheet table.t :is(th,td):is(:nth-child(1),:nth-child(2),:nth-child(7)){white-space:nowrap}
+@media (min-width:1100px){.diag-sheet table.t td.l{min-width:190px;overflow-wrap:anywhere} .diag-sheet table.t th:nth-child(4){width:40%}} /* 길게 쓰는 칸은 학생 답 */

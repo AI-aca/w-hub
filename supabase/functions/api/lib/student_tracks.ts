@@ -2,7 +2,7 @@
 // 학생 탭·(4-B) 모의고사 학생 고르기·(6단계) 입시 목록이 모두 이것을 부른다. 화면은 계산하지 않고 결과만 받는다.
 //   영재학교·과학고 = people.student_tracks 등록(track 'sci', status 'active') — 저장하는 구분은 이것 하나.
 //                   화면 구분은 그 등록 줄의 입시 관리 표시(admission.profiles.work_manage, 0025 · 항목 116)로 둘로 나눠 보인다:
-//                   입시 관리(켬 — 생기부 + 자소서·면접·합불·링크) · 생기부 분석만(끔). 생기부는 입시 등록 학생 모두의 것(lib/admission_work.ts).
+//                   입시 관리(켬 — 생기부 + 자소서·면접·합불·링크) · 생기부 진단만(끔). 생기부는 입시 등록 학생 모두의 것(lib/admission_work.ts).
 //                   등록 줄이 여러 해면 해마다 따로(한 학생이 해에 따라 다른 구분일 수 있음). sci(등록 여부)는 모의고사 응시자 고르기가 그대로 쓴다.
 //   실전특강      = 수업 반 등록(class.enrollments). '지금' 구분은 쓰는 중인 과정에 수강 중, 연도별 구분은 그 해에 다닌 반 등록
 //                   — 조건은 아래 specialFrom·specialNow·specialYear 한 곳에만 적는다(검수 L-a)
@@ -166,10 +166,14 @@ export async function yearsOf(tx: Tx, ws: string, ids: string[] | null): Promise
         case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 1 else x.school_year end,
         case when x.kind = 'naesin' then 'naesin' else '' end
         from assess.attempts a join assess.assessments x on x.id = a.assessment_id join people.students s on s.id = a.student_id
-        where x.status = 'active' and x.workspace_id = ${ws} and ${pick} ${live})
-    select sid::text as id, g.y, coalesce(array_agg(distinct k) filter (where k <> ''), '{}') as ks
-    from src cross join lateral generate_series(src.lo, src.hi) as g(y)
-    group by sid, g.y`;
+        where x.status = 'active' and x.workspace_id = ${ws} and ${pick} ${live}),
+    -- 같은 줄(학생 · 해 · 구분)을 먼저 하나로 — 내신 줄은 학생마다 한 해에 여러 번(시험 × 과목)이라 그대로 두면 응시 줄 전부를 정렬한다
+    -- 해 펼치기는 많아야 두 해라 고정 두 줄(k = 0, 1)에서 고름(열 값 generate_series 는 플래너가 1000줄로 잡음)
+    one as (select distinct sid, lo, hi, k from src)
+    select sid::text as id, lo + d.n as y, coalesce(array_agg(distinct k) filter (where k <> ''), '{}') as ks
+    from one cross join (values (0), (1)) as d(n)
+    where lo + d.n <= hi
+    group by sid, lo + d.n`;
   const out = new Map<string, Record<string, Track[]>>();
   for (const r of rows) {
     const m = out.get(r.id) ?? {};
@@ -177,85 +181,4 @@ export async function yearsOf(tx: Tx, ws: string, ids: string[] | null): Promise
     out.set(r.id, m);
   }
   return out;
-}
-
-/** 홈 학생 카드용 경량 SQL 집계(보관 제외 · 센터 범위 · 연도별 distinct 학생 수).
- *  studentRows + yearsOf + studentsCard 와 100% 동일한 숫자를 DB 집계 한 번으로 계산한다.
- *  통계(ANALYZE)가 비어 있어도 중첩 루프(O(N²))가 생기지 않게 반 등록·수업 기록·변경 기록을 UNION ALL + GROUP BY 로 한 번에 묶는다. */
-export async function studentYearCounts(tx: Tx, ws: string, cids: number[] | null): Promise<{ all: number; by: Record<string, number> }> {
-  const live = (await naesinReady(tx)) ? tx`and (a.kind <> 'naesin' or a.deleted_at is null)` : tx``;
-  const rows = await tx`
-    with act as materialized (
-      select id from people.students
-      where workspace_id = ${ws} and status = 'active'
-        and (${cids === null} or center_id = any(${cids ?? []}::bigint[]))
-    ),
-    enr_summary as (
-      select sid, course_id,
-             bool_or(is_now) as is_now,
-             min(at) as min_at,
-             array_agg(distinct y) filter (where y is not null) as ys
-      from (
-        select e.student_id as sid, e.course_id, true as is_enr, (e.status = 'active' and c.active) as is_now,
-               e.updated_at as at, null::int as y
-        from class.enrollments e
-        join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}
-        join act s on s.id = e.student_id
-        union all
-        select (a.detail->>'student_id')::uuid, (a.detail->>'course_id')::bigint, false, false, a.at, null::int
-        from core.audit_log a
-        where a.workspace_id = ${ws} and a.area = 'class' and a.action = '수강생 저장'
-          and a.detail->>'student_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-          and a.detail->>'course_id' ~ '^[0-9]{1,18}$'
-        union all
-        select r.student_id, t.course_id, false, false, null::timestamptz, extract(year from x.on_date)::int
-        from class.records r
-        join act s on s.id = r.student_id
-        join class.sessions x on x.id = r.session_id
-        join class.terms t on t.id = x.term_id
-        join class.courses c on c.id = t.course_id and c.workspace_id = ${ws}
-      ) u
-      group by sid, course_id
-      having bool_or(is_enr)
-    ),
-    src as (
-      -- 두 해 펼치기는 generate_series(열, 열) 대신 고정 두 줄((values (1),(2)))로 — 열 값 generate_series 는 플래너가 1000줄로 잡아
-      -- 비용이 실제의 수백 배(50만 넘음)가 되고 JIT 컴파일(CI 에서 약 0.6초)이 켜졌다(항목 117 총괄 msg_b70ad17c9cac). 학년도가 비면 y 가 null 이라 아래 'y is not null' 이 뺀다(전과 같음)
-      select t.student_id as sid, t.school_year - d.k as y
-      from people.student_tracks t join act s on s.id = t.student_id
-      cross join (values (1), (2)) as d(k)
-      where t.track in ('sci', 'foreign')
-      union all
-      select es.sid, sy.y
-      from enr_summary es
-      cross join lateral (
-        select coalesce(es.ys, '{}'::int[]) as ys,
-               extract(year from es.min_at at time zone 'Asia/Seoul')::int as y0,
-               extract(year from now() at time zone 'Asia/Seoul')::int as yn
-      ) rc
-      cross join lateral unnest(
-        case when es.is_now then rc.ys || array(select generate_series(least(rc.y0, rc.yn), rc.yn))
-             when cardinality(rc.ys) > 0 then rc.ys
-             else array[rc.y0] end
-      ) as sy(y)
-      union all
-      -- 시험 해: 날짜가 있으면 그 해 하나, 모의는 학년도 -2 · -1 두 해, 그 밖은 학년도 하나 — 많아야 두 줄이라 고정 두 줄(k = 0, 1)에서 고름(위와 같은 까닭)
-      select a.student_id as sid, b.lo + d.k as y
-      from assess.attempts a join assess.assessments x on x.id = a.assessment_id join act s on s.id = a.student_id
-      cross join lateral (select
-        case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 2 else x.school_year end as lo,
-        case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 1 else x.school_year end as hi) b
-      cross join (values (0), (1)) as d(k)
-      where x.status = 'active' and x.workspace_id = ${ws} ${live} and d.k <= b.hi - b.lo
-    )
-    select null::int as y, count(*)::int as n from act
-    union all
-    select y, count(distinct sid)::int as n from src where y is not null group by y`;
-  let all = 0;
-  const by: Record<string, number> = {};
-  for (const r of rows) {
-    if (r.y == null) all = Number(r.n);
-    else by[String(r.y)] = Number(r.n);
-  }
-  return { all, by };
 }

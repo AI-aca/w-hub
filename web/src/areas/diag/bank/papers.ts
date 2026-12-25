@@ -22,7 +22,7 @@ const KEYS = sendKeys();
 let showDeleted = false;
 type Rows = { rows: Paper[]; conflict?: boolean; id?: number };
 
-const CONFLICT = "그사이 다른 분이 이 시험지를 고쳤습니다. 목록을 새로 불러왔으니 다시 해 주세요.";
+const CONFLICT = "그사이 다른 분이 이 시험지를 고쳤습니다. 목록을 다시 불러왔으니 다시 해 주세요.";
 /** 시험지 창에서 저장이 막힐 때: 창은 연 때의 판을 들고 있어 다시 눌러도 막힌다 — 닫고 다시 열라고 창 안에 적는다 */
 const SAVE_CONFLICT = "그사이 다른 분이 이 시험지를 고쳐 저장하지 않았습니다. 창을 닫고 다시 열면 지금 내용이 보입니다.";
 /** 저장 응답: 목록을 바꾸고, 그사이 바뀜이면 알린다(true = 저장됨) */
@@ -79,7 +79,7 @@ function viewOnly(app: App): TemplateResult {
   ];
   // 문항을 더할 수 없는 까닭을 한 줄로(입력 권한 선생님이 더하기 단추를 한참 찾던 것 — 항목 117 찾기 시험 B06)
   return html`<div class="card"><div class="ch"><h3>${p.paper?.name ?? ""} 문항</h3><span class="chip">${p.questions.length}문항</span></div>
-    <p class="note" data-testid="diag-q-why" style="margin:0;padding:var(--sp-2) var(--sp-4)">보기만 할 수 있습니다. 문항을 더하거나 고치려면 문제은행 관리 권한이 필요합니다(원장님께 요청).</p>
+    <p class="note" data-testid="diag-q-why" style="margin:0;padding:var(--sp-2) var(--sp-4)">보기만 할 수 있습니다. 문항을 추가하거나 고치려면 문제은행 관리 권한이 필요합니다(관리자에게 요청).</p>
     <div class="cb flush">${table(p.questions, cols, { sort: "no", desc: false }, { redraw: app.redraw })}</div></div>`;
 }
 

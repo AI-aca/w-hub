@@ -65,7 +65,7 @@ export default [
     name: "admPassSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, access, me, body: b }) => {
       const t = await trackOf(tx, ws, access!, b.track_id);
-      await mustManage(tx, t.id); // 입시 관리를 끈 학생(생기부 분석만)은 합불도 쓰지 않음 — 자소서·면접 쓰기와 같은 409 work_off(#150 확인 검수 낮음 1)
+      await mustManage(tx, t.id); // 입시 관리를 끈 학생(생기부 진단만)은 합불도 쓰지 않음 — 자소서·면접 쓰기와 같은 409 work_off(#150 확인 검수 낮음 1)
       const key = keyIn(b.key), value = passIn(b.value), fo = isForeign(ws);
       // 외고·국제고는 2칸만(서류 1단계 = result_1st, 최종 2단계 = result_final). 영재학교 칸·2차 칸은 받지 않는다(2차는 연쇄로만 바뀜)
       if (fo && !(key in FOREIGN_PASS_KO)) fail("외고·국제고 합불은 서류 1단계·최종 2단계 중에서 고르세요.");
@@ -156,7 +156,7 @@ export default [
       if (t.status !== "active" || t.student_status !== "active") fail("입시 관리를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
       const [p] = await tx`select is_reference, work_manage from admission.profiles where track_id = ${t.id}`;
       if (p?.is_reference) fail("참고용 학생은 링크가 없습니다.");
-      if (p && !p.work_manage) fail("생기부 분석만 하는 학생은 링크가 없습니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켠 뒤 복사하세요.");
+      if (p && !p.work_manage) fail("생기부 진단만 하는 학생은 링크가 없습니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켠 뒤 복사하세요.");
       const r = await essayToken(tx, t.student_id, me.email, renew);
       if (!r) fail("입시 관리를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
       const [n] = await tx`select value from core.settings where key = ${smsKeyOf(ws)}`;

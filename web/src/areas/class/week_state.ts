@@ -2,10 +2,11 @@
 //   읽기(weekStatus · weekSheet · weekItemGrid)와 칸 저장 줄(recordSave · reviewSave — shared/ui/cell_queue, 옛 성적 입력 weekly.ts 와 같은 장치).
 import { api, ApiError } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
-import { cellQueue, type Held } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { html } from "lit-html";
-import { errMsg, openChoice, toast } from "../../shared/ui/ui";
+import { errMsg, toast } from "../../shared/ui/ui";
+import { askConflict } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { saving, track } from "./busy";
 import { isCode, NOT_MINE } from "./log";
@@ -77,7 +78,7 @@ export const sheetKey = (cls: number, sub: number, wk: number, sid = 0) => `${S.
 export async function loadSheet(app: App, cls: number, sub: number, wk: number, keep = false, sid = W.ksid): Promise<void> {
   const k = sheetKey(cls, sub, wk, sid), at = LOCAL.seq;
   W.key = k; W.err = ""; W.ksid = sid;
-  if (!keep) W.sheet = null;
+  if (!keep) { W.sheet = null; BLOCKED.clear(); }
   try { const d = await api<Sheet>("weekSheet", { term_id: S.termId, class_id: cls, subject_id: sub, week_id: wk, ...(sid ? { session_id: sid } : {}) }); if (W.key === k) { W.sheet = d; loadedAt(at); } }
   catch (e) {
     if (W.key !== k || (e instanceof ApiError && e.status === 401)) return;
@@ -167,13 +168,14 @@ export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | 
   const before = RQ.current(key)?.before ?? q.before;
   const item: Q = { ...q, key, app, before, ...RQ.stamp(), exam: S.termId, fails: 0 };
   if (!RQ.has(key)) D.sending(key);
+  BLOCKED.delete(key);
   const first = RQ.size === 0;
   const sent = RQ.send(item);
   UI.pend++; app.redraw();
   try {
     const s = await track(sent);
     if (s === "ok") { W.saved = `저장됨 ${hm()}`; UI.failed = false; refresh(app); }
-    if (s === "offline") { if (first) toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad"); RQ.arm(() => { status(); if (!RQ.size) refresh(app); app.redraw(); }); }
+    if (s === "offline") { if (first) sayHeld(); RQ.arm(() => { status(); if (!RQ.size) refresh(app); app.redraw(); }); }
   } finally { UI.pend--; status(); app.redraw(); }
 }
 /** 그 칸이 지금 보는 주간 입력 표의 칸인가 */
@@ -187,21 +189,14 @@ function valOf(sh: Sheet, q: Q): unknown {
 const showVal = (q: Q, v: unknown): string =>
   q.f === "book" ? (v === true || v === "true" ? "미지참" : "지참") : v == null || v === "" || (["nt", "beh", "act"].includes(q.f) && String(v) === "0") ? "빈칸" : ["nt", "beh", "act"].includes(q.f) ? `${v}회` : String(v);
 /** 충돌 창: 내가 처음 본 뒤 다른 분이 이 칸을 바꿨다 → 덮지 않고 두 값을 보여 고르게 한다(옛 성적 입력 weekly.ts 와 같음 — PR #80 검수 R-1). 닫으면 '그대로 두기' */
-let chain: Promise<unknown> = Promise.resolve();
 async function conflict(q: Q, here: boolean): Promise<void> {
   const sh = here ? W.sheet : q.wk ? await api<Sheet>("weekSheet", { term_id: S.termId, class_id: q.cid, subject_id: q.sub, week_id: q.wk, session_id: q.sid }).catch(() => null) : null;
   if (!sh) { toast(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`, "bad"); return; }
   const theirs = valOf(sh, q);
   const mine = showVal(q, q.raw), t = showVal(q, theirs);
-  const pick = await (chain = chain.catch(() => {}).then(() => new Promise<string>((ok) => {
-    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="weekly-conflict">
-      <p style="margin:0 0 var(--sp-2)"><b>${q.label}</b> 칸을 내가 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
-      <p style="margin:0">다른 분이 넣은 값: <b>${t}</b><br>내가 넣은 값: <b>${mine}</b></p></div>
-      <div class="df"><button class="btn" @click=${() => { ok("theirs"); close(); }}>다른 분 값(${t}) 그대로 두기</button>
-        <button class="btn pri" @click=${() => { ok("mine"); close(); }}>내 값(${mine})으로 바꾸기</button></div>`, { leave: null });
-    document.querySelector("[data-testid=weekly-conflict]")?.closest("dialog")?.addEventListener("close", () => ok("theirs"));
-  }))) as string;
-  if (pick === "mine") {
+  const pick = await askConflict(html`<p style="margin:0 0 var(--sp-2)"><b>${q.label}</b> 칸을 내가 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
+    <p style="margin:0">다른 분이 넣은 값: <b>${t}</b><br>내가 넣은 값: <b>${mine}</b></p>`, { mine: `내 값(${mine})으로 바꾸기`, keep: `다른 분 값(${t}) 그대로 두기`, testid: "weekly-conflict" });
+  if (pick) {
     const m = sh.review.find((x) => x.no === q.no)?.rows.find((x) => x.student_id === q.st);
     const before = q.t === "rec" ? theirs : { score: m?.score ?? null, state: m?.state ?? "응시" };
     await send(q.app, { t: q.t, sid: q.sid, cid: q.cid, sub: q.sub, st: q.st, f: q.f, no: q.no, wk: q.wk, raw: q.raw, label: q.label, before });
@@ -216,10 +211,16 @@ const PICKED = new Map<string, string>();
 /** 보내는 중·보관 중인 값이 있으면 그 값, 저장이 끝났는데 지금 표가 그보다 앞선 것이면 저장한 값(A37), 없으면 서버 값(글자) — 서버 값이 빈 칸이면 이 창에서 고른 같은 뜻의 값 */
 export const shown = (key: string, v: unknown) => RQ.current(key)?.raw ?? RQ.get(key)?.raw ?? fresh(key) ?? (v == null || v === "" ? PICKED.get(key) ?? "" : String(v));
 export const held = (key: string) => RQ.has(key);
-export const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 머리 오른쪽 [저장 안 됨])";
+/** 붙여넣기에서 막힌 칸(그사이 다른 분이 고침): 그 칸을 다시 저장하거나 다시 붙여넣거나 다른 표로 옮길 때까지 표시 */
+export const BLOCKED = new Set<string>();
+const blockTip = "그사이 다른 분이 고친 칸 — 붙여넣지 않았습니다";
+/** 칸에 마우스를 올리면 보이는 까닭 · 화면 읽어 주는 도구가 '틀림'으로 읽을 칸인가 */
+export const tipOf = (key: string) => (held(key) ? heldTip : BLOCKED.has(key) ? blockTip : "");
+export const badOf = (key: string) => (tipOf(key) ? "true" : "false");
+const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 머리 오른쪽 [저장 안 됨])";
 /** 표 안 고르기 칸: 숫자 칸(input.cin)과 같은 상자(테두리 · 높이) — 총괄 판정 12-20 */
 export const BOX_SEL = "height:calc(var(--ctl) - 4px);width:auto;min-width:76px;border:1px solid var(--input-line);border-radius:var(--r-m);background-color:var(--panel);padding:0 var(--sp-6) 0 var(--sp-2)";
-export const mark = (key: string) => (held(key) ? "outline:2px solid var(--bad);outline-offset:-2px" : "");
+export const mark = (key: string) => (tipOf(key) ? `outline:2px solid var(--${held(key) ? "bad" : "warn"});outline-offset:-2px` : "");
 /** 숫자 칸(input.cin 상자): 꺼지면(휴회 · 보기 전용) 상자를 지우고 옅은 글로 — 틀이 꺼진 고르기를 글처럼 보이게 하는 것(app.css select:disabled)과 같은 뜻 */
 export const numStyle = (key: string, off: boolean) => mark(key) || (off ? "border-color:transparent;background:transparent;color:var(--ink2)" : "");
 export const who = (s: St) => `${s.name}${s.name_no > 1 ? ` (${s.name_no})` : ""}`;
@@ -236,6 +237,13 @@ export function nowWeek(ws: Wk[]): Wk | undefined {
   return ws.find((w) => w.from && w.from <= d && d <= w.to)
     ?? ws.find((w) => w.from && monday(w.from) <= d && d <= addDays(monday(w.to || w.from), 6))
     ?? ws.filter((w) => w.from && w.from <= d).at(-1) ?? ws[0];
+}
+/** nowWeek 가 고른 주에 붙일 말: 이번 주(달력 월~일)에 든 수업 주면 '이번 주', 이번 주에 수업이 없으면 '마지막 수업 주'(지난 주) · '첫 수업 주'(아직 시작 전). 수업 날이 없으면 빈 글 */
+export function weekWord(w: Wk): string {
+  const d = today();
+  if (!w.from) return "";
+  if (w.from <= d && d <= w.to || monday(w.from) <= d && d <= addDays(monday(w.to || w.from), 6)) return "이번 주";
+  return w.from > d ? "첫 수업 주" : "마지막 수업 주";
 }
 /** 처음 들어오면: 내가 맡은 반·과목(강사로 이어진 계정) → 첫 반·과목 */
 export function firstCol(st: Status): { class_id: number; subject_id: number } | undefined {

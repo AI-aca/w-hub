@@ -3,7 +3,7 @@
 // scores_mock 영역은 운영에서 아직 꺼져 있다(ready=false). 이 시험에서만 켜고, 꺼져 있으면 메뉴에 안 보이는 것도 본다.
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { expectBad, loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -263,10 +263,11 @@ test("검수 F: 연결이 끊겨도 쓴 값을 버리지 않고 보관했다가 
   down = true;
   await page.getByLabel("모의마 과학 1번").fill("5");
   await page.getByLabel("모의마 과학 1번").blur();
-  await expect(page.locator("#toasts")).toContainText("보관했다가");
+  await expect(page.locator("#toasts")).toContainText("연결되면 다시 보냅니다");
   await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /저장 실패 1칸/);
   await expect(page.getByLabel("모의마 과학 1번")).toHaveValue("5");
   await expect(page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" })).toBeVisible();
+  await expectBad(page.getByLabel("모의마 과학 1번")); // 보관 중인 칸
   down = false; // 연결이 돌아오면 5초 안팎에 다시 보냄
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 15_000 });
   const sh = await call(request, S.owner, "mockGet", { id: S.exam });
@@ -369,7 +370,9 @@ test("종합성적·순위별 정리: 계산 파일 결과, 백분위 설명, �
   // 모의라: 수학 10+10+5+5 = 30 → 수학 계 1등
   await expect(tb.locator("tr", { hasText: "모의라" })).toContainText("30.0");
   await expect(page.locator(".main")).toContainText("백분위는 석차 ÷ 응시자 수");
-  await expect(page.locator(".card", { hasText: "백분위 구간별 환산 점수 평균" })).toBeVisible();
+  await page.getByRole("button", { name: "구간별 환산 평균" }).click(); // 표 위 카드에서 창으로(총괄 12-25)
+  await expect(page.locator("dialog[open]", { hasText: "백분위 구간별 환산 점수 평균" }).locator("tbody tr")).toHaveCount(2);
+  await page.keyboard.press("Escape");
   await shot(page, "53_모의_종합성적");
   await page.getByRole("checkbox", { name: "과거 자료 보기" }).click();
   await expect(tb.locator("tr")).toHaveCount(6);

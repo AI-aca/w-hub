@@ -6,8 +6,9 @@ import { html, nothing, svg, type TemplateResult } from "lit-html";
 import {
   colW, diffRank, FIELD_LABEL, palColor, type Panel, type Question, type ReportView, type StatsResult,
 } from "../../shared/core/paper_calc";
+import { fix1, pct1 } from "../../shared/core/round1";
 
-/** 도넛 한 개(rpDonut L1553): 제목 + SVG + 범례(이름·개수·%) */
+/** 비율 그림 한 개(rpDonut L1553): 제목 + 원형 그래프 + 범례(이름·개수·%). 저장 그림은 원형 그래프, 종이와 화면은 같은 범례 줄을 가로 막대로(--w = 몫, --bar = 난이도 단계 색 — analysis.css) */
 export function donutT(p: Panel, dOrder: string[]): TemplateResult {
   const color = (k: string, i: number) => (p.diff ? `var(--s${diffRank(k, dOrder)})` : palColor(k, i));
   const name = (k: string) => k; // 단원은 출제 통계와 같은 꼴 그대로("[중2] 수와 식 (22개정)" — 같은 이름이 학년·교육과정마다 있어 줄이지 않음, 걷기 (다) 총괄 판단)
@@ -19,13 +20,15 @@ export function donutT(p: Panel, dOrder: string[]): TemplateResult {
     off += len; return s;
   });
   return html`<h4 class="rp-sec">${p.label}</h4><div class="dn"><svg viewBox="0 0 42 42"><g transform="rotate(-90 21 21)"><circle r="15.5" cx="21" cy="21" fill="none" style="stroke:var(--ring)" stroke-width="6"/>${segs}</g><text x="21" y="21.2" text-anchor="middle" dominant-baseline="middle">${tot}</text></svg>
-    <div class="lg">${p.entries.length ? p.entries.map(([k, c], i) => html`<span><i style=${`background:${color(k, i)}`}></i><em>${name(k)}</em><b>${c}</b><small>${Math.round(c * 100 / (tot || 1))}%</small></span>`)
+    <div class="lg">${p.entries.length ? p.entries.map(([k, c], i) => html`<span style=${`--w:${(c * 100 / (tot || 1)).toFixed(1)}%${p.diff ? `;--bar:${color(k, i)}` : ""}`}><i style=${`background:${color(k, i)}`}></i><em>${name(k)}</em><b>${c}</b><small>${Math.round(c * 100 / (tot || 1))}%</small></span>`)
       : html`<span style="color:var(--mute)">기록 없음</span>`}</div></div>`;
 }
 
 const dPill = (v: string, d: string[]) => (v ? html`<span class=${`pill d${diffRank(v, d)}`}>${v}</span>` : nothing);
 const fPill = (q: Question) => (q.form ? html`<span class="pill f">${q.form}</span>` : nothing);
 const gPill = (q: Question) => (q.qtype ? html`<span class="pill g">${q.qtype}</span>` : nothing);
+/** 저장 그림·종이의 번호 칸: 숫자 번호는 원본 그대로 30px, 넉 자가 넘는 번호('서답형 1')가 있으면 한 줄에 들어갈 만큼 넓힌다(일부러 다름 — 원본은 옆 칸으로 넘침) */
+const noW = (qs: Question[]) => qs.reduce((m, q) => (q.no.length > 3 ? Math.max(m, Math.min(96, Math.ceil([...q.no].reduce((n, ch) => n + (/[가-힣]/.test(ch) ? 10 : 6.5), 14)))) : m), 30);
 const col = (w: number) => html`<col style=${`width:${w}px`}>`;
 
 /** 리포트 머리 글자(시험 이름) */
@@ -35,9 +38,9 @@ export interface PaperHead { school: string; grade: number; sem: number; period:
 export function reportExport(v: ReportView, qs: Question[], h: PaperHead): TemplateResult {
   const dk = v.dkey, d = v.dOrder, comment = h.comment.trim();
   const rows = !v.eng
-    ? html`<colgroup>${col(30)}${col(colW(qs, dk, "난이도", 9, 30, 40, 110))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "qtype", "유형", 9, 30, 44, 120))}<col>${col(150)}</colgroup>
+    ? html`<colgroup>${col(noW(qs))}${col(colW(qs, dk, "난이도", 9, 30, 40, 110))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "qtype", "유형", 9, 30, 44, 120))}<col>${col(150)}</colgroup>
       <thead><tr><th class="no">No.</th><th>난이도</th><th>형태</th><th>유형</th><th>세부 내용</th><th>단원</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td>${q.content}</td><td class="u">${q.unit}</td></tr>`)}</tbody>`
-    : html`<colgroup>${col(30)}${col(colW(qs, dk, FIELD_LABEL[dk], 9, 30, 40, 130))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "source", "출처", 9.5, 14, 36, 130))}${col(colW(qs, "qtype", "유형", 9.5, 14, 36, 140))}<col></colgroup>
+    : html`<colgroup>${col(noW(qs))}${col(colW(qs, dk, FIELD_LABEL[dk], 9, 30, 40, 130))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "source", "출처", 9.5, 14, 36, 130))}${col(colW(qs, "qtype", "유형", 9.5, 14, 36, 140))}<col></colgroup>
       <thead><tr><th class="no">No.</th><th>${FIELD_LABEL[dk]}</th><th>형태</th><th>출처</th><th>유형</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw u">${q.source}</td><td class="nw">${q.qtype}</td><td>${q.content}</td></tr>`)}</tbody>`;
   const kpis = html`<div class="rp-kpis">
     <div class="rp-kpi dark"><b>${v.n}<em>문항</em></b><span>총 문항 수</span></div>
@@ -58,7 +61,8 @@ export function reportExport(v: ReportView, qs: Question[], h: PaperHead): Templ
 
 /** 화면용 리포트(원본 renderReport 의 화면 카드 L1699): 왼쪽 요약·도넛·총평 / 오른쪽 문항 표 */
 // 일부러 다름(총괄 msg_14fc9f317c60, 대조표 53 문서): 화면 표의 짧은 열만 최소 폭을 넓힘 — 번호 52 → 72px, 난이도·형태·유형 최소 104px(영어 출처 96px). 세부 내용 열이 남는 폭을 다 가져가 짧은 칸이 왼쪽에 몰려 보이던 것. 저장 그림(reportExport)은 원본 그대로
-export function reportScreen(v: ReportView, qs: Question[], h: PaperHead): TemplateResult {
+// blank = 문항이 없을 때 원본의 한 줄 상자 대신 그릴 것(화면은 report.ts 가 넘김 — 갈 곳이 있는 상자). 안 넘기면 원본 그대로(대조 시험)
+export function reportScreen(v: ReportView, qs: Question[], h: PaperHead, blank?: TemplateResult): TemplateResult {
   const dk = v.dkey, d = v.dOrder, comment = h.comment.trim();
   const c = (q: Question) => html`<td class="c">${q.content ? q.content : html`<span class="empty-c">-</span>`}</td>`;
   const srows = !v.eng
@@ -83,7 +87,7 @@ export function reportScreen(v: ReportView, qs: Question[], h: PaperHead): Templ
       <section class="rs-right">
         <div class="rs-card"><h3>문항별 분석 <small>${v.n}문항</small></h3><div class="rs-qwrap tbox"><table class="rs-q">${srows}</table></div></div>
       </section>
-    </div>` : html`<div class="rs-card">이 시험은 아직 입력된 문항이 없습니다.</div>`}
+    </div>` : blank ?? html`<div class="rs-card">이 시험은 아직 입력된 문항이 없습니다.</div>`}
   </div>`;
 }
 
@@ -116,5 +120,5 @@ export function statsChart(t: "doughnut" | "bar", data: [string, number][], tota
   let off = 0;
   const segs = data.map(([, c], i) => { const len = c / tot * C; const s = svg`<circle r="15.5" cx="21" cy="21" fill="none" stroke=${palColor("", i)} stroke-width="7" stroke-dasharray=${`${len.toFixed(2)} ${(C - len).toFixed(2)}`} stroke-dashoffset=${(-off).toFixed(2)}/>`; off += len; return s; });
   return html`<div class="an-donut"><svg viewBox="0 0 42 42" width="150" height="150" role="img"><g transform="rotate(-90 21 21)">${segs}</g></svg>
-    <ul class="an-legend">${data.map(([k, c], i) => html`<li><i style=${`background:${palColor("", i)}`}></i><span>${k}</span><b>${c}</b><small>${(c / (total || 1) * 100).toFixed(1)}%</small></li>`)}</ul></div>`;
+    <ul class="an-legend">${data.map(([k, c], i) => html`<li><i style=${`background:${palColor("", i)}`}></i><span>${k}</span><b>${c}</b><small>${fix1(pct1(c, total))}%</small></li>`)}</ul></div>`;
 }

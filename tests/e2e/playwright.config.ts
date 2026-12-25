@@ -19,6 +19,7 @@ export default defineConfig({
   timeout: process.env.E2E_API_DELAY_MS ? 90_000 : 30_000,
   workers: 1,
   // CI 에서만 다시 시도: 다시 해서 통과한 시험은 '흔들림'으로 따로 집계·보고한다. 모든 시도에서 실패하면 빨강.
+  expect: { timeout: process.env.GUIDE_CLIPS === "1" ? 120_000 : 5_000 }, // 안내 그림을 찍을 때만 길게(guide_steps.ts LOAD 와 같은 까닭). 5초 = Playwright 기본값
   retries: process.env.CI ? 2 : 0,
   // CI 에서 실패가 이만큼 쌓이면 남은 시험을 멈춘다 — 서버·로그인이 깨진 run 이 시험마다 30초 × 3번씩 몇 시간을 먹지 않게.
   //   shard 로 나눠 돌리면 shard 마다 따로 세므로 workflow 가 E2E_MAX_FAILURES 로 나눠 줄 수 있다
@@ -34,7 +35,7 @@ export default defineConfig({
   use: { baseURL: `${WEB}/`, viewport: { width: 1360, height: 860 }, locale: "ko-KR", timezoneId: "Asia/Seoul", launchOptions: { args: ["--disable-lcd-text"] } },
   webServer: {
     // 환경 변수는 env 로 넘긴다(명령 앞 'A=b' 는 Windows cmd 에서 안 되고, Git Bash 는 '/' 를 경로로 바꾼다).
-    command: `npx vite --config web/vite.config.ts --port ${WEB_PORT} --strictPort`,
+    command: `npx vite --config web/vite.config.ts --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
     env: { WHUB_BASE: "/", VITE_API_URL: API },
     cwd: "../..",
     url: `${WEB}/`,

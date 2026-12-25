@@ -1,6 +1,6 @@
 // 온라인 진단 설정 › 탭 '학급 목록'(문제은행 관리): 학년마다 학급 이름·차례·미달반 표시. 학년 하나를 통째로 저장한다.
 // 뺀 학급은 지우지 않고 표시만(같은 이름을 다시 넣으면 되살아남). 학급 평균 계산·학급 추천은 이 목록(차례·미달반)을 쓴다.
-// 다른 분이 그사이 같은 학년을 고쳤으면 저장하지 않고 새로 불러온다(서버가 학년의 줄·ver 지문으로 확인).
+// 다른 분이 그사이 같은 학년을 고쳤으면 저장하지 않고 다시 불러온다(서버가 학년의 줄·ver 지문으로 확인).
 // 서버: diagClasses · diagClassesSave(supabase/functions/api/areas/bank/classes.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -48,7 +48,7 @@ async function save(app: App): Promise<void> {
     // taken 은 서버가 센 응시 수. 옛 서버(배포 전)는 주지 않으므로 그때는 있다 없다 말하지 않는다
     const n = had.reduce((a, r) => a + (r.taken ?? 0), 0), known = had.every((r) => typeof r.taken === "number");
     const msg = `${C.grade} 학년의 학급 ${had.length}개(${had.map((r) => r.name).join(', ')})를 모두 빼면 이 학년이 학급 목록에서 빠집니다. `
-      + (!known ? "이 학급들로 남은 응시 기록은 지워지지 않습니다. " : n ? `이 학급들로 남은 응시 기록 ${n}건은 그대로 남지만, 이 학년 응시의 학급 추천 · 학급 평균 비교에 쓸 학급이 없어집니다. ` : "이 학급들로 남은 응시 기록은 없습니다. ")
+      + (!known ? "이 학급들로 남은 응시 기록은 삭제되지 않습니다. " : n ? `이 학급들로 남은 응시 기록 ${n}건은 그대로 남지만, 이 학년 응시의 학급 추천 · 학급 평균 비교에 쓸 학급이 없어집니다. ` : "이 학급들로 남은 응시 기록은 없습니다. ")
       + "같은 이름을 다시 넣으면 되살아납니다.";
     if (!(await ask("학년 빼기", msg, "모두 빼고 저장"))) return;
   } else if (dirty() && (cur()?.graded ?? 0) > 0) {
@@ -60,7 +60,7 @@ async function save(app: App): Promise<void> {
     const r = await api<Resp>("diagClassesSave", { grade: C.grade, stamp: cur()?.stamp ?? "0", rows });
     C.data = r; C.edit = null;
     if (!r.grades.some((x) => x.grade === C.grade)) C.grade = r.grades[0]?.grade ?? "";
-    if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 새로 불러온 목록을 보고 다시 고쳐 주세요.", "bad");
+    if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 다시 불러온 목록을 보고 다시 고쳐 주세요.", "bad");
     else toast("저장했습니다.", "ok");
   } catch (e) { toast(errMsg(e), "bad"); } finally { C.busy = false; app.redraw(); }
 }
@@ -89,13 +89,13 @@ export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
       <button class="btn" ?disabled=${!C.newGrade.trim() || dirty()} @click=${() => {
         const g = C.newGrade.replace(/\s+/g, "").replace(/학년$/, "");
         if (!g) return;
-        C.grade = g; C.newGrade = ""; C.edit = (cur()?.rows ?? []).map((r) => ({ ...r })); if (!C.edit.length) C.edit = [{ name: "", is_below: false }]; app.redraw(); }}>학년 더하기</button>
+        C.grade = g; C.newGrade = ""; C.edit = (cur()?.rows ?? []).map((r) => ({ ...r })); if (!C.edit.length) C.edit = [{ name: "", is_below: false }]; app.redraw(); }}>학년 추가</button>
     </div></div>
     ${C.grade ? html`<div class="card"><div class="ch"><h3>${C.grade} 학급</h3><span class="chip">${rows.filter((r) => r.name.trim()).length}개</span>
       ${dirty() ? html`<span class="chip warn">저장 안 됨</span>` : nothing}<span class="note">위에 있을수록 앞 학급입니다. 미달반은 학급 추천에서 빠집니다.</span></div>
       <div class="cb"><div class="diag-classes" data-testid="diag-classes">${rows.map((r, i) => html`<div class="diag-class">
         <span class="diag-n">${i + 1}</span>
-        <input aria-label=${`${i + 1}번째 학급 이름`} maxlength="40" placeholder="학급 이름" .value=${live(r.name)} @input=${(e: Event) => { const n = rowsNow(); n[i].name = (e.target as HTMLInputElement).value; C.edit = n; app.redraw(); }}>
+        <input aria-label=${`${i + 1}번째 학급 이름`} maxlength="40" placeholder="학급 이름" aria-invalid=${r.name.trim() && rows.some((x, j) => j !== i && x.name.trim() === r.name.trim()) ? "true" : nothing} .value=${live(r.name)} @input=${(e: Event) => { const n = rowsNow(); n[i].name = (e.target as HTMLInputElement).value; C.edit = n; app.redraw(); }}>
         <span class="diag-class-act"><label class="diag-inline"><input type="checkbox" aria-label=${`${i + 1}번째 학급 미달반`} .checked=${live(r.is_below)} @change=${(e: Event) => { const n = rowsNow(); n[i].is_below = (e.target as HTMLInputElement).checked; set(n); }}>미달반</label>
         <button class="btn sm" aria-label=${`${i + 1}번째 학급 위로`} ?disabled=${i === 0} @click=${() => { const n = rowsNow(); [n[i - 1], n[i]] = [n[i], n[i - 1]]; set(n); }}>위로</button>
         <button class="btn sm" aria-label=${`${i + 1}번째 학급 아래로`} ?disabled=${i === rows.length - 1} @click=${() => { const n = rowsNow(); [n[i + 1], n[i]] = [n[i], n[i + 1]]; set(n); }}>아래로</button>

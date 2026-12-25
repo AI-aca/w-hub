@@ -55,7 +55,7 @@ export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { bu
           <b>입시 ${g.school_year}학년도</b><span class=${g.status === "active" ? "chip info" : "chip"}>${g.status === "active" ? "관리 중" : "끝냄"}</span>
           <span class="note">${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, app.me.user)}</span>
           ${admin && !(archived && g.status !== "active") ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => void flip(g)}>${g.status === "active" ? "끝냄" : "다시 관리"}</button>
-            ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
+            ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봅니다(삭제하지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
         : html`<span class="note">${KO}에 등록되지 않았습니다.</span>`}
       ${admin && archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>`
         : admin
@@ -98,17 +98,17 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
     const txt = (k: "tgt" | "tch") => (e: Event) => { f[k] = (e.target as HTMLInputElement).value; };
     return html`<form class="db" style="display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--sp-3)" @submit=${go}>
         ${f.err ? html`<div role="alert" style="color:var(--bad);font-size:var(--fs-s)">${f.err}</div>` : nothing}
-        <label class="fld"><span>입시 학년도</span>${admYearSel({ value: f.year, label: `${KO} 학년도`, have: [...taken], disabled: f.busy, onChange: (v) => { f.year = v; f.err = ""; redraw(); } })}</label>
+        <label class="fld"><span>입시 학년도</span>${admYearSel({ value: f.year, label: `${KO} 학년도`, have: [...taken], disabled: f.busy, bad: !!f.err && f.err.startsWith("이미 입시"), onChange: (v) => { f.year = v; f.err = ""; redraw(); } })}</label>
         <p class="note" style="margin:0">처음 값은 학생 학년으로(중3 = 다음 학년도 입시). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</p>
         ${info ? html`<div role="group" aria-label="입시 정보" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3)">
             <b style="grid-column:1/-1">입시 정보 <small class="note">비워도 됩니다(나중에 지원·합격 표의 [고치기]에서 고침)</small></b>
             <label class="fld"><span>지원학교</span><input aria-label="지원학교" maxlength="60" ?readonly=${f.busy} .value=${live(f.tgt)} @input=${txt("tgt")}></label>
-            <label class="fld"><span>담당 강사</span><input aria-label="담당 강사" maxlength="40" ?readonly=${f.busy} .value=${live(f.tch)} @input=${txt("tch")}></label>
+            <label class="fld"><span>담당 선생님</span><input aria-label="담당 선생님" maxlength="40" ?readonly=${f.busy} .value=${live(f.tch)} @input=${txt("tch")}></label>
             <label class="fld"><span>학급</span><select class="sel" aria-label="학급" ?disabled=${f.busy} @change=${(e: Event) => { f.cls = (e.target as HTMLSelectElement).value; }}>
               <option value="" ?selected=${!f.cls}>미정</option>${FO_CLASSES.map((c) => html`<option value=${c} ?selected=${f.cls === c}>${c}</option>`)}</select></label>
             <label style="display:flex;gap:6px;align-items:center;grid-column:1/-1"><input type="checkbox" aria-label="참고용 학생" ?disabled=${f.busy} .checked=${live(f.ref)}
               @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label></div>`
-          : html`<span class="note">입시 정보(지원학교·담당 강사·학급)는 지원·합격 표의 [고치기]에서 넣습니다(입시 입력 권한).</span>`}
+          : html`<span class="note">입시 정보(지원학교·담당 선생님·학급)는 지원·합격 표의 [고치기]에서 넣습니다(입시 입력 권한).</span>`}
       </form>
       <div class="df"><button class="btn" ?disabled=${f.busy} @click=${cancel}>취소</button>
         <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;

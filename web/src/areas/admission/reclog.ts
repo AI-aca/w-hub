@@ -74,9 +74,9 @@ export function recLogMain(app: App): TemplateResult {
   const cond = condBar(app, { summary: sum, center, first: cf(html`<select class="sel" aria-label="기간" @change=${(e: Event) => { G.days = Number((e.target as HTMLSelectElement).value); again(app); }}>
       ${DAYS.map((d) => html`<option value=${d} ?selected=${G.days === d}>${daysKo(d)}</option>`)}</select>`, "기간"), body: html`
     ${cf(html`<label class="chk"><input type="checkbox" .checked=${live(G.failed)} @change=${(e: Event) => { G.failed = (e.target as HTMLInputElement).checked; again(app); }}> 실패만</label>`)}
-    ${cf(html`<input class="sel" type="search" aria-label="학생 이름 찾기" placeholder="학생 이름 검색" .value=${live(G.q)} @input=${(e: Event) => { G.q = (e.target as HTMLInputElement).value; app.redraw(); }}>`)}` });
+    ${cf(html`<input class="sel" type="search" aria-label="학생 이름 검색" placeholder="학생 이름 검색" .value=${live(G.q)} @input=${(e: Event) => { G.q = (e.target as HTMLInputElement).value; app.redraw(); }}>`)}` });
   const body = G.err ? failHere(G.err, () => { G.err = ""; void load(app); }) : !G.rows ? html`<div class="loading" role="status">불러오는 중…</div>` : html`
-    ${table(rows, cols(app, rows), G.tbl, { redraw: app.redraw, onRow: (r) => { if (r.student_id) location.hash = admHref(app.ws, r.student_id); }, label: "올리기·진단 기록", narrow: ["n", "what", "res"], empty: G.failed ? "이 기간에 실패한 기록이 없습니다." : "이 기간의 기록이 없습니다." })}`;
+    <div class="card">${table(rows, cols(app, rows), G.tbl, { redraw: app.redraw, onRow: (r) => { if (r.student_id) location.hash = admHref(app.ws, r.student_id); }, label: "올리기·진단 기록", narrow: ["n", "what", "res"], empty: G.failed ? "이 기간에 실패한 기록이 없습니다." : "이 기간의 기록이 없습니다." })}</div>`;
   if (G.rows) fillNarrow("올리기·진단 기록", 3);
   // 머리 옆 한 마디(총괄 msg_5dd1c7a93bf0 4): 300줄이 넘으면 '앞 300줄만'으로 바뀜
   const sub = html`<span class="hfacts">${G.more ? "최근 300줄만 — 기간을 줄이세요" : "최근 것부터"}</span>`;

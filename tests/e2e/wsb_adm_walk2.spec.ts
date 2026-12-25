@@ -120,7 +120,7 @@ test("(나-2) 관리 계정: 이미 있는 학생 등록 → 지원·합격에�
   const reg = dlg(page, "학생 등록");
   await press(reg.getByRole("tab", { name: "이미 있는 학생" }));
   const pk = reg.getByLabel("이미 있는 학생");
-  await type(pk.getByLabel("학생 찾기"), "가상이미");
+  await type(pk.getByLabel("학생 검색"), "가상이미");
   await press(pk.getByRole("radiogroup", { name: "넣을 학생" }).getByRole("radio").first());
   S.pickYear = await pk.getByLabel("입시 학년도").inputValue().catch(() => "?");
   S.listYear = await page.locator(".head, .main").getByLabel("입시 학년도").first().inputValue().catch(() => "?");
@@ -210,7 +210,7 @@ test("(나-2) 관리 계정: 이미 있는 학생 등록 → 지원·합격에�
   await idle(sp);
   await sp.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await sp.getByLabel("자소서 글").fill(TXT);
-  await sp.getByRole("button", { name: "저장하기" }).click();
+  await sp.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(sp, "자소서 저장").getByRole("button", { name: "저장" }).click();
   await expect(sp.locator(".ps-top .savest")).toHaveText("저장됨");
   await sp.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();

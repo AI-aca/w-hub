@@ -55,6 +55,30 @@ async function open(page: Page, email: string, path = "/#/weiz/record") {
 }
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
+/** 지원학교 고르기: 긴 학교 이름도 칸 안에 다 보임(152px 고정이면 10자쯤에서 잘렸음). 칸에 가상 긴 이름을 넣어 재고 되돌린다 */
+async function schoolFits(page: Page) {
+  const left = await page.getByLabel("지원학교", { exact: true }).evaluate((e) => {
+    const s = e as HTMLSelectElement, was = s.selectedIndex, o = new Option("가상한누리국제외국어고등학교");
+    s.add(o); s.selectedIndex = o.index;
+    const cs = getComputedStyle(s), g = document.createElement("canvas").getContext("2d")!;
+    g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const v = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - g.measureText(o.text).width;
+    o.remove(); s.selectedIndex = was;
+    return v;
+  });
+  expect(left, "지원학교 고르기에서 남는 폭(px)").toBeGreaterThanOrEqual(-1);
+}
+/** 생기부 · 자소서 가르는 색(원장님 12-24): 화면 제목 · 질문/답변 칸 머리 · 왼쪽 켜진 줄이 같은 색이고, 다른 칸 머리는 그 색이 아님. 색은 칸 자리로 칠하므로(iq.css) 칸이 바뀌면 여기서 걸린다 */
+const seen: Record<string, string> = {};
+async function tone(page: Page, ko: "생기부" | "자소서") {
+  const color = (l: ReturnType<Page["locator"]>) => l.evaluate((e) => getComputedStyle(e).color);
+  const c = await color(page.locator(".head h1.title")), th = page.locator(".content table.t thead th");
+  for (const n of [`${ko} 질문`, "문항 · 답", `${ko} 답변`]) expect(await color(th.filter({ hasText: n })), `${n} 칸 머리`).toBe(c);
+  expect(await color(page.locator(".side a.item.on")), "왼쪽 켜진 줄").toBe(c);
+  expect(await color(th.filter({ hasText: "지원학교" })), "다른 칸 머리").not.toBe(c);
+  seen[ko] = c;
+  if (seen["생기부"] && seen["자소서"]) expect(seen["생기부"], "두 화면의 색이 다름").not.toBe(seen["자소서"]);
+}
 const iqUrl = (k = "A") => `/#/weiz/interview/${S[k]}/${S["t" + k]}`;
 
 test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리·소라 관리)·가상 학생·자소서 최종제출·글자 생기부·가상 예상질문·답·옛 과학고 채점", async ({ request }) => {
@@ -104,15 +128,17 @@ test("예상질문 보기(열람): 왼쪽 생기부 기반 질문 · 자소서 �
   await tabs.getByRole("tab", { name: "과학고" }).click();
   await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
   await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "수학/과학 담당", "질문", "문항 · 답", "답변"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "수학/과학 담당", "생기부 질문", "문항 · 답", "생기부 답변"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
+  await tone(page, "생기부");
+  await schoolFits(page);
   // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로. 탭(주소 kind)은 그대로
   const yr = page.locator(".cond").getByLabel("입시 학년도", { exact: true });
   await yr.selectOption("");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "입시 학년도", "지원학교", "수학/과학 담당", "질문", "문항 · 답", "답변"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "입시 학년도", "지원학교", "수학/과학 담당", "생기부 질문", "문항 · 답", "생기부 답변"]);
   await yr.selectOption("2028");
   await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(설계 2-2: 미생성 · 생성됨 · 답변 있음, 항목 117)
-  await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^미생성\d+$/, /^생성됨\d+$/, /^답변 있음\d+$/, /^답 확인 대기\d+$/]);
+  await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^아직 없음\d+$/, /^만듦\d+$/, /^답변 있음\d+$/, /^답 확인 대기\d+$/]);
   const a = row(page, "가상질갑");
   // 관리가 아닌 계정: 단추 대신 뜻(찾기 시험 A32 — '-'만 보여 질문이 없는 줄 앎). 이 종류는 없고 다른 종류(자소서 기반)에 있으면 문항 칸에 그 수
   await expect(a.locator("td").nth(5), "생기부 기반(과학고용) 질문 없음 — 열람은 [질문 만들기] 없이 '아직 없음 · 관리가 만듦'").toHaveText("아직 없음 · 관리가 만듦");
@@ -120,6 +146,7 @@ test("예상질문 보기(열람): 왼쪽 생기부 기반 질문 · 자소서 �
   // 왼쪽 [자소서 기반 질문]으로 옮겨도 고른 탭(과학고)은 그대로
   await page.locator(".side").getByRole("link", { name: "자소서 기반 질문" }).click();
   await expect(page.getByRole("heading", { name: "자소서 기반 질문" })).toBeVisible();
+  await tone(page, "자소서");
   await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
   await expect(a.locator("td").nth(6), "문항 · 답 칸(글)").toHaveText(/^\d+문항 · 답 \d+$/);
   await expect(a.locator("td").nth(7).locator('[data-act="iq-answers"]'), "답변 칸(단추만 — 한 칸에 한 종류)").toBeVisible();
@@ -235,7 +262,7 @@ test("만들기: 학생 답이 있는 묶음은 원장만 [다시 만들기](관
   await expect(page.locator(".iq-made [data-act=iq-reset]")).toHaveText("자소서 질문과 답 삭제");
   await expect(page.getByTestId("iq-made")).toContainText("만듦");
   // 고른 질문의 칸 이름에 그림 글자 없음(총괄 (나))
-  await expect(page.getByLabel("고른 질문").locator(".iq-sec > b")).toHaveText(["면접 질문", "출제 의도", "꼬리 질문", "학생 답"]);
+  await expect(page.getByLabel("고른 질문").locator(".iq-sec > b")).toHaveText(["자소서 질문", "출제 의도", "꼬리 질문", "자소서 답변"]);
   await sizes(page, "예상질문 탭(관리)");
   await again.click();
   const d = dlg(page, "자소서 예상질문 다시 만들기");
@@ -387,7 +414,7 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await sizes(page, "6-14 첨삭(관리)");
   await shot(page, "14_첨삭_목록_1440");
   // 고치기: 색·메모만
-  await notes.locator(".ps-alist li").nth(1).getByRole("button", { name: "수정" }).click();
+  await notes.locator(".ps-alist li").nth(1).getByRole("button", { name: "고치기" }).click();
   w = dlg(page, "첨삭 고치기");
   await w.getByRole("radio", { name: /파랑/ }).click();
   await w.getByLabel(/메모/).fill("가상 고친 메모");
@@ -395,7 +422,7 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await expect(page.locator("#toasts")).toContainText("첨삭을 고쳤습니다");
   await expect(d.locator(".an-bd mark.an-mk.blue")).toHaveText("지어낸 답");
   // 409: 창을 연 사이 다른 선생님이 먼저 고침 → 창에 까닭 · [저장 안 됨] · 쓴 메모 그대로 → [새로 불러오기]
-  await notes.locator(".ps-alist li").nth(1).getByRole("button", { name: "수정" }).click();
+  await notes.locator(".ps-alist li").nth(1).getByRole("button", { name: "고치기" }).click();
   w = dlg(page, "첨삭 고치기");
   await w.getByLabel(/메모/).fill("가상 늦은 메모");
   await db`update admission.interview_annotations set ver = ver + 1, memo = '가상 다른 선생님 메모' where track_id = ${S.tA} and quote = '지어낸 답'`;
@@ -404,7 +431,7 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await expect(w.getByLabel(/메모/)).toHaveValue("가상 늦은 메모");
   await expect(page.locator(".head .savest")).toHaveText("저장 안 됨");
   await shot(page, "15_첨삭_충돌", false);
-  await w.getByRole("button", { name: "새로 불러오기" }).click();
+  await w.getByRole("button", { name: "다시 불러오기" }).click();
   await expect(notes).toContainText("가상 다른 선생님 메모");
   // 삭제(확인 창) → 학생 답은 그대로
   await notes.locator(".ps-alist li").first().getByRole("button", { name: "삭제" }).click();
@@ -439,7 +466,7 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await expect(p2.getByLabel("고른 질문").locator(".an-bd mark.an-mk.blue")).toHaveText("지어낸 답");
   await expect(p2.getByLabel("고른 질문").locator(".ps-prev"), "답이 두 번 보이지 않음").toHaveCount(0);
   await expect(p2.getByLabel("첨삭 메모")).toContainText("가상 다른 선생님 메모");
-  for (const b of ["수정", "삭제", "색·메모 달기"]) await expect(p2.getByRole("button", { name: b, exact: true })).toHaveCount(0);
+  for (const b of ["고치기", "삭제", "색·메모 달기"]) await expect(p2.getByRole("button", { name: b, exact: true })).toHaveCount(0);
   // 항목 116: 열람도 답은 읽기 전용 칸 한 칸(색은 칸 안) — 목록 문장을 누르면 그 문장을 칸에서 골라 보임(PR #115 검수 낮음 1 의 '원문 수정됨' 잘못 알림은 그대로 없음)
   await expect(p2.locator(".iq-read")).toHaveAttribute("readonly", "");
   const vn = p2.getByLabel("첨삭 메모");
@@ -463,7 +490,7 @@ test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문�
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "학부모용" })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "점수 근거" })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("진단 요약")).toContainText(`지원: ${SCH}`);
-  const rep = page.getByLabel("AI 종합 평가 리포트");
+  const rep = page.getByLabel("종합 평가");
   await expect(rep).toContainText("가상 종합 평가");
   for (const t of ["가상 관리자 전용", "SYSTEM_DATA", "999"]) await expect(rep).not.toContainText(t);
   const cards = page.locator(".bs-card");

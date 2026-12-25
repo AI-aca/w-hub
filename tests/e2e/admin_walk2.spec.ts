@@ -114,7 +114,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await expect(row(NEW)).toContainText("승인 대기");
   await shot(page, "02_계정목록_승인대기");
   await press(page.getByRole("button", { name: `${NEWN} 고치기` }));
-  let dlg = page.getByRole("dialog", { name: "계정 편집" });
+  let dlg = page.getByRole("dialog", { name: "계정 고치기" });
   await expect(dlg.getByLabel("상태")).toHaveValue("approved");
   const ws1 = dlg.locator(".perm-ws").first();
   const prow = (area: string) => ws1.locator(".perm-row").filter({ has: page.locator(`b:text-is("${area}")`) });
@@ -145,7 +145,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
 
   // 2. 거절: 다른 대기 계정 [고치기] → 상태 '차단' → [저장] → 그 사람이 [다시 확인]하면 '사용할 수 없는 계정'
   await press(page.getByRole("button", { name: `${BADN} 고치기` }));
-  dlg = page.getByRole("dialog", { name: "계정 편집" });
+  dlg = page.getByRole("dialog", { name: "계정 고치기" });
   clicks++; await dlg.getByLabel("상태").selectOption("blocked");
   await press(dlg.getByRole("button", { name: "저장" }));
   await expect(dlg, "저장이 끝나 창이 닫힘").toHaveCount(0, { timeout: 20_000 });
@@ -162,7 +162,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
 
   // 3. 넓히기: 새 선생님 학생 권한 센터 갑 → 전체 센터. 그 계정은 새로 고침 없이 창으로 돌아오면(focus) 을 센터 학생도 보임(총괄 결정 12-23)
   await press(page.getByRole("button", { name: `${NEWN} 고치기` }));
-  dlg = page.getByRole("dialog", { name: "계정 편집" });
+  dlg = page.getByRole("dialog", { name: "계정 고치기" });
   await press(prow("학생").locator(".cens").getByRole("button", { name: "전체 센터", exact: true }));
   await press(dlg.getByRole("button", { name: "저장" }));
   await expect(dlg, "저장이 끝나 창이 닫힘").toHaveCount(0, { timeout: 20_000 });
@@ -176,7 +176,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
 
   // 4. 빼기: 학생 → 없음, 대신 수업 = 열람(실전특강 메뉴). 그 계정이 새로 고침 없이 학생을 누르면 서버 403 → 권한을 다시 읽고 안내와 함께 홈으로 · 메뉴도 바뀜
   await press(page.getByRole("button", { name: `${NEWN} 고치기` }));
-  dlg = page.getByRole("dialog", { name: "계정 편집" });
+  dlg = page.getByRole("dialog", { name: "계정 고치기" });
   await press(prow("학생").getByRole("button", { name: "없음", exact: true }));
   await press(prow("수업").getByRole("button", { name: "열람", exact: true }));
   await press(dlg.getByRole("button", { name: "저장" }));
@@ -232,7 +232,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await press(side(page, "계정·권한"));
   await idle(page);
   await press(page.getByRole("button", { name: `${NEWN} 고치기` }));
-  dlg = page.getByRole("dialog", { name: "계정 편집" });
+  dlg = page.getByRole("dialog", { name: "계정 고치기" });
   await press(prow("수업").getByRole("button", { name: "없음", exact: true }));
   await press(dlg.getByRole("button", { name: "저장" }));
   await expect(dlg, "저장이 끝나 창이 닫힘").toHaveCount(0, { timeout: 20_000 });
@@ -241,18 +241,18 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   done("4-3. 모두 빼기", "-", "새로 고침 없이 창으로 돌아오면 '아직 맡은 업무가 없습니다'");
 
   // 5. 기준 자료: 센터 을 '사용 안 함' → 계정 창의 센터 고르기에서 빠짐 / 학교 이름 고치기 → 새로 고쳐도 남음
-  await press(side(page, "센터·학교·강사"));
+  await press(side(page, "센터·학교·선생님"));
   await idle(page);
   const card = (k: string) => page.locator(`[data-org=${k}]`);
   await press(card("center").getByRole("button", { name: `${CB} 고치기` }));
-  dlg = page.getByRole("dialog", { name: "센터 편집" });
+  dlg = page.getByRole("dialog", { name: "센터 고치기" });
   await press(dlg.locator("label.fld").filter({ has: page.locator("span:text-is('사용')") }).locator("input[type=checkbox]"));
   await press(dlg.getByRole("button", { name: "저장" }));
   await expect(dlg, "저장이 끝나 창이 닫힘").toHaveCount(0, { timeout: 20_000 });
   await toastHas(page, "저장했습니다");
   await expect(card("center").locator("tbody tr").filter({ hasText: CB })).toContainText("사용 안 함");
   await press(card("school").getByRole("button", { name: `${SCH} 고치기` }));
-  dlg = page.getByRole("dialog", { name: "학교 편집" });
+  dlg = page.getByRole("dialog", { name: "학교 고치기" });
   await type(dlg.getByLabel("이름 (40자까지)"), SCH2);
   await press(dlg.getByRole("button", { name: "저장" }));
   await expect(dlg, "저장이 끝나 창이 닫힘").toHaveCount(0, { timeout: 20_000 });
@@ -264,7 +264,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await press(side(page, "계정·권한"));
   await idle(page);
   await press(page.getByRole("button", { name: `${NEWN} 고치기` }));
-  dlg = page.getByRole("dialog", { name: "계정 편집" });
+  dlg = page.getByRole("dialog", { name: "계정 고치기" });
   await press(prow("학생").getByRole("button", { name: "열람", exact: true }));
   await expect(prow("학생").locator(".cens").getByRole("button", { name: CA, exact: true })).toBeVisible();
   await expect(prow("학생").locator(".cens").getByRole("button", { name: CB, exact: true }), "사용 안 함 센터는 권한 범위로 못 고름").toHaveCount(0);

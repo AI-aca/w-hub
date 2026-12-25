@@ -6,6 +6,9 @@
 //   run <작업> --apply [옵션]          실제 넣기(commit)
 //   undo <작업> [--apply]              되돌리기(기본은 시험 실행 rollback, 지울 개수만)
 //   undo-sql <작업> [--apply]          되돌리기 SQL(자료 없음 — SQL 편집기에 붙여도 됨)
+// 옵션(mock_users·weiz2028·mock_exams·naesin_papers·naesin_results): --confirm-prod=<W-HUB ref> · --approval="<승인 근거>"
+//                   실서버로 보이는 곳에 run --apply·undo --apply(·undo-sql --apply) 할 때 둘 다 필요(배포 도구 tools/deploy.mjs 와 같은 이름).
+//                   시험 DB 에는 필요 없음. 승인 글은 실행 기록에 남으니 이름·연락처를 적지 않는다. 나머지 작업(record·sci·ysie)은 아래 --live-ok
 // 옵션(mock_exams): --new-students=2028,2027  명부에 없는 우리 센터 응시자를 새 학생으로 만들 학년도(기본: 만들지 않음 → 보존용 기록)
 //                   --decide=<파일>           원장님 확인 결과(번호만, 51번 17-6) · --review=<파일>  확인 목록(번호만)을 파일로
 //                   --allow-shrink            옛 시험 응시 줄이 줄거나 빈 것을 그래도 넣기
@@ -18,6 +21,7 @@
 //                   --gifted=column|skip  옛 영재학교 결과(result_gifted) 처리 — 넣기(run)는 이 값이 꼭 있어야 함. column = 영재학교 칸(0017)으로:
 //                                         합·불 → 영재학교 최종, 대기·'-'·빈 값 → 빈 값, 그 밖은 넣지 않고 목록(gifted_bad). skip = 옮기지 않음(미리 보기에 값별 수)
 // 옵션(ysie — 외고·국제고, 7-C): --school-years 는 sci 와 같음(넣기는 꼭 있어야 함). 학생 잇기 옵션(--same-center·--fill-school)도 같음. --live-ok=<jobs/ysie_src.ts LIVE_OK>
+//                   --decide=<파일>       같은 이름 학생처럼 사람이 정해야 하는 옛 학생의 답(번호만): {"decide": [{"old_id": "<옛 학생 번호>", "to": "new"|"skip"|"<W-HUB 학생 번호>"}]}
 // 옵션(record·sci 학생 잇기): --same-center=link|stop  link = 이름·센터가 같고 W-HUB 에 그 이름이 한 명뿐(사용 중·동명 번호 0)이면 학교가 달라도 같은 학생으로 잇는다
 //                                         (W-HUB 학교는 바꾸지 않음). stop(기본) = 학교까지 같을 때만 잇고 나머지는 확인 필요
 //                   --fill-school         --same-center=link 로 이은 학생의 W-HUB 학교가 빈칸이면 옛 학교로 채운다(되돌리기에서 빈칸으로)
@@ -30,11 +34,11 @@
 //   W-HUB 는 5분짜리 임시 로그인 역할). 아니면 환경 변수 SOURCE_DB_URL·TARGET_DB_URL(없으면 실행할 때 묻는다 — 화면·셸 기록에 안 남음).
 // 옵션 읽기는 run_opts.ts. 개인정보: 옛 자료는 SQL 글자에 넣지 않고 매개변수로만 보낸다(lib.ts 머리말). 출력·파일에는 개수·번호만.
 import postgres from "postgres";
-import { assertTargetRef, cliLogin, cliReadOnlyQuery, mask, type PgTarget, pgOptions, rememberSecret } from "./conn.ts";
+import { assertTargetRef, cliLogin, cliReadOnlyQuery, mask, type PgTarget, pgOptions, rememberSecret, WHUB_REFS } from "./conn.ts";
 import { ExtractResult, IN_DDL, IN_INSERT, IN_ROWS, type Job, parseFor, plBlock, sha256, undoScript } from "./lib.ts";
 import { JOBS } from "./jobs/index.ts";
 import { looksLive, optsOf } from "./run_opts.ts";
-export { newStudentsOpt, schoolYearsOpt, yearsOpt } from "./run_opts.ts";
+export { decideOpt, newStudentsOpt, schoolYearsOpt, yearsOpt } from "./run_opts.ts";
 
 export type OnQuery = (query: string, params: unknown[]) => void;
 /** 접속 대상: 주소 글자 또는 임시 로그인 역할(conn.ts) */
@@ -90,7 +94,7 @@ const sorted = (v: unknown): unknown => Array.isArray(v) ? v.map(sorted)
 const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 class Rollback extends Error {}
 
-export interface LoadOpt { apply: boolean; runBy: string; opts?: Record<string, unknown>; onQuery?: OnQuery; insertTimeoutMs?: number; timeoutMin?: number }
+export interface LoadOpt { apply: boolean; runBy: string; opts?: Record<string, unknown>; onQuery?: OnQuery; insertTimeoutMs?: number; timeoutMin?: number; approval?: string }
 
 /** 자료 넣기 뒤 문장마다의 시간 한도(분). 접속 역할의 기본 한도(Supabase 는 짧음 — 실제 과학고 넣기가 여기서 멈춤, 12-09) 대신 이 트랜잭션에서만 */
 export const STATEMENT_TIMEOUT_MIN = 60;
@@ -147,7 +151,7 @@ export async function load(job: Job, targetUrl: Target, data: ExtractResult, opt
       const report = job.report ? (await stage("요약", () => tx.unsafe(`select (${job.report!.trim().replace(/;\s*$/, "")}) as r`), undefined, min))[0].r : null;
       const [run] = await stage("실행 기록", async () => await tx`insert into core.migration_runs (source, target, rows_in, rows_out, source_hash, result, detail, run_by)
         values (${job.source}, ${job.target}, ${data.rows.length}, ${Number((c as Record<string, unknown>).rows)}, ${await sha256(JSON.stringify(data.rows))}, 'ok',
-                ${tx.json({ job: job.id, check: data.check, report, opts: optSummary(opt.opts) } as never)}, ${opt.runBy}) returning id`, undefined, min);
+                ${tx.json({ job: job.id, check: data.check, report, opts: optSummary(opt.opts), ...(opt.approval ? { approval: opt.approval } : {}) } as never)}, ${opt.runBy}) returning id`, undefined, min);
       out = { run_id: String(run.id), target_check: c, report };
       if (!opt.apply) throw new Rollback();
     });
@@ -255,9 +259,31 @@ export async function targetRaw(args: string[]) { return argVal(args, "target") 
 export { looksLive };
 /** 확인 글자가 있는 작업(job.liveConfirm)은 실서버로 보이는 곳에 넣기·되돌리기를 할 때 --live-ok=<글자> 가 같아야 한다. 접속하기 전에 본다 */
 export function assertLiveOk(job: Job, target: string, args: string[]): void {
-  if (!job.liveConfirm || !looksLive(target)) return;
+  if (!looksLive(target)) return;
+  if (job.prodConfirm) assertProdOk(job, target, args);
+  if (!job.liveConfirm) return;
   const got = args.find((a) => a.startsWith("--live-ok="))?.slice(10);
   if (got !== job.liveConfirm) throw new Error(`넣는 곳이 실서버로 보입니다. 작업 ${job.id} 은(는) 시험 DB 용이라, 실제로 넣거나 되돌리려면 원장님 승인 뒤 --live-ok=<확인 글자> 를 함께 넘기세요(확인 글자는 jobs/${job.id}.ts). 아무것도 하지 않았습니다.`);
+}
+
+/** --approval=<승인 근거>(200자까지). 없으면 빈 글 */
+export function approvalOf(args: string[]): string {
+  const v = (args.find((a) => a.startsWith("--approval="))?.slice(11) ?? "").trim();
+  if (v.length > 200) throw new Error("--approval 은 200자까지입니다. 아무것도 하지 않았습니다.");
+  return v;
+}
+/** job.prodConfirm: 배포 도구와 같은 두 가지(--confirm-prod=<넣는 곳 ref> · --approval=<승인 근거>)가 모두 있어야 한다. 접속하기 전에 본다.
+ *  넣는 곳을 주소로 주면(ref 를 모름) W-HUB ref 와 견준다. 옛 DB·모르는 곳은 앞에서 그 까닭으로 멈춘다 */
+function assertProdOk(job: Job, target: string, args: string[]): void {
+  const cliRef = target.startsWith("cli:") && target !== "cli:unknown" ? target.slice(4) : "";
+  if (cliRef) assertTargetRef(cliRef);
+  const ref = cliRef || WHUB_REFS[0];
+  const got = args.find((a) => a.startsWith("--confirm-prod="))?.slice(15);
+  const stop = (why: string) => new Error(`넣는 곳이 실서버로 보입니다. ${why} 작업 ${job.id} 을(를) 실제로 넣거나 되돌리려면 원장님 승인 뒤 --confirm-prod=${ref} 와 --approval="<승인 근거>" 를 함께 넘기세요. 아무것도 하지 않았습니다.`);
+  if (got === undefined) throw stop("--confirm-prod 가 없습니다.");
+  if (got !== ref) throw stop("--confirm-prod 값이 넣는 곳과 다릅니다.");
+  const why = approvalOf(args);
+  if (!why || /^<.*>$/.test(why)) throw stop("--approval(승인 근거)이 비었습니다.");
 }
 
 /** --statement-timeout=<분>: 1~240 정수. 없으면 기본(STATEMENT_TIMEOUT_MIN) */
@@ -308,7 +334,7 @@ async function main(args: string[]) {
       delete p.review;
       console.log("미리 보기(쓰지 않음):", JSON.stringify(p, null, 1));
     } else {
-      const r = await load(job, t, data, { apply, runBy: "run.ts", opts, timeoutMin: tmin });
+      const r = await load(job, t, data, { apply, runBy: "run.ts", opts, timeoutMin: tmin, approval: approvalOf(args) });
       console.log(`${apply ? "반영" : "시험 실행(되돌림)"} 완료:`, JSON.stringify(r));
     }
   } else {

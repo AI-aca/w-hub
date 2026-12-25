@@ -84,7 +84,7 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 .mq-box{max-width:100%;overflow-x:auto}
 .mq-cmp,.mq-facts{border-collapse:separate;border-spacing:0;font-size:var(--fs-m);width:100%}
 .mq-cmp th,.mq-cmp td,.mq-facts th,.mq-facts td{border-bottom:1px solid var(--line2);padding:var(--sp-2) var(--sp-3);text-align:center;vertical-align:middle}
-.mq-cmp thead th{background:var(--th-plain);color:var(--ink2);font-size:var(--fs-s);font-weight:700}
+.mq-cmp thead th{font-size:var(--fs-s)}
 .mq-cmp th small,.mq-cmp td small{display:block;font-size:var(--fs-xs);font-weight:400;color:var(--mute)}
 .mq-cmp tbody th,.mq-facts th{width:140px;color:var(--ink2);font-size:var(--fs-s);font-weight:600;text-align:left;white-space:nowrap}
 .mq-cmp .mq-me{background:var(--brand-tint)}
@@ -92,6 +92,13 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 .mq-cmp td.ne{background:var(--warn-soft);color:var(--warn)}
 .mq-cmp td .mq-mk{color:inherit;font-weight:700}
 .mq-facts{width:auto;min-width:360px}
+.mq-lead{margin:0 0 var(--sp-2)}
+.mq-warn{margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--ink2);font-size:var(--fs-s)}
+.mq-warn b{color:var(--warn)}
+.mq-warn .btn{margin-left:var(--sp-2)}
+.mq-ck{width:18px;height:18px}
+.mq tr.mq-unsure td{background:var(--warn-soft)}
+.mq-cmp td.mq-tests{text-align:left}
 .mq-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--sp-2);margin-top:var(--sp-3)}
 .mq-acts.mq-one{grid-template-columns:minmax(180px,240px)}
 .btn.mq-act{height:auto;min-height:56px;flex-direction:column;gap:var(--sp-hair);white-space:nowrap;text-align:center;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m)}
@@ -119,6 +126,5 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 
 /* 관리 › 영역 열기·닫기(areas.ts): 작업공간마다 카드 하나 · 확인 창의 가려지는 것 목록 */
 .area-card{margin-top:var(--sp-3)}
-.area-card h3{margin:0 0 var(--sp-2)}
 .area-hide{margin:var(--sp-2) 0;padding-left:var(--sp-5)}
 .area-hide li{margin:var(--sp-1) 0}

@@ -1,8 +1,8 @@
 // 항목 116 끝까지 해 보는 시험 — 화면에서 누른 것이 진짜 서버 함수까지 가고, AI·파일 저장소만 시험 서버 안의 가짜(tests/local/fake_ai.ts · fake_storage.ts)가 받는다.
 //   묶음 1(AI 줄기): 지원학교 조합이 다른 가상 학생 넷(과학고만 둘·영재학교만·둘 다)이 반영 학기 네 가지(1-2·2-1·2-2·3-1까지)를 하나씩 골라 [생기부 올리기] → 서버가 글자 바꾸기·근거 뽑기·조언을
-//   가짜 AI 로 돌림 → 목록 점수 = 6-2 계산 → 학부모용·교사용 진단 결과표와 점수 근거가 그 학기로 나옴 → 학부모용 인쇄 미리 보기.
+//   가짜 AI 로 돌림 → 목록 점수 = 6-2 계산 → 학부모용·선생님용 진단 결과표와 점수 근거가 그 학기로 나옴 → 학부모용 인쇄 미리 보기.
 //   (진단이 있는 줄에는 목록에 [생기부 올리기]가 없고 다시 올리기는 학생 한 명 화면에서 한다 — 그 화면은 학생 화면 PR 이 고치는 중이라 학생마다 한 번씩)
-//   (원장님 기준: 어떤 학기를 골라 돌리든 학부모용·교사용 점수와 산정 근거가 나와야 한다 · 과학고만 지원한 학생도 생기부 진단 결과표가 나와야 한다)
+//   (원장님 기준: 어떤 학기를 골라 돌리든 학부모용·선생님용 점수와 산정 근거가 나와야 한다 · 과학고만 지원한 학생도 생기부 진단 결과표가 나와야 한다)
 // 자료는 모두 가상. 입시 영역·AI 키 자리·지시문은 이 시험 DB 에만 넣는다. 사진은 SHOTS_DIR 아래 adm_chain/.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -73,7 +73,7 @@ test("준비: 지원학교 조합이 다른 가상 학생 넷(과학고만 둘 �
   }
 });
 for (const [i, run] of RUNS.entries()) {
-  test(`AI 줄기 ${i + 1}. ${run.sci && run.gifted ? "영재학교·과학고" : run.sci ? "과학고만" : "영재학교만"} 학생 · 반영 학기 ${run.label}: 화면에서 올리기 → 서버가 가짜 AI 로 진단 → 목록 점수 = 6-2 계산 → 학부모용·교사용·점수 근거 → 인쇄 미리 보기`, async ({ page, request }) => {
+  test(`AI 줄기 ${i + 1}. ${run.sci && run.gifted ? "영재학교·과학고" : run.sci ? "과학고만" : "영재학교만"} 학생 · 반영 학기 ${run.label}: 화면에서 올리기 → 서버가 가짜 AI 로 진단 → 목록 점수 = 6-2 계산 → 학부모용·선생님용·점수 근거 → 인쇄 미리 보기`, async ({ page, request }) => {
     test.setTimeout(180_000);
     const NAME = run.name;
     const want = scoreByStage(FULL, run.stage, DEFAULT_SCORING).currentTotal;
@@ -99,15 +99,15 @@ for (const [i, run] of RUNS.entries()) {
     expect(kinds.filter((k) => k !== "advice").sort(), "가짜 AI 를 실제로 거침(PDF 1 · 근거 넷)").toEqual(["A1", "A2", "A3", "GATE", "pdf"]);
     await shot(page, `${i + 1}_${run.stage}_목록`);
 
-    await row(page, NAME).getByRole("link", { name: "결과표 보기" }).click();
+    await row(page, NAME).getByRole("link", { name: "결과표 · 점수 근거" }).click();
     const rep = page.getByRole("dialog", { name: "진단 결과표" });
     await expect(rep.locator(".bv-t")).toContainText(NAME);
     await expect(rep.locator(".dg-ring .c b").first(), "학부모용 점수(점수 링)").toHaveText(String(want));
     await shot(page, `${i + 1}_${run.stage}_학부모용`);
-    await rep.getByRole("tab", { name: "교사용" }).click();
-    await expect(rep.getByRole("tab", { name: "교사용" })).toHaveAttribute("aria-selected", "true");
-    await expect(rep.locator(".dg-ring .c b").first(), "교사용 점수(점수 링)").toHaveText(String(want));
-    await shot(page, `${i + 1}_${run.stage}_교사용`);
+    await rep.getByRole("tab", { name: "선생님용" }).click();
+    await expect(rep.getByRole("tab", { name: "선생님용" })).toHaveAttribute("aria-selected", "true");
+    await expect(rep.locator(".dg-ring .c b").first(), "선생님용 점수(점수 링)").toHaveText(String(want));
+    await shot(page, `${i + 1}_${run.stage}_선생님용`);
     await rep.getByRole("tab", { name: "점수 근거" }).click();
     const basis = page.getByRole("dialog", { name: "점수 근거" });
     await expect(basis.locator(".bv-t")).toContainText(NAME);

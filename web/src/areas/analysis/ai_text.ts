@@ -3,7 +3,7 @@
 //   원문을 고치면 검수 화면이 '분석한 뒤 원문을 고쳤음'을 보이고 [분석 다시]를 권한다(서버 checksOf stale · 총괄 ㉯ · 독립 점검 Rvk98 꼭 고칠 것 2).
 //   그림 위치(box)는 여기서 고치지 않는다(글자만). 모르는 블록은 글로 보이기만 한다.
 //   저장은 창을 열 때 받은 그 쪽의 고친 때(ea)를 함께 보낸다 — 그사이 다른 분이 고쳤으면 서버가 쓰지 않고 그분의 원문을 돌려준다(검수 Rv286 꼭 3).
-//   [고친 이력](anaAiPageEdits, 0037 ai_page_edits)은 그 쪽의 최근 30판을 보이고, 고른 판을 고칠 사본으로 불러온다(저장해야 반영 — 검수 Rv286 좋은 6).
+//   [고친 기록](anaAiPageEdits, 0037 ai_page_edits)은 그 쪽의 최근 30판을 보이고, 고른 판을 고칠 사본으로 불러온다(저장해야 반영 — 검수 Rv286 좋은 6).
 //     이력은 창 위에 창을 겹치지 않고 같은 창 안에서 원문 자리와 바꿔 보인다([돌아가기]로 원문).
 //   칸을 처음 고치는 순간 한 번 다시 그려 [이 쪽 원문 저장]을 켠다 — live() 는 칸의 지금 값과 같으면 손대지 않아 커서가 튀지 않는다.
 //   내신 분석 보기 권한(편집 아님)이면 읽기 전용 '시험지 원문 보기': 칸을 잠그고 [AI 원본으로]·[이 쪽 원문 저장]·[이 판 불러오기]를 두지 않으며 저장도 부르지 않는다(서버도 403).
@@ -13,6 +13,7 @@ import { api } from "../../shared/core/api";
 import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { grow } from "../../shared/ui/textbox";
 import { ask, errMsg, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
+import { askConflict } from "../../shared/ui/conflict";
 import { can, type App } from "../../shell/app";
 import { AIS, tick } from "./ai_state";
 
@@ -65,7 +66,7 @@ function body(): TemplateResult {
   if (!p || !w) return html`<div class="db"><p class="note">읽은 쪽이 없습니다.</p></div>`;
   const qs = arr(w.questions) as J[], sh = arr(w.shared) as J[], rv = arr(w.review) as J[];
   return html`<div class="db tx">
-    <div class="an-tools"><label class="note">쪽 <select aria-label="원문 쪽" ?disabled=${T.busy} @change=${(e: Event) => void move(Number((e.target as HTMLSelectElement).value))}>
+    <div class="an-tools"><label class="note">쪽 <select class="sel" style="width:auto" aria-label="원문 쪽" ?disabled=${T.busy} @change=${(e: Event) => void move(Number((e.target as HTMLSelectElement).value))}>
       ${T.pages.map((x, i) => html`<option value=${i} ?selected=${i === T.at}>${x.seq}쪽${x.transcript_edit ? " · 고침" : ""}</option>`)}</select></label>
       <span class="note">쪽 종류 ${str(w.kind) || "없음"}${p.transcript_edit ? ` · ${p.edited_by ?? ""} 고침` : " · AI 원본"}</span></div>
     <div class="tx-two">
@@ -84,18 +85,18 @@ function body(): TemplateResult {
         ${!qs.length && !sh.length ? html`<p class="note">이 쪽에는 문항이 없습니다.</p>` : nothing}`}
       </div></div></div>
     <div class="df">${T.hist ? html`<button class="btn" @click=${() => { T.hist = null; dlg?.redraw(); }}>돌아가기</button>` : html`${T.ed && p.transcript_edit ? html`<button class="btn" ?disabled=${T.busy} @click=${() => void save(true)}>AI 원본으로</button>` : nothing}
-      <button class="btn" ?disabled=${T.busy} @click=${() => void history()}>고친 이력</button>
+      <button class="btn" ?disabled=${T.busy} @click=${() => void history()}>고친 기록</button>
       <span class="sp"></span>${T.ed ? html`<button class="btn pri" ?disabled=${T.busy || !T.dirty} @click=${() => void save(false)}>${T.busy ? "저장하는 중…" : "이 쪽 원문 저장"}</button>`
-        : html`<span class="note" data-testid="tx-readonly">보기 권한이라 원문을 고칠 수 없습니다.</span>`}`}</div>`;
+        : html`<span class="note" data-testid="tx-readonly">열람 권한이라 원문을 고칠 수 없습니다.</span>`}`}</div>`;
 }
 
-/** 고친 이력 자리(원문 자리와 바꿔 보임): 최근 판들 — 편집 권한이면 [이 판 불러오기](고칠 사본으로, 저장해야 반영) */
+/** 고친 기록 자리(원문 자리와 바꿔 보임): 최근 판들 — 편집 권한이면 [이 판 불러오기](고칠 사본으로, 저장해야 반영) */
 function histPanel(p: TPage, list: Edit[]): TemplateResult {
   const use = (x: Edit) => {
     T.work = structuredClone((x.reset ? p.transcript : x.transcript) ?? {}) as J; T.dirty = true; T.hist = null; dlg?.redraw();
     toast("그 판을 불러왔습니다. [이 쪽 원문 저장]을 눌러야 반영됩니다.", "ok");
   };
-  return html`<p class="note"><b>${p.seq}쪽 원문 고친 이력</b> · 최근 판부터</p>${list.length ? html`<div class="tbox"><table class="t" aria-label="원문 고친 이력"><thead><tr><th>고친 때</th><th>고친 분</th><th>내용</th><th></th></tr></thead>
+  return html`<p class="note"><b>${p.seq}쪽 원문 고친 기록</b> · 최근 판부터</p>${list.length ? html`<div class="tbox"><table class="t" aria-label="원문 고친 기록"><thead><tr><th>고친 때</th><th>고친 사람</th><th>내용</th><th></th></tr></thead>
     <tbody>${list.map((x) => html`<tr><td>${ymdhm(x.at)}</td><td>${x.by}</td><td class="note">${x.reset ? "AI 원본으로 되돌림" : `문항 ${arr(x.transcript?.questions).length}개`}</td>
       <td>${T.ed ? html`<button class="btn sm" ?disabled=${T.busy} @click=${() => use(x)}>이 판 불러오기</button>` : nothing}</td></tr>`)}</tbody></table></div>`
     : html`<p class="note">이 쪽은 아직 고친 적이 없습니다.</p>`}`;
@@ -110,15 +111,15 @@ let appRef: App | null = null;
 async function save(reset: boolean): Promise<void> {
   const p = cur();
   if (!p || T.busy || !T.ed) return;
-  if (reset && !(await ask("AI 원본으로", "이 쪽에서 사람이 고친 원문을 지우고 AI 가 읽은 원문으로 되돌릴까요?", "되돌리기", "돌아가기"))) return;
+  if (reset && !(await ask("AI 원본으로", "이 쪽에서 사람이 고친 원문을 삭제하고 AI 가 읽은 원문으로 되돌릴까요?", "되돌리기", "돌아가기"))) return;
   T.busy = true; dlg?.redraw();
   try {
     const r = await api<{ conflict?: boolean; edited_by?: string }>("anaAiPageEdit", { run_id: AIS.runId, page_key: p.page_key, transcript: reset ? null : T.work, base: p.ea ?? "" });
     if (r.conflict) {
-      // 다른 분이 먼저 이 쪽을 고침: 그분의 원문을 불러와 보이고, 내 고침은 버린다(다시 고쳐 저장). 내 것이 필요하면 [고친 이력]에서 볼 수 없으므로 먼저 묻는다
+      // 다른 분이 먼저 이 쪽을 고침: 그분의 원문을 불러와 보이고, 내 고침은 버린다(다시 고쳐 저장). 내 것이 필요하면 [고친 기록]에서 볼 수 없으므로 먼저 묻는다
       const keep = T.work;
       T.busy = false;
-      const mine = await ask("다른 분이 먼저 고쳤습니다", `이 쪽 원문을 ${r.edited_by || "다른 분"}이(가) 먼저 고쳐 저장했습니다. 그분의 원문을 불러올까요? [내 것으로 바꾸기]를 누르면 그분의 고침 위에 내 고침을 저장합니다(그분의 고침은 [고친 이력]에 남음).`, "내 것으로 바꾸기", "그분 원문 불러오기");
+      const mine = await askConflict(`이 쪽 원문을 ${r.edited_by || "다른 분"}이(가) 먼저 고쳐 저장했습니다. 그분의 원문을 불러올까요? [내 것으로 바꾸기]를 누르면 그분의 고침 위에 내 고침을 저장합니다(그분의 고침은 [고친 기록]에 남음).`, { mine: "내 것으로 바꾸기", keep: "그분 원문 불러오기" });
       await load();
       if (mine) { T.work = keep; T.dirty = true; await save(reset); }
       return;
@@ -137,7 +138,7 @@ async function load(): Promise<void> {
   pick(i);
 }
 
-/** [고친 이력]: 이 쪽의 최근 판들을 받아 원문 자리에 보인다(창을 겹치지 않음) */
+/** [고친 기록]: 이 쪽의 최근 판들을 받아 원문 자리에 보인다(창을 겹치지 않음) */
 async function history(): Promise<void> {
   const p = cur();
   if (!p) return;

@@ -49,7 +49,7 @@ function closeMsg(a: Area, ws: string, all: Area[]): TemplateResult {
     ${part.length ? html`<li>메뉴 <b>${part.join(" · ")}</b> 안에서 이 영역 화면이 사라집니다(다른 영역이 열려 있어 메뉴는 남음 — 이 영역 권한만 있는 선생님에게는 메뉴도 사라짐).</li>` : nothing}
     <li>이 영역 권한이 있는 선생님 <b>${a.members}명</b>은 이 영역 화면과 자료를 바로 볼 수 없습니다.</li>
     ${ALSO[a.area] ? html`<li>${ALSO[a.area]}</li>` : nothing}
-  </ul><p class="note">자료와 권한은 지우지 않습니다. 이 화면에서 [열기]를 누르면 그대로 돌아옵니다.</p>`;
+  </ul><p class="note">자료와 권한은 삭제하지 않습니다. 이 화면에서 [열기]를 누르면 그대로 돌아옵니다.</p>`;
 }
 function openMsg(a: Area, ws: string, all: Area[]): TemplateResult {
   const { gone, part } = menusOf(a, all);
@@ -70,7 +70,7 @@ async function toggle(app: App, a: Area, ws: string): Promise<void> {
     await api("areaReadySet", { workspace_id: a.workspace_id, area: a.area, ready: to, from: a.ready });
     toast(to ? `${a.name} 영역을 열었습니다.` : `${a.name} 영역을 닫았습니다. [열기]로 되돌릴 수 있습니다.`);
   } catch (e) {
-    toast(e instanceof ApiError && e.code === "area_changed" ? "다른 창에서 먼저 바꿨습니다. 목록을 새로 불러왔습니다." : errMsg(e), "bad");
+    toast(e instanceof ApiError && e.code === "area_changed" ? "다른 창에서 먼저 바꿨습니다. 목록을 다시 불러왔습니다." : errMsg(e), "bad");
   }
   S.busy = ""; S.areas = null;
   await load(app);
@@ -92,7 +92,7 @@ export function areasMain(app: App): TemplateResult {
             aria-label=${`${w.name} ${a.name} ${a.ready ? "닫기" : "열기"}`} @click=${() => toggle(app, a, w.name)}>${a.ready ? "닫기" : "열기"}</button>` },
       ];
       S.t[w.id] ??= { sort: "", desc: false };
-      return html`<div class="card area-card"><h3>${w.name}</h3>${table(rows, cols, S.t[w.id], { redraw: app.redraw, label: `${w.name} 영역`, empty: "영역이 없습니다." })}</div>`;
+      return html`<div class="card area-card"><div class="ch"><h3>${w.name}</h3></div>${table(rows, cols, S.t[w.id], { redraw: app.redraw, label: `${w.name} 영역`, empty: "영역이 없습니다." })}</div>`;
     });
   return html`${head({ title: "영역 열기·닫기" })}<div class="content">
     <p class="note">닫은 영역은 원장님을 포함해 모두의 메뉴에서 사라집니다. 자료와 권한은 그대로 두므로 [열기]로 언제든 되돌릴 수 있습니다.</p>${body}</div>`;

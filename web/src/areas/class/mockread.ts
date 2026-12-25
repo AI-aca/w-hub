@@ -44,7 +44,7 @@ export function mockFromScores(app: App, sid: string, name: string): TemplateRes
         <tbody>${d.exams.map((e) => {
           const r = d.rows.find((x) => x.exam_id === e.id && x.student_id === sid);
           const cell = (v: number | null | undefined, mx: number) => html`<td class="num">${f1(v)}<small class="note">/${fmax(mx)}</small></td>`;
-          return html`<tr><td style="white-space:nowrap"><b>${e.school_year}학년도 ${e.round}차</b> <span class="note">${e.title}</span>${e.in_mock_total ? nothing : html` <span class="chip">모의 종합 반영 안 함</span>`}</td>
+          return html`<tr><td class="l" style="white-space:nowrap"><b>${e.school_year}학년도 ${e.round}차</b> <span class="note">${e.title}</span>${e.in_mock_total ? nothing : html` <span class="chip">모의 종합 반영 안 함</span>`}</td>
             ${cell(r?.mt, e.max.mt)}${cell(r?.st, e.max.st)}${cell(r?.tot, e.max.tot)}${cell(r?.conv, e.max.conv)}
             <td class="num">${r?.rank != null ? `${r.rank} / ${e.n}명` : "점수 없음"}</td><td class="num">${fp(r?.pct, "-")}</td>
             <td><a class="btn sm" href=${href(app.ws, "mock", String(e.id), "total")} aria-label=${`${e.school_year}학년도 ${e.round}차 종합성적 열기`}>열기</a></td></tr>`;

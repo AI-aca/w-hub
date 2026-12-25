@@ -14,6 +14,7 @@ const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? 
 import { type Change, diffs, logChanges } from "../../lib/class_change.ts";
 import { cellChanges, cellsSnap, SESSION_FIELDS, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow } from "../../lib/class_tt.ts";
 import cells from "./cells.ts";
+import { labelAfter, weekPlans, WEEKS_MAX } from "../../lib/week_label.ts";
 
 type Cell = { class_id: number; subject_id: number | null; staff_id: string | null; note: string };
 
@@ -81,6 +82,75 @@ export async function fillWeekIdTerm(tx: Tx, termId: number) {
            where s.term_id = ${termId} and s.week_id is distinct from (select w.id from class.weeks w where w.term_id = s.term_id and w.category = '수학' and w.label = s.week_label and s.week_label <> '' order by w.id limit 1)`;
 }
 
+type SlotRow = { id: number; weekday: number; start_t: string; end_t: string };
+const WEEKS_BAD = `몇 주는 1~${WEEKS_MAX} 사이 정수로 넣어 주세요.`;
+/** 요일 틀(slots)을 한 주 날짜(dates — 요일 → 날짜)에 복사해 회차를 만든다. dates 에 없는 요일(휴강이라 건너뛰는 날)은 넣지 않는다. 주차 일괄 생성이 주마다 부른다 */
+async function fillWeek(tx: Tx, ws: string, me: { email: string }, t: { id: number; course_id: number }, all: SlotRow[], dates: Record<string, unknown>, label: string) {
+  const slots = all.filter((s) => dates[String(s.weekday)]);
+  let n = 0, existed = 0, filled = 0;
+  const made: Change[] = [];
+  await ensureWeek(tx, ws, me.email, t, label); // 같은 이름의 진도 주차가 없으면 같이 만든다(아래 fillWeekId 가 새 회차를 붙임)
+  // 요일 틀에 과학 과목이 있으면 과학 진도 주차도 같은 이름으로(없는 것만 — 총괄 결정 12-22)
+  if ((await tx`select 1 from class.slot_cells c join class.slots s on s.id = c.slot_id join class.subjects j on j.id = c.subject_id
+                where s.term_id = ${t.id} and j.category = '과학' limit 1`).length) await ensureWeek(tx, ws, me.email, t, label, "과학");
+  // 다시 눌러도·응답을 못 받아 다시 보내도 같은 주가 두 벌이 되지 않게(항목 128): 학기마다 차례로 보고,
+  //   '이 요청 전에 있던' 같은 날·같은 시작·끝 시각 수업 회차를 반복 전에 한 번만 읽어 시간대와 맞춘다.
+  //   짝짓기(#168 확인 검수 N1): 같은 시각 시간대가 여러 줄이면(반마다 줄을 따로 둠) 번호 차례가 아니라 **반 칸이 겹치는 것끼리** —
+  //   겹치는 반이 많은 짝부터. 겹치는 회차가 없는 시간대는 반 칸이 하나도 없는 있던 회차만 이어받고, 그것도 없으면 새로 만든다
+  //   (다른 반만 든 회차에 붙이면 그 반이 같은 시각 두 회차에 들어간다). 시간대의 반은 복사되는 칸(숨기지 않은 반)만 본다.
+  //   맞는 회차가 있으면 새로 만들지 않고, 그 시간대의 빠진 반 칸만 채운다(이미 있는 반 칸은 그대로). 휴강 회차는 보지 않는다(따로 고침)
+  await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}`}))`;
+  const ons = [...new Set(slots.map((s) => ymdDate(dates[String(s.weekday)])))];
+  const had = new Map<string, number[]>();
+  for (const r of await tx`select id::int as id, on_date::text as on_date, start_t::text as start_t, end_t::text as end_t from class.sessions
+                           where term_id = ${t.id} and kind = 'class' and on_date = any(${ons}::date[]) order by id`) {
+    const k = `${r.on_date}|${r.start_t}|${r.end_t}`;
+    had.set(k, [...(had.get(k) ?? []), r.id as number]);
+  }
+  const hadIds = [...had.values()].flat(), slotIds = slots.map((s) => s.id as number);
+  const sessCls = new Map<number, Set<number>>(), slotCls = new Map<number, Set<number>>();
+  for (const r of hadIds.length ? await tx`select session_id::int as id, class_id::int as k from class.session_cells where session_id = any(${hadIds}::bigint[])` : []) {
+    sessCls.set(r.id as number, (sessCls.get(r.id as number) ?? new Set()).add(r.k as number));
+  }
+  for (const r of await tx`select c.slot_id::int as id, c.class_id::int as k from class.slot_cells c join class.classes k on k.id = c.class_id
+                           where c.slot_id = any(${slotIds}::bigint[]) and k.active`) {
+    slotCls.set(r.id as number, (slotCls.get(r.id as number) ?? new Set()).add(r.k as number));
+  }
+  const keyOf = (s: Record<string, unknown>) => `${ymdDate(dates[String(s.weekday)])}|${s.start_t}|${s.end_t}`;
+  const pick = new Map<number, number>(); // 시간대 번호 → 이어받을 있던 회차 번호
+  for (const [k, ses] of had) {
+    const sl = slots.filter((s) => keyOf(s) === k).map((s) => s.id as number);
+    const over = (a: number, b: number) => [...(slotCls.get(a) ?? [])].filter((x) => sessCls.get(b)?.has(x)).length;
+    const pairs = sl.flatMap((a) => ses.map((b) => ({ a, b, o: over(a, b) }))).filter((p) => p.o > 0).sort((x, y) => y.o - x.o || x.a - y.a || x.b - y.b);
+    const took = new Set<number>();
+    for (const p of pairs) if (!pick.has(p.a) && !took.has(p.b)) { pick.set(p.a, p.b); took.add(p.b); }
+    const empty = ses.filter((b) => !took.has(b) && !(sessCls.get(b)?.size));
+    for (const a of sl) if (!pick.has(a) && empty.length) { const b = empty.shift()!; pick.set(a, b); took.add(b); }
+  }
+  for (const s of slots) {
+    const on = ymdDate(dates[String(s.weekday)]);
+    const old = pick.get(s.id as number);
+    const id = old ?? (await tx`insert into class.sessions (term_id, on_date, start_t, end_t, week_label, updated_by)
+                                values (${t.id}, ${on}, ${s.start_t}, ${s.end_t}, ${label}, ${me.email}) returning id::int as id`)[0].id as number;
+    const was = old != null ? await cellsSnap(tx, "session", id) : null;
+    const c = await tx`insert into class.session_cells (session_id, class_id, subject_id, staff_id, note)
+             select ${id}, c.class_id, c.subject_id, c.staff_id, c.note from class.slot_cells c
+             join class.classes k on k.id = c.class_id where c.slot_id = ${s.id} and k.active
+             on conflict (session_id, class_id) do nothing`; // 숨긴 반의 요약 칸은 새 회차로 복사하지 않는다
+    if (old != null) {
+      existed++; filled += c.count;
+      // 있던 회차에 채운 반 칸도 바뀐 내역에 남긴다(#168 확인 검수 N2 — 회차 저장 sessionSave 와 같은 꼴, 시간표 기록은 보기만)
+      if (c.count) made.push(...cellChanges({ course_id: t.course_id, term_id: t.id, target: "session_cell", session_id: id }, sessionLabel(await sessionRow(tx, id)), was!, await cellsSnap(tx, "session", id)));
+      continue;
+    }
+    n++;
+    await fillWeekId(tx, [id]);
+    const row = await sessionRow(tx, id);
+    made.push({ course_id: t.course_id, term_id: t.id, target: "session", kind: "bulk", session_id: id, field: "", before: null, after: row, label: sessionLabel(row) });
+  }
+  return { n, existed, filled, made };
+}
+
 export default [
   defineAction({
     name: "classTerm", who: { area: ["class", "scores_weekly"], need: "viewer" },
@@ -88,15 +158,16 @@ export default [
   }),
 
   /** 학기에 이은 모의고사 회차의 날짜(읽기만 — 시간표의 모의고사 · 해설 칸, 시간표 요약의 정상주 / 모의고사주. 총괄 항목 175).
-   *  날짜 = 모의고사 시행일(assess.assessments.date), 없으면 회차에 적은 날(term_mocks.on_date). 둘 다 없으면 뺀다. 점수는 주지 않는다(모의고사 메뉴 것) */
+   *  날짜 = 모의고사 시행일(assess.assessments.date), 없으면 회차에 적은 날(term_mocks.on_date). 둘 다 없으면 뺀다.
+   *  review_on = 손으로 정한 해설 날(0045). 정하지 않은 회는 칸을 보내지 않는다(화면이 다음 수업 날로 셈). 점수는 주지 않는다(모의고사 메뉴 것) */
   defineAction({
     name: "termMockDays", who: { area: ["class", "scores_weekly"], need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const days = await tx`select m.no::int as no, coalesce(a.date, m.on_date)::text as date
+      const days = await tx`select m.no::int as no, coalesce(a.date, m.on_date)::text as date, m.review_on::text as review_on
                             from class.term_mocks m join assess.assessments a on a.id = m.assessment_id
                             where m.term_id = ${t.id} and coalesce(a.date, m.on_date) is not null order by m.no`;
-      return { ok: true, days };
+      return { ok: true, days: days.map(({ review_on, ...d }) => (review_on ? { ...d, review_on } : d)) };
     },
   }),
 
@@ -247,7 +318,9 @@ export default [
     },
   }),
 
-  /** 주차 일괄 생성: 요약(요일 틀)을 요일별 날짜에 복사. dates = { "6": "2027-01-09", "0": "2027-01-10" } */
+  /** 주차 일괄 생성: 요약(요일 틀)을 요일별 날짜에 복사. dates = { "6": "2027-01-09", "0": "2027-01-10" } = 첫 주 날짜.
+   *  weeks(1~20) = 몇 주를 이어 만들지(한 주씩 뒤로, 주차 이름의 숫자도 하나씩). weeks 를 보내면 이 학기 시간표에 휴강으로 적힌 날은 건너뛴다(lib/week_label.ts weekPlans).
+   *  weeks 가 없으면(옛 화면) 한 주만, 휴강을 보지 않고 예전 그대로 */
   defineAction({
     name: "sessionsFromSlots", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
@@ -257,75 +330,29 @@ export default [
       if (!slots.length) fail("먼저 시간표 요약에 시간대를 하나 이상 넣으세요.");
       const days = [...new Set(slots.map((s) => String(s.weekday)))];
       for (const d of days) if (!dates[d]) fail("모든 요일의 날짜를 고르세요.");
-      const label = str(body.week_label, 30);
-      for (const s of slots) {
-        const on = ymdDate(dates[String(s.weekday)]);
-        if (new Date(on + "T00:00:00Z").getUTCDay() !== s.weekday) fail(`${on} 은(는) 요일이 맞지 않습니다.`);
+      const label = str(body.week_label, 30), first: Record<string, string> = {};
+      for (const d of days) {
+        const on = ymdDate(dates[d]);
+        if (new Date(on + "T00:00:00Z").getUTCDay() !== Number(d)) fail(`${on} 은(는) 요일이 맞지 않습니다.`);
+        first[d] = on;
       }
+      const many = body.weeks != null && body.weeks !== "", weeks = many ? numMsg(body.weeks, WEEKS_BAD) : 1;
+      if (!Number.isInteger(weeks) || weeks < 1 || weeks > WEEKS_MAX) fail(WEEKS_BAD);
+      if (weeks > 1 && labelAfter(label, 1) == null) fail("여러 주를 만들려면 주차 이름에 숫자를 넣어 주세요(예: 3주차).");
+      const off = new Map<string, string[]>();
+      if (many) for (const h of await tx`select on_date::text as on_date, week_label from class.sessions where term_id = ${t.id} and kind = 'holiday' order by id`) off.set(h.on_date as string, [...(off.get(h.on_date as string) ?? []), String(h.week_label)]);
+      const plans = weekPlans(label, first, weeks, off), skipped = plans.flatMap((p) => p.skip).sort();
       let n = 0, existed = 0, filled = 0;
       const made: Change[] = [];
-      await ensureWeek(tx, ws, me.email, t, label); // 같은 이름의 진도 주차가 없으면 같이 만든다(아래 fillWeekId 가 새 회차를 붙임)
-      // 요일 틀에 과학 과목이 있으면 과학 진도 주차도 같은 이름으로(없는 것만 — 총괄 결정 12-22)
-      if ((await tx`select 1 from class.slot_cells c join class.slots s on s.id = c.slot_id join class.subjects j on j.id = c.subject_id
-                    where s.term_id = ${t.id} and j.category = '과학' limit 1`).length) await ensureWeek(tx, ws, me.email, t, label, "과학");
-      // 다시 눌러도·응답을 못 받아 다시 보내도 같은 주가 두 벌이 되지 않게(항목 128): 학기마다 차례로 보고,
-      //   '이 요청 전에 있던' 같은 날·같은 시작·끝 시각 수업 회차를 반복 전에 한 번만 읽어 시간대와 맞춘다.
-      //   짝짓기(#168 확인 검수 N1): 같은 시각 시간대가 여러 줄이면(반마다 줄을 따로 둠) 번호 차례가 아니라 **반 칸이 겹치는 것끼리** —
-      //   겹치는 반이 많은 짝부터. 겹치는 회차가 없는 시간대는 반 칸이 하나도 없는 있던 회차만 이어받고, 그것도 없으면 새로 만든다
-      //   (다른 반만 든 회차에 붙이면 그 반이 같은 시각 두 회차에 들어간다). 시간대의 반은 복사되는 칸(숨기지 않은 반)만 본다.
-      //   맞는 회차가 있으면 새로 만들지 않고, 그 시간대의 빠진 반 칸만 채운다(이미 있는 반 칸은 그대로). 휴강 회차는 보지 않는다(따로 고침)
-      await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}`}))`;
-      const ons = [...new Set(slots.map((s) => ymdDate(dates[String(s.weekday)])))];
-      const had = new Map<string, number[]>();
-      for (const r of await tx`select id::int as id, on_date::text as on_date, start_t::text as start_t, end_t::text as end_t from class.sessions
-                               where term_id = ${t.id} and kind = 'class' and on_date = any(${ons}::date[]) order by id`) {
-        const k = `${r.on_date}|${r.start_t}|${r.end_t}`;
-        had.set(k, [...(had.get(k) ?? []), r.id as number]);
+      for (const p of plans) {
+        if (!p.label && !Object.keys(p.dates).length) continue; // 그 주 수업 날이 모두 휴강
+        const r = await fillWeek(tx, ws, me, t, slots as unknown as SlotRow[], p.dates, p.label);
+        n += r.n; existed += r.existed; filled += r.filled; made.push(...r.made);
       }
-      const hadIds = [...had.values()].flat(), slotIds = slots.map((s) => s.id as number);
-      const sessCls = new Map<number, Set<number>>(), slotCls = new Map<number, Set<number>>();
-      for (const r of hadIds.length ? await tx`select session_id::int as id, class_id::int as k from class.session_cells where session_id = any(${hadIds}::bigint[])` : []) {
-        sessCls.set(r.id as number, (sessCls.get(r.id as number) ?? new Set()).add(r.k as number));
-      }
-      for (const r of await tx`select c.slot_id::int as id, c.class_id::int as k from class.slot_cells c join class.classes k on k.id = c.class_id
-                               where c.slot_id = any(${slotIds}::bigint[]) and k.active`) {
-        slotCls.set(r.id as number, (slotCls.get(r.id as number) ?? new Set()).add(r.k as number));
-      }
-      const keyOf = (s: Record<string, unknown>) => `${ymdDate(dates[String(s.weekday)])}|${s.start_t}|${s.end_t}`;
-      const pick = new Map<number, number>(); // 시간대 번호 → 이어받을 있던 회차 번호
-      for (const [k, ses] of had) {
-        const sl = slots.filter((s) => keyOf(s) === k).map((s) => s.id as number);
-        const over = (a: number, b: number) => [...(slotCls.get(a) ?? [])].filter((x) => sessCls.get(b)?.has(x)).length;
-        const pairs = sl.flatMap((a) => ses.map((b) => ({ a, b, o: over(a, b) }))).filter((p) => p.o > 0).sort((x, y) => y.o - x.o || x.a - y.a || x.b - y.b);
-        const took = new Set<number>();
-        for (const p of pairs) if (!pick.has(p.a) && !took.has(p.b)) { pick.set(p.a, p.b); took.add(p.b); }
-        const empty = ses.filter((b) => !took.has(b) && !(sessCls.get(b)?.size));
-        for (const a of sl) if (!pick.has(a) && empty.length) { const b = empty.shift()!; pick.set(a, b); took.add(b); }
-      }
-      for (const s of slots) {
-        const on = ymdDate(dates[String(s.weekday)]);
-        const old = pick.get(s.id as number);
-        const id = old ?? (await tx`insert into class.sessions (term_id, on_date, start_t, end_t, week_label, updated_by)
-                                    values (${t.id}, ${on}, ${s.start_t}, ${s.end_t}, ${label}, ${me.email}) returning id::int as id`)[0].id as number;
-        const was = old != null ? await cellsSnap(tx, "session", id) : null;
-        const c = await tx`insert into class.session_cells (session_id, class_id, subject_id, staff_id, note)
-                 select ${id}, c.class_id, c.subject_id, c.staff_id, c.note from class.slot_cells c
-                 join class.classes k on k.id = c.class_id where c.slot_id = ${s.id} and k.active
-                 on conflict (session_id, class_id) do nothing`; // 숨긴 반의 요약 칸은 새 회차로 복사하지 않는다
-        if (old != null) {
-          existed++; filled += c.count;
-          // 있던 회차에 채운 반 칸도 바뀐 내역에 남긴다(#168 확인 검수 N2 — 회차 저장 sessionSave 와 같은 꼴, 시간표 기록은 보기만)
-          if (c.count) made.push(...cellChanges({ course_id: t.course_id, term_id: t.id, target: "session_cell", session_id: id }, sessionLabel(await sessionRow(tx, id)), was!, await cellsSnap(tx, "session", id)));
-          continue;
-        }
-        n++;
-        await fillWeekId(tx, [id]);
-        const row = await sessionRow(tx, id);
-        made.push({ course_id: t.course_id, term_id: t.id, target: "session", kind: "bulk", session_id: id, field: "", before: null, after: row, label: sessionLabel(row) });
-      }
+      const labels = plans.filter((p) => Object.keys(p.dates).length).map((p) => p.label);
       await logChanges(tx, ws, me.email, made); // 주차 일괄 생성: 만든 회차마다 한 줄 + 있던 회차에 채운 반 칸마다 한 줄(보기만)
-      await log(tx, me.email, "주차 일괄 생성", { term_id: t.id, week_label: label, count: n, existed, filled }, ws, "class");
-      return { ...(await termData(tx, t.id)), created: n, existed, filled };
+      await log(tx, me.email, "주차 일괄 생성", { term_id: t.id, week_label: label, count: n, existed, filled, ...(many ? { weeks, skipped } : {}) }, ws, "class");
+      return { ...(await termData(tx, t.id)), created: n, existed, filled, labels, skipped };
     },
   }),
   ...cells, // 칸 하나 저장(서버 바탕 5): slotCellSave · sessionCellSave · setupCell — handler.ts 를 고치지 않으려고 여기서 같이 내보낸다

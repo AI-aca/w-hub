@@ -1,22 +1,22 @@
 {
   "about": "[새 통합 W-HUB] 진행 상황판(tools/status-board.mjs)이 읽는 기록. 실서버에 올린 것·옛 자료를 옮긴 것·옛 사이트를 닫은 것을 한곳에 적는다. 배포·자료 옮기기·전환을 한 사람(총괄)이 그때마다 고친다. 숫자마다 how(확인한 방법)를 적고, 확인 못 한 것은 '확인 못 함'으로 적는다. 개인정보·비밀값은 적지 않는다. 칸 모양: in_progress = [{\"to\": \"기능 지도의 to(영역)\", \"branch\": \"GitHub 브랜치\", \"since\": \"날짜\"}] (브랜치가 origin 에 있어야 센다), switchovers = [{\"site\": \"기능 지도의 site\", \"date\": \"닫은 날\", \"how\": \"확인 방법\"}].",
-  "as_of": "2026-12-24",
+  "as_of": "2026-12-25",
   "deploys": {
     "server": {
-      "commit": "2b8e193d",
-      "bundle_sha256_16": "0ebd571abe0205ab",
-      "date": "2026-12-24",
-      "how": "2026-12-24 14:01(한국) 2b8e193d 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,252,437B) 배포하고 다시 내려받아 64자 sha256(0ebd571abe0205ab6a78c0b7daa360d25569e435527bac1a59835981b8493f01) 일치 · POST config HTTP 200 확인. 근거: 항목 117 원장님 답 12-21 (가) DB 변경 때만 승인 — 넷째 묶음은 DB 변경 없음. 넣기 전 실서버 함수는 앞 기록과 같은 961de023cd9bc214(백업해 둠). DB 는 바꾸지 않음(새 migration 0개, 0044 그대로)"
+      "commit": "365bd7b3",
+      "bundle_sha256_16": "def76c09a72bc59e",
+      "date": "2026-12-25",
+      "how": "2026-12-25 11:52(한국 시각) 365bd7b3 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,280,048B) 배포하고 다시 내려받아 64자 sha256(def76c09a72bc59e26d8b60fd3bffabc18a687adf906fa4354b30b188f47edbd) 일치 · POST config 200 확인. 근거: 원장님 승인(항목 191, 지금 넣고 이어서 고침). 넣기 전 실서버 함수는 앞 기록과 같은 0ebd571abe0205ab(백업해 둠: verify-archive/deploy-backup/20261225-115213_0ebd571abe0205ab/index.ts). 증거: verify-archive/deploy-logs/20261225-115213_365bd7b.json. 서버보다 먼저 DB 0045 · 0046 을 넣음(아래 db 줄)"
     },
     "db": {
-      "last_migration": "0044",
-      "date": "2026-12-23",
-      "how": "2026-12-23 원장님 승인(항목 176) 뒤 tools/deploy.mjs --only=db 로 0031~0044 14개 적용(supabase migration list 로 0001~0044 일치). 넣기 전·뒤 읽기 전용 조회로 옛 표 86개 줄 합 87,062 와 값 지문이 같음, 새 표 32개 있음·빈 채·접근 규칙 켬, 더한 칸 38줄 맞음, 앱 계정 권한 344→470 확인"
+      "last_migration": "0046",
+      "date": "2026-12-25",
+      "how": "2026-12-25 원장님 승인(항목 191) 뒤 11:51(한국 시각)에 tools/deploy.mjs --only=db 로 0045(모의고사 해설 날 빈 칸 하나) · 0046(홈페이지 보내기 권한 줄 하나) 2개 적용(supabase migration list 로 0001~0046 일치, 46개). 있는 자료의 줄 수 · 값은 넣기 전·뒤 읽기 전용 조회로 영역 줄만 16→17(더한 권한 줄 하나)이고 나머지는 같음, 해설 날 칸 1 · 권한 줄 1 있음 확인. 증거: verify-archive/deploy-logs/20261225-115121_365bd7b.json. 그 앞: 2026-12-23 원장님 승인(항목 176) 뒤 tools/deploy.mjs --only=db 로 0031~0044 14개 적용(supabase migration list 로 0001~0044 일치). 넣기 전·뒤 읽기 전용 조회로 옛 표 86개 줄 합 87,062 와 값 지문이 같음, 새 표 32개 있음·빈 채·접근 규칙 켬, 더한 칸 38줄 맞음, 앱 계정 권한 344→470 확인"
     },
     "screen": {
-      "commit": "2b8e193d",
+      "commit": "365bd7b3",
       "date": "[채움: 화면 배포 날짜 YYYY-MM-DD]",
-      "how": "GitHub Actions '검사 및 배포' [채움: 실행 번호 · 끝난 시각 · 화면 시험 통과/흔들림/실패 수] (main 머리 [채움: 합친 커밋], 화면 코드는 2b8e193d 와 같음) 및 실제 사이트 [채움: 파일 해시 대조 · 직접 본 화면] 확인"
+      "how": "GitHub Actions '검사 및 배포' [채움: 실행 번호 · 끝난 시각 · 화면 시험 통과/흔들림/실패 수] (main 머리 [채움: 합친 커밋], 화면 코드는 365bd7b3 와 같음) 및 실제 사이트 [채움: 파일 해시 대조 · 직접 본 화면] 확인"
     }
   },
   "data_copies": [
@@ -27,10 +27,10 @@
       "date": "2026-11-24",
       "run_id": 2,
       "rows": 331,
-      "compare": "확인 못 함",
+      "compare": "줄 수 같음(result ok) · 원본과 값 대조 도구 결과는 확인 못 함",
       "left": "전환일 재복사 여부 정하지 않음",
       "review_left": null,
-      "how": "실서버 core.migration_runs 읽기 전용(2026-12-01): id 2, 2026-11-24 03:32 UTC, 331줄 — 51번 17-9. 옮긴 뒤 원본과 값 대조 기록은 저장소에서 찾지 못함"
+      "how": "실서버 core.migration_runs 읽기 전용(2026-12-01): id 2, 2026-11-24 03:32 UTC, 331줄 — 51번 17-9. 옮긴 뒤 원본과 값 대조 기록은 저장소에서 찾지 못함. 총괄이 실서버 core.migration_runs 를 읽기 전용으로 조회(2026-12-25): id 2, result ok, 들어온 줄 수와 넣은 줄 수 331 같음"
     },
     {
       "site": "모의고사",
@@ -42,7 +42,7 @@
       "compare": "확인 못 함",
       "left": "없음(계정)",
       "review_left": null,
-      "how": "계획서 7절 'mock_users … 11-24 원장님 승인으로 22명 반영(원장 3명 제외)', 51번 2절 'mock.users 25 … 이미 W-HUB 로 복사됨'. 실행 번호는 확인 못 함"
+      "how": "계획서 7절 'mock_users … 11-24 원장님 승인으로 22명 반영(원장 3명 제외)', 51번 2절 'mock.users 25 … 이미 W-HUB 로 복사됨'. 실서버 core.migration_runs(총괄 조회 2026-12-25, 모두 6줄)에 이 작업의 줄이 없어 실행 번호 없음"
     },
     {
       "site": "모의고사",
@@ -54,7 +54,55 @@
       "compare": "차이 0 (시험 9 · 응시 줄 1,016 · 값 54,118개)",
       "left": "전환일 재복사",
       "review_left": 15,
-      "how": "총괄 실행 기록 2026-12-01(저장소 밖): run --apply 결과 run_id 4 · 새 학생 89 · 이은 학생 48 · merge_queue_open 15, mock_exams_compare 결과 diffs {}(값 54,118). 절차는 51번 17-11"
+      "how": "총괄 실행 기록 2026-12-01(저장소 밖): run --apply 결과 run_id 4 · 새 학생 89 · 이은 학생 48 · merge_queue_open 15, mock_exams_compare 결과 diffs {}(값 54,118). 절차는 51번 17-11. 총괄이 실서버 core.migration_runs 를 읽기 전용으로 조회(2026-12-25): id 4, result ok, 들어온 줄 수와 넣은 줄 수 9(시험 줄) 같음 — 이 기록의 rows 1,016 은 응시 줄. 두 수는 다른 것을 센다: 실행 4 의 check scores 57,591 = 옮긴 점수 칸(값이 있는 칸, 51번 2절과 같음) · 54,118 = 대조 도구가 견준 횟수(점수는 응시자마다 배열 지문 1번으로 견주고 석차·백분위·평균 등을 더함, mock_exams_compare.ts values)"
+    },
+    {
+      "site": "내신(문항 분석·학생 성적)",
+      "job": "naesin_papers",
+      "round": "1차",
+      "date": "2026-12-05",
+      "run_id": 5,
+      "rows": 1750,
+      "compare": "줄 수 같음(result ok) · 원본과 값 대조 도구 결과는 확인 못 함",
+      "left": "전환일 재복사(53번 19-7)",
+      "review_left": null,
+      "how": "총괄이 실서버 core.migration_runs 를 읽기 전용으로 조회(2026-12-25): id 5, result ok, 들어온 줄 수와 넣은 줄 수 1,750 같음(지역 · 학교 · 과목 · 코드 · 시험 · 문항 · 시험 백업). 실서버 표별 줄 수(12-23 읽기 전용, 저장소 밖 총괄 보고 폴더 deploy-1223/pre_A1-1.json): 시험 337 · 선택 목록 408 · 과목 18 · 학교 140 · 직전 저장본 25 — 53번 19절의 옛 자료 수와 같음"
+    },
+    {
+      "site": "내신(문항 분석·학생 성적)",
+      "job": "naesin_results",
+      "round": "1차",
+      "date": "2026-12-05",
+      "run_id": 6,
+      "rows": 3688,
+      "compare": "줄 수 같음(result ok) · 원본과 값 대조 도구 결과는 확인 못 함",
+      "left": "전환일 재복사(53번 19-7)",
+      "review_left": null,
+      "how": "총괄이 실서버 core.migration_runs 를 읽기 전용으로 조회(2026-12-25): id 6, result ok, 들어온 줄 수와 넣은 줄 수 3,688 같음(결과 · 결과 기록). 실서버 표별 줄 수(12-23 읽기 전용, 저장소 밖 총괄 보고 폴더 deploy-1223/pre_A1-1.json): 응시 4,697 에서 모의고사 1,016 을 빼면 3,681, 변경 기록 7 — 합 3,688 로 맞음"
+    },
+    {
+      "site": "생기부 진단",
+      "job": "record",
+      "round": "1차",
+      "date": "2026-12-09",
+      "run_id": 8,
+      "rows": 1459,
+      "compare": "줄 수 같음(result ok) · 원본과 값 대조 도구 결과는 확인 못 함",
+      "left": "다시 옮기기(따라잡기, 63번 1-1절)",
+      "review_left": null,
+      "how": "총괄이 실서버 core.migration_runs 를 읽기 전용으로 조회(2026-12-25): id 8, result ok, 들어온 줄 수와 넣은 줄 수 1,459 같음(학생 · 생기부 파일 · 분석 · 합격 사례 · 프롬프트 · 설정). 실서버 표별 줄 수(12-23 읽기 전용, 저장소 밖 총괄 보고 폴더 deploy-1223/pre_A1-1.json)도 옛 DB 줄 수(12-08, 같은 폴더 stage6/Xk3Vd8Mq5Tn2Wb7.md)와 맞음: 합격 사례 문장 1,279 · 사례 파일 15 · 학생 등록 · 생기부 파일 · 진단은 과학고 44 와 합쳐 96 = 52 + 44"
+    },
+    {
+      "site": "2027 과학고",
+      "job": "sci",
+      "round": "1차",
+      "date": "2026-12-09",
+      "run_id": 11,
+      "rows": 2824,
+      "compare": "줄 수 같음(result ok) · 원본과 값 대조 도구 결과는 확인 못 함",
+      "left": "다시 옮기기(따라잡기, 63번 1-1절)",
+      "review_left": null,
+      "how": "총괄이 실서버 core.migration_runs 를 읽기 전용으로 조회(2026-12-25): id 11, result ok, 들어온 줄 수와 넣은 줄 수 2,824 같음(학생 · 자소서 · 선생님 피드백 · AI 피드백 기록 · 주석 등). 실서버 표별 줄 수(12-23 읽기 전용, 저장소 밖 총괄 보고 폴더 deploy-1223/pre_A1-1.json)도 옛 DB 줄 수(12-08, 같은 폴더 stage6/Bw9Tc4Nk7Zr2Lp6.md)와 맞음: 자소서 2,009 · 피드백 139 · AI 결과 429. 자료 파일만 옛 저장소 20개 · 실서버 19줄로 다르고 까닭은 확인 못 함"
     }
   ],
   "switchovers": [],

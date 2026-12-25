@@ -35,6 +35,7 @@ export interface AdmSum {
 export interface TabSummary {
   mock: { n: number; last: string } | null;
   naesin: { n: number; last: { school_year: number; semester: number; period: string } | null } | null;
+  diag: { n: number; last: string } | null;
   class: { n: number; now: string } | null;
   admission: { registered: boolean; tracks: AdmSum[] } | null;
 }
@@ -72,7 +73,9 @@ export interface NaesinRow {
   exam_id: number; center_id: number; center: string; subject: string; school_year: number; semester: number; period: string; school_id: number | null; school_name: string;
   level: string; grade: number; score: number | null; status: string; teacher_name: string; achievement: string; rank_grade: string; memo: string;
 }
-export interface Scores { mock: { exams: MockExam[]; rows: MockRow[] } | null; naesin: { rows: NaesinRow[] } | null }
+/** 관리 › 같은 학생 확인에서 이은 온라인 진단 응시(서버 lib/diag_student.ts) */
+export interface DiagRow { id: number; paper_id: number; paper: string; date: string; grade: string; class_name: string; total: number | null; max: number | null; grade_status: string }
+export interface Scores { mock: { exams: MockExam[]; rows: MockRow[] } | null; naesin: { rows: NaesinRow[] } | null; diag: { rows: DiagRow[] } | null }
 export interface Weekly {
   eval: { final: number | null; rank: number | null; n: number; avg: number | null; math: number | null; sci: number | null; mock_recent: number | null; weak: number | null; weak_name: string } | null;
   focus: { k: number; label: string; in_focus: boolean } | null;
@@ -86,7 +89,7 @@ export interface Course {
 export interface ClassResp { courses: Course[] | null; see_eval: boolean }
 export interface AdmTrack {
   track_id: number; school_year: number; track_status: "active" | "done"; target_school: string; is_reference: boolean; math_teacher: string; science_teacher: string;
-  /** 작업공간 A: 입시 관리 표시(false = 생기부 분석만 — 자소서·면접·합격 줄을 내지 않음) */
+  /** 작업공간 A: 입시 관리 표시(false = 생기부 진단만 — 자소서·면접·합격 줄을 내지 않음) */
   work_manage?: boolean;
   files: number; job: string | null; last_diag: { id: number; stage: string; total: number | null; gate: string; created_at: string; engine: string } | null;
   results: Record<"result_1st" | "result_2nd" | "result_final" | "gifted_school" | "gifted_1st" | "gifted_2nd" | "gifted_final", string | null>;

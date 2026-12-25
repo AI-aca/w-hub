@@ -111,8 +111,8 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   await idle(page);
   await shot(page, "06_학생넣기_기본목록");
   const defaultEmpty = await ad.getByText("넣을 학생이 없습니다").count();
-  await type(ad.getByLabel("이름 찾기"), "가상모걸");
-  await press(ad.getByRole("button", { name: "찾기" }));
+  await type(ad.getByLabel("이름 검색"), "가상모걸");
+  await press(ad.getByRole("button", { name: "검색" }));
   await expect(ad.locator("label.item")).toHaveCount(4);
   await press(ad.getByText("모두 고르기"));
   await press(ad.getByRole("button", { name: "4명 넣기" }));
@@ -162,7 +162,7 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   const got5: Record<string, string[]> = {};
   for (const n of STU) {
     const cells = (await tt.locator("tbody tr").filter({ hasText: n }).locator("td").allInnerTexts()).map((x) => x.trim());
-    const v = cells.slice(4); // 번호·이름·센터·학년 뒤: 대수 3칸 · 기하 3칸 · 수학 합계 3칸 · 물리 3 · 화학 3 · 과학 합계 3 · 총점 3 · 환산 3
+    const v = cells.slice(5); // 번호·이름·센터·학년·반 뒤: 대수 3칸 · 기하 3칸 · 수학 합계 3칸 · 물리 3 · 화학 3 · 과학 합계 3 · 총점 3 · 환산 3
     got5[n] = [v[6], v[15], v[18], v[21], v[22]];
   }
   const pct = await Promise.all(STU.map(async (n) => (await tt.locator("tbody tr").filter({ hasText: n }).locator("td").last().innerText()).trim()));
@@ -188,8 +188,8 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   await press(side(page, "성적 입력"));
   await idle(page);
   await press(page.getByRole("button", { name: "+ 학생 넣기" }).first());
-  await type(ad.getByLabel("이름 찾기"), "가상모걸");
-  await press(ad.getByRole("button", { name: "찾기" }));
+  await type(ad.getByLabel("이름 검색"), "가상모걸");
+  await press(ad.getByRole("button", { name: "검색" }));
   await expect(ad.locator("label.item")).toHaveCount(4);
   await press(ad.getByText("모두 고르기"));
   await press(ad.getByRole("button", { name: "4명 넣기" }));
@@ -216,7 +216,7 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   await expect(page.getByLabel("학생", { exact: true })).toHaveValue(/.+/);
   const trow = async (r: number) => (await tr.locator("tbody tr").nth(r).locator("td").allInnerTexts()).map((x) => x.trim());
   // 갑을 이름으로 찾아 고름
-  await type(page.getByLabel("학생 이름 찾기"), STU[0]);
+  await type(page.getByLabel("학생 이름 검색"), STU[0]);
   await idle(page);
   const r1 = await trow(0), r2 = await trow(1);
   await shot(page, "10_성적추이_갑");

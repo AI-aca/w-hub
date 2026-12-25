@@ -1,10 +1,11 @@
 // 내신(위 메뉴): 옛 [성적 › 내신] 과 옛 [분석] 을 한 메뉴로(docs/화면_기준.md 1-2, 계획서 3장).
 // 왼쪽 = 화면 목록 10개, 묶음 둘 + 아래 칸: [내신 성적](영역 scores_naesin) 성적 입력 · 성적 통계 · 학교별 추이 · 학생별 추이 · 우수자 명단
 //                                  [기출 분석](영역 analysis) 문항 입력 · 문항 리포트 · 출제 통계 · 기출 시험 목록 / 아래 칸 내신 설정(관리)
-// 조건 줄 = 두 묶음이 같이 쓰는 하나: 센터 · 학년도 · 과목 · 학교(학교급 포함) · 학년 · 시험 4개(기록 있는 시험에 점).
+// 조건 줄 = 두 묶음이 같이 쓰는 하나: 센터 · 학년도 · 과목 · 학교급 · 학교 · 학년 · 시험 4개 순서(원장님 결정 12-24). 기출 분석은 문항이 들어간(리포트가 있는) 시험 · 학교 · 학년을 표시.
 // 고른 값은 주소(?c=&y=&s=&l=&sc=&g=&e=)에 남아 화면을 옮겨도 이어진다. 이번에는 같은 값만 이어 준다(두 묶음 상태를 하나로 합치지 않음).
 // 주소: #/<작업공간>/naesin/<화면 키>. 성적 = input·stats·school·student·honor·log, 기출 분석 = route.ts PAPER_KEYS(qinput…).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { href, markQ, PAPER_KEYS, qChanged, withQ } from "../shared/core/route";
 import { thisSchoolYear } from "../shared/core/naesin_calc";
 import { paperMark, scoreMark } from "../shared/core/naesin_pick";
@@ -118,7 +119,7 @@ export function naesinMenu(app: App): View {
   const want = app.route.parts[0] || (scoreOn ? (can(app, "scores_naesin", "editor") ? "" : "stats") : paperOn && !can(app, "analysis", "editor") ? "qstats" : "");
   const paperKey = PAPER_KEYS[want];
   const paper = paperOn && (!!paperKey || !scoreOn);
-  if (!scoreOn && !paperOn) return { main: html`${head({ title: "내신" })}<div class="content"><div class="empty">내신을 볼 권한이 없습니다. 원장님께 요청하세요.</div></div>` };
+  if (!scoreOn && !paperOn) return { main: html`${head({ title: "내신" })}<div class="content"><div class="empty">내신을 볼 권한이 없습니다. 관리자에게 요청하세요.</div></div>` };
   // 화면 목록에 없는 세부 주소는 안내(모의고사·실전특강·관리와 같은 판정)
   const missing = unknownScreen("내신", want, [...NAESIN_SCREENS.map((s) => s.key), "log", ...Object.keys(PAPER_KEYS)],
     { href: href(app.ws, "naesin"), label: `‘${scoreOn ? (can(app, "scores_naesin", "editor") ? "성적 입력" : "성적 통계") : can(app, "analysis", "editor") ? "문항 입력" : "출제 통계"}’ 화면으로 가기` });
@@ -161,11 +162,12 @@ function pick(app: App, paper: boolean, fn: () => void, exam = false): void {
   if (paper) { void paperPick(app, () => { fn(); done(); }); return; }
   fn(); saveN(); done(); app.redraw();
 }
-const segBtns = (lab: string, opts: [string, string, string?][], cur: string, on: (v: string) => void) =>
-  html`<div class="seg" role="group" aria-label=${lab}>${opts.map(([v, l, mark]) =>
-    html`<button class=${cur === v ? "on" : ""} aria-pressed=${cur === v ? "true" : "false"} title=${mark ?? ""} @click=${() => on(v)}>${l}</button>`)}</div>`; // 기록 있음 점은 두지 않는다(뜻을 알 수 없는 표시 — 항목 117 C). 기록 수는 마우스를 올리면 뜸
-const sel = (lab: string, on: (v: string) => void, body: TemplateResult) =>
-  html`<select class="sel" aria-label=${lab} @change=${(e: Event) => on((e.target as HTMLSelectElement).value)}>${body}</select>`;
+/** 시험 단추. rep = 리포트가 있는 시험인지(기출 분석만): 있으면 진한 글자 + 점(뜻은 줄 끝 '리포트 있음'), 없으면 흐리게(누를 수는 있음), undefined 면 표시 없음 */
+const segBtns = (lab: string, opts: [string, string, string?, boolean?][], cur: string, on: (v: string) => void) =>
+  html`<div class="seg" role="group" aria-label=${lab}>${opts.map(([v, l, mark, rep]) =>
+    html`<button class=${[cur === v ? "on" : "", rep === undefined ? "" : rep ? "rep" : "norep"].join(" ").trim()} aria-pressed=${cur === v ? "true" : "false"} title=${mark ?? (rep === false ? "리포트 없음" : "")} @click=${() => on(v)}>${l}${rep ? html`<i class="dot" aria-hidden="true"></i>` : nothing}</button>`)}</div>`; // 뜻을 적지 않은 점은 두지 않는다(항목 117 C) — 기출 분석의 점은 풀이 글과 함께. 기록 수는 마우스를 올리면 뜸
+const sel = (lab: string, on: (v: string) => void, body: TemplateResult, cls = "sel") =>
+  html`<select class=${cls} aria-label=${lab} @change=${(e: Event) => on((e.target as HTMLSelectElement).value)}>${body}</select>`;
 
 /** 조건 줄 하나(두 묶음 공통). paper = 기출 분석 묶음, tab = 그 묶음의 탭 키 */
 function cond(app: App, paper: boolean, tab: string): TemplateResult {
@@ -205,6 +207,14 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     s.level = v;
     if (v && s.school && allSchools.find((x) => x.id === s.school)?.level !== v) s.school = 0;
   })), html`${paper && tab === "stats" ? nothing : html`<option value="" ?selected=${!curLvl}>전체 학교급</option>`}${lvls.map((l) => html`<option value=${l} ?selected=${(paper && tab === "stats" ? statsLevel() : curLvl) === l}>${LEVEL[l]}</option>`)}`), "학교급", true) : nothing;
+  // 리포트가 있는(문항이 들어간) 시험: naesinPick 의 기록(papers.n). 이 센터 · 학년도 · 과목 것을 받은 뒤에만 표시한다(받는 중 · 권한 없음이면 표시 없음)
+  const reps = paper && A.marks?.papers && A.marksAt === `${A.center}|${A.year}|${A.subject}` ? A.marks.papers.filter((p) => p.n > 0) : null;
+  const repGroups = <T>(xs: T[], has: (x: T) => boolean, name: string, opt: (x: T, cls: string) => TemplateResult): TemplateResult => {
+    const g = (label: string, list: T[], cls: string) => list.length ? html`<optgroup label=${label}>${list.map((x) => opt(x, cls))}</optgroup>` : nothing;
+    if (!reps) return name ? html`${g(name, xs, "")}` : html`${xs.map((x) => opt(x, ""))}`;
+    const pre = name ? `${name} · ` : "";
+    return html`${g(`${pre}리포트 있음`, xs.filter(has), "")}${g(`${pre}리포트 없음`, xs.filter((x) => !has(x)), "norep")}`;
+  };
   const schoolVal = S.school ? String(S.school) : "0";
   // '학교 전체' 줄: 학교급이 골라져 있으면 그 학교급 전체(아래 요약 글과 같은 꼴). 기출 통계는 학교급 칸이 늘 하나를 보이므로(없으면 첫 학교급) 그 학교급 전체.
   //   건수는 적지 않는다(숫자 카드 '응시'와 같은 수 — 같은 수 한 곳, 항목 117 총괄 12-19)
@@ -215,9 +225,9 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     N.school = id; A.school = id;
     if (sc) { A.level = sc.level; N.level = sc.level; }
   }), html`
-    <option value="0" ?selected=${schoolVal === "0"}>${!paper ? allName : tab === "stats" ? statsAll : "학교를 고르세요"}</option>
-    ${(curLvl ? [curLvl] : lvls).map((l) => html`<optgroup label=${LEVEL[l]}>${schools.filter((s) => s.level === l && (paper || s.active || cnt(s.id) || ever(s.id))).map((s) =>
-      html`<option value=${String(s.id)} ?selected=${schoolVal === String(s.id)}>${s.name}${s.active ? "" : " (사용 안 함)"}</option>`)}</optgroup>`)}`);
+    <option value="0" .selected=${live(schoolVal === "0")}>${!paper ? allName : tab === "stats" ? statsAll : "학교를 고르세요"}</option>
+    ${(curLvl ? [curLvl] : lvls).map((l) => repGroups(schools.filter((s) => s.level === l && (paper || s.active || cnt(s.id) || ever(s.id))), (s) => reps!.some((p) => p.school_id === s.id), LEVEL[l], (s, cls) =>
+      html`<option class=${cls} value=${String(s.id)} .selected=${live(schoolVal === String(s.id))}>${s.name}${s.active ? "" : " (사용 안 함)"}</option>`))}`);
   const grades: [string, string][] = allowAll ? [["0", "전체 학년"], ["1", "1학년"], ["2", "2학년"], ["3", "3학년"]] : [["1", "1학년"], ["2", "2학년"], ["3", "3학년"]];
   const mark = (sem: number, period: string): string | undefined => {
     if (paper) {
@@ -227,28 +237,36 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     const n = scoreMark(N.marks, centerWide ? { sem, period, school: 0, grade: 0, level: "" } : { sem, period, school: N.school, grade: N.grade, level: curLvl });
     return n && n > 0 ? `${n}명` : undefined;
   };
+  // 학교를 안 골랐으면 보이는 학교급의 학교 가운데 하나라도 있는지
+  const repLvl = tab === "stats" ? statsLevel() : curLvl, inLvl = new Set(allSchools.filter((s) => !repLvl || s.level === repLvl).map((s) => s.id));
+  const inSchool = (id: number) => (A.school ? id === A.school : inLvl.has(id));
+  const repExam = (sem: number, period: string): boolean | undefined => reps ? reps.some((p) => p.semester === sem && p.period === period && inSchool(p.school_id) && (!A.grade || p.grade === A.grade)) : undefined;
   const curE = S.sem ? `${S.sem}-${S.period}` : "";
-  const examOpts: [string, string, string?][] = [
+  const examOpts: [string, string, string?, boolean?][] = [
     ...(paper && tab === "stats" ? [["", "전체"] as [string, string]] : []),
-    ...SLOTS.map(([s, p]) => [`${s}-${p}`, `${s}학기 ${p}`, mark(s, p)] as [string, string, string?]),
+    ...SLOTS.map(([s, p]) => [`${s}-${p}`, `${s}학기 ${p}`, mark(s, p), repExam(s, p)] as [string, string, string?, boolean?]),
   ];
   const scopeSel = paper && tab === "list" ? cf(sel("범위", (v) => { A.listScope = v as typeof A.listScope; app.redraw(); }, html`
-    ${([["school", "고른 학교·학년"], ["school_all", "고른 학교 전체 학년"], ["all", "센터 전체 학교"]] as const).map(([v, l]) => html`<option value=${v} ?disabled=${!A.school && v !== "all"} ?selected=${(A.school ? A.listScope : "all") === v}>${l}</option>`)}`)) : nothing; // 학교를 고르기 전에는 목록이 센터 전체(stats.ts listView) — 보이는 범위와 같게
+    ${([["school", "고른 학교·학년"], ["school_all", "고른 학교 전체 학년"], ["all", "센터 전체 학교"]] as const).map(([v, l]) => html`<option value=${v} ?disabled=${!A.school && v !== "all"} ?selected=${(A.school ? A.listScope : "all") === v}>${l}</option>`)}`, "sel fit")) : nothing; // fit = 글자 폭대로(고정 152px 에서 '고른 학교 전체 학년'이 7px 잘리던 것). 학교를 고르기 전에는 목록이 센터 전체(stats.ts listView) — 보이는 범위와 같게
   const scName = S.school ? allSchools.find((s) => s.id === S.school)?.name : paper && tab === "stats" ? statsAll : curLvl ? `${LEVEL[curLvl]} 전체` : allowAll ? "전체 학교" : "";
   const summary = [noYear ? "모든 학년도" : `${S.year}학년도`, S.subject, centerWide ? "" : scName, centerWide ? "" : S.grade ? `${S.grade}학년` : allowAll ? "전체 학년" : "", noExam && !paper ? "모든 회차" : ""].filter(Boolean).join(" · ");
   // 접힌 요약에는 시험 탭(lead — 좁은 화면에서도 늘 보임)에 없는 조건만. 시험은 탭이 없을 때(noExam)만 적는다(총괄 12-19 P5 — 390 에서 같은 시험이 두 번 · 두 줄. 모의고사 scores/cond.ts 와 같음)
-  // 시험 = 첫째 조건(좁은 화면에서도 접지 않음, 덧붙임 9-10)
-  const lead = noExam ? undefined : cf(segBtns("시험", examOpts, curE, (v) => {
+  // 시험: 넓은 화면은 맨 뒤(leadLast — 원장님 결정 12-24), 좁은 화면은 접지 않고 위에 그대로(덧붙임 9-10)
+  const lead = noExam ? undefined : html`${cf(segBtns("시험", examOpts, curE, (v) => {
     if (!v) { pick(app, paper, () => { A.sem = 0; A.period = ""; }, true); return; }
     const [s, p] = v.split("-"); pick(app, paper, both((x) => { x.sem = Number(s); x.period = p; }), true);
-  }));
+  }))}${reps?.length ? html`<span class="note rep-key" data-testid="rep-key"><i class="dot" aria-hidden="true"></i>리포트 있음</span>` : nothing}`;
   // 범위 칸(센터 → 학년도)은 늘 맨 앞(공용 틀 condBar first)
-  const first = html`${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`), "학년도")}`;
+  const first = html`${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`), "학년도", true)}`;
+  // 학년을 아직 안 골랐으면(성적 입력 · 출제 통계의 '전체 학년'에서 넘어옴) 빈 줄을 보인다 — 없으면 브라우저가 첫 학년을 고른 것처럼 보여,
+  //   고른 줄 알고 "고르세요"에 막히거나 목록이 "기록이 없습니다"로 비었다(내신 걷기 12-25)
+  const gradeHead: [string, string][] = allowAll ? grades : S.grade ? [] : [["0", tab === "list" ? "전체 학년" : "학년을 고르세요"]];
+  const gradeOpt = ([v, l]: [string, string], cls: string) => html`<option class=${cls} value=${v} .selected=${live(v === String(S.grade))}>${l}</option>`;
   // 과목 · 학교가 없으면 칸만 빼고 안내는 본문 상자 한 곳(denied.ts naesinNeed) — 조건 줄에는 고르는 것만
-  return condBar(app, { summary, lead, first: noYear ? undefined : first, center, body: html`
+  return condBar(app, { summary, lead, leadLast: true, first: noYear ? undefined : first, center, body: html`
     ${subs.length ? cf(sel("과목", (v) => pick(app, paper, both((s) => { s.subject = v; })), html`${subs.map((x) => html`<option value=${x.name} ?selected=${x.name === S.subject}>${x.name}</option>`)}`), "과목", true) : nothing}
     ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
     ${allSchools.length ? cf(schoolSel, "학교", true) : nothing}
-    ${cf(sel("학년", (v) => pick(app, paper, both((s) => { s.grade = Number(v); })), html`${grades.map(([v, l]) => html`<option value=${v} ?selected=${v === String(S.grade)}>${l}</option>`)}`), "학년", true)}`}
+    ${cf(sel("학년", (v) => pick(app, paper, both((s) => { s.grade = Number(v); })), html`${gradeHead.filter(([v]) => v === "0").map((g) => gradeOpt(g, ""))}${repGroups(grades.filter(([v]) => v !== "0"), ([v]) => reps!.some((p) => inSchool(p.school_id) && p.grade === Number(v)), "", gradeOpt)}`), "학년", true)}`}
     ${scopeSel}` });
 }

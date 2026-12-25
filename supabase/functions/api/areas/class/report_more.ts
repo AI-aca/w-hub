@@ -18,7 +18,7 @@ import type { Tx } from "../../lib/db.ts";
 import { type MockData, mocksLoad, type TermMock, termMocks } from "../../lib/class_mock.ts";
 import { periodsReady, termPeriods } from "../../lib/report_periods.ts";
 import { termUsed } from "../../lib/weekly_rules_used.ts";
-import { type Adm, admission, type Cut, cutBySchool, pvOf, SCHOOL_NAMES, SCHOOLS, schoolInRow, schoolOf } from "../../lib/weekly_admit.ts";
+import { type Adm, admission, type Cut, cutBySchool, gapOf, pvOf, SCHOOL_NAMES, SCHOOLS, schoolInRow, schoolOf } from "../../lib/weekly_admit.ts";
 import { mean, type Row, type Trend } from "../../lib/weekly_eval.ts";
 import { actionPlan, f1, mockTable, sg, type Stats, strengths } from "../../lib/weekly_report.ts";
 import { kstToday } from "../../lib/week_score.ts";
@@ -146,7 +146,7 @@ export default [
 /** 11월 진단에 고를 수 있는 시험: 이 작업공간의 모의고사(사용 중) 중 이 학기에 잇지 않은 것. 날짜 늦은 것 먼저 */
 export async function novChoices(tx: Tx, ws: string, termId: number) {
   return await tx`select a.id::int as id, a.title, a.date::text as date, a.school_year::int as school_year, a.round::int as round,
-                         (select count(*)::int from assess.attempts t where t.assessment_id = a.id and t.student_id is not null) as takers,
+                         (select count(*)::int from assess.attempts t where t.assessment_id = a.id and t.kind = 'mock' and t.student_id is not null) as takers,
                          exists (select 1 from assess.cutoffs c where c.assessment_id = a.id) as has_cut
                   from assess.assessments a
                   where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
@@ -215,7 +215,8 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const xs = r.trend.map((t) => ({ t, c: cutRows.find((c) => c.aid === list[t.round - 1]?.assessment_id && c.name === name) })).filter((x) => x.c && cv(x.c) != null);
     if (!xs.length) return { name, cut: null, stu: null, m: null, pv: null, hope };
     const c = mean(xs.map((x) => cv(x.c!) as number))!, s = mean(xs.map((x) => x.t.comp))!;
-    return { name, cut: c, stu: s, m: s - c, pv: pvOf(s - c), hope };
+    const m = gapOf(s, c);
+    return { name, cut: c, stu: s, m, pv: pvOf(m), hope };
   });
 
   // 반 학생(학기 시작일의 반) · 회차 값

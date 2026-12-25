@@ -18,12 +18,12 @@ const EM = "sw-adm-u@test.kr";
 const userOf = async (rq: import("@playwright/test").APIRequestContext) => ((await call(rq, "userList")).users as J[]).find((u) => u.email === EM);
 const userDlg = async (page: Page) => {
   await page.getByRole("button", { name: "가상걷기계정 고치기" }).click();
-  const d = page.getByRole("dialog", { name: "계정 편집" });
+  const d = page.getByRole("dialog", { name: "계정 고치기" });
   await expect(d).toBeVisible();
   return d;
 };
 
-test("준비: 원장 토큰 · 가상 계정 하나 · 가상 강사 하나(API)", async ({ request }) => {
+test("준비: 원장 토큰 · 가상 계정 하나 · 가상 선생님 하나(API)", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr", "원장");
   await call(request, "userSave", { email: EM, name: "가상걷기계정", status: "approved", memberships: [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
   await call(request, "staffSave", { name: "가상걷기강사", subjects: ["수학"] });
@@ -52,12 +52,12 @@ test("계정 편집: 서버 오류·끊김이면 창이 열린 채 고친 이름
   await expect(page.getByRole("row", { name: /sw-adm-u@test.kr/ })).toContainText("가상걷기계정고침", { timeout: 15_000 });
 });
 
-test("계정 편집: 두 창 — 늦게 저장한 창은 '다른 창이 먼저 바꿨습니다' + [새로 불러오기] · 서버는 먼저 것 · 늦은 창의 고친 값은 칸에", async ({ page, browser, request }) => {
+test("계정 편집: 두 창 — 늦게 저장한 창은 '다른 창이 먼저 바꿨습니다' + [다시 불러오기] · 서버는 먼저 것 · 늦은 창의 고친 값은 칸에", async ({ page, browser, request }) => {
   await openAs(page, "owner@test.kr", "/#/weiz/admin/users");
   const b = await secondWindow(browser, "owner@test.kr", "/#/weiz/admin/users");
   await page.getByRole("button", { name: "가상걷기계정고침 고치기" }).click();
   await b.getByRole("button", { name: "가상걷기계정고침 고치기" }).click();
-  const da = page.getByRole("dialog", { name: "계정 편집" }), db = b.getByRole("dialog", { name: "계정 편집" });
+  const da = page.getByRole("dialog", { name: "계정 고치기" }), db = b.getByRole("dialog", { name: "계정 고치기" });
   await da.getByLabel("이름 (60자까지)").fill("가상먼저창");
   await da.getByRole("button", { name: "저장" }).click();
   await expect(da).toBeHidden();
@@ -69,11 +69,11 @@ test("계정 편집: 두 창 — 늦게 저장한 창은 '다른 창이 먼저 �
   await b.context().close();
 });
 
-test("기준 자료(강사 편집): 서버 오류·끊김이면 창이 열린 채 쓴 메모가 남음 → 다시 저장 · 새로 고쳐도 그대로", async ({ page, request }) => {
+test("기준 자료(선생님 편집): 서버 오류·끊김이면 창이 열린 채 쓴 메모가 남음 → 다시 저장 · 새로 고쳐도 그대로", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", "/#/weiz/admin/org");
   await page.locator(".card[data-org=staff]").getByRole("button", { name: "가상걷기강사 고치기" }).click();
-  const d = page.getByRole("dialog", { name: "강사 편집" });
-  const memo = d.getByLabel("비고 · 메모 (500자까지)");
+  const d = page.getByRole("dialog", { name: "선생님 고치기" });
+  const memo = d.getByLabel("비고 (500자까지)");
   await memo.fill("가상 걷기 메모");
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "staffSave", how);
@@ -91,7 +91,7 @@ test("기준 자료(강사 편집): 서버 오류·끊김이면 창이 열린 �
   expect(await memoOf()).toBe("가상 걷기 메모");
   await page.reload();
   await page.locator(".card[data-org=staff]").getByRole("button", { name: "가상걷기강사 고치기" }).click();
-  await expect(page.getByRole("dialog", { name: "강사 편집" }).getByLabel("비고 · 메모 (500자까지)")).toHaveValue("가상 걷기 메모");
+  await expect(page.getByRole("dialog", { name: "선생님 고치기" }).getByLabel("비고 (500자까지)")).toHaveValue("가상 걷기 메모");
 });
 
 /** 뜻 없는 정사각 PNG(RGBA) */
@@ -130,7 +130,7 @@ test("계정 삭제: 묻기([취소]면 그대로) · 서버 오류·끊김이�
   const u0 = (await userOf(request))!;
   await openAs(page, "owner@test.kr", "/#/weiz/admin/users");
   const open = async (name: string) => { await page.getByRole("button", { name: `${name} 고치기` }).click(); };
-  const d = page.getByRole("dialog", { name: "계정 편집" }), ask = page.getByRole("dialog", { name: "계정 삭제" });
+  const d = page.getByRole("dialog", { name: "계정 고치기" }), ask = page.getByRole("dialog", { name: "계정 삭제" });
   await open(u0.name);
   await d.getByRole("button", { name: "삭제", exact: true }).click();
   await ask.getByRole("button", { name: "취소" }).click();
@@ -149,7 +149,7 @@ test("계정 삭제: 묻기([취소]면 그대로) · 서버 오류·끊김이�
   await press();
   await expect(d.getByTestId("user-changed"), "먼저 바뀐 계정은 안내").toContainText("먼저 바꿨습니다", { timeout: 15_000 });
   expect((await userOf(request))?.name, "지우지 않음").toBe("가상다른창이바꿈");
-  await d.getByRole("button", { name: "새로 불러오기" }).click();
+  await d.getByRole("button", { name: "다시 불러오기" }).click();
   await expect(d.getByLabel("이름 (60자까지)")).toHaveValue("가상다른창이바꿈");
   await press();
   await expect(lastToast(page)).toContainText("삭제했습니다", { timeout: 15_000 });

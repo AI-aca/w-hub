@@ -18,6 +18,16 @@ export async function defaultTitle(tx: Tx, ws: string): Promise<string> {
   return name ? `${name} 전국 모의고사` : "전국 모의고사";
 }
 export const MOCK_GRADES = ["초6", "중1", "중2", "중3"];
+/** 같은 학년도 앞 차수 시험(가장 가까운 차수)에 적힌 명부 학생의 학년(학생 번호 → 학년). [+ 학생 넣기]와 엑셀 가져오기가 같이 쓴다 */
+export async function prevGrades(tx: Tx, ws: string, year: number, round: number, ids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const r of await tx`select distinct on (a.student_id) a.student_id::text as sid, a.grade_at
+                           from assess.attempts a join assess.assessments x on x.id = a.assessment_id
+                           where x.workspace_id = ${ws} and x.kind = 'mock' and x.status = 'active' and x.school_year = ${year} and x.round < ${round}
+                             and a.student_id::text = any(${ids}) and coalesce(a.grade_at, '') <> ''
+                           order by a.student_id, x.round desc`) if (MOCK_GRADES.includes(String(r.grade_at))) out.set(String(r.sid), String(r.grade_at));
+  return out;
+}
 
 export interface Exam {
   id: number; workspace_id: string; school_year: number; round: number; title: string; date: string | null;
@@ -97,9 +107,10 @@ async function readSheets(tx: Tx, ids: number[], only?: number[]): Promise<Map<n
            a.center_id::int as center_id, coalesce(c.name, '') as center, coalesce(c.kind, '') as center_kind, coalesce(a.grade_at, '') as grade, a.ver
     from assess.attempts a left join people.students s on s.id = a.student_id left join org.centers c on c.id = a.center_id
     where a.assessment_id = any(${ids}::bigint[]) and (${all} or a.id = any(${pick}::bigint[])) order by a.id`;
-  const scores = await tx`select sc.attempt_id::int as a, sc.item_id::int as i, sc.score::float as v from assess.item_scores sc
-                           join assess.attempts a on a.id = sc.attempt_id where a.assessment_id = any(${ids}::bigint[]) and sc.score is not null
-                             and (${all} or a.id = any(${pick}::bigint[]))`;
+  // 점수는 위에서 읽은 응시 줄마다 색인(attempt_id)으로 찾는다. offset 0 = 응시 줄마다 따로 찾게 붙잡아 둠 —
+  //   풀어 주면 점수 표 전체를 훑는 계획이 골라져, 다른 해 · 진단 점수가 쌓일수록 이 시험을 여는 시간이 늘었다(점수 60만 칸에서 0.16초)
+  const scores = await tx`select t.id::int as a, sc.item_id::int as i, sc.score::float as v from unnest(${takers.map((t) => t.id as number)}::bigint[]) as t(id)
+                           cross join lateral (select x.item_id, x.score from assess.item_scores x where x.attempt_id = t.id and x.score is not null offset 0) sc`;
   for (const id of ids) {
     const sec = {} as Sheet["sec"];
     for (const s of SUBJ) {
@@ -151,13 +162,24 @@ export async function bump(tx: Tx, examId: number, s: Subj, by: string): Promise
 
 /** 화면에 보내는 시험 한 장. 보존용 기록의 옛 이름(개인정보)은 입력·관리 권한에게만(seeKeep), 열람에게는 빈칸. */
 export async function sheetOut(tx: Tx, e: Exam, seeKeep: boolean) {
-  const sh = await loadSheet(tx, e.id);
-  const [who] = await tx`select coalesce(name, '') as name from core.users where email = ${e.updated_by}`; // 고친 사람 이름(남은 화면 일)
+  return (await sheetsOut(tx, [e], seeKeep))[0];
+}
+
+/** 여러 시험을 한 번에(성적 추이): 시험마다 sheetOut 과 같은 값 · 받은 차례 그대로. 질의 수는 시험 수와 상관없다(loadSheets) */
+export async function sheetsOut(tx: Tx, es: Exam[], seeKeep: boolean) {
+  if (!es.length) return [];
+  const sheets = await loadSheets(tx, es.map((e) => e.id));
+  const who = new Map((await tx`select email, coalesce(name, '') as name from core.users where email = any(${[...new Set(es.map((e) => e.updated_by))]})`)
+    .map((u) => [u.email as string, u.name as string])); // 고친 사람 이름(남은 화면 일)
+  return es.map((e) => outOf(e, sheets.get(e.id)!, who.get(e.updated_by) ?? "", seeKeep));
+}
+
+function outOf(e: Exam, sh: Sheet, by: string, seeKeep: boolean) {
   return {
     ok: true,
     exam: {
       id: e.id, school_year: e.school_year, round: e.round, title: e.title, date: e.date ?? "", conv: convOf(e), memo: String(e.config?.memo ?? ""),
-      areas: { math: areasOf(e, "math"), sci: areasOf(e, "sci") }, in_mock_total: e.in_mock_total, ver: e.ver, revs: { math: sh.sec.math.rev, sci: sh.sec.sci.rev }, updated_at: e.updated_at, updated_by: e.updated_by, updated_by_name: who?.name ?? "",
+      areas: { math: areasOf(e, "math"), sci: areasOf(e, "sci") }, in_mock_total: e.in_mock_total, ver: e.ver, revs: { math: sh.sec.math.rev, sci: sh.sec.sci.rev }, updated_at: e.updated_at, updated_by: e.updated_by, updated_by_name: by,
     },
     items: sh.items,
     cutoffs: sh.cutoffs,

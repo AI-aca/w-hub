@@ -1,20 +1,20 @@
-// 입시 › 생기부 진단 › 진단 결과표 3종(학부모용·교사용·관리자용) — 원본 생기부분석 viewResult(7f88baf index.html 1408~1531)·xShow·downloadPdf. 6-4.
+// 입시 › 생기부 진단 › 진단 결과표 3종(학부모용·선생님용·관리자용) — 원본 생기부분석 viewResult(7f88baf index.html 1408~1531)·xShow·downloadPdf. 6-4.
 // 주소: #/<작업공간>/admission/<학생 id>/report/<진단 번호>/<parent|teacher|admin>
-// 글자·순서·쪽은 원본과 같게(52번 4-2). 값은 서버 admReport 가 보기마다 고른 것만 온다(교사용에는 30항목 점수·배점 숫자가 없다, P-1·D-12).
+// 글자·순서·쪽은 원본과 같게(52번 4-2). 값은 서버 admReport 가 보기마다 고른 것만 온다(선생님용에는 30항목 점수·배점 숫자가 없다, P-1·D-12).
 // 화면이 하는 계산은 막대 길이·% 와 점수 링 그리기뿐(원본과 같음). 고정 문구(감점 주의 2줄·안내 문장)는 원본 화면에 박힌 글 그대로.
 // 인쇄·PDF 는 학부모용만(원본과 같음). PDF 는 외부 도구 없이(shared/core/pdf.ts) 원본과 같은 규칙으로 자른다: A4 폭 184mm, 쪽 높이 271mm,
 //   상자(조언·카드·칸·문단 등) 경계에서 자르고 제목 바로 뒤에서는 자르지 않음, 3배 해상도, JPEG 92%.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { numText as nt } from "../../shared/core/numtext";
 import { api } from "../../shared/core/api";
+import { pct0 } from "../../shared/core/round1";
 import { brandSettled } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { admHref } from "../../shared/core/route";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
 import { marginBoxes } from "../../shared/ui/paper";
 import { failHere } from "../../shared/ui/net";
-import type { App } from "../../shell/app";
-import { can, centersOf } from "../../shell/app";
+import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
 import { type Job, label, sch, type Stage, TERM_UP } from "./state";
@@ -25,7 +25,7 @@ import { swapTo } from "./bigview";
 import { dgHead, dgStu, noPicDeep } from "./dgframe";
 
 export type Mode = "parent" | "teacher" | "admin";
-const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "교사용", admin: "관리자용" };
+const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "선생님용", admin: "관리자용" };
 /** 원본 TERM_KO */
 const TERM_KO: Record<Stage, string> = { A: "1학년 2학기", B: "2학년 1학기", C: "2학년 2학기", ALL: "3학년 1학기" }; // ALL = 3-1까지(생기부 전체, 항목 116 고칠 것 3)
 const AREA_KO = ["학업역량", "진로적합성", "인성"];
@@ -50,7 +50,7 @@ interface Rep {
 }
 interface Resp {
   student: { id: string; name: string; name_no: number; center_id: number | null; center?: string; school_name: string };
-  diagnosis: { id: number; stage: Stage; created_at: string; record_file_id: number | null; has_file: boolean; has_advice: boolean };
+  diagnosis: { id: number; stage: Stage; created_at: string; record_file_id: number | null; has_file: boolean; has_advice: boolean; no_terms?: string[] };
   report: Rep;
 }
 
@@ -85,9 +85,9 @@ export function reportDialog(app: App, did0: string, mode0: string, o: { modeHre
     body: dgPaper(app, d, mode),
   };
 }
-const fileName = (s: Resp["student"], stage: Stage, mode: Mode) => `[진단 결과표] ${label(s)} ${sch(s.school_name)} ${TERM_KO[stage]}까지${mode === "teacher" ? " 교사용" : ""}`.replace(/\s+/g, " ");
+const fileName = (s: Resp["student"], stage: Stage, mode: Mode) => `[진단 결과표] ${label(s)} ${sch(s.school_name)} ${TERM_KO[stage]}까지${mode === "teacher" ? " 선생님용" : ""}`.replace(/\s+/g, " ");
 /** 지금 열쇠(진단·종류)의 결과표를 부른다(바뀌면 앞 요청을 기다리지 않음 — 늦게 온 앞 응답은 load 가 버림) */
-const NO_ADMIN = "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.";
+const NO_ADMIN = "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 관리자에게 권한을 요청하세요.";
 function ensure(app: App, did: number, mode: Mode): void {
   const key = `${did}/${mode}`;
   if (R.key === key) return;
@@ -102,8 +102,8 @@ function dgPaper(app: App, d: Resp, mode: Mode): TemplateResult {
   const center = s.center || (centersOf(app).find((c) => c.id === s.center_id)?.name ?? ""); // 서버가 준 이름(지난 센터 포함) 먼저
   return html`<div class=${`dg${par ? "" : " lock"}`}>
     ${adm ? html`<div class="dg-warn">관리자 전용 보기 · 항목별 점수·배점 포함 · 학부모에게 제공하지 마세요</div>`
-      : mode === "teacher" ? html`<div class="dg-warn">교사용 보기 · 인쇄·PDF 불가 · 학부모에게 제공하지 마세요</div>` : nothing}
-    ${par ? nothing : html`<div class="dg-pnote">교사용·관리자용 화면은 인쇄할 수 없습니다. 학부모용 탭에서 인쇄해 주세요.</div>`}
+      : mode === "teacher" ? html`<div class="dg-warn">선생님용 보기 · 인쇄·PDF 불가 · 학부모에게 제공하지 마세요</div>` : nothing}
+    ${par ? nothing : html`${a.no_terms?.length ? html`<div class="dg-warn" aria-label="성적 누락 안내">${a.no_terms.join(" · ")} 성적이 생기부 파일에 없어 그 학기는 만점으로 셈했습니다</div>` : nothing}<div class="dg-pnote">선생님용·관리자용 화면은 인쇄할 수 없습니다. 학부모용 탭에서 인쇄해 주세요.</div>`}
     ${pages(app, d.report, { name: label(s), school: s.school_name, center, center_id: s.center_id, stage: a.stage, did: a.id })}</div>`;
 }
 
@@ -142,14 +142,14 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
   const fin = w.stage === "ALL";
   const FIN_GATE = { fail: "3학년 1학기까지 반영한 내신 기준으로는 서류 평가에서 불리한 상태입니다. 남은 학기가 없어 내신은 이대로 반영되니, 서류·면접 준비에 집중하세요.",
     warn: "3학년 1학기까지 반영한 내신에 B가 2개 있습니다. 남은 학기가 없어 내신은 이대로 반영됩니다.", pass: "3학년 1학기까지 반영한 내신 기준이 안정적입니다." } as const;
-  const head3 = dgHead(app, "생활기록부 진단 리포트", w.center_id, w.center); // 머리 로고 차례는 dgframe.ts(총괄 결정 2)
-  const foot = html`<div class="dg-pf"><span>생활기록부 진단 · ${w.name}</span><span></span></div>`;
+  const head3 = dgHead(app, "생기부 진단 결과표", w.center_id, w.center); // 머리 로고 차례는 dgframe.ts(총괄 결정 2)
+  const foot = html`<div class="dg-pf"><span>생기부 진단 · ${w.name}</span><span></span></div>`;
   const bar = (b: { name: string; cur: number; max: number; rem: number }, tot = false) => {
     // 배점(max)이 없는 진단(점수 칸이 빈 옛 자료)은 0% — NaN 이 글·막대 폭에 나오지 않게(총괄 msg_6534f48c2746 1)
     const c = Math.max(0, b.cur), p1 = b.max > 0 ? c / b.max * 100 : 0, p2 = b.max > 0 ? Math.max(0, Math.min(b.rem, b.max - c)) / b.max * 100 : 0;
     return html`<div class=${`dg-ar${tot ? " tot" : ""}`}><div class="dg-arh"><b>${b.name}</b><span class="dg-arn"><em>${nt(b.cur)}</em> / ${nt(b.max)}점</span></div>
       <div class="dg-trk"><i class="a" style=${`width:${p1}%`}></i><i class="b" style=${`left:${p1}%;width:${p2}%`}></i></div>
-      <div class="dg-arf"><span>달성 ${Math.round(p1)}%</span><span>${fin ? "남은 학기 없음" : `남은 학기에 최대 +${nt(b.rem)}점`}</span><span>만점까지 ${nt(b.max - c)}점</span></div></div>`;
+      <div class="dg-arf"><span>달성 ${pct0(c, b.max)}%</span><span>${fin ? "남은 학기 없음" : `남은 학기에 최대 +${nt(b.rem)}점`}</span><span>만점까지 ${nt(b.max - c)}점</span></div></div>`;
   };
   const gateHtml = g ? html`<div class=${`dg-gate ${g.status}`}><b class="t">${g.status === "fail" ? "위기" : g.status === "warn" ? "주의 (B 2개)" : "현재 통과"}</b>
     <div>${fin ? FIN_GATE[g.status] : g.status === "fail" ? "내신 기준에서 위기 단계입니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
@@ -173,7 +173,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
     <div class="dg-lg hero"><span><i class="k-cur"></i>현재 점수</span>${fin ? nothing : html`<span><i class="k-best"></i>남은 학기 최대 도달</span>`}<span><i class="k-tick"></i>목표 점수 위치</span></div>`;
   const rows = [0, 1, 2].map((i) => ({ name: `영역 ${i + 1} · ${AREA_KO[i]}`, cur: s.areaCurrent[i], max: s.areaMax[i], rem: s.areaRemaining[i] }));
 
-  // ④ 30개 항목(교사용·관리자용만 — 학부모용은 서버가 항목 값을 보내지 않는다)
+  // ④ 30개 항목(선생님용·관리자용만 — 학부모용은 서버가 항목 값을 보내지 않는다)
   // 합격자 근거 창에 사례가 없을 때 관리에게만 [합격 사례] 탭으로 가는 길(6-6)
   const exHref = can(app, "admission", "admin") ? admHref(app.ws, "exemplars") : "";
   const cell = (i: Cell) => {
@@ -270,7 +270,7 @@ async function xShow(no: number, title: string, exHref = ""): Promise<void> {
 /** 인쇄(학부모용만): 확인 → 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄(원본과 같음) */
 async function printIt(fname: string): Promise<void> {
   if (!(await ask("인쇄", "학부모용 진단 결과표입니다. 인쇄하시겠습니까?", "인쇄"))) return;
-  // 쪽 꼬리(생활기록부 진단 · 이름)와 쪽 번호는 쪽 여백 칸에 — 그때만 종이 안 꼬리를 숨김(body.dg-mbox, report.css). 인쇄가 끝나면 지움.
+  // 쪽 꼬리(생기부 진단 · 이름)와 쪽 번호는 쪽 여백 칸에 — 그때만 종이 안 꼬리를 숨김(body.dg-mbox, report.css). 인쇄가 끝나면 지움.
   //   여백 칸을 못 그리는 브라우저(paper.ts marginBoxes)는 종이 안 꼬리 그대로
   if (marginBoxes()) {
     const who = document.querySelector(".dg .dg-pf span")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
@@ -290,7 +290,7 @@ async function pdf(btn: HTMLButtonElement, fname: string): Promise<void> {
   btn.disabled = true; btn.textContent = "PDF 만드는 중…";
   try {
     download(await pdfBytes(), safeName(fname + ".pdf"), "application/pdf");
-  } catch { toast("PDF를 만들지 못했습니다. 인쇄 버튼으로 PDF 저장을 이용해 주세요.", "bad"); }
+  } catch { toast("PDF를 만들지 못했습니다. 인쇄 단추로 PDF 저장을 이용해 주세요.", "bad"); }
   finally { btn.disabled = false; btn.textContent = lab; }
 }
 
@@ -311,7 +311,7 @@ function pdfCss(): string {
   const vars = [...new Set([...CSS.matchAll(/var\((--[\w-]+)\)/g)].map((x) => x[1]))].map((v) => `${v}:${cs.getPropertyValue(v).trim()}`).join(";");
   // 글꼴은 화면 body 와 같게 적는다 — 그림 안에는 body 규칙이 없어 기본 글꼴로 그려지면 쪽을 자를 자리(화면에서 잰 높이)와 그림 속 줄 높이가 어긋나 줄이 쪽 사이에서 잘림(총괄 msg_13ddb8dc9814 3)
   const font = getComputedStyle(document.body).fontFamily.replace(/[{}<]/g, "");
-  return `.dg-pdf{${vars};font-family:${font};color:var(--ink);font-size:14px;line-height:1.5;background:var(--panel);word-break:keep-all;overflow-wrap:break-word}${CSS.replace(/@media print\{[\s\S]*$/, "")}${extra}.dg-pdf .dg-page{border:0;border-radius:0;padding:0;margin:0}`;
+  return `.dg-pdf{${vars};font-family:${font};color:var(--p-ink);font-size:14px;line-height:1.5;background:var(--p-paper);word-break:keep-all;overflow-wrap:break-word}${CSS.replace(/@media print\{[\s\S]*$/, "")}${extra}.dg-pdf .dg-page{border:0;border-radius:0;padding:0;margin:0}`;
 }
 
 async function pdfBytes(): Promise<Uint8Array> {

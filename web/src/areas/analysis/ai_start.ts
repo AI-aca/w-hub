@@ -207,14 +207,14 @@ async function guard(app: App): Promise<"new" | "dup" | ""> {
   // 지난번 누름이 올리는 중에 끊긴 자기 분석이면 같은 열쇠로 이어 올린다(다른 분의 분석으로 보지 않음)
   if (c.open_run && SD.ck && c.open_run.id === SD.runId) return "new";
   if (c.open_run) {
-    const v = await choose("다른 분이 분석 중", `이 시험(${summary()})은 이미 AI 로 분석하고 있습니다. 그 분석을 열어 이어 가거나, 그 분석을 취소한 뒤 다시 해 주세요.`,
+    const v = await choose("이미 분석 중인 시험입니다", `이 시험(${summary()})은 이미 AI 로 분석하고 있습니다. 그 분석을 열어 이어 가거나, 그 분석을 취소한 뒤 다시 해 주세요.`,
       [["", "닫기"], ["open", "그 분석 보기", true]]);
     if (v === "open") { closeAndGo(app); follow(app, c.open_run.id); }
     return "";
   }
   if (c.paper && c.paper.n > 0 && SD.mode === "full") {
     const v = await choose("이미 등록된 시험입니다", `이미 분석 자료가 있습니다(문항 ${c.paper.n}개, 마지막 저장 ${savedDay(c.paper.at)}${c.paper.by ? `, ${c.paper.by}님` : ""}).
-새로 분석해 확정하면 지금 내용은 직전 저장본으로 보관됩니다.`, [["", "취소"], ["open", "기존 것 열기"], ["dup", "그래도 새로 분석", true]]);
+새로 분석해 확정하면 지금 내용은 이전 버전으로 보관됩니다.`, [["", "취소"], ["open", "기존 것 열기"], ["dup", "그래도 새로 분석", true]]);
     if (v === "open") { closeAndGo(app); return ""; }
     return v === "dup" ? "dup" : "";
   }

@@ -343,3 +343,16 @@ Deno.test("규모: 1년 2,000줄 + 날마다 비용, 일·주·달 보고 1년�
   ok(rows.length > 1500);
   ok(ms < 3000, `너무 느림 ${ms}ms`);
 });
+
+Deno.test("손셈: 학생수가 0명까지 내려간 날 · 달을 걸친 주에 보정이 낀 때 — 주 합 = 요일 합, 이 달 끝 = 다음 달 시작 전", () => {
+  // 11/28 끝 2·1·0 → 11/30(월) 정규 퇴원 2 → 0·1·0 → 12/1 특강 퇴원 1 → 0·0·0(0명) → 12/2 보정 5·0·1 → 12/4 정규 신규 1 → 6·0·1
+  const calc = new DailyCalc([{ day: "2026-11-28", regular: 2, special: 1, separate: 0 }, { day: "2026-12-02", regular: 5, special: 0, separate: 1 }], [
+    E("2026-11-30", "out", "regular"), E("2026-11-30", "out", "regular"), E("2026-12-01", "out", "special"), E("2026-12-04", "in", "regular"),
+  ]);
+  const w = calc.week("2026-12-01"), sum = (f: (r: Report) => number) => w.days.reduce((a, d) => a + f(d), 0);
+  deepStrictEqual(w.days.map((d) => d.cur?.total), [1, 0, 6, 6, 7, 7, 7]);
+  deepStrictEqual([w.report.prev, w.report.inc, w.report.dec, w.report.change, w.report.cur, w.report.adjust], [C3(2, 1, 0), C3(1, 0, 0), C3(2, 1, 0), C3(-1, -1, 0), C3(6, 0, 1), C3(5, 0, 1)]);
+  deepStrictEqual([sum((d) => d.inc.total), sum((d) => d.dec.total), sum((d) => d.change.total)], [w.report.inc.total, w.report.dec.total, w.report.change.total]);
+  const nov = calc.month("2026-11-30").report, dec = calc.month("2026-12-01").report;
+  deepStrictEqual([nov.cur, dec.prev, dec.cur, dec.dec.total], [C3(0, 1, 0), C3(0, 1, 0), C3(6, 0, 1), 1]);
+});

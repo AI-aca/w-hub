@@ -1,4 +1,4 @@
-// 실전특강 걷기 12-22(총괄 결정 msg_dea4d287c1b3): [주차 일괄 생성]은 요일 틀에 과학 과목이 있으면 과학 진도 주차도 같은 이름으로 만든다
+// 실전특강 걷기 12-22(총괄 결정 msg_dea4d287c1b3): [주차 한꺼번에 만들기]은 요일 틀에 과학 과목이 있으면 과학 진도 주차도 같은 이름으로 만든다
 //   (전에는 수학 주차만 — 과학 진도는 '주차가 없습니다'로 비어 과학 선생님이 손으로 만들어야 했다). 과학이 없는 과정은 그대로. 1707 사진.
 // 자료는 서버 기능으로 넣는다(가상 이름). 파일마다 DB 를 비우고(resetDb) 스스로 만든다.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -40,7 +40,7 @@ test("준비: 가상 과정 · 학기 · 대수(수학) · 물리(과학) · 반
   await call(request, "slotSave", { term_id: S.term, weekday: 6, start_t: "10:00", end_t: "12:00", cells: [{ class_id: cls("가상주차A반"), subject_id: sub("대수") }, { class_id: cls("가상주차B반"), subject_id: sub("물리") }] });
 });
 
-test("[주차 일괄 생성] 두 주 → 진도 수학 · 과학 모두 1 · 2주차 줄", async ({ page }) => {
+test("[주차 한꺼번에 만들기] 두 주 → 진도 수학 · 과학 모두 1 · 2주차 줄", async ({ page }) => {
   await page.setViewportSize({ width: 1707, height: 960 });
   await prepare(page);
   await page.goto("/");
@@ -48,10 +48,10 @@ test("[주차 일괄 생성] 두 주 → 진도 수학 · 과학 모두 1 · 2�
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${S.term}/summary`);
   for (const d of ["2026-11-07", "2026-11-14"]) {
-    await page.getByRole("button", { name: "주차 일괄 생성" }).click();
+    await page.getByRole("button", { name: "주차 한꺼번에 만들기" }).click();
     const dlg = page.locator("dialog[open]").last();
     await dlg.getByLabel("토요일 날짜").fill(d);
-    await dlg.getByRole("button", { name: "복사 생성하기" }).click();
+    await dlg.getByRole("button", { name: "복사해 만들기" }).click();
     await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   }
   await page.goto(`/#/weiz/class/${S.term}/math`);

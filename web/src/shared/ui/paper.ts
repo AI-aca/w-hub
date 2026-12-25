@@ -83,7 +83,7 @@ export function flowPages(root: HTMLElement): HTMLStyleElement | null {
     const head = [txt(p.querySelector(".paper-title")), txt(p.querySelector(".paper-info"))].map((x) => x.trim()).filter(Boolean).join(" · ");
     const foot = [...p.querySelectorAll(":scope > .paper-f > span")].map((x) => txt(x));
     return `@page ${name}{size:A4 ${p.classList.contains("land") ? "landscape" : "portrait"};margin:14mm 0 12mm;`
-      + `@top-left{content:${q(head)};${box};padding-left:var(--p-pad-x);vertical-align:bottom}`
+      + `@top-left{content:${q(head)};${box};padding-left:var(--p-pad-x);padding-bottom:6px;vertical-align:bottom}`
       + `@bottom-left{content:${q(foot[0] ?? "")};${box};padding-left:var(--p-pad-x)}`
       + `@bottom-center{content:counter(page) " / " counter(pages);${box}}`
       + `@bottom-right{content:${q(foot[2] ?? "")};${box};padding-right:var(--p-pad-x)}}`

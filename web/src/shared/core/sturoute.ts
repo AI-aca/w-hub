@@ -7,7 +7,7 @@
 import { href, parseRoute, type Route } from "./route";
 
 /** 탭 → 그 탭의 메뉴(위 띠 키). 차례 = 탭 차례 */
-export const STU_TAB_MENU = { info: "students", mock: "mock", naesin: "naesin", class: "class", record: "record", essay: "essay", interview: "interview", apply: "apply" } as const;
+export const STU_TAB_MENU = { info: "students", mock: "mock", naesin: "naesin", diag: "diag", class: "class", record: "record", essay: "essay", interview: "interview", apply: "apply" } as const;
 export type StuTab = keyof typeof STU_TAB_MENU;
 const MENU_TAB: Record<string, StuTab> = Object.fromEntries(Object.entries(STU_TAB_MENU).map(([k, v]) => [v, k as StuTab]));
 

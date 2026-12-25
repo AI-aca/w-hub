@@ -1,4 +1,4 @@
-// 학생 한 명 › [모의고사] 탭 · [내신] 탭(studentScores 한 번 조회, docs/학생화면_탭_조회.md 2장 — 뼈대 확정 3절: '성적' 탭 하나를 위 띠와 같은 두 탭으로).
+// 학생 한 명 › [모의고사] 탭 · [내신] 탭 · [온라인 진단] 탭(studentScores 한 번 조회, docs/학생화면_탭_조회.md 2장 — 뼈대 확정 3절: '성적' 탭 하나를 위 띠와 같은 두 탭으로).
 // 묶음이 null(볼 수 없음)이면 그 탭이 숨고(detail.ts), 빈 목록이면 탭은 자리를 지키며 흐리고(기록 없음) 본문에 빈 안내.
 // 값(석차·환산·백분위)은 서버가 모의고사 화면과 같은 함수로 낸 것 그대로. 내신의 평균·추이만 내신 화면과 같은 naesin_calc 로 계산한다.
 // 시험 칸 글 링크로 그 기록이 있는 화면으로: 모의고사 → #/<ws>/mock/<시험>/input, 내신 → #/<ws>/naesin/input?센터·학년도·과목·학교·학년·시험.
@@ -11,9 +11,9 @@ import { kpiGrid } from "../../shared/ui/kpi";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { dt, nw, ymd } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
-import type { MockExam, MockRow, NaesinRow, Scores } from "./state";
+import type { DiagRow, MockExam, MockRow, NaesinRow, Scores } from "./state";
 
-const T = { mock: { sort: "", desc: false } as TableState, naesin: { sort: "", desc: false } as TableState };
+const T = { mock: { sort: "", desc: false } as TableState, naesin: { sort: "", desc: false } as TableState, diag: { sort: "", desc: false } as TableState };
 const num = (v: number | null | undefined) => (v == null ? "-" : f1(v));
 
 interface MockLine { ex: MockExam; r: MockRow | undefined }
@@ -66,7 +66,7 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
       <a class="lnk stu-trend" href=${toTrend(app, mine[mine.length - 1])}>학생별 추이</a></li>`;
   });
   const cols: Col<NaesinRow>[] = [
-    { key: "exam", label: "시험", value: ord, cell: (r) => html`<a class="lnk" href=${toInput(app, r)}>${nw(examShort(r.school_year, r.semester, r.period))}</a>` },
+    { key: "exam", label: "시험", left: true, value: ord, cell: (r) => html`<a class="lnk" href=${toInput(app, r)}>${nw(examShort(r.school_year, r.semester, r.period))}</a>` },
     { key: "subject", label: "과목", value: (r) => r.subject },
     { key: "center", label: "센터", center: true, value: (r) => r.center },
     { key: "school", label: "학교", left: true, value: (r) => r.school_name, cell: (r) => nw(r.school_name) },
@@ -88,6 +88,24 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
   </div></div>`;
 }
 
+/** 시험지 이름 링크 = 진단 성적표(성적표 화면은 편집 권한부터 — 보기만 있으면 글자로) */
+function diagCard(app: App, g: NonNullable<Scores["diag"]>): TemplateResult {
+  const rep = can(app, "scores_diag", "editor");
+  const cols: Col<DiagRow>[] = [
+    { key: "date", label: "응시일", value: (r) => r.date, cell: (r) => nw(ymd(r.date) || "-") },
+    { key: "paper", label: "시험지", left: true, value: (r) => r.paper, cell: (r) => (rep ? html`<a class="lnk" href=${withQ(href(app.ws, "diag", "report"), { p: r.paper_id, a: r.id })}>${r.paper}</a>` : r.paper) },
+    { key: "grade", label: "응시 때 학년", value: (r) => r.grade || "-" },
+    { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
+    { key: "score", label: "점수", num: true, value: (r) => r.total, cell: (r) => (r.total == null ? "-" : nw(`${f1(r.total)}${r.max == null ? "" : ` / ${f1(r.max)}`}`)) },
+  ];
+  return html`<div class="card" data-testid="stu-diag"><div class="ch"><h3>온라인 진단</h3></div><div class="cb">
+    ${table(g.rows, cols, T.diag, { redraw: app.redraw, empty: "이 학생과 이은 온라인 진단 기록이 없습니다." })}
+    ${g.rows.length ? html`<p class="note stu-tnote">최근 응시부터${rep ? " · 시험지 이름을 누르면 그 응시의 성적표로" : ""}</p>` : nothing}
+  </div></div>`;
+}
+
+/** [온라인 진단] 본문. 묶음이 null 이면 null */
+export const diagTab = (app: App, d: Scores): TemplateResult | null => (d.diag ? diagCard(app, d.diag) : null);
 /** [모의고사] 본문. 묶음이 null 이면 null(탭이 숨는 경우) */
 export const mockTab = (app: App, d: Scores): TemplateResult | null => (d.mock ? mockCard(app, d.mock) : null);
 /** [내신] 본문. 묶음이 null 이면 null */

@@ -1,7 +1,7 @@
 // 입시 › 학생 한 명 › [생기부 진단] 탭(원본 생기부분석 viewStudent). 6-3.
 //   학생 정보 = [학생] 것을 읽기만(고치기는 [학생]에서, 두 곳에서 따로 고치지 않게) · 지금 반영 학기·점수 + 생기부 올리기 · 진행 중인 작업
 //   · 올린 생기부(표는 recfiles.ts — A·B 같은 꼴) · 진단 이력(직전 대비 변화) · 고른 진단의 결과 요약.
-//   진단 이력 '결과표' 칸 = 글 링크 하나(목록과 같음 — 학부모용·교사용·관리자용·점수 근거는 결과표 창 맨 위 탭, 항목 170 · 총괄 msg_6193d5f6fc2e).
+//   진단 이력 '결과표' 칸 = 글 링크 하나(목록과 같음 — 학부모용·선생님용·관리자용·점수 근거는 결과표 창 맨 위 탭, 항목 170 · 총괄 msg_6193d5f6fc2e).
 //   진단일 = 아래 결과 요약 열기 글 링크(예전의 줄 누르기). 표 칸은 한 칸 한 종류, 긴 안내 문장 없음.
 //   품질 1차: 원본의 진단 삭제·원본 PDF 삭제·목록에서 삭제 = 지우지 않는 [숨기기](관리만) + '숨긴 생기부·진단' 카드의 [다시 보이기](서버 hide.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -12,7 +12,7 @@ import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, L, label, loadDiag, loadList, loadStudent, openStudent, sch, STAGE_KO, TERM_UP } from "./state";
+import { D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, L, label, loadDiag, loadList, loadStudent, noTermText, openStudent, sch, STAGE_KO, TERM_UP } from "./state";
 import { workCtl, workSave } from "./work";
 import { jobCard, openUploadDialog, startDiag, watchJob } from "./upload";
 import { summaryCard } from "./summary";
@@ -31,7 +31,7 @@ import { bigHref, openBig, stuBig } from "./stubig";
 /** 학생 한 명 화면을 연다 — state.ts 한 곳(자소서·면접 탭도 탭 줄·입시 관리 표시 때문에 같이 씀). 여기서 다시 내보냄 */
 export { openStudent };
 /** 탭 줄: 자소서·예상질문 탭 = 관리 중 입시 등록 줄(없으면 가장 최근 등록 줄). 등록이 없으면(또는 아직 못 받았으면) 그 두 탭은 그리지 않는다.
- *  작업공간 A 의 '생기부 분석만' 학생(입시 관리 끔)은 자소서·면접 탭이 없다(essayTabs) */
+ *  작업공간 A 의 '생기부 진단만' 학생(입시 관리 끔)은 자소서·면접 탭이 없다(essayTabs) */
 export function studentTabs(app: App, id: string) {
   const regs = D.id === id ? D.data?.regs ?? [] : [];
   const reg = regs.find((r) => r.status === "active") ?? regs[0];
@@ -125,7 +125,7 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
       diagOff: !!blockOf(rd && [rd.diag], ai), upOff: !!blockOf(rd && [rd.parse], ai) })}</div>`;
 }
 
-/** 진단 결과표 3종 열기 단추(원본 진단 이력의 학부모용·교사용·관리자용) + [점수 근거](30개 항목 카드 — 새 진단·옮겨 온 결과도, 항목 116 고칠 것 2).
+/** 진단 결과표 3종 열기 단추(원본 진단 이력의 학부모용·선생님용·관리자용) + [점수 근거](30개 항목 카드 — 새 진단·옮겨 온 결과도, 항목 116 고칠 것 2).
  *  옛 과학고 채점 결과는 진단 결과표 대신 [점수 근거]만(6-10, 52번 P-3) */
 export function reportLinks(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
   // 화면을 옮기지 않고 큰 겹침으로 연다(입시 목록과 같은 bigView — stubig.ts). 새 탭으로 열면 같은 겹침이 뜬 학생 화면
@@ -133,20 +133,20 @@ export function reportLinks(app: App, sid: string, a: { id: number; engine: stri
   if (a.engine === "sci") return basis;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
   const go = (m: string, t: string) => html`<a class="btn sm" href=${bigHref(app, "r", sid, a.id, m)} @click=${openBig}>${t}</a>`;
-  return html`<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${go("parent", "학부모용")}${go("teacher", "교사용")}${can(app, "admission", "admin") ? go("admin", "관리자용") : nothing}${basis}</span>`;
+  return html`<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${go("parent", "학부모용")}${go("teacher", "선생님용")}${can(app, "admission", "admin") ? go("admin", "관리자용") : nothing}${basis}</span>`;
 }
 
-/** 진단 이력 '결과표' 칸: 글 링크 하나(목록과 같음 — 학부모용 · 교사용 · 관리자용 · 점수 근거는 결과표 창 맨 위 탭에서 고름).
+/** 진단 이력 '결과표' 칸: 글 링크 하나(목록과 같음 · 처음 보는 선생님이 점수 근거도 여기 있음을 알게 둘을 적음, 단추를 늘리지 않음 — 학부모용 · 선생님용 · 관리자용 · 점수 근거는 결과표 창 맨 위 탭에서 고름).
  *  옛 과학고 채점 결과(sci)는 결과표가 없어 점수 근거 창으로 */
 function reportLink(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
   if (a.engine === "sci") return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "b", sid, a.id)} @click=${openBig}>점수 근거 보기</a>`;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
-  return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "r", sid, a.id, "parent")} @click=${openBig}>결과표 보기</a>`;
+  return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "r", sid, a.id, "parent")} @click=${openBig}>결과표 · 점수 근거</a>`;
 }
 
 function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
   const admin = can(app, "admission", "admin");
-  return html`<div class="card" style="margin-bottom:12px" aria-label="진단 이력"><div class="ch"><h3>진단 이력</h3></div>
+  return html`<div class="card" style="margin-bottom:12px" aria-label="진단 기록"><div class="ch"><h3>진단 기록</h3></div>
     <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr><th>진단일</th><th>반영 학기</th><th>점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
     ${list.length ? list.map((a, i) => {
       const prev = list[i + 1];
@@ -154,14 +154,14 @@ function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
       // 진단일 = 아래 결과 요약 열기(글 링크 — 예전의 '줄 누르기'를 드러냄). 고른 줄은 칠해 둔다
       return html`<tr class=${a.id === D.diag ? "on" : ""}>
         <td><button class="lnk" data-act="diag-summary" aria-pressed=${a.id === D.diag ? "true" : "false"} aria-label=${`${ymdhm(a.created_at)} 진단 요약 보기`} @click=${() => loadDiag(app, a.id)}>${dtcell(a.created_at)}</button></td>
-        <td><span class="chip">${TERM_UP[a.stage]}</span>${a.engine === "sci" ? html` <span class="chip" title="옮겨 온 채점 결과">옮겨 옴</span>` : nothing}</td>
+        <td><span class="chip">${TERM_UP[a.stage]}</span>${a.no_terms?.length ? html` <span class="chip warn" title=${noTermText(a.no_terms)}>${a.no_terms.join(" · ")} 성적 없음</span>` : a.missing_terms ? html` <span class="chip warn" title="성적이 빠진 학기를 만점으로 본 점수입니다">빠진 학기 있음</span>` : nothing}${a.engine === "sci" ? html` <span class="chip" title="옮겨 온 채점 결과">옮겨 옴</span>` : nothing}</td>
         <td><b>${a.total ?? ""}점</b></td>
         <td>${dv === null ? html`<span class="note">-</span>` : html`<b style=${dv >= 0 ? "color:var(--ok)" : "color:var(--bad)"}>${dv >= 0 ? "+" : ""}${dv}점</b>`}</td>
         <td>${a.gate ? html`<span class=${GATE_CLS[a.gate]}>${GATE_KO[a.gate]}</span>` : html`<span class="note">-</span>`}</td>
         <td>${a.has_advice ? "있음" : html`<span class="note">없음</span>`}</td><td>${a.by_name || html`<span class="note">이름 없음</span>`}</td>
         <td>${reportLink(app, sid, a)}</td>
         ${admin ? html`<td><button class="btn sm" ?disabled=${jobBusy()} title=${jobBusy() ? "작업이 끝난 뒤 숨길 수 있습니다" : ""} aria-label=${`${ymdhm(a.created_at)} 이 진단 숨기기`} @click=${() => void hideDiag(app, a)}>숨기기</button></td>` : nothing}</tr>`;
-    }) : html`<tr><td colspan=${admin ? 9 : 8} class="empty">이력이 없습니다.</td></tr>`}
+    }) : html`<tr><td colspan=${admin ? 9 : 8} class="empty">진단 기록이 없습니다.</td></tr>`}
     </tbody></table></div></div>`;
 }
 
@@ -170,8 +170,8 @@ const H = { sid: "", open: false, data: null as null | { files: { id: number; st
   diagnoses: { id: number; stage: string; total: number | null; engine: string; created_at: string }[] }, err: "" };
 
 async function hideFile(app: App, f: FileRow): Promise<void> {
-  const more = f.diagnosed ? ` 이 파일로 만든 진단 ${f.diagnosed}건은 진단 이력에 그대로 남습니다.` : "";
-  if (!await ask("이 파일 숨기기", `[${f.file_name}]을(를) 숨길까요? 올린 생기부 목록에서 빠지고, 원본 보기·바꾼 글자 보기·다시 진단·예상질문 만들기에 쓰이지 않습니다.${more} 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 파일 숨기기")) return;
+  const more = f.diagnosed ? ` 이 파일로 만든 진단 ${f.diagnosed}건은 진단 기록에 그대로 남습니다.` : "";
+  if (!await ask("이 파일 숨기기", `[${f.file_name}]을(를) 숨길까요? 올린 생기부 목록에서 빠지고, 원본 보기·바꾼 글자 보기·다시 진단·예상질문 만들기에 쓰이지 않습니다.${more} 삭제하지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 파일 숨기기")) return;
   await setHidden(app, "admRecordHide", { record_file_id: f.id }, true, "생기부 파일");
 }
 async function hideDiag(app: App, a: DiagRow): Promise<void> {
@@ -179,7 +179,7 @@ async function hideDiag(app: App, a: DiagRow): Promise<void> {
   const now = D.data?.diagnoses[0]?.id === a.id
     ? (rest[0] ? html` 학생 목록의 점수·내신 관문은 바로 앞 진단(${nw(ymdhm(rest[0].created_at))}, ${rest[0].total ?? ""}점)으로 돌아갑니다.` : " 남은 진단이 없어 학생 목록에는 '진단 전'으로 보입니다.") : "";
   // 날짜·시각은 가운데서 꺾이지 않게 nw 로(확인 창 폭에 따라 '날짜 가운데 꺾임' — 화면 기준)
-  if (!await ask("이 진단 숨기기", html`${nw(ymdhm(a.created_at))} 진단(${a.total ?? ""}점)을 숨길까요? 진단 이력·진단 결과표에서 빠집니다.${now} 올린 생기부 파일은 남습니다. 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 진단 숨기기")) return;
+  if (!await ask("이 진단 숨기기", html`${nw(ymdhm(a.created_at))} 진단(${a.total ?? ""}점)을 숨길까요? 진단 기록·진단 결과표에서 빠집니다.${now} 올린 생기부 파일은 남습니다. 삭제하지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 진단 숨기기")) return;
   await setHidden(app, "admDiagHide", { diagnosis_id: a.id }, true, "진단");
 }
 /** what = 알림에 붙는 대상('생기부 파일'·'진단' — 한 화면의 숨기기 셋을 대상으로 가름, 둘러보기 5) */

@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
-import { resetDb } from "./fixtures";
+import { expectBad, resetDb } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -157,7 +157,13 @@ test("진단비 기본 금액: 새 진단 줄에만 쓰이고 이미 넣은 줄�
   await fee.press("Tab");
   await expect(page.getByText("0부터 1,000,000까지 숫자(원 단위)로 넣으세요. 이 값은 아직 저장하지 않았습니다.")).toBeVisible();
   await expect(fee).toHaveValue("2만"); // 넣은 글은 칸에 그대로
+  await expectBad(fee);
   expect((await settings(request)).settings.ver).toBe(ver0);
+  // Tab 으로 옮겨 간 [설명]: 초점 테두리는 글자 폭만(칸 폭 전체를 둘러 빈 상자로 보이던 것)
+  const tip = page.locator(".qtip>summary:focus");
+  await expect(tip).toHaveText("설명");
+  await expect(tip).toHaveCSS("outline-style", "solid");
+  expect((await tip.boundingBox())!.width, "[설명] 폭 = 글자 폭").toBeLessThan(60);
   await fee.fill("25,000");
   await fee.press("Tab");
   await saved(page);
@@ -171,9 +177,9 @@ test("진단비 기본 금액: 새 진단 줄에만 쓰이고 이미 넣은 줄�
   await expect(page.getByText("금액은 진단비(기본 25,000원)")).toBeVisible();
 });
 
-test("비용 구분 목록: 더하기 · 이름 바꾸기 · 순서 · 빼기(묻고) — 이미 넣은 비용 줄의 구분은 그대로", async ({ page, request }) => {
+test("비용 구분 목록: 추가 · 이름 바꾸기 · 순서 · 빼기(묻고) — 이미 넣은 비용 줄의 구분은 그대로", async ({ page, request }) => {
   await openAs(page, "ds-ad@test.kr", SET);
-  await page.getByRole("button", { name: "+ 구분 더하기" }).click();
+  await page.getByRole("button", { name: "+ 구분 추가" }).click();
   await page.getByLabel("새 비용 구분").fill("가상현금");
   await page.getByLabel("새 비용 구분").press("Tab");
   await saved(page);
@@ -247,7 +253,7 @@ test("그사이 다른 분이 설정을 바꿈: 덮지 않고 두 값을 보여 
   await fee.press("Tab");
   const q = dlg(page, "다른 분이 먼저 바꿨습니다");
   await expect(q).toContainText("다른 분 값: 30,000원 / 내 값: 22,000원");
-  await q.getByRole("button", { name: "취소" }).click();
+  await q.getByRole("button", { name: "그대로 두기" }).click();
   await expect(fee).toHaveValue("30,000");
   expect((await settings(request)).settings.diag_fee).toBe(30000);
   // 취소한 뒤로는 새 값을 들고 있으므로, 다른 분이 한 번 더 바꾼 경우로 '내 값으로 바꾸기'
@@ -388,7 +394,7 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await expect(call(request, "dailyEntrySave", { day: "2026-02-28", values: { type: "new", course: "regular", student_name: "가상학생50", amount: 100000 } }, S.ed)).rejects.toThrow(serverWhy);
   // 설정: 시작 기준값(2월) 줄의 날짜·숫자가 잠기고 표 위에 까닭 — 까닭(메모) 칸은 고칠 수 있음
   await openAs(page, "ds-ad@test.kr", SET);
-  await expect(page.getByTestId("daily-base-locked")).toHaveText(`2026-02-27 (금) 기준값은 지금 날짜·숫자를 고치거나 지울 수 없습니다(뒤에 마감한 달만 있는 줄은 까닭 칸을 고칠 수 있음). ${why}`);
+  await expect(page.getByTestId("daily-base-locked")).toHaveText(`2026-02-27 (금) 기준값은 지금 날짜·숫자를 고치거나 삭제할 수 없습니다(뒤에 마감한 달만 있는 줄은 까닭 칸을 고칠 수 있음). ${why}`);
   await expect(baseRow(page, 0).getByLabel("2026-02-27 (금) 기준값 특강")).toBeDisabled();
   await expect(baseRow(page, 0).getByLabel("시작 기준값 날짜")).toBeDisabled();
   const memo = baseRow(page, 0).getByLabel("2026-02-27 (금) 기준값 까닭");

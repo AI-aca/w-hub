@@ -12,7 +12,7 @@
 //     저장에는 [그만두기]를 주지 않는다 — 끊어도 서버는 이미 저장했을 수 있어 화면과 서버가 어긋난다(#161 검수 낮음 1).
 //     '오래 걸리고 있습니다. 저장이 끝나는 대로 알립니다'만 보이고, 끝나면 알림. 끝내 실패하면 실패 띠에 '저장됐는지 확인하려면 [다시 불러오기]'.
 //   · 누른 사람이 기다리던 요청이 실패했는데 화면이 아무것도 알리지 않았으면 실패 띠. 읽기는 [다시 시도](같은 주소를 다시 불러옴),
-//     저장은 [닫기]만(새로 고침은 저장을 다시 하지 않고 쓰던 칸만 잃는다 — 낮음 2). 저장됐는지 모르는 실패(시간 넘김·연결 끊김·8초 넘김)는 화면이 알렸어도 띠를 띄운다.
+//     저장은 [닫기]만(새로 고침은 저장을 다시 하지 않고 쓰던 칸만 잃는다 — 낮음 2). 저장됐는지 모르는 실패(시간 넘김·연결 끊김·8초 넘김)는 화면이 알렸어도 띠를 띄운다(보관했다가 다시 보내는 칸 저장은 빼고 — heldSave).
 //   · 주기 확인(every 안에서 부른 요청)은 띠를 켜지 않고, 세 번 잇달아 실패할 때만 '연결이 끊겼습니다' 한 줄.
 //   · 화면을 처음 그리는 요청(새로 고침·주소로 바로 들어옴 — 누름이 없음)도 주소를 바꾼 읽기(nav)와 같이 띠·8초 안내·실패 띠를 켠다(항목 117 #11:
 //     시작 요청 config 가 12초 늦으면 12초 동안 빈 화면에 아무 표시가 없었다). 시작(initNet)부터 처음 조용해질 때(idle)까지의 요청이 그것이다.
@@ -49,8 +49,8 @@ const CHAIN_MS = 60;
 const BG_FAILS = 3;
 
 type Kind = "nav" | "press" | "quiet";
-/** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) · stopped = [그만두기]로 끊은 읽기(끊김이 돌아오기 전까지 8초 안내에서 셈하지 않음) */
-interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean; block?: boolean; action?: string }
+/** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) · held = 못 보내면 보관했다가 다시 보내는 칸 저장(heldSave) · stopped = [그만두기]로 끊은 읽기(끊김이 돌아오기 전까지 8초 안내에서 셈하지 않음) */
+interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean; block?: boolean; action?: string; held?: boolean }
 /** 동작마다 시작한 요청 수 — 실패 0.3초 뒤 확인 때 같은 동작을 그새 다시 시작했으면(다시 누름) 앞 실패의 띠를 띄우지 않는다(그 결과는 새 요청이 알린다) */
 const started = new Map<string, number>();
 /** 저장 — 읽기·저장 가름은 누른 것의 종류(링크·탭·고르기 칸·단추)가 아니라 동작 이름으로만 한다(#161 확인 검수 N1).
@@ -108,6 +108,10 @@ export function unbound<T>(f: () => T): T {
   try { return f(); } finally { loose = false; }
 }
 
+/** unbound 에 더해, 못 보내면 보관했다가 다시 보내는 칸 저장(cell_queue)의 연결 끊김 · 시간 넘김 · 서버 오류에는 실패 띠를 띄우지 않는다 — 칸 저장이 스스로 알리고, 띠의 [다시 불러오기]는 보관한 값을 잃게 한다 */
+let holding = false;
+export function heldSave<T>(f: () => T): T { holding = true; try { return unbound(f); } finally { holding = false; } }
+
 /** 요청 하나를 시작할 때(api.ts). action = 서버 동작 이름. 돌려받은 값을 done/fail 에 넘긴다. null = 배경 확인.
  *  asRead = 서버 동작이 아니지만 읽기로 친다(shell/views.ts 화면 코드 받기 — 새로 고침 뒤 · 메뉴에 처음 들어갈 때 띠·8초 안내가 서버 읽기와 같게) */
 export function begin(abort: () => void, action = "", asRead = false): Req | null {
@@ -130,7 +134,7 @@ export function begin(abort: () => void, action = "", asRead = false): Req | nul
     r = { ...(r ?? { read, abort, at: t }), el: a.el, kind: a.kind };
     r.block = saving(r);
   }
-  if (r) r.action = action;
+  if (r) { r.action = action; r.held = holding; }
   if (!r) return { el: null, kind: "quiet", read, abort, at: t, action }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
   live.add(r);
   lastKind = r.kind; if (saving(r)) lastSave = true;
@@ -191,13 +195,14 @@ export function done(r: Req | null, unsaved = false): void {
 
 /** 실패: 화면이 스스로 알렸는지(실패 알림·본문·창 안 오류 줄에 그 글이 보이는지) 잠깐 뒤 보고, 아무것도 없으면 실패 띠.
  *  code = api.ts 의 오류 종류(cancel 그만두기 · timeout 60초 · network 연결 · 그 밖 서버 답). 누름이 저장됐는지 모르게 끝났으면 화면이 알렸어도 띠([다시 불러오기]) */
-export function fail(r: Req | null, msg: string, code = ""): void {
+export function fail(r: Req | null, msg: string, code = "", status = 0): void {
   if (r === null) {
     if (++bgFails === BG_FAILS) showConn();
     return;
   }
   release(r);
   if (code === "cancel" || r.kind === "quiet") return;
+  if (r.held && (code === "timeout" || code === "network" || status >= 500)) return; // 칸 저장이 보관하고 스스로 알린다(heldSave)
   const hash = location.hash;
   const kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";
   const unsure = saving(r) && (!!r.long || code === "timeout" || code === "network");

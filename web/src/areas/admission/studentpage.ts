@@ -7,6 +7,7 @@
 //   - 휴대폰 너비에서도 쓸 수 있게 한 칸으로 쌓는다(원본은 PC 크롬 권장 — 52번 4-11 일부러 다름).
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
+import { loadBrand } from "../../shared/core/brand";
 import { errMsg } from "../../shared/ui/ui";
 import { essayHome, essayPage } from "./stuessay";
 import { iqHome } from "./stuiq";
@@ -45,6 +46,7 @@ export function studentBoot(root: HTMLElement): void {
   document.title = "W-HUB 학생";
   document.body.classList.add("stu-body");
   redraw();
+  void loadBrand(); // 종이 머리 로고(작업공간 공통 — 로그인 없이 주는 자리. stupaper.ts)
   void loadHome();
 }
 export async function loadHome(): Promise<void> {
@@ -82,7 +84,7 @@ const warning = () => html`<div class="callout al-in stu-warn" role="note">공�
 /** 원본 표의 한 줄을 칸 이름 · 값으로 쌓아 보인다(휴대폰에서 옆으로 밀지 않게) */
 export const rowCard = (cells: [string, TemplateResult | string][], label: string): TemplateResult => html`<div class="card" aria-label=${label}><dl class="stu-kv">
   ${cells.map(([k, v]) => html`<dt>${k}</dt><dd>${v === "" ? html`<span class="note">-</span>` : v}</dd>`)}</dl></div>`;
-const stChip = (st: string, pre = "") => (st === "최종제출" ? html`<span class="chip ok">${pre}최종제출</span>` : html`<span class="chip">${pre}${st}</span>`);
+const stChip = (st: string, pre = "") => (st === "최종제출" ? html`<span class="chip ok">${pre}최종 제출</span>` : html`<span class="chip">${pre}${st}</span>`);
 /** 최종여부: 학교가 둘이면 학교마다(항목 116 — 최종 제출은 학교마다 따로), 하나면 지금처럼 */
 export const chips = (h: Home) => html`${(h.schools?.length ?? 0) > 1 ? h.schools!.map((s) => html`${stChip(s.status ?? h.essay_status, `${s.kind === "gifted" ? "영재학교" : "과학고"} `)} `) : stChip(h.essay_status)}
   ${h.locked ? html` <span class="chip warn">선생님 잠금</span>` : nothing}`;

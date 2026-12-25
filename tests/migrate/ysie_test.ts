@@ -7,11 +7,11 @@
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
-import { extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";
+import { decideOpt, extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";
 import job, { BY, REF, SMS_KEY_B } from "../../tools/migrate/jobs/ysie.ts";
 import { assignmentsOf, asgAnswersOf, basisOf, matOf, YSIE_LINK_RE } from "../../tools/migrate/jobs/ysie_derive.ts";
 import { compareYsie } from "../../tools/migrate/ysie_compare.ts";
-import { copyFiles, FILE_JOBS, pairsOf, sha256Bytes, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
+import { copyFiles, FILE_JOBS, oldIdOf, pairsOf, sha256Bytes, undoFiles, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
 import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -266,6 +266,11 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
         eq([...newS.files.keys()].filter((x) => x.startsWith("materials/legacy-ysie-")).length, 2);
         const again = await copyFiles(pairs, src, dst, true);
         eq([again.same, again.copied], [3, 0], "두 번째는 같은 파일이라 건너뜀");
+        // 올린 파일 되돌리기: 자리 = 옮기기가 정한 자리 · 가리키는 줄이 없다고 치면 이 작업이 올린 3개만 지우고 작업공간 A 파일은 그대로
+        for (const p of pairs) eq(rules.filter((u) => u.newBucket === p.to[0]).map((u) => oldIdOf(u, p.to[1])), [p.old_id]);
+        const kept = new Map(newS.files), un = await undoFiles(data, src, dst, { rules, inUse: new Set(), apply: true, locked: (fn) => fn(new Set()) });
+        eq([un.listed, un.removed, un.failed, [...newS.files.keys()].sort()], [3, 3, 0, weiz.map(([p]) => p).sort()], JSON.stringify(un));
+        for (const [p, v] of kept) newS.files.set(p, v);
         const mt = pairs.find((p) => p.kind === "입학요강")!.to;
         newD.files.set(`${mt[0]}/${mt[1]}`, enc("%PDF-1 가상 다른 파일"));
         const d = await copyFiles(pairs, src, { url: newD.url, key: FAKE_KEY }, true);
@@ -338,6 +343,51 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
       await undo(job, URL, true);
       eq(Object.values(await counts()).every((v) => v === 0), true, "남은 것 없음");
       eq(await others(), { n: 3, a: "가상 A 문구" });
+    });
+    await t.step("같은 이름 두 명(--decide): 번호만 받음 · 맞지 않는 답은 막음 · 다른 사람 / 넣지 않음 / 명부 학생에 잇기 · 같은 파일로 다시 돌려도 그대로 · 대조 차이 0 · 되돌리기", async () => {
+      for (const bad of [{}, { decide: [] }, { decide: [{ old_id: "가상", to: "new" }] }, { decide: [{ old_id: S.dupA, to: "가상외고동명" }] }, { decide: [{ old_id: S.dupA, to: "new" }, { old_id: S.dupA, to: "skip" }] }]) {
+        await rejects(async () => { await Promise.resolve(); decideOpt(bad); }, /--decide 파일/);
+      }
+      await sql`delete from core.migration_rows where job = 'ysie'`; // 앞 단계에서 사람이 지운 날짜의 지문(다시 넣지 않는 표시)을 비우고 처음부터
+      const d = await extract(job, URL);
+      const go = (...a: [string, string][]) => ({ ...opts, decide: decideOpt({ decide: a.map(([old_id, to]) => ({ old_id, to })) }) });
+      const dup = () => sql`select a.source_key as k, s.id::text as id, s.school_name, s.name_no::int as no from people.students s join people.student_aliases a on a.student_id = s.id
+        where s.workspace_id = 'yonsei' and a.source = 'ysie' and a.source_key in (${"id:" + S.dupA}, ${"id:" + S.dupB}) order by a.source_key`;
+      const stops: [string, ReturnType<typeof go>][] = [["unknown", go([U(999), "new"])], ["bad_student", go([S.dupA, wa.id])], ["same_student", go([S.dupA, wb.id], [S.dupB, wb.id])]];
+      for (const [why, o] of stops) { // 옛 자료에 없는 번호 · 다른 작업공간 학생 · 둘을 한 학생으로
+        eq((await preview(job, URL, d, o) as J).decide_bad[why], 1, why);
+        await rejects(load(job, URL, d, { apply: true, runBy: "test", opts: o }), /사람이 정한 답/);
+      }
+      eq(Object.values(await counts()).every((v) => v === 0), true, "막힌 넣기는 아무것도 남기지 않음");
+      // 한 명만 정하면 다른 한 명은 그대로 확인 필요
+      eq((await preview(job, URL, d, go([S.dupA, "new"])) as J).students, { new: 4, link: 1, review_dup: 1, skip_range: 1 });
+      // 둘 다 다른 사람: 각각 새 학생
+      const both = go([S.dupA, "new"], [S.dupB, "new"]), p = await preview(job, URL, d, both) as J;
+      eq([p.students, p.decide_bad, p.rows.ps.review_dup], [{ new: 5, link: 1, skip_range: 1 }, { unknown: 0, bad_student: 0, same_student: 0, moved_already: 0 }, undefined]);
+      await load(job, URL, d, { apply: true, runBy: "test", opts: both });
+      const two = [...await dup()];
+      eq(two.map((x) => [x.school_name, x.no]), [["가상중", 0], ["가상다른중", 0]]);
+      ok(two[0].id !== two[1].id, "서로 다른 학생");
+      eq((await compareYsie(sql, d)).diffs, {});
+      const c0 = await counts(), r = await load(job, URL, d, { apply: true, runBy: "test", opts: both }) as J;
+      eq([await counts(), Object.keys(r.report.catchup.total)], [c0, ["same"]], "같은 파일로 다시 돌려도 그대로");
+      await load(job, URL, d, { apply: true, runBy: "test", opts });
+      eq(await counts(), c0, "답 파일 없이 다시 돌려도 이미 옮긴 학생은 이어짐");
+      await rejects(load(job, URL, d, { apply: true, runBy: "test", opts: go([S.dupA, "skip"]) }), /사람이 정한 답/, "이미 옮긴 학생의 답을 바꾸면 막음");
+      await undo(job, URL, true);
+      eq((await counts()).s, 0);
+      // 학교까지 같으면 동명 번호로 나눔 · 하나는 넣지 않음 · 명부 학생에 잇기(되돌려도 그 학생은 남음)
+      await sql`update public.students set school = '가상중' where id = ${S.dupB}`;
+      const d2 = await extract(job, URL);
+      await load(job, URL, d2, { apply: true, runBy: "test", opts: both });
+      eq([(await dup()).map((x) => x.no), (await compareYsie(sql, d2)).diffs], [[0, 1], {}]);
+      await undo(job, URL, true);
+      const mix = go([S.dupA, wb.id], [S.dupB, "skip"]), r2 = await load(job, URL, d2, { apply: true, runBy: "test", opts: mix }) as J;
+      eq(r2.report.students, { new: 3, link: 2, skip_decided: 1, skip_range: 1 });
+      eq((await dup()).map((x) => x.id), [wb.id]);
+      eq((await compareYsie(sql, d2)).diffs, {});
+      await undo(job, URL, true);
+      eq([Object.values(await counts()).every((v) => v === 0), await others()], [true, { n: 3, a: "가상 A 문구" }]);
     });
   } finally {
     await sql.unsafe(DROP);

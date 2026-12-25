@@ -1,7 +1,7 @@
 // 실전특강 › 학생·반편성 › [담임] 탭(항목 175 — 지금 사이트의 '교사별 담당 학생'): 선생님 단추(전체 + 선생님마다 담임 수) · 고른 선생님의 담임 학생 표
 //   (모의고사 두 시험 합계 석차 · 학생 · 반 · 센터 · 1차 · 2차 · 합계) · [담임 돌려 맡기] 창(규칙 넷을 창 안에 글로, 미리보기 → [적용], 덮어쓰기 확인).
 //   학생과 지금 담임은 반편성 명단(S.roster)을 그대로 쓴다 — 반편성 줄의 담임 칸에서 한 명씩 바꾼 것이 바로 보인다.
-//   점수 · 강사 · 시험 목록은 서버 homeroomList(모의고사 보기 권한이 있을 때만 점수). 돌려 맡기는 homeroomRotate(서버가 차례를 셈 — lib/class_homeroom.ts).
+//   점수 · 강사 · 시험 목록은 서버 homeroomList(모의고사 열람 권한이 있을 때만 점수). 돌려 맡기는 homeroomRotate(서버가 차례를 셈 — lib/class_homeroom.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -55,7 +55,8 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   const exams = mock?.exams ?? [];
   // 같은 시험을 둘 다 고르면 두 칸을 맞바꾼다(서로 다른 두 시험만 합계를 낸다)
   const setEx = (k: "ea" | "eb", v: string) => { const o = k === "ea" ? "eb" : "ea"; if (Number(v) === H[o]) H[o] = H[k]; H[k] = Number(v); app.redraw(); };
-  const exSel = (k: "ea" | "eb", label: string) => cf(html`<select class="sel" aria-label=${label} @change=${(e: Event) => setEx(k, (e.target as HTMLSelectElement).value)}>
+  // 폭은 가장 긴 시험 이름대로(원장님 12-24 — 152px 고정이라 이름이 잘렸다). 한 줄에 안 들어가면 다음 줄로
+  const exSel = (k: "ea" | "eb", label: string) => cf(html`<select class="sel fit" style="width:auto;max-width:100%" aria-label=${label} @change=${(e: Event) => setEx(k, (e.target as HTMLSelectElement).value)}>
     ${exams.map((x) => html`<option value=${String(x.id)} ?selected=${H[k] === x.id}>${exLabel(x)}</option>`)}</select>`, label);
   const pair = mock?.pair ?? null;
   const cond = classCond(app, {
@@ -104,7 +105,7 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
         : html`<div class="empty">이 선생님이 맡은 학생이 없습니다.</div>`}
     </div></div>
     <div class="note" style="margin-top:var(--sp-2)">담당 학생은 추후 반편성 후 다시 배정될 수 있습니다. 한 명씩 바꾸기는 [반편성] 탭 줄의 담임 칸에서 합니다.
-      ${!mock ? " 모의고사 점수는 모의고사 보기 권한이 있는 분에게만 보입니다." : !pair && !noPair ? " 모의고사 시험이 둘 이상 있어야 합계를 봅니다." : ""}${ed && why ? ` ${why}` : ""}</div>
+      ${!mock ? " 모의고사 점수는 모의고사 열람 권한이 있는 분에게만 보입니다." : !pair && !noPair ? " 모의고사 시험이 둘 이상 있어야 합계를 봅니다." : ""}${ed && why ? ` ${why}` : ""}</div>
   </div>`;
 }
 
@@ -161,12 +162,12 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
           <span>${t.name}${t.title ? ` (${t.title})` : ""}</span><small class="note">${t.tt.join(", ")}</small></label>
         <button type="button" class="btn sm" aria-label=${`${t.name} 위로`} ?disabled=${i === 0} @click=${() => move(i, i - 1, redraw)}>위로</button>
         <button type="button" class="btn sm" aria-label=${`${t.name} 아래로`} ?disabled=${i === order.length - 1} @click=${() => move(i, i + 1, redraw)}>아래로</button></li>`; })}</ol>
-    ${st.prev ? html`<div style="margin-top:var(--sp-3)"><div class="note" data-preview-sum>미리보기: ${per.map(([n, k]) => `${n} ${k}명`).join(" · ")} — 바뀌는 학생 ${st.prev.changed}명(이미 담임이 있던 학생 ${st.prev.overwrite}명)</div>
-      <div class="tbox" style="max-height:280px;overflow:auto"><table class="t" aria-label="돌려 맡기 미리보기"><thead><tr><th class="c">차례</th><th>학생</th><th class="c">반</th><th class="c">합계</th><th class="c">지금 담임</th><th class="c">새 담임</th></tr></thead>
+    ${st.prev ? html`<div style="margin-top:var(--sp-3)"><div class="note" data-preview-sum>미리 보기: ${per.map(([n, k]) => `${n} ${k}명`).join(" · ")} — 바뀌는 학생 ${st.prev.changed}명(이미 담임이 있던 학생 ${st.prev.overwrite}명)</div>
+      <div class="tbox" style="max-height:280px;overflow:auto"><table class="t" aria-label="돌려 맡기 미리 보기"><thead><tr><th class="c">차례</th><th>학생</th><th class="c">반</th><th class="c">합계</th><th class="c">지금 담임</th><th class="c">새 담임</th></tr></thead>
       <tbody>${st.prev.rows.map((r) => { const s = stu.get(r.student_id); return html`<tr><td class="c num">${r.order}</td><td>${s ? nameOf(s) : "-"}</td><td class="c">${className(s?.class_id ?? null) || "-"}</td>
         <td class="c num">${f1(r.sum)}</td><td class="c">${nm(r.before) || "-"}</td><td class="c" style=${r.before !== r.staff_id ? "font-weight:700" : ""}>${nm(r.staff_id)}</td></tr>`; })}</tbody></table></div></div>` : nothing}
-  </div><div class="df"><span class="note">${picked.length}명 선택</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn" ?disabled=${!picked.length || st.busy} @click=${() => preview(redraw)}>미리보기</button>
+  </div><div class="df"><span class="note">${picked.length}명 고름</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
+    <button class="btn" ?disabled=${!picked.length || st.busy} @click=${() => preview(redraw)}>미리 보기</button>
     <button class="btn pri" ?disabled=${!st.prev || st.busy} @click=${() => apply(close, redraw)}>적용</button></div>`;
   }, { size: "l", leave: savingLeave(() => st.busy) });
 }

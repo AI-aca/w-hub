@@ -6,7 +6,7 @@
 import type { Tx } from "./db.ts";
 import { Fail, fail } from "./util.ts";
 import { encodeBase64 } from "./b64.ts";
-import { type AiBlock, AI_OFF_MSG, aiKey, type AiKey, blockedOf, geminiRaw, JSON_BAD, type Part } from "./admission_ai.ts";
+import { type AiBlock, AI_OFF_MSG, aiErr, aiKey, type AiKey, blockedOf, geminiRaw, JSON_BAD, type Part } from "./admission_ai.ts";
 import { cleanNo } from "./hwpx/tidy.ts";
 import { latexText } from "./exam_ai_text.ts";
 import { cleanUnit, countBy, diffRank, type Entry, PAPER_LIMIT, QF, type Question } from "./paper_calc.ts";
@@ -81,7 +81,7 @@ async function examCall(k: AiKey, parts: Part[], asJson: boolean, until: number,
     if (i > 0 && until - Date.now() < 30_000) break;
     const { status, d, model } = await geminiRaw(k, body, until);
     if (status < 200 || status >= 300) {
-      last = `AI 오류: ${String(obj(d.error).message ?? status).slice(0, 120)}`;
+      last = aiErr(d, status);
       if (status >= 500 || status === 429) continue;
       fail(last, 502, "ai_failed");
     }

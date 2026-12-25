@@ -22,17 +22,22 @@ export const SCI_SKIPPED = "영재학교 합격 — 과학고 지원 안 함";
 /** 합불 줄(작업공간 A 의 두 구분 · 작업공간 B 는 result_* 만). 빈 값 = 화면의 '대기' */
 export type PassRow = { gifted_school?: string | null; gifted_1st?: string | null; gifted_2nd?: string | null; gifted_final?: string | null;
   result_1st?: string | null; result_2nd?: string | null; result_final?: string | null };
-/** 한 구분의 최종 합불을 아직 넣지 않았는지: 최종이 비었고 앞 단계 '불'로 잠기지 않음(화면 scilist·foreign_pass 의 잠금과 같음) */
-const finalOpen = (a?: string | null, b?: string | null, c?: string | null) => !c && a !== "불" && b !== "불";
+/** 한 구분의 최종 합불이 아직 정해지지 않았는지: 최종이 합·불이 아니고 앞 단계 '불'로 잠기지 않음(화면 scilist·foreign_pass 의 잠금과 같음).
+ *  '대기'도 아직 안 정함 — 1차를 '합'으로 넣으면 서버가 최종에 '대기'를 적는다(passCascade). 빈 칸만 세면 1차 합격 학생이 할 일에서 빠졌다(총괄 결정 12-24) */
+const finalOpen = (a?: string | null, b?: string | null, c?: string | null) => c !== "합" && c !== "불" && a !== "불" && b !== "불";
+/** 영재학교 쪽 최종이 아직 안 정해졌는지(영재학교 지원학교가 있을 때만) */
+export const giftedOpen = (r: PassRow): boolean => !!(r.gifted_school ?? "").trim() && finalOpen(r.gifted_1st, r.gifted_2nd, r.gifted_final);
 /** 합불 미입력(홈 '지원·합격 · 합불 미입력' 할 일과 지원·합격 목록 '합불 미입력' 칩이 같이 쓴다, 항목 117 뼈대 5).
  *  target = 정해진 (과학고·외고·국제고) 지원학교(미정이면 '') · fo = 작업공간 B.
- *  A = 영재학교 지원학교가 있고 그 최종이 비었거나, 과학고 지원학교가 있고(영재학교 최종 합격 아님) 그 최종이 비었음. B = 지원학교가 있고 최종이 비었음 */
+ *  A = 영재학교 지원학교가 있고 그 최종이 합·불이 아니거나, 과학고 지원학교가 있고(영재학교 최종 합격 아님) 그 최종이 합·불이 아님. B = 지원학교가 있고 최종이 합·불이 아님 */
 export function passOpen(r: PassRow, target: string, fo: boolean): boolean {
   const sci = !!target.trim() && finalOpen(r.result_1st, r.result_2nd, r.result_final);
   if (fo) return sci;
-  const gifted = !!(r.gifted_school ?? "").trim() && finalOpen(r.gifted_1st, r.gifted_2nd, r.gifted_final);
-  return gifted || (!giftedPassed(r) && sci);
+  return giftedOpen(r) || (!giftedPassed(r) && sci);
 }
+/** 결과가 아직 안 정해진 줄(처음 여는 입시 학년도 고르기 yearpick.ts): 합불 미입력(passOpen) + 지원학교를 아직 안 정해 최종도 없는 학생 */
+export const yearOpen = (r: PassRow, target: string, fo: boolean): boolean =>
+  passOpen(r, target, fo) || (!target.trim() && (fo || !giftedPassed(r)) && finalOpen(r.result_1st, r.result_2nd, r.result_final));
 
 /** 학생 링크 주소(52번 D-20 B안): 옛 과학고 사이트와 같은 모양 '<사이트 주소>?student=<값>'.
  *  새 링크 값은 24자(영문·숫자·-·_), 옛 링크(영문 대소문자·숫자 10~15자)와 겹치지 않는다 — 학생용 화면(6-11)이 둘 다 받는다(옛 값은 student_aliases 'sci').

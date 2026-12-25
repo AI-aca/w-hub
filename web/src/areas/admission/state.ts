@@ -31,7 +31,7 @@ export interface Row {
   gifted_school: string; gifted_1st: string; gifted_2nd: string; gifted_final: string;
   /** 작업공간 B(외고·국제고, 7단계)만: 학급(''=미정)·담당 1칸·160점 동점자 글자(8칸)·🚨 */
   class_group?: string; teacher_name?: string; tb_string?: string; alert?: boolean;
-  /** 작업공간 A만: 입시 관리 표시(0025 · 항목 116). false = 생기부 분석만([자소서]·[면접]·합격·링크에서 빠짐) */
+  /** 작업공간 A만: 입시 관리 표시(0025 · 항목 116). false = 생기부 진단만([자소서]·[면접]·합격·링크에서 빠짐) */
   work_manage?: boolean;
   /** 생기부 목록에서만 숨김(0030 · 항목 116 71번): 생기부 목록·일괄 올리기에서만 빠짐(자소서·면접·지원·합격 목록과 학생 링크는 그대로) */
   diag_hidden?: boolean;
@@ -45,7 +45,10 @@ export interface RecordReady { parse: AiBlock | null; diag: AiBlock | null }
 export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[]; ready?: RecordReady }
 export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number;
   /** 작업공간 B: 바꾼 글자가 진단 최소(100자)보다 짧음 — [진단] 대신 까닭(서버 막이는 그대로) */ short_text?: boolean }
-export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string }
+export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string; missing_terms?: boolean;
+  /** 고른 반영 학기인데 생기부에 수학·과학 성적이 없는 학기(그 학기는 만점으로 셈) */ no_terms?: string[] }
+/** 성적이 빠진 학기 알림 글(진단 이력 · 결과 요약 · 점수 근거가 같은 말) */
+export const noTermText = (ts: string[]): string => `${ts.join(" · ")} 수학·과학 성적이 생기부에 없어 그 학기를 만점으로 본 점수입니다. 그 학기까지 적힌 생기부인지 확인하고, 아니면 반영 학기를 낮추거나 새 생기부를 올려 다시 진단하세요.`;
 export interface StudentResp {
   student: { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string };
   regs: Reg[]; work?: Record<number, WorkCounts>;
@@ -53,7 +56,7 @@ export interface StudentResp {
 }
 export interface Job { id: string; kind: string; status: "queued" | "running" | "done" | "failed" | "stopped"; step: number; steps: number; message: string; error: string | null; result: Record<string, unknown> | null; created_at: string; started_at: string | null; finished_at: string | null; now: string }
 export interface Diag {
-  id: number; record_file_id: number | null; engine: string; stage: Stage; stage_label: string; total: number | null; created_at: string; has_advice: boolean; summary: string;
+  id: number; record_file_id: number | null; engine: string; stage: Stage; stage_label: string; total: number | null; created_at: string; has_advice: boolean; summary: string; no_terms?: string[];
   scores: { currentTotal?: number; bestCaseTotal?: number; targetScore?: number; gapToTarget?: number; reachableTarget?: boolean; currentBand?: string; bestCaseBand?: string; areaCurrent?: number[]; areaMax?: number[] };
   gate: { status: Exclude<Gate, "">; message: string; counted: number; bCount: number; cCount: number; mathSciB: string[]; belowA: string[]; reasons: string[] } | null;
 }
@@ -72,7 +75,7 @@ export const L = {
   kindSet: false,
   /** 작업공간 B 학급 거르기('' = 전체, '-' = 미정, 'A반' …) */
   cls: "",
-  /** 작업공간 A 구분 거르기(생기부 목록 조건 줄, 0025 · 항목 116): '' = 전체 · manage = 입시 관리 · record = 생기부 분석만 */
+  /** 작업공간 A 구분 거르기(생기부 목록 조건 줄, 0025 · 항목 116): '' = 전체 · manage = 입시 관리 · record = 생기부 진단만 */
   work: "" as "" | "manage" | "record",
   /** 항목 117 목록 틀: chip = 켜진 빠른 거름 칩('' = 전체, 주소 ?f=) · more = '거름 더 보기' 펼침 · v = 목록 위 큰 창 주소 값(?v=, bigview.ts) */
   chip: "", more: false, v: "",

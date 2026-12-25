@@ -164,21 +164,21 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await shot(page, "02_목록_끝낸학생포함");
 });
 
-test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점수 근거 탭 · 뒤로 가기 = 닫기 · 새로 고쳐도 같은 창", async ({ page }) => {
+test("목록 위 큰 창: 진단 결과표 [학부모용] → 선생님용 · 점수 근거 탭 · 뒤로 가기 = 닫기 · 새로 고쳐도 같은 창", async ({ page }) => {
   await open(page, "owner@test.kr");
   const row = page.locator(".content table.t tbody tr", { hasText: "가상가" });
-  await row.getByRole("link", { name: "결과표 보기" }).click(); // 진단 결과표 칸의 글 링크(학부모용으로 열림)
+  await row.getByRole("link", { name: "결과표 · 점수 근거" }).click(); // 진단 결과표 칸의 글 링크(학부모용으로 열림)
   const dg = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(dg).toBeVisible({ timeout: 2_000 });
   await expect(page).toHaveURL(/[?&]v=r\.[^&]+\.parent/);
   await expect(dg.locator(".bv-t")).toContainText("가상가");
   await expect(dg.getByRole("button", { name: "인쇄" })).toBeVisible();
   await expect(dg.getByRole("link", { name: "고치러 가기" })).toBeVisible();
-  // 요구 61: 결과표는 남색이 주색 — 영역별 막대(현재 점수)가 ② 의 현재 점수(남색)와 같은 한 색(번짐 없음)
-  const navy = await page.evaluate(() => { const e = document.body.appendChild(document.createElement("i")); e.style.color = "var(--brand)"; const c = getComputedStyle(e).color; e.remove(); return c; });
-  for (const s of [".dg-trk i.a", ".dg-lg i.k-bar"]) { await expect(dg.locator(s).first()).toHaveCSS("background-color", navy); await expect(dg.locator(s).first()).toHaveCSS("background-image", "none"); }
+  // 요구 61: 결과표는 남색이 주색 — 영역별 막대(현재 점수)는 결과지 색 한 벌의 남색(영역 = 연하게 --p-me2, 전체 합계 · 견본 = --p-me), 번짐 없음
+  const navy = (v: string) => page.evaluate((x) => { const e = document.body.appendChild(document.createElement("i")); e.style.color = `var(${x})`; const c = getComputedStyle(e).color; e.remove(); return c; }, v);
+  for (const [s, v] of [[".dg-trk i.a", "--p-me2"], [".dg-ar.tot .dg-trk i.a", "--p-me"], [".dg-lg i.k-bar", "--p-me"]]) { await expect(dg.locator(s).first()).toHaveCSS("background-color", await navy(v)); await expect(dg.locator(s).first()).toHaveCSS("background-image", "none"); }
   await shot(page, "03_큰창_결과표_학부모용");
-  await dg.getByRole("tab", { name: "교사용" }).click();
+  await dg.getByRole("tab", { name: "선생님용" }).click();
   await expect(page).toHaveURL(/[?&]v=r\.[^&]+\.teacher/);
   await dg.getByRole("tab", { name: "점수 근거" }).click();
   const bs = page.getByRole("dialog", { name: "점수 근거" });
@@ -190,7 +190,7 @@ test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점�
   await expect(bs).toHaveCount(0);
   await expect(page).not.toHaveURL(/[?&]v=/);
   // 목록에서 열고 뒤로 가기 = 닫기
-  await row.getByRole("link", { name: "결과표 보기" }).click(); // 목록에는 진단 결과표 칸 글 링크 하나(교사용은 창 안 탭)
+  await row.getByRole("link", { name: "결과표 · 점수 근거" }).click(); // 목록에는 진단 결과표 칸 글 링크 하나(선생님용은 창 안 탭)
   await expect(dg).toBeVisible({ timeout: 2_000 });
   await page.goBack();
   await expect(dg).toHaveCount(0);
@@ -204,7 +204,7 @@ test("학생 한 명([생기부] 탭): 올린 생기부·진단 이력(직전 �
   await expect(page.locator(".head .tabs a[data-tab=record]")).toHaveClass(/\bon\b/);
   await expect(page.getByLabel("학생 정보", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("올린 생기부").locator("tbody tr")).toHaveCount(2);
-  const hist = page.getByLabel("진단 이력").locator("tbody tr");
+  const hist = page.getByLabel("진단 기록").locator("tbody tr");
   await expect(hist).toHaveCount(2);
   const dv = Math.round((S.totalB - S.totalA) * 10) / 10;
   await expect(hist.first()).toContainText(`${dv >= 0 ? "+" : ""}${dv}점`);
@@ -217,10 +217,10 @@ test("학생 한 명([생기부] 탭): 올린 생기부·진단 이력(직전 �
   await expect(page.getByRole("button", { name: "바꾼 글자 보기" }).first()).toBeVisible();
   // 표 칸 이름(항목 170): 칸마다 한 종류 · 이름 없는 칸 없음
   await expect(page.getByLabel("올린 생기부").locator("thead th")).toHaveText(["올린 날", "반영 학기", "파일", "올린 사람", "바꾼 글자", "진단", "파일 관리"]);
-  await expect(page.getByLabel("진단 이력").locator("thead th")).toHaveText(["진단일", "반영 학기", "점수", "변화", "내신 관문", "조언", "진단한 사람", "결과표", "숨기기"]);
-  await expect(page.getByLabel("진단 이력").getByRole("link", { name: "결과표 보기" })).toHaveCount(2);
+  await expect(page.getByLabel("진단 기록").locator("thead th")).toHaveText(["진단일", "반영 학기", "점수", "변화", "내신 관문", "조언", "진단한 사람", "결과표", "숨기기"]);
+  await expect(page.getByLabel("진단 기록").getByRole("link", { name: "결과표 · 점수 근거" })).toHaveCount(2);
   await expect(page.getByLabel("올린 생기부")).toContainText("입시관리");
-  await expect(page.getByLabel("진단 이력")).toContainText("입시관리");
+  await expect(page.getByLabel("진단 기록")).toContainText("입시관리");
   await expect(page.locator(".content"), "올린 사람·진단한 사람은 이름만(이메일 안 보임)").not.toContainText("@test.kr");
   await clean(page, "학생 한 명");
   await shot(page, "03_학생_원장");
@@ -335,7 +335,7 @@ test("업로드 등록 실패: 5xx 는 같은 위치로 다시 등록 · 4xx 면
 
 test("권한: 열람은 보기만(업로드·진단·바꾼 글자 단추 없음, 원본 보기는 있음)", async ({ page }) => {
   await open(page, "adm-vw@test.kr", `/#/weiz/record/${S.A}`);
-  await expect(page.getByLabel("진단 이력").locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByLabel("진단 기록").locator("tbody tr")).toHaveCount(2);
   await expect(page.getByRole("button", { name: "생기부 다시 올리기" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "다시 진단" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "바꾼 글자 보기" })).toHaveCount(0);
@@ -376,16 +376,16 @@ async function showHidden(page: Page) {
 }
 test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 어떻게 되는지 알림 → 이력·목록에서 빠짐 → 숨긴 것 보기 → 다시 보이기 · 원본 PDF 숨기기", async ({ page }) => {
   await open(page, "adm-ad@test.kr", `/#/weiz/record/${S.A}`);
-  const hist = page.getByLabel("진단 이력"), files = page.getByLabel("올린 생기부");
+  const hist = page.getByLabel("진단 기록"), files = page.getByLabel("올린 생기부");
   await expect(hist.locator("tbody tr").first()).toBeVisible();
   const nD = await hist.locator("tbody tr").count(), nF = await files.locator("tbody tr").count();
   await expect(page.getByLabel("숨긴 생기부·진단"), "숨긴 것이 없으면 카드도 없음").toHaveCount(0);
   // 가장 최근 진단 숨기기
   await hist.locator("tbody tr").first().getByRole("button", { name: /이 진단 숨기기$/ }).click();
   const ask = page.getByRole("dialog", { name: "이 진단 숨기기" });
-  await expect(ask).toContainText("진단 이력·진단 결과표에서 빠집니다.");
+  await expect(ask).toContainText("진단 기록·진단 결과표에서 빠집니다.");
   await expect(ask).toContainText(nD > 1 ? "학생 목록의 점수·내신 관문은 바로 앞 진단" : "'진단 전'");
-  await expect(ask).toContainText("지우지는 않으며");
+  await expect(ask).toContainText("삭제하지는 않으며");
   const prev = (await ask.textContent())?.match(/바로 앞 진단\([^,]+, ([\d.]+)점\)/)?.[1] ?? "";
   expect(prev !== "", "확인 창에 앞 진단 점수").toBe(nD > 1);
   await clean(page, "진단 숨기기 확인 창");
@@ -437,7 +437,7 @@ test("권한: 입력·열람에게는 숨기기 단추와 숨긴 것 카드가 �
   for (const who of ["adm-ed@test.kr", "adm-vw@test.kr"]) {
     const ctx = await browser.newContext(), page = await ctx.newPage();
     await open(page, who, `/#/weiz/record/${S.A}`);
-    await expect(page.getByLabel("진단 이력").locator("tbody tr").first()).toBeVisible();
+    await expect(page.getByLabel("진단 기록").locator("tbody tr").first()).toBeVisible();
     // 원본 PDF·진단 숨기기(관리만)는 없음. '생기부 목록에서 숨기기'(71 · 0030)는 입력 이상이 쓰는 다른 단추라 따로 셈 — 입력은 1, 열람은 0
     await expect(page.getByRole("button", { name: /숨기기$/ }).filter({ hasNotText: "생기부 목록에서 숨기기" }), who).toHaveCount(0);
     await expect(page.getByRole("button", { name: "생기부 목록에서 숨기기", exact: true }), who).toHaveCount(who === "adm-ed@test.kr" ? 1 : 0);

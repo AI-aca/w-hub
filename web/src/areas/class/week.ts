@@ -38,7 +38,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   if (W.serr) return shell(html`<div class="card"><div class="empty">${W.serr}<br><button class="btn" style="margin-top:var(--sp-3)" @click=${() => loadStatus(app, S.termId)}>다시 불러오기</button></div></div>`);
   if (!st) return shell(html`<div class="loading">불러오는 중…</div>`);
   if (!st.weeks.length) {
-    return shell(html`<div class="card"><div class="empty">이 학기에 아직 주차가 없습니다. 시간표에서 [주차 일괄 생성]을 하거나 회차에 주차 이름을 넣으면 같은 이름의 주차가 진도에도 생겨 여기에 나옵니다.
+    return shell(html`<div class="card"><div class="empty">이 학기에 아직 주차가 없습니다. 시간표에서 [주차 한꺼번에 만들기]를 하거나 회차에 주차 이름을 넣으면 같은 이름의 주차가 진도에도 생겨 여기에 나옵니다.
       ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "detail")}>시간표로 가기</a></div>` : nothing}</div></div>`);
   }
   if (!st.cols.length) {
@@ -127,7 +127,7 @@ function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateRe
   const subs = st.cols.filter((c) => c.class_id === p.cls);
   // 반을 바꾸면 같은 과목(그 반에 없으면 그 반의 첫 과목)
   const toCls = (c: number) => to({ cls: c, sub: st.cols.some((k) => k.class_id === c && k.subject_id === p.sub) ? p.sub : st.cols.find((k) => k.class_id === c)!.subject_id });
-  const pickOne = (label: string, items: [number, string][], cur: number, on: (v: number) => void) => cf(html`<select class="sel" aria-label=${label} @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
+  const pickOne = (label: string, items: [number, string][], cur: number, on: (v: number) => void) => cf(html`<select class="sel fit" aria-label=${label} @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
     ${items.map(([v, l]) => html`<option value=${String(v)} ?selected=${v === cur}>${l}</option>`)}</select>`, label);
   let first: TemplateResult, sum: string, short: string | undefined;
   if (p.view === "now") {

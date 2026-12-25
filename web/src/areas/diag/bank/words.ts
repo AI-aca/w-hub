@@ -1,6 +1,6 @@
 // 온라인 진단 설정 › 탭 '세부영역·고유명사'(문제은행 관리만): 영역마다 세부영역 목록(문항 창에서 고르는 목록) · 고유명사 바꾸기(주관형 채점에서 같은 이름으로 보는 표기 묶음).
 //   원본(옛 온라인 진단)은 둘 다 코드에 박혀 있었다(SUB_TYPE_MAP · PN_MAP, 대조표 C-09) — W-HUB 는 서버 bankConfigGet·bankConfigSave(areas/bank/config.ts)로 여기서 고친다.
-//   글 칸 하나에 한 줄씩(세부영역은 한 줄에 하나, 고유명사는 한 줄에 한 묶음을 쉼표로). 그사이 다른 분이 저장했으면 덮지 않고 새로 불러온 값을 보인다.
+//   글 칸 하나에 한 줄씩(세부영역은 한 줄에 하나, 고유명사는 한 줄에 한 묶음을 쉼표로). 그사이 다른 분이 저장했으면 덮지 않고 다시 불러온 값을 보인다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../../shared/core/api";
@@ -39,7 +39,7 @@ async function save(app: App): Promise<void> {
   W.busy = true; W.msg = ""; app.redraw();
   try {
     const r = await api<{ config: BankConfig; conflict?: boolean; same?: boolean }>("bankConfigSave", { ver: W.c.ver, ...values() });
-    if (r.conflict) { fill(r.config); W.msg = "그사이 다른 분이 저장했습니다. 새로 불러온 값을 보고 다시 고쳐 주세요."; }
+    if (r.conflict) { fill(r.config); W.msg = "그사이 다른 분이 저장했습니다. 다시 불러온 값을 보고 다시 고쳐 주세요."; }
     else { fill(r.config); dropSubTypes(); toast(r.same ? "바뀐 내용이 없습니다." : "저장했습니다.", "ok"); }
   } catch (e) { W.msg = errMsg(e); }
   W.busy = false; app.redraw();

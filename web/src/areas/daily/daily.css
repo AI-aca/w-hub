@@ -1,5 +1,6 @@
 /* 일일보고 화면 모양(이 영역만). 보고 표의 가운데 정렬은 공용 app.css 의 table.t.rep 하나(화면_기준 4-3) — 여기서 따로 칠하지 않는다. */
-.daily .card{margin-bottom:var(--sp-3)}
+.daily .card{margin-bottom:var(--sp-3)} .daily>.card:last-child{margin-bottom:0}
+.daily .cb>.empty{padding-top:var(--sp-5);padding-bottom:var(--sp-5)} /* 상자 안 빈 안내 한 줄: 상자 여백이 이미 있어 위아래를 덜 둔다(설정 화면이 조금 넘쳐 굴러가던 것) */
 .daily-date{display:inline-flex;align-items:center;gap:var(--sp-dense);flex-wrap:nowrap}
 .daily-date .sel{width:auto}
 .daily-wd{font-size:var(--fs-m);color:var(--ink2);white-space:nowrap}
@@ -18,6 +19,10 @@
 .daily-msg{padding:var(--sp-3) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-m)}
 .daily-lock{margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-m)}
 .daily-lock.bad{background:var(--bad-soft);color:var(--bad)}
+/* 못 보낸 줄 안내: 조건 줄의 날짜 아래 둘째 줄 */
+.cond.has-lead>.cond-lead:has(>.daily-lock.held){flex:1 1 auto;flex-wrap:wrap}
+@media (min-width:768px){.cond.has-lead>.cond-lead:has(>.daily-lock.held){padding-right:0;border-right:0}}
+.cond.has-lead>.cond-lead>.daily-lock.held{flex:1 0 100%;margin:0}
 .daily-undo{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--info-soft);color:var(--info);font-size:var(--fs-m)}
 .daily-why{margin:0 0 var(--sp-2);color:var(--warn)}
 .daily-past{margin-left:var(--sp-2);color:var(--warn);font-weight:600;white-space:nowrap}
@@ -29,7 +34,7 @@ table.g td.daily-empty{text-align:center;color:var(--mute);height:60px;white-spa
 /* 입력 표: 글 칸은 왼쪽, 꼭 넣어야 할 빈칸은 눈에 띄게 */
 table.g.daily-g td.inp{width:auto}
 /* 좁은 화면에서 칸을 짓누르지 않고 표 상자 안에서 옆으로 굴린다(칸 너비 합). 줄이 없는 날은 빈 안내가 화면 안에 보이게 걸지 않음 */
-table.g.daily-ent{min-width:1060px}
+table.g.daily-ent{min-width:1076px}
 table.g.daily-exp{min-width:540px}
 /* 줄이 없는 날: 표를 상자 폭에 고정(칸 머리 9개 낱말 합이 390 상자보다 넓어 표가 밀리고 빈 안내 글이 상자 밖 가운데로 갔다 — 글꼴이 다른 컴퓨터에서도 같게). 머리 글 안쪽 여백만 줄인다(낱말은 꺾지 않음) */
 table.g.daily-g:not(.daily-ent,.daily-exp){table-layout:fixed}
@@ -75,3 +80,22 @@ table.g.daily-g td.inp.num input{text-align:center}
 .daily-paper :is(a,button){display:inline;height:auto;min-height:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:inherit;text-decoration:none;cursor:default}
 /* 등록 대기 표: 휴대폰에서 [바꾸기]·[오지 않음] 두 단추 칸이 표 상자를 밀지 않게 칸 양옆 여백을 8px 로(리눅스 글꼴에서 13px 넘침 — CI run 50592182493) */
 @media (max-width:767px){table.t.daily-pend :is(th,td){padding-left:var(--sp-2);padding-right:var(--sp-2)}}
+/* 월별 보고 '이 달 모든 줄': 짧은 칸은 한 줄, 긴 이름·학교·학급은 칸 안에서 꺾고, 남는 폭은 기록 칸이(기록이 한 낱말 폭으로 눌려 한 줄이 화면만큼 길어지고 표가 카드 밖으로 나가던 것) */
+@media (min-width:1100px){
+  main .daily-rows table.t td:not([data-wrap]){white-space:nowrap}
+  main .daily-rows table.t td:is(:nth-child(4),:nth-child(5),:nth-child(7)):not([colspan]){white-space:normal;word-break:keep-all;overflow-wrap:break-word;max-width:150px}
+  main .daily-rows table.t td:nth-child(7):not([colspan]){min-width:150px}
+  main .daily-rows table.t td[data-wrap]{width:40%;overflow-wrap:anywhere}
+}
+/* 종이: 결과지 공통 모양(화면_기준 4-1 '같은 구실이면 같은 모양'). 표를 담은 카드 테두리는 빼고(표 선과 겹선), 묶음 제목 = 녹색 표시, 표 머리 · 합계 줄 · 숫자 칸을 다른 결과지와 같게 */
+.daily-paper>.card{border:0;border-radius:0;box-shadow:none}
+.daily-paper>.card>.ch{border-bottom:0;padding-left:0;padding-right:0}
+.daily-paper>.card>.ch h3{padding-left:var(--sp-3);background:linear-gradient(var(--p-mark),var(--p-mark)) left center/4px 14px no-repeat}
+.daily-paper>.card>.cb{padding-left:0;padding-right:0;padding-top:0}
+.daily-paper table.t thead th{background:var(--p-band);color:var(--p-head);border-bottom-width:1px}
+.daily-paper table.t.rep tr.sum td{background:var(--p-total-bg)}
+.daily-paper table.t.rep tr.grp td{background:var(--p-gray-4)}
+.daily-paper .kpis{gap:0;padding:var(--sp-3) 0;border-radius:var(--r-l);background:var(--p-panel)}
+.daily-paper .kpi{margin:0;padding:0 var(--sp-4);border:0;border-left:1px solid var(--p-line);border-radius:0;background:none}
+.daily-paper .kpi:first-child{border-left:0}
+.daily-paper .kpi .v{color:var(--p-head)}

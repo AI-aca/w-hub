@@ -16,7 +16,7 @@ import type { Deg } from "./ai_image";
 import { openTranscript } from "./ai_text";
 import { META_KO, metaTable, openMeta } from "./ai_meta";
 import { checkNotes, gapNotes, pages, todoLeft, todoList, unitGap } from "./ai_checks";
-import { pageName } from "./ai_words";
+import { orientLine } from "./ai_words";
 import { hxReview } from "./ai_hxview";
 
 const STEPS = ["① 쪽 방향 확인", "② 시험지 글자 읽기", "③ 문항 분석", "④ 총평(확정 뒤)"];
@@ -110,12 +110,12 @@ function cell(app: App, r: Run, q: Question, i: number, f: QField, ro: boolean):
     const base = codesOf(code, r.subject, r.level);
     const opts = code === "unit" ? unitOptions(base, r.level, r.grade, r.school_year, "") : base;
     const out = !!v && !opts.includes(v);
-    return html`<td class="inp sel3 l ${f === "unit" ? "ai-unit" : ""} ${out ? "ai-out" : ""}"><select aria-label=${lab} ?disabled=${ro} title=${out ? "선택 목록에 없는 값입니다. 목록에서 고르세요." : v}
+    return html`<td class="inp sel3 l ${f === "unit" ? "ai-unit" : "ai-fit"} ${out ? "ai-out" : ""}"><select aria-label=${lab} ?disabled=${ro} title=${out ? "선택 목록에 없는 값입니다. 목록에서 고르세요." : v}
       @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}><option value="" ?selected=${!v}></option>
       ${out ? html`<option selected>${v}</option>` : nothing}${opts.map((o) => html`<option ?selected=${o === v}>${o}</option>`)}</select></td>`;
   }
   // 쓰는 중에도 초안 사본에 바로 적는다(앞 저장 뒤 다시 받기가 끝나 화면을 다시 그려도 live 가 쓰던 글을 되돌리지 않게) — 저장은 칸을 벗어날 때
-  return html`<td class="inp ${f === "no" ? "" : "l"}"><input aria-label=${lab} ?disabled=${ro} .value=${live(v)} @input=${(e: Event) => { q[f] = (e.target as HTMLInputElement).value; }}
+  return html`<td class="inp ${f === "no" ? "q-no" : "l"}"><input aria-label=${lab} ?disabled=${ro} .value=${live(v)} @input=${(e: Event) => { q[f] = (e.target as HTMLInputElement).value; }}
     @change=${(e: Event) => set((e.target as HTMLInputElement).value)}></td>`;
 }
 
@@ -141,7 +141,7 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
     ${noUnit ? html`<p class="ai-warn" role="alert" data-testid="ai-unit-empty">${noUnit}</p>` : nothing}
     ${gapNotes().map((g) => html`<p class="ai-warn" role="alert">${g}</p>`)}
     ${checkNotes(r).map((g) => html`<p class=${g.warn ? "ai-warn" : "note"} role=${g.warn ? "alert" : "status"} data-testid="ai-check">${g.t}</p>`)}
-    ${(AIS.got?.checks?.orient ?? []).map((o) => html`<p class="note" role="status">${pageName(o.page)}: AI 가 방향을 정하지 못했습니다${o.note ? `(${o.note})` : ""}. [쪽 그림 보기]로 확인해 주세요.</p>`)}
+    ${orientLine() ? html`<p class="note" role="status" data-testid="ai-orient">${orientLine()}</p>` : nothing}
     ${AIS.got?.checks?.stale && ed ? html`<p class="ai-warn" role="alert">분석한 뒤에 시험지 원문을 고쳤습니다. 고친 원문으로 다시 분석하려면 <button class="btn sm" ?disabled=${AIS.acting || AIS.confirming} @click=${() => void redo(app, "analyze")}>분석 다시</button></p>` : nothing}
     ${outs ? html`<p class="ai-warn" role="alert">선택 목록에 없는 값 ${outs}칸(빨간 칸) — 목록에서 고른 뒤 확정할 수 있습니다.</p>` : nothing}
     <div class="gridwrap tbox"><table class="g full" aria-label="AI 분석 초안" style="min-width:1300px">
@@ -185,7 +185,7 @@ function rotateCard(app: App, ed: boolean): TemplateResult {
 /** 범주 칸(일반/교과·신경향·융합 — AI 값이 처음 값, 확정 때 저장) */
 function catCell(app: App, d: Draft, i: number, ro: boolean): TemplateResult {
   const v = d.cats?.[i] ?? "";
-  return html`<td class="inp sel3 l"><select aria-label=${`${i + 1}번째 줄 범주`} ?disabled=${ro} @change=${(e: Event) => {
+  return html`<td class="inp sel3 l ai-fit"><select aria-label=${`${i + 1}번째 줄 범주`} ?disabled=${ro} @change=${(e: Event) => {
     d.cats ??= d.questions.map(() => ""); d.cats[i] = (e.target as HTMLSelectElement).value; saveDraft(app); }}>
     <option value="" ?selected=${!v}></option>${CATS.map((c) => html`<option ?selected=${c === v}>${c}</option>`)}</select></td>`;
 }
@@ -247,7 +247,7 @@ async function confirmOnce(app: App, force: boolean): Promise<void> {
     }
     if (r.conflict) {
       if (force) { toast("확정하지 못했습니다. 다시 시도해 주세요.", "bad"); return; }
-      if (!(await ask("다른 분이 먼저 저장했습니다", `분석을 시작한 뒤 이 시험을 ${r.by ? `${r.by}님이 ` : ""}다른 길로 저장했습니다. 그래도 AI 분석 내용으로 바꿀까요? 지금 내용은 직전 저장본으로 보관됩니다.`, "그래도 확정"))) return;
+      if (!(await ask("다른 분이 먼저 저장했습니다", `분석을 시작한 뒤 이 시험을 ${r.by ? `${r.by}님이 ` : ""}다른 길로 저장했습니다. 그래도 AI 분석 내용으로 바꿀까요? 지금 내용은 이전 버전으로 보관됩니다.`, "그래도 확정"))) return;
       await confirmOnce(app, true);
       return;
     }

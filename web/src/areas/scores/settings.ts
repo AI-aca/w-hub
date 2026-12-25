@@ -11,7 +11,7 @@ import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { addCutoff, addItems, cur, delCutoff, delItem, type Kind, labelOfCell, moveRow, pasteSetup, saveSetup, SD, SET_DEL, sKey, SSAVING, txt } from "./setup_save";
+import { addCutoff, addItems, cur, delCutoff, delItem, heldInv, type Kind, labelOfCell, moveRow, pasteSetup, saveSetup, SD, SET_DEL, sKey, SSAVING, txt } from "./setup_save";
 import { loadList, M, type Sheet, type Subj, SUBJ_KO } from "./state";
 
 /** 아직 서버에 없는 커트라인 새 줄(이름을 넣으면 만든다) */
@@ -21,7 +21,7 @@ let nk = 0, newFor = 0; // newFor = NEW 가 속한 시험(시험을 바꾸면 �
 /** 자동 저장 칸 하나(input). type 은 text·number·date */
 function cell(app: App, kind: Kind, row: number, field: string, label: string, o: { type?: string; gr?: number; gc?: number; cls?: string; ph?: string } = {}): TemplateResult {
   const key = sKey(kind, row, field), saved = txt(cur(kind, row, field)), v = SD.value(key, saved);
-  return html`<input class=${o.cls ?? "sel"} type=${o.type ?? "text"} aria-label=${label} placeholder=${o.ph ?? nothing}
+  return html`<input class=${o.cls ?? "sel"} type=${o.type ?? "text"} aria-label=${label} aria-invalid=${heldInv(key)} placeholder=${o.ph ?? nothing}
     data-gr=${o.gr ?? nothing} data-gc=${o.gc ?? nothing} .value=${live(v)} @input=${SD.input(key)} @blur=${SD.blur(key, saved)}
     @keydown=${o.gr != null ? (e: KeyboardEvent) => gridMove(e, o.gr!, o.gc!) : nothing}
     @change=${(e: Event) => void saveSetup(app, kind, row, field, (e.target as HTMLInputElement).value, label)}>`;
@@ -35,13 +35,13 @@ function basic(app: App, s: Sheet): TemplateResult {
   return html`<div class="mk-cols">
     <div class="card"><div class="ch"><h3>기본 정보</h3></div><div class="cb frm">
       ${f("school_year", "number")}${f("round", "number")}${f("title")}${f("date", "date")}${f("conv.math")}${f("conv.sci")}
-      <label>메모<textarea ${grow()} class="cellta" aria-label="메모" .value=${live(memo)} @input=${SD.input(mk)} @blur=${SD.blur(mk, e.memo ?? "")}
+      <label>메모<textarea ${grow()} class="cellta" aria-label="메모" aria-invalid=${heldInv(mk)} .value=${live(memo)} @input=${SD.input(mk)} @blur=${SD.blur(mk, e.memo ?? "")}
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "memo", (ev.target as HTMLTextAreaElement).value, "메모")}></textarea></label>
       <div class="note">성적표 제목: [ ${e.school_year}학년도 영재학교 대비 ] ${e.title} [${e.round}차] 결과표</div>
       <div class="note">환산 만점: 수학 ${fmax(mt * km)} + 과학 ${fmax(st * ks)} = <b>${fmax(mt * km + st * ks)}</b>${mt + st ? nothing : html` <span class="chip warn">배점 없음</span>`}</div>
     </div></div>
     <div class="card"><div class="ch"><h3>모의 종합 반영</h3></div><div class="cb frm">
-      <label class="mk-chk"><input type="checkbox" .checked=${live(e.in_mock_total)}
+      <label class="mk-chk"><input type="checkbox" aria-invalid=${heldInv(sKey("exam", e.id, "in_mock_total"))} .checked=${live(e.in_mock_total)}
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "in_mock_total", (ev.target as HTMLInputElement).checked ? "1" : "0", "모의 종합 반영")}> 모의 종합에 반영(형성평가 등은 끄세요)</label>
       <div class="note">점수·커트라인은 모의고사에서만 넣습니다 ${qtip("모의고사 점수·커트라인은 여기(모의고사)에서만 넣습니다. 실전특강은 이 시험을 학기에 이어(실전특강 설정 › 학기 모의고사) 평가·학생 리포트에서 읽기만 합니다. 커트라인 줄은 학교마다 이름에 그 학교가 든 줄 하나를 읽으니, 한 학교를 두 줄에 넣지 마세요.")}</div>
       <h3 class="mk-sub">영역 이름 ${qtip("쉼표로 구분, 과목마다 10개까지(순서대로 성적표에 표시). 같은 자리의 이름을 바꾸면 그 영역 문항도 함께 바뀝니다.")}</h3>
@@ -55,7 +55,7 @@ function itemTable(app: App, s: Sheet, sb: Subj): TemplateResult {
   const total = its.reduce((a, x) => a + (Number(x.max) || 0), 0);
   const area = (id: number, x: string, i: number) => {
     const label = `${SUBJ_KO[sb]} ${its[i].no}번 영역`;
-    return html`<select class="sel" aria-label=${label} data-gr=${i} data-gc=${base + 1} @keydown=${(e: KeyboardEvent) => gridMove(e, i, base + 1)}
+    return html`<select class="sel" aria-label=${label} aria-invalid=${heldInv(sKey("item", id, "area"))} data-gr=${i} data-gc=${base + 1} @keydown=${(e: KeyboardEvent) => gridMove(e, i, base + 1)}
       @change=${(e: Event) => void saveSetup(app, "item", id, "area", (e.target as HTMLSelectElement).value, label)}>
       <option value="" ?selected=${!x}>-</option>${areas.map((a) => html`<option ?selected=${a === x}>${a}</option>`)}${x && !areas.includes(x) ? html`<option selected>${x}</option>` : nothing}</select>`;
   };
@@ -68,7 +68,7 @@ function itemTable(app: App, s: Sheet, sb: Subj): TemplateResult {
         <td class=${tdCls("item", id, "area")}>${area(id, x.area, i)}</td>
         <td class=${tdCls("item", id, "max")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "item", sb, i, 2, e)}>${cell(app, "item", id, "max", `${rl} 배점`, { type: "number", gr: i, gc: base + 2, cls: "" })}</td>
         <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "item", id, "up", its[i - 1].id!)}>위로</button></td><td class="mk-act"><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === its.length - 1} @click=${() => void moveRow(app, "item", id, "down", its[i + 1].id!)}>아래로</button></td><td class="mk-act"><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 문항 삭제`} @click=${() => void delItem(app, x, sb)}>삭제</button></td></tr>`; })}
-    </tbody></table></div>${its.length ? html`<div class="note" style="margin-top:6px">엑셀에서 번호·영역·배점을 복사해 번호 칸에 붙여넣으면 한 번에 들어갑니다(넘친 줄은 새 문항으로).</div>` : html`<div class="empty">문항이 없습니다. [+ 문항]·[+ 10문항]으로 문항을 더하세요.</div>`}</div></div>`;
+    </tbody></table></div>${its.length ? html`<div class="note" style="margin-top:6px">엑셀에서 번호·영역·배점을 복사해 번호 칸에 붙여넣으면 한 번에 들어갑니다(넘친 줄은 새 문항으로).</div>` : html`<div class="empty">문항이 없습니다. [+ 문항]·[+ 10문항]으로 문항을 추가하세요.</div>`}</div></div>`;
 }
 
 function cutTable(app: App, s: Sheet): TemplateResult {
@@ -95,7 +95,7 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
   const e = s.exam;
   if (newFor !== e.id) { NEW.length = 0; newFor = e.id; }
   return html`<div class="content mk-set">
-    <div class="pickbar"><span class="note">칸을 고치고 다른 칸으로 옮기면 바로 저장됩니다. 마지막으로 고친 분: ${personName(e.updated_by, e.updated_by_name, app.me.user) || "-"}</span></div>
+    <div class="pickbar"><span class="note">칸을 고치고 다른 칸으로 옮기면 바로 저장됩니다. 마지막으로 고친 사람: ${personName(e.updated_by, e.updated_by_name, app.me.user) || "-"}</span></div>
     ${basic(app, s)}
     <div class="mk-cols" style="margin-top:12px">${itemTable(app, s, "math")}${itemTable(app, s, "sci")}</div>
     ${cutTable(app, s)}

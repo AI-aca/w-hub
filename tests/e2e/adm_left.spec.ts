@@ -55,7 +55,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가상 학생(보통·참고�
 test("E8 참고용 학생: 자소서 칸은 '-'(상태·글자수·선생님 수정·마지막 저장) · 작성전 칩에 세지 않음 · 보통 학생은 그대로", async ({ page }) => {
   await open(page, "owner@test.kr", "/#/weiz/record");
   await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "첨삭", "자소서 보기"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "자소서 상태", "글자 수 현황", "선생님 고침", "마지막 저장", "첨삭", "자소서 보기"]);
   const cells = (name: string) => row(page, name).locator("td");
   await expect(cells("가상남갑").nth(4)).toHaveText("작성전");
   for (const i of [4, 5, 6, 7]) await expect(cells("가상남참고").nth(i), `참고용 칸 ${i}`).toHaveText("-");
@@ -125,7 +125,7 @@ test("167 열람 계정: 지원·합격에 표 고르기 없음 · 연락처가 
   await expect(page.locator(".content")).not.toContainText("010-0000");
 });
 
-test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학생·학급·학교·지원학교·담당 강사·학부모/학생 연락처 한 표(옛 외고 학생정보 탭, 문서 54 92줄)", async ({ page, request }) => {
+test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학생·학급·학교·지원학교·담당 선생님·학부모/학생 연락처 한 표(옛 외고 학생정보 탭, 문서 54 92줄)", async ({ page, request }) => {
   sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id = 'yonsei'`);
   const cid = ((await call(request, "me")).centers as { workspace_id: string; id: number }[]).find((c) => c.workspace_id === "yonsei")!.id;
   const tk = String(S.owner), yo = (a: string, b: J = {}) => call(request, a, b, tk, "yonsei");
@@ -136,7 +136,7 @@ test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학생·학급�
   await yo("admProfileSave", { track_id: t, target_school: "가상남외고", teacher_name: "가상담당", class_group: "가상반", ver: 0 });
   await open(page, "owner@test.kr", "/#/yonsei/apply");
   await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처·담당" }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "학급", "지원학교", "담당 강사", "학부모 연락처", "학생 연락처", "입시 정보"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "학급", "지원학교", "담당 선생님", "학부모 연락처", "학생 연락처", "입시 정보"]);
   const c = row(page, "가상남외").locator("td");
   await expect(c.nth(2)).toHaveText("가상반"); // 학생 · 학교 · 학급(항목 117 점검 1 — 학급은 학교 뒤)
   await expect(c.nth(3)).toHaveText("가상남외고");

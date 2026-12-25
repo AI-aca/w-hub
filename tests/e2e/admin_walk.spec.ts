@@ -56,7 +56,7 @@ test("관리 걷기(1707)", async ({ browser }) => {
   await press(top(page, "관리"));
   await idle(page);
   await shot(page, "01_관리_첫화면");
-  await press(side(page, "센터·학교·강사"));
+  await press(side(page, "센터·학교·선생님"));
   await idle(page);
   const card = (k: string) => page.locator(`[data-org=${k}]`);
   await press(card("center").getByRole("button", { name: "+ 추가" }));
@@ -79,7 +79,7 @@ test("관리 걷기(1707)", async ({ browser }) => {
 
   // 3. 강사 추가: 강사 [+ 추가] → 이름 · 소속 센터 · 과목 → [저장]
   await press(card("staff").getByRole("button", { name: "+ 추가" }));
-  dlg = page.getByRole("dialog", { name: "강사 추가" });
+  dlg = page.getByRole("dialog", { name: "선생님 추가" });
   await type(dlg.getByLabel("이름 (40자까지)"), STAFF);
   await pick(dlg.getByLabel("소속 센터"), { label: CEN });
   await type(dlg.getByLabel(/과목/), "수학, 물리");
@@ -87,11 +87,11 @@ test("관리 걷기(1707)", async ({ browser }) => {
   await toastHas(page, "저장했습니다.");
   await expect(card("staff").locator("tbody tr").filter({ hasText: STAFF })).toContainText("수학·물리");
   await shot(page, "02_센터학교강사_추가뒤");
-  done("3. 강사 추가", "-");
+  done("3. 선생님 추가", "-");
 
   // 4. 강사 고치기: [고치기] → 과목에 화학 더함 → [저장] → 새로 고침
   await press(card("staff").getByRole("button", { name: `${STAFF} 고치기` }));
-  dlg = page.getByRole("dialog", { name: "강사 편집" });
+  dlg = page.getByRole("dialog", { name: "선생님 고치기" });
   await expect(dlg.getByLabel(/과목/)).toHaveValue("수학, 물리");
   await type(dlg.getByLabel(/과목/), "수학, 물리, 화학");
   await press(dlg.getByRole("button", { name: "저장" }));
@@ -101,7 +101,7 @@ test("관리 걷기(1707)", async ({ browser }) => {
   await expect(card("school").locator("tbody tr").filter({ hasText: SCH })).toContainText(CEN);
   await expect(card("staff").locator("tbody tr").filter({ hasText: STAFF })).toContainText("수학·물리·화학");
   await expect(card("staff").locator("tbody tr").filter({ hasText: STAFF })).toContainText(CEN);
-  done("4. 강사 고치기", "남음(센터·학교·학교 센터·강사 센터·과목)");
+  done("4. 선생님 고치기", "남음(센터·학교·학교 센터·선생님 센터·과목)");
 
   // 5. 계정 만들기: [계정·권한] → [+ 계정 추가] → 이메일 · 이름 · (작업공간 A) 모의고사 = 입력 · 학생 = 열람 → [저장]
   //   고침 확인: 계정 목록을 받기 전에는 [+ 계정 추가]가 잠겨 있다(전에는 눌러도 아무 일 없었음) — 목록 받기를 2초 늦춰 본다
@@ -165,7 +165,7 @@ test("관리 걷기(1707)", async ({ browser }) => {
 
   // 7. 권한 낮추기: 원장이 모의고사 입력 → 열람, 학생 열람 → 없음 → 낮은 계정이 새로 고치면 따라오는지
   await press(page.getByRole("button", { name: `${LOWN} 고치기` }));
-  dlg = page.getByRole("dialog", { name: "계정 편집" });
+  dlg = page.getByRole("dialog", { name: "계정 고치기" });
   const ws1e = dlg.locator(".perm-ws").first();
   await press(role(ws1e, "성적·모의고사", "열람"));
   await press(role(ws1e, "학생", "없음"));

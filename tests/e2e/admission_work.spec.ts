@@ -1,6 +1,6 @@
 // 항목 116 화면 시험(작업공간 A): 입시 등록 줄마다 '입시 관리' 표시 · 점수 근거(새 진단·옮겨 온 옛 생기부분석 결과) · 반영 학기 '3학년 1학기까지'.
-//   학생 조합: 내신만(입시 목록에 없음) / 내신 + 입시 관리(모든 목록) / 생기부 분석만 + 내신(생기부 목록만, 자소서·면접 탭 없음) /
-//             입시 관리 학생의 3-1까지 진단 → 진단 결과표(학부모용·교사용)·점수 근거가 깨진 칸 없이 / 옮겨 온 옛 결과 → 다시 진단하면 새 근거가 바로.
+//   학생 조합: 내신만(입시 목록에 없음) / 내신 + 입시 관리(모든 목록) / 생기부 진단만 + 내신(생기부 목록만, 자소서·면접 탭 없음) /
+//             입시 관리 학생의 3-1까지 진단 → 진단 결과표(학부모용·선생님용)·점수 근거가 깨진 칸 없이 / 옮겨 온 옛 결과 → 다시 진단하면 새 근거가 바로.
 //   진단 결과는 AI 를 부르지 않고 시험 DB 에 넣는다(점수는 6-2 계산 모듈 그대로 — 진단 작업 자체는 서버 시험이 가짜 AI 로 본다).
 //   사진: 1440 · 390 · 150%(1440 화면을 1.5배로 = 960 폭 × 배율 1.5). 자료는 모두 지어낸 가상 자료. 입시 영역은 이 시험 DB 에서만 켠다.
 import { execFileSync } from "node:child_process";
@@ -62,7 +62,7 @@ function diag(sid: string, stage: "A" | "B" | "C" | "ALL", seed: number, at: str
   return sc.currentTotal;
 }
 
-test("준비: 영역 켜기(시험 DB 만)·가상 학생 5명(내신만 · 내신+입시 관리 · 생기부 분석만+내신 · 입시 관리 3-1까지 진단 · 옮겨 온 옛 결과)", async ({ request }) => {
+test("준비: 영역 켜기(시험 DB 만)·가상 학생 5명(내신만 · 내신+입시 관리 · 생기부 진단만+내신 · 입시 관리 3-1까지 진단 · 옮겨 온 옛 결과)", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('admission', 'scores_naesin')`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`);
   sql(addPromptsSql("weiz", PROMPTS_A)); // AI 잠금을 푸는 지어낸 지시문
@@ -75,12 +75,12 @@ test("준비: 영역 켜기(시험 DB 만)·가상 학생 5명(내신만 · 내�
   for (const k of ["MN", "RN", "M", "O"]) await call(request, "studentTrackSave", { student_id: S[k], school_year: Y + 1 });
   const regs = (await call(request, "admList", {})).rows as J[];
   for (const k of ["MN", "RN", "M", "O"]) S["t" + k] = regs.find((r) => r.student_id === S[k]).track_id;
-  // 내신(올해 내신 성적 한 줄): 내신만 · 내신+입시 관리 · 생기부 분석만+내신
+  // 내신(올해 내신 성적 한 줄): 내신만 · 내신+입시 관리 · 생기부 진단만+내신
   sql(`with sc as (insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${S.song}, '가상중학교', '중') returning id),
          ex as (insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${Y}, '가상 내신', ${S.song}, 1, '중간', '수학') returning id)
        insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at)
        select ex.id, s, ${S.song}, sc.id, '중2' from ex, sc, unnest(array['${S.N}', '${S.MN}', '${S.RN}']::uuid[]) s`);
-  // 입시 관리 학생: 지원학교(과학고) · 자소서 문항 1개 / 생기부 분석만: 입시 관리 끔 + 2-1까지 진단
+  // 입시 관리 학생: 지원학교(과학고) · 자소서 문항 1개 / 생기부 진단만: 입시 관리 끔 + 2-1까지 진단
   await call(request, "admProfileSave", { track_id: S.tMN, ver: 0, target_school: "가상과학고" });
   await call(request, "admProfileSave", { track_id: S.tM, ver: 0, target_school: "가상과학고" });
   await call(request, "admProfileSave", { track_id: S.tRN, ver: 0, work_manage: false });
@@ -89,11 +89,11 @@ test("준비: 영역 켜기(시험 DB 만)·가상 학생 5명(내신만 · 내�
   diag(S.O, "C", 13, "now() - interval '200 days'", "legacy-gasang-1");
 });
 
-test("[학생] 메뉴: '입시 관리'·'생기부 분석만' 구분 · 내신만 학생은 입시 구분 없음 · 머리·입시 탭", async ({ page }) => {
+test("[학생] 메뉴: '입시 관리'·'생기부 진단만' 구분 · 내신만 학생은 입시 구분 없음 · 머리·입시 탭", async ({ page }) => {
   await open(page, "/#/weiz/students");
   const pick = page.getByRole("combobox", { name: "구분", exact: true });
   await expect(pick.locator("option[value=manage]")).toHaveText("입시 관리 3");
-  await expect(pick.locator("option[value=record]")).toHaveText("생기부 분석만 1");
+  await expect(pick.locator("option[value=record]")).toHaveText("생기부 진단만 1");
   await pick.selectOption("record");
   await expect(page.locator(".main table")).toContainText("가상생기부만");
   await expect(page.locator(".main table")).not.toContainText("가상내신관리");
@@ -102,27 +102,27 @@ test("[학생] 메뉴: '입시 관리'·'생기부 분석만' 구분 · 내신�
   for (const n of ["가상내신만", "가상내신관리", "가상생기부만"]) await expect(t).toContainText(n);
   await expect(t.locator("tr", { hasText: "가상내신만" }).getByLabel("입시 관리")).toHaveCount(0);
   await expect(t.locator("tr", { hasText: "가상내신관리" }).getByLabel("입시 관리")).toBeVisible();
-  await expect(t.locator("tr", { hasText: "가상생기부만" }).getByLabel("생기부 분석만")).toBeVisible();
+  await expect(t.locator("tr", { hasText: "가상생기부만" }).getByLabel("생기부 진단만")).toBeVisible();
   await shot(page, "01_학생_구분_내신");
   await page.goto(`/#/weiz/students/${S.RN}`);
   // 구분은 학생 정보 탭의 구분 카드 머리에(화면 머리의 칩은 상태에만 — 뼈대 확정 3절)
-  await expect(page.getByLabel("학생 구분").locator(".ch")).toContainText("생기부 분석만");
+  await expect(page.getByLabel("학생 구분").locator(".ch")).toContainText("생기부 진단만");
   await expect(page.getByLabel("학생 구분").locator(".ch")).toContainText("내신");
-  await page.goto(`/#/weiz/students/${S.RN}/apply`); // 생기부 분석만: 지원·합격 탭은 '대상 아님'
+  await page.goto(`/#/weiz/students/${S.RN}/apply`); // 생기부 진단만: 지원·합격 탭은 '대상 아님'
   await expect(page.locator(".head .tabs a[data-tab=apply]")).toHaveClass(/\bdim\b/);
   await expect(page.locator(".head .tabs a[data-tab=apply]")).toContainText("대상 아님");
   const card = page.locator(".content");
-  await expect(card).toContainText("생기부 분석만 하는 학생입니다");
+  await expect(card).toContainText("생기부 진단만 하는 학생입니다");
   await expect(card.getByText("지원·합격", { exact: true })).toHaveCount(0);
   await shot(page, "02_학생_입시탭_생기부만");
 });
 
-test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 생기부 보기에만 · 구분 거름 · 반영 학기 3-1까지 거름", async ({ page }) => {
+test("입시 목록: 등록 안 한 학생은 없음 · 생기부 진단만은 생기부 보기에만 · 구분 거름 · 반영 학기 3-1까지 거름", async ({ page }) => {
   await open(page, "/#/weiz/record");
   const t = table(page);
   await expect(t).toContainText("가상생기부만");
   await expect(t).not.toContainText("가상내신만");
-  await expect(t.locator("tr", { hasText: "가상생기부만" })).toContainText("생기부 분석만");
+  await expect(t.locator("tr", { hasText: "가상생기부만" })).toContainText("생기부 진단만");
   await page.getByRole("button", { name: "거름 더 보기" }).click(); // 구분 거름은 '거름 더 보기' 안(설계 2-2 한 단계 뒤, 항목 117)
   await page.getByRole("combobox", { name: "학생 구분" }).selectOption("record");
   await expect(t).not.toContainText("가상입시관리");
@@ -139,7 +139,7 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
     // 작업공간 A 면접 목록은 학교 구분 탭으로 나뉘고 처음은 영재학교(항목 170 kindslice) — 가상내신관리는 과학고 지원이라 [과학고] 탭에 있음
     if (path === "interview") { await page.locator(".head .tabs a[data-tab=sci]").click(); await expect(page).toHaveURL(/kind=sci/); }
     await expect(t).toContainText("가상내신관리");
-    await expect(t, `${v} 보기에는 생기부 분석만 학생이 없음`).not.toContainText("가상생기부만");
+    await expect(t, `${v} 보기에는 생기부 진단만 학생이 없음`).not.toContainText("가상생기부만");
   }
   await shot(page, "04_입시_합격링크_생기부만없음");
   // 왼쪽 [자소서]·[면접] 목록도 같음, [생기부] 목록에는 있음
@@ -147,7 +147,7 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
   await expect(table(page)).not.toContainText("가상생기부만");
   await page.goto("/#/weiz/record");
   await expect(table(page)).toContainText("가상생기부만");
-  // [생기부] 목록 왼쪽 위 [+ 학생 등록] 창(한 명 / 여러 명 탭, 항목 117) → 입시 등록이 켜져 있고 '생기부 분석만'이 미리 골라져 있음
+  // [생기부] 목록 왼쪽 위 [+ 학생 등록] 창(한 명 / 여러 명 탭, 항목 117) → 입시 등록이 켜져 있고 '생기부 진단만'이 미리 골라져 있음
   await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await expect(reg.getByLabel("1번째 줄 이름")).toBeVisible();
@@ -159,7 +159,7 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
   await shot(page, "04b_여러명등록_생기부분석만");
 });
 
-test("학생 한 명: 생기부 분석만이면 자소서·면접 탭은 흐리게 '대상 아님' · 켜면 풀림 · 끌 때 확인 글(자료는 남음·링크 닫힘)", async ({ page }) => {
+test("학생 한 명: 생기부 진단만이면 자소서·면접 탭은 흐리게 '대상 아님' · 켜면 풀림 · 끌 때 확인 글(자료는 남음·링크 닫힘)", async ({ page }) => {
   await open(page, `/#/weiz/record/${S.RN}`);
   // 학생 한 명 화면은 사이트에 하나(차례 4-2): 탭은 자리를 지키고 흐리게(뼈대 확정 3절), 점수 근거는 [생기부] 탭 안의 보기
   const tab = (k: string) => page.locator(`.head .tabs a[data-tab=${k}]`);
@@ -181,14 +181,14 @@ test("학생 한 명: 생기부 분석만이면 자소서·면접 탭은 흐리�
   await shot(page, "06_끄기_확인창");
   await dg.getByRole("button", { name: "취소" }).click();
   await expect(page.getByRole("checkbox", { name: /입시 관리/ })).toBeChecked();
-  // 다시 생기부 분석만으로(다음 시험이 같은 자료를 씀)
+  // 다시 생기부 진단만으로(다음 시험이 같은 자료를 씀)
   await page.goto(`/#/weiz/record/${S.RN}`);
   await page.getByRole("checkbox", { name: /입시 관리/ }).uncheck();
-  await page.getByRole("dialog", { name: "입시 관리 끄기" }).getByRole("button", { name: "생기부 분석만으로" }).click();
+  await page.getByRole("dialog", { name: "입시 관리 끄기" }).getByRole("button", { name: "생기부 진단만으로" }).click();
   await expect(tab("essay")).toContainText("대상 아님");
 });
 
-test("3학년 1학기까지 진단: 진단 결과표(학부모용·교사용)에 '남은 학기( )'·'+0점' 같은 깨진 칸 없음 · 점수 근거 30카드 · 올리기 기본 = 3-1까지(과학고)", async ({ page }) => {
+test("3학년 1학기까지 진단: 진단 결과표(학부모용·선생님용)에 '남은 학기( )'·'+0점' 같은 깨진 칸 없음 · 점수 근거 30카드 · 올리기 기본 = 3-1까지(과학고)", async ({ page }) => {
   await open(page, `/#/weiz/record/${S.M}`);
   await expect(page.locator(".content")).toContainText("반영 학기 3학년 1학기까지(생기부 전체)");
   await expect(page.locator(".content")).not.toContainText("반영 학기 전 학기");
@@ -199,11 +199,11 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·교사용)에
   // 올리기는 목록·학생 화면 같은 창(항목 117) — 닫고 진단 이력으로
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  const hist = page.getByLabel("진단 이력");
+  const hist = page.getByLabel("진단 기록");
   await expect(hist).toContainText("3-1까지");
   // 결과표 칸 = 글 링크 하나(항목 170) → 창 맨 위 탭으로 종류를 고름
-  for (const [m, name] of [["parent", "학부모용"], ["teacher", "교사용"]]) {
-    await hist.getByRole("link", { name: "결과표 보기" }).first().click();
+  for (const [m, name] of [["parent", "학부모용"], ["teacher", "선생님용"]]) {
+    await hist.getByRole("link", { name: "결과표 · 점수 근거" }).first().click();
     const rep = page.getByRole("dialog", { name: "진단 결과표" }); // 학생 화면 쪽은 큰 겹침(항목 117 뼈대 9절 6번)
     if (m !== "parent") await rep.getByRole("tab", { name }).click();
     await expect(rep).toContainText("반영 학기 3-1까지");
@@ -216,14 +216,14 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·교사용)에
     await page.goBack(); // 뒤로 가기 = 겹침 닫기
     await expect(rep).toHaveCount(0);
   }
-  await hist.getByRole("link", { name: "결과표 보기" }).first().click();
+  await hist.getByRole("link", { name: "결과표 · 점수 근거" }).first().click();
   await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "점수 근거" }).click();
   const bz = page.getByRole("dialog", { name: "점수 근거" }); // 뒤 학생 화면의 결과 요약과 섞이지 않게 창 안만
   await expect(bz).toBeVisible();
   await expect(bz.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
   await expect(bz.locator(".bs-card")).toHaveCount(30);
-  await expect(bz.getByLabel("AI 종합 평가 리포트")).toContainText("가상 종합 의견");
-  await expect(bz.getByLabel("AI 종합 평가 리포트")).toContainText("3학년 1학기까지 반영한 내신");
+  await expect(bz.getByLabel("종합 평가")).toContainText("가상 종합 의견");
+  await expect(bz.getByLabel("종합 평가")).toContainText("3학년 1학기까지 반영한 내신");
   await expect(page.getByRole("status").filter({ hasText: "강점·약점" })).toBeVisible();
   await clean(page, "점수 근거(3-1까지)");
   await shot(page, "08_채점근거_3-1까지_1440");
@@ -270,13 +270,13 @@ test("옮겨 온 옛 생기부분석 결과: 점수 근거에 다시 계산 알�
 test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]만 · 파일 없는 학생은 '생기부 없음'(진단 전 아님) · 끌 때 링크 글 · 한 명 등록 구분", async ({ page }) => {
   await open(page, `/#/weiz/essay/${S.RN}/${S.tRN}`);
   const box = page.locator(".content");
-  await expect(box).toContainText("생기부 분석만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.");
+  await expect(box).toContainText("생기부 진단만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.");
   await expect(box.getByRole("button")).toHaveCount(0);
   await expect(box.getByRole("textbox")).toHaveCount(0);
   await clean(page, "끈 학생 자소서 주소");
   await shot(page, "12_끈학생_자소서주소");
   await page.goto(`/#/weiz/interview/${S.RN}/${S.tRN}`);
-  await expect(box).toContainText("생기부 분석만 하는 학생입니다");
+  await expect(box).toContainText("생기부 진단만 하는 학생입니다");
   await expect(page.getByRole("tablist", { name: "예상질문 종류" })).toHaveCount(0);
   await box.getByRole("link", { name: "학생 화면으로" }).click();
   await expect(page).toHaveURL(new RegExp(`#/weiz/record/${S.RN}(\\?.*)?$`)); // [학생 화면으로] = 학생 화면 [생기부] 탭(essay·interview/<학생> 은 끈 학생에게 '대상 아님' 탭 — #193 검수 5)
@@ -311,7 +311,7 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   await expect(dg).not.toContainText("앞 해가 켜져 있어도");
   await dg.getByRole("button", { name: "취소" }).click();
 
-  // 한 명 등록: 구분을 고름(생기부 분석만으로 바로 등록)
+  // 한 명 등록: 구분을 고름(생기부 진단만으로 바로 등록)
   await page.goto(`/#/weiz/students/${S.N}`);
   await expect(page.locator(".loading")).toHaveCount(0);
   await card.getByRole("button", { name: "입시 등록", exact: true }).click(); // 구분 카드 [입시 등록] → 작은 창(항목 117 뼈대 9절)

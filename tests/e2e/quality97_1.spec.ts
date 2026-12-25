@@ -1,11 +1,12 @@
 // 품질 97 재검수 1차 묶음 화면 시험(가짜 자료, 실제 학생 아님):
 //   1-1 수업 성적 입력(지금은 주간 기록 › 주간 입력 — 점수 칸은 복습 1차) — 연결이 끊기거나 서버 오류(500)가 나도 표와 쓴 값이 남고, 다시 이어지면 보낸다 · 틀린 값(101점)은 누구 칸인지 알림
-//   6-1 계정·권한 — 두 창에서 같은 계정을 저장하면 뒤 창은 덮지 않고 '다른 창이 먼저 바꿈' + [새로 불러오기]
+//   6-1 계정·권한 — 두 창에서 같은 계정을 저장하면 뒤 창은 덮지 않고 '다른 창이 먼저 바꿈' + [다시 불러오기]
 //   X-2·1-5 권한 없는·없는 주소 — 말없이 돌려보내지 않고 까닭과 갈 곳을 보인다
 // 파일마다 DB 를 비우고(resetDb) 스스로 과정·학생·계정을 만든다.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { SHEET_RULES } from "./sheet_rules";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -49,6 +50,7 @@ test("준비: 과정·학기·반·회차·수강생 2명, 수업 보기만 선�
   S.owner = await token(request, "owner@test.kr");
   await call(request, "classSetup", { kind: "course", name: "품질97 시험과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "rulesSave", { course_id: S.course, ...SHEET_RULES }); // 엑셀 방식 과정(손 계산 기준)
   await call(request, "classSetup", { kind: "term", course_id: S.course, name: "[시험] 97" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "대수", category: "수학" });
   await call(request, "classSetup", { kind: "class", course_id: S.course, name: "가상가반" });
@@ -192,14 +194,14 @@ test("1-5: 수업의 관리 화면(평가 설정)을 보기만 선생님이 직�
   await expect(page.getByTestId("denied")).toHaveCount(0);
 });
 
-test("6-1: 두 창에서 같은 계정 권한을 저장하면 뒤 창은 덮지 않고 알림 → [새로 불러오기]로 지금 값을 다시 연다", async ({ page, request }) => {
+test("6-1: 두 창에서 같은 계정 권한을 저장하면 뒤 창은 덮지 않고 알림 → [다시 불러오기]로 지금 값을 다시 연다", async ({ page, request }) => {
   await as(page, "owner@test.kr", "원장");
   const b = await page.context().newPage();
   await prepare(b);
   const open = async (p: Page) => {
     await p.goto("/#/weiz/admin/users");
     await p.getByRole("row", { name: /target97@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
-    return p.getByRole("dialog", { name: "계정 편집" });
+    return p.getByRole("dialog", { name: "계정 고치기" });
   };
   const da = await open(page), db = await open(b);
   const row = (d: ReturnType<Page["getByRole"]>) => d.locator('.perm-ws[data-ws="weiz"] .perm-row[data-area="students"]');
@@ -213,9 +215,9 @@ test("6-1: 두 창에서 같은 계정 권한을 저장하면 뒤 창은 덮지 
   await shot2(b, "Q97_6-1_두창_덮지않음");
   const u = (await call(request, "userList")).users.find((x: J) => x.email === "target97@test.kr");
   expect(u.memberships.map((m: J) => m.role)).toEqual(["editor"]);
-  // [새로 불러오기] → 창 A 가 저장한 값(입력)으로 다시 열림 → 고쳐 저장하면 됨
-  await db.getByRole("button", { name: "새로 불러오기" }).click();
-  const db2 = b.getByRole("dialog", { name: "계정 편집" });
+  // [다시 불러오기] → 창 A 가 저장한 값(입력)으로 다시 열림 → 고쳐 저장하면 됨
+  await db.getByRole("button", { name: "다시 불러오기" }).click();
+  const db2 = b.getByRole("dialog", { name: "계정 고치기" });
   await expect(row(db2).locator(".seg button.on")).toHaveText("입력");
   await row(db2).getByRole("button", { name: "관리" }).click();
   await db2.getByRole("button", { name: "저장" }).click();
@@ -229,7 +231,7 @@ test("6-6: 긴 이름은 잘라 저장하지 않고 몇 자까지인지 알린�
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/users");
   await page.getByRole("row", { name: /target97@test.kr/ }).getByRole("button", { name: /고치기$/ }).click(); // 줄 누르기 대신 [고치기](항목 117 짜임 글 26)
-  const d = page.getByRole("dialog", { name: "계정 편집" });
+  const d = page.getByRole("dialog", { name: "계정 고치기" });
   await expect(d.getByText("이름 (60자까지)")).toBeVisible(); // 한도를 미리 알림(PR #80 검수 R-14)
   await d.getByLabel("이름").fill("가".repeat(70));
   await d.getByRole("button", { name: "저장" }).click();

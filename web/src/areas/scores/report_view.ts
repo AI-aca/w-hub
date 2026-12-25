@@ -1,19 +1,20 @@
 // 성적표 2쪽(A4) 그리기 — 원본 reportHtml(L1580~L1625)·reportPage2(L1627~L1656)·성적표 평균 칩(L1698~L1701)을 같은 구조·같은 글자로 옮겼다.
 // 숫자는 모두 계산 파일(mock_calc — 서버와 같은 파일)에서 나온다. 글자·표 모양이 원본과 같은지는 tests/e2e/mock_compare.spec.ts(무작위 자료)와
-// tests/e2e/mock_report.spec.ts(실제 화면)가 원본 함수 결과와 비교한다. 그래프는 원본 Chart.js 막대 그래프와 같은 값으로 SVG 로 그린다.
+// tests/e2e/mock_report.spec.ts(실제 화면)가 원본 함수 결과와 비교한다. 그림(report_pic.ts)은 원본 그래프와 같은 값으로 SVG 로 그린다.
+// 자리(원장님 12-24 "기존에서 더 예쁘게"): 글자·표의 차례는 원본 그대로 두고, 1쪽 그래프만 CSS 로 표 앞에 놓는다(data-o, report.css).
 // 이 파일은 그리기만 한다(이벤트는 평균 칩에서 넘겨받은 함수만). 원본에서 바꾼 것: 이름·센터는 계산 줄이 아니라 명부 학생에서 받는다(D-01).
-import { html, nothing, svg, type TemplateResult } from "lit-html";
-import { type AvgLine, avgList, type Calc, f1, fmax, fp, GRADE_MIN, GRADES, isNum, type MockExam, type Num } from "../../shared/core/mock_calc";
+import { html, nothing, type TemplateResult } from "lit-html";
+import { type AvgLine, avgList, type Calc, f1, fmax, fp, GRADE_MIN, gradeScoredN, GRADES, isNum, type MockExam, type Num, scoredN } from "../../shared/core/mock_calc";
 import { convNa } from "./conv_bad";
-import { CHART_N, chartBar, chartColor, chartPatterns, chartYAxis } from "../../shared/ui/chart";
+import { scorePic, verdict, verdictPic } from "./report_pic";
 
 /** logo = 그 작업공간 출력물 로고(관리 설정 '로고'의 doc 자리, data: 주소). 없으면 글자 표시(W 상자). org = 작업공간 이름(서버가 주는 값 — 머리 그림 설명·꼬리 글) */
 export interface Who { year: number; round: number; title: string; name: string; center: string; logo?: string; org: string }
 
-/** 성적표 그래프 값(원본 drawChart L1657~L1677 의 datasets 와 같은 값·같은 반올림) */
-export function chartData(k: Calc, i: number, AVS: AvgLine[]): { labels: string[]; sets: { label: string; data: number[] }[] } {
+/** 성적표 그래프 값(원본 drawChart L1657~L1677 의 datasets 와 같은 값·같은 반올림). 점수가 없으면 원본은 0, 여기는 null → 막대 없이 '-'(표와 같게 — 일부러 다름, 총괄 결정 12-25) */
+export function chartData(k: Calc, i: number, AVS: AvgLine[]): { labels: string[]; sets: { label: string; data: Num[] }[] } {
   const r = k.rows[i];
-  const z = (x: Num) => (isNum(x) ? Math.round(x * 10) / 10 : 0);
+  const z = (x: Num): Num => (isNum(x) ? Math.round(x * 10) / 10 : null);
   return {
     labels: ["수학 환산", "과학 환산", "환산 총점"],
     sets: [{ label: "만점", data: [k.max.cm, k.max.cs, k.max.ct].map(z) },
@@ -21,31 +22,6 @@ export function chartData(k: Calc, i: number, AVS: AvgLine[]): { labels: string[
       { label: "개인 점수", data: [r.cm, r.cs, r.conv].map(z) }],
   };
 }
-/** 성적표 그래프: 차트 공용 부품(shared/ui/chart.ts, 화면_기준 4-8) — 개인 점수 = 1번(남색, 무늬 없음), 평균 줄 = 2번부터(금색·…, 흰 무늬),
- *  만점 = 옅은 회색(--rp-max). 흑백 인쇄에서도 밝기 + 무늬로 갈래가 갈리고, 막대마다 값·세로축 눈금 값이 보인다 */
-function chartSvg(d: ReturnType<typeof chartData>): TemplateResult {
-  const W = 688, H = 228, L = 40, R = 8, T = 24, B = 52;
-  const top = Math.max(1, ...d.sets.flatMap((s) => s.data));
-  const step = [1, 2, 5, 10, 20, 25, 50, 100].find((x) => top / x <= 6) ?? 100;
-  const ymax = Math.ceil(top / step) * step;
-  const y = (v: number) => T + (H - T - B) * (1 - v / ymax);
-  const gw = (W - L - R) / d.labels.length, bw = (gw * 0.7) / d.sets.length * 0.78;
-  const last = d.sets.length - 1, idx = (n: number) => (n === last || n === 0 ? 0 : 1 + ((n - 1) % (CHART_N - 1)));
-  const col = (n: number) => (n === 0 ? "var(--rp-max)" : chartColor(idx(n))), p = chartPatterns();
-  const ticks = Array.from({ length: ymax / step + 1 }, (_, n) => n * step);
-  let lx = 0;
-  const legend = d.sets.map((s, n) => { const x = lx; lx += 26 + s.label.length * 11; return { x, s, n }; });
-  const lw = lx;
-  return svg`<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="성취도 그래프">${p.defs}
-    ${chartYAxis(ticks, y, L, W - R)}
-    ${d.labels.map((lab, g) => svg`<text x=${L + gw * g + gw / 2} y=${H - B + 16} text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--rp-ink)">${lab}</text>
-      ${d.sets.map((s, n) => { const x = L + gw * g + gw * 0.15 + (gw * 0.7 / d.sets.length) * n + (gw * 0.7 / d.sets.length - bw) / 2, v = s.data[g], me = n === d.sets.length - 1;
-        return svg`${chartBar(p.id, idx(n), x, y(v), bw, Math.max(0, y(0) - y(v)), `${s.label} ${v.toFixed(1)}`, col(n))}
-          <text x=${x + bw / 2} y=${y(v) - 6} text-anchor="middle" font-size="10.5" font-weight=${me ? "700" : "400"} style=${me ? "fill:var(--rp-wr)" : "fill:var(--rp-sub)"}>${v.toFixed(1)}</text>`; })}`)}
-    <g transform="translate(${(W - lw) / 2} ${H - 14})">${legend.map(({ x, s, n }) => svg`${chartBar(p.id, idx(n), x, -9, 12, 12, undefined, col(n))}<text x=${x + 16} y="1" font-size="11" style="fill:var(--rp-dark2)">${s.label}</text>`)}</g>
-  </svg>`;
-}
-
 /** 성적표 1쪽·2쪽(원본 reportHtml + reportPage2). AVS = 평균 줄(avgList) */
 /** 머리 로고: 설정에 올린 그림, 없으면 글자 표시(W 상자) */
 const mark = (w: Who): TemplateResult => (w.logo ? html`<img src=${w.logo} alt=${w.org}>` : html`<div class="wmark" role="img" aria-label=${w.org}>W</div>`);
@@ -53,20 +29,22 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
   const r = k.rows[i];
   const mA = k.mA, sA = k.sA;
   const val = (key: string) => k.cols[key].v[i], pct = (key: string) => fp(k.cols[key].pct[i], key === "conv" ? convNa(ex.config, "미응시") : "미응시");
-  const head = html`<tr><th rowspan="2" style="width:74px">구분</th><th colspan=${String(mA.length + 1)}>수학</th><th colspan=${String(sA.length + 1)}>과학</th><th rowspan="2">종합</th></tr>
-    <tr>${mA.map((a) => html`<th>${a}</th>`)}<th>수학 계</th>${sA.map((a) => html`<th>${a}</th>`)}<th>과학 계</th></tr>`;
-  const line = (label: string, arr: string[], cls = "") => html`<tr class=${cls}><th class="rh">${label}</th>${arr.map((x) => html`<td>${x}</td>`)}</tr>`;
+  const head = html`<tr><th rowspan="2" style="width:74px">구분</th><th colspan=${String(mA.length + 1)} data-sum>수학</th><th colspan=${String(sA.length + 1)} data-sum>과학</th><th rowspan="2">종합</th></tr>
+    <tr>${mA.map((a) => html`<th>${a}</th>`)}<th data-sum>수학 계</th>${sA.map((a) => html`<th>${a}</th>`)}<th data-sum>과학 계</th></tr>`;
+  // data-sum = 합계 칸 표시(모양만 — 수학 계 · 과학 계 · 종합, 환산 표는 환산 총점)
+  const sums = new Set([mA.length, mA.length + 1 + sA.length]);
+  const line = (label: string, arr: string[], cls = "") => html`<tr class=${cls}><th class="rh">${label}</th>${arr.map((x, j) => html`<td ?data-sum=${j === arr.length - 1 || (arr.length > 3 && sums.has(j))}>${x}</td>`)}</tr>`;
   const mKeys = mA.map((_, j) => "m" + j), sKeys = sA.map((_, j) => "s" + j);
   const allKeys = [...mKeys, "mt", ...sKeys, "st", "tot"];
   const maxes = [...k.max.m, k.max.mt, ...k.max.s, k.max.st, k.max.tot].map(fmax);
   const mine = allKeys.map((key) => f1(val(key)));
   const pcts = allKeys.map(pct);
   // 값이 하나도 없는 커트라인 줄(새 시험의 이름만 있는 기본 줄 등)은 성적표에 싣지 않는다 — 설정 화면에는 그대로(총괄 결정 12-22 판단 5)
-  const cutRows = k.cuts.filter((x) => x.tot != null).map((x) => html`<tr><th class="rh" rowspan="2">${x.name}</th><th class="rh">점수</th><td>${f1(x.math)}</td><td>${f1(x.sci)}</td><td>${f1(x.tot)}</td></tr>
-     <tr><th class="rh">백분위</th><td>${fp(x.pm)}</td><td>${fp(x.ps)}</td><td>${fp(x.pt)}</td></tr>`);
+  const cutRows = k.cuts.filter((x) => x.tot != null).map((x) => html`<tr><th class="rh" rowspan="2">${x.name}</th><th class="rh">점수</th><td>${f1(x.math)}</td><td>${f1(x.sci)}</td><td data-sum>${f1(x.tot)}</td></tr>
+     <tr><th class="rh">백분위</th><td>${fp(x.pm)}</td><td>${fp(x.ps)}</td><td data-sum>${fp(x.pt)}</td></tr>`);
   const kpi = (label: string, v: string, unit: string, cls = "") => html`<div class="kp ${cls}"><div class="k">${label}</div><div class="v">${v}${unit ? html`<small>${unit}</small>` : nothing}</div></div>`;
   const foot = (n: number) => html`<div class="foot"><span><b>${w.org}</b> · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · ${n}/2</span></div>`;
-  return html`<div class="mrp">
+  return html`<div class="mrp" data-p="1">
    <div class="hd">${mark(w)}
      <div class="tt"><div class="t1">${w.year}학년도 영재학교 대비</div><div class="t2">${w.title} <b>${w.round}차</b> 결과표</div></div></div>
    <div class="who">
@@ -74,6 +52,7 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
      ${kpi("환산 총점", f1(val("conv")), "/ " + fmax(k.max.ct), "hl")}
      ${kpi("환산 백분위", pct("conv"), "")}
      ${kpi("종합 점수", f1(val("tot")), "/ " + fmax(k.max.tot))}
+     ${verdictPic(verdict(k, i, AVS))}
    </div>
    <div class="sec">성취도 점수 <span>영역별 원점수</span></div>
    <div class="tbox"><table><thead>${head}</thead><tbody>${line("만점", maxes)}${AVS.map((a) => line(a.label, [...a.A.m, a.A.mt, ...a.A.s, a.A.st, a.A.tot].map(f1)))}${line("개인 점수", mine, "me")}${line("백분위", pcts)}</tbody></table></div>
@@ -90,8 +69,8 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
        <div class="tbox"><table><thead><tr><th colspan="2">구분</th><th>수학 환산</th><th>과학 환산</th><th>환산 총점</th></tr></thead><tbody>${cutRows.length ? cutRows : html`<tr><td colspan="5">-</td></tr>`}</tbody></table></div>
        <div class="note">▷ 최근 5개년 2단계 지필 통과 실적 기준의 '합격 안전선'입니다. 환산 총점과 수학 환산 점수를 함께 넘으면 안전권이며, 다소 못 미쳐도 합격 가능합니다. 서류·캠프·면접은 반영하지 않아 최종 합격을 보장하지 않습니다.</div></div>
    </div>
-   <div class="sec">성취도 그래프 <span>환산 점수 기준</span></div>
-   <div class="chartbox">${chartSvg(chartData(k, i, AVS))}</div>
+   <div class="sec" data-o="1">성취도 그래프 <span>환산 점수 기준</span></div>
+   <div class="chartbox" data-o="1">${scorePic(chartData(k, i, AVS))}</div>
    ${foot(1)}
   </div>${page2(ex, k, i, AVS, w)}`;
 }
@@ -117,10 +96,11 @@ function page2(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): Templa
     const sum = key === "math" ? r.mt : r.st, mx = key === "math" ? k.max.mt : k.max.st, aa = AVS.map((a) => `${a.label} ${f1(key === "math" ? a.A.mt : a.A.st)}`).join(" · ");
     return html`<div class="sec p2sec">${label} 문항별 점수 <span>${items.length}문항 · 개인 ${isNum(sum) ? fmax(sum) : "미응시"} / 만점 ${fmax(mx)} · ${aa}</span></div>${tbls}`;
   };
+  // 인원 = 점수가 하나라도 있는 학생 수(원본은 응시 줄 수 — 일부러 다름, 총괄 결정 12-25). 같은 쪽의 '응시 n명 기준'과 아래 안내 줄이 같은 수가 되게
   return html`<div class="mrp">
    <div class="hd sm">${mark(w)}
      <div class="tt"><div class="t1">${w.year}학년도 영재학교 대비</div><div class="t2">${w.title} <b>${w.round}차</b> 문항별 상세 점수</div></div></div>
-   <div class="who2"><span><b>${w.name}</b>${w.center} 센터</span><span>응시 ${k.N}명 기준</span></div>
+   <div class="who2"><span><b>${w.name}</b>${w.center} 센터</span><span>응시 ${scoredN(k)}명 기준</span></div>
    ${block("math", "수학")}
    ${block("sci", "과학")}
    <div class="note">▷ ${AVS.map((a) => a.key === "all" ? `전체 평균은 이 시험 응시자 전체(${a.N}명)` : `${a.label}은 이 시험 ${a.key} 응시자(${a.N}명)`).join(", ")}의 문항별 평균입니다. '-'는 해당 문항 점수가 입력되지 않은 경우입니다.</div>
@@ -135,10 +115,10 @@ export interface AvgState { mode: "default" | "pick"; sel: string[] }
 /** 평균 칩 줄 안내 글(avgBar 의 .avgmsg · .hint 와 같은 말). 화면은 이 글을 칩 줄에 늘어놓지 않고 [설명] 풍선에 둔다 — avgBar 는 원본과 같은 짜임 그대로(시험이 원본과 대조), 줄 안 두 글은 화면 CSS 로 숨김(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
 export const avgNote = (ex: MockExam, k: Calc, i: number, st: AvgState): string[] =>
   [(st.mode === "default" ? `기본값: 이 학생${k.rows[i]?.grade ? `(${k.rows[i].grade})` : "(학년 없음)"}은 ` : "직접 선택: ") + avgMsg(avgList(ex, k, i, st.mode, st.sel)), `응시 ${GRADE_MIN}명 미만인 학년은 평균에서 제외합니다(${GRADE_MIN}명부터 가능).`];
-/** 성적표 평균 칩(원본 L1698~L1701): 기본값 · 전체 · 학년별(응시 10명 미만 학년은 끔). onPick(key, checked) 은 화면이 받는다 */
+/** 성적표 평균 칩(원본 L1698~L1701): 기본값 · 전체 · 학년별(10명 미만 학년은 끔). 인원 = 점수가 하나라도 있는 학생 수(원본은 응시 줄 수 — 일부러 다름). onPick(key, checked) 은 화면이 받는다 */
 export function avgBar(ex: MockExam, k: Calc, i: number, st: AvgState, onPick: (key: string, e: Event) => void): TemplateResult {
   const L = avgList(ex, k, i, st.mode, st.sel);
-  const chips = ([["all", "전체 평균", k.N], ...GRADES.map((g) => [g, `${g} 평균`, ex.students.filter((s) => s.name && s.grade === g).length])] as [string, string, number][])
+  const chips = ([["all", "전체 평균", scoredN(k)], ...GRADES.map((g) => [g, `${g} 평균`, gradeScoredN(k, g)])] as [string, string, number][])
     .filter(([key, , n]) => key === "all" || n);
   return html`<div class="row noprint avgbar"><span class="sub">성적표 평균</span><label class="chip def ${st.mode === "default" ? "on" : ""}" title="학생마다 자기 학년 평균 + 윗학년 평균(학년이 없으면 전체 평균)"><input type="checkbox" data-avg="default" ?checked=${st.mode === "default"} @change=${(e: Event) => onPick("default", e)}>기본값</label><span class="sep2"></span>${chips.map(([key, label, n]) => {
       const off = key !== "all" && n < GRADE_MIN, on = !off && L.some((a) => a.key === key);

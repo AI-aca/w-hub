@@ -1,8 +1,8 @@
 // 모의고사 › 성적표 내보내기: 인쇄 · PDF로 저장 · 이미지로 저장(JPG 2장) · 일괄 PDF (ZIP) · 일괄 ZIP 이미지(문서 64 — 원본 1d05daa 와 같은 규칙).
 // PDF·이미지·ZIP 은 브라우저에서 만든다(외부 도구 없이 shared/core/pdf.ts·xlsx.ts 의 zip). 그림 글꼴은 컴퓨터 글꼴(Q-12 일부러 다름).
 // 이미지: 해상도 1.75배(1389×1965), 흰 바탕, JPEG 화질 0.85 → 0.78 → 0.70 → 0.62 로 낮춰 가며 한 장 296,960바이트 이하가 되면 멈춘다(끝까지 넘으면 마지막 것).
-import { html, render } from "lit-html";
-import { type AvgLine, avgList, type Calc, type MockExam } from "../../shared/core/mock_calc";
+import { html, nothing, render } from "lit-html";
+import { type AvgLine, avgList, type Calc, isNum, type MockExam } from "../../shared/core/mock_calc";
 import { brandSettled, paperLogo } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { zip } from "../../shared/core/xlsx";
@@ -63,13 +63,17 @@ export const saveImages = (app: App, ex: MockExam, k: Calc, s: Sheet, i: number)
   toast(`${labelOf(s.takers[i])} 학생 성적표 이미지 ${jpgs.length}장을 내려받았습니다.`, "ok");
 });
 
-/** 일괄 ZIP: PDF 또는 이미지(학생마다 JPG 2장). 같은 파일 이름이면 덮어쓰지 않고 ' (2)' */
-export async function zipAll(app: App, s: Sheet, ex: MockExam, k: Calc, list: number[], kind: "pdf" | "img"): Promise<void> {
-  if (!list.length || RP.busy) return;
+/** 일괄 ZIP: PDF 또는 이미지(학생마다 JPG 2장). 같은 파일 이름이면 덮어쓰지 않고 ' (2)'.
+ *  점수가 하나도 없는 학생은 빼고, 만들기 전에 이름을 보여 준다(원본은 빈 성적표까지 만듦 — 일부러 다름, 총괄 결정 12-25) */
+export async function zipAll(app: App, s: Sheet, ex: MockExam, k: Calc, all: number[], kind: "pdf" | "img"): Promise<void> {
+  if (!all.length || RP.busy) return;
+  const list = all.filter((i) => isNum(k.rows[i].tot)), none = all.filter((i) => !isNum(k.rows[i].tot));
+  const left = none.length ? `점수가 없어 뺀 학생 ${none.length}명: ${none.map((i) => labelOf(s.takers[i])).join(", ")}` : "";
+  if (!list.length) { toast(`${left}. 내려받을 성적표가 없습니다.`, "bad"); return; }
   const g = M.grade ? ` · ${M.grade === "none" ? "학년 미입력" : M.grade}` : "";
-  const avgTxt = RP.mode === "default" ? "평균: 기본값(학생마다 자기 학년 평균 + 윗학년 평균, 학년이 없으면 전체 평균)" : "평균(직접 선택): " + avgMsg(avsOf(ex, k, list[0]));
+  const avgTxt = RP.mode === "default" ? "평균: 기본값(학생마다 자기 학년 평균 + 윗학년 평균, 학년이 없으면 전체 평균)" : "평균(직접 고름): " + avgMsg(avsOf(ex, k, list[0]));
   const what = kind === "img" ? "문자·카톡용 이미지(학생마다 JPG 2장: 1쪽·2쪽)" : "성적표 PDF";
-  if (!(await ask(kind === "img" ? "일괄 ZIP 이미지" : "일괄 PDF (ZIP)", `${M.center || "전체 센터"}${g} 학생 ${list.length}명의 ${what}를 만들어 ZIP 파일로 내려받습니다. ${avgTxt}. 만드는 동안 화면을 닫지 마세요.`, "만들기"))) return;
+  if (!(await ask(kind === "img" ? "일괄 이미지 (ZIP)" : "일괄 PDF (ZIP)", html`${M.center || "전체 센터"}${g} 학생 ${list.length}명의 ${what}를 만들어 ZIP 파일로 내려받습니다. ${avgTxt}. 만드는 동안 화면을 닫지 마세요.${left ? html`<p style="margin:var(--sp-2) 0 0"><b>${left}</b></p>` : nothing}`, "만들기"))) return;
   let n = 0, packing = false, done = false, stop = false;
   const dlg = openDialog("성적표 만드는 중", () => html`<div class="db"><p>${packing ? "ZIP 파일로 묶는 중…" : `성적표 만드는 중… (${n}/${list.length})`}</p><progress max=${list.length} .value=${n} style="width:100%"></progress></div>`, {
     leave: (how) => (done ? null : { msg: "성적표를 만드는 중입니다. 만들기를 멈출까요? 멈추면 내려받지 않습니다.", go: how === "close" ? "멈추고 닫기" : "멈추고 옮기기", stay: "계속 만들기" }),

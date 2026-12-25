@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 SHOTS="${SHOTS_DIR:-$ROOT/test-results/shots}"
-WIN=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1; export PGHOST="${PGHOST:-localhost}" ;; esac
+WIN=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1; export PGHOST="${PGHOST:-127.0.0.1}" ;; esac
 SERVE_PID=""; STAGE=""
 # Windows 에서는 npx deno(node_modules/.bin/deno.cmd)가 하위 폴더에서 "지정된 경로를 찾을 수 없습니다"로 실패한다(%~dp0 문제) → deno.exe 를 바로 부른다.
 if [ -n "$WIN" ]; then DENO=("$ROOT/node_modules/deno/deno.exe"); else DENO=(npx deno); fi
@@ -70,6 +70,8 @@ bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q admin_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q merge_review_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q merge_diag_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q config_test.ts)
 bash tests/local/db_reset.sh
@@ -204,11 +206,11 @@ bash tests/local/db_reset.sh
 (cd tests/migrate && "${DENO[@]}" test -A -q diag_banner_db_test.ts)
 echo "== 4. 화면 시험"
 # 지난 실행이 남긴 서버가 있으면 옛 코드로 시험하게 되므로 멈춘다.
-if curl -s -o /dev/null -m 2 localhost:$API_PORT/api; then echo "$API_PORT 포트에 이미 서버가 켜져 있습니다(지난 시험이 남긴 것일 수 있음). 끄고 다시 실행하세요." >&2; exit 1; fi
+if curl -s -o /dev/null -m 2 127.0.0.1:$API_PORT/api; then echo "$API_PORT 포트에 이미 서버가 켜져 있습니다(지난 시험이 남긴 것일 수 있음). 끄고 다시 실행하세요." >&2; exit 1; fi
 bash tests/local/db_reset.sh
 (cd tests/local && exec "${DENO[@]}" run -A serve.ts) > "${TMPDIR:-/tmp}/whub-serve${WHUB_TEST_SLOT/#0/}.log" 2>&1 &
 SERVE_PID=$!
-for i in $(seq 1 30); do curl -sf -X POST localhost:$API_PORT/api -d '{"action":"config"}' >/dev/null && break; sleep 1; done
+for i in $(seq 1 30); do curl -sf -X POST 127.0.0.1:$API_PORT/api -d '{"action":"config"}' >/dev/null && break; sleep 1; done
 STAGE=e2e
 mkdir -p "$SHOTS"; find "$SHOTS" -maxdepth 1 -name "*.png" -delete
 SHOTS_DIR="$SHOTS" npm run -s test:e2e

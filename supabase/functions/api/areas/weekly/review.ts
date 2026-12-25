@@ -120,7 +120,8 @@ export default [
   }),
 
   /** 복습 테스트 붙여넣기(입력 권한): { term_id, subject_id, no, session_id?, rows: [{ student_id, score }] } — 한 차수 한 열.
-   *  전부 검사한 뒤 쓴다(하나라도 틀리면 하나도 안 씀). 빈 값은 그 칸을 비운다. 미응시였던 칸에 점수가 오면 응시로 */
+   *  전부 검사한 뒤 쓴다(하나라도 틀리면 하나도 안 씀). 빈 값은 그 칸을 비운다. 미응시였던 칸에 점수가 오면 응시로.
+   *  줄에 from = { score, state }(보던 값)이 있으면 reviewSave 와 같은 규칙으로 그사이 바뀐 칸만 빼고 저장 → { rows(넣은 줄 수), blocked: [{ student_id, score, state }] }. 없으면 전처럼 */
   defineAction({
     name: "reviewPaste", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
@@ -141,11 +142,22 @@ export default [
         const m = mem.get(sid) ?? fail(`${i + 1}번째 줄: 이 과정의 학생이 아닙니다.`);
         let v: number | null;
         try { v = reviewScore(x?.score); } catch (e) { fail(`${i + 1}번째 줄: ${(e as Error).message}`); }
-        return { sid, v: v!, cls: classOn(m.e, m.moves, ses.date) };
+        const from = "from" in x ? (x.from ?? {}) as Record<string, unknown> : null;
+        return { sid, v: v!, cls: classOn(m.e, m.moves, ses.date), from: from && { score: reviewScore(from.score), state: from.state == null || from.state === "" ? "응시" : String(from.state) } };
       });
       // 같은 차수 열을 통째로 쓰므로 학생 차례(번호 차례)로 잠가 붙여넣기 둘이 엇갈려도 교착 없이 차례로
       for (const r of [...rows].sort((a, b) => a.sid.localeCompare(b.sid))) await tx`select pg_advisory_xact_lock(hashtext(${`review|${t.id}|${S.sub}|${r.sid}|${no}`}))`;
+      const cur = new Map((await tx`select student_id::text as sid, score::float as score, state from class.review_scores
+        where term_id = ${t.id} and subject_id = ${S.sub} and no = ${no} and student_id = any(${rows.map((r) => r.sid)}::uuid[])`).map((x) => [x.sid as string, { score: x.score as number | null, state: x.state as string }]));
+      const blocked: { student_id: string; score: number | null; state: string }[] = [], put: typeof rows = [];
       for (const r of rows) {
+        const had = cur.get(r.sid), now = had ?? { score: null, state: "응시" };
+        if (!r.from) { put.push(r); continue; }
+        if (had && now.score === r.v && !(r.v != null && now.state === "미응시")) continue; // 이미 그 값
+        if (r.from.score !== now.score || r.from.state !== now.state) blocked.push({ student_id: r.sid, ...now });
+        else put.push(r);
+      }
+      for (const r of put) {
         await tx`insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id, session_id, updated_by)
                  values (${t.id}, ${S.sub}, ${r.sid}, ${no}, ${r.v}, '응시', ${r.cls}, ${ses.id}, ${me.email})
                  on conflict (term_id, subject_id, student_id, no) do update set score = excluded.score,
@@ -153,8 +165,8 @@ export default [
                    class_id = coalesce(excluded.class_id, class.review_scores.class_id), session_id = coalesce(excluded.session_id, class.review_scores.session_id),
                    ver = class.review_scores.ver + 1, updated_at = now(), updated_by = excluded.updated_by`;
       }
-      await log(tx, me.email, "복습 테스트 붙여넣기", { term: t.id, subject: S.sub, no, rows: rows.length }, ws, "scores_weekly");
-      return { ok: true, rows: rows.length };
+      await log(tx, me.email, "복습 테스트 붙여넣기", { term: t.id, subject: S.sub, no, rows: put.length, ...(blocked.length ? { blocked: blocked.length } : {}) }, ws, "scores_weekly");
+      return { ok: true, rows: put.length, ...(rows.some((r) => r.from) ? { blocked } : {}) };
     },
   }),
 ];

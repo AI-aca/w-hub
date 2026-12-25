@@ -58,7 +58,7 @@ function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[]
   const labs = [
     ...(me.length ? [{ pts: me, y: y(meLast) + (meLast >= avLast ? -6 : 14), t: `학생 ${f1(meLast)}`, c: INK2, fs: 11, b: "700" }] : []),
     ...(av.length ? [{ pts: av, y: y(avLast) + (meLast >= avLast ? 14 : -6), t: `평균 ${f1(avLast)}`, c: INK2, fs: 11, b: "700" }] : []),
-    ...(cut.length ? [{ pts: cut, y: y(cut[cut.length - 1].v) + 4, t: `안전선 ${f1(cut[cut.length - 1].v)}`, c: CUTC, fs: 10.5, b: "400" }] : []),
+    ...(cut.length ? [{ pts: cut, y: y(cut[cut.length - 1].v) + 4, t: `안전선 ${f1(cut[cut.length - 1].v)}`, c: `var(--chart-cut-ink,${CUTC})`, fs: 10.5, b: "400" }] : []),
   ].sort((a, b) => a.y - b.y);
   labs.forEach((l, i) => { if (i && l.y - labs[i - 1].y < 12) l.y = labs[i - 1].y + 12; });
   const ends = labs.map((l) => svg`<text x=${x(l.pts[l.pts.length - 1].m) + 9} y=${l.y} font-size=${l.fs} style=${`fill:${l.c}`} font-weight=${l.b}>${l.t}</text>`);
@@ -96,4 +96,23 @@ export function barsChart(items: { name: string; v: number; avg: number | null }
         <text x=${cx} y=${H - 8} text-anchor="middle" font-size="11" style=${`fill:${INK2}`}>${s.name}</text>`;
     })}
   </svg>`;
+}
+
+/** 종이 리포트의 과목별 그림: 진단 성적표 · 모의고사 결과표와 같은 모양 — 과목마다 옅은 만점(100) 틀 안에 학생 · 반 평균 막대 */
+export function frameBars(items: { name: string; v: number; avg: number | null }[]): TemplateResult {
+  if (!items.length) return html`<div class="empty">과목 기록이 없습니다.</div>`;
+  const W = 560, H = 210, top = 18, bot = 22, h = H - top - bot, base = top + h, band = W / items.length, bw = Math.min(34, band * 0.34), box = bw * 2 + 12;
+  const n0 = (v: number) => R9(v).toFixed(0), sw = (c: string, t: string) => html`<span><i class=${c}></i>${t}</span>`;
+  return html`<div class="rp-lg">${sw("me", "학생")}${sw("av", "반 평균")}${sw("full", "만점 100")}</div><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="과목별 종합 점수">
+    ${items.map((s, i) => {
+      const cx = band * i + band / 2, x0 = cx - box / 2;
+      const bar = (v: number, k: number, c: string, who: string) => {
+        const bh = (h * Math.max(0, Math.min(100, v))) / 100, x = x0 + 6 + bw * k, inside = bh > h - 16;
+        return svg`<rect x=${x + 1} y=${base - bh} width=${bw - 2} height=${bh} rx=${Math.min(3, bh / 2)} style=${`fill:${c}`}><title>${s.name} ${who} ${f1(v)}</title></rect>
+          <text x=${x + bw / 2} y=${inside ? base - bh + 14 : base - bh - 4} text-anchor="middle" font-size="11" font-weight="700" style=${`fill:${inside && !k ? "var(--p-on-main)" : "var(--p-ink)"}`}>${n0(v)}</text>`;
+      };
+      return svg`<rect x=${x0} y=${top} width=${box} height=${h} rx="4" style="fill:var(--p-full);stroke:var(--p-line)"></rect>${bar(s.v, 0, "var(--p-me)", "학생")}${s.avg == null ? nothing : bar(s.avg, 1, "var(--p-avg-grp)", "반 평균")}
+        <line x1=${x0} x2=${x0 + box} y1=${base} y2=${base} style="stroke:var(--p-main)"></line>
+        <text x=${cx} y=${H - 5} text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--p-ink)">${s.name}</text>`;
+    })}</svg>`;
 }

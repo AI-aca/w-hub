@@ -8,6 +8,7 @@ import { expect as baseExpect, test, type APIRequestContext, type Locator, type 
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { seedTermMock } from "./term_mock_seed";
 import { API, SIGN, WEB } from "./urls";
+import { SHEET_RULES } from "./sheet_rules";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ mode: "serial" });
@@ -36,7 +37,7 @@ const f1 = (x: number | null) => (x == null ? "-" : (Math.round(x * 10) / 10).to
 const took = (sc: Sc[], m: number) => sc[m - 1];
 const finalOf = (sc: Sc[], upto: number) => { const c = sc.slice(0, upto).filter((x): x is [number, number] => !!x).map(comp); return 20 + 0.35 * (c.length ? mean(c)! / 2 : 0); };
 const rAvg = (m: number) => mean(STU.map(([, sc]) => took(sc, m)).filter((x): x is [number, number] => !!x).map(comp))!;
-/** 2차(4~6회) 첫 쪽 환산 칸: 학생 본 회 평균 · 본 회 반 평균 */
+/** 2차(4~6회) 첫 쪽 환산 칸: 학생 본 회 평균 · 본 회차 반 평균 */
 const k2 = (sc: Sc[]) => { const R = [4, 5, 6].filter((m) => took(sc, m)); return [mean(R.map((m) => comp(took(sc, m)!))), mean(R.map(rAvg))]; };
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
@@ -75,6 +76,7 @@ test("준비: 과정 · 학기 · 과목 둘 · 반 · 학생 셋 · 모의고�
   await call(request, "classSetup", { kind: "course", name: COURSE });
   let m = await call(request, "classMeta");
   S.course = m.courses.find((c: J) => c.name === COURSE).id;
+  await call(request, "rulesSave", { course_id: S.course, ...SHEET_RULES }); // 엑셀 방식 과정(손 계산 기준)
   await call(request, "classSetup", { kind: "term", course_id: S.course, name: TERM, starts_on: "2026-03-01", ends_on: "2026-12-31" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "대수", category: "수학" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "물리", category: "과학" });
@@ -148,7 +150,7 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
   // 2. 학생 리포트 2차(4~6회): 정 — 숫자는 6회만, 그래프 4 · 5회 자리 '휴회' · 선 끊김, 설명 글 · 성적표 칸 '휴회'
   await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}`);
   await idle(page);
-  await page.getByLabel("리포트 차수").selectOption({ label: "리포트 2차 · 4~6회" });
+  await page.getByLabel("리포트 기간").selectOption({ label: "리포트 2차 · 4~6회" });
   await idle(page);
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
   await list.locator("tbody tr").filter({ hasText: "가상휴회정" }).locator(".pv-open").click();
@@ -162,7 +164,7 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
   const [pm, pc] = k2(STU[2][1]);
   const k0 = await v.locator(".rp-kpi > div").first();
   await expect(k0.locator("b")).toHaveText(f1(pm));
-  await expect(k0.locator("small")).toHaveText(`본 회 반 평균 ${f1(pc)}`);
+  await expect(k0.locator("small")).toHaveText(`본 회차 반 평균 ${f1(pc)}`);
   const gapIs = async (c: Locator, nm: string, want: Record<number, string>) => {
     await expect(c.locator(".tr-gap"), `${nm} 빈 회 글자 수`).toHaveCount(Object.keys(want).length);
     for (const [m, t] of Object.entries(want)) await expect(c.locator(".tr-gap title").filter({ hasText: new RegExp(`^${t}: ${nm} ${m}회차\\(점수 없음\\)$`) }), `${nm} ${m}회 ${t}`).toHaveCount(1);
@@ -189,6 +191,6 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
   await expect(v.locator(".rp-gap b")).toHaveText(["결시"]);
   const [gm, gc] = k2(STU[0][1]);
   await expect(v.locator(".rp-kpi > div").first().locator("b")).toHaveText(f1(gm));
-  await expect(v.locator(".rp-kpi > div").first().locator("small")).toHaveText(`본 회 반 평균 ${f1(gc)}`);
+  await expect(v.locator(".rp-kpi > div").first().locator("small")).toHaveText(`본 회차 반 평균 ${f1(gc)}`);
   await shot(page, "리포트_갑_2차_결시");
 });

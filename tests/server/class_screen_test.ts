@@ -234,6 +234,14 @@ Deno.test({ name: "S3 설정 칸 하나: 이름·약어·순서·담임·구분�
   eq([j.value, j.row.short, j.row.name], ["A", "A", "A반"]);
   eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "short", value: "AA", from: "x" })), { ok: true, conflict: true, value: "A", row: j.row });
   eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "homeroom_staff_id", value: I.S1, from: null })).row.homeroom_staff_id, I.S1);
+  // 정원 · 석차 묶음(묶음 라 12-25): 저장 · 비우기 · 충돌 · 범위 밖
+  eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "cap", value: 12, from: 20 })).row.cap, 12);
+  eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "cap", value: 13, from: 20 })).conflict, true);
+  eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "cap", value: null, from: 12 })).row.cap, null);
+  for (const value of [0, -1, 201, 1.5, "글자"]) eq(code(await W("adm", "setupCell", { kind: "class", id: I.A, field: "cap", value }))[0], 400, `cap=${value}`);
+  eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "rank_grp", value: " 가묶음 ", from: "" })).row.rank_grp, "가묶음");
+  eq(ok200(await W("adm", "setupCell", { kind: "class", id: I.A, field: "rank_grp", value: "", from: "가묶음" })).row.rank_grp, "");
+  eq(code(await W("adm", "setupCell", { kind: "class", id: I.A, field: "rank_grp", value: "가".repeat(21) }))[0], 400);
   eq(code(await W("adm", "setupCell", { kind: "class", id: I.A, field: "name", value: "B반", from: "A반" })), [400, "duplicate"]);
   eq(code(await W("adm", "setupCell", { kind: "class", id: I.A, field: "active", value: false, from: true })), [400, "class_has_students"]);
   eq(ok200(await W("adm", "setupCell", { kind: "subject", id: I.phy, field: "category", value: "기타", from: "과학" })).row.category, "기타");
@@ -306,16 +314,20 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   for (const x of ["mock_max", "cut", "hope", "report", "rules"]) ok(t.includes(x), x);
   const rl = (await logs()).filter((x) => x.target === "rules").at(-1)!;
   eq([rl.before.weights.test, rl.after.weights.test], [30, 25]);
-  // 셈 방식 셋 · 복습 차수(총괄 결정 12-19): 기본값 = 지금 셈, 보내지 않으면 그대로, 틀린 값은 400
+  // 셈 방식 셋 · 복습 차수(총괄 결정 12-19): 기본값 = 구성 정리 방식(항목 186), 보내지 않으면 그대로, 틀린 값은 400
   const md = (r: J) => [r.mock_mode, r.act_mode, r.test_mode, r.review_n];
   const r0 = ok200(await W("adm", "rulesGet", { course_id: I.course })).rules;
-  eq(md(r0).slice(0, 3), ["avg", "grade", "review"], "기본값");
+  eq(md(r0).slice(0, 3), ["subject", "count", "week"], "기본값 = 구성 정리 방식(항목 186)");
   const m1 = ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, mock_mode: "subject", act_mode: "count", test_mode: "week", review_n: 6 })).rules;
   eq(md(m1), ["subject", "count", "week", 6]);
   eq(md(ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, from: m1 })).rules), ["subject", "count", "week", 6], "옛 화면처럼 셈 방식을 안 보내면 그대로");
   for (const [k, v] of [["mock_mode", "x"], ["act_mode", "avg"], ["test_mode", 3], ["review_n", 0], ["review_n", 21], ["review_n", 2.5]] as const) {
     eq(code(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, [k]: v }))[0], 400, `${k}=${v}`);
   }
+  // 틀린 칸 알림의 이름 = 화면 칸 이름(셈 방식에 따라)
+  const why = async (k: "act" | "test", act_mode: string, test_mode: string) => (await W("adm", "rulesSave", { ...body, weights: { ...body.weights, [k]: -1 }, act_mode, test_mode })).json.error;
+  eq([await why("act", "grade", "review"), await why("test", "grade", "review"), await why("act", "count", "week"), await why("test", "count", "week")],
+    ["수업 참여 점수", "복습 테스트", "발표 점수", "위클리테스트"].map((n) => `항목 가중치 ${n} 칸은 0~100 사이 수로 넣어 주세요.`));
   ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, mock_mode: "avg", act_mode: "grade", test_mode: "review", review_n: r0.review_n }));
 }});
 

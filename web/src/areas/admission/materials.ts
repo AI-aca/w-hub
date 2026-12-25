@@ -79,7 +79,7 @@ export function materialsMain(app: App): TemplateResult {
       ${M.err ? html`<div class="empty" role="alert">${M.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { M.err = ""; void load(app); }}>다시 시도</button></div></div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t mat-t many">
         <thead><tr><th>파일 이름</th><th class="fit">학교</th><th class="fit">크기</th><th class="fit">올린 날</th><th class="fit">올린 사람</th><th class="fit">보기</th>${ed ? html`<th class="fit">내려받기</th>` : nothing}${wide ? html`<th class="fit">고치기</th><th class="fit">${M.archived ? "다시 보이기" : "숨기기"}</th>` : nothing}</tr></thead>
         <tbody>${list.length ? list.map((m) => html`<tr>
-          <td data-wrap style="text-align:left;overflow-wrap:anywhere"><b>${m.file_name}</b></td><td class="fit">${schoolOf(m)}</td><td class="num fit">${mb(m.file_size)}</td><td class="fit">${nw(ymd(m.created_at))}</td><td class="fit">${m.by_name || "-"}</td>
+          <td class="l" data-wrap style="text-align:left;overflow-wrap:anywhere"><b>${m.file_name}</b></td><td class="fit">${schoolOf(m)}</td><td class="num fit">${mb(m.file_size)}</td><td class="fit">${nw(ymd(m.created_at))}</td><td class="fit">${m.by_name || "-"}</td>
           <td class="fit"><button class="lnk" style="min-height:24px" aria-label=${`${m.file_name} 보기`} @click=${() => void open(m, false)}>보기</button></td>
           ${ed ? html`<td class="fit"><button class="btn sm" aria-label=${`${m.file_name} 내려받기`} @click=${() => open(m, true)}>내려받기</button></td>` : nothing}
           ${wide ? html`<td class="fit"><button class="btn sm" aria-label=${`${m.file_name} 고치기`} @click=${() => editDialog(app, m)}>고치기</button></td>
@@ -136,7 +136,7 @@ function uploadCard(app: App): TemplateResult {
     <p class="note" style="margin:0 0 8px">PDF 를 고르면 학교를 파일 이름에서 찾아 채웁니다. 다르면 고친 뒤 올리세요. 비공개 저장소에 저장되어 W-HUB 로그인한 선생님만 봅니다.</p>
     ${filePick({ name: `${MAT_KIND_KO[M.kind]} PDF 고르기`, label: "PDF 고르기", accept: "application/pdf,.pdf", multiple: true, disabled: M.busy, hint: "18MB 까지", onFiles: pick })}
     ${M.ups.length ? html`<div class="tbox" style="margin-top:8px"><table class="t"><thead><tr><th>파일</th><th>학교</th><th>상태</th><th></th></tr></thead><tbody>
-      ${M.ups.map((u, i) => html`<tr><td>${u.name} <span class="note">${mb(u.file.size)}</span></td>
+      ${M.ups.map((u, i) => html`<tr><td class="l">${u.name} <span class="note">${mb(u.file.size)}</span></td>
         <td><select class="sel" aria-label=${`${i + 1}번째 파일 학교`} style="width:auto" ?disabled=${u.state !== ""} .value=${live(u.school)}
           @change=${(e: Event) => { u.school = (e.target as HTMLSelectElement).value; }}><option value="">기타(학교 없음)</option>
           ${schoolOpts(u.school)}</select></td>

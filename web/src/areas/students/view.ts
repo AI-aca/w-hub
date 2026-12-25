@@ -137,13 +137,13 @@ function sideOne(app: App, sel: string, own: StuItem[], grp: string, empty: stri
   const near = f ? items.filter((r) => r.name.includes(f) || (r.note ?? "").includes(f)) : items;
   return html`
     <div class="s1"><a class="btn wide" href=${back.href}>${back.label}</a>
-      <input class="sel" type="search" data-find placeholder="명단에서 찾기" aria-label="명단에서 찾기" .value=${S.find} @input=${(e: Event) => { S.find = (e.target as HTMLInputElement).value; app.redraw(); }}></div>
+      <input class="sel" type="search" data-find placeholder="명단에서 검색" aria-label="명단에서 검색" .value=${S.find} @input=${(e: Event) => { S.find = (e.target as HTMLInputElement).value; app.redraw(); }}></div>
     ${metaBar}
     <nav class="s2" aria-label="학생 명단">
       ${cur ? html`<div class="grp">지금 학생 · 이 명단 밖</div>${row(cur)}` : nothing}
       <div class="grp">${grpLine}</div>
       ${near.slice(0, 400).map(row)}
-      ${near.length > 400 ? html`<div class="note side-empty">앞의 400명만 보입니다. 찾기로 좁혀 주세요.</div>` : nothing}
+      ${near.length > 400 ? html`<div class="note side-empty">앞의 400명만 보입니다. 검색으로 좁혀 주세요.</div>` : nothing}
       ${!near.length && (S.loaded || fromList) ? html`<div class="note side-empty">${f ? "찾는 학생이 없습니다." : empty}</div>` : nothing}
     </nav>`;
 }
@@ -173,7 +173,7 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
   ];
   return html`${head({ title: "학생", chips: html`<span class="chip info" data-testid="stu-what">${what}</span>`, cond,
     primary: can(app, "students", "editor") ? html`<button class="btn pri" @click=${() => openReg(app, "one")}>+ 학생 등록</button>` : undefined })}
-    <div class="content"><div class="card" style="overflow:auto">
+    <div class="content"><div class="card">
       ${S.loading && !S.loaded ? html`<div class="loading">불러오는 중…</div>` : table(list, cols, S.tbl, { redraw: app.redraw, onRow: (r) => { location.hash = toOne(app, r.id); }, empty, wide: true })}
     </div>${more}</div>`;
 }
@@ -192,7 +192,7 @@ function openNewFromUrl(app: App): void {
   regAt = at;
   const here = () => { const r = parseRoute(); return `${r.ws}/${r.parts.join("/")}` === at && r.menu === "students"; };
   const back = () => { if (regAt === at) regAt = ""; if (here()) replaceHash(toList(app)); };
-  if (!can(app, "students", "editor")) { toast("학생 등록 권한이 없습니다. 원장님께 요청하세요.", "bad"); back(); return; }
+  if (!can(app, "students", "editor")) { toast("학생 등록 권한이 없습니다. 관리자에게 요청하세요.", "bad"); back(); return; }
   queueMicrotask(() => openReg(app, app.route.parts[1] === "many" ? "many" : "one", back));
 }
 

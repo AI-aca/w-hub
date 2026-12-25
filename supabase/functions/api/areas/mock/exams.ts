@@ -12,6 +12,7 @@ import { fail, numIn, str } from "../../lib/util.ts";
 import { ITEM_NO, R9 } from "../../lib/mock_calc.ts";
 import { clearOldLink, DEF_AREAS, DEF_CUTS, examOf, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
 import { areasIn, convIn, dupRound, ensureSections, lockRound, MAX_CUTS, MAX_ITEMS, numOrNull, roundOf, setLog, yearOf } from "../../lib/mock_setup.ts";
+import { ownPart } from "../../lib/mock_own.ts";
 import setupActions from "./setup.ts";
 import cutActions from "./setup_cut.ts";
 
@@ -47,12 +48,15 @@ export async function saveItems(tx: Tx, examId: number, secId: number, old: Item
   }
 }
 
-/** 시험 목록(왼쪽 시험 목록의 응시 인원 takers 포함). 시험 목록 화면(mockList)과 첫 화면(areas/core/home.ts)이 같이 쓴다. */
+/** 시험 목록(왼쪽 시험 목록의 응시 인원 takers 포함). 시험 목록 화면(mockList)과 첫 화면(areas/core/home.ts)이 같이 쓴다.
+ *  응시 인원은 응시 줄을 한 번만 훑어 시험마다 센다 — 시험 줄마다 따로 세면 응시 줄 표 전체를 시험 수만큼 훑는다(시험 62개 · 응시 줄 6만에서 0.6초) */
 export async function mockRows(tx: Tx, ws: string) {
   return await tx`select a.id::int as id, a.school_year, a.round, a.title, a.date::text as date, a.in_mock_total, a.updated_at, a.updated_by, a.ver,
                          coalesce(u.name, '') as updated_by_name,
-                         (select count(*)::int from assess.attempts t where t.assessment_id = a.id) as takers
-                  from assess.assessments a left join core.users u on u.email = a.updated_by where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
+                         coalesce(t.n, 0) as takers
+                  from assess.assessments a left join core.users u on u.email = a.updated_by
+                    left join (select assessment_id, count(*)::int as n from assess.attempts where kind = 'mock' group by assessment_id) t on t.assessment_id = a.id
+                  where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
                   order by a.school_year desc, a.round`;
 }
 
@@ -64,7 +68,10 @@ export default [
 
   defineAction({
     name: "mockGet", who: { area: AREA, need: "viewer" },
-    run: async ({ tx, ws, body, access }) => await sheetOut(tx, await examOf(tx, ws, body.id), ROLE_RANK[access!.role] >= ROLE_RANK.editor),
+    run: async ({ tx, ws, body, me, access }) => {
+      const e = await examOf(tx, ws, body.id);
+      return { ...(await sheetOut(tx, e, ROLE_RANK[access!.role] >= ROLE_RANK.editor)), ...(await ownPart(tx, ws, e.id, me, access!)) }; // own = 과목 선생님이 맡은 과목(lib/mock_own.ts)
+    },
   }),
 
   /** 변경 번호만 가볍게(5초마다) + 함께 보는 중 신호(ping). 다른 사람이 넣은 점수를 알아채는 데 쓴다(원본 examRev·ping). */

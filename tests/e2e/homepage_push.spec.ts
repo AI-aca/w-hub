@@ -1,5 +1,5 @@
 // [홈페이지로 보내기](항목 99) 화면 시험: 기출 분석 › 문항 리포트 · 내신 › 우수자 명단의 명단 보내기(그림 만들기·보내기는 그만둠, 2026-12-14).
-//   단추는 작업공간 A 의 관리 권한만 보인다(입력 권한은 안 보임). 주 단추(.btn.pri)는 화면마다 하나 그대로.
+//   단추는 작업공간 A 에서 모두에게 보이고, 홈페이지 보내기 권한(homepage_push, 원장님 12-24)이 없으면 꺼지고 까닭이 글로 나온다. 주 단추(.btn.pri)는 화면마다 하나 그대로.
 //   리포트: 확인 창(요약·안내) → 시험 서버는 홈페이지 설정이 없어 503 안내 → 서버 응답을 흉내 내(page.route) 완료·중복 안내.
 //   우수자 명단: 실제 이름 확인을 켜도 미리 보기는 가린 이름 · 동의 체크 전 [보내기] 막힘 → 체크 뒤 보냄(보낸 칸 확인). 그림 보내기 단추는 없다.
 //   기준 점수를 규격(90 · 만점) 밖으로 넣으면 보내기 단추가 막힌다.
@@ -12,7 +12,13 @@ import { API, SIGN, WEB } from "./urls";
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
-const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: false }); };
+/** 사진(작업공간 · 센터 이름은 화면에서만 가림 — 저장소가 공개라 이름을 남기지 않게) */
+const hide: [string, string][] = [];
+const shot = async (page: Page, name: string) => {
+  if (!shots) return;
+  await page.evaluate((names) => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let x = w.nextNode(); x; x = w.nextNode()) for (const [a, b] of names) if (x.nodeValue?.includes(a)) x.nodeValue = x.nodeValue.split(a).join(b); }, hide);
+  await page.screenshot({ path: `${shots}/${name}.png`, fullPage: false });
+};
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
@@ -66,11 +72,14 @@ async function fits(page: Page) {
 test("준비: 두 영역 켜기·계정(관리·입력)·과목·학교·선택 목록·기출 시험·내신 성적", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('analysis', 'scores_naesin')`);
   S.owner = await token(request, "owner@test.kr");
-  S.cid = ((await call(request, S.owner, "me")).centers as J[]).filter((c) => c.workspace_id === "weiz")[0].id;
+  const me = await call(request, S.owner, "me");
+  S.cid = (me.centers as J[]).filter((c) => c.workspace_id === "weiz")[0].id;
+  hide.push(...(me.workspaces as J[]).map((w, i): [string, string] => [String(w.name), `작업공간 ${"AB"[i] ?? i + 1}`]), ...(me.centers as J[]).map((c, i): [string, string] => [String(c.name), `센터 ${i + 1}`]));
+  hide.sort((a, b) => b[0].length - a[0].length);
   const both = (role: string) => ["analysis", "scores_naesin"].map((area) => ({ workspace_id: "weiz", area, role, center_ids: null }));
-  for (const [e, role] of [["hp-adm@test.kr", "admin"], ["hp-ed@test.kr", "editor"]]) {
+  for (const [e, role] of [["hp-adm@test.kr", "admin"], ["hp-ed@test.kr", "editor"], ["hp-old@test.kr", "admin"]]) {
     await token(request, e);
-    await call(request, S.owner, "userSave", { email: e, status: "approved", memberships: both(role) });
+    await call(request, S.owner, "userSave", { email: e, status: "approved", memberships: e === "hp-adm@test.kr" ? [...both(role), { workspace_id: "weiz", area: "homepage_push", role: "admin", center_ids: null }] : both(role) });
   }
   await call(request, S.owner, "naesinSubjectSave", { center_id: S.cid, name: "수학", layout: "basic", sort: 10 });
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${S.cid}, '홈가중', '중'), ('weiz', ${S.cid}, '홈가고', '고')`);
@@ -90,12 +99,20 @@ test("준비: 두 영역 켜기·계정(관리·입력)·과목·학교·선택 
     (${ex}, '${stu[2]}', ${S.cid}, ${sid("홈가고")}, '고1', 92, '정상', '담당B')`);
 });
 
-test("기출 분석 리포트(입력 권한): [홈페이지로 보내기] 단추가 없음", async ({ page }) => {
-  await openReport(page, "hp-ed@test.kr");
-  const tools = page.locator("main .head"); // 리포트 단추는 머리(항목 117 짜임 글 5)
-  await expect(tools.getByRole("button", { name: "PDF로 저장" })).toBeVisible();
-  await expect(tools.getByRole("button", { name: "홈페이지로 보내기" })).toHaveCount(0);
-});
+const DENIED = "홈페이지 보내기 권한이 있는 계정만 보낼 수 있습니다";
+for (const [who, email] of [["입력 권한", "hp-ed@test.kr"], ["내신 · 분석 관리 권한뿐", "hp-old@test.kr"]]) {
+  test(`기출 분석 리포트(${who}): [홈페이지로 보내기]가 꺼지고 까닭이 보임`, async ({ page }) => {
+    await page.setViewportSize({ width: 1707, height: 897 });
+    await openReport(page, email);
+    const tools = page.locator("main .head"); // 리포트 단추는 머리(항목 117 짜임 글 5)
+    await expect(tools.getByRole("button", { name: "PDF로 저장" })).toBeEnabled();
+    const b = tools.getByRole("button", { name: "홈페이지로 보내기" });
+    await expect(b).toBeDisabled();
+    await expect(b).toHaveAccessibleDescription(new RegExp(DENIED));
+    await expect(page.locator("main").getByText(DENIED)).toBeVisible();
+    await shot(page, "99_보내기권한없음_리포트");
+  });
+}
 
 test("기출 분석 리포트(관리 권한): 확인 창 → 설정 없음 안내 → 보냄·중복 안내, 1440·390px", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -112,7 +129,7 @@ test("기출 분석 리포트(관리 권한): 확인 창 → 설정 없음 안�
   await expect(dlg).toContainText("2학년"); // 화면 표기는 다른 곳과 같이 "2학년"(보내는 값은 열쇠 그대로)
   await expect(dlg).toContainText(`${year}학년도 1학기 중간고사`);
   await expect(dlg).toContainText("3문항");
-  await expect(dlg).toContainText("학생 개인정보와 내부 메모(비고)는 포함되지 않습니다.");
+  await expect(dlg).toContainText("학생 개인정보와 비고는 포함되지 않습니다.");
   await fits(page);
   await shot(page, "hp_02_분석리포트_확인창_1440");
   // 시험 서버에는 홈페이지 설정이 없다 → 503 안내(창은 그대로, 다시 누를 수 있음)
@@ -138,13 +155,18 @@ test("기출 분석 리포트(관리 권한): 확인 창 → 설정 없음 안�
   await shot(page, "hp_05_분석리포트_중복안내_390");
 });
 
-test("우수자 명단(입력 권한): [홈페이지로 보내기] 단추가 없음", async ({ page }) => {
-  await openHonor(page, "hp-ed@test.kr");
+test("우수자 명단(내신 · 분석 관리 권한뿐): 보내기 단추가 꺼지고 까닭이 보임", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await openHonor(page, "hp-old@test.kr");
   const bar = page; // 단추 자리(머리·본문)와 상관없이 화면 어디에도 없어야 한다
   await expect(page.getByRole("table", { name: "우수자 명단" })).toBeVisible();
   await expect(bar.getByRole("button", { name: "이미지로 저장" })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "홈페이지로 보내기" })).toHaveCount(0);
-  await expect(bar.getByRole("button", { name: "명단으로 홈페이지 보내기" })).toHaveCount(0);
+  const b = bar.getByRole("button", { name: "명단으로 홈페이지 보내기" });
+  await expect(b).toBeDisabled();
+  await expect(b).toHaveAccessibleDescription(new RegExp(DENIED));
+  await expect(page.locator("main").getByText(DENIED)).toBeVisible();
+  await shot(page, "99_보내기권한없음_우수자");
 });
 
 test("우수자 명단(관리 권한): 실제 이름을 켜도 가린 이름 미리 보기 · 동의 전 막힘 · 시험 서버 503 안내 · 보냄(이름·점수는 보내지 않음), 1440·390px", async ({ page }) => {
@@ -160,6 +182,7 @@ test("우수자 명단(관리 권한): 실제 이름을 켜도 가린 이름 미
   const dlg = page.locator("dialog[open]");
   await expect(dlg.getByRole("heading", { name: "홈페이지로 명단 보내기" })).toBeVisible();
   const prev = dlg.getByRole("region", { name: "보낼 명단 미리 보기" });
+  expect(await prev.evaluate((e) => getComputedStyle(e).overflowY), "명단은 창 본문 하나로 굴러감(굴림 안에 굴림 없음)").toBe("visible");
   await expect(prev).toContainText("푸O솔");
   await expect(prev).toContainText("하O빛");
   await expect(prev).toContainText("바O별");
@@ -241,4 +264,46 @@ test("우수자(관리 권한): 홈페이지로는 명단 단추만(그림 보�
     return { status: res.status, j: await res.json() };
   }, [API, S.cid]);
   expect([r.status, r.j.code]).toEqual([410, "kind_retired"]);
+});
+
+test("관리 › 계정·권한에서 홈페이지 보내기를 켜고 끔: 켜면 그 계정 단추가 켜지고, 끄면 다시 꺼짐 · 메뉴와 영역 열기·닫기에는 나오지 않음", async ({ page, browser }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "owner@test.kr");
+  await expect(page.locator(".top nav").first()).toBeVisible();
+  await expect(page.locator(".top").getByText("홈페이지 보내기")).toHaveCount(0);
+  const other = await browser.newContext(), p2 = await other.newPage();
+  const set = async (on: boolean, name: string) => {
+    await page.goto("/#/weiz/admin/users");
+    const row = page.getByRole("row", { name: /hp-old@test\.kr/ });
+    await row.getByRole("button", { name: /고치기/ }).click();
+    const perm = page.locator('dialog[open] .perm-ws[data-ws=weiz] .perm-row[data-area=homepage_push]');
+    await expect(perm.locator("b")).toHaveText("홈페이지 보내기");
+    await expect(perm.locator(".seg button")).toHaveText(["없음", "보낼 수 있음"]); // 보기 · 입력 단계는 뜻이 없어 두지 않음
+    await expect(perm.locator(".seg button.on")).toHaveText(on ? "없음" : "보낼 수 있음");
+    await expect(page.locator('dialog[open] .perm-ws[data-ws=yonsei] .perm-row[data-area=homepage_push]')).toHaveCount(0);
+    await perm.getByRole("button", { name: on ? "보낼 수 있음" : "없음" }).click();
+    await perm.scrollIntoViewIfNeeded();
+    await shot(page, name);
+    await page.locator("dialog[open]").getByRole("button", { name: "저장", exact: true }).click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    const sum = expect(row.locator("button.perm-sum"));
+    if (on) await sum.toContainText("홈페이지 보내기"); else await sum.not.toContainText("홈페이지 보내기");
+  };
+  await set(true, "99_계정권한_켜기");
+  await page.waitForTimeout(600); // 창 닫히는 움직임이 끝난 뒤
+  await shot(page, "99_계정권한_목록");
+  await openReport(p2, "hp-old@test.kr");
+  await expect(p2.locator("main .head").getByRole("button", { name: "홈페이지로 보내기" })).toBeEnabled();
+  await expect(p2.locator("main").getByText(DENIED)).toHaveCount(0);
+  await expect(p2.locator(".top").getByText("홈페이지 보내기")).toHaveCount(0);
+  await set(false, "99_계정권한_끄기");
+  await p2.reload();
+  await expect(p2.locator("main .head").getByRole("button", { name: "홈페이지로 보내기" })).toBeDisabled();
+  await other.close();
+  await page.goto("/#/weiz/admin/areas");
+  await expect(page.locator("main table").first()).toBeVisible();
+  await expect(page.locator("main").getByText("홈페이지 보내기")).toHaveCount(0);
+  await shot(page, "99_영역열기닫기");
 });

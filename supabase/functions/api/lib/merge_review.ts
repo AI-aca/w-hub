@@ -52,28 +52,38 @@ async function raw(tx: Tx, ids: number[]) {
       select * from jsonb_to_recordset(${tx.json(qs.map((q) => ({ qid: q.id, ws: q.ws, source: q.source, name: q.name, no: q.no, ncenter: q.ncenter, ng: q.ng, ctext: q.ctext ?? "", own: q.own, refs: (q.payload as { refs?: unknown }).refs ?? [] })) as never)})
         as k(qid int, ws text, source text, name text, no int, ncenter bigint, ng int, ctext text, own uuid, refs jsonb)
     )
-    select k.qid, t.id::int as id, t.assessment_id::int as aid, t.student_id::text as sid, t.taker_name as tn, t.taker_no::int as tno, a.school_year as year,
+    select r.qid, t.id::int as id, t.assessment_id::int as aid, t.student_id::text as sid, t.taker_name as tn, t.taker_no::int as tno, r.year,
            coalesce(t.grade_at, '') as grade, t.school_name_at as school, t.detail_subject as detail, t.center_id::int as center_id
-    from k join assess.assessments a on a.workspace_id = k.ws and a.kind = k.source
-    join assess.attempts t on t.assessment_id = a.id
-    where (k.source = 'naesin' and a.center_id = k.ncenter and t.student_id is null and t.deleted_at is null and t.taker_name = k.name and t.taker_no = k.no
+    from (
+      -- 출처마다 따로 찾는다(or 로 한 번에 물으면 확인 건 × 시험 × 응시 줄을 모두 견준다 — 100건에 2초 넘음)
+      select k.qid, t.id, a.school_year as year
+      from k join assess.assessments a on a.workspace_id = k.ws and a.kind = 'naesin' and a.center_id = k.ncenter
+      join assess.attempts t on t.assessment_id = a.id and t.kind = 'naesin' and t.taker_name = k.name and t.taker_no = k.no
+      where k.source = 'naesin' and t.student_id is null and t.deleted_at is null
            and t.grade_at ~ '^[중고][1-3]$'
-           and a.school_year - substr(t.grade_at, 2)::int + case when left(t.grade_at, 1) = '고' then -2 else 1 end = k.ng)
-       or (k.source = 'mock' and a.legacy_ref in (select jsonb_array_elements_text(case when jsonb_typeof(k.refs) = 'array' then k.refs else '[]' end))
+           and a.school_year - substr(t.grade_at, 2)::int + case when left(t.grade_at, 1) = '고' then -2 else 1 end = k.ng
+      union all
+      select k.qid, t.id, a.school_year
+      from k join assess.assessments a on a.workspace_id = k.ws and a.kind = 'mock'
+      join assess.attempts t on t.assessment_id = a.id and t.kind = 'mock'
+      where k.source = 'mock' and a.legacy_ref in (select jsonb_array_elements_text(case when jsonb_typeof(k.refs) = 'array' then k.refs else '[]' end))
            and ((k.own is not null and t.student_id = k.own)
                 or (k.own is null and t.student_id is null and t.taker_name = left(k.name, 40)
-                    and t.center_id in (select m.id from org.center_match(k.ws, k.ctext) m))))
-    order by k.qid, a.school_year, t.id`;
+                    and t.center_id in (select m.id from org.center_match(k.ws, k.ctext) m)))
+    ) r join assess.attempts t on t.id = r.id
+    order by r.qid, r.year, t.id`;
   const cands = await tx`
     with k as (
       select * from jsonb_to_recordset(${tx.json(qs.map((q) => ({ qid: q.id, ws: q.ws, name: q.name, own: q.own, cs: q.candidates })) as never)})
         as k(qid int, ws text, name text, own uuid, cs jsonb)
     ),
     c0 as (
-      select distinct k.qid, s.id from k join people.students s on s.workspace_id = k.ws and s.status = 'active'
-        and (s.id::text in (select jsonb_array_elements_text(k.cs)) or s.name = k.name
-             or (k.name ~ '[0-9]$' and s.name = regexp_replace(k.name, '[0-9]+$', '')))
+      -- 명단에 있던 후보 · 같은 이름 · 이름 끝 숫자 뺀 이름을 따로 찾아 합친다(or 로 물으면 확인 건마다 명부 전체를 견준다)
+      select k.qid, s.id from k cross join lateral jsonb_array_elements_text(k.cs) as c(id) join people.students s on s.id = c.id::uuid and s.workspace_id = k.ws and s.status = 'active'
       where s.id is distinct from k.own
+      union select k.qid, s.id from k join people.students s on s.workspace_id = k.ws and s.status = 'active' and s.name = k.name where s.id is distinct from k.own
+      union select k.qid, s.id from k join people.students s on s.workspace_id = k.ws and s.status = 'active' and s.name = regexp_replace(k.name, '[0-9]+$', '')
+        where k.name ~ '[0-9]$' and s.id is distinct from k.own
       union select k.qid, k.own from k where k.own is not null
     )
     select c0.qid, s.id::text as id, s.name, s.name_no::int as name_no, s.center_id::int as center_id, coalesce(ce.name, '') as center,
@@ -178,8 +188,9 @@ export async function loadItems(tx: Tx, ids: number[]): Promise<Item[]> {
   const sib = await tx`
     select distinct o.id::int as id from people.merge_queue q
     join people.merge_queue o on o.workspace_id = q.workspace_id and o.source = q.source and o.id <> q.id and o.status = 'open'
-      and case when q.source = 'naesin' then regexp_replace(o.source_key, ${GKEY}, '') = regexp_replace(q.source_key, ${GKEY}, '')
-               else split_part(o.source_key, '⏐', 1) = split_part(q.source_key, '⏐', 1) end
+      -- 두 줄의 묶음 키를 저마다 만들어 '같다'로 잇는다(case 안에서 견주면 확인 건끼리 모두 곱해 견준다)
+      and case when o.source = 'naesin' then regexp_replace(o.source_key, ${GKEY}, '') else split_part(o.source_key, '⏐', 1) end
+        = case when q.source = 'naesin' then regexp_replace(q.source_key, ${GKEY}, '') else split_part(q.source_key, '⏐', 1) end
     where q.id = any(${ids}::bigint[]) and q.source in ('naesin', 'mock')`;
   const all = await baseItems(tx, [...new Set([...ids, ...sib.map((s) => s.id as number)])]);
   const groups = new Map<string, number[]>();

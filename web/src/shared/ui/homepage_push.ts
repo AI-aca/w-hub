@@ -6,6 +6,9 @@ import { html, nothing } from "lit-html";
 import type { LeaveAsk } from "./dialog";
 import { openDialog, toast } from "./ui";
 
+/** 보내기만 따로 주는 권한(DB 0046 의 영역 줄 homepage_push — 관리 › 계정·권한에서 켜고 끔). 원장 계정은 늘 됨. 메뉴가 아니다 */
+export const PUSH_AREA = "homepage_push";
+export const PUSH_DENIED = "홈페이지 보내기 권한이 있는 계정만 보낼 수 있습니다";
 const sendLeave = (busy: () => boolean) => (how: "close" | "move"): LeaveAsk | null => (busy()
   ? { msg: `보내는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 보내기는 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null);
 
@@ -13,7 +16,7 @@ const sendLeave = (busy: () => boolean) => (how: "close" | "move"): LeaveAsk | n
 export interface PushOutcome { deduplicated?: boolean; review_url?: string | null }
 export interface AnalysisPushInfo { center: string; school: string; grade: string; year: number; semester: string; exam: string; subject: string; questions: number; comment: string }
 
-const NOTE = "학생 개인정보와 내부 메모(비고)는 포함되지 않습니다. 홈페이지 검토 대기로 등록됩니다.";
+const NOTE = "학생 개인정보와 비고는 포함되지 않습니다. 홈페이지 검토 대기로 등록됩니다.";
 const errText = (e: unknown): string => (e instanceof Error && e.message ? e.message : "보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
 const row = (k: string, v: unknown) => html`<tr><th style="width:96px;text-align:left;font-weight:600;color:var(--ink2);padding:4px 8px 4px 0">${k}</th><td style="padding:4px 0">${v}</td></tr>`;
 const table = (rows: [string, unknown][]) => html`<div class="tbox"><table style="width:100%;border-collapse:collapse">${rows.map(([k, v]) => row(k, v))}</table></div>`;
@@ -73,7 +76,7 @@ export function openHonorsListPushModal(info: HonorsListInfo, send: (a: HonorsLi
     return html`<div class="db">
       ${table([["센터", info.center], ["학교", info.school], ["학년", info.grade], ["시험", `${info.year}학년도 ${info.semester} ${info.exam}`], ["과목", info.subject],
         ["기준", info.criteria], ["포함 인원", `${total.toLocaleString()}명 (${info.groups.map((g) => `${g.label} ${g.rows.length}`).join(" · ")})`]])}
-      <div role="region" aria-label="보낼 명단 미리 보기" style="margin-top:12px;max-height:280px;overflow:auto"><div class="tbox">
+      <div role="region" aria-label="보낼 명단 미리 보기" style="margin-top:12px"><div class="tbox">
         <table style="width:100%;border-collapse:collapse"><thead><tr>${["이름(가림)", "학교", "학년", "점수"].map((h) => html`<th style=${cell}>${h}</th>`)}</tr></thead>
         ${info.groups.map((g) => html`<tbody><tr><th colspan="4" style="${cell};background:var(--neutral-soft)">${g.label} · ${g.rows.length}명</th></tr>
           ${g.rows.map((r) => html`<tr><td style=${cell}>${r.name}</td><td style=${cell}>${r.school}</td><td style=${cell}>${r.grade}</td><td style=${cell}>${r.score}</td></tr>`)}</tbody>`)}

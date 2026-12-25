@@ -138,7 +138,7 @@ test("2-2. 자소서 AI 도움받기 · 체크리스트: 화면에서 누름 →
   await expect(page.locator("#toasts")).toContainText("AI 결과를 받았습니다.", { timeout: 30_000 });
   expect((await db`select count(*)::int as n from admission.essays where track_id = ${S.tid}`)[0].n, "AI 도움받기는 글을 저장하지 않음").toBe(n0);
   await expect(ta, "결과를 받은 뒤에도 칸의 고친 글 그대로").toHaveValue(UNSAVED);
-  await expect(page.getByRole("button", { name: "저장하기" }), "나중 [저장하기] 대상으로 남음").toBeEnabled();
+  await expect(page.getByRole("button", { name: "저장", exact: true }), "나중 [저장] 대상으로 남음").toBeEnabled();
   const res = page.getByLabel("AI 도움받기 결과");
   await expect(res.locator("h4")).toHaveText("가상 AI 결과");
   await expect(res.locator("li b")).toHaveText("AI 조언");
@@ -180,7 +180,7 @@ test("4. 열람 계정: 첨삭·AI·만들기 단추가 없고, 서버에 직접
   await request.delete(AI_CALLS);
   await open(page, VW, edUrl());
   await expect(page.getByRole("textbox", { name: "자소서 글" }), "글은 읽기만(essayedit.ts readonly)").not.toBeEditable();
-  await expect(page.getByRole("button", { name: "저장하기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
   await page.getByRole("tab", { name: /첨삭/ }).click();
   await expect(page.getByRole("button", { name: "색·메모 달기" })).toHaveCount(0);
   // 열람은 AI 도움받기·체크리스트 탭 자체가 없음(피드백·첨삭만 — 입시 둘러보기 117)

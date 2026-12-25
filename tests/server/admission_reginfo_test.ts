@@ -1,5 +1,5 @@
 // 대조표 118·142 서버 시험: 학생 등록 창(studentBulkSave)의 입시 줄에서 지원학교·참고용(작업공간 B 는 + 담당·학급)을 함께 넣기.
-//   ① 작업공간 A: 과학고·영재학교 지원학교·참고용이 입시 목록에 그대로 · 빈 칸만 보내면 보내지 않은 것 · 생기부 분석만으로 등록해도 들어감 · 기록('학생 등록'으로)
+//   ① 작업공간 A: 과학고·영재학교 지원학교·참고용이 입시 목록에 그대로 · 빈 칸만 보내면 보내지 않은 것 · 생기부 진단만으로 등록해도 들어감 · 기록('학생 등록'으로)
 //   ② 입시 고치기 권한이 없으면(입시 권한 없음·열람·맡은 센터 밖) 그 칸만 빼지 않고 줄 전체가 까닭과 함께 실패 — 학생도 만들지 않음. 같은 묶음의 다른 줄은 저장
 //   ③ 입시 등록을 끈 채 입시 칸 · 모양이 틀린 입시 칸 · 이미 그 학년도에 등록된 학생은 실패(덮어쓰지 않음) · 등록 안 된 기존 학생은 들어감
 //   ④ 작업공간 B: 지원학교·담당·학급·참고용 · '지원학교 미정'은 거절 · A 칸(영재학교)은 받지 않음
@@ -80,7 +80,7 @@ Deno.test({ name: "준비: 영역 켜기(시험 DB 만)·계정(학생 관리 + 
   await sql`update core.workspace_areas set ready = true where area in ('admission', 'students')`;
 }});
 
-Deno.test({ name: "① 작업공간 A: 지원학교·영재학교·참고용이 입시 목록에 그대로 · 빈 칸만이면 보내지 않은 것 · 생기부 분석만도 · 기록", ...opts, fn: async () => {
+Deno.test({ name: "① 작업공간 A: 지원학교·영재학교·참고용이 입시 목록에 그대로 · 빈 칸만이면 보내지 않은 것 · 생기부 진단만도 · 기록", ...opts, fn: async () => {
   const r = await bulk(T.ed, [
     { key: "a", name: `${P}가`, center_id: HOME, adm: { target_school: "가상과학고", gifted_school: "가상영재학교", is_reference: true } },
     { key: "b", name: `${P}나`, center_id: HOME },
@@ -99,11 +99,11 @@ Deno.test({ name: "① 작업공간 A: 지원학교·영재학교·참고용이 
   // 학생 화면 [생기부] 탭(admStudent)·입시 정보 창이 읽는 등록 줄에도 같은 값(목록과 같은 칸)
   const one = ok200(await W(T.ed, "admStudent", { student_id: by["가"].student_id }));
   eq(one.regs.length, 1, "등록 줄 하나");
-  // 생기부 분석만(record)으로 등록해도 입시 칸이 들어감(등록 때 만든 입시 칸 번호를 이어 씀)
+  // 생기부 진단만(record)으로 등록해도 입시 칸이 들어감(등록 때 만든 입시 칸 번호를 이어 씀)
   const r2 = await bulk(T.ed, [{ key: "e", name: `${P}마`, center_id: HOME, adm: { target_school: "가상과학고", is_reference: true } }], { adm_work: "record" });
   eq([r2.e.result, r2.e.sci], ["saved", true]);
   const by2 = await listBy();
-  eq([by2["마"].work_manage, by2["마"].target_school, by2["마"].is_reference, by2["마"].ver], [false, "가상과학고", true, 2], "생기부 분석만 + 지원학교·참고용");
+  eq([by2["마"].work_manage, by2["마"].target_school, by2["마"].is_reference, by2["마"].ver], [false, "가상과학고", true, 2], "생기부 진단만 + 지원학교·참고용");
 }});
 
 Deno.test({ name: "② 입시 고치기 권한이 없으면 줄 전체 실패(까닭) · 학생도 만들지 않음 · 다른 줄은 저장", ...opts, fn: async () => {

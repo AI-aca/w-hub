@@ -92,7 +92,7 @@ export function incidentsMain(app: App): TemplateResult {
   const f = N.inc;
   const pin = readQ("incidents");
   if (pin) { N.here = pin; N.roll = true; f.st = "open"; f.lv = "all"; f.cls = 0; } // 가리킨 글이 보이게(확인 전 · 거름 없음)
-  const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => html`<select class="sel" style="flex:none;width:calc(var(--sp-7) * 3 + var(--sp-2))" aria-label=${label}
+  const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => html`<select class="sel fit" style=${SEL_FIT} aria-label=${label}
     @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`)}</select>`;
   const body = cf(html`${sel("상태", f.st, [["all", "모든 상태"], ["open", "확인 전"]], (v) => { f.st = v as typeof f.st; })}
     ${sel("중요도", f.lv, [["all", "모든 중요도"], ["urgent", "긴급만"]], (v) => { f.lv = v as typeof f.lv; })}
@@ -165,7 +165,7 @@ function editIncident(app: App, i: Inc | null): void {
         }) || (base.settle(ver) && base.same()); // 답만 끊긴 내 저장이 이미 들어가 있으면 저장된 것
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
         if (ok) { close(); toast(i ? "고쳤습니다." : "보고했습니다.", "ok"); await reload(app); }
-      }}>${i ? "저장" : "보고 등록"}</button></div>`;
+      }}>${i ? "저장" : "보고 쓰기"}</button></div>`;
   }, { leave: savingLeave(() => sv.busy) });
   // 창은 app.redraw 로 다시 그려지지 않는다 — 명부가 창을 연 뒤에 오면 학생 칸이 '해당 학생 없음' 하나로 남았다(걷기 12-22)
   if (need) void loadRoster(app, S.courseId).then(h.redraw);
@@ -227,7 +227,7 @@ function editRequest(app: App, q: Req | null, after?: () => void): void {
         }) || (base.settle(ver) && base.same());
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
         if (ok) { close(); toast(q ? "고쳤습니다." : "등록했습니다.", "ok"); await reload(app); after?.(); }
-      }}>${q ? "저장" : "건의 등록"}</button></div>`, { leave: savingLeave(() => sv.busy) });
+      }}>${q ? "저장" : "요청 쓰기"}</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
 interface ReqOne { admin: boolean; request: Req; replies: { id: number; body: string; at: string; by: string }[] }

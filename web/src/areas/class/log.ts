@@ -4,19 +4,20 @@
 //     화면은 from(그 칸을 고치기 전에 본 값)을 같이 보내고, 서버가 200 { conflict: true, 지금 값 } 이면 쓰지 않은 것이므로 충돌 창을 띄운다.
 //  ③ 한 번에 보내는 저장(창 안 [저장] 단추·평가 기준 묶음) — 같은 저장 표시를 쓴다(saveOnce).
 //  ④ 충돌 창([내 값으로 바꾸기][그대로 두기]) · 담당 강사 403 not_mine 쉬운 안내(saveErr) — 화면마다 따로 만들지 않는다.
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
-import { cellQueue, type Held } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import { refused, saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
+import { ask, errMsg, hm, toast } from "../../shared/ui/ui";
+import { askConflict } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { saving, track } from "./busy";
 import { S } from "./state";
 
 // ---- ④ 오류 말 · 충돌 창 ----
-export const NOT_MINE = "담당하신 반·과목의 칸만 고칠 수 있습니다. 다른 반 칸은 그 반 담당 선생님이나 실전특강 관리 선생님께 부탁해 주세요.";
+export const NOT_MINE = "담당하신 반·과목의 칸만 고칠 수 있습니다. 다른 반 칸은 그 반 담당 선생님이나 실전특강 관리 선생님께 요청하세요.";
 export const isCode = (e: unknown, ...codes: string[]): boolean => e instanceof ApiError && codes.includes(e.code);
 /** 저장 실패 알림 글: 담당 강사 범위(403 not_mine)는 무엇을 하면 되는지까지, 나머지는 서버가 준 한국어 그대로 */
 export function saveErr(e: unknown): string {
@@ -25,21 +26,9 @@ export function saveErr(e: unknown): string {
 
 /** 충돌 창: 내가 고치는 사이 다른 분이 같은 칸을 먼저 바꿈 → 덮지 않고 두 값을 보여 고르게 한다.
  *  true = 내 값으로 바꾸기, false = 그대로 두기(✕·Esc 로 닫아도 그대로 두기 — 덮지 않는 쪽). 여러 칸이 겹치면 차례로 하나씩 묻는다. */
-let chain: Promise<unknown> = Promise.resolve();
-export function conflictAsk(what: string, theirs: string, mine: string): Promise<boolean> {
-  const p = chain.catch(() => {}).then(() => new Promise<boolean>((ok) => {
-    let done = false;
-    const fin = (v: boolean, close: () => void) => { if (!done) { done = true; close(); ok(v); } };
-    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="class-conflict">
-      <p style="margin:0 0 8px"><b>${what}</b> 칸을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
-      <p style="margin:0">다른 분이 넣은 값: <b>${theirs || "빈칸"}</b><br>내가 넣은 값: <b>${mine || "빈칸"}</b></p></div>
-      <div class="df"><button class="btn" @click=${() => fin(false, close)}>그대로 두기</button>
-        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`, { leave: null });
-    document.querySelector("[data-testid=class-conflict]")?.closest("dialog")?.addEventListener("close", () => { if (!done) { done = true; ok(false); } });
-  }));
-  chain = p;
-  return p;
-}
+export const conflictAsk = (what: string, theirs: string, mine: string): Promise<boolean> =>
+  askConflict(html`<p style="margin:0 0 8px"><b>${what}</b> 칸을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
+    <p style="margin:0">다른 분이 넣은 값: <b>${theirs || "빈칸"}</b><br>내가 넣은 값: <b>${mine || "빈칸"}</b></p>`, { testid: "class-conflict" });
 
 // ---- ② 칸 저장 줄 · ③ 한 번 저장 · 저장 표시 ----
 /** 칸 하나. key = 화면:대상:칸(같은 칸은 차례로), label = 충돌 창·알림에 쓸 이름(예: '김하나 대수'), raw = 보낼 값 글, before = from */
@@ -114,13 +103,15 @@ export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" 
     if (s === "ok") { UI.saved = `저장됨 ${now()}`; UI.failed = false; }
     else if (s === "fail") { if (asking.has(q)) UI.saved = ""; else UI.failed = true; }
     else if (s === "offline") {
-      toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad");
+      sayHeld();
       Q.arm(() => { status(); j.app.redraw(); });
     }
   } finally { UI.pend--; status(); j.app.redraw(); }
 }
 /** 보관 중(못 보낸) 칸의 값: 화면이 서버 값 대신 이것을 보인다 */
 export const heldRaw = (key: string): string | undefined => Q.get(key)?.raw;
+/** 못 보내 보관 중인 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
+export const heldInv = (key: string) => (Q.has(key) ? "true" : nothing);
 /** 그 칸을 보내는 중인가(보관 중인 칸은 빼고) — 칸에 '저장 중' 표시 */
 export const sendingCell = (key: string): boolean => !!Q.current(key) && !Q.has(key);
 

@@ -12,12 +12,13 @@ import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { ask, errMsg, savingLeave, toast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { href, withQ } from "../../shared/core/route";
-import { A } from "./state";
+import { A, loadMarks } from "./state";
 import { AIS, follow, type MetaCheck, tick } from "./ai_state";
 
 export const META_KO: Record<string, string> = { school: "학교", year: "학년도", grade: "학년", semester: "학기", period: "시험", subject: "과목" };
 const FIELDS = ["school", "year", "grade", "semester", "period", "subject"];
-const show = (v: unknown, f: string) => (v === null || v === undefined || v === "" ? "(못 읽음)" : f === "grade" ? `${v}학년` : f === "semester" ? `${v}학기` : String(v));
+/** 단위는 숫자에만 붙인다 — 쪽마다 다르게 읽힌 글('2학년 / 3학년')에는 이미 들어 있다 */
+const show = (v: unknown, f: string) => (v === null || v === undefined || v === "" ? "(못 읽음)" : /^\d+$/.test(String(v)) && f === "grade" ? `${v}학년` : /^\d+$/.test(String(v)) && f === "semester" ? `${v}학기` : String(v));
 let dlg: DialogHandle | null = null;
 const M = { busy: false, edit: false, vals: {} as Record<string, string> };
 
@@ -25,7 +26,7 @@ const M = { busy: false, edit: false, vals: {} as Record<string, string> };
 export function metaTable(c: MetaCheck): TemplateResult {
   return html`<div class="tbox"><table class="t" aria-label="시험 정보 대조"><thead><tr><th>칸</th><th>고른 값</th><th>시험지 값</th><th>판정</th></tr></thead>
     <tbody>${FIELDS.map((f) => { const x = c.fields[f]; if (!x) return nothing; return html`<tr class=${x.state === "mismatch" ? "ai-bad" : ""}>
-      <td>${META_KO[f]}</td><td>${show(x.cur, f)}</td><td>${show(x.sheet ?? x.text, f)}${x.reason === "not_in_roster" ? html` <span class="chip bad">명부에 없음</span>` : nothing}
+      <td class="l">${META_KO[f]}</td><td>${show(x.cur, f)}</td><td>${show(x.sheet ?? x.text, f)}${x.reason === "not_in_roster" ? html` <span class="chip bad">명부에 없음</span>` : nothing}
         ${x.text && String(x.sheet ?? "") !== x.text ? html`<div class="note">시험지 글: ${x.text}</div>` : nothing}${x.note ? html`<div class="note" data-testid="meta-note">${x.note}</div>` : nothing}</td>
       <td>${x.state === "match" ? "같음" : x.state === "mismatch" ? html`<b>다름</b>` : x.state === "conflict" ? "쪽마다 다름" : "확인 못 함"}</td></tr>`; })}</tbody></table></div>`;
 }
@@ -48,7 +49,7 @@ function body(app: App): TemplateResult {
   return html`<div class="db">
     <p><b>시험지 정보가 우선입니다.</b> 고른 시험 정보와 시험지에 인쇄된 정보가 다릅니다.</p>
     ${metaTable(c)}
-    ${c.fields.school?.reason === "not_in_roster" ? html`<p class="note ai-warn">시험지의 학교가 학교 명부에 없습니다. 맞는 학교면 관리 › [센터·학교·강사]에서 먼저 넣고, [시험지 정보 고치고 다시 비교]를 누르세요.</p>` : nothing}
+    ${c.fields.school?.reason === "not_in_roster" ? html`<p class="note ai-warn">시험지의 학교가 학교 명부에 없습니다. 맞는 학교면 관리 › [센터·학교·선생님]에서 먼저 넣고, [시험지 정보 고치고 다시 비교]를 누르세요.</p>` : nothing}
     ${split.length ? html`<p class="note ai-warn" data-testid="meta-split">시험지의 ${split.join("·")}이(가) 쪽마다 다르게 읽혀 어느 값인지 정하지 못했습니다. 시험지를 보고 [시험지 정보 고치고 다시 비교]에 인쇄된 값을 적어 주세요.</p>` : nothing}
     ${M.edit ? editRows : nothing}</div>
     <div class="df"><button class="btn" ?disabled=${M.busy} @click=${() => void cancelRun(app)}>취소</button>
@@ -83,11 +84,13 @@ async function toSheet(app: App, dup = false): Promise<void> {
     }
     await tick(app);
     const r = AIS.got?.run;
+    // 이 화면을 연 뒤 명부에 넣은 학교면 학교 목록을 다시 받는다 — 모르는 학교로 옮기면 조건 줄이 비고 분석 카드가 사라진다
+    if (r && !A.boot?.schools.some((s) => s.id === r.school_id)) await loadMarks(app, true);
     dlg?.close();
     toast("시험 정보를 시험지 값으로 바꿨습니다. 문항 분석을 시작합니다.", "ok");
     if (r) {
       AIS.key = "";
-      location.hash = withQ(href(app.ws, "naesin", "qinput"), { c: A.center, y: r.school_year, s: r.subject, l: r.level, sc: r.school_id, g: r.grade, e: `${r.semester}-${r.period}` });
+      location.hash = withQ(href(app.ws, "naesin", "qinput"), { c: r.center_id, y: r.school_year, s: r.subject, l: r.level, sc: r.school_id, g: r.grade, e: `${r.semester}-${r.period}` });
     }
     follow(app, AIS.runId);
   });

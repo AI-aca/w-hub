@@ -43,7 +43,7 @@ export function answerBox(app: App, k: IqKind, title: string, answer: string): T
     if (prev !== key(A.sel)) app.redraw();
   };
   const shown = layoutAnnots(answer, list).shown, seg = segsOf([answer], "", false)[0];
-  const box = annotField(answer, seg, shown, html`<textarea ${grow()} ${annotSync(seg, shown)} class="ps-ta iq-read" readonly aria-label="학생 답(읽기만)" .value=${live(answer)}
+  const box = annotField(answer, seg, shown, html`<textarea ${grow()} ${annotSync(seg, shown)} class="ps-ta iq-read ta-full" readonly aria-label="학생 답(읽기만)" .value=${live(answer)}
       @mouseup=${pick} @keyup=${pick} @select=${pick}></textarea>`);
   // 색 자리 확인 한 줄(자소서 첨삭과 같은 규칙·같은 글, 항목 117): 학생이 첨삭 뒤에 답을 고쳤고 그 문장이 지금 두 번 이상일 때.
   //   예상질문 답은 고친 이력을 남기지 않아(답 한 칸) 첨삭 때 글과 개수를 견주지 못한다 — 두 번 이상만 본다
@@ -69,7 +69,7 @@ export function notesCard(app: App, k: IqKind, title: string, answer: string): T
         : html`<span class="ps-q">${cut(x.a.quote, 120)}</span>`}
       ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
       <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div>
-      ${ed ? html`<div class="iq-abtn"><button class="btn sm" @click=${() => edit(app, k, title, x.a)}>수정</button>
+      ${ed ? html`<div class="iq-abtn"><button class="btn sm" @click=${() => edit(app, k, title, x.a)}>고치기</button>
         <button class="btn sm" ?disabled=${DEL.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}</li>`)}</ol>`
       : html`<div class="empty">이 질문에는 아직 첨삭이 없습니다.</div>`}
   </div></div>`;
@@ -88,7 +88,7 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
     <label class="note" for="iq-annot-memo">메모(비워도 됩니다, 2,000자까지)</label>
     <textarea ${grow()} id="iq-annot-memo" class="ps-ta" maxlength="2000" .value=${live(memo)} @input=${(e: Event) => { memo = (e.target as HTMLTextAreaElement).value; }}></textarea>
     ${err ? html`<div class="callout al-in" role="alert" style="margin-top:8px">${err}
-      ${stale ? html`<div style="margin-top:6px"><button class="btn sm" @click=${async () => { close(); A.sel = null; await load(app, tid); }}>새로 불러오기</button></div>` : nothing}</div>` : nothing}</div>
+      ${stale ? html`<div style="margin-top:6px"><button class="btn sm" @click=${async () => { close(); A.sel = null; await load(app, tid); }}>다시 불러오기</button></div>` : nothing}</div>` : nothing}</div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${busy || stale} @click=${() => go()}>${busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => busy) });
   const go = async (): Promise<void> => {
     busy = true; err = ""; A.tid = tid; A.st = "saving"; A.msg = ""; A.retry = null; dlg.redraw(); app.redraw();

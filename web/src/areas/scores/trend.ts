@@ -6,7 +6,7 @@
 // 다른 분이 새로 입력하면 '다른 분이 새로 입력한 점수가 있습니다 [다시 불러오기]'(원본 B-46, 자동으로 다시 그리지 않음 — 10초마다 시험 목록만 가볍게 확인).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { calc, f1, type Num } from "../../shared/core/mock_calc";
+import { calc, f1, type Num, scoredN } from "../../shared/core/mock_calc";
 import { href, parseRoute, withQ } from "../../shared/core/route";
 import { errMsg, every, loopAlive } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
@@ -111,7 +111,7 @@ function groupView(app: App, data: TExam[]): TemplateResult {
     : [...new Set(T.sheets.flatMap((s) => s.takers.filter((t) => t.student_id && t.center_kind === "current").map((t) => t.center)))].filter((c) => !M.center || c === M.center)
       .sort((a, b) => a.localeCompare(b, "ko")).map((c) => ({ key: c, label: c, take: (d, j) => { const t = T.sheets.find((s) => s.exam.id === d.id)!.takers[j]; return !!t.student_id && t.center === c; } }));
   const metric = TG.find((x) => x[0] === T.metric) ?? TG[0];
-  const cells = data.map((d) => ({ d, all: { v: avgPick(d.k.A, metric[0]), n: d.k.N }, g: groups.map((gr) => { const a = groupAvg(d.ex, (j) => gr.take(d, j)); return a ? { v: avgPick(a.A, metric[0]), n: a.N } : null; }) }));
+  const cells = data.map((d) => ({ d, all: { v: avgPick(d.k.A, metric[0]), n: scoredN(d.k) }, g: groups.map((gr) => { const a = groupAvg(d.ex, (j) => gr.take(d, j)); return a ? { v: avgPick(a.A, metric[0]), n: a.N } : null; }) }));
   const labels = data.map((d) => d.round + "차");
   const top = Math.max(...data.map((d) => metric[2](d.k)));
   const show = (c: { v: Num; n: number } | null) => (c ? html`<td class="num big">${f1(c.v)}</td><td class="num muted">${c.n}명</td>` : html`<td class="num muted">-</td><td class="num muted">-</td>`);
@@ -123,7 +123,7 @@ function groupView(app: App, data: TExam[]): TemplateResult {
     <div class="gridwrap tbox" style="margin-bottom:16px"><table class="t mk-tr" aria-label=${byClass ? "반 평균 추이" : "센터 평균 추이"}><thead>
       <tr><th rowspan="2">차수</th><th colspan="2" class="grp">전체</th>${groups.map((g) => html`<th colspan="2" class="grp">${g.label}</th>`)}</tr>
       <tr class="r2"><th class="num">${metric[1]} 평균</th><th class="num">인원</th>${groups.map(() => html`<th class="num">${metric[1]} 평균</th><th class="num">인원</th>`)}</tr></thead>
-      <tbody>${cells.map((c) => html`<tr><td><b>${c.d.round}차</b></td>${show(c.all)}${c.g.map(show)}</tr>`)}</tbody></table></div>
+      <tbody>${cells.map((c) => html`<tr><td class="l"><b>${c.d.round}차</b></td>${show(c.all)}${c.g.map(show)}</tr>`)}</tbody></table></div>
     <div class="mk-tip">${qtip(`${byClass ? "반 = 지금 실전특강 반 배정(쓰는 중인 과정에서 수강 중)." : "센터 = 그 시험을 볼 때 센터(지금 운영 센터만)."} 평균은 그 ${byClass ? "반" : "센터"} 학생만으로 다시 계산한 평균입니다(성적표 학년 평균과 같은 방법). ${T.year}학년도 전체 차수를 함께 봅니다(위 조건 줄의 학년도를 바꾸면 바뀝니다).`)}</div>
     ${data.length < MIN_TREND ? few(data.length) : html`<div class="trgrid">${[{ label: "전체", raw: cells.map((c) => c.all.v) }, ...groups.map((g, n) => ({ label: g.label, raw: cells.map((c) => c.g[n]?.v ?? null) }))].map((x, n) =>
       html`<div class="card trc"><div class="trt">${x.label} ${metric[1]} 평균 추이</div><div class="trbox">${lineSvg(labels, x.raw, 0, top, false, (y) => f1(y), lineIdx(TG[n % TG.length][0]))}</div></div>`)}</div>`}`}`;

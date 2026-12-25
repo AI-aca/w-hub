@@ -18,7 +18,7 @@ import { studentEdit } from "../../shell/studentreg";
 import { stuSlot } from "../../shell/stuslot";
 import { AWAY } from "./student";
 import { L, label, loadList, type Row, sch } from "./state";
-import { essayLink, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
+import { essayLink, giftedOpen, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
 
 type PassKey = typeof PASS_KEYS[number];
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
@@ -52,10 +52,10 @@ export function autoSciKind(rows: Row[]): void {
   L.kindSet = true;
 }
 /** 학생 한 명으로 연 합격·링크(주소 ?s=, 작업공간 A — 찾기 시험 A35): 그 학생이 아직 넣을 것이 있는 학교 구분 탭으로.
- *  영재학교 지원학교가 있고 영재학교 최종이 비었거나 합격이면 영재학교(합격이면 과학고는 지원 안 함), 아니면 과학고 */
+ *  영재학교 지원학교가 있고 영재학교 최종이 아직 안 정해졌거나('대기' 포함) 합격이면 영재학교(합격이면 과학고는 지원 안 함), 아니면 과학고 */
 export function kindForOne(): void {
   const r = L.data?.rows.find((x) => x.student_id === L.sid && (!L.year || String(x.school_year) === L.year));
-  if (r) L.kind = r.gifted_school && (!r.gifted_final || r.gifted_final === "합") ? "gifted" : "sci";
+  if (r) L.kind = r.gifted_school && (giftedOpen(r) || giftedPassed(r)) ? "gifted" : "sci";
 }
 /** 링크·문자가 없는 학생(원본 '-') */
 export const noLink = (r: Row) => r.is_reference || r.track_status !== "active" || r.student_status !== "active";
@@ -80,7 +80,7 @@ export async function savePass(app: App, r: Row, k: PassKey, v: string, baseVer:
     PS.n--; PS.st = "failed";
     if (e instanceof ApiError && e.code === "conflict") {
       // 동시 수정(서버 ver 검사 409): 남의 값을 덮어쓰지 않는다 — 최신 값을 다시 불러와 보이고, 확인한 뒤 다시 고르게 한다
-      PS.err = `다른 선생님이 먼저 ${label(r)} 학생의 합불을 바꿨습니다. 최신 값을 다시 불러왔으니 확인한 뒤 다시 골라 주세요.`;
+      PS.err = `다른 분이 먼저 ${label(r)} 학생의 합불을 바꿨습니다. 최신 값을 다시 불러왔으니 확인한 뒤 다시 골라 주세요.`;
       PS.retry = null; // 앞서 실패한 다른 칸의 다시 보내기 단추도 남기지 않는다(새 값을 본 뒤 다시 고르게)
       toast(PS.err, "bad");
     } else {
@@ -229,7 +229,7 @@ export function editDialog(app: App, r: Row): void {
     <div class="note">영재학교와 과학고는 시험 기간이 달라 둘 다 지원할 수 있습니다. 영재학교 최종 합격이면 과학고에는 지원하지 않습니다.</div>
     <datalist id="adm-schools">${schools.map((s) => html`<option value=${s}></option>`)}</datalist>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px">
-      ${inp("수학 담당 강사", f.math, (x) => { f.math = x; })}${inp("과학 담당 강사", f.sci, (x) => { f.sci = x; })}</div>
+      ${inp("수학 담당 선생님", f.math, (x) => { f.math = x; })}${inp("과학 담당 선생님", f.sci, (x) => { f.sci = x; })}</div>
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.ref} @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>
       참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>
     ${admin ? html`<label class="fld"><span>입시 학년도(관리)</span>${admYearSel({ value: f.year, style: "max-width:140px", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (v) => { f.year = v; } })}</label>` : nothing}

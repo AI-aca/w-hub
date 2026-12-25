@@ -208,7 +208,7 @@ Deno.test({ name: "출제 통계: 센터·학년도·과목·학교급 + 학교�
 }});
 
 Deno.test({ name: "일괄 가져오기(관리): 명부에 없는 학교는 거절(학교는 원장만 만듦)·문항·총평만 묶음·같은 시험은 백업 뒤 교체·같으면 그대로·선택 목록 끝에 붙임·30개 한도", ...opts, fn: async () => {
-  const imp = (groups: J[], t = T.ad) => W(t, "anaImport", { center_id: C["weiz:송도"], subject: "수학", groups });
+  const here = C["weiz:송도"], imp = (groups: J[], t = T.ad) => W(t, "anaImport", { center_id: here, subject: "수학", groups });
   const g = (school: string, o: J = {}) => ({ school, year: Y, semester: 2, term: "중간", grade: 1, ...o });
   const groups = [
     g("새가람중", { questions: [q("1", { difficulty: "최상" }), q("2", { difficulty: "상", qtype: "새유형" })], comment: "가져온 총평", author: "박T" }),
@@ -237,6 +237,27 @@ Deno.test({ name: "일괄 가져오기(관리): 명부에 없는 학교는 거�
   const r2 = ok200(await imp([g("소라중", { grade: 2, semester: 1, term: "기말", comment: "총평만 바꿈" })]));
   eq(r2.exams, 1);
   eq(ok200(await W(T.vw, "anaGet", key("소라중", { period: "기말" }))).ver, y.ver, "같으면 저장 안 함");
+  // 두 창: 미리보기 때 보던 판(base · base_id)을 보내면 그사이 다른 분이 고친 시험만 빼고 나머지는 넣는다. 판을 안 보내면(옛 화면) 전처럼 덮어쓴다
+  const list = async () => ok200(await W(T.vw, "anaList", { center_id: here, school_year: Y, subject: "수학" })).papers as J[];
+  const pick = (l: J[], school: string) => l.find((p) => p.school === school && p.grade === 1 && p.semester === 2 && p.period === "중간");
+  const ka = { school_id: ga, school_year: Y, subject: "수학", grade: 1, semester: 2, period: "중간" };
+  const seen = await list(), a0 = pick(seen, "새가람중")!, b0 = pick(seen, "새바다고등학교")!;
+  const two = [g("새가람중", { comment: "가져온 새 총평", base: a0.ver, base_id: a0.id }), g("새바다고등학교", { comment: "바다 총평", base: b0.ver, base_id: b0.id })];
+  eq(ok200(await W(T.ed, "anaSave", { ...ka, author: "박T", comment: "다른 분이 고친 총평", memo: "", questions: x.questions, base: a0.ver, base_id: a0.id })).conflict, undefined);
+  const r3 = ok200(await imp(two));
+  eq([r3.exams, r3.questions, r3.blocked.map((v: J) => [v.at, v.by])], [1, 1, [[0, "분석ed"]]], "고친 시험만 막고 나머지는 저장");
+  const now = ok200(await W(T.vw, "anaGet", ka));
+  eq([now.paper.comment, now.ver], ["다른 분이 고친 총평", a0.ver + 1], "다른 분이 고친 시험은 그대로");
+  eq(ok200(await W(T.vw, "anaGet", { ...ka, school_id: b0.school_id })).paper.comment, "바다 총평");
+  const r4 = ok200(await imp(two));
+  eq([r4.exams, r4.blocked.length], [1, 1], "답을 못 받아 다시 보내도 이미 넣은 시험은 막힌 것으로 세지 않음");
+  const fresh = g("새가람중", { term: "기말", comment: "새 시험", base: 0, base_id: 0 });
+  eq(ok200(await imp([fresh])).blocked, [], "볼 때 없던 시험은 새로 넣음");
+  eq(ok200(await imp([{ ...fresh, comment: "또 새 시험" }])).blocked.length, 1, "그사이 생긴 시험은 막음");
+  const r5 = ok200(await imp([g("새가람중", { comment: "가져온 새 총평" })]));
+  eq([r5.exams, r5.blocked], [1, undefined], "판을 안 보내는 옛 화면은 전처럼");
+  eq(ok200(await W(T.vw, "anaGet", ka)).paper.comment, "가져온 새 총평");
+  eq((await imp([g("새가람중", { comment: "x", base: "x" })])).status, 400);
   eq((await imp(Array.from({ length: 31 }, (_, i) => g("소라중", { grade: (i % 3) + 1 })))).status, 400, "30개 한도");
   eq((await imp([])).status, 400);
   eq((await imp([g("", {})])).status, 400, "학교 이름 없음");

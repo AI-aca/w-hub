@@ -6,10 +6,10 @@
 //     [한 명] 탭은 입시 등록을 켜면 입시 정보 칸도 보인다(대조표 118·142 — 원본 등록 창의 지원학교·참고용): A = 영재학교·과학고 지원학교·참고용,
 //     B = 지원학교·담당·학급·참고용. 서버는 입시 정보 창과 같은 규칙(lib/admission_info.ts)이고 입시 입력 권한이 없으면 칸을 보이지 않는다(보내면 서버가 그 줄을 실패로).
 //     입시 등록 칸·입시 정보 칸은 그 작업공간의 입시 영역이 켜져(ready) 있을 때만(원장은 예외 — 서버 areaOpen 과 같은 셈, #207 검수 2).
-//     고른 센터가 입시 권한 범위 밖이면 칸 대신 안내(검수 3). A '생기부 분석만'은 칸을 두지 않는다 — 그 학생은 지원·합격 목록([입시 정보] 창이 있는 곳)에 나오지 않음(검수 B).
+//     고른 센터가 입시 권한 범위 밖이면 칸 대신 안내(검수 3). A '생기부 진단만'은 칸을 두지 않는다 — 그 학생은 지원·합격 목록([입시 정보] 창이 있는 곳)에 나오지 않음(검수 B).
 //     서버가 줄을 실패시키면 [한 명] 탭은 사유를 [등록] 단추 가까이 창의 오류 자리에, 입시 칸 사유는 입시 정보 상자 안에도 한 줄 + 그 칸 aria-invalid(검수 6).
 //     실전특강·내신은 저장하는 구분이 아니라(반 등록·내신 성적에서 계산) 고르지 않는다.
-//     입시 등록을 켜면 '입시 관리 / 생기부 분석만'을 고른다(항목 116, 0025). 입시 화면에서 오면 그 목록이 주소 ?w= 로 미리 고른다.
+//     입시 등록을 켜면 '입시 관리 / 생기부 진단만'을 고른다(항목 116, 0025). 입시 화면에서 오면 그 목록이 주소 ?w= 로 미리 고른다.
 //   - 같은 학생으로 보이는 줄은 원본처럼 '이미 등록됨'으로 건너뛰지 않고 사람이 고른다: 이미 있는 학생으로 · 동명이인으로 새로(동명 번호) · 빼기.
 //   - 한 줄이 실패해도 나머지는 저장(원본과 같음). 저장된 줄은 표에서 빠지고 남은 줄 옆에 사유가 보인다(원본과 같음).
 // 좁은 화면(390px)에서는 한 줄의 칸들이 아래로 접힌다.
@@ -61,13 +61,13 @@ const admWs = (app: App) => (app.ws === "weiz" || app.ws === "yonsei")
 const admEdit = (app: App) => admWs(app) && can(app, "admission", "editor");
 /** 그 센터 학생의 입시 정보를 넣을 수 있는가(입시 권한의 센터 범위 — 서버 trackOf 와 같은 셈, 검수 3) */
 const admCenterOk = (app: App, center: string) => { const ids = accessOf(app, "admission")?.center_ids; return !ids || (!!center && ids.includes(Number(center))); };
-/** 이 줄의 입시 칸을 보이고 보내는가: 한 명 탭 · 입시 등록 켬 · A 는 입시 관리(생기부 분석만은 지원학교를 쓰지 않음, 검수 B) */
+/** 이 줄의 입시 칸을 보이고 보내는가: 한 명 탭 · 입시 등록 켬 · A 는 입시 관리(생기부 진단만은 지원학교를 쓰지 않음, 검수 B) */
 const admBox = (app: App, F: BulkState) => F.one && F.sci && (app.ws === "yonsei" || F.work === "manage");
 /** 서버가 준 줄 실패 사유가 입시 칸 때문인가(입시 칸 글: lib/admission_info.ts) → 어느 칸('' = 칸을 모름, null = 입시 칸 사유 아님) */
 function admKey(msg: string): Line["admBad"] | null {
   if (msg.startsWith("영재학교 지원학교")) return "gif";
   if (msg.startsWith("지원학교")) return "tgt";
-  if (msg.startsWith("담당 강사")) return "tch";
+  if (/^담당 (강사|선생님)/.test(msg)) return "tch";
   if (msg.startsWith("학급")) return "cls";
   if (msg.startsWith("참고용")) return "ref";
   return /지원학교|입시 정보|입시 칸/.test(msg) ? "" : null;
@@ -131,7 +131,7 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
       ${!admEd ? html`<span class="note" style="grid-column:1/-1">입시 정보를 넣으려면 입시 입력 권한이 필요합니다.</span>`
         : !inScope ? html`<span class="note" style="grid-column:1/-1">이 센터 학생의 입시 정보를 넣으려면 그 센터 입시 권한이 필요합니다.</span>`
         : fo ? html`${F.schools.length ? sel("지원학교", "tgt", [["", "미정(아직 정하지 않음)"], ...F.schools.map((s): [string, string] => [s, s])]) : inp("지원학교", "tgt", 60)}
-          ${inp("담당 강사", "tch", 40)}${sel("학급", "cls", [["", "미정"], ...FO_CLASSES.map((c): [string, string] => [c, c])])}${ref}`
+          ${inp("담당 선생님", "tch", 40)}${sel("학급", "cls", [["", "미정"], ...FO_CLASSES.map((c): [string, string] => [c, c])])}${ref}`
         : html`${inp("영재학교 지원학교", "gif", 60, "reg-adm-schools")}${inp("과학고 지원학교", "tgt", 60, "reg-adm-schools")}
           <datalist id="reg-adm-schools">${F.schools.map((s) => html`<option value=${s}></option>`)}</datalist>${ref}`}
     </div>`;
@@ -169,7 +169,7 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
         ${F.sci ? html`<label style="display:flex;gap:6px;align-items:center">입시 학년도
           ${admYearSel({ value: F.year, style: "width:auto", onChange: (v) => { F.year = v; } })}</label>
           ${fo ? nothing : html`<label style="display:flex;gap:6px;align-items:center;white-space:nowrap">입시 구분<select class="sel" aria-label="입시 구분" style="margin:0" .value=${live(F.work)} @change=${(e: Event) => { F.work = (e.target as HTMLSelectElement).value as "manage" | "record"; redraw(); }}>
-            <option value="manage">입시 관리(생기부 + 자소서·면접·합불·링크)</option><option value="record">생기부 분석만</option></select></label>`}` : nothing}
+            <option value="manage">입시 관리(생기부 + 자소서·면접·합불·링크)</option><option value="record">생기부 진단만</option></select></label>`}` : nothing}
         ${admin ? nothing : html`<span class="note">입시 등록은 관리 권한이 있어야 합니다.</span>`}
       </div>` : nothing}
     <div role="table" aria-label="등록할 학생" style="display:flex;flex-direction:column;gap:6px">

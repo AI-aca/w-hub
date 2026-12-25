@@ -25,7 +25,7 @@ export async function seedPress(rq: APIRequestContext, names: { course: string; 
   };
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly', 'scores_mock')`);
   S.cid = ((await call("me")).centers as J[]).find((c) => c.workspace_id === "weiz" && c.name === C1)!.id;
-  await call("staffSave", { name: `${names.cls}강사` });
+  await call("staffSave", { name: `${names.cls}선생님` });
   await call("classSetup", { kind: "course", name: names.course });
   let m = await call("classMeta");
   S.course = m.courses.find((c: J) => c.name === names.course).id;
@@ -38,7 +38,7 @@ export async function seedPress(rq: APIRequestContext, names: { course: string; 
   S.cls = m.classes.find((c: J) => c.name === names.cls).id;
   // 평가 화면은 시간표의 모의고사 칸이 있어야 반 명단을 셈한다
   const sj = (nm: string) => m.subjects.find((x: J) => x.name === nm && x.course_id === S.course).id;
-  const tch = m.staff.find((x: J) => x.name === `${names.cls}강사`).id;
+  const tch = m.staff.find((x: J) => x.name === `${names.cls}선생님`).id;
   for (const [t, nm] of [["10:00", "대수"], ["13:00", "물리"]]) {
     await call("sessionSave", { term_id: S.term, on_date: "2026-03-07", start_t: t, end_t: `${Number(t.slice(0, 2)) + 2}:00`, week_label: "1주", mock: true,
       cells: [{ class_id: S.cls, subject_id: sj(nm), staff_id: tch }] });

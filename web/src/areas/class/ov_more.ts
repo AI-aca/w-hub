@@ -9,8 +9,10 @@ import { sendKeys } from "../../shared/core/resend";
 import { EV } from "../../shared/core/class_words";
 import { ask, busyFlag, openDialog, savingLeave } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
+import { termGo } from "./cond";
 import { classes, dlabel, type Ev, loadRoster, S, type Session, subjName, termCall, today, WD } from "./state";
 import { type MockDay, mockMarks } from "./tt_more";
+import "./timetable.css";
 
 const mins = (a: string, b: string) => { const f = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + (m || 0); }; const v = f(b) - f(a); return Number.isFinite(v) && v > 0 ? v : 0; };
 const hours = (m: number) => { const h = m / 60; return Number.isInteger(h) ? `${h}` : h.toFixed(1); };
@@ -33,17 +35,20 @@ export function planCard(app: App, days: MockDay[]): TemplateResult {
   const ks = classes();
   const staff = new Set([...t.sessions.flatMap((s) => s.cells), ...t.slots.flatMap((x) => x.cells)].map((c) => c.staff_id).filter(Boolean));
   const cols = new Set(cls.flatMap((s) => s.cells.filter((c) => c.subject_id).map((c) => `${c.class_id}:${c.subject_id}`)));
-  const row = (k: string, v: TemplateResult | string) => html`<tr><th class="l" style="width:140px">${k}</th><td class="l">${v}</td></tr>`;
+  const row = (k: string, v: TemplateResult | string) => html`<tr><th scope="row">${k}</th><td data-wrap>${v}</td></tr>`;
+  const day = (d: string) => html`<span class="nw">${dlabel(d)}</span>`; // 줄이 바뀌어도 날짜 가운데에서는 꺾이지 않게
+  // 값이 없으면 "아직 없음"과 넣는 자리(고칠 수 있는 분에게만 가는 길)
+  const none = html`<span class="note">아직 없음${can(app, "class", "editor") ? html` — 시간표 › ${termGo(app, "detail", "날짜별 회차")}에서 넣습니다.` : ""}</span>`;
   return html`<section class="card" data-testid="ov-plan" style="margin-top:var(--sp-4)"><div class="ch"><h3>학기 계획</h3><span class="note">시간표 · 수강생에서 셈(읽기만)</span></div>
-    <div class="cb"><div class="tbox"><table class="t" aria-label="학기 계획"><tbody>
-      ${row("기간", cls.length ? `${dlabel(cls[0].on_date)} ~ ${dlabel(cls[cls.length - 1].on_date)}` : "-")}
-      ${row("수업", cls.length ? `${cls.length}회${byWd.length ? ` (${byWd.map(([w, n]) => `${WD[w]} ${n}회`).join(" · ")})` : ""}` : "-")}
-      ${row("휴강", hol.length ? `${hol.length}일 · ${hol.map((s) => `${dlabel(s.on_date)}${s.note ? ` ${s.note}` : ""}`).join(", ")}` : "없음")}
-      ${row(EV, days.length ? `${days.length}회 (${dlabel(days[0].date)} ~ ${dlabel(days[days.length - 1].date)})` : "학기에 이은 회차 없음")}
+    <div class="cb"><div class="tbox"><table class="t kvt" aria-label="학기 계획"><tbody>
+      ${row("기간", cls.length ? html`${day(cls[0].on_date)} ~ ${day(cls[cls.length - 1].on_date)}` : none)}
+      ${row("수업", cls.length ? `${cls.length}회${byWd.length ? ` (${byWd.map(([w, n]) => `${WD[w]} ${n}회`).join(" · ")})` : ""}` : none)}
+      ${row("휴강", hol.length ? html`<span class="kvt-li"><b>${hol.length}일</b>${hol.map((s) => html`<span>${day(s.on_date)}${s.note ? ` ${s.note}` : ""}</span>`)}</span>` : "없음")}
+      ${row(EV, days.length ? html`${days.length}회 (${day(days[0].date)} ~ ${day(days[days.length - 1].date)})` : html`<span class="note">학기에 이은 회차 없음${can(app, "scores_weekly", "admin") ? html` — ${termGo(app, "rules", "실전특강 설정 › 평가·경보 기준")}에서 잇습니다.` : ""}</span>`)}
       ${row("과목마다 누적", subs.length ? html`${subs.map((s, i) => { const v = [...acc.get(s.id)!.values()]; const lo = Math.min(...v), hi = Math.max(...v);
-        return html`${i ? " · " : ""}<span class="nw">${s.name} ${lo === hi ? hours(lo) : `${hours(lo)}~${hours(hi)}`}시간</span>`; })}` : "-")}
-      ${row("준비 현황", html`${ks.map((k, i) => html`${i ? " · " : ""}<span class="nw">${k.name} ${roster.filter((r) => r.class_id === k.id).length}명</span>`)}
-        · 강사 ${staff.size}명 · 반 담임 ${ks.filter((k) => k.homeroom_staff_id).length} / ${ks.length}반 · 주간 기록 칸 ${cols.size}개(반 × 과목)`)}
+        return html`${i ? " · " : ""}<span class="nw">${s.name} ${lo === hi ? hours(lo) : `${hours(lo)}~${hours(hi)}`}시간</span>`; })}` : none)}
+      ${row("준비 현황", html`${ks.length ? nothing : "반 없음"}${ks.map((k, i) => html`${i ? " · " : ""}<span class="nw">${k.name} ${roster.filter((r) => r.class_id === k.id).length}명</span>`)}
+        · <span class="nw">선생님 ${staff.size}명</span> · <span class="nw">반 담임 ${ks.filter((k) => k.homeroom_staff_id).length} / ${ks.length}반</span> · <span class="nw">주간 기록 칸 ${cols.size}개(반 × 과목)</span>`)}
     </tbody></table></div></div></section>`;
 }
 
@@ -68,7 +73,7 @@ export function editEvent(app: App, e: Ev | null, date = ""): void {
     <label class="fld"><span>제목</span><input maxlength="60" aria-label="일정 제목" placeholder="예: 자소서특강 · 캠프 · 휴원" .value=${live(f.title)} @input=${(ev: Event) => { f.title = (ev.target as HTMLInputElement).value; }}></label>
     <label class="fld full"><span>메모</span><input maxlength="300" aria-label="일정 메모" .value=${live(f.note)} @input=${(ev: Event) => { f.note = (ev.target as HTMLInputElement).value; }}></label>
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${live(f.important)} @change=${(ev: Event) => { f.important = (ev.target as HTMLInputElement).checked; }}>중요 표시</label>
-  </div><p class="note">달력의 그날 칸에 제목이 붙습니다(수업 회차와 따로). 휴강은 시간표 › 날짜별 회차의 [+ 휴강 추가]로 넣습니다.</p></div><div class="df">
+  </div><p class="note">달력의 그날 칸에 제목이 붙고, 학부모 안내장 일정 표에도 제목이 나갑니다(메모는 나가지 않습니다). 휴강은 시간표 › 날짜별 회차의 [+ 휴강 추가]로 넣습니다.</p></div><div class="df">
     ${e ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("일정 삭제", `${dlabel(e.on_date)} ‘${e.title}’ 일정을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => termCall(app, "eventSave", { id: e.id, remove: true }, "삭제했습니다.", undefined, sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
@@ -83,19 +88,19 @@ export function mockList(days: MockDay[]): TemplateResult {
   const t = S.term!;
   if (!days.length) return html`<div class="card"><div class="empty">이 학기에 이은 ${EV} 회차가 없습니다. 실전특강 설정 › 평가·경보 기준에서 ${EV} 회차를 잇습니다.</div></div>`;
   const mk = mockMarks(t.sessions, days);
-  const review = new Map<string, Session>();
-  for (const s of t.sessions) { const v = mk.review.get(s.id); if (v) for (const p of v.split(", ")) review.set(p.replace(" 해설", ""), s); }
+  const review = new Map<number, Session>(); // 회차 번호 → 해설하는 수업(글을 잘라 읽지 않음)
+  for (const s of t.sessions) for (const no of mk.rno.get(s.id) ?? []) review.set(no, s);
   const now = today();
   const gap = (d: string) => Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${now}T00:00:00Z`)) / 86_400_000);
   return html`<div class="card" data-testid="ov-mocks"><div class="tbox"><table class="t" aria-label=${`${EV} 일정`}>
     <thead><tr><th class="num">회차</th><th>날짜</th><th>그날 수업</th><th>해설</th><th class="num">남은 날</th></tr></thead>
     <tbody>${days.map((d) => {
       const same = t.sessions.filter((s) => s.on_date === d.date && s.kind === "class");
-      const rv = review.get(`${d.no}회`);
+      const rv = review.get(d.no);
       const g = gap(d.date);
       return html`<tr class=${d.date < now ? "past" : ""}><td class="num">${d.no}회</td><td class="c nw">${dlabel(d.date)}</td>
         <td class="c">${same.length ? `${same[0].week_label || "수업"} · ${[...new Set(same.flatMap((s) => s.cells.map((c) => subjName(c.subject_id)).filter(Boolean)))].join(", ")}` : "수업 없음"}</td>
-        <td class="c nw">${rv ? `${dlabel(rv.on_date)}${rv.week_label ? ` · ${rv.week_label}` : ""}` : "-"}</td>
+        <td class="c nw">${rv ? `${dlabel(rv.on_date)}${rv.week_label ? ` · ${rv.week_label}` : ""}` : d.review_on ? `${dlabel(d.review_on)} · 수업 없음` : "-"}</td>
         <td class="num">${g > 0 ? `${g}일 뒤` : g === 0 ? "오늘" : "지남"}</td></tr>`;
-    })}</tbody></table></div><p class="note" style="margin:var(--sp-2) var(--sp-4)">해설 = ${EV} 날 뒤 첫 수업 회차. 응시 대상 학년은 ${EV} 자료에 칸이 없어 보이지 않습니다.</p></div>`;
+    })}</tbody></table></div><p class="note" style="margin:var(--sp-2) var(--sp-4)">해설 = ${EV} 날 뒤 첫 수업 회차(손으로 정한 회는 그 날짜 — 시간표 › 날짜별 회차에서 고칩니다). 응시 대상 학년은 ${EV} 자료에 칸이 없어 보이지 않습니다.</p></div>`;
 }

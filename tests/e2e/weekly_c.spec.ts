@@ -6,6 +6,9 @@ import { inflateRawSync } from "node:zlib";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { SHEET_MODES } from "./sheet_rules";
+import { type EvRow, type EvStats, strengths } from "../../web/src/areas/class/evaltext";
+import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -55,7 +58,7 @@ test("준비: 과정·모의 6주·학생 6명·성적·조치 기록을 서버 
   const sub = (n: string) => m.subjects.find((s: J) => s.course_id === c && s.name === n).id;
   const stf = (n: string) => m.staff.find((s: J) => s.name === n).id;
   Object.assign(S, { course: c, term: term.id, cls: cls.id, math: sub("대수"), sci: sub("물리") });
-  const base = { course_id: c, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
+  const base = { course_id: c, ...SHEET_MODES, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
   await call(request, o, "rulesSave", { ...base, mock_default: { [S.math]: 40, [S.sci]: 30 } });
   S.sess = [];
   for (const [i, d] of SAT.entries()) {
@@ -122,6 +125,7 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   await rows.filter({ hasText: "이준호" }).locator('[data-act="detail"]').click();
   await expect(sheet.locator(".dh .note")).toContainText("이준호");
   await expect(sheet.locator(".mini4")).toBeVisible(); // 아래 '없음' 은 옆 창이 열린 뒤 그 창 안에서 잰다(닫힌 채 재면 늘 통과)
+  await expect(sheet.locator("th", { hasText: "수업 참여 점수" })).toHaveCount(1); // 등급으로 세는 과정의 항목 이름
   await expect(sheet.getByLabel(/커트라인$/)).toHaveCount(0);
   await expect(sheet.getByRole("link", { name: "모의고사 설정·종합성적" })).toHaveAttribute("href", /#\/weiz\/mock$/);
   await page.getByLabel("1지망").selectOption({ label: "서울과학고" });
@@ -243,11 +247,14 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
   await expect(page.locator("dialog.sheet")).toHaveCount(0);
   // 2차: 지난 기간 사후관리 한 줄(박서연 = 보충수업 1회, 학부모 상담 1회)
-  await page.locator(".head .cond").getByLabel("리포트 차수", { exact: true }).selectOption({ index: 1 }); // 2차(0044 — 차수는 조건 줄 고르기)
+  await page.locator(".head .cond").getByLabel("리포트 기간", { exact: true }).selectOption({ index: 1 }); // 2차(0044 — 차수는 조건 줄 고르기)
   await openStu("박서연");
   await expect(dlg.locator(".rp-care")).toContainText("지난 리포트 이후(03-21 (토) ~ 04-11 (토)) 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
   await expect(dlg.locator("svg[aria-label='모의고사 종합 추이(200점)']")).toBeVisible();
   await shot(page, "38_리포트_2차_사후관리");
+  // 이 과정은 복습 테스트로 센다 → 표 머리도 복습 테스트
+  await expect(dlg.locator(".rp-page").nth(2).locator("th", { hasText: "테스트" })).toHaveText("복습 테스트");
+  await expect(dlg.locator(".rp-page").nth(2).locator("th", { hasText: "점수" })).toHaveText(["출결 점수", "수업 참여 점수"]); // 등급으로 세는 과정
   await dlg.locator(".rp-page").nth(2).screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
   await dlg.locator(".rp-page").nth(1).screenshot({ path: shots ? `${shots}/39_리포트_2차_2쪽.png` : undefined });
 });
@@ -347,5 +354,23 @@ test("엑셀 백업: 내려받은 .xlsx 의 시트 7개와 내용", async ({ pag
   expect(files["xl/worksheets/sheet6.xml"]).toContain("<v>160</v>"); // 커트라인 6회
   expect(files["xl/worksheets/sheet5.xml"]).toContain("오답 보충 40분");
   for (const f of Object.values(files)) expect(f).not.toContain("010-");
+  // 받은 파일을 엑셀 읽기로 열어 새 셈의 두 칸(발표 횟수 · 위클리테스트)을 확인. 넣은 값: 대수 1주 테스트 = 비율 + 5 − 차례, 물리 발표 = 차례 ÷ 3 의 나머지
+  const rec = (await readXlsx(new Uint8Array(buf))).find((s) => s.name === "성적기록")!.rows;
+  expect(rec[0]).toEqual(["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "적극성", "발표 횟수", "위클리테스트"]);
+  const at = (n: string, sub: string, col: string) => rec.find((r) => r[0] === "1주" && r[3] === n && r[4] === sub)?.[rec[0].indexOf(col)] ?? "";
+  expect(["강나래", "김도윤", "박서연"].map((n) => [at(n, "대수", "위클리테스트"), at(n, "물리", "발표 횟수")])).toEqual([[100, ""], [82, 1], [63, 2]]);
   await shot(page, "41_입력현황_백업_버튼");
+});
+
+test("평가 화면 강점 · 보완 글: 발표 · 테스트 이름이 셈 방식을 따름", () => {
+  const row = { sub: {}, trend: [], mockMath: null, mockSci: null, note: 0, ntM: 0, ntS: 0, agg: { att: null, hw: null, test: 90, act: 0 } } as unknown as EvRow;
+  const st = { sub: {}, mockMath: null, mockSci: null, note: null, test: 80, hw: null, act: null } as unknown as EvStats;
+  const say = (test_mode?: string) => strengths(row, st, [], { test_mode }).good.map((x) => x.t);
+  expect(say("review")).toEqual(["복습 테스트 평균 90.0점, 반 평균 80.0보다 +10.0"]);
+  expect(say("week")).toEqual(["위클리테스트 평균 90.0점, 반 평균 80.0보다 +10.0"]);
+  expect(say()).toEqual(say("week"));
+  const act = (act_mode?: string) => strengths({ ...row, agg: { ...row.agg, test: null, act: 60 } }, { ...st, act: 40 }, [], { act_mode }).good.map((x) => x.t);
+  expect(act("grade")).toEqual(["수업 참여 점수 60.0점, 반 평균 40.0점보다 +20.0"]);
+  expect(act("count")).toEqual(["발표 점수 60.0점, 반 평균 40.0점보다 +20.0"]);
+  expect(act()).toEqual(act("count"));
 });

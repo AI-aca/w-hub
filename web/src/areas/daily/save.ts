@@ -7,7 +7,8 @@ import { html } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { refused, saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
+import { ask, errMsg, hm, toast } from "../../shared/ui/ui";
+import { askConflict } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import {
   COURSE_KO, curE, curX, D, entryMissing, type EntryOut, type EntryVals, type ERow, type ExpOut, type ExpVals, guard, loadDay, stuckE, stuckX, TYPE_KO, valsOf, waitingE, waitingX, type XRow,
@@ -31,19 +32,10 @@ function showVal(f: string, v: unknown): string {
   return String(v);
 }
 /** 다른 분이 먼저 바꿈: 칸마다 다른 분 값과 내 값을 보여 고르게. true = 내 값으로 바꾸기, false = 그대로 두기(✕·Esc 도) */
-function conflictAsk(label: string, diffs: [string, string, string][]): Promise<boolean> {
-  return new Promise((ok) => {
-    let done = false;
-    const fin = (v: boolean, close: () => void) => { if (!done) { done = true; close(); ok(v); } };
-    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="daily-conflict">
-      <p style="margin:0 0 8px"><b>${label}</b> 줄을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
-      <div class="tbox"><table class="t"><thead><tr><th>칸</th><th>다른 분이 넣은 값</th><th>내가 넣은 값</th></tr></thead>
-      <tbody>${diffs.map(([f, a, b]) => html`<tr><td>${f}</td><td>${a}</td><td><b>${b}</b></td></tr>`)}</tbody></table></div></div>
-      <div class="df"><button class="btn" @click=${() => fin(false, close)}>그대로 두기</button>
-        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`, { leave: null });
-    document.querySelector("[data-testid=daily-conflict]")?.closest("dialog")?.addEventListener("close", () => { if (!done) { done = true; ok(false); } });
-  });
-}
+const conflictAsk = (label: string, diffs: [string, string, string][]): Promise<boolean> =>
+  askConflict(html`<p style="margin:0 0 8px"><b>${label}</b> 줄을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
+    <div class="tbox"><table class="t"><thead><tr><th>칸</th><th>다른 분이 넣은 값</th><th>내가 넣은 값</th></tr></thead>
+    <tbody>${diffs.map(([f, a, b]) => html`<tr><td class="l">${f}</td><td>${a}</td><td><b>${b}</b></td></tr>`)}</tbody></table></div>`, { testid: "daily-conflict" });
 
 // ---- 저장 줄 ----
 interface Job extends Held { app: App; row: ERow | XRow; kind: "e" | "x" }
@@ -79,6 +71,7 @@ async function put(j: Job): Promise<unknown> {
 
 const Q = cellQueue<Job>({
   what: "일일보고",
+  line: true,
   put,
   dropped: (j) => { if (j.row.id != null) j.row.un = {}; }, // 서버가 거절: 서버 값으로 되돌려 보인다(새 줄은 고쳐 다시 넣게 남김)
   failed: async (j, e) => { if (e instanceof Conflict) { asking.add(j); await conflict(j, e.now, e.mine); } },
@@ -124,10 +117,8 @@ export function send(app: App, row: ERow | XRow, kind: "e" | "x"): void {
       const s = await Q.send(j);
       if (s === "ok") { UI.saved = `저장됨 ${now()}`; UI.failed = false; void loadDay(app); }
       else if (s === "fail") { if (asking.has(j)) UI.saved = ""; else UI.failed = true; if (!asking.has(j)) void loadDay(app); }
-      else if (s === "offline") {
-        toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad");
-        Q.arm(() => { status(); app.redraw(); if (!Q.size) void loadDay(app); });
-      }
+      // 알림은 띄우지 않는다: 화면 안의 안내 줄(view.ts '저장하지 못한 줄 N개를 … 보관하고 있습니다')이 줄 수와 함께 계속 보인다(총괄 12-25 — 같은 말은 하나)
+      else if (s === "offline") Q.arm(() => { status(); app.redraw(); if (!Q.size) void loadDay(app); });
     } finally { UI.pend--; status(); app.redraw(); }
   })();
 }

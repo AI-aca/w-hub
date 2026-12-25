@@ -53,10 +53,10 @@ export function windowsFrom(ps: Period[], rounds: { round: number; date: string 
 }
 
 /** 과목 종합이 낮은 까닭: 모의·테스트·과제 중 가장 낮은 것, 노트 미흡, 태도 지적 */
-export function cause(c: Comp | undefined): string {
+export function cause(c: Comp | undefined, test = "복습 테스트"): string {
   if (!c) return "";
   const out: string[] = [];
-  const parts = ([[EV, c.mock], ["복습 테스트", c.test], ["과제", c.homework]] as [string, number | null][])
+  const parts = ([[EV, c.mock], [test, c.test], ["과제", c.homework]] as [string, number | null][])
     .filter((x) => x[1] != null).sort((a, b) => a[1]! - b[1]!);
   if (parts[0]) out.push(`${parts[0][0]} ${fix1(parts[0][1])}`);
   if (c.nt) out.push(`노트 미흡 ${c.nt}회`);

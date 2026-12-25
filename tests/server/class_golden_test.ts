@@ -5,6 +5,9 @@
 //   homeData 는 공용 틀(항목 117, ui/frame-117)이 응답을 바꿨다: 진행 판 progress · 재원 roster 를 더하고, 할 일 줄 5 → 8 · 이어서 하기 3 → 12 · 카드 4장 자르기에서 할 일 카드를 뺌,
 //     이어서 하기 줄에 head · sub 를 더함. 옛 모양으로 되돌려(더한 칸 빼고 · 앞 5줄 · 앞 3건 · 앞 4장) 비교한다 — 실전특강 셈(숫자·줄·갈 곳)은 그대로인지 지킴(oldHome)
 //   12-24 기준값 다시 만듦(손셈 대조): 고치기 전 · 뒤 응답 원문을 견줘 달라진 것이 두 가지뿐임을 확인 — 글 속 점수가 소수 오차로 0.1 낮던 것 · 손셈 동점의 석차가 갈라지던 것
+//   12-24 기준값 둘만 다시 만듦(항목 185 — 옮겨 간 반의 과목은 수업 날이 한 번 지난 다음부터): 4-05 에 3반에서 4반으로 옮긴 학생의 1차(4-05 끝)에서 아직 안 들은 화학(첫 수업 4-06)이 빠짐.
+//     응답 원문을 견줘 그 학생의 과목 · 최종(50.95 → 53.00)과 그에 따른 반 평균 · 석차 · 하위 5 만 달라진 것을 확인(reportData 0-4-1 · focusData P k1)
+//   12-25 기준값 하나만 다시 만듦(과목 하위 3 은 과목 반 평균보다 낮은 학생만 — 총괄 결정): 응답 원문을 견줘 달라진 것은 한 명뿐인 과목에서 평균과 같은 학생(60.97 = 60.97) 하나가 빠진 것뿐임을 확인(focusData P k1)
 // 기준값 다시 만들기(계산을 일부러 바꿀 때만): CLASS_GOLDEN=write 로 돌린다.
 // 속도: classTerm · weeklyStatus · alertsTerm · homeData(원장·담당 강사)를 5번씩 재어 가운데 값을 적는다.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
@@ -50,12 +53,16 @@ const oldHome = (j: J): unknown => {
     recent: (j.recent as J[]).slice(0, 3).map(({ head: _h, sub: _s, ...r }) => r) });
 };
 /** reportData: 자동 총평 글의 낱말만 바꿈(둘러보기 D2 — '1차 기간(… 1~3회)' → '리포트 1차 기간(… 1~3회차)', '종합 2회 → 3회' → '2회차 → 3회차').
+ *  실행 계획 목표 점수의 자리수('→ 74점' → '→ 74.0점')와 등급 과정의 이름('적극성' → '수업 참여'), 등급이 B 아래일 때의 목표('유지하는' → '올리는'), 과제 목표의 'B 등급 · ' 뺀 것도 되돌린다.
  *  옛 낱말로 되돌려 비교한다 — 계산·나머지 글은 그대로인지 지킨다 */
-/** 리포트 기간(0044)이 더한 칸 periods · saved 는 빼고 비교(더하기만 했는지) */
-const oldWords = (j0: J): unknown => { const { periods: _p, saved: _s, ...j } = j0; return oldWords0(j); };
-const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회차\)/g, "$1차 기간($2~$3회)").replace(/(종합|→) (\d+)회차 /g, "$1 $2회 "));
+/** 리포트 기간(0044)이 더한 칸 periods · saved, 표 머리 이름용 act_mode · test_mode 는 빼고 비교(더하기만 했는지) */
+const oldWords = (j0: J): unknown => { const { periods: _p, saved: _s, act_mode: _a, test_mode: _t, ...j } = j0; return oldWords0(j); };
+const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회차\)/g, "$1차 기간($2~$3회)").replace(/(종합|→) (\d+)회차 /g, "$1 $2회 ")
+  .replace(/→ (\d+)\.0점 이상/g, "→ $1점 이상").replace(/(과제 평균 \d+\.\d → \d+점 이상 \()반 평균/g, "$1B 등급 · 반 평균").replace(/등급을 B 이상으로 올리는 것/g, "등급을 B 이상으로 유지하는 것").replace(/수업 참여 등급을 B/g, "수업 중 적극성 등급을 B").replace(/수업 참여 (\d+\.\d)(점| →)/g, "적극성 $1$2").replace(/수업 참여/g, "수업 적극성"));
 /** weeklyBackup: 시트마다 더한 머리 줄 수(head — 화면 xlsx.ts 가 굵게 · 틀 고정, 항목 117 출력물 둘째 차례)만 빼고 나머지는 그대로 비교 */
-const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head"))) });
+/** '성적기록' 시트 끝에 더한 두 칸(발표 횟수 · 위클리테스트)도 빼고 비교 — 앞 칸과 줄은 그대로인지 지킨다 */
+const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head")),
+  rows: s.name === "성적기록" ? s.rows.map((r: unknown[]) => r.slice(0, 11)) : s.rows })) });
 const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
 
 /** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로.
@@ -116,8 +123,8 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["weeklyBackup P", "owner", "weeklyBackup", { term_id: tP }, noHead],
     ["weeklyBackup Q", "owner", "weeklyBackup", { term_id: tQ }, noHead],
   ];
-  // evalClass 에 더한 칸(모의 빼기 화면 — 총괄 결정 12-22): 셈 방식 mock_mode · 빼기 skips · 회차 id · name. 빼고 비교(셈 숫자는 그대로인지 지킴) · 기록 수 nrec
-  const oldEval = (j: J) => { const { mock_mode: _m, skips: _s, ...x } = j; return { ...x, on_date: null, rows: x.rows.map(({ nrec: _r, ...r }: J) => r), rounds: x.rounds.map(({ id: _i, name: _n, ...r }: J) => r) }; }; // nrec(기록 수 — 총괄 12-23)도 더한 칸
+  // evalClass 에 더한 칸(모의 빼기 화면 — 총괄 결정 12-22): 셈 방식 mock_mode · act_mode · test_mode · mock_miss · 빼기 skips · 회차 id · name. 빼고 비교(셈 숫자는 그대로인지 지킴) · 기록 수 nrec
+  const oldEval = (j: J) => { const { mock_mode: _m, act_mode: _a, test_mode: _t, mock_miss: _x, skips: _s, ...x } = j; return { ...x, on_date: null, rows: x.rows.map(({ nrec: _r, ...r }: J) => r), rounds: x.rounds.map(({ id: _i, name: _n, ...r }: J) => r) }; }; // nrec(기록 수 — 총괄 12-23)도 더한 칸
   for (const [ti, t] of w.terms.entries()) {
     for (const c of w.classes[ti]) {
       out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c, on_date: "2026-12-19" }, oldEval]); // 기준일을 정해 둠(없으면 오늘 — 입시 일꾼 보고 12-20). 이 가지의 기준값은 응답 on_date 를 뺀 것이라 빼기도 둠

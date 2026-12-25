@@ -21,6 +21,7 @@ import { type Job, L, label, type ListResp, type RecordReady, type Row, sch, typ
 import { aiWhy, blockOf } from "./ailock";
 import { STAGE_RANK, STAGES_A } from "./stagepick";
 import { matchFile } from "./bulkmatch";
+import { askShort } from "./termcheck";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
 
 const MAX = 18 * 1024 * 1024;
@@ -78,7 +79,7 @@ async function loadPending(): Promise<void> {
 export function bulkMain(app: App): TemplateResult {
   // 열람 계정이 주소로 바로 들어온 경우: 왼쪽 목록에 없는 화면 — 까닭과 갈 곳(화면_기준 5-4). 올리기·진단 동작은 서버도 막는다
   if (!can(app, "admission", "editor")) {
-    return deniedMain({ kind: "perm", msg: "생기부 일괄 올리기·진단은 입력 권한이 있는 선생님만 쓸 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: admHref(app.ws), label: "생기부 목록으로" } });
+    return deniedMain({ kind: "perm", msg: "생기부 일괄 올리기·진단은 입력 권한이 있는 선생님만 쓸 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws), label: "생기부 목록으로" } });
   }
   flow.redraw = app.redraw;
   wakeStopped();
@@ -143,7 +144,7 @@ function upCard(app: App): TemplateResult {
         const dp = dupOf(it), dn = !!it.sid && doneAlready(it), s = stu(it.sid);
         const note = ready ? (!it.sid ? it.hint || "학생을 고르세요" : dp ? "같은 학생에 파일이 2개 연결됨" : dn ? `이미 ${TERM_UP[s!.last as Stage]} 진단됨 → 건너뜀(아래 체크로 다시 올리기 가능)` : "") : it.msg;
         const m = ST[it.state];
-        return html`<tr><td data-wrap style="text-align:left;max-width:260px;overflow-wrap:anywhere">${it.file.name}</td>
+        return html`<tr><td class="l" data-wrap style="text-align:left;max-width:260px;overflow-wrap:anywhere">${it.file.name}</td>
           <td><select class="sel" style="width:auto;max-width:320px" aria-label=${`${i + 1}번째 파일의 학생`} ?disabled=${!ready} .value=${it.sid} @change=${(e: Event) => { it.sid = (e.target as HTMLSelectElement).value; flow.redraw(); }}>
             <option value="">— 고르지 않음(건너뜀) —</option>${B.students.map((x) => html`<option value=${x.id} ?selected=${x.id === it.sid}>${x.shown} (${sch(x.school) || "학교 없음"}${oneC ? "" : `·${x.center}`})</option>`)}</select></td>
           <td style="white-space:nowrap">${ready ? nothing : sb(m[0], m[1], m[2])}</td><td style="white-space:nowrap">${ready ? "" : fmtDur(elapsed(it))}</td>
@@ -258,7 +259,7 @@ function diagCard(app: App): TemplateResult {
           <td style="font-size:var(--fs-s);white-space:nowrap">${s?.did ? html`<a href=${admHref(app.ws, i.student_id, "report", String(s.did), "parent")}>결과 열기</a>` : s?.msg ?? ""}</td></tr>`;
       }) : html`<tr><td colspan=${oneC ? 9 : 10} class="empty" data-wrap>진단할 생기부가 없습니다. 위 1.에서 올리기·글자로 바꾸기가 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
-      <button class=${upFocus() ? "btn" : "btn pri"} ?disabled=${!selN || run || !!diagBlock()} @click=${async () => { if (await ask("일괄 진단", `선택한 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>선택한 ${selN}명 진단</button>
+      <button class=${upFocus() ? "btn" : "btn pri"} ?disabled=${!selN || run || !!diagBlock()} @click=${async () => { if (await ask("일괄 진단", `고른 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>고른 ${selN}명 진단</button>
       <button class="btn" ?disabled=${run || !Object.values(G.st).some((x) => x.state === "fail" || x.stopped) || !!diagBlock()} @click=${() => { Object.entries(G.st).forEach(([id, x]) => { if (x.state === "fail" || x.stopped) G.sel.add(Number(id)); }); void diagStart(); }}>실패·중지된 것 다시 진단</button>
       ${run ? html`<button class="btn" ?disabled=${G.stopping} @click=${() => stopFlow("일괄 진단", diagInfo(), () => { G.stop = true; G.stopping = true; }, G.logs)}>${G.stopping ? "중지 중…" : "중지"}</button>` : nothing}
       <span class="note" role="status">${G.phase === "idle" && !G.watching.size ? `표시 ${list.length}건` : `진단 완료 ${c("done")} · 실패 ${c("fail")} · 진행 중 ${c("run")}`}</span>
@@ -272,7 +273,7 @@ function diagInfo() {
   const e = Object.entries(G.st);
   return { run: e.filter(([, x]) => x.state === "run").map(([id]) => n(id)), wait: e.filter(([, x]) => x.state === "wait").length, done: e.filter(([, x]) => x.state === "done").length };
 }
-const STEP_SHORT: Record<string, string> = { extract: "채점", advice: "조언 생성", parse: "글자로 바꾸기" };
+const STEP_SHORT: Record<string, string> = { extract: "채점", advice: "조언 만들기", parse: "글자로 바꾸기" };
 const stepOf = (j: Job) => { const plan = (j.result?.plan ?? []) as string[]; return STEP_SHORT[plan[j.step] ?? ""] ?? ""; };
 
 async function follow(i: Pend, jobId: string): Promise<void> {
@@ -287,16 +288,24 @@ async function follow(i: Pend, jobId: string): Promise<void> {
   S({ state: "done", did, step: "" });
   addLog(G.logs, `${label(i)} 완료 (${j.result?.total ?? ""}점)`, "o");
 }
-async function diagOne(i: Pend): Promise<void> {
+/** 고른 반영 학기보다 글의 학기가 모자라 시작하지 않고 기다리는 학생(물어본 뒤 diagSure 로 시작) */
+const held: { i: Pend; terms: string[] }[] = [];
+const diagSure = (i: Pend) => diagOne(i, true);
+async function diagOne(i: Pend, sure = false): Promise<void> {
   const S = (o: Partial<DgSt>) => { G.st[i.record_file_id] = Object.assign(G.st[i.record_file_id] ?? { state: "wait" }, o); flow.redraw(); };
   try {
     S({ state: "run", step: "채점", msg: "", t0: Date.now(), dur: 0, stopped: false }); addLog(G.logs, `${label(i)} 채점 시작`);
-    let r: { job_id: string; running?: boolean };
-    try { r = await retry(() => api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: i.record_file_id, diagnose: true }), label(i) + " 채점", G.logs); } catch (e) {
+    let r: { job_id: string; running?: boolean; short_terms?: string[] };
+    try { r = await retry(() => api<typeof r>("admDiagStart", { record_file_id: i.record_file_id, diagnose: true, ...(sure ? {} : { check: true }) }), label(i) + " 채점", G.logs); } catch (e) {
       // 같은 파일 두 번 진단 막기(서버, PR #53 검수): 그사이 다른 화면에서 진단을 마친 파일은 건너뜀(다시 진단은 학생 화면에서 확인 뒤)
       if (!(e instanceof ApiError && e.code === "already_diagnosed")) throw e;
       const st = G.st[i.record_file_id]!; tEnd(st); G.sel.delete(i.record_file_id);
       S({ state: "done", step: "", msg: "이미 진단됨(다시 하지 않음)" }); addLog(G.logs, `${label(i)} 이미 진단된 파일이라 다시 하지 않았습니다(다시 진단은 학생 화면에서)`, "w");
+      return;
+    }
+    if (r.short_terms) {
+      held.push({ i, terms: r.short_terms }); tEnd(G.st[i.record_file_id]!); S({ state: "wait", step: "" });
+      addLog(G.logs, `${label(i)} 생기부 글에 ${r.short_terms.join("·")} 내용이 보이지 않아 확인을 기다립니다`, "w");
       return;
     }
     if (r.running) addLog(G.logs, `${label(i)} 이미 다른 화면에서 진단 중 → 그 진단을 이어서 지켜봅니다`, "w");
@@ -319,7 +328,13 @@ async function diagStart(): Promise<void> {
   G.phase = "run"; G.stop = false; G.stopping = false; ticker();
   list.forEach((i) => { G.st[i.record_file_id] = { state: "wait" }; });
   addLog(G.logs, `진단 시작 (2명씩, ${list.length}명)`);
-  await pool(list, 2, diagOne, () => G.stop, diagSkip);
+  held.length = 0;
+  await pool(list, 2, (i) => diagOne(i), () => G.stop, diagSkip);
+  if (held.length) {
+    const wait = held.splice(0), go = !G.stop && await askShort([], "", wait.map((x) => `${label(x.i)} — ${x.terms.join(" · ")}`)) === "go";
+    if (go) await pool(wait.map((x) => x.i), 2, diagSure, () => G.stop, diagSkip);
+    else for (const { i } of wait) { G.st[i.record_file_id] = { state: "skip", stopped: true, msg: "반영 학기 확인 — 시작하지 않음" }; addLog(G.logs, `${label(i)} 시작하지 않음(반영 학기 확인 — 학생 화면에서 다시 올릴 수 있습니다)`, "w"); }
+  }
   G.phase = "end"; G.stopping = false;
   const c = (s: DgState) => Object.values(G.st).filter((x) => x.state === s).length, skN = c("skip");
   addLog(G.logs, `전체 종료 — 완료 ${c("done")} · 실패 ${c("fail")}`, c("fail") ? "w" : "o");

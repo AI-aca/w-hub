@@ -214,7 +214,7 @@ Deno.test({ name: "준비: 두 영역 켜기·계정 7종·이 센터의 가상 
   ok(C.A && C.B && C.Y, "시험 DB 의 센터");
   await sql`update core.workspace_areas set ready = true where area in ('scores_naesin', 'analysis')`;
   const m = (ws: string, area: string, role: string, cids: number[] | null = null) => ({ workspace_id: ws, area, role, center_ids: cids });
-  const both = (ws: string, role: string, cids: number[] | null = null) => [m(ws, "scores_naesin", role, cids), m(ws, "analysis", role, cids), m(ws, "students", "editor", cids)];
+  const both = (ws: string, role: string, cids: number[] | null = null) => [m(ws, "scores_naesin", role, cids), m(ws, "analysis", role, cids), m(ws, "students", "editor", cids), ...(ws === "weiz" ? [m(ws, "homepage_push", role, cids)] : [])]; // homepage_push = 보내기만 따로 주는 권한(0046, 작업공간 A 만)
   const accounts: [string, J[]][] = [["pend", both("weiz", "admin")], ["noperm", [m("weiz", "students", "viewer")]], ["vw", [m("weiz", "scores_naesin", "viewer"), m("weiz", "analysis", "viewer")]],
     ["oc", both("weiz", "admin", [C.B])], ["ow", both("yonsei", "admin")], ["ctl", both("weiz", "admin", [C.A])]];
   for (const [u, ms] of accounts) {

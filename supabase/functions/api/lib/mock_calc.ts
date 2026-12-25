@@ -16,7 +16,7 @@ export interface MockExam { config: MockConfig; students: MockStu[] }
 
 export const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 export const GRADES = ["초6", "중1", "중2", "중3"]; // 학년 (빈칸 = 미입력)
-/** 성적표 학년 평균은 응시 10명 이상인 학년만(C-15) */
+/** 성적표 학년 평균은 점수가 있는 학생이 10명 이상인 학년만(C-15). 원본은 점수가 없는 응시 줄도 셌다 — 일부러 다름(51번 16-4) */
 export const GRADE_MIN = 10;
 
 /** 환산 비율 읽기(C-05): '1.2' 같은 소수, '2/3' 같은 분수. 잘못된 글자면 0 */
@@ -108,6 +108,11 @@ export function calc(ex: MockExam): Calc {
   return { rows, cols, A, max, bands, cuts, km, ks, mA, sA, N: rows.length, itemAvg, stu: st };
 }
 
+/** 화면에 적는 '인원' = 점수가 하나라도 있는 학생 수(총괄 결정 12-25 — 백분위의 분모 · 학생 화면과 같은 수). 원본은 응시 줄 수(N)를 적는다 — 일부러 다름(51번 16-4) */
+export const scoredN = (k: Calc): number => k.cols.tot.n;
+/** 그 학년에서 점수가 하나라도 있는 학생 수(성적표 평균 칩 · 2쪽 안내 줄 — avgList 의 10명 규칙과 같은 수) */
+export const gradeScoredN = (k: Calc, g: string): number => k.rows.filter((r) => r.grade === g && isNum(r.tot)).length;
+
 /** 커트라인 백분위: min(1, (커트라인보다 큰 점수 수 + 1) ÷ 응시자 수) */
 export function cutPct(vals: Num[], cut: number): Num { const n = vals.filter(isNum); if (!n.length) return null; return Math.min(1, (n.filter((v) => R9(v) > R9(cut)).length + 1) / n.length); }
 /** 표시(C-19): 소수 1자리 · ×100 소수 1자리 % · 정수면 정수 */
@@ -124,15 +129,16 @@ export function gradeRank(k: Calc, col: Col): Num[] {
   return out;
 }
 
+/** 성적표 평균 줄 하나. N = 그 평균에 든, 점수가 하나라도 있는 학생 수(scoredN) */
 export interface AvgLine { key: string; label: string; A: Avgs; itemAvg: { m: Num[]; s: Num[] }; N: number }
 const gradeCache = new WeakMap<Calc, Record<string, Calc>>();
 /** 성적표 평균 줄(C-15). mode 'default' = 자기 학년 + 바로 윗학년(10명 미만 학년 뺌, 없으면 전체), 'pick' = sel 에 고른 것(all·학년) */
 export function avgList(ex: MockExam, k: Calc, i: number, mode: "default" | "pick", sel: string[]): AvgLine[] {
   const g0 = gradeCache.get(k) ?? {}; gradeCache.set(k, g0);
-  const all: AvgLine = { key: "all", label: "전체 평균", A: k.A, itemAvg: k.itemAvg, N: k.N };
+  const all: AvgLine = { key: "all", label: "전체 평균", A: k.A, itemAvg: k.itemAvg, N: scoredN(k) };
   const gAvg = (g: string): AvgLine | null => {
     if (!g0[g]) g0[g] = calc({ ...ex, students: ex.students.filter((s) => s.name && s.grade === g) });
-    const kg = g0[g]; return kg.N >= GRADE_MIN ? { key: g, label: `${g} 평균`, A: kg.A, itemAvg: kg.itemAvg, N: kg.N } : null;
+    const kg = g0[g], n = scoredN(kg); return n >= GRADE_MIN ? { key: g, label: `${g} 평균`, A: kg.A, itemAvg: kg.itemAvg, N: n } : null;
   };
   if (mode === "default") {
     const g = k.rows[i]?.grade, gi = GRADES.indexOf(g);

@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { SHEET_MODES } from "./sheet_rules";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -45,7 +46,7 @@ async function build(rq: APIRequestContext, n: number): Promise<J> {
   const sub = (x: string) => m.subjects.find((s: J) => s.course_id === c && s.name === x).id;
   const stf = (x: string) => m.staff.find((s: J) => s.name === x).id;
   const math = sub("대수"), sci = sub("물리");
-  await call(rq, "rulesSave", { course_id: c, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 },
+  await call(rq, "rulesSave", { course_id: c, ...SHEET_MODES, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 },
     note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 }, mock_default: { [math]: 40, [sci]: 30 } });
   await call(rq, "slotSave", { term_id: term, weekday: 6, start_t: "10:00", end_t: "12:00", cells: cls.map((k: number) => ({ class_id: k, subject_id: math, staff_id: stf("반수학") })) });
   const sess: J[] = [];
@@ -147,7 +148,7 @@ for (const n of [3, 5]) {
     await expect(page.locator("table.fu tbody tr[data-kind=\"low5\"]").filter({ hasText: "학생1" })).toHaveCount(0);
     await shot(page, `66_반${n}개_관리대상`);
     await ownerAt(page, T, "care/teacher/all"); await heading("평가");
-    await shot(page, `67_반${n}개_관리대상_강사별`);
+    await shot(page, `67_반${n}개_관리대상_선생님별`);
     await ownerAt(page, T, "roster"); await heading("학생·반편성");
     await expect(page.locator(`.kpi[title="W${n}반"] .v`)).toHaveText("2명"); // 위 숫자 칸: 반마다 인원
     await shot(page, `68_반${n}개_반편성`);
@@ -155,9 +156,9 @@ for (const n of [3, 5]) {
     const rc = page.locator(".head .cond");
     await rc.getByLabel("반", { exact: true }).selectOption({ label: `W${n}반` });
     await expect(page.locator("table.roster tbody tr")).toHaveCount(2);
-    await rc.getByLabel("명단에서 찾기").fill("가상없는이름");
+    await rc.getByLabel("명단에서 검색").fill("가상없는이름");
     await expect(page.locator(".content .empty")).toContainText("조건에 맞는 학생이 없습니다");
-    await rc.getByLabel("명단에서 찾기").fill("");
+    await rc.getByLabel("명단에서 검색").fill("");
     await rc.getByLabel("반", { exact: true }).selectOption("all");
     await expect(page.locator("table.roster tbody tr")).toHaveCount(2 * n);
     // 엑셀 백업(서버): 반 이름이 시트에 들어가고 반 수와 관계없이 시트 7개(복습 테스트 더함)

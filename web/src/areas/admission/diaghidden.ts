@@ -38,7 +38,7 @@ async function show(app: App, r: HRow): Promise<void> {
     L.data = null; // 입시 목록(받아 둔 것)을 다음에 열 때 새로 읽게 — 다시 보인 학생이 생기부 목록에 바로 나오도록
     toast(`${label(r)} 학생을 생기부 목록에 다시 보이게 했습니다.`, "ok");
   } catch (e) {
-    toast((e as ApiError).status === 409 ? "그사이 다른 선생님이 이 학생의 입시 정보를 고쳤습니다. 표를 다시 불러왔으니 확인한 뒤 다시 누르세요." : errMsg(e), "bad");
+    toast((e as ApiError).status === 409 ? "그사이 다른 분이 이 학생의 입시 정보를 고쳤습니다. 표를 다시 불러왔으니 확인한 뒤 다시 누르세요." : errMsg(e), "bad");
   }
   H.busy = 0;
   await load(app);
@@ -58,7 +58,7 @@ export function hiddenStudentsCard(app: App): TemplateResult {
       : !H.rows.length ? html`<p class="note" role="status" style="margin:0">숨긴 학생이 없습니다.</p>`
       : html`<div class="tbox"><table class="t" aria-label="숨긴 학생 목록">
         <thead><tr><th>학생</th>${soleCenter() ? nothing : html`<th>센터</th>`}<th>입시 학년도</th><th>숨긴 때</th><th>다시 보이기</th></tr></thead><tbody>
-        ${H.rows.map((r) => html`<tr><td><b>${label(r)}</b>${st(r)}</td>${soleCenter() ? nothing : html`<td>${cn(r.center_id)}</td>`}<td>${r.school_year}</td><td>${dtcell(r.hidden_at)}</td>
+        ${H.rows.map((r) => html`<tr><td class="l"><b>${label(r)}</b>${st(r)}</td>${soleCenter() ? nothing : html`<td>${cn(r.center_id)}</td>`}<td>${r.school_year}</td><td>${dtcell(r.hidden_at)}</td>
           <td><button class="btn sm" ?disabled=${!!H.busy} aria-label=${`${label(r)} 다시 보이기`} @click=${() => void show(app, r)}>${H.busy === r.track_id ? "바꾸는 중…" : "다시 보이기"}</button></td></tr>`)}
       </tbody></table></div>`}
   </div></div>`;
@@ -87,7 +87,7 @@ async function toggle(app: App, sid: string, act: Reg[], hide: boolean): Promise
     if (hide) stuDrop(sid, ["record"]); // 생기부 목록에서 열었으면 왼쪽 명단에서도 바로 뺀다(셋째 찾기 시험 A27 — 다시 보이기는 목록을 다시 열 때 들어옴)
     toast(hide ? `${who} 학생을 생기부 목록에서 숨겼습니다.` : `${who} 학생을 생기부 목록에 다시 보이게 했습니다.`, "ok");
   } catch (e) {
-    toast((e as ApiError).status === 409 ? "그사이 다른 선생님이 이 학생의 입시 정보나 등록을 고쳤거나 입시가 끝났습니다. 화면을 새로 고친 뒤 다시 누르세요." : errMsg(e), "bad");
+    toast((e as ApiError).status === 409 ? "그사이 다른 분이 이 학생의 입시 정보나 등록을 고쳤거나 입시가 끝났습니다. 화면을 새로 고친 뒤 다시 누르세요." : errMsg(e), "bad");
   }
   HB.busy = false; app.redraw();
 }

@@ -16,6 +16,7 @@ import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, o
 import { defaultStage, STAGES_A } from "./stagepick";
 import { aiWhy, blockOf } from "./ailock";
 import { aiStarting, startOnce } from "./recview";
+import { askShort, fileShortTerms } from "./termcheck";
 
 const MAX = 18 * 1024 * 1024;
 let uploading = false;
@@ -23,7 +24,7 @@ let uploading = false;
  *  서버(admRecordAdd)는 같은 위치면 새 줄 없이 앞 등록을 알려 준다(again) — 파일이 둘이 되지 않는다 */
 let sent: { file: File; sid: string; stage: string; diagnose: boolean; path: string } | null = null;
 /** 작업공간 B 같은 파일 다시 진단 확인 창(제목·글·단추) — 파일 줄 [다시 진단](foreign_record.ts)과 멈춘 작업 [다시 시작]이 같이 쓴다 */
-export const FO_REDO_ASK = ["다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 이력에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단"] as const;
+export const FO_REDO_ASK = ["다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 진단 기록에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단"] as const;
 addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 /** [생기부 올리기] 창(항목 117 — 생기부 목록 줄 끝 · 학생 한 명 생기부 진단 탭이 같은 창을 쓴다). 칸은 uploadCard 그대로(반영 학기 1-2·2-1·2-2·3-1까지 + PDF).
@@ -97,7 +98,12 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
   if (!u.file) { u.err = "PDF 파일을 고르세요."; app.redraw(); return; }
   if (u.file.size > MAX) { u.err = "파일이 18MB를 넘습니다."; app.redraw(); return; }
   if (!/\.pdf$/i.test(u.file.name) && u.file.type !== "application/pdf") { u.err = "PDF 파일만 올릴 수 있습니다."; app.redraw(); return; }
-  const stage = fo ? "ALL" : u.stage, file = u.file;
+  const stage = fo ? "ALL" : u.stage as Stage, file = u.file;
+  if (diagnose && !fo) { // 고른 반영 학기보다 PDF 의 학기가 모자라면 올리기 전에 한 번 묻는다(막지 않음)
+    u.busy = "생기부의 학기를 확인하는 중…"; app.redraw();
+    const short = await fileShortTerms(file, stage);
+    if (short.length && await askShort(short, stage) !== "go") { u.busy = ""; app.redraw(); return; }
+  }
   u.busy = "원본 올리는 중…"; uploading = true; app.redraw();
   try {
     if (!(sent && sent.file === file && sent.sid === sid && sent.stage === stage && sent.diagnose === diagnose)) {
@@ -122,14 +128,28 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
   app.redraw();
 }
 
+type Started = { job_id: string; running?: boolean; short_terms?: undefined } | { short_terms: string[]; stage: Stage };
+/** 이미 올린 파일로 진단 시작. 고른 반영 학기보다 글의 학기가 모자라면 한 번 묻고, [반영 학기 다시 고르기]면 다시 올리기 창을 연다(파일의 학기는 올릴 때 정해짐).
+ *  돌려줌 = 시작한 작업, 시작하지 않았으면 null */
+async function startChecked(app: App, sid: string, name: string, body: Record<string, unknown>): Promise<{ job_id: string; running?: boolean } | null> {
+  const r = await api<Started>("admDiagStart", { ...body, check: true });
+  if (!r.short_terms) return r;
+  const v = await askShort(r.short_terms, r.stage);
+  if (v === "go") return await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
+  if (v === "pick") openUploadDialog(app, sid, name, null, true);
+  return null;
+}
+
 /** 이미 올린 파일로 진단(관리) 또는 글자로 다시 바꾸기(입력) */
 export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void> {
   return startOnce(app, async () => {
     // 이미 진단한 파일을 다시 진단하기는 확인을 거친 뒤에만(서버도 redo 없이는 막음 — 같은 파일 두 번 진단 막기, PR #53 검수)
     const redo = diagnose && f.diagnosed;
-    if (redo && !await ask("다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 이력에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단")) return;
+    if (redo && !await ask("다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 진단 기록에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단")) return;
     try {
-      const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose, ...(redo ? { redo: true } : {}) });
+      const body = { record_file_id: f.id, diagnose, ...(redo ? { redo: true } : {}) };
+      const r = diagnose && D.data ? await startChecked(app, D.id, label(D.data.student), body) : await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
+      if (!r) return;
       toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagnose ? "진단을 시작했습니다." : "글자로 바꾸기를 시작했습니다.", "ok");
       watchJob(app, r.job_id);
       app.redraw();
@@ -186,7 +206,8 @@ export function diagLatest(app: App, sid: string): Promise<void> {
       const d = await api<StudentResp>("admStudent", { student_id: sid });
       const f = d.files.filter((x) => x.has_text && !x.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
       if (f) {
-        const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose: true });
+        const r = await startChecked(app, sid, label(d.student), { record_file_id: f.id, diagnose: true });
+        if (!r) return;
         toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : app.ws === "yonsei" ? "진단을 시작했습니다. 1~3분 걸립니다." : "진단을 시작했습니다.", "ok");
       } else toast(`진단할 수 있는 파일이 없습니다(글자로 바꾸지 못한 파일). 학생 화면에서 확인해 주세요.`, "bad");
       D.id = ""; // 학생 화면을 새로 읽게(진행 중 작업을 이어 보임)

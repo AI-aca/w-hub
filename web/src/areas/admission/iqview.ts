@@ -15,6 +15,7 @@ import { head } from "../../shell/layout";
 import { parseRoute } from "../../shared/core/route";
 import { label, sch } from "./state";
 import { essayTabs } from "./essayedit";
+import { statusKo } from "./essayschools";
 import { workCtl, workOffPage } from "./work";
 import { iqFileName } from "./print";
 import { menuPrint, type PaperJob, paperSheet, printJob } from "../../shared/ui/paper";
@@ -59,16 +60,16 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
     primary: makeBtn(app, k),
     actions: html`${sh.back}${s ? html`<button class="btn" @click=${() => void printJob(iqJob(app, k, qs))}>인쇄·PDF</button>` : nothing}
       ${can(app, "admission", "editor") && open() ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 예상질문 답을 연습합니다" @click=${() => void copyLink({ track_id: tid })}>학생 링크 복사</button>` : nothing}`,
-  })}<div class="content">
+  })}<div class=${`content iqc-${k}`}>
     <div class="ps-top noprint">
-      <div class="seg" role="tablist" aria-label="예상질문 종류">${(["ps", "record"] as const).map((x) => html`<button role="tab" aria-selected=${k === x ? "true" : "false"} class=${k === x ? "on" : ""}
-        @click=${() => { Q.kind = x; Q.sel = ""; app.redraw(); }}>${IQ_KO[x]} 기반 <span class="note">${countOf(x)}</span></button>`)}</div>
+      <div class="seg" role="tablist" aria-label="예상질문 종류">${(["ps", "record"] as const).map((x) => html`<button role="tab" aria-selected=${k === x ? "true" : "false"} class=${`iqt-${x}${k === x ? " on" : ""}`}
+        @click=${() => { Q.kind = x; Q.sel = ""; app.redraw(); }}>${IQ_KO[x]} 기반 질문 <span class="note">${countOf(x)}</span></button>`)}</div>
     </div>
     ${basisBar(app, k)}
     ${app.ws === "yonsei" ? asgTeacherCard(app, tid) : nothing}
     ${callouts(app, k)}
     ${s ? html`<div class="iq-grid noprint" ${fitDown(true)}>
-        <div class="card iq-list" aria-label="질문 목록"><div class="ch"><h3>학생 답 ${answered(k)}/${qs.length}</h3></div>
+        <div class="card iq-list" aria-label="질문 목록"><div class="ch"><h3>${IQ_KO[k]} 답변 ${answered(k)}/${qs.length}</h3></div>
           <div class="cb">${qs.map((q) => html`<button class="iq-item ${q === sel ? "on" : ""}" aria-pressed=${q === sel ? "true" : "false"} @click=${() => { Q.sel = q.title; app.redraw(); }}>
             <span class="iq-t">${noPic(q.title)}</span>${(answerOf(k, q.title)?.answer ?? "").trim() ? html`<span class="chip ok">답 있음</span>` : html`<span class="chip">답 없음</span>`}
             ${annotsOf(k, q.title).length ? html`<span class="chip">첨삭 ${annotsOf(k, q.title).length}</span>` : nothing}</button>`)}</div></div>
@@ -76,14 +77,14 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
         ${sel ? notesCard(app, k, sel.title, answerOf(k, sel.title)?.answer ?? "") : nothing}
       </div>
       <div class="noprint iq-made"><span class="note" data-testid="iq-made">${dt(ymdhm(s.created_at))} · ${s.by_name || "관리자"} 만듦</span>${resetBtn(app, k)}</div>`
-      : html`<div class="card"><div class="empty">아직 만든 ${setKo(k)} 기반 예상질문이 없습니다(미생성).${hereMake(app, k)}</div></div>`}
+      : html`<div class="card"><div class="empty">아직 만든 ${setKo(k)} 기반 예상질문이 없습니다.${hereMake(app, k)}</div></div>`}
   </div>`;
 }
 
 /** 종류 단추의 개수 글: 묶음이 없으면 '미생성', 생기부 기반 두 기준 묶음이면 '영재학교용 n개 · 과학고용 m개' */
 function countOf(k: IqKind): string {
   const sets = (Q.data?.sets ?? []).filter((s) => s.kind === k);
-  if (!sets.length) return "미생성";
+  if (!sets.length) return "아직 없음";
   if (sets.length === 1 || !split(k)) return `${sets[0].questions.length}개`;
   return (Q.data!.bases?.list ?? []).map((x) => setOf(k, x.basis)).filter((s) => !!s).map((s) => `${BASIS_KO[s!.basis]} ${s!.questions.length}개`).join(" · ");
 }
@@ -105,7 +106,7 @@ function basisBar(app: App, k: IqKind): TemplateResult | typeof nothing {
     <div class="seg" role="tablist" aria-label=${`${IQ_KO[k]} 기반 기준`}>${d.bases.list.map((x) => {
       const s = setOf(k, x.basis), on = x.basis === bOf(k);
       return html`<button role="tab" aria-selected=${on ? "true" : "false"} class=${on ? "on" : ""} title=${what(x)} @click=${() => { Q.basis = x.basis; Q.sel = ""; app.redraw(); }}>${x.ko}
-        <span class="note">${s ? `${s.questions.length}개` : "미생성"}${ps ? (x.ps_status ? ` · ${x.ps_status}` : "") : x.applied ? " · 지원" : ""}</span></button>`;
+        <span class="note">${s ? `${s.questions.length}개` : "아직 없음"}${ps ? (x.ps_status ? ` · ${statusKo(x.ps_status)}` : "") : x.applied ? " · 지원" : ""}</span></button>`;
     })}</div></div>`;
 }
 
@@ -164,10 +165,10 @@ function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
   const a = answerOf(k, q.title);
   return html`<div class="card iq-detail" aria-label="고른 질문"><div class="cb">
     <h3 class="iq-h">${noPic(q.title)}</h3>
-    <div class="iq-sec"><b>면접 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
+    <div class="iq-sec"><b class="iq-n">${IQ_KO[k]} 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
     <div class="iq-sec"><b>출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
     ${q.tailQuestions.length ? html`<div class="iq-sec"><b>꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul></div>` : nothing}
-    <div class="iq-sec iq-ans"><b>학생 답</b>${a?.answer.trim() ? html`<span class="note"> ${dt(ymdhm(a.updated_at))} 저장</span>${answerBox(app, k, q.title, a.answer)}`
+    <div class="iq-sec iq-ans"><b class="iq-n">${IQ_KO[k]} 답변</b>${a?.answer.trim() ? html`<span class="note"> ${dt(ymdhm(a.updated_at))} 저장</span>${answerBox(app, k, q.title, a.answer)}`
       : html`<div class="note">학생이 아직 답을 쓰지 않았습니다.</div>`}</div>
   </div></div>`;
 }
@@ -176,7 +177,7 @@ function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
  *  원본 PDF 와 같은 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 학생 답. 출제 의도는 원본처럼 넣지 않음 */
 function iqJob(app: App, k: IqKind, qs: IqQ[]): PaperJob {
   const d = Q.data!, target = d.target === UNASSIGNED || !d.target ? "미정" : d.target;
-  const info = [label(d.student), sch(d.student.school_name), `지원학교 ${target}`].filter(Boolean).join(" · ");
+  const info = html`<b>${label(d.student)}</b>${["", sch(d.student.school_name), `지원학교 ${target}`].filter((x, i) => !i || x).join(" · ")}`;
   return { t: () => paperSheet({ ws: app.ws, org: wsName(app), title: `${setKo(k)} 기반 예상 면접 질문`, info, center: d.student.center_id },
     html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${qs.map((q) => html`<tr><td><b>${noPic(q.title)}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>

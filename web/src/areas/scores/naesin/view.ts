@@ -30,7 +30,7 @@ export function naesinView(app: App, tab: string, cond: () => TemplateResult): V
   if (N.err) return { main: html`${head({ title: "내신" })}<div class="content">${failHere(N.err, () => { N.err = ""; N.listKey = ""; N.sheetKey = ""; N.marksKey = ""; app.redraw(); })}</div>` };
   if (!N.boot) { void loadBoot(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const b = N.boot;
-  if (!b.centers.length) return { main: html`${head({ title: "내신" })}<div class="content"><div class="card"><div class="empty">볼 수 있는 센터가 없습니다. 원장님께 담당 센터를 요청하세요.</div></div></div>` };
+  if (!b.centers.length) return { main: html`${head({ title: "내신" })}<div class="content"><div class="card"><div class="empty">볼 수 있는 센터가 없습니다. 관리자에게 담당 센터를 요청하세요.</div></div></div>` };
   if (!b.centers.some((c) => c.id === N.center)) N.center = b.centers[0].id;
   if (!N.year) N.year = pickYear(thisSchoolYear(), b.years); // 올해 자료가 있으면 올해, 없으면 가장 최근 해(shared/core/year_pick.ts)
   const subs = subjectsOf(N.center);

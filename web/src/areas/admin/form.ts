@@ -7,9 +7,9 @@ import { errMsg } from "../../shared/ui/ui";
 export interface FormErr { msg: string; field: string }
 // 서버 문구(supabase/functions/api/areas/admin/actions.ts) → 칸. 이름 겹침(센터·학교·강사)과 강사 이메일 겹침(SV5)도 그 칸에 붙인다.
 const FIELD_OF: [RegExp, string][] = [
-  [/^((센터|학교|강사) )?이름(은|을)/, "name"], [/^같은 (센터에 같은 )?이름의/, "name"], [/^'.*' 은\(는\) 다른 센터/, "name"],
+  [/^((센터|학교|강사|선생님) )?이름(은|을)/, "name"], [/^같은 (센터에 같은 )?이름의/, "name"], [/^'.*' 은\(는\) 다른 센터/, "name"],
   [/^메모는/, "memo"], [/^과목/, "subjects"], [/^연락처/, "phone"],
-  [/^(이메일|등록된 계정의 이메일)/, "email"], [/^이미 .* 강사에 연결된 계정/, "email"],
+  [/^(이메일|등록된 계정의 이메일)/, "email"], [/^이미 .* (강사|선생님)에 연결된 계정/, "email"],
 ];
 export const formErr = (e: unknown): FormErr => { const msg = errMsg(e); return { msg, field: FIELD_OF.find(([re]) => re.test(msg))?.[1] ?? "" }; };
 export const BAD = "border-color:var(--bad);outline:2px solid var(--bad);outline-offset:-1px";
@@ -26,8 +26,8 @@ export const showErr = (dlg: string, err: FormErr) => requestAnimationFrame(() =
   box?.scrollIntoView({ block: "nearest" });
   if (err.field) d?.querySelector<HTMLElement>(`[data-f="${err.field}"]`)?.focus();
 });
-/** 다른 창(또는 다른 분)이 먼저 바꿔 저장을 거절당했을 때 창 맨 위 안내 + [새로 불러오기](계정·명부 같은 모양) */
+/** 다른 창(또는 다른 분)이 먼저 바꿔 저장을 거절당했을 때 창 맨 위 안내 + [다시 불러오기](계정·명부 같은 모양) */
 export const changedBox = (testid: string, msg: string, reload: () => void): TemplateResult | typeof nothing => msg
   ? html`<div class="card" role="alert" data-testid=${testid} style="margin-bottom:12px;border-color:var(--bad);background:var(--bad-soft)"><div class="cb">
-      <b>${msg}</b><div style="margin-top:8px"><button class="btn pri" @click=${reload}>새로 불러오기</button></div></div></div>` : nothing;
+      <b>${msg}</b><div style="margin-top:8px"><button class="btn pri" @click=${reload}>다시 불러오기</button></div></div></div>` : nothing;
 export const showChanged = (testid: string) => requestAnimationFrame(() => document.querySelector(`[data-testid=${testid}]`)?.scrollIntoView({ block: "nearest" }));

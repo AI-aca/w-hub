@@ -27,7 +27,7 @@ async function call(rq: APIRequestContext, action: string, body: J = {}): Promis
 const maskWs = (page: Page) => page.addStyleTag({ content: ".top .ws-switch [role=tab]{font-size:0}.top .ws-switch [role=tab]::after{font-size:13px}.top .ws-switch [role=tab]:nth-child(1)::after{content:'작업공간 A'}.top .ws-switch [role=tab]:nth-child(2)::after{content:'작업공간 B'}" });
 const shot = async (page: Page, name: string) => { if (shots) { await expect(page.getByRole("progressbar")).toHaveCount(0, LOAD); await page.waitForTimeout(500); await maskWs(page); await page.mouse.move(1, 1); await page.screenshot({ path: `${shots}/${name}.png` }); } };
 
-test("준비: 가상 과정 · 반 · 강사 둘 · 수강생 둘 · 모의고사 시험 하나", async ({ request }) => {
+test("준비: 가상 과정 · 반 · 선생님 둘 · 수강생 둘 · 모의고사 시험 하나", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr");
   for (const name of ["가상까닭갑", "가상까닭을"]) await call(request, "staffSave", { name, subjects: ["수학"] });
   await call(request, "classSetup", { kind: "course", name: "가상 까닭과정" });

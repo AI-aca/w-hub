@@ -44,7 +44,7 @@ export function statsMain(app: App): TemplateResult {
   if (tab === "students") return studentStats(app, tabs);
   if (C.pid !== S.pid) { C.data = null; void load(app); }
   const d = C.data;
-  const hd = head({ title: "통계", chips: html`${paperChip()}`, tabs, tab, actions: html`<button class="btn" @click=${() => void load(app)}>새로 불러오기</button>` });
+  const hd = head({ title: "통계", chips: html`${paperChip()}`, tabs, tab, actions: html`<button class="btn" @click=${() => void load(app)}>다시 불러오기</button>` });
   if (!d) return withHead(hd, waiting(C.err, () => void load(app)));
   const peak = Math.max(1, ...d.bins.map((b) => b.n));
   return withHead(hd, html`<div class="content diag" data-testid="diag-stats">
@@ -71,7 +71,7 @@ export function statsMain(app: App): TemplateResult {
       { key: "n", label: "인원", value: (b) => b.n, num: true, cell: (b) => html`${bar((b.n / peak) * 100)} ${b.n}명` },
     ], { sort: "", desc: false }, { redraw: app.redraw })}</div></div>
     <div class="card"><div class="ch"><h3>문항별 정답률</h3>${d.questions.length ? nothing : html`<span class="note">문항별 점수가 있는 응시가 없습니다.</span>`}</div><div class="cb flush ds-full">${table(d.questions, [
-      { key: "no", label: "번호", value: (q) => q.no, num: true },
+      { key: "no", label: "번호", value: (q) => Number(q.no), num: true },
       { key: "sec", label: "영역", value: (q) => q.section, cell: (q) => ko(q.section) },
       { key: "dif", label: "난이도", value: (q) => q.difficulty },
       { key: "n", label: "채점한 수", value: (q) => q.n, num: true },

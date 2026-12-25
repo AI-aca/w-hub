@@ -12,14 +12,14 @@ import { kstYear } from "../../shared/core/kst";
 import { copyLink } from "./tab_admission";
 import { stuDrop } from "../../shell/stuslot";
 
-//   영재학교·과학고 입시 등록은 그 등록 줄의 입시 관리 표시(0025 · 항목 116)로 두 구분으로 보인다 — 입시 관리(생기부 + 자소서·면접·합불·링크) · 생기부 분석만.
-//   이름은 입시 화면(admission/work.ts WORK_KO)과 같은 말. 한 학생이 내신·실전특강·생기부 분석만·입시 관리 가운데 어느 조합이든 가질 수 있다(입시 둘은 해마다 하나).
+//   영재학교·과학고 입시 등록은 그 등록 줄의 입시 관리 표시(0025 · 항목 116)로 두 구분으로 보인다 — 입시 관리(생기부 + 자소서·면접·합불·링크) · 생기부 진단만.
+//   이름은 입시 화면(admission/work.ts WORK_KO)과 같은 말. 한 학생이 내신·실전특강·생기부 진단만·입시 관리 가운데 어느 조합이든 가질 수 있다(입시 둘은 해마다 하나).
 export type Track = "manage" | "record" | "special" | "naesin";
 /** 고르기 값: 네 구분 + 찾을 때만 쓰는 '구분 없음'·'전체' */
 export type Pick = Track | "none" | "all";
 export const TRACKS: Track[] = ["manage", "record", "special", "naesin"];
-export const TRACK_KO: Record<Track, string> = { manage: "입시 관리", record: "생기부 분석만", special: "실전특강", naesin: "내신" };
-/** 보이는 차례(고르기 칸·칩·머리 표) = 그 구분이 속한 메뉴의 위 띠 차례(menu.ts MENUS 한 곳): 내신 · 입시 관리 · 생기부 분석만 · 실전특강.
+export const TRACK_KO: Record<Track, string> = { manage: "입시 관리", record: "생기부 진단만", special: "실전특강", naesin: "내신" };
+/** 보이는 차례(고르기 칸·칩·머리 표) = 그 구분이 속한 메뉴의 위 띠 차례(menu.ts MENUS 한 곳): 내신 · 입시 관리 · 생기부 진단만 · 실전특강.
  *  TRACKS 의 차례는 처음 열 때 고를 구분의 순위(firstPick)로만 쓴다 */
 const TRACK_MENU: Record<Track, string> = { naesin: "naesin", manage: "record", record: "record", special: "class" };
 export const TRACKS_SHOWN: Track[] = [...TRACKS].sort((a, b) => menuRank(TRACK_MENU[a]) - menuRank(TRACK_MENU[b]));
@@ -29,7 +29,7 @@ export const SCI_KO = "영재학교·과학고 입시";
 /** 보관한 학생의 입시 등록 칸(#220 검수 5 — 서버도 보관한 학생의 새 등록·다시 관리는 받지 않음) */
 export const ARCHIVED_NOTE = "보관한 학생입니다. 보관을 풀면 입시에 등록할 수 있습니다.";
 /** [끝냄] 확인 창 글(#220 검수 4 — 두 작업공간 같음) */
-export const endAsk = (y: number): string => `입시 ${y}학년도 관리를 끝낼까요? 끝내면 입시 목록에서 빠집니다(지우지 않음 — 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봄). 관리 중인 다른 학년도가 없으면 이 학생의 학생 링크가 닫힙니다.`;
+export const endAsk = (y: number): string => `입시 ${y}학년도 관리를 끝낼까요? 끝내면 입시 목록에서 빠집니다(삭제하지 않음 — 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봄). 관리 중인 다른 학년도가 없으면 이 학생의 학생 링크가 닫힙니다.`;
 /** 끝낸 뒤 알림에 붙이는 닫은 학생 링크 수(0 이면 말하지 않음) */
 export const linksNote = (n: number | undefined): string => (n ? ` 학생 링크 ${n}개를 닫았습니다.` : "");
 const CLS: Record<Track, string> = { manage: "chip info", record: "chip info", special: "chip ok", naesin: "chip" };
@@ -40,7 +40,7 @@ const CLS: Record<Track, string> = { manage: "chip info", record: "chip info", s
  * 서버가 함께 주는 tracks(지금 구분)는 모의고사 응시자 고르기 등과 같은 기준이며 이 화면은 years 로 덮어 쓴다.
  */
 export interface TrackRow { tracks?: Track[]; status: string; years?: Record<string, Track[]> }
-/** work_manage = 입시 관리 표시(끄면 생기부 분석만), profile_ver = 입시 칸 번호(입시 화면 admProfileSave 로 바꿀 때) */
+/** work_manage = 입시 관리 표시(끄면 생기부 진단만), profile_ver = 입시 칸 번호(입시 화면 admProfileSave 로 바꿀 때) */
 export interface SciReg { id: number; school_year: number; status: "active" | "done"; memo: string; ver: number; updated_at: string; updated_by: string; updated_by_name?: string; work_manage?: boolean; profile_ver?: number }
 /** 반 등록 한 줄: now = 쓰는 중인 과정에 수강 중, years = 그 등록이 들어가는 해(수업 기록·지금 수강 중·등록 줄을 바꾼 해) */
 export interface SpecialReg { name: string; class_name: string; status: "active" | "left"; now: boolean; years: number[] }
@@ -116,7 +116,7 @@ function linkOff(reg: SciReg, regs: SciReg[]): string {
 export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: YearPick, o: { studentId: string; admin: boolean; busy: boolean; me?: { email: string; name: string }; setBusy: (b: boolean) => void; done: (d: TrackDetail) => void;
   /** 입시 화면 입력 이상: 관리 중 등록 줄의 입시 관리 켜고 끄기(입시 화면 머리와 같은 서버 동작) */
   admEdit?: boolean; reload?: () => void;
-  /** 새 입시 등록의 구분 처음 값(온 곳 — 학생 목록에서 '생기부 분석만'을 골라 왔으면 그것, 검수 낮음 3) */
+  /** 새 입시 등록의 구분 처음 값(온 곳 — 학생 목록에서 '생기부 진단만'을 골라 왔으면 그것, 검수 낮음 3) */
   work?: "manage" | "record";
   /** 실전특강 반이 없을 때 반편성으로 가는 주소(수업 입력 권한일 때만, 2절 표 8) */
   classGo?: string;
@@ -126,7 +126,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
   archived?: boolean }): TemplateResult {
   const setWork = async (g: SciReg, on: boolean) => {
     if (o.busy) return;
-    if (!on && !await ask("입시 관리 끄기", `입시 ${g.school_year}학년도를 '${TRACK_KO.record}'으로 바꿀까요? 자소서·면접·합불 자료는 그대로 남고 입시의 [자소서]·[면접] 목록과 합격·링크 보기에서만 빠집니다. ${linkOff(g, d.sci_regs)} 생기부 진단은 그대로 씁니다.`, "생기부 분석만으로")) { o.setBusy(false); return; } // 취소: 다시 그려 칸을 켬으로 되돌림(live)
+    if (!on && !await ask("입시 관리 끄기", `입시 ${g.school_year}학년도를 '${TRACK_KO.record}'으로 바꿀까요? 자소서·면접·합불 자료는 그대로 남고 입시의 [자소서]·[면접] 목록과 합격·링크 보기에서만 빠집니다. ${linkOff(g, d.sci_regs)} 생기부 진단은 그대로 씁니다.`, "생기부 진단만으로")) { o.setBusy(false); return; } // 취소: 다시 그려 칸을 켬으로 되돌림(live)
     const was = g.work_manage;
     g.work_manage = on; // 저장하는 동안 칸이 바라는 값으로 보이게(실패하면 되돌림)
     o.setBusy(true);
@@ -173,7 +173,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
           <label class="fld"><span>입시 학년도 <small class="note">처음 값은 학생 학년으로(중3 = 다음 학년도 입시)</small></span>${admYearSel({ value: f.year, label: "영재학교·과학고 입시 학년도", have: d.sci_regs.map((g) => g.school_year), disabled: f.busy, onChange: (v) => { f.year = v; } })}</label>
           <label class="fld"><span>입시 구분</span><select class="sel" name="adm_work" aria-label="입시 구분" ?disabled=${f.busy} @change=${(e: Event) => { f.work = (e.target as HTMLSelectElement).value; }}>
             <option value="manage" ?selected=${f.work !== "record"}>입시 관리(생기부 + 자소서·면접·합불·링크)</option>
-            <option value="record" ?selected=${f.work === "record"}>생기부 분석만</option></select></label>
+            <option value="record" ?selected=${f.work === "record"}>생기부 진단만</option></select></label>
           <p class="note" style="margin:0">여러 명 등록과 같은 구분을 고릅니다(나중에 이 카드나 [생기부] 탭 위쪽의 '입시 관리' 체크칸에서 바꿀 수 있습니다). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</p></form>
         <div class="df"><button class="btn" ?disabled=${f.busy} @click=${cancel}>취소</button>
           <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;
@@ -190,17 +190,17 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
         ${d.sci_regs.length ? d.sci_regs.map((g) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">
             <b>입시 ${g.school_year}학년도</b><span class=${g.status === "active" ? "chip info" : "chip"}>${g.status === "active" ? "관리 중" : "끝냄"}</span>
             ${o.admEdit && g.status === "active"
-              ? html`<label class="chk" title="끄면 생기부 분석만(자소서·면접·합불·학생 링크 없음). 자료는 지우지 않습니다."><input type="checkbox" ?disabled=${o.busy}
+              ? html`<label class="chk" title="끄면 생기부 진단만(자소서·면접·합불·학생 링크 없음). 자료는 삭제하지 않습니다."><input type="checkbox" ?disabled=${o.busy}
                   aria-label=${`입시 ${g.school_year}학년도 입시 관리(자소서·면접·합불·학생 링크)`} .checked=${live(g.work_manage !== false)}
                   @change=${(e: Event) => void setWork(g, (e.target as HTMLInputElement).checked)}>${TRACK_KO.manage}</label>
                 ${g.work_manage === false ? html`<span class="chip info">${TRACK_KO.record}</span>` : nothing}
                 ${g.work_manage !== false && g.school_year === linkYear ? html`<button class="btn sm" data-act="stu-link-copy" ?disabled=${o.busy} @click=${() => void copyLink(g.id)}>학생 링크 복사</button>` : nothing}
-                ${qtip(g.work_manage === false ? "켜면 자소서·면접·지원·합격 목록에도 나옵니다." : "끄면 생기부 분석만 하고 자소서·면접·지원·합격 목록에서 빠집니다(자료는 지우지 않음).")}`
+                ${qtip(g.work_manage === false ? "켜면 자소서·면접·지원·합격 목록에도 나옵니다." : "끄면 생기부 진단만 하고 자소서·면접·지원·합격 목록에서 빠집니다(자료는 삭제하지 않음).")}`
               : html`<span class="chip info">${g.work_manage === false ? TRACK_KO.record : TRACK_KO.manage}</span>`}
             <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, o.me)}</span>
             ${o.admin && !(o.archived && g.status !== "active") ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => save(g.school_year, g.status === "active" ? "done" : "active", g.ver)}>
               ${g.status === "active" ? "끝냄" : "다시 관리"}</button>
-              ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
+              ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봅니다(삭제하지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
           : html`<span class="note">영재학교·과학고 입시에 등록되지 않았습니다.</span>`}
         ${o.admin ? nothing : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 필요합니다.</div>`}
         ${o.admin && o.archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>` : nothing}

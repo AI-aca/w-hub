@@ -3,6 +3,7 @@
 //   옮긴 줄 찾기·사람이 고친 줄 알기는 core.migration_rows(0018) 장부: job 'diag_<종류>' · key · wid · fp(넣은 값 지문 md5).
 //     지금 W-HUB 줄의 지문이 장부 fp 와 다르면 사람이 고친 것, 장부에 있는데 줄이 없으면 사람이 지운 것(다시 넣지 않음) → touched.
 //     사람이 고친(또는 장부 밖에서 사람이 만든) 자식이 있는 부모(시험지·응시·미디어·묶음)도 touched — 되돌리기가 부모를 지워 자식이 같이 지워지지 않게.
+//     사람이 학생과 이은 응시(student_id 있음)도 touched — 그 응시의 문항 점수·코멘트·시험지까지 남긴다. 잇기를 풀면 다시 옮긴 그대로로 본다.
 //     AI 지시문은 같은 key 에 장부 밖 판(사람이 저장)이 하나라도 있으면 touched — 옮긴 적 없는 key 여도(덮지도 겹치지도 않고 건너뜀으로 셈).
 //     성적표 배너도 같다: 옮긴 적이 없는데 그 자리에 배너(원장님이 화면에서 올림)가 있으면 touched — 덮지 않고 건너뜀으로 셈(diag.ts 가 따로 알림).
 //   쓰기(upsert·remove)는 모았다가 다음 읽기 전·트랜잭션 끝에 차례대로(넣기: 시험지 → 미디어 → 묶음 → 문항 → 응시 → 상세·코멘트, 지우기: 거꾸로) 쓴다
@@ -88,6 +89,10 @@ export class SqlTx implements DiagTx {
     const f = await foreignParents(this.tx, this.l);
     const add = (k: Kind, wids: Set<number>) => { for (const [key, e] of this.l.get(k)!) if (wids.has(e.wid)) t.get(k)!.add(key); };
     add("papers", f.papers); add("deleted_papers", f.papers); add("attempts", f.attempts); add("item_details", f.attempts);
+    // 학생과 이은 응시(관리 › 같은 학생 확인): 지문에는 학생 칸이 없어 따로 본다. 그 응시의 문항 점수·코멘트도 함께 남긴다
+    add("attempts", f.linked); add("item_details", f.linked);
+    const linked = new Set([...this.l.get("attempts")!].filter(([, e]) => f.linked.has(e.wid)).map(([key]) => key));
+    for (const key of this.l.get("comments")!.keys()) if (linked.has(parentKey("comments", key) ?? "")) t.get("comments")!.add(key);
     add("media", f.media); add("brand", f.media); add("bundles", f.bundles); add("questions", f.questions);
     // 고친 문항·묶음이 가리키는 미디어·묶음 → 고친 자식(상세·코멘트)이 있는 응시 → 고친 자식(문항·묶음·미디어·응시)이 있는 시험지
     for (const k of ["questions", "bundles"] as const) {

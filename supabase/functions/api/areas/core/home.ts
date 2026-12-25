@@ -25,7 +25,6 @@ import { termWeeks } from "../weekly/week.ts";
 import { mockRows } from "../mock/exams.ts";
 import { naesinYears } from "../naesin/exams.ts";
 import { paperList } from "../analysis/papers.ts";
-import { studentYearCounts } from "../../lib/student_tracks.ts";
 import { admRows } from "../admission/students.ts";
 import { ADM_WS_SET, isForeign } from "../../lib/admission_scope.ts";
 import { essayReviewWait, essaySchools, overallStatus, UNASSIGNED } from "../../lib/admission_essaysave.ts";
@@ -36,7 +35,7 @@ export type { Go };
 /** value null + defer = 이 카드 숫자는 따로 받는다(실전특강 세 칸 — homeWeekly). 자리·이름·단위는 그대로 */
 interface Card { key: string; label: string; value: number | null; unit: string; note: string; go: Go; defer?: "homeWeekly" }
 interface Item { text: string; sub: string; go: Go }
-interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true }
+interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true; word?: string } // word = 묶음 앞 말을 바꿀 때만(이번 주에 수업이 없으면 '밀린 입력')
 /** 진행 판(항목 117 홈 — 총괄 결정): 어떻게 되어 가는가. done/total 이 있으면 가는 진행 막대, parts 는 센터별 나눔. 할 일과 같은 수는 두지 않는다 */
 /** 진행 판 덧글의 '남은 n': 시작 전(0)이면 '아직 없음', 다 끝나면 '모두 끝' — 큰 수 '0 / n' 과 같은 수를 두 번 쓰지 않게(항목 117 B) */
 const left = (done: number, total: number, unit: string, none: string) => (total <= 0 ? "" : done <= 0 ? none : done >= total ? "모두 끝" : `남은 ${total - done}${unit}`);
@@ -155,7 +154,7 @@ function weeklyProg(W: NonNullable<WeeklyW>): Prog {
 /** 실전특강 할 일(미입력·경보·집중관리 미조치). view = 입력 권한이 없으면 보기만(homeData 의 규칙과 같음) */
 function weeklyTodos(W: WeeklyW, canEdit: boolean): Todo[] {
   const out: Todo[] = [];
-  if (W?.missing.n) out.push({ key: "weekly_missing", title: "실전특강 성적 미입력", total: W.missing.n, items: W.missing.items, more: W.go("status") });
+  if (W?.missing.n) out.push({ key: "weekly_missing", title: "실전특강 성적 미입력", total: W.missing.n, items: W.missing.items, more: W.go("status"), ...(W.week.total === 0 ? { word: "밀린 입력" } : {}) });
   if (W?.alerts.n) out.push({ key: "weekly_alerts", title: "처리할 과목 경보", total: W.alerts.n, items: W.alerts.items, more: W.go("alerts") });
   if (W?.focus.pend) out.push({ key: "weekly_focus", title: "집중관리 미조치", total: W.focus.pend, items: W.focus.items, more: W.go("focus") });
   if (!canEdit) for (const t of out) t.view = true;
@@ -192,13 +191,13 @@ async function naesinCount(tx: Tx, ws: string, ids: number[]) {
   const year = pickYear(thisSchoolYear(), await naesinYears(tx, ws, ids));
   const [r] = await tx`select count(a.id)::int as n, count(a.id) filter (where a.score is not null)::int as scored
     from assess.assessments x
-    left join assess.attempts a on a.assessment_id = x.id and a.deleted_at is null
+    left join assess.attempts a on a.assessment_id = x.id and a.kind = 'naesin' and a.deleted_at is null
     where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = any(${ids}::bigint[]) and x.school_year = ${year}
       and exists (select 1 from exam_analysis.subjects s where s.workspace_id = ${ws} and s.active and s.center_id = x.center_id and s.name = x.subject)`;
   return { year, n: Number(r?.n ?? 0), scored: Number(r?.scored ?? 0) };
 }
 
-/** 재원 학생(진행 판): 볼 수 있는 센터마다 재원(status active) 학생 수 — 학생 화면과 같은 범위(studentYearCounts 의 act) */
+/** 재원 학생(진행 판): 볼 수 있는 센터마다 재원(status active) 학생 수 — 학생 화면과 같은 범위(studentsCard 와 같은 조건) */
 async function studentsByCenter(tx: Tx, ws: string, acc: AreaAccess): Promise<Prog> {
   const cids = acc.center_ids;
   const rows = await tx`select c.name, count(s.id)::int as n from org.centers c
@@ -220,8 +219,10 @@ async function analysisCard(tx: Tx, ws: string, ids: number[]): Promise<Card> {
 
 /** 학생: 화면이 처음 보이는 연도 = 전체(web students/tracks.ts FIRST_YEAR, 총괄 결정 12-23 — 올해로 두면 연도 자료가 없는 학생이 가려짐). 보관한 학생 빼고 */
 async function studentsCard(tx: Tx, ws: string, acc: AreaAccess): Promise<Card> {
-  const { all } = await studentYearCounts(tx, ws, acc.center_ids);
-  return { key: "students", label: "학생", value: all, unit: "명", note: "전체 연도", go: { menu: "students", params: { year: "all" } } };
+  const cids = acc.center_ids;
+  const [{ all }] = await tx`select count(*)::int as all from people.students
+    where workspace_id = ${ws} and status = 'active' and (${cids === null} or center_id = any(${cids ?? []}::bigint[]))`;
+  return { key: "students", label: "학생", value: Number(all), unit: "명", note: "전체 연도", go: { menu: "students", params: { year: "all" } } };
 }
 
 /** 일일보고(작업공간 B — 위 띠에서 A 의 실전특강 자리): 오늘(한국 시각) 일별 보고에 넣은 줄 수(지운 줄 빼고) · 이 달 마감 여부. 누르면 오늘 일별 보고.
@@ -239,7 +240,7 @@ const oneEach = (rs: AdmRow[]): AdmRow[] => { const seen = new Set<string>(); re
 
 /** 입시(작업공간 A 영재학교·과학고 · B 외고·국제고): 학생 목록 화면 처음(관리 중 전체, 학생마다 한 줄)의 '진단 전' 칸과 같은 조건 +
  *  할 일 세 묶음(항목 117 뼈대 5): 자소서 · 첨삭 대기 / 면접 · 답 확인 대기 / 지원·합격 · 합불 미입력.
- *  세 묶음은 그 목록(자소서·면접·지원·합격)과 같은 줄 — 입시 관리 학생만(생기부 분석만 빼고) 학생마다 가장 최근 등록 줄 한 줄(web admission/view.ts base: inWork 뒤 중복 빼기) —
+ *  세 묶음은 그 목록(자소서·면접·지원·합격)과 같은 줄 — 입시 관리 학생만(생기부 진단만 빼고) 학생마다 가장 최근 등록 줄 한 줄(web admission/view.ts base: inWork 뒤 중복 빼기) —
  *  에 그 목록 칩의 조건(자소서 '첨삭 대기' · 면접 '답 확인 대기' · 지원·합격 '합불 미입력')을 건다 — 대기 = 글(자소서)·묶음(면접)마다 학생 마지막 저장 뒤 그 글·묶음에 선생님 손이 없음(총괄 결정 1, lib essayReviewWait · admission/interview iqReviewWait). 자소서 상태·대기는 목록 동작과 같은 계산을 학생 모두 한 번에 읽는다(학생마다 묻지 않음) */
 async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const fo = isForeign(ws);

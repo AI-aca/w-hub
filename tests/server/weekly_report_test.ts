@@ -194,12 +194,12 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
   near(ga.mock[0].conv.v, 200, "환산 총점"); eq(ga.mock[0].conv.pct, 33.3); near(ga.mock[0].conv.avg, (200 + 100 + 154) / 3, "환산 평균");
   eq(ga.adm.length, 8); eq(ga.rec, { gname: "서울과학고", pv: "안전" });
   eq(ga.plan.length >= 1 && ga.plan.every((p: J) => p.t && p.a && p.h && p.goal), true, "실행 계획");
-  // 과목 종합(7절, 이 과정 비율 출결·교재·태도·적극성 5 · 과제 10 · 복습 20 · 모의 50) = 출결·교재·태도 100×5% ×3 + 빈 항목 0 + 모의 몫 m×50%
-  //   모의 몫 = 회 환산 ÷ 2 의 평균, 과목마다 같은 값 → 가 100 · 나 50 · 다 77
-  const tot = (m: number) => 15 + 0.5 * m;
+  // 과목 종합(구성 정리 방식, 항목 186): 출결·교재·태도 100 × 5% 셋 + 발표 0 + 모의 m × 50%, 빈 과제 · 테스트는 빼고 남은 비율 70 으로 나눔
+  //   모의 = 과목마다 원점수 ÷ 만점: 대수 가 40/40 · 나 20/40 · 다 30/40 = 100 · 50 · 75, 물리 30/30 · 15/30 · 24/30 = 100 · 50 · 80
+  const tot = (m: number) => (15 + 0.5 * m) / 0.7;
   eq(ga.bars.map((b: J) => b.name), ["대수", "물리"]);
-  near(ga.bars[0].v, tot(100), "가 대수 종합"); near(ga.bars[0].avg, (tot(100) + tot(50) + tot(77)) / 3, "대수 반 평균");
-  near(ga.bars[1].avg, (tot(100) + tot(50) + tot(77)) / 3, "물리 반 평균(모의 몫은 세 과목 같은 값)");
+  near(ga.bars[0].v, tot(100), "가 대수 종합"); near(ga.bars[0].avg, (tot(100) + tot(50) + tot(75)) / 3, "대수 반 평균");
+  near(ga.bars[1].avg, (tot(100) + tot(50) + tot(80)) / 3, "물리 반 평균(모의 몫은 과목마다)");
   // 총평: 입력 권한만 저장, 빈 문안이면 자동 문안으로
   const save = (token: string, body: string) => W(token, "reportTextSave", { term_id: I.term, student_id: I["가학생"], k: 1, body });
   eq((await save(viewer, "고친 총평")).status, 403);
@@ -285,10 +285,21 @@ Deno.test({ name: "엑셀 백업 자료: 시트 7개, 연락처 없음, 권한(�
   const c2 = { session_id: I.sess[0].math, class_id: I.A, student_id: I["나학생"] };
   await W(tch, "recordSave", { ...c2, field: "beh", value: 1 });
   const rec3 = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "성적기록").rows;
-  eq(rec3[0], ["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "적극성"]);
+  eq(rec3[0], ["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "적극성", "발표 횟수", "위클리테스트"]);
   const rowOf = (n: string) => rec3.find((r: J) => r[0] === "1주" && r[3] === n && r[4] === "대수");
   eq(rowOf("가학생").slice(0, 9), ["1주", "2026-09-05", "A반", "가학생", "대수", "지각", "", "", ""], "0 은 빈칸(원본과 같음)");
   eq(rowOf("나학생").slice(5, 8), ["출석", "", 1], "빈 출결 = 출석, 1 이상은 숫자");
+  // 새 셈의 두 칸(발표 횟수 · 위클리테스트)만 넣은 줄도 빠지지 않는다. 테스트 0점은 0, 안 본 것은 빈칸
+  const only = async (n: string, field: string, value: number) => eq((await W(tch, "recordSave", { session_id: I.sess[1].math, class_id: I.A, student_id: I[n], field, value })).status, 200, `${n} ${field}`);
+  await only("가학생", "act", 3); await only("나학생", "test", 0); await only("다학생", "test", 87.5);
+  const rec4 = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "성적기록").rows;
+  eq(["가학생", "나학생", "다학생"].map((n) => rec4.find((r: J) => r[0] === "2주" && r[3] === n)?.slice(5)),
+    [["출석", "", "", "", "", "", 3, ""], ["출석", "", "", "", "", "", "", 0], ["출석", "", "", "", "", "", "", 87.5]], "발표만 · 테스트 0점만 · 테스트만 넣은 줄");
+  // 복습 테스트 점수는 '복습 테스트' 시트에(성적기록의 '위클리테스트' 칸과 다른 값)
+  const rev = async (n: string, no: number, v: J) => eq((await W(tch, "reviewSave", { term_id: I.term, subject_id: I.mathSub, student_id: I[n], no, ...v })).status, 200, `${n} 복습 ${no}차`);
+  await rev("가학생", 1, { score: 82.5 }); await rev("가학생", 2, { score: 91 }); await rev("나학생", 1, { state: "미응시" });
+  const revRows = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "복습 테스트").rows as unknown[][];
+  eq(revRows.slice(1).map((r) => [r[0], r[1], r[3], r[4], r[5]]), [["대수", 1, "가학생", 82.5, "응시"], ["대수", 2, "가학생", 91, "응시"], ["대수", 1, "나학생", "", "미응시"]], "복습 테스트 시트");
   eq(sh("복습 테스트")[0], ["과목", "회", "반", "학생", "점수", "응시"]);
   const ex = sh("모의고사");
   eq(ex[0].slice(0, 6), ["회차", "날짜", "반", "학생", "대수", "물리"]);

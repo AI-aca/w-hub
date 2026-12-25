@@ -17,7 +17,7 @@ import { Fail, fail } from "./util.ts";
 import { log } from "./audit.ts";
 import { download, sha256Bytes } from "./storage.ts";
 import { type AiBlock, aiBlock, aiKey, geminiJson, geminiPdf, missingPrompts, type PromptKey, promptsOf, softBlock, stepDeadline } from "./admission_ai.ts";
-import { gateByStage, scoreByStage, type Stage, STAGES } from "./admission_score.ts";
+import { gateByStage, missingTermsOf, scoreByStage, type Stage, STAGES } from "./admission_score.ts";
 import { adviceOf, advicePrep, advicePrompt, type Scores } from "./admission_advice.ts";
 import { AREA, isForeign, RECORD_BUCKET, scoringOf } from "./admission_scope.ts";
 import { EX_KEYS, exExtract, exParse, exSave } from "./admission_exjob.ts";
@@ -264,8 +264,8 @@ async function extract(ws: string, t: JobTarget, jobId: string, by: string, unti
     await tx`select pg_advisory_xact_lock(hashtext(${`adm-diag|${jobId}`}))`;
     const [had] = await tx`select id::int as id from admission.diagnoses where job_id = ${jobId} limit 1`;
     if (had) return had.id as number;
-    const [d] = await tx`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, gate_status, extracted_json, scores_json, model, job_id, created_by, created_by_role)
-      values (${t.student_id}, ${t.record_file_id}, 'record', ${t.stage}, ${scores.currentTotal}, ${scores.gate.status}, ${tx.json(extracted as never)}, ${tx.json(scores as never)},
+    const [d] = await tx`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, gate_status, missing_terms, extracted_json, scores_json, model, job_id, created_by, created_by_role)
+      values (${t.student_id}, ${t.record_file_id}, 'record', ${t.stage}, ${scores.currentTotal}, ${scores.gate.status}, ${missingTermsOf(extracted, t.stage).length > 0}, ${tx.json(extracted as never)}, ${tx.json(scores as never)},
               ${results[0].model}, ${jobId}, ${by}, 'admin') returning id::int as id`;
     await log(tx, by, "생기부 진단", { student_id: t.student_id, diagnosis_id: d.id, stage: t.stage }, ws, AREA);
     return d.id as number;

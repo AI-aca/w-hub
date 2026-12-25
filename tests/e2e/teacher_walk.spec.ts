@@ -268,7 +268,7 @@ test("2 실전특강 › 시간표 · 진도·계획 · 수업 현황: 넣기 �
   await noDlg(page);
   await press(page.getByRole("button", { name: "수 19:00 가1반 칸 고치기" }));
   await pick(dlg(page).getByLabel("과목"), { label: "대수" });
-  await pick(dlg(page).getByLabel("강사"), (await dlg(page).getByLabel("강사").locator("option", { hasText: "가상수학" }).first().getAttribute("value"))!);
+  await pick(dlg(page).getByLabel("선생님"), (await dlg(page).getByLabel("선생님").locator("option", { hasText: "가상수학" }).first().getAttribute("value"))!);
   await press(dlg(page).getByRole("button", { name: "저장" }));
   await noDlg(page);
   await page.reload();
@@ -418,7 +418,9 @@ function hand(nm: string, R: J): J {
     test: tests.length ? tests.reduce((a, b) => a + b, 0) / tests.length : 0, mock: 0,
   };
   const Wt = R.weights;
-  const total = (c.att * Wt.att + c.book * Wt.book + c.beh * Wt.beh + c.hw * Wt.hw + c.act * Wt.act + c.test * Wt.test + c.mock * Wt.mock) / 100;
+  // 모의고사는 보지 않은 과정: 엑셀 방식이 아니면 빈 항목(모의 · 안 본 테스트)은 빼고 남은 비율로 나눈다(항목 186)
+  const on = ["att", "book", "beh", "hw", "act", ...(tests.length ? ["test"] : [])] as (keyof typeof c)[];
+  const total = on.reduce((a, k) => a + c[k] * Wt[k], 0) / on.reduce((a, k) => a + Number(Wt[k]), 0);
   return { ...c, total };
 }
 
@@ -498,7 +500,7 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
     const rqd = tp.getByRole("dialog", { name: "요청·건의 쓰기" });
     await type(rqd.getByLabel("제목", { exact: true }), "가상 요청: 3주차 보강 교실");
     await type(rqd.getByLabel("내용", { exact: true }), "가상: 보강 교실이 필요합니다");
-    await press(rqd.getByRole("button", { name: "건의 등록" }));
+    await press(rqd.getByRole("button", { name: "요청 쓰기" }));
     await noDlg(tp);
     const trow = (p: Page) => p.locator(".content table tbody tr", { hasText: "가상 요청: 3주차 보강 교실" });
     await expect(trow(tp)).toBeVisible(LOAD);

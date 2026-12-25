@@ -7,6 +7,7 @@ import { stuHref as oneHref } from "../../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
 import { band, stat, STATUSES } from "../../../shared/core/naesin_calc";
 import { gridMove, inputGrid } from "../../../shared/ui/grid";
+import { lazyOpts } from "../../../shared/ui/lazy_opts";
 import { mdw, ymdhm } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
@@ -14,7 +15,7 @@ import { orgGo } from "../../../shell/denied";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { scoreSummary } from "./summary";
-import { addRows, cellKey, commitNew, D, type Field, label, newRows, type NewRow, paste, removeRow, ROSTER, saveCell, shown } from "./save";
+import { addRows, cellKey, commitNew, D, type Field, heldInv, label, newRows, type NewRow, paste, removeRow, ROSTER, saveCell, shown } from "./save";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
 
@@ -93,10 +94,16 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   }
   const onEnd = () => { addRows(1, lastOf()); app.redraw(); };
   const move = (e: KeyboardEvent, r: number, c: number) => gridMove(e, r, c, { onEndEnter: onEnd });
-  const sel = (o: { lab: string; val: string; opts: [string, string][]; dis: boolean; r: number; c: number; on: (v: string) => void; k?: string }) =>
+  interface Sel { lab: string; val: string; opts: [string, string][]; dis: boolean; r: number; c: number; on: (v: string) => void }
+  /** 새 줄(몇 줄뿐)의 고르기 칸 */
+  const sel = (o: Sel) =>
     html`<td class="inp sel3"><select aria-label=${o.lab} ?disabled=${o.dis} data-gr=${o.r} data-gc=${o.c} @keydown=${(e: KeyboardEvent) => move(e, o.r, o.c)}
-      @input=${o.k ? D.input(o.k) : null} @change=${(e: Event) => o.on((e.target as HTMLSelectElement).value)}>
-      ${o.opts.map(([v, l]) => html`<option value=${v} ?selected=${(o.k ? D.value(o.k, o.val) : o.val) === v}>${l}</option>`)}</select></td>`;
+      @change=${(e: Event) => o.on((e.target as HTMLSelectElement).value)}>
+      ${o.opts.map(([v, l]) => html`<option value=${v} ?selected=${o.val === v}>${l}</option>`)}</select></td>`;
+  /** 저장된 줄(수백 줄)의 고르기 칸: 보기는 칸을 쓰려는 순간에 채운다(shared/ui/lazy_opts) */
+  const selR = (o: Sel & { k: string }) =>
+    html`<td class="inp sel3"><select ${lazyOpts(o.opts, D.value(o.k, o.val))} aria-invalid=${heldInv(o.k)} aria-label=${o.lab} ?disabled=${o.dis} data-gr=${o.r} data-gc=${o.c} @keydown=${(e: KeyboardEvent) => move(e, o.r, o.c)}
+      @input=${D.input(o.k)} @change=${(e: Event) => o.on((e.target as HTMLSelectElement).value)}></select></td>`;
   const schoolOpts = (cur: number, name: string): [string, string][] => {
     const l: [string, string][] = schools.filter((s) => s.active || s.id === cur).map((s) => [String(s.id), s.name]);
     if (cur && !l.some(([v]) => v === String(cur))) l.unshift([String(cur), name]);
@@ -111,7 +118,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const i = ri++, pi = li++, vcols = vcolsOf(hi);
     const inp = (f: Field, c: number, lab: string, extra = "", cls = "") => {
       const k = cellKey(r.id, f), saved = shown(r, f);
-      return html`<td class="inp ${cls}"><input style=${extra} aria-label=${`${label(r)} ${lab}`} ?disabled=${!ed} data-gr=${i} data-gc=${c} inputmode=${f === "score" ? "decimal" : "text"}
+      return html`<td class="inp ${cls}"><input style=${extra} aria-label=${`${label(r)} ${lab}`} aria-invalid=${heldInv(k)} ?disabled=${!ed} data-gr=${i} data-gc=${c} inputmode=${f === "score" ? "decimal" : "text"}
         .value=${live(D.value(k, saved))} @input=${(e: Event) => { D.input(k)(e); if (f === "score") app.redraw(); }} @blur=${D.blur(k, saved)}
         @change=${(e: Event) => saveCell(app, r.id, f, (e.target as HTMLInputElement).value)}
         @keydown=${(e: KeyboardEvent) => move(e, i, c)}
@@ -128,11 +135,11 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const scoreTd = inp("score", 3, "점수", "font-weight:700");
     return html`<tr data-row=${r.id}>${nf ? html`${nameTd}${scoreTd}` : nothing}
       <td class="c note">${i + 1}</td>
-      ${sel({ lab: `${label(r)} 학교`, val: String(r.school_id), opts: schoolOpts(r.school_id, r.school_name), dis: !ed, r: i, c: 0, k: cellKey(r.id, "school_id"), on: (v) => { void saveCell(app, r.id, "school_id", v).then(() => follow(`tr[data-row="${r.id}"]`)); } })}
-      ${sel({ lab: `${label(r)} 학년`, val: r.grade_at.slice(1), opts: gradeOpts.slice(1), dis: !ed, r: i, c: 1, k: cellKey(r.id, "grade_at"), on: (v) => saveCell(app, r.id, "grade_at", r.level + v) })}
+      ${selR({ lab: `${label(r)} 학교`, val: String(r.school_id), opts: schoolOpts(r.school_id, r.school_name), dis: !ed, r: i, c: 0, k: cellKey(r.id, "school_id"), on: (v) => { void saveCell(app, r.id, "school_id", v).then(() => follow(`tr[data-row="${r.id}"]`)); } })}
+      ${selR({ lab: `${label(r)} 학년`, val: r.grade_at.slice(1), opts: gradeOpts.slice(1), dis: !ed, r: i, c: 1, k: cellKey(r.id, "grade_at"), on: (v) => saveCell(app, r.id, "grade_at", r.level + v) })}
       ${nf ? nothing : html`${nameTd}${scoreTd}`}
       <td class="c">${b ? html`<span class="chip">${b}</span>` : html`<span class="note">-</span>`}</td>
-      ${sel({ lab: `${label(r)} 상태`, val: shown(r, "status"), opts: STATUSES.map((s) => [s, s]), dis: !ed, r: i, c: 4, k: cellKey(r.id, "status"), on: (v) => saveCell(app, r.id, "status", v) })}
+      ${selR({ lab: `${label(r)} 상태`, val: shown(r, "status"), opts: STATUSES.map((s) => [s, s]), dis: !ed, r: i, c: 4, k: cellKey(r.id, "status"), on: (v) => saveCell(app, r.id, "status", v) })}
       ${inp("teacher_name", 5, "담당자")}
       ${hi ? html`${inp("detail_subject", 6, "상세 과목")}${inp("achievement", 7, "성취도")}${inp("rank_grade", 8, "등급")}` : nothing}
       ${inp("memo", hi ? 9 : 6, "비고", "", "l")}

@@ -65,7 +65,7 @@ test("평가·경보 기준: 틀린 값 · 합 100 · [저장] · 새로 고침 
   await shot(page, "02_합100아님_저장꺼짐");
 
   // 2) 음수로 합 100 을 맞추면 그 칸에 빨간 테두리 · 틀린 칸 글 · [저장] 꺼짐(화면). 서버도 칸 이름으로 막음
-  await page.getByRole("button", { name: "고친 것 취소" }).click();
+  await page.getByRole("button", { name: "고친 것 버리기" }).click();
   await w.nth(0).fill(String(Number(S.w0[0]) + 10));
   await w.nth(1).fill(String(Number(S.w0[1]) - 10)); // 둘째 칸(교재)이 5 이면 -5, 합은 그대로 100
   await expect(w.nth(1)).toHaveAttribute("aria-invalid", "true");
@@ -78,8 +78,8 @@ test("평가·경보 기준: 틀린 값 · 합 100 · [저장] · 새로 고침 
   S.used = g.used;
   const neg = await (await request.post(API, { headers: { origin: WEB }, data: { action: "rulesSave", token: S.owner, ws: S.ws, course_id: cid, ...g.rules, weights: { ...g.rules.weights, att: Number(g.rules.weights.att) + 10, book: Number(g.rules.weights.book) - 10 } } })).json();
   expect([neg.ok, neg.error], "서버도 칸 이름으로 막음").toEqual([false, "항목 가중치 교재 칸은 0~100 사이 수로 넣어 주세요."]);
-  await page.getByRole("button", { name: "고친 것 취소" }).click();
-  expect(await vals(), "고친 것 취소 → 처음 값").toEqual(S.w0);
+  await page.getByRole("button", { name: "고친 것 버리기" }).click();
+  expect(await vals(), "고친 것 버리기 → 처음 값").toEqual(S.w0);
 
   // 3) 바른 값: 첫 칸 +5, 마지막 칸 -5(합 100 그대로) → [저장] → 확인 창(학기 · 학생 수) → [취소]면 저장 안 함 → 다시 [저장] → [바꾸기]
   expect(S.used?.students, "보통 묶음에 기록이 있는 학생").toBeGreaterThan(0);

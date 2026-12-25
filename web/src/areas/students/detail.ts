@@ -24,14 +24,14 @@ import { unknownScreen } from "../../shell/denied";
 import { infoCard, openEdit, who } from "./info";
 import { COL_KO, type Detail, label, loadDetail, loadList, type Load, loadTab, retryTab, S, type Student, type TabBundle, toList, toTab } from "./state";
 import { classTab } from "./tab_class";
-import { mockTab, naesinTab } from "./tab_scores";
+import { diagTab, mockTab, naesinTab } from "./tab_scores";
 import { admissionTab, type AdmPart } from "./tab_admission";
 import { ADM, type TabKey } from "./tabline";
 import { thisYear, trackCard, yearsCard } from "./tracks";
 import { admInfoOk, admOpen, foreignRegCard } from "./foreign_reg";
 
 /** 탭마다 부를 묶음 */
-const BUNDLE: Partial<Record<TabKey, TabBundle>> = { mock: "scores", naesin: "scores", class: "cls", record: "adm", essay: "adm", interview: "adm", apply: "adm" };
+const BUNDLE: Partial<Record<TabKey, TabBundle>> = { mock: "scores", naesin: "scores", diag: "scores", class: "cls", record: "adm", essay: "adm", interview: "adm", apply: "adm" };
 /** 탭 줄(이름·차례·숨김·흐리게)은 stutabs.ts 하나 — 같은 학생의 입시 화면(자소서·면접)도 같은 줄(항목 117 E9) */
 /** 옛 탭 주소 → 새 탭(즐겨찾기·옛 링크). 바뀐 내역은 학생 정보 탭 + 바뀐 내역 옆 창으로 */
 const OLD: Record<string, TabKey> = { scores: "mock", admission: "record", history: "info" };
@@ -70,6 +70,7 @@ export function detailMain(app: App): TemplateResult {
   let part: ReturnType<NonNullable<typeof stuSlot.record>> | null = null;
   if (tab === "mock") body = pending(sc, "모의고사", retry) ?? mockTab(app, sc.data!) ?? hiddenTab("모의고사", back);
   else if (tab === "naesin") body = pending(sc, "내신", retry) ?? naesinTab(app, sc.data!) ?? hiddenTab("내신", back);
+  else if (tab === "diag") body = pending(sc, "온라인 진단", retry) ?? diagTab(app, sc.data!) ?? hiddenTab("온라인 진단", back);
   else if (tab === "class") body = pending(S.tabs.cls, "실전특강", retry) ?? classTab(app, S.tabs.cls.data!) ?? hiddenTab("실전특강", back);
   // 입시 등록 여부는 학생 응답의 요약으로 먼저 안다 — 입시 탭 묶음을 기다리지 않고 바로 입시 영역이 받기 시작(앞 학생 요청이 걸려 있어도 곧바로, #193 검수 8)
   else if (tab === "record" && stuSlot.record && (adm.data?.admission?.registered ?? d.summary?.admission?.registered)) {
@@ -116,7 +117,7 @@ function pending<T>(l: Load<T>, what: string, retry: () => void): TemplateResult
 }
 /** 묶음이 null(볼 수 없음)인데 주소로 들어온 경우 */
 const hiddenTab = (what: string, back: () => TemplateResult) => html`<div class="card" data-testid="stu-tab-hidden"><div class="cb">
-  <p style="margin:0 0 12px">이 계정으로는 이 학생의 ${what} 기록을 볼 수 없습니다. 필요하면 원장님께 권한을 요청해 주세요.</p>${back()}</div></div>`;
+  <p style="margin:0 0 12px">이 계정으로는 이 학생의 ${what} 기록을 볼 수 없습니다. 필요하면 관리자에게 권한을 요청하세요.</p>${back()}</div></div>`;
 
 const KIND: Record<string, string> = { students: "학생 정보", class: "실전특강" };
 /** [바뀐 내역] 옆 창(공용 history_drawer — 다른 다섯 메뉴와 같은 모양, 항목 117 뼈대 9절). 머리의 보조 단추로 연다.

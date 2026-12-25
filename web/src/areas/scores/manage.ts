@@ -24,6 +24,12 @@ interface Check {
 interface Pend { file: string; p?: ToolExam; err?: string; subj: "both" | "math" | "sci"; center: string; check?: Check; checking?: boolean; done?: string }
 const P = { list: [] as Pend[], running: false };
 
+/** 나눠 넣기의 센터 [맞춰 볼 글자(normCenter — 서버와 같은 규칙), 파일에 적힌 이름 그대로]. 표기만 다른 것(띄어쓰기 · 끝의 '센터')은 처음 나온 이름 하나로 */
+function centersOf(p: ToolExam): [string, string][] {
+  const m = new Map<string, string>();
+  for (const s of p.students) { const c = normCenter(s.center); if (!m.has(c)) m.set(c, s.center.trim()); }
+  return [...m].sort((a, b) => a[1].localeCompare(b[1], "ko"));
+}
 /** 서버로 보낼 몸통: 고른 센터 줄만, 고르지 않은 과목 점수는 빈 배열(서버가 문항 수만큼 빈칸으로 본다) */
 function payload(x: Pend): Record<string, unknown> {
   const p = x.p!;
@@ -128,30 +134,30 @@ export function manageMain(app: App): TemplateResult {
   // 표 안 할 일은 한 모양(btn sm) — 삭제만 틀의 지우기 색(.bad). 화면 제목과 같은 카드 제목은 뺌(항목 117 총괄 판정 msg_d25bb3d6a1a7)
   return html`<div class="content">
     <div class="card" style="margin-bottom:14px"><div class="cb">
-      ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>수정</th><th>수정자</th><th>성적 입력</th>${adm ? html`<th>설정</th>` : nothing}<th>입력 양식</th>${adm ? html`<th>삭제</th>` : nothing}</tr></thead><tbody>
+      ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>고친 때</th><th>고친 사람</th><th>성적 입력</th>${adm ? html`<th>설정</th>` : nothing}<th>입력 양식</th>${adm ? html`<th>삭제</th>` : nothing}</tr></thead><tbody>
         ${ys.map((y) => list.filter((e) => e.school_year === y).sort((a, b) => a.round - b.round).map((e, i) => html`<tr>
           <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
           <td class="note">${dtcell(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
           <td class="act"><a class="btn sm" href=${mockHref(app, e.id, "input")} @click=${() => { M.year = e.school_year; }}>열기</a></td>
           ${adm ? html`<td class="act"><a class="btn sm" href=${mockHref(app, e.id, "settings")} aria-label=${`${e.school_year}학년도 ${e.round}차 설정`} @click=${() => { M.year = e.school_year; }}>설정</a></td>` : nothing}
-          <td class="act"><button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>입력 양식 내보내기</button></td>
+          <td class="act"><button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내보내기" @click=${() => exportExam(e)}>입력 양식 내보내기</button></td>
           ${adm ? html`<td class="act"><button class="btn sm bad" ?disabled=${DEL.busy} @click=${() => del(app, e)}>삭제</button></td>` : nothing}</tr>`))}
       </tbody></table></div>` : html`<div class="empty">아직 시험이 없습니다.${adm ? " 오른쪽 위 [+ 새 시험 만들기]로 만들거나, 아래 [엑셀 파일 고르기]로 기존 성적입력 툴 엑셀을 가져오세요." : " 시험은 관리 권한으로 만듭니다."}</div>`}
-      <p class="note" style="margin:var(--sp-2) 0 0">입력 양식 · 결과 엑셀 ${qtip("입력 양식 내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내려받기(다시 가져오면 같은 시험). 계산 결과는 [종합성적]·[순위별 정리]의 [결과 엑셀 내보내기]로 받습니다. 보존용 기록은 '과거 자료 보기'를 켰을 때만 들어갑니다.")}</p>
+      <p class="note" style="margin:var(--sp-2) 0 0">입력 양식 · 결과 엑셀 ${qtip("입력 양식 내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내보내기(다시 가져오면 같은 시험). 계산 결과는 [종합성적]·[순위별 정리]의 [엑셀로 내보내기]로 받습니다. 보존용 기록은 '과거 자료 보기'를 켰을 때만 들어갑니다.")}</p>
     </div></div>
     ${adm ? html`<div class="card mk-imp"><div class="ch"><h3>엑셀 가져오기 <span class="note" style="font-weight:400">관리 전용</span></h3></div><div class="cb">
       <p class="note" style="margin:0">구글 시트에서 받은 엑셀(.xlsx)을 여러 개 고릅니다 ${qtip(html`성적을 넣어 두던 구글 시트에서 [파일 → 다운로드 → 엑셀(.xlsx)]로 받은 파일을 여러 개 한꺼번에 고르세요. 학년도·차수·문항·배점·학생 점수·커트라인을 읽습니다. 만점을 넘는 점수는 깎지 않고 그 파일을 넣지 않습니다(목록 표시). 우리 센터 학생은 학생 명부의 학생(이름·센터)과 이어야 하고, 과거 자료용 센터 줄은 성적 보존용 기록으로 들어갑니다. 한 번에 ${(5000).toLocaleString()}칸(학생 줄 × 문항)까지 넣습니다. 넘으면 과목이나 센터를 골라 나눠 넣으세요.`)}</p>
       <div style="margin:8px 0 12px">${filePick({ label: "엑셀 파일 고르기", name: "가져올 엑셀 파일", accept: ".xlsx", multiple: true,
         hint: "여러 개를 한꺼번에 고를 수 있습니다(.xlsx)", onFiles: (fs) => addFiles(app, fs) })}</div>
-      ${P.list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>파일</th><th>학년도</th><th>차수</th><th>수학</th><th>과학</th><th>학생</th><th>커트라인</th><th>나눠 넣기</th><th>미리보기</th></tr></thead><tbody>
+      ${P.list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>파일</th><th>학년도</th><th>차수</th><th>수학</th><th>과학</th><th>학생</th><th>커트라인</th><th>나눠 넣기</th><th>미리 보기</th></tr></thead><tbody>
         ${P.list.map((x) => x.p ? html`<tr>
-          <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis" title=${x.file}>${x.file}</td><td>${x.p.year}</td><td>${x.p.round}차</td>
+          <td class="l" style="max-width:200px;overflow:hidden;text-overflow:ellipsis" title=${x.file}>${x.file}</td><td>${x.p.year}</td><td>${x.p.round}차</td>
           <td>${x.p.config.math.items.length}문항</td><td>${x.p.config.sci.items.length}문항</td><td>${x.p.students.length}명</td><td>${x.p.config.cutoffs.length}줄</td>
           <td style="white-space:nowrap">
             <select class="sel" style="width:auto" aria-label="과목" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.subj = (e.target as HTMLSelectElement).value as Pend["subj"]; void check(app, x); }}>
               ${[["both", "두 과목"], ["math", "수학만"], ["sci", "과학만"]].map(([v, l]) => html`<option value=${v} ?selected=${x.subj === v}>${l}</option>`)}</select>
             <select class="sel" style="width:auto" aria-label="센터" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.center = (e.target as HTMLSelectElement).value; void check(app, x); }}>
-              <option value="">전체 센터</option>${[...new Set(x.p.students.map((s) => normCenter(s.center)))].sort((a, b) => a.localeCompare(b, "ko")).map((c) => html`<option ?selected=${x.center === c}>${c}</option>`)}</select></td>
+              <option value="">전체 센터</option>${centersOf(x.p).map(([c, name]) => html`<option value=${c} ?selected=${x.center === c}>${name}</option>`)}</select></td>
           <td>${statusOf(x)}</td></tr>` : html`<tr><td>${x.file}</td><td colspan="8">${statusOf(x)}</td></tr>`)}
       </tbody></table></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">

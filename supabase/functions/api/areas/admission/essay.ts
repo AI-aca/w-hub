@@ -67,9 +67,11 @@ export default [
         order by t.school_year desc, s.name, s.name_no`;
       const tids = tracks.map((t) => t.track_id as number);
       const rv = await essayReviewWait(tx, tids); // 첨삭 대기(최종제출 + 글마다 학생 마지막 저장 뒤 그 글에 선생님 손 없음) — 홈 할 일과 같은 함수
+      // 글은 문항마다 마지막 것만 보낸다(글자 수는 마지막 글로 셈 — essayCharMap). 앞 글은 시각 · 쓴 사람만(선생님 수정 횟수 · 마지막 저장)
       // 글자 수만 필요하므로 글 대신 길이를 읽는다(원본 getAllPsProgress 와 같은 계산: 표지 빼고 띄어쓰기 포함·제외)
       const rows = tids.length ? await tx`select e.track_id::text as student, e.school_name as school, e.question_label as question, e.writer, e.saved_at,
-          regexp_replace(e.content, '\\[상세분할\\]', '', 'g') as content
+          case when row_number() over (partition by e.track_id, e.school_name, e.question_label, e.content is null order by e.saved_at desc, e.id desc) = 1
+            then regexp_replace(e.content, '\\[상세분할\\]', '', 'g') end as content
         from admission.essays e where e.track_id = any(${tids}::bigint[]) order by e.saved_at, e.id` : [];
       const confs = await tx`select s.school_name as name, s.school_year as "admissionYear", s.include_spaces as "includeSpaces",
           coalesce((select json_agg(json_build_object('label', q.label, 'limit', q.limit_chars,
@@ -133,7 +135,7 @@ export default [
     name: "admEssaySave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id, true);
-      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       const items: SaveItem[] = (Array.isArray(b.items) ? b.items : []).map((x: Record<string, unknown>) => ({ school: str(x.school, 60), label: str(x.label, 40), content: String(x.content ?? "") }));
       const feedback: FbItem[] = (Array.isArray(b.feedback) ? b.feedback : []).map((x: Record<string, unknown>) => ({ school: str(x.school, 60), label: str(x.label, 40), feedback: String(x.feedback ?? ""), ver: Number(x.ver ?? 0) }));
       if (items.length > 50 || feedback.length > 50) fail("한 번에 저장할 문항이 너무 많습니다.");
@@ -146,7 +148,7 @@ export default [
     name: "admEssayLock", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id, true);
-      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       const r = await setLock(tx, c, me.email, b.lock === true, String(b.note ?? ""));
       return { ok: true, changed: r.changed, locked: b.lock === true };
     },
@@ -158,7 +160,7 @@ export default [
     run: async ({ tx, ws, me, body: b, access }) => {
       // school = 반려할 학교(영재학교·과학고 둘 다 지원한 학생 — 그 학교만 풂). 비우면 첫 학교, 지금 지원학교가 아니면 409(다른 학교를 풀지 않음)
       const c = await ctxOf(tx, ws, access!, b.track_id, true, str(b.school, 60), true);
-      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       await unlockFinal(tx, c, me.email);
       return { ok: true, status: "작성중" };
     },
@@ -169,7 +171,7 @@ export default [
     name: "admAnnotSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
-      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       mustBeOpen(c);
       const color = ["red", "green", "blue"].includes(String(b.color)) ? String(b.color) : fail("색을 고르세요.");
       const memo = String(b.memo ?? "").slice(0, 2000);
@@ -202,7 +204,7 @@ export default [
     name: "admAnnotDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
-      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       mustBeOpen(c);
       // 지우기도 연 때의 번호와 같을 때만 — 그사이 다른 선생님이 고친 첨삭을 모르고 지우지 않게(409)
       const id = annotId(b.id), at = baseAtIn(b.base_at);
@@ -218,7 +220,7 @@ export default [
     name: "admEssayAi", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
-      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       const k = keyIn(b), req = str(b.req, 64), kind = kindIn(b.kind);
       blockUndecided(c, kind); // 외고 지원학교 미정: AI 도움받기·체크리스트 막음(54번 3-3)
       await mustSchool(tx, c, k.school); // 모르는 학교면 첫 학교 설정으로 돌리지 않고 멈춤
@@ -247,7 +249,7 @@ export default [
     name: "admEssayAiReset", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
-      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       const k = keyIn(b), kind = kindIn(b.kind);
       mustBeOpen(c);
       // last_id = 화면이 보인 가장 새 결과(admEssayGet 과 같은 차례). 보낸 때만 견주고, 여기서 읽은 것만 지운다(읽은 뒤 나온 새 결과는 남음)

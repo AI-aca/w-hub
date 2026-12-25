@@ -269,8 +269,8 @@ test("4 모의고사: 성적 입력(모의는 센터 전체) → 새로 고침 �
   if (await add.count()) {
     await press(add);
     const ad = page.getByRole("dialog", { name: "학생 넣기" });
-    await type(ad.getByLabel("이름 찾기"), "가상에이");
-    await press(ad.getByRole("button", { name: "찾기" }));
+    await type(ad.getByLabel("이름 검색"), "가상에이");
+    await press(ad.getByRole("button", { name: "검색" }));
     await page.waitForTimeout(800);
     const cand = (await ad.locator("label.item").allInnerTexts()).join(" / ");
     await shot(page, "모의_학생넣기_찾기");
@@ -332,15 +332,17 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
     // [진단하기] → 학생 화면으로 옮겨 3초마다 작업 확인(admJobGet) — 끝날 때까지 그 화면에 둔다
     const fin = op.waitForResponse(async (r) => { if (!(r.request().postData() ?? "").includes("admJobGet")) return false; try { const j = (await r.json()).job; return ["done", "failed", "stopped"].includes(j?.status); } catch { return false; } }, { timeout: 180_000 });
     await row(op, who).getByRole("button", { name: "진단하기" }).click();
+    // 가짜 AI 의 생기부 글은 1학년뿐인데 3-1까지로 골랐으므로 시작 전에 한 번 묻는다
+    await op.getByRole("dialog", { name: "반영 학기 확인" }).getByRole("button", { name: "그대로 진행" }).click({ timeout: 60_000 });
     const jr = await (await fin).json();
     expect(jr.job.status, `원장 진단 작업: ${jr.job.error ?? ""}`).toBe("done");
     await oc.close();
   }
   await page.reload(); await idle(page);
-  await expect(row(page, who).getByRole("link", { name: "결과표 보기" }), "원장 진단 뒤 선생님 화면에 결과표").toBeVisible({ timeout: 30_000 });
+  await expect(row(page, who).getByRole("link", { name: "결과표 · 점수 근거" }), "원장 진단 뒤 선생님 화면에 결과표").toBeVisible({ timeout: 30_000 });
   const scoreTxt = (await row(page, who).innerText()).replace(/\s+/g, " ");
   done("5a2. (원장이 진단한 뒤) 선생님 목록에 결과표 보기", "새로 고친 뒤 남음", scoreTxt.slice(0, 100));
-  await press(row(page, who).getByRole("link", { name: "결과표 보기" }));
+  await press(row(page, who).getByRole("link", { name: "결과표 · 점수 근거" }));
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".dg-ring .c b").first()).toBeVisible();
   const tabs = await rep.getByRole("tab").allInnerTexts();
@@ -358,7 +360,7 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
   await idle(page);
   const TXT = "가상 에이 학생이 쓴 지원 동기 첫 문단입니다.";
   await type(page.locator("textarea.ps-ta").first(), TXT);
-  await press(page.getByRole("button", { name: "저장하기" }));
+  await press(page.getByRole("button", { name: "저장", exact: true }));
   await press(page.getByRole("dialog", { name: "자소서 저장" }).getByRole("button", { name: "저장", exact: true }));
   await expect(page.locator(".head .savest")).toHaveText("저장됨", { timeout: 15_000 });
   await page.reload(); await idle(page);
@@ -389,7 +391,7 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
   await shot(page, "면접_예상질문_편집");
   const who2 = page.locator("[data-act=iq-make-who]");
   await expect(who2, "편집 선생님에게 누가 만드는지 한 줄").toHaveText("예상질문은 관리 권한 선생님이 만듭니다.");
-  const emptyLine = (await who2.innerText()) + (iqTxt.includes("미생성") ? " (미생성)" : "");
+  const emptyLine = (await who2.innerText()) + (iqTxt.includes("아직 없음") ? " (아직 없음)" : "");
   done("5d. 면접 → 학생 → 생기부 기반 예상질문(편집: 만들기 단추 없음)", "-", `단추 ${mk}개 · ${emptyLine}`);
   await page.goto(`/#/${WS}/interview/mock`);
   clicks++;

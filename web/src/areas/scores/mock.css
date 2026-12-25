@@ -2,16 +2,23 @@
 /* 조건 줄(cond.ts): 학생 고르기 칸 넓이 */
 .cond .mk-find{width:180px}
 .cond .mk-stu{min-width:170px}
-.cond .mk-exam{max-width:320px}
+/* 시험 · 학생 고르기 칸 폭은 가장 긴 이름대로(원장님 12-24 — 상한 304 · 170px 에서 이름이 잘림). 한 줄에 안 들어가면 다음 줄로 */
+@media (min-width:768px){.cond .cond-lead select.sel.mk-exam,.cond select.sel.mk-stu{width:auto;max-width:100%}}
 .cond .mk-step{display:inline-flex;gap:var(--sp-1)}
 .cond .mk-past{display:flex;gap:var(--sp-1);align-items:center;white-space:nowrap;font-size:var(--fs-m);color:var(--ink2)}
 /* 성적 입력표: 표 안 칸은 30px(화면_기준 4-2 — 표 칸은 줄 높이를 꽉 채우지 않는다) */
 table.g.mki{width:100%}
+/* 표가 상자보다 넓어 오른쪽에 칸이 더 있을 때(markMore 의 data-more): 한 줄 알림 + 좁은 화면과 같은 진한 흐림(칸 바탕이 옅어 보통 흐림은 묻혔다) */
+.mki-more{display:none;font-weight:600;color:var(--ink2)}
+.content:has(.gridwrap[data-more*="r"]>table.mki) .mki-more{display:inline}
+.gridwrap[data-more*="r"]:has(>table.mki)::after{background:linear-gradient(90deg,transparent,var(--line))}
 table.g.mki td.inp input{height:30px}
+table.g.mki td.inp.lock{background:var(--line)} /* 과목 선생님에게 잠긴 남의 과목 칸 — 셈 칸 · 줄무늬 바탕보다 진하게(총괄 사진 판정 12-25) */
+table.g.mki td.inp.lock input:disabled{color:var(--ink2);opacity:1}
 /* 결과 표(table.t): 머리 여러 줄이 함께 붙어 있게(줄마다 위 자리), 가운데 맞춤, 접기·과거 자료 줄 */
 table.t.mkr th,table.t.mk-tr th{text-align:center}
-table.t.mkr thead tr.r2 th,table.t.mk-tr thead tr.r2 th{top:34px}
-table.t.mkr thead tr.r3 th{top:68px}
+table.t.mkr thead tr.r2 th,table.t.mk-tr thead tr.r2 th{top:var(--head2,42px)}
+table.t.mkr thead tr.r3 th{top:var(--head3,84px)}
 table.t.mkr th.grp,table.t.mk-tr th.grp{border-left:1px solid var(--line)}
 table.t.mkr th.click{cursor:pointer}
 table.t.mkr td,table.t.mkr th,table.t.mk-tr td,table.t.mk-tr th{white-space:nowrap}

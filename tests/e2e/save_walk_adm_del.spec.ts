@@ -75,7 +75,7 @@ test("자소서 AI 결과 초기화: 묻기 · 서버 오류·끊김이면 남�
   await openAs(page, "owner@test.kr", essay());
   const tab = () => page.getByRole("tab", { name: /AI 도움/ }).click();
   await tab();
-  const card = page.locator(".ps-side"), del = card.getByRole("button", { name: "초기화", exact: true }), ask = dlg(page, "AI 도움받기 초기화"), yes = ask.getByRole("button", { name: "삭제", exact: true });
+  const card = page.locator(".ps-side"), del = card.getByRole("button", { name: "결과 삭제", exact: true }), ask = dlg(page, "AI 도움받기 결과 삭제"), yes = ask.getByRole("button", { name: "삭제", exact: true });
   const press = async () => { await expect(del).toBeEnabled({ timeout: 15_000 }); await del.click(); await yes.click(); };
   const n = async () => (await db`select 1 from admission.ai_results where track_id = ${S.tid}`).length;
   await expect(card).toContainText("가상 AI 결과 하나");

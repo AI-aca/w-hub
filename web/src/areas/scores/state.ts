@@ -8,6 +8,7 @@ import { errMsg, every } from "../../shared/ui/ui";
 import { syncGuard } from "../../shared/ui/cell_queue";
 import type { App } from "../../shell/app";
 import { parseRoute } from "../../shared/core/route";
+import { sameSubj, subjKey } from "../../shared/core/subject_name";
 
 export type Subj = "math" | "sci";
 export const SUBJ_KO: Record<Subj, string> = { math: "수학", sci: "과학" };
@@ -24,7 +25,11 @@ export interface Exam {
   areas: Record<Subj, string[]>; in_mock_total: boolean; ver: number;
   revs: Record<Subj, number>; updated_at: string; updated_by: string; updated_by_name?: string;
 }
-export interface Sheet { exam: Exam; items: Record<Subj, Item[]>; cutoffs: Cutoff[]; takers: Taker[] }
+/** own = 실전특강 과목 선생님이 맡은 과목(서버 lib/mock_own.ts) — 그 과목 칸만 고친다. 없으면 제한 없음. 칸마다 고칠 수 있는지는 ownItem */
+export interface Sheet { exam: Exam; items: Record<Subj, Item[]>; cutoffs: Cutoff[]; takers: Taker[]; own?: { name: string; key: Subj }[] }
+/** 이 문항 칸을 이 계정이 고칠 수 있는 과목인가(서버 ownArea 와 같은 규칙 — 막는 것은 서버, 화면은 미리 잠그기만) */
+export const ownItem = (s: Sheet, sb: Subj, it: Item): boolean =>
+  !s.own || s.own.some((o) => o.key === sb && (subjKey(o.name) === SUBJ_KO[sb] || sameSubj(it.area, o.name)));
 /** mockChanged 응답: 처음·전체(full) = 시험 한 장, 아니면 바뀐 줄만 */
 interface Changed extends Partial<Sheet> { full: boolean; at: string; ver?: number; revs?: Record<Subj, number>; removed?: number[]; exam?: Exam }
 
@@ -42,6 +47,8 @@ export const M = {
   view: "math" as Subj | "all", mode: "stu" as "stu" | "class" | "center",
   /** 종합성적의 보기(주소 w=sum · b=견줄 시험 id): 이 시험 | 시험 둘 합계(pair.ts) */
   pair: false, pairId: 0,
+  /** 종합성적에서 고른 반(주소 k, 지금 수강 중인 반 — class_pick.ts). 빈 값 = 전체 */
+  cls: "",
   /** 바뀐 줄만 받기의 기준 시각(서버가 준 at) */
   at: "",
   stop: null as null | (() => void),
@@ -55,18 +62,18 @@ export const busy = (): boolean => G.inflight > 0;
 token.onChange(() => { M.stop?.(); M.stop = null; M.watchId = 0; });
 export function reset(ws: string): void {
   M.stop?.();
-  Object.assign(M, { ws, list: null, err: "", year: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, viewers: [], fresh: "", center: "", grade: "", showPast: false, stu: "", open: false, view: lastView(), mode: "stu", pair: false, pairId: 0, at: "", stop: null, watchId: 0 });
+  Object.assign(M, { ws, list: null, err: "", year: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, viewers: [], fresh: "", center: "", grade: "", showPast: false, stu: "", open: false, view: lastView(), mode: "stu", pair: false, pairId: 0, cls: "", at: "", stop: null, watchId: 0 });
   G = syncGuard();
 }
 
 /** 주소 조건 ↔ 상태(기본값은 주소에 적지 않음) */
-export const qOf = (): Record<string, string | number> => ({ c: M.center, g: M.grade, p: M.showPast ? 1 : 0, s: M.stu, o: M.open ? 1 : 0, v: M.view === "math" ? "" : M.view, m: M.mode === "stu" ? "" : M.mode, w: M.pair ? "sum" : "", b: M.pair && M.pairId ? M.pairId : "" });
+export const qOf = (): Record<string, string | number> => ({ c: M.center, g: M.grade, p: M.showPast ? 1 : 0, s: M.stu, o: M.open ? 1 : 0, v: M.view === "math" ? "" : M.view, m: M.mode === "stu" ? "" : M.mode, w: M.pair ? "sum" : "", b: M.pair && M.pairId ? M.pairId : "", k: M.cls });
 export function applyQ(q: Record<string, string>): void {
   M.center = q.c ?? ""; M.grade = GRADES.includes(q.g ?? "") || q.g === "none" ? q.g : ""; M.showPast = q.p === "1"; M.stu = q.s ?? ""; M.open = q.o === "1";
   M.view = q.v === "sci" || q.v === "all" || q.v === "math" ? q.v : lastView();
   if (q.v) rememberView(M.view);
   M.mode = q.m === "class" || q.m === "center" ? q.m : "stu";
-  M.pair = q.w === "sum"; M.pairId = Number(q.b) || 0;
+  M.pair = q.w === "sum"; M.pairId = Number(q.b) || 0; M.cls = q.k ?? "";
 }
 /** 성적 입력 보기 갈래는 이 브라우저에 기억(주소에 없을 때 쓰는 값) */
 const VKEY = "whub.mock.view";
@@ -86,7 +93,7 @@ export function listSync(): void {
   Object.assign(row, { ver, title, school_year, round, in_mock_total, takers: s.takers.length });
 }
 
-const sheetOf = (r: Changed): Sheet => ({ exam: r.exam!, items: r.items!, cutoffs: r.cutoffs!, takers: r.takers! });
+const sheetOf = (r: Changed): Sheet => ({ exam: r.exam!, items: r.items!, cutoffs: r.cutoffs!, takers: r.takers!, own: r.own });
 /** keep: 화면을 비우지 않고 다시 받는다(저장 실패 뒤·문항 줄 바뀜 등). 시험 한 장 전체(mockChanged 처음 받기 = mockGet 과 같은 시험 + 기준 시각).
  *  늦게 온 응답이 더 새 값을 덮지 않게(원본 reloadExam L652~L677 과 같은 목적): 받는 사이에 내 저장이 있었거나 저장 중이면 그 응답은 버리고,
  *  저장이 끝난 뒤 한 번 더 받는다. 더 나중에 시작한 받기가 있으면 앞 응답도 버린다. */
@@ -120,7 +127,7 @@ export async function syncSheet(app: App, id: number): Promise<void> {
   else {
     const gone = new Set(r.removed ?? []), got = new Map((r.takers ?? []).map((x) => [x.id, x]));
     const takers = s.takers.filter((x) => !gone.has(x.id) && !got.has(x.id)).concat([...got.values()]).sort((a, b) => a.id - b.id);
-    M.sheet = r.exam ? { exam: r.exam, items: r.items ?? s.items, cutoffs: r.cutoffs ?? s.cutoffs, takers } : { ...s, exam: { ...s.exam, revs: r.revs ?? s.exam.revs }, takers };
+    M.sheet = r.exam ? { exam: r.exam, items: r.items ?? s.items, cutoffs: r.cutoffs ?? s.cutoffs, takers, own: r.own } : { ...s, exam: { ...s.exam, revs: r.revs ?? s.exam.revs }, takers, own: r.own };
   }
   M.at = r.at;
   app.redraw();

@@ -35,7 +35,7 @@ export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중
 /** 탭 줄 = 학생 한 명 화면의 탭 줄 그대로(학생 정보 · 내신 · 모의고사 · 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕 · 실전특강 — 항목 117 E9, 같은 학생은 한 틀).
  *  켜진 탭 = 지금 메뉴(자소서 편집·보기 = 자소서, 예상질문 = 면접). 점수 근거는 탭이 아니라 [생기부] 탭 안. 주소는 그대로(자소서·면접 탭은 학생 화면의 그 탭으로).
  *  학생 정보를 아직 받지 않았거나 학생 권한으로 못 여는 학생(stuSlot.away)은 입시 탭만: 생기부 · 자소서 · 면접(이 화면의 주소).
- *  작업공간 A 의 '생기부 분석만' 학생(입시 관리 끔, 0025 · 항목 116)은 그때 자소서·면접 탭을 내지 않는다(학생 화면 줄은 '대상 아님'으로 흐리게) */
+ *  작업공간 A 의 '생기부 진단만' 학생(입시 관리 끔, 0025 · 항목 116)은 그때 자소서·면접 탭을 내지 않는다(학생 화면 줄은 '대상 아님'으로 흐리게) */
 export function essayTabs(app: App, sid: string, tid: number) {
   openStudent(app, sid);
   const row = stuSlot.tabs?.(app, sid, tabOfMenu(app.route.menu) ?? "record");
@@ -72,8 +72,8 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     tabs: essayTabs(app, sid, tid), tab: "essay",
     // 저장 표시(공용): 저장한 뒤 다시 고치면 '저장됨'을 지운다(아래 안내 띠가 '저장하지 않은 고친 글'을 알림)
     save: ed ? saveState(E.st === "saved" && dirty() ? "" : E.st, { detail: E.stMsg, retry: E.st === "failed" ? () => void save(app) : undefined }) : nothing,
-    primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !dirty()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장하기"}</button>` : undefined,
-    actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>보기·PDF</a>
+    primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !dirty()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장"}</button>` : undefined,
+    actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>보기·인쇄</a>
       ${ed && open ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 자소서를 씁니다" @click=${() => void copyLink({ track_id: tid })}>학생 링크 복사</button>` : nothing}
       ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}`, // [최종 제출 반려]는 머리가 아니라 최종 제출 안내 띠 안(머리 단추가 다섯이면 [저장하기]가 둘째 줄로 내려감 — 원장님 지적 12-23)
   })}<div class="content">
@@ -96,7 +96,7 @@ function callouts(app: App, open: boolean): TemplateResult {
       ? html` <button class="btn sm" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy || !open} @click=${() => unlockFinal(app)}>${two ? `${cs?.name ?? ""} ` : ""}최종 제출 반려</button>` : nothing}`)
     : p.essay_teacher_lock ? line(html`선생님 잠금 — 학생은 읽기만 합니다.${p.essay_lock_note ? html` <span style="white-space:pre-wrap">메모: ${p.essay_lock_note}</span>` : nothing}`)
     : !open ? line("입시 관리를 끝냈거나 보관한 학생이라 볼 수만 있습니다.")
-    : !can(app, "admission", "editor") ? line("열람 권한이라 볼 수만 있습니다(고치려면 원장님께 입력 권한 요청).", "essay-viewer")
+    : !can(app, "admission", "editor") ? line("열람 권한이라 볼 수만 있습니다(고치려면 관리자에게 입력 권한 요청).", "essay-viewer")
     : nothing;
   return html`${why}${d.target === UNASSIGNED ? line("지원학교 미정 — 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문은 지원학교를 정한 뒤 됩니다(지원·합격 › 합격·링크 표의 [고치기]).") : nothing}`;
 }
@@ -126,7 +126,7 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
           @select=${(e: Event) => pick(app, e, it, null, 0)} @mouseup=${(e: Event) => pick(app, e, it, null, 0)} @keyup=${(e: Event) => pick(app, e, it, null, 0)}></textarea>`)}
     <div class="ps-row" style="margin-top:6px">
       ${counter(n, lim, true)}<span class="note">${(curSchool()?.conf ?? E.data!.conf)?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
-      ${E.texts[it.key] !== undefined && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 수정됨 (저장 불가)</span>` : nothing}
+      ${E.texts[it.key] !== undefined && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 바뀜 (저장 불가)</span>` : nothing}
     </div>
     ${movedNote(`essay.${E.tid}.${it.key}`, moved, app.redraw)}
   </div></div>`;
@@ -162,15 +162,15 @@ function history(app: App, it: Item, canEdit: boolean): TemplateResult {
   const list: typeof rows = [];
   for (const r of rows) if (r.content !== list.at(-1)?.content) list.push(r);
   if (!list.length) return html`<span class="note">저장한 글이 아직 없습니다.</span>`;
-  return html`<select class="sel" aria-label="과거 버전" .value=${E.hist} @change=${async (e: Event) => {
+  return html`<select class="sel" aria-label="이전 버전" .value=${E.hist} @change=${async (e: Event) => {
     const sel = e.target as HTMLSelectElement, r = list.find((x) => String(x.id) === sel.value);
     sel.value = "";
     if (!r || !canEdit) { if (r) showOld(r); return; }
-    if (await ask("과거 버전으로 되돌리기", html`${nw(ymdhm(r.saved_at))} 에 저장한 글로 칸을 되돌리시겠습니까? 저장하지 않으면 지금 저장된 글이 그대로 남습니다.`, "되돌리기")) { E.texts[it.key] = r.content ?? ""; app.redraw(); }
-  }}><option value="">과거 버전 ${list.length}개</option>
+    if (await ask("이전 버전으로 되돌리기", html`${nw(ymdhm(r.saved_at))} 에 저장한 글로 칸을 되돌리시겠습니까? 저장하지 않으면 지금 저장된 글이 그대로 남습니다.`, "되돌리기")) { E.texts[it.key] = r.content ?? ""; app.redraw(); }
+  }}><option value="">이전 버전 ${list.length}개</option>
     ${list.map((r, i) => html`<option value=${String(r.id)}>${ymdhm(r.saved_at)} · ${r.writer === "학생" ? "학생" : r.writer === "선생님" ? `선생님${r.by_name ? `(${r.by_name})` : ""}` : "옮겨 온 글"} 저장${i === 0 ? " (최신)" : ""}</option>`)}</select>`;
 }
-const showOld = (r: { saved_at: string; content: string | null }) => openDialog(`과거 버전 — ${ymdhm(r.saved_at)}`, () =>
+const showOld = (r: { saved_at: string; content: string | null }) => openDialog(`이전 버전 — ${ymdhm(r.saved_at)}`, () =>
   html`<div class="db"><div class="ps-read">${(r.content ?? "").split(SPLIT).join("\n\n")}</div></div>`, { leave: null });
 
 async function lockToggle(app: App): Promise<void> {

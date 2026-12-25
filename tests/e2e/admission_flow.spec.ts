@@ -1,5 +1,5 @@
 // 항목 117 PR 4: 가상 학생으로 입시 세 줄기를 홈에서 처음부터 끝까지 화면으로 — 걸음마다 누른 수(clicks.json)와 1440 사진(첫·끝 화면은 1024·390 도).
-//   생기부: 홈 → 위 띠 [생기부] → [+ 학생 등록] → [생기부 올리기](반영 학기) → 진단(가짜 AI) → 진단 결과표 큰 창(학부모용·교사용) → 점수 근거 → 앞·뒤 학생 → 인쇄 미리 보기
+//   생기부: 홈 → 위 띠 [생기부] → [+ 학생 등록] → [생기부 올리기](반영 학기) → 진단(가짜 AI) → 진단 결과표 큰 창(학부모용·선생님용) → 점수 근거 → 앞·뒤 학생 → 인쇄 미리 보기
 //   자소서: 위 띠 [지원·합격] → [입시 정보]에서 지원학교(자소서 문항이 지원학교마다라 먼저) → 위 띠 [자소서] → [보기] 큰 창 → [첨삭] 화면 → [저장하기]
 //   지원·합격: 위 띠 [지원·합격] → 합불 적기(1차 합) → [링크](배포용 링크 복사)
 //   저장소·AI 작업은 가짜 응답이고, 진단 결과는 시험 DB 에 가상 값을 넣는다. 자료는 모두 가상(이름·학교). 입시 영역·AI 키 자리는 이 시험 DB 에서만 켠다.
@@ -111,7 +111,7 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   // 작업공간 A 시험 자료는 센터가 여럿이라 센터 칸이 늘 있다(검수 L4 — 없으면 건너뛰지 않고 실패)
   await expect(ctr).toBeVisible();
   await pick(ctr, { index: 1 });
-  // 구분: 생기부 메뉴에서 열면 '생기부 분석만'이 미리 골라진다 — 자소서·지원·합격까지 하려면 '입시 관리'로
+  // 구분: 생기부 메뉴에서 열면 '생기부 진단만'이 미리 골라진다 — 자소서·지원·합격까지 하려면 '입시 관리'로
   await pick(reg.getByLabel("입시 구분"), "manage");
   await shot(page, "학생등록_창");
   await press(reg.getByRole("button", { name: "등록", exact: true }));
@@ -142,31 +142,31 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await shot(page, "생기부올리기_창");
   await press(up.getByRole("button", { name: "올리고 진단하기" }));
   await expect(up).toHaveCount(0, { timeout: 15_000 });
-  await expect(row(page).getByRole("link", { name: "결과표 보기" })).toBeVisible({ timeout: 15_000 });
+  await expect(row(page).getByRole("link", { name: "결과표 · 점수 근거" })).toBeVisible({ timeout: 15_000 });
   await expect(row(page)).toContainText(String(sc.currentTotal));
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await shot(page, "진단_끝난_목록");
   done("생기부 올리기 → 진단");
 
-  await press(row(page).getByRole("link", { name: "결과표 보기" }));
+  await press(row(page).getByRole("link", { name: "결과표 · 점수 근거" }));
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".bv-t")).toContainText(NAME);
   await idle(page);
   await shot(page, "진단결과표_학부모용");
-  await press(rep.getByRole("tab", { name: "교사용" }));
-  await expect(rep.getByRole("tab", { name: "교사용" })).toHaveAttribute("aria-selected", "true");
-  await shot(page, "진단결과표_교사용");
+  await press(rep.getByRole("tab", { name: "선생님용" }));
+  await expect(rep.getByRole("tab", { name: "선생님용" })).toHaveAttribute("aria-selected", "true");
+  await shot(page, "진단결과표_선생님용");
   await press(rep.getByRole("tab", { name: "점수 근거" }));
   const basis = page.getByRole("dialog", { name: "점수 근거" });
   await expect(basis.locator(".bv-t")).toContainText(NAME);
   await shot(page, "점수근거");
-  done("진단 결과표(학부모용 → 교사용) → 점수 근거");
+  done("진단 결과표(학부모용 → 선생님용) → 점수 근거");
 
-  const move = basis.getByRole("link", { name: /앞 학생|뒤 학생/ });
+  const move = basis.getByRole("link", { name: /앞 학생|다음 학생/ });
   await press(move.first());
   await expect(page.getByRole("dialog").locator(".bv-t")).toContainText(PEER);
   await shot(page, "앞뒤학생_넘김");
-  await press(page.getByRole("dialog").getByRole("link", { name: /앞 학생|뒤 학생/ }).first());
+  await press(page.getByRole("dialog").getByRole("link", { name: /앞 학생|다음 학생/ }).first());
   await expect(page.getByRole("dialog").locator(".bv-t")).toContainText(NAME);
   done("앞·뒤 학생 넘기기(갔다 오기)");
 
@@ -203,7 +203,7 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await idle(page);
   await expect(page.locator(".head")).toContainText(NAME);
   await type(page.locator("textarea.ps-ta").first(), "가상 학생이 쓴 첫 문단입니다. 선생님이 첨삭 화면에서 고쳐 저장합니다.");
-  await press(page.getByRole("button", { name: "저장하기" }));
+  await press(page.getByRole("button", { name: "저장", exact: true }));
   await press(page.getByRole("dialog", { name: "자소서 저장" }).getByRole("button", { name: "저장", exact: true })); // 저장 전 확인 창(원본 #btn-save-ps)
   await expect(page.locator(".head .savest"), "서버가 답한 뒤 머리 저장 표시").toHaveText("저장됨", { timeout: 15_000 });
   await expect(page.getByText("저장하지 않은 고친 글이 있습니다")).toHaveCount(0);

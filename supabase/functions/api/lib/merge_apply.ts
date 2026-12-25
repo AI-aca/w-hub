@@ -193,6 +193,7 @@ export async function undo(tx: Tx, ws: string, id: number, by: string): Promise<
       const oq = (await tx`select id::int as id from people.merge_queue where workspace_id = ${ws} and status = 'done'
                          and payload->'decision'->>'to' = ${d!.created} and id <> ${id} and id <> ${d!.sib ?? 0} order by id`).map((r) => r.id as number);
       const others = oq.length ? (await loadItems(tx, oq)).map((x) => `${SRC_KO[x.source]} ${nm(x)}`) : [];
+      if (oq.length) for (const x of await tx`select split_part(source_key, '⏐', 1) as name from people.merge_queue where id = any(${oq}::bigint[]) and source = 'diag' order by id`) others.push(`온라인 진단 ${x.name}`);
       const [s] = await tx`select name, name_no::int as no from people.students where id = ${d!.created}::uuid`;
       fail(`이때 새로 만든 학생 ${s.no ? s.name + s.no : s.name}에 그 뒤 다른 자료가 이어져 되돌릴 수 없습니다(${left.join(", ")}). ` +
         (others.length ? `[고른 것]에서 같은 학생에 합친 ${others.join(", ")} 건을 먼저 되돌리세요.` : "그 학생 화면에서 그 자료를 먼저 정리한 뒤 되돌리세요."), 409, "conflict");

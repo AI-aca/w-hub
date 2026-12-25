@@ -5,7 +5,7 @@ import type { App } from "../../shell/app";
 import { kstDay } from "../../shared/core/kst";
 import type { AdmSum, TabSummary } from "./state";
 
-export type TabKey = "info" | "mock" | "naesin" | "class" | "record" | "essay" | "interview" | "apply";
+export type TabKey = "info" | "mock" | "naesin" | "diag" | "class" | "record" | "essay" | "interview" | "apply";
 export const ADM: readonly TabKey[] = ["record", "essay", "interview", "apply"];
 const UNSET = "지원학교 미정";
 
@@ -18,7 +18,7 @@ const md = (at: string | null) => {
   const d = new Date(at), day = /^\d{4}-\d{2}-\d{2}$/.test(at) || Number.isNaN(d.getTime()) ? at : kstDay(d);
   return `${Number(day.slice(5, 7))}.${Number(day.slice(8, 10))}`;
 };
-/** 작업공간 A '생기부 분석만'(입시 관리 끔): 자소서·면접·지원·합격은 대상 아님 */
+/** 작업공간 A '생기부 진단만'(입시 관리 끔): 자소서·면접·지원·합격은 대상 아님 */
 const recOnly = (app: App, t: AdmSum) => app.ws !== "yonsei" && t.work_manage === false;
 const hasEssay = (t: AdmSum) => !!t.essay_at || t.essay_status !== "작성전";
 const res = (t: AdmSum) => [t.result_1st, t.result_2nd, t.result_final, t.gifted_school, t.gifted_1st, t.gifted_2nd, t.gifted_final].some(Boolean)
@@ -37,6 +37,11 @@ export function tabLine(app: App, sum: TabSummary | undefined, key: TabKey): Tab
     const n = sum.naesin;
     if (!n) return { hidden: true, dim: false, line: "" };
     return n.n && n.last ? ok(`${n.last.school_year} ${n.last.semester}학기 ${n.last.period}`) : none("기록 없음");
+  }
+  if (key === "diag") {
+    const g = sum.diag;
+    if (!g) return { hidden: true, dim: false, line: "" };
+    return g.n ? ok(g.last ? `${g.n}회 · ${md(g.last)}` : `${g.n}회`) : none("기록 없음");
   }
   if (key === "class") {
     const c = sum.class;

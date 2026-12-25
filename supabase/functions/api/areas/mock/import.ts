@@ -11,7 +11,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { type AreaAccess, inCenters } from "../../lib/perm.ts";
 import { Fail, fail, str } from "../../lib/util.ts";
 import { checkScore, type Num, R9 } from "../../lib/mock_calc.ts";
-import { areasOf, bump, DEF_AREAS, examOf, type Item, loadSheet, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
+import { areasOf, bump, DEF_AREAS, examOf, type Item, loadSheet, prevGrades, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
 import { dupRound, ensureSections, type ItemIn, itemsIn, lockRound, numOrNull, roundOf, saveItems, sameItems, yearOf } from "./exams.ts";
 import { setLog } from "../../lib/mock_setup.ts";
 import { liveStudents } from "../../lib/student_live.ts";
@@ -22,6 +22,16 @@ export const MAX_CELLS = 5000;
 const MAX_ROWS = 3000, MAX_CUTS = 20;
 /** 센터 글자 정리(원본 normCenter L1413): 공백 빼고 끝의 '센터' 떼기(‘센터’ 한 글자만이면 그대로) */
 const normCenter = (v: unknown) => { const t = String(v ?? "").replace(/\s+/g, ""); return t !== "센터" ? t.replace(/센터$/, "") : t; };
+
+interface CenterRow { id: number; name: string; kind: string }
+/** 센터 명부의 이름·옛 이름을 파일 글자와 같은 규칙(normCenter)으로 다듬어 찾는다. 파일 글자는 띄어쓰기와 끝의 '센터'가 빠져 있어,
+ *  이름이 '가명 센터'·'가명 1' 같은 센터는 그대로 견주면 W-HUB 에서 내보낸 엑셀도 다시 못 올린다. 지금 운영 센터가 먼저인 것은 org.center_match 와 같다 */
+async function looseCenters(tx: Tx, ws: string, text: string): Promise<CenterRow[]> {
+  const all = await tx`select id::int as id, name, kind, aliases from org.centers where workspace_id = ${ws} order by id`;
+  const hit = all.filter((c) => [c.name, ...((c.aliases ?? []) as string[])].some((n) => normCenter(n) === text));
+  const cur = hit.filter((c) => c.kind === "current");
+  return (cur.length ? cur : hit) as unknown as CenterRow[];
+}
 
 interface Row { name: string; center: string; m: Num[]; s: Num[] }
 interface CenterHit { text: string; id: number; name: string; kind: string; n: number }
@@ -85,7 +95,8 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   for (const text of [...new Set(sel.map((r) => r.center))]) {
     const n = sel.filter((r) => r.center === text).length;
     if (!text) { errors.push(`센터가 빈 줄 ${n}줄`); continue; }
-    const use = await tx`select id::int as id, name, kind from org.center_match(${ws}, ${text})`;
+    let use: CenterRow[] = await tx`select id::int as id, name, kind from org.center_match(${ws}, ${text})`;
+    if (!use.length) use = await looseCenters(tx, ws, text);
     if (use.length !== 1) { errors.push(use.length ? `센터 '${text}' 가 명부의 ${use.map((c) => c.name).join("·")} 중 어느 것인지 정할 수 없습니다(${n}줄)` : `센터 명부에 없는 센터 '${text}'(${n}줄) — 과거 자료용 센터는 옛 자료 옮기기에서 만듭니다`); continue; }
     if (!inCenters(access, use[0].id as number)) { errors.push(`담당 센터가 아닌 '${use[0].name}' 줄 ${n}줄`); continue; }
     centers.push({ text, id: use[0].id as number, name: use[0].name as string, kind: use[0].kind as string, n });
@@ -95,7 +106,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   const studs = cur.length ? await tx`select id::text as id, name || case when name_no > 0 then name_no::text else '' end as label, center_id::int as center_id
                                       from people.students where workspace_id = ${ws} and status = 'active' and center_id = any(${cur.map((c) => c.id)})` : [];
   const byKey = new Map<string, string[]>();
-  for (const s of studs) { const k = `${s.center_id}|${s.label}`; byKey.set(k, [...(byKey.get(k) ?? []), s.id as string]); }
+  for (const s of studs) { const k = `${s.center_id}|${String(s.label).replace(/\s+/g, "")}`; byKey.set(k, [...(byKey.get(k) ?? []), s.id as string]); }
   const targets: Target[] = [], none: string[] = [], many: string[] = [];
   for (const r of sel) {
     const c = centers.find((x) => x.text === r.center);
@@ -220,9 +231,11 @@ export default [
       }
       // 응시 줄: 명부 학생은 (시험, 학생), 보존용 기록은 (시험, 센터, 이름)으로 찾고 없으면 만든다. 잇는 학생은 먼저 잠그고 보관 안 했는지 다시 봄
       await liveStudents(tx, ws, p.targets.flatMap((t) => (t.student_id ? [t.student_id] : [])));
+      // 새 응시 줄의 학년은 같은 학년도 앞 차수에서([+ 학생 넣기]와 같은 규칙, 총괄 결정 12-25). 앞 차수에 없으면 빈칸, 이미 있는 줄의 학년은 바꾸지 않는다
+      const grades = await prevGrades(tx, ws, p.year, p.round, p.targets.flatMap((t) => (t.student_id ? [t.student_id] : [])));
       for (const t of p.targets) {
         if (t.student_id) {
-          await tx`insert into assess.attempts (assessment_id, center_id, student_id, created_by, updated_by) values (${examId}, ${t.center_id}, ${t.student_id}, ${me.email}, ${me.email})
+          await tx`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, created_by, updated_by) values (${examId}, ${t.center_id}, ${t.student_id}, ${grades.get(t.student_id) ?? null}, ${me.email}, ${me.email})
                    on conflict (assessment_id, student_id) where kind = 'mock' and student_id is not null do nothing`;
         } else {
           await tx`insert into assess.attempts (assessment_id, center_id, taker_name, created_by, updated_by) values (${examId}, ${t.center_id}, ${t.taker}, ${me.email}, ${me.email})

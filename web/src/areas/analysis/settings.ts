@@ -9,7 +9,8 @@ import { card } from "../../shared/ui/card";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
-import { ask, errMsg, nw, openChoice, toast } from "../../shared/ui/ui";
+import { ask, errMsg, nw, toast } from "../../shared/ui/ui";
+import { askConflict } from "../../shared/ui/conflict";
 import { failHere } from "../../shared/ui/net";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
@@ -122,12 +123,8 @@ async function saveCodes(app: App, raw: string, fromList: string[], force = fals
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
       SG.cText = null;
-      openChoice("다른 분이 먼저 바꿨습니다", (close) => html`
-        <div class="db">다른 분이 이 선택 목록을 먼저 바꿨습니다. 지금 저장된 목록을 그대로 두거나, 내가 적은 목록으로 바꿀 수 있습니다.</div>
-        <div class="df">
-          <button class="btn" @click=${() => { close(); SG.st = ""; app.redraw(); }}>그대로 두기</button>
-          <button class="btn pri" @click=${() => { close(); void saveCodes(app, raw, r.names ?? [], true); }}>내 목록으로 바꾸기</button>
-        </div>`, { leave: null });
+      void askConflict("다른 분이 이 선택 목록을 먼저 바꿨습니다. 지금 저장된 목록을 그대로 두거나, 내가 적은 목록으로 바꿀 수 있습니다.", { mine: "내 목록으로 바꾸기" })
+        .then((mine) => { if (mine) void saveCodes(app, raw, r.names ?? [], true); else { SG.st = ""; app.redraw(); } });
       return;
     }
     SG.cText = null;
@@ -146,12 +143,8 @@ async function saveCenterName(app: App, raw: string, fromVal: string, force = fa
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
       SG.center = null;
-      openChoice("다른 분이 먼저 바꿨습니다", (close) => html`
-        <div class="db">다른 분이 학원 표시 이름을 "${r.display_name || "빈칸"}"(으)로 먼저 바꿨습니다.</div>
-        <div class="df">
-          <button class="btn" @click=${() => { close(); SG.st = ""; app.redraw(); }}>그대로 두기</button>
-          <button class="btn pri" @click=${() => { close(); void saveCenterName(app, v, r.display_name, true); }}>내 이름으로 바꾸기</button>
-        </div>`, { leave: null });
+      void askConflict(`다른 분이 학원 표시 이름을 "${r.display_name || "빈칸"}"(으)로 먼저 바꿨습니다.`, { mine: "내 이름으로 바꾸기" })
+        .then((mine) => { if (mine) void saveCenterName(app, v, r.display_name, true); else { SG.st = ""; app.redraw(); } });
       return;
     }
     SG.center = null;
@@ -164,7 +157,7 @@ function subjectsCard(app: App): TemplateResult {
   const list = subjectsOf();
   return card("과목", html`${SG.countErr ? failHere(`기록 수를 세지 못했습니다: ${SG.countErr}`, () => { SG.countErr = ""; SG.stale = true; app.redraw(); }) : nothing}
     <div class="tbox"><table class="t" aria-label="과목 목록"><thead><tr><th>과목명</th><th>입력 형식</th><th>올리기</th><th>내리기</th><th>사용</th><th>기록</th><th>삭제</th></tr></thead>
-      <tbody>${list.map((s, i) => html`<tr><td><b>${s.name}</b></td><td>${nw(s.layout === "english" ? "출처·유형형" : "단원·난이도형")}</td>
+      <tbody>${list.map((s, i) => html`<tr><td class="l"><b>${s.name}</b></td><td>${nw(s.layout === "english" ? "출처·유형형" : "단원·난이도형")}</td>
         <td class="act"><button class="btn sm" ?disabled=${SG.busy || i === 0} aria-label=${`${s.name} 위로`} @click=${() => void moveSubject(app, list, i, "up")}>위로</button></td>
         <td class="act"><button class="btn sm" ?disabled=${SG.busy || i === list.length - 1} aria-label=${`${s.name} 아래로`} @click=${() => void moveSubject(app, list, i, "down")}>아래로</button></td>
         <td><label><input type="checkbox" .checked=${live(s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${s.active ? "사용" : "사용 안 함"}</label></td>
@@ -223,8 +216,8 @@ export function settingsMain(app: App): TemplateResult {
     ${subjectsCard(app)}
     ${card("학교 목록", html`
       <div class="tbox"><table class="t" aria-label="학교 목록"><thead><tr><th>학교</th><th>학교급</th><th>사용</th><th>문항 분석 기록</th></tr></thead>
-        <tbody>${scs.map((s) => html`<tr><td>${s.name}</td><td>${s.level === "중" ? "중학교" : "고등학교"}</td><td>${s.active ? "사용" : "사용 안 함"}</td><td class="note">${SG.counts ? `${SG.counts.schools.get(s.id) ?? 0}건` : SG.countErr ? "?" : "…"}</td></tr>`)}</tbody></table></div>`,
-      app.me.user.is_owner ? "학교 추가·이름 바꾸기는 관리 › [센터·학교·강사]에서(학교는 성적·명부와 같이 씀)" : "학교 추가·이름 바꾸기는 원장님께 요청하세요(학교는 성적·명부와 같이 씀)")}
+        <tbody>${scs.map((s) => html`<tr><td class="l">${s.name}</td><td>${s.level === "중" ? "중학교" : "고등학교"}</td><td>${s.active ? "사용" : "사용 안 함"}</td><td class="note">${SG.counts ? `${SG.counts.schools.get(s.id) ?? 0}건` : SG.countErr ? "?" : "…"}</td></tr>`)}</tbody></table></div>`,
+      app.me.user.is_owner ? "학교 추가·이름 바꾸기는 관리 › [센터·학교·선생님]에서(학교는 성적·명부와 같이 씀)" : "학교 추가·이름 바꾸기는 관리자에게 요청하세요(학교는 성적·명부와 같이 씀)")}
     ${codesCard(app)}
     ${unitNotesCard(app)}
     ${importBox(app)}

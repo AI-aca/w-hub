@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { expectBad, loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -162,7 +162,7 @@ test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없�
   await reg.getByLabel("1번째 줄 이름").fill("가상등록을");
   await reg.getByLabel("1번째 줄 학교").fill("가상중학교");
   await box.getByLabel("지원학교").selectOption(SCH_B);
-  await box.getByLabel("담당 강사").fill("가상담당을");
+  await box.getByLabel("담당 선생님").fill("가상담당을");
   await box.getByLabel("학급").selectOption("B반");
   await box.getByLabel("참고용 학생").check();
   await reg.getByLabel("학부모 연락처").fill("010-0000-1422");
@@ -176,7 +176,7 @@ test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없�
   await expect(row(page, "가상등록을")).toHaveCount(1);
   await expect(await cell(page, "가상등록을", "학급")).toHaveText("B반");
   await expect(await cell(page, "가상등록을", "지원학교")).toHaveText(SCH_B);
-  await expect(await cell(page, "가상등록을", "담당 강사")).toHaveText("가상담당을");
+  await expect(await cell(page, "가상등록을", "담당 선생님")).toHaveText("가상담당을");
   await expect(await cell(page, "가상등록을", "학부모 연락처")).toHaveText("010-0000-1422");
   await shot(page, "B_연락처담당_1440");
   // [입시 정보] 창
@@ -184,7 +184,7 @@ test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없�
   await page.getByRole("button", { name: "가상등록을 입시 정보" }).click();
   const info = page.getByRole("dialog", { name: "입시 정보" });
   await expect(info.getByLabel("지원학교")).toHaveValue(SCH_B);
-  await expect(info.getByLabel("담당 강사")).toHaveValue("가상담당을");
+  await expect(info.getByLabel("담당 선생님")).toHaveValue("가상담당을");
   await expect(info.getByLabel("학급")).toHaveValue("B반");
   await expect(info.getByRole("checkbox")).toBeChecked();
   const r = await admRow(request, "yonsei", "가상등록을");
@@ -268,9 +268,20 @@ test("검수 6·8: 서버가 줄을 실패시키면(이미 그 학년도에 등�
   const noteY = (await note.boundingBox())!.y, memoY = (await reg.getByLabel("메모").boundingBox())!.y;
   expect(noteY > memoY, "사유는 메모 아래(창 아래 오류 자리)").toBe(true);
   await shot(page, "A_서버실패_사유_1440");
+  // 까닭이 한 칸 때문이면(글이 그 칸 이름으로 시작) 그 칸에 빨간 바깥선 — 칸의 글자 수 제한 때문에 화면으로는 못 만들어 서버 답을 바꿔 본다
+  await page.route((u) => u.href === API, async (r) => {
+    if (!String(r.request().postData() ?? "").includes('"studentBulkSave"')) return r.fallback();
+    const res = await r.fetch(), j = await res.json();
+    await r.fulfill({ response: res, json: JSON.parse(JSON.stringify(j).replace(/이 학생은 이미 입시[^"]*/, "지원학교은(는) 60자까지입니다. 줄여서 다시 등록하세요.")) });
+  });
+  await reg.getByRole("button", { name: "등록", exact: true }).click(); // 실패한 줄은 같은 학생 고르기부터 다시
+  await reg.getByRole("radio", { name: /이미 있는 학생으로/ }).check();
+  await reg.getByRole("button", { name: "등록", exact: true }).click();
+  await expectBad(reg.getByLabel("과학고 지원학교"));
+  await page.unroute((u) => u.href === API);
 });
 
-test("검수 7·A·B: 입시 등록을 끈 채 숨은 입시 칸은 닫을 때 묻지 않음 · 지원학교 목록 칸의 Enter 는 등록하지 않음 · 생기부 분석만은 입시 칸 없음", async ({ page, request }) => {
+test("검수 7·A·B: 입시 등록을 끈 채 숨은 입시 칸은 닫을 때 묻지 않음 · 지원학교 목록 칸의 Enter 는 등록하지 않음 · 생기부 진단만은 입시 칸 없음", async ({ page, request }) => {
   await open(page, "owner@test.kr", "/#/weiz/essay");
   let reg = await regOpen(page);
   const box = reg.getByRole("group", { name: "입시 정보" });
@@ -281,7 +292,7 @@ test("검수 7·A·B: 입시 등록을 끈 채 숨은 입시 칸은 닫을 때 �
   await page.waitForTimeout(800);
   await expect(reg).toBeVisible();
   expect(((await call(request, "studentList")).rows as J[]).filter((x) => x.name === "가상엔터").length, "Enter 로 등록되지 않음").toBe(0);
-  // B: 생기부 분석만 → 입시 칸 없음, 입시 관리로 돌리면 다시
+  // B: 생기부 진단만 → 입시 칸 없음, 입시 관리로 돌리면 다시
   await reg.getByRole("combobox", { name: "입시 구분" }).selectOption("record");
   await expect(box).toHaveCount(0);
   await reg.getByRole("combobox", { name: "입시 구분" }).selectOption("manage");
@@ -320,7 +331,7 @@ test("검수 5·8: 작업공간 B — 입시 메뉴의 [여러 명] 탭은 입�
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   const reg3 = await regOpen(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(reg3.getByRole("group", { name: "입시 정보" }).getByLabel("담당 강사")).toBeVisible();
+  await expect(reg3.getByRole("group", { name: "입시 정보" }).getByLabel("담당 선생님")).toBeVisible();
   const over = await page.evaluate(() => { const d = document.querySelector("dialog.stu-reg"); return d ? d.scrollWidth - d.clientWidth : -1; });
   expect(over, "창이 옆으로 넘치지 않음").toBeLessThanOrEqual(0);
   await shot(page, "B_한명_390");

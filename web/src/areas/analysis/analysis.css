@@ -65,10 +65,10 @@
 .ana-paper .dn .lg b{font-variant-numeric:tabular-nums}
 .ana-paper .dn .lg small{color:var(--mute);width:26px;text-align:right;font-size:8.5px;font-variant-numeric:tabular-nums}
 .ana-paper .rp-body{flex:1}
-.ana-paper .rp-sec{font-size:9px;font-weight:800;letter-spacing:1.44px;color:var(--ink);margin:0 0 6px;display:flex;align-items:center;gap:6px}
+.ana-paper .rp-sec{font-size:var(--sec-fs,9px);font-weight:800;letter-spacing:1.44px;color:var(--ink);margin:0 0 6px;display:flex;align-items:center;gap:6px}
 .ana-paper .rp-sec::before{content:"";width:3px;height:10px;border-radius:2px;background:var(--ac)}
 .ana-paper table.rp-q{width:100%;border-collapse:collapse;table-layout:fixed}
-.ana-paper .rp-q th{font-size:8.5px;font-weight:700;color:var(--mute);letter-spacing:0.68px;text-align:left;padding:0 6px 5px;border-bottom:1px solid var(--rule)}
+.ana-paper .rp-q th{font-size:var(--th-fs,8.5px);font-weight:700;color:var(--mute);letter-spacing:0.68px;text-align:left;padding:0 6px 5px;border-bottom:1px solid var(--rule)}
 .ana-paper .rp-q td{padding:3.5px 6px;border-bottom:1px solid var(--hair);vertical-align:top;overflow:hidden;text-align:left}
 .ana-paper .rp-q td.nw{white-space:normal;word-break:keep-all} /* 칸 너비 상한(colW)을 넘는 긴 난이도·형태·유형은 잘리지 않고 줄을 바꾼다(원본은 잘림 — 일부러 다름, 출력물 둘러보기 12-17) */
 .ana-paper .rp-q tr:nth-child(even) td{background:var(--zebra)}
@@ -87,11 +87,41 @@
 .ana-sheet .ana-paper :is(.rp-brand, .rp-foot){display:none} /* 공용 종이(보기·인쇄)에서는 안쪽 머리(센터·EXAM … REPORT)·꼬리를 뺀다 — 공용 머리·꼬리와 겹침. 저장 그림은 그대로(둘러보기 12-17 결정 2) */
 .ana-paper .rp-foot{display:flex;justify-content:space-between;gap:16px;white-space:nowrap;margin-top:12px;padding-top:7px;border-top:1px solid var(--hair);font-size:8.5px;color:var(--mute);letter-spacing:0.17px}
 .ana-paper .rp-empty{color:var(--mute);padding:40px 0;text-align:center}
+/* 종이(보기·인쇄): 다른 결과지와 같은 구실이면 같은 모양(docs/화면_기준.md '17종 전체 계획') — 요약 판 · 알약 · 표 머리 · 소제목 · 총평. 저장 그림은 그대로 */
+.ana-sheet .ana-paper{--ink:var(--p-ink);--ink2:var(--p-mute);--mute:var(--p-mute);--hair:var(--p-line2);--rule:var(--p-line);--soft:var(--p-panel);--zebra:transparent;--chip:var(--p-navy-6);--ac:var(--p-mark);
+  --on-bg:var(--p-navy-6);--on-fg:var(--p-accent);--sec-fs:var(--p-fs-2);--th-fs:var(--p-fs-1)}
+.ana-sheet .ana-paper .rp-title{color:var(--p-head)}
+.ana-sheet .ana-paper .rp-kpis{gap:0;background:var(--p-panel);border-radius:var(--r-l);padding:var(--sp-2) 0}
+.ana-sheet .ana-paper .rp-kpi,.ana-sheet .ana-paper .rp-kpi.dark{background:none;border:0;border-radius:0;padding:0 var(--sp-3);color:var(--p-head)}
+.ana-sheet .ana-paper .rp-kpi+.rp-kpi{border-left:1px solid var(--p-line)}
+.ana-sheet .ana-paper .rp-kpi.dark b{color:var(--p-me)}
+.ana-sheet .ana-paper .rp-kpi.dark :is(span,em){color:var(--ink2)}
+.ana-sheet .ana-paper .rp-sec{letter-spacing:0;color:var(--p-head)}
+.ana-sheet .ana-paper .rp-sec::before{border-radius:0}
+.ana-sheet .ana-paper .rp-q th{letter-spacing:0;color:var(--p-th-ink);background:var(--p-band);padding:var(--sp-1) var(--sp-dense)}
+.ana-sheet .ana-paper .rp-comment{background:var(--p-note-bg);padding-left:var(--sp-3)}
+.ana-sheet .ana-paper .rp-comment::before{display:none}
 
 /* ---------- 2) 화면용 리포트 카드 ---------- */
-.rs{--ink:#141a33;--ink2:#4a5170;--muted:var(--mute);--hair:#e4e6ee;--chip:#eef0f6;--ring:#eef0f6;--sub:#4a5170;--text:#141a33;
-  --s0:#d6336c;--s1:#5b4be0;--s2:#3b82f6;--s3:#14b8a6;--s4:#b4bac8;
-  --p0b:#1d1650;--p0f:#fff;--p1b:#4b3fd6;--p1f:#fff;--p2b:#dcd9fb;--p2f:#2c2380;--p3b:#eef0f6;--p3f:#4a5170;--p4b:#f5f6f9;--p4f:var(--mute);color:var(--ink)}
+.rs{--ink:var(--p-ink);--ink2:var(--p-mute);--muted:var(--mute);--hair:var(--p-line2);--chip:var(--p-navy-6);--ring:var(--p-navy-6);--sub:var(--p-mute);--text:var(--p-ink);color:var(--ink)}
+/* 종이(보기·인쇄)와 화면 카드가 같이 쓰는 결과지 색: 난이도 단계는 남색을 한 단계씩 연하게(01 난이도별과 같은 순서) */
+.rs,.ana-sheet .ana-paper{--s0:var(--p-navy-2);--s1:var(--p-navy-3);--s2:var(--p-navy-4);--s3:var(--p-navy-4);--s4:var(--p-navy-5);
+  --p0b:var(--p-navy-2);--p0f:var(--p-on-main);--p1b:var(--p-navy-3);--p1f:var(--p-on-main);--p2b:var(--p-navy-5);--p2f:var(--p-navy-1);--p3b:var(--p-navy-6);--p3f:var(--p-navy-2);--p4b:var(--p-gray-4);--p4f:var(--p-gray-1)}
+/* 비율 그림 = 가로 막대(원형 그래프는 저장 그림에만): 이름 · 개수 · % 한 줄과 그 아래 막대. 칸 전체 = 100% */
+:is(.rs,.ana-sheet .ana-paper) .dn{display:block}
+:is(.rs,.ana-sheet .ana-paper) .dn svg,:is(.rs,.ana-sheet .ana-paper) .dn .lg i{display:none}
+:is(.rs,.ana-sheet .ana-paper) .dn .lg span{position:relative;padding-bottom:var(--sp-dense)}
+:is(.rs,.ana-sheet .ana-paper) .dn .lg span::before,:is(.rs,.ana-sheet .ana-paper) .dn .lg span::after{content:"";position:absolute;left:0;bottom:0;height:4px;border-radius:var(--r-pill);background:var(--p-full);width:100%}
+:is(.rs,.ana-sheet .ana-paper) .dn .lg span::after{background:var(--bar,var(--p-me));width:var(--w,0)}
+/* 두 칸짜리(출제 통계)는 칸이 넓어 막대를 이름과 개수 사이에: 줄 수가 많아도 길이가 늘지 않게 */
+.ana-sheet .ana-paper .rp-panels:not(.two) .dn .lg{gap:var(--sp-hair)}
+.ana-sheet .ana-paper .rp-panels.two .dn .lg{max-width:none}
+.ana-sheet .ana-paper .rp-panels.two .dn .lg span{padding-bottom:0;align-items:center}
+.ana-sheet .ana-paper .rp-panels.two .dn .lg em{flex:none;width:52%;padding-right:var(--sp-2)}
+.ana-sheet .ana-paper .rp-panels.two .dn .lg b{margin-left:auto}
+.ana-sheet .ana-paper .rp-panels.two .dn .lg span::before,.ana-sheet .ana-paper .rp-panels.two .dn .lg span::after{left:52%;top:50%;bottom:auto;transform:translateY(-50%);width:28%}
+.ana-sheet .ana-paper .rp-panels.two .dn .lg span::after{width:calc(var(--w,0%)*.28)}
+:is(.rs,.ana-sheet .ana-paper) .dn .lg span:not([style*="--w"])::before{display:none}
 .rs-head{display:flex;align-items:center;gap:var(--sp-2) var(--sp-4);flex-wrap:wrap;margin:var(--sp-1) 0 var(--sp-4)}
 .rs-head h2{font-size:var(--fs-xxl);font-weight:700;letter-spacing:-0.6px;margin:0;word-break:keep-all}
 .rs-head h2 small{font-size:var(--fs-m);color:var(--muted);font-weight:600;margin-left:var(--sp-dense);white-space:nowrap;display:inline-block}
@@ -126,9 +156,9 @@
 .rs-right{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
 .rs-comment p{white-space:pre-wrap;line-height:1.7;font-size:var(--fs-m);color:var(--text);margin:0}
 .rs-comment .by{text-align:right;margin-top:var(--sp-2);font-size:var(--fs-s);color:var(--muted)}
-.rs-comment{box-shadow:inset 3px 0 0 var(--accent)}
+.rs-comment{background:var(--p-note-bg)} /* 총평 바탕 = 종이와 같은 연남색 */
 .rs-q{width:100%;border-collapse:collapse;table-layout:fixed}
-.rs-q th{font-size:var(--fs-s);color:var(--muted);font-weight:600;text-align:center;padding:var(--sp-2) var(--sp-3);white-space:nowrap;border-bottom:1px solid var(--line);background:var(--th-plain)}
+.rs-q th{font-size:var(--fs-s);color:var(--muted);font-weight:600;text-align:center;padding:var(--sp-2) var(--sp-3);white-space:nowrap;border-bottom:1px solid var(--line)}
 .rs-q td{padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line2);font-size:var(--fs-m);vertical-align:middle;text-align:center}
 /* 짧은 칸(번호·난이도·형태·유형·출처)은 머리·칸 가운데, 길게 쓰는 글 칸(단원·세부 내용)만 머리·칸 왼쪽(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
 /* 단원·세부 내용 칸만 왼쪽 — 머리는 class 를 더하지 않고 자리로 고름(원본 대조 시험 paper_compare 가 태그·class 를 원본과 견줌): 세부 내용 = 끝 칸, 단원 = 단원 칸(td.u)이 있는 표의 5째 */
@@ -148,6 +178,7 @@
 .rs .d3{background:var(--p3b);color:var(--p3f)}.rs .d4{background:var(--p4b);color:var(--p4f)}
 .rs-qwrap{overflow-x:auto;margin:0 calc(var(--sp-4)*-1) calc(var(--sp-4)*-1);border-top:1px solid var(--line)}
 .rs-qwrap .rs-q{min-width:520px}
+@media screen and (min-width:1600px){.rs-qwrap{overflow-x:visible}.rs-qwrap .rs-q thead th{position:sticky;top:0;z-index:2}} /* 넓은 화면: 문항이 많아 본문을 내려도 표 머리가 붙어 있게(옆으로 밀 일이 없는 폭만) */
 @media (max-width:1399px){.rs-grid{grid-template-columns:1fr}.rs-qwrap .rs-q{min-width:0}}
 
 /* ---------- 3) 입력·통계·목록 화면 ---------- */
@@ -163,7 +194,11 @@
 .an-filters select{height:var(--ctl);min-width:110px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-2);background:var(--panel);font-size:var(--fs-m);color:var(--ink)}
 .set-stack{display:flex;flex-direction:column;gap:var(--sp-3)}
 .an-scores{margin-top:var(--sp-3)}
-.an-scores h3{margin:0 0 var(--sp-2);font-size:var(--fs-m)}
+.an-scores .kpis{margin-top:0}
+.an-scores-f{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3)}
+/* 문항이 없는 시험: 이 학교에서 리포트가 있는 시험 목록(report.ts) */
+.an-reps{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-2);padding-top:var(--sp-3);border-top:1px solid var(--line2);color:var(--ink)}
+.an-reps>div{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .an-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3)}
 @media (max-width:1099px){.an-charts{grid-template-columns:1fr}}
 .an-chart{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-3) var(--sp-3);min-width:0}
@@ -175,9 +210,9 @@
 .an-legend i{display:block;width:10px;height:10px;border-radius:var(--r-s);flex:none}
 .an-legend span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .an-legend small{color:var(--mute);width:44px;text-align:right;font-size:var(--fs-xs)}
-.an-bars{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-s);color:var(--ink)}
-.an-bars div{display:grid;grid-template-columns:150px minmax(0,1fr) 36px;gap:var(--sp-2);align-items:center}
-.an-bars span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.an-bars{display:grid;grid-template-columns:fit-content(55%) minmax(60px,1fr) 36px;gap:var(--sp-1) var(--sp-2);font-size:var(--fs-s);color:var(--ink)}
+.an-bars div{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center} /* 이름 칸은 가장 긴 이름만큼(많아야 55%) — 150px 로 묶여 긴 단원 이름이 '…'로 똑같아 보이던 것 */
+.an-bars span{word-break:keep-all;overflow-wrap:anywhere}
 .an-bars i{display:block;height:12px;background:var(--neutral-soft);border-radius:var(--r-s);overflow:hidden}
 .an-bars em{display:block;height:100%;background:var(--ch1);border-radius:var(--r-s)}
 .an-bars b{text-align:right;font-variant-numeric:tabular-nums}
@@ -227,7 +262,7 @@ table.g td.ai-out,table.g td.ai-out select{background:var(--bad-soft);color:var(
 .tx-q{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2);display:grid;gap:var(--sp-1)}
 .tx-q legend{display:flex;gap:var(--sp-1);align-items:center;flex-wrap:wrap}
 .tx-b{display:grid;gap:var(--sp-hair)}
-.tx-b textarea{width:100%;font:inherit}
+.tx-b textarea{width:100%;font:inherit;line-height:1.7;border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);background:var(--panel)}
 @media (max-width:767px){.tx-two{grid-template-columns:1fr}}
 /* 문항 입력 표 최소 폭: 768 이상 960(본문 폭을 채움), 767 아래는 칸 너비 합(옆으로 밀어 보는 폭 — 칸을 줄이면 단원 고르기 글이 잘림, 항목 117 총괄 msg_4d54a2e12db3) */
 table.g.qin{min-width:960px}
@@ -246,7 +281,11 @@ table.g.qin td.inp.txt textarea:not(:focus){height:calc(var(--row) - 1px)!import
 table.g.qin td.inp.txt textarea:focus{background:var(--edit-bg);box-shadow:inset 0 -3px 0 var(--brand),inset 0 0 0 2px var(--edit-line)}
 /* 총평 글자 수: 600자(지시문 윗선)를 넘으면 눈에 띄게만 */
 .an-count.an-over{color:var(--bad);font-weight:700}
+/* 문항 번호 칸(문항 입력 · AI 검수): '서답형 1'처럼 긴 번호가 '서답'에서 잘리지 않게 글 길이만큼 늘어난다(짧은 번호는 그대로) */
+table.g td.inp.q-no input{width:auto;min-width:100%;field-sizing:content;padding:0 var(--sp-dense)}
+/* 확정 전에 확인할 것: 다른 상자와 같은 선 */
+.ai-todo{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3)}
 /* 검수 표 단원 칸: 긴 단원 이름('[중3] 다항식의 곱셈과 인수분해 (15개정)')이 잘리지 않게 — td.inp 의 좁은 폭(52px)보다 앞서게(항목 150 실제 AI 확인 12-22) */
 table.g td.inp.ai-unit{width:330px;min-width:330px}
-/* 글꼴이 넓은 PC 에서도 고른 이름이 다 보이게 — 고른 값 길이만큼 칸이 늘어남(330px 아래로는 줄지 않음) */
-table.g td.inp.ai-unit select{width:auto;min-width:100%;field-sizing:content}
+/* 고른 이름이 다 보이게(형태 · 유형 · 난이도 · 범주 · 단원) — 고른 값 길이만큼 칸이 늘어남(단원은 330px 아래로는 줄지 않음). "일반/교과"가 "일반/교고"로 잘리던 것 */
+table.g td.inp.ai-unit select,table.g td.inp.ai-fit select{width:auto;min-width:100%;field-sizing:content}
