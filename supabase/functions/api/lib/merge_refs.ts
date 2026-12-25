@@ -12,7 +12,7 @@ export const STUDENT_REFS: readonly { t: string; c: string; ko: string; log?: tr
   { t: "people.student_tracks", c: "student_id", ko: "입시 구분" },
   { t: "class.enrollments", c: "student_id", ko: "반 배정" },
   { t: "class.records", c: "student_id", ko: "실전특강 평가" },
-  { t: "class.followups", c: "student_id", ko: "사후관리 기록" },
+  { t: "class.followups", c: "student_id", ko: "조치 기록" },
   { t: "class.reports", c: "student_id", ko: "리포트 총평" },
   { t: "admission.record_files", c: "student_id", ko: "입시 자료 파일" },
   { t: "admission.diagnoses", c: "student_id", ko: "입시 진단" },

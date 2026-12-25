@@ -171,7 +171,7 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
   };
   await gapIs(trend(v), "가상휴회정", WHY["가상휴회정"]);
   expect(await trend(v).locator('polyline[style*="--chart-1)"]').count(), "정 학생 선: 1~3회 · 6회 두 조각").toBe(2);
-  await expect(v.locator(".rp-call")).toContainText("4회는 휴회, 5회는 휴회(점수 없음)이라 기간 평균은 본 회만으로 냈습니다.");
+  await expect(v.locator(".rp-call")).toContainText("4회는 휴회, 5회는 휴회(점수 없음)이라 기간 평균은 본 회차만으로 냈습니다.");
   await expect(v.locator(".rp-gap")).toHaveCount(2);
   for (const g of await v.locator(".rp-gap b").allInnerTexts()) expect(g).toBe("휴회");
   // 3. 인쇄 종이도 같음 · 갑(5회 결시)은 '결시'

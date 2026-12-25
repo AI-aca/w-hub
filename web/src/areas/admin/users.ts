@@ -187,7 +187,7 @@ function editUser(app: App, u: User | null): void {
       </div>
       ${f.is_owner ? html`<p class="note">원장은 모든 영역을 다 씁니다.</p>` : d.workspaces.map((w) => html`<div class="perm-ws" data-ws=${w.id}><h4>${w.name}</h4>
         ${d.areas.filter((a) => a.workspace_id === w.id).sort((a, b) => areaRank(a.area) - areaRank(b.area) || a.sort - b.sort).map((a) => row(a, redraw))}</div>`)}
-      <p class="note" style="margin-bottom:0">열람 = 보기만 · 입력 = 입력·수정 · 관리 = 보관·설정까지. 센터를 고르면 그 센터 학생만 보입니다. 홈페이지 보내기는 다른 영역의 관리 권한과 따로 켭니다.</p>
+      <p class="note" style="margin-bottom:0">열람 = 보기만 · 입력 = 넣기·고치기 · 관리 = 보관·설정까지. 센터를 고르면 그 센터 학생만 보입니다. 홈페이지 보내기는 다른 영역의 관리 권한과 따로 켭니다.</p>
     </div>
     <div class="df">${u ? html`<button class="btn bad" style="margin-right:auto" ?disabled=${busy} @click=${() => del(close, redraw)}>삭제</button>` : nothing}
       <button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`;

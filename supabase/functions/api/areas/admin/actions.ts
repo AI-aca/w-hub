@@ -126,7 +126,7 @@ export default [
         if (stamp && before) {
           const mems = await tx`select workspace_id, area, role, center_ids from core.memberships where email = ${email}`;
           if ((await userStamp(before as never, mems as unknown as MemRow[])) !== stamp) {
-            fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. [다시 불러오기]를 누른 뒤 다시 고쳐 주세요.", 409, USER_CHANGED);
+            fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 내가 바꾼 것은 저장하지 않았습니다. [다시 불러오기]를 누른 뒤 다시 고쳐 주세요.", 409, USER_CHANGED);
           }
         }
       }
@@ -219,7 +219,7 @@ export default [
       if (id != null && stamp !== undefined) {
         if (!oldC) fail("그사이 이 센터가 삭제되었습니다. 목록을 다시 불러오세요.", 409, "conflict");
         if ((await centerStamp(oldC as never)) !== stamp) {
-          fail("다른 창(또는 다른 분)이 이 센터를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
+          fail("다른 창(또는 다른 분)이 이 센터를 먼저 바꿨습니다. 내가 바꾼 것은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
         }
       }
       try {
@@ -263,7 +263,7 @@ export default [
       if (id != null && stamp !== undefined) {
         if (!old) fail("그사이 이 학교가 삭제되었습니다. 목록을 다시 불러오세요.", 409, "conflict");
         if ((await schoolStamp(old as never)) !== stamp) {
-          fail("다른 창(또는 다른 분)이 이 학교를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
+          fail("다른 창(또는 다른 분)이 이 학교를 먼저 바꿨습니다. 내가 바꾼 것은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
         }
       }
       await usableCenter(tx, ws, centerId, old?.center_id ?? null);
@@ -322,7 +322,7 @@ export default [
       if (id != null && stamp !== undefined) {
         if (!old) fail("그사이 이 선생님이 삭제되었습니다. 목록을 다시 불러오세요.", 409, "conflict");
         if ((await staffStamp(old as never)) !== stamp) {
-          fail("다른 창(또는 다른 분)이 이 선생님을 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
+          fail("다른 창(또는 다른 분)이 이 선생님을 먼저 바꿨습니다. 내가 바꾼 것은 저장하지 않았습니다. 다시 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
         }
       }
       if (em) {

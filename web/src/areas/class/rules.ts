@@ -260,7 +260,7 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
           : r.rank_basis === "all" ? "응시자 전체" : "특강 수강생"}</td>
         <td>${r.has ? "있음" : html`<span class="note">아직 없음</span>`}</td>
         ${ad ? html`<td><button class="btn sm" ?disabled=${R.tmBusy} @click=${async () => {
-          if (!await ask("학기에서 풀까요?", `${r.no}회(${r.name})를 이 학기에서 풉니다. 모의고사 점수는 그대로 남고, 이 학기 평가·리포트에서만 빠집니다.${r.cuts || r.skips ? ` 이 회에 넣은 ${[r.cuts ? `커트라인 ${r.cuts}칸` : "", r.skips ? `빼기 표시 ${r.skips}명` : ""].filter(Boolean).join(" · ")}도 함께 삭제됩니다(값은 관리 › 변경 기록에 남음).` : ""}`, "풀기")) return;
+          if (!await ask("학기에서 풀까요?", `${r.no}회(${r.name})를 이 학기에서 풉니다. 모의고사 점수는 그대로 남고, 이 학기 평가·리포트에서만 빠집니다.${r.cuts || r.skips ? ` 이 회차에 넣은 ${[r.cuts ? `커트라인 ${r.cuts}칸` : "", r.skips ? `빼기 표시 ${r.skips}명` : ""].filter(Boolean).join(" · ")}도 함께 삭제됩니다(값은 관리 › 변경 기록에 남음).` : ""}`, "풀기")) return;
           await tmDo(app, "termMockDelete", { id: r.id, ver: r.ver }, "학기에서 풀었습니다.");
         }}>풀기</button></td>` : nothing}</tr>`)}</tbody></table></div>`
       : html`<div class="empty">이 학기에 이은 모의고사가 없습니다.${ad ? " 아래에서 모의고사를 골라 이으세요." : ""}</div>`}
@@ -271,7 +271,7 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
       <button class="btn" ?disabled=${!pick || R.tmBusy || needDate}
         @click=${async () => {
           // 응시가 있는 모의고사를 이으면 이 학기 평가의 모의고사 몫이 다시 계산되므로 묻는다
-          if (pick && pick.takers && !(await ask("학기에 잇기", `${mlabel(pick.school_year, pick.round, pick.title)}(응시 ${pick.takers}명)을 이 학기에 이으면 이 학기 평가 · 리포트의 모의고사 몫(${EV})이 이 회를 넣어 다시 계산됩니다. 이을까요?`, "잇기"))) return;
+          if (pick && pick.takers && !(await ask("학기에 잇기", `${mlabel(pick.school_year, pick.round, pick.title)}(응시 ${pick.takers}명)을 이 학기에 이으면 이 학기 평가 · 리포트의 모의고사 몫(${EV})이 이 회차를 넣어 다시 계산됩니다. 이을까요?`, "잇기"))) return;
           await tmDo(app, "termMockSave", { assessment_id: R.pick }, "학기에 이었습니다.");
         }}>학기에 잇기</button></div>` : nothing}`;
   };

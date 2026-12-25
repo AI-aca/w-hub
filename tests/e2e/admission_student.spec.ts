@@ -115,7 +115,7 @@ test("자소서 쓰기: 저장 확인 줄(칩: 저장 대기·저장 불가 — 
   await expect(page.getByRole("heading", { name: "자기소개서 쓰기" })).toBeVisible();
   await expect(page.locator(".ps-row").filter({ hasText: "지원학교:" }), "학교가 하나면 학교 탭이 없어 학교 줄을 둔다").toHaveCount(1);
   await expect(page.getByLabel("학생 메모", { exact: true }), "기준일은 다른 곳과 같은 날짜 글(네 자리 연도)").toContainText(/\(기준일: (-|\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2})\)/);
-  await expect(page.getByText("선생님 문항별 피드백 조회 전용 영역입니다.")).toBeVisible();
+  await expect(page.getByText("선생님 문항별 피드백 보기 전용 영역입니다.")).toBeVisible();
   await page.getByLabel("자소서 글").fill("가상 학생이 링크로 쓴 첫 글입니다.");
   await page.getByRole("button", { name: "저장", exact: true }).click();
   const d = dlg(page, "자소서 저장");
@@ -220,7 +220,7 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
   await page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();
   await dlg(page, "최종 제출 — 1차 경고").getByRole("button", { name: "진행" }).click();
   await dlg(page, "최종 제출 — 최종 경고").getByRole("button", { name: "최종 제출" }).click();
-  await expect(page.getByText("제출 전에 수정한 글(1개 문항)을 먼저 저장했습니다.")).toBeVisible();
+  await expect(page.getByText("제출 전에 고친 글(1개 문항)을 먼저 저장했습니다.")).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "[최종 제출 완료]" })).toBeVisible();
   await expect(page.getByLabel("자소서 글")).toHaveAttribute("readonly", "");
   expect((await db`select essay_status from admission.profiles where track_id = ${S.t}`)[0].essay_status).toBe("최종제출");

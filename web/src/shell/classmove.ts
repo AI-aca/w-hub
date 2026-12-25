@@ -106,7 +106,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
       : html`<tr data-testid="pause-row"><td>${p.start}</td><td>${p.end ?? html`<span class="chip warn">휴회 중</span>`}</td><td>${p.note || "-"}</td>
         <td style="white-space:nowrap">${left ? "-" : html`<button class="btn sm" aria-label=${`${p.start} 휴회 고치기`} ?disabled=${busy} @click=${() => { ed = { id: p.id, start: p.start, end: p.end ?? "", note: p.note }; redrawRef(); }}>고치기</button>
           <button class="btn sm" aria-label=${`${p.start} 휴회 거두기`} ?disabled=${busy} @click=${async () => {
-            if (await ask("휴회 거두기", `${p.start} ~ ${p.end ? `${p.end} 복귀` : "복귀 전"} 휴회를 없던 것으로 할까요? 그 기간 시험 회는 다시 미응시로 셉니다. 바뀐 내역에는 남습니다.`, "거두기")) {
+            if (await ask("휴회 거두기", `${p.start} ~ ${p.end ? `${p.end} 복귀` : "복귀 전"} 휴회를 없던 것으로 할까요? 그 기간 시험 회차는 다시 미응시로 셉니다. 바뀐 내역에는 남습니다.`, "거두기")) {
               await send("classPauseSet", { id: p.id, drop: true }, "휴회를 거뒀습니다.");
             }
           }}>거두기</button>`}</td></tr>`;
@@ -123,7 +123,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
           <label class="fld"><span>휴회 시작 날</span><input type="date" aria-label="휴회 시작 날" max=${today()} .value=${live(np.start)} @input=${(e: Event) => { np.start = (e.target as HTMLInputElement).value; }}></label>
           <label class="fld"><span>복귀 날(비우면 아직 휴회 중)</span><input type="date" aria-label="휴회 복귀 날" max=${today()} .value=${live(np.end)} @input=${(e: Event) => { np.end = (e.target as HTMLInputElement).value; }}></label>
           <label class="fld full"><span>메모(선택)</span><input aria-label="휴회 메모" maxlength="300" .value=${live(np.note)} @input=${(e: Event) => { np.note = (e.target as HTMLInputElement).value; }}></label>
-          <p class="note full">휴회 기간은 시작 날부터 복귀 날 전날까지입니다. 그 기간에 본 적 없는 시험 회는 평가 · 학생 리포트에서 '휴회(셈에서 뺌)'으로 셉니다. 날짜는 오늘까지만 넣을 수 있습니다(복귀 날이 아직 오지 않았으면 비워 두고 그날 [복귀]).</p></div>`}`;
+          <p class="note full">휴회 기간은 시작 날부터 복귀 날 전날까지입니다. 그 기간에 본 적 없는 시험 회차는 평가 · 학생 리포트에서 '휴회(셈에서 뺌)'으로 셉니다. 날짜는 오늘까지만 넣을 수 있습니다(복귀 날이 아직 오지 않았으면 비워 두고 그날 [복귀]).</p></div>`}`;
   };
   const doPause = async () => {
     if (!np.start) return void toast("휴회 시작 날을 넣으세요.", "bad");

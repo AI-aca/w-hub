@@ -91,7 +91,7 @@ export default [
         const gap = rounds.filter((m) => st.round[m] && !r.trend.some((x) => x.round === m))
           .map((m) => ({ round: m, date: dateOf(m), t: skipped.has(`${r.student_id}|${m}`) ? "뺌" : r.pause?.includes(m) ? "휴회" : "미응시" }));
         const gapR = gap.filter((g) => R.includes(g.round));
-        const gapNote = gapR.length ? ` ${gapR.map((g) => `${g.round}회는 ${g.t}`).join(", ")}(점수 없음)이라 기간 평균은 본 회만으로 냈습니다.` : "";
+        const gapNote = gapR.length ? ` ${gapR.map((g) => `${g.round}회는 ${g.t}`).join(", ")}(점수 없음)이라 기간 평균은 본 회차만으로 냈습니다.` : "";
         reports.push({
           student_id: r.student_id, name: r.name, rank: r.rank, n: d.list.length, hope1: r.hope1, hope2: r.hope2,
           summary: { text: saved.get(r.student_id) ?? auto, auto, saved: saved.has(r.student_id) },
@@ -299,7 +299,7 @@ export default [
         { name: "복습 테스트", rows: [["과목", "회", "반", "학생", "점수", "응시"],
           ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", v.name_no ? `${v.student}${v.name_no}` : v.student, num(v.score), v.state])] },
         { name: EV, rows: [["회차", "날짜", "반", "학생", ...W.partSubjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점", "빼기"], ...mockRows] },
-        { name: "사후관리", rows: [["날짜", "반", "학생", "과목", "유형", "교사", "내용"],
+        { name: "조치 기록", rows: [["날짜", "반", "학생", "과목", "유형", "선생님", "내용"],
           ...follows.map((f) => [f.on_date, who.get(f.student_id as string)?.class_name ?? "", who.get(f.student_id as string)?.name ?? f.student_id, f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
         { name: "커트라인", rows: [["회차", ...SCHOOL_NAMES], ...W.rounds.map((x) => [`${x.round}회`, ...SCHOOL_NAMES.map((_, gi) => cut[x.round]?.[gi] ?? "")])] },
         { name: `${EV} 만점`, rows: [["회차", "날짜", ...W.partSubjects.map((s) => s.name)], ...W.rounds.map((x) => [`${x.round}회`, x.date, ...W.partSubjects.map((s) => W.max(x.round)[s.id] ?? "")])] },

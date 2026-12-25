@@ -174,7 +174,7 @@ async function keepMine(): Promise<void> {
 
 async function save(): Promise<void> {
   const list = qs(), ch = list.filter((x) => isChanged(x.title)), k = Q.kind!;
-  if (!ch.length) { toast("답변 변경 사항이 없어 서버에 저장할 내용이 없습니다."); return; }
+  if (!ch.length) { toast("고친 답변이 없어 서버에 저장할 내용이 없습니다."); return; }
   const un = list.filter((x) => !isChanged(x.title)).map((x) => short(x.title));
   const msg = `[저장 확인]\n- 답변이 바뀐 질문(저장 반영) : ${ch.map((x) => short(x.title)).join(" / ")}\n- 답변이 바뀌지 않은 질문(저장 미반영) : ${un.join(" / ") || "없음"}\n\n바뀐 답변을 서버에 일괄 저장하시겠습니까?`;
   if (!(await ask("답변 저장", msg, "저장"))) return;
