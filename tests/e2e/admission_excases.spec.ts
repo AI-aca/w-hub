@@ -134,6 +134,7 @@ test("합격 사례: 뽑기가 실패한 사례는 칩을 켜지 않아도 까�
   const [f] = await db`select id::int as id from admission.exemplar_files where track_id = ${S.tA} and source = 'auto'`;
   const [j] = await db`insert into core.jobs (workspace_id, area, kind, target, status, message, error, created_by) values ('weiz', 'admission', 'ex_extract', ${db.json({ exemplar_file_id: f.id })}, 'failed', '', '가상 AI 응답 없음', 'owner@test.kr') returning id::text as id`;
   await db`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do nothing`;
+  for (const k of ["common", "area1", "area2", "area3"]) await db`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', ${k}, 9999, '가상 지시')`; // 지시문이 없으면 단추가 잠긴다
   try {
     await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
     const auto = page.getByRole("table", { name: "합격 사례" }).getByRole("row", { name: /가상합격가/ });
@@ -149,6 +150,7 @@ test("합격 사례: 뽑기가 실패한 사례는 칩을 켜지 않아도 까�
   } finally {
     await db`delete from core.jobs where id = ${j.id}`;
     await db`delete from core.settings where key in ('gemini_key', 'gemini_model')`;
+    await db`delete from ai.prompts where workspace_id = 'weiz' and area = 'admission' and version = 9999`;
   }
 });
 
@@ -265,7 +267,8 @@ test("올리기·진단 기록(센터 하나만 맡은 입력): 그 센터 학�
 
 test("다시 들어오면 새로 읽음: 합격 사례를 본 뒤 지원·합격에서 최종 합격을 고르고 메뉴로 돌아오면 그 학생 자동 사례 줄이 보임(새로 고치지 않아도)", async ({ page }) => {
   const [s] = await db`insert into people.students (workspace_id, name, school_name) values ('weiz', '가상합격라', '가상별중') returning id::text as id`;
-  await db`insert into people.student_tracks (student_id, track, school_year) values (${s.id}, 'sci', 2028)`;
+  const [t] = await db`insert into people.student_tracks (student_id, track, school_year) values (${s.id}, 'sci', 2028) returning id`;
+  await db`insert into admission.targets (track_id, school_name) values (${t.id}, '가상과고')`;
   await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${s.id}, 'ALL', ${s.id + "/ALL.pdf"}, '[생기부] 가상.pdf', ${DOC})`;
   await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
   const list = page.getByRole("table", { name: "합격 사례" });
@@ -273,6 +276,7 @@ test("다시 들어오면 새로 읽음: 합격 사례를 본 뒤 지원·합격
   await expect(list.getByRole("row", { name: /가상합격라/ })).toHaveCount(0);
   await page.goto("/#/weiz/apply");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: "과학고" }).click(); // 영재학교 지원 학생이 있어 처음 탭은 영재학교
   for (const [k, col] of [["1차", "result_1st"], ["2차", "result_2nd"], ["최종", "result_final"]]) {
     await page.getByLabel(`가상합격라 과학고 ${k} 합불`).selectOption("합");
     // 한 칸씩 서버 저장을 기다린 뒤 다음 칸(바로 이어 고르면 같은 줄 ver 가 겹쳐 409)
