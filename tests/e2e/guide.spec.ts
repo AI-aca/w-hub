@@ -390,7 +390,7 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   await topBtn(page).click();
   await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 일일보고" })).toHaveAttribute("aria-selected", "true");
   await eachTask(page, dl);
-  await titles(page).filter({ hasText: dl[1].title }).click();
+  await titles(page).filter({ hasText: dl.find((t) => t.id === "d-view")!.title }).click();
   await snap(page, "g14_사용안내_일일보고_1440");
   await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
   await expect(guide(page)).toHaveCount(0);
