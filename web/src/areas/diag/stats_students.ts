@@ -79,7 +79,7 @@ export function studentStats(app: App, tabs: Tab[]): TemplateResult {
     ${!list.length ? emptyCards(all.length ? "고른 연도의 응시가 없습니다." : "아직 채점 끝난 응시가 없습니다.") : html`
     <div class="card"><div class="ch"><h3>전체 통계</h3></div><div class="cb">
       ${statTable(list, [{ label: "전체 평균", list }], "구분", "diag-sstats-all")}
-      ${groupBars(["점수(총점)", ...valid.map((k) => SECTION_KO[k])], [{ label: "평균 점수", i: 0 }, { label: "만점", i: 4 }], [[scoreOf(list), totalMax(list) || null], ...valid.map((k) => [avgOf(list, k), maxOf(list, k)])], { label: "영역별 평균 점수", h: 200 })}</div></div>
+      ${groupBars(["점수(총점)", ...valid.map((k) => SECTION_KO[k])], [{ label: "평균 점수", i: 0 }, { label: "만점", i: 0, full: true }], [[scoreOf(list), totalMax(list) || null], ...valid.map((k) => [avgOf(list, k), maxOf(list, k)])], { label: "영역별 평균 점수", h: 200 })}</div></div>
     <div class="card"><div class="ch"><h3>학급별 통계</h3></div><div class="cb">${statTable(list, clsRows, "학급", "diag-sstats-class")}</div></div>
     ${[...byGrade].sort(([a], [b]) => a.localeCompare(b, "ko")).map(([g, m]) => html`<h3 class="diag-h4">${g}</h3><div class="ds-grid">
       <div class="card"><div class="ch"><h3>학급별 평균 점수</h3></div><div class="cb">${hBars([...m].map(([c, l]) => ({ label: c, v: scoreOf(l) })).sort((a, b) => b.v - a.v), `${g} 학급별 평균 점수`)}</div></div>

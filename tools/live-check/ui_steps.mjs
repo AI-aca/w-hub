@@ -184,7 +184,7 @@ export async function runSteps(h) {
     });
 
     await step("pass", "합불 고르기(합격·링크 › 과학고 1차 합)", async () => {
-      needAdm(); need(S.track, "입시 등록이 없음");
+      needAdm(); need(S.track, "입시 등록이 없음"); need(S.school, "지원학교가 없음(합불은 지원학교가 있어야 고를 수 있음)");
       await narrowList("apply");
       await act("admPassSave", () => myRow().locator("select.pass").first().selectOption("합"));
       await shoot("합불_뒤");

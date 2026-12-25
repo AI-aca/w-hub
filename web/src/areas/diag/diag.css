@@ -56,6 +56,8 @@
 .dr-acts{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--sp-1) var(--sp-3)}
 .dr-err-all{margin:0}
 .dx-chart{display:block;max-width:100%;height:auto}
+.dx-fit{overflow-x:auto}
+.dx-fit>svg{display:block;width:100%;overflow:visible}
 .dx-radar{display:block;max-width:100%;height:auto}
 .dx-donut{display:flex;align-items:center;gap:var(--sp-3)}
 .dx-donut svg{flex:none}

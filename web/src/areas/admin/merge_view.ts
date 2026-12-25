@@ -85,7 +85,7 @@ export function compareCard(it: MItem, o: CardOpt): TemplateResult {
       ${it.later ? html`<span class="chip">나중에 보기로 한 건</span>` : nothing}</div>
     <div class="cb">
       ${cs.length ? html`<div class="tbox mq-box"><table class="mq-cmp">
-        <thead><tr><th></th><th class="mq-me">이 기록<small>옮겨 온 ${kindKo}</small></th>
+        <thead><tr><th>항목</th><th class="mq-me">이 기록<small>옮겨 온 ${kindKo}</small></th>
           ${cs.map((c, i) => html`<th data-kind=${c.kind}>후보 ${i + 1}<small>${c.kind === "record" ? "다른 기록(학생 없음)" : "명부 학생"}</small>${c.why ? html`<small class="mq-why">${c.why}</small>` : nothing}</th>`)}</tr></thead>
         <tbody>
           ${row("이름", nm(it.name, it.no), (c) => [nm(c.name, c.name_no), ""])}

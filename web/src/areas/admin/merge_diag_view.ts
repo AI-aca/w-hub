@@ -58,7 +58,7 @@ export function diagCard(it: MItem, o: CardOpt): TemplateResult {
       ${it.later ? html`<span class="chip">나중에 보기로 한 건</span>` : nothing}</div>
     <div class="cb">
       ${cs.length ? html`<div class="tbox mq-box"><table class="mq-cmp">
-        <thead><tr><th></th><th class="mq-me">이 응시<small>온라인 진단</small></th>${cs.map((_, i) => html`<th data-kind="student">후보 ${i + 1}<small>명부 학생</small></th>`)}</tr></thead>
+        <thead><tr><th>항목</th><th class="mq-me">이 응시<small>온라인 진단</small></th>${cs.map((_, i) => html`<th data-kind="student">후보 ${i + 1}<small>명부 학생</small></th>`)}</tr></thead>
         <tbody>
           <tr><th scope="row">이름</th><td class="mq-me">${it.name}</td>${cs.map((c) => html`<td>${nm(c.name, c.name_no)}</td>`)}</tr>
           <tr><th scope="row">학년(지금)</th><td class="mq-me">${it.entries?.length ? it.entries.map(grade).reverse().join(" 또는 ") : "모름"}</td>${cs.map((c) => html`<td class=${fit(c.entry)}>${grade(c.entry)}${mk(fit(c.entry))}</td>`)}</tr>

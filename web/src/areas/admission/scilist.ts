@@ -117,7 +117,9 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
   const side = k === fin && (of === "합" || of === "불") && !(o === "sci" && giftedPassed(r))
     ? html`<span class=${`chip mini ${PASS_CLS[of]}`} title=${`${KIND_KO[o]} 최종`}>${KIND_KO[o]} ${of}</span>` : nothing;
   const v = locked(r, k) ? "불" : shown(r[k]);
-  if (!can(app, "admission", "editor")) return html`<div style=${PASS_W}><span class=${PASS_CLS[v] ?? "chip"}>${v}</span> ${side}</div>`;
+  // 그 구분의 지원학교가 없으면 고를 수 없음(지원하지 않은 학교의 합격이 합격 사례로 들어가지 않게, 총괄 12-25). 이미 든 값은 지우지 않고 보이고, 값이 없으면 '-'
+  if (!schoolOf(r, kind)?.trim() && !(r[k] === "합" || v === "불")) return html`<div style=${PASS_W}><span class="note" title=${`${KIND_KO[kind]} 지원학교를 먼저 넣으세요`}>-</span> ${side}</div>`;
+  if (!can(app, "admission", "editor") || !schoolOf(r, kind)?.trim()) return html`<div style=${PASS_W}><span class=${PASS_CLS[v] ?? "chip"}>${v}</span> ${side}</div>`;
   // 값(.selected)으로 맞춘다: 사람이 한 번 고른 칸은 'selected' 속성 바뀜을 따르지 않아, 학교 구분 탭을 오가면 앞 탭의 값이 남아 보였다(2차 '불'이 '합'으로 — 입시 걷기 12-25)
   return html`<div style=${PASS_W}><select class="sel pass" style="text-align-last:center" aria-label=${`${label(r)} ${PASS_KO[k]}`} ?disabled=${locked(r, k)} @click=${stop}
     @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
@@ -157,7 +159,7 @@ export function hideNote(r: Row, hide: boolean, closed: number): string {
 /** '합격·링크' 보기의 표 칸 */
 export function sciCols(app: App): Col<Row>[] {
   const ed = can(app, "admission", "editor");
-  const pass = (k: PassKey, lab: string): Col<Row> => ({ key: k, label: lab, value: (r) => (skipped(r, k) ? r[k] || "-" : locked(r, k) ? "불" : shown(r[k])), cell: (r) => passCell(app, r, k) });
+  const pass = (k: PassKey, lab: string): Col<Row> => ({ key: k, label: lab, value: (r) => (skipped(r, k) ? r[k] || "-" : locked(r, k) ? "불" : !schoolOf(r, kindOf(k))?.trim() && r[k] !== "합" && r[k] !== "불" ? "-" : shown(r[k])), cell: (r) => passCell(app, r, k) });
   const [k1, k2, kf] = kindKeys(L.kind), ko = KIND_KO[L.kind];
   return [
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),

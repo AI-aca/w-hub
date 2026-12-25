@@ -96,9 +96,9 @@ function histPanel(p: TPage, list: Edit[]): TemplateResult {
     T.work = structuredClone((x.reset ? p.transcript : x.transcript) ?? {}) as J; T.dirty = true; T.hist = null; dlg?.redraw();
     toast("그 판을 불러왔습니다. [이 쪽 원문 저장]을 눌러야 반영됩니다.", "ok");
   };
-  return html`<p class="note"><b>${p.seq}쪽 원문 고친 기록</b> · 최근 판부터</p>${list.length ? html`<div class="tbox"><table class="t" aria-label="원문 고친 기록"><thead><tr><th>고친 때</th><th>고친 사람</th><th>내용</th><th></th></tr></thead>
+  return html`<p class="note"><b>${p.seq}쪽 원문 고친 기록</b> · 최근 판부터</p>${list.length ? html`<div class="tbox"><table class="t" aria-label="원문 고친 기록"><thead><tr><th>고친 때</th><th>고친 사람</th><th>내용</th>${T.ed ? html`<th>불러오기</th>` : nothing}</tr></thead>
     <tbody>${list.map((x) => html`<tr><td>${ymdhm(x.at)}</td><td>${x.by}</td><td class="note">${x.reset ? "AI 원본으로 되돌림" : `문항 ${arr(x.transcript?.questions).length}개`}</td>
-      <td>${T.ed ? html`<button class="btn sm" ?disabled=${T.busy} @click=${() => use(x)}>이 판 불러오기</button>` : nothing}</td></tr>`)}</tbody></table></div>`
+      ${T.ed ? html`<td><button class="btn sm" ?disabled=${T.busy} @click=${() => use(x)}>이 판 불러오기</button></td>` : nothing}</tr>`)}</tbody></table></div>`
     : html`<p class="note">이 쪽은 아직 고친 적이 없습니다.</p>`}`;
 }
 

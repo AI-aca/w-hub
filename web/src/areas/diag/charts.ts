@@ -1,43 +1,38 @@
 // 온라인 진단 그래프(SVG) — 성적표(총점 비교 · 영역별 점수 비교 · 영역별 균형도)와 통계(학급별 평균 · 학생 수 비율 · 문항 분포)가 같이 쓴다.
 //   원본(옛 진단 script.js renderTotalChart 9371 · renderSectionsBarChart 9401 · renderRadarChart 9806 · 학생 통계 10421~10560 · renderStatDoughnut 10736)의
 //   그래프 종류·값만 따르고 모양은 차트 공용 부품(shared/ui/chart.ts: 색 차례 --chart-1..6 · 막대 무늬 · 점 모양 · 축 값 · 범례 · 도넛 조각)으로 그린다.
-//   흑백 인쇄에서도 갈래가 보이게 막대는 무늬, 선은 선 모양·점 모양으로 가른다.
+//   흑백에서도 갈래가 보이게 막대는 밝기(짙은 남색 · 옅은 만점), 선은 선 모양·점 모양으로 가른다.
 import { html, svg, type TemplateResult } from "lit-html";
 import { fix1, pct1 } from "../../shared/core/round1";
-import { chartBar, chartColor, chartDash, chartLegend, chartMark, chartPatterns, chartYAxis, donutSegs, niceTicks } from "../../shared/ui/chart";
+import { chartColor, chartDash, chartLegend, chartMark, chartYAxis, donutSegs, niceTicks } from "../../shared/ui/chart";
 
 const INK = "var(--chart-text)";
 const f1 = (v: number): string => (Number.isInteger(v) ? String(v) : fix1(v));
 
-/** 갈래 하나(막대 묶음의 한 색): label = 범례 이름, i = 색·무늬 차례 */
-export interface Series { label: string; i: number }
+/** 갈래 하나(막대 묶음의 한 색): label = 범례 이름, i = 색 차례, full = 견줄 바탕인 만점(성적표 만점 칸과 같은 무늬 없는 옅은 남색) */
+export interface Series { label: string; i: number; full?: boolean }
+const FULL = "var(--p-full)";
 
 /** 세로 막대 묶음: groups = 가로 칸(예: 총점 · 영역), vals[칸][갈래] (null = 그 칸에 값 없음). max = 세로축 끝(없으면 값에 맞춤).
- *  그림 너비는 칸·갈래 수에 맞추고 늘리지 않는다(좁은 칸에서만 줄어듦) — 넓은 그림을 좁은 카드에 줄여 넣으면 글자가 7px 아래로 작아진다.
+ *  그림은 카드 폭을 다 쓴다: viewBox 로 늘리면 글자까지 커지므로 가로 자리만 % 로 두고 글자·높이는 px 그대로. 칸이 많아 카드보다 넓으면 옆으로 굴린다.
  *  int = 수 세기(세로축 값을 정수만) */
 export function groupBars(groups: string[], series: Series[], vals: (number | null)[][], o: { max?: number; label: string; h?: number; int?: boolean }): TemplateResult {
   if (!groups.length || !series.length) return html`<p class="note">그릴 값이 없습니다.</p>`;
-  const pl = 40, pr = 8, pt = 20, pb = 26, H = o.h ?? 220;
-  const W = Math.min(640, Math.max(200, pl + pr + groups.length * Math.max(64, series.length * 24 + 16)));
+  const pt = 20, pb = 26, H = o.h ?? 220, n = groups.length, S = series.length;
   const all = vals.flat().filter((v): v is number => v != null);
   const ticks = niceTicks(0, Math.max(o.max ?? 0, ...all, o.int ? 4 : 1), 4).filter((t) => !o.int || Number.isInteger(t)), top = ticks[ticks.length - 1];
   const y = (v: number) => pt + (H - pt - pb) * (1 - v / top);
-  const band = (W - pl - pr) / groups.length, bw = Math.min(34, (band * 0.8) / series.length);
-  const p = chartPatterns();
-  return html`${chartLegend(series.map((s) => ({ label: s.label, i: s.i, kind: "bar" as const })))}
-    <svg class="dx-chart" viewBox="0 0 ${W} ${H}" width=${W} height=${H} role="img" aria-label=${o.label}>${p.defs}
-    ${chartYAxis(ticks, y, pl, W - pr, f1)}
-    ${groups.map((g, gi) => {
-      const x0 = pl + band * gi + (band - bw * series.length) / 2;
-      return svg`${series.map((s, si) => {
-        const v = vals[gi]?.[si];
-        if (v == null) return svg``;
-        const x = x0 + bw * si, h = Math.max(0, y(0) - y(v));
-        return svg`${chartBar(p.id, s.i, x + 1, y(v), bw - 2, h, `${g} ${s.label} ${f1(v)}`)}
-          <text x=${x + bw / 2} y=${y(v) - 4} text-anchor="middle" font-size="10" font-weight="700" style=${`fill:${INK}`}>${f1(v)}</text>`;
-      })}<text x=${pl + band * gi + band / 2} y=${H - 8} text-anchor="middle" font-size="11" style=${`fill:${INK}`}>${g}</text>`;
-    })}
-  </svg>`;
+  const bw = `min(56px, ${80 / S}%)`; // 막대 하나: 칸의 80% 를 갈래가 나누되 56px 까지
+  const color = (s: Series) => (s.full ? FULL : chartColor(s.i));
+  return html`${chartLegend(series.map((s) => ({ label: s.label, i: s.full ? 0 : s.i, color: color(s), kind: "bar" as const })))}
+    <div class="dx-fit" style="padding-left:40px"><svg height=${H} style=${`min-width:${n * Math.max(52, S * 24 + 4)}px`} role="img" aria-label=${o.label}>
+    ${chartYAxis(ticks, y, 0, "100%", f1)}
+    ${groups.map((g, gi) => svg`<svg x=${`${(gi * 100) / n}%`} width=${`${100 / n}%`} overflow="visible">${series.map((s, si) => {
+      const v = vals[gi]?.[si], k = si - S / 2; // k = 칸 가운데에서 막대 몇 개만큼 떨어졌나
+      return v == null ? svg`` : svg`<rect y=${y(v)} height=${Math.max(0, y(0) - y(v))} style=${`x:calc(50% + ${k} * ${bw} + 1px);width:calc(${bw} - 2px);fill:${color(s)}${s.full ? ";stroke:var(--p-line)" : ""}`}><title>${`${g} ${s.label} ${f1(v)}`}</title></rect>
+        <text x="50%" y=${y(v) - 4} text-anchor="middle" font-size="10" font-weight="700" style=${`fill:${INK};transform:translateX(calc(${k + 0.5} * ${bw}))`}>${f1(v)}</text>`;
+    })}<text x="50%" y=${H - 8} text-anchor="middle" font-size="11" style=${`fill:${INK}`}>${g}</text></svg>`)}
+  </svg></div>`;
 }
 
 /** 영역별 균형도(거미줄): axes = 영역 이름, series 마다 0~100(정답률 %). 셋 아래 영역이면 그리지 않는다(원본과 같음) */
@@ -66,17 +61,16 @@ export function radar(axes: string[], series: (Series & { vals: number[] })[], l
   </svg>`;
 }
 
-/** 가로 막대(학급별 평균 점수 — 큰 것부터) */
+/** 가로 막대(학급별 평균 점수 — 큰 것부터). 카드 폭을 다 쓴다. 갈래가 하나(평균)라 색도 하나 — 어느 학급인지는 왼쪽 글자가 말한다 */
 export function hBars(items: { label: string; v: number }[], label: string, unit = "점"): TemplateResult {
   if (!items.length) return html`<p class="note">그릴 값이 없습니다.</p>`;
-  const W = 420, row = 30, pl = 96, pr = 56, H = items.length * row + 8;
-  const top = Math.max(1, ...items.map((x) => x.v)), x = (v: number) => pl + ((W - pl - pr) * v) / top;
-  const p = chartPatterns();
-  return html`<svg class="dx-chart" viewBox="0 0 ${W} ${H}" width=${W} height=${H} role="img" aria-label=${label}>${p.defs}
-    ${items.map((it, k) => svg`<text x=${pl - 8} y=${k * row + 20} text-anchor="end" font-size="11" style=${`fill:${INK}`}>${it.label}</text>
-      ${chartBar(p.id, k, pl, k * row + 6, Math.max(0, x(it.v) - pl), 18, `${it.label} ${f1(it.v)}${unit}`)}
-      <text x=${x(it.v) + 6} y=${k * row + 20} font-size="11" font-weight="700" style=${`fill:${INK}`}>${f1(it.v)}${unit}</text>`)}
-  </svg>`;
+  const row = 30, top = Math.max(1, ...items.map((x) => x.v));
+  const w = (v: number) => `(100% - 56px) * ${Math.max(0, v) / top}`; // 56px = 막대 끝 숫자 자리
+  return html`<div class="dx-fit" style="padding-left:96px"><svg height=${items.length * row + 8} style="min-width:140px" role="img" aria-label=${label}>
+    ${items.map((it, k) => svg`<text x="-8" y=${k * row + 20} text-anchor="end" font-size="11" style=${`fill:${INK}`}>${it.label}</text>
+      <rect y=${k * row + 6} height="18" style=${`width:calc(${w(it.v)});fill:${chartColor(0)}`}><title>${`${it.label} ${f1(it.v)}${unit}`}</title></rect>
+      <text x="6" y=${k * row + 20} font-size="11" font-weight="700" style=${`fill:${INK};transform:translateX(calc(${w(it.v)}))`}>${f1(it.v)}${unit}</text>`)}
+  </svg></div>`;
 }
 
 /** 도넛(비율) + 옆 목록(이름 · 수 · %). 원본 renderStatDoughnut 의 조각 안 숫자 대신 목록에 수와 % 를 늘 보인다 */
