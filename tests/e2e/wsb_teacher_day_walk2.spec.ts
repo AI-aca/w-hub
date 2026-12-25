@@ -385,7 +385,7 @@ test("6 관리: 선생님에게는 없음 · 원장은 학교 · 선생님 넣�
     await idle(op);
     await press(op.getByRole("button", { name: `${T.name} 고치기` }));
     const d = dlg(op, "계정 고치기");
-    await press(d.locator(".perm-row").filter({ has: op.locator('b:text-is("일일보고서")') }).last().getByRole("button", { name: lv, exact: true }));
+    await press(d.locator(".perm-row").filter({ has: op.locator('b:text-is("일일보고")') }).last().getByRole("button", { name: lv, exact: true }));
     if (!n) await look(op, "관리_계정창", true);
     await press(d.getByRole("button", { name: "저장", exact: true }));
     await expect(d).toHaveCount(0);

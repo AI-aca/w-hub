@@ -83,6 +83,17 @@ export const ACTION_ALIAS: Readonly<Record<string, string>> = {
   "일일보고서 줄 붙여넣기": "일일보고 줄 붙여넣기",
   "일일보고서 줄 지우기": "일일보고 줄 삭제",
 };
+/** 영역 이름(core.workspace_areas.name)의 옛 말 → 지금 말. DB 값은 그대로 두고 화면에 보낼 때만 바꾼다(me · userList · areaList · 변경 기록의 영역 열기·닫기) */
+export const AREA_ALIAS: Readonly<Record<string, string>> = {
+  "일일보고서": "일일보고",
+};
+/** 보여 줄 영역 이름(표에 없으면 저장된 그대로) */
+export const areaName = (a: string): string => Object.hasOwn(AREA_ALIAS, a) ? AREA_ALIAS[a] : a;
+/** 영역 줄들의 이름을 보여 줄 이름으로 */
+export const areaNamed = <T extends Record<string, unknown>>(rows: readonly T[]) => rows.map((r) => ({ ...r, name: areaName(String(r.name)) }));
+/** 변경 기록 '영역 열기'·'영역 닫기' 한 줄의 내용: 저장된 영역 이름을 보여 줄 이름으로(다른 기록은 그대로) */
+export const areaDetail = (action: string, d: Record<string, unknown> | null) =>
+  (action === "영역 열기" || action === "영역 닫기") && typeof d?.name === "string" ? { ...d, name: areaName(d.name) } : d;
 /** 보여 줄 이름(옛 이름이면 지금 이름, 표에 없으면 저장된 그대로) */
 export const actionName = (a: string): string => Object.hasOwn(ACTION_ALIAS, a) ? ACTION_ALIAS[a] : a;
 /** 이 종류로 거를 때 찾을 이름들(지금 이름 + 그 이름의 옛 이름 모두) */

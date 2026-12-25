@@ -1,7 +1,7 @@
 // 관리(원장 전용): 계정·영역 권한·센터·학교·강사·기록
 import { ready0044, staffTitleCol } from "../../lib/class_homeroom.ts";
 import type { Tx } from "../../lib/db.ts";
-import { actionName, actionNames, log } from "../../lib/audit.ts";
+import { actionName, actionNames, areaDetail, areaNamed, log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { usableCenter } from "../../lib/centers.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
@@ -53,7 +53,7 @@ export default [
                          from core.memberships m where m.email = u.email), '[]'::json) as memberships
         from core.users u
         order by case u.status when 'pending' then 0 when 'approved' then 1 else 2 end, u.is_owner desc, u.name, u.email`;
-      const areas = await tx`select workspace_id, area, name, sort, ready, uses_centers from core.workspace_areas order by workspace_id, sort`;
+      const areas = areaNamed(await tx`select workspace_id, area, name, sort, ready, uses_centers from core.workspace_areas order by workspace_id, sort`);
       const workspaces = await tx`select id, name, sort from core.workspaces order by sort`;
       const centers = await tx`select id::int as id, workspace_id, name, sort, active, kind from org.centers order by sort, name`;
       for (const u of users) u.stamp = await userStamp(u as never, u.memberships as MemRow[]);
@@ -389,7 +389,7 @@ export default [
         limit ${limit + 1}`;
       const has_more = fetched.length > limit;
       // 옛 이름으로 쌓인 기록은 지금 이름으로 보인다(lib/action_names.ts)
-      const rows = (has_more ? fetched.slice(0, limit) : fetched).map((r) => ({ ...r, action: actionName(r.action) }));
+      const rows = (has_more ? fetched.slice(0, limit) : fetched).map((r) => ({ ...r, action: actionName(r.action), detail: areaDetail(r.action, r.detail) }));
       const actions = withActions ? [...new Set((await tx`select distinct action from core.audit_log order by 1`).map((a) => actionName(a.action)))] : [];
       return { ok: true, rows, actions, has_more };
     },
