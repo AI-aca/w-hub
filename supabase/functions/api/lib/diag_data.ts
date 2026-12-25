@@ -31,12 +31,12 @@ export async function paperAssessment(tx: Tx, ws: string, paperId: unknown): Pro
   return p as { id: number; assessment_id: number; name: string };
 }
 
-/** 점수 칸(0.5 단위, 0~만점). 빈 값은 null */
+/** 점수 칸(0.5 단위, 0~만점). 빈 값은 null. what 은 '점수'로 끝나게 준다(예: '4번 점수' — 뒤에 는 · 가 를 붙임) */
 export function scoreIn(v: unknown, max: number, what: string): number | null {
   if (v == null || v === "") return null;
   const n = typeof v === "number" ? v : typeof v === "string" && /^\s*\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;
-  if (!Number.isFinite(n) || n < 0 || Math.round(n * 2) !== n * 2) fail(`${what}은(는) 0 이상 0.5 단위로 넣으세요.`);
-  if (n > max) fail(`${what}이(가) 만점 ${max}점보다 큽니다.`);
+  if (!Number.isFinite(n) || n < 0 || Math.round(n * 2) !== n * 2) fail(`${what}는 0 이상 0.5 단위로 넣으세요.`);
+  if (n > max) fail(`${what}가 만점 ${max}점보다 큽니다.`);
   return n;
 }
 
