@@ -115,7 +115,7 @@ test("자소서 쓰기: 저장 확인 줄(칩: 저장 대기·저장 불가 — 
   await expect(page.getByRole("heading", { name: "자기소개서 쓰기" })).toBeVisible();
   await expect(page.locator(".ps-row").filter({ hasText: "지원학교:" }), "학교가 하나면 학교 탭이 없어 학교 줄을 둔다").toHaveCount(1);
   await expect(page.getByLabel("학생 메모", { exact: true }), "기준일은 다른 곳과 같은 날짜 글(네 자리 연도)").toContainText(/\(기준일: (-|\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2})\)/);
-  await expect(page.getByText("선생님 문항별 피드백 조회 전용 영역입니다.")).toBeVisible();
+  await expect(page.getByText("선생님 문항별 피드백 보기 전용 영역입니다.")).toBeVisible();
   await page.getByLabel("자소서 글").fill("가상 학생이 링크로 쓴 첫 글입니다.");
   await page.getByRole("button", { name: "저장", exact: true }).click();
   const d = dlg(page, "자소서 저장");
