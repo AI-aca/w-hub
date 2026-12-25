@@ -70,7 +70,7 @@ export default [
       await tx`select pg_advisory_xact_lock(hashtext(${`diag:classes:${ws}:${grade}`}))`;
       const cur = await liveRows(tx, ws, grade);
       if (String(body.stamp ?? "") !== stampOf(cur)) return { ...(await listOut(tx, ws)), conflict: true };
-      for (const w of want) if (w.id != null && !cur.some((c) => c.id === w.id)) fail("목록에 없는 학급이 있습니다. 다시 불러온 뒤 다시 하세요.", 409, "stale");
+      for (const w of want) if (w.id != null && !cur.some((c) => c.id === w.id)) fail("목록에 없는 학급이 있습니다. 다시 불러온 뒤 해 주세요.", 409, "stale");
       const keep = new Set(want.filter((w) => w.id != null).map((w) => w.id));
       const gone = cur.filter((c) => !keep.has(c.id));
       if (gone.length) await tx`update assess.diag_classes set deleted_at = now(), ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = any(${gone.map((g) => g.id)}::bigint[])`;

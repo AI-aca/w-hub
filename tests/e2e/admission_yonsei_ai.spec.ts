@@ -82,15 +82,15 @@ test("M-2 종합 총평: 열람도 읽기 칸으로 봄(줄바꿈 그대로·HTM
   test.setTimeout(90_000); // 첫 화면 시험이라 화면 묶기(vite) 시간이 더 든다 + 네 너비 검사
   await open(page, "yai-vw@test.kr", `/#/${WS}/record/${S.G2}`);
   await expect(page.getByLabel("점수 근거 카드")).toBeVisible();
-  await expect(page.getByLabel("종합 총평"), "총평 없으면 칸 없음").toHaveCount(0);
+  await expect(page.getByLabel("총평"), "총평 없으면 칸 없음").toHaveCount(0);
   await page.goto(`/#/${WS}/record/${S.G1}`);
-  const card = page.getByLabel("종합 총평");
+  const card = page.getByLabel("총평");
   await expect(card).toContainText("가상 총평 첫 줄입니다.");
   await expect(card).toContainText("<b>굵게</b> 는 글자 그대로");
   await expect(card.locator("b"), "총평 글은 HTML 로 풀지 않음").toHaveCount(0);
   expect(await card.locator(".cb > div").innerText(), "줄바꿈 그대로").toContain("영어 성취도가 고르게 높습니다.\n가상 총평 둘째 줄");
   await expect(page.getByLabel("점수 넣기"), "열람은 고치는 칸 없음").toHaveCount(0);
-  await widths(page, "종합 총평(열람)", "28_종합총평_열람");
+  await widths(page, "총평(열람)", "28_종합총평_열람");
   // 화면 사진은 첫 화면만 찍히므로 총평 칸만 따로(좁은 화면에서 긴 글이 칸 안에서 꺾이는지)
   await page.setViewportSize({ width: 390, height: 844 });
   await card.scrollIntoViewIfNeeded();
@@ -121,7 +121,7 @@ test("성적 누락 안내(원본 보고서 머리 경고): AI 채점이 빈 학
   await page.setViewportSize({ width: 1360, height: 860 });
 });
 
-test("PR #132 검수 M-A 옮겨 온 옛 보고서: 열람 화면 종합 총평에 관리자 전용 구역·SYSTEM_DATA·이름 제목·마크다운 기호가 보이지 않음", async ({ page, request }) => {
+test("PR #132 검수 M-A 옮겨 온 옛 보고서: 열람 화면 총평에 관리자 전용 구역·SYSTEM_DATA·이름 제목·마크다운 기호가 보이지 않음", async ({ page, request }) => {
   test.setTimeout(90_000);
   const cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === WS).id;
   S.G4 = (await call(request, "studentSave", { name: "가상옛보고라", center_id: cid, school_name: "가상중학교" })).id;
@@ -133,10 +133,10 @@ test("PR #132 검수 M-A 옮겨 온 옛 보고서: 열람 화면 종합 총평�
   await db`insert into admission.diagnoses (student_id, engine, stage, total, tb_string, alert, extracted_json, report_md, legacy_key, created_by)
     values (${S.G4}, 'foreign', 'ALL', 160, '미정-미정-미정-미정-미정-미정-미정-미정', false, ${db.json(basis("A"))}, ${old}, 'ysie-basis:가상e2e', 'migrate')`;
   await open(page, "yai-vw@test.kr", `/#/${WS}/record/${S.G4}`);
-  const card = page.getByLabel("종합 총평");
+  const card = page.getByLabel("총평");
   await expect(card).toContainText("가상 옛 총평 문장입니다.");
   const text = await card.innerText();
-  for (const bad of ["ADMIN_ONLY", "SYSTEM_DATA", "가상옛학생", "관리자 전용", "가상 관리자 문장", "가상비밀", "#", "**", "```"]) expect(text, `종합 총평에 '${bad}' 없음`).not.toContain(bad);
+  for (const bad of ["ADMIN_ONLY", "SYSTEM_DATA", "가상옛학생", "관리자 전용", "가상 관리자 문장", "가상비밀", "#", "**", "```"]) expect(text, `총평에 '${bad}' 없음`).not.toContain(bad);
   mkdirSync(OUT, { recursive: true });
   for (const [w, h] of [[1280, 800], [360, 780]]) {
     await page.setViewportSize({ width: w, height: h });

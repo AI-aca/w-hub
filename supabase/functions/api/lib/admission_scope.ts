@@ -116,5 +116,5 @@ export function baseAtOpt(v: unknown): string | undefined {
 /** DB updated_at(UTC ISO 문자열 또는 null)과 보낸 base_at 비교. 다르면 409 conflict */
 export function sameAt(dbAt: string | null, baseAt: string | undefined): void {
   if (baseAt === undefined) return;
-  if ((dbAt ?? "") !== baseAt) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
+  if ((dbAt ?? "") !== baseAt) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
 }

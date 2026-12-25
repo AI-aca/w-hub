@@ -34,6 +34,8 @@ export const EXAM_ADDON = {
     "• 답안지 작성 방법처럼 문제 풀이에 쓰지 않는 안내는 shared 에 넣지 않는다.",
   readpdf: "[앱 덧붙임] 입력은 시험지 PDF 파일 하나다. 쪽마다 위 출력 형식의 JSON 객체를 만들고, 쪽 차례대로 담은 JSON 배열 하나만 출력한다. 각 쪽의 page_id 는 [입력]의 page_id_rule 을 따른다. " +
     "누운 쪽도 바로 세워 읽고, 그 쪽 객체에 rotate_cw(그 쪽을 바로 세우려면 시계 방향으로 돌릴 각도 0·90·180·270)를 적는다.",
+  // ④ 영어: 단원 칸이 없는 과목(지은 영어 시험지로 해 보니 '단원 구분이 특정되지 않은' 이 총평에 들어갔다)
+  summary_english: "[앱 덧붙임] 영어는 단원을 적지 않는 과목이다. 단원 대신 유형(qtype)별 문항 수와 비중으로 어디에 출제가 집중됐는지 쓴다. 단원이 없다거나 구분되지 않았다는 말은 쓰지 않는다. 입력에 없는 통계는 언급하지 않는다.",
 } as const;
 export const analyzeKey = (layout: string): ExamKey => (layout === "english" ? "analyze_english" : "analyze_basic");
 /** 이 과목 형식(layout)의 분석 한 번에 필요한 지시문. 한글 변환 전용(mode hwpx — 프롬프트 15줄 1·2·5단계)은 ③④ 지시문이 없어도 된다 */
@@ -237,6 +239,12 @@ export function codeIssues(qs: Question[], lists: Partial<Record<keyof Question,
 /** 이 과목 형식에서 목록으로 고르는 칸 */
 export const listFields = (layout: string): (keyof Question)[] => (layout === "english" ? ["form", "source", "qtype", "variant", "difficulty"] : ["form", "unit", "difficulty"]);
 
+/** ④ 영어 총평 통계: 단원 대신 유형 · 출처. 하나도 적지 않은 칸(중학교의 변형 유무 · 고등의 난이도 등)은 넣지 않는다 */
+export function englishStats(qs: Question[], diffOrder: string[]) {
+  const { unit: _u, difficulty, ...base } = examStats(qs, diffOrder), used = (f: "difficulty" | "qtype" | "source" | "variant") => qs.some((q) => q[f]);
+  const of = (f: "qtype" | "source" | "variant") => (used(f) ? { [f]: dist(countBy(qs, f), qs.length) } : {});
+  return { ...base, ...(used("difficulty") ? { difficulty } : {}), ...of("qtype"), ...of("source"), ...of("variant") };
+}
 const dist = (es: Entry[], n: number) => es.map(([name, c]) => ({ name, count: c, ratio: n ? Math.round(c * 1000 / n) / 10 : 0 }));
 /** ④ 총평에 넣는 앱 계산 통계(AI 가 세지 않게): 문항 수 · 형태·난이도·단원 분포(빈칸은 '(미입력)', 단원은 [중2]·개정 표시를 뗌) */
 export function examStats(qs: Question[], diffOrder: string[]) {

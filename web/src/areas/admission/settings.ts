@@ -149,7 +149,7 @@ export const SET_TITLE: Record<SetPart, string> = { record: "생기부 설정", 
 export const partOf = (k: string): SetPart => (k.startsWith("essay_") ? "essay" : k.startsWith("iq_") ? "interview" : "record");
 const myPrompts = () => (S.data?.prompts ?? []).filter((x) => partOf(x.key) === S.part);
 
-/** 면접 설정의 [공통면접질문] 갈래로 바로 보낸다(작업공간 B 예상질문·답변 › 공통면접질문 보기 창의 [공통 질문 고치기] — 찾기 시험 12-17). 이미 면접 설정을 열어 둔 때도 그 갈래로 */
+/** 면접 설정의 [공통면접질문] 갈래로 바로 보낸다(작업공간 B 예상질문·답 › 공통면접질문 보기 창의 [공통 질문 고치기] — 찾기 시험 12-17). 이미 면접 설정을 열어 둔 때도 그 갈래로 */
 export function openCiqTab(): void { S.tab = "ciq"; S.nextTab = "ciq"; }
 
 export function settingsMain(app: App): TemplateResult {
@@ -267,7 +267,7 @@ function elsewhereCard(app: App): TemplateResult {
 /** 지시문이 없을 때 막히는 일(고른 지시문마다 — 자소서·면접 설정에 생기부 말이 나오던 것, 총괄 msg_a4987f725cdb) */
 function blockedBy(key: string): string {
   if (key === "advice") return "조언은 건너뜁니다.";
-  if (key === "fo_report") return "종합 총평만 건너뜁니다.";
+  if (key === "fo_report") return "총평만 건너뜁니다.";
   if (key === "essay_help") return "자소서 AI 도움받기를 쓸 수 없습니다.";
   if (key === "essay_check") return "자소서 AI 체크리스트를 쓸 수 없습니다.";
   if (key.startsWith("iq_")) return "예상질문을 만들 수 없습니다.";

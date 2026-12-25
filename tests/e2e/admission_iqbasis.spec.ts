@@ -1,7 +1,7 @@
 // 항목 116 (나) 화면 시험(작업공간 A): 생기부 기반 예상질문의 기준(영재학교용 = 2학년 2학기까지 생기부 · 과학고용 = 3학년 1학기까지 생기부).
 //   · 선생님 예상질문 탭: 한 번에 한 묶음만 · 묶음이 둘이면 기준 고르기(열람도) · 하나면 열람은 고르기 없이 기준만 알림 · 관리는 만들 기준 고르기
 //     · 그 기준의 생기부가 없으면 무엇이 없는지 안내 · 학생 답·초기화 단추가 묶음을 따름
-//   · 목록 [예상질문] 칸: 기준마다 한 줄 → [답변 확인]이 그 기준으로 엶
+//   · 목록 [예상질문] 칸: 기준마다 한 줄 → [답 확인]이 그 기준으로 엶
 //   · 학생 링크: 기준마다 [연습하기] → 그 묶음만 · 옛 과학고에서 옮긴 질문(과학고용)도 그대로
 //   · PR #151: 두 학교(영재학교·과학고) 학생의 자소서 기반도 같은 기준 고르기로 학교마다 — 영재학교 자소서만 최종 제출이면 영재학교용만 만들 수 있고 과학고용은 까닭
 //     · 고른 기준은 두 종류(자소서·생기부 기반)가 같이 씀(학교를 두 번 고르지 않음) · 390 에서 종류 단추가 화면 안에 여백을 두고 들어감(#153 검수 낮음 3)
@@ -149,12 +149,12 @@ test("관리: 만들 기준 고르기 · 그 기준 생기부가 없으면 무�
   await d.getByRole("button", { name: "취소" }).click();
 });
 
-test("목록 [예상질문] 칸: 위 탭 [영재학교 | 과학고]마다 그 기준 한 묶음(항목 170) → [답변 확인]이 그 기준으로 엶 · 학교 하나만 지원한 학생은 그 탭에만", async ({ page }) => {
+test("목록 [예상질문] 칸: 위 탭 [영재학교 | 과학고]마다 그 기준 한 묶음(항목 170) → [답 확인]이 그 기준으로 엶 · 학교 하나만 지원한 학생은 그 탭에만", async ({ page }) => {
   await open(page, "/#/weiz/interview", "bvw@test.kr");
   // 영재학교 탭(처음): 영재학교용 묶음만 · 과학고만 지원한 학생은 없음
   await expect(page.locator(".head .tabs").getByRole("tab", { selected: true })).toHaveText("영재학교");
-  // 열람: [질문] 칸은 단추 없이 '만듦' · '아직 없음'(찾기 시험 A32) · [답변] 칸은 묶음이 있을 때만 [답변 확인](총괄 msg_4dddd61655c8). 어느 기준 묶음인지는 아래 [답변 확인]이 여는 기준으로 본다
-  const ans = (who: string) => row(page, who).locator("td").nth(7); // 질문 · 문항 · 답 · 답변 차례(총괄 msg_6c7ae424412a 나)
+  // 열람: [질문] 칸은 단추 없이 '만듦' · '아직 없음'(찾기 시험 A32) · [답] 칸은 묶음이 있을 때만 [답 확인](총괄 msg_4dddd61655c8). 어느 기준 묶음인지는 아래 [답 확인]이 여는 기준으로 본다
+  const ans = (who: string) => row(page, who).locator("td").nth(7); // 질문 · 문항 · 답 · 답 차례(총괄 msg_6c7ae424412a 나)
   await expect(row(page, "가상기준둘다").locator("td").nth(5)).toHaveText("만듦"); // 열람: 단추 대신 뜻(찾기 시험 A32)
   await expect(ans("가상기준둘다").locator('[data-act="iq-answers"]')).toBeVisible();
   await expect(ans("가상기준영재"), "영재학교용 묶음 없음").toHaveText("-");
@@ -167,7 +167,7 @@ test("목록 [예상질문] 칸: 위 탭 [영재학교 | 과학고]마다 그 �
   await ans("가상기준둘다").locator('[data-act="iq-answers"]').click();
   await expect(page).toHaveURL(new RegExp(`/interview/${S.D}/${S.tD}(\\?.*)?$`));
   await expect(basisTabs(page).getByRole("tab", { selected: true })).toContainText("과학고용");
-  // 영재학교 탭의 [답변 확인] = 영재학교용(이미 연 학생 — 바로 바뀜)
+  // 영재학교 탭의 [답 확인] = 영재학교용(이미 연 학생 — 바로 바뀜)
   await page.goto("/#/weiz/interview?kind=gifted");
   await ans("가상기준둘다").locator('[data-act="iq-answers"]').click();
   await expect(page).toHaveURL(new RegExp(`/interview/${S.D}/${S.tD}(\\?.*)?$`));
@@ -188,8 +188,8 @@ test("학생 링크: 기준마다 [연습하기] → 그 묶음만 · 저장도 
   await expect(page.getByLabel("질문 목록")).not.toContainText("옛 과학고");
   await page.getByLabel("질문 목록").getByRole("button", { name: /영재 둘/ }).click();
   await page.getByLabel("내 답").fill("가상 영재 둘 답");
-  await page.getByRole("button", { name: "답변 저장" }).click();
-  await page.getByRole("dialog", { name: "답변 저장" }).getByRole("button", { name: "저장" }).click();
+  await page.getByRole("button", { name: "답 저장" }).click();
+  await page.getByRole("dialog", { name: "답 저장" }).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("#toasts")).toContainText("저장했습니다");
   await shot(page, "06_학생_영재학교용_연습");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -273,8 +273,8 @@ test("두 학교 자소서 기반: 영재학교 자소서만 최종 제출 → �
   await expect(page.getByRole("heading", { name: /^자소서\(영재학교용\) 기반 예상 질문 연습$/ })).toBeVisible();
   await expect(page.getByLabel("질문 목록")).toContainText("영재 하나");
   await page.getByLabel("내 답").fill("가상 영재 자소서 답");
-  await page.getByRole("button", { name: "답변 저장" }).click();
-  await page.getByRole("dialog", { name: "답변 저장" }).getByRole("button", { name: "저장" }).click();
+  await page.getByRole("button", { name: "답 저장" }).click();
+  await page.getByRole("dialog", { name: "답 저장" }).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("#toasts")).toContainText("저장했습니다");
   const ans = ((await call(page.request, "admIqGet", { track_id: S.tD })).answers as J[]).filter((x) => x.kind === "ps").map((x) => `${x.basis}:${x.answer}`);
   expect(ans).toEqual(["gifted:가상 영재 자소서 답"]);

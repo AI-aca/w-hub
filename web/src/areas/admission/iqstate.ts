@@ -39,7 +39,7 @@ export const Q = {
   loads: 0,
   /** 보고 있는 종류 · 생기부 기반 기준(작업공간 A) · 고른 질문(제목) */
   kind: "ps" as IqKind, basis: "" as IqBasis, sel: "",
-  /** 목록 [답변 확인]이 고른 종류·기준과 그 등록 번호 — 그 등록을 불러올 때 이것으로 연다(누르는 횟수 줄이기, 품질 E4).
+  /** 목록 [답 확인]이 고른 종류·기준과 그 등록 번호 — 그 등록을 불러올 때 이것으로 연다(누르는 횟수 줄이기, 품질 E4).
    *  등록 번호를 함께 두어, 앞서 연 다른 학생의 응답이 늦게 와도 이 선택을 가져가거나 덮지 않는다(입시 둘러보기 117 — 시험 흔들림에서 찾음) */
   want: "" as "" | IqKind, wantBasis: null as IqBasis | null, wantTid: 0,
   /** 돌고 있는 만들기 작업(묶음마다 하나 — 열쇠 jobKey) */
@@ -76,7 +76,7 @@ function firstKind(d: IqResp): IqKind {
 export const answered = (k: IqKind): number => (setOf(k)?.questions ?? []).filter((q) => (answerOf(k, q.title)?.answer ?? "").trim()).length;
 /** 링크를 이 탭에서 여는 누름인지(Ctrl·⌘·Shift·Alt 누름·왼쪽 아닌 단추 = 새 탭·새 창 → 이 탭에 고른 상태를 남기지 않음, PR #143 확인 검수 낮음) */
 export const sameTab = (e: Event): boolean => { const m = e as MouseEvent; return !(m.ctrlKey || m.metaKey || m.shiftKey || m.altKey || m.button !== 0); };
-/** 목록의 [답변 확인]: 누른 칸의 종류(생기부 기반·자소서 기반)·기준으로 바로 연다. 이미 연 학생이면 바로 바꾸고, 아니면 불러올 때 쓴다.
+/** 목록의 [답 확인]: 누른 칸의 종류(생기부 기반·자소서 기반)·기준으로 바로 연다. 이미 연 학생이면 바로 바꾸고, 아니면 불러올 때 쓴다.
  *  다른 학생을 불러오는 중이면(그 응답이 와서 지금 학생을 바꿀 수 있음) 바로 바꾸지 않고 불러올 때 쓴다 */
 export function openKind(tid: number, k: IqKind, b: IqBasis | null = null): void {
   if (Q.tid === tid && (!Q.loadingTid || Q.loadingTid === tid)) Object.assign(Q, { kind: k, sel: "", ...(b !== null ? { basis: b } : {}) });
@@ -118,7 +118,7 @@ export async function start(app: App, kind: IqKind): Promise<void> {
   const opt = split(kind) ? d.bases?.list.find((x) => x.basis === b) : undefined;
   const src = !opt ? `${IQ_KO[kind]} 내용으로` : kind === "ps" ? `${opt.school || BASIS_KO[b]} 자소서로` : `${opt.stage_ko} 생기부로`;
   const ok = has
-    ? await ask(`${ko} 예상질문 다시 만들기`, `${answered(kind) ? `학생 답변 ${answered(kind)}개가 있습니다. ` : ""}이 학생은 이미 ${ko} 예상질문이 ${has.questions.length}개 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다. AI 요금도 한 번 더 듭니다. 학생이 쓴 답은 삭제하지 않지만, 질문 제목이 바뀌면 새 질문 옆에는 나오지 않습니다. 그래도 다시 만드시겠습니까?`, "다시 만들기")
+    ? await ask(`${ko} 예상질문 다시 만들기`, `${answered(kind) ? `학생 답 ${answered(kind)}개가 있습니다. ` : ""}이 학생은 이미 ${ko} 예상질문이 ${has.questions.length}개 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다. AI 요금도 한 번 더 듭니다. 학생이 쓴 답은 삭제하지 않지만, 질문 제목이 바뀌면 새 질문 옆에는 나오지 않습니다. 그래도 다시 만드시겠습니까?`, "다시 만들기")
     : await ask(`${ko} 예상질문 만들기`, `${src} AI 예상질문을 만듭니다(AI 요금이 듭니다).${opt ? ` 다른 기준(${BASIS_KO[b ? "" : "gifted"]}) 예상질문은 바뀌지 않습니다.` : ""} 실행하시겠습니까?`, "만들기");
   if (!ok || Q.busy) return;
   Q.busy = jobKey(kind, b); app.redraw();

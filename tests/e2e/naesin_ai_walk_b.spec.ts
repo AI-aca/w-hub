@@ -301,6 +301,9 @@ test("고등 영어(변형 유무) · JPG 두 장: 시작 창 → 맞습니까 �
   expect(all).not.toMatch(/\bf\d+p\d+\b/);
   await shot(page, "wb_21_고등_검수_변형유무");
   const box = rv.getByTestId("ai-todo");
+  // 줄을 지운 초안이 자동 저장되면 '초안 문항 3개 ≠ 원문 2개' 가 사라져 셋이 된다(저장 전에 세면 없어진 칸을 기다린다). 셋째는 '틀린 것' 에 밑줄이 없는 2번
+  await expect(box.getByRole("checkbox")).toHaveCount(3, { timeout: 20_000 });
+  await expect(box).toContainText("밑줄: 2번");
   await expect(async () => {
     if (await box.count()) for (const c of await box.getByRole("checkbox").all()) if (!(await c.isChecked())) await c.check();
     await expect(rv.getByRole("button", { name: "확정 저장" })).toBeEnabled({ timeout: 1_000 });

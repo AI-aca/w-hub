@@ -51,7 +51,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
             ${["응시", "미응시", "빼기"].map((o) => html`<option value=${o} ?selected=${o === s}>${o}</option>`)}</select></td>`;
       })}${scoreTd(r)}</tr>`)}`,
       viewOnly: ed ? undefined : "점수는",
-      note: "‘빼기’로 둔 차수는 학기 점수 평균에서 뺍니다. 학기 점수는 결과 화면과 같은 계산입니다(읽기만).",
+      note: "‘빼기’로 둔 복습 차수는 학기 점수 평균에서 뺍니다. 학기 점수는 결과 화면과 같은 계산입니다(읽기만).",
     });
   }
   const f = g.item as Field;

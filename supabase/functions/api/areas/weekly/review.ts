@@ -88,7 +88,7 @@ export default [
       const S = await subjectAndN(tx, t.course_id, body.subject_id);
       const sid = uuidIn(body.student_id, "학생");
       const no = numIn(body.no, "차수");
-      if (!Number.isInteger(no) || no < 1 || no > S.n) fail(`복습 테스트 차수는 1~${S.n} 입니다(평가 설정에서 바꿈).`);
+      if (!Number.isInteger(no) || no < 1 || no > S.n) fail(`복습 차수는 1~${S.n} 입니다(평가 설정에서 바꿈).`);
       const hasScore = "score" in body, hasState = "state" in body;
       if (!hasScore && !hasState) fail("바꿀 값이 없습니다.");
       const score = hasScore ? reviewScore(body.score) : undefined;
@@ -128,7 +128,7 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       const S = await subjectAndN(tx, t.course_id, body.subject_id);
       const no = numIn(body.no, "차수");
-      if (!Number.isInteger(no) || no < 1 || no > S.n) fail(`복습 테스트 차수는 1~${S.n} 입니다(평가 설정에서 바꿈).`);
+      if (!Number.isInteger(no) || no < 1 || no > S.n) fail(`복습 차수는 1~${S.n} 입니다(평가 설정에서 바꿈).`);
       const raw = Array.isArray(body.rows) ? body.rows as Record<string, unknown>[] : [];
       if (!raw.length) fail("붙여넣을 줄이 없습니다.");
       if (raw.length > MAX_PASTE) fail(`한 번에 ${MAX_PASTE}줄까지 붙여넣을 수 있습니다.`);

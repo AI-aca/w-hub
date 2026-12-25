@@ -61,7 +61,7 @@ async function insertEntry(tx: Tx, ws: string, email: string, v: EntryVals, ck: 
 /** 지금 줄의 날짜를 잠그기 전에 읽는다(달 잠금 → 줄 잠금 순서. 잠근 뒤 날짜가 바뀌었으면 충돌) */
 async function dayOfEntry(tx: Tx, ws: string, id: number): Promise<string> {
   const [r] = await tx`select day::text as day from daily.entries where id = ${id} and workspace_id = ${ws}`;
-  if (!r) fail("없는 줄입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!r) fail("없는 줄입니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
   return r.day;
 }
 const linkedIn = async (tx: Tx, preId: number) =>

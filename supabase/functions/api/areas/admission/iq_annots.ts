@@ -43,12 +43,12 @@ const idIn = (v: unknown): number => {
 };
 const verIn = (v: unknown): number => {
   const n = Number(v);
-  return Number.isSafeInteger(n) && n >= 1 ? n : fail("다시 불러온 뒤 다시 하세요(버전 없음).");
+  return Number.isSafeInteger(n) && n >= 1 ? n : fail("다시 불러온 뒤 해 주세요(버전 없음).");
 };
 /** 고치기·지우기가 0줄이면: 줄이 있으면 다른 선생님이 먼저 고친 것(409), 없으면 이미 지운 것(404) */
 async function whyMissed(tx: Tx, id: number, trackId: number, what: string): Promise<never> {
   const [x] = await tx`select 1 from admission.interview_annotations where id = ${id} and track_id = ${trackId}`;
-  if (x) fail(`다른 분이 이 첨삭을 먼저 고쳤습니다. 다시 불러온 뒤 다시 ${what}.`, 409, "conflict");
+  if (x) fail(`다른 분이 이 첨삭을 먼저 고쳤습니다. 다시 불러온 뒤 ${what}.`, 409, "conflict");
   return fail("이미 삭제된 첨삭입니다. 다시 불러온 뒤 확인하세요.", 404, "not_found");
 }
 
@@ -79,9 +79,9 @@ export default [
       if (!Number.isSafeInteger(occ) || occ < 0) fail("첨삭할 문장을 다시 골라 주세요.");
       const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${c.track_id} and kind = ${kind} and basis = ${basis}`;
       const titles = (Array.isArray(set?.q) ? set.q as IqQuestion[] : []).map(questionTitle);
-      if (!titles.includes(title)) fail("질문이 바뀌었습니다. 다시 불러온 뒤 다시 고르세요.", 409, "conflict");
+      if (!titles.includes(title)) fail("질문이 바뀌었습니다. 다시 불러온 뒤 고르세요.", 409, "conflict");
       const [a] = await tx`select answer from admission.interview_answers where track_id = ${c.track_id} and kind = ${kind} and basis = ${basis} and question_title = ${title}`;
-      if (nthIndex(String(a?.answer ?? ""), quote, occ) < 0) fail("그사이 학생 답이 바뀌어 고른 문장을 찾지 못했습니다. 다시 불러온 뒤 다시 골라 주세요.", 409, "conflict");
+      if (nthIndex(String(a?.answer ?? ""), quote, occ) < 0) fail("그사이 학생 답이 바뀌어 고른 문장을 찾지 못했습니다. 다시 불러온 뒤 골라 주세요.", 409, "conflict");
       const rs = await resendOf(tx, ws, "admIqAnnotSave", b.client_key, me.email); // 다시 보내기(항목 128)
       if (rs.had) {
         const [o] = await tx`select id::int as id, ver from admission.interview_annotations where id = ${Number(rs.had)} and track_id = ${c.track_id}`;

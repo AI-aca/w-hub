@@ -222,10 +222,10 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await expect(rows).toHaveCount(6);
   done("8. 주차 한꺼번에 만들기 3주", "-", "창 한 번에 세 주(몇 주 = 3)");
 
-  // 9. 날짜별 회차: 모의고사 칸(11-14 마지막 회차 = 1회) · 해설 칸(그 뒤 첫 수업 = 1회차 해설) · 휴강 추가
+  // 9. 날짜별 회차: 모의고사 칸(11-14 마지막 회차 = 1회) · 해설 칸(그 뒤 첫 수업 = 1회 해설) · 휴강 추가
   const rowOf = (date: string, time: string) => rows.filter({ hasText: date }).filter({ hasText: time });
   await expect(rowOf("11-14", "13:00~15:00")).toContainText("1회", LOAD);
-  await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회차 해설");
+  await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회 해설");
   await press(page.getByRole("button", { name: "+ 휴강 추가" }));
   await type(dlg(page).getByLabel("날짜"), "2026-11-28");
   await type(dlg(page).getByLabel("휴강 사유"), "가상 휴강");

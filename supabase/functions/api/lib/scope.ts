@@ -51,7 +51,7 @@ export function ymdDate(v: unknown): string {
 
 /** 동시 수정 검사: 화면이 가진 ver 와 DB ver 가 다르면 거절 */
 export function sameVer(dbVer: number, sent: unknown): void {
-  if (Number(sent) !== Number(dbVer)) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
+  if (Number(sent) !== Number(dbVer)) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
 }
 
 /** 회차 칸(회차 × 반) → 학기·과정 (작업공간 확인 포함) */

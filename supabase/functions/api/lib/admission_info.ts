@@ -36,7 +36,7 @@ export async function saveProfile(tx: Tx, trackId: number, ver: unknown, by: str
   sameVer(0, ver);
   const [r] = await tx`insert into admission.profiles ${tx({ track_id: trackId, ...set, created_by: by, updated_by: by } as never)}
     on conflict (track_id) do nothing returning ver`;
-  if (!r) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
+  if (!r) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
   return r.ver as number;
 }
 

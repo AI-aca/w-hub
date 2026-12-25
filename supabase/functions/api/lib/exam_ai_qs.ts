@@ -31,7 +31,7 @@ export const KINDS = ["표지", "시험문항", "정답해설", "혼합", "빈�
 /** 문항을 꺼내지 않는 쪽 종류 */
 export const NOT_EXAM = ["표지", "정답해설", "빈쪽"];
 /** 번호 견주기 열쇠: 끝 마침표·띄어쓰기·괄호를 뺌('[서답형 1]' = '서답형1' — 검수 Hx7Q N3 · '7.' = '7') */
-const numKey = (v: unknown) => cleanNo(v).replace(/[\s[\]()<>{}〔〕［］【】]/g, "");
+export const numKey = (v: unknown) => cleanNo(v).replace(/[\s[\]()<>{}〔〕［］【】]/g, "");
 const str = (v: unknown, n = 200) => (typeof v === "string" ? v : v == null ? "" : String(v)).slice(0, n);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const withPage = (bs: unknown, page: string) => arr(bs).filter((b) => b && typeof b === "object" && !Array.isArray(b)).map((b) => ({ ...(b as Blk), page }));
@@ -188,6 +188,18 @@ export function analysisIssues(items: { id: string; number: string }[], got: { i
   };
 }
 
+/** 답 번호가 지문 속에 있는 문항인지(영어: '밑줄 친 ①~⑤ 중 틀린 것' · '주어진 문장이 들어갈 곳 ( ① )' · '흐름과 관계 없는 문장') — 선지 블록이 따로 없는 것이 맞다.
+ *  묻는 말이 그런 꼴이고, 줄 첫머리가 아닌 자리에 서로 다른 ①~ 가 셋 넘게 있을 때만(선지를 글로 옮긴 것과 가림) */
+export function inlineChoices(bs: Blk[]): boolean {
+  const own = bs.filter((b) => b.type === "text" || b.type === "box").flatMap((b) => b.type === "text" ? [str(b.text, 20000)] : arr(b.lines).map((x) => str(x, 4000)));
+  const t = own.join("\n").replace(/<\/?u>/g, "");
+  if (!/밑줄\s*친|들어가기|들어갈\s*(위치|곳)|(관계|상관|관련)\s*(가\s*)?없는\s*문장/.test(t)) return false;
+  const at = [...t.replace(/[①-⑩]\s*[~∼～\-–]\s*[①-⑩]/g, "").matchAll(/(^|\n)?[ \t]*([①-⑩])/g)].filter((m) => m[1] === undefined && m.index > 0);
+  return new Set(at.map((m) => m[2])).size > 3;
+}
+/** 기호만 있고 글이 하나도 없는 선지 블록(글 자리에 ① 을 되풀이해 적은 것도) */
+export const emptyChoices = (b: Blk): boolean => b.type === "choices" && arr(b.items).every((x) => !str(x).replace(/^\s*[①-⑩]\s*$/, "").trim());
+
 /** ③ 에 보내는 문항(정답은 빼고) · 공통 자료 */
 export function analyzeInput(items: TItem[]) {
   const strip = (b: Blk & { page: string }) => { const { answer: _a, ...x } = b as Blk & { answer?: unknown }; return x; };
@@ -205,7 +217,9 @@ const strs = (v: unknown, n: number, m: number) => (Array.isArray(v) ? v.slice(0
 export function docBlocks(bs: (Blk & { page: string })[], fig: (f: ItemFig) => number, note: (why: string) => void = () => {}): DocBlock[] {
   const out: DocBlock[] = [];
   const cut = (what: string, v: unknown, n: number) => { if (Array.isArray(v) ? v.length > n : typeof v === "string" && v.length > n) note(`${what} ${n}${Array.isArray(v) ? "개" : "자"}까지만 넣음`); };
+  const inline = inlineChoices(bs);
   for (const b of bs) {
+    if (inline && emptyChoices(b)) continue; // 답 번호가 지문 속에 있는데 AI 가 더 적은 빈 ①~⑤ 줄 — 시험지에 없는 줄이라 넣지 않는다
     if (b.type === "text") { cut("글", b.text, 20000); out.push({ type: "text", text: sOf(b.text, 20000) }); }
     else if (b.type === "box") { cut("보기 줄", b.lines, 100); arr(b.lines).forEach((x) => cut("보기 줄 글", x, 4000)); out.push({ type: "box", title: sOf(b.title, 100), lines: strs(b.lines, 4000, 100) }); }
     else if (b.type === "table") {
