@@ -83,12 +83,33 @@ test("입력: 빈 시험에 새 줄 → 학교·학년·명부 학생 고르면 
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   await expect.poll(() => scoreOf(request, "입력가")).toBe(95);
   await expect(page.getByRole("table", { name: "내신 성적" })).toContainText("90점대");
-  // 틀린 점수는 저장하지 않고 알림(칸은 저장된 값으로)
+  // 틀린 점수는 저장하지 않음 — 쓴 값은 빨간 칸에 그대로, 줄 아래에 까닭(화면에 까닭이 보이면 같은 알림은 겹치지 않음 — dlgerr.ts), 머리는 '저장 안 됨'(누르면 그 칸으로 — 총괄 결정 12-25)
   await page.getByLabel("소라중 중2 입력가 점수").fill("101");
   await page.getByLabel("소라중 중2 입력가 점수").blur();
-  await expect(page.locator("#toasts")).toContainText("점수는 0~100");
-  await expect(page.getByLabel("소라중 중2 입력가 점수")).toHaveValue("95");
+  const cell = page.getByLabel("소라중 중2 입력가 점수"), why = page.locator("tr.row-note.bad"), st = page.locator(".hsave .savest");
+  await expect(cell).toHaveValue("101");
+  await expect(why).toContainText('저장 안 됨 · 입력가 점수 "101": 점수는 0~100 사이 숫자(소수 첫째 자리까지)만 입력할 수 있습니다. 저장된 점수는 95 그대로입니다.');
+  await expect(st).toHaveText("저장 안 됨");
   expect(await scoreOf(request, "입력가")).toBe(95);
+  await shot(page, "내신_틀린점수_남음");
+  await expect(page.locator("tbody tr", { has: cell })).toContainText("90점대"); // 점수 범위는 저장된 점수(95) 것 — 전에 101 이면 만점으로 보임
+  await st.click();
+  await expect(cell).toBeFocused();
+  await expectBad(cell);
+  await cell.fill("95"); // 저장된 값으로 되돌려도 빨강이 걷힘
+  await cell.blur();
+  await expect(why).toHaveCount(0);
+  await expect(st).toHaveText("저장됨");
+  await cell.fill("abc");
+  await cell.blur();
+  await expect(why).toContainText('"abc"');
+  await cell.fill("95.5"); // 맞는 값을 쓰면 저장되고 걷힘
+  await cell.blur();
+  await expect(why).toHaveCount(0);
+  await expect.poll(() => scoreOf(request, "입력가")).toBe(95.5);
+  await cell.fill("95");
+  await cell.blur();
+  await expect.poll(() => scoreOf(request, "입력가")).toBe(95);
   // 점수를 먼저 쓰고 이름을 고르면 같이 저장(명부 입학연도로 학년 자동)
   await page.getByLabel("새 줄 학교").first().selectOption({ label: "소라중" });
   await page.getByLabel("새 줄 점수").first().fill("88");

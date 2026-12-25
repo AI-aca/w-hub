@@ -1,7 +1,11 @@
 // Supabase 저장소(Storage) REST 를 서비스 키로 직접 부르는 옮기기 도구 공용 조각. DB·postgres 에 닿지 않는다(DB 없는 시험이 가져와도 됨).
 //   record_files_copy.ts(생기부·사례 PDF)와 diag_media.ts(옛 진단 그림·소리)가 같은 길로 받고·올리고·목록을 읽고·지운다.
+//   키 없이 로그인된 supabase CLI 로 하는 길(--storage=cli)은 storage_cli.ts — store.cli 가 있으면 아래 함수들이 그쪽을 부른다(쓰는 쪽은 같은 함수).
 //   올리기는 서명 주소로만(덮어쓰기 없음 — 같은 경로에 파일이 있으면 저장소가 거절). 오류 글에는 키·주소·파일 경로를 남기지 않는다(redact).
-export interface Store { url: string; key: string }
+import { cliBucket, cliGet, cliMakeBucket, cliPut, cliRemove, cliSizes } from "./storage_cli.ts";
+
+/** cli 가 있으면(프로젝트 번호) 키 없이 CLI 로 — url 은 'cli:<번호>', key 는 빈 글 */
+export interface Store { url: string; key: string; cli?: string }
 export const head = (s: Store) => ({ authorization: `Bearer ${s.key}`, apikey: s.key });
 /** 파일 지문(sha256, 16진) */
 export async function sha256Bytes(b: Uint8Array): Promise<string> {
@@ -10,12 +14,19 @@ export async function sha256Bytes(b: Uint8Array): Promise<string> {
 export const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
 
 export async function getFile(s: Store, bucket: string, path: string): Promise<Uint8Array | null> {
+  if (s.cli) return await cliGet(s, bucket, path);
   const r = await fetch(`${s.url}/storage/v1/object/${encodeURIComponent(bucket)}/${enc(path)}`, { headers: head(s) });
   if (!r.ok) { await r.body?.cancel(); if (r.status === 400 || r.status === 404) return null; throw new Error(`저장소에서 파일을 받지 못했습니다(${r.status}).`); }
   return new Uint8Array(await r.arrayBuffer());
 }
 /** 파일 크기(HEAD — 내려받지 않음). 없으면 null */
 export async function sizeOf(s: Store, bucket: string, path: string): Promise<number | null> {
+  if (s.cli) {
+    const n = (await cliSizes(s, bucket)).get(path);
+    if (n === undefined) return null;
+    if (n < 0) throw new Error("저장소가 파일 크기를 알려 주지 않았습니다.");
+    return n;
+  }
   const r = await fetch(`${s.url}/storage/v1/object/${encodeURIComponent(bucket)}/${enc(path)}`, { method: "HEAD", headers: head(s) });
   await r.body?.cancel();
   if (r.status === 400 || r.status === 404) return null;
@@ -24,14 +35,20 @@ export async function sizeOf(s: Store, bucket: string, path: string): Promise<nu
   if (n == null || !/^\d+$/.test(n)) throw new Error("저장소가 파일 크기를 알려 주지 않았습니다.");
   return Number(n);
 }
+/** 저장소 설정. 없으면 info 가 null(status 는 저장소가 준 값 — 400·404 면 아직 없음) */
+export async function bucketInfo(s: Store, id: string): Promise<{ status: number; info: { public?: boolean; file_size_limit?: number | null; allowed_mime_types?: string[] | null } | null }> {
+  if (s.cli) { const info = await cliBucket(s, id); return { status: info ? 200 : 404, info }; }
+  const r = await fetch(`${s.url}/storage/v1/bucket/${encodeURIComponent(id)}`, { headers: head(s) });
+  if (!r.ok) { await r.body?.cancel(); return { status: r.status, info: null }; }
+  return { status: r.status, info: await r.json().catch(() => ({})) };
+}
 export async function ensurePrivate(s: Store, b: { id: string; maxBytes: number; mime: string[] }): Promise<void> {
-  const got = await fetch(`${s.url}/storage/v1/bucket/${encodeURIComponent(b.id)}`, { headers: head(s) });
-  if (got.ok) {
-    const info = await got.json() as { public?: boolean };
+  const { info } = await bucketInfo(s, b.id);
+  if (info) {
     if (info.public !== false) throw new Error(`W-HUB 저장소 ${b.id} 가 공개로 되어 있어 쓰지 않습니다. 아무것도 올리지 않았습니다.`);
     return;
   }
-  await got.body?.cancel();
+  if (s.cli) return await cliMakeBucket(s, b);
   const made = await fetch(`${s.url}/storage/v1/bucket`, { method: "POST", headers: { ...head(s), "content-type": "application/json" },
     body: JSON.stringify({ id: b.id, name: b.id, public: false, file_size_limit: b.maxBytes, allowed_mime_types: b.mime }) });
   await made.body?.cancel();
@@ -57,6 +74,7 @@ export async function errText(r: Response, s: Store, path: string): Promise<stri
   return redact([b.error, b.message].filter((x) => typeof x === "string" && x).join(" — "), [s.key, s.url], [path], 120);
 }
 export async function putFile(s: Store, bucket: string, path: string, bytes: Uint8Array, mime = "application/pdf"): Promise<void> {
+  if (s.cli) return await cliPut(s, bucket, path, bytes, mime);
   const r = await fetch(`${s.url}/storage/v1/object/upload/sign/${encodeURIComponent(bucket)}/${enc(path)}`, { method: "POST", headers: head(s) });
   if (!r.ok) throw new Error(`올릴 주소를 받지 못했습니다(${r.status}${await errText(r, s, path).then((t) => (t ? " " + t : ""))}).`);
   const d = await r.json().catch(() => ({})) as { url?: string };
@@ -71,6 +89,15 @@ export async function listAll(s: Store, bucket: string, prefix = ""): Promise<st
 }
 /** 한 단계만(내려가지 않음): 그 폴더의 파일과 하위 폴더. size 는 파일이면 목록이 알려 준 값(없으면 -1) */
 export async function listLevel(s: Store, bucket: string, prefix: string): Promise<{ name: string; folder: boolean; size: number }[]> {
+  if (s.cli) {
+    const pre = prefix ? `${prefix}/` : "", got = new Map<string, { name: string; folder: boolean; size: number }>();
+    for (const [p, size] of await cliSizes(s, bucket)) {
+      if (!p.startsWith(pre)) continue;
+      const rest = p.slice(pre.length), i = rest.indexOf("/"), name = i < 0 ? rest : rest.slice(0, i);
+      got.set(`${i < 0}/${name}`, { name, folder: i >= 0, size: i < 0 ? size : -1 });
+    }
+    return [...got.values()];
+  }
   const out: { name: string; folder: boolean; size: number }[] = [];
   for (let offset = 0; ; offset += 100) {
     const r = await fetch(`${s.url}/storage/v1/object/list/${encodeURIComponent(bucket)}`, { method: "POST", headers: { ...head(s), "content-type": "application/json" },
@@ -83,6 +110,7 @@ export async function listLevel(s: Store, bucket: string, prefix: string): Promi
 }
 /** 위와 같고 [위치, 크기(목록이 알려 준 값, 없으면 -1)] */
 export async function listSized(s: Store, bucket: string, prefix = ""): Promise<[string, number][]> {
+  if (s.cli) return [...await cliSizes(s, bucket)].filter(([p]) => !prefix || p.startsWith(`${prefix}/`));
   const out: [string, number][] = [];
   for (let offset = 0; ; offset += 100) {
     const r = await fetch(`${s.url}/storage/v1/object/list/${encodeURIComponent(bucket)}`, { method: "POST", headers: { ...head(s), "content-type": "application/json" },
@@ -99,6 +127,7 @@ export async function listSized(s: Store, bucket: string, prefix = ""): Promise<
 }
 /** 파일 지우기(한 번에 100개씩). 없는 파일은 저장소가 건너뛴다. 저장소가 지웠다고 알린 수를 돌려준다 */
 export async function removeFiles(s: Store, bucket: string, paths: string[]): Promise<number> {
+  if (s.cli) return await cliRemove(s, bucket, paths);
   let n = 0;
   for (let i = 0; i < paths.length; i += 100) {
     const part = paths.slice(i, i + 100);

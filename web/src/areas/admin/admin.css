@@ -95,6 +95,7 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 .mq-lead{margin:0 0 var(--sp-2)}
 .mq-warn{margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--ink2);font-size:var(--fs-s)}
 .mq-warn b{color:var(--warn)}
+.mq-batch{margin:var(--sp-3) 0 0}
 .mq-warn .btn{margin-left:var(--sp-2)}
 .mq-ck{width:18px;height:18px}
 .mq tr.mq-unsure td{background:var(--warn-soft)}

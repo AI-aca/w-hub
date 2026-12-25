@@ -1,5 +1,6 @@
 // 옮겨 오기 실행기(run.ts)의 명령 줄 옵션 읽기 — 작업 옵션(--new-students·--years·--school-years·--gifted·--same-center·--fill-school 등). 쓰는 법은 run.ts 머리말.
 // 틀리면 접속하기 전에 멈춘다(아무것도 하지 않음).
+import { assertTargetRef, WHUB_REFS } from "./cli.ts";
 
 /** --new-students 값 검사: mock_exams 는 학년도 숫자만, naesin_results 는 weiz·yonsei·none 만(none 은 혼자). 틀리면 아무것도 하지 않고 멈춤 */
 export function newStudentsOpt(id: string, raw: string): (number | string)[] {
@@ -103,4 +104,24 @@ export async function optsOf(args: string[], id: string): Promise<Record<string,
 export function looksLive(target: string): boolean {
   if (target.startsWith("cli:")) return true;
   try { return !["localhost", "127.0.0.1", "[::1]", "::1"].includes(new globalThis.URL(target).hostname); } catch { return true; }
+}
+/** --approval=<승인 근거>(200자까지). 없으면 빈 글 */
+export function approvalOf(args: string[]): string {
+  const v = (args.find((a) => a.startsWith("--approval="))?.slice(11) ?? "").trim();
+  if (v.length > 200) throw new Error("--approval 은 200자까지입니다. 아무것도 하지 않았습니다.");
+  return v;
+}
+/** 배포 도구와 같은 두 가지(--confirm-prod=<넣는 곳 ref> · --approval=<승인 근거>)가 모두 있어야 한다. 접속하기 전에 본다.
+ *  넣는 곳을 주소로 주면(ref 를 모름) W-HUB ref 와 견준다. 옛 DB·모르는 곳은 앞에서 그 까닭으로 멈춘다.
+ *  쓰는 곳: job.prodConfirm 인 작업(run.ts) · 저장소에 올리고 지우기(record_files_copy.ts · diag_media_cli.ts) */
+export function assertProdMark(what: string, target: string, args: string[]): void {
+  const cliRef = target.startsWith("cli:") && target !== "cli:unknown" ? target.slice(4) : "";
+  if (cliRef) assertTargetRef(cliRef);
+  const ref = cliRef || WHUB_REFS[0];
+  const got = args.find((a) => a.startsWith("--confirm-prod="))?.slice(15);
+  const stop = (why: string) => new Error(`넣는 곳이 실서버로 보입니다. ${why} ${what} 을(를) 실제로 넣거나 되돌리려면 원장님 승인 뒤 --confirm-prod=${ref} 와 --approval="<승인 근거>" 를 함께 넘기세요. 아무것도 하지 않았습니다.`);
+  if (got === undefined) throw stop("--confirm-prod 가 없습니다.");
+  if (got !== ref) throw stop("--confirm-prod 값이 넣는 곳과 다릅니다.");
+  const why = approvalOf(args);
+  if (!why || /^<.*>$/.test(why)) throw stop("--approval(승인 근거)이 비었습니다.");
 }

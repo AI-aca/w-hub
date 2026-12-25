@@ -75,6 +75,7 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admin_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A merge_review_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A merge_diag_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A merge_bulk_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A config_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_golden_test.ts)
@@ -150,6 +151,7 @@ jobs:
           (cd tests/migrate && npx deno test -A diag_media_test.ts)
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A diag_media_db_test.ts)
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A diag_banner_db_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A storage_cli_test.ts)
 
   # 화면 시험(총괄 승인 msg_6cf334e4b8af ①②): 서버 시험 job 과 따로, 4 묶음(shard)으로 나눠 같이 돈다.
   #   묶음마다 자기 시험 DB(postgres 서비스)·시험 서버(serve.ts)·화면 서버(vite)를 띄우므로 workers 1(시험 DB 하나를 한 시험씩) 규칙은 그대로.

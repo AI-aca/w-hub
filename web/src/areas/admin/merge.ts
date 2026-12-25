@@ -3,6 +3,7 @@
 //   왼쪽 = 건 목록, 오른쪽 = 그 건(merge_view.ts). 넓은 폭은 둘을 나란히, 767px 아래는 목록 → 한 건(?i 가 있으면 한 건만, [목록으로]).
 //   고르면 바로 다음 건으로 넘어가고, 방금 한 것은 오른쪽 맨 위 한 자리(방금 한 것 + [되돌리기])에 남는다. 이 화면은 떠다니는 알림을 쓰지 않는다
 //   (알림 글도 그 자리 한 곳, 화면을 바꾸면 사라짐). 되돌리기가 막히면 그 건의 [되돌리기] 자리에 까닭과 먼저 되돌릴 건으로 가는 단추.
+//   내신: 규칙으로 답이 나오는 건은 갈래마다 표 하나로 묶어 한 번에 확정(merge_bulk_view.ts, ?b=<갈래>). 왼쪽 목록에는 직접 볼 건만. 확정한 묶음은 한꺼번에 되돌린다.
 //   온라인 진단: [후보 찾기]가 아직 학생과 이어지지 않은 응시를 명단과 견주어 넣고, 오른쪽 첫 화면은 '한 번에 잇기' 표(merge_diag_view.ts, 좁은 폭은 ?b=1).
 //   추천은 표시만 한다(서버 lib/merge_review.ts judge). 자동으로 합치지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -13,19 +14,22 @@ import { errMsg } from "../../shared/ui/ui";
 import { failHere, quietly } from "../../shared/ui/net";
 import { type App, wsName } from "../../shell/app";
 import { head, type Tab } from "../../shell/layout";
-import { compareCard, doneCard, doneRow, type MBlock, type MItem, type MTarget, nm, openRow, sideList } from "./merge_view";
+import { compareCard, doneCard, doneRow, type MBlock, type MGrp, type MItem, type MTarget, nm, openRow, sideList } from "./merge_view";
+import { addsOf, addsText, GRPS, grpCard, grpRow, groupsOf } from "./merge_bulk_view";
 import { bulkCard, bulkRow, diagCard, isBulk } from "./merge_diag_view";
 import "./admin.css";
 
 type Src = MItem["source"];
 interface Cnt { open: number; done: number }
-interface ListResp { items: MItem[]; counts: Record<"naesin" | "mock", Cnt> & { diag?: Cnt }; targets: MTarget[] }
+interface ListResp { items: MItem[]; counts: Record<"naesin" | "mock", Cnt> & { diag?: Cnt }; targets: MTarget[]; roster: number }
 const SRC_KO: Record<Src, string> = { naesin: "내신", mock: "모의고사", diag: "온라인 진단" };
 /** 서버가 한 번에 받는 건수(lib/merge_diag.ts MAX_LINK) */
 const MAX_LINK = 500;
+/** 서버가 한 번에 확정하는 건수(lib/merge_bulk.ts MAX_BULK) */
+const MAX_BULK = 40;
 const S = {
   key: "", ws: "", data: null as ListResp | null, err: "", busy: false,
-  /** 방금 한 것(되돌리기 자리) */ last: null as { id: number; src: Src; text: string } | null,
+  /** 방금 한 것(되돌리기 자리) */ last: null as { id: number; src: Src; text: string; batch?: string } | null,
   /** 한 줄 알림(화면을 바꾸면 지움) */ msg: null as { kind: "ok" | "bad"; text: string } | null,
   /** 되돌리기가 막힌 건(번호 → 까닭). 아는 동안은 그 건의 [되돌리기] 자리에 까닭을 보인다. 다른 되돌리기가 되면 비움 */
   blocked: new Map<number, MBlock>(),
@@ -39,8 +43,8 @@ const srcOf = (app: App): Src => (app.route.q.s === "mock" || app.route.q.s === 
 const doneOf = (app: App): boolean => app.route.q.d === "1";
 const pickOf = (app: App): number => Number(app.route.q.i) || 0;
 const keyOf = (app: App) => `${app.ws}|${srcOf(app)}|${doneOf(app) ? 1 : 0}`;
-const here = (app: App, q: { s?: Src; d?: boolean; i?: number; b?: boolean }) =>
-  withQ(href(app.ws, "admin", "merge"), { s: (q.s ?? srcOf(app)) === "naesin" ? "" : q.s ?? srcOf(app), b: q.b ? "1" : "", d: (q.d ?? doneOf(app)) ? "1" : "", i: q.i ? String(q.i) : "" });
+const here = (app: App, q: { s?: Src; d?: boolean; i?: number; b?: boolean | string }) =>
+  withQ(href(app.ws, "admin", "merge"), { s: (q.s ?? srcOf(app)) === "naesin" ? "" : q.s ?? srcOf(app), b: q.b === true ? "1" : q.b || "", d: (q.d ?? doneOf(app)) ? "1" : "", i: q.i ? String(q.i) : "" });
 const go = (to: string) => { location.hash = to.replace(/^#/, ""); };
 /** 누른 일 뒤 새로 받으며 옮김(알림은 남김) */
 const reload = (app: App, to: string) => {
@@ -79,7 +83,7 @@ async function find(app: App): Promise<void> {
     reload(app, here(app, { d: false }));
   } catch (e) { S.busy = false; S.msg = { kind: "bad", text: errMsg(e) }; app.redraw(); }
 }
-const picked = (it: MItem): boolean => S.ck.get(it.id) ?? !it.unsure;
+const picked = (it: MItem): boolean => S.ck.get(it.id) ?? (!it.unsure && it.plan?.grp !== "slip"); // 반 어긋남은 원장님이 켜야 확정
 /** 온라인 진단 [고른 N건 잇기] */
 async function linkAll(app: App): Promise<void> {
   const picks = (S.data?.items ?? []).filter((x) => isBulk(x) && picked(x)).map((x) => ({ id: x.id, to: x.bulk_to! }));
@@ -98,21 +102,63 @@ async function linkAll(app: App): Promise<void> {
   reload(app, here(app, { d: false, b: app.route.q.b === "1" }));
 }
 
-const DONE_KO = { same: "같은 사람으로 합침", separate: "다른 사람으로 둠", later: "나중에 보기로 뒤로 보냄" } as const;
-async function choose(app: App, it: MItem, kind: "same" | "separate" | "later", to?: string): Promise<void> {
+/** 내신 갈래 하나 [고른 N건 확정]: 물음(새 학생 수) 뒤에 MAX_BULK 건씩 */
+async function confirmGrp(app: App, grp: MGrp, rows: MItem[]): Promise<void> {
+  const sel = rows.filter(picked), d = S.data;
+  if (S.busy || !d || !sel.length) return;
+  const g = GRPS[grp];
+  if (!await ask("한 번에 확정", `고른 ${sel.length}건을 '${g.ans}'(${g.name})으로 확정합니다. ${addsText(addsOf(sel), d.roster)} 확정한 뒤 묶음째로 되돌릴 수 있습니다.`, "확정")) return;
+  S.busy = true; S.msg = null; S.last = null; app.redraw();
+  let batch = "", done = 0, created = 0, skipped = 0, err = "";
+  try {
+    for (let i = 0; i < sel.length; i += MAX_BULK) {
+      const r = await api<{ batch: string; done: number; created: number; skipped: number }>("mergeBulk", { batch, picks: sel.slice(i, i + MAX_BULK).map((x) => ({ id: x.id, grp })) });
+      batch = r.batch; done += r.done; created += r.created; skipped += r.skipped;
+    }
+  } catch (e) { err = errMsg(e); }
+  if (done) S.last = { id: 0, src: "naesin", batch, text: `${g.ans} ${done}건 확정 · 새 학생 ${created}명` };
+  const note = [skipped ? `${skipped}건은 그사이 바뀌어 남겨 두었습니다.` : "", err ? `나머지는 확정하지 못했습니다: ${err}` : ""].filter(Boolean).join(" ");
+  if (note) S.msg = { kind: err ? "bad" : "ok", text: note };
+  S.busy = false; S.ck.clear();
+  reload(app, here(app, { d: false, i: 0 }));
+}
+/** 한 번에 확정한 묶음 모두 되돌리기. 막힌 건은 고른 것에 남고 까닭을 보인다 */
+async function undoBatch(app: App, batch: string): Promise<void> {
+  if (S.busy || !await ask("묶음 되돌리기", "한 번에 확정한 것을 모두 되돌립니다. 그때 새로 만든 학생은 보관됩니다.", "되돌리기")) return;
+  S.busy = true; S.msg = null; app.redraw();
+  let undone = 0, before: number | null = null, err = "";
+  const left: { id: number; name: string; why: string }[] = [];
+  try {
+    do {
+      const r: { undone: number; left: typeof left; next: number | null } = await api("mergeBulkUndo", { batch, before });
+      undone += r.undone; left.push(...r.left); before = r.next;
+    } while (before != null);
+  } catch (e) { err = errMsg(e); }
+  if (!err) S.last = null;
+  S.blocked.clear();
+  for (const x of left) S.blocked.set(x.id, { id: x.id, why: x.why, first: [] });
+  S.msg = { kind: err || left.length ? "bad" : "ok", text: `${undone}건을 되돌렸습니다.${left.length ? ` ${left.length}건은 되돌리지 못했습니다(${left.map((x) => x.name).join(", ")}). [고른 것]에서 까닭을 볼 수 있습니다.` : ""}${err ? ` 나머지는 되돌리지 못했습니다: ${err}` : ""}` };
+  S.busy = false;
+  reload(app, here(app, { d: left.length > 0, i: left[0]?.id ?? 0 }));
+}
+
+const DONE_KO = { split: "두 사람으로 나눔", same: "같은 사람으로 합침", separate: "다른 사람으로 둠", later: "나중에 보기로 뒤로 보냄" } as const;
+/** 표로 묶는 건인가(온라인 진단 한 번에 잇기 · 내신 갈래) */
+const inTable = (it: MItem): boolean => isBulk(it) || !!it.plan;
+async function choose(app: App, it: MItem, kind: "same" | "separate" | "split" | "later", to?: string): Promise<void> {
   if (S.busy || !S.data) return;
   // 한 번에 잇기 표에서 연 건이면 고른 뒤 그 표로 돌아간다(왼쪽 목록에 없는 건)
-  const bulk = isBulk(it), list = S.data.items.filter((x) => !isBulk(x)), at = list.findIndex((x) => x.id === it.id);
+  const bulk = inTable(it), list = S.data.items.filter((x) => !inTable(x)), at = list.findIndex((x) => x.id === it.id);
   const next = bulk ? null : list[at + 1] ?? list[at - 1] ?? null; // 고른 건은 목록에서 빠지니 다음 건(맨 끝이면 앞 건)
   S.busy = true; S.msg = null; app.redraw();
   try {
     const r = await api<{ kept?: string[] }>("mergeDecide", { id: it.id, kind, to });
     // 모의: 이 기록의 학생에 다른 자료가 남아 그 학생을 명단에 그대로 두었으면 함께 적는다
     const kept = r.kept?.length ? ` · ${it.own ? it.own.name : it.name}에 ${r.kept.join(", ")} 남아 명부에 그대로 둠` : "";
-    S.last = kind === "later" ? null : { id: it.id, src: it.source, text: `${nm(it.name, it.no)} — ${it.source === "diag" && kind === "same" ? "명부 학생과 이음" : DONE_KO[kind]}${kept}` };
+    S.last = kind === "later" ? null : { id: it.id, src: it.source, text: `${nm(it.name, it.no)} — ${it.source === "diag" && kind === "same" ? "명부 학생과 이음" : kind === "separate" && it.code === "q_a1" ? "한 사람으로 둠" : DONE_KO[kind]}${kept}` };
     if (kind === "later") S.msg = { kind: "ok", text: `${nm(it.name, it.no)} — ${DONE_KO.later}` };
     S.busy = false;
-    reload(app, here(app, { i: kind === "later" && !bulk ? (next?.id ?? it.id) : (next?.id ?? 0), b: bulk }));
+    reload(app, here(app, { i: kind === "later" && !bulk ? (next?.id ?? it.id) : (next?.id ?? 0), b: it.plan?.grp ?? bulk }));
   } catch (e) { S.busy = false; S.msg = { kind: "bad", text: errMsg(e) }; app.redraw(); }
 }
 
@@ -153,7 +199,7 @@ function slot(app: App): TemplateResult {
   const l = S.last, m = S.msg;
   if (!l && !m) return html``;
   return html`<div class="mq-slot" role="status">
-    ${l ? html`<span class="mq-slot-t"><b>방금</b> ${l.text}</span><button type="button" class="btn sm" ?disabled=${S.busy} @click=${() => void undoIt(app, l.id, l.src)}>되돌리기</button>` : nothing}
+    ${l ? html`<span class="mq-slot-t"><b>방금</b> ${l.text}</span><button type="button" class="btn sm" ?disabled=${S.busy} @click=${() => void (l.batch ? undoBatch(app, l.batch) : undoIt(app, l.id, l.src))}>되돌리기</button>` : nothing}
     ${m ? html`<span class=${m.kind === "bad" ? "mq-slot-t bad" : "mq-slot-t"}>${m.text}</span>` : nothing}</div>`;
 }
 
@@ -169,26 +215,33 @@ export function mergeMain(app: App): TemplateResult {
   }
   const c = d.counts[src] ?? { open: 0, done: 0 }, want = pickOf(app);
   // 온라인 진단 남은 것: 한 번에 이을 건은 표 하나로 묶고, 왼쪽에는 하나씩 볼 건만. 고른 건이 없으면 표가 먼저
-  const bulk = done ? [] : d.items.filter(isBulk), items = done ? d.items : d.items.filter((x) => !isBulk(x));
-  const it = d.items.find((x) => x.id === want) ?? (bulk.length ? null : items[0] ?? null), wide = !it && bulk.length > 0;
+  const bulk = done ? [] : d.items.filter(isBulk), items = done ? d.items : d.items.filter((x) => !inTable(x));
+  const grps = done ? [] : groupsOf(d.items), tab = app.route.q.b;
+  const it = d.items.find((x) => x.id === want) ?? (bulk.length || grps.length ? null : items[0] ?? null), wide = !it && bulk.length > 0;
+  const grp = it ? null : grps.find((g) => g.grp === tab) ?? grps[0] ?? null;
   const seg = html`<div class="seg mq-seg" role="group" aria-label="보기">
     <button type="button" class=${done ? "" : "on"} aria-pressed=${!done} @click=${() => go(here(app, { d: false, i: 0 }))}>남은 것 ${c.open}건</button>
     <button type="button" class=${done ? "on" : ""} aria-pressed=${done} @click=${() => go(here(app, { d: true, i: 0 }))}>고른 것 ${c.done}건</button></div>`;
   const rows = items.map((x) => (done ? doneRow(x, d.targets, here(app, { i: x.id }), x.id === it?.id) : openRow(x, here(app, { i: x.id }), x.id === it?.id)));
   if (bulk.length) rows.unshift(bulkRow(bulk.length, here(app, { i: 0, b: true }), wide || (!!it && isBulk(it))));
+  rows.unshift(...grps.map((g) => grpRow(g, here(app, { i: 0, b: g.grp }), g === grp || (!!it && it.plan?.grp === g.grp))));
   const at = it ? items.indexOf(it) : -1;
   const mate = it?.decision ? items.find((x) => x.id === (it.decision!.by_queue ?? it.decision!.sib)) ?? null : null;
-  const opt = it && { pos: at < 0 ? "한 번에 잇기" : `${at + 1} / ${items.length}`, busy: S.busy,
-    same: (to: string) => void choose(app, it, "same", to), separate: () => void choose(app, it, "separate"), later: () => void choose(app, it, "later") };
-  const body = wide
+  const opt = it && { pos: at < 0 ? (it.plan ? GRPS[it.plan.grp].name : "한 번에 잇기") : `${at + 1} / ${items.length}`, busy: S.busy,
+    same: (to: string) => void choose(app, it, "same", to), separate: () => void choose(app, it, "separate"), split: () => void choose(app, it, "split"), later: () => void choose(app, it, "later") };
+  const batch = it?.decision?.batch ?? null;
+  const body = grp
+    ? grpCard(grp, { busy: S.busy, roster: d.roster, redraw: app.redraw, picked, pick: (x, v) => S.ck.set(x.id, v), one: (x) => here(app, { i: x.id }), go: () => void confirmGrp(app, grp.grp, grp.items) })
+    : wide
     ? bulkCard(bulk, { busy: S.busy, redraw: app.redraw, picked, pick: (x, v) => S.ck.set(x.id, v), one: (x) => here(app, { i: x.id }), go: () => void linkAll(app) })
     : !it
     ? html`<div class="card mq-card"><div class="cb"><p><b>${done ? "아직 고른 건이 없습니다." : "남은 확인이 없습니다."}</b></p>
       ${src === "diag" && !done ? html`<p class="note">[후보 찾기]를 누르면 아직 학생과 이어지지 않은 응시 가운데 명부에 같은 이름이 있는 것을 찾습니다.</p>` : nothing}</div></div>`
     : done
-      ? doneCard(it, d.targets, { busy: S.busy, undo: () => void undoIt(app, it.id, src), block: S.blocked.get(it.id) ?? null, mate })
+      ? doneCard(it, d.targets, { busy: S.busy, undo: () => void undoIt(app, it.id, src), block: S.blocked.get(it.id) ?? null, mate,
+        batch: batch ? { n: items.filter((x) => x.decision?.batch === batch).length, undo: () => void undoBatch(app, batch) } : null })
       : (src === "diag" ? diagCard : compareCard)(it, opt!);
-  return html`${hd}<div class="content mq" data-pick=${want || (wide && app.route.q.b === "1") ? "1" : "0"}>
+  return html`${hd}<div class="content mq" data-pick=${want || (wide && tab === "1") || (grp && tab === grp.grp) ? "1" : "0"}>
     <aside class="mq-side" aria-label="건 목록">${seg}${sideList(rows, done ? "아직 고른 건이 없습니다." : "남은 확인이 없습니다.")}</aside>
     <section class="mq-pane" aria-label="고른 건">
       <a class="btn sm mq-back" href=${here(app, { i: 0 })}>목록으로</a>

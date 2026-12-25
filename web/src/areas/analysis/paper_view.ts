@@ -91,8 +91,15 @@ export function reportScreen(v: ReportView, qs: Question[], h: PaperHead, blank?
   </div>`;
 }
 
+/** 난이도(영어 고등은 변형 유무)를 적지 않은 문항이 있을 때만 그 분포 아래 한 줄: 분포의 %는 적은 문항만으로 나눈 값이라 화면(적지 않은 문항도 셈)과 다르다.
+ *  셈은 원본 그대로, 글만 더함 — 일부러 다름(총괄 결정 12-25, 대조표 53 의 18-3) */
+const baseLine = (p: Panel, total: number, what: string) => {
+  const n = p.entries.reduce((t, e) => t + e[1], 0);
+  return p.diff && n && n < total ? html`<p class="rp-base">${what} 적은 ${n}문항 기준(전체 ${total}문항)</p>` : nothing;
+};
+
 /** 출제 통계 저장 그림(원본 statsImageHtml L1803) */
-export function statsImage(sv: { title: string; pct: number; hardN: number; hardLabel: string; kinds: number; kindsLabel: string; panels: Panel[]; dOrder: string[] },
+export function statsImage(sv: { dkey: string; title: string; pct: number; hardN: number; hardLabel: string; kinds: number; kindsLabel: string; panels: Panel[]; dOrder: string[] },
   r: StatsResult, year: number, subject: string, center: string): TemplateResult {
   return html`
     <div class="rp-head">
@@ -106,7 +113,7 @@ export function statsImage(sv: { title: string; pct: number; hardN: number; hard
       <div class="rp-kpi"><b>${sv.pct}<em>%</em></b><span>${sv.hardLabel} (${sv.hardN}문항)</span></div>
       <div class="rp-kpi"><b>${sv.kinds}<em>개</em></b><span>${sv.kindsLabel}</span></div>
     </div>
-    <div class="rp-panels two">${sv.panels.map((p) => html`<div class="rp-panel">${donutT(p, sv.dOrder)}</div>`)}</div>
+    <div class="rp-panels two">${sv.panels.map((p) => html`<div class="rp-panel">${donutT(p, sv.dOrder)}${baseLine(p, r.total, sv.dkey === "variant" ? "변형 유무를" : "난이도를")}</div>`)}</div>
     <div class="rp-foot"><span>${center}</span><span>학교 내신분석 기록관리</span></div>`;
 }
 

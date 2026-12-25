@@ -1,5 +1,5 @@
 // 일일보고서 옛 자료(엑셀) → 옮길 줄 시험(DB 없음). 대조표 65 6-1~6-5. 모든 이름·학교·금액은 가상.
-// 가상 엑셀은 옛 시트 짜임을 흉내 낸다(13행 입력 줄 머리 · 위쪽 숫자 표 · 오른쪽 비용 지출). 실제 칸 열 자리는 미확인이라
+// 가상 엑셀은 옛 시트 짜임을 흉내 낸다(13행 입력 줄 머리 · 위쪽 숫자 표 · 오른쪽 비용 지출, 2026-12-25 에 본 실제 칸 자리).
 // 도구는 칸 이름으로 찾고, 이 시험은 그 찾기와 바꾸는 규칙·멈추는 경우·탭 숫자 대조(시트 방식으로 센 값 = 다시 센 값)를 본다.
 //   cd tests/migrate && deno test -A daily_sheet_test.ts
 import { deepStrictEqual, ok, throws } from "node:assert";
@@ -70,7 +70,7 @@ Deno.test("원본의 어긋남은 대조에서 드러난다: 진단수 빈칸(4�
   const f = monthFile("2026-04", days, [50, 5, 5]);
   // 한 탭의 전일 정규를 1 크게(손으로 옮겨 적다 틀림) — 그 탭의 당일도 시트 수식대로 1 커짐
   const j = Math.min(i + 3, days.length - 1), t = f.sheets.find((x) => x.name === tabName(days[j].day))!;
-  (t.rows[4][1] as number)++; (t.rows[4][4] as number)++;
+  (t.rows[4][1] as number)++; (t.rows[4][9] as number)++;
   const all = parseAll([parseMonth(await roundTrip(f.sheets))]);
   const diff = compareTabs(all);
   const diag = days[i].lines.filter((l) => l.kind === "diag").length;
@@ -89,8 +89,9 @@ Deno.test("총계 탭(#159 검수 중간 2): 칸 이름으로 찾아 다시 센 
   deepStrictEqual(compareTotalsWith(all.totals, calcOf(all)!, all.baseline!.day), []);
   deepStrictEqual(notCheckedTotals(all.months, all.totals), []);
   // 3월 총계 탭의 수강료 IN 특강 한 칸 +1000 · 당월 학생수 계 칸만 +1(세 유형은 그대로 — 시트 자체 어긋남)
-  const t = m.sheets[0], feeRow = t.rows.findIndex((r) => r[0] === "특강" && t.rows.indexOf(r) > 10), curTot = t.rows.findIndex((r) => r[0] === "계");
-  (t.rows[feeRow][1] as number) += 1000; (t.rows[curTot][4] as number) += 1;
+  const t = m.sheets[0];
+  deepStrictEqual([t.rows[4][15], t.rows[6][8]], ["특강", "계"]);
+  (t.rows[4][16] as number) += 1000; (t.rows[6][9] as number) += 1;
   const all2 = parseAll([parseMonth(await roundTrip(f.sheets)), parseMonth(await roundTrip(m.sheets))]);
   const d = compareTotalsWith(all2.totals, calcOf(all2)!, all2.baseline!.day);
   deepStrictEqual(d.filter((x) => !x.why).map((x) => [x.day, x.what, x.sheet! - x.calc!]), [["2026-03", "수강료 신규 및 재등록 special", 1000]]);
@@ -104,13 +105,13 @@ Deno.test("총계 탭(#159 검수 중간 2): 칸 이름으로 찾아 다시 센 
   ok(nc[0].startsWith("2026-02 총계 탭: 전월 말일 학생수·당월 학생수·") && nc[0].includes("진단비"), nc[0]);
 });
 
-Deno.test("주간 변화 탭: 있을 법한 네 짜임 모두 요일·주 끝 학생수 차이 0 · 한 칸 바꾸면 그 날·칸만 차이 · 계 칸 어긋남은 4절 ① · 못 읽은 주는 까닭과 자리로", async () => {
+Deno.test("주간 변화 탭: 실제 짜임과 있을 법한 네 짜임 모두 요일·주 끝 학생수 차이 0 · 한 칸 바꾸면 그 날·칸만 차이 · 계 칸 어긋남은 4절 ① · 못 읽은 주는 까닭과 자리로", async () => {
   const start = [80, 8, 4], rand = rng(11), feb = genDays("2026-02", rand, null), mar = genDays("2026-03", rand, null), weeks = weeksOf([...feb, ...mar], start);
   const plain = [monthFile("2026-02", feb, start)]; plain.push(monthFile("2026-03", mar, plain[0].end));
   const all = parseAll(await Promise.all(plain.map(async (f) => parseMonth(await roundTrip(f.sheets))))), calc = calcOf(all)!;
   const F = all.tabs[0].day, L = all.tabs.at(-1)!.day, needed = new Set(all.tabs.map((t) => weekOf(t.day).from)).size;
   const blocks = async (tab: Sheet) => parseWeekly("2026-02", await roundTrip([tab]));
-  for (const shape of ["down", "side", "one", "days"] as const) {
+  for (const shape of ["real", "down", "side", "one", "days"] as const) {
     const got = await blocks(weeklyTab(weeks, shape)), r = compareWeeks(got, calc, all.tabs, F, L);
     deepStrictEqual([shape, got.length, got.filter((b) => b.problem).length, r.weeks, r.diffs, r.not_checked], [shape, weeks.length, 0, needed, [], []]);
     // 한 칸(둘째 주 수요일 퇴원 특강) +1 · 주 끝 정규 +2 → 그 두 칸만(계 칸은 시트 안 어긋남이라 설명된 차이)
@@ -120,6 +121,11 @@ Deno.test("주간 변화 탭: 있을 법한 네 짜임 모두 요일·주 끝 �
     deepStrictEqual(d.diffs.map((x) => [x.day, x.what, x.sheet! - x.calc!]), [
       [date, "주간 변화 퇴원/휴원 special", 1], [date, "주간 변화 퇴원/휴원 계", 1], [addDays(w[1].mon, 5), "주 끝 학생수 regular", 2], [addDays(w[1].mon, 5), "주 끝 학생수 계", 2]], shape);
   }
+  // 실제 짜임에서 채운 주의 이름을 지우면(어느 주인지 모름) 앞 주에 섞이지 않고 그 주만 '대조 안 함'
+  const t0 = weeklyTab(weeks, "real");
+  t0.rows[t0.rows.findIndex((r) => r[0] === weeks[1].title)][0] = "";
+  const r0 = compareWeeks(await blocks(t0), calc, all.tabs, F, L);
+  deepStrictEqual([r0.weeks, r0.diffs, r0.not_checked], [needed - 1, [], [`주간 변화 탭: 채운 주 덩어리를 찾지 못함 — ${weeks[1].mon} 주`]]);
   // 계 칸만 틀림 → 시트 자체 어긋남(4절 ①)
   const t1 = weeklyTab(weeks, "down"), k = t1.rows.findIndex((r) => r[1] === "계"), c = t1.rows[k].findIndex((v, i) => i > 1 && typeof v === "number");
   (t1.rows[k][c] as number) += 5;

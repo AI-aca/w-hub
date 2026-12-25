@@ -807,6 +807,7 @@ table.mk td,table.mk th{white-space:nowrap}
 table.mk tr.sub-h td{background:var(--th-plain);color:var(--ink2);font-weight:600}
 /* 줄 아래 한 줄 알림(내신 입력: 명부의 학교·학년이 줄과 다름 — 저장은 됨) */
 table.mk tr.row-note td{background:var(--warn-soft);color:var(--warn);font-size:var(--fs-s);text-align:left}
+table.mk tr.row-note.bad td{background:var(--bad-soft);color:var(--bad)}
 table.mk .mk-tag{font-size:var(--fs-xs);font-weight:600;margin-left:var(--sp-hair)}
 table.mk .mk-tag.warn{color:var(--warn)} table.mk .mk-tag.info{color:var(--info)}
 td.pc{color:var(--mute)}
