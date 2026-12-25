@@ -220,7 +220,7 @@ test("학생 상세 회차 표: 이 회차 빼기(까닭) → 모의 몫 · 최�
   await page.reload();
   await idle(page);
   sh = await openDetail(page, "가상회차을");
-  await expect(sh.getByRole("table", { name: "가상회차을 모의고사 회차" }).locator('tbody tr[data-round="2"]')).toContainText("안 봄(결시");
+  await expect(sh.getByRole("table", { name: "가상회차을 모의고사 회차" }).locator('tbody tr[data-round="2"]')).toContainText("안 봄(미응시");
   await expect(sh.locator("th", { hasText: /^모의고사 \d+%$/ })).toHaveAttribute("title", /이 과목 칸 \(원점수 ÷ 만점 × 100\) 의 평균/);
   await shot(page, "학생상세_가상회차을_결시_과목마다", sh.getByRole("table", { name: "가상회차을 모의고사 회차" }));
   await page.keyboard.press("Escape");

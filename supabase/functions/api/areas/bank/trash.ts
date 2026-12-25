@@ -50,7 +50,7 @@ export default [
     run: async ({ tx, ws, me, body }) => {
       const id = numIn(body.id, "되살릴 번호");
       const [t0] = await tx`select paper_id::int as paper_id, kind from bank.trash where id = ${id} and workspace_id = ${ws}`;
-      if (!t0) fail("없는 항목입니다. 목록을 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+      if (!t0) fail("없는 항목입니다. 목록을 다시 불러온 뒤 다시 하세요.", 404, "not_found");
       if (ADMIN_KINDS.includes(t0.kind) && !(await areaOpen(tx, me, ws, BANK, "admin"))) fail("시험지 비우기·학생 기록 비우기는 문제은행 관리 권한이 있어야 되살릴 수 있습니다.", 403, "forbidden");
       if (t0.kind === "records" && !(await diagAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden");
       if (t0.kind === "attempts" && !(await recordsAdmin(tx, me, ws))) fail(RECORDS_NEED, 403, "forbidden"); // 여럿 삭제 묶음은 응시 기록 화면 몫 — 이 길로는 관리 둘만

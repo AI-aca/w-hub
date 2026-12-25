@@ -168,7 +168,7 @@ Deno.test({ name: "⑤ 채점 고치기·확정: 목록 · 문항별 보기(정�
   const g = ok200(await W("de", "diagGradeGet", { attempt_id: P.a2 }));
   eq(g.items.find((i: J) => i.question_id === P.q[1]).key, "apple, (red) car", "선생님에게는 정답 보임");
   const v = g.attempt.ver, item = g.items.find((i: J) => i.question_id === P.q[1]).item_id;
-  no(await W("de", "diagGradeSave", { attempt_id: P.a2, ver: v, scores: { [item]: 3.5 } }), 400, "만점 넘김");
+  eq(no(await W("de", "diagGradeSave", { attempt_id: P.a2, ver: v, scores: { [item]: 3.5 } }), 400, "만점 넘김").error, "2번 점수가 만점 3점보다 큽니다.");
   no(await W("de", "diagGradeSave", { attempt_id: P.a2, ver: v, scores: { [item]: 1.3 } }), 400, "0.5 단위");
   const s1 = ok200(await W("de", "diagGradeSave", { attempt_id: P.a2, ver: v, scores: { [item]: 1.5 }, confirm: true }));
   eq([s1.attempt.total_score, s1.attempt.grade_status], [1.5, "confirmed"]);

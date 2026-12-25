@@ -18,7 +18,7 @@ const SUBJECTS: Record<string, string> = { 수학: "math", 과학: "science" };
 const PERIODS: Record<string, string> = { 중간: "mid", 기말: "final" };
 
 export interface HomepageConfig { url: string; secret: string; centerMap: Record<string, CenterCode>; timeoutMs?: number }
-const NOT_SET = "홈페이지 전송 설정이 되어 있지 않습니다. 원장님께 설정을 요청하세요.";
+const NOT_SET = "홈페이지 전송 설정이 되어 있지 않습니다. 관리자에게 설정을 요청하세요.";
 
 /** 배포 변수 셋을 읽는다. 하나라도 비었거나 모양이 틀리면 503 not_configured(값은 글에 넣지 않음) */
 export function loadHomepageConfig(env: (k: string) => string | undefined = (k) => Deno.env.get(k)): HomepageConfig {
@@ -66,7 +66,7 @@ export function assertNoPii(payload: unknown): void {
   const skip = (path: string, k: string) => k === "idempotency_key" && path === "";
   const walk = (v: unknown, path: string): void => {
     if (typeof v === "string") {
-      for (const [what, re] of PII) if (re.test(v)) fail(`보낼 내용(${path})에 ${what}로 보이는 글자가 있어 보내지 않았습니다. 지우고 다시 보내 주세요.`, 400, "pii_detected");
+      for (const [what, re] of PII) if (re.test(v)) fail(`보낼 내용(${path})에 ${what}로 보이는 글자가 있어 보내지 않았습니다. 그 글자를 빼고 다시 보내 주세요.`, 400, "pii_detected");
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
     else if (v && typeof v === "object") {
       for (const [k, x] of Object.entries(v)) if (!skip(path, k)) walk(x, path ? `${path}.${k}` : k);

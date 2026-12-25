@@ -88,7 +88,7 @@ export default [
       const no = given ? await weekNoFor(tx, t.id, "수학", label) ?? fail("주차는 200개까지입니다.") : Number(m.n);
       // 옛 주차 저장(weekSave)과 같은 순간이면 번호가 겹칠 수 있다(그쪽은 이 잠금을 쓰지 않음) → 쉬운 말
       const [x] = await tx`insert into class.weeks (term_id, category, no, label) values (${t.id}, '수학', ${no}, ${label}) returning id::int as id`
-        .catch((e) => { if ((e as { code?: string }).code === "23505") fail("같은 주차가 이미 있습니다. 새로 불러온 뒤 다시 해 주세요.", 409, "conflict"); throw e; });
+        .catch((e) => { if ((e as { code?: string }).code === "23505") fail("같은 주차가 이미 있습니다. 다시 불러온 뒤 다시 해 주세요.", 409, "conflict"); throw e; });
       await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "add", field: "", ref_id: x.id, before: null, after: { category: "수학", no, label }, label }]);
       await fillWeekIdTerm(tx, t.id);
       await log(tx, me.email, "진도 주차 저장", { term_id: t.id, category: "수학", label }, ws, "class");

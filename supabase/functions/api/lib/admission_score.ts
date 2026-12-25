@@ -242,6 +242,9 @@ export function gateMessage(status: GateStatus): string {
     ? "내신 관리에 각별한 주의가 필요합니다. 남은 학기 전 과목 A 유지가 필수이며, 수학·과학은 B 1개도 허용되지 않습니다."
     : "현재 내신 기준은 안정적입니다. 남은 학기도 전 과목 A를 유지하십시오.";
 }
+/** 반영할 성적이 한 과목도 없는 관문 — 셈(gateByStage)은 원본처럼 '통과'지만 화면 · 조언에는 통과라 하지 않는다(원본과 일부러 다름, 대조표 52 의 12-3) */
+export const GATE_BLANK_MSG = "반영할 과목 성취도를 찾지 못해 내신 관문을 판단하지 않았습니다. 생기부에 성적이 있는지 확인해 주세요.";
+export const gateBlank = (g: unknown): boolean => obj(g).counted === 0;
 /** 위기: 수학·과학 B 이하 1개 이상, B 3개 이상, C 이하 1개 이상 · 주의: B 정확히 2개 · 그 밖은 통과. 예체능·제2외국어·한문 제외 */
 export function gateByStage(d0: unknown, stage: Stage): Gate {
   const terms = STAGES[stage].terms, d = obj(d0);

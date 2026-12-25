@@ -139,7 +139,7 @@ export default [
         const [{ used }] = await tx`select (exists (select 1 from assess.assessments where kind = 'naesin' and center_id = ${cid} and subject = ${s.name})
                                      or exists (select 1 from exam_analysis.papers p join org.schools sc on sc.id = p.school_id where sc.center_id = ${cid} and p.subject = ${s.name})) as used`;
         if (b.delete === true) {
-          if (used) fail("기록이 있는 과목은 지울 수 없습니다. 사용을 끄세요.", 409, "conflict");
+          if (used) fail("기록이 있는 과목은 삭제할 수 없습니다. 사용을 끄세요.", 409, "conflict");
           await tx`delete from exam_analysis.subjects where id = ${id}`;
         } else {
           await tx`update exam_analysis.subjects set sort = ${sort}, active = ${active} where id = ${id}`;

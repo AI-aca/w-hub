@@ -192,7 +192,7 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await fixDlg.getByLabel("메모(2,000자까지)").fill("가상 늦은 메모");
   await db`update admission.annotations set memo = '가상 다른 선생님 메모', updated_at = updated_at + interval '1 second' where track_id = ${S.tA} and memo = '가상 첨삭 메모'`;
   await fixDlg.getByRole("button", { name: "저장" }).click();
-  await expect(fixDlg.getByRole("alert")).toContainText("다른 선생님이 이 첨삭을 먼저 고쳤습니다. 새로 불러온 뒤 다시 고치세요.");
+  await expect(fixDlg.getByRole("alert")).toContainText("다른 분이 이 첨삭을 먼저 고쳤습니다. 다시 불러온 뒤 다시 고치세요.");
   await expect(fixDlg.getByLabel("메모(2,000자까지)"), "쓴 메모 그대로").toHaveValue("가상 늦은 메모");
   await expect(fixDlg.getByRole("button", { name: "저장" })).toBeDisabled();
   expect((await db`select count(*)::int as n from admission.annotations where track_id = ${S.tA} and memo = '가상 다른 선생님 메모'`)[0].n, "앞 사람 글이 남음").toBe(1);

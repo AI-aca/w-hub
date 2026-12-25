@@ -51,7 +51,7 @@ async function cellSave(tx: Tx, ws: string, me: Me, access: AreaAccess | null, t
     return { ok: true, cell: null, ver: v };
   }
   const field = String(body.field ?? "");
-  if (!CELL_FIELDS.includes(field)) fail("과목·강사·메모 칸만 고칠 수 있습니다.");
+  if (!CELL_FIELDS.includes(field)) fail("과목·선생님·메모 칸만 고칠 수 있습니다.");
   const val: number | string | null = field === "note" ? strIn(body.value, 200, "메모는", before?.note)
     : field === "subject_id" ? (await refsOf(tx, ws, t.course_id, { subject_id: body.value })).subject_id
     : (await refsOf(tx, ws, t.course_id, { staff_id: body.value })).staff_id;

@@ -48,7 +48,7 @@ export async function currWrite(tx: Tx, ws: string, me: Me, access: AreaAccess |
                          where week_id = ${w.id} and subject_id = ${r.subject_id} and class_id = ${r.class_id} returning ver`;
     ver = x.ver as number;
   } else {
-    if (!cellMode && Number(body.ver ?? 0) !== 0) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
+    if (!cellMode && Number(body.ver ?? 0) !== 0) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
     await tx`insert into class.curriculum (week_id, subject_id, class_id, content, important, updated_by)
              values (${w.id}, ${r.subject_id}, ${r.class_id}, ${content}, ${important}, ${me.email})`;
     ver = 1;

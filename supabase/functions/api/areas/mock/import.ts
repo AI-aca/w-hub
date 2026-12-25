@@ -170,7 +170,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
       });
     }
   }
-  if (blankKept) notes.push(`파일의 빈칸 ${blankKept}칸은 이미 있는 점수를 지우지 않고 그대로 둡니다(지우려면 성적 입력 화면에서).`);
+  if (blankKept) notes.push(`파일의 빈칸 ${blankKept}칸은 이미 있는 점수를 비우지 않고 그대로 둡니다(비우려면 성적 입력 화면에서).`);
   const keepN = targets.filter((t) => !t.student_id).length;
   if (keepN) notes.push(`과거 자료용 센터 줄 ${keepN}줄은 성적 보존용 기록으로 넣습니다(학생 명부·구분에는 넣지 않음).`);
   return { year, round, title, exists: !!e, examId, ver, revs, items, setItems, cutoffs, subj, center, targets, centers, cells, changes,
@@ -207,7 +207,7 @@ export default [
       const exp = (body.expect ?? {}) as Record<string, unknown>;
       const er = (exp.revs ?? {}) as Record<string, unknown>;
       if (exp.exists !== p.exists || (p.exists && (Number(exp.exam_id) !== p.examId || Number(exp.ver) !== p.ver || Number(er.math) !== p.revs.math || Number(er.sci) !== p.revs.sci))) {
-        fail("미리보기 뒤에 다른 분이 이 시험을 만들거나 바꿨습니다. 아무것도 넣지 않았습니다. 미리보기를 다시 한 뒤 실행하세요.", 409, "conflict");
+        fail("미리 보기 뒤에 다른 분이 이 시험을 만들거나 바꿨습니다. 아무것도 넣지 않았습니다. 미리 보기를 다시 한 뒤 실행하세요.", 409, "conflict");
       }
       let examId = p.examId;
       if (!p.exists) {
@@ -216,7 +216,7 @@ export default [
         const [e] = await tx`insert into assess.assessments (workspace_id, kind, school_year, round, title, config, created_by, updated_by)
                              values (${ws}, 'mock', ${p.year}, ${p.round}, ${p.title}, ${tx.json(config as never)}, ${me.email}, ${me.email})
                              on conflict do nothing returning id::int as id`;
-        if (!e) fail(`다른 분이 방금 ${p.year}학년도 ${p.round}차 시험을 만들었습니다. 아무것도 넣지 않았습니다. 미리보기를 다시 한 뒤 실행하세요.`, 409, "conflict");
+        if (!e) fail(`다른 분이 방금 ${p.year}학년도 ${p.round}차 시험을 만들었습니다. 아무것도 넣지 않았습니다. 미리 보기를 다시 한 뒤 실행하세요.`, 409, "conflict");
         examId = e.id;
         await ensureSections(tx, examId);
         for (const [i, c] of p.cutoffs.entries()) {

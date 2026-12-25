@@ -356,7 +356,7 @@ test("엑셀 백업: 내려받은 .xlsx 의 시트 7개와 내용", async ({ pag
   for (const f of Object.values(files)) expect(f).not.toContain("010-");
   // 받은 파일을 엑셀 읽기로 열어 새 셈의 두 칸(발표 횟수 · 위클리테스트)을 확인. 넣은 값: 대수 1주 테스트 = 비율 + 5 − 차례, 물리 발표 = 차례 ÷ 3 의 나머지
   const rec = (await readXlsx(new Uint8Array(buf))).find((s) => s.name === "성적기록")!.rows;
-  expect(rec[0]).toEqual(["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "적극성", "발표 횟수", "위클리테스트"]);
+  expect(rec[0]).toEqual(["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"]);
   const at = (n: string, sub: string, col: string) => rec.find((r) => r[0] === "1주" && r[3] === n && r[4] === sub)?.[rec[0].indexOf(col)] ?? "";
   expect(["강나래", "김도윤", "박서연"].map((n) => [at(n, "대수", "위클리테스트"), at(n, "물리", "발표 횟수")])).toEqual([[100, ""], [82, 1], [63, 2]]);
   await shot(page, "41_입력현황_백업_버튼");
