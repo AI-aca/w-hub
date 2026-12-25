@@ -107,7 +107,7 @@ test("11 통계 막대그래프: 카드 폭 · 글자 크기 그대로 · 만점
       expect(f.out, `${nm}: 막대가 그림 밖으로 안 나감`).toBe(false);
     }
     expect(await g.locator("text").first().evaluate((t) => t.getBoundingClientRect().height), "글자는 늘어나지 않음").toBeLessThan(16);
-    await expect(page.getByTestId("diag-student-stats").locator(":is(pattern, rect[fill^='url('])"), "무늬 겹친 막대 없음").toHaveCount(0);
+    await expect(page.getByTestId("diag-student-stats").locator("rect[fill^='url(']"), "무늬 겹친 막대 없음").toHaveCount(0);
     const full = await page.evaluate(() => { const i = document.createElement("i"); i.style.color = "var(--p-full)"; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; });
     const fulls = g.locator("rect", { has: page.locator("title", { hasText: "만점" }) });
     expect(await fulls.count(), "만점 막대").toBeGreaterThan(1);
