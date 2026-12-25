@@ -56,6 +56,9 @@ async function unmask(page: Page): Promise<void> {
 export async function auditPrint(page: Page, out: string, name: string, o: { paper?: string; land?: boolean; allowPages?: number } = {}): Promise<PrintAudit> {
   const sel = o.paper ?? "#paper-print .paper, #paper-print .mrp";
   await expect(page.locator(sel).first()).toBeAttached({ timeout: 20_000 });
+  // 공용 인쇄(paper.ts printPapers)는 종이를 그리고 한 프레임 뒤에 인쇄 모양(body.pr-paper = 종이 밖 숨김 · 쪽 꾸밈)을 입힌 다음 바로 window.print 를 부른다.
+  //   종이만 보고 재면 그 한 프레임 사이가 걸려 '종이 밖 화면'으로 잘못 잡힌다 — 인쇄 창이 열리는 때와 같은 상태가 된 뒤에 잰다(이름 가리기도 쪽 꾸밈 뒤라야 여백 칸까지 가린다)
+  if (await page.locator("#paper-print").count()) await expect(page.locator("body"), `${name}: 인쇄 모양(pr-paper)을 입지 않음`).toHaveClass(/(^|\s)pr-paper(\s|$)/);
   await mask(page);
   await page.emulateMedia({ media: "print" });
   const dom = await page.evaluate((sel) => {
