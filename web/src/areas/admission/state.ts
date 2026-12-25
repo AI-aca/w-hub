@@ -5,7 +5,7 @@ import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { stillHere } from "../../shared/core/sturoute";
 import type { App } from "../../shell/app";
-import { freshStart, newFresh } from "../../shell/fresh";
+import { cameBackStale, freshStart, newFresh } from "../../shell/fresh";
 import type { AiBlock } from "./ailock";
 
 export type Stage = "A" | "B" | "C" | "ALL";
@@ -89,8 +89,9 @@ export const D = {
   up: { open: false, stage: "" as Stage | "", file: null as File | null, busy: "", err: "" },
 };
 
-/** 목록이 낡았는지(학생 메뉴 등 다른 화면에서 바꾸고 돌아옴 — shell/fresh.ts) */
-export const LIST = newFresh();
+const LIST = newFresh();
+/** 학생 메뉴 등 다른 화면에서 저장하고 돌아왔는지(shell/fresh.ts) — 참이면 보이던 줄은 그대로 두고 뒤에서 새로 받는다(자소서 · 면접 · 공통과제 칸도) */
+export const staleList = (): boolean => !!L.data && cameBackStale(LIST);
 // 앞 요청이 아직이어도 새로 부른다(조건이 바뀌었거나 저장 뒤 새로 고침) — 가장 나중 요청의 응답만 넣는다
 export async function loadList(app: App): Promise<void> {
   const my = ++L.seq, got = freshStart(LIST);

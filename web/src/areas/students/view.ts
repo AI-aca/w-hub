@@ -201,12 +201,14 @@ function openNewFromUrl(app: App): void {
 /** 등록 뒤: 명단을 새로 읽고, 새 학생이 지금 명단에 안 보이면(자료가 없어 고른 연도·구분 밖) 이번만 '연도 없음'(구분 없음)으로 바꿔 알린다(고른 구분 기억은 그대로) */
 async function regDone(app: App, sci: boolean): Promise<void> {
   await loadList(app);
+  // 그사이 다른 메뉴로 갔으면 주소에 적지 않는다 — 학생 조건(k=all)이 생기부 목록 주소에 적혀 그 목록이 비었음(걷기 12-25)
+  const mark = () => { const at = parseRoute(); if (at.menu === "students" && !at.parts.length) markQ("students", qOf()); };
   if (S.q.trim()) return;
   if (!sci && S.year !== "none" && S.year !== "all") { S.year = "none"; S.yearNote = "새 학생은 수업·성적·입시 관리 자료가 생기기 전까지 '연도 없음'에 있어 명단을 바꿨습니다."; if (S.tracked) S.pick = "none"; }
   else if (!sci && S.tracked && S.pick && S.pick !== "none" && S.pick !== "all") { S.pick = "none"; S.yearNote = "새 학생은 구분이 없어 명단을 '구분 없음'으로 바꿨습니다."; }
   else if (sci && S.tracked) S.pick = "all";
-  else { markQ("students", qOf()); app.redraw(); return; }
+  else { mark(); app.redraw(); return; }
   S.once = `${S.year}|${S.pick}`;
-  markQ("students", qOf());
+  mark();
   app.redraw();
 }

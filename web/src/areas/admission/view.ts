@@ -17,14 +17,13 @@ import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import { type App, can, centersOf, myCenters, type View } from "../../shell/app";
 import { cf, centerPick, condBar, head } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
-import { GATE_CLS, GATE_KO, L, label, LIST, loadList, type Row, sch, TERM_UP } from "./state";
+import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, staleList, TERM_UP } from "./state";
 import { noStudentView } from "./loading";
 import { offerList, studentMain } from "./stupart"; // stupart = 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문·왼쪽 명단을 자리(shell/stuslot.ts)에 건다
 import { reportDialog, reportMain } from "./report";
 import { basisBody, basisMain } from "./basis";
 import { recordDialog } from "./recdlg";
 import { bigView, closeTo, markOpen } from "./bigview";
-import { cameBackStale } from "../../shell/fresh";
 import { studentReg } from "../../shell/studentreg";
 import { bulkForget, bulkMain } from "./bulk";
 import { openCiqTab, settingsMain } from "./settings";
@@ -81,9 +80,7 @@ export function admissionView(app: App): View {
   if (sel !== "bulk") bulkForget();
   // 왼쪽 [생기부]·[자소서]·[면접](원장님 12-14): 입시 목록을 그 보기로 고정해 연다
   if (Object.hasOwn(LIST_PAGES, sel) && p.length === 1) {
-    L.view = LIST_PAGES[sel].view;
-    // 학생 메뉴 등 다른 화면에서 저장하고 돌아왔으면 보이던 줄은 그대로 두고 뒤에서 새로 받는다(자소서 · 면접 · 공통과제 칸도)
-    if (cameBackStale(LIST) && L.data && !L.loading) { EL.seen = IL.seen = AL.seen = -1; void loadList(app); }
+    L.view = LIST_PAGES[sel].view; if (staleList()) { EL.seen = IL.seen = AL.seen = -1; void loadList(app); }
     enterSlice(sel, LIST_PAGES[sel], isFo(app.ws), app.route.q.kind); // 작업공간 A 자소서·면접 목록은 학교 구분 하나만(항목 170 — kindslice.ts)
     if (L.view === "essay") E.pref = SL.kind; // 이 목록에서 연 학생(줄·보기·첨삭·큰 창 앞뒤)은 그 학교 탭으로
     // 목록마다 칩이 다르다 — 다른 목록으로 옮기면 칩은 '전체'로(주소에 f 가 있으면 applyQ 가 다시 켬)
