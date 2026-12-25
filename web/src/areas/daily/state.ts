@@ -62,10 +62,14 @@ export function entryMissing(v: EntryVals): "student_name" | "course" | null {
   if (v.type !== "diag" && !v.course) return "course";
   return null;
 }
+/** 이 비용 줄을 서버에 보낼 수 있는가(서버 규칙과 같게: 구분 · 1원 이상). zero = 0원을 넣음 */
+export function expMissing(v: ExpVals): "method" | "amount" | "zero" | null {
+  return !v.method ? "method" : v.amount == null ? "amount" : v.amount < 1 ? "zero" : null;
+}
 /** 내 고침(un)이 있는데 꼭 있어야 할 칸이 비어 아직 서버에 보내지 못한 줄(진단 → 신규 뒤 유형을 안 고름 · 새 줄의 이름·유형).
  *  이런 줄은 '저장됨'으로 보이지 않고(머리 '저장 안 됨' + 그 줄 아래 까닭), 날짜를 옮겨도 버리지 않는다. 연결이 끊겨 보관 중인 줄(save.ts)과 다름 */
 export const waitingE = (r: ERow): boolean => Object.keys(r.un).length > 0 && entryMissing(curE(r)) != null;
-export const waitingX = (r: XRow): boolean => Object.keys(r.un).length > 0 && (!curX(r).method || curX(r).amount == null);
+export const waitingX = (r: XRow): boolean => Object.keys(r.un).length > 0 && expMissing(curX(r)) != null;
 /** 이미 저장된 줄을 고쳤는데 칸이 비어 못 보낸 것(머리 '저장 안 됨' 빨강). 새 줄을 넣는 중(번호 없음)은 오류가 아니라 넣는 차례라 빼고, 그 줄 아래 회색 안내만 */
 export const stuckE = (r: ERow): boolean => r.id != null && waitingE(r);
 export const stuckX = (r: XRow): boolean => r.id != null && waitingX(r);
@@ -74,6 +78,13 @@ export function waitWhy(r: ERow, n: number): string {
   const m = entryMissing(curE(r));
   if (r.id == null) return `${n}번째 줄은 ${m === "course" ? "유형(정규·특강·별도)을 고르면" : "학생 이름을 넣으면"} 저장됩니다.`;
   return `${n}번째 줄은 아직 저장되지 않았습니다. ${m === "course" ? "진단이 아닌 줄은 유형(정규·특강·별도)을 골라야 저장됩니다." : "학생 이름을 넣어야 저장됩니다."}`;
+}
+/** 비용 줄이 왜 아직 저장되지 않았는지(쉬운 말 한 줄) */
+export function waitWhyX(r: XRow, n: number): string {
+  const m = expMissing(curX(r)), at = `비용 ${n}번째 줄은`;
+  if (m === "zero") return `${at} 0원이라 저장하지 않았습니다. 금액을 1원 이상 넣으세요(쓰지 않은 비용이면 이 줄을 삭제하세요).`;
+  const need = m === "method" ? "구분을 고르" : "금액을 넣으";
+  return r.id == null ? `${at} ${need}면 저장됩니다.` : `${at} 아직 저장되지 않았습니다. ${m === "method" ? "구분을 골라야" : "금액을 넣어야"} 저장됩니다.`;
 }
 /** 날짜를 옮겨도 남겨 둘 줄: 아직 서버가 받지 않은 내 고침이 있는 줄(기다림 · 끊겨 보관 모두) */
 const keepE = (r: ERow): boolean => Object.keys(r.un).length > 0;

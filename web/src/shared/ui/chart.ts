@@ -52,7 +52,7 @@ export function niceTicks(lo: number, hi: number, n = 5): number[] {
   return out;
 }
 /** 세로축: 눈금 줄 + 값(늘 보임) */
-export function chartYAxis(ticks: number[], y: (v: number) => number, x0: number, x1: number, fmt: (v: number) => string = String): SVGTemplateResult {
+export function chartYAxis(ticks: number[], y: (v: number) => number, x0: number, x1: number | string, fmt: (v: number) => string = String): SVGTemplateResult {
   return svg`${ticks.map((t) => svg`<line x1=${x0} x2=${x1} y1=${y(t)} y2=${y(t)} style="stroke:var(--chart-grid)" stroke-width="1"></line>
     <text x=${x0 - 6} y=${y(t) + 4} text-anchor="end" font-size="10" style="fill:var(--chart-text)">${fmt(t)}</text>`)}`;
 }
