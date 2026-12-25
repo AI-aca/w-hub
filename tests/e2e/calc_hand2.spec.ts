@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { expect as baseExpect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { statsChart } from "../../web/src/areas/analysis/paper_view";
+import { scoreOf } from "../../web/src/areas/diag/stats_calc";
 import { HAND } from "../server/wadmission/stage_hand";
 import { apiCall, type J, openAs, shooter } from "./daily_kit";
 import { diagAccounts, WS as WSB } from "./diag_kit";
@@ -133,6 +134,11 @@ test("진단 결과표: 학부모용과 선생님용의 총점 · 영역 · 달�
     await expect(page.locator(".dg-hs")).toContainText("80점 부족");
     if (m === "parent") await shot(page, "결과표");
   }
+});
+
+test("온라인 진단 학생 통계의 점수 = 총점의 평균: (12+4+7+11)/4 = 8.5 — 반올림한 영역 평균을 더한 8.6 이 아님", () => {
+  const t = (...xs: number[]) => xs.map((total) => ({ total }));
+  expect([scoreOf(t(12, 4, 7, 11)), scoreOf(t(12, 4, 11)), scoreOf(t(7)), scoreOf([])]).toEqual([8.5, 9, 7, 0]);
 });
 
 test("출제 통계 비율: 23 / 80 = 28.75% → 28.8% · 조각을 더하면 전체 문항 수 · 글자 합은 반올림 때문에 100.0 에서 0.1 쯤 다를 수 있음", () => {
