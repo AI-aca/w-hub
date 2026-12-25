@@ -100,7 +100,10 @@ for (const seed of SEEDS) {
       const sc = args.school_id ? w.school.name : "";
       const sv = W.statsImageView(rs, args, w.subj.layout, w.subj.name, sc, O.centerName(), (k) => w.codesOf(k, statLevel));
       const oImg = O.statsImageHtml(), myImg = ser(statsImage(sv, rs, w.year, w.subj.name, O.centerName()));
-      expect(utk(myImg), `${at} 통계 그림`).toEqual(utk(oImg));
+      // 일부러 다름(총괄 결정 12-25): 난이도(변형 유무)를 적지 않은 문항이 있으면 분포 아래 한 줄을 더함 → 그 줄만 빼고 대조하고, 줄은 따로 확인
+      const line = /<p class="rp-base">(.*?)<\/p>/, wrote = (rs.by[sv.dkey] ?? []).filter((x: J) => x.name !== "(미입력)").reduce((t: number, x: J) => t + x.n, 0);
+      expect(line.exec(myImg)?.[1] ?? "", `${at} 기준 줄`).toBe(wrote && wrote < rs.total ? `${sv.dkey === "variant" ? "변형 유무를" : "난이도를"} 적은 ${wrote}문항 기준(전체 ${rs.total}문항)` : "");
+      expect(utk(myImg.replace(line, "")), `${at} 통계 그림`).toEqual(utk(oImg));
       expect(svgs(myImg), `${at} 통계 그림 도넛`).toEqual(svgs(oImg));
       const oName = `${args.year}학년도_${sc ? sc : O.RN() + "_전체"}_${args.grade ? args.grade + "학년" : "전학년"}${args.semester ? "_" + args.semester + "학기" : ""}${args.term ? "_" + args.term : ""}_${w.subj.name}_출제통계`;
       expect(W.statsFileBase(args, sc, O.centerName(), w.subj.name), `${at} 통계 파일 이름`).toBe(oName);
@@ -137,7 +140,8 @@ for (const seed of SEEDS) {
       expect(W.chartPlan(w.subj.layout, w.level)).toEqual(O.chartPlan(w.subj.name, w.level));
       const comment = w.pick(["", "  ", "총평입니다", "abc"]), memo = w.pick(["", "메모", "memo"]);
       O.S.rows = w.qs.map((x) => ({ ...x })); O.OUT.el = { inComment: { value: comment }, inMemo: { value: memo } };
-      const ot = O.spellTargets().map((x: J) => ({ id: x.id === "inComment" ? "comment" : x.id === "inMemo" ? "memo" : x.id, text: x.text, label: x.label, ...(x.honor === undefined ? {} : x.honor ? { honor: true } : {}) }));
+      // 비고 칸 이름만 일부러 다름(이름 통일: '비고 (내부 메모)' → '비고')
+      const ot = O.spellTargets().map((x: J) => ({ id: x.id === "inComment" ? "comment" : x.id === "inMemo" ? "memo" : x.id, text: x.text, label: x.label === "비고 (내부 메모)" ? "비고" : x.label, ...(x.honor === undefined ? {} : x.honor ? { honor: true } : {}) }));
       expect(W.spellTargets(w.qs, W.fieldsOf(w.subj.layout, w.level), comment, memo, new Set()).map((x) => ({ ...x, ...(x.honor === false ? { honor: undefined } : {}) })).map((x) => JSON.parse(JSON.stringify(x))), `${at} 존칭·오타 대상`).toEqual(ot);
       const tx = w.qs.map((x) => x.content).join(" ") || "가나다", wrong = r() < 0.2 ? "없는글" : tx.slice(w.int(0, Math.max(0, tx.length - 3)), w.int(1, 3) + w.int(0, tx.length));
       if (wrong) {

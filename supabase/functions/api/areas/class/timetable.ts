@@ -306,7 +306,7 @@ export default [
       // 회차 줄을 먼저 잠근다: 성적 칸 저장(recordSave·recordsPaste)도 이 줄을 잠그므로, 성적 확인과 지우기 사이에 성적이 들어와 함께 지워지지 않는다(D1).
       const [s] = await tx`select id, ver from class.sessions where id = ${numIn(body.id, "회차")} and term_id = ${t.id} for update`;
       if (!s) fail("없는 회차입니다.", 404, "not_found");
-      if ((await tx`select 1 from class.records where session_id = ${s.id} limit 1`).length) fail("성적이 입력된 회차는 지울 수 없습니다. 성적을 먼저 지우세요.");
+      if ((await tx`select 1 from class.records where session_id = ${s.id} limit 1`).length) fail("성적이 입력된 회차는 삭제할 수 없습니다. 성적을 먼저 비우세요.");
       seenVer(s.ver, body.ver, DEL_STALE);
       const was = await sessionRow(tx, s.id as number), wasCells = await cellsSnap(tx, "session", s.id as number);
       const [r] = await tx`delete from class.sessions where id = ${s.id} returning id, on_date::text as on_date`;

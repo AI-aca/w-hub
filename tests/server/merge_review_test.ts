@@ -84,7 +84,7 @@ Deno.test({ name: "준비: 가상 학교·학생·옛 성적(내신 보존용 �
   // 나래 명부 학생은 2025 기말에 중3 — 이 기록(2025 중2)과 같은 해에 학년이 다름 → 다른 사람 추천
   await naesin(cA, 2025, "기말", [["t1x", "가온", 0, g1, "가람중", "중2", null], ["t2s", "나래", 0, g2, "누리중", "중3", S.diff],
     ["t7", "하람", 0, g1, "가람중", "중3", null]]);
-  // 같은 센터·이름·번호, 입학 학년도만 다른 두 기록(학생 없음): 사랑 = 2023 중2(2022) · 2025 중2(2024) → 해가 달라 추천 없음, 하람 = 2025 중2 · 2025 중3 → 다른 사람
+  // 같은 센터·이름·번호, 입학 학년도만 다른 두 기록(학생 없음): 사랑 = 2023 중2(2022) · 2025 중2(2024) → 2 어긋나 다른 사람, 하람 = 2025 중2 · 2025 중3(같은 학교) → 추천 없음
   await naesin(cA, 2023, "중간", [["t6a", "사랑", 0, g1, "가람중", "중2", null]]);
   await naesin(cA, 2024, "중간", [["t6b", "사랑", 0, g1, "가람중", "중1", null]]);
   Q.same = await queue("naesin", `grp:weiz|${cA}|가온|0|2024`, { kind: "q_roster", rows: 2 }, [S.same], "명부");
@@ -118,9 +118,9 @@ Deno.test({ name: "목록: 이 기록·후보·추천(같은 사람·다른 사�
   const o = r.items.find((x: J) => x.id === Q.over);
   eq([o.rec, o.cands[0].id, o.cands[0].overlap], ["diff", S.over, 1], "같은 시험·상세 과목에 둘 다 성적");
   const sa = r.items.find((x: J) => x.id === Q.sibA);
-  eq([sa.entry, sa.cands.map((c: J) => [c.kind, c.id, c.rec]), sa.rec], [2022, [["record", `q:${Q.sibB}`, ""]], ""], "해가 달라 추천 없음");
+  eq([sa.entry, sa.cands.map((c: J) => [c.kind, c.id, c.rec]), sa.rec], [2022, [["record", `q:${Q.sibB}`, "diff"]], "diff"], "입학 학년도가 2 어긋남");
   const ha = r.items.find((x: J) => x.id === Q.haA);
-  eq([ha.cands.map((c: J) => [c.kind, c.clash, c.rec]), ha.rec], [[["record", 1, "diff"]], "diff"], "같은 해에 학년이 다름");
+  eq([ha.cands.map((c: J) => [c.kind, c.clash, c.rec]), ha.rec], [[["record", 1, ""]], ""], "같은 해에 학년이 1 다르지만 학교가 같음 — 학년을 잘못 적었을 수 있어 추천 없음");
   eq([(r.items.find((x: J) => x.id === Q.none)).cands.length, (r.items.find((x: J) => x.id === Q.none)).rec], [0, ""]);
   ok(!("rows" in a), "줄 번호는 화면에 내지 않음");
   const mk = (await list("mock")).find((x) => x.id === Q.mock) as J;

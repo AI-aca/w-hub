@@ -192,6 +192,43 @@ test("빠진 학기(진단 뒤): 3-1 성적이 없는 3-1까지 진단 → 이�
   await shot(page, "빠진학기_점수근거");
 });
 
+test("성적이 한 과목도 없는 진단: 결과 요약 · 결과표 세 가지 · 점수 근거 · 목록(칸 · 빠른 거름) · 학생 화면이 '성적 없음' — '현재 통과 · 전 과목 A' 아님", async ({ page }) => {
+  test.setTimeout(240_000);
+  const x = KIDS[3], sid = S.sid[x.k], none = { ...(JSON.parse(JSON.stringify(HAND)) as J), mathGrades: [], sciGrades: [], allGrades: [] };
+  const s = { ...scoreByStage(none, "C", DEFAULT_SCORING), gate: gateByStage(none, "C") };
+  expect([s.gate.status, s.gate.counted], "셈과 저장 값은 원본 그대로").toEqual(["pass", 0]);
+  sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, extracted_json, model, created_by, created_by_role)
+       select '${sid}', max(id), 'C', ${s.currentTotal}, 'pass', ${js(s)}, ${js(none)}, 'test-model', '${OW}', 'owner' from admission.record_files where student_id = '${sid}'`);
+  const no = /현재 통과|전 과목 A\)|안정적/;
+  await openAs(page, OW, rec(sid), SLOW);
+  await expect(hist(page).first(), "진단 이력").toContainText("성적 없음", { timeout: SLOW });
+  const sum = page.locator("[aria-label='결과 요약']");
+  await expect(sum).toContainText("내신 관문을 판단하지 않았습니다");
+  await expect(sum).toContainText("반영 과목 0개");
+  await expect(sum).not.toContainText(no);
+  await shot(page, "성적없음_요약");
+  await hist(page).first().getByRole("link", { name: "결과표 · 점수 근거" }).click();
+  const rep = page.getByRole("dialog", { name: "진단 결과표" });
+  for (const m of ["학부모용", "선생님용", "관리자용"]) {
+    await rep.getByRole("tab", { name: m }).click();
+    await expect(rep.locator(".dg-gate b.t").first(), m).toHaveText("성적 없음", { timeout: SLOW });
+    await expect(rep.locator(".dg-gate").first(), m).not.toContainText(no);
+    if (m === "학부모용") await shot(page, "성적없음_결과표");
+  }
+  await rep.getByRole("tab", { name: "점수 근거" }).click();
+  await expect(page.getByRole("dialog", { name: "점수 근거" })).toContainText("내신 관문을 판단하지 않았습니다", { timeout: SLOW });
+  await page.goto("/#/weiz/record");
+  const row = page.locator(".content tbody tr").filter({ hasText: x.name });
+  await expect(row).toContainText("성적 없음", { timeout: SLOW });
+  await page.getByRole("button", { name: /^성적 없음/ }).click();
+  // 앞 시험의 한 명도 과목 성취도 표가 비어 있어(수학·과학 글만 있음) 같이 나온다
+  await expect(page.locator(".content tbody tr").filter({ hasNotText: "성적 없음" })).toHaveCount(0);
+  await expect(row).toHaveCount(1);
+  await shot(page, "성적없음_목록");
+  await page.goto(`/#/weiz/students/${sid}/record`);
+  await expect(page.locator("main.main")).toContainText("성적 없음", { timeout: SLOW });
+});
+
 test("빠진 학기(시작 전): 고른 학기보다 PDF 의 학기가 모자라면 묻고 — 다시 고르기 · 그대로 진행 — 다시 올린 학기는 이력에 따로 남음", async ({ page, browser }) => {
   test.setTimeout(300_000);
   // 글자가 든 진짜 PDF(2학년까지)

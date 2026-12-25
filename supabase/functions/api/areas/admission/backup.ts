@@ -107,7 +107,7 @@ export default [
       // 생기부 파일·진단은 학생에 붙는다(등록 줄이 아님) — 이 계정이 볼 수 있는 입시 학생 것만
       const files = !R ? [] : await tx`select s.name, s.name_no, f.stage, f.file_name, to_char(f.uploaded_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at, f.status, coalesce(f.parsed_text, '') as text
         from admission.record_files f join (select distinct sid, name, name_no from ${BK}) s on s.sid = f.student_id order by s.name, s.name_no, f.uploaded_at, f.id`;
-      const diags = !R ? [] : await tx`select s.name, s.name_no, d.stage, d.engine, d.total::float8 as total, d.gate_status, d.missing_terms, d.status, to_char(d.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at,
+      const diags = !R ? [] : await tx`select s.name, s.name_no, d.stage, d.engine, d.total::float8 as total, case when d.scores_json->'gate'->>'counted' = '0' then '성적 없음' else d.gate_status end as gate_status, d.missing_terms, d.status, to_char(d.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at,
           coalesce(d.report_md, '') as report, d.extracted_json::text as ex
         from admission.diagnoses d join (select distinct sid, name, name_no from ${BK}) s on s.sid = d.student_id order by s.name, s.name_no, d.created_at, d.id`;
       const qs = await tx`select e.school_name, e.school_year, e.include_spaces, q.label, q.content, q.limit_chars,

@@ -1,7 +1,7 @@
 // 일일보고 › 화면 쪽 기간 셈(web/src/areas/daily/period.ts) 단위 시험 — 브라우저를 띄우지 않고 함수만 부른다(PR #144 검수 낮음 3).
 // 다루는 경계: 월요일 시작 · 일요일 · 달·해가 걸친 주 · 말일(30·31일) · 윤년 2월 29일 · 12월↔1월 · 오늘을 넘는 ▶ 는 오늘로 · 오늘이 든 주·달에서 ▶ 꺼짐.
 import { expect, test } from "@playwright/test";
-import { addDays, addMonths, closedWhy, laterMsg, monday, monthStart, monthWhy, nextDay, nextOpen, shift, unlockMsg } from "../../web/src/areas/daily/period";
+import { addDays, addMonths, closedWhy, laterMsg, monday, monthLeft, monthStart, monthWhy, nextDay, nextOpen, openBefore, shift, unlockMsg } from "../../web/src/areas/daily/period";
 
 test("addDays: 달·해 넘김 · 윤년 2월 29일", () => {
   expect(addDays("2026-02-28", 1)).toBe("2026-03-01");
@@ -72,4 +72,18 @@ test("마감 까닭 끝 한마디(항목 117 A1): 관리 권한은 '먼저 푸�
   expect(monthWhy("2026-03-10", ["2026-03-01"], false)).toBe("2026년 3월은 마감한 달입니다. 마감을 풀어야 고칠 수 있습니다(일일보고 관리 권한 — [월별 보고]·[일일보고 설정]).");
   expect(closedWhy("2026-02-10", ["2026-03-01"], false)).toBe(laterMsg(["2026-03-01"], false));
   for (const m of [laterMsg(["2026-03-01"]), laterMsg(["2026-03-01"], false), monthWhy("2026-03-10", ["2026-03-01"])]) expect(m).not.toContain("(관리)");
+});
+
+test("monthLeft: 오늘이 든 달만 · 말일이면 null · 윤년 2월", () => {
+  expect(monthLeft("2026-12", "2026-12-25")).toEqual({ last: "2026-12-31", days: 6 });
+  expect(monthLeft("2028-02-01", "2028-02-28")).toEqual({ last: "2028-02-29", days: 1 });
+  expect(monthLeft("2026-12", "2026-12-31")).toBeNull();
+  expect(monthLeft("2026-11", "2026-12-25")).toBeNull();
+});
+
+test("openBefore: 시작 기준값이 든 달부터 그 앞 달까지 가운데 마감하지 않은 달", () => {
+  expect(openBefore("2026-04", ["2026-03-01"], "2026-02-27")).toEqual(["2026-02-01"]);
+  expect(openBefore("2027-02", [], "2026-12-31")).toEqual(["2026-12-01", "2027-01-01"]);
+  expect(openBefore("2026-02", [], "2026-02-27")).toEqual([]);
+  expect(openBefore("2026-01", [], "2026-02-27")).toEqual([]);
 });

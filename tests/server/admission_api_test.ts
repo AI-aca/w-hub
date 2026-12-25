@@ -151,10 +151,10 @@ Deno.test({ name: "올리기 전 확인: 권한·크기·AI 키·지시문이 �
 
 Deno.test({ name: "올리기(입력): 비공개 저장소 → 크기 확인 → 목록 → 글자로 바꾸기 작업", ...opts, fn: async () => {
   await putPrompts(["pdf"]);
-  // 저장소가 이미 비공개로 있지만 제한이 다르면(예: 50MB·형식 제한 없음) 18MB·PDF 로 맞춘다
+  // 저장소가 이미 비공개로 있지만 제한이 다르면(예: 50MB·형식 제한 없음) 30MB·PDF 로 맞춘다
   store.buckets.set("records", { public: false, limit: 50 * 1024 * 1024, mime: [] });
   const { u, add } = await upload(T.ed, S.A);
-  eq([store.buckets.get("records"), u.path.startsWith(`${S.A}/`), u.path.endsWith("_B_" + u.path.split("_B_")[1])], [{ public: false, limit: 18 * 1024 * 1024, mime: ["application/pdf"] }, true, true], "비공개 저장소의 제한을 18MB·PDF 로 맞춤");
+  eq([store.buckets.get("records"), u.path.startsWith(`${S.A}/`), u.path.endsWith("_B_" + u.path.split("_B_")[1])], [{ public: false, limit: 30 * 1024 * 1024, mime: ["application/pdf"] }, true, true], "비공개 저장소의 제한을 30MB·PDF 로 맞춤");
   const a = ok200(add);
   const j = await waitJob(T.vw, a.job_id);
   eq([j.status, j.kind, j.steps, j.step, j.message, j.result.chars], ["done", "record_parse", 1, 1, "글자로 바꾸기를 마쳤습니다.", "가상 생기부 글자: 1학년 1학기 수학 A".length]);
@@ -205,7 +205,7 @@ Deno.test({ name: "진단(관리): 근거 뽑기 4번 → 6-2 채점과 같은 �
   const g = ok200(await W(T.vw, "admDiagGet", { diagnosis_id: d.id })).diagnosis;
   eq([g.total, g.stage_label, g.scores.bestCaseTotal, g.scores.areaMax, g.gate.status, "items" in g.scores, g.has_advice], [want.currentTotal, "2학년 1학기까지 완료", want.bestCaseTotal, [210, 75, 115], want.gate.status, false, false]);
   const l = ok200(await W(T.vw, "admList")).rows.find((r: J) => r.student_id === S.A);
-  eq([l.last.id, l.last.stage, l.last.total, l.last.gate, l.files], [d.id, "B", want.currentTotal, want.gate.status, 1], "목록은 최근 진단 1건");
+  eq([l.last.id, l.last.stage, l.last.total, l.last.gate, l.files], [d.id, "B", want.currentTotal, "blank", 1], "목록은 최근 진단 1건(반영 과목 0개라 관문은 성적 없음 — 저장 값은 통과 그대로)");
   // 조언 지시문을 넣고 다시 진단 → 조언까지(원본 모양), 마지막 점검은 3개까지 채움
   await putPrompts(["advice"]);
   // 같은 파일 두 번 진단 막기(PR #53 검수 중간): 진단이 이미 있으면 redo(한 명 화면의 확인 뒤) 없이는 막음 — 작업도 AI 도 안 부름
@@ -360,7 +360,7 @@ Deno.test({ name: "진단지 3종(6-4): 보기마다 서버가 고른 값만·�
   ok(!JSON.stringify(tea.report.items).includes('"current"'));
   eq([par.student.name, par.diagnosis.stage, par.diagnosis.has_file, par.diagnosis.has_advice, par.report.scores.areaMax], ["가상가", "B", true, true, [210, 75, 115]]);
   const adm = await W(T.vw, "admReport", { diagnosis_id: d.id, mode: "admin" });
-  eq([adm.status, adm.json.error], [403, "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요."], "열람은 관리자용 못 봄(서버가 막음)");
+  eq([adm.status, adm.json.error], [403, "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 관리자에게 요청하세요."], "열람은 관리자용 못 봄(서버가 막음)");
   eq((await W(T.ed, "admReport", { diagnosis_id: d.id, mode: "admin" })).status, 403, "입력도 관리자용 못 봄");
   const a = ok200(await W(T.ad, "admReport", { diagnosis_id: d.id, mode: "admin" }));
   const s30 = d.scores_json.items.find((i: J) => i.no === 4);

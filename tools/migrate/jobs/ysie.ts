@@ -18,6 +18,7 @@ import type { Job } from "../lib.ts";
 import { CU_SUMMARY, DECIDE_BAD, FILL_REPORT, FP, KEEP_STUDENTS, MATCH_PLAN, ROWS, UNDO_FILL, UNDO_STATE, UNDO_STATE_PRE, UNDO_STATE_REPORT } from "./admission_common.ts";
 import { deriveYsie } from "./ysie_derive.ts";
 import { BY, extract, L_AI, L_ANN, L_BASIS, L_CIQ, L_FB, L_FLAG, L_IVN, L_MID, L_MIS, L_PARSED, L_PS, LIVE_OK, PROMPT_MAP, REF, SMS_KEY_B, SRC, WS_B } from "./ysie_src.ts";
+import { CENTER_PLAN, CENTER_REPORT, CENTER_UNDO, CENTER_UNDO_REPORT } from "./ysie_center.ts";
 import { CU, CU_KEY, IN_ACTS, LK, MATCH, PF_FIELDS, PV, RES, RES_FREE, ROWS_ANY, TS_SQL } from "./ysie_parts.ts";
 import { CU_X, CUR_X, FLAG_JOIN, J_CIQ, J_MID, J_MIS, OLD_GONE_X, UNDO_X, UNDO_X_REPORT } from "./ysie_extra.ts";
 import { INROWS, load, TID } from "./ysie_load.ts";
@@ -101,7 +102,7 @@ const plan = String.raw`with st as (${MATCH}), lk as (${LK}), res as (${RES("st"
   st2 as (select s.*, (select t.id from people.student_tracks t where t.student_id = s.sid and t.track = 'foreign' and t.school_year = s.yr) as tid from st s),
   pv as (${PV("st2")}), cu as (${CU("st2", "res", "pv")} union all ${CU_X("st2", "res")})
 select jsonb_build_object(
-  'catchup', ${CU_SUMMARY("cu")}, 'old_gone', ${OLD_GONE},
+  'center_alias', ${CENTER_PLAN}, 'catchup', ${CU_SUMMARY("cu")}, 'old_gone', ${OLD_GONE},
   'students', (select jsonb_object_agg(act, n) from (select act, count(*) as n from st group by 1) q),
   'school_years', coalesce((select d->'opts'->'school_years' from _in), '"모두(미리 보기만 — 넣기는 --school-years 가 꼭 있어야 함)"'::jsonb),
   'by_year', (select jsonb_object_agg(coalesce(yr::text, '-'), n) from (select yr, count(*) as n from st group by 1) q),
@@ -143,6 +144,7 @@ select jsonb_build_object(
 ) as plan`;
 
 const report = String.raw`select jsonb_build_object(
+  'center_alias', ${CENTER_REPORT},
   'students', (select jsonb_object_agg(act, n) from (select act, count(*) as n from _st group by 1) q),
   'students_new', (select count(*) from people.students where created_by = '${BY}'), 'tracks_new', (select count(*) from people.student_tracks where created_by = '${BY}'),
   'tracks_done', (select count(*) from people.student_tracks where created_by = '${BY}' and status = 'done'),
@@ -247,8 +249,9 @@ for v_rec in select c.conrelid::regclass::text as tbl, a.attname as col
   execute format('delete from _ust u where exists (select 1 from %s x where x.%I = u.id)', v_rec.tbl, v_rec.col);
 end loop;
 delete from people.students where id in (select id from _ust);
+${CENTER_UNDO}
 ${UNDO_STATE(SRC, CUR)}
-insert into _undo select jsonb_build_object(
+insert into _undo select jsonb_build_object(${CENTER_UNDO_REPORT},
   'diags_removed', (select count(*) from _ud where clean), 'diags_kept_by_people', (select count(*) from _ud where not clean), ${UNDO_STATE_REPORT}, ${UNDO_X_REPORT},
   'answers_removed', (select count(*) from _ua where clean), 'interviews_removed', (select count(*) from _ui where clean), 'interviews_kept', (select count(*) from _ui where not clean),
   'essays_removed', (select count(*) from _ues where clean), 'essays_kept_people_continued', (select count(*) from _ues where not clean),
@@ -268,7 +271,7 @@ const job: Job = {
   id: SRC,
   source: "옛 DB(과학고·외고) public · 외고·국제고 17개 표(students·personal_statements·teacher_feedbacks·ai_feedback_history·ps_annotations·iv_annotations·interview_practice·" +
     "parsed_records·record_basis·settings·common_assignments_answers·interview_common_questions·interview_common_question_schools·mock_interview_days·slots·schools·school_questions)·저장소 목록(생기부·입학요강)",
-  target: "people.students(작업공간 B)/aliases/tracks('foreign')/access · admission.profiles/targets/essays/essay_feedback/ai_results/annotations/interview_annotations/interviews/answers/" +
+  target: "org.centers.aliases(--center-alias) · people.students(작업공간 B)/aliases/tracks('foreign')/access · admission.profiles/targets/essays/essay_feedback/ai_results/annotations/interview_annotations/interviews/answers/" +
     "record_files/diagnoses('foreign')/materials('guide')/essay_schools/assignments/assignment_answers/common_interview_*/mock_interview_* · ai.prompts · core.settings",
   extract,
   load,

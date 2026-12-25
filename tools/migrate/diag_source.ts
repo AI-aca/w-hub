@@ -4,6 +4,7 @@ import { readXlsx, type ReadSheet } from "../../web/src/shared/core/xlsx_read.ts
 import { type DiagParsed, type DiagSource, type PaperFolder, sheetFromJson } from "./diag_sheet.ts";
 import { attachIds, denoFs, type FsLike, type ManifestRow, scanMedia } from "./diag_media.ts";
 import { looksLive } from "./run_opts.ts";
+import { approveStore, cliStore, wantsCli } from "./storage_cli.ts";
 import { ask, type Store } from "./storage_rest.ts";
 
 /** 실서버로 보이는 곳에 run --apply · undo --apply 할 때 --live-ok=<이 글자> 가 같아야만 돈다 */
@@ -20,12 +21,16 @@ export function assertDiagLiveOk(target: string, args: string[]): void {
   }
 }
 
-/** 미디어 저장소(환경 변수 TARGET_STORAGE_URL·TARGET_STORAGE_KEY). 쓰기(write)인데 저장소나 also(DB 주소)가 실서버로 보이면 --live-ok 가 맞아야 함(접속하기 전에) */
+/** 미디어 저장소(--storage=cli 면 키 없이 --target=cli:<ref> 와 같은 프로젝트의 저장소, 아니면 환경 변수 TARGET_STORAGE_URL·TARGET_STORAGE_KEY). 쓰기(write)인데 저장소나 also(DB 주소)가 실서버로 보이면
+ *  --live-ok 와 --confirm-prod · --approval 이 모두 있어야 함(접속하기 전에) */
 export async function storeFrom(args: string[], write: boolean, also: string[] = []): Promise<Store> {
-  const s = { url: (await ask("TARGET_STORAGE_URL")).replace(/\/+$/, ""), key: await ask("TARGET_STORAGE_KEY") };
-  if (write && [s.url, ...also].some(looksLive) && argVal(args, "live-ok") !== LIVE_OK) {
+  const s = wantsCli(args) ? cliStore(argVal(args, "target") ?? Deno.env.get("TARGET_DB_URL"), "target")
+    : { url: (await ask("TARGET_STORAGE_URL")).replace(/\/+$/, ""), key: await ask("TARGET_STORAGE_KEY") };
+  const live = write ? [...also, s.url].find(looksLive) : undefined;
+  if (live && argVal(args, "live-ok") !== LIVE_OK) {
     throw new Error("넣는 곳이 실서버로 보입니다. 원장님 승인 뒤 --live-ok=<확인 글자>(tools/migrate/diag_source.ts LIVE_OK)를 함께 넘기세요. 아무것도 하지 않았습니다.");
   }
+  if (live) approveStore(s, "온라인 진단 그림·듣기", args);
   return s;
 }
 

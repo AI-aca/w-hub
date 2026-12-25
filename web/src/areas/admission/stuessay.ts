@@ -33,7 +33,9 @@ export interface Resp {
 type Conf = { includeSpaces: boolean; questions: Q[] };
 export interface Item { key: string; school: string; label: string; q: Q | null; old: boolean }
 /** 쓰는 창 상태: 고친 글(문항 열쇠 → 글)은 이 창 메모리에만, 메모 초안, 오른쪽 탭 */
-export const P = { data: null as Resp | null, err: "", again: false, key: "", school: "", texts: {} as Record<string, string>, memo: null as string | null, busy: "", side: "fb" as "fb" | "check" | "annot",
+export const P = { data: null as Resp | null, err: "", again: false, key: "", school: "", texts: {} as Record<string, string>,
+  /** 쓰기 시작할 때 본 마지막 자소서 줄(저장 때 견줌). 쓰던 글이 있으면 다시 불러와도 그대로 둔다 — 못 본 글을 본 것으로 치면 다른 분이 먼저 저장한 글을 묻지 않고 덮는다 */
+  base: 0, memo: null as string | null, busy: "", side: "fb" as "fb" | "check" | "annot",
   /** 저장 표시(공용 saveState): 서버가 답한 뒤에만 saved · 거절(잠금 등)·끊김이면 failed(고친 글은 화면에 남음) */
   st: "" as SaveSt, stMsg: "" };
 
@@ -62,7 +64,10 @@ addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.pre
 
 export async function load(): Promise<void> {
   try {
-    P.data = await sapi<Resp>("stuEssayGet"); P.err = "";
+    const d = await sapi<Resp>("stuEssayGet");
+    for (const k of Object.keys(P.texts)) if (P.data && !changed(k)) delete P.texts[k]; // 고쳤다가 되돌린 칸은 새 글을 보인다(옛 글이 고친 글로 남지 않게)
+    if (!Object.keys(P.texts).length) P.base = d.base;
+    P.data = d; P.err = "";
     if (P.school && !schools().some((s) => s.name === P.school)) P.school = "";
     if (!items().some((i) => i.key === P.key)) P.key = cur()?.key ?? "";
   } catch (e) { if (P.data) toast(errMsg(e), "bad"); else { P.err = errMsg(e); P.again = retryable(e); } } // 이미 연 글이 있으면 끊겨도 쓰던 화면을 지우지 않는다
@@ -124,7 +129,7 @@ function dropSent(cur: Record<string, string>, sent: Record<string, string>): vo
   for (const [k, v] of Object.entries(sent)) if (cur[k] === v) delete cur[k];
 }
 
-type SaveResp = { ok: boolean; saved?: number; status?: string; conflict?: { writer: string } };
+type SaveResp = { ok: boolean; saved?: number; /** 저장 뒤 마지막 자소서 줄 */ last?: number; status?: string; conflict?: { writer: string } };
 /** 서버가 말한 까닭을 그대로 담는다 — 다른 말로 바꾸면 실패 띠(net.ts)가 알리지 않은 줄 알고 같은 일을 또 알린다 */
 const lockMsg = (e: unknown) => ((e as { code?: string }).code === "PS_TEACHER_LOCKED"
   ? `[선생님 잠금] ${errMsg(e)} 이번 것은 저장되지 않았고, 작성한 글은 화면에 그대로 있습니다. 필요하면 복사해 두세요. (잠금이 풀리면 다시 저장할 수 있습니다.)` : errMsg(e));
@@ -134,7 +139,7 @@ const OVERWRITE = "이 창을 연 뒤에 다른 분(학생 또는 선생님)이 
 
 /** 저장하기(원본 학생 저장): 문항별 상태 보고 → 확인 → 저장(먼저 저장된 글이 있으면 다시 묻기) */
 export async function save(): Promise<void> {
-  const d = P.data!, all = items();
+  const all = items();
   const lines = all.map((i) => {
     const ch = changed(i.key), empty = blank(text(i.key));
     if (!ch && !saved(i.key) && i.old) return null;
@@ -145,7 +150,7 @@ export async function save(): Promise<void> {
   const its = all.filter((i) => changed(i.key) && !blank(text(i.key)) && !isFinal(i.school));
   if (!its.length) { toast("수정한 문항이 없거나 모두 빈 칸이어서 저장할 항목이 없습니다."); return; }
   if (!(await askLines("자소서 저장", lines, "위 상태로 최종 저장하시겠습니까?", "저장"))) return;
-  const body = { base: d.base, items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
+  const body = { base: P.base, items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
   const sent = { ...P.texts }; // 저장 중에 더 쓴 글은 남긴다(보낸 그대로인 칸만 비움 — 12-23 저장 중 글 버림 점검)
   P.busy = "save"; P.st = "saving"; P.stMsg = ""; redraw();
   try {
@@ -157,6 +162,7 @@ export async function save(): Promise<void> {
       r = await sapi<SaveResp>("stuEssaySave", { ...body, force: true });
     }
     dropSent(P.texts, sent);
+    if (r.saved && r.last) P.base = r.last; // 저장하는 동안 더 쓴 글은 방금 저장한 판을 보고 쓴 것
     P.st = "saved";
     // 저장하는 동안 더 쓴 글이 남았으면(보낸 그대로인 칸만 비우므로 남은 것 = 그사이 쓴 글) 그 글까지 저장된 것으로 읽히지 않게
     toast(Object.keys(P.texts).length ? "저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다." : "전체 문항의 저장이 성공적으로 완료되었습니다.", "ok");
@@ -167,7 +173,7 @@ export async function save(): Promise<void> {
 /** 모든 문항을 최종본으로 제출하기(원본 #btn-submit-ps-final) */
 export async function submit(): Promise<void> {
   // 영재학교·과학고 둘 다 지원했으면 지금 보고 있는 학교의 문항만 검사·제출(서버도 같은 학교로 검사 — school)
-  const d = P.data!, sch = curSchool()?.name ?? "", its = items().filter((i) => !i.old && i.school === sch);
+  const sch = curSchool()?.name ?? "", its = items().filter((i) => !i.old && i.school === sch);
   const miss = its.find((i) => blank(toSave(i)));
   if (!its.length) { toast("지원학교 문항이 아직 정해지지 않았습니다. 선생님께 요청하세요.", "bad"); return; }
   if (miss) { toast(`제출 거부: [${miss.label}] 내용이 작성되지 않았습니다. 모든 문항을 작성해야 최종 제출이 가능합니다.`, "bad"); return; }
@@ -178,7 +184,7 @@ export async function submit(): Promise<void> {
   if (!(await ask("최종 제출 — 1차 경고", first, "진행"))) return;
   if (!(await ask("최종 제출 — 최종 경고", html`<b>[최종 경고]</b> 정말로 ${two ? `${sch} ` : ""}자소서의 <b>'모든 문항'</b>을 작성 및 수정이 불가능한 '최종본'으로 일괄 제출하는 것이 확실합니까?`, "최종 제출"))) return;
   const ch = items().filter((i) => changed(i.key) && !blank(text(i.key)) && !isFinal(i.school));
-  const body = { base: d.base, school: sch, items: ch.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
+  const body = { base: P.base, school: sch, items: ch.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
   P.busy = "submit"; P.st = "saving"; P.stMsg = ""; redraw();
   try {
     let r = await sapi<SaveResp>("stuEssaySubmit", body);

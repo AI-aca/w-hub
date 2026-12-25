@@ -213,7 +213,7 @@ for (const cls of [K1, K2]) {
     // 관리 대상: 6명 이상 = 낮은 5명, 5명 이하 = 반 평균 아래만
     const avg = mean(L.map((x) => hand(x, 2).final));
     const low = new Set((L.length > 5 ? [...L].sort((a, b) => hand(a, 2).final - hand(b, 2).final).slice(0, 5) : L.filter((x) => hand(x, 2).final < avg - 1e-9)).map((x) => x.n));
-    for (const s of L) expect.soft([got[s.n]?.["석차"], got[s.n]?.["최종"], Object.values(got[s.n] ?? {}).includes("집중")], s.n).toEqual([String(rankIn(cls, 2, s)), f1(hand(s, 2).final), low.has(s.n)]);
+    for (const s of L) expect.soft([got[s.n]?.["석차"], got[s.n]?.["최종"], Object.values(got[s.n] ?? {}).includes("대상")], s.n).toEqual([String(rankIn(cls, 2, s)), f1(hand(s, 2).final), low.has(s.n)]);
     for (const s of L) {
       await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls[cls]}/${S.stu[s.n]}`);
       const d = page.getByRole("dialog", { name: "학생 상세" }), h = hand(s, 2);

@@ -112,6 +112,19 @@ export function toSciShape(r: StageScore): { totalScore: number; scores: Record<
   return { totalScore: r.currentTotal, scores, area1: r.areaCurrent[0], area2: r.areaCurrent[1], area3: r.areaCurrent[2] };
 }
 
+/** 뽑은 근거에서 반영 학기 밖의 것을 뺀다 — 아래 scoreByStage 가 점수를 셀 때 빼는 것과 같은 규칙(성적·하락 = 글 속 학기, 세특·추천 = 학기 열쇠, 행특·태도·교우 = 학년 열쇠).
+ *  점수 근거 화면이 쓴다: 셈에 들지 않은 기록이 근거처럼 보이지 않게(입시 걷기 12-25 — '1-2까지' 40/40점 옆에 '2-1 수학 B'). 전체(ALL)는 그대로 */
+export function withinStage(d0: unknown, stage: Stage): unknown {
+  const st = STAGES[stage];
+  if (stage === "ALL" || !st || !d0 || typeof d0 !== "object") return d0;
+  const d = { ...obj(d0) }, terms = st.terms, dr = obj(d.gradeDropsExtracted);
+  for (const k of ["mathGrades", "sciGrades"]) if (Array.isArray(d[k])) d[k] = keepByTerm(d[k], terms);
+  if (d.gradeDropsExtracted) d.gradeDropsExtracted = Object.fromEntries(Object.entries(dr).map(([k, v]) => [k, Array.isArray(v) ? keepByTerm(v, terms) : v]));
+  for (const k of ["mathSeteukExtracted", "sciSeteukExtracted", "mathRecommendExtracted", "sciRecommendExtracted", "infoRecommendExtracted"]) if (d[k]) d[k] = pickKeys(d[k], terms);
+  for (const k of ["mathSciBehaviorExtracted", "studyAttitudeExtracted", "peerRelationsExtracted"]) if (d[k]) d[k] = pickKeys(d[k], st.years);
+  return d;
+}
+
 /** 단계별 30항목 채점(원본 scoreByStage). d = AI 가 뽑은 근거(extracted_json) */
 export function scoreByStage(d0: unknown, stage: Stage, opts: Partial<Scoring> = {}): StageScore {
   const TARGET = opts.target ?? DEFAULT_SCORING.target, CUT = opts.cutoffs ?? CUTOFFS, st = STAGES[stage];
@@ -229,6 +242,9 @@ export function gateMessage(status: GateStatus): string {
     ? "내신 관리에 각별한 주의가 필요합니다. 남은 학기 전 과목 A 유지가 필수이며, 수학·과학은 B 1개도 허용되지 않습니다."
     : "현재 내신 기준은 안정적입니다. 남은 학기도 전 과목 A를 유지하십시오.";
 }
+/** 반영할 성적이 한 과목도 없는 관문 — 셈(gateByStage)은 원본처럼 '통과'지만 화면 · 조언에는 통과라 하지 않는다(원본과 일부러 다름, 대조표 52 의 12-3) */
+export const GATE_BLANK_MSG = "반영할 과목 성취도를 찾지 못해 내신 관문을 판단하지 않았습니다. 생기부에 성적이 있는지 확인해 주세요.";
+export const gateBlank = (g: unknown): boolean => obj(g).counted === 0;
 /** 위기: 수학·과학 B 이하 1개 이상, B 3개 이상, C 이하 1개 이상 · 주의: B 정확히 2개 · 그 밖은 통과. 예체능·제2외국어·한문 제외 */
 export function gateByStage(d0: unknown, stage: Stage): Gate {
   const terms = STAGES[stage].terms, d = obj(d0);

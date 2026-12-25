@@ -172,6 +172,28 @@ Deno.test({ name: "권한: 보기·입력은 등록 못 함, 관리만. 담당 �
   eq(d.history[0].detail.changes["영재학교·과학고"], ["입시 2028학년도 관리 중", "입시 2028학년도 끝냄"]);
   eq((await W(T.adm, "studentTrackSave", { ...body, status: "active", ver: reg.ver + 1 })).status, 200, "다시 관리");
   eq((await W(T.vw, "studentList", { track: "manage" })).json.rows.length, 3);
+  // 입시 화면 동작으로 바꾼 구분도 [바뀐 내역]에(기록은 입시 영역에 등록 줄 번호로 남음) — 맨 위 줄 = 지금 구분. 다른 학생 줄에는 섞이지 않음(학생 · 홈 · 관리 걷기 12-25)
+  const K = "영재학교·과학고", top = async (id = S.라) => { const h = (await W(T.vw, "studentGet", { id })).json; return { h: h.history as J[], reg: h.tracks.sci_regs[0] as J }; };
+  const other = (await top(S.가)).h.length;
+  let r = (await top()).reg;
+  for (const [on, want] of [[false, ["입시 2028학년도 입시 관리", "입시 2028학년도 생기부 진단만"]], [true, ["입시 2028학년도 생기부 진단만", "입시 2028학년도 입시 관리"]]] as const) {
+    eq((await W(T.owner, "admProfileSave", { track_id: r.id, ver: r.profile_ver, work_manage: on })).status, 200);
+    const t = await top();
+    eq([t.h[0].action, t.h[0].area, t.h[0].detail.changes[K]], ["구분 변경", "students", want]);
+    r = t.reg;
+  }
+  for (const [hidden, want] of [[true, ["입시 2028학년도 관리 중", "입시 2028학년도 끝냄"]], [false, ["입시 2028학년도 끝냄", "입시 2028학년도 관리 중"]]] as const) {
+    eq((await W(T.owner, "admHide", { track_id: r.id, track_ver: r.ver, hidden })).status, 200);
+    const t = await top();
+    eq(t.h[0].detail.changes[K], want);
+    r = t.reg;
+  }
+  eq((await top(S.가)).h.length, other, "다른 학생의 바뀐 내역은 그대로");
+  // 처음부터 생기부 진단만으로 등록하면 그 말이 붙음
+  eq((await W(T.adm, "studentTrackSave", { ...body, school_year: 2031, adm_work: "record" })).status, 200);
+  eq((await top()).h[0].detail.changes[K], ["(없음)", "입시 2031학년도 관리 중 · 생기부 진단만"]);
+  await sql`delete from admission.profiles where track_id in (select id from people.student_tracks where student_id = ${S.라})`;
+  await sql`delete from people.student_tracks where student_id = ${S.라} and school_year = 2031`;
   // 작업공간 B 목록은 지금처럼(구분 없음)
   const y = (await call({ action: "studentList", token: T.yadm, ws: "yonsei" })).json;
   eq(y.counts, null);
@@ -512,7 +534,7 @@ Deno.test({ name: "여러 명 등록: 반대 순서 동시(되풀이) · 서버 
     await t`select pg_advisory_xact_lock(hashtext(${lk("물림가")}))`;
     return await req;
   });
-  eq([dl.status, dl.json.error], [409, "다른 사람이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요."]);
+  eq([dl.status, dl.json.error], [409, "다른 분이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요."]);
   eq((await sql`select count(*)::int as n from people.students where name like ${"물림%"}`)[0].n, 0, "물린 묶음은 저장되지 않음");
 
   // 낮음: 이름 정리(안쪽 탭·빈칸 → 한 칸) · 40자 넘으면 자르지 않고 그 줄 실패 · 줄 모양이 아니면 실패 줄(결과 수 = 보낸 줄 수)

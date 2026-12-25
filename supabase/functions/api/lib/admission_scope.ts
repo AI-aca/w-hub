@@ -16,7 +16,10 @@ export const FOREIGN_WS = "yonsei";
 /** 입시 영역이 있는 작업공간 */
 export const ADM_WS_SET: ReadonlySet<string> = new Set([ADM_WS, FOREIGN_WS]);
 export type AdmTrack = "sci" | "foreign";
-export const RECORD_BUCKET = { id: "records", maxBytes: 18 * 1024 * 1024, mime: ["application/pdf"] };
+/** 생기부 PDF 저장소(비공개). 저장소 한도는 30MB — 옛 사이트에서 옮겨 오는 파일에 18MB 를 조금 넘는 것이 있어(항목 192). 화면에서 올리기와 AI 읽기는 아래 RECORD_MAX 까지만 */
+export const RECORD_BUCKET = { id: "records", maxBytes: 30 * 1024 * 1024, mime: ["application/pdf"] };
+/** 화면에서 올리는 생기부 PDF 한 개 · AI 에 한 번에 보내는 PDF 한도 18MB */
+export const RECORD_MAX = 18 * 1024 * 1024;
 /** 생기부 보기 짧은 주소 유효 시간(과학고 원본 eb11e38 과 같게 10분, 52번 3-4·카드 59) */
 export const VIEW_SECONDS = 600;
 
@@ -113,5 +116,5 @@ export function baseAtOpt(v: unknown): string | undefined {
 /** DB updated_at(UTC ISO 문자열 또는 null)과 보낸 base_at 비교. 다르면 409 conflict */
 export function sameAt(dbAt: string | null, baseAt: string | undefined): void {
   if (baseAt === undefined) return;
-  if ((dbAt ?? "") !== baseAt) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
+  if ((dbAt ?? "") !== baseAt) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
 }

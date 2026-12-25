@@ -1,22 +1,26 @@
 // 일일보고 › 저장: 칸을 고치면 그 줄을 저장(자동 저장) · 저장 표시 · 연결 끊김 보관·다시 보내기 · 버전 충돌 창 · 삭제·되살리기 · 가등록 바꾸기.
 // 본보기: 실전특강 '학생·반편성'(areas/class/roster.ts + log.ts) — 공용 칸 저장 줄(shared/ui/cell_queue)·공용 저장 표시(save_state)를 같은 방식으로 쓴다.
-// 다른 점: 서버(dailyEntrySave)가 '줄' 단위로 버전(ver)을 보므로 보관 단위도 줄이다. 한 줄에서 아직 서버가 받지 않은 칸(un)을 모두 묶어 보내고,
-//   같은 줄은 한 번에 하나씩(앞 저장이 새 ver 를 받은 뒤 다음). 그사이 다른 분이 그 줄을 먼저 고쳤으면 덮지 않고 충돌 창으로 묻는다.
+// 보관 단위는 줄이다. 한 줄에서 아직 서버가 받지 않은 칸(un)을 모두 묶어 보내고,
+//   같은 줄은 한 번에 하나씩(앞 저장이 새 ver 를 받은 뒤 다음). 보던 값(from)을 같이 보내 서버가 칸마다 견준다: 다른 분이
+//   다른 칸을 고쳤으면 창 없이 내 칸만 들어가고, 같은 칸(또는 함께 정해지는 칸)을 먼저 고쳤으면 덮지 않고 충돌 창으로 묻는다.
 // 저장이 끝나면 하루 보기를 다시 받아 학생수 표가 바로 바뀐다(숫자는 서버가 셈).
-import { html } from "lit-html";
+import { html, nothing } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { refused, saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, hm, toast } from "../../shared/ui/ui";
+import { ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
 import { askConflict } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import {
-  COURSE_KO, curE, curX, D, entryMissing, type EntryOut, type EntryVals, type ERow, type ExpOut, type ExpVals, guard, loadDay, stuckE, stuckX, TYPE_KO, valsOf, waitingE, waitingX, type XRow,
+  COURSE_KO, curE, curX, D, entryMissing, type EntryOut, type EntryVals, type ERow, expMissing, type ExpOut, type ExpVals, guard, loadDay, stuckE, stuckX, todayKst, TYPE_KO, valsOf, waitingE, waitingX, type XRow,
 } from "./state";
+import { mko, monthLeft, openBefore } from "./period";
+import { type SetupResp, syncClosed } from "./setup";
 
 // ---- 충돌 창 ----
 class Conflict extends ApiError {
-  constructor(public now: EntryOut | ExpOut | null, public mine: Record<string, unknown>) { super("그사이 다른 분이 이 줄을 바꿔 저장하지 않았습니다.", "row_conflict", 409); }
+  constructor(public now: EntryOut | ExpOut | null, public mine: Record<string, unknown>, public seen: Record<string, unknown> | null) { super("그사이 다른 분이 이 줄을 바꿔 저장하지 않았습니다.", "row_conflict", 409); }
 }
 const F_KO: Record<string, string> = {
   type: "구분", course: "유형", student_name: "학생", student_id: "명부 잇기", school_name: "학교", grade: "학년", class_name: "학급", amount: "금액", memo: "기록",
@@ -46,26 +50,53 @@ const isE = (j: Job): j is Job & { row: ERow } => j.kind === "e";
 
 /** 새 줄·새 비용 줄이 처음 들어갈 때의 판(0024 의 ver 기본값) */
 const FIRST_VER = 1;
+type Vals = Record<string, unknown>;
+/** 이 줄을 고칠 때 보던 값: 내 고침 칸은 고치기 시작할 때의 값, 나머지는 지금 화면 값 */
+function seenOf(r: ERow | XRow): Vals {
+  const old = (r.old ?? {}) as Vals, seen: Vals = { day: r.day, ...r.srv };
+  for (const k of Object.keys(r.un)) if (k in old) seen[k] = old[k];
+  return seen;
+}
+/** 칸에 쓰기 시작함: 그때 보이던 값을 적어 둔다 · 칸을 나가면 지움(rows.ts keep) */
+export function seeing(r: ERow | XRow, f: string): void {
+  const t = (r.typing ??= {});
+  if (!(f in t)) t[f] = ({ ...r.srv, ...r.un } as Vals)[f];
+}
+export function unseeing(r: ERow | XRow, f: string): void { if (r.typing) delete r.typing[f]; }
+/** 칸을 고침: 처음 고치는 칸이면 보던 값(쓰기 시작할 때의 값)을 적어 둔다 */
+function edit(r: ERow | XRow, patch: Vals): void {
+  const old = (r.old ??= {}) as Vals, t = r.typing ?? {};
+  for (const k of Object.keys(patch)) {
+    if (!(k in r.un)) old[k] = k in t ? t[k] : (r.srv as unknown as Vals)[k];
+    unseeing(r, k);
+  }
+  Object.assign(r.un, patch);
+}
 /** 보낼 칸(내 고침)을 지금 값으로 묶는다. 보낸 뒤 서버가 받은 칸은 un 에서 뺀다(그사이 더 고친 칸은 남김) */
 async function put(j: Job): Promise<unknown> {
   const r = j.row, sent = { ...r.un } as Record<string, unknown>;
-  const day = r.day;
+  const day = r.day, isNew = r.id == null;
+  const seen = r.whole ? null : seenOf(r);
+  const upd = { id: r.id, ver: r.whole ? FIRST_VER : r.ver, values: sent, ...(seen ? { from: seen } : {}) };
   // 새 줄은 보낸 화면 열쇠(ck)를 같이 보낸다: 응답을 못 받아(연결 끊김·시간 넘김) 줄이 저절로 다시 보내져도 서버는 한 줄만 둔다(항목 128)
   const ck = r.id == null && r.ck ? { client_key: r.ck } : {};
   const res = await guard.saving(async () => isE(j)
-    ? await api<{ row: EntryOut; conflict?: boolean; again?: boolean }>("dailyEntrySave", r.id == null ? { day, values: { ...j.row.srv, ...sent }, ...ck } : { id: r.id, ver: r.ver, values: sent })
-    : await api<{ row: ExpOut; conflict?: boolean; again?: boolean }>("dailyExpenseSave", r.id == null ? { day, values: { ...(r as XRow).srv, ...sent }, ...ck } : { id: r.id, ver: r.ver, values: sent }),
+    ? await api<{ row: EntryOut; conflict?: boolean; again?: boolean }>("dailyEntrySave", r.id == null ? { day, values: { ...j.row.srv, ...sent }, ...ck } : upd)
+    : await api<{ row: ExpOut; conflict?: boolean; again?: boolean }>("dailyExpenseSave", r.id == null ? { day, values: { ...(r as XRow).srv, ...sent }, ...ck } : upd),
   () => void loadDay(j.app));
-  if (res.conflict) throw new Conflict(res.row, { ...r.un }); // 내 고침을 들고 간다(공용 줄이 거절 칸을 버린 뒤 충돌 창이 되살림)
-  r.id = res.row.id; r.ver = res.row.ver;
+  if (res.conflict) throw new Conflict(res.row, { ...r.un }, seen); // 내 고침을 들고 간다(공용 줄이 거절 칸을 버린 뒤 충돌 창이 되살림)
+  r.id = res.row.id; r.ver = res.row.ver; r.whole = !!res.again;
   if (isE(j)) { (r as ERow).srv = valsOf(res.row as EntryOut); (r as ERow).meta = res.row as EntryOut; }
   else { const x = res.row as ExpOut; (r as XRow).srv = { method: x.method, amount: x.amount, note: x.note }; }
   const un = r.un as Record<string, unknown>, srv = r.srv as unknown as Record<string, unknown>;
   // again = 앞서 보낸 같은 새 줄이 이미 들어가 있었음: 서버 줄과 값이 다른 칸(응답을 못 받는 사이 더 고친 칸)은 남겨 곧바로 고침으로 이어 보낸다.
   //   여기(put) 안에서 잇는다 — 5초 다시 보내기(공용 줄)는 send 의 성공 갈래를 거치지 않기 때문
   for (const k of Object.keys(sent)) if (un[k] === sent[k] && (!res.again || srv[k] === sent[k])) delete un[k];
+  // 보내는 사이 또 고친 칸: 보던 값은 방금 넣은 값. 보내지 않은 칸은 고치기 시작할 때의 값을 그대로 둔다(그사이 다른 분이 바꿨으면 다음 저장에서 창이 뜬다)
+  for (const k of Object.keys(un)) if (isNew || k in sent) ((r.old ??= {}) as Vals)[k] = srv[k];
   //   이어 보내는 고침은 '처음 넣은 판(ver)'으로 보낸다: 그사이 다른 분이 그 줄을 고쳤으면(지금 ver 가 더 큼) 덮지 않고 충돌 창이 뜬다(검수 지적 2)
-  if (res.again && r.id != null && Object.keys(un).length > 0) { r.ver = FIRST_VER; return put(j); }
+  if (r.whole && Object.keys(un).length > 0) return put(j);
+  r.whole = false;
   return 1;
 }
 
@@ -74,7 +105,7 @@ const Q = cellQueue<Job>({
   line: true,
   put,
   dropped: (j) => { if (j.row.id != null) j.row.un = {}; }, // 서버가 거절: 서버 값으로 되돌려 보인다(새 줄은 고쳐 다시 넣게 남김)
-  failed: async (j, e) => { if (e instanceof Conflict) { asking.add(j); await conflict(j, e.now, e.mine); } },
+  failed: async (j, e) => { if (e instanceof Conflict) { asking.add(j); await conflict(j, e); } },
   quiet: (e) => e instanceof Conflict,
   busy: () => guard.inflight > 0 || D.rows.some(waitingE) || D.exps.some(waitingX), // 칸이 비어 기다리는 줄도 창 닫기 전에 묻는다
   cleared: () => { UI.failed = false; UI.saved = ""; },
@@ -89,15 +120,20 @@ function status(): void {
 }
 async function retryNow(app: App): Promise<void> { await Q.retryNow(); status(); app.redraw(); void loadDay(app); }
 
-async function conflict(j: Job, theirs: EntryOut | ExpOut | null, mineSent: Record<string, unknown>): Promise<void> {
-  const r = j.row;
-  r.un = { ...mineSent, ...r.un } as typeof r.un;
+async function conflict(j: Job, c: Conflict): Promise<void> {
+  const r = j.row, theirs = c.now;
+  r.un = { ...c.mine, ...r.un } as typeof r.un;
   if (!theirs || theirs.deleted) { r.un = {}; toast("그사이 다른 분이 이 줄을 삭제했습니다. 화면을 다시 불러왔습니다.", "bad"); await loadDay(j.app); return; }
   const mine = r.un as Record<string, unknown>;
   const now = theirs as unknown as Record<string, unknown>;
   const label = isE(j) ? (theirs as EntryOut).student_name : (theirs as ExpOut).method;
-  const diffs: [string, string, string][] = Object.keys(mine).map((f) => [F_KO[f] ?? f, showVal(f, now[f]), showVal(f, mine[f])]);
-  r.ver = theirs.ver;
+  const moved = (f: string) => !c.seen || c.seen[f] !== now[f]; // 내가 본 뒤 다른 분이 바꾼 칸
+  const diffs: [string, string, string][] = Object.keys(mine).map((f) => [F_KO[f] ?? f, moved(f) ? showVal(f, now[f]) : `${showVal(f, now[f])} (바꾸지 않음)`, showVal(f, mine[f])]);
+  // 함께 정해지는 칸 때문에 창이 떴으면 까닭이 보이게 다른 분이 바꾼 칸도 적는다(금액·유형을 고쳤으면 바뀐 구분은 늘)
+  const only = !Object.keys(mine).some(moved), byType = "amount" in mine || "course" in mine;
+  if (c.seen) for (const f of Object.keys(r.srv)) if (moved(f) && !(f in mine) && (only || (f === "type" && byType))) diffs.push([F_KO[f] ?? f, showVal(f, now[f]), "바꾸지 않음"]);
+  r.ver = theirs.ver; r.whole = false;
+  r.old = Object.fromEntries(Object.keys(mine).map((f) => [f, now[f]])) as typeof r.old; // 창에서 본 값이 이제 '보던 값'
   if (isE(j)) { (r as ERow).srv = valsOf(theirs as EntryOut); (r as ERow).meta = theirs as EntryOut; }
   else { const x = theirs as ExpOut; (r as XRow).srv = { method: x.method, amount: x.amount, note: x.note }; }
   j.app.redraw();
@@ -138,11 +174,11 @@ export function unsavedHere(): number {
 export function saveView(app: App): ReturnType<typeof saveState> | ReturnType<typeof html> {
   const wait = D.rows.filter(stuckE).length + D.exps.filter(stuckX).length;
   const st = UI.pend ? "saving" : Q.size || UI.failed || wait ? "failed" : UI.saved ? "saved" : "";
-  const detail = st === "saving" ? "" : Q.size || UI.failed ? UI.saved : wait ? `칸이 비어 아직 저장하지 않은 줄 ${wait}개 — 그 날 그 줄 아래 안내를 보세요` : UI.saved;
+  const detail = st === "saving" ? "" : Q.size || UI.failed ? UI.saved : wait ? `칸이 비었거나 0원이라 아직 저장하지 않은 줄 ${wait}개 — 그 날 그 줄 아래 안내를 보세요` : UI.saved;
   // 아직 한 번도 저장하지 못한 새 줄(칸을 넣다 만 줄)이 있으면 '저장됨'으로 두지 않는다(항목 117 총괄 msg_841188919ae7) — 경고색, 누르면 그 줄로
   const fresh = [...D.rows.filter((r) => r.id == null && r.day === D.day && waitingE(r)), ...D.exps.filter((r) => r.id == null && r.day === D.day && waitingX(r))];
   const s = fresh.length && st !== "saving" && st !== "failed"
-    ? html`<span role="status" aria-live="polite"><button class="savest warn" data-testid="daily-unsaved" title="칸을 다 넣지 않아 아직 저장하지 않은 새 줄 — 눌러서 그 줄로 가기" @click=${() => goRow(fresh[0].key)}>저장 안 된 줄 ${fresh.length}개</button></span>`
+    ? html`<span role="status" aria-live="polite"><button class="savest warn" data-testid="daily-unsaved" title="칸이 비었거나 0원이라 아직 저장하지 않은 새 줄 — 눌러서 그 줄로 가기" @click=${() => goRow(fresh[0].key)}>저장 안 된 줄 ${fresh.length}개</button></span>`
     : saveState(st, { detail, retry: Q.size ? () => void retryNow(app) : undefined });
   return st && UI.pastDay ? html`${s}<span class="note daily-past" role="note">이 날 뒤의 학생수가 함께 바뀝니다</span>` : s;
 }
@@ -160,7 +196,9 @@ export function resetSaveView(): void { if (!UI.pend && !Q.size) { UI.saved = ""
 // ---- 한 번에 하는 일(삭제·되살리기·가등록) ----
 /** 한 번에 하는 일이 진행 중인지(응답·다시 읽기까지). 진행 중에는 새로 보내지 않고, 그 단추들은 ?disabled=${onceBusy()} 로 잠근다(두 번 누름 막기) */
 let ONCE = false;
-export const onceBusy = (): boolean => ONCE;
+export const onceBusy = (): boolean => ONCE || asked;
+/** 마감 확인 창을 준비하거나 보이는 중(두 번 눌러 창이 겹치지 않게) */
+let asked = false;
 async function once(app: App, fn: () => Promise<{ conflict?: boolean } | unknown>, done: string): Promise<boolean> {
   if (ONCE) return false;
   ONCE = true;
@@ -240,27 +278,65 @@ export async function closePre(app: App, p: EntryOut): Promise<void> {
 export async function openMonth(app: App, after?: () => void): Promise<void> {
   const m = D.day.slice(0, 7);
   if (!(await ask("마감 풀기", `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월 마감을 풀까요? 푼 뒤에는 입력하는 분들이 이 달 줄을 다시 고칠 수 있습니다.`, "마감 풀기"))) return;
-  await once(app, () => api("dailyMonthOpen", { month: m }), "마감을 풀었습니다.");
+  await once(app, () => monthSet(app, "dailyMonthOpen", m), "마감을 풀었습니다.");
   after?.();
 }
-/** 이 달 마감(관리자, 확인 창 — 월별 보고). 마감한 달은 줄·비용·기준값을 넣거나 고칠 수 없다(서버가 막음) */
+/** 달 마감·풀기를 보내고 설정 화면의 '마감한 달'도 바로 맞춘다 */
+async function monthSet(app: App, action: "dailyMonthClose" | "dailyMonthOpen", month: string): Promise<SetupResp> {
+  const ws = app.ws;
+  try {
+    const r = await api<SetupResp>(action, { month });
+    syncClosed(ws, r);
+    return r;
+  } catch (e) { syncClosed(ws, null); throw e; }
+}
+/** 날짜를 글로: 12월 31일 */
+const dko = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+/** 달 목록을 글로(넷부터는 처음 ~ 끝과 수) */
+const monthsKo = (ms: string[]) => (ms.length < 4 ? ms.map(mko).join("·") : `${mko(ms[0])}부터 ${mko(ms[ms.length - 1])} 사이의 ${ms.length}달`);
+/** 이 달 마감(관리자, 확인 창 — 월별 보고). 마감한 달은 줄·비용·기준값을 넣거나 고칠 수 없다(서버가 막음).
+ *  막지는 않고 알린다(총괄 12-25): 아직 끝나지 않은 달이면 며칠 남았는지와 무엇이 잠기는지를 보이고 확인 칸을 눌러야 마감된다 · 앞 달이 열려 있으면 같은 창에서 알리기만 한다 */
 export async function closeMonth(app: App, after?: () => void): Promise<void> {
+  if (onceBusy()) return;
+  asked = true; app.redraw();
   const m = D.day.slice(0, 7);
-  if (!(await ask("이 달 마감", `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월을 마감할까요? 마감하면 이 달 줄·비용·기준값을 넣거나 고칠 수 없습니다. 고쳐야 하면 ‘마감 풀기’를 누르세요.`, "마감"))) return;
-  await once(app, () => api("dailyMonthClose", { month: m }), "마감했습니다.");
+  try { if (!(await closeAsk(app, m))) return; } finally { asked = false; app.redraw(); }
+  await once(app, () => monthSet(app, "dailyMonthClose", m), "마감했습니다.");
   after?.();
+}
+async function closeAsk(app: App, m: string): Promise<boolean> {
+  const ws = app.ws;
+  let s: SetupResp | null = null;
+  try { s = await api<SetupResp>("dailySettingsGet", {}); } catch { /* 앞 달을 못 봐도 마감은 할 수 있다 — 창에 그렇게 적는다 */ }
+  if (app.ws !== ws || D.day.slice(0, 7) !== m) return false; // 받는 사이 작업공간이나 달을 옮김
+  const left = monthLeft(m, s?.today ?? D.data?.today ?? todayKst());
+  const from = (s?.baselines ?? []).map((b) => b.day).sort()[0];
+  const open = s && from ? openBefore(m, s.closed.map((c) => c.month), from) : [];
+  const msg = html`<p style="margin:0">${mko(m)}을 마감할까요? 마감하면 이 달 줄·비용·기준값을 넣거나 고칠 수 없습니다. 고쳐야 하면 ‘마감 풀기’를 누르세요.</p>
+    ${left ? html`<p style="margin:10px 0 0" data-testid="daily-close-left"><b>이 달은 아직 끝나지 않았습니다. ${dko(left.last)}까지 ${left.days}일 남았습니다.</b> 지금 마감하면 오늘부터 ${dko(left.last)}까지의 그날 줄과 비용도 넣을 수 없습니다.</p>` : nothing}
+    ${open.length ? html`<p style="margin:10px 0 0" data-testid="daily-close-open"><b>${monthsKo(open)}은 아직 마감하지 않았습니다.</b> 이대로 마감해도 됩니다. 다만 그 달의 신규·재등록·퇴원·휴원 줄과 기준값도 함께 잠깁니다. 진단·가등록 줄과 비용은 고칠 수 있습니다.</p>` : nothing}
+    ${s ? nothing : html`<p style="margin:10px 0 0">앞 달을 마감했는지는 확인하지 못했습니다.</p>`}`;
+  if (!left) return ask("이 달 마감", msg, "마감");
+  // 끝나지 않은 달: 확인 칸을 눌러야 [마감]이 켜진다(한 번 더 확인 — 창 둘을 잇따라 띄우면 두 번 누름이 둘째 창까지 눌러 버린다)
+  return new Promise((resolve) => {
+    let sure = false;
+    openChoice("이 달 마감", (close, redraw) => html`<div class="db">${msg}
+        <label style="display:flex;gap:6px;align-items:center;margin-top:12px"><input type="checkbox" .checked=${live(sure)} @change=${(e: Event) => { sure = (e.target as HTMLInputElement).checked; redraw(); }}>${Number(m.slice(5))}월이 아직 끝나지 않은 것을 확인했습니다</label></div>
+      <div class="df"><button class="btn" @click=${() => close()}>취소</button>
+        <button class="btn pri" ?disabled=${!sure} title=${sure ? nothing : "위 확인 칸을 먼저 누르세요"} @click=${() => { resolve(true); close(); }}>마감</button></div>`,
+    { size: "s", leave: null, onClose: () => resolve(false) });
+  });
 }
 
 /** 칸 하나를 고침: 내 고침(un)에 넣고, 보낼 수 있으면 보낸다. patch = 같이 바뀌어야 하는 칸까지(구분 → 유형·금액) */
 export function editEntry(app: App, r: ERow, patch: Partial<EntryVals>): void {
-  Object.assign(r.un, patch);
+  edit(r, patch);
   if (r.id == null && entryMissing(curE(r))) { app.redraw(); return; } // 새 줄: 학생 이름·유형이 차면 넣는다
   if (r.id != null && entryMissing(curE(r))) { app.redraw(); return; } // 진단 → 신규 등: 유형을 고르면 구분과 함께 보낸다
   send(app, r, "e");
 }
 export function editExpense(app: App, r: XRow, patch: Partial<ExpVals>): void {
-  Object.assign(r.un, patch);
-  const v = curX(r);
-  if (!v.method || v.amount == null || v.amount < 1) { app.redraw(); return; }
+  edit(r, patch);
+  if (expMissing(curX(r))) { app.redraw(); return; } // 까닭은 그 줄 아래(rows.ts daily-wait-x)
   send(app, r, "x");
 }

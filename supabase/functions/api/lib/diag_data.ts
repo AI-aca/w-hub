@@ -20,23 +20,23 @@ export async function attemptOf(tx: Tx, ws: string, id: unknown, lock = false, l
       a.class_name, a.status, a.grade_status, a.ver, a.deleted_at, a.source, a.total_score::float8 as total_score, a.max_score::float8 as max_score
     from assess.attempts a join assess.assessments s on s.id = a.assessment_id left join bank.papers p on p.assessment_id = s.id
     where a.id = ${aid} and s.workspace_id = ${ws} and s.kind = 'diag' ${lock ? tx`for update of a` : tx``}`;
-  if (!r || (live && r.deleted_at)) fail("없는 응시 기록입니다. 목록을 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!r || (live && r.deleted_at)) fail("없는 응시 기록입니다. 목록을 다시 불러온 뒤 다시 하세요.", 404, "not_found");
   return r as unknown as AttemptRow;
 }
 /** 이 작업공간의 시험지 → 진단 시험 번호(지운 시험지도 기록은 보임) */
 export async function paperAssessment(tx: Tx, ws: string, paperId: unknown): Promise<{ id: number; assessment_id: number; name: string }> {
   const pid = numIn(paperId, "시험지 번호");
   const [p] = await tx`select id::int as id, assessment_id::int as assessment_id, name from bank.papers where id = ${pid} and workspace_id = ${ws}`;
-  if (!p || !p.assessment_id) fail("없는 시험지입니다. 목록을 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!p || !p.assessment_id) fail("없는 시험지입니다. 목록을 다시 불러온 뒤 다시 하세요.", 404, "not_found");
   return p as { id: number; assessment_id: number; name: string };
 }
 
-/** 점수 칸(0.5 단위, 0~만점). 빈 값은 null */
+/** 점수 칸(0.5 단위, 0~만점). 빈 값은 null. what 은 '점수'로 끝나게 준다(예: '4번 점수' — 뒤에 는 · 가 를 붙임) */
 export function scoreIn(v: unknown, max: number, what: string): number | null {
   if (v == null || v === "") return null;
   const n = typeof v === "number" ? v : typeof v === "string" && /^\s*\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;
-  if (!Number.isFinite(n) || n < 0 || Math.round(n * 2) !== n * 2) fail(`${what}은(는) 0 이상 0.5 단위로 넣으세요.`);
-  if (n > max) fail(`${what}이(가) 만점 ${max}점보다 큽니다.`);
+  if (!Number.isFinite(n) || n < 0 || Math.round(n * 2) !== n * 2) fail(`${what}는 0 이상 0.5 단위로 넣으세요.`);
+  if (n > max) fail(`${what}가 만점 ${max}점보다 큽니다.`);
   return n;
 }
 

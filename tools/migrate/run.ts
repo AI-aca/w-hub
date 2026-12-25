@@ -22,6 +22,8 @@
 //                                         합·불 → 영재학교 최종, 대기·'-'·빈 값 → 빈 값, 그 밖은 넣지 않고 목록(gifted_bad). skip = 옮기지 않음(미리 보기에 값별 수)
 // 옵션(ysie — 외고·국제고, 7-C): --school-years 는 sci 와 같음(넣기는 꼭 있어야 함). 학생 잇기 옵션(--same-center·--fill-school)도 같음. --live-ok=<jobs/ysie_src.ts LIVE_OK>
 //                   --decide=<파일>       같은 이름 학생처럼 사람이 정해야 하는 옛 학생의 답(번호만): {"decide": [{"old_id": "<옛 학생 번호>", "to": "new"|"skip"|"<W-HUB 학생 번호>"}]}
+//                   --center-alias=<글자>  작업공간 B 센터의 옛 이름 목록에 옛 센터 글자를 더한 뒤 옮긴다(같은 거래). 미리 보기 center_alias 에 '센터 옛 이름 1 더함'. 이미 맞는 이름이면 더하지 않고,
+//                                         되돌리기는 이 작업이 더한 이름만 뺀다. 과거 자료용 센터의 이름이거나 옛 자료에 없는 글자면 아무것도 넣지 않고 멈춤
 // 옵션(record·sci 학생 잇기): --same-center=link|stop  link = 이름·센터가 같고 W-HUB 에 그 이름이 한 명뿐(사용 중·동명 번호 0)이면 학교가 달라도 같은 학생으로 잇는다
 //                                         (W-HUB 학교는 바꾸지 않음). stop(기본) = 학교까지 같을 때만 잇고 나머지는 확인 필요
 //                   --fill-school         --same-center=link 로 이은 학생의 W-HUB 학교가 빈칸이면 옛 학교로 채운다(되돌리기에서 빈칸으로)
@@ -34,11 +36,11 @@
 //   W-HUB 는 5분짜리 임시 로그인 역할). 아니면 환경 변수 SOURCE_DB_URL·TARGET_DB_URL(없으면 실행할 때 묻는다 — 화면·셸 기록에 안 남음).
 // 옵션 읽기는 run_opts.ts. 개인정보: 옛 자료는 SQL 글자에 넣지 않고 매개변수로만 보낸다(lib.ts 머리말). 출력·파일에는 개수·번호만.
 import postgres from "postgres";
-import { assertTargetRef, cliLogin, cliReadOnlyQuery, mask, type PgTarget, pgOptions, rememberSecret, WHUB_REFS } from "./conn.ts";
+import { assertTargetRef, cliLogin, cliReadOnlyQuery, mask, type PgTarget, pgOptions, rememberSecret } from "./conn.ts";
 import { ExtractResult, IN_DDL, IN_INSERT, IN_ROWS, type Job, parseFor, plBlock, sha256, undoScript } from "./lib.ts";
 import { JOBS } from "./jobs/index.ts";
-import { looksLive, optsOf } from "./run_opts.ts";
-export { decideOpt, newStudentsOpt, schoolYearsOpt, yearsOpt } from "./run_opts.ts";
+import { approvalOf, assertProdMark, looksLive, optsOf } from "./run_opts.ts";
+export { centerAliasOpt, decideOpt, newStudentsOpt, schoolYearsOpt, yearsOpt } from "./run_opts.ts";
 
 export type OnQuery = (query: string, params: unknown[]) => void;
 /** 접속 대상: 주소 글자 또는 임시 로그인 역할(conn.ts) */
@@ -256,34 +258,14 @@ export async function sourceOf(args: string[]) { const s = argVal(args, "source"
 export async function targetRaw(args: string[]) { return argVal(args, "target") ?? await secret("TARGET_DB_URL"); }
 
 /** 실서버로 보이는 곳인지(run_opts.ts 로 옮김 — DB 를 가져오지 않는 명령 줄 도구·시험도 같이 쓰게) */
-export { looksLive };
+export { approvalOf, looksLive };
 /** 확인 글자가 있는 작업(job.liveConfirm)은 실서버로 보이는 곳에 넣기·되돌리기를 할 때 --live-ok=<글자> 가 같아야 한다. 접속하기 전에 본다 */
 export function assertLiveOk(job: Job, target: string, args: string[]): void {
   if (!looksLive(target)) return;
-  if (job.prodConfirm) assertProdOk(job, target, args);
+  if (job.prodConfirm) assertProdMark(`작업 ${job.id}`, target, args);
   if (!job.liveConfirm) return;
   const got = args.find((a) => a.startsWith("--live-ok="))?.slice(10);
   if (got !== job.liveConfirm) throw new Error(`넣는 곳이 실서버로 보입니다. 작업 ${job.id} 은(는) 시험 DB 용이라, 실제로 넣거나 되돌리려면 원장님 승인 뒤 --live-ok=<확인 글자> 를 함께 넘기세요(확인 글자는 jobs/${job.id}.ts). 아무것도 하지 않았습니다.`);
-}
-
-/** --approval=<승인 근거>(200자까지). 없으면 빈 글 */
-export function approvalOf(args: string[]): string {
-  const v = (args.find((a) => a.startsWith("--approval="))?.slice(11) ?? "").trim();
-  if (v.length > 200) throw new Error("--approval 은 200자까지입니다. 아무것도 하지 않았습니다.");
-  return v;
-}
-/** job.prodConfirm: 배포 도구와 같은 두 가지(--confirm-prod=<넣는 곳 ref> · --approval=<승인 근거>)가 모두 있어야 한다. 접속하기 전에 본다.
- *  넣는 곳을 주소로 주면(ref 를 모름) W-HUB ref 와 견준다. 옛 DB·모르는 곳은 앞에서 그 까닭으로 멈춘다 */
-function assertProdOk(job: Job, target: string, args: string[]): void {
-  const cliRef = target.startsWith("cli:") && target !== "cli:unknown" ? target.slice(4) : "";
-  if (cliRef) assertTargetRef(cliRef);
-  const ref = cliRef || WHUB_REFS[0];
-  const got = args.find((a) => a.startsWith("--confirm-prod="))?.slice(15);
-  const stop = (why: string) => new Error(`넣는 곳이 실서버로 보입니다. ${why} 작업 ${job.id} 을(를) 실제로 넣거나 되돌리려면 원장님 승인 뒤 --confirm-prod=${ref} 와 --approval="<승인 근거>" 를 함께 넘기세요. 아무것도 하지 않았습니다.`);
-  if (got === undefined) throw stop("--confirm-prod 가 없습니다.");
-  if (got !== ref) throw stop("--confirm-prod 값이 넣는 곳과 다릅니다.");
-  const why = approvalOf(args);
-  if (!why || /^<.*>$/.test(why)) throw stop("--approval(승인 근거)이 비었습니다.");
 }
 
 /** --statement-timeout=<분>: 1~240 정수. 없으면 기본(STATEMENT_TIMEOUT_MIN) */

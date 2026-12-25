@@ -33,7 +33,7 @@
 import { createHash } from "node:crypto";
 import { EXT, KIND_MIME, MEDIA_BUCKET, sniff } from "../../supabase/functions/api/lib/bank_media_rules.ts";
 import { MAX_BYTES as BANNER_MAX } from "../../supabase/functions/api/lib/brand_rules.ts";
-import { getFile, head, listLevel, putFile, redact, removeFiles, sha256Bytes as sha256Of, sizeOf, type Store } from "./storage_rest.ts";
+import { bucketInfo, getFile, listLevel, putFile, redact, removeFiles, sha256Bytes as sha256Of, sizeOf, type Store } from "./storage_rest.ts";
 import type { MediaFile, Records } from "./diag_sheet.ts";
 
 export type Box = "image" | "audio" | "brand";
@@ -457,15 +457,14 @@ export function memoryStore(): MediaStore & { data: Map<string, { bytes: Uint8Ar
   };
 }
 
-/** 실제 저장소(Supabase Storage REST, 서비스 키). head 는 HEAD 로 크기를 먼저 보고, 같을 때만 내려받아 sha256 을 잰다(저장소에 지문 칸이 없음).
+/** 실제 저장소(Supabase Storage REST 와 서비스 키, 또는 키 없이 로그인된 CLI — storage_cli.ts). head 는 HEAD 로 크기를 먼저 보고, 같을 때만 내려받아 sha256 을 잰다(저장소에 지문 칸이 없음).
  *  목록은 맨 위 → 옮기기 모양 폴더(brand · <시험지>/img · <시험지>/audio)만 내려간다(화면이 올린 '<작업공간>/<번호>/…' 는 훑지 않음) */
 export function restStore(s: Store, bucket = MEDIA_BUCKET.id): MediaStore {
   const exists = async () => {
     // 저장소가 아직 없으면(처음 올리기 전) 빈 목록
-    const r = await fetch(`${s.url}/storage/v1/bucket/${encodeURIComponent(bucket)}`, { headers: head(s) });
-    await r.body?.cancel();
+    const r = await bucketInfo(s, bucket);
     if (r.status === 400 || r.status === 404) return false;
-    if (!r.ok) throw new Error(`저장소 ${bucket} 를 읽지 못했습니다(${r.status}).`);
+    if (!r.info) throw new Error(`저장소 ${bucket} 를 읽지 못했습니다(${r.status}).`);
     return true;
   };
   const files = async (prefix: string) => (await listLevel(s, bucket, prefix)).filter((e) => !e.folder).map((e) => [`${prefix}/${e.name}`, e.size] as [string, number]);

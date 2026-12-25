@@ -33,7 +33,7 @@ import { iqReviewWait } from "../admission/interview.ts";
 
 export type { Go };
 /** value null + defer = 이 카드 숫자는 따로 받는다(실전특강 세 칸 — homeWeekly). 자리·이름·단위는 그대로 */
-interface Card { key: string; label: string; value: number | null; unit: string; note: string; go: Go; defer?: "homeWeekly" }
+interface Card { key: string; label: string; value: number | null; unit: string; note: string; basis?: string; go: Go; defer?: "homeWeekly" }
 interface Item { text: string; sub: string; go: Go }
 interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true; word?: string } // word = 묶음 앞 말을 바꿀 때만(이번 주에 수업이 없으면 '밀린 입력')
 /** 진행 판(항목 117 홈 — 총괄 결정): 어떻게 되어 가는가. done/total 이 있으면 가는 진행 막대, parts 는 센터별 나눔. 할 일과 같은 수는 두지 않는다 */
@@ -134,40 +134,42 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
 }
 
 type WeeklyW = Awaited<ReturnType<typeof weekly>>;
-const WEEKLY_CARDS = [["weekly_missing", "실전특강 성적 미입력", "건"], ["weekly_alerts", "처리할 과목 경보", "건"], ["weekly_focus", "집중관리 학생", "명"]] as const;
+const WEEKLY_CARDS = [["weekly_missing", "실전특강 성적 미입력", "건"], ["weekly_alerts", "처리할 경보", "건"], ["weekly_focus", "관리 대상 학생", "명"]] as const;
 /** 실전특강 세 카드(미입력·과목 경보·집중관리) — homeData(늦추지 않을 때)·homeWeekly 가 같은 함수로 만든다 */
 function weeklyCards(W: WeeklyW): Card[] {
   const wk = (key: string, lab: string, v: number, note: string, screen: string, mine: boolean): Card =>
     ({ key, label: lab, value: v, unit: "건", note: W ? `${W.t.course} ${W.t.name}${mine ? " · 내 담당" : ""}${note}` : "학기 없음", go: W ? W.go(screen) : { menu: "class" } });
   return [
     wk("weekly_missing", "실전특강 성적 미입력", W?.missing.n ?? 0, W ? ` · 일부만 ${W.missing.part}` : "", "status", !!W?.mine),
-    wk("weekly_alerts", "처리할 과목 경보", W?.alerts.n ?? 0, W ? ` · 기한 경과 ${W.alerts.over}` : "", "alerts", !!W?.mineA),
-    { ...wk("weekly_focus", "집중관리 학생", W?.focus.n ?? 0, W ? ` · 미조치 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" },
+    wk("weekly_alerts", "처리할 경보", W?.alerts.n ?? 0, W ? ` · 기한 경과 ${W.alerts.over}` : "", "alerts", !!W?.mineA),
+    { ...wk("weekly_focus", "관리 대상 학생", W?.focus.n ?? 0, W ? ` · 미조치 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" },
   ];
 }
 /** 진행 판의 실전특강 이번 주 입력 한 칸 — homeData(늦추지 않을 때)·homeWeekly 가 같은 함수로 만든다.
  *  판 '남은'은 이번 주 수업 칸 전체(오늘 뒤 포함), 할 일 '미입력'은 오늘까지 지난 수업 — 덧글에 '오늘 뒤 수업 포함'(총괄 12-19 H5) */
 function weeklyProg(W: NonNullable<WeeklyW>): Prog {
-  return { key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸", basis: W.week.total > 0 ? "오늘 뒤 수업 포함" : undefined,
-    note: [`${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "오늘 뒤 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") };
+  return { key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸", basis: [W.mine ? "" : ALL_CENTERS, W.week.total > 0 ? "오늘 뒤 수업 포함" : ""].filter(Boolean).join(" · ") || undefined,
+    note: [W.mine ? "" : ALL_CENTERS, `${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "오늘 뒤 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") };
 }
 /** 실전특강 할 일(미입력·경보·집중관리 미조치). view = 입력 권한이 없으면 보기만(homeData 의 규칙과 같음) */
 function weeklyTodos(W: WeeklyW, canEdit: boolean): Todo[] {
   const out: Todo[] = [];
   if (W?.missing.n) out.push({ key: "weekly_missing", title: "실전특강 성적 미입력", total: W.missing.n, items: W.missing.items, more: W.go("status"), ...(W.week.total === 0 ? { word: "밀린 입력" } : {}) });
-  if (W?.alerts.n) out.push({ key: "weekly_alerts", title: "처리할 과목 경보", total: W.alerts.n, items: W.alerts.items, more: W.go("alerts") });
-  if (W?.focus.pend) out.push({ key: "weekly_focus", title: "집중관리 미조치", total: W.focus.pend, items: W.focus.items, more: W.go("focus") });
+  if (W?.alerts.n) out.push({ key: "weekly_alerts", title: "처리할 경보", total: W.alerts.n, items: W.alerts.items, more: W.go("alerts") });
+  if (W?.focus.pend) out.push({ key: "weekly_focus", title: "관리 대상 미조치", total: W.focus.pend, items: W.focus.items, more: W.go("focus") });
   if (!canEdit) for (const t of out) t.view = true;
   return out;
 }
 
+/** 센터로 나뉘지 않는 수(센터를 골라도 · 센터 하나만 맡아도 그대로)라는 덧글 — 고른 센터의 수로 읽히지 않게(총괄 결정 12-25) */
+const ALL_CENTERS = "전 센터";
 /** 모의고사: 화면이 처음 여는 시험 — web scores/view.ts 와 같은 규칙(학년도 = lib/year_pick.ts: 올해 시험이 있으면 올해, 없으면 가장 최근 해 · 그 학년도의 가장 큰 차수). 숫자 = 시험 목록의 응시 인원 */
 async function mockCard(tx: Tx, ws: string): Promise<Card> {
   const rows = await mockRows(tx, ws);
   const year = pickYear(thisSchoolYear(), rows.map((e) => Number(e.school_year)));
   const ex = rows.filter((e) => Number(e.school_year) === year).sort((a, b) => b.round - a.round)[0];
   return { key: "mock", label: "최근 모의고사 응시", value: ex ? Number(ex.takers) : 0, unit: "명",
-    note: ex ? `${year}학년도 ${ex.round}차 · ${ex.title}` : `${year}학년도 시험 없음`,
+    basis: ALL_CENTERS, note: `${ALL_CENTERS} · ${year}학년도 ${ex ? `${ex.round}차 · ${ex.title}` : "시험 없음"}`,
     go: ex ? { menu: "mock", screen: "input", params: { id: ex.id } } : { menu: "mock" } };
 }
 

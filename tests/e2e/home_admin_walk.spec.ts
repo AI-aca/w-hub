@@ -101,7 +101,7 @@ test("H3: 홈 할 일은 할 수 있는 것만, 보기만(view)은 아래 '현�
   await expect(page.locator('header.top a[aria-current="page"]')).toHaveText("학생"); // 학생 화면이 된 것을 본 뒤 홈으로 — 바로 돌아가면 느린 PC 에서 홈 자료를 새로 받지 않는다(아래와 같은 까닭)
   const it = (t: string) => ({ text: t, sub: "가상", go: { menu: "class", screen: "status", params: { term_id: 1 } } });
   const todo = (key: string, title: string, view?: true) => ({ key, title, total: 2, items: [it("가상줄1")], more: { menu: "class", screen: "status", params: { term_id: 1 } }, ...(view ? { view } : {}) });
-  let data: J = { todos: [todo("weekly_missing", "실전특강 성적 미입력"), todo("weekly_alerts", "처리할 과목 경보", true)] };
+  let data: J = { todos: [todo("weekly_missing", "실전특강 성적 미입력"), todo("weekly_alerts", "처리할 경보", true)] };
   await page.route(API, async (r) => {
     if ((r.request().postDataJSON() as J | null)?.action !== "homeData") return r.fallback();
     return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, ws: "weiz", today: "2026-12-16", cards: [], recent: [], ...data }) });
@@ -111,12 +111,12 @@ test("H3: 홈 할 일은 할 수 있는 것만, 보기만(view)은 아래 '현�
   await expect(doing.locator(".ht-g")).toHaveCount(1);
   await expect(doing).toContainText("실전특강 성적 미입력");
   await expect(seeing.locator(".ht-g")).toHaveCount(1);
-  await expect(seeing).toContainText("처리할 과목 경보");
+  await expect(seeing).toContainText("처리할 경보");
   await expect(seeing.locator(".ht-n")).toHaveText("2건"); // 숫자 그대로(묶음 머리의 수, 항목 117 공용 틀)
   await expect(seeing.locator(".ht-go")).toHaveText("보기"); // 줄 끝 글자는 하는 일이 아니라 '보기'
   await expect(seeing.locator(".ht-list a")).toHaveAttribute("href", /#\/weiz\/class\/1\/status/);
   await shot(page, "홈_현황");
-  data = { todos: [todo("weekly_alerts", "처리할 과목 경보", true)] };
+  data = { todos: [todo("weekly_alerts", "처리할 경보", true)] };
   await page.goto("/#/weiz/students");
   await expect(page.locator('header.top a[aria-current="page"]')).toHaveText("학생"); // 홈을 떠난 것을 화면이 본 뒤에 돌아와야 홈 자료를 새로 받는다(home.spec.ts reHome 과 같은 까닭)
   await page.goto("/#/weiz/home");

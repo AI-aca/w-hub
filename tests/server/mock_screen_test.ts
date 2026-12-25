@@ -809,7 +809,7 @@ Deno.test({ name: "과목 선생님(실전특강 학기에 이은 시험): 자�
   eq(ok200(await W(T.o_phy, "mockChanged", { id: x.id, since: ch.at, ver: ch.exam.ver })).own, [{ name: "물 리", key: "sci" }], "바뀐 줄만 받기");
   ok200(await cell("phy", x.p[0], 7));
   for (const it of [x.m[0], x.m[1], x.p[1], x.p[2]]) eq(code(await cell("phy", it, 5)), [403, "not_mine"], "남의 과목 · 영역이 빈 문항");
-  eq((await cell("phy", x.p[1], 5)).json.error, "맡은 과목(물 리) 칸만 고칠 수 있습니다. 2번(생명과학)은 그 과목 선생님이나 모의고사 관리 선생님께 부탁해 주세요.");
+  eq((await cell("phy", x.p[1], 5)).json.error, "맡은 과목(물 리) 칸만 고칠 수 있습니다. 2번(생명과학)은 그 과목 선생님이나 모의고사 관리 선생님께 요청하세요.");
   // 붙여넣기: 남의 과목 칸을 바꾸면 통째로 거절, 값이 같은 남의 칸이 섞인 것은 됨
   const paste = (cells: [number, unknown, unknown][]) => W(T.o_phy, "mockPaste", { id: x.id, cells: cells.map(([i, value, from]) => ({ attempt_id: x.a, item_id: i, value, from })) });
   eq(code(await paste([[x.p[0], 8, 7], [x.p[1], 3, null]])), [403, "not_mine"]);

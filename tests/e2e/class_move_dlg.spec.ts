@@ -38,8 +38,8 @@ const f1 = (x: number | null) => (x == null ? "-" : (Math.round(x * 10) / 10).to
 const finalOf = (sc: Sc[]) => { const c = sc.filter((x): x is [number, number] => !!x).map(comp); return 20 + 0.35 * (c.length ? mean(c)! / 2 : 0); };
 /** 안 본 회의 글: 시험 날이 휴회 기간(시작 날 ≤ 날 < 복귀 날, 복귀 날이 없으면 끝없음) 안이면 휴회, 아니면 결시 */
 type Per = { start: string; end: string | null };
-const whyOf = (m: number, ps: Per[]) => (ps.some((p) => p.start <= DATES[m - 1] && (p.end == null || DATES[m - 1] < p.end)) ? "휴회" : "결시");
-const LABEL = { 휴회: "휴회(셈에서 뺌)", 결시: "안 봄(결시 — 셈에서 뺌)" } as const;
+const whyOf = (m: number, ps: Per[]) => (ps.some((p) => p.start <= DATES[m - 1] && (p.end == null || DATES[m - 1] < p.end)) ? "휴회" : "미응시");
+const LABEL = { 휴회: "휴회(셈에서 뺌)", 미응시: "안 봄(미응시 — 셈에서 뺌)" } as const;
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -213,7 +213,7 @@ test("휴회 거두기: 4 · 5회 모두 결시로 돌아감 · 바뀐 내역에
   const d = await pauseTab(page);
   await d.getByRole("button", { name: "2026-04-01 휴회 거두기" }).click();
   const a = page.getByRole("dialog", { name: "휴회 거두기" });
-  await expect(a).toContainText("결시로 셉니다");
+  await expect(a).toContainText("미응시로 셉니다");
   await a.getByRole("button", { name: "거두기" }).click();
   await expect(toasts(page)).toContainText("휴회를 거뒀습니다.");
   await expect(d.getByText("휴회한 적이 없습니다.")).toBeVisible();

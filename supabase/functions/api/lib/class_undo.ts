@@ -34,7 +34,7 @@ export interface ULog {
 
 const W = (status: number, code: string, msg: string): Why => ({ status, code, msg });
 const NOT_LATEST = W(409, "not_latest", "이 칸을 그 뒤에 고친 기록이 있어 되돌릴 수 없습니다. 가장 최근 기록부터 되돌려 주세요.");
-const CONFLICT = W(409, "cell_conflict", "지금 값이 그 기록의 '이후' 값과 달라 되돌릴 수 없습니다. 새로 불러와 확인해 주세요.");
+const CONFLICT = W(409, "cell_conflict", "지금 값이 그 기록의 '이후' 값과 달라 되돌릴 수 없습니다. 다시 불러와 확인해 주세요.");
 const MINE = W(403, "not_mine", "담당하신 반·과목의 칸만 고칠 수 있습니다.");
 const REC_F = ["att", "book", "beh", "nt", "hw", "act", "test", "mock", "act_g"];
 const recVal = (f: string, v: unknown) => (v == null ? null : f === "test" || f === "mock" ? Number(v) : v);
@@ -92,7 +92,7 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
       if (!sw) return W(403, "forbidden", "이 기록을 되돌릴 권한이 없습니다.");
       if (!REC_F.includes(f)) return W(400, "not_undoable", "이 기록은 보기만 합니다.");
       const c = cells.get(`${l.session_id}:${l.class_id}`);
-      if (!c) return W(404, "not_found", "없는 회차 칸입니다. 그사이 회차가 지워졌거나 반 칸이 빠졌습니다. 새로 불러오세요.");
+      if (!c) return W(404, "not_found", "없는 회차 칸입니다. 그사이 회차가 삭제됐거나 반 칸이 빠졌습니다. 다시 불러오세요.");
       const sc = await scope("sw", { term_id: c.term_id });
       if (sc && c.staff !== sc.staff) return MINE;
       if (l.later) return NOT_LATEST;

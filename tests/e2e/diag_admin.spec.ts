@@ -234,6 +234,39 @@ test("응시 관리: 폐기 까닭(이름 5번 틀림·선생님) · 응시 중 
   await expect(page.getByTestId("diag-grading")).toContainText("가상학생마");
 });
 
+// 이어하기 코드는 한 번만 보인다 — 놓쳤거나 이름을 5번 틀려 폐기돼도 다시 줄 수 있어야 학생이 이어 본다(온라인 진단 끝까지 걷기)
+test("응시 관리: 이어하기 코드를 놓쳐도 다시 받음 · 이름 5번 틀려 폐기된 응시도 이어하기 코드로 되살림 · 제출 · 시작 전에는 단추 없음", async ({ page, request }) => {
+  const q = S.p.q as number[];
+  const n = await diagIssue(request, S.T.de, S.p.pid, "가상학생바"), c = await diagIssue(request, S.T.de, S.p.pid, "가상학생사"); // 바 = 시작 전
+  const s = await examCall(request, "diagStart", { code: c.code, name: "가상학생사" });
+  await examCall(request, "diagSave", { session: s.session, answers: { [q[0]]: "2" } });
+  await openAs(page, "da-de@test.kr", url("sessions", S.p.pid));
+  const rows = page.getByTestId("diag-sessions"), row = rows.locator("tr", { hasText: "가상학생사" }), again = row.getByRole("button", { name: "가상학생사 이어하기 코드" });
+  await expect(rows.locator("tr", { hasText: "가상학생바" }).getByRole("button", { name: "가상학생바 이어하기 코드" })).toHaveCount(0);
+  const get = async () => {
+    await again.click();
+    await dlg(page, "이어하기 코드").getByRole("button", { name: "새 코드 받기" }).click();
+    const code = (await dlg(page, "이어하기 코드").getByTestId("diag-code").innerText()).trim();
+    await dlg(page, "이어하기 코드").getByRole("button", { name: "확인" }).click();
+    return code;
+  };
+  const c1 = await get();
+  await expect(row).toContainText("이어하기 코드 발급함");
+  const c2 = await get(); // 적어 두지 못하고 닫았을 때
+  expect((await examCall(request, "diagEnter", { code: c1, name: "가상학생사" })).ok, "앞 코드는 못 씀").toBe(false);
+  for (let i = 0; i < 5; i++) await examCall(request, "diagEnter", { code: c2, name: "가상다른이름" });
+  await page.getByRole("button", { name: "다시 불러오기" }).click();
+  await expect(row).toContainText("폐기(이름 5번 틀림)");
+  await expect(row.getByTestId("diag-close")).toBeVisible();
+  const r = await examCall(request, "diagStart", { code: await get(), name: "가상학생사" });
+  expect((await examCall(request, "diagLoad", { session: r.session })).responses[q[0]], "쓴 답 그대로").toBe("2");
+  await examCall(request, "diagSubmit", { session: r.session, answers: {} });
+  await page.getByRole("button", { name: "다시 불러오기" }).click();
+  await expect(row).toContainText("제출함");
+  await expect(again).toHaveCount(0);
+  await apiCall(request, "diagSessionRevoke", { id: n.id }, S.T.de, WS);
+});
+
 // 권한·UX 교차 점검 꼭 고칠 것 2 · 보완 2: 성적·온라인 진단만 있고 문제은행 권한이 없는 분(da-de — 성적표는 진단 편집부터, Q-14)
 test("권한: 문제은행 없는 진단 편집 — 시험지를 바꿔도 문항(bankQuestions)을 부르지 않음(403 없음) · 시험지가 없으면 시험지 관리 길 없이 안내만", async ({ page, request }) => {
   const p2 = await diagPaper(request, S.T.owner, "가상 진단 관리 B", 30);

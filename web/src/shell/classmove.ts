@@ -106,11 +106,11 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
       : html`<tr data-testid="pause-row"><td>${p.start}</td><td>${p.end ?? html`<span class="chip warn">휴회 중</span>`}</td><td>${p.note || "-"}</td>
         <td style="white-space:nowrap">${left ? "-" : html`<button class="btn sm" aria-label=${`${p.start} 휴회 고치기`} ?disabled=${busy} @click=${() => { ed = { id: p.id, start: p.start, end: p.end ?? "", note: p.note }; redrawRef(); }}>고치기</button>
           <button class="btn sm" aria-label=${`${p.start} 휴회 거두기`} ?disabled=${busy} @click=${async () => {
-            if (await ask("휴회 거두기", `${p.start} ~ ${p.end ? `${p.end} 복귀` : "복귀 전"} 휴회를 없던 것으로 할까요? 그 기간 시험 회는 다시 결시로 셉니다. 바뀐 내역에는 남습니다.`, "거두기")) {
+            if (await ask("휴회 거두기", `${p.start} ~ ${p.end ? `${p.end} 복귀` : "복귀 전"} 휴회를 없던 것으로 할까요? 그 기간 시험 회는 다시 미응시로 셉니다. 바뀐 내역에는 남습니다.`, "거두기")) {
               await send("classPauseSet", { id: p.id, drop: true }, "휴회를 거뒀습니다.");
             }
           }}>거두기</button>`}</td></tr>`;
-    return html`${l.periods.length ? html`<div class="tbox" style="margin-bottom:12px"><table class="t" data-testid="pause-list"><thead><tr><th>휴회 시작 날</th><th>복귀 날</th><th>메모</th><th></th></tr></thead>
+    return html`${l.periods.length ? html`<div class="tbox" style="margin-bottom:12px"><table class="t" data-testid="pause-list"><thead><tr><th>휴회 시작 날</th><th>복귀 날</th><th>메모</th><th>고치기 · 거두기</th></tr></thead>
       <tbody>${l.periods.map(row)}</tbody></table></div>` : html`<p class="note" style="margin:0 0 12px">휴회한 적이 없습니다.</p>`}
       ${left ? html`<p class="note">그만둔 학생입니다. 반편성 표에서 다시 수강으로 바꾼 뒤 휴회를 넣거나 고치세요.</p>`
         : open ? html`<div class="form" data-testid="pause-back"><label class="fld"><span>복귀 날(이날부터 다시 셈)</span><input type="date" aria-label="복귀 날" max=${today()} .value=${live(np.end || today())}

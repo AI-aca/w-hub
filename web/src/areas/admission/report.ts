@@ -17,12 +17,12 @@ import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
-import { type Job, label, sch, type Stage, TERM_UP } from "./state";
+import { GATE_BLANK, gateOf, type Job, label, sch, type Stage, TERM_UP } from "./state";
 import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
 import { swapTo } from "./bigview";
-import { dgHead, dgStu, noPicDeep } from "./dgframe";
+import { dgHead, dgStu, noPicDeep, TERM_CHECKS } from "./dgframe";
 
 export type Mode = "parent" | "teacher" | "admin";
 const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "선생님용", admin: "관리자용" };
@@ -137,7 +137,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
 
 /** 쪽들(원본 viewResult 의 section.page 들). 화면 시험이 원본과 글자를 대조한다 */
 function pages(app: App, r: Rep, w: { name: string; school: string; center: string; center_id: number | null; stage: Stage; did: number }): TemplateResult {
-  const s = r.scores, g = r.gate, par = r.mode === "parent", adm = r.mode === "admin";
+  const s = r.scores, g = r.gate, par = r.mode === "parent", adm = r.mode === "admin", blank = !!g && gateOf(g) === "blank"; // blank: 반영할 성적이 한 과목도 없으면 통과가 아니라 '성적 없음'
   // 3학년 1학기까지(생기부 전체, 항목 116 고칠 것 3): 남은 학기가 없다 — '남은 학기(…)'·'+0점' 대신 끝난 생기부라고 쓴다(원본에 없던 단계라 원본 글과 대조하지 않음)
   const fin = w.stage === "ALL";
   const FIN_GATE = { fail: "3학년 1학기까지 반영한 내신 기준으로는 서류 평가에서 불리한 상태입니다. 남은 학기가 없어 내신은 이대로 반영되니, 서류·면접 준비에 집중하세요.",
@@ -151,10 +151,10 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
       <div class="dg-trk"><i class="a" style=${`width:${p1}%`}></i><i class="b" style=${`left:${p1}%;width:${p2}%`}></i></div>
       <div class="dg-arf"><span>달성 ${pct0(c, b.max)}%</span><span>${fin ? "남은 학기 없음" : `남은 학기에 최대 +${nt(b.rem)}점`}</span><span>만점까지 ${nt(b.max - c)}점</span></div></div>`;
   };
-  const gateHtml = g ? html`<div class=${`dg-gate ${g.status}`}><b class="t">${g.status === "fail" ? "위기" : g.status === "warn" ? "주의 (B 2개)" : "현재 통과"}</b>
-    <div>${fin ? FIN_GATE[g.status] : g.status === "fail" ? "내신 기준에서 위기 단계입니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
+  const gateHtml = g ? html`<div class=${`dg-gate ${blank ? "warn" : g.status}`}><b class="t">${blank ? "성적 없음" : g.status === "fail" ? "위기" : g.status === "warn" ? "주의 (B 2개)" : "현재 통과"}</b>
+    <div>${blank ? GATE_BLANK : fin ? FIN_GATE[g.status] : g.status === "fail" ? "내신 기준에서 위기 단계입니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
     <div class="dg-muted s">반영 과목 ${g.counted}개</div>
-    <div class="s"><b>B 이하 과목:</b> ${g.belowA.length ? g.belowA.join(", ") : "없음 (전 과목 A)"}</div>
+    ${blank ? nothing : html`<div class="s"><b>B 이하 과목:</b> ${g.belowA.length ? g.belowA.join(", ") : "없음 (전 과목 A)"}</div>`}
     ${g.sum ? html`<ul><li>${g.sum}</li></ul>` : nothing}</div>` : nothing;
   // 점수 링: 현재(진한 색) + 남은 학기 최대(연한 색) + 목표 눈금(원본 R=78, 188×188)
   const RR = 78, C = 2 * Math.PI * RR, pc = Math.max(0, s.currentTotal) / 400, pb = Math.max(pc, Math.min(1, s.bestCaseTotal / 400)), tg = Math.min(1, s.targetScore / 400);
@@ -191,7 +191,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
   const adv = r.advice;
   const adviceItems = adv ? html`
     <div class="dg-sum">${adv.summary}</div>
-    <div class="dg-sub"><b>우선 보완 항목별 방법</b><small>우선순위 순</small></div>
+    ${adv.items.length ? html`<div class="dg-sub"><b>우선 보완 항목별 방법</b><small>우선순위 순</small></div>` : nothing}
     ${adv.items.map((x) => html`<div class="dg-adv"><div class="dg-ar2"><b>${x.no != null ? `${x.no}. ` : ""}${x.title}</b>${x.right ? html`<span class="dg-w">${x.right}</span>` : nothing}</div><div>${x.advice}</div>
       ${x.examples.length ? html`<div class="dg-ex"><b>합격자 기록 사례</b><div class="dg-chips">${x.examples.map((e) => html`<span>${e}</span>`)}</div></div>` : nothing}</div>`)}`
     : html`<p class="dg-muted">조언을 만들지 못했습니다. ${can(app, "admission", "admin") ? html`<button class="btn sm noprint" ?disabled=${!!R.busy} @click=${() => void redo(app, w.did)}>다시 만들기</button>` : nothing}</p>`;
@@ -215,7 +215,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
   const page = (body: unknown) => html`<section class="dg-page">${head3}${body}${foot}</section>`;
   const rmPages = rm.kind === "new"
     // 남은 학기가 없으면 '매 학기 내신 방어' 할 일은 뺀다(더 반영될 학기가 없음)
-    ? page(html`${rmHead}<div class="dg-rt2">${(fin ? rm.tasks.filter((t) => t.term !== "매 학기") : rm.tasks).map(task)}</div>${blk("전체 점검 및 감점 주의", "실행 계획을 마친 뒤 확인 · 지켜야 할 점수", [...rm.finalChecks, ...penaltyLines])}`)
+    ? page(html`${rmHead}<div class="dg-rt2">${(fin ? rm.tasks.filter((t) => t.term !== "매 학기") : rm.tasks).map(task)}</div>${blk("전체 점검 및 감점 주의", fin ? "지켜야 할 점수" : "실행 계획을 마친 뒤 확인 · 지켜야 할 점수", [...(fin ? rm.finalChecks.filter((c) => !TERM_CHECKS.includes(c)) : rm.finalChecks), ...penaltyLines])}`)
     : rm.kind === "old"
     ? rm.terms.map((t, i) => page(html`${i === 0 ? rmHead : nothing}<div class="dg-rt"><div class="dg-rth"><span class="dg-pill">${t.term}학기</span>${t.focus ? html`<span class="f">${t.focus}</span>` : nothing}</div>${t.actions.map(act)}</div>${chk(t.checks)}${i === rm.terms.length - 1 ? blk("감점 주의", "지켜야 할 점수", penaltyLines) : nothing}`))
     : page(html`${rmHead}<p class="dg-muted">실행 계획이 아직 없습니다.</p>${blk("감점 주의", "지켜야 할 점수", penaltyLines)}`);

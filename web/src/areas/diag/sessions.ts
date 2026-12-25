@@ -33,6 +33,8 @@ function stText(r: Row): string {
   if (r.status === "revoked") return r.revoke_why === "fails" ? `${st}(이름 5번 틀림)` : `${st}(선생님)`;
   return r.status === "locked" && r.revoke_why ? `${st}(선생님 마감)` : st;
 }
+/** [이어하기 코드]가 되는 줄: 시작했고 제출 전(서버 diagSessionResume 과 같음). 코드는 한 번만 보이므로 이미 준 뒤에도, 이름을 5번 틀려 폐기된 뒤에도 다시 줄 수 있어야 학생이 이어 본다 */
+const resumable = (r: Row) => r.status !== "locked" && !!r.attempt_id && !r.submitted_at;
 /** [제출로 마감]이 되는 줄: 응시를 시작한 뒤 폐기한 것 */
 const closable = (r: Row) => r.status === "revoked" && !!r.attempt_id && !r.submitted_at;
 const C = { ws: "", pid: -1, rows: null as Row[] | null, err: "" };
@@ -72,7 +74,7 @@ export function sessionsMain(app: App): TemplateResult {
     { key: "sub", label: "제출", value: (r) => r.submitted_at, cell: (r) => dtcell(r.submitted_at) || "-" },
     { key: "by", label: "발급한 분", value: (r) => r.created_by_name },
     // 줄의 일은 칸마다 한 가지(항목 117 짜임 글 13 — "할 일" 칸 이름 금지 · 한 칸 세 단추). 할 수 없는 줄은 "-"
-    { key: "resume", label: "이어하기 코드", act: true, value: () => null, cell: (r) => ((r.status === "active" || quitted(r)) && r.attempt_id ? html`<button class="btn sm" aria-label=${`${r.taker_name} 이어하기 코드`} ?disabled=${b.busy} @click=${() => void resume(app, r)}>이어하기 코드</button>` : "-") },
+    { key: "resume", label: "이어하기 코드", act: true, value: () => null, cell: (r) => (resumable(r) ? html`<button class="btn sm" aria-label=${`${r.taker_name} 이어하기 코드`} ?disabled=${b.busy} @click=${() => void resume(app, r)}>이어하기 코드</button>` : "-") },
     { key: "close", label: "제출로 마감", act: true, value: () => null, cell: (r) => (closable(r) ? html`<button class="btn sm" data-testid="diag-close" aria-label=${`${r.taker_name} 제출로 마감`} ?disabled=${b.busy} @click=${() => void closeAttempt(app, r)}>제출로 마감</button>` : "-") },
     { key: "revoke", label: "폐기", act: true, value: () => null, cell: (r) => (r.status === "open" || r.status === "active" ? html`<button class="btn sm bad" aria-label=${`${r.taker_name} 폐기`} ?disabled=${b.busy} @click=${() => void revoke(app, r)}>폐기</button>` : "-") },
   ];

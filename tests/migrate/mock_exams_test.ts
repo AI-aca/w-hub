@@ -169,6 +169,17 @@ Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t
     await sql`update org.centers set aliases = '{달빛}' where workspace_id = 'weiz' and name = '달빛(지역)'`;
   });
 
+  await t.step("점수가 하나도 없는 응시 줄이 있어도 전수 대조 차이 0(성적표 평균 인원은 일부러 다름 — 51번 16-4)", async () => {
+    const d = structuredClone(data) as J, st = d.rows[0].students[0];
+    const [t0] = await sql`select t.id::int as id from assess.attempts t join assess.assessments a on a.id = t.assessment_id where a.legacy_ref = ${d.rows[0].ref} and t.legacy_ref = ${st.key}`;
+    const kept = await sql`delete from assess.item_scores where attempt_id = ${t0.id} returning *`;
+    ok(kept.length > 0);
+    st.m = st.m.map(() => null); st.s = st.s.map(() => null);
+    const before = (await compareAll(sql, d)).diffs;
+    await sql`insert into assess.item_scores ${sql(kept)}`;
+    eq([before, (await compareAll(sql, data)).diffs], [{}, {}]);
+  });
+
   await t.step("옵션: 2028학년도 응시자만 새 학생 → 이미 넣은 보존용 줄을 그 학생에 잇기(칸 기록 link), 2027학년도만 본 사람은 그대로", async () => {
     const p = await preview(job, URL, data, { new_students: [2028] }) as J;
     eq([p.takers.by_action.new, p.takers.by_action.keep_our, p.takers.relink], [3, 1, 6]);

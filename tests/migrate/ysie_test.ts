@@ -7,7 +7,7 @@
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
-import { decideOpt, extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";
+import { centerAliasOpt, decideOpt, extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";
 import job, { BY, REF, SMS_KEY_B } from "../../tools/migrate/jobs/ysie.ts";
 import { assignmentsOf, asgAnswersOf, basisOf, matOf, YSIE_LINK_RE } from "../../tools/migrate/jobs/ysie_derive.ts";
 import { compareYsie } from "../../tools/migrate/ysie_compare.ts";
@@ -388,6 +388,67 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
       eq((await compareYsie(sql, d2)).diffs, {});
       await undo(job, URL, true);
       eq([Object.values(await counts()).every((v) => v === 0), await others()], [true, { n: 3, a: "가상 A 문구" }]);
+    });
+    await t.step("센터 옛 이름(--center-alias): 미리 보기는 쓰지 않고 1 더함 · 넣기와 한 거래 · 두 번째는 0 · 되돌리기는 이 작업이 더한 이름만 · 맞지 않으면 멈춤", async () => {
+      for (const bad of ["", " 가상", "가".repeat(41), "가상\n옛이름"]) {
+        await rejects(async () => { await Promise.resolve(); centerAliasOpt(bad); }, /--center-alias/);
+      }
+      const OLD = "가상옛이름", MINE = "가상사람이더한이름";
+      const [cen] = await sql`select id::int as id, aliases from org.centers where workspace_id = 'yonsei' and kind = 'current' order by id limit 1`;
+      const al = async () => (await sql`select aliases from org.centers where id = ${cen.id}`)[0].aliases;
+      const mark = async () => (await sql`select count(*)::int as n from core.migration_rows where job = 'ysie' and key like 'cen:%'`)[0].n;
+      const go = (a: string) => ({ ...opts, center_alias: centerAliasOpt(a) });
+      try {
+        await sql`update org.centers set aliases = aliases || ${[MINE]}::text[] where id = ${cen.id}`;
+        const base = await al();
+        await sql`update public.students set center_name = ${OLD} where center_name <> ''`;
+        const d = await extract(job, URL), zero = await counts();
+        const p0 = await preview(job, URL, d, opts) as J;
+        eq([p0.center_alias, p0.students.review_center], [null, 5], "옵션이 없으면 지금처럼 센터 확인 필요");
+        const p1 = await preview(job, URL, d, go(OLD)) as J;
+        eq(p1.center_alias, { act: "add", added: 1, words: "센터 옛 이름 1 더함" });
+        eq(p1.students, { new: 3, link: 1, review_dup: 2, skip_range: 1 }, "더한 것처럼 셈");
+        eq([await al(), await mark(), await counts()], [base, 0, zero], "미리 보기는 쓰지 않음");
+        await load(job, URL, d, { apply: false, runBy: "test", opts: go(OLD) });
+        eq([await al(), await mark(), await counts()], [base, 0, zero], "시험 실행은 되돌림");
+        // 넣기가 뒤에서 멈추면 센터 이름도 남지 않음(한 거래)
+        await rejects(load(job, URL, { ...d, check: { ...d.check, ps: 999 } }, { apply: true, runBy: "test", opts: go(OLD) }), /대조 불일치/);
+        eq([await al(), await mark(), await counts()], [base, 0, zero]);
+        const r = await load(job, URL, d, { apply: true, runBy: "test", opts: go(OLD) }) as J;
+        eq([r.report.center_alias.added, r.report.students], [1, p1.students], "넣기 = 미리 보기");
+        eq([await al(), await mark(), (await compareYsie(sql, d)).diffs], [[...base, OLD], 1, {}]);
+        const [run] = await sql`select detail->'report'->'center_alias'->>'added' as n, detail->'opts'->>'center_alias' as v from core.migration_runs where detail->>'job' = 'ysie' order by id desc limit 1`;
+        eq([run.n, run.v], ["1", OLD], "옮기기 기록에 남음");
+        const c0 = await counts(), r2 = await load(job, URL, d, { apply: true, runBy: "test", opts: go(OLD) }) as J;
+        eq([r2.report.center_alias.act, r2.report.center_alias.added, await al(), await mark(), await counts()], ["have", 0, [...base, OLD], 1, c0], "두 번째는 더하지 않음");
+        eq((await undo(job, URL, false) as J).center_alias_removed, 1);
+        eq(await al(), [...base, OLD], "되돌리기 시험 실행은 그대로");
+        eq((await undo(job, URL, true) as J).center_alias_removed, 1);
+        eq([await al(), await mark(), (await counts()).s], [base, 0, 0], "이 작업이 더한 이름만 빠지고 사람이 더한 이름은 남음");
+        // 이미 있던 이름: 더하지 않고, 되돌려도 빼지 않음(앞서 이 작업이 더했다 뺀 이름을 사람이 다시 더한 경우)
+        await sql`update org.centers set aliases = aliases || ${[OLD]}::text[] where id = ${cen.id}`;
+        eq(((await load(job, URL, d, { apply: true, runBy: "test", opts: go(OLD) }) as J).report.center_alias).added, 0);
+        eq([(await undo(job, URL, true) as J).center_alias_removed, await al()], [0, [...base, OLD]]);
+        await sql`update org.centers set aliases = ${base}::text[] where id = ${cen.id}`;
+        // 멈추는 경우: 옛 자료에 없는 글자 · 과거 자료용 센터의 이름 · 사용 중 센터가 둘
+        const stop = async (a: string, why: string) => {
+          eq((await preview(job, URL, d, go(a)) as J).center_alias.act, why);
+          await rejects(load(job, URL, d, { apply: true, runBy: "test", opts: go(a) }), new RegExp(why));
+          eq([await al(), await mark(), (await counts()).s], [base, 0, 0], why);
+        };
+        await stop("가상없는센터", "not_in_old_data");
+        const [x] = await sql`insert into org.centers (workspace_id, name, sort, kind) values ('yonsei', ${OLD}, 99, 'past') returning id::int as id`;
+        try {
+          await stop(OLD, "past_center");
+          await sql`update org.centers set name = '가상둘째센터', kind = 'current', aliases = '{}' where id = ${x.id}`;
+          await sql`update org.centers set aliases = '{}' where id = ${x.id}`;
+          await stop(OLD, "not_one_center");
+        } finally {
+          await sql`delete from org.centers where id = ${x.id}`;
+        }
+      } finally {
+        await sql`update org.centers set aliases = ${cen.aliases}::text[] where id = ${cen.id}`;
+      }
     });
   } finally {
     await sql.unsafe(DROP);

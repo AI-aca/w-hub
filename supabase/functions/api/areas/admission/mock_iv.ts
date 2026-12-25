@@ -24,6 +24,7 @@ import { seenRows } from "../../lib/seen.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { admStudent, AREA, centerIds, isForeign, trackOfWs } from "../../lib/admission_scope.ts";
 import { liveStudents } from "../../lib/student_live.ts";
+import { mustManage } from "../../lib/admission_work.ts";
 import { autoRound, computeWarnings, type MockDay, type MockSlot, slotTimes, toMin } from "../../lib/admission_foreign.ts";
 
 type Kind = "" | "gifted";
@@ -36,7 +37,7 @@ function kindIn(ws: string, v: unknown): Kind {
 }
 const TRACK_KO = { sci: "영재학교·과학고", foreign: "외고·국제고" } as const;
 const TIME_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
-const CONFLICT = "그사이 다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.";
+const CONFLICT = "그사이 다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 하세요.";
 const yearIn = (v: unknown): number => {
   const y = Number(v);
   if (!Number.isInteger(y) || y < 2000 || y > 2100) fail("입시 학년도를 확인하세요(예: 2027).");
@@ -74,7 +75,7 @@ function dayIn(b: Record<string, unknown>): DayIn {
 async function dayOf(tx: Tx, ws: string, id: unknown, lock: "" | "update" | "share" = "") {
   const [d] = await tx`select id::int as id, school_year, kind, to_char(day_date, 'YYYY-MM-DD') as day_date, category, start_time, end_time, slot_minutes, breaks, interviewers, ver
     from admission.mock_interview_days where id = ${idIn(id, "날짜")} and workspace_id = ${ws} ${lock === "update" ? tx`for update` : lock === "share" ? tx`for share` : tx``}`;
-  if (!d) fail("없는 날짜입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!d) fail("없는 날짜입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
   return d;
 }
 /** 센터가 정해진 계정은 다른 센터 학생이 든 칸을 비우거나 바꾸거나 날짜와 함께 지울 수 없다(항목 116 검수 — 넣는 학생만 보던 빈틈) */
@@ -109,12 +110,14 @@ export default [
             where tt.student_id = s.id and tt.track = ${track} order by (tt.school_year = ${year}) desc, tt.id desc, x.sort, x.id limit 1), '') as target_school,
           coalesce((select p.gifted_school from admission.profiles p join people.student_tracks tt on tt.id = p.track_id
             where tt.student_id = s.id and tt.track = ${track} and p.gifted_school <> '' order by (tt.school_year = ${year}) desc, tt.id desc limit 1), '') as gifted_school,
-          bool_or(t.id is not null) as reg
+          bool_or(t.id is not null and coalesce(pw.work_manage, true)) as reg
         from people.students s left join people.student_tracks t on t.student_id = s.id and t.track = ${track} and t.school_year = ${year}
+          left join admission.profiles pw on pw.track_id = t.id
         where s.workspace_id = ${ws} and (t.id is not null or s.id in (select x.student_id from admission.mock_interview_slots x
           join admission.mock_interview_days d on d.id = x.day_id where x.workspace_id = ${ws} and d.school_year = ${year} and d.kind = ${kind}))
         group by s.id order by s.name, s.name_no`;
       const inSlot = new Set(slots.map((x) => x.student_id as string));
+      // 생기부 진단만 하는 학생(work_manage 끔, A 만)은 reg 가 거짓이라 이미 칸에 든 때만 나온다(다른 면접 화면과 같게, 총괄 12-25)
       // 작업공간 B 는 지금처럼 모두. A 는 탭 학교 지원 학생 + 학교 미정(두 탭 모두) + 이 구분 칸에 든 학생. 탭 학교 = 실제 면접일 대조 학교
       const pick = (s: Record<string, unknown>): Record<string, unknown> => isForeign(ws) ? { ...s, undecided: false }
         : { ...s, target_school: kind === "gifted" ? s.gifted_school : s.target_school, undecided: !s.gifted_school && !s.target_school };
@@ -192,7 +195,7 @@ export default [
       const d = await dayOf(tx, ws, b.id, "update");
       sameVer(d.ver, b.ver);
       const other = await otherCenterSlots(tx, access!, { day: d.id });
-      if (other) fail(`이 날짜에 다른 센터 학생이 든 칸이 ${other}개 있어 지울 수 없습니다. ${OTHER_CENTER}`, 403, "other_center");
+      if (other) fail(`이 날짜에 다른 센터 학생이 든 칸이 ${other}개 있어 삭제할 수 없습니다. ${OTHER_CENTER}`, 403, "other_center");
       // 화면이 본 칸들(slots: [{ id, ver }] — 있으면 견줌): 칸 배정은 날짜의 판을 올리지 않아, 묻는 사이 배정한 학생이 말없이 함께 지워졌다
       const cur = await tx`select id::int as id, ver from admission.mock_interview_slots where day_id = ${d.id}`;
       seenRows(cur as unknown as { id: number; ver: number }[], b.slots, "그사이 다른 분이 이 날짜의 학생 배정을 바꿔 삭제하지 않았습니다.");
@@ -233,6 +236,7 @@ export default [
           exists (select 1 from admission.profiles p join people.student_tracks tt on tt.id = p.track_id where tt.student_id = t.student_id and tt.track = ${track} and p.gifted_school <> '') as gifted
         from people.student_tracks t where t.student_id = ${s.id} and t.track = ${track} and t.school_year = ${d.school_year}`;
       if (!reg) fail(`이 학생은 ${d.school_year}학년도 ${TRACK_KO[track]} 입시 학생이 아닙니다.`, 409, "not_registered");
+      if (!isForeign(ws)) await mustManage(tx, Number(reg.id)); // 생기부 진단만 하는 학생은 모의면접 대상이 아님
       // 작업공간 A: 탭의 학교를 지원했거나 학교 미정인 학생만(영재학교 날짜에 과학고만 지원한 학생을 넣지 않음)
       if (!isForeign(ws) && (reg.sci || reg.gifted) && !(d.kind === "gifted" ? reg.gifted : reg.sci)) {
         fail(`이 학생은 ${d.kind === "gifted" ? "영재학교" : "과학고"} 지원학교가 없습니다. ${d.kind === "gifted" ? "과학고" : "영재학교"} 탭의 날짜에 넣으세요.`, 409, "other_kind");
@@ -252,7 +256,7 @@ export default [
       const [r] = await tx`insert into admission.mock_interview_slots (workspace_id, day_id, slot_time, interviewer, student_id, round, created_by, updated_by)
         values (${ws}, ${d.id}, ${time}, ${who}, ${s.id}, ${round}, ${me.email}, ${me.email})
         on conflict (day_id, slot_time, interviewer) do nothing returning id::int as id, ver, round`;
-      if (!r) fail("같은 칸에 다른 사람이 먼저 학생을 넣었습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
+      if (!r) fail("같은 칸에 다른 분이 먼저 학생을 넣었습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
       await log(tx, me.email, "모의면접 칸 넣기", { day_id: d.id, slot_id: r.id, round }, ws, AREA);
       return { ok: true, ...r };
     },

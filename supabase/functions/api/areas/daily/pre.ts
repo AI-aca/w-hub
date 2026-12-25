@@ -13,13 +13,13 @@ import { AREA, chainOpen, changeLog, dayIn, entryLock, entryOne, notFuture, open
 
 async function preDay(tx: Tx, ws: string, id: number): Promise<string> {
   const [r] = await tx`select day::text as day from daily.entries where id = ${id} and workspace_id = ${ws}`;
-  if (!r) fail("없는 가등록 줄입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!r) fail("없는 가등록 줄입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
   return r.day;
 }
 const linked = async (tx: Tx, id: number) => (await tx`select id::int as id, day::text as day from daily.entries where pre_id = ${id} and deleted_at is null limit 1`)[0] ?? null;
 function mustPre(r: Row): void {
   if (r.kind !== "pre") fail("가등록 줄이 아닙니다.", 400);
-  if (r.deleted) fail("지운 가등록 줄입니다. 되살린 뒤 하세요.", 409, "deleted");
+  if (r.deleted) fail("삭제한 가등록 줄입니다. 되살린 뒤 하세요.", 409, "deleted");
 }
 
 /** 오지 않음 / 되돌리기 공통 */

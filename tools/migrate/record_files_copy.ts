@@ -5,21 +5,24 @@
 //   check(기본): 아무것도 쓰지 않는다. 짝마다 옛 파일을 내려받아 크기·sha256 을 재고, W-HUB 쪽에 같은 파일이 있는지(same) · 없는지(missing) · 다른지(differs) 센다.
 //   copy: 없는 것만 올린다(있는 파일은 덮지 않음 — 다르면 differs 로 알리고 멈추지 않음). 올린 뒤 다시 내려받아 크기·sha256 이 옛 파일과 같은지 본다.
 //   결과 칸은 겹치지 않는다: same+differs+old_missing+too_big+not_pdf+failed + (check 면 missing, copy 면 copied) = pairs. verified 는 copied 와 같다(맞춰 본 것만 copied).
-//   올리기 전에 W-HUB 저장소의 한도(크기·종류 — 저장소 설정, 없으면 서버 규칙 18MB·PDF)를 먼저 보고, 못 올리는 파일은 건너뛰어 too_big·not_pdf 로 센다
+//   올리기 전에 W-HUB 저장소의 한도(크기·종류 — 저장소 설정과 서버 규칙 가운데 좁은 쪽)를 먼저 보고, 못 올리는 파일은 건너뛰어 too_big·not_pdf 로 센다
 //   (check 에서도 같은 수). 한 파일이 실패해도 멈추지 않고 끝까지 간 뒤 failed 와 서버가 준 오류 글(경로·키 없이)을 errors 에 적고 exit 1.
 //   옮기기·대조는 옛 표의 줄 기준이다. 옛 저장소에 있지만 어느 줄에도 이어지지 않은 파일은 옮기지 않고 저장소마다 건수만 낸다(old_unlinked, 목록 읽기만).
 //   옛 DB 의 크기 칸과 실제 파일 크기가 다르면 size_note 로 센다. 저장소 주소·서비스 키는 실행할 때 사람이 넘긴다
 //   (SOURCE_STORAGE_URL·SOURCE_STORAGE_KEY·TARGET_STORAGE_URL·TARGET_STORAGE_KEY, 없으면 묻는다 — 화면·셸 기록에 안 남음). 코드에 주소·키 없음.
-//   W-HUB 저장소가 없으면 서버와 같은 규칙(비공개·PDF·18MB)으로 만들고, 공개로 되어 있으면 쓰지 않고 멈춘다.
-//   copy 를 실서버로 보이는 곳(localhost 가 아닌 주소)에 하려면 --live-ok=<그 작업 파일의 LIVE_OK> 가 있어야 한다.
+//   --storage=cli 면 주소·키를 넘기지 않는다: 로그인된 supabase CLI 로 받고 올린다(storage_cli.ts). --source=cli:<옛 DB> · --target=cli:<W-HUB> 와 같은 프로젝트의 저장소를 연다.
+//   W-HUB 저장소가 없으면 서버와 같은 규칙(비공개·PDF·크기 한도)으로 만들고, 공개로 되어 있으면 쓰지 않고 멈춘다. 이미 있는 저장소의 설정은 바꾸지 않는다.
+//   --widen-bucket(copy · --storage=cli 만): 생기부 저장소(records)의 크기 한도가 서버 규칙(RECORD_BUCKET, 30MB)보다 좁으면 올리기 전에 서버 규칙으로 넓힌다.
+//   copy 를 실서버로 보이는 곳(localhost 가 아닌 주소)에 하려면 --live-ok=<그 작업 파일의 LIVE_OK> 와
+//   --confirm-prod=<W-HUB ref> · --approval="<승인 근거>" 가 모두 있어야 한다(접속하기 전에 봄).
 //   undo: 이 도구가 올린 파일을 지운다(기본은 지울 수만 셈, --apply 일 때만 지움). 먼저 자료를 되돌린 뒤(run.ts undo <작업> --apply) 쓴다. 지우는 것은 아래가 모두 맞는 파일뿐:
 //     ① 이 도구가 올리는 자리와 이름 모양이고(FILE_JOBS newBucket·newPrefix — 화면에서 올린 파일은 이 모양이 아님) 이름 속 옛 번호가 원본 줄에 있음
 //     ② W-HUB 의 어느 표도 그 파일을 가리키지 않음(저장소 칸이 있는 표를 모두 찾아 봄 — 되돌리기가 남긴 줄·자동 합격 사례의 파일은 남음)
 //     ③ 옛 저장소에 크기·sha256 이 같은 파일이 있어 다시 올릴 수 있음(없거나 다르면 남김)
-//     지울 때는 W-HUB 파일 표를 잠근 채 ②를 다시 보고, 지운 뒤 정말 없는지 하나씩 확인한다. 실서버로 보이는 곳은 copy 와 같은 --live-ok 가 있어야 한다.
+//     지울 때는 W-HUB 파일 표를 잠근 채 ②를 다시 보고, 지운 뒤 정말 없는지 하나씩 확인한다. 실서버로 보이는 곳은 copy 와 같은 세 가지가 있어야 한다.
 //     --list=<새 파일> 이면 지울 파일의 종류와 새 저장소 위치(학생 번호·옛 번호, 이름 없음)를 적는다(이미 있는 파일이면 멈춤) — 지우기 전에 보여 드릴 목록(문서 63 의 5단계).
 //   출력은 개수와 옛 번호 앞 8자리만(파일 이름·학생 이름 없음).
-// 사용: deno run -A tools/migrate/record_files_copy.ts check|copy|undo [--apply(undo 만)] [--list=…(undo 만)] [--job=record|sci|ysie] --source=<옛 DB> --target=<W-HUB DB> [--live-ok=…]
+// 사용: deno run -A tools/migrate/record_files_copy.ts check|copy|undo [--apply(undo 만)] [--list=…(undo 만)] [--job=record|sci|ysie] --source=<옛 DB> --target=<W-HUB DB> [--storage=cli] [--live-ok=… --confirm-prod=… --approval=…]
 import postgres from "postgres";
 import { pgOptions } from "./conn.ts";
 import { assertDifferent, assertWhub, explain, extract, looksLive, resolveTarget } from "./run.ts";
@@ -31,7 +34,9 @@ import ysieJob, { LIVE_OK as YSIE_OK, REF as YSIE_REF } from "./jobs/ysie.ts";
 import { OLD_MAT_BUCKET as YSIE_MAT_BUCKET, OLD_REC_BUCKET as YSIE_REC_BUCKET } from "./jobs/ysie_derive.ts";
 import { MAT_BUCKET } from "../../supabase/functions/api/lib/admission_mat.ts";
 import type { Job } from "./lib.ts";
-import { ask, ensurePrivate, getFile, head, listAll, putFile, redact, removeFiles, sha256Bytes, sizeOf, type Store } from "./storage_rest.ts";
+import { approveStore, cliStore, cliWidenBucket, wantsCli } from "./storage_cli.ts";
+import { assertProdMark } from "./run_opts.ts";
+import { ask, bucketInfo, ensurePrivate, getFile, listAll, putFile, redact, removeFiles, sha256Bytes, sizeOf, type Store } from "./storage_rest.ts";
 // 저장소 REST 조각은 storage_rest.ts 로 옮겼다(diag_media 와 같이 씀). 예전 이름으로 가져오던 시험을 위해 그대로 내보낸다
 export { redact, sha256Bytes, type Store };
 import { RECORD_BUCKET } from "../../supabase/functions/api/lib/admission_scope.ts";
@@ -58,16 +63,14 @@ export const FILE_JOBS: Record<string, FileJob> = {
 export interface Pair { kind: string; old_id: string; from: [string, string]; to: [string, string]; size: number }
 export interface CopyResult { pairs: number; same: number; missing: number; differs: number; copied: number; verified: number; old_missing: number; size_note: number;
   too_big: number; not_pdf: number; failed: number; errors: string[]; examples: string[] }
-/** W-HUB 저장소의 한도. 저장소 설정과 서버 규칙(18MB·PDF) 가운데 더 좁은 쪽(서버가 파일을 받을 때도 서버 규칙을 씀).
+/** W-HUB 저장소의 한도. 저장소 설정과 서버 규칙 가운데 더 좁은 쪽(서버가 파일을 받을 때도 서버 규칙을 씀).
  *  저장소가 아직 없음(400·404)이면 서버 규칙, 그 밖의 오류(401·500 등)는 조용히 넘기지 않고 멈춘다(검수 K7 PR #78 낮음 2). 읽기만 */
 async function limitOf(s: Store, b: { id: string; maxBytes: number; mime: string[] }): Promise<{ max: number; pdfOnly: boolean }> {
-  const r = await fetch(`${s.url}/storage/v1/bucket/${encodeURIComponent(b.id)}`, { headers: head(s) });
-  if (!r.ok) {
-    await r.body?.cancel();
+  const r = await bucketInfo(s, b.id), info = r.info;
+  if (!info) {
     if (r.status !== 400 && r.status !== 404) throw new Error(`W-HUB 저장소 ${b.id} 의 한도를 읽지 못했습니다(${r.status}). 아무것도 올리지 않았습니다.`);
     return { max: b.maxBytes, pdfOnly: b.mime.every((m) => m === "application/pdf") };
   }
-  const info = await r.json().catch(() => ({})) as { file_size_limit?: number | null; allowed_mime_types?: string[] | null };
   const set = Number(info.file_size_limit), max = set > 0 ? Math.min(set, b.maxBytes) : b.maxBytes;
   const mime = info.allowed_mime_types?.length ? info.allowed_mime_types : b.mime;
   return { max, pdfOnly: b.mime.every((m) => m === "application/pdf") || (mime.length > 0 && mime.every((m) => m === "application/pdf")) };
@@ -207,13 +210,19 @@ export async function undoFiles(data: ExtractResult, src: Store, dst: Store, o: 
   if (!o.apply) return { ...res, would_remove: gone.length };
   let removed = 0, late = 0;
   if (gone.length) await o.locked(async (now) => {
-    for (const g of gone) {
-      if (now.has(`${g.u.newBucket}/${g.path}`)) { late++; continue; }
-      try {
-        await removeFiles(dst, g.u.newBucket, [g.path]);
-        if (await sizeOf(dst, g.u.newBucket, g.path) != null) throw new Error("지웠다고 했지만 파일이 아직 있습니다.");
-        removed++;
-      } catch (e) { failOne(g.u.label, g.id, e, [g.path]); }
+    const go = gone.filter((g) => !now.has(`${g.u.newBucket}/${g.path}`));
+    late = gone.length - go.length;
+    // CLI 길은 한 번 부를 때마다 몇 초라 저장소마다 묶어 지운다(표를 잠그는 시간을 줄임). 지워졌는지는 어느 길이든 하나씩 본다
+    const parts = dst.cli ? [...new Set(go.map((g) => g.u.newBucket))].map((b) => go.filter((g) => g.u.newBucket === b)) : go.map((g) => [g]);
+    for (const part of parts) {
+      let err: unknown;
+      try { await removeFiles(dst, part[0].u.newBucket, part.map((g) => g.path)); } catch (e) { err = e; }
+      for (const g of part) {
+        try {
+          if (await sizeOf(dst, g.u.newBucket, g.path) != null) throw err ?? new Error("지웠다고 했지만 파일이 아직 있습니다.");
+          removed++;
+        } catch (e) { failOne(g.u.label, g.id, e, part.map((x) => x.path)); }
+      }
     }
   });
   return { ...res, removed, kept_now_in_use: late };
@@ -224,16 +233,29 @@ if (import.meta.main) {
   const arg = (k: string) => Deno.args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
   const fail = (e: unknown): never => { console.error("멈춤:", explain(e)); Deno.exit(1); };
   const apply = Deno.args.includes("--apply");
-  if (cmd !== "check" && cmd !== "copy" && cmd !== "undo") { console.log("사용: deno run -A tools/migrate/record_files_copy.ts check|copy|undo [--apply(undo 만)] [--job=record|sci|ysie] --source=… --target=… [--live-ok=…]"); Deno.exit(2); }
+  if (cmd !== "check" && cmd !== "copy" && cmd !== "undo") { console.log("사용: deno run -A tools/migrate/record_files_copy.ts check|copy|undo [--apply(undo 만)] [--job=record|sci|ysie] --source=… --target=… [--storage=cli] [--live-ok=… --confirm-prod=… --approval=…]"); Deno.exit(2); }
   if (apply && cmd !== "undo") fail(new Error("--apply 는 undo 에만 씁니다(copy 는 그대로 올립니다). 아무것도 하지 않았습니다."));
+  const widen = Deno.args.includes("--widen-bucket");
+  if (widen && (cmd !== "copy" || !wantsCli(Deno.args))) fail(new Error("--widen-bucket 은 copy --storage=cli 에만 씁니다. 아무것도 하지 않았습니다."));
   const jobName = arg("job") ?? "record";
   const fj: FileJob = Object.hasOwn(FILE_JOBS, jobName) ? FILE_JOBS[jobName] : fail(new Error("--job 은 record·sci·ysie 가운데 하나입니다."));
   const srcDb = arg("source") ?? Deno.env.get("SOURCE_DB_URL"), tgtDb = arg("target") ?? Deno.env.get("TARGET_DB_URL");
   if (!srcDb || !tgtDb) fail(new Error("--source·--target(또는 SOURCE_DB_URL·TARGET_DB_URL)이 필요합니다."));
   try { assertDifferent(srcDb!, tgtDb!); } catch (e) { fail(e); }
-  const src = { url: (await ask("SOURCE_STORAGE_URL").catch(fail)).replace(/\/+$/, ""), key: await ask("SOURCE_STORAGE_KEY").catch(fail) };
-  const dst = { url: (await ask("TARGET_STORAGE_URL").catch(fail)).replace(/\/+$/, ""), key: await ask("TARGET_STORAGE_KEY").catch(fail) };
+  const storeOf = async (side: "source" | "target", db: string | undefined): Promise<Store> => {
+    if (wantsCli(Deno.args)) return cliStore(db, side);
+    const n = side.toUpperCase();
+    return { url: (await ask(`${n}_STORAGE_URL`)).replace(/\/+$/, ""), key: await ask(`${n}_STORAGE_KEY`) };
+  };
+  const src = await storeOf("source", srcDb).catch(fail), dst = await storeOf("target", tgtDb).catch(fail);
   if ((cmd === "copy" || apply) && (looksLive(tgtDb!) || looksLive(dst.url)) && arg("live-ok") !== fj.liveOk) fail(new Error(`넣는 곳이 실서버로 보입니다. 원장님 승인 뒤 --live-ok=<확인 글자> 를 함께 넘기세요. 아무것도 ${apply ? "지우지" : "올리지"} 않았습니다.`));
+  if ((cmd === "copy" || apply) && (looksLive(tgtDb!) || looksLive(dst.url))) {
+    try {
+      const what = `파일 ${apply ? "지우기" : "올리기"}(${jobName})`;
+      assertProdMark(what, tgtDb!, Deno.args);
+      approveStore(dst, what, Deno.args);
+    } catch (e) { fail(e); }
+  }
   if (cmd === "undo" && src.url === dst.url) fail(new Error("옛 저장소와 W-HUB 저장소 주소가 같습니다. 아무것도 지우지 않았습니다."));
   const raw = await extract(fj.job, srcDb!).catch(fail);
   if (cmd === "undo") {
@@ -269,6 +291,10 @@ if (import.meta.main) {
       await assertWhub(tx);
       return await pairsOf(tx, raw, fj.rules);
     }).catch(fail);
+    if (widen) {
+      const w = await cliWidenBucket(dst, RECORD_BUCKET).catch(fail);
+      console.log(w ? `저장소 ${RECORD_BUCKET.id} 한도: ${w[0]} → ${w[1]}바이트` : `저장소 ${RECORD_BUCKET.id} 한도는 그대로입니다(이미 서버 규칙만큼 넓음).`);
+    }
     const r = await copyFiles(pairs, src, dst, cmd === "copy").catch(fail);
     const unlinked = await unlinkedOf(raw, src, fj.rules).catch(fail);
     console.log(JSON.stringify({ ...r, old_unlinked: unlinked }, null, 1));

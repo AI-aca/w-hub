@@ -4,7 +4,7 @@
 //   parseAll(달마다) → 12개 달을 합치고 시작 기준값(가장 이른 탭의 전일 학생수 → 그 전날 끝)을 만든다.
 //   compareTabs(결과) → 탭에 적힌 숫자와 lib/daily_calc.ts 로 다시 센 숫자를 견준 차이 목록(날짜·무엇만, 이름·금액 없음).
 //   총계 탭(월) → MonthTotal: 칸 이름(전월 말일 학생수·신규 및 재등록·퇴원 및 휴원·당월 학생수·당월 진단수·진단비·월별 수강료 가감액)으로 자리를 찾는다.
-//     실제 파일 짜임은 미확인(대조표 6-1 '하려면 필요한 것') — 못 찾은 칸은 null 이고 대조 결과의 '대조 안 함'에 달·칸 이름으로 나온다.
+//     실제 파일 12개의 짜임을 2026-12-25 에 보고 맞췄다. 못 찾은 칸은 null 이고 대조 결과의 '대조 안 함'에 달·칸 이름으로 나온다.
 // 멈추는 경우(throw)는 원본이 설계와 다를 때뿐이고, 메시지에는 탭 이름·줄 번호·개수만 넣는다(학생 이름·학교·금액을 넣지 않음).
 import type { ReadSheet } from "../../web/src/shared/core/xlsx_read.ts";
 import { type Course, DailyCalc, type Kind } from "../../supabase/functions/api/lib/daily_calc.ts";
@@ -74,25 +74,27 @@ function findCell(rows: Cell[][], text: string, maxRow = rows.length): [number, 
   return null;
 }
 const isNum = (v: Cell | undefined): v is number => typeof v === "number";
-/** 글자 칸 옆의 숫자: 바로 오른쪽 칸(숫자면 그 값, 글자면 못 읽음 null) → 비었으면 바로 아래 칸의 숫자 → 그래도 없으면 0.
- *  빈칸을 0 으로 보는 것은 시트가 그 칸을 0 으로 셈한 것과 같다(4절 ②: 4월 1일 진단수 빈칸 → 대조에서 0 ↔ 1 로 드러남). 정확한 열 자리는 미확인(6-2) */
+/** 글자 칸 오른쪽의 숫자. 실제 시트는 글자가 두 칸을 합친 자리라 숫자가 한 칸 건너 있다(12-25 확인: 글자 L · 빈칸 M · 숫자 N) — 두 칸까지 보고 처음 나오는 값(글자면 못 읽음 null).
+ *  둘 다 비었으면 0. 빈칸을 0 으로 보는 것은 시트가 그 칸을 0 으로 셈한 것과 같다(4절 ②: 4월 1일 진단수 빈칸 → 대조에서 0 ↔ 1 로 드러남) */
 function numNear(rows: Cell[][], at: [number, number] | null, notes: Record<string, number>): number | null {
   if (!at) return null;
-  const [r, c] = at, right = rows[r]?.[c + 1], below = rows[r + 1]?.[c];
-  if (isNum(right)) return right;
-  if (s(right) !== "") return null;
-  if (isNum(below)) return below;
-  bump(notes, "탭 숫자 칸 빈칸(0 으로 봄)");
-  return 0;
+  const v = [1, 2].map((k) => rows[at[0]]?.[at[1] + k]).find((x) => s(x) !== "");
+  if (v === undefined) { bump(notes, "탭 숫자 칸 빈칸(0 으로 봄)"); return 0; }
+  return isNum(v) ? v : null;
 }
-/** '전일 학생수'·'당일 학생수' 같은 글자의 열에서, 같은 표 안 정규·특강·별도(·계) 이름이 있는 줄의 숫자. 글자는 [start, end) 줄에서 찾는다 */
-function countsUnder(rows: Cell[][], label: string, end: number, start = 0): C3T | null {
+/** 글자를 찾을 자리: [r0, r1) 줄 × [c0, c1) 칸 */
+interface Area { r0?: number; r1: number; c0?: number; c1?: number }
+/** '전일 학생수'·'신규 및 재등록' 같은 글자 아래에서, 정규·특강·별도(·계) 이름이 있는 줄의 숫자.
+ *  실제 시트의 표 제목('전일 학생수')은 이름 칸과 숫자 칸을 합친 자리라 글자가 이름 칸에 있다(12-25 확인) — 바로 아래 줄에 '학생수' 머리가 있으면 그 칸이 숫자 칸이다 */
+function countsUnder(rows: Cell[][], label: string, a: Area): C3T | null {
+  const end = Math.min(a.r1, rows.length), c0 = a.c0 ?? 0, c1 = a.c1 ?? Infinity;
   let at: [number, number] | null = null;
-  for (let r = start; r < Math.min(end, rows.length) && !at; r++) for (let c = 0; c < rows[r].length; c++) if (norm(rows[r][c]) === label) { at = [r, c]; break; }
+  for (let r = a.r0 ?? 0; r < end && !at; r++) for (let c = c0; c < Math.min(c1, rows[r].length); c++) if (norm(rows[r][c]) === label) { at = [r, c]; break; }
   if (!at) return null;
-  const [r0, col] = at, out: Partial<C3T> = {};
+  const r0 = at[0], sub = [at[1], at[1] + 1].find((c) => r0 + 1 < end && norm(rows[r0 + 1]?.[c]) === "학생수"), col = sub ?? at[1];
+  const out: Partial<C3T> = {};
   for (let r = r0 + 1; r < Math.min(end, r0 + 9); r++) {
-    for (let c = 0; c < col; c++) {
+    for (let c = c0; c < col; c++) {
       const n = norm(rows[r]?.[c]), k = n === "계" ? "total" : COURSE[n];
       if (k && out[k] == null && isNum(rows[r]?.[col])) out[k] = rows[r][col] as number;
     }
@@ -100,16 +102,17 @@ function countsUnder(rows: Cell[][], label: string, end: number, start = 0): C3T
   return out.regular != null && out.special != null && out.separate != null ? out as C3T : null;
 }
 
-/** 총계 탭 → 달 숫자(대조용). 칸 이름으로 찾고 못 찾으면 null(대조 안 함으로 알림). 수강료 표는 '월별 수강료 가감액' 글자 아래에서 같은 머리(신규 및 재등록 · 퇴원 및 휴원)를 찾는다 */
+/** 총계 탭 → 달 숫자(대조용). 칸 이름으로 찾고 못 찾으면 null(대조 안 함으로 알림). '월별 수강료 가감액' 표는 다른 표들의 오른쪽에 있다(12-25 확인) —
+ *  같은 머리(신규 및 재등록 · 퇴원 및 휴원)를 쓰므로 그 글자의 칸에서 왼쪽·오른쪽을 나눠 찾는다. 줄 목록(붙여 넣은 입력 줄)의 머리부터는 보지 않는다 */
 export function parseTotal(month: string, sh: ReadSheet, notes: Record<string, number>): MonthTotal {
-  const rows = sh.rows, n = rows.length;
-  const fee = findCell(rows, "월별 수강료 가감액");
-  const top = fee ? fee[0] : n;
+  const rows = sh.rows, list = rows.findIndex((r) => r.some((v) => norm(v) === "학생명")), r1 = list < 0 ? rows.length : list;
+  const fee = findCell(rows, "월별 수강료 가감액", r1);
+  const left: Area = { r1, c1: fee?.[1] }, right: Area | null = fee && { r0: fee[0], r1, c0: fee[1] };
   const t: MonthTotal = {
-    month, prev: countsUnder(rows, "전월 말일 학생수", top), cur: countsUnder(rows, "당월 학생수", top),
-    inc: countsUnder(rows, "신규 및 재등록", top), dec: countsUnder(rows, "퇴원 및 휴원", top),
-    diag: numNear(rows, findCell(rows, "당월 진단수"), notes), diagFee: numNear(rows, findCell(rows, "진단비"), notes),
-    feeIn: fee ? countsUnder(rows, "신규 및 재등록", n, fee[0]) : null, feeOut: fee ? countsUnder(rows, "퇴원 및 휴원", n, fee[0]) : null,
+    month, prev: countsUnder(rows, "전월 말일 학생수", left), cur: countsUnder(rows, "당월 학생수", left),
+    inc: countsUnder(rows, "신규 및 재등록", left), dec: countsUnder(rows, "퇴원 및 휴원", left),
+    diag: numNear(rows, findCell(rows, "당월 진단수", r1), notes), diagFee: numNear(rows, findCell(rows, "당월 진단비", r1), notes),
+    feeIn: right && countsUnder(rows, "신규 및 재등록", right), feeOut: right && countsUnder(rows, "퇴원 및 휴원", right),
   };
   for (const k of ["prev", "cur", "inc", "dec", "diag", "diagFee", "feeIn", "feeOut"] as const) if (t[k] == null) bump(notes, `총계 탭 칸 못 찾음: ${k}`);
   return t;
@@ -181,7 +184,7 @@ function parseTab(sh: ReadSheet, day: string, notes: Record<string, number>): { 
     }
   } else bump(notes, "비용 지출 칸이 없는 탭");
   const tabCheck: TabCheck = {
-    day, tab, prev: countsUnder(rows, "전일 학생수", headRow), cur: countsUnder(rows, "당일 학생수", headRow),
+    day, tab, prev: countsUnder(rows, "전일 학생수", { r1: headRow }), cur: countsUnder(rows, "당일 학생수", { r1: headRow }),
     diag: numNear(rows, findCell(rows, "당일 진단수", headRow), notes), pre: numNear(rows, findCell(rows, "당일 가등록생수", headRow), notes),
   };
   for (const k of ["prev", "cur", "diag", "pre"] as const) if (tabCheck[k] == null) bump(notes, `탭 숫자 못 찾음: ${k}`);
@@ -308,7 +311,7 @@ export function notCheckedTotals(months: string[], totals: MonthTotal[]): string
     const t = totals.find((x) => x.month === m);
     if (!t) { out.push(`${m} 총계 탭: 탭 없음`); continue; }
     const miss = Object.keys(KO).filter((k) => t[k as keyof MonthTotal] == null).map((k) => KO[k]);
-    if (miss.length) out.push(`${m} 총계 탭: ${miss.join("·")} 칸을 찾지 못함(실제 파일 짜임 미확인 — 대조표 6-1)`);
+    if (miss.length) out.push(`${m} 총계 탭: ${miss.join("·")} 칸을 찾지 못함(대조표 6-1)`);
   }
   return out;
 }

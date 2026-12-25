@@ -10,7 +10,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { type Stage, STAGES } from "../../lib/admission_score.ts";
-import { admStudent, AREA, isForeign, RECORD_BUCKET, recordOf, stageIn, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { admStudent, AREA, isForeign, RECORD_BUCKET, RECORD_MAX, recordOf, stageIn, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { jobReady, registerRecord, runningJob } from "../../lib/admission_job.ts";
 
 /** 원본 파일 이름 규칙: '[생기부] 이름 학교(…중) N학년 N학기까지.pdf', 파일 이름에 못 쓰는 글자는 뺌 */
@@ -35,10 +35,10 @@ export default [
       stageFor(ws, b.stage);
       const diagnose = b.diagnose === true;
       if (diagnose && isForeign(ws)) fail("외고·국제고 입시는 이 진단을 쓰지 않습니다(160점 채점은 학생 화면의 점수 근거에서 합니다).", 404, "not_found");
-      if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 원장님께 요청하세요.", 403, "forbidden");
+      if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 관리자에게 요청하세요.", 403, "forbidden");
       const size = Number(b.size);
       if (!Number.isFinite(size) || size <= 0) fail("PDF 파일을 고르세요.");
-      if (size > RECORD_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
+      if (size > RECORD_MAX) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
       if (await runningJob(tx, ws, s.id)) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
       await jobReady(tx, ws, diagnose, false);
       return { path: pathFor(s.id, String(b.stage)) };
@@ -57,7 +57,7 @@ export default [
       const s = await admStudent(tx, ws, access!, b.student_id);
       const stage = stageFor(ws, b.stage), path = str(b.path, 300), diagnose = b.diagnose === true;
       if (diagnose && isForeign(ws)) fail("외고·국제고 입시는 이 진단을 쓰지 않습니다(160점 채점은 학생 화면의 점수 근거에서 합니다).", 404, "not_found");
-      if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 원장님께 요청하세요.", 403, "forbidden");
+      if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 관리자에게 요청하세요.", 403, "forbidden");
       if (!safePath(path) || !path.startsWith(`${s.id}/`) || !path.endsWith(".pdf")) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
       const base = { sid: s.id, stage, path, name: recordName(s.name, s.school_name, stage), diagnose, bulk: b.bulk === true };
       // 같은 위치를 다시 등록 = 앞 등록의 응답만 끊겨 화면이 다시 보낸 경우(PR #53 검수 낮음 3). 막지 않고 이미 등록된 파일·그 작업을 알려 이어 가게 한다(새 줄·새 작업은 만들지 않음)
@@ -76,7 +76,7 @@ export default [
       if (p.again) return { ok: true, again: true, ...p.again };
       const size = await fileSize(RECORD_BUCKET.id, p.path);
       if (size == null) fail("올린 파일을 찾지 못했습니다. 다시 올려 주세요.", 404, "not_found");
-      if (size! > RECORD_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
+      if (size! > RECORD_MAX) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
       const r = await registerRecord(ws, me.email, { student_id: p.sid, stage: p.stage, diagnose: p.diagnose }, p.path, size!, p.name, p.bulk);
       return { ok: true, ...r };
     },

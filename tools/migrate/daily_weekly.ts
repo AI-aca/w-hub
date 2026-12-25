@@ -1,11 +1,11 @@
 // 일일보고서 '주간 변화' 탭 읽기 · 대조(대조표 65 2-4 · 6-1). 순수 함수만(DB·파일 접근 없음). daily_compare.ts 가 쓴다.
-//   실제 파일의 주 덩어리 짜임(자리·방향)은 확인된 적이 없다. 그래서 좌표를 정해 두지 않고 글자로 찾고, 한 가지로 정해지지 않으면 짐작하지 않고
+//   실제 파일 12개의 주 덩어리 짜임은 2026-12-25 에 보았다(시험의 'real' 꼴: 아래로 놓이고, 주 끝 학생수는 오른쪽 작은 표). 그래도 좌표를 정해 두지 않고 글자로 찾고, 한 가지로 정해지지 않으면 짐작하지 않고
 //   '대조 안 함'(까닭 · 주 · 글자 칸 자리)으로 드러낸다. 넣기(daily.ts)는 이 파일을 쓰지 않는다 — 못 읽어도 옮기기는 멈추지 않는다.
 //   읽는 법:
 //     ① 주 이름 '11/30(월)~12/5(토)' 칸마다 덩어리 하나. 덩어리는 다음 주 이름 앞까지(옆으로 · 아래로 어느 쪽으로 놓여도 됨). 해는 그 달 파일에서 가까운 쪽.
 //     ② 덩어리 안에서 요일(월~토, 있으면 일) · 구분(신규/재등록 · 퇴원/휴원) · 유형(정규 · 특강 · 별도 · 계) 글자가 각각 한 줄 또는 한 칸(열)에 모여 있어야 한다.
 //        숫자 칸의 뜻 = 그 줄·칸에서 가장 가까운 앞 글자(합친 칸은 첫 칸에만 글자가 있으므로 뒤로 이어 봄). 같은 뜻의 칸이 둘이면 못 읽음.
-//     ③ 주 끝 학생수 = '…학생수' 글자(전·지난·시작이 붙은 것은 뺌)의 줄 또는 칸에서 유형마다 숫자 하나. 못 찾으면 그것만 '대조 안 함'.
+//     ③ 주 끝 학생수 = '…학생수' 글자(전·지난·시작이 붙은 것은 뺌)의 줄 또는 칸에서 유형마다 숫자 하나. 그 글자 바로 아래에 유형 이름이 따로 있는 작은 표면 이름 오른쪽 숫자. 못 찾으면 그것만 '대조 안 함'.
 //     ④ 요일 칸이 모두 빈 덩어리는 '채우지 않은 주'. 채운 주의 빈칸은 0 으로 본다(날짜 탭 대조와 같음).
 //   견줌: 요일마다 그 날의 신규·퇴원(유형·계), 주 끝 학생수 = 그 주 이름의 마지막 날 끝. 날짜 탭이 있는 주인데 채운 덩어리가 없으면 '대조 안 함'에 적는다.
 import type { ReadSheet } from "../../web/src/shared/core/xlsx_read.ts";
@@ -71,6 +71,16 @@ function readBlock(rows: Cell[][], [r0, r1, c0, c1]: number[], b: WeekBlock): vo
   for (let r = r0; r < r1; r++) for (let c = c0; c < Math.min(c1, rows[r].length); c++) {
     const m = typeof rows[r][c] === "string" ? mean(text(rows[r][c])) : null;
     if (m) labels[m.attr].push({ r, c, v: m.v });
+  }
+  // 주 끝 학생수가 오른쪽에 따로 놓인 작은 표(글자 아래로 정규·특강·별도·계, 그 오른쪽에 숫자): 먼저 읽고, 남은 왼쪽만 요일 표로 본다
+  const side = labels.kind.filter((l) => l.v === "cur"), box = side.length === 1 ? labels.course.filter((l) => l.c === side[0].c && l.r > side[0].r) : [];
+  if (["regular", "special", "separate"].every((v) => box.filter((l) => l.v === v).length === 1) && labels.day.every((l) => l.c < side[0].c)) {
+    readBlock(rows, [r0, r1, c0, side[0].c], b);
+    if (b.problem) return;
+    const cur: Part = {};
+    for (const l of box) { const v = rows[l.r][l.c + 1]; if (typeof v === "number") cur[l.v as keyof C3T] = v; }
+    b.cur = cur.regular != null && cur.special != null && cur.separate != null ? cur : null;
+    return;
   }
   const three = labels.course.filter((l) => l.v !== "total"), io = labels.kind.filter((l) => l.v !== "cur"), curs = labels.kind.filter((l) => l.v === "cur");
   const has = (ls: Label[], vs: string[]) => vs.every((v) => ls.some((l) => l.v === v));
@@ -151,9 +161,12 @@ export function parseWeekly(month: string, sheets: ReadSheet[]): WeekBlock[] {
   const rows = sh.rows, at: { r: number; c: number; t: string }[] = [];
   rows.forEach((row, r) => { for (let c = 0; c < row.length; c++) if (typeof row[c] === "string" && TITLE.test(String(row[c]))) at.push({ r, c, t: String(row[c]) }); });
   const out: WeekBlock[] = [];
+  // 아직 안 쓴 주는 주 이름 없이 요일 머리와 빈 표만 아래에 이어진다(12-25 확인) — 요일 머리가 다시 나오면 거기서 덩어리를 끊는다. 이름 없는 표에 숫자가 있어도 어느 주인지
+  // 모르므로 읽지 않고, 날짜 탭이 있는 주면 compareWeeks 가 '채운 주 덩어리를 찾지 못함'으로 드러낸다
+  const heads = rows.flatMap((row, r) => ["월", "화", "수", "목", "금", "토"].every((d) => row.some((v) => text(v) === d)) ? [r] : []);
   for (const { r, c, t } of at) {
     const line = at.filter((x) => x.r === r).map((x) => x.c), next = at.map((x) => x.r).filter((x) => x > r);
-    const c0 = c === Math.min(...line) ? 0 : c, c1 = Math.min(...line.filter((x) => x > c), Infinity), r1 = Math.min(...next, rows.length);
+    const c0 = c === Math.min(...line) ? 0 : c, c1 = Math.min(...line.filter((x) => x > c), Infinity), r1 = Math.min(...next, heads.filter((x) => x >= r)[1] ?? Infinity, rows.length);
     const w = weekTitle(t, month), b: WeekBlock = { month, at: ref(r, c), from: w?.from ?? "", to: w?.to ?? "", days: [], cur: null, filled: false };
     if (!w) b.problem = "주 이름의 날짜·요일이 맞지 않음";
     else readBlock(rows, [r, r1, c0, c1], b);

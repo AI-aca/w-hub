@@ -5,6 +5,7 @@
 //   [입시 정보]: 지원학교(고르기, 비우면 미정)·담당 강사·학급·참고용(입력 이상), 입시 학년도·끝내기·새 링크(관리).
 //     지원학교를 바꾸면 서버가 자소서 상태를 새 학교 글 기준으로 다시 계산하고 최종 제출을 푼다(같은 트랜잭션) — 저장 전에 공용 확인 창으로 알린다.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { Col } from "../../shared/ui/table";
@@ -30,7 +31,7 @@ function passCell(app: App, r: Row, k: Key): TemplateResult {
   if (!can(app, "admission", "editor")) return html`<span class=${CLS[v] ?? "chip"}>${v}</span>`;
   return html`<select class="sel pass" style="width:96px;margin-inline:auto;text-align-last:center" aria-label=${`${label(r)} ${KO[k]} 합불`} ?disabled=${locked(r, k)} @click=${stop}
     @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
-    ${["대기", "합", "불"].map((o) => html`<option value=${o} ?selected=${v === o}>${o}</option>`)}</select>`;
+    ${["대기", "합", "불"].map((o) => html`<option value=${o} .selected=${live(v === o)}>${o}</option>`)}</select>`;
 }
 
 /** '합격·링크' 표 칸(작업공간 B) */

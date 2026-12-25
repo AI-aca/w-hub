@@ -3,7 +3,7 @@
 //   W-HUB(검수 뒤, 52번 4-4 D-8): 원본처럼 **한 번 실행에 한 단계만** 돈다(서버 함수 실행 한도 안에서 끝나게).
 //     - 작업 한 줄(core.jobs)에 단계 목록(result.plan)·지금 단계(step)를 두고, 한 단계가 끝나면 '다음 단계 대기'(queued)로 저장한다.
 //     - 다음 단계는 화면의 진행 확인(admJobGet, 3초마다)이 잡아서 새 실행으로 돌린다(claimStep). 창을 닫으면 지금 단계까지만 하고 기다리며,
-//       누가 이 학생 화면을 다시 열면 그 단계부터 이어진다.
+//       누가 이 학생 화면을 다시 열면 그 단계부터 이어진다. 합격 사례 뽑기만 저장까지 한 실행에서 잇는다(runStep 의 EX_CHAIN_MS).
 //     - 잡기는 작업 줄을 잠그고(for update) 판단하므로 창 두 개가 같이 불러도 한 단계는 한 번만 돈다. 끝낼 때도 잡을 때 받은 표(run)가 같아야 저장한다.
 //     - 한 단계가 STEP_LIMIT_MIN 동안 소식이 없으면 끊긴 것으로 보고 그 단계부터 한 번 더 한다. 또 끊기면 쉬운 말로 실패(화면 [다시 시작]).
 //       조언 단계만 두 번 끊기면 진단은 남기고 '조언 못 만듦'으로 끝낸다.
@@ -19,7 +19,7 @@ import { download, sha256Bytes } from "./storage.ts";
 import { type AiBlock, aiBlock, aiKey, geminiJson, geminiPdf, missingPrompts, type PromptKey, promptsOf, softBlock, stepDeadline } from "./admission_ai.ts";
 import { gateByStage, missingTermsOf, scoreByStage, type Stage, STAGES } from "./admission_score.ts";
 import { adviceOf, advicePrep, advicePrompt, type Scores } from "./admission_advice.ts";
-import { AREA, isForeign, RECORD_BUCKET, scoringOf } from "./admission_scope.ts";
+import { AREA, isForeign, RECORD_BUCKET, RECORD_MAX, scoringOf } from "./admission_scope.ts";
 import { EX_KEYS, exExtract, exParse, exSave } from "./admission_exjob.ts";
 import { EXEMPLAR_BUCKET } from "./admission_exemplar.ts";
 import { FO_KEYS, FO_PROMPT_WHERE, foScore } from "./admission_foai.ts";
@@ -164,14 +164,30 @@ export function startStep(c: Claim | null): Promise<void> {
   return p;
 }
 
-async function runStep(c: Claim): Promise<void> {
+/** 뽑기 뒤 저장까지 잇는 데 남아 있어야 하는 시간(거르기 AI 한 번) */
+const EX_CHAIN_MS = 60_000;
+/** 끊긴 채 남은 합격 사례 작업 잇기: 진단이 새 합격 사례를 쓰므로 진단을 시작할 때 부른다(기다리지 않음). 잡기는 claimStep 이 잠그고 판단해 겹쳐 돌지 않는다 */
+async function resumeEx(ws: string): Promise<void> {
+  const claims = await db(async (tx) => {
+    const rows = await tx`select id::text as id from core.jobs where workspace_id = ${ws} and area = ${AREA} and kind = 'ex_extract'
+      and (status = 'queued' or (status = 'running' and heartbeat_at < now() - make_interval(mins => ${STEP_LIMIT_MIN}))) order by created_at limit 3`;
+    const out: (Claim | null)[] = [];
+    for (const r of rows) out.push(await claimStep(tx, r.id as string));
+    return out;
+  });
+  for (const c of claims) void startStep(c);
+}
+
+async function runStep(c: Claim | null, end?: number): Promise<void> {
+  if (!c) return;
   const job = await db(async (tx) => {
     const [j] = await tx`select workspace_id, kind, target, created_by, result from core.jobs where id = ${c.id}`;
     return j as { workspace_id: string; kind: JobKind; target: JobTarget; created_by: string; result: Record<string, unknown> } | undefined;
   });
   if (!job) return;
   const ws = job.workspace_id, t = job.target, r0 = obj(job.result), plan = r0.plan as Step[], step = plan[c.step];
-  const until = stepDeadline();
+  const until = end ?? stepDeadline();
+  if (step === "extract") await resumeEx(ws).catch((e) => errLog("admExResume", e));
   // 잡을 때 받은 표(run)가 그대로일 때만 저장한다(끊긴 것으로 보고 다른 실행이 다시 잡았으면, 늦게 끝난 쪽은 버린다)
   const save = (fn: (tx: Tx) => Promise<unknown>) => db(async (tx) => {
     const [j] = await tx`select status, step, result->>'run' as run from core.jobs where id = ${c.id} for update`;
@@ -189,8 +205,11 @@ async function runStep(c: Claim): Promise<void> {
     if (step === "ex_save") out = await exSave(ws, exId, job.created_by, until, r0);
     const result: Record<string, unknown> = { ...r0, ...out, run: null, tries: 0 }, next = plan[c.step + 1];
     if (next) {
+      // 합격 사례 뽑기는 저장까지 이 실행에서 잇는다: 합격을 넣은 선생님(입력)은 합격 사례 화면을 열 수 없어 다음 단계를 부를 사람이 없다(입시 걷기 12-25).
+      //   남은 시간이 모자라면 대기로 두고, 다음 진단 때(resumeEx)나 합격 사례 화면이 이어 돌린다
       await save((tx) => tx`update core.jobs set status = 'queued', step = ${c.step + 1}, message = ${`${STEP_SHORT[next]} 단계 대기`},
                               result = ${tx.json(result as never)}, heartbeat_at = now() where id = ${c.id}`);
+      if (next === "ex_save" && until - Date.now() > EX_CHAIN_MS) await runStep(await db((tx) => claimStep(tx, c.id)), until);
     } else if (r0.only_advice) {
       // 조언만 다시 만들기: 만들지 못했으면 실패로 알린다(이전 조언은 그대로 — 바꾸기는 만들었을 때만)
       const ok = result.advice === "done", msg = ok ? "조언을 새로 만들었습니다." : String(result.advice_note ?? "조언을 만들지 못했습니다.");
@@ -199,7 +218,7 @@ async function runStep(c: Claim): Promise<void> {
         : tx`update core.jobs set status = 'failed', error = ${msg}, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
     } else {
       const msg = job.kind === "ex_parse" ? "글자로 바꾸기를 마쳤습니다."
-        : job.kind === "ex_extract" ? `추출을 마쳤습니다: ${Number(result.added ?? 0)}건 저장${Number(result.skipped ?? 0) ? ` · ${Number(result.skipped)}건은 이미 있는 사례와 겹쳐 건너뜀` : ""}`
+        : job.kind === "ex_extract" ? `사례 뽑기를 마쳤습니다: ${Number(result.added ?? 0)}건 저장${Number(result.skipped ?? 0) ? ` · ${Number(result.skipped)}건은 이미 있는 사례와 겹쳐 건너뜀` : ""}`
         : !t.diagnose ? "글자로 바꾸기를 마쳤습니다."
         : job.kind === "record_fo" ? `AI 자동 채점을 마쳤습니다: ${String(result.text ?? "")}${result.report_note ? ` (${String(result.report_note)})` : ""}`
         : result.advice === "done" ? "진단을 마쳤습니다." : `진단을 마쳤습니다. ${String(result.advice_note ?? "")}`.trim();
@@ -222,7 +241,7 @@ async function parse(ws: string, t: JobTarget, by: string, until: number) {
     if (!p.pdf) fail("AI 지시문이 아직 없습니다(PDF 글자 바꾸기).");
     return { bucket: String(r.storage_bucket), path: String(r.storage_path), key: key!, prompt: p.pdf! };
   });
-  const buf = await download(prep.bucket, prep.path, RECORD_BUCKET.maxBytes);
+  const buf = await download(prep.bucket, prep.path, RECORD_MAX);
   // 내용이 정말 PDF 인지(파일 첫 글자 '%PDF-') — 저장소 형식 제한은 브라우저가 보낸 표시만 보므로, AI 를 부르기 전에 서버가 확인한다(검수 낮음 5)
   if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 올려 주세요.");
   const hash = await sha256Bytes(buf);

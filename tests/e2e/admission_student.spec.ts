@@ -129,8 +129,10 @@ test("자소서 쓰기: 저장 확인 줄(칩: 저장 대기·저장 불가 — 
   await expect(page.locator(".ps-top .btn.pri")).toHaveText("저장");
   expect((await db`select writer from admission.essays where track_id = ${S.t} and question_label = ${Q1}`).map((r) => r.writer)).toEqual(["학생"]);
   await page.getByLabel("학생 메모 글").fill("가상 학생 메모");
+  const reread = page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes('"stuEssayGet"'));
   await page.getByRole("button", { name: "메모 저장" }).click();
   await expect(page.getByText("메모를 저장했습니다.")).toBeVisible();
+  await (await reread).finished(); // 메모 저장 뒤 다시 불러오기가 끝난 다음에 선생님이 저장한다(그 전이면 선생님 글이 이 화면에 보여 덮어쓰기가 아님)
   await expect(page.getByLabel("학생 메모", { exact: true }), "저장 뒤 기준일 = 네 자리 연도 날짜·시각").toContainText(/\(기준일: \d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2}\)/);
   // 선생님이 먼저 저장 → 학생 저장은 덮어쓰기 경고 → 취소하면 저장 안 됨
   await call(request, "admEssaySave", { track_id: S.t, base: 0, force: true, items: [{ school: SCH, label: Q1, content: "가상 선생님이 고친 글입니다." }] });
@@ -145,6 +147,30 @@ test("자소서 쓰기: 저장 확인 줄(칩: 저장 대기·저장 불가 — 
   await sizes(page, "자소서 쓰기");
   await shot(page, "04_자소서_쓰기");
   expect(errs, "학생 링크 자소서: 콘솔 오류 0건").toEqual([]);
+});
+
+test("쓰는 중에 뒤늦게 온 다시 불러오기: 그 답에 선생님 글이 실려 와도 못 본 글이므로 덮기 전에 묻는다", async ({ page, request }) => {
+  await openStu(page);
+  await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
+  await expect(page.getByLabel("자소서 글")).toHaveValue("가상 선생님이 고친 글입니다.");
+  let go = () => {}, held = 0;
+  const gate = new Promise<void>((ok) => { go = ok; });
+  await page.route((u) => u.href === API, async (r) => { if (r.request().postDataJSON()?.action === "stuEssayGet") { held++; await gate; } await r.continue(); });
+  await page.getByLabel("학생 메모 글").fill("가상 학생 메모 둘째");
+  await page.getByRole("button", { name: "메모 저장" }).click();
+  await expect.poll(() => held, "메모 저장 뒤 다시 불러오는 중").toBe(1);
+  await page.getByLabel("자소서 글").fill("가상 학생 세 번째 글입니다.");
+  const g = await call(request, "admEssayGet", { track_id: S.t });
+  await call(request, "admEssaySave", { track_id: S.t, base: g.base, items: [{ school: SCH, label: Q1, content: "가상 선생님이 그사이 또 고친 글입니다." }] });
+  const back = page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes('"stuEssayGet"'));
+  go();
+  await (await back).finished();
+  await expect(page.getByLabel("이전 버전").locator("option").nth(1), "답이 화면에 들어옴").toContainText("선생님 저장 (최신)");
+  await expect(page.getByLabel("자소서 글"), "쓰던 글은 그대로").toHaveValue("가상 학생 세 번째 글입니다.");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await dlg(page, "자소서 저장").getByRole("button", { name: "저장" }).click();
+  await dlg(page, "다른 분이 먼저 저장했습니다").getByRole("button", { name: "취소" }).click();
+  expect((await db`select content from admission.essays where track_id = ${S.t} and question_label = ${Q1} order by id desc limit 1`)[0].content, "덮이지 않음").toBe("가상 선생님이 그사이 또 고친 글입니다.");
 });
 
 test("선생님 잠금: 안내와 메모 · 칸 읽기만 · 저장·제출 단추 없음 · 과거 버전 '· 선생님 저장'", async ({ page, request }) => {

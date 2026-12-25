@@ -137,7 +137,7 @@ export default [
       const p = await paperOf(tx, ws, k, true);
       if (moved(p, base, baseId)) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
       const bk = await backupOf(tx, ws, k);
-      if (!bk) fail("직전 저장본이 없습니다.", 404, "not_found");
+      if (!bk) fail("이전 버전이 없습니다.", 404, "not_found");
       const d = bk!.data;
       const c = { author: String(d.author ?? ""), comment: String(d.comment ?? ""), memo: String(d.memo ?? ""), questions: (d.questions || []) as Question[] };
       if (p) await putBackup(tx, ws, k, await dataOf(tx, p), me.email);

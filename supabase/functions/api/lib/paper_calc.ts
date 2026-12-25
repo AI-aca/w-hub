@@ -344,7 +344,7 @@ export function spellTargets(rows: Question[], fields: QField[], comment: string
     if (t.trim()) out.push({ id: `r${i}.${f}`, text: t, label: `${r.no || i + 1}번 문항 · ${FIELD_LABEL[f]}` });
   }));
   if (comment.trim()) out.push({ id: "comment", text: comment, label: "문항 분석 총평", honor: true });
-  if (memo.trim()) out.push({ id: "memo", text: memo, label: "비고 (내부 메모)" });
+  if (memo.trim()) out.push({ id: "memo", text: memo, label: "비고" });
   return out.filter((x) => /[가-힣]/.test(x.text) && !ok.has(x.text));
 }
 /** 고친 글 앞뒤 28자 보기(spCtx L1267) */

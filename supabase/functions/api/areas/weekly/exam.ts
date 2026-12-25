@@ -66,7 +66,7 @@ async function lockRound(tx: Tx, termId: number, id: number, mode: "share" | "up
   const [r] = mode === "update"
     ? await tx`select id::int as id, no::int as no, assessment_id::int as assessment_id, ver::int as ver from class.term_mocks where id = ${id} and term_id = ${termId} for update`
     : await tx`select id::int as id, no::int as no, assessment_id::int as assessment_id, ver::int as ver from class.term_mocks where id = ${id} and term_id = ${termId} for share`;
-  if (!r) fail(`이 학기의 ${EV} 회차가 아닙니다. 화면을 새로 불러오세요.`, 404, "not_found");
+  if (!r) fail(`이 학기의 ${EV} 회차가 아닙니다. 화면을 다시 불러오세요.`, 404, "not_found");
   return r as { id: number; no: number; assessment_id: number; ver: number };
 }
 

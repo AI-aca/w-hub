@@ -31,6 +31,7 @@ const KEY_BY_AREA: Record<string, Record<string, string>> = {
 const KEY_ANY: Record<string, string> = { round: "차수", changed: "바뀐 칸 수" };
 /** 같은 칸 이름이 동작마다 뜻이 다른 것(동작 이름 = 기록의 '무엇을') */
 const KEY_BY_ACTION: Record<string, Record<string, string>> = {
+  "영역 닫기": { ready: "상태" }, "영역 열기": { ready: "상태" },
   "문항 분석 선택 목록 저장": { n: "항목 수" }, "AI 지시문 저장": { key: "지시문" }, "AI 지시문 되돌리기": { key: "지시문", from: "되돌리기 전 버전" }, "진도 주차 삭제": { no: "주차 번호" }, "모의 응시자 넣기": { added: "넣은 학생 수" },
   "공통면접질문 저장": { school_year: "학년도", school: "학교", count: "질문 수", exclude_common: "전체 공통 빼기", removed: "삭제한 질문" },
   "리포트 기간 저장": { from: "바꾸기 전 기간", periods: "새 기간", no: "기간 번호", n: "묶은 시험 수" },
@@ -64,6 +65,7 @@ function membership(s: string, c: Ctx): TemplateResult | string {
 function val(v: unknown, k: string, c: Ctx): TemplateResult | string {
   if (v === "" && k === "center") return "전체 센터"; // 모의 가져오기: 센터를 고르지 않음 = 전체
   if (v === null || v === undefined || v === "") return "없음";
+  if (k === "ready" && typeof v === "boolean") return v ? "열림" : "닫힘"; // 영역 열기 · 닫기
   if (v === true) return "예";
   if (v === false) return "아니요";
   if (typeof v === "string") {
@@ -94,6 +96,7 @@ function val(v: unknown, k: string, c: Ctx): TemplateResult | string {
 /** logDetail 안에서 따로 붙이는 이름(표 밖) → 기록 원문 */
 const SPECIAL: [string, string][] = [
   ["과목 번호", `"subject":`], ["바뀐 과목", `"changed":`], ["바꾸기 전", `"from":`], ["등록한 곳", `"from":`], ["전체 센터", `"center": ""`],
+  ["열림", `"ready": true`], ["닫힘", `"ready": false`],
 ];
 /** 검색: 화면에 보이는 한국어(칸 이름·값·센터 이름)로 찾을 때 서버(기록 원문 검색)에 함께 물을 원래 이름들.
  *  예: '문항 수' → `"n":`·`"questions":`·`"items":`, '수학' → `"math"`, '소라' → `"center_id": 3`. 원문 그대로의 검색어는 늘 맨 앞. */

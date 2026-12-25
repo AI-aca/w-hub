@@ -22,8 +22,8 @@ const K = { open: "", why: "", busy: false };
 /** 학생 상세 머리글의 모의 몫 안내(셈 방식마다 — 총괄 결정 12-22 2) */
 export function mockHow(mode: string | undefined): string {
   return mode === "subject"
-    ? `${EV} 이 과목 칸 (원점수 ÷ 만점 × 100) 의 평균 — 본 회만(결시 · 휴회 · 뺀 회는 셈에서 뺌)`
-    : `${EV} 회 환산 총점(200점) ÷ 2 의 평균 — 본 회만(결시 · 휴회 · 뺀 회는 셈에서 뺌)`;
+    ? `${EV} 이 과목 칸 (원점수 ÷ 만점 × 100) 의 평균 — 본 회만(미응시 · 휴회 · 뺀 회는 셈에서 뺌)`
+    : `${EV} 회 환산 총점(200점) ÷ 2 의 평균 — 본 회만(미응시 · 휴회 · 뺀 회는 셈에서 뺌)`;
 }
 
 async function save(app: App, r: EvRow, mockId: number, skip: boolean, reason: string): Promise<void> {
@@ -43,15 +43,15 @@ export function mockSkipTable(app: App, d: EvResp, r: EvRow): TemplateResult | t
   if (!d.rounds.length) return nothing;
   const ed = can(app, "scores_weekly", "editor");
   const skips = d.skips ?? [];
-  return html`<h4>평가에 넣는 ${EV} 회차 <span class="note" style="font-weight:400">뺀 회는 이 학생의 ${EV} 몫 · 최종 · 석차 셈에서 빠집니다. 결시 · 휴회(시험 날 휴회 중)한 회도 셈에서 빠집니다</span></h4>
-    <div class="tbox" style="overflow:auto"><table class="t" aria-label=${`${r.name} ${EV} 회차`}><thead><tr><th class="c">회</th><th>${EV}</th><th class="num">환산 (200)</th><th>셈</th>${ed ? html`<th></th>` : nothing}</tr></thead>
+  return html`<h4>평가에 넣는 ${EV} 회차 <span class="note" style="font-weight:400">뺀 회는 이 학생의 ${EV} 몫 · 최종 · 석차 셈에서 빠집니다. 미응시 · 휴회(시험 날 휴회 중)한 회도 셈에서 빠집니다</span></h4>
+    <div class="tbox" style="overflow:auto"><table class="t" aria-label=${`${r.name} ${EV} 회차`}><thead><tr><th class="c">회</th><th>${EV}</th><th class="num">환산 (200)</th><th>셈</th>${ed ? html`<th>빼기 · 다시 넣기</th>` : nothing}</tr></thead>
       <tbody>${d.rounds.map((x) => {
         const sk = skips.find((s) => s.mock_id === x.id && s.student_id === r.student_id);
         const t = r.trend.find((y) => y.round === x.round);
         const key = `${r.student_id}|${x.id}`, writing = K.open === key;
         const dim = sk ? "opacity:.5" : "";
         const state = sk ? html`<b>뺌</b><div class="note">까닭: ${sk.reason || "적지 않음"}${sk.by_name ? ` · ${sk.by_name}` : ""}${sk.at ? ` · ${ymd(sk.at)}` : ""}</div>`
-          : t ? "넣음" : html`<span class="note">${!x.has ? "점수 없음" : r.pause?.includes(x.round) ? "휴회(셈에서 뺌)" : "안 봄(결시 — 셈에서 뺌)"}</span>`;
+          : t ? "넣음" : html`<span class="note">${!x.has ? "점수 없음" : r.pause?.includes(x.round) ? "휴회(셈에서 뺌)" : "안 봄(미응시 — 셈에서 뺌)"}</span>`;
         const btn = !ed ? nothing : sk
           ? html`<button class="btn sm" ?disabled=${K.busy} aria-label=${`${x.round}회차 다시 넣기`} @click=${() => void save(app, r, x.id, false, "")}>다시 넣기</button>`
           : t && !writing ? html`<button class="btn sm" ?disabled=${K.busy} aria-label=${`${x.round}회차 빼기`} @click=${() => { K.open = key; K.why = ""; app.redraw(); }}>이 회차 빼기</button>` : nothing;

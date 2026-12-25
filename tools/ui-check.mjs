@@ -7,7 +7,7 @@
 //   unit  (엄격) CSS 길이는 px(+ %, vh·vw, fr, 인쇄용 mm). rem·em·pt 등 글자 기준 단위는 쓰지 않는다(전역 규칙 5).
 //   color (늘리지 않기) 색은 app.css 의 :root·body.yonsei 토큰(var(--…))으로만. 그 밖의 색 글자(#hex·rgb()·hsl())는 파일별 개수가 기준보다 늘면 실패.
 //   word  (늘리지 않기) 화면 글자에서 같은 뜻의 다른 말을 하나로: 표(WORDS)의 '안 쓰는 말'이 파일별 개수보다 늘면 실패. 주석은 보지 않는다.
-//         WORDS 는 코드 글자 전체, 낱말 통일 25묶음(tools/ui-words.mjs)은 화면에 보이는 글자 토막(tools/ui-text.mjs)만 본다 — 저장 값을 견주는 곳은 걸리지 않는다.
+//         WORDS 는 코드 글자 전체, 낱말 통일 26묶음(tools/ui-words.mjs)은 화면에 보이는 글자 토막(tools/ui-text.mjs)만 본다 — 저장 값을 견주는 곳은 걸리지 않는다.
 //   ban   (엄격, 예외 0) 화면_기준 6-2 1·4: 글 칸(textarea)은 공용 부품 grow() 하나로(손잡이 없이 글 길이만큼) · CSS resize 는 none 만 ·
 //         아직 안 된 것을 드러내는 말('N단계'·'옮기는 중'·'준비 중')을 화면에 쓰지 않는다(인쇄 성적표처럼 원본 글자 그대로인 곳만 keep).
 //         html`…` 의 정적 글자(${…}·<…> 뺀 것)에 개발 글자(ver·ID·null·undefined·NaN) · 브라우저 기본 파일 칸 · 메일 앞부분을 이름 대신 쓰기(화면_기준 2-3).
@@ -19,7 +19,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isLabel, shownText } from "./ui-text.mjs";
-import { SEEN_WORDS, seenHit, seenKey } from "./ui-words.mjs";
+import { isServer, SEEN_WORDS, seenHit, seenKey, srvSkip } from "./ui-words.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const BASE = join(ROOT, "tools/ui-baseline.json");
@@ -143,7 +143,19 @@ function tplParts(s, i) {
 const htmlText = (s) => [...s.matchAll(/\bhtml`/g)].map((m) => tplParts(s, m.index + 5).text
   .replace(/<style\b[\s\S]*?<\/style>/g, " ").replace(/<[^>]*>/g, " ")).join("\n");
 
+/** 서버가 보내는 글(오류·할 일·알림·내보내기 머리 글): 낱말 규칙만, 글자 토막에서만 본다. 늘리지 않기가 아니라 0(기준 파일에 적지 않음) */
+function scanServer(file, src) {
+  const hits = { unit: {}, color: {}, word: {}, ban: {}, live: {} };
+  const inc = (k) => { hits.word[k] = (hits.word[k] ?? 0) + 1; };
+  for (const x of shownText(src)) {
+    if (srvSkip(x.t)) continue;
+    for (const w of WORDS) if (!w.only) for (const m of x.t.matchAll(w.bad)) { void m; inc(`${w.bad.source} → ${w.good}`); }
+    for (const w of SEEN_WORDS) if (seenHit(w, file, x, isLabel)) inc(seenKey(w));
+  }
+  return hits;
+}
 function scan(file, src) {
+  if (isServer(file)) return scanServer(file, src);
   const css = file.endsWith(".css");
   const s = strip(src, css);
   const hits = { unit: {}, color: {}, word: {}, ban: {}, live: {} };
@@ -163,7 +175,7 @@ function scan(file, src) {
 }
 
 function collect() {
-  const files = walk(join(ROOT, "web/src")).map(rel).filter((f) => /\.(ts|css)$/.test(f));
+  const files = [...walk(join(ROOT, "web/src")).map(rel).filter((f) => /\.(ts|css)$/.test(f)), ...walk(join(ROOT, "supabase/functions")).map(rel).filter((f) => f.endsWith(".ts"))];
   const all = { unit: {}, color: {}, word: {}, ban: {}, live: {} };
   for (const f of files) {
     const h = scan(f, readFileSync(join(ROOT, f), "utf8"));
@@ -183,7 +195,7 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'html`<button>지우기</button>`', "word", 1], ["a.ts", 'html`<button>+${n}줄</button>`', "word", 1], ["a.ts", 'html`<button>이미지 저장</button>`', "word", 1],
     ["a.ts", 'html`<button>삭제</button><button>+ ${n}줄</button><button>이미지로 저장</button>`', "word", 0],
     ["a.ts", 'const L = [["고", "고등"]];', "word", 1], ["a.ts", 'html`<th>수학 계</th>`', "word", 1], ["a.ts", 'html`<th>${SUBJ_KO[sb]} 계</th>`', "word", 1],
-    ["a.ts", 'html`<label>코멘트 작성자</label>`', "word", 1], ["a.ts", 'const L = ["수업태도", "적극성"];', "word", 1], ["a.ts", '{ label: "대시보드" }', "word", 1],
+    ["a.ts", 'html`<label>코멘트 작성자</label>`', "word", 1], ["a.ts", 'const L = ["수업태도", "적극성"];', "word", 1], ["a.ts", '{ label: "대시보드" }', "word", 1], ["a.ts", 'html`<span class="chip warn">집중</span>`', "word", 1], ["a.ts", 'html`<p>서류 준비에 집중하세요.</p>`', "word", 0],
     ["a.ts", 'const SHORT = { a: "실전", b: "영과" };', "word", 1], ["a.ts", 'const t = new Date(v).toLocaleDateString("ko-KR");', "word", 1],
     ["a.ts", 'const md = (s) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;', "word", 1],
     ["a.ts", 'html`<th>No</th>`', "word", 1], ["a.ts", 'html`<th class="c">#</th>`', "word", 1], ["a.ts", 'html`<button>엑셀로 저장</button>`', "word", 1],
@@ -216,7 +228,7 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'const css = CSS.replace(/@media print\\{[\\s\\S]*$/, ""); html`<b title="ID">${v ?? "-"} · ${"null"} · ${`${n} ver`}</b>`', "ban", 0],
     ["web/src/areas/class/x.ts", 'html`<h3>성적표</h3>`', "word", 1], ["web/src/areas/class/x.ts", 'html`<h3>${EV} 성적표 · 모의고사 성적표</h3>`', "word", 0],
     ["web/src/areas/scores/x.ts", 'html`<h3>성적표</h3>`', "word", 0],
-    // 낱말 통일 25묶음(ui-words.mjs): 묶음마다 걸리는 표본 하나 이상 · 뜻이 달라 안 걸리는 표본
+    // 낱말 통일 26묶음(ui-words.mjs): 묶음마다 걸리는 표본 하나 이상 · 뜻이 달라 안 걸리는 표본
     ["a.ts", "toast(\"다른 선생님이 먼저 저장했습니다.\")", "word", 1],
     ["a.ts", "html`<option>교사 선택</option>`", "word", 1],
     ["a.ts", "html`<button>교사용</button>`", "word", 1],
@@ -247,6 +259,10 @@ if (process.argv.includes("--self")) {
     ["a.ts", "html`<label>비고 (내부 메모)</label>`", "word", 1],
     ["web/src/areas/admin/x.ts", "html`<th>명단 학생</th>`", "word", 1],
     ["a.ts", "html`<p>왼쪽 목록의 [평가 대시보드]를 누릅니다</p>`", "word", 1],
+    ["web/src/areas/students/x.ts", "html`<small>수학 ${a} · 최근 모의 ${n}</small>`", "word", 1],
+    ["web/src/areas/class/x.ts", "html`<th>${EV} 환산</th>`", "word", 1],
+    ["web/src/areas/class/x.ts", "html`<div>${EV} 환산 총점 평균</div>`", "word", 1],
+    ["web/src/areas/class/x.ts", "html`<th>최근 모의 평균(3회)</th><th>환산 총점</th><th>모의 평균</th>`", "word", 0],
     ["a.ts", "if (e.status === \"최종제출\") go(); // 저장하기 · 버튼", "word", 0],
     ["a.ts", "html`<b class=\"수정\">${s === \"이력\" ? 1 : 0}</b>`", "word", 0],
     ["a.ts", "html`<p>다른 분이 수정한 내용을 반영했습니다. 과목(선택)은 비워도 됩니다.</p>`", "word", 0],
@@ -254,6 +270,14 @@ if (process.argv.includes("--self")) {
     ["web/src/areas/class/x.ts", "html`<th>회차</th>`", "word", 0],
     ["web/src/areas/admission/report.ts", "html`<button>선생님용</button><option>생기부 진단만</option>`", "word", 0],
     ["web/src/areas/scores/report_view.ts", "html`<b>직접 선택:</b>`", "word", 0],
+    // 서버 글: 사람에게 보이는 글은 걸리고, 저장되는 동작 이름·상태 값·AI 지시문·주석·견주는 값은 안 걸린다
+    ["supabase/functions/api/areas/a.ts", 'fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.");', "word", 1], ["supabase/functions/api/areas/a.ts", 'fail("원장님께 요청하세요.");', "word", 1],
+    ["supabase/functions/api/areas/a.ts", 'const c = { title: "집중관리 미조치" };', "word", 1], ["supabase/functions/api/areas/a.ts", 'const c = { title: "처리할 과목 경보" };', "word", 1],
+    ["supabase/functions/api/areas/a.ts", 'const h = ["과제", "적극성"];', "word", 1], ["supabase/functions/api/areas/a.ts", 'const t = "결시";', "word", 1],
+    ["supabase/functions/api/areas/a.ts", 'const h = ["관리 대상 미조치", "처리할 경보", "수업 참여", "미응시"];', "word", 0], ["supabase/functions/api/areas/a.ts", 'fail("학교를 선택하세요.");', "word", 1],
+    ["supabase/functions/api/areas/mock/a.ts", 'fail("없는 회차입니다.");', "word", 1], ["supabase/functions/api/areas/class/a.ts", 'fail("없는 회차입니다.");', "word", 0],
+    ["supabase/functions/api/areas/a.ts", 'await log(tx, by, "강사 변경", {}); if (st === "최종제출") x = "최종제출"; // 새로 불러온 뒤', "word", 0],
+    ["supabase/functions/api/areas/a.ts", 'const p = `[생활기록부 글자]\\n${t}`; fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 하세요.");', "word", 0],
     ["a.ts", "html`<button>저장</button><button>삭제</button><button>다시 불러오기</button><button>다음 학생 ▶</button><h3>평가 · 관리 대상</h3>`", "word", 0],
     // live: 값 묶음은 live(…) 로(주석 안의 글은 보지 않음)
     ["a.ts", 'html`<textarea ${grow()} .value=${S.text}></textarea>`', "live", 1], ["a.ts", 'html`<input type="checkbox" .checked=${on}>`', "live", 1],

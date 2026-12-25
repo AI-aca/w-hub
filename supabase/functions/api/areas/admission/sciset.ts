@@ -90,7 +90,7 @@ export default [
       let id: number, ver: number;
       if (b.id != null && b.id !== "") {
         const [cur] = await tx`select id::int as id, ver from admission.essay_schools where id = ${Number(b.id)} and workspace_id = ${ws} for update`;
-        if (!cur) fail("없는 학교 설정입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+        if (!cur) fail("없는 학교 설정입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
         sameVer(cur.ver, b.ver);
         if (dup && dup.id !== cur.id) fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict");
         const [r] = await tx`update admission.essay_schools set school_name = ${name}, school_year = ${year}, include_spaces = ${spaces}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
@@ -124,7 +124,7 @@ export default [
       admWs(ws);
       admWideOnly(access!, "학교별 자소서 문항");
       const [cur] = await tx`select id::int as id, ver, school_name, school_year from admission.essay_schools where id = ${Number(b.id) || 0} and workspace_id = ${ws} for update`;
-      if (!cur) fail("없는 학교 설정입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+      if (!cur) fail("없는 학교 설정입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
       sameVer(cur.ver, b.ver);
       await tx`delete from admission.essay_schools where id = ${cur.id}`;
       await log(tx, me.email, "자소서 문항 지우기", { id: cur.id, school: cur.school_name, school_year: cur.school_year }, ws, AREA);
