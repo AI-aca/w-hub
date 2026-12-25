@@ -1,22 +1,22 @@
 {
   "about": "[새 통합 W-HUB] 진행 상황판(tools/status-board.mjs)이 읽는 기록. 실서버에 올린 것·옛 자료를 옮긴 것·옛 사이트를 닫은 것을 한곳에 적는다. 배포·자료 옮기기·전환을 한 사람(총괄)이 그때마다 고친다. 숫자마다 how(확인한 방법)를 적고, 확인 못 한 것은 '확인 못 함'으로 적는다. 개인정보·비밀값은 적지 않는다. 칸 모양: in_progress = [{\"to\": \"기능 지도의 to(영역)\", \"branch\": \"GitHub 브랜치\", \"since\": \"날짜\"}] (브랜치가 origin 에 있어야 센다), switchovers = [{\"site\": \"기능 지도의 site\", \"date\": \"닫은 날\", \"how\": \"확인 방법\"}].",
-  "as_of": "2026-12-24",
+  "as_of": "2026-12-25",
   "deploys": {
     "server": {
-      "commit": "2b8e193d",
-      "bundle_sha256_16": "0ebd571abe0205ab",
-      "date": "2026-12-24",
-      "how": "2026-12-24 14:01(한국) 2b8e193d 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,252,437B) 배포하고 다시 내려받아 64자 sha256(0ebd571abe0205ab6a78c0b7daa360d25569e435527bac1a59835981b8493f01) 일치 · POST config HTTP 200 확인. 근거: 항목 117 원장님 답 12-21 (가) DB 변경 때만 승인 — 넷째 묶음은 DB 변경 없음. 넣기 전 실서버 함수는 앞 기록과 같은 961de023cd9bc214(백업해 둠). DB 는 바꾸지 않음(새 migration 0개, 0044 그대로)"
+      "commit": "365bd7b3",
+      "bundle_sha256_16": "def76c09a72bc59e",
+      "date": "2026-12-25",
+      "how": "2026-12-25 11:52(한국 시각) 365bd7b3 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,280,048B) 배포하고 다시 내려받아 64자 sha256(def76c09a72bc59e26d8b60fd3bffabc18a687adf906fa4354b30b188f47edbd) 일치 · POST config 200 확인. 근거: 원장님 승인(항목 191, 지금 넣고 이어서 고침). 넣기 전 실서버 함수는 앞 기록과 같은 0ebd571abe0205ab(백업해 둠: verify-archive/deploy-backup/20261225-115213_0ebd571abe0205ab/index.ts). 증거: verify-archive/deploy-logs/20261225-115213_365bd7b.json. 서버보다 먼저 DB 0045 · 0046 을 넣음(아래 db 줄)"
     },
     "db": {
-      "last_migration": "0044",
-      "date": "2026-12-23",
-      "how": "2026-12-23 원장님 승인(항목 176) 뒤 tools/deploy.mjs --only=db 로 0031~0044 14개 적용(supabase migration list 로 0001~0044 일치). 넣기 전·뒤 읽기 전용 조회로 옛 표 86개 줄 합 87,062 와 값 지문이 같음, 새 표 32개 있음·빈 채·접근 규칙 켬, 더한 칸 38줄 맞음, 앱 계정 권한 344→470 확인"
+      "last_migration": "0046",
+      "date": "2026-12-25",
+      "how": "2026-12-25 원장님 승인(항목 191) 뒤 11:51(한국 시각)에 tools/deploy.mjs --only=db 로 0045(모의고사 해설 날 빈 칸 하나) · 0046(홈페이지 보내기 권한 줄 하나) 2개 적용(supabase migration list 로 0001~0046 일치, 46개). 있는 자료의 줄 수 · 값은 넣기 전·뒤 읽기 전용 조회로 영역 줄만 16→17(더한 권한 줄 하나)이고 나머지는 같음, 해설 날 칸 1 · 권한 줄 1 있음 확인. 증거: verify-archive/deploy-logs/20261225-115121_365bd7b.json. 그 앞: 2026-12-23 원장님 승인(항목 176) 뒤 tools/deploy.mjs --only=db 로 0031~0044 14개 적용(supabase migration list 로 0001~0044 일치). 넣기 전·뒤 읽기 전용 조회로 옛 표 86개 줄 합 87,062 와 값 지문이 같음, 새 표 32개 있음·빈 채·접근 규칙 켬, 더한 칸 38줄 맞음, 앱 계정 권한 344→470 확인"
     },
     "screen": {
-      "commit": "582f8b141d4866e68deae4ed6092629c52af2b86",
-      "date": "2026-12-24",
-      "how": "GitHub Actions '검사 및 배포' 51518155080 성공(Pages 배포 기록 2026-12-24 05:58 UTC = 한국 12-24 14:58, main 머리 582f8b14, 화면 코드는 2b8e193d 와 같음, 화면 시험 전체 1378 중 1355 통과·흔들림 0·실패 0). 배포 묶음(github-pages)의 파일 306개(32,869,618B)를 실제 사이트에서 모두 내려받아 sha256 대조 — 306개 같음(assets/index-DNM8uZRX.js 186,286B · assets/style-BUQ1ZqDV.css 204,483B 포함). 로그인한 뒤의 화면을 눈으로 본 것은 이 기록에 없음(확인 못 함)"
+      "commit": "afaa8b06a92cd427e7c270e11af258f8867619ca",
+      "date": "2026-12-25",
+      "how": "GitHub Actions '검사 및 배포' 51717215566 성공(화면 올림이 끝난 때 2026-12-25 03:58 UTC = 한국 12-25 12:58, main 머리 afaa8b06, 화면 코드는 365bd7b3 와 같음, 화면 시험 전체 1541 중 1518 통과·흔들림 0·실패 0·건너뜀 23). 배포 묶음(github-pages)의 파일 307개(35,667,178B)를 실제 사이트에서 모두 내려받아 sha256 대조 — 307개 같음(assets/index-DoJvajOn.js 200,414B · assets/style-Djs1boPl.css 229,314B 포함). 새 메뉴 글 '모의고사 점수' · '합친 석차'가 올라간 묶음 파일에 있음. 로그인한 뒤의 화면을 눈으로 본 것은 이 기록에 없음(확인 못 함)"
     }
   },
   "data_copies": [
