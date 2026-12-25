@@ -149,7 +149,7 @@ test("계정 삭제: 묻기([취소]면 그대로) · 서버 오류·끊김이�
   await press();
   await expect(d.getByTestId("user-changed"), "먼저 바뀐 계정은 안내").toContainText("먼저 바꿨습니다", { timeout: 15_000 });
   expect((await userOf(request))?.name, "지우지 않음").toBe("가상다른창이바꿈");
-  await d.getByRole("button", { name: "다시 불러오기" }).click();
+  await d.getByTestId("user-changed").getByRole("button", { name: "다시 불러오기" }).click(); // 앞의 끊긴 저장이 남긴 띠에도 같은 이름의 단추가 있다
   await expect(d.getByLabel("이름 (60자까지)")).toHaveValue("가상다른창이바꿈");
   await press();
   await expect(lastToast(page)).toContainText("삭제했습니다", { timeout: 15_000 });
