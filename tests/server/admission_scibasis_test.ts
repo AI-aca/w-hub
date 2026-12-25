@@ -97,7 +97,7 @@ Deno.test({ name: "새 진단 점수 근거: 저장된 항목 점수로 30카드
     const st = (["A", "B", "C", "ALL"] as const)[i % 4], d = makeExtract(r, r() < 0.8);
     const sc = run(() => W.scoreByStage(d, st));
     if (sc.threw) { tally("recordBasis(이상한 근거)", !run(() => C.recordBasis(d, null, null, st, null, true)).threw); continue; }
-    const w0 = run(() => C.sciCards(d, W.toSciShape(sc.v!).scores));
+    const w0 = run(() => C.sciCards(W.withinStage(d, st), W.toSciShape(sc.v!).scores));
     // 원본 카드 함수가 던지는 근거(이상한 칸): 화면은 빈 카드로 열려야 함(던지지 않음)
     if (w0.threw) { const x = run(() => C.recordBasis(d, sc.v, null, st, null, true)); tally("recordBasis(이상한 근거)", !x.threw && x.v!.cards.length === 0); continue; }
     const want = w0.v!;
@@ -145,4 +145,29 @@ Deno.test({ name: "새 진단 점수 근거: 역할 거르기(관리 = 점수·�
   deepStrictEqual(a.missing[0], "영역별 강점·약점 글이 없어 조언 요약으로 대신합니다.", "화면 글에 옛 사이트 이름 없음(둘러보기 7)");
   ok(a.missing.every((m: string) => !m.includes("옛")), "알림 줄에 '옛' 없음");
   deepStrictEqual(C.recordBasis(d, sc, null, "ALL", 250, true).missing, ["영역별 강점·약점 글과 조언이 없습니다. [생기부 진단] 탭에서 조언을 만들면 나옵니다."], "조언이 없어도 한 줄(항목 170)");
+}});
+
+Deno.test({ name: "새 진단 점수 근거: 반영 학기 밖의 기록은 근거로 보이지 않음(셈에서 빼는 것과 같은 규칙) — 뺀 근거로 다시 셈해도 점수가 같음 · 손으로 본 '1-2까지'", ...opts, fn: () => {
+  let n = 0;
+  for (const seed of SEEDS) {
+    const r = rng(seed);
+    for (let i = 0; i < CASES; i++) {
+      const d = makeExtract(r, true);
+      for (const st of ["A", "B", "C", "ALL"] as W.Stage[]) { deepStrictEqual(W.scoreByStage(W.withinStage(d, st), st), W.scoreByStage(d, st)); n++; }
+      deepStrictEqual(W.withinStage(d, "ALL"), d);
+    }
+  }
+  console.log(`  학기 거르기: 비교 ${n}건 · 차이 0건`);
+  const d = { mathGrades: ["1-1 수학 A", "2-1 수학 B", "3-1 수학 C"], sciGrades: ["2-2 과학 B"], gradeDropsExtracted: { korEng: ["2-1 국어 B"], socHisInfo: [], moralTech: [] },
+    mathSeteukExtracted: { "1-1": { deepArr: ["가상 깊은 탐구"], basicArr: [], negativeArr: [] }, "2-2": { deepArr: ["가상 둘째"], basicArr: [], negativeArr: [] } },
+    mathSciBehaviorExtracted: { "1": { giftedArr: ["가상 영재성"], excellentArr: [] }, "2": { giftedArr: [], excellentArr: ["가상 우수"] } }, mathResearchExtracted: ["2-1 가상 탐구"] };
+  const q = (st: W.Stage) => C.recordBasis(d, W.scoreByStage(d, st), null, st, W.scoreByStage(d, st).currentTotal, true).cards.map((c) => c.quote as string[]);
+  const a = q("A"), all = q("ALL");
+  deepStrictEqual(a[0], ["1-1 수학 A", "2-1학기 미산출 (만점 반영)", "2-2학기 미산출 (만점 반영)", "3-1학기 미산출 (만점 반영)"]);
+  deepStrictEqual(a[1], ["2-1학기 미산출 (만점 반영)", "2-2학기 미산출 (만점 반영)", "3-1학기 미산출 (만점 반영)"]);
+  deepStrictEqual(a[2], [], "하락 과목도 학기 밖이면 없음");
+  deepStrictEqual(a[9], ["[1-1학기] 소계 2점", "[상(탁월)] 가상 깊은 탐구"]);
+  deepStrictEqual(a[11], ["[1학년] 소계 5점", "[상(탁월)] 가상 영재성"]);
+  deepStrictEqual(a[6], ["2-1 가상 탐구"], "개수로 세는 항목은 셈도 학기를 가리지 않으므로 그대로");
+  deepStrictEqual([all[0], all[2], all[9].length, all[11].length], [["1-1 수학 A", "2-1 수학 B", "3-1 수학 C", "2-2학기 미산출 (만점 반영)"], ["2-1 국어 B"], 4, 4]);
 }});

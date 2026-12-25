@@ -15,7 +15,7 @@ import { orgGo } from "../../../shell/denied";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { scoreSummary } from "./summary";
-import { addRows, cellKey, commitNew, D, type Field, heldInv, label, newRows, type NewRow, paste, removeRow, ROSTER, saveCell, shown } from "./save";
+import { addRows, badScore, cellKey, commitNew, D, type Field, heldInv, label, newRows, type NewRow, paste, removeRow, ROSTER, saveCell, shown } from "./save";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
 
@@ -117,15 +117,15 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const rowT = (r: Row, hi: boolean, bRows: Row[]): TemplateResult => {
     const i = ri++, pi = li++, vcols = vcolsOf(hi);
     const inp = (f: Field, c: number, lab: string, extra = "", cls = "") => {
-      const k = cellKey(r.id, f), saved = shown(r, f);
-      return html`<td class="inp ${cls}"><input style=${extra} aria-label=${`${label(r)} ${lab}`} aria-invalid=${heldInv(k)} ?disabled=${!ed} data-gr=${i} data-gc=${c} inputmode=${f === "score" ? "decimal" : "text"}
+      const k = cellKey(r.id, f), bad = f === "score" ? badScore(r) : undefined, saved = bad?.raw ?? shown(r, f);
+      return html`<td class="inp ${cls}" ?data-bad-score=${!!bad}><input style=${extra} aria-label=${`${label(r)} ${lab}`} aria-invalid=${bad ? "true" : heldInv(k)} ?disabled=${!ed} data-gr=${i} data-gc=${c} inputmode=${f === "score" ? "decimal" : "text"}
         .value=${live(D.value(k, saved))} @input=${(e: Event) => { D.input(k)(e); if (f === "score") app.redraw(); }} @blur=${D.blur(k, saved)}
         @change=${(e: Event) => saveCell(app, r.id, f, (e.target as HTMLInputElement).value)}
         @keydown=${(e: KeyboardEvent) => move(e, i, c)}
         @paste=${ed ? (e: ClipboardEvent) => paste(app, e, bRows, pi, vcols, vcols.indexOf(f)) : null}></td>`;
     };
-    const sc = D.value(cellKey(r.id, "score"), shown(r, "score"));
-    const b = band(/^\d{1,3}(\.\d)?$/.test(sc) ? sc : r.score);
+    const badRaw = badScore(r)?.raw, sc = D.value(cellKey(r.id, "score"), badRaw ?? shown(r, "score")); // 칸과 같은 저장 글로 물음(다르면 쓰던 글이 지워짐)
+    const b = band(sc !== badRaw && /^\d{1,3}(\.\d)?$/.test(sc) ? sc : r.score);
     const dispName = `${r.name}${r.name_no || ""}`;
     const stuHref = r.student_id && stuSees(app, N.center) ? oneHref(app.ws, "naesin", r.student_id) : "";
     const nameTd = ed
@@ -191,7 +191,8 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     for (const r of b.rows) {
       if (grouped && r.school_name !== cur) { cur = r.school_name; body.push(html`<tr class="sub-h"><td colspan=${span}><span class="sub-t">${cur} <span class="note">${b.rows.filter((x) => x.school_name === cur).length}명</span></span></td></tr>`); } // 묶음 줄 글은 옆으로 밀어도 왼쪽에 붙어 남음(.sub-t, 총괄 061139 E)
       body.push(rowT(r, b.hi, b.rows));
-      const w = rosterNote(r);
+      const w = rosterNote(r), bad = badScore(r);
+      if (bad) body.push(html`<tr class="row-note bad" role="alert"><td colspan=${span}><b>저장 안 됨</b> · ${r.name}${r.name_no || ""} 점수 "${bad.raw}": ${bad.why} 저장된 점수는 ${shown(r, "score") || "빈칸"} 그대로입니다.</td></tr>`);
       if (w) body.push(html`<tr class="row-note"><td colspan=${span}>${w}</td></tr>`);
     }
     if (b.news.length) {
