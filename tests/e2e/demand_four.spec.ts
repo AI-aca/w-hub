@@ -23,7 +23,7 @@ const shot = async (page: Page, name: string, at?: Locator) => {
   await page.evaluate(async (hide: string[]) => {
     const ends = document.getAnimations().filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime)));
     await Promise.all(ends.map((a) => a.finished.catch(() => null)));
-    for (const e of document.querySelectorAll<HTMLElement>('.top [role="tablist"], .top .chip.wsname')) e.style.visibility = "hidden";
+    for (const e of document.querySelectorAll<HTMLElement>('.top [role="tablist"], .top .chip.wsname, .area-card h3')) e.style.visibility = "hidden";
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let x = w.nextNode(); x; x = w.nextNode()) for (const h of hide) if (x.nodeValue?.includes(h)) x.nodeValue = x.nodeValue.split(h).join("○○");
   }, S.hide ?? []);
