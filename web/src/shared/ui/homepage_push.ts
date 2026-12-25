@@ -69,6 +69,7 @@ export function openHonorsListPushModal(info: HonorsListInfo, send: (a: HonorsLi
   const big = info.groups.filter((g) => g.rows.length > LIST_GROUP_MAX).map((g) => g.label);
   const over = big.length ? `${big.join("·")} 묶음이 ${LIST_GROUP_MAX}명을 넘어 보낼 수 없습니다. 묶음을 나눠(넣을 묶음 고르기) 따로 보내 주세요.`
     : total > LIST_TOTAL_MAX ? `모두 ${total.toLocaleString()}명이라 보낼 수 없습니다(최대 ${LIST_TOTAL_MAX}명). 넣을 묶음을 줄여 나눠 보내 주세요.` : "";
+  const cell = "height:30px;padding:4px 8px"; // 낮은 줄: 명단이 길어도 아래 동의 칸 · 오류 글이 창 안에 보이게
   openDialog("홈페이지로 명단 보내기", (close, redraw) => {
     if (done) return doneView(done, "명단", close);
     const can = !over && total > 0 && consent && !busy;
@@ -76,9 +77,9 @@ export function openHonorsListPushModal(info: HonorsListInfo, send: (a: HonorsLi
       ${table([["센터", info.center], ["학교", info.school], ["학년", info.grade], ["시험", `${info.year}학년도 ${info.semester} ${info.exam}`], ["과목", info.subject],
         ["기준", info.criteria], ["포함 인원", `${total.toLocaleString()}명 (${info.groups.map((g) => `${g.label} ${g.rows.length}`).join(" · ")})`]])}
       <div role="region" aria-label="보낼 명단 미리 보기" style="margin-top:12px"><div class="tbox">
-        <table class="t" style="width:100%"><thead><tr>${["이름(가림)", "학교", "학년", "점수"].map((h) => html`<th>${h}</th>`)}</tr></thead>
-        ${info.groups.map((g) => html`<tbody><tr><th colspan="4" style="background:var(--neutral-soft)">${g.label} · ${g.rows.length}명</th></tr>
-          ${g.rows.map((r) => html`<tr><td>${r.name}</td><td>${r.school}</td><td>${r.grade}</td><td class="num">${r.score}</td></tr>`)}</tbody>`)}
+        <table class="t" style="width:100%"><thead><tr>${["이름(가림)", "학교", "학년", "점수"].map((h) => html`<th style=${cell}>${h}</th>`)}</tr></thead>
+        ${info.groups.map((g) => html`<tbody><tr><th colspan="4" style="${cell};background:var(--neutral-soft)">${g.label} · ${g.rows.length}명</th></tr>
+          ${g.rows.map((r) => html`<tr><td style=${cell}>${r.name}</td><td style=${cell}>${r.school}</td><td style=${cell}>${r.grade}</td><td class="num" style=${cell}>${r.score}</td></tr>`)}</tbody>`)}
         </table></div></div>
       <p class="note" style="margin:6px 0 0">이름은 가려서(예: 김O현) 보냅니다. 실제 이름 보기를 켜 두었어도 보내는 명단은 가린 이름입니다. 보낼 때 서버가 성적 자료에서 명단을 다시 만듭니다.</p>
       ${over ? html`<p role="alert" style="margin:8px 0 0;color:var(--bad)">${over}</p>` : nothing}
