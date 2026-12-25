@@ -457,14 +457,17 @@ test("10-2. 홈에서 연 길은 그 창의 기억(다른 교사·상태 거름�
     if (await page.locator('.ht-g[data-key="weekly_missing"]').count()) {
       const m = await homeCard(page, ws, "weekly_missing");
       await page.goto(`/${m.href}`); // 홈 묶음의 전체 목록 주소(data-more)
-      const mineBtn = page.locator("main").getByRole("button", { name: "내 칸만" });
-      await expect(mineBtn).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
-      await page.locator("main").getByRole("button", { name: "모든 칸" }).click();
-      await expect(mineBtn).toHaveAttribute("aria-pressed", "false");
+      // 화면은 단추([내 칸만] · [모든 칸])에서 조건 줄의 '보는 칸' 고르기로 바뀌었다. 이 갈래는 오늘까지 미입력 수업이 있을 때(가상 수업 날인 토요일)만 돌아 평일 CI 가 놓치던 것.
+      //   미입력 합계는 이제 화면에 없다(칸마다 '0/n') — 홈 수와 칸 수를 견주는 일은 teacher_walk 1a 가 본다
+      const view = cond.getByLabel("보는 칸", { exact: true });
+      await expect(view).toHaveValue("mine", { timeout: 20_000 });
+      await view.selectOption("all");
+      await expect(page).toHaveURL(/\/week\/fill\/.*\/all(\?|$)/);
+      await expect(view).toHaveValue("all");
       const m2 = await homeCard(page, ws, "weekly_missing");
+      expect(m2.n, "모든 칸을 봤다고 홈 수가 바뀌지 않음").toBe(m.n);
       await page.goto(`/${m2.href}`); // 홈 묶음의 전체 목록 주소(data-more)
-      await expect(mineBtn, "[모든 칸]을 고른 뒤 홈 카드 → 다시 내 칸만").toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
-      await expect(page.locator("main .chip.bad", { hasText: /^미입력 / })).toHaveText(`미입력 ${m.n}`);
+      await expect(view, "모든 칸을 고른 뒤 홈 카드 → 다시 내 칸만").toHaveValue("mine", { timeout: 20_000 });
     }
   } finally {
     await ctx.close();

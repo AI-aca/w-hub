@@ -125,32 +125,20 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
   const m0 = await todo(page, A, "weekly_missing");
   expect(m0.n, "보통 자료에 미입력 수업 칸이 있어야 뜻이 있다").toBeGreaterThan(0);
   await page.goto(`/${m0.href}`);
-  // 입력 현황(원장 = 모든 칸): 오늘 이전 주의 칸 중 다 넣지 못한 칸 수(칸 글 'x/y', x < y)
+  // 입력 현황(원장 = 모든 칸): 오늘까지(홈과 같게 오늘 수업 포함) 지난 수업 칸 중 아무도 넣지 않은 칸(칸 글 '0/n'). 화면에는 합계가 없어 칸을 하나씩 센다.
+  //   날짜는 칸마다 그 수업 날로 가린다 — 줄(주)의 첫날로 가르면 수업이 있는 토요일에 오늘 칸이 빠져 홈보다 적게 셌다(토요일에만 떨어지던 것, PR 593 CI 12-26)
   const stTable = page.getByRole("table", { name: "주간 기록 입력 현황" });
   const missCount = async () => {
     await expect(stTable.locator("tbody a").first()).toBeVisible(LOAD);
     await idle(page);
-    return await stTable.evaluate((t) => {
-      const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-      let n = 0;
-      for (const tr of Array.from(t.querySelectorAll("tbody tr"))) {
-        const m = /(\d{2})-(\d{2})/.exec(tr.querySelector("td,th")?.textContent ?? "");
-        if (!m) continue;
-        const d = new Date(now.getFullYear(), Number(m[1]) - 1, Number(m[2]));
-        if (d.getTime() - today > 183 * 864e5) d.setFullYear(d.getFullYear() - 1);
-        if (d.getTime() - today < -183 * 864e5) d.setFullYear(d.getFullYear() + 1);
-        if (d.getTime() >= today) continue;
-        for (const a of Array.from(tr.querySelectorAll("a"))) {
-          const r = /(\d+)\/(\d+)/.exec(a.textContent ?? "");
-          if (r && Number(r[1]) === 0 && Number(r[2]) > 0) n++; // 미입력 = 아무도 넣지 않은 칸(home.ts filled === 0)
-        }
-      }
-      return n;
-    });
+    const [st, days] = await Promise.all([call(page.request, S.owner, "weekStatus", { term_id: S.term }, A), call(page.request, S.owner, "weeklyStatus", { term_id: S.term }, A)]);
+    const dayOf = new Map((days.rows as J[]).map((r) => [r.session_id, String(r.on_date)])), today = kstDay();
+    const later = (st.cells as J[]).filter((c) => dayOf.get(c.session_id)! > today).map((c) => `/week/now/${c.class_id}/${c.subject_id}/${c.week_id}`);
+    return await stTable.locator("tbody a").evaluateAll((as, skip) => as.filter((a) => /^0\/[1-9]/.test((a.textContent ?? "").trim()) && !skip.some((x) => a.getAttribute("href")!.endsWith(x))).length, later);
   };
   const stN = await missCount();
   await shot(page, "00_입력현황_원장");
-  expect(stN, `홈 미입력 ${m0.n} = 입력 현황의 지난 주 아무도 넣지 않은 칸 수`).toBe(m0.n);
+  expect(stN, `홈 미입력 ${m0.n} = 입력 현황의 오늘까지 아무도 넣지 않은 칸 수`).toBe(m0.n);
   await page.goto(`/#/${A}/home`);
   const first = page.locator('.ht-g[data-key="weekly_missing"] .ht-list a').first();
   const firstText = (await first.innerText()).replace(/\s+/g, " ").trim();
