@@ -2,7 +2,7 @@
 // 원본: 생기부분석 서버 함수(v33) advise 동작. 점수·항목·권장 학기·건수·사례는 코드가 정하고 AI 는 문장만 쓴다(52번 4-1 '조언 다시 만들기').
 // 계산 부품은 6-2 의 admission_plan.ts(buildPlan·adviceItemList·selectExamples·mergePlan)와 admission_score.ts(gateMessage)를 그대로 쓴다.
 import { adviceItemList, buildPlan, mergePlan, selectExamples } from "./admission_plan.ts";
-import { type Gate, gateMessage, type Stage, type StageScore } from "./admission_score.ts";
+import { type Gate, GATE_BLANK_MSG, gateBlank, gateMessage, type Stage, type StageScore } from "./admission_score.ts";
 
 export type Scores = StageScore & { gate?: Gate };
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? v as Record<string, unknown> : {});
@@ -22,7 +22,7 @@ export function advicePrep(s: Scores, stage: Stage, extracted: unknown, pool: Re
   const payload = {
     stage: s.stageLabel, currentTotal: s.currentTotal, targetScore: s.targetScore, gapToTarget: s.gapToTarget, bestCaseTotal: s.bestCaseTotal,
     remainingTerms: plan.terms,
-    gate: s.gate ? { ...s.gate, message: gateMessage(s.gate.status) } : s.gate,
+    gate: s.gate ? { ...s.gate, message: gateBlank(s.gate) ? GATE_BLANK_MSG : gateMessage(s.gate.status) } : s.gate,
     adviceItems: items.map((i) => ({ no: i.no, title: i.title, current: i.current, max: i.max, remaining: i.remaining, cases: sel.byItem[i.no] || [] })),
     plan: plan.tasks.map((t) => ({ id: t.id, recommendedTerm: t.term, itemNos: t.itemNos, items: t.itemNos.map((n) => titles[n]).join(" / "), count: t.count, defense: !!t.defense })),
     existingEvidence: { clubs: ex.mathSciClubsExtracted, awards: ex.mathSciAwardsExtracted, books: ex.mathSciBooksExtracted },

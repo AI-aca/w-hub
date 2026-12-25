@@ -8,13 +8,16 @@ import type { App } from "../../shell/app";
 import type { AiBlock } from "./ailock";
 
 export type Stage = "A" | "B" | "C" | "ALL";
-export type Gate = "pass" | "warn" | "fail" | "";
+export type Gate = "pass" | "warn" | "fail" | "blank" | "";
 /** 원본 화면 말(생기부분석 index.html 의 STAGE·TERM_UP·GATE_LABEL) */
 //   ALL = 3학년 1학기까지(생기부 전체) — 옛 과학고 사이트처럼 한 번에 채점(항목 116 고칠 것 3, 작업공간 A 도 고름)
 export const STAGE_KO: Record<Stage, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "3학년 1학기까지(생기부 전체)" };
 export const TERM_UP: Record<Stage, string> = { A: "1-2까지", B: "2-1까지", C: "2-2까지", ALL: "3-1까지" };
-export const GATE_KO: Record<Exclude<Gate, "">, string> = { pass: "통과", warn: "주의", fail: "위기" };
-export const GATE_CLS: Record<Exclude<Gate, "">, string> = { pass: "chip ok", warn: "chip warn", fail: "chip bad" };
+export const GATE_KO: Record<Exclude<Gate, "">, string> = { pass: "통과", warn: "주의", fail: "위기", blank: "성적 없음" };
+export const GATE_CLS: Record<Exclude<Gate, "">, string> = { pass: "chip ok", warn: "chip warn", fail: "chip bad", blank: "chip warn" };
+/** 반영할 성적이 한 과목도 없는 관문은 통과가 아니라 '성적 없음'(원본과 일부러 다름, 대조표 52 의 12-3). 서버 글과 같은 말 */
+export const gateOf = (g: { status: Exclude<Gate, "">; counted: number }): Exclude<Gate, ""> => (g.status === "pass" && !g.counted ? "blank" : g.status);
+export const GATE_BLANK = "반영할 과목 성취도를 찾지 못해 내신 관문을 판단하지 않았습니다. 생기부에 성적이 있는지 확인해 주세요.";
 
 export interface Last { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string }
 export interface Row {
