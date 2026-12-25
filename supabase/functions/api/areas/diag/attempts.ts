@@ -14,17 +14,21 @@ import { batchKind, batchList, deleteAttempts, hiddenSessions, inRecordsBatch, l
 import { lockSessions } from "../../lib/diag_locks.ts";
 import { RECORDS_NEED } from "../../lib/bank_data.ts";
 
+/** 한 번에 주는 기록 수. 화면의 연도·학년 거르기와 정렬은 받은 줄 안에서만 되므로 잘리면 선생님께는 기록이 사라진 것처럼 보인다.
+ *  쪽 나누기 대신 한도를 넉넉히 둔다: 쪽마다 다시 부르면 요청마다 같은 정렬을 또 하고, 거르기도 받은 쪽 안에서만 맞는다. 그래도 넘으면 more 로 알린다 */
+export const LIST_MAX = 5000;
 async function list(tx: Tx, ws: string, paperId: number | null, deleted: boolean) {
-  return await tx`select a.id::int as id, p.id::int as paper_id, p.name as paper_title, a.taker_name, a.grade_at, a.class_name, a.status, a.grade_status, a.source,
+  const rows = await tx`select a.id::int as id, p.id::int as paper_id, p.name as paper_title, a.taker_name, a.grade_at, a.class_name, a.status, a.grade_status, a.source,
       a.test_date, a.started_at, a.submitted_at, a.is_overtime, a.total_score::float8 as total, a.max_score::float8 as max, a.deleted_at, a.deleted_batch::int as batch, a.ver
     from assess.attempts a join assess.assessments x on x.id = a.assessment_id join bank.papers p on p.assessment_id = x.id
     where x.workspace_id = ${ws} and x.kind = 'diag' and a.kind = 'diag' and (${paperId}::bigint is null or p.id = ${paperId})
       and (case when ${deleted} then a.deleted_at is not null else a.deleted_at is null end)
-    order by coalesce(a.submitted_at, a.started_at, a.test_date::timestamptz, a.created_at) desc, a.id desc limit 1000`;
+    order by coalesce(a.submitted_at, a.started_at, a.test_date::timestamptz, a.created_at) desc, a.id desc limit ${LIST_MAX + 1}`;
+  return rows.length > LIST_MAX ? { rows: rows.slice(0, LIST_MAX), more: true } : { rows: [...rows] };
 }
-/** 응답 목록: 삭제한 기록이면 묶음(남은 수)도 */
+/** 응답 목록: rows(최근 LIST_MAX) · more(더 오래된 기록이 남음) · 삭제한 기록이면 묶음(남은 수)도 */
 async function listOut(tx: Tx, ws: string, paperId: number | null, deleted: boolean) {
-  return { rows: await list(tx, ws, paperId, deleted), ...(deleted ? { batches: await batchList(tx, ws, paperId) } : {}) };
+  return { ...(await list(tx, ws, paperId, deleted)), ...(deleted ? { batches: await batchList(tx, ws, paperId) } : {}) };
 }
 const dateIn = (v: unknown): string | null => {
   if (v == null || v === "") return null;
@@ -33,7 +37,7 @@ const dateIn = (v: unknown): string | null => {
 };
 
 export default [
-  /** 응시 기록 목록: { paper_id?, deleted? } → rows(최근 1000) */
+  /** 응시 기록 목록: { paper_id?, deleted? } → rows(최근 LIST_MAX) · more?(더 있음) */
   defineAction({
     name: "diagAttempts", who: { area: DIAG, need: "viewer" },
     run: async ({ tx, ws, me, body }) => {
@@ -47,7 +51,7 @@ export default [
     name: "diagAttemptSave", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
       const a = await attemptOf(tx, ws, body.id, true);
-      if (verIn(body.ver) !== a.ver) return { ok: true, conflict: true, rows: await list(tx, ws, null, false) };
+      if (verIn(body.ver) !== a.ver) return { ok: true, conflict: true, ...(await list(tx, ws, null, false)) };
       const v = (body.values && typeof body.values === "object" ? body.values : {}) as Record<string, unknown>;
       const name = v.taker_name === undefined ? a.taker_name : textIn(v.taker_name, 40, "이름", true).trim();
       if (!name) fail("이름을 넣으세요.");
@@ -57,7 +61,7 @@ export default [
                test_date = case when ${v.test_date === undefined} then test_date else ${dateIn(v.test_date)}::date end,
                ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${a.id}`;
       await log(tx, me.email, "진단 응시 기록 고치기", { id: a.id }, ws, DIAG);
-      return { ok: true, rows: await list(tx, ws, null, false) };
+      return { ok: true, ...(await list(tx, ws, null, false)) };
     },
   }),
 

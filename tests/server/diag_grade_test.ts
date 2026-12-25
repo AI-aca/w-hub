@@ -13,6 +13,7 @@ import { AI_PARALLEL, aiIdle, aiPeak } from "../../supabase/functions/api/lib/di
 
 const Wd = await world(8107, 8108);
 const { named } = await import("../../supabase/functions/api/areas/diag/comments.ts"); // 가짜 세계(환경) 뒤에 들임
+const { LIST_MAX } = await import("../../supabase/functions/api/areas/diag/attempts.ts");
 const { sql, call, W, key, accounts, paper, begin } = Wd;
 const P: J = {};
 const scores = async (attempt: number) => Object.fromEntries((await sql`select i.bank_question_id::int as q, s.score::float8 as score, s.correct, s.ai_graded, s.ai_failed, s.feedback
@@ -364,6 +365,25 @@ Deno.test({ name: "⑦-2 응시 기록 여럿 삭제·되살리기(원본 BULK_D
   eq(back.done, 2);
   eq((await live()).filter((r) => r.id === x || r.id === y).length, 2, "되살림");
   ok200(await W("de", "diagReport", { attempt_id: y }));
+}});
+
+Deno.test({ name: "⑦-3 응시 기록 목록: 1,000건이 넘어도 모두 나옴(잘리지 않음) · 한도를 넘으면 more 로 알림 · 고치기 응답도 같음", ...opts, fn: async () => {
+  const [{ a }] = await sql`select assessment_id::int as a from bank.papers where id = ${P.pid}`;
+  const add = (from: number, to: number) => sql`insert into assess.attempts (assessment_id, taker_name, grade_at, test_date, status, grade_status, total_score, max_score, source, created_by, updated_by)
+    select ${a}, '가상많음' || g, '중2', '2020-01-01', 'submitted', 'confirmed', 1, 10, 'legacy', 'many', 'many' from generate_series(${from}::int, ${to}::int) g`;
+  const base = (ok200(await W("dv", "diagAttempts", {})).rows as J[]).length;
+  try {
+    await add(1, 1285);
+    const all = ok200(await W("dv", "diagAttempts", {}));
+    eq([all.rows.length, all.more], [base + 1285, undefined], "시험지를 안 골라도 모두");
+    await add(1286, LIST_MAX - base);
+    eq(await W("dv", "diagAttempts", {}).then((r) => [ok200(r).rows.length, ok200(r).more]), [LIST_MAX, undefined], "딱 한도면 알림 없음");
+    await add(LIST_MAX - base + 1, LIST_MAX - base + 1);
+    const cut = ok200(await W("dv", "diagAttempts", {}));
+    eq([cut.rows.length, cut.more], [LIST_MAX, true], "하나라도 넘으면 알림");
+    const r = cut.rows[0] as J, s = ok200(await W("de", "diagAttemptSave", { id: r.id, ver: r.ver, values: { class_name: r.class_name } }));
+    eq([s.rows.length, s.more], [LIST_MAX, true], "고친 뒤 받은 목록도 같음");
+  } finally { await sql`delete from assess.attempts where created_by = 'many'`; }
 }});
 
 Deno.test({ name: "⑧ 권한: 보기는 성적표·기록·통계만 · 문제은행만·작업공간 A 거절", ...opts, fn: async () => {

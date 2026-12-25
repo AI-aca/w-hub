@@ -7,6 +7,7 @@ import { apiCall, type J, openAs, shooter } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { okIfAsked } from "./ask_ok";
 import { expectBad, resetDb } from "./fixtures";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -204,6 +205,20 @@ test("응시 기록: 연도·학년 거르기 · 여럿 골라 삭제 → 삭제
   await expect(toast(page)).toContainText("1건 되살렸습니다.");
   await expect(page.getByTestId("diag-att-batch")).toHaveCount(0);
   expect((await live()).filter((id: number) => id === S.a1 || id === S.a2).sort()).toEqual([S.a1, S.a2].sort());
+});
+
+test("응시 기록: 한 번에 다 못 보내면 더 오래된 기록이 남아 있다고 알림 · 다 보이면 알림 없음", async ({ page }) => {
+  await openAs(page, "dr-de@test.kr", url("attempts"));
+  await expect(page.getByTestId("diag-attempts")).toContainText("가상지난해");
+  await expect(page.getByTestId("diag-att-more")).toHaveCount(0);
+  await page.route((u) => u.href === API, async (r) => {
+    if ((r.request().postDataJSON() as J | null)?.action !== "diagAttempts") return r.fallback();
+    const res = await r.fetch();
+    await r.fulfill({ response: res, json: { ...(await res.json()), more: true } });
+  });
+  await page.getByRole("button", { name: "다시 불러오기" }).click();
+  await expect(page.getByTestId("diag-att-more")).toHaveText("기록이 많아 최근 기록만 보입니다. 더 오래된 기록도 그대로 남아 있습니다. 시험지를 고르면 그 시험지의 기록을 볼 수 있습니다.");
+  await shot(page, "attempts_more");
 });
 
 test("채점 관리: 최근 1개월(기본 켬)·응시 연도 거르기 · 끝나면 바로 확정(빈 점수가 남으면 확정하지 않음)", async ({ page, request }) => {

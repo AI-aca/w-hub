@@ -21,8 +21,8 @@ import { type AttemptRow, gradeChip, paperChip, score, SOURCE_KO, STATUS_KO, wai
 import { diagYear, diagYears } from "./dates";
 
 interface Batch { id: number; kind: "attempts" | "records"; label: string; deleted_at: string; deleted_by_name: string; paper_id: number; paper_title: string; left: number; total: number; /** 이 묶음이 아직 숨겨 둔 입장 코드 수(학생 기록 비우기 묶음만) */ codes?: number }
-type Resp = { rows: AttemptRow[]; batches?: Batch[]; conflict?: boolean; done?: number; restored?: number; same?: boolean };
-const C = { ws: "", key: "", rows: null as AttemptRow[] | null, batches: [] as Batch[], open: new Set<number>(), err: "", deleted: false, year: "", grade: "", sel: new Set<number>() };
+type Resp = { rows: AttemptRow[]; /** 한 번에 주는 수를 넘어 더 오래된 기록이 빠짐 */ more?: boolean; batches?: Batch[]; conflict?: boolean; done?: number; restored?: number; same?: boolean };
+const C = { ws: "", key: "", rows: null as AttemptRow[] | null, more: false, batches: [] as Batch[], open: new Set<number>(), err: "", deleted: false, year: "", grade: "", sel: new Set<number>() };
 const TS: TableState = { sort: "", desc: false };
 const bulk = busyFlag();
 const MAX_BULK = 200;
@@ -41,6 +41,7 @@ const mineOf = (rows: AttemptRow[]): AttemptRow[] => (S.pid ? rows.filter((y) =>
 /** 서버 답(목록·묶음)을 받아 둠 */
 function take(x: Resp): void {
   C.rows = mineOf(x.rows);
+  C.more = !!x.more;
   C.batches = (x.batches ?? []).filter((b) => !S.pid || b.paper_id === S.pid);
   C.key = `${S.pid}|${C.deleted}`;
 }
@@ -48,7 +49,7 @@ function take(x: Resp): void {
 const recordsOk = (app: App) => can(app, "bank", "admin") && can(app, "scores_diag", "admin");
 
 export function attemptsMain(app: App): TemplateResult {
-  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, key: "", rows: null, batches: [], open: new Set<number>(), err: "", deleted: false, year: "", grade: "", sel: new Set<number>() });
+  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, key: "", rows: null, more: false, batches: [], open: new Set<number>(), err: "", deleted: false, year: "", grade: "", sel: new Set<number>() });
   if (C.key !== `${S.pid}|${C.deleted}`) { C.rows = null; void load(app); }
   const ed = can(app, "scores_diag", "editor");
   if (ed) void loadClasses(app.ws, app.redraw);
@@ -97,6 +98,7 @@ export function attemptsMain(app: App): TemplateResult {
         <button class=${C.deleted ? "btn sm" : "btn sm bad"} data-testid="diag-att-bulk" ?disabled=${bulk.busy || over} @click=${() => void bulkGo(app, picked)}>${C.deleted ? `고른 ${picked.length}건 되살리기` : `고른 ${picked.length}건 삭제`}</button>
         ${over ? html`<span class="note bad" role="status">한 번에 ${MAX_BULK}건까지 할 수 있습니다. 고른 것을 줄여 주세요.</span>` : nothing}</div>` : null;
   return withHead(hd, html`<div class="content diag">
+    ${C.more ? html`<p class="note" role="status" data-testid="diag-att-more">기록이 많아 최근 기록만 보입니다. 더 오래된 기록도 그대로 남아 있습니다.${S.pid ? "" : " 시험지를 고르면 그 시험지의 기록을 볼 수 있습니다."}</p>` : nothing}
     ${C.deleted && C.batches.length ? batchCard(app, (all ?? []).filter(fit)) : nothing}
     <div class="card">${bar ? html`<div class="ch">${bar}</div>` : nothing}<div class="cb flush" data-testid="diag-attempts">${table(rows, cols, TS, { redraw: app.redraw, narrow: ed ? ["pick", "name", "score", "edit"] : ["name", "score"],
       empty: all?.length ? "고른 연도·학년에 맞는 기록이 없습니다." : C.deleted ? "삭제한 기록이 없습니다." : "아직 응시 기록이 없습니다." })}</div></div>

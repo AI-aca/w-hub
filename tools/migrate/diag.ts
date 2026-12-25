@@ -24,7 +24,7 @@
 // 받은 폴더 읽기·실서버 안전장치는 diag_source.ts, 넣기·대조·되돌리기 핵심은 diag_store.ts(둘 다 DB 없이 시험).
 import { type DiagParsed, parseDiag } from "./diag_sheet.ts";
 import { type MediaStore, type ManifestRow, missingMedia, missingText, pairVerdict, restStore } from "./diag_media.ts";
-import { type DiagStore, planDiag, runDiag, undoDiag } from "./diag_store.ts";
+import { type DetailImpact, type DiagStore, planDiag, runDiag, undoDiag } from "./diag_store.ts";
 import { compareDiag } from "./diag_compare.ts";
 import { assertDiagLiveOk, loadSourceFull, sourceSummary, storeFrom, missingLeft, missingStop } from "./diag_source.ts";
 import { checkPair, pairOf } from "./diag_media_db.ts";
@@ -44,6 +44,10 @@ export const mediaRecheck = (records: Parameters<typeof missingMedia>[0], media:
   const m = await missingMedia(records, media, true);
   if (!m.ok) throw new Error(`잠금을 잡은 뒤 다시 보니 저장소에 미디어 파일이 다 있지 않습니다(${missingText(m)}) — 그 사이 미디어 되돌리기(undo)가 지웠을 수 있습니다. 넣지 않았습니다(되돌림).`);
 };
+
+/** 문항별상세가 바꾸는 줄 수를 사람이 읽는 글로 */
+export const detailText = (d: DetailImpact) => `문항별상세: 점수 줄 — 다른 문항 줄로 고쳐 이음 ${d.scores_relinked} · 값 바뀜 ${d.scores_changed} · 넣기 ${d.scores_inserted} · 지우기 ${d.scores_deleted}`
+  + ` / 문항 줄 — 넣기 ${d.items_inserted} · 점수 줄이 없어 지우기(합쳐진 것) ${d.items_deleted}`;
 
 const argVal = (args: string[], k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 
@@ -86,8 +90,13 @@ async function main(args: string[]) {
   if (cmd === "undo") { console.log(apply ? "되돌리기(commit):" : "되돌리기 시험 실행(되돌림):", JSON.stringify(await undoDiag(store, apply), null, 1)); return; }
   const proj = projectDiag(parsed!.records, year);
   console.log("옮기지 않는 칸(0031 에 칸 없음 — 일부러 다름):", JSON.stringify({ fields: EXCLUDED.map((e) => `${e.kind}.${e.field}`), values: proj.dropped }, null, 1));
+  console.log("문항별상세의 빈 영역·난이도를 같은 시험지·같은 번호 문제은행 문항 값으로 채움:", JSON.stringify(proj.filled));
   const rs = proj.records;
-  if (cmd === "plan") console.log("미리 보기(쓰지 않음):", JSON.stringify(await planDiag(store, rs), null, 1));
+  if (cmd === "plan") {
+    const p = await planDiag(store, rs);
+    console.log("미리 보기(쓰지 않음):", JSON.stringify(p, null, 1));
+    if (p.details) console.log(detailText(p.details));
+  }
   else if (cmd === "compare") {
     const r = await store.transaction(async (tx) => {
       const t = {} as typeof rs;
@@ -97,6 +106,7 @@ async function main(args: string[]) {
     console.log(JSON.stringify({ result: r.result, summary: r.summary, sums: r.sums.length, not_checked: r.not_checked }, null, 1));
   } else {
     const r = await runDiag(store, rs, apply);
+    if (r.plan.details) console.log(detailText(r.plan.details));
     const pr = r.plan.kinds.find((k) => k.kind === "prompts")!;
     console.log(`${apply ? "반영" : "시험 실행(되돌림)"} 완료:`, JSON.stringify({ total: r.plan.total, compare: r.compare.summary, skipped_diff: r.skipped_diff }, null, 1));
     // 같은 key 가 이미 있는 AI 지시문(사람이 지시문 화면에서 저장)은 덮지도 겹치지도 않고 건너뜀

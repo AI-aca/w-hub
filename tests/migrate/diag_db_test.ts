@@ -383,6 +383,72 @@ Deno.test({
 });
 
 Deno.test({
+  ...T, name: "⑧ 문항별상세의 빈 영역·난이도로 갈린 문항 줄: 다시 옮기면 점수 줄은 지우지 않고 고쳐 이음 · 미리보기 수 = 실제 수 · 문항마다 한 줄 · 사람이 고친 응시는 그대로",
+  async fn() {
+    await empty();
+    const store = sqlStore(URL), raw = parseDiag(await source()).records;
+    const papers = [...new Set(raw.item_details.map((r) => String(r.data.paper)))], of = (p: string) => raw.item_details.filter((r) => r.data.paper === p);
+    // 시험지 0: 응시 둘만 빈칸(제 문항 줄이 따로 있음) · 시험지 1: 모든 응시가 빈칸(제 문항 줄이 아직 없음)
+    const blank = [...of(papers[0]).slice(0, 2), ...of(papers[1])], n0 = (of(papers[0])[0].data.items as unknown[]).length, n1 = (of(papers[1])[0].data.items as unknown[]).length, a1 = of(papers[1]).length;
+    for (const r of blank) for (const x of r.data.items as Record<string, unknown>[]) Object.assign(x, { section: "", difficulty: "" });
+    const { records: src, filled } = projectDiag(raw, 2026);
+    deepStrictEqual(filled, { attempts: 2 + a1, rows: 2 * n0 + a1 * n1, left_blank: 0 });
+    // 고치기 전 도구가 넣은 꼴: 빈칸 그대로
+    const old = structuredClone(src), bk = new Set(blank.map((r) => r.key));
+    for (const r of old.item_details) if (bk.has(r.key)) for (const x of r.data.items as Record<string, unknown>[]) Object.assign(x, { section: "", difficulty: "" });
+    await runDiag(store, old, true);
+    const aidOf = async (p: string) => Number((await sql`select b.assessment_id::float8 as a from core.migration_rows m join bank.papers b on b.id = m.wid where m.key = ${p} and m.job in ('diag_papers', 'diag_deleted_papers')`)[0].a);
+    const [x0, x1] = [await aidOf(papers[0]), await aidOf(papers[1])];
+    const itemsN = (a: number) => count(`select count(*) as n from assess.items where assessment_id = ${a}`);
+    const stat = (a: number) => sql`select i.no, count(distinct i.id)::int as lines, count(*)::int as n from assess.item_scores s join assess.items i on i.id = s.item_id where i.assessment_id = ${a} group by i.no`;
+    const snap = async () => JSON.stringify(await sql`select s.attempt_id, i.no, s.score, s.answer, s.correct, s.ai_graded, s.feedback from assess.item_scores s join assess.items i on i.id = s.item_id order by 1, i.sort`);
+    const before = await snap();
+    deepStrictEqual([await itemsN(x0), await itemsN(x1), (await stat(x0)).every((r) => r.lines === 2)], [2 * n0, n1, true]); // 갈린 상태
+    strictEqual((await compareDiag(src, await readAll(store))).kinds.find((k) => k.kind === "item_details")!.differ_n, 2 + a1); // 대조도 같은 규칙으로 봄
+
+    // 미리보기: 쓰지 않고 수만
+    const want = { scores_relinked: 2 * n0 + a1 * n1, scores_changed: 0, scores_inserted: 0, scores_deleted: 0, items_inserted: n1, items_deleted: n0 + n1 };
+    const plan = await planDiag(store, src);
+    deepStrictEqual(plan.details, want);
+    deepStrictEqual([plan.total.insert, plan.total.update, plan.total.remove, plan.total.skip], [0, 2 + a1, 0, 0]);
+    deepStrictEqual([await itemsN(x0), await itemsN(x1), await snap()], [2 * n0, n1, before]);
+    deepStrictEqual((await runDiag(store, src, false)).plan.details, want); // 시험 실행도 되돌림
+    deepStrictEqual([await itemsN(x0), await itemsN(x1), await snap()], [2 * n0, n1, before]);
+
+    // 선생님이 응시 하나의 점수를 고쳤으면 그 응시는 건드리지 않음 → 그 응시만 갈린 채 남고 건너뜀으로 알림
+    const tk = blank[0].key, [{ wid }] = await sql`select wid::float8 as wid from core.migration_rows where job = 'diag_item_details' and key = ${tk}`;
+    const [t] = await sql`update assess.item_scores set feedback = '가상 선생님 글' where attempt_id = ${wid} and item_id = (select min(item_id) from assess.item_scores where attempt_id = ${wid}) returning item_id`;
+    const p2 = await planDiag(store, src);
+    deepStrictEqual([p2.kinds.find((k) => k.kind === "item_details")!.skip_keys, p2.details], [[tk], { ...want, scores_relinked: n0 + a1 * n1, items_deleted: n1 }]);
+    await sql`update assess.item_scores set feedback = '' where attempt_id = ${wid} and item_id = ${t.item_id}`;
+
+    // 실제: 점수·답은 그대로, 문항마다 한 줄. 다시 돌리면 바뀌는 것 0
+    const r = await runDiag(store, src, true);
+    deepStrictEqual([r.plan.details, r.compare.ok], [want, true]);
+    deepStrictEqual([await itemsN(x0), await itemsN(x1), await snap()], [n0, n1, before]);
+    ok((await stat(x0)).every((s) => s.lines === 1 && s.n === of(papers[0]).length));
+    strictEqual(await count("select count(*) as n from assess.items where area = '' or difficulty = ''"), 0);
+    const again = await runDiag(store, src, true);
+    deepStrictEqual([again.plan.total.update, Object.values(again.plan.details!).reduce((a, x) => a + x, 0)], [0, 0]);
+
+    // 점수 하나 바뀜 · 문항 하나 빠짐(뒤 문항 차례가 밀림) · 응시 하나 빠짐도 미리보기 수와 실제 수가 같음(다르면 runDiag 가 멈춤)
+    const src2 = structuredClone(src), d0 = src2.item_details.filter((d) => d.data.paper === papers[0]);
+    const first = (d0[0].data.items as Record<string, unknown>[])[0];
+    first.score = Number(first.score) + 0.5;
+    (d0[1].data.items as unknown[]).splice(3, 1);
+    src2.item_details = src2.item_details.filter((d) => d !== d0[2]);
+    const r2 = await runDiag(store, src2, true);
+    ok(r2.compare.ok, r2.compare.summary);
+    deepStrictEqual([r2.plan.details!.scores_changed, r2.plan.details!.scores_relinked], [1, 0]);
+    strictEqual(r2.plan.details!.scores_deleted, n0 + 1 + (n0 - 4)); // 빠진 응시 · 빠진 문항 · 차례가 밀린 문항(새 줄로 넣음)
+    strictEqual(r2.plan.details!.scores_inserted, n0 - 4);
+
+    await undoDiag(store, true);
+    await empty();
+  },
+});
+
+Deno.test({
   ...T, name: "④ 같은 이관 둘이 겹쳐도 하나씩 돈다(Rv272 L1): 이미 옮긴 시험지에 새 응시 하나를 더하는 다시 돌리기 둘 → 응시 한 벌만 · 장부 밖 줄 0",
   async fn() {
     await empty();
