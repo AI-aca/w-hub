@@ -117,6 +117,21 @@ test("118 작업공간 A: [한 명] 탭에서 입시 등록 + 지원학교·참�
   expect([(st.student as J).student_phone, (st.student as J).parent_phone]).toEqual(["010-0000-1181", "010-0000-1182"]);
 });
 
+test("학년을 고르면 입시 학년도가 따라 바뀜(중3 = 다음 학년도) · 학년도를 손으로 고친 뒤에는 그대로 · 여러 명 탭은 학년이 모두 같을 때만", async ({ page }) => {
+  await open(page, "owner@test.kr", "/#/yonsei/essay");
+  const reg = await regOpen(page), yr = reg.getByLabel("입시 학년도"), g = (n: number) => reg.getByLabel(`${n}번째 줄 학년`), GY = Number(AY) - 2;
+  const first = await yr.inputValue();
+  for (const [v, y] of [["m2", 2], ["m1", 3], ["m3", 1]] as const) { await g(1).selectOption(v); await expect(yr, `${v} 학년도`).toHaveValue(String(GY + y)); }
+  await g(1).selectOption(""); await expect(yr, "학년을 비우면 처음 값").toHaveValue(first);
+  await g(1).selectOption("m2"); await shot(page, "B_학년따라_학년도");
+  await yr.selectOption(String(GY + 3)); await g(1).selectOption("m3");
+  await expect(yr, "손으로 고친 뒤에는 그대로").toHaveValue(String(GY + 3));
+  await reg.getByRole("tab", { name: "여러 명" }).click();
+  await g(1).selectOption("m1"); await expect(yr).toHaveValue(String(GY + 3));
+  await g(2).selectOption("m2"); await expect(yr, "학년이 섞이면 처음 값").toHaveValue(first);
+  await g(1).selectOption("m2"); await expect(yr).toHaveValue(String(GY + 2));
+});
+
 test("118 입시 칸은 [한 명] 탭 · 입시 등록을 켰을 때만(끄면 숨고, 여러 명 탭엔 없음) · 입시 입력 권한이 없으면 칸 대신 안내", async ({ page }) => {
   test.setTimeout(60_000); // 두 번째 창(다른 계정 로그인)까지 — 여럿을 함께 돌리면 30초를 넘김
   await open(page, "owner@test.kr", "/#/weiz/essay");

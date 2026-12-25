@@ -150,6 +150,12 @@ export function generateScoreCardsData(data: ForeignRecord, scores: CardScores):
   return cards;
 }
 
+/** 국어·사회 성적이 한 칸도 없으면 동점자 카드를 (안정)이 아니라 [성적 없음]으로(원본과 일부러 다름 — 총괄 12-25, 대조표 54 의 4-4). 점수·근거 줄은 그대로 */
+export function tieBlank(cards: ScoreCard[], seq: TbItem[]): ScoreCard[] {
+  if (seq.some((t) => t.g !== "미정")) return cards;
+  return cards.map((c) => (c.key === "tie_breaker" ? { ...c, title: "3. 동점자 사정 우선순위 [성적 없음]", desc: "국어·사회 성적이 없어 동점자 순서를 판단할 수 없습니다. 생기부에 성적이 있는지 확인해 주세요." } : c));
+}
+
 // ── 목록 정렬(생기부 점수) ──────────────────────────────────────────────────
 /** 동점자 비교 글자: 앞 4칸, '미정'은 짝 학기(3-2↔3-1 같은 과목) 값, 둘 다 미정이면 0. A5·B4·C3·D2·E1 */
 function tbKey(four: string): string {
