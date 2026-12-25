@@ -850,8 +850,8 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_at) values (${t0}, '', '가상 문항', '가상 글 3', '학생', now() + interval '1 minute')`;
   await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_at) values (${t0}, '', '가상 문항', '가상 고친 글', '선생님', now() + interval '2 minutes')`;
   eq(await essayN(), 2, "선생님이 글을 고쳐 저장한 것도 선생님 손");
-  // 글(학교)마다(#179 검수 중간 1): 두 학교 글 중 한 글에만 선생님 손 → 대기 유지, 둘 다 → 빠짐. sd[1010] = 과학고 최종 합 + 영재학교 최종 합(합불 묶음에 들지 않음)
-  await prof(sd[1010].id, { gifted_school: "가상영재", gifted_final: "합", essay_status: "최종제출", gifted_essay_status: "최종제출" });
+  // 글(학교)마다(#179 검수 중간 1): 두 학교 글 중 한 글에만 선생님 손 → 대기 유지, 둘 다 → 빠짐. sd[1010] = 결과가 아직인 동안만(최종 결과가 있으면 할 일이 아님 — 총괄 결정 12-25). 끝에 최종 합으로 돌려 합불 묶음에 들지 않게
+  await prof(sd[1010].id, { gifted_school: "가상영재", gifted_final: "", result_final: "", essay_status: "최종제출", gifted_essay_status: "최종제출" });
   const t10 = await tr(sd[1010].id);
   for (const sch of ["가상과고", "가상영재"]) await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_at) values (${t10}, ${sch}, '가상 문항', '가상 글', '학생', now() - interval '30 minutes')`;
   eq(await essayN(), 3, "두 학교 글 모두 학생 저장만 → 대기");
@@ -859,6 +859,7 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   eq(await essayN(), 3, "영재학교 글에만 피드백 → 과학고 글이 남아 대기 유지");
   await sql`insert into admission.annotations (track_id, school_name, question_label, quote, color, created_by_role) values (${t10}, '가상과고', '가상 문항', '가상', 'blue', '선생님')`;
   eq(await essayN(), 2, "과학고 글에도 선생님 손 → 빠짐");
+  await prof(sd[1010].id, { gifted_final: "합", result_final: "합" });
   // 실제 저장 동작으로(SQL 로 줄을 넣지 않고): 학생 링크 최종 제출 → 대기 · 선생님 저장('선생님' 글) → 빠짐 · 반려 → 학생이 고쳐 다시 제출 → 다시 대기. sd[1008] = 과학고 지원학교 '가상과고'
   const sc = (await sql`insert into admission.essay_schools (workspace_id, school_name) values ('weiz', '가상과고') returning id`)[0].id;
   await sql`insert into admission.essay_questions (school_id, label, content, limit_chars) values (${sc}, '가상 문항', '가상 문항 설명', 1000)`;
@@ -892,6 +893,36 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   eq([sp.at(-1), p.items.some((x: J) => x.text === sp.at(-1))], [await nm(sd[1001].id), false], "참고용 학생(sd[1001])은 목록·홈 모두 맨 뒤 — 처음 5줄에 없음");
 
   // 권한 없음: 입시 권한이 없는 사람 · 입시가 닫힘 → 세 묶음 모두 없음(수도 보내지 않음)
+  // 최종 결과가 정해진 학생 · 끝낸 학생은 할 일이 아님(총괄 결정 12-25): 홈 · 목록 칩에서 함께 빠지고 그 학생 화면에는 그대로
+  const iqRow = async (body: J = {}) => (ok200(await W(T.owner, "admIqList", body)).rows as J[]).find((r) => r.track_id === t5)!;
+  const none = { result_1st: "", result_2nd: "", result_final: "", gifted_school: "", gifted_1st: "", gifted_2nd: "", gifted_final: "" };
+  eq([await iqN(), (await iqRow()).review_wait], [1, true], "고치기 앞: 답 확인 대기 1");
+  for (const [v, n, why] of [
+    [{ result_final: "합" }, -1, "과학고 최종 합 → 빠짐"], [{ result_final: "불" }, -1, "최종 불 → 빠짐"], [{ result_1st: "불" }, -1, "1차 불(뒤 단계 잠김) → 빠짐"],
+    [{ result_1st: "합", result_2nd: "대기", result_final: "대기" }, 1, "'대기'는 아직 안 정함 → 남음"],
+    [{ gifted_school: "가상영재", gifted_final: "합" }, -1, "영재학교 최종 합 → 빠짐"],
+    [{ gifted_school: "가상영재", gifted_1st: "불" }, 1, "영재학교 불 · 과학고 아직 안 정함 → 남음"],
+  ] as [J, number, string][]) {
+    await prof(sd[1005].id, { ...none, ...v });
+    eq([await iqN(), (await iqRow()).review_wait], [n, n > 0], why);
+  }
+  await prof(sd[1005].id, { ...none, result_final: "합" });
+  eq((ok200(await W(T.owner, "admIqGet", { track_id: t5 })).answers as J[]).length > 0, true, "그 학생 화면의 답은 그대로");
+  await prof(sd[1005].id, none); await sql`update people.student_tracks set status = 'done' where id = ${t5}`;
+  eq([await iqN(), (await iqRow({ include_done: true })).review_wait], [-1, false], "끝낸 학생 → 홈에서 빠지고, '끝낸 학생도 보기'를 켠 목록의 칩에도 세지 않음");
+  await sql`update people.student_tracks set status = 'active' where id = ${t5}`;
+  eq(await iqN(), 1, "되돌리면 다시 대기");
+  const e0 = await essayN(); await prof(sd[1002].id, { gifted_final: "합" });
+  eq([await essayN(), (ok200(await W(T.owner, "admEssayList")).rows as J[]).filter((r) => r.review_wait).length], [e0 - 1, e0 - 1], "첨삭 대기도 최종 합이면 홈 · 목록에서 하나 빠짐");
+  await prof(sd[1002].id, { gifted_final: "" }); eq(await essayN(), e0, "첨삭 대기 되돌아옴");
+  // '진단 전 입시 학생'도 같은 규칙(생기부는 올렸고 진단은 없는 학생)
+  const [w] = await sql`select t.student_id::text as sid from people.student_tracks t join people.students s on s.id = t.student_id left join admission.profiles p on p.track_id = t.id
+    where s.workspace_id = 'weiz' and t.track = 'sci' and t.status = 'active' and t.school_year = ${Y + 2} and p.track_id is null
+      and exists (select 1 from admission.record_files f where f.student_id = s.id and f.status = 'active') and not exists (select 1 from admission.diagnoses d where d.student_id = s.id) order by s.id limit 1`;
+  const d0 = todoOf(await home("owner"), "admission").total; await prof(w.sid, { result_final: "불" });
+  const hd = await home("owner"), pr = (hd.progress as J[]).find((x) => x.key === "admission")!;
+  eq(todoOf(hd, "admission").total, d0 - 1, "진단 전 할 일에서 하나 빠짐"); ok(String(pr.basis).includes("결과가 정해진"), `진행 판 덧글에 까닭(${pr.basis})`);
+  await prof(w.sid, { result_final: "" });
   for (const u of ["nae", "tw", "none"]) eq((await home(u)).todos.filter((x: J) => x.key.startsWith("adm_")), [], `${u}: 입시 권한 없음`);
   eq((await home("cadm", "yonsei")).todos.filter((x: J) => x.key.startsWith("adm_")), [], "다른 작업공간 권한만 → 없음");
   await ready("admission", false);
@@ -917,6 +948,8 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${await bt(4)}, 'record', ${QT}, '가상 답')`;
   eq(todoOf(await home("yad", "yonsei"), "adm_iq").total, 1, "B: 답이 생기면 면접 묶음");
   eq((await screenAdmTodo("yad", "yonsei")).adm_iq, ["B가상25"]);
+  await sql`insert into admission.profiles (track_id, result_final) values (${await bt(4)}, '합') on conflict (track_id) do update set result_final = '합'`;
+  eq([todoOf(await home("yad", "yonsei"), "adm_iq").total, (await screenAdmTodo("yad", "yonsei")).adm_iq], [-1, []], "B: 최종 합이면 홈 · 목록에서 빠짐");
   eq((await home("ys", "yonsei")).todos.filter((x: J) => x.key.startsWith("adm_")), [], "B 입시 권한 없는 선생님 → 없음");
   await ready("admission", false); await ready("admission", false, "yonsei");
 }});
@@ -1013,11 +1046,15 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
   const ad = prog(hc, "admission")!;
   ok(ad.total > 0 && ad.done > 0 && ad.done < ad.total, `생기부 진단 끝 ${ad.done} / 관리 중 ${ad.total}(가상 자료에 둘 다 있음)`);
   // 판 '남은 n명' = 진단 전(할 일 묶음) + 생기부 없음 — 덧글이 그 차이를 적는다(총괄 12-19 H5)
-  const pre = ((hc.todos as J[]).find((t) => t.key === "admission")?.total as number | undefined) ?? 0, noFile = ad.total - ad.done - pre;
-  eq(ad.note, [`남은 ${ad.total - ad.done}명`, noFile > 0 ? "생기부 없는 학생 포함" : ""].filter(Boolean).join(" · "), "생기부 진단 덧글 = 남은 · 생기부 없는 학생 포함(진단 전 할 일은 파일 올린 학생만)");
+  const pre = ((hc.todos as J[]).find((t) => t.key === "admission")?.total as number | undefined) ?? 0;
+  // 최종 결과가 정해진 학생도 진단 전 할 일에서 빠지므로 같은 덧글에(총괄 결정 12-25)
+  const un = (ok200(await W(T.cadm, "admList")).rows as J[]).filter((r) => !r.last && !r.diag_hidden), fin = (r: J) => r.gifted_final === "합" || [r.result_1st, r.result_2nd, r.result_final].includes("불") || r.result_final === "합";
+  const why = [un.some((r) => !r.files) ? "생기부 없는" : "", un.some(fin) ? "결과가 정해진" : ""].filter(Boolean).join(" · "), noFile = why ? `${why} 학생 포함` : "";
+  ok(why || ad.total - ad.done === pre, "덧글이 없으면 남은 수 = 할 일 수");
+  eq(ad.note, [`남은 ${ad.total - ad.done}명`, noFile].filter(Boolean).join(" · "), "생기부 진단 덧글 = 남은 · 생기부 없는 학생 포함(진단 전 할 일은 파일 올린 학생만)");
   ok(wk.total === 0 || String(wk.note).includes("오늘 뒤 수업 포함"), "실전특강 판 덧글: 오늘 뒤 수업 포함");
   // basis = 덧글 가운데 세는 것이 다른 까닭만(좁은 화면은 이것만 보임 — 총괄 051252 결정 나))
-  eq([ad.basis ?? "", wk.basis ?? ""], [noFile > 0 ? "생기부 없는 학생 포함" : "", wk.total > 0 ? "전 센터 · 오늘 뒤 수업 포함" : "전 센터"], "판 basis(실전특강은 센터로 나뉘지 않는 수)");
+  eq([ad.basis ?? "", wk.basis ?? ""], [noFile, wk.total > 0 ? "전 센터 · 오늘 뒤 수업 포함" : "전 센터"], "판 basis(실전특강은 센터로 나뉘지 않는 수)");
   // 센터 고르기: 원장이 센터 하나를 고르면 학생·내신·입시가 그 센터만 = 그 센터만 맡은 센터 관리자와 같은 수. 실전특강은 센터로 나뉘지 않아 그대로
   const c1 = Number((await sql`select id from org.centers where workspace_id = 'weiz' and name = ${cp[0].name}`)[0].id);
   const h1 = await home("owner", "weiz", c1);

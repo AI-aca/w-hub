@@ -14,6 +14,7 @@ import { STEP_LIMIT_MIN } from "../../lib/admission_job.ts";
 import { ctxOf } from "./essay.ts";
 import annots, { iqAnnots } from "./iq_annots.ts";
 import { mustManage } from "../../lib/admission_work.ts";
+import { doneTracks } from "../../lib/admission_done.ts";
 
 /** 면접 답 확인 대기(항목 117 뼈대 5, 총괄 결정 1 · #179 검수 중간 1·2): 묶음(kind·basis)마다 학생의 마지막 답(지금 질문에 달린, 빈 답 빼고) 뒤에
  *  그 묶음에 남긴 선생님 첨삭(interview_annotations)이 없으면 그 묶음은 대기. 한 묶음이라도 대기면 그 등록 줄은 대기. 시각 비교는 SQL 안에서.
@@ -61,8 +62,8 @@ export default [
              and j.target->>'track_id' = t.id::text and j.status in ('queued', 'running')
              and coalesce(j.heartbeat_at, j.started_at, j.created_at) >= now() - make_interval(mins => ${STEP_LIMIT_MIN})) as running
         from t`;
-      const wait = await iqReviewWait(tx, rows.map((r) => r.track_id as number)); // 답 확인 대기 — 홈 할 일과 같은 함수
-      return { ok: true, rows: rows.map((r) => ({ ...r, review_wait: wait.has(r.track_id as number) })) };
+      const tids = rows.map((r) => r.track_id as number), wait = await iqReviewWait(tx, tids), over = await doneTracks(tx, ws, tids); // 답 확인 대기(끝난 학생 빼고) — 홈 할 일과 같은 조건
+      return { ok: true, rows: rows.map((r) => ({ ...r, review_wait: wait.has(r.track_id as number) && !over.has(r.track_id as number) })) };
     },
   }),
 
