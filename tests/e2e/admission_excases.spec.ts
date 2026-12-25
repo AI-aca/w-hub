@@ -74,10 +74,12 @@ test("준비: 입시 영역 켜기(시험 DB 만, AI 키 없음)·계정(입력�
     if (rec) await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${s.id}, 'ALL', ${s.id + "/ALL.pdf"}, '[생기부] 가상.pdf', ${DOC})`;
   }
   // 가: 최종 합(시험 서버 → 자동 등록) · 나: 최종 합인데 생기부 없음 · 다: 이 기능 전에 적힌 합격(채우기 대상 — DB 에 바로)
+  // 합불은 그 구분의 지원학교가 있어야 고를 수 있다
+  await db`insert into admission.targets (track_id, school_name) values (${S.tA}, '가상과고')`;
   let ver = 0;
   for (const key of ["result_1st", "result_2nd", "result_final"]) ver = (await call(request, "admPassSave", { track_id: S.tA, key, value: "합", ver }, S["cs-ad@test.kr"])).ver;
   expect((await db`select count(*)::int as n from admission.exemplar_files where track_id = ${S.tA} and source = 'auto'`)[0].n).toBe(1);
-  ver = 0;
+  ver = (await db`insert into admission.profiles (track_id, gifted_school) values (${S.tB}, '가상영재고') returning ver::int as ver`)[0].ver;
   for (const key of ["gifted_1st", "gifted_2nd", "gifted_final"]) ver = (await call(request, "admPassSave", { track_id: S.tB, key, value: "합", ver }, S["cs-ad@test.kr"])).ver;
   await db`insert into admission.profiles (track_id, result_1st, result_2nd, result_final) values (${S.tC}, '합', '합', '합')`;
 });
@@ -126,6 +128,28 @@ test("합격 사례(관리): 등록 방식 칸(초기·자동) · 제목 옆 전
   await qc.getByRole("button", { name: /뽑기 대기/ }).click();
   await expect(list.locator("tbody tr")).toHaveCount(1);
   await expect(auto.getByRole("button", { name: "뽑기 시작" })).toBeDisabled();
+});
+
+test("합격 사례: 뽑기가 실패한 사례는 칩을 켜지 않아도 까닭과 [다시 하기]가 보임 · 누르면 다시 뽑기를 부름", async ({ page }) => {
+  const [f] = await db`select id::int as id from admission.exemplar_files where track_id = ${S.tA} and source = 'auto'`;
+  const [j] = await db`insert into core.jobs (workspace_id, area, kind, target, status, message, error, created_by) values ('weiz', 'admission', 'ex_extract', ${db.json({ exemplar_file_id: f.id })}, 'failed', '', '가상 AI 응답 없음', 'owner@test.kr') returning id::text as id`;
+  await db`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do nothing`;
+  try {
+    await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
+    const auto = page.getByRole("table", { name: "합격 사례" }).getByRole("row", { name: /가상합격가/ });
+    await expect(auto).toContainText("뽑기 실패");
+    await expect(auto).toContainText("가상 AI 응답 없음");
+    await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button", { name: /^뽑기 실패/ })).toContainText("1");
+    await widths(page, "합격 사례 뽑기 실패", "01b_합격사례_뽑기실패");
+    let sent: J | null = null;
+    await page.route(API, async (r: Route) => { const b = r.request().postDataJSON() as J; if (b.action !== "admExExtractStart") return r.continue(); sent = b; return r.fulfill({ json: { ok: true, job_id: "x" } }); });
+    await auto.getByRole("button", { name: /뽑기 다시 하기$/ }).click();
+    await page.getByRole("dialog", { name: "뽑기 시작" }).locator(".btn.pri").click();
+    await expect.poll(() => [sent?.file_id, sent?.redo]).toEqual([f.id, true]);
+  } finally {
+    await db`delete from core.jobs where id = ${j.id}`;
+    await db`delete from core.settings where key in ('gemini_key', 'gemini_model')`;
+  }
 });
 
 test("합격 사례 [원본 보기]: 학생 생기부를 창 안에 그림(브라우저 PDF 보기 설정과 상관없이)", async ({ page }) => {

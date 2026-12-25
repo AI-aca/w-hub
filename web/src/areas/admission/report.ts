@@ -30,6 +30,8 @@ const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "선생
 const TERM_KO: Record<Stage, string> = { A: "1학년 2학기", B: "2학년 1학기", C: "2학년 2학기", ALL: "3학년 1학기" }; // ALL = 3-1까지(생기부 전체, 항목 116 고칠 것 3)
 const AREA_KO = ["학업역량", "진로적합성", "인성"];
 /** 남은 학기 최대 도달 숫자 아래 한 줄(원장님 12-22 17번): 더해지는 점수는 거의 개수로 세는 항목(활동 수 등)에서 나온다 — 셈은 옛 계산 그대로 */ const BEST_NOTE = "활동 개수를 늘렸을 때";
+/** 채워 넣은 점검 문장(서버 admission_advice.ts FINAL_CHECKS_FILL) 가운데 남은 학기가 있어야 맞는 둘 — 3-1까지 진단에는 실행 계획도 남은 학기도 없어 내지 않는다(이미 저장된 조언도, 총괄 12-25) */
+const TERM_CHECKS = ["위 실행 계획을 권장 학기에 맞춰 실행하고 교사와 기록 협의를 진행하십시오.", "남은 학기 전 과목 A를 유지하고 있는지 확인하십시오."];
 /** 감점 주의 고정 문구(원본 penaltyLines — AI 문장이 아니라 화면에 박힌 글). 24번·30번 항목이 있을 때 */
 const PENALTY: [number, string][] = [
   [24, "무단(미인정) 결석·지각·조퇴가 생기지 않도록 출결을 관리하십시오."],
@@ -191,7 +193,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
   const adv = r.advice;
   const adviceItems = adv ? html`
     <div class="dg-sum">${adv.summary}</div>
-    <div class="dg-sub"><b>우선 보완 항목별 방법</b><small>우선순위 순</small></div>
+    ${adv.items.length ? html`<div class="dg-sub"><b>우선 보완 항목별 방법</b><small>우선순위 순</small></div>` : nothing}
     ${adv.items.map((x) => html`<div class="dg-adv"><div class="dg-ar2"><b>${x.no != null ? `${x.no}. ` : ""}${x.title}</b>${x.right ? html`<span class="dg-w">${x.right}</span>` : nothing}</div><div>${x.advice}</div>
       ${x.examples.length ? html`<div class="dg-ex"><b>합격자 기록 사례</b><div class="dg-chips">${x.examples.map((e) => html`<span>${e}</span>`)}</div></div>` : nothing}</div>`)}`
     : html`<p class="dg-muted">조언을 만들지 못했습니다. ${can(app, "admission", "admin") ? html`<button class="btn sm noprint" ?disabled=${!!R.busy} @click=${() => void redo(app, w.did)}>다시 만들기</button>` : nothing}</p>`;
@@ -215,7 +217,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
   const page = (body: unknown) => html`<section class="dg-page">${head3}${body}${foot}</section>`;
   const rmPages = rm.kind === "new"
     // 남은 학기가 없으면 '매 학기 내신 방어' 할 일은 뺀다(더 반영될 학기가 없음)
-    ? page(html`${rmHead}<div class="dg-rt2">${(fin ? rm.tasks.filter((t) => t.term !== "매 학기") : rm.tasks).map(task)}</div>${blk("전체 점검 및 감점 주의", "실행 계획을 마친 뒤 확인 · 지켜야 할 점수", [...rm.finalChecks, ...penaltyLines])}`)
+    ? page(html`${rmHead}<div class="dg-rt2">${(fin ? rm.tasks.filter((t) => t.term !== "매 학기") : rm.tasks).map(task)}</div>${blk("전체 점검 및 감점 주의", fin ? "지켜야 할 점수" : "실행 계획을 마친 뒤 확인 · 지켜야 할 점수", [...(fin ? rm.finalChecks.filter((c) => !TERM_CHECKS.includes(c)) : rm.finalChecks), ...penaltyLines])}`)
     : rm.kind === "old"
     ? rm.terms.map((t, i) => page(html`${i === 0 ? rmHead : nothing}<div class="dg-rt"><div class="dg-rth"><span class="dg-pill">${t.term}학기</span>${t.focus ? html`<span class="f">${t.focus}</span>` : nothing}</div>${t.actions.map(act)}</div>${chk(t.checks)}${i === rm.terms.length - 1 ? blk("감점 주의", "지켜야 할 점수", penaltyLines) : nothing}`))
     : page(html`${rmHead}<p class="dg-muted">실행 계획이 아직 없습니다.</p>${blk("감점 주의", "지켜야 할 점수", penaltyLines)}`);

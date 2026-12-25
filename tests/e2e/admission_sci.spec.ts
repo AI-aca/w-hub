@@ -83,6 +83,8 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리
   const rows = (await call(request, "admList")).rows as J[];
   for (const k of ["A", "B", "R"]) S["t" + k] = rows.find((r) => r.student_id === S[k]).track_id;
   await call(request, "admProfileSave", { track_id: S.tR, ver: 0, is_reference: true });
+  // 합불은 그 구분의 지원학교가 있어야 고를 수 있다: 갑·을은 과학고 지원(영재학교 지원학교는 아래 시험에서 갑에게)
+  await db`insert into admission.targets (track_id, school_name) values (${S.tA}, '가상과학고'), (${S.tB}, '가상둘째과고')`;
   await call(request, "admEssaySchoolSave", { school_name: "가상과학고", school_year: null, include_spaces: true, questions: [{ label: "가상 자기주도", content: "가상 문항", limit_chars: 1500, details: [] }] });
   await call(request, "admSmsNoticeSave", { notice: "가상 추가 안내 문장" });
 });
@@ -117,6 +119,15 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await kind(page, "영재학교");
   await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "영재학교 지원학교", "영재학교 1차", "2차", "최종", "링크 복사", "문자 복사", "입시 정보 고치기"]);
   await expect(a.locator(".chip.mini")).toHaveText("과학고 불");
+  // 영재학교 지원학교가 없으면 영재학교 합불은 고르는 칸 대신 '-'(까닭은 마우스 글) — 지원학교를 넣으면 고를 수 있음
+  await expect(a.locator("select")).toHaveCount(0);
+  await expect(a.getByTitle("영재학교 지원학교를 먼저 넣으세요")).toHaveText(["-", "-", "-"]);
+  await clean(page, "합격·링크(영재학교, 지원학교 없음)");
+  await shot(page, "01a_영재학교_지원학교없음");
+  await db`update admission.profiles set gifted_school = '가상영재학교' where track_id = ${S.tA}`;
+  await page.goto("about:blank");
+  await page.goto("/#/weiz/apply");
+  await kind(page, "영재학교");
   await expect(a.getByLabel("가상과갑 영재학교 1차 합불"), "과학고 1차 '불'이어도 영재학교는 따로").toBeEnabled();
   await a.getByLabel("가상과갑 영재학교 1차 합불").selectOption("합");
   await expect(a.getByLabel("가상과갑 영재학교 2차 합불")).toHaveValue("대기");
@@ -188,7 +199,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await page.getByLabel("지원학교", { exact: true }).selectOption("가상과학고");
   await expect(page.locator(".content table.t tbody tr")).toHaveCount(1);
   await page.getByLabel("지원학교", { exact: true }).selectOption("-");
-  await expect(page.locator(".content table.t tbody tr")).toHaveCount(2);
+  await expect(page.locator(".content table.t tbody tr")).toHaveCount(1);
   await page.getByLabel("지원학교", { exact: true }).selectOption("");
   // 영재학교로 바꾸면 거르기도 영재학교 지원학교로
   await kind(page, "영재학교");

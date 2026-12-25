@@ -315,6 +315,9 @@ export default [
                (select count(*)::int from admission.exemplars e where e.file_id = f.id) as cases,
                exists (select 1 from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract' and d.status = 'done'
                        and d.target->>'exemplar_file_id' = f.id::text) as extracted,
+               -- 마지막 뽑기가 실패했으면 그 까닭(화면이 '뽑기 실패'와 [다시 하기]를 보임)
+               (select case when d.status = 'failed' then coalesce(nullif(d.error, ''), '까닭을 알 수 없음') end from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract'
+                       and d.target->>'exemplar_file_id' = f.id::text order by d.created_at desc limit 1) as failed,
                j.id as job_id, j.kind as job_kind
         from admission.exemplar_files f
         left join people.student_tracks t on t.id = f.track_id left join people.students s on s.id = t.student_id
