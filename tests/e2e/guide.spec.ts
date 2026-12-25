@@ -20,7 +20,7 @@ const CLIPS = `${import.meta.dirname}/../../web/src/shell/guide/clips`;
 const PRINTS = `${CLIPS}/prints.json`;
 const REC = process.env.GUIDE_CLIPS === "1";
 // 쉬는 중(총괄 공통 규칙, 2026-12-20 — 원장님 말씀 "두 번 일하지 않기"): 사용 안내 글·그림은 맨 끝 단계로 미뤘다. 화면을 바꾸는 동안
-//   ① 단계·그림 검사와 ② 단계 끝까지 눌러 보기는 돌리지 않는다(지우지 않음). 다시 켤 조건: 맨 끝 사용 안내 단계에서 글·그림을 고치고 다시 찍을 때
+//   ② 단계 끝까지 눌러 보기는 돌리지 않는다(지우지 않음. ① 단계·그림 짝 검사는 2026-12-25 사용 안내를 맞추며 다시 켰다 — 화면을 누르지 않아 화면이 바뀌어도 실패하지 않는다). 다시 켤 조건: 맨 끝 사용 안내 단계에서 글·그림을 고치고 다시 찍을 때
 //   PAUSED 를 false 로( GUIDE_CLIPS=1 로 찍을 때는 늘 돈다). 규칙바꾼기록 28절.
 const PAUSED = !REC;
 // GUIDE_ONLY=c-dash,c-focus : 그 일(하려는 일 id)의 그림만 새로 찍는다. 앞 일이 넣은 자료를 뒤 일이 쓰므로 나머지도 눌러는 보되 찍지 않고, 그림 · 지문은 있던 것을 둔다
@@ -28,7 +28,7 @@ const ids = (v?: string): string[] => (v ?? "").split(",").map((x) => x.trim()).
 const ONLY = ids(process.env.GUIDE_ONLY);
 // GUIDE_SKIP=c-pick,… : 누르지도 않고 건너뛴다(GUIDE_ONLY 와 함께, 고른 일이 그 일의 자료를 쓰지 않을 때만 — 짧게 끝내려고)
 const SKIP = ONLY.length ? ids(process.env.GUIDE_SKIP) : [];
-const PAUSE_WHY = "사용 안내 단계·그림 검사는 맨 끝 단계까지 쉼(규칙바꾼기록 28절)";
+const PAUSE_WHY = "사용 안내 단계 눌러 보기는 맨 끝 단계까지 쉼(규칙바꾼기록 28절)";
 const MAX = 300 * 1024;
 const CLIP_SIZE = { width: 720, height: 450 };
 const OUT = process.env.SHOTS_DIR;
@@ -45,7 +45,6 @@ test("준비: 가상 자료(작업공간·센터 가명, 학생 6명, 모의고�
 });
 
 test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(300KB 이하) + 화면 뼈대 지문, 남는 그림 없음", () => {
-  test.skip(PAUSED, PAUSE_WHY);
   const clips = allClips();
   expect(new Set(clips).size, "그림 이름이 겹침").toBe(clips.length);
   const tasks = clipTasks();
@@ -240,7 +239,7 @@ test("홈·관리 '이 메뉴 사용법': 하려는 일·단계·그림 · 관�
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   const home = BY_MENU.home.tasks, adm = BY_MENU.admin.tasks;
   expect(home.map((t) => t.id)).toEqual(["h-todo", "h-view"]);
-  expect(adm.map((t) => t.id)).toEqual(["a-users", "a-org", "a-logs", "a-settings"]);
+  expect(adm.map((t) => t.id)).toEqual(["a-users", "a-org", "a-logs", "a-settings", "a-merge"]);
   expect(adm.every((t) => t.owner), "관리 일은 모두 원장 계정만").toBe(true);
   // 원장: 홈
   await open(page, `/#/${WS}/home`);
@@ -391,7 +390,7 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   await topBtn(page).click();
   await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 일일보고" })).toHaveAttribute("aria-selected", "true");
   await eachTask(page, dl);
-  await titles(page).filter({ hasText: dl[1].title }).click();
+  await titles(page).filter({ hasText: dl.find((t) => t.id === "d-view")!.title }).click();
   await snap(page, "g14_사용안내_일일보고_1440");
   await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
   await expect(guide(page)).toHaveCount(0);
@@ -413,7 +412,7 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   // 권한: 열람 = 우수자 명단·추이 / 주별·월별 보기, 입력 = 성적·문항 입력·시험지로 AI 분석까지 / 오늘 보고 적기까지(달 마감·일일보고 설정은 관리만)
   for (const [email, nIds, dIds] of [
     [USERS.viewer, ["n-honor", "n-trend", "n-stats", "n-qstats"], ["d-view"]],
-    [USERS.editor, ["n-input", "n-paper", "n-honor", "n-trend", "n-stats", "n-qstats", "n-ai", "n-ai-hx"], ["d-day", "d-view"]],
+    [USERS.editor, ["n-input", "n-paper", "n-honor", "n-trend", "n-stats", "n-qstats", "n-ai", "n-ai-ok", "n-ai-hx"], ["d-day", "d-both", "d-view"]],
   ] as const) {
     const p = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
     await open(p, `/#/${WS}/naesin/stats?${q}`, 1440, 900, { email, name: email });

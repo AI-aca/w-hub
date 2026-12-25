@@ -66,3 +66,11 @@ export function errRow(d: HTMLElement): ErrRow {
     closed: () => { const l = msgs; msgs = []; gen++; if (Date.now() - at < READ_MS) for (const m of l) lost(m); },
   };
 }
+
+/** 화면(알림 · 본문 · 창 · 시작 틀)이 이 실패 글을 이미 보이고 있는가 — 공용 실패 띠를 겹치지 않게(net.ts fail) */
+export function shownSomewhere(msg: string): boolean {
+  const key = msg.slice(0, 24);
+  // .gatepage = 시작·로그인 틀(시작 요청이 실패하면 그 화면이 까닭과 [다시 시도]를 보인다 — 띠를 겹치지 않게)
+  for (const el of document.querySelectorAll<HTMLElement>("#toasts .toast.bad, main, dialog[open], .gatepage")) if (el.innerText.includes(key)) return true;
+  return false;
+}

@@ -8,6 +8,7 @@ import { stuSlot } from "../../shell/stuslot";
 import { onAccessChange } from "../../shell/permwatch";
 import { cameBackStale, freshStart, newFresh } from "../../shell/fresh";
 import { stillHere, type StuTab, stuTabHref } from "../../shared/core/sturoute";
+import { failHandled } from "../../shared/ui/net";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { type App, centersOf } from "../../shell/app";
@@ -159,6 +160,7 @@ export async function loadDetail(app: App, id: string): Promise<void> {
     // 입시 메뉴 주소로 바로 들어왔는데 학생 권한으로는 못 여는 학생(담당 센터 밖 403·학생 영역 꺼짐): 오류 대신 예전 입시 학생 화면으로(#193 검수 2)
     const r = parseRoute();
     if (e instanceof ApiError && (e.status === 403 || e.code === "area_closed") && isAdmMenu(r.menu) && r.parts[0] === id) {
+      failHandled("studentGet"); // 예상한 403 — '불러오지 못했습니다' 띠를 띄우지 않는다(예전 입시 학생 화면이 열림)
       stuSlot.away.add(id); S.detailId = ""; app.redraw(); return;
     }
     S.detailErr = errMsg(e); // 목록으로 말없이 돌아가지 않고 그 자리에 까닭과 [다시 시도](화면_기준 4-10)
