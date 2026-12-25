@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 사용 안내 그림 만들기(명령 하나): npm run guide:clips
 #   시험 DB(가상 자료)·시험 서버를 띄우고, tests/e2e/guide.spec.ts 를 GUIDE_CLIPS=1 로 돌려 단계마다 실제 화면을 눌러 영상(WebM)을 새로 찍는다
-#   (web/src/shell/guide/clips/<단계>.webm, 보이는 마우스 포함). 이어서 같은 시험을 보통으로 한 번 더 돌려 그림 파일·크기(300KB 이하)·창을 확인한다.
+#   (web/src/shell/guide/clips/<단계>.webm, 보이는 마우스 포함). 이어서 같은 시험을 보통으로 한 번 더 돌려 그림 파일·크기(700KB 이하)·창을 확인한다.
 #   몇 가지 일만 다시 찍기: GUIDE_ONLY=c-dash,c-focus npm run guide:clips (앞 일은 눌러만 보고 그림은 그대로)
 #     고른 일이 쓰지 않는 앞 일은 GUIDE_SKIP=g-menu,… 로 건너뛴다. 도중에 멈추면 끝낸 일은 남고, 못 찍은 일을 'GUIDE_ONLY=…' 로 알려 준다
 #   단계의 단추가 화면에서 없어졌으면 그 자리에서 실패한다(그림이 화면과 어긋난 채 남지 않게).
