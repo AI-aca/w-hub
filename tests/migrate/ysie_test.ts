@@ -8,6 +8,7 @@ import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시�
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
 import { centerAliasOpt, decideOpt, extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";
+import { loadOver } from "./conflict_kit.ts";
 import job, { BY, REF, SMS_KEY_B } from "../../tools/migrate/jobs/ysie.ts";
 import { assignmentsOf, asgAnswersOf, basisOf, matOf, YSIE_LINK_RE } from "../../tools/migrate/jobs/ysie_derive.ts";
 import { compareYsie } from "../../tools/migrate/ysie_compare.ts";
@@ -293,7 +294,7 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
       await sql`update admission.materials set school_name = '하늘외고' where legacy_key like 'ysie.mat:%' and school_name = ''`;
       await sql`update admission.annotations set memo = '가상 사람 고침', updated_at = now() + interval '1 second' where legacy_key = ${REF.ann + U(1)}`;
       const c0 = await counts(), d2 = await extract(job, URL);
-      const r = await load(job, URL, d2, { apply: true, runBy: "test", opts }) as J;
+      const r = await loadOver(1, job, URL, d2, { apply: true, runBy: "test", opts }) as J;
       eq(await counts(), { ...c0, e: c0.e + 1, mis: c0.mis + 1, m: c0.m + 1 }, "새 줄 2개 + 새 입학요강 1개만");
       eq((await sql`select count(*)::int as n from admission.materials where legacy_key like 'ysie.mat:%' and school_name = '하늘외고'`)[0].n, 1, "사람이 고친 학교는 덮지 않음");
       await sql`update admission.materials set school_name = '' where legacy_key like 'ysie.mat:%' and school_name = '하늘외고'`;
@@ -312,7 +313,7 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
       await sql`insert into public.teacher_feedbacks (id, student_link, question_no, version_label, feedback, created_at, updated_at) values
         (${U(9)}, ${LINK.a}, '', '별빛국제고', '가상 문항 없는 피드백', ${T(55)}, ${T(55)})`;
       const c0 = await counts(), d3 = await extract(job, URL);
-      const r = await load(job, URL, d3, { apply: true, runBy: "test", opts }) as J;
+      const r = await loadOver(3, job, URL, d3, { apply: true, runBy: "test", opts }) as J;
       eq(await counts(), { ...c0, mid: c0.mid + 2, asga: c0.asga + 1 }, "날짜 2개(쉬는 시간·면접관 빈 날짜 포함)·번호로 단 답 1개");
       const cu = r.report.catchup;
       eq([cu.by_type.mid.add, cu.by_type.mis.fix, cu.by_type.mis.conflict, cu.by_type.asga.add], [2, 1, 2, 1]);

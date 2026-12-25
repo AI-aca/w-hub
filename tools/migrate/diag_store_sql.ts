@@ -12,11 +12,12 @@
 //   commit 이 false 면 끝에 되돌린다(rollback). 실서버 안전장치(--live-ok)는 diag.ts 가 접속 전에 본다.
 import postgres from "postgres";
 import { pgOptions } from "./conn.ts";
+import { planDetails, splitLeft } from "./diag_details.ts";
 import { parentKey } from "./diag_project.ts";
 import { BANNER_KEY, type Kind, KINDS, type Rec } from "./diag_sheet.ts";
 import { type Entry, foreignParents, type Ledger, loadLedger, readKind, type Tx } from "./diag_sql_read.ts";
 import { fpOf, Writer, WS } from "./diag_sql_write.ts";
-import type { DiagStore, DiagTx } from "./diag_store.ts";
+import type { DetailImpact, DiagStore, DiagTx } from "./diag_store.ts";
 import { assertWhub, type Target } from "./run.ts";
 
 /** 넣는 차례(부모 먼저). 지우기는 거꾸로 */
@@ -40,6 +41,11 @@ export class SqlTx implements DiagTx {
 
   upsert(kind: Kind, recs: Rec[]) { this.ops.push({ t: "put", k: kind, recs }); return Promise.resolve(); }
   remove(kind: Kind, keys: string[]) { this.ops.push({ t: "del", k: kind, keys }); return Promise.resolve(); }
+
+  /** 문항별상세를 쓰면 바뀌는 줄 수(읽기만) · 이 트랜잭션에서 실제로 바뀐 줄 수(모은 쓰기를 먼저 씀) */
+  detailPlan(put: Rec[], del: string[]) { return planDetails(this.tx, this.l, put, del); }
+  splitLeft(put: Rec[], del: string[], skip: Rec[], now: DetailImpact) { return splitLeft(this.tx, this.l, put, del, skip, now); }
+  async detailDone() { await this.flush(); return { ...this.w.det.done }; }
 
   /** 모은 쓰기를 차례대로 */
   async flush() {

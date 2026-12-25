@@ -188,8 +188,16 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await expect(tx.getByLabel("1번 문항 1번째 글")).toHaveValue("가상 문항 글");
   await expect(tx.getByRole("button", { name: "이 쪽 원문 저장" })).toBeDisabled();
   await shot(page, "ai_05b_원문보기_1440");
+  // 부정 낱말 발문인데 밑줄 표시가 없으면 확정 전에 확인할 것에 문항 번호와 함께(lib/exam_ai_look.ts)
+  await expect(todo).not.toContainText("밑줄:");
+  await tx.getByLabel("1번 문항 1번째 글").fill("가상 문항 가운데 옳지 않은 것은?");
+  await tx.getByRole("button", { name: "이 쪽 원문 저장" }).click();
+  await expect(tx.getByRole("button", { name: "이 쪽 원문 저장" })).toBeDisabled();
   await tx.getByRole("button", { name: "닫기" }).first().click();
   await expect(tx).toHaveCount(0);
+  await expect(todo).toContainText("밑줄: 1번 — 시험지에 밑줄 친 낱말이 있는데 빠졌는지 확인해 주세요");
+  await expect(rv.getByRole("button", { name: "확정 저장" })).toBeDisabled();
+  await shot(page, "ai_05d_밑줄확인_1440");
   await ackAll(rv);
   figureOn("f1p1");
   await rv.getByRole("button", { name: "확정 저장" }).click();

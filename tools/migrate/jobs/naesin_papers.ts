@@ -248,6 +248,7 @@ select jsonb_build_object(
      'subject_layout_mismatch', (select count(*) from su where su.wid is not null and su.wlayout <> su.layout),
      'conflict_exams', (select count(*) from xe where action = 'conflict'),
      'bad_values', (select coalesce(jsonb_object_agg(k, n), '{}') from bad where n > 0)),
+  'conflict_examples', jsonb_build_object('conflict_exams', (select coalesce(jsonb_agg(ref), '[]') from (select ref from xe where action = 'conflict' order by ref limit 5) q)),
   'stops', (select coalesce(jsonb_agg(w), '[]') from (
      select '옛 센터를 새 사이트에서 찾지 못함 ' || count(*) || '곳' as w from cm where center_id is null having count(*) > 0
      union all select '옛 센터 글자가 새 사이트의 여러 센터에 맞음 ' || count(*) || '곳' from cm where hits > 1 having count(*) > 0
@@ -311,7 +312,8 @@ perform pg_advisory_xact_lock(hashtext('paper|' || k)) from (
 perform 1 from exam_analysis.papers p where p.workspace_id in ('weiz', 'yonsei') and p.legacy_ref like 'naesin.exams:%' order by p.id for update;
 create temp table _xe on commit drop as with ${CTE} select ref, j, region, ws, sid, pid, action, qn, have from xe;
 select count(*) into v_n from _xe where action = 'conflict';
-if v_n > 0 then raise exception '같은 학교·학년도·과목·학년·학기·시험의 W-HUB 시험(옮긴 것이 아님)이 이미 있어 아무것도 넣지 않았습니다: %개', v_n; end if;
+if v_n > 0 then raise exception '같은 학교·학년도·과목·학년·학기·시험의 W-HUB 시험(옮긴 것이 아님)이 이미 있어 아무것도 넣지 않았습니다: %개(예: %)', v_n,
+  (select string_agg(ref, ', ') from (select ref from _xe where action = 'conflict' order by ref limit 5) q); end if;
 -- 5) 시험·문항: 새로 채울 시험(refresh)은 내용을 바꾸고, 새 시험은 만든다. 저장 시각은 옛 시각(목록의 '마지막 저장'), 마지막 저장자 글자 = 옛 저장자(legacy_by)
 update exam_analysis.papers p set school_id = x.sid, school_year = (x.j->>'year')::int, subject = x.j->>'subject', grade = (x.j->>'grade')::int,
        semester = (x.j->>'semester')::int, period = x.j->>'term', author = x.j->>'author', comment = x.j->>'comment', memo = x.j->>'memo', legacy_by = x.j->>'by',

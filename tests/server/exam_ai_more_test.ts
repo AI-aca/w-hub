@@ -326,6 +326,24 @@ Deno.test({ name: "Rv286 ②③④: 점검 91건이어도 loose 가 확인 거�
   await cancel(id);
 }});
 
+Deno.test({ name: "시험지와 견주어 볼 곳(밑줄·선지): 확정 전 확인 거리로 막고, 원문을 고치면 그 문항만 빠짐", ...opts, fn: async () => {
+  const words = { type: "choices", labels: ["①", "②", "③"], items: ["사과", "배", "감"] };
+  const q = (number: string, t: string, c: J = words) => ({ number, points: "4", blocks: [{ type: "text", text: t }, c] });
+  const page1 = [q("1", "가상 과일로 옳지 않은 것은?"), q("2", "값이 될 수 없는 것은?"), q("3", "값은?", { ...words, items: ["16", "-8", "13"] })];
+  const id = await start("ed", key("사랑중"), [{ meta: META({ school: { text: "사랑중학교" } }), qs: page1 }]);
+  const g = await wait(id, ["review"]), looks = (x: J) => x.checks.todo.filter((t: J) => kind(t.key) === "look").map((t: J) => t.text.split(" — ")[0]);
+  eq(looks(g), ["밑줄: 1번, 2번", "선지: 3번"], JSON.stringify(g.checks.todo));
+  const others = g.checks.todo.map((t: J) => t.key).filter((k: string) => kind(k) !== "look");
+  const n = ok200(await W("ed", "anaAiConfirm", { run_id: id, draft_ver: g.run.draft_ver, acks: others }));
+  eq([n.need_ack, n.todo.map((t: J) => kind(t.key))], [true, ["look", "look"]], "확인하지 않으면 확정 안 됨");
+  const p = g.pages[0], questions = structuredClone(p.transcript.questions);
+  questions[0].blocks[0].text = "가상 과일로 옳지 <u>않은</u> 것은?";
+  questions[2].blocks[1].items[0] = "-16";
+  ok200(await W("ed", "anaAiPageEdit", { run_id: id, page_key: p.page_key, base: p.ea ?? "", transcript: { ...p.transcript, questions } }));
+  eq(looks(ok200(await W("ed", "anaAiGet", { run_id: id }))), ["밑줄: 2번"]);
+  await cancel(id);
+}});
+
 Deno.test({ name: "한글 변환 전용(결정 1): ①② 뒤 검수(원문) · ③ 부르지 않음 · 확정 막음 · anaAiHwpx 원문 · 중복 경고 없이 시작 · 이어 하기로 ③④ → 보통 검수", ...opts, fn: async () => {
   AI.calls.length = 0;
   // 저장된 시험이 있어도 한글 변환 전용은 중복 경고 없이 시작(저장된 시험을 바꾸지 않음)

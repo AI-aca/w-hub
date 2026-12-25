@@ -1,7 +1,7 @@
 // 온라인 진단 옛 자료(받은 엑셀·시트) → 14종 옮길 줄 · 정규화(일부러 다름) · 개수/sha256 전수 대조 시험(DB 없음). 설계 Dg8 4-4·4-5.
 // 모든 이름·학급·지시문·코드 값은 가상(tests/migrate/diag_kit.ts).
 //   cd tests/migrate && deno test diag_test.ts
-import { deepStrictEqual, ok, strictEqual, throws } from "node:assert";
+import { deepStrictEqual, ok, rejects, strictEqual, throws } from "node:assert";
 import { canonical, compareDiag, reportLines } from "../../tools/migrate/diag_compare.ts";
 import { backupKey, type DiagSource, isSecretKey, KINDS, parseDiag, type Records, s, sheetFromJson } from "../../tools/migrate/diag_sheet.ts";
 import { driveId } from "../../tools/migrate/diag_sheet_bank.ts";
@@ -520,6 +520,41 @@ Deno.test("학생DB 머리글: '(JSON)' 이 붙은 이름·안 붙은 이름 모
   odd.folders[0].students![0].rows[0][S_HEAD.indexOf("AI_영역코멘트(JSON)")] = "영역별 의견";
   strictEqual(parseDiag(odd).notes["학생DB 모르는 머리 칸(읽지 않음): 영역별 의견"], 1);
   strictEqual(Object.keys(parseDiag(src).notes).filter((k) => k.includes("모르는 머리 칸")).length, 0);
+});
+
+Deno.test("문항별상세 빈 영역·난이도: 같은 시험지·같은 번호 문제은행 문항 값으로 채움 · 적힌 값은 그대로 · 문항이 없거나 번호가 겹치면 빈칸으로 두고 셈", () => {
+  const raw = parseDiag(fakeSource()).records, full = projectDiag(raw, 2026);
+  deepStrictEqual(full.filled, { attempts: 0, rows: 0, left_blank: 0 });
+  type It = Record<string, unknown>;
+  const itemsOf = (rs: typeof raw, i: number) => rs.item_details[i].data.items as It[];
+  const src = structuredClone(raw), a = itemsOf(src, 0), b = itemsOf(src, 1);
+  for (const x of a) Object.assign(x, { section: "", difficulty: "" });
+  Object.assign(b[0], { difficulty: "" }); // 난이도만 빈칸 → 난이도만 채움
+  Object.assign(b[1], { section: "적힌영역", difficulty: "" });
+  const got = projectDiag(src, 2026);
+  deepStrictEqual(got.filled, { attempts: 2, rows: a.length + 2, left_blank: 0 });
+  deepStrictEqual(got.records.item_details[0], full.records.item_details[0]); // 처음부터 적혀 있던 것과 같은 꼴
+  deepStrictEqual(itemsOf(got.records, 1)[0], itemsOf(full.records, 1)[0]);
+  deepStrictEqual([itemsOf(got.records, 1)[1].section, itemsOf(got.records, 1)[1].difficulty], ["적힌영역", itemsOf(full.records, 1)[1].difficulty]);
+  // 문제은행에 그 번호가 없거나(1번) 둘이면(2번) 짐작하지 않음 — 다른 시험지의 같은 번호도 쓰지 않음
+  const paper = src.item_details[0].data.paper, mine = src.questions.filter((q) => q.data.paper === paper);
+  src.questions = src.questions.filter((q) => q !== mine[0]);
+  src.questions.push({ key: `${mine[1].key}x`, data: { ...mine[1].data } });
+  const odd = projectDiag(src, 2026), oi = itemsOf(odd.records, 0);
+  deepStrictEqual([oi[0].section, oi[0].difficulty, oi[1].section, oi[1].difficulty], ["", "", "", ""]);
+  strictEqual(oi[2].section, itemsOf(full.records, 0)[2].section);
+  strictEqual(odd.filled.left_blank, 4); // 응시 둘 × 문항 둘
+});
+
+Deno.test("넣기 핵심: 문항별상세가 바꾼 줄 수가 미리보기와 다르면 멈추고 아무것도 넣지 않음", async () => {
+  const src = projectDiag(parseDiag(fakeSource()).records, 2026).records, base = memoryDb();
+  const none = { scores_relinked: 0, scores_changed: 0, scores_inserted: 0, scores_deleted: 0, items_inserted: 0, items_deleted: 0 };
+  const wrap = (deleted: number): DiagStore => ({
+    transaction: (fn, commit) => base.transaction((tx) => fn({ ...tx, detailPlan: () => Promise.resolve({ ...none }), detailDone: () => Promise.resolve({ ...none, scores_deleted: deleted }) }), commit),
+  });
+  await rejects(runDiag(wrap(3), src, true), /미리보기와 달라/);
+  strictEqual(base.commits, 0);
+  deepStrictEqual((await runDiag(wrap(0), src, true)).plan.details, none);
 });
 
 Deno.test("시험 학년도: 넘긴 연도를 모든 시험지에 그대로 — 만든 날·지운 날·돌린 날에서 짐작하지 않음", () => {

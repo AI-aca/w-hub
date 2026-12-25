@@ -4,6 +4,7 @@
 //   학생 개인정보는 SQL 글자에 넣지 않고 매개변수로만 보낸다.
 import { createHash } from "node:crypto";
 import { canonical } from "./diag_compare.ts";
+import { DetailWriter } from "./diag_details.ts";
 import { mediaTarget } from "./diag_media.ts";
 import type { Kind, Rec } from "./diag_sheet.ts";
 import { JOB, type Ledger, type Tx, WS } from "./diag_sql_read.ts";
@@ -21,7 +22,9 @@ type J = Parameters<Tx["json"]>[0];
 
 /** 쓰기에 필요한 것: 장부(쓰면서 함께 고침) */
 export class Writer {
-  constructor(private tx: Tx, private l: Ledger) {}
+  /** 문항별상세 쓰기(바뀐 줄 수를 셈) */
+  readonly det: DetailWriter;
+  constructor(private tx: Tx, private l: Ledger) { this.det = new DetailWriter(tx, BY); }
   private wid(k: Kind, key: string): number | null { return this.l.get(k)!.get(key)?.wid ?? null; }
   private paperId(key: unknown): number {
     const id = this.wid("papers", s(key)) ?? this.wid("deleted_papers", s(key));
@@ -51,6 +54,7 @@ export class Writer {
       const wid = await this.one(k, r.key, r.data, old);
       await this.mark(k, r.key, wid, r.data);
     }
+    if (k === "item_details") await this.det.sweep();
   }
 
   private async one(k: Kind, key: string, d: D, old: number | null): Promise<number> {
@@ -173,29 +177,11 @@ export class Writer {
     }
   }
 
-  /** 문항별상세: 응시 줄의 문항 점수를 모두 지우고 다시 넣는다. 문항(assess.items)은 시험마다 'diag' 과목 아래 (차례·번호·영역·만점·난이도)가 같으면 함께 씀 */
+  /** 문항별상세: 있던 문항 점수 줄은 고쳐 잇고, 없던 것만 넣는다(diag_details.ts) */
   private async details(key: string, d: D): Promise<number> {
-    const tx = this.tx, att = this.wid("attempts", key.replace(/^det:/, "att:"));
+    const att = this.wid("attempts", key.replace(/^det:/, "att:"));
     if (att == null) throw new Error(`문항별상세의 응시 줄이 없습니다(${key}).`);
-    const aid = await this.assessId(d.paper);
-    await tx`insert into assess.sections (assessment_id, key, name) values (${aid}, 'diag', '진단') on conflict (assessment_id, key) do nothing`;
-    const [{ id: sec }] = await tx`select id::float8 as id from assess.sections where assessment_id = ${aid} and key = 'diag'`;
-    const items = ((d.items ?? []) as D[]).map((i, k) => ({ ...i, i: k }));
-    await tx`delete from assess.item_scores where attempt_id = ${att}`;
-    if (items.length) {
-      const src = tx.json(items as unknown as J);
-      await tx`insert into assess.items (assessment_id, section_id, no, area, max, sort, difficulty)
-        select ${aid}, ${sec}, x.no, x.section, x.max, x.i, x.difficulty
-        from jsonb_to_recordset(${src}::jsonb) as x(i int, no text, section text, max numeric, difficulty text)
-        where not exists (select 1 from assess.items t where t.assessment_id = ${aid} and t.section_id = ${sec} and t.sort = x.i and t.no = x.no and t.area = x.section
-          and t.max = x.max and t.difficulty = x.difficulty and t.bank_question_id is null)`;
-      await tx`insert into assess.item_scores (attempt_id, item_id, score, answer, correct, ai_graded, feedback, updated_by)
-        select ${att}, t.id, x.score, x.answer, x.correct, x.ai_graded, x.feedback, ${BY}
-        from jsonb_to_recordset(${src}::jsonb) as x(i int, no text, section text, max numeric, difficulty text, score numeric, answer text, correct boolean, ai_graded boolean, feedback text)
-        cross join lateral (select t.id from assess.items t where t.assessment_id = ${aid} and t.section_id = ${sec} and t.sort = x.i and t.no = x.no and t.area = x.section
-          and t.max = x.max and t.difficulty = x.difficulty and t.bank_question_id is null order by t.id limit 1) t`;
-    }
-    await this.dropOrphanItems(aid);
+    await this.det.write(await this.assessId(d.paper), att, (d.items ?? []) as D[]);
     return att;
   }
 
@@ -203,12 +189,6 @@ export class Writer {
   private async bannerFree() {
     const [o] = await this.tx`select updated_by from core.brand_assets where workspace_id = ${WS} and slot = 'banner' and center_id is null and updated_by <> ${BY}`;
     if (o) throw new Error(BANNER_MOVED);
-  }
-
-  /** 'diag' 과목 아래 문항 점수가 하나도 없는 옮긴 꼴 문항(문제은행 문항과 잇지 않은 것)을 지운다 */
-  private async dropOrphanItems(aid: number) {
-    await this.tx`delete from assess.items i using assess.sections c where c.id = i.section_id and c.assessment_id = ${aid} and c.key = 'diag'
-      and i.bank_question_id is null and not exists (select 1 from assess.item_scores s where s.item_id = i.id)`;
   }
 
   /** 옮긴 줄 지우기(장부에서도) */
@@ -228,12 +208,7 @@ export class Writer {
         case "bundles": await tx`delete from bank.bundles where id = any(${wids}::bigint[])`; break;
         case "questions": await tx`delete from bank.questions where id = any(${wids}::bigint[])`; break;
         case "attempts": await tx`delete from assess.attempts where id = any(${wids}::bigint[])`; break;
-        case "item_details": {
-          const as = await tx`select distinct assessment_id::float8 as a from assess.attempts where id = any(${wids}::bigint[])`;
-          await tx`delete from assess.item_scores where attempt_id = any(${wids}::bigint[])`;
-          for (const r of as) await this.dropOrphanItems(Number(r.a));
-          break;
-        }
+        case "item_details": await this.det.remove(wids); break;
         case "comments": await tx`delete from assess.attempt_comments where id = any(${wids}::bigint[])`; break;
         case "prompts": await tx`delete from ai.prompts where id = any(${wids}::bigint[])`; break;
         case "banner": // 옮긴 그대로인 배너만 지운다(그 사이 화면에서 바꿨으면 멈추고 되돌림 — 검수 Rv288 L3)

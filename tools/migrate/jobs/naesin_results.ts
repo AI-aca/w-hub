@@ -338,6 +338,7 @@ select jsonb_build_object(
      union all select '새 사이트에서 따로 만든 같은 시험 단위 ' || count(*) || '개' from wu where action = 'conflict' having count(*) > 0
      union all select '한 시험에 같은 학생이 두 줄이 되는 곳 ' || count(*) || '건' from dupk having count(*) > 0
      union all select '칸 한도를 넘는 값이 있음 ' || sum(n) || '건(blockers.bad_values)' from bad having sum(n) > 0) q),
+  'conflict_examples', jsonb_build_object('conflict_units', (select coalesce(jsonb_agg(unit), '[]') from (select unit from wu where action = 'conflict' order by unit limit 5) q)),
   'blockers', jsonb_build_object(
      'centers_missing', (select coalesce(jsonb_agg(region), '[]') from cm where center_id is null),
      'centers_ambiguous', (select count(*) from cm where hits > 1),
@@ -408,7 +409,8 @@ insert into people.merge_queue (workspace_id, source, source_key, payload, candi
 -- 4) 시험 단위: 바라는 줄과 비교해 같으면 그대로, 다르면 새로 채움(학생 잇기 바뀜 포함), 고친 시험은 그대로
 create temp table _xu on commit drop as with ${CTE} select unit, ws, center_id, center_name, region, year, sem, term, subject, n, aid, state from xu;
 select count(*) into v_n from _xu where state = 'conflict';
-if v_n > 0 then raise exception '같은 센터·학년도·학기·시험·과목의 W-HUB 내신 시험(옮긴 것이 아님)이 이미 있어 아무것도 넣지 않았습니다: %개', v_n; end if;
+if v_n > 0 then raise exception '같은 센터·학년도·학기·시험·과목의 W-HUB 내신 시험(옮긴 것이 아님)이 이미 있어 아무것도 넣지 않았습니다: %개(예: %)', v_n,
+  (select string_agg(unit, ', ') from (select unit from _xu where state = 'conflict' order by unit limit 5) q); end if;
 alter table _xu add column action text;
 update _xu u set action = case when u.state <> 'clean' then u.state
   when coalesce((select jsonb_agg(${WANT(`'${REF}' || r.id`, "r.stu::text", "r")} order by r.id collate "C") from _rs r where r.unit = u.unit), '[]')
