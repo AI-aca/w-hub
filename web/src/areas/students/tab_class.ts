@@ -3,7 +3,7 @@
 // 값(최종·등수·평균·약한 과목·집중관리)은 서버가 평가 대시보드·집중관리 화면과 같은 함수로 낸 것 그대로(화면에서 다시 계산하지 않음).
 // 건너가기: 과정 → 실전특강 › 학생·반편성(수업 권한이 없으면 평가 대시보드), 리포트 차수 → 학생 리포트(학기·반·차수), 집중관리 → 집중관리.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { MOCK_MEAN } from "../../shared/core/class_words";
+import { MOCK_MEAN } from "../../shared/core/mock_mean";
 import { href } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { dt, ymd } from "../../shared/ui/ui";

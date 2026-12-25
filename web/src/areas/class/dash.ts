@@ -30,7 +30,8 @@ import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { mockHow, mockSkipTable } from "./mockskip";
-import { EV, MOCK_MEAN } from "../../shared/core/class_words";
+import { EV } from "../../shared/core/class_words";
+import { MOCK_MEAN } from "../../shared/core/mock_mean";
 import { careCount, careHref, evalTabs } from "./care";
 import { SEL_FIT } from "./syllabus";
 
