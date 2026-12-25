@@ -268,16 +268,18 @@ table.g td.ai-out,table.g td.ai-out select{background:var(--bad-soft);color:var(
 /* 문항 입력 표 최소 폭: 768 이상 960(본문 폭을 채움), 767 아래는 칸 너비 합(옆으로 밀어 보는 폭 — 칸을 줄이면 단원 고르기 글이 잘림, 항목 117 총괄 msg_4d54a2e12db3) */
 table.g.qin{min-width:960px}
 @media (max-width:767px){table.g.qin{min-width:1240px}}
-/* 올리기 · 내리기 · 삭제는 오른쪽에 붙여 둔다: 폭 1280 에서는 칸 너비 합이 상자보다 199px 넓어 세 칸이 상자 밖에 숨었다(총괄 결정 12-25). 칸 너비는 글꼴이 넓은 컴퓨터에서도 단추가 들어가는 값. 흐림 띠는 붙은 세 칸(216px) 왼쪽으로.
+/* 올리기 · 내리기 · 삭제는 오른쪽에 붙여 둔다: 폭 1280 에서는 칸 너비 합이 상자보다 199px 넓어 세 칸이 상자 밖에 숨었다(총괄 결정 12-25). 칸 너비는 글꼴이 넓은 컴퓨터에서도 단추가 들어가는 값. 붙은 세 칸의 머리는 다른 머리 칸(z 2)보다 위에 둔다(아래에 깔려 올리기 · 내리기 · 삭제 글이 안 보이던 것 — 총괄 12-25) 왼쪽으로.
    767 아래는 붙은 칸이 화면 절반을 덮으므로 그대로 옆으로 밀어 쓴다 */
 @media (min-width:768px){
   table.g.qin :is(th,td):nth-last-child(-n+3):is(.act,.acth){position:sticky;background:var(--panel);box-sizing:border-box;z-index:1}
-  table.g.qin thead .acth{background:var(--th-plain);z-index:3}
+  table.g.qin thead .acth:nth-last-child(-n+3){background:var(--th-fill);z-index:3}
   table.g.qin :is(.act,.acth):nth-last-child(3){right:148px;width:68px;min-width:68px;max-width:68px;box-shadow:inset 1px 0 0 var(--line)}
   table.g.qin :is(.act,.acth):nth-last-child(2){right:68px;width:80px;min-width:80px;max-width:80px}
   table.g.qin :is(.act,.acth):nth-last-child(1){right:0;width:68px;min-width:68px;max-width:68px}
   .gridwrap[data-more*="r"]:has(table.qin .act)::after{left:calc(100% - 248px + var(--more-l,0px))}
 }
+/* 상자보다 표가 넓은 폭: 문항 내용 · 비고 머리를 왼쪽에 맞춰, 붙은 칸이 뒤쪽을 덮어도 앞 글자가 보이게 */
+@media (min-width:768px) and (max-width:1599px){main .gridwrap table.g.qin thead th.l{text-align:left}}
 /* 단원 고르기는 긴 이름이 한 줄로 다 보이는 폭 아래로 줄지 않게(1366 에서 표 폭을 나눌 때 단원 칸만 125px 로 줄어 '[중2] 수와 식 (2' 에서 잘렸음 — 총괄 msg_bfe8e75ddbca). 남는 칸(문항 내용 · 비고)이 대신 줄어든다 */
 table.g.qin td.inp.unit{width:auto;min-width:220px}
 /* 고른 단원 이름이 길면 그 길이만큼 칸이 늘어남(항목 150 뒤속 12-22 — 잘리지 않게) */
