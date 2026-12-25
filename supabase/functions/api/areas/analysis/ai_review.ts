@@ -178,7 +178,7 @@ export default [
         prompts: EXAM_KEYS.map((key) => {
           const all = rows.filter((x) => x.key === key), now = all[0];
           return {
-            key, label: EXAM_KEY_KO[key], addon: key === "read" ? `${EXAM_ADDON.read}\n\n(스캔 PDF 를 한 번에 읽을 때 더):\n${EXAM_ADDON.readpdf}` : "", version: now?.version ?? 0, content: now?.content ?? "", at: now?.created_at ?? null, by: now?.created_by ?? "",
+            key, label: EXAM_KEY_KO[key], addon: key === "read" ? `${EXAM_ADDON.read}\n\n(스캔 PDF 를 한 번에 읽을 때 더):\n${EXAM_ADDON.readpdf}` : key === "summary" ? `(영어 과목만):\n${EXAM_ADDON.summary_english}` : "", version: now?.version ?? 0, content: now?.content ?? "", at: now?.created_at ?? null, by: now?.created_by ?? "",
             versions: all.slice(0, 20).map((x) => ({ version: x.version, at: x.created_at, by: x.created_by, note: x.note, chars: String(x.content).length })),
           };
         }),

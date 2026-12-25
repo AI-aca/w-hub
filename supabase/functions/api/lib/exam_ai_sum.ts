@@ -5,12 +5,12 @@
 //   [총평 다시](anaAiRedo summary, 확정한 분석)도 같은 단계.
 import { db, type Tx } from "./db.ts";
 import { fail } from "./util.ts";
-import { examStats, stepPrompts, textOnly } from "./exam_ai.ts";
+import { englishStats, EXAM_ADDON, examStats, stepPrompts, textOnly } from "./exam_ai.ts";
 import { latexText } from "./exam_ai_text.ts";
 import { curOf } from "./paper_calc.ts";
 import { questionsOf } from "./paper_scope.ts";
 import { bumpPaper, logCell } from "./paper_cells.ts";
-import { codeLists, qsSig, runById, type RunRow } from "./exam_ai_run.ts";
+import { codeLists, layoutOf, qsSig, runById, type RunRow } from "./exam_ai_run.ts";
 
 /** 시험 정보(학교·학년·학기·과목·교육과정 — 원장님 프롬프트 63줄) 등 ③④ 에 넣는 시험 설명. 교육과정은 학년도·학년으로 정한 개정(단원 목록과 같은 규칙 curOf) */
 export const examInfo = (r: RunRow) => ({ school: r.school, level: r.level, school_year: r.school_year, grade: r.grade, semester: r.semester, period: r.period, subject: r.subject,
@@ -27,11 +27,11 @@ export async function summaryStep(ws: string, runId: number, until: number, by: 
     const qs = await questionsOf(tx, r!.paper_id!);
     if (!qs.length) fail("확정한 시험에 문항이 없어 총평을 쓸 수 없습니다.");
     const order = (await codeLists(tx, ws, r!.subject, r!.level, r!.grade, r!.school_year)).difficulty;
-    return { r: r!, qs, order, p: await stepPrompts(tx, ws, ["common", "summary"]) };
+    return { r: r!, qs, order, english: (await layoutOf(tx, r!.center_id, r!.subject)) === "english", p: await stepPrompts(tx, ws, ["common", "summary"]) };
   });
-  const qs = prep.qs, stats = { ...examStats(qs, prep.order), sig: qsSig(qs) };
-  const input = { exam: examInfo(prep.r), stats, questions: qs.map((q) => ({ no: q.no, form: q.form, unit: q.unit, difficulty: q.difficulty, content: q.content })) };
-  const { text } = await textOnly(prep.p.key, `${prep.p.text.common}\n\n${prep.p.text.summary}\n\n[입력]\n${JSON.stringify(input)}`, until);
+  const qs = prep.qs, en = prep.english, stats = { ...(en ? englishStats : examStats)(qs, prep.order), sig: qsSig(qs) };
+  const input = { exam: examInfo(prep.r), stats, questions: qs.map((q) => ({ no: q.no, form: q.form, ...(en ? { qtype: q.qtype, source: q.source, variant: q.variant } : { unit: q.unit }), difficulty: q.difficulty, content: q.content })) };
+  const { text } = await textOnly(prep.p.key, `${prep.p.text.common}\n\n${prep.p.text.summary}${en ? `\n\n${EXAM_ADDON.summary_english}` : ""}\n\n[입력]\n${JSON.stringify(input)}`, until);
   const summary = latexText(text.trim()).slice(0, 10000);
   return {
     write: async (tx) => {
