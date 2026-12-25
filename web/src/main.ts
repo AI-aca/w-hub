@@ -11,8 +11,8 @@ import { isStuId, stuTabOf } from "./shared/core/sturoute";
 import { isAdmMenu } from "./shared/core/admroute";
 import { setCurrentWs } from "./shared/core/ws";
 import type { MeResp } from "./shared/core/types";
-import { after, errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
-import { initNet, quietly, whenQuiet } from "./shared/ui/net";
+import { after, errMsg, holdToasts, leavingPage, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
+import { initNet, quietly, savesLive } from "./shared/ui/net";
 import { watchStickHeads } from "./shared/ui/stickhead";
 import { watchGridFit } from "./shared/ui/fit";
 import { watchMiniTip } from "./shell/minitip";
@@ -99,7 +99,6 @@ function draw(): void {
   if (drawing) { drawAgain = true; return; }
   drawing = true;
   try { drawNow(); } finally { drawing = false; }
-  dropStale();
   if (!drawAgain) { redraws = 0; return; }
   drawAgain = false;
   if (++redraws > MAX_REDRAWS) {
@@ -173,39 +172,36 @@ function sheetClick(e: MouseEvent): void {
   void quietly(() => open(at, id, to, hash)).finally(() => a.removeAttribute("aria-busy"));
 }
 
-/** 권한이 바뀐 뒤(shell/permwatch.ts — 창으로 돌아올 때 · 403): 메뉴·화면을 새 권한으로 맞춘다(총괄 결정 12-23).
- *  화면을 새로 불러와 받아 둔 자료까지 비운다(dropStale). 지금 화면을 더 볼 수 없을 때에만 안내와 함께 홈으로 — 쓰던 글이 있으면 옮기기 전에 묻는다(shared/ui/dialog.ts 떠날 때 묻기). 볼 수 있으면 다시 그리기만 */
+/** 권한이 바뀐 뒤(shell/permwatch.ts — 창으로 돌아올 때 · 옮길 때 · 403): 화면을 다시 불러와 받아 둔 자료를 비우고 메뉴·화면을 새 권한으로 맞춘다(총괄 결정 12-23).
+ *  지금 화면을 더 볼 수 없으면 안내와 함께 홈으로. 쓰던 글이 있으면 지우지 않는다: 볼 수 있는 화면이면 그대로 두고 알리고, 아니면 옮기기 전에 묻는다(shared/ui/dialog.ts 떠날 때 묻기) */
 function accessChanged(me: MeResp): void {
   if (!app) return;
-  staleData = "권한이 바뀌어 화면을 다시 불러왔습니다.";
-  if (!me.workspaces.length) { gate({ kind: "noarea", email: me.user.email }); return; }
-  const old = app.me;
+  const r = parseRoute(), inWs = me.workspaces.some((w) => w.id === r.ws), old = app.me;
   app.me = me;
+  const ok = !me.workspaces.length || (inWs && (r.menu === "home" || (!!stuTabOf(r) && oneOk(r)) || visibleMenus({ ...app, ws: r.ws }).some((m) => m.key === r.menu)));
+  const home = ok ? "" : href(inWs ? r.ws : me.workspaces[0].id, "home");
+  staleData = ok ? "권한이 바뀌어 화면을 다시 불러왔습니다." : "권한이 바뀌어 이 화면을 더 볼 수 없습니다. 홈으로 옮겼습니다.";
+  if (dropStale(home)) return; // 옛 자료를 한 번 더 그리지 않고 곧바로
+  if (!me.workspaces.length) { gate({ kind: "noarea", email: me.user.email }); return; }
   tellAccessChange(old, me);
-  const r = parseRoute(), inWs = me.workspaces.some((w) => w.id === r.ws);
-  const ok = inWs && (r.menu === "home" || (!!stuTabOf(r) && oneOk(r)) || visibleMenus({ ...app, ws: r.ws }).some((m) => m.key === r.menu));
-  if (ok) {
-    if (wouldLose()) toast("권한이 바뀌었습니다. 쓰던 내용이 있어 화면을 그대로 두었습니다. 저장하거나 버리면 화면을 다시 불러옵니다.", "", { keep: true });
-    draw(); return;
-  }
-  const msg = "권한이 바뀌어 이 화면을 더 볼 수 없습니다. 홈으로 옮겼습니다.";
-  staleData = msg;
-  toast(msg);
-  replaceHash(href(inWs ? r.ws : me.workspaces[0].id, "home"));
+  if (!ok) { toast(staleData); replaceHash(home); return; }
+  if (wouldLose()) toast("권한이 바뀌었습니다. 쓰던 내용이 있어 화면을 그대로 두었습니다. 저장하거나 버리면 화면을 다시 불러옵니다.", "", { keep: true });
+  draw();
 }
 
-/** 권한이 바뀌어 받아 둔 자료(이제 볼 수 없는 센터의 학생 · 성적 · 자소서)를 버려야 하는가 — 새로 불러온 뒤 보일 알림 글. 비면 아님 */
-let staleData = "", dropping = false;
-/** 바뀐 권한으로 화면을 새로 불러온다(로그아웃과 같은 길 — 영역마다 비우면 빠지는 곳이 생긴다).
- *  쓰던 글 · 보내는 중인 저장이 있으면 기다렸다가(2초마다 다시 봄) 저장하거나 버린 뒤에 한다 */
-function dropStale(): void {
-  if (!staleData || dropping) return;
-  dropping = true;
-  whenQuiet(() => {
-    if (wouldLose()) { after(2000, () => { dropping = false; dropStale(); }); return; }
+/** 권한이 바뀌어 받아 둔 자료(이제 볼 수 없는 센터의 학생 · 성적 · 자소서)를 버려야 하는가 — 다시 불러온 뒤 보일 알림 글. 비면 아님 */
+let staleData = "";
+/** 바뀐 권한으로 화면을 다시 불러온다(로그아웃과 같은 길 — 영역마다 비우면 빠지는 곳이 생긴다). to = 옮겨 갈 주소.
+ *  쓰던 글 · 보내는 중인 저장이 있으면 하지 않고 false — 저장하거나 버릴 때까지 1초마다 다시 본다 */
+function dropStale(to = ""): boolean {
+  if (!savesLive() && !wouldLose()) {
+    if (to) history.replaceState(history.state, "", to);
     holdToasts(); toast(staleData);
     reloadPage();
-  });
+    return true;
+  }
+  after(1000, () => { if (!leavingPage()) dropStale(); });
+  return false;
 }
 
 /** 이 학생 주소를 학생 한 명 화면으로 여는가(아니면 그 메뉴 화면 — 입시는 예전 입시 학생 화면, 그 밖은 '못 여는 메뉴') */

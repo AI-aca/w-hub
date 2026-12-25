@@ -181,6 +181,8 @@ export function whenQuiet(fn: () => void): void {
   else quietWaits.push(fn);
 }
 
+/** 저장이 도는 중인가 — 화면을 다시 불러오기 전에(main.ts dropStale). 읽기는 끊겨도 잃는 것이 없다 */
+export const savesLive = (): boolean => [...live].some(saving);
 /** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) */
 export function done(r: Req | null, unsaved = false): void {
   if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }

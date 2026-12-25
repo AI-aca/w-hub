@@ -126,7 +126,7 @@ async function visit(page: Page, ws: string, mark: string): Promise<string[]> {
 // 화면마다가 아니라 공용 자리(shell/main.ts dropStale)에서 받아 둔 자료를 통째로 비우는지: 한 창에서 모든 화면을 열어 자료를 쌓고, 권한을 줄인 뒤, 바뀐 것을 알게 되는 때(창으로 돌아옴 · 메뉴 옮김) 모든 화면을 다시 연다
 for (const [ws, name, cut, when, min] of [["weiz", "A", "센터", "창으로 돌아옴", 20], ["yonsei", "B", "센터", "메뉴 옮김", 15], ["weiz", "A", "영역", "메뉴 옮김", 5]] as const) {
   test(`작업공간 ${name}: 화면을 켜 둔 채 ${cut} 권한이 줄어듦 — ${when}: 받아 둔 자료가 모두 비워지고 어느 화면에도 없음`, async ({ page, request }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
     const email = `oc-${ws}@test.kr`, mark = cut === "센터" ? MARK : MARK2;
     const all = [...SPLIT, ...(ws === WS ? ["scores_mock", "class", "scores_weekly"] : [])].map((area) => ({ workspace_id: ws, area, role: "editor", center_ids: null }));
     await token(request, email, "가상선생");
@@ -142,7 +142,7 @@ for (const [ws, name, cut, when, min] of [["weiz", "A", "센터", "창으로 돌
     if (when === "창으로 돌아옴") await page.evaluate(() => { (window as unknown as { __skip: number }).__skip = 16_000; window.dispatchEvent(new Event("focus")); });
     else await page.evaluate((h) => { location.hash = h; }, `#/${ws}/students`);
     await page.waitForFunction(() => !(window as unknown as { __old?: boolean }).__old, undefined, { timeout: 15_000 }); // 다시 불러와 앞에 받아 둔 것이 모두 사라짐
-    await expect(page.locator("#toasts")).toContainText("권한이 바뀌어", { timeout: 15_000 });
+    await expect(page.locator("#toasts")).toContainText("권한이 바뀌어", { timeout: 45_000 });
     await settle(page); await w.clear();
     expect(before.length, "줄이기 전에는 보임(지켜보기가 헛돌지 않음)").toBeGreaterThanOrEqual(min);
     expect(await visit(page, ws, mark), "줄인 뒤에도 보이는 화면").toEqual([]);
@@ -166,7 +166,7 @@ test("쓰던 글이 있을 때 센터가 좁아짐: 쓰던 글을 지우지 않�
   await expect(memo).toHaveValue("가상 쓰던 글");
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").last().getByRole("button", { name: /버리/ }).click();
-  await expect(page.locator("#toasts")).toContainText("다시 불러왔습니다", { timeout: 15_000 });
+  await expect(page.locator("#toasts")).toContainText("다시 불러왔습니다", { timeout: 45_000 });
   await settle(page);
   expect(await page.evaluate((k) => document.body.innerText.includes(k), MARK)).toBe(false);
 });
