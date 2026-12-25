@@ -307,7 +307,7 @@ export function addBlankRows(n: number): void {
   const m = last?.no ? /^(\D*)(\d+)$/.exec(last.no.trim()) : null;
   for (let i = 0; i < n; i++) {
     const no = m ? `${m[1]}${Number(m[2]) + i + 1}` : String(E.rows.length + 1);
-    E.rows.push(makeBlank(no, last ? { form: last.form, qtype: last.qtype, unit: last.unit, difficulty: last.difficulty } : undefined));
+    E.rows.push(makeBlank(no, last ? { form: last.form, source: last.source, qtype: last.qtype, unit: last.unit, difficulty: last.difficulty, variant: last.variant } : undefined));
   }
 }
 

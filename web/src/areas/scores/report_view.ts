@@ -4,7 +4,7 @@
 // 자리(원장님 12-24 "기존에서 더 예쁘게"): 글자·표의 차례는 원본 그대로 두고, 1쪽 그래프만 CSS 로 표 앞에 놓는다(data-o, report.css).
 // 이 파일은 그리기만 한다(이벤트는 평균 칩에서 넘겨받은 함수만). 원본에서 바꾼 것: 이름·센터는 계산 줄이 아니라 명부 학생에서 받는다(D-01).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { type AvgLine, avgList, type Calc, f1, fmax, fp, GRADE_MIN, GRADES, isNum, type MockExam, type Num, scoredN } from "../../shared/core/mock_calc";
+import { type AvgLine, avgList, type Calc, f1, fmax, fp, GRADE_MIN, gradeScoredN, GRADES, isNum, type MockExam, type Num, scoredN } from "../../shared/core/mock_calc";
 import { convNa } from "./conv_bad";
 import { scorePic, verdict, verdictPic } from "./report_pic";
 
@@ -97,14 +97,13 @@ function page2(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): Templa
     return html`<div class="sec p2sec">${label} 문항별 점수 <span>${items.length}문항 · 개인 ${isNum(sum) ? fmax(sum) : "미응시"} / 만점 ${fmax(mx)} · ${aa}</span></div>${tbls}`;
   };
   // 인원 = 점수가 하나라도 있는 학생 수(원본은 응시 줄 수 — 일부러 다름, 총괄 결정 12-25). 같은 쪽의 '응시 n명 기준'과 아래 안내 줄이 같은 수가 되게
-  const inGrade = (g: string) => k.rows.filter((x) => x.grade === g && isNum(x.tot)).length;
   return html`<div class="mrp">
    <div class="hd sm">${mark(w)}
      <div class="tt"><div class="t1">${w.year}학년도 영재학교 대비</div><div class="t2">${w.title} <b>${w.round}차</b> 문항별 상세 점수</div></div></div>
    <div class="who2"><span><b>${w.name}</b>${w.center} 센터</span><span>응시 ${scoredN(k)}명 기준</span></div>
    ${block("math", "수학")}
    ${block("sci", "과학")}
-   <div class="note">▷ ${AVS.map((a) => a.key === "all" ? `전체 평균은 이 시험 응시자 전체(${scoredN(k)}명)` : `${a.label}은 이 시험 ${a.key} 응시자(${inGrade(a.key)}명)`).join(", ")}의 문항별 평균입니다. '-'는 해당 문항 점수가 입력되지 않은 경우입니다.</div>
+   <div class="note">▷ ${AVS.map((a) => a.key === "all" ? `전체 평균은 이 시험 응시자 전체(${a.N}명)` : `${a.label}은 이 시험 ${a.key} 응시자(${a.N}명)`).join(", ")}의 문항별 평균입니다. '-'는 해당 문항 점수가 입력되지 않은 경우입니다.</div>
    <div class="foot"><span><b>${w.org}</b> · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · 2/2</span></div>
   </div>`;
 }
@@ -116,10 +115,10 @@ export interface AvgState { mode: "default" | "pick"; sel: string[] }
 /** 평균 칩 줄 안내 글(avgBar 의 .avgmsg · .hint 와 같은 말). 화면은 이 글을 칩 줄에 늘어놓지 않고 [설명] 풍선에 둔다 — avgBar 는 원본과 같은 짜임 그대로(시험이 원본과 대조), 줄 안 두 글은 화면 CSS 로 숨김(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
 export const avgNote = (ex: MockExam, k: Calc, i: number, st: AvgState): string[] =>
   [(st.mode === "default" ? `기본값: 이 학생${k.rows[i]?.grade ? `(${k.rows[i].grade})` : "(학년 없음)"}은 ` : "직접 선택: ") + avgMsg(avgList(ex, k, i, st.mode, st.sel)), `응시 ${GRADE_MIN}명 미만인 학년은 평균에서 제외합니다(${GRADE_MIN}명부터 가능).`];
-/** 성적표 평균 칩(원본 L1698~L1701): 기본값 · 전체 · 학년별(응시 10명 미만 학년은 끔). onPick(key, checked) 은 화면이 받는다 */
+/** 성적표 평균 칩(원본 L1698~L1701): 기본값 · 전체 · 학년별(10명 미만 학년은 끔). 인원 = 점수가 하나라도 있는 학생 수(원본은 응시 줄 수 — 일부러 다름). onPick(key, checked) 은 화면이 받는다 */
 export function avgBar(ex: MockExam, k: Calc, i: number, st: AvgState, onPick: (key: string, e: Event) => void): TemplateResult {
   const L = avgList(ex, k, i, st.mode, st.sel);
-  const chips = ([["all", "전체 평균", k.N], ...GRADES.map((g) => [g, `${g} 평균`, ex.students.filter((s) => s.name && s.grade === g).length])] as [string, string, number][])
+  const chips = ([["all", "전체 평균", scoredN(k)], ...GRADES.map((g) => [g, `${g} 평균`, gradeScoredN(k, g)])] as [string, string, number][])
     .filter(([key, , n]) => key === "all" || n);
   return html`<div class="row noprint avgbar"><span class="sub">성적표 평균</span><label class="chip def ${st.mode === "default" ? "on" : ""}" title="학생마다 자기 학년 평균 + 윗학년 평균(학년이 없으면 전체 평균)"><input type="checkbox" data-avg="default" ?checked=${st.mode === "default"} @change=${(e: Event) => onPick("default", e)}>기본값</label><span class="sep2"></span>${chips.map(([key, label, n]) => {
       const off = key !== "all" && n < GRADE_MIN, on = !off && L.some((a) => a.key === key);
