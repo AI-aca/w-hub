@@ -53,6 +53,9 @@ const cutN = cutRows.reduce((a, x) => a + cutOf(x.r).length, 0);
 const skipOf = (r) => (r.steps ?? []).flatMap((s, i) => (s.menuSkip ?? []).map((c) => ({ i, s, c })));
 const skipRows = rows.filter((x) => skipOf(x.r).length);
 const skipN = skipRows.reduce((a, x) => a + skipOf(x.r).length, 0);
+/** 12-26 규칙으로 헷갈림에서 뺀 후보 — 옛 자와 견줄 수 있게 표로도 남긴다 */
+const lessOf = (r, k) => (r.steps ?? []).flatMap((s, i) => (s[k] ?? []).map((c) => `${i + 1}단계 '${s.label}' 옆 '${c}'`));
+const lessN = (k) => rows.reduce((a, x) => a + lessOf(x.r, k).length, 0);
 const L = [];
 const tasks =new Set(R.results.map((r) => r.id)).size;
 const badIds = new Set(bad.map((x) => x.r.id));
@@ -64,6 +67,7 @@ L.push(`일 ${tasks}개 × 너비 ${[...new Set(R.results.map((r) => r.w))].join
   ` · 참고: 이름 낱말 없음 ${rows.filter((x) => unnamed(x.r) !== "-").length}` +
   ` · 지름길(헷갈림으로 세지 않은 후보) ${cutN}개(판정 ${cutRows.length}건)` +
   ` · 메뉴 낱말로 뺀 헷갈림 ${skipN}줄(판정 ${skipRows.length}건)` +
+  ` · 12-26 에 헷갈림에서 뺀 후보(고른 이름이 더 맞음 ${lessN("weaker")} · 앞 단계에서 지나친 것 ${lessN("passed")})` +
   (R.head ? ` — 기준 ${R.head}` : "") + (O ? "" : " — 앞 회차 결과를 주지 않아 모은 화면 수(70%)는 견주지 않음"));
 L.push("", "# 찾기 시험 결과(항목 117)", "");
 L.push(`- 모은 화면: ${R.graphs.map((g) => `${g.ws}/${g.role}/${g.w} ${g.nodes}개(${g.sec}초${g.skipped ? `, 돌아가지 못해 건너뛴 상태 ${g.skipped}` : ""})${thin.has(gk(g)) ? " ⚠ 앞 회차의 70% 아래" : ""}`).join(" · ")} — 홈에서 ${R.depth ?? 4}번 누름까지`);
@@ -85,6 +89,11 @@ const confRows = rows.flatMap(({ r }) => (r.steps ?? []).flatMap((s, i) => s.con
 if (confRows.length) {
   L.push("", "## 남은 헷갈림", "", "| 일 | 작업공간·역할·너비 | 단계 | 사람이 말한 낱말 | 고른 길 → 가는 곳 | 화면에 보인 후보 → 가는 곳 |", "|---|---|---|---|---|---|");
   for (const { r, i, s, c, to } of confRows) L.push(`| ${esc(r.say)} | ${r.ws}·${r.role}·${r.w} | ${i + 1} | ${(r.words ?? []).filter((w) => c.includes(w)).join("·") || "-"} | '${esc(s.label)}' → ${esc(s.next ?? "?")} | '${esc(c)}' → ${esc(to)} |`);
+}
+const lessRows = rows.filter(({ r }) => lessOf(r, "weaker").length + lessOf(r, "passed").length);
+if (lessRows.length) {
+  L.push("", "## 12-26 에 헷갈림에서 뺀 후보(옛 자로는 헷갈림)", "", "| 일 | 작업공간·역할·너비 | 고른 이름이 더 맞음 | 앞 단계에서 지나친 것 |", "|---|---|---|---|");
+  for (const { r } of lessRows) L.push(`| ${esc(r.say)} | ${r.ws}·${r.role}·${r.w} | ${esc(lessOf(r, "weaker").join(" / ") || "-")} | ${esc(lessOf(r, "passed").join(" / ") || "-")} |`);
 }
 if (cutRows.length) {
   L.push("", "## 지름길(헷갈림으로 세지 않은 후보)", "", "| 일 | 작업공간·역할·너비 | 후보 → 가는 곳 |", "|---|---|---|");

@@ -9,6 +9,8 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { type J, OWNER, ROLES, seedBase, seedNormal } from "./click_audit_seed";
+import { apiCall } from "./daily_kit";
+import { diagPaper, diagTake } from "./diag_kit";
 import { cands, explore, type Edge, type Graph, reach } from "./find_audit_lib";
 
 const ON = process.env.FIND_AUDIT === "1";
@@ -44,7 +46,8 @@ test.skip(!ON, "찾기 시험은 npm run audit:find 로만 돈다");
 // ---------- 일마다 재기 ----------
 const hit = (e: { label: string; text: boolean }, keys: string[]) => e.text && keys.some((k) => e.label.includes(k));
 const cost = (e: Edge) => (e.push ? 2 : 1);
-interface Step { label: string; where: string; named: boolean; push: boolean; confuse: string[]; confuseTo?: string[]; shortcut?: string[]; menuSkip?: string[]; next?: string; from?: string; to?: string }
+/** weaker · passed = 헷갈림으로 세지 않은 까닭 둘(12-26) — 보고서가 따로 세어 옛 자로 잰 수도 낸다 */
+interface Step { weaker?: string[]; passed?: string[]; label: string; where: string; named: boolean; push: boolean; confuse: string[]; confuseTo?: string[]; shortcut?: string[]; menuSkip?: string[]; next?: string; from?: string; to?: string }
 function judge(g: Graph, t: Task): { found: boolean; clicks: number; steps: Step[]; goal: string; viaTab: boolean; words: string[] } {
   const keys = words(t.say);
   // 닿음 자리: at(+tab) 또는 or 의 하나(입시 새 뼈대 주소 #160 처럼 주소가 바뀌는 중인 일)
@@ -87,6 +90,11 @@ function judge(g: Graph, t: Task): { found: boolean; clicks: number; steps: Step
   //     - 고른 길의 다음 화면과 같은 주소 경로로 가면(홈 할 일 카드 → 그 메뉴의 그 화면 등) 같은 곳 → 지름길
   //     - 눌러도 목표까지 남은 거리가 지금(d)보다 늘지 않으면(한 번 더 누르면 같은 거리로 돌아옴) → 지름길
   //   지름길은 판정에 넣지 않고 shortcut 에 '이름 → 가는 곳'으로 적는다(보고서가 따로 센다). confuseTo = 헷갈림 후보가 가는 곳(같은 차례).
+  //   12-26 더함(헛짚음 둘 — 뺀 것은 weaker · passed 에 적는다):
+  //     - 고른 것이 후보보다 일의 낱말을 더 많이 담으면 헷갈림이 아니다('온라인 진단 채점' 옆의 '진단 전')
+  //     - 앞 단계에서 같은 이름 · 같은 곳이 이미 보였는데 지나친 것(왼쪽 목록은 화면마다 따라온다)은 다시 세지 않는다
+  const count = (l: string) => keys.filter((x) => l.includes(x)).length;
+  const saw = new Set<string>();
   const used = new Set<string>();
   for (const st of w.steps) {
     const k = st.from!, d = dist.get(k)!, depth = g.nodes.get(k)!.depth;
@@ -99,7 +107,12 @@ function judge(g: Graph, t: Task): { found: boolean; clicks: number; steps: Step
     const pool = pool0.filter((o) => !sameMenu(o) || hit(o, fresh.filter((x) => !mw!.has(x))));
     const samePlace = (o: Edge) => !!st.to && g.nodes.get(o.to)?.path === g.nodes.get(st.to)?.path;
     const away = (o: Edge) => !samePlace(o) && (dist.get(o.to) ?? Infinity) > d;
-    const conf = pool.filter(away), cut = pool.filter((o) => !away(o));
+    const far = pool.filter(away), line = (o: Edge) => `${o.label} → ${o.to}`;
+    const passed = far.filter((o) => saw.has(line(o))), weaker = far.filter((o) => !passed.includes(o) && count(o.label) < count(st.label));
+    const conf = far.filter((o) => !passed.includes(o) && !weaker.includes(o));
+    st.passed = [...new Set(passed.map(line))]; st.weaker = [...new Set(weaker.map(line))];
+    for (const o of g.edges.get(k) ?? []) saw.add(line(o));
+    const cut = pool.filter((o) => !away(o));
     // 이 규칙이 없었으면 헷갈림으로 셌을 후보만(보고서가 '메뉴 낱말로 뺀 줄'로 따로 센다)
     st.menuSkip = [...new Set(pool0.filter((o) => !pool.includes(o) && away(o)).map((o) => `${o.label} → ${o.to}`))];
     st.confuse = [...new Set(conf.map((o) => o.label))];
@@ -109,7 +122,8 @@ function judge(g: Graph, t: Task): { found: boolean; clicks: number; steps: Step
     for (const x of keys) if (st.label.includes(x)) used.add(x);
     delete st.from; delete st.to;
   }
-  const goalKey = [...g.nodes.keys()].filter(isGoal).sort((a, b) => g.nodes.get(a)!.depth - g.nodes.get(b)!.depth)[0];
+  // 재는 화면 = 고른 길의 끝(같은 일의 다른 닿음 자리 — 예: 기록 없는 학생 — 를 재지 않게)
+  const goalKey = w.steps.at(-1)?.next ?? [...g.nodes.keys()].filter(isGoal).sort((a, b) => g.nodes.get(a)!.depth - g.nodes.get(b)!.depth)[0];
   return { found: true, clicks: d0, steps: w.steps, goal: goalKey, viaTab: w.steps.some((s) => s.where === "탭"), words: keys };
 }
 /** 닿지 못했을 때 가장 가까이 간 화면: 목표 주소의 첫 마디로 시작하는 화면 가운데 가장 얕은 것(없으면 홈) */
@@ -177,6 +191,14 @@ test("찾기 시험", async ({ page, request }) => {
   resetDb();
   const { owner, me } = await seedBase(request);
   const n: J = await seedNormal(request, owner, me);
+  // 온라인 진단(작업공간 B): 학급 · 시험지 하나 · 응시 둘(하나는 채점 확정) — 없으면 그 메뉴의 일 칸이 그려지지 않는다
+  await apiCall(request, "diagClassesSave", { grade: "중2", stamp: "0", rows: [{ name: "가상A반" }, { name: "가상B반" }] }, owner, n.wsB);
+  const dp = await diagPaper(request, owner, "가상 진단지", 40);
+  await diagTake(request, owner, dp.pid, "가상응시하나", { [dp.q[0]]: "2", [dp.q[1]]: "1,3", [dp.q[2]]: "apple", [dp.q[3]]: "가상 작문" }, "가상A반");
+  await diagTake(request, owner, dp.pid, "가상응시둘", { [dp.q[0]]: "1", [dp.q[3]]: "가상 글" }, "가상B반");
+  const at = ((await apiCall(request, "diagAttempts", { paper_id: dp.pid }, owner, n.wsB)).rows as J[]).find((x) => x.taker_name === "가상응시하나")!.id as number;
+  const dg = await apiCall(request, "diagGradeGet", { attempt_id: at }, owner, n.wsB);
+  await apiCall(request, "diagGradeSave", { attempt_id: at, ver: dg.attempt.ver, confirm: true, scores: Object.fromEntries((dg.items as J[]).filter((x) => x.score == null).map((x) => [x.item_id, x.max - 1])) }, owner, n.wsB);
   const wsId = { A: n.wsA as string, B: n.wsB as string };
   const who = (role: string) => (role === "원장" ? OWNER : ROLES.find((r) => r.key === role)!);
   const results: J[] = [];

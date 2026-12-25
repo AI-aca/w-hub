@@ -213,6 +213,7 @@ export function settingsMain(app: App): TemplateResult {
   }
   const scs = schoolsOf();
   return html`<div class="set-stack">
+    ${jumpLine()}
     ${subjectsCard(app)}
     ${card("학교 목록", html`
       <div class="tbox"><table class="t" aria-label="학교 목록"><thead><tr><th>학교</th><th>학교급</th><th>사용</th><th>문항 분석 기록</th></tr></thead>
@@ -226,4 +227,10 @@ export function settingsMain(app: App): TemplateResult {
     ${aiSubjectsCard(app)}
     ${card("존칭·오타 분석(AI)", html`<div>모든 센터 공통 · ${A.ai ? html`<span class="chip ok">키 설정됨</span>` : "키 없음(검사 안 함 — 문항 입력은 그대로 됩니다)"}</div>
       <div class="note">AI 키와 모델 이름은 서버 설정에서 넣습니다(화면에는 키를 보이지 않음).</div>`)}</div>`;
+}
+/** 맨 위 바로 가기: 카드가 열 장 가까이 길게 이어져 아래 것(AI 지시문 등)이 첫 화면에 보이지 않는다(찾기 시험 12-26). 누르면 그 카드로 굴린다 */
+const JUMP: [string, string][] = [["학교 목록", "학교 목록"], ["선택 목록", "선택 목록"], ["단원 설명", "단원 설명(AI 문항 분석)"], ["기록 가져오기", "기록 가져오기"], ["AI 지시문", "AI 지시문(시험지로 AI 분석)"], ["AI 분석 대상 과목", "AI 분석 대상 과목"]];
+const cardAt = (title: string) => [...document.querySelectorAll<HTMLElement>("main .set-stack .card")].find((c) => (c.querySelector("h3")?.textContent ?? "").trim().startsWith(title));
+function jumpLine(): TemplateResult {
+  return html`<nav class="ana-jump" aria-label="설정 바로 가기">${JUMP.map(([label, title]) => html`<button class="btn sm" @click=${() => cardAt(title)?.scrollIntoView({ block: "start", behavior: "smooth" })}>${label}</button>`)}</nav>`;
 }

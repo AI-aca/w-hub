@@ -2,7 +2,6 @@
 // 문항 줄을 누르면 문항 창(qedit.ts), ↑·↓ 로 순서 바꾸기(번호는 서버가 1부터 다시 매기고 묶음의 연결 번호도 고침). 묶음 줄을 누르면 묶음 창(bundle.ts).
 // 질문은 서식(굵게·밑줄 등)째 두 줄까지 보인다(shared/ui/rich — 허용한 태그만 그림).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { live } from "lit-html/directives/live.js";
 import { api } from "../../../shared/core/api";
 import { SECTION_KO } from "../../../shared/core/diag_calc";
 import { href } from "../../../shared/core/route";
@@ -11,7 +10,8 @@ import { table, type Col, type TableState } from "../../../shared/ui/table";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { head, withHead } from "../../../shell/layout";
-import { type Bundle, loadParts, paperOf, type Parts, pickPaper, plain, pts, type Question, S, setParts } from "./state";
+import { paperLinks } from "./picks";
+import { type Bundle, loadParts, paperOf, type Parts, plain, pts, type Question, S, setParts } from "./state";
 import { bundleDialog } from "./bundle";
 import { questionDialog } from "./qedit";
 import { pasteDialog } from "./paste";
@@ -113,6 +113,5 @@ function bundleCard(app: App, rows: Bundle[]): TemplateResult {
 function pickInline(app: App): TemplateResult {
   const rows = S.papers ?? [];
   if (S.papers && !rows.length) return html`<p class="note">아직 시험지가 없습니다. 먼저 시험지를 만드세요. <a class="btn sm" href=${href(app.ws, "diag", "papers")}>시험지 관리로 가기</a></p>`;
-  return html`<select class="sel diag-wide" aria-label="문항을 고칠 시험지" .value=${live("")} @change=${(e: Event) => pickPaper(app, Number((e.target as HTMLSelectElement).value) || 0)}>
-    <option value="">${S.papers ? "시험지를 고르세요" : "불러오는 중…"}</option>${rows.map((x) => html`<option value=${String(x.id)}>${x.name}</option>`)}</select>`;
+  return S.papers ? paperLinks() : html`<div class="loading">불러오는 중…</div>`;
 }

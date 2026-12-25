@@ -53,6 +53,8 @@ function shown(app: App): Set<Key> {
   if (can(app, "bank", "admin") || can(app, DG, "editor")) s.add("settings");
   return s;
 }
+/** 시험지를 골라야 내용이 나오는 화면 */
+const ONE_PAPER = new Set<Key>(["sessions", "report", "manual", "stats", "questions"]);
 /** 이 화면에 필요한 권한(막힘 안내 글) */
 const NEED: Record<Key, string> = {
   questions: "문제은행 관리", papers: "문제은행 열람", sessions: "성적·온라인 진단 입력", grading: "성적·온라인 진단 입력", manual: "성적·온라인 진단 입력",
@@ -70,6 +72,8 @@ export function diagView(app: App): View {
     const p = Number(app.route.q.p) || 0;
     if (p !== S.pid) { S.pid = p; S.parts = null; S.partsFor = 0; }
   }
+  // 시험지가 하나뿐이면 고를 것이 없으므로 바로 그 시험지로(시험지를 골라야 하는 화면만)
+  if (!S.pid && S.papers?.length === 1 && ONE_PAPER.has(scr)) S.pid = S.papers[0].id;
   const pickOk = ok.has("papers") || ok.has("report");
   if (pickOk && S.papers === null && !S.err) void loadPapers(app);
   if (S.pid && S.partsFor !== S.pid && can(app, "bank", "viewer")) { S.partsFor = S.pid; void loadParts(app); }

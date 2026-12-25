@@ -10,7 +10,8 @@ import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { naesinNeed } from "../../shell/denied";
-import { A, activeSubjects, centerName, keyStr, loadBoot, loadList, loadMarks, type PaperItem, picked, resetA, savePick, schoolOf, schoolsOf, shownSchools } from "./state";
+import { paperHref } from "./blank";
+import { A, activeSubjects, centerName, keyStr, layoutOf, loadBoot, loadList, loadMarks, type PaperItem, picked, resetA, savePick, schoolOf, schoolsOf, shownSchools } from "./state";
 import { clearPaperQueue, deletePaper, E, ensureStamp, openEditor, paperSave } from "./editor";
 import { openPaperLog } from "./log";
 import { inputMain } from "./input";
@@ -49,7 +50,8 @@ export function analysisView(app: App, want: string, cond: (tab: string) => Temp
   if (A.subject && A.listKey !== `${A.center}|${A.year}|${A.subject}`) void loadList(app);
   if (A.subject && A.marksKey !== `${A.center}|${A.year}|${A.subject}`) void loadMarks(app);
   const tab = PAPER_SCREENS.some((x) => x.key === want) ? want : "input";
-  if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); void findRun(app); void loadReady(app); }
+  if (tab === "input") void loadReady(app); // 시험을 고르기 전에도 [시험지로 AI 분석]을 누를 수 있게(학교 · 시험은 그 창에서 고름)
+  if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); void findRun(app); }
   return { main: main(app, tab, cond(tab)) };
 }
 export const paperLevels = (): string[] => ["중", "고"].filter((l) => schoolsOf().some((s) => s.active && s.level === l));
@@ -60,10 +62,20 @@ export async function paperPick(app: App, fn: () => void): Promise<void> {
 }
 
 /** 덜 골랐을 때 본문 안내 한 가지 모양 */
-function guide(app: App): TemplateResult {
+function guide(app: App, tab = ""): TemplateResult {
   const need = naesinNeed(app, !!activeSubjects().length, !!shownSchools().length); // 없는 것(과목 · 학교)을 상자 하나에 모아
   if (need) return need;
-  return html`<div class="card"><div class="empty">조건 줄에서 학교·학년·시험을 고르세요.</div></div>`;
+  return html`<div class="card"><div class="empty"><p style="margin:0">조건 줄에서 학교·학년·시험을 고르세요.</p>${tab === "input" || tab === "report" ? paperPicks(app, tab) : nothing}</div></div>`;
+}
+/** 고르기 전: 문항이 있는 시험(지금 센터 · 학년도 · 과목)을 단추로 — 학교 · 학년 · 시험을 하나씩 고르지 않고 바로 연다(찾기 시험 12-26). 고른 학교 · 학년이 있으면 그것만 */
+function paperPicks(app: App, tab: "input" | "report"): TemplateResult | typeof nothing {
+  if (A.marksAt !== `${A.center}|${A.year}|${A.subject}`) return nothing;
+  const sc = new Map(schoolsOf().map((x) => [x.id, x]));
+  const all = (A.marks?.papers ?? []).filter((p) => p.n > 0 && sc.has(p.school_id)), mine = all.filter((p) => !A.school || p.school_id === A.school), rows = mine.length ? mine : all;
+  if (!rows.length) return nothing;
+  return html`<div class="ana-picks" data-testid="ana-picks"><span class="note">문항이 있는 시험 바로 열기</span>${rows.slice(0, 12).map((p) => html`<a class="btn" href=${paperHref(app, tab === "report" ? "qreport" : "qinput",
+    { sc: p.school_id, l: sc.get(p.school_id)!.level, g: p.grade, e: `${p.semester}-${p.period}` })}>${sc.get(p.school_id)!.name} ${p.grade}학년 ${p.semester}학기 ${p.period} · ${p.n}문항</a>`)}${rows.length > 12
+    ? html`<a class="lnk" href=${paperHref(app, "qlist")}>기출 시험 목록에서 모두 보기 (${rows.length}개)</a>` : nothing}</div>`;
 }
 
 function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
@@ -99,7 +111,7 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
     // 문항 입력의 저장 표시는 머리가 아니라 표 위 줄 오른쪽(1366 에서 저장 표시가 뜨면 주된 단추가 둘째 줄로 꺾여 조건 줄이 48px 내려감 — 총괄 msg_8d4680aa2bfc)
     save: tab === "settings" && adm ? settingsSave(app) : undefined,
     // 문항 입력의 주된 일 = [시험지로 AI 분석](짜임 글 Zj4Wq8Rt2Kp6Ym3 4 — 승인 msg_cf40a2eaba08)
-    primary: tab === "stats" ? statsPrimary(app) : tab === "report" && isPicked ? reportPrimary(app) : inputOk && ed ? aiButton(app) : undefined,
+    primary: tab === "stats" ? statsPrimary(app) : tab === "report" && isPicked ? reportPrimary(app) : tab === "input" && ed && (inputOk || !isPicked && A.subject && schoolsOf().length) ? aiButton(app) : undefined,
     actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}${inputLog}`,
   });
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${t}</div>`;
@@ -108,7 +120,7 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   if (!A.subject || !schoolsOf().length) return body(guide(app)); // 학교가 하나라도 있으면(사용 안 함 포함) 목록 · 통계는 그대로 — 남은 시험지가 사라지지 않게
   if (tab === "stats") return body(statsMain(app));
   if (tab === "list") return body(listMain(app, (p: PaperItem, to: OpenTo) => void openFromList(app, p, to)));
-  if (!isPicked) return body(guide(app));
+  if (!isPicked) return body(guide(app, tab));
   // AI 검수 중에는 아래 문항 표를 접고 한 줄만(어느 표를 고치는지 헷갈리지 않게 — 둘러보기 Wk150)
   // 한글 파일 [단원·난이도 표시]는 머리가 아니라 표 위 줄(짜임 글 4)
   const tags = inputOk && savedCount ? html`<label class="chk" title="켜면 한글 파일의 문항 번호 옆에 확정한 단원·난이도를 적습니다(학생용은 끈 채로)"><input type="checkbox" data-testid="ana-hwpx-tags" .checked=${live(HX.tags)} @change=${(e: Event) => { HX.tags = (e.target as HTMLInputElement).checked; }}>단원·난이도 표시</label>` : nothing;
@@ -120,7 +132,7 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
  *  AI 대상 과목이 아니면 까닭을 옆에 글로 보인다(총괄 결정 11). 한글 변환 전용은 대상 과목과 상관없이 쓸 수 있어 그때는 단추를 켜 둔다(검수 Rv286 2차 7) */
 function aiButton(app: App): TemplateResult | undefined {
   if (AIS.runId && AIS.got && !["confirmed", "cancelled"].includes(AIS.got.run.status)) return undefined;
-  const full = AIS.ready ? AIS.ready[E.layout === "english" ? "english" : "basic"] : null;
+  const full = AIS.ready ? AIS.ready[(picked() ? E.layout : layoutOf()) === "english" ? "english" : "basic"] : null;
   const off = subjectOff(A.subject), hx = AIS.ready?.hwpx ?? null, b = off ? hx : full && hx ? full : null; // 대상 과목이 아니어도 한글 변환만은 됨 — 그것도 못 하면(키·지시문) 끔
   return html`${off ? html`<span class="note" data-testid="ai-subject-off">${off.msg}${hx ? "" : " 한글 변환만 할 수 있습니다."}</span>` : nothing}<button class="btn pri" ?disabled=${E.busy || !AIS.ready || !!b} title=${b?.msg ?? (AIS.ready ? "시험지 그림을 올려 AI 가 문항을 분석합니다" : AIS.readyBad ? "AI 준비 상태를 받지 못했습니다. 잠시 뒤 다시 확인합니다." : "AI 준비 상태를 확인하는 중…")}
     @click=${() => openAiStart(app)}>시험지로 AI 분석</button>`;

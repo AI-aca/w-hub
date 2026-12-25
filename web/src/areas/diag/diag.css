@@ -4,7 +4,6 @@
 .diag-pick .sel{width:100%}
 .diag-gap{margin-top:var(--sp-3)}
 .diag-lead{margin:0 0 var(--sp-3)}
-.diag-wide{width:min(420px,100%)}
 .diag-err{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--bad-soft);color:var(--bad);font-size:var(--fs-m)}
 .diag-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
 .diag-row>select.sel.fit{flex:none;width:auto;min-width:calc(var(--sp-7) * 3);max-width:100%} /* 학년 고르기는 글자 폭대로(총괄 msg_50e8bd75bd03 — 카드 폭 전체로 늘던 것) */
@@ -96,3 +95,5 @@ table.t.ds-st,.ds-full table.t{width:100%}
 @media (min-width:768px){dialog.sheet.diag-sheet{width:min(1180px,96vw)}}
 .diag-sheet table.t :is(th,td):is(:nth-child(1),:nth-child(2),:nth-child(7)){white-space:nowrap}
 @media (min-width:1100px){.diag-sheet table.t td.l{min-width:190px;overflow-wrap:anywhere} .diag-sheet table.t th:nth-child(4){width:40%}} /* 길게 쓰는 칸은 학생 답 */
+/* 본문 시험지 고르기 단추(안내 글 아래) */
+.diag-picks{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--sp-2)}

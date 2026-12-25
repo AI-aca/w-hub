@@ -5,7 +5,7 @@ import { can, type App } from "../../shell/app";
 import { A } from "./state";
 
 /** 지금 고른 조건을 실은 기출 분석 화면 주소. over = 바꿀 조건(다른 시험의 리포트) */
-export const paperHref = (app: App, screen: "qinput" | "qreport", over: { g?: number; e?: string } = {}): string =>
+export const paperHref = (app: App, screen: "qinput" | "qreport" | "qlist", over: { g?: number; e?: string; sc?: number; l?: string } = {}): string =>
   withQ(href(app.ws, "naesin", screen), { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: A.sem ? `${A.sem}-${A.period}` : "", ...over });
 
 /** 까닭 + 갈 곳. 입력 권한이 없으면 단추 대신 누가 넣는지 */
