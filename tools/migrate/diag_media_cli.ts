@@ -10,7 +10,8 @@
 //        이 도구가 올린 것 가운데 bank.media 가 가리키지 않고 받은 폴더에 같은 sha256 이 있는 것만 지움. 짝 표시가 같아야 돈다. 지울 수를 먼저 보이고,
 //        지우는 동안 옮기기 잠금(diag.ts 넣기와 같은 열쇠)을 잡고 쓰는 경로를 다시 읽는다. (DB 줄 되돌리기 diag.ts undo 를 먼저. --apply 가 없으면 지울 수만 셈)
 //   저장소 주소·서비스 키는 환경 변수 TARGET_STORAGE_URL·TARGET_STORAGE_KEY(record_files_copy.ts 와 같은 이름 — 없으면 넣는 법을 알리고 멈춤). 코드에 주소·키 없음.
-//   실서버로 보이는 곳(localhost 가 아닌 저장소·DB)에 run --apply · undo --apply 는 --live-ok=<LIVE_OK>(diag_source.ts, diag.ts 와 같은 확인 글자)가 같아야만 돈다. 접속하기 전에 본다.
+//   --storage=cli 면 주소·키를 넘기지 않는다: 로그인된 supabase CLI 로 읽고 올린다(storage_cli.ts). --target=cli:<W-HUB ref> 와 같은 프로젝트의 저장소를 열므로 compare 에도 --target 이 있어야 한다.
+//   실서버로 보이는 곳(localhost 가 아닌 저장소·DB)에 run --apply · undo --apply 는 --live-ok=<LIVE_OK>(diag_source.ts, diag.ts 와 같은 확인 글자)와 --confirm-prod=<W-HUB ref> · --approval="<승인 근거>" 가 모두 있어야만 돈다. 접속하기 전에 본다.
 //   출력: 화면에는 개수·합계와 옮길 줄 key 만. 파일 이름·받은 폴더 안 위치가 든 목록은 받은 폴더 옆 <받은 폴더>.diag-media-list.txt 에만 적는다(저장소·문서에 남기지 않음). 학생 이름·점수 없음.
 //   run --apply 는 짝 없음·규칙 위반·받은 파일 없는 줄이 있으면 --accept-gaps 없이는 올리지 않는다(검수 Rv284 9 — 목록 파일을 보고 그대로 가도 되는지 사람이 정함).
 //   DB 에는 짝 표시가 없고 저장소에만 하나 있으면(앞서 올리다 끊김 등) 저절로 잇지 않고 멈춘다 — 이 DB 가 맞으면 멈춤 안내에 나온 값을 그대로 --adopt-pair=<값> 으로(검수 Rv284 A2 · N2).
