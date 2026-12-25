@@ -2,6 +2,7 @@
 //   과학고와 다른 곳: 작업공간 B · 등록 줄 track 'foreign' · 별칭 source 'ysie' · 옛 링크 9~15자(ysie_derive YSIE_LINK_RE) · 입시 칸은 담당 선생님 한 칸(teacher_name)과
 //   학급(class_group) — 과학 담당 두 칸·영재학교 칸·6-7(생기부분석)이 만든 빈 칸 채우기는 없음(작업공간 B 에는 생기부분석 옮기기가 없음).
 import { CLS, matchSql, MD, ROWS, STATE } from "./admission_common.ts";
+import { CENTER_ELSE } from "./ysie_center.ts";
 import { BY, L_AI, L_ANN, L_FB, L_IVN, L_PS, PROMPT_MAP, REF, SET_KEYS, SRC, WS_B } from "./ysie_src.ts";
 import { OLD_MAT_BUCKET } from "./ysie_derive.ts";
 
@@ -14,7 +15,7 @@ export const IN_RANGE = (yr: string) => String.raw`(${SY} is null or (${yr}) = a
 export const MATCH = String.raw`select okey, x, case when yr is not null and not ${IN_RANGE("yr")} then 'skip_range'
     when act in ${IN_ACTS} and (x->>'name' = '' or length(x->>'name') > 40) then 'review_name'
     when act in ${IN_ACTS} and jsonb_array_length(coalesce(x->'long_fields', '[]')) > 0 then 'review_long' else act end as act, sid, cen, yr, nc, on_, how
-  from (${matchSql({ source: SRC, aliasKey: String.raw`'id:' || (x->>'id')`, year: String.raw`(substring(x->>'year_raw' from '20[0-9]{2}'))::int`, ws: WS_B, cenEmptyOnly: true, decide: true })}) m0`;
+  from (${matchSql({ source: SRC, aliasKey: String.raw`'id:' || (x->>'id')`, year: String.raw`(substring(x->>'year_raw' from '20[0-9]{2}'))::int`, ws: WS_B, cenEmptyOnly: true, cenElse: CENTER_ELSE, decide: true })}) m0`;
 /** 옛 학생 링크 값(링크·번호) → 옛 학생 번호. 두 학생에 걸리면 n > 1(목록) */
 export const LK = String.raw`select v, min(okey) as okey, count(distinct okey) as n from (
   select x->>'link' as v, x->>'id' as okey from ${ROWS("student")} s where x->>'link' <> '' union all select x->>'id', x->>'id' from ${ROWS("student")} s2) q group by v`;

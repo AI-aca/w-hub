@@ -56,6 +56,12 @@ export function schoolYearsOpt(v: string): number[] {
   return [...new Set(ys)].sort();
 }
 
+/** --center-alias(ysie): 작업공간 B 센터에 더할 옛 이름(옛 사이트의 센터 글자 하나). 앞뒤 빈칸 없이 40자까지(DB 의 옛 이름 목록과 같은 규칙) */
+export function centerAliasOpt(v: string): string {
+  if (!v || v !== v.trim() || v.length > 40 || /\p{Cc}/u.test(v)) throw new Error("--center-alias 는 앞뒤 빈칸 없는 센터 옛 이름 하나(40자까지)여야 합니다. 아무것도 하지 않았습니다.");
+  return v;
+}
+
 /** 명령 줄 옵션 → 작업 옵션 */
 export async function optsOf(args: string[], id: string): Promise<Record<string, unknown>> {
   const val = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -91,6 +97,11 @@ export async function optsOf(args: string[], id: string): Promise<Record<string,
     if (id !== "record" && id !== "sci" && id !== "ysie") throw new Error(`작업 ${id} 에는 --same-center 옵션이 없습니다.`);
     if (sc !== "link" && sc !== "stop") throw new Error("--same-center 는 link 또는 stop 이어야 합니다.");
     o.same_center = sc;
+  }
+  const ca = val("center-alias");
+  if (ca !== undefined) {
+    if (id !== "ysie") throw new Error(`작업 ${id} 에는 --center-alias 옵션이 없습니다.`);
+    o.center_alias = centerAliasOpt(ca);
   }
   if (args.includes("--fill-school")) {
     if (id !== "record" && id !== "sci" && id !== "ysie") throw new Error(`작업 ${id} 에는 --fill-school 옵션이 없습니다.`);
