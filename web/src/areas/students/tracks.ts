@@ -11,6 +11,7 @@ import { ask, errMsg, nw, openDialog, personName, toast, ymd } from "../../share
 import { kstYear } from "../../shared/core/kst";
 import { copyLink } from "./tab_admission";
 import { stuDrop } from "../../shell/stuslot";
+import { admRegNote } from "../../shell/studentreg";
 
 //   영재학교·과학고 입시 등록은 그 등록 줄의 입시 관리 표시(0025 · 항목 116)로 두 구분으로 보인다 — 입시 관리(생기부 + 자소서·면접·합불·링크) · 생기부 진단만.
 //   이름은 입시 화면(admission/work.ts WORK_KO)과 같은 말. 한 학생이 내신·실전특강·생기부 진단만·입시 관리 가운데 어느 조합이든 가질 수 있다(입시 둘은 해마다 하나).
@@ -113,7 +114,7 @@ function linkOff(reg: SciReg, regs: SciReg[]): string {
   return `학생 링크도 닫힙니다(다시 켜면 같은 링크가 열립니다).${otherOn ? " 이 학생의 학생 링크는 가장 늦은 입시 학년도 줄을 따릅니다 — 이 줄을 끄면 앞 해가 켜져 있어도 링크가 닫힙니다." : ""}`;
 }
 
-export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: YearPick, o: { studentId: string; admin: boolean; busy: boolean; me?: { email: string; name: string }; setBusy: (b: boolean) => void; done: (d: TrackDetail) => void;
+export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: YearPick, o: { studentId: string; admin: boolean; /** 입시 등록을 할 수 있음(admRegOk) */ reg: boolean; busy: boolean; me?: { email: string; name: string }; setBusy: (b: boolean) => void; done: (d: TrackDetail) => void;
   /** 입시 화면 입력 이상: 관리 중 등록 줄의 입시 관리 켜고 끄기(입시 화면 머리와 같은 서버 동작) */
   admEdit?: boolean; reload?: () => void;
   /** 새 입시 등록의 구분 처음 값(온 곳 — 학생 목록에서 '생기부 진단만'을 골라 왔으면 그것, 검수 낮음 3) */
@@ -202,9 +203,9 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
               ${g.status === "active" ? "끝냄" : "다시 관리"}</button>
               ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봅니다(삭제하지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
           : html`<span class="note">영재학교·과학고 입시에 등록되지 않았습니다.</span>`}
-        ${o.admin ? nothing : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 필요합니다.</div>`}
-        ${o.admin && o.archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>` : nothing}
-        ${o.admin && !o.archived ? html`<div style="margin-top:6px"><button class="btn sm" ?disabled=${o.busy} @click=${addDialog}>${d.sci_regs.some((g) => g.status === "active") ? "다른 학년도 입시 등록" : "입시 등록"}</button></div>` : nothing}
+        ${admRegNote(o.admin, o.reg) ? html`<div class="note" style="margin-top:6px">${admRegNote(o.admin, o.reg)}</div>` : nothing}
+        ${o.reg && o.archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>` : nothing}
+        ${o.reg && !o.archived ? html`<div style="margin-top:6px"><button class="btn sm" ?disabled=${o.busy} @click=${addDialog}>${d.sci_regs.some((g) => g.status === "active") ? "다른 학년도 입시 등록" : "입시 등록"}</button></div>` : nothing}
       </td></tr>
       <tr><th class="l">${TRACK_KO.special}</th><td data-wrap>
         ${sp.length ? sp.map((c) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">

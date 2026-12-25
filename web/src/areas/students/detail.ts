@@ -18,6 +18,7 @@ import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import type { App } from "../../shell/app";
+import { admRegOk } from "../../shell/studentreg";
 import { can, centersOf } from "../../shell/app";
 import { head, visibleMenus } from "../../shell/layout";
 import { unknownScreen } from "../../shell/denied";
@@ -81,7 +82,7 @@ export function detailMain(app: App): TemplateResult {
   else {
     const tracks = d.tracks
       ? trackCard(d.tracks, years, yr, {
-        studentId: s.id, admin: can(app, "students", "admin"), busy: S.trackBusy, me: app.me.user,
+        studentId: s.id, admin: can(app, "students", "admin"), reg: admRegOk(app, s.center_id), busy: S.trackBusy, me: app.me.user,
         setBusy: (b) => { S.trackBusy = b; app.redraw(); },
         done: (t) => { d.tracks = t; void loadList(app); void loadDetail(app, s.id); },
         // 입시 관리 켜고 끄기(admProfileSave): 입시 입력 권한 + 입시 영역 열림 + 이 학생 센터가 내 입시 센터 범위(서버 areaOpen·inCenters, 3차 점검 A-1)

@@ -1,6 +1,6 @@
 // 항목 117 PR4: 작업공간 B 의 이미 있는 학생을 외고·국제고 입시에 넣는 길 — 학생 화면 [학생 정보] 탭의 '외고·국제고 입시' 카드.
 //   [입시 등록] 창 = 입시 학년도 + 입시 칸(지원학교·담당 강사·학급·참고용, #207 과 같은 칸) → 입시 목록·서버 값에 그대로.
-//   이미 등록한 학년도는 다시 넣지 않음 · 끝냄·다시 관리 · 입시 입력 권한이 없으면 칸 대신 안내 · 학생 관리 권한이 없으면 단추 대신 안내 ·
+//   이미 등록한 학년도는 다시 넣지 않음 · 끝냄·다시 관리 · 입시 입력 권한이 없으면 칸 대신 안내 · 등록할 수 없으면 단추 대신 안내 · 학생 입력 + 입시 입력이면 등록만(목록 19) ·
 //   미등록 학생의 입시 탭 안내가 이 카드를 가리킴. 자료는 모두 지어낸 가상 자료. 사진은 SHOTS_DIR 아래 stu_foreign_reg/.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -50,11 +50,11 @@ test("준비: 입시 영역 켜기(시험 DB 만) · 작업공간 B 가상 학�
   for (const [k, n] of [["a", "가상카드갑"], ["b", "가상카드을"], ["c", "가상카드병"]]) {
     S[k] = String((await call(request, "studentSave", { name: n, center_id: cid, school_name: "가상중학교" })).id);
   }
-  // 학생 관리 + 입시 열람(입시 칸 못 넣음) · 학생 입력만(입시 등록 못 함)
+  // 학생 관리 + 입시 열람(입시 칸 못 넣음) · 학생 입력 + 입시 입력(등록만 됨) · 학생 입력 + 입시 열람(입시 등록 못 함)
   await call(request, "userSave", { email: "freg-sa@test.kr", status: "approved", memberships: [
     { workspace_id: "yonsei", area: "students", role: "admin", center_ids: null }, { workspace_id: "yonsei", area: "admission", role: "viewer", center_ids: null }] });
-  await call(request, "userSave", { email: "freg-ed@test.kr", status: "approved", memberships: [
-    { workspace_id: "yonsei", area: "students", role: "editor", center_ids: null }, { workspace_id: "yonsei", area: "admission", role: "editor", center_ids: null }] });
+  for (const [email, role] of [["freg-ed@test.kr", "editor"], ["freg-ev@test.kr", "viewer"]]) await call(request, "userSave", { email, status: "approved", memberships: [
+    { workspace_id: "yonsei", area: "students", role: "editor", center_ids: null }, { workspace_id: "yonsei", area: "admission", role, center_ids: null }] });
 });
 
 test("미등록 학생: 카드에 '등록되지 않았습니다' · [생기부] 탭 안내가 이 카드를 가리킴", async ({ page }) => {
@@ -63,7 +63,7 @@ test("미등록 학생: 카드에 '등록되지 않았습니다' · [생기부] 
   await expect(card(page).getByRole("button", { name: "입시 등록" })).toBeVisible();
   await shot(page, "미등록_카드_1440");
   await page.getByRole("tab", { name: /생기부/ }).click();
-  await expect(page.getByTestId("stu-adm-none")).toContainText("[학생 정보] 탭의 '외고·국제고 입시' 카드(학생 관리 권한)에서 합니다.");
+  await expect(page.getByTestId("stu-adm-none")).toContainText("[학생 정보] 탭의 '외고·국제고 입시' 카드(학생 관리, 또는 학생 입력 + 입시 입력 권한)에서 합니다.");
 });
 
 test("[입시 등록] 창: 학년도 + 지원학교·담당 선생님·학급 → 카드 '관리 중' · 입시 목록·서버 값에 그대로", async ({ page, request }) => {
@@ -132,11 +132,19 @@ test("학생 관리 권한 + 입시 열람: 창에 입시 칸 대신 안내 · �
   expect(await admRow(request, "가상카드을"), "입시 목록에 있음").toBeTruthy();
 });
 
-test("학생 입력 권한만: 카드는 보이되 [입시 등록] 단추 대신 안내 · 휴대폰 너비에서 카드가 넘치지 않음", async ({ page }) => {
-  await open(page, "freg-ed@test.kr", `/#/yonsei/students/${S.c}`, 390);
+test("학생 입력 + 입시 입력: [입시 등록]은 있고, 관리 중인 줄에 [끝냄]은 없음(목록 19)", async ({ page }) => {
+  await open(page, "freg-ed@test.kr", `/#/yonsei/students/${S.b}`);
+  await expect(card(page)).toContainText("관리 중");
+  await expect(card(page).getByRole("button", { name: "다른 학년도 입시 등록" })).toBeVisible();
+  await expect(card(page).getByRole("button", { name: "끝냄" })).toHaveCount(0);
+  await expect(card(page)).toContainText("입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다.");
+});
+
+test("학생 입력 + 입시 열람: 카드는 보이되 [입시 등록] 단추 대신 안내 · 휴대폰 너비에서 카드가 넘치지 않음", async ({ page }) => {
+  await open(page, "freg-ev@test.kr", `/#/yonsei/students/${S.c}`, 390);
   await expect(card(page)).toContainText("외고·국제고 입시에 등록되지 않았습니다.");
   await expect(card(page).getByRole("button", { name: /입시 등록/ })).toHaveCount(0);
-  await expect(card(page)).toContainText("입시 등록·끝내기는 학생 관리 권한이 필요합니다.");
+  await expect(card(page)).toContainText("입시 등록은 학생 관리 권한, 또는 학생 입력과 입시 입력 권한이 함께 있어야 합니다.");
   const over = await card(page).evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(over, "카드 가로 넘침 없음").toBeLessThanOrEqual(1);
   await shot(page, "입력권한_카드_390");
