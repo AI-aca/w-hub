@@ -1,9 +1,10 @@
 // 외고·국제고 옮기기(7-C) — 넣기(plpgsql 한 덩어리, 한 트랜잭션). 과학고 넣기(jobs/sci.ts load)와 같은 순서·같은 규칙:
-//   학생(맞추기·새 학생·별칭·등록 줄 'foreign'·입시 칸·지원학교) → 따라잡기 판단 → 자소서 이력 → 피드백 → AI 결과·첨삭·답 첨삭 → 예상질문·답 →
+//   센터 옛 이름 더하기(--center-alias 를 준 때만, ysie_center) → 학생(맞추기·새 학생·별칭·등록 줄 'foreign'·입시 칸·지원학교) → 따라잡기 판단 → 자소서 이력 → 피드백 → AI 결과·첨삭·답 첨삭 → 예상질문·답 →
 //   생기부 파일·채점 결과(160점 칸 total·tb_string·alert) → 학교별 문항·문자 문구(작업공간 B 키)·지시문(작업공간 B) → 입학요강 파일 줄 → 새 표 7개(ysie_extra) → 옛 링크 essay 줄 → 지문 적기.
 //   다시 돌려도 같은 결과(옛 번호 열쇠·'없을 때만'), 사람이 고친 줄은 덮지 않음(따라잡기 부딪힘).
 import { DECIDE_BAD, FILL_SCHOOL, ROWS, SAVE_STATE } from "./admission_common.ts";
 import { BY, PROMPT_MAP, REF, SMS_KEY_B, SRC, WS_B } from "./ysie_src.ts";
+import { CENTER_LOAD } from "./ysie_center.ts";
 import { CU, IN_ACTS, IQ_KINDS, LK, MATCH, PV, RES, RES_FREE } from "./ysie_parts.ts";
 import { CU_X, LOAD_X } from "./ysie_extra.ts";
 
@@ -18,6 +19,7 @@ export const load = String.raw`
 if (select d->'opts' ? 'school_years' from _in) is not true then
   raise exception '넣기는 옮길 입시 학년도(--school-years)가 꼭 있어야 합니다. 아무것도 넣지 않았습니다.';
 end if;
+${CENTER_LOAD}
 create temp table _st on commit drop as ${MATCH};
 if exists (select 1 from jsonb_each_text(${DECIDE_BAD("_st", IN_ACTS)}) e where e.value <> '0') then
   raise exception '사람이 정한 답(--decide)에 맞지 않는 것이 있습니다(까닭별 수 %). 아무것도 넣지 않았습니다.', ${DECIDE_BAD("_st", IN_ACTS)};

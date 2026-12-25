@@ -55,8 +55,9 @@ export const DECIDE_BAD = (st: string, inActs: string) => String.raw`(select jso
 /**
  * 작업공간(7-C): o.ws 를 주면 그 작업공간에서 학생·센터를 찾는다(없으면 작업공간 A = WS — 과학고·생기부분석은 그대로).
  * o.cenEmptyOnly(7-C, 외고): 옛 센터 글자가 비었을 때만 그 작업공간의 사용 중 센터가 딱 하나면 그 센터로(작업공간 B 는 센터 1곳, E-8). 글자가 있는데 안 맞으면 그대로 review_center.
+ * o.cenElse: 맞는 센터가 없을 때 대신 쓸 센터 번호 식(외고 --center-alias 미리 보기 — 아직 더하지 않은 옛 이름을 더한 것처럼 셈). 없으면 지금 규칙 그대로.
  */
-export function matchSql(o: { source: string; aliasKey: string; year: string; ws?: string; cenEmptyOnly?: boolean; decide?: boolean }): string {
+export function matchSql(o: { source: string; aliasKey: string; year: string; ws?: string; cenEmptyOnly?: boolean; cenElse?: string; decide?: boolean }): string {
   const ws = o.ws ?? WS;
   const dto = o.decide ? DECIDED("x->>'id'") : "null::text";
   const only = o.cenEmptyOnly
@@ -75,7 +76,7 @@ from (
   from (
     select a0.*, (select p.id from people.students p where p.id::text = a0.dto and p.workspace_id = '${ws}' and p.status = 'active') as dsid from (
     select x, ${dto} as dto, (select a.student_id from people.student_aliases a where a.source = '${o.source}' and a.source_key = ${o.aliasKey}) as aid,
-      coalesce((select case when count(*) = 1 then min(c.id) end from org.center_match('${ws}', x->>'center') c where c.kind = 'current')${only}) as cen,
+      coalesce((select case when count(*) = 1 then min(c.id) end from org.center_match('${ws}', x->>'center') c where c.kind = 'current')${o.cenElse ? ", " + o.cenElse : ""}${only}) as cen,
       ${o.year} as yr,
       (select count(*) from people.students p where p.workspace_id = '${ws}' and ${NAME_SQL("p.name")} = ${NAME_SQL("x->>'name'")}) as nc,
       (select count(*) from ${ROWS("student")} q where ${NAME_SQL("q.x->>'name'")} = ${NAME_SQL("s.x->>'name'")}) as on_,
