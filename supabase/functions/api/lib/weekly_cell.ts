@@ -59,13 +59,12 @@ export async function putRecords(tx: Tx, c: { session_id: number; class_id: numb
              set ${tx(f)} = excluded.${tx(f)}, updated_by = excluded.updated_by, ver = class.records.ver + 1, updated_at = now()`;
 }
 
-/** 칸 값 비교용: 빈 출결 = 출석, 빈 교재 = 지참(false), 숫자는 숫자로 */
+/** 칸 값 비교용(고치기 전 값이 지금 값과 같은가): 숫자는 숫자로. 셈에서는 빈 출결 = 출석 · 빈 교재 = 지참이지만 여기서는 다른 값이다 —
+ *  같게 보면 둘이 빈칸을 보고 '출석'과 '지각'을 같이 넣을 때 먼저 저장된 '출석'을 알림 없이 덮었다(다섯 명 동시 저장 시험: 20번 중 7번) */
 export function norm(f: Field, x: unknown): string | number | boolean | null {
-  if (x === "") x = null;
-  if (f === "att") return x == null ? "출석" : String(x);
+  if (x == null || x === "") return null;
   if (f === "book") return x === true || x === 1 || x === "1" || x === "true";
-  if (x == null) return null;
-  if (f === "hw" || f === "act_g") return String(x);
+  if (f === "att" || f === "hw" || f === "act_g") return String(x);
   const n = Number(x);
   return Number.isFinite(n) ? n : String(x);
 }
