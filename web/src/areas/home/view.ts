@@ -15,7 +15,7 @@ import { centerPick, head, visibleMenus } from "../../shell/layout";
 import { type Go, goHref } from "./go";
 import "./home.css";
 
-interface Card { key: string; label: string; value: number; unit: string; note: string; go: Go }
+interface Card { key: string; label: string; value: number; unit: string; note: string; basis?: string; go: Go }
 interface Item { text: string; sub: string; go: Go }
 interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true; word?: string } // word = 서버가 정한 묶음 앞 말 · view = 보기 권한뿐(서버가 가름 — H3)
 interface Recent { what: string; head?: string; sub?: string; did: string; at: string; go: Go }
@@ -138,7 +138,7 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
     <span class="pg-k">${p.label}</span>
     <span class="pg-v"><b>${p.done.toLocaleString()}</b>${p.total !== null && p.total > 0 ? html`<small>/ ${p.total.toLocaleString()}${p.unit}</small><em>${pct(p.done, p.total)}%</em>` : html`<small>${p.unit}</small>`}</span>
     ${bar(p)}<span class="pg-s">${dt(p.note)}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}</div>`)}${cards.map((c) => html`<a class="pg pg-one" data-key=${c.key} href=${goHref(app.ws, c.go)}>
-    <span class="pg-k">${c.label}</span><span class="pg-v"><b>${c.value.toLocaleString()}</b><small>${c.unit}</small></span><span class="pg-s">${dt(c.note)}</span></a>`)}${roster ? rosterBox(roster) : nothing}</section>`;
+    <span class="pg-k">${c.label}</span><span class="pg-v"><b>${c.value.toLocaleString()}</b><small>${c.unit}</small></span><span class="pg-s">${dt(c.note)}</span>${c.basis ? html`<span class="pg-b" data-opt>${c.basis}</span>` : nothing}</a>`)}${roster ? rosterBox(roster) : nothing}</section>`;
 }
 
 /** 할 일 묶음의 세는 말 = 같은 것을 센 위 카드와 같게(승인 대기 계정 n개 · 집중관리·진단 전 학생 n명, 나머지 건) */
