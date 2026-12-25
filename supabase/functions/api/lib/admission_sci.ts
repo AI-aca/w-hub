@@ -38,6 +38,9 @@ export function passOpen(r: PassRow, target: string, fo: boolean): boolean {
 /** 결과가 아직 안 정해진 줄(처음 여는 입시 학년도 고르기 yearpick.ts): 합불 미입력(passOpen) + 지원학교를 아직 안 정해 최종도 없는 학생 */
 export const yearOpen = (r: PassRow, target: string, fo: boolean): boolean =>
   passOpen(r, target, fo) || (!target.trim() && (fo || !giftedPassed(r)) && finalOpen(r.result_1st, r.result_2nd, r.result_final));
+/** 최종 결과가 정해진 줄 = yearOpen 이 아님. 할 일(홈 네 묶음 · 목록의 '첨삭 대기' · '답 확인 대기' · '진단 전' 칩)에서 뺀다(총괄 결정 12-25).
+ *  영재학교에서 떨어지고 과학고를 아직 안 정한 학생은 끝난 것이 아니다 */
+export const resultDone = (r: PassRow, target: string, fo: boolean): boolean => !yearOpen(r, target, fo);
 
 /** 학생 링크 주소(52번 D-20 B안): 옛 과학고 사이트와 같은 모양 '<사이트 주소>?student=<값>'.
  *  새 링크 값은 24자(영문·숫자·-·_), 옛 링크(영문 대소문자·숫자 10~15자)와 겹치지 않는다 — 학생용 화면(6-11)이 둘 다 받는다(옛 값은 student_aliases 'sci').

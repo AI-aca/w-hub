@@ -12,6 +12,7 @@ import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { L, label, type Row, sch } from "./state";
+import { waiting } from "./work";
 import { classCounts, compareForeign, foTarget, scoreText } from "./fowords";
 import { passOpen } from "./sciwords";
 import { iqCols } from "./iqlist";
@@ -66,7 +67,7 @@ export function foChips(view: "diag" | "sci"): QChip<Row>[] {
   const nt: QChip<Row> = { key: "nt", label: "지원학교 미정", test: (r) => !foTarget(r.target_school), tone: "warn" };
   return view === "diag" ? [
     { key: "done", label: "진단 끝", test: scored },
-    { key: "wait", label: "진단 전", test: (r) => !scored(r) },
+    { key: "wait", label: "진단 전", test: waiting, title: "아직 진단하지 않은 학생(최종 결과가 정해진 학생은 뺌)" },
     { key: "alert", label: "주의", test: (r) => scored(r) && r.alert === true, tone: "bad", title: "영어 B 이하 또는 국어·사회 B 이하" }, // 설명은 알약 줄 밖(올렸을 때) — 총괄 msg_6c7ae424412a 마
     nt,
   ] : [

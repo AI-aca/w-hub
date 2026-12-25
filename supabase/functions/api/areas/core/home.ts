@@ -28,7 +28,7 @@ import { paperList } from "../analysis/papers.ts";
 import { admRows } from "../admission/students.ts";
 import { ADM_WS_SET, isForeign } from "../../lib/admission_scope.ts";
 import { essayReviewWait, essaySchools, overallStatus, UNASSIGNED } from "../../lib/admission_essaysave.ts";
-import { passOpen } from "../../lib/admission_sci.ts";
+import { passOpen, type PassRow, resultDone } from "../../lib/admission_sci.ts";
 import { iqReviewWait } from "../admission/interview.ts";
 
 export type { Go };
@@ -252,7 +252,10 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   // 처음 줄들(MAX_ITEMS) = 목록 화면과 같은 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로 — 같은 자리는 admRows 차례 그대로, #179 검수 낮음 4)
   const listOrder = (rs: AdmRow[]) => [...rs].sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference));
   const group = (rs: AdmRow[], what: string, go: (r: AdmRow) => Go) => ({ n: rs.length, items: listOrder(rs).slice(0, MAX_ITEMS).map((r) => item(r, what, go(r))) });
-  const tids = work.map((r) => r.track_id as number);
+  const tgt = (r: AdmRow) => (r.target === UNASSIGNED ? "" : String(r.target));
+  // 최종 결과가 정해진 학생은 할 일이 아님(총괄 결정 12-25 — 목록 칩도 같은 resultDone). 끝낸 등록은 admRows 가 이미 뺌
+  const over = (r: AdmRow) => resultDone(r as PassRow, tgt(r), fo), live = work.filter((r) => !over(r));
+  const tids = live.map((r) => r.track_id as number);
   // 자소서 상태: admEssayList 와 같은 칸·같은 학교 규칙(lib essaySchools → overallStatus)
   const ess = new Map((tids.length ? await tx`select p.track_id::int as track_id, coalesce(p.essay_status, '작성전') as s, coalesce(p.gifted_essay_status, '작성전') as g
       from admission.profiles p where p.track_id = any(${tids}::bigint[])` : []).map((p) => [p.track_id as number, p]));
@@ -264,17 +267,16 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const rv = await essayReviewWait(tx, tids);
   // 답 확인 대기: 묶음마다 마지막 답 뒤 그 묶음에 선생님 첨삭 없음 — admIqList 의 review_wait 와 같은 함수(홈은 대상 등록 줄만 넘김, #179 검수 중간 2)
   const ans = await iqReviewWait(tx, tids);
-  const tgt = (r: AdmRow) => (r.target === UNASSIGNED ? "" : String(r.target));
   const stu = (page: string) => (r: AdmRow): Go => ({ menu: "admission", screen: "student", params: { student_id: r.student_id, page, track_id: r.track_id } });
   // 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생(검수 높음 1 — 파일도 없는 학생은 세지 않음). 작업공간 B 는 예전 그대로(진단 없는 학생 모두)
   //   생기부 목록에서 숨긴 줄(0030 · 항목 116 71번)은 생기부 목록처럼 빼고 센다(관리 중 N명도 생기부 목록과 같은 수)
   const diag = oneEach(all.filter((r) => !r.diag_hidden_at));
-  const none = diag.filter((r) => !r.diag_id && (fo || r.files > 0));
+  const rest = diag.filter((r) => !r.diag_id), none = rest.filter((r) => !over(r) && (fo || r.files > 0));
   return {
-    n: none.length, all: diag.length, done: diag.filter((r) => !!r.diag_id).length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
+    n: none.length, noFile: !fo && rest.some((r) => !r.files), over: rest.some(over), all: diag.length, done: diag.filter((r) => !!r.diag_id).length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
     // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기·합불 미입력·진단 전은 목록 칩도 참고용을 세므로 그대로
-    essay: group(work.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
-    iq: group(work.filter((r) => ans.has(r.track_id)), "면접 답 확인 대기", stu("interview")),
+    essay: group(live.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
+    iq: group(live.filter((r) => ans.has(r.track_id)), "면접 답 확인 대기", stu("interview")),
     pass: group(work.filter((r) => passOpen(r, tgt(r), fo)), "최종 합불 미입력", stu("apply")),
   };
 }
@@ -341,7 +343,8 @@ export default [
       }
       // 판과 할 일의 수가 다르게 읽히던 것(총괄 12-19 H5): 판 '남은'은 생기부 파일이 없는 학생도 세고 할 일 '진단 전'은 파일을 올린 학생만 — 덧글에 '생기부 없는 학생 포함'(수는 적지 않음 — 다른 판의 수와 같은 수로 겹쳐 읽히지 않게).
       //   실전특강 판은 이번 주 수업 칸 전체(오늘 뒤 포함), 할 일 '미입력'은 오늘까지 지난 수업 — 덧글에 '오늘 뒤 수업 포함'
-      const noFile = adm ? adm.all - adm.done - adm.n : 0, aBasis = noFile > 0 && adm && adm.done < adm.all ? "생기부 없는 학생 포함" : "";
+      //   최종 결과가 정해진 학생도 할 일에서 빠지므로(총괄 결정 12-25) 진단이 없으면 같은 덧글에
+      const aWhy = adm ? [adm.noFile ? "생기부 없는 학생" : "", adm.over ? "결과가 정해진 학생" : ""].filter(Boolean).join("과 ") : "", aBasis = aWhy && `${aWhy} 포함`;
       if (adm) progress.push({ key: "admission", label: "생기부 진단", done: adm.done, total: adm.all, unit: "명", basis: aBasis || undefined,
         note: [left(adm.done, adm.all, "명", "아직 진단 없음") || "관리 중인 학생 없음", aBasis].filter(Boolean).join(" · "), go: { menu: "admission", screen: "list" } });
       if (W) progress.push(weeklyProg(W)); // 늦춘 홈(defer)은 homeWeekly 가 이 칸을 준다(진행 판 맨 뒤)

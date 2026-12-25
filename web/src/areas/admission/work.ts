@@ -12,7 +12,9 @@ import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { D, L, label, loadList, loadStudent, openStudent, type Reg, type WorkCounts } from "./state";
+import { D, L, label, loadList, loadStudent, openStudent, type Reg, type Row, type WorkCounts } from "./state";
+import { foTarget } from "./fowords";
+import { resultDone } from "./sciwords";
 import { admCrumb } from "./crumb";
 import { stuDrop, stuSlot } from "../../shell/stuslot";
 
@@ -20,6 +22,10 @@ import { stuDrop, stuSlot } from "../../shell/stuslot";
 export const WORK_KO = { manage: "입시 관리", record: "생기부 진단만" } as const;
 /** 입시 관리까지 하는 줄인지(값이 없으면 = 켬: 작업공간 B·입시 칸이 없는 줄) */
 export const isManage = (r: { work_manage?: boolean } | undefined): boolean => r?.work_manage !== false;
+/** 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생 / 생기부 없음 = 올린 파일도 없음(검수 높음 1). 끝낸 학생 · 최종 결과가 정해진 학생은 할 일이 아니라 뺀다(총괄 결정 12-25).
+ *  작업공간 B 는 파일과 상관없이 진단이 없는 학생. 홈 '진단 전 입시 학생'(서버 core/home.ts admission)과 같은 조건 — 홈의 수 = 간 목록의 줄 수 */
+export const waiting = (r: Row): boolean => { const fo = r.class_group !== undefined; return !r.last && (fo || r.files > 0) && r.track_status === "active" && r.student_status === "active" && !resultDone(r, foTarget(r.target_school), fo); };
+export const noFile = (r: Row): boolean => !r.last && !r.files;
 /** 줄·머리에 붙이는 구분 표 */
 export const workChip = (r: { work_manage?: boolean }): TemplateResult => (isManage(r)
   ? html`<span class="chip info" title="생기부 + 자소서·면접·합불·학생 링크">${WORK_KO.manage}</span>`

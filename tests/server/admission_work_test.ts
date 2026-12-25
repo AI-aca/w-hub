@@ -224,11 +224,18 @@ Deno.test({ name: "⑦ 끈 학생: 자소서·예상질문 저장·잠금·첨�
 // PR #150 검수 높음 1(확인)·낮음 1·낮음 3
 Deno.test({ name: "⑧ 첫 화면 '진단 전 입시 학생' = 생기부 파일을 올렸는데 진단이 없는 학생만 · 옛 구분 값 sci = 입시 관리 ∪ 생기부 진단만 · 한 명 등록도 구분을 고름", ...opts, fn: async () => {
   const home = async () => ((ok200(await call({ action: "homeData", token: T.ad, ws: "weiz" })).todos as J[]).find((x) => x.key === "admission")?.total ?? 0) as number;
-  const want = Number((await sql`select count(distinct s.id)::int as n from people.students s join people.student_tracks t on t.student_id = s.id and t.track = 'sci' and t.status = 'active'
-      where s.workspace_id = 'weiz' and s.status = 'active' and exists (select 1 from admission.record_files f where f.student_id = s.id and f.status = 'active')
-        and not exists (select 1 from admission.diagnoses d where d.student_id = s.id and d.status = 'active')`)[0].n);
+  // 최종 결과가 정해진 학생은 할 일이 아님(총괄 결정 12-25) — 학생마다 가장 큰 학년도 줄로, lib(resultDone)를 쓰지 않고 여기서 따로 센다.
+  //   CI 는 입시 시험 여러 파일을 한 DB 에서 이어 돌려 앞 파일이 남긴 '결과가 정해진 학생'도 있다
+  const want = Number((await sql`with r as (
+      select distinct on (s.id) s.id, coalesce(p.gifted_final, '') as gf, coalesce(p.gifted_school, '') <> '' and coalesce(p.gifted_final, '') not in ('합', '불') and '불' <> all(array[coalesce(p.gifted_1st, ''), coalesce(p.gifted_2nd, '')]) as gopen,
+        coalesce(p.result_final, '') in ('합', '불') or '불' in (coalesce(p.result_1st, ''), coalesce(p.result_2nd, '')) as sdone
+      from people.students s join people.student_tracks t on t.student_id = s.id and t.track = 'sci' and t.status = 'active' left join admission.profiles p on p.track_id = t.id
+      where s.workspace_id = 'weiz' and s.status = 'active' order by s.id, t.school_year desc)
+    select count(*)::int as n from r where not (gf = '합' or (sdone and not gopen))
+      and exists (select 1 from admission.record_files f where f.student_id = r.id and f.status = 'active')
+      and not exists (select 1 from admission.diagnoses d where d.student_id = r.id and d.status = 'active')`)[0].n);
   const n0 = await home();
-  eq(n0, want, "파일 있고 진단 없는 학생 수");
+  eq(n0, want, "파일 있고 진단 없고 최종 결과가 아직인 학생 수");
   const [f] = await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${S["없음"]}, 'B', '가상.pdf', '가상 생기부 글') returning id`;
   eq(await home(), n0 + 1, "파일이 없던 학생은 파일을 올리면 그때부터 '진단 전'");
   await sql`delete from admission.record_files where id = ${f.id}`;
