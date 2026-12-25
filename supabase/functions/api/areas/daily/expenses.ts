@@ -28,12 +28,12 @@ function fieldOf(f: F, v: unknown, methods: string[], old?: string): string | nu
 async function lockExpense(tx: Tx, ws: string, id: number) {
   const [r] = await tx`select id::int as id, day::text as day, method, amount, note, ver, deleted_at is not null as deleted
                        from daily.expenses where id = ${id} and workspace_id = ${ws} for update`;
-  if (!r) fail("없는 비용 줄입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!r) fail("없는 비용 줄입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
   return r;
 }
 async function dayOf(tx: Tx, ws: string, id: number): Promise<string> {
   const [r] = await tx`select day::text as day from daily.expenses where id = ${id} and workspace_id = ${ws}`;
-  if (!r) fail("없는 비용 줄입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!r) fail("없는 비용 줄입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
   return r.day;
 }
 const valsOf = (r: Record<string, unknown>): Vals => ({ day: r.day as string, method: r.method as string, amount: r.amount as number, note: r.note as string });
@@ -78,7 +78,7 @@ export default [
         if (!r.deleted && keys.length && keys.every((k) => fieldOf(k, src[k], methods, cur.method) === cur[k])) return { ok: true, row: await expenseOne(tx, ws, id), same: true };
         return { ok: true, conflict: true, row: await expenseOne(tx, ws, id) };
       }
-      if (r.deleted) fail("지운 비용 줄입니다. 되살린 뒤 고치세요.", 409, "deleted");
+      if (r.deleted) fail("삭제한 비용 줄입니다. 되살린 뒤 고치세요.", 409, "deleted");
       const before = valsOf(r);
       const v: Vals = { ...before };
       for (const k of Object.keys(src) as F[]) (v as unknown as Record<string, unknown>)[k] = fieldOf(k, src[k], methods, before.method);

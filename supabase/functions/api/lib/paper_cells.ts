@@ -46,7 +46,7 @@ export async function paperById(tx: Tx, ws: string, access: AreaAccess, v: unkno
                               p.school_year, p.subject, p.grade, p.semester, p.period
                        from exam_analysis.papers p join org.schools s on s.id = p.school_id join org.centers c on c.id = s.center_id
                        where p.id = ${id} and p.workspace_id = ${ws}`;
-  if (!p) fail("없는 시험입니다. 다른 분이 지웠을 수 있습니다. 새로 불러와 주세요.", 404, "not_found");
+  if (!p) fail("없는 시험입니다. 다른 분이 삭제했을 수 있습니다. 다시 불러오세요.", 404, "not_found");
   if (p.kind !== "current" || !p.active) fail("지금 운영 중인 센터의 학교가 아닙니다.");
   if (!inCenters(access, p.center_id)) fail("담당 센터가 아닙니다.", 403, "forbidden");
   const subj = await subjectIn(tx, p.center_id, p.subject);
@@ -56,7 +56,7 @@ export async function paperById(tx: Tx, ws: string, access: AreaAccess, v: unkno
   const [row] = lock
     ? await tx`select ${paperSel(tx)} from exam_analysis.papers p left join core.users u on u.email = p.updated_by where p.id = ${id} for update of p`
     : await tx`select ${paperSel(tx)} from exam_analysis.papers p left join core.users u on u.email = p.updated_by where p.id = ${id}`;
-  if (!row) fail("없는 시험입니다. 다른 분이 지웠을 수 있습니다. 새로 불러와 주세요.", 404, "not_found");
+  if (!row) fail("없는 시험입니다. 다른 분이 삭제했을 수 있습니다. 다시 불러오세요.", 404, "not_found");
   return { key, paper: row as unknown as SheetPaper };
 }
 

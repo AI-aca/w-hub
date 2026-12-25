@@ -354,7 +354,7 @@ Deno.test({ name: "PR #80 검수 R-4·R-10·R-13: 이미 있는 긴 값은 다�
     // R-13 창을 연 뒤 다른 창이 바꾼 계정은 옛 지문으로 지우지 않음 → 새 지문이면 지움
     const del = await call({ action: "userDelete", token: owner, email, stamp: u0.stamp });
     eq([del.status, del.json.code], [409, "user_changed"], "옛 지문 삭제 거절");
-    assert(String(del.json.error).includes("지우지 않았습니다"), del.json.error);
+    assert(String(del.json.error).includes("삭제하지 않았습니다"), del.json.error);
     ok(await userOf(email), "계정이 남음");
     eq((await call({ action: "userDelete", token: owner, email, stamp: (await userOf(email)).stamp })).json.ok, true, "지금 지문이면 지움");
     eq(await userOf(email), undefined);

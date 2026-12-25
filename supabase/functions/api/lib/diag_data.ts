@@ -20,14 +20,14 @@ export async function attemptOf(tx: Tx, ws: string, id: unknown, lock = false, l
       a.class_name, a.status, a.grade_status, a.ver, a.deleted_at, a.source, a.total_score::float8 as total_score, a.max_score::float8 as max_score
     from assess.attempts a join assess.assessments s on s.id = a.assessment_id left join bank.papers p on p.assessment_id = s.id
     where a.id = ${aid} and s.workspace_id = ${ws} and s.kind = 'diag' ${lock ? tx`for update of a` : tx``}`;
-  if (!r || (live && r.deleted_at)) fail("없는 응시 기록입니다. 목록을 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!r || (live && r.deleted_at)) fail("없는 응시 기록입니다. 목록을 다시 불러온 뒤 다시 하세요.", 404, "not_found");
   return r as unknown as AttemptRow;
 }
 /** 이 작업공간의 시험지 → 진단 시험 번호(지운 시험지도 기록은 보임) */
 export async function paperAssessment(tx: Tx, ws: string, paperId: unknown): Promise<{ id: number; assessment_id: number; name: string }> {
   const pid = numIn(paperId, "시험지 번호");
   const [p] = await tx`select id::int as id, assessment_id::int as assessment_id, name from bank.papers where id = ${pid} and workspace_id = ${ws}`;
-  if (!p || !p.assessment_id) fail("없는 시험지입니다. 목록을 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!p || !p.assessment_id) fail("없는 시험지입니다. 목록을 다시 불러온 뒤 다시 하세요.", 404, "not_found");
   return p as { id: number; assessment_id: number; name: string };
 }
 

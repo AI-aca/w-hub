@@ -360,7 +360,7 @@ Deno.test({ name: "진단지 3종(6-4): 보기마다 서버가 고른 값만·�
   ok(!JSON.stringify(tea.report.items).includes('"current"'));
   eq([par.student.name, par.diagnosis.stage, par.diagnosis.has_file, par.diagnosis.has_advice, par.report.scores.areaMax], ["가상가", "B", true, true, [210, 75, 115]]);
   const adm = await W(T.vw, "admReport", { diagnosis_id: d.id, mode: "admin" });
-  eq([adm.status, adm.json.error], [403, "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요."], "열람은 관리자용 못 봄(서버가 막음)");
+  eq([adm.status, adm.json.error], [403, "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 관리자에게 요청하세요."], "열람은 관리자용 못 봄(서버가 막음)");
   eq((await W(T.ed, "admReport", { diagnosis_id: d.id, mode: "admin" })).status, 403, "입력도 관리자용 못 봄");
   const a = ok200(await W(T.ad, "admReport", { diagnosis_id: d.id, mode: "admin" }));
   const s30 = d.scores_json.items.find((i: J) => i.no === 4);

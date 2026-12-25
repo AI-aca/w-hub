@@ -82,9 +82,9 @@ export default [
       let changed = false;
       if (over !== null) {
         const k = list.indexOf(over);
-        if (k < 0) fail("그사이 과목이 지워졌습니다. 새로 불러온 뒤 다시 해 주세요.", 409, "order_changed");
+        if (k < 0) fail("그사이 과목이 삭제됐습니다. 다시 불러온 뒤 다시 해 주세요.", 409, "order_changed");
         if (!(up ? k === i + 1 : k === i - 1)) { // 이미 옮겨진 상태가 아니면
-          if (k !== j) fail("그사이 과목 순서가 바뀌었습니다. 새로 불러온 뒤 다시 해 주세요.", 409, "order_changed");
+          if (k !== j) fail("그사이 과목 순서가 바뀌었습니다. 다시 불러온 뒤 다시 해 주세요.", 409, "order_changed");
           [list[i], list[j]] = [list[j], list[i]]; changed = true;
         }
       } else if (j >= 0 && j < list.length) { [list[i], list[j]] = [list[j], list[i]]; changed = true; }

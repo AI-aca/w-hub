@@ -81,7 +81,7 @@ test("실전특강 학기 삭제: 그사이 자료가 묶여 막히면 '저장 �
   await blocked(page, "classSetup", () => call(request, "slotSave", { term_id: S.gone, weekday: 6, start_t: "10:00", end_t: "12:00", cells: [] }), async () => {
     await dlg(page, "학기 고치기").getByRole("button", { name: "삭제", exact: true }).click();
     await dlg(page, "학기 삭제").getByRole("button", { name: "삭제", exact: true }).click();
-  }, "묶인 자료가 있어 지울 수 없습니다: 시간표 시간대 1.");
+  }, "묶인 자료가 있어 삭제할 수 없습니다: 시간표 시간대 1.");
   await dlg(page, "학기 고치기").getByRole("button", { name: "취소" }).click();
   await shot(page, "막힘_학기삭제");
 });
@@ -104,7 +104,7 @@ test("AI 지시문 되돌리기: 그사이 다른 분이 고쳐 막히면 까닭
   await blocked(page, "admPromptRestore", () => call(request, "admPromptSave", { key: "common", content: "가상 다른 분 지시", note: "", base: 2 }), async () => {
     await page.getByRole("button", { name: "이전 버전으로 되돌리기" }).click();
     await dlg(page, "지시문 되돌리기").getByRole("button", { name: "되돌리기", exact: true }).click();
-  }, "그사이 다른 사람이 이 지시문을 고쳤습니다");
+  }, "그사이 다른 분이 이 지시문을 고쳤습니다");
 });
 
 test("입시 관리 끄기: 그사이 다른 분이 입시 정보를 고쳐 막히면 '저장 안 됨'이 남지 않고, 새로 고치지 않아도 다시 누르면 꺼짐", async ({ page, request }) => {

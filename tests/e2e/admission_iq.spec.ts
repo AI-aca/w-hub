@@ -427,7 +427,7 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await w.getByLabel(/메모/).fill("가상 늦은 메모");
   await db`update admission.interview_annotations set ver = ver + 1, memo = '가상 다른 선생님 메모' where track_id = ${S.tA} and quote = '지어낸 답'`;
   await w.getByRole("button", { name: "저장" }).click();
-  await expect(w.getByRole("alert")).toContainText("다른 선생님이 이 첨삭을 먼저 고쳤습니다");
+  await expect(w.getByRole("alert")).toContainText("다른 분이 이 첨삭을 먼저 고쳤습니다");
   await expect(w.getByLabel(/메모/)).toHaveValue("가상 늦은 메모");
   await expect(page.locator(".head .savest")).toHaveText("저장 안 됨");
   await shot(page, "15_첨삭_충돌", false);

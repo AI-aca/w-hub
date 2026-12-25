@@ -399,9 +399,9 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   await expect(ta).toHaveValue("가상 공통 지시");
   // 아직 없는 지시문은 안내
   await dlg(page, "AI 지시문 · 공통 지침").getByRole("button", { name: "닫기" }).first().click();
-  await expect(card.getByRole("row").filter({ hasText: "내신 관문 추출" })).toContainText("없음");
-  await card.getByRole("button", { name: "내신 관문 추출 고치기" }).click();
-  await expect(dlg(page, "AI 지시문 · 내신 관문 추출").getByLabel("AI 지시문 고치기").getByRole("status")).toContainText("아직 이 지시문이 없습니다. 없으면 생기부 올리기·진단을 시작할 수 없습니다.");
+  await expect(card.getByRole("row").filter({ hasText: "내신 관문 뽑기" })).toContainText("없음");
+  await card.getByRole("button", { name: "내신 관문 뽑기 고치기" }).click();
+  await expect(dlg(page, "AI 지시문 · 내신 관문 뽑기").getByLabel("AI 지시문 고치기").getByRole("status")).toContainText("아직 이 지시문이 없습니다. 없으면 생기부 올리기·진단을 시작할 수 없습니다.");
 });
 
 test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", async ({ page }) => {

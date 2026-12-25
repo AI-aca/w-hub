@@ -26,7 +26,7 @@ async function list(tx: Tx, ws: string, paperId: number | null) {
 }
 const sessionOfWs = async (tx: Tx, ws: string, id: unknown) => {
   const [s] = await tx`select id::int as id, status, attempt_id::int as attempt_id, ver from assess.diag_sessions where id = ${numIn(id, "응시 번호")} and workspace_id = ${ws} for update`;
-  if (!s) fail("없는 응시입니다. 목록을 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!s) fail("없는 응시입니다. 목록을 다시 불러온 뒤 다시 하세요.", 404, "not_found");
   return s;
 };
 /** 겹치지 않는 새 코드(지문이 겹치면 다시 뽑음) */
@@ -51,7 +51,7 @@ export default [
     run: async ({ tx, ws, me, body }) => {
       const p = await paperAssessment(tx, ws, body.paper_id);
       const [live] = await tx`select time_limit_min, deleted_at from bank.papers where id = ${p.id}`;
-      if (live.deleted_at) fail("지운 시험지로는 코드를 발급할 수 없습니다.");
+      if (live.deleted_at) fail("삭제한 시험지로는 코드를 발급할 수 없습니다.");
       const name = textIn(body.taker_name, 40, "응시자 이름", true).trim();
       if (!name) fail("응시자 이름을 넣으세요.");
       const grade = normGrade(textIn(body.grade ?? "", 10, "학년", true));

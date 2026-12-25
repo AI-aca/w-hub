@@ -27,6 +27,8 @@ function report(k: string) {
   ok((c?.n ?? 0) > 0, `${k} 비교 0건`);
   deepStrictEqual(c.diff, 0, `${k} 차이 ${c.diff}건`);
 }
+/** 결과표가 비었을 때의 안내 한 줄만 일부러 다름(이름 통일: 분석 리포트 → 진단 결과표). 나머지는 원본과 글자까지 같아야 함 */
+const EMPTY_OLD = "분석 리포트가 존재하지 않습니다.", EMPTY_NEW = "진단 결과표가 아직 없습니다.";
 const opts = { sanitizeOps: false, sanitizeResources: false };
 
 Deno.test({ name: "30항목 카드 = 원본 generateScoreCardsData(관리자) · W-HUB 점수로 만들어도 같음 · 이상한 칸이면 둘 다 던짐", ...opts, fn: () => {
@@ -68,7 +70,7 @@ Deno.test({ name: "보고서 다듬기 = 원본(SYSTEM_DATA 뒤 지우기·영�
     const d = makeExtract(r, true);
     const cards = C.sciCards(d, S.calculateRecordScore(d).scores);
     const total = pick([null, 0, 305, 287.5, undefined]);
-    tally("sciReport", C.sciReport(rep, cards, total) === M.reportOf({ report: rep, scoreCards: cards, totalScore: total }));
+    tally("sciReport", C.sciReport(rep, cards, total) === M.reportOf({ report: rep, scoreCards: cards, totalScore: total }).replace(EMPTY_OLD, EMPTY_NEW));
   }
   const Q = ["[2-1학기] 소계 3점", "[1학년] 소계 2.5점", "가상 문장 (-25점)", "소계  7점 가상", "(-25점)", "가상 문장", " 앞뒤 공백 ", "[상(탁월)] 가상 탐구"];
   for (let i = 0; i < CASES; i++) {

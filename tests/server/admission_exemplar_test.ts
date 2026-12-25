@@ -151,7 +151,7 @@ Deno.test({ name: "추출: 뽑기 → 걸러서 바로 저장(생기부에 없�
   AI.calls.length = 0;
   const st = ok200(await W(T.ad, "admExExtractStart", { file_id: F.a }));
   const j = await waitJob(st.job_id);
-  eq([j.status, j.kind, j.steps, j.message, j.result.added, j.result.skipped, j.result.keep, "cand" in j.result], ["done", "ex_extract", 2, "추출을 마쳤습니다: 5건 저장", 5, 0, "skipped", false]);
+  eq([j.status, j.kind, j.steps, j.message, j.result.added, j.result.skipped, j.result.keep, "cand" in j.result], ["done", "ex_extract", 2, "사례 뽑기를 마쳤습니다: 5건 저장", 5, 0, "skipped", false]);
   eq(AI.calls.map((c) => c.kind).sort(), ["A1", "A2", "A3"], "근거 뽑기 3번(내신 관문 지시문은 안 씀), 거르기 지시문이 없으면 거르지 않음");
   ok(AI.calls.every((c) => c.text.startsWith("가상 공통 지시") && c.text.includes("3학년 1학기까지 완료")), "공통 + 영역 지시문 + 3학년 1학기 시점 안내(과학고 합격 = 3학년 1학기까지, 항목 169)");
   const rows = await sql`select category, kind, outcome, content, file_id::int as file_id, created_by from admission.exemplars order by id`;
@@ -165,11 +165,11 @@ Deno.test({ name: "추출: 뽑기 → 걸러서 바로 저장(생기부에 없�
   eq(lg.detail, { file_id: F.a, found: 5, added: 5, skipped: 0, plain_dropped: 0, dropped: 2, keep: "skipped" }, "기록은 개수만");
   // 다른 파일(생기부 문장이 없는 글) → 이름형(동아리 이름)만 남고 그것도 이미 있는 사례라 건너뜀
   const j2 = await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.b })).job_id);
-  eq([j2.status, j2.message, j2.result.added, j2.result.skipped], ["done", "추출을 마쳤습니다: 0건 저장 · 1건은 이미 있는 사례와 겹쳐 건너뜀", 0, 1]);
+  eq([j2.status, j2.message, j2.result.added, j2.result.skipped], ["done", "사례 뽑기를 마쳤습니다: 0건 저장 · 1건은 이미 있는 사례와 겹쳐 건너뜀", 0, 1]);
   eq(j2.result.saved_ids, [], "넣은 줄이 없으면 빈 목록");
   // 바꾼 글자가 200자 미만이면 시작 전에 막음
   await sql`update admission.exemplar_files set parsed_text = ${"가상 짧은 글"} where id = ${F.b}`;
-  eq((await W(T.ad, "admExExtractStart", { file_id: F.b, redo: true })).json.error, "바꾼 글자가 너무 짧아(200자 미만) 추출할 수 없습니다. 원본 PDF를 확인해 주세요.");
+  eq((await W(T.ad, "admExExtractStart", { file_id: F.b, redo: true })).json.error, "바꾼 글자가 너무 짧아(200자 미만) 사례를 뽑을 수 없습니다. 원본 PDF를 확인해 주세요.");
   await sql`update admission.exemplar_files set parsed_text = ${"학교 표시 없는 가상 글 ".repeat(20)} where id = ${F.b}`;
 }});
 
@@ -184,7 +184,7 @@ Deno.test({ name: "같은 파일 두 번 추출 막기: 이미 사례가 있으�
   eq((await sql`select count(*)::int as n from core.jobs where kind = 'ex_extract' and target->>'exemplar_file_id' = ${String(F.a)} and status in ('queued', 'running')`)[0].n, 1);
   open(); AI.gate = null;
   const j = await waitJob(both[0].job_id);
-  eq([j.message, j.result.added, j.result.skipped], ["추출을 마쳤습니다: 0건 저장 · 5건은 이미 있는 사례와 겹쳐 건너뜀", 0, 5]);
+  eq([j.message, j.result.added, j.result.skipped], ["사례 뽑기를 마쳤습니다: 0건 저장 · 5건은 이미 있는 사례와 겹쳐 건너뜀", 0, 5]);
   // (사례를 지워도 추출한 기록이 있으니 다시 하려면 redo) 두 번째 거르기: 지시문 ex_keep 이 있으면 문장형(행동특성 빼고) 중 AI 가 고른 번호만 남김
   await sql`delete from admission.exemplars`;
   await sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', 'ex_keep', 1, '<<KEEP>> 가상 거르기 지시')`;

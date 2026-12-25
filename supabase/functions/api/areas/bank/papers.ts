@@ -57,7 +57,7 @@ export default [
     name: "bankPapers", who: { area: VIEW_AREAS, need: "viewer" },
     run: async ({ tx, ws, me, body }) => {
       const del = body.deleted === true;
-      if (del && !(await isAdmin(tx, me, ws))) fail("지운 시험지는 문제은행 관리 권한이 있어야 볼 수 있습니다.", 403, "forbidden");
+      if (del && !(await isAdmin(tx, me, ws))) fail("삭제한 시험지는 문제은행 관리 권한이 있어야 볼 수 있습니다.", 403, "forbidden");
       return { ok: true, rows: await paperList(tx, ws, del) };
     },
   }),

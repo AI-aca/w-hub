@@ -28,7 +28,7 @@ const STU: [string, Sc[]][] = [
   ["가상휴회병", [[20, 15], [20, 15], [20, 15], [20, 15], [20, 15], [20, 15]]],
   ["가상휴회정", [[30, 30], [10, 15], [20, 15], null, null, [40, 30]]],
 ];
-const WHY: Record<string, Record<number, string>> = { 가상휴회갑: { 5: "결시" }, 가상휴회병: {}, 가상휴회정: { 4: "휴회", 5: "휴회" } };
+const WHY: Record<string, Record<number, string>> = { 가상휴회갑: { 5: "미응시" }, 가상휴회병: {}, 가상휴회정: { 4: "휴회", 5: "휴회" } };
 
 // ---- 손 계산: 환산 = 수학 × 3 + 과학 × 8/3. 기록 없음 → 과목 = 20 + 0.35 × (본 회 환산 평균 ÷ 2), 최종 = 과목(대수 0.6 + 물리 0.4). 휴회 · 결시 회는 셈에서 뺌 ----
 const comp = ([m, s]: [number, number]) => m * 3 + s * 8 / 3;
@@ -138,11 +138,11 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
     }
     for (const m of [1, 2, 3, 6]) await expect(tbl.locator(`tr[data-round="${m}"]`)).toContainText("넣음");
     for (const m of [4, 5]) await expect(tbl.locator(`tr[data-round="${m}"]`), `정 ${m}회`).toContainText("휴회(셈에서 뺌)");
-    await expect(tbl).not.toContainText("결시");
+    await expect(tbl).not.toContainText("미응시");
     await page.keyboard.press("Escape");
     sh = await detail("가상휴회갑");
     const tg = sh.getByRole("table", { name: "가상휴회갑 모의고사 회차" });
-    await expect(tg.locator('tr[data-round="5"]'), "갑 5회 = 그냥 결시").toContainText("안 봄(결시 — 셈에서 뺌)");
+    await expect(tg.locator('tr[data-round="5"]'), "갑 5회 = 그냥 결시").toContainText("안 봄(미응시 — 셈에서 뺌)");
     await expect(tg).not.toContainText("휴회(");
     await page.keyboard.press("Escape");
   }
@@ -188,7 +188,7 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
   await list.locator("tbody tr").filter({ hasText: "가상휴회갑" }).locator(".pv-open").click();
   await expect(v.locator(".rp-id .namebox")).toHaveText("가상휴회갑");
   await gapIs(trend(v), "가상휴회갑", WHY["가상휴회갑"]);
-  await expect(v.locator(".rp-gap b")).toHaveText(["결시"]);
+  await expect(v.locator(".rp-gap b")).toHaveText(["미응시"]);
   const [gm, gc] = k2(STU[0][1]);
   await expect(v.locator(".rp-kpi > div").first().locator("b")).toHaveText(f1(gm));
   await expect(v.locator(".rp-kpi > div").first().locator("small")).toHaveText(`본 회차 반 평균 ${f1(gc)}`);

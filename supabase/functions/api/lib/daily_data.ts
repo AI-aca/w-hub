@@ -275,7 +275,7 @@ export async function entryLock(tx: Tx, ws: string, id: number): Promise<Row> {
   const [r] = await tx`select id::int as id, day::text as day, kind, sub, course, student_name, student_id::text as student_id, school_name, grade,
                               class_name, amount, memo, pre_id::int as pre_id, pre_closed, ver, deleted_at is not null as deleted, legacy_key is not null as legacy
                        from daily.entries where id = ${id} and workspace_id = ${ws} for update`;
-  if (!r) fail("없는 줄입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!r) fail("없는 줄입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
   return r;
 }
 export const EXP_COLS = (tx: Tx) => tx`x.id::int as id, x.day::text as day, x.method, x.amount, x.note, x.sort, x.ver, x.deleted_at is not null as deleted,
