@@ -23,7 +23,8 @@ import "./regdlg"; // [학생 등록] 창을 shell/studentreg.ts 자리에 걸�
 import { studentReg } from "../../shell/studentreg";
 import { detailMain } from "./detail";
 import { stuBack } from "./stutabs";
-import { byCenter, centerName, defaultPicks, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, refreshSummary, type Row, S, toList, toOne, toTab } from "./state";
+import { cameBackStale } from "../../shell/fresh";
+import { byCenter, centerName, defaultPicks, inYearRows, label, leaveDetail, LIST, loadDetail, loadList, qOf, refreshSummary, type Row, S, staleOne, toList, toOne, toTab } from "./state";
 import "../../shared/ui/qchips.css";
 import { countPicks, countYears, inPick, TRACKS, TRACKS_SHOWN, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 import { stuName } from "../../shared/ui/stuname";
@@ -56,9 +57,10 @@ export function studentsView(app: App): View {
     Object.assign(S, { ws: app.ws, rows: [], loaded: false, center: "", q: "", pick: "", year: "", yearNote: "", once: "", tracked: false, detailId: "", detail: null, form: null, conflict: null, saveBusy: false });
   }
   if (!S.loaded && !S.loading && !S.err) void loadList(app);
+  else if (!app.route.parts[0] && app.route.menu === "students" && cameBackStale(LIST) && S.loaded && !S.loading) void loadList(app); // 다른 메뉴에서 바꾸고 돌아옴
   stuSlot.changed = (id) => { if (id === S.detailId) void refreshSummary(app, id); };
   const sel = app.route.parts[0] ?? "";
-  if (sel && sel !== "new" && sel !== S.detailId) void loadDetail(app, sel);
+  if (sel && sel !== "new" && (sel !== S.detailId || staleOne())) void loadDetail(app, sel);
   if ((!sel || sel === "new") && S.detailId) leaveDetail();
   // 옛 등록 주소(students/new · students/new/many): 목록 위에 [학생 등록] 창을 그 탭으로 연다(화면은 목록 — 뼈대 9절). 닫으면 목록 주소로
   if (sel === "new") openNewFromUrl(app); else regAt = "";
@@ -199,12 +201,14 @@ function openNewFromUrl(app: App): void {
 /** 등록 뒤: 명단을 새로 읽고, 새 학생이 지금 명단에 안 보이면(자료가 없어 고른 연도·구분 밖) 이번만 '연도 없음'(구분 없음)으로 바꿔 알린다(고른 구분 기억은 그대로) */
 async function regDone(app: App, sci: boolean): Promise<void> {
   await loadList(app);
+  // 그사이 다른 메뉴로 갔으면 주소에 적지 않는다 — 학생 조건(k=all)이 생기부 목록 주소에 적혀 그 목록이 비었음(걷기 12-25)
+  const mark = () => { const at = parseRoute(); if (at.menu === "students" && !at.parts.length) markQ("students", qOf()); };
   if (S.q.trim()) return;
   if (!sci && S.year !== "none" && S.year !== "all") { S.year = "none"; S.yearNote = "새 학생은 수업·성적·입시 관리 자료가 생기기 전까지 '연도 없음'에 있어 명단을 바꿨습니다."; if (S.tracked) S.pick = "none"; }
   else if (!sci && S.tracked && S.pick && S.pick !== "none" && S.pick !== "all") { S.pick = "none"; S.yearNote = "새 학생은 구분이 없어 명단을 '구분 없음'으로 바꿨습니다."; }
   else if (sci && S.tracked) S.pick = "all";
-  else { markQ("students", qOf()); app.redraw(); return; }
+  else { mark(); app.redraw(); return; }
   S.once = `${S.year}|${S.pick}`;
-  markQ("students", qOf());
+  mark();
   app.redraw();
 }

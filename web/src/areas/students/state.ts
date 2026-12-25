@@ -6,6 +6,7 @@ import { href, parseRoute, withQ } from "../../shared/core/route";
 import { isAdmMenu } from "../../shared/core/admroute";
 import { stuSlot } from "../../shell/stuslot";
 import { onAccessChange } from "../../shell/permwatch";
+import { cameBackStale, freshStart, newFresh } from "../../shell/fresh";
 import { stillHere, type StuTab, stuTabHref } from "../../shared/core/sturoute";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
@@ -113,15 +114,18 @@ onAccessChange((old, now) => {
   if (S.ws && k(old) !== k(now)) { S.loaded = false; S.err = ""; }
 });
 
+/** 명단이 낡았는지(다른 메뉴에서 바꾸고 돌아옴 — shell/fresh.ts) */
+export const LIST = newFresh();
 export async function loadList(app: App): Promise<void> {
   S.loading = true;
+  const got = freshStart(LIST);
   try {
     const r = await api<{ rows: Row[]; counts: Record<string, number> | null }>("studentList", { include_archived: S.archived });
     S.rows = r.rows;
     S.tracked = r.counts != null;
     if (!S.year) { S.year = FIRST_YEAR; S.yearNote = ""; }
     if (S.tracked && !S.pick) S.pick = defaultPick(app);
-    S.loaded = true; S.err = "";
+    S.loaded = true; S.err = ""; got();
   } catch (e) { S.err = errMsg(e); }
   S.loading = false;
   app.redraw();
@@ -137,14 +141,18 @@ export function changed(form: Partial<Student> | null, base: Student | null | un
 }
 
 /** 한 명 열기(고치던 것은 [정보 고치기] 창이 떠나기 전에 묻는다 — 맡아 두지 않음) */
+/** 학생 한 명 화면도 같음: 다른 메뉴(같은 학생 확인 · 내신 입력 등)에서 저장하고 같은 학생으로 돌아왔는지 */
+const ONE = newFresh();
+export const staleOne = (): boolean => cameBackStale(ONE);
 export async function loadDetail(app: App, id: string): Promise<void> {
+  const got = freshStart(ONE);
   Object.assign(S, { detailId: id, detail: null, detailErr: "", conflict: null, saveBusy: false });
   S.tabs = { id, scores: {}, cls: {}, adm: {} };
   try {
     const d = await api<Detail>("studentGet", { id });
     if (S.detailId !== id || d.student.id !== id) return; // 늦게 온 앞 학생 응답은 버림
     if (!stillHere(id)) { S.detailId = ""; return; } // 주소가 다른 학생으로: 버리고, 다시 열면 새로 받게
-    S.detail = d;
+    S.detail = d; got();
     S.form = { ...d.student };
   } catch (e) {
     if (S.detailId !== id) return;

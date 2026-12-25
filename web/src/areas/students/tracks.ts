@@ -147,7 +147,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
     let ok = false;
     try {
       const r = await api<{ tracks: TrackDetail; links_closed?: number }>("studentTrackSave", { student_id: o.studentId, school_year, status, ver, ...(work ? { adm_work: work } : {}) });
-      toast(work ? `입시 ${school_year}학년도를 '${TRACK_KO[work]}'으로 등록했습니다.`
+      toast(work ? `입시 ${school_year}학년도를 '${TRACK_KO[work]}'${work === "record" ? "으로" : "로"} 등록했습니다.`
         : status === "active" ? `입시 ${school_year}학년도 영재학교·과학고 관리 대상으로 두었습니다.` : `입시 ${school_year}학년도 관리를 끝냈습니다.${linksNote(r.links_closed)}`, "ok");
       o.done(r.tracks);
       ok = true;
