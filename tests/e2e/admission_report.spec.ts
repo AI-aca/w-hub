@@ -65,8 +65,8 @@ const PAGE_TEXT = (roots: Element[]) => roots.map((root) => {
   while (tw.nextNode()) { const t = (tw.currentNode.nodeValue ?? "").replace(/\s+/g, " ").trim(); if (t) out.push(t); }
   return out;
 });
-/** 일부러 다름(화면 이름 통일 12-25): 종이 제목과 쪽 꼬리 두 글만 새 이름 — 나머지는 원본과 글자까지 같아야 함 */
-const newNames = (pages: string[][]) => pages.map((p) => p.map((t) => t === "생활기록부 진단 리포트" ? "생기부 진단 결과표" : t === "생활기록부 진단 · 가상가" ? "생기부 진단 · 가상가" : t));
+/** 일부러 다름(화면 이름 통일 12-25): 종이 제목 · 쪽 꼬리 · 사례 부족 줄의 "뽑으면" 세 글만 새 이름 — 나머지는 원본과 글자까지 같아야 함 */
+const newNames = (pages: string[][]) => pages.map((p) => p.map((t) => t === "생활기록부 진단 리포트" ? "생기부 진단 결과표" : t === "생활기록부 진단 · 가상가" ? "생기부 진단 · 가상가" : t.replace("합격 사례를 더 추출하면", "합격 사례를 더 뽑으면")));
 /** W-HUB 화면 쪽 글자 vs 원본 HTML 쪽 글자 */
 async function compare(page: Page, d: J, mode: string) {
   const html: string = await O.viewResultHtml({ student_id: "x", stage: d.stage, scores_json: d.scores, advice_json: d.advice }, { name: "가상가", school: "가상중학교", center_name: "송도" }, mode);
