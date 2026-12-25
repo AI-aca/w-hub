@@ -10,7 +10,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { type Stage, STAGES } from "../../lib/admission_score.ts";
-import { admStudent, AREA, isForeign, RECORD_BUCKET, recordOf, stageIn, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { admStudent, AREA, isForeign, RECORD_BUCKET, RECORD_MAX, recordOf, stageIn, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { jobReady, registerRecord, runningJob } from "../../lib/admission_job.ts";
 
 /** 원본 파일 이름 규칙: '[생기부] 이름 학교(…중) N학년 N학기까지.pdf', 파일 이름에 못 쓰는 글자는 뺌 */
@@ -38,7 +38,7 @@ export default [
       if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 관리자에게 요청하세요.", 403, "forbidden");
       const size = Number(b.size);
       if (!Number.isFinite(size) || size <= 0) fail("PDF 파일을 고르세요.");
-      if (size > RECORD_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
+      if (size > RECORD_MAX) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
       if (await runningJob(tx, ws, s.id)) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
       await jobReady(tx, ws, diagnose, false);
       return { path: pathFor(s.id, String(b.stage)) };
@@ -76,7 +76,7 @@ export default [
       if (p.again) return { ok: true, again: true, ...p.again };
       const size = await fileSize(RECORD_BUCKET.id, p.path);
       if (size == null) fail("올린 파일을 찾지 못했습니다. 다시 올려 주세요.", 404, "not_found");
-      if (size! > RECORD_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
+      if (size! > RECORD_MAX) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
       const r = await registerRecord(ws, me.email, { student_id: p.sid, stage: p.stage, diagnose: p.diagnose }, p.path, size!, p.name, p.bulk);
       return { ok: true, ...r };
     },
