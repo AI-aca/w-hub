@@ -41,6 +41,100 @@ Deno.test({ name: "줄 고침 둘(같은 ver): 하나만 쓰고 하나는 confli
   });
 }});
 
+// ---- 칸 단위 견줌(from = 화면이 보던 줄): 같은 줄의 다른 칸은 모두 남고, 같은 칸만 conflict ----
+const seenE = (day: string, o: J = {}): J => ({ day, type: "new", course: "regular", student_name: "", student_id: null, school_name: "", grade: null, class_name: "", amount: null, memo: "", ...o });
+const entRow = async (id: number) => (await sql`select kind, sub, course, student_name, school_name, grade, class_name, amount, memo, ver from daily.entries where id = ${id}`)[0] as J;
+const saveE = (e: J, values: J, from: J = e.seen, who = "ed") => W(who, "dailyEntrySave", { id: e.id, ver: e.ver, values, from });
+/** 같은 화면을 보고 있는 줄 하나 */
+const seenEnt = async (o: J = {}) => { const day = fresh(), e = await ent(day, { student_name: "가상칸", ...o }); return { ...e, seen: seenE(day, { student_name: "가상칸", ...o }) } as J; };
+
+Deno.test({ name: "같은 줄의 다른 칸 여섯을 같은 순간에: conflict 0 · 여섯 칸 모두 남음(덮인 칸 0) · 바뀐 내역도 여섯", ...opts, fn: async () => {
+  const cells: J[] = [{ memo: "가상 기록" }, { school_name: "가상중" }, { grade: 6 }, { class_name: "9A(1)화" }, { amount: 310000 }, { type: "re" }];
+  await race(["dailyEntrySave"], {
+    rounds: 6, setup: async () => await seenEnt(), statuses: cells.map(() => 200),
+    calls: same(cells.length, (e: J, i) => saveE(e, cells[i], e.seen, i % 2 ? "ed2" : "ed")),
+    check: async (rs, e) => {
+      deepStrictEqual(rs.filter((r) => r.json.conflict).length, 0, JSON.stringify(rs.map((r) => r.json.conflict)));
+      deepStrictEqual(await entRow(e.id), { kind: "in", sub: "re", course: "regular", student_name: "가상칸", school_name: "가상중", grade: 6, class_name: "9A(1)화", amount: 310000, memo: "가상 기록", ver: e.ver + 6 });
+      const log = await sql`select field from daily.change_log where target = 'entry' and ref_id = ${e.id} and kind = 'edit' order by field`;
+      deepStrictEqual(log.map((x) => x.field), ["amount", "class_name", "grade", "memo", "school_name", "type"]);
+    },
+  });
+}});
+
+Deno.test({ name: "같은 칸 둘 + 다른 칸 하나: 같은 칸은 하나만 쓰고 하나는 conflict, 다른 칸은 남음", ...opts, fn: async () => {
+  await race(["dailyEntrySave"], {
+    rounds: 6, setup: async () => await seenEnt(), statuses: [200, 200, 200],
+    calls: [(e: J) => saveE(e, { memo: "가상0" }), (e: J) => saveE(e, { memo: "가상1" }, e.seen, "ed2"), (e: J) => saveE(e, { amount: 5000 }, e.seen, "ad")],
+    check: async (rs, e) => {
+      oneConflict(rs);
+      ok(!rs[2].json.conflict, "다른 칸은 막히지 않음");
+      const d = await entRow(e.id);
+      deepStrictEqual([d.memo, d.amount, d.ver], [rs[0].json.conflict ? "가상1" : "가상0", 5000, e.ver + 2]);
+    },
+  });
+}});
+
+Deno.test({ name: "비용: 다른 칸 셋은 모두 남고, 같은 칸 둘은 하나만", ...opts, fn: async () => {
+  const mk = async () => { const day = fresh(); return { ...await exp(day), from: { day, method: "법인카드", amount: 1000, note: "" } } as J; };
+  const save = (x: J, values: J, who = "ed") => W(who, "dailyExpenseSave", { id: x.id, ver: x.ver, values, from: x.from });
+  const get = async (x: J) => (await sql`select amount, note, ver from daily.expenses where id = ${x.id}`)[0];
+  await race(["dailyExpenseSave"], {
+    rounds: 6, setup: mk, statuses: [200, 200],
+    calls: [(x: J) => save(x, { amount: 7000 }), (x: J) => save(x, { note: "가상 비품" }, "ed2")],
+    check: async (rs, x) => { deepStrictEqual(rs.filter((r) => r.json.conflict).length, 0); deepStrictEqual({ ...await get(x) }, { amount: 7000, note: "가상 비품", ver: x.ver + 2 }); },
+  });
+  await race(["dailyExpenseSave"], {
+    rounds: R, setup: mk, statuses: [200, 200],
+    calls: same(2, (x: J, i) => save(x, { amount: 2000 + i }, i ? "ed2" : "ed")),
+    check: async (rs, x) => { oneConflict(rs); deepStrictEqual((await get(x)).amount, rs[0].json.conflict ? 2001 : 2000); },
+  });
+}});
+
+Deno.test({ name: "칸 견줌의 가장자리: 다시 보내기 · 함께 정해지는 칸 · 옮긴 날짜 · 지운 줄 · from 없는 옛 화면", ...opts, fn: async () => {
+  const conf = async (p: Promise<{ status: number; json: J }>, want: boolean, why: string) => { const j = ok200(await p, why); deepStrictEqual(!!j.conflict, want, `${why}: ${JSON.stringify(j)}`); return j; };
+  // 응답을 못 받아 다시 보냄: 이미 들어갔으면 같음, 그 뒤 다른 분이 그 칸을 바꿨으면 창
+  let e = await seenEnt();
+  await conf(saveE(e, { memo: "가상 내 것" }), false, "처음");
+  deepStrictEqual((await conf(saveE(e, { memo: "가상 내 것" }), false, "다시")).same, true);
+  await conf(saveE(e, { memo: "가상 다른 분" }, { ...e.seen, memo: "가상 내 것" }, "ed2"), false, "다른 분");
+  await conf(saveE(e, { memo: "가상 내 것" }), true, "늦은 다시 보내기는 덮지 않음");
+  deepStrictEqual((await entRow(e.id)).memo, "가상 다른 분");
+  // ver 가 최신이어도 보던 값이 다르면 덮지 않는다(다른 칸 저장의 답으로 새 ver 를 받은 화면)
+  await conf(saveE({ ...e, ver: (await entRow(e.id)).ver }, { memo: "가상 옛 값 보고 고침" }), true, "새 ver · 옛 값");
+  // 진단으로 바뀐 줄에 금액·유형: 창(진단비가 수강료로 덮이지 않게). 기록은 그대로 들어감
+  e = await seenEnt({ amount: 300000 });
+  await conf(saveE(e, { type: "diag", course: null, amount: 300000 }, e.seen, "ed2"), false, "진단으로");
+  await conf(saveE(e, { amount: 310000 }), true, "진단이 된 줄의 금액");
+  await conf(saveE(e, { course: "special" }), true, "진단이 된 줄의 유형");
+  await conf(saveE(e, { memo: "가상 기록" }), false, "진단이 된 줄의 기록");
+  deepStrictEqual(await entRow(e.id).then((d) => [d.kind, d.course, d.amount, d.memo]), ["diag", null, 300000, "가상 기록"]);
+  // 반대: 다른 분이 금액을 넣은 줄을 가등록으로 → 금액을 말없이 비우지 않고 창
+  e = await seenEnt();
+  await conf(saveE(e, { amount: 200000 }, e.seen, "ed2"), false, "금액");
+  await conf(saveE(e, { type: "pre" }), true, "가등록으로");
+  deepStrictEqual(await entRow(e.id).then((d) => [d.kind, d.amount]), ["in", 200000]);
+  // 다른 분이 줄의 날짜를 옮김: 창
+  e = await seenEnt();
+  await conf(saveE(e, { day: fresh() }, e.seen, "ed2"), false, "날짜");
+  await conf(saveE(e, { memo: "가상" }), true, "옮긴 줄");
+  // 다른 분이 지운 줄: 쓰지 않고 지운 줄을 돌려줌
+  e = await seenEnt();
+  ok200(await W("ed2", "dailyEntryDelete", { id: e.id, ver: e.ver }));
+  deepStrictEqual((await conf(saveE(e, { memo: "가상" }), true, "지운 줄")).row.deleted, true);
+  // from 이 없거나 칸이 빠진 화면은 전처럼 줄 전체로 견줌
+  e = await seenEnt();
+  await conf(saveE(e, { memo: "가상" }), false, "앞 저장");
+  await conf(W("ed2", "dailyEntrySave", { id: e.id, ver: e.ver, values: { amount: 1000 } }), true, "from 없음");
+  await conf(saveE(e, { amount: 1000 }, { amount: null }), true, "칸이 빠진 from");
+  // 가등록이 아닌 줄의 명부 잇기를 다른 분이 바꿈 → 학교·학년은 창(다른 학생의 값이 섞이지 않게)
+  const [st] = await sql`insert into people.students (workspace_id, name, school_name) values (${WS}, '가상칸학생', '가상중') returning id::text as id`;
+  e = await seenEnt();
+  await conf(saveE(e, { student_id: st.id }, e.seen, "ed2"), false, "잇기");
+  await conf(saveE(e, { school_name: "가상중" }), true, "이어진 줄의 학교");
+  await conf(saveE(e, { amount: 1000 }), false, "이어진 줄의 금액");
+}});
+
 Deno.test({ name: "붙여넣기 × 달 마감: 마감 전에 넣은 것만 남고 마감 뒤 붙여넣기는 409", ...opts, fn: async () => {
   await race(["dailyEntryPaste", "dailyMonthClose"], {
     rounds: R, setup: async () => { await clearClosed(); return `2019-${String(k++ % 12 + 1).padStart(2, "0")}`; },

@@ -151,10 +151,10 @@ Deno.test({ name: "올리기 전 확인: 권한·크기·AI 키·지시문이 �
 
 Deno.test({ name: "올리기(입력): 비공개 저장소 → 크기 확인 → 목록 → 글자로 바꾸기 작업", ...opts, fn: async () => {
   await putPrompts(["pdf"]);
-  // 저장소가 이미 비공개로 있지만 제한이 다르면(예: 50MB·형식 제한 없음) 18MB·PDF 로 맞춘다
+  // 저장소가 이미 비공개로 있지만 제한이 다르면(예: 50MB·형식 제한 없음) 30MB·PDF 로 맞춘다
   store.buckets.set("records", { public: false, limit: 50 * 1024 * 1024, mime: [] });
   const { u, add } = await upload(T.ed, S.A);
-  eq([store.buckets.get("records"), u.path.startsWith(`${S.A}/`), u.path.endsWith("_B_" + u.path.split("_B_")[1])], [{ public: false, limit: 18 * 1024 * 1024, mime: ["application/pdf"] }, true, true], "비공개 저장소의 제한을 18MB·PDF 로 맞춤");
+  eq([store.buckets.get("records"), u.path.startsWith(`${S.A}/`), u.path.endsWith("_B_" + u.path.split("_B_")[1])], [{ public: false, limit: 30 * 1024 * 1024, mime: ["application/pdf"] }, true, true], "비공개 저장소의 제한을 30MB·PDF 로 맞춤");
   const a = ok200(add);
   const j = await waitJob(T.vw, a.job_id);
   eq([j.status, j.kind, j.steps, j.step, j.message, j.result.chars], ["done", "record_parse", 1, 1, "글자로 바꾸기를 마쳤습니다.", "가상 생기부 글자: 1학년 1학기 수학 A".length]);

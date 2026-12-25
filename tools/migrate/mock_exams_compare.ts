@@ -3,6 +3,7 @@
 //   W-HUB 쪽: 옮긴 DB 에서 서버와 같은 길(lib/mock_data.ts loadSheet·toCalc → lib/mock_calc.ts calc)로 다시 계산
 //   비교: 시험마다 학생(응시 줄)마다 점수 배열 지문(sha256)·센터·학년·이름, 영역 점수·과목 계·총점·환산·석차·백분위·응시자 수·평균·
 //         만점·백분위 구간 평균·커트라인 백분위·문항 평균·학년 석차·성적표 평균 줄(기본). 차이는 유형별 건수로만 낸다(이름은 내지 않음).
+//   일부러 다름(51번 16-4 #16): 성적표 평균 줄의 인원과 '10명 미만' 규칙은 점수가 하나라도 있는 학생만 센다(원본은 응시 줄). 원본 쪽을 그 규칙에 맞춘 뒤 견준다(avgOrig).
 // 사용: SOURCE_DB_URL=… TARGET_DB_URL=… deno run -A tools/migrate/mock_exams_compare.ts   (또는 extract 결과 파일 <data.json>)
 import { deepStrictEqual } from "node:assert";
 import postgres from "postgres";
@@ -31,6 +32,13 @@ const same = (a: unknown, b: unknown) => { try { deepStrictEqual(a, b); return t
 
 /** 옛 센터 글자 → W-HUB 센터 이름: 옮기기 작업과 같은 DB 함수 org.center_match(0021) 결과가 한 곳일 때 그 센터, 아니면 null */
 const centerFor = (centers: Map<string, CenterHit[]>, text: string) => oneCenter(centers.get(`weiz|${text}`))?.name ?? null;
+
+/** 원본 avgList 에 점수가 있는 학생이 10명 미만인 학년을 뺀 명단을 주고, 나온 줄의 N 만 점수가 있는 학생 수로 바꾼다(평균 값은 손대지 않음 — tests/server/mock_calc_test.ts avgWant 와 같은 방법) */
+function avgOrig(ex: J, k: J): (i: number) => J[] {
+  const n = (g: string) => k.rows.filter((r: J) => r.tot !== null && (g === "all" || r.grade === g)).length;
+  const min = { ...ex, students: ex.students.filter((s: J) => n(s.grade) >= O.GRADE_MIN) };
+  return (i) => O.avgList(min, k, i).map((a: J) => ({ ...a, N: n(a.key) }));
+}
 
 export async function compareAll(sql: postgres.Sql, raw: unknown): Promise<CompareResult> {
   const data = parseExtract(raw);
@@ -82,6 +90,7 @@ export async function compareAll(sql: postgres.Sql, raw: unknown): Promise<Compa
     }
     const grO: Record<string, unknown[]> = {}, grW: Record<string, unknown[]> = {};
     for (const key of Object.keys(ko.cols)) { grO[key] = O.gradeRankOrig(ko, ko.cols[key]); grW[key] = W.gradeRank(kw, kw.cols[key]); }
+    const avgO = avgOrig(orig, ko);
     // 학생마다
     for (const [i, s] of (x.students as J[]).entries()) {
       res.takers++;
@@ -115,7 +124,7 @@ export async function compareAll(sql: postgres.Sql, raw: unknown): Promise<Compa
       }
       O.S.avgMode = "default"; O.S.avgSel = [];
       res.values++;
-      if (!same(W.avgList(exW, kw, j, "default", []), O.avgList(orig, ko, i))) bad(where, "성적표 평균 줄");
+      if (!same(W.avgList(exW, kw, j, "default", []), avgO(i))) bad(where, "성적표 평균 줄");
     }
   }
   return res;

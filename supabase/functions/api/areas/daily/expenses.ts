@@ -1,12 +1,12 @@
 // 일일보고서 › 비용 지출: 저장(새 줄·칸 고침) · 지우기 · 되살리기 (입력 이상).
 // 구분은 설정의 비용 구분 목록 안에서만 고른다. 목록에서 뺀 구분이 붙은 옛 줄은 구분을 그대로 두면 다른 칸을 고칠 수 있다.
-// 마감한 달·앞날은 거절. 고칠 때 ver 검사 — 그사이 바뀌었으면 쓰지 않고 { conflict: true, row }(entries.ts 와 같은 모양).
+// 마감한 달·앞날은 거절. 고칠 때 보던 값(from)을 칸마다 견줌(없으면 ver) — 같은 칸이 그사이 바뀌었으면 쓰지 않고 { conflict: true, row }(entries.ts 와 같은 모양).
 // 공용 감사 기록에는 줄 번호·칸 이름만(금액·내용은 daily.change_log 에만).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, numIn } from "../../lib/util.ts";
-import { AREA, amountIn, changeLog, clientKeyIn, dayIn, expenseOne, keyedRows, MAX_EXPENSE, notFuture, openFor, settingsOf, textIn } from "../../lib/daily_data.ts";
+import { AREA, amountIn, cellDiff, changeLog, clientKeyIn, dayIn, expenseOne, keyedRows, MAX_EXPENSE, notFuture, openFor, settingsOf, textIn } from "../../lib/daily_data.ts";
 
 const FIELDS = ["day", "method", "amount", "note"] as const;
 type F = typeof FIELDS[number];
@@ -39,7 +39,7 @@ async function dayOf(tx: Tx, ws: string, id: number): Promise<string> {
 const valsOf = (r: Record<string, unknown>): Vals => ({ day: r.day as string, method: r.method as string, amount: r.amount as number, note: r.note as string });
 
 export default [
-  /** 비용 저장. 새 줄: { day, values: { method, amount, note } } · 고침: { id, ver, values: { 바꿀 칸만 } } → { ok, row } · 그사이 바뀜 { ok, conflict: true, row } */
+  /** 비용 저장. 새 줄: { day, values: { method, amount, note } } · 고침: { id, ver, values: { 바꿀 칸만 }, from: { 화면이 보던 모든 칸 } } → { ok, row } · 그사이 바뀜 { ok, conflict: true, row } */
   defineAction({
     name: "dailyExpenseSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me }) => {
@@ -72,16 +72,18 @@ export default [
       if (newDay !== oldDay) notFuture(newDay);
       await openFor(tx, ws, oldDay, newDay);
       const r = await lockExpense(tx, ws, id);
-      if (r.day !== oldDay || Number(body.ver) !== r.ver) {
+      const cur = valsOf(r), keys = Object.keys(src) as F[], stale = Number(body.ver) !== r.ver;
+      // 목록에서 뺀 구분은 화면이 보던 값일 때 그대로 둘 수 있다 → 칸을 읽을 때 지금 값과 같으면 통과
+      const patch = Object.fromEntries(keys.map((k) => [k, fieldOf(k, src[k], methods, cur.method)])) as Partial<Vals>;
+      const d = cellDiff<Vals>(FIELDS, cur, body.from, patch);
+      if (r.day !== oldDay || (!d ? stale : (r.deleted && stale) || d.theirs.has("day") || [...d.mine].some((k) => d.theirs.has(k)))) {
         // 응답을 못 받은 고침을 다시 보냄(항목 128 L1): 보낸 칸이 모두 이미 지금 값과 같으면 충돌이 아니라 같음
-        const cur = valsOf(r), keys = Object.keys(src) as F[];
-        if (!r.deleted && keys.length && keys.every((k) => fieldOf(k, src[k], methods, cur.method) === cur[k])) return { ok: true, row: await expenseOne(tx, ws, id), same: true };
+        if (!r.deleted && keys.length && keys.every((k) => patch[k] === cur[k])) return { ok: true, row: await expenseOne(tx, ws, id), same: true };
         return { ok: true, conflict: true, row: await expenseOne(tx, ws, id) };
       }
       if (r.deleted) fail("삭제한 비용 줄입니다. 되살린 뒤 고치세요.", 409, "deleted");
-      const before = valsOf(r);
-      const v: Vals = { ...before };
-      for (const k of Object.keys(src) as F[]) (v as unknown as Record<string, unknown>)[k] = fieldOf(k, src[k], methods, before.method);
+      const before = cur;
+      const v: Vals = { ...before, ...patch };
       const changed = FIELDS.filter((f) => v[f] !== before[f]);
       if (!changed.length) return { ok: true, row: await expenseOne(tx, ws, id), same: true };
       await tx`update daily.expenses set day = ${v.day}, method = ${v.method}, amount = ${v.amount}, note = ${v.note},

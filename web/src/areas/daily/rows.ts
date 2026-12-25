@@ -16,7 +16,7 @@ import { mdw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { chainWhy, sideOf } from "./period";
-import { editEntry, editExpense, deleteEntry, deleteExpense, heldRow, onceBusy, sendingRow } from "./save";
+import { editEntry, editExpense, deleteEntry, deleteExpense, heldRow, onceBusy, seeing, sendingRow, unseeing } from "./save";
 import {
   clientKey, COURSE_OPTS, type Course, curE, curX, D, EMPTY, entryMissing, type EntryVals, type ERow, expMissing, feeMissing, loadHelp, newKey, rosterLabel,
   type Type, TYPE_KO, TYPE_OPTS, waitingE, waitingX, waitWhy, waitWhyX, type XRow,
@@ -27,7 +27,11 @@ const money = (n: number | null | undefined): string => (n == null ? "" : n.toLo
 const feeName = (t: Type) => (t === "diag" ? "진단비" : t === "pre" ? "금액(가등록은 없음)" : "수강료");
 // 쓰는 중인 글 보관(공용 drafts): 다른 줄 저장 응답으로 표를 다시 그려도 쓰던 글이 지워지지 않게. 고침(change)은 곧바로 그 줄의 내 고침(un)이 된다
 const DR = drafts();
-const keep = (key: string, f: string, saved: string) => { const k = `${key}:${f}`; return { v: live(DR.value(k, saved)), input: DR.input(k), blur: DR.blur(k, saved) }; };
+//   쓰기 시작할 때 보던 값도 적어 둔다(seeing): 쓰는 사이 다른 분 값이 실려 와도 그 값을 보고 고친 것으로 치지 않게
+const keep = (r: ERow | XRow, f: string, saved: string) => {
+  const k = `${r.key}:${f}`, input = DR.input(k), blur = DR.blur(k, saved);
+  return { v: live(DR.value(k, saved)), input: (e: Event) => { seeing(r, f); input(e); }, blur: () => { unseeing(r, f); blur(); } };
+};
 const cellCls = (base: string, r: { key: string }, kind: "e" | "x") => `${base} ${sendingRow(kind, r.key) ? "saving" : ""} ${heldRow(kind, r.key) ? "over" : ""}`;
 
 /** 구분을 바꿀 때 같이 바뀌는 칸(서버 규칙과 같게) */
@@ -88,10 +92,10 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
   const optOff = (t: Type) => !!chain && sideOf(t) !== side0;
   const typeTitle = lockedPre ? "등록으로 바꾼 가등록은 구분을 바꿀 수 없습니다" : chain ? `${chain} 꺼진 구분은 고를 수 없습니다.` : "";
   const mv = (c: number) => (e: KeyboardEvent) => gridMove(e, i, c);
-  const txt = (f: "school_name" | "class_name" | "memo", c: number, label: string, extra: TemplateResult | typeof nothing = nothing, list = "") => { const d = keep(r.key, f, v[f] ?? ""); return html`<td class=${cellCls("inp l", r, "e")}>
+  const txt = (f: "school_name" | "class_name" | "memo", c: number, label: string, extra: TemplateResult | typeof nothing = nothing, list = "") => { const d = keep(r, f, v[f] ?? ""); return html`<td class=${cellCls("inp l", r, "e")}>
     <input aria-label=${lab(label)} ?disabled=${!ed} data-gr=${i} data-gc=${c} list=${list || nothing} .value=${d.v} @input=${d.input} @blur=${d.blur} @keydown=${mv(c)}
       @change=${(e: Event) => editEntry(app, r, { [f]: (e.target as HTMLInputElement).value.trim() })}>${extra}</td>`; };
-  const ds = keep(r.key, "student_name", v.student_name), da = keep(r.key, "amount", money(v.amount));
+  const ds = keep(r, "student_name", v.student_name), da = keep(r, "amount", money(v.amount));
   const amountBad = feeMissing(v);
   return html`<tr data-row=${r.key} class=${r.id == null ? "draft" : ""}>
     <td class=${cellCls("inp", r, "e")}>${legacyType ? html`<span title="옮겨 온 자료의 구분(지금은 고를 수 없음)">${TYPE_KO[v.type]}</span>` : html`
@@ -152,7 +156,7 @@ export function entryGrid(app: App, ed: boolean): TemplateResult {
 
 function expRow(app: App, r: XRow, i: number, ed: boolean): TemplateResult {
   const v = curX(r), miss = expMissing(v), methods = D.data?.settings.expense_methods ?? [];
-  const da = keep(r.key, "amount", money(v.amount)), dn = keep(r.key, "note", v.note);
+  const da = keep(r, "amount", money(v.amount)), dn = keep(r, "note", v.note);
   const opts = v.method && !methods.includes(v.method) ? [...methods, v.method] : methods;
   const g = 100 + i; // 그날 줄 표와 다른 줄 번호(화살표 이동이 섞이지 않게)
   const mv = (c: number) => (e: KeyboardEvent) => gridMove(e, g, c);

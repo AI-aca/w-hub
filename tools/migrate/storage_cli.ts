@@ -126,16 +126,31 @@ export async function cliRemove(s: Store, bucket: string, paths: string[]): Prom
   const now = await cliSizes(s, bucket);
   return go.filter((p) => !now.has(p)).length;
 }
-/** 저장소가 없으면 비공개로 만든다(크기 한도·종류까지 서버와 같은 규칙). 있으면 부르지 않는다 — 있는 저장소의 설정은 바꾸지 않음 */
-export async function cliMakeBucket(s: Store, b: BucketRule): Promise<void> {
+/** 저장소를 서버와 같은 규칙(비공개·크기 한도·종류)으로 맞춘다. CLI 의 seed buckets 는 없으면 만들고 있으면 설정을 덮는다 */
+async function seedBucket(s: Store, b: BucketRule, fail: string): Promise<void> {
   const ok = yes(s);
   const mb = b.maxBytes / 1024 / 1024;
   if (!Number.isInteger(mb)) throw new Error("저장소 크기 한도가 MB 단위가 아닙니다.");
   const toml = `project_id = "whub-store"\n[storage]\nenabled = true\nfile_size_limit = "50MiB"\n[storage.buckets.${bucketOk(b.id)}]\npublic = false\nfile_size_limit = "${mb}MiB"\nallowed_mime_types = ${JSON.stringify(b.mime)}\n`;
-  await call(s, `W-HUB 저장소 ${b.id} 를 만들지 못했습니다`, [], ["seed", "buckets", ok], () => Promise.resolve(), async (dir) => {
+  await call(s, fail, [], ["seed", "buckets", ok], () => Promise.resolve(), async (dir) => {
     await Deno.mkdir(`${dir}/supabase`);
     await Deno.writeTextFile(`${dir}/supabase/config.toml`, toml);
   });
+}
+/** 저장소가 없으면 비공개로 만든다. 있으면 부르지 않는다 — 있는 저장소의 한도를 넓히는 것은 cliWidenBucket 만 */
+export async function cliMakeBucket(s: Store, b: BucketRule): Promise<void> {
+  await seedBucket(s, b, `W-HUB 저장소 ${b.id} 를 만들지 못했습니다`);
   const made = await cliBucket(s, b.id);
   if (made?.public !== false) throw new Error(`W-HUB 저장소 ${b.id} 를 비공개로 만들었는지 확인하지 못했습니다. 아무것도 올리지 않았습니다.`);
+}
+/** 이미 있는 저장소의 크기 한도가 서버 규칙보다 좁으면 서버 규칙으로 넓힌다(좁히지 않음). 없거나 공개면 멈춤. 바꿨으면 [전, 뒤] 바이트, 그대로면 null */
+export async function cliWidenBucket(s: Store, b: BucketRule): Promise<[number, number] | null> {
+  yes(s);
+  const was = await cliBucket(s, b.id), old = Number(was?.file_size_limit ?? 0);
+  if (was?.public !== false) throw new Error(`W-HUB 저장소 ${b.id} 가 없거나 공개로 되어 있어 한도를 바꾸지 않습니다. 아무것도 올리지 않았습니다.`);
+  if (!old || old >= b.maxBytes) return null; // 0 · 빈 값 = 저장소 한도 없음
+  await seedBucket(s, b, `W-HUB 저장소 ${b.id} 의 한도를 바꾸지 못했습니다`);
+  const now = await cliBucket(s, b.id);
+  if (now?.public !== false || Number(now.file_size_limit) !== b.maxBytes) throw new Error(`W-HUB 저장소 ${b.id} 의 한도가 바뀌었는지 확인하지 못했습니다. 아무것도 올리지 않았습니다.`);
+  return [old, b.maxBytes];
 }

@@ -14,6 +14,7 @@ export type Fail = "500" | "cut";
 export async function failAction(page: Page, actions: string | string[], how: Fail = "500"): Promise<{ hit: string[]; off: () => void }> {
   const want = new Set(Array.isArray(actions) ? actions : [actions]), hit: string[] = [], mine = new Set<Request>();
   let on = true;
+  await watchSaved(page);
   const ended = (q: Request) => { if (mine.delete(q)) hit.push(/"action":"(\w+)"/.exec(q.postData() ?? "")?.[1] ?? ""); };
   page.on("requestfailed", ended);
   page.on("requestfinished", ended);
@@ -24,13 +25,14 @@ export async function failAction(page: Page, actions: string | string[], how: Fa
     if (how === "cut") return r.abort("internetdisconnected");
     return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 서버 오류", code: "server" }) });
   });
-  return { hit, off: () => { on = false; page.off("requestfailed", ended); page.off("requestfinished", ended); } };
+  return { hit, off: () => { on = false; void page.evaluate(() => { (window as unknown as { zzSaved?: { stop: () => void } }).zzSaved?.stop(); }).catch(() => {}); page.off("requestfailed", ended); page.off("requestfinished", ended); } };
 }
 
 /** 서버는 받아서 저장했는데 답이 오다 끊김(화면은 '연결하지 못함'). 한 번만 — 그 뒤 같은 동작은 그대로 간다.
  *  다시 누르면 두 번 들어가지 않는지 보는 데 쓴다. 돌려줌: 끊은 횟수(답을 받은 뒤 세므로 0 보다 크면 서버는 이미 처리함) */
 export async function lostReply(page: Page, action: string): Promise<{ n: number }> {
   const s = { n: 0 };
+  await watchSaved(page);
   await page.route(API, async (r) => {
     const a = /"action":"(\w+)"/.exec(r.request().postData() ?? "")?.[1] ?? "";
     if (a !== action || s.n) return r.fallback();
@@ -58,17 +60,52 @@ export async function secondWindow(browser: Browser, email: string, path: string
 
 /** 이 동작의 응답을 기다리며 누른다 */
 export async function sent(page: Page, action: string, click: () => Promise<void>): Promise<void> {
+  await watchSaved(page);
   await Promise.all([page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes(`"action":"${action}"`)), click()]);
 }
 
 /** 마지막 알림 글 */
 export const lastToast = (page: Page) => page.locator("#toasts .toast").last();
 
-/** 거짓 '저장됨'이 없는지: 머리 저장 표시가 있으면 '저장됨'이 아니고, 성공 알림(ok)이 새로 뜨지 않았는지 */
+type Saw = { n: number; stop: () => void };
+/** 지금부터 머리 저장 표시에 '저장됨'이 새로 뜨는 것을 센다(잠깐 떴다 사라져도 남음). 실패를 넣는 도구(failAction · lostReply · between)와 sent 가 누르기 전에 부른다.
+ *  다시 부르면 0 부터 — 그 앞의 진짜 저장이 남긴 '저장됨'은 세지 않는다. 화면이 새로 열리면 없어지고, 그때는 noFalseSaved 가 부른 때부터 센다 */
+export async function watchSaved(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { zzSaved?: Saw };
+    w.zzSaved?.stop();
+    const on = () => [...document.querySelectorAll(".hsave .savest")].some((e) => e.textContent?.trim() === "저장됨");
+    let was = on();
+    const saw: Saw = { n: 0, stop: () => { mo.disconnect(); w.zzSaved = undefined; } };
+    const mo = new MutationObserver(() => { const now = on(); if (now && !was) saw.n++; was = now; });
+    mo.observe(document, { childList: true, characterData: true, subtree: true });
+    w.zzSaved = saw;
+  });
+}
+
+/** 거짓 '저장됨'이 없는지: 성공 알림(ok)이 새로 뜨지 않았고, 머리 저장 표시에 '저장됨'이 한 번도 새로 뜨지 않았고(watchSaved), 마지막에도 '저장됨'이 아닌지.
+ *  표시가 있는지 센 뒤에 글을 따로 읽지 않는다 — 그 사이 표시가 사라지면 '찾을 수 없음'으로 실패했다(568 CI). 한 번에 읽고, 표시가 없는 것은 통과.
+ *  '저장 중…'이 끝나고 0.4초 동안 그대로일 때까지 기다린 뒤에 본다(늦게 뜨는 거짓 '저장됨'을 놓치지 않게). 앞 저장의 '저장됨'이 남아 있으면 5초까지 사라지기를 기다린다 */
 export async function noFalseSaved(page: Page, okText: RegExp): Promise<void> {
   await expect(page.locator("#toasts .toast.ok").filter({ hasText: okText }), "실패했는데 성공 알림이 뜸").toHaveCount(0);
-  const st = page.locator(".hsave .savest");
-  if (await st.count()) await expect(st, "실패했는데 머리 표시가 '저장됨'").not.toHaveText("저장됨");
+  if (!await page.evaluate(() => !!(window as unknown as { zzSaved?: Saw }).zzSaved)) await watchSaved(page);
+  const r = await page.evaluate(async () => {
+    const text = () => [...document.querySelectorAll(".hsave .savest")].map((e) => e.textContent?.trim() ?? "").join(" ");
+    const saw = (window as unknown as { zzSaved?: Saw }).zzSaved, t0 = performance.now();
+    let last = text(), since = t0;
+    for (;;) {
+      await new Promise((ok) => setTimeout(ok, 25));
+      const now = performance.now(), t = text();
+      if (t !== last) { last = t; since = now; }
+      if (saw?.n || now - t0 > 5_000 || (now - since >= 400 && !/저장됨|저장 중/.test(t))) {
+        const flashed = saw?.n ?? 0;
+        saw?.stop(); // 다음에 볼 때는 새로 센다
+        return { flashed, last: t };
+      }
+    }
+  });
+  expect(r.flashed, "실패했는데 머리에 '저장됨'이 떴음(잠깐이라도)").toBe(0);
+  expect(r.last, "실패했는데 머리 표시가 '저장됨'").not.toContain("저장됨");
 }
 
 /** 머리의 [저장 안 됨] 단추: 글자가 빨간 테두리 안에 들어감(안쪽 여백 0 이면 둥근 테두리가 첫·끝 글자를 가로질러 잘려 보였다) · 화면 오른쪽 밖으로 나가지 않음 */
@@ -90,6 +127,7 @@ export async function retryFits(page: Page): Promise<void> {
 /** 화면이 새로 받은 뒤 이 저장이 서버에 닿기 직전에 다른 창이 고치는 틈(화면만으로는 못 막음): 그 저장이 나가면 other 를 한 번 먼저 부르고 보낸다 */
 export async function between(page: Page, action: string, other: () => Promise<unknown>): Promise<void> {
   let once = false;
+  await watchSaved(page);
   await page.route((u) => u.href.endsWith("/api"), async (r) => {
     if (!once && (r.request().postData() ?? "").includes(`"action":"${action}"`)) { once = true; await other(); }
     await r.fallback();

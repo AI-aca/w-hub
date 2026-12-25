@@ -358,6 +358,10 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
       })));
       const swap = await cmd(["copy", ...ALL], [`--source=cli:${REF_T}`, "--target=cli:xphtctpbysbbdyjaxidh", "--storage=cli"]);
       ok(swap.code === 1 && /기존 운영 사이트/.test(swap.out), swap.out);
+      for (const c of ["check", "undo"]) {
+        const w = await cmd([c, "--widen-bucket"]);
+        ok(w.code === 1 && /--widen-bucket 은 copy/.test(w.out), w.out);
+      }
       eq(K.calls(), [], "막힌 것은 CLI 를 한 번도 부르지 않음");
       // 되돌린 뒤 남은 줄이 가리키는 파일만 짝이 된다
       const pairs = (await pairsOf(sql, data)).filter((p) => stored.old.has(p.from.join("/"))), n = pairs.length;
@@ -365,6 +369,9 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
       const c0 = await cmd(["check"]);
       ok(c0.out.includes(`"missing": ${n}`) && c0.out.includes('"copied": 0'), c0.out);
       eq((await K.files(REF_T)).size, 0, "확인은 쓰지 않음");
+      const w0 = await cmd(["copy", "--widen-bucket", ...ALL]);
+      ok(w0.code === 1 && /없거나 공개/.test(w0.out), w0.out);
+      eq((await K.files(REF_T)).size, 0, "한도를 넓히지 못하면 올리지 않음");
       const c1 = await cmd(["copy", ...ALL]);
       ok(c1.out.includes(`"copied": ${n}`) && c1.out.includes(`"verified": ${n}`) && c1.out.includes('"failed": 0'), c1.out);
       const now = await K.files(REF_T);
@@ -374,7 +381,8 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
       const [b0, ...p0] = pairs[0].to, free = [...stored.now].find(([k]) => !now.has(k))!, [bf, ...pf] = free[0].split("/");
       await K.put(REF_T, b0, p0.join("/"), new TextEncoder().encode("%PDF-other"));
       await K.put(REF_T, bf, pf.join("/"), free[1]);
-      const c2 = await cmd(["copy", ...ALL]);
+      const c2 = await cmd(["copy", "--widen-bucket", ...ALL]);
+      ok(c2.out.includes("한도는 그대로"), c2.out);
       ok(c2.code === 1 && c2.out.includes('"differs": 1') && c2.out.includes(`"same": ${n - 1}`) && c2.out.includes('"copied": 0'), c2.out);
       eq(new TextDecoder().decode((await K.files(REF_T)).get(pairs[0].to.join("/"))), "%PDF-other", "덮지 않음");
       const u = await cmd(["undo", "--apply", ...ALL]);
