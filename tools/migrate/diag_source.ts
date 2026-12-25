@@ -3,8 +3,8 @@
 import { readXlsx, type ReadSheet } from "../../web/src/shared/core/xlsx_read.ts";
 import { type DiagParsed, type DiagSource, type PaperFolder, sheetFromJson } from "./diag_sheet.ts";
 import { attachIds, denoFs, type FsLike, type ManifestRow, scanMedia } from "./diag_media.ts";
-import { assertProdMark, looksLive } from "./run_opts.ts";
-import { cliStore, wantsCli } from "./storage_cli.ts";
+import { looksLive } from "./run_opts.ts";
+import { approveStore, cliStore, wantsCli } from "./storage_cli.ts";
 import { ask, type Store } from "./storage_rest.ts";
 
 /** 실서버로 보이는 곳에 run --apply · undo --apply 할 때 --live-ok=<이 글자> 가 같아야만 돈다 */
@@ -30,7 +30,7 @@ export async function storeFrom(args: string[], write: boolean, also: string[] =
   if (live && argVal(args, "live-ok") !== LIVE_OK) {
     throw new Error("넣는 곳이 실서버로 보입니다. 원장님 승인 뒤 --live-ok=<확인 글자>(tools/migrate/diag_source.ts LIVE_OK)를 함께 넘기세요. 아무것도 하지 않았습니다.");
   }
-  if (live) assertProdMark("온라인 진단 그림·듣기", live, args);
+  if (live) approveStore(s, "온라인 진단 그림·듣기", args);
   return s;
 }
 
