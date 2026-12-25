@@ -145,46 +145,57 @@ Deno.test({ name: "assess.attempts: 모의 전용 규칙은 모의에만 — 5�
   await sql`delete from assess.assessments`;
 }});
 
-Deno.test({ name: "입시 등록(목록 19): 학생 입력 + 입시 입력 = 맡은 센터만 등록 됨 · 다른 센터 · 보관 · 끝냄 · 다시 관리는 거절 · 입시 권한이 없거나 보기만이면 거절 · 한 명과 여러 명이 같은 규칙", ...opts, fn: async () => {
-  const cen = async (id: string) => Number((await sql`select center_id from people.students where id = ${id}`)[0].center_id), so = await cen(S.가), ch = await cen(S.다), E = "editor", was = (await sql`select ready from core.workspace_areas where workspace_id = 'weiz' and area = 'admission'`)[0].ready;
-  await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`;
+for (const [ws, letter] of [["weiz", "A"], ["yonsei", "B"]] as const) Deno.test({ name: `입시 등록(목록 19) · 작업공간 ${letter}: 학생 입력 + 입시 입력 = 맡은 센터만 등록 됨 · 이름 · 학교 · 연락처 고치기도 맡은 센터만 · 다른 센터 · 보관 · 끝냄 · 다시 관리는 거절 · 입시 권한이 없거나 보기만이면 거절`, ...opts, fn: async () => {
+  const E = "editor", U = (tk: string, action: string, b: J = {}) => call({ action, token: tk, ws, ...b });
+  const area = async () => (await sql`select ready from core.workspace_areas where workspace_id = ${ws} and area = 'admission'`)[0].ready, was = await area();
+  await sql`update core.workspace_areas set ready = true where workspace_id = ${ws} and area = 'admission'`;
+  const mine = Number((await sql`select id from org.centers where workspace_id = ${ws} order by sort, id limit 1`)[0].id);
+  const far = Number((await sql`insert into org.centers (workspace_id, name, sort) values (${ws}, ${"가상 다른 센터 " + letter}, 99) returning id`)[0].id);
   const acc = async (u: string, ms: [string, string, number[] | null][]) => {
     await login(`${u}@test.kr`);
-    eq((await call({ action: "userSave", token: T.owner, email: `${u}@test.kr`, status: "approved", memberships: ms.map(([area, role, center_ids]) => ({ workspace_id: "weiz", area, role, center_ids })) })).status, 200);
-    return T[u] = await login(`${u}@test.kr`);
+    const r = await call({ action: "userSave", token: T.owner, email: `${u}@test.kr`, status: "approved", memberships: ms.map(([a, role, center_ids]) => ({ workspace_id: ws, area: a, role, center_ids })) });
+    eq(r.status, 200, JSON.stringify(r.json));
+    return await login(`${u}@test.kr`);
   };
-  const tc = await acc("tc", [["students", E, [so]], ["admission", E, [so]]]), wide = await acc("tw", [["students", E, null], ["admission", E, [so]]]);
-  const only = await acc("to", [["students", E, [so]]]), look = await acc("tl", [["students", E, [so]], ["admission", "viewer", [so]]]), noStu = await acc("tn", [["admission", E, [so]]]);
+  const tc = await acc("tc", [["students", E, [mine]], ["admission", E, [mine]]]), wide = await acc("tw", [["students", E, null], ["admission", E, [mine]]]);
+  const only = await acc("to", [["students", E, [mine]]]), look = await acc("tl", [["students", E, [mine]], ["admission", "viewer", [mine]]]), noStu = await acc("tn", [["admission", E, [mine]]]);
+  const adm = await acc("ta", [["students", "admin", null]]);
   const regs = async (id: string) => (await sql`select status from people.student_tracks where student_id = ${id} and school_year = 2040`).map((r) => r.status);
-  const bulk = (tk: string, name: string, center_id: number) => W(tk, "studentBulkSave", { sci: true, school_year: 2040, rows: [{ key: "a", name, school_name: "가상중", center_id }] });
+  const bulk = (tk: string, name: string, center_id: number) => U(tk, "studentBulkSave", { sci: true, school_year: 2040, rows: [{ key: "a", name, school_name: "가상중", center_id }] });
+  const out = String((await U(T.owner, "studentSave", { name: "등록밖", center_id: far, school_name: "가상중" })).json.id);
   // ① 맡은 센터: 새 학생을 만들면서 · 이미 있는 학생을
-  const r1 = await bulk(tc, "등록하나", so); eq([r1.status, r1.json.results[0].result, r1.json.results[0].sci], [200, "saved", true], "맡은 센터 새 학생 + 입시 등록");
+  const r1 = await bulk(tc, "등록하나", mine); eq([r1.status, r1.json.results?.[0]?.result, r1.json.results?.[0]?.sci], [200, "saved", true], "맡은 센터 새 학생 + 입시 등록");
   const id = r1.json.results[0].id as string; eq(await regs(id), ["active"]);
-  const s2 = (await W(tc, "studentSave", { name: "등록둘", center_id: so, school_name: "가상중" })).json.id as string;
-  eq((await W(tc, "studentTrackSave", { student_id: s2, school_year: 2040 })).status, 200, "한 명 화면에서 등록"); eq(await regs(s2), ["active"]);
-  eq(((await W(tc, "admList")).json.rows as J[]).some((x) => x.student_id === id), true, "등록한 학생이 그 선생님 입시 목록에 나옴");
+  const s2 = (await U(tc, "studentSave", { name: "등록둘", center_id: mine, school_name: "가상중" })).json.id as string;
+  eq((await U(tc, "studentTrackSave", { student_id: s2, school_year: 2040 })).status, 200, "한 명 화면에서 등록"); eq(await regs(s2), ["active"]);
+  eq(((await U(tc, "admList")).json.rows as J[]).some((x) => x.student_id === id), true, "등록한 학생이 그 선생님 입시 목록에 나옴");
+  // 이름 · 학교 · 연락처 고치기(입시 화면의 [정보 고치기]와 같은 동작): 학생 입력부터, 맡은 센터 안에서만
+  const fix = { name: "등록하나고침", school_name: "가상새중", student_phone: "010-0000-1111", parent_phone: "010-0000-2222" };
+  eq((await U(tc, "studentSave", { id, ver: 1, center_id: mine, ...fix })).status, 200, "맡은 센터 학생 정보 고치기");
+  eq({ ...(await sql`select name, school_name, student_phone, parent_phone from people.students where id = ${id}`)[0] }, fix);
+  eq((await U(tc, "studentSave", { id: out, ver: 1, center_id: far, ...fix })).status, 403, "다른 센터 학생 정보 고치기"); eq((await U(noStu, "studentSave", { id, ver: 2, center_id: mine, ...fix })).status, 403, "학생 권한 없이 입시만: 고치기");
   // ② 다른 센터: 학생 권한이 그 센터뿐이면 학생부터, 학생 권한이 모든 센터여도 입시에서 맡은 센터만
-  const x1 = (await bulk(tc, "등록셋", ch)).json.results[0]; eq(x1.result, "failed", "다른 센터 새 학생");
-  const x2 = (await bulk(wide, "등록넷", ch)).json.results[0]; eq([x2.result, x2.message], ["failed", "입시에서 맡은 센터 학생만 입시에 등록할 수 있습니다."]);
+  eq((await bulk(tc, "등록셋", far)).json.results[0].result, "failed", "다른 센터 새 학생");
+  const x2 = (await bulk(wide, "등록넷", far)).json.results[0]; eq([x2.result, x2.message], ["failed", "입시에서 맡은 센터 학생만 입시에 등록할 수 있습니다."]);
   eq((await sql`select count(*)::int as n from people.students where name in ('등록셋', '등록넷')`)[0].n, 0, "거절된 줄은 학생도 남지 않음");
-  eq((await W(wide, "studentTrackSave", { student_id: S.다, school_year: 2040 })).status, 403, "다른 센터 학생 등록"); eq((await W(tc, "studentTrackSave", { student_id: S.다, school_year: 2040 })).status, 403); eq(await regs(S.다), []);
+  eq((await U(wide, "studentTrackSave", { student_id: out, school_year: 2040 })).status, 403, "다른 센터 학생 등록"); eq((await U(tc, "studentTrackSave", { student_id: out, school_year: 2040 })).status, 403); eq(await regs(out), []);
   // ③ 보관 · 끝냄 · 다시 관리는 관리만
-  eq((await W(tc, "studentArchive", { id, archived: true })).status, 403, "보관");
+  eq((await U(tc, "studentArchive", { id, archived: true })).status, 403, "보관");
   const ver = async () => Number((await sql`select ver from people.student_tracks where student_id = ${id} and school_year = 2040`)[0].ver);
-  eq((await W(tc, "studentTrackSave", { student_id: id, school_year: 2040, status: "done", ver: await ver() })).status, 403, "끝냄"); eq(await regs(id), ["active"]);
-  eq((await W(T.adm, "studentTrackSave", { student_id: id, school_year: 2040, status: "done", ver: await ver() })).status, 200);
-  eq((await W(tc, "studentTrackSave", { student_id: id, school_year: 2040, status: "active", ver: await ver() })).status, 403, "다시 관리"); eq(await regs(id), ["done"]);
+  eq((await U(tc, "studentTrackSave", { student_id: id, school_year: 2040, status: "done", ver: await ver() })).status, 403, "끝냄"); eq(await regs(id), ["active"]);
+  eq((await U(adm, "studentTrackSave", { student_id: id, school_year: 2040, status: "done", ver: await ver() })).status, 200, "학생 관리는 전과 같음");
+  eq((await U(tc, "studentTrackSave", { student_id: id, school_year: 2040, status: "active", ver: await ver() })).status, 403, "다시 관리"); eq(await regs(id), ["done"]);
   // ④ 입시 권한 없이 학생 입력만 · 입시 보기만 · 학생 권한 없이 입시만 · 입시 메뉴가 꺼짐
   for (const [tk, why] of [[only, "학생 입력만"], [look, "입시 보기만"], [noStu, "입시만"]]) {
-    eq((await bulk(tk, "등록다섯", so)).status, 403, `${why}: 여러 명`); eq((await W(tk, "studentTrackSave", { student_id: S.라, school_year: 2040 })).status, 403, `${why}: 한 명`);
+    eq((await bulk(tk, "등록다섯", mine)).status, 403, `${why}: 여러 명`); eq((await U(tk, "studentTrackSave", { student_id: s2, school_year: 2041 })).status, 403, `${why}: 한 명`);
   }
-  eq((await W(only, "studentSave", { name: "등록여섯", center_id: so, school_name: "가상중" })).status, 200, "학생만 넣기는 전과 같음");
-  await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
-  eq((await bulk(tc, "등록다섯", so)).status, 403, "입시 메뉴가 꺼져 있으면 거절"); eq((await sql`select count(*)::int as n from people.students where name = '등록다섯'`)[0].n, 0);
-  await sql`update core.workspace_areas set ready = ${was} where workspace_id = 'weiz' and area = 'admission'`;
-  // 아래 시험(명단 · 연도 수)에 영향 없게
-  await sql`delete from people.student_tracks where school_year = 2040`; await sql`delete from people.students where name like '등록%'`;
-  await sql`delete from core.audit_log where email = any(${["tc", "tw", "to", "tl", "tn"].map((u) => `${u}@test.kr`)})`;
+  eq((await U(only, "studentSave", { name: "등록여섯", center_id: mine, school_name: "가상중" })).status, 200, "학생만 넣기는 전과 같음");
+  await sql`update core.workspace_areas set ready = false where workspace_id = ${ws} and area = 'admission'`;
+  eq((await bulk(tc, "등록다섯", mine)).status, 403, "입시 메뉴가 꺼져 있으면 거절"); eq((await sql`select count(*)::int as n from people.students where name = '등록다섯'`)[0].n, 0);
+  await sql`update core.workspace_areas set ready = ${was} where workspace_id = ${ws} and area = 'admission'`;
+  // 아래 시험(명단 · 연도 수 · 기록)에 영향 없게
+  await sql`delete from people.student_tracks where school_year = 2040`; await sql`delete from people.students where name like '등록%'`; await sql`delete from org.centers where id = ${far}`;
+  await sql`delete from core.audit_log where email = any(${["tc", "tw", "to", "tl", "tn", "ta"].map((u) => `${u}@test.kr`)})`;
 }});
 
 Deno.test({ name: "권한: 보기·입력은 등록 못 함, 관리만. 담당 센터 밖·작업공간 B·다른 작업공간은 거절", ...opts, fn: async () => {

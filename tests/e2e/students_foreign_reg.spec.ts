@@ -140,6 +140,26 @@ test("학생 입력 + 입시 입력: [입시 등록]은 있고, 관리 중인 �
   await expect(card(page)).toContainText("입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다.");
 });
 
+test("입시 화면의 [정보 고치기]: 학생 입력 + 입시 입력이면 있음 · 입시 입력만이면 그 까닭(센터 밖이라고 하지 않음) · 메뉴가 꺼진 때의 홈 글", async ({ page, browser, request }) => {
+  test.setTimeout(90_000);
+  await open(page, "freg-ed@test.kr", "/#/yonsei/apply?y=all", 1707);
+  await page.getByRole("button", { name: "가상카드을 입시 정보" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "정보 고치기" })).toBeVisible();
+  await call(request, "userSave", { email: "freg-ao@test.kr", status: "approved", memberships: [{ workspace_id: "yonsei", area: "admission", role: "editor", center_ids: null }] });
+  const p2 = await browser.newPage();
+  await open(p2, "freg-ao@test.kr", "/#/yonsei/apply?y=all", 1707);
+  await p2.getByRole("button", { name: "가상카드을 입시 정보" }).click();
+  await expect(p2.getByRole("dialog").getByTestId("adm-away")).toContainText("학생 권한이 없어 학생 화면은 열 수 없습니다");
+  await expect(p2.getByRole("dialog")).not.toContainText("센터 밖");
+  await expect(p2.getByRole("dialog").getByRole("button", { name: "정보 고치기" })).toHaveCount(0);
+  // 권한은 있는데 메뉴가 꺼진 때의 홈
+  sql(`update core.workspace_areas set ready = false where area = 'admission' and workspace_id = 'yonsei'`);
+  await p2.goto("about:blank"); await p2.goto("/#/yonsei/home");
+  await expect(p2.locator(".home-none")).toHaveText("권한은 받았지만 이 작업공간에서 아직 켜지 않은 메뉴입니다. 원장님이 메뉴를 켜면 위에 나타납니다.", { timeout: 20_000 });
+  sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id = 'yonsei'`);
+  await p2.close();
+});
+
 test("학생 입력 + 입시 열람: 카드는 보이되 [입시 등록] 단추 대신 안내 · 휴대폰 너비에서 카드가 넘치지 않음", async ({ page }) => {
   await open(page, "freg-ev@test.kr", `/#/yonsei/students/${S.c}`, 390);
   await expect(card(page)).toContainText("외고·국제고 입시에 등록되지 않았습니다.");
