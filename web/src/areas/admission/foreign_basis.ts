@@ -138,6 +138,7 @@ const ALERT = html`<span class="chip bad" title="영어 B 이하 또는 국어·
 /** 카드 제목: 그림 글자를 떼고, '[컷오프 위험]' 은 칩으로 */
 function cardTitle(t: string): TemplateResult {
   const p = noPic(t), risk = p.includes("[컷오프 위험]");
+  if (p.includes("[성적 없음]")) return html`${p.replace("[성적 없음]", "").trim()} <span class="chip warn">성적 없음</span>`;
   return html`${risk ? p.replace("[컷오프 위험]", "").trim() : p}${risk ? html` <span class="chip bad">컷오프 위험</span>` : nothing}`;
 }
 /** 근거 한 줄: 🚨(컷오프 감점 요인) → 칩, ⚠️(학폭 기록) → 칩, ✅ 는 뗌 */

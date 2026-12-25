@@ -212,8 +212,10 @@ Deno.test({ name: "⑦ 끈 학생: 자소서·예상질문 저장·잠금·첨�
   ok((await W(T.ad, "admEssayLock", { track_id: t })).json.code !== "work_off", "켬: 막지 않음");
   eq((await sql`select result_1st from admission.profiles where track_id = ${t}`)[0].result_1st, "", "끈 동안 보낸 합불은 저장되지 않았음");
   const pv = Number((await sql`select ver from admission.profiles where track_id = ${t}`)[0].ver);
+  await sql`insert into admission.targets (track_id, school_name) values (${t}, '가상과고')`;
   ok200(await W(T.ad, "admPassSave", { track_id: t, key: "result_1st", value: "합", ver: pv }));
   await sql`update admission.profiles set result_1st = '', result_2nd = '', result_final = '' where track_id = ${t}`;
+  await sql`delete from admission.targets where track_id = ${t}`;
   const v2 = Number((await sql`select ver from admission.profiles where track_id = ${t}`)[0].ver);
   ok200(await W(T.ed, "admProfileSave", { track_id: t, ver: v2, work_manage: false }));
   await sql`update admission.profiles set essay_teacher_lock = false where track_id = ${t}`;

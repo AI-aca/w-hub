@@ -24,6 +24,7 @@ import { seenRows } from "../../lib/seen.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { admStudent, AREA, centerIds, isForeign, trackOfWs } from "../../lib/admission_scope.ts";
 import { liveStudents } from "../../lib/student_live.ts";
+import { mustManage } from "../../lib/admission_work.ts";
 import { autoRound, computeWarnings, type MockDay, type MockSlot, slotTimes, toMin } from "../../lib/admission_foreign.ts";
 
 type Kind = "" | "gifted";
@@ -109,12 +110,14 @@ export default [
             where tt.student_id = s.id and tt.track = ${track} order by (tt.school_year = ${year}) desc, tt.id desc, x.sort, x.id limit 1), '') as target_school,
           coalesce((select p.gifted_school from admission.profiles p join people.student_tracks tt on tt.id = p.track_id
             where tt.student_id = s.id and tt.track = ${track} and p.gifted_school <> '' order by (tt.school_year = ${year}) desc, tt.id desc limit 1), '') as gifted_school,
-          bool_or(t.id is not null) as reg
+          bool_or(t.id is not null and coalesce(pw.work_manage, true)) as reg
         from people.students s left join people.student_tracks t on t.student_id = s.id and t.track = ${track} and t.school_year = ${year}
+          left join admission.profiles pw on pw.track_id = t.id
         where s.workspace_id = ${ws} and (t.id is not null or s.id in (select x.student_id from admission.mock_interview_slots x
           join admission.mock_interview_days d on d.id = x.day_id where x.workspace_id = ${ws} and d.school_year = ${year} and d.kind = ${kind}))
         group by s.id order by s.name, s.name_no`;
       const inSlot = new Set(slots.map((x) => x.student_id as string));
+      // 생기부 진단만 하는 학생(work_manage 끔, A 만)은 reg 가 거짓이라 이미 칸에 든 때만 나온다(다른 면접 화면과 같게, 총괄 12-25)
       // 작업공간 B 는 지금처럼 모두. A 는 탭 학교 지원 학생 + 학교 미정(두 탭 모두) + 이 구분 칸에 든 학생. 탭 학교 = 실제 면접일 대조 학교
       const pick = (s: Record<string, unknown>): Record<string, unknown> => isForeign(ws) ? { ...s, undecided: false }
         : { ...s, target_school: kind === "gifted" ? s.gifted_school : s.target_school, undecided: !s.gifted_school && !s.target_school };
@@ -233,6 +236,7 @@ export default [
           exists (select 1 from admission.profiles p join people.student_tracks tt on tt.id = p.track_id where tt.student_id = t.student_id and tt.track = ${track} and p.gifted_school <> '') as gifted
         from people.student_tracks t where t.student_id = ${s.id} and t.track = ${track} and t.school_year = ${d.school_year}`;
       if (!reg) fail(`이 학생은 ${d.school_year}학년도 ${TRACK_KO[track]} 입시 학생이 아닙니다.`, 409, "not_registered");
+      if (!isForeign(ws)) await mustManage(tx, Number(reg.id)); // 생기부 진단만 하는 학생은 모의면접 대상이 아님
       // 작업공간 A: 탭의 학교를 지원했거나 학교 미정인 학생만(영재학교 날짜에 과학고만 지원한 학생을 넣지 않음)
       if (!isForeign(ws) && (reg.sci || reg.gifted) && !(d.kind === "gifted" ? reg.gifted : reg.sci)) {
         fail(`이 학생은 ${d.kind === "gifted" ? "영재학교" : "과학고"} 지원학교가 없습니다. ${d.kind === "gifted" ? "과학고" : "영재학교"} 탭의 날짜에 넣으세요.`, 409, "other_kind");

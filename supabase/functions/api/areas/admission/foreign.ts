@@ -15,7 +15,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
 import { admStudent, AREA, onlyForeignAdm } from "../../lib/admission_scope.ts";
-import { calculateRecordScore, foreignColumns, type ForeignRecord, generateScoreCardsData, scoreForeign, scoreText, SEMS } from "../../lib/admission_foreign.ts";
+import { calculateRecordScore, foreignColumns, type ForeignRecord, generateScoreCardsData, scoreForeign, scoreText, SEMS, tieBlank } from "../../lib/admission_foreign.ts";
 import { cleanReport, type ReportOpt } from "../../lib/admission_reporttext.ts";
 
 /** 종합 총평 다듬기(작업공간 A 와 같은 함수 + 깨진 구역 표시·이름 제목·마크다운 기호까지) */
@@ -108,7 +108,7 @@ export default [
       if (!rows.some((x) => x.id === want)) fail("채점 결과를 찾지 못했습니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
       const [d] = await tx`select id::int as id, extracted_json, report_md, missing_terms, created_at from admission.diagnoses where id = ${want}`;
       const data = (d.extracted_json ?? {}) as ForeignRecord, sc = scoreForeign(data);
-      const cards = generateScoreCardsData(data, sc);
+      const cards = tieBlank(generateScoreCardsData(data, sc), sc.tbSequence);
       const admin = ROLE_RANK[access!.role] >= ROLE_RANK.admin; // 원장(owner) 포함
       return {
         ok: true, list: rows, admin,

@@ -9,6 +9,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { auditPdfFile, auditPrint } from "./print_audit";
 import { API, SIGN, WEB } from "./urls";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
+import { advicePrep, adviceOf, FINAL_CHECKS_FILL } from "../../supabase/functions/api/lib/admission_advice";
 import { AREA, AREA_REM, BEST, BEST_BAND, HAND, STAGES, TERM, TOTAL } from "../server/wadmission/stage_hand";
 
 test.describe.configure({ mode: "serial" });
@@ -42,10 +43,11 @@ test("준비: 입시 영역 켜기(시험 DB 만)·관리 계정·가상 학생 
   await call(request, "studentTrackSave", { student_id: S.sid, school_year: 2028 });
   STAGES.forEach((st, i) => {
     const s = { ...scoreByStage(HAND, st, DEFAULT_SCORING), gate: gateByStage(HAND, st) };
+    const adv = adviceOf(advicePrep(s, st, HAND, {}, () => 0), { summary: "가상 종합 의견입니다.", itemAdvice: [], plan: [], finalChecks: [] }); // 점검 글은 모두 채운 글
     sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text, parsed_at, uploaded_by)
          values ('${S.sid}', '${st}', '${S.sid}/sc_${st}.pdf', '가상 ${TERM[st]}.pdf', '가상 생기부 글자', now(), 'sc-ad@test.kr')`);
-    sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, extracted_json, model, created_by, created_by_role, created_at)
-         select '${S.sid}', (select id from admission.record_files where student_id = '${S.sid}' and stage = '${st}'), '${st}', ${s.currentTotal}, '${s.gate.status}', ${q(s)}, ${q(HAND)},
+    sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, extracted_json, advice_json, model, created_by, created_by_role, created_at)
+         select '${S.sid}', (select id from admission.record_files where student_id = '${S.sid}' and stage = '${st}'), '${st}', ${s.currentTotal}, '${s.gate.status}', ${q(s)}, ${q(HAND)}, ${q(adv)},
                 'test-model', 'sc-ad@test.kr', 'admin', now() - interval '${10 - i} minute'`);
   });
   const ds = (await call(request, "admStudent", { student_id: S.sid })).diagnoses as J[];
@@ -85,6 +87,11 @@ test("반영 학기 넷 × 진단 결과표 3종 · 점수 근거 탭: 화면의
       const rem = (await page.locator(".dg-ar:not(.tot) .dg-arf span:nth-child(2)").allTextContents()).slice(0, 3);
       expect(rem, `${TERM[st]} ${ko} 영역별 남은 학기 최대`).toEqual(st === "ALL" ? ["남은 학기 없음", "남은 학기 없음", "남은 학기 없음"] : AREA_REM[st].map((n) => `남은 학기에 최대 +${n}점`));
       await expect(page.locator(".dg-ar.tot .dg-arf span:nth-child(2)").first()).toHaveText(st === "ALL" ? "남은 학기 없음" : `남은 학기에 최대 +${BEST[st] - TOTAL[st]}점`);
+      // 남은 학기가 없는 3-1: 항목 없는 '우선 보완 항목별 방법' 제목과 실행 계획·남은 학기를 말하는 점검 글 둘을 내지 않음(총괄 12-25). 다른 학기는 그대로
+      const fin = st === "ALL";
+      await expect(page.locator(".dg").getByText("우선 보완 항목별 방법"), `${TERM[st]} ${ko} 보완 항목 제목`).toHaveCount(fin ? 0 : 1);
+      for (const [i, c] of FINAL_CHECKS_FILL.entries()) await expect(page.locator(".dg").getByText(c), `${TERM[st]} ${ko} 점검 글 ${i + 1}`).toHaveCount(fin && i < 2 ? 0 : 1);
+      if (fin && mode === "parent") await page.screenshot({ path: `${OUT}/${TERM[st]}_${ko}.png`, fullPage: true });
       got[mode] = `${areas.join(" · ")} = ${tot} (최대 ${BEST[st]})`;
       if (st === "B") await page.screenshot({ path: `${OUT}/${TERM[st]}_${ko}.png`, fullPage: false });
     }
