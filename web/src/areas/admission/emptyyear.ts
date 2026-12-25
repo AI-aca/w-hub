@@ -19,7 +19,7 @@ export function nearYear(rows: Row[], y: number): { y: number; n: number } | nul
 /** 빈 자리의 글과 단추. what = 단추의 학년도 뒤에 붙일 말(다른 학교 구분 목록으로 갈 때 '과학고' 등) · center = 센터 하나로 거른 목록 · after = 학년도를 바꾼 뒤 할 일 */
 export function yearAway(app: App, y: string, near: { y: number; n: number } | null, o: { what?: string; center?: boolean; after?: () => void } = {}): TemplateResult | null {
   if (!near) return null;
-  return html`<div data-testid="year-empty"><div>${y}학년도에는 ${o.center ? "이 센터 학생이 아직" : "아직 학생이"} 없습니다.</div>
+  return html`<div data-testid="year-empty"><div>${y}학년도에는 ${Number(y) > near.y ? "아직 " : ""}${o.center ? "이 센터 학생이" : "학생이"} 없습니다.</div>
     <div style="margin-top:12px"><button class="btn" @click=${async () => { if (await setYear(app, String(near.y))) { o.after?.(); app.redraw(); } }}>${near.y}학년도 ${o.what ? `${o.what} ` : ""}${near.n}명 보기</button></div></div>`;
 }
 /** 네 목록: 이 목록에 나오는 학생이 있는 해가 먼저, 없으면 다른 학교 구분 목록에 학생이 있는 해(그 목록으로 함께 감 — jump).

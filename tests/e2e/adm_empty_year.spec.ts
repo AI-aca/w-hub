@@ -102,7 +102,7 @@ test("작업공간 A: [영재학교 자소서]에서도 과학고 목록으로 �
   await box(page).getByRole("button").click();
   await expect(rows(page)).toHaveCount(3);
   await open(page, "weiz/record?y=2025");
-  await expect(box(page)).toContainText("2025학년도에는 아직 학생이 없습니다.");
+  await expect(box(page)).toContainText("2025학년도에는 학생이 없습니다.");
   await expect(box(page).getByRole("button"), "가장 가까운 학년도 하나").toHaveText("2027학년도 3명 보기");
   await shot(page, "A_생기부_빈해");
   await open(page, "weiz/interview/mock?y=2028");

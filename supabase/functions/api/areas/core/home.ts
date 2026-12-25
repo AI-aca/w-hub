@@ -344,7 +344,7 @@ export default [
       // 판과 할 일의 수가 다르게 읽히던 것(총괄 12-19 H5): 판 '남은'은 생기부 파일이 없는 학생도 세고 할 일 '진단 전'은 파일을 올린 학생만 — 덧글에 '생기부 없는 학생 포함'(수는 적지 않음 — 다른 판의 수와 같은 수로 겹쳐 읽히지 않게).
       //   실전특강 판은 이번 주 수업 칸 전체(오늘 뒤 포함), 할 일 '미입력'은 오늘까지 지난 수업 — 덧글에 '오늘 뒤 수업 포함'
       //   최종 결과가 정해진 학생도 할 일에서 빠지므로(총괄 결정 12-25) 진단이 없으면 같은 덧글에
-      const aWhy = adm ? [adm.noFile ? "생기부 없는" : "", adm.over ? "결과가 정해진" : ""].filter(Boolean).join(" · ") : "", aBasis = aWhy && `${aWhy} 학생 포함`;
+      const aWhy = adm ? [adm.noFile ? "생기부 없는 학생" : "", adm.over ? "결과가 정해진 학생" : ""].filter(Boolean).join("과 ") : "", aBasis = aWhy && `${aWhy} 포함`;
       if (adm) progress.push({ key: "admission", label: "생기부 진단", done: adm.done, total: adm.all, unit: "명", basis: aBasis || undefined,
         note: [left(adm.done, adm.all, "명", "아직 진단 없음") || "관리 중인 학생 없음", aBasis].filter(Boolean).join(" · "), go: { menu: "admission", screen: "list" } });
       if (W) progress.push(weeklyProg(W)); // 늦춘 홈(defer)은 homeWeekly 가 이 칸을 준다(진행 판 맨 뒤)

@@ -1049,7 +1049,7 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
   const pre = ((hc.todos as J[]).find((t) => t.key === "admission")?.total as number | undefined) ?? 0;
   // 최종 결과가 정해진 학생도 진단 전 할 일에서 빠지므로 같은 덧글에(총괄 결정 12-25)
   const un = (ok200(await W(T.cadm, "admList")).rows as J[]).filter((r) => !r.last && !r.diag_hidden), fin = (r: J) => r.gifted_final === "합" || [r.result_1st, r.result_2nd, r.result_final].includes("불") || r.result_final === "합";
-  const why = [un.some((r) => !r.files) ? "생기부 없는" : "", un.some(fin) ? "결과가 정해진" : ""].filter(Boolean).join(" · "), noFile = why ? `${why} 학생 포함` : "";
+  const why = [un.some((r) => !r.files) ? "생기부 없는 학생" : "", un.some(fin) ? "결과가 정해진 학생" : ""].filter(Boolean).join("과 "), noFile = why ? `${why} 포함` : "";
   ok(why || ad.total - ad.done === pre, "덧글이 없으면 남은 수 = 할 일 수");
   eq(ad.note, [`남은 ${ad.total - ad.done}명`, noFile].filter(Boolean).join(" · "), "생기부 진단 덧글 = 남은 · 생기부 없는 학생 포함(진단 전 할 일은 파일 올린 학생만)");
   ok(wk.total === 0 || String(wk.note).includes("오늘 뒤 수업 포함"), "실전특강 판 덧글: 오늘 뒤 수업 포함");
