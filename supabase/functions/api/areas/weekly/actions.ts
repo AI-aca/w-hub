@@ -176,7 +176,7 @@ export default [
         // (norm 으로 비교하면 빈칸에 출석·지참을 골라도 저장되지 않아 칸이 '-'로 돌아가고 'N명 입력'이 늘지 않았다 — 셋째 찾기 시험 A37)
         if (same(now, v)) return { ok: true, ver: (cur?.ver as number) ?? 0, value: now };
         if (norm(f, now) !== norm(f, body.from)) {
-          const shown = f === "book" ? (now ? "미지참" : "지참") : f === "att" ? norm(f, now) : now ?? "빈칸";
+          const shown = now == null ? "빈칸" : f === "book" ? (now ? "미지참" : "지참") : now;
           fail(`이 칸을 그사이 다른 분이 ${shown}(으)로 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");
         }
       }
