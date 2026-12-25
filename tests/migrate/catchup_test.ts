@@ -9,6 +9,7 @@ import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시�
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";
+import { loadOver } from "./conflict_kit.ts";
 import sciJob, { BY as SCI_BY, REF as SCI_REF } from "../../tools/migrate/jobs/sci.ts";
 import recJob, { REF as REC_REF } from "../../tools/migrate/jobs/record.ts";
 import { compareSci } from "../../tools/migrate/sci_compare.ts";
@@ -207,7 +208,7 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       const before = await snap();
       const human = await sql`select to_jsonb(x)::text as j from (select * from admission.essays where legacy_key is null and track_id in (${tb}, ${ct.id})
         union all select * from admission.essays where track_id = ${ct.id}) x order by 1`;
-      const r = await load(sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
+      const r = await loadOver(6, sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
       eq(r.report.catchup.by_type.ps, { add: 1, fix: 1, conflict: 1, same: 1 });
       eq(r.report.old_gone.ai, 1);
       eq(delta(before, await snap()), {
@@ -244,7 +245,7 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
 
     await t.step("과학고 다시 넣어도 그대로(고침 0 · 바뀐 줄 0)", async () => {
       const before = await snap();
-      const r = await load(sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
+      const r = await loadOver(6, sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
       eq([r.report.catchup.total.fix ?? 0, r.report.catchup.total.add ?? 0], [0, 0]);
       eq(delta(before, await snap()), {});
     });
@@ -252,7 +253,7 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
     await t.step("사람이 지원학교를 비움(서버와 같이 입시 칸 고친 사람도 바뀜) → 다시 넣기: 부딪힘(채우지 않음)", async () => {
       await sql`delete from admission.targets where track_id = ${ta}`;
       await sql`update admission.profiles set ver = ver + 1, updated_at = now(), updated_by = ${HUMAN} where track_id = ${ta}`;
-      const r = await load(sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
+      const r = await loadOver(7, sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
       ok(r.report.catchup.conflicts.includes(`pf:${S.a}:target`), JSON.stringify(r.report.catchup.conflicts));
       eq((await one(`select count(*)::int n from admission.targets where track_id = ${ta}`)).n, 0);
     });
@@ -269,7 +270,7 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       eq((await one(`select student_memo from admission.profiles where track_id = ${ta}`)).student_memo, "가상 사람 메모");
       eq((await one(`select parsed_text from admission.record_files where legacy_key = '${SCI_REF.rec + S.b}'`)).parsed_text, "가상 사람 다시 바꿈");
       eq((await one(`select count(*)::int n from admission.essays where track_id = ${ct.id}`)).n, 1, "다른 학생 자소서 그대로");
-      const r = await load(sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
+      const r = await loadOver(7, sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
       ok(r.run_id, "되돌린 뒤 다시 넣기(대조 통과)");
       eq((await one(`select count(*)::int n from admission.targets where track_id = ${ta}`)).n, 0, "사람이 비운 지원학교 그대로");
       eq((await one(`select count(*)::int n from admission.ai_results where legacy_key = '${SCI_REF.ai + U(42)}'`)).n, 0, "사람이 지운 AI 결과 그대로");
@@ -299,7 +300,7 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       eq(p.review.filter((x: J) => x.reason === "dup").map((x: J) => [x.kind, x.old_id]).sort(), [["fb", U(31)], ["iq", U(61)]], "겹침은 옛 번호만 " + JSON.stringify(p.review.filter((x: J) => x.reason === "dup")));
       const fps: string[] = [];
       for (let i = 0; i < 3; i++) {
-        const r = await load(sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
+        const r = await loadOver(6, sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
         ok(r.run_id);
         fps.push((await sql`select string_agg(key || '=' || fp, ',' order by key) as s from core.migration_rows where job = 'sci'`)[0].s);
         if (i > 0) eq([r.report.catchup.total.fix ?? 0, r.report.catchup.total.add ?? 0], [0, 0], "두 번째부터 고침·넣음 0");
@@ -324,7 +325,7 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       await sql`insert into science.personal_statements (id, student_link, question_no, version_label, content, updated_at, writer) values
         (${U(29)}, ${LINK.a}, '7', '인천과학고', ${psText}, ${T(44)}, '학생')`;
       data = await extract(sciJob, URL);
-      const r = await load(sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
+      const r = await loadOver(6, sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
       ok(r.run_id);
       eq((await one(`select feedback = '${fbText}' as same from admission.essay_feedback where track_id = ${ta}`)).same, true, "옮기기는 이모지 피드백(늦은 줄)을 넣음");
       eq((await one(`select base_version = '${base}' as same from admission.interviews where track_id = ${ta} and kind = 'ps'`)).same, true, "옮기기는 이모지 기준판(늦은 줄)을 넣음");
@@ -375,7 +376,7 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       eq(p.old_gone.exemplars, 1);
       eq(p.pdf_changed, 1, "옛 쪽에서 PDF 크기가 바뀐 파일(보관함 PDF 는 복사 도구가 덮지 않음 — 검수 #73 6번)");
       ok(!hasName(JSON.stringify(p)));
-      const r2 = await load(recJob, URL, rdata, { apply: true, runBy: "test", opts: {} }) as J;
+      const r2 = await loadOver(4, recJob, URL, rdata, { apply: true, runBy: "test", opts: {} }) as J;
       eq(r2.report.catchup.by_type, p.catchup.by_type, "넣기 결과 = 미리 보기");
       eq(r2.report.pdf_changed, 1);
       eq(delta(before, await snap()), {
@@ -405,7 +406,7 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       eq((await sql`select legacy_key from admission.exemplars where legacy_key like ${REC_REF.ex + PFX + "%"} order by 1`).map((x) => x.legacy_key),
         [REC_REF.ex + U(92)], "사람이 고친 사례만 남음(따라잡기로 고친 사례·새 사례·옛 쪽에서 지워진 사례는 옮기기 값이라 지움)");
       eq((await sql`select parsed_text from admission.record_files where legacy_key like ${REC_REF.file + PFX + "%"}`).map((x) => x.parsed_text), ["가상 사람 다시 바꿈"]);
-      const r = await load(recJob, URL, rdata, { apply: true, runBy: "test", opts: ropts }) as J;
+      const r = await loadOver(4, recJob, URL, rdata, { apply: true, runBy: "test", opts: ropts }) as J;
       ok(r.run_id, "되돌린 뒤 다시 넣기(대조 통과)");
       eq(r.report.catchup.conflicts, ["diag:" + U(89), "ex:" + U(92), "file:" + U(87), `pf:${R.b}:teacher_name`].sort(), "사람이 고친 줄은 되돌린 뒤에도 부딪힘");
     });
@@ -414,7 +415,7 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       await sql`update admission.diagnoses set status = 'archived' where legacy_key = ${REC_REF.diag + U(88)}`;
       await sql`update public.analyses set model = 'gasang-model-3' where id = ${U(88)}`;
       rdata = await extract(recJob, URL);
-      const r = await load(recJob, URL, rdata, { apply: true, runBy: "test", opts: {} }) as J;
+      const r = await loadOver(5, recJob, URL, rdata, { apply: true, runBy: "test", opts: {} }) as J;
       ok(r.report.catchup.conflicts.includes("diag:" + U(88)), JSON.stringify(r.report.catchup.conflicts));
       eq((await one(`select model from admission.diagnoses where legacy_key = '${REC_REF.diag + U(88)}'`)).model, "gasang-model-2");
     });
@@ -422,7 +423,7 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
     await t.step("생기부분석 따라잡기가 담당 교사를 고친(ver 2) 6-7 입시 칸도 과학고 첫 넣기가 채움(검수 #73 4번)", async () => {
       await sql`update public.students set teacher_name = '가상담당A새' where id = ${R.a}`;
       rdata = await extract(recJob, URL);
-      await load(recJob, URL, rdata, { apply: true, runBy: "test", opts: {} });
+      await loadOver(5, recJob, URL, rdata, { apply: true, runBy: "test", opts: {} });
       const tr = Number((await one(`select t.id from people.student_tracks t join people.student_aliases a on a.student_id = t.student_id
         where a.source = 'record' and a.source_key = '${R.a}' and t.track = 'sci'`)).id);
       const p0 = await one(`select ver, updated_by, math_teacher from admission.profiles where track_id = ${tr}`);
@@ -431,7 +432,7 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
           result_2nd, result_final, cover_letter_status, student_memo, result_gifted, record_score_ai)
         values (${U(3)}, 'CatchUpCcc03', '가상따라생A', '가상생중', '송도', ${String(FUT)}, '', '가상수쌤C', '', '', '', '', '작성전', '', '대기', '')`;
       data = await extract(sciJob, URL);
-      const r = await load(sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
+      const r = await loadOver(6, sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
       eq(r.report.students.link, 1, JSON.stringify(r.report.students));
       ok(r.report.profiles_filled >= 1);
       const p1 = await one(`select math_teacher, updated_by from admission.profiles where track_id = ${tr}`);
@@ -442,7 +443,7 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       const D = U(14);
       await sql`insert into public.students (id, name, school, center_name, teacher_name, memo) values (${D}, '가상따라생D', '가상생중', '송도', '가상담당D', '')`;
       rdata = await extract(recJob, URL);
-      await load(recJob, URL, rdata, { apply: true, runBy: "test", opts: { years: { [D]: FUT } } });
+      await loadOver(5, recJob, URL, rdata, { apply: true, runBy: "test", opts: { years: { [D]: FUT } } });
       const sidOf = async () => (await sql`select student_id from people.student_aliases where source = 'record' and source_key = ${D}`)[0]?.student_id;
       const sid = await sidOf();
       const td = Number((await one(`select id from people.student_tracks where student_id = '${sid}' and track = 'sci'`)).id);

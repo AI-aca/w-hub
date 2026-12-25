@@ -30,6 +30,8 @@
 //                   --review=<파일> · --live-ok=<jobs/sci.ts LIVE_OK> 는 record 와 같음
 // 옵션(모든 작업의 plan·run·undo): --statement-timeout=<분>  자료 넣기 뒤 작업 SQL·대조·요약 문장마다의 시간 한도(기본 60분, 1~240).
 //                   접속 역할의 기본 한도(Supabase 는 짧음)를 이 트랜잭션에서만 바꾼다. 멈추면 어느 단계(이름)에서 멈췄는지 적고 아무것도 넣지 않음(되돌려짐)
+// 부딪힘(conflict): plan·run·run --apply 모두 1줄이라도 있으면 넣지 않고 멈춘다(끝 코드 1, 종류마다 줄 수와 예). 확인하고 일부러 넘길 때만
+//                   --allow-conflicts=<지금 본 줄 수> --conflict-reason="<까닭>"  둘 다 있어야 하고 수가 같아야 함. 그 줄은 넣지 않고 까닭은 실행 기록에 남음(conflict.ts)
 //   파일(저장소)은 record_files_copy.ts(--job=record|sci|ysie), 전수 대조는 record_compare.ts·sci_compare.ts·ysie_compare.ts.
 //   작업공간 B AI 지시문 4개(pdf·common·area1·fo_report — 옛 코드 파일도 읽어야 함)는 이 실행기가 아니라 ysie_prompts.ts(같은 접속·같은 안전장치).
 // 접속: --source=cli:<옛 DB ref> · --target=cli:<W-HUB ref> 면 로그인된 supabase CLI 를 빌려 비밀번호 없이(conn.ts — 원본은 읽기 전용 질의,
@@ -39,6 +41,7 @@ import postgres from "postgres";
 import { assertTargetRef, cliLogin, cliReadOnlyQuery, mask, type PgTarget, pgOptions, rememberSecret } from "./conn.ts";
 import { ExtractResult, IN_DDL, IN_INSERT, IN_ROWS, type Job, parseFor, plBlock, sha256, undoScript } from "./lib.ts";
 import { JOBS } from "./jobs/index.ts";
+import { type AllowConflicts, allowOpt, conflictsOf, conflictStop } from "./conflict.ts";
 import { approvalOf, assertProdMark, looksLive, optsOf } from "./run_opts.ts";
 export { centerAliasOpt, decideOpt, newStudentsOpt, schoolYearsOpt, yearsOpt } from "./run_opts.ts";
 
@@ -96,7 +99,8 @@ const sorted = (v: unknown): unknown => Array.isArray(v) ? v.map(sorted)
 const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 class Rollback extends Error {}
 
-export interface LoadOpt { apply: boolean; runBy: string; opts?: Record<string, unknown>; onQuery?: OnQuery; insertTimeoutMs?: number; timeoutMin?: number; approval?: string }
+export interface LoadOpt { apply: boolean; runBy: string; opts?: Record<string, unknown>; onQuery?: OnQuery; insertTimeoutMs?: number; timeoutMin?: number; approval?: string;
+  /** 부딪힘을 일부러 넘기기(conflict.ts). 없으면 부딪힘 1줄이라도 멈추고 되돌린다 */ allowConflicts?: AllowConflicts }
 
 /** 자료 넣기 뒤 문장마다의 시간 한도(분). 접속 역할의 기본 한도(Supabase 는 짧음 — 실제 과학고 넣기가 여기서 멈춤, 12-09) 대신 이 트랜잭션에서만 */
 export const STATEMENT_TIMEOUT_MIN = 60;
@@ -151,9 +155,12 @@ export async function load(job: Job, targetUrl: Target, data: ExtractResult, opt
       const [{ c }] = await stage("대조값", () => tx.unsafe(`select (${job.checkTarget.trim().replace(/;\s*$/, "")}) as c`), undefined, min);
       if (!same(c, data.check)) throw new Error(`대조 불일치: 원본 ${JSON.stringify(sorted(data.check))} / W-HUB ${JSON.stringify(sorted(c))}`);
       const report = job.report ? (await stage("요약", () => tx.unsafe(`select (${job.report!.trim().replace(/;\s*$/, "")}) as r`), undefined, min))[0].r : null;
+      const stop = conflictStop(conflictsOf(report), opt.allowConflicts); // 시험 실행·넣기 모두, 실행 기록을 적기 전에
+      if (stop) throw new Error(`${stop} 아무것도 넣지 않았습니다(되돌려짐).`);
       const [run] = await stage("실행 기록", async () => await tx`insert into core.migration_runs (source, target, rows_in, rows_out, source_hash, result, detail, run_by)
         values (${job.source}, ${job.target}, ${data.rows.length}, ${Number((c as Record<string, unknown>).rows)}, ${await sha256(JSON.stringify(data.rows))}, 'ok',
-                ${tx.json({ job: job.id, check: data.check, report, opts: optSummary(opt.opts), ...(opt.approval ? { approval: opt.approval } : {}) } as never)}, ${opt.runBy}) returning id`, undefined, min);
+                ${tx.json({ job: job.id, check: data.check, report, opts: optSummary(opt.opts), ...(opt.approval ? { approval: opt.approval } : {}),
+                  ...(opt.allowConflicts ? { allow_conflicts: opt.allowConflicts } : {}) } as never)}, ${opt.runBy}) returning id`, undefined, min);
       out = { run_id: String(run.id), target_check: c, report };
       if (!opt.apply) throw new Rollback();
     });
@@ -298,7 +305,7 @@ async function main(args: string[]) {
     console.log(apply ? "되돌리기(commit):" : "되돌리기 시험 실행(rollback, 바뀌는 것 없음):", JSON.stringify(await undo(find(id), await resolveTarget(tRaw), apply, undefined, tmin), null, 1));
   } else if (cmd === "plan" || cmd === "run") {
     const job = find(id);
-    const opts = await optsOf(args, id); // 옵션이 틀리면 접속하기 전에 멈춤
+    const opts = await optsOf(args, id), allow = allowOpt(args); // 옵션이 틀리면 접속하기 전에 멈춤
     const s = await sourceOf(args), tRaw = await targetRaw(args);
     assertDifferent(s, tRaw); // CLI·접속 전에
     if (cmd === "run" && apply) assertLiveOk(job, tRaw, args);
@@ -315,8 +322,11 @@ async function main(args: string[]) {
       }
       delete p.review;
       console.log("미리 보기(쓰지 않음):", JSON.stringify(p, null, 1));
+      const c = conflictsOf(p), stop = conflictStop(c, allow);
+      if (stop) throw new Error(`${stop} 이대로는 시험 실행·넣기도 멈춥니다.`); // 끝 코드 1
+      if (allow) console.log(`부딪힘 ${c.n}줄을 넘깁니다(그 줄은 넣지 않음). 까닭: ${allow.reason}`);
     } else {
-      const r = await load(job, t, data, { apply, runBy: "run.ts", opts, timeoutMin: tmin, approval: approvalOf(args) });
+      const r = await load(job, t, data, { apply, runBy: "run.ts", opts, timeoutMin: tmin, approval: approvalOf(args), allowConflicts: allow });
       console.log(`${apply ? "반영" : "시험 실행(되돌림)"} 완료:`, JSON.stringify(r));
     }
   } else {

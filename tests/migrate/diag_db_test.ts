@@ -16,6 +16,7 @@ import { compareDiag, sha256 } from "../../tools/migrate/diag_compare.ts";
 import { breakdown8b, parentKey, projectDiag, ROUND1, round1 } from "../../tools/migrate/diag_project.ts";
 import { type DiagSource, KINDS, parseDiag, type Records } from "../../tools/migrate/diag_sheet.ts";
 import { type DiagStore, planDiag, runDiag, undoDiag } from "../../tools/migrate/diag_store.ts";
+import { splitWarning } from "../../tools/migrate/diag.ts";
 import { sqlStore } from "../../tools/migrate/diag_store_sql.ts";
 import { BY, WS } from "../../tools/migrate/diag_sql_write.ts";
 import { fakeSource, studentNames } from "./diag_kit.ts";
@@ -421,6 +422,24 @@ Deno.test({
     const p2 = await planDiag(store, src);
     deepStrictEqual([p2.kinds.find((k) => k.kind === "item_details")!.skip_keys, p2.details], [[tk], { ...want, scores_relinked: n0 + a1 * n1, items_deleted: n1 }]);
     await sql`update assess.item_scores set feedback = '' where attempt_id = ${wid} and item_id = ${t.item_id}`;
+
+    // 건너뛰어 두 줄로 남는 수를 미리보기에서 알림: 고친 응시 1건(위) · 학생과 먼저 이은 응시(아래). 이미 옳은 응시를 이은 것은 세지 않음
+    deepStrictEqual(p2.left_split, { attempts: 1, linked: 0, scores: n0, items: n0 });
+    ok(/두 줄로 남는 것 1건\(학생과 이은 것 0 · 사람이 고친 것 1\)/.test(splitWarning(p2.left_split)!) && !/잇기를 풀고/.test(splitWarning(p2.left_split)!));
+    const [stu] = await sql`insert into people.students (workspace_id, name, created_by) values ('yonsei', '가상잇기먼저', 'test') returning id`;
+    const okKey = of(papers[0])[2].key, widOf = async (k: string) => Number((await sql`select wid::float8 as wid from core.migration_rows where job = 'diag_item_details' and key = ${k}`)[0].wid);
+    const linkTo = async (k: string, v: string | null) => { await sql`update assess.attempts set student_id = ${v} where id = ${await widOf(k)}`; };
+    await linkTo(okKey, stu.id);
+    deepStrictEqual((await planDiag(store, src)).left_split, { attempts: 0, linked: 0, scores: 0, items: 0 });
+    await linkTo(okKey, null);
+    await linkTo(blank[1].key, stu.id);
+    const p3 = await planDiag(store, src), r3 = await runDiag(store, src, false);
+    deepStrictEqual([p3.left_split, r3.plan.left_split], [{ attempts: 1, linked: 1, scores: n0, items: n0 }, p3.left_split], "시험 실행도 같은 수");
+    ok(new RegExp(`경고: .*두 줄로 남는 것 1건\\(학생과 이은 것 1 · 사람이 고친 것 0\\).*점수 줄 ${n0} · 지우지 못하는 겹친 문항 줄 ${n0}\\..*잇기를 풀고`).test(splitWarning(p3.left_split)!), splitWarning(p3.left_split)!);
+    await linkTo(blank[1].key, null); // 잇기를 풀면 다시 고칠 수 있음
+    await sql`delete from people.students where id = ${stu.id}`;
+    const p4 = await planDiag(store, src);
+    deepStrictEqual([p4.details, p4.left_split!.attempts, splitWarning(p4.left_split)], [want, 0, null]);
 
     // 실제: 점수·답은 그대로, 문항마다 한 줄. 다시 돌리면 바뀌는 것 0
     const r = await runDiag(store, src, true);

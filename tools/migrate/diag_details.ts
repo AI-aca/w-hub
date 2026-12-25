@@ -4,7 +4,7 @@
 //   미리보기(planDetails)는 읽기만 하고 아래 여섯 수를 낸다. 넣을 때(DetailWriter)도 같은 여섯 수를 세어, 다르면 diag_store.ts 가 멈추고 되돌린다.
 import type { Rec } from "./diag_sheet.ts";
 import type { Ledger, Tx } from "./diag_sql_read.ts";
-import type { DetailImpact } from "./diag_store.ts";
+import type { DetailImpact, SplitLeft } from "./diag_store.ts";
 
 type D = Record<string, unknown>;
 type J = Parameters<Tx["json"]>[0];
@@ -17,8 +17,8 @@ const itemKey = (aid: unknown, sort: unknown, no: unknown, area: unknown, max: u
 const VALS = ["score", "answer", "correct", "ai_graded", "feedback"] as const;
 const vals = (r: D) => JSON.stringify(VALS.map((k) => r[k] ?? null));
 
-/** 미리보기 셈(읽기만): 이 상세들을 넣고(put) 빼면(del) 무엇이 몇 줄 바뀌는지 */
-export async function planDetails(tx: Tx, l: Ledger, put: Rec[], del: string[]): Promise<DetailImpact> {
+/** 미리보기 셈(읽기만): 이 상세들을 넣고(put) 빼면(del) 무엇이 몇 줄 바뀌는지. relinked 를 주면 응시(상세 key)마다 고쳐 이을 점수 줄 수를 담는다 */
+export async function planDetails(tx: Tx, l: Ledger, put: Rec[], del: string[], relinked?: Map<string, number>): Promise<DetailImpact> {
   const out = noImpact();
   if (!put.length && !del.length) return out;
   const pid = (key: string) => (l.get("papers")!.get(key) ?? l.get("deleted_papers")!.get(key))?.wid ?? null;
@@ -54,7 +54,7 @@ export async function planDetails(tx: Tx, l: Ledger, put: Rec[], del: string[]):
       if (!was) { out.scores_inserted++; return; }
       cur.delete(at);
       add(String(was.item), -1);
-      if (String(was.item) !== to) out.scores_relinked++;
+      if (String(was.item) !== to) { out.scores_relinked++; relinked?.set(r.key, (relinked.get(r.key) ?? 0) + 1); }
       if (vals(was) !== vals(x)) out.scores_changed++;
     });
     for (const was of cur.values()) { add(String(was.item), -1); out.scores_deleted++; }
@@ -62,6 +62,15 @@ export async function planDetails(tx: Tx, l: Ledger, put: Rec[], del: string[]):
   for (const key of del) for (const was of now.get(wid(key) ?? -1)?.values() ?? []) { add(String(was.item), -1); out.scores_deleted++; }
   for (const n of left.values()) if (n === 0) out.items_deleted++;
   return out;
+}
+
+/** 건너뛰는 응시(skip — 학생과 이었거나 사람이 고침) 때문에 문항이 두 줄로 남는 수(읽기만). '건너뛰지 않았다면'의 셈에서 지금 셈(now)을 뺀다 */
+export async function splitLeft(tx: Tx, l: Ledger, put: Rec[], del: string[], skip: Rec[], now: DetailImpact): Promise<SplitLeft> {
+  if (!skip.length) return { attempts: 0, linked: 0, scores: 0, items: 0 };
+  const by = new Map<string, number>(), all = await planDetails(tx, l, [...put, ...skip], del, by);
+  const left = skip.filter((r) => by.has(r.key)), wids = left.map((r) => l.get("attempts")!.get(attKey(r.key))?.wid).filter((x): x is number => x != null);
+  const [{ n }] = await tx`select count(*)::int as n from assess.attempts where id = any(${wids}::bigint[]) and student_id is not null`;
+  return { attempts: left.length, linked: Number(n), scores: left.reduce((a, r) => a + by.get(r.key)!, 0), items: Math.max(0, all.items_deleted - now.items_deleted) };
 }
 
 /** 쓰기. 부른 쪽(Writer)이 상세를 모두 쓴 뒤 sweep 을 한 번 부른다. done = 실제로 바뀐 줄 수 */
