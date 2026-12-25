@@ -7,6 +7,7 @@
 //   class     status {term_id, only}                   → #/ws/class/:term/status?only=1|0 (내 칸만 — 홈에서 연 길은 그 창이 기억한 고름보다 앞섬)
 //   class     input {term_id, session_id, class_id}    → #/ws/class/:term/input/:session/:class (그 반·과목·회차 칸)
 //   class     requests·incidents {term_id, id | st}    → #/ws/class/:term/<requests|incidents>?id=글 · ?st=todo|open (홈 '답하지 않은 보고·요청' — 그 글 · 처리 전/확인 전으로 거른 목록)
+//   class     detail {term_id, todo, id?}              → #/ws/class/:term/detail?todo=1[&id=회차] (홈 '정할 것이 남은 수업' — 시간표 날짜별 회차를 그런 수업만 모아)
 //   class     (없음) {term_id}                          → #/ws/class/:term (그 학기 첫 화면) · 학기 없음 → #/ws/class
 //   mock      input {id}                               → #/ws/mock/:id/input · 시험 없음 → #/ws/mock
 //   naesin    input {school_year?|exam_id?}            → #/ws/naesin/input[?y=학년도] (시험 번호만 오면 성적 입력 첫 화면)
@@ -41,7 +42,7 @@ export function goHref(ws: string, g: Go): string {
       const term = s(p.term_id);
       if (!term) return href(ws, "class");
       if (g.screen === "input" && s(p.session_id) && s(p.class_id)) return href(ws, "class", term, "input", s(p.session_id), s(p.class_id));
-      const q = { t: s(p.t), f: s(p.f), k: s(p.k), only: s(p.only), st: s(p.st), id: s(p.id) };
+      const q = { t: s(p.t), f: s(p.f), k: s(p.k), only: s(p.only), st: s(p.st), id: s(p.id), todo: s(p.todo) };
       if (g.screen && VIEWS[g.screen]?.has(s(p.view))) return withQ(href(ws, "class", term, g.screen, s(p.view)), q);
       return g.screen ? withQ(href(ws, "class", term, g.screen), q) : href(ws, "class", term);
     }

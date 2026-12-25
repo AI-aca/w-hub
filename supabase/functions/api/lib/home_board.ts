@@ -1,6 +1,7 @@
 // 첫 화면(homeData, areas/core/home.ts)의 '답하지 않은 보고·요청' 할 일과 과정의 기본 학기 — home.ts 가 400줄을 넘지 않게 따로 둔다(같은 규칙 그대로 옮김).
 import type { Tx } from "./db.ts";
 import type { Go } from "./home_recent.ts";
+import { pendingSessions } from "./week_fill.ts";
 
 /** 할 일 줄 상한(home.ts MAX_ITEMS 와 같음) */
 const MAX_ITEMS = 8;
@@ -13,6 +14,30 @@ export async function courseTerm(tx: Tx, c: { id: number; name: string }, today:
   const t = ts.find((x) => x.starts_on && x.ends_on && x.starts_on <= today && today <= x.ends_on)
     ?? ts.filter((x) => x.starts_on && x.starts_on <= today).at(-1) ?? ts.at(-1);
   return t ? { id: t.id as number, course_id: t.course_id as number, name: String(t.name), course: String(c.name) } : null;
+}
+
+export type Term = NonNullable<Awaited<ReturnType<typeof courseTerm>>>;
+/** 실전특강 기본 학기 — web class/view.ts pickTerm 과 같은 규칙: 사용 중인 첫 과정(없으면 첫 과정)의 학기 중
+ *  오늘이 들어 있는 학기 → 이미 시작한 학기 중 가장 늦은 것 → 마지막 학기. 과정·학기 순서는 classMeta 와 같음(sort, id). */
+export async function weeklyTerm(tx: Tx, ws: string, today: string): Promise<Term | null> {
+  const courses = await tx`select id::int as id, name, active from class.courses where workspace_id = ${ws} order by sort, id`;
+  const first = courses.find((c) => c.active) ?? courses[0];
+  return first ? await courseTerm(tx, first as { id: number; name: string }, today) : null;
+}
+
+const WDAY = ["일", "월", "화", "수", "목", "금", "토"];
+/** 정할 것이 남은 수업(주차 · 과목 — lib/week_fill.ts pendingSessions, 입력 현황 위 안내와 같은 줄): 성적을 넣을 자리가 없어 '미입력'으로 세지 않고 시간표로 보낸다(총괄 결정 12-26).
+ *  줄 = 그 수업(시간표 › 날짜별 회차가 정할 것만 모아 보이고 그 줄이 표시됨). 최근 날짜부터 */
+export async function classTodo(tx: Tx, t: Term) {
+  const rows = (await pendingSessions(tx, t.id)).reverse();
+  if (!rows.length) return null;
+  const go = (id?: number): Go => ({ menu: "class", screen: "detail", params: { term_id: t.id, todo: 1, ...(id ? { id } : {}) } });
+  return {
+    n: rows.length, more: go(),
+    items: rows.slice(0, MAX_ITEMS).map((r): Item => ({
+      text: `${r.on_date.slice(5)} (${WDAY[new Date(`${r.on_date}T00:00:00Z`).getUTCDay()]})${r.start_t ? ` ${r.start_t}` : ""}`,
+      sub: `${t.course} · ${[r.no_week ? "주차 없음" : "", r.no_subject.length ? `과목 없음(${r.no_subject.join(", ")})` : ""].filter(Boolean).join(" · ")}`, go: go(r.session_id) })),
+  };
 }
 
 /** 실전특강 › 운영 › 보고·요청: 답할 권한(원장 · 실전특강 관리 — areas/class/board_notes.ts isAdmin)이 있는 계정의 '답하지 않은 보고·요청'.

@@ -91,6 +91,9 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   for (const [i, d] of dates.entries()) {
     if (d.slice(0, 4) !== String(Y)) continue;
     const [s] = await sql`insert into class.sessions (term_id, on_date, start_t, end_t, week_label, mock) values (${I.term}, ${d}, '00:00', '03:00', ${`${i + 1}주`}, ${i % 3 === 2}) returning id::int as id`;
+  // 진도(수학 줄) 주차에 이어진 수업 — 이어지지 않으면 '미입력'이 아니라 '정할 것이 남은 수업'으로 센다
+    const [wk] = await sql`insert into class.weeks (term_id, category, no, label) values (${I.term}, '수학', ${i + 1}, ${`${i + 1}주`}) returning id`;
+    await sql`update class.sessions set week_id = ${wk.id} where id = ${s.id}`;
     for (const [k, c] of cls.entries()) await sql`insert into class.session_cells (session_id, class_id, subject_id, staff_id) values (${s.id}, ${c}, ${subs[k % 3]}, ${k < 2 ? tw : oth})`;
   }
   for (const [i, sid] of sids.slice(0, 300).entries()) await sql`insert into class.enrollments (course_id, student_id, class_id) values (${I.course}, ${sid}, ${cls[i % 6]})`;

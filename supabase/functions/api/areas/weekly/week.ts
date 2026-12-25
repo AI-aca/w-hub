@@ -11,7 +11,7 @@ import { termOf } from "../../lib/scope.ts";
 import { fail, numIn, str } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { classOn, joinedOn, type Member, membersOf, pausedOn } from "../../lib/class_on.ts";
-import { FILLED, fillRows, REV_FILLED } from "../../lib/week_fill.ts";
+import { FILLED, fillRows, pendingSessions, REV_FILLED } from "../../lib/week_fill.ts";
 import { teacherScope } from "../../lib/class_change.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { evalOf, termPre } from "./dashboard.ts";
@@ -219,7 +219,7 @@ export default [
       const [weeks, rows, staff, order] = await Promise.all([termWeeks(tx, t.id), fillRows(tx, t), meStaff(tx, ws, me.email),
         tx`select (select coalesce(json_object_agg(id, rn), '{}') from (select id, row_number() over (order by sort, name, id) as rn from class.classes where course_id = ${t.course_id}) k) as cls,
                   (select coalesce(json_object_agg(id, rn), '{}') from (select id, row_number() over (order by sort, id) as rn from class.subjects where course_id = ${t.course_id}) s) as sub`]);
-      // 이 표는 주차에 이어지고 과목을 정한 수업 칸만(no_week 로 따로 알림). 수업마다의 셈은 홈 '성적 미입력'과 같은 줄
+      // 이 표는 주차에 이어지고 과목을 정한 수업 칸만(나머지는 todo 로 따로 알림). 수업마다의 셈은 홈 '성적 미입력'과 같은 줄
       const cells = rows.filter((c): c is typeof c & { week_id: number; subject_id: number } => c.week_id != null && c.subject_id != null);
       const colKey = (c: { class_id: number; subject_id: number }) => `${c.class_id}|${c.subject_id}`;
       const colMap = new Map<string, { class_id: number; subject_id: number; staff_id: string | null; mine: boolean }>();
@@ -245,9 +245,9 @@ export default [
         x.done += c.filled;
         x.total += c.total;
       }
-      // no_week: 주차에 이어지지 않은 수업 회차 수(휴강 빼고) — 이 보기들에 나오지 않으므로 화면이 알린다(총괄 결정 12-21)
-      const [nw] = await tx`select count(*)::int as n from class.sessions where term_id = ${t.id} and kind = 'class' and week_id is null`;
-      return { ok: true, weeks, cols: cols.map(({ class_id, subject_id, staff_id }) => ({ class_id, subject_id, staff_id })), cells: out, me_staff: staff, modes: await sheetModes(tx, t.course_id), no_week: nw.n as number };
+      // 정할 것이 남은 수업 회차(주차 · 과목) — 이 보기들에 나오지 않으므로 화면이 알린다(총괄 결정 12-21 · 12-26). 홈 할 일과 같은 줄
+      const pend = await pendingSessions(tx, t.id), todo = { n: pend.length, week: pend.filter((p) => p.no_week).length, subject: pend.filter((p) => p.no_subject.length).length };
+      return { ok: true, weeks, cols: cols.map(({ class_id, subject_id, staff_id }) => ({ class_id, subject_id, staff_id })), cells: out, me_staff: staff, modes: await sheetModes(tx, t.course_id), no_week: todo.week, todo };
     },
   }),
 ];

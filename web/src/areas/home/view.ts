@@ -142,9 +142,9 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
 }
 
 /** 할 일 묶음의 세는 말 = 같은 것을 센 위 카드와 같게(승인 대기 계정 n개 · 집중관리·진단 전 학생 n명, 나머지 건) */
-const TODO_UNIT: Record<string, string> = { pending: "개", weekly_focus: "명", admission: "명" };
+const TODO_UNIT: Record<string, string> = { pending: "개", weekly_focus: "명", admission: "명", class_todo: "개" };
 /** 할 일 줄 끝 글자(누르면 하는 일 — 줄 전체가 그 화면으로 가는 링크, 항목 117 15번) */
-const DO: Record<string, string> = { pending: "승인", weekly_missing: "입력", weekly_alerts: "대응", weekly_focus: "조치", admission: REC_ACT.diag, adm_essay: "첨삭", adm_iq: "확인", adm_pass: "입력", board: "답하기", ai_fail: "다시 하기" };
+const DO: Record<string, string> = { pending: "승인", weekly_missing: "입력", weekly_alerts: "대응", weekly_focus: "조치", admission: REC_ACT.diag, adm_essay: "첨삭", adm_iq: "확인", adm_pass: "입력", board: "답하기", ai_fail: "다시 하기", class_todo: "정하기" };
 
 /** 입시 묶음 줄의 덧글: 묶음 이름이 이미 입시 메뉴 이름이라 앞의 '입시'를 되풀이하지 않는다 — 뒤의 상태('최종 합불 미입력')가 말줄임으로 잘리지 않게(본문 폭을 맞춘 뒤, 요구 1) */
 const subOf = (key: string, sub: string): string => (key.startsWith("adm") ? sub.replace(/^입시 (?=\d{4}학년도)/, "") : sub);

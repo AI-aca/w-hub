@@ -11,3 +11,6 @@ main table.t.kvt tbody tr:last-child th{border-bottom:0}
 @media (max-width:767px){.kvt-li>*{white-space:normal}}
 /* 왼쪽 위 과정 · 학기: 이름이 길어 한 줄(이름표 + 칸)에 다 안 들어갈 때만 칸이 이름표 아래로 내려가 왼쪽 폭을 다 쓴다(짧은 이름은 지금처럼 한 줄) */
 .side .mt-pick .cf{flex-wrap:wrap} .side .mt-pick .sel{max-width:100%}
+/* 홈 할 일에서 온 수업 줄 표시(정할 것이 남은 수업) */
+table.g.tt tr.here td{background:var(--tr-pick)}
+table.g.tt tr.here td:first-child{box-shadow:inset 3px 0 0 var(--brand)}

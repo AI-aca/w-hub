@@ -7,7 +7,7 @@
 //   옛 주소 input/<회차>/<반> 은 그 회차가 든 주의 이번 주 보기로, status 는 입력 현황으로 보낸다(view.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { go, href, replaceHash } from "../../shared/core/route";
+import { go, href, replaceHash, withQ } from "../../shared/core/route";
 import { downloadXlsx, type Sheet as XSheet } from "../../shared/core/xlsx";
 import { kstStamp } from "../../shared/core/kst";
 import { saveState } from "../../shared/ui/save_state";
@@ -107,12 +107,12 @@ function firstSid(w: Wk, cls: number, sub: number): number {
 }
 /** 이번 주 보기 주소 끝(주차 id[.회차 id]) → [주차 id, 회차 id(0 = 첫 회차)] */
 const weekSid = (x: string): [number, number] => { const [a, b] = x.split("."); return [Number(a) || 0, Number(b) || 0]; };
-/** 주차가 있는 학기에서 주차에 이어지지 않은 수업 회차(서버 weekStatus no_week — 휴강 빼고)는 세 보기에 나오지 않으므로 위에 알린다(총괄 결정 12-21).
- *  주차가 하나도 없는 학기는 아래 빈 화면 글이 같은 말을 한다 */
+/** 정할 것이 남은 수업 회차(주차 · 과목 — 서버 weekStatus todo, 홈 할 일과 같은 수)는 세 보기에 나오지 않으므로 위에 알린다(총괄 결정 12-21 · 12-26) */
 function noWeek(app: App, st: Status | null): TemplateResult | typeof nothing {
-  if (!st?.weeks.length || !st.no_week) return nothing;
-  return html`<div class="callout al-in" role="status" data-testid="no-week">주차에 이어지지 않은 수업 ${st.no_week}개 — 시간표에서 주차 이름을 넣으면 보입니다
-    ${can(app, "class", "viewer") ? html`<a class="btn" href=${href(app.ws, "class", String(S.termId), "detail")}>시간표로 가기</a>` : nothing}</div>`;
+  const t = st?.todo;
+  if (!t?.n) return nothing;
+  return html`<div class="callout al-in" role="status" data-testid="no-week">정할 것이 남은 수업 ${t.n}개(${[t.week ? `주차 없음 ${t.week}` : "", t.subject ? `과목 없음 ${t.subject}` : ""].filter(Boolean).join(" · ")}) — 시간표에서 정하면 여기에 보입니다
+    ${can(app, "class", "viewer") ? html`<a class="btn" href=${withQ(href(app.ws, "class", String(S.termId), "detail"), { todo: "1" })}>시간표로 가기</a>` : nothing}</div>`;
 }
 const retryCard = (msg: string, again: () => void) => html`<div class="card"><div class="empty">${msg}<br><button class="btn" style="margin-top:var(--sp-3)" @click=${again}>다시 불러오기</button></div></div>`;
 const logBtn = (app: App, sid: number | null, cls: number) => classLogButton(app, "weekly", () => { weeklyDirty.n++; refresh(app); },

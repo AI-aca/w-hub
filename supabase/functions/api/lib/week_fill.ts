@@ -12,8 +12,10 @@ export const REV_FILLED = (v: Record<string, unknown>) => v.score != null || (v.
 
 export interface FillRow {
   session_id: number; on_date: string; start_t: string; week_label: string; week_id: number | null;
-  class_id: number; subject_id: number | null; staff_id: string | null; total: number; filled: number;
+  class_id: number; subject_id: number | null; staff_id: string | null; active: boolean; total: number; filled: number;
 }
+/** 입력 현황 표에 보이는 칸인가: 주차에 이어지고 과목을 정했고 숨기지 않은 반(표는 숨긴 반의 열을 그리지 않는다 — web class/week_more.ts fillView) */
+export const onGrid = (r: FillRow) => r.week_id != null && r.subject_id != null && r.active;
 
 /** 학기의 수업 칸 모두(휴강 빼고, 날짜 · 시작 순). 주차에 이어지지 않은 수업은 week_id 가 null, 과목을 안 정한 칸은 subject_id 가 null */
 export async function fillRows(tx: Tx, t: { id: number; course_id: number }): Promise<FillRow[]> {
@@ -21,8 +23,8 @@ export async function fillRows(tx: Tx, t: { id: number; course_id: number }): Pr
   // 값이 있는 학생만 칸마다 묶는다(기록이 수만 줄이어도 칸 수만큼만). 조건 = 위 FILLED · REV_FILLED
   const [q] = await tx`select
     (select coalesce(json_agg(c order by c.on_date, c.start_t, c.session_id, c.class_id), '[]') from (
-       select s.id as session_id, s.on_date::text as on_date, coalesce(s.start_t, '') as start_t, s.week_label, s.week_id, c.class_id, c.subject_id, c.staff_id
-       from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class') c) as cells,
+       select s.id as session_id, s.on_date::text as on_date, coalesce(s.start_t, '') as start_t, s.week_label, s.week_id, c.class_id, c.subject_id, c.staff_id, k.active
+       from class.session_cells c join class.sessions s on s.id = c.session_id join class.classes k on k.id = c.class_id where s.term_id = ${t.id} and s.kind = 'class') c) as cells,
     (select coalesce(json_agg(e), '[]') from (select student_id, class_id, status from class.enrollments where course_id = ${t.course_id} and status <> 'left') e) as enr,
     (select coalesce(json_agg(m), '[]') from (select id, student_id, on_date::text as on_date, from_class, to_class, kind from class.class_moves where course_id = ${t.course_id}) m) as moves,
     (select coalesce(json_agg(r), '[]') from (select r.session_id as s, r.class_id as k, json_agg(r.student_id) as ids from class.records r join class.sessions x on x.id = r.session_id
@@ -50,6 +52,18 @@ export async function fillRows(tx: Tx, t: { id: number; course_id: number }): Pr
     const ids = rosterOf(c.on_date).get(c.class_id) ?? [], a = rec.get(`${c.session_id}|${c.class_id}`), b = rev.get(`${c.session_id}|${c.subject_id}`);
     return { ...c, total: ids.length, filled: ids.filter((id) => a?.has(id) || b?.has(id)).length };
   });
+}
+
+export interface Pending { session_id: number; on_date: string; start_t: string; week_label: string; no_week: boolean; no_subject: string[] }
+/** 정할 것이 남은 수업(회차, 휴강 빼고 날짜 순): 주차에 이어지지 않았거나 과목을 정하지 않은 반 칸이 있음. 숨긴 반의 칸은 보지 않고, 숨긴 반만 있는 수업은 뺀다.
+ *  홈 할 일(home_board.ts classTodo)과 입력 현황 위 안내(weekStatus todo)가 같이 쓴다. 시간표 화면의 표시(web class/tt_todo.ts)도 같은 규칙 */
+export async function pendingSessions(tx: Tx, termId: number): Promise<Pending[]> {
+  return await tx`select * from (
+      select s.id::int as session_id, s.on_date::text as on_date, coalesce(s.start_t, '') as start_t, s.week_label, s.week_id is null as no_week,
+             coalesce(array_agg(k.name order by k.sort, k.name, k.id) filter (where k.active and c.subject_id is null), '{}') as no_subject
+      from class.sessions s left join class.session_cells c on c.session_id = s.id left join class.classes k on k.id = c.class_id
+      where s.term_id = ${termId} and s.kind = 'class' group by s.id having count(c.class_id) = 0 or bool_or(k.active)) x
+    where x.no_week or cardinality(x.no_subject) > 0 order by x.on_date, x.start_t, x.session_id` as unknown as Pending[];
 }
 
 /** 시작한 수업인가(한국 시각). 시작 시각이 없는 수업은 그날부터 — 홈 '미입력'은 시작한 수업만 센다(총괄 결정 12-26: 토요일 18:30 수업이 아침부터 미입력이던 것) */

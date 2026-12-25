@@ -88,6 +88,67 @@ test("토요일 아침 · 저녁 · 수요일: 홈의 수 = 입력 현황에서 
   }
 });
 
+test("정할 것이 남은 수업 · 숨긴 반: 미입력에 안 셈 → 홈 줄 = 입력 현황 안내 수 → 시간표에서 무엇이 비었는지 보고 정하면 미입력으로 옮겨 감", async ({ page, request }) => {
+  test.setTimeout(150_000);
+  const add = (on_date: string, week_label: string, cells: J[]) => call(request, "sessionSave", { term_id: S.term, on_date, start_t: "17:00", end_t: "19:00", week_label, cells });
+  await add("2026-12-17", "", [{ class_id: S.A, subject_id: S.sub }]);
+  await add("2026-12-18", "3-2주차", [{ class_id: S.B, subject_id: null, note: "가상 메모" }]);
+  await call(request, "classSetup", { kind: "class", course_id: S.course, name: "가상숨김반" });
+  const k = ((await call(request, "classMeta")).classes as J[]).find((c) => c.name === "가상숨김반")!.id;
+  const id = (await call(request, "studentSave", { name: "가상숨김" })).id;
+  await call(request, "rosterAdd", { course_id: S.course, student_ids: [id] });
+  const r = (await call(request, "rosterList", { course_id: S.course })).rows.find((x: J) => x.student_id === id);
+  await call(request, "rosterSave", { course_id: S.course, student_id: id, ver: r.ver, class_id: k });
+  await add("2026-12-15", "2-1주차", [{ class_id: k, subject_id: S.sub }]);
+  sql(`update class.classes set active = false where id = ${k}`);
+
+  await prepare(page);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "가상원장");
+  const AT = "2026-12-19T09:00", W3 = ["1주차", "2주차", "2-1주차", "3주차", "3-1주차", "3-2주차"];
+  const g = page.locator('.ht-g[data-key="class_todo"]');
+  const h = await homeAt(page, AT);
+  expect(h.n, "세 수업 모두 미입력이 아님").toBe(4);
+  await expect(g.locator("h4")).toHaveText("정할 것이 남은 수업");
+  await expect(g.locator(".ht-n")).toHaveText("2개");
+  await expect(g.locator("li a").nth(0)).toContainText("12-18 (금) 17:00");
+  await expect(g.locator("li a").nth(0)).toContainText("과목 없음(가2반)");
+  await expect(g.locator("li a").nth(1)).toContainText("주차 없음");
+  await shot(page, "home_weekly_todo_1707");
+  expect(await countGrid(page, W3)).toBe(h.n);
+  await expect(page.getByTestId("no-week")).toContainText("정할 것이 남은 수업 2개(주차 없음 1 · 과목 없음 1)");
+
+  // 주차 없는 수업: 홈 줄 → 시간표(정할 것만 · 그 줄 표시) → [고치기]에서 주차 이름
+  await homeAt(page, AT);
+  await g.locator("li a").filter({ hasText: "주차 없음" }).click();
+  await expect(page.getByTestId("tt-todo")).toContainText("정할 것이 남은 수업 2개만 보입니다", { timeout: 20_000 });
+  const rows = page.locator("table.tt tbody tr"), here = page.locator("table.tt tbody tr.here");
+  await expect(rows).toHaveCount(2);
+  await expect(here).toHaveCount(1);
+  await expect(here).toContainText("12-17");
+  await expect(here.locator(".chip")).toHaveText(["주차 없음"]);
+  await expect(rows.filter({ hasText: "12-18" }).locator(".chip")).toHaveText(["과목 없음"]);
+  await shot(page, "timetable_todo_1707");
+  await here.getByRole("button", { name: /회차 고치기$/ }).click();
+  const dlg = page.getByRole("dialog", { name: "회차 고치기" });
+  await dlg.getByLabel("주차", { exact: true }).fill("3-1주차");
+  await dlg.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(rows, "정한 수업은 빠짐").toHaveCount(1, { timeout: 20_000 });
+  // 과목 없는 수업: 반 칸을 눌러 과목
+  await rows.getByRole("button", { name: /가2반 칸 고치기$/ }).click();
+  const cell = page.locator("dialog[open]");
+  await cell.locator("label.fld", { hasText: "과목" }).first().locator("select").selectOption(String(S.sub));
+  await cell.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByTestId("tt-todo")).toContainText("정할 것이 남은 수업이 없습니다.", { timeout: 20_000 });
+
+  const h2 = await homeAt(page, AT);
+  await expect(g).toHaveCount(0);
+  expect(h2.n, "정한 두 수업이 미입력으로").toBe(6);
+  expect(await countGrid(page, W3)).toBe(h2.n);
+  await expect(page.getByTestId("no-week")).toHaveCount(0);
+});
+
 test("한 주에 같은 반 · 과목 수업이 둘: 홈은 수업마다, 입력 현황 칸을 누르면 [회차]에서 그 수업을 고를 수 있음", async ({ page, request }) => {
   test.setTimeout(120_000);
   // 4주차에 일요일 수업 하나 더(가1반). 토요일 수업에는 한 명 넣음 → 표의 칸은 1/4, 홈은 일요일 수업을 미입력으로
