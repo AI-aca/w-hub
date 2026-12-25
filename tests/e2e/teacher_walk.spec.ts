@@ -90,6 +90,8 @@ test("준비(다른 메뉴의 일): 보통 자료 · 센터 하나만 맡은 선
   // 셈 방식이 다른 걷기 과정(발표 = 횟수 × 5 · 테스트 = 수업마다 넣은 칸 평균). 학기는 지난 날(홈의 '이번 학기'는 보통 자료 과정 그대로)
   const c = (action: string, body: J = {}) => call(request, owner, action, body, n.wsA);
   await c("classSetup", { kind: "course", name: "가상 걷기 셈과정" });
+  // 보통 자료의 미입력 칸은 이번(지난) 토 · 일 수업 하나뿐이라, 토요일 18:30 전에 돌리면 아직 시작 전이라 홈에 없다 → 오늘 수업은 0시에 시작한 것으로(시험 DB 만)
+  sql(`update class.sessions set start_t = '00:00' where on_date = (now() at time zone 'Asia/Seoul')::date`);
   let m = await c("classMeta");
   const course = (m.courses as J[]).find((x) => x.name === "가상 걷기 셈과정").id;
   const today = kstDay();
@@ -127,10 +129,16 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
   await page.goto(`/${m0.href}`);
   // 입력 현황(원장 = 모든 칸): 오늘 이전 주의 칸 중 다 넣지 못한 칸 수(칸 글 'x/y', x < y)
   const stTable = page.getByRole("table", { name: "주간 기록 입력 현황" });
+  // 홈은 시작한 수업만 센다(총괄 결정 12-26) — 아직 시작하지 않은 수업의 칸(칸 이름 앞부분)을 빼고 견준다. 토 · 일 어느 시각에 돌려도 같음
+  const k0 = new Date(Date.now() + 9 * 3600_000).toISOString(), now0 = `${k0.slice(0, 10)} ${k0.slice(11, 16)}`;
+  const m00 = await call(page.request, S.owner, "classMeta", {}, A), term0 = Number(/class\/(\d+)/.exec(m0.href)![1]);
+  const nm = (xs: J[], id: number) => String(xs.find((x) => x.id === id)?.name ?? "");
+  const notYet = ((await call(page.request, S.owner, "classTerm", { term_id: term0 }, A)).sessions as J[]).filter((s) => `${s.on_date} ${s.start_t}` > now0)
+    .flatMap((s) => (s.cells as J[]).map((c) => `${s.week_label} ${nm(m00.classes, c.class_id)} ${nm(m00.subjects, c.subject_id)} `));
   const missCount = async () => {
     await expect(stTable.locator("tbody a").first()).toBeVisible(LOAD);
     await idle(page);
-    return await stTable.evaluate((t) => {
+    return await stTable.evaluate((t, skip) => {
       const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
       let n = 0;
       for (const tr of Array.from(t.querySelectorAll("tbody tr"))) {
@@ -139,14 +147,15 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
         const d = new Date(now.getFullYear(), Number(m[1]) - 1, Number(m[2]));
         if (d.getTime() - today > 183 * 864e5) d.setFullYear(d.getFullYear() - 1);
         if (d.getTime() - today < -183 * 864e5) d.setFullYear(d.getFullYear() + 1);
-        if (d.getTime() >= today) continue;
+        if (d.getTime() > today) continue;
         for (const a of Array.from(tr.querySelectorAll("a"))) {
+          if (skip.some((x) => (a.getAttribute("aria-label") ?? "").startsWith(x))) continue;
           const r = /(\d+)\/(\d+)/.exec(a.textContent ?? "");
           if (r && Number(r[1]) === 0 && Number(r[2]) > 0) n++; // 미입력 = 아무도 넣지 않은 칸(home.ts filled === 0)
         }
       }
       return n;
-    });
+    }, notYet);
   };
   const stN = await missCount();
   await shot(page, "00_입력현황_원장");

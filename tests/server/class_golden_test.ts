@@ -70,6 +70,8 @@ const HEAD_OLD: Record<string, string> = { "입학 연도": "입학연도", "수
 const oldHead = (rows: unknown[][]) => rows.map((r, i) => (i ? r : r.map((v) => HEAD_OLD[v as string] ?? v)));
 const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head")), name: s.name === "조치 기록" ? "사후관리" : s.name,
   rows: oldHead(s.name === "성적기록" ? s.rows.map((r: unknown[]) => r.slice(0, 11)) : s.rows) })) });
+// 12-26: weeklyStatus · homeData 기준값 넷을 새로 씀 — '성적 미입력'의 셈을 입력 현황과 하나로(lib/week_fill.ts: 그 수업 날 학생에서 휴회 뺌 · 복습 테스트도 입력).
+//   셈만 옛것으로 되돌리면 옛 기준값 그대로 통과함을 확인하고 바꿨다
 const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
 
 /** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로.

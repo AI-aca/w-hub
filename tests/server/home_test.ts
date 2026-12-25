@@ -86,10 +86,11 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   const cls = (meta.classes as J[]).map((c) => c.id as number), subs = (meta.subjects as J[]).map((s) => s.id as number);
   const tw = (meta.staff as J[]).find((s) => s.name === "담당강사")!.id, oth = (meta.staff as J[]).find((s) => s.name === "다른강사")!.id;
   const today = new Date(kst() + "T00:00:00Z");
+  // 시작 00:00 = 오늘 수업도 늘 '시작한 수업'(홈은 시작 시각이 지난 수업부터 미입력으로 셈 — 아침에 돌려도 같은 결과)
   const dates = Array.from({ length: 14 }, (_, i) => ymd(new Date(today.getTime() + (i - 12) * 7 * 864e5))); // 지난 12회(오늘 포함 여부 상관없이 과거) + 앞으로 2회
   for (const [i, d] of dates.entries()) {
     if (d.slice(0, 4) !== String(Y)) continue;
-    const [s] = await sql`insert into class.sessions (term_id, on_date, start_t, end_t, week_label, mock) values (${I.term}, ${d}, '18:30', '21:30', ${`${i + 1}주`}, ${i % 3 === 2}) returning id::int as id`;
+    const [s] = await sql`insert into class.sessions (term_id, on_date, start_t, end_t, week_label, mock) values (${I.term}, ${d}, '00:00', '03:00', ${`${i + 1}주`}, ${i % 3 === 2}) returning id::int as id`;
     for (const [k, c] of cls.entries()) await sql`insert into class.session_cells (session_id, class_id, subject_id, staff_id) values (${s.id}, ${c}, ${subs[k % 3]}, ${k < 2 ? tw : oth})`;
   }
   for (const [i, sid] of sids.slice(0, 300).entries()) await sql`insert into class.enrollments (course_id, student_id, class_id) values (${I.course}, ${sid}, ${cls[i % 6]})`;
@@ -1052,9 +1053,9 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
   const why = [un.some((r) => !r.files) ? "생기부 없는 학생" : "", un.some(fin) ? "결과가 정해진 학생" : ""].filter(Boolean).join("과 "), noFile = why ? `${why} 포함` : "";
   ok(why || ad.total - ad.done === pre, "덧글이 없으면 남은 수 = 할 일 수");
   eq(ad.note, [`남은 ${ad.total - ad.done}명`, noFile].filter(Boolean).join(" · "), "생기부 진단 덧글 = 남은 · 생기부 없는 학생 포함(진단 전 할 일은 파일 올린 학생만)");
-  ok(wk.total === 0 || String(wk.note).includes("오늘 뒤 수업 포함"), "실전특강 판 덧글: 오늘 뒤 수업 포함");
+  ok(wk.total === 0 || String(wk.note).includes("시작 전 수업 포함"), "실전특강 판 덧글: 시작 전 수업 포함");
   // basis = 덧글 가운데 세는 것이 다른 까닭만(좁은 화면은 이것만 보임 — 총괄 051252 결정 나))
-  eq([ad.basis ?? "", wk.basis ?? ""], [noFile, wk.total > 0 ? "전 센터 · 오늘 뒤 수업 포함" : "전 센터"], "판 basis(실전특강은 센터로 나뉘지 않는 수)");
+  eq([ad.basis ?? "", wk.basis ?? ""], [noFile, wk.total > 0 ? "전 센터 · 시작 전 수업 포함" : "전 센터"], "판 basis(실전특강은 센터로 나뉘지 않는 수)");
   // 센터 고르기: 원장이 센터 하나를 고르면 학생·내신·입시가 그 센터만 = 그 센터만 맡은 센터 관리자와 같은 수. 실전특강은 센터로 나뉘지 않아 그대로
   const c1 = Number((await sql`select id from org.centers where workspace_id = 'weiz' and name = ${cp[0].name}`)[0].id);
   const h1 = await home("owner", "weiz", c1);

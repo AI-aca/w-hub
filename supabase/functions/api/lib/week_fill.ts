@@ -1,0 +1,59 @@
+// 실전특강 수업 칸(회차 × 반)마다 '넣어야 할 학생 수'와 '넣은 학생 수' — 셈은 여기 하나(총괄 결정 12-26).
+//   입력 현황(weekly/week.ts weekStatus)은 이 줄을 주차 × 반·과목으로 더해 보이고, 홈 '실전특강 성적 미입력'(core/home.ts)과 weeklyStatus 는 수업마다 그대로 쓴다.
+//   total  = 그 수업 날 이 반 학생(반 이력 lib/class_on.ts) 가운데 그만둔 학생 · 그날 휴회인 학생을 뺀 수
+//   filled = 그 가운데 성적 칸에 값을 하나라도 넣었거나, 이 수업에서 본 복습 테스트가 적힌(점수 또는 미응시·빼기) 학생 수
+import type { Tx } from "./db.ts";
+import { classOn, type Enr, type MoveRow, pausedOn } from "./class_on.ts";
+
+/** 기록 줄에 값이 하나라도 있는가 */
+export const FILLED = (r: Record<string, unknown>) => ["att", "book", "beh", "nt", "hw", "act", "act_g", "test", "mock"].some((k) => r[k] != null);
+/** 복습 테스트 칸에 값이 있는가(점수, 또는 응시가 아닌 표시) — 복습만 넣은 학생도 '입력'으로 센다(총괄 12-22: 복습만 넣으면 '0/2명 입력'으로 보였음) */
+export const REV_FILLED = (v: Record<string, unknown>) => v.score != null || (v.state != null && v.state !== "응시");
+
+export interface FillRow {
+  session_id: number; on_date: string; start_t: string; week_label: string; week_id: number | null;
+  class_id: number; subject_id: number | null; staff_id: string | null; total: number; filled: number;
+}
+
+/** 학기의 수업 칸 모두(휴강 빼고, 날짜 · 시작 순). 주차에 이어지지 않은 수업은 week_id 가 null, 과목을 안 정한 칸은 subject_id 가 null */
+export async function fillRows(tx: Tx, t: { id: number; course_id: number }): Promise<FillRow[]> {
+  // 한 번에 받는다(홈 0.5초 — DB 를 오가는 횟수가 시간의 대부분). 반 이력은 classOn · pausedOn 이 보는 칸만(lib/class_on.ts membersOf 와 같은 줄)
+  // 값이 있는 학생만 칸마다 묶는다(기록이 수만 줄이어도 칸 수만큼만). 조건 = 위 FILLED · REV_FILLED
+  const [q] = await tx`select
+    (select coalesce(json_agg(c order by c.on_date, c.start_t, c.session_id, c.class_id), '[]') from (
+       select s.id as session_id, s.on_date::text as on_date, coalesce(s.start_t, '') as start_t, s.week_label, s.week_id, c.class_id, c.subject_id, c.staff_id
+       from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class') c) as cells,
+    (select coalesce(json_agg(e), '[]') from (select student_id, class_id, status from class.enrollments where course_id = ${t.course_id} and status <> 'left') e) as enr,
+    (select coalesce(json_agg(m), '[]') from (select id, student_id, on_date::text as on_date, from_class, to_class, kind from class.class_moves where course_id = ${t.course_id}) m) as moves,
+    (select coalesce(json_agg(r), '[]') from (select r.session_id as s, r.class_id as k, json_agg(r.student_id) as ids from class.records r join class.sessions x on x.id = r.session_id
+       where x.term_id = ${t.id} and num_nonnulls(r.att, r.book, r.beh, r.nt, r.hw, r.act, r.act_g, r.test, r.mock) > 0 group by r.session_id, r.class_id) r) as recs,
+    (select coalesce(json_agg(v), '[]') from (select v.session_id as s, v.subject_id as k, json_agg(v.student_id) as ids from class.review_scores v
+       where v.term_id = ${t.id} and v.session_id is not null and (v.score is not null or v.state <> '응시') group by v.session_id, v.subject_id) v) as revs`;
+  const cells = q.cells as Omit<FillRow, "total" | "filled">[], mem = new Map((q.enr as Enr[]).map((e) => [e.student_id, { e, moves: [] as MoveRow[] }]));
+  for (const m of q.moves as MoveRow[]) mem.get(m.student_id)?.moves.push(m);
+  const setOf = (rows: { s: number; k: number; ids: string[] }[]) => new Map(rows.map((r) => [`${r.s}|${r.k}`, new Set(r.ids)]));
+  const rec = setOf(q.recs), rev = setOf(q.revs);
+  // 날짜마다 반 → 그날 있던 학생(휴회 뺌)을 한 번만 셈
+  const days = new Map<string, Map<number, string[]>>();
+  const rosterOf = (d: string) => {
+    let m = days.get(d);
+    if (!m) {
+      days.set(d, m = new Map());
+      for (const [id, x] of mem) {
+        const k = classOn(x.e, x.moves, d);
+        if (k != null && !pausedOn(x.e, x.moves, d)) m.set(k, [...(m.get(k) ?? []), id]);
+      }
+    }
+    return m;
+  };
+  return cells.map((c) => {
+    const ids = rosterOf(c.on_date).get(c.class_id) ?? [], a = rec.get(`${c.session_id}|${c.class_id}`), b = rev.get(`${c.session_id}|${c.subject_id}`);
+    return { ...c, total: ids.length, filled: ids.filter((id) => a?.has(id) || b?.has(id)).length };
+  });
+}
+
+/** 시작한 수업인가(한국 시각). 시작 시각이 없는 수업은 그날부터 — 홈 '미입력'은 시작한 수업만 센다(총괄 결정 12-26: 토요일 18:30 수업이 아침부터 미입력이던 것) */
+export function begun(on_date: string, start_t: string | null, now = Date.now()): boolean {
+  const k = new Date(now + 9 * 3600e3).toISOString(), today = k.slice(0, 10);
+  return on_date < today || (on_date === today && (!start_t || start_t <= k.slice(11, 16)));
+}

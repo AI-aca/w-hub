@@ -19,7 +19,7 @@ import { pickYear } from "../../lib/year_pick.ts";
 import { type Go, label, recent } from "../../lib/home_recent.ts";
 import { board, courseTerm } from "../../lib/home_board.ts";
 import { aiFails } from "../../lib/home_aifail.ts";
-import { statusRows } from "../weekly/actions.ts";
+import { begun, fillRows } from "../../lib/week_fill.ts";
 import { alertsCalc, assignOf, focusLight, followsOf, meStaff, mineOf } from "../weekly/focus.ts";
 import { termPre } from "../weekly/dashboard.ts";
 import { termWeeks } from "../weekly/week.ts";
@@ -75,7 +75,7 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓임 — 결과 같음, 왕복 기다림만 줄임)
   //   맡은 칸(assign) · 조치 기록(follows)은 여기서 한 번만 읽어 경보(alertsCalc) · 집중관리(focusLight)에 넘긴다(각자 다시 읽던 2번 — 같은 거래 · 같은 질의라 값이 같다)
   const [assign, staffId, pre, clsRows, stRows, weeks, follows] = await Promise.all([assignOf(tx, t.id), meStaff(tx, ws, me.email), termPre(tx, t),
-    tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`, statusRows(tx, t), termWeeks(tx, t.id), followsOf(tx, t.id)]);
+    tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`, fillRows(tx, t), termWeeks(tx, t.id), followsOf(tx, t.id)]);
   // 미입력 줄의 주 = 주간 기록 주 고르기와 같은 글('5주 · 12-26 (토)' — 주차 이름 · 그 주 첫 수업 날, web class/week.ts lab).
   //   그 주에 같은 반 · 과목 수업이 둘 이상이면 주 고르기 옆 회차 고르기처럼 회차 날짜 · 시작을 붙인다(sLab)
   const wkOf = new Map(weeks.map((w) => [w.id, w]));
@@ -97,9 +97,9 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
   const AV = mineA ? { ...P, view: "teacher", t: mineA, f: "open" } : { ...P, view: "all" };
   //   입력 현황: 내 칸만 여부(only 1·0 — 화면의 처음 보기 규칙 weeklyStatus mine 과 같음)
   const SV = { ...P, only: mine ? "1" : "0" };
-  // ① 입력 현황 화면의 '미입력' = 오늘까지의 수업 칸 중 수강생이 있고 아무도 입력하지 않은 칸(web class/status.ts 와 같은 조건)
+  // ① 입력 현황 화면의 셈 그대로(lib/week_fill.ts fillRows 하나) — 시작한 수업 칸 중 그날 학생이 있고 아무도 입력하지 않은 칸을 수업마다 센다(한 주 2회면 둘 — 선생님이 넣을 곳이 수업 단위)
   const allRows = stRows.filter((r) => (!mine || r.staff_id === mine) && r.total > 0);
-  const rows = allRows.filter((r) => r.on_date <= today);
+  const rows = allRows.filter((r) => begun(r.on_date, r.start_t));
   // 이번 주(월~일, 오늘이 든 주) 수업 칸 중 한 명이라도 입력한 칸 — 진행 판(입력 현황 화면과 같은 칸·같은 범위)
   const d0 = new Date(`${today}T00:00:00Z`), mon = new Date(d0.getTime() - ((d0.getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10);
   const sun = new Date(new Date(`${mon}T00:00:00Z`).getTime() + 6 * 864e5).toISOString().slice(0, 10);
@@ -125,7 +125,7 @@ async function weekly(tx: Tx, ws: string, me: Me, acc: AreaAccess, today: string
     t, mine: !!mine, mineA: !!mineA,
     week: { done: wk.filter((r) => r.filled > 0).length, total: wk.length, mon, sun },
     missing: { n: none.length, part, items: none.slice(0, MAX_ITEMS).map((r): Item => ({
-      text: `${cls.get(r.class_id) ?? ""} ${sub.get(r.subject_id) ?? ""}`.trim(), sub: `${t.course} · ${weekText(r)}`,
+      text: `${cls.get(r.class_id) ?? ""} ${r.subject_id == null ? "" : sub.get(r.subject_id) ?? ""}`.trim(), sub: `${t.course} · ${weekText(r)}`,
       go: { menu: "class", screen: "input", params: { ...P, session_id: r.session_id, class_id: r.class_id } } })) },
     alerts: { n: al.length, over: al.filter((a) => a.st === "over").length, items: al.slice(0, MAX_ITEMS).map((a): Item => ({
       text: `${a.name} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · ${a.st === "over" ? "기한 경과" : "대응 대기"}`,
@@ -149,10 +149,10 @@ function weeklyCards(W: WeeklyW): Card[] {
   ];
 }
 /** 진행 판의 실전특강 이번 주 입력 한 칸 — homeData(늦추지 않을 때)·homeWeekly 가 같은 함수로 만든다.
- *  판 '남은'은 이번 주 수업 칸 전체(오늘 뒤 포함), 할 일 '미입력'은 오늘까지 지난 수업 — 덧글에 '오늘 뒤 수업 포함'(총괄 12-19 H5) */
+ *  판 '남은'은 이번 주 수업 칸 전체(시작 전 포함), 할 일 '미입력'은 시작한 수업 — 덧글에 '시작 전 수업 포함'(총괄 12-19 H5) */
 function weeklyProg(W: NonNullable<WeeklyW>): Prog {
-  return { key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸", basis: [W.mine ? "" : ALL_CENTERS, W.week.total > 0 ? "오늘 뒤 수업 포함" : ""].filter(Boolean).join(" · ") || undefined,
-    note: [W.mine ? "" : ALL_CENTERS, `${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "오늘 뒤 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") };
+  return { key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸", basis: [W.mine ? "" : ALL_CENTERS, W.week.total > 0 ? "시작 전 수업 포함" : ""].filter(Boolean).join(" · ") || undefined,
+    note: [W.mine ? "" : ALL_CENTERS, `${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "시작 전 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") };
 }
 /** 실전특강 할 일(미입력·경보·집중관리 미조치). view = 입력 권한이 없으면 보기만(homeData 의 규칙과 같음) */
 function weeklyTodos(W: WeeklyW, canEdit: boolean): Todo[] {
@@ -346,7 +346,7 @@ export default [
           go: { menu: "naesin", screen: "input", params: { school_year: c.year } } });
       }
       // 판과 할 일의 수가 다르게 읽히던 것(총괄 12-19 H5): 판 '남은'은 생기부 파일이 없는 학생도 세고 할 일 '진단 전'은 파일을 올린 학생만 — 덧글에 '생기부 없는 학생 포함'(수는 적지 않음 — 다른 판의 수와 같은 수로 겹쳐 읽히지 않게).
-      //   실전특강 판은 이번 주 수업 칸 전체(오늘 뒤 포함), 할 일 '미입력'은 오늘까지 지난 수업 — 덧글에 '오늘 뒤 수업 포함'
+      //   실전특강 판은 이번 주 수업 칸 전체(시작 전 포함), 할 일 '미입력'은 시작한 수업 — 덧글에 '시작 전 수업 포함'
       //   최종 결과가 정해진 학생도 할 일에서 빠지므로(총괄 결정 12-25) 진단이 없으면 같은 덧글에
       const aWhy = adm ? [adm.noFile ? "생기부 없는 학생" : "", adm.over ? "결과가 정해진 학생" : ""].filter(Boolean).join("과 ") : "", aBasis = aWhy && `${aWhy} 포함`;
       if (adm) progress.push({ key: "admission", label: "생기부 진단", done: adm.done, total: adm.all, unit: "명", basis: aBasis || undefined,
