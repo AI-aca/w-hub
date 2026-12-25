@@ -215,6 +215,24 @@ export function fieldIn(f: EntryField, v: unknown): EntryVals[EntryField] {
   }
 }
 
+/** 화면이 보던 값(from = 줄의 모든 칸)과 지금 값을 칸마다 견준다. from 이 없거나 칸이 빠졌으면 null(옛 화면 — 줄의 판(ver)으로 견줌).
+ *  mine = 보낸 칸 가운데 지금 값과 다른 칸 · theirs = 화면이 본 뒤 다른 분이 바꾼 칸 */
+export function cellDiff<V extends object>(fields: readonly (keyof V & string)[], cur: V, from: unknown, patch: Partial<Record<keyof V, unknown>>): { mine: Set<string>; theirs: Set<string> } | null {
+  if (!from || typeof from !== "object" || Array.isArray(from) || fields.some((f) => !(f in from))) return null;
+  const seen = from as Record<string, unknown>;
+  return { mine: new Set(fields.filter((f) => f in patch && patch[f] !== cur[f])), theirs: new Set(fields.filter((f) => seen[f] !== cur[f])) };
+}
+/** 진단 · 가등록 · 그 밖: 이 셋 사이를 옮기면 유형 · 금액 · 명부 잇기 규칙이 달라진다(entryProblem) */
+const typeClass = (t: unknown) => (t === "diag" || t === "pre" ? t : "etc");
+/** 다른 칸이어도 함께 정해지는 칸이 엇갈렸는가: 진단·가등록으로(에서) 바꾼 구분 ↔ 유형·금액·명부 잇기, 명부 잇기 ↔ 이름·학교·학년·학급(다른 학생의 값이 섞이지 않게) */
+export function entryLinked(d: { mine: Set<string>; theirs: Set<string> }, cur: EntryVals, seenType: unknown, next: unknown): boolean {
+  const any = (s: Set<string>, ks: string[]) => ks.some((k) => s.has(k));
+  const rule = ["course", "amount", "student_id"], who = ["student_name", "school_name", "grade", "class_name"];
+  return (d.theirs.has("type") && typeClass(seenType) !== typeClass(cur.type) && any(d.mine, rule))
+    || (d.mine.has("type") && typeClass(next) !== typeClass(cur.type) && any(d.theirs, rule))
+    || (d.theirs.has("student_id") && any(d.mine, who)) || (d.mine.has("student_id") && any(d.theirs, who));
+}
+
 /** 줄 전체 규칙(DB 제약과 같은 규칙을 쉬운 말로 먼저). 잘못이면 [칸, 까닭] */
 export function entryProblem(v: EntryVals): [EntryField, string] | null {
   if (v.type === "diag") {
