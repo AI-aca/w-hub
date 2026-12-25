@@ -195,7 +195,7 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'html`<button>지우기</button>`', "word", 1], ["a.ts", 'html`<button>+${n}줄</button>`', "word", 1], ["a.ts", 'html`<button>이미지 저장</button>`', "word", 1],
     ["a.ts", 'html`<button>삭제</button><button>+ ${n}줄</button><button>이미지로 저장</button>`', "word", 0],
     ["a.ts", 'const L = [["고", "고등"]];', "word", 1], ["a.ts", 'html`<th>수학 계</th>`', "word", 1], ["a.ts", 'html`<th>${SUBJ_KO[sb]} 계</th>`', "word", 1],
-    ["a.ts", 'html`<label>코멘트 작성자</label>`', "word", 1], ["a.ts", 'const L = ["수업태도", "적극성"];', "word", 1], ["a.ts", '{ label: "대시보드" }', "word", 1],
+    ["a.ts", 'html`<label>코멘트 작성자</label>`', "word", 1], ["a.ts", 'const L = ["수업태도", "적극성"];', "word", 1], ["a.ts", '{ label: "대시보드" }', "word", 1], ["a.ts", 'html`<span class="chip warn">집중</span>`', "word", 1], ["a.ts", 'html`<p>서류 준비에 집중하세요.</p>`', "word", 0],
     ["a.ts", 'const SHORT = { a: "실전", b: "영과" };', "word", 1], ["a.ts", 'const t = new Date(v).toLocaleDateString("ko-KR");', "word", 1],
     ["a.ts", 'const md = (s) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;', "word", 1],
     ["a.ts", 'html`<th>No</th>`', "word", 1], ["a.ts", 'html`<th class="c">#</th>`', "word", 1], ["a.ts", 'html`<button>엑셀로 저장</button>`', "word", 1],
