@@ -6,6 +6,7 @@ import { href, parseRoute, withQ } from "../../shared/core/route";
 import { isAdmMenu } from "../../shared/core/admroute";
 import { stuSlot } from "../../shell/stuslot";
 import { onAccessChange } from "../../shell/permwatch";
+import { freshStart, newFresh } from "../../shell/fresh";
 import { stillHere, type StuTab, stuTabHref } from "../../shared/core/sturoute";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
@@ -113,15 +114,18 @@ onAccessChange((old, now) => {
   if (S.ws && k(old) !== k(now)) { S.loaded = false; S.err = ""; }
 });
 
+/** 명단이 낡았는지(다른 메뉴에서 바꾸고 돌아옴 — shell/fresh.ts) */
+export const LIST = newFresh();
 export async function loadList(app: App): Promise<void> {
   S.loading = true;
+  const got = freshStart(LIST);
   try {
     const r = await api<{ rows: Row[]; counts: Record<string, number> | null }>("studentList", { include_archived: S.archived });
     S.rows = r.rows;
     S.tracked = r.counts != null;
     if (!S.year) { S.year = FIRST_YEAR; S.yearNote = ""; }
     if (S.tracked && !S.pick) S.pick = defaultPick(app);
-    S.loaded = true; S.err = "";
+    S.loaded = true; S.err = ""; got();
   } catch (e) { S.err = errMsg(e); }
   S.loading = false;
   app.redraw();

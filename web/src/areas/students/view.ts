@@ -23,7 +23,8 @@ import "./regdlg"; // [학생 등록] 창을 shell/studentreg.ts 자리에 걸�
 import { studentReg } from "../../shell/studentreg";
 import { detailMain } from "./detail";
 import { stuBack } from "./stutabs";
-import { byCenter, centerName, defaultPicks, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, refreshSummary, type Row, S, toList, toOne, toTab } from "./state";
+import { cameBackStale } from "../../shell/fresh";
+import { byCenter, centerName, defaultPicks, inYearRows, label, leaveDetail, LIST, loadDetail, loadList, qOf, refreshSummary, type Row, S, toList, toOne, toTab } from "./state";
 import "../../shared/ui/qchips.css";
 import { countPicks, countYears, inPick, TRACKS, TRACKS_SHOWN, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 import { stuName } from "../../shared/ui/stuname";
@@ -56,6 +57,7 @@ export function studentsView(app: App): View {
     Object.assign(S, { ws: app.ws, rows: [], loaded: false, center: "", q: "", pick: "", year: "", yearNote: "", once: "", tracked: false, detailId: "", detail: null, form: null, conflict: null, saveBusy: false });
   }
   if (!S.loaded && !S.loading && !S.err) void loadList(app);
+  else if (!app.route.parts[0] && app.route.menu === "students" && cameBackStale(LIST) && S.loaded && !S.loading) void loadList(app); // 다른 메뉴에서 바꾸고 돌아옴
   stuSlot.changed = (id) => { if (id === S.detailId) void refreshSummary(app, id); };
   const sel = app.route.parts[0] ?? "";
   if (sel && sel !== "new" && sel !== S.detailId) void loadDetail(app, sel);

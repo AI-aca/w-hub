@@ -28,6 +28,7 @@ import { layout, visibleMenus, watchMore } from "./shell/layout";
 import { MENUS } from "./shared/core/menu";
 import { menuDenied } from "./shell/denied";
 import { resetHome } from "./areas/home/view";
+import { countMove } from "./shell/fresh";
 import { hasView, loadFailed, loadingView, onViewLoaded, viewOf, warmViews } from "./shell/views";
 import { applyIcon, loadBrand, onBrand } from "./shared/core/brand";
 
@@ -138,6 +139,7 @@ function drawNow(): void {
   stuSlot.list = null; // 그릴 화면이 명단을 내주면 다시 건다
   // 다른 화면으로 가면 쪽 굴림을 맨 위로: 좁은 화면은 main 전체가 굴러가고 main 은 화면을 바꿔도 그대로 남는다(항목 117 총괄 051252 고침 7). 조건(주소 뒤 값)만 바뀌면 그대로
   const moved = r.ws !== app.ws || r.menu !== app.route.menu || r.parts.join("/") !== app.route.parts.join("/");
+  if (moved) countMove(); // 받아 둔 목록을 다시 볼 때 낡았는지(shell/fresh.ts)
   app.ws = r.ws; app.route = r; setCurrentWs(r.ws);
   document.body.classList.toggle("yonsei", r.ws === "yonsei");
   applyIcon(r.ws);

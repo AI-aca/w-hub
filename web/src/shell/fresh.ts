@@ -1,0 +1,23 @@
+// 받아 둔 목록을 다시 받을 때: 그 목록을 받은 뒤 이 창에서 저장이 있었으면, 다른 화면에 갔다가 돌아올 때 뒤에서 새로 받는다(보이던 줄은 그대로 두고 바꿈).
+//   학생 메뉴에서 보관 · 등록 · 입시 등록을 해도 앞서 연 입시 목록이 새로 고칠 때까지 옛 명단이던 것(학생 · 홈 · 관리 걷기 12-25). 어느 저장이 어느 목록을 바꾸는지는 따지지 않는다 — 적어 두면 빠뜨린다.
+//   같은 화면에 머무는 동안의 저장은 그 화면이 스스로 새로 받으므로 여기서 다시 받지 않는다.
+import { saveCount } from "../shared/core/api";
+
+/** 다른 화면으로 옮긴 수(main.ts 가 센다 — 주소 뒤 조건만 바뀐 것은 빼고) */
+let moves = 0;
+export const countMove = (): void => { moves++; };
+
+/** 목록마다 하나. move = 마지막으로 그 목록을 그린 때 · save = 그 목록을 받기 시작한 때의 저장 수 */
+export interface Fresh { move: number; save: number }
+export const newFresh = (): Fresh => ({ move: -1, save: 0 });
+/** 목록을 받기 시작할 때 부르고, 받으면 돌려준 것을 부른다(받는 동안 끝난 저장은 다음에 다시 받게) */
+export function freshStart(f: Fresh): () => void {
+  const at = saveCount();
+  return () => { f.save = at; };
+}
+/** 목록을 그릴 때 부른다: 다른 화면에 갔다가 돌아왔고 그사이 저장이 있었으면 한 번만 true */
+export function cameBackStale(f: Fresh): boolean {
+  if (f.move === moves) return false;
+  f.move = moves;
+  return f.save !== saveCount();
+}

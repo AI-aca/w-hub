@@ -5,6 +5,7 @@ import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { stillHere } from "../../shared/core/sturoute";
 import type { App } from "../../shell/app";
+import { freshStart, newFresh } from "../../shell/fresh";
 import type { AiBlock } from "./ailock";
 
 export type Stage = "A" | "B" | "C" | "ALL";
@@ -88,14 +89,16 @@ export const D = {
   up: { open: false, stage: "" as Stage | "", file: null as File | null, busy: "", err: "" },
 };
 
+/** 목록이 낡았는지(학생 메뉴 등 다른 화면에서 바꾸고 돌아옴 — shell/fresh.ts) */
+export const LIST = newFresh();
 // 앞 요청이 아직이어도 새로 부른다(조건이 바뀌었거나 저장 뒤 새로 고침) — 가장 나중 요청의 응답만 넣는다
 export async function loadList(app: App): Promise<void> {
-  const my = ++L.seq;
+  const my = ++L.seq, got = freshStart(LIST);
   L.loading = true;
   try {
     const d = await api<ListResp>("admList", { include_done: L.withDone });
     if (my !== L.seq) return;
-    L.data = d; L.err = "";
+    L.data = d; L.err = ""; got();
   } catch (e) { if (my !== L.seq) return; L.err = errMsg(e); }
   L.loading = false;
   app.redraw();
