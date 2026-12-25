@@ -1,5 +1,7 @@
 // 일일보고서 › 입력 줄: 저장(새 줄·칸 고침) · 여러 줄 붙여넣기 · 지우기 · 되살리기 (입력 이상).
-// 칸 단위 자동 저장에 맞게 한 번에 한 줄. 고칠 때는 보낸 칸만 바꾸고 ver 를 검사한다 — 그사이 다른 분이 고쳤으면 쓰지 않고
+// 칸 단위 자동 저장에 맞게 한 번에 한 줄. 고칠 때는 보낸 칸만 바꾼다. 화면이 보던 값(from)과 칸마다 견줘 다른 분이 다른 칸을 고쳤으면
+//   그 칸은 그대로 두고 보낸 칸만 넣는다(실전특강 주간 기록·모의고사와 같은 방식). from 이 없는 옛 화면은 줄의 판(ver)으로 견준다.
+//   같은 칸·함께 정해지는 칸(entryLinked)·날짜를 그사이 다른 분이 고쳤으면 쓰지 않고
 //   { conflict: true, row: 서버의 지금 줄 }(analysis/cells.ts 와 같은 모양: 화면 공용 충돌 창이 지금 값과 내 값을 보여 줌).
 // 마감한 달·앞날·없는 날짜·칸 규칙(진단에 유형 등)은 DB 제약에 닿기 전에 쉬운 말로 거절한다(lib/daily_data.ts).
 // 지우기는 표시만(deleted_at). 잇기 규칙:
@@ -17,7 +19,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { Fail, fail, numIn } from "../../lib/util.ts";
 import {
   AREA, changeLog, clientKeyIn, dayIn, ENTRY_FIELDS, type EntryField, entryLock, entryOne, entryProblem, type EntryVals, FIELD_KO, fieldIn, keyedRows, kindSub,
-  MAX_PASTE, notFuture, openFor, chainKey, chainOpen, chainMoveOpen, type Row, settingsOf, studentOk, TYPE_KO, typeOf,
+  MAX_PASTE, notFuture, openFor,  cellDiff, chainKey, chainOpen, chainMoveOpen, entryLinked, type Row, settingsOf, studentOk, TYPE_KO, typeOf,
 } from "../../lib/daily_data.ts";
 
 const valsOf = (r: Row): EntryVals => ({
@@ -67,7 +69,7 @@ const linkedIn = async (tx: Tx, preId: number) =>
 
 export default [
   /** 줄 저장. 새 줄: { day, values: { type, course, student_name, student_id?, school_name, grade, class_name, amount, memo } }
-   *  고침: { id, ver, values: { 바꿀 칸만 } } → { ok, row } · 그사이 바뀜 { ok, conflict: true, row } · 바뀐 칸 없음 { ok, row, same: true } */
+   *  고침: { id, ver, values: { 바꿀 칸만 }, from: { 화면이 보던 줄의 모든 칸 } } → { ok, row } · 그사이 바뀜 { ok, conflict: true, row } · 바뀐 칸 없음 { ok, row, same: true } */
   defineAction({
     name: "dailyEntrySave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me }) => {
@@ -102,14 +104,17 @@ export default [
       if (newDay !== oldDay) notFuture(newDay);
       await openFor(tx, ws, oldDay, newDay);
       const r = await entryLock(tx, ws, id);
-      if (r.day !== oldDay || Number(body.ver) !== r.ver) {
+      const cur = valsOf(r), d = cellDiff<EntryVals>(ENTRY_FIELDS, cur, body.from, patch);
+      const stale = Number(body.ver) !== r.ver;
+      const clash = !d ? stale : (r.deleted && stale) || d.theirs.has("day") || [...d.mine].some((k) => d.theirs.has(k))
+        || entryLinked(d, cur, (body.from as Record<string, unknown>).type, patch.type ?? cur.type);
+      if (r.day !== oldDay || clash) {
         // 응답을 못 받은 고침을 다시 보냄(항목 128 L1): 보낸 칸이 모두 이미 지금 값과 같으면 '다른 분이 먼저 바꿈'이 아니라 같음으로 답한다
-        const cur = valsOf(r);
         if (!r.deleted && sent.length && sent.every((k) => patch[k as EntryField] === cur[k as EntryField])) return { ok: true, row: await entryOne(tx, ws, id), same: true };
         return { ok: true, conflict: true, row: await entryOne(tx, ws, id) };
       }
       if (r.deleted) fail("지운 줄입니다. 되살린 뒤 고치세요.", 409, "deleted");
-      const before = valsOf(r);
+      const before = cur;
       const v: EntryVals = { ...before, ...(patch as Partial<EntryVals>) };
       if (r.pre_id != null && v.day !== before.day) {
         // 가등록에서 바꾼 등록 줄: 가등록한 날보다 앞으로 옮기지 않는다(dailyPreConvert 와 같은 규칙·같은 글 — PR #133 검수 낮음 2).

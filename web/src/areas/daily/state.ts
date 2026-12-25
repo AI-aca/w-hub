@@ -46,8 +46,11 @@ export interface DayResp {
 
 /** 그날 줄 하나(화면 사본). key = 화면에서의 이름(새 줄은 n1·n2…, 저장되면 id 가 생겨도 key 는 그대로) */
 /** ck = 새 줄의 보낸 화면 열쇠(서버에 처음 넣을 때 같이 보냄 — 응답을 못 받아 다시 보내도 서버가 한 줄만 둠, 항목 128) */
-export interface ERow { key: string; id: number | null; day: string; ver: number; srv: EntryVals; un: Partial<EntryVals>; meta: EntryOut | null; ck?: string }
-export interface XRow { key: string; id: number | null; day: string; ver: number; srv: ExpVals; un: Partial<ExpVals>; ck?: string }
+/** old = 고치기 시작할 때 보던 값(내 고침 칸만). 서버에 '보던 값'(from)으로 보내 그 칸을 다른 분이 바꿨는지 견준다 — 다시 받은 값(srv)으로 바뀌지 않는다
+ *  typing = 지금 쓰고 있는 칸에 쓰기 시작할 때 보이던 값(칸을 나가면 지움)
+ *  whole = 다시 보낸 새 줄이 이미 들어가 있었음: 무엇을 보고 고쳤는지 몰라 처음 넣은 판(ver)으로 줄 전체를 견준다 */
+export interface ERow { key: string; id: number | null; day: string; ver: number; srv: EntryVals; un: Partial<EntryVals>; old?: Partial<EntryVals>; typing?: Record<string, unknown>; whole?: boolean; meta: EntryOut | null; ck?: string }
+export interface XRow { key: string; id: number | null; day: string; ver: number; srv: ExpVals; un: Partial<ExpVals>; old?: Partial<ExpVals>; typing?: Record<string, unknown>; whole?: boolean; ck?: string }
 export const curE = (r: ERow): EntryVals => ({ ...r.srv, ...r.un });
 export const curX = (r: XRow): ExpVals => ({ ...r.srv, ...r.un });
 export const EMPTY: EntryVals = { type: "new", course: null, student_name: "", student_id: null, school_name: "", grade: null, class_name: "", amount: null, memo: "" };
