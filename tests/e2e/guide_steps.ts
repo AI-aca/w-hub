@@ -252,6 +252,10 @@ export const CURSOR = `(() => {
     c.style.cssText = "position:fixed;inset:auto;left:0;top:0;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;width:26px;height:26px;transform:translate(-100px,-100px)";
     c.innerHTML = '<svg width="26" height="26" viewBox="0 0 26 26"><path d="M3 2l17 10-7.5 1.6L9 21z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg><i style="position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;border:3px solid #f2b632;opacity:0"></i>';
     document.body.appendChild(c);
+    // 찍을 때만: 자료를 새로 받는 동안 앞 화면이 옅어지는 것을 끔(중간에 옅은 장면이 그림에 남지 않게) · 시험용 주소 대신 사이트 주소 꼴
+    const st = document.createElement("style"); st.textContent = "main.main[data-net=load]>*{opacity:1!important}"; document.head.appendChild(st);
+    const addr = () => { for (const e of document.querySelectorAll("[data-testid=diag-exam-url], dialog[open] .note")) for (const n of e.childNodes) if (n.nodeType === 3 && n.nodeValue.includes(location.origin)) n.nodeValue = n.nodeValue.replaceAll(location.origin, "https://w-hub.example"); };
+    new MutationObserver(addr).observe(document.body, { childList: true, subtree: true, characterData: true });
     const raise = () => { try { if (c.matches(":popover-open")) c.hidePopover(); c.showPopover(); } catch {} };
     raise();
     new MutationObserver(raise).observe(document.body, { childList: true });
@@ -1694,7 +1698,7 @@ export const TASKS: Task[] = [
     "dg-man-1": async (p) => {
       await click(p, side(p, ui("dg-man-1", 0)));
       await type(p, p.locator(".main").getByLabel(ui("dg-man-1", 1), { exact: true }), "가상종이");
-      await chooseLabel(p, mfld(p, ui("dg-man-1", 2)), "중2");
+      await expect(mfld(p, ui("dg-man-1", 2)), "학급 목록이 온 뒤 = 고르기 칸").toHaveJSProperty("tagName", "SELECT", LOAD); await chooseLabel(p, mfld(p, ui("dg-man-1", 2)), "중2");
       await point(p, mfld(p, ui("dg-man-1", 3)));
     },
     "dg-man-2": async (p) => {
