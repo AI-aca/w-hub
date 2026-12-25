@@ -53,6 +53,7 @@ test("준비: 과정·학기·과목 둘·반 둘·주차 둘(수학 줄)·수�
   S.w1 = t.weeks.find((x: J) => x.category === "수학" && x.label === "1주차").id;
   for (const [name, cls] of [["가상하나", S.A], ["가상두리", S.A], ["가상세찬", S.B]]) {
     const st = await call(request, "studentSave", { name });
+    (S.kid ??= {})[name] = st.id;
     await call(request, "rosterAdd", { course_id: S.course, student_ids: [st.id] });
     const r = (await call(request, "rosterList", { course_id: S.course })).rows.find((x: J) => x.student_id === st.id);
     await call(request, "rosterSave", { course_id: S.course, student_id: st.id, ver: r.ver, class_id: cls });
@@ -145,6 +146,46 @@ test("항목 117 A37: 저장 뒤 새 표를 받는 사이에도 고른 값이 �
   await page.reload();
   await expect(att).toHaveValue("결석", LOAD);
   await expect(hw).toHaveValue("B");
+});
+
+// 다섯 명 동시 저장 시험(12-25) 뒤: 저장할 때 빈 출결과 '출석'을 다른 값으로 견준다. 내가 '출석'을 넣고 새 표가 오기 전에 곧바로 '지각'으로 바꿔도 내 저장과 부딪히지 않고,
+//   그사이 다른 분이 '출석'을 넣은 빈칸에 '지각'을 넣으면 덮지 않고 충돌 창이 뜬다
+test("빈 출결: 출석 → 곧바로 지각은 그대로 저장 · 다른 분이 넣은 출석은 덮지 않고 충돌 창", async ({ page, request }) => {
+  await owner(page, `week/now/${S.B}/${S.phy}/${S.w2}`);
+  const att = page.getByLabel("가상세찬 출결", { exact: true }), dlg = page.getByTestId("weekly-conflict");
+  await expect(att).toHaveValue("", LOAD);
+  const cell = { session_id: S.s2, class_id: S.B };
+  const db = async () => (await call(request, "weeklySheet", cell)).records.find((r: J) => r.student_id === S.kid.가상세찬)?.att ?? null;
+  const held: (() => void)[] = [];
+  let hold = true;
+  await page.route(API, async (r) => {
+    if (hold && (r.request().postDataJSON() as J | null)?.action === "weekSheet") await new Promise<void>((ok) => held.push(ok));
+    return r.continue();
+  });
+  const saved = () => page.waitForResponse((r) => r.url() === API && (r.request().postDataJSON() as J | null)?.action === "recordSave");
+  for (const v of ["출석", "지각"]) {
+    const s = saved();
+    await att.selectOption(v);
+    expect((await s).status(), v).toBe(200);
+    await expect.poll(() => held.length, LOAD).toBeGreaterThan(0); // 저장이 끝나 새 표를 받으러 감(붙잡힘 — 보이는 표는 아직 빈칸)
+  }
+  hold = false;
+  for (const ok of held.splice(0)) ok();
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
+  await expect(dlg).toHaveCount(0);
+  expect(await db()).toBe("지각");
+  // 빈칸으로 돌려 놓고 다시 연 뒤, 다른 분이 '출석'을 넣음
+  await call(request, "recordSave", { ...cell, student_id: S.kid.가상세찬, field: "att", value: null });
+  await page.reload();
+  await expect(att).toHaveValue("", LOAD);
+  await call(request, "recordSave", { ...cell, student_id: S.kid.가상세찬, field: "att", value: "출석" });
+  await att.selectOption("지각");
+  await expect(dlg).toBeVisible(LOAD);
+  await expect(page.locator("dialog[open]")).toContainText("출석");
+  expect(await db(), "고르기 전에는 다른 분 값 그대로").toBe("출석");
+  await page.getByRole("button", { name: "내 값(지각)으로 바꾸기" }).click();
+  await expect.poll(db, LOAD).toBe("지각");
+  await expect(dlg).toHaveCount(0);
 });
 
 // 총괄 12-23 ①: 횟수 칸에 넣은 0 은 '-'(빈칸)가 아니라 0 으로 보인다(0 도 'N명 입력'에 세므로). 지우면 빈칸('-')으로

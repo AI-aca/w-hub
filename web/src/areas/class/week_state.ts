@@ -165,7 +165,9 @@ export function status(): void {
 /** 저절로 다시 보내기(5초)가 끝나 줄이 비면 표를 새로 받는다(저장된 값으로 그리게 — 보관 글은 저장되면 지움) */
 export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | "fails" | "app">): Promise<void> {
   const key = qKey(q.t, q.t === "rec" ? q.sid : q.no, q.cid, q.st, q.f);
-  const before = RQ.current(key)?.before ?? q.before;
+  // 방금 저장이 끝났는데 표가 아직 옛것이면 저장한 값이 '고치기 전 값'(빈 출결에 '출석'을 넣고 곧바로 '지각'으로 바꿀 때 내 저장과 부딪히지 않게)
+  const mine = q.t === "rec" ? fresh(key) : undefined;
+  const before = RQ.current(key)?.before ?? (mine === undefined ? q.before : recValue(q.f, mine));
   const item: Q = { ...q, key, app, before, ...RQ.stamp(), exam: S.termId, fails: 0 };
   if (!RQ.has(key)) D.sending(key);
   BLOCKED.delete(key);
@@ -198,6 +200,7 @@ async function conflict(q: Q, here: boolean): Promise<void> {
     <p style="margin:0">다른 분이 넣은 값: <b>${t}</b><br>내가 넣은 값: <b>${mine}</b></p>`, { mine: `내 값(${mine})으로 바꾸기`, keep: `다른 분 값(${t}) 그대로 두기`, testid: "weekly-conflict" });
   if (pick) {
     const m = sh.review.find((x) => x.no === q.no)?.rows.find((x) => x.student_id === q.st);
+    LOCAL.v.delete(q.key); // 고른 것은 창에서 본 다른 분 값 위에(전에 내가 저장한 값이 아니라)
     const before = q.t === "rec" ? theirs : { score: m?.score ?? null, state: m?.state ?? "응시" };
     await send(q.app, { t: q.t, sid: q.sid, cid: q.cid, sub: q.sub, st: q.st, f: q.f, no: q.no, wk: q.wk, raw: q.raw, label: q.label, before });
     return;
