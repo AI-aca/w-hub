@@ -164,7 +164,7 @@ export default [
       const rows = await itemRows(tx, e.id, s), i = rows.findIndex((x) => x.id === iid), it = rows[i];
       const sc = await tx`select attempt_id::int as a, score::float as v from assess.item_scores where item_id = ${iid} and score is not null order by attempt_id`;
       if (sc.length && b.confirm !== true) {
-        fail(`${SUBJ_KO[s]} ${it.no}번 문항에 이미 넣은 점수가 ${sc.length}개 있습니다. 삭제하면 이 점수도 함께 지워집니다(바뀐 내역에 남습니다).`, 409, "has_scores");
+        fail(`${SUBJ_KO[s]} ${it.no}번 문항에 이미 넣은 점수가 ${sc.length}개 있습니다. 삭제하면 이 점수도 함께 삭제됩니다(바뀐 내역에 남습니다).`, 409, "has_scores");
       }
       await setLog(tx, e.id, "item_delete", { s, no: it.no, area: it.area, max: it.max, after_no: i > 0 ? rows[i - 1].no : "", scores: sc.map((r) => ({ a: r.a, v: r.v })) }, null, me.email, { item_id: iid });
       await tx`delete from assess.items where id = ${iid}`;
@@ -183,7 +183,7 @@ export default [
       if (b.dir !== "up" && b.dir !== "down") fail("옮길 쪽은 up 또는 down 입니다.");
       const e = await examOf(tx, ws, b.id, true);
       const [row] = await tx`select sec.key from assess.items x join assess.sections sec on sec.id = x.section_id where x.id = ${iid} and x.assessment_id = ${e.id}`;
-      if (!row) fail("그사이 문항이 지워졌습니다. 새로 불러온 뒤 다시 해 주세요.", 409, "order_changed");
+      if (!row) fail("그사이 문항이 삭제됐습니다. 다시 불러온 뒤 다시 해 주세요.", 409, "order_changed");
       const s = row.key as Subj;
       const rows = await itemRows(tx, e.id, s), ids = rows.map((x) => x.id);
       const next = moveOrder(ids, iid, over, b.dir === "up");

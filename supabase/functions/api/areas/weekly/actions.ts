@@ -86,7 +86,7 @@ async function sheet(tx: Tx, c: { session_id: number; class_id: number; course_i
 export async function lockCell(tx: Tx, c: { session_id: number; class_id: number }) {
   const [ok] = await tx`select 1 from class.sessions s join class.session_cells sc on sc.session_id = s.id and sc.class_id = ${c.class_id}
                         where s.id = ${c.session_id} for share of s`;
-  if (!ok) fail("없는 회차 칸입니다. 그사이 회차가 지워졌거나 반 칸이 빠졌습니다. 새로 불러오세요.", 404, "not_found");
+  if (!ok) fail("없는 회차 칸입니다. 그사이 회차가 삭제됐거나 반 칸이 빠졌습니다. 다시 불러오세요.", 404, "not_found");
 }
 /** 그 회차 날짜에 이 반이던 학생(반 이력 lib/class_on.ts — 주간 기록 weekSheet 명단과 같음) → 그날 휴회였는가.
  *  그만둔 학생은 그만두기 전 반으로 본다(지난 칸 고치기 — 옛 recordSave 는 과정 수강생이면 받았다). */
@@ -318,7 +318,7 @@ export default [
       await tx`select pg_advisory_xact_lock(hashtext(${`weekly-rules|${cid}`}))`;
       const was = ruleSet(await rules(tx, cid));
       if (body.from != null && JSON.stringify(ruleSet(body.from as Record<string, unknown>)) !== JSON.stringify(was)) {
-        fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 새로 불러온 뒤 다시 적용해 주세요.", 409, "conflict");
+        fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 다시 불러온 뒤 다시 적용해 주세요.", 409, "conflict");
       }
       // 틀린 칸은 이름으로 알린다(실전특강 걷기 12-23: 어느 칸인지 말하지 않던 것)
       const modes = { act_mode: body.act_mode || was.act_mode, test_mode: body.test_mode || was.test_mode }; // 칸 이름은 화면이 고른 셈 방식대로

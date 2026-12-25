@@ -96,7 +96,7 @@ function merged(pages: { page_key: string; t: unknown }[]): { items: TItem[]; lo
     })();
     const to = keys.length ? hit(here) ?? hit(next) ?? byDigits : undefined;
     if (!to) {
-      loose.push({ page: s.page, number: `공통 ${s.applies_to || "(적용 문항 없음)"}`, reason: "공통 자료가 어느 문항의 것인지 찾지 못해 어느 문항에도 붙이지 않았습니다(한글 파일에 안 들어감). 원문 편집에서 적용 문항을 고쳐 주세요", loose: true });
+      loose.push({ page: s.page, number: `공통 ${s.applies_to || "(적용 문항 없음)"}`, reason: "공통 자료가 어느 문항의 것인지 찾지 못해 어느 문항에도 붙이지 않았습니다(한글 파일에 안 들어감). [원문 보기·고치기]에서 적용 문항을 고쳐 주세요", loose: true });
       continue;
     }
     // 같은 공통 자료를 쪽마다 다시 적은 것은 한 번만(블록 내용이 같으면)

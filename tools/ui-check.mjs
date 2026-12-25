@@ -19,7 +19,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isLabel, shownText } from "./ui-text.mjs";
-import { SEEN_WORDS, seenHit, seenKey } from "./ui-words.mjs";
+import { isServer, SEEN_WORDS, seenHit, seenKey, srvSkip } from "./ui-words.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const BASE = join(ROOT, "tools/ui-baseline.json");
@@ -143,7 +143,19 @@ function tplParts(s, i) {
 const htmlText = (s) => [...s.matchAll(/\bhtml`/g)].map((m) => tplParts(s, m.index + 5).text
   .replace(/<style\b[\s\S]*?<\/style>/g, " ").replace(/<[^>]*>/g, " ")).join("\n");
 
+/** 서버가 보내는 글(오류·할 일·알림·내보내기 머리 글): 낱말 규칙만, 글자 토막에서만 본다. 늘리지 않기가 아니라 0(기준 파일에 적지 않음) */
+function scanServer(file, src) {
+  const hits = { unit: {}, color: {}, word: {}, ban: {}, live: {} };
+  const inc = (k) => { hits.word[k] = (hits.word[k] ?? 0) + 1; };
+  for (const x of shownText(src)) {
+    if (srvSkip(x.t)) continue;
+    for (const w of WORDS) if (!w.only) for (const m of x.t.matchAll(w.bad)) { void m; inc(`${w.bad.source} → ${w.good}`); }
+    for (const w of SEEN_WORDS) if (seenHit(w, file, x, isLabel)) inc(seenKey(w));
+  }
+  return hits;
+}
 function scan(file, src) {
+  if (isServer(file)) return scanServer(file, src);
   const css = file.endsWith(".css");
   const s = strip(src, css);
   const hits = { unit: {}, color: {}, word: {}, ban: {}, live: {} };
@@ -163,7 +175,7 @@ function scan(file, src) {
 }
 
 function collect() {
-  const files = walk(join(ROOT, "web/src")).map(rel).filter((f) => /\.(ts|css)$/.test(f));
+  const files = [...walk(join(ROOT, "web/src")).map(rel).filter((f) => /\.(ts|css)$/.test(f)), ...walk(join(ROOT, "supabase/functions")).map(rel).filter((f) => f.endsWith(".ts"))];
   const all = { unit: {}, color: {}, word: {}, ban: {}, live: {} };
   for (const f of files) {
     const h = scan(f, readFileSync(join(ROOT, f), "utf8"));
@@ -254,6 +266,12 @@ if (process.argv.includes("--self")) {
     ["web/src/areas/class/x.ts", "html`<th>회차</th>`", "word", 0],
     ["web/src/areas/admission/report.ts", "html`<button>선생님용</button><option>생기부 진단만</option>`", "word", 0],
     ["web/src/areas/scores/report_view.ts", "html`<b>직접 선택:</b>`", "word", 0],
+    // 서버 글: 사람에게 보이는 글은 걸리고, 저장되는 동작 이름·상태 값·AI 지시문·주석·견주는 값은 안 걸린다
+    ["supabase/functions/api/areas/a.ts", 'fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.");', "word", 1], ["supabase/functions/api/areas/a.ts", 'fail("원장님께 요청하세요.");', "word", 1],
+    ["supabase/functions/api/areas/a.ts", 'const c = { title: "집중관리 미조치" };', "word", 1], ["supabase/functions/api/areas/a.ts", 'fail("학교를 선택하세요.");', "word", 1],
+    ["supabase/functions/api/areas/mock/a.ts", 'fail("없는 회차입니다.");', "word", 1], ["supabase/functions/api/areas/class/a.ts", 'fail("없는 회차입니다.");', "word", 0],
+    ["supabase/functions/api/areas/a.ts", 'await log(tx, by, "강사 변경", {}); if (st === "최종제출") x = "최종제출"; // 새로 불러온 뒤', "word", 0],
+    ["supabase/functions/api/areas/a.ts", 'const p = `[생활기록부 글자]\\n${t}`; fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 다시 하세요.");', "word", 0],
     ["a.ts", "html`<button>저장</button><button>삭제</button><button>다시 불러오기</button><button>다음 학생 ▶</button><h3>평가 · 관리 대상</h3>`", "word", 0],
     // live: 값 묶음은 live(…) 로(주석 안의 글은 보지 않음)
     ["a.ts", 'html`<textarea ${grow()} .value=${S.text}></textarea>`', "live", 1], ["a.ts", 'html`<input type="checkbox" .checked=${on}>`', "live", 1],

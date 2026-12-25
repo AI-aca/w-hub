@@ -72,14 +72,14 @@ export default [
       if (raw.length > CIQ_MAX) fail(`질문은 ${CIQ_MAX}개까지입니다.`);
       const qs = raw.map((q, i) => {
         const t = typeof q === "string" ? q.replace(/\r\n/g, "\n").trim() : fail(`${i + 1}번째 질문 모양이 올바르지 않습니다.`);
-        if (!t) fail(`${i + 1}번째 질문이 비어 있습니다. 지우려면 줄을 빼 주세요.`);
+        if (!t) fail(`${i + 1}번째 질문이 비어 있습니다. 없애려면 줄을 빼 주세요.`);
         if (t.length > CIQ_CHARS) fail(`${i + 1}번째 질문은 ${CIQ_CHARS.toLocaleString()}자까지입니다.`);
         return t;
       });
       const exclude = school !== ALL_SCHOOLS && b.exclude_common === true;
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-ciq|${ws}|${year}|${school}`}))`;
       const cur = await groupOf(tx, ws, year, school);
-      if (String(b.sig ?? "") !== cur.sig) fail("그사이 다른 사람이 이 학교 공통면접질문을 고쳤습니다. 새로 불러온 뒤 다시 저장하세요.", 409, "conflict");
+      if (String(b.sig ?? "") !== cur.sig) fail("그사이 다른 분이 이 학교 공통면접질문을 고쳤습니다. 다시 불러온 뒤 다시 저장하세요.", 409, "conflict");
       if (JSON.stringify(cur.questions) === JSON.stringify(qs) && cur.exclude_common === exclude) return { ok: true, unchanged: true, ...cur };
       await tx`delete from admission.common_interview_questions where workspace_id = ${ws} and school_year = ${year} and school_name = ${school}`;
       if (qs.length) {

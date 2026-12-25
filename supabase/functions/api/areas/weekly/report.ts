@@ -89,7 +89,7 @@ export default [
         const rounds: number[] = [];
         for (let m = 1; m <= b; m++) if (st.round[m] || r.trend.some((x) => x.round === m)) rounds.push(m);
         const gap = rounds.filter((m) => st.round[m] && !r.trend.some((x) => x.round === m))
-          .map((m) => ({ round: m, date: dateOf(m), t: skipped.has(`${r.student_id}|${m}`) ? "뺌" : r.pause?.includes(m) ? "휴회" : "결시" }));
+          .map((m) => ({ round: m, date: dateOf(m), t: skipped.has(`${r.student_id}|${m}`) ? "뺌" : r.pause?.includes(m) ? "휴회" : "미응시" }));
         const gapR = gap.filter((g) => R.includes(g.round));
         const gapNote = gapR.length ? ` ${gapR.map((g) => `${g.round}회는 ${g.t}`).join(", ")}(점수 없음)이라 기간 평균은 본 회만으로 냈습니다.` : "";
         reports.push({
@@ -291,9 +291,9 @@ export default [
         }
       }
       const sheets = [
-        { name: "학생", rows: [["이름", "반", "센터", "학교", "입학연도", "1지망", "2지망", "비고", "상태"],
+        { name: "학생", rows: [["이름", "반", "센터", "학교", "입학 연도", "1지망", "2지망", "비고", "상태"],
           ...stu.map((s) => [s.name, s.class_name ?? "", s.center ?? "", s.school_name, num(s.entry_year), s.hope1, s.hope2, s.note, s.status === "paused" ? "휴회" : "수강"])] },
-        { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "적극성", "발표 횟수", "위클리테스트"],
+        { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"],
           ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null).map((r) => [r.week_label, r.on_date, r.class_name, r.name_no ? `${r.student}${r.name_no}` : r.student, subj.get(r.subject_id as number) ?? "",
             r.att ?? "출석", r.book ? 1 : "", num(r.beh) || "", num(r.nt) || "", r.hw ?? "", r.act_g ?? "", num(r.act) || "", num(r.test)])] }, // 횟수 0 은 빈칸(다른 횟수 칸과 같음), 테스트 0점은 0 — 빈칸은 안 본 것
         { name: "복습 테스트", rows: [["과목", "회", "반", "학생", "점수", "응시"],

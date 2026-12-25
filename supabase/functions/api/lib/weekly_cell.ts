@@ -10,7 +10,7 @@ export function clean(f: Field, v: unknown): string | number | boolean | null {
   if (v == null || v === "") return null;
   if (f === "att") { const s = str(v, 4); if (!["출석", "지각", "결석"].includes(s)) fail("출결 값이 올바르지 않습니다."); return s; }
   if (f === "hw") { const s = str(v, 1); if (!["A", "B", "C", "D"].includes(s)) fail("과제는 A~D 입니다."); return s; }
-  if (f === "act_g") { const s = str(v, 1); if (!["A", "B", "C"].includes(s)) fail("적극성은 A~C 입니다."); return s; }
+  if (f === "act_g") { const s = str(v, 1); if (!["A", "B", "C"].includes(s)) fail("수업 참여는 A~C 입니다."); return s; }
   if (f === "book") return v === true || v === 1 || v === "1";
   const n = numVal(v, "0 이상의 숫자를 넣으세요."); // 참·거짓·배열·객체는 400(검수 낮음-3)
   if (!Number.isFinite(n) || n < 0) fail("0 이상의 숫자를 넣으세요.");

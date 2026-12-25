@@ -25,7 +25,7 @@ export default [
       const list = rows.map(({ grades, ...x }) => { const no_terms = x.engine === "record" ? missingTermsOf(grades, x.stage) : []; return { ...x, id: x.id as number, no_terms, missing_terms: x.engine === "record" ? no_terms.length > 0 : x.missing_terms === true }; });
       if (!list.length) return { ok: true, list: [], basis: null };
       const want = b.diagnosis_id ? Number(b.diagnosis_id) : list[0].id;
-      if (!list.some((x) => x.id === want)) fail("채점 결과를 찾지 못했습니다(숨겼거나 없는 진단). 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+      if (!list.some((x) => x.id === want)) fail("채점 결과를 찾지 못했습니다(숨겼거나 없는 진단). 다시 불러온 뒤 다시 하세요.", 404, "not_found");
       const [d] = await tx`select id::int as id, engine, stage, total::float8 as total, missing_terms, created_at, extracted_json, scores_json, advice_json, report_md
         from admission.diagnoses where id = ${want} and status = 'active'`;
       const missOf = (id: number) => { const x = list.find((y) => y.id === id)!; return { missing_terms: x.missing_terms, no_terms: x.no_terms }; };

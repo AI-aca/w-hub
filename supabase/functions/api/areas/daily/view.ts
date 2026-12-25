@@ -164,7 +164,7 @@ export default [
                               and ${from == null ? tx`true` : tx`l.day >= ${from}::date and l.day <= ${to}::date`}
                               and ${setup ? tx`l.target in ('baseline', 'close', 'settings')` : tx`true`}
                             order by l.id desc limit ${limit}`;
-      const KIND = { add: "넣음", edit: "고침", delete: "지움", restore: "되살림", undo: "되돌림", close: "마감", open: "마감 풀기", import: "옛 자료 옮김" } as Record<string, string>;
+      const KIND = { add: "넣음", edit: "고침", delete: "삭제", restore: "되살림", undo: "되돌림", close: "마감", open: "마감 풀기", import: "옛 자료 옮김" } as Record<string, string>;
       const TARGET = { entry: "줄", expense: "비용", baseline: "기준값", close: "달 마감", settings: "설정" } as Record<string, string>;
       return {
         ok: true,

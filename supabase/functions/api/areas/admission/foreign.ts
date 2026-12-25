@@ -74,7 +74,7 @@ export default [
       if (b.record_file_id != null && b.record_file_id !== "") {
         const n = Number(b.record_file_id);
         const [f] = Number.isSafeInteger(n) ? await tx`select id::int as id from admission.record_files where id = ${n} and student_id = ${s.id} and status = 'active'` : [];
-        if (!f) fail("이 학생의 생기부 파일이 아닙니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+        if (!f) fail("이 학생의 생기부 파일이 아닙니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
         fileId = f.id as number;
       }
       // 다시 보내기(항목 128): 같은 열쇠로 앞서 저장한 채점이 있으면 이력을 한 줄 더 남기지 않고 그 채점을 돌려준다
@@ -105,7 +105,7 @@ export default [
       const rows = list.map((r) => ({ id: r.id as number, total: r.total as number, tb_string: r.tb_string as string, alert: r.alert as boolean, missing_terms: r.missing_terms === true, created_at: r.created_at, by_name: r.by_name as string, ai: r.ai === true, text: scoreText(Number(r.total), String(r.tb_string), r.alert === true) }));
       if (!rows.length) return { ok: true, list: [], basis: null };
       const want = b.diagnosis_id ? Number(b.diagnosis_id) : rows[0].id;
-      if (!rows.some((x) => x.id === want)) fail("채점 결과를 찾지 못했습니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+      if (!rows.some((x) => x.id === want)) fail("채점 결과를 찾지 못했습니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
       const [d] = await tx`select id::int as id, extracted_json, report_md, missing_terms, created_at from admission.diagnoses where id = ${want}`;
       const data = (d.extracted_json ?? {}) as ForeignRecord, sc = scoreForeign(data);
       const cards = generateScoreCardsData(data, sc);

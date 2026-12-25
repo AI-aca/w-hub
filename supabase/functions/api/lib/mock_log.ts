@@ -17,7 +17,7 @@ export const UNDO_FIELDS = ["score", "paste", "revert", "import"];
  *  now = 지금 칸 값, max = 지금 문항 배점(문항이 지워진 기록은 두 쪽 모두 이 함수 전에 거름). null = 됨, 아니면 거절 이유 */
 export function undoWhy(l: { before: unknown; after: unknown }, now: number | null, max: number): { msg: string; status: number; code: string } | null {
   const after = l.after == null ? null : Number(l.after), before = l.before == null ? null : Number(l.before);
-  if (!sameNum(now, after)) return { msg: "그 뒤에 이 칸이 또 바뀌었습니다. 칸 기록을 새로 불러온 뒤 다시 하세요.", status: 409, code: "cell_conflict" };
+  if (!sameNum(now, after)) return { msg: "그 뒤에 이 칸이 또 바뀌었습니다. 바뀐 내역을 다시 불러온 뒤 다시 하세요.", status: 409, code: "cell_conflict" };
   const c = checkScore(before, max);
   if (!c.ok) return { msg: `되돌릴 값이 지금 배점에 맞지 않습니다(${c.err}).`, status: 400, code: "bad_score" };
   return null;
@@ -32,7 +32,7 @@ const KIND_KO: Record<string, string> = {
   score: "점수 입력", paste: "점수 붙여넣기", revert: "점수 되돌리기", import: "엑셀 가져오기", taker_delete: "응시자 삭제(점수)",
   grade: "학년", taker_add: "응시자 넣기", taker_remove: "응시자 삭제",
   config_save: "시험 설정 한꺼번에 저장", exam_create: "시험 만들기", exam_delete: "시험 삭제", exam_import: "엑셀 가져오기",
-  item_add: "문항 더하기", item_delete: "문항 삭제", item_move: "문항 자리 옮기기", cutoff_add: "커트라인 줄 더하기", cutoff_delete: "커트라인 줄 삭제", cutoff_move: "커트라인 줄 옮기기",
+  item_add: "문항 추가", item_delete: "문항 삭제", item_move: "문항 자리 옮기기", cutoff_add: "커트라인 줄 추가", cutoff_delete: "커트라인 줄 삭제", cutoff_move: "커트라인 줄 옮기기",
 };
 const EXAM_KO: Record<string, string> = {
   title: "시험 이름", date: "시행일", school_year: "학년도", round: "차수", memo: "메모", in_mock_total: "모의 종합 반영",
@@ -90,7 +90,7 @@ function rowOut(r: Raw, adm: boolean, a: AreaAccess) {
   else if (f === "config_save") {
     field_ko = "시험 설정 전체"; before = null;
     const it = obj(af.items), del = Array.isArray(af.deleted_items) ? af.deleted_items.length : 0;
-    after = `문항 수학 ${it.math ?? 0}·과학 ${it.sci ?? 0} · 커트라인 ${af.cutoffs ?? 0}줄${del ? ` · 지운 문항 ${del}개` : ""}`;
+    after = `문항 수학 ${it.math ?? 0}·과학 ${it.sci ?? 0} · 커트라인 ${af.cutoffs ?? 0}줄${del ? ` · 삭제한 문항 ${del}개` : ""}`;
   }
   // 누구 줄인가: 지금 있는 응시 줄 → 명부 학생 이름(번호)·보존용 기록, 지운 응시 줄 → 지울 때 남긴 학생(같은 저장의 응시자 삭제 기록)
   const keep = r.live ? r.keep : (gone.keep as boolean | undefined) ?? (f === "taker_remove" ? b.keep as boolean : null);

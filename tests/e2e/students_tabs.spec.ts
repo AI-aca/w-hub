@@ -325,7 +325,7 @@ test("학생 정보는 읽는 모양 · [정보 고치기] 창 [저장] · 동�
   await d.locator('input[name="school_name"]').fill("가상중3");
   await d.getByRole("button", { name: "저장", exact: true }).click();
   const box = d.getByTestId("stu-conflict");
-  await expect(box).toContainText("다른 사람이 먼저 고쳤습니다");
+  await expect(box).toContainText("다른 분이 먼저 고쳤습니다");
   await page.waitForTimeout(500); // 공용 실패 띠는 300ms 뒤에 판단함 — 그 뒤에도 없어야 함
   await expect(page.locator(".net-band"), "고르기 상자가 서버 글을 보이므로 실패 띠가 겹치지 않음").toHaveCount(0);
   await expect(d.locator(".dlg-err")).toBeHidden();

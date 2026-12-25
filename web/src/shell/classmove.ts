@@ -106,7 +106,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
       : html`<tr data-testid="pause-row"><td>${p.start}</td><td>${p.end ?? html`<span class="chip warn">휴회 중</span>`}</td><td>${p.note || "-"}</td>
         <td style="white-space:nowrap">${left ? "-" : html`<button class="btn sm" aria-label=${`${p.start} 휴회 고치기`} ?disabled=${busy} @click=${() => { ed = { id: p.id, start: p.start, end: p.end ?? "", note: p.note }; redrawRef(); }}>고치기</button>
           <button class="btn sm" aria-label=${`${p.start} 휴회 거두기`} ?disabled=${busy} @click=${async () => {
-            if (await ask("휴회 거두기", `${p.start} ~ ${p.end ? `${p.end} 복귀` : "복귀 전"} 휴회를 없던 것으로 할까요? 그 기간 시험 회는 다시 결시로 셉니다. 바뀐 내역에는 남습니다.`, "거두기")) {
+            if (await ask("휴회 거두기", `${p.start} ~ ${p.end ? `${p.end} 복귀` : "복귀 전"} 휴회를 없던 것으로 할까요? 그 기간 시험 회는 다시 미응시로 셉니다. 바뀐 내역에는 남습니다.`, "거두기")) {
               await send("classPauseSet", { id: p.id, drop: true }, "휴회를 거뒀습니다.");
             }
           }}>거두기</button>`}</td></tr>`;

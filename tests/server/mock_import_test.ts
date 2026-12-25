@@ -169,7 +169,7 @@ Deno.test({ name: "검수 L-1: 같은 학년도·차수 새 시험을 동시에 
       return { ...b, expect: expectOf(c) };
     },
     calls: same(2, (body: J) => W(T["imp-adm"], "mockImport", body)),
-    check: (rs) => ok(rs.find((r) => r.status === 409)!.json.error.includes("미리보기를 다시")),
+    check: (rs) => ok(rs.find((r) => r.status === 409)!.json.error.includes("미리 보기를 다시")),
   });
   const [n] = await sql`select count(*)::int as n from assess.assessments where workspace_id = 'weiz' and school_year = ${Y} and round between 10 and 14 and status = 'active'`;
   eq(n.n, 5, "차수마다 시험 하나");
@@ -189,8 +189,8 @@ Deno.test({ name: "4-D: 같은 차수 가져오기와 시험 만들기(mockCreat
     calls: [({ body }) => W(T["imp-adm"], "mockImport", body), ({ round }) => W(T["imp-adm"], "mockCreate", { school_year: Y4D, round, title: "만들기" })],
     check: async (rs, { round }) => {
       const lost = rs.find((r) => r.status === 409)!.json;
-      ok(/미리보기를 다시|이미 있습니다|방금 다른 곳/.test(lost.error), lost.error);
-      seen.add(lost.error.includes("미리보기") ? "import" : "create");
+      ok(/미리 보기를 다시|이미 있습니다|방금 다른 곳/.test(lost.error), lost.error);
+      seen.add(lost.error.includes("미리 보기") ? "import" : "create");
       const [x] = await sql`select count(*)::int as n from assess.assessments where workspace_id = 'weiz' and school_year = ${Y4D} and round = ${round} and status = 'active'`;
       eq(x.n, 1, "차수마다 시험 하나");
     },

@@ -236,12 +236,12 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   expect(await kpis(v), "을 1차 숫자 넷(1 · 2회만)").toEqual(want(he));
   const gapIs = async (c: Locator, m: number[]) => {
     await expect(c.locator(".tr-gap"), "그래프 빈 회 글자").toHaveCount(m.length);
-    for (const x of m) await expect(c.locator(".tr-gap title").filter({ hasText: new RegExp(`^결시: .+ ${x}회차\\(점수 없음\\)$`) }), `${x}회 결시`).toHaveCount(1);
+    for (const x of m) await expect(c.locator(".tr-gap title").filter({ hasText: new RegExp(`^미응시: .+ ${x}회차\\(점수 없음\\)$`) }), `${x}회 결시`).toHaveCount(1);
   };
   await gapIs(trend(v), [3]);
   expect((await marks(v)).filter((t) => t.startsWith("가상리포을 ")).length, "을 점 = 본 회 1 · 2회").toBe(2);
-  await expect(v.locator(".rp-call")).toContainText("3회는 결시(점수 없음)이라 기간 평균은 본 회만으로 냈습니다.");
-  await expect(v.locator(".rp-gap"), "성적표 3회 칸 = 결시").toHaveText(/결시/);
+  await expect(v.locator(".rp-call")).toContainText("3회는 미응시(점수 없음)이라 기간 평균은 본 회만으로 냈습니다.");
+  await expect(v.locator(".rp-gap"), "성적표 3회 칸 = 결시").toHaveText(/미응시/);
   await expect(v.locator(".rp-t.rk thead th").filter({ hasText: "3회차" })).toHaveCount(1);
   await shot(page, "보기창_을_1차_끝회결시");
   await v.locator(".rp-gap").scrollIntoViewIfNeeded();
@@ -249,7 +249,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   const p1e = await printed(page, () => press(v.getByRole("button", { name: "인쇄", exact: true })), "인쇄미리보기_을_1차_결시", async (root) => {
     await gapIs(root.getByRole("img", { name: "모의고사 종합 추이(200점)" }), [3]);
     await expect(root.locator(".rp-gap")).toHaveCount(1);
-    await expect(root.locator(".rp-call")).toContainText("3회는 결시");
+    await expect(root.locator(".rp-call")).toContainText("3회는 미응시");
   });
   expect([p1e.pages, p1e.pdf], "을 1차도 3쪽").toEqual([3, 3]);
   await page.keyboard.press("Escape");

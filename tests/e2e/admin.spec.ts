@@ -198,7 +198,7 @@ test("센터·학교·선생님 SV5: 선생님 이메일 겹침·이름 겹침�
   await d.getByLabel("연결할 계정 이메일(선택)").fill("adm-link@test.kr");
   await d.getByRole("button", { name: "저장" }).click();
   const err = d.getByTestId("form-error");
-  await expect(err).toHaveText("이미 가상강사갑 강사에 연결된 계정입니다.");
+  await expect(err).toHaveText("이미 가상강사갑 선생님에 연결된 계정입니다.");
   await expect(err).toHaveAttribute("data-field", "email");
   await expect(d.locator("[data-f=email]")).toBeFocused();
   await expect(d.locator("[data-f=email]")).toHaveAttribute("aria-invalid", "true");
@@ -236,7 +236,7 @@ test("센터·학교·선생님 SV2: 창을 연 뒤 다른 창이 바꾸면 [다
   await d.getByLabel("비고 (500자까지)").fill("가상 메모");
   await d.getByRole("button", { name: "저장" }).click();
   const box = d.getByTestId("org-changed");
-  await expect(box).toContainText("다른 창(또는 다른 분)이 이 강사를 먼저 바꿨습니다");
+  await expect(box).toContainText("다른 창(또는 다른 분)이 이 선생님을 먼저 바꿨습니다");
   await expect(d.getByTestId("form-error")).toHaveCount(0);
   await shot2(page, "c06_명부_동시수정");
   // 저장되지 않음

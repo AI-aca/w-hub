@@ -42,12 +42,12 @@ const annotId = (v: unknown): number => {
   return Number.isSafeInteger(n) && n > 0 ? n : fail("첨삭을 고르세요.");
 };
 /** 첨삭을 열 때 받은 번호(마지막 고친 때). 없으면 옛 화면 — 새로 불러오게 */
-const baseAtIn = (v: unknown): string => (typeof v === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(v) ? v : fail("새로 불러온 뒤 다시 하세요(버전 없음)."));
+const baseAtIn = (v: unknown): string => (typeof v === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(v) ? v : fail("다시 불러온 뒤 다시 하세요(버전 없음)."));
 /** 고치기·지우기가 0줄이면: 줄이 있으면 다른 선생님이 먼저 고친 것(409, 예상질문 답 첨삭과 같은 글), 없으면 이미 지운 것(404) */
 async function annotMissed(tx: Tx, id: number, trackId: number, what: string): Promise<never> {
   const [x] = await tx`select 1 from admission.annotations where id = ${id} and track_id = ${trackId}`;
-  if (x) fail(`다른 선생님이 이 첨삭을 먼저 고쳤습니다. 새로 불러온 뒤 다시 ${what}.`, 409, "conflict");
-  return fail("이미 삭제된 첨삭입니다. 새로 불러온 뒤 확인하세요.", 404, "not_found");
+  if (x) fail(`다른 분이 이 첨삭을 먼저 고쳤습니다. 다시 불러온 뒤 다시 ${what}.`, 409, "conflict");
+  return fail("이미 삭제된 첨삭입니다. 다시 불러온 뒤 확인하세요.", 404, "not_found");
 }
 
 export default [
@@ -209,7 +209,7 @@ export default [
       // 지우기도 연 때의 번호와 같을 때만 — 그사이 다른 선생님이 고친 첨삭을 모르고 지우지 않게(409)
       const id = annotId(b.id), at = baseAtIn(b.base_at);
       const r = await tx`delete from admission.annotations where id = ${id} and track_id = ${c.track_id} and to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') = ${at} returning id`;
-      if (!r.length) return await annotMissed(tx, id, c.track_id, "지우세요");
+      if (!r.length) return await annotMissed(tx, id, c.track_id, "삭제하세요");
       await log(tx, me.email, "자소서 첨삭 삭제", { track_id: c.track_id, id }, ws, AREA);
       return { ok: true };
     },

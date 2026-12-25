@@ -97,7 +97,7 @@ export default [
       let made = 0;
       try {
         if (kind === "course") {
-          if (remove) fail("과정은 지우지 않습니다. 숨기기를 쓰세요.");
+          if (remove) fail("과정은 삭제하지 않습니다. 숨기기를 쓰세요.");
           if (id) await tx`update class.courses set name = ${name}, sort = ${sort}, active = ${active} where id = ${await courseOf(tx, ws, id)}`;
           else made = (await tx`insert into class.courses (workspace_id, name, sort) values (${ws}, ${name}, ${sort}) returning id::int as id`)[0].id as number;
         } else if (kind === "term") {
@@ -107,7 +107,7 @@ export default [
             if (!id) fail("학기를 고르세요.");
             // 학기를 지우면 묶인 줄이 모두 함께 지워진다(cascade) → 하나라도 있으면 지우지 않고 무엇이 몇 개인지 말한다(지우기 훑기 12-23)
             const [u] = await termUsage(tx, cid, id);
-            if (u && u.n > 0) fail(`이 학기에 묶인 자료가 있어 지울 수 없습니다: ${u.text}. 자료를 남기려면 학기를 그대로 두세요.`);
+            if (u && u.n > 0) fail(`이 학기에 묶인 자료가 있어 삭제할 수 없습니다: ${u.text}. 자료를 남기려면 학기를 그대로 두세요.`);
             const [gone] = await tx`delete from class.terms where id = ${id} and course_id = ${cid} returning id`;
             if (gone) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "term", kind: "delete", ref_id: id, before: was, after: null, label: String(was?.name ?? "") }]);
           } else if (id) await tx`update class.terms set name = ${name}, starts_on = ${s}, ends_on = ${e}, sort = ${sort} where id = ${id} and course_id = ${cid}`;

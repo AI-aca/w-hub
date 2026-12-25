@@ -65,9 +65,9 @@ export const itemOut = (x: ItemRow) => ({ id: x.id, no: x.no, area: x.area, max:
  *  돌려줌: 'done'(이미 옮겨진 상태 — 다시 보내기) · 새 순서. 그사이 순서가 바뀌었으면 409 order_changed. */
 export function moveOrder(ids: number[], id: number, over: number, up: boolean): "done" | number[] {
   const i = ids.indexOf(id), j = ids.indexOf(over);
-  if (i < 0 || j < 0) fail("그사이 줄이 지워졌습니다. 새로 불러온 뒤 다시 해 주세요.", 409, "order_changed");
+  if (i < 0 || j < 0) fail("그사이 줄이 삭제됐습니다. 다시 불러온 뒤 다시 해 주세요.", 409, "order_changed");
   if (up ? i === j - 1 : i === j + 1) return "done";
-  if (up ? j !== i - 1 : j !== i + 1) fail("그사이 줄 순서가 바뀌었습니다. 새로 불러온 뒤 다시 해 주세요.", 409, "order_changed");
+  if (up ? j !== i - 1 : j !== i + 1) fail("그사이 줄 순서가 바뀌었습니다. 다시 불러온 뒤 다시 해 주세요.", 409, "order_changed");
   const next = [...ids];
   [next[i], next[j]] = [next[j], next[i]];
   return next;

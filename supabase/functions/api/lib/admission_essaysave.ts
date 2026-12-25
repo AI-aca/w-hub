@@ -84,8 +84,8 @@ export function essaySchools(ws: string, target: string, gifted: string, sciStat
 
 /** 학생이 막혔을 때 보이는 말(원본 PS_TEACHER_LOCK_SAVE_MSG 등). 화면은 code 로 알아본다 */
 export const BLOCK_MSG = {
-  PS_TEACHER_LOCKED: "선생님이 자기소개서를 잠갔습니다. 지금은 수정·저장·최종제출을 할 수 없고 읽기만 할 수 있습니다.",
-  ESSAY_FINAL: "최종 제출한 자기소개서는 고칠 수 없습니다. 고쳐야 하면 선생님께 말씀해 주세요.",
+  PS_TEACHER_LOCKED: "선생님이 자기소개서를 잠갔습니다. 지금은 고치기·저장·최종 제출을 할 수 없고 읽기만 할 수 있습니다.",
+  ESSAY_FINAL: "최종 제출한 자기소개서는 고칠 수 없습니다. 고쳐야 하면 선생님께 요청하세요.",
 } as const;
 const NO_PROFILE: Profile = { essay_status: "작성전", essay_teacher_lock: false, essay_lock_note: "", essay_locked_at: null, student_memo: "" };
 
@@ -93,9 +93,9 @@ const NO_PROFILE: Profile = { essay_status: "작성전", essay_teacher_lock: fal
 export const DONE_MSG = "입시 관리를 끝낸 학생이거나 보관한 학생입니다. 자소서는 볼 수만 있습니다(학생 목록의 [입시 정보]에서 다시 관리하면 고칠 수 있습니다).";
 /** 막는 규칙은 하나, 말만 무엇(자소서 · 예상질문)과 누구(학생 · 선생님)에 따라 다르다 — 예상질문(admission_interview.ts)도 이 함수를 쓴다 */
 const DONE_SAY = {
-  essay: { 선생님: DONE_MSG, 학생: "지금은 고치거나 제출할 수 없습니다. 선생님께 말씀해 주세요." },
-  iq: { 선생님: "입시 관리를 끝낸 학생이거나 보관한 학생입니다. 예상질문은 볼 수만 있습니다(학생 목록의 [입시 정보]에서 다시 관리하면 만들거나 지울 수 있습니다).",
-    학생: "지금은 답을 저장할 수 없습니다. 선생님께 말씀해 주세요." },
+  essay: { 선생님: DONE_MSG, 학생: "지금은 고치거나 제출할 수 없습니다. 선생님께 요청하세요." },
+  iq: { 선생님: "입시 관리를 끝낸 학생이거나 보관한 학생입니다. 예상질문은 볼 수만 있습니다(학생 목록의 [입시 정보]에서 다시 관리하면 만들거나 삭제할 수 있습니다).",
+    학생: "지금은 답을 저장할 수 없습니다. 선생님께 요청하세요." },
 } as const;
 export function mustBeOpen(ctx: EssayCtx, who: Who = "선생님", what: keyof typeof DONE_SAY = "essay"): void {
   if (ctx.track_status !== "active" || ctx.student_status !== "active") fail(DONE_SAY[what][who], 409, "track_done");
@@ -140,7 +140,7 @@ export async function essayCtx(tx: Tx, trackId: number, lock = false, pick = "",
   return { ...base, target: chosen?.name ?? "", conf: chosen?.conf ?? null, profile: { ...prof, essay_status: chosen?.status ?? prof.essay_status }, undecided, schools, primary: schools[0]?.name ?? "" };
 }
 
-export const SCHOOL_GONE = "지원학교가 바뀌었습니다. 새로 불러온 뒤 다시 하세요.";
+export const SCHOOL_GONE = "지원학교가 바뀌었습니다. 다시 불러온 뒤 다시 하세요.";
 /** 학교 이름을 받아 쓰는 동작(AI 시작·첨삭 달기): 지금 지원학교도, 이 등록 줄에 글이 있는 학교((구) 문항)도 아니면 멈춘다(빈 이름은 예전처럼 둠) */
 export async function mustSchool(tx: Tx, ctx: EssayCtx, school: string): Promise<void> {
   if (!school || ctx.schools.some((x) => x.name === school)) return;
@@ -226,14 +226,14 @@ export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string
   const rows = await essayRows(tx, ctx.track_id) as unknown as ERow[];
   const ok = allowedKeys(ctx, rows), latest = latestOf(rows, ctx.primary);
   const items = p.items.filter((i) => {
-    if (!ok.has(`${i.school}|${i.label}`)) fail(`'${i.label}' 문항은 이 학생의 문항이 아닙니다. 새로 불러온 뒤 다시 하세요.`, 409, "conflict");
+    if (!ok.has(`${i.school}|${i.label}`)) fail(`'${i.label}' 문항은 이 학생의 문항이 아닙니다. 다시 불러온 뒤 다시 하세요.`, 409, "conflict");
     if (i.content.length > 100000) fail(`'${i.label}' 문항 글이 너무 깁니다(10만 자까지).`);
     const prev = latest.get(`${i.school}|${i.label}`)?.content ?? "";
     return i.content !== prev && i.content.split(SPLIT_MARK).join("").trim() !== ""; // 바뀌었고 빈 칸이 아닌 것만
   });
   const fbs: FbItem[] = [];
   for (const f of p.feedback ?? []) {
-    if (!ok.has(`${f.school}|${f.label}`)) fail(`'${f.label}' 문항은 이 학생의 문항이 아닙니다. 새로 불러온 뒤 다시 하세요.`, 409, "conflict");
+    if (!ok.has(`${f.school}|${f.label}`)) fail(`'${f.label}' 문항은 이 학생의 문항이 아닙니다. 다시 불러온 뒤 다시 하세요.`, 409, "conflict");
     if (f.feedback.length > 20000) fail(`'${f.label}' 문항 피드백이 너무 깁니다(2만 자까지).`);
     const [cur] = await tx`select f.ver, f.feedback, f.updated_at, coalesce(u.name, '') as by_name from admission.essay_feedback f left join core.users u on u.email = f.updated_by
       where f.track_id = ${ctx.track_id} and f.school_name = ${f.school} and f.question_label = ${f.label}`;
@@ -276,7 +276,7 @@ export async function submitFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<vo
   blockUndecided(ctx, "submit", "학생");
   const latest = latestOf(await essayRows(tx, ctx.track_id) as unknown as ERow[], ctx.primary);
   const c = finalSubmitCheck((ctx.conf?.questions ?? []).map((q) => q.label), (l) => latest.get(`${ctx.target}|${l}`)?.content);
-  if (!c.ok) fail(c.reason === "NO_QUESTIONS" ? "지원학교 문항이 아직 정해지지 않았습니다. 선생님께 말씀해 주세요." : `'${c.label}' 문항이 비어 있습니다. 모든 문항을 쓴 뒤 제출하세요.`, 409, c.reason);
+  if (!c.ok) fail(c.reason === "NO_QUESTIONS" ? "지원학교 문항이 아직 정해지지 않았습니다. 선생님께 요청하세요." : `'${c.label}' 문항이 비어 있습니다. 모든 문항을 쓴 뒤 제출하세요.`, 409, c.reason);
   await setProfile(tx, ctx.track_id, by, { [statusCol(chosenKind(ctx))]: "최종제출" });
   await log(tx, by, "자소서 최종 제출", { track_id: ctx.track_id, ...(ctx.schools.length > 1 ? { school: ctx.target } : {}) }, ctx.workspace_id, AREA);
 }
@@ -285,7 +285,7 @@ const chosenKind = (ctx: EssayCtx): Kind | undefined => ctx.schools.find((x) => 
 /** 최종 제출 반려(원본 '최종 제출 반려 및 락 해제', 관리만): 고른 학교(ctx.target)의 상태만 '작성중'으로 — 다른 학교 제출은 그대로 */
 export async function unlockFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<void> {
   mustBeOpen(ctx);
-  if (ctx.profile.essay_status !== "최종제출") fail("최종 제출 상태가 아닙니다. 새로 불러온 뒤 확인하세요.", 409, "conflict");
+  if (ctx.profile.essay_status !== "최종제출") fail("최종 제출 상태가 아닙니다. 다시 불러온 뒤 확인하세요.", 409, "conflict");
   await setProfile(tx, ctx.track_id, by, { [statusCol(chosenKind(ctx))]: "작성중" });
   await log(tx, by, "자소서 최종 제출 반려", { track_id: ctx.track_id, ...(ctx.schools.length > 1 ? { school: ctx.target } : {}) }, ctx.workspace_id, AREA);
 }

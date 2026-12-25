@@ -108,7 +108,7 @@ export function sciCards(d: unknown, scores: Record<string, number>): SciCard[] 
 export function sciReport(report: string | null | undefined, cards: { score: number }[], total: number | null | undefined): string {
   const sum = (a: number, b: number) => { let s = 0; for (let i = a; i < b; i++) if (cards[i]) s += cards[i].score; return s; };
   const a1 = sum(0, 12), a2 = sum(12, 18), a3 = sum(18, 30), fin = total || (a1 + a2 + a3) || 0;
-  return cleanReport(report || "분석 리포트가 존재하지 않습니다.", {
+  return cleanReport(report || "진단 결과표가 아직 없습니다.", {
     between: (r) => r
       .replace(/\*\*학업역량.*\*\*.*점/g, "**학업역량 (210점 만점)**: " + a1 + " 점")
       .replace(/\*\*진로적합성.*\*\*.*점/g, "**진로적합성 (75점 만점)**: " + a2 + " 점")
