@@ -252,9 +252,10 @@ async function boot(): Promise<void> {
   if (q.get("diag") === "1") { bootOther(() => import("./areas/diag/exam/boot").then((m) => m.diagBoot(root))); return; }
   if ((q.get("student") ?? q.get("id") ?? "").trim()) { bootOther(() => import("./areas/admission/studentpage").then((m) => m.studentBoot(root))); return; }
   // 만료 알림은 로그인한 화면에서 처음 401 을 받았을 때 한 번만(로그인 화면 뒤에 남은 요청의 401 은 무시)
-  setExpiredHandler(() => { if (app) endSession("로그인이 만료되었습니다. 다시 로그인해 주세요."); });
+  const expired = "로그인이 만료되었습니다. 다시 로그인해 주세요.";
+  setExpiredHandler(() => { if (app) endSession(expired); });
   // 권한이 바뀌면 화면이 따라온다(창으로 돌아올 때 · 403). 계정을 더 쓸 수 없게 됐으면(차단 등 401) 로그인을 끝낸다
-  watchAccess(() => app?.me ?? null, accessChanged, () => { if (app) endSession("계정 상태가 바뀌었습니다. 다시 로그인해 주세요."); });
+  watchAccess(() => app?.me ?? null, accessChanged, (moved) => { if (app) endSession(moved ? expired : "계정 상태가 바뀌었습니다. 다시 로그인해 주세요."); });
   replayToasts();
   token.onChange(() => { if (!token.get()) stopLoops(); }); // 로그아웃·만료: 5초 확인·다시 보내기 등 주기 작업을 모두 멈춤
   window.addEventListener("hashchange", draw);

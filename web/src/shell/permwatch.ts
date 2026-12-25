@@ -24,8 +24,9 @@ const listeners = new Set<(old: MeResp, now: MeResp) => void>();
 export const onAccessChange = (f: (old: MeResp, now: MeResp) => void): void => { listeners.add(f); };
 export const tellAccessChange = (old: MeResp, now: MeResp): void => { for (const f of listeners) f(old, now); };
 
-/** get = 지금 화면의 me(로그인 전·로그인 화면이면 null) · changed = 지문이 달라진 새 me · gone = 계정을 더 쓸 수 없음(401: 차단·승인 취소·만료) */
-export function watchAccess(get: () => MeResp | null, changed: (me: MeResp) => void, gone: () => void): void {
+/** get = 지금 화면의 me(로그인 전·로그인 화면이면 null) · changed = 지문이 달라진 새 me · gone = 계정을 더 쓸 수 없음(401: 차단·승인 취소·만료 — 서버는 셋을 가르지 않는다).
+ *  moved = 메뉴를 옮기다 알게 됨: 같은 때 나간 화면의 요청도 401 을 받으므로 어느 쪽이 먼저 와도 같은 만료 안내가 나오게 */
+export function watchAccess(get: () => MeResp | null, changed: (me: MeResp) => void, gone: (moved: boolean) => void): void {
   let busy = false, last = Date.now(); // 막 시작한 화면은 방금 me 를 받았다(처음 창 focus 에 또 부르지 않게)
   let later = false; // 403 다시 읽기를 뒤로 미뤄 둠(아래)
   const check = async (gap: number, keep = false, how: typeof quietly = quietly): Promise<void> => {
@@ -44,7 +45,7 @@ export function watchAccess(get: () => MeResp | null, changed: (me: MeResp) => v
       const now = get();
       if (now && accessSig(me) !== accessSig(now)) changed(me);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401 && get()) gone();
+      if (e instanceof ApiError && e.status === 401 && get()) gone(how === inBackground);
     } finally { busy = false; }
   };
   addEventListener("focus", () => void check(FOCUS_GAP));
