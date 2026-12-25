@@ -80,6 +80,7 @@ test("준비: 영역 켜기 · 센터 1 학생과 센터 2 학생(표지 글: �
   I.XB = (await call(request, "studentSave", { ws: "yonsei", name: `가상${MARK}비`, center_id: I.b2, school_name: `${MARK}중` })).id;
   await call(request, "studentTrackSave", { ws: "yonsei", student_id: I.XB, school_year: Y + 1 });
   I.tXB = (await call(request, "admList", { ws: "yonsei" })).rows.find((r: J) => r.student_id === I.XB).track_id;
+  await call(request, "admProfileSave", { ws: "yonsei", track_id: I.tXB, ver: 0, target_school: `${MARK2}외고` });
   // 내신 점수: 두 작업공간의 센터 밖 학생
   for (const [ws, c, x] of [[WS, I.c2, I.X], ["yonsei", I.b2, I.XB]]) {
     await call(request, "naesinSubjectSave", { ws, center_id: c, name: "수학", layout: "basic" });
@@ -124,7 +125,7 @@ async function visit(page: Page, ws: string, mark: string): Promise<string[]> {
   return out;
 }
 // 화면마다가 아니라 공용 자리(shell/main.ts dropStale)에서 받아 둔 자료를 통째로 비우는지: 한 창에서 모든 화면을 열어 자료를 쌓고, 권한을 줄인 뒤, 바뀐 것을 알게 되는 때(창으로 돌아옴 · 메뉴 옮김) 모든 화면을 다시 연다
-for (const [ws, name, cut, when, min] of [["weiz", "A", "센터", "창으로 돌아옴", 20], ["yonsei", "B", "센터", "메뉴 옮김", 15], ["weiz", "A", "영역", "메뉴 옮김", 5]] as const) {
+for (const [ws, name, cut, when, min] of [["weiz", "A", "센터", "창으로 돌아옴", 20], ["yonsei", "B", "센터", "메뉴 옮김", 15], ["weiz", "A", "영역", "메뉴 옮김", 5], ["yonsei", "B", "영역", "창으로 돌아옴", 3]] as const) {
   test(`작업공간 ${name}: 화면을 켜 둔 채 ${cut} 권한이 줄어듦 — ${when}: 받아 둔 자료가 모두 비워지고 어느 화면에도 없음`, async ({ page, request }) => {
     test.setTimeout(300_000);
     const email = `oc-${ws}@test.kr`, mark = cut === "센터" ? MARK : MARK2;
