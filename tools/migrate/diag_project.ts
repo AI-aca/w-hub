@@ -22,7 +22,9 @@ export const EXCLUDED: { kind: Kind; field: string; why: string }[] = [
   { kind: "comments", field: "section_raw 줄", why: "영역 코멘트 JSON 을 읽지 못한 원문 한 줄 — attempt_comments 는 영역 이름 없는 'section' 줄을 막음" },
 ];
 
-export interface Projected { records: Records; dropped: Record<string, number> }
+/** 문항별상세의 빈 영역·난이도를 문제은행 문항 값으로 채운 수(문항 점수 줄 단위) */
+export interface Filled { attempts: number; rows: number; /** 같은 시험지·같은 번호 문항이 없거나 둘 이상이거나 그 값도 비어 빈칸으로 남긴 줄 */ left_blank: number }
+export interface Projected { records: Records; dropped: Record<string, number>; filled: Filled }
 
 const bump = (o: Record<string, number>, k: string) => { o[k] = (o[k] ?? 0) + 1; };
 const str = (v: unknown) => (v == null ? "" : String(v));
@@ -128,8 +130,21 @@ export function projectDiag(src: Records, schoolYear: number): Projected {
       total: r1(d.total), max: r1(d.max), breakdown: breakdown8b(d.breakdown, () => bump(dropped, BD_HALF)),
     });
   }
+  // 옛 문항별상세에는 영역·난이도가 빈칸인 응시가 있다. 그대로 넣으면 같은 문항이 다른 문항 줄로 갈려 문항 통계가 두 줄이 된다
+  //   → 같은 시험지 · 같은 번호의 문제은행 문항 값으로 채운다(빈칸만, 적힌 값은 그대로). 대조(diag.ts compare)도 이 꼴로 견주므로 같은 규칙이다
+  const filled: Filled = { attempts: 0, rows: 0, left_blank: 0 }, bank = new Map<string, Record<string, unknown> | null>();
+  const noKey = (paper: unknown, no: unknown) => `${paper}\u0000${/^\d+$/.test(str(no)) ? Number(no) : str(no)}`;
+  for (const q of out.questions) { const k = noKey(q.data.paper, q.data.no); bank.set(k, bank.has(k) ? null : q.data); } // 번호가 겹치면 어느 문항인지 몰라 채우지 않음
   for (const r of src.item_details) {
-    const d = r.data, items = (d.items ?? []) as Record<string, unknown>[];
+    const d = r.data, before = filled.rows;
+    const items = ((d.items ?? []) as Record<string, unknown>[]).map((i) => {
+      if (str(i.section) !== "" && str(i.difficulty) !== "") return i;
+      const q = bank.get(noKey(d.paper, i.no)), section = str(i.section) || str(q?.section), difficulty = str(i.difficulty) || str(q?.difficulty);
+      if (section !== str(i.section) || difficulty !== str(i.difficulty)) filled.rows++;
+      if (section === "" || difficulty === "") filled.left_blank++;
+      return { ...i, section, difficulty };
+    });
+    if (filled.rows > before) filled.attempts++;
     if (d.items == null) bump(dropped, "문항별상세 읽지 못함 → 문항 0");
     push("item_details", r.key, {
       paper: d.paper,
@@ -145,7 +160,7 @@ export function projectDiag(src: Records, schoolYear: number): Projected {
     push("comments", r.key, { kind: r.data.kind, section: r.data.section, body: r.data.body });
   }
   for (const r of src.prompts) push("prompts", r.key, { text: r.data.text });
-  return { records: out, dropped };
+  return { records: out, dropped, filled };
 }
 
 /** 줄 key → 부모 key(시험지·응시). key 글자로만 정하므로 사람이 지운 줄에도 쓴다. 사람이 고친 자식이 있으면 부모도 남긴다 */
