@@ -16,7 +16,7 @@
 // 출력에는 개수·key·합계만(학생 이름·점수·코멘트 글 없음). 미디어 파일 올리기는 diag_media_cli.ts(같은 받은 폴더·짝표).
 // 순서는 파일 먼저, DB 줄 나중: run --apply 는 넣기 전에 DB·저장소 짝 표시가 같은지(diag_media_db.ts — 미디어 올리기가 남김) 보고,
 //   옮길 미디어·로고/배너 줄이 가리킬 파일이 저장소(bank-media)에 크기·sha256 까지 모두 같은지 본다. 하나라도 없거나 다르면 종류별 개수를 알리고 넣지 않는다
-//   (저장소 주소·키 = TARGET_STORAGE_URL·TARGET_STORAGE_KEY). 미디어 짝짓기가 애매한 파일이 있으면 --accept-ambiguous 없이는 넣지 않는다.
+//   (저장소 주소·키 = TARGET_STORAGE_URL·TARGET_STORAGE_KEY, 또는 키 없이 --storage=cli — --target=cli:<ref> 와 같은 프로젝트). 미디어 짝짓기가 애매한 파일이 있으면 --accept-ambiguous 없이는 넣지 않는다.
 //   짝 표시가 저장소에만 남아(DB 없음 · 저장소 있음) 멈추면: 이 DB 가 맞는지 확인한 뒤 diag_media_cli.ts run --apply 를 다시 돌리고,
 //   그 멈춤 안내에 나온 값을 그대로 --adopt-pair=<값> 으로 넣어 잇는다(검수 Rv284 N2). 그다음 이 run --apply 를 다시 돌린다.
 //   잠금 밖 확인은 빨리 멈추는 용도이고, 넣기 트랜잭션이 옮기기 잠금(미디어 undo 가 지울 때 잡는 것과 같은 열쇠)을 잡은 뒤 짝 표시와 파일(있는지·크기)을 다시 보고

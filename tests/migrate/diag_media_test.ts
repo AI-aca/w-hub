@@ -8,7 +8,7 @@
 //   ⑥ 짝표 만들기(diag_manifest.ts): 드라이브 목록(폴더 줄 · path 줄 · 쪽 나눔) → 짝표 · 옛 파일 ↔ 새 저장소 파일 표 · 멈추는 경우 · 명령 줄(덮지 않음)이 만든 짝표로 올리기 계획까지
 // DB 가 있어야 하는 run --apply · undo · diag.ts 넣기 끝까지는 diag_media_db_test.ts. 자료는 모두 지어낸 것(tests/migrate/diag_kit.ts).
 //   cd tests/migrate && deno test -A diag_media_test.ts
-import { deepStrictEqual, ok, strictEqual } from "node:assert";
+import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert";
 import { brandKey, parseDiag } from "../../tools/migrate/diag_sheet.ts";
 import {
   attachIds, checkPlan, compareMedia, type LocalFile, md5Bytes, mediaPlan, mediaTarget, memoryStore, MIGRATED_PATH_RE, missingMedia, missingText, pairVerdict,
@@ -321,7 +321,10 @@ Deno.test("④-2 저장소 확인 글자(storeFrom): 쓰기 + 실서버로 보�
     let msg = "";
     try { await storeFrom([], true); } catch (e) { msg = (e as Error).message; }
     ok(msg.includes("실서버로 보입니다"), msg);
-    eq((await storeFrom([`--live-ok=${LIVE_OK}`], true)).key, "fake-key-for-test");
+    // 확인 글자가 맞아도 --confirm-prod 와 --approval 이 모두 있어야 함
+    const full = [`--live-ok=${LIVE_OK}`, "--confirm-prod=bwohwhsrwasaykydjhkh", "--approval=시험-승인"];
+    for (const drop of [1, 2]) await rejects(storeFrom(full.filter((_, i) => i !== drop), true), /실서버로 보입니다.*아무것도 하지 않았습니다/);
+    eq((await storeFrom(full, true)).key, "fake-key-for-test");
     Deno.env.set("TARGET_STORAGE_URL", "http://localhost:1");
     msg = "";
     try { await storeFrom([], true, ["postgres://db.example.invalid/x"]); } catch (e) { msg = (e as Error).message; }

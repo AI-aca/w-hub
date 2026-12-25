@@ -441,9 +441,6 @@
     "tools/arch-samples/no-old-site-links.ts": {
       "저장소1": 1
     },
-    "tools/migrate/conn.ts": {
-      "저장소2": 2
-    },
     "tools/migrate/jobs/mock_exams.ts": {
       "저장소2": 2
     },

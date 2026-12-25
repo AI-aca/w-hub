@@ -34,10 +34,10 @@
 //   W-HUB 는 5분짜리 임시 로그인 역할). 아니면 환경 변수 SOURCE_DB_URL·TARGET_DB_URL(없으면 실행할 때 묻는다 — 화면·셸 기록에 안 남음).
 // 옵션 읽기는 run_opts.ts. 개인정보: 옛 자료는 SQL 글자에 넣지 않고 매개변수로만 보낸다(lib.ts 머리말). 출력·파일에는 개수·번호만.
 import postgres from "postgres";
-import { assertTargetRef, cliLogin, cliReadOnlyQuery, mask, type PgTarget, pgOptions, rememberSecret, WHUB_REFS } from "./conn.ts";
+import { assertTargetRef, cliLogin, cliReadOnlyQuery, mask, type PgTarget, pgOptions, rememberSecret } from "./conn.ts";
 import { ExtractResult, IN_DDL, IN_INSERT, IN_ROWS, type Job, parseFor, plBlock, sha256, undoScript } from "./lib.ts";
 import { JOBS } from "./jobs/index.ts";
-import { looksLive, optsOf } from "./run_opts.ts";
+import { approvalOf, assertProdMark, looksLive, optsOf } from "./run_opts.ts";
 export { decideOpt, newStudentsOpt, schoolYearsOpt, yearsOpt } from "./run_opts.ts";
 
 export type OnQuery = (query: string, params: unknown[]) => void;
@@ -256,34 +256,14 @@ export async function sourceOf(args: string[]) { const s = argVal(args, "source"
 export async function targetRaw(args: string[]) { return argVal(args, "target") ?? await secret("TARGET_DB_URL"); }
 
 /** 실서버로 보이는 곳인지(run_opts.ts 로 옮김 — DB 를 가져오지 않는 명령 줄 도구·시험도 같이 쓰게) */
-export { looksLive };
+export { approvalOf, looksLive };
 /** 확인 글자가 있는 작업(job.liveConfirm)은 실서버로 보이는 곳에 넣기·되돌리기를 할 때 --live-ok=<글자> 가 같아야 한다. 접속하기 전에 본다 */
 export function assertLiveOk(job: Job, target: string, args: string[]): void {
   if (!looksLive(target)) return;
-  if (job.prodConfirm) assertProdOk(job, target, args);
+  if (job.prodConfirm) assertProdMark(`작업 ${job.id}`, target, args);
   if (!job.liveConfirm) return;
   const got = args.find((a) => a.startsWith("--live-ok="))?.slice(10);
   if (got !== job.liveConfirm) throw new Error(`넣는 곳이 실서버로 보입니다. 작업 ${job.id} 은(는) 시험 DB 용이라, 실제로 넣거나 되돌리려면 원장님 승인 뒤 --live-ok=<확인 글자> 를 함께 넘기세요(확인 글자는 jobs/${job.id}.ts). 아무것도 하지 않았습니다.`);
-}
-
-/** --approval=<승인 근거>(200자까지). 없으면 빈 글 */
-export function approvalOf(args: string[]): string {
-  const v = (args.find((a) => a.startsWith("--approval="))?.slice(11) ?? "").trim();
-  if (v.length > 200) throw new Error("--approval 은 200자까지입니다. 아무것도 하지 않았습니다.");
-  return v;
-}
-/** job.prodConfirm: 배포 도구와 같은 두 가지(--confirm-prod=<넣는 곳 ref> · --approval=<승인 근거>)가 모두 있어야 한다. 접속하기 전에 본다.
- *  넣는 곳을 주소로 주면(ref 를 모름) W-HUB ref 와 견준다. 옛 DB·모르는 곳은 앞에서 그 까닭으로 멈춘다 */
-function assertProdOk(job: Job, target: string, args: string[]): void {
-  const cliRef = target.startsWith("cli:") && target !== "cli:unknown" ? target.slice(4) : "";
-  if (cliRef) assertTargetRef(cliRef);
-  const ref = cliRef || WHUB_REFS[0];
-  const got = args.find((a) => a.startsWith("--confirm-prod="))?.slice(15);
-  const stop = (why: string) => new Error(`넣는 곳이 실서버로 보입니다. ${why} 작업 ${job.id} 을(를) 실제로 넣거나 되돌리려면 원장님 승인 뒤 --confirm-prod=${ref} 와 --approval="<승인 근거>" 를 함께 넘기세요. 아무것도 하지 않았습니다.`);
-  if (got === undefined) throw stop("--confirm-prod 가 없습니다.");
-  if (got !== ref) throw stop("--confirm-prod 값이 넣는 곳과 다릅니다.");
-  const why = approvalOf(args);
-  if (!why || /^<.*>$/.test(why)) throw stop("--approval(승인 근거)이 비었습니다.");
 }
 
 /** --statement-timeout=<분>: 1~240 정수. 없으면 기본(STATEMENT_TIMEOUT_MIN) */

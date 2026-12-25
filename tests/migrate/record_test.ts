@@ -11,6 +11,7 @@ import job, { BY, LIVE_OK, REF } from "../../tools/migrate/jobs/record.ts";
 import { compareRecord } from "../../tools/migrate/record_compare.ts";
 import { copyFiles, FILE_JOBS, filesInUse, lockedFiles, oldIdOf, pairsOf, undoFiles, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
 import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
+import { leftTemp, PROD_OK, REF as REF_T, SRC, storeKit } from "./store_kit.ts";
 import { gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score.ts";
 import "./admission_match_test.ts"; // 6-13 뒤: 학생 맞추기 vs 화면 같은 학생(CI 가 이 파일을 부르므로 함께 돈다. 먼저 돌고 자기 학생을 지운다)
 import "./admission_link_test.ts"; // 6단계 잇기 옵션(--same-center=link · --fill-school) — 위와 같이 먼저 돌고 자기 것을 지운다
@@ -336,6 +337,51 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
       eq(all(), [...used, ...own].sort(), "가리키는 줄이 없는 것만 지워짐");
       ok((await cmd(["undo", "--apply"])).out.includes('"removed": 0'), "다시 돌려도 더 지우지 않음");
     } finally { await oldS.close(); await newS.close(); }
+  });
+
+  await t.step("키 없이 supabase CLI 로(--storage=cli): 승인 표시가 모두 있어야 · 옮기기 · 다시 해도 같음 · 다른 파일은 덮지 않음 · 되돌리기 · 옛 저장소는 그대로", async () => {
+    const K = await storeKit(sql, URL), t0 = leftTemp();
+    try {
+      for (const [k, v] of stored.old) { const [b, ...p] = k.split("/"); await K.put(SRC, b, p.join("/"), v); }
+      const old0 = [...await K.files(SRC)];
+      const cmd = async (args: string[], more = [`--source=cli:${SRC}`, `--target=cli:${REF_T}`, "--storage=cli"]) => {
+        const r = await new Deno.Command(Deno.execPath(), { args: ["run", "-A", "--config", "tools/migrate/deno.json", "tools/migrate/record_files_copy.ts", ...args, ...more],
+          cwd: new globalThis.URL("../../", import.meta.url), env: K.env }).output();
+        const out = new TextDecoder().decode(r.stdout) + new TextDecoder().decode(r.stderr);
+        ok(!out.includes(K.pass) && !hasName(out) && !out.includes("gasang"), out);
+        return { code: r.code, out };
+      };
+      const LIVE = `--live-ok=${FILE_JOBS.record.liveOk}`, ALL = [LIVE, ...PROD_OK];
+      await Promise.all([["copy"], ["undo", "--apply"]].flatMap((c) => [[], [LIVE], PROD_OK, [LIVE, PROD_OK[0]], [LIVE, PROD_OK[1]]].map(async (more) => {
+        const r = await cmd([...c, ...more]);
+        ok(r.code === 1 && /실서버로 보입니다/.test(r.out), `${c} ${more}: ${r.out}`);
+      })));
+      const swap = await cmd(["copy", ...ALL], [`--source=cli:${REF_T}`, "--target=cli:xphtctpbysbbdyjaxidh", "--storage=cli"]);
+      ok(swap.code === 1 && /기존 운영 사이트/.test(swap.out), swap.out);
+      eq(K.calls(), [], "막힌 것은 CLI 를 한 번도 부르지 않음");
+      // 되돌린 뒤 남은 줄이 가리키는 파일만 짝이 된다
+      const pairs = (await pairsOf(sql, data)).filter((p) => stored.old.has(p.from.join("/"))), n = pairs.length;
+      ok(n > 0);
+      const c0 = await cmd(["check"]);
+      ok(c0.out.includes(`"missing": ${n}`) && c0.out.includes('"copied": 0'), c0.out);
+      eq((await K.files(REF_T)).size, 0, "확인은 쓰지 않음");
+      const c1 = await cmd(["copy", ...ALL]);
+      ok(c1.out.includes(`"copied": ${n}`) && c1.out.includes(`"verified": ${n}`) && c1.out.includes('"failed": 0'), c1.out);
+      const now = await K.files(REF_T);
+      for (const p of pairs) eq(now.get(p.to.join("/")), stored.old.get(p.from.join("/")), "내용이 옛 파일과 같음");
+      for (const b of new Set(pairs.map((p) => p.to[0]))) eq((await K.bucket(REF_T, b)).public, false, "비공개");
+      // 하나는 내용을 바꾸고, 아무도 가리키지 않는 옮긴 파일을 하나 둔다
+      const [b0, ...p0] = pairs[0].to, free = [...stored.now].find(([k]) => !now.has(k))!, [bf, ...pf] = free[0].split("/");
+      await K.put(REF_T, b0, p0.join("/"), new TextEncoder().encode("%PDF-other"));
+      await K.put(REF_T, bf, pf.join("/"), free[1]);
+      const c2 = await cmd(["copy", ...ALL]);
+      ok(c2.code === 1 && c2.out.includes('"differs": 1') && c2.out.includes(`"same": ${n - 1}`) && c2.out.includes('"copied": 0'), c2.out);
+      eq(new TextDecoder().decode((await K.files(REF_T)).get(pairs[0].to.join("/"))), "%PDF-other", "덮지 않음");
+      const u = await cmd(["undo", "--apply", ...ALL]);
+      ok(u.code === 0 && u.out.includes('"removed": 1') && u.out.includes('"failed": 0'), u.out);
+      eq([...(await K.files(REF_T)).keys()].sort(), pairs.map((p) => p.to.join("/")).sort(), "줄이 가리키는 파일은 남음");
+      eq([[...await K.files(SRC)], leftTemp()], [old0, t0], "옛 저장소는 그대로 · 임시 폴더 0");
+    } finally { await K.close(); }
   });
 
   await t.step("되돌리기: 이어 붙인 학생에 다른 영역 자료(성적)만 있으면 옮기기가 만든 등록 줄·입시 칸·별칭은 지우고 학생·성적은 그대로", async () => {
