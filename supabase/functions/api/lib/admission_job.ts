@@ -19,7 +19,7 @@ import { download, sha256Bytes } from "./storage.ts";
 import { type AiBlock, aiBlock, aiKey, geminiJson, geminiPdf, missingPrompts, type PromptKey, promptsOf, softBlock, stepDeadline } from "./admission_ai.ts";
 import { gateByStage, missingTermsOf, scoreByStage, type Stage, STAGES } from "./admission_score.ts";
 import { adviceOf, advicePrep, advicePrompt, type Scores } from "./admission_advice.ts";
-import { AREA, isForeign, RECORD_BUCKET, scoringOf } from "./admission_scope.ts";
+import { AREA, isForeign, RECORD_BUCKET, RECORD_MAX, scoringOf } from "./admission_scope.ts";
 import { EX_KEYS, exExtract, exParse, exSave } from "./admission_exjob.ts";
 import { EXEMPLAR_BUCKET } from "./admission_exemplar.ts";
 import { FO_KEYS, FO_PROMPT_WHERE, foScore } from "./admission_foai.ts";
@@ -241,7 +241,7 @@ async function parse(ws: string, t: JobTarget, by: string, until: number) {
     if (!p.pdf) fail("AI 지시문이 아직 없습니다(PDF 글자 바꾸기).");
     return { bucket: String(r.storage_bucket), path: String(r.storage_path), key: key!, prompt: p.pdf! };
   });
-  const buf = await download(prep.bucket, prep.path, RECORD_BUCKET.maxBytes);
+  const buf = await download(prep.bucket, prep.path, RECORD_MAX);
   // 내용이 정말 PDF 인지(파일 첫 글자 '%PDF-') — 저장소 형식 제한은 브라우저가 보낸 표시만 보므로, AI 를 부르기 전에 서버가 확인한다(검수 낮음 5)
   if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 올려 주세요.");
   const hash = await sha256Bytes(buf);

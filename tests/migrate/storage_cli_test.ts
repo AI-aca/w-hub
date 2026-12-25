@@ -11,7 +11,9 @@ import { fakeMediaRoot, fakeSource } from "./diag_kit.ts";
 import { leftTemp, PROD_OK, REF, SRC, storeKit } from "./store_kit.ts";
 import { PAIR_JOB } from "../../tools/migrate/diag_media_db.ts";
 import { LIVE_OK } from "../../tools/migrate/diag_source.ts";
-import { approveStore, cliMakeBucket, cliStore, wantsCli } from "../../tools/migrate/storage_cli.ts";
+import { copyFiles } from "../../tools/migrate/record_files_copy.ts";
+import { RECORD_BUCKET } from "../../supabase/functions/api/lib/admission_scope.ts";
+import { approveStore, cliMakeBucket, cliStore, cliWidenBucket, wantsCli } from "../../tools/migrate/storage_cli.ts";
 import { bucketInfo, ensurePrivate, getFile, listAll, listLevel, putFile, removeFiles, sizeOf } from "../../tools/migrate/storage_rest.ts";
 import { MEDIA_BUCKET } from "../../supabase/functions/api/lib/bank_media_rules.ts";
 
@@ -77,6 +79,33 @@ Deno.test("저장소 CLI 길: 받기·올리기·지우기 · 승인 없이는 �
       const w = (c: string) => /^storage rm |^seed buckets /.test(c) || (/^storage cp /.test(c) && c.includes(" put.bin "));
       const all = K.calls();
       ok(all.filter(w).length > 3 && all.every((c) => w(c) === / --yes( |$)/.test(c)), all.filter((c) => w(c) !== / --yes( |$)/.test(c)).join("\n"));
+    });
+
+    await t.step("① 있는 저장소의 한도 넓히기: 18MB 통에 막힌 19MB 생기부가 넓힌 뒤 들어감 · 승인 없이는 안 됨 · 좁히지 않음 · 공개면 멈춤", async () => {
+      const MB = 1024 * 1024, big = new Uint8Array(19 * MB).fill(32), R = RECORD_BUCKET, src = cliStore(`cli:${SRC}`, "source"), bare = cliStore(`cli:${REF}`, "target");
+      big.set(bytes("%PDF-"));
+      await K.put(SRC, "oldrec", "big.pdf", big);
+      const dst = cliStore(`cli:${REF}`, "target");
+      approveStore(dst, "시험", PROD_OK);
+      await cliMakeBucket(dst, { ...R, maxBytes: 18 * MB });
+      const pairs = [{ kind: "생기부", old_id: "gasang-1", from: ["oldrec", "big.pdf"] as [string, string], to: [R.id, "s/legacy.pdf"] as [string, string], size: big.length }];
+      const a = await copyFiles(pairs, src, dst, true);
+      eq([a.too_big, a.copied], [1, 0], "저장소 설정이 18MB 면 서버 규칙이 30MB 여도 건너뜀");
+      await rejects(cliWidenBucket(bare, R), /승인.*아무것도 하지 않았습니다/);
+      eq(Number((await K.bucket(REF, R.id)).file_size_limit), 18 * MB);
+      eq(await cliWidenBucket(dst, R), [18 * MB, 30 * MB]);
+      const now = await K.bucket(REF, R.id);
+      eq([now.public, Number(now.file_size_limit), now.allowed_mime_types], [false, 30 * MB, R.mime]);
+      const b = await copyFiles(pairs, src, dst, true);
+      eq([b.too_big, b.copied, b.verified], [0, 1, 1]);
+      eq([await cliWidenBucket(dst, R), await cliWidenBucket(dst, { ...R, maxBytes: 10 * MB })], [null, null], "이미 넓으면 그대로 · 좁히지 않음");
+      eq(Number((await K.bucket(REF, R.id)).file_size_limit), 30 * MB);
+      await K.setPublic(REF, R.id, true);
+      await rejects(cliWidenBucket(dst, { ...R, maxBytes: 40 * MB }), /공개로 되어 있어/);
+      await K.setPublic(REF, R.id, false);
+      await rejects(cliWidenBucket(dst, { ...R, id: "nobucket" }), /없거나/);
+      eq(await K.bucket(REF, "nobucket"), undefined, "없는 저장소를 만들지 않음");
+      await K.drop(SRC, "oldrec", "big.pdf");
     });
 
     await t.step("① 옛 사이트 저장소는 받기만 · 진짜 옛 사이트 번호는 넣는 곳이 될 수 없음 · CLI 를 부르기 전에 멈춤", async () => {

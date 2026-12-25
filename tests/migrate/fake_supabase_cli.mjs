@@ -51,8 +51,10 @@ hint: password ${pw} PGPASSWORD=${pw} password=${pw}
       die(`Confirmation required: ${args[0] === "seed" ? "Seed buckets" : args[1] === "rm" ? "Delete objects" : `Upload ${pos[0]} to ${pos[1]}`} (target: project ${ref}). This run can't ask because it is running in agent mode. Nothing was changed.`);
     } else if (args[0] === "seed") {
       const toml = readFileSync("supabase/config.toml", "utf8"), id = toml.match(/\[storage\.buckets\.([\w-]+)\]/)[1], one = toml.slice(toml.indexOf(`[storage.buckets.${id}]`));
-      await sql`insert into ${t}.buckets values (${id}, ${/public = true/.test(one)}, ${Number(one.match(/file_size_limit = "(\d+)MiB"/)[1]) * 1024 * 1024}, ${JSON.parse(one.match(/allowed_mime_types = (\[.*\])/)[1])})`;
-      done({ buckets_created: [id] });
+      const had = (await sql`select 1 from ${t}.buckets where id = ${id}`).length; // 3.4.0: 이미 있으면 --yes 일 때 설정을 덮음(Updating Storage bucket)
+      await sql`insert into ${t}.buckets values (${id}, ${/public = true/.test(one)}, ${Number(one.match(/file_size_limit = "(\d+)MiB"/)[1]) * 1024 * 1024}, ${JSON.parse(one.match(/allowed_mime_types = (\[.*\])/)[1])})
+        on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types`;
+      done(had ? { buckets_updated: [id] } : { buckets_created: [id] });
     } else if (args[1] === "rm") {
       const deleted = [];
       for (const [b, p] of pos.map(ss)) deleted.push(...(await sql`delete from ${t}.objects where bucket_id = ${b} and name = ${p} returning name`).map((r) => r.name));

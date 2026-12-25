@@ -446,14 +446,14 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
       const d = await copyFiles(pairs, dead, { url: newC.url, key: FAKE_KEY }, false) as unknown as Record<string, unknown> & { errors: string[] };
       eq([d.failed, kinds(d, false)], [pairs.length, pairs.length], JSON.stringify(d));
       ok(d.errors.length > 0 && d.errors.every((e) => !e.includes(String(deadPort))), "닿지 못한 주소가 오류 글에 없음 " + JSON.stringify(d.errors));
-      // 저장소 한도 읽기가 500 이면 조용히 18MB 로 넘기지 않고 멈춤 · 저장소 한도가 서버 규칙보다 넓어도 서버 규칙(18MB)으로 거름(검수 K7 낮음 2)
+      // 저장소 한도 읽기가 500 이면 조용히 18MB 로 넘기지 않고 멈춤 · 저장소 한도가 서버 규칙보다 넓어도 서버 규칙(30MB)으로 거름(검수 K7 낮음 2)
       const bad = port(), ac2 = new AbortController();
       Deno.serve({ port: bad, signal: ac2.signal, onListen: () => {} }, () => new Response("{}", { status: 500 }));
       await rejects(() => copyFiles(pairs, src, { url: `http://localhost:${bad}`, key: FAKE_KEY }, false), /한도를 읽지 못했습니다\(500\)/);
       ac2.abort();
       newC.buckets.set("records", { public: false, limit: 50 * 1024 * 1024, mime: ["application/pdf"] });
-      oldC.files.set("sci_student_records/gasang/s1.pdf", new Uint8Array(19 * 1024 * 1024).fill(32).map((x, i) => (i < 5 ? "%PDF-".charCodeAt(i) : x)));
-      eq((await copyFiles(pairs, src, { url: newC.url, key: FAKE_KEY }, false)).too_big, 1, "50MB 저장소여도 19MB 생기부는 서버 규칙(18MB)으로 too_big");
+      oldC.files.set("sci_student_records/gasang/s1.pdf", new Uint8Array(31 * 1024 * 1024).fill(32).map((x, i) => (i < 5 ? "%PDF-".charCodeAt(i) : x)));
+      eq((await copyFiles(pairs, src, { url: newC.url, key: FAKE_KEY }, false)).too_big, 1, "50MB 저장소여도 31MB 생기부는 서버 규칙(30MB)으로 too_big");
     } finally {
       ac.abort(); await oldC.close(); await newC.close();
     }

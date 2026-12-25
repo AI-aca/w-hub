@@ -301,6 +301,8 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await idle(page);
   const areaRows = page.locator(".content tbody tr").filter({ hasText: "영역 닫기" });
   await expect.poll(() => areaRows.count(), { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
+  await expect(areaRows.first(), "닫았는지 열었는지 읽힘('기타 항목: 아니요'로 나오던 것)").toContainText("상태: 닫힘");
+  await expect(areaRows.first()).not.toContainText("기타 항목");
   const nLogArea = await areaRows.count();
   expect(nLogCen, "센터 사용 안 함 기록").toBeGreaterThanOrEqual(1);
   expect(nLogBad, "차단 기록").toBeGreaterThanOrEqual(1);
