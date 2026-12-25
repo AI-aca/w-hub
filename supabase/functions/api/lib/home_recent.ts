@@ -10,6 +10,7 @@
 import type { Tx } from "./db.ts";
 import type { AreaAccess } from "./perm.ts";
 import { inCenters } from "./perm.ts";
+import { actionName } from "./action_names.ts";
 import { EV } from "./class_words.ts";
 import { paperLogReady } from "./paper_cells.ts";
 import { changeLogReady } from "./class_change.ts";
@@ -145,7 +146,7 @@ export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: n
     for (const l of logs) {
       const r = ALLOW.get(`${l.area}|${l.action}`), d = (l.detail ?? {}) as Record<string, unknown>;
       if (!r || typeof d !== "object" || Array.isArray(d)) continue;
-      cand.push({ at: iso(l.at), did: String(l.action), area: r.area, kind: r.kind, a: d[r.key], b: r.key2 ? d[r.key2] : undefined, key: r.kind === "paper" ? d.key : undefined });
+      cand.push({ at: iso(l.at), did: actionName(String(l.action)), area: r.area, kind: r.kind, a: d[r.key], b: r.key2 ? d[r.key2] : undefined, key: r.kind === "paper" ? d.key : undefined });
     }
     const fresh = cand.filter((c) => { const k = pkOf(c); return k != null && !looked.has(k) && !!looked.add(k); });
     for (const [k, h] of await resolve(tx, ws, S, fresh)) hit.set(k, h);
