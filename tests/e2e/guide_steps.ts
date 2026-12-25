@@ -1897,7 +1897,7 @@ export async function skeleton(page: Page): Promise<string[]> {
   const read = () => page.evaluate((data) => {
     const out: string[] = [];
     // 학생 화면 탭 아래 한 줄의 마지막 저장 날(입시 자소서 탭 '저장 3.2')도 값 — 선생님이 저장하면 찍는 날이 들어간다
-    const clean = (t: string) => { let x = t.replace(/\s+/g, " ").trim(); for (const d of data) x = x.split(d).join("＊"); return x.replace(/센터 \d+/g, "＊").replace(/\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2}/g, "＊")
+    const clean = (t: string) => { let x = t.replace(/\s+/g, " ").trim(); for (const d of data) x = x.split(d).join("＊"); return x.replace(/센터 \d+/g, "＊").replace(/\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2}/g, "＊").replace(/\b\d{1,2}-\d{1,2} \d{2}:\d{2}/g, "＊")
       .replace(/(\d+회차) \S+ 커트라인/g, "$1 ＊ 커트라인")
       .replace(/저장 \d{1,2}\.\d{1,2}$/, "저장 ＊"); }; // 커트라인 그룹 이름은 서버 자료(값) — 지역 이름이 화면 뼈대 파일(공개)에 남지 않게 // 날짜·시각은 값(브라우저 시간대에 따라 글자가 다름 — CI 는 UTC)
     const add = (k: string) => { if (!out.includes(k)) out.push(k); };

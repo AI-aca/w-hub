@@ -19,16 +19,11 @@ test.afterAll(resetDb);
 const CLIPS = `${import.meta.dirname}/../../web/src/shell/guide/clips`;
 const PRINTS = `${CLIPS}/prints.json`;
 const REC = process.env.GUIDE_CLIPS === "1";
-// 쉬는 중(총괄 공통 규칙, 2026-12-20 — 원장님 말씀 "두 번 일하지 않기"): 사용 안내 글·그림은 맨 끝 단계로 미뤘다. 화면을 바꾸는 동안
-//   ② 단계 끝까지 눌러 보기는 돌리지 않는다(지우지 않음. ① 단계·그림 짝 검사는 2026-12-25 사용 안내를 맞추며 다시 켰다 — 화면을 누르지 않아 화면이 바뀌어도 실패하지 않는다). 다시 켤 조건: 맨 끝 사용 안내 단계에서 글·그림을 고치고 다시 찍을 때
-//   PAUSED 를 false 로( GUIDE_CLIPS=1 로 찍을 때는 늘 돈다). 규칙바꾼기록 28절.
-const PAUSED = !REC;
 // GUIDE_ONLY=c-dash,c-focus : 그 일(하려는 일 id)의 그림만 새로 찍는다. 앞 일이 넣은 자료를 뒤 일이 쓰므로 나머지도 눌러는 보되 찍지 않고, 그림 · 지문은 있던 것을 둔다
 const ids = (v?: string): string[] => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const ONLY = ids(process.env.GUIDE_ONLY);
 // GUIDE_SKIP=c-pick,… : 누르지도 않고 건너뛴다(GUIDE_ONLY 와 함께, 고른 일이 그 일의 자료를 쓰지 않을 때만 — 짧게 끝내려고)
 const SKIP = ONLY.length ? ids(process.env.GUIDE_SKIP) : [];
-const PAUSE_WHY = "사용 안내 단계 눌러 보기는 맨 끝 단계까지 쉼(규칙바꾼기록 28절)";
 const MAX = 300 * 1024;
 const CLIP_SIZE = { width: 720, height: 450 };
 const OUT = process.env.SHOTS_DIR;
@@ -65,8 +60,7 @@ test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(300KB 이�
 test.describe(() => {
   test.use({ viewport: { width: 1280, height: 800 } });
   test(`단계마다 실제 화면을 끝까지 눌러 봄(단추가 없어지면 실패, 화면 뼈대가 달라지면 다시 찍어야 함)${REC ? " + 영상 찍기" : ""}`, async ({ page }, info) => {
-    test.skip(PAUSED, PAUSE_WHY);
-    test.setTimeout(REC ? 3_000_000 : 300_000);
+    test.setTimeout(REC ? 3_000_000 : 900_000);
     await prepare(page);
     if (REC) await page.addInitScript(CURSOR);
     // 찍을 때는 움직임 줄이기(app.css 한곳에서 시간으로 도는 움직임을 끔): 서버를 기다리는 동안 도는 저장 막대·창 열림 움직임이 그림 크기를 키워
