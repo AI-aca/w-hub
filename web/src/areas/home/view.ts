@@ -225,13 +225,15 @@ export function homeView(app: App): View {
   // '쓸 수 있는 메뉴가 없음'은 위 띠에 홈 말고 보이는 메뉴가 하나도 없을 때만(서버 카드·할 일이 비었다고 메뉴가 없는 것은 아님 — 둘러보기 H1)
   const menus = visibleMenus(app).filter((m) => m.key !== "home");
   const empty = !menus.length;
+  // 권한은 있는데 그 메뉴를 아직 켜지 않은 때와 권한이 없는 때를 가린다(작업공간 B 걷기 12-26 — 권한이 있는데 '권한을 요청하세요'라고 하던 것)
+  const off = empty && app.me.areas.some((a) => a.workspace_id === app.ws && !a.ready && can(app, a.area, "viewer"));
   // '이어서 하기(내가 고친 것)'는 이 작업공간에서 고칠 권한이 하나라도 있을 때만(모든 영역이 보기뿐이면 고친 것이 생길 수 없다 — 둘러보기 H2)
   const edits = app.me.user.is_owner || menus.some((m) => m.areas.some((a) => can(app, a, "editor")));
   return {
     solo: true,
     main: html`${title}
     <div class="content home">
-      ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 관리자에게 권한을 요청하세요.</div></div>` : html`
+      ${empty ? html`<div class="card"><div class="cb home-none">${off ? "권한은 받았지만 이 작업공간에서 아직 켜지 않은 메뉴입니다. 원장님이 메뉴를 켜면 위에 나타납니다." : "이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 관리자에게 권한을 요청하세요."}</div></div>` : html`
       ${progPart(app, d.progress, cardPanels(d.cards, [...(d.progress ?? []).map((p) => p.key), ...(d.roster ? ["students"] : [])]), d.roster)}
       <div class="hm-body ${edits ? "two" : ""}" ?data-flow=${edits}>${todosPart(app, d.todos)}${edits ? recentPart(app, d.recent) : nothing}</div>`}${fillLater()}
     </div>`,

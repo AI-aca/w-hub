@@ -93,8 +93,8 @@ export function recordPart(app: App, id: string): StuPart {
   };
 }
 
-/** 학생 권한의 센터 밖 학생(stuSlot.away)에게 학생 화면 링크 대신 보일 글 */
-export const AWAY = "담당 센터 밖 학생이라 학생 화면은 열 수 없습니다";
+/** 학생 화면을 열 수 없는 학생(stuSlot.away)에게 링크 대신 보일 글 — 학생 권한이 아예 없는 것과 학생 권한의 센터 밖인 것을 가린다(작업공간 B 걷기 12-26) */
+export const awayWhy = (app: App): string => (can(app, "students", "viewer") ? "담당 센터 밖 학생이라 학생 화면은 열 수 없습니다" : "학생 권한이 없어 학생 화면은 열 수 없습니다. 이름·학교·연락처는 학생 입력 권한이 있으면 여기서 고칩니다");
 
 /** [정보 고치기]: 학생을 받는 중(단추 막음) */
 let editWait = false;
@@ -111,7 +111,7 @@ function infoCard(app: App, s: { id: string; name: string; school_name: string; 
         // 화면을 옮기지 않고 같은 [학생 정보 고치기] 창(뼈대 9절). 받는 동안 단추를 막고, 받는 사이 다른 창이 떴으면 열지 않음. 닫히면 이 화면을 새 값으로
         ? html`<button class="btn sm" ?disabled=${editWait} @click=${(e: Event) => void editHere(app, s.id, e.currentTarget as HTMLElement)}>${editWait ? "여는 중…" : "정보 고치기"}</button>`
         : nothing}
-      ${stuSlot.away.has(s.id) ? html`<span class="note">${AWAY}</span>` // 학생 권한의 센터 밖 학생: 학생 화면이 열리지 않음(studentGet 403)
+      ${stuSlot.away.has(s.id) ? html`<span class="note">${awayWhy(app)}</span>` // 학생 권한의 센터 밖 학생: 학생 화면이 열리지 않음(studentGet 403)
         : can(app, "students", "viewer") ? html`<a class="lnk" href=${href(app.ws, "students", s.id)}>학생 화면에서 보기</a>` : nothing}</div>
     <div class="cb tbox"><table class="t"><tbody>
       <tr><th style="width:120px;text-align:left">메모</th><td style="white-space:pre-wrap">${s.memo || html`<span class="note">없음</span>`}</td></tr>

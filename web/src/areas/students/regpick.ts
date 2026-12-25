@@ -1,13 +1,13 @@
 // [학생 등록] 창의 셋째 탭 '이미 있는 학생'(찾기 시험 A · B22): 입시 메뉴에서 연 창에서만. 학생 명단에 이미 있는 학생을 골라 입시 명단에 넣는다(새 학생을 만들지 않음).
 //   서버 길은 여러 명 등록과 같다(studentBulkSave 의 existing_id 줄 — 권한·센터 범위·보관 학생 거절·같은 학년도 등록 줄이 있으면 그대로 두기가 같음).
-//   입시 등록은 학생 관리 권한(관리)일 때만 — 아니면 까닭을 보이고 단추를 막는다(여러 명 등록의 체크칸과 같은 규칙).
+//   입시 등록은 할 수 있을 때만(shell/studentreg.ts admRegOk) — 아니면 까닭을 보이고 단추를 막는다(여러 명 등록의 체크칸과 같은 규칙).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { errMsg, toast } from "../../shared/ui/ui";
-import { can, centersOf, type App } from "../../shell/app";
-import type { StudentRegOpt } from "../../shell/studentreg";
+import { centersOf, type App } from "../../shell/app";
+import { ADM_REG_WHY, admRegOk, type StudentRegOpt } from "../../shell/studentreg";
 
 interface Stu { id: string; name: string; name_no: number; school_name: string; center_id: number | null; entry_year: number | null; status: string }
 type Res = { key: string; result: string; sci?: boolean; message?: string };
@@ -30,7 +30,7 @@ async function load(P: PickState, redraw: () => void): Promise<void> {
 /** body = 창 본문 · foot = 아래 줄([취소]·[입시 명단에 넣기]) */
 export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () => void, close: () => void, cancel: () => void): { body: TemplateResult; foot: TemplateResult } {
   if (P.rows === null && !P.err) { P.err = " "; void load(P, redraw); } // 한 번만 부름(받는 동안 err = 빈칸 한 개)
-  const admin = can(app, "students", "admin"), fo = app.ws === "yonsei";
+  const canReg = admRegOk(app), fo = app.ws === "yonsei";
   const what = fo ? "외고·국제고" : "영재학교·과학고";
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "센터 없음";
   const text = (s: Stu) => `${s.name}${s.name_no ? ` (${s.name_no})` : ""}${s.school_name ? ` · ${s.school_name}` : ""} · ${cn(s.center_id)}`;
@@ -40,7 +40,7 @@ export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () =>
   const choose = (s: Stu) => () => { P.id = s.id; P.note = ""; if (!P.yearSet) P.year = admYearOf(s.entry_year); redraw(); };
   const body = html`<div class="card" aria-label="이미 있는 학생"><div class="cb">
     <p class="note" style="margin:0 0 10px">학생 명단에 이미 있는 학생을 골라 ${what} 입시 명단에 넣습니다. 새 학생을 만들지 않습니다.</p>
-    ${admin ? nothing : html`<div class="callout al-in" role="status">입시 명단에 넣기는 학생 관리 권한(관리)이 있어야 합니다. 관리자에게 요청하세요.</div>`}
+    ${canReg ? nothing : html`<div class="callout al-in" role="status">${ADM_REG_WHY} 관리자에게 요청하세요.</div>`}
     <div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px">
       <input type="search" aria-label="학생 검색" placeholder="학생 이름·학교" style="flex:1 1 200px;min-width:0;margin:0" .value=${live(P.q)} @input=${(e: Event) => { P.q = (e.target as HTMLInputElement).value; redraw(); }}>
       <label style="display:flex;gap:6px;align-items:center;white-space:nowrap">입시 학년도
@@ -74,6 +74,6 @@ export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () =>
     if (P.alive) redraw(); else if (P.note) toast(`입시 명단에 넣기: ${P.note}`, "bad", { away: true });
   };
   const foot = html`<button class="btn" type="button" @click=${cancel}>취소</button>
-    <button class="btn pri" type="button" data-act="reg-pick-save" ?disabled=${P.busy || !admin || !one} @click=${() => void send()}>${P.busy ? "넣는 중…" : "입시 명단에 넣기"}</button>`;
+    <button class="btn pri" type="button" data-act="reg-pick-save" ?disabled=${P.busy || !canReg || !one} @click=${() => void send()}>${P.busy ? "넣는 중…" : "입시 명단에 넣기"}</button>`;
   return { body, foot };
 }

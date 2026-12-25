@@ -19,6 +19,7 @@ import { api } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+import { ADM_REG_WHY, admRegOk } from "../../shell/studentreg";
 import { accessOf, can, centersOf, myCenters } from "../../shell/app";
 import { gradeYear } from "../../shared/core/grade";
 import { grow } from "../../shared/ui/textbox";
@@ -82,7 +83,7 @@ const blank = (l: Line) => !l.name.trim() && !l.school.trim() && !l.grade;
 
 /** 등록 칸 한 벌(창의 탭마다 하나 — 탭을 오가도 쓴 줄이 남음, #199 검수 1). alive = 그 창이 열려 있음(닫힌 뒤 온 응답은 그 창에 쓰지 않음, 검수 6) */
 export interface BulkState { one: boolean; lines: Line[]; center: string; sci: boolean; year: string; year0: string; yearSet: boolean; work: "manage" | "record"; busy: boolean; note: string; alive: boolean; schools: string[] }
-/** 입시 화면에서 열 때(항목 117): 입시 등록을 켜 두고(관리 권한일 때) 그 메뉴의 구분·학년도를 미리 고름 */
+/** 입시 화면에서 열 때(항목 117): 입시 등록을 켜 두고(등록할 수 있을 때 — admRegOk) 그 메뉴의 구분·학년도를 미리 고름 */
 export interface BulkOpt { one?: boolean; sci?: boolean; work?: "manage" | "record"; year?: string; schools?: string[] }
 /** 새 칸 한 벌 — 원본처럼 처음 3줄(한 명 탭은 1줄) */
 export function bulkNew(app: App, o: BulkOpt = {}): BulkState {
@@ -90,7 +91,7 @@ export function bulkNew(app: App, o: BulkOpt = {}): BulkState {
   // [여러 명] 탭의 기본 센터는 비워 두고 고르게 한다(첫 센터가 미리 골라져 있어 센터를 안 보고 넣으면 그 센터로 들어가던 것 — 학생 걷기 12-23). 센터가 하나뿐인 계정은 그 센터
   const center = o.one || cens.length === 1 ? first : "";
   return { one: !!o.one, lines: fresh({ one: !!o.one, center: first }), center,
-    sci: !!o.sci && admWs(app) && can(app, "students", "admin"), year: o.year || admYearOf(null), year0: o.year || admYearOf(null), yearSet: false,
+    sci: !!o.sci && admWs(app) && admRegOk(app), year: o.year || admYearOf(null), year0: o.year || admYearOf(null), yearSet: false,
     work: app.ws === "yonsei" ? "manage" : o.work ?? (app.route.q.w === "record" ? "record" : "manage"), busy: false, note: "", alive: true, schools: o.schools ?? [] };
 }
 /** 학년(또는 중1 입학 연도)을 고르면 입시 학년도도 그 학년에 맞춘다(중3 = 다음 학년도, 총괄 12-25). 학년도를 사람이 고친 뒤에는 그대로.
@@ -107,7 +108,7 @@ export const bulkDirty = (F: BulkState): boolean => F.lines.some((l) => !blank(l
  *  body = 창 본문(.db 안), foot = 아래 줄(.df — [취소]·[등록], 줄이 늘어도 늘 보임 · 검수 7) */
 export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: boolean, finished: boolean) => void, cancel: () => void): { body: TemplateResult; foot: TemplateResult; submit: () => void } {
   const cens = myCenters(app, "students"), oneCenter = centersOf(app).length <= 1, noCenter = cens.length === centersOf(app).length;
-  const admin = can(app, "students", "admin"), fo = app.ws === "yonsei", admOk = admWs(app), admEd = admEdit(app);
+  const canReg = admRegOk(app), fo = app.ws === "yonsei", admOk = admWs(app), admEd = admEdit(app);
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "센터 없음";
   const redraw = () => app.redraw();
   const add = (n: number) => { for (let i = 0; i < n; i++) F.lines.push(line()); redraw(); };
@@ -171,13 +172,13 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
         <span class="note">줄마다 센터를 따로 고르지 않으면 이 센터로 등록합니다.</span>`}
     </div>`}
     ${admOk ? html`<div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:4px">
-        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" aria-label=${`${fo ? "외고·국제고" : "영재학교·과학고"} 입시 등록까지 함께`} .checked=${live(F.sci)} ?disabled=${!admin}
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" aria-label=${`${fo ? "외고·국제고" : "영재학교·과학고"} 입시 등록까지 함께`} .checked=${live(F.sci)} ?disabled=${!canReg}
           @change=${(e: Event) => { F.sci = (e.target as HTMLInputElement).checked; redraw(); }}><b>${fo ? "외고·국제고" : "영재학교·과학고"} 입시 등록까지 함께</b></label>
         ${F.sci ? html`<label style="display:flex;gap:6px;align-items:center">입시 학년도
           ${admYearSel({ value: F.year, style: "width:auto", onChange: (v) => { F.year = v; F.yearSet = true; } })}</label>
           ${fo ? nothing : html`<label style="display:flex;gap:6px;align-items:center;white-space:nowrap">입시 구분<select class="sel" aria-label="입시 구분" style="margin:0" .value=${live(F.work)} @change=${(e: Event) => { F.work = (e.target as HTMLSelectElement).value as "manage" | "record"; redraw(); }}>
             <option value="manage">입시 관리(생기부 + 자소서·면접·합불·링크)</option><option value="record">생기부 진단만</option></select></label>`}` : nothing}
-        ${admin ? nothing : html`<span class="note">입시 등록은 관리 권한이 있어야 합니다.</span>`}
+        ${canReg ? nothing : html`<span class="note">${ADM_REG_WHY}</span>`}
       </div>` : nothing}
     <div role="table" aria-label="등록할 학생" style="display:flex;flex-direction:column;gap:6px">
       ${F.lines.map((l, i) => html`<div role="row" style=${`display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0${F.one ? "" : ";border-top:1px solid var(--line)"}`}>

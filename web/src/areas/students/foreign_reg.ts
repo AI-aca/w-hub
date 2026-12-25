@@ -12,6 +12,7 @@ import { admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { ask, errMsg, nw, openDialog, personName, toast, ymd } from "../../shared/ui/ui";
 import { ARCHIVED_NOTE, endAsk, linksNote } from "./tracks";
 import { accessOf, can, type App } from "../../shell/app";
+import { admRegNote, admRegOk } from "../../shell/studentreg";
 import type { Student } from "./state";
 
 /** 입시 등록 줄 하나(서버 admRegsOf) */
@@ -35,7 +36,7 @@ export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { bu
     return html`<div class="card stu-card" aria-label=${KO} data-testid="stu-foreign-reg"><div class="ch"><h3>${KO}</h3></div>
       <div class="cb"><span class="note">입시 메뉴가 아직 열리지 않아 입시 등록을 할 수 없습니다.</span></div></div>`;
   }
-  const admin = can(app, "students", "admin"), archived = s.status === "archived";
+  const admin = can(app, "students", "admin"), canReg = admRegOk(app, s.center_id), note = admRegNote(admin, canReg), archived = s.status === "archived";
   const flip = async (g: ForeignReg) => {
     if (o.busy) return;
     const to = g.status === "active" ? "done" : "active";
@@ -57,10 +58,11 @@ export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { bu
           ${admin && !(archived && g.status !== "active") ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => void flip(g)}>${g.status === "active" ? "끝냄" : "다시 관리"}</button>
             ${qtip(g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봅니다(삭제하지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다.")}` : nothing}</div>`)
         : html`<span class="note">${KO}에 등록되지 않았습니다.</span>`}
-      ${admin && archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>`
-        : admin
+      ${canReg && archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>`
+        : canReg
         ? html`<div style="margin-top:6px"><button class="btn sm" ?disabled=${o.busy} @click=${() => regDialog(app, s, regs, o.reload)}>${active ? "다른 학년도 입시 등록" : "입시 등록"}</button></div>`
-        : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 필요합니다.</div>`}
+        : nothing}
+      ${note ? html`<div class="note" style="margin-top:6px">${note}</div>` : nothing}
     </div></div>`;
 }
 

@@ -53,10 +53,12 @@ test("준비: 입력 계정(학생 입력만)·입시 영역 켜기(시험 DB �
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
   const owner = P.owner = await token(request, "owner@test.kr", "원장");
   P.centers = ((await (await request.post(API, { headers: { origin: WEB }, data: { action: "me", token: owner } })).json()).centers as J[]).filter((c) => c.workspace_id === "weiz");
-  await token(request, "sb-ed@test.kr", "학생입력");
-  const r = await request.post(API, { headers: { origin: WEB }, data: { action: "userSave", token: owner, email: "sb-ed@test.kr", status: "approved",
-    memberships: [{ workspace_id: "weiz", area: "students", role: "editor", center_ids: null }, { workspace_id: "weiz", area: "admission", role: "editor", center_ids: null }] } });
-  expect(r.status()).toBe(200);
+  for (const [email, name, role] of [["sb-ed@test.kr", "학생입력", "editor"], ["sb-vw@test.kr", "입시보기", "viewer"]]) {
+    await token(request, email, name);
+    const r = await request.post(API, { headers: { origin: WEB }, data: { action: "userSave", token: owner, email, status: "approved",
+      memberships: [{ workspace_id: "weiz", area: "students", role: "editor", center_ids: null }, { workspace_id: "weiz", area: "admission", role, center_ids: null }] } });
+    expect(r.status()).toBe(200);
+  }
 });
 
 test("여러 명(관리): 3줄 → + 5줄 → 한 번에 등록 · 이름 비어 있음 줄만 남음 · 입시 등록까지 함께", async ({ page, request }) => {
@@ -125,18 +127,39 @@ test("같은 학생으로 보이는 줄: 저장하지 않고 고르게 — 이�
   expect((await people(request, "벌크나")).map((r) => r.name_no).sort()).toEqual([0, 1]);
 });
 
-test("입력 권한: 학생만 저장(입시 등록 켜기는 꺼져 있고 이유가 보임) · 입시 화면 왼쪽 위 [+ 학생 등록] 창의 '여러 명' 탭", async ({ page, request }) => {
-  await open(page, "sb-ed@test.kr", "/#/weiz/record");
+test("학생 입력 + 입시 보기: 학생만 저장(입시 등록 켜기는 꺼져 있고 이유가 보임) · 입시 화면 왼쪽 위 [+ 학생 등록] 창의 '여러 명' 탭", async ({ page, request }) => {
+  await open(page, "sb-vw@test.kr", "/#/weiz/record");
   // 항목 117: 입시 목록의 [학생 여러 명 등록] 링크 → 왼쪽 위 [+ 학생 등록] 창(한 명 / 여러 명 탭, 같은 칸)
   await page.getByRole("button", { name: "+ 학생 등록" }).click();
   await page.getByRole("dialog", { name: "학생 등록" }).getByRole("tab", { name: "여러 명" }).click();
   await expect(form(page).getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeDisabled();
-  await expect(form(page)).toContainText("입시 등록은 관리 권한이 있어야 합니다.");
+  await expect(form(page)).toContainText("입시 등록은 학생 관리 권한, 또는 학생 입력과 입시 입력 권한이 함께 있어야 합니다.");
   await row(page, 1, "이름").fill("벌크라");
   await form(page).getByLabel("기본 센터").selectOption({ index: 2 }); // 기본 센터는 비어 있어 골라야 넣음(0 고르세요 · 1 센터 없음 · 2 첫 센터)
   await regBtn(page).click();
   await expect(page.locator("#toasts")).toContainText("1명을 등록했습니다.");
   expect(await count(request, "벌크라")).toBe(1);
+});
+
+test("학생 입력 + 입시 입력(관리 아님): 입시 메뉴의 [+ 학생 등록]에서 입시 등록이 켜진 채 열리고 등록하면 목록에 나옴 · 학생 화면에는 [입시 등록]만 있고 [끝냄] · [보관]은 없음(목록 19)", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await open(page, "sb-ed@test.kr", "/#/weiz/apply");
+  await page.getByRole("button", { name: "+ 학생 등록" }).click();
+  const d = page.getByRole("dialog", { name: "학생 등록" });
+  await expect(d.getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeChecked();
+  await expect(d.getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeEnabled();
+  await d.getByLabel("1번째 줄 이름").fill("벌크선생");
+  await d.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished))); // 창이 다 열린 뒤
+  await page.screenshot({ path: `${process.env.SHOTS_DIR ?? "test-results/shots"}/adm_reg_teacher_1707.png` });
+  await regBtn(page).click();
+  await expect(page.locator("#toasts")).toContainText("등록까지)");
+  await expect(page.locator(".content table.t tbody tr").filter({ hasText: "벌크선생" })).toHaveCount(1, { timeout: 20_000 }); // 등록 뒤 목록을 다시 받음
+  await page.goto("/#/weiz/students");
+  await page.locator(".content table.t tbody").getByText("벌크선생").first().click();
+  await expect(page.getByRole("button", { name: "다른 학년도 입시 등록" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "끝냄", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "보관", exact: true })).toHaveCount(0);
+  await expect(page.locator("main")).toContainText("입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다.");
 });
 
 test("좁은 화면(390px): 한 줄의 칸이 아래로 접히고 옆으로 넘치지 않음", async ({ page }) => {
