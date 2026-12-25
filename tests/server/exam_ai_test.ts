@@ -20,6 +20,7 @@ import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
 import { serveHomepage } from "./fake_homepage.ts";
 import { CENTER_CODES } from "../../supabase/functions/api/lib/homepage_push.ts";
 import { judgeMeta, mergeMeta, normField, normSchool } from "../../supabase/functions/api/lib/exam_ai_meta.ts";
+import type { Question } from "../../supabase/functions/api/lib/paper_calc.ts";
 import { testPort } from "../local/ports.mjs";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
@@ -942,6 +943,14 @@ Deno.test({ name: "⑭ 교착(검수 dialog159 의 DB 기록): 분석 취소(분
   const open2 = await sql`select count(*)::int as n from core.jobs where area = 'exam_analysis' and (target->>'run_id')::bigint = ${id} and status in ('queued', 'running')`;
   eq(open2[0].n, 0, "이 분석의 작업이 모두 끝남");
 }});
+
+Deno.test("영어 총평 통계: 단원 없이 유형 · 출처, 하나도 적지 않은 칸은 뺌", async () => {
+  const { englishStats } = await import("../../supabase/functions/api/lib/exam_ai.ts");
+  const e = (x: Partial<Question>) => ({ no: "1", form: "객관식", source: "", qtype: "어법", unit: "", difficulty: "중", variant: "", content: "", note: "", ...x }) as Question;
+  const st = englishStats([e({}), e({ qtype: "어휘" }), e({ difficulty: "상" }), e({})], ["상", "중", "하"]);
+  eq(Object.keys(st).sort(), ["difficulty", "form", "qtype", "total"]);
+  eq((st as unknown as { qtype: unknown }).qtype, [{ name: "어법", count: 3, ratio: 75 }, { name: "어휘", count: 1, ratio: 25 }]);
+});
 
 Deno.test({ name: "정리", ...opts, fn: async () => {
   await sql.end();

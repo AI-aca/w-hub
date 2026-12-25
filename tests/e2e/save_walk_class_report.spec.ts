@@ -288,7 +288,7 @@ test("학기 모의고사 풀기: 묻기 · 서버 오류·끊김이면 남음 �
   await call(request, "termMockSave", { term_id: S.term, id: r.id, ver: r.ver, assessment_id: r.assessment_id, on_date: r.own_date ?? "", rank_basis: "all" });
   await sent(page, "termMockDelete", off);
   await noFalseSaved(page, /풀었습니다/);
-  await expect(row.getByLabel("3회차 석차 기준"), "다른 창이 바꾼 기준을 받아 옴").toHaveValue("all", { timeout: 15_000 });
+  await expect(row.getByLabel("3회 석차 기준"), "다른 창이 바꾼 기준을 받아 옴").toHaveValue("all", { timeout: 15_000 });
   expect(await rounds()).toHaveLength(3);
   await sent(page, "termMockDelete", off);
   await expect(tb.locator("tbody tr")).toHaveCount(2, { timeout: 15_000 });

@@ -60,7 +60,7 @@ async function loadSettings(app: App, keep = ""): Promise<void> {
 /** 입시 설정 › [공통과제] 탭 */
 /** 면접 › 공통과제 화면(작업공간 B, 관리). 작업공간 A 와 관리 권한이 없으면 공용 안내 */
 export function asgMain(app: App): TemplateResult {
-  const go = { href: admHref(app.ws, "interviews"), label: "예상질문·답변으로 가기" };
+  const go = { href: admHref(app.ws, "interviews"), label: "예상질문·답으로 가기" };
   if (app.ws !== "yonsei") return deniedMain({ kind: "missing", msg: "공통과제는 작업공간 B 에만 있습니다.", go });
   if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "공통과제 정하기는 입시 관리 권한이 있는 분만 할 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go });
   // 학년도 = 왼쪽 '입시 학년도'(화면 안 고르기 없음, 항목 117 E5). 왼쪽 고르기에 공용 범위 + 과제가 있는 학년도를 더하고, 고친 것이 있으면 바꾸기 전에 묻는다

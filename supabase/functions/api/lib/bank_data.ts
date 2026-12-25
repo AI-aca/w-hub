@@ -49,7 +49,7 @@ export interface PaperRow { id: number; name: string; assessment_id: number | nu
 export async function paperOf(tx: Tx, ws: string, id: unknown, live = true, lock = false): Promise<PaperRow> {
   const pid = numIn(id, "시험지 번호");
   const [p] = await tx`select id::int as id, name, assessment_id::int as assessment_id, deleted_at, ver from bank.papers where id = ${pid} and workspace_id = ${ws} ${lock ? tx`for no key update` : tx``}`;
-  if (!p || (live && p.deleted_at)) fail("없는 시험지입니다. 목록을 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+  if (!p || (live && p.deleted_at)) fail("없는 시험지입니다. 목록을 다시 불러온 뒤 해 주세요.", 404, "not_found");
   return p as PaperRow;
 }
 /** 시험지 잠금(3) → 시험지 줄 잠금(5) 차례로 잡고 줄을 다시 읽는다(잠금을 기다리는 사이 바뀐 ver·이름을 본다 — 검수 Rv285 1) */

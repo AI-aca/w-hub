@@ -254,7 +254,7 @@ test("좁은 화면(390)·150% 확대: 선생님 편집창 · 학생 링크 자�
 test("학생 링크 자소서(1440): 색이 쓰는 칸 안에 · 칠한 곳을 누르면 메모 · 첨삭 메모 목록 → 그 문장 · 영재학교 고르기", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openStu(page);
-  await expect(page.getByLabel("내 자기소개서")).toContainText(GIFT);
+  await expect(page.getByLabel("내 자소서")).toContainText(GIFT);
   await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   const ta = page.getByRole("textbox", { name: "자소서 글" });
   await aligned(ta, "학생 처음");
@@ -415,9 +415,9 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   await shot(page, "14_두학교_영재_제출_경고", false);
   await dlg("최종 제출 — 1차 경고").getByRole("button", { name: "진행" }).click();
   await dlg("최종 제출 — 최종 경고").getByRole("button", { name: "최종 제출" }).click();
-  await expect(page.getByText(`${GIFT} 자기소개서가 잠겼습니다`)).toBeVisible();
+  await expect(page.getByText(`${GIFT} 자소서가 잠겼습니다`)).toBeVisible();
   expect(await st()).toEqual({ sci: "작성전", gift: "최종제출" });
-  await expect(page.getByRole("alert").filter({ hasText: "[최종 제출 완료]" })).toContainText(`${GIFT} 자기소개서는 최종 제출되었습니다`);
+  await expect(page.getByRole("alert").filter({ hasText: "[최종 제출 완료]" })).toContainText(`${GIFT} 자소서는 최종 제출되었습니다`);
   await expect(ta).toHaveAttribute("readonly", "");
   await expect(page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" })).toHaveCount(0);
   await shot(page, "15_두학교_영재_제출뒤");
@@ -445,11 +445,11 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   await expect(dlg("최종 제출 — 1차 경고")).toContainText(`${SCH} 자소서를 최종 제출합니다`);
   await dlg("최종 제출 — 1차 경고").getByRole("button", { name: "진행" }).click();
   await dlg("최종 제출 — 최종 경고").getByRole("button", { name: "최종 제출" }).click();
-  await expect(page.getByText(`${SCH} 자기소개서가 잠겼습니다`)).toBeVisible();
+  await expect(page.getByText(`${SCH} 자소서가 잠겼습니다`)).toBeVisible();
   expect(await st()).toEqual({ sci: "최종제출", gift: "최종제출" });
   await expect(ta).toHaveAttribute("readonly", "");
   await page.getByRole("button", { name: "← 닫기" }).click();
-  const card = page.getByLabel("내 자기소개서");
+  const card = page.getByLabel("내 자소서");
   // 칸은 이름(dt)으로 찾음 — 학생 링크 첫 화면에서 학년도 · 학생명 줄을 뺀 뒤(항목 170 A11 · db285280) 차례 번호가 바뀌어 옛 화면 기준이던 것
   const kv = (k: string) => card.locator(`dt:text-is("${k}") + dd`);
   await expect(kv("최종여부")).toContainText("과학고 최종 제출");

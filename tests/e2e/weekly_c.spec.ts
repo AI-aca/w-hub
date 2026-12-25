@@ -179,7 +179,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   };
   await openStu("강나래");
   await expect(dlg.locator(".rp-page")).toHaveCount(3);
-  await expect(dlg.locator(".rp-sum p")).toHaveText(/강나래 학생은 리포트 1차 기간\(모의고사 1~3회차\)/);
+  await expect(dlg.locator(".rp-sum p")).toHaveText(/강나래 학생은 리포트 1차 기간\(모의고사 1~3회\)/);
   await expect(dlg.locator(".rp-kpi")).toContainText("모의고사 환산 총점 (200)");
   await expect(dlg.locator("svg[aria-label='모의고사 종합 추이(200점)']")).toBeVisible();
   await expect(dlg.locator(".rp-page").nth(1)).toContainText("모의고사 성적표");

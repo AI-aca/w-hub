@@ -103,7 +103,7 @@ export default [
       }
       const id = numIn(body.id, "기준값 번호");
       const [o] = await tx`select id::int as id, day::text as day, regular, special, separate, memo, ver from daily.baselines where id = ${id} and workspace_id = ${ws}`;
-      if (!o) fail("없는 기준값입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+      if (!o) fail("없는 기준값입니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
       if (Number(body.ver) !== o.ver) return { ...(await settingsOut(tx, ws)), conflict: true };
       await openFor(tx, ws, o.day, day);
       if (day !== o.day && (await tx`select 1 from daily.baselines where workspace_id = ${ws} and day = ${day}`).length) fail(`${day} 기준값이 이미 있습니다. 목록에서 그 줄을 고치세요.`, 409, "exists");
@@ -125,7 +125,7 @@ export default [
       const id = numIn(body.id, "기준값 번호");
       await lockBases(tx, ws);
       const [o] = await tx`select id::int as id, day::text as day, regular, special, separate, memo, ver from daily.baselines where id = ${id} and workspace_id = ${ws}`;
-      if (!o) fail("없는 기준값입니다. 다시 불러온 뒤 다시 하세요.", 404, "not_found");
+      if (!o) fail("없는 기준값입니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
       if (Number(body.ver) !== o.ver) return { ...(await settingsOut(tx, ws)), conflict: true };
       const [f] = await tx`select id::int as id from daily.baselines where workspace_id = ${ws} order by day limit 1`;
       if (f.id === id) fail("시작 기준값은 삭제할 수 없습니다(삭제하면 모든 날의 학생수가 빕니다). 날짜나 숫자를 고치세요.", 409, "first_baseline");

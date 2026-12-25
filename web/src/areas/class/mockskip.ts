@@ -53,13 +53,13 @@ export function mockSkipTable(app: App, d: EvResp, r: EvRow): TemplateResult | t
         const state = sk ? html`<b>뺌</b><div class="note">까닭: ${sk.reason || "적지 않음"}${sk.by_name ? ` · ${sk.by_name}` : ""}${sk.at ? ` · ${ymd(sk.at)}` : ""}</div>`
           : t ? "넣음" : html`<span class="note">${!x.has ? "점수 없음" : r.pause?.includes(x.round) ? "휴회(셈에서 뺌)" : "안 봄(미응시 — 셈에서 뺌)"}</span>`;
         const btn = !ed ? nothing : sk
-          ? html`<button class="btn sm" ?disabled=${K.busy} aria-label=${`${x.round}회차 다시 넣기`} @click=${() => void save(app, r, x.id, false, "")}>다시 넣기</button>`
-          : t && !writing ? html`<button class="btn sm" ?disabled=${K.busy} aria-label=${`${x.round}회차 빼기`} @click=${() => { K.open = key; K.why = ""; app.redraw(); }}>이 회차 빼기</button>` : nothing;
+          ? html`<button class="btn sm" ?disabled=${K.busy} aria-label=${`${x.round}회 다시 넣기`} @click=${() => void save(app, r, x.id, false, "")}>다시 넣기</button>`
+          : t && !writing ? html`<button class="btn sm" ?disabled=${K.busy} aria-label=${`${x.round}회 빼기`} @click=${() => { K.open = key; K.why = ""; app.redraw(); }}>이 회차 빼기</button>` : nothing;
         return html`<tr data-round=${x.round} data-skip=${sk ? "1" : "0"}>
           <td class="c" style=${dim}>${x.round}회</td><td style=${dim}>${x.name}${x.date ? html` <span class="note" style="white-space:nowrap">${x.date}</span>` : nothing}</td>
           <td class="num" style=${dim}>${t ? f1(t.comp) : "-"}</td><td style=${sk ? "" : dim}>${state}</td>${ed ? html`<td style="white-space:nowrap">${btn}</td>` : nothing}</tr>
           ${writing ? html`<tr><td colspan=${ed ? 5 : 4}><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <input class="sel" style="flex:1;min-width:200px" aria-label=${`${x.round}회차 빼는 까닭`} maxlength=${WHY_MAX} placeholder="까닭 한 줄(비워도 됩니다)" .value=${live(K.why)}
+            <input class="sel" style="flex:1;min-width:200px" aria-label=${`${x.round}회 빼는 까닭`} maxlength=${WHY_MAX} placeholder="까닭 한 줄(비워도 됩니다)" .value=${live(K.why)}
               @input=${(e: Event) => { K.why = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); void save(app, r, x.id, true, K.why.trim()); } }}>
             <button class="btn pri sm" ?disabled=${K.busy} @click=${() => void save(app, r, x.id, true, K.why.trim())}>빼기 저장</button>
             <button class="btn sm" ?disabled=${K.busy} @click=${() => { K.open = ""; K.why = ""; app.redraw(); }}>취소</button></div></td></tr>` : nothing}`;

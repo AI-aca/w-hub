@@ -37,10 +37,10 @@ const GOALS = {
   ac: (byCount: boolean, cur: number) => byCount ? "수업마다 한 번 이상 발표하는 것" : `수업 참여 등급을 ${keepB(cur, B_PT)}`,
 };
 
-/** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회차', 바꾸기 전과 같음). tw: 테스트 이름(셈 방식에 따라 위클리테스트 · 복습 테스트).
+/** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회', 바꾸기 전과 같음). tw: 테스트 이름(셈 방식에 따라 위클리테스트 · 복습 테스트).
  *  byCount: 발표를 횟수로 세는 과정(act_mode count, 1회 5점)인가 — 발표 글로. 등급 과정(기본값)은 원본의 '적극성'을 입력 칸 이름인 '수업 참여'로 적는다(이름 하나로) */
 export function strengths(r: Row, st: Stats, subjects: Subject[], rn?: (m: number) => string, tw = "복습 테스트", byCount = false): { good: Sw[]; bad: Sw[] } {
-  const RN = rn ?? ((m: number) => `${m}회차`);
+  const RN = rn ?? ((m: number) => `${m}회`);
   const G: Sw[] = [], B: Sw[] = [];
   const push = (d: number, t: string, s: string, g: string, k: Partial<Sw>) => {
     if (d >= 3) G.push({ d, t, s, ...k });
@@ -128,7 +128,7 @@ export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: 
   const x = mean(rs.map((t) => t.comp)), y = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
   const sw = strengths(r, st, subjects, undefined, tw, byCount);
   const diff = (x as number) - ((y ?? 0) as number); // 원본은 null 을 0 으로 계산
-  let s = `${r.name} 학생은 리포트 ${name ?? `${k}차`} 기간(${EV} ${roundsLabel(RR)}회차) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 반 평균 ${f1(y)}점보다 ${f1(Math.abs(diff))}점 ${(x as number) >= (y ?? 0) ? "높습니다" : "낮습니다"}. `;
+  let s = `${r.name} 학생은 리포트 ${name ?? `${k}차`} 기간(${EV} ${roundsLabel(RR)}회) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 반 평균 ${f1(y)}점보다 ${f1(Math.abs(diff))}점 ${(x as number) >= (y ?? 0) ? "높습니다" : "낮습니다"}. `;
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;
   if (sw.bad[0]) s += `${sw.bad[0].s} 부분은 보완이 필요합니다. `; else if (sw.good[0]) s += "뚜렷한 약점 없이 고르게 유지되고 있습니다. ";
   const h = hope1 && schoolOf(hope1) != null ? adm[schoolOf(hope1)!] : null;

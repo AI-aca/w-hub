@@ -6,7 +6,7 @@
 //     실패하면 입력은 칸에 그대로 두고 머리 오른쪽 '저장 안 됨'을 눌러 다시 보낸다.
 //   7-D: '생기부 PDF' 카드(foreign_record.ts) — 업로드·원본 보기·바꾼 글자 보기·AI 자동 채점. AI 채점이 끝나면 점수·카드를 새 결과로 다시 읽고,
 //     채점 입력 칸은 저장하지 않은 고침이 없을 때만 새로 채운다(있으면 '새 AI 진단 결과가 있습니다' + [불러오기], 검수 L-5).
-//   종합 총평(메모 report_md)은 점수 근거 카드 아래 읽기 칸으로 열람 이상 모두에게 보인다(원본 점수 근거 창 'AI 종합 평가 리포트', 검수 M-2). 없으면 칸이 없다.
+//   총평(메모 report_md)은 점수 근거 카드 아래 읽기 칸으로 열람 이상 모두에게 보인다(원본 점수 근거 창 'AI 종합 평가 리포트', 검수 M-2). 없으면 칸이 없다.
 //   성적 누락 안내(원본 backend_logic.js 642~651 보고서 머리 경고): AI 채점이 2-1·2-2·3-1 성적 칸을 못 찾았으면(missing_terms) 점수 카드 아래 안내 · 이력 줄에 '빠진 학기 있음'.
 import { html, nothing, type TemplateResult } from "lit-html";
 import type { StuPart } from "../../shell/stuslot";
@@ -155,9 +155,9 @@ function missingNote(): TemplateResult {
     생기부 PDF 에 그 학기 성적이 있는지 확인해 주세요.</span></div>`;
 }
 
-/** 종합 총평 읽기 칸(열람 이상). 글자로만 넣는다(HTML 로 풀지 않음) · 줄바꿈 그대로 · 긴 낱말도 칸 안에서 꺾음 */
+/** 총평 읽기 칸(열람 이상). 글자로만 넣는다(HTML 로 풀지 않음) · 줄바꿈 그대로 · 긴 낱말도 칸 안에서 꺾음 */
 function reportCard(text: string): TemplateResult {
-  return html`<div class="card" style="margin-bottom:12px" aria-label="종합 총평"><div class="ch"><h3>종합 총평</h3></div>
+  return html`<div class="card" style="margin-bottom:12px" aria-label="총평"><div class="ch"><h3>총평</h3></div>
     <div class="cb"><div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:var(--fs-m)">${text}</div></div></div>`;
 }
 
@@ -187,8 +187,8 @@ function formCard(app: App, id: string): TemplateResult {
         @input=${(e: Event) => { f.att[k] = (e.target as HTMLInputElement).value; touch(); }}></label>`)}</div>
     <label class="fld" style="margin-top:10px"><span>학폭 등 특기사항(점수에는 넣지 않음, 없으면 비움)</span>
       <textarea ${grow()} class="adm-ta" aria-label="학폭 등 특기사항" maxlength="2000" .value=${live(f.sv)} @input=${(e: Event) => { f.sv = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
-    <label class="fld" style="margin-top:10px"><span>종합 총평(선택)</span><div class="note">열람 권한 이상 모두 읽습니다. AI 진단이면 AI 가 쓴 총평입니다.</div>
-      <textarea ${grow()} class="adm-ta adm-ta4" aria-label="종합 총평" maxlength="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
+    <label class="fld" style="margin-top:10px"><span>총평(선택)</span><div class="note">열람 권한 이상 모두 읽습니다. AI 진단이면 AI 가 쓴 총평입니다.</div>
+      <textarea ${grow()} class="adm-ta adm-ta4" aria-label="총평" maxlength="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
   </div></div>`;
 }
 

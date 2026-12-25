@@ -39,7 +39,7 @@ export const sameItems = (a: Item[], b: ItemIn[]) => a.length === b.length && a.
 /** 문항 저장: 지운 문항(점수도 함께 지워짐) → 고친 문항 → 새 문항. 순서 = 화면 순서 */
 export async function saveItems(tx: Tx, examId: number, secId: number, old: Item[], next: ItemIn[]): Promise<void> {
   const keep = new Set(next.filter((x) => x.id != null).map((x) => x.id));
-  for (const x of next) if (x.id != null && !old.some((o) => o.id === x.id)) fail("이 시험의 문항이 아닌 것이 있습니다. 다시 불러온 뒤 다시 하세요.", 409, "conflict");
+  for (const x of next) if (x.id != null && !old.some((o) => o.id === x.id)) fail("이 시험의 문항이 아닌 것이 있습니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
   const gone = old.filter((o) => !keep.has(o.id)).map((o) => o.id);
   if (gone.length) await tx`delete from assess.items where id = any(${gone}) and assessment_id = ${examId}`;
   for (const [i, x] of next.entries()) {
@@ -157,7 +157,7 @@ export default [
       const changed: Subj[] = [];
       for (const s of SUBJ) {
         if (sameItems(sh.items[s], items[s])) continue;
-        if (Number(revs[s]) !== sh.sec[s].rev) fail(`다른 분이 그사이 ${SUBJ_KO[s]} 문항이나 점수를 바꿨습니다. 다시 불러온 뒤 다시 하세요.`, 409, "conflict");
+        if (Number(revs[s]) !== sh.sec[s].rev) fail(`다른 분이 그사이 ${SUBJ_KO[s]} 문항이나 점수를 바꿨습니다. 다시 불러온 뒤 해 주세요.`, 409, "conflict");
         changed.push(s);
       }
       // 배점을 줄인 문항에 만점을 넘는 점수가 있으면 거절(목록)

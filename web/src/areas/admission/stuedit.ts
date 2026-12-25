@@ -1,5 +1,5 @@
-// 학생 링크 화면 › 자기소개서 쓰는 창(6-11) — 원본(과학고 사이트 eb11e38) #modal-ps-editor 의 학생 보기를 한 화면으로.
-//   위: '자기소개서 쓰기'(이름은 화면 맨 위 한 줄) · 지원 학교(학교가 둘이면 학교 탭이 이름을 보여 줄을 두지 않음 — 같은 정보 두 번) · 최종 제출 배지 · [선생님 잠금] 안내와 메모 · [최종 제출 완료] 안내
+// 학생 링크 화면 › 자소서 쓰는 창(6-11) — 원본(과학고 사이트 eb11e38) #modal-ps-editor 의 학생 보기를 한 화면으로.
+//   위: '자소서 쓰기'(이름은 화면 맨 위 한 줄) · 지원 학교(학교가 둘이면 학교 탭이 이름을 보여 줄을 두지 않음 — 같은 정보 두 번) · 최종 제출 배지 · [선생님 잠금] 안내와 메모 · [최종 제출 완료] 안내
 //   쓰는 칸: 문항 고르기((구) 문항 포함) · 문항 내용 · 과거 버전(· 선생님 저장 · (최신)) · 글(세부 문항이면 칸마다) · 글자 수 · [저장하기] [모든 문항을 최종본으로 제출하기]
 //   오른쪽: 학생 메모(쓰기·[메모 저장], 기준일) · [선생님 피드백(읽기만) | 항목별 체크리스트(읽기만, 기준일) | 첨삭 메모(읽기만)]
 //   학생은 AI 를 부르지 않는다(원본: 체크리스트 만들기 단추 숨김·AI 도움받기 탭 막힘). 잠금·최종 제출이면 칸이 읽기 전용, 단추가 숨는다(서버도 거부).
@@ -27,13 +27,13 @@ export function editPage(d: Resp): TemplateResult {
     <div class="ps-top"><button class="btn sm" @click=${() => closePage()}>← 닫기</button><span class="sp"></span>
       ${saveState(P.st === "saved" && dirty() ? "" : P.st, { detail: P.stMsg, retry: P.st === "failed" && w ? () => void save() : undefined })}
       ${w || (!p.locked && dirty()) ? html`<button class="btn pri" ?disabled=${!!P.busy} @click=${() => save()}>${P.busy === "save" ? "저장 중…" : "저장"}</button>` : nothing}</div>
-    <h1 class="stu-h">자기소개서 쓰기</h1>
+    <h1 class="stu-h">자소서 쓰기</h1>
     ${two ? (schools().some((s) => isFinal(s.name)) ? html`<div class="ps-row">${schools().filter((s) => isFinal(s.name)).map((s) => html`<span class="chip ok">${KIND_KO[s.kind]} 최종 제출 완료</span>`)}</div>` : nothing)
       : html`<div class="ps-row"><span>${curSchool()?.kind === "gifted" ? KIND_KO.gifted : "지원학교"}: <b>${curSchool()?.name || d.target || "미정"}</b></span>${fin ? html`<span class="chip ok">최종 제출 완료</span>` : nothing}</div>`}
-    ${p.locked ? html`<div class="callout al-in" role="alert"><b>[선생님 잠금]</b> 선생님이 자기소개서를 잠갔습니다. 지금은 고치기·저장·최종 제출을 할 수 없고 읽기만 할 수 있습니다.
+    ${p.locked ? html`<div class="callout al-in" role="alert"><b>[선생님 잠금]</b> 선생님이 자소서를 잠갔습니다. 지금은 고치기·저장·최종 제출을 할 수 없고 읽기만 할 수 있습니다.
       ${p.lock_note ? html`<div style="white-space:pre-wrap;margin-top:4px">선생님 메모: ${p.lock_note}</div>` : nothing}</div>` : nothing}
-    ${fin && two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> ${sname} 자기소개서는 최종 제출되었습니다. 이 학교 자소서는 더 이상 고칠 수 없습니다. 다른 학교 자소서는 계속 쓸 수 있습니다. 고치려면 담당 선생님께 반려(잠금 해제)를 요청하세요.</div>` : nothing}
-    ${fin && !two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> 본 자기소개서는 최종 제출되었습니다. 더 이상 고칠 수 없으며 저장 단추가 보이지 않습니다. 고치려면 담당 선생님께 반려(잠금 해제)를 요청하세요.</div>` : nothing}
+    ${fin && two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> ${sname} 자소서는 최종 제출되었습니다. 이 학교 자소서는 더 이상 고칠 수 없습니다. 다른 학교 자소서는 계속 쓸 수 있습니다. 고치려면 담당 선생님께 반려(잠금 해제)를 요청하세요.</div>` : nothing}
+    ${fin && !two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> 본 자소서는 최종 제출되었습니다. 더 이상 고칠 수 없으며 저장 단추가 보이지 않습니다. 고치려면 담당 선생님께 반려(잠금 해제)를 요청하세요.</div>` : nothing}
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); redraw(); })}
     ${it ? html`<div class="ps-grid">${writePane(d, it, w)}${side(d, it)}</div>
       ${w && d.target === UNASSIGNED ? html`<div class="callout al-in" role="status"><span>지원학교가 아직 정해지지 않아 '지원학교 미정' 문항으로 쓰고 있습니다. 쓰고 저장할 수는 있지만, <b>최종 제출</b>은 선생님이 지원학교를 정한 뒤에 할 수 있습니다.</span></div>` : nothing}

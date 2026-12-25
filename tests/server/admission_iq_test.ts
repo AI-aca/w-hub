@@ -185,7 +185,7 @@ Deno.test({ name: "다시 만들기 권한: 학생 답이 있으면 원장만(�
       r = await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req, ...(req === "h2" ? { redo: true } : {}) });
       eq([r.status, r.json.code], [403, "has_answers"], `관리: 답이 있으면 막힘(${req})`);
     }
-    ok(/학생 답변이 1개 있어/.test(r.json.error) && /원장만/.test(r.json.error), "까닭에 답 수와 원장만");
+    ok(/학생 답이 1개 있어/.test(r.json.error) && /원장만/.test(r.json.error), "까닭에 답 수와 원장만");
     eq(AI.calls.length, n0, "막히면 AI 를 부르지 않음");
     eq((await sql`select count(*)::int as n from core.jobs where target->>'req' in ('h1', 'h2')`)[0].n, 0, "막히면 작업 줄도 없음");
     eq((await W(T.ed, "admIqAi", { track_id: K.A, kind: "ps", req: "h3", redo: true })).status, 403, "입력 계정은 원래대로 막힘");
@@ -386,7 +386,7 @@ Deno.test({ name: "초기화: 관리만 · 학생 답이 있으면 원장만(관
   const h0 = (await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n;
   const rb = await W(T.ad, "admIqReset", { track_id: K.A, kind: "ps" });
   eq([rb.status, rb.json.code], [403, "has_answers"], "관리: 답이 있으면 초기화 막힘");
-  ok(/학생 답변이 1개 있어/.test(rb.json.error) && /원장만/.test(rb.json.error), "까닭에 답 수와 원장만");
+  ok(/학생 답이 1개 있어/.test(rb.json.error) && /원장만/.test(rb.json.error), "까닭에 답 수와 원장만");
   eq((await sql`select count(*)::int as n from admission.interviews where track_id = ${K.A} and kind = 'ps'`)[0].n, 1, "막히면 그대로");
   eq((await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n, h0, "막히면 지난 묶음 줄도 없음");
   eq(ok200(await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps" })).deleted, { questions: 2, answers: 1 });

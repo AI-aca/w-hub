@@ -222,7 +222,7 @@ for (const cls of [K1, K2]) {
       const rows = Object.fromEntries((await it.locator("tbody tr").all()).length ? await Promise.all((await it.locator("tbody tr").all()).map(async (r) => { const c = (await r.locator("td").allInnerTexts()).map((x) => x.trim()); return [c[0], [...c.slice(1, 8), c[9]]]; })) : []);
       for (const [n, c] of Object.entries(h.sub) as [string, J][]) expect.soft(rows[n], `${s.n} ${n}`).toEqual([c.att, c.book, c.beh, c.act, c.hw, c.test, c.mock, c.total].map(f1));
       const dots = await d.getByRole("img", { name: "모의고사 종합 추이(200점)" }).locator("title").allTextContents().catch(() => [] as string[]);
-      expect.soft(dots.filter((t) => t.startsWith(`${s.n} `)), `${s.n} 추이`).toEqual(s.mock.flatMap((x, i) => x ? [`${s.n} ${i + 1}회차 ${f1(comp(x))}점`] : []));
+      expect.soft(dots.filter((t) => t.startsWith(`${s.n} `)), `${s.n} 추이`).toEqual(s.mock.flatMap((x, i) => x ? [`${s.n} ${i + 1}회 ${f1(comp(x))}점`] : []));
       await page.keyboard.press("Escape");
       await expect(d).toHaveCount(0);
     }
@@ -255,7 +255,7 @@ for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
       await expect(v.locator(".rp-id .namebox")).toHaveText(s.n);
       expect.soft(await kpis(v), s.n).toEqual(kpi(cls, k, s));
       const dots = (await v.getByRole("img", { name: "모의고사 종합 추이(200점)" }).locator("title").allTextContents()).filter((t) => t.startsWith(`${s.n} `));
-      expect.soft(dots, `${s.n} 흐름`).toEqual(s.mock.slice(0, 3 * k).flatMap((x, i) => x ? [`${s.n} ${i + 1}회차 ${f1(comp(x))}점`] : []));
+      expect.soft(dots, `${s.n} 흐름`).toEqual(s.mock.slice(0, 3 * k).flatMap((x, i) => x ? [`${s.n} ${i + 1}회 ${f1(comp(x))}점`] : []));
       // 학습 태도 · 과제: 출결 점수 · 발표 점수 = 과목마다 낸 점수의 평균(횟수가 아님)
       const h = hand(s, k), td = (await v.locator(".rp-page").nth(2).locator("table").first().locator("tbody td").allInnerTexts()).map((x) => x.trim().split(/\s/)[0]);
       expect.soft([td[0], td[2]], `${s.n} 출결 · 발표 점수`).toEqual([f1(mean(Object.values(h.sub).map((c: J) => c.att))), f1(mean(Object.values(h.sub).map((c: J) => c.act)))]);

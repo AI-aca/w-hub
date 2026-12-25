@@ -1,4 +1,4 @@
-// 학생 링크 화면 › 자기소개서(6-11) — 상태·불러오기·저장·최종 제출·메모 저장, 첫 화면 표 한 줄, 뷰어(인쇄·PDF). 쓰는 창 그리기는 stuedit.ts.
+// 학생 링크 화면 › 자소서(6-11) — 상태·불러오기·저장·최종 제출·메모 저장, 첫 화면 표 한 줄, 뷰어(인쇄·PDF). 쓰는 창 그리기는 stuedit.ts.
 //   원본(과학고 사이트 eb11e38) 학생 모드: 표 칸 = 학년도·센터명·학생명·현재 학교·지원학교·최종여부(🔒 선생님 잠금)·글자수 현황·자소서 뷰어·관리([본인 자소서 쓰기]).
 //   저장(원본 학생 저장): 문항마다 ✅ 저장 대기 / ➖ 변경 없음 / ❌ 빈 칸(저장 불가)을 보여 주고 묻는다 → 다른 사람이 먼저 저장했으면 다시 묻고 덮어쓴다.
 //   최종 제출(원본 🚀): 지원학교 문항이 모두 써졌는지 → 두 번 묻기(1차·최종 경고) → 저장하지 않은 고친 글을 먼저 저장하고 제출(서버 한 번, 막히면 둘 다 안 됨).
@@ -79,7 +79,7 @@ export async function closePage(): Promise<void> {
   P.texts = {}; P.memo = null; ST.page = ""; redraw(); void loadHome();
 }
 
-/** 첫 화면 › 자기소개서: 자기 한 줄(원본 표 칸 그대로 — 학생에게는 피드백·선생님 수정 칸 없음).
+/** 첫 화면 › 자소서: 자기 한 줄(원본 표 칸 그대로 — 학생에게는 피드백·선생님 수정 칸 없음).
  *  작업공간 B(외고·국제고)는 센터가 1곳뿐이라 센터명 줄을 두지 않는다(원장님 확정 E-8 ①) */
 export function essayHome(h: Home): TemplateResult {
   const pr = h.progress;
@@ -90,7 +90,7 @@ export function essayHome(h: Home): TemplateResult {
     ["글자 수 현황", (h.schools?.length ?? 0) > 1 ? html`${h.schools!.map((s, i) => html`${i ? html`<br>` : nothing}<span class="note">${KIND_KO[s.kind]} </span>${cnt(s.progress)}`)}` : cnt(pr)],
     ["자소서 보기", html`<button class="lnk" style="min-height:24px" @click=${() => openPage("view")}>보기</button>`], // 보기 = 글 링크(화면 기준)
     ["쓰기", html`<button class="btn sm pri" @click=${() => openPage("edit")}>본인 자소서 쓰기</button>`], // 학생에게 '관리'는 뜻이 맞지 않아 '쓰기'(둘러보기 12-17)
-  ], "내 자기소개서");
+  ], "내 자소서");
 }
 
 export function essayPage(): TemplateResult {
@@ -113,7 +113,7 @@ function viewer(d: Resp): TemplateResult {
 function evPage(d: Resp): TemplateResult {
   const sc = curSchool(), target = sc?.name ?? d.target, qs = (sc ? sc.conf : d.conf)?.questions ?? [];
   return html`<div class="ev-page">
-      <h1 class="ev-title noprint">${d.student.name} 학생의 자기소개서</h1>
+      <h1 class="ev-title noprint">${d.student.name} 학생의 자소서</h1>
       <div class="ev-meta noprint">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(kstDay()))} 기준</div>
       ${qs.length ? qs.map((q) => {
         const t = saved(k2(target, q.label)), parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;
@@ -196,7 +196,7 @@ export async function submit(): Promise<void> {
     }
     for (const i of items()) delete P.texts[i.key];
     P.st = "saved";
-    toast(`${r.saved ? `제출 전에 고친 글(${r.saved}개 문항)을 먼저 저장했습니다. ` : ""}${two ? `성공적으로 최종 제출 처리되어 ${sch} 자기소개서가 잠겼습니다. 다른 학교 자소서는 계속 쓸 수 있습니다.` : "성공적으로 최종 제출 처리되어 자기소개서 쓰는 칸이 잠겼습니다."}`, "ok");
+    toast(`${r.saved ? `제출 전에 고친 글(${r.saved}개 문항)을 먼저 저장했습니다. ` : ""}${two ? `성공적으로 최종 제출 처리되어 ${sch} 자소서가 잠겼습니다. 다른 학교 자소서는 계속 쓸 수 있습니다.` : "성공적으로 최종 제출 처리되어 자소서 쓰는 칸이 잠겼습니다."}`, "ok");
     await load(); void loadHome();
   } catch (e) { P.st = refused(e) && !ch.length ? "" : "failed"; /* 고친 글 없이 제출만 막혔으면 저장할 것이 없음 */ P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
 }

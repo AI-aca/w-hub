@@ -192,7 +192,7 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await fixDlg.getByLabel("메모(2,000자까지)").fill("가상 늦은 메모");
   await db`update admission.annotations set memo = '가상 다른 선생님 메모', updated_at = updated_at + interval '1 second' where track_id = ${S.tA} and memo = '가상 첨삭 메모'`;
   await fixDlg.getByRole("button", { name: "저장" }).click();
-  await expect(fixDlg.getByRole("alert")).toContainText("다른 분이 이 첨삭을 먼저 고쳤습니다. 다시 불러온 뒤 다시 고치세요.");
+  await expect(fixDlg.getByRole("alert")).toContainText("다른 분이 이 첨삭을 먼저 고쳤습니다. 다시 불러온 뒤 고치세요.");
   await expect(fixDlg.getByLabel("메모(2,000자까지)"), "쓴 메모 그대로").toHaveValue("가상 늦은 메모");
   await expect(fixDlg.getByRole("button", { name: "저장" })).toBeDisabled();
   expect((await db`select count(*)::int as n from admission.annotations where track_id = ${S.tA} and memo = '가상 다른 선생님 메모'`)[0].n, "앞 사람 글이 남음").toBe(1);
@@ -247,7 +247,7 @@ test("고친 글을 두고 다른 화면에 갔다 오면 이어서 · 목록에
 
 test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 제목) · 인쇄 때 위·왼쪽 칸 숨김", async ({ page }) => {
   await open(page, "es-vw@test.kr", `${edUrl()}/view`);
-  await expect(page.getByRole("heading", { name: "가상자갑 학생의 자기소개서" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "가상자갑 학생의 자소서" })).toBeVisible();
   await expect(page.locator(".ev-q h2")).toHaveText([`[${Q1}]`, `[${Q2}]`]);
   await expect(page.locator(".ev-q").nth(0)).toContainText(ED);
   await expect(page.locator(".ev-part b")).toHaveText(["[가상 소문항 1]", "[가상 소문항 2]"]);

@@ -247,7 +247,7 @@
 table.g td.ai-out,table.g td.ai-out select{background:var(--bad-soft);color:var(--bad);font-weight:700} /* 목록에 없는 값(빨간 칸) — table.g td select(투명 배경)보다 앞서게 table.g 를 붙임(둘러보기 Wk150) */
 .an-danger{display:flex;justify-content:flex-end;margin-top:var(--sp-3)} /* [시험 삭제]: 자주 쓰는 단추와 떨어뜨려 문항 표 아래 */
 .an-folded{margin:var(--sp-3) 0 0;padding:var(--sp-3);border:1px dashed var(--line);border-radius:var(--r-l);text-align:center} /* 검수 중 접은 문항 표 자리 */
-.ai-memo{min-width:160px;max-width:260px;font-size:var(--fs-xs)}
+table.g td.ai-memo{min-width:160px;max-width:260px;font-size:var(--fs-xs);white-space:normal;overflow-wrap:anywhere;line-height:1.25;padding-top:var(--sp-hair);padding-bottom:var(--sp-hair)} /* 긴 메모는 칸 안에서 줄을 바꾼다(한 줄로 두면 [삭제] 위로 겹쳐 보였다) */
 .ai-pages{display:grid;gap:var(--sp-3)}
 .ai-pages img{max-width:100%;border:1px solid var(--line)}
 /* 쪽 방향 확인(상태 rotate): 작은 그림을 고른 각도만큼 돌려 보임 */
