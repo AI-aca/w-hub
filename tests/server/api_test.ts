@@ -136,7 +136,7 @@ Deno.test({ name: "학생: 동시 수정 막기·변경 이력·보관은 관리
   r = await call({ action: "studentSave", token: owner, ws: "weiz", ...g, memo: "옛 화면에서 저장" });
   eq(r.status, 409, "옛 ver 로 저장하면 거부");
   const d = (await call({ action: "studentGet", token: owner, ws: "weiz", id: studentId })).json;
-  eq(d.history[0].action, "학생 변경");
+  eq(d.history[0].action, "학생 고치기", "저장은 '학생 변경', 보일 때 지금 이름");
   eq(d.history[0].detail.changes["메모"], ["", "물리 강함"]);
   // 같은 번호(ver)로 동시에 둘: 하나만 저장, 뒤 것은 409(번호 비교와 고치기가 한 문장 — #185·#186 검수 확인 6-①). 회마다 두 값 모두 지금 값과 다르게
   await race(["studentSave"], { rounds: 5, statuses: [200, 409],
@@ -154,7 +154,7 @@ Deno.test({ name: "원장 자기 보호·차단하면 세션 끊김·로그아�
   eq((await call({ action: "me", token: teacher })).status, 401);
   eq((await login("t1@test.kr")).json.state, "blocked");
   const logs = (await call({ action: "logList", token: owner })).json;
-  assert(logs.actions.includes("학생 등록") && logs.actions.includes("사용자 변경"));
+  assert(logs.actions.includes("학생 등록") && logs.actions.includes("사용자 고치기") && !logs.actions.includes("사용자 변경"));
   const t = (await login("owner@test.kr")).json.token;
   await call({ action: "logout", token: t });
   eq((await call({ action: "me", token: t })).status, 401);

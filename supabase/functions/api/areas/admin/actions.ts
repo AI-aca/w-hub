@@ -388,7 +388,7 @@ export default [
         order by l.at desc, l.id desc
         limit ${limit + 1}`;
       const has_more = fetched.length > limit;
-      // 옛 이름으로 쌓인 기록은 지금 이름으로 보인다(lib/audit.ts ACTION_ALIAS)
+      // 옛 이름으로 쌓인 기록은 지금 이름으로 보인다(lib/action_names.ts)
       const rows = (has_more ? fetched.slice(0, limit) : fetched).map((r) => ({ ...r, action: actionName(r.action) }));
       const actions = withActions ? [...new Set((await tx`select distinct action from core.audit_log order by 1`).map((a) => actionName(a.action)))] : [];
       return { ok: true, rows, actions, has_more };

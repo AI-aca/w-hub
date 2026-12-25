@@ -228,6 +228,11 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'const css = CSS.replace(/@media print\\{[\\s\\S]*$/, ""); html`<b title="ID">${v ?? "-"} · ${"null"} · ${`${n} ver`}</b>`', "ban", 0],
     ["web/src/areas/class/x.ts", 'html`<h3>성적표</h3>`', "word", 1], ["web/src/areas/class/x.ts", 'html`<h3>${EV} 성적표 · 모의고사 성적표</h3>`', "word", 0],
     ["web/src/areas/scores/x.ts", 'html`<h3>성적표</h3>`', "word", 0],
+    // 저장되는 동작 이름: 옛 말이면 lib/action_names.ts 표에 있어야 통과(표의 새 이름도 낱말 규칙에 걸림)
+    ["supabase/functions/api/areas/x.ts", 'await log(tx, me.email, "강사 변경", {}, ws);', "word", 0], ["supabase/functions/api/areas/x.ts", 'await log(tx, by, `예상질문 초기화(${ko})`, {}, ws);', "word", 0],
+    ["supabase/functions/api/areas/x.ts", 'await log(tx, me.email, "가상 표 지우기", {}, ws);', "word", 1], ["supabase/functions/api/areas/x.ts", 'await log(tx, me.email, "가상 줄 지움", {}, ws);', "word", 1],
+    ["supabase/functions/api/lib/action_names.ts", 'const A = {\n  "강사 변경": "강사 저장",\n};', "word", 1],
+    ["a.ts", "html`<h3>시험지 분석</h3>`", "word", 1], ["a.ts", "html`<h3>일일보고서</h3>`", "word", 1], ["a.ts", "html`<h3>업무 일정</h3>`", "word", 1], ["a.ts", "html`<h3>새학기 반 나누기</h3>`", "word", 1],
     // 낱말 통일 26묶음(ui-words.mjs): 묶음마다 걸리는 표본 하나 이상 · 뜻이 달라 안 걸리는 표본
     ["a.ts", "toast(\"다른 선생님이 먼저 저장했습니다.\")", "word", 1],
     ["a.ts", "html`<option>교사 선택</option>`", "word", 1],

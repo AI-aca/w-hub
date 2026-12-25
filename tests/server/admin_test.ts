@@ -528,4 +528,28 @@ Deno.test({ name: "영역 열기·닫기: 원장만 · 닫으면 막힘 · 다�
   }
 }});
 
+Deno.test({ name: "변경 기록: 옛 이름으로 저장된 동작은 지금 이름으로 보이고 거르며, 표에 없는 이름은 저장된 그대로(DB 값은 그대로)", ...opts, fn: async () => {
+  const { ACTION_ALIAS, actionName, actionNames } = await import("../../supabase/functions/api/lib/action_names.ts");
+  // 지금 이름이 다시 옛 이름이면 두 번 바꿔야 하는 이름이 생긴다 · 종류 거르기 칸은 30자까지
+  for (const now of Object.values(ACTION_ALIAS)) assert(!Object.hasOwn(ACTION_ALIAS, now) && now.length <= 30, now);
+  eq([actionName("가상 새 동작"), actionName("constructor"), actionNames("가상 새 동작")], ["가상 새 동작", "constructor", ["가상 새 동작"]], "표에 없으면 그대로");
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  const olds = ["실전특강 평가 회차 지우기", "모의고사 회차 지우기", "모의고사 회차 삭제", "brandSave", "가상 새 동작"];
+  try {
+    for (const [i, a] of olds.entries()) await db`insert into core.audit_log (at, email, workspace_id, action, detail)
+      values (${`2025-04-10 12:00:0${i}+09`}::timestamptz, 'owner@test.kr', 'weiz', ${a}, '{"tag":"이름시험"}'::jsonb)`;
+    const day = { action: "logList", token: owner, from_date: "2025-04-10", to_date: "2025-04-10" };
+    const names = async (more: J = {}) => { const r = await call({ ...day, ...more }); eq(r.status, 200); return r.json.rows.map((x: J) => x.action); };
+    eq(await names(), ["가상 새 동작", "로고 올리기", "모의고사 회차 삭제", "모의고사 회차 삭제", "모의고사 회차 삭제"]);
+    eq((await names({ filter_action: "모의고사 회차 삭제" })).length, 3, "지금 이름 하나로 걸러도 옛 이름 줄이 다 나옴");
+    const { actions } = (await call(day)).json;
+    assert(actions.includes("가상 새 동작") && actions.includes("로고 올리기") && !actions.some((a: string) => Object.hasOwn(ACTION_ALIAS, a)), "종류 목록에 옛 이름이 없음");
+    eq((await db`select action from core.audit_log where detail->>'tag' = '이름시험' order by at`).map((r) => r.action), olds, "저장된 값은 그대로");
+  } finally {
+    await db`delete from core.audit_log where detail->>'tag' = '이름시험'`;
+    await db.end();
+  }
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });
