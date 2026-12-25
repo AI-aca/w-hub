@@ -644,6 +644,9 @@ test("#193-2 학생 권한 센터 밖 학생: 입시 목록에서 눌러도·주
     await expect(page).toHaveURL(new RegExp(`#/${WS}/record/${id}`));
     await expect(page.getByLabel("올린 생기부")).toBeVisible();
     await expect(page.locator(".head .tabs a[data-tab=info]"), "학생 화면 탭이 아님").toHaveCount(0);
+    // 공용 실패 띠는 403 을 받고 0.3초 뒤에 뜬다(net.ts fail) — 그보다 먼저 보면 띠가 떠도 통과하므로 그 시간이 지난 뒤에 본다
+    await page.waitForTimeout(1000);
+    await expect(page.locator(".net-band"), "이미 다른 화면으로 이어 간 403 에 실패 띠를 띄우지 않음").toHaveCount(0);
     await expect(page.getByText("담당 센터의 학생이 아닙니다")).toHaveCount(0);
   };
   await open(page, "tab-x@test.kr", `/#/${WS}/record?y=${Y + 2}`);
