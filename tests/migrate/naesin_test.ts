@@ -5,6 +5,7 @@
 //   학생 성적: 명부 잇기 · A-1(학교 둘)·A-2(한 시험 두 줄)·A-3(중→고 3 차이만 잇기, 나머지 확인 목록) · A-4(고등 입학연도 거꾸로) · A-6(담당자 글자·명부 맞음 셈) ·
 //     A-7·A-8(--new-students=weiz,yonsei, 기본은 보존용 줄) · 변경 기록 · 삭제 표시 줄
 //   미리 보기는 쓰지 않음 · 시험 실행은 되돌림 · 넣기 · 원본 함수와 전수 대조 차이 0 · 다시 돌려 같은 결과 · 옵션 바꿔 다시(새로 채움) ·
+//   다시 옮기기(전환일): 새 사이트에서 성적을 고침 · 확인 목록에 답함(서버 함수 그대로) · 학생·학교 이름을 바꿈 · 번호 칸이 긴 문항 — 멈추지 않고, 미리 보기가 먼저 알림
 //   W-HUB 에서 고친 시험은 덮지 않음 · 같은 단위의 W-HUB 시험이 있으면 막음 · 되돌리기(처음 상태)
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
@@ -14,6 +15,7 @@ import { IN_INSERT, undoScript } from "../../tools/migrate/lib.ts";
 import papers from "../../tools/migrate/jobs/naesin_papers.ts";
 import results from "../../tools/migrate/jobs/naesin_results.ts";
 import { compareAll } from "../../tools/migrate/naesin_compare.ts";
+import { decide, undo as undoDecision } from "../../supabase/functions/api/lib/merge_apply.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
@@ -344,6 +346,138 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     await sql`delete from naesin.results where student_name in ('하람', '파랑')`;
     const c = await C();
     eq({ ...c, mq: 0 }, { ...base, mq: 0 });
+  });
+
+  // ── 다시 옮기기(전환일): 새 사이트를 쓰는 동안 사람이 바꾼 것이 있어도 멈추지 않는다 ──
+  const A = "teacher@test.kr";
+  const rid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const row = async (n: number) => (await sql`select t.id::int as id, t.assessment_id::int as aid, t.student_id::text as sid, t.score::float8 as score, t.taker_name as tn, t.school_id::int as school
+    from assess.attempts t where t.legacy_ref = ${"naesin.results:" + rid(n)}`)[0] as unknown as { id: number; aid: number; sid: string | null; score: number | null; tn: string; school: number };
+  const queue = async (name: string) => (await sql`select id::int as id, status from people.merge_queue where source = 'naesin' and source_key like ${"grp:%|" + name + "|%"}`)[0] as unknown as { id: number; status: string };
+  const ids = async () => (await sql`select legacy_ref, id::int as id from assess.attempts where kind = 'naesin' order by legacy_ref`).map((x) => [x.legacy_ref, x.id]);
+  // deno-lint-ignore no-explicit-any
+  const tx = <T>(fn: (x: any) => Promise<T>) => sql.begin((x) => fn(x)) as Promise<T>;
+  const LONG = "※ 이 줄은 번호 칸에 잘못 적은 긴 메모입니다(배점 확인 필요)";
+  const addOld = async (n: number, name: string, school: number, sname: string, lv: string, grade: number, year: number, term: string, subject: string, score: number) => {
+    await sql`insert into naesin.results (id, student_name, name_no, region, school_id, school_name, level, grade, year, semester, term, subject, score, created_by, updated_by, created_at, updated_at)
+              values (${rid(n)}, ${name}, 0, (select region from naesin.schools where id = ${school}), ${school}, ${sname}, ${lv}, ${grade}, ${year}, 1, ${term}, ${subject}, ${score}, '가', '가', '2026-12-20 10:00+09', '2026-12-20 10:00+09')`;
+  };
+
+  await t.step("번호 칸이 한도(20자)를 넘는 문항: 막지 않고 차례를 번호로, 원래 글은 비고 앞으로 · 미리 보기와 결과에 몇 줄인지", async () => {
+    ok(LONG.length > 20);
+    await sql`update naesin.questions set no = ${LONG}, note = '원래 비고' where exam_id = 101 and seq = 3`;
+    await sql`update naesin.questions set no = ${LONG} where exam_id = 103 and seq = 2`;
+    const px = await extract(papers, URL);
+    const p = await preview(papers, URL, px, {}) as J;
+    eq([p.stops, p.blockers.bad_values], [[], {}]);
+    eq(p.long_no, [{ ref: "naesin.exams:101", seq: [3] }, { ref: "naesin.exams:103", seq: [2] }]);
+    ok(p.warnings.some((w: string) => w.startsWith("번호 칸이 길어 이렇게 옮긴 줄 2개")), JSON.stringify(p.warnings));
+    const r = await load(papers, URL, px, { apply: true, runBy: "test" }) as J;
+    eq(r.report.long_no, { rows: 2, text: "번호 칸이 길어 이렇게 옮긴 줄 2개" });
+    eq((await sql`select p.legacy_ref as ref, q.no, q.note from exam_analysis.paper_questions q join exam_analysis.papers p on p.id = q.paper_id where q.note like '※%' order by 1`).map((x) => [x.ref, x.no, x.note]),
+      [["naesin.exams:101", "3", `${LONG} / 원래 비고`], ["naesin.exams:103", "2", LONG]]);
+    eq(((await load(papers, URL, px, { apply: true, runBy: "test" })) as J).report.exam_actions, { same: 4 });
+    await load(results, URL, rd, { apply: true, runBy: "test" });
+    eq((await compareAll(sql, px, rd)).diffs, {});
+  });
+
+  // 새 사이트에서 사람이 바꾼 것과, 그 뒤 옛 사이트에서 바뀐 것을 함께 둔다
+  let first: [string, number][] = [], px: J, rx: J;
+  await t.step("다시 옮기기 미리 보기: 답한 확인 목록·고친 성적·바꾼 학생/학교 이름을 먼저 알리고, 멈출 까닭은 없음", async () => {
+    first = await ids() as [string, number][];
+    // 2026-12-05 실행처럼 학교 표가 없는 상태에서 시작(옮긴 줄이 가리키는 학교로 찾는 길)
+    await sql`update core.migration_runs set detail = detail #- '{report,school_map}'`;
+    await sql`update org.schools set name = '다래중학교' where name = '다래중'`;
+    const kai = await row(16);
+    await sql`update people.students set name = '새이름', ver = ver + 1, updated_by = ${A} where id = ${kai.sid}::uuid`;
+    // 확인 목록 답하기: 마루 = 다른 사람(두 묶음 중 고등 기록) · 다올 = 학교마다 두 사람
+    const maru = await row(10);
+    const mq = (await sql`select id::int as id from people.merge_queue where source = 'naesin' and source_key like '%|마루|%' and (payload->>'high')::boolean`)[0].id as number;
+    eq([maru.sid, maru.tn], [null, "마루"]);
+    await tx((x) => decide(x, "weiz", mq, "separate", null, A));
+    const dq = (await queue("다올")).id; // 연결이 하나라 트랜잭션 밖에서 먼저 읽는다
+    await tx((x) => decide(x, "weiz", dq, "split", null, A));
+    ok((await row(10)).sid && (await row(5)).sid && (await row(6)).sid && (await row(5)).sid !== (await row(6)).sid);
+    // 작업공간 B 단위의 점수 한 칸을 고침(서버와 같은 기록)
+    const ara = await row(13);
+    await sql`update assess.attempts set score = 55, ver = ver + 1, updated_by = ${A}, updated_at = now() where id = ${ara.id}`;
+    await sql`insert into assess.attempt_log (assessment_id, attempt_id, field, before, after, email, action) values (${ara.aid}, ${ara.id}, 'score', '100', '55', ${A}, 'edit')`;
+    await sql`update assess.assessments set rev = rev + 1, updated_by = ${A} where id = ${ara.aid}`;
+    // 옛 사이트: 답한 사람들의 새 성적(마루 고3 · 다올은 해솔중에서), 고친 점수(가온 · 건너뛸 단위의 자람), 빈 값이 있는 변경 기록
+    await addOld(101, "마루", 3, "다래고", "고", 2, 2026, "기말", "과학", 71);
+    await addOld(102, "다올", 2, "해솔중", "중", 3, 2026, "기말", "과학", 72);
+    await sql`update naesin.results set score = 40, updated_at = '2026-12-21 10:00+09' where id in (${rid(1)}, ${rid(14)})`;
+    await sql`insert into naesin.results_log (result_id, region, exam_key, action, field, before, after, by_name, at) values
+      (${rid(101)}, '', '2026|1|기말|과학', '추가', '', '', '마루', '나', '2026-12-20 10:00+09'), (${rid(1)}, '', '2025|1|중간|수학', '수정', 'memo', '', '글', '나', '2026-12-21 10:00+09'),
+      (${rid(1)}, '', '2025|1|중간|수학', '수정', 'teacher', '김T', '', '나', '2026-12-21 10:01+09')`;
+    px = await extract(papers, URL); rx = await extract(results, URL);
+    const before = await C();
+    const a = await preview(papers, URL, px, {}) as J;
+    eq([a.stops, a.exam_actions, a.workspaces.weiz.schools_new, a.whub_changes.renamed_schools.length], [[], { same: 4 }, 0, 1]);
+    const b = await preview(results, URL, rx, {}) as J;
+    eq(await C(), before);
+    ok(!hasName(JSON.stringify(b)), "미리 보기 결과에 이름 없음");
+    eq(b.stops, []);
+    eq(b.unit_actions, { new: 1, refresh: 3, kept: 1 });
+    eq(b.kept_units.map((k: J) => [k.year, k.subject, k.why, k.old_new_rows, k.old_changed_rows]), [[2025, "영어", "새 사이트에서 고친 줄 1", 0, 1]]);
+    eq({ ...b.whub_changes, renamed_schools: b.whub_changes.renamed_schools.length },
+      { kept_units: 1, linked_rows: 3, linked_units: 3, answered_groups: 2, new_rows_following: 2, new_rows_not_linked: 0, renamed_students: 1, renamed_schools: 1 });
+    ok(b.warnings.some((w: string) => /건너뛸 시험 단위 1개/.test(w)), JSON.stringify(b.warnings));
+    eq(b.logs.actions, { "수정→edit": 4, "되돌리기→undo": 1, "추가→": 1 });
+  });
+
+  await t.step("다시 옮기기: 멈추지 않음 · 이은 학생과 응시 줄 번호 그대로 · 새 줄은 답한 학생에게 · 고친 단위만 건너뜀 · 전수 대조 차이 0 · 한 번 더 돌리면 same", async () => {
+    const was = await Promise.all([5, 6, 10].map(row)), st = (await C()).students;
+    const a = await load(papers, URL, px, { apply: true, runBy: "test" }) as J;
+    eq([a.report.new_school_ids, a.report.exam_actions], [[], { same: 4 }]);
+    const r = await load(results, URL, rx, { apply: true, runBy: "test", onQuery: rec.on }) as J;
+    rec.check("다시 옮기기");
+    eq([r.report.unit_actions, r.report.attempts_added, r.report.students_new], [{ new: 1, refresh: 3, kept: 1 }, 2, 0]);
+    eq((await C()).students, st, "새 학생이 늘지 않음");
+    const now = new Map(await ids() as [string, number][]);
+    for (const [ref, id] of first) eq(now.get(ref), id, "응시 줄 번호 그대로");
+    eq((await Promise.all([5, 6, 10].map(row))).map((x) => x.sid), was.map((x) => x.sid), "이은 학생 그대로");
+    eq([(await row(101)).sid, (await row(102)).sid], [was[2].sid, was[1].sid], "새 줄은 답한 학생에게(나눈 묶음은 학교가 같은 쪽)");
+    eq([(await row(1)).score, (await row(13)).score, (await row(14)).score], [40, 55, 93.3], "고친 단위는 옛 값으로 덮지도, 옛 고침을 받지도 않음");
+    eq((await sql`select count(*)::int as n from org.schools where name = '다래중'`)[0].n, 0, "옛 이름 학교가 다시 생기지 않음");
+    eq((await sql`select count(*)::int as n from assess.attempt_log where email = ${A} and field = 'student_id'`)[0].n, 3, "사람이 남긴 기록 그대로");
+    const cmp = await compareAll(sql, px, rx);
+    eq(cmp.diffs, {}, JSON.stringify(cmp.examples));
+    eq([cmp.notes["새 사이트에서 고쳐 건너뛴 성적 단위"], cmp.notes["새 사이트에서 사람이 학생을 이은 줄"], cmp.notes["새 사이트에서 이름·번호를 고친 학생의 줄"], cmp.notes["학교 이름이 옛 사이트와 다름(같은 학교로 이어짐)"]], [1, 5, 1, 1]);
+    const r2 = await load(results, URL, rx, { apply: true, runBy: "test" }) as J;
+    eq([r2.report.unit_actions, r2.report.attempts_written], [{ same: 4, kept: 1 }, 0]);
+    // 대조 도구가 잡는지: 도구가 이은 줄의 학생을 기록 없이 바꾸면 차이
+    const g = await row(2), other = await row(3);
+    await sql`update assess.attempts set student_id = ${other.sid}::uuid where id = ${g.id}`;
+    ok((await compareAll(sql, px, rx)).diffs["학생(이름·번호)"] === 1);
+    await sql`update assess.attempts set student_id = ${g.sid}::uuid where id = ${g.id}`;
+  });
+
+  await t.step("다시 옮긴 뒤에도 확인 목록 되돌리기가 됨(따라온 새 줄이 없는 건) · 되돌린 뒤 또 옮겨도 됨 · 학교 표로 찾기", async () => {
+    // 나눈 묶음(다올)은 새 줄이 둘째 학생에 따라왔으므로 되돌리기가 까닭과 함께 막힌다
+    const dq = (await queue("다올")).id;
+    await rejects(tx((x) => undoDecision(x, "weiz", dq, A)), /다른 자료가 이어져/);
+    const [q] = await sql`select id::int as id from people.merge_queue where source = 'naesin' and status = 'open' and source_key like '%|라희|%'`;
+    ok(q, "아직 열린 건");
+    await tx((x) => decide(x, "weiz", q.id as number, "split", null, A));
+    await load(results, URL, rx, { apply: true, runBy: "test" });
+    await tx((x) => undoDecision(x, "weiz", q.id as number, A));
+    eq([(await row(7)).sid, (await row(7)).tn, (await queue("라희")).status], [null, "라희", "open"]);
+    const r = await load(results, URL, rx, { apply: true, runBy: "test" }) as J;
+    eq([(await row(7)).sid, r.report.unit_actions.kept, r.report.students_new], [null, 1, 0]);
+    // 이제 실행 기록에 학교 표가 있다: 옮긴 줄이 하나도 없는 학교의 이름을 바꿔도 새로 만들지 않음
+    await sql`update org.schools set name = '옛중학교' where name = '옛중'`;
+    const a = await load(papers, URL, px, { apply: true, runBy: "test" }) as J;
+    eq([a.report.new_school_ids, (await sql`select count(*)::int as n from org.schools where name = '옛중'`)[0].n], [[], 0]);
+    eq((await compareAll(sql, px, rx)).diffs, {});
+  });
+
+  await t.step("새 사이트에서 고친 시험(문항 분석)은 미리 보기에 까닭과 함께 나옴", async () => {
+    await sql`update exam_analysis.papers set comment = '고침', ver = 2, updated_by = ${A} where legacy_ref = 'naesin.exams:102'`;
+    await sql`update naesin.exams set comment = '옛 고침', updated_at = '2026-12-22 10:00+09' where id = 102`;
+    const p = await preview(papers, URL, await extract(papers, URL), {}) as J;
+    eq(p.kept_exams.map((k: J) => [k.ref, k.why, k.old_changed]), [["naesin.exams:102", "새 사이트에서 고침", true]]);
+    ok(p.warnings.some((w: string) => /건너뛸 시험 1개/.test(w)));
   });
 
   await t.step("--new-students 값 검사(검수 PR #30 낮음): 내신은 weiz·yonsei·none 만, 모의고사는 학년도 숫자만", () => {
