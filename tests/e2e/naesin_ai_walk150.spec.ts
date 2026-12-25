@@ -209,6 +209,8 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   const failToast = page.locator("#toasts .toast.bad").filter({ hasText: "총평을 쓰지 못했습니다" });
   // 카드가 같은 글을 보이고 있으면 오른쪽 아래에 또 띄우지 않는다(화면_기준 4-6) — 카드가 굴려서 안 보일 때만 알림
   await expect(card.getByRole("alert")).toContainText("총평을 쓰지 못했습니다");
+  // 알림은 카드와 같은 순간 붙었다가 다음 그림에서, 보이기 전에 거둬진다(ui.ts toast) — 그 틈에 세지 않게 그림이 두 번 지난 뒤 한 번만 센다
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
   expect(await failToast.count()).toBeLessThanOrEqual((await card.getByRole("alert").evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })) ? 0 : 1);
   setPrompt("summary", "<<EX_SUMMARY>>");
   await card.getByRole("button", { name: "총평 다시" }).click();
