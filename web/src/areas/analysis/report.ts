@@ -4,7 +4,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { type Question, reportFileBase, reportView } from "../../shared/core/paper_calc";
 import { askTheme } from "../../shared/ui/image_save";
-import { openAnalysisPushModal, PUSH_AREA, PUSH_DENIED, type PushOutcome } from "../../shared/ui/homepage_push";
+import { openAnalysisPushModal, PUSH_AREA, pushNo, type PushOutcome } from "../../shared/ui/homepage_push";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type Band, f1, pc, type Stat } from "../../shared/core/naesin_calc";
@@ -42,8 +42,8 @@ const head = (): PaperHead => ({ school: schoolOf()?.name ?? "", grade: A.grade,
   comment: R.paper?.comment ?? "", author: R.paper?.author ?? "" });
 
 /** [홈페이지로 보내기](항목 99): 작업공간 A · 분석 관리 이상만 보임, 저장된 문항이 있고 수학·과학일 때 누를 수 있다. 서버가 저장본으로 다시 조립한다(화면 값은 확인용) */
-/** 보내기 단추: 작업공간 A 에서 모두에게 보이고, 홈페이지 보내기 권한이 없으면 꺼 두고 까닭을 글로(원장님 12-24) */
-const canPush = (app: App): boolean => can(app, PUSH_AREA, "admin"), PUSH_WHY = "ana-push-why";
+/** 보내기 단추: 작업공간 A 에서 모두에게 보이고, 홈페이지 보내기 권한이나 서버 설정이 없으면 꺼 두고 까닭을 글로(원장님 12-24) */
+const pushWhy = (app: App): string => pushNo(can(app, PUSH_AREA, "admin"), A.pushReady), PUSH_WHY = "ana-push-why";
 const PUSH_SUBJECTS = ["수학", "과학"];
 function push(): void {
   const h = head();
@@ -77,8 +77,8 @@ const WHY_ID = "ana-blank-why", NO_Q = "문항이 없어 만들 것이 없습니
 /** 머리 단추(짜임 글 Zj4Wq8Rt2Kp6Ym3 5 — 본문 도구 줄을 없애고 머리로): 리포트를 다 받은 뒤에만 */
 const ready = (): boolean => R.key === keyStr() && !R.loading && !R.err;
 export const reportPrimary = (app: App): TemplateResult | undefined => (ready() ? html`<button class="btn pri" ?disabled=${R.busy || !R.qs.length} title=${R.qs.length ? nothing : NO_Q} aria-describedby=${R.qs.length ? nothing : WHY_ID} @click=${() => void save(app, "pdf")}>PDF로 저장</button>` : undefined);
-export const reportActions = (app: App): TemplateResult | typeof nothing => (ready() ? html`${app.ws === "weiz" ? html`<button class="btn" ?disabled=${R.busy || !canPush(app) || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
-        aria-describedby=${!canPush(app) ? PUSH_WHY : R.qs.length ? nothing : WHY_ID} title=${!canPush(app) ? PUSH_DENIED : !R.qs.length ? NO_Q : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다"} @click=${push}>홈페이지로 보내기</button>` : nothing}
+export const reportActions = (app: App): TemplateResult | typeof nothing => (ready() ? html`${app.ws === "weiz" ? html`<button class="btn" ?disabled=${R.busy || !!pushWhy(app) || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
+        aria-describedby=${pushWhy(app) ? PUSH_WHY : R.qs.length ? nothing : WHY_ID} title=${pushWhy(app) || (!R.qs.length ? NO_Q : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다")} @click=${push}>홈페이지로 보내기</button>` : nothing}
       <button class="btn" ?disabled=${R.busy || !R.qs.length} title=${R.qs.length ? nothing : NO_Q} aria-describedby=${R.qs.length ? nothing : WHY_ID} @click=${() => openPaper(app)}>보기·인쇄</button>
       <button class="btn" ?disabled=${R.busy || !R.qs.length} title=${R.qs.length ? nothing : NO_Q} aria-describedby=${R.qs.length ? nothing : WHY_ID} @click=${() => void save(app, "png")}>이미지로 저장</button>` : nothing);
 
@@ -87,7 +87,7 @@ export function reportMain(app: App): TemplateResult {
   if (R.key !== key) void load(app, key);
   if (R.err) return failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); });
   if (R.loading || R.key !== key) return html`<div class="loading">불러오는 중…</div>`;
-  return html`${app.ws === "weiz" && !canPush(app) ? html`<p class="note" id=${PUSH_WHY}>${PUSH_DENIED}.</p>` : nothing}${reportScreen(view(), R.qs, head(), noQuestions(app))}${scoresCard(app)}`;
+  return html`${app.ws === "weiz" && pushWhy(app) ? html`<p class="note" id=${PUSH_WHY}>${pushWhy(app)}.</p>` : nothing}${reportScreen(view(), R.qs, head(), noQuestions(app))}${scoresCard(app)}`;
 }
 
 /** 문항이 없는 시험: 빈 상자 대신 까닭 + [문항 입력으로 가기] + 이 학교에서 리포트가 있는 시험(같은 학년도 · 과목, 모든 학년 — 누르면 그 리포트).

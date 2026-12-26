@@ -12,6 +12,8 @@ export interface NaesinPickRes {
   schools: PickSchool[];
   years: number[];
   marks: NaesinMarks | null;
+  /** 홈페이지 보내기 설정이 서버에 있는지(옛 서버는 없음 = 잠그지 않음) */
+  push_ready?: boolean;
 }
 
 /** 성적 기록 점(학교·학년·학교급에 맞는 줄 합계). null = 성적 권한/영역 없음 */

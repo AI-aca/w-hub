@@ -38,6 +38,11 @@ export function loadHomepageConfig(env: (k: string) => string | undefined = (k) 
   return { url, secret, centerMap };
 }
 
+/** 보내기 설정이 갖춰졌는지만(값은 주지 않음) — 화면이 누르기 전에 단추를 잠그고 까닭을 보인다 */
+export function homepageReady(): boolean {
+  try { loadHomepageConfig(); return true; } catch (e) { if (e instanceof Fail) return false; throw e; }
+}
+
 /** 센터 이름 하나에서 맞춰 볼 꼴들: 원문 · 띄어쓰기 뺀 꼴 · 'A(B)' 면 A · B · AB · BA */
 function nameForms(s: string): string[] {
   const t = String(s ?? "").trim().replace(/\s+/g, "");

@@ -5,6 +5,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { BANK, textIn } from "../../lib/bank_data.ts";
+import { diagBlock, Q_KEYS } from "../../lib/diag_ai.ts";
 import { DEFAULT_PROPER_NOUNS, SECTIONS } from "../../lib/diag_calc.ts";
 
 async function configOf(tx: Tx, ws: string, lock = false) {
@@ -37,9 +38,10 @@ function subTypesIn(v: unknown): Record<string, string[]> {
 }
 
 export default [
+  /** → config · ai(문항 창 AI 도움을 못 쓰는 까닭 — keys = 지시문이 없는 종류, 없으면 null) */
   defineAction({
     name: "bankConfigGet", who: { area: BANK, need: "admin" },
-    run: async ({ tx, ws }) => ({ ok: true, config: await configOf(tx, ws) }),
+    run: async ({ tx, ws }) => ({ ok: true, config: await configOf(tx, ws), ai: await diagBlock(tx, ws, Q_KEYS) }),
   }),
 
   /** 저장: { ver, proper_nouns?, sub_types? }(보낸 것만 바꿈) → { config } · 그사이 바뀜 { conflict: true, config } */

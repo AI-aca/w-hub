@@ -235,3 +235,25 @@ Deno.test("채점 경계: 객관형은 하나라도 틀리면 0점 · 안 쓰면
   deepStrictEqual([s.total, s.max, s.sections.Reading, s.sections.Writing, s.sections.Grammar, s.difficulties["상"], s.difficulties["하"]],
     [5, 8.5, { s: 1.5, m: 4.5 }, { s: 3.5, m: 4 }, { s: 0, m: 0 }, { s: 5, m: 6.5 }, { s: 0, m: 2 }]);
 });
+
+Deno.test("코멘트 자료 셈: 유형별 문항 수·맞은 수·강점/취약(정답률 50% 이하 — 경계 포함) · 난이도별 문항 수·틀린 수 · 채점 전 문항은 세지 않음", () => {
+  const q = (section: string, sub_type: string | null, difficulty: string, score: number | null, max = 2, correct: boolean | null = score == null ? null : score >= max) => ({ section, sub_type, difficulty, score, max, correct });
+  const items = [
+    q("Reading", "빈칸 추론", "상", 0), q("Reading", "빈칸 추론", "중", 2), // 1/2 = 50% → 취약(이하)
+    q("Reading", "주제", "하", 2), q("Reading", "주제", "하", 2), // 모두 맞음 → 강점
+    q("Grammar", "시제", "상", 2), q("Grammar", "시제", "상", 2), q("Grammar", "시제", "중", 0), // 2/3 → 표시 없음
+    q("Writing", null, "상", 3, 4, null), q("Writing", " ", "상", null), // 부분 점수 = 틀림 · 채점 전은 빠짐 · 유형이 비면 기타
+    q("Listening", "세부 정보", "하", null), // 채점 전만 있는 유형은 없음
+  ];
+  deepStrictEqual(W.subTypeStats(items), [
+    { section: "Reading", sub_type: "빈칸 추론", n: 2, right: 1, rate: 50, mark: "취약" },
+    { section: "Reading", sub_type: "주제", n: 2, right: 2, rate: 100, mark: "강점" },
+    { section: "Grammar", sub_type: "시제", n: 3, right: 2, rate: 67, mark: "" },
+    { section: "Writing", sub_type: "기타", n: 1, right: 0, rate: 0, mark: "취약" },
+  ]);
+  // 반올림하면 50 이 되는 51/101 은 취약이 아님(표시는 반올림 전 값으로)
+  const many = Array.from({ length: 101 }, (_, i) => q("Reading", "많음", "중", i < 51 ? 2 : 0));
+  deepStrictEqual(W.subTypeStats(many).map((x) => [x.rate, x.mark]), [[50, ""]]);
+  deepStrictEqual(["상", "중", "하"].map((d) => W.diffCount(items, d)), [{ n: 4, wrong: 2 }, { n: 2, wrong: 1 }, { n: 2, wrong: 0 }]);
+  deepStrictEqual([W.subTypeStats([]), W.diffCount([], "상")], [[], { n: 0, wrong: 0 }]);
+});

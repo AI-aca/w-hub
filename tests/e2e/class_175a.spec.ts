@@ -74,6 +74,7 @@ test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님
   await to.selectOption(S.kid["가상하나"]);
   await expect(page.getByTestId("letter-to")).toHaveText("가상하나 학생 학부모님께 — 가상가반에 배정되었습니다.");
   await page.getByRole("button", { name: "인쇄·PDF", exact: true }).click();
+  await page.getByRole("dialog", { name: "빈 칸이 있는 안내장" }).getByRole("button", { name: "그대로 인쇄" }).click(); // 손글 셋 · 과목 요약을 넣지 않은 자료
   await expect.poll(() => printed(page), LOAD).toHaveLength(1);
   let p = (await printed(page))[0];
   expect(p.pages).toBe(1);
@@ -82,12 +83,14 @@ test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님
   // 공용(이름 없음)
   await to.selectOption("");
   await page.getByRole("button", { name: "인쇄·PDF", exact: true }).click();
+  await page.getByRole("dialog", { name: "빈 칸이 있는 안내장" }).getByRole("button", { name: "그대로 인쇄" }).click(); // 손글 셋 · 과목 요약을 넣지 않은 자료
   await expect.poll(async () => (await printed(page)).length, LOAD).toBe(2);
   p = (await printed(page))[1];
   expect(p.text).toContain("가상가반 공용");
   expect(p.text).not.toContain("학부모님께");
   // 반 전체 인쇄: 가상가반 두 명 → 두 장
   await page.getByRole("button", { name: "반 전체 인쇄 (2명)", exact: true }).click();
+  await page.getByRole("dialog", { name: "빈 칸이 있는 안내장" }).getByRole("button", { name: "그대로 인쇄" }).click();
   await expect.poll(async () => (await printed(page)).length, LOAD).toBe(3);
   p = (await printed(page))[2];
   expect(p.pages).toBe(2);

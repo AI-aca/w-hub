@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { homepageOn } from "./homepage_on";
 import { burst, folded } from "./toast_kit";
 import { API, SIGN, WEB } from "./urls";
 
@@ -33,6 +34,7 @@ async function call(rq: APIRequestContext, tk: string, action: string, body: J =
 }
 async function open(page: Page, email: string, tab: string) {
   await prepare(page);
+  await homepageOn(page);
   await page.goto("/");
   await loginAs(page, email, email);
   await page.goto(`/#/weiz/naesin/${tab}`);

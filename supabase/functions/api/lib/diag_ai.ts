@@ -5,7 +5,7 @@
 //   바깥 호출을 기다리는 동안 DB 연결을 잡지 않는다: 읽기 거래 → AI → 쓰기 거래(그사이 사람이 점수를 매긴 문항은 덮지 않음).
 //   원본과 일부러 다름: 응답을 못 읽으면 원본은 0점, W-HUB 는 ai_failed(점수 빈 칸)로 남겨 사람이 보게 한다.
 import { db, type Tx } from "./db.ts";
-import { aiKey, type AiKey, aiReady, FO_AI, geminiJson, type Part } from "./admission_ai.ts";
+import { AI_OFF_MSG, aiKey, type AiKey, aiReady, FO_AI, geminiJson, type Part } from "./admission_ai.ts";
 import { encodeBase64 } from "./b64.ts";
 import { MEDIA_BUCKET } from "./bank_media.ts";
 import { errLog } from "./errlog.ts";
@@ -32,6 +32,20 @@ export async function diagPrompts(tx: Tx, ws: string): Promise<Partial<Record<Di
   for (const r of rows) if (String(r.content ?? "").trim()) out[r.key as DiagPromptKey] = String(r.content);
   return out;
 }
+
+/** AI 를 지금 쓸 수 없는 까닭(없으면 null). 화면이 누르기 전에 단추를 잠그고 이 글을 보인다(입시 lib/admission_ai.ts aiBlock 과 같은 모양).
+ *  need 가운데 지시문이 없는 것이 keys — 모델 이름 설정이 틀려 aiKey 가 멈추면 그 까닭 */
+export interface DiagBlock { code: "ai_off" | "prompt_missing"; msg: string; keys?: DiagPromptKey[] }
+export async function diagBlock(tx: Tx, ws: string, need: readonly DiagPromptKey[]): Promise<DiagBlock | null> {
+  try { if (!await aiKey(tx)) return { code: "ai_off", msg: AI_OFF_MSG }; } catch (e) { if (e instanceof Fail) return { code: "ai_off", msg: e.message }; throw e; }
+  const p = await diagPrompts(tx, ws), keys = need.filter((k) => !p[k]);
+  return keys.length ? { code: "prompt_missing", msg: missMsg(keys), keys } : null;
+}
+const missMsg = (keys: readonly DiagPromptKey[]) => `AI 지시문이 아직 없습니다(${keys.map((k) => DIAG_PROMPT_KO[k]).join(", ")}). 성적·온라인 진단 관리 권한이 ‘온라인 진단 설정 › AI 지시문’에서 넣습니다.`;
+/** 성적표 코멘트에 꼭 있어야 하는 지시문(하나만 다시 만들 때도 둘 다 봄) */
+export const COMMENT_KEYS = ["overall", "section"] as const;
+/** 문항 창 AI 도움 네 가지 */
+export const Q_KEYS = ["q_analyze", "q_choices", "q_model", "q_refine"] as const;
 
 /** AI 채점을 못 하는 까닭(채점 관리 화면에 보임). 할 수 있으면 빈 글. 키 값은 보내지 않는다 */
 export async function diagAiOff(tx: Tx, ws: string): Promise<string> {
@@ -141,9 +155,9 @@ export async function aiComments(ws: string, data: unknown, until: number, only?
   // 모델 이름·차례 목록 설정이 틀려 aiKey 가 멈추면 'AI 키 없음'이 아니라 그 까닭을 알린다(입시 softBlock 과 같음)
   const prep = await db(async (tx) => ({ key: await aiKey(tx).catch((e) => (e instanceof Fail ? { bad: e.message } : Promise.reject(e))), p: await diagPrompts(tx, ws) }));
   if (prep.key && "bad" in prep.key) return { error: prep.key.bad };
-  if (!prep.key) return { error: "AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요." };
-  const miss = (["overall", "section"] as const).filter((k) => !prep.p[k]);
-  if (miss.length) return { error: `AI 지시문이 아직 없습니다(${miss.map((k) => DIAG_PROMPT_KO[k]).join(", ")}). 성적·온라인 진단 관리 권한이 ‘온라인 진단 설정 › AI 지시문’에서 넣습니다.` };
+  if (!prep.key) return { error: AI_OFF_MSG };
+  const miss = COMMENT_KEYS.filter((k) => !prep.p[k]);
+  if (miss.length) return { error: missMsg(miss) };
   const sections: Partial<Record<string, string>> = {};
   let sectionModel = "";
   if (only !== "overall") {

@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { type APIRequestContext, expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, shooter, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { homepageOn } from "./homepage_on";
 
 const OWNER = "owner@test.kr", EDITOR = "blank-ed@test.kr", VIEWER = "blank-vw@test.kr";
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -52,6 +53,7 @@ const q = (e: string) => `?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")
 async function login(page: Page, email: string): Promise<void> {
   await page.setViewportSize({ width: 1707, height: 897 });
   await prepare(page);
+  await homepageOn(page);
   await page.goto("/");
   await loginAs(page, email, email);
 }

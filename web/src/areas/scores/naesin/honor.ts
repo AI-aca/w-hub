@@ -12,7 +12,7 @@ import { stuHref } from "../../../shared/core/sturoute";
 import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorListPreview, maskName, nameDisp, type QRow } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
 import { duo } from "../../../shared/ui/duo";
-import { openHonorsListPushModal, PUSH_AREA, PUSH_DENIED, type PushOutcome } from "../../../shared/ui/homepage_push";
+import { openHonorsListPushModal, PUSH_AREA, pushNo, type PushOutcome } from "../../../shared/ui/homepage_push";
 import { toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
@@ -62,9 +62,9 @@ function setCut(app: App, raw: string, el?: HTMLInputElement): void {
 /** 홈페이지로는 가린 명단만 보낸다(홈페이지 보내기 권한 · 작업공간 A — 권한이 없으면 단추는 꺼 두고 까닭을 글로, 원장님 12-24). 기준은 규격 값(90점 이상 · 만점)만 */
 function pushState(app: App): { shown: boolean; canPush: boolean; subjOk: boolean; pushWhy: string } {
   const subjOk = PUSH_SUBJECTS.includes(N.subject), cutOk = PUSH_CUTS.includes(H.cut);
-  const canPush = can(app, PUSH_AREA, "admin");
+  const no = pushNo(can(app, PUSH_AREA, "admin"), N.pushReady), canPush = !no;
   return { shown: app.ws === "weiz", canPush, subjOk,
-    pushWhy: !canPush ? PUSH_DENIED : !subjOk ? "홈페이지에는 수학·과학만 보낼 수 있습니다" : !cutOk ? "홈페이지로는 기준 '90점 이상' 또는 '만점'만 보낼 수 있습니다" : "" };
+    pushWhy: no ? no : !subjOk ? "홈페이지에는 수학·과학만 보낼 수 있습니다" : !cutOk ? "홈페이지로는 기준 '90점 이상' 또는 '만점'만 보낼 수 있습니다" : "" };
 }
 /** 머리 주된 단추(항목 117 — 이 화면의 주된 일): [명단으로 홈페이지 보내기]. 보낼 사람이 없거나 규격 밖이면 막고 까닭은 마우스를 올리면 */
 export function honorPushBtn(app: App): TemplateResult | undefined {

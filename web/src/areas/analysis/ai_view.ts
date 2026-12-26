@@ -291,6 +291,7 @@ function summaryDone(app: App, g: GetRes): void {
   if (g.job?.status === "failed") { toast("총평을 쓰지 못했습니다", "bad"); return; /* 카드의 같은 글이 보이면 알림은 뜨지 않음(ui.ts) */ }
   clearToast("총평을 쓰지 못했습니다"); // [총평 다시]가 성공하면 앞의 실패 알림을 접음
   resetAi();
+  void loadList(app, true); void loadMarks(app, true); // 확정 때 받은 기출 시험 목록에는 총평이 아직 없음
   void openEditor(app).then(() => app.redraw());
   toast(g.job?.message || "총평을 썼습니다.", "ok", { act: { label: "문항 리포트 보기", run: () => go(app.ws, "naesin", "qreport") } });
 }

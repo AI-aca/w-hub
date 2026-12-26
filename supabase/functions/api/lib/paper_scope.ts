@@ -74,6 +74,10 @@ export async function backupOf(tx: Tx, ws: string, k: PaperKey) {
   return b ? { id: b.id as number, data: b.data as BackupData, backup_at: b.backup_at as string } : null;
 }
 
+/** 화면에 보일 저장본 요약(글 내용은 빼고) */
+export const backupInfo = (b: Awaited<ReturnType<typeof backupOf>>) =>
+  b ? { saved_at: b.data.saved_at, saved_by: b.data.saved_by || "", n: (b.data.questions || []).length, backup_at: b.backup_at } : null;
+
 /** 직전 저장본 덮어쓰기(시험 열쇠당 1개) */
 export async function putBackup(tx: Tx, ws: string, k: PaperKey, data: BackupData, by: string) {
   await tx`insert into exam_analysis.paper_backups (workspace_id, school_id, school_year, subject, grade, semester, period, data, backup_at, backup_by)

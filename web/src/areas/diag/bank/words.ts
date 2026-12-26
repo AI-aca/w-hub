@@ -5,6 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../../shared/core/api";
 import { SECTION_KO, SECTIONS } from "../../../shared/core/diag_calc";
+import type { AiBlock } from "../../../shared/ui/ai_block";
 import { guardLeave } from "../../../shared/ui/dialog";
 import { failHere } from "../../../shared/ui/net";
 import { grow } from "../../../shared/ui/textbox";
@@ -40,7 +41,7 @@ async function save(app: App): Promise<void> {
   try {
     const r = await api<{ config: BankConfig; conflict?: boolean; same?: boolean }>("bankConfigSave", { ver: W.c.ver, ...values() });
     if (r.conflict) { fill(r.config); W.msg = "그사이 다른 분이 저장했습니다. 다시 불러온 값을 보고 다시 고쳐 주세요."; }
-    else { fill(r.config); dropSubTypes(); toast(r.same ? "바뀐 내용이 없습니다." : "저장했습니다.", "ok"); }
+    else { fill(r.config); toast(r.same ? "바뀐 내용이 없습니다." : "저장했습니다.", "ok"); }
   } catch (e) { W.msg = errMsg(e); }
   W.busy = false; app.redraw();
 }
@@ -62,13 +63,9 @@ export function wordsTab(app: App): { body: TemplateResult; save: TemplateResult
   </div>` };
 }
 
-/** 문항 창의 세부영역 고르기 목록(문항 창은 문제은행 관리만 열고, bankConfigGet 도 관리 — Q-14) */
-let subsCache: { ws: string; c: Record<string, string[]> } | null = null;
-export async function subTypesOf(ws: string): Promise<Record<string, string[]>> {
-  if (subsCache?.ws === ws) return subsCache.c;
-  const c = (await api<{ config: BankConfig }>("bankConfigGet")).config.sub_types;
-  subsCache = { ws, c };
-  return c;
+/** 문항 창이 쓰는 것: 세부영역 고르기 목록 + AI 도움을 못 쓰는 까닭(문항 창은 문제은행 관리만 열고, bankConfigGet 도 관리 — Q-14).
+ *  창을 열 때마다 새로 받는다 — 설정에서 목록이나 지시문을 넣고 돌아오면 바로 맞게 */
+export async function bankHelp(): Promise<{ subs: Record<string, string[]>; ai: AiBlock | null }> {
+  const r = await api<{ config: BankConfig; ai?: AiBlock | null }>("bankConfigGet");
+  return { subs: r.config.sub_types, ai: r.ai ?? null };
 }
-/** 설정을 저장한 뒤 문항 창이 새 목록을 쓰게 */
-export const dropSubTypes = () => { subsCache = null; };

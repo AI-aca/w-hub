@@ -358,12 +358,15 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   await expect(page.getByTestId("letter-to")).toHaveText(`${STU[0][0]} 학생 학부모님께 — ${CLS[0]}에 배정되었습니다.`);
   await shot(page, "14_안내장_받는분", true);
   await press(page.getByRole("button", { name: "인쇄·PDF", exact: true }));
+  // 대수만 요약을 썼다 → 나머지 과목 요약이 비었다고 묻고, 그대로 인쇄하면 그 칸은 종이에 없음
+  await press(page.getByRole("dialog", { name: "빈 칸이 있는 안내장" }).getByRole("button", { name: "그대로 인쇄" }));
   await expect.poll(async () => (await printed()).length, LOAD).toBe(1);
   const p1 = (await printed())[0];
   expect([p1.pages, p1.text.includes(`${STU[0][0]} 학생 학부모님께`), p1.text.includes("가상 안내: 주차장 없음"), p1.text.includes("설정에서 넣기")]).toEqual([1, true, true, false]);
   // 반을 A반으로 → 반 전체 인쇄(3명 → 3장)
   await pick(page.locator(".head .cond").getByLabel("반", { exact: true }), { label: CLS[0] });
   await press(page.getByRole("button", { name: /^반 전체 인쇄/ }));
+  await press(page.getByRole("dialog", { name: "빈 칸이 있는 안내장" }).getByRole("button", { name: "그대로 인쇄" }));
   await expect.poll(async () => (await printed()).length, LOAD).toBe(2);
   const p2 = (await printed())[1];
   expect([p2.pages, ...STU.filter(([, k]) => k === 0).map(([n]) => p2.text.includes(`${n} 학생 학부모님께`)), p2.text.includes(STU[3][0])]).toEqual([3, true, true, true, false]);

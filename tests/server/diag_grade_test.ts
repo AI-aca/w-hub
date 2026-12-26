@@ -278,6 +278,10 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   const sent = JSON.parse(AI.calls[0].slice(AI.calls[0].indexOf("[자료]") + 5));
   eq([sent.compare.label, sent.compare.class, sent.compare.below, sent.compare.total_avg], ["권장학급", "가상B반", false, 3], "비교 학급 = 고른 학급, 평균 = 설정 값");
   ok(typeof sent.compare.total_pct === "number" || sent.compare.total_pct === null);
+  // 원본 [세부 유형별 현황] · [난이도별 정답률]: 유형 · 난이도마다 문항 수와 맞은(틀린) 수
+  ok(sent.sub_types.length > 0 && sent.sub_types.every((x: J) => x.section && x.sub_type && x.n > 0 && x.right <= x.n && x.mark === (x.right === x.n ? "강점" : x.right * 2 <= x.n ? "취약" : "")), "유형별 수·표시");
+  ok(sent.difficulties.every((x: J) => typeof x.n === "number" && x.wrong <= x.n) && sent.difficulties.reduce((a: number, x: J) => a + x.n, 0) === sent.sub_types.reduce((a: number, x: J) => a + x.n, 0), "난이도별 문항 수 = 유형별 문항 수 합");
+  eq(ok200(await W("de", "diagReport", { attempt_id: P.manual })).comment_ai, null, "키 · 지시문이 있으면 잠그지 않음");
   ok(typeof sent.overall.avg === "number" && sent.sections.every((x: J) => typeof x.avg === "number" && x.class_avg != null), "전체 평균·학급 평균");
   AI.comment = "가상 종합 코멘트";
   eq(named("{{이름}} 학생 · {{ 이름 }}", "가$&상"), "가$&상 학생 · 가$&상", "이름 속 $ 글자는 그대로");
@@ -300,6 +304,9 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   AI.comment = "가상 종합 코멘트"; AI.sections = { ...SECTIONS5 };
   await sql`delete from ai.prompts where workspace_id = 'yonsei' and area = 'diag' and key = 'overall'`;
   eq(no(await W("de", "diagCommentAi", { attempt_id: P.manual }), 409).code, "ai_off", "지시문 없음");
+  const blk = ok200(await W("de", "diagReport", { attempt_id: P.manual })).comment_ai;
+  eq([blk.code, blk.keys], ["prompt_missing", ["overall"]], "성적표가 누르기 전에 까닭을 알림");
+  ok(blk.msg.includes("학습 TIP") && blk.msg.includes("온라인 진단 설정"));
   await AIKEYS();
   // 하나씩 다시 만들기(only — 원본 regenerateSectionComment·regenerateOverallComment) · 원본 글 다듬기(API script.gs 1269~ · cleanCommentSpacing)
   const keep = await cm();
