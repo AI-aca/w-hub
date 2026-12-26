@@ -224,6 +224,7 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   const nav = page.getByRole("navigation", { name: "내신 화면" });
   await nav.getByRole("link", { name: "기출 시험 목록", exact: true }).click();
   const li = page.locator(".main table.t");
+  await expect(li.locator("thead th").filter({ hasText: "총평" })).toBeVisible(); // 목록이 그려진 뒤에 칸 차례를 읽음(allTextContents 는 기다리지 않음)
   const col = (await li.locator("thead th").allTextContents()).findIndex((x) => x.trim().startsWith("총평"));
   await expect(li.locator("tbody tr").filter({ hasText: "2학년" }).filter({ hasText: "기말" }).locator("td").nth(col)).toHaveText("있음");
   await nav.getByRole("link", { name: "문항 입력", exact: true }).click();
