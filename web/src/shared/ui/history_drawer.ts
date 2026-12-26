@@ -17,8 +17,8 @@ export interface HistoryRow {
   undoable: boolean;
   undoLabel?: string;
 }
-/** load 가 돌려주는 것: 줄 목록, 또는 쪽 넘기기를 하는 화면이면 { rows, more(뒤에 더 있음) } */
-export type HistoryPage = HistoryRow[] | { rows: HistoryRow[]; more: boolean };
+/** load 가 돌려주는 것: 줄 목록, 또는 쪽 넘기기를 하는 화면이면 { rows, more(뒤에 더 있음), pick(이 줄들이 속한 고르기 값 — 화면이 다른 것을 먼저 열었을 때 고르기 칸도 맞춘다) } */
+export type HistoryPage = HistoryRow[] | { rows: HistoryRow[]; more: boolean; pick?: string };
 
 export function openHistoryDrawer(o: {
   title?: string;
@@ -65,11 +65,12 @@ export function openHistoryDrawer(o: {
     const rows = Array.isArray(p) ? p : p.rows;
     st.rows = add ? [...st.rows, ...rows] : rows;
     st.more = !Array.isArray(p) && p.more;
+    if (!Array.isArray(p) && p.pick && o.pick) o.pick.value = p.pick;
   };
   const reload = async () => {
     st.loading = true; st.err = ""; redraw();
     const f = st.filter, v = o.pick?.value, same = () => f === st.filter && v === o.pick?.value;
-    try { const p = await o.load({ filter: f, more: false }); if (same()) take(p, false); } catch (e) { if (same()) { st.err = errMsg(e); st.rows = []; st.more = false; } }
+    try { const p = await o.load({ filter: f, more: false }); if (same()) { take(p, false); st.loading = false; redraw(); return; } } catch (e) { if (same()) { st.err = errMsg(e); st.rows = []; st.more = false; } }
     if (!same()) return; // 그사이 다른 것을 골랐으면 늦게 온 답은 버린다(새로 받는 중)
     st.loading = false; redraw();
   };

@@ -33,8 +33,8 @@ import "./analysis.css";
 export const PAPER_SCREENS = [{ key: "input", label: "문항 입력" }, { key: "report", label: "문항 리포트" }, { key: "stats", label: "출제 통계" }, { key: "list", label: "기출 시험 목록" },
   { key: "settings", label: "내신 설정", admin: true }];
 
-/** want = 이 파일의 탭 키(shell/naesin.ts 가 주소에서 바꿔 넘김), cond = 조건 줄(shell/naesin.ts 가 그림) */
-export function analysisView(app: App, want: string, cond: (tab: string) => TemplateResult): View {
+/** want = 이 파일의 탭 키(shell/naesin.ts 가 주소에서 바꿔 넘김), cond = 조건 줄(shell/naesin.ts 가 그림), why = 고른 시험을 따라오지 않은 까닭 한 줄(문항 리포트) */
+export function analysisView(app: App, want: string, cond: (tab: string) => TemplateResult, why?: TemplateResult): View {
   if (A.ws !== app.ws) { if (A.ws) clearPaperQueue("작업공간을 바꿔"); resetA(app.ws); }
   const empty = (msg: string) => ({ main: html`${head({ title: "기출 분석" })}<div class="content"><div class="card"><div class="empty">${msg}</div></div></div>` });
   // 시작 자료(naesinPick·anaCodes)를 받지 못함: 까닭 + [다시 시도](항목 117 누름 점검 내신 — 글만 보이고 다시 받을 길이 없었다)
@@ -53,7 +53,7 @@ export function analysisView(app: App, want: string, cond: (tab: string) => Temp
   const tab = PAPER_SCREENS.some((x) => x.key === want) ? want : "input";
   if (tab === "input") void loadReady(app); // 시험을 고르기 전에도 [시험지로 AI 분석]을 누를 수 있게(학교 · 시험은 그 창에서 고름)
   if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); void findRun(app); }
-  return { main: main(app, tab, cond(tab)) };
+  return { main: main(app, tab, cond(tab), why) };
 }
 export const paperLevels = (): string[] => ["중", "고"].filter((l) => schoolsOf().some((s) => s.active && s.level === l));
 
@@ -79,7 +79,7 @@ function paperPicks(app: App, tab: "input" | "report"): TemplateResult | typeof 
     ? html`<a class="lnk" href=${paperHref(app, "qlist")}>기출 시험 목록에서 모두 보기 (${rows.length}개)</a>` : nothing}</div>`;
 }
 
-function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
+function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult): TemplateResult {
   uploadGuard(); // 어느 화면을 그리든 먼저: 엑셀 창이 연 뒤 시험이 바뀌었으면 닫는다(입력 화면이 아닌 곳으로 옮겨도)
   const ed = can(app, "analysis", "editor"), adm = can(app, "analysis", "admin");
   const isPicked = picked();
@@ -116,7 +116,7 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
     primary: tab === "stats" ? statsPrimary(app) : tab === "report" && isPicked ? reportPrimary(app) : aiOn ? aiButton(app) : undefined,
     actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}${inputLog}`,
   });
-  const body = (t: TemplateResult) => html`${hd}<div class="content ana">${t}</div>`;
+  const body = (t: TemplateResult) => html`${hd}<div class="content ana">${why ?? nothing}${t}</div>`;
   if (tab === "settings") return body(adm ? settingsMain(app)
     : html`<div class="card"><div class="empty">내신 설정은 관리 권한이 있는 분만 쓸 수 있습니다.</div></div>`);
   if (!A.subject || !schoolsOf().length) return body(guide(app)); // 학교가 하나라도 있으면(사용 안 함 포함) 목록 · 통계는 그대로 — 남은 시험지가 사라지지 않게

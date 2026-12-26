@@ -1,6 +1,6 @@
 // 고른 입시 학년도에 학생이 없을 때(총괄 결정 12-25): 학년도를 몰래 바꾸지 않고, 빈 자리에 그 말과 학생이 있는 가장 가까운 학년도 하나로 가는 단추를 보인다.
 //   네 목록(생기부 · 자소서 · 면접 · 지원·합격)과 한 학년도만 보는 화면(모의면접 일정 · 공통과제)이 같이 쓴다. 두 작업공간 같음.
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import type { App } from "../../shell/app";
 import { KIND_KO } from "./essayschools";
 import { L, type Row } from "./state";
@@ -30,6 +30,16 @@ export function listAway(app: App, rows: (slice: boolean) => Row[], mark: () => 
   if (here || !slicing()) return yearAway(app, y, here, { center, after: free });
   const to: SliceKind = SL.kind === "gifted" ? "sci" : "gifted";
   return yearAway(app, y, nearYear(rows(false), Number(y)), { center, what: KIND_KO[to], after: () => { free(); jump(to); } });
+}
+/** 지원·합격 명단 위 한 줄(찾기 시험 다섯째 B22): 고른 학년도에 없고 다른 학년도에 등록된 학생 수 + 그 학년도로 가는 단추 — 중2 를 등록하면 다음다음 학년도로 들어가 지금 명단에 안 보이던 것.
+ *  rows = 이 명단에 나오는 줄(학년도 밖의 센터 · 검색으로만 거른 것). 가면 센터 · 검색만 남기고 나머지 거르기는 푼다(그 학생이 다시 가려지지 않게) */
+export function otherYears(app: App, rows: Row[], mark: () => void): TemplateResult | typeof nothing {
+  if (!L.year) return nothing;
+  const here = new Set(rows.filter((r) => String(r.school_year) === L.year).map((r) => r.student_id)), by = new Map<number, Set<string>>();
+  for (const r of rows) if (!here.has(r.student_id)) by.set(r.school_year, (by.get(r.school_year) ?? new Set()).add(r.student_id));
+  if (!by.size) return nothing;
+  return html`<div data-testid="other-years" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px"><span class="note">${L.year}학년도에 없는 학생이 다른 학년도에 있습니다</span>
+    ${[...by].sort((a, b) => b[0] - a[0]).map(([y, s]) => html`<button class="btn sm" @click=${async () => { if (await setYear(app, String(y))) { Object.assign(L, { school: "", cls: "", chip: "", sid: "" }); mark(); app.redraw(); } }}>${y}학년도 · ${s.size}명 보기</button>`)}</div>`;
 }
 /** 한 학년도만 보는 화면(센터로 거르지 않음): 그 해에 입시 관리 학생이 없으면 같은 안내. 학생을 등록하기 전에 다음 해 것을 미리 만드는 화면이라 그 화면의 글(만드는 법)은 그대로 두고 아래에 붙인다 */
 export const oneYearAway = (app: App, y: string): TemplateResult | null => {
