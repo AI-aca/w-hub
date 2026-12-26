@@ -160,7 +160,7 @@ Deno.test({ name: "작업공간 A 회귀: 설정 없이 부르면 요청 몸통�
   eq(await run(["5xx", "5xx", "brace"]), { err: AI_BUSY, n: 2 }, "503 두 번은 붐빔 글(lib/ai_err.ts — 12-25)");
   eq((await run(["safety", "brace"])).n, 2, "빈 응답 한 번 더(A 글은 '빈 응답')");
   eq(await run(["safety", "safety"]), { err: "AI가 빈 응답을 보냈습니다.", n: 2 });
-  eq(await run(["neterr", "brace"]), { err: "AI 서버에 연결하지 못했습니다.", n: 1 }, "A 는 연결 실패면 바로 실패(예전 그대로)");
+  eq((await run(["neterr", "brace"])).n, 2, "연결 끊김은 A 도 다시(lib/admission_ai.ts post — 모두 3번까지)");
   AI.queue = [];
 }});
 
@@ -173,7 +173,8 @@ Deno.test({ name: "4번 작업공간 B 다시 부르기(원본 494~561): 무엇�
   for (const first of ["broken", "400", "5xx", "429", "safety", "neterr"] as Say[]) eq(await run([first, "ok"]), { ok: AREA_OUT, n: 2 }, `첫 번째 ${first} → 두 번째 성공`);
   eq(await run(["broken", "broken", "ok"]), { err: "AI 결과를 두 번 읽지 못했습니다. 잠시 뒤 [다시 시작]을 눌러 주세요.", n: 2 }, "두 번 다 깨짐 → 실패(쉬운 말 — 검수 L-B), 세 번째는 부르지 않음");
   eq(await run(["400", "400", "ok"]), { err: "AI 오류: 가상 오류", n: 2 });
-  eq(await run(["neterr", "neterr", "ok"]), { err: "AI 서버에 연결하지 못했습니다.", n: 2 });
+  eq(await run(["neterr", "neterr", "ok"]), { ok: AREA_OUT, n: 3 }, "연결 끊김은 3번까지");
+  eq(await run(["neterr", "neterr", "neterr", "ok"]), { err: "AI 서버에 연결하지 못했습니다.", n: 3 }, "세 번 다 끊기면 실패(위 '한 번 더'와 겹쳐 더 부르지 않음)");
   eq(await run(["5xx", "broken", "ok"]), { err: "AI 결과를 두 번 읽지 못했습니다. 잠시 뒤 [다시 시작]을 눌러 주세요.", n: 2 }, "마지막 실패 까닭을 알림");
   eq(AI.calls.map((c) => c.body.generationConfig.maxOutputTokens), [65536, 65536], "다시 부를 때도 같은 설정");
   AI.queue = [];
@@ -279,6 +280,13 @@ Deno.test({ name: "L-7 AI 5xx 두 번 → 실패(새 채점 없음) · 429 한 �
   const j4 = await waitJob(ok200(await start(F.main, true)).job_id);
   eq([j4.status, AI.calls.length, await diagCount(F.main)], ["failed", 2, n0 + 3], "안전 필터 빈 응답도 한 번 더 뒤 실패(멈춘 채 남지 않음)");
   ok(j4.error.includes("안전 필터"), j4.error);
+  // 연결이 끊겼다 이어지면(근거 · 총평 한 번씩) 채점은 한 줄만 남음
+  const nn = await diagCount(F.main);
+  AI.calls = []; AI.queue = ["neterr", "ok", "neterr", "ok"];
+  const jn = await waitJob(ok200(await start(F.main, true)).job_id);
+  eq([jn.status, AI.calls.map((c) => c.kind), await diagCount(F.main)], ["done", ["area", "area", "report", "report"], nn + 1], "연결 끊김 뒤 이어짐 → 채점 한 줄");
+  eq((await sql`select count(*)::int as n from core.jobs where id = ${jn.id} and status = 'done'`)[0].n, 1);
+  await sql`delete from admission.diagnoses where id = ${jn.result.diagnosis_id}`; // 아래 셈(n0 + 4)을 그대로 두려고 이 줄만 지움
   // 총평도 원본 579~626 처럼 깨지면 한 번 더 · 두 번 다 깨지면 총평 없이 저장
   AI.calls = []; AI.queue = ["ok", "broken", "broken"];
   const j5 = await waitJob(ok200(await start(F.main, true)).job_id);

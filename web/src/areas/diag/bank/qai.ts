@@ -55,7 +55,7 @@ export function aiPanel(app: App, paperId: number, f: QForm, st: AiState, off: A
       html`<button type="button" class="btn sm" data-testid=${`diag-ai-${k}`} ?disabled=${!!st.busy || locked(k)} @click=${() => void go(k)}>${st.busy === k ? "AI 가 만드는 중…" : KO[k]}</button>`)}</div>
     ${aiBlockLine(off, { owner: app.me.user.is_owner, offText: off?.msg ?? "" /* 링크로 떠나면 쓰던 글이 사라지므로 갈 곳은 글로만 */ })}
     ${st.err ? html`<div class="diag-err" role="alert">${st.err}</div>` : nothing}
-    ${r ? html`<div class="bk-ai-res" data-testid="diag-ai-result" aria-live="polite"><b>${KO[r.kind]} 제안</b>
+    ${r ? html`<div class="bk-ai-res" data-testid="diag-ai-result" aria-live="polite"><b>${KO[r.kind].replace(/ 제안$/, "")} 제안</b>
       ${r.kind === "q_analyze" ? html`<dl class="bk-dl">
           ${s.difficulty ? html`<dt>난이도</dt><dd>${s.difficulty} <button type="button" class="btn sm" @click=${put(() => { f.difficulty = s.difficulty; })}>넣기</button></dd>` : nothing}
           ${s.sub_type ? html`<dt>세부영역</dt><dd>${s.sub_type}${(r.suggest.sub_type_known as boolean) ? nothing : html` <span class="note">(세부영역 목록에 없음)</span>`}

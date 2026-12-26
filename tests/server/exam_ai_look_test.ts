@@ -86,6 +86,13 @@ Deno.test("영어 밑줄: 어색한 · 틀린 부분 · 선지 일부만 밑줄 
   deepStrictEqual(lost("What do they do with ㉠ their food?", "They buy ㉠ their food."), { underline: ["서술형 3"] }, "지문과 문항에서 둘 다 빠짐");
   deepStrictEqual(lost("㉠에 들어갈 말을 쓰시오.", "㉠은 산소이다. ⓐ their food"), {}, "우리말 기호 · 문항이 다시 적지 않은 구절은 아님");
 });
+Deno.test("영어 선지: 답 번호 ①~⑤ 가 묶음 지문 속에 있으면 '들어갈 곳' 문항은 알리지 않음 · 같은 묶음의 다른 문항은 선지가 빠지면 그대로 알림", () => {
+  const sh = [{ applies_to: "[2~4]", blocks: [text("다음 글을 읽고 물음에 답하시오."), { type: "box", title: "", lines: ["Mina found it. ( ① ) She took <u>ⓑ it</u> out. ( ② ) A bird sat. ( ③ ) She smiled. ( ④ ) It was old. ( ⑤ ) So."] }] }];
+  const ask = (...three: unknown[]) => of([q("1", text("제목은?"), words), q("2", text("윗글의 밑줄 친 ⓑ <u>it</u>이 가리키는 것은?"), ...three),
+    q("3", text("주어진 문장이 들어가기에 가장 적절한 곳은?"), { type: "box", title: "", lines: ["The bird did not fly."] }), q("4", text("빈칸에 들어갈 말은?"), words), q("5", text("요지는?"), words)], sh);
+  deepStrictEqual(ask(words), {}, "묶음의 둘째 문항(지문은 앞 문항에 붙어 있음)");
+  deepStrictEqual(ask(), { choices: ["2번"] }, "가리키는 것을 묻는 문항의 선지가 빠진 것은 알림");
+});
 Deno.test("영어 선지: 답 번호가 지문 속에 있으면 선지 없음 · 빈 선지를 알리지 않음, 그 밖의 빈 선지는 알림 · (A)-(B) 차례", () => {
   const empty = five("", "", "", "", ""), pass = "One. ① It is. ② You can. ③ Some do. ④ In all. ⑤ So.";
   deepStrictEqual(of([

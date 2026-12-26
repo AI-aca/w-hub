@@ -106,20 +106,32 @@ export type Part = { text: string } | { inline_data: { mime_type: string; data: 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? v as Record<string, unknown> : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
+/** 연결이 끊긴 때(답을 받지 못함) 다시 부르기 전에 쉬는 시간 — 모두 3번까지. 잠깐 끊긴 것은 몇 초 안에 돌아오므로 짧게 두 번만 쉰다(더 쉬면 한 단계 시간만 줄어듦).
+ *  AI 를 부르는 일에는 저장이 없고 저장은 답을 받은 뒤 부르는 쪽이 한 번 하므로, 다시 불러도 같은 일이 두 번 저장되지 않는다 */
+const LOST_WAIT_MS = [1_000, 3_000];
+/** 한 번 부르기. 연결이 끊기면(답 글을 받다가 끊긴 것도) 처음 정한 기한 안에서 다시 부른다 — 기한은 늘지 않고, 쉰 뒤 남은 시간이 nextMin 보다 짧으면 그만둔다.
+ *  모델이 여럿이면 다시 부르지 않는다(overModels 가 다음 모델로 넘기는 것이 다시 하기). 시간 초과는 어느 쪽이든 다시 부르지 않는다 */
 async function post(k: AiKey, body: unknown, until?: number, model = k.model): Promise<{ status: number; d: Record<string, unknown> }> {
-  const ms = left(until);
-  if (ms < 5_000) fail("AI 응답을 기다릴 시간이 모자라 멈췄습니다.", 504, "ai_timeout");
-  let res: Response;
-  try {
-    res = await fetch(URL_OF(model), {
-      method: "POST", signal: AbortSignal.timeout(ms),
-      headers: { "content-type": "application/json", "x-goog-api-key": k.key }, body: JSON.stringify(body),
-    });
-  } catch (e) {
-    if (["TimeoutError", "AbortError"].includes((e as Error).name)) fail(AI_SLOW, 504, "ai_timeout");
-    fail("AI 서버에 연결하지 못했습니다.", 502, "ai_failed");
+  const total = left(until), end = Date.now() + total, waits = modelsOf(k).length > 1 ? [] : LOST_WAIT_MS;
+  for (let i = 0; ; i++) {
+    const ms = end - Date.now();
+    if (ms < 5_000) fail("AI 응답을 기다릴 시간이 모자라 멈췄습니다.", 504, "ai_timeout");
+    try {
+      const res = await fetch(URL_OF(model), {
+        method: "POST", signal: AbortSignal.timeout(ms),
+        headers: { "content-type": "application/json", "x-goog-api-key": k.key }, body: JSON.stringify(body),
+      });
+      const text = await res.text();
+      let d: unknown = {};
+      try { d = JSON.parse(text); } catch { /* JSON 이 아닌 답(오류 쪽 등)은 빈 답으로 본다 */ }
+      return { status: res.status, d: obj(d) };
+    } catch (e) {
+      if (["TimeoutError", "AbortError"].includes((e as Error).name)) fail(AI_SLOW, 504, "ai_timeout");
+      if (i >= waits.length || end - Date.now() - waits[i] < nextMin(total)) fail("AI 서버에 연결하지 못했습니다.", 502, "ai_failed");
+      console.warn(`AI 연결 끊김: 다시 부름 ${i + 1}/${waits.length}`); // 서버 기록(횟수만 — 키·글은 남기지 않음)
+      await new Promise((r) => setTimeout(r, waits[i]));
+    }
   }
-  return { status: res!.status, d: obj(await res!.json().catch(() => ({}))) };
 }
 /** 실패 글: 키 · 모델 · 한도 · 시간 · 붐빔은 쉬운 말(lib/ai_err.ts), 그 밖은 구글 글 앞 120자 */
 const errText = (d: Record<string, unknown>, status: number) => String(obj(d.error).message ?? status).slice(0, 120);
@@ -134,7 +146,7 @@ export interface AiOpt { maxOut?: number; safetyOff?: boolean; cutJson?: boolean
  *  응답에서 JSON 부분만 읽기 · 실패하면 무엇이든 한 번 더(원본 494~561·579~626줄 — 같은 모델로 최대 2번) */
 export const FO_AI: AiOpt = { maxOut: 65536, safetyOff: true, cutJson: true, retryAll: true };
 
-/** 한 번 부르기. 실패면 글과 '5xx·429·빈 응답이라 다시 해 볼 만한지'를 돌려준다(연결 실패·시간 초과는 post 가 바로 멈춤) */
+/** 한 번 부르기. 실패면 글과 '5xx·429·빈 응답이라 다시 해 볼 만한지'를 돌려준다(연결 끊김은 post 가 몇 번 다시 해 본 뒤, 시간 초과는 바로 멈춤) */
 async function textOnce(k: AiKey, parts: Part[], asJson: boolean, until: number | undefined, temperature: number, opt?: AiOpt, model = k.model):
   Promise<{ text: string } | { err: string; soft: boolean; status: number; blocked?: boolean }> {
   const gen = asJson ? { temperature, responseMimeType: "application/json" } : { temperature };
@@ -208,7 +220,7 @@ export const JSON_BAD_TWICE = "AI 결과를 두 번 읽지 못했습니다. 잠�
 /** 모델 차례로 불러 마지막이 읽기 실패일 때(앞 모델의 실패는 다른 까닭일 수 있어 횟수를 쓰지 않음) */
 export const JSON_BAD_AGAIN = "AI 결과를 읽지 못했습니다. 잠시 뒤 [다시 시작]을 눌러 주세요.";
 /** 원본 gemini: JSON 으로 읽기. opt 가 있으면 그 설정으로 부르고, cutJson 이면 응답에서 JSON 부분만 잘라 읽는다.
- *  retryAll(작업공간 B)이면 원본 외고처럼 실패는 무엇이든(HTTP 오류 모두·빈 응답·연결 실패·JSON 읽기 실패) 한 번 더 — 모두 합쳐 최대 2번 */
+ *  retryAll(작업공간 B)이면 원본 외고처럼 실패는 무엇이든(HTTP 오류 모두·빈 응답·JSON 읽기 실패) 한 번 더 — 모두 합쳐 최대 2번. 연결 끊김은 post 가 3번까지 부른 뒤 던지므로 여기서 다시 하지 않는다 */
 /** extra = 지시문 뒤에 붙일 그림 등(inline_data). 없으면 글만 */
 export async function geminiJson(k: AiKey, prompt: string, until?: number, opt?: AiOpt, extra: Part[] = []): Promise<{ data: unknown; model: string }> {
   if (opt?.retryAll && modelsOf(k).length > 1) {
@@ -227,11 +239,7 @@ export async function geminiJson(k: AiKey, prompt: string, until?: number, opt?:
   for (let i = 0; i < 2; i++) {
     if (i > 0 && left(until) < 30_000) break; // 다시 하기는 남은 시간이 있을 때만(작업공간 A 와 같음)
     tried++;
-    let r: { text: string } | { err: string; soft: boolean };
-    try { r = await textOnce(k, [{ text: prompt }, ...extra], true, until, 0, opt); } catch (e) {
-      if (e instanceof Fail && e.code === "ai_failed") { last = e.message; continue; } // 연결 실패도 다시(원본 'Fetch failed')
-      throw e; // 시간 초과·시간 모자람은 다시 하지 않는다
-    }
+    const r = await textOnce(k, [{ text: prompt }, ...extra], true, until, 0, opt); // 연결 끊김(post 가 이미 다시 해 봄)·시간 초과는 던져진 그대로 멈춤
     if (!("text" in r)) { last = r.err; continue; }
     try { return { data: readJson(r.text, opt.cutJson), model: k.model }; } catch { last = tried === 2 ? JSON_BAD_TWICE : JSON_BAD; }
   }
@@ -262,7 +270,7 @@ export async function geminiPdf(k: AiKey, pdf: Uint8Array, prompt: string, until
 }
 
 /** 요청 몸통을 그대로 보내고 받은 응답을 돌려준다(읽기·실패 안내는 부르는 쪽 — 내신분석 존칭·오타 점검 areas/analysis/spell.ts).
- *  모델이 하나면 한 번만(예전 그대로: HTTP 실패도 그대로 돌려줌, 시간 초과·연결 실패는 post 가 던짐).
+ *  모델이 하나면 한 번만(예전 그대로: HTTP 실패도 그대로 돌려줌, 시간 초과·연결 실패는 post 가 던짐 — 연결 끊김은 post 가 먼저 다시 해 봄).
  *  여럿이면 넘길 만한 실패(429·5xx·404·408·시간 초과·연결 실패)는 다음 모델, 모두 실패하거나 넘기지 않을 실패면 Fail(ai_failed · 마지막이 시간 초과면 ai_timeout) */
 export async function geminiRaw(k: AiKey, body: unknown, until?: number): Promise<{ status: number; d: Record<string, unknown>; model: string }> {
   if (modelsOf(k).length < 2) return { ...(await post(k, body, until)), model: k.model };
