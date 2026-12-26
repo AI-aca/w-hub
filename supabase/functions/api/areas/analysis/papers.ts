@@ -11,7 +11,7 @@ import { naesinCenter, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { PAPER_LIMIT, type Question } from "../../lib/paper_calc.ts";
 import { band, type Band, BANDS, isValid, type ScoreRow, stat } from "../../lib/naesin_calc.ts";
 import {
-  backupOf, baseIn, type BackupData, keyText, lockKey, moved, type PaperKey, paperKey, paperOf, type PaperRow, putBackup, questionsIn, questionsOf, sameQs, textIn,
+  backupInfo, backupOf, baseIn, type BackupData, keyText, lockKey, moved, type PaperKey, paperKey, paperOf, type PaperRow, putBackup, questionsIn, questionsOf, sameQs, textIn,
 } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import { logWhole, type WholeKind, wholeSum } from "../../lib/paper_cells.ts";
@@ -31,8 +31,6 @@ export async function paperList(tx: Tx, ws: string, cid: number, year: number, s
 
 const stampOf = async (tx: Tx, p: PaperRow | null) =>
   p ? { exists: true, id: p.id, ver: p.ver, at: p.updated_at, by: p.by_name, n: (await questionsOf(tx, p.id)).length } : { exists: false, id: 0, ver: 0, at: null, by: "", n: 0 };
-const backupInfo = (b: Awaited<ReturnType<typeof backupOf>>) =>
-  b ? { saved_at: b.data.saved_at, saved_by: b.data.saved_by || "", n: (b.data.questions || []).length, backup_at: b.backup_at } : null;
 const dataOf = async (tx: Tx, p: PaperRow): Promise<BackupData> =>
   ({ author: p.author, comment: p.comment, memo: p.memo, questions: await questionsOf(tx, p.id), saved_at: p.updated_at, saved_by: p.by_name });
 

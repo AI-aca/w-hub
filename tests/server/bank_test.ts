@@ -225,6 +225,7 @@ Deno.test({ name: "파일: 비공개 저장소·서버가 정한 위치만·머�
 
 Deno.test({ name: "설정: 고유명사 기본값 = 원본 7묶음 · 관리만 저장 · 묶음 검사 · 그사이 바뀜", ...opts, fn: async () => {
   const g = ok200(await W("ba", "bankConfigGet"));
+  ok(g.ai && ["ai_off", "prompt_missing"].includes(g.ai.code) && g.ai.msg, "AI 도움을 못 쓰는 까닭");
   eq([g.config.ver, g.config.proper_nouns.length, g.config.proper_nouns[2]], [0, 7, ["patrick", "페트릭", "패트릭"]]);
   no(await W("ba", "bankConfigSave", { ver: 0, proper_nouns: [["혼자"]] }), 400, "표기 하나");
   const s = ok200(await W("ba", "bankConfigSave", { ver: 0, proper_nouns: [["Mina", "미나"]], sub_types: { Reading: ["가상 세부"] } }));

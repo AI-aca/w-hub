@@ -7,6 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { homepageOn } from "./homepage_on";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -45,6 +46,7 @@ async function fakeAction(page: Page, action: string, reply: () => J, sent: J[] 
 }
 async function openReport(page: Page, email: string) {
   await prepare(page);
+  await homepageOn(page);
   await page.goto("/");
   await loginAs(page, email, email);
   await page.goto("/#/weiz/analysis/report");
@@ -57,6 +59,7 @@ async function openReport(page: Page, email: string) {
 }
 async function openHonor(page: Page, email: string) {
   await prepare(page);
+  await homepageOn(page);
   await page.goto("/");
   await loginAs(page, email, email);
   await page.goto("/#/weiz/naesin/honor");
@@ -132,7 +135,7 @@ test("기출 분석 리포트(관리 권한): 확인 창 → 설정 없음 안�
   await expect(dlg).toContainText("학생 개인정보와 비고는 포함되지 않습니다.");
   await fits(page);
   await shot(page, "hp_02_분석리포트_확인창_1440");
-  // 시험 서버에는 홈페이지 설정이 없다 → 503 안내(창은 그대로, 다시 누를 수 있음)
+  // 시험 서버에는 홈페이지 설정이 없다(단추만 homepageOn 으로 켬) → 503 안내(창은 그대로, 다시 누를 수 있음)
   await dlg.getByRole("button", { name: "보내기", exact: true }).click();
   await expect(dlg.getByRole("alert")).toContainText("홈페이지 전송 설정이 되어 있지 않습니다");
   let dedup = false;

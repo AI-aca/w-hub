@@ -94,7 +94,8 @@ Deno.test({ name: "naesinPick: 목록은 naesinBoot 와 같고, 기록 표시는
   for (const [u, area] of [["owner", "scores_naesin"], ["bv", "analysis"], ["x", "scores_naesin"], ["x", "analysis"]]) {
     const boot = ok200(await W(u, "naesinBoot", { area }));
     const pick = ok200(await W(u, "naesinPick", { area }));
-    eq({ ...pick, marks: undefined }, { ...boot, marks: undefined }, `${u} ${area}: 목록이 naesinBoot 와 같음`);
+    eq({ ...pick, marks: undefined, push_ready: undefined }, { ...boot, marks: undefined, push_ready: undefined }, `${u} ${area}: 목록이 naesinBoot 와 같음`);
+    eq(typeof pick.push_ready, "boolean", "홈페이지 연결이 되어 있는지");
     eq(pick.marks, null, "센터·학년도·과목이 없으면 기록 표시 없음");
   }
   const at = (center: string, o: J = {}) => ({ center_id: C[center], school_year: Y, subject: "수학", ...o });

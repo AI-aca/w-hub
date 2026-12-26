@@ -25,7 +25,7 @@ export interface Sheet { exam: { id: number; title: string; rev: number } | null
 export const SLOTS: { sem: number; period: string }[] = [{ sem: 1, period: "중간" }, { sem: 1, period: "기말" }, { sem: 2, period: "중간" }, { sem: 2, period: "기말" }];
 
 export const N = {
-  ws: "", err: "", boot: null as null | { centers: Center[]; subjects: Subject[]; schools: School[]; years: number[] },
+  ws: "", err: "", pushReady: undefined as boolean | undefined, boot: null as null | { centers: Center[]; subjects: Subject[]; schools: School[]; years: number[] },
   center: 0, year: 0, subject: "", sem: 1, period: "중간", level: "", school: 0, grade: 0,
   /** 첫 화면 시험을 저절로 고를지(주소에 시험이 없을 때 — 기록 있는 가장 최근 시험, 덧붙임 9-8). autoYear = 학년도도 거슬러 찾음(주소에 학년도도 없을 때) */
   auto: true, autoYear: true, userExam: false, triedYears: [] as number[],
@@ -72,7 +72,7 @@ async function bootPick(): Promise<{ r: NaesinPickRes; key: string }> {
 export async function loadBoot(app: App): Promise<void> {
   try {
     const { r, key } = await bootPick();
-    N.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years };
+    N.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years }; N.pushReady = r.push_ready;
     if (key && r.marks !== undefined) { N.marks = r.marks; N.marksKey = key; N.marksAt = key; }
   } catch (e) { N.err = errMsg(e); }
   app.redraw();
@@ -86,7 +86,7 @@ export async function loadMarks(app: App, force = false): Promise<void> {
   try {
     const r = await api<NaesinPickRes>("naesinPick", { area: "scores_naesin", center_id: N.center, school_year: N.year, subject: N.subject });
     if (N.marksKey === key) {
-      N.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years };
+      N.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years }; N.pushReady = r.push_ready;
       N.marks = r.marks; N.marksAt = key; // marksKey 는 부르기 전에 바뀌므로, 받은 기록 점이 어느 범위 것인지는 marksAt
     }
   } catch (e) {

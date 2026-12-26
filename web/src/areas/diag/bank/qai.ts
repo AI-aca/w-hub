@@ -5,6 +5,8 @@ import { api } from "../../../shared/core/api";
 import { richPlain } from "../../../shared/core/rich_text";
 import { rich } from "../../../shared/ui/rich";
 import { ask, errMsg } from "../../../shared/ui/ui";
+import { type AiBlock, aiBlockLine } from "../../../shared/ui/ai_block";
+import type { App } from "../../../shell/app";
 import { S } from "./state";
 
 export interface QForm {
@@ -27,7 +29,9 @@ function shuffle(answer: string, wrong: string[]): { choices: string[]; at: numb
   return { choices, at: at + 1 };
 }
 
-export function aiPanel(paperId: number, f: QForm, st: AiState, redraw: () => void): TemplateResult {
+/** off = AI 도움을 못 쓰는 까닭(서버 판정). 지시문이 없는 종류만 잠그고, AI 키가 없으면 모두 */
+export function aiPanel(app: App, paperId: number, f: QForm, st: AiState, off: AiBlock | null, redraw: () => void): TemplateResult {
+  const locked = (k: Kind) => !!off && (off.code === "ai_off" || !!off.keys?.includes(k));
   const go = async (kind: Kind) => {
     if (st.busy) return;
     st.busy = kind; st.err = ""; st.res = null; redraw();
@@ -48,7 +52,8 @@ export function aiPanel(paperId: number, f: QForm, st: AiState, redraw: () => vo
   };
   return html`<div class="fld full bk-ai" role="group" aria-label="AI 도움"><span>AI 도움(제안만 보여 줍니다 — [넣기]를 눌러야 칸이 바뀌고, [저장]을 눌러야 저장됩니다)</span>
     <div class="diag-row">${(Object.keys(KO) as Kind[]).filter((k) => k !== (f.qtype === "객관형" ? "q_model" : "q_choices")).map((k) =>
-      html`<button type="button" class="btn sm" data-testid=${`diag-ai-${k}`} ?disabled=${!!st.busy} @click=${() => void go(k)}>${st.busy === k ? "AI 가 만드는 중…" : KO[k]}</button>`)}</div>
+      html`<button type="button" class="btn sm" data-testid=${`diag-ai-${k}`} ?disabled=${!!st.busy || locked(k)} @click=${() => void go(k)}>${st.busy === k ? "AI 가 만드는 중…" : KO[k]}</button>`)}</div>
+    ${aiBlockLine(off, { owner: app.me.user.is_owner, offText: off?.msg ?? "" /* 링크로 떠나면 쓰던 글이 사라지므로 갈 곳은 글로만 */ })}
     ${st.err ? html`<div class="diag-err" role="alert">${st.err}</div>` : nothing}
     ${r ? html`<div class="bk-ai-res" data-testid="diag-ai-result" aria-live="polite"><b>${KO[r.kind]} 제안</b>
       ${r.kind === "q_analyze" ? html`<dl class="bk-dl">

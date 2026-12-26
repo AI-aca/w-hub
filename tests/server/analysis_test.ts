@@ -122,10 +122,12 @@ Deno.test({ name: "직전 저장본: 저장마다 바로 전 내용, 되돌리�
   ok200(await W(T.ad, "anaDelete", { ...k, base: 4 }));
   x = ok200(await W(T.vw, "anaGet", k));
   eq([x.paper, x.backup.n, x.ver], [null, 2, 0]);
+  eq(ok200(await W(T.vw, "anaSheet", k)).backup.n, 2, "문항 입력 화면도 되살릴 저장본을 앎");
   eq((await W(T.ad, "anaDelete", k)).status, 404);
   ok200(await W(T.ed, "anaRestore", { ...k, base: 0 }));
   x = ok200(await W(T.vw, "anaGet", k));
   eq([x.paper.comment, x.questions.length, x.backup], ["둘", 2, null]);
+  eq(ok200(await W(T.vw, "anaSheet", k)).backup ?? null, null, "시험이 있으면 저장본 없음");
   eq((await W(T.ed, "anaRestore", { ...k, base: 1 })).status, 404, "저장본 없음");
   const [{ n }] = await sql`select count(*)::int as n from core.audit_log where action = '문항 분석 시험 삭제'`;
   eq(n, 1, "삭제 감사 기록");

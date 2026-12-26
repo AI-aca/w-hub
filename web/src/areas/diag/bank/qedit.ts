@@ -14,7 +14,7 @@ import type { App } from "../../../shell/app";
 import { type Parts, type Question, S, setParts } from "./state";
 import { mediaField } from "./media";
 import { aiPanel, aiState, type QForm } from "./qai";
-import { subTypesOf } from "./words";
+import { bankHelp } from "./words";
 import { type Side, sideButtons, sidePanel } from "./qside";
 import "./bank.css";
 
@@ -33,10 +33,11 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
   const toggle = (n: number) => { const s = picked(); const k = String(n); if (s.has(k)) s.delete(k); else s.add(k); f.answer = [...s].sort((a, b) => Number(a) - Number(b)).join(","); };
   const sv = busyFlag();
   const ai = aiState();
-  let subs: Record<string, string[]> = {};
+  let help: Awaited<ReturnType<typeof bankHelp>> | null = null; // 받기 전 · 못 받음 = null(잠그지 않고 알리지 않음)
+  const subsNow = () => help?.subs[f.section] ?? [];
   let side: Side = "";
   let redrawNow = () => {};
-  void subTypesOf(app.ws).then((c) => { subs = c; redrawNow(); }).catch(() => {}); // 목록이 없어도 직접 쓸 수 있다
+  void bankHelp().then((c) => { help = c; redrawNow(); }).catch(() => {}); // 목록이 없어도 직접 쓸 수 있다
   let err = "";
   // 끝에 남은 빈 보기는 빼고 저장(새 문항 창은 빈 칸 넷으로 열림 — 셋만 쓰면 학생 화면에 빈 ④가 보였다)
   const filled = (cs: string[]) => { const a = [...cs]; while (a.length > 1 && !richPlain(a[a.length - 1])) a.pop(); return a; };
@@ -60,9 +61,10 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
   openDialog(q ? `${q.no}번 문항 고치기` : "새 문항", (close, redraw) => { redrawNow = redraw; const pv = () => { if (side === "preview") redraw(); }; // 미리 보기는 칸을 고칠 때마다 다시 그림
     return html`<div class="db">${sideButtons(side, (x) => { side = x; redraw(); })}<div class="bk-split ${side ? "on" : ""}"><div class="form diag-qform">
     <label class="fld"><span>영역</span>${sel(f.section, SECTIONS, (x) => { f.section = x; redraw(); }, "영역", (x) => `${SECTION_KO[x as keyof typeof SECTION_KO]} (${x})`)}</label>
-    <label class="fld"><span>세부영역</span><input maxlength="60" placeholder=${(subs[f.section] ?? []).length ? "고르거나 직접 쓰기" : "예: 시제"} list="diag-subs" data-testid="diag-q-sub"
+    <label class="fld"><span>세부영역</span><input maxlength="60" placeholder=${subsNow().length ? "고르거나 직접 쓰기" : "예: 시제"} list="diag-subs" data-testid="diag-q-sub"
       .value=${live(f.sub_type)} @input=${(e: Event) => { f.sub_type = (e.target as HTMLInputElement).value; }}>
-      <datalist id="diag-subs">${(subs[f.section] ?? []).map((x) => html`<option value=${x}></option>`)}</datalist></label>
+      <datalist id="diag-subs">${subsNow().map((x) => html`<option value=${x}></option>`)}</datalist>
+      ${help && !subsNow().length ? html`<span class="note" data-testid="diag-q-sub-none">이 영역의 세부영역 목록이 비어 있습니다. 직접 쓰거나 온라인 진단 설정 › 세부영역·고유명사에서 넣어 주세요.</span>` : nothing}</label>
     <label class="fld"><span>유형</span>${sel(f.qtype, QTYPES, (x) => { f.qtype = x; redraw(); }, "유형")}</label>
     <label class="fld"><span>난이도</span>${sel(f.difficulty, DIFFS, (x) => { f.difficulty = x; }, "난이도")}</label>
     <label class="fld"><span>배점</span><input type="number" min="0" step="0.5" inputmode="decimal" data-testid="diag-q-score" .value=${live(f.score)}
@@ -85,7 +87,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
     : html`<label class="fld full"><span>정답 낱말(쉼표로 여러 답, 괄호 안은 있어도 없어도 맞음)</span><input maxlength="2000" data-testid="diag-q-answer" placeholder="예: went, (has) gone"
         .value=${live(f.answer)} @input=${(e: Event) => { f.answer = (e.target as HTMLInputElement).value; }}></label>
       <label class="fld full"><span>모범답안</span><textarea ${grow()} maxlength="10000" .value=${live(f.model_answer)} @input=${(e: Event) => { f.model_answer = (e.target as HTMLTextAreaElement).value; }}></textarea></label>`}
-    ${aiPanel(paperId, f, ai, redraw)}
+    ${aiPanel(app, paperId, f, ai, help?.ai ?? null, redraw)}
     ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
   </div>${sidePanel(side, paperId, f, redraw)}</div></div><div class="df">
     ${q ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => {

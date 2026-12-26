@@ -17,6 +17,32 @@ export const DIFFS = ["최상", "상", "중", "하", "기초"] as const;
 export type Diff = (typeof DIFFS)[number];
 export const QTYPES = ["객관형", "주관형"] as const;
 
+// ---- AI 코멘트 자료: 유형별 · 난이도별 문항 수와 맞은 수(원본 generateSectionComments 8886~8936 · generateOverallComment 8505~8530) ----
+export interface TypeItem { section: string | null; sub_type: string | null; difficulty: string | null; score: number | null; max: number | null; correct: boolean | null }
+/** mark: 강점 = 모두 맞음 · 취약 = 절반 이하만 맞음(원본 strongSubs · weakSubs 의 기준) · 그 밖은 빈 글 */
+export interface SubTypeStat { section: string; sub_type: string; n: number; right: number; rate: number; mark: "강점" | "취약" | "" }
+/** 원본 isWrong: 틀림 표시이거나 점수가 배점보다 적음(부분 점수도 맞은 것으로 세지 않음) */
+const wrongItem = (i: TypeItem): boolean => i.correct === false || (i.score ?? 0) < (i.max ?? 0);
+/** 점수도 맞음 표시도 없는 문항 = 아직 채점 전. 원본은 못 읽은 AI 채점을 0점으로 세어 틀림이었지만 W-HUB 는 빈 칸으로 두므로 세지 않는다(일부러 다름) */
+const gradedItem = (i: TypeItem): boolean => i.score != null || i.correct != null;
+/** 영역 · 세부 유형마다(문항이 처음 나온 차례, 유형이 비면 원본처럼 '기타') */
+export function subTypeStats(items: TypeItem[]): SubTypeStat[] {
+  const by = new Map<string, SubTypeStat>();
+  for (const i of items) {
+    if (!i.section || !gradedItem(i)) continue;
+    const sub = (i.sub_type ?? "").trim() || "기타", k = `${i.section}|${sub}`;
+    const g = by.get(k) ?? { section: i.section, sub_type: sub, n: 0, right: 0, rate: 0, mark: "" };
+    g.n++; if (!wrongItem(i)) g.right++;
+    by.set(k, g);
+  }
+  return [...by.values()].map((g) => ({ ...g, rate: Math.round((g.right / g.n) * 100), mark: g.right === g.n ? "강점" : g.right * 2 <= g.n ? "취약" : "" }));
+}
+/** 난이도 하나의 문항 수 · 틀린 수(원본 '난이도[상]: 5문제 중 2문제 오답') */
+export function diffCount(items: TypeItem[], difficulty: string): { n: number; wrong: number } {
+  const mine = items.filter((i) => i.difficulty === difficulty && gradedItem(i));
+  return { n: mine.length, wrong: mine.filter(wrongItem).length };
+}
+
 // ---- 채점 1단계(원본 runAIGradeAndVerify 의 키워드 매칭) ----
 /** 고유명사 바꾸기 묶음(같은 사람의 영어·한글 표기들). 기본값 = 원본 PN_MAP(차례도 같음 — 바꾸는 차례가 결과에 닿는다) */
 export const DEFAULT_PROPER_NOUNS: string[][] = [

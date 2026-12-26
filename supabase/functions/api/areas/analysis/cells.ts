@@ -9,7 +9,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, Fail, numIn, numOpt, str } from "../../lib/util.ts";
 import { PAPER_LIMIT, QF, type QField, type Question } from "../../lib/paper_calc.ts";
-import { paperKey, questionsIn, textIn } from "../../lib/paper_scope.ts";
+import { backupInfo, backupOf, paperKey, questionsIn, textIn } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import {
   blankRow, bumpPaper, ensurePaper, idIn, isPaperField, isQField, logCell, PAPER_FIELD_KO, type PaperField, paperById, paperNow,
@@ -43,14 +43,14 @@ const keyNums = (b: Record<string, unknown>) => {
 export default [
   defineAction({
     // 시험 하나 열기(번호 포함): 열쇠(학교·학년도·과목·학년·학기·시험)로. 시험이 아직 없으면 paper = null, 문항 없음.
-    //   anaGet 과 같은 검사·같은 시험 — 다른 점: 문항마다 줄 번호(id)·순서(seq)가 있어 칸 저장에 쓴다. 직전 저장본은 주지 않는다(바뀐 내역이 대신함).
+    //   anaGet 과 같은 검사·같은 시험 — 다른 점: 문항마다 줄 번호(id)·순서(seq)가 있어 칸 저장에 쓴다. 직전 저장본은 시험이 없을 때만 요약을 준다(backup — 지운 시험 [되살리기] anaRestore). 있을 때는 바뀐 내역이 대신함.
     name: "anaSheet", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       keyNums(b);
       const k = await paperKey(tx, ws, access!, b);
       const [p] = await tx`select id::int as id from exam_analysis.papers where workspace_id = ${ws} and school_id = ${k.school_id} and school_year = ${k.year}
                              and subject = ${k.subject} and grade = ${k.grade} and semester = ${k.semester} and period = ${k.period}`;
-      if (!p) return { ok: true, layout: k.layout, level: k.level, paper: null, questions: [], ver: 0 };
+      if (!p) return { ok: true, layout: k.layout, level: k.level, paper: null, questions: [], ver: 0, backup: backupInfo(await backupOf(tx, ws, k)) };
       const s = await sheetOf(tx, p.id as number);
       return { ok: true, layout: k.layout, level: k.level, ...s, ver: s.paper.ver };
     },

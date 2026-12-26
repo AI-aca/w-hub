@@ -108,6 +108,7 @@ test("인쇄물 점검: 학부모 안내장 [인쇄·PDF](A4 미리보기 — �
   // 인쇄 창이 열리는 바로 그때 종이 밖을 숨기는 표시(body.pr-paper)가 이미 있어야 한다 — 없으면 화면이 종이에 찍힌다
   await page.evaluate(() => { const w = window as unknown as { __pr: boolean[] }; w.__pr = []; window.print = () => { w.__pr.push(document.body.classList.contains("pr-paper")); }; });
   await page.locator(".head").getByRole("button", { name: "인쇄·PDF", exact: true }).click();
+  await page.getByRole("dialog", { name: "빈 칸이 있는 안내장" }).getByRole("button", { name: "그대로 인쇄" }).click();
   await expect(page.locator("#paper-print .paper")).toHaveCount(1);
   await auditPrint(page, `${shots ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, "A_실전특강_안내장");
   expect(await page.evaluate(() => (window as unknown as { __pr: boolean[] }).__pr), "인쇄 창이 열릴 때 종이 밖 숨김").toEqual([true]);
@@ -132,6 +133,7 @@ test("종이 1쪽: 8주 · 모의고사 두 회 · 휴강 · 특별 일정 두 �
   for (const [name, cls] of [["통합", ""], ["반", String(S.A)]]) {
     if (cls) await page.locator(".head .cond").getByLabel("반", { exact: true }).selectOption(cls);
     await page.locator(".head").getByRole("button", { name: "인쇄·PDF", exact: true }).click();
+    await page.getByRole("dialog", { name: "빈 칸이 있는 안내장" }).getByRole("button", { name: "그대로 인쇄" }).click();
     await expect(page.locator("#paper-print .paper")).toHaveCount(1);
     const r = await auditPrint(page, `${shots ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, `A_실전특강_안내장_8주_${name}`);
     expect(r.pages).toBe(1);

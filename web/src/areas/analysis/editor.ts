@@ -37,6 +37,7 @@ export const D = drafts();
 export const E = {
   key: "", loading: false, err: "", paper: null as PaperRow | null, rows: [] as SheetQ[],
   author: "", comment: "", memo: "", ver: 0, layout: "basic", level: "",
+  /** 지운 시험의 남은 내용 요약(시험이 없을 때만 — restore.ts 의 [되살리기]) */ backup: null as null | { saved_by: string; n: number; backup_at: string },
   busy: false, pend: 0, saved: "", failed: false, stop: null as null | (() => void),
 };
 let G = syncGuard();
@@ -189,16 +190,17 @@ export async function openEditor(app: App, keep = false): Promise<void> {
   if (!keep || E.key !== key) {
     if (E.key !== key) dropUnsent("다른 시험으로 옮겨");
     E.stop?.(); E.stop = null;
-    Object.assign(E, { key, loading: true, err: "", paper: null, rows: [], author: "", comment: "", memo: "", ver: 0, saved: "", failed: false });
+    Object.assign(E, { key, loading: true, err: "", paper: null, rows: [], author: "", comment: "", memo: "", ver: 0, saved: "", failed: false, backup: null });
     app.redraw();
   }
   try {
-    const r = await api<{ layout: string; level: string; paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaSheet", keyArgs());
+    const r = await api<{ layout: string; level: string; paper: PaperRow | null; questions: SheetQ[]; ver: number; backup?: typeof E.backup }>("anaSheet", keyArgs());
     if (E.key !== key) return;
     const f = t.fresh(keep && !E.loading);
     if (f === "stale") return;
     if (f === "later") { void openEditor(app, true); return; }
     applySheetRes(r);
+    E.backup = r.paper ? null : r.backup ?? null;
     E.loading = false; E.err = "";
     watchStamp(app, key);
   } catch (e) {
@@ -375,7 +377,7 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
 
 export async function deletePaper(app: App): Promise<void> {
   if (!E.paper || E.busy) return;
-  if (!(await ask("시험 삭제", `이 시험의 문항 ${E.rows.filter((r) => r.id).length}개와 총평 · 메모를 모두 삭제할까요? 화면에서는 되살릴 수 없습니다(삭제 직전 내용은 서버에 한 벌 보관됩니다).`, "삭제"))) return;
+  if (!(await ask("시험 삭제", `이 시험의 문항 ${E.rows.filter((r) => r.id).length}개와 총평 · 메모를 모두 삭제할까요? 삭제한 뒤 이 화면의 [되살리기]로 되돌릴 수 있습니다(같은 시험을 새로 만들면 되돌릴 수 없습니다).`, "삭제"))) return;
   if (E.busy) return; // 묻는 동안 다른 일이 시작됐으면 겹쳐 보내지 않는다
   E.busy = true; app.redraw();
   try {

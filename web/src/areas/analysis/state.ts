@@ -20,7 +20,7 @@ export interface PaperItem {
 
 export const A = {
   ws: "", err: "", boot: null as null | { centers: Center[]; subjects: Subject[]; schools: School[]; years: number[] },
-  codes: null as Code[] | null, ai: false,
+  codes: null as Code[] | null, ai: false, pushReady: undefined as boolean | undefined,
   center: 0, year: 0, subject: "", level: "", school: 0, grade: 1, sem: 0, period: "",
   list: null as PaperItem[] | null, listKey: "",
   marks: null as NaesinMarks | null, marksKey: "", /** 받은 기록 점이 어느 센터·학년도·과목 것인지(받는 동안에는 marksKey 와 다름) */ marksAt: "",
@@ -84,7 +84,7 @@ async function bootPick(): Promise<{ r: NaesinPickRes; key: string }> {
 export async function loadBoot(app: App): Promise<void> {
   try {
     const [{ r: b, key }, c] = await Promise.all([bootPick(), api<{ codes: Code[]; ai: boolean }>("anaCodes", {})]);
-    A.boot = { centers: b.centers, subjects: b.subjects, schools: b.schools, years: b.years }; A.codes = c.codes; A.ai = c.ai;
+    A.boot = { centers: b.centers, subjects: b.subjects, schools: b.schools, years: b.years }; A.pushReady = b.push_ready; A.codes = c.codes; A.ai = c.ai;
     if (key && b.marks !== undefined) { A.marks = b.marks; A.marksKey = A.marksAt = key; }
   } catch (e) { A.err = errMsg(e); }
   app.redraw();
@@ -97,7 +97,7 @@ export async function loadMarks(app: App, force = false): Promise<void> {
   try {
     const r = await api<NaesinPickRes>("naesinPick", { area: "analysis", center_id: A.center, school_year: A.year, subject: A.subject });
     if (A.marksKey === key) {
-      A.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years };
+      A.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years }; A.pushReady = r.push_ready;
       A.marks = r.marks; A.marksAt = key;
     }
   } catch { /* 다음 갱신에 */ }

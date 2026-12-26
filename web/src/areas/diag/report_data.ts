@@ -2,6 +2,7 @@
 //   영역별 한 줄 평 = 정해진 문장 틀(AI 부름 없음): 앞 문장 = 평균 대비(만점의 5% 안이면 '비슷'), 뒤 문장 = 정답률 구간(90 · 70 · 50 · 30). 종이에 보이는 숫자로만 가른다.
 import type { AvgSet } from "../../shared/core/diag_calc";
 import { pct0, round1 } from "../../shared/core/round1";
+import type { AiBlock } from "../../shared/ui/ai_block";
 import { pt } from "./common";
 
 export interface Comment { kind: string; section: string; body: string; source: string; ver: number }
@@ -12,6 +13,8 @@ export interface Rep {
   sections: { key: string; ko: string; s: number; m: number; pct: number; level: string }[];
   difficulties: { key: string; s: number; m: number }[];
   recommend: string | null; chosen: string; classes: string[]; class_avg: AvgSet | null; all_avg: AvgSet; lowest: boolean; comments: Comment[]; items: Item[];
+  /** 코멘트를 AI 로 만들 수 없는 까닭(서버 판정, 없으면 null) */
+  comment_ai?: AiBlock | null;
 }
 export type AvgMode = "all" | "overall" | "class";
 /** 성적표 화면 상태(보기 창을 닫아도 남는 고르기): 평균 보이기 · 최저학급 · 가로 인쇄 · 문항별 정답표 */
