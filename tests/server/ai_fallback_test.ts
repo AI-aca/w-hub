@@ -1,7 +1,7 @@
 // AI 모델 차례(대조서 C-10·R-27): 공용 AI 부르기(lib/admission_ai.ts)가 첫 모델이 한도·과부하·모델 없음·시간 초과·연결 실패로 실패하면 다음 모델을 부르는지.
 //   입시·진단(채점·코멘트·문항 보조)·내신 시험지 AI 가 모두 이 부품(geminiText·geminiJson·geminiPdf)을 쓴다.
 //   ① 차례 목록 읽기(modelList) ② 첫 모델 실패 → 둘째 성공(답 받은 모델 이름) ③ 모두 실패 ④ 넘기면 안 되는 실패(400·401·403·안전 필터) ⑤ 기한 안에서 끝남
-//   ⑥ 모델이 하나면 예전과 똑같음(같은 모델로 한 번 더) ⑦ 설정(core.settings gemini_models)에서 읽기 — 시험 DB.
+//   ⑥ 모델이 하나면 예전과 똑같음(같은 모델로 한 번 더) · 연결 끊김은 1초 · 3초 쉬고 모두 3번까지(기한 안에서만) ⑦ 설정(core.settings gemini_models)에서 읽기 — 시험 DB.
 //   ⑧ 내신분석 존칭·오타 점검(areas/analysis/spell.ts → geminiRaw): 같은 차례·같은 기한(40초)·실패 안내 글은 예전 그대로.
 //   ⑨ 검수 Rv281: 안전 필터·지시문 차단은 모든 길에서 멈춤 · 첫 모델은 목록이 없을 때와 같은 기한(짧은 기한에서 25초 걸리는 답도 받음) ·
 //      서버 기록은 모델 이름·상태만 · 진단 코멘트는 종합·영역 모델 이름을 따로 · 목록 설정이 틀리면 그 까닭(시험 DB).
@@ -20,7 +20,7 @@ const opts = { sanitizeOps: false, sanitizeResources: false };
 
 // ---- 가짜 AI: 모델 이름마다 답 차례(앞에서 하나씩 꺼냄, 비면 ok) ----
 // 'wait<초>:<답>' = 그 초만큼 기다린 뒤 그 답(늦게 오는 답·늦게 오는 실패)
-type Base = "ok" | "okjson" | "spell" | "broken" | "429" | "503" | "500" | "404" | "400" | "401" | "403" | "safety" | "prohibited" | "promptblock" | "empty" | "neterr" | "timeout" | "hang";
+type Base = "ok" | "okjson" | "spell" | "broken" | "429" | "503" | "500" | "404" | "400" | "401" | "403" | "safety" | "prohibited" | "promptblock" | "empty" | "cutbody" | "neterr" | "timeout" | "hang";
 type Say = Base | `wait${number}:${Base}`;
 const PLAN = new Map<string, Say[]>();
 const CALLS: string[] = [];
@@ -42,6 +42,7 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   }
   const json = (status: number, d: unknown) => new Response(JSON.stringify(d), { status, headers: { "content-type": "application/json" } });
   if (say === "neterr") throw new TypeError("가상 연결 끊김");
+  if (say === "cutbody") return new Response(new ReadableStream({ start: (c) => { c.enqueue(new TextEncoder().encode('{"candidates":')); c.error(new TypeError("가상 답 도중 끊김")); } }), { status: 200 });
   if (say === "timeout") throw new DOMException("가상 시간 초과", "TimeoutError");
   if (say === "hang") {
     // 신호가 끊을 때까지 기다림(시간 초과)
@@ -167,14 +168,36 @@ Deno.test({ name: "⑤ 기한: 첫 모델은 기한을 다 쓰고, 일찍 실패
   eq(CALLS, ["fake-a"], "남은 시간이 없어 다음 모델 없음");
 }});
 
-Deno.test({ name: "⑥ 모델이 하나면 예전과 똑같음: 같은 모델로 5xx·429·빈 응답만 한 번 더, 연결 실패·400 은 바로 실패", ...opts, fn: async () => {
+Deno.test({ name: "⑥ 모델이 하나면 예전과 똑같음: 같은 모델로 5xx·429·빈 응답만 한 번 더, 400 은 바로 실패 · 연결 끊김은 쉬고 3번까지", ...opts, fn: async () => {
   const K1: AiKey = { key: "test-fake", model: "fake-a" };
   plan({ "fake-a": ["503"] });
   eq(await text(K1), { text: "가상 답(fake-a)", model: "fake-a" });
   eq(CALLS, ["fake-a", "fake-a"]);
+  // 연결 끊김(요청이 끊김 · 답 글을 받다가 끊김): 쉬었다가 다시 → 성공. 글 · PDF · 몸통 그대로 부르기(내신 시험지 · 존칭 점검) 모두
+  const pdf = () => geminiPdf(K1, new Uint8Array([1]), "가상"), raw = () => geminiRaw(K1, {}, Date.now() + 40_000);
+  const LOST = { msg: "AI 서버에 연결하지 못했습니다.", code: "ai_failed", status: 502 }, a = (n: number) => Array(n).fill("fake-a");
   plan({ "fake-a": ["neterr"] });
-  eq((await errOf(() => text(K1)))?.msg, "AI 서버에 연결하지 못했습니다.");
-  eq(CALLS, ["fake-a"]);
+  const t1 = Date.now();
+  eq(await text(K1), { text: "가상 답(fake-a)", model: "fake-a" }, "한 번 끊김 → 다시 불러 성공");
+  eq(CALLS, a(2));
+  ok(Date.now() - t1 >= 900, "바로가 아니라 쉬었다가");
+  plan({ "fake-a": ["neterr", "cutbody"] });
+  eq((await pdf()).text, "가상 답(fake-a)", "PDF: 두 번 끊김(둘째는 답 도중) → 셋째 성공");
+  eq(CALLS, a(3));
+  plan({ "fake-a": ["cutbody"] });
+  eq((await raw()).status, 200, "몸통 그대로 부르기도 다시");
+  eq(CALLS, a(2));
+  plan({ "fake-a": ["neterr", "neterr", "neterr"] });
+  eq(await errOf(pdf), LOST, "세 번 다 끊기면 지금처럼 까닭을 알림");
+  eq(CALLS, a(3), "모두 3번까지");
+  // 기한 12초(남아야 하는 시간 5초): 7초 뒤 끊기면 쉬고 나서 5초가 안 남으므로 다시 부르지 않음
+  plan({ "fake-a": ["wait7:neterr"] });
+  eq(await errOf(() => text(K1, Date.now() + 12_000)), LOST);
+  eq(CALLS, a(1), "남은 시간이 모자라면 그만둠");
+  // 시간 초과는 다시 부르지 않음
+  plan({ "fake-a": ["timeout"] });
+  eq((await errOf(() => text(K1)))?.code, "ai_timeout");
+  eq(CALLS, a(1));
   plan({ "fake-a": ["400"] });
   eq((await errOf(() => text(K1)))?.msg, "AI 오류: 가상 오류 400");
   plan({ "fake-a": ["503", "503"] });

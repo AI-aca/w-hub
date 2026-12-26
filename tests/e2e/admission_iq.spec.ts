@@ -24,7 +24,7 @@ type J = Record<string, any>;
 const S: J = {};
 const SCH = "가상질문과고";
 const QS = [1, 2, 3].map((i) => ({ qNum: String(i), mainCategory: "가상 대분류", subCategory: `가상 중분류 ${i}`, subTitle: `가상 소제목 ${i}`,
-  mainQuestion: `가상 면접 질문 ${i} 입니다?`, intention: `가상 출제 의도 ${i}`, tailQuestions: [`가상 꼬리 질문 ${i}-1`, `가상 꼬리 질문 ${i}-2`] }));
+  mainQuestion: `가상 면접 질문 ${i} 입니다?`, intention: `가상 출제 의도 ${i}`, tailQuestions: [`<꼬리질문> 가상 꼬리 질문 ${i}-1`, `가상 꼬리 질문 ${i}-2`] }));
 const T1 = "📝 Q1. [가상 대분류 - 가상 중분류 1] 가상 소제목 1";
 const ANS = "가상 학생이 쓴 지어낸 답입니다.";
 
@@ -219,9 +219,10 @@ test("예상질문 탭(열람): 질문 목록 · 면접 질문·출제 의도·�
   // 질문 제목 앞 그림 글자(📝)는 화면에 그릴 때만 뗌 — 저장된 제목은 그대로(항목 170 · 총괄 msg_94d32029c18d)
   await expect(list.locator(".iq-item").first()).toContainText(T1.replace("📝 ", ""));
   await expect(page.locator(".content"), "질문 제목에 그림 글자 없음").not.toContainText("📝");
+  await expect(page.locator(".content"), "저장된 꼬리 질문 앞의 표시 글자는 보여 줄 때 뗌").not.toContainText("<꼬리질문>");
   await expect(list.locator(".iq-item").first()).toContainText("답 있음");
   const d = page.getByLabel("고른 질문");
-  for (const t of ["가상 면접 질문 1 입니다?", "가상 출제 의도 1", "가상 꼬리 질문 1-2", ANS]) await expect(d).toContainText(t);
+  for (const t of ["가상 면접 질문 1 입니다?", "가상 출제 의도 1", "가상 꼬리 질문 1-1", "가상 꼬리 질문 1-2", ANS]) await expect(d).toContainText(t);
   // 항목 116: 열람도 답을 읽기 전용 칸 하나로 본다(칸 안에 첨삭 색) — 고쳐 쓰는 칸·고르기 줄은 없음
   await expect(d.locator("input"), "열람은 고르는 칸 없음").toHaveCount(0);
   await expect(d.locator("textarea"), "열람은 답을 읽기 전용 칸 하나로").toHaveCount(1);
@@ -347,6 +348,8 @@ test("인쇄: [인쇄·PDF] = 공용 종이 틀(로고 · 작업공간 · 만든
   await expect(pp.locator(".paper-logo, .paper-mark"), "선생님 화면 종이는 로고 자리 있음").toHaveCount(1);
   await expect(pp.locator(".paper-f span").first()).toContainText("만든 날");
   await expect(pp.locator("tbody tr")).toHaveCount(3);
+  await expect(pp).toContainText("가상 꼬리 질문 1-1");
+  await expect(pp).not.toContainText("<꼬리질문>");
   await expect(pp).toContainText(ANS);
   await expect(pp, "출제 의도는 인쇄에 넣지 않음(원본 PDF 와 같음)").not.toContainText("가상 출제 의도");
   expect(t).toMatch(/^\[자소서_예상질문\] 가상질갑\(/);
