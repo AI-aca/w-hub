@@ -70,6 +70,7 @@ test("① 성적표 AI 단추: 키가 없으면 · 지시문이 없으면 꺼지
   await why.scrollIntoViewIfNeeded();
   await shots(page, "1_성적표_지시문없음");
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await page.goto("about:blank"); // 주소의 # 뒤만 바뀌면 앞 계정이 남으므로 새로 엶
   v = await report("why-dm@test.kr");
   await expect(why.getByRole("link", { name: "온라인 진단 설정 › AI 지시문" })).toHaveAttribute("href", new RegExp(`/${WS}/diag/settings\\?t=ai`));
   prompt(["section"]);
@@ -121,6 +122,8 @@ test("④ 문항 입력: 지운 시험은 [되살리기] 한 줄 → 누르면 �
   await page.setViewportSize({ width: 1707, height: 897 });
   await openAs(page, OWNER, at("qinput"));
   await expect(page.getByTestId("ana-restore")).toHaveCount(0);
+  await expect(page.locator("main .content").getByTestId("ai-why"), "시험지 AI 분석을 못 쓰는 까닭은 본문에").toContainText("[시험지로 AI 분석]");
+  await expect(page.getByRole("button", { name: "시험지로 AI 분석" })).toBeDisabled();
   const ver = (await apiCall(request, "anaSheet", S.key, S.o, A)).paper.ver;
   await apiCall(request, "anaDelete", { ...S.key, base: ver }, S.o, A);
   await page.reload();

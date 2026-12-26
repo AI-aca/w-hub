@@ -103,6 +103,7 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   const inputLog = tab === "input" && isPicked && !E.loading && !E.err ? html`<button class="btn" ?disabled=${E.busy} @click=${() => openPaperLog(app)}>바뀐 내역</button>` : nothing;
 
   if (tab !== "settings") staleSettings();
+  const aiOn = tab === "input" && ed && (inputOk || !isPicked && !!A.subject && schoolsOf().length > 0), aiNote = aiOn ? aiWhyLine() : nothing;
   const hd = head({
     title: PAPER_SCREENS.find((t) => t.key === tab)?.label ?? "기출 분석",
     cond,
@@ -112,7 +113,7 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
     // 문항 입력의 저장 표시는 머리가 아니라 표 위 줄 오른쪽(1366 에서 저장 표시가 뜨면 주된 단추가 둘째 줄로 꺾여 조건 줄이 48px 내려감 — 총괄 msg_8d4680aa2bfc)
     save: tab === "settings" && adm ? settingsSave(app) : undefined,
     // 문항 입력의 주된 일 = [시험지로 AI 분석](짜임 글 Zj4Wq8Rt2Kp6Ym3 4 — 승인 msg_cf40a2eaba08)
-    primary: tab === "stats" ? statsPrimary(app) : tab === "report" && isPicked ? reportPrimary(app) : tab === "input" && ed && (inputOk || !isPicked && A.subject && schoolsOf().length) ? aiButton(app) : undefined,
+    primary: tab === "stats" ? statsPrimary(app) : tab === "report" && isPicked ? reportPrimary(app) : aiOn ? aiButton(app) : undefined,
     actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}${inputLog}`,
   });
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${t}</div>`;
@@ -121,22 +122,34 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   if (!A.subject || !schoolsOf().length) return body(guide(app)); // 학교가 하나라도 있으면(사용 안 함 포함) 목록 · 통계는 그대로 — 남은 시험지가 사라지지 않게
   if (tab === "stats") return body(statsMain(app));
   if (tab === "list") return body(listMain(app, (p: PaperItem, to: OpenTo) => void openFromList(app, p, to)));
-  if (!isPicked) return body(guide(app, tab));
+  if (!isPicked) return body(html`${aiNote}${guide(app, tab)}`);
   // AI 검수 중에는 아래 문항 표를 접고 한 줄만(어느 표를 고치는지 헷갈리지 않게 — 둘러보기 Wk150)
   // 한글 파일 [단원·난이도 표시]는 머리가 아니라 표 위 줄(짜임 글 4)
   const tags = inputOk && savedCount ? html`<label class="chk" title="켜면 한글 파일의 문항 번호 옆에 확정한 단원·난이도를 적습니다(학생용은 끈 채로)"><input type="checkbox" data-testid="ana-hwpx-tags" .checked=${live(HX.tags)} @change=${(e: Event) => { HX.tags = (e.target as HTMLInputElement).checked; }}>단원·난이도 표시</label>` : nothing;
   const top = html`<div class="an-tools an-tags">${tags}<span class="sp"></span><span class="hsave">${paperSave(app)}</span></div>`;
-  return body(tab === "report" ? reportMain(app) : inReview() ? html`${aiCard(app)}<p class="note an-folded">확정하면 여기로 들어갑니다.</p>` : html`${aiCard(app)}${top}${restoreBar(app)}${inputMain(app)}${delBtn}`);
+  return body(tab === "report" ? reportMain(app) : inReview() ? html`${aiCard(app)}<p class="note an-folded">확정하면 여기로 들어갑니다.</p>` : html`${aiCard(app)}${aiNote}${top}${restoreBar(app)}${inputMain(app)}${delBtn}`);
 }
 
-/** [시험지로 AI 분석]: 이 과목 형식의 AI 키·지시문이 없으면(한글 변환 전용도 못 하면) 꺼 두고 까닭을 옆에 글로(입시 aiBlock 과 같은 방식). 따라 보는 분석이 있으면 숨김
- *  AI 대상 과목이 아니면 까닭을 옆에 글로 보인다(총괄 결정 11). 한글 변환 전용은 대상 과목과 상관없이 쓸 수 있어 그때는 단추를 켜 둔다(검수 Rv286 2차 7) */
-function aiButton(app: App): TemplateResult | undefined {
-  if (AIS.runId && AIS.got && !["confirmed", "cancelled"].includes(AIS.got.run.status)) return undefined;
+/** 따라 보는 분석이 있음(단추를 숨김) */
+const aiBusy = (): boolean => !!AIS.runId && !!AIS.got && !["confirmed", "cancelled"].includes(AIS.got.run.status);
+function aiState() {
   const full = AIS.ready ? AIS.ready[(picked() ? E.layout : layoutOf()) === "english" ? "english" : "basic"] : null;
   const off = subjectOff(A.subject), hx = AIS.ready?.hwpx ?? null, b = off ? hx : full && hx ? full : null; // 대상 과목이 아니어도 한글 변환만은 됨 — 그것도 못 하면(키·지시문) 끔
-  const why = off ? "" : b?.msg ?? (AIS.readyBad ? "AI 준비 상태를 받지 못했습니다. 잠시 뒤 다시 확인합니다." : ""); // 꺼진 까닭은 글로도(태블릿 · 휴대전화는 마우스를 올릴 수 없음)
-  return html`${why ? html`<span class="note" id="ai-why" data-testid="ai-why">${why}</span>` : nothing}${off ? html`<span class="note" data-testid="ai-subject-off">${off.msg}${hx ? "" : " 한글 변환만 할 수 있습니다."}</span>` : nothing}<button class="btn pri" ?disabled=${E.busy || !AIS.ready || !!b} aria-describedby=${why ? "ai-why" : nothing} title=${b?.msg ?? (AIS.ready ? "시험지 그림을 올려 AI 가 문항을 분석합니다" : AIS.readyBad ? "AI 준비 상태를 받지 못했습니다. 잠시 뒤 다시 확인합니다." : "AI 준비 상태를 확인하는 중…")}
+  return { off, hx, b };
+}
+/** 단추가 꺼진 까닭(대상 과목이 아닌 까닭은 단추 옆 글이 따로 말함) */
+function aiWhy(): string {
+  const { off, b } = aiState();
+  return off ? "" : b?.msg ?? (AIS.readyBad ? "AI 준비 상태를 받지 못했습니다. 잠시 뒤 다시 확인합니다." : "");
+}
+const aiWhyLine = () => (aiWhy() && !aiBusy() ? html`<p class="note" id="ai-why" data-testid="ai-why">[시험지로 AI 분석] ${aiWhy()}</p>` : nothing);
+
+/** [시험지로 AI 분석]: 이 과목 형식의 AI 키·지시문이 없으면(한글 변환 전용도 못 하면) 꺼 두고 까닭을 본문 첫 줄에 글로(aiWhy — 머리에 두면 단추가 둘째 줄로 밀림, 입시 aiBlock 과 같은 방식). 따라 보는 분석이 있으면 숨김
+ *  AI 대상 과목이 아니면 까닭을 옆에 글로 보인다(총괄 결정 11). 한글 변환 전용은 대상 과목과 상관없이 쓸 수 있어 그때는 단추를 켜 둔다(검수 Rv286 2차 7) */
+function aiButton(app: App): TemplateResult | undefined {
+  if (aiBusy()) return undefined;
+  const { off, hx, b } = aiState(), why = aiWhy();
+  return html`${off ? html`<span class="note" data-testid="ai-subject-off">${off.msg}${hx ? "" : " 한글 변환만 할 수 있습니다."}</span>` : nothing}<button class="btn pri" ?disabled=${E.busy || !AIS.ready || !!b} aria-describedby=${why ? "ai-why" : nothing} title=${b?.msg ?? (AIS.ready ? "시험지 그림을 올려 AI 가 문항을 분석합니다" : AIS.readyBad ? "AI 준비 상태를 받지 못했습니다. 잠시 뒤 다시 확인합니다." : "AI 준비 상태를 확인하는 중…")}
     @click=${() => openAiStart(app)}>시험지로 AI 분석</button>`;
 }
 
