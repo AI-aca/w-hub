@@ -82,11 +82,11 @@ test("내신: 우수자 명단의 다른 시험 단추 · 문항 리포트는 �
   await page.goto(`/#/${S.wsA}/naesin/stats`);
   await side(page, "문항 리포트");
   await expect(page.locator(".main h1")).toHaveText("문항 리포트");
-  await expect(page.getByTestId("rep-key")).toHaveText("= 리포트 있음");
+  await expect(page.getByTestId("rep-key")).toHaveText("= 리포트");
   await page.getByRole("combobox", { name: "학교", exact: true }).selectOption({ label: "가상중" });
   await page.getByRole("combobox", { name: "학년", exact: true }).selectOption({ label: "2학년" });
   await expect(slot(page)).toContainText("1학기 중간");
-  await expect(page.getByTestId("rep-key")).toHaveText("= 리포트 있음");
+  await expect(page.getByTestId("rep-key")).toHaveText("= 리포트");
   // 사람이 빈 시험을 누르면 그대로 둔다
   await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 기말" }).click();
   await expect(slot(page)).toContainText("1학기 기말");
