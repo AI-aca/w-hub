@@ -113,6 +113,8 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await pick(ctr, { index: 1 });
   // 구분: 생기부 메뉴에서 열면 '생기부 진단만'이 미리 골라진다 — 자소서·지원·합격까지 하려면 '입시 관리'로
   await pick(reg.getByLabel("입시 구분"), "manage");
+  // 학년을 적지 않은 학생은 다음 학년도로 정해진다 — 보고 있는 명단에 넣으려고 그 학년도를 고른다
+  await pick(reg.getByLabel("입시 학년도"), await page.locator(".head").getByRole("combobox", { name: "입시 학년도" }).inputValue());
   await shot(page, "학생등록_창");
   await press(reg.getByRole("button", { name: "등록", exact: true }));
   await expect(reg).toHaveCount(0);

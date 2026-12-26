@@ -900,7 +900,7 @@ export const TASKS: Task[] = [
       await choose(p, hcond(p).getByLabel(ui("n-stat-2", 0), { exact: true }), String(S.sc[NS.m1]));
       await chooseLabel(p, hcond(p).getByLabel(ui("n-stat-2", 1), { exact: true }), "2학년"); await idle(p); // 학년은 고르기 칸(항목 117)
     },
-    "n-stat-3": async (p) => { await click(p, hcond(p).getByRole("button", { name: ui("n-stat-3"), exact: true })); await idle(p); },
+    "n-stat-3": async (p) => { await click(p, hcond(p).getByRole("button", { name: ui("n-stat-3") })); await idle(p); }, // 단추에 응시 인원이 붙는다("1학기 중간 · N명")
   } },
   { id: "n-qstats", prep: (p) => go(p, naesinUrl("input", "1-중간")), steps: {
     "n-qst-1": async (p) => { await click(p, side(p, ui("n-qst-1"))); await expect(p.getByText("형태 비율", { exact: true })).toBeVisible(LOAD); },

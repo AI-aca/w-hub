@@ -72,7 +72,8 @@ for (const side of ["A", "B"] as const) test(`입시 학년도(작업공간 ${si
   await expect(reg).toHaveCount(0);
   expect(await yearsOf(two)).toBe(String(GY + 2));
   expect(await yearsOf(none)).toBe("");
-  await expect(page.getByTestId("other-years")).toContainText(`가상학년둘${side}`); // 명단 위 안내에 이름
+  await expect(page.getByTestId("other-years")).toContainText(`${GY + 2}학년도 · `); // 명단 위 안내(이름은 셋까지라 앞선 시험의 학생이 있으면 이 학생은 '외 N명'에 들어감)
+  await page.waitForTimeout(600); // 닫히는 창이 사라진 뒤
   await shot(page, `3_다른학년도_${side}_1280`);
   await page.setViewportSize({ width: 1707, height: 897 }); await shot(page, `3_다른학년도_${side}_1707`);
 });

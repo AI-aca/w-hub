@@ -126,6 +126,8 @@ test("(나-2) 관리 계정: 이미 있는 학생 등록 → 지원·합격에�
   S.listYear = await page.locator(".head, .main").getByLabel("입시 학년도").first().inputValue().catch(() => "?");
   S.entryYear = (await db`select entry_year from people.students where id = ${S.sid}`)[0]?.entry_year;
   console.log("PICK year", S.pickYear, "| list year", S.listYear, "| entry_year", S.entryYear);
+  // 학년이 적혀 있지 않은 학생은 다음 학년도로 정해진다 — 보고 있는 명단에 넣으려고 그 학년도를 고른다
+  await pk.getByLabel("입시 학년도").selectOption(S.listYear as string);
   await shot(page, "01_이미있는학생_탭");
   await press(reg.locator("[data-act=reg-pick-save]"));
   await expect(reg).toHaveCount(0);

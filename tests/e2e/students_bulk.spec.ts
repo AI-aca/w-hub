@@ -149,6 +149,7 @@ test("학생 입력 + 입시 입력(관리 아님): 입시 메뉴의 [+ 학생 �
   await expect(d.getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeChecked();
   await expect(d.getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeEnabled();
   await d.getByLabel("1번째 줄 이름").fill("벌크선생");
+  await d.getByLabel("입시 학년도").selectOption(await page.locator(".head").getByRole("combobox", { name: "입시 학년도" }).inputValue()); // 학년을 모르면 다음 학년도가 처음 값(보던 명단과 다를 수 있음) — 보던 명단에 넣기
   await d.evaluate((e) => Promise.all(e.getAnimations({ subtree: true }).map((a) => a.finished))); // 창이 다 열린 뒤
   await page.screenshot({ path: `${process.env.SHOTS_DIR ?? "test-results/shots"}/adm_reg_teacher_1707.png` });
   await regBtn(page).click();
