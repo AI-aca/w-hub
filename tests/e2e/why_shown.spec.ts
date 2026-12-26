@@ -50,8 +50,9 @@ test("준비: 진단 시험지 · 응시 하나 · 내신 시험 하나 · 실�
 
 test("① 성적표 AI 단추: 키가 없으면 · 지시문이 없으면 꺼지고 까닭(관리 권한은 설정으로 가는 길) · 다 있으면 켜지고 까닭 없음", async ({ page }) => {
   const url = `/#/${WS}/diag/report?p=${S.p.pid}`;
-  const report = async (email: string) => {
-    await openAs(page, email, url);
+  const report = async (email = "") => { // 빈 값 = 지금 계정 그대로 새로 고침
+    if (email) await openAs(page, email, url);
+    else await page.reload();
     await page.getByTestId("diag-report-list").locator("tr", { hasText: "가상까닭학생" }).getByRole("button", { name: "보기" }).click();
     return page.getByRole("dialog", { name: "진단 성적표" });
   };
@@ -62,8 +63,7 @@ test("① 성적표 AI 단추: 키가 없으면 · 지시문이 없으면 꺼지
   for (const id of ["diag-comment-ai", "diag-comment-ai-overall", "diag-comment-ai-section-Reading"]) await expect(v.getByTestId(id)).toBeDisabled();
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`);
   prompt(["overall"]);
-  await page.reload();
-  v = await report("why-de@test.kr");
+  v = await report();
   const why = v.locator("[data-ai-block=prompt_missing]");
   await expect(why).toContainText("영역별 코멘트");
   await expect(why.getByRole("link"), "편집 권한은 설정을 못 고치므로 글만").toHaveCount(0);
@@ -74,8 +74,7 @@ test("① 성적표 AI 단추: 키가 없으면 · 지시문이 없으면 꺼지
   v = await report("why-dm@test.kr");
   await expect(why.getByRole("link", { name: "온라인 진단 설정 › AI 지시문" })).toHaveAttribute("href", new RegExp(`/${WS}/diag/settings\\?t=ai`));
   prompt(["section"]);
-  await page.reload();
-  v = await report("why-dm@test.kr");
+  v = await report();
   await expect(v.getByTestId("diag-comment-ai")).toBeEnabled();
   await expect(v.locator("[data-ai-block]")).toHaveCount(0);
 });
