@@ -16,7 +16,7 @@ import { unknownScreen } from "./denied";
 import { NAESIN_SCREENS, naesinView } from "../areas/scores/naesin/view";
 import { loadMarks as loadNMarks, N, savePick as saveN, schoolsOf as nSchools, subjectsOf as nSubjects } from "../areas/scores/naesin/state";
 import { applyHonorQ, honorExam, honorQ } from "../areas/scores/naesin/honor";
-import { qRows } from "../areas/scores/naesin/results";
+import { qRows, takersOf } from "../areas/scores/naesin/results";
 import { analysisView, PAPER_SCREENS, paperPick } from "../areas/analysis/view";
 import { A, activeSubjects, loadMarks as loadAMarks, schoolsOf as aSchools, shownSchools, statsLevel, yearOptions } from "../areas/analysis/state";
 
@@ -135,9 +135,10 @@ function seeExam(app: App, paper: boolean, tab: string): void {
   }
   const level = paper && tab === "stats" ? statsLevel() : S.level;
   const lv = new Map((paper ? aSchools() : nSchools(N.center)).map((s) => [s.id, s.level]));
+  if (!paper && !qRows(app, false)) return; // 원자료를 받는 중 — 받은 뒤 정한다
   const has = ([sem, period]: [number, string]): boolean => paper
     ? (A.marks?.papers ?? []).some((p) => p.n > 0 && p.semester === sem && p.period === period && (A.school ? p.school_id === A.school : !level || lv.get(p.school_id) === level) && (!A.grade || p.grade === A.grade))
-    : (scoreMark(N.marks, { sem, period, school: N.school, grade: N.grade, level }) ?? 0) > 0;
+    : (takersOf(app, { sem, period, school: N.school, grade: N.grade, level }) ?? 0) > 0;
   const at = SLOTS.find(([s, p]) => `${s}-${p}` === base), hit = at && has(at) ? at : [...SLOTS].reverse().find(has);
   const to = hit ? `${hit[0]}-${hit[1]}` : base;
   moveTo(S, base, to, screen === "qreport" ? `${A.school || A.grade ? "고른 학교·학년의 " : ""}${slotKo(base)}에는 문항이 없어, 문항이 있는 가장 최근 시험(${slotKo(to)})을 열었습니다.` : "");
@@ -264,7 +265,8 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
       const p = paperMark(A.marks, { sem, period, school: A.school || undefined, grade: A.grade || undefined, exact: tab !== "stats" });
       return p ? `${p.n}문항${p.has_comment ? " · 총평" : ""}` : undefined;
     }
-    const n = scoreMark(N.marks, centerWide ? { sem, period, school: 0, grade: 0, level: "" } : { sem, period, school: N.school, grade: N.grade, level: curLvl });
+    // 결과 화면(성적 통계 · 우수자 명단)은 열면 나오는 응시 수, 입력 화면은 넣은 줄 수
+    const n = SEE.has(tab) ? takersOf(app, { sem, period, school: centerWide ? 0 : N.school, grade: centerWide ? 0 : N.grade, level: centerWide ? "" : curLvl }) : scoreMark(N.marks, centerWide ? { sem, period, school: 0, grade: 0, level: "" } : { sem, period, school: N.school, grade: N.grade, level: curLvl });
     return n && n > 0 ? `${n}명` : undefined;
   };
   // 학교를 안 골랐으면 보이는 학교급의 학교 가운데 하나라도 있는지

@@ -11,7 +11,6 @@ import { type Band, f1, pc, type Stat } from "../../shared/core/naesin_calc";
 import { href, withQ } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { can, type App, wsName } from "../../shell/app";
-import { scoreMark } from "../../shared/core/naesin_pick";
 import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
 import { blankBox, paperHref } from "./blank";
@@ -87,7 +86,8 @@ export function reportMain(app: App): TemplateResult {
   if (R.key !== key) void load(app, key);
   if (R.err) return failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); });
   if (R.loading || R.key !== key) return html`<div class="loading">불러오는 중…</div>`;
-  return html`${app.ws === "weiz" && pushWhy(app) ? html`<p class="note" id=${PUSH_WHY}>${pushWhy(app)}.</p>` : nothing}${reportScreen(view(), R.qs, head(), noQuestions(app))}${scoresCard(app)}`;
+  // '정리본'이라는 말이 없어 이 화면인 줄 모르고 문항 입력까지 다시 열어 봄(찾기 시험 일곱째 B04). 머리에 두면 1280 에서 단추가 둘째 줄로 밀려 본문 첫 줄에
+  return html`<p class="note"><span data-testid="rep-what">문항 정리본 · 인쇄용</span>${app.ws === "weiz" && pushWhy(app) ? html` · <span id=${PUSH_WHY}>${pushWhy(app)}.</span>` : nothing}</p>${reportScreen(view(), R.qs, head(), noQuestions(app))}${scoresCard(app)}`;
 }
 
 /** 문항이 없는 시험: 빈 상자 대신 까닭 + [문항 입력으로 가기] + 이 학교에서 리포트가 있는 시험(같은 학년도 · 과목, 모든 학년 — 누르면 그 리포트).
@@ -105,14 +105,16 @@ function noQuestions(app: App): TemplateResult | undefined {
       : html`<p class="note full">이 학교에는 ${scope} 리포트가 아직 없습니다.</p>`}`);
 }
 
+/** 이 시험에 응시(점수가 있고 상태 정상)한 우리 학생이 있는지 — 성적 통계로 가는 단추는 이때만(점수 없는 줄만 있으면 가도 응시 0명) */
+export const hasTakers = (): boolean => (R.sc?.stat.n ?? 0) > 0;
+
 /** 우리 학생 점수(X-11): 같은 학교·학년·시험의 내신 성적 요약. 이름은 없고, 성적이 없으면 그리지 않는다 */
 function scoresCard(app: App): TemplateResult | typeof nothing {
   const c = R.sc;
   if (!c?.linked) return nothing;
   const s = c.stat;
-  const toStats = (scoreMark(A.marks, { sem: A.sem, period: A.period, school: A.school, grade: A.grade }) ?? 0) > 0;
   return html`<div class="card an-scores" aria-label="우리 학생 점수"><div class="ch"><h3>우리 학생 점수</h3><span class="note">내신 › 성적 · 같은 학교·학년·시험 · 상태 정상만</span></div><div class="cb">
     ${kpiGrid([{ k: `응시(입력 ${s.all}명)`, v: String(s.n) }, { k: "평균", v: f1(s.avg) }, { k: `90점 이상 (${pc(s.p90, s.n)})`, v: String(s.p90) }, { k: "최고 / 최저", v: `${f1(s.max)} / ${f1(s.min)}` }])}
     <div class="an-scores-f"><span class="note">${c.bands.map(([b, n]) => `${b} ${n}명`).join(" · ")}</span>
-    ${toStats ? html`<a class="btn sm" href=${withQ(href(app.ws, "naesin", "stats"), { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}` })}>이 시험의 성적 통계 보기</a>` : nothing}</div></div></div>`;
+    ${hasTakers() ? html`<a class="btn sm" href=${withQ(href(app.ws, "naesin", "stats"), { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}` })}>이 시험의 성적 통계 보기</a>` : nothing}</div></div></div>`;
 }

@@ -97,7 +97,7 @@ export async function scoringOf(tx: Tx): Promise<Scoring> {
 }
 
 /** 진단 단계 값(A·B·C·ALL). ALL = 3학년 1학기까지(생기부 전체) — 옛 과학고 사이트처럼 한 번에 채점(계산은 옛 과학고와 차이 0, admission_calc_test).
- *  작업공간 A 도 고를 수 있다(항목 116 고칠 것 3). 기본으로 골라 두는 값은 화면 한 곳(web admission/stagepick.ts defaultStage) */
+ *  작업공간 A 도 고를 수 있다(항목 116 고칠 것 3). 화면은 빈 칸에서 시작해 선생님이 고른다(web admission/stagepick.ts) */
 export const STAGE_IN = ["A", "B", "C", "ALL"] as const;
 export type NewStage = typeof STAGE_IN[number];
 export function stageIn(v: unknown): NewStage {
