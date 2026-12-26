@@ -1895,7 +1895,8 @@ export const DATA = [...NAMES, NEW, C1, C2, OWNER.name, "작업공간 A", "작�
 /** 시작 화면: 주소로 가서 그려질 때까지(불러오는 중이 없어질 때까지). fresh = 다시 읽기(영역을 켜고 끈 뒤 위 띠 메뉴를 새로 받게 — 주소 # 만 바꾸면 앞 메뉴가 남음) */
 async function go(page: Page, url: string, fresh = false): Promise<void> {
   // 새로 읽기는 빈 쪽을 거쳐 연다: 주소로 간 뒤 곧바로 다시 읽으면, 그 사이 화면이 고른 조건(학생 명단의 연도·구분)을 주소에 적었는지에 따라 다시 읽은 명단이 달랐다(s-rep-1~3)
-  if (fresh) await page.goto("about:blank");
+  //   떠나는 순간 앞 화면이 제 주소를 고쳐 적으면(학생 화면의 y · k · sl) 옮기기가 끊긴다(CI 흔들림 PR 630) — 그 까닭일 때만 다시 옮긴다
+  if (fresh) await expect(async () => { await page.goto("about:blank").catch((e: Error) => { if (!e.message.includes("interrupted by another navigation")) throw e; }); expect(page.url()).toBe("about:blank"); }).toPass({ timeout: 10_000 });
   await page.goto(url);
   await settled(page);
   await page.mouse.move(at.x, at.y);
