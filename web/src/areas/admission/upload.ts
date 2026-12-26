@@ -8,12 +8,12 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { REC_ACT } from "../../shared/core/rec_words";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
-import { ask, errMsg, every, inBackground, leavingPage, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, errMsg, every, inBackground, leavingPage, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { admGo, admHref } from "../../shared/core/route";
 import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, openStudent, type Row, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
-import { defaultStage, STAGES_A } from "./stagepick";
+import { STAGES_A } from "./stagepick";
 import { aiWhy, blockOf } from "./ailock";
 import { aiStarting, startOnce } from "./recview";
 import { askShort, fileShortTerms } from "./termcheck";
@@ -52,13 +52,14 @@ export function uploadCard(app: App, sid: string, bare = false): TemplateResult 
   // 작업공간 B(외고·국제고, 7-D): 학기 고르기 없음(서버가 '생기부 전체'로 둠) · 올리면 글자로 바꾸기까지 · 진단은 파일 줄의 [진단](관리)
   if (app.ws === "yonsei") return foUploadCard(app, sid, bare);
   const u = D.up, admin = can(app, "admission", "admin"), rd = D.data?.ready; // 잠금 = 서버 판정(ailock.ts) — 까닭 줄은 학생 화면 카드에
-  // 처음 열 때 반영 학기를 학교 구분으로 미리 골라 둔다(네 단계 모두 고를 수 있음 — stagepick.ts 한 곳)
-  if (!u.stage) u.stage = defaultStage(L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active"));
+  // 반영 학기는 빈 칸에서 시작(미리 골라 두지 않음 — stagepick.ts). 앞서 올린 것이 있으면 그 학기를 칸 아래 글로만
+  const last = D.id === sid ? [...D.data?.files ?? []].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0] : undefined;
   return html`<div style=${bare ? "" : "margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"} aria-label="생기부 올리기">
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))">
       <label class="fld"><span>반영 학기(생기부가 어디까지 쓰였나요)</span>
         <select aria-label="반영 학기" .value=${u.stage} @change=${(e: Event) => { u.stage = (e.target as HTMLSelectElement).value as Stage; app.redraw(); }}>
-          <option value="">고르세요</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${u.stage === k}>${STAGE_KO[k]} (${TERM_UP[k]})</option>`)}</select></label>
+          <option value="">고르세요</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${u.stage === k}>${STAGE_KO[k]} (${TERM_UP[k]})</option>`)}</select>
+        ${last ? html`<small class="note" data-testid="last-stage">앞서 올린 생기부: ${TERM_UP[last.stage]} · ${ymd(last.uploaded_at)}</small>` : nothing}</label>
       <div class="fld"><span>올릴 생기부 PDF</span>
         <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
           hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "18MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
@@ -167,7 +168,7 @@ const upBtn = (app: App, r: Row, t: string, cls: string, aria?: string) => {
   return html`<button class=${cls} data-act="record-up" ?disabled=${!ai} title=${ai ? "" : "AI 키가 없어 쓸 수 없습니다"} aria-label=${aria ?? t} @click=${(e: Event) => { e.stopPropagation(); pickThenOpen(app, r); }}>${t}</button>`;
 };
 /** 목록 줄의 [생기부 올리기](작업공간 A, 누름 수 줄이기 — docs/화면짜임/생기부_누름수.md · 총괄 msg_5cc91d41c578 2): 누르면 바로 PDF 고르기 창 →
- *  고르면 그 파일이 든 [생기부 올리기] 창(반영 학기는 학교 구분으로 미리 골라 둠 · 창 안 [다른 파일 고르기]로 바꿀 수 있음) → [올리고 진단하기].
+ *  고르면 그 파일이 든 [생기부 올리기] 창(반영 학기는 창에서 고름 · 창 안 [다른 파일 고르기]로 바꿀 수 있음) → [올리고 진단하기].
  *  고르기를 그만두면 아무것도 열지 않는다. 글자로 바꾸기가 잠겼거나(까닭은 창 안에) 작업공간 B 면 전처럼 창부터 연다. */
 function pickThenOpen(app: App, r: Row): void {
   const name = label(r);

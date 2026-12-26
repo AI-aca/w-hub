@@ -16,7 +16,7 @@
 ## 2. 예상질문 — 생기부 기반·자소서 기반
 
 - 묶음 = 등록 줄 × 종류(kind: `record` 생기부 기반 · `ps` 자소서 기반) × 기준(basis: `''` · `'gifted'`). 고유 키 (track_id, kind, basis) (0025:63-75). ps 에도 gifted 를 허용한 것은 0026:35-38.
-- 반영 학기: `lib/admission_interview.ts:46-47` — 영재학교(gifted) = C(2학년 2학기까지), 과학고('') = ALL(3학년 1학기까지). 생기부 파일의 반영 학기는 `record_files.stage`(0015:59, 65), 처음 골라 두는 값은 `stagepick.ts:11`(영재학교만 지원하면 C, 그 밖 ALL).
+- 반영 학기: `lib/admission_interview.ts:46-47` — 영재학교(gifted) = C(2학년 2학기까지), 과학고('') = ALL(3학년 1학기까지). 생기부 파일의 반영 학기는 `record_files.stage`(0015:59, 65), 올리는 창은 빈 칸에서 시작한다(2026-12-27 — 그 전에는 학교 구분으로 미리 골라 둠).
 - 자소서 기반이 나뉘는 조건: 작업공간 A 에서 영재학교 학교와 다른 학교가 같이 있을 때(`admission_interview.ts:55` psSplit).
 - 학생 링크 화면 예상질문 연습(`stuiq.ts:27-29, 66-73`): 묶음마다 '영재학교용'·'과학고용'으로 따로 연습·저장한다(작업공간 A). 바꾸지 않는다.
 - 지금 목록(`iqlist.ts`)은 한 목록에 묶음 열쇠 `record`·`record_gifted`·`ps`·`ps_gifted` 를 같이 보인다(`:17`, `:35-38`, `:48`).

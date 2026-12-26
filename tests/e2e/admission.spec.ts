@@ -257,8 +257,10 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
   });
   await page.getByRole("button", { name: "생기부 다시 올리기" }).click();
   const box = page.getByLabel("생기부 올리기");
-  // 항목 116: 반영 학기는 처음부터 골라져 있음(과학고 → 3-1까지 · 영재학교만 → 2-2까지, stagepick.ts) — 네 가지 모두 고를 수 있음
-  await expect(box.getByLabel("반영 학기")).not.toHaveValue("");
+  // 반영 학기는 빈 칸에서 시작 — 고르지 않으면 올리기를 막음(stagepick.ts, 총괄 결정 12-27) — 네 가지 모두 고를 수 있음
+  await expect(box.getByLabel("반영 학기")).toHaveValue("");
+  await box.getByRole("button", { name: "올리고 진단하기" }).click();
+  await expect(box.getByRole("alert")).toHaveText("올릴 생기부의 학기를 고르세요.");
   await box.getByLabel("반영 학기").selectOption("C");
   await box.getByRole("button", { name: "올리고 진단하기" }).click();
   await expect(box.getByRole("alert")).toHaveText("PDF 파일을 고르세요.");

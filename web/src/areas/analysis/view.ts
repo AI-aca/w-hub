@@ -4,7 +4,6 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { thisSchoolYear } from "../../shared/core/naesin_calc";
 import { pickYear } from "../../shared/core/year_pick";
-import { scoreMark } from "../../shared/core/naesin_pick";
 import { go, href, withQ } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -18,7 +17,7 @@ import { inputMain } from "./input";
 import { restoreBar } from "./restore";
 import { uploadButton, uploadGuard } from "./upload";
 import { spellCheck } from "./spell";
-import { reportActions, reportMain, reportPrimary, staleReport } from "./report";
+import { hasTakers, reportActions, reportMain, reportPrimary, staleReport } from "./report";
 import { listMain, type OpenTo, statsMain, statsPaperBtn, statsPrimary } from "./stats";
 import { settingsMain, settingsSave, staleSettings } from "./settings";
 import { failHere } from "../../shared/ui/net";
@@ -84,9 +83,8 @@ function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult)
   const ed = can(app, "analysis", "editor"), adm = can(app, "analysis", "admin");
   const isPicked = picked();
   const savedCount = E.rows.filter((r) => r.id > 0).length;
-  // 문항 리포트 → 이 시험의 성적 통계 보기 (marks.scores 가 null 이 아니고 성적 기록이 있을 때만)
-  const sm = tab === "report" && isPicked ? scoreMark(A.marks, { sem: A.sem, period: A.period, school: A.school, grade: A.grade }) : null;
-  const toStats = sm && sm > 0 ? html`<a class="btn" href=${withQ(href(app.ws, "naesin", "stats"), {
+  // 문항 리포트 → 이 시험의 성적 통계 보기 (응시한 학생이 있을 때만 — report.ts hasTakers)
+  const toStats = tab === "report" && isPicked && hasTakers() ? html`<a class="btn" href=${withQ(href(app.ws, "naesin", "stats"), {
     c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}`,
   })} title="이 시험의 성적 통계 화면으로 갑니다">성적 통계</a>` : nothing; // 문항 리포트 머리 단추 이름을 줄임(뜻은 title — 항목 117 총괄 msg_55b547242b48)
 

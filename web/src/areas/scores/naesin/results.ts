@@ -58,6 +58,13 @@ export const inputGo = (app: App): TemplateResult => can(app, "scores_naesin", "
   ? html`<a class="btn" href=${withQ(href(app.ws, "naesin", "input"), { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}` })}>성적 입력으로 가기</a>`
   : html`<p>점수는 입력 권한이 있는 선생님이 넣습니다.</p>`;
 
+/** 시험 하나의 응시 수(점수가 있고 상태가 정상인 줄) — 그 시험을 열면 나오는 '응시'와 같은 자료 · 같은 셈. 원자료를 받는 중이면 null.
+ *  서버 기록 점(marks.scores)은 점수 없는 줄 · 미응시 줄까지 세어, 1명이라고 적힌 시험을 열면 응시 0명이던 것(찾기 시험 일곱째 A08) */
+export function takersOf(app: App, f: { sem: number; period: string; school: number; grade: number; level: string }): number | null {
+  const rows = qRows(app, false);
+  return rows && stat(qFilter(rows, f)).n;
+}
+
 /** 성적 통계(원본 rRenderStats): 고른 시험·학교·학년·학교급 */
 export function statsMain(app: App): TemplateResult {
   const rows = qRows(app, false);
