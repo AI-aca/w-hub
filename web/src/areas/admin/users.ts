@@ -3,6 +3,7 @@ import { PUSH_AREA } from "../../shared/ui/homepage_push";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { areaRank, MENUS } from "../../shared/core/menu";
+import { href } from "../../shared/core/route";
 import type { AreaDef, Center, Role, Workspace } from "../../shared/core/types";
 import { ROLE_KO } from "../../shared/core/types";
 import { ask, dtcell, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
@@ -36,6 +37,19 @@ const loadUsers = async (app: App): Promise<boolean> => {
   app.redraw();
   return ok;
 };
+
+/** 홈 할 일의 승인 대기 줄에서 옴(?at=신청 시각): 그 계정 창을 바로 연다(홈 → 승인 두 번에 — 찾기 시험 A46). 주소에서는 지워 새로 고침 · [뒤로]에 다시 열리지 않게.
+ *  앞서 받은 목록에 없으면(그 뒤에 신청함) 한 번 새로 받아 본다 */
+let asked = 0, again = false;
+export function openAsked(app: App): void {
+  const at = Number(app.route.q.at) || 0;
+  if (at) { delete app.route.q.at; history.replaceState(history.state, "", href(app.ws, "admin", "users")); asked = at; again = !!S.users; }
+  if (!asked || !S.users || S.loading) return;
+  const u = S.users.users.find((x) => x.status === "pending" && new Date(x.created_at).getTime() === asked);
+  if (!u && again) { again = false; void loadUsers(app); return; }
+  asked = 0;
+  if (u) queueMicrotask(() => editUser(app, u)); else toast("이미 처리된 신청입니다.");
+}
 
 export function usersMain(app: App): TemplateResult {
   const d = S.users;
@@ -193,6 +207,7 @@ function editUser(app: App, u: User | null): void {
         <label class="fld"><span>원장 권한</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" aria-label="원장 권한" .checked=${f.is_owner}
           @change=${(e: Event) => { f.is_owner = (e.target as HTMLInputElement).checked; redraw(); }}>모든 영역·관리 메뉴</span></label>
       </div>
+      ${f.status === "approved" && !f.is_owner && !f.mem.size ? html`<div class="callout al-in" role="status" data-testid="no-perm" style="margin-top:12px">고른 권한이 없습니다. 이대로 저장하면 이 선생님은 들어와도 볼 메뉴가 없습니다.</div>` : nothing}
       ${f.is_owner ? html`<p class="note">원장은 모든 영역을 다 씁니다.</p>` : d.workspaces.map((w) => html`<div class="perm-ws" data-ws=${w.id}><h4>${w.name}</h4>
         ${d.areas.filter((a) => a.workspace_id === w.id).sort((a, b) => areaRank(a.area) - areaRank(b.area) || a.sort - b.sort).map((a) => row(a, redraw))}</div>`)}
       <p class="note" style="margin-bottom:0">열람 = 보기만 · 입력 = 넣기·고치기 · 관리 = 보관·설정까지. 센터를 고르면 그 센터 학생만 보입니다. 홈페이지 보내기는 다른 영역의 관리 권한과 따로 켭니다.</p>

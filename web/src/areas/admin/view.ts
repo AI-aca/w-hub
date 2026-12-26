@@ -8,7 +8,7 @@ import { areasMain, ensureAreas } from "./areas";
 import { ensureLogs, logsMain } from "./logs";
 import { ensureMerge, mergeMain } from "./merge";
 import { ensureOrg, orgMain } from "./org";
-import { ensureUsers, pendingCount, usersMain } from "./users";
+import { ensureUsers, openAsked, pendingCount, usersMain } from "./users";
 import { settingsMain } from "./settings";
 
 export function adminView(app: App): View {
@@ -28,6 +28,6 @@ export function adminView(app: App): View {
   else if (sub === "areas") { ensureAreas(app); main = areasMain(app); }
   else if (sub === "merge") { ensureMerge(app); main = mergeMain(app); }
   else if (sub === "settings") main = settingsMain(app);
-  else { ensureUsers(app); main = usersMain(app); }
+  else { ensureUsers(app); openAsked(app); main = usersMain(app); }
   return { side, main };
 }

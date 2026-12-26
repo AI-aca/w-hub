@@ -194,7 +194,7 @@ export function diagMainBtn(app: App, r: Row): TemplateResult | typeof nothing {
     @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>`;
 }
 
-/** 목록 '생기부 올리기' 칸: 파일은 있으나 글자가 너무 짧아 진단할 수 없는 줄의 [다시 올리기](학생 화면 생기부 탭으로) — 진단하기 칸에는 까닭만(항목 117 점검 63) */
+/** 목록 '생기부 올리기' 칸: 파일은 있고 아직 진단 전인 줄(글자가 너무 짧은 것 포함)의 [다시 올리기](학생 화면 생기부 탭으로) — 진단하기 칸에는 까닭만(항목 117 점검 63) */
 export const reupLink = (app: App, r: Row): TemplateResult =>
   html`<a class="lnk" data-act="record-reup" href=${admHref(app.ws, r.student_id)}>다시 올리기</a>`;
 
