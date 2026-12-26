@@ -230,7 +230,11 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
     [{ menu: "mock", screen: "input", params: { id: 12 } }, "#/weiz/mock/12/input"],
     [{ menu: "mock" }, "#/weiz/mock"],
     [{ menu: "naesin", screen: "input", params: { school_year: 2026 } }, "#/weiz/naesin/input?y=2026"],
-    [{ menu: "naesin", screen: "input", params: { exam_id: 55 } }, "#/weiz/naesin/input"],
+    [{ menu: "naesin", screen: "input", params: { exam_id: 55 } }, "#/weiz/naesin/input"], // 옛 서버(번호만)
+    // 이어서 하기 내신 = 그 시험(찾기 시험 여덟째 — 번호를 버리고 다른 시험을 열던 것) · 할 일의 경보 · 관리 대상 줄 = 그 학생
+    [{ menu: "naesin", screen: "input", params: { exam_id: 55, center_id: 3, school_year: 2026, subject: "수학", exam: "1-중간" } }, `#/weiz/naesin/input?c=3&y=2026&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`],
+    [{ menu: "class", screen: "alerts", params: { term_id: 7, view: "teacher", t: "s1", f: "open", s: "a1b2-c3" } }, "#/weiz/class/7/alerts/teacher?t=s1&f=open&s=a1b2-c3"],
+    [{ menu: "class", screen: "focus", params: { term_id: 7, view: "class", k: "0", s: "a1b2-c3" } }, "#/weiz/class/7/focus/class?k=0&s=a1b2-c3"],
     [{ menu: "naesin", screen: "papers", params: { school_year: 2026 } }, "#/weiz/naesin/qlist?y=2026"],
     [{ menu: "naesin", screen: "papers" }, "#/weiz/naesin/qlist"],
     [{ menu: "students", params: { year: "2026" } }, "#/weiz/students?y=2026"],

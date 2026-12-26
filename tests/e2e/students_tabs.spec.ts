@@ -154,7 +154,7 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   await expect(c).toContainText("가상 실전특강반");
   await expect(c).toContainText("A2반");
   await expect(c.locator(".chip.ok")).toHaveText("수강 중");
-  await expect(c.getByRole("link", { name: "실전특강 화면에서 보기" })).toHaveAttribute("href", `#/${WS}/class/${I.term}/roster`);
+  await expect(c.getByRole("link", { name: "실전특강 화면에서 보기" })).toHaveAttribute("href", `#/${WS}/class/${I.term}/roster?s=${I.탭가}`);
   await shot(page, "5a_03_실전특강_1440");
   // 입시 넷: [생기부] 탭 = 입시 화면의 생기부 진단 본문(학생 화면은 사이트에 하나, 차례 4-2) — 머리에 입시 등록 칩·입시 관리 켜기
   await tabOf(page, "record").click();

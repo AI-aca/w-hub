@@ -205,12 +205,13 @@ async function resolve(tx: Tx, ws: string, S: Scope, cands: Cand[]): Promise<Map
   for (const k of ["mock", "naesin"] as const) {
     const acc = A[k === "mock" ? "scores_mock" : "scores_naesin"], xs = acc ? pick([k], (c) => num(c.a)) : [];
     if (!xs.length) continue;
-    for (const x of await tx`select id::int as id, school_year, round, title, center_id::int as center_id from assess.assessments
+    for (const x of await tx`select id::int as id, school_year, round, title, center_id::int as center_id, semester, period, subject from assess.assessments
                              where id = any(${xs}::bigint[]) and workspace_id = ${ws} and kind = ${k} and status = 'active'`) {
       if (k === "naesin" ? !S.naesin.includes(x.center_id) : x.center_id != null && !inCenters(acc, x.center_id)) continue;
       hit.set(`${k}:${x.id}`, k === "mock"
         ? { key: `mock:${x.id}`, what: `${x.school_year}학년도 ${x.round}차 모의고사`, go: { menu: "mock", screen: "input", params: { id: x.id } } }
-        : { key: `naesin:${x.id}`, what: String(x.title), go: { menu: "naesin", screen: "input", params: { exam_id: x.id } } });
+        : { key: `naesin:${x.id}`, what: String(x.title), // 그 시험을 여는 데 드는 값을 모두(화면 주소는 시험 번호가 아니라 센터 · 학년도 · 과목 · 시험 — 번호만 주면 다른 시험이 열렸다, 찾기 시험 여덟째)
+          go: { menu: "naesin", screen: "input", params: { exam_id: x.id, center_id: x.center_id, school_year: x.school_year, subject: x.subject, exam: `${x.semester}-${x.period}` } } });
     }
   }
   // 기출: 번호(paper_id)로, 번호가 없는 옛 기록은 그때 적은 글자(lib/paper_scope.ts keyText 와 같은 모양)로. 찾을 때부터 내 기출 센터 안에서만(검수 V3nP 낮음-1)
@@ -219,9 +220,12 @@ async function resolve(tx: Tx, ws: string, S: Scope, cands: Cand[]): Promise<Map
     if (pids.length || keys.length) {
       const W = () => tx`p.school_year || '학년도 ' || s.name || ' ' || p.grade || '학년 ' || p.semester || '학기 ' || p.period || ' ' || p.subject`;
       const rows = await tx`select p.id::int as id, ${W()} as what, s.name || ' ' || p.grade || '학년 ' || p.subject as head,
-          p.school_year || ' ' || p.semester || '학기 ' || p.period as sub from exam_analysis.papers p join org.schools s on s.id = p.school_id
+          p.school_year || ' ' || p.semester || '학기 ' || p.period as sub,
+          p.school_year, p.subject, p.grade, p.semester, p.period, s.id::int as school_id, s.level, s.center_id::int as center_id from exam_analysis.papers p join org.schools s on s.id = p.school_id
         where p.workspace_id = ${ws} and s.center_id = any(${S.analysis}::bigint[]) and (p.id = any(${pids}::bigint[]) or ${W()} = any(${keys}::text[]))`;
-      const h = (r: Record<string, unknown>): Hit => ({ key: `paper:${r.id}`, what: String(r.what), head: String(r.head), sub: String(r.sub), go: { menu: "naesin", screen: "papers" } });
+      const h = (r: Record<string, unknown>): Hit => ({ key: `paper:${r.id}`, what: String(r.what), head: String(r.head), sub: String(r.sub),
+        // 그 시험의 문항 입력(실패한 AI 작업 줄과 같은 갈 곳 — 전에는 시험을 빼고 기출 시험 목록만 열었다)
+        go: { menu: "naesin", screen: "qinput", params: { center_id: r.center_id as number, school_year: r.school_year as number, subject: String(r.subject), level: String(r.level), school_id: r.school_id as number, grade: r.grade as number, exam: `${r.semester}-${r.period}` } } });
       for (const r of rows) if (pids.includes(r.id as number)) hit.set(`paper:${r.id}`, h(r));
       // 같은 글자의 시험이 내 범위에 둘 이상이면(센터마다 같은 이름 학교) 어느 것인지 알 수 없으므로 건너뜀
       for (const k of keys) { const m = rows.filter((r) => r.what === k); if (m.length === 1) hit.set(`paperkey:${k}`, h(m[0])); }

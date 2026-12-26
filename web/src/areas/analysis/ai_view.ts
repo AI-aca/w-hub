@@ -6,7 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { type CodeKind, FIELD_LABEL, fieldsOf, type QField, type Question, unitOptions } from "../../shared/core/paper_calc";
-import { go } from "../../shared/core/route";
+import { href, withQ } from "../../shared/core/route";
 import { ask, errMsg, toast, clearToast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { codesOf, loadList, loadMarks, subjectsOf } from "./state";
@@ -293,7 +293,9 @@ function summaryDone(app: App, g: GetRes): void {
   resetAi();
   void loadList(app, true); void loadMarks(app, true); // 확정 때 받은 기출 시험 목록에는 총평이 아직 없음
   void openEditor(app).then(() => app.redraw());
-  toast(g.job?.message || "총평을 썼습니다.", "ok", { act: { label: "문항 리포트 보기", run: () => go(app.ws, "naesin", "qreport") } });
+  // 알림이 떠 있는 동안 다른 시험을 골라도 총평을 쓴 그 시험의 리포트로
+  const r = g.run, to = withQ(href(app.ws, "naesin", "qreport"), { c: r.center_id, y: r.school_year, s: r.subject, l: r.level, sc: r.school_id, g: r.grade, e: `${r.semester}-${r.period}` });
+  toast(g.job?.message || "총평을 썼습니다.", "ok", { act: { label: "문항 리포트 보기", run: () => { location.hash = to; } } });
 }
 AIS.onMeta = openMeta;
 AIS.onSummary = summaryDone;

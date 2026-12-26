@@ -388,7 +388,8 @@ Deno.test({ name: "첫 화면 '이어서 하기': 문항 입력 자동 저장도
   const rec = await home();
   eq(rec.filter((x) => x.did === "문항 입력").length, 1, "칸 다섯 번 = 한 줄");
   eq(rec[0].did, "문항 입력");
-  eq(rec[0].go, { menu: "naesin", screen: "papers" });
+  const [sch] = await sql`select center_id::int as c from org.schools where id = ${k.school_id}`;
+  eq(rec[0].go, { menu: "naesin", screen: "qinput", params: { center_id: sch.c, school_year: k.school_year, subject: k.subject, level: "고", school_id: k.school_id, grade: k.grade, exam: `${k.semester}-${k.period}` } }, "그 시험의 문항 입력으로(전에는 시험을 뺀 목록)");
   await ready("analysis", false);
   eq((await home()).filter((x) => x.did === "문항 입력").length, 0, "닫힌 영역은 빠짐");
   await ready("analysis", true);

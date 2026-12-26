@@ -62,7 +62,7 @@ function main(app: App, want: string, cond: TemplateResult, why?: TemplateResult
     ? html`<button class="btn" @click=${() => openNaesinLog(app)}>바뀐 내역</button>` : nothing;
   // 성적 통계 → 이 시험의 문항 리포트 보기 (marks.papers 가 null 이 아니고 해당 시험에 문항 기록이 있을 때만)
   const pm = tab === "stats" ? paperMark(N.marks, { sem: N.sem, period: N.period, school: N.school || undefined, grade: N.grade || undefined }) : null;
-  const toReport = pm ? html`<a class="btn" href=${withQ(href(app.ws, "naesin", "qreport"), {
+  const toReport = pm?.n ? html`<a class="btn" href=${withQ(href(app.ws, "naesin", "qreport"), {
     c: N.center, y: N.year, s: N.subject, sc: N.school || pm.school_id, g: N.grade || pm.grade, e: `${N.sem}-${N.period}`,
   })}>이 시험의 문항 리포트 보기</a>` : nothing;
 
@@ -76,8 +76,8 @@ function main(app: App, want: string, cond: TemplateResult, why?: TemplateResult
     save: tab === "input" && N.subject ? naesinSave(app) : undefined,
   });
   // 과목이 없으면 안내 상자 하나(학교도 없으면 같은 상자에). 학교만 없으면 화면은 그대로 두고 성적 입력 표의 빈 줄이 안내한다(input.ts) — 학교 없이 남은 옛 기록을 가리지 않게
-  if (!N.subject) return html`${hd}<div class="content">${naesinNeed(app, false, schoolsOf(N.center).length > 0)}</div>`;
-  if (tab === "stats") return html`${hd}${statsMain(app)}`;
+  if (!N.subject) return html`${hd}<div class="content">${naesinNeed(app, false, schoolsOf(N.center).length > 0, N.center)}</div>`;
+  if (tab === "stats") return html`${hd}${statsMain(app, why)}`;
   if (tab === "school") return html`${hd}${schoolMain(app)}`;
   if (tab === "student") return html`${hd}${studentMain(app)}`;
   if (tab === "honor") return html`${hd}${honorMain(app, why)}`;

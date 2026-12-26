@@ -11,7 +11,7 @@ import { kpiGrid } from "../../shared/ui/kpi";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { dt, nw, ymd } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
-import type { DiagRow, MockExam, MockRow, NaesinRow, Scores } from "./state";
+import { type DiagRow, type MockExam, type MockRow, type NaesinRow, S, type Scores } from "./state";
 
 const T = { mock: { sort: "", desc: false } as TableState, naesin: { sort: "", desc: false } as TableState, diag: { sort: "", desc: false } as TableState };
 const num = (v: number | null | undefined) => (v == null ? "-" : f1(v));
@@ -47,7 +47,7 @@ const goNext = (app: App, area: string, to: string, label: string) => (can(app, 
 const toInput = (app: App, r: NaesinRow) => withQ(href(app.ws, "naesin", "input"), {
   c: r.center_id, y: r.school_year, s: r.subject, l: r.level, sc: r.school_id ?? "", g: r.grade, e: `${r.semester}-${r.period}`,
 });
-const toTrend = (app: App, r: NaesinRow) => withQ(href(app.ws, "naesin", "student"), { c: r.center_id, y: r.school_year, s: r.subject });
+const toTrend = (app: App, r: NaesinRow) => withQ(href(app.ws, "naesin", "student"), { c: r.center_id, y: r.school_year, s: r.subject, st: S.detailId });
 const scoreText = (r: NaesinRow) => (r.score != null && (r.status || "정상") === "정상" ? f1(r.score) : r.status || "-");
 
 function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult {
