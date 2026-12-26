@@ -31,11 +31,16 @@ export function openHistoryDrawer(o: {
   empty?: string;
   /** 거르기 단추(첫 것이 처음 고른 것, 보통 '전체') */
   filters?: { key: string; label: string }[];
+  /** 거르기 단추 위 고르기 칸(예: 모의고사의 시험) — 바꾸면 처음부터 다시 받는다. 창의 작은 제목도 고른 것으로(subtitle 대신) */
+  pick?: { label: string; value: string; options: [string, string][]; on: (v: string) => void };
 }): { close: () => void; reload: () => Promise<void> } {
   const st = { loading: true, busy: false, err: "", rows: [] as HistoryRow[], more: false, filter: o.filters?.[0]?.key ?? "", moreBusy: false, saving: false };
   const body = (): TemplateResult => {
-    const filters = o.filters?.length ? html`<div class="seg hd-filter" role="group" aria-label="바뀐 내역 거르기" style="margin-bottom:10px;width:fit-content;max-width:100%;flex-wrap:wrap">${o.filters.map((f) =>
+    const pick = o.pick ? html`<select class="sel" aria-label=${o.pick.label} style="margin-bottom:10px;max-width:100%" @change=${(e: Event) => { o.pick!.value = (e.target as HTMLSelectElement).value; o.pick!.on(o.pick!.value); void reload(); }}>
+      ${o.pick.options.map(([v, l]) => html`<option value=${v} ?selected=${v === o.pick!.value}>${l}</option>`)}</select>` : nothing;
+    const seg = o.filters?.length ? html`<div class="seg hd-filter" role="group" aria-label="바뀐 내역 거르기" style="margin-bottom:10px;width:fit-content;max-width:100%;flex-wrap:wrap">${o.filters.map((f) =>
       html`<button class=${st.filter === f.key ? "on" : ""} aria-pressed=${st.filter === f.key ? "true" : "false"} @click=${() => { if (st.filter !== f.key) { st.filter = f.key; void reload(); } }}>${f.label}</button>`)}</div>` : nothing;
+    const filters = html`${pick}${seg}`;
     if (st.loading) return html`${filters}<div class="loading">불러오는 중…</div>`;
     if (st.err) return html`${filters}<div class="empty" role="alert">${st.err}<div style="margin-top:10px"><button class="btn sm" @click=${() => void reload()}>다시 시도</button></div></div>`;
     const canUndo = !!o.onUndo;
@@ -63,15 +68,16 @@ export function openHistoryDrawer(o: {
   };
   const reload = async () => {
     st.loading = true; st.err = ""; redraw();
-    const f = st.filter;
-    try { const p = await o.load({ filter: f, more: false }); if (f === st.filter) take(p, false); } catch (e) { st.err = errMsg(e); st.rows = []; st.more = false; }
+    const f = st.filter, v = o.pick?.value, same = () => f === st.filter && v === o.pick?.value;
+    try { const p = await o.load({ filter: f, more: false }); if (same()) take(p, false); } catch (e) { if (same()) { st.err = errMsg(e); st.rows = []; st.more = false; } }
+    if (!same()) return; // 그사이 다른 것을 골랐으면 늦게 온 답은 버린다(새로 받는 중)
     st.loading = false; redraw();
   };
   const more = async () => {
     if (st.moreBusy) return;
     st.moreBusy = true; redraw();
-    const f = st.filter;
-    try { const p = await o.load({ filter: f, more: true }); if (f === st.filter) take(p, true); } catch (e) { st.err = errMsg(e); } finally { st.moreBusy = false; redraw(); }
+    const f = st.filter, v = o.pick?.value;
+    try { const p = await o.load({ filter: f, more: true }); if (f === st.filter && v === o.pick?.value) take(p, true); } catch (e) { st.err = errMsg(e); } finally { st.moreBusy = false; redraw(); }
   };
   const undo = async (r: HistoryRow) => {
     if (!o.onUndo || st.busy) return;

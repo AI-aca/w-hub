@@ -142,6 +142,12 @@ test("리포트 있음 표시: 시험 단추 · 학교 · 학년 고르기 · �
   await open(page, "qreport", "2-기말");
   await expect(page.getByTestId("rep-key")).toBeVisible();
   const exam = (name: string) => cond(page).getByRole("button", { name });
+  // 직접 고르지 않은 빈 시험은 자료가 있는 시험으로 열린다(12-26) → 빈 시험을 보려면 시험 단추를 누른다. 새로 고쳐도 그대로
+  await expect(exam("1학기 중간")).toHaveAttribute("aria-pressed", "true");
+  await exam("2학기 기말").click();
+  await expect(exam("2학기 기말")).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(exam("2학기 기말")).toHaveAttribute("aria-pressed", "true");
   await expect(exam("1학기 중간")).toHaveClass(/(^| )rep( |$)/);
   for (const n of ["1학기 기말", "2학기 중간", "2학기 기말"]) { await expect(exam(n)).toHaveClass(/norep/); await expect(exam(n)).toBeEnabled(); }
   const group = (lab: string, g: string) => cond(page).getByLabel(lab, { exact: true }).locator(`optgroup[label*="${g}"] option`).allTextContents();

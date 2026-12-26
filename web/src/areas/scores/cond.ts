@@ -8,7 +8,7 @@ import { href, markQ, withQ } from "../../shared/core/route";
 import { toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { centerPick, cf, condBar } from "../../shell/layout";
-import { GRADES, M, qOf } from "./state";
+import { type ExamRow, GRADES, M, qOf } from "./state";
 import { kstYear } from "../../shared/core/kst";
 
 export const thisYear = (): number => kstYear(); // 한국 연도(shared/core/kst)
@@ -16,6 +16,33 @@ export const thisYear = (): number => kstYear(); // 한국 연도(shared/core/ks
 export function setQ(app: App, fn: () => void): void { fn(); markQ("mock", qOf()); app.redraw(); }
 /** 시험·화면 주소(지금 조건을 붙여서) */
 export const mockHref = (app: App, id: number | string, tab: string): string => withQ(href(app.ws, "mock", String(id), tab), qOf());
+
+/** 보는 화면(성적이 있어야 볼 것이 있음). 성적 입력 · 시험 목록 · 모의고사 설정은 새로 만든 시험을 채우는 곳이라 늘 마지막 차수가 먼저 */
+const SEE = new Set(["total", "rank", "report"]);
+/** 이 학년도에서 화면이 먼저 여는 시험: 보는 화면 = 응시자가 있는 마지막 차수(한 곳도 없으면 마지막 차수), 그 밖 = 마지막 차수.
+ *  새 차수를 만들어 두면 보는 화면이 빈 시험으로 열리던 것(찾기 시험 A19) */
+export function firstExam(year: number, tab: string): ExamRow | undefined {
+  const mine = (M.list ?? []).filter((e) => e.school_year === year).sort((a, b) => b.round - a.round);
+  return (SEE.has(tab) ? mine.find((e) => e.takers > 0) : undefined) ?? mine[0];
+}
+/** 처음 학년도를 고를 때 셀 학년도: 보는 화면은 응시자가 있는 시험의 해만(한 해도 없으면 모든 시험) */
+export function examYears(tab: string): number[] {
+  const list = M.list ?? [], has = SEE.has(tab) ? list.filter((e) => e.takers > 0) : [];
+  return (has.length ? has : list).map((e) => e.school_year);
+}
+/** 왼쪽 목록에서 화면을 옮길 때 들고 갈 시험. 사람이 고른 시험은 그대로. 저절로 열린 시험은 옮겨 갈 화면의 첫 시험 규칙대로:
+ *  빈 시험을 들고 보는 화면으로 가면 응시자가 있는 마지막 차수로, 보는 화면이 저절로 연 시험을 들고 입력으로 가면 다시 마지막 차수로 */
+export function carryExam(id: number, tab: string): number {
+  const ex = M.list?.find((e) => e.id === id);
+  if (!ex || M.hand === id) return id;
+  if (SEE.has(tab) ? ex.takers === 0 : M.auto === id && tab !== "trend") return firstExam(ex.school_year, tab)?.id ?? id;
+  return id;
+}
+/** 응시자가 없는 시험의 빈 자리: 같은 학년도에 응시자가 있는 마지막 시험으로 바로 가는 단추 */
+export function otherExam(app: App, id: number, tab: string): TemplateResult | typeof nothing {
+  const ex = firstExam(M.year, tab);
+  return ex && ex.id !== id && ex.takers > 0 ? html`<div style="margin-top:10px"><a class="btn" data-act="other-exam" href=${mockHref(app, ex.id, tab)}>${ex.round}차 · ${ex.takers}명 보기</a></div>` : nothing;
+}
 
 /** 학생 고르기(성적 추이 조건 줄 끝): 이름 검색(전체 센터) · 학생 · [앞 학생][다음 학생](글자 단추 — 짜임 글 11). find 를 주면(성적표) 이름 찾기만 두고 찾은 학생을 넘긴다(보기 창) */
 export interface Opt { key: string; label: string; center: string }
@@ -50,8 +77,8 @@ export function mockCond(app: App, o: { tab: string; id: number; centers?: strin
   const years = [...new Set([...(M.year ? [M.year] : []), ...list.map((e) => e.school_year), ...Array.from({ length: thisYear() + 2 - 2027 }, (_, i) => 2027 + i)])].sort((a, b) => b - a);
   const mine = list.filter((e) => e.school_year === M.year).sort((a, b) => a.round - b.round);
   const trend = o.tab === "trend", onlyExam = o.tab === "settings";
-  const goExam = (id: number | string) => { location.hash = mockHref(app, id, o.tab); };
-  const pickYear = (y: number) => { M.year = y; const f = list.filter((x) => x.school_year === y).sort((a, b) => b.round - a.round)[0]; goExam(f ? f.id : 0); app.redraw(); };
+  const goExam = (id: number | string) => { M.hand = Number(id) || 0; location.hash = mockHref(app, id, o.tab); };
+  const pickYear = (y: number) => { M.year = y; const f = firstExam(y, o.tab); location.hash = mockHref(app, f ? f.id : 0, o.tab); app.redraw(); };
   const centers = [...new Set([...(o.centers ?? []), ...(M.center ? [M.center] : [])])].sort((a, b) => a.localeCompare(b, "ko"));
   const grade = M.grade === "none" ? "학년 미입력" : M.grade;
   const yearSel = cf(html`<select class="sel fit" aria-label="학년도" @change=${(e: Event) => pickYear(Number((e.target as HTMLSelectElement).value))}>

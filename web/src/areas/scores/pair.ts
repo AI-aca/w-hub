@@ -19,11 +19,12 @@ const P = { key: "", loading: false, err: "", sheets: [] as Sheet[], calc: new W
 const kOf = (s: Sheet): Calc => { let k = P.calc.get(s); if (!k) { k = calc(toCalc(s)); P.calc.set(s, k); } return k; };
 /** 견줄 수 있는 시험: 같은 학년도의 다른 시험(차수 차례) */
 const others = (s: Sheet) => (M.list ?? []).filter((e) => e.school_year === s.exam.school_year && e.id !== s.exam.id).sort((a, b) => a.round - b.round);
-/** 견줄 시험: 주소(b)에 있으면 그것, 없으면 바로 앞 차수, 앞이 없으면 바로 뒤 차수 */
+/** 견줄 시험: 주소(b)에 있으면 그것, 없으면 응시자가 있는 바로 앞 차수, 앞이 없으면 바로 뒤 차수(응시자가 있는 시험이 없으면 빈 시험에서 같은 차례로) */
 export function partnerOf(s: Sheet): number {
   const o = others(s);
   if (o.some((e) => e.id === M.pairId)) return M.pairId;
-  return ([...o].reverse().find((e) => e.round < s.exam.round) ?? o.find((e) => e.round >= s.exam.round))?.id ?? 0;
+  const near = (l: typeof o) => [...l].reverse().find((e) => e.round < s.exam.round) ?? l.find((e) => e.round >= s.exam.round);
+  return (near(o.filter((e) => e.takers > 0)) ?? near(o))?.id ?? 0;
 }
 
 /** 머리 4줄 탭: 이 시험 · 시험 둘 합계(성적 입력의 수학만·과학만·전체와 같은 자리) */
