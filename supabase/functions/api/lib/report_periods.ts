@@ -47,4 +47,11 @@ export async function termPeriods(tx: Tx, termId: number, rounds: { round: numbe
   return { saved: true, list, wins: windowsFrom(list, rounds, termEnd), roundsOf: (k) => list.find((p) => p.no === k)?.rounds ?? [] };
 }
 
+/** 처음 보일 기간 = 마지막 회의 점수가 들어온 가장 최근 기간, 하나도 없으면 첫 기간. 관리 대상(focus.ts)과 학생 리포트(report.ts)가 같이 쓴다 —
+ *  학생 리포트가 늘 1차로 열려 새 기간의 리포트가 없는 줄 알던 것(12-26, 보는 화면은 자료가 있는 가장 최근 것을 먼저) */
+export function latestWin(wins: Win[], rounds: { date: string; has: boolean }[]): Win {
+  const used = new Set(rounds.filter((x) => x.has).map((x) => x.date));
+  return [...wins].reverse().find((x) => used.has(x.upto)) ?? wins[0];
+}
+
 export { roundsLabel } from "./weekly_focus.ts";

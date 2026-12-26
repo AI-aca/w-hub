@@ -234,6 +234,7 @@ Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지�
   for (const [d, k] of [["2027-01-20", "보충수업"], ["2027-01-25", "보충수업"], ["2027-01-30", "학부모 상담"], ["2027-02-10", "학생 상담"], ["2027-01-10", "기타"]]) eq((await fu(d, k)).status, 200);
   const d = (await W(viewer, "reportData", { term_id: t2, class_id: I.A, k: 2 })).json;
   eq([d.wins.map((w: J) => [w.k, w.label]), d.k, d.mockCount], [[[1, "1/16 ~ 2/6"], [2, "2/6 ~ 6/30"]], 2, 6]);
+  eq((await W(viewer, "reportData", { term_id: t2, class_id: I.A })).json.k, 2, "기간을 고르지 않으면 점수가 들어온 가장 최근 기간(전에는 늘 1차)");
   const ga = d.reports.find((x: J) => x.student_id === I["가학생"]);
   eq(ga.care, "지난 리포트 이후(1/16 ~ 2/6) 학원에서 보충수업 2회, 학부모 상담 1회를 진행했습니다.", "1차 기간 안의 기록만(2/10·1/10 제외)");
   eq(ga.chart.rounds, [1, 2, 3, 4, 5, 6]);

@@ -62,7 +62,9 @@ const VAL: Record<string, string> = {
 };
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i; // 글자 안 어디에 있어도(예: 경보 열쇠 '<학생>_1_2')
 
-type Ctx = { me: MeResp; area: string | null; action: string };
+/** 학생 · 선생님 번호 → 이름(서버 logList 의 names). 옛 서버면 비어 있어 전처럼 '내부 번호' */
+export type LogNames = Record<string, string>;
+type Ctx = { me: MeResp; area: string | null; action: string; names: LogNames };
 /** 칸 이름. 표에 없으면 영어 이름 대신 '기타 항목'(원래 이름은 마우스를 올리면) */
 const keyName = (k: string, c: Ctx): string | TemplateResult => KEY_BY_ACTION[c.action]?.[k] ?? KEY_BY_AREA[c.area ?? ""]?.[k] ?? KEY[k] ?? KEY_ANY[k]
   ?? (/[A-Za-z]/.test(k) ? html`<span title=${k} style="text-decoration:underline dotted">기타 항목</span>` : k);
@@ -85,7 +87,9 @@ function val(v: unknown, k: string, c: Ctx): TemplateResult | string {
   if (v === true) return "예";
   if (v === false) return "아니요";
   if (typeof v === "string") {
-    if (UUID.test(v)) return html`<span title=${v} style="text-decoration:underline dotted">내부 번호</span>`;
+    const id = v.match(UUID)?.[0].toLowerCase();
+    if (id && c.names[id]) return html`<span title=${v}>${c.names[id]}</span>`;
+    if (id) return html`<span title=${v} style="text-decoration:underline dotted">내부 번호</span>`;
     if (k === "memberships") return membership(v, c);
     if (k === "field" || k === "fields") return FIELD[v] ?? VAL[v] ?? (/^[a-z_]+$/.test(v) ? keyName(v, c) : v);
     if (v === "생기부 분석만") return "생기부 진단만"; // 학생 구분의 옛 이름(기록에는 이 값으로 남는다)
@@ -133,16 +137,16 @@ export function logSearchTerms(q: string, me: MeResp): string[] {
 }
 
 /** 변경 기록 한 줄의 '내용'을 글자로(검색 대조용) — 화면에 그리는 것과 같은 말 */
-export function logDetailText(detail: Record<string, unknown>, area: string | null, action: string, me: MeResp): string {
+export function logDetailText(detail: Record<string, unknown>, area: string | null, action: string, me: MeResp, names: LogNames = {}): string {
   const el = document.createElement("div");
-  render(logDetail(detail, area, action, me), el);
+  render(logDetail(detail, area, action, me, names), el);
   return el.textContent ?? "";
 }
 
 /** 변경 기록 한 줄의 '내용' */
-export function logDetail(detail: Record<string, unknown>, area: string | null, action: string, me: MeResp): TemplateResult {
-  const c: Ctx = { me, area, action };
+export function logDetail(detail: Record<string, unknown>, area: string | null, action: string, me: MeResp, names: LogNames = {}): TemplateResult {
+  const c: Ctx = { me, area, action, names };
   // '반 이름 바꿈'의 from 은 바꾸기 전 이름, '학생 등록'의 from 은 등록한 곳
-  const name = (k: string, v: unknown) => KEY_BY_ACTION[action]?.[k] ?? (k === "subject" && typeof v === "number" ? "과목 번호" : k === "changed" && Array.isArray(v) ? "바뀐 과목" : k === "from" ? (v && typeof v === "object" ? "바꾸기 전" : "등록한 곳") : keyName(k, c));
+  const name = (k: string, v: unknown) => KEY_BY_ACTION[action]?.[k] ?? (k === "id" && typeof v === "string" && names[v] ? "대상" : k === "subject" && typeof v === "number" ? "과목 번호" : k === "changed" && Array.isArray(v) ? "바뀐 과목" : k === "from" ? (v && typeof v === "object" ? "바꾸기 전" : "등록한 곳") : keyName(k, c));
   return html`${Object.entries(detail ?? {}).map(([k, v], i) => html`${i ? html`<br>` : ""}<span>${name(k, v)}: ${val(v, k, c)}</span>`)}`;
 }

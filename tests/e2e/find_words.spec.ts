@@ -20,6 +20,9 @@ test.beforeAll(async ({ request }) => {
   await token(request, "fw-new@test.kr", "가상새선생님"); // 승인 대기 계정
   const m = await call(request, owner, "classMeta", {}, S.wsA);
   await call(request, owner, "setupCell", { kind: "class", id: m.classes[0].id, field: "homeroom_staff_id", value: m.staff[0].id, from: m.classes[0].homeroom_staff_id ?? null }, S.wsA);
+  // 번호로 남는 기록(생기부 진단 보기와 같은 꼴) — 화면은 이름으로 보여야 한다
+  S.who = (await call(request, owner, "studentSave", { name: "가상기록학생", center_id: S.cA, school_name: "가상중" }, S.wsA)).id;
+  sql(`insert into core.audit_log (email, workspace_id, area, action, detail) values ('owner@test.kr', '${S.wsA}', 'admission', '생기부 진단 보기', '{"student_id": "${S.who}", "diagnosis_id": 1}')`);
   await call(request, owner, "dailyEntrySave", { day: "2026-03-12", values: { type: "new", course: "regular", student_name: "가상새학생", school_name: "가상중", grade: 2, class_name: "가상반", amount: 100000, memo: "" } }, S.wsB);
   shotNames();
 });
@@ -108,6 +111,9 @@ test("A47 변경 기록: 영어 칸 이름 대신 화면의 칸 이름", async (
   if (BEFORE) return;
   await expect(row).toContainText("항목: 반 담임");
   await expect(page.locator(".content tbody")).not.toContainText("homeroom_staff_id");
+  const seen = page.locator(".content tbody tr").filter({ hasText: "생기부 진단 보기" });
+  await expect(seen).toContainText("가상기록학생"); // 번호 대신 이름(서버 logList 의 names)
+  await expect(seen).not.toContainText("내부 번호");
 });
 
 test("실전특강 [평가] 숫자 = 관리 대상 화면이 고른 묶음의 처리할 것", async ({ page }) => {

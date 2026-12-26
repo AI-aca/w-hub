@@ -8,6 +8,7 @@ import { naesinReady } from "../../lib/naesin_rows.ts";
 import { email as cleanEmail, fail, sha256, str, strIn } from "../../lib/util.ts";
 import { boolOpt, centerStamp, escLike, optPosInt, posInt, schoolStamp, sortInt, staffStamp, stampOpt, strOpt, termsOpt, uuidIn, ymdOpt } from "../../lib/admin_check.ts";
 import { phoneIn } from "../../lib/contact.ts";
+import { idsNamed, namesIn } from "../../lib/log_names.ts";
 import adminAreas from "./areas.ts"; // 영역 열기·닫기(handler.ts 는 이 묶음 하나로 받는다)
 
 type B = Record<string, unknown>;
@@ -373,7 +374,8 @@ export default [
       const terms = termsOpt(b.terms);
       const withActions = boolOpt(b.with_actions, true, "종류 목록 여부");
       const rawTerms = [...new Set([...(q ? [q] : []), ...terms])];
-      const likes = rawTerms.map(escLike);
+      const ids = q ? await idsNamed(tx, q) : [];
+      const likes = [...rawTerms, ...ids].map(escLike);
       const fetched = await tx`
         select l.id::int as id, l.at, l.email, coalesce(u.name, '') as name, l.workspace_id, l.area, l.action, l.detail
         from core.audit_log l
@@ -391,7 +393,7 @@ export default [
       // 옛 이름으로 쌓인 기록은 지금 이름으로 보인다(lib/action_names.ts)
       const rows = (has_more ? fetched.slice(0, limit) : fetched).map((r) => ({ ...r, action: actionName(r.action), detail: areaDetail(r.action, r.detail) }));
       const actions = withActions ? [...new Set((await tx`select distinct action from core.audit_log order by 1`).map((a) => actionName(a.action)))] : [];
-      return { ok: true, rows, actions, has_more };
+      return { ok: true, rows, actions, has_more, names: await namesIn(tx, rows) };
     },
   }),
 ];
