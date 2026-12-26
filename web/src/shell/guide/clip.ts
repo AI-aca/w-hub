@@ -51,7 +51,7 @@ const playBtn = (c: Clip, find: () => HTMLVideoElement | null): TemplateResult =
   }}>${word}</button>`;
 };
 
-/** 단계 안의 그림: 전체가 [크게 보기] 단추 하나(오른쪽 위에 이름이 보임) */
+/** 단계 안의 그림: 전체가 [크게 보기] 단추 하나(오른쪽 아래에 이름이 보임) */
 export const clipPic = (c: Clip, u: ClipUse): TemplateResult => html`<button class="gd-zoom" aria-label=${`움직이는 그림 ${c.n} 크게 보기`} aria-haspopup="dialog"
     @click=${() => { const v = smallVideo(c.clip); u.grow({ ...c, at: v?.currentTime ?? 0 }); }}>${keyed(c.clip, html`<video class="gd-clip" data-name=${c.clip} src=${c.url} .muted=${true} loop playsinline preload="metadata" ${ref(watch)}
       @loadeddata=${(e: Event) => resume(e.target as HTMLVideoElement)} @play=${turned(u.redraw)} @pause=${turned(u.redraw)} aria-label=${`움직이는 그림 ${c.n}`} @error=${u.bad}></video>`)}<span class="gd-zoom-t" aria-hidden="true">크게 보기</span></button>`;
