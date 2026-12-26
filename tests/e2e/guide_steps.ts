@@ -1864,6 +1864,7 @@ export const TASKS: Task[] = [
       await type(p, box, "가상 종합 코멘트입니다. 듣기와 독해가 고르게 좋습니다.");
       await click(p, box.locator("xpath=..").getByRole("button", { name: ui("dg-rep-2", 1), exact: true }));
       await expect(p.locator("#toasts .toast").last()).toContainText("저장", LOAD);
+      await expect(dlg(p).getByText("가상 종합 코멘트입니다.").first(), "성적표에 바로 나옴").toBeVisible(LOAD); // 알림이 뜬 뒤 성적표가 다시 그려진다 — 그 전에 재면 글 지문에 이 줄이 없다
     },
     "dg-rep-3": async (p) => {
       const d = dlg(p);

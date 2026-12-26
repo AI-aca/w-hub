@@ -55,17 +55,26 @@ function read(page: Page, data: string[]): Promise<Look & { busy: string }> {
     const skip = new Set(["#toasts", "#net"].flatMap((s) => (document.querySelector<HTMLElement>(s)?.innerText ?? "").split(/[\n\t]+/).map((x) => x.trim())));
     for (const r of roots) for (const raw of r.innerText.split(/[\n\t]+/)) {
       if (skip.has(raw.trim())) continue;
-      const t = mask(raw).replace(/\b[A-Z0-9]{4} [A-Z0-9]{3}\b/g, "＊").replace(/https?:\/\/\S+/g, "＊").replace(/\([일월화수목금토]\)|[일월화수목금토]요일|오전|오후/g, "＊").replace(/\d+/g, "＃");
+      const t = mask(raw).replace(/\b[A-Z2-9]{4} [A-Z2-9]{4}\b/g, "＊").replace(/https?:\/\/\S+/g, "＊").replace(/\([일월화수목금토]\)|[일월화수목금토]요일|오전|오후/g, "＊").replace(/\d+/g, "＃");
       if (/[가-힣A-Za-z]/.test(t) && !/^저장(됨| 중…)$/.test(t)) lines.add(t); // 숫자·기호뿐인 줄은 값, 저장 표시는 그 순간의 상태
     }
 
-    // ③ 자리
+    // ③ 자리: 굴러가는 상자 밖으로 넘친 것은 빼고 보이는 부분만 잰다 — 넓은 표의 전체 너비는 글자 폭을 따라 PC 마다 달라(이 PC 1887 · CI 2023) 헛알림이 났다
+    const shown = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect(), b = { l: r.left, t: r.top, r: r.right, b: r.bottom };
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        if (getComputedStyle(p).overflow === "visible") continue;
+        const q = p.getBoundingClientRect();
+        b.l = Math.max(b.l, q.left); b.t = Math.max(b.t, q.top); b.r = Math.max(b.l, Math.min(b.r, q.right)); b.b = Math.max(b.t, Math.min(b.b, q.bottom));
+      }
+      return b;
+    };
     const hex = (c: string) => { const m = c.match(/[\d.]+/g)?.map(Number) ?? []; return m.length < 3 || m[3] === 0 ? "-" : `#${m.slice(0, 3).map((n) => Math.round(n).toString(16).padStart(2, "0")).join("")}`; };
     const at: string[] = [];
     for (const [name, sel] of [["위 띠", "header.top"], ["왼쪽 목록", "aside.side"], ["머리", "main.main > .head"], ["카드", "main.main .card"], ["표", "main.main table, dialog[open] table"], ["창", "dialog[open]"]] as const) {
       for (const el of [...document.querySelectorAll<HTMLElement>(sel)].filter((e) => e.checkVisibility()).slice(0, 12)) {
-        const b = el.getBoundingClientRect();
-        at.push(`${name} ${[b.x, b.y, b.width, b.height].map(Math.round).join(" ")} ${hex(getComputedStyle(el).backgroundColor)}`);
+        const b = shown(el);
+        at.push(`${name} ${[b.l, b.t, b.r - b.l, b.b - b.t].map(Math.round).join(" ")} ${hex(getComputedStyle(el).backgroundColor)}`);
       }
     }
     return { busy, sk, text: [...lines].sort(), at };

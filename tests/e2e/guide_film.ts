@@ -22,6 +22,9 @@ export function findFfmpeg(): string {
   return ok;
 }
 
+/** 아무것도 바뀌지 않는 동안은 이만큼만 남긴다(ms): 이 PC 의 시험 서버 연결이 가끔 10초씩 멎는데, 그 기다림이 그림에 남으면 멈춘 것처럼 보인다. 동작 사이 쉼(guide_steps.ts rest)은 모두 이보다 짧다 */
+const STILL = 1500;
+
 interface Frame { t: number; data: Buffer }
 /** 받아 둔 장면을 1초 30장으로 고르게 늘어놓아(바뀌지 않은 동안은 앞 장면 되풀이) 줄인다 */
 function encode(ffmpeg: string, frames: Frame[], ms: number, out: string): Promise<void> {
@@ -63,8 +66,11 @@ export class Film {
   /** 찍기를 마치고 줄이기를 뒤에서 시작한다(기다리지 않음 — done 이 모두 기다림) */
   async stop(clip: string): Promise<void> {
     await this.page.screencast.stop();
-    const frames = this.frames, ms = Date.now() - this.began;
-    if (!frames.length) throw new Error(`${clip}: 장면을 하나도 받지 못함`);
+    const got = this.frames, all = Date.now() - this.began;
+    if (!got.length) throw new Error(`${clip}: 장면을 하나도 받지 못함`);
+    let at = 0;
+    const frames = got.map((f, i) => { if (i) at += Math.min(STILL, f.t - got[i - 1].t); return { t: at, data: f.data }; });
+    const ms = at + Math.min(STILL, Math.max(0, all - (got[got.length - 1].t - got[0].t)));
     const job = this.turn().then(() => encode(this.ffmpeg, frames, ms, join(this.dir, `${clip}.webm`))).finally(() => { this.running--; this.waiting.shift()?.(); });
     this.jobs.push(job.then(() => "", (e: unknown) => { console.error(String(e)); return clip; }));
   }

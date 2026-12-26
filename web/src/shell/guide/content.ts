@@ -53,7 +53,7 @@ const DAILY = "daily", STUDENTS = "students";
 /** 전체 사용법 공통 글(어느 메뉴에도 매이지 않음, 그림은 b-cond 첫 단계 하나 — 왼쪽 위 칸과 조건 줄의 자리): 예시 한 벌이 있는 메뉴가 위 띠에 하나도 없을 때 */
 export const GENERAL_BASE: GuideTask[] = [
   { id: "b-menu", title: "할 일 고르기 — 위 띠와 왼쪽 목록", steps: [
-    { text: "맨 위 남색 띠에서 할 일(메뉴)을 누릅니다. 권한이 있는 메뉴만 보입니다." },
+    { text: "맨 위 띠에서 할 일(메뉴)을 누릅니다. 권한이 있는 메뉴만 보입니다." },
     { text: "왼쪽 목록에서 그 메뉴의 화면을 고릅니다. 켜진 화면 이름이 제목이 됩니다." },
     { text: "왼쪽 목록 맨 위 단추로 목록을 접고 펼칩니다. 접으면 그림만 남습니다." },
   ] },
@@ -76,7 +76,7 @@ export const GENERAL_BASE: GuideTask[] = [
 export const GENERAL_BY_MENU: Record<string, GuideTask[]> = {
   mock: [
     { id: "g-menu", title: "할 일 고르기 — 위 띠와 왼쪽 목록", steps: [
-      { text: "맨 위 남색 띠에서 할 일(메뉴, 예: [모의고사])을 누릅니다. 권한이 있는 메뉴만 보입니다.", clip: "g-menu-1", go: to("mock") },
+      { text: "맨 위 띠에서 할 일(메뉴, 예: [모의고사])을 누릅니다. 권한이 있는 메뉴만 보입니다.", clip: "g-menu-1", go: to("mock") },
       { text: "왼쪽 목록에서 그 메뉴의 화면(예: [종합성적])을 고릅니다. 켜진 화면 이름이 제목이 됩니다.", clip: "g-menu-2", go: mock("total") },
       { text: "왼쪽 목록 맨 위 [화면 목록 접기]로 목록을 접고 [화면 목록 펼치기]로 펼칩니다. 접으면 그림만 남습니다.", clip: "g-menu-3" },
     ] },
@@ -119,8 +119,8 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "되돌릴 줄의 [되돌리기]를 누르고 확인합니다.", clip: "m-undo-3", go: mock("input") },
     ] },
     { id: "m-view", title: "종합성적·석차 보기", need: { area: MOCK, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [종합성적]을 누르면 학생마다 문항·영역 점수와 석차·백분위가 나옵니다. 석차·백분위는 늘 전체 센터 기준입니다.", clip: "m-view-1", go: mock("total") },
-      { text: "[전체 접기]를 누르면 문항 칸이 접혀 합계만 보입니다. [전체 펼치기]로 다시 펼칩니다.", clip: "m-view-2", go: mock("total") },
+      { text: "왼쪽 목록의 [종합성적]을 누르면 학생마다 영역 점수와 석차·백분위가 나옵니다. 석차·백분위는 늘 전체 센터 기준입니다.", clip: "m-view-1", go: mock("total") },
+      { text: "[전체 접기]를 누르면 영역 칸이 접혀 합계만 보입니다. [전체 펼치기]로 다시 펼칩니다.", clip: "m-view-2", go: mock("total") },
       { text: "[순위별 정리]에서 [기준](수학·과학·총점·환산 석차)을 고르면 그 차례로 줄을 세웁니다.", clip: "m-view-3", go: mock("rank") },
       { text: "두 화면 모두 [엑셀로 내보내기]로 표를 엑셀 파일로 받습니다.", clip: "m-view-4", go: mock("rank") },
     ] },
@@ -169,13 +169,13 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "c-plan", title: "진도 적기", need: { area: CLASS, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [진도·계획]을 누르면 [진도]가 열립니다. 조건 줄에서 [과목별 보기]·[반별 보기]로 표 모양을 고릅니다.", clip: "c-plan-1", go: cls("math") },
       { text: "[+ 주차 추가]를 누르고 [주차 이름]을 쓴 뒤 [저장]을 누릅니다. 비우면 'N주차'가 됩니다.", clip: "c-plan-2", go: cls("math") },
-      { text: "표 칸에 진도를 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. 주차 이름을 누르면 바꾸거나 삭제합니다.", clip: "c-plan-3", go: cls("math") },
+      { text: "표 칸에 진도를 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. 주차 이름은 줄 끝 '고치기'에서 바꾸거나 삭제합니다.", clip: "c-plan-3", go: cls("math") },
     ] },
     { id: "c-roster", title: "수강생 넣기·반 정하기", need: { area: CLASS, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [학생·반편성]을 누르면 이 과정의 수강생과 반·반편성 점수가 나옵니다.", clip: "c-ros-1", go: cls("roster") },
       { text: "[+ 학생 넣기]를 누르고 [학생 검색] 칸에 이름을 써서 [검색]을 누릅니다.", clip: "c-ros-2", go: cls("roster") },
       { text: "넣을 학생을 골라 [넣기]를 누릅니다.", clip: "c-ros-3", go: cls("roster") },
-      { text: "그 학생 줄의 반 칸에서 반을 고르면 바로 저장됩니다. 그만둔 학생은 줄 끝 상태 단추로 바꿉니다.", clip: "c-ros-4", go: cls("roster") },
+      { text: "그 학생 줄의 반 칸에서 반을 고르면 바로 저장됩니다. 그만둔 학생은 줄 끝 '그만둠'을 누릅니다.", clip: "c-ros-4", go: cls("roster") },
     ] },
     { id: "c-status", title: "입력이 빠진 곳 찾기", need: { area: WEEKLY, role: "viewer" }, steps: [
       { text: "[주간 기록]에서 조건 줄 맨 앞의 [입력 현황]을 누르면 주차 × 반·과목 표에 '넣은 학생 / 그 주 학생' 수가 나옵니다. 이번 주 줄은 색으로 표시됩니다.", clip: "c-stat-1", go: cls("week") },
@@ -212,7 +212,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
   naesin: { name: "내신", tasks: [
     { id: "n-input", title: "성적 입력", need: { area: NAESIN, role: "editor" }, steps: [
       { text: "위 띠의 [내신]을 누르면 [성적 입력] 화면이 열리고, 성적이 들어 있는 가장 최근 시험이 먼저 골라져 있습니다.", clip: "n-input-1", go: to("naesin") },
-      { text: "조건 줄에서 [학년도]·[과목]·[시험]을 고릅니다. 시험 단추의 점은 성적이 이미 들어 있다는 표시입니다.", clip: "n-input-2", go: nsn("input") },
+      { text: "조건 줄에서 [학년도]·[과목]·[시험]을 고릅니다.", clip: "n-input-2", go: nsn("input") },
       { text: "머리 오른쪽 [+ 줄 추가]에서 [1줄]을 고르면 앞 줄의 학교·학년이 채워진 새 줄이 생깁니다. [새 줄 이름]에 이름을 쓰고 명부 학생을 고르면 그 줄이 저장됩니다.", clip: "n-input-3", go: nsn("input") },
       { text: "그 줄의 점수 칸에 점수를 쓰고 칸을 떠나면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨'). 위 숫자(응시·평균·만점·90점 이상)도 바로 바뀝니다.", clip: "n-input-4", go: nsn("input") },
     ] },
@@ -225,7 +225,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "n-honor", title: "우수자 명단", need: { area: NAESIN, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [우수자 명단]을 누릅니다. 학교·학년과 상관없이 고른 시험의 센터 전체가 대상이고, 이름은 늘 가려집니다(예: 김O현).", clip: "n-honor-1", go: nsn("honor") },
       { text: "[기준 점수]에 점수를 쓰거나 [만점만]을 누릅니다. 켜진 [만점만]을 다시 누르면 90점 이상으로 돌아갑니다.", clip: "n-honor-2", go: nsn("honor") },
-      { text: "기준 점수 아래에서 뺄 묶음(중1·중2·중3·고등학교)을 끕니다. '학교별' 표의 줄을 누르면 명단이 그 학교만으로 좁혀집니다.", clip: "n-honor-3", go: nsn("honor") },
+      { text: "기준 점수 옆에서 뺄 묶음(중1·중2·중3·고등학교)을 끕니다. '학교별' 표의 줄을 누르면 명단이 그 학교만으로 좁혀집니다.", clip: "n-honor-3", go: nsn("honor") },
     ] },
     { id: "n-trend", title: "학교별·학생별 추이 보기", need: { area: NAESIN, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [학교별 추이]를 누르면 모든 학년도의 시험이 이어진 평균 그래프가 나옵니다. 학교를 고르지 않으면 기록이 많은 학교 8곳과 센터 전체(점선)입니다. 시험 회차가 셋보다 적으면 그래프 없이 회차별 표만 나옵니다.", clip: "n-trend-1", go: nsn("school") },
@@ -251,7 +251,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     // 시험지로 AI 분석(항목 150): 내신 일의 맨 뒤 — 확정하면 시험 문항이 바뀌므로 앞 일의 그림(문항 입력·출제 통계)이 바뀌지 않게
     { id: "n-ai", title: "시험지로 AI 분석 — 문항 표 채우기", need: { area: PAPER, role: "editor" }, steps: [
       { text: "[문항 입력]에서 [시험지로 AI 분석]을 누르면 창이 뜹니다. 조건 줄 값이 미리 들어 있으니 [학교]·[학년]·[학기]·[시험]·[과목]을 시험지와 맞게 고르고(지난 학년도 시험이면 학년도도), 할 일은 [분석까지(문항 분석·총평)]를 고릅니다.", clip: "n-ai-1", go: nsn("qinput") },
-      { text: "[시험지 그림 고르기]로 JPG·PNG(쪽 순서대로)나 스캔 PDF 를 고릅니다. PDF 는 쪽마다 작은 그림으로 바뀌고, 그림 옆 ↑ ↓ ↻ ✕ 로 차례·방향을 고칩니다. [다음]을 누르고 정보가 맞으면 [맞습니다, 올리기]를 누릅니다.", clip: "n-ai-2", go: nsn("qinput") },
+      { text: "[시험지 그림 고르기]로 JPG·PNG(쪽 순서대로)나 스캔 PDF 를 고릅니다. PDF 는 쪽마다 작은 그림으로 바뀌고, 그림 아래 '위로'·'아래로'로 차례를, ↻ 로 방향을 고치고 '빼기'로 뺍니다. [다음]을 누르고 정보가 맞으면 [맞습니다, 올리기]를 누릅니다.", clip: "n-ai-2", go: nsn("qinput") },
       { text: "같은 시험이 이미 있으면 경고 창이 뜹니다. 새로 분석하려면 [그래도 새로 분석]을 누릅니다. AI 가 누운 쪽을 찾으면 '쪽 방향 확인'에서 멈춥니다 — 그림이 바로 서 보이는지 보고 [이 방향으로 읽기]를 누릅니다.", clip: "n-ai-3", go: nsn("qinput") },
       { text: "시험지에 적힌 정보가 고른 값과 다르면 한 번 더 묻습니다 — 시험지가 맞으면 [시험지 정보로 바꾸기]를 누릅니다. 분석이 끝나면 검수 표가 열립니다. 경고가 붙은 칸(선택 목록에 없는 값)은 목록에서 다시 고릅니다. 아직 저장된 것은 없습니다 — 다음 '확정하기 전에 확인하기'로 이어집니다.", clip: "n-ai-4", go: nsn("qinput") },
     ] },
@@ -300,7 +300,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
   // 홈(항목 117 ②): 할 일 카드·줄에서 그 일로 가기 + 보기 권한뿐인 분의 '현황(보기만)'. 카드·할 일은 서버가 권한으로 골라 준다
   home: { name: "홈", tasks: [
     { id: "h-todo", title: "할 일 카드에서 바로 일하러 가기", steps: [
-      { text: "위 띠의 [홈]을 누르면 맨 위 '진행' 판과 그 아래 '지금 바로 할 일'이 나옵니다. 내 권한으로 할 수 있는 일만 보입니다.", clip: "h-todo-1", go: to("home") },
+      { text: "위 띠의 [홈]을 누르면 맨 위 숫자 판(내신 점수 입력·재원 학생 등)과 그 아래 '지금 바로 할 일'이 나옵니다. 내 권한으로 할 수 있는 일만 보입니다.", clip: "h-todo-1", go: to("home") },
       { text: "'지금 바로 할 일' 묶음의 줄을 누르면 그 학생 · 그 일을 하는 화면으로 바로 갑니다.", clip: "h-todo-2", go: to("home") },
       { text: "묶음 머리의 수는 그 묶음의 전체 건수입니다. 줄이 많으면 묶음 아래 '모두 보기'로 그 묶음 전체 화면에 갑니다.", clip: "h-todo-3", go: to("home") },
       { text: "오른쪽 '이어서 하기'에는 최근 30일 동안 내가 고친 것이 나옵니다. 누르면 그 화면에서 이어 합니다.", clip: "h-todo-4", go: to("home") },
@@ -332,7 +332,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "되돌리기는 변경 기록이 아니라 그 메뉴 화면 머리의 [바뀐 내역]에서 합니다(예: 위 띠 [모의고사]의 성적 입력).", clip: "a-log-4", go: mock("input") },
     ] },
     { id: "a-settings", title: "로고 바꾸기 — 관리 설정", owner: true, steps: [
-      { text: "왼쪽 목록 맨 아래 [관리 설정]을 누릅니다. '로고'에 작업공간마다 자리 셋(위 띠·큰 로고·탭 그림)과 센터별 출력물 로고가 있습니다.", clip: "a-set-1", go: to("admin", "settings") },
+      { text: "왼쪽 목록 맨 아래 [관리 설정]을 누릅니다. '로고'에 작업공간마다 자리 넷(위 띠·큰 로고·탭 그림·성적표 배너)과 센터별 출력물 로고가 있습니다.", clip: "a-set-1", go: to("admin", "settings") },
       { text: "자리의 [올리기]를 누르고 PNG·WebP 그림을 고릅니다. 올릴 때 자리에 맞게 줄여 보내고, 위 띠·탭 그림에는 바로 보입니다.", clip: "a-set-2", go: to("admin", "settings") },
       { text: "[삭제]를 누르고 창에서 한 번 더 [삭제]를 누르면 기본 표시로 돌아갑니다.", clip: "a-set-3", go: to("admin", "settings") },
     ] },

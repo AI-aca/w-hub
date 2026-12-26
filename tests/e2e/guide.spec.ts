@@ -66,7 +66,7 @@ test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(700KB 이�
   expect(files.sort(), "그림 파일 = 단계 그림").toEqual([...clips].sort());
   for (const c of clips) expect(statSync(`${CLIPS}/${c}.webm`).size, `${c}.webm 크기`).toBeLessThanOrEqual(MAX);
   expect(Object.keys(json(PRINTS)).sort(), "화면 뼈대 지문 = 단계 그림").toEqual([...clips].sort());
-  expect(Object.keys(json(LOOKS)).filter((c) => !clips.includes(c)), "글 · 자리 지문에 없어진 그림").toEqual([]);
+  expect(Object.keys(json(LOOKS)).sort(), "글 · 자리 지문 = 단계 그림").toEqual([...clips].sort());
 });
 
 test.describe(() => {
@@ -123,7 +123,6 @@ test.describe(() => {
           if (REC) continue;
           expect.soft(l.sk, `${clip}: 화면 뼈대(보이는 단추·칸 이름)가 그림을 찍을 때와 다름 — 다시 찍어야 함`).toEqual(saved[clip]);
           if (JSON.stringify(l.sk) !== JSON.stringify(saved[clip])) stale.add(t.id);
-          if (!looks[clip]) continue; // 글 · 자리 지문 없이 찍은 옛 그림 — 다시 찍을 때 생긴다
           const d = textDiff(l, looks[clip]);
           if (d.fresh.length || d.gone) stale.add(t.id);
           expect.soft({ 없던_글: d.fresh.map((x) => pnMask(x)), 없어진_줄: d.gone }, `${clip}: 화면의 글이 그림을 찍을 때와 다름 — 다시 찍어야 함`).toEqual({ 없던_글: [], 없어진_줄: 0 });
