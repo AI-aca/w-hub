@@ -236,6 +236,13 @@ test("관리 대상 화면: 1차 — 8명 반의 하위 5명(손셈 차례) · �
   expect((d.classes as J[]).find((c) => c.name === K1)!.focus.map((x: J) => [x.name, f1(x.score)])).toEqual([...L].sort((a, b) => hand(a, 1).final - hand(b, 1).final).slice(0, 5).map((x) => [x.n, f1(hand(x, 1).final)]));
 });
 
+test("기간을 고르지 않고 열면 점수가 들어온 가장 최근 기간(전에는 늘 1차 — 찾기 시험 넷째 12-26)", async ({ page }) => {
+  await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls[K1]}`, 60_000);
+  await expect(page.getByRole("table", { name: "학생 리포트 목록" }).locator("tbody tr").first()).toBeVisible();
+  await shot(page, "처음_연_기간");
+  await expect(page.getByLabel("리포트 기간")).toHaveValue("2");
+});
+
 for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
   test(`리포트 화면 · 인쇄: ${cls} ${k}차 — 학생마다 열림 · 숫자 넷 · 흐름 점 · 태도 · 과제 칸 · 종이 3쪽(넘침 없음)`, async ({ page }) => {
     test.setTimeout(240_000);

@@ -11,7 +11,7 @@ import { type ACell, type AFollow, type ARec, type AReview, computeAlerts } from
 import { type Session, testWord, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin } from "../../lib/weekly_focus.ts";
 import { focusPick, lowPick } from "../../lib/class_focus.ts";
-import { termPeriods } from "../../lib/report_periods.ts";
+import { latestWin, termPeriods } from "../../lib/report_periods.ts";
 import { evalData, evalOf, termPre, type TermPre } from "./dashboard.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
 
@@ -39,10 +39,7 @@ export async function focusWin(tx: Tx, termId: number, k: unknown, pre?: TermPre
                 where m.term_id = ${termId} order by m.no`) as unknown as { round: number; date: string; has: boolean; assessment_id: number }[];
   // 리포트 기간 설정이 있으면 그 기간대로(11월 진단은 빼고), 없으면 3회씩 — windowsOf 그대로(lib/report_periods.ts)
   const { wins } = await termPeriods(tx, termId, rounds, term?.ends_on ?? null);
-  const used = new Set(rounds.filter((x) => x.has).map((x) => x.date));
-  let w = wins.find((x) => x.k === Number(k));
-  if (!w) w = [...wins].reverse().find((x) => used.has(x.upto)) ?? wins[0];
-  return { wins, w };
+  return { wins, w: wins.find((x) => x.k === Number(k)) ?? latestWin(wins, rounds) };
 }
 /** 집중관리(관리 대상 '반 하위 5') = 그 반에서 최종 점수가 가장 낮은 5명(평가가 있는 학생 중). 반이 5명 이하이면 반 평균보다 낮은 학생만(lib/class_focus.ts, 원장님 12-22 18번) */
 export const focusTop = <T extends { final: number | null }>(list: T[]): T[] => focusPick(list);

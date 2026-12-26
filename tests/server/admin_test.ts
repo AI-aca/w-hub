@@ -552,6 +552,26 @@ Deno.test({ name: "변경 기록: 옛 이름으로 저장된 동작은 지금 �
   }
 }});
 
+Deno.test({ name: "변경 기록: 번호로 남은 학생 · 선생님의 이름을 같이 주고, 이름으로 찾아도 그 줄이 나온다", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  const gone = crypto.randomUUID(), tag = "번호이름시험";
+  const [st] = await db`insert into org.staff (workspace_id, name) values ('weiz', '가상번호선생') returning id::text as id`;
+  try {
+    await db`insert into core.audit_log (at, email, workspace_id, action, detail) values ('2025-04-11 12:00:00+09', 'owner@test.kr', 'weiz', '가상 동작', ${db.json({ tag, staff: [st.id], id: gone })})`;
+    const day = { action: "logList", token: owner, from_date: "2025-04-11", to_date: "2025-04-11" };
+    const r = (await call(day)).json;
+    eq([r.rows.length, r.names], [1, { [st.id]: "가상번호선생" }], "없는 번호는 빠짐");
+    eq((await call({ ...day, q: "가상번호선생" })).json.rows.length, 1, "이름으로 찾기");
+    eq((await call({ ...day, q: "가상번호없음" })).json.rows.length, 0);
+    eq((await call({ ...day, token: undefined })).status, 401);
+  } finally {
+    await db`delete from core.audit_log where detail->>'tag' = ${tag}`;
+    await db`delete from org.staff where id = ${st.id}`;
+    await db.end();
+  }
+}});
+
 Deno.test({ name: "영역 이름: DB 의 '일일보고서'는 그대로 두고 내 정보·계정·영역 목록·변경 기록에는 '일일보고'로 보냄(다른 영역 이름은 저장된 그대로)", ...opts, fn: async () => {
   const postgres = (await import("postgres")).default;
   const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });

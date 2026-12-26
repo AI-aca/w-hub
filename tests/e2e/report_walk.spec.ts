@@ -179,6 +179,10 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   await expect(page.getByLabel("반", { exact: true })).toHaveValue(String(S.cls));
   const ks = page.getByLabel("리포트 기간");
   await expect(ks.locator("option")).toHaveText([/1차 · 1~3회/, /2차 · 4~6회/]);
+  // 고르지 않고 열면 점수가 들어온 가장 최근 기간(12-26) → 1차는 골라서 본다
+  await expect(ks).toHaveValue("2");
+  await ks.selectOption({ label: "리포트 1차 · 1~3회" }); clicks++;
+  await idle(page);
   await expect(page.locator(".hfacts")).toContainText("03-21");
   const H1 = hand(1);
   const list = page.getByRole("table", { name: "학생 리포트 목록" });

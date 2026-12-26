@@ -38,6 +38,8 @@ export const M = {
   /** 작업공간 이름(서버가 주는 값) — 성적표 머리 그림 설명·꼬리 글(기관 이름을 코드에 적지 않음) */
   org: "",
   id: 0, sheet: null as Sheet | null, sheetErr: "", loadingId: 0,
+  /** 사람이 시험 칸에서 직접 고른 시험 · 보는 화면이 저절로 연 시험(cond.ts carryExam) */
+  hand: 0, auto: 0,
   viewers: [] as string[], fresh: "",
   /** 조건 줄(주소 ?c=센터 이름 · g=학년(none = 학년 미입력) · p=1 과거 자료 보기 · s=학생). 화면을 옮겨도 이어진다 */
   center: "", grade: "", showPast: false, stu: "",
@@ -62,7 +64,7 @@ export const busy = (): boolean => G.inflight > 0;
 token.onChange(() => { M.stop?.(); M.stop = null; M.watchId = 0; });
 export function reset(ws: string): void {
   M.stop?.();
-  Object.assign(M, { ws, list: null, err: "", year: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, viewers: [], fresh: "", center: "", grade: "", showPast: false, stu: "", open: false, view: lastView(), mode: "stu", pair: false, pairId: 0, cls: "", at: "", stop: null, watchId: 0 });
+  Object.assign(M, { ws, list: null, err: "", year: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, hand: 0, auto: 0, viewers: [], fresh: "", center: "", grade: "", showPast: false, stu: "", open: false, view: lastView(), mode: "stu", pair: false, pairId: 0, cls: "", at: "", stop: null, watchId: 0 });
   G = syncGuard();
 }
 

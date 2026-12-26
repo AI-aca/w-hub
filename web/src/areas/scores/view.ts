@@ -18,7 +18,7 @@ import { can, wsName } from "../../shell/app";
 import { head, screenNav, type Tab } from "../../shell/layout";
 import { applyQ, ensureWatch, isPast, listSync, loadList, loadSheet, M, qOf, reset, type Sheet, visible } from "./state";
 import { classPick, ensureClasses } from "./class_pick";
-import { mockCond, mockHref, thisYear } from "./cond";
+import { carryExam, examYears, firstExam, mockCond, mockHref, thisYear } from "./cond";
 import { pickYear } from "../../shared/core/year_pick";
 import { inputMain, inputTabs } from "./input";
 import { clearQueue, mockSave } from "./input_save";
@@ -84,12 +84,12 @@ export function mockView(app: App): View {
   const tab = want0 === "log" ? "input" : want0 || home;
   const ex = list.find((e) => e.id === id);
   // 처음 학년도: 올해 시험이 있으면 올해, 없으면 시험이 있는 가장 최근 해(1월 1일에 빈 화면이 되지 않게 — shared/core/year_pick.ts, 첫 화면 카드와 같음)
-  if (!M.year) M.year = ex?.school_year ?? pickYear(thisYear(), list.map((e) => e.school_year));
+  if (!M.year) M.year = ex?.school_year ?? pickYear(thisYear(), examYears(tab));
   if (!ex && id && relisted !== id) { relisted = id; void loadList(app); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; } // 다른 분이 방금 만든 시험이면 목록을 한 번 새로 받음
   if (!ex) {
-    const first = list.filter((e) => e.school_year === M.year).sort((a, b) => b.round - a.round)[0];
+    const first = firstExam(M.year, tab);
     // 메뉴 주소만(#/<ws>/mock)이면 첫 시험으로 바꿔 넣는다 — 방문 기록을 쌓으면 [뒤로]가 다시 여기로 와 갇힌다(미리 훑기 ①)
-    if (first) { replaceHash(mockHref(app, first.id, want0 || home)); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; }
+    if (first) { M.auto = first.id === firstExam(M.year, "input")?.id ? 0 : first.id; replaceHash(mockHref(app, first.id, want0 || home)); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; }
     return noExam(app, tab);
   }
   if (M.year !== ex.school_year) M.year = ex.school_year;
@@ -146,7 +146,7 @@ function noExam(app: App, tab: string): View {
 /** 왼쪽 = 화면 목록 [입력]·[성적 보기] + 아래 칸 '모의고사 설정'(관리). 시험이 없는 학년도에도 모두 보인다(누르면 그 화면 이름과 안내) */
 function nav(app: App, tab: string, id: number): TemplateResult {
   const mine = TABS.filter((t) => can(app, AREA, t.need));
-  const link = (t: (typeof TABS)[number]) => ({ href: mockHref(app, id, t.key), label: t.label, icon: t.icon, on: t.key === tab });
+  const link = (t: (typeof TABS)[number]) => ({ href: mockHref(app, carryExam(id, t.key), t.key), label: t.label, icon: t.icon, on: t.key === tab });
   const groups = [...new Set(mine.map((t) => t.group).filter(Boolean))].map((g) => ({ title: g, items: mine.filter((t) => t.group === g).map(link) }));
   return screenNav(groups, { bottom: mine.filter((t) => !t.group).map(link), label: "모의고사 화면" });
 }

@@ -1109,6 +1109,7 @@
   "button:＊ 응시자 삭제",
   "h2:바뀐 내역",
   "button:닫기",
+  "select:바뀐 내역을 볼 시험",
   "button:전체",
   "button:점수",
   "button:응시자",
@@ -1180,6 +1181,7 @@
   "button:＊ 응시자 삭제",
   "h2:바뀐 내역",
   "button:닫기",
+  "select:바뀐 내역을 볼 시험",
   "button:전체",
   "button:점수",
   "button:응시자",
@@ -1251,6 +1253,7 @@
   "button:＊ 응시자 삭제",
   "h2:바뀐 내역",
   "button:닫기",
+  "select:바뀐 내역을 볼 시험",
   "button:전체",
   "button:점수",
   "button:응시자",
@@ -7874,7 +7877,7 @@
   "button[button]:보낼 수 있음",
   "button:삭제",
   "button:취소",
-  "button:저장"
+  "button:승인하고 저장"
  ],
  "a-user-3": [
   "a:W-HUB",
@@ -7921,7 +7924,7 @@
   "button[button]:보낼 수 있음",
   "button:삭제",
   "button:취소",
-  "button:저장"
+  "button:승인하고 저장"
  ],
  "a-user-4": [
   "a:W-HUB",
@@ -8262,6 +8265,7 @@
   "button:＊ 응시자 삭제",
   "h2:바뀐 내역",
   "button:닫기",
+  "select:바뀐 내역을 볼 시험",
   "button:전체",
   "button:점수",
   "button:응시자",

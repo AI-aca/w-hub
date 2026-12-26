@@ -15,7 +15,7 @@ import { mockHref, type Opt, stuPick } from "./cond";
 import { calcOf, labelOf, M, qOf, type Sheet, shown, stuKey, toCalc, visible } from "./state";
 import { avgBar, avgNote, fitPages, reportPages } from "./report_view";
 import { qtip } from "../../shared/ui/qtip";
-import { nameLink } from "./results";
+import { nameLink, noTakers } from "./results";
 import { pdfName, RP, saveImages, savePdf, whoOf, zipAll } from "./report_export";
 import { convNa } from "./conv_bad";
 import "./report.css";
@@ -96,7 +96,7 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
   if (L.examId !== s.exam.id) { L.examId = s.exam.id; L.pick.clear(); }
   if (!M.open && L.after) { M.stu = L.after; L.after = ""; markQ("mock", qOf()); } // 창을 닫고 돌아온 목록: 마지막에 본 학생 줄
   const k = calcOf(s), ex = toCalc(s);
-  if (!k.N) { if (viewerKey()) closeViewer(); return html`<div class="content"><div class="card"><div class="empty">입력된 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣고 점수를 입력하세요.</div></div></div>`; }
+  if (!k.N) { if (viewerKey()) closeViewer(); return noTakers(app, s, "report"); }
   const { list, all } = people(s);
   // 보기 창 ↔ 주소(o=1). 그리기 중에 창을 열고 닫지 않게 다음 틈에
   const target = M.open ? (list.find((p) => p.key === M.stu) ?? all.find((p) => p.key === M.stu)) : undefined;

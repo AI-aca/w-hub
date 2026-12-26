@@ -62,6 +62,7 @@ function keepQ(paper: boolean): void {
   for (const k of ["c", ...Object.values(Q_KEY)]) out[k] = String(q[k] ?? "");
   if (!paper && N.autoYear) delete out.y;
   if (!paper && !N.userExam) delete out.e;
+  if (examByHand) out.hand = "1"; // 직접 고른 시험은 새로 고친 뒤에도 자료 있는 시험으로 옮기지 않게(seeExam)
   try { sessionStorage.setItem(KEEP(paper, paper ? A.ws : N.ws), JSON.stringify(out)); } catch { /* 저장 불가 브라우저 */ }
 }
 function keptQ(paper: boolean): Record<string, string> {
@@ -73,6 +74,7 @@ function keptQ(paper: boolean): Record<string, string> {
 function applyQ(url: Record<string, string>, paper: boolean, screen: string): void {
   const hid = hiddenOf(paper, tabOf(paper, screen));
   const k0 = keptQ(paper), kept = url.c && k0.c && url.c !== k0.c ? {} : k0; // 다른 센터 주소면 저장 값(학교 등)은 쓰지 않는다
+  if (kept.hand) examByHand = true;
   const q: Record<string, string> = { ...kept };
   for (const [k, v] of Object.entries(url)) if (!(Object.keys(Q_KEY) as Field[]).some((f) => hid.has(f) && Q_KEY[f] === k)) q[k] = v;
   if (!Object.keys(q).length) return;
@@ -104,14 +106,25 @@ function applyQ(url: Record<string, string>, paper: boolean, screen: string): vo
 const pend = { n: true, a: true, ws: "", paper: null as boolean | null };
 /** 사람이 시험 단추를 직접 누른 적이 있는지(두 묶음 공용). N.userExam 은 주소의 시험(e=)도 고른 것으로 쳐서 화면을 옮길 때 실려 온 시험과 가르지 못한다 */
 let examByHand = false;
-/** 출제 통계 첫 시험: 사람이 시험 단추를 누른 적이 없고 지금 시험에 문항 기록이 없으면 기록 있는 마지막 시험으로.
- *  기록이 하나도 없거나 '전체'면 그대로. 성적 쪽 첫 시험 고르기(기록 있는 가장 최근 시험)와 같은 뜻 — 성적에서 저절로 고른 시험을 그대로 들고 와 빈 통계가 뜨던 것 */
-function statsExam(): void {
-  if (examByHand || !A.sem || !A.marks?.papers || A.marksAt !== `${A.center}|${A.year}|${A.subject}`) return;
-  const f = { school: A.school || undefined, grade: A.grade || undefined };
-  if (paperMark(A.marks, { sem: A.sem, period: A.period, ...f })) return;
-  const hit = [...SLOTS].reverse().find(([sem, period]) => paperMark(A.marks, { sem, period, ...f }));
-  if (hit) [A.sem, A.period] = hit;
+/** 보는 화면이 저절로 연 시험: base = 들고 온 시험(비어 있음), to = 대신 연 시험. 왼쪽 목록 링크는 base 를 실어 입력 화면은 원래 시험으로 열린다 */
+let moved: { base: string; to: string } | null = null;
+/** 시험이 있어야 볼 것이 있는 화면. 입력 화면(input · qinput)은 여기 없음 — 비어 있는 시험을 채우는 곳이라 들고 온 시험 그대로 */
+const SEE = new Set(["stats", "honor"]), SEE_PAPER = new Set(["stats", "report"]);
+/** 보는 화면(성적 통계 · 우수자 명단 · 출제 통계 · 문항 리포트)의 첫 시험: 사람이 시험 단추를 누른 적이 없고 지금 시험에 자료가 없으면
+ *  (고른 학교 · 학년 · 학교급에서) 자료가 있는 가장 최근 시험으로. 자료가 하나도 없거나 '전체'면 그대로 — 빈 시험이 먼저 열려 자료가 없는 줄 알던 것(찾기 시험 A07 · A14) */
+function seeExam(paper: boolean, tab: string): void {
+  const S = paper ? A : N;
+  if (examByHand || !S.sem || !(paper ? SEE_PAPER : SEE).has(tab) || (!paper && N.auto) || S.marksAt !== `${S.center}|${S.year}|${S.subject}`) return;
+  const cur = `${S.sem}-${S.period}`, base = moved?.to === cur ? moved.base : cur;
+  const wide = !paper && tab === "honor", level = paper && tab === "stats" ? statsLevel() : S.level;
+  const lv = new Map((paper ? aSchools() : nSchools(N.center)).map((s) => [s.id, s.level]));
+  const has = ([sem, period]: [number, string]): boolean => paper
+    ? (A.marks?.papers ?? []).some((p) => p.n > 0 && p.semester === sem && p.period === period && (A.school ? p.school_id === A.school : !level || lv.get(p.school_id) === level) && (!A.grade || p.grade === A.grade))
+    : (scoreMark(N.marks, wide ? { sem, period } : { sem, period, school: N.school, grade: N.grade, level }) ?? 0) > 0;
+  const at = SLOTS.find(([s, p]) => `${s}-${p}` === base), hit = at && has(at) ? at : [...SLOTS].reverse().find(has);
+  const to = hit ? `${hit[0]}-${hit[1]}` : base;
+  moved = to === base ? null : { base, to };
+  if (to !== cur) { const [s, p] = to.split("-"); S.sem = Number(s); S.period = p; }
 }
 export function naesinMenu(app: App): View {
   const scoreOn = areaOn(app, "scores_naesin"), paperOn = areaOn(app, "analysis");
@@ -126,7 +139,7 @@ export function naesinMenu(app: App): View {
   if (missing) return { side: nav(app, scoreOn, paperOn, "", app.route.q), main: missing };
   // 주소 조건은 묶음마다 그 묶음이 처음 목록을 받은 뒤 넣는다: 성적 입력(소라)에서 [문항 입력]을 누르면 기출 분석이 아직 목록을 받기 전이라
   // 한 번에 넣으면 기출 분석이 기본 센터(다래)로 열렸다(12-11 사진 점검). 주소가 바뀌었거나 묶음을 옮겼거나 작업공간이 바뀌면 그 묶음에 넣을 일이 생긴다.
-  if (qChanged("naesin", app.route.q) || pend.ws !== app.ws) { pend.n = pend.a = true; pend.ws = app.ws; }
+  if (qChanged("naesin", app.route.q) || pend.ws !== app.ws) { pend.n = pend.a = true; pend.ws = app.ws; moved = null; }
   if (pend.paper !== paper) {
     // 묶음(성적 ↔ 기출)을 옮길 때 상대 쪽 기록 점·목록 캐시를 비워 방금 저장한 내용이 바로 반영되게 한다
     if (paper) { pend.a = true; A.marksKey = ""; A.listKey = ""; }
@@ -135,12 +148,12 @@ export function naesinMenu(app: App): View {
   }
   if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false, want); applyHonorQ(app.route.q, app.ws, N.center); pend.n = false; }
   if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true, want); pend.a = false; }
-  if (paper && paperKey === "stats") statsExam();
+  if (paper ? !!A.boot && A.ws === app.ws : !!N.boot && N.ws === app.ws) seeExam(paper, paper ? paperKey ?? "input" : want);
   const v = paper ? analysisView(app, paperKey ?? "input", (tab) => cond(app, true, tab)) : naesinView(app, want, () => cond(app, false, want));
   const ready = paper ? !!A.boot && A.ws === app.ws : !!N.boot && N.ws === app.ws;
   if (ready) { markQ("naesin", qOf(paper, want)); keepQ(paper); }
   const on = paper ? (paperKey ? want : "qinput") : (want === "log" ? "input" : NAESIN_SCREENS.some((s) => s.key === want) ? want : "input");
-  return { side: nav(app, scoreOn, paperOn, on, ready ? qOf(paper) : app.route.q), main: v.main };
+  return { side: nav(app, scoreOn, paperOn, on, ready ? { ...qOf(paper), ...(moved ? { e: moved.base } : {}) } : app.route.q), main: v.main };
 }
 
 function nav(app: App, scoreOn: boolean, paperOn: boolean, on: string, q: Q): TemplateResult {
@@ -255,7 +268,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   const lead = noExam ? undefined : html`${cf(segBtns("시험", examOpts, curE, (v) => {
     if (!v) { pick(app, paper, () => { A.sem = 0; A.period = ""; }, true); return; }
     const [s, p] = v.split("-"); pick(app, paper, both((x) => { x.sem = Number(s); x.period = p; }), true);
-  }))}${reps?.length ? html`<span class="note rep-key" data-testid="rep-key"><i class="dot" aria-hidden="true"></i>리포트 있음</span>` : nothing}`;
+  }))}${reps?.length ? html`<span class="note rep-key" data-testid="rep-key" title="점이 있는 시험은 리포트가 있습니다"><i class="dot" aria-hidden="true"></i>= 리포트</span>` : nothing}`;
   // 범위 칸(센터 → 학년도)은 늘 맨 앞(공용 틀 condBar first)
   const first = html`${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`), "학년도", true)}`;
   // 학년을 아직 안 골랐으면(성적 입력 · 출제 통계의 '전체 학년'에서 넘어옴) 빈 줄을 보인다 — 없으면 브라우저가 첫 학년을 고른 것처럼 보여,

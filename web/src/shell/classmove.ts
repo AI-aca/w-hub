@@ -72,7 +72,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
         <option value="" ?selected=${!mv.to}>고르세요</option>${opts.map((c) => html`<option value=${String(c.id)} ?selected=${mv.to === String(c.id)}>${c.name}</option>`)}</select></label>
       <label class="fld"><span>옮긴 날(이날부터 새 반)</span><input type="date" aria-label="옮긴 날" max=${today()} .value=${live(mv.date)} @input=${(e: Event) => { mv.date = (e.target as HTMLInputElement).value; }}></label>
       ${first ? html`<p class="note full">반이 없던 학생이라 '입반'으로 남습니다(까닭을 고르지 않음).</p>`
-        : html`<div class="fld full" role="radiogroup" aria-label="까닭"><span>까닭</span><div style="display:flex;gap:14px">${KINDS.map((k) => html`<label class="chk"><input type="radio" name="move-kind"
+        : html`<div class="fld full" role="radiogroup" aria-label="까닭"><span>까닭(꼭 고름)</span><div style="display:flex;gap:14px">${KINDS.map((k) => html`<label class="chk"><input type="radio" name="move-kind"
           .checked=${live(mv.kind === k)} @change=${() => { mv.kind = k; redrawRef(); }}>${k}</label>`)}</div></div>`}
       <label class="fld full"><span>메모(선택)</span><input aria-label="옮기기 메모" maxlength="300" .value=${live(mv.note)} @input=${(e: Event) => { mv.note = (e.target as HTMLInputElement).value; }}></label>
     </div>
