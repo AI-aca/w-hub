@@ -100,6 +100,7 @@ test("생기부 다시 올리기(중2): 반영 학기는 빈 칸 · 앞서 올�
   await expect(st).toHaveValue("");
   await expect(st.locator("option")).toHaveText(["고르세요", /1-2까지/, /2-1까지/, /2-2까지/, /3-1까지/]);
   await expect(box.getByTestId("last-stage")).toHaveText(/^앞서 올린 생기부: 2-1까지 · \d{4}/);
+  await page.waitForTimeout(600); // 창이 다 열린 뒤
   for (const w of SIZES) { await page.setViewportSize({ width: w, height: 897 }); await shot(page, `2_다시올리기_${w}`); }
   await box.getByRole("button", { name: /^올리기만/ }).click();
   await expect(box.getByRole("alert")).toHaveText("올릴 생기부의 학기를 고르세요.");
