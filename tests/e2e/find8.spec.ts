@@ -55,7 +55,8 @@ const shots = async (page: Page, n: string) => {
   for (const w of SIZES) {
     await page.setViewportSize({ width: w, height: 897 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${n} ${w} 옆으로 넘침`).toBe(true);
-    await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished))); // 나타나는 중에 흐리게 찍히지 않게
+    // 나타나는 중에 흐리게 찍히지 않게(스크롤에 묶인 움직임은 끝나지 않으므로 1초까지만)
+    await page.evaluate(() => Promise.race([Promise.allSettled(document.getAnimations().map((a) => a.finished)), new Promise((r) => setTimeout(r, 1000))]).then(() => undefined));
     await page.screenshot({ path: `test-results/shots/find8_${n}_${w}.png` });
   }
   await page.setViewportSize({ width: 1707, height: 897 });
