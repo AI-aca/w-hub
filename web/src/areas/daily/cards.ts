@@ -38,13 +38,15 @@ const signed = (v: number) => (v > 0 ? `+${n(v)}` : n(v));
 /** 학생수 카드 안쪽(세 덩어리 + 안내). 일별·주별·월별이 같은 부품·같은 말을 쓴다 */
 export function countBody(o: CountOpt): TemplateResult {
   const r = o.report, [pl, cl, ul] = o.labels;
-  if (o.needs_start) return html`<div class="daily-msg" role="note">시작 기준값이 아직 없습니다. ${NAV.setup ? html`<a href=${NAV.setup} data-testid="daily-go-setup">일일보고 설정</a>` : html`<b>일일보고 설정</b>`}에서 한 번 넣으면 학생수가 나옵니다(관리 권한).</div>`;
+  const change = block(cl, [["신규 및 재등록", r.inc], ["퇴원 및 휴원", r.dec], ["계", r.change]], cl);
+  if (o.needs_start) return html`<div class="daily-msg daily-msg-top" role="note">시작 기준값이 아직 없습니다. ${NAV.setup ? html`<a href=${NAV.setup} data-testid="daily-go-setup">일일보고 설정</a>` : html`<b>일일보고 설정</b>`}에서 한 번 넣으면 학생수가 나옵니다(관리 권한).</div>
+    <div class="daily-rep" data-testid="daily-rep-change">${change}</div>`; // 새로 온 · 그만둔 수는 기준값 없이도 셀 수 있어 바로 보인다(찾기 시험 B14 — 아래 날짜별 표까지 내려가야 알던 것)
   if (!r.cur) return html`<div class="daily-msg" role="note">${dt(`${o.what} 시작 기준값(${o.start})보다 앞이라 학생수가 없습니다. 그 뒤 날짜를 고르세요.`)}</div>`;
   const a = r.adjust, moved = !o.day && a && (a.regular || a.special || a.separate);
   // 앞 학생수가 없으면(시작 기준값 날) 알림은 표 위 한 줄, 두 표가 카드 폭을 나눔(항목 117 총괄 판정 msg_834934aba1dd 2)
   return html`${r.prev ? nothing : html`<div class="daily-msg daily-msg-top">${dt(`${pl} 없음(시작 기준값 ${o.start})`)}</div>`}<div class="daily-rep" data-testid="daily-rep">
     ${r.prev ? block(pl, [["학생수", r.prev]], pl) : nothing}
-    ${block(cl, [["신규 및 재등록", r.inc], ["퇴원 및 휴원", r.dec], ["계", r.change]], cl)}
+    ${change}
     ${block(ul, [["학생수", r.cur]], ul)}</div>
     ${moved && a ? html`<p class="note daily-why" role="note" style="margin:10px 0 0">학생수 보정으로 생긴 차이(끝 학생수에 들어 있음): 정규 ${signed(a.regular)} · 특강 ${signed(a.special)} · 별도 ${signed(a.separate)} · 계 ${signed(a.total)}</p>` : nothing}`;
 }

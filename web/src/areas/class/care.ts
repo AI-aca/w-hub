@@ -248,12 +248,13 @@ export function oldCareHref(app: App, screen: string, view: string | undefined):
 }
 
 /** 왼쪽 [평가] 숫자 = 관리 대상 '처리할 것'(처음 보기와 같은 묶음 — 강사로 이어진 계정은 내 것, 그 밖은 반별 전체 · 총괄 결정 12-20).
+ *  관리 대상을 보는 동안은 그 화면이 고른 묶음(반별 · 선생님별, 반 · 선생님 하나)으로 — 왼쪽은 반별로, 화면은 선생님별로 세어 2 와 3 으로 다르던 것(찾기 시험 넷째).
  *  관리 대상 화면이 리포트 차수를 고른 채면 그 자료를 그대로 쓴다(차수마다 다시 받지 않게) */
 export function careBadge(app: App): string {
   if (!S.termId || !can(app, "scores_weekly", "viewer")) return "";
   const d = careData(app, C.key.startsWith(`${S.termId}:`) ? C.k : null);
   if (!d) return "";
-  const p = readPick(d, []);
+  const r = app.route.parts, p = readPick(d, r[1] === "care" ? r.slice(2) : []);
   const n = pickRows(allRows(d), p.by, p.pick).filter(open).length;
   return n ? String(n) : "";
 }
