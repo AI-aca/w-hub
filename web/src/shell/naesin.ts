@@ -62,6 +62,7 @@ function keepQ(paper: boolean): void {
   for (const k of ["c", ...Object.values(Q_KEY)]) out[k] = String(q[k] ?? "");
   if (!paper && N.autoYear) delete out.y;
   if (!paper && !N.userExam) delete out.e;
+  if (examByHand) out.hand = "1"; // 직접 고른 시험은 새로 고친 뒤에도 자료 있는 시험으로 옮기지 않게(seeExam)
   try { sessionStorage.setItem(KEEP(paper, paper ? A.ws : N.ws), JSON.stringify(out)); } catch { /* 저장 불가 브라우저 */ }
 }
 function keptQ(paper: boolean): Record<string, string> {
@@ -73,6 +74,7 @@ function keptQ(paper: boolean): Record<string, string> {
 function applyQ(url: Record<string, string>, paper: boolean, screen: string): void {
   const hid = hiddenOf(paper, tabOf(paper, screen));
   const k0 = keptQ(paper), kept = url.c && k0.c && url.c !== k0.c ? {} : k0; // 다른 센터 주소면 저장 값(학교 등)은 쓰지 않는다
+  if (kept.hand) examByHand = true;
   const q: Record<string, string> = { ...kept };
   for (const [k, v] of Object.entries(url)) if (!(Object.keys(Q_KEY) as Field[]).some((f) => hid.has(f) && Q_KEY[f] === k)) q[k] = v;
   if (!Object.keys(q).length) return;
@@ -266,7 +268,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   const lead = noExam ? undefined : html`${cf(segBtns("시험", examOpts, curE, (v) => {
     if (!v) { pick(app, paper, () => { A.sem = 0; A.period = ""; }, true); return; }
     const [s, p] = v.split("-"); pick(app, paper, both((x) => { x.sem = Number(s); x.period = p; }), true);
-  }))}${reps?.length ? html`<span class="note rep-key" data-testid="rep-key"><i class="dot" aria-hidden="true"></i>= 리포트가 있는 시험</span>` : nothing}`;
+  }))}${reps?.length ? html`<span class="note rep-key" data-testid="rep-key"><i class="dot" aria-hidden="true"></i>= 리포트 있음</span>` : nothing}`;
   // 범위 칸(센터 → 학년도)은 늘 맨 앞(공용 틀 condBar first)
   const first = html`${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`), "학년도", true)}`;
   // 학년을 아직 안 골랐으면(성적 입력 · 출제 통계의 '전체 학년'에서 넘어옴) 빈 줄을 보인다 — 없으면 브라우저가 첫 학년을 고른 것처럼 보여,
