@@ -1,15 +1,19 @@
 // 사용 안내 창(web/src/shell/guide) 시험 + 그림 만들기.
-//   늘(CI): ① 글의 단계 · 누르는 동작(guide_steps.ts) · 그림 파일 · 화면 뼈대 지문(prints.json)이 하나씩 맞고 그림은 700KB 이하
-//   ② 단계를 실제 화면에서 끝까지 눌러 봄(단추가 없어지면 실패, 글의 [ ] 이름을 동작이 안 쓰면 실패, 단계 끝 화면 뼈대가 찍을 때와 다르면 '다시 찍어야 함')
+//   늘(CI): ① 글의 단계 · 누르는 동작(guide_steps.ts) · 그림 파일 · 화면 지문(prints.json · looks.json, guide_look.ts)이 하나씩 맞고 그림은 700KB 이하
+//   ② 단계를 실제 화면에서 끝까지 눌러 봄(단추가 없어지면 실패, 글의 [ ] 이름을 동작이 안 쓰면 실패, 단계 끝 화면의 뼈대 · 글이 찍을 때와 다르면 '다시 찍어야 함'과 돌릴 명령 한 줄.
+//      자리 · 바탕색이 다르면 실패 대신 '다시 찍을 걸음' 목록만 — 기록과 CI 작업 요약에)
 //   ③ 창: 위 띠 단추(어느 폭이든 내 계정 단추 바로 앞)·왼쪽 맨 아래 줄에서 열림, 지금 메뉴가 먼저, 권한으로 거른 일, 메뉴에 맞춘 전체 사용법 예시,
 //      입시 메뉴는 옛 입시 안내 글, [그 화면으로 가기], 1440·390 폭, 움직임 줄이기(저절로 재생 안 함·첫 장면은 그려짐), 그림을 못 불러오면 알림.
 //   GUIDE_CLIPS=1(npm run guide:clips): ②를 사람 빠르기로 돌리며 단계마다 영상(WebM)과 화면 뼈대 지문을 clips 폴더에 새로 찍는다(보이는 마우스 포함).
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { whubTmp } from "../../tools/tmp.mjs";
-import { CURSOR, DAY0, NS, OWNER, S, settled, TASKS, USERS, WS, WSB, seed, setPace, skeleton, unusedUi } from "./guide_steps";
+import { Film, SCREEN } from "./guide_film";
+import { atDiff, look, pack, type Saved, settled, textDiff } from "./guide_look";
+import { CURSOR, DATA, DAY0, NS, OWNER, S, TASKS, USERS, WS, WSB, seed, setPace, unusedUi } from "./guide_steps";
+import { pnMask } from "../../tools/arch-check.mjs";
 import { allClips, BY_MENU, clipTasks, GENERAL_BASE, GENERAL_BY_MENU, uiNames } from "../../web/src/shell/guide/content";
 
 test.describe.configure({ mode: "serial" });
@@ -18,14 +22,15 @@ test.beforeAll(resetDb);
 test.afterAll(resetDb);
 const CLIPS = `${import.meta.dirname}/../../web/src/shell/guide/clips`;
 const PRINTS = `${CLIPS}/prints.json`;
+const LOOKS = `${CLIPS}/looks.json`;
 const REC = process.env.GUIDE_CLIPS === "1";
 // GUIDE_ONLY=c-dash,c-focus : 그 일(하려는 일 id)의 그림만 새로 찍는다. 앞 일이 넣은 자료를 뒤 일이 쓰므로 나머지도 눌러는 보되 찍지 않고, 그림 · 지문은 있던 것을 둔다
 const ids = (v?: string): string[] => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const ONLY = ids(process.env.GUIDE_ONLY);
 // GUIDE_SKIP=c-pick,… : 누르지도 않고 건너뛴다(GUIDE_ONLY 와 함께, 고른 일이 그 일의 자료를 쓰지 않을 때만 — 짧게 끝내려고)
 const SKIP = ONLY.length ? ids(process.env.GUIDE_SKIP) : [];
-const MAX = 700 * 1024; // 1120px 로 찍은 그림 244개: 가운데값 200KB · 가장 큰 것 613KB(2026-12-25)
-const CLIP_SIZE = { width: 1120, height: 700 };
+const MAX = 700 * 1024;
+const json = <T>(path: string): Record<string, T> => JSON.parse(readFileSync(path, "utf8")) as Record<string, T>;
 const OUT = process.env.SHOTS_DIR;
 if (OUT) mkdirSync(OUT, { recursive: true });
 const snap = async (page: Page, name: string) => { if (OUT) await page.screenshot({ path: `${OUT}/${name}.png` }); };
@@ -33,6 +38,13 @@ const guide = (page: Page) => page.locator("dialog[open][aria-label='사용 안�
 const topBtn = (page: Page) => page.locator("header.top").getByRole("button", { name: "사용 안내" });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const titles = (page: Page) => guide(page).getByRole("navigation", { name: "하려는 일" }).getByRole("button");
+
+/** 기록과(CI 면) 작업 요약에 같이 적는다 */
+function tell(lines: string[]): void {
+  console.log(lines.join("\n  "));
+  const sum = process.env.GITHUB_STEP_SUMMARY;
+  if (sum) appendFileSync(sum, `### ${lines[0]}\n${lines.slice(1).map((x) => `- \`${x}\``).join("\n")}\n`);
+}
 
 test("준비: 가상 자료(작업공간·센터 가명, 학생 6명, 모의고사 2개, 열람·입력 계정)", async ({ request }) => {
   test.setTimeout(120_000);
@@ -53,13 +65,13 @@ test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(700KB 이�
   const files = readdirSync(CLIPS).filter((f) => f.endsWith(".webm")).map((f) => f.replace(/\.webm$/, ""));
   expect(files.sort(), "그림 파일 = 단계 그림").toEqual([...clips].sort());
   for (const c of clips) expect(statSync(`${CLIPS}/${c}.webm`).size, `${c}.webm 크기`).toBeLessThanOrEqual(MAX);
-  const prints = JSON.parse(readFileSync(PRINTS, "utf8")) as Record<string, string[]>;
-  expect(Object.keys(prints).sort(), "화면 뼈대 지문 = 단계 그림").toEqual([...clips].sort());
+  expect(Object.keys(json(PRINTS)).sort(), "화면 뼈대 지문 = 단계 그림").toEqual([...clips].sort());
+  expect(Object.keys(json(LOOKS)).filter((c) => !clips.includes(c)), "글 · 자리 지문에 없어진 그림").toEqual([]);
 });
 
 test.describe(() => {
-  test.use({ viewport: { width: 1280, height: 800 } });
-  test(`단계마다 실제 화면을 끝까지 눌러 봄(단추가 없어지면 실패, 화면 뼈대가 달라지면 다시 찍어야 함)${REC ? " + 영상 찍기" : ""}`, async ({ page }, info) => {
+  test.use({ viewport: SCREEN });
+  test(`단계마다 실제 화면을 끝까지 눌러 봄(단추가 없어지면 실패, 화면 뼈대 · 글이 달라지면 다시 찍어야 함)${REC ? " + 영상 찍기" : ""}`, async ({ page }, info) => {
     test.setTimeout(REC ? 3_000_000 : 600_000);
     await prepare(page);
     if (REC) await page.addInitScript(CURSOR);
@@ -69,15 +81,20 @@ test.describe(() => {
     setPace(REC ? 1 : 0);
     // 찍는 동안은 임시 폴더에 쓰고 다 찍은 뒤 한꺼번에 옮긴다 — clips 폴더(web/src)에 쓰면 개발 서버가 바뀐 파일로 보고 화면을 새로 불러 단계가 끊긴다
     const tmp = REC ? whubTmp("guide-clips") : ""; // 임시 자리 공용 규칙(tools/tmp.mjs)
-    const saved = REC ? {} as Record<string, string[]> : JSON.parse(readFileSync(PRINTS, "utf8")) as Record<string, string[]>;
-    const now: Record<string, string[]> = {};
+    const film = REC ? new Film(page, tmp) : null;
+    const saved = json<string[]>(PRINTS), looks = json<Saved>(LOOKS);
+    const now: Record<string, string[]> = {}, nowLooks: Record<string, Saved> = {};
+    const stale = new Set<string>(), moved: { task: string; line: string }[] = []; // 다시 찍어야 할 일 · 자리만 달라진 걸음
     expect([...ONLY, ...SKIP].filter((x) => !TASKS.some((t) => t.id === x)), "GUIDE_ONLY · GUIDE_SKIP 에 없는 일 id").toEqual([]);
     const shot: string[] = []; // 이번에 찍은 그림
     const keepShots = async (): Promise<void> => {
-      await page.close(); // 영상 파일을 다 쓰고 닫게
+      await page.close();
+      const lost = await film!.done();
+      for (const t of TASKS) if (Object.keys(t.steps).some((c) => lost.includes(c))) for (const c of Object.keys(t.steps)) if (shot.includes(c)) shot.splice(shot.indexOf(c), 1); // 줄이지 못한 그림이 있는 일은 통째로 다시(그림과 지문이 어긋나지 않게)
       for (const c of shot) copyFileSync(`${tmp}/${c}.webm`, `${CLIPS}/${c}.webm`);
-      const old = JSON.parse(readFileSync(PRINTS, "utf8")) as Record<string, string[]>;
-      writeFileSync(PRINTS, `${JSON.stringify(Object.fromEntries(allClips().map((c) => [c, shot.includes(c) ? now[c] : old[c]])), null, 1)}\n`); // 없어진 단계의 지문은 빠진다
+      const pick = <T>(old: Record<string, T>, cur: Record<string, T>) => Object.fromEntries(allClips().flatMap((c) => { const x = shot.includes(c) ? cur[c] : old[c]; return x ? [[c, x]] : []; })); // 없어진 단계의 지문은 빠진다
+      writeFileSync(PRINTS, `${JSON.stringify(pick(saved, now), null, 1)}\n`);
+      writeFileSync(LOOKS, `{\n${Object.entries(pick(looks, nowLooks)).map(([c, x]) => `${JSON.stringify(c)}: ${JSON.stringify(x)}`).join(",\n")}\n}\n`); // 그림마다 한 줄
       rmSync(tmp, { recursive: true, force: true });
       const left = TASKS.filter((t) => (!ONLY.length || ONLY.includes(t.id)) && !Object.keys(t.steps).every((c) => shot.includes(c)));
       if (left.length) console.log(`아직 못 찍은 일: GUIDE_ONLY=${left.map((t) => t.id).join(",")}`);
@@ -85,6 +102,7 @@ test.describe(() => {
     try {
       await page.goto("/");
       await loginAs(page, OWNER.email, OWNER.name);
+      if (REC) await page.waitForLoadState("networkidle"); // 홈이 다른 화면 코드를 미리 받을 때까지 — 시험 서버가 처음 만드는 동안의 '불러오는 중' 이 길게 찍히지 않게
       const last = ONLY.length ? Math.max(...ONLY.map((x) => TASKS.findIndex((t) => t.id === x))) : TASKS.length; // 고른 마지막 일 뒤는 누르지 않는다
       for (const [i, t] of TASKS.entries()) {
         if (i > last || (SKIP.includes(t.id) && !ONLY.includes(t.id))) continue;
@@ -94,22 +112,36 @@ test.describe(() => {
         await t.prep(page);
         for (const [clip, act] of Object.entries(t.steps)) {
           await t.pre?.[clip]?.(page);
-          // 찍는 크기 = 사용 안내 창에 보이는 크기(가로 1120 · 8:5 — guide.css .gd-clip). 720 으로 줄여 찍었을 때는 표 글자가 7px 쯤이라 읽히지 않았다(2026-12-25)
+          // 찍는 크기 = 원래 화면 그대로(guide_film.ts SCREEN). 창에서는 줄어 보이고, 누르면 화면 가득 원래 크기로 보인다
           // 자료가 다 뜬 뒤에 시작하고 끝낸다('계산 중…' · '불러오는 중…' 이 첫 장면이나 끝 장면에 남지 않게 — 창은 첫 장면을 멈춘 그림으로도 보인다). 0.4초는 표 너비 · 고른 줄 색이 자리를 잡는 시간
-          if (rec) { await settled(page); await page.waitForTimeout(400); await page.screencast.start({ path: `${tmp}/${clip}.webm`, size: CLIP_SIZE }); await page.waitForTimeout(500); }
+          if (rec) { await settled(page); await page.waitForTimeout(400); await film!.start(); await page.waitForTimeout(500); }
           // 실패하면 그때 화면을 붙인다(어느 단계의 무엇이 없어졌는지 보이게)
           try { await act(page); } catch (e) { const fail = info.outputPath(`실패_${clip}.png`); await page.screenshot({ path: fail }); await info.attach(`실패_${clip}`, { path: fail, contentType: "image/png" }); throw e; }
-          if (rec) { await settled(page); await page.waitForTimeout(500); await page.screencast.stop(); part.push(clip); }
-          now[clip] = await skeleton(page);
-          if (!REC) expect.soft(now[clip], `${clip}: 화면 뼈대(보이는 단추·칸 이름)가 그림을 찍을 때와 다름 — 다시 찍어야 함(npm run guide:clips)`).toEqual(saved[clip]);
+          if (rec) { await settled(page); await page.waitForTimeout(500); await film!.stop(clip); part.push(clip); }
+          const l = await look(page, DATA);
+          now[clip] = l.sk; nowLooks[clip] = pack(l);
+          if (REC) continue;
+          expect.soft(l.sk, `${clip}: 화면 뼈대(보이는 단추·칸 이름)가 그림을 찍을 때와 다름 — 다시 찍어야 함`).toEqual(saved[clip]);
+          if (JSON.stringify(l.sk) !== JSON.stringify(saved[clip])) stale.add(t.id);
+          if (!looks[clip]) continue; // 글 · 자리 지문 없이 찍은 옛 그림 — 다시 찍을 때 생긴다
+          const d = textDiff(l, looks[clip]);
+          if (d.fresh.length || d.gone) stale.add(t.id);
+          expect.soft({ 없던_글: d.fresh.map((x) => pnMask(x)), 없어진_줄: d.gone }, `${clip}: 화면의 글이 그림을 찍을 때와 다름 — 다시 찍어야 함`).toEqual({ 없던_글: [], 없어진_줄: 0 });
+          for (const x of atDiff(l, looks[clip])) moved.push({ task: t.id, line: `${clip}: ${x}` });
         }
         shot.push(...part); // 끝까지 찍은 일만
       }
     // 도중에 멈춰도 끝까지 찍은 일은 남긴다(20분 찍은 것을 버리지 않게) — 시험은 그대로 실패하고, 남은 일만 GUIDE_ONLY 로 이어 찍는다
     } finally { if (REC) await keepShots(); }
     if (!ONLY.length) expect(unusedUi(), "단계 글의 [ ] 이름 가운데 동작이 쓰지 않은 것").toEqual([]);
-    if (!REC) return;
+    if (!REC) {
+      const cmd = (xs: Iterable<string>) => `GUIDE_ONLY=${[...new Set(xs)].join(",")} npm run guide:clips`;
+      if (moved.length) tell(["사용 안내 그림: 자리 · 크기 · 바탕색이 찍을 때와 다른 걸음(실패는 아님 — 보고 다시 찍을지 정함)", ...moved.map((m) => m.line), cmd(moved.map((m) => m.task))]);
+      if (stale.size) tell(["사용 안내 그림: 다시 찍어야 할 일", cmd(stale)]);
+      return;
+    }
     for (const c of shot) expect.soft(statSync(`${CLIPS}/${c}.webm`).size, `${c}.webm 크기(700KB 이하)`).toBeLessThanOrEqual(MAX);
+    expect(shot.length, "찍은 그림 수(모자라면 위 '아직 못 찍은 일')").toBe(TASKS.filter((t) => !ONLY.length || ONLY.includes(t.id)).flatMap((t) => Object.keys(t.steps)).length);
   });
 });
 
@@ -510,13 +542,95 @@ test("홈·학생·기출 분석·입시 자소서: 위 띠 단추로 열림(128
   }
 });
 
+test("그림을 누르면 화면 가득 커짐: 눌린다는 이름이 보임 · 다시 누르기 · 바깥 · Esc · [닫기]로 접힘(창은 그대로) · 커서가 누른 그림으로 · [멈춤]/[재생] · 1707·1440·390", async ({ page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  await open(page, `/#/${WS}/mock/${S.e2}/input`, SCREEN.width, SCREEN.height);
+  await topBtn(page).click();
+  const d = guide(page), big = d.locator(".gd-big");
+  await d.getByRole("tab", { name: "전체 사용법" }).click();
+  const pic = d.getByRole("button", { name: "움직이는 그림 1 크게 보기", exact: true });
+  await expect(pic.getByText("크게 보기"), "올려 보지 않아도 이름이 보임").toBeVisible();
+  const small = pic.locator("video");
+  const at = (v: Locator) => v.evaluate((e: HTMLVideoElement) => ({ on: !e.paused, t: e.currentTime }));
+  await expect.poll(async () => (await at(small)).t, { timeout: 10_000 }).toBeGreaterThan(0.3);
+  await snap(page, "z01_안내창_1707");
+  await pic.click();
+  const v = big.locator("video");
+  expect(await big.boundingBox(), "화면을 다 덮음").toEqual({ x: 0, y: 0, ...SCREEN });
+  await expect.poll(async () => (await at(v)).on, { timeout: 10_000 }).toBe(true);
+  expect((await at(small)).on, "뒤의 작은 그림은 멈춤").toBe(false);
+  expect(await v.evaluate((e: HTMLVideoElement) => [e.videoWidth, e.videoHeight]), "원래 화면 크기로 찍은 그림").toEqual([SCREEN.width, SCREEN.height]);
+  await expect(big.getByRole("button", { name: "닫기" })).toBeFocused();
+  // Tab 은 커진 그림의 단추 둘 안에서만
+  await page.keyboard.press("Tab");
+  await expect(big.getByRole("button", { name: "움직이는 그림 1 멈춤", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await at(v)).on).toBe(false);
+  await expect(big.getByRole("button", { name: "움직이는 그림 1 재생", exact: true }), "단추 글이 그림을 따라감").toBeVisible();
+  await v.evaluate((e: HTMLVideoElement) => { e.currentTime = e.duration - 0.3; });
+  await expect.poll(() => v.evaluate((e: HTMLVideoElement) => e.readyState >= 2 && !e.seeking)).toBe(true);
+  await snap(page, "z02_커진그림_1707");
+  // 다시 누르기
+  await v.click({ position: { x: 600, y: 400 } });
+  await expect(big).toHaveCount(0);
+  await expect(d, "창은 그대로").toBeVisible();
+  await expect(pic).toBeFocused();
+  expect((await at(small)).on, "사람이 멈춘 그림은 멈춘 채").toBe(false);
+  // Esc 는 그림만, 한 번 더 누르면 창
+  await page.keyboard.press("Enter");
+  await expect(big).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(big).toHaveCount(0);
+  await expect(d).toBeVisible();
+  // 바깥(그림 둘레): 화면 비율이 달라 위아래가 남는 크기에서
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await pic.click();
+  await big.click({ position: { x: 700, y: 20 } });
+  await expect(big).toHaveCount(0);
+  await expect(d).toBeVisible();
+  // 390: 화면을 덮고, 단추가 화면 안
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pic.click();
+  expect(await big.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+  await snap(page, "z03_커진그림_390");
+  await big.getByRole("button", { name: "닫기" }).click();
+  await expect(big).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(d).toHaveCount(0);
+});
+
+/** 주소 바뀜 알림을 0.15초 늦게 받는 브라우저 흉내 */
+const LATE_HASH = `(() => { const add = window.addEventListener.bind(window); window.addEventListener = (t, f, o) => add(t, t === "hashchange" ? (e) => setTimeout(() => f(e), 150) : f, o); })()`;
+
+test("지문: 화면 코드를 늦게 받아도 다 뜬 뒤에 잼(g-menu-1 흔들림) · 글 한 줄 · 큰 덩어리 자리 · 바탕색이 바뀌면 알아챔 · 숫자와 가상 이름만 바뀌면 같음", async ({ page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  // CI 에서 흔들린 때 그대로: 주소 바뀜 알림이 0.15초 늦고, 그 화면 코드는 메뉴를 누르고 1.5초 뒤에 온다(홈이 미리 받는 것까지 붙잡아 둠) — 예전에는 그 사이의 '불러오는 중' 화면을 쟀다
+  await page.addInitScript(LATE_HASH);
+  let clicked = () => {};
+  const later = new Promise<void>((ok) => { clicked = () => { setTimeout(ok, 1500); }; });
+  await page.route(/areas\/scores\/view/, async (r) => { await later; await r.continue(); });
+  await open(page, `/#/${WS}/home`, SCREEN.width, SCREEN.height);
+  await page.locator("header.top nav.menu").getByRole("link", { name: "모의고사", exact: true }).click();
+  clicked();
+  const l = await look(page, DATA), was = pack(l);
+  expect(l.sk, "왼쪽 목록과 본문까지 뜬 화면").toEqual(expect.arrayContaining(["a:성적 입력", "a:종합성적", "h1:성적 입력"]));
+  const change = async (f: () => void) => { await page.evaluate(f); const x = await look(page, DATA); return { text: textDiff(x, was), at: atDiff(x, was) }; };
+  expect(await change(() => {}), "그대로면 같음").toEqual({ text: { fresh: [], gone: 0 }, at: [] });
+  const put = await change(() => { const p = document.createElement("p"); p.id = "t"; p.style.cssText = "position:absolute;right:0;bottom:0;margin:0"; p.textContent = "새로 생긴 설명 12"; document.querySelector("main.main")!.append(p); });
+  expect(put).toEqual({ text: { fresh: ["새로 생긴 설명 ＃"], gone: 0 }, at: [] });
+  await change(() => { document.getElementById("t")!.remove(); });
+  const far = await change(() => { document.querySelector<HTMLElement>("main.main > .head")!.style.cssText = "margin-top:40px;background:#ffeecc"; });
+  expect(far.text).toEqual({ fresh: [], gone: 0 });
+  expect(far.at.join(), "머리가 40px 내려가고 색이 바뀜").toMatch(/머리 .*#ffeecc/);
+});
+
 test("움직임 줄이기: 그림은 저절로 재생하지 않고 첫 장면에 멈춤(재생 단추 있음) · 첫 장면은 빈 상자가 아니라 그려져 있음", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, `/#/${WS}/mock/${S.e2}/input`);
   await topBtn(page).click();
   const v = guide(page).locator(".gd-step video").first();
-  await expect(v).toHaveAttribute("controls", "");
+  await expect(guide(page).getByRole("button", { name: "움직이는 그림 1 재생", exact: true })).toBeVisible();
   await expect.poll(() => v.evaluate((e: HTMLVideoElement) => e.readyState >= 2), { timeout: 10_000 }).toBe(true);
   await page.waitForTimeout(800);
   expect(await v.evaluate((e: HTMLVideoElement) => ({ paused: e.paused, t: e.currentTime, auto: e.autoplay }))).toEqual({ paused: true, t: 0, auto: false });
