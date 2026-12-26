@@ -24,6 +24,8 @@ export interface DialogOpt {
   logo?: boolean;
   /** 창에 붙일 class */
   className?: string;
+  /** Esc 를 창보다 먼저 받을 것이 창 안에 펼쳐져 있으면 그것만 접고 true(사용 안내의 크게 본 그림). 없으면 false — 그때 창이 닫힌다 */
+  escFirst?: () => boolean;
   /** 닫힌 뒤(어떤 길로 닫혀도 한 번) */
   onClose?: () => void;
   /** 주소가 바뀔 때 닫기를 화면이 스스로 한다(출력물 보기 창 — 사람이 닫았는지 주소로 닫혔는지를 화면이 가려야 해서). 없으면 경로가 바뀌면 닫힘 */
@@ -57,7 +59,7 @@ export type DialogBody = (close: () => void, redraw: () => void, cancel: () => v
 export interface DialogHandle { close: () => void; redraw: () => void; cancel: () => void }
 
 /** 열린 창(연 차례) — 뒤 화면 멈춤·알림 자리·Esc 는 늘 이 목록에서 계산한다(켜고 끄는 셈이 어긋나 멈춤이 남지 않게 — #156 검수 H-1) */
-interface Live { d: HTMLDialogElement; cancel: () => void; close: () => void; err: ErrRow | null; clean: () => void; dirty: () => boolean; plain: boolean; sheet: boolean; leave: Leave; keep?: (now: string) => boolean }
+interface Live { d: HTMLDialogElement; cancel: () => void; close: () => void; err: ErrRow | null; clean: () => void; dirty: () => boolean; plain: boolean; sheet: boolean; leave: Leave; keep?: (now: string) => boolean; escFirst?: () => boolean }
 const OPEN: Live[] = [];
 const top = (): Live | undefined => OPEN[OPEN.length - 1];
 function sync(): void {
@@ -165,7 +167,7 @@ if (typeof window !== "undefined") {
   if (idxOf() == null) stamp(0); else cur = idxOf()!;
   // Esc 는 브라우저에 맡기지 않고 여기서(closedby=none): 고친 것이 있으면 몇 번을 눌러도 묻는다. 커서가 창 밖(본문)에 있어도 맨 위 창이 받는다.
   //   한글 조합 중의 Esc 는 조합 취소로 두고 창은 그대로(isComposing)
-  addEventListener("keydown", (e) => { const t = top(); if (e.key === "Escape" && t && !e.isComposing) { e.preventDefault(); e.stopPropagation(); t.cancel(); } }, true);
+  addEventListener("keydown", (e) => { const t = top(); if (e.key === "Escape" && t && !e.isComposing) { e.preventDefault(); e.stopPropagation(); if (!t.escFirst?.()) t.cancel(); } }, true);
   // 화면(경로)을 옮기면 창을 닫는다(주소의 ? 뒤만 바뀌는 것은 같은 화면, 옆 창은 주소가 바뀌면 늘). 이 듣기는 화면(main.ts)보다 먼저 걸려 있다(모듈을 먼저 읽음).
   //   닫힐 창이나 화면 본문(guardLeave)에 고친 것이 있으면(뒤로 가기·주소 이동·링크) 화면을 옮기지 않고 기록을 되돌린 뒤 묻는다 — [머무르기]면 창과 고친 글이 그대로,
   //   [버리고 옮기기]면 고친 것을 버리고 그 주소로 간다. 새로 고침·탭 닫기는 브라우저 기본 물음(ui.ts 의 beforeunload 가 leaveDirty 를 본다)
@@ -321,7 +323,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   d.addEventListener("click", (e) => { if (e.target === d && downOut) cancel(); downOut = false; });
   redraw();
   d.showModal();
-  OPEN.push({ d, cancel, close, err: opt.confirm ? null : er, clean, dirty: isDirty, plain: kind === "dialog" && !opt.confirm && !opt.ownRoute, sheet: kind === "sheet", leave: opt.leave, keep: opt.keep });
+  OPEN.push({ d, cancel, close, err: opt.confirm ? null : er, clean, dirty: isDirty, plain: kind === "dialog" && !opt.confirm && !opt.ownRoute, sheet: kind === "sheet", leave: opt.leave, keep: opt.keep, escFirst: opt.escFirst });
   sync();
   // 처음 커서: 본문의 첫 입력 칸(없으면 브라우저 기본 = 창 안 첫 단추)
   d.querySelector<HTMLElement>(".db :is(input:not([type=checkbox]):not([disabled]),select:not([disabled]),textarea:not([disabled]))")?.focus();
@@ -352,7 +354,7 @@ export function openChoice(title: string, body: DialogBody, opt: { size?: Dialog
 }
 
 /** 사용 안내 창: 큰 창 + 머리에 그 작업공간의 출력물 로고(있을 때). 읽기만 하는 창이라 leave 는 null(저장하는 창은 openDialog 로) */
-export const openHelp = (title: string, body: DialogBody): DialogHandle => openDialog(title, body, { size: "l", logo: true, leave: null });
+export const openHelp = (title: string, body: DialogBody, escFirst?: () => boolean): DialogHandle => openDialog(title, body, { size: "l", logo: true, leave: null, escFirst });
 
 /** 옆 창만 받는 것 */
 interface SheetOnly {

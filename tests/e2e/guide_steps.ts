@@ -8,6 +8,7 @@ import { deflateSync } from "node:zlib";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
 import { loginAs } from "./fixtures";
+import { LOAD, settled } from "./guide_look";
 import { clipTasks, uiNames } from "../../web/src/shell/guide/content";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { adviceOf, advicePrep } from "../../supabase/functions/api/lib/admission_advice";
@@ -316,9 +317,6 @@ const mfld = (page: Page, name: string) => page.locator(".main label").filter({ 
 const idle = (page: Page) => expect(page.locator("main.main[aria-busy=true]")).toHaveCount(0, { timeout: 15_000 });
 /** 실전특강 왼쪽 위 칸(과정·학기) */
 const mtop = (page: Page) => page.locator("aside.side .s1.mtop");
-/** 서버 자료를 받아 그리기를 기다릴 때(시작 화면 go() 와 같은 15초) */
-/** 서버를 기다리는 한도 — 찍을 때는 20분 가까이 이어 돌아, 이 PC 의 시험 서버가 1~2분 멎어도(2026-12-25 여러 번) 버리지 않게 길게 */
-const LOAD = { timeout: process.env.GUIDE_CLIPS === "1" ? 120_000 : 15_000 };
 /** 학생 넣기 창: 기본 목록(영재학교·과학고·실전특강)에 없는 가상 학생은 이름으로 찾아 고른다 */
 async function findPick(p: Page, name: string, clip?: string): Promise<void> {
   await type(p, dlg(p).getByLabel(clip ? ui(clip, 0) : "이름 검색", { exact: true }), name);
@@ -1888,53 +1886,8 @@ export const TASKS: Task[] = [
   } },
 ];
 
-/** 화면 뼈대 지문(검수 Rv164 ⑤, Cf164 L1·L2): 위 띠·왼쪽 목록·본문·열린 창에 보이는 단추·링크·입력 칸의 종류와 이름, 제목(h1~h3)·표 머리(th) 글자(처음 나온 차례, 겹치면 한 번).
- *  이름은 aria-label, 없으면 감싼 label 의 바로 아래 글자만(고르는 칸의 선택지 글자는 넣지 않음). 가상 자료 글자(학생·센터·작업공간·계정 이름)는 ＊ 로 바꿔 자료만 바뀌어서는 다르지 않게.
- *  그림을 찍을 때 단계마다 남기고(clips/prints.json), 늘(CI) 같은 단계 끝에서 다시 떠 비교한다 — 다르면 그림이 낡았다는 뜻(다시 찍어야 함).
- *  값(점수·날짜·표 제목의 소수 평균)·글 내용은 넣지 않는다(이름만). 그리는 중에 뜨지 않게 두 번 연달아 같을 때까지 기다린다 */
-const DATA = [...NAMES, NEW, C1, C2, OWNER.name, "작업공간 A", "작업공간 B", ...Object.values(USERS), PEND.email, PEND.name];
-export async function skeleton(page: Page): Promise<string[]> {
-  const read = () => page.evaluate((data) => {
-    const out: string[] = [];
-    // 학생 화면 탭 아래 한 줄의 마지막 저장 날(입시 자소서 탭 '저장 3.2')도 값 — 선생님이 저장하면 찍는 날이 들어간다
-    const clean = (t: string) => { let x = t.replace(/\s+/g, " ").trim(); for (const d of data) x = x.split(d).join("＊"); return x.replace(/센터 \d+/g, "＊").replace(/\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2}/g, "＊").replace(/\b\d{1,2}-\d{1,2} \d{2}:\d{2}/g, "＊")
-      .replace(/(\d+회차) \S+ 커트라인/g, "$1 ＊ 커트라인")
-      .replace(/저장 \d{1,2}\.\d{1,2}$/, "저장 ＊"); }; // 커트라인 그룹 이름은 서버 자료(값) — 지역 이름이 화면 뼈대 파일(공개)에 남지 않게 // 날짜·시각은 값(브라우저 시간대에 따라 글자가 다름 — CI 는 UTC)
-    const add = (k: string) => { if (!out.includes(k)) out.push(k); };
-    for (const root of document.querySelectorAll("header.top, aside.side, main.main, dialog[open]")) {
-      for (const el of root.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=tab], h1, h2, h3, th")) {
-        if (!el.checkVisibility()) continue;
-        const tag = el.tagName.toLowerCase();
-        if (/^(h[123]|th)$/.test(tag)) { const t = clean(el.textContent ?? ""); add(`${tag}:${/^\d+\.\d+$/.test(t) ? "＃" : t}`); continue; } // 소수 제목(평균 등)은 값이라 ＃
-        const lb = (el as HTMLInputElement).labels?.[0];
-        const lab = lb ? [...lb.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("") : "";
-        const field = tag === "input" || tag === "select" || tag === "textarea";
-        const name = clean(el.getAttribute("aria-label") || lab.trim() || (field ? el.getAttribute("placeholder") ?? "" : el.textContent ?? ""));
-        add(`${tag}${el.getAttribute("type") ? `[${el.getAttribute("type")}]` : ""}:${name}`);
-      }
-    }
-    return out;
-  }, DATA);
-  await settled(page);
-  let prev = await read();
-  for (let i = 0; i < 20; i++) {
-    await page.waitForTimeout(250);
-    const now = await read();
-    if (JSON.stringify(now) === JSON.stringify(prev)) return now;
-    prev = now;
-  }
-  return prev;
-}
-
-/** 자료가 다 뜰 때까지: 불러오는 중에는 두 번 같아도 다 그려진 것이 아니다(학생 화면이 늦게 오면 본문 없이 같게 읽힘) */
-export async function settled(page: Page): Promise<void> {
-  await expect(page.locator("main, .gatepage:not([aria-busy=true])").first()).toBeVisible(LOAD); // 새로 연 쪽은 처음에 비었다가 시작 화면('불러오는 중' gate.ts)이 뜬다
-  await expect(page.locator("main.main .loading, dialog[open] .loading")).toHaveCount(0, LOAD);
-  // 서버를 기다리는 동안 본문 자리는 aria-busy(공용 기다림 표시 net.ts, #161) — 앞 화면이 옅게 남아 있어도 다 받은 것이 아니다
-  await expect(page.locator("main.main[aria-busy=true]")).toHaveCount(0, LOAD);
-  // 표 · 칸 안에 글자로만 적는 곳(합격 사례 · 공통과제 · 변경 기록 등)
-  await expect(page.locator("main.main, dialog[open]").getByText(/(불러오는|계산) 중…/).filter({ visible: true })).toHaveCount(0, LOAD);
-}
+/** 지문(guide_look.ts)에서 ＊ 로 가리는 가상 자료 글자(학생·센터·작업공간·계정 이름) — 자료만 바뀌어서는 다르지 않게 */
+export const DATA = [...NAMES, NEW, C1, C2, OWNER.name, "작업공간 A", "작업공간 B", ...Object.values(USERS), PEND.email, PEND.name];
 
 /** 시작 화면: 주소로 가서 그려질 때까지(불러오는 중이 없어질 때까지). fresh = 다시 읽기(영역을 켜고 끈 뒤 위 띠 메뉴를 새로 받게 — 주소 # 만 바꾸면 앞 메뉴가 남음) */
 async function go(page: Page, url: string, fresh = false): Promise<void> {
