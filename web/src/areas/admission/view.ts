@@ -291,6 +291,7 @@ const listHref = (app: App, m = isAdmMenu(app.route.menu) ? app.route.menu : "re
 const dlgHref = (app: App, ...v: (string | number)[]) => withQ(listHref(app), { ...qOf(), v: v.join(".") });
 const openA = (e: Event) => { stop(e); markOpen(); };
 
+// 파일은 있고 진단 전인 줄은 '생기부 올리기' 칸에 [다시 올리기] — '-' 만 있어 옆의 [원본 보기]로 잘못 들어가던 것(찾기 시험 여섯째 A23)
 /** 생기부 진단 표 칸(작업공간 A): 학생 · 결과표 · 센터 · 학교 · 진단 · 반영 학기 · 점수 · 내신 관문 · [생기부 올리기] · [진단하기] · 원본 — 거름을 바꿔도 칸은 같다.
  *  한 칸에 한 종류 단추, 할 수 없거나 값이 없으면 '-'(총괄 msg_4dddd61655c8 · msg_8a37a6466e00 1·2) */
 function diagCols(app: App, target: number): Col<Row>[] {
@@ -308,7 +309,7 @@ function diagCols(app: App, target: number): Col<Row>[] {
       cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${nt(r.last.total)}</b>` : D) },
     { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ blank: -1, fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
       cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : D) },
-    { key: "up", label: "생기부 올리기", act: true, value: (r) => r.files, cell: (r) => (!r.files && ed && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : r.files && r.short_text && !r.last && ed && r.track_status === "active" ? reupLink(app, r) : D) },
+    { key: "up", label: "생기부 올리기", act: true, value: (r) => r.files, cell: (r) => (!r.files && ed && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : r.files && !r.last && ed && r.track_status === "active" ? reupLink(app, r) : D) },
     ...(can(app, "admission", "admin") ? [{ key: "r", label: "진단하기", act: true, value: () => "", cell: (r: Row) => (r.files && !r.last && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : D) }] : []), // 진단은 관리 권한만 — 아니면 칸을 두지 않음(총괄 결정 12-24)
     { key: "f", label: "생기부 원본", act: true, value: (r) => r.files, cell: (r) => (r.files ? html`<a class="lnk" data-act="record-file" href=${dlgHref(app, "f", r.student_id)} @click=${openA}>원본 보기</a>` : D) },
   ];

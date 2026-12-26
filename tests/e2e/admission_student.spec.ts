@@ -22,7 +22,7 @@ type J = Record<string, any>;
 const S: J = {};
 const SCH = "가상링크과고", Q1 = "가상 동기", Q2 = "가상 탐구";
 const QS = [1, 2].map((i) => ({ qNum: String(i), mainCategory: "가상 대분류", subCategory: `가상 중분류 ${i}`, subTitle: `가상 소제목 ${i}`,
-  mainQuestion: `가상 면접 질문 ${i} 입니다?`, intention: `가상 출제 의도 ${i}`, tailQuestions: [`가상 꼬리 질문 ${i}`] }));
+  mainQuestion: `가상 면접 질문 ${i} 입니다?`, intention: `가상 출제 의도 ${i}`, tailQuestions: [`<꼬리질문> 가상 꼬리 질문 ${i}`] }));
 const FAIL = "열 수 없는 링크입니다. 주소를 다시 확인하거나 선생님께 새 링크를 받아 주세요.";
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
@@ -270,6 +270,8 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
   await expect(card).toContainText("아직 없음");
   await card.getByRole("button", { name: "연습하기" }).click();
   await expect(page.getByLabel("고른 질문")).toContainText("가상 출제 의도 1");
+  await expect(page.getByLabel("고른 질문")).toContainText("가상 꼬리 질문 1");
+  await expect(page.locator("body"), "저장된 꼬리 질문 앞의 표시 글자는 보여 줄 때 뗌").not.toContainText("<꼬리질문>");
   await page.getByLabel("내 답").fill("가상 학생 면접 답입니다.");
   await expect(page.getByLabel("저장 상태")).toContainText("저장 반영 답이 바뀐 질문 : Q1");
   await expect(page.locator("body"), "학생 링크 예상질문 화면에 그림 글자 없음").not.toContainText(/\p{Extended_Pictographic}/u);
@@ -288,6 +290,8 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
   await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF" }), "자소서 기반 예상 면접 질문", "가상링학생 · 가상중", async (pp) => {
     await expect(pp.locator("tbody tr")).toHaveCount(2);
     await expect(pp).toContainText("가상 학생 면접 답입니다.");
+    await expect(pp).toContainText("가상 꼬리 질문 1");
+    await expect(pp).not.toContainText("<꼬리질문>");
     await expect(pp).toContainText("지원학교");
   });
 });

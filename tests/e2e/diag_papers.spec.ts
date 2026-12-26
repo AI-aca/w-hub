@@ -178,6 +178,12 @@ test("④ 문항 보조 AI: 제안만 보이고 칸은 그대로 → [넣기]를
   expect(one.difficulty).toBe("상");
   expect(one.choices).toHaveLength(4);
   expect(one.choices[Number(one.answer) - 1]).toBe("가상 AI 정답");
+  // 주관식으로 바꾸면 모범답안 제안 — 결과 제목이 "모범답안 제안 제안"으로 겹치지 않음(저장하지 않고 닫음)
+  await page.getByTestId("diag-questions").locator("tr", { hasText: "가상 듣기 질문" }).getByRole("button", { name: "고치기" }).click();
+  await q.getByLabel("유형", { exact: true }).selectOption("주관형");
+  await q.getByTestId("diag-ai-q_model").click();
+  await expect(res).toContainText("가상 AI 모범답안");
+  await expect(res.locator("b").first()).toHaveText("모범답안 제안");
 });
 
 test("⑤ 세부영역·고유명사 설정 → 문항 창에서 세부영역 고르기 · 학생 화면 미리 보기·원문 대조 · 끌어서 순서 바꾸기", async ({ page, request }) => {

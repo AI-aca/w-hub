@@ -52,7 +52,8 @@ let relisted = 0;
 /** 센터끼리 견준 통계(자리는 성적 추이 › 센터 탭 그대로)로 가는 길 — 성적 보기 첫 화면들에서(찾기 시험 A20: 종합성적 · 순위별 정리를 거쳐 찾음) */
 const centerBtn = (app: App, id: number) => html`<a class="btn" data-act="to-center-trend" href=${withQ(href(app.ws, "mock", String(id), "trend"), { ...qOf(), m: "center", w: "", b: "" })} title="성적 추이 › 센터 탭: 센터마다 평균을 차수별로 견줍니다">센터별 비교</a>`;
 const logBtn = (app: App, s: Sheet | null) => s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openMockLog(app, s.exam.id)}>바뀐 내역</button>` : nothing;
-const makeBtn = (app: App) => can(app, AREA, "admin") ? html`<button class="btn pri" @click=${() => createDialog(app)}>+ 새 시험 만들기</button>` : undefined;
+/** 시험 목록에서는 주 단추, 성적 입력에서는 보조 단추(옛 사이트처럼 두 번에 — 찾기 시험 A17) */
+const makeBtn = (app: App, cls = "btn pri") => can(app, AREA, "admin") ? html`<button class=${cls} @click=${() => createDialog(app)}>+ 새 시험 만들기</button>` : undefined;
 
 /** 새 시험 기본 제목 — 서버 기본값(lib/mock_data.ts defaultTitle)과 같게: 작업공간 이름 + 전국 모의고사, 이름이 비면 '전국 모의고사' */
 const defaultTitle = (app: App): string => { const n = app.me.workspaces.find((w) => w.id === app.ws)?.name?.trim(); return n ? `${n} 전국 모의고사` : "전국 모의고사"; };
@@ -121,7 +122,7 @@ export function mockView(app: App): View {
       chips: html`${tab === "settings" ? html`<span class="chip info" data-testid="setup-exam">${ex.school_year}학년도 ${ex.round}차 · ${ex.title}</span>` : nothing}${examChips && date ? html`<span class="chip">시행 ${ymd(date)}</span>` : nothing}${examChips && !inTotal ? html`<span class="chip warn">모의 종합 반영 안 함</span>` : nothing}
         ${examChips && M.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${M.viewers.join(", ")}</span>` : nothing}`,
       primary: tab === "manage" ? makeBtn(app) : tab === "report" && s ? reportPrimary(app, s) : undefined,
-      actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? centerBtn(app, id) : nothing}`,
+      actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" ? makeBtn(app, "btn") ?? nothing : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? centerBtn(app, id) : nothing}`,
       save: tab === "input" && s ? mockSave(app) : tab === "settings" && s ? setupSave(app) : undefined,
       cond, tabs: tt?.tabs, tab: tt?.on, tabEnd: tab === "total" && M.pair && s ? pairCond(app, s) : undefined,
     })}${tab !== "manage" && tab !== "trend" ? convBanner(s?.exam) : nothing}${body}`,

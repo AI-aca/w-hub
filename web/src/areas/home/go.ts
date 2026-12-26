@@ -1,6 +1,6 @@
 // 홈 조회(homeData)의 갈 곳(go = { menu, screen?, params? }) → 새 주소. 서버 쪽 정의: supabase/functions/api/areas/core/home.ts ·
 // lib/home_recent.ts (docs/홈화면_조회.md 1절 표). 서버가 주는 go 의 모든 경우를 여기 한 곳에서 지금 화면 주소로 바꾼다.
-//   admin     users                                    → #/ws/admin/users
+//   admin     users {at?}                              → #/ws/admin/users[?at=신청 시각] (승인 대기 한 줄 — 그 계정 창이 바로 열림, 찾기 시험 A46)
 //   class     status·alerts·focus {term_id}            → #/ws/class/:term/:screen
 //   class     alerts {term_id, view, t?, f?}           → #/ws/class/:term/alerts/:view[?t=교사&f=open] (view = teacher·all — 홈 카드 수와 같은 보기·같은 교사·같은 상태, 항목 117 #10)
 //   class     focus {term_id, view, t?, k}             → #/ws/class/:term/focus/:view?[t=교사&]k=리포트 구간 (view = teacher·class — 같은 까닭)
@@ -37,7 +37,7 @@ export function goHref(ws: string, g: Go): string {
   const p = g.params ?? {};
   switch (g.menu) {
     case "admin":
-      return href(ws, "admin", g.screen || "users");
+      return withQ(href(ws, "admin", g.screen || "users"), { at: s(p.at) });
     case "class": {
       const term = s(p.term_id);
       if (!term) return href(ws, "class");
