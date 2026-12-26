@@ -83,7 +83,7 @@ test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이�
   await expect(pend.locator(".ht-n")).toHaveText("1개"); // 세는 말 = 같은 것을 센 카드(승인 대기 계정 1개)와 같게(홈·관리 둘러보기)
   // 줄이 다 보이면(건수 = 보이는 줄) '모두 보기'를 두지 않는다(총괄 12-19 H7) — 그 화면으로는 줄을 눌러 간다
   await expect(pend.locator(".ht-more")).toHaveCount(0);
-  await expect(pend.locator(".ht-list a").first()).toHaveAttribute("href", "#/weiz/admin/users");
+  await expect(pend.locator(".ht-list a").first()).toHaveAttribute("href", /^#\/weiz\/admin\/users\?at=\d+$/);
   const miss = page.locator('.ht-g[data-key="weekly_missing"]');
   await expect(miss.locator(".ht-u")).toHaveText("밀린 입력"); // 준비한 수업은 이레 전뿐 — 이번 주(월~일)에는 수업이 없다
   await expect(miss.locator(".ht-list a")).toHaveCount(1);

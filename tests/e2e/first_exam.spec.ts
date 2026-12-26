@@ -183,7 +183,7 @@ test("내신: 우수자 명단의 다른 시험 단추 · 문항 리포트는 �
 
 test("내신: 빈 시험을 들고 문항 리포트로 가면 있는 시험, 문항 입력으로 가면 들고 온 시험", async ({ page }) => {
   await open(page, "naesin/stats");
-  await expect(slot(page)).toHaveText("1학기 기말");
+  await expect(slot(page)).toHaveText("1학기 기말 · 1명");
   await side(page, "출제 통계");
   await expect(slot(page)).toContainText("1학기 중간");
   await side(page, "문항 입력");

@@ -117,7 +117,7 @@ test("모의고사 설정 '모의 종합에 반영' 체크 = 저장 값(in_mock_
   await expect(page.locator(".chip", { hasText: "모의 종합 반영 안 함" })).toHaveCount(0);
 });
 
-test("미리 훑기 ①②⑦: 메뉴 주소·옛 주소로 들어와도 [뒤로]가 홈으로, 없는 세부 주소는 안내, 새 시험 만들기 주 단추는 시험 목록에만", async ({ page }) => {
+test("미리 훑기 ①②⑦: 메뉴 주소·옛 주소로 들어와도 [뒤로]가 홈으로, 없는 세부 주소는 안내, 새 시험 만들기 주 단추는 시험 목록에만(성적 입력은 보조 단추)", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
@@ -145,7 +145,9 @@ test("미리 훑기 ①②⑦: 메뉴 주소·옛 주소로 들어와도 [뒤로
   for (const scr of ["종합성적", "성적표", "성적 추이", "모의고사 설정", "성적 입력"]) {
     await nav.getByRole("link", { name: scr, exact: true }).click();
     await expect(page.locator(".head h1")).toHaveText(scr);
-    await expect(make, scr).toHaveCount(0);
+    // 성적 입력에는 보조 단추로 둔다(옛 사이트처럼 메뉴를 옮기지 않고 만들기, A17). 주 단추는 시험 목록에만
+    await expect(make, scr).toHaveCount(scr === "성적 입력" ? 1 : 0);
+    if (scr === "성적 입력") await expect(make).not.toHaveClass(/pri/);
   }
   await nav.getByRole("link", { name: "시험 목록", exact: true }).click();
   await expect(make).toHaveClass(/pri/);

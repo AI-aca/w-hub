@@ -23,6 +23,10 @@ export function admYearOf(entryYear: number | null | undefined): string {
   return String(entryYear != null && entryYear + 3 >= next ? entryYear + 3 : next);
 }
 
+/** 보고 있는 명단(view)과 다른 학년도로 들어갈 때 넣기 전에 알림(찾기 시험 여섯째 3절). 명단이 '관리 중 전체'(view 빈 값)거나 같으면 없음. who = 문장의 임자말("가상가 학생은") */
+export const admYearAway = (view: string | undefined, year: string, who: string): TemplateResult | typeof nothing => (view && year && view !== year
+  ? html`<div class="callout al-in" role="status" data-testid="year-away" style="margin:8px 0"><span>${who} <b>${year}학년도</b> 입시 명단에 들어갑니다. 지금 보는 ${view}학년도 명단에는 나오지 않습니다.</span></div>` : nothing);
+
 /** 입시 학년도 고르기 칸. blank = 빈 값 선택지 글자(없으면 빈 값을 고를 수 없음) */
 export function admYearSel(o: { value: string; onChange: (v: string) => void; have?: readonly unknown[]; label?: string; blank?: string; disabled?: boolean; style?: string; cls?: string; suffix?: string; bad?: boolean }): TemplateResult {
   const ys = admYears(o.have, o.value);

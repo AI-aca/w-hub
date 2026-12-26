@@ -35,11 +35,13 @@ export function listAway(app: App, rows: (slice: boolean) => Row[], mark: () => 
  *  rows = 이 명단에 나오는 줄(학년도 밖의 센터 · 검색으로만 거른 것). 가면 센터 · 검색만 남기고 나머지 거르기는 푼다(그 학생이 다시 가려지지 않게) */
 export function otherYears(app: App, rows: Row[], mark: () => void): TemplateResult | typeof nothing {
   if (!L.year) return nothing;
-  const here = new Set(rows.filter((r) => String(r.school_year) === L.year).map((r) => r.student_id)), by = new Map<number, Set<string>>();
-  for (const r of rows) if (!here.has(r.student_id)) by.set(r.school_year, (by.get(r.school_year) ?? new Set()).add(r.student_id));
+  const here = new Set(rows.filter((r) => String(r.school_year) === L.year).map((r) => r.student_id)), by = new Map<number, Map<string, string>>();
+  for (const r of rows) if (!here.has(r.student_id)) by.set(r.school_year, (by.get(r.school_year) ?? new Map()).set(r.student_id, r.name));
   if (!by.size) return nothing;
-  return html`<div data-testid="other-years" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px"><span class="note">${L.year}학년도에 없는 학생이 다른 학년도에 있습니다</span>
-    ${[...by].sort((a, b) => b[0] - a[0]).map(([y, s]) => html`<button class="btn sm" @click=${async () => { if (await setYear(app, String(y))) { Object.assign(L, { school: "", cls: "", chip: "", sid: "" }); mark(); app.redraw(); } }}>${y}학년도 · ${s.size}명 보기</button>`)}</div>`;
+  // 글 사이에 묻혀 못 본 사람이 있어(여섯째 B22) 안내 상자로 · 누구인지 눌러 보기 전에 알게 이름 셋까지
+  const who = (s: Map<string, string>) => `${[...s.values()].slice(0, 3).join(" · ")}${s.size > 3 ? ` 외 ${s.size - 3}명` : ""}`;
+  return html`<div class="callout al-in" role="status" data-testid="other-years" style="margin-bottom:12px"><b>${L.year}학년도에 없는 학생이 다른 학년도에 있습니다</b>
+    ${[...by].sort((a, b) => b[0] - a[0]).map(([y, s]) => html`<button class="btn" title=${who(s)} @click=${async () => { if (await setYear(app, String(y))) { Object.assign(L, { school: "", cls: "", chip: "", sid: "" }); mark(); app.redraw(); } }}>${y}학년도 · ${s.size}명 보기</button><span>${who(s)}</span>`)}</div>`;
 }
 /** 한 학년도만 보는 화면(센터로 거르지 않음): 그 해에 입시 관리 학생이 없으면 같은 안내. 학생을 등록하기 전에 다음 해 것을 미리 만드는 화면이라 그 화면의 글(만드는 법)은 그대로 두고 아래에 붙인다 */
 export const oneYearAway = (app: App, y: string): TemplateResult | null => {

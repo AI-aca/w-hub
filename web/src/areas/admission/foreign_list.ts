@@ -41,8 +41,8 @@ function rankOf(rows: Row[]): Map<number, number> {
 export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => TemplateResult): Col<Row>[] {
   const rank = rankOf(rows), ed = can(app, "admission", "editor"), ad = can(app, "admission", "admin");
   const canUp = (r: Row) => !r.files && ed && r.track_status === "active", canDiag = (r: Row) => !!r.files && !scored(r) && r.track_status === "active";
-  // 글자가 너무 짧은 파일의 [다시 올리기]는 '생기부 올리기' 칸, '진단하기' 칸에는 까닭만(항목 117 점검 63)
-  const canReup = (r: Row) => !!r.files && !!r.short_text && !scored(r) && ed && r.track_status === "active";
+  // 파일은 있고 진단 전인 줄의 [다시 올리기]는 '생기부 올리기' 칸(찾기 시험 여섯째 A23), 글자가 너무 짧으면 '진단하기' 칸에는 까닭만(항목 117 점검 63)
+  const canReup = (r: Row) => !!r.files && !scored(r) && ed && r.track_status === "active";
   return [
     { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => one(html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
     { key: "s", label: "학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
