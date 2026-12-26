@@ -1,5 +1,6 @@
 // 관리 › 센터·학교·강사: 지금 작업공간의 명부 세 카드 · 편집 창(동시 수정 [다시 불러오기] SV2 · 칸별 거절 안내 SV5)
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
@@ -33,6 +34,23 @@ const loadOrg = async (app: App): Promise<boolean> => {
   return ok;
 };
 
+/** 선생님을 이름만으로 바로 추가(옛 사이트처럼 두 번에 — 찾기 시험 A48). 나머지 칸은 [고치기]에서. 창으로 넣는 [+ 추가]는 그대로 */
+const Q = { name: "", busy: false };
+async function quickStaff(app: App): Promise<void> {
+  const name = Q.name.trim();
+  if (Q.busy) return;
+  if (!name) { toast("추가할 선생님 이름을 쓰세요.", "bad"); return; }
+  Q.busy = true; app.redraw();
+  try {
+    await api("staffSave", { name, subjects: [], active: true });
+    Q.name = ""; toast(`${name} 선생님을 추가했습니다. 센터·과목은 그 줄의 [고치기]에서 넣습니다.`, "ok"); await loadOrg(app);
+  } catch (e) { toast(errMsg(e), "bad"); }
+  Q.busy = false; app.redraw();
+}
+const quickRow = (app: App): TemplateResult => html`<form style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px" @submit=${(e: Event) => { e.preventDefault(); void quickStaff(app); }}>
+    <input aria-label="추가할 선생님 이름" placeholder="선생님 이름" maxlength="40" style="flex:0 1 220px;min-width:0;margin:0" .value=${live(Q.name)} @input=${(e: Event) => { Q.name = (e.target as HTMLInputElement).value; }}>
+    <button class="btn" type="submit" data-act="staff-quick" ?disabled=${Q.busy}>이름만으로 바로 추가</button></form>`;
+
 export function orgMain(app: App): TemplateResult {
   const o = S.org;
   const ws = app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "";
@@ -43,7 +61,7 @@ export function orgMain(app: App): TemplateResult {
   const edit = (kind: OrgKind, r: OrgCenter | OrgSchool | OrgStaff) => html`<td><button class="btn sm" aria-label=${`${r.name} 고치기`} @click=${() => editOrg(app, kind, r)}>고치기</button></td>`;
   const card = (kind: OrgKind, heads: string[], rows: TemplateResult[], empty: string) => html`<div class="card" data-org=${kind}>
     <div class="ch"><h3>${KO[kind]}</h3><div class="sp"></div><button class="btn sm" @click=${() => editOrg(app, kind, null)}>+ 추가</button></div>
-    <div class="cb">${rows.length ? html`<div class="tbox"><table class="t" aria-label=${`${KO[kind]} 목록`}><thead><tr>${heads.map((h) => html`<th ?data-wrap=${h === "비고"}>${h}</th>`)}<th>사용</th><th>고치기</th></tr></thead>
+    <div class="cb">${kind === "staff" ? quickRow(app) : nothing}${rows.length ? html`<div class="tbox"><table class="t" aria-label=${`${KO[kind]} 목록`}><thead><tr>${heads.map((h) => html`<th ?data-wrap=${h === "비고"}>${h}</th>`)}<th>사용</th><th>고치기</th></tr></thead>
       <tbody>${rows}</tbody></table></div>` : html`<div class="note org-empty">${empty}</div>`}</div></div>`;
   return html`${head({ title: "센터·학교·선생님", chips: html`<span class="chip">${ws} 것만 보입니다</span>` })}
   <div class="content org-grid">

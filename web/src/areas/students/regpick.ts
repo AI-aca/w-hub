@@ -4,7 +4,8 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { admYearOf, admYearSel } from "../../shared/ui/admyear";
+import { gradeOf } from "../../shared/core/grade";
+import { admYearAway, admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { centersOf, type App } from "../../shell/app";
 import { ADM_REG_WHY, admRegOk, type StudentRegOpt } from "../../shell/studentreg";
@@ -12,9 +13,11 @@ import { ADM_REG_WHY, admRegOk, type StudentRegOpt } from "../../shell/studentre
 interface Stu { id: string; name: string; name_no: number; school_name: string; center_id: number | null; entry_year: number | null; status: string }
 type Res = { key: string; result: string; sci?: boolean; message?: string };
 
+/** 입시 학년도는 학생 학년으로 정한다(중3 = 다음 학년도 — 학생 화면 [입시 등록]과 같은 admYearOf). 보던 명단의 학년도(r.year)를 쓰지 않는다:
+ *  같은 중2 가 넣는 화면에 따라 2027 또는 2028 로 들어가던 것(찾기 시험 여섯째 3절). 다르면 넣기 전에 알린다(admYearAway) */
 /** 창 안 탭 하나의 값(창이 열려 있는 동안). alive = 창이 열려 있음(닫힌 뒤 온 응답은 쓰지 않음) */
 export interface PickState { rows: Stu[] | null; err: string; q: string; id: string; year: string; yearSet: boolean; busy: boolean; note: string; alive: boolean }
-export const pickNew = (r: StudentRegOpt): PickState => ({ rows: null, err: "", q: "", id: "", year: r.year || admYearOf(null), yearSet: !!r.year, busy: false, note: "", alive: true });
+export const pickNew = (): PickState => ({ rows: null, err: "", q: "", id: "", year: admYearOf(null), yearSet: false, busy: false, note: "", alive: true });
 export const pickDirty = (P: PickState): boolean => !!(P.q.trim() || P.id);
 
 const SHOW = 30;
@@ -44,7 +47,7 @@ export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () =>
     <div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px">
       <input type="search" aria-label="학생 검색" placeholder="학생 이름·학교" style="flex:1 1 200px;min-width:0;margin:0" .value=${live(P.q)} @input=${(e: Event) => { P.q = (e.target as HTMLInputElement).value; redraw(); }}>
       <label style="display:flex;gap:6px;align-items:center;white-space:nowrap">입시 학년도
-        ${admYearSel({ value: P.year, style: "width:auto", onChange: (v) => { P.year = v; P.yearSet = true; } })}</label>
+        ${admYearSel({ value: P.year, style: "width:auto", onChange: (v) => { P.year = v; P.yearSet = true; redraw(); } })}</label>
     </div>
     ${P.rows === null ? html`<div class="loading" role="status">불러오는 중…</div>`
       : P.err.trim() ? html`<div class="callout al-in" role="alert">${P.err}</div>`
@@ -53,6 +56,7 @@ export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () =>
           ${hits.slice(0, SHOW).map((s) => html`<label style="display:flex;gap:8px;align-items:center;padding:4px 2px">
             <input type="radio" name="reg-pick" .checked=${live(P.id === s.id)} @change=${choose(s)}>${text(s)}</label>`)}
         </div>${hits.length > SHOW ? html`<p class="note" style="margin:6px 0 0">${hits.length}명 중 ${SHOW}명만 보입니다. 이름을 더 넣어 찾으세요.</p>` : nothing}`}
+    ${one ? html`<p class="note" data-testid="pick-year" style="margin:8px 0 0">${P.yearSet ? "직접 고른 학년도입니다." : gradeOf(one.entry_year) ? `${one.name} 학생의 지금 학년(${gradeOf(one.entry_year)})으로 정한 학년도입니다.` : `${one.name} 학생은 학년이 적혀 있지 않아 다음 학년도(${P.year})로 두었습니다. 다르면 바꾸세요.`}</p>${admYearAway(r.year, P.year, `${one.name} 학생은`)}` : nothing}
     ${P.note ? html`<div role="status" style="margin-top:8px;color:var(--bad)">${P.note}</div>` : nothing}
   </div></div>`;
   const send = async () => {
@@ -74,6 +78,6 @@ export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () =>
     if (P.alive) redraw(); else if (P.note) toast(`입시 명단에 넣기: ${P.note}`, "bad", { away: true });
   };
   const foot = html`<button class="btn" type="button" @click=${cancel}>취소</button>
-    <button class="btn pri" type="button" data-act="reg-pick-save" ?disabled=${P.busy || !canReg || !one} @click=${() => void send()}>${P.busy ? "넣는 중…" : "입시 명단에 넣기"}</button>`;
+    <button class="btn pri" type="button" data-act="reg-pick-save" ?disabled=${P.busy || !canReg || !one} @click=${() => void send()}>${P.busy ? "넣는 중…" : one ? `${P.year}학년도 명단에 넣기` : "입시 명단에 넣기"}</button>`;
   return { body, foot };
 }

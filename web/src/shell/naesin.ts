@@ -274,7 +274,8 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   const curE = S.sem ? `${S.sem}-${S.period}` : "";
   const examOpts: [string, string, string?, boolean?][] = [
     ...(paper && tab === "stats" ? [["", "전체"] as [string, string]] : []),
-    ...SLOTS.map(([s, p]) => [`${s}-${p}`, `${s}학기 ${p}`, mark(s, p), repExam(s, p)] as [string, string, string?, boolean?]),
+    // 성적 통계만 시험 단추에 응시 수를 적는다 — 응시 1명인 최근 시험이 먼저 열려 자료가 거의 없는 줄 알던 것(찾기 시험 여섯째 A08)
+    ...SLOTS.map(([s, p]) => { const m = mark(s, p); return [`${s}-${p}`, `${s}학기 ${p}${!paper && tab === "stats" && m ? ` · ${m}` : ""}`, m, repExam(s, p)] as [string, string, string?, boolean?]; }),
   ];
   const scopeSel = paper && tab === "list" ? cf(sel("범위", (v) => { A.listScope = v as typeof A.listScope; app.redraw(); }, html`
     ${([["school", "고른 학교·학년"], ["school_all", "고른 학교 전체 학년"], ["all", "센터 전체 학교"]] as const).map(([v, l]) => html`<option value=${v} ?disabled=${!A.school && v !== "all"} ?selected=${(A.school ? A.listScope : "all") === v}>${l}</option>`)}`, "sel fit")) : nothing; // fit = 글자 폭대로(고정 152px 에서 '고른 학교 전체 학년'이 7px 잘리던 것). 학교를 고르기 전에는 목록이 센터 전체(stats.ts listView) — 보이는 범위와 같게

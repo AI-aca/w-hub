@@ -17,7 +17,7 @@ function openRegDialog(app: App, r: StudentRegOpt): void {
   const opt = { sci: r.sci, work: r.work, year: r.year, schools: r.schools };
   const st = { one: bulkNew(app, { ...opt, one: true }), many: bulkNew(app, opt) };
   // 입시 메뉴에서 연 창만: 셋째 탭 '이미 있는 학생'(입시 명단에 넣기 — regpick.ts)
-  const pk = r.sci ? pickNew(r) : null;
+  const pk = r.sci ? pickNew() : null;
   // 창 안의 칸은 창만 다시 그린다(칸이 부르는 app.redraw 를 창 다시 그리기로 바꾼 사본)
   const sub = Object.create(app) as App;
   // 여러 명 탭은 줄이 많아 큰 창(창 크기는 열 때 정해지므로 탭을 바꾸면 class 만 바꿈)

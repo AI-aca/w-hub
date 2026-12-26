@@ -355,7 +355,7 @@ export default [
       const [cards, rc] = await Promise.all([Promise.all(make.map((c) => c.make())), recent(tx, ws, me.email, { A, naesin: nIds, analysis: aIds }, MAX_RECENT)]);
       const todos: Todo[] = [];
       if (pending.length) todos.push({ key: "pending", title: "승인 대기 계정", total: pending.length, more: { menu: "admin", screen: "users" },
-        items: pending.slice(0, MAX_ITEMS).map((u) => ({ text: String(u.name || "이름 없음"), sub: `신청 ${new Date(new Date(u.created_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10)}`, go: { menu: "admin", screen: "users" } })) });
+        items: pending.slice(0, MAX_ITEMS).map((u) => ({ text: String(u.name || "이름 없음"), sub: `신청 ${new Date(new Date(u.created_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10)}`, go: { menu: "admin", screen: "users", params: { at: new Date(u.created_at).getTime() } } })) }); // at = 신청 시각(그 계정의 승인 창을 바로 엶 — 주소에 이메일을 싣지 않음)
       todos.push(...weeklyTodos(W, true)); // 보기만 표시는 아래에서 다른 할 일과 같이 정한다
       if (ct) todos.push({ key: "class_todo", title: "정할 것이 남은 수업", total: ct.n, items: ct.items, more: ct.more }); // 시간표 입력 권한만
       if (adm?.n) todos.push({ key: "admission", title: "진단 전 입시 학생", total: adm.n, items: adm.items, more: { menu: "admission", screen: "list" } });

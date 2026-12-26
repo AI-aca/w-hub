@@ -56,7 +56,7 @@ const cutText = (x: J) => `수학 ${x.math ?? "빈칸"} · 과학 ${x.sci ?? "�
 
 interface Raw {
   id: number; attempt_id: number | null; item_id: number | null; field: string; before: unknown; after: unknown; at: string; email: string; by_name: string;
-  live: boolean; keep: boolean | null; center_id: number | null; s_name: string | null; i_no: string | null; i_key: string | null; i_max: number | null; now_v: number | null; gone: unknown;
+  live: boolean; keep: boolean | null; center_id: number | null; s_name: string | null; i_no: string | null; i_key: string | null; i_max: number | null; now_v: number | null; gone: unknown; center_now: string | null;
 }
 /** 한 줄 → 화면 모양 */
 function rowOut(r: Raw, adm: boolean, a: AreaAccess) {
@@ -65,7 +65,7 @@ function rowOut(r: Raw, adm: boolean, a: AreaAccess) {
   const cell = () => (r.i_no != null ? `${subjKo(r.i_key)} ${r.i_no}번` : "(삭제한 문항)");
   if (SCORE.includes(f)) field_ko = cell();
   else if (f === "grade") field_ko = "학년";
-  else if (f === "taker_add") { field_ko = "응시 줄"; before = null; const p = [af.center, af.grade ? `학년 ${af.grade}` : ""].filter(Boolean).join(" · "); after = p ? `넣음(${p})` : "넣음"; } // 학년은 넣을 때 채운 값(총괄 결정 12-22 판단 2)
+  else if (f === "taker_add") { field_ko = "응시 줄"; before = null; const p = [r.center_now ?? af.center, af.grade ? `학년 ${af.grade}` : ""].filter(Boolean).join(" · "); after = p ? `넣음(${p})` : "넣음"; } // 학년은 넣을 때 채운 값(총괄 결정 12-22 판단 2)
   else if (f === "taker_remove") { field_ko = "응시 줄"; before = `점수 ${Number(b.n ?? 0)}칸`; after = null; }
   else if (f.startsWith("exam.")) { kind_ko = "시험 설정"; field_ko = EXAM_KO[f.slice(5)] ?? ""; }
   else if (f.startsWith("item.")) {
@@ -120,8 +120,9 @@ export async function logPage(tx: Tx, examId: number, a: AreaAccess, o: LogOpts)
     select l.id::int as id, l.attempt_id::int as attempt_id, l.item_id::int as item_id, l.field, l.before, l.after, l.at, l.email, coalesce(u.name, '') as by_name,
            (t.id is not null) as live, case when t.id is null then null else t.student_id is null end as keep, t.center_id::int as center_id,
            st.name || case when st.name_no > 0 then st.name_no::text else '' end as s_name,
-           i.no as i_no, sec.key as i_key, i.max::float as i_max, sc.score::float as now_v, g.before as gone
+           i.no as i_no, sec.key as i_key, i.max::float as i_max, sc.score::float as now_v, g.before as gone, cn.name as center_now
     from assess.attempt_log l
+      left join assess.assessments ex on ex.id = l.assessment_id
       left join assess.attempts t on t.id = l.attempt_id
       left join lateral (select r.before from assess.attempt_log r where l.field = 'taker_delete' and l.attempt_id is null and r.assessment_id = l.assessment_id
                          and r.field = 'taker_remove' and r.at = l.at and r.email = l.email order by r.id limit 1) g on true
@@ -131,6 +132,8 @@ export async function logPage(tx: Tx, examId: number, a: AreaAccess, o: LogOpts)
       left join assess.items i on i.id = l.item_id left join assess.sections sec on sec.id = i.section_id
       left join assess.item_scores sc on sc.attempt_id = l.attempt_id and sc.item_id = l.item_id
       left join core.users u on u.email = l.email
+      -- 기록에는 넣을 때의 센터 이름이 글자로 남아 있다 → 지금 이름으로(옛 이름 목록 0021 org.center_match, 못 찾으면 적힌 글자 그대로 — 찾기 시험 여섯째 3절)
+      left join lateral (select m.name from org.center_match(ex.workspace_id, l.after ->> 'center') m where l.field = 'taker_add' order by m.id limit 1) cn on true
     where l.assessment_id = ${examId}
       and (${o.before_id === null} or l.id < ${o.before_id ?? 0})
       and (${o.attempt_id === null} or l.attempt_id = ${o.attempt_id ?? 0})
