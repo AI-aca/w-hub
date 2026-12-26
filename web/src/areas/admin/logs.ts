@@ -7,16 +7,17 @@ import { failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { cf, condBar, head } from "../../shell/layout";
-import { logDetail, logDetailText, logSearchTerms } from "./log_text";
+import { logDetail, logDetailText, type LogNames, logSearchTerms } from "./log_text";
 import "./admin.css";
 
 interface Log { id: number; at: string; email: string; name: string; workspace_id: string | null; area: string | null; action: string; detail: Record<string, unknown> }
-interface Page { rows: Log[]; actions: string[]; has_more: boolean }
+interface Page { rows: Log[]; actions: string[]; has_more: boolean; names?: LogNames }
 const PAGE = 100;
 
 /** 조건(주소 ?q=&k=&w=&from=&to= 에 남는다) · 받은 줄 · 다음 장 커서 */
 const S = {
   q: "", act: "", ws: "", from: "", to: "",
+  names: {} as LogNames,
   rows: null as Log[] | null, actions: [] as string[], more: false, cursor: 0, busy: false, seq: 0,
   /** 첫 쪽 읽기 실패(빈 목록 '0건·기록이 없습니다'로 보이지 않게 그 자리에 까닭 + [다시 시도], #161) */
   err: "",
@@ -52,8 +53,9 @@ async function loadLogs(app: App, more: boolean): Promise<void> {
     // 다음 장은 서버가 준 마지막 줄 앞부터(아래에서 걸러 내 보이지 않는 줄도 커서에는 친다)
     S.cursor = r.rows.at(-1)?.id ?? S.cursor;
     S.more = r.has_more;
+    S.names = { ...(more ? S.names : {}), ...(r.names ?? {}) };
     const lq = q.toLowerCase();
-    const hit = (x: Log) => !terms.length || [x.email, x.name, x.action, JSON.stringify(x.detail), logDetailText(x.detail, x.area, x.action, app.me)]
+    const hit = (x: Log) => !terms.length || [x.email, x.name, x.action, JSON.stringify(x.detail), logDetailText(x.detail, x.area, x.action, app.me, S.names)]
       .some((t) => (t ?? "").toLowerCase().includes(lq));
     const rows = r.rows.filter(hit);
     if (more) S.rows = [...(S.rows ?? []), ...rows];
@@ -72,7 +74,7 @@ export function logsMain(app: App): TemplateResult {
   const wsName = (id: string | null) => app.me.workspaces.find((w) => w.id === id)?.name ?? "";
   // 휴대폰(767 아래): 내용을 무엇을 칸 아래 줄로 내려 한 칸에(둘러보기 M1 — 따로 두면 누가·무엇을이 폭을 먹어 내용이 옆으로 밀려 안 보임)
   const phone = typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
-  const detail = (r: Log) => html`<span class="log-detail">${logDetail(r.detail, r.area, r.action, app.me)}</span>`;
+  const detail = (r: Log) => html`<span class="log-detail">${logDetail(r.detail, r.area, r.action, app.me, S.names)}</span>`;
   const cols: Col<Log>[] = [
     { key: "at", label: "시각", value: (r) => r.at, cell: (r) => dtcell(r.at) },
     // 누가: 계정 이름(이름이 없는 계정만 이메일). 이메일은 마우스를 올리면 보인다
