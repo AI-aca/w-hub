@@ -17,10 +17,9 @@ import { toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { N } from "./state";
-import { centerName, inputGo, qRows, wrap } from "./results";
+import { centerName, inputGo, qRows, takersOf, wrap } from "./results";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
-import { scoreMark } from "../../../shared/core/naesin_pick";
 
 const GROUP_LABEL: Record<HonorGroup, string> = { 중1: "중1", 중2: "중2", 중3: "중3", 고등: "고등학교" };
 const FULL = 100, BASE = 90;
@@ -147,7 +146,7 @@ export function honorMain(app: App, why?: TemplateResult): TemplateResult {
         <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="우수자 명단"><thead><tr><th>이름</th><th>학교</th><th>학년</th><th>점수</th></tr></thead>
           <tbody>${picked.map(({ r }) => html`<tr><td class="l">${nameCell(r)}</td><td class="l">${r.school_name}</td>
             <td class="c">${r.level}${r.grade}</td><td class="c num">${Number(r.score) >= FULL ? html`<b>${f1(Number(r.score))}</b>` : f1(Number(r.score))}</td></tr>`)}</tbody></table></div></div></div>`, "6+6")
-    : html`${bar}<div class="card nr-mt"><div class="empty blank"><p>${cutText(H.cut)} 학생이 없습니다.</p>${otherExams(app, rows)}${scoreMark(N.marks, { sem: N.sem, period: N.period }) === 0 ? inputGo(app) : nothing}
+    : html`${bar}<div class="card nr-mt"><div class="empty blank"><p>${cutText(H.cut)} 학생이 없습니다.</p>${otherExams(app, rows)}${takersOf(app, { sem: N.sem, period: N.period, school: 0, grade: 0, level: "" }) === 0 ? inputGo(app) : nothing}
       ${shown && !pushWhy ? html`<p class="note full" id="nr-push-why">명단이 비어 [명단으로 홈페이지 보내기]는 꺼져 있습니다.</p>` : nothing}</div></div>`}`);
 }
 

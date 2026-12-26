@@ -1395,7 +1395,7 @@ export const TASKS: Task[] = [
       await point(p, p.locator("aside.side .side-flt").getByRole("button", { name: new RegExp(`^${ui("r-up-1", 2)}`) })); // 칩은 거르기만(누르지 않아도 올릴 수 있음 — 누름 수 3 이하, docs/화면짜임/생기부_누름수.md)
     },
     "r-up-2": async (p) => {
-      // 줄의 [생기부 올리기] = 바로 PDF 고르기 → 고른 파일이 든 창. 반영 학기는 미리 골라 둔 값 그대로(가리키기만)
+      // 줄의 [생기부 올리기] = 바로 PDF 고르기 → 고른 파일이 든 창. 반영 학기는 빈 칸에서 시작(가리키기만)
       await pickPdf(p, stuRow(p, NAMES[1]).getByRole("button", { name: ui("r-up-2", 0), exact: true }), "가상 생기부.pdf");
       await expect(dlg(p).getByRole("button", { name: "다른 파일 고르기", exact: true })).toBeVisible(LOAD);
       await point(p, dlg(p).getByLabel(ui("r-up-2", 1), { exact: true }));

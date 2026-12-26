@@ -31,7 +31,7 @@ export function listAway(app: App, rows: (slice: boolean) => Row[], mark: () => 
   const to: SliceKind = SL.kind === "gifted" ? "sci" : "gifted";
   return yearAway(app, y, nearYear(rows(false), Number(y)), { center, what: KIND_KO[to], after: () => { free(); jump(to); } });
 }
-/** 지원·합격 명단 위 한 줄(찾기 시험 다섯째 B22): 고른 학년도에 없고 다른 학년도에 등록된 학생 수 + 그 학년도로 가는 단추 — 중2 를 등록하면 다음다음 학년도로 들어가 지금 명단에 안 보이던 것.
+/** 입시 네 목록 위 한 줄(지원·합격은 찾기 시험 다섯째 B22, 자소서 · 생기부 · 면접은 일곱째 — 다른 학년도를 고른 채 옮기면 학생이 없어진 줄 앎): 고른 학년도에 없고 다른 학년도에 등록된 학생 수 + 그 학년도로 가는 단추 — 중2 를 등록하면 다음다음 학년도로 들어가 지금 명단에 안 보이던 것.
  *  rows = 이 명단에 나오는 줄(학년도 밖의 센터 · 검색으로만 거른 것). 가면 센터 · 검색만 남기고 나머지 거르기는 푼다(그 학생이 다시 가려지지 않게) */
 export function otherYears(app: App, rows: Row[], mark: () => void): TemplateResult | typeof nothing {
   if (!L.year) return nothing;
@@ -41,7 +41,7 @@ export function otherYears(app: App, rows: Row[], mark: () => void): TemplateRes
   // 글 사이에 묻혀 못 본 사람이 있어(여섯째 B22) 안내 상자로 · 누구인지 눌러 보기 전에 알게 이름 셋까지
   const who = (s: Map<string, string>) => `${[...s.values()].slice(0, 3).join(" · ")}${s.size > 3 ? ` 외 ${s.size - 3}명` : ""}`;
   return html`<div class="callout al-in" role="status" data-testid="other-years" style="margin-bottom:12px"><b>${L.year}학년도에 없는 학생이 다른 학년도에 있습니다</b>
-    ${[...by].sort((a, b) => b[0] - a[0]).map(([y, s]) => html`<button class="btn" title=${who(s)} @click=${async () => { if (await setYear(app, String(y))) { Object.assign(L, { school: "", cls: "", chip: "", sid: "" }); mark(); app.redraw(); } }}>${y}학년도 · ${s.size}명 보기</button><span>${who(s)}</span>`)}</div>`;
+    ${[...by].sort((a, b) => b[0] - a[0]).map(([y, s]) => html`<button class="btn" title=${who(s)} @click=${async () => { if (await setYear(app, String(y))) { Object.assign(L, { school: "", cls: "", chip: "", sid: "", gate: "", stage: "" }); mark(); app.redraw(); } }}>${y}학년도 · ${s.size}명 보기</button><span>${who(s)}</span>`)}</div>`;
 }
 /** 한 학년도만 보는 화면(센터로 거르지 않음): 그 해에 입시 관리 학생이 없으면 같은 안내. 학생을 등록하기 전에 다음 해 것을 미리 만드는 화면이라 그 화면의 글(만드는 법)은 그대로 두고 아래에 붙인다 */
 export const oneYearAway = (app: App, y: string): TemplateResult | null => {
