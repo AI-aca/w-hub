@@ -16,18 +16,19 @@ import { stuName } from "../../shared/ui/stuname";
 import { openDialog } from "../../shared/ui/ui";
 import { classWait, classText, inClass } from "./class_pick";
 import { convNa } from "./conv_bad";
+import { otherExam } from "./cond";
 
 const R = { foldM: false, foldS: false, by: "conv", sort: null as null | { key: string; f: "v" | "rk" | "pct"; asc: boolean } };
 const PCT_NOTE = "백분위는 석차 ÷ 응시자 수입니다(작을수록 상위, 예: 3.0% = 상위 3%).";
 const gradeTag = () => (M.grade ? "_" + (M.grade === "none" ? "학년미입력" : M.grade) : "");
 /** 학생 이름: 명부 학생이면 학생 요약 옆 창를 여는 링크(보존용 기록·센터 밖 학생은 글자만) */
 export const nameLink = (app: App, t: Taker): TemplateResult | string => stuName(labelOf(t), t.student_id && stuSees(app, t.center_id) ? stuHref(app.ws, "mock", t.student_id) : "", { sheet: t.student_id ?? undefined });
-const noRows = (msg: string) => html`<div class="content"><div class="card"><div class="empty">${msg}</div></div></div>`;
-const EMPTY = "입력된 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣고 점수를 입력하세요.";
+/** 응시자가 없는 시험(종합성적 · 순위별 정리 · 성적표): 까닭 + 응시자가 있는 시험으로 가는 단추 */
+export const noTakers = (app: App, s: Sheet, tab: string): TemplateResult => html`<div class="content"><div class="card"><div class="empty">${s.exam.round}차 시험에 입력된 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣고 점수를 입력하세요.${otherExam(app, s.exam.id, tab)}</div></div></div>`;
 
 export function totalMain(app: App, s: Sheet): TemplateResult {
   const k = calcOf(s);
-  if (!k.N) return noRows(EMPTY);
+  if (!k.N) return noTakers(app, s, "total");
   const shownIdx = s.takers.map((_, i) => i).filter((i) => shown(s.takers[i]) && inClass(s.takers[i]));
   const keys: [string, string, number][] = [...k.mA.map((a, i) => ["m" + i, a, k.max.m[i]] as [string, string, number]), ["mt", "수학 합계", k.max.mt],
     ...k.sA.map((a, i) => ["s" + i, a, k.max.s[i]] as [string, string, number]), ["st", "과학 합계", k.max.st], ["tot", "총점", k.max.tot], ["conv", "환산 점수", k.max.ct]];
@@ -68,7 +69,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
 const BY: Record<string, string> = { mt: "수학 석차", st: "과학 석차", tot: "총점(종합) 석차", conv: "환산 석차" };
 export function rankMain(app: App, s: Sheet): TemplateResult {
   const k = calcOf(s);
-  if (!k.N) return noRows(EMPTY);
+  if (!k.N) return noTakers(app, s, "rank");
   const col = k.cols[R.by], gRk = gradeRank(k, col);
   const gN = (g: string) => k.rows.filter((r, i) => r.grade === g && col.rk[i] != null).length;
   const idx = k.rows.map((_, i) => i).filter((i) => col.rk[i] != null && shown(s.takers[i]))

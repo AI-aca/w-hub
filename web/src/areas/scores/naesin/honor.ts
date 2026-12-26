@@ -7,6 +7,7 @@
 //   이름: 늘 가림(김O현). '실제 이름 확인'(화면만)은 관리 권한만(원본은 누구나 — '일부러 다름' D-09, Q-03). 실제 이름일 때 이름을 누르면 학생 요약 옆 창.
 //   홈페이지 규격은 기준이 '90점 이상' 또는 '만점'뿐이다(서버 naesinPushHonorsList 가 그 밖의 값은 거절) → 기준 점수가 90·100 이 아니면 보내기 단추를 막고 까닭을 보인다.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { href, withQ } from "../../../shared/core/route";
 import { stuHref } from "../../../shared/core/sturoute";
 import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorListPreview, maskName, nameDisp, type QRow } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
@@ -131,15 +132,15 @@ export function honorMain(app: App): TemplateResult {
         <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="우수자 명단"><thead><tr><th>이름</th><th>학교</th><th>학년</th><th>점수</th></tr></thead>
           <tbody>${picked.map(({ r }) => html`<tr><td class="l">${nameCell(r)}</td><td class="l">${r.school_name}</td>
             <td class="c">${r.level}${r.grade}</td><td class="c num">${Number(r.score) >= FULL ? html`<b>${f1(Number(r.score))}</b>` : f1(Number(r.score))}</td></tr>`)}</tbody></table></div></div></div>`, "6+6")
-    : html`${bar}<div class="card nr-mt"><div class="empty blank"><p>${cutText(H.cut)} 학생이 없습니다${otherExams()}</p>${scoreMark(N.marks, { sem: N.sem, period: N.period }) === 0 ? inputGo(app) : nothing}
+    : html`${bar}<div class="card nr-mt"><div class="empty blank"><p>${cutText(H.cut)} 학생이 없습니다.</p>${otherExams(app, rows)}${scoreMark(N.marks, { sem: N.sem, period: N.period }) === 0 ? inputGo(app) : nothing}
       ${shown && !pushWhy ? html`<p class="note full" id="nr-push-why">명단이 비어 [명단으로 홈페이지 보내기]는 꺼져 있습니다.</p>` : nothing}</div></div>`);
 }
 
-/** 빈 명단 아래: 이 학년도 다른 시험에 입력된 성적 수(찾기 시험 A07 — 처음 열린 시험이 비어 시험을 바꿔야 하는 줄 몰랐음). 시험은 위 시험 탭에서 고른다 */
-function otherExams(): string {
-  const o = ([[1, "중간"], [1, "기말"], [2, "중간"], [2, "기말"]] as [number, string][])
-    .filter(([sem, p]) => !(sem === N.sem && p === N.period)).map(([sem, p]) => [`${sem}학기 ${p}`, scoreMark(N.marks, { sem, period: p }) ?? 0] as const).filter(([, n]) => n > 0);
-  return o.length ? `. 위 시험 탭에서 다른 시험을 골라 보세요(입력된 성적: ${o.map(([l, n]) => `${l} ${n}명`).join(" · ")})` : "";
+/** 빈 명단 아래: 지금 기준 점수에 드는 학생이 있는 이 학년도의 다른 시험 — 누르면 그 시험(찾기 시험 A07: 글로만 적혀 있어 위 시험 탭을 찾아 다시 골라야 했음). 최근 시험부터 */
+function otherExams(app: App, rows: QRow[]): TemplateResult | typeof nothing {
+  const o = ([[2, "기말"], [2, "중간"], [1, "기말"], [1, "중간"]] as [number, string][]).filter(([sem, p]) => !(sem === N.sem && p === N.period))
+    .map(([sem, p]) => ({ e: `${sem}-${p}`, l: `${sem}학기 ${p}`, n: honorGroups(rows, sem, p, H.cut, H.groups).reduce((a, [, rs]) => a + rs.length, 0) })).filter((x) => x.n > 0);
+  return o.length ? html`<div class="nr-bar" data-testid="honor-others"><span class="note">다른 시험의 ${cutText(H.cut)} 학생</span>${o.map((x) => html`<a class="btn" href=${withQ(href(app.ws, "naesin", "honor"), { ...app.route.q, e: x.e })}>${x.l} · ${x.n}명</a>`)}</div>` : nothing;
 }
 
 // ---- [홈페이지로 보내기](항목 99) ----

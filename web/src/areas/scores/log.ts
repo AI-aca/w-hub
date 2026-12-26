@@ -17,15 +17,17 @@ const v = (x: unknown) => (x == null || x === "" ? "빈칸" : typeof x === "obje
 const SETUP_KO = "모의고사 설정";
 const FILTERS = [{ key: "", label: "전체" }, { key: "score", label: "점수" }, { key: "taker", label: "응시자" }, { key: "setup", label: "모의고사 설정" }];
 
-export function openMockLog(app: App, id: number): void {
+export function openMockLog(app: App, first: number): void {
   if (!can(app, "scores_mock", "editor")) return;
   const adm = can(app, "scores_mock", "admin");
-  const e = M.sheet?.exam.id === id ? M.sheet.exam : null;
+  // 시험마다 따로 남는 기록이라 창 안에서 시험을 고른다(처음 = 보던 시험) — 새 차수를 만들어 두면 그 빈 차수의 내역만 보이던 것(찾기 시험 A22)
+  let id = first;
+  const exams = [...(M.list ?? [])].sort((a, b) => b.school_year - a.school_year || b.round - a.round);
   let next: number | null = null;
-  const sid = (aid: number | null) => (aid == null ? null : M.sheet?.takers.find((t) => t.id === aid)?.student_id ?? null);
+  const sid = (aid: number | null) => (aid == null ? null : (M.sheet?.exam.id === id ? M.sheet : null)?.takers.find((t) => t.id === aid)?.student_id ?? null);
   openHistoryDrawer({
     title: "바뀐 내역",
-    subtitle: e ? `${e.school_year}학년도 ${e.round}차 · ${e.title}` : undefined,
+    pick: { label: "바뀐 내역을 볼 시험", value: String(id), options: exams.map((e): [string, string] => [String(e.id), `${e.school_year}학년도 ${e.round}차 · ${e.title} · ${e.takers}명`]), on: (v) => { id = Number(v); next = null; } },
     filters: FILTERS,
     empty: "바뀐 내역이 없습니다. [성적 입력]·[모의고사 설정]에서 칸을 바꾸면 여기에 남습니다.",
     note: adm ? "새것부터 200건씩 봅니다. 점수 칸의 바뀐 내역(입력·붙여넣기·되돌리기·엑셀 가져오기)은 그 칸이 그 뒤에 또 바뀌지 않았을 때만 되돌릴 수 있습니다. 모의고사 설정 기록은 보기만 합니다."

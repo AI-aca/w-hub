@@ -161,10 +161,10 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
   const sameText = (s: Same) => `${s.name}${s.name_no ? ` (${s.name_no})` : ""}${s.school_name ? ` · ${s.school_name}` : ""} · ${cn(s.center_id)}`;
   const submit = () => void send(app, F, done);
   const body = html`<div class="card" aria-label="여러 명 등록"><div class="cb">
-    ${F.one ? nothing : html`<p class="note" style="margin:0 0 10px">이름만 꼭 넣으면 됩니다. 빈 줄은 건너뜁니다.</p>`}
+    ${F.one ? nothing : html`<p class="note" style="margin:0 0 10px">${oneCenter ? "이름만 꼭 넣으면 됩니다." : "기본 센터와 줄마다 이름은 꼭 넣습니다."} 빈 줄은 건너뜁니다.</p>`}
     ${F.one && !oneCenter ? nothing : html`<div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:10px">
       ${oneCenter ? html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">센터</b>
-        <input aria-label="센터" style="max-width:200px;margin:0" .value=${live(cn(F.center ? Number(F.center) : null))} disabled></label>` : F.one ? nothing : html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">기본 센터</b>
+        <input aria-label="센터" style="max-width:200px;margin:0" .value=${live(cn(F.center ? Number(F.center) : null))} disabled></label>` : F.one ? nothing : html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">기본 센터 *</b>
         <select class="sel" aria-label="기본 센터" style="max-width:200px;margin:0" .value=${live(F.center)} @change=${(e: Event) => { F.center = (e.target as HTMLSelectElement).value; if (F.sci || F.note) { F.note = ""; redraw(); } }}>
           <option value="" disabled ?selected=${!F.center}>고르세요</option>
           ${noCenter ? html`<option value=${NO_CENTER} ?selected=${F.center === NO_CENTER}>(센터 없음)</option>` : nothing}
