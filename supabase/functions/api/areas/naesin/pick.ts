@@ -11,6 +11,7 @@ import { inCenters, requireArea } from "../../lib/perm.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 import { fail, numIn, numOpt } from "../../lib/util.ts";
 import { naesinAdminScope, naesinCenter, naesinCenters, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
+import { homepageReady } from "../../lib/homepage_push.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
 import { naesinYears } from "./exams.ts";
 
@@ -38,7 +39,7 @@ export default [
                                 from exam_analysis.subjects where center_id = any(${ids}) order by center_id, sort, name`;
       const schools = await tx`select id::int as id, center_id::int as center_id, name, level, sort, active
                                from org.schools where workspace_id = ${ws} and center_id = any(${ids}) and level in ('중', '고') order by center_id, level, sort, name`;
-      const out = { ok: true, centers, subjects, schools, years: await naesinYears(tx, ws, ids), marks: null as null | { scores: unknown; papers: unknown } };
+      const out = { ok: true, centers, subjects, schools, years: await naesinYears(tx, ws, ids), push_ready: homepageReady(), marks: null as null | { scores: unknown; papers: unknown } };
       const none = (v: unknown) => v == null || v === "";
       if (none(b.center_id) || none(b.school_year) || none(b.subject)) return out;
       numIn(b.center_id, "센터 번호"); numIn(b.school_year, "학년도"); // 번호 칸(검수 낮음-3) — 범위 검사는 아래 naesinCenter·yearIn

@@ -1,6 +1,7 @@
 // 저장 걷기 — 온라인 진단(작업공간 B): 수동 입력 · 채점 고치기 · 성적표 코멘트.
 //   동작마다: 넣기 → 새로 고침 → 그대로 · 두 창에서 같은 기록을 고침(늦은 쪽은 덮지 않고 충돌 안내) · 서버 오류·끊김 때 거짓 저장됨 없음 + 쓴 것 남음.
 //   자료는 모두 지어낸 가상 자료.
+import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
@@ -11,6 +12,7 @@ import { failShown } from "./toast_kit";
 test.describe.configure({ mode: "serial", timeout: 120_000 }); // 실패 두 번(500·끊김) + 다시 저장 + 새로 고침을 한 시험에서 하므로 기본 30초로는 모자람
 test.beforeAll(resetDb);
 const S: J = {};
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const url = (scr: string) => `/#/${WS}/diag/${scr}?p=${S.p.pid}`;
 let n = 0;
 const ck = () => `e2e${Date.now()}sw${n++}`;
@@ -23,6 +25,9 @@ test("준비: 계정 · 시험지 · 학급 · 제출한 응시 둘 · 수동 �
   await apiCall(request, "diagClassesSave", { grade: "중2", stamp: "0", rows: [{ name: "가상A반", is_below: false }, { name: "가상B반", is_below: false }] }, S.T.owner, WS);
   const q = S.p.q as number[];
   S.a1 = await diagTake(request, S.T.de, S.p.pid, "가상걷기가", { [q[0]]: "2", [q[3]]: "가상 작문 답" }, "가상A반"); // 서술형 → 빈 점수(손으로 매김)
+  // [AI 로 다시 만들기]는 키 · 지시문이 있어야 켜짐 — 시험 DB 에만 가짜 값(AI 응답은 failAction 이 막음)
+  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
+  for (const [key, content] of [["overall", "<<OVERALL>> comment"], ["section", "<<SECTION>> comments"]]) await apiCall(request, "diagPromptSave", { key, content, base: 0 }, S.T.owner, WS);
   S.m1 = (await apiCall(request, "diagManualSave", { paper_id: S.p.pid, client_key: ck(),
     values: { taker_name: "가상수동둘", grade: "중2", class_name: "가상A반", test_date: "2026-03-02", mode: "sections", items: {}, sections: { Reading: 1 } } }, S.T.owner, WS)).id;
 });

@@ -16,6 +16,7 @@ import { redrawViewer, reloadViewer } from "../../shared/ui/paper_viewer";
 import { grow } from "../../shared/ui/textbox";
 import { errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+import { diagAiWhy } from "./ai_why";
 import { can } from "../../shell/app";
 import { type AvgMode, type Comment, commentOf, NOTE_KO, type Rep, V, OVERALL_KO } from "./report_data";
 
@@ -72,7 +73,7 @@ export function below(app: App, key: string): TemplateResult {
         <option value="">(없음)</option>${opts.map((c) => html`<option value=${c} ?selected=${c === picked}>${c}${c === r.recommend ? " (추천)" : ""}</option>`)}</select></label>
       <span class="note">지금 등록: ${a.class_name || "없음"}${r.recommend ? ` · 추천: ${r.recommend}` : ""}</span>
       ${ed ? html`<button class="btn sm" data-testid="diag-report-class-save" ?disabled=${R.busy || picked === a.class_name} @click=${() => void saveClass()}>등록 학급 저장</button>` : nothing}</div>
-    ${ed ? comments(key, r) : nothing}
+    ${ed ? comments(app, key, r) : nothing}
   </div>`;
 }
 
@@ -85,7 +86,7 @@ async function toggleHist(kk: string, kind: string, section: string): Promise<vo
   redrawViewer();
 }
 
-function comments(key: string, r: Rep): TemplateResult {
+function comments(app: App, key: string, r: Rep): TemplateResult {
   const kinds = [{ kind: "overall", section: "", label: OVERALL_KO }, ...SECTIONS.map((s) => ({ kind: "section", section: s, label: r.sections.find((x) => x.key === s)?.ko ?? s })), { kind: "note", section: "", label: NOTE_KO }];
   const k = (kind: string, section: string) => `${key}|${kind}|${section}`;
   /** 칸 하나 저장(판 확인). sug = AI 제안을 그대로 넣기.
@@ -128,9 +129,10 @@ function comments(key: string, r: Rep): TemplateResult {
       reloadViewer();
     } catch (e) { R.err.set(at, errMsg(e)); } finally { R.busy = false; R.aiing = ""; redrawViewer(); }
   };
-  const noScore = r.attempt.total == null;
+  const noScore = r.attempt.total == null, noAi = noScore || !!r.comment_ai; // 누르면 늘 거절되는 단추는 잠그고 까닭을 위에 글로
   return html`<div class="diag-row diag-gap"><b>코멘트 고치기</b><div class="sp"></div>
-      <button class="btn" data-testid="diag-comment-ai" ?disabled=${R.busy || noScore} @click=${() => void ai("")}>${R.aiing === AI_ALL ? "AI 가 만드는 중…" : `AI 로 ${OVERALL_KO}·영역 코멘트 모두 만들기`}</button></div>
+      <button class="btn" data-testid="diag-comment-ai" ?disabled=${R.busy || noAi} @click=${() => void ai("")}>${R.aiing === AI_ALL ? "AI 가 만드는 중…" : `AI 로 ${OVERALL_KO}·영역 코멘트 모두 만들기`}</button></div>
+    ${diagAiWhy(app, r.comment_ai)}
     ${R.err.has(AI_ALL) ? html`<div class="dr-err dr-err-all" role="alert" data-testid="diag-comment-err-all">${R.err.get(AI_ALL)}</div>` : nothing}
     ${kinds.map((c) => {
       const kk = k(c.kind, c.section), cur = commentOf(r, c.kind, c.section), v = R.edit.get(kk) ?? cur?.body ?? "", dirty = R.edit.has(kk) && v !== (cur?.body ?? "");
@@ -138,7 +140,7 @@ function comments(key: string, r: Rep): TemplateResult {
       return html`<div class="dr-edit"><span class="cf-l">${c.label}${cur?.source === "ai" ? html` <span class="chip">AI</span>` : nothing}</span>
         <textarea ${grow()} class="ta-full" aria-label=${c.kind === "overall" ? c.label : `${c.label} 코멘트`} data-testid=${`diag-comment-${id}`} maxlength="10000" .value=${live(v)}
           @input=${(e: Event) => { R.edit.set(kk, (e.target as HTMLTextAreaElement).value); redrawViewer(); }}></textarea>
-        <div class="dr-acts">${c.kind !== "note" ? html`<button class="lnk" data-testid=${`diag-comment-ai-${id}`} ?disabled=${R.busy || noScore} @click=${() => void ai(c.kind === "overall" ? "overall" : c.section)}>${R.aiing === kk ? "AI 가 만드는 중…" : "AI 로 다시 만들기"}</button>` : nothing}
+        <div class="dr-acts">${c.kind !== "note" ? html`<button class="lnk" data-testid=${`diag-comment-ai-${id}`} ?disabled=${R.busy || noAi} @click=${() => void ai(c.kind === "overall" ? "overall" : c.section)}>${R.aiing === kk ? "AI 가 만드는 중…" : "AI 로 다시 만들기"}</button>` : nothing}
           <button class="lnk" data-testid=${`diag-comment-hist-${id}`} aria-expanded=${R.hist.has(kk) ? "true" : "false"} @click=${() => void toggleHist(kk, c.kind, c.section)}>바뀐 내역</button>
           <button class="btn sm pri" ?disabled=${R.busy || !dirty} @click=${() => void saveOne(c.kind, c.section)}>저장</button></div>
         ${R.err.has(kk) ? html`<div class="dr-err" role="alert" data-testid=${`diag-comment-err-${id}`}>${R.err.get(kk)}</div>` : nothing}

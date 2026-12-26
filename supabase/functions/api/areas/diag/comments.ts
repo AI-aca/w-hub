@@ -3,6 +3,7 @@
 //   AI 를 기다리는 동안 DB 연결을 잡지 않는다(after 훅). AI 로 만들면 그 응시의 종합·영역 코멘트를 새 글로 바꾼다(기타사항은 그대로).
 //   AI 자료(원본 generateOverallComment 8345~ · generateSectionComments 8758~ 이 글에 넣던 값): 점수·백분위·성취 수준 + 전체 평균(총점·영역) +
 //   비교 학급(원본 권장학급 = 성적표 화면에서 고른 학급, 그 학급이 미달반이면 최저학급) 평균 + 권장학급 안 총점 백분위(최저학급이면 빈 값 — 원본과 같음).
+//   + 유형별(sub_types) · 난이도별(difficulties 의 n · wrong) 문항 수와 맞은 수(원본 8886~8936 · 8505~8530).
 //   값은 lib/diag_calc.ts 의 계산(allAvg · classAvg · lowestClassName · isBelow · shifts · classUpperPct)으로만 낸다.
 //   학생 이름은 바깥 AI 로 보내지 않는다: 자료의 이름 칸은 자리표 {{이름}}, 받은 글의 자리표를 서버가 이름으로 바꿔 저장한다.
 //   덮어쓰기 막기(검수 Rv278 중간 1): AI 글은 ① 빈 칸·AI 가 쓴 칸이고 ② AI 를 부를 때와 판(ver)이 같을 때만 바로 넣는다. 선생님이 쓴 글이 있는 칸이나
@@ -13,7 +14,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { oneOf, textIn } from "../../lib/bank_data.ts";
-import { allAvg, AVG_KEY, classAvg, classUpperPct, isBelow, lowestClassName, normGrade, SECTION_KO, SECTIONS, shifts } from "../../lib/diag_calc.ts";
+import { allAvg, AVG_KEY, classAvg, classUpperPct, diffCount, isBelow, lowestClassName, normGrade, SECTION_KO, SECTIONS, shifts, subTypeStats, type TypeItem } from "../../lib/diag_calc.ts";
 import { afterAi, aiComments } from "../../lib/diag_ai.ts";
 import { aiText, spacing } from "../../lib/diag_comment_text.ts";
 import { type AttemptRow, attemptOf, classCtx, DIAG, reportOf } from "../../lib/diag_data.ts";
@@ -33,13 +34,15 @@ async function aiData(tx: Tx, ws: string, a: AttemptRow, cls: string) {
   const target = low ? lowestClassName(ctx, grade) : r.chosen || null;
   const avg = target && grade ? classAvg(ctx, target, grade) : null;
   const shift = shifts(ctx, { grade: grade || null, class_name: a.class_name || null }, r.chosen).total;
+  const items = r.items as unknown as TypeItem[];
   return {
     name: NAME_SLOT, grade: r.attempt.grade, total: r.attempt.total, max: r.attempt.max,
     overall: { ...r.overall, avg: all.total },
     sections: r.sections.map((s) => ({ ...s, avg: all[AVG_KEY[s.key]], class_avg: avg?.[s.key] ?? null })),
     compare: { label: low ? "최저학급" : "권장학급", class: target, below: low,
       total_avg: low || !avg ? null : avg.total ?? null, total_pct: low || !target || !grade ? null : classUpperPct(ctx, grade, target, a.total_score, shift) },
-    difficulties: r.difficulties,
+    difficulties: r.difficulties.map((d) => ({ ...d, ...diffCount(items, d.key) })),
+    sub_types: subTypeStats(items), // 유형별 문항 수 · 맞은 수 · 정답률 · 강점/취약(원본 [세부 유형별 현황] · [강점 유형] · [취약 유형])
     wrong: r.items.filter((i) => i.correct === false).map((i) => ({ no: i.no, section: i.section, sub_type: i.sub_type, difficulty: i.difficulty })),
   };
 }

@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { homepageOn } from "./homepage_on";
 import { API, SIGN, WEB } from "./urls";
 import { failShown } from "./toast_kit";
 
@@ -91,6 +92,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepare(page);
+  await homepageOn(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto(qinput(S.ga));

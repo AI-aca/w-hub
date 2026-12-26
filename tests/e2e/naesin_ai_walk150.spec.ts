@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { homepageOn } from "./homepage_on";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -89,6 +90,7 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 1707, height: 960 });
   await prepare(page);
+  await homepageOn(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "내신", exact: true }).click();
@@ -218,6 +220,15 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   if (await again.count()) await again.getByRole("button", { name: "다시 하기" }).click();
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.", { timeout: 60_000 });
   await expect(failToast).toHaveCount(0); // 성공하면 앞의 실패 알림은 접힘
+  // 확정 때 받은 기출 시험 목록에는 총평이 없었다 → 새로 고치지 않고 목록으로 가도 '있음'(전에는 '-' 로 남음)
+  const nav = page.getByRole("navigation", { name: "내신 화면" });
+  await nav.getByRole("link", { name: "기출 시험 목록", exact: true }).click();
+  const li = page.locator(".main table.t");
+  await expect(li.locator("thead th").filter({ hasText: "총평" })).toBeVisible(); // 목록이 그려진 뒤에 칸 차례를 읽음(allTextContents 는 기다리지 않음)
+  const col = (await li.locator("thead th").allTextContents()).findIndex((x) => x.trim().startsWith("총평"));
+  await expect(li.locator("tbody tr").filter({ hasText: "2학년" }).filter({ hasText: "기말" }).locator("td").nth(col)).toHaveText("있음");
+  await nav.getByRole("link", { name: "문항 입력", exact: true }).click();
+  await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.");
   // 총평 글자 수: 600자 넘으면 눈에 띄게(자르지 않고 저장도 막지 않음)
   const cnt = page.getByTestId("sum-count");
   await expect(cnt).toHaveText(`${[..."가상 총평: 개념과 계산이 고르게 출제되었습니다."].length}자`);

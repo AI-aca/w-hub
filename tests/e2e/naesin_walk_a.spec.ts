@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { homepageOn } from "./homepage_on";
 import { API, SIGN, WEB } from "./urls";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
@@ -101,6 +102,7 @@ test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학
   const ctx = await browser.newContext({ baseURL: WEB, viewport: { width: 1707, height: 960 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
   const page = await ctx.newPage();
   await prepare(page);
+  await homepageOn(page);
   await page.goto("/");
   await expect(page.getByRole("button", { name: /Google 계정으로 로그인/ })).toBeVisible({ timeout: 60_000 });
   await loginAs(page, "nwa-adm@test.kr", "가상내신선생");
