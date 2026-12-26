@@ -1001,6 +1001,7 @@ export const TASKS: Task[] = [
       // 가짜 AI 는 총평을 곧바로 끝내 총평 알림이 확정 알림을 갈음할 수 있다(naesin_ai.spec 과 같은 판정)
       await expect(p.locator("#toasts .toast.ok").filter({ hasText: /확정했습니다\(문항 3개\)\.|총평/ }).first()).toBeAttached(LOAD);
       await expect(p.getByRole("table", { name: "문항 입력 표" })).toBeVisible(LOAD);
+      await expect(p.getByLabel(ui("n-paper-4", 0), { exact: true }), "총평 칸에 AI 총평이 들어감").not.toHaveValue("", LOAD); // 안내 글의 '총평 칸에 넣습니다'까지
     },
   } },
   // 한글 변환만: 확정한 가상여중 시험(시험지 정보와 같음 → 미스매칭 없음) 그대로 — 저장된 시험은 바뀌지 않는다. 끝나면 분석을 취소하고 AI 키를 지운다
@@ -1142,7 +1143,8 @@ export const TASKS: Task[] = [
     },
   } },
   // 홈(그림 h-*): 원장 계정의 할 일 카드·줄·이어서 하기 → 열람 계정(USERS.viewer)으로 다시 로그인해 '현황(보기만)'
-  { id: "h-todo", prep: (p) => go(p, mockUrl(S.e2, "total")), steps: {
+  // 새로 읽고 시작: 기출 시험 목록은 받아 둔 것을 다시 쓰는데, AI 총평이 확정보다 늦게 들어오면 '총평' 칸이 '-' 로 남아 h-todo-4 가 때에 따라 달랐다(화면 쪽 흠 — ai_view.ts summaryDone 이 목록을 다시 받지 않음, 총괄에 알림)
+  { id: "h-todo", prep: (p) => go(p, mockUrl(S.e2, "total"), true), steps: {
     // 홈은 진행 판(누르는 것 아님) + 할 일 묶음(항목 117) — 그 일로 가는 길은 묶음의 줄 · [모두 보기]
     "h-todo-1": async (p) => { await click(p, top(p, ui("h-todo-1"))); const k = p.getByRole("region", { name: "진행" }); await expect(k).toBeVisible(LOAD); await point(p, k); await point(p, p.locator(".home-todo .ht-g").first()); },
     "h-todo-2": async (p) => {
@@ -1864,6 +1866,7 @@ export const TASKS: Task[] = [
       await type(p, box, "가상 종합 코멘트입니다. 듣기와 독해가 고르게 좋습니다.");
       await click(p, box.locator("xpath=..").getByRole("button", { name: ui("dg-rep-2", 1), exact: true }));
       await expect(p.locator("#toasts .toast").last()).toContainText("저장", LOAD);
+      await expect(dlg(p).getByText("가상 종합 코멘트입니다.").first(), "성적표에 바로 나옴").toBeVisible(LOAD); // 알림이 뜬 뒤 성적표가 다시 그려진다 — 그 전에 재면 글 지문에 이 줄이 없다
     },
     "dg-rep-3": async (p) => {
       const d = dlg(p);
