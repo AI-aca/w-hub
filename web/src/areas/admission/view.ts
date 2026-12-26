@@ -48,7 +48,7 @@ import { mockMain } from "./mock_iv";
 import { asgMain } from "./assignments";
 import { CLASSES, foTarget, isFo } from "./fowords";
 import { ciqViewDialog } from "./common_iq";
-import { isManage, noFile, waiting, WORK_KO } from "./work"; import { listAway } from "./emptyyear";
+import { isManage, noFile, waiting, WORK_KO } from "./work"; import { listAway, otherYears } from "./emptyyear";
 import { autoYear, defaultYear, openCount, saveYear } from "./yearpick";
 import { onYearPick, yearScreen, yearSel } from "./yearsel";
 import { diagMainBtn, reupLink } from "./upload";
@@ -383,6 +383,7 @@ function listMain(app: App, only = ""): TemplateResult {
     actions: fo && iq && can(app, "admission", "editor") ? html`<button class="btn" @click=${() => ciqViewDialog(can(app, "admission", "admin") ? { href: href(app.ws, "interview", "settings"), go: openCiqTab } : undefined)}>공통면접질문</button>` : undefined })}
     <div class="content">
       ${sci ? infoBar(app, L.withDone, fo ? nothing : kindSeg(app)) : nothing}
+      ${sci && all.length ? otherYears(app, (L.data.rows).filter((r) => (!L.center || String(r.center_id ?? "") === L.center) && inWork(r) && (!L.q.trim() || (r.name + r.school_name + sch(r.school_name)).includes(L.q.trim()))), () => markQ("admission", qOf(true))) : nothing}
       ${fo ? classLine(all) : nothing}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}
       ${L.data.ai || es || iq || fo || sci ? nothing : aiWhy(app, { code: "ai_off", msg: "" }, "AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 관리자에게 AI 키를 넣어 달라고 요청하세요.")}
