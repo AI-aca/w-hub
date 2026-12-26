@@ -141,8 +141,8 @@ test("예상질문 보기(열람): 왼쪽 생기부 기반 질문 · 자소서 �
   await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^아직 없음\d+$/, /^만듦\d+$/, /^답 있음\d+$/, /^답 확인 대기\d+$/]);
   const a = row(page, "가상질갑");
   // 관리가 아닌 계정: 단추 대신 뜻(찾기 시험 A32 — '-'만 보여 질문이 없는 줄 앎). 이 종류는 없고 다른 종류(자소서 기반)에 있으면 문항 칸에 그 수
-  await expect(a.locator("td").nth(5), "생기부 기반(과학고용) 질문 없음 — 열람은 [질문 만들기] 없이 '아직 없음 · 관리가 만듦'").toHaveText("아직 없음 · 관리가 만듦");
-  await expect(a.locator("td").nth(6)).toHaveText(/^다른 종류 \d+문항$/);
+  await expect(a.locator("td").nth(5), "생기부 기반(과학고용) 질문 없음 — 열람은 [질문 만들기] 없이 이 종류만 없다고").toHaveText("생기부 질문만 없음");
+  await expect(a.locator("td").nth(6)).toHaveText(/^자소서 질문 \d+개$/);
   // 왼쪽 [자소서 기반 질문]으로 옮겨도 고른 탭(과학고)은 그대로
   await page.locator(".side").getByRole("link", { name: "자소서 기반 질문" }).click();
   await expect(page.getByRole("heading", { name: "자소서 기반 질문" })).toBeVisible();

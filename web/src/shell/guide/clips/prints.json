@@ -7877,7 +7877,7 @@
   "button[button]:보낼 수 있음",
   "button:삭제",
   "button:취소",
-  "button:저장"
+  "button:승인하고 저장"
  ],
  "a-user-3": [
   "a:W-HUB",
@@ -7924,7 +7924,7 @@
   "button[button]:보낼 수 있음",
   "button:삭제",
   "button:취소",
-  "button:저장"
+  "button:승인하고 저장"
  ],
  "a-user-4": [
   "a:W-HUB",

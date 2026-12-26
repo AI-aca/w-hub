@@ -73,13 +73,19 @@ function sliceCell(app: App, r: Row, part: "q" | "n" | "a"): TemplateResult {
   const go = admHref(app.ws, r.student_id, "interview", String(r.track_id));
   const open = (e: Event) => { e.stopPropagation(); if (sameTab(e)) openSlice(r, true); };
   // 이 묶음이 없어도 다른 묶음(다른 종류 · 다른 학교 기준)에 질문이 있으면 그 수를 적는다 — "-"만 보고 질문이 없는 줄 알던 것(찾기 시험 A32). 줄을 누르면 질문이 있는 쪽이 열린다(openSlice)
-  const elsewhere = set ? 0 : Object.entries(x?.sets ?? {}).reduce((n, [k, v]) => n + (k !== key ? v?.count ?? 0 : 0), 0);
-  if (part === "n") return set ? html`<span data-act="iq-count">${set.count}문항 · 답 ${x?.answered?.[key] ?? 0}</span>` : elsewhere ? html`<span class="note" data-act="iq-elsewhere" title="줄을 누르면 질문이 있는 쪽을 엽니다">다른 종류 ${elsewhere}문항</span>` : DASH;
+  //   '다른 종류 2문항'은 무엇이 있다는 것인지 읽히지 않아 '자소서 질문 2개'처럼 이름을 적는다(찾기 시험 넷째 A32). 같은 종류의 다른 학교 기준이면 기준 이름까지
+  const others = set ? [] : Object.entries(x?.sets ?? {}).filter(([k, v]) => k !== key && (v?.count ?? 0) > 0).map(([k, v]) => {
+    const kind: IqKind = k.startsWith("ps") ? "ps" : "record";
+    return `${IQ_KO[kind]} 질문${kind === SL.iq ? `(${BASIS_KO[k.endsWith("_gifted") ? "gifted" : ""]})` : ""} ${v!.count}개`;
+  });
+  if (part === "n") return set ? html`<span data-act="iq-count">${set.count}문항 · 답 ${x?.answered?.[key] ?? 0}</span>` : others.length ? html`<span class="note" data-act="iq-elsewhere" title="줄을 누르면 질문이 있는 쪽을 엽니다">${others.join(" · ")}</span>` : DASH;
   if (part === "a") return set ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${open}>답 확인</a>` : DASH;
   // 관리가 아닌 계정: 단추 대신 뜻(만듦 · 아직 없음 — 만들기는 관리). 전에는 "-"만 보여 질문이 없는 줄로 읽혔다(찾기 시험 A32)
-  return run ? html`<span class="chip info">만드는 중</span>` : !can(app, "admission", "admin") ? (set ? html`<span class="note" data-act="iq-made">만듦</span>` : html`<span class="note" data-act="iq-none" title="예상질문은 입시 관리 권한이 있는 분이 만듭니다">아직 없음 · 관리가 만듦</span>`)
+  return run ? html`<span class="chip info">만드는 중</span>` : !can(app, "admission", "admin") ? (set ? html`<span class="note" data-act="iq-made">만듦</span>` : html`<span class="note" data-act="iq-none" title="예상질문은 입시 관리 권한이 있는 분이 만듭니다">${others.length ? `${IQ_KO[SL.iq || "record"]} 질문만 없음` : "아직 없음 · 관리가 만듦"}</span>`)
     : set && (x?.answered?.[key] ?? 0) > 0 && accessOf(app, "admission")?.role !== "owner" ? html`<span class="note" data-act="iq-redo-blocked">답이 있어 다시 만들 수 없음</span>`
     : set ? html`<button class="btn sm" data-act="iq-redo" ?disabled=${redoing === r.track_id} @click=${(e: Event) => { e.stopPropagation(); void redo(app, r); }}>다시 만들기</button>`
+    // 생기부 파일이 없으면 들어가도 [질문 만들기]가 꺼져 있으므로 목록에서 까닭을 먼저 적는다(찾기 시험 A33). 줄 · 글을 누르면 그 학생 면접 화면
+    : SL.iq === "record" && !r.files ? html`<a class="note" data-act="iq-need-rec" href=${go} @click=${open} title="생기부를 올리면 질문을 만들 수 있습니다">생기부 필요</a>`
     : html`<a class="btn sm" data-act="iq-make" href=${go} @click=${open}>질문 만들기</a>`;
 }
 let redoing = 0;

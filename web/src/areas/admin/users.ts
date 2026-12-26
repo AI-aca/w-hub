@@ -2,7 +2,7 @@
 import { PUSH_AREA } from "../../shared/ui/homepage_push";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
-import { areaRank } from "../../shared/core/menu";
+import { areaRank, MENUS } from "../../shared/core/menu";
 import type { AreaDef, Center, Role, Workspace } from "../../shared/core/types";
 import { ROLE_KO } from "../../shared/core/types";
 import { ask, dtcell, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
@@ -86,6 +86,12 @@ function ownerGuard(app: App, u: User | null, users: User[]): string {
   return last ? "승인된 원장이 이 계정 하나뿐입니다. 원장 권한을 끄거나 상태를 바꾸거나 삭제하려면 먼저 다른 계정을 원장으로 승인해 주세요." : "";
 }
 
+/** 권한 이름(분석 · 수업…)이 위 띠 메뉴 이름과 다르면 그 메뉴를 같이 적는다(찾기 시험 A46 — 어느 화면의 권한인지 모름) */
+function menuHint(a: AreaDef): TemplateResult | typeof nothing {
+  const names = MENUS.filter((m) => m.areas.includes(a.area)).map((m) => m.name);
+  return names.length && names.join() !== a.name ? html`<div class="note" style="word-break:keep-all">메뉴 ${names.join(" · ")}</div>` : nothing;
+}
+
 function editUser(app: App, u: User | null): void {
   const d = S.users;
   if (!d) return;
@@ -98,6 +104,8 @@ function editUser(app: App, u: User | null): void {
   const stamp = u?.stamp ?? "";
   const guard = ownerGuard(app, u, d.users);
   let busy = false, changed = "", err: FormErr | null = null;
+  // 승인 대기 계정은 상태가 '승인'으로 골라진 채 열린다 — 아직 승인 전이라는 것과 저장해야 승인된다는 것을 단추 · 상태 칸에(찾기 시험 A46)
+  const wait = u?.status === "pending";
   const dlg = u ? "계정 고치기" : "계정 추가";
   const row = (a: AreaDef, redraw: () => void) => {
     const k = a.workspace_id + "/" + a.area;
@@ -118,7 +126,7 @@ function editUser(app: App, u: User | null): void {
       redraw();
     };
     return html`<div class="perm-row" data-area=${a.area}>
-      <div><b>${a.name}</b>${a.ready ? nothing : html`<span class="chip" title="아직 위쪽 메뉴에 나오지 않는 영역입니다. 권한은 미리 줄 수 있습니다.">메뉴에 안 보임</span>`}</div>
+      <div><b>${a.name}</b>${menuHint(a)}${a.ready ? nothing : html`<span class="chip" title="아직 위쪽 메뉴에 나오지 않는 영역입니다. 권한은 미리 줄 수 있습니다.">메뉴에 안 보임</span>`}</div>
       <div class="seg" role="group" aria-label=${a.name + " 권한"}>${(a.area === PUSH_AREA ? ["", "admin"] as const : ["", "viewer", "editor", "admin"] as const).map((r) => html`
         <button type="button" class=${(m?.role ?? "") === r ? "on" : ""} @click=${() => setRole(r)}>${!r ? "없음" : a.area === PUSH_AREA ? "보낼 수 있음" : ROLE_KO[r]}</button>`)}</div>
       <div class="cens">${a.uses_centers && m ? html`<button type="button" class=${m.center_ids ? "" : "on"} @click=${() => togC(null)}>전체 센터</button>
@@ -181,7 +189,7 @@ function editUser(app: App, u: User | null): void {
         <label class="fld"><span>이름 (60자까지)</span><input data-f="name" aria-invalid=${err?.field === "name" ? "true" : "false"} style=${err?.field === "name" ? BAD : ""}
           .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "name")}</label>
         <label class="fld"><span>상태</span><select aria-label="상태" @change=${(e: Event) => { f.status = (e.target as HTMLSelectElement).value as User["status"]; redraw(); }}>
-          ${(["approved", "pending", "blocked"] as const).map((s) => html`<option value=${s} ?selected=${f.status === s}>${STATUS_KO[s]}</option>`)}</select></label>
+          ${(["approved", "pending", "blocked"] as const).map((s) => html`<option value=${s} ?selected=${f.status === s}>${STATUS_KO[s]}</option>`)}</select>${wait ? html`<small class="note">지금은 승인 대기 — 저장해야 바뀝니다</small>` : nothing}</label>
         <label class="fld"><span>원장 권한</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" aria-label="원장 권한" .checked=${f.is_owner}
           @change=${(e: Event) => { f.is_owner = (e.target as HTMLInputElement).checked; redraw(); }}>모든 영역·관리 메뉴</span></label>
       </div>
@@ -190,6 +198,6 @@ function editUser(app: App, u: User | null): void {
       <p class="note" style="margin-bottom:0">열람 = 보기만 · 입력 = 넣기·고치기 · 관리 = 보관·설정까지. 센터를 고르면 그 센터 학생만 보입니다. 홈페이지 보내기는 다른 영역의 관리 권한과 따로 켭니다.</p>
     </div>
     <div class="df">${u ? html`<button class="btn bad" style="margin-right:auto" ?disabled=${busy} @click=${() => del(close, redraw)}>삭제</button>` : nothing}
-      <button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`;
+      <button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>${wait && f.status === "approved" ? "승인하고 저장" : "저장"}</button></div>`;
   }, { dirty: () => shot() !== snap, leave: savingLeave(() => busy) });
 }

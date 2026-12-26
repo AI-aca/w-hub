@@ -6,7 +6,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
 import { type Adm, GROUPS, isSchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
-import { termPeriods } from "../../lib/report_periods.ts";
+import { latestWin, termPeriods } from "../../lib/report_periods.ts";
 import { novData } from "../class/report_more.ts";
 import { actionPlan, chartNote, fuSummary, hwLetter, mockTable, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
 import { mean, testWord } from "../../lib/weekly_eval.ts";
@@ -41,14 +41,14 @@ async function oldCut(tx: Tx, termId: number) {
 }
 
 export default [
-  /** 리포트(차수 k): 한 반 학생 모두의 리포트 자료. k 없으면 1차. 모의가 3회 미만이면 차수가 없다. */
+  /** 리포트(차수 k): 한 반 학생 모두의 리포트 자료. k 없으면 점수가 들어온 가장 최근 기간(latestWin). 모의가 3회 미만이면 차수가 없다. */
   defineAction({
     name: "reportData", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
       const [term] = await tx`select ends_on::text as ends_on from class.terms where id = ${t.id}`;
       const classId = numMsg(body.class_id, "반을 골라 주세요."); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400) — evalClass 와 같음
-      const kIn = numOpt(body.k, "차수", 0); // 없거나 0 이면 첫 차수(전과 같음). 참·거짓·배열·글자는 400(차수 없어도 먼저 검사)
+      const kIn = numOpt(body.k, "차수", 0); // 없거나 0 이면 가장 최근 기간. 참·거짓·배열·글자는 400(차수 없어도 먼저 검사)
       const P = await termPre(tx, t), W = P.world;
       // 리포트 기간(0044): 저장본이 없으면 3회씩(windowsOf · 3k-2~3k — 바꾸기 전과 같은 값), 있으면 그 기간의 회차
       const TP = await termPeriods(tx, t.id, W.rounds, term?.ends_on ?? null), wins = TP.wins;
@@ -63,7 +63,7 @@ export default [
         return { ok: true, nov: true, wins: kwins, k: 0, win: null, periods, saved: TP.saved, mockCount: W.rounds.length, ...N };
       }
       if (!kwins.length) return { ok: true, wins: [], k: 0, win: null, students: [], reports: [], mockCount: W.rounds.length, periods, saved: TP.saved };
-      const w = kwins.find((x) => x.k === kIn) ?? kwins[0];
+      const w = kwins.find((x) => x.k === kIn) ?? latestWin(kwins, W.rounds);
       const k = w.k, R = TP.roundsOf(k), a = Math.min(...R), b = Math.max(...R);
       const RR = TP.saved ? R : undefined, pname = TP.saved ? TP.list.find((p) => p.no === k)?.name : undefined;
       const d = await evalData(tx, t.id, t.course_id, classId, { upto: w.upto, pre: P });
