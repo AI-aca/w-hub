@@ -23,8 +23,8 @@ export const NAESIN_SCREENS = [{ key: "input", label: "성적 입력" }, { key: 
 
 let openedLogHash = "";
 
-/** tab = 주소의 화면 키, cond = 조건 줄(둘 다 shell/naesin.ts 가 정해 넘김) */
-export function naesinView(app: App, tab: string, cond: () => TemplateResult): View {
+/** tab = 주소의 화면 키, cond = 조건 줄, why = 고른 시험을 따라오지 않은 까닭 한 줄(우수자 명단) — shell/naesin.ts 가 정해 넘김 */
+export function naesinView(app: App, tab: string, cond: () => TemplateResult, why?: TemplateResult): View {
   if (N.ws !== app.ws) { if (N.ws) clearQueue("작업공간을 바꿔"); resetN(app.ws); resetResults(); }
   // 읽기 실패(처음 받기·목록·시험 한 장·첫 화면 기록 점): 까닭 + [다시 시도](그 자리만 다시 받음, #161 — 전에는 글만 있고 다시 시도가 없었다)
   if (N.err) return { main: html`${head({ title: "내신" })}<div class="content">${failHere(N.err, () => { N.err = ""; N.listKey = ""; N.sheetKey = ""; N.marksKey = ""; app.redraw(); })}</div>` };
@@ -45,10 +45,10 @@ export function naesinView(app: App, tab: string, cond: () => TemplateResult): V
   }
   if (N.subject && N.sheetKey !== keyOf()) void loadSheet(app);
   else ensureWatch(app);
-  return { main: main(app, tab, cond()) };
+  return { main: main(app, tab, cond(), why) };
 }
 
-function main(app: App, want: string, cond: TemplateResult): TemplateResult {
+function main(app: App, want: string, cond: TemplateResult, why?: TemplateResult): TemplateResult {
   // 옛 주소 #/…/naesin/log 는 성적 입력으로 열고 바뀐 내역 옆 창을 띄운다
   const fromLog = want === "log";
   const tab = NAESIN_SCREENS.some((t) => t.key === want) ? want : "input";
@@ -80,7 +80,7 @@ function main(app: App, want: string, cond: TemplateResult): TemplateResult {
   if (tab === "stats") return html`${hd}${statsMain(app)}`;
   if (tab === "school") return html`${hd}${schoolMain(app)}`;
   if (tab === "student") return html`${hd}${studentMain(app)}`;
-  if (tab === "honor") return html`${hd}${honorMain(app)}`;
+  if (tab === "honor") return html`${hd}${honorMain(app, why)}`;
   markStale();
   const s = N.sheet;
   if (!s || N.loading) return html`${hd}<div class="loading">불러오는 중…</div>`;

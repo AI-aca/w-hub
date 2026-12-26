@@ -2,6 +2,7 @@
 // 보기 = 입력 권한, 되돌리기 = 관리(담당 센터). 서버 mockLog v2 가 종류·칸 이름(한국어)과 되돌릴 수 있는지(can_undo)를 준다 — 엑셀 가져오기 기록도 되돌릴 수 있다.
 // 되돌리기 규칙은 그대로(그 칸이 그 뒤에 또 바뀌지 않았을 때만, 서버가 막음). 되돌린 것도 기록에 남아 다시 되돌릴 수 있다.
 import { api } from "../../shared/core/api";
+import { parseRoute } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { type HistoryRow, openHistoryDrawer } from "../../shared/ui/history_drawer";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
@@ -17,12 +18,30 @@ const v = (x: unknown) => (x == null || x === "" ? "빈칸" : typeof x === "obje
 const SETUP_KO = "모의고사 설정";
 const FILTERS = [{ key: "", label: "전체" }, { key: "score", label: "점수" }, { key: "taker", label: "응시자" }, { key: "setup", label: "모의고사 설정" }];
 
-export function openMockLog(app: App, first: number): void {
-  if (!can(app, "scores_mock", "editor")) return;
+const recent = () => [...(M.list ?? [])].sort((a, b) => b.school_year - a.school_year || b.round - a.round);
+/** 먼저 볼 시험(찾기 시험 다섯째 A22): 사람이 시험 칸에서 고른 시험은 그대로. 아니면 보던 시험, 거기 바뀐 것이 없으면 바뀐 것이 있는 가장 최근 시험(보던 학년도 먼저).
+ *  '시험 만들기' 한 줄뿐인 시험은 바뀐 것이 없는 시험으로 친다(새 차수를 만들기만 하면 그 줄이 남아 0명인 새 차수가 먼저 열렸다) */
+async function firstLog(seen: number): Promise<number> {
+  if (M.hand === seen) return seen;
+  try {
+    const all = recent(), y = all.find((e) => e.id === seen)?.school_year, near = [...all.filter((e) => e.school_year === y), ...all]; // 보던 학년도 안에서 먼저
+    for (const id of new Set([seen, ...near.map((e) => e.id)])) {
+      if ((await api<{ rows: Row[] }>("mockLog", { id, v: 2, limit: 2 })).rows.some((r) => r.kind !== "exam_create")) return id;
+    }
+  } catch { /* 못 받으면 보던 시험으로 연다(까닭과 [다시 시도]는 창이 보인다) */ }
+  return seen;
+}
+let finding = false;
+const spot = () => { const r = parseRoute(); return [r.ws, r.menu, ...r.parts].join("/"); };
+export async function openMockLog(app: App, seen: number): Promise<void> {
+  if (finding || !can(app, "scores_mock", "editor")) return;
+  finding = true;
+  const at = spot(), first = await firstLog(seen).finally(() => { finding = false; });
+  if (spot() !== at) return; // 찾는 사이 다른 화면으로 갔으면 열지 않는다
   const adm = can(app, "scores_mock", "admin");
-  // 시험마다 따로 남는 기록이라 창 안에서 시험을 고른다(처음 = 보던 시험) — 새 차수를 만들어 두면 그 빈 차수의 내역만 보이던 것(찾기 시험 A22)
+  // 시험마다 따로 남는 기록이라 창 안에서 시험을 고른다(처음 = firstLog) — 새 차수를 만들어 두면 그 빈 차수의 내역만 보이던 것(찾기 시험 A22)
   let id = first;
-  const exams = [...(M.list ?? [])].sort((a, b) => b.school_year - a.school_year || b.round - a.round);
+  const exams = recent();
   let next: number | null = null;
   const sid = (aid: number | null) => (aid == null ? null : (M.sheet?.exam.id === id ? M.sheet : null)?.takers.find((t) => t.id === aid)?.student_id ?? null);
   openHistoryDrawer({

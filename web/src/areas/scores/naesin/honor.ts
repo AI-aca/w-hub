@@ -9,7 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href, withQ } from "../../../shared/core/route";
 import { stuHref } from "../../../shared/core/sturoute";
-import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorListPreview, maskName, nameDisp, type QRow } from "../../../shared/core/naesin_calc";
+import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorListPreview, isValid, maskName, nameDisp, type QRow } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
 import { duo } from "../../../shared/ui/duo";
 import { openHonorsListPushModal, PUSH_AREA, PUSH_DENIED, type PushOutcome } from "../../../shared/ui/homepage_push";
@@ -47,6 +47,21 @@ export function applyHonorQ(q: Record<string, string>, ws: string, center: numbe
   H.key = `${ws}|${center}`;
 }
 
+const SLOTS_NEW = ["2-기말", "2-중간", "1-기말", "1-중간"]; // 최근 시험부터
+const honorN = (rows: QRow[], e: string): number => honorGroups(rows, Number(e.split("-")[0]), e.split("-")[1], H.cut, H.groups).reduce((a, [, rs]) => a + rs.length, 0);
+/** 이 화면을 처음 열 때의 시험(찾기 시험 A07): 들고 온 시험(base)에 지금 기준에 드는 학생이 있으면 그대로, 없으면 이 학년도에서 그런 학생이 있는 가장 최근 시험.
+ *  한 시험도 없을 때만 점수가 있는 가장 최근 시험. 자료를 받는 중이거나 없으면 null(정하지 않음) */
+export function honorExam(app: App, base: string): { to: string; why: string } | null {
+  follow(app.ws, N.center);
+  const rows = qRows(app, false);
+  if (!rows?.length) return null;
+  const ko = (e: string) => e.replace("-", "학기 "), order = [base, ...SLOTS_NEW];
+  const hit = order.find((e) => honorN(rows, e) > 0);
+  if (hit) return { to: hit, why: `${ko(base)}에는 ${cutText(H.cut)} 학생이 없어, 있는 시험 가운데 가장 최근인 ${ko(hit)}을 열었습니다.` };
+  const to = order.find((e) => rows.some((r) => `${r.semester}-${r.period}` === e && isValid(r))) ?? base;
+  return { to, why: `${ko(base)}에는 점수가 없어, 점수가 있는 가장 최근 시험(${ko(to)})을 열었습니다.` };
+}
+
 /** 기준 점수 칸: 0~100, 소수 한 자리까지(점수 칸 규칙과 같음). 틀린 값은 알리고 앞 값으로 돌린다 */
 function setCut(app: App, raw: string, el?: HTMLInputElement): void {
   const v = Number(raw);
@@ -75,7 +90,7 @@ export function honorPushBtn(app: App): TemplateResult | undefined {
     @click=${() => pushHonorsList(app, centerName())}>명단으로 홈페이지 보내기</button>`;
 }
 
-export function honorMain(app: App): TemplateResult {
+export function honorMain(app: App, why?: TemplateResult): TemplateResult {
   const rows = qRows(app, false);
   if (!rows) return html`<div class="loading">불러오는 중…</div>`;
   follow(app.ws, N.center);
@@ -123,7 +138,7 @@ export function honorMain(app: App): TemplateResult {
         <b>실제 이름 확인 (화면만)</b></label>` : html`<span class="note">이름은 가려서 보입니다(실제 이름 확인은 관리 권한).</span>`}
       ${shown && pushWhy && (subjOk || !canPush) ? html`<span class="note" id="nr-push-no">${pushWhy}</span>` : nothing}
     </div></div></div>`;
-  return wrap(n ? duo([bar, html`
+  return wrap(html`${why ?? nothing}${n ? duo([bar, html`
       <div class="card"><div class="ch"><h3>학교별</h3><span class="note">${schools.length}곳 · 줄을 누르면 명단을 그 학교만으로</span></div>
         <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="학교별 우수자 수"><thead><tr><th>학교</th>${on.map((g) => html`<th>${GROUP_LABEL[g]}</th>`)}<th>모두</th></tr></thead>
           <tbody>${schools.map(([s, c]) => { const id = idOf.get(s) ?? 0, on1 = filtered && H.school === id; return html`<tr class=${on1 ? "click pick" : "click"} tabindex="0" aria-pressed=${on1 ? "true" : "false"}
@@ -133,13 +148,12 @@ export function honorMain(app: App): TemplateResult {
           <tbody>${picked.map(({ r }) => html`<tr><td class="l">${nameCell(r)}</td><td class="l">${r.school_name}</td>
             <td class="c">${r.level}${r.grade}</td><td class="c num">${Number(r.score) >= FULL ? html`<b>${f1(Number(r.score))}</b>` : f1(Number(r.score))}</td></tr>`)}</tbody></table></div></div></div>`, "6+6")
     : html`${bar}<div class="card nr-mt"><div class="empty blank"><p>${cutText(H.cut)} 학생이 없습니다.</p>${otherExams(app, rows)}${scoreMark(N.marks, { sem: N.sem, period: N.period }) === 0 ? inputGo(app) : nothing}
-      ${shown && !pushWhy ? html`<p class="note full" id="nr-push-why">명단이 비어 [명단으로 홈페이지 보내기]는 꺼져 있습니다.</p>` : nothing}</div></div>`);
+      ${shown && !pushWhy ? html`<p class="note full" id="nr-push-why">명단이 비어 [명단으로 홈페이지 보내기]는 꺼져 있습니다.</p>` : nothing}</div></div>`}`);
 }
 
 /** 빈 명단 아래: 지금 기준 점수에 드는 학생이 있는 이 학년도의 다른 시험 — 누르면 그 시험(찾기 시험 A07: 글로만 적혀 있어 위 시험 탭을 찾아 다시 골라야 했음). 최근 시험부터 */
 function otherExams(app: App, rows: QRow[]): TemplateResult | typeof nothing {
-  const o = ([[2, "기말"], [2, "중간"], [1, "기말"], [1, "중간"]] as [number, string][]).filter(([sem, p]) => !(sem === N.sem && p === N.period))
-    .map(([sem, p]) => ({ e: `${sem}-${p}`, l: `${sem}학기 ${p}`, n: honorGroups(rows, sem, p, H.cut, H.groups).reduce((a, [, rs]) => a + rs.length, 0) })).filter((x) => x.n > 0);
+  const o = SLOTS_NEW.filter((e) => e !== `${N.sem}-${N.period}`).map((e) => ({ e, l: e.replace("-", "학기 "), n: honorN(rows, e) })).filter((x) => x.n > 0);
   return o.length ? html`<div class="nr-bar" data-testid="honor-others"><span class="note">다른 시험의 ${cutText(H.cut)} 학생</span>${o.map((x) => html`<a class="btn" href=${withQ(href(app.ws, "naesin", "honor"), { ...app.route.q, e: x.e })}>${x.l} · ${x.n}명</a>`)}</div>` : nothing;
 }
 

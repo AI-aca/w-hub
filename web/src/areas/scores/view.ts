@@ -51,7 +51,7 @@ let relisted = 0;
 
 /** 센터끼리 견준 통계(자리는 성적 추이 › 센터 탭 그대로)로 가는 길 — 성적 보기 첫 화면들에서(찾기 시험 A20: 종합성적 · 순위별 정리를 거쳐 찾음) */
 const centerBtn = (app: App, id: number) => html`<a class="btn" data-act="to-center-trend" href=${withQ(href(app.ws, "mock", String(id), "trend"), { ...qOf(), m: "center", w: "", b: "" })} title="성적 추이 › 센터 탭: 센터마다 평균을 차수별로 견줍니다">센터별 비교</a>`;
-const logBtn = (app: App, s: Sheet | null) => s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openMockLog(app, s.exam.id)}>바뀐 내역</button>` : nothing;
+const logBtn = (app: App, s: Sheet | null) => s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => void openMockLog(app, s.exam.id)}>바뀐 내역</button>` : nothing;
 const makeBtn = (app: App) => can(app, AREA, "admin") ? html`<button class="btn pri" @click=${() => createDialog(app)}>+ 새 시험 만들기</button>` : undefined;
 
 /** 새 시험 기본 제목 — 서버 기본값(lib/mock_data.ts defaultTitle)과 같게: 작업공간 이름 + 전국 모의고사, 이름이 비면 '전국 모의고사' */
@@ -98,7 +98,7 @@ export function mockView(app: App): View {
   const s = M.id === id ? M.sheet : null;
   // 옛 주소 …/log: 성적 입력 + 바뀐 내역 옆 창(한 번만)
   // 주소를 …/input 으로 바꿔 둔다(이벤트 없이) → 닫은 뒤 조건 줄을 바꿔도 옆 창이 다시 열리지 않는다
-  if (want0 === "log" && s) { history.replaceState(history.state, "", mockHref(app, id, "input")); queueMicrotask(() => openMockLog(app, id)); }
+  if (want0 === "log" && s) { history.replaceState(history.state, "", mockHref(app, id, "input")); queueMicrotask(() => void openMockLog(app, id)); }
   const centers = s ? [...new Set(s.takers.filter(visible).map((t) => t.center).filter(Boolean))] : [];
   const past = !!s?.takers.some(isPast);
   const body: TemplateResult = tab === "trend" ? trendMain(app) : tab === "manage" ? manageMain(app)
