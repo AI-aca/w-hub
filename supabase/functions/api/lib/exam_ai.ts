@@ -7,6 +7,7 @@ import type { Tx } from "./db.ts";
 import { Fail, fail } from "./util.ts";
 import { encodeBase64 } from "./b64.ts";
 import { type AiBlock, AI_OFF_MSG, aiErr, aiKey, type AiKey, blockedOf, geminiRaw, JSON_BAD, type Part } from "./admission_ai.ts";
+import type { AiFeat } from "./ai_models.ts";
 import { cleanNo } from "./hwpx/tidy.ts";
 import { latexText } from "./exam_ai_text.ts";
 import { cleanUnit, countBy, diffRank, type Entry, PAPER_LIMIT, QF, type Question } from "./paper_calc.ts";
@@ -61,8 +62,8 @@ export async function examBlock(tx: Tx, ws: string, layout: string, mode = "full
 }
 
 /** 단계마다 지시문·키를 읽는다(없으면 멈춤) */
-export async function stepPrompts(tx: Tx, ws: string, keys: ExamKey[]): Promise<{ key: AiKey; text: Record<string, string>; vers: Record<string, number> }> {
-  const key = await aiKey(tx);
+export async function stepPrompts(tx: Tx, ws: string, feat: AiFeat, keys: ExamKey[]): Promise<{ key: AiKey; text: Record<string, string>; vers: Record<string, number> }> {
+  const key = await aiKey(tx, feat);
   if (!key) fail(AI_OFF_MSG, 409, "ai_off");
   const p = await examPrompts(tx, ws, keys), miss = keys.filter((k) => !p.text[k]);
   if (miss.length) fail(`시험지 AI 분석 지시문이 아직 없습니다(${miss.map((k) => EXAM_KEY_KO[k]).join(", ")}).`, 409, "prompt_missing");
