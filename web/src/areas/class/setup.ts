@@ -9,7 +9,7 @@ import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui"
 import { failHere } from "../../shared/ui/net";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { classes, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, terms } from "./state";
+import { badDates, classes, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
 import { letterTextsCard } from "./syllabus";
 import { innerTabs } from "./inner";
@@ -68,6 +68,8 @@ function patchMeta(kind: Kind, row: Record<string, unknown>): void {
 /** 있는 항목 고치기: 바뀐 칸만 차례로 setupCell. 충돌이면 창으로 묻고, 내 값이면 지금 값을 from 으로 다시 */
 async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: Record<string, unknown>, close: () => void, sent?: () => void): Promise<boolean> {
   const changed = FIELDS[kind].filter((k) => norm(k, f[k]) !== norm(k, cur[k]));
+  // 학기를 뒤로 미룰 때는 끝나는 날부터: 시작일을 먼저 보내면 아직 옛 끝나는 날보다 늦어 서버가 막는다
+  if (kind === "term" && badDates(String(f.starts_on ?? ""), String(cur.ends_on ?? ""))) changed.sort((a, b) => Number(b === "ends_on") - Number(a === "ends_on"));
   if (!changed.length) return true;
   let kept = 0, resort = false;
   try {
@@ -156,8 +158,9 @@ function rankPick(f: Record<string, unknown>, st: { newGrp: boolean }, redraw: (
 
 function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
   const f: Record<string, unknown> = { name: "", sort: 0, category: "수학", emoji: "", starts_on: "", ends_on: "", active: true, ...(kind === "class" ? { homeroom_staff_id: "", short: "", cap: 20, rank_grp: "" } : {}), ...(cur ?? {}) };
-  const inp = (k: string, label: string, type = "text") => html`<label class="fld"><span>${label}</span><input type=${type} .value=${String(f[k] ?? "")}
-    @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; }}></label>`;
+  const inp = (k: string, label: string, type = "text", redraw?: () => void, why = "") => html`<label class="fld"><span>${label}</span><input type=${type} .value=${String(f[k] ?? "")}
+    aria-invalid=${why ? "true" : "false"} aria-describedby=${why ? "set-bad" : nothing} @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; redraw?.(); }}>${why ? html`<span class="note bad" id="set-bad" role="alert">${why}</span>` : nothing}</label>`;
+  const bad = () => kind === "term" && badDates(String(f.starts_on ?? ""), String(f.ends_on ?? ""));
   const st = { busy: false, newGrp: false }; // 저장을 기다리는 동안 저장 단추를 막는다(느린 인터넷에서 두 번 눌러 두 개 생기지 않게)
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
@@ -171,7 +174,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     ${inp("name", "이름")}${kind === "class" ? inp("short", "약어(선택, 10자 · 입력 현황 머리글·인원 막대)") : nothing}${inp("sort", "순서", "number")}
     ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
       ${["수학", "과학", "기타"].map((c) => html`<option ?selected=${c === f.category}>${c}</option>`)}</select></label>${inp("emoji", "이모지(선택)")}` : nothing}
-    ${kind === "term" ? html`${inp("starts_on", "시작일", "date")}${inp("ends_on", "끝나는 날", "date")}` : nothing}
+    ${kind === "term" ? html`${inp("starts_on", "시작일", "date", redraw)}${inp("ends_on", "끝나는 날", "date", redraw, bad() ? "끝나는 날이 시작일보다 이릅니다." : "")}` : nothing}
     ${kind === "class" ? html`<label class="fld"><span>반 담임</span><select aria-label="반 담임" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; }}>
       <option value="">미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} ?selected=${s.id === f.homeroom_staff_id}>${s.name}</option>`)}</select></label>
       ${inp("cap", "정원(비우면 없음 · 새 학기 반 나누기에서 씀)", "number")}${rankPick(f, st, redraw)}` : nothing}
@@ -193,7 +196,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
         && await send((sent) => call(app, { kind, id: cur.id, remove: true }, "삭제했습니다.", undefined, sent))) close();
     }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
+    <button class="btn pri" ?disabled=${st.busy || bad()} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
 }
 
 /** 과정·학기·과목·반 네 카드는 같은 꼴: 머리(이름 · 수 · [+ 추가]) + 표(줄 끝 [고치기]). 줄 전체를 누르게 하지 않는다(누르는 것만 눌리는 꼴 — 총괄 12-21) */
@@ -217,7 +220,7 @@ function courseCard(app: App): TemplateResult {
 }
 function termCard(app: App): TemplateResult {
   const xs = terms() as unknown as Record<string, unknown>[];
-  return setCard(app, "term", xs.length, ["학기", "기간", "고치기"], xs.map((x) => html`<tr>${nameTd(x)}<td style=${NW}>${[x.starts_on, x.ends_on].filter(Boolean).join(" ~ ") || "-"}</td>${editTd(app, "term", x)}</tr>`), noneMsg("term"));
+  return setCard(app, "term", xs.length, ["학기", "기간", "고치기"], xs.map((x) => html`<tr>${nameTd(x)}<td style=${NW}>${[x.starts_on, x.ends_on].filter(Boolean).join(" ~ ") || "-"}${badDates(x.starts_on as string, x.ends_on as string) ? html`<div class="note bad" data-bad-time>끝나는 날이 이름</div>` : nothing}</td>${editTd(app, "term", x)}</tr>`), noneMsg("term"));
 }
 /** 지금 학기에 이은 모의고사에 같은 이름의 영역이 없는 과목(이은 모의고사가 없으면 묻지 않음). 이름 규칙은 점수 입력 · 평가와 같음(shared/core/subject_name) */
 function noArea(x: { name: string; category: string; active?: boolean }): boolean {

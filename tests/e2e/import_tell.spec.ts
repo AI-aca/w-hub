@@ -7,6 +7,8 @@ import { apiCall, type J, openAs, shooter, solid, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { buildImport, extractExam, offList, parseGrade, toQuestions } from "../../web/src/shared/core/paper_calc";
 import { readCell, toolSheets } from "../../web/src/areas/scores/tool";
+import { readFileSync } from "node:fs";
+import { DIFFS } from "../../web/src/shared/core/diag_calc";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 
 const expect = base.configure({ timeout: 30_000 });
@@ -46,6 +48,15 @@ test("기출 엑셀 읽기 표: 학년 꼴 · 빠지는 줄과 까닭 · 목록�
   const codes = (k: string) => ({ form: ["객관식"], difficulty: ["상", "중", "하"], unit: ["[중2] 가상 단원 (22개정)"] } as Record<string, string[]>)[k] ?? [];
   const od = extractExam([{ name: "문항", grid: [HEAD, q(1, "2", { diff: "7.5점" }), q(2, "2", { form: "그림형" })] }], ctx);
   expect(offList("basic", "중", YEAR, 2, toQuestions("basic", od.qs), codes)).toEqual([{ i: 0, field: "difficulty", value: "7.5점" }, { i: 1, field: "form", value: "그림형" }]);
+  // 난이도 목록이 비어 있어도 아는 값이 아니면 셈 · 형태 · 단원은 빈 목록이면 보지 않음
+  const none = extractExam([{ name: "문항", grid: [HEAD, q(1, "2", { diff: "7.5점" }), q(2, "2", { diff: "중(기본)", form: "그림형" }), q(3, "2", { diff: "상" })] }], ctx);
+  expect(offList("basic", "중", YEAR, 2, toQuestions("basic", none.qs), () => [])).toEqual([{ i: 0, field: "difficulty", value: "7.5점" }]);
+  // 정상 값은 빈 목록이어도 세지 않음: AI 분석 허용 값 · 온라인 진단 난이도 · 옛 자료의 영어 꼴 · 다른 과목 목록에 있는 값
+  const fine = (layout: string, level: string, k: "difficulty" | "variant", vs: readonly string[], known: string[] = []) => offList(layout, level, YEAR, 2, vs.map((v) => ({ no: "1", form: "", source: "", qtype: "", unit: "", difficulty: "", variant: "", content: "", note: "", [k]: v })), () => [], () => known).map((x) => x.value);
+  const an = /AN_DIFFS = (\[[^\]]+\])/.exec(readFileSync(`${import.meta.dirname}/../../supabase/functions/api/lib/exam_ai.ts`, "utf8"))![1];
+  expect(fine("basic", "중", "difficulty", [...JSON.parse(an), ...DIFFS, "특별", "중상", "중하", "상", "상(예외/변형)", "중(기본 응용)", "하(단순 암기)"])).toEqual([]);
+  expect(fine("english", "고", "variant", ["유", "무", "기타", "유(변형)", "7.5점"])).toEqual(["7.5점"]);
+  expect(fine("basic", "중", "difficulty", ["보통", "7.5점"], ["보통"])).toEqual(["7.5점"]);
   const im = buildImport([{ name: "가상.csv", subject: "수학", kind: "question", grid: [HEAD, q(1, "2학년"), q(2, "이학년"), q(3, "2", { sem: "봄" })] }], new Set([SCH]), () => "basic");
   expect([im.qn, im.whys]).toEqual([1, ["가상.csv 3행: 학년 ‘이학년’", "가상.csv 4행: 학기 ‘봄’"]]);
 });

@@ -7,7 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { href, markQ, PAPER_KEYS, qChanged, withQ } from "../shared/core/route";
-import { thisSchoolYear } from "../shared/core/naesin_calc";
+import { isValid, thisSchoolYear } from "../shared/core/naesin_calc";
 import { paperMark, scoreMark } from "../shared/core/naesin_pick";
 import type { App, View } from "./app";
 import { can } from "./app";
@@ -235,10 +235,10 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   if (!paper && N.subject && N.marksKey !== `${N.center}|${N.year}|${N.subject}`) void loadNMarks(app);
   const rows = noExam ? [] : N.sheet?.rows ?? []; // 건수는 고른 시험의 기록 — 시험 칸을 숨긴 화면에서는 세지 않는다
   const cnt = (id: number) => paper ? (A.marks?.papers ?? A.list ?? []).filter((p) => p.school_id === id).length : rows.filter((r) => r.school_id === id).length;
-  // 성적 화면의 학교 이름 옆: 그 학년도 · 과목에 넣은 점수 수(옛 화면과 같음 — 어느 학교에 성적이 있는지 고르기 전에 보임). 여러 학년도를 보는 추이 화면 · 받는 중 · 성적 권한 없음이면 적지 않는다
+  // 성적 화면의 학교 이름 옆: 그 학년도 · 과목에 넣은 점수 수(상태가 정상인 줄만 — 옛 화면과 같음 — 어느 학교에 성적이 있는지 고르기 전에 보임). 여러 학년도를 보는 추이 화면 · 받는 중 · 성적 권한 없음이면 적지 않는다
   const recs = !paper && !noYear && !noExam && N.subject && N.marksAt === `${N.center}|${N.year}|${N.subject}` ? N.marks?.scores ?? null : null;
   const live1 = N.sheet && N.sheetKey === nKeyOf() ? N.sheet.rows : null; // 지금 연 시험은 화면의 줄로 센다(칸을 고치면 바로 맞게)
-  const recOf = (id: number) => (recs ? ` · ${recs.reduce((a, m) => a + (m.school_id === id && !(live1 && m.semester === N.sem && m.period === N.period) ? m.scored : 0), 0) + (live1 ?? []).filter((r) => r.school_id === id && r.score != null).length}건` : "");
+  const recOf = (id: number) => (recs ? ` · ${recs.reduce((a, m) => a + (m.school_id === id && !(live1 && m.semester === N.sem && m.period === N.period) ? m.scored : 0), 0) + (live1 ?? []).filter((r) => r.school_id === id && isValid(r)).length}건` : "");
   // 시험 칸을 숨긴 추이 화면(학교별·학생별)은 고른 시험이 없으니, '사용 안 함' 학교도 모든 학년도 기록에 있으면 목록에 둔다(#154 확인 검수 L-3). 그 화면 본문과 같은 자료(qRows 전 학년도)
   const everRows = !paper && noExam ? qRows(app, true) ?? [] : [];
   const ever = (id: number) => everRows.some((r) => r.school_id === id);

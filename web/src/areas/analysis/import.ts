@@ -10,14 +10,15 @@ import { buildImport, classify, type ImportFile, type ImportGroup } from "../../
 import { errMsg, toast } from "../../shared/ui/ui";
 import { card } from "../../shared/ui/card";
 import { filePick } from "../../shared/ui/file_pick";
-import type { App } from "../../shell/app";
+import { accessOf, type App } from "../../shell/app";
 import { A, activeSubjects, centerName, layoutOf, loadBoot, loadList, type PaperItem, schoolsOf } from "./state";
+import { newCodes } from "./offlist";
 import { readSheets } from "./upload";
 import { confirmP } from "./dlg";
 
 interface IFile extends ImportFile { guessed: boolean }
 // center = 미리 보기를 만든 센터. 센터를 바꾸면 앞 센터의 학교 목록으로 만든 미리 보기는 버린다(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
-const IM = { files: [] as IFile[], plan: null as null | ReturnType<typeof buildImport>, info: "", busy: false, center: 0 as number | string, seen: new Map<string, { id: number; ver: number }>(), blocked: [] as string[] };
+const IM = { files: [] as IFile[], plan: null as null | ReturnType<typeof buildImport>, added: [] as string[], info: "", busy: false, center: 0 as number | string, seen: new Map<string, { id: number; ver: number }>(), blocked: [] as string[] };
 const keyOf = (subject: string, year: number, school: string, grade: number, sem: number, term: string) => [subject, year, school, grade, sem, term].join("|");
 const nameOf = (g: ImportGroup) => `${g.subject} ${g.school} ${g.year % 100}년 ${g.semester}학기 ${g.term} ${g.grade}학년`;
 /** 가져올 시험들의 지금 판(미리 보기 때 한 번): 학년도 × 과목마다 시험 목록 */
@@ -58,7 +59,7 @@ async function preview(app: App): Promise<void> {
     const r = buildImport(files, new Set(schoolsOf().map((s) => s.name)), (s) => layoutOf(s));
     const seen = await seenOf(center, r.groups);
     if (center !== A.center || files !== IM.files) return; // 기다리는 동안 센터나 파일을 바꿈
-    IM.center = center; IM.seen = seen; IM.plan = r;
+    IM.center = center; IM.seen = seen; IM.plan = r; IM.added = newCodes(r.groups, (n) => schoolsOf().find((s) => s.name === n)?.level ?? "");
     const bySubj = new Map<string, { e: number; q: number }>();
     for (const g of r.groups) { const x = bySubj.get(g.subject) ?? { e: 0, q: 0 }; x.e++; x.q += g.questions?.length ?? 0; bySubj.set(g.subject, x); }
     const years = [...new Set(r.groups.map((g) => g.year))].sort().join(", ");
@@ -70,11 +71,14 @@ async function preview(app: App): Promise<void> {
   } catch (e) { IM.plan = null; IM.info = ""; toast(errMsg(e), "bad"); } finally { IM.busy = false; app.redraw(); }
 }
 
+/** 선택 목록에 없던 값: 센터가 정해진 관리는 문항에만 들어가고 목록에는 붙지 않는다(서버 anaImport) */
+const addedText = (app: App): string => accessOf(app, "analysis")?.center_ids ? `선택 목록에 없는 값 ${IM.added.length}개(문항에만 들어가고 목록에는 더하지 않음)` : `선택 목록에 새로 더해지는 값 ${IM.added.length}개`;
+
 async function runImport(app: App): Promise<void> {
   const all = IM.plan?.groups ?? [], c = IM.center;
   if (!all.length || IM.busy || c !== A.center) return;
-  const skip = IM.plan?.whys.length ?? 0;
-  if (!(await confirmP("가져오기 실행", `${skip ? `읽지 못한 ${skip}행은 넣지 않습니다. ` : ""}${centerName()}(으)로 시험 ${all.length}개를 가져옵니다. 같은 시험의 기존 문항은 교체됩니다. 진행할까요?`, "가져오기"))) return;
+  const skip = IM.plan?.whys.length ?? 0, add = IM.added.length ? `${addedText(app)}: ${IM.added.slice(0, 10).join(", ")}${IM.added.length > 10 ? ` 외 ${IM.added.length - 10}개` : ""}\n` : "";
+  if (!(await confirmP("가져오기 실행", `${add}${skip ? `읽지 못한 ${skip}행은 넣지 않습니다. ` : ""}${centerName()}(으)로 시험 ${all.length}개를 가져옵니다. 같은 시험의 기존 문항은 교체됩니다. 진행할까요?`, "가져오기"))) return;
   IM.busy = true; IM.blocked = []; app.redraw();
   let done = 0, qs = 0;
   try {
@@ -111,6 +115,7 @@ export function importBox(app: App): TemplateResult {
         ${f.guessed ? nothing : html`<span style="color:var(--warn)">← 과목 확인</span>`}
         ${other(f.name) ? html`<span style="color:var(--warn)">← ${other(f.name)!.name} 자료로 보여요. ${other(f.name)!.name} 센터에서 가져오세요</span>` : nothing}</div>`)}
     ${IM.info ? html`<div style="margin-top:8px;white-space:pre-line">${IM.plan ? html`<b>미리 보기</b> (아직 저장되지 않았습니다. 내용이 맞으면 <b>가져오기 실행</b>을 누르세요)<br>` : nothing}${IM.info}${IM.plan?.whys.length ? html`<details open><summary>건너뛰는 ${IM.plan.whys.length}행</summary><div class="note" style="max-height:200px;overflow:auto">${IM.plan.whys.map((w) => html`<div>${w}</div>`)}</div></details>` : nothing}</div>` : nothing}
+    ${IM.plan && IM.added.length ? html`<div class="callout al-in" style="margin-top:8px" data-testid="im-added"><div><b>${addedText(app)}</b> — 잘못 적은 값이면 파일을 고쳐 다시 고르세요<div class="note" style="max-height:200px;overflow:auto">${IM.added.map((t) => html`<div>${t}</div>`)}</div></div></div>` : nothing}
     ${IM.blocked.length ? html`<div class="note" style="margin-top:8px"><b>그사이 다른 분이 고쳐 가져오지 않은 시험</b> — 지금 내용을 확인한 뒤 가져오려면 [미리 보기]부터 다시 하세요</div>
       ${IM.blocked.map((x) => html`<div><span class="chip warn">안 가져옴</span> ${x}</div>`)}` : nothing}`,
     `구글시트에서 내려받은 엑셀(.xlsx)·CSV 파일 여러 개 → ${centerName()}(으)로 들어갑니다`);
