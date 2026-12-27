@@ -8,6 +8,7 @@ import type { SaveSt } from "../../shared/ui/save_state";
 import type { AiBlock } from "./ailock";
 import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
 import { activeSchool, currentItem, type School, schoolItems, schoolsOf } from "./essayschools";
+import { mergeFeedback } from "./essaymerge";
 import { type Left, leftOf } from "./essayleft";
 import { stuSlot } from "../../shell/stuslot";
 import { cameBack, newSeen } from "../../shell/fresh";
@@ -113,15 +114,20 @@ export const count = (t: string, includeSpaces = (curSchool()?.conf ?? E.data?.c
 /** 문항 제한(6-2 모듈 questionLimit — 목록 글자수 현황과 같은 규칙): 문항 제한, 없으면 세부 항목 제한 합. 0 = 제한 없음 */
 export const limitOf = (q: Q | null): number => (!q ? 0 : questionLimit(q));
 
-/** 다시 불러온 자료로 바꾸기 전에: 쓰던 글 · 피드백이 있으면 그것을 쓸 때 본 판을 지킨다. sent = 방금 저장한 피드백(새 판을 봄) */
-function keepSeen(d: EssayResp, sent: string[]): void {
-  // 고쳤다가 되돌린 칸은 새 글을 보인다(옛 글이 고친 글로 남지 않게)
-  for (const k of Object.keys(E.texts)) if (!changed(k)) delete E.texts[k];
-  for (const k of Object.keys(E.fbs)) if (!fbChanged(k)) delete E.fbs[k];
+interface Sent { texts: string[]; fbs: Record<string, string> }
+/** 다시 불러온 자료로 바꾸기 전에: 쓰던 글 · 피드백이 있으면 그것을 쓸 때 본 판을 지킨다. sent = 방금 저장한 글(문항) · 피드백 */
+function keepSeen(d: EssayResp, sent: Sent): void {
+  // 고쳤다가 되돌린 칸은 새 글을 보인다(옛 글이 고친 글로 남지 않게). 방금 저장한 칸에 남은 글은 저장하는 동안 쓴 것 — 저장 앞 글과 같아도 지킨다
+  for (const k of Object.keys(E.texts)) if (!changed(k) && !sent.texts.includes(k)) delete E.texts[k];
+  for (const k of Object.keys(E.fbs)) if (!fbChanged(k) && sent.fbs[k] === undefined) delete E.fbs[k];
   // 지금 문항에 없는 글(left)은 저장에 들어가지 않으므로 본 판을 붙잡지 않는다
   const now = schoolItems<Q, Conf>(schoolsOf(d), d.rows);
   if (!Object.keys(E.texts).some((k) => now.some((i) => i.key === k))) E.base = d.base;
-  E.fbVer = Object.fromEntries(Object.keys(E.fbs).filter((k) => !sent.includes(k)).map((k) => [k, seenFbVer(k)]));
+  // 저장하는 동안 더 쓴 피드백은 방금 저장한 판을 본 것. 서버 글이 보낸 글과 다르면 그 뒤에 다른 분이 또 저장한 것 — 못 본 판으로 둔다(다음 저장 때 묻게)
+  E.fbVer = Object.fromEntries(Object.keys(E.fbs).map((k) => {
+    const f = d.feedback.find((x) => k2(x.school_name, x.question_label) === k);
+    return [k, sent.fbs[k] === undefined ? seenFbVer(k) : f?.feedback === sent.fbs[k] ? f.ver : seenFbVer(k) + 1];
+  }));
 }
 const seenFbVer = (key: string): number => E.fbVer[key] ?? fbOf(key)?.ver ?? 0;
 
@@ -133,7 +139,7 @@ export function openLoad(app: App, tid: number, kind: "edit" | "view" | "big"): 
 }
 
 /** 돌려주는 값 = 이 요청의 답으로 바뀌었는지(늦게 온 앞 답 · 오류면 false) */
-export async function load(app: App, tid: number, sent: string[] = []): Promise<boolean> {
+export async function load(app: App, tid: number, sent: Sent = { texts: [], fbs: {} }): Promise<boolean> {
   let ok = false;
   const my = ++E.seq;
   E.loadingTid = tid;
@@ -179,29 +185,42 @@ export async function save(app: App): Promise<boolean> {
     empty.length ? `빈 칸으로 바꾼 문항(${empty.map(name).join(", ")})은 저장하지 않습니다.` : ""].filter(Boolean).join(" · ");
   if (!(await ask("자소서 저장", `${msg} — 저장하시겠습니까?`, "저장"))) return false;
   if (E.busy) return false;
-  const body = {
-    track_id: d.track_id, base: E.base,
-    items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })),
-    feedback: fbs.map((i) => ({ school: i.school, label: i.label, feedback: fbText(i.key), ver: seenFbVer(i.key) })),
+  let sentT = E.texts, sentF = E.fbs; // 저장 중에 더 쓴 글은 남긴다(보낸 그대로인 칸만 비움)
+  const send = () => {
+    sentT = { ...E.texts }; sentF = { ...E.fbs };
+    E.st = "saving"; E.stMsg = ""; app.redraw();
+    return api<{ ok: boolean; saved?: number; last?: number; conflict?: { at: string; writer: string; by_name: string; what: string } }>("admEssaySave", {
+      track_id: d.track_id, base: E.base,
+      items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })),
+      feedback: fbs.map((i) => ({ school: i.school, label: i.label, feedback: fbText(i.key), ver: seenFbVer(i.key) })),
+    });
   };
-  const sentT = { ...E.texts }, sentF = { ...E.fbs }; // 저장 중에 더 쓴 글은 남긴다(보낸 그대로인 칸만 비움)
-  E.busy = "save"; E.st = "saving"; E.stMsg = ""; app.redraw();
+  E.busy = "save";
   try {
-    let r = await api<{ ok: boolean; saved?: number; last?: number; conflict?: { at: string; writer: string; by_name: string; what: string } }>("admEssaySave", body);
-    if (!r.ok && r.conflict) {
-      const who = r.conflict.by_name ? `${r.conflict.writer}(${r.conflict.by_name})` : r.conflict.writer || "다른 분";
-      const what = r.conflict.what === "feedback" ? "피드백" : "자소서";
+    let r = await send();
+    // 다른 분이 먼저 저장함: 지금 것을 새로 읽어 보인 뒤 정하게 하고, 본 판으로 다시 보낸다 — 묻는 사이에 또 저장됐으면 다시 묻는다(force 는 쓰지 않는다: 못 본 피드백까지 덮는다)
+    while (!r.ok && r.conflict) {
+      const c = r.conflict;
+      if (E.tid !== d.track_id || !(await load(app, d.track_id))) throw new Error("다른 분이 먼저 저장했는데 그 글을 불러오지 못해 저장하지 않았습니다. 다시 저장해 주세요.");
       E.st = ""; app.redraw(); // 묻는 동안은 '저장 중'이 아니다
-      if (!(await ask("다른 분이 먼저 저장했습니다", `이 창을 연 뒤에 ${who}이 이 학생의 ${what}를 먼저 저장했습니다. 지금 저장하면 이 화면의 글이 최신본이 됩니다(먼저 저장된 글은 이전 버전 목록에 남습니다). 그래도 저장하시겠습니까?`, "그래도 저장"))) return false;
-      E.st = "saving"; app.redraw();
-      r = await api("admEssaySave", { ...body, force: true });
+      if (c.what === "feedback") {
+        const both = fbs.filter((i) => fbChanged(i.key) && (fbOf(i.key)?.ver ?? 0) !== seenFbVer(i.key)).map((i) => ({ i, f: fbOf(i.key) }));
+        const m = both.length ? await mergeFeedback(both.map(({ i, f }) => ({ key: i.key, name: name(i), theirs: f?.feedback ?? "", by: f?.by_name ?? "", at: f?.updated_at ?? null, mine: fbText(i.key) }))) : {};
+        if (!m) return false;
+        for (const { i, f } of both) { E.fbs[i.key] = m[i.key]; E.fbVer[i.key] = f?.ver ?? 0; }
+      } else {
+        const who = c.by_name ? `${c.writer}(${c.by_name})` : c.writer || "다른 분", base = E.data!.base;
+        if (!(await ask("다른 분이 먼저 저장했습니다", `이 창을 연 뒤에 ${who}이 이 학생의 자소서를 먼저 저장했습니다. 지금 저장하면 이 화면의 글이 최신본이 됩니다(먼저 저장된 글은 이전 버전 목록에 남습니다). 그래도 저장하시겠습니까?`, "그래도 저장"))) return false;
+        E.base = base;
+      }
+      r = await send();
     }
     for (const i of [...its, ...empty]) if (E.texts[i.key] === sentT[i.key]) delete E.texts[i.key];
     for (const i of fbs) if (E.fbs[i.key] === sentF[i.key]) delete E.fbs[i.key];
     if (r.saved && r.last) E.base = r.last; // 저장하는 동안 더 쓴 글은 방금 저장한 판을 보고 쓴 것
     E.st = "saved";
     toast("저장했습니다.", "ok");
-    await load(app, d.track_id, fbs.map((i) => i.key));
+    await load(app, d.track_id, { texts: its.map((i) => i.key), fbs: Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])) });
     return true;
   } catch (e) {
     // 저장 안 됨: 고친 글(E.texts·E.fbs)은 그대로 남는다(칸 글이 사라지지 않게). 머리 표시를 누르면 다시 보낸다

@@ -90,5 +90,5 @@ function newStudent(app: App, o: { school: number; grade: string; onPick: (p: Pi
           const r = await api<{ student: { id: string; name: string; name_no: number } }>("naesinStudentAdd", { ...unit(), name: f.name, school_id: o.school, grade_at: o.grade });
           close(); o.onPick({ id: r.student.id, label: lab(r.student), entry_year: null });
         } catch (e) { f.err = e instanceof ApiError ? e.message : errMsg(e); f.busy = false; redraw(); }
-      }}>만들고 고르기</button></div>`, { leave: savingLeave(() => f.busy) });
+      }}>만들고 고르기</button></div>`, { leave: savingLeave(() => f.busy), lock: () => f.busy });
 }

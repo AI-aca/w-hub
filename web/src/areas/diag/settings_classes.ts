@@ -7,6 +7,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { guardLeave } from "../../shared/ui/dialog";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { MORE, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
 import { head, type Tab, withHead } from "../../shell/layout";
 
@@ -56,12 +57,16 @@ async function save(app: App): Promise<void> {
     if (!(await ask("학급 목록 바꾸기", `${C.grade} 학년 학급 목록을 바꾸면 이 학년 응시 ${cur()!.graded}건의 성적표에 나오는 학급 추천 · 학급 평균 비교가 바뀐 목록으로 다시 계산됩니다. 지난 성적표도 새 목록으로 보입니다. 응시 기록은 그대로입니다. 저장할까요?`, "저장"))) return;
   }
   C.busy = true; app.redraw();
+  const g = C.grade, more = typedMore(rowsNow), sent = new Map(rowsNow().map((x) => [x, x.name.trim()]));
   try {
     const r = await api<Resp>("diagClassesSave", { grade: C.grade, stamp: cur()?.stamp ?? "0", rows });
+    const left = !r.conflict && C.grade === g && more() ? rowsNow() : null;
     C.data = r; C.edit = null;
+    // 저장하는 동안 더 고친 것은 남긴다: 방금 새로 들어간 학급은 보낸 이름으로 서버가 준 번호를 찾아 붙인다(다음 저장이 같은 학급으로)
+    if (left) { const now = cur()?.rows ?? []; C.edit = left.map((x) => (x.id || !sent.get(x) ? x : { ...x, id: now.find((y) => y.name === sent.get(x))?.id })); }
     if (!r.grades.some((x) => x.grade === C.grade)) C.grade = r.grades[0]?.grade ?? "";
     if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 다시 불러온 목록을 보고 다시 고쳐 주세요.", "bad");
-    else toast("저장했습니다.", "ok");
+    else toast(left ? MORE : "저장했습니다.", "ok");
   } catch (e) { toast(errMsg(e), "bad"); } finally { C.busy = false; app.redraw(); }
 }
 
