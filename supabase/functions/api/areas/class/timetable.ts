@@ -4,7 +4,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { hhmm, refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts";
+import { hhmm, refsOf, sameVer, termOf, timesIn, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, str } from "../../lib/util.ts";
 import { seenVer } from "../../lib/seen.ts";
 /** 삭제할 줄을 그사이 다른 분이 고침(시각 · 반 칸 — 반 칸 저장도 줄의 판을 올린다) */
@@ -100,6 +100,7 @@ async function fillWeek(tx: Tx, ws: string, me: { email: string }, t: { id: numb
   //   (다른 반만 든 회차에 붙이면 그 반이 같은 시각 두 회차에 들어간다). 시간대의 반은 복사되는 칸(숨기지 않은 반)만 본다.
   //   맞는 회차가 있으면 새로 만들지 않고, 그 시간대의 빠진 반 칸만 채운다(이미 있는 반 칸은 그대로). 휴강 회차는 보지 않는다(따로 고침)
   await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}`}))`;
+  for (const s of slots) timesIn(s.start_t, s.end_t, `요일 틀의 ${"일월화수목금토"[s.weekday]}요일 시간대를 먼저 고치세요. `); // 뒤바뀐 시간대가 회차로 퍼지지 않게
   const ons = [...new Set(slots.map((s) => ymdDate(dates[String(s.weekday)])))];
   const had = new Map<string, number[]>();
   for (const r of await tx`select id::int as id, on_date::text as on_date, start_t::text as start_t, end_t::text as end_t from class.sessions
@@ -179,6 +180,7 @@ export default [
       const wd = numMsg(body.weekday, "요일을 고르세요.", 0);
       if (!Number.isInteger(wd) || wd < 0 || wd > 6) fail("요일을 고르세요.");
       const v = { weekday: wd, start_t: hhmm(body.start_t), end_t: hhmm(body.end_t) };
+      timesIn(v.start_t, v.end_t);
       let id = rowId(body.id, "시간대");
       const given = !id || body.cells !== undefined;
       const cells = given ? await cellsOf(tx, ws, t.course_id, body.cells) : [];
@@ -241,6 +243,7 @@ export default [
         week_label: str(body.week_label, 30), note: str(body.note, 300), important: body.important === true, mock: kind === "class" && body.mock === true,
         updated_by: me.email,
       };
+      if (kind === "class") timesIn(v.start_t, v.end_t); // 휴강은 시각을 보이지 않아 보지 않음
       let id = rowId(body.id, "회차");
       const given = !id || kind === "holiday" || body.cells !== undefined;
       const cells = kind === "holiday" || !given ? [] : await cellsOf(tx, ws, t.course_id, body.cells);

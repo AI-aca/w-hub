@@ -256,6 +256,10 @@ Deno.test({ name: "S3 설정 칸 하나: 이름·약어·순서·담임·구분�
   eq(code(await W("adm", "setupCell", { kind: "subject", id: I.phy, field: "category", value: "국어" }))[0], 400);
   eq(code(await W("adm", "setupCell", { kind: "class", id: I.A, field: "active", value: "false" }))[0], 400);
   eq(code(await W("adm", "setupCell", { kind: "term", id: I.term, field: "starts_on", value: "2025-13-01" }))[0], 400);
+  // 학기 기간이 뒤바뀌면 막음(칸 하나 · 새 학기). 하루짜리는 됨
+  eq(code(await W("adm", "setupCell", { kind: "term", id: I.term, field: "starts_on", value: "2025-08-01" })), [400, "bad_order"], "시작일이 끝나는 날보다 늦음");
+  eq(code(await W("adm", "setupCell", { kind: "term", id: I.term, field: "ends_on", value: "2025-02-28" })), [400, "bad_order"], "끝나는 날이 시작일보다 이름");
+  eq(code(await W("owner", "classSetup", { kind: "term", course_id: I.course, name: "가상 뒤바뀐 학기", starts_on: "2027-05-02", ends_on: "2027-05-01" })), [400, "bad_order"]);
   eq(code(await W("adm", "setupCell", { kind: "class", id: 999999, field: "short", value: "x" })), [404, "not_found"]);
   eq(code(await call({ action: "setupCell", token: T.owner, ws: "yonsei", kind: "class", id: I.A, field: "short", value: "x" })), [403, "forbidden"]);
   for (const x of BAD_NUMS) {
