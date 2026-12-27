@@ -9,6 +9,7 @@ import { ITEM_NO, ratioOk } from "../../shared/core/mock_calc";
 import { sendKeys } from "../../shared/core/resend";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
+import { calm, cursorIn, cursorTo, idleSave } from "../../shared/ui/row_carry";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -106,18 +107,18 @@ const RQ = cellQueue<Q>({
     if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${e.message}`, "bad"); return; }
     if (e instanceof ApiError && e.status === 404 && M.id === q.exam) await loadSheet(q.app, M.id, true);
   },
-  busy,
+  busy: () => busy() || CARRY.waiting,
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });
 /** 못 보내 보관 중인 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
 export const heldInv = (key: string) => (RQ.has(key) ? "true" : nothing);
-export const clearSetupQueue = (why: string): void => RQ.clear(why);
+export const clearSetupQueue = (why: string): void => { CARRY.drop(); RQ.clear(why); };
 function status(): void {
   if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
   else if (UI.failed) { if (RQ.last === "ok") { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; } else UI.saved = "⚠ 저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요"; }
 }
 /** 머리 오른쪽 저장 표시(공용 부품 하나) */
-export const setupSave = (app: App) => saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
+export const setupSave = (app: App) => saveState(UI.pend || CARRY.waiting ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
   { detail: UI.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined });
 const ok = () => { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false; };
 
@@ -125,6 +126,7 @@ const ok = () => { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false;
 export async function saveSetup(app: App, kind: Kind, row: number, field: string, raw: string, label: string): Promise<void> {
   if (!M.sheet) return;
   const key = sKey(kind, row, field), before = cur(kind, row, field);
+  CARRY.drop(key);
   const bad = kind === "item" && field === "no" && !ITEM_NO.test(raw.trim()) ? "문항번호는 1 또는 1-1 꼴입니다"
     : (field === "max" || field === "math" || field === "sci" || field === "school_year" || field === "round") && raw.trim() !== "" && !Number.isFinite(Number(raw)) ? "숫자가 아닙니다"
     : kind === "exam" && field.startsWith("conv.") && !ratioOk(raw) ? "환산 비율은 1.2 나 2/3 처럼 0 보다 큰 수로 입력하세요(0 으로 나누기 · 0 · 음수 · 글자는 안 됨)" : "";
@@ -133,9 +135,12 @@ export async function saveSetup(app: App, kind: Kind, row: number, field: string
   // 이미 넣은 점수의 계산 값이 바뀌는 칸이면 먼저 묻는다(총괄 결정 12-23: 다시 세는 것은 그대로, 묻지 않고 바뀌는 것만 막음). 걸리는 학생이 없으면 묻지 않는다
   const why = recalcWhy(kind, row, field, before, raw);
   if (why && !(await ask(why.title, why.msg, "바꾸기"))) { SD.drop(key); app.redraw(); return; }
-  const q: Q = { key, app, kind, row, field, label, raw, before: RQ.current(key)?.before ?? before, ...RQ.stamp(), exam: M.id, fails: 0 };
-  if (!RQ.has(key)) SD.sending(key);
   if (field === "in_mock_total") M.sheet.exam.in_mock_total = raw === "1"; // 체크 칸은 보관 글이 없어 누른 값을 먼저 보인다(실패하면 다시 받아 되돌림)
+  await sendSetup({ key, app, kind, row, field, label, raw, before: RQ.current(key)?.before ?? before, ...RQ.stamp(), exam: M.id, fails: 0 });
+}
+async function sendSetup(q: Q): Promise<void> {
+  const { key, app } = q;
+  if (!RQ.has(key)) SD.sending(key);
   UI.pend++; SSAVING.add(key); app.redraw();
   try {
     const r = await RQ.send(q);
@@ -264,10 +269,51 @@ export async function delCutoff(app: App, c: Cutoff): Promise<void> {
     }
   });
 }
-/** 커트라인 줄 더하기(이름은 꼭 — 화면의 새 줄에 이름을 넣으면 그때 만든다) */
-export async function addCutoff(app: App, row: { name: string; math: string; sci: string }): Promise<boolean> {
-  const r = await addKeyed(app, "mockCutoffAdd", { id: M.id, rows: [{ name: row.name.trim(), math: numIn(row.math), sci: numIn(row.sci) }] });
-  return r != null;
+/** 아직 서버에 없는 커트라인 새 줄 */
+export interface NewCut { k: number; name: string; math: string; sci: string; busy?: boolean }
+const newSel = (k: number) => `tr[data-newcut="${k}"]`, cutSel = (id: number) => `tr[data-cut="${id}"]`;
+/** 새 줄에서 저장된 줄로 커서가 옮겨 간 칸(shared/ui/row_carry) */
+const CARRY = idleSave();
+export function carryCut(app: App, id: number, field: string, raw: string, label: string): void {
+  const exam = M.id, st = RQ.stamp(), key = sKey("cutoff", id, field), before = cur("cutoff", id, field);
+  if (CARRY.typed(key, () => {
+    if (M.id === exam && M.sheet) void saveSetup(app, "cutoff", id, field, raw, label);
+    else void sendSetup({ key, app, kind: "cutoff", row: id, field, label, raw, before, ...st, exam, fails: 0 });
+  })) app.redraw();
+}
+export const carryCutLeave = (id: number, field: string): void => CARRY.leave(sKey("cutoff", id, field));
+/** 커트라인 새 줄 저장(이름을 넣으면 그때 만든다). 보내는 동안 새 줄은 화면에 그대로 있고, 그 사이 친 점수·이름은 답이 온 뒤 저장된 줄에 이어서 저장한다.
+ *  전에는 보내자마자 새 줄을 화면에서 뺐다가 저장된 줄을 그려, 이름 → Tab → 점수로 이어 친 글자가 아무 데도 들어가지 않았다. gone = 화면의 새 줄 빼기 */
+export async function commitCutoff(app: App, n: NewCut, gone: () => void): Promise<void> {
+  if (!n.name.trim() || n.busy) return;
+  const exam = M.id, st = RQ.stamp(), sent = { name: n.name, math: n.math, sci: n.sci };
+  n.busy = true; UI.pend++;
+  try {
+    const made = await addCutoff(app, sent);
+    if (!made) return; // 못 넣음: 새 줄이 쓴 글과 함께 남는다(까닭은 알림)
+    await calm(newSel(n.k));
+    const more = (["name", "math", "sci"] as const).filter((f) => n[f] !== sent[f]);
+    const lab = (f: string) => labelOfCell("cutoff", f, `커트라인 '${made.name}'`);
+    if (M.id !== exam || !M.sheet) { // 그사이 다른 시험으로 옮김: 그 시험 번호로 마저 보낸다
+      for (const f of more) void sendSetup({ key: `${exam}:cutoff:${made.id}:${f}`, app, kind: "cutoff", row: made.id!, field: f, label: lab(f), raw: n[f], before: made[f], ...st, exam, fails: 0 });
+      return;
+    }
+    if (!M.sheet.cutoffs.some((c) => c.id === made.id)) { M.sheet.cutoffs.push(made); dropCalc(M.sheet); } // 새로 받기가 미뤄졌으면 먼저 얹는다
+    const at = cursorIn(newSel(n.k)), typing = more.find((f) => f === at?.f);
+    gone(); app.redraw();
+    const el = at && cursorTo(cutSel(made.id!), at, typing && n[typing]);
+    if (el) CARRY.arm(sKey("cutoff", made.id!, at.f));
+    for (const f of more) {
+      const key = sKey("cutoff", made.id!, f);
+      if (el && f === typing) { SD.hold(key, n[f], el as HTMLInputElement); carryCut(app, made.id!, f, n[f], lab(f)); }
+      else { SD.hold(key, n[f]); void saveSetup(app, "cutoff", made.id!, f, n[f], lab(f)); }
+    }
+  } finally { n.busy = false; UI.pend--; app.redraw(); }
+}
+/** 커트라인 줄 더하기: 서버가 만든 줄(실패면 null) */
+async function addCutoff(app: App, row: { name: string; math: string; sci: string }): Promise<Cutoff | null> {
+  const r = await addKeyed(app, "mockCutoffAdd", { id: M.id, rows: [{ name: row.name.trim(), math: numIn(row.math), sci: numIn(row.sci) }] }) as { cutoffs?: Cutoff[] } | null;
+  return r?.cutoffs?.[0] ?? null;
 }
 
 /** 문항·커트라인 표에 엑셀 붙여넣기: 저장된 줄의 칸은 mockSetupPaste 한 번에(하나라도 틀리면 아무것도 넣지 않음), 표 밖으로 넘친 줄은 줄 더하기로.

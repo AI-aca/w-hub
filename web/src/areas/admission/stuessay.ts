@@ -217,8 +217,9 @@ export const homeSchools = (h: Home) => (h.schools?.length
 /** 메모 저장(원본 saveMemo — 학생만) */
 export async function saveMemo(): Promise<void> {
   if (P.memo === null) return;
+  const sent = P.memo;
   P.busy = "memo"; redraw();
-  try { await sapi("stuMemoSave", { memo: P.memo }); P.memo = null; toast("메모를 저장했습니다.", "ok"); await load(); } catch (e) { toast(`저장 실패: ${errMsg(e)}`, "bad"); } finally { P.busy = ""; redraw(); }
+  try { await sapi("stuMemoSave", { memo: sent }); if (P.memo === sent) P.memo = null; toast(P.memo === null ? "메모를 저장했습니다." : "메모를 저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다.", "ok"); await load(); } catch (e) { toast(`저장 실패: ${errMsg(e)}`, "bad"); } finally { P.busy = ""; redraw(); }
 }
 
 /** 저장 확인 한 줄: 칩(상태) + 문항 */
