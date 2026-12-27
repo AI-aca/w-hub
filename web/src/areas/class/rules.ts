@@ -70,7 +70,7 @@ async function tmDo(app: App, action: "termMockSave" | "termMockDelete", body: R
     weeklyDirty.n++;
     toast(done, "ok");
     R.pick = 0;
-  } catch (e) { toast(errMsg(e), "bad"); } finally { R.tmBusy = false; PR.term = 0; await loadTm(app); }
+  } catch (e) { toast(errMsg(e), "bad"); } finally { R.tmBusy = false; await Promise.all([loadTm(app), loadPeriods(app)]); }
 }
 
 /** 과정의 기준을 받는다. 받기 전·못 받았을 때 앞 과정의 고치는 칸(form)이 남아 새 과정으로 저장되지 않게 둘 다 비운다(#161 두 번째 확인 검수 중간 1).

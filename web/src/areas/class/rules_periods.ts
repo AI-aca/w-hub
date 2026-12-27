@@ -1,8 +1,10 @@
 // 실전특강 설정 › 평가·경보 기준의 '리포트 기간' 카드(rules.ts 에서 옮김 — 동작 그대로).
+// 고치는 중에 같은 학기의 자료를 다시 받아도(모의고사 잇기 · 풀기 · 석차 기준, 바뀐 내역) 고치던 칸은 그대로 두고, 학기를 바꾸거나 화면을 떠날 때는 묻는다(틀63)
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { ask, errMsg, mdw, toast } from "../../shared/ui/ui";
+import { guardLeave } from "../../shared/ui/dialog";
 import { failHere } from "../../shared/ui/net";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
@@ -14,13 +16,38 @@ interface Period { no: number; name: string; ids: number[]; rounds: number[]; ve
 interface PeriodData { ready: boolean; saved: boolean; periods: Period[]; rounds: { round: number; date: string; assessment_id: number; title: string }[];
   choices: { id: number; title: string; date: string | null; takers: number; has_cut: boolean }[]; used?: { students: number; written: number } }
 type Draft = { no: number; name: string; ids: number[] };
-/** term = 받은 학기 · draft = 고치는 중인 기간(없으면 보기만) */
-export const PR = { term: 0, data: null as PeriodData | null, err: "", draft: null as Draft[] | null, busy: false };
+type Ver = { no: number; ver: number };
+/** term = 받은 학기 · draft = 고치는 중인 기간(없으면 보기만) · was = [고치기]를 누른 때의 draft(글) · from = 그때 저장본의 판(다시 받아도 바꾸지 않음 — 그사이 다른 분이 고쳤으면 저장할 때 알림)
+ *  · cut = 고치던 기간에서 빠진 것을 알리는 글 */
+export const PR = { term: 0, data: null as PeriodData | null, err: "", draft: null as Draft[] | null, was: "", from: [] as Ver[], cut: "", busy: false };
+const versOf = (d: PeriodData): Ver[] => d.saved ? d.periods.map((p) => ({ no: p.no, ver: p.ver })) : [];
+const stop = (): void => { PR.draft = null; PR.cut = ""; };
+function start(d: PeriodData): void {
+  PR.draft = d.periods.map((p) => ({ no: p.no, name: p.name, ids: [...p.ids] }));
+  PR.was = JSON.stringify(PR.draft); PR.from = versOf(d); PR.cut = "";
+  prune(d);
+}
+/** 학기에서 풀렸거나(1~9) 새로 이어져(11월 진단) 이 기간에 더 넣을 수 없는 모의고사를 고치던 기간에서 빼고 이름을 알린다 — 칸이 없어 끌 수 없는데 저장은 막히므로 */
+function prune(d: PeriodData): void {
+  const ok = new Set(d.rounds.map((r) => r.assessment_id)), nov = new Set(d.choices.map((c) => c.id)), hit: string[] = [];
+  for (const p of PR.draft ?? []) {
+    const ids = p.ids.filter((id) => (p.no === 0 ? nov : ok).has(id));
+    if (ids.length !== p.ids.length) { hit.push(`${p.name || "이름 없는 기간"} ${p.ids.length - ids.length}개`); p.ids = ids; }
+  }
+  if (hit.length) PR.cut = `이 기간에 더 넣을 수 없는 모의고사를 뺐습니다(${hit.join(" · ")}). 저장하기 전에 확인하세요.`;
+}
+guardLeave({
+  dirty: () => !!PR.draft && JSON.stringify(PR.draft) !== PR.was, leaves: (old, now) => /\/class\/[^/]+\/rules(\/|\?|$)/.test(old) && old.split("?")[0] !== now.split("?")[0], discard: stop,
+  msg: "저장하지 않은 리포트 기간이 있습니다. 옮기면 고친 내용이 없어집니다.",
+});
+let loadNo = 0;
 export async function loadPeriods(app: App): Promise<void> {
-  const t = S.termId;
-  PR.term = t; PR.data = null; PR.err = ""; PR.draft = null;
-  try { const d = await api<PeriodData>("reportPeriods", { term_id: t }); if (PR.term === t) PR.data = d; }
-  catch (e) { if (PR.term === t) PR.err = errMsg(e); }
+  const t = S.termId, no = ++loadNo;
+  if (PR.term !== t) stop();
+  if (!PR.draft) PR.data = null;
+  PR.term = t; PR.err = "";
+  try { const d = await api<PeriodData>("reportPeriods", { term_id: t }); if (no === loadNo) { PR.data = d; prune(d); } }
+  catch (e) { if (no === loadNo) PR.err = errMsg(e); }
   app.redraw();
 }
 /** 리포트 기간을 바꾸면 다시 묶이는 것(묻기 창 글) — 서버 reportPeriods 의 used(배포 전이면 없음 → 수를 말하지 않음). 걸리는 학생이 없으면 빈 글 */
@@ -39,13 +66,13 @@ async function savePeriods(app: App, list: Draft[], done: string, asked = false)
   PR.busy = true; app.redraw();
   const more = typedMore(() => PR.draft);
   try {
-    const from = d.saved ? d.periods.map((p) => ({ no: p.no, ver: p.ver })) : [];
+    const from = PR.draft ? PR.from : versOf(d);
     const x = await api<PeriodData & { conflict?: boolean }>("reportPeriodSave", { term_id: t, from, periods: list.map((p) => ({ no: p.no, name: p.name.trim(), ids: p.ids })) });
     if (PR.term !== t) return;
-    PR.data = x;
-    if (x.conflict) { toast("다른 분이 먼저 리포트 기간을 바꿨습니다. 바뀐 기간을 불러왔습니다 — 확인한 뒤 다시 고쳐 주세요.", "bad"); PR.draft = null; return; }
+    loadNo++; PR.data = x; // 저장 전에 부른 읽기의 늦은 답이 새 값을 덮지 않게
+    if (x.conflict) { toast("다른 분이 먼저 리포트 기간을 바꿨습니다. 바뀐 기간을 불러왔습니다 — 확인한 뒤 다시 고쳐 주세요.", "bad"); stop(); return; }
     weeklyDirty.n++;
-    if (PR.draft && more()) toast(MORE, "warn"); else { PR.draft = null; toast(done, "ok"); }
+    if (PR.draft && more()) { PR.from = versOf(x); toast(MORE, "warn"); } else { stop(); toast(done, "ok"); }
   } catch (e) { toast(errMsg(e), "bad"); } finally { PR.busy = false; app.redraw(); }
 }
 
@@ -56,7 +83,7 @@ export function periodCard(app: App, ad: boolean): TemplateResult {
   const termName = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
   const wrap = (inner: TemplateResult, note: string) => html`<div class="card" style="margin-top:12px" data-card="report-periods"><div class="ch"><b>리포트 기간</b><span class="note">${note}</span></div><div class="cb">${inner}
     <div class="note" style="margin-top:8px">저장한 기간이 없으면 학기 모의고사를 3회씩 묶습니다.</div></div></div>`;
-  if (PR.err) return wrap(failHere(PR.err, () => { PR.term = 0; PR.err = ""; app.redraw(); }), termName);
+  if (PR.err) return wrap(failHere(PR.err, () => { void loadPeriods(app); app.redraw(); }), termName);
   if (!d) return wrap(html`<div class="loading">불러오는 중…</div>`, termName);
   if (!d.ready) return wrap(html`<div class="empty">리포트 기간을 저장할 곳이 아직 준비되지 않았습니다. 지금은 3회씩 묶습니다.</div>`, termName);
   const rl = (rs: number[]) => { const s = [...rs].sort((a, b) => a - b); return !s.length ? "-" : s.length > 1 && s.every((v, i) => !i || v === s[i - 1] + 1) ? `${s[0]}~${s[s.length - 1]}회` : `${s.join("·")}회`; };
@@ -72,7 +99,7 @@ export function periodCard(app: App, ad: boolean): TemplateResult {
         d.saved ? view(p) : html`<span class="note">${view(p)} (3회씩 자동)</span>`)}</div>`)}</div>`
       : html`<div class="empty">아직 리포트 기간이 없습니다. 학기 모의고사가 3회 이상이면 3회씩 자동으로 묶습니다.</div>`}
       ${ad ? html`<div class="rl" style="margin-top:var(--sp-3)"><button class="btn" ?disabled=${PR.busy}
-        @click=${() => { PR.draft = d.periods.map((p) => ({ no: p.no, name: p.name, ids: [...p.ids] })); app.redraw(); }}>고치기</button>
+        @click=${() => { start(d); app.redraw(); }}>고치기</button>
         ${d.saved ? html`<button class="btn" ?disabled=${PR.busy} @click=${async () => {
           if (!await ask("3회씩으로 되돌릴까요?", `저장한 리포트 기간을 모두 삭제하고 3회씩 자동으로 묶습니다. 11월 진단도 빠집니다. ${periodsHit(d) || "손으로 고친 총평 · 실행 계획은 남습니다."}`, "되돌리기")) return;
           await savePeriods(app, [], "3회씩으로 되돌렸습니다.", true);
@@ -88,7 +115,7 @@ export function periodCard(app: App, ad: boolean): TemplateResult {
       @change=${(e: Event) => toggle(p, id, (e.target as HTMLInputElement).checked)}>${label}</label>`;
   const bad = dr.find((p) => !p.name.trim()) ? "기간 이름을 넣어 주세요." : dr.find((p) => !p.ids.length) ? "기간마다 모의고사를 하나 이상 고르세요." : "";
   const rows = [...dr].sort(order);
-  return wrap(html`<div role="list" aria-label="리포트 기간 고치기">${rows.map((p) => html`<div role="listitem">${line(p.no, html`<span style="display:inline-flex;gap:var(--sp-2);align-items:center">
+  return wrap(html`${PR.cut ? html`<p class="note bad" role="status" data-testid="rp-cut" style="margin:0">${PR.cut}</p>` : nothing}<div role="list" aria-label="리포트 기간 고치기">${rows.map((p) => html`<div role="listitem">${line(p.no, html`<span style="display:inline-flex;gap:var(--sp-2);align-items:center">
       <input class="sel" style="width:150px" maxlength="30" aria-label=${`${p.no === 0 ? "11월 진단" : `${p.no}번째 기간`} 이름`} .value=${live(p.name)}
         @input=${(e: Event) => { p.name = (e.target as HTMLInputElement).value; app.redraw(); }}>
       <button class="btn sm" ?disabled=${PR.busy} aria-label=${`${p.name || "기간"} 빼기`} @click=${() => { PR.draft = dr.filter((x) => x !== p); app.redraw(); }}>빼기</button></span>`,
@@ -101,7 +128,7 @@ export function periodCard(app: App, ad: boolean): TemplateResult {
       ${dr.some((p) => p.no === 0) ? nothing : html`<button class="btn" ?disabled=${PR.busy} @click=${() => { dr.push({ no: 0, name: "11월 진단", ids: [] }); app.redraw(); }}>11월 진단 추가</button>`}
       <span style="flex:1"></span>
       ${bad ? html`<span class="note bad" id="rp-why">${bad}</span>` : nothing}
-      <button class="btn" ?disabled=${PR.busy} @click=${() => { PR.draft = null; app.redraw(); }}>고친 것 버리기</button>
+      <button class="btn" ?disabled=${PR.busy} @click=${() => { stop(); app.redraw(); }}>고친 것 버리기</button>
       <button class="btn" ?disabled=${PR.busy || !!bad} aria-describedby=${bad ? "rp-why" : nothing} @click=${() => void savePeriods(app, dr, "리포트 기간을 저장했습니다.")}>리포트 기간 저장</button></div>`,
     `${termName} · 고치는 중 — [리포트 기간 저장]을 눌러야 바뀝니다`);
 }
