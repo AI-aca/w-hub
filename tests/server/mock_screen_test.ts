@@ -380,11 +380,11 @@ Deno.test({ name: "S3 mockLog: 인자 없으면 지금 응답 그대로(옛 기�
   eq(ok200(await W(T.adm, "mockLog", { id: e3, kind: "score" })), { ok: true, rows: [], next_before_id: null }, "0건");
   for (const [b, why] of [[{ kind: "import" }, "종류"], [{ limit: 0 }, "0줄"], [{ limit: 501 }, "501줄"], [{ student_id: "x" }, "학생 번호"], [{ before_id: "a" }, "앞 번호 글자"],
     [{ before_id: true }, "앞 번호 참거짓"], [{ attempt_id: 1.5 }, "응시 줄 소수"]] as [J, string][]) eq((await W(T.adm, "mockLog", { id: I.e, ...b })).status, 400, why);
-  // can_undo: 점수 칸 기록 · 지금 값 = 이후 값 · 관리 · 담당 센터
+  // can_undo: 점수 칸 기록 · 지금 값 = 이후 값 · 입력 권한 · 담당 센터
   const g = await get(), xi = g.items.math.findIndex((it: J, i: number) => it.max >= 3 && taker(g, "라").m[i] == null), x = g.items.math[xi].id;
   ok200(await W(T.ed, "mockCell", { id: I.e, attempt_id: I.라, item_id: x, value: 2, from: null }));
   const one = async (u: string) => ok200(await W(T[u], "mockLog", { id: I.e, attempt_id: I.라, limit: 1 })).rows[0];
-  eq([(await one("adm")).can_undo, (await one("ed")).can_undo, (await one("sadm")).can_undo], [true, false, false], "관리만, 담당 센터(다래 아님)만");
+  eq([(await one("adm")).can_undo, (await one("ed")).can_undo, (await one("sadm")).can_undo], [true, true, false], "점수를 넣을 수 있는 분(입력 권한부터), 담당 센터(다래 아님)만");
   ok200(await W(T.ed, "mockCell", { id: I.e, attempt_id: I.라, item_id: x, value: 3, from: 2 }));
   const two = ok200(await W(T.adm, "mockLog", { id: I.e, attempt_id: I.라, limit: 2 })).rows;
   eq(two.map((r: J) => r.can_undo), [true, false], "그 뒤 또 바뀐 칸은 되돌릴 수 없음");
