@@ -35,5 +35,5 @@ export function phoneCell(r: Enr): TemplateResult {
   if (!P.map) return html`<td><span class="note">…</span></td>`;
   const v = P.map.get(r.student_id);
   if (v === undefined) return html`<td><span class="note">담당 센터 아님</span></td>`;
-  return v ? html`<td><span class="row" style="gap:8px;flex-wrap:nowrap;justify-content:center;white-space:nowrap">${v}${copyBtn(() => v, `${r.name} 학부모 연락처 복사`, "연락처를 복사했습니다.")}</span></td>` : html`<td>-</td>`;
+  return v ? html`<td><span style="display:flex;gap:8px;align-items:center;justify-content:center;white-space:nowrap">${v}${copyBtn(() => v, `${r.name} 학부모 연락처 복사`, "연락처를 복사했습니다.")}</span></td>` : html`<td>-</td>`;
 }

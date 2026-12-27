@@ -289,7 +289,10 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   await page.reload();
   await expect(g, "새로 고쳐도 그대로").toHaveValue(text, { timeout: 45_000 });
   await expect(page.getByLabel("가상걷기일 메모"), "메모는 그대로").toHaveValue("가상 메모");
-  for (const w of [1707, 1280]) { await page.setViewportSize({ width: w, height: 897 }); await page.waitForTimeout(300); await page.screenshot({ path: `test-results/shots/reportsend_guide_${w}.png` }); }
+  for (const w of [1707, 1280]) { await page.setViewportSize({ width: w, height: 897 }); await page.waitForTimeout(300);
+    expect(await page.locator(".snd-rep>.tbox").evaluate((b) => b.querySelector("table")!.getBoundingClientRect().right - b.getBoundingClientRect().right), `${w}: 표가 상자 안(안내 문구 [복사]까지 보임)`).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: `test-results/shots/reportsend_guide_${w}.png` });
+  }
   // 학생 영역이 없는 분: 연락처 칸이 없고 부르지도 않음
   await call(request, "userSave", { email: "nophone@test.kr", name: "가상연락처없음", status: "approved", memberships: ["class", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "editor" })) });
   const b = await secondWindow(browser, "nophone@test.kr", path);
