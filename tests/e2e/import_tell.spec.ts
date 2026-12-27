@@ -3,7 +3,7 @@
 //   앞의 표 시험 둘은 브라우저 없이. 자료는 모두 지어낸 가상 자료(시험 DB). 사진은 SHOTS_DIR 아래 import_tell/.
 import { execFileSync } from "node:child_process";
 import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
-import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
+import { apiCall, type J, openAs, shooter, solid, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { buildImport, extractExam, offList, parseGrade, toQuestions } from "../../web/src/shared/core/paper_calc";
 import { readCell, toolSheets } from "../../web/src/areas/scores/tool";
@@ -96,7 +96,7 @@ test.describe("화면", () => {
     await box.getByLabel("과목", { exact: true }).selectOption("both");
     await expect(run).toBeEnabled(); await run.click();
     await expect(d).toContainText("읽지 못한 2칸은 빈칸으로 들어갑니다"); await expect(d).toContainText("수학 2번 ‘8?’");
-    await shot(page, "모의_확인창");
+    await solid(page, d); await shot(page, "모의_확인창");
     await d.getByRole("button", { name: "취소", exact: true }).click();
     await expect(box).not.toContainText("넣음:");
     await run.click(); await d.getByRole("button", { name: "그래도 가져오기" }).click();
@@ -146,7 +146,7 @@ test.describe("화면", () => {
     await expect(page.getByTestId("up-odd")).toContainText("2줄 난이도 ‘7.5점’"); await expect(page.getByTestId("up-odd")).toContainText("4줄 형태 ‘그림형’");
     await box.getByRole("button", { name: "적용" }).click();
     await expect(ask).toContainText("엑셀 3줄 가운데 1줄은 넣지 않습니다");
-    await shot(page, `기출_확인창_${ws === "weiz" ? "A" : "B"}`);
+    await solid(page, ask); await shot(page, `기출_확인창_${ws === "weiz" ? "A" : "B"}`);
     await ask.getByRole("button", { name: "취소", exact: true }).click();
     await expect(box, "취소하면 미리 보기 그대로").toBeVisible(); await expect(chip).toContainText("5문항");
     await box.getByRole("button", { name: "적용" }).click(); await ask.getByRole("button", { name: "빼고 적용" }).click();
