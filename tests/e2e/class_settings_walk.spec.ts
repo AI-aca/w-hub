@@ -133,7 +133,7 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   // 주간 기록을 먼저 열어 둔다(기준을 바꾼 뒤 받아 둔 옛 표가 남지 않는지 보려고)
   await page.goto(`/#/${S.ws}/class/${S.term}/week/now`);
   await idle(page);
-  const heads = page.locator(".main table.t thead").first();
+  const heads = page.getByRole("table", { name: /주간 기록 표$/ }).locator("thead");
   await expect(heads).toContainText("발표(횟수)", { timeout: 30_000 });
   await expect(page.locator(".main")).toContainText("(과정 설정)");
 
