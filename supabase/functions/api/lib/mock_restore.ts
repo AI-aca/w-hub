@@ -27,11 +27,11 @@ interface Plan { cells: Cell[]; back: Back[]; over: string[]; locked: number; go
 /** 고른 기록(pivot) 바로 뒤의 상태로 가려면 무엇이 바뀌는지. 미리 보기와 되돌리기가 이 함수 하나를 쓴다 */
 async function planOf(tx: Tx, ws: string, e: Exam, key: Subj, pivot: number, me: Me, access: AreaAccess): Promise<Plan> {
   const own = await mockOwn(tx, ws, e.id, me, access), adm = ROLE_RANK[access.role] >= ROLE_RANK.admin;
-  const items = await tx`select i.id::int as id, i.no, i.area, i.max::float as max, s.key from assess.items i join assess.sections s on s.id = i.section_id where i.assessment_id = ${e.id}`;
+  const items = await tx`select i.id::int as id, i.no, i.area, i.max::float as max, s.key from assess.items i join assess.sections s on s.id = i.section_id where i.assessment_id = ${e.id} order by i.sort, i.id`;
   const itemBy = new Map(items.map((i) => [i.id as number, i]));
   const atts = await tx`select x.id::int as id, x.student_id::text as sid, x.center_id::int as center_id,
                                coalesce(s.name || case when s.name_no > 0 then s.name_no::text else '' end, '보존용 기록') as who
-                        from assess.attempts x left join people.students s on s.id = x.student_id where x.assessment_id = ${e.id}`;
+                        from assess.attempts x left join people.students s on s.id = x.student_id where x.assessment_id = ${e.id} order by x.id`;
   const attBy = new Map(atts.map((t) => [t.id as number, t])), attOf = new Map(atts.filter((t) => t.sid).map((t) => [t.sid as string, t.id as number]));
   // 칸마다: 고른 기록 뒤 첫 기록의 '이전' 값(그때 값)
   const first = await tx`select distinct on (l.attempt_id, l.item_id) l.attempt_id::int as a, l.item_id::int as i, l.before from assess.attempt_log l

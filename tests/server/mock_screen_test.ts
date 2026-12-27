@@ -687,7 +687,7 @@ Deno.test({ name: "과목 되돌리기: 시점 목록·미리 보기·다른 분
   const look = async (u = "ed", log_id = p1[0].id as number, subj = "math") => ok200(await W(T[u], "mockLog", { id: e, restore: "preview", subj, log_id }));
   const pre = await look();
   eq([pre.total, pre.others, pre.cells.map((c: J) => [c.who, c.no, c.now, c.to]), pre.back.map((x: J) => [x.name, x.scores])],
-    [2, 2, [["가", "1", 7, 5], ["가", "2", null, 9]], [["나", 2]]], "무엇이 덮이는지");
+    [2, 2, [["설가", "1", 7, 5], ["설가", "2", null, 9]], [["설나", 2]]], "무엇이 덮이는지");
   eq([(await look("ed2")).others], [0], "자기가 넣은 칸은 '다른 분'이 아님");
   eq(await row("가"), [[7, null], [8, null]], "미리 보기는 아무것도 바꾸지 않음");
   // 그사이 또 바뀌면 거절(아무것도 바꾸지 않음)
@@ -712,7 +712,7 @@ Deno.test({ name: "과목 되돌리기: 시점 목록·미리 보기·다른 분
   eq([ov.over.length, ov.cells.some((c: J) => c.i === mi[1])], [1, false]);
   // 과학은 따로
   const sp = await points("ed", "sci"), s1 = await look("ed", sp[sp.length - 1].id, "sci");
-  eq(s1.cells.map((c: J) => [c.who, c.no, c.now, c.to]), [["가", "1", 8, 4]]);
+  eq(s1.cells.map((c: J) => [c.who, c.no, c.now, c.to]), [["설가", "1", 8, 4]]);
   // 둘이 같은 순간에: 하나만 되돌리고 하나는 다시 확인
   await race(["mockRevert"], { ok: 1, statuses: [200, 409], setup: async () => (await look()).sig as string,
     calls: ["ed", "ed2"].map((u) => (sig: string) => back(u, sig)), check: async () => eq((await row("가"))![0], [5, null]) });
