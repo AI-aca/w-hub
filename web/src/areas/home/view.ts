@@ -137,7 +137,7 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
   return html`<section class="hm-prog n${Math.min(n, 6)} ${roster ? "has-roster" : ""}" aria-label="진행">${ps.map((p) => html`<div class="pg" data-key=${p.key}>
     <span class="pg-k">${p.label}</span>
     <span class="pg-v"><b>${p.done.toLocaleString()}</b>${p.total !== null && p.total > 0 ? html`<small>/ ${p.total.toLocaleString()}${p.unit}</small><em>${pct(p.done, p.total)}%</em>` : html`<small>${p.unit}</small>`}</span>
-    ${bar(p)}<span class="pg-s">${dt(p.note)}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}</div>`)}${cards.map((c) => html`<a class="pg pg-one" data-key=${c.key} href=${goHref(app.ws, c.go)}>
+    ${bar(p)}<span class="pg-s">${dt(p.note)}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}</div>`)}${cards.map((c) => html`<a class="pg pg-one" data-key=${c.key} href=${goHref(app.ws, c.go, H.center)}>
     <span class="pg-k">${c.label}</span><span class="pg-v"><b>${c.value.toLocaleString()}</b><small>${c.unit}</small></span><span class="pg-s">${dt(c.note)}</span>${c.basis ? html`<span class="pg-b" data-opt>${c.basis}</span>` : nothing}</a>`)}${roster ? rosterBox(roster) : nothing}</section>`;
 }
 
@@ -167,10 +167,10 @@ function todoGroup(app: App, t: Todo): TemplateResult {
   const cap = Math.min(t.items.length, FIRST), shown = matchMedia("(max-width:767px)").matches || opened ? t.items.length : t.total - cap === 1 && t.items.length > cap ? cap + 1 : cap;
   const rest = t.total - shown, unit = TODO_UNIT[t.key] ?? "건", [, tone, word] = urg(t);
   // data-more = 그 묶음 전체 목록 주소('모두 보기'가 가는 곳 — 링크는 다 못 보인 줄이 있을 때만 보이므로 시험이 늘 같은 표시로 찾게, 총괄 공통 규칙 12-20 (3))
-  return html`<section class="ht-g" data-u=${tone} data-key=${t.key} data-more=${goHref(app.ws, t.more)} aria-label=${t.title}>
+  return html`<section class="ht-g" data-u=${tone} data-key=${t.key} data-more=${goHref(app.ws, t.more, H.center)} aria-label=${t.title}>
     <div class="ht-h"><span class="ht-u">${word}</span><h4>${t.title}</h4><span class="ht-n"><b>${t.total.toLocaleString()}</b>${unit}</span></div>
     <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span title=${i.sub}>${dt(subOf(t.key, i.sub))}</span><em class="ht-go lnk">${t.view ? "보기" : DO[t.key] ?? "열기"}</em></a></li>`)}</ul>
-    ${here ? aiMore(app, id, opened, t.items.length - shown, t.total - t.items.length) : rest > 0 ? html`<a class="ht-more lnk" href=${goHref(app.ws, t.more)}>모두 보기 (${rest.toLocaleString()}${unit} 더)</a>` : nothing}
+    ${here ? aiMore(app, id, opened, t.items.length - shown, t.total - t.items.length) : rest > 0 ? html`<a class="ht-more lnk" href=${goHref(app.ws, t.more, H.center)}>모두 보기 (${rest.toLocaleString()}${unit} 더)</a>` : nothing}
   </section>`;
 }
 

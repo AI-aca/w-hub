@@ -116,7 +116,7 @@ test("다른 메뉴의 빈 첫 화면: 모의고사 · 내신 · 입시(A) · �
     await look(page, "다른메뉴", u, nm, w);
     // 시험이 없는 모의고사 · 과목이 없는 내신: 만드는 곳으로 가는 링크
     if (nm === "모의고사") await expect.soft(page.locator("main .empty a", { hasText: "시험 목록" })).toHaveAttribute("href", /#\/weiz\/mock\/.*manage/);
-    if (nm === "내신") await expect.soft(page.locator("main a", { hasText: "내신 설정" }).first()).toHaveAttribute("href", "#/weiz/naesin/qsettings");
+    if (nm === "내신") await expect.soft(page.locator("main a", { hasText: "내신 설정" }).first()).toHaveAttribute("href", /#\/weiz\/naesin\/qsettings\?c=\d+$/); // 보던 센터 그대로
   }
   dump();
   checkSeen("다른메뉴");

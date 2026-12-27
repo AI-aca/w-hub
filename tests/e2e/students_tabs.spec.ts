@@ -154,7 +154,7 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   await expect(c).toContainText("가상 실전특강반");
   await expect(c).toContainText("A2반");
   await expect(c.locator(".chip.ok")).toHaveText("수강 중");
-  await expect(c.getByRole("link", { name: "실전특강 화면에서 보기" })).toHaveAttribute("href", `#/${WS}/class/${I.term}/roster`);
+  await expect(c.getByRole("link", { name: "실전특강 화면에서 보기" })).toHaveAttribute("href", `#/${WS}/class/${I.term}/roster?s=${I.탭가}`);
   await shot(page, "5a_03_실전특강_1440");
   // 입시 넷: [생기부] 탭 = 입시 화면의 생기부 진단 본문(학생 화면은 사이트에 하나, 차례 4-2) — 머리에 입시 등록 칩·입시 관리 켜기
   await tabOf(page, "record").click();
@@ -298,7 +298,7 @@ test("실전특강 평가 요약(최종·등수·평균·약한 과목·집중�
   await expect(c.locator(".kpi", { hasText: "약한 과목" })).toContainText("기하");
   await expect(page.getByTestId("stu-focus")).toHaveText("2차 관리 대상");
   await expect(c).toContainText("1지망 가상과학고");
-  await expect(c.getByRole("link", { name: "2차" })).toHaveAttribute("href", new RegExp(`#/${WS}/class/${I.term}/report/\\d+/2$`));
+  await expect(c.getByRole("link", { name: "2차" })).toHaveAttribute("href", new RegExp(`#/${WS}/class/${I.term}/report/\\d+/2\\?o=[0-9a-f-]{36}$`));
   await expect(c.getByRole("link", { name: "올해 학기 리포트 1차" })).toBeVisible(); // 저장한 총평 = '리포트 n차'(학기 단추 [1차]와 헷갈리지 않게, 둘러보기 D2)
   await shot(page, "5a_07_실전특강_평가요약_1440");
 });

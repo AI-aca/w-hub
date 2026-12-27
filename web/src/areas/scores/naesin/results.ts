@@ -11,7 +11,7 @@ import { api } from "../../../shared/core/api";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
-import { N, schoolsOf } from "./state";
+import { N, schoolsOf, SLOTS } from "./state";
 import { lines, personTable, statsBody, studentTable, table } from "./result_view";
 import { duo } from "../../../shared/ui/duo";
 import { MIN_TREND, trendFew } from "../../../shared/ui/chart";
@@ -24,6 +24,10 @@ let again = (): void => {};
 /** 성적 입력·변경 기록 탭에 있으면 다음에 결과 탭을 열 때 새로 받는다 */
 export function markStale(): void { Q.stale = true; }
 export function resetResults(): void { Object.assign(Q, { key: "", rows: null, err: "", stale: true, person: "" }); }
+
+/** 학생별 추이의 고른 학생 ↔ 주소(st = 명부 학생 번호 — 학생 화면 [학생별 추이]에서 옴 · 새로 고쳐도 남음). 명부와 이어지지 않은 기록은 번호가 없어 적지 않는다 */
+export const applyStudentQ = (q: Record<string, string>): void => { if (q.st) Q.person = q.st; };
+export const studentQ = (): Record<string, string> => (/^[0-9a-f-]{36}$/i.test(Q.person) ? { st: Q.person } : {});
 
 /** 원자료(한 센터·과목, all 이면 전 학년도). 받는 중이면 null. 센터·과목을 못 골랐으면(과목 없는 센터 등) 서버에 묻지 않고 빈 자료 —
  *  조건 줄(shell/naesin.ts 학교 목록)이 본문보다 먼저 부르므로 여기서 막는다(누름 점검 항목 117: 빈 자료에서 naesinQuery 400 '과목을 고르세요') */
@@ -65,11 +69,26 @@ export function takersOf(app: App, f: { sem: number; period: string; school: num
   return rows && stat(qFilter(rows, f)).n;
 }
 
+/** 시험마다 응시 수(학교 · 학년을 거르지 않은 센터 전체)와 '응시가 많은 시험'(이 학년도에서 응시가 가장 많은 시험의 절반 이상). 원자료를 받는 중이면 null.
+ *  보는 화면(성적 통계 · 우수자 명단)이 처음 여는 시험은 이 가운데 가장 최근 것 — 성적을 막 넣기 시작한 응시 1명짜리 최근 시험이 먼저 열려
+ *  학교 · 학년별 평균을 보려던 분이 앞 시험을 다시 골랐다(찾기 시험 여덟째 A08). '가장 최근 학기에서 응시가 가장 많은 시험'은 그 학기에 1명짜리 하나뿐이면 그대로라 쓰지 않는다 */
+export function manyTakers(app: App): { n: Map<string, number>; ok: Set<string> } | null {
+  if (!qRows(app, false)) return null;
+  const n = new Map(SLOTS.map((s) => [`${s.sem}-${s.period}`, takersOf(app, { ...s, school: 0, grade: 0, level: "" }) ?? 0]));
+  const top = Math.max(...n.values());
+  return { n, ok: new Set([...n].filter(([, v]) => v > 0 && v * 2 >= top).map(([k]) => k)) };
+}
+/** 응시가 적은 시험(base) 대신 to 를 열었을 때의 까닭 한 줄. base 에 응시가 없거나 적지 않으면 "" */
+export function fewWhy(m: { n: Map<string, number>; ok: Set<string> }, base: string, to: string): string {
+  const b = m.n.get(base) ?? 0, ko = (e: string) => e.replace("-", "학기 ");
+  return b > 0 && !m.ok.has(base) && base !== to ? `${ko(base)}에는 아직 응시가 ${b}명뿐이라, 응시가 많은 시험 가운데 가장 최근인 ${ko(to)}을 열었습니다.` : "";
+}
+
 /** 성적 통계(원본 rRenderStats): 고른 시험·학교·학년·학교급 */
-export function statsMain(app: App): TemplateResult {
+export function statsMain(app: App, why?: TemplateResult): TemplateResult {
   const rows = qRows(app, false);
   if (!rows) return loading;
-  return wrap(statsBody(statsView(rows, pick()), stat(qFilter(rows, pick())), can(app, "scores_naesin", "admin"), () => app.redraw(), inputGo(app)));
+  return wrap(html`${why ?? nothing}${statsBody(statsView(rows, pick()), stat(qFilter(rows, pick())), can(app, "scores_naesin", "admin"), () => app.redraw(), inputGo(app))}`);
 }
 
 /** 학교별 재원생 평균 추이(원본 rRenderTSchool): 전 학년도, 학년·학교급만 거름 */

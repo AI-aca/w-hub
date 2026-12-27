@@ -2,7 +2,7 @@
 // 말없이 다른 화면으로 보내지 않고, 왜 못 여는지와 갈 곳(단추)을 보인다. 주소는 그대로 둔다(무엇을 열려 했는지 보이게).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ADMIN_MENU, MENUS } from "../shared/core/menu";
-import { href } from "../shared/core/route";
+import { href, withQ } from "../shared/core/route";
 import { type App, can } from "./app";
 import { head } from "./layout";
 
@@ -45,10 +45,10 @@ export function orgGo(app: App, does: string, ask: string): TemplateResult {
 }
 
 /** 내신 화면에 과목 · 학교가 없을 때 본문 안내 상자 하나(조건 줄에는 고르는 것만 — 총괄 결정 12-24). 없는 것만 한 줄씩, 다 있으면 null */
-export function naesinNeed(app: App, subject: boolean, school: boolean): TemplateResult | null {
+export function naesinNeed(app: App, subject: boolean, school: boolean, center: number): TemplateResult | null {
   if (subject && school) return null;
   return html`<div class="card" data-testid="naesin-need"><div class="empty">
-    ${subject ? nothing : html`<div>이 센터에 사용 중인 과목이 없습니다. ${can(app, "analysis", "admin") ? html`<a class="btn sm" href=${href(app.ws, "naesin", "qsettings")}>내신 설정에서 과목 넣기</a>` : "과목은 내신 설정(관리 권한)에서 만듭니다."}</div>`}
+    ${subject ? nothing : html`<div>이 센터에 사용 중인 과목이 없습니다. ${can(app, "analysis", "admin") ? html`<a class="btn sm" href=${withQ(href(app.ws, "naesin", "qsettings"), { c: center })}>내신 설정에서 과목 넣기</a>` : "과목은 내신 설정(관리 권한)에서 만듭니다."}</div>`}
     ${school ? nothing : html`<div style=${subject ? "" : "margin-top:var(--sp-2)"}>이 센터에 등록된 학교가 없습니다. ${orgGo(app, "추가합니다", "학교 추가를")}.</div>`}</div></div>`;
 }
 

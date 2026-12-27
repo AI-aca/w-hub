@@ -8,7 +8,7 @@ import { fix1 } from "../../shared/core/round1";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
-import { href } from "../../shared/core/route";
+import { href, qChanged } from "../../shared/core/route";
 import { gradeOf } from "../../shared/core/grade";
 import { classHomeroomLine, homeroomMain } from "./homeroom";
 import { nextMain, rosterViews } from "./nextsem";
@@ -219,6 +219,12 @@ export function rosterMain(app: App): TemplateResult {
     actions: classLogButton(app, "roster", () => loadRoster(app, S.courseId)) });
   // 명단을 못 받았으면 알림만 두고 '불러오는 중…'에 남지 않고 그 자리에 까닭 + [다시 시도](#161)
   if (!S.roster) return S.rosterErr ? html`${hd()}<div class="content">${failHere(S.rosterErr, () => { S.rosterErr = ""; S.rosterCourse = 0; app.redraw(); })}</div>` : html`${hd()}<div class="loading">불러오는 중…</div>`;
+  // 학생 화면에서 온 길(?s=학생): 그 학생 이름으로 찾은 채 연다. 검색 칸을 지우면 모두
+  const from = app.route.q.s ?? "";
+  if (qChanged("class-roster", { s: from }) && from) {
+    const r = S.roster.find((x) => x.student_id === from);
+    if (r) { Object.assign(V, { q: r.name, cls: "all", center: 0, showLeft: V.showLeft || r.status === "left" }); queueMicrotask(() => app.redraw()); }
+  }
   const act = S.roster.filter((r) => V.showLeft || r.status !== "left"); // 휴회 학생은 명단에 남고 휴회 표시(짜임 5절 · D9)
   const q = V.q.trim();
   const all = act.filter((r) => (V.cls === "all" || (V.cls === "none" ? !cls0.some((c) => c.id === r.class_id) : String(r.class_id) === V.cls))

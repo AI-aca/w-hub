@@ -17,7 +17,7 @@ import { toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { N } from "./state";
-import { centerName, inputGo, qRows, takersOf, wrap } from "./results";
+import { centerName, fewWhy, inputGo, manyTakers, qRows, takersOf, wrap } from "./results";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
 
@@ -49,14 +49,16 @@ export function applyHonorQ(q: Record<string, string>, ws: string, center: numbe
 const SLOTS_NEW = ["2-기말", "2-중간", "1-기말", "1-중간"]; // 최근 시험부터
 const honorN = (rows: QRow[], e: string): number => honorGroups(rows, Number(e.split("-")[0]), e.split("-")[1], H.cut, H.groups).reduce((a, [, rs]) => a + rs.length, 0);
 /** 이 화면을 처음 열 때의 시험(찾기 시험 A07): 들고 온 시험(base)에 지금 기준에 드는 학생이 있으면 그대로, 없으면 이 학년도에서 그런 학생이 있는 가장 최근 시험.
+ *  응시가 아주 적은 시험은 뒤로 미룬다(성적 통계와 같은 규칙 — results.ts manyTakers. 응시가 많은 시험에 한 명도 없을 때만 연다).
  *  한 시험도 없을 때만 점수가 있는 가장 최근 시험. 자료를 받는 중이거나 없으면 null(정하지 않음) */
 export function honorExam(app: App, base: string): { to: string; why: string } | null {
   follow(app.ws, N.center);
-  const rows = qRows(app, false);
-  if (!rows?.length) return null;
+  const rows = qRows(app, false), m = manyTakers(app);
+  if (!rows?.length || !m) return null;
   const ko = (e: string) => e.replace("-", "학기 "), order = [base, ...SLOTS_NEW];
-  const hit = order.find((e) => honorN(rows, e) > 0);
-  if (hit) return { to: hit, why: `${ko(base)}에는 ${cutText(H.cut)} 학생이 없어, 있는 시험 가운데 가장 최근인 ${ko(hit)}을 열었습니다.` };
+  const has = (e: string) => honorN(rows, e) > 0, hit = order.find((e) => m.ok.has(e) && has(e)) ?? order.find(has);
+  const late = hit ? SLOTS_NEW.slice(0, SLOTS_NEW.indexOf(hit)).some(has) : false; // 응시가 적어 건너뛴 더 최근 시험이 있음
+  if (hit) return { to: hit, why: has(base) ? fewWhy(m, base, hit) : late ? `${ko(base)}에는 ${cutText(H.cut)} 학생이 없어, 응시가 많은 시험 가운데 가장 최근인 ${ko(hit)}을 열었습니다.` : `${ko(base)}에는 ${cutText(H.cut)} 학생이 없어, 있는 시험 가운데 가장 최근인 ${ko(hit)}을 열었습니다.` };
   const to = order.find((e) => rows.some((r) => `${r.semester}-${r.period}` === e && isValid(r))) ?? base;
   return { to, why: `${ko(base)}에는 점수가 없어, 점수가 있는 가장 최근 시험(${ko(to)})을 열었습니다.` };
 }
@@ -153,7 +155,7 @@ export function honorMain(app: App, why?: TemplateResult): TemplateResult {
 /** 빈 명단 아래: 지금 기준 점수에 드는 학생이 있는 이 학년도의 다른 시험 — 누르면 그 시험(찾기 시험 A07: 글로만 적혀 있어 위 시험 탭을 찾아 다시 골라야 했음). 최근 시험부터 */
 function otherExams(app: App, rows: QRow[]): TemplateResult | typeof nothing {
   const o = SLOTS_NEW.filter((e) => e !== `${N.sem}-${N.period}`).map((e) => ({ e, l: e.replace("-", "학기 "), n: honorN(rows, e) })).filter((x) => x.n > 0);
-  return o.length ? html`<div class="nr-bar" data-testid="honor-others"><span class="note">다른 시험의 ${cutText(H.cut)} 학생</span>${o.map((x) => html`<a class="btn" href=${withQ(href(app.ws, "naesin", "honor"), { ...app.route.q, e: x.e })}>${x.l} · ${x.n}명</a>`)}</div>` : nothing;
+  return o.length ? html`<div class="nr-bar" data-testid="honor-others"><span class="note">다른 시험의 ${cutText(H.cut)} 학생</span>${o.map((x) => html`<a class="btn" href=${withQ(href(app.ws, "naesin", "honor"), { ...app.route.q, e: x.e, h: 1 })}>${x.l} · ${x.n}명</a>`)}</div>` : nothing;
 }
 
 // ---- [홈페이지로 보내기](항목 99) ----

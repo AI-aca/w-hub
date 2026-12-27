@@ -4,7 +4,7 @@
 // 건너가기: 과정 → 실전특강 › 학생·반편성(수업 권한이 없으면 평가 대시보드), 리포트 차수 → 학생 리포트(학기·반·차수), 집중관리 → 집중관리.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { MOCK_MEAN } from "../../shared/core/mock_mean";
-import { href } from "../../shared/core/route";
+import { href, withQ } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { dt, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -17,7 +17,7 @@ const n1 = (v: number | null | undefined) => (v == null ? "-" : String(Math.roun
 function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
   const ev = w.eval;
   const t = c.term_id ? String(c.term_id) : "";
-  const report = (k: number, termId = t) => (termId && c.class_id ? href(app.ws, "class", termId, "report", String(c.class_id), String(k)) : "");
+  const report = (k: number, termId = t) => (termId && c.class_id ? withQ(href(app.ws, "class", termId, "report", String(c.class_id), String(k)), { o: SS.tabs.id }) : ""); // o = 그 학생 리포트를 연 채
   return html`
     ${ev ? kpiGrid([
       { k: "최종 점수", v: n1(ev.final), s: `수학 ${n1(ev.math)} · 과학 ${n1(ev.sci)} · ${MOCK_MEAN} ${n1(ev.mock_recent)}` },
@@ -27,7 +27,7 @@ function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
     ]) : html`<p class="note" style="margin:0 0 10px">이번 학기 평가 기록이 아직 없습니다.</p>`}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px">
       ${w.focus ? html`<span class="chip ${w.focus.in_focus ? "warn" : ""}" data-testid="stu-focus">${w.focus.label} 관리 ${w.focus.in_focus ? "대상" : "대상 아님"}</span>
-        ${t ? html`<a class="btn sm" href=${href(app.ws, "class", t, "care")}>관리 대상 화면</a>` : nothing}` : nothing}
+        ${t ? html`<a class="btn sm" href=${withQ(href(app.ws, "class", t, "care", "class", String(c.class_id ?? "all")), { f: "all", s: SS.tabs.id })}>관리 대상 화면</a>` : nothing}` : nothing}
       ${c.hope1 || c.hope2 ? html`<span class="note">1지망 ${c.hope1 || "-"} · 2지망 ${c.hope2 || "-"}</span>` : nothing}
     </div>
     ${w.report_ks.length ? html`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px"><span class="note">${c.term} 학생 리포트</span>
@@ -37,7 +37,9 @@ function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
 
 function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
   const t = c.term_id ? String(c.term_id) : "";
-  const go = t ? href(app.ws, "class", t, can(app, "class", "viewer") ? "roster" : "dash") : href(app.ws, "class");
+  // 그 학생만 추린 명단(수업 권한이 없으면 그 반 명단에서 그 학생을 연 채)
+  const go = !t ? href(app.ws, "class") : can(app, "class", "viewer") ? withQ(href(app.ws, "class", t, "roster"), { s: SS.tabs.id })
+    : c.class_id ? href(app.ws, "class", t, "dash", String(c.class_id), SS.tabs.id) : href(app.ws, "class", t, "dash");
   return html`<div class="card" style="margin-bottom:14px" data-testid="stu-course"><div class="ch">
       <h3>${c.course}</h3>
       ${c.status === "active" ? html`<span class="chip ok">수강 중</span>` : c.status === "paused" ? html`<span class="chip warn">휴회</span>` : html`<span class="chip">그만둠</span>`}

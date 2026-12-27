@@ -103,7 +103,7 @@ function pickRows(rows: Row[], by: By, pick: string): Row[] {
 const sortRows = (L: Row[]) => [...L].sort((x, y) => RANK[x.st] - RANK[y.st] || (x.score ?? 1e9) - (y.score ?? 1e9) || x.name.localeCompare(y.name, "ko"));
 
 /** 주소 → 고름. 빈 칸이면 기본(강사 계정이면 내 경보·과목, 아니면 반별 전체) */
-function readPick(d: { f: FResp; a: AResp } | null, parts: string[]): { by: By; pick: string; f: St; k: number | null } {
+function readPick(d: { f: FResp; a: AResp } | null, parts: string[]): { by: By; pick: string; f: St; k: number | null; s: string } {
   const q = parseRoute().q;
   const f: St = q.f === "done" || q.f === "all" ? q.f : "open";
   const k = q.k != null && q.k !== "" && Number.isInteger(Number(q.k)) ? Number(q.k) : null;
@@ -111,11 +111,11 @@ function readPick(d: { f: FResp; a: AResp } | null, parts: string[]): { by: By; 
   const mine = !!me && !!d && staffOf(d).includes(me);
   const by: By = parts[0] === "class" || parts[0] === "teacher" ? parts[0] : mine ? "teacher" : "class";
   const pick = parts[1] || (by === "teacher" && mine ? me! : "all");
-  return { by, pick, f, k };
+  return { by, pick, f, k, s: q.s ?? "" };
 }
-/** 관리 대상 주소(다른 화면이 거른 채 열 때도 씀 — 반 명단 위 한 줄) */
-export const careHref = (app: App, by: By, pick: string, f: St = "open", k: number | null = null): string =>
-  `${href(app.ws, "class", String(S.termId), "care", by, pick)}?${new URLSearchParams({ f, ...(k != null ? { k: String(k) } : {}) })}`;
+/** 관리 대상 주소(다른 화면이 거른 채 열 때도 씀 — 반 명단 위 한 줄). s = 그 학생 줄만(홈 할 일 줄 · 학생 화면에서 옴) */
+export const careHref = (app: App, by: By, pick: string, f: St = "open", k: number | null = null, s = ""): string =>
+  `${href(app.ws, "class", String(S.termId), "care", by, pick)}?${new URLSearchParams({ f, ...(k != null ? { k: String(k) } : {}), ...(s ? { s } : {}) })}`;
 
 /** 평가 보기 탭(반 명단 · 합친 석차 · 관리 대상) — 조건 줄 맨 앞(주간 기록 보기 탭과 같은 자리) */
 export function evalTabs(app: App, cur: "dash" | "rank" | "care"): TemplateResult {
@@ -151,11 +151,12 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const p0 = readPick(C.f && C.a ? { f: C.f, a: C.a } : null, parts);
   const d = careData(app, p0.k);
   const p = readPick(d, parts);
-  const to = (q: Partial<typeof p>) => { const n = { ...p, ...q }; location.hash = careHref(app, n.by, n.pick, n.f, n.k); };
+  const to = (q: Partial<typeof p>) => { const n = { ...p, ...q }; location.hash = careHref(app, n.by, n.pick, n.f, n.k, n.s); };
   const after = () => { fuDirty.n++; app.redraw(); };
-  const L = d ? sortRows(pickRows(allRows(d), p.by, p.pick)) : [];
+  const every = d ? sortRows(pickRows(allRows(d), p.by, p.pick)) : [], L = p.s ? every.filter((r) => r.student_id === p.s) : every;
+  const one = p.s && d ? allRows(d).find((r) => r.student_id === p.s)?.name ?? "이 학생" : ""; // 한 학생만 보는 중
   const s = stats(L);
-  const title = p.by === "class" ? (p.pick === "all" ? "모든 반" : className(Number(p.pick))) : (p.pick === "all" ? "모든 선생님" : staffName(p.pick));
+  const title = one ? `${one} 학생` : p.by === "class" ? (p.pick === "all" ? "모든 반" : className(Number(p.pick))) : (p.pick === "all" ? "모든 선생님" : staffName(p.pick));
   const win = d?.f.wins.find((w) => w.k === d.f.k);
   const winLab = (w: Win) => (w.k ? `리포트 ${w.k}차 후 · ${mdText(w.label)}` : "지금까지");
   const ST: [St, string][] = [["open", `처리할 것 ${s.open}`], ["done", `조치 완료 ${s.done}`], ["all", `전체 ${s.n}`]];
@@ -185,7 +186,8 @@ export function careMain(app: App, parts: string[]): TemplateResult {
       <div class="kpi"><div class="k">조치 완료</div><div class="v">${s.done}<small>/ ${s.n}건</small></div><div class="s">늦은 조치 포함</div></div>
       <div class="kpi"><div class="k">경보 기한 내 대응률</div><div class="v">${s.rate == null ? "-" : s.rate.toFixed(0)}<small>%</small></div><div class="s">기한 ${c.days}일 안에 조치 기록</div></div>
       <div class="kpi"><div class="k">경보 평균 대응 일수</div><div class="v">${s.avg == null ? "-" : f1(s.avg)}<small>일</small></div><div class="s">경보 뒤 첫 조치까지</div></div></div>
-    ${p.pick === "all" && p.by === "teacher" ? overall(app, d, p) : nothing}
+    ${one ? html`<div class="callout al-in" role="status" data-testid="care-one">${L.length ? `${one} 학생의 것만 보입니다.` : `${one} 학생은 지금 관리 대상에 없습니다.`} <button class="btn" @click=${() => to({ s: "" })}>모두 보기</button></div>` : nothing}
+    ${p.pick === "all" && p.by === "teacher" && !one ? overall(app, d, p) : nothing}
     ${table(app, F, after)}</div>`;
 }
 
@@ -241,10 +243,10 @@ export function oldCareHref(app: App, screen: string, view: string | undefined):
   const q = parseRoute().q;
   const f: St = q.f === "done" || q.f === "all" ? q.f : "open";
   const k = q.k != null && q.k !== "" && Number.isInteger(Number(q.k)) ? Number(q.k) : null;
-  if (screen === "focus") return careHref(app, view === "teacher" ? "teacher" : "class", view === "teacher" && q.t ? q.t : "all", f, k);
-  if (view === "class") return careHref(app, "class", "all", f, k);
-  if (view === "all") return careHref(app, "teacher", "all", f, k);
-  return q.t ? careHref(app, "teacher", q.t, f, k) : `${href(app.ws, "class", String(S.termId), "care")}?f=${f}`;
+  if (screen === "focus") return careHref(app, view === "teacher" ? "teacher" : "class", view === "teacher" && q.t ? q.t : "all", f, k, q.s);
+  if (view === "class") return careHref(app, "class", "all", f, k, q.s);
+  if (view === "all") return careHref(app, "teacher", "all", f, k, q.s);
+  return q.t ? careHref(app, "teacher", q.t, f, k, q.s) : `${href(app.ws, "class", String(S.termId), "care")}?f=${f}`;
 }
 
 /** 왼쪽 [평가] 숫자 = 관리 대상 '처리할 것'(처음 보기와 같은 묶음 — 강사로 이어진 계정은 내 것, 그 밖은 반별 전체 · 총괄 결정 12-20).

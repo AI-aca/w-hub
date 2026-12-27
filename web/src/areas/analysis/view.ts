@@ -4,7 +4,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { thisSchoolYear } from "../../shared/core/naesin_calc";
 import { pickYear } from "../../shared/core/year_pick";
-import { go, href, withQ } from "../../shared/core/route";
+import { href, withQ } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -63,7 +63,7 @@ export async function paperPick(app: App, fn: () => void): Promise<void> {
 
 /** 덜 골랐을 때 본문 안내 한 가지 모양 */
 function guide(app: App, tab = ""): TemplateResult {
-  const need = naesinNeed(app, !!activeSubjects().length, !!shownSchools().length); // 없는 것(과목 · 학교)을 상자 하나에 모아
+  const need = naesinNeed(app, !!activeSubjects().length, !!shownSchools().length, A.center); // 없는 것(과목 · 학교)을 상자 하나에 모아
   if (need) return need;
   return html`<div class="card"><div class="empty"><p style="margin:0">조건 줄에서 학교·학년·시험을 고르세요.</p>${tab === "input" || tab === "report" ? paperPicks(app, tab) : nothing}</div></div>`;
 }
@@ -85,7 +85,7 @@ function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult)
   const savedCount = E.rows.filter((r) => r.id > 0).length;
   // 문항 리포트 → 이 시험의 성적 통계 보기 (응시한 학생이 있을 때만 — report.ts hasTakers)
   const toStats = tab === "report" && isPicked && hasTakers() ? html`<a class="btn" href=${withQ(href(app.ws, "naesin", "stats"), {
-    c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}`,
+    c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}`, h: 1,
   })} title="이 시험의 성적 통계 화면으로 갑니다">성적 통계</a>` : nothing; // 문항 리포트 머리 단추 이름을 줄임(뜻은 title — 항목 117 총괄 msg_55b547242b48)
 
   const inputOk = tab === "input" && isPicked && !E.loading && !E.err;
@@ -154,5 +154,5 @@ function aiButton(app: App): TemplateResult | undefined {
 /** 기출 시험 목록 줄을 누르면 그 시험의 문항 입력으로(조건 줄 값도 그 시험으로 바뀜) */
 async function openFromList(app: App, p: PaperItem, to: OpenTo): Promise<void> {
   await paperPick(app, () => { A.school = p.school_id; A.level = p.level; A.grade = p.grade; A.sem = p.semester; A.period = p.period; });
-  go(app.ws, "naesin", to === "report" ? "qreport" : "qinput");
+  location.hash = paperHref(app, to === "report" ? "qreport" : "qinput");
 }

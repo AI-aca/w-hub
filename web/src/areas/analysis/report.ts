@@ -116,5 +116,5 @@ function scoresCard(app: App): TemplateResult | typeof nothing {
   return html`<div class="card an-scores" aria-label="우리 학생 점수"><div class="ch"><h3>우리 학생 점수</h3><span class="note">내신 › 성적 · 같은 학교·학년·시험 · 상태 정상만</span></div><div class="cb">
     ${kpiGrid([{ k: `응시(입력 ${s.all}명)`, v: String(s.n) }, { k: "평균", v: f1(s.avg) }, { k: `90점 이상 (${pc(s.p90, s.n)})`, v: String(s.p90) }, { k: "최고 / 최저", v: `${f1(s.max)} / ${f1(s.min)}` }])}
     <div class="an-scores-f"><span class="note">${c.bands.map(([b, n]) => `${b} ${n}명`).join(" · ")}</span>
-    ${hasTakers() ? html`<a class="btn sm" href=${withQ(href(app.ws, "naesin", "stats"), { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}` })}>이 시험의 성적 통계 보기</a>` : nothing}</div></div></div>`;
+    ${hasTakers() ? html`<a class="btn sm" href=${withQ(href(app.ws, "naesin", "stats"), { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}`, h: 1 })}>이 시험의 성적 통계 보기</a>` : nothing}</div></div></div>`;
 }
