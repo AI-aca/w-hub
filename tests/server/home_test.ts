@@ -45,6 +45,8 @@ const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const card = (h: J, key: string): J => (h.cards as J[]).find((c) => c.key === key) ?? { value: "(카드 없음)", note: "", go: null, key: "" };
 const todoOf = (h: J, key: string): J => (h.todos as J[]).find((x) => x.key === key) ?? { total: -1, items: [] };
 
+/** 이어서 하기 내신 줄의 갈 곳 = 그 시험을 여는 데 드는 값 전부(찾기 시험 여덟째: 번호만 주면 화면이 다른 시험을 열었다) */
+let N1: J = {};
 Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강사·내신만·모의만·작업공간 B·권한 없음·승인 대기)·가상 자료 수천 줄", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr", "원장");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[`${c.workspace_id}:${c.name}`] = c.id;
@@ -145,7 +147,7 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   const yst = (await sql`select id::text as id from people.students where workspace_id = 'yonsei' limit 10`).map((r) => r.id as string);
   await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status) select ${ye}, x::uuid, ${YS}, ${ysc.id}, '중2', 90, '정상' from unnest(${yst}::text[]) x`;
   await sql`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period) values ('yonsei', ${ysc.id}, ${Y}, '영어', 1, 1, '중간')`;
-  I.SD = SD; I.CN = CN; I.YS = YS; I.sdS = sdS; I.cnS = cnS; I.n1 = n1; I.n2 = n2; I.sc = sc.id; I.sc2 = sc2.id; I.oth = oth;
+  I.SD = SD; I.CN = CN; I.YS = YS; I.sdS = sdS; I.cnS = cnS; I.n1 = n1; N1 = { exam_id: n1, center_id: SD, school_year: Y, subject: "수학", exam: "1-중간" }; I.n2 = n2; I.sc = sc.id; I.sc2 = sc2.id; I.oth = oth;
 }});
 
 // ---- 화면 규칙으로 센 값(시험 안에서): 화면(web)이 액션 결과에서 숫자를 고르는 방법을 그대로 따라 한다 ----
@@ -350,7 +352,7 @@ Deno.test({ name: "높음-1: 다른 표의 번호(내신 과목 번호)가 모�
   await logAs("nadm", "scores_naesin", "내신 성적 붙여넣기", { id: I.m2 });
   eq(await recentOf("nadm"), [], "내신 기록의 번호는 내신 시험만(kind 조건)");
   await logAs("nadm", "scores_naesin", "내신 성적 붙여넣기", { id: I.n1 });
-  eq((await recentOf("nadm")).map((x) => x.go), [{ menu: "naesin", screen: "input", params: { exam_id: I.n1 } }], "진짜 내신 시험 기록은 나옴");
+  eq((await recentOf("nadm")).map((x) => x.go), [{ menu: "naesin", screen: "input", params: N1 }], "진짜 내신 시험 기록은 나옴");
 }});
 
 Deno.test({ name: "높음-2: 기출 분석 — 센터 범위가 줄면 다른 센터 시험·지운 시험·대상 없는 설정 기록은 안 나옴, 번호 없는 옛 기록은 글자로 찾음", ...opts, fn: async () => {
@@ -381,7 +383,7 @@ Deno.test({ name: "중간-1: 볼 수 없는 시험 칸 기록·변경 기록이 
   for (let i = 0; i < 11; i++) cn.push(ok200(await W(T.owner, "naesinExamEnsure", { center_id: I.CN, school_year: Y - (i >> 1), semester: 1 + (i % 2), period: "기말", subject: "수학" })).id);
   await sql`insert into assess.attempt_log (assessment_id, field, at, email) values (${I.n1}, 'score', now() - interval '2 hours', 'cadm@test.kr')`;
   for (const [i, id] of cn.entries()) await sql`insert into assess.attempt_log (assessment_id, field, at, email) values (${id}, 'score', now() - ${`${i + 1} minutes`}::interval, 'cadm@test.kr')`;
-  eq((await recentOf("cadm")).map((x) => x.go), [{ menu: "naesin", screen: "input", params: { exam_id: I.n1 } }], "다래 11개에 밀리지 않고 소라 시험이 나옴");
+  eq((await recentOf("cadm")).map((x) => x.go), [{ menu: "naesin", screen: "input", params: N1 }], "다래 11개에 밀리지 않고 소라 시험이 나옴");
   // 변경 기록(core.audit_log)도: 목록에 없는 기록 200줄 + 범위 밖 학생 30명 기록이 더 최근이어도 소라 학생이 나옴
   const sd = (I.sdS as J[])[5].id, cnS = I.cnS as J[];
   await logAs("cadm", "students", "학생 변경", { id: sd, name: "가상" }, "3 hours");
@@ -518,7 +520,7 @@ Deno.test({ name: "V3nP 낮음-2: 볼 수 없는 변경 기록이 많아도 볼 
   await sql`insert into assess.attempt_log (assessment_id, field, at, email) values (${I.n1}, 'score', now() - interval '2 hours', 'lk@test.kr')`;
   const cnS = I.cnS as J[];
   for (const [i, s] of cnS.slice(0, 45).entries()) await logAs("lk", "students", "학생 변경", { id: s.id, name: "가상" }, `${i + 1} seconds`);
-  eq((await recentOf("lk")).map((x) => x.go), [{ menu: "naesin", screen: "input", params: { exam_id: I.n1 } }], "소라 내신 시험이 나옴");
+  eq((await recentOf("lk")).map((x) => x.go), [{ menu: "naesin", screen: "input", params: N1 }], "소라 내신 시험이 나옴");
   // 더 많이(다래 학생 400명 기록이 더 최근) — 한 쪽(250줄)을 넘어도 다음 쪽에서 소라 학생을 찾음
   const sd = (I.sdS as J[])[7].id;
   await logAs("lk", "students", "학생 변경", { id: sd, name: "가상" }, "3 hours");

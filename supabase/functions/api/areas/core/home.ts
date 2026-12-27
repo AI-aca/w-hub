@@ -121,9 +121,9 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
       go: { menu: "class", screen: "input", params: { ...P, session_id: r.session_id, class_id: r.class_id } } })) },
     alerts: { n: al.length, over: al.filter((a) => a.st === "over").length, items: al.slice(0, MAX_ITEMS).map((a): Item => ({
       text: `${a.name} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · ${a.st === "over" ? "기한 경과" : "대응 대기"}`,
-      go: { menu: "class", screen: "alerts", params: AV } })) },
+      go: { menu: "class", screen: "alerts", params: { ...AV, s: a.student_id } } })) }, // s = 그 학생 줄만
     focus: { n: fo.length, pend: pend.length, items: pend.slice(0, MAX_ITEMS).map((x): Item => ({
-      text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 미조치`, go: { menu: "class", screen: "focus", params: FV } })) },
+      text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 미조치`, go: { menu: "class", screen: "focus", params: { ...FV, s: x.student_id } } })) },
     go: (screen: string): Go => ({ menu: "class", screen, params: screen === "alerts" ? AV : screen === "focus" ? FV : screen === "status" ? SV : P }),
   };
 }

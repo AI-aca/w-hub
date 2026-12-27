@@ -43,7 +43,8 @@ async function load(app: App): Promise<void> {
   try {
     const r = await api<{ rows: Mat[]; schools?: string[]; gifted?: string[] }>("admMatList", { kind: M.kind, archived: M.archived });
     if (my !== M.seq) return;
-    M.rows = r.rows; M.schools = r.schools ?? null; M.gifted = r.gifted ?? []; M.err = "";
+    // 작업공간 B: 이미 올린 자료의 학교도 고르기에(설정의 학교만 넣어 표에 있는 학교가 고르기에 없던 것 — 찾기 시험 여덟째). 작업공간 A 는 서버가 gifted 에 넣어 준다
+    M.rows = r.rows; M.schools = r.schools ? [...new Set([...r.schools, ...r.rows.map((m) => m.school_name.trim()).filter((n) => n && n !== "기타")])] : null; M.gifted = r.gifted ?? []; M.err = "";
   } catch (e) { if (my !== M.seq) return; M.err = errMsg(e); }
   M.loading = false; app.redraw();
 }

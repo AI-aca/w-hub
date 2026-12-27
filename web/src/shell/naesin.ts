@@ -16,7 +16,7 @@ import { unknownScreen } from "./denied";
 import { NAESIN_SCREENS, naesinView } from "../areas/scores/naesin/view";
 import { loadMarks as loadNMarks, N, savePick as saveN, schoolsOf as nSchools, subjectsOf as nSubjects } from "../areas/scores/naesin/state";
 import { applyHonorQ, honorExam, honorQ } from "../areas/scores/naesin/honor";
-import { qRows, takersOf } from "../areas/scores/naesin/results";
+import { applyStudentQ, fewWhy, manyTakers, qRows, studentQ, takersOf } from "../areas/scores/naesin/results";
 import { analysisView, PAPER_SCREENS, paperPick } from "../areas/analysis/view";
 import { A, activeSubjects, loadMarks as loadAMarks, schoolsOf as aSchools, shownSchools, statsLevel, yearOptions } from "../areas/analysis/state";
 
@@ -48,7 +48,8 @@ type Q = Record<string, string | number>;
 const qOf = (paper: boolean, screen = ""): Q => {
   const q: Q = paper
     ? { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: A.sem ? `${A.sem}-${A.period}` : "" }
-    : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}`, ...(screen === "honor" ? honorQ(N.ws, N.center) : {}) }; // 우수자 명단만: 기준 점수·거른 학교
+    : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}`, ...(screen === "honor" ? honorQ(N.ws, N.center) : screen === "student" ? studentQ() : {}), // 우수자 명단만: 기준 점수·거른 학교 · 학생별 추이만: 고른 학생
+      ...(SEE.has(screen) && (OWN.has(screen) ? handAt === screen : handAt) ? { h: 1 } : {}) }; // h = 사람이 고른 시험(주소를 받은 분에게도 · 새로 고쳐도 그 시험 그대로)
   for (const f of hiddenOf(paper, tabOf(paper, screen))) delete q[Q_KEY[f]];
   return q;
 };
@@ -74,6 +75,9 @@ function keptQ(paper: boolean): Record<string, string> {
 function applyQ(url: Record<string, string>, paper: boolean, screen: string): void {
   const hid = hiddenOf(paper, tabOf(paper, screen));
   const k0 = keptQ(paper), kept = url.c && k0.c && url.c !== k0.c ? {} : k0; // 다른 센터 주소면 저장 값(학교 등)은 쓰지 않는다
+  // 센터 · 시험이 적힌 주소는 고른 것을 모두 적은 주소라, 이 화면에 있는 칸이 비어 있으면 '전체'다 — 앞에 고른 학교 · 학년이 되살아나 홈에서 연 시험의 줄을 가리지 않게
+  if (url.c && url.e) for (const f of ["level", "school", "grade"] as Field[]) if (!hid.has(f)) delete kept[Q_KEY[f]];
+  if (url.h && url.e) handAt = screen || "input"; // 시험을 골라서 온 길([이 시험의 성적 통계 보기] 등): 다른 시험으로 옮기지 않는다
   if (kept.hand && !handAt) handAt = kept.hand; // 새로 고친 뒤에만(그 밖에는 지금 값이 더 새것)
   const q: Record<string, string> = { ...kept };
   for (const [k, v] of Object.entries(url)) if (!(Object.keys(Q_KEY) as Field[]).some((f) => hid.has(f) && Q_KEY[f] === k)) q[k] = v;
@@ -121,7 +125,7 @@ function moveTo(S: typeof N | typeof A, base: string, to: string, why: string): 
   const [s, p] = to.split("-"); S.sem = Number(s); S.period = p;
 }
 /** 보는 화면(성적 통계 · 우수자 명단 · 출제 통계 · 문항 리포트)의 첫 시험: 사람이 고른 시험이 아니고(OWN 화면은 그 화면에서 고른 것만) 지금 시험에 자료가 없으면
- *  (고른 학교 · 학년 · 학교급에서) 자료가 있는 가장 최근 시험으로. 자료가 하나도 없거나 '전체'면 그대로 — 빈 시험이 먼저 열려 자료가 없는 줄 알던 것(찾기 시험 A07 · A14) */
+ *  (고른 학교 · 학년 · 학교급에서) 자료가 있는 가장 최근 시험으로. 성적 통계는 응시가 아주 적은 시험도 건너뛰고 까닭을 한 줄로(results.ts manyTakers — 우수자 명단과 같은 규칙). 자료가 하나도 없거나 '전체'면 그대로 — 빈 시험이 먼저 열려 자료가 없는 줄 알던 것(찾기 시험 A07 · A14) */
 function seeExam(app: App, paper: boolean, tab: string): void {
   const S = paper ? A : N;
   const screen = paper ? toPaper[tab] : tab;
@@ -139,9 +143,11 @@ function seeExam(app: App, paper: boolean, tab: string): void {
   const has = ([sem, period]: [number, string]): boolean => paper
     ? (A.marks?.papers ?? []).some((p) => p.n > 0 && p.semester === sem && p.period === period && (A.school ? p.school_id === A.school : !level || lv.get(p.school_id) === level) && (!A.grade || p.grade === A.grade))
     : (takersOf(app, { sem, period, school: N.school, grade: N.grade, level }) ?? 0) > 0;
-  const at = SLOTS.find(([s, p]) => `${s}-${p}` === base), hit = at && has(at) ? at : [...SLOTS].reverse().find(has);
+  const many = paper ? null : manyTakers(app), good = (x: [number, string]) => has(x) && (!many || many.ok.has(`${x[0]}-${x[1]}`));
+  const at = SLOTS.find(([s, p]) => `${s}-${p}` === base), late = [...SLOTS].reverse();
+  const hit = at && good(at) ? at : late.find(good) ?? (at && has(at) ? at : late.find(has));
   const to = hit ? `${hit[0]}-${hit[1]}` : base;
-  moveTo(S, base, to, screen === "qreport" ? `${A.school || A.grade ? "고른 학교·학년의 " : ""}${slotKo(base)}에는 문항이 없어, 문항이 있는 가장 최근 시험(${slotKo(to)})을 열었습니다.` : "");
+  moveTo(S, base, to, screen === "qreport" ? `${A.school || A.grade ? "고른 학교·학년의 " : ""}${slotKo(base)}에는 문항이 없어, 문항이 있는 가장 최근 시험(${slotKo(to)})을 열었습니다.` : many ? fewWhy(many, base, to) : "");
 }
 export function naesinMenu(app: App): View {
   const scoreOn = areaOn(app, "scores_naesin"), paperOn = areaOn(app, "analysis");
@@ -163,7 +169,7 @@ export function naesinMenu(app: App): View {
     else { pend.n = true; N.marksKey = ""; }
     pend.paper = paper;
   }
-  if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false, want); applyHonorQ(app.route.q, app.ws, N.center); pend.n = false; }
+  if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false, want); applyHonorQ(app.route.q, app.ws, N.center); if (want === "student") applyStudentQ(app.route.q); pend.n = false; }
   if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true, want); pend.a = false; }
   if (paper ? !!A.boot && A.ws === app.ws : !!N.boot && N.ws === app.ws) seeExam(app, paper, paper ? paperKey ?? "input" : want);
   const why = moved?.why ? html`<p class="note" role="status" data-testid="exam-why" style="margin:0 0 12px">${moved.why}</p>` : undefined;

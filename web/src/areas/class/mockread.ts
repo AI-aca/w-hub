@@ -4,7 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { f1, fmax, fp } from "../../shared/core/mock_calc";
-import { href } from "../../shared/core/route";
+import { href, withQ } from "../../shared/core/route";
 import { errMsg } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
@@ -31,8 +31,13 @@ const areaOn = (app: App) => app.me.areas.some((a) => a.workspace_id === app.ws 
 
 export function mockFromScores(app: App, sid: string, name: string): TemplateResult | typeof nothing {
   if (!areaOn(app)) return nothing;
+  // 이 학생의 가장 최근 시험 학년도 성적 추이(그 학생이 골라진 채). 아직 받지 못했거나 본 시험이 없으면 모의고사 첫 화면
+  const toMock = () => {
+    const last = [...(C.get(`${app.ws}:${sid}`)?.data?.exams ?? [])].sort((a, b) => b.school_year - a.school_year || b.round - a.round)[0];
+    return last ? withQ(href(app.ws, "mock", String(last.id), "trend"), { s: sid }) : href(app.ws, "mock");
+  };
   const title = html`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px"><h4 style="margin:0">${wsName(app)} 모의고사 <span class="note">모의고사에서 입력 · 여기서는 보기만</span></h4>
-    <a class="btn sm" href=${href(app.ws, "mock")}>모의고사에서 보기</a></div>`;
+    <a class="btn sm" href=${toMock()}>모의고사에서 보기</a></div>`;
   const key = `${app.ws}:${sid}`;
   const g = C.get(key);
   if (!g || Date.now() - g.at > FRESH_MS) void load(app, key, sid);

@@ -4,13 +4,15 @@
 //   class     status·alerts·focus {term_id}            → #/ws/class/:term/:screen
 //   class     alerts {term_id, view, t?, f?}           → #/ws/class/:term/alerts/:view[?t=교사&f=open] (view = teacher·all — 홈 카드 수와 같은 보기·같은 교사·같은 상태, 항목 117 #10)
 //   class     focus {term_id, view, t?, k}             → #/ws/class/:term/focus/:view?[t=교사&]k=리포트 구간 (view = teacher·class — 같은 까닭)
+//             alerts·focus 줄 하나 {…, s}              → 위 주소 + &s=학생 (관리 대상에서 그 학생 줄만 — 줄을 누르면 전체 표가 열려 다시 찾던 것)
 //   class     status {term_id, only}                   → #/ws/class/:term/status?only=1|0 (내 칸만 — 홈에서 연 길은 그 창이 기억한 고름보다 앞섬)
 //   class     input {term_id, session_id, class_id}    → #/ws/class/:term/input/:session/:class (그 반·과목·회차 칸)
 //   class     requests·incidents {term_id, id | st}    → #/ws/class/:term/<requests|incidents>?id=글 · ?st=todo|open (홈 '답하지 않은 보고·요청' — 그 글 · 처리 전/확인 전으로 거른 목록)
 //   class     detail {term_id, todo, id?}              → #/ws/class/:term/detail?todo=1[&id=회차] (홈 '정할 것이 남은 수업' — 시간표 날짜별 회차를 그런 수업만 모아)
 //   class     (없음) {term_id}                          → #/ws/class/:term (그 학기 첫 화면) · 학기 없음 → #/ws/class
 //   mock      input {id}                               → #/ws/mock/:id/input · 시험 없음 → #/ws/mock
-//   naesin    input {school_year?|exam_id?}            → #/ws/naesin/input[?y=학년도] (시험 번호만 오면 성적 입력 첫 화면)
+//   naesin    input {school_year?}                     → #/ws/naesin/input[?y=학년도] (여러 시험을 센 카드 — 성적 입력 첫 화면)
+//   naesin    input {exam_id, center_id, school_year, subject, exam} → #/ws/naesin/input?c=&y=&s=&e= (이어서 하기 — 그 시험. 찾기 시험 여덟째: 번호를 버리고 다른 시험을 열었다)
 //   naesin    papers {school_year?}                    → #/ws/naesin/qlist[?y=학년도] (기출 시험 목록)
 //   naesin    qinput {center_id, school_year, subject, level, school_id, grade, exam} → #/ws/naesin/qinput?c=&y=&s=&l=&sc=&g=&e= (실패한 AI 작업 — 그 시험의 문항 입력, 멈춘 분석 카드)
 //   diag      grading {p, a}                           → #/ws/diag/grading?p=시험지&a=응시 (실패한 AI 작업 — 그 학생 채점 창)
@@ -32,8 +34,9 @@ export interface Go { menu: string; screen?: string; params?: Record<string, str
 
 const s = (v: string | number | undefined): string => (v == null ? "" : String(v));
 
-/** 갈 곳 → 주소(#/…). 모르는 메뉴는 홈으로(누르면 늘 갈 곳이 있게) */
-export function goHref(ws: string, g: Go): string {
+/** 갈 곳 → 주소(#/…). 모르는 메뉴는 홈으로(누르면 늘 갈 곳이 있게).
+ *  center = 홈 제목 옆에서 고른 센터: 센터로 나뉘는 목록(내신 · 기출 · 학생 · 입시)은 그 센터로 연다 — 카드 수는 그 센터 것인데 열면 다른 센터가 나오던 것 */
+export function goHref(ws: string, g: Go, center = ""): string {
   const p = g.params ?? {};
   switch (g.menu) {
     case "admin":
@@ -42,7 +45,7 @@ export function goHref(ws: string, g: Go): string {
       const term = s(p.term_id);
       if (!term) return href(ws, "class");
       if (g.screen === "input" && s(p.session_id) && s(p.class_id)) return href(ws, "class", term, "input", s(p.session_id), s(p.class_id));
-      const q = { t: s(p.t), f: s(p.f), k: s(p.k), only: s(p.only), st: s(p.st), id: s(p.id), todo: s(p.todo) };
+      const q = { t: s(p.t), f: s(p.f), k: s(p.k), only: s(p.only), st: s(p.st), id: s(p.id), todo: s(p.todo), s: s(p.s) };
       if (g.screen && VIEWS[g.screen]?.has(s(p.view))) return withQ(href(ws, "class", term, g.screen, s(p.view)), q);
       return g.screen ? withQ(href(ws, "class", term, g.screen), q) : href(ws, "class", term);
     }
@@ -52,9 +55,9 @@ export function goHref(ws: string, g: Go): string {
       if (g.screen === "qinput") {
         return withQ(href(ws, "naesin", "qinput"), { c: s(p.center_id), y: s(p.school_year), s: s(p.subject), l: s(p.level), sc: s(p.school_id), g: s(p.grade), e: s(p.exam) });
       }
-      return withQ(href(ws, "naesin", g.screen === "papers" ? "qlist" : "input"), { y: s(p.school_year) });
+      return withQ(href(ws, "naesin", g.screen === "papers" ? "qlist" : "input"), { c: s(p.center_id) || center, y: s(p.school_year), s: s(p.subject), e: s(p.exam) });
     case "students":
-      return s(p.id) ? href(ws, "students", s(p.id)) : withQ(href(ws, "students"), { y: s(p.year) });
+      return s(p.id) ? href(ws, "students", s(p.id)) : withQ(href(ws, "students"), { y: s(p.year), c: center });
     case "admission": {
       const page = ADM_PAGES.has(s(p.page)) ? s(p.page) : "";
       if (g.screen === "student" && s(p.student_id)) {
@@ -63,8 +66,8 @@ export function goHref(ws: string, g: Go): string {
         return page === "apply" ? withQ(href(ws, "apply"), { y: "all", s: s(p.student_id) }) : admHref(ws, s(p.student_id));
       }
       if (g.screen === "exemplars") return admHref(ws, "exemplars");
-      if (g.screen === "list" && page) return withQ(href(ws, page), { y: "all", f: s(p.f) });
-      return g.screen === "list" ? withQ(admHref(ws), { g: "none", y: "all" }) : admHref(ws);
+      if (g.screen === "list" && page) return withQ(href(ws, page), { y: "all", f: s(p.f), c: center });
+      return g.screen === "list" ? withQ(admHref(ws), { g: "none", y: "all", c: center }) : admHref(ws);
     }
     case "diag":
       return withQ(href(ws, "diag", "grading"), { p: s(p.p), a: s(p.a) });
