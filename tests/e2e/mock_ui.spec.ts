@@ -187,7 +187,7 @@ test("두 브라우저 동시 수정: 점수 칸·설정 칸 충돌 창 [내 값
   await cell(a).fill("8"); await cell(a).blur();
   const dlg = a.locator("dialog[open]");
   await expect(dlg).toContainText("다른 분이 먼저 바꿨습니다");
-  await expect(dlg).toContainText("\"7\"");
+  await expect(dlg).toContainText("다른 분이 넣은 값: 7");
   await snap(a, "c10_충돌창_점수칸");
   await dlg.getByRole("button", { name: "내 값(8)으로 바꾸기" }).click();
   const sv = async () => (await call(request, S.owner, "mockGet", { id: S.e1 })).takers.find((t: J) => t.student_id === S.ids[0]).m[1];
@@ -196,7 +196,7 @@ test("두 브라우저 동시 수정: 점수 칸·설정 칸 충돌 창 [내 값
   await b.reload(); await cell(b).fill("6"); await cell(b).blur();
   await expect.poll(sv).toBe(6);
   await cell(a).fill("5"); await cell(a).blur();
-  await a.locator("dialog[open]").getByRole("button", { name: "6 그대로 두기" }).click();
+  await a.locator("dialog[open]").getByRole("button", { name: "다른 분 값(6) 그대로 두기" }).click();
   await expect(cell(a)).toHaveValue("6");
   expect(await sv()).toBe(6);
   await done();
@@ -208,7 +208,7 @@ test("두 브라우저 동시 수정: 점수 칸·설정 칸 충돌 창 [내 값
   const dlg2 = c.locator("dialog[open]");
   await expect(dlg2).toContainText("가상 이름 B");
   await snap(c, "c11_충돌창_설정칸");
-  await dlg2.getByRole("button", { name: "가상 이름 B 그대로 두기" }).click();
+  await dlg2.getByRole("button", { name: "다른 분 값(가상 이름 B) 그대로 두기" }).click();
   await expect(c.getByLabel("시험 이름", { exact: true })).toHaveValue("가상 이름 B");
   expect((await call(request, S.owner, "mockGet", { id: S.e1 })).exam.title).toBe("가상 이름 B");
   await call(request, S.owner, "mockExamCell", { id: S.e1, field: "title", value: "가상 1차 모의고사", from: "가상 이름 B" });

@@ -8,6 +8,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { type FileRow, STAGE_KO } from "./state";
 import { jobBusy, openOriginal, showText } from "./recview";
+import { OWNER_OK, ownerNote } from "./owner";
 import "./tabs.css";
 
 /** 작업공간 B: 바꾼 글자가 진단 최소(100자, 서버 FO_MIN_TEXT)보다 짧은 파일은 [진단]을 누를 수 없게 그 자리에 까닭(총괄 msg_7708709a43c2 2 · 서버 막이는 그대로).
@@ -20,6 +21,9 @@ export interface FileOps {
   stage: boolean;
   diag: (f: FileRow) => void;
   reparse: (f: FileRow) => void;
+  /** [맞음, 그대로 사용] — 이름 확인이 필요한 파일(입력 이상) · name = 등록 이름 */
+  own: (f: FileRow) => void;
+  name: string;
   /** 이 파일 숨기기(작업공간 A, 관리만 — B 는 숨기기가 없음) */
   hide?: (f: FileRow) => void;
   /** AI 잠금(서버 판정 ready — ailock.ts blockOf): 진단 · 글자로 바꾸기 */
@@ -32,16 +36,17 @@ const mb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB
 export function filesTable(app: App, files: FileRow[], o: FileOps): TemplateResult {
   const admin = can(app, "admission", "admin"), editor = can(app, "admission", "editor"), busy = jobBusy();
   const cols = 5 + (o.stage ? 1 : 0) + (editor ? 1 : 0);
-  return html`<div class="tbox rec-t"><table class="t"><thead><tr><th>올린 날</th>${o.stage ? html`<th>반영 학기</th>` : nothing}<th>파일</th><th>올린 사람</th>
+  return html`<div class="tbox rec-t"><table class="t many"><thead><tr><th>올린 날</th>${o.stage ? html`<th>반영 학기</th>` : nothing}<th>파일</th><th>올린 사람</th>
       <th>바꾼 글자</th><th>진단</th>${editor ? html`<th>파일 관리</th>` : nothing}</tr></thead><tbody>
     ${files.length ? files.map((f) => html`<tr>
       <td>${dtcell(f.uploaded_at)}</td>${o.stage ? html`<td><span class="chip">${STAGE_KO[f.stage]}</span></td>` : nothing}
       <td data-wrap>${f.has_file ? html`<button class="lnk" data-act="record-original" aria-label=${`${f.file_name} 원본 보기`} @click=${() => void openOriginal(f)}>${f.file_name}</button>`
-        : html`${f.file_name} <span class="note">원본 PDF 없음</span>`}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}</td>
+        : html`${f.file_name} <span class="note">원본 PDF 없음</span>`}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}${ownerNote(f, o.name)}</td>
       <td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
       <td>${!f.has_text ? html`<span class="chip warn">안 됨</span>`
         : admin ? html`<button class="lnk" data-act="record-text" aria-label=${`${f.file_name} 바꾼 글자 보기`} @click=${() => void showText(f)}>보기</button>` : "마침"}</td>
-      <td>${admin && f.has_text && f.short_text ? shortWhy() : admin && f.has_text ? html`<button class="btn sm" data-act="record-diag" ?disabled=${busy || o.diagOff} @click=${() => o.diag(f)}>${f.diagnosed ? "다시 진단" : "진단"}</button>`
+      <td>${f.check === "ask" ? (editor ? html`<button class="btn sm" data-act="record-own" ?disabled=${busy} @click=${() => o.own(f)}>${OWNER_OK}</button>` : html`<span class="note">확인 전</span>`)
+        : admin && f.has_text && f.short_text ? shortWhy() : admin && f.has_text ? html`<button class="btn sm" data-act="record-diag" ?disabled=${busy || o.diagOff} @click=${() => o.diag(f)}>${f.diagnosed ? "다시 진단" : "진단"}</button>`
         : html`<span class="note">-</span>`}</td>
       ${editor ? html`<td><button class="btn sm" data-act="record-file-manage" aria-label=${`${f.file_name} 파일 관리`} @click=${() => manage(app, f, o)}>관리</button></td>` : nothing}
     </tr>`) : html`<tr><td colspan=${cols} class="empty">올린 생기부가 없습니다.</td></tr>`}

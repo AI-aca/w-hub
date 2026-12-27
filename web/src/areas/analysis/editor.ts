@@ -12,8 +12,8 @@ import { parseRoute } from "../../shared/core/route";
 import { cellQueue, type Held, sayHeld, syncGuard } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
-import { askConflict } from "../../shared/ui/conflict";
+import { ask, clearToast, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
+import { askCell, asking } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { keyArgs, keyStr, loadList, loadMarks, myNextVer } from "./state";
 
@@ -153,8 +153,8 @@ async function onConflict(q: Q, r: CellRes): Promise<void> {
     E.paper = r.paper; E[q.field] = r.paper[q.field] ?? ""; theirs = E[q.field];
   }
   q.app.redraw(); // 충돌 답의 판은 받지 않는다(내가 쓰지 않은 판 — 30초 확인이 새로 받음)
-  const mine = q.raw || "빈칸";
-  const a = await askConflict(`${fieldLabel(q.field)} 칸을 다른 분이 "${theirs || "빈칸"}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`);
+  clearToast("다른 분이 고친 내용을", true); // 창이 같은 일을 묻는다
+  const a = await askCell({ what: q.label.replace(/^(\d+) /, "$1번 "), theirs, mine: q.raw, testid: "cell-conflict" }).finally(() => q.app.redraw()); // 머리의 저장 표시
   if (a) {
     if (q.qid) await saveQCell(q.app, q.qid, q.field as QField, q.raw);
     else await savePaperField(q.app, q.field as PaperField, q.raw);
@@ -216,12 +216,12 @@ function watchStamp(app: App, key: string): void {
   E.stop?.();
   E.stop = every(30000, async () => {
     if (E.key !== key || keyStr() !== key || !onPaperInput()) return false;
-    if (E.busy || E.pend || document.hidden) return true;
+    if (E.busy || E.pend || document.hidden || asking()) return true;
     const r = await api<{ exists: boolean; id?: number; ver: number }>("anaStamp", keyArgs());
     if (E.key !== key) return false;
     if (r.ver === E.ver && (r.id ?? 0) === (E.paper?.id ?? 0)) return true;
     await openEditor(app, true);
-    toast("다른 분이 고친 내용을 반영했습니다.");
+    if (!asking()) toast("다른 분이 고친 내용을 반영했습니다.");
     return true;
   });
 }
