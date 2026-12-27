@@ -64,7 +64,11 @@ async function watch(page: Page): Promise<() => Promise<string[]>> {
     let last = "";
     new MutationObserver(() => {
       const t = document.querySelector(".hsave .savest")?.textContent?.trim() ?? "";
-      if (t !== last) { last = t; w.zzLog.push(t); }
+      if (t === last) return;
+      last = t;
+      // 그 순간 커서가 있는 점수 칸의 글도(친 글이 있는데 뜬 '저장됨'을 가려내게)
+      const a = document.activeElement as HTMLInputElement | null;
+      w.zzLog.push(t === "저장됨" && a?.getAttribute("aria-label")?.endsWith("점수") && a.value ? `${t}(${a.value})` : t);
     }).observe(document, { childList: true, characterData: true, subtree: true });
   });
   return () => page.evaluate(() => (window as unknown as { zzLog: string[] }).zzLog);
@@ -103,7 +107,10 @@ for (const [i, ms] of [0, 150, 600].entries()) {
     await expect(savest(page)).toHaveText("저장됨", { timeout: 30_000 });
     if (ms === 600) await shot(page, "nrk_naesin_2_saved");
     expect((await rowOf(request, name))!.score, "'저장됨'이 떴을 때 서버 값").toBe(95);
-    expect((await log()).filter((t) => t === "저장됨").length, `'저장됨'은 마지막에 한 번: ${(await log()).join(" → ")}`).toBe(1);
+    // 점수를 치기 전에 이름 저장이 먼저 끝나면(답이 아주 빠를 때) 그때의 '저장됨'은 맞는 말이다. 친 글이 있는데 뜬 것은 마지막 하나뿐이어야 한다
+    const seen = await log();
+    expect(seen.filter((t) => t.startsWith("저장됨(")), `친 뒤의 '저장됨'은 다 저장된 뒤 한 번: ${seen.join(" → ")}`).toEqual(["저장됨(95)"]);
+    if (ms) expect(seen.filter((t) => t.startsWith("저장됨")).length, seen.join(" → ")).toBe(1);
     await page.reload();
     await expect(cell(page, name)).toHaveValue("95", { timeout: 30_000 });
   });
