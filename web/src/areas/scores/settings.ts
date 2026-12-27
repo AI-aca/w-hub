@@ -3,6 +3,7 @@
 // 칸마다 자동 저장(setup_save.ts — 성적 입력과 같은 장치, 통째 저장 단추 없음). 배점을 줄여 넣은 점수가 넘치면 그 칸만 거절(원본은 깎음 — 일부러 다름, D-04).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
 import { fmax, parseRatio } from "../../shared/core/mock_calc";
 import { go, href } from "../../shared/core/route";
@@ -11,18 +12,20 @@ import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { addCutoff, addItems, cur, delCutoff, delItem, heldInv, type Kind, labelOfCell, moveRow, pasteSetup, saveSetup, SD, SET_DEL, sKey, SSAVING, txt } from "./setup_save";
+import { addItems, carryCut, carryCutLeave, commitCutoff, cur, delCutoff, delItem, heldInv, type Kind, labelOfCell, moveRow, type NewCut, pasteSetup, saveSetup, SD, SET_DEL, sKey, SSAVING, txt } from "./setup_save";
 import { loadList, M, type Sheet, type Subj, SUBJ_KO } from "./state";
 
 /** 아직 서버에 없는 커트라인 새 줄(이름을 넣으면 만든다) */
-const NEW: { k: number; name: string; math: string; sci: string }[] = [];
+const NEW: NewCut[] = [];
 let nk = 0, newFor = 0; // newFor = NEW 가 속한 시험(시험을 바꾸면 비움)
 
 /** 자동 저장 칸 하나(input). type 은 text·number·date */
 function cell(app: App, kind: Kind, row: number, field: string, label: string, o: { type?: string; gr?: number; gc?: number; cls?: string; ph?: string } = {}): TemplateResult {
   const key = sKey(kind, row, field), saved = txt(cur(kind, row, field)), v = SD.value(key, saved);
-  return html`<input class=${o.cls ?? "sel"} type=${o.type ?? "text"} aria-label=${label} aria-invalid=${heldInv(key)} placeholder=${o.ph ?? nothing}
-    data-gr=${o.gr ?? nothing} data-gc=${o.gc ?? nothing} .value=${live(v)} @input=${SD.input(key)} @blur=${SD.blur(key, saved)}
+  const cut = kind === "cutoff"; // 커트라인은 새 줄에서 커서가 옮겨 온 칸일 수 있다(carryCut)
+  return html`<input data-f=${field} class=${o.cls ?? "sel"} type=${o.type ?? "text"} aria-label=${label} aria-invalid=${heldInv(key)} placeholder=${o.ph ?? nothing}
+    data-gr=${o.gr ?? nothing} data-gc=${o.gc ?? nothing} .value=${live(v)} @input=${(e: Event) => { SD.input(key)(e); if (cut) carryCut(app, row, field, (e.target as HTMLInputElement).value, label); }}
+    @blur=${() => { SD.blur(key, saved)(); if (cut) carryCutLeave(row, field); }}
     @keydown=${o.gr != null ? (e: KeyboardEvent) => gridMove(e, o.gr!, o.gc!) : nothing}
     @change=${(e: Event) => void saveSetup(app, kind, row, field, (e.target as HTMLInputElement).value, label)}>`;
 }
@@ -73,21 +76,21 @@ function itemTable(app: App, s: Sheet, sb: Subj): TemplateResult {
 
 function cutTable(app: App, s: Sheet): TemplateResult {
   const cs = s.cutoffs, full = cs.length + NEW.length >= 20;
-  const make = async (n: (typeof NEW)[number]) => { if (!n.name.trim()) return; const i = NEW.indexOf(n); if (i >= 0) NEW.splice(i, 1); if (!(await addCutoff(app, n))) NEW.splice(i, 0, n); app.redraw(); };
+  const make = (n: NewCut) => commitCutoff(app, n, () => { const i = NEW.indexOf(n); if (i >= 0) NEW.splice(i, 1); });
   return html`<div class="card" style="margin-top:12px"><div class="ch"><h3>학교별 합격 커트라인(환산 점수)</h3><span class="note">최대 20줄</span><div class="sp"></div>
       <button class="btn sm" ?disabled=${full} @click=${() => { NEW.push({ k: ++nk, name: "", math: "", sci: "" }); app.redraw(); }}>+ 커트라인</button></div>
     <div class="cb"><div class="gridwrap tbox mk-setbox"><table class="g mk-cut" aria-label="합격 커트라인">
       <thead><tr><th>구분(학교)</th><th>수학 환산</th><th>과학 환산</th><th>총점</th><th class="mk-act">올리기</th><th class="mk-act">내리기</th><th class="mk-act">삭제</th></tr></thead><tbody>
-      ${cs.map((c, i) => { const id = c.id!; const rl = `커트라인 ${i + 1}`; return html`<tr>
+      ${cs.map((c, i) => { const id = c.id!; const rl = `커트라인 ${i + 1}`; return html`<tr data-cut=${id}>
         <td class=${tdCls("cutoff", id, "name")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "cutoff", "math", i, 0, e)}>${cell(app, "cutoff", id, "name", `${rl} 이름`, { gr: 1000 + i, gc: 40, cls: "" })}</td>
         <td class=${tdCls("cutoff", id, "math")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "cutoff", "math", i, 1, e)}>${cell(app, "cutoff", id, "math", `${rl} 수학`, { type: "number", gr: 1000 + i, gc: 41, cls: "" })}</td>
         <td class=${tdCls("cutoff", id, "sci")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "cutoff", "math", i, 2, e)}>${cell(app, "cutoff", id, "sci", `${rl} 과학`, { type: "number", gr: 1000 + i, gc: 42, cls: "" })}</td>
         <td class="num">${c.math == null && c.sci == null ? "-" : fmax((c.math ?? 0) + (c.sci ?? 0))}</td>
         <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "cutoff", id, "up", cs[i - 1].id!)}>위로</button></td><td class="mk-act"><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === cs.length - 1} @click=${() => void moveRow(app, "cutoff", id, "down", cs[i + 1].id!)}>아래로</button></td><td class="mk-act"><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 삭제`} @click=${() => void delCutoff(app, c)}>삭제</button></td></tr>`; })}
-      ${NEW.map((n) => { const rl = `새 커트라인 줄`; const inp = (k: "name" | "math" | "sci", lab: string, type = "text") => html`<input type=${type} aria-label=${`${rl} ${lab}`} placeholder=${k === "name" ? "학교 이름" : ""} .value=${live(n[k])}
+      ${repeat(NEW, (n) => n.k, (n) => { const rl = `새 커트라인 줄`; const inp = (k: "name" | "math" | "sci", lab: string, type = "text") => html`<input data-f=${k} type=${type} aria-label=${`${rl} ${lab}`} placeholder=${k === "name" ? "학교 이름" : ""} .value=${live(n[k])}
           @input=${(e: Event) => { n[k] = (e.target as HTMLInputElement).value; }} @change=${() => void make(n)}>`;
-        return html`<tr class="mk-new"><td class="inp">${inp("name", "이름")}</td><td class="inp">${inp("math", "수학", "number")}</td><td class="inp">${inp("sci", "과학", "number")}</td><td class="note">이름을 넣으면 저장</td><td class="mk-act">-</td><td class="mk-act">-</td>
-          <td class="mk-act"><button class="btn sm bad" @click=${() => { NEW.splice(NEW.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`; })}
+        return html`<tr class="mk-new" data-newcut=${n.k}><td class="inp">${inp("name", "이름")}</td><td class="inp">${inp("math", "수학", "number")}</td><td class="inp">${inp("sci", "과학", "number")}</td><td class="note">${n.busy ? "저장 중…" : "이름을 넣으면 저장"}</td><td class="mk-act">-</td><td class="mk-act">-</td>
+          <td class="mk-act"><button class="btn sm bad" ?disabled=${!!n.busy} @click=${() => { NEW.splice(NEW.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`; })}
     </tbody></table></div>${cs.length || NEW.length ? nothing : html`<div class="empty">커트라인 줄이 없습니다. [+ 커트라인]을 누르고 학교 이름을 넣으세요.</div>`}</div></div>`;
 }
 

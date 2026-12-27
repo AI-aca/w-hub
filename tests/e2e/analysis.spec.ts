@@ -264,6 +264,99 @@ test("새 줄 연속 입력: 넣는 사이 쓴 칸·응답을 못 받은 뒤 쓴
   for (const q of sh.questions.slice(1).reverse()) await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: q.id });
 });
 
+// 새 줄이 저장되는 사이 다른 칸을 치고 있으면 커서 · 치던 글(끝 띄어쓰기까지)이 그대로 이어진다(내신 새 줄 일의 같은 꼴, 12-27)
+for (const ms of [150, 600]) {
+  test(`새 줄 이어 치기(답 ${ms}ms): 문항 내용 → 비고를 한 글자씩 치는 동안 답이 와도 띄어쓰기가 안 잘리고 새로 고쳐도 그대로`, async ({ page, request }) => {
+    test.setTimeout(60_000);
+    await open(page, "an-ed@test.kr");
+    const main = page.locator(".main"), tk = await token(request, "an-ed@test.kr");
+    await page.route("**/api", async (r) => {
+      if (!["anaRowAdd", "anaCell"].includes(r.request().postDataJSON()?.action)) return r.fallback();
+      const res = await r.fetch();
+      await new Promise((ok) => setTimeout(ok, ms));
+      return r.fulfill({ response: res });
+    });
+    await main.getByRole("button", { name: "+ 1문항" }).click();
+    await main.getByLabel("2번째 줄 문항 내용").fill("가상 이어 치기");
+    await main.getByLabel("2번째 줄 비고").click();
+    for (const ch of "가 나 다 라 마 바") { await page.keyboard.type(ch); await page.waitForTimeout(80); }
+    await expect(main.getByLabel("2번째 줄 비고")).toBeFocused();
+    await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("가 나 다 라 마 바");
+    await main.getByLabel("2번째 줄 비고").blur();
+    await expectSaved(page);
+    await expect.poll(async () => (await call(request, tk, "anaSheet", key())).questions.slice(1).map((q: J) => [q.content, q.note])).toEqual([["가상 이어 치기", "가 나 다 라 마 바"]]);
+    await page.reload();
+    await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("가 나 다 라 마 바", { timeout: 15_000 });
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const sh = await call(request, tk, "anaSheet", key()); // 다음 시험이 보는 상태(1문항)로
+    await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: sh.questions[1].id });
+  });
+}
+
+// 빈 줄 여럿을 이어서 채우면(윗줄 답이 오기 전에 아랫줄) 화면은 차례대로인데 새로 고치면 순서가 뒤섞였다 — '바로 위 저장된 줄'이 아직 안 온 윗줄을 건너뜀(12-27)
+for (const ms of [150, 600]) {
+  test(`빈 줄 다섯을 이어서 채움(답 ${ms}ms): 새로 고쳐도 친 차례 그대로 · 한 줄씩만 들어감`, async ({ page, request }) => {
+    test.setTimeout(90_000);
+    await open(page, "an-ed@test.kr");
+    const main = page.locator(".main"), tk = await token(request, "an-ed@test.kr"), want = [1, 2, 3, 4, 5].map((i) => `가상 차례 ${i}`);
+    const sheet = async () => (await call(request, tk, "anaSheet", key())) as J;
+    await page.route("**/api", async (r) => {
+      if (r.request().postDataJSON()?.action !== "anaRowAdd") return r.fallback();
+      const res = await r.fetch();
+      await new Promise((ok) => setTimeout(ok, ms));
+      return r.fulfill({ response: res });
+    });
+    await main.getByRole("button", { name: "+ 5문항" }).click();
+    for (const [i, w] of want.entries()) { await main.getByLabel(`${i + 2}번째 줄 문항 내용`).fill(w); await main.getByLabel(`${i + 2}번째 줄 문항 내용`).blur(); }
+    await expect.poll(async () => (await sheet()).questions.length, { timeout: 30_000 }).toBe(6);
+    await expectSaved(page);
+    expect((await sheet()).questions.slice(1).map((q: J) => q.content), "서버 차례").toEqual(want);
+    await page.reload();
+    await expect(main.getByLabel("6번째 줄 문항 내용")).toHaveValue(want[4], { timeout: 30_000 });
+    for (const [i, w] of want.entries()) await expect(main.getByLabel(`${i + 2}번째 줄 문항 내용`)).toHaveValue(w);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const sh = await sheet(); // 다음 시험이 보는 상태(1문항)로
+    for (const q of sh.questions.slice(1).reverse()) await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: q.id });
+  });
+}
+test("새 줄 저장을 고친 뒤 원래 되던 길: 한 칸씩 · 고치기 · 비우기 · Enter · 화살표 · 붙여넣기 · 줄 삭제 · 새로 고침 · 바뀐 내역 · 문항 리포트", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main"), tk = await token(request, "an-ed@test.kr");
+  const c = (i: number, f = "문항 내용") => main.getByLabel(`${i}번째 줄 ${f}`);
+  const now = async () => (await call(request, tk, "anaSheet", key())).questions.slice(1).map((q: J) => [q.content, q.note]);
+  await main.getByRole("button", { name: "+ 1문항" }).click();
+  await c(2).fill("가상 본길 하나"); await c(2).blur(); await expectSaved(page);
+  await main.getByRole("button", { name: "+ 1문항" }).click();
+  await c(3).fill("가상 본길 둘"); await c(3).blur(); await expectSaved(page);
+  await c(2, "비고").fill("가상 비고"); await c(2, "비고").blur();
+  await expect.poll(now).toEqual([["가상 본길 하나", "가상 비고"], ["가상 본길 둘", ""]]);
+  await c(2).fill("가상 본길 고침"); await c(2).blur();
+  await c(2, "비고").fill(""); await c(2, "비고").blur();
+  await expect.poll(now).toEqual([["가상 본길 고침", ""], ["가상 본길 둘", ""]]);
+  await c(2, "번호").focus();
+  await page.keyboard.press("Enter"); await expect(c(3, "번호")).toBeFocused();
+  await page.keyboard.press("ArrowUp"); await expect(c(2, "번호")).toBeFocused();
+  await c(2).focus();
+  await page.evaluate(() => { const dt = new DataTransfer(); dt.setData("text/plain", "가상 붙임 하나\n가상 붙임 둘\n"); document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
+  await expect.poll(now).toEqual([["가상 붙임 하나", ""], ["가상 붙임 둘", ""]]);
+  await main.getByRole("button", { name: /^3번째 줄.*삭제/ }).click();
+  await page.getByRole("dialog", { name: "줄 삭제" }).getByRole("button", { name: "삭제" }).click();
+  await expect.poll(now).toEqual([["가상 붙임 하나", ""]]);
+  await page.reload();
+  await expect(c(2)).toHaveValue("가상 붙임 하나", { timeout: 30_000 });
+  await expect(c(3)).toHaveCount(0);
+  await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click();
+  const d = page.getByRole("dialog", { name: "바뀐 내역" });
+  await expect(d.getByRole("table", { name: "바뀐 내역" })).toContainText("가상 붙임 하나");
+  await d.getByRole("button", { name: "닫기", exact: true }).click();
+  await shot(page, "old_analysis");
+  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "문항 리포트", exact: true }).click();
+  await expect(main).toContainText("가상 붙임 하나", { timeout: 30_000 });
+  const sh = await call(request, tk, "anaSheet", key()); // 다음 시험이 보는 상태(1문항)로
+  await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: sh.questions[1].id });
+});
+
 // 12-22: 위 시험이 번갈아 시간 초과한 까닭 — [+ 1문항]을 누르고 1초 안에 새 줄에 써서 칸을 떠나면 그 저장(anaRowAdd)과 이어 부른 읽기가 [+ 1문항]에 묶여
 //   단추가 바쁨(누름 막기, net.ts)이 되고, 저장이 도는 동안 다시 누른 [+ 1문항]이 말없이 버려졌다. 저장을 붙잡아 두고 다시 눌러 늘 같은 결과로 본다
 test("[+ 1문항]을 누르고 바로 쓴 새 줄의 저장이 도는 동안에도 [+ 1문항]이 먹힘(글 칸에 쓴 저장을 단추에 묶지 않음)", async ({ page, request }) => {

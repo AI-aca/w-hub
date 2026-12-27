@@ -4,6 +4,7 @@
 //   빈 줄은 화면에만 두고 처음 값을 넣을 때 anaRowAdd, 칸을 비워 서버가 지우면(removed) 그 자리에 빈 줄을 남긴다.
 import { nothing } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
+import { afterOf, dropNew, inLine, isDropped, madeAs } from "./add_line";
 import { FIELD_LABEL, type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route";
@@ -281,23 +282,31 @@ export async function savePaperField(app: App, f: PaperField, raw: string): Prom
  *  서버는 같은 열쇠(ck)로 앞서 넣은 줄이 있으면 새로 넣지 않고 그 줄을 돌려준다(exists — 응답을 못 받은 뒤 다시 보냄).
  *  돌려받은 줄과 이 줄의 지금 글이 다른 칸(넣는 사이 더 쓴 칸·exists 로 빠진 칸)은 쓴 글을 그대로 보이고 고침(anaCell)으로 이어 보낸다.
  *  그 칸들이 저장되기 전에는 '자동 저장됨'을 띄우지 않는다(검수 지적 3) */
-export async function commitBlank(app: App, idx: number): Promise<void> {
+export function commitBlank(app: App, idx: number): Promise<void> {
   const row = E.rows[idx];
-  if (!row || row.id || !hasContent(row) || adding.has(row)) return;
-  let afterId = 0;
-  for (let i = idx - 1; i >= 0; i--) if (E.rows[i].id) { afterId = E.rows[i].id; break; }
+  if (!row || row.id || !hasContent(row) || adding.has(row)) return Promise.resolve();
   adding.add(row); tried.add(row);
   E.pend++; app.redraw();
+  const above = E.rows.slice(0, idx), paper = ensurePaper(app), at = { ws: app.ws, tok: token.get() }; // 차례를 기다리는 사이 다른 시험으로 옮겨도 이 시험에 넣는다
+  paper.catch(() => {});
+  return inLine(() => addRow(app, row, above, paper, at)); // 하나씩 차례로(add_line.ts)
+}
+async function addRow(app: App, row: SheetQ, above: SheetQ[], paper: Promise<number>, at: { ws: string; tok: string }): Promise<void> {
   try {
-    const id = await ensurePaper(app);
+    const id = await paper; if (isDropped(row)) return;
+    if (at.tok !== token.get()) throw new Error("로그인이 바뀌어 새 줄을 저장하지 못했습니다.");
     const values: Record<string, string> = {};
     for (const f of ROW_FIELDS) values[f] = String(row[f] ?? "").trim();
-    const r = await G.saving(() => api<{ row: SheetQ; order: number[]; ver: number; prev_ver?: number; exists?: boolean }>("anaRowAdd", { id, values, after_id: afterId, client_key: row.ck }), () => void openEditor(app, true));
+    const r = await G.saving(() => api<{ row: SheetQ; order: number[]; ver: number; prev_ver?: number; exists?: boolean }>("anaRowAdd", { ws: at.ws, id, values, after_id: afterOf(row, E.rows, above), client_key: row.ck }), () => void openEditor(app, true));
     E.ver = myNextVer(E.ver, r.ver, r.prev_ver);
+    madeAs(row, r.row.id);
     const pos = E.rows.indexOf(row);
     // 이 줄의 '지금' 글(넣는 사이 더 쓴 칸 포함)과 서버 줄이 다른 칸
     const rest = ROW_FIELDS.filter((f) => String(row[f] ?? "").trim() !== String(r.row[f] ?? ""));
     if (pos >= 0) E.rows[pos] = { ...r.row, ...Object.fromEntries(rest.map((f) => [f, String(row[f] ?? "").trim()])) };
+    // 아직 치는 중인 칸은 친 글 그대로 둔다(앞뒤 빈칸을 자른 글로 바꾸면 방금 친 띄어쓰기가 지워진다)
+    const a = document.activeElement as HTMLInputElement | null, af = a?.dataset.gr === String(pos) ? a.dataset.f as QField | undefined : undefined;
+    if (a && af && ROW_FIELDS.includes(af)) D.hold(cKey(r.row.id, af), String(row[af] ?? ""), a);
     if (!rest.length) { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; }
     void loadMarks(app, true); void loadList(app, true, false);
     if (pos >= 0) for (const f of rest) void saveQCell(app, r.row.id, f, String(row[f] ?? ""), String(r.row[f] ?? ""));
@@ -317,7 +326,7 @@ export function addBlankRows(n: number): void {
 export async function deleteRow(app: App, idx: number, again = false): Promise<void> {
   const row = E.rows[idx];
   if (!row || E.busy) return;
-  if (!row.id) { E.rows.splice(idx, 1); app.redraw(); return; }
+  if (!row.id) { dropNew(row); E.rows.splice(idx, 1); app.redraw(); return; }
   if (!(await ask("줄 삭제", `${again ? "그사이 다른 분이 이 줄을 고쳤습니다. 지금 내용을 확인해 주세요. " : ""}${idx + 1}번째 줄(번호 ${row.no || "-"})을 삭제할까요? 삭제한 줄은 [바뀐 내역]에서 되살릴 수 있습니다.`, "삭제"))) return;
   let clash = -1; E.pend++; app.redraw();
   try {
