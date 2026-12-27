@@ -13,11 +13,16 @@
 //   서버 기록에는 모델 이름과 상태(HTTP 번호·시간 초과·연결 실패·빈 응답·읽기 실패)만 남긴다(AI 오류 글은 남기지 않음).
 // 시간: 작업은 한 번 실행에 한 단계만 돈다(admission_job.ts). 한 단계의 AI 기다림은 모두 STEP_BUDGET_MS 안에서 끝낸다
 //   (한 번 기다림 = 남은 시간과 TIMEOUT_MS 중 짧은 것, 다시 하기는 남은 시간이 있을 때만).
-// 바깥 호출을 기다리는 동안 DB 연결을 잡지 않는다(이 파일은 DB 를 쓰지 않음 — 읽기는 부르는 쪽 짧은 트랜잭션에서).
-import type { Tx } from "./db.ts";
+// 바깥 호출을 기다리는 동안 DB 연결을 잡지 않는다(읽기는 부르는 쪽 짧은 트랜잭션에서, 끝난 뒤 'AI 호출' 기록 한 줄만 tracked 가 따로 쓴다).
+// 기능별 모델(총괄 결정 12-27): aiKey(tx, 기능)이면 그 기능의 차례(lib/ai_models.ts)를 먼저 보고, 없으면 위 gemini_model 그대로.
+//   기능 차례로 돌 때만 옛 사이트처럼 까닭을 가리지 않고 다음 모델로 넘긴다(anyFail). 온도 빼기(noTemp)는 post 한 곳에서.
+import { db, type Tx } from "./db.ts";
 import { fail, Fail } from "./util.ts";
 import { encodeBase64 } from "./b64.ts";
 import { AI_SLOW, aiErrKo } from "./ai_err.ts";
+import { AI_CALL, type AiFeat, rowOf, settingKey } from "./ai_models.ts";
+import { log } from "./audit.ts";
+import { errLog } from "./errlog.ts";
 
 export const PROMPT_AREA = "admission";
 /** ex_keep = 합격 사례 추출의 두 번째 거르기(6-6). 원본은 서버 코드에 박혀 있었다 — W-HUB 는 설정에서 넣는 지시문(없으면 거르지 않음, 52번 4-7) */
@@ -30,7 +35,13 @@ export const PROMPT_KO: Record<PromptKey, string> = {
   essay_help: "자소서 AI 도움받기", essay_check: "자소서 체크리스트", iq_ps: "예상질문(자소서 기반)", iq_record: "예상질문(생기부 기반)", fo_report: "총평",
 };
 /** model = 첫 모델 · models = 부를 차례(첫 모델 포함, 둘 이상일 때만) */
-export interface AiKey { key: string; model: string; models?: string[] }
+export interface AiKey {
+  key: string; model: string; models?: string[];
+  /** 어느 기능의 호출인지(있으면 'AI 호출' 기록을 남김) · 온도를 요청에서 뺌 · 실패 까닭을 가리지 않고 다음 모델 */
+  feat?: AiFeat; noTemp?: boolean; anyFail?: boolean;
+  /** 이번 호출에서 부른 모델과 상태(tracked 가 채움) */
+  tries?: { m: string; s: string }[];
+}
 
 const MODEL_NAME = /^[A-Za-z0-9_.-]{1,80}$/;
 /** 차례 목록 최대 길이(첫 모델 포함) */
@@ -53,15 +64,24 @@ export function modelList(primary: string, extra: string): string[] {
 }
 const modelsOf = (k: AiKey): string[] => (k.models && k.models.length > 1 ? k.models : [k.model]);
 
-/** 키·모델(없으면 null). 모델 이름 모양이 틀리면 멈춤 */
-export async function aiKey(tx: Tx): Promise<AiKey | null> {
-  const rows = await tx`select key, value #>> '{}' as v from core.settings where key in ('gemini_key', 'gemini_model', 'gemini_models')`;
+/** 키·모델(없으면 null). 모델 이름 모양이 틀리면 멈춤. feat = 기능(그 기능의 차례 설정이 있으면 그것으로) */
+export async function aiKey(tx: Tx, feat?: AiFeat): Promise<AiKey | null> {
+  const own = feat ? settingKey(feat) : "";
+  const rows = await tx`select key, value #>> '{}' as v from core.settings where key in ('gemini_key', 'gemini_model', 'gemini_models', ${own})`;
   const val = (n: string) => String(rows.find((r) => r.key === n)?.v ?? "").trim();
   const key = val("gemini_key"), model = val("gemini_model");
   if (!key || !model) return null;
   if (!MODEL_NAME.test(model)) fail("AI 모델 이름 설정이 올바르지 않습니다.");
-  const models = modelList(model, val("gemini_models"));
-  return models.length > 1 ? { key, model, models } : { key, model };
+  if (!feat) {
+    const models = modelList(model, val("gemini_models"));
+    return models.length > 1 ? { key, model, models } : { key, model };
+  }
+  let raw: unknown = null;
+  try { raw = JSON.parse(val(own) || "null"); } catch { /* 모양이 다르면 없는 것으로 */ }
+  const row = rowOf(raw), noTemp = row.no_temp;
+  if (row.models.length && !MODEL_NAME.test(row.models[0])) fail("AI 모델 이름 설정이 올바르지 않습니다.");
+  const list = row.models.length ? modelList(row.models[0], JSON.stringify(row.models.slice(1))) : modelList(model, val("gemini_models"));
+  return { key, model: list[0], feat, ...(list.length > 1 ? { models: list } : {}), ...(noTemp ? { noTemp } : {}), ...(row.models.length ? { anyFail: true } : {}) };
 }
 
 /** AI 를 쓸 수 있는지(키·모델 둘 다 있음) — 화면에 단추를 켤지 알리는 용도. 키 값은 돌려주지 않는다.
@@ -106,12 +126,41 @@ export type Part = { text: string } | { inline_data: { mime_type: string; data: 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? v as Record<string, unknown> : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
+/** 요청에서 온도만 뺀 것(모델 기본값으로 돎) */
+function withoutTemp(body: unknown): unknown {
+  const { temperature: _, ...gen } = obj(obj(body).generationConfig);
+  return { ...obj(body), generationConfig: gen };
+}
+/** 방금 부른 것의 상태 고쳐 적기(HTTP 는 200 인데 쓸 답이 없던 때) */
+const remark = (k: AiKey, s: string) => { const t = k.tries?.at(-1); if (t) t.s = s; };
+
+/** 기능 이름이 붙은 호출 한 번을 기록한다: 답한 모델 · 부른 모델 수 · 한도(429)·붐빔(5xx) 횟수 · 다음 모델로 넘어갔는지 · 걸린 시간. 글 · 키 · 학생 정보는 남기지 않는다.
+ *  기록이 실패해도 AI 결과는 그대로 돌려준다(서버 기록에만) */
+async function tracked<T extends { model: string; status?: number }>(k0: AiKey, run: (k: AiKey) => Promise<T>): Promise<T> {
+  if (!k0.feat || k0.tries) return await run(k0);
+  const k: AiKey = { ...k0, tries: [] }, start = Date.now();
+  const save = async (model: string) => {
+    const t = k.tries!, n = (f: (s: string) => boolean) => t.filter((x) => f(x.s)).length;
+    const detail = {
+      feat: k.feat, model, ok: !!model, ms: Date.now() - start, calls: t.length, limit: n((s) => s === "429"), busy: n((s) => /^5\d\d$/.test(s)),
+      moved: !!model && model !== k.model, tries: t.map((x) => `${x.m} ${x.s}`),
+    };
+    await db((tx) => log(tx, "", AI_CALL, detail)).catch((e) => errLog("aiCallLog", e));
+  };
+  let r: T;
+  try { r = await run(k); } catch (e) { await save(""); throw e; }
+  await save(r.status === undefined || (r.status >= 200 && r.status < 300) ? r.model : "");
+  return r;
+}
+
 /** 연결이 끊긴 때(답을 받지 못함) 다시 부르기 전에 쉬는 시간 — 모두 3번까지. 잠깐 끊긴 것은 몇 초 안에 돌아오므로 짧게 두 번만 쉰다(더 쉬면 한 단계 시간만 줄어듦).
  *  AI 를 부르는 일에는 저장이 없고 저장은 답을 받은 뒤 부르는 쪽이 한 번 하므로, 다시 불러도 같은 일이 두 번 저장되지 않는다 */
 const LOST_WAIT_MS = [1_000, 3_000];
 /** 한 번 부르기. 연결이 끊기면(답 글을 받다가 끊긴 것도) 처음 정한 기한 안에서 다시 부른다 — 기한은 늘지 않고, 쉰 뒤 남은 시간이 nextMin 보다 짧으면 그만둔다.
  *  모델이 여럿이면 다시 부르지 않는다(overModels 가 다음 모델로 넘기는 것이 다시 하기). 시간 초과는 어느 쪽이든 다시 부르지 않는다 */
-async function post(k: AiKey, body: unknown, until?: number, model = k.model): Promise<{ status: number; d: Record<string, unknown> }> {
+async function post(k: AiKey, body0: unknown, until?: number, model = k.model): Promise<{ status: number; d: Record<string, unknown> }> {
+  const body = k.noTemp ? withoutTemp(body0) : body0;
+  const mark = (s: string) => k.tries?.push({ m: model, s });
   const total = left(until), end = Date.now() + total, waits = modelsOf(k).length > 1 ? [] : LOST_WAIT_MS;
   for (let i = 0; ; i++) {
     const ms = end - Date.now();
@@ -124,9 +173,12 @@ async function post(k: AiKey, body: unknown, until?: number, model = k.model): P
       const text = await res.text();
       let d: unknown = {};
       try { d = JSON.parse(text); } catch { /* JSON 이 아닌 답(오류 쪽 등)은 빈 답으로 본다 */ }
+      mark(String(res.status));
       return { status: res.status, d: obj(d) };
     } catch (e) {
-      if (["TimeoutError", "AbortError"].includes((e as Error).name)) fail(AI_SLOW, 504, "ai_timeout");
+      const slow = ["TimeoutError", "AbortError"].includes((e as Error).name);
+      mark(slow ? "시간 초과" : "연결 실패");
+      if (slow) fail(AI_SLOW, 504, "ai_timeout");
       if (i >= waits.length || end - Date.now() - waits[i] < nextMin(total)) fail("AI 서버에 연결하지 못했습니다.", 502, "ai_failed");
       console.warn(`AI 연결 끊김: 다시 부름 ${i + 1}/${waits.length}`); // 서버 기록(횟수만 — 키·글은 남기지 않음)
       await new Promise((r) => setTimeout(r, waits[i]));
@@ -142,6 +194,10 @@ const SAFETY_OFF = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HA
 
 /** 호출 설정 더하기(없으면 작업공간 A 와 같은 요청 그대로) */
 export interface AiOpt { maxOut?: number; safetyOff?: boolean; cutJson?: boolean; retryAll?: boolean }
+/** 자소서 도움 · 체크리스트 · 예상질문 = 원본 callGeminiAPI(온도 0.2 · 출력 한도 없음 · 안전 필터 끔) */
+export const HELP_AI: AiOpt = { safetyOff: true };
+/** 합격 사례 거르기 = 원본 생기부분석 geminiParse(최대 출력 65,536 · 안전 필터 끔) */
+export const PARSE_AI: AiOpt = { maxOut: 65536, safetyOff: true };
 /** 작업공간 B AI 자동 채점(7-D) = 원본 외고 evaluateStudentRecord 두 호출(근거 뽑기·총평)과 같게: 최대 출력 65,536 · 안전 필터 끔 ·
  *  응답에서 JSON 부분만 읽기 · 실패하면 무엇이든 한 번 더(원본 494~561·579~626줄 — 같은 모델로 최대 2번) */
 export const FO_AI: AiOpt = { maxOut: 65536, safetyOff: true, cutJson: true, retryAll: true };
@@ -157,6 +213,7 @@ async function textOnce(k: AiKey, parts: Part[], asJson: boolean, until: number 
   if (status < 200 || status >= 300) return { err: aiErr(d, status), soft: status >= 500 || status === 429, status };
   const c = arr(d.candidates)[0], text = textOf(c);
   if (text) return { text };
+  remark(k, blockedOf(d) ? "안전 필터" : "빈 응답");
   // 안전 필터에 걸린 빈 응답은 까닭을 알린다(설정을 더한 호출만 — 작업공간 A 글은 그대로).
   // blocked = 안전 필터·지시문 차단: 모델이 여럿이면 다음 모델로 넘기지 않고 멈춘다(모델이 하나일 때의 예전 동작 '같은 모델로 한 번 더'는 그대로)
   return { err: opt && obj(c).finishReason === "SAFETY" ? SAFETY_MSG : "AI가 빈 응답을 보냈습니다.", soft: true, status, ...(blockedOf(d) ? { blocked: true } : {}) };
@@ -171,7 +228,9 @@ export function blockedOf(d: Record<string, unknown>): boolean {
 const SAFETY_MSG = "AI 안전 필터에 걸려 결과를 받지 못했습니다. 잠시 뒤 다시 해 보고, 계속되면 원장님께 알려 주세요.";
 
 /** 원본 geminiRaw: 온도 0(JSON 이면 JSON 응답), 5xx·429·빈 응답은 한 번 더 */
-export async function geminiText(k: AiKey, parts: Part[], asJson: boolean, until?: number, temperature = 0, opt?: AiOpt): Promise<{ text: string; model: string }> {
+export const geminiText = (k: AiKey, parts: Part[], asJson: boolean, until?: number, temperature = 0, opt?: AiOpt): Promise<{ text: string; model: string }> =>
+  tracked(k, (t) => textRun(t, parts, asJson, until, temperature, opt));
+async function textRun(k: AiKey, parts: Part[], asJson: boolean, until: number | undefined, temperature: number, opt?: AiOpt): Promise<{ text: string; model: string }> {
   if (modelsOf(k).length > 1) {
     return await overModels<string>(k, until, async (model, end) => {
       const r = await textOnce(k, parts, asJson, end, temperature, opt, model);
@@ -222,18 +281,20 @@ export const JSON_BAD_AGAIN = "AI 결과를 읽지 못했습니다. 잠시 뒤 [
 /** 원본 gemini: JSON 으로 읽기. opt 가 있으면 그 설정으로 부르고, cutJson 이면 응답에서 JSON 부분만 잘라 읽는다.
  *  retryAll(작업공간 B)이면 원본 외고처럼 실패는 무엇이든(HTTP 오류 모두·빈 응답·JSON 읽기 실패) 한 번 더 — 모두 합쳐 최대 2번. 연결 끊김은 post 가 3번까지 부른 뒤 던지므로 여기서 다시 하지 않는다 */
 /** extra = 지시문 뒤에 붙일 그림 등(inline_data). 없으면 글만 */
-export async function geminiJson(k: AiKey, prompt: string, until?: number, opt?: AiOpt, extra: Part[] = []): Promise<{ data: unknown; model: string }> {
+export const geminiJson = (k: AiKey, prompt: string, until?: number, opt?: AiOpt, extra: Part[] = []): Promise<{ data: unknown; model: string }> =>
+  tracked(k, (t) => jsonRun(t, prompt, until, opt, extra));
+async function jsonRun(k: AiKey, prompt: string, until: number | undefined, opt: AiOpt | undefined, extra: Part[]): Promise<{ data: unknown; model: string }> {
   if (opt?.retryAll && modelsOf(k).length > 1) {
     // 모델이 여럿이면 모델마다 한 번씩: 읽지 못한 JSON 도 다음 모델로(원본 외고의 '무엇이든 한 번 더'를 모델 차례로) — 잘못된 요청·키 오류·안전 필터 차단은 멈춤
     return await overModels<unknown>(k, until, async (model, end) => {
       const r = await textOnce(k, [{ text: prompt }, ...extra], true, end, 0, opt, model);
       if (!("text" in r)) return failOf(r);
-      try { return { ok: readJson(r.text, opt.cutJson) }; } catch { return { err: JSON_BAD, next: true, tag: "읽기 실패" }; }
+      try { return { ok: readJson(r.text, opt.cutJson) }; } catch { remark(k, "읽기 실패"); return { err: JSON_BAD, next: true, tag: "읽기 실패" }; }
     }).then(({ v, model }) => ({ data: v, model }));
   }
   if (!opt?.retryAll) {
     const { text, model } = await geminiText(k, [{ text: prompt }, ...extra], true, until, 0, opt);
-    try { return { data: readJson(text, opt?.cutJson), model }; } catch { return fail(JSON_BAD, 502, "ai_failed"); }
+    try { return { data: readJson(text, opt?.cutJson), model }; } catch { remark(k, "읽기 실패"); return fail(JSON_BAD, 502, "ai_failed"); }
   }
   let last = "", tried = 0;
   for (let i = 0; i < 2; i++) {
@@ -241,13 +302,14 @@ export async function geminiJson(k: AiKey, prompt: string, until?: number, opt?:
     tried++;
     const r = await textOnce(k, [{ text: prompt }, ...extra], true, until, 0, opt); // 연결 끊김(post 가 이미 다시 해 봄)·시간 초과는 던져진 그대로 멈춤
     if (!("text" in r)) { last = r.err; continue; }
-    try { return { data: readJson(r.text, opt.cutJson), model: k.model }; } catch { last = tried === 2 ? JSON_BAD_TWICE : JSON_BAD; }
+    try { return { data: readJson(r.text, opt.cutJson), model: k.model }; } catch { remark(k, "읽기 실패"); last = tried === 2 ? JSON_BAD_TWICE : JSON_BAD; }
   }
   return fail(last || "AI 호출에 실패했습니다.", 502, "ai_failed");
 }
 
 /** 원본 geminiParse: PDF → 글자(최대 출력 65,536 · 안전 필터 끔 · 안전 필터 차단이면 실패) */
-export async function geminiPdf(k: AiKey, pdf: Uint8Array, prompt: string, until?: number): Promise<{ text: string; model: string }> {
+export const geminiPdf = (k: AiKey, pdf: Uint8Array, prompt: string, until?: number): Promise<{ text: string; model: string }> => tracked(k, (t) => pdfRun(t, pdf, prompt, until));
+async function pdfRun(k: AiKey, pdf: Uint8Array, prompt: string, until?: number): Promise<{ text: string; model: string }> {
   const body = {
     contents: [{ role: "user", parts: [{ inline_data: { mime_type: "application/pdf", data: encodeBase64(pdf) } }, { text: prompt }] }],
     generationConfig: { temperature: 0, maxOutputTokens: 65536 }, safetySettings: SAFETY_OFF,
@@ -256,6 +318,8 @@ export async function geminiPdf(k: AiKey, pdf: Uint8Array, prompt: string, until
     const { status, d } = await post(k, body, end, model);
     if (status < 200 || status >= 300) return { err: `PDF 글자 바꾸기 실패 — ${aiErrKo(status, String(obj(d.error).message ?? "")) || errText(d, status)}`, next: nextOk({ soft: status >= 500 || status === 429, status }), tag: String(status) };
     const c = arr(d.candidates)[0];
+    if (obj(c).finishReason === "SAFETY") remark(k, "안전 필터");
+    else if (!textOf(c)) remark(k, blockedOf(d) ? "안전 필터" : "빈 응답");
     if (obj(c).finishReason === "SAFETY") return { err: "PDF 글자 바꾸기 실패 — 안전 필터 차단", next: false, tag: "안전 필터" };
     const text = textOf(c);
     if (text) return { ok: text };
@@ -272,7 +336,8 @@ export async function geminiPdf(k: AiKey, pdf: Uint8Array, prompt: string, until
 /** 요청 몸통을 그대로 보내고 받은 응답을 돌려준다(읽기·실패 안내는 부르는 쪽 — 내신분석 존칭·오타 점검 areas/analysis/spell.ts).
  *  모델이 하나면 한 번만(예전 그대로: HTTP 실패도 그대로 돌려줌, 시간 초과·연결 실패는 post 가 던짐 — 연결 끊김은 post 가 먼저 다시 해 봄).
  *  여럿이면 넘길 만한 실패(429·5xx·404·408·시간 초과·연결 실패)는 다음 모델, 모두 실패하거나 넘기지 않을 실패면 Fail(ai_failed · 마지막이 시간 초과면 ai_timeout) */
-export async function geminiRaw(k: AiKey, body: unknown, until?: number): Promise<{ status: number; d: Record<string, unknown>; model: string }> {
+export const geminiRaw = (k: AiKey, body: unknown, until?: number): Promise<{ status: number; d: Record<string, unknown>; model: string }> => tracked(k, (t) => rawRun(t, body, until));
+async function rawRun(k: AiKey, body: unknown, until?: number): Promise<{ status: number; d: Record<string, unknown>; model: string }> {
   if (modelsOf(k).length < 2) return { ...(await post(k, body, until)), model: k.model };
   return await overModels<{ status: number; d: Record<string, unknown> }>(k, until, async (model, end) => {
     const r = await post(k, body, end, model);
@@ -312,7 +377,7 @@ async function overModels<T>(k: AiKey, until: number | undefined, once: (model: 
     }
     last = r.err;
     failed.push(`${list[i]}(${r.tag})`);
-    if (!r.next) {
+    if (!r.next && !k.anyFail) {
       if (failed.length > 1) console.warn(`AI 모델 바꿔 부른 뒤 멈춤: ${failed.join(" · ")}`);
       fail(last, 502, "ai_failed");
     }

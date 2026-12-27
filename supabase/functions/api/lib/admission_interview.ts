@@ -14,7 +14,7 @@ import { db, type Tx } from "./db.ts";
 import { errLog } from "./errlog.ts";
 import { Fail, fail } from "./util.ts";
 import { log } from "./audit.ts";
-import { aiKey, type AiKey, geminiText, PROMPT_KO, promptsOf, stepDeadline } from "./admission_ai.ts";
+import { aiKey, type AiKey, geminiText, HELP_AI, PROMPT_KO, promptsOf, stepDeadline } from "./admission_ai.ts";
 import { ADM_WS, AREA, baseAtOpt, sameAt } from "./admission_scope.ts";
 import { lockStudentJobs, STEP_LIMIT_MIN } from "./admission_job.ts";
 import { type IqQuestion, parseQuestions, questionTitle } from "./admission_iqparse.ts";
@@ -196,7 +196,7 @@ export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKi
   const answered = has ? await iqAnswered(tx, ctx.track_id, p.kind, p.basis, has.q) : 0;
   if (answered && !p.owner) fail(`학생 답이 ${answered}개 있어 ${ko} 예상질문을 다시 만들 수 없습니다(다시 만들면 답이 화면에서 사라집니다). 원장만 다시 만들 수 있습니다.`, 403, "has_answers");
   if (has && !p.redo) fail(`이미 ${ko} 예상질문이 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다(AI 요금도 한 번 더 듭니다).`, 409, "exists");
-  const key = await aiKey(tx);
+  const key = await aiKey(tx, "iq");
   if (!key) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const prompt = (await promptsOf(tx, ctx.workspace_id, [kind]))[kind];
   if (!prompt) fail(`AI 지시문이 아직 없습니다(${PROMPT_KO[kind]}). 원장님이 입시 › 설정 › AI 지시문에서 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");
@@ -224,7 +224,7 @@ export function runIq(s: IqStart): Promise<void> {
   const g = s.go;
   const p = (async () => {
     try {
-      const r = await geminiText(g.key, [{ text: `[시스템 지시사항]\n${g.prompt}\n\n[사용자 요청 데이터]\n${g.input}` }], true, stepDeadline(), 0.2);
+      const r = await geminiText(g.key, [{ text: `[시스템 지시사항]\n${g.prompt}\n\n[사용자 요청 데이터]\n${g.input}` }], true, stepDeadline(), 0.2, HELP_AI);
       const qs = parseQuestions(r.text);
       await db(async (tx) => {
         const [j] = await tx`select workspace_id, kind, status, target, created_by, result->>'run' as run from core.jobs where id = ${s.id} for update`;
