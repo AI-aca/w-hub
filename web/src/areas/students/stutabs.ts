@@ -5,9 +5,10 @@
 import { MENUS } from "../../shared/core/menu";
 import { gradeOf } from "../../shared/core/grade";
 import { stuSlot } from "../../shell/stuslot";
+import { cameBack, newSeen } from "../../shell/fresh";
 import type { App } from "../../shell/app";
 import { type Tab, visibleMenus } from "../../shell/layout";
-import { centerName, type Detail, loadDetail, S, type Student, toList, toTab } from "./state";
+import { centerName, type Detail, loadDetail, refreshSummary, S, type Student, toList, toTab } from "./state";
 import { ADM, tabLine, type TabKey } from "./tabline";
 
 /** 탭 차례 = 위 띠 메뉴 표(MENUS) 그대로. 학생 정보 다음에 학생 탭이 있는 메뉴만 */
@@ -38,9 +39,13 @@ export function stuBack(app: App): { href: string; label: string } {
 }
 
 // 입시 화면이 부르는 자리. 학생 권한으로 못 여는 학생(stuSlot.away)·받는 중·받지 못한 학생은 null
+const SEEN = newSeen();
 stuSlot.tabs = (app: App, sid: string, on: string): Tab[] | null => {
   if (S.detail?.student.id === sid) return stuTabRow(app, S.detail, on as TabKey);
+  const back = cameBack(SEEN);
   if (S.detailId !== sid && !stuSlot.away.has(sid)) void loadDetail(app, sid);
+  else if (back && S.detail) void refreshSummary(app, sid); // 지원·합격 등에서 바꾸고 같은 학생으로 돌아옴: 탭 줄의 옛 학교 이름이 남지 않게
+  stuSlot.changed ??= (id) => { if (id === S.detailId) void refreshSummary(app, id); };
   return null;
 };
 // 머리: 사실 한 줄 · 보관 여부(받은 학생만) · [← ○○ 목록](늘)
