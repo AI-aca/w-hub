@@ -179,6 +179,8 @@ test("채점 창: 한 문항을 저장하는 동안 고친 다른 문항 · 같�
   expect(await stored()).toBe("1/4");
   await save.click();
   await expect.poll(stored).toBe("2/4");
+  await expect(note).toHaveCount(0); // 늦춘 답까지 받은 뒤 끝냄(남으면 다음 시험의 오류로 붙음)
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("수동 입력: [넣기] 답이 오기 전에 친 다음 학생 이름 · 점수가 남고, 이어 넣으면 두 번째 기록 · 그냥 넣으면 칸이 비워짐", async ({ page }) => {
@@ -206,6 +208,7 @@ test("수동 입력: [넣기] 답이 오기 전에 친 다음 학생 이름 · �
   await put.click();
   await expect.poll(rows).toBe("가상수동가:1,가상수동나:1,가상수동다:2");
   await expect(name).toHaveValue("");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("짧은 창(특이사항 보고): 저장하는 동안 칸이 잠기고, 실패하면 풀려 쓴 글이 남음", async ({ page }) => {
