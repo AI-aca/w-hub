@@ -84,7 +84,7 @@ export async function aiGradeAttempt(ws: string, attemptId: number, until: numbe
       from assess.item_scores s join assess.items i on i.id = s.item_id join bank.questions q on q.id = i.bank_question_id
       left join bank.bundles b on b.id = q.bundle_id left join bank.media qm on qm.id = q.image_media_id left join bank.media bm on bm.id = b.image_media_id
       where s.attempt_id = ${attemptId} and s.score is null and q.qtype = '주관형' and coalesce(btrim(s.answer), '') <> '' order by i.sort`;
-    return { rows, key: await aiKey(tx).catch(() => null), p: await diagPrompts(tx, ws) };
+    return { rows, key: await aiKey(tx, "diag_grade").catch(() => null), p: await diagPrompts(tx, ws) };
   });
   const imgs = new Map<string, Promise<Part>>();
   const img = (path: string, mime: string): Promise<Part> => {
@@ -153,7 +153,7 @@ export const afterAi = <T>(f: (tx: Tx) => Promise<T>): Promise<T> => db(f);
 export async function aiComments(ws: string, data: unknown, until: number, only?: string, saved: Partial<Record<string, string>> = {}):
   Promise<{ overall: string; sections: Partial<Record<string, string>>; model: string; section_model: string } | { error: string }> {
   // 모델 이름·차례 목록 설정이 틀려 aiKey 가 멈추면 'AI 키 없음'이 아니라 그 까닭을 알린다(입시 softBlock 과 같음)
-  const prep = await db(async (tx) => ({ key: await aiKey(tx).catch((e) => (e instanceof Fail ? { bad: e.message } : Promise.reject(e))), p: await diagPrompts(tx, ws) }));
+  const prep = await db(async (tx) => ({ key: await aiKey(tx, "diag_comment").catch((e) => (e instanceof Fail ? { bad: e.message } : Promise.reject(e))), p: await diagPrompts(tx, ws) }));
   if (prep.key && "bad" in prep.key) return { error: prep.key.bad };
   if (!prep.key) return { error: AI_OFF_MSG };
   const miss = COMMENT_KEYS.filter((k) => !prep.p[k]);
