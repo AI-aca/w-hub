@@ -26,7 +26,7 @@ import { dashMain } from "./dash";
 import { reportMain, reportSendMain } from "./report";
 import { careBadge, careMain, oldCareHref } from "./care";
 import { rankMain } from "./rank";
-import { mockScoreMain } from "./mockscore";
+import { jumpToMocks } from "./mockscore";
 
 type Need = "viewer" | "editor" | "admin";
 /** 왼쪽 화면 목록(10개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
@@ -37,9 +37,7 @@ const SCREENS: { key: string; label: string; group: string; icon: string; area: 
   { key: "math", label: "진도·계획", group: "수업", icon: "sigma", area: "class", need: "viewer", inner: "plan" },
   // 주간 기록(짜임 문서 1절): 옛 성적 입력 · 입력 현황을 합친 화면(보기 이번 주 · 항목별 · 입력 현황). 옛 주소 input · status 는 classView 가 이리로 보낸다
   { key: "week", label: "주간 기록", group: "성적", icon: "pencil", area: "scores_weekly", need: "viewer" },
-  // 모의고사 점수(총괄 결정 12-25): 이 학기에 이은 시험 목록과 모의고사 › 성적 입력으로 가는 길만(새 입력 화면이 아님)
-  { key: "mockscore", label: "모의고사 점수", group: "성적", icon: "list", area: "scores_weekly", need: "viewer" },
-  // 평가: 반 명단 · 합친 석차 · 관리 대상(옛 평가 대시보드 · 집중관리 · 과목 경보). 옛 주소 focus · alerts 는 관리 대상의 같은 거르기로
+  // 평가: 반 명단(아래에 이 학기에 들어가는 모의고사 — 옛 '모의고사 점수' 메뉴, 항목 209. 옛 주소 mockscore 는 classView 가 이리로) · 합친 석차 · 관리 대상(옛 평가 대시보드 · 집중관리 · 과목 경보). 옛 주소 focus · alerts 는 관리 대상의 같은 거르기로
   { key: "dash", label: "평가", group: "성적", icon: "trend", area: "scores_weekly", need: "viewer", inner: "eval" },
   { key: "report", label: "학생 리포트", group: "성적", icon: "doc", area: "scores_weekly", need: "viewer", inner: "report" },
   { key: "roster", label: "학생·반편성", group: "운영", icon: "users", area: "class", need: "viewer" },
@@ -77,7 +75,7 @@ export function classView(app: App): View {
   // 옛 집중관리 · 과목 경보 주소(홈 카드 · 즐겨찾기) → 평가 › 관리 대상의 같은 거르기(학기를 받은 뒤 — 아래 screen === "care")
   const oldCare = want0 === "focus" || want0 === "alerts";
   // 옛 주소(성적 입력 input/<회차>/<반> · 입력 현황 status)는 주간 기록 화면으로 친다 — 학기를 받은 뒤 같은 보기로 보낸다(아래 screen === "week")
-  const want = want0 === "input" || want0 === "status" ? "week" : oldCare ? "care" : want0;
+  const want = want0 === "input" || want0 === "status" ? "week" : oldCare ? "care" : want0 === "mockscore" ? "dash" : want0;
   const screen = openable(app).includes(want) ? want : mine[0]?.key ?? "overview";
   // 권한 없는 화면·없는 화면 주소를 직접 열면 말없이 첫 화면으로 보내지 않고 안내한다(품질 97 재검수 1-5·X-2). 안쪽 탭 주소도 화면으로 친다
   const known: { label: string; area: string; need: Need } | undefined = SCREENS.find((s) => !s.inner && s.key === want)
@@ -154,8 +152,11 @@ export function classView(app: App): View {
     main = html`<div class="loading">불러오는 중…</div>`;
   } else if (screen === "week") main = weekMain(app, app.route.parts.slice(2));
   else if (screen === "rules") main = rulesMain(app);
-  else if (screen === "mockscore") main = mockScoreMain(app);
-  else if (screen === "dash") main = dashMain(app, p1, p2);
+  else if (screen === "dash" && want0 === "mockscore") {
+    jumpToMocks();
+    replaceHash(href(app.ws, "class", String(term.id), "dash"));
+    main = html`<div class="loading">불러오는 중…</div>`;
+  } else if (screen === "dash") main = dashMain(app, p1, p2);
   else if (screen === "rank") main = rankMain(app, p1);
   else if (screen === "report") main = reportMain(app, p1, p2);
   else if (screen === "reportsend") main = reportSendMain(app, p1, p2);

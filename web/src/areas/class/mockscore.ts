@@ -1,15 +1,15 @@
-// 실전특강 › 모의고사 점수(원장님 12-19 '시험은 위 띠의 모의고사 하나뿐' · 총괄 결정 12-25 묶음 다): 이 학기에 이은 시험 목록과 [점수 넣기] 길만 있다.
+// 실전특강 › 평가 › 반 명단의 '이 학기에 들어가는 모의고사' 묶음(원장님 12-19 '시험은 위 띠의 모의고사 하나뿐' · 12-27 항목 209 — 왼쪽 메뉴에서 빼고 평가 화면 안으로): 이 학기에 이은 시험 목록과 [점수 넣기] 길만 있다.
 //   점수를 넣는 화면은 모의고사 › 성적 입력 하나다(여기에 새 입력 칸을 만들지 않는다). 과목 선생님이 자기 과목 칸만 고치는 규칙도 그 화면에 있다.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { ref } from "lit-html/directives/ref.js";
 import { api } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
 import { errMsg } from "../../shared/ui/ui";
-import { failHere } from "../../shared/ui/net";
+import { failHere, unbound } from "../../shared/ui/net";
 import { EV } from "../../shared/core/class_words";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { head } from "../../shell/layout";
-import { classCond, termGo } from "./cond";
+import { termGo } from "./cond";
 import { dlabel, S } from "./state";
 
 interface Round { id: number; no: number; assessment_id: number; name: string; school_year: number; mock_round: number; on_date: string | null; has: boolean }
@@ -29,8 +29,19 @@ async function load(app: App): Promise<void> {
   app.redraw();
 }
 
-export function mockScoreMain(app: App): TemplateResult {
-  if (M.term !== S.termId || (!M.busy && Date.now() - M.at > FRESH_MS)) void load(app);
+/** 옛 주소(…/mockscore)로 들어옴: 위 반 명단과 이 목록을 모두 받은 뒤 이 묶음으로 한 번 굴린다(ref 는 그릴 때마다 새 함수여야 다시 불린다) */
+let jump = false;
+export const jumpToMocks = (): void => { jump = true; };
+const land = (ready: boolean) => ref((el) => {
+  if (!ready || !jump || !(el instanceof HTMLElement) || !M.rounds || M.term !== S.termId) return;
+  jump = false;
+  queueMicrotask(() => { el.scrollIntoView({ block: "start" }); el.focus({ preventScroll: true }); });
+});
+
+/** ready = 위에 놓인 것(반 명단)이 다 그려졌는가 */
+export function mockSection(app: App, ready = true): TemplateResult {
+  // 평가 화면을 그리다 부르는 읽기 — 방금 누른 단추를 바쁜 모양으로 만들지 않는다(unbound)
+  if (M.term !== S.termId || (!M.busy && Date.now() - M.at > FRESH_MS)) void unbound(() => load(app));
   // me.areas 에는 켜진 영역만 온다 — 모의고사 영역이 꺼져 있으면 권한이 없는 것과 같다
   const on = app.me.areas.some((a) => a.workspace_id === app.ws && a.area === "scores_mock" && a.ready);
   const see = on && can(app, "scores_mock", "viewer"), ed = on && can(app, "scores_mock", "editor");
@@ -44,5 +55,5 @@ export function mockScoreMain(app: App): TemplateResult {
     : html`${ed ? nothing : html`<div class="callout" role="note" data-testid="need-mock" style="margin-bottom:var(--sp-3)">모의고사 입력 권한이 필요합니다 — 관리에 요청</div>`}
       ${M.rounds.length ? table(M.rounds) : html`<div class="empty">이 학기에 이은 ${EV}가 없습니다. ${can(app, "scores_weekly", "admin") ? html`${termGo(app, "rules", "평가·경보 기준")}에서 이을 시험을 고릅니다.` : "관리자에게 요청하세요."}</div>`}
       <p class="note">점수는 모의고사 › 성적 입력 한 곳에서 넣습니다. 여기는 이 학기 평가 · 리포트에 들어가는 시험만 보입니다.</p>`;
-  return html`${head({ cond: classCond(app), title: `${EV} 점수` })}<div class="content">${body}</div>`;
+  return html`<section class="card" tabindex="-1" aria-label=${`이 학기에 들어가는 ${EV}`} data-testid="term-mocks" style="margin-top:var(--sp-3);outline:none" ${land(ready)}><div class="ch"><b>이 학기에 들어가는 ${EV}</b></div><div class="cb">${body}</div></section>`;
 }

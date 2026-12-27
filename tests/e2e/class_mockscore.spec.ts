@@ -1,4 +1,4 @@
-// 실전특강 왼쪽 [모의고사 점수](총괄 묶음 다, 12-25): 이 학기에 이은 시험 목록 → 줄의 [점수 넣기]는 모의고사 › 성적 입력의 그 시험으로(새 입력 화면을 만들지 않음 — 원장님 12-19).
+// 실전특강 › 평가의 '이 학기에 들어가는 모의고사' 묶음(옛 왼쪽 [모의고사 점수] — 12-27 항목 209 로 평가 화면 안으로. 옛 주소도 이리로 온다): 이 학기에 이은 시험 목록 → 줄의 [점수 넣기]는 모의고사 › 성적 입력의 그 시험으로(새 입력 화면을 만들지 않음 — 원장님 12-19).
 // 모의고사 입력 권한이 없는 선생님에게는 요청 글만, 이은 시험이 없으면 까닭과 갈 곳. 자료는 모두 가상. 사진은 SHOTS_DIR 아래 class_mockscore/.
 import { mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -61,8 +61,12 @@ test("준비: 학기 둘(하나는 이은 시험 없음) · 이은 가상 시험
 
 test("이은 시험 목록 → [점수 넣기] → 모의고사 성적 입력의 그 시험 · 점수를 넣고 돌아오면 '있음' · 이은 시험이 없는 학기", async ({ page }) => {
   await enter(page, "owner@test.kr", "원장", `class/${S.t1}/week`);
-  await page.getByRole("navigation", { name: "실전특강 화면" }).getByRole("link", { name: "모의고사 점수" }).click(LOAD);
-  await expect(page.getByRole("heading", { name: "모의고사 점수" })).toBeVisible(LOAD);
+  await page.getByRole("navigation", { name: "실전특강 화면" }).getByRole("link", { name: "평가", exact: true }).click(LOAD);
+  await expect(page.getByRole("navigation", { name: "실전특강 화면" }).getByRole("link", { name: "모의고사 점수" })).toHaveCount(0);
+  const sec = page.getByRole("region", { name: "이 학기에 들어가는 모의고사" });
+  await expect(sec).toBeVisible(LOAD);
+  await expect(sec).toContainText("점수는 모의고사 › 성적 입력 한 곳에서 넣습니다.");
+  await expect(sec.getByRole("link", { name: "종합성적" }).or(sec.locator("tbody a")).first()).toBeVisible();
   const rows = page.getByRole("table", { name: "학기 모의고사 점수 표" }).locator("tbody tr");
   await expect(rows).toHaveCount(2, LOAD);
   await expect(rows.nth(0)).toContainText("2026-10-10");
@@ -80,9 +84,15 @@ test("이은 시험 목록 → [점수 넣기] → 모의고사 성적 입력의
   await shot(page, 2, "성적_입력으로_감");
   await page.goto(`/#/weiz/class/${S.t1}/mockscore`);
   await page.reload();
+  // 옛 주소: 평가 화면으로 바뀌고 그 묶음이 보이는 자리까지 굴러간다
+  await expect(page).toHaveURL(new RegExp(`/class/${S.t1}/dash`), LOAD);
   await expect(rows.nth(1).locator("td").nth(4)).toHaveText("있음", LOAD);
+  await expect(sec).toBeInViewport();
+  await expect(sec).toBeFocused();
+  await shot(page, 4, "옛_주소로_들어옴");
   await page.goto(`/#/weiz/class/${S.t2}/mockscore`);
-  await expect(page.locator(".content")).toContainText("이 학기에 이은 모의고사가 없습니다. 평가·경보 기준에서 이을 시험을 고릅니다.", LOAD);
+  await expect(sec).toContainText("이 학기에 이은 모의고사가 없습니다. 평가·경보 기준에서 이을 시험을 고릅니다.", LOAD);
+  await shot(page, 5, "이은_시험_없는_학기");
 });
 
 test("모의고사 권한이 없는 선생님: 목록은 보이고 [점수 넣기] 대신 요청 글", async ({ page }) => {
