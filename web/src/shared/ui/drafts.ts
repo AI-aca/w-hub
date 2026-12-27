@@ -60,7 +60,13 @@ export function drafts(): Drafts {
       if (!m.has(key) && seen !== undefined) base.set(key, seen);
       m.set(key, el.value); els.set(key, el);
     },
-    blur: (key, saved) => () => { if (m.get(key) === saved) forget(key); },
+    blur: (key, saved) => () => {
+      const d = m.get(key), el = els.get(key), now = drawn.get(key);
+      if (d === undefined) return;
+      if (d === saved) { forget(key); return; }
+      // 처음 글로 되돌리고 나감(change 없음)인데 그사이 다른 분이 바꿨으면 그 값을 보인다(줄을 다시 그리지 않는 표에서 옛 글이 남지 않게)
+      if (d === base.get(key) && now !== undefined && !pending.has(key)) { forget(key); if (el) el.value = now; }
+    },
     sending(key) { pending.set(key, (pending.get(key) ?? 0) + 1); },
     saved(key, sent) { settle(key); if (m.get(key) === sent) forget(key); renew(key); },
     drop(key, sent) { settle(key); if (sent === undefined || m.get(key)?.trim() === sent.trim()) { forget(key); renew(key); } },
