@@ -7,11 +7,12 @@ export const RULE_KO: Record<string, string> = { att: "출결", book: "교재", 
 /** 기준 칸 이름 하나: 발표 · 테스트는 셈 방식에 따라(화면 evaltext.ts actWord · testWord 와 같은 이름) */
 export const ruleKo = (k: string, m: { act_mode?: unknown; test_mode?: unknown }): string =>
   k === "act" && m.act_mode === "grade" ? "수업 참여 점수" : k === "test" && m.test_mode === "review" ? "복습 테스트" : RULE_KO[k] ?? k;
-/** 이 과정에서 평가 계산에 쓰이는 기록(주간 기록 · 복습 테스트)이 있는 학기 수 · 학생 수 */
-export async function usedBy(tx: Tx, courseId: number): Promise<{ terms: number; students: number }> {
+/** 기준을 바꾸면 다시 계산되는 기록(주간 기록 · 복습 테스트)이 있는 학기 수 · 학생 수: termId 를 주면 그 학기, 없으면 기준을 따로 정하지 않은 과정의 학기 모두 */
+export async function usedBy(tx: Tx, courseId: number, termId: number | null = null): Promise<{ terms: number; students: number }> {
+  const only = termId != null ? tx`t.id = ${termId}` : tx`not exists (select 1 from class.term_rules o where o.term_id = t.id)`;
   const [u] = await tx`select count(distinct x.term_id)::int as terms, count(distinct x.student_id)::int as students from (
-      select s.term_id, r.student_id from class.records r join class.sessions s on s.id = r.session_id join class.terms t on t.id = s.term_id where t.course_id = ${courseId}
-      union all select v.term_id, v.student_id from class.review_scores v join class.terms t on t.id = v.term_id where t.course_id = ${courseId}) x`;
+      select s.term_id, r.student_id from class.records r join class.sessions s on s.id = r.session_id join class.terms t on t.id = s.term_id where t.course_id = ${courseId} and ${only}
+      union all select v.term_id, v.student_id from class.review_scores v join class.terms t on t.id = v.term_id where t.course_id = ${courseId} and ${only}) x`;
   return { terms: u?.terms ?? 0, students: u?.students ?? 0 };
 }
 /** 리포트 기간을 바꾸면 다시 묶이는 것(리포트 기간 저장 전 묻기): 이 학기에 기록이 있는 학생 수 · 손으로 쓴 총평 · 실행 계획 수(글은 남고 기간 번호에 붙어 있음) */
