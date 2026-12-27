@@ -57,12 +57,14 @@ export function manualMain(app: App): TemplateResult {
   const f = C.f, qs = S.parts?.questions ?? null, itemsOk = can(app, "bank", "viewer");
   if (!itemsOk && f.mode === "items" && !f.keep) f.mode = "sections";
   const maxOf = (sec: string) => (qs ?? []).filter((q) => q.section === sec).reduce((a, q) => a + q.score, 0);
+  /** 영역별 칸: 문항이 있는 영역만(없는 영역은 만점 0 이라 서버가 받지 않음). 문항을 아직 못 받았거나 하나도 없으면 다섯 칸 모두 · 이미 점수가 든 칸도 보임 */
+  const secs = SECTIONS.filter((s) => !qs?.length || maxOf(s) > 0 || Number(f.sections[s] ?? 0) !== 0);
   const set = (k: keyof Form, v: string) => { (f as unknown as Record<string, unknown>)[k] = v; app.redraw(); };
   const hd = head({ title: "수동 입력", chips: html`${paperChip()}${f.id ? html`<span class="chip warn">고치는 중</span>` : nothing}` });
   const sum = f.mode === "items" ? Object.values(f.items).reduce((a, v) => a + (Number(v) || 0), 0) : Object.values(f.sections).reduce((a, v) => a + (Number(v) || 0), 0);
   // 학급 추천(원본: 총점이 0 이면 추천하지 않음) — 사람이 학급을 고르기 전까지는 추천 학급을 따라간다
   const rec = f.keep ? null : recommendOf(C.all, f.grade, sum > 0 ? sum : null);
-  if (f.auto && rec && f.class_name !== rec) f.class_name = rec;
+  if (f.auto && f.class_name !== (rec ?? "")) f.class_name = rec ?? ""; // 0점으로 고쳐 추천이 없어지면 앞 점수의 학급도 비움
   return withHead(hd, html`<div class="content diag">
     <div class="card" ?inert=${sv.busy && !!f.id}><div class="ch"><h3>${f.id ? "기록 고치기" : "새로 넣기"}</h3><span class="note">종이 시험 등 밖에서 본 점수를 넣으면 확정된 응시 기록이 됩니다.</span></div>
       <div class="cb"><div class="form">
@@ -80,7 +82,7 @@ export function manualMain(app: App): TemplateResult {
           <span class="diag-inline"><input class="diag-score" type="number" min="0" max=${q.score} step="0.5" inputmode="decimal" aria-label=${`${q.no}번 점수`} .value=${live(f.items[String(q.id)] ?? "")}
             @input=${(e: Event) => { f.items[String(q.id)] = (e.target as HTMLInputElement).value; app.redraw(); }}> / ${pt(q.score)}</span></label>`)}</div>`
         : html`<div class="empty">이 시험지에 문항이 없습니다. 영역별로 넣으세요.</div>`)
-      : html`<div class="diag-scores" data-testid="diag-man-sec">${SECTIONS.map((s) => html`<label class="diag-sc"><span>${SECTION_KO[s]}</span>
+      : html`<div class="diag-scores" data-testid="diag-man-sec">${secs.map((s) => html`<label class="diag-sc"><span>${SECTION_KO[s]}</span>
           <span class="diag-inline"><input class="diag-score" type="number" min="0" step="0.5" inputmode="decimal" aria-label=${`${SECTION_KO[s]} 점수`} .value=${live(f.sections[s] ?? "")}
             @input=${(e: Event) => { f.sections[s] = (e.target as HTMLInputElement).value; app.redraw(); }}>${qs ? html` / ${pt(maxOf(s))}` : nothing}</span></label>`)}</div>`}
       ${f.keep ? nothing : html`<p class="note diag-gap">합계 <b>${pt(sum)}</b>점 · 빈 칸은 0점으로 저장합니다.</p>`}

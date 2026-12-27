@@ -165,7 +165,8 @@ export async function aiComments(ws: string, data: unknown, until: number, only?
     const one = only ? { ...d, sections: (d.sections ?? []).filter((x) => x.key === only) } : d;
     const s = await ask(prep.key, prep.p, "section", { ...(one as object), sections_ko: SECTION_KO }, until);
     const sv = ((s.data ?? {}) as { comments?: Record<string, unknown> }).comments ?? {};
-    for (const k of SECTIONS) if ((!only || k === only) && typeof sv[k] === "string" && (sv[k] as string).trim()) sections[k] = (sv[k] as string).slice(0, 10000);
+    const on = (d.sections ?? []).map((x) => x.key); // 자료에 없는 영역(문항 없음)을 AI 가 지어내도 받지 않음
+    for (const k of SECTIONS) if (on.includes(k) && (!only || k === only) && typeof sv[k] === "string" && (sv[k] as string).trim()) sections[k] = (sv[k] as string).slice(0, 10000);
     sectionModel = s.model;
     if (only) return { overall: "", sections, model: sectionModel, section_model: sectionModel };
   }

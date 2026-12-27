@@ -25,7 +25,7 @@ export const named = (t: string, name: string) => t.replace(/\{\{\s*이름\s*\}\
 /** AI 답에서 못 읽은 칸이 있을 때 까닭(지시문의 답 모양을 보게) */
 const AI_SHAPE = "온라인 진단 설정 › AI 지시문에서 학습 TIP 지시문(답 모양 comment)·영역별 코멘트 지시문(답 모양 comments 안에 영역 이름 Grammar·Writing·Reading·Listening·Vocabulary)을 확인해 주세요.";
 
-/** AI 코멘트 자료. cls = 성적표 화면에서 고른 비교 학급(없으면 등록 학급 → 추천 학급, reportOf 와 같음) */
+/** AI 코멘트 자료. 시험지에 문항이 없는 영역(만점 · 점수 0)은 넣지 않는다(원본 activeSections — "0점, 많이 부족" 같은 평이 인쇄되던 것). cls = 성적표 화면에서 고른 비교 학급(없으면 등록 학급 → 추천 학급, reportOf 와 같음) */
 async function aiData(tx: Tx, ws: string, a: AttemptRow, cls: string) {
   const r = await reportOf(tx, ws, a, cls);
   const ctx = await classCtx(tx, ws, a.assessment_id);
@@ -38,7 +38,7 @@ async function aiData(tx: Tx, ws: string, a: AttemptRow, cls: string) {
   return {
     name: NAME_SLOT, grade: r.attempt.grade, total: r.attempt.total, max: r.attempt.max,
     overall: { ...r.overall, avg: all.total },
-    sections: r.sections.map((s) => ({ ...s, avg: all[AVG_KEY[s.key]], class_avg: avg?.[s.key] ?? null })),
+    sections: r.sections.filter((s) => s.m > 0 || s.s > 0).map((s) => ({ ...s, avg: all[AVG_KEY[s.key]], class_avg: avg?.[s.key] ?? null })),
     compare: { label: low ? "최저학급" : "권장학급", class: target, below: low,
       total_avg: low || !avg ? null : avg.total ?? null, total_pct: low || !target || !grade ? null : classUpperPct(ctx, grade, target, a.total_score, shift) },
     difficulties: r.difficulties.map((d) => ({ ...d, ...diffCount(items, d.key) })),
@@ -95,18 +95,20 @@ export default [
       const cls = typeof body.cls === "string" ? body.cls.trim().slice(0, 40) : "";
       const only = body.only == null || body.only === "" ? "" : oneOf(body.only, ["overall", ...SECTIONS] as const, "다시 만들 코멘트");
       const data = await aiData(tx, ws, a, cls);
+      const on = data.sections.map((s) => s.key as string); // 문항이 있는 영역
+      if (only && only !== "overall" && !on.includes(only)) fail(`이 시험지에는 ${SECTION_KO[only as keyof typeof SECTION_KO]} 문항이 없어 AI 코멘트를 만들지 않습니다.`, 409, "no_items");
       const now = await listOf(tx, a.id);
-      const saved = Object.fromEntries(now.filter((c) => c.kind === "section" && c.body).map((c) => [c.section as string, c.body as string]));
+      const saved = Object.fromEntries(now.filter((c) => c.kind === "section" && c.body && on.includes(c.section as string)).map((c) => [c.section as string, c.body as string]));
       const vers = Object.fromEntries(now.map((c) => [cellKey(c.kind as string, c.section as string), c.ver as number])); // AI 를 부를 때의 판(그사이 바뀜 확인)
       await log(tx, me.email, "진단 AI 코멘트 만들기", { id: a.id, ...(only ? { only } : {}) }, ws, DIAG);
-      return { id: a.id, by: me.email, name: a.taker_name, data, only, saved, vers };
+      return { id: a.id, by: me.email, name: a.taker_name, data, only, on, saved, vers };
     },
     after: async (prep, { ws }) => {
-      const p = prep as { id: number; by: string; name: string; data: unknown; only: string; saved: Record<string, string>; vers: Record<string, number> };
+      const p = prep as { id: number; by: string; name: string; data: unknown; only: string; on: string[]; saved: Record<string, string>; vers: Record<string, number> };
       const out = await aiComments(ws, p.data, Date.now() + 120_000, p.only || undefined, p.saved);
       if ("error" in out) fail(out.error, 409, "ai_off");
       const c = out as { overall: string; sections: Partial<Record<string, string>>; model: string; section_model: string };
-      const want = p.only ? [p.only] : ["overall", ...SECTIONS];
+      const want = p.only ? [p.only] : ["overall", ...p.on];
       const missing = want.filter((k) => !(k === "overall" ? c.overall : c.sections[k])).map((k) => (k === "overall" ? "종합" : SECTION_KO[k as keyof typeof SECTION_KO]));
       if (missing.length === want.length) fail(`AI 답에서 코멘트를 하나도 읽지 못해 아무것도 바꾸지 않았습니다. ${AI_SHAPE}`, 409, "ai_empty");
       return await afterAi(async (tx) => {
@@ -128,7 +130,7 @@ export default [
           }
         };
         if (c.overall) await put("overall", "", named(aiText(c.overall), p.name));
-        for (const k of SECTIONS) if (c.sections[k]) await put("section", k, named(aiText(c.sections[k]!), p.name));
+        for (const k of SECTIONS) if (p.on.includes(k) && c.sections[k]) await put("section", k, named(aiText(c.sections[k]!), p.name));
         const warn = missing.length ? `AI 답에서 ${missing.join("·")} 코멘트를 읽지 못해 그 칸은 그대로 두었습니다. ${AI_SHAPE}` : "";
         return { ok: true, comments: await listOf(tx, p.id), ...(suggest.length ? { suggest } : {}), ...(missing.length ? { missing, warn } : {}) };
       });
