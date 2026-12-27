@@ -119,7 +119,7 @@ async function gradeDialog(app: App, id: number): Promise<void> {
     } catch (e) { err = errMsg(e); }
     redraw();
   };
-  openSheet("채점", (close, redraw) => {
+  openSheet("채점", (_close, redraw, cancel) => {
     const a = one.attempt, pending = one.items.filter((it) => valOf(it).trim() === "").length, dirty = Object.keys(scores()).length > 0;
     const sum = one.items.reduce((s, it) => s + (Number(valOf(it)) || 0), 0), max = one.items.reduce((s, it) => s + it.max, 0);
     return html`<div class="db" data-testid="diag-grade-dlg">
@@ -140,7 +140,7 @@ async function gradeDialog(app: App, id: number): Promise<void> {
     <div class="df"><button class="btn" ?disabled=${sv.busy || dirty} title=${dirty ? "고친 점수를 먼저 저장하세요" : "점수가 빈 서술형 문항만 AI 가 다시 매깁니다"} @click=${() => void ai(redraw)}>AI 채점 다시 하기</button>
       <label class="diag-check note"><input type="checkbox" data-testid="diag-grade-auto" .checked=${live(C.auto)} @change=${(e: Event) => { C.auto = (e.target as HTMLInputElement).checked; redraw(); }}>끝나면 바로 확정</label>
       ${sv.busy ? html`<span class="note" role="status">보내는 중…</span>` : nothing}
-      <div class="sp"></div><button class="btn" @click=${close}>닫기</button>
+      <div class="sp"></div><button class="btn" @click=${cancel}>닫기</button>
       <button class="btn" data-testid="diag-grade-save" ?disabled=${sv.busy || !dirty} @click=${() => void save(redraw, false)}>저장</button>
       <button class="btn pri" data-testid="diag-grade-confirm" ?disabled=${sv.busy || pending > 0} @click=${() => void save(redraw, true)}>확정</button></div>`;
   }, { leave: savingLeave(() => sv.busy), dirty: () => Object.keys(scores()).length > 0, className: "diag-sheet" });

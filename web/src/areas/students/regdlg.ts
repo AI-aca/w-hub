@@ -48,6 +48,7 @@ function openRegDialog(app: App, r: StudentRegOpt): void {
     dirty: () => bulkDirty(st.one) || bulkDirty(st.many) || (!!pk && pickDirty(pk)),
     // 등록 응답을 기다리는 중: '저장되지 않았습니다'가 아니라 '등록은 끝까지 됩니다'(검수 6)
     leave: (how) => (st.one.busy || st.many.busy || pk?.busy ? { msg: `등록하는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 등록은 끝까지 되고, 결과는 알림으로 알려 드립니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null),
+    lock: () => st.one.busy || st.many.busy || !!pk?.busy, // 등록하는 동안 이어 쓴 글이 창과 함께 사라지지 않게(다른 짧은 창과 같음)
     onClose: () => { st.one.alive = false; st.many.alive = false; if (pk) pk.alive = false; r.closed?.(); },
   });
 }
