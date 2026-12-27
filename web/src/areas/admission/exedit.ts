@@ -33,7 +33,7 @@ async function saveEdit(x: ExRow): Promise<void> {
   try {
     const r = await api<{ ver: number }>("admExUpdate", { id: x.id, ver: x.ver, category: X.editCat, content: X.editText });
     x.ver = r.ver; X.sv = "saved"; X.svMsg = "사례를 고쳤습니다.";
-    if (X.edit === x.id && more()) { kept = true; rdx(); } else exDlg?.close(); // 저장하는 동안 더 쓴 글이 있으면 닫지 않는다
+    if (X.edit === x.id && more()) { kept = true; X.sv = ""; X.svMsg = ""; rdx(); } else exDlg?.close(); // 저장하는 동안 더 쓴 글이 있으면 닫지 않는다
     toast("고쳤습니다.", "ok"); await reload(); // 바쁨을 끈 뒤 닫기
   } catch (e) {
     const st = e instanceof ApiError ? e.status : 0, msg = errMsg(e);

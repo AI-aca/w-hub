@@ -66,7 +66,7 @@ async function save(app: App): Promise<void> {
     if (left) { const now = cur()?.rows ?? []; C.edit = left.map((x) => (x.id || !sent.get(x) ? x : { ...x, id: now.find((y) => y.name === sent.get(x))?.id })); }
     if (!r.grades.some((x) => x.grade === C.grade)) C.grade = r.grades[0]?.grade ?? "";
     if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 다시 불러온 목록을 보고 다시 고쳐 주세요.", "bad");
-    else toast(left ? MORE : "저장했습니다.", "ok");
+    else toast(left ? MORE : "저장했습니다.", left ? "warn" : "ok");
   } catch (e) { toast(errMsg(e), "bad"); } finally { C.busy = false; app.redraw(); }
 }
 

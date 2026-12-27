@@ -193,7 +193,7 @@ async function save(): Promise<void> {
     }
     if (r.answers_updated_at !== undefined) d.answers_updated_at = { ...d.answers_updated_at, [key]: r.answers_updated_at };
     Q.st = "saved";
-    toast(items.some((it) => Q.drafts[it.title] !== undefined) ? "저장했습니다. 저장하는 동안 더 쓴 답은 아직 저장 전입니다." : "작성하신 모든 답을 저장했습니다.", "ok");
+    toast(items.some((it) => Q.drafts[it.title] !== undefined) ? "저장했습니다. 저장하는 동안 더 쓴 답은 아직 저장 전입니다." : "작성하신 모든 답을 저장했습니다.", items.some((it) => Q.drafts[it.title] !== undefined) ? "warn" : "ok");
   } catch (e) {
     const x = e as { status?: number; code?: string };
     Q.st = "failed";

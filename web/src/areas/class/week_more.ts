@@ -156,7 +156,7 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
     for (const f of PASTE_F) { const x = fresh(qKey("rec", sid, cls, r.student.id, f)); if (x !== undefined) seen.set(`${r.student.id}:${f}`, x); }
   }
   const sv = busyFlag();
-  openDialog("엑셀에서 붙여넣기", (close, redraw) => {
+  openDialog("엑셀에서 붙여넣기", (close, redraw, cancel) => {
     const fields: [Field, string][] = [["hw", "과제 (A~D)"], sh.modes?.act === "count" ? ["act", "발표 횟수"] : ["act_g", "수업 참여 (A~C)"], ...(sh.modes?.test === "week" ? [["test", "테스트 점수"] as [Field, string]] : []),
       ["nt", "노트 미흡 횟수"], ["beh", "태도 지적 횟수"], ["att", "출결 (출석/지각/결석)"]];
     if (!fields.some(([x]) => x === W.pf)) W.pf = "hw";
@@ -207,6 +207,6 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
       </div>
       ${W.pmsg ? html`<div class="note" style="margin-top:var(--sp-2)"><b>${W.pmsg}</b></div>` : nothing}
       ${pv ? preview(pv, list.length, nowOf) : nothing}
-    </div><div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" ?disabled=${sv.busy} @click=${apply}>넣기</button></div>`;
-  }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
+    </div><div class="df"><button class="btn" @click=${cancel}>닫기</button><button class="btn pri" ?disabled=${sv.busy} @click=${apply}>넣기</button></div>`;
+  }, { dirty: () => W.pt.trim() !== "", leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }

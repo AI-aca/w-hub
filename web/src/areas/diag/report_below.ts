@@ -104,7 +104,7 @@ function comments(app: App, key: string, r: Rep): TemplateResult {
       const x = await quietly(() => api<{ comments: Comment[]; conflict?: boolean }>("diagCommentSave", { attempt_id: Number(key), kind, section, body: sug ? sug.body : R.edit.get(kk) ?? "", ver: cur?.ver ?? 0, ...(sug ? { from_ai: true } : {}) }));
       r.comments = x.comments; R.hist.delete(kk);
       if (x.conflict) R.err.set(kk, "그사이 다른 분이 이 코멘트를 고쳤습니다. 새 글을 보고 다시 해 주세요.");
-      else { const more = R.edit.has(kk) && R.edit.get(kk) !== was; R.err.delete(kk); if (!more) R.edit.delete(kk); if (sug) R.sug.delete(kk); toast(more ? MORE : sug ? "AI 제안으로 바꿨습니다. 바꾸기 전 글은 [바뀐 내역]에 있습니다." : "저장했습니다.", "ok"); }
+      else { const more = R.edit.has(kk) && R.edit.get(kk) !== was; R.err.delete(kk); if (!more) R.edit.delete(kk); if (sug) R.sug.delete(kk); toast(more ? MORE : sug ? "AI 제안으로 바꿨습니다. 바꾸기 전 글은 [바뀐 내역]에 있습니다." : "저장했습니다.", more ? "warn" : "ok"); }
       reloadViewer();
     } catch (e) { R.err.set(kk, errMsg(e)); } finally { R.busy = false; redrawViewer(); }
   };

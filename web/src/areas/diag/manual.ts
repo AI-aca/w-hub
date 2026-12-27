@@ -87,7 +87,7 @@ export function manualMain(app: App): TemplateResult {
             @input=${(e: Event) => { f.sections[s] = (e.target as HTMLInputElement).value; app.redraw(); }}>${qs ? html` / ${pt(maxOf(s))}` : nothing}</span></label>`)}</div>`}
       ${f.keep ? nothing : html`<p class="note diag-gap">합계 <b>${pt(sum)}</b>점 · 빈 칸은 0점으로 저장합니다.</p>`}
       ${C.err ? html`<div class="diag-err diag-gap" role="alert">${C.err}</div>` : nothing}
-      <div class="diag-row diag-gap"><button class="btn" data-testid="diag-man-reset" ?disabled=${sv.busy} @click=${() => void reset(app)}>비우기</button><div class="sp"></div>${f.id ? html`<button class="btn" @click=${() => { setF(blank()); C.err = ""; app.redraw(); }}>고치기 그만두기</button>` : nothing}
+      <div class="diag-row diag-gap"><button class="btn" data-testid="diag-man-reset" ?disabled=${sv.busy} @click=${() => void reset(app)}>비우기</button><div class="sp"></div>${f.id ? html`<button class="btn" @click=${() => void stopEdit(app)}>고치기 그만두기</button>` : nothing}
         <button class="btn pri" data-testid="diag-man-save" ?disabled=${sv.busy || !f.taker_name.trim()} @click=${() => void save(app)}>${f.id ? "저장" : "넣기"}</button></div>
     </div></div>
     <div class="card"><div class="ch"><h3>수동으로 넣은 기록</h3>${C.rows ? html`<span class="chip">${C.rows.length}건</span>` : nothing}</div>
@@ -146,7 +146,7 @@ async function save(app: App): Promise<void> {
     if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
     if (!f.id) KEYS.done([S.pid, values]);
     const next = f.id ? null : typedSince(f, sent);
-    toast(`${f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다."}${next ? " 그사이 새로 친 것은 칸에 남겨 두었습니다." : ""}`, "ok");
+    toast(`${f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다."}${next ? " 그사이 새로 친 것은 칸에 남겨 두었습니다." : ""}`, next ? "warn" : "ok");
     if (C.f === f) { setF(blank()); if (next) C.f = next; } // 그사이 다른 기록을 불러왔으면 그 칸을 비우지 않는다
     void loadRows(app);
   } catch (e) { C.err = `${errMsg(e)}${!f.id && typedSince(f, sent) ? ` ‘${sent.taker_name.trim()}’ 기록은 아직 들어가지 않았습니다. 그사이 고친 칸이 섞여 있으니 이름과 점수를 확인하고 다시 넣어 주세요.` : ""}`; }
@@ -190,6 +190,11 @@ async function switchMode(app: App, m: Mode): Promise<void> {
   const cur = f.mode === "items" ? f.items : f.sections;
   if (hasScores(cur) && !(await ask("입력 꼴 바꾸기", `${f.mode === "items" ? "문항별" : "영역별"} 점수를 넣었습니다. ${m === "items" ? "문항별" : "영역별"}로 바꾸면 저장할 때 지금 넣은 점수는 쓰지 않습니다. 바꿀까요?`, "바꾸기", "그대로 두기"))) return;
   f.mode = m; app.redraw();
+}
+/** 고치기 그만두기: 고친 것이 있으면 먼저 묻는다 */
+async function stopEdit(app: App): Promise<void> {
+  if (manualDirty() && !(await ask("고치기 그만두기", "고친 내용이 저장되지 않았습니다. 그만두면 고친 내용이 없어집니다.", "버리고 그만두기", "계속 고치기"))) return;
+  setF(blank()); C.err = ""; app.redraw();
 }
 /** 초기화: 넣은 것을 모두 비움(고치는 중이면 새로 넣기로) */
 async function reset(app: App): Promise<void> {

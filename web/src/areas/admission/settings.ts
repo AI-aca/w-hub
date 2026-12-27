@@ -23,7 +23,7 @@ import { head } from "../../shell/layout";
 import { refused } from "../../shared/ui/save_state";
 import { rejected, sciSetCards, setSaveState, svSet } from "./sciset";
 import { grow } from "../../shared/ui/textbox";
-import { MORE, typedMore } from "../../shared/ui/typed_more";
+import { MORE, moreNote, typedMore } from "../../shared/ui/typed_more";
 import { ciqSettingsTab } from "./common_iq";
 import { isFo } from "./fowords";
 import { hiddenReset, hiddenStudentsCard } from "./diaghidden";
@@ -216,7 +216,7 @@ function scoringCard(app: App): TemplateResult {
       </div>`)}
       ${wide && S.cuts.length < 10 ? html`<button class="btn sm" style="margin-top:4px;justify-self:start;align-self:flex-start;width:auto" @click=${() => { S.cuts.splice(last, 0, { min: "", label: "" }); app.redraw(); }}>+ 1줄</button>` : nothing}
     </div>
-    ${S.sMsg ? S.sOk ? html`<div class="note" role="status" style="margin-top:8px;color:var(--ok)">${S.sMsg}</div>`
+    ${S.sMsg === MORE ? moreNote(true) : S.sMsg ? S.sOk ? html`<div class="note" role="status" style="margin-top:8px;color:var(--ok)">${S.sMsg}</div>`
       : html`<div class="callout al-in" role="alert" style="margin-top:8px">${S.sMsg}</div>` : nothing}
     ${wide ? html`<div style="margin-top:10px"><button class="btn" ?disabled=${S.sBusy} @click=${() => saveScoring(app)}>저장</button></div>` : wideNote("목표 점수와 구간 기준")}
   </div></div>`;
@@ -241,7 +241,7 @@ async function saveScoring(app: App): Promise<void> {
     const kept = more(); // 저장하는 동안 더 고친 값은 칸에 그대로 둔다
     if (!kept) putScoring(r.scoring);
     S.data!.scoring = r.scoring; S.data!.scoring_saved = true; S.data!.scoring_at = r.updated_at;
-    S.sMsg = kept ? MORE : "저장했습니다. 이후 진단부터 적용됩니다."; S.sOk = true; svSet("saved", "목표 점수와 구간 기준을 저장했습니다.");
+    S.sMsg = kept ? MORE : "저장했습니다. 이후 진단부터 적용됩니다."; S.sOk = true; svSet(kept ? "" : "saved", "목표 점수와 구간 기준을 저장했습니다.");
   } catch (e) {
     S.sOk = false; svSet("failed", errMsg(e));
     if (rejected(e)) {
