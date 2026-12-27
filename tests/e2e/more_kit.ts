@@ -15,6 +15,17 @@ export async function lateAnswer(page: Page, action: string, on: () => boolean =
   });
 }
 
+/** 저장 안 된 것이 남았다는 알림은 어디서나 노란 경고(초록 알림 아님) · 그동안 머리에 '저장됨'이 없음(12-28) */
+export async function notSaved(page: Page): Promise<void> {
+  const say = page.getByText(/아직 저장 전입니다|칸에 남겨 두었습니다/).filter({ visible: true });
+  await expect(say.first()).toBeVisible();
+  for (const el of await say.all()) {
+    const box = await el.evaluate((x) => x.closest(".toast, .callout")?.className ?? "알림 상자가 아님");
+    expect(box, "남은 것 알림은 노란 경고").toMatch(/callout|toast warn/);
+  }
+  await expect(page.locator(".savest.ok").filter({ visible: true }), "남은 것이 있는 동안 '저장됨'이 아님").toHaveCount(0);
+}
+
 export interface Case {
   action: string;
   /** 창 열기(칸만 있는 화면은 없음) */
@@ -56,6 +67,7 @@ export async function walk(page: Page, c: Case): Promise<void> {
   await page.waitForTimeout(500);
   await has(c.v[2], "더 쓴 글이 남음");
   await expect(page.getByText(MORE).first(), "아직 저장 전이라고 알림").toBeVisible();
+  await notSaved(page);
   expect(await c.stored(), "서버 = 누른 때의 글").toBe(c.v[1]);
   await c.pic?.(page);
   // ③ 한 번 더
