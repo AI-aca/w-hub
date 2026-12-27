@@ -92,7 +92,7 @@ for (const [ws, nm] of WS) test(`기록 가져오기(작업공간 ${nm}): 선택
   await load(page, `/#/${ws}/naesin/qsettings`);
   const card = page.locator(".card").filter({ has: page.getByRole("heading", { name: "기록 가져오기" }) }), run = card.getByRole("button", { name: "가져오기 실행" }), d = page.getByRole("dialog", { name: "가져오기 실행" }), added = page.getByTestId("im-added");
   const put = async (diffs: string[]) => {
-    const csv = [["학교", "학기", "중간/기말", "학년", "번호", "형태", "난이도", "문항 내용"], ...diffs.map((x, i) => [SCH, `${YEAR}학년도 1학기`, "기말", "2", String(i + 1), "객관식", x, `가상 기록 ${i + 1}`])].map((r) => r.join(",")).join("\n");
+    const csv = [["학교", "학기", "중간/기말", "학년", "번호", "형태", "유형", "단원", "난이도", "문항 내용"], ...diffs.map((x, i) => [SCH, `${YEAR}학년도 1학기`, "기말", "2", String(i + 1), "객관식", x, `가상 기록 ${i + 1}`])].map((r) => r.join(",")).join("\n");
     await card.locator("input[type=file]").setInputFiles({ name: "가상 수학 기록.csv", mimeType: "text/csv", buffer: Buffer.from("\ufeff" + csv) });
     await card.getByRole("button", { name: "미리 보기" }).click();
     await expect(run).toBeEnabled();
@@ -122,7 +122,7 @@ for (const [ws, nm] of WS) test(`기출 엑셀 올리기(작업공간 ${nm}): �
   const box = page.getByRole("dialog", { name: "엑셀로 올리기" }), odd = page.getByTestId("up-odd");
   const up = async (diffs: string[]) => {
     const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".head").getByRole("button", { name: "엑셀 올리기" }).click()]);
-    await fc.setFiles({ name: "가상문항.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(xlsxBytes([{ name: "문항", rows: [["학교", "학기", "중간/기말", "학년", "번호", "형태", "난이도", "문항 내용"], ...diffs.map((x, i) => [SCH, `${YEAR}학년도 1학기`, "중간", "2", String(i + 1), "객관식", x, `가상 올림 ${i + 1}`])] }])) });
+    await fc.setFiles({ name: "가상문항.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(xlsxBytes([{ name: "문항", rows: [["학교", "학기", "중간/기말", "학년", "번호", "형태", "유형", "단원", "난이도", "문항 내용"], ...diffs.map((x, i) => [SCH, `${YEAR}학년도 1학기`, "중간", "2", String(i + 1), "객관식", "", "", x, `가상 올림 ${i + 1}`])] }])) });
     await expect(page.getByTestId("up-count")).toBeVisible();
   };
   await up(["상", "하"]);
