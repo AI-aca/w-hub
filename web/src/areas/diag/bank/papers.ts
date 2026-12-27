@@ -172,7 +172,7 @@ function paperDialog(app: App, p: Paper | null): void {
       <option value="A" ?selected=${f.classification === "A"}>A</option><option value="B" ?selected=${f.classification === "B"}>B</option></select></label>
     <label class="fld"><span>대상 학년</span><input maxlength="20" placeholder="예: 중2" ?disabled=${lock} .value=${live(f.target_grade)}
       @input=${(e: Event) => { f.target_grade = (e.target as HTMLInputElement).value; }}></label>
-    <label class="fld"><span>제한 시간(분) <span class="note">0 = 제한 없음</span></span><input type="number" min="0" max="600" inputmode="numeric" ?disabled=${lock} .value=${live(f.time_limit_min)}
+    <label class="fld"><span>제한 시간(분)</span><input type="number" min="0" max="600" inputmode="numeric" ?disabled=${lock} .value=${live(f.time_limit_min)}
       @input=${(e: Event) => { f.time_limit_min = (e.target as HTMLInputElement).value; }}></label>
     ${p ? html`<div class="fld full note">문항 ${p.q_count}개 · 배점 합 ${pts(p.score_sum)} · 묶음 ${p.bundle_count}개</div>` : nothing}
     ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}${moreNote(kept)}
