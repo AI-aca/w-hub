@@ -109,7 +109,7 @@ export function mockView(app: App): View {
     : tab === "total" ? (M.pair ? pairMain(app, s) : totalMain(app, s)) : tab === "rank" ? rankMain(app, s) : tab === "report" ? reportMain(app, s) : tab === "settings" ? settingsMain(app, s) : inputMain(app, s);
   const label = TABS.find((t) => t.key === tab)!.label;
   const rc = tab === "report" && s ? reportCond(app, s) : null, tc = tab === "trend" ? trendCond(app) : null;
-  const byCls = tab === "total" && !M.pair && s ? (ensureClasses(app, s), classPick(app, s)) : undefined; // 반 고르기는 종합성적 '이 시험' 보기에만
+  const byCls = tab === "total" && s ? (ensureClasses(app, s), classPick(app, s)) : undefined; // 반 고르기는 종합성적('이 시험' · '시험 둘 합계')에만
   const cond = tab === "manage" ? undefined : tab === "trend" ? mockCond(app, { tab, id, centers: tc!.centers, extra: tc!.extra, stuLabel: tc!.label })
     : mockCond(app, { tab, id, centers, past, extra: byCls ?? rc?.extra, stuLabel: byCls ? M.cls : rc?.label });
   const tt: { tabs: Tab[]; on: string } | undefined = tab === "input" && s ? inputTabs(app) : tab === "trend" ? trendTabs(app) : tab === "total" && s ? pairTabs(app, id) : undefined;

@@ -18,8 +18,8 @@ async function exam(rq: APIRequestContext, owner: string, round: number): Promis
   const { cuts, v } = EX[round - 1], one = (area: string) => [{ id: null, no: "1", area, max: 100 }];
   g = await call(rq, owner, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: YEAR, round, title: g.exam.title, date: "", conv: { math: "1", sci: "1" }, memo: "",
     areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: one("대수"), sci: one("물리") }, cutoffs: cuts.map(([name, math, sci]) => ({ name, math, sci, grp: null })) }, S.wsA);
-  g = await call(rq, owner, "mockTakerAdd", { id, student_ids: S.ids.slice(0, 3) }, S.wsA);
-  const cells = (g.takers as J[]).flatMap((t) => (["math", "sci"] as const).map((s, i) => ({ attempt_id: t.id, item_id: g.items[s][0].id, value: v[S.ids.indexOf(t.student_id)][i], from: null })));
+  g = await call(rq, owner, "mockTakerAdd", { id, student_ids: S.who }, S.wsA);
+  const cells = (g.takers as J[]).flatMap((t) => (["math", "sci"] as const).map((s, i) => ({ attempt_id: t.id, item_id: g.items[s][0].id, value: v[S.who.indexOf(t.student_id)][i], from: null })));
   await call(rq, owner, "mockPaste", { id, cells }, S.wsA);
   return id;
 }
@@ -29,6 +29,7 @@ test.beforeAll(async ({ request }) => {
   resetDb();
   const { owner, me } = await seedBase(request);
   Object.assign(S, await seedNormal(request, owner, me));
+  S.who = [S.ids[0], S.ids[1], S.ids[3]]; // 앞 둘은 첫 반, 셋째는 둘째 반
   S.e1 = await exam(request, owner, 1);
   S.e2 = await exam(request, owner, 2);
 });
@@ -56,4 +57,35 @@ test("시험 둘 합계: 커트라인이 시험마다 다르면 두 커트라인
   await expect(note).toContainText("커트라인은 두 시험 커트라인의 평균입니다.");
   await expect(note).toContainText("1차에만 있는 커트라인(가상 앞컷)은 뺐습니다.");
   await expect(note).toContainText("2차에만 있는 커트라인(가상 뒤컷)은 뺐습니다.");
+});
+
+test("시험 둘 합계 › 반 고르기: 줄 · 응시 수 · 평균 · 오른/내린 학생 · 커트라인 이상 수가 그 반의 것 · 석차는 전체 그대로", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, OWNER.email, OWNER.email);
+  await page.goto(`/#/${S.wsA}/mock/${S.e2}/total?w=sum`);
+  const tb = page.locator("table[aria-label=\"시험 둘 합계\"]"), avg = page.getByTestId("pair-avg"), pick = page.getByLabel("반(지금 반 기준)");
+  const card = (t: string) => page.locator(".kpis .kpi").filter({ hasText: t }).locator(".v");
+  // 전체: 앞 (100 + 160 + 100) ÷ 3 = 120, 뒤 (120 + 140 + 80) ÷ 3 = 113.3
+  await expect(avg.locator("th")).toHaveText(["전체 평균 (3명)", "63.3", "56.7", "120.0", "60.0", "53.3", "113.3", "233.3", "-6.7", "+6.7"]);
+  await expect(pick).toBeEnabled();
+  const [c1, c2] = (await pick.locator("option").allInnerTexts()).slice(1);
+  await pick.selectOption(c1);
+  // 첫 반 둘: 앞 (100 + 160) ÷ 2 = 130, 뒤 (120 + 140) ÷ 2 = 130, 두 시험 평균 130 − 커트라인 110 = +20
+  await expect(tb.locator("tbody tr")).toHaveCount(2);
+  await expect(avg.locator("th")).toHaveText([`${c1} 평균 (2명)`, "70.0", "60.0", "130.0", "70.0", "60.0", "130.0", "260.0", "0.0", "+20.0"]);
+  await expect(card(`${c1} 두 시험 응시`)).toHaveText("2명");
+  await expect(card("오른 학생")).toHaveText("1명");
+  await expect(card("내린 학생")).toHaveText("1명");
+  await expect(card("가상 가컷 이상")).toHaveText("2명");
+  for (const w of [1707, 1280]) {
+    await page.setViewportSize({ width: w, height: 897 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/shots/mock_pair_class_${w}.png` });
+  }
+  await pick.selectOption(c2);
+  await expect(tb.locator("tbody tr td:first-child"), "석차는 전체 기준 그대로").toHaveText(["3"]);
+  await expect(card("가상 가컷 이상")).toHaveText("0명");
 });
