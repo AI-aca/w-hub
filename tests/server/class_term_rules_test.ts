@@ -164,7 +164,7 @@ Deno.test({ name: "감점 · 가점(0048): 정하지 않으면 고정값, 정한
     const b = base.rows[i].comp[sub];
     for (const k of ["attendance", "textbook", "attitude"] as const) { eq(c[k], Math.max(0, 100 - 2 * (100 - b[k])), `${k} 감점 두 배`); if (c[k] !== b[k]) seen[k]++; }
     eq(c.activity, Math.min(100, 2 * b.activity), "발표 두 배"); if (c.activity !== b.activity) seen.activity++;
-    eq([c.homework, c.test, c.mock, c.ded], [b.homework, b.test, b.mock, b.ded], "다른 항목은 그대로");
+    eq([c.homework, c.test, c.mock, c.ded, c.behN, c.actN], [b.homework, b.test, b.mock, b.ded, b.behN, b.actN], "다른 항목 · 태도 지적 횟수 · 발표 횟수는 그대로");
   }
   ok(Object.values(seen).every((n) => n > 0), `네 항목 모두 달라진 학생이 있음 ${JSON.stringify(seen)}`);
   const texts = async () => (await Promise.all(w.classes[0].map((c) => W("owner", "reportData", { term_id: term, class_id: c })))).map((r) => JSON.stringify(ok200(r))).join("");
