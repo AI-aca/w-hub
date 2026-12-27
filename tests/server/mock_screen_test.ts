@@ -80,15 +80,17 @@ Deno.test({ name: "준비: 계정(열람·입력·입력2·관리·관리2·소�
   for (const n of ["가", "나", "다", "라"]) I[n] = taker(sh, n).id;
 }});
 
-Deno.test({ name: "권한: 설정 칸 동작은 관리만(열람·입력·다른 영역·다른 작업공간 거절), 바뀐 줄 받기는 열람부터, 새 바뀐 내역은 입력부터", ...opts, fn: async () => {
+Deno.test({ name: "권한: 설정 칸 동작은 입력부터(열람·다른 영역·다른 작업공간 거절), 바뀐 줄 받기는 열람부터, 새 바뀐 내역은 입력부터", ...opts, fn: async () => {
   const before = JSON.stringify(await get());
   for (const [a, body] of SETUP_ACTIONS) {
-    for (const u of ["vw", "ed", "sed", "wk"]) eq(code(await W(T[u], a, body())), [403, "forbidden"], `${a} ${u}`);
+    for (const u of ["vw", "wk"]) eq(code(await W(T[u], a, body())), [403, "forbidden"], `${a} ${u}`);
     eq((await call({ action: a, token: T.ys, ws: "yonsei", ...body() })).status, 403, `${a} 작업공간 B 계정`);
     eq((await call({ action: a, token: T.adm, ws: "yonsei", ...body() })).status, 403, `${a} 다른 작업공간 권한 없음`);
     eq(code(await call({ action: a, token: T.owner, ws: "yonsei", ...body() })), [403, "forbidden"], `${a} 원장도 작업공간 B에는 모의고사 영역이 없어 거절`);
   }
   eq(JSON.stringify(await get()), before, "거절된 요청은 아무것도 바꾸지 않음");
+  ok200(await W(T.ed, "mockExamCell", { id: I.e, field: "memo", value: "입력 메모", from: "" }), "입력도 설정 칸 저장");
+  ok200(await W(T.ed, "mockExamCell", { id: I.e, field: "memo", value: "", from: "입력 메모" }));
   ok200(await W(T.vw, "mockChanged", { id: I.e }), "열람은 바뀐 줄 받기 가능");
   eq((await W(T.wk, "mockChanged", { id: I.e })).status, 403);
   eq((await call({ action: "mockChanged", token: T.owner, ws: "yonsei", id: I.e })).status, 403);
