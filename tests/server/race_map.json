@@ -145,6 +145,7 @@
     "studentClass",
     "studentGet",
     "studentList",
+    "studentPhones",
     "studentScores",
     "syllabusList",
     "termMockDays",

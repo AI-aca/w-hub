@@ -267,6 +267,35 @@ test("리포트 발송 기록: 서버 오류면 '저장 안 됨' · 쓴 값 남�
   await expect(page.getByLabel(memo)).toHaveValue("가상 메모");
 });
 
+test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없으면 -) · 안내 문구는 저장되어 남음 · 둘 다 [복사] · 학생 메뉴를 못 보는 분에게는 연락처 칸이 없음", async ({ page, browser, request }) => {
+  const one = (await call(request, "studentGet", { id: S.stu["가상걷기일"] })).student as J;
+  await call(request, "studentSave", { ...one, parent_phone: "010-0000-1234" });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const path = url(`reportsend/${S.cls}/1`), clip = () => page.evaluate(() => navigator.clipboard.readText()), row = (p: Page, n: string) => p.locator("table.t tbody tr", { hasText: n });
+  await openAs(page, "owner@test.kr", path);
+  await expect(page.locator("table.t thead th")).toHaveText(["학생", "반", "학부모 연락처", "보낸 날", "보낸 사람", "메모", "안내 문구"], { timeout: 30_000 });
+  await expect(row(page, "가상걷기일").locator("td").nth(2)).toContainText("010-0000-1234", { timeout: 30_000 });
+  await expect(row(page, "가상걷기이").locator("td").nth(2)).toHaveText("-");
+  await page.getByRole("button", { name: "가상걷기일 학부모 연락처 복사" }).click();
+  await expect.poll(clip).toBe("010-0000-1234");
+  const g = page.getByLabel("가상걷기일 안내 문구", { exact: true }), text = "가상 안내 첫 줄\n둘째 줄";
+  await expect(g, "빈 글이 기본").toHaveValue("");
+  await expect(page.getByRole("button", { name: "가상걷기일 안내 문구 복사" })).toBeDisabled();
+  await g.fill(text); await sent(page, "sendSave", () => g.blur());
+  await page.getByRole("button", { name: "가상걷기일 안내 문구 복사" }).click();
+  await expect.poll(async () => (await clip()).replace(/\r/g, "")).toBe(text);
+  await page.reload();
+  await expect(g, "새로 고쳐도 그대로").toHaveValue(text, { timeout: 45_000 });
+  await expect(page.getByLabel("가상걷기일 메모"), "메모는 그대로").toHaveValue("가상 메모");
+  for (const w of [1707, 1280]) { await page.setViewportSize({ width: w, height: 897 }); await page.waitForTimeout(300); await page.screenshot({ path: `test-results/shots/reportsend_guide_${w}.png` }); }
+  // 학생 영역이 없는 분: 연락처 칸이 없고 부르지도 않음
+  await call(request, "userSave", { email: "nophone@test.kr", name: "가상연락처없음", status: "approved", memberships: ["class", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "editor" })) });
+  const b = await secondWindow(browser, "nophone@test.kr", path);
+  await expect(b.locator("table.t thead th")).toHaveText(["학생", "반", "보낸 날", "보낸 사람", "메모", "안내 문구"], { timeout: 30_000 });
+  await expect(b.locator("body")).not.toContainText("010-0000-1234");
+  await b.context().close();
+});
+
 test("다시 열면 새로 받음(12-27): 다른 메뉴에 있는 동안 다른 분이 고친 발송 메모가 보임 · 학생 리포트 · 평가도 새로 부름", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url(`reportsend/${S.cls}/1`));
   const memo = page.getByLabel("가상걷기일 메모"), go = (h: string) => page.evaluate((x) => { location.hash = x; }, h), away = async () => { await go("/weiz/students"); await expect(page.locator(".main h1")).toHaveText(/학생/); await page.waitForTimeout(500); };

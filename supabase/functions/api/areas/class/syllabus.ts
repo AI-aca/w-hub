@@ -28,7 +28,7 @@ async function subjectOf(tx: Tx, courseId: number, id: unknown): Promise<{ id: n
 
 /** 발송 기록 목록(한 학기 · 한 종류) — 리포트 화면도 이것을 쓴다 */
 export async function sendsOf(tx: Tx, termId: number, kind: "report" | "letter") {
-  return await tx`select s.student_id::text as student_id, s.k, s.sent_on::text as sent_on, coalesce(u.name, '') as sent_by, s.note, s.ver
+  return await tx`select s.student_id::text as student_id, s.k, s.sent_on::text as sent_on, coalesce(u.name, '') as sent_by, s.note, s.guide, s.ver
                   from class.sends s left join core.users u on u.email = s.sent_by where s.term_id = ${termId} and s.kind = ${kind} order by s.student_id, s.k`;
 }
 
@@ -112,7 +112,7 @@ export default [
     },
   }),
 
-  /** 발송 기록 칸 하나: { term_id, student_id, kind, k, field: sent_on | note, value, from }. 보낸 날을 넣으면 보낸 사람 = 이 계정, 비우면 보낸 사람도 비움 */
+  /** 발송 기록 칸 하나: { term_id, student_id, kind, k, field: sent_on | note | guide(안내 문구, 0050), value, from }. 보낸 날을 넣으면 보낸 사람 = 이 계정, 비우면 보낸 사람도 비움 */
   defineAction({
     name: "sendSave", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
@@ -124,14 +124,14 @@ export default [
       const [e] = await tx`select 1 from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!e) fail("이 과정의 학생이 아닙니다.");
       const f = String(body.field ?? "");
-      if (f !== "sent_on" && f !== "note") fail("보낸 날 · 메모 칸만 고칠 수 있습니다.");
+      if (f !== "sent_on" && f !== "note" && f !== "guide") fail("보낸 날 · 메모 · 안내 문구 칸만 고칠 수 있습니다.");
       await tx`select pg_advisory_xact_lock(hashtext(${`class-send|${t.id}|${sid}|${kind}|${k}`}))`;
-      const [cur] = await tx`select sent_on::text as sent_on, note, ver from class.sends where term_id = ${t.id} and student_id = ${sid} and kind = ${kind} and k = ${k}`;
+      const [cur] = await tx`select sent_on::text as sent_on, note, guide, ver from class.sends where term_id = ${t.id} and student_id = ${sid} and kind = ${kind} and k = ${k}`;
       const now = cur ? String(cur[f] ?? "") : "";
-      const val = f === "note" ? strIn(body.value, 200, "메모는", now) : body.value ? ymdDate(body.value) : "";
+      const val = f === "note" ? strIn(body.value, 200, "메모는", now) : f === "guide" ? strIn(body.value, 1000, "안내 문구는", now) : body.value ? ymdDate(body.value) : "";
       if (same(now, val)) return { ok: true, ver: Number(cur?.ver ?? 0), value: now };
       if ("from" in body && !same(now, str(body.from, Infinity))) return { ok: true, conflict: true, value: now, ver: Number(cur?.ver ?? 0) };
-      const v = f === "note" ? { note: val } : { sent_on: val || null, sent_by: val ? me.email : "" };
+      const v = f === "note" ? { note: val } : f === "guide" ? { guide: val } : { sent_on: val || null, sent_by: val ? me.email : "" };
       const [x] = cur
         ? await tx`update class.sends set ${tx(v)}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                    where term_id = ${t.id} and student_id = ${sid} and kind = ${kind} and k = ${k} returning ver`

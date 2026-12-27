@@ -23,6 +23,7 @@ import { classCond, setupGo } from "./cond";
 import { viewTabs } from "./inner";
 import { mockDays } from "./tt_more";
 import { scheduleTable, timeTables } from "./letter_tables";
+import { copyBtn, loadPhones, phoneCell, phoneErr, phoneOk } from "./send_extra";
 import { cellSave, heldInv, heldRaw, saveView, sendingCell } from "./log";
 import "./letter.css";
 
@@ -37,7 +38,7 @@ type Part = "overview" | "rules" | "notice";
 /** 안내장 밖 과정 글 칸(0044): 계획 개요 '작년과 달라지는 점' · 시간표 요약 '운영 원칙' */
 export type CoursePart = "plan_diff" | "tt_rules";
 interface Sub { id: number; name: string; category: string; goal: string; content: string; diff: string; summary: string; ver: number; updated_at: string | null; updated_name: string; teachers: string[]; can: boolean }
-export interface Send { student_id: string; k: number; sent_on: string | null; sent_by: string; note: string; ver: number }
+export interface Send { student_id: string; k: number; sent_on: string | null; sent_by: string; note: string; guide: string; ver: number }
 interface Resp { admin: boolean; subjects: Sub[]; texts: Record<Part | CoursePart, { body: string; ver: number }>; sends: Send[] }
 
 const Y = { term: 0, data: null as Resp | null, err: "", loading: 0 };
@@ -209,7 +210,7 @@ function letterBody(app: App, r: Enr | null, paper: boolean): TemplateResult {
     ${partSec("notice")}</div>`;
 }
 
-/** 발송 기록 표(안내장 · 리포트 함께): 학생마다 보낸 날 · 보낸 사람 · 메모. 칸 하나씩 저장(sendSave). sends 는 화면 자료 — 저장하면 그 자리에서 고친다 */
+/** 발송 기록 표(안내장 · 리포트 함께): 학생마다 보낸 날 · 보낸 사람 · 메모. 리포트는 학부모 연락처(읽기만, send_extra.ts) · 안내 문구 칸도(원장님 12-28). 칸 하나씩 저장(sendSave). sends 는 화면 자료 — 저장하면 그 자리에서 고친다 */
 export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; cls: number; sends: Send[] }): TemplateResult {
   const d = { sends: o.sends };
   const ed = can(app, "class", "editor");
@@ -220,29 +221,32 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   const stuOk = can(app, "students", "viewer"); // 학생 이름 = 목록 학생 이름 한 꼴(stuName, 다른 표와 같게)
   const put = (sid: string, patch: Partial<Send>) => {
     const cur = sendOf(sid);
-    if (cur) Object.assign(cur, patch); else d.sends.push({ student_id: sid, k: o.k, sent_on: null, sent_by: "", note: "", ver: 0, ...patch });
+    if (cur) Object.assign(cur, patch); else d.sends.push({ student_id: sid, k: o.k, sent_on: null, sent_by: "", note: "", guide: "", ver: 0, ...patch });
   };
-  const save = (sid: string, name: string, f: "sent_on" | "note", v: string, before: string) => saveCell(app, {
-    key: `send:${S.termId}:${o.kind}:${o.k}:${sid}:${f}`, label: `${name} ${f === "sent_on" ? "보낸 날" : "메모"}`, before, value: v,
+  const save = (sid: string, name: string, f: "sent_on" | "note" | "guide", v: string, before: string) => saveCell(app, {
+    key: `send:${S.termId}:${o.kind}:${o.k}:${sid}:${f}`, label: `${name} ${f === "sent_on" ? "보낸 날" : f === "note" ? "메모" : "안내 문구"}`, before, value: v,
     call: async (from) => {
       const r = await api<{ conflict?: boolean; value: unknown; ver: number; sent_by?: string }>("sendSave", { term_id: S.termId, student_id: sid, kind: o.kind, k: o.k, field: f, value: v, from });
       if (!r.conflict && f === "sent_on") put(sid, { sent_by: r.sent_by ?? "" });
       return r;
     },
-    set: (x) => put(sid, f === "sent_on" ? { sent_on: x || null } : { note: x }),
+    set: (x) => put(sid, f === "sent_on" ? { sent_on: x || null } : { [f]: x }),
   });
   const sent = rows.filter((r) => sendOf(r.student_id)?.sent_on).length;
   void sent;
-  return html`${rows.length ? html`<div class="card"><div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th><th>보낸 날</th><th>보낸 사람</th><th>메모</th></tr></thead><tbody>
+  const rep = o.kind === "report", tel = rep && phoneOk(app);
+  if (tel) loadPhones(app, o.sends, S.roster);
+  return html`${tel ? phoneErr(app) : nothing}${rows.length ? html`<div class="card"><div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th>${tel ? html`<th>학부모 연락처</th>` : nothing}<th>보낸 날</th><th>보낸 사람</th><th>메모</th>${rep ? html`<th>안내 문구</th>` : nothing}</tr></thead><tbody>
       ${rows.map((r) => {
-        const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "";
-        const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`;
-        return html`<tr><td class="l">${stuName(r.name, stuOk ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id })}</td><td>${className(r.class_id) || "-"}</td>
+        const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "", guide = s?.guide ?? "";
+        const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`, kg = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:guide`;
+        return html`<tr><td class="l">${stuName(r.name, stuOk ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id })}</td><td>${className(r.class_id) || "-"}</td>${tel ? phoneCell(r) : nothing}
           <td class=${sendingCell(kd) ? "c saving" : "c"}><input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} aria-invalid=${heldInv(kd)} ?disabled=${!ed} .value=${live(heldRaw(kd) ?? on)}
             @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}></td>
           <td>${s?.sent_by || "-"}</td>
           <td data-wrap class=${sendingCell(kn) ? "l saving" : "l"}><input class="sel" style="width:100%;max-width:none;min-width:200px" maxlength="200" aria-label=${`${r.name} 메모`} aria-invalid=${heldInv(kn)} ?readonly=${!ed} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
-            @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}></td></tr>`;
+            @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}></td>
+          ${rep ? html`<td data-wrap class="l"><div class="row" style="gap:8px;flex-wrap:nowrap;align-items:flex-start"><div style="flex:1;min-width:260px">${textCell({ key: kg, label: `${r.name} 안내 문구`, saved: guide, max: 1000, edit: ed, bare: true, save: (v, b) => save(r.student_id, r.name, "guide", v, b) })}</div>${copyBtn(() => D.value(kg, heldRaw(kg) ?? guide), `${r.name} 안내 문구 복사`, "안내 문구를 복사했습니다.")}</div></td>` : nothing}</tr>`;
       })}</tbody></table></div></div>` : html`<div class="card"><div class="empty">학생이 없습니다.</div></div>`}`;
 }
 

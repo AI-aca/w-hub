@@ -165,7 +165,7 @@ Deno.test({ name: "수업 계획서: 칸 하나씩 저장 · from 충돌 · 담�
   eq((await W("ne", "sendSave", { ...s, field: "sent_on", value: "2026-13-40" })).status, 400, "날짜 꼴");
   eq((await W("ne", "sendSave", { ...s, student_id: crypto.randomUUID(), field: "note", value: "x" })).status, 400, "이 과정 학생이 아님");
   l = ok200(await W("nv", "syllabusList", { term_id: I.t }));
-  eq(l.sends, [{ student_id: I.가, k: 0, sent_on: "2026-09-10", sent_by: "가상ne", note: "가상 문자로 보냄", ver: 2 }]);
+  eq(l.sends, [{ student_id: I.가, k: 0, sent_on: "2026-09-10", sent_by: "가상ne", note: "가상 문자로 보냄", guide: "", ver: 2 }]);
   eq(JSON.stringify(l).includes("@test.kr"), false, "메일은 보내지 않음");
   eq(ok200(await W("ne", "sendSave", { ...s, field: "sent_on", value: "", from: "2026-09-10" })).sent_by, "", "보낸 날을 비우면 보낸 사람도 비움");
 }});
@@ -190,6 +190,13 @@ Deno.test({ name: "리포트 실행 계획 · 발송 기록: 칸 하나씩 저�
   let x = ok200(await W("nv", "reportExtra", { term_id: I.t, k: 1 }));
   eq(x.plans, [{ student_id: I.가, line: 1, title: "가상 계산 실수 줄이기", academy: "", home: "가상 오답 노트 주 2회", goal: "", ver: 2 }]);
   eq(x.sends.map((s: J) => [s.k, s.sent_on, s.sent_by]), [[1, "2026-10-01", "가상ne"]], "그 차수만");
+  // 안내 문구(0050): 메모와 따로 · 줄바꿈 그대로 · 한도 1,000자 · from 충돌 · 볼 수만 있는 분은 못 고침
+  const g = { term_id: I.t, student_id: I.가, kind: "report", k: 1, field: "guide" }, text = "가상 안내 첫 줄\n둘째 줄";
+  eq((await W("nv", "sendSave", { ...g, value: "x", from: "" })).status, 403, "viewer");
+  eq((await W("ne", "sendSave", { ...g, value: "가".repeat(1001), from: "" })).status, 400, "한도");
+  eq(ok200(await W("ne", "sendSave", { ...g, value: text, from: "" })).value, text);
+  eq(ok200(await W("ne", "sendSave", { ...g, value: "가상 다른 글", from: "" })).conflict, true, "앞 값이 다르면 충돌");
+  eq((ok200(await W("nv", "reportExtra", { term_id: I.t, k: 1 })).sends as J[]).map((s) => [s.sent_on, s.note, s.guide]), [["2026-10-01", "", text]], "보낸 날 · 메모는 그대로");
   ok200(await W("ne", "reportPlanSave", { ...p, field: "title", value: "", from: "가상 계산 실수 줄이기" }));
   ok200(await W("ne", "reportPlanSave", { ...p, field: "home", value: "", from: "가상 오답 노트 주 2회" }));
   x = ok200(await W("nv", "reportExtra", { term_id: I.t, k: 1 }));
