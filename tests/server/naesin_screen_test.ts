@@ -99,8 +99,14 @@ Deno.test({ name: "naesinPick: 목록은 naesinBoot 와 같고, 기록 표시는
     eq(pick.marks, null, "센터·학년도·과목이 없으면 기록 표시 없음");
   }
   const at = (center: string, o: J = {}) => ({ center_id: C[center], school_year: Y, subject: "수학", ...o });
-  const own = ok200(await W("owner", "naesinPick", at("송도"))).marks;
+  const here = at("송도"), own = ok200(await W("owner", "naesinPick", here)).marks;
   eq(own.scores, [{ semester: 1, period: "중간", school_id: SC.가상소라중, grade_at: "중2", rows: 2, scored: 1 }], "성적 기록: 학교·학년별 줄 수·점수 넣은 수");
+  // 옛 화면(rValid)과 같이 상태가 정상인 점수만: 미응시로 바꾸면 빠지고, 정상으로 되돌리면 다시 듦
+  const [r1] = await sql`select id::int as id from assess.attempts where assessment_id = ${I.exam} and score is not null and deleted_at is null`;
+  for (const [v, from, n] of [["미응시", "정상", 0], ["정상", "미응시", 1]]) {
+    ok200(await W("owner", "naesinCell", { id: I.exam, attempt_id: r1.id, field: "status", value: v, from }));
+    eq(ok200(await W("owner", "naesinPick", here)).marks.scores.map((x: J) => [x.rows, x.scored]), [[2, n]], `상태 ${v}: 점수 수 ${n}`);
+  }
   eq(own.papers.map((p: J) => [p.semester, p.period, p.school_id, p.grade, p.n, p.has_comment]), [[1, "기말", SC.가상소라중, 2, 1, true]], "문항 기록: 학교·학년별 문항 수·총평");
   // 성적만 / 분석만 / 둘 다
   eq(ok200(await W("nv", "naesinPick", at("송도"))).marks.papers, null, "성적 권한만: 문항 기록은 null");

@@ -39,6 +39,32 @@ test("준비: 학교 셋(가상하나중 2 · 가상두리중 1 · 가상빈중 
   await add(e1, year, "가상두리중", "가상삼번", "70"); await add(old, year - 1, "가상두리중", "가상작년", "60");
 });
 
+test("상태가 정상이 아닌 점수는 세지 않음: 미응시 → 줄어듦 · 다른 시험 · 새로 고침 · 정상 → 다시 늘어남", async ({ page }) => {
+  await openAs(page, OWNER, url(""), 90_000);
+  const st = page.getByLabel("가상하나중 중2 가상일번 상태"), one = async () => (await names(page))[2];
+  await expect(st).toBeVisible(LOAD);
+  await expect.poll(one, LOAD).toBe("가상하나중 · 2건");
+  await st.focus(); await st.selectOption("미응시"); // 보기는 칸에 들어갈 때 채워짐(lazy_opts)
+  await expect.poll(one, LOAD).toBe("가상하나중 · 1건");
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
+  await open(page, "3_미응시로_바꾼_뒤");
+  const slot = (n: string) => page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: n });
+  await slot("2학기 중간").click();
+  await expect(page.getByLabel("가상하나중 중2 가상이번 점수")).toHaveValue("90", LOAD);
+  await expect.poll(one, LOAD).toBe("가상하나중 · 1건");
+  await page.reload();
+  await expect(page.getByLabel("가상하나중 중2 가상이번 점수")).toHaveValue("90", LOAD);
+  await expect.poll(one, LOAD).toBe("가상하나중 · 1건");
+  await slot("1학기 중간").click();
+  await expect(st).toHaveValue("미응시", LOAD);
+  await expect(page.getByLabel("가상하나중 중2 가상일번 점수"), "점수는 그대로").toHaveValue("80");
+  await st.focus(); await st.selectOption("정상"); // 보기는 칸에 들어갈 때 채워짐(lazy_opts)
+  await expect.poll(one, LOAD).toBe("가상하나중 · 2건");
+  await slot("2학기 중간").click();
+  await expect(page.getByLabel("가상하나중 중2 가상이번 점수")).toHaveValue("90", LOAD);
+  await expect.poll(one, LOAD).toBe("가상하나중 · 2건");
+});
+
 test("학교 고르기의 점수 수: 처음 · 점수를 넣은 뒤 · 새로 고침 · 다른 화면 · 다른 학년도 · 지운 뒤", async ({ page }) => {
   await openAs(page, OWNER, url(""), 90_000);
   await expect(school(page)).toBeVisible(LOAD);
