@@ -6,16 +6,18 @@ import { ask } from "../../shared/ui/ui";
 import { A, codesOf } from "./state";
 
 const listOf = (level: string) => (k: CodeKind) => codesOf(k, A.subject, level);
+/** 이 작업공간의 같은 갈래 목록 값 모두(과목 · 학교급 상관없이): 이 과목의 목록이 비어 있을 때 견줄 값 — 다른 과목에서 늘 쓰는 값을 틀렸다고 하지 않게 */
+export const anyList = (k: CodeKind): string[] => (A.codes ?? []).filter((c) => c.kind === k).map((c) => c.name);
 const BLANK: Question = { no: "", form: "", source: "", qtype: "", unit: "", difficulty: "", variant: "", content: "", note: "" };
 
 /** 저장된 값이 목록에 없는 칸 — 열쇠 `<줄>:<칸>`(문항 입력 표) */
-export const offKeys = (layout: string, level: string, qs: Question[]): Set<string> => new Set(offList(layout, level, A.year, A.grade, qs, listOf(level)).map((x) => `${x.i}:${x.field}`));
+export const offKeys = (layout: string, level: string, qs: Question[]): Set<string> => new Set(offList(layout, level, A.year, A.grade, qs, listOf(level), anyList).map((x) => `${x.i}:${x.field}`));
 /** 목록에 없는 값이 하나라도 든 문항 수(문항 리포트) */
-export const offCount = (layout: string, level: string, qs: Question[]): number => new Set(offList(layout, level, A.year, A.grade, qs, listOf(level)).map((x) => x.i)).size;
+export const offCount = (layout: string, level: string, qs: Question[]): number => new Set(offList(layout, level, A.year, A.grade, qs, listOf(level), anyList).map((x) => x.i)).size;
 
 /** 여러 칸 붙여넣기 앞: 새로 넣는 값 가운데 목록에 없는 것이 있으면 어느 줄 · 칸 · 값인지 보이고 묻는다. 없으면 묻지 않음 */
 export async function askOff(layout: string, level: string, cells: { row: number; field: QField; value: string; from: string }[]): Promise<boolean> {
-  const odd = cells.filter((c) => c.value !== c.from && offList(layout, level, A.year, A.grade, [{ ...BLANK, [c.field]: c.value }], listOf(level)).length);
+  const odd = cells.filter((c) => c.value !== c.from && offList(layout, level, A.year, A.grade, [{ ...BLANK, [c.field]: c.value }], listOf(level), anyList).length);
   if (!odd.length) return true;
   return await ask("목록에 없는 값이 있습니다", html`<p style="margin-top:0">붙여넣는 ${cells.length}칸 가운데 <b>${odd.length}칸은 선택 목록에 없는 값</b>입니다. 그래도 넣으면 적힌 그대로 저장되고, 그 칸은 빨갛게 보입니다.</p>
     <div class="note" style="max-height:200px;overflow:auto" data-testid="paste-odd">${odd.map((c) => html`<div>${c.row + 1}번째 줄 ${FIELD_LABEL[c.field]} ‘${c.value}’</div>`)}</div>`, "그래도 넣기", "취소");

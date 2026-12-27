@@ -223,11 +223,13 @@ export const toQuestions = (layout: string, qs: Record<string, string>[]): Quest
 /** 영어(출처·유형형) 출처 고르기에 늘 두는 값: 듣기 문항은 따로 칸 없이 출처 '듣기'로 넣는다(원장님 12-22 15번). 설정의 출처 목록에 없어도 고를 수 있게 — 저장된 값은 그대로 */
 export const EN_SOURCE_ALWAYS = "듣기";
 /** 선택 목록에 없는 값(막지 않고 알리기만): 몇째 문항 · 칸 · 값. 단원은 개정 표시를 붙여 견준다(저장할 때와 같음).
- *  목록이 비어 있는 칸은 보지 않되, 단계가 정해진 난이도 · 변형 유무는 단계 글자(diffRank — 특·상·중·하 / 유·무)로 시작하지 않는 값만 센다(12-28: 빈 목록이면 난이도 '7.5점'이 말없이 들어감) */
-const STEP: Partial<Record<CodeKind, RegExp>> = { difficulty: /^[특상중하]/, variant: /^[유무]/ };
-export function offList(layout: string, level: string, year: number, grade: number, qs: Question[], codes: (k: CodeKind) => string[]): { i: number; field: CodeKind; value: string }[] {
-  const kinds = fieldsOf(layout, level).filter((f): f is CodeKind => (CODE_KINDS as readonly string[]).includes(f)).map((k) => ({ k, set: new Set(codes(k)), step: STEP[k] })).filter((x) => x.set.size || x.step);
-  return qs.flatMap((q, i) => kinds.filter(({ k, set, step }) => q[k] && !set.has(q[k]) && (set.size || !step!.test(q[k].trim())) && !(k === "source" && layout === "english" && q[k] === EN_SOURCE_ALWAYS) && !(k === "unit" && set.has(tagUnit(q[k], year, grade)))).map(({ k }) => ({ i, field: k, value: q[k] })));
+ *  목록이 비어 있는 칸은 보지 않되, 단계가 정해진 난이도 · 변형 유무는 아는 값(STEP 으로 시작 · known = 같은 작업공간 다른 과목 · 학교급의 목록)이 아니면 센다(12-28: 빈 목록이면 난이도 '7.5점'이 말없이 들어감) */
+// 코드에 있는 단계 말: 특·상·중·하 · 유·무 = 위 diffRank(특상 · 특별 · 중상 · '상(예외/변형)' 도 이 글자로 시작) · 최상·기초 = 온라인 진단 DIFFS. AI 분석 AN_DIFFS(하·중·상·특상)도 여기 들어감 — 시험(import_tell)이 서로 맞는지 본다
+const STEP: Partial<Record<CodeKind, string[]>> = { difficulty: ["특", "상", "중", "하", "최상", "기초"], variant: ["유", "무"] };
+export function offList(layout: string, level: string, year: number, grade: number, qs: Question[], codes: (k: CodeKind) => string[], known: (k: CodeKind) => string[] = () => []): { i: number; field: CodeKind; value: string }[] {
+  const ok = (k: CodeKind, v: string) => STEP[k]!.some((x) => v.trim().startsWith(x)) || known(k).includes(v);
+  const kinds = fieldsOf(layout, level).filter((f): f is CodeKind => (CODE_KINDS as readonly string[]).includes(f)).map((k) => ({ k, set: new Set(codes(k)) })).filter((x) => x.set.size || STEP[x.k]);
+  return qs.flatMap((q, i) => kinds.filter(({ k, set }) => q[k] && !set.has(q[k]) && (set.size || !ok(k, q[k])) && !(k === "source" && layout === "english" && q[k] === EN_SOURCE_ALWAYS) && !(k === "unit" && set.has(tagUnit(q[k], year, grade)))).map(({ k }) => ({ i, field: k, value: q[k] })));
 }
 
 /** 일괄 가져오기 파일 구분(classify L2007): 첫 줄에 학교·학기·중간/기말·학년 + 총평 → 총평 파일, + 번호 → 문항 파일 */

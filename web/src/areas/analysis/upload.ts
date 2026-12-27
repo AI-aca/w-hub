@@ -10,6 +10,7 @@ import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { ask, errMsg, openChoice, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { A, codesOf, keyStr, loadList, loadMarks, schoolOf } from "./state";
+import { anyList } from "./offlist";
 import { applySheetRes, E, ensurePaper, openEditor, type PaperRow, type SheetQ } from "./editor";
 
 // key = 미리 보기를 만든 시험(keyStr). 시험을 바꾸면 앞 시험의 미리 보기는 버린다 — 앞 시험 문항이 새 시험에 저장되지 않게(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
@@ -53,7 +54,7 @@ const skipText = (x: SkipRow): string => `${x.sheet} ${x.row}줄 — ${x.why}`;
 /** 넣기는 하지만 알릴 값: 선택 목록에 없는 값 · 난이도 '특별'은 '특상'으로 바뀜(normValue) */
 function oddOf(p: Extracted): string[] {
   const qs = toQuestions(E.layout, p.qs);
-  return [...offList(E.layout, E.level, A.year, A.grade, qs, (k) => codesOf(k, A.subject, E.level)).map((x) => `${p.rows[x.i]}줄 ${FIELD_LABEL[x.field]} ‘${x.value}’`),
+  return [...offList(E.layout, E.level, A.year, A.grade, qs, (k) => codesOf(k, A.subject, E.level), anyList).map((x) => `${p.rows[x.i]}줄 ${FIELD_LABEL[x.field]} ‘${x.value}’`),
     ...p.qs.flatMap((o, i) => (o.difficulty && qs[i].difficulty !== o.difficulty ? [`${p.rows[i]}줄 난이도 ‘${o.difficulty}’ → ‘${qs[i].difficulty}’(으)로 바꿔 넣음`] : []))];
 }
 /** 다섯 개까지 보이고 나머지는 접어 둔다 */
