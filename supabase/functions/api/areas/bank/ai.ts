@@ -69,7 +69,7 @@ export default [
     },
     after: async (prep) => {
       const p = prep as { kind: Kind; prompt: string; data: { sub_types: string[] } };
-      const key = (await afterAi((tx) => aiKey(tx))) ?? fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+      const key = (await afterAi((tx) => aiKey(tx, "diag_item"))) ?? fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
       const r = await geminiJson(key, `${p.prompt}\n\n[자료]\n${JSON.stringify(p.data)}`, Date.now() + 90_000, FO_AI);
       const suggest = suggestOf(p.kind, r.data, p.data.sub_types);
       if (!suggest) fail(`AI 답에서 제안을 읽지 못했습니다. ‘온라인 진단 설정 › AI 지시문’의 ${DIAG_PROMPT_KO[p.kind]} 답 모양이 ${SHAPE[p.kind]} 인지 확인해 주세요.`, 409, "ai_empty");

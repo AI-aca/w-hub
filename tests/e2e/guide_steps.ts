@@ -1259,7 +1259,8 @@ export const TASKS: Task[] = [
       await expect(dlg(p).locator("tbody tr").first()).toBeVisible(LOAD); await rest(p, 600);
     },
   } },
-  { id: "a-settings", prep: (p) => go(p, `/#/${WS}/admin/users`, true), steps: {
+  // 'AI 기능별 모델' 표의 최근 7일 칸이 앞 일(n-ai …)이 부른 가짜 AI 수에 따라 달라지지 않게 시험 DB 의 호출 기록을 비움
+  { id: "a-settings", prep: (p) => { sql("delete from core.audit_log where action = 'AI 호출'"); return go(p, `/#/${WS}/admin/users`, true); }, steps: {
     "a-set-1": async (p) => { await click(p, side(p, ui("a-set-1"))); await expect(logoSlot(p)).toBeVisible(LOAD); },
     "a-set-2": async (p) => {
       // 올리기 전 위 띠 표시(작업공간 A 는 기본 그림 · B 는 글자 W — 항목 117) — 지운 뒤 이것으로 돌아가는지 a-set-3 이 봄
