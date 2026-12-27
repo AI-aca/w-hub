@@ -27,11 +27,11 @@ export async function summaryStep(ws: string, runId: number, until: number, by: 
     const qs = await questionsOf(tx, r!.paper_id!);
     if (!qs.length) fail("확정한 시험에 문항이 없어 총평을 쓸 수 없습니다.");
     const order = (await codeLists(tx, ws, r!.subject, r!.level, r!.grade, r!.school_year)).difficulty;
-    return { r: r!, qs, order, english: (await layoutOf(tx, r!.center_id, r!.subject)) === "english", p: await stepPrompts(tx, ws, ["common", "summary"]) };
+    return { r: r!, qs, order, english: (await layoutOf(tx, r!.center_id, r!.subject)) === "english", p: await stepPrompts(tx, ws, "exam_summary", ["common", "summary"]) };
   });
   const qs = prep.qs, en = prep.english, stats = { ...(en ? englishStats : examStats)(qs, prep.order), sig: qsSig(qs) };
   const input = { exam: examInfo(prep.r), stats, questions: qs.map((q) => ({ no: q.no, form: q.form, ...(en ? { qtype: q.qtype, source: q.source, variant: q.variant } : { unit: q.unit }), difficulty: q.difficulty, content: q.content })) };
-  const { text } = await textOnly(prep.p.key, `${prep.p.text.common}\n\n${prep.p.text.summary}${en ? `\n\n${EXAM_ADDON.summary_english}` : ""}\n\n[입력]\n${JSON.stringify(input)}`, until);
+  const { text, model } = await textOnly(prep.p.key, `${prep.p.text.common}\n\n${prep.p.text.summary}${en ? `\n\n${EXAM_ADDON.summary_english}` : ""}\n\n[입력]\n${JSON.stringify(input)}`, until);
   const summary = latexText(text.trim()).slice(0, 10000);
   return {
     write: async (tx) => {
@@ -44,7 +44,7 @@ export async function summaryStep(ws: string, runId: number, until: number, by: 
         await bumpPaper(tx, r.paper_id, by);
       }
       await tx`update exam_analysis.ai_runs set summary = ${summary}, stats = ${tx.json(stats as never)}, updated_at = now() where id = ${runId}`;
-      await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
+      await runMeta(tx, runId, model, prep.p.vers);
     },
   };
 }
@@ -53,4 +53,16 @@ export async function summaryStep(ws: string, runId: number, until: number, by: 
 export async function summaryDone(tx: Tx, runId: number): Promise<string> {
   const [x] = await tx`select r.summary, p.comment from exam_analysis.ai_runs r left join exam_analysis.papers p on p.id = r.paper_id where r.id = ${runId}`;
   return x && x.comment === x.summary ? "확정한 문항으로 총평을 써서 총평 칸에 넣었습니다." : "총평을 썼지만 그사이 고친 총평이 있어 넣지 않았습니다(문항 입력의 총평을 확인해 주세요).";
+}
+
+/** ③ 결과 여럿(문항을 나눠 부른 것) 합치기: 문항은 차례대로 · 과목 확인은 하나라도 mismatch 면 mismatch, 모두 같으면 그 값, 그 밖은 unknown · 출제 단원은 합침 */
+export function mergeParts(parts: unknown[]): unknown {
+  if (parts.length === 1) return parts[0];
+  const os = parts.map((p) => (p && typeof p === "object" && !Array.isArray(p) ? p as Record<string, unknown> : {})), scs = os.map((o) => String(o.subject_check ?? ""));
+  return {
+    subject_check: scs.includes("mismatch") ? "mismatch" : scs.every((x) => x === scs[0]) ? scs[0] : "unknown",
+    cover_scope_text: os.map((o) => o.cover_scope_text).find((v) => typeof v === "string" && v.trim()) ?? "",
+    scope_units: [...new Set(os.flatMap((o) => (Array.isArray(o.scope_units) ? o.scope_units : [])))],
+    questions: os.flatMap((o) => (Array.isArray(o.questions) ? o.questions : [])),
+  };
 }

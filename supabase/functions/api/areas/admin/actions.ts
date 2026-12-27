@@ -1,7 +1,7 @@
 // 관리(원장 전용): 계정·영역 권한·센터·학교·강사·기록
 import { ready0044, staffTitleCol } from "../../lib/class_homeroom.ts";
 import type { Tx } from "../../lib/db.ts";
-import { actionName, actionNames, areaDetail, areaNamed, log } from "../../lib/audit.ts";
+import { actionName, actionNames, AI_CALL, areaDetail, areaNamed, log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { usableCenter } from "../../lib/centers.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
@@ -381,7 +381,7 @@ export default [
         from core.audit_log l
         left join core.users u on u.email = l.email
         ${beforeId != null ? tx`left join (select at, id from core.audit_log where id = ${beforeId}) cur on true` : tx``}
-        where (${act} = '' or l.action = any(${act ? actionNames(act) : [""]}))
+        where (l.action <> ${AI_CALL} or ${act} = ${AI_CALL}) and (${act} = '' or l.action = any(${act ? actionNames(act) : [""]}))
           and (${wsFilter} = '' or l.workspace_id = ${wsFilter})
           ${fromDate != null ? tx`and l.at >= (${fromDate}::date::timestamp at time zone 'Asia/Seoul')` : tx``}
           ${toDate != null ? tx`and l.at < ((${toDate}::date + 1)::timestamp at time zone 'Asia/Seoul')` : tx``}
@@ -392,7 +392,7 @@ export default [
       const has_more = fetched.length > limit;
       // 옛 이름으로 쌓인 기록은 지금 이름으로 보인다(lib/action_names.ts)
       const rows = (has_more ? fetched.slice(0, limit) : fetched).map((r) => ({ ...r, action: actionName(r.action), detail: areaDetail(r.action, r.detail) }));
-      const actions = withActions ? [...new Set((await tx`select distinct action from core.audit_log order by 1`).map((a) => actionName(a.action)))] : [];
+      const actions = withActions ? [...new Set((await tx`select distinct action from core.audit_log where action <> ${AI_CALL} order by 1`).map((a) => actionName(a.action)))] : [];
       return { ok: true, rows, actions, has_more, names: await namesIn(tx, rows) };
     },
   }),
