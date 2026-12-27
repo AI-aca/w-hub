@@ -34,6 +34,7 @@ import { EV } from "../../shared/core/class_words";
 import { MOCK_MEAN } from "../../shared/core/mock_mean";
 import { careCount, careHref, evalTabs } from "./care";
 import { SEL_FIT } from "./syllabus";
+import { cameBack, newSeen } from "../../shell/fresh";
 
 /** seq = 요청 번호: 같은 반을 잇달아 다시 읽을 때(1지망·2지망 저장 뒤 등) 늦게 온 앞 읽기가 뒤 결과를 덮지 않게 마지막 요청의 답만 쓴다(#161 세 번째 확인 검수 L4) */
 const D = { key: "", dirty: -1, data: null as EvResp | null, err: "", sort: "rank", desc: false, seq: 0 };
@@ -45,6 +46,7 @@ const SH = { h: null as DialogHandle | null, sid: "", last: "", order: [] as str
 /** 지금 주소가 평가 대시보드의 학생 칸까지 있는가(학생 id) */
 const urlStu = (hash = location.hash): string => { const p = parseRoute(hash); return p.menu === "class" && p.parts[1] === "dash" ? p.parts[3] ?? "" : ""; };
 
+const SEEN = newSeen();
 async function load(app: App, key: string, classId: number): Promise<void> {
   // 같은 반을 다시 계산할 때는 지금 화면을 그대로 둔다(칸에 쓰던 글자가 사라지지 않게). 다른 반이면 비운다.
   const same = D.key === key;
@@ -61,7 +63,7 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   if (!k) return html`${head({ cond: classCond(app), title: "평가" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   EVC.cls = k.id;
   const key = `${S.termId}:${k.id}`;
-  if (D.key !== key || D.dirty !== weeklyDirty.n) void load(app, key, k.id);
+  if (cameBack(SEEN) || D.key !== key || D.dirty !== weeklyDirty.n) void load(app, key, k.id);
   const to = (c: number, s = "") => go(app.ws, "class", String(S.termId), "dash", String(c), ...(s ? [s] : []));
   const base = href(app.ws, "class", String(S.termId), "dash", String(k.id));
   const d = D.key === key ? D.data : null;

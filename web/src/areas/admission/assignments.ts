@@ -125,10 +125,12 @@ const cardOpen = (tid: number) => ref((el) => {
   if (!(el instanceof HTMLDetailsElement)) return;
   if (T.openTid === tid) { el.open = true; T.openTid = 0; T.shownTid = tid; } else if (T.shownTid !== tid) { el.open = false; T.shownTid = tid; }
 });
+/** 예상질문 화면을 다시 열 때(iqview.ts): 그사이 학생이 답을 썼을 수 있어 새로 읽는다 */
+export const asgAgain = (): void => { T.tid = 0; };
 export function asgTeacherCard(app: App, tid: number): TemplateResult {
   if (T.tid !== tid) {
     Object.assign(T, { tid, data: null, err: "" });
-    void api<Answers>("admAsgAnswers", { track_id: tid }).then((d) => { T.data = d; }, (e) => { T.err = errMsg(e); }).then(() => app.redraw());
+    void api<Answers>("admAsgAnswers", { track_id: tid }).then((d) => { if (T.tid === tid) T.data = d; }, (e) => { if (T.tid === tid) T.err = errMsg(e); }).then(() => app.redraw());
   }
   const d = T.data;
   // 읽기 실패는 접힌 카드 밖(위)에 까닭 + [다시 시도](항목 117) — 접혀 있으면 안에 둔 단추가 보이지 않는다

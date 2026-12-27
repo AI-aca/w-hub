@@ -1,0 +1,20 @@
+// 내신 › 문항 입력의 새 줄을 서버에 넣는 차례. 새 줄은 하나씩 넣는다: 윗줄 답이 오기 전에 아랫줄을 보내면 '바로 위 저장된 줄'이 윗줄을 건너뛰어,
+//   화면은 1·2·3 인데 새로 고치면 줄 순서가 뒤섞였다(12-27).
+import type { SheetQ } from "./editor";
+
+let line: Promise<void> = Promise.resolve();
+/** 넣은 새 줄 → 서버 줄 번호(화면이 다른 시험으로 옮겨 가 있어도 윗줄을 찾게) */
+const made = new WeakMap<SheetQ, number>(), removed = new WeakSet<SheetQ>();
+
+/** 앞 새 줄이 끝난 뒤 fn 을 부른다(fn 은 던지지 않는다) */
+export const inLine = (fn: () => Promise<void>): Promise<void> => (line = line.then(fn));
+export const madeAs = (row: SheetQ, id: number): void => { made.set(row, id); };
+/** 기다리는 사이 [삭제]한 새 줄은 보내지 않는다 */
+export const dropNew = (row: SheetQ): void => { removed.add(row); };
+export const isDropped = (row: SheetQ): boolean => removed.has(row);
+/** 바로 위 저장된 줄의 번호(0 = 맨 위). above = 쓸 때의 윗줄들(지금 화면에 그 줄이 없으면 이것으로) */
+export function afterOf(row: SheetQ, rows: SheetQ[], above: SheetQ[]): number {
+  const at = rows.indexOf(row);
+  for (const x of (at >= 0 ? rows.slice(0, at) : [...above]).reverse()) { const id = x.id || made.get(x); if (id) return id; }
+  return 0;
+}

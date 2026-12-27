@@ -17,6 +17,7 @@ import { blankBox, paperHref } from "./blank";
 import { A, centerName, codesOf, keyArgs, keyStr, schoolOf } from "./state";
 import { type PaperHead, reportExport, reportScreen } from "./paper_view";
 import { savePaperPdf, savePaperPng } from "./paper_export";
+import { cameBack, newSeen } from "../../shell/fresh";
 
 interface Paper { author: string; comment: string }
 interface Scores { linked: boolean; stat: Stat; bands: [Band, number][] }
@@ -25,6 +26,7 @@ const R = { key: "", loading: false, err: "", paper: null as Paper | null, qs: [
 /** 저장된 시험을 다시 받는다(입력 화면에서 저장한 뒤 돌아오면 새로) */
 export const staleReport = (): void => { R.key = ""; };
 
+const SEEN = newSeen();
 async function load(app: App, key: string): Promise<void> {
   Object.assign(R, { key, loading: true, err: "", paper: null, qs: [], sc: null });
   try {
@@ -83,7 +85,7 @@ export const reportActions = (app: App): TemplateResult | typeof nothing => (rea
 
 export function reportMain(app: App): TemplateResult {
   const key = keyStr();
-  if (R.key !== key) void load(app, key);
+  if (cameBack(SEEN) || R.key !== key) void load(app, key);
   if (R.err) return failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); });
   if (R.loading || R.key !== key) return html`<div class="loading">불러오는 중…</div>`;
   // '정리본'이라는 말이 없어 이 화면인 줄 모르고 문항 입력까지 다시 열어 봄(찾기 시험 일곱째 B04). 머리에 두면 1280 에서 단추가 둘째 줄로 밀려 본문 첫 줄에
