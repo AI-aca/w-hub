@@ -15,7 +15,7 @@ import { centerPick, head, visibleMenus } from "../../shell/layout";
 import { type Go, goHref } from "./go";
 import "./home.css";
 
-interface Card { key: string; label: string; value: number; unit: string; note: string; basis?: string; go: Go }
+interface Card { key: string; label: string; value: number; unit: string; note: string; basis?: string; go: Go; note_go?: Go } // note_go = 덧글만 따로 가는 곳(일일보고: 덧글 'n월 마감 전' → 월별 보고)
 interface Item { text: string; sub: string; go: Go }
 interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true; word?: string } // word = 서버가 정한 묶음 앞 말 · view = 보기 권한뿐(서버가 가름 — H3)
 interface Recent { what: string; head?: string; sub?: string; did: string; at: string; go: Go }
@@ -121,6 +121,11 @@ function rosterBox(r: NonNullable<HomeData["roster"]>): TemplateResult {
     <span class="pg-s pg-ctr">${parts.length > 1 ? parts.map((x) => html`<span><span data-proper>${x.name}</span> · ${x.n.toLocaleString()}명</span>`) : parts[0] ? (parts[0].name === ctrShown ? nothing : html`<span data-proper>${parts[0].name}</span>`) : "재원 학생 없음"}</span></div>`; // 센터가 둘 이상일 때만 센터마다 "이름 · n명", 하나면 이름만 — 제목 옆에 같은 센터 이름이 보이면 그것도 뺌(상자의 큰 수가 그 센터의 수 — 같은 수 두 번 없음, 총괄 결정 msg_3977030b586d). 센터 이름 = 자료의 고유 이름 표시 data-proper(점수표가 수로 읽지 않음 — msg_71a114c81294)
 }
 
+/** 갈 곳이 둘인 판(일일보고): 위 = 오늘 보고 적기(일별) · 아래 = 마감(월별). 판 전체를 누르게 두면 '마감 전' 글을 눌러도 일별이 열려, 누르는 곳 둘을 줄로 갈라 각각 가는 화면 이름을 적는다(찾기 시험 아홉째) */
+const twoCard = (app: App, c: Card, sub: Go): TemplateResult => html`<div class="pg pg-one pg-two" data-key=${c.key}>
+    <a class="pg-main" data-go="main" href=${goHref(app.ws, c.go, H.center)}><span class="pg-k">${c.label}</span><span class="pg-v"><b>${c.value.toLocaleString()}</b><small>${c.unit}</small><em>일별 보고 ›</em></span></a>
+    <a class="pg-sub" data-go="note" href=${goHref(app.ws, sub, H.center)}><span>${dt(c.note)}</span><em>월별 보고 ›</em></a></div>`;
+
 /** 진행 판(할 일 위 한 줄, 서버 progress): 큰 수(끝낸 것) / 전체 + 가는 진행 막대 하나 + 덧글. 판은 누르는 것이 아니다 —
  *  그 화면으로 가는 길은 아래 할 일 묶음의 '모두 보기' 하나(같은 곳으로 가는 것을 두 번 두지 않음, 항목 117 B) */
 function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeData["roster"]): TemplateResult | typeof nothing {
@@ -137,7 +142,7 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
   return html`<section class="hm-prog n${Math.min(n, 6)} ${roster ? "has-roster" : ""}" aria-label="진행">${ps.map((p) => html`<div class="pg" data-key=${p.key}>
     <span class="pg-k">${p.label}</span>
     <span class="pg-v"><b>${p.done.toLocaleString()}</b>${p.total !== null && p.total > 0 ? html`<small>/ ${p.total.toLocaleString()}${p.unit}</small><em>${pct(p.done, p.total)}%</em>` : html`<small>${p.unit}</small>`}</span>
-    ${bar(p)}<span class="pg-s">${dt(p.note)}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}</div>`)}${cards.map((c) => html`<a class="pg pg-one" data-key=${c.key} href=${goHref(app.ws, c.go, H.center)}>
+    ${bar(p)}<span class="pg-s">${dt(p.note)}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}</div>`)}${cards.map((c) => c.note_go ? twoCard(app, c, c.note_go) : html`<a class="pg pg-one" data-key=${c.key} href=${goHref(app.ws, c.go, H.center)}>
     <span class="pg-k">${c.label}</span><span class="pg-v"><b>${c.value.toLocaleString()}</b><small>${c.unit}</small></span><span class="pg-s">${dt(c.note)}</span>${c.basis ? html`<span class="pg-b" data-opt>${c.basis}</span>` : nothing}</a>`)}${roster ? rosterBox(roster) : nothing}</section>`;
 }
 

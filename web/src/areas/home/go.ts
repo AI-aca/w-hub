@@ -10,7 +10,10 @@
 //   class     requests·incidents {term_id, id | st}    → #/ws/class/:term/<requests|incidents>?id=글 · ?st=todo|open (홈 '답하지 않은 보고·요청' — 그 글 · 처리 전/확인 전으로 거른 목록)
 //   class     detail {term_id, todo, id?}              → #/ws/class/:term/detail?todo=1[&id=회차] (홈 '정할 것이 남은 수업' — 시간표 날짜별 회차를 그런 수업만 모아)
 //   class     (없음) {term_id}                          → #/ws/class/:term (그 학기 첫 화면) · 학기 없음 → #/ws/class
-//   mock      input {id}                               → #/ws/mock/:id/input · 시험 없음 → #/ws/mock
+//   class     detail {term_id, id}                     → #/ws/class/:term/detail?id=회차 (이어서 하기 '휴강 저장' 등 — 그 회차 줄)
+//   class     calendar {term_id, ym}                   → #/ws/class/:term/calendar/:YYYY-MM (이어서 하기 '업무 일정 저장' — 그 달)
+//   class     math·science·care·report·dash·summary … {term_id} → #/ws/class/:term/:screen (이어서 하기 — 줄 이름이 말하는 일을 하는 화면, 찾기 시험 아홉째)
+//   mock      input·settings {id}                      → #/ws/mock/:id/<input|settings> · 시험 없음 → #/ws/mock
 //   naesin    input {school_year?}                     → #/ws/naesin/input[?y=학년도] (여러 시험을 센 카드 — 성적 입력 첫 화면)
 //   naesin    input {exam_id, center_id, school_year, subject, exam} → #/ws/naesin/input?c=&y=&s=&e= (이어서 하기 — 그 시험. 찾기 시험 여덟째: 번호를 버리고 다른 시험을 열었다)
 //   naesin    papers {school_year?}                    → #/ws/naesin/qlist[?y=학년도] (기출 시험 목록)
@@ -22,7 +25,9 @@
 //             list = 홈 '진단 전 입시 학생' 카드·할 일 → 생기부 목록을 '진단 전'으로 거른 채(두 작업공간 같은 주소 값, 뜻은 서버 카드와 같음 — A 파일만 있고 진단 없음 · B 진단 없음)
 //   admission list {page, f}                           → #/ws/<essay|interview|apply>?y=all&f=칩 (홈 입시 할 일 세 묶음 '모두 보기' — 그 목록을 같은 조건의 빠른 거름 칩이 켜진 채, 항목 117 뼈대 5)
 //             student {student_id, page, track_id}     → #/ws/essay/:학생/:등록 · #/ws/interview/:학생/:등록 · #/ws/apply?y=all&s=학생 (그 묶음의 학생 한 명 — 지원·합격은 그 학생 줄만 보이는 목록)
+//             student {…, page: apply, year, done?}    → #/ws/apply?y=학년도&s=학생[&done=1] (이어서 하기 — 고친 그 학년도 줄 · 끝낸 등록은 '끝낸 학생도 보기'를 켠 채)
 //   daily     day {d}                                  → #/ws/daily/day?d=날짜 (작업공간 B 일일보고 — 홈 '오늘 일일보고' 카드 · 이어서 하기의 그 날)
+//             month {d}                                → #/ws/daily/month?d=날짜 (그 카드의 'n월 마감 전' — 그 달을 마감하는 월별 보고)
 import { admHref, href, withQ } from "../../shared/core/route";
 
 /** 홈 입시 할 일이 여는 목록(위 띠 입시 메뉴 중 생기부 말고 셋) */
@@ -47,10 +52,11 @@ export function goHref(ws: string, g: Go, center = ""): string {
       if (g.screen === "input" && s(p.session_id) && s(p.class_id)) return href(ws, "class", term, "input", s(p.session_id), s(p.class_id));
       const q = { t: s(p.t), f: s(p.f), k: s(p.k), only: s(p.only), st: s(p.st), id: s(p.id), todo: s(p.todo), s: s(p.s) };
       if (g.screen && VIEWS[g.screen]?.has(s(p.view))) return withQ(href(ws, "class", term, g.screen, s(p.view)), q);
+      if (g.screen === "calendar" && s(p.ym)) return href(ws, "class", term, "calendar", s(p.ym));
       return g.screen ? withQ(href(ws, "class", term, g.screen), q) : href(ws, "class", term);
     }
     case "mock":
-      return g.screen === "input" && s(p.id) ? href(ws, "mock", s(p.id), "input") : href(ws, "mock");
+      return (g.screen === "input" || g.screen === "settings") && s(p.id) ? href(ws, "mock", s(p.id), g.screen) : href(ws, "mock");
     case "naesin":
       if (g.screen === "qinput") {
         return withQ(href(ws, "naesin", "qinput"), { c: s(p.center_id), y: s(p.school_year), s: s(p.subject), l: s(p.level), sc: s(p.school_id), g: s(p.grade), e: s(p.exam) });
@@ -63,7 +69,7 @@ export function goHref(ws: string, g: Go, center = ""): string {
       if (g.screen === "student" && s(p.student_id)) {
         if ((page === "essay" || page === "interview") && s(p.track_id)) return href(ws, page, s(p.student_id), s(p.track_id));
         // 지원·합격 할 일(최종 합불 미입력 등)은 넣는 곳 — 그 학생 줄만 보이는 합격·링크 목록(찾기 시험 A35)
-        return page === "apply" ? withQ(href(ws, "apply"), { y: "all", s: s(p.student_id) }) : admHref(ws, s(p.student_id));
+        return page === "apply" ? withQ(href(ws, "apply"), { y: s(p.year) || "all", s: s(p.student_id), done: s(p.done) }) : admHref(ws, s(p.student_id));
       }
       if (g.screen === "exemplars") return admHref(ws, "exemplars");
       if (g.screen === "list" && page) return withQ(href(ws, page), { y: "all", f: s(p.f), c: center });
@@ -72,7 +78,7 @@ export function goHref(ws: string, g: Go, center = ""): string {
     case "diag":
       return withQ(href(ws, "diag", "grading"), { p: s(p.p), a: s(p.a) });
     case "daily":
-      return withQ(href(ws, "daily", "day"), { d: s(p.d) });
+      return withQ(href(ws, "daily", g.screen === "month" ? "month" : "day"), { d: s(p.d) });
     default:
       return href(ws, "home");
   }

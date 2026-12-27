@@ -58,6 +58,13 @@
    막대 색은 남색 하나(재원 학생은 센터별 조각을 옅은 남색 띠 위에 2px 틈으로) */
 .hm-prog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
 a.pg{text-decoration:none} a.pg:hover{background:var(--tr-hover)} /* 수 하나 판은 그 화면으로 가는 링크(전 현황 카드와 같음) */
+/* 갈 곳이 둘인 판(일일보고 — view.ts twoCard): 위 칸(오늘 보고) · 아래 칸(이 달 마감)을 줄로 가르고 각각 따로 눌린다 */
+.pg.pg-two{padding:0;gap:0;overflow:hidden}
+.pg-two>a{display:flex;color:inherit;text-decoration:none;padding:var(--sp-3) var(--sp-4)} .pg-two>a:hover{background:var(--tr-hover)}
+.pg-two>a:focus-visible{outline-offset:-2px}
+.pg-two>.pg-main{flex:1 1 auto;flex-direction:column;gap:var(--sp-2)}
+.pg-two>.pg-sub{flex:none;align-items:baseline;gap:var(--sp-2);border-top:1px solid var(--brand-line);font-size:var(--fs-s);color:var(--ink2)}
+.pg-two :is(.pg-v,.pg-sub) em{margin-left:auto;font-style:normal;font-size:var(--fs-s);font-weight:700;color:var(--info);white-space:nowrap}
 .hm-prog .pg>.pg-s{margin-top:auto} /* 덧글은 판 아래 끝(막대 없는 수 하나 판과 줄이 맞게) */
 @media (max-width:767px){.hm-prog{gap:var(--sp-3);grid-auto-rows:auto}} /* 좁은 폭은 줄마다 높이(모든 줄을 가장 높은 줄에 맞추면 할 일 첫 묶음이 첫 화면 밖 — 051252 새4) */
 .pg{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-4);background:var(--panel);border:1px solid var(--box-edge);border-radius:var(--r-l);color:var(--ink);min-width:0}

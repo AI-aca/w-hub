@@ -1038,7 +1038,7 @@ export const TASKS: Task[] = [
     },
   } },
   // 일일보고(작업공간 B). 오늘 줄은 오늘 날짜에 넣고, 주별·월별·마감은 지난 3월(가상 줄)
-  { id: "d-day", prep: async (p) => { await aiDone(p); await go(p, `/#/${WSB}/home`); }, steps: {
+  { id: "d-day", prep: async (p) => { await aiDone(p); await expect(p.locator("#toasts .toast")).toHaveCount(0, LOAD); await go(p, `/#/${WSB}/home`); }, steps: {
     "d-day-1": async (p) => { await click(p, top(p, ui("d-day-1", 0))); await expect(p.locator("h1.title")).toHaveText(ui("d-day-1", 1), LOAD); await point(p, side(p, ui("d-day-1", 1))); },
     "d-day-2": async (p) => {
       await click(p, p.locator(".head").getByRole("button", { name: ui("d-day-2"), exact: true }));
