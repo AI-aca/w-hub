@@ -6,6 +6,8 @@ import { errMsg, toast } from "../../../shared/ui/ui";
 import { can, type App } from "../../../shell/app";
 import { richPlain } from "../../../shared/core/rich_text";
 
+/** 제한 시간을 비운 채 저장하면 말없이 0(제한 없음)이 되던 것 — 묻지 않고 바꾸지 않고, 적게 한다 */
+export const NO_TIME = "제한 시간(분)을 적어 주세요. 시간을 제한하지 않으려면 0을 적습니다.";
 export interface Paper {
   id: number; name: string; classification: string; target_grade: string; time_limit_min: number; sort: number;
   deleted_at: string | null; ver: number; updated_at: string; updated_by_name: string; q_count: number; score_sum: number; bundle_count: number;
