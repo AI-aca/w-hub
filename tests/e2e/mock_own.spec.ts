@@ -67,7 +67,7 @@ test("준비: 과목 넷(대수 · 기하 · 물리 · 화학)과 선생님 둘 
   S.aid = (await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2026, round: 1, date: "2026-11-14", mathMax: 50, sciMax: 50, rows: ids.map((student_id, i) => ({ student_id, m: 30 + i, s: null })) })).aid;
 });
 
-test("과목 선생님: 물리 칸만 열리고 대수 칸은 잠김 · [삭제] 없음 · 저장 뒤 새로 고쳐도 남음 · 남의 칸이 섞인 붙여넣기는 거절", async ({ page }) => {
+test("과목 선생님: 물리 칸만 열리고 대수 칸은 잠김 · [삭제] 없음 · 저장 뒤 새로 고쳐도 남음 · 남의 칸이 섞인 붙여넣기는 거절", async ({ page, request }) => {
   await enter(page, "mo1@test.kr", "가상물리샘", `mock/${S.aid}/input`);
   const own = page.getByTestId("mock-own"), grid = page.getByRole("table", { name: "모의고사 성적" });
   await page.getByRole("tab", { name: "수학만" }).or(page.getByRole("link", { name: "수학만" })).first().click();
@@ -91,6 +91,14 @@ test("과목 선생님: 물리 칸만 열리고 대수 칸은 잠김 · [삭제]
   await expect(page.getByLabel("가상학생다 과학 1번")).toHaveValue("43", LOAD);
   await expect(alg, "붙여넣은 뒤에도 잠김").toBeDisabled();
   await shot(page, 1, "모의고사_물리선생님");
+  // 되돌리기도 점수와 같은 칸만: 원장이 고친 대수 칸은 [되돌리기]가 없고 서버도 거절, 물리 칸은 됨
+  const g = await call(request, "mockGet", { id: S.aid }), t = g.takers.find((x: J) => x.name === "가상학생가"), it = g.items.math[0].id;
+  await call(request, "mockCell", { id: S.aid, attempt_id: t.id, item_id: it, value: 31, from: 30 });
+  const tk = await token(request, "mo1@test.kr"), rows = (await call(request, "mockLog", { id: S.aid, v: 2, token: tk })).rows as J[];
+  const alg1 = rows.find((r) => r.item_id === it && r.after === 31)!, phy1 = rows.find((r) => r.attempt_id === t.id && r.after === 41)!;
+  expect([alg1.can_undo, phy1.can_undo], "남의 과목 칸은 되돌리기 표시 없음").toEqual([false, true]);
+  await expect(call(request, "mockRevert", { id: S.aid, log_id: alg1.id, token: tk })).rejects.toThrow("맡은 과목(물리) 칸만");
+  expect((await call(request, "mockRevert", { id: S.aid, log_id: phy1.id, token: tk })).value).toBeNull();
 });
 
 test("관리(원장)는 전부 고치고 [삭제]도 그대로", async ({ page }) => {

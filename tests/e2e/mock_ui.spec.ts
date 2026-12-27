@@ -250,14 +250,13 @@ test("성적표 이미지: 이 학생 JPG 2장(1389×1965, 한 장 296,960바이
 });
 
 test("권한 없는 주소는 까닭과 갈 곳 · 보존용 기록 줄은 관리만(입력 계정은 칸이 잠기고 서버도 거절)", async ({ page, request }) => {
-  await open(page, "ui-ed@test.kr", "입력선생", `/#/weiz/mock/${S.e1}/settings`);
+  await open(page, "ui-vw@test.kr", "열람선생", `/#/weiz/mock/${S.e1}/settings`);
   const card = page.getByTestId("denied");
   await expect(card).toHaveAttribute("data-kind", "perm");
-  await expect(card).toContainText("관리 권한");
+  await expect(card).toContainText("입력 권한");
   await snap(page, "c13_권한없음_시험설정");
   await card.getByRole("link", { name: "‘성적 입력’ 화면으로 가기" }).click();
   await expect(page).toHaveURL(/\/input/);
-  await relogin(page, "ui-vw@test.kr", "열람선생");
   await page.goto(`/#/weiz/mock/${S.e1}/log`);
   await expect(page.getByTestId("denied")).toContainText("입력 권한");
   // 모의고사 영역은 센터 범위를 쓰지 않는다(core.workspace_areas.uses_centers = false) — 다른 센터 줄 대신 보존용 기록 줄로 잠김을 본다
