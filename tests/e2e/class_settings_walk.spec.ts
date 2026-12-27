@@ -120,3 +120,75 @@ test("평가·경보 기준: 틀린 값 · 합 100 · [저장] · 새로 고침 
   await shot(page, "05_바뀐내역");
 
 });
+
+test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기만 바뀜(주간 기록 칸 · 환산 글 · 평가) · 과정 공통은 그대로 · 되돌리기", async ({ page, request }) => {
+  test.setTimeout(480_000);
+  const cid = (await call(request, S.owner, "classMeta", {}, S.ws)).courses[0].id;
+  await call(request, S.owner, "rulesSave", { course_id: cid, ...(await call(request, S.owner, "rulesGet", { course_id: cid }, S.ws)).rules, mock_mode: "subject", act_mode: "count", test_mode: "week" }, S.ws);
+  const base = await evalNums(request);
+  await prepare(page);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "가상원장");
+  // 주간 기록을 먼저 열어 둔다(기준을 바꾼 뒤 받아 둔 옛 표가 남지 않는지 보려고)
+  await page.goto(`/#/${S.ws}/class/${S.term}/week/now`);
+  await idle(page);
+  const heads = page.locator(".main table.t thead").first();
+  await expect(heads).toContainText("발표(횟수)", { timeout: 30_000 });
+  await expect(page.locator(".main")).toContainText("(과정 설정)");
+
+  await page.goto(`/#/${S.ws}/class/${S.term}/rules`);
+  await idle(page);
+  const at = page.getByLabel("기준을 쓸 곳", { exact: true }), why = page.getByTestId("rules-at-why");
+  await expect(at).toHaveValue("0", { timeout: 30_000 });
+  await expect(why).toContainText("모든 학기가 아래 기준을 씁니다");
+  // 고친 값이 있으면 옮기기 전에 묻는다
+  const card = (t: string) => page.locator(".card").filter({ has: page.locator(".ch b", { hasText: new RegExp(`^${t}$`) }) });
+  await card("노트 미흡 감점").locator("input").fill("7");
+  await at.selectOption(String(S.term));
+  const drop = page.getByRole("dialog", { name: "고친 것 버리기" });
+  await drop.getByRole("button", { name: "취소" }).click();
+  await expect(at).toHaveValue("0");
+  await expect(card("노트 미흡 감점").locator("input"), "취소하면 고치던 값 그대로").toHaveValue("7");
+  await at.selectOption(String(S.term));
+  await drop.getByRole("button", { name: "버리고 옮기기" }).click();
+  await expect(why).toContainText("이 학기만의 기준이 생깁니다");
+
+  // 엑셀 비율(모의 35 · 복습 25 · 과제 15 · 태도 10 · 출결 · 교재 · 적극성 5)과 엑셀 셈 방식을 이 학기에만
+  const w = card("항목 가중치").locator("input[type=number]");
+  for (const [i, v] of [5, 5, 10, 5, 15, 25, 35].entries()) await w.nth(i).fill(String(v));
+  const modes = card("셈 방식").locator("select");
+  for (const [i, v] of ["avg", "grade", "review"].entries()) await modes.nth(i).selectOption(v);
+  await card("과제 등급 → 점수").locator("input").nth(1).fill("70");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  const ask = page.getByRole("dialog", { name: "평가·경보 기준 바꾸기" });
+  await expect(ask).toContainText("으로 이 학기(");
+  await ask.getByRole("button", { name: "바꾸기", exact: true }).click();
+  await expect(why).toContainText("이 학기의 주간 기록 · 평가 · 관리 대상 · 학생 리포트만", { timeout: 15_000 });
+  await expect(at.locator("option:checked")).toContainText("따로 정함");
+  await shot(page, "06_학기기준_저장");
+  expect(await evalNums(request), "이 학기 평가가 다시 계산됨").not.toEqual(base);
+
+  // 열어 둔 적 있는 주간 기록도 새 셈 방식의 칸 · 환산 글로
+  await page.goto(`/#/${S.ws}/class/${S.term}/week/now`);
+  await expect(heads).toContainText("수업 참여(A~C)", { timeout: 30_000 });
+  await expect(page.locator(".main")).toContainText("B 70");
+  await expect(page.locator(".main")).toContainText("(이 학기 기준)");
+  await shot(page, "07_학기기준_주간기록");
+  // 과정 공통 · 다른 학기는 그대로
+  const other = (await call(request, S.owner, "classMeta", {}, S.ws)).terms.find((t: J) => t.course_id === cid && t.id !== S.term);
+  for (const b of [{ course_id: cid }, { term_id: other.id }]) {
+    const g = await call(request, S.owner, "rulesGet", b, S.ws);
+    expect([g.rules.own, g.rules.act_mode, g.rules.hw_scale.B, g.own_terms]).toEqual([false, "count", 60, [S.term]]);
+  }
+
+  // 새로 열면 따로 정한 학기의 기준으로 열린다 → 되돌리면 과정 공통
+  await page.goto(`/#/${S.ws}/class/${S.term}/rules`);
+  await page.reload(); await idle(page);
+  await expect(at).toHaveValue(String(S.term), { timeout: 30_000 });
+  await expect(w.nth(6)).toHaveValue("35");
+  await page.getByRole("button", { name: "과정 공통으로 되돌리기" }).click();
+  await page.getByRole("dialog", { name: "과정 공통 기준으로 되돌리기" }).getByRole("button", { name: "되돌리기", exact: true }).click();
+  await expect(why).toContainText("이 학기는 지금 과정 공통 기준을 씁니다", { timeout: 15_000 });
+  expect(await evalNums(request), "되돌리면 처음 값").toEqual(base);
+});
