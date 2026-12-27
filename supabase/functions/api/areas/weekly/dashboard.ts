@@ -46,7 +46,7 @@ export const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 export async function examWorld(tx: Tx, t: { id: number; course_id: number }, given?: MockData) {
   // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓여 결과는 같고, 왕복 기다림만 준다 — 첫 화면 속도)
   const [r, subjects, classes, enr, mem, mocks] = await Promise.all([
-    rules(tx, t.course_id),
+    rules(tx, t.course_id, t.id),
     tx`select id::int as id, name, category, sort from class.subjects where course_id = ${t.course_id} order by sort, id` as unknown as Promise<Subject[]>,
     tx`select id::int as id, name, sort, rank_grp, cap from class.classes where course_id = ${t.course_id} order by sort, name, id`,
     tx`select e.student_id, s.name, s.name_no, e.class_id::int as class_id, k.name as class_name, e.hope1, e.hope2, e.status

@@ -22,13 +22,13 @@ function reviewScore(v: unknown): number | null {
   return Math.round(n * 10) / 10;
 }
 
-/** 과목이 이 과정 것인지 · 차수 한도(rules.review_n, 규칙 줄이 없으면 2) */
-export async function subjectAndN(tx: Tx, courseId: number, subjectId: unknown) {
+/** 과목이 이 과정 것인지 · 차수 한도(그 학기가 쓰는 기준의 review_n — 학기 · 과정 · 기본값 2 차례) */
+export async function subjectAndN(tx: Tx, t: { id: number; course_id: number }, subjectId: unknown) {
   const sub = numIn(subjectId, "과목");
-  const [s] = await tx`select id::int as id, name from class.subjects where id = ${sub} and course_id = ${courseId}`;
+  const [s] = await tx`select id::int as id, name from class.subjects where id = ${sub} and course_id = ${t.course_id}`;
   if (!s) fail("이 과정의 과목이 아닙니다.");
-  const [r] = await tx`select review_n::int as n from class.rules where course_id = ${courseId}`;
-  return { sub: s.id as number, name: s.name as string, n: (r?.n as number | undefined) ?? 2 };
+  const [r] = await tx`select coalesce((select review_n from class.term_rules where term_id = ${t.id}), (select review_n from class.rules where course_id = ${t.course_id}))::int as n`;
+  return { sub: s.id as number, name: s.name as string, n: (r?.n as number | null) ?? 2 };
 }
 
 /** 본 수업 칸(있으면): 이 학기·이 과목 수업이어야 함. 날짜를 돌려줌 */
@@ -48,7 +48,7 @@ export default [
     name: "reviewScores", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const S = await subjectAndN(tx, t.course_id, body.subject_id);
+      const S = await subjectAndN(tx, t, body.subject_id);
       const cls = numOpt(body.class_id, "반");
       const day = body.on_date ? ymdDate(body.on_date) : todayKST();
       const mem = await membersOf(tx, t.course_id);
@@ -85,7 +85,7 @@ export default [
     name: "reviewSave", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const S = await subjectAndN(tx, t.course_id, body.subject_id);
+      const S = await subjectAndN(tx, t, body.subject_id);
       const sid = uuidIn(body.student_id, "학생");
       const no = numIn(body.no, "차수");
       if (!Number.isInteger(no) || no < 1 || no > S.n) fail(`복습 차수는 1~${S.n} 입니다(평가 설정에서 바꿈).`);
@@ -126,7 +126,7 @@ export default [
     name: "reviewPaste", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const S = await subjectAndN(tx, t.course_id, body.subject_id);
+      const S = await subjectAndN(tx, t, body.subject_id);
       const no = numIn(body.no, "차수");
       if (!Number.isInteger(no) || no < 1 || no > S.n) fail(`복습 차수는 1~${S.n} 입니다(평가 설정에서 바꿈).`);
       const raw = Array.isArray(body.rows) ? body.rows as Record<string, unknown>[] : [];
