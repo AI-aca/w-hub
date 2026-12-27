@@ -385,9 +385,10 @@ test("기본 규격: 카드 줄 · 표 정렬 · 줄 단추 · 머리·조건 �
 const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 // 폭을 바꾼 뒤: 두 그림 차례 + 표 상자 맞춤(table_fit.ts — 크기 감시가 다음 그림 차례에 돈다)이 지금 폭으로 끝날 때까지. 맞춘 폭 표(data-fit-w)가 있는 상자만 본다.
 //   두 그림 차례만 기다리면 맞춤 전에 재는 회차가 있다(uiux 453: 54 분석 설정 · 25 실전특강 설정, 관리자 1280 표 카드 밖 143 · 150px — 바로 뒤 사진에서는 카드 안)
-const fitted = async (page: Page) => {
+const fitted = async (page: Page, where: string) => {
   await frames(page);
-  await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".tbox[data-fit-w]")].every((b) => b.dataset.fitW === String(b.clientWidth)), undefined, { timeout: 5000 });
+  const off = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".tbox[data-fit-w]")].filter((b) => b.dataset.fitW !== String(b.clientWidth)).map((b) => `${b.querySelector("table")?.getAttribute("aria-label") ?? b.className}: 맞춘 폭 ${b.dataset.fitW} · 지금 폭 ${b.clientWidth}`));
+  await expect.poll(off, { message: `${where}: 표 상자가 지금 폭으로 맞춰지지 않음`, timeout: 5000 }).toEqual([]);
 };
 
 for (const role of ROLES) {
@@ -431,7 +432,7 @@ for (const role of ROLES) {
         const seen = new Set(first.findings.map((f) => `${f.rule}|${f.sig}`));
         for (const v2 of more) {
           await page.setViewportSize({ width: VIEWS[v2].w, height: VIEWS[v2].h });
-          await fitted(page);
+          await fitted(page, `${s.key} ${role.key} ${v} → ${v2}`);
           const next = await audit(page, true);
           results.push({ screen: s.key, role: role.key, width: VIEWS[v2].w, ident: id, ...next });
           if (next.findings.some((f) => !seen.has(`${f.rule}|${f.sig}`))) await page.screenshot({ path: `${OUT}/${s.key}_${role.key}_${v2}.png` });
