@@ -243,10 +243,13 @@ test("기출 문항 입력표: 가운데 빈칸은 있던 글 그대로 · 칸 �
   await page.reload(); await values(q, ["가상 첫 줄바꿈", "가상 둘째"]);
 });
 
-test("학생·반편성 점수 칸 원래 되던 길: 넣기 · Enter · 고치기 · 비우기 · 새로 고침", async ({ page }) => {
+test("학생·반편성 점수 칸 원래 되던 길: 넣기 · Enter/화살표 · 고치기 · 비우기 · 새로 고침 · 바뀐 내역", async ({ page }) => {
   await open(page, `${S.wsA}/class/${S.term}/roster`);
   const a = N.map((n) => page.getByLabel(`${n} 대수`, { exact: true }));
   await a[0].fill("30"); await sent(page, "rosterSave", () => a[0].press("Enter")); await focusIs(page, a[1]);
   await put(page, "rosterSave", a[1], "20.5"); await put(page, "rosterSave", a[0], "31"); await put(page, "rosterSave", a[1], "");
+  await a[1].press("ArrowDown"); await focusIs(page, a[2]); await a[2].press("ArrowUp"); await focusIs(page, a[1]);
   await page.reload(); await values(a.slice(0, 2), ["31", ""]);
+  await expect(page.locator(".main table tr", { hasText: N[0] }).first().locator("td.tot")).toHaveText(/^\d/);
+  await logged(page, N[0], "31");
 });
