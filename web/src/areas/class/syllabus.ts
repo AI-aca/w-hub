@@ -246,7 +246,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
           <td>${s?.sent_by || "-"}</td>
           <td data-wrap class=${sendingCell(kn) ? "l saving" : "l"}><input class="sel" style=${`width:100%;max-width:none;min-width:${rep ? 120 : 200}px`} maxlength="200" aria-label=${`${r.name} 메모`} aria-invalid=${heldInv(kn)} ?readonly=${!ed} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
             @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}></td>
-          ${rep ? html`<td data-wrap class="l"><div style="display:flex;gap:8px;align-items:center"><div style="flex:1;min-width:170px">${textCell({ key: kg, label: `${r.name} 안내 문구`, saved: guide, max: 1000, edit: ed, bare: true, save: (v, b) => save(r.student_id, r.name, "guide", v, b) })}</div>${copyBtn(() => D.value(kg, heldRaw(kg) ?? guide), `${r.name} 안내 문구 복사`, "안내 문구를 복사했습니다.")}</div></td>` : nothing}</tr>`;
+          ${rep ? html`<td data-wrap class="l"><div style="display:flex;gap:8px;align-items:center"><div class="snd-guide">${textCell({ key: kg, label: `${r.name} 안내 문구`, saved: guide, max: 1000, edit: ed, bare: true, save: (v, b) => save(r.student_id, r.name, "guide", v, b) })}</div>${copyBtn(() => D.value(kg, heldRaw(kg) ?? guide), `${r.name} 안내 문구 복사`, "안내 문구를 복사했습니다.")}</div></td>` : nothing}</tr>`;
       })}</tbody></table></div></div>` : html`<div class="card"><div class="empty">학생이 없습니다.</div></div>`}`;
 }
 
