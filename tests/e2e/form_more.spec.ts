@@ -115,7 +115,7 @@ test("문자 추가 안내 · 목표 점수(창이 아닌 칸)", async ({ page }
   await page.goto("/#/weiz/record/settings");
   const sc = page.getByLabel("목표 점수와 구간 기준");
   await walk(page, { action: "admScoringSave", field: sc.getByLabel("목표 점수"), save: sc.getByRole("button", { name: "저장", exact: true }),
-    stored: () => one(db`select value ->> 'target' as v from admission.settings where workspace_id = 'weiz' and key = 'scoring'`), v: ["311", "312", "313"] });
+    stored: () => one(db`select value ->> 'target' as v from core.settings where key = 'admission_scoring'`), v: ["311", "312", "313"] });
 });
 
 test("첨삭 메모: 자소서 · 예상질문 답(고치기) — 새로 달기도 두 개가 되지 않음", async ({ page, request }) => {
