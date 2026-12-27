@@ -15,7 +15,7 @@ const db = testDb();
 test.afterAll(() => db.end());
 const S: J = {}, OWNER = "owner@test.kr";
 const shot = shooter("close_ask");
-const openAs = (page: Page, path: string) => open(page, OWNER, path, 90_000);
+const openAs = async (page: Page, path: string) => { await page.setViewportSize({ width: 1707, height: 897 }); await open(page, OWNER, path, 90_000); };
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const call = (rq: APIRequestContext, action: string, body: J = {}, ws = "weiz") => apiCall(rq, action, body, S.T.owner, ws);
 
