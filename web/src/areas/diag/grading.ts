@@ -10,6 +10,7 @@ import { api } from "../../shared/core/api";
 import { SECTION_KO } from "../../shared/core/diag_calc";
 import { table, type Col, type TableState } from "../../shared/ui/table";
 import { busyFlag, errMsg, openSheet, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
+import { moreNote } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
 import { condBar, head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
@@ -84,33 +85,37 @@ async function gradeDialog(app: App, id: number): Promise<void> {
   try { one = await api<One>("diagGradeGet", { attempt_id: id }); } catch (e) { toast(errMsg(e), "bad"); return; }
   const edit = new Map<number, string>();
   const sv = busyFlag();
-  let err = "";
+  let err = "", more = false;
   const valOf = (it: Item) => edit.get(it.item_id) ?? (it.score == null ? "" : String(it.score));
   const scores = () => Object.fromEntries([...edit].filter(([k, v]) => {
     const it = one.items.find((x) => x.item_id === k);
     return it && v !== (it.score == null ? "" : String(it.score));
   }).map(([k, v]) => [String(k), v.trim() === "" ? null : Number(v)]));
-  const took = (r: One | undefined, msg: string) => {
+  /** at = 보낼 때 칸에 있던 값. 보내는 동안 고친 점수는 남긴다(고칠 것 36번 — 모두 비워 '저장했습니다'와 함께 옛 점수로 돌아갔음) */
+  const took = (r: One | undefined, msg: string, at: Map<number, string>) => {
     if (!r) return;
-    one = r; edit.clear(); void load(app);
+    for (const [k, v] of at) if (edit.get(k) === v) edit.delete(k);
+    one = r; more = !r.conflict && Object.keys(scores()).length > 0; void load(app);
     if (r.conflict) toast("그사이 다른 분이 이 채점을 고쳤습니다. 다시 불러온 값을 보고 다시 해 주세요.", "bad"); else toast(msg, "ok");
   };
   const save = async (redraw: () => void, confirm: boolean) => {
-    err = "";
-    try { took(await sv.run(redraw, () => api<One>("diagGradeSave", { attempt_id: id, ver: one.attempt.ver, scores: scores(), confirm })), confirm ? "확정했습니다." : "저장했습니다."); }
+    err = ""; more = false;
+    const at = new Map(edit);
+    try { took(await sv.run(redraw, () => api<One>("diagGradeSave", { attempt_id: id, ver: one.attempt.ver, scores: scores(), confirm })), confirm ? "확정했습니다." : "저장했습니다.", at); }
     catch (e) { err = errMsg(e); }
     redraw();
   };
   const ai = async (redraw: () => void) => {
-    err = "";
+    err = ""; more = false;
+    const at = new Map(edit);
     try {
       const r = await sv.run(redraw, () => api<One>("diagGradeAi", { attempt_id: id }));
       const msg = r ? `AI 채점: ${r.graded ?? 0}문항 매김${r.failed ? `, ${r.failed}문항 실패` : ""}` : "";
       const left = r ? r.items.filter((it) => it.score == null).length : 0;
       if (r && C.auto && !r.conflict && r.attempt.grade_status !== "confirmed") {
-        if (left) took(r, `${msg} · 빈 점수가 ${left}문항 남아 확정하지 않았습니다.`);
-        else took(await sv.run(redraw, () => api<One>("diagGradeSave", { attempt_id: id, ver: r.attempt.ver, scores: {}, confirm: true })), `${msg} · 바로 확정했습니다.`);
-      } else took(r, msg);
+        if (left) took(r, `${msg} · 빈 점수가 ${left}문항 남아 확정하지 않았습니다.`, at);
+        else took(await sv.run(redraw, () => api<One>("diagGradeSave", { attempt_id: id, ver: r.attempt.ver, scores: {}, confirm: true })), `${msg} · 바로 확정했습니다.`, at);
+      } else took(r, msg, at);
     } catch (e) { err = errMsg(e); }
     redraw();
   };
@@ -130,6 +135,7 @@ async function gradeDialog(app: App, id: number): Promise<void> {
           data-testid=${`diag-score-${it.no}`} .value=${live(valOf(it))} @input=${(e: Event) => { edit.set(it.item_id, (e.target as HTMLInputElement).value); redraw(); }}> / ${pt(it.max)}</span></td>
       </tr>`)}</tbody></table></div>
       ${one.ai_off ? html`<div class="callout al-in diag-gap" role="status" data-testid="diag-ai-off-dlg">${one.ai_off}</div>` : nothing}
+      ${moreNote(more && Object.keys(scores()).length > 0)}
       ${err ? html`<div class="diag-err diag-gap" role="alert">${err}</div>` : nothing}</div>
     <div class="df"><button class="btn" ?disabled=${sv.busy || dirty} title=${dirty ? "고친 점수를 먼저 저장하세요" : "점수가 빈 서술형 문항만 AI 가 다시 매깁니다"} @click=${() => void ai(redraw)}>AI 채점 다시 하기</button>
       <label class="diag-check note"><input type="checkbox" data-testid="diag-grade-auto" .checked=${live(C.auto)} @change=${(e: Event) => { C.auto = (e.target as HTMLInputElement).checked; redraw(); }}>끝나면 바로 확정</label>

@@ -48,7 +48,7 @@ async function quickStaff(app: App): Promise<void> {
   Q.busy = false; app.redraw();
 }
 const quickRow = (app: App): TemplateResult => html`<form style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px" @submit=${(e: Event) => { e.preventDefault(); void quickStaff(app); }}>
-    <input aria-label="추가할 선생님 이름" placeholder="선생님 이름" maxlength="40" style="flex:0 1 220px;min-width:0;margin:0" .value=${live(Q.name)} @input=${(e: Event) => { Q.name = (e.target as HTMLInputElement).value; }}>
+    <input aria-label="추가할 선생님 이름" placeholder="선생님 이름" maxlength="40" style="flex:0 1 220px;min-width:0;margin:0" ?readonly=${Q.busy} .value=${live(Q.name)} @input=${(e: Event) => { Q.name = (e.target as HTMLInputElement).value; }}>
     <button class="btn" type="submit" data-act="staff-quick" ?disabled=${Q.busy}>이름만으로 바로 추가</button></form>`;
 
 export function orgMain(app: App): TemplateResult {
@@ -128,5 +128,5 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
       <label class="fld"><span>사용</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" .checked=${f.active !== false}
         @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>사용 중</span></label>
     </div></div>
-    <div class="df"><button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`, { dirty: () => JSON.stringify(f) !== snap, leave: savingLeave(() => busy) });
+    <div class="df"><button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`, { dirty: () => JSON.stringify(f) !== snap, leave: savingLeave(() => busy), lock: () => busy });
 }

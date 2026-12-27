@@ -145,6 +145,6 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
       <div class="df"><div class="sp"></div><button class="btn" @click=${close}>닫기</button>
         ${left ? nothing : tab === "move" ? html`<button class="btn pri" ?disabled=${busy} @click=${() => doMove(close)}>${busy ? "저장 중…" : "옮기기"}</button>`
           : open ? nothing : html`<button class="btn pri" ?disabled=${busy} @click=${doPause}>${busy ? "넣는 중…" : "휴회 넣기"}</button>`}</div>`;
-  }, { size: "m", leave: savingLeave(() => busy) });
+  }, { size: "m", leave: savingLeave(() => busy), lock: () => busy });
   void load();
 }

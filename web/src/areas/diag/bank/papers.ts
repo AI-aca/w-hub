@@ -10,6 +10,7 @@ import { sendKeys } from "../../../shared/core/resend";
 import { href, withQ } from "../../../shared/core/route";
 import { table, type Col, type TableState } from "../../../shared/ui/table";
 import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../../shared/ui/ui";
+import { moreNote, typedMore } from "../../../shared/ui/typed_more";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { head, withHead } from "../../../shell/layout";
@@ -114,15 +115,19 @@ function paperDialog(app: App, p: Paper | null): void {
   const ed = can(app, "bank", "admin"), admin = ed; // 만들기·고치기·복사도 문제은행 관리(Q-14 — 서버와 같음)
   const f = { name: p?.name ?? "", classification: p?.classification ?? "A", target_grade: p?.target_grade ?? "", time_limit_min: String(p?.time_limit_min ?? 40) };
   const sv = busyFlag();
-  let err = "";
+  /** 지금 저장된 판(저장하는 동안 더 쓴 글이 남으면 새 판으로 바꿔 이어 저장한다). null 이면 아직 만들기 전 */
+  let err = "", kept = false, at = p;
   const values = () => ({ name: f.name.trim(), classification: f.classification, target_grade: f.target_grade.trim(), time_limit_min: Number(f.time_limit_min) });
   const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string, done?: (r: Rows) => void) => {
-    err = "";
+    err = ""; kept = false;
+    const more = typedMore(() => f);
     try {
       const r = await sv.run(redraw, async () => api<Rows>(action, body));
       if (r?.conflict && action === "bankPaperSave") { setPapers(r.rows); app.redraw(); err = SAVE_CONFLICT; redraw(); return; } // 쓴 글은 창에 남긴다
       if (!r) return;
       if (took(app, r, msg)) done?.(r);
+      const row = action === "bankPaperSave" && more() ? r.rows.find((x) => x.id === r.id) : undefined;
+      if (row) { at = row; kept = true; redraw(); return; } // 저장하는 동안 더 쓴 글이 있으면 닫지 않고 저장된 판으로 이어 저장
       close(); // 삭제·비우기가 막혔을 때도 닫는다(새로 받은 목록에서 다시 열어 하게)
     } catch (e) { err = errMsg(e); redraw(); }
   };
@@ -150,7 +155,7 @@ function paperDialog(app: App, p: Paper | null): void {
   const lock = !ed;
   /** 시험지 창 안 단추가 여는 다른 창(복사·되살리기·학생 기록 비우기): 창 위에 보통 창을 겹치지 않게 시험지 창을 먼저 닫는다(화면 기준 '겹침').
    *  고친 칸이 있으면 먼저 묻는다(확인 창은 겹쳐도 됨) */
-  const changed = () => !!p && JSON.stringify(values()) !== JSON.stringify({ name: p.name.trim(), classification: p.classification, target_grade: (p.target_grade ?? "").trim(), time_limit_min: Number(p.time_limit_min) });
+  const changed = () => !!at && JSON.stringify(values()) !== JSON.stringify({ name: at.name.trim(), classification: at.classification, target_grade: (at.target_grade ?? "").trim(), time_limit_min: Number(at.time_limit_min) });
   const go = (close: () => void) => async (open: () => void) => {
     if (changed() && !(await ask("시험지 창 닫기", "고친 내용을 저장하지 않았습니다. 저장하지 않고 시험지 창을 닫은 뒤 열까요?", "닫고 열기"))) return;
     close();
@@ -163,25 +168,25 @@ function paperDialog(app: App, p: Paper | null): void {
   openDialog(p ? (ed ? "시험지 고치기" : "시험지") : "새 시험지", (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld full"><span>시험지 이름</span><input data-testid="diag-paper-name" maxlength="80" ?disabled=${lock} .value=${live(f.name)}
       @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; redraw(); }}></label>
-    <label class="fld"><span>구분${p && ed ? html` <span class="note">(만든 뒤에는 못 바꿈 — 복사할 때 고름)</span>` : nothing}</span><select class="sel" data-testid="diag-paper-class" ?disabled=${lock || !!p} .value=${live(f.classification)} @change=${(e: Event) => { f.classification = (e.target as HTMLSelectElement).value; }}>
+    <label class="fld"><span>구분${p && ed ? html` <span class="note">(만든 뒤에는 못 바꿈 — 복사할 때 고름)</span>` : nothing}</span><select class="sel" data-testid="diag-paper-class" ?disabled=${lock || !!at || sv.busy} .value=${live(f.classification)} @change=${(e: Event) => { f.classification = (e.target as HTMLSelectElement).value; }}>
       <option value="A" ?selected=${f.classification === "A"}>A</option><option value="B" ?selected=${f.classification === "B"}>B</option></select></label>
     <label class="fld"><span>대상 학년</span><input maxlength="20" placeholder="예: 중2" ?disabled=${lock} .value=${live(f.target_grade)}
       @input=${(e: Event) => { f.target_grade = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>제한 시간(분)</span><input type="number" min="0" max="600" inputmode="numeric" ?disabled=${lock} .value=${live(f.time_limit_min)}
       @input=${(e: Event) => { f.time_limit_min = (e.target as HTMLInputElement).value; }}></label>
     ${p ? html`<div class="fld full note">문항 ${p.q_count}개 · 배점 합 ${pts(p.score_sum)} · 묶음 ${p.bundle_count}개</div>` : nothing}
-    ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
+    ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}${moreNote(kept)}
   </div></div><div class="df">
     ${p && admin ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => {
-      if (await ask("시험지 삭제", `‘${p.name}’ 시험지를 삭제할까요? 삭제한 시험지는 관리 권한으로 ‘삭제한 시험지 보기’에서 되살릴 수 있습니다.`, "삭제")) await send(redraw, close, "bankPaperDelete", { id: p.id, ver: p.ver }, "시험지를 삭제했습니다.");
+      if (await ask("시험지 삭제", `‘${p.name}’ 시험지를 삭제할까요? 삭제한 시험지는 관리 권한으로 ‘삭제한 시험지 보기’에서 되살릴 수 있습니다.`, "삭제")) await send(redraw, close, "bankPaperDelete", { id: p.id, ver: at?.ver ?? p.ver }, "시험지를 삭제했습니다.");
     }}>삭제</button>
-    <button class="btn" ?disabled=${sv.busy || !p.q_count && !p.bundle_count} @click=${() => void clear(p, redraw, close)}>비우기</button>` : nothing}
+    <button class="btn" ?disabled=${sv.busy || !p.q_count && !p.bundle_count} @click=${() => void clear(at ?? p, redraw, close)}>비우기</button>` : nothing}
     ${p && ed ? html`<button class="btn" data-testid="diag-paper-copy" ?disabled=${sv.busy} @click=${() => void go(close)(() => copyDialog(app, p))}>복사…</button>` : nothing}
     ${p ? paperExtraButtons(app, p, sv.busy, (open) => void go(close)(open)) : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>${ed ? "취소" : "닫기"}</button>
     ${ed ? html`<button class="btn pri" data-testid="diag-paper-save" ?disabled=${sv.busy || !f.name.trim()} @click=${async () => {
       const v = values();
-      if (p) await send(redraw, close, "bankPaperSave", { id: p.id, ver: p.ver, values: v }, "저장했습니다.");
+      if (at) await send(redraw, close, "bankPaperSave", { id: at.id, ver: at.ver, values: v }, "저장했습니다.");
       else await send(redraw, close, "bankPaperSave", { client_key: KEYS.of(v), values: v }, "시험지를 만들었습니다.", (r) => { KEYS.done(v); if (r.id) pickPaper(app, r.id); }); // 만든 시험지를 바로 고름(왼쪽 위 칸)
-    }}>${p ? "저장" : "만들기"}</button>` : nothing}</div>`, { leave: ed ? savingLeave(() => sv.busy) : null });
+    }}>${at ? "저장" : "만들기"}</button>` : nothing}</div>`, { leave: ed ? savingLeave(() => sv.busy) : null });
 }

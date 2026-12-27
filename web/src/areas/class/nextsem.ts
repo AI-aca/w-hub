@@ -116,7 +116,7 @@ async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
         toast(`적용했습니다(새로 등록 ${r.made}명 · 반 바꿈 ${r.moved}명 · 휴회 ${r.paused}명).`, "ok");
         S.rosterCourse = 0; close(); await load(app, key, nt.id);
       } catch (e) { st.busy = false; toast(errMsg(e), "bad"); redraw(); }
-    }}>${st.busy ? "적용 중…" : "적용"}</button></div>`, { size: "l", leave: savingLeave(() => st.busy) });
+    }}>${st.busy ? "적용 중…" : "적용"}</button></div>`, { size: "l", leave: savingLeave(() => st.busy), lock: () => st.busy });
 }
 
 /** 보기 고르기(조건 줄 맨 앞): 지금 반 | 새 학기 반 나누기. 새 학기는 석차가 본체라 성적 보기 권한이 있을 때만 */

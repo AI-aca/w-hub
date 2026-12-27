@@ -80,7 +80,7 @@ export function editEvent(app: App, e: Ev | null, date = ""): void {
       if (!f.on_date || !f.title.trim()) { redraw(); return; }
       const b = { id: e?.id, ver: e?.ver, ...f, title: f.title.trim(), status: e?.status ?? "todo" };
       if (await sv.run(redraw, (sent) => termCall(app, "eventSave", e ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.", undefined, sent))) { if (!e) KEYS.done(b); close(); }
-    }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
+    }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
 
 /** '모의고사 일정' 보기: 회차 · 날짜 · 그날 수업 · 해설 회차 · 남은 날 */

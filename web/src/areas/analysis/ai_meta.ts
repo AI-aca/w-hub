@@ -36,7 +36,7 @@ export function openMeta(app: App): void {
   if (!can(app, "analysis", "editor")) return;
   if (dlg) { dlg.redraw(); return; }
   M.busy = false; M.edit = false; M.vals = {};
-  dlg = openDialog("시험 정보가 다릅니다", () => body(app), { size: "m", leave: savingLeave(() => M.busy), dirty: () => M.edit, onClose: () => { dlg = null; app.redraw(); } });
+  dlg = openDialog("시험 정보가 다릅니다", () => body(app), { size: "m", leave: savingLeave(() => M.busy), lock: () => M.busy, dirty: () => M.edit, onClose: () => { dlg = null; app.redraw(); } });
 }
 
 function body(app: App): TemplateResult {
