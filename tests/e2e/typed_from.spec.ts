@@ -57,6 +57,8 @@ interface Clash {
   server: () => Promise<string>;
   /** 내 화면이 다른 분 값을 받아 올 때까지: 다른 분이 저장하기 전에 불러 두고(놓치지 않게), 돌려준 함수를 저장 뒤에 부른다 */
   arrive: () => () => Promise<void>;
+  /** 새 값을 받은 뒤 칸에 더 머무는 시간(새로 받기가 여러 번 지나가게) */
+  stay?: number;
   /** 저절로 새로 받지 않는 화면: 쓰는 동안에는 알 수 없어 칸 아래 알림이 없다(저장할 때 창) */
   noTip?: boolean;
   /** 충돌 창의 [그대로 두기] 글 */
@@ -72,6 +74,7 @@ async function clash(c: Clash): Promise<void> {
   await c.cell(other).fill(c.theirs); await c.cell(other).blur();
   await expect.poll(c.server, LOAD).toBe(c.theirs);
   await came();
+  if (c.stay) await me.waitForTimeout(c.stay);
   if (!c.noTip) await expect(tipOf(me)).toContainText(`"${c.theirs}"`, LOAD);
   await expect(cell, "쓰던 글은 그대로").toHaveValue(c.mine);
   await expect(cell).toBeFocused();
@@ -145,12 +148,12 @@ const next = (p: Page, action: string, timeout = 30_000) => {
   return () => got;
 };
 
-test("모의고사 성적 입력: 5초 넘겨 쓰는 동안 다른 분이 같은 점수를 넣음", async ({ browser, request }) => {
+test("모의고사 성적 입력: 10초 넘겨 쓰는 동안 다른 분이 같은 점수를 넣음", async ({ browser, request }) => {
   test.setTimeout(120_000);
   const { me, other, close } = await two(browser);
   for (const p of [me, other]) await p.goto(`/#/weiz/mock/${S.mock}/input`);
   const g = async () => (await call(request, "mockGet", { id: S.mock })).takers.find((x: J) => x.name === "가상겹침").m[0];
-  await clash({ name: "모의성적", me, other, cell: (p) => p.getByLabel(/가상겹침.*수학 1번$/), old: "", theirs: "7", mine: "3", server: async () => String((await g()) ?? ""), arrive: () => next(me, "mockChanged") });
+  await clash({ name: "모의성적", me, other, cell: (p) => p.getByLabel(/가상겹침.*수학 1번$/), old: "", theirs: "7", mine: "3", server: async () => String((await g()) ?? ""), arrive: () => next(me, "mockChanged"), stay: 10_000 });
   // 이어서: 내 값으로 바꾸기 · 다른 분과 같은 값을 씀 · 처음 글로 되돌리고 나감
   const cell = (p: Page) => p.getByLabel(/가상겹침.*수학 1번$/), dlg = dlgOf(me);
   const during = async (mine: string, theirs: string) => {
@@ -189,12 +192,12 @@ test("모의고사 설정: 5초 넘겨 쓰는 동안 다른 분이 같은 배점
   await close();
 });
 
-test("내신 성적 입력: 5초 넘겨 쓰는 동안 다른 분이 같은 점수를 고침", async ({ browser, request }) => {
+test("내신 성적 입력: 10초 넘겨 쓰는 동안 다른 분이 같은 점수를 고침", async ({ browser, request }) => {
   test.setTimeout(120_000);
   const { me, other, close } = await two(browser);
   for (const p of [me, other]) await p.goto(`/#/weiz/naesin?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`);
   const g = async () => (await call(request, "naesinExamGet", { id: S.naesin })).rows[0].score;
-  await clash({ name: "내신성적", me, other, cell: (p) => p.getByLabel("겹침중 중2 가상내신 점수"), old: "88", theirs: "70", mine: "95", server: async () => String(await g()), arrive: () => next(me, "naesinChanged") });
+  await clash({ name: "내신성적", me, other, cell: (p) => p.getByLabel("겹침중 중2 가상내신 점수"), old: "88", theirs: "70", mine: "95", server: async () => String(await g()), arrive: () => next(me, "naesinChanged"), stay: 10_000 });
   // 거절된 점수(100 넘음)가 칸에 남아 있을 때 바로 고쳐도 묻지 않고 저장(저장돼 있던 값을 고친 것)
   const cell = me.getByLabel("겹침중 중2 가상내신 점수");
   await cell.fill("105"); await cell.blur();
