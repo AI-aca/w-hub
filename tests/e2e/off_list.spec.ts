@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 
 const expect = base.configure({ timeout: 30_000 });
 test.describe.configure({ mode: "serial", timeout: 300_000 });
@@ -111,6 +112,27 @@ for (const [ws, nm] of WS) test(`기록 가져오기(작업공간 ${nm}): 선택
   // 원래 되던 길: 목록에 있는 값만이면 알림이 없음(방금 더해진 값도 이제 목록에 있음)
   await put(["상", "매우어려움"]); await expect(added).toHaveCount(0);
   await run.click(); await expect(d).not.toContainText("새로 더해지는"); await d.getByRole("button", { name: "취소", exact: true }).click();
+});
+
+for (const [ws, nm] of WS) test(`기출 엑셀 올리기(작업공간 ${nm}): 난이도 선택 목록이 비어 있어도 '7.5점'은 미리 보기에 알림 · '상'은 알리지 않음 · 넣으면 빨간 칸`, async ({ page }) => {
+  await call(page.request, "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: [] }, ws);
+  await load(page, `/#/${ws}/naesin/qinput`);
+  await pick(page, ws);
+  await expect(page.getByRole("table", { name: "문항 입력 표" })).toBeVisible();
+  const box = page.getByRole("dialog", { name: "엑셀로 올리기" }), odd = page.getByTestId("up-odd");
+  const up = async (diffs: string[]) => {
+    const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".head").getByRole("button", { name: "엑셀 올리기" }).click()]);
+    await fc.setFiles({ name: "가상문항.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(xlsxBytes([{ name: "문항", rows: [["학교", "학기", "중간/기말", "학년", "번호", "형태", "난이도", "문항 내용"], ...diffs.map((x, i) => [SCH, `${YEAR}학년도 1학기`, "중간", "2", String(i + 1), "객관식", x, `가상 올림 ${i + 1}`])] }])) });
+    await expect(page.getByTestId("up-count")).toBeVisible();
+  };
+  await up(["상", "하"]);
+  await expect(odd).toHaveCount(0);
+  await box.locator(".df").getByRole("button", { name: "닫기", exact: true }).click(); await expect(box).toHaveCount(0);
+  await up(["상", "7.5점"]);
+  await page.waitForTimeout(400); await shot(page, `엑셀_빈난이도목록_${nm}`);
+  await expect(odd).toContainText("목록에 없는 값 1칸"); await expect(odd).toContainText("3줄 난이도 ‘7.5점’");
+  await box.getByRole("button", { name: "적용" }).click(); await expect(box).toHaveCount(0);
+  await expect(page.locator("td.ai-out")).toHaveCount(1);
 });
 
 test("새 과목 추가(틀53): 저장하는 동안 칸이 잠겨 이어 친 글이 섞이거나 사라지지 않고, 끝나면 다음 과목을 바로 넣음", async ({ page }) => {

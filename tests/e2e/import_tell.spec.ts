@@ -46,6 +46,9 @@ test("기출 엑셀 읽기 표: 학년 꼴 · 빠지는 줄과 까닭 · 목록�
   const codes = (k: string) => ({ form: ["객관식"], difficulty: ["상", "중", "하"], unit: ["[중2] 가상 단원 (22개정)"] } as Record<string, string[]>)[k] ?? [];
   const od = extractExam([{ name: "문항", grid: [HEAD, q(1, "2", { diff: "7.5점" }), q(2, "2", { form: "그림형" })] }], ctx);
   expect(offList("basic", "중", YEAR, 2, toQuestions("basic", od.qs), codes)).toEqual([{ i: 0, field: "difficulty", value: "7.5점" }, { i: 1, field: "form", value: "그림형" }]);
+  // 난이도 목록이 비어 있어도 단계 글자가 아닌 값은 셈 · '상' '중(기본)' 은 세지 않음 · 형태 · 단원은 빈 목록이면 보지 않음
+  const none = extractExam([{ name: "문항", grid: [HEAD, q(1, "2", { diff: "7.5점" }), q(2, "2", { diff: "중(기본)", form: "그림형" }), q(3, "2", { diff: "상" })] }], ctx);
+  expect(offList("basic", "중", YEAR, 2, toQuestions("basic", none.qs), () => [])).toEqual([{ i: 0, field: "difficulty", value: "7.5점" }]);
   const im = buildImport([{ name: "가상.csv", subject: "수학", kind: "question", grid: [HEAD, q(1, "2학년"), q(2, "이학년"), q(3, "2", { sem: "봄" })] }], new Set([SCH]), () => "basic");
   expect([im.qn, im.whys]).toEqual([1, ["가상.csv 3행: 학년 ‘이학년’", "가상.csv 4행: 학기 ‘봄’"]]);
 });
