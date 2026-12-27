@@ -100,7 +100,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리·소라
   const rows = (await call(request, "admList")).rows as J[];
   for (const k of ["A", "B"]) { S["t" + k] = rows.find((r) => r.student_id === S[k]).track_id; await call(request, "admProfileSave", { track_id: S["t" + k], ver: 0, target_school: SCH }); }
   await db`update admission.profiles set essay_status = '최종제출' where track_id = ${S.tA}`;
-  await db`insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values (${S.A}, 'ALL', ${"가상 생기부 글자"}, now(), 'gasang.pdf')`;
+  await db`insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values (${S.A}, 'ALL', ${"가상 생기부 글자 가상질갑"}, now(), 'gasang.pdf')`;
   await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tA}, 'ps', ${db.json(QS)}, '자소서 최신버전', 'test-model', 'owner@test.kr')`;
   await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tA}, 'ps', ${T1}, ${ANS})`;
   // AI 키·지시문(자소서 기반만) — [다시 만들기] 단추가 켜지는지만 본다(누르면 확인 창에서 취소). 생기부 기반 지시문은 없음 → 단추 꺼짐·쉬운 말 안내

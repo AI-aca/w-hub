@@ -8,6 +8,7 @@ import { subjectsOn, trackOf } from "../../supabase/functions/api/lib/class_trac
 import { actionPlan, hwLetter, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
 import { FIELD_KO, valueKo } from "../../supabase/functions/api/lib/class_change.ts";
 import { fix1, sign1 } from "../../supabase/functions/api/lib/round1.ts";
+import { cause } from "../../supabase/functions/api/lib/weekly_focus.ts";
 import { lowPick } from "../../supabase/functions/api/lib/class_focus.ts";
 import { sameSubj } from "../../supabase/functions/api/lib/subject_name.ts";
 
@@ -143,6 +144,13 @@ Deno.test("과정 설정 셈 방식(총괄 결정 12-19): 모의 몫 과목마�
   deepStrictEqual([w.comp[1].test, w.comp[2].test, w.comp[3], w.agg.test], [70, 90, undefined, 80], "수업마다: 대수 (80 + 60) / 2(빈칸 = 안 봄), 기하 90, 물리는 넣은 값이 하나도 없어 과목째 뺌(항목 186) · 평균은 넣은 과목만");
   const h = run({ hw_scale: { A: 90, B: 50, C: 10, D: 0 } });
   deepStrictEqual(h.comp[1].homework, 70, "과제 등급표를 바꾸면 그 값으로: (90 + 50) / 2");
+});
+
+Deno.test("낮은 까닭의 태도 지적 횟수: 1회에 빼는 점수를 바꿔도(3 · 4 · 50) 넣은 횟수 그대로, 0점까지 깎여도 그대로", () => {
+  for (const beh of [3, 4, 50]) {
+    const c = evaluate({ ...base, rules: { ...base.rules, points: { beh } }, records: [R(1, "a", 1, { beh: 2 }), R(3, "a", 1, { beh: 1 })], reviews: [], exam: ex({}), subjectsOf: () => [1] }).rows.find((r) => r.student_id === "a")!.comp[1];
+    deepStrictEqual([c.attitude, cause(c).split(" · ").at(-1)], [Math.max(0, 100 - beh * 3), "태도 지적 3회"]);
+  }
 });
 
 // ── 경계 값(총괄 지시 12-21 '계산 끝에서 끝까지'): 손으로 셈한 기대 값 ──

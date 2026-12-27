@@ -17,7 +17,7 @@ import { stepDeadline } from "./admission_ai.ts";
 import { aiWhy } from "./ai_err.ts";
 import { analyzeKey, analyzeOf, CUT_CODE, CUT_MSG, imageJson, orientOf, pdfJson, readOf, readPdfOf, stepPrompts, textJson, EXAM_ADDON } from "./exam_ai.ts";
 import { unitNotes } from "./exam_ai_cfg.ts";
-import { examInfo, runMeta, summaryDone, summaryStep } from "./exam_ai_sum.ts";
+import { examInfo, mergeParts, runMeta, summaryDone, summaryStep } from "./exam_ai_sum.ts";
 import { directPage, MAX_PAGES, pageImage, pdfFile } from "./exam_ai_store.ts";
 import { encodeBase64 } from "./b64.ts";
 import type { Part } from "./admission_ai.ts";
@@ -138,10 +138,12 @@ const pageRows = async (tx: Tx, runId: number, ids: number[] | null): Promise<Pa
 
 /** ① 쪽 방향: 아직 확인 못 한 쪽마다 작은 그림 + 지시문 */
 async function orientStep(ws: string, runId: number, until: number): Promise<StepOut> {
-  const prep = await db(async (tx) => ({ p: await stepPrompts(tx, ws, ["common", "orient"]), pages: await pageRows(tx, runId, null) }));
+  const prep = await db(async (tx) => ({ p: await stepPrompts(tx, ws, "exam_orient", ["common", "orient"]), pages: await pageRows(tx, runId, null) }));
+  let used = prep.p.key.model; // 실제로 답한 모델(다 실패하면 첫 모델)
   const res = await pool(prep.pages, async (pg) => {
     try {
-      const { data } = await imageJson(prep.p.key, await pageImage(pg.thumb_path), `${prep.p.text.common}\n\n${prep.p.text.orient}\n\n[page_id] ${pg.page_key}`, until);
+      const { data, model } = await imageJson(prep.p.key, await pageImage(pg.thumb_path), `${prep.p.text.common}\n\n${prep.p.text.orient}\n\n[page_id] ${pg.page_key}`, until);
+      used = model;
       return { id: pg.id, ok: true as const, ...orientOf(data, pg.page_key) };
     } catch (e) { return { id: pg.id, ok: false as const, error: pageErr(e) }; }
   });
@@ -151,7 +153,7 @@ async function orientStep(ws: string, runId: number, until: number): Promise<Ste
         if (x.ok) await tx`update exam_analysis.ai_pages set rotate_cw = ${x.rotate_cw}, orient_note = ${x.note}, status = 'oriented', error = '' where id = ${x.id}`;
         else await tx`update exam_analysis.ai_pages set status = 'failed', error = ${x.error} where id = ${x.id}`;
       }
-      await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
+      await runMeta(tx, runId, used, prep.p.vers);
     },
   };
 }
@@ -162,12 +164,14 @@ async function readStep(ws: string, runId: number, ids: number[], until: number)
     const r = await runById(tx, ws, runId);
     if (!r) fail("분석을 찾지 못했습니다.");
     const subjects = (await tx`select name from exam_analysis.subjects where center_id = ${r!.center_id} order by sort, id`).map((x) => x.name as string);
-    return { p: await stepPrompts(tx, ws, ["common", "read"]), subjects, pages: await pageRows(tx, runId, ids) };
+    return { p: await stepPrompts(tx, ws, "exam_read", ["common", "read"]), subjects, pages: await pageRows(tx, runId, ids) };
   });
+  let used = prep.p.key.model;
   const res = await pool(prep.pages, async (pg) => {
     try {
       const input = JSON.stringify({ page_id: pg.page_key, subjects: prep.subjects });
-      const { data } = await imageJson(prep.p.key, await pageImage(pg.fixed_path || pg.image_path), `${prep.p.text.common}\n\n${prep.p.text.read}\n\n${EXAM_ADDON.read}\n\n[입력]\n${input}`, until);
+      const { data, model } = await imageJson(prep.p.key, await pageImage(pg.fixed_path || pg.image_path), `${prep.p.text.common}\n\n${prep.p.text.read}\n\n${EXAM_ADDON.read}\n\n[입력]\n${input}`, until);
+      used = model;
       return { id: pg.id, ok: true as const, ...readOf(data, pg.page_key) };
     } catch (e) { return { id: pg.id, ok: false as const, error: pageErr(e) }; }
   });
@@ -177,7 +181,7 @@ async function readStep(ws: string, runId: number, ids: number[], until: number)
         if (x.ok) await tx`update exam_analysis.ai_pages set transcript = ${tx.json(x.transcript as never)}, page_kind = ${x.page_kind}, status = 'read', error = '' where id = ${x.id}`;
         else await tx`update exam_analysis.ai_pages set status = 'failed', error = ${x.error} where id = ${x.id}`;
       }
-      await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
+      await runMeta(tx, runId, used, prep.p.vers);
     },
   };
 }
@@ -193,7 +197,7 @@ async function readPdfStep(ws: string, runId: number, fileSeq: number, until: nu
     if (!f) fail("읽을 PDF 파일을 찾지 못했습니다.");
     const [{ others }] = await tx`select count(*)::int as others from exam_analysis.ai_pages where run_id = ${runId} and file_id <> ${f.id}`;
     const subjects = (await tx`select name from exam_analysis.subjects where center_id = ${r!.center_id} order by sort, id`).map((x) => x.name as string);
-    return { p: await stepPrompts(tx, ws, ["common", "read"]), subjects, file: f as { id: number; path: string }, room: MAX_PAGES - (others as number) };
+    return { p: await stepPrompts(tx, ws, "exam_read", ["common", "read"]), subjects, file: f as { id: number; path: string }, room: MAX_PAGES - (others as number) };
   });
   const pdf = await pdfFile(prep.file.path), count = await pdfPageCount(pdf);
   // 쪽마다 PDF 의 실제 쪽 번호를 적게 한다(검수 Rv273 높음 1 — 그림을 자를 쪽). 쪽 수를 알면 함께 준다
@@ -201,7 +205,7 @@ async function readPdfStep(ws: string, runId: number, fileSeq: number, until: nu
     pdf: true, file: `f${fileSeq}`, pdf_pages: count,
     page_id_rule: `f${fileSeq}p<PDF 의 실제 쪽 번호(1부터). 표지·빈 쪽도 세고, 읽지 않은 쪽이 있어도 뒤 쪽 번호를 당기지 않는다>`, subjects: prep.subjects,
   });
-  const { data } = await pdfJson(prep.p.key, pdf, `${prep.p.text.common}\n\n${prep.p.text.read}\n\n${EXAM_ADDON.read}\n\n${EXAM_ADDON.readpdf}\n\n[입력]\n${input}`, until);
+  const { data, model: used } = await pdfJson(prep.p.key, pdf, `${prep.p.text.common}\n\n${prep.p.text.read}\n\n${EXAM_ADDON.read}\n\n${EXAM_ADDON.readpdf}\n\n[입력]\n${input}`, until);
   // 쪽 번호를 믿으면 실제 쪽 번호 차례·열쇠, 못 믿으면 받은 차례 열쇠 + pdf_page null(그림만 빠짐 — 분석은 그대로)
   const rd = pdfNumbers(readPdfOf(data, Math.max(0, prep.room)), count);
   const pages = rd.pages.map((x, i) => ({ ...x, transcript: { ...x.transcript, [PDF_PAGE]: rd.nums?.[i] ?? null, [PDF_PAGES]: count } }));
@@ -219,20 +223,8 @@ async function readPdfStep(ws: string, runId: number, fileSeq: number, until: nu
         await tx`insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, transcript, page_kind, status)
           values (${runId}, ${prep.file.id}, ${seq}, ${keys[i]}, ${prep.file.path}, ${prep.file.path}, ${tx.json(x.transcript as never)}, ${x.page_kind}, 'read')`;
       }
-      await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
+      await runMeta(tx, runId, used, prep.p.vers);
     },
-  };
-}
-
-/** ③ 결과 여럿(문항을 나눠 부른 것) 합치기: 문항은 차례대로 · 과목 확인은 하나라도 mismatch 면 mismatch, 모두 같으면 그 값, 그 밖은 unknown · 출제 단원은 합침 */
-function mergeParts(parts: unknown[]): unknown {
-  if (parts.length === 1) return parts[0];
-  const os = parts.map((p) => obj(p)), scs = os.map((o) => String(o.subject_check ?? ""));
-  return {
-    subject_check: scs.includes("mismatch") ? "mismatch" : scs.every((x) => x === scs[0]) ? scs[0] : "unknown",
-    cover_scope_text: os.map((o) => o.cover_scope_text).find((v) => typeof v === "string" && v.trim()) ?? "",
-    scope_units: [...new Set(os.flatMap((o) => (Array.isArray(o.scope_units) ? o.scope_units : [])))],
-    questions: os.flatMap((o) => (Array.isArray(o.questions) ? o.questions : [])),
   };
 }
 
@@ -250,7 +242,7 @@ async function analyzeStep(ws: string, runId: number, until: number): Promise<St
     const pages = await tx`select page_key, coalesce(transcript_edit, transcript) as t, coalesce(edited_at::text, '') as ea, coalesce(nullif(fixed_path, ''), image_path) as img
       from exam_analysis.ai_pages where run_id = ${runId} and status = 'read' order by seq`;
     const notes = await unitNotes(tx, ws, r!.subject, r!.level);
-    return { r: r!, layout, lists, pages, notes, p: await stepPrompts(tx, ws, ["common", analyzeKey(layout)]) };
+    return { r: r!, layout, lists, pages, notes, p: await stepPrompts(tx, ws, "exam_analyze", ["common", analyzeKey(layout)]) };
   });
   const { lists } = prep;
   const seen = Object.fromEntries(prep.pages.map((x) => [x.page_key as string, x.ea as string]));
@@ -260,7 +252,7 @@ async function analyzeStep(ws: string, runId: number, until: number): Promise<St
     qtypes: lists.qtype, sources: lists.source, variants: lists.variant, cover_scope_text: scope };
   const head = `${prep.p.text.common}\n\n${prep.p.text[analyzeKey(prep.layout)]}\n\n[입력]\n`;
   const parts: unknown[] = [];
-  let calls = 0;
+  let calls = 0, used = prep.p.key.model;
   // 그림이 있는 문항은 그 그림을 함께 보낸다(원장님 프롬프트 ③ '함께 제공된 그림을 활용' — 총괄 결정): 그림이 있는 쪽의 그림 전체 + 그 쪽 id.
   //   문항 blocks 의 figure box(0~1000, 쪽 기준)가 그 쪽 그림에서의 자리다. 쪽 그림이 없는 옛 스캔 PDF 분석은 글만. 한 번에 FIG_PAGES 쪽까지
   const img = new Map(prep.pages.map((x) => [x.page_key as string, String(x.img ?? "")])), got = new Map<string, Promise<Uint8Array>>();
@@ -277,7 +269,10 @@ async function analyzeStep(ws: string, runId: number, until: number): Promise<St
   };
   const run = async (its: TItem[]): Promise<void> => {
     calls++;
-    try { parts.push((await textJson(prep.p.key, head + JSON.stringify({ ...base, ...analyzeInput(its) }), until, await figs(its))).data); } catch (e) {
+    try {
+      const r = await textJson(prep.p.key, head + JSON.stringify({ ...base, ...analyzeInput(its) }), until, await figs(its));
+      parts.push(r.data); used = r.model;
+    } catch (e) {
       if (!(e instanceof Fail && e.code === CUT_CODE)) throw calls > 1 && e instanceof Fail ? new Fail(`출력 한도 때문에 문항을 나눠 다시 부르다가 멈췄습니다: ${e.message}`, e.status, e.code) : e;
       if (its.length < 2) fail(`${CUT_MSG} 문항을 하나씩 나눠 불러도 잘렸습니다(${its[0]?.number || its[0]?.id || "?"}번). [분석 다시]를 눌러 주세요.`, 502, CUT_CODE);
       const h = Math.ceil(its.length / 2);
@@ -298,7 +293,7 @@ async function analyzeStep(ws: string, runId: number, until: number): Promise<St
       await keepNotes(tx, runId, draft);
       await tx`update exam_analysis.ai_runs set analysis = ${tx.json(analysis as never)}, draft = ${tx.json(draft as never)},
                 draft_ver = draft_ver + 1, status = 'review', updated_at = now() where id = ${runId} and status in ('analyzing', 'review')`;
-      await runMeta(tx, runId, prep.p.key.model, prep.p.vers);
+      await runMeta(tx, runId, used, prep.p.vers);
     },
   };
 }

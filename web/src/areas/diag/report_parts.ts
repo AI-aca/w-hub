@@ -95,9 +95,9 @@ const headRow = (r: Rep) => { const c = avgCols(r); return html`<thead><tr><th c
 export function sectionTable(r: Rep): TemplateResult {
   return html`<div class="dr-ch-tab"><div class="tbox"><table class="t">${headRow(r)}<tbody>${lines(r).map((l) => html`<tr>${cells(l)}</tr>`)}<tr class="dr-sum">${cells(totalLine(r), true)}</tr></tbody></table></div></div>`;
 }
-/** 영역별 평: 그 영역 코멘트(AI · 선생님)가 있으면 그 글, 없으면 정해진 문장(report_data.ts say). 시험지에 없는 영역이라도 쓴 코멘트가 있으면 보인다 */
+/** 영역별 평: 그 영역 코멘트(AI · 선생님)가 있으면 그 글, 없으면 정해진 문장(report_data.ts say). 시험지에 없는 영역은 선생님이 쓴 코멘트만 보인다(전에 AI 가 문항 없는 영역에 지어 둔 글은 인쇄하지 않음) */
 export function says(r: Rep): TemplateResult {
-  const ls = lines(r), more = SECTIONS.filter((k) => !ls.some((l) => l.key === k) && commentOf(r, "section", k)?.body);
+  const ls = lines(r), more = SECTIONS.filter((k) => !ls.some((l) => l.key === k) && commentOf(r, "section", k)?.body && (commentOf(r, "section", k)?.source !== "ai" || r.sections.some((x) => x.key === k && x.s > 0)));
   const it = [...ls.map((l) => ({ ko: l.ko, body: commentOf(r, "section", l.key)?.body || say(l, clsLabel(r)) })),
     ...more.map((k) => ({ ko: r.sections.find((x) => x.key === k)?.ko ?? k, body: commentOf(r, "section", k)!.body }))].filter((x) => x.body);
   return it.length ? html`<div class="dr-says"><h4>영역별 평</h4>${it.map((x) => html`<div class="dr-say"><b>${x.ko}</b><p>${x.body}</p></div>`)}</div>` : html``;

@@ -23,7 +23,7 @@ export function seedRecordList(wsA: string): void {
     insert into people.student_tracks (student_id, track, school_year, status)
       select id, 'sci', y, 'active' from people.students where name like '가상목록%';
     insert into admission.record_files (student_id, stage, file_name, parsed_text, parsed_at, uploaded_by, uploaded_at)
-      select s.id, case when ${nn} % 2 = 0 then 'B' else 'A' end, '가상 생기부.pdf', '가상 생기부 글자', now(), 'owner@test.kr', now() - make_interval(days => ${nn})
+      select s.id, case when ${nn} % 2 = 0 then 'B' else 'A' end, '가상 생기부.pdf', '가상 생기부 글자 ' || s.name, now(), 'owner@test.kr', now() - make_interval(days => ${nn})
       from people.students s where s.name like '가상목록%' and ${nn} <= 23;
     insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, model, created_by, created_by_role, created_at)
       select f.student_id, f.id, f.stage, 240 + (${nn} * 7) % 80, case when ${nn} in (3, 7, 11, 15, 18, 19) then 'warn' when ${nn} in (5, 10, 13, 17, 20) then 'fail' else 'pass' end, 'test-model', 'owner@test.kr', 'admin', f.uploaded_at + interval '5 minutes'
@@ -85,7 +85,7 @@ function seedBNums(wsB: string): void {
     insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name, updated_by)
       select e, s.id, c, sc, g, 77, '정상', '담당B', 'owner@test.kr' from people.students s where s.name = '가상B더함1';
     insert into admission.record_files (student_id, stage, file_name, parsed_text, parsed_at, uploaded_by, uploaded_at)
-      select distinct t.student_id, 'A', '가상 생기부.pdf', '가상 생기부 글자', now(), 'owner@test.kr', now() - interval '2 days'
+      select distinct t.student_id, 'A', '가상 생기부.pdf', '가상 생기부 글자 ' || s.name, now(), 'owner@test.kr', now() - interval '2 days'
       from people.student_tracks t join people.students s on s.id = t.student_id where s.workspace_id = '${wsB}';
     insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, model, created_by, created_by_role, created_at)
       select f.student_id, f.id, f.stage, 270, 'pass', 'test-model', 'owner@test.kr', 'admin', f.uploaded_at + interval '5 minutes'

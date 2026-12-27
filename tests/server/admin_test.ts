@@ -227,6 +227,40 @@ Deno.test({ name: "SV2: orgList stamp 및 centerSave·schoolSave·staffSave 동�
   eq([stStaleCenter.status, stStaleCenter.json.code], [409, "conflict"], "staffSave 옛 stamp > usableCenter 400");
 }});
 
+Deno.test({ name: "SV2-2: 센터를 정하지 않은 학교끼리도 같은 이름은 하나만(틀60) · 센터가 있으면 전처럼 · 있던 겹친 줄은 정리할 수 있음", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  const cid = Object.entries(C).find(([k]) => k.startsWith("weiz:"))![1];
+  const save = (b: J, ws = "weiz") => call({ action: "schoolSave", token: owner, ws, level: "중", active: true, ...b });
+  const rows = async (name: string, ws = "weiz") => await db`select id::int as id, center_id::int as c, active from org.schools where workspace_id = ${ws} and name = ${name} order by id` as unknown as { id: number; c: number | null; active: boolean }[];
+  try {
+    for (const ws of ["weiz", "yonsei"]) {
+      eq((await save({ name: "가상겹침중" }, ws)).status, 200);
+      const no = await save({ name: "가상겹침중" }, ws);
+      eq([no.status, /센터를 정하지 않은 학교 가운데 같은 이름/.test(no.json.error)], [400, true], ws);
+      eq((await rows("가상겹침중", ws)).length, 1, `${ws}: 한 줄만`);
+    }
+    // 동시에 넣어도 하나만
+    eq((await Promise.all([1, 2, 3].map(() => save({ name: "가상동시중" })))).map((r) => r.status).sort(), [200, 400, 400]);
+    // 원래 되던 길: 센터가 있으면 같은 이름이라도 따로 넣고, 같은 센터끼리는 전처럼 거절
+    eq((await save({ name: "가상겹침중", center_id: cid })).status, 200);
+    eq((await save({ name: "가상겹침중", center_id: cid })).status, 400);
+    const [none, mine] = await rows("가상겹침중");
+    // 이름을 바꾸거나 센터를 비워 겹치게 하는 것도 막고, 자기 줄을 그대로 저장하는 것은 됨
+    eq((await save({ id: mine.id, name: "가상겹침중", center_id: null })).status, 400, "센터를 비워 겹침");
+    eq((await save({ name: "가상다른중" })).status, 200);
+    eq((await save({ id: (await rows("가상다른중"))[0].id, name: "가상겹침중" })).status, 400, "이름을 바꿔 겹침");
+    eq((await save({ id: none.id, name: "가상겹침중", sort: 3 })).status, 200, "자기 줄 저장");
+    // 고치기 전에 이미 둘이 된 줄: 사용 안 함으로 정리할 수 있음
+    const [old] = await db`insert into org.schools (workspace_id, name, level) values ('weiz', '가상겹침중', '중') returning id::int as id`;
+    eq((await save({ id: old.id, name: "가상겹침중", active: false })).status, 200, "있던 겹친 줄 정리");
+    eq((await rows("가상겹침중")).find((x) => x.id === old.id)!.active, false);
+  } finally {
+    await db`delete from org.schools where name in ('가상겹침중', '가상동시중', '가상다른중')`;
+    await db.end();
+  }
+}});
+
 Deno.test({ name: "SV3: logList 같은 시각 커서 넘기기(누락·중복 0)·필터 조합·terms 1회 검색·with_actions", ...opts, fn: async () => {
   const postgres = (await import("postgres")).default;
   const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
@@ -593,6 +627,71 @@ Deno.test({ name: "영역 이름: DB 의 '일일보고서'는 그대로 두고 �
     eq((await db`select detail->>'name' as n from core.audit_log where id = any(${rows.map((x: J) => x.id)})`).map((r) => r.n), ["일일보고서", "일일보고서"], "저장된 기록은 그대로");
   } finally {
     await db`update core.workspace_areas set ready = ${was.ready} where workspace_id = 'yonsei' and area = 'daily'`;
+    await db.end();
+  }
+}});
+
+
+Deno.test({ name: "AI 기능별 모델: 원장만 · 키 값은 안 보냄 · 저장 · 낡은 값 409 · 틀린 이름 · 비우기 · 동시 저장 하나만 · 있던 설정은 그대로", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  const get = async () => (await call({ action: "aiModels", token: owner })).json;
+  const feat = async (id: string) => ((await get()).features as J[]).find((f) => f.id === id)!;
+  const save = (items: J[], tk = owner) => call({ action: "aiModelsSave", token: tk, items });
+  const none = { models: [], no_temp: false };
+  // 구글 모델 목록만 가짜로(실제로 부르지 않음). LIST = null 이면 조회 실패
+  let LIST: string[] | null = null;
+  const real = globalThis.fetch;
+  globalThis.fetch = ((u: string | URL | Request, init?: RequestInit) => {
+    if (!String(u instanceof Request ? u.url : u).includes("generativelanguage.googleapis.com/v1beta/models?")) return real(u, init);
+    return Promise.resolve(LIST ? new Response(JSON.stringify({ models: [...LIST.map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ["generateContent"] })), { name: "models/only-embed", supportedGenerationMethods: ["embedContent"] }] })) : new Response("{}", { status: 503 }));
+  }) as typeof fetch;
+  try {
+    await db`delete from core.settings where key like 'gemini_%'`;
+    await db`insert into core.settings (key, value) values ('gemini_key', '"secret-fake-key"'::jsonb), ('gemini_model', '"fake-common"'::jsonb)`;
+    const t = (await login("ar1@test.kr", "영역선생")).json.token as string;
+    eq([(await call({ action: "aiModels", token: t })).status, (await save([{ id: "iq", models: ["x"], from: none }], t)).status], [403, 403], "원장만");
+    const d = await get();
+    eq([d.has_key, d.common, d.features.length], [true, ["fake-common"], 20]);
+    assert(!JSON.stringify(d).includes("secret-fake-key"), "키 값은 보내지 않음");
+    eq((await feat("essay_help")).old, ["gemini-3.7-flash", "gemini-3.6-flash"]);
+    eq((await save([{ id: "essay_help", models: ["m-1", "m-2"], no_temp: true, from: none }])).json.changed, 1);
+    const f = await feat("essay_help");
+    eq([f.models, f.no_temp], [["m-1", "m-2"], true]);
+    eq((await save([{ id: "essay_help", models: ["m-3"], from: none }])).status, 409, "낡은 값");
+    for (const bad of [["나쁜 이름"], ["a/b"], ["a", "b", "c", "d", "e", "f"], "a"]) assert((await save([{ id: "iq", models: bad, from: none }])).status === 400, String(bad));
+    assert((await save([{ id: "gemini_key", models: ["x"], from: none }])).status === 400, "없는 기능");
+    eq((await save([{ id: "essay_help", models: [], from: { models: ["m-1", "m-2"], no_temp: true } }])).json.changed, 1, "비우기");
+    eq((await feat("essay_help")).models, []);
+    eq((await db`select key, value from core.settings where key in ('gemini_key', 'gemini_model') order by key`).map((r) => r.value), ["secret-fake-key", "fake-common"], "있던 줄은 그대로");
+    await db`insert into core.audit_log (email, action, detail) values ('', 'AI 호출', '{"feat":"iq","model":"m-9","ok":true,"moved":true,"limit":2,"busy":1}'::jsonb), ('', 'AI 호출', '{"feat":"iq","model":"","ok":false,"moved":false,"limit":1,"busy":0}'::jsonb)`;
+    const s = (await feat("iq")).stat as J;
+    eq([s.calls, s.failed, s.moved, s.limit, s.busy, s.last_model], [2, 1, 1, 3, 1, "m-9"]);
+    const logs = (await call({ action: "logList", token: owner })).json;
+    assert(!logs.rows.some((r: J) => r.action === "AI 호출") && !logs.actions.includes("AI 호출"), "변경 기록 목록에는 AI 호출이 섞이지 않음");
+    assert(logs.rows.some((r: J) => r.action === "AI 기능별 모델 저장"));
+    // 이름 확인: 목록에 없으면 저장하지 않고 그 이름을 알림 · 그래도 넣기(anyway) · 조회가 안 되면 막지 않음
+    eq((await call({ action: "aiModelNames", token: owner })).json.names, null, "조회 실패");
+    LIST = ["m-1", "m-2"];
+    eq((await call({ action: "aiModelNames", token: owner })).json.names, ["m-1", "m-2"], "글을 만들 수 있는 모델만");
+    eq((await call({ action: "aiModelNames", token: t })).status, 403);
+    const no = await save([{ id: "spell", models: ["m-1", "m-gone"], from: none }]);
+    eq([no.status, no.json.code, no.json.error], [409, "no_model", "구글의 지금 모델 목록에 없는 이름입니다: m-gone"]);
+    eq((await feat("spell")).models, [], "저장되지 않음");
+    const any = await call({ action: "aiModelsSave", token: owner, anyway: true, items: [{ id: "spell", models: ["m-1", "m-gone"], from: none }] });
+    eq([any.status, (await feat("spell")).models], [200, ["m-1", "m-gone"]]);
+    eq((await save([{ id: "spell", models: ["m-gone"], from: { models: ["m-1", "m-gone"], no_temp: false } }])).json, { ok: true, changed: 1, checked: true }, "이미 있던 이름은 다시 묻지 않음");
+    LIST = null;
+    eq((await save([{ id: "advice", models: ["m-new"], from: none }])).json, { ok: true, changed: 1, checked: false }, "조회가 안 되면 저장하고 확인 못 했다고 알림");
+    let n = 0;
+    await race(["aiModelsSave"], { rounds: 3, statuses: [200, 409],
+      setup: async () => { await db`delete from core.settings where key = 'gemini_models_iq'`; n++; },
+      calls: [() => save([{ id: "iq", models: ["left"], from: none }]), () => save([{ id: "iq", models: ["right"], from: none }])],
+      check: async () => { const m = (await feat("iq")).models as string[]; assert(m.length === 1 && ["left", "right"].includes(m[0]), `${n}: ${m}`); } });
+  } finally {
+    globalThis.fetch = real;
+    await db`delete from core.settings where key like 'gemini_%'`;
+    await db`delete from core.audit_log where action = 'AI 호출'`;
     await db.end();
   }
 }});

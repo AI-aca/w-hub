@@ -75,7 +75,7 @@ export default [
       const [{ n }] = await tx`select count(*)::int as n from core.audit_log where email = ${me.email} and action = '존칭·오타 분석' and at > now() - interval '1 minute'`;
       if (n >= PER_MIN) fail("잠시 뒤 다시 해 주세요(1분에 10번까지).", 429, "rate_limited");
       await log(tx, me.email, "존칭·오타 분석", { items: items.length, chars: items.reduce((t, x) => t + x.text.length, 0) }, ws, AREA);
-      return { key: (await aiKey(tx))!, items };
+      return { key: (await aiKey(tx, "spell"))!, items };
     },
     // ② 트랜잭션 밖에서 바깥 AI 호출(원본 geminiCheck)
     after: async (prep) => {

@@ -7,6 +7,7 @@
 //   - 생기부가 아직 없으면 아무것도 만들지 않는다(목록은 profiles 에서 '생기부 없음'으로 보임). 생기부가 글자로 바뀌면(admission_job.ts parse) 다시 부른다.
 //   트랙마다 자동 사례 하나(0039 고유 색인 + 트랙 잠금). 작업공간 A(영재학교·과학고)만 — 작업공간 B 는 합격 사례가 없다.
 //   기록에는 번호·구분만 남긴다(이름·생기부 글 없음).
+import { ownerCols, ownerNow, type OwnerRow } from "./admission_owner.ts";
 import type { Tx } from "./db.ts";
 import { log } from "./audit.ts";
 import { AREA, isForeign } from "./admission_scope.ts";
@@ -31,10 +32,13 @@ export const autoStage = (o: AutoOutcome): "C" | "ALL" => (o === "gifted_final" 
 
 /** 사례로 쓸 학생 생기부(보관 아님·PDF 있음·글자 EX_DOC_MIN 이상). 그 합격의 반영 학기를 먼저, 없으면 가장 최근 것 */
 export async function autoRecord(tx: Tx, studentId: string, o: AutoOutcome) {
-  const [r] = await tx`select id::int as id, storage_bucket, storage_path, file_size::bigint as file_size, sha256, left(parsed_text, 4000) as head
-    from admission.record_files where student_id = ${studentId} and status = 'active' and storage_path is not null and length(coalesce(parsed_text, '')) >= ${EX_DOC_MIN}
-    order by (stage = ${autoStage(o)}) desc, uploaded_at desc, id desc limit 1`;
-  return r as { id: number; storage_bucket: string; storage_path: string; file_size: number; sha256: string; head: string } | undefined;
+  // 이름 확인이 필요한 파일(다른 학생의 생기부일 수 있음)은 사례로 쓰지 않는다 — lib/admission_owner.ts
+  const rows = await tx`select f.id::int as id, f.storage_bucket, f.storage_path, f.file_size::bigint as file_size, f.sha256, left(f.parsed_text, 4000) as text_head, ${ownerCols(tx)}
+    from admission.record_files f join people.students s on s.id = f.student_id
+    where f.student_id = ${studentId} and f.status = 'active' and f.storage_path is not null and length(coalesce(f.parsed_text, '')) >= ${EX_DOC_MIN}
+    order by (f.stage = ${autoStage(o)}) desc, f.uploaded_at desc, f.id desc limit 20`;
+  const r = rows.find((x) => ownerNow(x as unknown as OwnerRow).check !== "ask");
+  return r as unknown as { id: number; storage_bucket: string; storage_path: string; file_size: number; sha256: string; text_head: string } | undefined;
 }
 
 /** 트랙 하나를 원천(profiles)에 맞춘다. 같은 트랜잭션 안에서 부른다(합격 저장·생기부 글자 저장·채우기).
@@ -66,7 +70,7 @@ export async function exAutoSync(tx: Tx, ws: string, trackId: number, by: string
   // 같은 생기부 파일(저장소 위치)을 다른 트랙의 자동 사례가 이미 가리키면(같은 학생이 두 학년도에 합격 — 드묾) 새 줄 없이 그 줄을 쓴다
   const [n] = await tx`insert into admission.exemplar_files (workspace_id, source, track_id, record_file_id, outcome, display_name, school_name,
       storage_bucket, storage_path, file_size, sha256, parse_status, created_by)
-    values (${ws}, 'auto', ${trackId}, ${r.id}, ${outcome}, '', ${findSchool(r.head ?? "")}, ${r.storage_bucket}, ${r.storage_path}, ${Number(r.file_size)}, ${r.sha256 ?? ""}, 'done', ${by})
+    values (${ws}, 'auto', ${trackId}, ${r.id}, ${outcome}, '', ${findSchool(r.text_head ?? "")}, ${r.storage_bucket}, ${r.storage_path}, ${Number(r.file_size)}, ${r.sha256 ?? ""}, 'done', ${by})
     on conflict do nothing returning id::int as id`;
   if (!n) return { state: "shared", claim: null };
   await log(tx, by, "합격 사례 자동 등록", { file_id: n.id, track_id: trackId, record_file_id: r.id, outcome }, ws, AREA);

@@ -221,11 +221,11 @@ test("성적 › 모의고사 응시자의 학년: 끊긴 사이 다른 분이 �
     await expect(bad(page)).toHaveCount(1);
     await call(request, "mockTakerSave", { id: S.mock, attempt_id: t.id, ver: t.ver, grade: other });
     f.off();
-    await expect(clash(page)).toContainText(`"${other}"`, { timeout: 20_000 });
+    await expect(clash(page)).toContainText(`다른 분이 넣은 값: ${other}`, { timeout: 20_000 });
     expect(await mockGrade(request), "덮지 않음").toBe(other);
     await expect(sel, "창이 떠 있는 동안 서버 값").toHaveValue(other);
     if (mine) await page.waitForTimeout(6500); // 그사이 5초 확인이 자료를 새로 받아도
-    await clash(page).getByRole("button", { name: mine ? `내 값(${my})으로 바꾸기` : `${other} 그대로 두기` }).click();
+    await clash(page).getByRole("button", { name: mine ? `내 값(${my})으로 바꾸기` : `다른 분 값(${other}) 그대로 두기` }).click();
     await expect.poll(() => mockGrade(request)).toBe(mine ? my : other);
     await expect(sel).toHaveValue(mine ? my : other);
     await page.locator("#toasts").evaluate((e) => e.replaceChildren());

@@ -12,8 +12,8 @@ import { parseRoute } from "../../shared/core/route";
 import { cellQueue, type Held, sayHeld, syncGuard } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
-import { askConflict } from "../../shared/ui/conflict";
+import { ask, clearToast, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
+import { askCell, asking } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { keyArgs, keyStr, loadList, loadMarks, myNextVer } from "./state";
 
@@ -153,8 +153,8 @@ async function onConflict(q: Q, r: CellRes): Promise<void> {
     E.paper = r.paper; E[q.field] = r.paper[q.field] ?? ""; theirs = E[q.field];
   }
   q.app.redraw(); // 충돌 답의 판은 받지 않는다(내가 쓰지 않은 판 — 30초 확인이 새로 받음)
-  const mine = q.raw || "빈칸";
-  const a = await askConflict(`${fieldLabel(q.field)} 칸을 다른 분이 "${theirs || "빈칸"}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`);
+  clearToast("다른 분이 고친 내용을", true); // 창이 같은 일을 묻는다
+  const a = await askCell({ what: q.label.replace(/^(\d+) /, "$1번 "), theirs, mine: q.raw, testid: "cell-conflict" }).finally(() => q.app.redraw()); // 머리의 저장 표시
   if (a) {
     if (q.qid) await saveQCell(q.app, q.qid, q.field as QField, q.raw);
     else await savePaperField(q.app, q.field as PaperField, q.raw);
@@ -216,12 +216,12 @@ function watchStamp(app: App, key: string): void {
   E.stop?.();
   E.stop = every(30000, async () => {
     if (E.key !== key || keyStr() !== key || !onPaperInput()) return false;
-    if (E.busy || E.pend || document.hidden) return true;
+    if (E.busy || E.pend || document.hidden || asking()) return true;
     const r = await api<{ exists: boolean; id?: number; ver: number }>("anaStamp", keyArgs());
     if (E.key !== key) return false;
     if (r.ver === E.ver && (r.id ?? 0) === (E.paper?.id ?? 0)) return true;
     await openEditor(app, true);
-    toast("다른 분이 고친 내용을 반영했습니다.");
+    if (!asking()) toast("다른 분이 고친 내용을 반영했습니다.");
     return true;
   });
 }
@@ -243,7 +243,7 @@ export async function saveQCell(app: App, qid: number, f: QField, raw: string, b
   if (!row || !E.paper?.id) return;
   const k = cKey(qid, f), v = raw.trim();
   if (before === undefined && v === (row[f] ?? "") && !PQ.has(k)) { D.drop(k); app.redraw(); return; }
-  const q: Q = { key: k, app, qid, field: f, label: `${row.no || "문항"} ${fieldLabel(f)}`, raw: v, before: PQ.current(k)?.before ?? before ?? String(row[f] ?? ""), ...PQ.stamp(), exam: E.paper.id, fails: 0 };
+  const q: Q = { key: k, app, qid, field: f, label: `${row.no || "문항"} ${fieldLabel(f)}`, raw: v, before: PQ.current(k)?.before ?? before ?? D.from(k) ?? String(row[f] ?? ""), ...PQ.stamp(), exam: E.paper.id, fails: 0 };
   if (!PQ.has(k)) D.sending(k);
   E.pend++; app.redraw();
   try {
@@ -255,7 +255,7 @@ export async function saveQCell(app: App, qid: number, f: QField, raw: string, b
 
 /** 시험 칸(작성자·총평·비고) 자동 저장 */
 export async function savePaperField(app: App, f: PaperField, raw: string): Promise<void> {
-  const v = raw.trim(), cur = E.paper?.[f] ?? "", k = cKey(0, f);
+  const v = raw.trim(), cur = E.paper?.[f] ?? "", k = cKey(0, f), from = D.from(k) ?? cur; // from = 쓰기 시작할 때 보이던 글
   if (v === cur && !PQ.has(k) && !unsent.has(k)) { D.drop(k); app.redraw(); return; }
   // 다시 그리기 전에 쓴 글을 '보내는 중'으로 붙잡는다(시험 만들기 anaEnsure 보다도 먼저) — 전에는 붙잡기 전에 그려 커서가 떠난 칸이
   //   빈 값으로 돌아갔고(잠깐 깜빡임), 새 시험 만들기가 실패하면 쓴 총평이 그대로 사라졌다(총괄 12-23 ④)
@@ -265,7 +265,7 @@ export async function savePaperField(app: App, f: PaperField, raw: string): Prom
   let sent = false;
   try {
     const id = await ensurePaper(app);
-    const q: Q = { key: k, app, qid: 0, field: f, label: fieldLabel(f), raw: v, before: PQ.current(k)?.before ?? cur, ...PQ.stamp(), exam: id, fails: 0 };
+    const q: Q = { key: k, app, qid: 0, field: f, label: fieldLabel(f), raw: v, before: PQ.current(k)?.before ?? from, ...PQ.stamp(), exam: id, fails: 0 };
     sent = true;
     const s = await PQ.send(q);
     if (s === "ok") { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; void loadMarks(app, true); void loadList(app, true, false); }

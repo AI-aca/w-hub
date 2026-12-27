@@ -70,11 +70,11 @@ export async function foScore(ws: string, t: { student_id: string; record_file_i
     const [r] = await tx`select parsed_text from admission.record_files where id = ${t.record_file_id}`;
     const text = String(r?.parsed_text ?? "");
     if (text.trim().length < FO_MIN_TEXT) fail("글자로 바꾼 생기부가 없거나 너무 짧습니다. 생기부 PDF를 다시 올려 주세요.");
-    const key = await aiKey(tx), p = await promptsOf(tx, ws, [...FO_KEYS, "fo_report"]);
+    const key = await aiKey(tx, "score_f"), key2 = await aiKey(tx, "report_f"), p = await promptsOf(tx, ws, [...FO_KEYS, "fo_report"]);
     if (!key) fail("AI 키가 없습니다.");
     const miss = missingPrompts(p, FO_KEYS);
     if (miss.length) fail(`AI 지시문이 아직 없습니다(${miss.join(", ")}). ${FO_PROMPT_WHERE}`);
-    return { done: null, text, key: key!, p };
+    return { done: null, text, key: key!, key2: key2!, p };
   });
   if (prep.done) {
     const d = prep.done;
@@ -86,7 +86,7 @@ export async function foScore(ws: string, t: { student_id: string; record_file_i
   let report = "", reportNote = "";
   if (prep.p!.fo_report) {
     try {
-      const r2 = await geminiJson(prep.key!, `${prep.p!.common}\n\n${prep.p!.fo_report}\n\n[학생 채점 근거 JSON 데이터]:\n${JSON.stringify(basis, null, 2)}`, until, FO_AI);
+      const r2 = await geminiJson(prep.key2!, `${prep.p!.common}\n\n${prep.p!.fo_report}\n\n[학생 채점 근거 JSON 데이터]:\n${JSON.stringify(basis, null, 2)}`, until, FO_AI);
       report = String(obj(r2.data).overallReport ?? "").trim().slice(0, 20000);
       if (!report) reportNote = "총평이 비어 있어 총평 없이 저장했습니다.";
     } catch (e) {

@@ -79,7 +79,7 @@ Deno.test({ name: "준비: 영역 켜기(시험 DB 만)·계정(열람·입력·
       (await sql`select id::int as id from people.student_tracks where student_id = ${S[k]} and track = 'sci'`)[0].id;
   }
   for (const k of ["파일", "자소", "과고", "지원", "링크", "합불", "남"]) {
-    await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${S[k]}, 'B', '가상.pdf', '가상 생기부 글')`;
+    await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${S[k]}, 'B', '가상.pdf', '가상 생기부 글 ' || (select name from people.students where id = ${S[k]}::uuid))`;
   }
   await sql`insert into admission.diagnoses (student_id, engine, stage, total) values (${S["진단"]}, 'record', 'C', 200)`;
   await sql`insert into admission.essays (track_id, school_name, question_label, content) values (${K["자소"]}, '가상과고', '가상 문항', '가상 글')`;
@@ -236,7 +236,7 @@ Deno.test({ name: "⑧ 첫 화면 '진단 전 입시 학생' = 생기부 파일�
       and not exists (select 1 from admission.diagnoses d where d.student_id = r.id and d.status = 'active')`)[0].n);
   const n0 = await home();
   eq(n0, want, "파일 있고 진단 없고 최종 결과가 아직인 학생 수");
-  const [f] = await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${S["없음"]}, 'B', '가상.pdf', '가상 생기부 글') returning id`;
+  const [f] = await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${S["없음"]}, 'B', '가상.pdf', '가상 생기부 글 ' || (select name from people.students where id = ${S["없음"]}::uuid)) returning id`;
   eq(await home(), n0 + 1, "파일이 없던 학생은 파일을 올리면 그때부터 '진단 전'");
   await sql`delete from admission.record_files where id = ${f.id}`;
   eq(await home(), n0);

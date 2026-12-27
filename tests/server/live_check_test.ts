@@ -174,8 +174,9 @@ Deno.test({ name: "지우기(cleanup.sql): 가상시험 학생만 · 아니면 �
   ok(/-- delete from core\.users where email = 'live-check@w-hub\.invalid';/.test(sqlText), "SQL 끝에 점검 계정 지우기 안내(주석)");
   await sql`delete from people.students where id = ${other.id}`;
   eq(await counts(), before, "학생·입시 자료·작업 줄이 처음과 같음");
-  const au = await sql`select action, email from core.audit_log order by id offset ${auditBefore}`;
-  ok(au.length > 0 && au.every((a) => a.email === EMAIL || (a.email === STUDENT && a.action === "자소서 최종 제출")), "남는 것은 점검 계정(과 학생 링크 제출)의 감사 기록뿐");
+  const au = await sql`select action, email, detail from core.audit_log order by id offset ${auditBefore}`;
+  ok(au.length > 0 && au.every((a) => a.email === EMAIL || (a.email === STUDENT && a.action === "자소서 최종 제출") || (a.email === "" && a.action === "AI 호출")), "남는 것은 점검 계정(과 학생 링크 제출)의 감사 기록 · AI 호출 기록뿐");
+  ok(!/가상시험|records\//.test(JSON.stringify(au.filter((a) => a.action === "AI 호출"))), "AI 호출 기록에 학생 이름 · 파일 경로 없음");
   // 점검 계정 지우기(session.sql 2번): 세션도 함께
   await sql`delete from core.users where email = ${EMAIL}`;
   eq((await sql`select count(*)::int n from core.sessions where email = ${EMAIL}`)[0].n, 0);

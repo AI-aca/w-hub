@@ -13,7 +13,7 @@ import { calm, cursorIn, cursorTo, idleSave } from "../../shared/ui/row_carry";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { askConflict } from "../../shared/ui/conflict";
+import { askCell } from "../../shared/ui/conflict";
 import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 
 export const SD = drafts();
@@ -97,6 +97,7 @@ const RQ = cellQueue<Q>({
     const r = await saving(q.app, () => api<Res>(ACT[q.kind], body));
     if (r.conflict) throw new SetConflict(r);
     if (M.id === q.exam) apply(q.kind, q.row, r);
+    if (M.id === q.exam && q.field.startsWith("areas.")) void loadSheet(q.app, M.id, true); // 영역 이름을 바꾸면 서버가 그 영역 문항도 새 이름으로 바꾼다 → 문항 표도 바로 새 이름으로
     SD.saved(q.key, q.raw);
     return r.value;
   },
@@ -125,7 +126,8 @@ const ok = () => { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false;
 /** 칸 하나 저장(change·고르기). 화면 검사(번호 꼴·숫자)에 걸리면 보내지 않고 알린다 */
 export async function saveSetup(app: App, kind: Kind, row: number, field: string, raw: string, label: string): Promise<void> {
   if (!M.sheet) return;
-  const key = sKey(kind, row, field), before = cur(kind, row, field);
+  const key = sKey(kind, row, field), before = cur(kind, row, field), seen = SD.from(key); // seen = 쓰기 시작할 때 보이던 글
+  const from = seen === undefined || seen === txt(before) ? before : toValue(kind, field, seen);
   CARRY.drop(key);
   const bad = kind === "item" && field === "no" && !ITEM_NO.test(raw.trim()) ? "문항번호는 1 또는 1-1 꼴입니다"
     : (field === "max" || field === "math" || field === "sci" || field === "school_year" || field === "round") && raw.trim() !== "" && !Number.isFinite(Number(raw)) ? "숫자가 아닙니다"
@@ -136,7 +138,7 @@ export async function saveSetup(app: App, kind: Kind, row: number, field: string
   const why = recalcWhy(kind, row, field, before, raw);
   if (why && !(await ask(why.title, why.msg, "바꾸기"))) { SD.drop(key); app.redraw(); return; }
   if (field === "in_mock_total") M.sheet.exam.in_mock_total = raw === "1"; // 체크 칸은 보관 글이 없어 누른 값을 먼저 보인다(실패하면 다시 받아 되돌림)
-  await sendSetup({ key, app, kind, row, field, label, raw, before: RQ.current(key)?.before ?? before, ...RQ.stamp(), exam: M.id, fails: 0 });
+  await sendSetup({ key, app, kind, row, field, label, raw, before: RQ.current(key)?.before ?? from, ...RQ.stamp(), exam: M.id, fails: 0 });
 }
 async function sendSetup(q: Q): Promise<void> {
   const { key, app } = q;
@@ -184,9 +186,8 @@ export const labelOfCell = (kind: Kind, field: string, rowLabel = ""): string =>
 async function conflict(q: Q, r: Res): Promise<void> {
   if (r.deleted) { toast(`${q.label}: 그사이 다른 분이 이 줄을 삭제해 저장하지 않았습니다.`, "bad"); await loadSheet(q.app, M.id, true); return; }
   apply(q.kind, q.row, { ...r, ver: undefined }); q.app.redraw();
-  const theirs = txt(r.value) || "빈칸", mine = q.raw || "빈칸";
-  const a = await askConflict(`다른 분이 ${q.label} 칸을 "${theirs}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
-    { mine: `내 값(${mine})으로 바꾸기`, keep: `${theirs} 그대로 두기` });
+  const a = await askCell({ what: q.label, theirs: txt(r.value), mine: q.raw });
+  q.app.redraw(); // 머리의 저장 표시
   if (a && M.id === q.exam) await saveSetup(q.app, q.kind, q.row, q.field, q.raw, q.label);
 }
 

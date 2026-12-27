@@ -14,7 +14,7 @@
 import { api, ApiError } from "../../shared/core/api";
 import type { SaveSt } from "../../shared/ui/save_state";
 import { ask, errMsg, toast, ymd } from "../../shared/ui/ui";
-import { askConflict } from "../../shared/ui/conflict";
+import { askCell } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { closedWhy, monthWhy } from "./period";
 import { addDays, type Counts, type DayResp } from "./state";
@@ -115,7 +115,7 @@ export async function saveSetting(app: App, k: SetKey, v: SetVal | ((cur: Settin
     ST.data = { ...ST.data!, settings: r.settings };
     const my = mine();
     if (JSON.stringify(theirs) === JSON.stringify(my)) { dropSent(was); return app.redraw(); }
-    if (await askConflict(`${SET_KO[k]}을(를) 고치는 사이 다른 분이 설정을 먼저 바꿨습니다. 다른 분 값: ${showSet(k, theirs)} / 내 값: ${showSet(k, my)}. 어느 값으로 둘지 골라 주세요.`)) return go();
+    if (await askCell({ what: SET_KO[k], theirs: showSet(k, theirs), mine: showSet(k, my) })) return go();
     dropSent(was); app.redraw();
   };
   await go();

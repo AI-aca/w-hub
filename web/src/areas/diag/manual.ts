@@ -57,12 +57,14 @@ export function manualMain(app: App): TemplateResult {
   const f = C.f, qs = S.parts?.questions ?? null, itemsOk = can(app, "bank", "viewer");
   if (!itemsOk && f.mode === "items" && !f.keep) f.mode = "sections";
   const maxOf = (sec: string) => (qs ?? []).filter((q) => q.section === sec).reduce((a, q) => a + q.score, 0);
+  /** 영역별 칸: 문항이 있는 영역만(없는 영역은 만점 0 이라 서버가 받지 않음). 문항을 아직 못 받았거나 하나도 없으면 다섯 칸 모두 · 이미 점수가 든 칸도 보임 */
+  const secs = SECTIONS.filter((s) => !qs?.length || maxOf(s) > 0 || Number(f.sections[s] ?? 0) !== 0);
   const set = (k: keyof Form, v: string) => { (f as unknown as Record<string, unknown>)[k] = v; app.redraw(); };
   const hd = head({ title: "수동 입력", chips: html`${paperChip()}${f.id ? html`<span class="chip warn">고치는 중</span>` : nothing}` });
   const sum = f.mode === "items" ? Object.values(f.items).reduce((a, v) => a + (Number(v) || 0), 0) : Object.values(f.sections).reduce((a, v) => a + (Number(v) || 0), 0);
   // 학급 추천(원본: 총점이 0 이면 추천하지 않음) — 사람이 학급을 고르기 전까지는 추천 학급을 따라간다
   const rec = f.keep ? null : recommendOf(C.all, f.grade, sum > 0 ? sum : null);
-  if (f.auto && rec && f.class_name !== rec) f.class_name = rec;
+  if (f.auto && f.class_name !== (rec ?? "")) f.class_name = rec ?? ""; // 0점으로 고쳐 추천이 없어지면 앞 점수의 학급도 비움
   return withHead(hd, html`<div class="content diag">
     <div class="card" ?inert=${sv.busy && !!f.id}><div class="ch"><h3>${f.id ? "기록 고치기" : "새로 넣기"}</h3><span class="note">종이 시험 등 밖에서 본 점수를 넣으면 확정된 응시 기록이 됩니다.</span></div>
       <div class="cb"><div class="form">
@@ -80,12 +82,12 @@ export function manualMain(app: App): TemplateResult {
           <span class="diag-inline"><input class="diag-score" type="number" min="0" max=${q.score} step="0.5" inputmode="decimal" aria-label=${`${q.no}번 점수`} .value=${live(f.items[String(q.id)] ?? "")}
             @input=${(e: Event) => { f.items[String(q.id)] = (e.target as HTMLInputElement).value; app.redraw(); }}> / ${pt(q.score)}</span></label>`)}</div>`
         : html`<div class="empty">이 시험지에 문항이 없습니다. 영역별로 넣으세요.</div>`)
-      : html`<div class="diag-scores" data-testid="diag-man-sec">${SECTIONS.map((s) => html`<label class="diag-sc"><span>${SECTION_KO[s]}</span>
+      : html`<div class="diag-scores" data-testid="diag-man-sec">${secs.map((s) => html`<label class="diag-sc"><span>${SECTION_KO[s]}</span>
           <span class="diag-inline"><input class="diag-score" type="number" min="0" step="0.5" inputmode="decimal" aria-label=${`${SECTION_KO[s]} 점수`} .value=${live(f.sections[s] ?? "")}
             @input=${(e: Event) => { f.sections[s] = (e.target as HTMLInputElement).value; app.redraw(); }}>${qs ? html` / ${pt(maxOf(s))}` : nothing}</span></label>`)}</div>`}
       ${f.keep ? nothing : html`<p class="note diag-gap">합계 <b>${pt(sum)}</b>점 · 빈 칸은 0점으로 저장합니다.</p>`}
       ${C.err ? html`<div class="diag-err diag-gap" role="alert">${C.err}</div>` : nothing}
-      <div class="diag-row diag-gap"><button class="btn" data-testid="diag-man-reset" ?disabled=${sv.busy} @click=${() => void reset(app)}>비우기</button><div class="sp"></div>${f.id ? html`<button class="btn" @click=${() => { setF(blank()); C.err = ""; app.redraw(); }}>고치기 그만두기</button>` : nothing}
+      <div class="diag-row diag-gap"><button class="btn" data-testid="diag-man-reset" ?disabled=${sv.busy} @click=${() => void reset(app)}>비우기</button><div class="sp"></div>${f.id ? html`<button class="btn" @click=${() => void stopEdit(app)}>고치기 그만두기</button>` : nothing}
         <button class="btn pri" data-testid="diag-man-save" ?disabled=${sv.busy || !f.taker_name.trim()} @click=${() => void save(app)}>${f.id ? "저장" : "넣기"}</button></div>
     </div></div>
     <div class="card"><div class="ch"><h3>수동으로 넣은 기록</h3>${C.rows ? html`<span class="chip">${C.rows.length}건</span>` : nothing}</div>
@@ -144,7 +146,7 @@ async function save(app: App): Promise<void> {
     if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
     if (!f.id) KEYS.done([S.pid, values]);
     const next = f.id ? null : typedSince(f, sent);
-    toast(`${f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다."}${next ? " 그사이 새로 친 것은 칸에 남겨 두었습니다." : ""}`, "ok");
+    toast(`${f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다."}${next ? " 그사이 새로 친 것은 칸에 남겨 두었습니다." : ""}`, next ? "warn" : "ok");
     if (C.f === f) { setF(blank()); if (next) C.f = next; } // 그사이 다른 기록을 불러왔으면 그 칸을 비우지 않는다
     void loadRows(app);
   } catch (e) { C.err = `${errMsg(e)}${!f.id && typedSince(f, sent) ? ` ‘${sent.taker_name.trim()}’ 기록은 아직 들어가지 않았습니다. 그사이 고친 칸이 섞여 있으니 이름과 점수를 확인하고 다시 넣어 주세요.` : ""}`; }
@@ -188,6 +190,11 @@ async function switchMode(app: App, m: Mode): Promise<void> {
   const cur = f.mode === "items" ? f.items : f.sections;
   if (hasScores(cur) && !(await ask("입력 꼴 바꾸기", `${f.mode === "items" ? "문항별" : "영역별"} 점수를 넣었습니다. ${m === "items" ? "문항별" : "영역별"}로 바꾸면 저장할 때 지금 넣은 점수는 쓰지 않습니다. 바꿀까요?`, "바꾸기", "그대로 두기"))) return;
   f.mode = m; app.redraw();
+}
+/** 고치기 그만두기: 고친 것이 있으면 먼저 묻는다 */
+async function stopEdit(app: App): Promise<void> {
+  if (manualDirty() && !(await ask("고치기 그만두기", "고친 내용이 저장되지 않았습니다. 그만두면 고친 내용이 없어집니다.", "버리고 그만두기", "계속 고치기"))) return;
+  setF(blank()); C.err = ""; app.redraw();
 }
 /** 초기화: 넣은 것을 모두 비움(고치는 중이면 새로 넣기로) */
 async function reset(app: App): Promise<void> {

@@ -68,7 +68,7 @@ async function waitDb(id: string): Promise<string> {
 
 // ---- 가짜 AI(지어낸 응답) ----
 const S1 = "가상 탐구 문장으로 빛의 굴절을 조사함", S2 = "가상 수학 탐구로 소수의 분포를 정리함";
-const DOC = ["가상 학교생활기록부", "학교명 가상별중학교", S1, S2, "가상 채움 글 ".repeat(30)].join("\n");
+const DOC = ["가상 학교생활기록부 가상자동일 가상자동이 가상자동삼 가상자동사", "학교명 가상별중학교", S1, S2, "가상 채움 글 ".repeat(30)].join("\n");
 const AI = { calls: [] as { kind: string; text: string }[], broken: false };
 const real = globalThis.fetch;
 globalThis.fetch = ((u: string | URL | Request, init?: RequestInit) => {
@@ -275,7 +275,7 @@ Deno.test({ name: "채우기 두 번이 같은 순간에 와도 트랙마다 자
     setup: async (i) => {
       const [s] = await sql`insert into people.students (workspace_id, name, school_name) values ('weiz', ${"가상채움" + i}, '가상별중') returning id::text as id`;
       const [t] = await sql`insert into people.student_tracks (student_id, track, school_year) values (${s.id}, 'sci', 2027) returning id::int as id`;
-      await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${s.id}, 'ALL', ${s.id + "/ALL.pdf"}, '[생기부] 가상.pdf', ${DOC})`;
+      await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${s.id}, 'ALL', ${s.id + "/ALL.pdf"}, '[생기부] 가상.pdf', ${`가상채움${i} ${DOC}`})`;
       await sql`insert into admission.profiles (track_id, result_1st, result_2nd, result_final) values (${t.id}, '합', '합', '합')`;
       return t.id as number;
     },

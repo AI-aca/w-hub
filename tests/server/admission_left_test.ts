@@ -87,7 +87,7 @@ Deno.test({ name: "준비: 영역 켜기(시험 DB 만)·계정(열람·입력·
     ok200(await W(T.owner, "studentTrackSave", { student_id: S[k], school_year: 2028 }));
     K[k] = Number((await sql`select id::int as id from people.student_tracks where student_id = ${S[k]} and track = 'sci'`)[0].id);
     // 생기부를 올렸고(글자로 바꿈) 진단은 없음 → 일괄 진단 대상 · 홈 '진단 전'
-    await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${S[k]}, 'B', '가상.pdf', '가상 생기부 글')`;
+    await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${S[k]}, 'B', '가상.pdf', '가상 생기부 글 ' || (select name from people.students where id = ${S[k]}::uuid))`;
   }
   LINK = String(ok200(await W(T.ed, "admLink", { track_id: K["갑"] })).token);
   ok200(await W(T.ad, "admHide", { track_id: K["끝"], hidden: true, track_ver: Number((await sql`select ver from people.student_tracks where id = ${K["끝"]}`)[0].ver) }));
@@ -180,7 +180,7 @@ Deno.test({ name: "⑤ 167 학생 정보 연락처: 열람 403 · 입력은 연�
 Deno.test({ name: "⑥ 두 학년도에 관리 중인 학생(PR #195 검수 1): 숨기기는 관리 중 줄 모두를 한 번에 · 하나만 보내면 409 · 한 줄 번호가 틀리면 모두 되돌림 · 다시 보이기도 모두 · 다른 학생 줄을 섞으면 400", ...opts, fn: async () => {
   const sid = String(ok200(await W(T.owner, "studentSave", { name: "가상숨김쌍", center_id: HOME, school_name: "가상중학교" })).id);
   for (const y of [2028, 2029]) ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: y }));
-  await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${sid}, 'B', '가상.pdf', '가상 생기부 글')`;
+  await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${sid}, 'B', '가상.pdf', '가상 생기부 글 ' || (select name from people.students where id = ${sid}::uuid))`;
   const ids = (await sql`select id::int as id from people.student_tracks where student_id = ${sid} and track = 'sci' order by school_year`).map((r) => Number(r.id));
   const vOf = async (id: number) => Number((await sql`select ver from admission.profiles where track_id = ${id}`)[0]?.ver ?? 0);
   const hid = async () => (await sql`select count(*)::int as n from admission.profiles where track_id = any(${ids}::bigint[]) and diag_hidden_at is not null`)[0].n as number;

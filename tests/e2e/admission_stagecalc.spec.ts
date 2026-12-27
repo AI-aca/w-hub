@@ -45,7 +45,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·관리 계정·가상 학생 
     const s = { ...scoreByStage(HAND, st, DEFAULT_SCORING), gate: gateByStage(HAND, st) };
     const adv = adviceOf(advicePrep(s, st, HAND, {}, () => 0), { summary: "가상 종합 의견입니다.", itemAdvice: [], plan: [], finalChecks: [] }); // 점검 글은 모두 채운 글
     sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text, parsed_at, uploaded_by)
-         values ('${S.sid}', '${st}', '${S.sid}/sc_${st}.pdf', '가상 ${TERM[st]}.pdf', '가상 생기부 글자', now(), 'sc-ad@test.kr')`);
+         values ('${S.sid}', '${st}', '${S.sid}/sc_${st}.pdf', '가상 ${TERM[st]}.pdf', '가상 생기부 글자 가상셈나', now(), 'sc-ad@test.kr')`);
     sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, extracted_json, advice_json, model, created_by, created_by_role, created_at)
          select '${S.sid}', (select id from admission.record_files where student_id = '${S.sid}' and stage = '${st}'), '${st}', ${s.currentTotal}, '${s.gate.status}', ${q(s)}, ${q(HAND)}, ${q(adv)},
                 'test-model', 'sc-ad@test.kr', 'admin', now() - interval '${10 - i} minute'`);

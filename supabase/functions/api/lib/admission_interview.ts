@@ -14,13 +14,14 @@ import { db, type Tx } from "./db.ts";
 import { errLog } from "./errlog.ts";
 import { Fail, fail } from "./util.ts";
 import { log } from "./audit.ts";
-import { aiKey, type AiKey, geminiText, PROMPT_KO, promptsOf, stepDeadline } from "./admission_ai.ts";
+import { aiKey, type AiKey, geminiText, HELP_AI, PROMPT_KO, promptsOf, stepDeadline } from "./admission_ai.ts";
 import { ADM_WS, AREA, baseAtOpt, sameAt } from "./admission_scope.ts";
 import { lockStudentJobs, STEP_LIMIT_MIN } from "./admission_job.ts";
 import { type IqQuestion, parseQuestions, questionTitle } from "./admission_iqparse.ts";
 export { type IqQuestion, parseQuestions, questionTitle };
 import { SPLIT_MARK } from "./admission_essay.ts";
 import { type EssayCtx, essayRows, mustBeOpen, type Question as EssayQ } from "./admission_essaysave.ts";
+import { askCol } from "./admission_owner.ts";
 
 export type IqKind = "ps" | "record";
 /** core.jobs 의 kind 이면서 ai.prompts 의 키 */
@@ -142,13 +143,15 @@ export async function recordInput(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): P
 }
 
 /** 그 기준이 읽을 생기부 중 가장 최근 것(없으면 null) */
-async function recordFile(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: number; parsed_text: string } | null> {
+async function recordFile(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: number; parsed_text: string; ask: boolean } | null> {
   const split = splitBasis(ctx.workspace_id, "record"), stage = BASIS_STAGE[basis];
-  const [f] = await tx`select id::int as id, parsed_text from admission.record_files where student_id = ${ctx.student_id} and status = 'active' and coalesce(parsed_text, '') <> ''
-    and (${!split} or stage = ${stage}) order by uploaded_at desc, id desc limit 1`;
-  return (f as unknown as { id: number; parsed_text: string }) ?? null;
+  const [f] = await tx`select f.id::int as id, f.parsed_text, ${askCol(tx)} as ask from admission.record_files f join people.students s on s.id = f.student_id
+    where f.student_id = ${ctx.student_id} and f.status = 'active' and coalesce(f.parsed_text, '') <> '' and (${!split} or f.stage = ${stage}) order by f.uploaded_at desc, f.id desc limit 1`;
+  return f ? { id: f.id as number, parsed_text: f.parsed_text as string, ask: f.ask === true } : null;
 }
 /** 그 기준의 생기부가 없을 때 말 — 한 줄(무엇이 없는지 + 어디서 하는지, 항목 170 · 총괄 msg_94d32029c18d). 다른 학기 생기부로 대신 만들지 않는다 */
+/** 가장 최근 생기부가 다른 학생의 것일 수 있으면(이름 확인 필요) 만들지 않는다. 앞서 올린 것으로 몰래 대신하지도 않는다 */
+const ASK_RECORD = "올린 생기부의 이름을 먼저 확인해야 합니다. [생기부 진단] 탭의 파일 줄에서 [맞음, 그대로 사용]을 누르거나 맞는 생기부를 올려 주세요.";
 const NO_RECORD = "글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 올려 주세요.";
 function noRecordMsg(ws: string, basis: IqBasis): string {
   if (!splitBasis(ws, "record")) return NO_RECORD;
@@ -160,6 +163,7 @@ function noRecordMsg(ws: string, basis: IqBasis): string {
 async function recordSrc(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: number; input: string }> {
   const f = await recordFile(tx, ctx, basis);
   if (!f) fail(noRecordMsg(ctx.workspace_id, basis), 409, "no_input");
+  if (f!.ask) fail(ASK_RECORD, 409, "name_check");
   return { id: f!.id, input: `[데이터]:\n${f!.parsed_text}` };
 }
 
@@ -170,7 +174,7 @@ export async function iqReady(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): Promi
       : pc.profile.essay_status === "최종제출" ? ""
       : two ? `${pc.target} 자소서가 최종 제출 전입니다(지금 ${pc.profile.essay_status}). [자소서] 탭에서 최종 제출해 주세요.`
       : "자소서가 최종 제출 전입니다. [자소서] 탭에서 최종 제출해 주세요.",
-    record: f ? "" : splitBasis(ctx.workspace_id, "record") ? noRecordMsg(ctx.workspace_id, basis) : NO_RECORD };
+    record: f ? (f.ask ? ASK_RECORD : "") : splitBasis(ctx.workspace_id, "record") ? noRecordMsg(ctx.workspace_id, basis) : NO_RECORD };
 }
 
 /** 시작(트랜잭션 안). 돌려줌: 이미 있는 작업(again·running) 또는 새 작업 + 뒤에서 돌릴 것(go) */
@@ -196,7 +200,7 @@ export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKi
   const answered = has ? await iqAnswered(tx, ctx.track_id, p.kind, p.basis, has.q) : 0;
   if (answered && !p.owner) fail(`학생 답이 ${answered}개 있어 ${ko} 예상질문을 다시 만들 수 없습니다(다시 만들면 답이 화면에서 사라집니다). 원장만 다시 만들 수 있습니다.`, 403, "has_answers");
   if (has && !p.redo) fail(`이미 ${ko} 예상질문이 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다(AI 요금도 한 번 더 듭니다).`, 409, "exists");
-  const key = await aiKey(tx);
+  const key = await aiKey(tx, "iq");
   if (!key) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const prompt = (await promptsOf(tx, ctx.workspace_id, [kind]))[kind];
   if (!prompt) fail(`AI 지시문이 아직 없습니다(${PROMPT_KO[kind]}). 원장님이 입시 › 설정 › AI 지시문에서 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");
@@ -224,7 +228,7 @@ export function runIq(s: IqStart): Promise<void> {
   const g = s.go;
   const p = (async () => {
     try {
-      const r = await geminiText(g.key, [{ text: `[시스템 지시사항]\n${g.prompt}\n\n[사용자 요청 데이터]\n${g.input}` }], true, stepDeadline(), 0.2);
+      const r = await geminiText(g.key, [{ text: `[시스템 지시사항]\n${g.prompt}\n\n[사용자 요청 데이터]\n${g.input}` }], true, stepDeadline(), 0.2, HELP_AI);
       const qs = parseQuestions(r.text);
       await db(async (tx) => {
         const [j] = await tx`select workspace_id, kind, status, target, created_by, result->>'run' as run from core.jobs where id = ${s.id} for update`;

@@ -10,7 +10,7 @@ import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import { refused, saveState } from "../../shared/ui/save_state";
 import { ask, errMsg, hm, toast } from "../../shared/ui/ui";
-import { askConflict } from "../../shared/ui/conflict";
+import { askCell } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { saving, track } from "./busy";
@@ -27,8 +27,7 @@ export function saveErr(e: unknown): string {
 /** 충돌 창: 내가 고치는 사이 다른 분이 같은 칸을 먼저 바꿈 → 덮지 않고 두 값을 보여 고르게 한다.
  *  true = 내 값으로 바꾸기, false = 그대로 두기(✕·Esc 로 닫아도 그대로 두기 — 덮지 않는 쪽). 여러 칸이 겹치면 차례로 하나씩 묻는다. */
 export const conflictAsk = (what: string, theirs: string, mine: string): Promise<boolean> =>
-  askConflict(html`<p style="margin:0 0 8px"><b>${what}</b> 칸을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
-    <p style="margin:0">다른 분이 넣은 값: <b>${theirs || "빈칸"}</b><br>내가 넣은 값: <b>${mine || "빈칸"}</b></p>`, { testid: "class-conflict" });
+  askCell({ what, theirs, mine, testid: "class-conflict" });
 
 // ---- ② 칸 저장 줄 · ③ 한 번 저장 · 저장 표시 ----
 /** 칸 하나. key = 화면:대상:칸(같은 칸은 차례로), label = 충돌 창·알림에 쓸 이름(예: '김하나 대수'), raw = 보낼 값 글, before = from */
@@ -51,7 +50,7 @@ class Conflict extends ApiError {
   constructor(public now: unknown) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); }
 }
 const UI = { pend: 0, saved: "", failed: false, on: "" };
-/** 충돌 창으로 묻는 중인 칸: 저장 실패가 아니라 고를 일이므로 '저장 안 됨'으로 보이지 않는다(고른 뒤 conflict() 가 표시를 정함) */
+/** 충돌 창으로 묻는 중인 칸: 저장 실패로 세지 않는다. 고르기 전 머리의 '저장 안 됨'은 공용(save_state.ts)이 보이고, 고른 뒤 conflict() 가 표시를 정함 */
 const asking = new WeakSet<CellJob>();
 const now = () => hm(new Date().toISOString());
 
@@ -141,9 +140,10 @@ export function clearSaveState(screen: string): void {
 
 /** 화면 머리 오른쪽 저장 표시(공용 부품 하나). 서버가 답한 뒤에만 '저장됨'. 보관 중인 칸이 있으면 어느 화면에서나 '저장 안 됨'(눌러서 다시 보내기) */
 /** auto = 쓰면 바로 저장되는 화면에서 고칠 수 있는 분: 쉬는 동안 머리 오른쪽에 '쓰면 바로 저장'(본문 위·아래 '칸을 옮기면 저장됩니다' 글 대신 — 총괄 12-21) */
-export function saveView(app: App, screen: string, auto = false): ReturnType<typeof saveState> {
+/** dirty = 아직 저장하지 않은 것이 화면에 남음: '저장됨'이라 하지 않는다 */
+export function saveView(app: App, screen: string, auto = false, dirty = false): ReturnType<typeof saveState> {
   const here = UI.on === screen;
-  const st = UI.pend && here ? "saving" : Q.size || (UI.failed && here) ? "failed" : UI.saved && here ? "saved" : "";
+  const st = UI.pend && here ? "saving" : Q.size || (UI.failed && here) ? "failed" : UI.saved && here && !dirty ? "saved" : "";
   return saveState(st, { detail: st === "saving" ? "" : UI.saved, retry: Q.size ? () => void retryNow(app) : undefined, auto });
 }
 

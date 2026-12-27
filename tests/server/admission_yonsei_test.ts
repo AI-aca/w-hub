@@ -30,7 +30,7 @@ const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // ---- 가짜 AI(7-D, 지어낸 응답). 지시문 표지로 어느 호출인지 안다: <<FO_AREA>> = 근거 뽑기, <<FO_REPORT>> = 총평 ----
 const AI = { mode: "ok" as "ok" | "areaErr" | "reportErr", calls: [] as { kind: string; text: string }[] };
-const FO_TEXT = "가상 생기부 파싱 글자: 2학년·3학년 영어·국어·사회 성취도와 출결이 적힌 가상의 학교생활기록부입니다. ".repeat(4);
+const FO_TEXT = "가상 생기부 파싱 글자(가상외가 가상외나 가상외다 가상외과): 2학년·3학년 영어·국어·사회 성취도와 출결이 적힌 가상의 학교생활기록부입니다. ".repeat(4);
 // AI 가 보내는 근거(일부러 소문자·글자 숫자·모르는 값·쓸데없는 칸을 섞음 — 서버가 모양만 골라 계산해야 함)
 const FO_AI = { englishGrades: { "2-1": "a", "2-2": "B", "3-1": "A", "3-2": "P" }, koreanGrades: { "3-1": "b", "2-2": "A" }, socialGrades: { "3-1": "A", "2-1": "z" },
   attendance: { unexcusedAbsences: "2", unexcusedLates: 4, unexcusedEarlyLeaves: null, unexcusedResults: "가상" }, schoolViolence: "없음", totalScore: 160, area1: 999 };
@@ -314,7 +314,7 @@ Deno.test({ name: "7-D AI 자동 채점: 관리만 · 영역 1번 호출 → 서
   eq([j.status, j.kind, j.result.diagnosis_id > 0], ["done", "record_fo", true], JSON.stringify(j));
   ok(j.message.includes("AI 자동 채점을 마쳤습니다") && j.message.includes("총평 지시문이 없어"), j.message);
   eq(AI.calls.map((c) => c.kind), ["area"], "영역 호출 1번(총평 지시문 없음)");
-  ok(AI.calls[0].text.includes("가상 공통 지시문") && AI.calls[0].text.includes(FO_TEXT) && !AI.calls[0].text.includes("가상외나"), "공통+영역1+원문, 학생 이름은 보내지 않음");
+  ok(AI.calls[0].text.includes("가상 공통 지시문") && AI.calls[0].text.includes(FO_TEXT) && !AI.calls[0].text.replace(FO_TEXT, "").includes("가상외나"), "공통+영역1+원문, 원문 밖에 학생 이름을 따로 보내지 않음");
   const [d] = await sql`select engine, stage, total::float8 as total, tb_string, alert, model, record_file_id::int as f, report_md, extracted_json from admission.diagnoses where id = ${j.result.diagnosis_id}`;
   eq([d.engine, d.stage, d.total, d.tb_string, d.alert, d.model, d.f, d.report_md], ["foreign", "ALL", want.total, want.tb_string, want.alert, "test-model", FO.file, null]);
   eq(d.extracted_json, FO_BASIS, "AI 값은 모양만 골라 저장(소문자 → 대문자, 모르는 값·칸 버림)");
