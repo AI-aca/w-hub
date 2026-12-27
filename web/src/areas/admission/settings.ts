@@ -23,6 +23,7 @@ import { head } from "../../shell/layout";
 import { refused } from "../../shared/ui/save_state";
 import { rejected, sciSetCards, setSaveState, svSet } from "./sciset";
 import { grow } from "../../shared/ui/textbox";
+import { MORE, moreNote, typedMore } from "../../shared/ui/typed_more";
 import { ciqSettingsTab } from "./common_iq";
 import { isFo } from "./fowords";
 import { hiddenReset, hiddenStudentsCard } from "./diaghidden";
@@ -215,7 +216,7 @@ function scoringCard(app: App): TemplateResult {
       </div>`)}
       ${wide && S.cuts.length < 10 ? html`<button class="btn sm" style="margin-top:4px;justify-self:start;align-self:flex-start;width:auto" @click=${() => { S.cuts.splice(last, 0, { min: "", label: "" }); app.redraw(); }}>+ 1줄</button>` : nothing}
     </div>
-    ${S.sMsg ? S.sOk ? html`<div class="note" role="status" style="margin-top:8px;color:var(--ok)">${S.sMsg}</div>`
+    ${S.sMsg === MORE ? moreNote(true) : S.sMsg ? S.sOk ? html`<div class="note" role="status" style="margin-top:8px;color:var(--ok)">${S.sMsg}</div>`
       : html`<div class="callout al-in" role="alert" style="margin-top:8px">${S.sMsg}</div>` : nothing}
     ${wide ? html`<div style="margin-top:10px"><button class="btn" ?disabled=${S.sBusy} @click=${() => saveScoring(app)}>저장</button></div>` : wideNote("목표 점수와 구간 기준")}
   </div></div>`;
@@ -229,6 +230,7 @@ async function cutDel(app: App, i: number): Promise<void> {
 }
 /** 목표·구간 저장(SV4): 읽은 시각(base_at, 아직 저장한 적 없으면 빈 글자)을 보낸다. 거절(403·409)되면 서버 기준을 다시 읽어 칸을 되돌리고 알린다(거절된 값을 칸에 남기지 않음) */
 async function saveScoring(app: App): Promise<void> {
+  const more = typedMore(() => [S.target, S.cuts]);
   S.sBusy = true; S.sMsg = ""; svSet("saving"); app.redraw(); pDlg?.redraw();
   try {
     const last = S.cuts.length - 1;
@@ -236,8 +238,10 @@ async function saveScoring(app: App): Promise<void> {
       target: S.target === "" ? "" : Number(S.target), base_at: S.data!.scoring_at ?? "",
       cutoffs: S.cuts.map((c, i) => ({ min: i === last ? null : c.min === "" ? "" : Number(c.min), label: c.label })),
     });
-    putScoring(r.scoring); S.data!.scoring = r.scoring; S.data!.scoring_saved = true; S.data!.scoring_at = r.updated_at;
-    S.sMsg = "저장했습니다. 이후 진단부터 적용됩니다."; S.sOk = true; svSet("saved", "목표 점수와 구간 기준을 저장했습니다.");
+    const kept = more(); // 저장하는 동안 더 고친 값은 칸에 그대로 둔다
+    if (!kept) putScoring(r.scoring);
+    S.data!.scoring = r.scoring; S.data!.scoring_saved = true; S.data!.scoring_at = r.updated_at;
+    S.sMsg = kept ? MORE : "저장했습니다. 이후 진단부터 적용됩니다."; S.sOk = true; svSet(kept ? "" : "saved", "목표 점수와 구간 기준을 저장했습니다.");
   } catch (e) {
     S.sOk = false; svSet("failed", errMsg(e));
     if (rejected(e)) {
@@ -313,7 +317,7 @@ function promptBody(app: App): TemplateResult {
       <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:var(--fs-s);line-height:1.6;font-family:inherit;min-height:calc(var(--fs-s) * 1.6 * 10 + var(--sp-dense) * 2 + 2px)" ?readonly=${old || S.pBusy || !wide} .value=${live(S.text)}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
-        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
+        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old || S.pBusy} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
         <button class="btn" ?disabled=${S.pBusy || old || p.current < 2} @click=${() => restore(app)}>이전 버전으로 되돌리기</button>
         <button class="btn pri" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
       </div>` : wideNote("AI 지시문")}

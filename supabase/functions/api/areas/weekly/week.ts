@@ -17,7 +17,8 @@ import { kstToday } from "../../lib/week_score.ts";
 import { evalOf, termPre } from "./dashboard.ts";
 import { meStaff } from "./focus.ts";
 import { subjectAndN } from "./review.ts";
-import { rules, ruleSet } from "./actions.ts";
+import { rules } from "./actions.ts";
+import { ruleSet } from "../../lib/weekly_rules_used.ts";
 
 type T = { id: number; course_id: number };
 export interface Week { id: number; no: number; label: string; from: string; to: string }
@@ -58,7 +59,7 @@ const inClass = (m: Member, cls: number, d: string) => m.e.status !== "left" && 
 async function classSub(tx: Tx, t: T, body: Record<string, unknown>) {
   const cls = numIn(body.class_id, "반");
   if (!(await tx`select 1 from class.classes where id = ${cls} and course_id = ${t.course_id}`).length) fail("이 과정의 반이 아닙니다.");
-  const S = await subjectAndN(tx, t.course_id, body.subject_id);
+  const S = await subjectAndN(tx, t, body.subject_id);
   return { cls, sub: S.sub, review_n: S.n };
 }
 
@@ -66,10 +67,10 @@ const ITEMS = ["att", "book", "beh", "hw", "act_g", "act", "test", "review"] as 
 /** 항목 → 평가 계산(Comp)의 칸 */
 const COMP_KEY: Record<typeof ITEMS[number], "attendance" | "textbook" | "attitude" | "homework" | "activity" | "test"> =
   { att: "attendance", book: "textbook", beh: "attitude", hw: "homework", act_g: "activity", act: "activity", test: "test", review: "test" };
-/** 과정 셈 방식(평가·경보 기준) 가운데 주간 기록 칸을 정하는 것: 발표 칸 act(횟수) 또는 수업 참여 act_g(A~C) · 테스트 칸 test(수업마다 점수) 또는 복습 n차, 과제 환산 */
-async function sheetModes(tx: Tx, courseId: number) {
-  const r = ruleSet(await rules(tx, courseId));
-  return { act: r.act_mode === "count" ? "count" : "grade", test: r.test_mode === "week" ? "week" : "review", hw_scale: r.hw_scale };
+/** 이 학기 셈 방식(평가·경보 기준 — 학기에 따로 정했으면 own) 가운데 주간 기록 칸을 정하는 것: 발표 칸 act(횟수) 또는 수업 참여 act_g(A~C) · 테스트 칸 test(수업마다 점수) 또는 복습 n차, 과제 환산 */
+async function sheetModes(tx: Tx, t: T) {
+  const r0 = await rules(tx, t.course_id, t.id), r = ruleSet(r0);
+  return { act: r.act_mode === "count" ? "count" : "grade", test: r.test_mode === "week" ? "week" : "review", hw_scale: r.hw_scale, own: r0.own === true };
 }
 
 export default [
@@ -128,7 +129,7 @@ export default [
       const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
       const editor = !!access && ROLE_RANK[access.role] >= ROLE_RANK.editor;
       return {
-        ok: true, week, on_date: day, modes: await sheetModes(tx, t.course_id),
+        ok: true, week, on_date: day, modes: await sheetModes(tx, t),
         cell: c0 ? { session_id: c0.session_id, class_id: cls, subject_id: sub, staff_id: c0.staff_id, on_date: c0.on_date, start_t: c0.start_t } : null,
         more_cells: cells.filter((c) => c !== c0).map((c) => ({ session_id: c.session_id, on_date: c.on_date, start_t: c.start_t, staff_id: c.staff_id })),
         sessions: cells.map((c) => ({ session_id: c.session_id, on_date: c.on_date, start_t: c.start_t, staff_id: c.staff_id })),
@@ -201,7 +202,7 @@ export default [
       const ev = ids.length ? evalOf(await termPre(tx, t), ids.map((id) => ({ student_id: id, name: S.get(id)?.name ?? "", name_no: S.get(id)?.name_no ?? 0 }))) : null;
       const score = new Map((ev?.rows ?? []).map((r) => [r.student_id, r.comp[sub]?.[COMP_KEY[item]] ?? null]));
       return {
-        ok: true, item, modes: await sheetModes(tx, t.course_id),
+        ok: true, item, modes: await sheetModes(tx, t),
         weeks: cols.map(({ week, session_id, all }) => ({ week, session_id, sessions: all })),
         rows: ids.map((sid) => ({ student: S.get(sid) ?? { id: sid, name: "", name_no: 0, center_id: null, school_name: "" }, ...grid(sid), score: score.get(sid) ?? null })),
         ...(item === "review" ? { review_n } : {}),
@@ -247,7 +248,7 @@ export default [
       }
       // 정할 것이 남은 수업 회차(주차 · 과목) — 이 보기들에 나오지 않으므로 화면이 알린다(총괄 결정 12-21 · 12-26). 홈 할 일과 같은 줄
       const pend = await pendingSessions(tx, t.id), todo = { n: pend.length, week: pend.filter((p) => p.no_week).length, subject: pend.filter((p) => p.no_subject.length).length };
-      return { ok: true, weeks, cols: cols.map(({ class_id, subject_id, staff_id }) => ({ class_id, subject_id, staff_id })), cells: out, me_staff: staff, modes: await sheetModes(tx, t.course_id), no_week: todo.week, todo };
+      return { ok: true, weeks, cols: cols.map(({ class_id, subject_id, staff_id }) => ({ class_id, subject_id, staff_id })), cells: out, me_staff: staff, modes: await sheetModes(tx, t), no_week: todo.week, todo };
     },
   }),
 ];

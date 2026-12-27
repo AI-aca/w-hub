@@ -8,6 +8,7 @@ import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { lateAnswer } from "./more_kit";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 
@@ -414,7 +415,12 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   await expect(dlg("최종 제출 — 1차 경고")).toContainText(`${GIFT} 자소서를 최종 제출합니다. 다른 학교 자소서는 그대로 쓸 수 있습니다`);
   await shot(page, "14_두학교_영재_제출_경고", false);
   await dlg("최종 제출 — 1차 경고").getByRole("button", { name: "진행" }).click();
+  // 제출하는 동안 이어 쓴 글은 들어갈 곳이 없어 버려졌다 → 그동안 칸을 잠금(고칠 것 37번과 같은 꼴 찾기)
+  await expect(ta).not.toHaveAttribute("readonly", "");
+  await lateAnswer(page, "stuEssaySubmit", () => true, 1500);
   await dlg("최종 제출 — 최종 경고").getByRole("button", { name: "최종 제출" }).click();
+  await expect(page.getByRole("button", { name: "제출 중…" })).toBeVisible();
+  await expect(ta).toHaveAttribute("readonly", "");
   await expect(page.getByText(`${GIFT} 자소서가 잠겼습니다`)).toBeVisible();
   expect(await st()).toEqual({ sci: "작성전", gift: "최종제출" });
   await expect(page.getByRole("alert").filter({ hasText: "[최종 제출 완료]" })).toContainText(`${GIFT} 자소서는 최종 제출되었습니다`);

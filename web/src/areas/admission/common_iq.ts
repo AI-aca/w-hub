@@ -21,15 +21,16 @@ export const ALL = "전체";
 const defYear = () => String(L.data?.years[0]?.school_year ?? kstYear() + 1);
 
 // ── ① 설정 탭(관리) ──────────────────────────────────────────────────────────
-const C = { ws: "", year: "", school: ALL, data: null as Resp | null, err: "", qs: [] as string[], ex: false, dirty: false, busy: false, msg: "", bad: false };
+const C = { ws: "", year: "", school: ALL, data: null as Resp | null, err: "", qs: [] as string[], ex: false, dirty: false, busy: false, msg: "", bad: false, /** 저장하는 동안 더 고친 것이 남음 */ more: false };
 const pick = (s: string) => { const g = C.data?.groups.find((x) => x.school_name === s); C.school = s; C.qs = [...(g?.questions ?? [])]; C.ex = g?.exclude_common ?? false; C.dirty = false; };
-/** 학년도를 빨리 바꾸면 늦게 온 앞 학년도 응답은 버린다(받을 때 잡은 학년도와 지금 학년도 대조 — 누름 점검 항목 117 같은 꼴: 앞 학년도 질문이 지금 학년도 칸에 보였음) */
-async function load(app: App): Promise<void> {
+/** 학년도를 빨리 바꾸면 늦게 온 앞 학년도 응답은 버린다(받을 때 잡은 학년도와 지금 학년도 대조 — 누름 점검 항목 117 같은 꼴: 앞 학년도 질문이 지금 학년도 칸에 보였음).
+ *  mine = 저장하는 동안 더 고친 것이 있음: 칸은 그대로 두고 판(sig)만 새로 받는다 */
+async function load(app: App, mine = false): Promise<void> {
   const y = C.year, ws = C.ws;
   try {
     const d = await api<Resp>("admCiqGet", { school_year: Number(y) });
     if (C.year !== y || C.ws !== ws) return;
-    C.data = d; C.err = ""; pick(C.school);
+    C.data = d; C.err = ""; if (!mine) pick(C.school);
   } catch (e) { if (C.year !== y || C.ws !== ws) return; C.err = errMsg(e); }
   app.redraw();
 }
@@ -59,7 +60,7 @@ export function ciqSettingsTab(app: App): TemplateResult {
       <button class="btn" ?disabled=${C.qs.length >= C.data.max} @click=${() => { C.qs.push(""); set(); }}>+ 1문항</button>
       <button class="btn pri" ?disabled=${C.busy || !C.dirty} @click=${() => save(app)}>${C.busy ? "저장 중…" : "저장"}</button>
       ${C.dirty ? html`<span class="note">저장하지 않은 고친 내용이 있습니다.</span>` : nothing}</div>` : wideNote("공통면접질문")}
-    ${C.msg ? html`<div class=${C.bad ? "callout al-in" : "note"} role=${C.bad ? "alert" : "status"}>${C.msg}</div>` : nothing}
+    ${C.msg ? html`<div class=${C.bad || C.more ? "callout al-in" : "note"} role=${C.bad ? "alert" : "status"}>${C.msg}</div>` : nothing}
   </div></div>`;
 }
 async function save(app: App): Promise<void> {
@@ -68,11 +69,14 @@ async function save(app: App): Promise<void> {
   // 빠진 질문은 저장하면 삭제된다 — 수와 함께 묻고, 지운 글은 관리 › 변경 기록에 남긴다(지우기 훑기 12-23)
   const gone = (g?.questions ?? []).filter((q) => !qs.includes(q)).length;
   if (gone && !await ask("질문 삭제", `저장하면 이 학교 공통면접질문 ${gone}개가 삭제됩니다(고친 질문은 고치기 전 글이 삭제됨). 삭제한 질문 글은 관리 › 변경 기록에 남습니다. 저장할까요?`, "저장")) return;
-  C.busy = true; C.msg = ""; app.redraw();
+  const at = `${C.year}|${C.school}`, now = () => JSON.stringify([C.qs, C.ex]), sent = now();
+  C.busy = true; C.msg = ""; C.more = false; app.redraw();
   try {
     await api("admCiqSave", { school_year: Number(C.year), school_name: C.school, questions: qs, exclude_common: C.ex, sig: g?.sig ?? "|0" });
-    C.msg = "저장했습니다."; C.bad = false; toast("공통면접질문을 저장했습니다.", "ok"); C.dirty = false;
-    await load(app);
+    // 저장하는 동안 더 고친 질문을 새로 받은 글로 덮지 않는다(그사이 다른 학교로 옮겼으면 그 학교에서 고친 것)
+    const more = at === `${C.year}|${C.school}` ? now() !== sent : C.dirty;
+    C.msg = more ? "저장했습니다. 저장하는 동안 더 고친 내용은 아직 저장 전입니다." : "저장했습니다."; C.bad = false; C.more = more; toast(more ? C.msg : "공통면접질문을 저장했습니다.", more ? "warn" : "ok"); C.dirty = more;
+    await load(app, more);
   } catch (e) {
     C.bad = true;
     C.msg = e instanceof ApiError && e.status === 409 ? "다른 분이 이 학교 공통면접질문을 먼저 고쳤습니다. 덮어쓰지 않았습니다(내 고친 내용은 칸에 그대로). 내용을 따로 적어 두고 학교를 다시 골라 최신을 불러온 뒤 고쳐 주세요." : errMsg(e);

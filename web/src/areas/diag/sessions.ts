@@ -106,7 +106,7 @@ async function closeAttempt(app: App, r: Row): Promise<void> {
 }
 
 async function resume(app: App, r: Row): Promise<void> {
-  if (!(await ask("이어하기 코드", `${r.taker_name} 학생에게 새 코드를 줍니다. 지금 열려 있는 응시 화면은 끊기고, 새 코드로 들어오면 답·남은 시간·듣기 기록이 그대로 이어집니다.`, "새 코드 받기"))) return;
+  if (!(await ask("이어하기 코드", `${r.taker_name} 학생에게 새 코드를 줍니다. 지금 열려 있는 응시 화면은 끊기고, 새 코드로 들어오면 답과 남은 시간은 그대로 이어지고, 듣기는 처음부터 다시 들을 수 있습니다.`, "새 코드 받기"))) return;
   try {
     const x = await b.run(app.redraw, () => api<{ rows: Row[]; code: string; expires_at: string }>("diagSessionResume", { id: r.id }));
     if (x) { C.rows = x.rows; app.redraw(); showCode(r.taker_name, x.code, x.expires_at, true); }
@@ -154,5 +154,5 @@ export function issueDialog(app: App): void {
         if (r.code) showCode(v.taker_name, r.code, r.expires_at ?? "");
         else toast("앞서 발급한 코드가 있습니다. 코드를 잃었으면 폐기 뒤 새로 발급하세요.", "bad");
       } catch (e) { err = errMsg(e); redraw(); }
-    }}>발급</button></div>`; }, { leave: savingLeave(() => sv.busy) });
+    }}>발급</button></div>`; }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }

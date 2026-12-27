@@ -46,7 +46,7 @@ export const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 export async function examWorld(tx: Tx, t: { id: number; course_id: number }, given?: MockData) {
   // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓여 결과는 같고, 왕복 기다림만 준다 — 첫 화면 속도)
   const [r, subjects, classes, enr, mem, mocks] = await Promise.all([
-    rules(tx, t.course_id),
+    rules(tx, t.course_id, t.id),
     tx`select id::int as id, name, category, sort from class.subjects where course_id = ${t.course_id} order by sort, id` as unknown as Promise<Subject[]>,
     tx`select id::int as id, name, sort, rank_grp, cap from class.classes where course_id = ${t.course_id} order by sort, name, id`,
     tx`select e.student_id, s.name, s.name_no, e.class_id::int as class_id, k.name as class_name, e.hope1, e.hope2, e.status
@@ -150,7 +150,7 @@ export function evalOf(P: TermPre, students: readonly Record<string, unknown>[],
   const r = W.rules;
   return evaluate({
     rules: { weights: r.weights, hw_scale: r.hw_scale, note_penalty: Number(r.note_penalty), cat_weights: r.cat_weights ?? { 수학: 60, 과학: 40 },
-      mock_mode: r.mock_mode, act_mode: r.act_mode, test_mode: r.test_mode },
+      mock_mode: r.mock_mode, act_mode: r.act_mode, test_mode: r.test_mode, points: r.points },
     subjects: W.subjects, sessions,
     students: students as unknown as { student_id: string; name: string; name_no: number }[],
     records: records as unknown as Rec[], reviews: reviews as unknown as Review[],
@@ -224,7 +224,7 @@ export default [
       // skips = 이 반 학생들의 모의고사 빼기와 까닭(학생 상세의 회차 표 — 뺀 회는 흐리게 · 까닭 한 줄). mock_mode = 학생 상세 머리글 안내를 셈 방식에 맞춤
       const skips = await skipNotes(tx, ws, t.id, d.rows.map((r) => r.student_id));
       return { ok: true, on_date: d.on, rows: d.rows, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, st: d.st, weeks: d.weeks, rounds: d.rounds, subjects: d.subjects, cat_weights: d.rules.cat_weights, weights: d.rules.weights,
-        mock_mode: d.rules.mock_mode, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, mock_miss: d.mockMiss, skips }; // 셈 방식 셋 = 항목 이름 · 계산식 글을 맞춤
+        mock_mode: d.rules.mock_mode, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, points: d.rules.points, mock_miss: d.mockMiss, skips }; // 셈 방식 셋 = 항목 이름 · 계산식 글을 맞춤
     },
   }),
 ];

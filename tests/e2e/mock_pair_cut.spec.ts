@@ -1,0 +1,59 @@
+// 종합성적 › 시험 둘 합계의 컷 대비 = 학생의 두 시험 평균 − 두 시험 커트라인의 평균(지금 실전특강 사이트의 셈, 총괄 결정 12-28). 손으로 셈한 값과 화면 값을 견준다. 자료는 모두 가상.
+import { type APIRequestContext, expect as baseExpect, test } from "@playwright/test";
+import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
+import { loginAs, prepare, resetDb } from "./fixtures";
+
+const expect = baseExpect.configure({ timeout: 20_000 }); // 첫 불러오기가 느린 컴퓨터
+const S: J = {};
+const YEAR = 2031;
+// 만점 100 · 환산 비율 1 이라 환산 총점 = 수학 + 과학. 학생마다 [수학, 과학]
+const EX: { cuts: [string, number, number][]; v: [number, number][] }[] = [
+  { cuts: [["가상 가컷", 50, 50], ["가상 앞컷", 10, 10]], v: [[60, 40], [80, 80], [50, 50]] },
+  { cuts: [["가상 가컷", 60, 60], ["가상 뒤컷", 20, 20]], v: [[70, 50], [70, 70], [40, 40]] },
+];
+
+async function exam(rq: APIRequestContext, owner: string, round: number): Promise<number> {
+  const id = (await call(rq, owner, "mockCreate", { school_year: YEAR, round, title: `가상 모의고사 ${round}` }, S.wsA)).id;
+  let g = await call(rq, owner, "mockGet", { id }, S.wsA);
+  const { cuts, v } = EX[round - 1], one = (area: string) => [{ id: null, no: "1", area, max: 100 }];
+  g = await call(rq, owner, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: YEAR, round, title: g.exam.title, date: "", conv: { math: "1", sci: "1" }, memo: "",
+    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: one("대수"), sci: one("물리") }, cutoffs: cuts.map(([name, math, sci]) => ({ name, math, sci, grp: null })) }, S.wsA);
+  g = await call(rq, owner, "mockTakerAdd", { id, student_ids: S.ids.slice(0, 3) }, S.wsA);
+  const cells = (g.takers as J[]).flatMap((t) => (["math", "sci"] as const).map((s, i) => ({ attempt_id: t.id, item_id: g.items[s][0].id, value: v[S.ids.indexOf(t.student_id)][i], from: null })));
+  await call(rq, owner, "mockPaste", { id, cells }, S.wsA);
+  return id;
+}
+
+test.beforeAll(async ({ request }) => {
+  test.setTimeout(240_000);
+  resetDb();
+  const { owner, me } = await seedBase(request);
+  Object.assign(S, await seedNormal(request, owner, me));
+  S.e1 = await exam(request, owner, 1);
+  S.e2 = await exam(request, owner, 2);
+});
+
+test("시험 둘 합계: 커트라인이 시험마다 다르면 두 커트라인의 평균과 견줌 · 한 시험에만 있는 커트라인은 빼고 이름을 알림", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, OWNER.email, OWNER.email);
+  await page.goto(`/#/${S.wsA}/mock/${S.e2}/total?w=sum`);
+  const tb = page.locator("table[aria-label=\"시험 둘 합계\"]");
+  await expect(tb.locator("tbody tr")).toHaveCount(3);
+  for (const w of [1707, 1280]) {
+    await page.setViewportSize({ width: w, height: 897 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/shots/mock_pair_cut_${w}.png` });
+  }
+  // 손셈: 두 시험 평균 150 · 110 · 90, 커트라인 평균 (100 + 120) ÷ 2 = 110 → +40 · 0 · −20, 110 이상 2명
+  await expect(tb.locator("tbody tr td:last-child")).toHaveText(["+40.0", "0.0", "-20.0"]);
+  await expect(tb.locator("thead")).toContainText("커트라인 평균 110.0");
+  await expect(page.locator(".kpis .kpi").filter({ hasText: "가상 가컷 이상" })).toContainText("2명");
+  await expect(tb.locator("thead")).not.toContainText(/앞컷|뒤컷/);
+  const note = page.locator(".content .note").last();
+  await expect(note).toContainText("커트라인은 두 시험 커트라인의 평균입니다.");
+  await expect(note).toContainText("1차에만 있는 커트라인(가상 앞컷)은 뺐습니다.");
+  await expect(note).toContainText("2차에만 있는 커트라인(가상 뒤컷)은 뺐습니다.");
+});

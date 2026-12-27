@@ -1,0 +1,100 @@
+// 관리 › 관리 설정 카드 'AI 기능별 모델'(총괄 결정 12-27 — 옛 사이트처럼 기능마다 모델을 따로): 서버 aiModels · aiModelsSave.
+//   기능마다 지금 차례(첫 모델, 막히면 다음, …)와 옛 사이트 차례를 나란히. 어떤 모델 이름이든 넣을 수 있고, 비우면 공통 모델로 돈다.
+//   [이전 사이트 값으로 채우기]는 칸만 채운다 — [저장]을 눌러야 바뀐다. AI 키는 서버가 보내지 않는다(여기서 보지도 고치지도 않음).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api, ApiError } from "../../shared/core/api";
+import { failHere } from "../../shared/ui/net";
+import { type Col, table, type TableState } from "../../shared/ui/table";
+import { ask, errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+
+interface Stat { calls: number; failed: number; moved: number; limit: number; busy: number; last_model: string; last_at: string }
+interface Feat { id: string; group: string; name: string; old: string[]; src: string; temp: number; models: string[]; no_temp: boolean; stat: Stat | null }
+interface Res { days: number; has_key: boolean; common: string[]; features: Feat[] }
+interface Edit { text: string; no_temp: boolean }
+const S = { names: undefined as string[] | null | undefined, d: null as Res | null, err: "", busy: "", e: {} as Record<string, Edit>, t: { sort: "", desc: false } as TableState };
+
+export function ensureAiModels(app: App): void { if (!S.d && !S.busy && !S.err) void load(app); }
+async function load(app: App): Promise<void> {
+  S.busy = "load";
+  try { S.d = await api<Res>("aiModels"); S.err = ""; S.e = {}; } catch (e) { S.err = errMsg(e); }
+  S.busy = "";
+  app.redraw();
+  if (S.d && S.names === undefined) void loadNames(app);
+}
+/** 지금 구글 목록(이름 옆 '오늘 목록에 없음'을 붙이는 데만 씀 — 못 받으면 표시 없이) */
+async function loadNames(app: App): Promise<void> {
+  S.names = null;
+  try { S.names = (await api<{ names: string[] | null }>("aiModelNames")).names; } catch { /* 표시만 빠진다 */ }
+  app.redraw();
+}
+const marksOf = (m: string): string[] => [...(S.names && !S.names.includes(m) ? ["오늘 목록에 없음"] : []), ...(/preview/i.test(m) ? ["미리 보기 판"] : [])];
+/** 차례 글 + 이름마다 붙는 표시 */
+const listOf = (ms: string[]): TemplateResult => html`${ms.map((m, i) => html`${i ? " → " : ""}<span><span class="aim-n">${m}</span>${marksOf(m).map((x) => html` <span class="chip warn">${x}</span>`)}</span>`)}`;
+
+/** 칸 글 → 차례(쉼표 · 화살표 · 빈칸으로 나눔). 모델 이름에는 빈칸이 없다 */
+export const splitModels = (t: string): string[] => t.split(/[\s,→>]+/).map((x) => x.trim()).filter(Boolean);
+const now = (f: Feat): Edit => S.e[f.id] ?? { text: f.models.join(", "), no_temp: f.no_temp };
+const changed = (f: Feat): boolean => { const e = now(f); return splitModels(e.text).join("\n") !== f.models.join("\n") || e.no_temp !== f.no_temp; };
+
+async function save(app: App, anyway = false): Promise<void> {
+  const list = (S.d?.features ?? []).filter(changed);
+  if (S.busy || !list.length) return;
+  S.busy = "save"; app.redraw();
+  try {
+    const r = await api<{ checked: boolean }>("aiModelsSave", { anyway, items: list.map((f) => ({ id: f.id, models: splitModels(now(f).text), no_temp: now(f).no_temp, from: { models: f.models, no_temp: f.no_temp } })) });
+    toast(`AI 모델을 저장했습니다(${list.length}개 기능). 다음에 AI 를 부를 때부터 쓰입니다.${r.checked || anyway ? "" : " 구글 모델 목록을 받지 못해 이름이 맞는지는 확인하지 못했습니다."}`, "ok");
+    await load(app);
+  } catch (e) {
+    if (e instanceof ApiError && e.code === "no_model") {
+      S.busy = ""; app.redraw();
+      if (await ask("목록에 없는 모델입니다", `${errMsg(e)} — 이 이름으로는 AI 가 답하지 않고 다음 모델로 넘어갑니다. 그래도 저장할까요?`, "그대로 저장")) await save(app, true);
+      return;
+    }
+    toast(errMsg(e), "bad");
+    if (e instanceof ApiError && e.code === "conflict") await load(app);
+  }
+  S.busy = ""; app.redraw();
+}
+
+/** 최근 실패: 숫자가 있는 것만 적는다 */
+function statCell(f: Feat): TemplateResult {
+  const s = f.stat;
+  if (!s) return html`<span class="note">부른 적 없음</span>`;
+  const bad = [["실패", s.failed], ["한도", s.limit], ["붐빔", s.busy], ["다음 모델로", s.moved]].filter(([, n]) => n) as [string, number][];
+  return html`<div>${s.calls}번${bad.length ? html` · <b class="aim-bad">${bad.map(([k, n]) => `${k} ${n}`).join(" · ")}</b>` : " · 실패 없음"}</div>
+    ${s.last_model ? html`<div class="note" title=${ymdhm(s.last_at)}>${s.last_model}</div>` : nothing}`;
+}
+
+export function aiModelsCard(app: App): TemplateResult {
+  const d = S.d, off = S.busy === "save";
+  if (!d) return html`<div class="card" aria-label="AI 기능별 모델"><div class="ch"><h3>AI 기능별 모델</h3></div><div class="cb">
+    ${S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div></div>`;
+  const set = (f: Feat, p: Partial<Edit>) => { S.e[f.id] = { ...now(f), ...p }; app.redraw(); };
+  const n = d.features.filter(changed).length;
+  const common = d.common.join(" → ") || "없음";
+  const cols: Col<Feat>[] = [
+    { key: "group", label: "메뉴", value: (f) => f.group },
+    { key: "name", label: "기능", left: true, value: (f) => f.name },
+    { key: "models", label: "지금 모델(차례대로)", value: (f) => now(f).text, cell: (f) => html`<input class="aim-in" aria-label=${`${f.group} ${f.name} 모델 차례`}
+      placeholder=${`공통 모델: ${common}`} maxlength="420" spellcheck="false" autocomplete="off" ?disabled=${off} .value=${live(now(f).text)}
+      @input=${(e: Event) => set(f, { text: (e.target as HTMLInputElement).value })}>${splitModels(now(f).text).some((m) => marksOf(m).length) ? html`<div class="note">${listOf(splitModels(now(f).text).filter((m) => marksOf(m).length))}</div>` : nothing}` },
+    { key: "old", label: "이전 사이트 모델", wrap: true, mid: true, value: (f) => f.old.join(" → "), cell: (f) => (f.old.length ? html`<span title=${`확인한 곳: ${f.src}`}>${listOf(f.old)}</span>` : html`<span class="note">이전 사이트에 없던 기능</span>`) },
+    { key: "temp", label: "온도", value: (f) => f.temp, cell: (f) => html`<label class="aim-temp">${f.temp} <span class="aim-n"><input type="checkbox" aria-label=${`${f.group} ${f.name} 온도 보내지 않기`} ?disabled=${off} .checked=${live(now(f).no_temp)}
+        @change=${(e: Event) => set(f, { no_temp: (e.target as HTMLInputElement).checked })}> 빼기</span></label>` },
+    { key: "stat", label: `최근 ${d.days}일`, value: (f) => f.stat?.failed ?? 0, cell: statCell },
+  ];
+  return html`<div class="card" aria-label="AI 기능별 모델"><div class="ch"><h3>AI 기능별 모델</h3><span class="note">첫 모델이 막히면 다음 모델을 부릅니다 · 쉼표로 나눠 5개까지 · 비우면 공통 모델</span></div>
+    <div class="cb">
+      ${d.has_key ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없습니다. 모델을 정해도 AI 는 돌지 않습니다.</div>`}
+      <p class="note">공통 모델(따로 정하지 않은 기능이 씀): <b data-testid="ai-common">${d.common.length ? listOf(d.common) : "없음"}</b></p>
+      <div class="aim-tbl">${table(d.features, cols, S.t, { redraw: app.redraw, label: "AI 기능별 모델", empty: "기능이 없습니다." })}</div>
+      <div class="aim-act">
+        <button type="button" class="btn" ?disabled=${off} @click=${() => { for (const f of d.features) if (f.old.length) S.e[f.id] = { ...now(f), text: f.old.join(", ") }; app.redraw(); }}>이전 사이트 값으로 채우기</button>
+        <button type="button" class="btn" ?disabled=${off || !n} @click=${() => { S.e = {}; app.redraw(); }}>고친 것 되돌리기</button>
+        <button type="button" class="btn pri" ?disabled=${off || !n} @click=${() => void save(app)}>${off ? "저장하는 중…" : "저장"}</button>
+        <span class="note" role="status">${n ? `${n}개 기능을 고쳤습니다. 저장해야 바뀝니다.` : ""}</span>
+      </div>
+    </div></div>`;
+}

@@ -12,6 +12,7 @@ import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { DialogHandle } from "../../shared/ui/dialog";
 import { ask, dtcell, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
+import { MORE, moreNote, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { href } from "../../shared/core/route";
@@ -36,7 +37,7 @@ export function qSetupGo(app: App): TemplateResult {
     ? html`<a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>의 '${card}'에서 넣으면 씁니다.`
     : html`자소서 설정 권한이 있는 분이 '${card}'에 넣으면 씁니다.`;
 }
-const Q = { ws: "", head: "", data: null as Resp | null, err: "", loading: false, year: "all", edit: null as Edit | null, busy: false, msg: "", notice: "", nBusy: false, nMsg: "", nBad: false };
+const Q = { ws: "", head: "", data: null as Resp | null, err: "", loading: false, year: "all", edit: null as Edit | null, busy: false, more: false, msg: "", notice: "", nBusy: false, nMsg: "", nBad: false };
 /** 설정 화면 저장 표시(머리 오른쪽 끝, 화면_기준 4-5): 마지막으로 누른 저장의 결과 */
 export const SV = { st: "" as SaveSt, msg: "" };
 export const setSaveState = () => saveState(SV.st, { detail: SV.msg });
@@ -46,9 +47,10 @@ export const rejected = (e: unknown) => e instanceof ApiError && (e.status === 4
 const lim = (v: number | null) => (v == null ? "" : String(v));
 const num = (v: string) => (v.trim() === "" ? null : Number(v));
 
-async function load(app: App): Promise<void> {
+/** list = 학교 목록만 새로(문자 안내 칸에 쓰던 글은 그대로) */
+async function load(app: App, list = false): Promise<void> {
   Q.loading = true;
-  try { Q.data = await api<Resp>("admSciSettings"); Q.err = ""; Q.notice = Q.data.sms_notice; Q.head = Q.data.sms_head ?? ""; } catch (e) { Q.err = errMsg(e); }
+  try { Q.data = await api<Resp>("admSciSettings"); Q.err = ""; if (!list) { Q.notice = Q.data.sms_notice; Q.head = Q.data.sms_head ?? ""; } } catch (e) { Q.err = errMsg(e); }
   Q.loading = false; app.redraw();
 }
 /** 6-5 설정 화면이 부른다(관리만) */
@@ -82,7 +84,7 @@ function essayCard(app: App): TemplateResult {
 let dh: DialogHandle | null = null;
 const rd = (app: App) => { dh?.redraw(); app.redraw(); };
 function openEdit(app: App, s: School | null): void {
-  Q.msg = "";
+  Q.msg = ""; Q.more = false;
   Q.edit = s ? {
     id: s.id, ver: s.ver, name: s.school_name, year: s.school_year == null ? "" : String(s.school_year), spaces: s.include_spaces, old: s.questions.map((q) => q.label),
     qs: s.questions.map((q) => ({ label: q.label, content: q.content, limit: lim(q.limit_chars), details: q.details.map((d) => ({ title: d.title, limit: lim(d.limit_chars) })) })),
@@ -118,7 +120,7 @@ function editor(app: App): TemplateResult {
         ${q.details.length ? html`<span class="note">문항 글자 수를 비우면 소문항 글자 수를 더한 값이 됩니다.</span>` : nothing}</div>
     </div>`)}
     <div><button class="btn sm" ?disabled=${e.qs.length >= 20} @click=${() => { e.qs.push({ label: "", content: "", limit: "", details: [] }); rd(app); }}>+ 문항 추가</button></div>
-    ${Q.msg ? html`<div class="note" role="alert" style="color:var(--bad)">${Q.msg}</div>` : nothing}
+    ${Q.msg ? html`<div class="note" role="alert" style="color:var(--bad)">${Q.msg}</div>` : nothing}${moreNote(Q.more)}
   </div>
   <div class="df"><div class="sp"></div><button class="btn" ?disabled=${Q.busy} @click=${() => dh?.cancel()}>닫기</button>
     <button class="btn pri" ?disabled=${Q.busy} @click=${() => save(app)}>자소서 문항 저장</button></div>`;
@@ -131,13 +133,17 @@ async function save(app: App): Promise<void> {
   if (gone.length && !await ask("항목명 확인", `항목명이 바뀌거나 빠진 문항이 있습니다: ${gone.join(", ")}\n학생이 이미 쓴 자소서는 바뀌기 전 항목명에 남고('지금 문항에 없음'으로 보임), 새 항목명에는 이어지지 않습니다. 저장할까요?`, "저장")) return;
   const hit = limitHit(e);
   if (hit && !await ask("글자 수 바꾸기", `${hit}\n이미 쓴 글은 그대로이고, 글자 수 현황 · 넘음 표시 · AI 도움받기 기준이 새 글자 수로 바뀝니다. 저장할까요?`, "저장")) return;
-  Q.busy = true; Q.msg = ""; svSet("saving"); rd(app);
+  const more = typedMore(() => [e.name, e.year, e.spaces, e.qs]);
+  Q.busy = true; Q.msg = ""; Q.more = false; svSet("saving"); rd(app);
   try {
-    await api("admEssaySchoolSave", {
+    const r = await api<{ id: number; ver: number }>("admEssaySchoolSave", {
       ...(e.id ? { id: e.id, ver: e.ver } : {}), school_name: e.name, school_year: e.year.trim() === "" ? null : Number(e.year), include_spaces: e.spaces,
       questions: e.qs.map((q) => ({ label: q.label, content: q.content, limit_chars: num(q.limit), details: q.details.map((d) => ({ title: d.title, limit_chars: num(d.limit) })) })),
     });
-    Q.busy = false; toast("자소서 문항을 저장했습니다.", "ok"); svSet("saved", "자소서 문항을 저장했습니다."); dh?.close(); await load(app); // 바쁨을 끈 뒤 닫기
+    Q.busy = false; toast("자소서 문항을 저장했습니다.", "ok"); svSet("saved", "자소서 문항을 저장했습니다.");
+    // 저장하는 동안 더 쓴 글이 있으면 창을 닫지 않는다: 새 판 번호로 이어 저장
+    if (Q.edit === e && more()) { Object.assign(e, { id: r.id, ver: r.ver, old: labels }); Q.more = true; svSet(""); rd(app); } else dh?.close(); // 바쁨을 끈 뒤 닫기
+    await load(app, true);
   } catch (err) { Q.msg = errMsg(err); svSet("failed", Q.msg); if (moved(err)) await load(app); }
   Q.busy = false; rd(app);
 }
@@ -178,16 +184,19 @@ function smsCard(app: App): TemplateResult {
     <textarea ${grow()} class="adm-ta" aria-label="문자 추가 안내" style="min-height:calc(var(--fs-m) * 1.5 * 4 + var(--sp-dense) * 2 + 2px)" maxlength=${max} ?readonly=${!wide} .value=${live(Q.notice)} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
     <div class="note">${Q.notice.length} / ${max}자</div>
     <details><summary class="note">문자 미리 보기(가상 이름·주소)</summary><pre style="white-space:pre-wrap;font:inherit;margin:6px 0 0">${smsText("센터", "학생", "https://…?student=…", Q.notice, Q.data!.sms_head_max !== undefined ? { head: Q.head } : undefined, app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "")}</pre></details>
-    ${Q.nMsg ? html`<div class=${Q.nBad ? "callout al-in" : "note"} role=${Q.nBad ? "alert" : "status"}>${Q.nMsg}</div>` : nothing}
+    ${Q.nMsg ? html`<div class=${Q.nBad || Q.nMsg === MORE ? "callout al-in" : "note"} role=${Q.nBad ? "alert" : "status"}>${Q.nMsg}</div>` : nothing}
     ${wide ? html`<div><button class="btn pri" ?disabled=${Q.nBusy} @click=${() => saveNotice(app)}>저장</button></div>` : wideNote("문자 추가 안내")}
   </div></div>`;
 }
 /** 문자 안내 저장(SV5): 읽은 시각(base_at, 아직 저장한 적 없으면 빈 글자)을 보낸다. 거절(403·409)되면 서버 글을 다시 읽어 칸을 되돌리고 알린다 */
 async function saveNotice(app: App): Promise<void> {
+  const more = typedMore(() => [Q.notice, Q.head]), head = Q.head;
   Q.nBusy = true; Q.nMsg = ""; Q.nBad = false; svSet("saving"); app.redraw();
   try {
     const r = await api<{ notice: string; updated_at: string }>("admSmsNoticeSave", { notice: Q.notice, base_at: Q.data!.updated_at ?? "", ...(Q.data!.sms_head_max !== undefined ? { head: Q.head } : {}) });
-    Q.notice = r.notice; Q.data!.sms_notice = r.notice; if (Q.data!.sms_head_max !== undefined) Q.data!.sms_head = Q.head; Q.data!.updated_at = r.updated_at; Q.nMsg = "저장했습니다."; svSet("saved", "문자 추가 안내를 저장했습니다.");
+    const kept = more(); // 저장하는 동안 더 쓴 글은 칸에 그대로 둔다
+    if (!kept) Q.notice = r.notice;
+    Q.data!.sms_notice = r.notice; if (Q.data!.sms_head_max !== undefined) Q.data!.sms_head = head; Q.data!.updated_at = r.updated_at; Q.nMsg = kept ? MORE : "저장했습니다."; svSet(kept ? "" : "saved", "문자 추가 안내를 저장했습니다.");
   } catch (e) {
     svSet("failed", errMsg(e)); Q.nBad = true;
     if (rejected(e)) {

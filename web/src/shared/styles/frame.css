@@ -202,9 +202,15 @@ main table.t:not(.rp-t):not(.rp-page table){width:100%}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:1%;white-space:nowrap}
 /* 넓은 표 상자(칸이 많은 표 — 총괄 msg_fb82cc9f1e7b): .tbox 에 .tbox-wide 를 붙이면 1599 아래에서 표 상자가 옆으로 밀리고, 1600 이상은 보통 상자처럼 밀지 않아 표 머리가 붙는다. 표시 없는 상자는 그대로(1099 아래만 밀림) */
 @media screen and (max-width:1599px){.tbox.tbox-wide{overflow-x:auto;max-width:100%}}
+/* 늘 상자 안에서 옆으로 넘기는 표: .tbox-roll = 처음부터(칸 수가 자료만큼 느는 표 — 선생님 한눈표의 회차), .fit-roll = 꺾고 줄여도 넓은 표에 table_fit.ts 가 단다. 첫 칸은 붙어 있다(table.g 는 제 .fx) */
+@media screen{
+  .tbox:is(.tbox-roll,.fit-roll){overflow-x:auto;max-width:100%}
+  .tbox.fit-roll>table.t :is(th,td):first-child:not([colspan]){position:sticky;left:0;z-index:1;box-shadow:inset -1px 0 0 var(--line)}
+  .tbox.fit-roll>table.t thead th:first-child:not([colspan]){z-index:3}
+}
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:auto;white-space:normal;word-break:keep-all} /* 여백을 줄여도 상자보다 넓은 표만(table_fit.ts) — 낱말 단위로 줄바꿈해 카드 안에. 칸 폭은 브라우저가 글 분량대로 나눔(내용 폭 1% 로 두면 칸마다 가장 좁게 꺾이고 남는 폭이 오른쪽 빈 칸으로 감) */
 main table.t.fit-wrap.fit-tight:not(.rp-t):not(.rp-page table) :is(th,td){padding-left:var(--sp-2) !important;padding-right:var(--sp-2) !important} /* 꺾고도 넓은 표: 여백 8px(table_fit.ts 가 칸에 직접 쓴 12px 보다 앞서게) */
-main table.t.fit-wrap.fit-any:not(.rp-t):not(.rp-page table) td{overflow-wrap:anywhere} /* 띄어쓰기 없는 긴 이름 때문에 그래도 넓은 표: 본문 글을 글자 사이에서도 꺾음(table_fit.ts) */
+main table.t.fit-wrap.fit-any:not(.rp-t):not(.rp-page table) td:not(.num){overflow-wrap:anywhere} /* 숫자 칸은 빼고 — 점수가 '66. / 8' 로 꺾였다(평가 반 명단 1280, 과목 8개). 그래도 넓으면 .fit-roll */ /* 띄어쓰기 없는 긴 이름 때문에 그래도 넓은 표: 본문 글을 글자 사이에서도 꺾음(table_fit.ts) */
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none}
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td).nw{white-space:nowrap} /* 꺾는 표에서도 짧은 이름 칸(센터·이름·학년)은 한 줄 — '센터 / 1'로 꺾이던 것(모의고사 종합성적 1707, 총괄 msg_2bb2779a0563 2) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{content:"";display:table-cell;border-bottom:1px solid var(--line2)}
@@ -399,6 +405,9 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
 /* 접은 왼쪽 목록 이름 띄움(shell/minitip.ts — 총괄 결정 msg_4cb28463b030): 아이콘 오른쪽, 세로 가운데 */
 .minitip{position:fixed;z-index:var(--z-pop);transform:translateY(-50%);padding:var(--sp-1) var(--sp-2);border-radius:var(--r-m);background:var(--head);color:var(--panel);font-size:var(--fs-s);font-weight:600;white-space:nowrap;pointer-events:none}
 .minitip[hidden]{display:none}
+/* 쓰는 칸 아래 알림(shared/ui/cell_tip.ts): 쓰는 동안 다른 분이 같은 칸을 바꿈 */
+.celltip{position:fixed;z-index:var(--z-pop);max-width:min(480px,calc(100vw - 16px));padding:var(--sp-1) var(--sp-2);border:1px solid var(--warn-line);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-s);font-weight:600;word-break:keep-all;pointer-events:none}
+.celltip[hidden]{display:none}
 /* 390 머리 줄 한 꼴(총괄 판정 102516 2): 센터 표시 · 보조 단추 · 주된 단추가 함께 있는 머리는 첫 줄 = 제목 + 센터(고르기 · 이름만) + 저장 표시(있으면 오른쪽),
    둘째 줄 = 보조 단추(왼쪽) · 주된 단추(오른쪽). 센터 표시 폭에 따라 줄 넘김이 달라지지 않게 줄을 늘 여기서 끊는다.
    보조 단추가 없는 머리(총괄 msg_e5e7a4d3bfdf 3)는 끊지 않는다 — 주된 단추가 제목 줄 오른쪽 끝에 들어가면 한 줄, 안 들어가면 다음 줄 오른쪽(.hrow .btn.pri margin-left:auto) */

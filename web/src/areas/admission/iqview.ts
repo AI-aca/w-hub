@@ -26,7 +26,7 @@ import { failView, loadingView } from "./loading";
 import { annotSave, answerBox, notesCard } from "./iqannot";
 import "./iq.css";
 import { UNASSIGNED } from "./fowords";
-import { asgTeacherCard } from "./assignments";
+import { asgAgain, asgTeacherCard } from "./assignments";
 import { admCrumb } from "./crumb";
 import { type AiBlock, aiWhy } from "./ailock";
 import { noPic, tailText } from "./nopic";
@@ -40,7 +40,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   const off = workOffPage(app, sid, tid);
   if (off) return off;
   // 앞 학생 요청을 기다리지 않는다(불러오는 열쇠 = 등록 번호, 검수 Es150)
-  if ((Q.tid !== tid || (!Q.data && !Q.err) || away) && Q.loadingTid !== tid) { away = false; void load(app, tid); }
+  if ((Q.tid !== tid || (!Q.data && !Q.err) || away) && Q.loadingTid !== tid) { if (away) asgAgain(); away = false; void load(app, tid); }
   const d = Q.data;
   if (Q.err && Q.tid === tid) return failView(app, "예상질문을 열 수 없습니다", Q.err, () => retry(app, tid));
   if (!d || d.track_id !== tid) return loadingView(app, sid, "면접 예상질문", tid);

@@ -6,6 +6,7 @@ import type { DialogHandle } from "../../shared/ui/dialog";
 import type { SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { moreNote, typedMore } from "../../shared/ui/typed_more";
 import { CAT_KO, CAT_NAME, CAT_TEXT } from "./exwords";
 import { flow } from "./flow";
 
@@ -15,10 +16,10 @@ export interface ExEdit { edit: number; editCat: string; editText: string; editE
 
 /** 사례 고치기 창(뼈대 9절 — 한 줄 고치고 목록으로 돌아오는 짧은 일). 저장은 창을 연 그 사례(x.id)로만 간다 */
 let exDlg: DialogHandle | null = null;
-let X: ExEdit, reload: () => Promise<void>;
+let X: ExEdit, reload: () => Promise<void>, kept = false;
 const rdx = () => { exDlg?.redraw(); flow.redraw(); };
 export function openExEdit(x: ExRow, st: ExEdit, load: () => Promise<void>): void {
-  X = st; reload = load;
+  X = st; reload = load; kept = false;
   X.edit = x.id; X.editCat = x.category; X.editText = x.content; X.editErr = ""; X.clash = "";
   // 저장 중에 닫으면 '저장은 끝까지 됩니다'라고 묻는다(닫은 뒤 같은 줄을 다시 열어 옛 판으로 저장하는 길도 이 물음으로 막음)
   exDlg = openDialog("사례 고치기", () => editBox(x), { leave: savingLeave(() => X.sv === "saving"), onClose: () => { exDlg = null; X.edit = 0; X.editErr = ""; flow.redraw(); } });
@@ -27,10 +28,13 @@ export function openExEdit(x: ExRow, st: ExEdit, load: () => Promise<void>): voi
 /** 고치기 저장(SV2 낙관적 잠금): 읽은 ver 를 보낸다. 그새 다른 선생님이 고쳤으면(409) 덮어쓰지 않고 최신 목록을 다시 읽어 알리며, 거절된 글은 칸에 남기지 않는다(편집 칸을 닫고 서버 글을 보임).
  *  409 중 '같은 내용이 이미 있음'은 ver 가 그대로라 고치던 글을 둔다 */
 async function saveEdit(x: ExRow): Promise<void> {
-  X.sv = "saving"; X.svMsg = ""; X.clash = ""; X.editErr = ""; rdx();
+  const more = typedMore(() => [X.editCat, X.editText]);
+  X.sv = "saving"; X.svMsg = ""; X.clash = ""; X.editErr = ""; kept = false; rdx();
   try {
     const r = await api<{ ver: number }>("admExUpdate", { id: x.id, ver: x.ver, category: X.editCat, content: X.editText });
-    x.ver = r.ver; X.sv = "saved"; X.svMsg = "사례를 고쳤습니다."; exDlg?.close(); toast("고쳤습니다.", "ok"); await reload(); // 바쁨을 끈 뒤 닫기
+    x.ver = r.ver; X.sv = "saved"; X.svMsg = "사례를 고쳤습니다.";
+    if (X.edit === x.id && more()) { kept = true; X.sv = ""; X.svMsg = ""; rdx(); } else exDlg?.close(); // 저장하는 동안 더 쓴 글이 있으면 닫지 않는다
+    toast("고쳤습니다.", "ok"); await reload(); // 바쁨을 끈 뒤 닫기
   } catch (e) {
     const st = e instanceof ApiError ? e.status : 0, msg = errMsg(e);
     X.sv = "failed"; X.svMsg = msg;
@@ -46,7 +50,7 @@ function editBox(x: ExRow): TemplateResult {
     <label class="fld full"><span>분류</span><select aria-label="고칠 분류" .value=${live(X.editCat)} @change=${(e: Event) => { X.editCat = (e.target as HTMLSelectElement).value; }}>
       ${[...CAT_TEXT, ...CAT_NAME].map((c) => html`<option value=${c} ?selected=${X.editCat === c}>${CAT_KO[c]}</option>`)}</select></label>
     <label class="fld full"><span>내용</span><textarea ${grow()} aria-label="고칠 내용" .value=${live(X.editText)} @input=${(e: Event) => { X.editText = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
-    ${X.editErr ? html`<div class="note full" role="alert" style="color:var(--bad)">${X.editErr}</div>` : nothing}
+    ${X.editErr ? html`<div class="note full" role="alert" style="color:var(--bad)">${X.editErr}</div>` : nothing}${moreNote(kept)}
   </div></div>
   <div class="df"><div class="sp"></div><button class="btn" @click=${() => exDlg?.cancel()}>취소</button>
     <button class="btn pri" ?disabled=${X.sv === "saving"} @click=${() => saveEdit(x)}>저장</button></div>`;

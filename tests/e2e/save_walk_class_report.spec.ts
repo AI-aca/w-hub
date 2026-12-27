@@ -115,12 +115,14 @@ test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 
   await expect(d).toHaveCount(0);
   expect(await follows(), "다시 눌러도 하나").toEqual(["가상 전화 상담"]);
   await page.reload();
-  const line = (p: Page) => low(p).first().locator(".lg-line", { hasText: "가상 전화 상담" });
+  const line = (p: Page) => low(p).first().locator(".lg-x", { hasText: "가상 전화 상담" });
   await expect(line(page), "새로 고쳐도 그대로").toBeVisible({ timeout: 45_000 });
   const b = await secondWindow(browser, "owner@test.kr", care);
   await expect(line(b)).toBeVisible({ timeout: 30_000 });
+  const recs = (p: Page) => p.getByRole("dialog", { name: /^조치 기록 보기/ });
   const del = async (p: Page) => {
-    await line(p).getByRole("button", { name: "기록 삭제" }).click();
+    if (!await recs(p).count()) await low(p).first().getByRole("button", { name: /기록 \d+건 보기$/ }).click();
+    await recs(p).getByRole("button", { name: /기록 삭제$/ }).click();
     await dlg(p, "기록 삭제").getByRole("button", { name: "삭제" }).click();
   };
   for (const how of ["500", "cut"] as const) {
@@ -129,7 +131,7 @@ test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 
     await expect.poll(() => f.hit.length).toBeGreaterThan(0);
     f.off();
     await noFalseSaved(page, /삭제했습니다/);
-    await expect(line(page).getByRole("button", { name: "기록 삭제" })).toBeEnabled();
+    await expect(recs(page).getByRole("button", { name: /기록 삭제$/ })).toBeEnabled();
   }
   expect(await follows(), "실패하는 동안 그대로").toHaveLength(1);
   await sent(page, "followupDelete", () => del(page));
@@ -265,6 +267,26 @@ test("리포트 발송 기록: 서버 오류면 '저장 안 됨' · 쓴 값 남�
   await page.reload();
   await expect(page.getByLabel(day), "새로 고쳐도 그대로").toHaveValue("2026-04-02", { timeout: 45_000 });
   await expect(page.getByLabel(memo)).toHaveValue("가상 메모");
+});
+
+test("다시 열면 새로 받음(12-27): 다른 메뉴에 있는 동안 다른 분이 고친 발송 메모가 보임 · 학생 리포트 · 평가도 새로 부름", async ({ page, request }) => {
+  await openAs(page, "owner@test.kr", url(`reportsend/${S.cls}/1`));
+  const memo = page.getByLabel("가상걷기일 메모"), go = (h: string) => page.evaluate((x) => { location.hash = x; }, h), away = async () => { await go("/weiz/students"); await expect(page.locator(".main h1")).toHaveText(/학생/); await page.waitForTimeout(500); };
+  await expect(memo).toHaveValue("가상 메모", { timeout: 30_000 });
+  await away();
+  const s0 = (await extra(request)).sends.find((s: J) => s.note === "가상 메모");
+  await call(request, "sendSave", { term_id: S.term, student_id: S.stu["가상걷기일"], kind: "report", k: 1, field: "note", value: "다른 분 메모", ver: s0.ver, from: "가상 메모" });
+  await go(url(`reportsend/${S.cls}/1`).slice(2));
+  await expect(memo).toHaveValue("다른 분 메모", { timeout: 30_000 });
+  // 앞 요청이 도는 동안 다시 열면 같은 요청으로 합쳐진다(api.ts) — 다 끝난 뒤에 나간다
+  let busy = 0; page.on("request", () => { busy++; }); for (const e of ["requestfinished", "requestfailed"] as const) page.on(e as "requestfinished", () => { busy--; });
+  for (const [p, act] of [[`report/${S.cls}/1`, "reportData"], [`dash/${S.cls}`, "evalClass"]]) {
+    await go(url(p).slice(2)); await expect(page.locator(".loading")).toHaveCount(0, { timeout: 30_000 });
+    await page.waitForTimeout(300); await expect.poll(() => busy, { timeout: 30_000 }).toBeLessThanOrEqual(0);
+    await away();
+    const again = page.waitForRequest((r) => (r.postData() ?? "").includes(`"${act}"`), { timeout: 30_000 });
+    await go(url(p).slice(2)); await again;
+  }
 });
 
 test("학기 모의고사 풀기: 묻기 · 서버 오류·끊김이면 남음 · 두 창 — 다른 창이 바꾼 회차는 풀지 않고 안내 → 풀기 · 새로 고쳐도 없음(점수는 남음)", async ({ page, request }) => {

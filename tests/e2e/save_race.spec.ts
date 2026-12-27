@@ -3,6 +3,7 @@
 //   · 온라인 진단 응시: 단답 글 → 곧바로 다음 문항 · 복수 정답 둘 · 한 정답 · 서술형 글 → 곧바로 [제출] — 제출된 답(DB)이 화면에서 한 그대로인가
 //   · 학생 링크 자소서: [저장하기] 뒤 저장이 도는 동안 더 쓴 글이 저장이 끝난 뒤에도 칸에 남는가(고치기 전: 저장한 글로 되돌아가 더 쓴 글이 사라짐)
 //   · 학생 링크 공통과제 답 · 선생님 자소서 편집창: 위와 같음
+//   · 학생 링크 메모 · 예상질문 답, 입시 설정 공통면접질문, 일일보고 설정: 위와 같음(내신 새 줄 일의 같은 꼴 찾기, 12-27)
 // 자료는 모두 가상. 영역은 이 시험 DB 에서만 켠다.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -37,7 +38,7 @@ async function slow(page: Page, actions: string[], ms = 2000) {
 
 test.beforeAll(() => {
   resetDb();
-  sql(`update core.workspace_areas set ready = true where area in ('admission', 'bank', 'scores_diag') and workspace_id = '${WS}'`);
+  sql(`update core.workspace_areas set ready = true where area in ('admission', 'bank', 'scores_diag', 'daily') and workspace_id = '${WS}'`);
 });
 test.afterAll(async () => { await db.end(); });
 
@@ -162,4 +163,108 @@ test("선생님 자소서 편집창(저장 2초 늦춤): [저장하기] 뒤 저�
   await page.waitForTimeout(1000); // 저장 뒤 다시 읽기까지 그려진 뒤
   await expect(ta, "저장 중에 더 쓴 글이 남음").toHaveValue("가상 선생님이 고친 글. 저장 중에 더 고침.");
   await shot(page, "03_선생님편집창_저장중_더쓴글_남음");
+});
+
+test("학생 링크 메모(저장 2초 늦춤): [메모 저장] 뒤 저장이 도는 동안 더 쓴 메모가 남음 → 다시 저장하면 서버에도", async ({ page }) => {
+  test.setTimeout(300_000);
+  await prepare(page);
+  await page.goto(`/?student=${encodeURIComponent(S.link)}`);
+  await idle(page);
+  await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
+  const ta = page.getByLabel("학생 메모 글");
+  await ta.fill("가상 메모.");
+  await slow(page, ["stuMemoSave"]);
+  const reread = page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes('"stuEssayGet"'));
+  await page.getByRole("button", { name: "메모 저장" }).click();
+  await ta.fill("가상 메모. 저장 중에 더 쓴 메모.");
+  await expect(page.locator("#toasts")).toContainText("메모를 저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다.");
+  await (await reread).finished();
+  await page.waitForTimeout(1000); // 다시 읽은 것이 그려진 뒤
+  await expect(ta, "저장 중에 더 쓴 메모가 남음").toHaveValue("가상 메모. 저장 중에 더 쓴 메모.");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.getByRole("button", { name: "메모 저장" }).click();
+  await expect(page.locator("#toasts .toast").last()).toHaveText(/메모를 저장했습니다\.(?! 저장하는)/);
+  await page.reload(); await idle(page);
+  await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
+  await expect(page.getByLabel("학생 메모 글")).toHaveValue("가상 메모. 저장 중에 더 쓴 메모.");
+});
+
+test("학생 링크 예상질문 답(저장 2초 늦춤): [답 저장] 뒤 저장이 도는 동안 더 쓴 답이 남음 → 다시 저장하면 서버에도", async ({ page }) => {
+  test.setTimeout(300_000);
+  const qs = [{ qNum: "1", mainCategory: "가상 대분류", subCategory: "가상 중분류", subTitle: "가상 소제목", mainQuestion: "가상 면접 질문입니다?", intention: "가상 의도", tailQuestions: [] }];
+  await db`insert into admission.interviews (track_id, kind, questions_json, model, created_by) values (${S.tid}, 'ps', ${db.json(qs)}, 'test-model', 'owner@test.kr')`;
+  const ans = async () => (await db`select answer from admission.interview_answers where track_id = ${S.tid} and kind = 'ps'`).map((x) => x.answer);
+  await prepare(page);
+  await page.goto(`/?student=${encodeURIComponent(S.link)}`);
+  await idle(page);
+  await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "과제 및 예상질문 연습" }).click();
+  await page.locator(".card, li, tr, div").filter({ hasText: /자소서 기반/ }).last().waitFor();
+  await page.getByRole("button", { name: "연습하기" }).last().click();
+  const ta = page.getByLabel("내 답", { exact: true });
+  await ta.fill("가상 답.");
+  await slow(page, ["stuIqSave"]);
+  const save = async () => { await page.getByRole("button", { name: "답 저장" }).click(); await dlg(page, "답 저장").getByRole("button", { name: "저장" }).click(); };
+  await save();
+  await ta.fill("가상 답. 저장 중에 더 쓴 답.");
+  await expect(page.locator("#toasts")).toContainText("저장했습니다. 저장하는 동안 더 쓴 답은 아직 저장 전입니다.");
+  await page.waitForTimeout(500);
+  await expect(ta, "저장 중에 더 쓴 답이 남음").toHaveValue("가상 답. 저장 중에 더 쓴 답.");
+  expect(await ans()).toEqual(["가상 답."]);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await save();
+  await expect.poll(ans).toEqual(["가상 답. 저장 중에 더 쓴 답."]);
+});
+
+test("입시 설정 공통면접질문(저장 2초 늦춤): [저장] 뒤 저장이 도는 동안 더 고친 질문이 새로 받은 글로 덮이지 않음 → 다시 저장하면 서버에도", async ({ page }) => {
+  test.setTimeout(300_000);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto(`/#/${WS}/interview/settings`);
+  await idle(page);
+  await page.getByRole("tablist", { name: "면접 설정 갈래" }).getByRole("tab", { name: "공통면접질문" }).click();
+  const ciq = page.getByRole("main").getByLabel("공통면접질문", { exact: true });
+  await ciq.getByRole("button", { name: "+ 1문항" }).click();
+  const q = ciq.getByLabel("1번째 질문", { exact: true });
+  await q.fill("가상 공통 질문");
+  await slow(page, ["admCiqSave"]);
+  const reread = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"admCiqGet"'));
+  await ciq.getByRole("button", { name: "저장", exact: true }).click();
+  await q.fill("가상 공통 질문을 더 고침");
+  await (await reread).finished();
+  await page.waitForTimeout(500);
+  await expect(q, "저장 중에 더 고친 질문이 남음").toHaveValue("가상 공통 질문을 더 고침");
+  await expect(ciq).toContainText("저장하는 동안 더 고친 내용은 아직 저장 전입니다.");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await ciq.getByRole("button", { name: "저장", exact: true }).click();
+  await dlg(page, "질문 삭제").getByRole("button", { name: "저장" }).click(); // 앞 글이 바뀌므로 먼저 묻는다
+  await expect(ciq.getByRole("status")).toHaveText("저장했습니다.");
+  await page.reload(); await idle(page);
+  await page.getByRole("tablist", { name: "면접 설정 갈래" }).getByRole("tab", { name: "공통면접질문" }).click();
+  await expect(page.getByRole("main").getByLabel("1번째 질문", { exact: true })).toHaveValue("가상 공통 질문을 더 고침");
+});
+
+test("일일보고 설정 유형 안내 글(저장 2초 늦춤): 칸을 떠나 저장이 도는 동안 돌아와 더 쓴 글이 남고, 떠나면 저장", async ({ page }) => {
+  test.setTimeout(300_000);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto(`/#/${WS}/daily/settings`);
+  await idle(page);
+  const ta = page.getByLabel("유형 안내 글"), st = page.locator(".hsave .savest, .savest").first();
+  await slow(page, ["dailySettingsSave"]);
+  await ta.fill("가상 안내.");
+  await ta.blur();
+  await ta.click();
+  await page.keyboard.press("Control+End");
+  const answered = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"dailySettingsSave"'));
+  await page.keyboard.type(" 더 쓴 안내.");
+  await (await answered).finished();
+  await page.waitForTimeout(500);
+  await expect(ta, "저장 중에 더 쓴 글이 남음").toHaveValue("가상 안내. 더 쓴 안내.");
+  await ta.blur();
+  await expect(st).toHaveText("저장 중…");
+  await expect(st).toHaveText("저장됨");
+  await page.reload(); await idle(page);
+  await expect(page.getByLabel("유형 안내 글")).toHaveValue("가상 안내. 더 쓴 안내.");
 });

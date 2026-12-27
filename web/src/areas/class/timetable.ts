@@ -9,6 +9,7 @@ import { sendKeys } from "../../shared/core/resend";
 import { go, href } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { ask, busyFlag, errMsg, mdw, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { badNum } from "../../shared/ui/numguard";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
@@ -76,7 +77,7 @@ function editCell(title: string, cur: Cell | undefined, classId: number, onSave:
   </div></div><div class="df">
     <button class="btn bad" ?disabled=${st.busy} @click=${() => run(null, close, redraw)}>칸 비우기</button><div class="sp"></div>
     <button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${st.busy} @click=${() => run({ ...f }, close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy) });
+    <button class="btn pri" ?disabled=${st.busy} @click=${() => run({ ...f }, close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
 }
 
 /** 줄 삭제(시간대 · 회차): 창을 연 때 본 판을 보내, 그사이 다른 분이 시각이나 반 칸을 고쳤으면 서버가 지우지 않는다(409).
@@ -106,7 +107,7 @@ function editSlot(app: App, s: Slot | null): void {
       const b = { id: s?.id, ver: base.row()?.ver, ...f, ...(s ? {} : { cells: [] }) }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠 — 칸은 따로 저장)
       if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.", sent, told(redraw)))) { KEYS.done(b); close(); }
       else { base.settle(b.ver); redraw(); }
-    }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
+    }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
 
 /** 새 시간대·새 회차의 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 눌러도 같은 내용이면 서버가 또 만들지 않는다 */
@@ -146,14 +147,14 @@ function batchCreate(app: App): void {
     <p class="note" style="margin-top:0">시간표 › 요일 틀을 고른 날짜에 그대로 복사해 날짜별 회차에 회차를 만듭니다. 같은 이름의 주차가 진도에 없으면 같이 만듭니다(주간 기록에 바로 나옴).</p>
     <div class="form"><label class="fld full"><span>주차 이름</span><input .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; redraw(); }}></label>
     ${days.map((d) => html`<label class="fld"><span>${WD[d]}요일 날짜</span><input type="date" @input=${(e: Event) => { f.dates[String(d)] = (e.target as HTMLInputElement).value; redraw(); }}></label>`)}
-    <label class="fld"><span>몇 주</span><input type="number" min="1" max=${WEEKS_MAX} step="1" value="1" @input=${(e: Event) => { f.weeks = Number((e.target as HTMLInputElement).value); redraw(); }}></label>
+    <label class="fld"><span>몇 주</span><input type="number" min="1" max=${WEEKS_MAX} step="1" value="1" @input=${(e: Event) => { if (badNum(e)) return; f.weeks = Number((e.target as HTMLInputElement).value); redraw(); }}></label>
   </div>${plan()}<p class="note">날짜는 첫 주 것만 고릅니다. 2 이상이면 다음 주부터 7일씩 뒤로, 주차 숫자도 하나씩 올려 만듭니다. 시간표에 휴강으로 적은 날은 건너뜁니다(그 주 수업이 모두 휴강이면 주차 숫자를 쓰지 않음).</p></div><div class="df"><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       if (days.some((d) => !f.dates[String(d)])) { toast("모든 요일의 날짜를 고르세요.", "bad"); return; }
       if (!weeksOk()) { toast(`몇 주는 1~${WEEKS_MAX} 사이 정수로 넣어 주세요.`, "bad"); return; }
       if (await sv.run(redraw, (sent) => call(app, "sessionsFromSlots", f, (r) => weekMsg(span((r.labels as string[] | undefined) ?? [f.week_label]), Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0), (r.skipped as string[] | undefined) ?? [],
         r.labels && (r.labels as string[]).length < f.weeks ? partOf(f.weeks, (r.labels as string[]).length, span(r.labels as string[])) : ""), sent))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
-    }}>복사해 만들기</button></div>`, { leave: savingLeave(() => sv.busy) });
+    }}>복사해 만들기</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
 
 /** 반 · 과목이 없으면 시간대 · 회차를 넣어도 칸(반 × 과목)이 없다 — [+ 시간대 추가] · [+ 회차 추가]를 흐리게 하고 본문은 설정으로 가는 길(총괄 12-23) */
@@ -211,7 +212,7 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
   </div></div><div class="df">
     ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} ${s.cells.length ? `줄과 반 칸 ${s.cells.length}개를` : "줄을"} 삭제할까요?${s.mock ? ` ${EV} 회차라 이 회차의 회차별 만점도 함께 삭제됩니다.` : ""} 성적이 들어간 회차는 삭제되지 않습니다. 삭제한 줄은 [바뀐 내역]에 남습니다.`, "삭제")) await delRow(app, "sessionDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { const v = base.row()?.ver; if (await saveSession(app, s, f, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
+    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { const v = base.row()?.ver; if (await saveSession(app, s, f, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
 
 /** 회차 저장. 주차 이름을 바꿨고 같은 주차의 다른 회차가 있으면 같이 바꿀지 묻는다(평가는 주차 이름으로 한 주를 묶음 — 한 줄만 바뀌면 같은 주가 둘로 갈라짐). */
@@ -345,7 +346,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
       ${mineRows.length ? table(mineRows, tCols, TST, { redraw: () => app.redraw(), narrow: ["date"] }) : html`<div class="empty">이 학기에 맡은 수업이 없습니다.</div>`}
     </div>
     ${phone ? nothing : html`<div class="card" style="margin-top:var(--sp-4)"><div class="ch"><h3>한눈표</h3><div class="sp"></div><span class="note">반 × 회차, 맡은 칸에 과목</span></div>
-      <div class="tbox"><table class="t wide" aria-label="선생님 한눈표">
+      <div class="tbox tbox-roll"><table class="g" style="width:100%" aria-label="선생님 한눈표">
         <thead><tr><th class="fx" style="left:0">반</th>${ss.map((s, i) => html`<th title=${dlabel(s.on_date)}>${i + 1}</th>`)}</tr></thead>
         <tbody>${cls.map((c) => html`<tr><td class="fx c" style="left:0">${c.name}</td>${ss.map((s) => { const x = s.cells.find((y) => y.class_id === c.id && y.staff_id === sid);
           return html`<td class="c">${x ? html`<span class="sj" data-sj=${sjKey(x.subject_id)}>${subjName(x.subject_id) || "●"}</span>` : "-"}</td>`; })}</tr>`)}</tbody>

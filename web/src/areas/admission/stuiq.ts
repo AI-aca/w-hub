@@ -187,13 +187,13 @@ async function save(): Promise<void> {
     // 서버가 받은 답을 이 화면의 원본으로(다시 불러오지 않음 — 그사이 남이 저장한 것을 몰래 섞지 않게), 새 저장 시각을 다음 base_at 으로
     const d = Q.data!;
     for (const it of items) {
-      const a = d.answers.find((x) => mine(x) && x.title === it.title);
+      const now = draft(it.title), a = d.answers.find((x) => mine(x) && x.title === it.title);
       if (a) a.answer = it.answer; else d.answers.push({ kind: k, basis: b, title: it.title, answer: it.answer });
-      delete Q.drafts[it.title];
+      if (now === it.answer) delete Q.drafts[it.title]; else Q.drafts[it.title] = now; // 저장하는 동안 더 쓴 답은 남긴다
     }
     if (r.answers_updated_at !== undefined) d.answers_updated_at = { ...d.answers_updated_at, [key]: r.answers_updated_at };
     Q.st = "saved";
-    toast("작성하신 모든 답을 저장했습니다.", "ok");
+    toast(items.some((it) => Q.drafts[it.title] !== undefined) ? "저장했습니다. 저장하는 동안 더 쓴 답은 아직 저장 전입니다." : "작성하신 모든 답을 저장했습니다.", items.some((it) => Q.drafts[it.title] !== undefined) ? "warn" : "ok");
   } catch (e) {
     const x = e as { status?: number; code?: string };
     Q.st = "failed";

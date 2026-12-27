@@ -7,6 +7,7 @@ import postgres from "postgres";
 import { assertLiveOk, extract, load, resolveTarget } from "../../tools/migrate/run.ts";
 import { mask } from "../../tools/migrate/conn.ts";
 import job from "../../tools/migrate/jobs/mock_exams.ts";
+import classImportJob from "../../tools/migrate/jobs/class_import.ts";
 import dailyJob from "../../tools/migrate/jobs/daily.ts";
 import { JOBS } from "../../tools/migrate/jobs/index.ts";
 import promptsJob from "../../tools/migrate/jobs/ysie_prompts.ts";
@@ -204,17 +205,17 @@ Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실�
   });
 
   await t.step("전수: --apply 만으로 실서버에 들어가는 옮기기가 하나도 없음(도구·작업을 모두 셈)", () => {
-    // 실서버에 쓸 수 있는 명령 줄 도구는 이 여섯뿐이고, 저마다 접속 전에 막는다. 새 도구가 생기면 여기서 실패 → 막기를 달고 목록에 더한다
+    // 실서버에 쓸 수 있는 명령 줄 도구는 이 일곱뿐이고, 저마다 접속 전에 막는다. 새 도구가 생기면 여기서 실패 → 막기를 달고 목록에 더한다
     const GUARD: Record<string, RegExp> = {
-      "daily.ts": /if \(apply\) assertLiveOk\(/, "diag.ts": /assertDiagLiveOk\(/, "diag_media_cli.ts": /storeFrom\(args, /,
+      "class_import.ts": /if \(apply\) assertLiveOk\(/, "daily.ts": /if \(apply\) assertLiveOk\(/, "diag.ts": /assertDiagLiveOk\(/, "diag_media_cli.ts": /storeFrom\(args, /,
       "record_files_copy.ts": /\(cmd === "copy" \|\| apply\) && \(looksLive\(/, "run.ts": /cmd === "run" && apply\) assertLiveOk\(/, "ysie_prompts.ts": /cmd === "run" && apply\) assertLiveOk\(/,
     };
     const dir = new globalThis.URL("tools/migrate/", ROOT), text = (f: string) => Deno.readTextFileSync(new globalThis.URL(f, dir));
     const tools = [...Deno.readDirSync(dir)].filter((x) => x.isFile && x.name.endsWith(".ts") && text(x.name).includes('"--apply"')).map((x) => x.name).sort();
     eq(tools, Object.keys(GUARD).sort());
     for (const f of tools) ok(GUARD[f].test(text(f)), `${f}: 실서버 막기가 보이지 않음`);
-    const all = [...JOBS, dailyJob, promptsJob];
-    eq(all.length, 10);
+    const all = [...JOBS, classImportJob, dailyJob, promptsJob];
+    eq(all.length, 11);
     for (const j of all) {
       ok(j.prodConfirm || j.liveConfirm, `${j.id}: 실서버 막기 없음`);
       for (const to of ["cli:bwohwhsrwasaykydjhkh", "cli:unknown", "postgres://u@db.example.com:5432/postgres"]) {
@@ -223,7 +224,7 @@ Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실�
       }
       assertLiveOk(j, URL, ["--apply"]); // 시험 DB 는 막지 않음
     }
-    eq(all.filter((j) => j.prodConfirm).map((j) => j.id).sort(), ["mock_exams", "mock_users", "naesin_papers", "naesin_results", "weiz2028"]);
+    eq(all.filter((j) => j.prodConfirm).map((j) => j.id).sort(), ["class_import", "mock_exams", "mock_users", "naesin_papers", "naesin_results", "weiz2028"]);
   });
 
   await t.step("명령 줄: mock_users·weiz2028·naesin_papers·naesin_results 도 두 가지가 다 있어야 하고, 없으면 CLI 를 부르기 전에 멈춤", async () => {

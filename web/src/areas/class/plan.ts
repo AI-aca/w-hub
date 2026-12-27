@@ -23,7 +23,7 @@ const V: Record<Cat, { mode: "subject" | "class"; pick: number }> = { 수학: { 
 const D = drafts(); // 고치는 중인 칸의 글(shared/ui/drafts.ts)
 
 const key = (w: number, s: number, c: number) => `${w}:${s}:${c}`;
-const qk = (w: number, s: number, c: number, f: "content" | "important") => `plan:${key(w, s, c)}:${f}`;
+const qk = (w: number, s: number, c: number, f: "content") => `plan:${key(w, s, c)}:${f}`;
 const find = (w: number, s: number, c: number): Curr | undefined => S.term!.curriculum.find((x) => x.week_id === w && x.subject_id === s && x.class_id === c);
 interface CurrResp { ok: boolean; conflict?: boolean; ver: number; value: unknown }
 
@@ -34,27 +34,27 @@ function put(w: number, s: number, c: number, patch: Partial<Curr>): void {
   else S.term!.curriculum.push({ week_id: w, subject_id: s, class_id: c, content: "", important: false, ver: 0, updated_at: "", updated_by: "", ...patch });
 }
 
-/** 칸 하나 저장(진도 글 또는 중요 표시). before = 그 칸을 고치기 전에 본 값 */
-function saveField(app: App, w: Week, s: number, c: number, name: string, f: "content" | "important", value: string | boolean, before: string | boolean, done?: { ok: () => void; drop: () => void }): void {
+/** 칸 하나 저장(진도 글). before = 그 칸을 고치기 전에 본 값. 중요 표시(important)는 화면에서 뺐다(원장님 12-27 항목 208) — DB 의 값은 그대로 둔다 */
+function saveField(app: App, w: Week, s: number, c: number, name: string, value: string, before: string, done: { ok: () => void; drop: () => void }): void {
   void cellSave({
-    app, screen: "plan", key: qk(w.id, s, c, f), label: `${w.label} ${name} ${f === "content" ? "진도" : "중요 표시"}`,
-    raw: f === "content" ? String(value) : value ? "중요" : "", before,
+    app, screen: "plan", key: qk(w.id, s, c, "content"), label: `${w.label} ${name} 진도`,
+    raw: value, before,
     put: async (from) => {
-      const r = await api<CurrResp>("currSave", { week_id: w.id, subject_id: s, class_id: c, field: f, value, from });
+      const r = await api<CurrResp>("currSave", { week_id: w.id, subject_id: s, class_id: c, field: "content", value, from });
       if (r.conflict) return { conflict: r.value };
-      put(w.id, s, c, { [f]: r.value, ver: r.ver });
+      put(w.id, s, c, { content: String(r.value ?? ""), ver: r.ver });
       return { value: r.value };
     },
-    show: (v) => (f === "content" ? String(v ?? "") : v === true || v === "중요" ? "중요 표시" : "표시 없음"),
-    set: (v) => put(w.id, s, c, { [f]: f === "content" ? String(v ?? "") : v === true }),
-    ok: done?.ok, drop: done?.drop,
+    show: (v) => String(v ?? ""),
+    set: (v) => put(w.id, s, c, { content: String(v ?? "") }),
+    ok: done.ok, drop: done.drop,
   });
 }
 /** 칸 글 저장(change): 저장이 끝나면 그 칸의 보관 글을 정리한다 */
 function saveText(app: App, w: Week, s: number, c: number, name: string, el: HTMLTextAreaElement): void {
   const k = key(w.id, s, c), v = el.value;
   D.sending(k);
-  saveField(app, w, s, c, name, "content", v, find(w.id, s, c)?.content ?? "", { ok: () => D.saved(k, v), drop: () => D.drop(k) });
+  saveField(app, w, s, c, name, v, find(w.id, s, c)?.content ?? "", { ok: () => D.saved(k, v), drop: () => D.drop(k) });
 }
 
 function editWeek(app: App, cat: Cat, w: Week | null): void {
@@ -66,7 +66,7 @@ function editWeek(app: App, cat: Cat, w: Week | null): void {
   </div></div><div class="df">
     ${w ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도${((n) => n ? ` ${n}칸을` : "를")(S.term!.curriculum.filter((x) => x.week_id === w.id && x.content.trim()).length)} 모두 삭제할까요? 삭제한 진도 글은 [바뀐 내역]의 주차 삭제 줄에 남습니다.`, "삭제") && await sv.run(redraw, (sent) => call({ category: cat, id: w.id, remove: true }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (await sv.run(redraw, (sent) => call({ category: cat, id: w?.id, label: f.label }, "저장했습니다.", sent))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
+    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (await sv.run(redraw, (sent) => call({ category: cat, id: w?.id, label: f.label }, "저장했습니다.", sent))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
 
 /** 글 칸 키보드: 글 안에서 위·아래 줄로 옮길 수 있으면 그쪽이 먼저, Shift+Enter 는 줄바꿈. 마지막 줄 Enter 는 칸을 벗어나 저장 */
@@ -108,24 +108,21 @@ export function planMain(app: App, cat: Cat): TemplateResult {
     const [s, k] = sc(col.id), can1 = canCol(col.id);
     const cur = find(w.id, s, k);
     const dk = key(w.id, s, k), saved = heldRaw(qk(w.id, s, k, "content")) ?? cur?.content ?? "";
-    const imp = cur?.important ?? false;
-    const busy = sendingCell(qk(w.id, s, k, "content")) || sendingCell(qk(w.id, s, k, "important"));
-    return html`<td class="txt l ${imp ? "imp" : ""} ${busy ? "saving" : ""}" style=${mine && !can1 && !imp ? "background:var(--neutral-soft)" : nothing}>
+    const busy = sendingCell(qk(w.id, s, k, "content"));
+    return html`<td class="txt l ${busy ? "saving" : ""}" style=${mine && !can1 ? "background:var(--neutral-soft)" : nothing}>
       <textarea ${grow()} aria-label=${`${w.label} ${col.name}`} aria-invalid=${heldInv(qk(w.id, s, k, "content"))} ?readonly=${!can1} title=${ed && !can1 ? `담당 ${who(col.id)}` : nothing} data-gr=${r} data-gc=${ci} .value=${live(D.value(dk, saved))}
         @input=${D.input(dk)} @blur=${D.blur(dk, saved)} @keydown=${(e: KeyboardEvent) => move(e, r, ci)}
         @change=${(e: Event) => saveText(app, w, s, k, col.name, e.target as HTMLTextAreaElement)}></textarea>
-      </td><td class="c imp-c">${can1 ? html`<button class="btn sm" style=${imp ? "background:var(--mock-soft);border-color:currentColor;color:var(--warn)" : ""} aria-label=${`${col.name} ${w.label} 중요`} aria-pressed=${imp ? "true" : "false"}
-        @click=${() => saveField(app, w, s, k, col.name, "important", !imp, imp)}>중요</button>` : imp ? "중요" : "-"}</td>`;
+      </td>`;
   };
   const grid = !weeks.length || !cols.length || !v.pick
     ? html`<div class="card"><div class="empty">${!cols.length || !opts.length ? html`${cat} 과목이나 반이 없습니다.${setupGo(app, "과목·반")}` : `주차가 없습니다. ${ed ? "‘+ 주차 추가’를 누르세요." : ""}`}</div></div>`
     : inputGrid({
       label: `${cat} 진도 표`, cls: "plan", style: "width:100%",
-      // 머리 두 줄(rowspan 없이 — 위 줄 빈 칸): 반(과목)마다 진도 · 중요. 주차 [고치기]는 맨 오른쪽(머리 "고치기" — 다른 표와 같은 이름)(짜임 12-20 (1)~(4))
-      head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th>${cols.map((c) => html`<th colspan="2">${c.name}${mine ? html`<div class="note">담당 ${who(c.id)}</div>` : nothing}</th>`)}${ed ? html`<th style="border-bottom:0"></th>` : nothing}</tr>
-        <tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map(() => html`<th class="l" style="min-width:160px">진도</th><th style="width:1%">중요</th>`)}${ed ? html`<th style="width:1%">고치기</th>` : nothing}</tr>`,
+      // 머리 한 줄: 반(과목) 이름마다 진도 글 칸 하나([중요] 칸은 뺌 — 원장님 12-27 항목 208). 주차 [고치기]는 맨 오른쪽(머리 "고치기" — 다른 표와 같은 이름)(짜임 12-20 (1)~(4))
+      head: html`<tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:160px">${c.name}${mine ? html`<div class="note">담당 ${who(c.id)}</div>` : nothing}</th>`)}${ed ? html`<th class="fx end" style="right:0;width:1%">고치기</th>` : nothing}</tr>`,
       body: html`${weeks.map((w, r) => html`<tr><td class="fx" style="left:0;text-align:center"><b>${w.label}</b></td>
-        ${cols.map((c, ci) => cell(w, r, ci, c))}${ed ? html`<td class="c"><button class="btn sm" aria-label=${`${w.label} 고치기`} @click=${() => editWeek(app, cat, w)}>고치기</button></td>` : nothing}</tr>`)}`,
+        ${cols.map((c, ci) => cell(w, r, ci, c))}${ed ? html`<td class="c fx end" style="right:0"><button class="btn sm" aria-label=${`${w.label} 고치기`} @click=${() => editWeek(app, cat, w)}>고치기</button></td>` : nothing}</tr>`)}`,
     });
   return html`${head({ cond, title: "진도·계획",
     save: saveView(app, "plan", ed),

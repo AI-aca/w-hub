@@ -112,8 +112,9 @@ for (const seed of SEEDS) {
       const sheets = makeSheets(w);
       const ctx = { layout: w.subj.layout, level: w.level, schoolName: w.school.name, grade: w.grade, year: w.year, sem: w.sem, period: w.term };
       const ox = O.extractExam(sheets.map((s) => ({ ...s, grid: s.grid.map((x) => [...x]) })));
-      const mx = W.extractExam(sheets, ctx);
+      const { total, skips, rows: atRow, ...mx } = W.extractExam(sheets, ctx); // 셋은 W-HUB 에서 더한 것(빠지는 줄 알림, 12-28)
       expect(mx, `${at} 엑셀 읽기`).toEqual(ox);
+      expect([mx.qs.length + skips.length, atRow.length], `${at} 넣는 문항 + 빠지는 줄 = 엑셀 줄`).toEqual([total, mx.qs.length]);
       expect(W.toQuestions(w.subj.layout, mx.qs), `${at} 적용`).toEqual(ox.qs.map((o: J) => Object.fromEntries(O.QF.map((f: string) => [f, O.normValue(w.subj.name, f, o[f] || "")]))));
       const text = csvOf(w, sheets[0].grid), D = r() < 0.5 ? "," : "\t";
       expect(W.parseDelimited(text.split(",").join(D), D), `${at} CSV`).toEqual(O.parseDelimited(text.split(",").join(D), D));
@@ -126,6 +127,8 @@ for (const seed of SEEDS) {
       let ob: J, mb: J, oe = "", me = "";
       try { ob = O.buildImport(); } catch (e) { oe = String((e as Error).message); }
       try { mb = W.buildImport(files, new Set(w.schools.map((s) => s.name)), (s) => O.subjLayout(s)); } catch (e) { me = String((e as Error).message); }
+      expect(mb?.whys.length, `${at} 건너뛴 줄마다 까닭`).toBe(mb?.skipped.length);
+      if (mb) delete mb.whys;
       expect([me, mb], `${at} 가져오기 묶기`).toEqual([oe, ob]);
 
       // ⑤ 문항 입력

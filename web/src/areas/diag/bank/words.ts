@@ -10,6 +10,7 @@ import { guardLeave } from "../../../shared/ui/dialog";
 import { failHere } from "../../../shared/ui/net";
 import { grow } from "../../../shared/ui/textbox";
 import { errMsg, toast } from "../../../shared/ui/ui";
+import { MORE, typedMore } from "../../../shared/ui/typed_more";
 import type { App } from "../../../shell/app";
 import "./bank.css";
 
@@ -38,9 +39,11 @@ async function load(app: App): Promise<void> {
 async function save(app: App): Promise<void> {
   if (!W.c || W.busy) return;
   W.busy = true; W.msg = ""; app.redraw();
+  const more = typedMore(() => [W.subs, W.nouns]);
   try {
     const r = await api<{ config: BankConfig; conflict?: boolean; same?: boolean }>("bankConfigSave", { ver: W.c.ver, ...values() });
     if (r.conflict) { fill(r.config); W.msg = "그사이 다른 분이 저장했습니다. 다시 불러온 값을 보고 다시 고쳐 주세요."; }
+    else if (more()) { W.c = r.config; toast(MORE, "warn"); } // 저장하는 동안 더 쓴 글은 칸에 남긴다
     else { fill(r.config); toast(r.same ? "바뀐 내용이 없습니다." : "저장했습니다.", "ok"); }
   } catch (e) { W.msg = errMsg(e); }
   W.busy = false; app.redraw();

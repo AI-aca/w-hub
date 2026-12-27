@@ -8,7 +8,7 @@ import { sendKeys } from "../../../shared/core/resend";
 import { busyFlag, errMsg, openDialog, savingLeave, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
-import { type Paper, pickPaper, setPapers } from "./state";
+import { NO_TIME, type Paper, pickPaper, setPapers } from "./state";
 
 const KEYS = sendKeys();
 
@@ -19,7 +19,8 @@ export function copyDialog(app: App, p: Paper, onDone: () => void = () => {}): v
   let err = "";
   openDialog("시험지 복사", (close, redraw) => {
     const go = async () => {
-      err = "";
+      err = f.time_limit_min.trim() ? "" : NO_TIME;
+      if (err) { redraw(); return; }
       const body = { values: { name: f.name.trim(), classification: f.classification, target_grade: f.target_grade.trim(), time_limit_min: Number(f.time_limit_min) }, questions: f.questions, records: f.records };
       const k = ["copy", p.id, p.ver, body];
       try {
@@ -50,5 +51,5 @@ export function copyDialog(app: App, p: Paper, onDone: () => void = () => {}): v
       ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
     </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" data-testid="diag-copy-go" ?disabled=${sv.busy || !f.name.trim()} @click=${() => void go()}>복사본 만들기</button></div>`;
-  }, { leave: savingLeave(() => sv.busy) });
+  }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }

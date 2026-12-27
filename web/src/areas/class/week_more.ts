@@ -8,7 +8,7 @@ import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
-import { busyFlag, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf } from "../../shell/layout";
@@ -16,6 +16,7 @@ import { classCond } from "./cond";
 import { track } from "./busy";
 import { saveErr } from "./log";
 import { className, classes, S, staffName, subjName } from "./state";
+import { type PRead, readPaste } from "./week_paste";
 import { AREA, BLOCKED, BOX_SEL, D, fresh, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
 
 // ---- 항목별 ----
@@ -130,6 +131,17 @@ export function fillView(app: App, st: Status, p: Pick): TemplateResult {
 }
 
 // ---- 엑셀에서 붙여넣기(이번 주 한 항목 한 열) ----
+/** 넣기 전 미리 보기: 몇 번째 줄이 어느 학생에게 어떤 값으로 들어가는지. 줄 수가 학생 수와 다르면 위에 눈에 띄게 */
+function preview(p: PRead, total: number, nowOf: (st: string) => string): TemplateResult {
+  const n = p.lines.length;
+  const off = p.byName || n === total ? "" : n > total ? `붙여넣은 줄(${n})이 학생(${total}명)보다 많습니다. 넣지 않습니다 — 복사한 자리를 확인해 주세요.`
+    : `붙여넣은 줄(${n})이 학생(${total}명)보다 적습니다. 아래쪽 학생 ${total - n}명은 그대로 둡니다 — 차례가 맞는지 확인해 주세요.`;
+  return html`${off ? html`<div class="callout al-in" role="alert" style="margin-top:var(--sp-2)"><b>${off}</b></div>` : nothing}
+    <div class="tbox" style="margin-top:var(--sp-2);max-height:260px;overflow:auto"><table class="t" aria-label="넣기 전 미리 보기">
+      <thead><tr><th>줄</th><th>학생</th><th>지금 값</th><th>넣을 값</th></tr></thead>
+      <tbody>${p.lines.map((l) => html`<tr><td>${l.no}</td><td>${l.stu?.name ?? "-"}</td><td>${(l.stu && nowOf(l.stu.id)) || "-"}</td>
+        <td>${l.bad ? html`<b style="color:var(--bad)">${l.value} — ${l.bad}</b>` : !l.stu ? html`<b style="color:var(--bad)">${l.value || "빈 줄"} — 학생이 없는 줄</b>` : l.value === "" ? html`<span class="note">빈 줄 — 그대로 둠</span>` : html`<b>${l.value}</b>`}</td></tr>`)}</tbody></table></div>`;
+}
 /** 붙여넣을 수 있는 항목(교재는 체크 칸이라 빠짐 — 서버와 같음) */
 const PASTE_F: Field[] = ["hw", "act", "act_g", "test", "nt", "beh", "att"];
 export function pasteDialog(app: App, sh: Sheet, cls: number): void {
@@ -144,27 +156,24 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
     for (const f of PASTE_F) { const x = fresh(qKey("rec", sid, cls, r.student.id, f)); if (x !== undefined) seen.set(`${r.student.id}:${f}`, x); }
   }
   const sv = busyFlag();
-  openDialog("엑셀에서 붙여넣기", (close, redraw) => {
+  openDialog("엑셀에서 붙여넣기", (close, redraw, cancel) => {
     const fields: [Field, string][] = [["hw", "과제 (A~D)"], sh.modes?.act === "count" ? ["act", "발표 횟수"] : ["act_g", "수업 참여 (A~C)"], ...(sh.modes?.test === "week" ? [["test", "테스트 점수"] as [Field, string]] : []),
       ["nt", "노트 미흡 횟수"], ["beh", "태도 지적 횟수"], ["att", "출결 (출석/지각/결석)"]];
     if (!fields.some(([x]) => x === W.pf)) W.pf = "hw";
+    const read = () => readPaste(W.pt, list.map((r) => r.student), W.pf);
+    /** 창을 열 때 보던 값(칸에 보이는 글). 빈칸은 "" */
+    const nowOf = (st: string) => { const v = seen.get(`${st}:${W.pf}`); return v == null ? "" : String(v); };
     const apply = async () => {
-      const lines = W.pt.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      const count = new Map<string, number>();
-      for (const r of list) count.set(r.student.name, (count.get(r.student.name) ?? 0) + 1);
-      const rows: { student_id: string; value: string }[] = [], unknown: string[] = [];
-      let byName = 0;
-      lines.forEach((l, i) => {
-        const parts = l.split(/\t|,|\s+/).filter(Boolean);
-        const nameLike = parts.length >= 2 && Number.isNaN(Number(parts[0]));
-        if (nameLike && count.get(parts[0]) !== 1) { unknown.push(parts[0]); return; }
-        const r = nameLike ? list.find((x) => x.student.name === parts[0]) : list[i];
-        if (nameLike) byName++;
-        if (r) rows.push({ student_id: r.student.id, value: parts[parts.length - 1] });
-      });
-      if (unknown.length) W.pmsg = `이 주 이 반에서 찾지 못했거나 동명이인인 이름: ${unknown.join(", ")}. 아무것도 넣지 않았습니다.`;
-      else if (lines.length > list.length && !byName) W.pmsg = `줄 수(${lines.length})가 학생 수(${list.length})보다 많습니다. 아무것도 넣지 않았습니다.`;
+      const p = read(), n = p.lines.length, bad = p.lines.filter((l) => l.bad);
+      const rows = p.lines.filter((l) => l.stu && l.value !== "" && !l.bad).map((l) => ({ student_id: l.stu!.id, value: l.value }));
+      const blank = p.lines.filter((l) => l.stu && l.value === "").length;
+      const over = rows.filter((r) => { const now = nowOf(r.student_id); return now !== "" && now !== r.value && !(Number(now) === Number(r.value)); });
+      if (p.unknown.length) W.pmsg = `이 주 이 반에서 찾지 못했거나 동명이인인 이름: ${p.unknown.join(", ")}. 아무것도 넣지 않았습니다.`;
+      else if (!p.byName && n > list.length) W.pmsg = `줄 수(${n})가 학생 수(${list.length})보다 많습니다. 아무것도 넣지 않았습니다.`;
+      else if (bad.length) W.pmsg = `${bad.slice(0, 5).map((l) => `${l.no}번째 줄${l.stu ? ` ${l.stu.name}` : ""} ‘${l.value}’: ${l.bad}`).join(" / ")}${bad.length > 5 ? ` 외 ${bad.length - 5}줄` : ""}. 아무것도 넣지 않았습니다.`;
       else if (!rows.length) W.pmsg = "읽을 수 있는 값이 없습니다. 한 줄에 값 하나, 또는 '이름 값' 형식으로 붙여넣어 주세요.";
+      // 이미 값이 든 칸을 다른 값으로 바꾸게 되면 먼저 묻는다(모의고사 · 내신 붙여넣기와 같은 규칙 — 총괄 12-27)
+      else if (over.length && !(await ask("이미 값이 있는 칸을 바꿉니다", `이미 값이 있는 ${over.length}칸이 바뀝니다 — ${over.slice(0, 5).map((r) => list.find((x) => x.student.id === r.student_id)!.student.name).join(", ")}${over.length > 5 ? ` 외 ${over.length - 5}명` : ""}. 계속할까요?`, "계속", "취소"))) return;
       else {
         try {
           const f = W.pf;
@@ -180,22 +189,24 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
             toast(`${got.blocked.length}칸은 그사이 다른 분이 고쳐 붙여넣지 않았습니다`, "", { keep: true });
             return;
           }
-          W.pmsg = `${rows.length}명에게 넣었습니다${byName ? "(이름으로 맞춤)" : "(표 순서대로)"}.`;
+          W.pmsg = `${rows.length}명에게 넣었습니다${p.byName ? "(이름으로 맞춤)" : "(표 순서대로)"}.${blank ? ` 빈 줄 ${blank}명은 있던 값을 그대로 두었습니다.` : ""}`;
           W.pt = "";
           refresh(app);
         } catch (e) { W.pmsg = `${saveErr(e)} 아무것도 넣지 않았습니다.`; }
       }
       redraw();
     };
+    const pv = W.pt.trim() === "" ? null : read();
     return html`<div class="db">
       <div class="note" style="margin-bottom:var(--sp-2)">${sh.week.label}${(sh.sessions?.length ?? 0) > 1 ? ` ${mdw(sh.cell!.on_date)}` : ""} ${className(cls)} ${subjName(sh.cell!.subject_id)}에 들어갑니다. 값 열만 복사하면 표의 차례대로(휴회 학생 빼고), '이름 값' 두 열을 복사하면 이름으로 맞춰 넣습니다. 하나라도 틀린 값이 있으면 아무것도 넣지 않습니다.</div>
       <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-start">
-        <select class="sel" style="width:auto" aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; }}>
+        <select class="sel" style="width:auto" aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; W.pmsg = ""; redraw(); }}>
           ${fields.map(([f, l]) => html`<option value=${f} ?selected=${f === W.pf}>${l}</option>`)}</select>
         <textarea ${grow()} class="cellta" style="flex:1;min-width:240px;border-color:var(--input-line)" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
-          .value=${live(W.pt)} @input=${(e: Event) => { W.pt = (e.target as HTMLTextAreaElement).value; }}></textarea>
+          .value=${live(W.pt)} @input=${(e: Event) => { W.pt = (e.target as HTMLTextAreaElement).value; W.pmsg = ""; redraw(); }}></textarea>
       </div>
       ${W.pmsg ? html`<div class="note" style="margin-top:var(--sp-2)"><b>${W.pmsg}</b></div>` : nothing}
-    </div><div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" ?disabled=${sv.busy} @click=${apply}>넣기</button></div>`;
-  }, { leave: savingLeave(() => sv.busy) });
+      ${pv ? preview(pv, list.length, nowOf) : nothing}
+    </div><div class="df"><button class="btn" @click=${cancel}>닫기</button><button class="btn pri" ?disabled=${sv.busy} @click=${apply}>넣기</button></div>`;
+  }, { dirty: () => W.pt.trim() !== "", leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }

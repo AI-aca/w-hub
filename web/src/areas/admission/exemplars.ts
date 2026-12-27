@@ -14,6 +14,7 @@ import { deniedMain } from "../../shell/denied";
 import { filePick } from "../../shared/ui/file_pick";
 import { ask, busyFlag, errMsg, every, leavingPage, loopAlive, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
+import { moreNote, typedMore } from "../../shared/ui/typed_more";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
@@ -384,16 +385,15 @@ async function hide(f: ExFile, on: boolean): Promise<void> {
 }
 function rename(f: ExFile): void {
   const v = { person: f.display_name, school: f.school_name, outcome: f.outcome, err: "" };
-  const sv = { busy: false }; // 저장 응답을 기다리는 동안(닫거나 옮기면 '저장은 끝까지 됩니다' — leave) 저장 단추를 막음
+  const sv = { busy: false, kept: false }; // 저장 응답을 기다리는 동안(닫거나 옮기면 '저장은 끝까지 됩니다' — leave) 저장 단추를 막음
   openDialog("이름·학교 고치기", (close, redraw) => html`<div class="db"><div class="form">
       <label class="fld"><span>합격자 이름 *</span><input aria-label="합격자 이름" .value=${v.person} @input=${(e: Event) => { v.person = (e.target as HTMLInputElement).value; }}></label>
       <label class="fld"><span>학교</span><input aria-label="학교" placeholder="예: 가상중" .value=${v.school} @input=${(e: Event) => { v.school = (e.target as HTMLInputElement).value; }}></label>
       <label class="fld"><span>합격 구분 *</span><select aria-label="합격 구분 고치기" .value=${v.outcome} @change=${(e: Event) => { v.outcome = (e.target as HTMLSelectElement).value; }}>
         ${OUTCOMES.map((k) => html`<option value=${k} ?selected=${v.outcome === k}>${OUT_KO[k]}</option>`)}</select></label>
-    </div>${v.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${v.err}</div>` : nothing}
+    </div>${v.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${v.err}</div>` : nothing}${moreNote(sv.kept)}
     <p class="note" style="margin:8px 0 0">합격 구분을 바꾸면 이 파일에서 저장한 사례의 구분도 같이 바뀝니다.</p></div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
-      sv.busy = true; redraw();
-      try { await api("admExFileSave", { file_id: f.id, ...v }); close(); toast("고쳤습니다.", "ok"); await reloadAll(); } catch (e) { v.err = errMsg(e); } finally { sv.busy = false; redraw(); }
+      const more = typedMore(() => v); sv.busy = true; sv.kept = false; redraw(); try { await api("admExFileSave", { file_id: f.id, ...v }); sv.kept = more(); if (!sv.kept) close(); else { X.sv = ""; X.svMsg = ""; } toast("고쳤습니다.", "ok"); await reloadAll(); } catch (e) { v.err = errMsg(e); } finally { sv.busy = false; redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }

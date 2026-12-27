@@ -141,9 +141,10 @@ export function clearSaveState(screen: string): void {
 
 /** 화면 머리 오른쪽 저장 표시(공용 부품 하나). 서버가 답한 뒤에만 '저장됨'. 보관 중인 칸이 있으면 어느 화면에서나 '저장 안 됨'(눌러서 다시 보내기) */
 /** auto = 쓰면 바로 저장되는 화면에서 고칠 수 있는 분: 쉬는 동안 머리 오른쪽에 '쓰면 바로 저장'(본문 위·아래 '칸을 옮기면 저장됩니다' 글 대신 — 총괄 12-21) */
-export function saveView(app: App, screen: string, auto = false): ReturnType<typeof saveState> {
+/** dirty = 아직 저장하지 않은 것이 화면에 남음: '저장됨'이라 하지 않는다 */
+export function saveView(app: App, screen: string, auto = false, dirty = false): ReturnType<typeof saveState> {
   const here = UI.on === screen;
-  const st = UI.pend && here ? "saving" : Q.size || (UI.failed && here) ? "failed" : UI.saved && here ? "saved" : "";
+  const st = UI.pend && here ? "saving" : Q.size || (UI.failed && here) ? "failed" : UI.saved && here && !dirty ? "saved" : "";
   return saveState(st, { detail: st === "saving" ? "" : UI.saved, retry: Q.size ? () => void retryNow(app) : undefined, auto });
 }
 
@@ -151,7 +152,7 @@ export function saveView(app: App, screen: string, auto = false): ReturnType<typ
 // 화면 키 → 서버 classLog 의 screen(성적 입력 = input: 그 회차·반 기록)
 export type LogScreen = "timetable" | "plan" | "roster" | "setup" | "rules" | "weekly" | "dash" | "report";
 interface LogRow {
-  key: string; id: number; at: string; by_name: string; target_ko: string; kind_ko: string; field_ko: string; label: string; name: string;
+  key: string; id: number; at: string; by_name: string; target: string; field: string; target_ko: string; kind_ko: string; field_ko: string; label: string; name: string;
   before_ko: string; after_ko: string; can_undo: boolean;
 }
 const SCREEN_KO: Record<LogScreen, string> = { timetable: "시간표", plan: "진도", roster: "학생·반편성", setup: "과정·반 설정", rules: "평가·경보 기준",
@@ -185,7 +186,8 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
     load: async (): Promise<HistoryRow[]> => {
       const r = await api<{ ready: boolean; rows: LogRow[] }>("classLog", { ...(byCourse ? { course_id: S.courseId } : { term_id: S.termId }), screen: SERVER_SCREEN[screen], ...where, limit: 100 });
       if (!r.ready) box.note = "바뀐 내역 저장을 아직 쓸 수 없어 반 이동 내역만 보입니다.";
-      return r.rows.map((l) => ({
+      // 진도 칸의 '중요' 표시는 화면에서 뺐다(원장님 12-27 항목 208) — 지난 내역도 보이지 않게(기록은 DB 에 그대로)
+      return r.rows.filter((l) => !(l.target === "curr" && l.field === "important")).map((l) => ({
         id: l.id, at: l.at, who: l.by_name || "-", action: l.kind_ko,
         target: [l.target_ko, l.label, l.name].filter(Boolean).join(" · "),
         field: l.field_ko === l.target_ko ? "" : l.field_ko,

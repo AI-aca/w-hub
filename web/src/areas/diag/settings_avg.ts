@@ -10,6 +10,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { guardLeave } from "../../shared/ui/dialog";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
+import { MORE, typedMore } from "../../shared/ui/typed_more";
 import { type App, can } from "../../shell/app";
 
 /** 학급을 더하는 곳 — '학급 목록' 탭은 문제은행 관리 권한에만 있다(view.ts tabsOk.classes). 탭이 없는 분에게는 누가 하는지 */
@@ -108,11 +109,13 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
     const n = d.graded?.[C.grade] ?? 0;
     if (n && !(await ask("학급 평균 바꾸기", `${C.grade} 학년 학급 평균을 바꾸면 이 학년 응시 ${n}건의 성적표에 나오는 학급 추천 · 학급 평균 비교가 새 평균으로 다시 계산됩니다. 지난 성적표도 새 평균으로 보입니다. 응시 기록은 그대로입니다. 저장할까요?`, "저장"))) return;
     const body = { grade: C.grade, stamp: d.stamps[C.grade] ?? "", rows: rows.map((r) => ({ class_name: r.cls, ...Object.fromEntries(COLS.map(([k]) => [k, r.v[k].trim() === "" ? null : r.v[k].trim()])) })) };
+    const g = C.grade, more = typedMore(() => [...(C.edit ?? [])]);
     try {
       const r = await sv.run(app.redraw, () => api<Resp>("diagClassAvgSave", body));
       if (!r) return;
-      C.data = r; C.edit = null; C.note.clear();
-      if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다. 다시 불러온 값을 보고 다시 고쳐 주세요.", "bad"); else toast("저장했습니다.", "ok");
+      const left = !r.conflict && C.grade === g && more(); // 저장하는 동안 더 고친 값은 칸에 남긴다
+      C.data = r; if (!left) { C.edit = null; C.note.clear(); }
+      if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다. 다시 불러온 값을 보고 다시 고쳐 주세요.", "bad"); else toast(left ? MORE : "저장했습니다.", left ? "warn" : "ok");
     } catch (e) { toast(errMsg(e), "bad"); }
     app.redraw();
   };
