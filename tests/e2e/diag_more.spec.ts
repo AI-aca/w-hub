@@ -5,7 +5,7 @@ import { expect as base, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs as open, shooter } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
-import { lateAnswer, MORE, walk } from "./more_kit";
+import { lateAnswer, MORE, notSaved, walk } from "./more_kit";
 import { testDb } from "./test_db";
 import { API } from "./urls";
 
@@ -122,6 +122,7 @@ test("온라인 진단 설정 세 탭: 학급 목록 · 세부영역 · 학급 �
   await page.getByTestId("diag-classes-save").click();
   await expect.poll(names).toBe("가상갑반,가상정반이,가상새반이름");
   await expect(page.getByText("뺀 학급:")).toHaveCount(0);
+  await expect(page.getByTestId("diag-classes-save"), "답까지 받은 뒤 옮긴다(저장하는 중에 옮기면 묻는다)").toBeDisabled(); await expect(page.getByText("저장했습니다.", { exact: true }).first()).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 
   await page.goto(`/#/${WS}/diag/settings?t=words`);
@@ -203,6 +204,7 @@ test("수동 입력: [넣기] 답이 오기 전에 친 다음 학생 이름 · �
   await back; late = false;
   await expect(page.getByText("그사이 새로 친 것은 칸에 남겨 두었습니다")).toBeVisible();
   await expect(name).toHaveValue("가상수동다"); await expect(sec("독해")).toHaveValue("2"); await expect(sec("문법"), "앞 학생 점수는 비워짐").toHaveValue("");
+  await notSaved(page);
   await shot(page, "수동입력_다음학생");
   expect(await rows()).toBe("가상수동가:1,가상수동나:1");
   await put.click();

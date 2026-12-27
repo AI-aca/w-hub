@@ -209,7 +209,7 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
   const inp = (lab: string, type: string, v: string, set: (s: string) => void) => html`<label class="fld"><span>${lab}</span>
     <input type=${type} aria-label=${lab} .value=${v} @input=${(e: Event) => set((e.target as HTMLInputElement).value)}></label>`;
   const k = tab; // 창을 연 때의 탭(새 날짜의 구분 — 고칠 때는 서버가 그 날짜의 구분 그대로)
-  openDialog(x ? "날짜 고치기" : `${k ? `${KIND_KO[k]} ` : ""}모의면접 날짜 추가`, (close, redraw) => html`<div class="db" style="display:grid;gap:10px;min-width:min(440px,80vw)">
+  openDialog(x ? "날짜 고치기" : `${k ? `${KIND_KO[k]} ` : ""}모의면접 날짜 추가`, (close, redraw, cancel) => html`<div class="db" style="display:grid;gap:10px;min-width:min(440px,80vw)">
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:8px">
       ${inp("날짜", "date", f.date, (s) => { f.date = s; })}${inp("구분(선택)", "text", f.cat, (s) => { f.cat = s; })}
       ${inp("시작", "time", f.start, (s) => { f.start = s; redraw(); })}${inp("끝", "time", f.end, (s) => { f.end = s; redraw(); })}
@@ -220,7 +220,7 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
     <label class="fld"><span>면접관(쉼표로 나눔, 20명까지)</span><input aria-label="면접관" maxlength="400" .value=${f.who} @input=${(e: Event) => { f.who = (e.target as HTMLInputElement).value; }}></label>
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}${moreNote(f.kept)}
     ${x && otherN ? html`<div class="note">이 날짜에 다른 센터 학생이 든 칸이 ${otherN}개 있어 날짜를 삭제할 수 없습니다. ${OTHER_CENTER}</div>` : nothing}</div>
-    <div class="df">${x && d ? html`<button class="btn bad" data-act="mock-day-delete" ?disabled=${f.busy || M.busy || otherN > 0} @click=${() => { close(); void delDay(app, d, x); }}>날짜 삭제</button><div class="sp"></div>` : nothing}<button class="btn" @click=${close}>닫기</button><button class="btn pri" ?disabled=${f.busy} @click=${async () => {
+    <div class="df">${x && d ? html`<button class="btn bad" data-act="mock-day-delete" ?disabled=${f.busy || M.busy || otherN > 0} @click=${() => { close(); void delDay(app, d, x); }}>날짜 삭제</button><div class="sp"></div>` : nothing}<button class="btn" @click=${cancel}>닫기</button><button class="btn pri" ?disabled=${f.busy} @click=${async () => {
       const more = typedMore(() => [f.date, f.cat, f.start, f.end, f.min, [...f.breaks].sort(), f.who]);
       f.busy = true; f.err = ""; f.kept = false; redraw();
       try {
@@ -229,7 +229,7 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
         const nb = k ? { ...b, kind: k } : b;
         const r = await api<{ id: number | string; ver: number }>("admMockDaySave", at ? b : { ...nb, client_key: KEYS.of(nb) }); // 새 날짜는 다시 보내기 열쇠(항목 128)
         KEYS.done(at ? b : nb);
-        M.st = "saved"; M.msg = "날짜를 저장했습니다."; toast("저장했습니다.", "ok"); f.kept = more();
+        M.st = "saved"; M.msg = "날짜를 저장했습니다."; toast("저장했습니다.", "ok"); f.kept = more(); if (f.kept) { M.st = ""; M.msg = ""; }
         at = { id: Number(r.id), ver: r.ver }; if (!f.kept) close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
         await load(app);
       } catch (e) { f.err = errMsg(e); if (e instanceof ApiError && e.status === 409) void load(app); }
