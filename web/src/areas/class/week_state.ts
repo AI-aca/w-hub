@@ -167,7 +167,10 @@ export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | 
   const key = qKey(q.t, q.t === "rec" ? q.sid : q.no, q.cid, q.st, q.f);
   // 방금 저장이 끝났는데 표가 아직 옛것이면 저장한 값이 '고치기 전 값'(빈 출결에 '출석'을 넣고 곧바로 '지각'으로 바꿀 때 내 저장과 부딪히지 않게)
   const mine = q.t === "rec" ? fresh(key) : undefined;
-  const before = RQ.current(key)?.before ?? (mine === undefined ? q.before : recValue(q.f, mine));
+  // 쓰기 시작할 때 칸에 보이던 글(쓰는 동안 표를 새로 받아 다른 분 값이 실려 왔어도 내가 보고 고친 값을 보낸다)
+  const seen = D.from(key);
+  const was = seen !== undefined ? (q.t === "rec" ? recValue(q.f, seen) : { ...(q.before as object), score: seen === "" ? null : Number(seen) }) : mine === undefined ? q.before : recValue(q.f, mine);
+  const before = RQ.current(key)?.before ?? was;
   const item: Q = { ...q, key, app, before, ...RQ.stamp(), exam: S.termId, fails: 0 };
   if (!RQ.has(key)) D.sending(key);
   BLOCKED.delete(key);
