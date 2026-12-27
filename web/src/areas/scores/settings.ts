@@ -12,6 +12,7 @@ import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+import { badNum } from "../../shared/ui/numguard";
 import { addItems, carryCut, carryCutLeave, commitCutoff, cur, delCutoff, delItem, heldInv, type Kind, labelOfCell, moveRow, type NewCut, pasteSetup, saveSetup, SD, SET_DEL, sKey, SSAVING, txt } from "./setup_save";
 import { loadList, M, type Sheet, type Subj, SUBJ_KO } from "./state";
 
@@ -24,7 +25,7 @@ function cell(app: App, kind: Kind, row: number, field: string, label: string, o
   const key = sKey(kind, row, field), saved = txt(cur(kind, row, field)), v = SD.value(key, saved);
   const cut = kind === "cutoff"; // 커트라인은 새 줄에서 커서가 옮겨 온 칸일 수 있다(carryCut)
   return html`<input data-f=${field} class=${o.cls ?? "sel"} type=${o.type ?? "text"} aria-label=${label} aria-invalid=${heldInv(key)} placeholder=${o.ph ?? nothing}
-    data-gr=${o.gr ?? nothing} data-gc=${o.gc ?? nothing} .value=${live(v)} @input=${(e: Event) => { SD.input(key)(e); if (cut) carryCut(app, row, field, (e.target as HTMLInputElement).value, label); }}
+    data-gr=${o.gr ?? nothing} data-gc=${o.gc ?? nothing} .value=${live(v)} @input=${(e: Event) => { SD.input(key)(e); if (cut && !badNum(e)) carryCut(app, row, field, (e.target as HTMLInputElement).value, label); }}
     @blur=${() => { SD.blur(key, saved)(); if (cut) carryCutLeave(row, field); }}
     @keydown=${o.gr != null ? (e: KeyboardEvent) => gridMove(e, o.gr!, o.gc!) : nothing}
     @change=${(e: Event) => void saveSetup(app, kind, row, field, (e.target as HTMLInputElement).value, label)}>`;

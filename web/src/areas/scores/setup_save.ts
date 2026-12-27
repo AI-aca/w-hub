@@ -4,6 +4,7 @@
 //   배점을 줄여 넣은 점수가 넘침(400 over_max, 그 칸만) · 학년도·차수 겹침(409 conflict) · 점수가 있는 문항 삭제(409 has_scores → 확인 창 뒤 confirm).
 import { nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
+import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { ITEM_NO, ratioOk } from "../../shared/core/mock_calc";
 import { sendKeys } from "../../shared/core/resend";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
@@ -32,15 +33,18 @@ const EXAM_KO: Record<string, string> = { title: "시험 이름", date: "시행�
   "conv.math": "수학 환산 비율", "conv.sci": "과학 환산 비율", "areas.math": "수학 영역", "areas.sci": "과학 영역" };
 const FIELD_KO: Record<string, string> = { no: "번호", area: "영역", max: "배점", name: "이름", math: "수학 환산", sci: "과학 환산" };
 
+/** 숫자 칸의 글 → 보낼 값. 숫자로 읽히지 않는 글('95점')은 글 그대로 보내 서버가 거절하게 한다(NaN 은 보낼 때 null 이 되어 있던 값이 지워졌다) */
+const numIn = (raw: string): number | string | null => { const t = raw.trim(), n = Number(t); return t === "" ? null : Number.isFinite(n) ? n : t; };
+
 /** 서버로 보낼 값: 글 → 칸마다 맞는 모양 */
 function toValue(kind: Kind, field: string, raw: string): unknown {
   if (kind === "exam") {
-    if (field === "school_year" || field === "round") return raw.trim() === "" ? null : Number(raw);
+    if (field === "school_year" || field === "round") return numIn(raw);
     if (field === "in_mock_total") return raw === "1";
     if (field.startsWith("areas.")) return areaList(raw);
     return field === "memo" ? raw : raw.trim();
   }
-  if (field === "max" || field === "math" || field === "sci") return raw.trim() === "" ? null : Number(raw);
+  if (field === "max" || field === "math" || field === "sci") return numIn(raw);
   return raw.trim();
 }
 
@@ -308,32 +312,32 @@ export async function commitCutoff(app: App, n: NewCut, gone: () => void): Promi
 }
 /** 커트라인 줄 더하기: 서버가 만든 줄(실패면 null) */
 async function addCutoff(app: App, row: { name: string; math: string; sci: string }): Promise<Cutoff | null> {
-  const num = (v: string) => (v.trim() === "" ? null : Number(v));
-  const r = await addKeyed(app, "mockCutoffAdd", { id: M.id, rows: [{ name: row.name.trim(), math: num(row.math), sci: num(row.sci) }] }) as { cutoffs?: Cutoff[] } | null;
+  const r = await addKeyed(app, "mockCutoffAdd", { id: M.id, rows: [{ name: row.name.trim(), math: numIn(row.math), sci: numIn(row.sci) }] }) as { cutoffs?: Cutoff[] } | null;
   return r?.cutoffs?.[0] ?? null;
 }
 
 /** 문항·커트라인 표에 엑셀 붙여넣기: 저장된 줄의 칸은 mockSetupPaste 한 번에(하나라도 틀리면 아무것도 넣지 않음), 표 밖으로 넘친 줄은 줄 더하기로.
  *  저절로 다시 보내지 않는다(실패하면 새로 받은 뒤 사람이 다시 붙여넣는다). */
 export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r0: number, c0: number, e: ClipboardEvent): Promise<void> {
-  const text = e.clipboardData?.getData("text") ?? "";
-  if (!/[\t\n]/.test(text.trim())) return;
+  const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
+  if (!lines) return;
   e.preventDefault();
   const s = M.sheet;
   if (!s) return;
   const fields = table === "item" ? ["no", "area", "max"] : ["name", "math", "sci"];
   const rows: { id?: number | null }[] = table === "item" ? s.items[sb] : s.cutoffs;
-  const lines = text.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
   const cells: { table: string; row_id: number; field: string; value: unknown; from: unknown }[] = [], extra: Record<string, string>[] = [];
+  let kept = 0; // 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로)
   lines.forEach((vals, i) => {
     const row = rows[r0 + i], add: Record<string, string> = {};
     vals.forEach((v, j) => {
       const f = fields[c0 + j];
       if (!f) return;
-      if (row?.id != null) cells.push({ table, row_id: row.id, field: f, value: toValue(table, f, v), from: cur(table, row.id, f) ?? null });
+      if (row?.id != null && v.trim() === "" && txt(cur(table, row.id, f)) !== "") kept++;
+      else if (row?.id != null) cells.push({ table, row_id: row.id, field: f, value: toValue(table, f, v), from: cur(table, row.id, f) ?? null });
       else add[f] = v.trim();
     });
-    if (!row) extra.push(add);
+    if (!row && Object.values(add).some((x) => x !== "")) extra.push(add); // 표 밖의 빈 줄은 새 줄로 만들지 않음
   });
   if (cells.length > 2000) { toast(`한 번에 붙여넣을 수 있는 칸은 2,000칸까지입니다(이번 ${cells.length}칸). 아무것도 넣지 않았습니다.`, "bad"); return; }
   // 계산 값이 바뀌는 칸(커트라인 점수 · 문항 영역)이 붙여넣기로 바뀌면 한 번 묻는다(칸 하나 저장과 같은 규칙)
@@ -344,17 +348,17 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
     if (!r) return;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok");
   }
+  if (kept) toast(keptMsg(kept), "", { keep: true });
   if (!extra.length) return;
   if (table === "item") {
-    const items = extra.map((x) => ({ no: x.no ?? "", area: x.area ?? "", max: x.max ? Number(x.max) : 0 }));
+    const items = extra.map((x) => ({ no: x.no ?? "", area: x.area ?? "", max: numIn(x.max ?? "") ?? 0 }));
     if (items.some((x) => !ITEM_NO.test(x.no))) { toast("표 밖으로 넘친 줄의 문항번호가 1 또는 1-1 꼴이 아니라 그 줄은 넣지 않았습니다.", "bad"); return; }
     if (await addKeyed(app, "mockItemAdd", { id: M.id, subject: sb, items })) toast(`문항 ${items.length}줄을 더했습니다.`, "ok");
   } else {
     const add = extra.filter((x) => x.name);
     if (add.length !== extra.length) toast("이름이 빈 커트라인 줄은 넣지 않았습니다.", "bad");
     if (!add.length) return;
-    const num = (v?: string) => (!v ? null : Number(v));
-    if (await addKeyed(app, "mockCutoffAdd", { id: M.id, rows: add.map((x) => ({ name: x.name, math: num(x.math), sci: num(x.sci) })) })) toast(`커트라인 ${add.length}줄을 더했습니다.`, "ok");
+    if (await addKeyed(app, "mockCutoffAdd", { id: M.id, rows: add.map((x) => ({ name: x.name, math: numIn(x.math ?? ""), sci: numIn(x.sci ?? "") })) })) toast(`커트라인 ${add.length}줄을 더했습니다.`, "ok");
   }
 }
 /** 5초 확인 말고 지금 다시 받기(충돌 뒤 등) */

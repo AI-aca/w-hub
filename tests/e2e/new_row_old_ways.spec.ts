@@ -82,6 +82,7 @@ test("내신 성적 입력: 원래 되던 길", async ({ page, request }) => {
   await page.keyboard.press("ArrowUp"); await expect(c(NAMES[1])).toBeFocused();
   // 엑셀 붙여넣기(빈칸 없음)
   await pasteAt(page, `본길중 중2 ${NAMES[0]} 점수`, "91\n82\n73\n");
+  await page.getByRole("dialog", { name: "이미 값이 있는 칸을 바꿉니다" }).getByRole("button", { name: "계속" }).click(); // 있던 점수를 바꾸면 먼저 묻는다(#642)
   await expect.poll(scores, long).toEqual({ [NAMES[0]]: 91, [NAMES[1]]: 82, [NAMES[2]]: 73 });
   // 줄 지우기
   await page.getByRole("button", { name: `본길중 중2 ${NAMES[2]} 줄 삭제` }).click();

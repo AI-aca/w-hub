@@ -5,6 +5,7 @@
 import { nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
+import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { checkScore } from "../../shared/core/mock_calc";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
@@ -165,21 +166,22 @@ async function conflict(q: Q, r: CellRes): Promise<void> {
 
 /** 엑셀 붙여넣기(원본 B-30): 탭으로 나뉜 여러 줄을 지금 칸부터 보이는 문항 열 순서대로. 하나라도 틀리면 아무것도 넣지 않고 서버가 목록으로 알린다. */
 export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0: number, c0: number, e: ClipboardEvent): Promise<void> {
-  const text = e.clipboardData?.getData("text") ?? "";
-  if (!/[\t\n]/.test(text.trim())) return; // 한 칸짜리는 평소 입력처럼
+  const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
+  if (!lines) return; // 한 칸짜리는 평소 입력처럼
   e.preventDefault();
   const s = M.sheet;
   if (!s) return;
-  const lines = text.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
   // 칸마다 지금 화면 값(from)을 같이 보낸다: 그사이 다른 분이 바꾼 칸이 있으면 서버가 아무것도 넣지 않고 그 칸들을 알린다(칸 단위 저장과 같은 규칙)
   const cells: { attempt_id: number; item_id: number | null; value: string; from: number | null }[] = [];
-  let skipped = 0;
+  let skipped = 0, kept = 0; // kept = 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로 — 지우지 않음, 총괄 12-27)
   lines.forEach((vals, i) => vals.forEach((v, j) => {
     const t = rows[r0 + i], col = cols[c0 + j];
     if (!t || !col) { skipped++; return; }
-    cells.push({ attempt_id: t.id, item_id: s.items[col[0]][col[1]].id, value: v.trim(), from: (col[0] === "math" ? t.m : t.s)[col[1]] });
+    const from = (col[0] === "math" ? t.m : t.s)[col[1]];
+    if (v.trim() === "" && from != null) { kept++; return; }
+    cells.push({ attempt_id: t.id, item_id: s.items[col[0]][col[1]].id, value: v.trim(), from });
   }));
-  if (!cells.length) return;
+  if (!cells.length) { if (kept) toast(keptMsg(kept)); return; }
   if (cells.length > MAX_PASTE) { toast(`한 번에 붙여넣을 수 있는 칸은 ${MAX_PASTE}칸까지입니다(이번 ${cells.length}칸). 아무것도 넣지 않았습니다. 나눠서 붙여넣어 주세요.`, "bad"); return; }
   // 이미 값이 든 칸을 다른 값으로 바꾸게 되면 저장 전에 묻는다(표는 이름 차례라 엑셀 차례와 다르면 다른 학생 점수를 덮는다 — 모의고사 걷기 12-22, 총괄 결정 1).
   //   빈 칸만 채우는 붙여넣기는 지금처럼 바로 저장
@@ -196,6 +198,7 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
     UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
     if (skipped) toast(`표 밖으로 넘친 ${skipped}칸은 넣지 않았습니다.`, "", { keep: true }); // 빠진 칸 수는 [닫기]까지 남김(다음 알림에 접히지 않게)
+    if (kept) toast(keptMsg(kept), "", { keep: true });
   } catch (err) {
     toast(errMsg(err), "bad");
     if (err instanceof ApiError && err.code === "cell_conflict") await loadSheet(app, M.id, true);

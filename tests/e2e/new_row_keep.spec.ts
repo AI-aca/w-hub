@@ -243,6 +243,30 @@ for (const ms of [150, 600]) {
   });
 }
 
+test("모의고사 커트라인 새 줄(답 600ms): 커서가 옮겨 간 칸에 숫자로 못 읽는 글을 쳐 두고 멈춰도 있던 값이 지워지지 않음(숫자 칸 지킴이와 함께)", async ({ page, request }) => {
+  const name = "가상이음고 숫자", mine = async () => ((await call(request, "mockGet", { id: S.mock })).cutoffs as J[]).filter((x) => x.name === name).map((x) => [x.math, x.sci]);
+  await openAs(page, "owner@test.kr", `/#/weiz/mock/${S.mock}/settings`, 60_000);
+  const card = page.locator(".card", { hasText: "학교별 합격 커트라인" });
+  const n = await card.getByLabel(/^커트라인 \d+ 이름$/).count() + 1;
+  await card.getByRole("button", { name: "+ 커트라인" }).click();
+  await slow(page, ["mockCutoffAdd"], 600);
+  await page.getByLabel("새 커트라인 줄 이름").click();
+  await type(page, name);
+  await page.keyboard.press("Tab");
+  await type(page, "24");
+  await expect(page.getByLabel(`커트라인 ${n} 수학`)).toBeFocused({ timeout: 30_000 });
+  await expect.poll(mine, { timeout: 30_000 }).toEqual([[24, null]]);
+  await page.keyboard.press("End");
+  await type(page, "+");
+  await page.waitForTimeout(2500); // 멈추면 저장(0.7초)이 지나감
+  expect(await mine(), "멈춰도 그대로").toEqual([[24, null]]);
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#toasts")).toContainText("숫자로 읽을 수 없는 글이라 저장하지 않았습니다");
+  await expect(page.getByLabel(`커트라인 ${n} 수학`)).toHaveValue("24");
+  await page.waitForTimeout(1000);
+  expect(await mine()).toEqual([[24, null]]);
+});
+
 test("끝: 켠 영역 다시 끄기", () => {
   sql(`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area in ('scores_naesin', 'scores_mock', 'analysis')`);
 });

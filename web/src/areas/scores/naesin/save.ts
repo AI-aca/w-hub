@@ -5,6 +5,7 @@
 // 새 줄은 서버가 답하면 저장된 줄로 바뀐다. 그 사이 친 값은 버리지 않고 저장된 줄에 이어서 저장하고, 커서·치던 글도 그 줄로 옮긴다(commitNew · CARRY).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, token } from "../../../shared/core/api";
+import { keptMsg, pasteCellsOf } from "../../../shared/core/paste_grid";
 import { cellQueue, type Held, sayHeld } from "../../../shared/ui/cell_queue";
 import { drafts } from "../../../shared/ui/drafts";
 import { calm, cursorIn, cursorTo, idleSave } from "../../../shared/ui/row_carry";
@@ -269,19 +270,26 @@ export async function removeRow(app: App, r: Row): Promise<void> {
 /** 붙여넣기(엑셀 여러 칸): 있는 줄의 값 칸만, 지금 칸부터 오른쪽·아래로. 하나라도 틀리거나 그사이 남이 바꾼 칸이 있으면 서버가 아무것도 넣지 않는다 */
 export const MAX_PASTE = 5000;
 export async function paste(app: App, e: ClipboardEvent, rows: Row[], r0: number, cols: Field[], c0: number): Promise<void> {
-  const text = e.clipboardData?.getData("text") ?? "";
-  if (!/[\t\n]/.test(text.trim())) return; // 한 칸짜리는 평소 입력처럼
+  const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
+  if (!lines) return; // 한 칸짜리는 평소 입력처럼
   e.preventDefault();
-  const lines = text.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
   const cells: { attempt_id: number; field: Field; value: string; from: string | number | null }[] = [];
-  let skipped = 0;
+  let skipped = 0, kept = 0; // kept = 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로 — 지우지 않음, 총괄 12-27)
   lines.forEach((vals, i) => vals.forEach((v, j) => {
     const r = rows[r0 + i], f = cols[c0 + j];
     if (!r || !f) { skipped++; return; }
+    if (v.trim() === "" && shown(r, f) !== "") { kept++; return; }
     cells.push({ attempt_id: r.id, field: f, value: v.trim(), from: before(r, f) });
   }));
-  if (!cells.length) return;
+  if (!cells.length) { if (kept) toast(keptMsg(kept)); return; }
   if (cells.length > MAX_PASTE) { toast(`한 번에 붙여넣을 수 있는 칸은 ${MAX_PASTE}칸까지입니다(이번 ${cells.length}칸). 아무것도 넣지 않았습니다. 나눠서 붙여넣어 주세요.`, "bad"); return; }
+  // 이미 값이 든 칸을 다른 값으로 바꾸게 되면 저장 전에 묻는다(모의고사 붙여넣기와 같은 규칙 — 총괄 12-27). 빈 칸만 채우면 바로 저장
+  const over = cells.map((c) => ({ c, r: rows.find((r) => r.id === c.attempt_id)! })).filter(({ c, r }) => { const now = shown(r, c.field); return now !== "" && (c.field === "score" ? Number(c.value) !== Number(now) : c.value !== now); });
+  if (over.length) {
+    const who = [...new Set(over.map(({ r }) => label(r)))];
+    const list = who.slice(0, 5).join(", ") + (who.length > 5 ? ` 외 ${who.length - 5}명` : "");
+    if (!(await ask("이미 값이 있는 칸을 바꿉니다", `이미 값이 있는 ${over.length}칸이 바뀝니다 — ${list}. 계속할까요?`, "계속", "취소"))) return;
+  }
   UI.pend++; app.redraw();
   try {
     const r = await saving(app, () => api<{ rows: Row[]; rev: number; changed: number }>("naesinPaste", { id: examId(), cells }));
@@ -290,6 +298,7 @@ export async function paste(app: App, e: ClipboardEvent, rows: Row[], r0: number
     UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
     if (skipped) toast(`표 밖으로 넘친 ${skipped}칸(새 줄·읽기 칸 포함)은 넣지 않았습니다.`, "", { keep: true }); // 빠진 칸 수는 [닫기]까지 남김(다음 알림에 접히지 않게)
+    if (kept) toast(keptMsg(kept), "", { keep: true });
   } catch (err) {
     toast(errMsg(err), "bad");
     if (err instanceof ApiError && err.code === "cell_conflict") await loadSheet(app, true);

@@ -5,6 +5,7 @@
 import { nothing } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
 import { afterOf, dropNew, inLine, isDropped, madeAs } from "./add_line";
+import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { FIELD_LABEL, type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route";
@@ -33,7 +34,6 @@ export const makeBlank = (no = "", base?: Partial<Question>): SheetQ => ({
   unit: base?.unit ?? "", difficulty: base?.difficulty ?? "", variant: base?.variant ?? "", content: "", note: "",
 });
 const hasContent = (q: Question): boolean => !!(q.form || q.source || q.qtype || q.unit || q.difficulty || q.variant || q.content || q.note);
-
 export const D = drafts();
 export const E = {
   key: "", loading: false, err: "", paper: null as PaperRow | null, rows: [] as SheetQ[],
@@ -43,7 +43,6 @@ export const E = {
 };
 let G = syncGuard();
 export const cKey = (qid: number | 0, f: AnyField) => `${E.paper?.id ?? 0}:${qid}:${f}`;
-
 interface CellRes { row?: SheetQ | null; paper?: PaperRow | null; ver?: number; prev_ver?: number; conflict?: boolean; deleted?: boolean; removed?: boolean }
 class Conflict extends ApiError { constructor(public res: CellRes) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
 interface Q extends Held { app: App; qid: number; field: AnyField; before: string }
@@ -357,19 +356,19 @@ export async function moveRowUp(app: App, idx: number): Promise<void> {
 }
 
 export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: QField[], c0: number): Promise<void> {
-  const text = e.clipboardData?.getData("text") ?? "";
-  if (!/[\t\n]/.test(text.trim())) return;
+  const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
+  if (!lines) return;
   e.preventDefault();
   if (!E.paper?.id) { toast("먼저 저장된 줄이 있어야 여러 칸을 붙여넣을 수 있습니다.", "bad"); return; }
-  const lines = text.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
   const cells: { q_id: number; field: QField; value: string; from: string }[] = [];
-  let skipped = 0;
+  let skipped = 0, kept = 0; // kept = 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로 — 지우지 않음, 총괄 12-27)
   lines.forEach((vals, i) => vals.forEach((v, j) => {
     const r = E.rows[r0 + i], f = cols[c0 + j];
     if (!r || !r.id || !f) { skipped++; return; }
+    if (v.trim() === "" && String(r[f] ?? "") !== "") { kept++; return; }
     cells.push({ q_id: r.id, field: f, value: v.trim(), from: String(r[f] ?? "") });
   }));
-  if (!cells.length) return;
+  if (!cells.length) { if (kept) toast(keptMsg(kept)); return; }
   if (cells.length > 2000) { toast(`한 번에 붙여넣을 수 있는 칸은 2,000칸까지입니다(이번 ${cells.length}칸).`, "bad"); return; }
   E.pend++; app.redraw();
   try {
@@ -378,6 +377,7 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
     E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok");
     if (skipped) toast(`표 밖으로 넘친 ${skipped}칸(빈 줄 포함)은 넣지 않았습니다.`, "", { keep: true }); // 빠진 칸 수는 [닫기]까지 남김(다음 알림에 접히지 않게)
+    if (kept) toast(keptMsg(kept), "", { keep: true });
   } catch (err) {
     toast(errMsg(err), "bad");
     if (err instanceof ApiError && err.code === "cell_conflict") await openEditor(app, true);
