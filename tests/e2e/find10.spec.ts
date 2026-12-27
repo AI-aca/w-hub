@@ -1,4 +1,4 @@
-// 찾기 시험 열째에서 고친 것: 관리 대상 '최근 기록' 칸은 새것부터 — 조치를 셋 넘게 남기면 가장 오래된 두 개만 보여 방금 쓴 글이 안 보이던 것. 자료는 모두 가상.
+// 관리 대상 '최근 기록' 칸: 가장 최근 한 건과 [기록 n건 보기] 하나(원장님 12-28 — 한 칸에 누를 것 하나), 삭제는 창의 줄마다. 새것부터는 찾기 시험 열째에서 고친 것(방금 쓴 글이 안 보이던 것). 자료는 모두 가상.
 import { type APIRequestContext, expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -47,39 +47,79 @@ const write = async (page: Page, text: string, date = "") => {
   await expect(d).toHaveCount(0);
 };
 
-test("관리 대상 › 최근 기록: 셋 넘게 남겨도 방금 쓴 글이 맨 위 · 나머지는 [모두 보기 (n건 더)]로 펼치고 접음", async ({ page }) => {
-  test.setTimeout(120_000);
+const cell = (page: Page) => row(page).locator("td").nth(7);
+const more = (page: Page) => row(page).locator(".lg-more");
+const win = (page: Page) => page.getByRole("dialog", { name: /^조치 기록 보기/ });
+const lines = (page: Page) => win(page).locator("tbody tr");
+/** 창의 내용 칸(넓은 화면: 날짜 · 종류 · 과목 · 내용 · 쓴 사람 · 삭제) */
+const texts = (page: Page) => win(page).locator("tbody tr td:nth-child(4)");
+const HEADS = ["날짜", "종류", "과목", "내용", "쓴 사람", "삭제"];
+
+test("관리 대상 › 최근 기록: 칸에는 가장 최근 한 건과 누를 것 하나 · 창에 모두(새것부터) · 줄마다 삭제 하나 · 삭제하면 목록의 수와 최근 기록이 맞게 바뀜", async ({ page, request }) => {
+  test.setTimeout(180_000);
   await open(page);
-  await expect(bodies(page)).toHaveText(["가상 조치 셋", "가상 조치 둘"]);
-  const more = row(page).locator(".lg-more");
-  await expect(more).toHaveText("모두 보기 (1건 더)");
+  await expect(bodies(page)).toHaveText(["가상 조치 셋"]);
+  await expect(more(page)).toHaveText("기록 3건 보기");
   await write(page, "가상 조치 넷 방금 씀");
-  await expect(bodies(page)).toHaveText(["가상 조치 넷 방금 씀", "가상 조치 셋"]);
-  await expect(more).toHaveText("모두 보기 (2건 더)");
-  await shots(page, "1_방금쓴글");
-  await more.click();
-  await expect(bodies(page)).toHaveText(["가상 조치 넷 방금 씀", "가상 조치 셋", "가상 조치 둘", "가상 조치 하나"]);
-  await expect(more).toHaveAttribute("aria-expanded", "true");
-  await shots(page, "2_모두보기");
-  await more.click();
-  await expect(bodies(page)).toHaveCount(2);
-  // 날짜를 앞당겨 적은 글은 차례로는 아래지만, 방금 쓴 것이면 펼쳐서 보인다(접어 둔 줄이어도)
-  await write(page, "가상 조치 지난 날짜", day(1));
-  await expect(bodies(page)).toHaveText(["가상 조치 넷 방금 씀", "가상 조치 셋", "가상 조치 둘", "가상 조치 하나", "가상 조치 지난 날짜"]);
-  // 다시 들어오면 새것 둘만
+  await expect(bodies(page), "방금 쓴 글이 맨 위").toHaveText(["가상 조치 넷 방금 씀"]);
+  await expect(more(page)).toHaveText("기록 4건 보기");
+  await expect(cell(page).locator("button,a,input,select,summary"), "칸 안에 누를 것은 하나").toHaveCount(1);
+  await expect(page.locator(".main table.fu tbody td").filter({ has: page.locator("button:nth-of-type(2)") }), "다른 칸도 단추가 둘이 아님").toHaveCount(0);
+  await shots(page, "1_목록");
+
+  await more(page).click();
+  await expect(win(page).locator("thead th")).toHaveText(HEADS);
+  await expect(texts(page)).toHaveText(["가상 조치 넷 방금 씀", "가상 조치 셋", "가상 조치 둘", "가상 조치 하나"]);
+  for (let i = 0; i < 4; i++) {
+    await expect(lines(page).nth(i).getByRole("button"), `${i + 1}째 줄 단추 하나`).toHaveCount(1);
+    await expect(lines(page).nth(i).locator("td").last().getByRole("button")).toHaveText("삭제");
+  }
+  await shots(page, "2_창");
+
+  // 삭제: 묻고, [취소]면 그대로. [삭제]면 창 · 목록에서 같이 빠짐(맨 위 것을 삭제 → 목록의 최근 기록이 그다음 것으로)
+  const ask = page.getByRole("dialog", { name: "기록 삭제" });
+  await lines(page).first().getByRole("button").click();
+  await expect(ask).toBeVisible();
+  await shots(page, "3_삭제확인");
+  await ask.getByRole("button", { name: "취소" }).click();
+  await expect(lines(page)).toHaveCount(4);
+  await lines(page).first().getByRole("button").click();
+  await ask.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(texts(page)).toHaveText(["가상 조치 셋", "가상 조치 둘", "가상 조치 하나"]);
+  await win(page).getByRole("button", { name: "닫기" }).click();
+  await expect(win(page)).toHaveCount(0);
+  await expect(more(page)).toHaveText("기록 3건 보기");
+  await expect(more(page), "커서는 연 단추로").toBeFocused();
+  await expect(bodies(page)).toHaveText(["가상 조치 셋"]);
+  await shots(page, "4_삭제뒤");
   await page.reload();
-  await expect(bodies(page)).toHaveText(["가상 조치 넷 방금 씀", "가상 조치 셋"]);
-  await expect(more).toHaveText("모두 보기 (3건 더)");
+  await expect(more(page), "새로 고침 뒤 그대로").toHaveText("기록 3건 보기");
+  await expect(bodies(page)).toHaveText(["가상 조치 셋"]);
+
+  // 날짜를 앞당겨 적은 글은 창에서 날짜 차례 · 긴 글은 칸에서 두 줄까지만
+  await S.save(request, day(1), "가상 조치 지난 날짜");
+  await S.save(request, day(0), "가상 아주 긴 조치 글 ".repeat(20).trim());
+  await page.reload();
+  await expect(more(page)).toHaveText("기록 5건 보기");
+  const h = await bodies(page).evaluate((e) => ({ h: e.clientHeight, all: e.scrollHeight, line: parseFloat(getComputedStyle(e).lineHeight) }));
+  expect(h.h, "두 줄까지").toBeLessThanOrEqual(h.line * 2 + 1);
+  expect(h.all, "잘린 글이 있음").toBeGreaterThan(h.h);
+  await more(page).click();
+  await expect(texts(page).last()).toHaveText("가상 조치 지난 날짜");
+  await expect(texts(page).first(), "창에서는 다 보임").toHaveText("가상 아주 긴 조치 글 ".repeat(20).trim());
+  await shots(page, "5_긴글창");
 });
 
-test("관리 대상 › 최근 기록(390 카드): 새것부터 · [모두 보기]", async ({ page, request }) => {
+test("관리 대상 › 최근 기록(390 카드): 가장 최근 한 건 · [기록 n건 보기]", async ({ page, request }) => {
   test.setTimeout(120_000);
   await S.save(request, day(0), "가상 조치 휴대폰 맨 끝");
   await open(page, 390);
-  await expect(bodies(page).first()).toHaveText("가상 조치 휴대폰 맨 끝");
-  await expect(bodies(page)).toHaveCount(2);
-  const n = Number((await row(page).locator(".lg-more").innerText()).match(/\d+/)![0]);
-  await row(page).locator(".lg-more").click();
-  await expect(bodies(page)).toHaveCount(n + 2);
-  await page.screenshot({ path: "test-results/shots/find10_3_휴대폰_390.png" });
+  await expect(bodies(page)).toHaveText(["가상 조치 휴대폰 맨 끝"]);
+  const n = Number((await more(page).innerText()).match(/\d+/)![0]);
+  await page.screenshot({ path: "test-results/shots/find10_6_휴대폰목록_390.png" });
+  await more(page).click();
+  await expect(lines(page)).toHaveCount(n);
+  await expect(lines(page).first()).toContainText("가상 조치 휴대폰 맨 끝");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "옆으로 넘침").toBe(true);
+  await page.screenshot({ path: "test-results/shots/find10_7_휴대폰창_390.png" });
 });
