@@ -38,12 +38,21 @@ export function openMockLog(app: App, seen: number): void {
   const exams = recent();
   let next: number | null = null;
   const sid = (aid: number | null) => (aid == null ? null : (M.sheet?.exam.id === id ? M.sheet : null)?.takers.find((t) => t.id === aid)?.student_id ?? null);
+  // 배점을 줄이며 만점으로 맞춘 점수처럼, 이전 점수가 지금 배점보다 커서 [되돌리기]가 없는 줄에는 그 까닭을 적는다(그 칸의 가장 새 줄만 — 옛 줄은 '또 바뀜'이 까닭)
+  const newest = new Set<string>();
+  const overMax = (l: Row): string => {
+    const s = M.sheet?.exam.id === id ? M.sheet : null, k = `${l.attempt_id}-${l.item_id}`;
+    if (!s || l.attempt_id == null || l.item_id == null || newest.has(k)) return "";
+    newest.add(k);
+    const max = [...s.items.math, ...s.items.sci].find((i) => i.id === l.item_id)?.max;
+    return !l.can_undo && l.before != null && max != null && Number(l.before) > Number(max) ? ` (지금 배점 ${Number(max)}점을 넘어 되돌릴 수 없음)` : "";
+  };
   openHistoryDrawer({
     title: "바뀐 내역",
     pick: { label: "바뀐 내역을 볼 시험", value: String(id), options: exams.map((e): [string, string] => [String(e.id), `${e.school_year}학년도 ${e.round}차 · ${e.title} · ${e.takers}명`]), on: (v) => { id = Number(v); next = null; find = false; run++; } },
     filters: FILTERS,
     empty: "바뀐 내역이 없습니다. [성적 입력]·[모의고사 설정]에서 칸을 바꾸면 여기에 남습니다.",
-    note: "새것부터 200건씩 봅니다. 점수 칸의 바뀐 내역(입력·붙여넣기·되돌리기·엑셀 가져오기)은 그 칸이 그 뒤에 또 바뀌지 않았을 때만 되돌릴 수 있습니다. 이전 점수가 지금 배점보다 크면 [되돌리기]가 보이지 않습니다(모의고사 설정에서 배점을 먼저 올리면 보입니다). 모의고사 설정 기록은 보기만 합니다.",
+    note: "새것부터 200건씩 봅니다. 점수 칸의 바뀐 내역(입력·붙여넣기·되돌리기·엑셀 가져오기)은 그 칸이 그 뒤에 또 바뀌지 않았을 때만 되돌릴 수 있습니다. 모의고사 설정 기록은 보기만 합니다.",
     load: async ({ filter, more }) => {
       const me = ++run, look = find && !filter && !more;
       find = false;
@@ -54,13 +63,14 @@ export function openMockLog(app: App, seen: number): void {
         if (to && me === run) { const got = await get(to); if (me === run) { id = to; r = got; } }
       }
       if (me === run) next = r.next_before_id;
+      if (!more) newest.clear();
       const rows: HistoryRow[] = r.rows.map((l) => {
         const s = sid(l.attempt_id);
         return {
           id: l.id, at: l.at, who: personName(l.email, l.by_name, app.me.user), action: l.kind.startsWith("exam.") ? SETUP_KO : l.kind_ko, // 서버 값(kind_ko)은 옛 이름 그대로 — 화면에서만 화면 이름으로
           target: l.who, targetHref: s ? stuHref(app.ws, "mock", s) : undefined, field: l.field_ko,
           // 요약 줄(가져오기·만들기·삭제 등 — 칸이 아닌 기록)은 '빈칸 →' 없이 요약만
-          diff: l.before == null && l.attempt_id == null && l.item_id == null && !l.kind.startsWith("exam.") ? v(l.after) : `${v(l.before)} → ${v(l.after)}`, undoable: l.can_undo,
+          diff: l.before == null && l.attempt_id == null && l.item_id == null && !l.kind.startsWith("exam.") ? v(l.after) : `${v(l.before)} → ${v(l.after)}${overMax(l)}`, undoable: l.can_undo,
         };
       });
       return { rows, more: next != null, pick: String(id) };
