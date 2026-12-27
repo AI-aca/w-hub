@@ -394,6 +394,6 @@ function rename(f: ExFile): void {
     </div>${v.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${v.err}</div>` : nothing}${moreNote(sv.kept)}
     <p class="note" style="margin:8px 0 0">합격 구분을 바꾸면 이 파일에서 저장한 사례의 구분도 같이 바뀝니다.</p></div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
-      const more = typedMore(() => v); sv.busy = true; sv.kept = false; redraw(); try { await api("admExFileSave", { file_id: f.id, ...v }); sv.kept = more(); if (!sv.kept) close(); toast("고쳤습니다.", "ok"); await reloadAll(); } catch (e) { v.err = errMsg(e); } finally { sv.busy = false; redraw(); }
+      const more = typedMore(() => v); sv.busy = true; sv.kept = false; redraw(); try { await api("admExFileSave", { file_id: f.id, ...v }); sv.kept = more(); if (!sv.kept) close(); else { X.sv = ""; X.svMsg = ""; } toast("고쳤습니다.", "ok"); await reloadAll(); } catch (e) { v.err = errMsg(e); } finally { sv.busy = false; redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
