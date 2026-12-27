@@ -141,8 +141,10 @@ test("첨삭 메모: 자소서 · 예상질문 답(고치기) — 새로 달기�
   await memo.fill("가상 메모에 이어 씀");
   await expect(add.getByTestId("typed-more")).toBeVisible();
   await page.waitForTimeout(500);
+  const list = page.waitForResponse((q) => (q.request().postData() ?? "").includes('"admEssayGet"'));
   await add.getByRole("button", { name: "저장" }).click();
   await expect(add).toHaveCount(0);
+  await (await list).finished(); await page.waitForTimeout(500); // 새 판 번호가 온 목록에서 고친다
   expect(await db`select memo from admission.annotations where track_id = ${S.ta}`).toEqual([{ memo: "가상 메모에 이어 씀" }]);
   await page.unrouteAll({ behavior: "ignoreErrors" });
   const ed = dlg(page, "첨삭 고치기");
