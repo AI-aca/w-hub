@@ -148,3 +148,29 @@ test("입학요강 파일 고치기 · 모의면접 날짜 고치기", async ({ 
   await day(); await plain(page, box);
   await day(); await f.fill("가상 면접관 갑, 가상 면접관 을"); await keeps(page, box, f, "가상 면접관 갑, 가상 면접관 을", "모의면접");
 });
+
+test("학생 등록 창: 등록하는 동안 칸이 잠겨 이어 쓴 글이 말없이 사라지지 않음 · 실패하면 쓴 글이 남고 다시 고칠 수 있음", async ({ page }) => {
+  await openAs(page, "/#/weiz/students/new");
+  const box = dlg(page, "학생 등록"), name = box.getByLabel("1번째 줄 이름"), memo = box.getByLabel("메모", { exact: true });
+  await expect(name).toBeVisible();
+  await name.fill("가상잠금이"); await memo.fill("처음 메모");
+  const go = () => box.getByRole("button", { name: "등록", exact: true }).click();
+  // 실패: 잠겼다가 풀리고 글은 그대로
+  await page.route("**/api", async (r) => { if ((r.request().postData() ?? "").includes('"studentBulkSave"')) { await new Promise((f) => setTimeout(f, 800)); await r.abort(); } else await r.fallback(); });
+  await go();
+  await expect(box.locator(".db"), "등록하는 동안 잠김").toHaveAttribute("inert", "");
+  await expect(box.locator(".db")).not.toHaveAttribute("inert", "");
+  await expect(memo).toHaveValue("처음 메모");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await memo.fill("고친 메모");
+  // 됨: 답을 기다리는 동안 이어 칠 수 없음 → 저장된 글 = 화면에 보이던 글
+  await lateAnswer(page, "studentBulkSave", () => true, 1500);
+  await go();
+  await expect(box.locator(".db")).toHaveAttribute("inert", "");
+  await memo.focus(); await page.keyboard.type(" 이어 쓴 글");
+  await shot(page, "학생등록_저장중");
+  await expect(memo).toHaveValue("고친 메모");
+  await expect(box).toHaveCount(0);
+  const [st] = await db`select name from people.students where name = '가상잠금이'`;
+  expect(st?.name).toBe("가상잠금이");
+});
