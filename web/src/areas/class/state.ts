@@ -159,3 +159,7 @@ export function dlabel(d: string): string {
 }
 /** 오늘(한국 날짜 — 서버 홈 카드와 같은 날을 셈, shared/core/kst) */
 export const today = (): string => kstDay();
+
+/** 뒤바뀐 시각 · 날짜(서버 lib/scope.ts timesIn · datesIn 과 같은 규칙): 시각은 끝이 시작보다 늦어야 하고, 날짜는 끝이 시작보다 이르지 않아야 한다. 하나라도 비면 보지 않음 */
+export const badTimes = (start: string, end: string): boolean => !!start && !!end && end <= start;
+export const badDates = (start: string | null | undefined, end: string | null | undefined): boolean => !!start && !!end && end < start;

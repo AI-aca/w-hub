@@ -77,10 +77,10 @@ export function aiModelsCard(app: App): TemplateResult {
   const cols: Col<Feat>[] = [
     { key: "group", label: "메뉴", value: (f) => f.group },
     { key: "name", label: "기능", left: true, value: (f) => f.name },
-    { key: "models", label: "지금 모델(차례대로)", left: true, value: (f) => now(f).text, cell: (f) => html`<input class="aim-in" aria-label=${`${f.group} ${f.name} 모델 차례`}
+    { key: "models", label: "지금 모델(차례대로)", value: (f) => now(f).text, cell: (f) => html`<input class="aim-in" aria-label=${`${f.group} ${f.name} 모델 차례`}
       placeholder=${`공통 모델: ${common}`} maxlength="420" spellcheck="false" autocomplete="off" ?disabled=${off} .value=${live(now(f).text)}
       @input=${(e: Event) => set(f, { text: (e.target as HTMLInputElement).value })}>${splitModels(now(f).text).some((m) => marksOf(m).length) ? html`<div class="note">${listOf(splitModels(now(f).text).filter((m) => marksOf(m).length))}</div>` : nothing}` },
-    { key: "old", label: "이전 사이트 모델", left: true, wrap: true, value: (f) => f.old.join(" → "), cell: (f) => (f.old.length ? html`<span title=${`확인한 곳: ${f.src}`}>${listOf(f.old)}</span>` : html`<span class="note">이전 사이트에 없던 기능</span>`) },
+    { key: "old", label: "이전 사이트 모델", wrap: true, mid: true, value: (f) => f.old.join(" → "), cell: (f) => (f.old.length ? html`<span title=${`확인한 곳: ${f.src}`}>${listOf(f.old)}</span>` : html`<span class="note">이전 사이트에 없던 기능</span>`) },
     { key: "temp", label: "온도", value: (f) => f.temp, cell: (f) => html`<label class="aim-temp">${f.temp} <span class="aim-n"><input type="checkbox" aria-label=${`${f.group} ${f.name} 온도 보내지 않기`} ?disabled=${off} .checked=${live(now(f).no_temp)}
         @change=${(e: Event) => set(f, { no_temp: (e.target as HTMLInputElement).checked })}> 빼기</span></label>` },
     { key: "stat", label: `최근 ${d.days}일`, value: (f) => f.stat?.failed ?? 0, cell: statCell },

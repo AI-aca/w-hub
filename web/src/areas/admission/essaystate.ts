@@ -1,7 +1,7 @@
 // 입시 › 자소서(선생님 화면) — 상태·서버 응답 모양·불러오기·저장·AI. 6-9. 화면 조각은 essayedit.ts(편집창)·essayside.ts(피드백·AI·체크리스트·첨삭)·essayview.ts(뷰어).
 //   고친 글(초안)은 이 창 메모리에 등록 줄마다 남는다 — 다른 화면에 갔다 와도 이어서 고칠 수 있고, 창을 닫으려 하면 브라우저가 묻는다.
 //   저장은 바뀐 문항만, 빈 칸으로 바꾼 문항은 빼고(원본 '저장 불가'), 다른 사람이 먼저 저장했으면 서버가 저장하지 않고 알려 준다(확인하면 다시).
-import { api } from "../../shared/core/api";
+import { api, saveCount } from "../../shared/core/api";
 import { ask, errMsg, every, leavingPage, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import type { SaveSt } from "../../shared/ui/save_state";
@@ -132,17 +132,19 @@ function keepSeen(d: EssayResp, sent: Sent): void {
 const seenFbVer = (key: string): number => E.fbVer[key] ?? fbOf(key)?.ver ?? 0;
 
 /** 자소서 편집 · 보기 · 보기 큰 창을 열 때마다 새로 읽는다(면접 iqview.ts 와 같은 꼴) — 그사이 지원학교 · 문항을 바꿨거나 학생이 링크로 썼으면 앞 내용이 남아 있었다.
- *  불러오는 동안은 앞 내용을 보이고, 쓰던 글은 load 가 지킨다 */
+ *  불러오는 동안은 앞 내용을 보이고, 쓰던 글은 load 가 지킨다.
+ *  읽기 시작한 뒤에 끝난 저장이 있으면 한 번 더 읽는다 — 입시 정보 창의 저장이 끝나기 전에 자소서를 열면 앞 학교 문항을 받아 그대로 있었다(12-28) */
 const SEEN = newSeen();
+let readAt = 0;
 export function openLoad(app: App, tid: number, kind: "edit" | "view" | "big"): void {
-  if ((cameBack(SEEN, kind) || E.tid !== tid || (!E.data && !E.err)) && E.loadingTid !== tid) void load(app, tid);
+  if ((cameBack(SEEN, kind) || E.tid !== tid || (!E.data && !E.err) || (!E.err && !E.busy && readAt !== saveCount())) && E.loadingTid !== tid) void load(app, tid);
 }
 
 /** 돌려주는 값 = 이 요청의 답으로 바뀌었는지(늦게 온 앞 답 · 오류면 false) */
 export async function load(app: App, tid: number, sent: Sent = { texts: [], fbs: {} }): Promise<boolean> {
   let ok = false;
   const my = ++E.seq;
-  E.loadingTid = tid;
+  E.loadingTid = tid; readAt = saveCount();
   try {
     const d = await api<EssayResp>("admEssayGet", { track_id: tid });
     if (my !== E.seq) return false; // 그사이 다른 요청(다른 학생·다시 불러오기)이 나감 → 이 응답은 버림
