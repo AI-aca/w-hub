@@ -19,8 +19,8 @@ const DEF = RULES_DEF; // 규칙 줄이 없는 과정 = 구성 정리 방식(항
 /** 평가·경보 기준. termId 를 주면 그 학기에 따로 정한 기준(class.term_rules, 0047), 없으면 과정 기준(class.rules), 그것도 없으면 기본값(DEF).
  *  own = 그 학기에 따로 정한 기준인가. 과목별 기본 만점(mock_default)은 늘 과정 것 */
 export async function rules(tx: Tx, courseId: number, termId: number | null = null) {
-  const [r] = await tx`select r.weights, r.hw_scale, r.note_penalty::float as note_penalty, r.review_n, r.alert, r.cat_weights, r.mock_mode, r.act_mode, r.test_mode, r.updated_at, r.updated_by,
-                              coalesce(u.name, '') as updated_by_name, r.own, coalesce((select c.mock_default from class.rules c where c.course_id = ${courseId}), '{}'::jsonb) as mock_default
+  const [r] = await tx`select r.weights, r.hw_scale, r.note_penalty::float as note_penalty, r.review_n, r.alert, coalesce((select c.mock_default from class.rules c where c.course_id = ${courseId}), '{}'::jsonb) as mock_default,
+                              r.cat_weights, r.mock_mode, r.act_mode, r.test_mode, r.updated_at, r.updated_by, coalesce(u.name, '') as updated_by_name, r.own
                        from (select weights, hw_scale, note_penalty, review_n, alert, cat_weights, mock_mode, act_mode, test_mode, updated_at, updated_by, true as own
                                from class.term_rules where term_id = ${termId}
                              union all select weights, hw_scale, note_penalty, review_n, alert, cat_weights, mock_mode, act_mode, test_mode, updated_at, updated_by, false
