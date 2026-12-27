@@ -208,5 +208,5 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
       ${W.pmsg ? html`<div class="note" style="margin-top:var(--sp-2)"><b>${W.pmsg}</b></div>` : nothing}
       ${pv ? preview(pv, list.length, nowOf) : nothing}
     </div><div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" ?disabled=${sv.busy} @click=${apply}>넣기</button></div>`;
-  }, { leave: savingLeave(() => sv.busy) });
+  }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }

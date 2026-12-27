@@ -816,6 +816,16 @@ export const TASKS: Task[] = [
       await point(p, p.locator(".head").getByRole("button", { name: ui("c-set-3", 1), exact: true }));
       await click(p, p.locator(".head").getByRole("button", { name: ui("c-set-3", 2), exact: true }));
     },
+    // 학기에 따로 저장했다가 되돌려 자료를 처음과 같게 둔다
+    "c-set-4": async (p) => {
+      await choose(p, p.getByLabel(ui("c-set-4", 0), { exact: true }), String(S.tA2)); await idle(p);
+      await expect(p.getByTestId("rules-at-why")).toContainText("이 학기만의 기준이 생깁니다", LOAD);
+      await click(p, p.locator(".head").getByRole("button", { name: ui("c-set-4", 1), exact: true }));
+      const back = p.locator(".main").getByRole("button", { name: ui("c-set-4", 2), exact: true });
+      await expect(back).toBeVisible(LOAD); await click(p, back);
+      await click(p, dlg(p).getByRole("button", { name: "되돌리기", exact: true }));
+      await expect(back).toHaveCount(0, LOAD);
+    },
   } },
   // 내신(작업공간 A, 가상 학교 셋 · 2025학년도). 첫 화면은 성적이 든 가장 최근 시험(2025 2학기 중간)이 저절로 골라짐
   { id: "n-input", prep: (p) => go(p, `/#/${WS}/home`), steps: {

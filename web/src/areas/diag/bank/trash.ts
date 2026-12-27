@@ -79,7 +79,7 @@ export function recordsDialog(app: App, paper: { id: number; name: string }): vo
       ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
     </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>
       <button class="btn bad" data-testid="diag-records-go" ?disabled=${sv.busy || !okName || !n} @click=${() => void run()}>학생 기록 비우기</button></div>`;
-  }, { leave: savingLeave(() => sv.busy) });
+  }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
   void api<{ attempts: number; sessions: number; live: number }>("bankRecordsClear", { id: paper.id, dry: true })
     .then((r) => { n = r; }, (e) => { toast(errMsg(e), "bad"); }).then(() => h.redraw());
 }

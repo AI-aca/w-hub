@@ -193,7 +193,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
         && await send((sent) => call(app, { kind, id: cur.id, remove: true }, "삭제했습니다.", undefined, sent))) close();
     }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy) });
+    <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
 }
 
 /** 과정·학기·과목·반 네 카드는 같은 꼴: 머리(이름 · 수 · [+ 추가]) + 표(줄 끝 [고치기]). 줄 전체를 누르게 하지 않는다(누르는 것만 눌리는 꼴 — 총괄 12-21) */

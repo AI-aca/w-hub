@@ -166,7 +166,7 @@ function editIncident(app: App, i: Inc | null): void {
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
         if (ok) { close(); toast(i ? "고쳤습니다." : "보고했습니다.", "ok"); await reload(app); }
       }}>${i ? "저장" : "보고 쓰기"}</button></div>`;
-  }, { leave: savingLeave(() => sv.busy) });
+  }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
   // 창은 app.redraw 로 다시 그려지지 않는다 — 명부가 창을 연 뒤에 오면 학생 칸이 '해당 학생 없음' 하나로 남았다(걷기 12-22)
   if (need) void loadRoster(app, S.courseId).then(h.redraw);
 }
@@ -227,7 +227,7 @@ function editRequest(app: App, q: Req | null, after?: () => void): void {
         }) || (base.settle(ver) && base.same());
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
         if (ok) { close(); toast(q ? "고쳤습니다." : "등록했습니다.", "ok"); await reload(app); after?.(); }
-      }}>${q ? "저장" : "요청 쓰기"}</button></div>`, { leave: savingLeave(() => sv.busy) });
+      }}>${q ? "저장" : "요청 쓰기"}</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
 
 interface ReqOne { admin: boolean; request: Req; replies: { id: number; body: string; at: string; by: string }[] }
@@ -288,6 +288,6 @@ function openRequest(app: App, id: number): void {
         if (ok) { f.reply = ""; toast("저장했습니다.", "ok"); await get(redraw); await reload(app); }
       }}>저장</button></div>` : nothing}
     </div>`;
-  }, { subtitle: () => `요청 ${id}번`, dirty: () => !!f.reply.trim(), leave: savingLeave(() => sv.busy) });
+  }, { subtitle: () => `요청 ${id}번`, dirty: () => !!f.reply.trim(), leave: savingLeave(() => sv.busy), lock: () => sv.busy });
   void get(h.redraw);
 }

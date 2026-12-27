@@ -59,7 +59,7 @@ export function mockSkipTable(app: App, d: EvResp, r: EvRow): TemplateResult | t
           <td class="c" style=${dim}>${x.round}회</td><td style=${dim}>${x.name}${x.date ? html` <span class="note" style="white-space:nowrap">${x.date}</span>` : nothing}</td>
           <td class="num" style=${dim}>${t ? f1(t.comp) : "-"}</td><td style=${sk ? "" : dim}>${state}</td>${ed ? html`<td style="white-space:nowrap">${btn}</td>` : nothing}</tr>
           ${writing ? html`<tr><td colspan=${ed ? 5 : 4}><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <input class="sel" style="flex:1;min-width:200px" aria-label=${`${x.round}회 빼는 까닭`} maxlength=${WHY_MAX} placeholder="까닭 한 줄(비워도 됩니다)" .value=${live(K.why)}
+            <input class="sel" style="flex:1;min-width:200px" aria-label=${`${x.round}회 빼는 까닭`} maxlength=${WHY_MAX} placeholder="까닭 한 줄(비워도 됩니다)" ?readonly=${K.busy} .value=${live(K.why)}
               @input=${(e: Event) => { K.why = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); void save(app, r, x.id, true, K.why.trim()); } }}>
             <button class="btn pri sm" ?disabled=${K.busy} @click=${() => void save(app, r, x.id, true, K.why.trim())}>빼기 저장</button>
             <button class="btn sm" ?disabled=${K.busy} @click=${() => { K.open = ""; K.why = ""; app.redraw(); }}>취소</button></div></td></tr>` : nothing}`;

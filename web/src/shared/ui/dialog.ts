@@ -36,6 +36,8 @@ export interface DialogOpt {
    *  칸 저장 줄(class/log.ts cellSave)로 쓰는 옆 창(평가 대시보드 학생 상세·반 총평)은 null: 창을 닫은 뒤 실패해도 알림·화면 머리 저장 표시([저장 안 됨] 다시 보내기)·충돌 창이
    *  창 없이 보이고, 못 보낸 값은 줄에 보관되어 잃지 않는다. 쓰는 중이라 아직 보내지 않은 글은 dirty 로 묻는다 */
   leave: Leave;
+  /** 저장 응답을 기다리는 동안(참) 본문(.db)의 칸을 잠근다 — 저장이 끝나면 닫히는 창에서 그사이 쓴 글이 '저장했습니다'와 함께 사라지지 않게(고칠 것 34번). 아래 줄 단추는 그대로 */
+  lock?: () => boolean;
 }
 /** 창의 닫기·옮기기 물음. null = 따로 묻지 않음(서버에 쓰지 않는 창) */
 export type Leave = ((how: "close" | "move") => LeaveAsk | null) | null;
@@ -290,7 +292,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     void ask("닫을까요?", la?.msg ?? "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", la?.go ?? "버리고 닫기", la?.stay ?? "취소").then((y) => { asking = false; if (y) close(); });
   };
   // 오류 줄은 본문을 다시 그리지 않고 글만 바꾼다(다시 그리면 live() 로 묶인 칸이 저장된 값으로 되돌아가 사람이 쓴 글이 없어짐 — 총평 3000자 넘김 등)
-  const redraw = () => { if (!shut) { render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); er.show(); below.look(); } };
+  const redraw = () => { if (!shut) { render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); if (opt.lock) d.querySelector(".db")?.toggleAttribute("inert", opt.lock()); er.show(); below.look(); } };
   const onEdit = (e: Event) => {
     const t = e.target;
     if (isField(t)) touched.add(t);
@@ -365,7 +367,7 @@ interface SheetOnly {
   returnTo?: () => HTMLElement | null;
 }
 /** 옆 창(오른쪽에서 나옴, 폭 하나). head 는 제목 아래 작은 글(subtitle — 다시 그릴 때마다 새로)까지. 주소가 바뀌면 닫는다(keep 이 true 인 주소는 빼고) */
-export function openSheet(title: string, body: DialogBody, opt: SheetOnly & Pick<DialogOpt, "dirty" | "leave" | "onClose" | "className"> & { subtitle?: () => TemplateResult | string }): DialogHandle {
+export function openSheet(title: string, body: DialogBody, opt: SheetOnly & Pick<DialogOpt, "dirty" | "leave" | "lock" | "onClose" | "className"> & { subtitle?: () => TemplateResult | string }): DialogHandle {
   let h: DialogHandle | null = null;
   // 제목 아래 작은 글은 창의 설명(aria-describedby — 열 때 같이 읽힘)이고, 내용이 바뀌면(학생 넘기기 등) 화면 읽기 프로그램이 알린다(aria-live)
   const sid = `sheet-sub-${++askSeq}`;

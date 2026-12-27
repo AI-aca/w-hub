@@ -16,11 +16,26 @@ import { fillRows } from "../../lib/week_fill.ts";
 import { checkValue, clean, type Field, FIELDS, lockStudents, norm, putRecord, putRecords, recVal } from "../../lib/weekly_cell.ts";
 
 const DEF = RULES_DEF; // 규칙 줄이 없는 과정 = 구성 정리 방식(항목 186)
-export async function rules(tx: Tx, courseId: number) {
-  const [r] = await tx`select r.weights, r.hw_scale, r.note_penalty::float as note_penalty, r.review_n, r.alert, r.mock_default, r.cat_weights, r.mock_mode, r.act_mode, r.test_mode, r.updated_at, r.updated_by,
-                              coalesce(u.name, '') as updated_by_name
-                       from class.rules r left join core.users u on u.email = r.updated_by where r.course_id = ${courseId}`;
-  return r ?? { ...DEF, updated_at: null, updated_by: "", updated_by_name: "" };
+/** 평가·경보 기준. termId 를 주면 그 학기에 따로 정한 기준(class.term_rules, 0047), 없으면 과정 기준(class.rules), 그것도 없으면 기본값(DEF).
+ *  own = 그 학기에 따로 정한 기준인가. 과목별 기본 만점(mock_default)은 늘 과정 것 */
+export async function rules(tx: Tx, courseId: number, termId: number | null = null) {
+  const [r] = await tx`select r.weights, r.hw_scale, r.note_penalty::float as note_penalty, r.review_n, r.alert, coalesce((select c.mock_default from class.rules c where c.course_id = ${courseId}), '{}'::jsonb) as mock_default,
+                              r.cat_weights, r.mock_mode, r.act_mode, r.test_mode, r.updated_at, r.updated_by, coalesce(u.name, '') as updated_by_name, r.own
+                       from (select weights, hw_scale, note_penalty, review_n, alert, cat_weights, mock_mode, act_mode, test_mode, updated_at, updated_by, true as own
+                               from class.term_rules where term_id = ${termId}
+                             union all select weights, hw_scale, note_penalty, review_n, alert, cat_weights, mock_mode, act_mode, test_mode, updated_at, updated_by, false
+                               from class.rules where course_id = ${courseId}) r
+                       left join core.users u on u.email = r.updated_by order by r.own desc limit 1`;
+  return r ?? { ...DEF, updated_at: null, updated_by: "", updated_by_name: "", own: false };
+}
+/** 기준을 따로 정한 학기 번호(과정 안) */
+const ownTerms = async (tx: Tx, courseId: number): Promise<number[]> =>
+  (await tx`select r.term_id::int as id from class.term_rules r join class.terms t on t.id = r.term_id where t.course_id = ${courseId} order by r.term_id`).map((x) => x.id as number);
+/** 요청이 가리키는 범위: term_id 가 있으면 그 학기(과정은 학기에서), 없으면 과정 */
+async function rulesAt(tx: Tx, ws: string, body: Record<string, unknown>): Promise<{ cid: number; tid: number | null }> {
+  if (body.term_id == null || body.term_id === "") return { cid: await courseOf(tx, ws, body.course_id), tid: null };
+  const t = await termOf(tx, ws, body.term_id);
+  return { cid: t.course_id, tid: t.id };
 }
 /** 평가·경보 기준 묶음의 값만(비교·바뀐 내역용): 여섯 칸, 키 순서·숫자 모양을 맞춤 */
 export function ruleSet(r: Record<string, unknown>) {
@@ -34,6 +49,9 @@ export function ruleSet(r: Record<string, unknown>) {
     review_n: Number(r.review_n ?? DEF.review_n), mock_mode: String(r.mock_mode ?? DEF.mock_mode), act_mode: String(r.act_mode ?? DEF.act_mode), test_mode: String(r.test_mode ?? DEF.test_mode),
   };
 }
+
+/** 바뀐 내역에서 학기 기준을 과정 기준과 가르는 말 */
+const TERM_LABEL = "이 학기 기준";
 
 /** 과목별 기본 만점 검사: 이 과정 과목만, 0 < 값 ≤ 1000, 빈 값은 뺀다 */
 async function mockDefaults(tx: Tx, courseId: number, raw: unknown): Promise<Record<string, number>> {
@@ -294,16 +312,23 @@ export default [
   defineAction({
     name: "rulesGet", who: { area: "scores_weekly", need: "viewer" },
     // used = 이 과정에 이미 쌓인 기록(학기 수 · 학생 수) — 기준을 바꾸면 이 평가 값이 다시 계산된다고 화면이 묻는 데 씀(총괄 결정 12-23)
-    run: async ({ tx, ws, body }) => { const cid = await courseOf(tx, ws, body.course_id); return { ok: true, rules: await rules(tx, cid), used: await usedBy(tx, cid) }; },
+    // term_id 를 주면 그 학기가 쓰는 기준(own = 따로 정함). 과정 기준의 used 는 따로 정한 학기를 뺀다(과정 기준을 바꿔도 그 학기는 그대로)
+    run: async ({ tx, ws, body }) => {
+      const { cid, tid } = await rulesAt(tx, ws, body);
+      const r = await rules(tx, cid, tid);
+      // used_course = 이 학기가 과정 기준을 쓸 때, 과정 기준을 바꾸면 다시 계산되는 것(화면이 과정 기준으로 열림)
+      return { ok: true, rules: r, used: await usedBy(tx, cid, tid), ...(tid != null && r.own !== true ? { used_course: await usedBy(tx, cid) } : {}), own_terms: await ownTerms(tx, cid) };
+    },
   }),
 
   defineAction({
     name: "rulesSave", who: { area: "scores_weekly", need: "admin" },
+    // term_id 를 주면 그 학기에 따로 둔다(0047 — 처음 저장할 때 그 학기 줄이 생김). 없으면 과정 기준
     run: async ({ tx, ws, body, me }) => {
-      const cid = await courseOf(tx, ws, body.course_id);
+      const { cid, tid } = await rulesAt(tx, ws, body);
       // 평가·경보 기준은 한 번에 적용하는 묶음(총괄 결정 2). 같은 과정 저장은 차례로, from(화면이 연 기준)을 보내면 그사이 바뀌었는지 본다 → 409 conflict
       await tx`select pg_advisory_xact_lock(hashtext(${`weekly-rules|${cid}`}))`;
-      const was = ruleSet(await rules(tx, cid));
+      const was = ruleSet(await rules(tx, cid, tid));
       if (body.from != null && JSON.stringify(ruleSet(body.from as Record<string, unknown>)) !== JSON.stringify(was)) {
         fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 다시 불러온 뒤 적용해 주세요.", 409, "conflict");
       }
@@ -333,19 +358,39 @@ export default [
       const rn = body.review_n == null || body.review_n === "" ? was.review_n : numVal(body.review_n, "복습 차수가 올바르지 않습니다.");
       if (!Number.isInteger(rn) || rn < 1 || rn > 20) fail("복습 차수는 1~20 입니다.");
       const v = {
-        course_id: cid, weights: tx.json(weights), hw_scale: tx.json(pick(body.hw_scale, ["A", "B", "C", "D"], 100, "과제 등급")),
+        weights: tx.json(weights), hw_scale: tx.json(pick(body.hw_scale, ["A", "B", "C", "D"], 100, "과제 등급")),
         mock_mode: mode("mock_mode", ["avg", "subject"]), act_mode: mode("act_mode", ["grade", "count"]), test_mode: mode("test_mode", ["review", "week"]), review_n: rn,
         note_penalty: pick({ p: body.note_penalty }, ["p"], 20).p, alert: tx.json(pick(body.alert, ["drop", "gap", "rep", "days"], 100, "경보 기준")),
-        mock_default: tx.json(await mockDefaults(tx, cid, body.mock_default)), updated_by: me.email,
-        cat_weights: tx.json(cw),
+        cat_weights: tx.json(cw), updated_by: me.email,
       };
-      await tx`insert into class.rules ${tx(v)} on conflict (course_id) do update set weights = excluded.weights, hw_scale = excluded.hw_scale,
+      if (tid != null) {
+        await tx`insert into class.term_rules ${tx({ term_id: tid, ...v })} on conflict (term_id) do update set weights = excluded.weights, hw_scale = excluded.hw_scale,
+                 note_penalty = excluded.note_penalty, alert = excluded.alert, cat_weights = excluded.cat_weights,
+                 mock_mode = excluded.mock_mode, act_mode = excluded.act_mode, test_mode = excluded.test_mode, review_n = excluded.review_n, updated_by = excluded.updated_by, updated_at = now()`;
+      } else await tx`insert into class.rules ${tx({ course_id: cid, mock_default: tx.json(await mockDefaults(tx, cid, body.mock_default)), ...v })} on conflict (course_id) do update set weights = excluded.weights, hw_scale = excluded.hw_scale,
                note_penalty = excluded.note_penalty, alert = excluded.alert, mock_default = excluded.mock_default, cat_weights = excluded.cat_weights,
                mock_mode = excluded.mock_mode, act_mode = excluded.act_mode, test_mode = excluded.test_mode, review_n = excluded.review_n, updated_by = excluded.updated_by, updated_at = now()`;
-      await log(tx, me.email, "평가 규칙 저장", { course_id: cid, weights }, ws, "scores_weekly");
-      const now = await rules(tx, cid), after = ruleSet(now);
-      if (JSON.stringify(after) !== JSON.stringify(was)) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "rules", kind: "edit", field: "*", before: was, after }]);
-      return { ok: true, rules: now };
+      await log(tx, me.email, "평가 규칙 저장", { course_id: cid, ...(tid != null ? { term_id: tid } : {}), weights }, ws, "scores_weekly");
+      const now = await rules(tx, cid, tid), after = ruleSet(now);
+      if (JSON.stringify(after) !== JSON.stringify(was)) await logChanges(tx, ws, me.email, [{ course_id: cid, term_id: tid, target: "rules", kind: "edit", field: "*", before: was, after, label: tid != null ? TERM_LABEL : "" }]);
+      return { ok: true, rules: now, own_terms: await ownTerms(tx, cid) };
+    },
+  }),
+
+  /** 학기에 따로 정한 기준을 지우고 과정 기준을 따르게 함: { term_id, from } — from(화면이 연 기준)과 다르면 409. 지운 값은 바뀐 내역에 남는다 */
+  defineAction({
+    name: "rulesTermClear", who: { area: "scores_weekly", need: "admin" },
+    run: async ({ tx, ws, body, me }) => {
+      const t = await termOf(tx, ws, body.term_id);
+      await tx`select pg_advisory_xact_lock(hashtext(${`weekly-rules|${t.course_id}`}))`;
+      const r0 = await rules(tx, t.course_id, t.id), was = ruleSet(r0);
+      if (r0.own !== true) return { ok: true, rules: r0, own_terms: await ownTerms(tx, t.course_id) };
+      if (JSON.stringify(ruleSet((body.from ?? {}) as Record<string, unknown>)) !== JSON.stringify(was)) fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 다시 불러온 뒤 적용해 주세요.", 409, "conflict");
+      await tx`delete from class.term_rules where term_id = ${t.id}`;
+      await log(tx, me.email, "학기 평가 규칙 삭제", { course_id: t.course_id, term_id: t.id }, ws, "scores_weekly");
+      const now = await rules(tx, t.course_id, t.id);
+      await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "rules", kind: "delete", field: "*", before: was, after: ruleSet(now), label: TERM_LABEL }]);
+      return { ok: true, rules: now, own_terms: await ownTerms(tx, t.course_id) };
     },
   }),
 ];
