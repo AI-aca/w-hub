@@ -59,7 +59,7 @@ test("문항 · 커트라인 붙여넣기: 표 오른쪽 밖으로 넘친 칸을
 test("틀62: 커트라인 이름 칸에 다섯 칸 · 수학 9번 배점 칸에 다섯 칸짜리 두 줄 → 넘친 칸을 보이고 묻고, 빼고 넣으면 들어갈 칸만", async ({ page }) => {
   const id = (await S.call("mockCreate", { school_year: 2026, round: 2, title: "가상 넘침 모의" })).id, g = await S.call("mockGet", { id });
   await S.call("mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2026, round: 2, title: g.exam.title, date: "2026-11-14", conv: g.exam.conv, memo: "", areas: g.exam.areas, in_mock_total: true,
-    cutoffs: [{ name: "가상하나고", math: 30, sci: 20 }], items: { math: Array.from({ length: 9 }, (_, i) => ({ no: String(i + 1), area: S.area, max: 10 })), sci: [] } });
+    cutoffs: [{ name: "가상하나고", math: 30, sci: 20 }], items: { math: Array.from({ length: 10 }, (_, i) => ({ no: String(i + 1), area: S.area, max: 10 })), sci: [] } });
   const now = async () => { const x = await S.call("mockGet", { id }); return { math: x.items.math.map((q: J) => [q.no, q.max]).slice(8), cut: x.cutoffs.map((c: J) => [c.name, c.math, c.sci]) }; };
   await openAs(page, OWNER, `/#/weiz/mock/${id}/settings`, 90_000);
   const ask = page.getByRole("dialog", { name: "표 밖으로 넘친 칸이 있습니다" }), at = async (label: string) => { const c = page.getByLabel(label, { exact: true }); await expect(c).toBeVisible(); await c.evaluate((x) => x.scrollIntoView({ block: "center" })); };
