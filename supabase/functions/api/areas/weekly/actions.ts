@@ -8,7 +8,7 @@ import { cellOf, courseOf, termOf } from "../../lib/scope.ts";
 import { Fail, fail, numIn, numVal, str, uuidIn } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { EV } from "../../lib/class_words.ts";
-import { ruleKo, usedBy } from "../../lib/weekly_rules_used.ts";
+import { ruleKo, ruleSet, usedBy } from "../../lib/weekly_rules_used.ts";
 import { changeLogReady, logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
 import { pointsOf, RULES_DEF } from "../../lib/weekly_eval.ts";
 import { classOn, membersOf, pausedOn } from "../../lib/class_on.ts";
@@ -38,19 +38,6 @@ async function rulesAt(tx: Tx, ws: string, body: Record<string, unknown>): Promi
   const t = await termOf(tx, ws, body.term_id);
   return { cid: t.course_id, tid: t.id };
 }
-/** 평가·경보 기준 묶음의 값만(비교·바뀐 내역용): 여섯 칸, 키 순서·숫자 모양을 맞춤 */
-export function ruleSet(r: Record<string, unknown>) {
-  const o = (v: unknown, keys?: string[]) => {
-    const src = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
-    return Object.fromEntries((keys ?? Object.keys(src).sort()).filter((k) => src[k] != null && src[k] !== "").map((k) => [k, Number(src[k])]));
-  };
-  return {
-    weights: o(r.weights, Object.keys(DEF.weights)), hw_scale: o(r.hw_scale, ["A", "B", "C", "D"]), note_penalty: Number(r.note_penalty ?? DEF.note_penalty),
-    alert: o(r.alert, ["drop", "gap", "rep", "days"]), mock_default: o(r.mock_default), cat_weights: o(r.cat_weights ?? DEF.cat_weights, ["수학", "과학"]),
-    review_n: Number(r.review_n ?? DEF.review_n), mock_mode: String(r.mock_mode ?? DEF.mock_mode), act_mode: String(r.act_mode ?? DEF.act_mode), test_mode: String(r.test_mode ?? DEF.test_mode), points: pointsOf(r.points),
-  };
-}
-
 /** 바뀐 내역에서 학기 기준을 과정 기준과 가르는 말 */
 const TERM_LABEL = "이 학기 기준";
 
