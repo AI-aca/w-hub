@@ -15,7 +15,9 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 const call = (rq: Parameters<typeof apiCall>[0], a: string, b: J, ws: string) => apiCall(rq, a, b, S.T, ws);
 const load = async (page: Page, path: string) => { await openAs(page, OWNER, path, 90_000); await page.setViewportSize({ width: 1707, height: 897 }); };
 const pick = async (page: Page, ws: string) => {
-  await page.getByLabel("센터", { exact: true }).selectOption({ label: S[ws].name }).catch(() => {});
+  const ct = page.getByLabel("센터", { exact: true }); // 센터가 하나뿐인 작업공간에는 센터 고르기가 없음(없는 칸을 기다리면 시험이 멈춘다)
+  await expect(page.getByLabel("학년도", { exact: true })).toBeVisible();
+  if (await ct.count()) await ct.selectOption({ label: S[ws].name });
   await page.getByLabel("학년도", { exact: true }).selectOption(String(YEAR));
   const sc = page.getByLabel("학교", { exact: true });
   await sc.selectOption((await sc.locator("option", { hasText: SCH }).getAttribute("value"))!);
