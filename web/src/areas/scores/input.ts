@@ -69,7 +69,7 @@ const overOf = (raw: string, max: number) => raw.trim() !== "" && !checkScore(ra
 const markOver = (max: number) => (e: Event) => { const el = e.target as HTMLInputElement; el.parentElement?.classList.toggle("over", overOf(el.value, max)); };
 
 export function inputMain(app: App, s: Sheet): TemplateResult {
-  const ed = can(app, "scores_mock", "editor"), adm = can(app, "scores_mock", "admin"), del = ed && !s.own; // 과목 선생님(own)은 응시자 [삭제]가 없다(다른 과목 점수까지 지워짐)
+  const ed = can(app, "scores_mock", "editor"), del = ed && !s.own; // 과목 선생님(own)은 응시자 [삭제]가 없다(다른 과목 점수까지 지워짐)
   /** 담당 센터 제한(권한에 센터가 정해져 있으면 그 센터 응시 줄만 고친다 — 서버도 403 으로 막음) */
   const cids = accessOf(app, "scores_mock")?.center_ids;
   const k = calcOf(s);
@@ -90,8 +90,8 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
   const hidden = s.takers.filter((t) => !shown(t)).length;
   if (noItems) {
     return html`<div class="content"><div class="card"><div class="empty">문항이 아직 없습니다.
-      ${adm ? html`[모의고사 설정]에서 문항·배점을 먼저 입력하세요. <div style="margin-top:10px"><a class="btn" href=${mockHref(app, M.id, "settings")}>모의고사 설정으로 가기</a></div>`
-        : "[모의고사 설정]에서 문항을 넣어야 입력할 수 있습니다(관리 권한)."}</div></div></div>`;
+      ${ed ? html`[모의고사 설정]에서 문항·배점을 먼저 입력하세요. <div style="margin-top:10px"><a class="btn" href=${mockHref(app, M.id, "settings")}>모의고사 설정으로 가기</a></div>`
+        : "[모의고사 설정]에서 문항을 넣어야 입력할 수 있습니다(입력 권한)."}</div></div></div>`;
   }
   if (!s.takers.length) {
     return html`<div class="content"><div class="card"><div class="empty">응시한 학생이 없습니다.

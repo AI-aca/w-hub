@@ -1,12 +1,13 @@
 // 성적 › 모의고사 › 바뀐 내역(서버 바탕 4 — S3): 점수·응시자·시험 설정 기록을 한 모양으로. 기록은 모두 assess.attempt_log(새 표 없음, 총괄 결정 4).
 // 서버가 화면에 그대로 쓸 한국어 종류(kind_ko)·칸 이름(field_ko)·이전/이후 글자·되돌릴 수 있는지(can_undo)를 준다 — 영어 기록 이름(import 등)이 화면에 나가지 않게.
-// 되돌리기 규칙은 그대로(mockRevert): 점수 칸 기록(입력·붙여넣기·되돌리기·엑셀 가져오기)만, 지금 칸 값이 그 기록의 '이후' 값일 때만, 관리 권한·담당 센터. 시험 설정 기록은 보기만.
+// 되돌리기 규칙은 그대로(mockRevert): 점수 칸 기록(입력·붙여넣기·되돌리기·엑셀 가져오기)만, 지금 칸 값이 그 기록의 '이후' 값일 때만, 점수를 넣을 수 있는 칸만(입력 권한·담당 센터·과목 선생님은 자기 과목·보존용 기록은 관리). 시험 설정 기록은 보기만.
 // 보존용 기록(다른 센터의 과거 응시자)의 옛 이름은 보이지 않는다(지금 mockLog 와 같음 — '보존용 기록').
 import type { Tx } from "./db.ts";
 import { fail, numIn, numOpt } from "./util.ts";
 import { type AreaAccess, inCenters, ROLE_RANK } from "./perm.ts";
 import { checkScore } from "./mock_calc.ts";
 import { SUBJ_KO, type Subj } from "./mock_data.ts";
+import { type OwnSubj, ownArea } from "./mock_own.ts";
 import { CUT_FIELD_KO, type CutField, ITEM_FIELD_KO, type ItemField } from "./mock_setcell.ts";
 import { sameNum } from "./mock_setup.ts";
 
@@ -56,10 +57,10 @@ const cutText = (x: J) => `수학 ${x.math ?? "빈칸"} · 과학 ${x.sci ?? "�
 
 interface Raw {
   id: number; attempt_id: number | null; item_id: number | null; field: string; before: unknown; after: unknown; at: string; email: string; by_name: string;
-  live: boolean; keep: boolean | null; center_id: number | null; s_name: string | null; i_no: string | null; i_key: string | null; i_max: number | null; now_v: number | null; gone: unknown; center_now: string | null;
+  live: boolean; keep: boolean | null; center_id: number | null; s_name: string | null; i_no: string | null; i_key: string | null; i_area: string | null; i_max: number | null; now_v: number | null; gone: unknown; center_now: string | null;
 }
 /** 한 줄 → 화면 모양 */
-function rowOut(r: Raw, adm: boolean, a: AreaAccess) {
+function rowOut(r: Raw, adm: boolean, a: AreaAccess, own: OwnSubj[] | null) {
   const f = r.field, b = obj(r.before), af = obj(r.after), gone = obj(r.gone);
   let field_ko = "", before: Out = shown(r.before), after: Out = shown(r.after), kind_ko = KIND_KO[f] ?? "";
   const cell = () => (r.i_no != null ? `${subjKo(r.i_key)} ${r.i_no}번` : "(삭제한 문항)");
@@ -95,7 +96,8 @@ function rowOut(r: Raw, adm: boolean, a: AreaAccess) {
   // 누구 줄인가: 지금 있는 응시 줄 → 명부 학생 이름(번호)·보존용 기록, 지운 응시 줄 → 지울 때 남긴 학생(같은 저장의 응시자 삭제 기록)
   const keep = r.live ? r.keep : (gone.keep as boolean | undefined) ?? (f === "taker_remove" ? b.keep as boolean : null);
   const who = r.s_name ? r.s_name : keep ? "보존용 기록" : groupOf(f) === "setup" ? "" : r.live ? "" : "(삭제한 응시자)";
-  const undo = UNDO_FIELDS.includes(f) && r.live && r.i_no != null && r.i_max != null && adm && inCenters(a, r.center_id) && undoWhy(r, r.now_v ?? null, r.i_max) === null;
+  const mine = ROLE_RANK[a.role] >= ROLE_RANK.editor && (adm || !r.keep) && inCenters(a, r.center_id) && (!own || ownArea(own, r.i_key as Subj, r.i_area ?? "")); // 점수를 넣을 수 있는 칸인가(mockRevert 와 같은 검사)
+  const undo = UNDO_FIELDS.includes(f) && r.live && r.i_no != null && r.i_max != null && mine && undoWhy(r, r.now_v ?? null, r.i_max) === null;
   return {
     id: r.id, at: r.at, email: r.email, by_name: r.by_name, kind: f, group: groupOf(f), group_ko: GROUPS[groupOf(f)], kind_ko, field_ko, who,
     attempt_id: r.attempt_id, item_id: r.item_id, before, after, can_undo: undo,
@@ -114,13 +116,13 @@ export function logOpts(b: J): LogOpts {
 }
 
 /** 바뀐 내역 한 쪽(새것부터, 기록 번호 순). next_before_id = 다음 쪽을 부를 값(더 없으면 null) */
-export async function logPage(tx: Tx, examId: number, a: AreaAccess, o: LogOpts) {
+export async function logPage(tx: Tx, examId: number, a: AreaAccess, o: LogOpts, own: OwnSubj[] | null) {
   const fields = o.group === "score" ? SCORE : o.group === "taker" ? TAKER : null;
   const rows = await tx`
     select l.id::int as id, l.attempt_id::int as attempt_id, l.item_id::int as item_id, l.field, l.before, l.after, l.at, l.email, coalesce(u.name, '') as by_name,
            (t.id is not null) as live, case when t.id is null then null else t.student_id is null end as keep, t.center_id::int as center_id,
            st.name || case when st.name_no > 0 then st.name_no::text else '' end as s_name,
-           i.no as i_no, sec.key as i_key, i.max::float as i_max, sc.score::float as now_v, g.before as gone, cn.name as center_now
+           i.no as i_no, sec.key as i_key, i.area as i_area, i.max::float as i_max, sc.score::float as now_v, g.before as gone, cn.name as center_now
     from assess.attempt_log l
       left join assess.assessments ex on ex.id = l.assessment_id
       left join assess.attempts t on t.id = l.attempt_id
@@ -142,5 +144,5 @@ export async function logPage(tx: Tx, examId: number, a: AreaAccess, o: LogOpts)
     order by l.id desc limit ${o.limit + 1}` as unknown as Raw[];
   const adm = ROLE_RANK[a.role] >= ROLE_RANK.admin;
   const more = rows.length > o.limit, page = rows.slice(0, o.limit);
-  return { rows: page.map((r) => rowOut(r, adm, a)), next_before_id: more ? page[page.length - 1].id : null };
+  return { rows: page.map((r) => rowOut(r, adm, a, own)), next_before_id: more ? page[page.length - 1].id : null };
 }
