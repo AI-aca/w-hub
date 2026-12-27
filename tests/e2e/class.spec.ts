@@ -164,8 +164,10 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정은 없앰"
   await expect(cell).toHaveValue("S-Core 1 (Sec.1 늦은 응답)");
   // 느린 서버(응답 0.7초)에서 내용을 고쳐도 남아야 함
   await page.route("**/api", async (r) => { await new Promise((x) => setTimeout(x, 700)); await r.continue(); });
+  const saved3 = page.waitForResponse((r) => isAction(r.request(), "currSave"));
   await page.getByLabel("1주차 P반(Photon)").fill("S-Core 1 (Sec.1~2)");
   await page.getByLabel("1주차 P반(Photon)").blur();
+  await saved3; // 느린 저장이 끝난 뒤에 새로 불러온다(전에는 바로 뒤 [중요] 누르기가 그 시간을 벌어 주었음)
   await expect(page.getByRole("button", { name: /중요/ })).toHaveCount(0); // [중요] 칸 · 단추는 뺌(원장님 12-27 항목 208)
   await expect(page.locator("table.g.plan thead")).not.toContainText("중요");
   await expect(page.locator("td.txt.saving")).toHaveCount(0);
