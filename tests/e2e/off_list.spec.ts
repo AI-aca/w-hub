@@ -49,20 +49,25 @@ for (const [ws, nm] of WS) test(`여러 칸 붙여넣기 · 문항 리포트(작
   await load(page, `/#/${ws}/naesin/qinput`);
   await pick(page, ws);
   const at = (i: number) => page.locator(`select[data-gr="${i}"][aria-label*="난이도"]`);
+  // 붙여넣기는 글 칸(번호)에서 시작한다(고르기 칸은 붙여넣기를 받지 않음 — 전과 같음). 가운데 빈칸은 있던 값 그대로
+  const put = async (v: string[]) => {
+    const no = page.locator('input[data-gr="0"][data-f="no"]'), c = Number(await at(0).getAttribute("data-gc")) - Number(await no.getAttribute("data-gc"));
+    await no.focus(); await paste(page, v.map((x, i) => `${i + 1}${"\t".repeat(c)}${x}`).join("\n"));
+  };
   const ask = page.getByRole("dialog", { name: "목록에 없는 값이 있습니다" }), out = page.locator("td.ai-out");
   await expect(at(2)).toHaveValue("중"); await expect(out).toHaveCount(0);
   // 원래 되던 길: 목록에 있는 값만이면 묻지 않고 바로 들어감
-  await at(0).focus(); await paste(page, "상\n하\n상");
-  await expect(at(1)).toHaveValue("하"); await expect(page.getByText("3칸을 붙여넣어 저장했습니다")).toBeVisible(); await expect(ask).toHaveCount(0);
+  await put(["상", "하", "상"]);
+  await expect(at(1)).toHaveValue("하"); await expect(page.getByText(/칸을 붙여넣어 저장했습니다/)).toBeVisible(); await expect(ask).toHaveCount(0);
   // 목록에 없는 값: 취소면 하나도 안 들어감
-  await at(0).focus(); await paste(page, "중\n아주어려움\n7.5점");
-  await expect(ask).toContainText("붙여넣는 3칸 가운데 2칸은 선택 목록에 없는 값");
+  await put(["중", "아주어려움", "7.5점"]);
+  await expect(ask).toContainText("칸 가운데 2칸은 선택 목록에 없는 값");
   await expect(page.getByTestId("paste-odd")).toContainText("2번째 줄 난이도 ‘아주어려움’"); await expect(page.getByTestId("paste-odd")).toContainText("3번째 줄 난이도 ‘7.5점’");
   await shot(page, `붙여넣기_묻기_${nm}`);
   await ask.getByRole("button", { name: "취소", exact: true }).click();
   await expect(ask).toHaveCount(0); await expect(at(0)).toHaveValue("상"); await expect(at(1)).toHaveValue("하"); await expect(out).toHaveCount(0);
   // 그래도 넣기: 적힌 그대로 들어가고 그 칸만 빨갛게, 새로 고쳐도 남음
-  await at(0).focus(); await paste(page, "중\n아주어려움\n7.5점");
+  await put(["중", "아주어려움", "7.5점"]);
   await ask.getByRole("button", { name: "그래도 넣기" }).click();
   await expect(at(1)).toHaveValue("아주어려움"); await expect(at(2)).toHaveValue("7.5점"); await expect(at(0)).toHaveValue("중"); await expect(out).toHaveCount(2);
   await shot(page, `붙여넣기_빨간칸_${nm}`);
