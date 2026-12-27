@@ -772,12 +772,14 @@ ul.sw{margin:0;padding-left:var(--sp-4);line-height:1.7}
 .lead{margin:0 0 var(--sp-3);line-height:1.7}
 table.t.fu td{vertical-align:top}
 table.t tr.warnrow td{background:var(--bad-soft)}
-.lg-list{display:flex;flex-direction:column;gap:var(--sp-hair)}
 .lg-line{display:flex;gap:var(--sp-dense);align-items:baseline;flex-wrap:wrap;font-size:var(--fs-s)}
+table.t .lg-line{justify-content:center;flex-wrap:nowrap;white-space:nowrap} /* 날짜 · 종류는 한 줄 */
 .lg-t{background:var(--accent-soft);color:var(--accent);border-radius:var(--r-s);padding:0 var(--sp-dense);font-weight:700;font-size:var(--fs-xs)}
-.lg-x{color:var(--ink)}
-.lg-del{border:0;background:none;color:var(--mute);cursor:pointer;font-size:var(--fs-m);line-height:1;padding:0 var(--sp-hair)}
-.lg-del:hover{color:var(--bad)}
+.lg-x{color:var(--ink);font-size:var(--fs-s);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere} /* 최근 기록 칸의 글은 두 줄까지, 전체는 [기록 n건 보기] 창 */
+table.t .lg-x{width:max-content;max-width:260px;margin-inline:auto;white-space:normal} /* 긴 글이 다른 칸을 밀지 않게. 표 칸은 줄바꿈을 막으므로 여기서 풀어 두 줄까지 */
+/* 삭제 묻는 창: 어느 기록인지 내용 앞머리 한 줄 */
+.lg-q{margin-top:var(--sp-1);color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lg-more{margin-top:var(--sp-1)}
 .al-rs{display:flex;flex-direction:column;gap:var(--sp-hair)}
 .al-r{font-size:var(--fs-s);border-left:3px solid var(--line);padding-left:var(--sp-dense)}
 .al-r.al-mock{border-color:var(--bad)} .al-r.al-test{border-color:var(--warn)} .al-r.al-hw{border-color:var(--info)} .al-r.al-nt{border-color:var(--accent)} .al-r.al-att{border-color:var(--brand)}
