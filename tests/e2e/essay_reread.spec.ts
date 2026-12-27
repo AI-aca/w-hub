@@ -204,3 +204,62 @@ test("생기부 탭 · 점수 근거: 다른 화면에 있는 동안 올라온 �
   await go(p, `#/weiz/record/${S.sid}`);
   await expect(p.locator("main.main")).toContainText("가상 생기부 2.pdf");
 });
+
+// 흔들림의 까닭(12-28): 주소는 곧바로 바뀌고 주소 바뀜 신호(hashchange)는 조금 뒤에 온다. 그 틈에 늦게 온 답이 화면을 먼저 그리면 자소서를 떠난 적이 없는 것으로 세어 새로 읽지 않았다.
+for (const [ws, ko] of [["weiz", "A"], ["yonsei", "B"]] as const) {
+  test(`작업공간 ${ko}: 지원학교를 바꾼 바로 뒤 — 주소 신호보다 먼저 그려져도 · 저장이 끝나기 전에 열어도 · 다른 탭에서 바꿔도 · 뒤로 가기로 돌아와도 새 학교 문항`, async ({ page: p, request, context }) => {
+    const tk = await token(request, OW, "원장"), rq = (a: string, b: J = {}) => apiCall(request, a, b, tk, ws), nm = `가상바로${ko}`;
+    const cid = ((await rq("me")).centers as J[]).find((c) => c.workspace_id === ws)!.id;
+    const sid = (await rq("studentSave", { name: nm, center_id: cid, school_name: "가상중학교" })).id as string;
+    await rq("studentTrackSave", { student_id: sid, school_year: 2028 });
+    if (ws !== "weiz") for (const [s, q] of [[A, QA], [B, QB]]) await rq("admEssaySchoolSave", { school_name: s, school_year: null, include_spaces: true, questions: [{ label: q, content: `${s} 문항 내용입니다.`, limit_chars: 800, details: [] }] });
+    const row = async () => ((await rq("admList")).rows as J[]).find((r) => r.student_id === sid)!, tid = (await row()).track_id;
+    const set = async (s: string) => rq("admProfileSave", { track_id: tid, ver: (await row()).ver ?? 0, target_school: s });
+    const essay = `#/${ws}/essay/${sid}/${tid}`, list = `#/${ws}/apply`, main = p.locator(".ps-main");
+    /** 화면의 입시 정보 창에서 지원학교를 바꾸고 [저장]까지 */
+    const pick = async (x: Page, s: string) => {
+      await x.getByRole("button", { name: `${nm} 입시 정보` }).click();
+      const d = x.getByRole("dialog", { name: "입시 정보" }), f = d.getByLabel(ws === "weiz" ? "과학고 지원학교" : "지원학교", { exact: true });
+      if (ws === "weiz") await f.fill(s); else await f.selectOption(s);
+      await d.getByRole("button", { name: "저장", exact: true }).click();
+      if (ws !== "weiz") await x.getByRole("dialog").last().getByRole("button", { name: "바꾸기", exact: true }).click(); // 작업공간 B 는 바꾸기 전에 한 번 더 묻는다
+    };
+    await set(A);
+    await openAs(p, OW, `/${essay}`, 60_000);
+    await expect(main).toContainText(`${A} 문항 내용입니다.`);
+    // ① 신호보다 먼저 그림: 주소를 바꾼 그 자리에서 앞 화면의 다시 그리기를 부른다(목록 답이 막 온 것과 같은 때)
+    await go(p, list);
+    await set(B);
+    await p.evaluate((h) => { const q = document.querySelector<HTMLInputElement>("main input[type=search], .side input[type=search]")!; location.hash = h; q.dispatchEvent(new Event("input", { bubbles: true })); }, essay);
+    await idle(p);
+    await expect(main, "신호보다 먼저 그려져도").toContainText(`${B} 문항 내용입니다.`);
+    // ② 저장이 끝나기 전에 열기: 저장 답을 붙잡아 둔 채 자소서로 옮긴다(위에서 API 로 바꿨으므로 목록은 새로 열어 지금 판으로)
+    await go(p, list);
+    await p.reload(); await idle(p);
+    let free = () => {};
+    const held = new Promise<void>((r) => { free = r; });
+    await p.route("**/api", async (r) => { if (r.request().postDataJSON()?.action === "admProfileSave") await held; await r.continue(); });
+    await pick(p, A);
+    await p.evaluate((h) => { location.hash = h; }, essay);
+    await p.getByRole("dialog").last().getByRole("button", { name: /옮기기/ }).click({ timeout: 5_000 });
+    await expect(main).toContainText(`${B} 문항 내용입니다.`);
+    free();
+    await expect(main, "저장이 끝나면 새 학교").toContainText(`${A} 문항 내용입니다.`);
+    await p.unroute("**/api");
+    // ③ 다른 탭에서 바꾼 뒤 이 탭에서 다시 열기
+    const p2 = await context.newPage();
+    await prepare(p2);
+    await p2.goto(`/${list}`); await idle(p2);
+    await go(p, list);
+    await pick(p2, B);
+    await expect(p2.getByRole("dialog", { name: "입시 정보" })).toHaveCount(0);
+    await p2.close();
+    await go(p, essay);
+    await expect(main, "다른 탭에서 바꾼 뒤").toContainText(`${B} 문항 내용입니다.`);
+    // ④ 뒤로 가기
+    await go(p, list);
+    await set(A);
+    await p.goBack();
+    await expect(main, "뒤로 가기").toContainText(`${A} 문항 내용입니다.`);
+  });
+}
