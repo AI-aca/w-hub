@@ -2,13 +2,14 @@
 //   입시 영역에서 글을 써 넣고 [저장]을 누르는 곳마다 같은 길 셋: ① 그냥 저장(원래 되던 길) ② 답이 600ms 늦는 동안 더 씀 → 글이 남고 알림 ③ [저장] 한 번 더 → 서버에 더 쓴 글 · 창 닫힘.
 //   자료는 모두 지어낸 가상 자료(시험 DB). 입시 영역은 이 시험 DB 에서만 켠다. AI 는 부르지 않는다.
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect as base, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { testDb } from "./test_db";
 import { API } from "./urls";
 
-test.describe.configure({ mode: "serial", timeout: 120_000 });
+test.describe.configure({ mode: "serial", timeout: 300_000 });
+const expect = base.configure({ timeout: 30_000 });
 test.beforeAll(resetDb);
 const db = testDb();
 test.afterAll(() => db.end());

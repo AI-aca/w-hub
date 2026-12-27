@@ -114,18 +114,19 @@ export const count = (t: string, includeSpaces = (curSchool()?.conf ?? E.data?.c
 /** 문항 제한(6-2 모듈 questionLimit — 목록 글자수 현황과 같은 규칙): 문항 제한, 없으면 세부 항목 제한 합. 0 = 제한 없음 */
 export const limitOf = (q: Q | null): number => (!q ? 0 : questionLimit(q));
 
-/** 다시 불러온 자료로 바꾸기 전에: 쓰던 글 · 피드백이 있으면 그것을 쓸 때 본 판을 지킨다. sent = 방금 저장한 피드백 글 */
-function keepSeen(d: EssayResp, sent: Record<string, string>): void {
-  // 고쳤다가 되돌린 칸은 새 글을 보인다(옛 글이 고친 글로 남지 않게)
-  for (const k of Object.keys(E.texts)) if (!changed(k)) delete E.texts[k];
-  for (const k of Object.keys(E.fbs)) if (!fbChanged(k)) delete E.fbs[k];
+interface Sent { texts: string[]; fbs: Record<string, string> }
+/** 다시 불러온 자료로 바꾸기 전에: 쓰던 글 · 피드백이 있으면 그것을 쓸 때 본 판을 지킨다. sent = 방금 저장한 글(문항) · 피드백 */
+function keepSeen(d: EssayResp, sent: Sent): void {
+  // 고쳤다가 되돌린 칸은 새 글을 보인다(옛 글이 고친 글로 남지 않게). 방금 저장한 칸에 남은 글은 저장하는 동안 쓴 것 — 저장 앞 글과 같아도 지킨다
+  for (const k of Object.keys(E.texts)) if (!changed(k) && !sent.texts.includes(k)) delete E.texts[k];
+  for (const k of Object.keys(E.fbs)) if (!fbChanged(k) && sent.fbs[k] === undefined) delete E.fbs[k];
   // 지금 문항에 없는 글(left)은 저장에 들어가지 않으므로 본 판을 붙잡지 않는다
   const now = schoolItems<Q, Conf>(schoolsOf(d), d.rows);
   if (!Object.keys(E.texts).some((k) => now.some((i) => i.key === k))) E.base = d.base;
   // 저장하는 동안 더 쓴 피드백은 방금 저장한 판을 본 것. 서버 글이 보낸 글과 다르면 그 뒤에 다른 분이 또 저장한 것 — 못 본 판으로 둔다(다음 저장 때 묻게)
   E.fbVer = Object.fromEntries(Object.keys(E.fbs).map((k) => {
     const f = d.feedback.find((x) => k2(x.school_name, x.question_label) === k);
-    return [k, sent[k] === undefined ? seenFbVer(k) : f?.feedback === sent[k] ? f.ver : seenFbVer(k) + 1];
+    return [k, sent.fbs[k] === undefined ? seenFbVer(k) : f?.feedback === sent.fbs[k] ? f.ver : seenFbVer(k) + 1];
   }));
 }
 const seenFbVer = (key: string): number => E.fbVer[key] ?? fbOf(key)?.ver ?? 0;
@@ -138,7 +139,7 @@ export function openLoad(app: App, tid: number, kind: "edit" | "view" | "big"): 
 }
 
 /** 돌려주는 값 = 이 요청의 답으로 바뀌었는지(늦게 온 앞 답 · 오류면 false) */
-export async function load(app: App, tid: number, sent: Record<string, string> = {}): Promise<boolean> {
+export async function load(app: App, tid: number, sent: Sent = { texts: [], fbs: {} }): Promise<boolean> {
   let ok = false;
   const my = ++E.seq;
   E.loadingTid = tid;
@@ -219,7 +220,7 @@ export async function save(app: App): Promise<boolean> {
     if (r.saved && r.last) E.base = r.last; // 저장하는 동안 더 쓴 글은 방금 저장한 판을 보고 쓴 것
     E.st = "saved";
     toast("저장했습니다.", "ok");
-    await load(app, d.track_id, Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])));
+    await load(app, d.track_id, { texts: its.map((i) => i.key), fbs: Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])) });
     return true;
   } catch (e) {
     // 저장 안 됨: 고친 글(E.texts·E.fbs)은 그대로 남는다(칸 글이 사라지지 않게). 머리 표시를 누르면 다시 보낸다

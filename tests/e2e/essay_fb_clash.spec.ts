@@ -122,6 +122,7 @@ test("묻는 사이 또 저장되면 다시 물음 · 글과 피드백이 함께
 test("저장하는 동안 더 쓴 피드백: 그사이 다른 분이 또 저장했으면 다음 저장 때 물음 · 아니면 묻지 않음", async ({ page: p, request }) => {
   await openAs(p, ONE, url(), 60_000);
   await expect(fb(p)).not.toHaveValue("");
+  // 둘째 바퀴의 "내 가상 글 1"은 화면이 마지막으로 받은 글과 같다 — 저장하는 동안 그 글로 되돌려 써도 버려지지 않아야 한다
   for (const both of [false, true]) {
     await fb(p).fill("내 가상 글 1");
     await p.route(API, async (r) => {
