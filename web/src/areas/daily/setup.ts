@@ -33,6 +33,9 @@ export const SET_KO: Record<SetKey, string> = { diag_fee: "진단비 기본 금�
 export const ST = { ws: "", data: null as SetupResp | null, err: "", loading: false, sv: "" as SaveSt, svMsg: "" };
 /** 쓰는 중이거나 저장하지 못한 글(칸 이름 → 글). 저장되면 지운다 — 실패해도 칸에 남는다 */
 export const DV = new Map<string, string>();
+/** 보낼 때의 글(k → 글) 그대로인 칸만 지운다 — 답을 기다리는 동안 그 칸에 더 친 글은 남긴다 */
+const typedOf = (ks: string[]) => new Map(ks.map((k) => [k, DV.get(k)]));
+const dropSent = (was: Map<string, string | undefined>): void => { for (const [k, v] of was) if (DV.get(k) === v) DV.delete(k); };
 let pend = 0;
 /** 끊김·서버 오류로 저장하지 못한 일(칸마다 하나 — 같은 칸을 다시 보내면 바뀜). 값 = 보인 글·다시 보내기 */
 const failed = new Map<string, { msg: string; again: () => void }>();
@@ -102,17 +105,18 @@ const showSet = (k: SetKey, v: unknown): string => k === "diag_fee" ? `${Number(
 /** 설정 칸 하나 저장. v 가 함수면 보낼 때의 설정에 내 고침을 얹어 값을 만든다(목록: 이름 바꾸기·순서·빼기·더하기 — 내 앞 저장을 덮지 않게).
  *  그사이 다른 분이 설정을 바꿨으면 그 값에 내 고침을 얹은 것과 두 값을 보여 묻는다 */
 export async function saveSetting(app: App, k: SetKey, v: SetVal | ((cur: Settings) => SetVal), dk = k as string): Promise<void> {
+  const was = typedOf([dk]);
   const mine = (): SetVal => (typeof v === "function" ? v(ST.data!.settings) : v);
   const go = async (): Promise<void> => {
     const r = await send(app, SET_KO[k], `set:${dk}`, () => api<SetupResp>("dailySettingsSave", { ver: ST.data!.settings.ver, [k]: mine() }), () => void go());
     if (typeof r === "string") return;
-    if (!r.conflict) { DV.delete(dk); return; }
+    if (!r.conflict) { dropSent(was); return app.redraw(); }
     const theirs = r.settings[k];
     ST.data = { ...ST.data!, settings: r.settings };
     const my = mine();
-    if (JSON.stringify(theirs) === JSON.stringify(my)) { DV.delete(dk); return; }
+    if (JSON.stringify(theirs) === JSON.stringify(my)) { dropSent(was); return app.redraw(); }
     if (await askConflict(`${SET_KO[k]}을(를) 고치는 사이 다른 분이 설정을 먼저 바꿨습니다. 다른 분 값: ${showSet(k, theirs)} / 내 값: ${showSet(k, my)}. 어느 값으로 둘지 골라 주세요.`)) return go();
-    DV.delete(dk); app.redraw();
+    dropSent(was); app.redraw();
   };
   await go();
 }
@@ -167,11 +171,11 @@ export async function editBase(app: App, b: Base, patch: Partial<BaseVals>, keys
     const msg = `${b.first ? "시작 기준값" : "학생수 보정"}(${what})을 바꾸면 ${affected(from, b.id)}의 모든 일별·주별·월별 학생수가 함께 바뀝니다. 넣은 줄은 그대로입니다. 바꿀까요?`;
     if (!(await ask("지난 날 학생수가 바뀝니다", msg, "바꾸기"))) return drop();
   }
-  const fields = Object.keys(patch) as (keyof BaseVals)[];
+  const fields = Object.keys(patch) as (keyof BaseVals)[], was = typedOf(keys);
   const go = async (): Promise<void> => {
     const r = await send(app, "기준값", `base:${b.id}:${keys.join(",")}`, () => { const c = current(b, fields); return api<SetupResp>("dailyBaselineSave", { id: b.id, ver: c.ver, ...valsOf(c), ...patch }); }, () => void go());
     if (r === "failed") return;
-    drop();
+    dropSent(was); app.redraw();
     if (r !== "rejected" && r.conflict) toast("그사이 다른 분이 이 기준값을 바꿨습니다. 새 값을 불러왔으니 확인한 뒤 다시 고치세요.", "bad");
   };
   await go();

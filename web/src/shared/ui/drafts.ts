@@ -22,8 +22,10 @@ export interface Drafts {
   sending(key: string): void;
   /** 저장 성공: 보관 글이 보낸 글과 같으면 지운다 */
   saved(key: string, sent: string): void;
-  /** 저장 실패: 보관을 버린다 */
-  drop(key: string): void;
+  /** 저장 실패: 보관을 버린다. sent 를 주면 보낸 글일 때만 — 보내는 사이 더 쓴 글은 남긴다(늦게 온 거절이 뒤에 친 글을 지우지 않게) */
+  drop(key: string, sent?: string): void;
+  /** 다른 칸(새 줄)에 쓰던 글을 이 칸으로 이어받는다. el = 커서가 옮겨 간 칸(없으면 곧바로 sending 을 불러야 지켜진다) */
+  hold(key: string, value: string, el?: Field): void;
 }
 
 export function drafts(): Drafts {
@@ -43,6 +45,7 @@ export function drafts(): Drafts {
     blur: (key, saved) => () => { if (m.get(key) === saved) forget(key); },
     sending(key) { pending.set(key, (pending.get(key) ?? 0) + 1); },
     saved(key, sent) { settle(key); if (m.get(key) === sent) forget(key); },
-    drop(key) { settle(key); forget(key); },
+    drop(key, sent) { settle(key); if (sent === undefined || m.get(key)?.trim() === sent.trim()) forget(key); },
+    hold(key, value, el) { m.set(key, value); if (el) els.set(key, el); },
   };
 }
