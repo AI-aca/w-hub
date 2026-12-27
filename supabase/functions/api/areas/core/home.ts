@@ -34,7 +34,7 @@ import { iqReviewWait } from "../admission/interview.ts";
 
 export type { Go };
 /** value null + defer = 이 카드 숫자는 따로 받는다(실전특강 세 칸 — homeWeekly). 자리·이름·단위는 그대로 */
-interface Card { key: string; label: string; value: number | null; unit: string; note: string; basis?: string; go: Go; defer?: "homeWeekly" }
+interface Card { key: string; label: string; value: number | null; unit: string; note: string; basis?: string; go: Go; note_go?: Go; defer?: "homeWeekly" } // note_go = 덧글만 따로 가는 곳(더하기만 — 옛 화면은 모름)
 interface Item { text: string; sub: string; go: Go }
 interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true; word?: string } // word = 묶음 앞 말을 바꿀 때만(이번 주에 수업이 없으면 '밀린 입력')
 /** 진행 판(항목 117 홈 — 총괄 결정): 어떻게 되어 가는가. done/total 이 있으면 가는 진행 막대, parts 는 센터별 나눔. 할 일과 같은 수는 두지 않는다 */
@@ -223,12 +223,13 @@ async function studentsCard(tx: Tx, ws: string, acc: AreaAccess): Promise<Card> 
 }
 
 /** 일일보고(작업공간 B — 위 띠에서 A 의 실전특강 자리): 오늘(한국 시각) 일별 보고에 넣은 줄 수(지운 줄 빼고) · 이 달 마감 여부. 누르면 오늘 일별 보고.
+ *  '마감 전 / 마감함' 글은 마감하는 곳(그 달 월별 보고)으로 따로 눌린다(note_go — 찾기 시험 아홉째: 마감 글을 눌러도 일별 보고가 열리던 것).
  *  일일보고는 센터 범위가 없는 작업공간 하나의 장부라(areas/daily) 권한·열림만 본다. 화면 일별 보고가 처음 보여 주는 날 = 오늘(web daily/view.ts) */
 async function dailyCard(tx: Tx, ws: string, today: string): Promise<Card> {
   const [{ n }] = await tx`select count(*)::int as n from daily.entries where workspace_id = ${ws} and day = ${today}::date and deleted_at is null`;
   const closed = (await tx`select 1 from daily.month_close where workspace_id = ${ws} and month = date_trunc('month', ${today}::date)::date`).length > 0;
   return { key: "daily", label: "오늘 일일보고", value: Number(n), unit: "줄", note: `${Number(today.slice(5, 7))}월 ${closed ? "마감함" : "마감 전"}`,
-    go: { menu: "daily", screen: "day", params: { d: today } } };
+    note_go: { menu: "daily", screen: "month", params: { d: today } }, go: { menu: "daily", screen: "day", params: { d: today } } };
 }
 
 type AdmRow = Awaited<ReturnType<typeof admRows>>[number];
