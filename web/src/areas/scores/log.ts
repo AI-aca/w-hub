@@ -43,7 +43,7 @@ export function openMockLog(app: App, seen: number): void {
     pick: { label: "바뀐 내역을 볼 시험", value: String(id), options: exams.map((e): [string, string] => [String(e.id), `${e.school_year}학년도 ${e.round}차 · ${e.title} · ${e.takers}명`]), on: (v) => { id = Number(v); next = null; find = false; run++; } },
     filters: FILTERS,
     empty: "바뀐 내역이 없습니다. [성적 입력]·[모의고사 설정]에서 칸을 바꾸면 여기에 남습니다.",
-    note: "새것부터 200건씩 봅니다. 점수 칸의 바뀐 내역(입력·붙여넣기·되돌리기·엑셀 가져오기)은 그 칸이 그 뒤에 또 바뀌지 않았을 때만 되돌릴 수 있습니다. 모의고사 설정 기록은 보기만 합니다.",
+    note: "새것부터 200건씩 봅니다. 점수 칸의 바뀐 내역(입력·붙여넣기·되돌리기·엑셀 가져오기)은 그 칸이 그 뒤에 또 바뀌지 않았을 때만 되돌릴 수 있습니다. 이전 점수가 지금 배점보다 크면 [되돌리기]가 보이지 않습니다(모의고사 설정에서 배점을 먼저 올리면 보입니다). 모의고사 설정 기록은 보기만 합니다.",
     load: async ({ filter, more }) => {
       const me = ++run, look = find && !filter && !more;
       find = false;
