@@ -64,7 +64,7 @@ export function manualMain(app: App): TemplateResult {
   const rec = f.keep ? null : recommendOf(C.all, f.grade, sum > 0 ? sum : null);
   if (f.auto && rec && f.class_name !== rec) f.class_name = rec;
   return withHead(hd, html`<div class="content diag">
-    <div class="card"><div class="ch"><h3>${f.id ? "기록 고치기" : "새로 넣기"}</h3><span class="note">종이 시험 등 밖에서 본 점수를 넣으면 확정된 응시 기록이 됩니다.</span></div>
+    <div class="card" ?inert=${sv.busy}><div class="ch"><h3>${f.id ? "기록 고치기" : "새로 넣기"}</h3><span class="note">종이 시험 등 밖에서 본 점수를 넣으면 확정된 응시 기록이 됩니다.</span></div>
       <div class="cb"><div class="form">
         <label class="fld"><span>이름</span><input data-testid="diag-man-name" maxlength="40" .value=${live(f.taker_name)} @input=${(e: Event) => set("taker_name", (e.target as HTMLInputElement).value)}></label>
         ${gradeField({ value: f.grade, testid: "diag-man-grade", onPick: (v) => pickGrade(app, v) })}

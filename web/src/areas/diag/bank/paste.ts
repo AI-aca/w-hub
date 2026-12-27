@@ -86,5 +86,5 @@ export function pasteDialog(app: App, paperId: number): void {
           close();
         } catch (e) { err = errMsg(e); redraw(); }
       }}>${n ? `${n}문항 추가` : "추가할 문항 없음"}</button></div>`;
-  }, { size: "l", leave: savingLeave(() => sv.busy) });
+  }, { size: "l", leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }

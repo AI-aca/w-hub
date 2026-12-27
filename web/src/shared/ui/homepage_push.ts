@@ -51,7 +51,7 @@ export function openAnalysisPushModal(info: AnalysisPushInfo, send: () => Promis
         busy = true; err = ""; redraw();
         try { done = await send(); toast(done.deduplicated ? "이미 보낸 분석입니다." : "홈페이지로 보냈습니다.", "ok"); } catch (e) { err = errText(e); toast(err, "bad"); }
         busy = false; redraw();
-      }}>${busy ? "보내는 중…" : "보내기"}</button></div>`, { leave: sendLeave(() => busy) });
+      }}>${busy ? "보내는 중…" : "보내기"}</button></div>`, { leave: sendLeave(() => busy), lock: () => busy });
   void d;
 }
 
@@ -104,5 +104,5 @@ export function openHonorsListPushModal(info: HonorsListInfo, send: (a: HonorsLi
         } catch (e) { err = errText(e); toast(err, "bad"); }
         busy = false; redraw();
       }}>${busy ? "보내는 중…" : "보내기"}</button></div>`;
-  }, { leave: sendLeave(() => busy) });
+  }, { leave: sendLeave(() => busy), lock: () => busy });
 }

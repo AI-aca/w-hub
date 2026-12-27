@@ -137,5 +137,5 @@ async function gradeDialog(app: App, id: number): Promise<void> {
       <div class="sp"></div><button class="btn" @click=${close}>닫기</button>
       <button class="btn" data-testid="diag-grade-save" ?disabled=${sv.busy || !dirty} @click=${() => void save(redraw, false)}>저장</button>
       <button class="btn pri" data-testid="diag-grade-confirm" ?disabled=${sv.busy || pending > 0} @click=${() => void save(redraw, true)}>확정</button></div>`;
-  }, { leave: savingLeave(() => sv.busy), dirty: () => Object.keys(scores()).length > 0, className: "diag-sheet" });
+  }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, dirty: () => Object.keys(scores()).length > 0, className: "diag-sheet" });
 }

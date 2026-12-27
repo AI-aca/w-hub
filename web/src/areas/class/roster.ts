@@ -164,7 +164,7 @@ function addDialog(app: App): void {
         S.roster = (await saveOnce(app, "roster", () => api<{ rows: Enr[] }>("rosterAdd", { course_id: S.courseId, student_ids: [...st.pick] }))).rows;
         toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); app.redraw();
       } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
-    }}>넣기</button></div>`, { leave: savingLeave(() => st.busy || st.finding) });
+    }}>넣기</button></div>`, { leave: savingLeave(() => st.busy || st.finding), lock: () => st.busy });
   void search(d.redraw);
 }
 

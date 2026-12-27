@@ -175,7 +175,7 @@ export function pasteDialog(app: App, first = ""): void {
     ${chainBad() ? html`<div class="daily-errs" role="alert" data-testid="daily-paste-chain">${chain} 붙여 넣은 줄에 신규·재등록·퇴원·휴원이 있어 넣을 수 없습니다(진단·가등록 줄만 됩니다).</div>` : nothing}
     ${st.errors.length ? html`<div class="daily-errs" role="alert"><b>넣지 않았습니다. 고칠 곳 ${st.errors.length}개:</b><ul>${st.errors.slice(0, 20).map((x) =>
       html`<li>${x.row}번째 줄${x.field_ko ? ` ${x.field_ko}` : ""}: ${x.error}</li>`)}</ul></div>` : nothing}</div>
-    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${st.busy || !st.text.trim() || chainBad()} @click=${() => void go(close, redraw)}>넣기</button></div>`, { leave: savingLeave(() => st.busy) });
+    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${st.busy || !st.text.trim() || chainBad()} @click=${() => void go(close, redraw)}>넣기</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
 }
 
 /** 화면 한 부분을 PNG 로 저장(공용 이미지 저장 부품, 흰 배경). 일별 = 학생수 카드, 주별·월별 = 보고 카드 묶음.

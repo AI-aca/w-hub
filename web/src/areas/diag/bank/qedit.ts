@@ -9,10 +9,11 @@ import { sendKeys } from "../../../shared/core/resend";
 import { grow } from "../../../shared/ui/textbox";
 import { richEdit } from "../../../shared/ui/rich_edit";
 import { richPlain } from "../../../shared/core/rich_text";
-import { ask, busyFlag, errMsg, openDialog, savingLeave, toast } from "../../../shared/ui/ui";
+import { ask, busyFlag, errMsg, openDialog, toast } from "../../../shared/ui/ui";
+import { moreNote, typedMore } from "../../../shared/ui/typed_more";
 import type { App } from "../../../shell/app";
 import { type Parts, type Question, S, setParts } from "./state";
-import { mediaField } from "./media";
+import { mediaField, type Uploading, upLeave, upNote } from "./media";
 import { aiPanel, aiState, type QForm } from "./qai";
 import { bankHelp } from "./words";
 import { type Side, sideButtons, sidePanel } from "./qside";
@@ -31,7 +32,9 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
   };
   const picked = () => new Set(f.answer.split(",").map((x) => x.trim()).filter(Boolean));
   const toggle = (n: number) => { const s = picked(); const k = String(n); if (s.has(k)) s.delete(k); else s.add(k); f.answer = [...s].sort((a, b) => Number(a) - Number(b)).join(","); };
-  const sv = busyFlag();
+  const sv = busyFlag(), up: Uploading = new Set();
+  /** 지금 고치는 줄(저장하는 동안 더 쓴 글이 남으면 저장된 판으로 바꿔 이어 저장한다). null 이면 아직 만들기 전 */
+  let at = q ? { id: q.id, ver: q.ver } : null, kept = false;
   const ai = aiState();
   let help: Awaited<ReturnType<typeof bankHelp>> | null = null; // 받기 전 · 못 받음 = null(잠그지 않고 알리지 않음)
   const subsNow = () => help?.subs[f.section] ?? [];
@@ -43,7 +46,8 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
   const filled = (cs: string[]) => { const a = [...cs]; while (a.length > 1 && !richPlain(a[a.length - 1])) a.pop(); return a; };
   const values = () => ({ ...f, score: Number(f.score), choices: f.qtype === "객관형" ? filled(f.choices) : [] });
   const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string, done?: () => void) => {
-    err = "";
+    err = ""; kept = false;
+    const more = typedMore(() => f);
     try {
       const r = await sv.run(redraw, async () => api<Parts>(action, body));
       if (!r) return;
@@ -52,6 +56,8 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
       if (r.conflict) { err = CONFLICT; redraw(); return; }
       done?.();
       toast(msg, "ok");
+      const row = action === "bankQuestionSave" && more() ? r.questions.find((x) => x.id === r.id) : undefined;
+      if (row) { at = { id: row.id, ver: row.ver }; kept = true; redraw(); return; } // 저장하는 동안 더 쓴 글이 있으면 닫지 않는다
       close();
     } catch (e) { err = errMsg(e); redraw(); }
   };
@@ -73,7 +79,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
       <option value="">묶지 않음</option>${bundles.map((b, i) => html`<option value=${String(b.id)} ?selected=${b.id === f.bundle_id}>묶음 ${i + 1}${richPlain(b.title) ? ` · ${richPlain(b.title).slice(0, 30)}` : ""}</option>`)}</select></label>
     <div class="fld full"><span>질문</span>${richEdit({ value: f.title_html, set: (v) => { f.title_html = v; pv(); }, label: "질문", testid: "diag-q-title" })}</div>
     <div class="fld full"><span>지문(있을 때만)</span>${richEdit({ value: f.passage_html, set: (v) => { f.passage_html = v; pv(); }, label: "지문", testid: "diag-q-passage" })}</div>
-    ${mediaField(app, { paperId, kind: "image", label: "문항 그림", id: f.image_media_id, disabled: sv.busy, set: (id) => { f.image_media_id = id; }, redraw })}
+    ${mediaField(app, { paperId, kind: "image", label: "문항 그림", id: f.image_media_id, disabled: sv.busy, up, set: (id) => { f.image_media_id = id; }, redraw })}
     ${f.qtype === "객관형" ? html`<div class="fld full"><span>보기 · 정답(맞는 보기를 모두 켜세요)</span>
       <div class="diag-choices">${f.choices.map((c, i) => html`<div class="diag-choice">
         <label class="diag-ok"><input type="checkbox" aria-label=${`보기 ${i + 1} 정답`} .checked=${live(picked().has(String(i + 1)))} @change=${() => { toggle(i + 1); redraw(); }}>
@@ -88,15 +94,15 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
         .value=${live(f.answer)} @input=${(e: Event) => { f.answer = (e.target as HTMLInputElement).value; }}></label>
       <label class="fld full"><span>모범답안</span><textarea ${grow()} maxlength="10000" .value=${live(f.model_answer)} @input=${(e: Event) => { f.model_answer = (e.target as HTMLTextAreaElement).value; }}></textarea></label>`}
     ${aiPanel(app, paperId, f, ai, help?.ai ?? null, redraw)}
-    ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
+    ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}${moreNote(kept)}
   </div>${sidePanel(side, paperId, f, redraw)}</div></div><div class="df">
     ${q ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => {
-      if (await ask("문항 삭제", `${q.no}번 문항을 삭제할까요? 뒤 문항의 번호가 하나씩 당겨집니다. 문항 관리 머리의 ‘되살리기’에서 같은 자리로 되돌릴 수 있습니다.`, "삭제")) await send(redraw, close, "bankQuestionDelete", { id: q.id, ver: q.ver }, "문항을 삭제했습니다.");
+      if (await ask("문항 삭제", `${q.no}번 문항을 삭제할까요? 뒤 문항의 번호가 하나씩 당겨집니다. 문항 관리 머리의 ‘되살리기’에서 같은 자리로 되돌릴 수 있습니다.`, "삭제")) await send(redraw, close, "bankQuestionDelete", { ...at }, "문항을 삭제했습니다.");
     }}>삭제</button>` : nothing}
-    <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" data-testid="diag-q-save" ?disabled=${sv.busy} @click=${async () => {
+    <div class="sp"></div>${upNote(up)}<button class="btn" @click=${close}>취소</button>
+    <button class="btn pri" data-testid="diag-q-save" ?disabled=${sv.busy || up.size > 0} @click=${async () => {
       const v = values();
-      if (q) await send(redraw, close, "bankQuestionSave", { id: q.id, ver: q.ver, values: v }, "저장했습니다.");
+      if (at) await send(redraw, close, "bankQuestionSave", { ...at, values: v }, "저장했습니다.");
       else await send(redraw, close, "bankQuestionSave", { paper_id: paperId, client_key: KEYS.of([paperId, v]), values: v }, "문항을 더했습니다.", () => KEYS.done([paperId, v]));
-    }}>${q ? "저장" : "추가"}</button></div>`; }, { size: "l", leave: savingLeave(() => sv.busy) });
+    }}>${at ? "저장" : "추가"}</button></div>`; }, { size: "l", leave: upLeave(up, () => sv.busy) });
 }

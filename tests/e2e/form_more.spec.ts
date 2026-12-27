@@ -2,9 +2,10 @@
 //   입시 영역에서 글을 써 넣고 [저장]을 누르는 곳마다 같은 길 셋: ① 그냥 저장(원래 되던 길) ② 답이 600ms 늦는 동안 더 씀 → 글이 남고 알림 ③ [저장] 한 번 더 → 서버에 더 쓴 글 · 창 닫힘.
 //   자료는 모두 지어낸 가상 자료(시험 DB). 입시 영역은 이 시험 DB 에서만 켠다. AI 는 부르지 않는다.
 import { execFileSync } from "node:child_process";
-import { expect as base, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect as base, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { LATE, walk } from "./more_kit";
 import { testDb } from "./test_db";
 import { API } from "./urls";
 
@@ -13,63 +14,12 @@ const expect = base.configure({ timeout: 30_000 });
 test.beforeAll(resetDb);
 const db = testDb();
 test.afterAll(() => db.end());
-const S: J = {}, LATE = 600, OWNER = "owner@test.kr";
+const S: J = {}, OWNER = "owner@test.kr";
 const SCH = "가상이어과고", Q1 = "가상 동기", TXT = "가상 학생이 쓴 지어낸 글입니다. 탐구를 좋아해서 가상 실험을 했습니다.", ANS = "가상 학생의 지어낸 답 하나";
-const MORE = "저장하는 동안 더 고친 내용은 아직 저장 전입니다";
 const shot = shooter("form_more");
 const call = (rq: APIRequestContext, action: string, body: J = {}, ws = "weiz") => apiCall(rq, action, body, S.owner, ws);
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const one = async (q: Promise<J[]>): Promise<string> => String((await q)[0]?.v ?? "");
-
-interface Case {
-  action: string;
-  /** 창 열기(칸만 있는 화면은 없음) */
-  open?: () => Promise<void>;
-  /** 창(칸만 있는 화면은 없음 — 닫히지 않음) */
-  box?: Locator; field: Locator; save: Locator; stored: () => Promise<string>;
-  /** 넣을 글 셋(보통 저장 · 누른 때 · 더 쓴 것) */
-  v: [string, string, string]; pic?: string;
-}
-async function walk(page: Page, c: Case): Promise<void> {
-  let ms = 0;
-  // 저장 뒤 목록을 새로 받는 것까지 끝난 뒤에 다시 연다
-  const on = new Set<unknown>();
-  page.on("request", (q) => { if (q.url() === API) on.add(q); });
-  for (const e of ["requestfinished", "requestfailed"] as const) page.on(e as "requestfinished", (q) => { on.delete(q); });
-  const quiet = async () => { await page.waitForTimeout(200); await expect.poll(() => on.size, { timeout: 30_000 }).toBe(0); await page.waitForTimeout(200); };
-  await page.route(API, async (r) => { // 서버는 바로 저장하고 답만 늦게(느린 인터넷)
-    if (!ms || !(r.request().postData() ?? "").includes(`"action":"${c.action}"`)) return r.fallback();
-    const res = await r.fetch(); await new Promise((ok) => setTimeout(ok, ms)); await r.fulfill({ response: res });
-  });
-  const press = async () => { await expect(c.save).toBeEnabled(); await c.save.click(); };
-  const shut = async () => { if (c.box) await expect(c.box, "저장하면 창이 닫힘").toHaveCount(0); };
-  // ① 원래 되던 길
-  await c.open?.();
-  await c.field.fill(c.v[0]);
-  await press(); await shut();
-  await expect.poll(c.stored, "보통 저장").toBe(c.v[0]);
-  await quiet();
-  // ② 답이 늦는 동안 더 씀
-  await c.open?.();
-  await expect(c.field).toHaveValue(c.v[0]);
-  await expect(c.save).toBeEnabled();
-  await c.field.fill(c.v[1]);
-  ms = LATE;
-  const sent = page.waitForRequest((q) => (q.postData() ?? "").includes(`"action":"${c.action}"`)), back = page.waitForResponse((q) => (q.request().postData() ?? "").includes(`"action":"${c.action}"`));
-  await c.save.click(); await sent;
-  await c.field.fill(c.v[2]);
-  await back; ms = 0;
-  await page.waitForTimeout(500);
-  await expect(c.field, "더 쓴 글이 남음").toHaveValue(c.v[2]);
-  await expect(page.getByText(MORE).first(), "아직 저장 전이라고 알림").toBeVisible();
-  expect(await c.stored(), "서버 = 누른 때의 글").toBe(c.v[1]);
-  if (c.pic) await shot(page, c.pic);
-  // ③ 한 번 더
-  await press(); await shut();
-  await expect.poll(c.stored, "더 쓴 글도 저장").toBe(c.v[2]);
-  await quiet();
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-}
 
 test("준비: 입시 영역 켜기(두 작업공간) · 가상 학생 · 문항 · 글 · 답 · 합격 사례 · 자료 · 모의면접 날짜", async ({ request }) => {
   execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `update core.workspace_areas set ready = true where area = 'admission' and workspace_id in ('weiz', 'yonsei')`], { stdio: "inherit" });
@@ -99,7 +49,7 @@ for (const ws of ["yonsei", "weiz"]) test(`자소서 문항 고치기 창(${ws =
   const box = dlg(page, "자소서 문항 고치기");
   const content = (name: string) => () => one(db`select q.content as v from admission.essay_questions q join admission.essay_schools s on s.id = q.school_id where s.workspace_id = ${ws} and s.school_name = ${name} order by q.sort limit 1`);
   await walk(page, { action: "admEssaySchoolSave", open: () => page.getByRole("button", { name: `${SCH} 기본 고치기` }).click(), box, field: box.getByLabel("1번 문항 내용"), save: box.getByRole("button", { name: "자소서 문항 저장" }),
-    stored: content(SCH), v: ["가상 문항 하나", "가상 문항 둘", "가상 문항 둘에 이어 쓴 글"], pic: `문항_${ws}` });
+    stored: content(SCH), v: ["가상 문항 하나", "가상 문항 둘", "가상 문항 둘에 이어 쓴 글"], pic: (p) => shot(p, `문항_${ws}`) });
   // 새 학교: 저장되는 동안 더 써도 학교가 둘 생기지 않고 이어 저장
   await page.getByRole("button", { name: /^\+ .* 추가$/ }).click();
   await box.getByLabel(/^(학교|과학고)명$/).fill("가상새로고");
@@ -158,14 +108,14 @@ test("첨삭 메모: 자소서 · 예상질문 답(고치기) — 새로 달기�
     stored: () => one(db`select memo as v from admission.interview_annotations where track_id = ${S.ta}`), v: ["가상 답 메모 하나", "가상 답 메모 둘", "가상 답 메모 둘에 이어 씀"] });
 });
 
-test("입시 정보 창(두 작업공간)", async ({ page }) => {
-  for (const [ws, t, lab, col] of [["weiz", S.ta, "수학 담당 선생님", "math_teacher"], ["yonsei", S.tb, "담당 선생님", "teacher_name"]] as const) {
+for (const [ws, k, lab, col] of [["weiz", "ta", "수학 담당 선생님", "math_teacher"], ["yonsei", "tb", "담당 선생님", "teacher_name"]] as const) {
+  test(`입시 정보 창(${ws === "weiz" ? "작업공간 A" : "작업공간 B"})`, async ({ page }) => {
     await openAs(page, OWNER, `/#/${ws}/apply`);
     const box = dlg(page, "입시 정보");
     await walk(page, { action: "admProfileSave", open: () => page.getByRole("button", { name: /입시 정보 고치기$/ }).click(), box, field: box.getByLabel(lab, { exact: true }), save: box.getByRole("button", { name: "저장" }),
-      stored: () => one(db`select ${db(col)} as v from admission.profiles where track_id = ${t}`), v: ["가상 갑", "가상 을", "가상 을 병"] });
-  }
-});
+      stored: () => one(db`select ${db(col)} as v from admission.profiles where track_id = ${S[k]}`), v: ["가상 갑", "가상 을", "가상 을 병"] });
+  });
+}
 
 test("합격 사례 글 · 원본 이름 · 입학요강 파일 이름 · 모의면접 날짜", async ({ page }) => {
   await openAs(page, OWNER, "/#/weiz/record/exemplars");

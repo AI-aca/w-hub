@@ -160,7 +160,7 @@ function reviewDialog(app: App, no: number): void {
       <p class="note">${EV} ${no}회는 ${dlabel(day.date)}에 봅니다. ${day.review_on ? "지금은 손으로 정한 날입니다." : "정하지 않으면 그 뒤 첫 수업 날로 나옵니다."}</p>
       ${err ? html`<div class="callout al-in" role="alert">${err}</div>` : nothing}</div>
       <div class="df">${day.review_on ? html`<button class="btn" ?disabled=${busy} @click=${() => void save("")}>다음 수업 날로 되돌리기</button>` : nothing}<button class="btn" ?disabled=${busy} @click=${close}>취소</button><button class="btn pri" ?disabled=${busy || !v || v === day.review_on} @click=${() => void save(v)}>저장</button></div>`;
-  }, { leave: savingLeave(() => busy) });
+  }, { leave: savingLeave(() => busy), lock: () => busy });
 }
 
 /** 날짜별 회차 표 아래: 수업 회차가 없는 날의 모의고사 · 해설 */
