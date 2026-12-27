@@ -69,7 +69,7 @@ const overOf = (raw: string, max: number) => raw.trim() !== "" && !checkScore(ra
 const markOver = (max: number) => (e: Event) => { const el = e.target as HTMLInputElement; el.parentElement?.classList.toggle("over", overOf(el.value, max)); };
 
 export function inputMain(app: App, s: Sheet): TemplateResult {
-  const ed = can(app, "scores_mock", "editor"), del = ed && !s.own; // 과목 선생님(own)은 응시자 [삭제]가 없다(다른 과목 점수까지 지워짐)
+  const ed = can(app, "scores_mock", "editor"), adm = can(app, "scores_mock", "admin"), del = ed && !s.own; // 과목 선생님(own)은 응시자 [삭제]가 없다(다른 과목 점수까지 지워짐)
   /** 담당 센터 제한(권한에 센터가 정해져 있으면 그 센터 응시 줄만 고친다 — 서버도 403 으로 막음) */
   const cids = accessOf(app, "scores_mock")?.center_ids;
   const k = calcOf(s);
