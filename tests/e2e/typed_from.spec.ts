@@ -151,6 +151,32 @@ test("모의고사 성적 입력: 5초 넘겨 쓰는 동안 다른 분이 같은
   for (const p of [me, other]) await p.goto(`/#/weiz/mock/${S.mock}/input`);
   const g = async () => (await call(request, "mockGet", { id: S.mock })).takers.find((x: J) => x.name === "가상겹침").m[0];
   await clash({ name: "모의성적", me, other, cell: (p) => p.getByLabel(/가상겹침.*수학 1번$/), old: "", theirs: "7", mine: "3", server: async () => String((await g()) ?? ""), arrive: () => next(me, "mockChanged") });
+  // 이어서: 내 값으로 바꾸기 · 다른 분과 같은 값을 씀 · 처음 글로 되돌리고 나감
+  const cell = (p: Page) => p.getByLabel(/가상겹침.*수학 1번$/), dlg = dlgOf(me);
+  const during = async (mine: string, theirs: string) => {
+    await expect(cell(other)).toHaveValue(String(await g()), LOAD);
+    await cell(me).fill(mine);
+    const came = next(me, "mockChanged")();
+    await cell(other).fill(theirs); await cell(other).blur();
+    await came;
+  };
+  await during("5", "6"); // 지금 3
+  await cell(me).blur();
+  await dlg.getByRole("button", { name: /^내 값/ }).click();
+  await expect.poll(g, LOAD).toBe(5);
+  await expect(cell(me)).toHaveValue("5");
+  await during("9", "9");
+  await expect(tipOf(me)).toBeHidden();
+  await cell(me).blur();
+  await me.waitForTimeout(1500);
+  await expect(dlg, "같은 값이면 묻지 않음").toHaveCount(0);
+  expect(await g()).toBe(9);
+  await during("4", "8");
+  await expect(tipOf(me)).toBeVisible();
+  await cell(me).fill("9"); await cell(me).blur(); // 고치지 않은 셈
+  await expect(cell(me), "고친 것이 없으면 다른 분 값이 보임").toHaveValue("8", LOAD);
+  await expect(dlg).toHaveCount(0);
+  expect(await g()).toBe(8);
   await close();
 });
 
@@ -169,6 +195,13 @@ test("내신 성적 입력: 5초 넘겨 쓰는 동안 다른 분이 같은 점�
   for (const p of [me, other]) await p.goto(`/#/weiz/naesin?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`);
   const g = async () => (await call(request, "naesinExamGet", { id: S.naesin })).rows[0].score;
   await clash({ name: "내신성적", me, other, cell: (p) => p.getByLabel("겹침중 중2 가상내신 점수"), old: "88", theirs: "70", mine: "95", server: async () => String(await g()), arrive: () => next(me, "naesinChanged") });
+  // 거절된 점수(100 넘음)가 칸에 남아 있을 때 바로 고쳐도 묻지 않고 저장(저장돼 있던 값을 고친 것)
+  const cell = me.getByLabel("겹침중 중2 가상내신 점수");
+  await cell.fill("105"); await cell.blur();
+  await expect(cell).toHaveAttribute("aria-invalid", "true", LOAD);
+  await cell.fill("90"); await cell.blur();
+  await expect.poll(g, LOAD).toBe(90);
+  await expect(dlgOf(me)).toHaveCount(0);
   await close();
 });
 
@@ -204,6 +237,13 @@ test("실전특강 주간 기록: 앞 칸 저장 뒤 표를 새로 받는 사이
   await cell("가상나란")(me).fill("1"); await cell("가상나란")(me).blur(); // 앞 칸 저장 → 표 새로 받기(늦게 옴)
   const g = async () => (await call(request, "weeklySheet", { session_id: S.s1, class_id: S.A })).records.find((x: J) => x.student_id === S.st[0])?.beh;
   await clash({ name: "주간기록", me, other, cell: cell("가상겹침"), old: "", theirs: "4", mine: "2", server: async () => String((await g()) ?? ""), keep: /그대로 두기$/,
+    arrive: () => async () => { const n = next(me, "weekSheet"); hold = null; go(); await n(); } });
+  // 복습 점수 칸(다른 저장 길)도 같음
+  await me.waitForTimeout(1500);
+  hold = new Promise<void>((ok) => { go = ok; });
+  await cell("가상나란")(me).fill("3"); await cell("가상나란")(me).blur();
+  const rev = async () => (await call(request, "weekSheet", { term_id: S.term, class_id: S.A, subject_id: S.alg, week_id: S.w1 })).review.find((x: J) => x.no === 1)?.rows.find((x: J) => x.student_id === S.st[0])?.score;
+  await clash({ name: "복습점수", me, other, cell: (p) => p.getByLabel("가상겹침 복습 1차", { exact: true }), old: "", theirs: "70", mine: "80", server: async () => String((await rev()) ?? ""),
     arrive: () => async () => { const n = next(me, "weekSheet"); hold = null; go(); await n(); } });
   await close();
 });

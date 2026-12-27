@@ -24,7 +24,7 @@ export function showTip(el: Element, now: string): void {
   if (!tip.isConnected) document.body.append(tip);
   if (at !== el) { hideTip(at); at = el; el.addEventListener("blur", () => hideTip(el), { once: true }); }
   const t = now.trim(), s = t.length > 30 ? `${t.slice(0, 30)}…` : t;
-  tip.textContent = `쓰는 동안 다른 분이 ${s ? `"${s}"(으)로 바꿨습니다` : "이 칸을 비웠습니다"}. 저장할 때 어느 값으로 둘지 묻습니다.`;
+  tip.textContent = `쓰는 동안 다른 분이 ${s ? `"${s}"(으)로 바꿨습니다` : "이 칸을 비웠습니다"}. 저장할 때 묻습니다.`;
   tip.hidden = false;
   queueMicrotask(place); // 줄을 다 그린 뒤의 자리로
 }
