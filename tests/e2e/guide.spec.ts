@@ -294,6 +294,29 @@ test("창 모양(1707x897 · 1280x800): 창 크기가 갈래 · 일을 바꿔도
   sql(`update core.workspace_areas set ready = false where area = 'admission'`);
 });
 
+test("갈래 단추는 어느 폭(1280 · 1024 · 768 · 390)에서도 눌리지 않고 둘 다 보이고 눌림(틀58)", async ({ page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  await open(page, `/#/${WS}/mock/${S.e2}/input`, 1280, 800);
+  const d = guide(page);
+  for (const [w, h] of [[1280, 800], [1024, 768], [768, 1024], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await topBtn(page).click();
+    await d.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
+    await snap(page, `t58_갈래_${w}`);
+    const row = (await d.getByRole("tablist").boundingBox())!;
+    for (const name of ["따라 하기", "규칙 · 셈 설명"]) {
+      const b = (await tab(page, name).boundingBox())!;
+      expect(b.height, `${w}: ${name} 높이`).toBeGreaterThanOrEqual(24);
+      expect(b.y >= row.y - 1 && b.y + b.height <= row.y + row.height + 1 && b.x + b.width <= w, `${w}: ${name} 이 줄 안에 다 보임`).toBe(true);
+    }
+    await tab(page, "규칙 · 셈 설명").click();
+    await expect(d.locator(".gd-topic").first()).toBeVisible();
+    await tab(page, "따라 하기").click();
+    await page.keyboard.press("Escape");
+    await expect(d).toHaveCount(0);
+  }
+});
+
 // 메뉴마다 사용법이 다 생겨(홈·관리까지) 사용법 없는 자리 = 없는 주소(위 띠는 그대로 보임)
 test("창: 사용법이 없는 화면(없는 주소)은 전체 사용법이 먼저 · [그 화면으로 가기]는 창을 닫고 그 화면으로", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");

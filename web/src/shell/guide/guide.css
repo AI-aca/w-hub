@@ -16,7 +16,7 @@ button.item.gd-row{width:100%;border:0;background:transparent;font:inherit;text-
 /* 사용 안내 창만 큰 창보다 넓다: 그림을 1120px 로 보인다. 찍은 크기는 1707x897 이라 여기서는 줄어 보이고, 누르면 화면 가득 원래 크기로 보인다. 좁은 화면에서는 창 폭만큼 줄어든다 */
 @media (min-width:768px){dialog.dlg.size-l:has(.gd){width:min(var(--dlg-xl),94vw)}}
 .gd{display:flex;flex-direction:column;gap:var(--sp-3)}
-.gd .gd-tabs{width:fit-content;max-width:100%}
+.gd .gd-tabs{flex:none;width:fit-content;max-width:100%} /* flex:none: 폭 1099 아래에서 .seg 가 옆으로 굴러가는 칸이 되면 세로 줄 안에서 4px 로 눌림(틀58) */
 /* 창 높이는 갈래 · 일을 바꿔도 같고, 왼쪽 목록은 제자리 · 오른쪽만 굴러간다(고칠 것 17번) */
 @media (min-width:768px){
   dialog.dlg.size-l:has(.gd){height:90vh}

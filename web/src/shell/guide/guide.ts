@@ -48,7 +48,7 @@ const paneTop = (): void => { const p = document.querySelector(".gd-pane"); if (
 const topicAt = (pane: Element): number => {
   const y = pane.getBoundingClientRect().top + 24, cards = [...pane.querySelectorAll(".gd-topic")];
   if (pane.scrollTop > 0 && pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2) return cards.length - 1;
-  return Math.max(0, cards.findLastIndex((c) => c.getBoundingClientRect().top <= y));
+  return Math.max(0, cards.filter((c) => c.getBoundingClientRect().top <= y).length - 1); // 카드는 위에서 아래로 차례대로
 };
 export function openGuide(): void {
   const cur = parseRoute();
