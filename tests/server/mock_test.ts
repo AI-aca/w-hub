@@ -78,8 +78,13 @@ Deno.test({ name: "확인 검수 4: 영역이 꺼져 있으면(ready=false) 서�
   eq((await W(T.vw, "mockList")).status, 200);
 }});
 
-Deno.test({ name: "권한: 만들기·설정·삭제는 관리만, 보기는 열람부터, 다른 작업공간·권한 없는 계정은 거절", ...opts, fn: async () => {
-  for (const u of ["vw", "ed"]) eq((await W(T[u], "mockCreate", { school_year: 2028, round: 1 })).status, 403, `${u} 만들기`);
+Deno.test({ name: "권한: 만들기·설정은 입력부터, 삭제는 관리만, 보기는 열람부터, 다른 작업공간·권한 없는 계정은 거절", ...opts, fn: async () => {
+  eq((await W(T.vw, "mockCreate", { school_year: 2028, round: 1 })).status, 403, "열람은 만들기 못 함");
+  const mine = ok200(await W(T.ed, "mockCreate", { school_year: 2031, round: 1, title: "가상 입력선생 시험" })).id; // 옛 사이트처럼 입력 권한도 만들기·설정(지우기는 관리)
+  const mg = ok200(await W(T.ed, "mockGet", { id: mine }));
+  eq(ok200(await W(T.ed, "mockConfigSave", { id: mine, ...cfg(mg), memo: "입력이 고침" })).exam.memo, "입력이 고침", "입력 권한의 설정 저장");
+  eq((await W(T.ed, "mockDelete", { id: mine, ver: ok200(await W(T.ed, "mockGet", { id: mine })).exam.ver })).status, 403, "자기가 만든 시험도 입력은 삭제 못 함");
+  ok200(await W(T.adm, "mockDelete", { id: mine, ver: ok200(await W(T.adm, "mockGet", { id: mine })).exam.ver }));
   eq((await W(T.wk, "mockList")).status, 403, "실전특강 권한만으로는 모의고사 못 봄");
   eq((await call({ action: "mockList", token: T.adm, ws: "yonsei" })).status, 403, "작업공간 B에는 영역 권한 없음");
   eq((await call({ action: "mockList", token: T.ys, ws: "yonsei" })).status, 403);
@@ -91,7 +96,7 @@ Deno.test({ name: "권한: 만들기·설정·삭제는 관리만, 보기는 열
   eq(g.cutoffs.map((c: J) => c.name), ["서울, 경기, KSA", "인천, 대구, 대전", "광주, 세종"], "새 시험 기본 커트라인 3줄(원본)");
   eq([g.exam.conv, g.exam.areas.math, g.items.math.length], [{ math: "1.2", sci: "2/3" }, ["기하", "조합", "대수"], 0]);
   eq((await call({ action: "mockGet", token: T.adm, ws: "yonsei", id: I.e })).status, 403);
-  for (const u of ["vw", "ed"]) eq((await W(T[u], "mockConfigSave", { id: I.e, ...cfg(g), title: "x" })).status, 403, `${u} 설정`);
+  eq((await W(T.vw, "mockConfigSave", { id: I.e, ...cfg(g), title: "x" })).status, 403, "열람은 설정 못 함");
   for (const u of ["vw", "ed"]) eq((await W(T[u], "mockDelete", { id: I.e, ver: g.exam.ver })).status, 403, `${u} 삭제`);
 }});
 
@@ -245,12 +250,21 @@ Deno.test({ name: "설정 충돌: 배점을 줄여 넣은 점수가 넘치면 �
   I.g = g;
 }});
 
-Deno.test({ name: "칸 기록과 되돌리기(관리만): 그 뒤 또 바뀐 칸은 거절", ...opts, fn: async () => {
+Deno.test({ name: "칸 기록과 되돌리기(입력부터 · 보존용 기록은 관리만): 그 뒤 또 바뀐 칸은 거절", ...opts, fn: async () => {
   const lg = ok200(await W(T.ed, "mockLog", { id: I.e })).rows;
   ok(lg.length > 5);
   const last = lg.find((x: J) => x.field === "score" && x.who === "가" && x.after === 1);
-  eq((await W(T.ed, "mockRevert", { id: I.e, log_id: last.id })).status, 403, "입력은 되돌리기 못 함");
-  eq(ok200(await W(T.adm, "mockRevert", { id: I.e, log_id: last.id })).value, null);
+  eq((await W(T.vw, "mockRevert", { id: I.e, log_id: last.id })).status, 403, "열람은 되돌리기 못 함");
+  const undo = async (u: string, id: number) => ok200(await W(T[u], "mockLog", { id: I.e, v: 2 })).rows.find((x: J) => x.id === id)?.can_undo;
+  eq([await undo("ed", last.id), await undo("adm", last.id)], [true, true], "바뀐 내역의 되돌리기 표시도 같음");
+  // 보존용 기록 칸은 점수처럼 관리만
+  const g0 = ok200(await W(T.adm, "mockGet", { id: I.e })), kid = g0.items.math[0].id, k0 = taker(g0, "보존용 기록")?.m?.[0] ?? g0.takers.find((x: J) => x.id === I.keep).m[0];
+  ok200(await W(T.adm, "mockCell", { id: I.e, attempt_id: I.keep, item_id: kid, value: k0 === 1 ? 2 : 1, from: k0 }));
+  const kl = ok200(await W(T.ed, "mockLog", { id: I.e, v: 2 })).rows.find((x: J) => x.attempt_id === I.keep && x.item_id === kid).id;
+  eq([await undo("ed", kl), await undo("adm", kl)], [false, true], "보존용 기록 되돌리기 표시는 관리만");
+  eq((await W(T.ed, "mockRevert", { id: I.e, log_id: kl })).status, 403, "보존용 기록 되돌리기는 관리만");
+  ok200(await W(T.adm, "mockRevert", { id: I.e, log_id: kl }));
+  eq(ok200(await W(T.ed, "mockRevert", { id: I.e, log_id: last.id })).value, null);
   eq((await W(T.adm, "mockRevert", { id: I.e, log_id: last.id })).status, 409, "이미 바뀐 칸");
 }});
 

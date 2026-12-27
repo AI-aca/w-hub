@@ -80,15 +80,17 @@ Deno.test({ name: "준비: 계정(열람·입력·입력2·관리·관리2·소�
   for (const n of ["가", "나", "다", "라"]) I[n] = taker(sh, n).id;
 }});
 
-Deno.test({ name: "권한: 설정 칸 동작은 관리만(열람·입력·다른 영역·다른 작업공간 거절), 바뀐 줄 받기는 열람부터, 새 바뀐 내역은 입력부터", ...opts, fn: async () => {
+Deno.test({ name: "권한: 설정 칸 동작은 입력부터(열람·다른 영역·다른 작업공간 거절), 바뀐 줄 받기는 열람부터, 새 바뀐 내역은 입력부터", ...opts, fn: async () => {
   const before = JSON.stringify(await get());
   for (const [a, body] of SETUP_ACTIONS) {
-    for (const u of ["vw", "ed", "sed", "wk"]) eq(code(await W(T[u], a, body())), [403, "forbidden"], `${a} ${u}`);
+    for (const u of ["vw", "wk"]) eq(code(await W(T[u], a, body())), [403, "forbidden"], `${a} ${u}`);
     eq((await call({ action: a, token: T.ys, ws: "yonsei", ...body() })).status, 403, `${a} 작업공간 B 계정`);
     eq((await call({ action: a, token: T.adm, ws: "yonsei", ...body() })).status, 403, `${a} 다른 작업공간 권한 없음`);
     eq(code(await call({ action: a, token: T.owner, ws: "yonsei", ...body() })), [403, "forbidden"], `${a} 원장도 작업공간 B에는 모의고사 영역이 없어 거절`);
   }
   eq(JSON.stringify(await get()), before, "거절된 요청은 아무것도 바꾸지 않음");
+  ok200(await W(T.ed, "mockExamCell", { id: I.e, field: "memo", value: "입력 메모", from: "" }), "입력도 설정 칸 저장");
+  ok200(await W(T.ed, "mockExamCell", { id: I.e, field: "memo", value: "", from: "입력 메모" }));
   ok200(await W(T.vw, "mockChanged", { id: I.e }), "열람은 바뀐 줄 받기 가능");
   eq((await W(T.wk, "mockChanged", { id: I.e })).status, 403);
   eq((await call({ action: "mockChanged", token: T.owner, ws: "yonsei", id: I.e })).status, 403);
@@ -378,11 +380,11 @@ Deno.test({ name: "S3 mockLog: 인자 없으면 지금 응답 그대로(옛 기�
   eq(ok200(await W(T.adm, "mockLog", { id: e3, kind: "score" })), { ok: true, rows: [], next_before_id: null }, "0건");
   for (const [b, why] of [[{ kind: "import" }, "종류"], [{ limit: 0 }, "0줄"], [{ limit: 501 }, "501줄"], [{ student_id: "x" }, "학생 번호"], [{ before_id: "a" }, "앞 번호 글자"],
     [{ before_id: true }, "앞 번호 참거짓"], [{ attempt_id: 1.5 }, "응시 줄 소수"]] as [J, string][]) eq((await W(T.adm, "mockLog", { id: I.e, ...b })).status, 400, why);
-  // can_undo: 점수 칸 기록 · 지금 값 = 이후 값 · 관리 · 담당 센터
+  // can_undo: 점수 칸 기록 · 지금 값 = 이후 값 · 입력 권한 · 담당 센터
   const g = await get(), xi = g.items.math.findIndex((it: J, i: number) => it.max >= 3 && taker(g, "라").m[i] == null), x = g.items.math[xi].id;
   ok200(await W(T.ed, "mockCell", { id: I.e, attempt_id: I.라, item_id: x, value: 2, from: null }));
   const one = async (u: string) => ok200(await W(T[u], "mockLog", { id: I.e, attempt_id: I.라, limit: 1 })).rows[0];
-  eq([(await one("adm")).can_undo, (await one("ed")).can_undo, (await one("sadm")).can_undo], [true, false, false], "관리만, 담당 센터(다래 아님)만");
+  eq([(await one("adm")).can_undo, (await one("ed")).can_undo, (await one("sadm")).can_undo], [true, true, false], "점수를 넣을 수 있는 분(입력 권한부터), 담당 센터(다래 아님)만");
   ok200(await W(T.ed, "mockCell", { id: I.e, attempt_id: I.라, item_id: x, value: 3, from: 2 }));
   const two = ok200(await W(T.adm, "mockLog", { id: I.e, attempt_id: I.라, limit: 2 })).rows;
   eq(two.map((r: J) => r.can_undo), [true, false], "그 뒤 또 바뀐 칸은 되돌릴 수 없음");
