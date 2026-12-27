@@ -13,7 +13,7 @@ import { db, type Tx } from "./db.ts";
 import { errLog } from "./errlog.ts";
 import { Fail, fail, sha256 } from "./util.ts";
 import { log } from "./audit.ts";
-import { type AiBlock, aiBlock, aiKey, type AiKey, geminiText, promptsOf, stepDeadline } from "./admission_ai.ts";
+import { type AiBlock, aiBlock, aiKey, type AiKey, geminiText, HELP_AI, promptsOf, stepDeadline } from "./admission_ai.ts";
 import { AREA } from "./admission_scope.ts";
 import { STEP_LIMIT_MIN } from "./admission_job.ts";
 import { aiTextEnough, SPLIT_MARK } from "./admission_essay.ts";
@@ -61,7 +61,7 @@ export async function startEssayAi(tx: Tx, ctx: EssayCtx, by: string, p: { kind:
   }
   const stop = await essayBlock(tx, ctx.workspace_id, p.kind);
   if (stop) fail(stop.msg, 409, stop.code);
-  const key = await aiKey(tx), prompt = (await promptsOf(tx, ctx.workspace_id, [kind]))[kind];
+  const key = await aiKey(tx, p.kind === "help" ? "essay_help" : "essay_check"), prompt = (await promptsOf(tx, ctx.workspace_id, [kind]))[kind];
   const hash = await sha256(`${p.kind}|${p.school}|${p.label}|${p.text}`);
   if (!p.redo) {
     const [done] = await tx`select 1 from core.jobs j where ${mine} and j.status = 'done' and j.result->>'hash' = ${hash}
@@ -87,7 +87,7 @@ export function runEssayAi(s: AiStart): Promise<void> {
   const g = s.go;
   const p = (async () => {
     try {
-      const r = await geminiText(g.key, [{ text: `[시스템 지시사항]\n${g.prompt}\n\n[사용자 요청 데이터]\n${g.input}` }], false, stepDeadline(), 0.2);
+      const r = await geminiText(g.key, [{ text: `[시스템 지시사항]\n${g.prompt}\n\n[사용자 요청 데이터]\n${g.input}` }], false, stepDeadline(), 0.2, HELP_AI);
       await db(async (tx) => {
         const [j] = await tx`select workspace_id, kind, status, target, created_by, result->>'run' as run from core.jobs where id = ${s.id} for update`;
         if (j?.status !== "running" || j.run !== g.run) return;

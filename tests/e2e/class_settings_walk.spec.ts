@@ -160,6 +160,8 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   const modes = card("셈 방식").locator("select");
   for (const [i, v] of ["avg", "grade", "review"].entries()) await modes.nth(i).selectOption(v);
   await card("과제 등급 → 점수").locator("input").nth(1).fill("70");
+  await expect(card("감점 · 가점").locator("input").first(), "정하지 않으면 고정값").toHaveValue("5");
+  await card("감점 · 가점").getByLabel("결석 1주마다 뺌").fill("10"); // 0048
   await page.getByRole("button", { name: "저장", exact: true }).click();
   const ask = page.getByRole("dialog", { name: "평가·경보 기준 바꾸기" });
   await expect(ask).toContainText("으로 이 학기(");
@@ -167,6 +169,7 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   await expect(why).toContainText("이 학기의 주간 기록 · 평가 · 관리 대상 · 학생 리포트만", { timeout: 15_000 });
   await expect(at.locator("option:checked")).toContainText("따로 정함");
   await shot(page, "06_학기기준_저장");
+  await card("감점 · 가점").scrollIntoViewIfNeeded(); await shot(page, "06b_감점가점");
   expect(await evalNums(request), "이 학기 평가가 다시 계산됨").not.toEqual(base);
 
   // 열어 둔 적 있는 주간 기록도 새 셈 방식의 칸 · 환산 글로
@@ -179,7 +182,7 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   const other = (await call(request, S.owner, "classMeta", {}, S.ws)).terms.find((t: J) => t.course_id === cid && t.id !== S.term);
   for (const b of [{ course_id: cid }, { term_id: other.id }]) {
     const g = await call(request, S.owner, "rulesGet", b, S.ws);
-    expect([g.rules.own, g.rules.act_mode, g.rules.hw_scale.B, g.own_terms]).toEqual([false, "count", 60, [S.term]]);
+    expect([g.rules.own, g.rules.act_mode, g.rules.hw_scale.B, g.rules.points.abs, g.own_terms]).toEqual([false, "count", 60, 5, [S.term]]);
   }
 
   // 새로 열면 따로 정한 학기의 기준으로 열린다 → 되돌리면 과정 공통
@@ -187,8 +190,57 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   await page.reload(); await idle(page);
   await expect(at).toHaveValue(String(S.term), { timeout: 30_000 });
   await expect(w.nth(6)).toHaveValue("35");
+  await expect(card("감점 · 가점").getByLabel("결석 1주마다 뺌")).toHaveValue("10");
   await page.getByRole("button", { name: "과정 공통으로 되돌리기" }).click();
   await page.getByRole("dialog", { name: "과정 공통 기준으로 되돌리기" }).getByRole("button", { name: "되돌리기", exact: true }).click();
   await expect(why).toContainText("이 학기는 지금 과정 공통 기준을 씁니다", { timeout: 15_000 });
   expect(await evalNums(request), "되돌리면 처음 값").toEqual(base);
+});
+
+test("기준을 쓸 곳을 바꿔 받는 동안에는 칸 · [저장]이 없음(친 값이 답에 덮여 사라지지 않게) · 또 바꾸면 늦게 온 앞 답은 버림 · 받은 뒤 친 값은 저장됨", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await prepare(page);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "가상원장");
+  await page.goto(`/#/${S.ws}/class/${S.term}/rules`);
+  const at = page.getByLabel("기준을 쓸 곳", { exact: true }), beh = page.locator(".rules").getByLabel("태도 점수");
+  await expect(at).toBeVisible({ timeout: 30_000 });
+  await idle(page);
+  const save = page.getByRole("button", { name: "저장", exact: true }), T = String(S.term), get = async (b: J) => (await call(request, S.owner, "rulesGet", b, S.ws)).rules as J;
+  const cid = (await call(request, S.owner, "classMeta", {}, S.ws)).courses[0].id, before = await get({ course_id: cid });
+  // 답마다 붙들어 둔다: 부른 차례대로 하나씩 놓아준다
+  const held: (() => void)[] = [];
+  await page.route(API, async (r) => { if ((r.request().postDataJSON() as J | null)?.action === "rulesGet") await new Promise<void>((ok) => { held.push(ok); }); await r.continue(); });
+  if ((await at.inputValue()) !== "0") { await at.selectOption("0"); await expect.poll(() => held.length, { timeout: 15_000 }).toBe(1); held.shift()!(); await expect(beh).toBeVisible({ timeout: 30_000 }); }
+  await at.selectOption(T);
+  await expect.poll(() => held.length, { timeout: 15_000 }).toBe(1);
+  await expect(beh, "답을 기다리는 동안 칠 칸이 없음").toHaveCount(0);
+  await expect(save, "[저장]도 없음").toHaveCount(0);
+  await expect(page.locator(".main .loading").first()).toContainText("불러오는 중");
+  // 받는 중에 과정 공통으로 또 바꿈 → 뒤에 고른 것의 답이 먼저, 앞에 고른 것(학기)의 답이 늦게 옴
+  await at.selectOption("0");
+  await expect.poll(() => held.length, { timeout: 15_000 }).toBe(2);
+  held[1]();
+  await expect(beh).toBeVisible({ timeout: 30_000 });
+  await expect(at).toHaveValue("0");
+  await beh.fill("9");
+  held[0]();
+  await page.waitForTimeout(1500);
+  await expect(at, "늦게 온 앞 답은 버림").toHaveValue("0");
+  await expect(beh, "친 값 그대로").toHaveValue("9");
+  await page.unroute(API);
+  // 학기로 옮겨 답을 받은 뒤 친 값이 그대로 저장됨 · 과정 공통은 그대로
+  await at.selectOption(T);
+  await page.getByRole("dialog", { name: "고친 것 버리기" }).getByRole("button", { name: "버리고 옮기기" }).click();
+  await expect(beh).toBeVisible({ timeout: 30_000 });
+  await expect(at, "커서는 고른 칸으로").toBeFocused();
+  const pen = page.locator(".rules").getByLabel("1회당");
+  await pen.fill("4");
+  await save.click();
+  await page.getByRole("dialog", { name: "평가·경보 기준 바꾸기" }).getByRole("button", { name: "바꾸기", exact: true }).click();
+  await expect(page.getByTestId("rules-at-why")).toContainText("이 학기의 주간 기록", { timeout: 30_000 });
+  expect(Number((await get({ course_id: cid, term_id: S.term })).note_penalty)).toBe(4);
+  expect((await get({ course_id: cid })).note_penalty, "과정 공통은 그대로").toEqual(before.note_penalty);
+  await call(request, S.owner, "rulesTermClear", { term_id: S.term, from: await get({ course_id: cid, term_id: S.term }) }, S.ws);
 });

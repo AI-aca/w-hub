@@ -238,7 +238,7 @@ async function parse(ws: string, t: JobTarget, by: string, until: number) {
   const prep = await db(async (tx) => {
     const [r] = await tx`select storage_bucket, storage_path from admission.record_files where id = ${t.record_file_id}`;
     if (!r?.storage_path) fail("원본 PDF가 없어 글자로 바꿀 수 없습니다.");
-    const key = await aiKey(tx), p = await promptsOf(tx, ws, ["pdf"]);
+    const key = await aiKey(tx, isForeign(ws) ? "pdf_f" : "pdf"), p = await promptsOf(tx, ws, ["pdf"]);
     if (!key) fail("AI 키가 없습니다.");
     if (!p.pdf) fail("AI 지시문이 아직 없습니다(PDF 글자 바꾸기).");
     return { bucket: String(r.storage_bucket), path: String(r.storage_path), key: key!, prompt: p.pdf! };
@@ -266,7 +266,7 @@ async function extract(ws: string, t: JobTarget, jobId: string, by: string, unti
     if (done) return { done };
     const [r] = await tx`select parsed_text from admission.record_files where id = ${t.record_file_id}`;
     if (!r?.parsed_text) fail("글자로 바꾼 생기부가 없습니다. 먼저 올려 주세요.");
-    const key = await aiKey(tx), p = await promptsOf(tx, ws, EXTRACT_KEYS);
+    const key = await aiKey(tx, "score"), p = await promptsOf(tx, ws, EXTRACT_KEYS);
     if (!key) fail("AI 키가 없습니다.");
     const miss = missingPrompts(p, EXTRACT_KEYS);
     if (miss.length) fail(`AI 지시문이 아직 없습니다(${miss.join(", ")}).`);
@@ -302,7 +302,7 @@ async function advise(ws: string, diagId: number, by: string, until: number, onl
     const prep = await db(async (tx) => {
       const [d] = await tx`select stage, scores_json, extracted_json from admission.diagnoses where id = ${diagId}`;
       if (!d) fail("진단을 찾지 못했습니다.");
-      const key = await aiKey(tx), p = await promptsOf(tx, ws, ["advice"]);
+      const key = await aiKey(tx, "advice"), p = await promptsOf(tx, ws, ["advice"]);
       const rows = await tx`select e.category, e.content from admission.exemplars e where e.workspace_id = ${ws} and ${inPool(tx)} order by e.created_at desc, e.id desc limit 20000`; // 보관된 자동 사례 문장은 빼고(항목 169)
       const pool: Record<string, unknown[]> = {};
       for (const r of rows) (pool[r.category] ??= []).push(r.content);

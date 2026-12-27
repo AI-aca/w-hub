@@ -11,6 +11,7 @@ import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { type App, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { aiModelsCard } from "./ai_models";
 
 const MAX_BYTES = 400 * 1024;
 export const SLOT_INFO: Record<Slot, { label: string; where: string; edge: number }> = {
@@ -137,5 +138,6 @@ export function settingsMain(app: App): TemplateResult {
           </div>`;
         })}</div>${centerLogos(app, w.id, w.name)}</div>`)}
       ${wss.length ? nothing : html`<div class="empty">작업공간이 없습니다.</div>`}</div></div>
+    ${aiModelsCard(app)}
   </div>`;
 }

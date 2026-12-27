@@ -83,6 +83,13 @@ export function diffRank(v: string, order: string[] = []): number {
 export const normValue = (layout: string, field: string, v: string): string => (layout === "basic" && field === "difficulty" && v === "특별" ? "특상" : v);
 /** 중간/기말 글자 정리(normTerm L1522) */
 export const normTerm = (t: string): "중간" | "기말" | null => (/기말/.test(t) ? "기말" : /중간/.test(t) ? "중간" : null);
+/** 학년 칸 글 → 학년(과 적혀 있으면 학교급). '2' · '2학년' · '중2' · '중학교 2학년' · '２' · ' 2 ' 를 모두 읽는다. 못 읽으면 null(원본은 숫자만 읽어 '2학년' 줄이 말없이 빠졌음, 12-28) */
+export function parseGrade(t: string): { grade: number; level: "" | "중" | "고" } | null {
+  const s = String(t || "").normalize("NFKC").trim();
+  const m = s.match(/^(중|고)?(?:등|학교|등학교)?\s*(\d+)\s*(?:학년)?$/);
+  if (m) return { grade: Number(m[2]), level: (m[1] ?? "") as "" | "중" | "고" };
+  return s !== "" && Number.isInteger(Number(s)) ? { grade: Number(s), level: "" } : null;
+}
 /** '26년 1학기'·'2026학년도 2학기' → 학년도·학기(parseSem L1515) */
 export function parseSem(t: string): { year: number; semester: number } | null {
   const s = String(t || "");
@@ -131,22 +138,32 @@ export const rowFromHeader = (r: string[], m: HMap): Record<string, string> => {
 };
 export interface Sheet { name: string; grid: string[][] }
 export interface ExamCtx { layout: string; level: string; schoolName: string; grade: number; year: number; sem: number; period: string }
-export interface Extracted { qs: Record<string, string>[]; comment: string; author: string; used: string[]; errors: string[] }
+/** 넣지 않는 문항 줄 하나: 시트 · 엑셀 줄 번호 · 까닭 */
+export interface SkipRow { sheet: string; row: number; why: string }
+/** total = 문항 칸에 글이 있는 줄 수(= 넣는 문항 + 빠지는 줄), skips = 빠지는 줄, rows = 넣는 문항마다의 엑셀 줄 번호 */
+export interface Extracted { qs: Record<string, string>[]; comment: string; author: string; used: string[]; errors: string[]; total: number; skips: SkipRow[]; rows: number[] }
 const LABEL_C = /^(문항\s*분석\s*)?(총평|코멘트)/, LABEL_A = /^(코멘트\s*)?(작성자|담당자)/;
 /** 엑셀 업로드에서 지금 시험의 문항·총평·작성자 찾기(extractExam L1399, C-25) */
 export function extractExam(sheets: Sheet[], c: ExamCtx): Extracted {
   const req = uploadRequired(c.layout, c.level);
-  const out: Extracted = { qs: [], comment: "", author: "", used: [], errors: [] };
-  const sameExam = (o: Record<string, string>) => {
-    if (o.school !== undefined && o.school && c.schoolName && o.school !== c.schoolName) return false;
-    if (o.grade !== undefined && o.grade && Number(o.grade) !== c.grade) return false;
-    if (o.term !== undefined && o.term && normTerm(o.term) !== c.period) return false;
-    if (o.semtext !== undefined && o.semtext) {
-      const p = parseSem(o.semtext);
-      if (p && (p.semester !== c.sem || p.year !== c.year)) return false;
-      if (!p && !new RegExp(`${c.sem}\\s*학기`).test(o.semtext)) return false;
+  const out: Extracted = { qs: [], comment: "", author: "", used: [], errors: [], total: 0, skips: [], rows: [] };
+  /** 지금 시험의 줄이 아니면 그 까닭, 맞으면 "" */
+  const otherWhy = (o: Record<string, string>): string => {
+    if (o.school && c.schoolName && o.school !== c.schoolName) return `다른 학교(${o.school})`;
+    if (o.grade) {
+      const g = parseGrade(o.grade);
+      if (!g) return `학년 ‘${o.grade}’을(를) 읽지 못함`;
+      if (g.grade !== c.grade || (g.level && c.level && g.level !== c.level)) return `다른 학년(${o.grade})`;
     }
-    return true;
+    if (o.term) {
+      const t = normTerm(o.term);
+      if (t !== c.period) return t ? `다른 시험(${o.term})` : `중간/기말 ‘${o.term}’을(를) 읽지 못함`;
+    }
+    if (o.semtext) {
+      const p = parseSem(o.semtext);
+      if (p ? p.semester !== c.sem || p.year !== c.year : !new RegExp(`${c.sem}\\s*학기`).test(o.semtext)) return p || /[12]\s*학기/.test(o.semtext) ? `다른 학기(${o.semtext})` : `학기 ‘${o.semtext}’을(를) 읽지 못함`;
+    }
+    return "";
   };
   for (const { name, grid } of sheets) {
     let hi = -1, m: HMap = {};
@@ -155,7 +172,7 @@ export function extractExam(sheets: Sheet[], c: ExamCtx): Extracted {
       if (Object.keys(mm).filter((k) => (QF as readonly string[]).includes(k) || k === "comment").length >= 1 && (req.some((k) => k in mm) || "comment" in mm)) { hi = i; m = mm; break; }
     }
     const qCols = req.filter((k) => k in m);
-    let qs: Record<string, string>[] = [], comment = "", author = "";
+    let qs: Record<string, string>[] = [], comment = "", author = "", at: number[] = [];
     const labelAt = (r: string[]) => { const ci = r.findIndex((x) => String(x).trim()); return ci < 0 ? null : { c: ci, t: String(r[ci]).trim() }; };
     const labelRows = new Set<number>();
     grid.forEach((r, i) => {
@@ -177,18 +194,22 @@ export function extractExam(sheets: Sheet[], c: ExamCtx): Extracted {
       } else if (LABEL_A.test(L.t) && L.t.length <= 10) { labelRows.add(i); if (rest && !author) author = rest; }
     });
     if (hi >= 0) {
-      const rows = grid.slice(hi + 1).map((r, k) => ({ i: hi + 1 + k, o: rowFromHeader(r, m) })).filter(({ i }) => !labelRows.has(i)).filter(({ o }) => sameExam(o));
+      const all = grid.slice(hi + 1).map((r, k) => ({ i: hi + 1 + k, o: rowFromHeader(r, m) })).filter(({ i }) => !labelRows.has(i)).map((x) => ({ ...x, why: otherWhy(x.o) }));
+      const rows = all.filter((x) => !x.why), hasQ = ({ o }: { o: Record<string, string> }) => QF.some((f) => o[f]);
       if (qCols.length) {
         const miss = req.filter((k) => !(k in m));
         if (miss.length) { out.errors.push(`'${name}' 시트에 ${miss.map((k) => FIELD_LABEL[k]).join(", ")} 열이 없습니다.`); continue; }
-        qs = rows.map(({ o }) => o).filter((o) => QF.some((f) => o[f]));
+        const inQ = rows.filter(hasQ), used1 = out.qs.length > 0; // 문항은 앞 시트 하나 것만 넣는다(원본과 같음)
+        qs = inQ.map(({ o }) => o); at = inQ.map(({ i }) => i + 1);
+        out.total += all.filter(hasQ).length;
+        for (const x of all.filter(hasQ)) if (x.why || used1) out.skips.push({ sheet: name, row: x.i + 1, why: x.why || "앞 시트의 문항만 넣음" });
       }
       if ("comment" in m && !comment) comment = (rows.find(({ o }) => o.comment) || { o: {} as Record<string, string> }).o?.comment || "";
       if ("author" in m && !author) author = (rows.find(({ o }) => o.author) || { o: {} as Record<string, string> }).o?.author || "";
     }
     if (qs.length || comment || author) {
       out.used.push(`${name}${qs.length ? ` (문항 ${qs.length})` : ""}${comment ? " (총평)" : ""}`);
-      if (qs.length && !out.qs.length) out.qs = qs;
+      if (qs.length && !out.qs.length) { out.qs = qs; out.rows = at; }
       if (comment && !out.comment) out.comment = comment;
       if (author && !out.author) out.author = author;
     }
@@ -198,6 +219,12 @@ export function extractExam(sheets: Sheet[], c: ExamCtx): Extracted {
 /** 업로드 적용: 읽은 문항 → 칸 9개(normValue 보정) */
 export const toQuestions = (layout: string, qs: Record<string, string>[]): Question[] =>
   qs.map((o) => Object.fromEntries(QF.map((f) => [f, normValue(layout, f, o[f] || "")])) as Question);
+
+/** 선택 목록에 없는 값(막지 않고 알리기만): 몇째 문항 · 칸 · 값. 목록이 비어 있는 칸은 보지 않는다. 단원은 개정 표시를 붙여 견준다(저장할 때와 같음) */
+export function offList(layout: string, level: string, year: number, grade: number, qs: Question[], codes: (k: CodeKind) => string[]): { i: number; field: CodeKind; value: string }[] {
+  const kinds = fieldsOf(layout, level).filter((f): f is CodeKind => (CODE_KINDS as readonly string[]).includes(f)).map((k) => ({ k, set: new Set(codes(k)) })).filter((x) => x.set.size);
+  return qs.flatMap((q, i) => kinds.filter(({ k, set }) => q[k] && !set.has(q[k]) && !(k === "unit" && set.has(tagUnit(q[k], year, grade)))).map(({ k }) => ({ i, field: k, value: q[k] })));
+}
 
 /** 일괄 가져오기 파일 구분(classify L2007): 첫 줄에 학교·학기·중간/기말·학년 + 총평 → 총평 파일, + 번호 → 문항 파일 */
 export function classify(grid: string[][]): "comment" | "question" | null {
@@ -211,18 +238,23 @@ export function classify(grid: string[][]): "comment" | "question" | null {
 export interface ImportFile { name: string; subject: string; kind: "comment" | "question" | null; grid: string[][] }
 export interface ImportGroup { subject: string; school: string; year: number; semester: number; term: string; grade: number; questions?: Question[]; comment?: string; author?: string }
 /** 일괄 가져오기 묶기(buildImport L2047, C-26): (과목·학교·학년도·학기·시험·학년) 묶음, 문항 파일 먼저, 총평 파일이 총평·작성자를 덮음 */
-export function buildImport(files: ImportFile[], known: Set<string>, layoutOf: (subject: string) => string): { groups: ImportGroup[]; qn: number; cn: number; skipped: string[]; newSchools: string[] } {
+export function buildImport(files: ImportFile[], known: Set<string>, layoutOf: (subject: string) => string): { groups: ImportGroup[]; qn: number; cn: number; skipped: string[]; newSchools: string[]; whys: string[] } {
   const sources = files.filter((f) => f.kind).map((f) => ({ ...f }));
   if (!sources.length) throw new Error("가져올 CSV 파일을 먼저 고르세요.");
-  const groups = new Map<string, ImportGroup>(); const skipped: string[] = []; const newSchools = new Set<string>();
+  const groups = new Map<string, ImportGroup>(); const skipped: string[] = [], whys: string[] = []; const newSchools = new Set<string>();
   let qn = 0, cn = 0;
   sources.sort((a, b) => Number(a.kind === "comment") - Number(b.kind === "comment"));
   for (const src of sources) {
     const m = headerMap(src.grid[0]);
     src.grid.slice(1).forEach((r, i) => {
       const o = rowFromHeader(r, m);
-      const sem = parseSem(o.semtext), term = normTerm(o.term), grade = Number(o.grade);
-      if (!o.school || !sem || !term || ![1, 2, 3].includes(grade)) { if (Object.values(o).some(Boolean)) skipped.push(`${src.name} ${i + 2}행`); return; }
+      const sem = parseSem(o.semtext), term = normTerm(o.term), grade = parseGrade(o.grade)?.grade ?? 0;
+      if (!o.school || !sem || !term || ![1, 2, 3].includes(grade)) {
+        if (!Object.values(o).some(Boolean)) return;
+        const bad = [!o.school ? "학교 없음" : "", !sem ? `학기 ‘${o.semtext}’` : "", !term ? `중간/기말 ‘${o.term}’` : "", ![1, 2, 3].includes(grade) ? `학년 ‘${o.grade}’` : ""].filter(Boolean);
+        skipped.push(`${src.name} ${i + 2}행`); whys.push(`${src.name} ${i + 2}행: ${bad.join(", ")}`);
+        return;
+      }
       if (!known.has(o.school)) newSchools.add(o.school);
       const k = [src.subject, o.school, sem.year, sem.semester, term, grade].join("|");
       if (!groups.has(k)) groups.set(k, { subject: src.subject, school: o.school, year: sem.year, semester: sem.semester, term, grade });
@@ -231,7 +263,7 @@ export function buildImport(files: ImportFile[], known: Set<string>, layoutOf: (
       else { g.comment = o.comment || ""; if ("author" in m) g.author = o.author || ""; cn++; }
     });
   }
-  return { groups: [...groups.values()], qn, cn, skipped, newSchools: [...newSchools] };
+  return { groups: [...groups.values()], qn, cn, skipped, newSchools: [...newSchools], whys };
 }
 
 // ---- 문항 리포트·출제 통계(C-17·C-19·C-20) ----
