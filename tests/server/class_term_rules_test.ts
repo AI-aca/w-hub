@@ -145,6 +145,43 @@ Deno.test({ name: "저장 지킴: 충돌 409 · 비율 합 · 권한 · 다른 �
   eq((await sql`select count(*)::int as n from class.term_rules`)[0].n, 1);
 }});
 
+Deno.test({ name: "감점 · 가점(0048): 정하지 않으면 고정값, 정한 학기만 그 값으로 셈 · 옛 화면(points 없음) 저장은 그대로 · 범위", ...opts, fn: async () => {
+  const FIX = { abs: 5, late: 2, book: 5, beh: 3, act: 5 }, TWICE = { abs: 10, late: 4, book: 10, beh: 6, act: 10 };
+  await sql`delete from class.term_rules`;
+  ok200(await save(WEEKLY)); // points 를 보내지 않는 옛 화면
+  await sql`update class.rules set points = '{}' where course_id = ${course}`;
+  eq(ok200(await W("owner", "rulesGet", { course_id: course })).rules.points, FIX, "빈 값 = 고정값");
+  const one = async () => ok200(await W("owner", "evalClass", { term_id: term, class_id: w.classes[0][0] }));
+  const base = await one(), all = await screens();
+  ok200(await save({ ...WEEKLY, points: FIX }));
+  eq(await screens(), all, "고정값을 적어 저장해도 셈이 같음");
+  // 이 학기만 두 배로: 감점은 두 배, 발표는 두 배(100까지)
+  ok200(await save({ ...WEEKLY, points: TWICE }, { term_id: term }));
+  const now = await one();
+  eq(now.points, TWICE);
+  const seen = { attendance: 0, textbook: 0, attitude: 0, activity: 0 };
+  for (const [i, r] of (now.rows as J[]).entries()) for (const [sub, c] of Object.entries(r.comp as J)) {
+    const b = base.rows[i].comp[sub];
+    for (const k of ["attendance", "textbook", "attitude"] as const) { eq(c[k], Math.max(0, 100 - 2 * (100 - b[k])), `${k} 감점 두 배`); if (c[k] !== b[k]) seen[k]++; }
+    eq(c.activity, Math.min(100, 2 * b.activity), "발표 두 배"); if (c.activity !== b.activity) seen.activity++;
+    eq([c.homework, c.test, c.mock, c.ded, c.behN, c.actN], [b.homework, b.test, b.mock, b.ded, b.behN, b.actN], "다른 항목 · 태도 지적 횟수 · 발표 횟수는 그대로");
+  }
+  ok(Object.values(seen).every((n) => n > 0), `네 항목 모두 달라진 학생이 있음 ${JSON.stringify(seen)}`);
+  const texts = async () => (await Promise.all(w.classes[0].map((c) => W("owner", "reportData", { term_id: term, class_id: c })))).map((r) => JSON.stringify(ok200(r))).join("");
+  const t = await texts();
+  ok(!t.includes("발표 1회 5점") && !t.includes("(1회 5점"), "리포트 글도 이 학기 값");
+  eq(ok200(await W("owner", "rulesGet", { course_id: course })).rules.points, FIX, "과정 공통은 그대로");
+  // 옛 화면: from · 본문에 points 가 없어도 저장되고 정한 값은 남는다
+  const { points: _p, ...old } = ok200(await W("owner", "rulesGet", { term_id: term })).rules;
+  eq(ok200(await save({ ...WEEKLY, note_penalty: 1, from: old }, { term_id: term })).rules.points, TWICE);
+  // points 만 다른 기준을 보고 저장하면 409
+  eq((await save({ ...WEEKLY, points: FIX, from: { ...old, note_penalty: 1, points: FIX } }, { term_id: term })).status, 409);
+  const bad = await save({ ...WEEKLY, points: { ...FIX, late: 101 } }, { term_id: term });
+  eq([bad.status, String(bad.json.error).includes("감점 · 가점 지각")], [400, true], JSON.stringify(bad.json));
+  ok((ok200(await W("owner", "classLog", { term_id: term, screen: "rules" })).rows as J[]).some((x) => JSON.stringify(x).includes("결석 −10")), "바뀐 내역에 바꾼 감점이 보임");
+  await sql`delete from class.term_rules`;
+}});
+
 Deno.test({ name: "같은 순간: 같은 기준을 보고 두 사람이 저장 · 저장과 되돌리기 → 하나만 되고 나머지는 409", ...opts, fn: async () => {
   const first = async () => { await sql`delete from class.term_rules`; return ok200(await W("owner", "rulesGet", { term_id: term })).rules as J; };
   await race(["rulesSave"], { rounds: 5, statuses: [200, 409], setup: first, calls: [1, 3].map((p) => (from: J) => save({ ...SHEET, note_penalty: p, from }, { term_id: term })) });
