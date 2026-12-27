@@ -151,7 +151,7 @@ test("채점 창: 한 문항을 저장하는 동안 고친 다른 문항 · 같�
   await openAs(page, OWNER, url("grading"));
   await page.getByTestId("diag-grading").locator("tr", { hasText: "가상이어응시" }).getByRole("button", { name: "채점하기" }).click();
   const at = (no: number) => page.getByTestId(`diag-score-${no}`), save = page.getByTestId("diag-grade-save"), note = page.getByTestId("typed-more");
-  const stored = async () => (await db`select s.score from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${S.att} and i.no in (3, 4) order by i.no`).map((r) => (r.score == null ? "" : String(Number(r.score)))).join("/");
+  const stored = async () => (await db`select s.score from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${S.att} and i.no in ('3', '4') order by i.no`).map((r) => (r.score == null ? "" : String(Number(r.score)))).join("/");
   // 원래 되던 길: 그냥 저장
   await at(3).fill("3"); await at(4).fill("1"); await save.click();
   await expect.poll(stored).toBe("3/1");
