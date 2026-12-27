@@ -51,7 +51,7 @@ test("준비: 예상질문 · 생기부 진단 · 시험지 총평이 진짜로 
   sql(`update admission.profiles set essay_status = '최종제출' where track_id = ${S["가"].t}`);
   await call(request, "admIqAi", { track_id: S["가"].t, kind: "ps", basis: "", req: "home-aifail-1" });
   await failed(1);
-  const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${S["나"].id}, 'ALL', '가상/다시.pdf', '가상 생기부.pdf', ${"가상 생기부 글자 1학년 1학기 수학 A 가상 탐구 활동. ".repeat(60)}) returning id::int as id`;
+  const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${S["나"].id}, 'ALL', '가상/다시.pdf', '가상 생기부.pdf', ${"가상다시나 생기부 글자 1학년 1학기 수학 A 가상 탐구 활동. ".repeat(60)}) returning id::int as id`;
   await call(request, "admDiagStart", { record_file_id: f.id, diagnose: true });
   await failed(2);
   // 시험지: 확정한 시험의 ④ 총평만 실패(분석 줄은 확정된 채로 넣고 총평 작업은 진짜로 돌림)

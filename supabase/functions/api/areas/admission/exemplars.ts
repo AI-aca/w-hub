@@ -13,6 +13,7 @@ import { fail, str } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { admWideOnly, AREA, centerIds, onlyWeizAdm, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { exAutoSync } from "../../lib/admission_exauto.ts";
+import { askCol } from "../../lib/admission_owner.ts";
 import { claimStep, type Claim, exBlock, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
 import { softBlock } from "../../lib/admission_ai.ts";
 import { EX_DOC_MIN, EXEMPLAR_BUCKET } from "../../lib/admission_exemplar.ts";
@@ -50,9 +51,11 @@ async function fileOf(tx: Tx, ws: string, id: unknown) {
 }
 
 /** 이미 합격한 학생 채우기 대상(항목 169): 최종 합격인데 자동 사례가 없는 트랙 — ok = 쓸 생기부(PDF·글자)가 있음. 채우기(admExAutoFill)와 보기(admExView 의 fill 수)가 같은 줄을 센다 */
+/** 사례로 쓸 생기부가 있는지(바깥 조회문의 t = 트랙 · s = 학생). ask = 이름 확인이 필요한 것만 세기(lib/admission_owner.ts — 쓰지 않는다) */
+const usable = (tx: Tx, ask = false) => tx`exists (select 1 from admission.record_files f where f.student_id = t.student_id and f.status = 'active' and f.storage_path is not null
+                 and length(coalesce(f.parsed_text, '')) >= ${EX_DOC_MIN} and ${askCol(tx)} = ${ask})`;
 const fillTracks = (tx: Tx, ws: string) => tx`
-  select t.id::int as id, exists (select 1 from admission.record_files r where r.student_id = t.student_id and r.status = 'active' and r.storage_path is not null
-                 and length(coalesce(r.parsed_text, '')) >= ${EX_DOC_MIN}) as ok
+  select t.id::int as id, ${usable(tx)} as ok
   from people.student_tracks t join people.students s on s.id = t.student_id join admission.profiles p on p.track_id = t.id
   where s.workspace_id = ${ws} and t.track = 'sci' and (p.gifted_final = '합' or p.result_final = '합')
     and not exists (select 1 from admission.exemplar_files x where x.track_id = t.id and x.source = 'auto')
@@ -332,8 +335,7 @@ export default [
       const waiting = await tx`
         select t.id::int as track_id, t.school_year, case when p.gifted_final = '합' then 'gifted_final' else 'sci_final' end as outcome,
                case when ${wide} then s.name else '' end as name, case when ${wide} then s.name_no end as name_no,
-               exists (select 1 from admission.record_files r where r.student_id = t.student_id and r.status = 'active' and r.storage_path is not null
-                       and length(coalesce(r.parsed_text, '')) >= ${EX_DOC_MIN}) as has_record,
+               ${usable(tx)} as has_record, ${usable(tx, true)} as name_ask,
                exists (select 1 from admission.record_files r where r.student_id = t.student_id and r.status = 'active' and r.storage_path is not null) as has_file
         from people.student_tracks t join people.students s on s.id = t.student_id join admission.profiles p on p.track_id = t.id
         where s.workspace_id = ${ws} and t.track = 'sci' and (p.gifted_final = '합' or p.result_final = '합')

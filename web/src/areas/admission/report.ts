@@ -18,7 +18,7 @@ import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
 import { GATE_BLANK, gateOf, type Job, label, sch, type Stage, TERM_UP } from "./state";
-import "./report.css";
+import { askNote } from "./owner"; import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
 import { swapTo } from "./bigview";
@@ -51,7 +51,7 @@ interface Rep {
 }
 interface Resp {
   student: { id: string; name: string; name_no: number; center_id: number | null; center?: string; school_name: string };
-  diagnosis: { id: number; stage: Stage; created_at: string; record_file_id: number | null; has_file: boolean; has_advice: boolean; no_terms?: string[] };
+  diagnosis: { id: number; stage: Stage; created_at: string; record_file_id: number | null; has_file: boolean; has_advice: boolean; owner_ask?: boolean; no_terms?: string[] };
   report: Rep;
 }
 
@@ -101,7 +101,7 @@ function dgPaper(app: App, d: Resp, mode: Mode): TemplateResult {
   const s = d.student, a = d.diagnosis, par = mode === "parent", adm = mode === "admin";
   const center = s.center || (centersOf(app).find((c) => c.id === s.center_id)?.name ?? ""); // 서버가 준 이름(지난 센터 포함) 먼저
   return html`<div class=${`dg${par ? "" : " lock"}`}>
-    ${adm ? html`<div class="dg-warn">관리자 전용 보기 · 항목별 점수·배점 포함 · 학부모에게 제공하지 마세요</div>`
+    ${a.owner_ask ? askNote() : nothing}${adm ? html`<div class="dg-warn">관리자 전용 보기 · 항목별 점수·배점 포함 · 학부모에게 제공하지 마세요</div>`
       : mode === "teacher" ? html`<div class="dg-warn">선생님용 보기 · 인쇄·PDF 불가 · 학부모에게 제공하지 마세요</div>` : nothing}
     ${par ? nothing : html`${a.no_terms?.length ? html`<div class="dg-warn" aria-label="성적 누락 안내">${a.no_terms.join(" · ")} 성적이 생기부 파일에 없어 그 학기는 만점으로 셈했습니다</div>` : nothing}<div class="dg-pnote">선생님용·관리자용 화면은 인쇄할 수 없습니다. 학부모용 탭에서 인쇄해 주세요.</div>`}
     ${pages(app, d.report, { name: label(s), school: s.school_name, center, center_id: s.center_id, stage: a.stage, did: a.id })}</div>`;

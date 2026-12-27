@@ -82,7 +82,7 @@ Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·�
   ok200(await W("owner", "studentTrackSave", { student_id: S.sid, school_year: 2028 }));
   for (const st of STAGES) {
     const [f] = await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text)
-      values (${S.sid}, ${st}, ${`${S.sid}/calc-${st}.pdf`}, ${`가상 ${TERM[st]}.pdf`}, ${`가상 생기부 글자(${TERM[st]}까지)`}) returning id::int as id`;
+      values (${S.sid}, ${st}, ${`${S.sid}/calc-${st}.pdf`}, ${`가상 ${TERM[st]}.pdf`}, ${`가상 생기부 글자(${TERM[st]}까지) 가상셈가`}) returning id::int as id`;
     S[st] = f.id;
   }
   await sql`insert into core.settings (key, value) values ('gemini_key', '"calc-test-key"'::jsonb), ('gemini_model', '"calc-test-model"'::jsonb)

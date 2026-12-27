@@ -13,7 +13,7 @@ import { calm, cursorIn, cursorTo, idleSave } from "../../shared/ui/row_carry";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { askConflict } from "../../shared/ui/conflict";
+import { askCell } from "../../shared/ui/conflict";
 import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 
 export const SD = drafts();
@@ -186,9 +186,8 @@ export const labelOfCell = (kind: Kind, field: string, rowLabel = ""): string =>
 async function conflict(q: Q, r: Res): Promise<void> {
   if (r.deleted) { toast(`${q.label}: 그사이 다른 분이 이 줄을 삭제해 저장하지 않았습니다.`, "bad"); await loadSheet(q.app, M.id, true); return; }
   apply(q.kind, q.row, { ...r, ver: undefined }); q.app.redraw();
-  const theirs = txt(r.value) || "빈칸", mine = q.raw || "빈칸";
-  const a = await askConflict(`다른 분이 ${q.label} 칸을 "${theirs}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
-    { mine: `내 값(${mine})으로 바꾸기`, keep: `${theirs} 그대로 두기` });
+  const a = await askCell({ what: q.label, theirs: txt(r.value), mine: q.raw });
+  q.app.redraw(); // 머리의 저장 표시
   if (a && M.id === q.exam) await saveSetup(q.app, q.kind, q.row, q.field, q.raw, q.label);
 }
 

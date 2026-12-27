@@ -56,3 +56,6 @@ body:not(.yonsei) .side .item:is([href$="/interview"],[href$="/interview/ps"]) .
 body:not(.yonsei) .side .item.on:is([href$="/interview"],[href$="/interview/ps"]){color:var(--iqc)}
 /* 지원·합격 설정: 위아래로 쌓은 상자 사이(붙어 보이던 것) */
 .adm-cards>.card+.card{margin-top:var(--sp-3)}
+/* 올린 생기부 이름 확인(owner.ts): 읽은 이름과 학생 이름에서 다른 글자 */
+.own-ask{margin-top:var(--sp-1);font-size:var(--fs-s)}
+.own-x{color:var(--bad)}
