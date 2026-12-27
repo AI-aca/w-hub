@@ -96,3 +96,20 @@ test("보던 값을 보내지 않는 옛 화면의 붙여넣기는 지금처럼 
   expect(r.blocked).toBeUndefined();
   expect(await hw(request)).toEqual(["B", "B", "B"]);
 });
+
+test("붙여넣은 글을 넣지 않은 채 [닫기] → 먼저 묻고, 넣은 뒤에는 묻지 않음", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "가상원장");
+  await page.goto(`/#/weiz/class/${S.term}/input/${S.s}/${S.A}`);
+  await expect(cell(page, 0)).toBeVisible(LOAD);
+  const box = dlg(page).getByLabel("붙여넣을 내용"), shut = dlg(page).locator(".df").getByRole("button", { name: "닫기", exact: true }), q = page.getByRole("dialog", { name: "닫을까요?" });
+  await open(page); await shut.click(); await expect(dlg(page)).toHaveCount(0);
+  await open(page); await box.fill("A\nB\nC"); await shut.click();
+  await q.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(box).toHaveValue("A\nB\nC");
+  await dlg(page).getByRole("button", { name: "넣기", exact: true }).click();
+  await okIfAsked(page, "이미 값이 있는 칸을 바꿉니다", "계속", 2000);
+  await expect(dlg(page).getByText("3명에게 넣었습니다")).toBeVisible(LOAD);
+  await shut.click(); await expect(dlg(page)).toHaveCount(0); await expect(q).toHaveCount(0);
+});
