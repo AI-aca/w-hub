@@ -14,7 +14,7 @@ import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, L, label, loadDiag, loadList, loadStudent, noTermText, openStudent, sch, STAGE_KO, TERM_UP } from "./state";
 import { workCtl, workSave } from "./work";
-import { jobCard, openUploadDialog, startDiag, watchJob } from "./upload";
+import { jobCard, openUploadDialog, ownFile, startDiag, watchJob } from "./upload";
 import { summaryCard } from "./summary";
 import { essayTabs } from "./essayedit";
 import { foPart, foStudentMain } from "./foreign_basis";
@@ -27,6 +27,7 @@ import { aiWhy, blockOf } from "./ailock";
 import { stuSlot, type StuPart } from "../../shell/stuslot";
 import { studentEdit } from "../../shell/studentreg";
 import { bigHref, openBig, stuBig } from "./stubig";
+import { askChip } from "./owner";
 
 /** 학생 한 명 화면을 연다 — state.ts 한 곳(자소서·면접 탭도 탭 줄·입시 관리 표시 때문에 같이 씀). 여기서 다시 내보냄 */
 export { openStudent };
@@ -79,9 +80,9 @@ export function recordPart(app: App, id: string): StuPart {
     save: workSave(), actions: hideBtn(app, id), // 보조 단추: 생기부 목록에서만 숨기기 ↔ 다시 보이기(항목 116 71번)
     body: html`
     <div class="card" style="margin-bottom:12px" aria-label="생기부 상태"><div class="ch">
-      <h2 style="margin:0;font-size:var(--fs-l)">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : ready ? "올린 생기부가 있습니다 · 진단 전" : "아직 진단 기록이 없습니다"}</h2>
+      <h2 style="margin:0;font-size:var(--fs-l)">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : ready?.check === "ask" ? "올린 생기부의 이름 확인이 필요합니다" : ready ? "올린 생기부가 있습니다 · 진단 전" : "아직 진단 기록이 없습니다"}</h2>
       ${!last && !can(app, "admission", "admin") ? html`<span class="note" data-act="diag-who">진단은 관리 권한 선생님이 합니다</span>` : nothing}<div class="sp"></div>
-      ${ready && can(app, "admission", "admin") && !jobBusy() ? html`<button class="btn sm pri" ?disabled=${!!diagOff} @click=${() => startDiag(app, ready, true)}>진단하기</button>` : nothing}
+      ${ready && ready.check !== "ask" && can(app, "admission", "admin") && !jobBusy() ? html`<button class="btn sm pri" ?disabled=${!!diagOff} @click=${() => startDiag(app, ready, true)}>진단하기</button>` : nothing}
       ${can(app, "admission", "editor") && !jobBusy() ? html`<button class="btn sm" ?disabled=${!!upOff}
         @click=${() => openUploadDialog(app, id, label(d.student), null, !!(last || ready))}>${last || ready ? "생기부 다시 올리기" : "생기부 올리기"}</button>` : nothing}</div>
       ${why ? html`<div class="cb">${aiWhy(app, why, "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}</div>` : nothing}
@@ -122,7 +123,7 @@ function infoCard(app: App, s: { id: string; name: string; school_name: string; 
 function filesCard(app: App, files: FileRow[]): TemplateResult {
   const rd = D.data?.ready, ai = D.data?.ai;
   return html`<div class="card" style="margin-bottom:12px" aria-label="올린 생기부"><div class="ch"><h3>올린 생기부</h3></div>
-    ${filesTable(app, files, { stage: true, diag: (f) => void startDiag(app, f, true), reparse: (f) => void startDiag(app, f, false), hide: (f) => void hideFile(app, f),
+    ${filesTable(app, files, { stage: true, name: D.data?.student.name ?? "", own: (f) => void ownFile(app, f), diag: (f) => void startDiag(app, f, true), reparse: (f) => void startDiag(app, f, false), hide: (f) => void hideFile(app, f),
       diagOff: !!blockOf(rd && [rd.diag], ai), upOff: !!blockOf(rd && [rd.parse], ai) })}</div>`;
 }
 
@@ -156,7 +157,7 @@ function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
       return html`<tr class=${a.id === D.diag ? "on" : ""}>
         <td><button class="lnk" data-act="diag-summary" aria-pressed=${a.id === D.diag ? "true" : "false"} aria-label=${`${ymdhm(a.created_at)} 진단 요약 보기`} @click=${() => loadDiag(app, a.id)}>${dtcell(a.created_at)}</button></td>
         <td><span class="chip">${TERM_UP[a.stage]}</span>${a.no_terms?.length ? html` <span class="chip warn" title=${noTermText(a.no_terms)}>${a.no_terms.join(" · ")} 성적 없음</span>` : a.missing_terms ? html` <span class="chip warn" title="성적이 빠진 학기를 만점으로 본 점수입니다">빠진 학기 있음</span>` : nothing}${a.engine === "sci" ? html` <span class="chip" title="옮겨 온 채점 결과">옮겨 옴</span>` : nothing}</td>
-        <td><b>${a.total ?? ""}점</b></td>
+        <td><b>${a.total ?? ""}점</b>${a.owner_ask ? html` ${askChip()}` : nothing}</td>
         <td>${dv === null ? html`<span class="note">-</span>` : html`<b style=${dv >= 0 ? "color:var(--ok)" : "color:var(--bad)"}>${dv >= 0 ? "+" : ""}${dv}점</b>`}</td>
         <td>${a.gate ? html`<span class=${GATE_CLS[a.gate]}>${GATE_KO[a.gate]}</span>` : html`<span class="note">-</span>`}</td>
         <td>${a.has_advice ? "있음" : html`<span class="note">없음</span>`}</td><td>${a.by_name || html`<span class="note">이름 없음</span>`}</td>

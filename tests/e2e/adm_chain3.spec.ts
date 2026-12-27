@@ -85,7 +85,9 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await expect(rows.nth(0)).toContainText("완료");
   await expect(rows.nth(1)).toContainText("확인 필요");
   await shot(page, "5_업로드_확인필요");
+  await expect(rows.nth(1)).toContainText(`생기부에서 읽은 이름 가상다른이 / 학생 이름 ${B}`);
   await rows.nth(1).getByRole("button", { name: "맞음, 그대로 사용" }).click();
+  await dlg(page, "이 학생의 생기부가 맞나요?").getByRole("button", { name: "맞음, 그대로 사용" }).click();
   await expect(rows.nth(1)).toContainText("진단 대기");
 
   await page.reload();

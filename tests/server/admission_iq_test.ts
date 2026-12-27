@@ -50,7 +50,7 @@ const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.strin
 const T: Record<string, string> = {}, C: Record<string, number> = {}, S: Record<string, string> = {}, K: Record<string, number> = {};
 const SCH = "가상질문과고", Q1 = "가상 동기";
 const TXT = "가상 학생이 쓴 지어낸 자기소개서 문장입니다. 탐구를 좋아합니다.";
-const REC = "가상 생기부 글자: 가상 탐구 동아리 활동을 했습니다.";
+const REC = "가상 생기부 글자(가상질가 · 가상질나): 가상 탐구 동아리 활동을 했습니다.";
 const QS = [
   { qNum: 1, mainCategory: "가상 대분류", subCategory: "가상 중분류", subTitle: "가상 소제목 하나", mainQuestion: "가상 면접 질문 하나를 말해 주세요.", intention: "가상 의도", tailQuestions: ["가상 꼬리 하나"] },
   { qNum: 2, mainCategory: "가상 대분류", subCategory: "", subTitle: "가상 소제목 둘", mainQuestion: "가상 면접 질문 둘", intention: "가상 의도 둘", tailQuestions: [] },

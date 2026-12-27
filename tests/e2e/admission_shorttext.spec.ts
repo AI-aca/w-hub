@@ -61,7 +61,7 @@ test("준비: 가상 학생 하나(작업공간 B 입시 등록)", async ({ requ
 test("짧은 글자 파일: 목록 [진단하기] 대신 까닭 · 학생 화면 [진단] 대신 까닭 → 긴 파일을 새로 올리면 [진단하기]", async ({ page }) => {
   test.setTimeout(90_000);
   // 앞뒤 빈칸·줄바꿈을 빼면 99자 — 진단 최소 100자에 하나 모자람
-  await addFile(`  \n${"가".repeat(99)}\n  `, "짧은.pdf");
+  await addFile(`  \n${NAME}${"가".repeat(99 - NAME.length)}\n  `, "짧은.pdf");
   await open(page, `/#/${WS}/record`);
   const why = row(page).locator('[data-act="record-short"]');
   await expect(why).toHaveText("글자가 너무 짧아 진단할 수 없음");
@@ -85,7 +85,7 @@ test("짧은 글자 파일: 목록 [진단하기] 대신 까닭 · 학생 화면
   await page.screenshot({ path: `${SHOTS}/02_학생화면_짧은글자.png` });
 
   // 100자(경계) 파일을 새로 올림 → 목록은 [진단하기](새 파일을 고름) · 학생 화면은 짧은 줄은 까닭, 새 줄은 [진단]
-  await addFile("나".repeat(100), "긴.pdf");
+  await addFile(NAME + "나".repeat(100 - NAME.length), "긴.pdf");
   await page.goto(`/#/${WS}/record`);
   await page.reload();
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });

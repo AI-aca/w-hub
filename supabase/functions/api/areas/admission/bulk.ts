@@ -2,29 +2,30 @@
 // 원본: 생기부분석(7f88baf) viewBulkHub·viewBulk·viewDiag + 서버 listPendingRecords·getParsed(이름·학교 확인).
 // 흐름은 한 명 올리기·진단(6-3)과 같은 동작을 학생마다 부른다: admUploadUrl → 저장소 → admRecordAdd(bulk) · admDiagStart · admJobGet(한 번 실행에 한 단계).
 //   그래서 학생마다 작업이 따로 돌고, 한 명이 실패해도 나머지는 계속된다(화면이 두 명씩 차례로 부름, 원본 bulkPool 2).
-// 이 파일에 새로 둔 것은 두 가지뿐이다:
+// 이 파일에 새로 둔 것:
 //   admRecordCheck — 바꾼 글자 앞부분에 등록한 이름·학교가 있는지(원본은 화면이 getParsed 로 글자를 받아 비교했다).
 //                    W-HUB 는 서버가 비교하고 '있음/없음'만 돌려준다(바꾼 글자는 관리만 보므로 입력 권한에게 글자를 보내지 않음).
+//   admRecordOwnerOk — [맞음, 그대로 사용]: 확인 필요를 푼다(판정 · 막기는 lib/admission_owner.ts, 작업공간 B 도 같이 씀).
 //   admPending     — 글자로 바꿨고 아직 진단하지 않은 생기부(원본 listPendingRecords). 끝나지 않은 작업이 있으면 함께 보낸다(창을 닫았다 열어도 이어 보기).
 import { defineAction } from "../../lib/registry.ts";
+import { log } from "../../lib/audit.ts";
+import { fail } from "../../lib/util.ts";
 import { AREA, centerIds, onlyWeizAdm, recordOf } from "../../lib/admission_scope.ts";
-
-/** 이름·학교 비교용: 빈칸을 모두 뺀다(원본 nm) */
-const nm = (s: unknown) => String(s ?? "").replace(/\s+/g, "");
-/** 학교 표시: 끝의 '중학교' → '중'(원본 sch) */
-const sch = (v: unknown) => String(v ?? "").trim().replace(/\s+/g, " ").replace(/중학교$/, "중");
+import { type Claim, startStep } from "../../lib/admission_job.ts";
+import { exAutoForStudent } from "../../lib/admission_exauto.ts";
+import { ownerCols, ownerNow, ownerOf, ownerOut, type OwnerRow } from "../../lib/admission_owner.ts";
 
 export default [
   defineAction({
-    // 올린 생기부의 바꾼 글자 앞부분(3,000자, 빈칸 뺌)에 등록한 이름·학교가 있는지(원본 bulkOne 의 확인). 글자는 돌려주지 않는다
+    // 올린 생기부의 바꾼 글자 전체(빈칸 뺌)에 등록한 이름·학교가 있는지(원본 bulkOne 은 앞 3,000자). 글자는 돌려주지 않는다
     name: "admRecordCheck", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }) => {
       onlyWeizAdm(ws);
       const { rec, student } = await recordOf(tx, ws, access!, b.record_file_id);
-      const [t] = await tx`select left(parsed_text, 20000) as head from admission.record_files where id = ${rec.id}`;
-      if (t?.head == null) return { ok: true, ready: false, name_ok: false, school_ok: false, has_school: !!student.school_name };
-      const head = nm(t.head).slice(0, 3000);
-      return { ok: true, ready: true, name_ok: head.includes(nm(student.name)), school_ok: !student.school_name || head.includes(nm(sch(student.school_name))), has_school: !!student.school_name };
+      const [t] = await tx`select f.parsed_text as text, f.owner_check from admission.record_files f where f.id = ${rec.id}`;
+      if (t?.text == null) return { ok: true, ready: false, name_ok: false, school_ok: false, has_school: !!student.school_name };
+      const o = ownerOf(t.text, student);
+      return { ok: true, ready: true, name_ok: o.name_ok, school_ok: o.school_ok, has_school: !!student.school_name, read_name: o.read, check: t.owner_check };
     },
   }),
 
@@ -37,7 +38,7 @@ export default [
       const ids = centerIds(access!);
       const rows = await tx`
         select f.id::int as record_file_id, s.id::text as student_id, s.name, s.name_no, s.school_name, s.center_id::int as center_id,
-               f.stage, f.file_name, f.uploaded_at, f.via_bulk,
+               f.stage, f.file_name, f.uploaded_at, f.via_bulk, f.src_name, ${ownerCols(tx)},
                j.id as job_id, j.status as job_status, j.kind as job_kind
         from admission.record_files f join people.students s on s.id = f.student_id
         left join (select distinct on (x.target->>'student_id') x.target->>'student_id' as sid, x.id::text as id, x.status, x.kind from core.jobs x
@@ -53,7 +54,23 @@ export default [
           and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
         order by f.uploaded_at, f.id
         limit 500`;
-      return { ok: true, items: rows };
+      return { ok: true, items: rows.map((r) => ownerOut(r as unknown as OwnerRow)) };
     },
+  }),
+
+  defineAction({
+    // [맞음, 그대로 사용]: 확인 필요인 생기부가 이 학생의 것이 맞다고 선생님이 정함(올리기와 같은 권한). 누가 언제 눌렀는지 파일 줄과 변경 기록에 남는다
+    name: "admRecordOwnerOk", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const { rec } = await recordOf(tx, ws, access!, b.record_file_id);
+      if (!rec.has_text) fail("아직 글자로 바꾸지 않은 파일입니다. 글자로 바꾼 뒤 확인해 주세요.");
+      const [f] = await tx`select ${ownerCols(tx)} from admission.record_files f join people.students s on s.id = f.student_id where f.id = ${rec.id} for update of f`;
+      const o = ownerNow(f as unknown as OwnerRow);
+      if (o.check !== "ask") return { already: true, claims: [] };
+      await tx`update admission.record_files set owner_check = 'yes', owner_why = ${o.why}, owner_read = ${o.read}, owner_by = ${me.email}, owner_at = now() where id = ${rec.id}`;
+      await log(tx, me.email, "생기부 이름 확인(맞음, 그대로 사용)", { student_id: rec.student_id, record_file_id: rec.id }, ws, AREA);
+      return { already: false, claims: await exAutoForStudent(tx, ws, rec.student_id, me.email) };
+    },
+    after: (r) => { const x = r as { already: boolean; claims: Claim[] }; for (const c of x.claims) void startStep(c); return Promise.resolve({ ok: true, already: x.already }); },
   }),
 ];

@@ -96,7 +96,15 @@ export async function runSteps(h) {
       const job = page.getByLabel("작업 진행");
       await job.waitFor();
       await shoot("진행_표시");
-      const end = await first({ done: job.getByText("끝났습니다"), stop: job.getByText("멈췄습니다") }, 15 * 60_000);
+      const states = { done: job.getByText("끝났습니다"), stop: job.getByText("멈췄습니다") };
+      let end = await first({ ...states, ask: job.getByText("확인 필요") }, 15 * 60_000);
+      if (end === "ask") { // 가상 PDF 는 영어 한 줄이라 학생 이름이 없다: 내 파일이므로 맞다고 하고 이어서 진단
+        await shoot("이름_확인_필요");
+        await page.getByRole("button", { name: "맞음, 그대로 사용" }).first().click();
+        await act("admRecordOwnerOk", () => page.getByRole("dialog").getByRole("button", { name: "맞음, 그대로 사용" }).click());
+        await act("admDiagStart", () => page.locator('[data-act="record-diag"]').first().click());
+        end = await first(states, 15 * 60_000);
+      }
       await shoot("진행_끝");
       if (end !== "done") throw new Error(end === "stop" ? "진단 작업이 멈춤(화면 안내 확인)" : "진단 작업이 15분 안에 끝나지 않음");
       await loadStudent();
