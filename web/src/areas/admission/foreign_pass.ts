@@ -8,6 +8,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { moreNote, typedMore } from "../../shared/ui/typed_more";
 import type { Col } from "../../shared/ui/table";
 import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
@@ -67,14 +68,14 @@ async function askTarget(from: string, to: string): Promise<boolean> {
 /** [입시 정보] 창(작업공간 B) */
 export function foEditDialog(app: App, r: Row): void {
   const admin = can(app, "admission", "admin"), was = foTarget(r.target_school);
-  const f = { target: was, teacher: r.teacher_name ?? "", cls: r.class_group ?? "", ref: r.is_reference, year: String(r.school_year), busy: false, saving: false, err: "" }; // busy = 저장·[정보 고치기] 받기 모두(단추 막기), saving = 저장만(닫기·옮기기 물음)
+  const f = { target: was, teacher: r.teacher_name ?? "", cls: r.class_group ?? "", ref: r.is_reference, year: String(r.school_year), busy: false, saving: false, err: "", kept: false }; // busy = 저장·[정보 고치기] 받기 모두(단추 막기), saving = 저장만(닫기·옮기기 물음)
   const dirty = () => f.target !== was || f.teacher !== (r.teacher_name ?? "") || f.cls !== (r.class_group ?? "") || f.ref !== r.is_reference || f.year !== String(r.school_year);
   const schools = [...new Set([...(L.data?.schools ?? []), ...[was].filter(Boolean)])];
   const reload = () => { L.data = null; void loadList(app); };
   // busy = 단추를 누른 뒤 끝날 때까지(확인 창에 답하는 동안 포함 — 두 번 누름 막기), saving = 서버에 보내는 동안만(send — 닫기·옮기기 물음)
   const run = async (fn: (send: <T>(p: () => Promise<T>) => Promise<T>) => Promise<void>, redraw: () => void) => {
     const send = async <T>(p: () => Promise<T>): Promise<T> => { f.saving = true; redraw(); try { return await p(); } finally { f.saving = false; redraw(); } };
-    f.busy = true; f.err = ""; redraw();
+    f.busy = true; f.err = ""; f.kept = false; redraw();
     try { await fn(send); } catch (e) { f.err = errMsg(e); }
     f.busy = false; redraw();
   };
@@ -90,7 +91,7 @@ export function foEditDialog(app: App, r: Row): void {
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.ref} @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>
       참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>
     ${admin ? html`<label class="fld"><span>입시 학년도(관리)</span>${admYearSel({ value: f.year, style: "max-width:140px", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (v) => { f.year = v; } })}</label>` : nothing}
-    ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}
+    ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}${moreNote(f.kept)}
   </div>
   <div class="df" style="flex-wrap:wrap">
     ${admin ? html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async (send) => {
@@ -110,9 +111,12 @@ export function foEditDialog(app: App, r: Row): void {
     <button class="btn" @click=${close}>닫기</button>
     <button class="btn pri" ?disabled=${f.busy} @click=${() => run(async (send) => {
       if (!await askTarget(was, f.target)) return;
-      const res = await send(() => api<{ unchanged?: boolean }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: f.target, teacher_name: f.teacher,
+      const more = typedMore(() => [f.target, f.teacher, f.cls, f.ref, f.year]);
+      const res = await send(() => api<{ unchanged?: boolean; ver?: number; track_ver?: number }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: f.target, teacher_name: f.teacher,
         class_group: f.cls, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) }));
-      toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); close(); reload();
+      toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); f.kept = more();
+      if (f.kept) r = { ...r, ver: res.ver ?? r.ver, track_ver: res.track_ver ?? r.track_ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
+      reload();
     }, redraw)}>저장</button>
   </div>`, { leave: savingLeave(() => f.saving) });
 }

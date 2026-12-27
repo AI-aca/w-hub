@@ -194,6 +194,6 @@ function addDialog(app: App): void {
         st.busy = true; redraw();
         try { M.sheet = await api<Sheet>("mockTakerAdd", { id: M.id, student_ids: [...st.pick], grades: Object.fromEntries([...st.pick].map((id) => [id, st.seen.has(id) ? gradeHint(st.seen.get(id)!) : ""])) }); toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); await loadList(app); }
         catch (e) { st.err = errMsg(e); st.busy = false; redraw(); }
-      }}>${st.pick.size}명 넣기</button></div>`, { leave: savingLeave(() => st.busy) });
+      }}>${st.pick.size}명 넣기</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
   void load(d.redraw);
 }

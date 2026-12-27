@@ -181,7 +181,7 @@ function editUser(app: App, u: User | null): void {
     if (!(await ask("계정 삭제", `${u.email} 계정을 삭제할까요? 이 사람이 입력한 자료는 남습니다.`, "삭제")) || busy) return;
     // 창을 연 뒤 다른 창이 이 계정을 바꿨으면 서버가 지우지 않고 알린다(검수 R-13)
     busy = true; redraw();
-    try { await api("userDelete", { email: u.email, stamp }); toast("삭제했습니다.", "ok"); close(); await loadUsers(app); } catch (e) { fail(e, redraw); } finally { busy = false; redraw(); }
+    try { await api("userDelete", { email: u.email, stamp }); toast("삭제했습니다.", "ok"); close(); await loadUsers(app); } catch (e) { busy = false; fail(e, redraw); } finally { busy = false; redraw(); }
   };
   // 연 때의 값: 고친 채 [취소]·Esc·바깥 누르기로 닫으면 한 번 묻는다(공용 창 dirty)
   const shot = () => JSON.stringify({ ...f, mem: [...f.mem.values()] });
@@ -214,5 +214,5 @@ function editUser(app: App, u: User | null): void {
     </div>
     <div class="df">${u ? html`<button class="btn bad" style="margin-right:auto" ?disabled=${busy} @click=${() => del(close, redraw)}>삭제</button>` : nothing}
       <button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>${wait && f.status === "approved" ? "승인하고 저장" : "저장"}</button></div>`;
-  }, { dirty: () => shot() !== snap, leave: savingLeave(() => busy) });
+  }, { dirty: () => shot() !== snap, leave: savingLeave(() => busy), lock: () => busy });
 }

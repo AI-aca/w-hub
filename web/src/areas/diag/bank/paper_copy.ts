@@ -50,5 +50,5 @@ export function copyDialog(app: App, p: Paper, onDone: () => void = () => {}): v
       ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
     </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" data-testid="diag-copy-go" ?disabled=${sv.busy || !f.name.trim()} @click=${() => void go()}>복사본 만들기</button></div>`;
-  }, { leave: savingLeave(() => sv.busy) });
+  }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }

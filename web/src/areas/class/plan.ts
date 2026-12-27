@@ -66,7 +66,7 @@ function editWeek(app: App, cat: Cat, w: Week | null): void {
   </div></div><div class="df">
     ${w ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도${((n) => n ? ` ${n}칸을` : "를")(S.term!.curriculum.filter((x) => x.week_id === w.id && x.content.trim()).length)} 모두 삭제할까요? 삭제한 진도 글은 [바뀐 내역]의 주차 삭제 줄에 남습니다.`, "삭제") && await sv.run(redraw, (sent) => call({ category: cat, id: w.id, remove: true }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (await sv.run(redraw, (sent) => call({ category: cat, id: w?.id, label: f.label }, "저장했습니다.", sent))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
+    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (await sv.run(redraw, (sent) => call({ category: cat, id: w?.id, label: f.label }, "저장했습니다.", sent))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
 
 /** 글 칸 키보드: 글 안에서 위·아래 줄로 옮길 수 있으면 그쪽이 먼저, Shift+Enter 는 줄바꿈. 마지막 줄 Enter 는 칸을 벗어나 저장 */
@@ -120,9 +120,9 @@ export function planMain(app: App, cat: Cat): TemplateResult {
     : inputGrid({
       label: `${cat} 진도 표`, cls: "plan", style: "width:100%",
       // 머리 한 줄: 반(과목) 이름마다 진도 글 칸 하나([중요] 칸은 뺌 — 원장님 12-27 항목 208). 주차 [고치기]는 맨 오른쪽(머리 "고치기" — 다른 표와 같은 이름)(짜임 12-20 (1)~(4))
-      head: html`<tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:160px">${c.name}${mine ? html`<div class="note">담당 ${who(c.id)}</div>` : nothing}</th>`)}${ed ? html`<th style="width:1%">고치기</th>` : nothing}</tr>`,
+      head: html`<tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:160px">${c.name}${mine ? html`<div class="note">담당 ${who(c.id)}</div>` : nothing}</th>`)}${ed ? html`<th class="fx end" style="right:0;width:1%">고치기</th>` : nothing}</tr>`,
       body: html`${weeks.map((w, r) => html`<tr><td class="fx" style="left:0;text-align:center"><b>${w.label}</b></td>
-        ${cols.map((c, ci) => cell(w, r, ci, c))}${ed ? html`<td class="c"><button class="btn sm" aria-label=${`${w.label} 고치기`} @click=${() => editWeek(app, cat, w)}>고치기</button></td>` : nothing}</tr>`)}`,
+        ${cols.map((c, ci) => cell(w, r, ci, c))}${ed ? html`<td class="c fx end" style="right:0"><button class="btn sm" aria-label=${`${w.label} 고치기`} @click=${() => editWeek(app, cat, w)}>고치기</button></td>` : nothing}</tr>`)}`,
     });
   return html`${head({ cond, title: "진도·계획",
     save: saveView(app, "plan", ed),

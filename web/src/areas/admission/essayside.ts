@@ -12,6 +12,7 @@ import { md } from "./mdview";
 import { checklistView } from "./checklist";
 import { UNASSIGNED } from "./fowords";
 import { grow } from "../../shared/ui/textbox";
+import { moreNote, typedMore } from "../../shared/ui/typed_more";
 import { fitDown } from "../../shared/ui/fit";
 import { aiWhy, blockOf } from "./ailock";
 import { live } from "lit-html/directives/live.js";
@@ -120,7 +121,7 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
   const quote = a?.quote ?? sel!.quote;
   const sv = { busy: false }; // 저장 응답을 기다리는 동안(닫거나 옮기면 '저장은 끝까지 됩니다' — leave) 저장 단추를 막음
   // 그사이 다른 선생님이 고쳤거나 지웠으면(409·404) 창 안에 까닭 + [새로 불러오기], 쓴 메모는 그대로(예상질문 답 첨삭 iqannot.ts 와 같은 알림)
-  let err = "", stale = false;
+  let err = "", stale = false, kept = false;
   openDialog(a ? "첨삭 고치기" : "첨삭 달기", (close, redraw) => html`<div class="db">
     <div class="ps-q" style="margin-bottom:8px">“${quote.length > 80 ? quote.slice(0, 80) + "…" : quote}”</div>
     <div class="seg" role="radiogroup" aria-label="색">${(["red", "green", "blue"] as const).map((c) => html`<button role="radio" aria-checked=${color === c ? "true" : "false"}
@@ -128,18 +129,23 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
     <label class="note" for="ps-annot-memo">메모(2,000자까지)</label>
     <textarea ${grow()} id="ps-annot-memo" class="ps-ta" maxlength="2000" .value=${memo} @input=${(e: Event) => { memo = (e.target as HTMLTextAreaElement).value; }}></textarea>
     ${err ? html`<div class="callout al-in" role="alert" style="margin-top:8px">${err}
-      ${stale ? html`<div style="margin-top:6px"><button class="btn sm" @click=${async () => { close(); E.sel = null; await load(app, E.tid); }}>다시 불러오기</button></div>` : nothing}</div>` : nothing}</div>
+      ${stale ? html`<div style="margin-top:6px"><button class="btn sm" @click=${async () => { close(); E.sel = null; await load(app, E.tid); }}>다시 불러오기</button></div>` : nothing}</div>` : nothing}${moreNote(kept)}</div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${sv.busy || stale} @click=${async () => {
-      sv.busy = true; err = ""; redraw();
+      const more = typedMore(() => [color, memo]);
+      sv.busy = true; err = ""; kept = false; redraw();
       try {
+        let id = a?.id;
         // 고치기는 색·메모만 보낸다. 새 첨삭 몸통(고른 문장 자리 sel)은 달기일 때만 만든다 — 문장을 고르지 않은 채 [수정]을 누르면 sel 이 없다(걸음 시험에서 찾은 오류)
         if (a) await api("admAnnotSave", { track_id: E.tid, id: a.id, base_at: a.base_at, color, memo });
         else {
           const nb = { track_id: E.tid, school: it.school, label: it.label, quote, occurrence: sel!.occurrence, color, memo };
-          await api("admAnnotSave", { ...nb, client_key: KEYS.of(nb) }); // 새 첨삭은 다시 보내기 열쇠(항목 128)
+          id = (await api<{ id: number }>("admAnnotSave", { ...nb, client_key: KEYS.of(nb) })).id; // 새 첨삭은 다시 보내기 열쇠(항목 128)
           KEYS.done(nb);
         }
-        close(); toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok"); E.sel = null; await load(app, E.tid);
+        kept = more();
+        if (!kept) close();
+        toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok"); E.sel = null; await load(app, E.tid);
+        if (kept) a = E.data?.annotations.find((x) => x.id === id) ?? a; // 더 쓴 메모는 방금 저장한 첨삭을 고치는 것으로 이어 저장
       } catch (e) {
         const st = (e as { status?: number }).status;
         if (a && (st === 409 || st === 404)) { err = errMsg(e); stale = true; } else toast(errMsg(e), "bad");

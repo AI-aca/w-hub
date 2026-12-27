@@ -9,6 +9,7 @@ import { api } from "../../shared/core/api";
 import { ask, errMsg, mdw, nw, personName, toast, ymdhm } from "../../shared/ui/ui";
 import { badNum } from "../../shared/ui/numguard";
 import { failHere } from "../../shared/ui/net";
+import { MORE, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { href } from "../../shared/core/route";
@@ -75,13 +76,15 @@ async function savePeriods(app: App, list: Draft[], done: string, asked = false)
   const hit = periodsHit(d);
   if (!asked && hit && !(d.saved && key(d.periods) === key(list)) && !(await ask("리포트 기간 바꾸기", `${hit} 바꿀까요?`, "바꾸기"))) return;
   PR.busy = true; app.redraw();
+  const more = typedMore(() => PR.draft);
   try {
     const from = d.saved ? d.periods.map((p) => ({ no: p.no, ver: p.ver })) : [];
     const x = await api<PeriodData & { conflict?: boolean }>("reportPeriodSave", { term_id: t, from, periods: list.map((p) => ({ no: p.no, name: p.name.trim(), ids: p.ids })) });
     if (PR.term !== t) return;
     PR.data = x;
     if (x.conflict) { toast("다른 분이 먼저 리포트 기간을 바꿨습니다. 바뀐 기간을 불러왔습니다 — 확인한 뒤 다시 고쳐 주세요.", "bad"); PR.draft = null; return; }
-    PR.draft = null; weeklyDirty.n++; toast(done, "ok");
+    weeklyDirty.n++;
+    if (PR.draft && more()) toast(MORE, "ok"); else { PR.draft = null; toast(done, "ok"); }
   } catch (e) { toast(errMsg(e), "bad"); } finally { PR.busy = false; app.redraw(); }
 }
 
@@ -209,13 +212,15 @@ async function saveRules(app: App): Promise<void> {
   if (why && !(await ask("평가·경보 기준 바꾸기", why, "바꾸기"))) return;
   // 409 뒤 다시 받기·묻기 동안에도 [저장]을 다시 누르지 못하게(UX 3차 점검 3)
   R.saving = true; app.redraw();
+  const more = typedMore(() => R.form);
   try {
     const got = await saveOnce(app, "rules", () => api<{ rules: Rules; own_terms?: number[] }>("rulesSave", { course_id: c, ...scope, ...f, from }));
     rulesChanged();
-    if (R.course !== c || R.at !== at) return; // 그사이 과정을 바꿨으면 새 과정 화면을 건드리지 않음
+    if (R.course !== c || R.at !== at) return; // 그사이 과정이나 쓸 곳을 바꿨으면 새 화면을 건드리지 않음
     R.rules = got.rules; R.ownTerms = got.own_terms ?? R.ownTerms;
-    R.form = structuredClone(R.rules);
-    toast("저장했습니다.", "ok");
+    const left = more(); // 저장하는 동안 더 고친 값은 칸에 남긴다
+    if (!left) R.form = structuredClone(R.rules);
+    toast(left ? MORE : "저장했습니다.", "ok");
   } catch (e) {
     if (!isCode(e, "conflict")) { toast(errMsg(e), "bad"); return; }
     const now = (await api<{ rules: Rules }>("rulesGet", { course_id: c, ...scope }).catch(() => null))?.rules;

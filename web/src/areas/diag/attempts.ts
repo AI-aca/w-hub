@@ -198,5 +198,5 @@ function editDialog(app: App, r: AttemptRow): void {
     <div class="sp"></div><button class="btn" @click=${close}>${gone ? "닫기" : "취소"}</button>
     ${gone ? nothing : html`<button class="btn pri" data-testid="diag-att-save" ?disabled=${sv.busy || !f.taker_name.trim()}
       @click=${() => send(redraw, close, "diagAttemptSave", { id: r.id, ver: r.ver, values: { taker_name: f.taker_name.trim(), grade: f.grade.trim(), class_name: f.class_name.trim(), test_date: f.test_date } }, "저장했습니다.")}>저장</button>`}
-  </div>`, { leave: savingLeave(() => sv.busy) });
+  </div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }

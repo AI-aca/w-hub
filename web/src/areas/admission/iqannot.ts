@@ -12,6 +12,7 @@ import { sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
+import { moreNote, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { type AnnotPos, layoutAnnots, mayMove, movedNote, pickQuote, segsOf } from "./annot_layout";
@@ -80,7 +81,7 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
   const sel = selOf(k, title), tid = Q.tid, basis = bOf(k);
   if (!a && !sel) return;
   const quote = a?.quote ?? sel!.quote;
-  let color: IqAnnot["color"] = a?.color ?? "red", memo = a?.memo ?? "", err = "", stale = false, busy = false;
+  let color: IqAnnot["color"] = a?.color ?? "red", memo = a?.memo ?? "", err = "", stale = false, busy = false, kept = false;
   const dlg = openDialog(a ? "첨삭 고치기" : "첨삭 달기", (close, redraw) => html`<div class="db">
     <div class="ps-q" style="margin-bottom:8px">“${cut(quote, 80)}”</div>
     <div class="seg" role="radiogroup" aria-label="색">${(["red", "green", "blue"] as const).map((c) => html`<button role="radio" aria-checked=${color === c ? "true" : "false"}
@@ -88,17 +89,21 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
     <label class="note" for="iq-annot-memo">메모(비워도 됩니다, 2,000자까지)</label>
     <textarea ${grow()} id="iq-annot-memo" class="ps-ta" maxlength="2000" .value=${live(memo)} @input=${(e: Event) => { memo = (e.target as HTMLTextAreaElement).value; }}></textarea>
     ${err ? html`<div class="callout al-in" role="alert" style="margin-top:8px">${err}
-      ${stale ? html`<div style="margin-top:6px"><button class="btn sm" @click=${async () => { close(); A.sel = null; await load(app, tid); }}>다시 불러오기</button></div>` : nothing}</div>` : nothing}</div>
+      ${stale ? html`<div style="margin-top:6px"><button class="btn sm" @click=${async () => { close(); A.sel = null; await load(app, tid); }}>다시 불러오기</button></div>` : nothing}</div>` : nothing}${moreNote(kept)}</div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${busy || stale} @click=${() => go()}>${busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => busy) });
   const go = async (): Promise<void> => {
-    busy = true; err = ""; A.tid = tid; A.st = "saving"; A.msg = ""; A.retry = null; dlg.redraw(); app.redraw();
+    const more = typedMore(() => [color, memo]);
+    busy = true; err = ""; kept = false; A.tid = tid; A.st = "saving"; A.msg = ""; A.retry = null; dlg.redraw(); app.redraw();
     // 새 첨삭은 지금 보고 있는 묶음(종류 × 기준, 항목 116 (나))에 단다
     const body = a ? { track_id: tid, id: a.id, ver: a.ver, color, memo } : { track_id: tid, kind: k, basis, question_title: title, quote, occurrence: sel!.occurrence, color, memo };
     try {
-      await api("admIqAnnotSave", a ? body : { ...body, client_key: KEYS.of(body) }); // 새 첨삭은 다시 보내기 열쇠(항목 128)
+      const r = await api<{ id: number; ver: number }>("admIqAnnotSave", a ? body : { ...body, client_key: KEYS.of(body) }); // 새 첨삭은 다시 보내기 열쇠(항목 128)
       if (!a) KEYS.done(body);
-      A.st = "saved"; dlg.close(); toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok");
+      A.st = "saved"; kept = more();
+      if (!kept) dlg.close();
+      toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok");
       if (!a) A.sel = null;
+      if (kept) a = { ...(a ?? { quote, occurrence: sel!.occurrence }), id: r.id, ver: r.ver, color, memo } as IqAnnot; // 더 쓴 메모는 방금 저장한 첨삭을 고치는 것으로 이어 저장
       if (Q.tid === tid) await load(app, tid);
     } catch (e) {
       const x = e as { status?: number };

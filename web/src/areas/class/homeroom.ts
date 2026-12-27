@@ -169,5 +169,5 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
   </div><div class="df"><span class="note">${picked.length}명 고름</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn" ?disabled=${!picked.length || st.busy} @click=${() => preview(redraw)}>미리 보기</button>
     <button class="btn pri" ?disabled=${!st.prev || st.busy} @click=${() => apply(close, redraw)}>적용</button></div>`;
-  }, { size: "l", leave: savingLeave(() => st.busy) });
+  }, { size: "l", leave: savingLeave(() => st.busy), lock: () => st.busy });
 }
