@@ -21,7 +21,7 @@ import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, staleList, TERM_U
 import { noStudentView } from "./loading";
 import { offerList, studentMain } from "./stupart"; // stupart = 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문·왼쪽 명단을 자리(shell/stuslot.ts)에 건다
 import { reportDialog, reportMain } from "./report";
-import { basisBody, basisMain } from "./basis";
+import { basisBody, basisMain } from "./basis"; import { askChip } from "./owner";
 import { recordDialog } from "./recdlg";
 import { bigView, closeTo, markOpen } from "./bigview";
 import { admRegOk, studentReg } from "../../shell/studentreg";
@@ -306,7 +306,7 @@ function diagCols(app: App, target: number): Col<Row>[] {
       cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : r.files ? html`<span class="note">진단 전</span>` : html`<span class="note" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
     { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? TERM_UP[r.last.stage] : D) },
     { key: "p", label: `점수 (목표 ${target})`, num: true, value: (r) => r.last?.total ?? null,
-      cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${nt(r.last.total)}</b>` : D) },
+      cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${nt(r.last.total)}</b>${r.last.owner_ask ? html` ${askChip()}` : nothing}` : D) },
     { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ blank: -1, fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
       cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : D) },
     { key: "up", label: "생기부 올리기", act: true, value: (r) => r.files, cell: (r) => (!r.files && ed && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : r.files && !r.last && ed && r.track_status === "active" ? reupLink(app, r) : D) },

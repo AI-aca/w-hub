@@ -115,10 +115,10 @@ export function bandSaid(why: string): void {
   for (const el of box.querySelectorAll<HTMLElement>(".toast.bad:not(.out):not([data-keep])")) if (!el.querySelector(".toast-act") && el.dataset.msg === why) dropToast(el, true);
 }
 /** 앞서 난 실패 알림 가운데 글이 prefix 로 시작하는 것을 접는다 — 다시 하기가 성공하면 '…하지 못했습니다' 알림이 성공 알림 옆에 남지 않게(항목 150 실제 AI 확인 12-22) */
-export function clearToast(prefix: string): void {
+export function clearToast(prefix: string, any = false): void {
   const box = typeof document !== "undefined" ? document.getElementById("toasts") : null;
   if (!box) return;
-  for (const el of box.querySelectorAll<HTMLElement>(".toast.bad:not(.out)")) if ((el.dataset.msg ?? "").startsWith(prefix)) dropToast(el, true);
+  for (const el of box.querySelectorAll<HTMLElement>(any ? ".toast:not(.out)" : ".toast.bad:not(.out)")) if ((el.dataset.msg ?? "").startsWith(prefix)) dropToast(el, true);
   restack(box);
 }
 /** 둘까지 보이고 나머지는 숨긴 채 맨 위 '외 n건' 한 줄로 묶는다. 맨 뒤(방금 난) 알림은 늘 보인다 — 실패 알림 둘이 남아 있어도 새 성공 알림이 숨지 않게(#280 CI naesin_ai 270).

@@ -11,6 +11,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { admStudent, AREA, onlyWeizAdm } from "../../lib/admission_scope.ts";
 import { missingTermsOf } from "../../lib/admission_score.ts";
 import { recordBasis, sciBasis } from "../../lib/admission_scicards.ts";
+import { ownerAsk } from "../../lib/admission_owner.ts";
 
 export default [
   defineAction({
@@ -26,11 +27,11 @@ export default [
       if (!list.length) return { ok: true, list: [], basis: null };
       const want = b.diagnosis_id ? Number(b.diagnosis_id) : list[0].id;
       if (!list.some((x) => x.id === want)) fail("채점 결과를 찾지 못했습니다(숨겼거나 없는 진단). 다시 불러온 뒤 해 주세요.", 404, "not_found");
-      const [d] = await tx`select id::int as id, engine, stage, total::float8 as total, missing_terms, created_at, extracted_json, scores_json, advice_json, report_md
+      const [d] = await tx`select id::int as id, engine, stage, total::float8 as total, missing_terms, created_at, extracted_json, scores_json, advice_json, report_md, record_file_id
         from admission.diagnoses where id = ${want} and status = 'active'`;
       const missOf = (id: number) => { const x = list.find((y) => y.id === id)!; return { missing_terms: x.missing_terms, no_terms: x.no_terms }; };
       const admin = ROLE_RANK[access!.role] >= ROLE_RANK.admin; // 원장(owner) 포함
-      const head = { id: d.id, engine: d.engine, stage: d.stage, total: d.total, ...missOf(want), created_at: d.created_at };
+      const head = { id: d.id, engine: d.engine, stage: d.stage, total: d.total, ...missOf(want), owner_ask: await ownerAsk(tx, d.record_file_id), created_at: d.created_at };
       return { ok: true, list, admin, basis: d.engine === "sci"
         ? { ...head, ...sciBasis(d.extracted_json, d.report_md, d.total, admin), missing: [], recomputed: false }
         : { ...head, ...recordBasis(d.extracted_json, d.scores_json, d.advice_json, d.stage, d.total, admin) } };

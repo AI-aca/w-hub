@@ -19,6 +19,7 @@ import { iqCols } from "./iqlist";
 import { asgOpenFor } from "./assignments";
 import { sameTab } from "./iqstate";
 import { diagMainBtn, reupLink } from "./upload";
+import { askChip } from "./owner";
 
 /** 지원학교 칸: 정했으면 이름, 아니면 '미정' — 작업공간 A 와 같은 말 · 같은 모양(총괄 결정 E3, 12-17) */
 export const targetCell = (r: { target_school: string }): TemplateResult | string =>
@@ -51,7 +52,7 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: targetCell },
     { key: "p", label: "생기부 점수", num: true, value: (r) => rank.get(r.track_id) ?? null,
       cell: (r) => (scored(r) ? html`<b>${one(scoreOf(r))}</b>${r.alert ? html` <span class="chip bad" title="영어 B 이하 또는 국어·사회 B 이하">주의</span>` : nothing}` : html`<span class="note">진단 전</span>`) },
-    { key: "d", label: "진단일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? nw(ymd(r.last!.created_at)) : html`<span class="note">-</span>`) },
+    { key: "d", label: "진단일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? html`${nw(ymd(r.last!.created_at))}${r.last!.owner_ask ? html` ${askChip()}` : nothing}` : html`<span class="note">-</span>`) },
     // 한 칸에 한 종류(작업공간 A 생기부 목록과 같은 꼴, 총괄 msg_c95a9ad83beb 2): [생기부 올리기] · [진단하기] 칸은 거름과 상관없이 늘 두고, 못 하는 줄은 '-'(총괄 msg_8a37a6466e00 1).
     //   보는 일 = [생기부 원본] 칸 글 링크. 다시 올리기는 학생 화면 [생기부] 탭(foreign_record.ts) — 글자가 짧은 줄은 그리로 가는 링크를 '생기부 올리기' 칸에(항목 117 점검 63)
     { key: "up", label: "생기부 올리기", act: true, value: () => "", cell: (r: Row) => (canUp(r) ? diagMainBtn(app, r) as TemplateResult : canReup(r) ? reupLink(app, r) : DASH) },

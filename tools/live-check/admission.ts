@@ -185,7 +185,11 @@ export async function run(o: Opts): Promise<Report> {
   });
   await step("글자 바꾸기(AI)", async () => {
     need(S.parseJob, "작업이 없음", true);
-    await waitJob(async () => (await call("admJobGet", { job_id: S.parseJob })).job);
+    const j = await waitJob(async () => (await call("admJobGet", { job_id: S.parseJob })).job);
+    // 가상 PDF 는 영어 한 줄이라 학생 이름이 없다 → '확인 필요'로 멈추는 것이 맞고, 내 파일이므로 [맞음, 그대로 사용]을 누른 것과 같게 한다
+    if (!j.result?.owner_ask) return;
+    await call("admRecordOwnerOk", { record_file_id: S.file });
+    return "이름이 없어 확인 필요 → 맞음으로 확인";
   });
   await step("진단·조언(AI)", async () => {
     need(S.file && S.ai, S.file ? aiWhy : "올린 파일이 없음", true);
@@ -287,7 +291,8 @@ export async function run(o: Opts): Promise<Report> {
     for (const sid of S.bulk.slice(0, 2)) {
       const u = await upload(sid, true);
       await waitJob(async () => (await call("admJobGet", { job_id: u.job_id })).job);
-      await call("admRecordCheck", { record_file_id: u.record_file_id });
+      const ck = await call("admRecordCheck", { record_file_id: u.record_file_id });
+      if (ck.check === "ask") await call("admRecordOwnerOk", { record_file_id: u.record_file_id });
       const d = await call("admDiagStart", { record_file_id: u.record_file_id });
       await waitJob(async () => (await call("admJobGet", { job_id: d.job_id })).job);
     }

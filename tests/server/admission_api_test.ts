@@ -75,7 +75,7 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   AI.calls.push({ kind, key: new Headers(init?.headers).get("x-goog-api-key"), cfg: { ...body.generationConfig, safety: !!body.safetySettings }, text });
   if (AI.gate) await AI.gate;
   if (AI.mode === "err" || (AI.mode === "adviceErr" && kind === "advice")) return new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 });
-  const out = kind === "pdf" ? "가상 생기부 글자: 1학년 1학기 수학 A"
+  const out = kind === "pdf" ? "가상 생기부 글자: 1학년 1학기 수학 A · 가상가 가상나 가상다 가상라 가상마 가상바 가상사 가상아"
     : kind === "advice" ? JSON.stringify({ summary: "가상 요약", itemAdvice: [], plan: [{ id: 1, what: "가상 할 일", how: "가상 방법" }], finalChecks: ["가상 점검"], penaltyWarnings: ["가상 주의"] })
     : JSON.stringify(part({ A1: 0, A2: 1, A3: 2, GATE: 3 }[kind as "A1"] ?? 0));
   return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: out }] } }] }));
@@ -157,7 +157,7 @@ Deno.test({ name: "올리기(입력): 비공개 저장소 → 크기 확인 → 
   eq([store.buckets.get("records"), u.path.startsWith(`${S.A}/`), u.path.endsWith("_B_" + u.path.split("_B_")[1])], [{ public: false, limit: 30 * 1024 * 1024, mime: ["application/pdf"] }, true, true], "비공개 저장소의 제한을 30MB·PDF 로 맞춤");
   const a = ok200(add);
   const j = await waitJob(T.vw, a.job_id);
-  eq([j.status, j.kind, j.steps, j.step, j.message, j.result.chars], ["done", "record_parse", 1, 1, "글자로 바꾸기를 마쳤습니다.", "가상 생기부 글자: 1학년 1학기 수학 A".length]);
+  eq([j.status, j.kind, j.steps, j.step, j.message, j.result.chars], ["done", "record_parse", 1, 1, "글자로 바꾸기를 마쳤습니다.", "가상 생기부 글자: 1학년 1학기 수학 A · 가상가 가상나 가상다 가상라 가상마 가상바 가상사 가상아".length]);
   eq([AI.calls.length, AI.calls[0].kind, AI.calls[0].key, AI.calls[0].cfg], [1, "pdf", "test-key", { temperature: 0, maxOutputTokens: 65536, safety: true }], "PDF 는 서버가 저장소에서 직접 읽어 보냄");
   const [f] = await sql`select file_name, file_size, sha256, parsed_text, uploaded_by, stage from admission.record_files where id = ${a.record_file_id}`;
   eq([f.file_name, Number(f.file_size), f.sha256.length, f.parsed_text.startsWith("가상 생기부"), f.uploaded_by, f.stage], ["[생기부] 가상가 가상중 2학년 1학기까지.pdf", new TextEncoder().encode("%PDF-1.4 가상 생기부").length, 64, true, "jed@test.kr", "B"]);
@@ -458,7 +458,7 @@ Deno.test({ name: "숨기기(품질 1차): 관리만 · 지금 진단은 남은 
   const sid = ok200(await W(T.owner, "studentSave", { name: "가상바", center_id: C["weiz:송도"], school_name: "가상중학교" })).id as string;
   ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
   const file = async (stage: string, ago: string) => (await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text, uploaded_at)
-    values (${sid}, ${stage}, ${`${sid}/q6${stage}.pdf`}, ${`가상 ${stage}.pdf`}, '가상 바꾼 글', now() - ${ago}::interval) returning id::int as id`)[0].id as number;
+    values (${sid}, ${stage}, ${`${sid}/q6${stage}.pdf`}, ${`가상 ${stage}.pdf`}, '가상 바꾼 글 가상바 가상아', now() - ${ago}::interval) returning id::int as id`)[0].id as number;
   const diag = async (s: string, f: number | null, stage: string, total: number, ago: string) => (await sql`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, scores_json, created_at)
     values (${s}, ${f}, 'record', ${stage}, ${total}, '{}', now() - ${ago}::interval) returning id::int as id`)[0].id as number;
   const f1 = await file("A", "3 days"), f2 = await file("B", "1 day");
@@ -538,7 +538,7 @@ Deno.test({ name: "숨기기 ↔ 작업 시작 동시(품질 2차): 다시 진�
   await race(["admRecordHide", "admDiagStart"], {
     rounds: N, ok: 1,
     setup: async (i) => (await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text)
-      values (${sid}, 'B', ${`${sid}/race${i}.pdf`}, ${`가상 경합 ${i}.pdf`}, '가상 바꾼 글') returning id::int as id`)[0].id as number,
+      values (${sid}, 'B', ${`${sid}/race${i}.pdf`}, ${`가상 경합 ${i}.pdf`}, '가상 바꾼 글 가상바 가상아') returning id::int as id`)[0].id as number,
     calls: [(fid) => W(T.ad, "admRecordHide", { record_file_id: fid, hidden: true }), (fid) => W(T.ad, "admDiagStart", { record_file_id: fid, redo: true })],
     check: async ([hd, st], fid) => {
       const [ff] = await sql`select status from admission.record_files where id = ${fid}`;
@@ -557,7 +557,7 @@ Deno.test({ name: "숨기기 ↔ 작업 시작 동시(품질 2차): 다시 진�
   // 모든 판에서 숨기기가 먼저 이길 수도 있다(어느 쪽이 이기는지는 운 — CI 에서 스무 판 모두 숨기기가 이겨 여기서 떨어진 일). 그때는 겨루지 않고 진단 하나를 끝까지 돌려 쓴다
   if (!real) {
     [fd] = await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text)
-      values (${sid}, 'B', ${`${sid}/race-real.pdf`}, '가상 경합 뒤.pdf', '가상 바꾼 글') returning id::int as id`;
+      values (${sid}, 'B', ${`${sid}/race-real.pdf`}, '가상 경합 뒤.pdf', '가상 바꾼 글 가상바 가상아') returning id::int as id`;
     ok200(await W(T.ad, "admDiagStart", { record_file_id: fd.id, redo: true }));
     await settle();
     real = await pickReal();

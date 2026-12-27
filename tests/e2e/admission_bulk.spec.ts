@@ -73,8 +73,8 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
     await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
   }
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at, via_bulk)
-       values ('${S.C}', 'B', '${S.C}/1_B_cccc.pdf', '[생기부] 가상다 가상중 2학년 1학기까지.pdf', 812345, '가상 생기부 글자', now(), 'bk-ed@test.kr', now() - interval '2 hours', true),
-              ('${S.D}', 'C', '${S.D}/2_C_dddd.pdf', '[생기부] 가상라 2학년 2학기까지.pdf', 912345, '가상 생기부 글자', now(), 'bk-ed@test.kr', now() - interval '1 hours', true)`);
+       values ('${S.C}', 'B', '${S.C}/1_B_cccc.pdf', '[생기부] 가상다 가상중 2학년 1학기까지.pdf', 812345, '가상 생기부 글자 가상다', now(), 'bk-ed@test.kr', now() - interval '2 hours', true),
+              ('${S.D}', 'C', '${S.D}/2_C_dddd.pdf', '[생기부] 가상라 2학년 2학기까지.pdf', 912345, '가상 생기부 글자 가상라', now(), 'bk-ed@test.kr', now() - interval '1 hours', true)`);
   const p = (await call(request, "admPending")).items as J[];
   S.rfC = p.find((x) => x.student_id === S.C).record_file_id; S.rfD = p.find((x) => x.student_id === S.D).record_file_id;
 });
@@ -116,8 +116,9 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
     if (b.action === "admJobGet") return r.fulfill({ json: { ok: true, job: job(b.job_id, "done", { message: "글자로 바꾸기를 마쳤습니다." }) } });
     if (b.action === "admRecordCheck") {
       seen.push(`check ${b.record_file_id}`);
-      return r.fulfill({ json: { ok: true, ready: true, name_ok: b.record_file_id === 901, school_ok: true, has_school: true } });
+      return r.fulfill({ json: { ok: true, ready: true, name_ok: b.record_file_id === 901, school_ok: true, has_school: true, read_name: "가상너" } });
     }
+    if (b.action === "admRecordOwnerOk") { seen.push(`own ${b.record_file_id}`); return r.fulfill({ json: { ok: true, already: false } }); }
     return r.continue();
   });
   const card = page.getByLabel("생기부 일괄 올리기", { exact: true });
@@ -147,13 +148,15 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
   const rows = card.locator("tbody tr");
   await expect(rows.nth(0)).toContainText("완료");
   await expect(rows.nth(1)).toContainText("확인 필요");
-  await expect(rows.nth(1)).toContainText("이름 불일치 또는 확인 불가(등록: 가상나)");
+  await expect(rows.nth(1)).toContainText("생기부에서 읽은 이름 가상너 / 학생 이름 가상나");
   await expect(rows.nth(2)).toContainText("건너뜀");
   await expect(page.getByLabel("올리기 진행 로그")).toContainText("가상가 올리기·글자로 바꾸기 완료");
   await clean(page, "일괄 업로드 끝");
   await shot(page, "02_일괄업로드_확인필요", true);
   await rows.nth(1).getByRole("button", { name: "맞음, 그대로 사용" }).click();
+  await dlg(page, "이 학생의 생기부가 맞나요?").getByRole("button", { name: "맞음, 그대로 사용" }).click();
   await expect(rows.nth(1)).toContainText("진단 대기 → 아래 2. 진단에서 고르기");
+  expect(seen.at(-1), "화면에만 두지 않고 서버에 남김").toBe("own 902");
   await expect(card.getByRole("button", { name: "실패·중지된 것 다시 올리기" })).toBeDisabled();
 });
 
