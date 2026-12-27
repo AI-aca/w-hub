@@ -5,8 +5,8 @@
     "server": {
       "commit": "17b3b1a8",
       "bundle_sha256_16": "f0db12f24aac89a0",
-      "date": "[채움: 서버 배포 날짜 YYYY-MM-DD]",
-      "how": "[채움: 배포 시각] 17b3b1a8 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,328,419B) 배포하고 다시 내려받아 64자 sha256(f0db12f24aac89a00e0cd0d740e604ee17e2fdbd92a6efcf2b25d72c83ac1218) [채움: 일치 여부] · POST config [채움: HTTP 응답] 확인. 넣기 전 실서버 함수는 [채움: 앞 기록과 같은 3786bfbd849394cb 인지](백업해 둠: [채움: 백업 경로]). 증거: [채움: 배포 기록 경로]. DB 구조 변경은 없음(0046 그대로)"
+      "date": "2026-12-27",
+      "how": "2026-12-27 16:58(한국 시각) 17b3b1a8 에서 supabase/functions/api 를 tools/deploy.mjs --only=fn 으로 묶어(1,328,419B) 배포하고 64자 sha256(f0db12f24aac89a00e0cd0d740e604ee17e2fdbd92a6efcf2b25d72c83ac1218) 일치 · HTTP 200 확인. 넣기 전 실서버 함수는 앞 기록과 같은 3786bfbd849394cb(백업해 둠: verify-archive/deploy-backup/20261227-165800_3786bfbd849394cb/index.ts). 증거: verify-archive/deploy-logs/20261227-165800_17b3b1a.json. DB 구조 변경은 없음(변경 파일 46개 · 0046 그대로). 줄 수 여덟 가지(학생 993 · 입시 등록 146 · 입시 칸 146 · 생기부 진단 145 · 자소서 저장 2,619 · 면접 답 1,620 · 권한 28 · 주간 기록 1)는 넣기 전과 뒤가 같음. 배포와 조회는 총괄이 하고 알려 준 결과이고, 이 기록을 적은 일꾼은 백업 파일의 지문이 3786bfbd849394cb 인 것과 증거 파일의 내용(지문 같음 · HTTP 200)만 직접 봄"
     },
     "db": {
       "last_migration": "0046",
@@ -15,8 +15,8 @@
     },
     "screen": {
       "commit": "17b3b1a8",
-      "date": "[채움: 화면 배포 날짜 YYYY-MM-DD]",
-      "how": "GitHub Actions '검사 및 배포' [채움: 실행 번호 · 끝난 시각 · 화면 시험 통과/흔들림/실패 수] (main 머리 [채움: 합친 커밋], 화면 코드는 17b3b1a8 와 같음) 및 실제 사이트 [채움: 파일 해시 대조 · 직접 본 화면] 확인"
+      "date": "2026-12-27",
+      "how": "GitHub Actions '검사 및 배포' 52078275312 성공(화면 올림이 끝난 때 2026-12-27 08:34 UTC = 한국 17:34, main 머리 8d75ccfd, 화면 코드는 17b3b1a8 와 같음, 화면 시험 전체 1667 중 1646 통과·흔들림 0·실패 0·건너뜀 21). 배포 묶음(github-pages)의 파일 317개(37,760,372B)를 실제 사이트에서 모두 내려받아 sha256 대조 — 317개 같음(assets/index-BhBr62Nx.js 210,642B · assets/style-DPyE_laa.css 232,956B 포함). 올라간 js 파일에 새 글 '처리할 것 전체 …건 가운데'가 있음. 로그인한 뒤의 화면을 눈으로 본 것은 이 기록에 없음(확인 못 함)"
     }
   },
   "data_copies": [
