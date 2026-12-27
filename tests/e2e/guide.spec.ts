@@ -319,8 +319,9 @@ test("갈래 단추는 어느 폭(1280 · 1024 · 768 · 390)에서도 눌리지
 
 test("입시 › 사용 안내 화면(390 · 360): 긴 주제 이름과 셈 표가 본문을 옆으로 밀지 않음", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  sql(`update core.workspace_areas set ready = true where area = 'admission'`); // 앞 시험이 끝에 꺼 둠 — 여기서도 끝에 끔
   await open(page, `/#/${WS}/record/guide`, 390, 844);
-  await expect(page.locator(".content .gd-topic").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".content .gd-topic").first()).toBeVisible({ timeout: 15_000 });
   for (const w of [390, 360]) {
     await page.setViewportSize({ width: w, height: 844 });
     const c = page.locator(".main .content");
@@ -328,6 +329,7 @@ test("입시 › 사용 안내 화면(390 · 360): 긴 주제 이름과 셈 표�
     await page.locator(".gd-calc").first().scrollIntoViewIfNeeded();
     await snap(page, `t58_입시안내_${w}`);
   }
+  sql(`update core.workspace_areas set ready = false where area = 'admission'`);
 });
 
 // 메뉴마다 사용법이 다 생겨(홈·관리까지) 사용법 없는 자리 = 없는 주소(위 띠는 그대로 보임)
