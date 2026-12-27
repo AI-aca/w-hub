@@ -14,7 +14,7 @@ import { moreNote, typedMore } from "../../../shared/ui/typed_more";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { head, withHead } from "../../../shell/layout";
-import { loadPapers, type Paper, paperOf, pickPaper, pts, S, setPapers } from "./state";
+import { NO_TIME, loadPapers, type Paper, paperOf, pickPaper, pts, S, setPapers } from "./state";
 import { copyDialog } from "./paper_copy";
 import { paperExtraButtons } from "./trash";
 
@@ -185,6 +185,7 @@ function paperDialog(app: App, p: Paper | null): void {
     ${p ? paperExtraButtons(app, p, sv.busy, (open) => void go(close)(open)) : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>${ed ? "취소" : "닫기"}</button>
     ${ed ? html`<button class="btn pri" data-testid="diag-paper-save" ?disabled=${sv.busy || !f.name.trim()} @click=${async () => {
+      if (!f.time_limit_min.trim()) { err = NO_TIME; redraw(); return; }
       const v = values();
       if (at) await send(redraw, close, "bankPaperSave", { id: at.id, ver: at.ver, values: v }, "저장했습니다.");
       else await send(redraw, close, "bankPaperSave", { client_key: KEYS.of(v), values: v }, "시험지를 만들었습니다.", (r) => { KEYS.done(v); if (r.id) pickPaper(app, r.id); }); // 만든 시험지를 바로 고름(왼쪽 위 칸)
