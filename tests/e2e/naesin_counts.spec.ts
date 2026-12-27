@@ -44,7 +44,7 @@ test("상태가 정상이 아닌 점수는 세지 않음: 미응시 → 줄어�
   const st = page.getByLabel("가상하나중 중2 가상일번 상태"), one = async () => (await names(page))[2];
   await expect(st).toBeVisible(LOAD);
   await expect.poll(one, LOAD).toBe("가상하나중 · 2건");
-  await st.selectOption("미응시");
+  await st.focus(); await st.selectOption("미응시"); // 보기는 칸에 들어갈 때 채워짐(lazy_opts)
   await expect.poll(one, LOAD).toBe("가상하나중 · 1건");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await open(page, "3_미응시로_바꾼_뒤");
@@ -58,7 +58,7 @@ test("상태가 정상이 아닌 점수는 세지 않음: 미응시 → 줄어�
   await slot("1학기 중간").click();
   await expect(st).toHaveValue("미응시", LOAD);
   await expect(page.getByLabel("가상하나중 중2 가상일번 점수"), "점수는 그대로").toHaveValue("80");
-  await st.selectOption("정상");
+  await st.focus(); await st.selectOption("정상"); // 보기는 칸에 들어갈 때 채워짐(lazy_opts)
   await expect.poll(one, LOAD).toBe("가상하나중 · 2건");
   await slot("2학기 중간").click();
   await expect(page.getByLabel("가상하나중 중2 가상이번 점수")).toHaveValue("90", LOAD);
