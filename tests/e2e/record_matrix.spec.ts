@@ -234,9 +234,9 @@ test("빠진 학기(시작 전): 고른 학기보다 PDF 의 학기가 모자라
   // 글자가 든 진짜 PDF(2학년까지)
   const mk = await browser.newPage();
   await mk.setContent("<p>[1학년] 가상 교과 글</p><p>[2학년] (1학기)수학: 가상 (2학기)수학: 가상</p>");
-  const buffer = await mk.pdf();
-  await mk.close();
   const sid = S.sid["나중에 입시 등록"], name = KIDS[4].name;
+  const buffer = Buffer.concat([await mk.pdf(), Buffer.from(`\n% ${name}`)]); // 가짜 AI 는 PDF 의 글자를 그대로 돌려준다 → 이름 확인을 지나게 학생 이름을 끝에 붙임
+  await mk.close();
   await openAs(page, OW, rec(sid), SLOW);
   const n = await histN(page);
   await page.getByRole("button", { name: "생기부 다시 올리기" }).click();

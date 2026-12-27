@@ -36,7 +36,7 @@ const mb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB
 export function filesTable(app: App, files: FileRow[], o: FileOps): TemplateResult {
   const admin = can(app, "admission", "admin"), editor = can(app, "admission", "editor"), busy = jobBusy();
   const cols = 5 + (o.stage ? 1 : 0) + (editor ? 1 : 0);
-  return html`<div class="tbox rec-t"><table class="t"><thead><tr><th>올린 날</th>${o.stage ? html`<th>반영 학기</th>` : nothing}<th>파일</th><th>올린 사람</th>
+  return html`<div class="tbox rec-t"><table class="t many"><thead><tr><th>올린 날</th>${o.stage ? html`<th>반영 학기</th>` : nothing}<th>파일</th><th>올린 사람</th>
       <th>바꾼 글자</th><th>진단</th>${editor ? html`<th>파일 관리</th>` : nothing}</tr></thead><tbody>
     ${files.length ? files.map((f) => html`<tr>
       <td>${dtcell(f.uploaded_at)}</td>${o.stage ? html`<td><span class="chip">${STAGE_KO[f.stage]}</span></td>` : nothing}
