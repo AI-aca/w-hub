@@ -120,14 +120,14 @@ const ACT = `case act when 'new' then '넣음' when 'add' then '빈칸 채움' w
 const summary = (c: string) => String.raw`jsonb_build_object(
   'counts', (select jsonb_object_agg(ko, o) from (select ko, jsonb_object_agg(a, n) as o from (select ${KO} as ko, ${ACT} as a, count(*) as n from ${c} group by 1, 2) q group by ko) z),
   'cells', (select jsonb_build_object('과제', count(*) filter (where x->>'hw' is not null), '적극성', count(*) filter (where x->>'act' is not null)) from ${c} where t = 'rec' and act in ('new', 'add')),
-  'not_in', coalesce((select jsonb_agg(jsonb_build_object('무엇', ko, '까닭', why, '줄', n) order by ko, why) from (select ${KO} as ko, why, count(*) as n from ${c} where act = 'skip' group by 1, 2) q), '[]'::jsonb),
-  'differs', coalesce((select jsonb_agg(l order by l) from (select ${KO} || ': ' || coalesce((select on_date::text || ' ' || start_t from class.sessions s where s.id = z.session_id), x->>'date', x->>'part', x->>'no', '') || coalesce(' ' || (x->>'cls'), '') || coalesce(' ' || (x->>'subject'), '') as l
+  'not_in', coalesce((select jsonb_agg(jsonb_build_object('무엇', ko, '까닭', why, '줄', n) order by ko collate "C", why collate "C") from (select ${KO} as ko, why, count(*) as n from ${c} where act = 'skip' group by 1, 2) q), '[]'::jsonb),
+  'differs', coalesce((select jsonb_agg(l order by l collate "C") from (select ${KO} || ': ' || coalesce((select on_date::text || ' ' || start_t from class.sessions s where s.id = z.session_id), x->>'date', x->>'part', x->>'no', '') || coalesce(' ' || (x->>'cls'), '') || coalesce(' ' || (x->>'subject'), '') as l
      from ${c} z where act = 'keep' limit 40) q), '[]'::jsonb))`;
 /** 사람 · 반 · 강사 짝(이름은 내지 않음: 반 · 센터 · 까닭만) */
 const MATCH = String.raw`jsonb_build_object(
   '반', coalesce((select jsonb_object_agg(cma.cls, k.name || ' (' || cma.n || '/' || cma.tot || '명)') from cma join class.classes k on k.id = cma.cid), '{}'::jsonb),
   '학생', (select jsonb_build_object('찾음', count(distinct sid), '못 찾음', count(distinct (nm, cls)) filter (where sid is null)) from who),
-  '못 찾은 학생', coalesce((select jsonb_agg(jsonb_build_object('반', cls, '센터', cen, '까닭', why) order by cls, cen, why) from (select distinct nm, cls, cen, why from who where sid is null) q), '[]'::jsonb),
+  '못 찾은 학생', coalesce((select jsonb_agg(jsonb_build_object('반', cls, '센터', cen, '까닭', why) order by cls collate "C", cen collate "C", why collate "C") from (select distinct nm, cls, cen, why from who where sid is null) q), '[]'::jsonb),
   '센터 글자가 다른 학생', (select count(distinct who.sid) from who join en on en.id = who.sid where who.cen <> '' and en.cen not like who.cen || '%'),
   '지금 반이 엑셀 반과 다른 학생', (select count(distinct who.sid) from who join en on en.id = who.sid join cma on cma.cls = who.cls where en.class_id is distinct from cma.cid),
   '강사', (select jsonb_build_object('찾음', count(*) filter (where n = 1), '목록에 없음', count(*) filter (where n = 0), '여럿', count(*) filter (where n > 1)) from stf),
