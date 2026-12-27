@@ -90,6 +90,8 @@ test("고른 시점으로 되돌리기: 다른 분이 넣은 칸을 먼저 알�
     await expect(cell(page, "가상세찬", "과학", 1)).toHaveValue("5");
   };
   await now();
+  await page.waitForTimeout(6000); // 5초 확인이 한 번 지난 뒤에도
+  await expect(page.getByText("다른 분이 입력한 내용을 반영했습니다"), "내가 되돌린 것을 다른 분이 한 일로 알리지 않음").toHaveCount(0);
   await shot(page, "4_되돌린_뒤");
   await page.reload();
   await now();

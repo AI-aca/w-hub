@@ -7,7 +7,7 @@ import { failHere } from "../../shared/ui/net";
 import { dtcell, errMsg, openDialog, personName, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { loadList, M, saving, type Subj, SUBJ_KO } from "./state";
+import { loadList, M, saving, type Subj, SUBJ_KO, syncSheet } from "./state";
 
 interface Point { id: number; at: string; email: string; by_name: string; cells: number; removed: number }
 interface Cell { a: number; i: number; who: string; no: string; now: number | null; to: number | null; email: string; by_name: string; other: boolean }
@@ -39,6 +39,7 @@ export function openRestore(app: App): void {
       const r = await saving(app, () => api<{ changed: number; back: number }>("mockRevert", { id, subj: st.subj, log_id: p.id, sig: plan.sig }));
       st.busy = false; close();
       toast(`${SUBJ_KO[st.subj]} 점수 ${r.changed}칸을 되돌렸습니다.${r.back ? ` 응시자 ${r.back}명을 다시 넣었습니다.` : ""}`, "ok");
+      if (M.id === id) await syncSheet(app, id); // 곧바로 다시 받음(5초 확인을 기다리면 옛 점수가 남아 보이고, 내가 한 일을 '다른 분이 입력한 내용'으로 알림)
       if (r.back) void loadList(app);
     } catch (e) {
       st.busy = false;
