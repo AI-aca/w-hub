@@ -4,9 +4,8 @@ import { api, ApiError } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
-import { html } from "lit-html";
 import { errMsg, toast } from "../../shared/ui/ui";
-import { askConflict } from "../../shared/ui/conflict";
+import { askCell } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { saving, track } from "./busy";
 import { isCode, NOT_MINE } from "./log";
@@ -201,8 +200,7 @@ async function conflict(q: Q, here: boolean): Promise<void> {
   if (!sh) { toast(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`, "bad"); return; }
   const theirs = valOf(sh, q);
   const mine = showVal(q, q.raw), t = showVal(q, theirs);
-  const pick = await askConflict(html`<p style="margin:0 0 var(--sp-2)"><b>${q.label}</b> 칸을 내가 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
-    <p style="margin:0">다른 분이 넣은 값: <b>${t}</b><br>내가 넣은 값: <b>${mine}</b></p>`, { mine: `내 값(${mine})으로 바꾸기`, keep: `다른 분 값(${t}) 그대로 두기`, testid: "weekly-conflict" });
+  const pick = await askCell({ what: q.label, theirs: t, mine, testid: "weekly-conflict" });
   if (pick) {
     const m = sh.review.find((x) => x.no === q.no)?.rows.find((x) => x.student_id === q.st);
     LOCAL.v.delete(q.key); // 고른 것은 창에서 본 다른 분 값 위에(전에 내가 저장한 값이 아니라)
