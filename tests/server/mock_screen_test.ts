@@ -40,7 +40,7 @@ const get = async (u = "adm", id = I.e) => ok200(await W(T[u], "mockGet", { id }
 const taker = (sh: J, n: string) => sh.takers.find((t: J) => t.name === `설${n}`); // 학생 이름은 설가·설나…(같이 도는 mock_test 의 가·나와 겹치지 않게)
 const logs = async (id = I.e) => await sql`select field, before, after, attempt_id::int as attempt_id, item_id::int as item_id from assess.attempt_log where assessment_id = ${id} order by id`;
 
-/** 새 설정 동작(관리) — 권한·닫힌 영역 시험에 같이 씀 */
+/** 새 설정 동작(입력부터) — 권한·닫힌 영역 시험에 같이 씀 */
 const SETUP_ACTIONS: [string, () => J][] = [
   ["mockExamCell", () => ({ id: I.e, field: "memo", value: "x", from: "" })],
   ["mockItemCell", () => ({ id: I.e, item_id: I.m[0], field: "max", value: 10, from: 10 })],
@@ -667,7 +667,7 @@ Deno.test({ name: "검수 K5wP 낮음-2: 홈 '이어서 하기' — 시험 만�
 
 // 한 과목을 고른 시점으로 되돌리기(옛 '저장 기록' 되돌리기): 시점 목록 → 미리 보기 → 되돌리기. 다른 과목은 그대로, 삭제한 응시자는 점수와 함께, 다시 되돌리기도 됨.
 Deno.test({ name: "과목 되돌리기: 시점 목록·미리 보기·다른 분 칸·삭제한 응시자·배점보다 큰 점수·그사이 바뀜·권한·동시", ...opts, fn: async () => {
-  const e = ok200(await W(T.adm, "mockCreate", { school_year: 2047, round: 1, title: "과목 되돌리기" })).id as number;
+  const e = ok200(await W(T.adm, "mockCreate", { school_year: 2048, round: 1, title: "과목 되돌리기" })).id as number;
   const add = async (subject: string) => (ok200(await W(T.adm, "mockItemAdd", { id: e, subject, items: [1, 2].map((n) => ({ no: String(n), area: subject === "math" ? "대수" : "물리", max: 10 })) })).items as J[]).map((x) => x.id as number);
   const mi = await add("math"), si = await add("sci");
   ok200(await W(T.ed, "mockTakerAdd", { id: e, student_ids: [S.가, S.나] }));
@@ -682,7 +682,8 @@ Deno.test({ name: "과목 되돌리기: 시점 목록·미리 보기·다른 분
   await set("ed2", a, mi[0], 7, 5); await set("ed2", a, mi[1], "", 9); await set("ed2", a, si[0], 8, 4);
   ok200(await W(T.ed2, "mockTakerDelete", { id: e, attempt_id: b, ver: taker(await g(), "나").ver }));
   const p2 = await points();
-  eq([p2.length, p2[0].cells, p2[0].removed, p2[1].id], [2, 2, 1, p1[0].id]);
+  eq([p2.length, p2[0].cells, p2[0].removed, p2[1].cells], [2, 2, 1, 2], "삭제한 응시자의 칸은 앞 시점에서도 세지 않음");
+  eq((await W(T.ed, "mockLog", { id: e, restore: "preview", subj: "math", log_id: p2[1].id })).json?.total ?? null, (await W(T.ed, "mockLog", { id: e, restore: "preview", subj: "math", log_id: p1[0].id })).json?.total ?? null);
   const look = async (u = "ed", log_id = p1[0].id as number, subj = "math") => ok200(await W(T[u], "mockLog", { id: e, restore: "preview", subj, log_id }));
   const pre = await look();
   eq([pre.total, pre.others, pre.cells.map((c: J) => [c.who, c.no, c.now, c.to]), pre.back.map((x: J) => [x.name, x.scores])],
