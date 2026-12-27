@@ -114,7 +114,9 @@ test.describe("화면", () => {
 
   for (const ws of ["yonsei", "weiz"]) test(`기출 엑셀 올리기(${ws === "weiz" ? "작업공간 A" : "작업공간 B"}): "2학년" 줄이 들어가고 · 빠지는 줄은 까닭과 함께 묻고 · 목록에 없는 값을 셈`, async ({ page }) => {
     await load(page, `/#/${ws}/naesin/qinput`);
-    await page.getByLabel("센터", { exact: true }).selectOption({ label: S[ws].name }).catch(() => {});
+    const ct = page.getByLabel("센터", { exact: true }); // 센터가 하나뿐인 작업공간에는 센터 고르기가 없음(없는 칸을 기다리면 시험이 멈춘다)
+    await expect(page.getByLabel("학년도", { exact: true })).toBeVisible();
+    if (await ct.count()) await ct.selectOption({ label: S[ws].name });
     await page.getByLabel("학년도", { exact: true }).selectOption(String(YEAR));
     const sc = page.getByLabel("학교", { exact: true });
     await sc.selectOption((await sc.locator("option", { hasText: SCH }).getAttribute("value"))!);
