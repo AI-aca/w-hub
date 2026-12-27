@@ -15,6 +15,7 @@ import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
 import { blankBox, paperHref } from "./blank";
 import { A, centerName, codesOf, keyArgs, keyStr, schoolOf } from "./state";
+import { offCount } from "./offlist";
 import { type PaperHead, reportExport, reportScreen } from "./paper_view";
 import { savePaperPdf, savePaperPng } from "./paper_export";
 import { cameBack, newSeen } from "../../shell/fresh";
@@ -88,8 +89,9 @@ export function reportMain(app: App): TemplateResult {
   if (cameBack(SEEN) || R.key !== key) void load(app, key);
   if (R.err) return failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); });
   if (R.loading || R.key !== key) return html`<div class="loading">불러오는 중…</div>`;
+  const off = offCount(R.layout, R.level, R.qs); // 분포에 목록 밖 값이 섞여 나감을 화면에서만 알림(종이 · 그림에는 없음)
   // '정리본'이라는 말이 없어 이 화면인 줄 모르고 문항 입력까지 다시 열어 봄(찾기 시험 일곱째 B04). 머리에 두면 1280 에서 단추가 둘째 줄로 밀려 본문 첫 줄에
-  return html`<p class="note"><span data-testid="rep-what">문항 정리본 · 인쇄용</span>${app.ws === "weiz" && pushWhy(app) ? html` · <span id=${PUSH_WHY}>${pushWhy(app)}.</span>` : nothing}</p>${reportScreen(view(), R.qs, head(), noQuestions(app))}${scoresCard(app)}`;
+  return html`<p class="note"><span data-testid="rep-what">문항 정리본 · 인쇄용</span>${app.ws === "weiz" && pushWhy(app) ? html` · <span id=${PUSH_WHY}>${pushWhy(app)}.</span>` : nothing}</p>${off ? html`<div class="callout al-in" role="note" data-testid="rep-odd"><span><b>목록에 없는 값이 든 문항 ${off}개</b> — 분포와 형태 수에 그 값 그대로 셉니다. 문항 입력의 빨간 칸에서 고칠 수 있습니다.</span></div>` : nothing}${reportScreen(view(), R.qs, head(), noQuestions(app))}${scoresCard(app)}`;
 }
 
 /** 문항이 없는 시험: 빈 상자 대신 까닭 + [문항 입력으로 가기] + 이 학교에서 리포트가 있는 시험(같은 학년도 · 과목, 모든 학년 — 누르면 그 리포트).
