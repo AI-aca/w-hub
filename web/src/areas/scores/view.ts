@@ -181,5 +181,5 @@ function createDialog(app: App): void {
           close(); M.year = f.year; await loadList(app); toast("시험을 만들었습니다. 문항 구성을 입력하세요.", "ok");
           go(app.ws, "mock", String(r.id), "settings");
         } catch (e) { f.err = errMsg(e); f.busy = false; redraw(); }
-      }}>만들기</button></div>`; }, { leave: savingLeave(() => f.busy) });
+      }}>만들기</button></div>`; }, { leave: savingLeave(() => f.busy), lock: () => f.busy });
 }

@@ -121,7 +121,7 @@ export function baseDialog(app: App): void {
         : lock ? html`<div class="daily-errs" role="alert" data-testid="daily-base-dlg-lock">${lock}</div>` : f.err ? html`<div class="daily-errs" role="alert">${f.err}</div>` : nothing}
     </div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${f.busy || dup || !!lock} @click=${() => void submit()}>넣기</button></div>`;
-  }, { leave: savingLeave(() => f.busy) });
+  }, { leave: savingLeave(() => f.busy), lock: () => f.busy });
   void look(dlg.redraw);
 }
 

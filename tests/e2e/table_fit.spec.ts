@@ -95,6 +95,12 @@ test("반 8개: 수업 현황 · 요일 틀 · 날짜별 회차 · 진도 · 평
       await page.setViewportSize({ width: w, height: 897 }); await page.waitForTimeout(600);
       await shotOf(page, `${k}_반8_${w}`);
       all.push(...(await bad(page)).map((x) => `${k} ${w}: ${x}`));
+      if (k === "math") for (const at of [0, 9999]) { // 줄 끝 [고치기]는 옆으로 넘기지 않아도 다 보이고 눌린다
+        const b = page.getByRole("button", { name: "1주차 고치기", exact: true });
+        await b.evaluate((e, x) => { e.closest("table")!.parentElement!.scrollLeft = x; }, at); await page.waitForTimeout(200);
+        const seen = await b.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.left + 2, r.right - 2].every((x) => e.contains(document.elementFromPoint(x, r.top + r.height / 2))) && r.right <= e.closest("table")!.parentElement!.getBoundingClientRect().right + 1; });
+        if (!seen) all.push(`진도 ${w}: [고치기] 단추가 가려짐(옆으로 ${at})`);
+      }
     }
   }
   expect(all).toEqual([]);

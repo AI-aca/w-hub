@@ -110,3 +110,9 @@
   .adm-ev .ev-page{border:0;border-radius:0;padding:0}
   .adm-ev *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+/* 피드백이 겹쳤을 때(essaymerge.ts): 두 글을 나란히, 아래에 합친 글 */
+.fb-merge{margin-top:var(--sp-4)}
+.fb-merge h3{margin:0 0 var(--sp-2);font-size:var(--fs-m)}
+.fb-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3);margin-bottom:var(--sp-3)}
+.fb-two .ps-read{padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--bg);max-height:240px;overflow:auto}
+@media (max-width:767px){.fb-two{grid-template-columns:minmax(0,1fr)}}

@@ -15,6 +15,7 @@ import { quietly } from "../../shared/ui/net";
 import { redrawViewer, reloadViewer } from "../../shared/ui/paper_viewer";
 import { grow } from "../../shared/ui/textbox";
 import { errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import { MORE } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
 import { diagAiWhy } from "./ai_why";
 import { can } from "../../shell/app";
@@ -56,7 +57,8 @@ export function below(app: App, key: string): TemplateResult {
       const x = await api<{ conflict?: boolean }>("diagAttemptSave", { id: a.id, ver: a.ver, values: { class_name: picked } });
       if (x.conflict) toast("그사이 다른 분이 이 응시 기록을 고쳤습니다. 다시 불러온 뒤 고르세요.", "bad");
       else { toast(`등록 학급을 ‘${picked || "없음"}’(으)로 저장했습니다.`, "ok"); hooks.classSaved(a.id, picked, a.ver + 1); }
-      R.cls.delete(key); reloadViewer();
+      if ((R.cls.get(key) ?? picked) === picked) R.cls.delete(key); // 저장하는 동안 다른 학급을 골랐으면 그대로
+      reloadViewer();
     } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; redrawViewer(); }
   };
   return html`<div class="dr-below" data-testid="diag-report-below">
@@ -96,13 +98,13 @@ function comments(app: App, key: string, r: Rep): TemplateResult {
    *  '저장됐는지 모름'(시간 넘김)은 칸 아래 글 자체가 "저장됐을 수 있으니 새로 고침해 확인"이라 알린다(api.ts) */
   const saveOne = async (kind: string, section: string, sug?: Sug) => {
     if (R.busy) return;
-    const cur = commentOf(r, kind, section), kk = k(kind, section);
+    const cur = commentOf(r, kind, section), kk = k(kind, section), was = R.edit.get(kk);
     R.busy = true; redrawViewer();
     try {
       const x = await quietly(() => api<{ comments: Comment[]; conflict?: boolean }>("diagCommentSave", { attempt_id: Number(key), kind, section, body: sug ? sug.body : R.edit.get(kk) ?? "", ver: cur?.ver ?? 0, ...(sug ? { from_ai: true } : {}) }));
       r.comments = x.comments; R.hist.delete(kk);
       if (x.conflict) R.err.set(kk, "그사이 다른 분이 이 코멘트를 고쳤습니다. 새 글을 보고 다시 해 주세요.");
-      else { R.err.delete(kk); R.edit.delete(kk); if (sug) R.sug.delete(kk); toast(sug ? "AI 제안으로 바꿨습니다. 바꾸기 전 글은 [바뀐 내역]에 있습니다." : "저장했습니다.", "ok"); }
+      else { const more = R.edit.has(kk) && R.edit.get(kk) !== was; R.err.delete(kk); if (!more) R.edit.delete(kk); if (sug) R.sug.delete(kk); toast(more ? MORE : sug ? "AI 제안으로 바꿨습니다. 바꾸기 전 글은 [바뀐 내역]에 있습니다." : "저장했습니다.", "ok"); }
       reloadViewer();
     } catch (e) { R.err.set(kk, errMsg(e)); } finally { R.busy = false; redrawViewer(); }
   };
@@ -117,13 +119,14 @@ function comments(app: App, key: string, r: Rep): TemplateResult {
     //   조용히 보내므로 8초 '오래 걸림' 안내가 없다 — 누른 단추가 '만드는 중…'으로 기다림을 보인다
     const at = only ? want[0] : AI_ALL;
     R.err.delete(at); R.busy = true; R.aiing = at; redrawViewer();
+    const was = new Map(R.edit); // 만드는 동안 더 쓴 글은 버리지 않는다
     try {
       const x = await quietly(() => api<{ comments: Comment[]; warn?: string; suggest?: Sug[] }>("diagCommentAi", { attempt_id: Number(key), cls, ...(only ? { only } : {}) }));
       r.comments = x.comments;
       for (const w of want) { R.sug.delete(w); R.hist.delete(w); }
       const sg = x.suggest ?? [];
       for (const g of sg) { const w = k(g.kind, g.section); R.sug.set(w, g); }
-      for (const w of want) if (!R.sug.has(w)) R.edit.delete(w); // 바로 들어간 칸만 고치던 글을 버림(제안 칸은 고치던 글 그대로)
+      for (const w of want) if (!R.sug.has(w) && R.edit.get(w) === was.get(w)) R.edit.delete(w); // 바로 들어간 칸만 고치던 글을 버림(제안 칸은 고치던 글 그대로)
       if (x.warn) R.err.set(at, x.warn); // 일부만 읽었으면 못 만든 칸과 지시문 확인 까닭
       else toast(sg.length ? `AI 코멘트를 만들었습니다. 선생님이 쓴 글이 있거나 그사이 바뀐 ${sg.length}칸은 제안으로 보여 줍니다.` : "AI 코멘트를 만들었습니다.", "ok");
       reloadViewer();

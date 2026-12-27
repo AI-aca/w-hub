@@ -154,5 +154,5 @@ export function issueDialog(app: App): void {
         if (r.code) showCode(v.taker_name, r.code, r.expires_at ?? "");
         else toast("앞서 발급한 코드가 있습니다. 코드를 잃었으면 폐기 뒤 새로 발급하세요.", "bad");
       } catch (e) { err = errMsg(e); redraw(); }
-    }}>발급</button></div>`; }, { leave: savingLeave(() => sv.busy) });
+    }}>발급</button></div>`; }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
