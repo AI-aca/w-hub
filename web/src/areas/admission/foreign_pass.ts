@@ -81,7 +81,7 @@ export function foEditDialog(app: App, r: Row): void {
   };
   const sel = (lab: string, v: string, opts: [string, string][], set: (x: string) => void) => html`<label class="fld"><span>${lab}</span>
     <select class="sel" aria-label=${lab} .value=${v} @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}>${opts.map(([val, t]) => html`<option value=${val} ?selected=${v === val}>${t}</option>`)}</select></label>`;
-  openDialog("입시 정보", (close, redraw) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
+  openDialog("입시 정보", (close, redraw, cancel) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} — 이름·학교·연락처는 ${editStudentBtn(app, r, { dirty, close, redraw, again: (x) => foEditDialog(app, x), f })}</div>
     ${sel("지원학교", f.target, [["", "미정(아직 정하지 않음)"], ...schools.map((s): [string, string] => [s, s])], (x) => { f.target = x; redraw(); })}
     ${f.target !== was ? html`<div class="callout al-in" role="status">지원학교를 바꾸면 저장할 때 자소서 상태를 새 학교 기준으로 다시 계산합니다(최종 제출이 풀릴 수 있음).</div>` : nothing}
@@ -108,7 +108,7 @@ export function foEditDialog(app: App, r: Row): void {
       await copy(l.url, "새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다." + untilNote(l.until));
     }, redraw)}>새 링크 만들기</button>`}` : nothing}
     <div class="sp"></div>
-    <button class="btn" @click=${close}>닫기</button>
+    <button class="btn" @click=${cancel}>닫기</button>
     <button class="btn pri" ?disabled=${f.busy} @click=${() => run(async (send) => {
       if (!await askTarget(was, f.target)) return;
       const more = typedMore(() => [f.target, f.teacher, f.cls, f.ref, f.year]);

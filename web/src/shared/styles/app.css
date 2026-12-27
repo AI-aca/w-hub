@@ -475,6 +475,7 @@ a{color:inherit}
 #toasts{position:fixed;inset:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;right:var(--sp-5);bottom:var(--toast-bottom,var(--sp-5));z-index:var(--z-modal);display:flex;flex-direction:column;gap:var(--sp-2);align-items:flex-end;pointer-events:none;max-width:min(var(--toast-w),calc(100vw - 32px))}
 .toast{background:var(--ink);color:var(--on-brand);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-weight:600;box-shadow:var(--sh-pop);line-height:1.45;animation:toast-in var(--dur-mid) var(--ease-out)}
 .toast.bad{background:var(--bad)} .toast.ok{background:var(--ok)}
+.toast.warn{background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn-line)} /* 저장하는 동안 더 고친 것이 남음 — 창 안의 노란 띠(.callout)와 같은 빛깔 */
 /* 알림 하나는 누를 수 있다(멈춤·[닫기]) — 상자(#toasts)는 뒤를 막지 않게 그대로 pointer-events:none. 상자는 popover(맨 위 층)이고, 창이 열려 있으면 맨 위 창 안에 붙어(dialog.ts raiseToasts) 읽히고 눌린다 */
 .toast{pointer-events:auto;display:flex;align-items:center;gap:var(--sp-2)}
 .toast[hidden]{display:none}
