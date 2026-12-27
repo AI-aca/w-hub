@@ -43,7 +43,7 @@ async function save(app: App): Promise<void> {
   try {
     const r = await api<{ config: BankConfig; conflict?: boolean; same?: boolean }>("bankConfigSave", { ver: W.c.ver, ...values() });
     if (r.conflict) { fill(r.config); W.msg = "그사이 다른 분이 저장했습니다. 다시 불러온 값을 보고 다시 고쳐 주세요."; }
-    else if (more()) { W.c = r.config; toast(MORE, "ok"); } // 저장하는 동안 더 쓴 글은 칸에 남긴다
+    else if (more()) { W.c = r.config; toast(MORE, "warn"); } // 저장하는 동안 더 쓴 글은 칸에 남긴다
     else { fill(r.config); toast(r.same ? "바뀐 내용이 없습니다." : "저장했습니다.", "ok"); }
   } catch (e) { W.msg = errMsg(e); }
   W.busy = false; app.redraw();

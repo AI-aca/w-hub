@@ -218,7 +218,7 @@ async function save(app: App, id: string): Promise<void> {
     B.st = "saved"; B.msg = `점수를 저장했습니다: ${noPic(r.text)}`; toast(`점수를 저장했습니다: ${noPic(r.text)}`, "ok");
     if (L.data) void loadList(app);
     B.dirty = more(); B.fresh = false; // 칸의 값 = 방금 저장한 값(저장하는 동안 더 고쳤으면 아직 저장 전)
-    if (B.dirty) { B.st = ""; B.msg = MORE; toast(MORE); }
+    if (B.dirty) { B.st = ""; B.msg = MORE; toast(MORE, "warn"); }
     await load(app, id);
   } catch (e) { const m = errMsg(e); if (!gone()) { B.st = "failed"; B.msg = m; } toast(m, "bad"); } finally { B.busy = false; app.redraw(); }
 }
