@@ -229,7 +229,7 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
         const nb = k ? { ...b, kind: k } : b;
         const r = await api<{ id: number | string; ver: number }>("admMockDaySave", at ? b : { ...nb, client_key: KEYS.of(nb) }); // 새 날짜는 다시 보내기 열쇠(항목 128)
         KEYS.done(at ? b : nb);
-        M.st = "saved"; M.msg = "날짜를 저장했습니다."; toast("저장했습니다.", "ok"); f.kept = more();
+        M.st = "saved"; M.msg = "날짜를 저장했습니다."; toast("저장했습니다.", "ok"); f.kept = more(); if (f.kept) { M.st = ""; M.msg = ""; }
         at = { id: Number(r.id), ver: r.ver }; if (!f.kept) close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
         await load(app);
       } catch (e) { f.err = errMsg(e); if (e instanceof ApiError && e.status === 409) void load(app); }

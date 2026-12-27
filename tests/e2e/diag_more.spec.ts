@@ -122,6 +122,7 @@ test("온라인 진단 설정 세 탭: 학급 목록 · 세부영역 · 학급 �
   await page.getByTestId("diag-classes-save").click();
   await expect.poll(names).toBe("가상갑반,가상정반이,가상새반이름");
   await expect(page.getByText("뺀 학급:")).toHaveCount(0);
+  await expect(page.getByTestId("diag-classes-save"), "답까지 받은 뒤 옮긴다(저장하는 중에 옮기면 묻는다)").toBeDisabled(); await expect(page.getByText("저장했습니다.", { exact: true }).first()).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 
   await page.goto(`/#/${WS}/diag/settings?t=words`);

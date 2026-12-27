@@ -142,7 +142,7 @@ async function save(app: App): Promise<void> {
     });
     Q.busy = false; toast("자소서 문항을 저장했습니다.", "ok"); svSet("saved", "자소서 문항을 저장했습니다.");
     // 저장하는 동안 더 쓴 글이 있으면 창을 닫지 않는다: 새 판 번호로 이어 저장
-    if (Q.edit === e && more()) { Object.assign(e, { id: r.id, ver: r.ver, old: labels }); Q.more = true; rd(app); } else dh?.close(); // 바쁨을 끈 뒤 닫기
+    if (Q.edit === e && more()) { Object.assign(e, { id: r.id, ver: r.ver, old: labels }); Q.more = true; svSet(""); rd(app); } else dh?.close(); // 바쁨을 끈 뒤 닫기
     await load(app, true);
   } catch (err) { Q.msg = errMsg(err); svSet("failed", Q.msg); if (moved(err)) await load(app); }
   Q.busy = false; rd(app);
