@@ -90,8 +90,8 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
   const hidden = s.takers.filter((t) => !shown(t)).length;
   if (noItems) {
     return html`<div class="content"><div class="card"><div class="empty">문항이 아직 없습니다.
-      ${adm ? html`[모의고사 설정]에서 문항·배점을 먼저 입력하세요. <div style="margin-top:10px"><a class="btn" href=${mockHref(app, M.id, "settings")}>모의고사 설정으로 가기</a></div>`
-        : "[모의고사 설정]에서 문항을 넣어야 입력할 수 있습니다(관리 권한)."}</div></div></div>`;
+      ${ed ? html`[모의고사 설정]에서 문항·배점을 먼저 입력하세요. <div style="margin-top:10px"><a class="btn" href=${mockHref(app, M.id, "settings")}>모의고사 설정으로 가기</a></div>`
+        : "[모의고사 설정]에서 문항을 넣어야 입력할 수 있습니다(입력 권한)."}</div></div></div>`;
   }
   if (!s.takers.length) {
     return html`<div class="content"><div class="card"><div class="empty">응시한 학생이 없습니다.

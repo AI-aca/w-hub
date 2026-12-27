@@ -102,7 +102,7 @@ async function seedAdmission(rq: APIRequestContext, tk: string, id: string): Pro
   const AT = "'2026-03-02 10:00:00+09'";
   const q = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
-       values ('${id}', 'B', '${id}/2_B_guide.pdf', '[생기부] 가상 2학년 1학기까지.pdf', 1000, '가상 생기부 글자', ${AT}, '${OWNER.email}', ${AT})`);
+       values ('${id}', 'B', '${id}/2_B_guide.pdf', '[생기부] 가상 2학년 1학기까지.pdf', 1000, '가상 생기부 글자 ' || (select name || ' ' || regexp_replace(school_name, '중학교$', '중') from people.students where id = '${id}'), ${AT}, '${OWNER.email}', ${AT})`);
   sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, advice_json, model, created_by, created_by_role, created_at)
        select '${id}', (select id from admission.record_files where student_id = '${id}' limit 1), 'B', ${sc.currentTotal}, '${sc.gate?.status ?? ""}', ${q(sc)},
               ${q(adv)}, 'test-model', '${OWNER.email}', 'admin', ${AT}`);
@@ -341,7 +341,7 @@ const kindBtn = (page: Page, name: string) => page.locator("main.main").getByRol
 async function pickPdf(page: Page, btn: Locator, name: string): Promise<void> {
   await point(page, btn);
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), btn.click()]);
-  await fc.setFiles({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
+  await fc.setFiles({ name, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상 ${NAMES.join(" ")}`) }); // 학생 이름이 없으면 서버가 확인 필요로 멈춤
   await rest(page, 900);
 }
 /** 글 칸에서 문장을 끌어 고른 것처럼(고른 범위 + select 알림 — 화면이 [색·메모 달기]를 띄움) */
@@ -1259,7 +1259,8 @@ export const TASKS: Task[] = [
       await expect(dlg(p).locator("tbody tr").first()).toBeVisible(LOAD); await rest(p, 600);
     },
   } },
-  { id: "a-settings", prep: (p) => go(p, `/#/${WS}/admin/users`, true), steps: {
+  // 'AI 기능별 모델' 표의 최근 7일 칸이 앞 일(n-ai …)이 부른 가짜 AI 수에 따라 달라지지 않게 시험 DB 의 호출 기록을 비움
+  { id: "a-settings", prep: (p) => { sql("delete from core.audit_log where action = 'AI 호출'"); return go(p, `/#/${WS}/admin/users`, true); }, steps: {
     "a-set-1": async (p) => { await click(p, side(p, ui("a-set-1"))); await expect(logoSlot(p)).toBeVisible(LOAD); },
     "a-set-2": async (p) => {
       // 올리기 전 위 띠 표시(작업공간 A 는 기본 그림 · B 는 글자 W — 항목 117) — 지운 뒤 이것으로 돌아가는지 a-set-3 이 봄

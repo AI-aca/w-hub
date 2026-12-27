@@ -71,7 +71,7 @@ test("준비: 입시 영역 켜기(시험 DB 만, AI 키 없음)·계정(입력�
     const [s] = await db`insert into people.students (workspace_id, name, school_name) values ('weiz', ${n}, '가상별중') returning id::text as id`;
     S[k] = s.id;
     S["t" + k] = (await db`insert into people.student_tracks (student_id, track, school_year) values (${s.id}, 'sci', 2028) returning id::int as id`)[0].id;
-    if (rec) await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${s.id}, 'ALL', ${s.id + "/ALL.pdf"}, '[생기부] 가상.pdf', ${DOC})`;
+    if (rec) await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${s.id}, 'ALL', ${s.id + "/ALL.pdf"}, '[생기부] 가상.pdf', ${`${n} ${DOC}`})`;
   }
   // 가: 최종 합(시험 서버 → 자동 등록) · 나: 최종 합인데 생기부 없음 · 다: 이 기능 전에 적힌 합격(채우기 대상 — DB 에 바로)
   // 합불은 그 구분의 지원학교가 있어야 고를 수 있다
@@ -108,7 +108,7 @@ test("합격 사례(관리): 등록 방식 칸(초기·자동) · 제목 옆 전
   await expect(list.getByRole("row", { name: /가상합격나/ })).toContainText("생기부 없음");
   await expect(list.getByRole("row", { name: /가상합격다/ })).toContainText("채우기 대상");
   // 파일은 있는데 글이 짧으면(200자 미만) '생기부 없음'이 아니라 '생기부 글이 짧음(다시 올리기)'(원장님 12-22 13번). 짧은 파일을 지우면 다시 생기부 없음
-  const [short] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${S.B}, 'ALL', ${S.B + "/ALL.pdf"}, '[생기부] 가상짧음.pdf', '가상 짧은 글') returning id::int as id`;
+  const [short] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${S.B}, 'ALL', ${S.B + "/ALL.pdf"}, '[생기부] 가상짧음.pdf', '가상합격나 짧은 글') returning id::int as id`;
   await page.reload();
   await expect(list.getByRole("row", { name: /가상합격나/ })).toContainText("생기부 글이 짧음(다시 올리기)");
   await expect(qc.getByRole("button")).toHaveText(["전체4", "등록 전2", "뽑기 대기1"]);
@@ -269,7 +269,7 @@ test("다시 들어오면 새로 읽음: 합격 사례를 본 뒤 지원·합격
   const [s] = await db`insert into people.students (workspace_id, name, school_name) values ('weiz', '가상합격라', '가상별중') returning id::text as id`;
   const [t] = await db`insert into people.student_tracks (student_id, track, school_year) values (${s.id}, 'sci', 2028) returning id`;
   await db`insert into admission.targets (track_id, school_name) values (${t.id}, '가상과고')`;
-  await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${s.id}, 'ALL', ${s.id + "/ALL.pdf"}, '[생기부] 가상.pdf', ${DOC})`;
+  await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${s.id}, 'ALL', ${s.id + "/ALL.pdf"}, '[생기부] 가상.pdf', ${`가상합격라 ${DOC}`})`;
   await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
   const list = page.getByRole("table", { name: "합격 사례" });
   await expect(list.getByRole("row", { name: /가상합격가/ })).toBeVisible();

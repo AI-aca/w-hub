@@ -115,7 +115,7 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
       if (!r) return;
       const left = !r.conflict && C.grade === g && more(); // 저장하는 동안 더 고친 값은 칸에 남긴다
       C.data = r; if (!left) { C.edit = null; C.note.clear(); }
-      if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다. 다시 불러온 값을 보고 다시 고쳐 주세요.", "bad"); else toast(left ? MORE : "저장했습니다.", "ok");
+      if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다. 다시 불러온 값을 보고 다시 고쳐 주세요.", "bad"); else toast(left ? MORE : "저장했습니다.", left ? "warn" : "ok");
     } catch (e) { toast(errMsg(e), "bad"); }
     app.redraw();
   };

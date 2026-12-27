@@ -29,12 +29,13 @@ import { foRecordCard } from "./foreign_record";
 import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
 import { noPic } from "./nopic";
+import { askNote } from "./owner";
 
 interface Card { key: string; range: string; title: string; quote: string[]; max?: number; desc?: string; score?: number }
 interface Hist { id: number; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; created_at: string; by_name: string; text: string; ai?: boolean }
 type Grades = Record<string, string>;
 interface Input { englishGrades?: Grades; koreanGrades?: Grades; socialGrades?: Grades; attendance?: Record<string, number>; schoolViolence?: string }
-interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; created_at: string; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; cards: Card[]; input?: Input; report: string } }
+interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; created_at: string; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; owner_ask?: boolean; cards: Card[]; input?: Input; report: string } }
 
 /** 다시 보내기 열쇠(항목 128, shared/core/resend) */
 const KEYS = sendKeys();
@@ -111,6 +112,7 @@ export function foPart(app: App, id: string): StuPart {
       <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
         <h2 style="margin:0;font-size:var(--fs-l)">${cur ? html`생기부 점수 <b>${noPic(B.data.list.find((x) => x.id === cur.id)?.text ?? String(cur.total))}</b>${B.data.list.find((x) => x.id === cur.id)?.alert ? html` ${ALERT}` : nothing}` : "아직 점수 기록이 없습니다"}
           <span class="note" style="font-weight:400"> · 160점 만점 · 3학년 1학기까지${cur ? html` · ${dt(ymdhm(cur.created_at))} 기록` : nothing}</span></h2></div></div>
+      ${cur?.owner_ask ? askNote() : nothing}
       ${cur?.missing_terms ? missingNote() : nothing}
       ${foRecordCard(app, id)}
       ${cur ? cardsView(cur.cards, B.data.admin === true) : nothing}
@@ -218,7 +220,7 @@ async function save(app: App, id: string): Promise<void> {
     B.st = "saved"; B.msg = `점수를 저장했습니다: ${noPic(r.text)}`; toast(`점수를 저장했습니다: ${noPic(r.text)}`, "ok");
     if (L.data) void loadList(app);
     B.dirty = more(); B.fresh = false; // 칸의 값 = 방금 저장한 값(저장하는 동안 더 고쳤으면 아직 저장 전)
-    if (B.dirty) { B.st = ""; B.msg = MORE; toast(MORE); }
+    if (B.dirty) { B.st = ""; B.msg = MORE; toast(MORE, "warn"); }
     await load(app, id);
   } catch (e) { const m = errMsg(e); if (!gone()) { B.st = "failed"; B.msg = m; } toast(m, "bad"); } finally { B.busy = false; app.redraw(); }
 }

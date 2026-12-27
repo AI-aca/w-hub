@@ -12,7 +12,7 @@ import { qtip } from "../../shared/ui/qtip";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { calcOf, type ExamRow, labelOf, loadList, M, type Sheet, visible } from "./state";
-import { normCenter, parseTool, type ToolExam, toolSheets } from "./tool";
+import { normCenter, type OddCell, readTool, type ToolExam, toolSheets } from "./tool";
 import { mockHref } from "./cond";
 import "./report.css";
 
@@ -21,7 +21,7 @@ interface Check {
   new_takers?: number; untouched?: number; blank_kept?: number; cells?: number; changes?: number; errors: string[]; notes: string[]; max_cells: number;
   centers?: { text: string; name: string; kind: string; n: number }[];
 }
-interface Pend { file: string; p?: ToolExam; err?: string; subj: "both" | "math" | "sci"; center: string; check?: Check; checking?: boolean; done?: string }
+interface Pend { file: string; p?: ToolExam; /** 숫자로 읽지 못했거나 빈칸으로 본 글(tool.ts readTool) */ odd?: OddCell[]; err?: string; subj: "both" | "math" | "sci"; center: string; check?: Check; checking?: boolean; done?: string }
 const P = { list: [] as Pend[], running: false };
 
 /** 나눠 넣기의 센터 [맞춰 볼 글자(normCenter — 서버와 같은 규칙), 파일에 적힌 이름 그대로]. 표기만 다른 것(띄어쓰기 · 끝의 '센터')은 처음 나온 이름 하나로 */
@@ -38,6 +38,15 @@ function payload(x: Pend): Record<string, unknown> {
   return { file: x.file, school_year: p.year, round: p.round, title: p.config.title, items: { math: p.config.math.items, sci: p.config.sci.items },
     cutoffs: p.config.cutoffs, rows, subj: x.subj, center: x.center };
 }
+/** 고른 과목 · 센터에 드는 '빈칸이 된 글'. 이미 있는 시험은 커트라인을 넣지 않으므로 뺀다 */
+const oddOf = (x: Pend, kinds: OddCell["kind"][]): OddCell[] => (x.odd ?? []).filter((o) => kinds.includes(o.kind) && (x.subj === "both" || !o.subj || o.subj === x.subj)
+  && (!x.center || (!o.name && !o.center) || normCenter(o.center) === x.center) && !(x.check?.exists && o.what.startsWith("커트라인")));
+const lost = (x: Pend) => oddOf(x, ["bad", "noname"]);
+const oddText = (o: OddCell): string => o.kind === "noname" ? `${o.row}줄 이름 없음 · ${o.what}(${o.text})`
+  : `${o.row}줄 ${o.name ? `${o.name}${o.center ? `(${o.center})` : ""} ` : ""}${o.subj === "sci" ? "과학" : "수학"} ${o.what} ‘${o.text}’`;
+/** 읽지 못한 칸 n칸 · 이름이 없어 빠지는 줄 n줄 */
+const lostSum = (a: OddCell[]): string => { const no = a.filter((o) => o.kind === "noname").length, bad = a.length - no;
+  return [bad ? `읽지 못한 ${bad}칸은 빈칸으로 들어갑니다` : "", no ? `이름이 없는 ${no}줄은 넣지 않습니다` : ""].filter(Boolean).join(" · "); };
 async function check(app: App, x: Pend): Promise<void> {
   if (!x.p) return;
   x.checking = true; app.redraw();
@@ -48,8 +57,8 @@ async function addFiles(app: App, files: File[]): Promise<void> {
   for (const f of [...files]) {
     let x: Pend;
     try {
-      const p = parseTool(await readXlsx(new Uint8Array(await f.arrayBuffer()), (n) => n.includes("성적입력") || n.includes("성적표 출력")), f.name);
-      x = { file: f.name, p, subj: "both", center: "" };
+      const { exam: p, odd } = readTool(await readXlsx(new Uint8Array(await f.arrayBuffer()), (n) => n.includes("성적입력") || n.includes("성적표 출력")), f.name);
+      x = { file: f.name, p, odd, subj: "both", center: "" };
       P.list = P.list.filter((y) => !(y.p && y.p.year === p.year && y.p.round === p.round)); // 같은 학년도·차수는 나중 파일로(원본과 같음)
     } catch (e) { x = { file: f.name, err: errMsg(e), subj: "both", center: "" }; }
     P.list.push(x);
@@ -64,8 +73,11 @@ async function run(app: App): Promise<void> {
   const ok = P.list.filter(ready);
   if (!ok.length || P.running) return;
   const over = ok.filter((x) => x.check!.exists);
+  const miss = ok.flatMap((x) => lost(x).map((o) => ({ file: x.file, o })));
   const skip = P.list.filter((x) => x.p && !ready(x) && !x.done).length;
-  if (!(await ask("가져오기 실행", `${ok.length}개 파일을 가져옵니다(파일마다 전부 넣거나 전부 안 넣습니다).${over.length ? ` 이미 있는 ${over.map((x) => `${x.p!.year}학년도 ${x.p!.round}차`).join(", ")}는 점수를 덮어씁니다(바뀐 칸은 [바뀐 내역]에 남아 되돌릴 수 있음).` : ""}${skip ? ` 오류가 있는 ${skip}개 파일은 넣지 않습니다.` : ""}`, "가져오기"))) return;
+  const msg = `${ok.length}개 파일을 가져옵니다(파일마다 전부 넣거나 전부 안 넣습니다).${over.length ? ` 이미 있는 ${over.map((x) => `${x.p!.year}학년도 ${x.p!.round}차`).join(", ")}는 점수를 덮어씁니다(바뀐 칸은 [바뀐 내역]에 남아 되돌릴 수 있음).` : ""}${skip ? ` 오류가 있는 ${skip}개 파일은 넣지 않습니다.` : ""}`;
+  if (!(await ask("가져오기 실행", miss.length ? html`<p style="margin-top:0">${msg}</p><p><b>${lostSum(miss.map((m) => m.o))}</b>(이미 점수가 있는 칸은 그 점수 그대로). 점수로 넣으려면 [취소]한 뒤 엑셀을 고쳐 다시 고르세요.</p>
+    <div class="note" style="max-height:200px;overflow:auto">${miss.map((m) => html`<div>${ok.length > 1 ? `${m.file} · ` : ""}${oddText(m.o)}</div>`)}</div>` : msg, miss.length ? "그래도 가져오기" : "가져오기"))) return;
   P.running = true; app.redraw();
   let n = 0;
   try {
@@ -124,25 +136,34 @@ function statusOf(x: Pend): TemplateResult {
   return html`${c.exists === undefined ? nothing : c.exists ? html`<span class="chip warn">덮어쓰기</span>` : html`<span class="chip ok">새로 추가</span>`}
     ${c.cells != null ? html`<div class="ok2">넣을 칸 ${c.cells.toLocaleString()} / ${c.max_cells.toLocaleString()} · 바뀌는 칸 ${c.changes} · 명부 학생 ${c.reg}명${c.keep ? ` · 보존용 기록 ${c.keep}줄` : ""}${c.new_takers ? ` · 새 응시 줄 ${c.new_takers}` : ""}${c.blank_kept ? ` · 빈칸이라 기존 점수 그대로 ${c.blank_kept}칸` : ""}</div>` : nothing}
     ${c.notes.map((n) => html`<div class="ok2">${n}</div>`)}
+    ${oddView(x)}
     ${c.errors.map((n) => html`<div class="err">✕ ${n}</div>`)}`;
+}
+
+/** 빈칸이 된 글: 읽지 못한 칸 · 이름 없는 줄은 하나씩, 안 봄으로 적은 글은 수만 */
+function oddView(x: Pend): TemplateResult {
+  const a = lost(x), b = oddOf(x, ["blank"]);
+  return html`${a.length ? html`<div class="err" data-testid="mock-odd">${lostSum(a)}. 점수로 넣으려면 엑셀을 고쳐 다시 고르세요.${a.slice(0, 5).map((o) => html`<div>${oddText(o)}</div>`)}
+      ${a.length > 5 ? html`<details><summary>나머지 ${a.length - 5}개</summary>${a.slice(5).map((o) => html`<div>${oddText(o)}</div>`)}</details>` : nothing}</div>` : nothing}
+    ${b.length ? html`<div class="ok2" data-testid="mock-absent">안 본 것으로 적은 글(${[...new Set(b.map((o) => o.text))].slice(0, 5).join(", ")}) ${b.length}칸은 빈칸으로 봅니다.</div>` : nothing}`;
 }
 
 export function manageMain(app: App): TemplateResult {
   const list = M.list ?? [];
-  const adm = can(app, "scores_mock", "admin");
+  const ed = can(app, "scores_mock", "editor"), adm = can(app, "scores_mock", "admin");
   const ys = [...new Set(list.map((e) => e.school_year))].sort((a, b) => b - a);
   // 표 안 할 일은 한 모양(btn sm) — 삭제만 틀의 지우기 색(.bad). 화면 제목과 같은 카드 제목은 뺌(항목 117 총괄 판정 msg_d25bb3d6a1a7)
   return html`<div class="content">
     <div class="card" style="margin-bottom:14px"><div class="cb">
-      ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>고친 때</th><th>고친 사람</th><th>성적 입력</th>${adm ? html`<th>설정</th>` : nothing}<th>입력 양식</th>${adm ? html`<th>삭제</th>` : nothing}</tr></thead><tbody>
+      ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>고친 때</th><th>고친 사람</th><th>성적 입력</th>${ed ? html`<th>설정</th>` : nothing}<th>입력 양식</th>${adm ? html`<th>삭제</th>` : nothing}</tr></thead><tbody>
         ${ys.map((y) => list.filter((e) => e.school_year === y).sort((a, b) => a.round - b.round).map((e, i) => html`<tr>
           <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
           <td class="note">${dtcell(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
           <td class="act"><a class="btn sm" href=${mockHref(app, e.id, "input")} @click=${() => { M.year = e.school_year; }}>열기</a></td>
-          ${adm ? html`<td class="act"><a class="btn sm" href=${mockHref(app, e.id, "settings")} aria-label=${`${e.school_year}학년도 ${e.round}차 설정`} @click=${() => { M.year = e.school_year; }}>설정</a></td>` : nothing}
+          ${ed ? html`<td class="act"><a class="btn sm" href=${mockHref(app, e.id, "settings")} aria-label=${`${e.school_year}학년도 ${e.round}차 설정`} @click=${() => { M.year = e.school_year; }}>설정</a></td>` : nothing}
           <td class="act"><button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내보내기" @click=${() => exportExam(e)}>입력 양식 내보내기</button></td>
           ${adm ? html`<td class="act"><button class="btn sm bad" ?disabled=${DEL.busy} @click=${() => del(app, e)}>삭제</button></td>` : nothing}</tr>`))}
-      </tbody></table></div>` : html`<div class="empty">아직 시험이 없습니다.${adm ? " 오른쪽 위 [+ 새 시험 만들기]로 만들거나, 아래 [엑셀 파일 고르기]로 기존 성적입력 툴 엑셀을 가져오세요." : " 시험은 관리 권한으로 만듭니다."}</div>`}
+      </tbody></table></div>` : html`<div class="empty">아직 시험이 없습니다.${adm ? " 오른쪽 위 [+ 새 시험 만들기]로 만들거나, 아래 [엑셀 파일 고르기]로 기존 성적입력 툴 엑셀을 가져오세요." : ed ? " 오른쪽 위 [+ 새 시험 만들기]로 만드세요." : " 시험은 입력 권한이 있는 분이 만듭니다."}</div>`}
       <p class="note" style="margin:var(--sp-2) 0 0">입력 양식 · 결과 엑셀 ${qtip("입력 양식 내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내보내기(다시 가져오면 같은 시험). 계산 결과는 [종합성적]·[순위별 정리]의 [엑셀로 내보내기]로 받습니다. 보존용 기록은 '과거 자료 보기'를 켰을 때만 들어갑니다.")}</p>
     </div></div>
     ${adm ? html`<div class="card mk-imp"><div class="ch"><h3>엑셀 가져오기 <span class="note" style="font-weight:400">관리 전용</span></h3></div><div class="cb">

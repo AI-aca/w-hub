@@ -43,13 +43,13 @@ function dropToast(el: HTMLElement, now = false): void {
  *  성공·보통 알림에 단추가 있으면 누를 틈을 주려고 두 배 오래 보인다(올리거나 커서가 들어오면 멈춤은 같음 — 본문을 오래 가리지 않게 세 배에서 줄임).
  *  keep = 꼭 봐야 하는 알림(예: [되돌리기] 단추) — 새 알림·화면 옮김에 접히지 않고 시간이 지나도 남아 [닫기]까지 보인다 */
 export interface ToastOpt { away?: boolean; act?: { label: string; run: () => void }; keep?: boolean }
-export function toast(msg: string, kind: "" | "ok" | "bad" = "", o: ToastOpt = {}): void {
+export function toast(msg: string, kind: "" | "ok" | "warn" | "bad" = "", o: ToastOpt = {}): void {
   if (holding) { try { const a = JSON.parse(sessionStorage.getItem(HELD) ?? "[]") as unknown[]; a.push([msg, kind]); sessionStorage.setItem(HELD, JSON.stringify(a.slice(-5))); } catch { /* 저장 불가 브라우저 */ } }
   const box = document.getElementById("toasts");
   if (!box) return;
   // 단추가 있거나 꼭 볼 알림은 알림 상자에만, 그 밖의 실패는 창 안에 보였으면 거기에만
   if (kind === "bad" && !o.away && !o.act && !o.keep && dialogError(msg, (m) => toast(m, "bad"))) return;
-  if (kind === "ok" && !o.away) dialogSaved();
+  if ((kind === "ok" || kind === "warn") && !o.away) dialogSaved(); // warn = 저장은 됐지만 저장하는 동안 더 고친 것이 남음(typed_more.ts) — 누른 때의 값까지만 저장된 것으로
   if (!box.matches(":popover-open")) raiseToasts(); // 처음 한 번(맨 위 층에 올림)
   else placeToasts(); // 창 아래 단추 줄이 그 사이 움직였을 수 있어 자리만 다시 잼
   const live = [...box.querySelectorAll<HTMLElement>(".toast:not(.out)")];
@@ -115,10 +115,10 @@ export function bandSaid(why: string): void {
   for (const el of box.querySelectorAll<HTMLElement>(".toast.bad:not(.out):not([data-keep])")) if (!el.querySelector(".toast-act") && el.dataset.msg === why) dropToast(el, true);
 }
 /** 앞서 난 실패 알림 가운데 글이 prefix 로 시작하는 것을 접는다 — 다시 하기가 성공하면 '…하지 못했습니다' 알림이 성공 알림 옆에 남지 않게(항목 150 실제 AI 확인 12-22) */
-export function clearToast(prefix: string): void {
+export function clearToast(prefix: string, any = false): void {
   const box = typeof document !== "undefined" ? document.getElementById("toasts") : null;
   if (!box) return;
-  for (const el of box.querySelectorAll<HTMLElement>(".toast.bad:not(.out)")) if ((el.dataset.msg ?? "").startsWith(prefix)) dropToast(el, true);
+  for (const el of box.querySelectorAll<HTMLElement>(any ? ".toast:not(.out)" : ".toast.bad:not(.out)")) if ((el.dataset.msg ?? "").startsWith(prefix)) dropToast(el, true);
   restack(box);
 }
 /** 둘까지 보이고 나머지는 숨긴 채 맨 위 '외 n건' 한 줄로 묶는다. 맨 뒤(방금 난) 알림은 늘 보인다 — 실패 알림 둘이 남아 있어도 새 성공 알림이 숨지 않게(#280 CI naesin_ai 270).

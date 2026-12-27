@@ -12,7 +12,7 @@ import { saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { busy, dropCalc, type Item, labelOf, loadList, loadSheet, M, saving, type Sheet, type Subj, SUBJ_KO, type Taker } from "./state";
-import { askConflict } from "../../shared/ui/conflict";
+import { askCell } from "../../shared/ui/conflict";
 
 export const D = drafts();
 export const UI = { pend: 0, saved: "", failed: false };
@@ -120,11 +120,11 @@ export async function saveCell(app: App, aid: number, subj: Subj, idx: number, r
   if (!s || !t || !s.items[subj][idx]) return;
   touch(aid);
   const it = s.items[subj][idx], key = keyOf(t, it), raw = raw0.trim();
-  const before = (subj === "math" ? t.m : t.s)[idx];
+  const before = (subj === "math" ? t.m : t.s)[idx], from = D.from(key); // from = 쓰기 시작할 때 보이던 글
   const c = checkScore(raw, it.max);
   if (!c.ok) { D.drop(key); toast(`${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번: ${c.err}이라 저장하지 않았습니다.`, "bad"); app.redraw(); return; }
   if (c.v === before && !RQ.has(key)) { D.drop(key); app.redraw(); return; }
-  const q: Q = { key, app, aid: t.id, iid: it.id!, label: `${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번`, raw, before: (RQ.current(key)?.before as number | null | undefined) ?? before, ...RQ.stamp(), exam: M.id, fails: 0, ver: 0, tried: [] };
+  const q: Q = { key, app, aid: t.id, iid: it.id!, label: `${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번`, raw, before: (RQ.current(key)?.before as number | null | undefined) ?? (from === undefined ? before : from === "" ? null : Number(from)), ...RQ.stamp(), exam: M.id, fails: 0, ver: 0, tried: [] };
   await sendQ(q);
 }
 async function sendQ(q: Q): Promise<void> {
@@ -152,9 +152,9 @@ export async function grade(app: App, aid: number, g: string): Promise<void> {
 async function conflict(q: Q, r: CellRes): Promise<void> {
   if (q.iid) setVal(q.aid, q.iid, r.value as number | null);
   touch(q.aid); q.app.redraw();
-  const theirs = r.value == null || r.value === "" ? "빈칸" : String(r.value), mine = q.raw || "빈칸";
-  const a = await askConflict(`${personName(r.by, r.by_name, q.app.me.user) || "다른 분"}이(가) ${q.label}${q.iid ? " 점수를" : "을"} "${theirs}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
-    { mine: `내 값(${mine})으로 바꾸기`, keep: `${theirs} 그대로 두기` });
+  const theirs = r.value == null || r.value === "" ? "빈칸" : String(r.value);
+  const a = await askCell({ who: personName(r.by, r.by_name, q.app.me.user), what: `${q.label}${q.iid ? " 점수" : ""}`, theirs, mine: q.raw });
+  q.app.redraw(); // 머리의 저장 표시
   const s = M.sheet; // 창을 보는 사이 5초 확인이 자료를 새로 받아 바꿔 놓으므로 답한 뒤의 자료를 쓴다(앞 자료와 견주면 [내 값으로 바꾸기]가 말없이 안 먹힘)
   if (!a || !s || M.id !== q.exam) return;
   if (!q.iid) { await grade(q.app, q.aid, q.raw); return; }

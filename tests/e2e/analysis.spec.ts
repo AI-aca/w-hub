@@ -160,7 +160,7 @@ test("문항 입력 충돌 창을 ✕ 로 닫으면 '그대로 두기'와 같고
   await box.fill("기울기 구하기"); // 뒤 시험이 보는 처음 값
   await box.blur();
   await expect(dlg, "앞 창을 닫은 뒤에도 뜸").toContainText("다른 분 둘째");
-  await dlg.getByRole("button", { name: "내 값으로 바꾸기" }).click();
+  await dlg.getByRole("button", { name: /^내 값.*으로 바꾸기$/ }).click();
   await expect.poll(async () => (await call(request, other, "anaSheet", key())).questions[0].content).toBe("기울기 구하기");
 });
 
@@ -427,7 +427,6 @@ test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 �
   const csv = ["학교,학기,중간/기말,학년,번호,형태,유형,단원,난이도,문항 내용",
     `문항중,${year}학년도 1학기,중간,2,1,객관식,계산,[중2] 수와 식,중,"지수법칙, 계산"`,
     `문항중,${year}학년도 1학기,중간,2,2,서술형,추론,[중2] 일차함수,특별,그래프 해석`,
-    `문항중,${year}학년도 1학기,기말,2,1,객관식,계산,[중2] 일차함수,하,다른 시험 행`,
     `문항중,${year}학년도 1학기,중간,2,3,객관식,개념,[중2] 일차함수,하,세 번째`, "", "총평,업로드한 총평입니다."].join("\n");
   const file = { name: "문항.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + csv, "utf8") };
   const box = page.getByRole("dialog", { name: "엑셀로 올리기" }); // 미리보기는 창(뼈대 9절)

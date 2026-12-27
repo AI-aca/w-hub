@@ -36,7 +36,7 @@ test.afterAll(async () => {
 /** 진단 하나(파일 줄 + 진단 결과)를 시험 DB 에 가상 값으로 — 서버의 생기부 올리기·진단이 할 일 */
 async function fakeDiag(sid: string, file: string): Promise<void> {
   const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
-    values (${sid}, 'C', ${`${sid}/1_C_${file}.pdf`}, ${`[생기부] ${file} 2학년 2학기까지.pdf`}, 512345, '가상 생기부 글자', now(), 'owner@test.kr', now()) returning id`;
+    values (${sid}, 'C', ${`${sid}/1_C_${file}.pdf`}, ${`[생기부] ${file} 2학년 2학기까지.pdf`}, 512345, '가상 생기부 글자 ' || (select name from people.students where id = ${sid}::uuid), now(), 'owner@test.kr', now()) returning id`;
   await db`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, extracted_json, scores_json, advice_json, model, created_by, created_by_role, created_at)
     values (${sid}, ${f.id}, 'C', ${sc.currentTotal}, ${sc.gate.status}, '{}'::jsonb, ${db.json(sc as never)}, ${db.json({ summary: "가상 종합 의견입니다." })}, 'test-model', 'owner@test.kr', 'admin', now())`;
 }

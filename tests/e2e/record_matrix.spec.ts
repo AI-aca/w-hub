@@ -80,7 +80,7 @@ test("준비: 권한 셋(관리 · 편집 · 보기) · 학생 다섯 종류 —
   }
   // 학기마다 글이 다른 생기부 넷(예상질문이 어느 학기 생기부를 읽었는지 가리려고)
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text, parsed_at, uploaded_by, uploaded_at) values ${KIDS.flatMap((x) => STAGES.map((st, i) =>
-    `('${S.sid[x.k]}', '${st}', '${S.sid[x.k]}/mx_${st}.pdf', '가상표 ${TERM[st]}.pdf', '가상글 ${TERM[st]}', now(), '${OW}', now() - interval '${9 - i} hour')`)).join(", ")}`);
+    `('${S.sid[x.k]}', '${st}', '${S.sid[x.k]}/mx_${st}.pdf', '가상표 ${TERM[st]}.pdf', '가상글 ${TERM[st]} ${x.name}', now(), '${OW}', now() - interval '${9 - i} hour')`)).join(", ")}`);
 });
 
 test("학생 다섯 종류 × 반영 학기 넷 = 20칸: 진단 → 결과표 3종 → 점수 근거 30개, 관리 · 편집 · 보기 권한마다", async ({ request }) => {
@@ -234,9 +234,9 @@ test("빠진 학기(시작 전): 고른 학기보다 PDF 의 학기가 모자라
   // 글자가 든 진짜 PDF(2학년까지)
   const mk = await browser.newPage();
   await mk.setContent("<p>[1학년] 가상 교과 글</p><p>[2학년] (1학기)수학: 가상 (2학기)수학: 가상</p>");
-  const buffer = await mk.pdf();
-  await mk.close();
   const sid = S.sid["나중에 입시 등록"], name = KIDS[4].name;
+  const buffer = Buffer.concat([await mk.pdf(), Buffer.from(`\n% ${name}`)]); // 가짜 AI 는 PDF 의 글자를 그대로 돌려준다 → 이름 확인을 지나게 학생 이름을 끝에 붙임
+  await mk.close();
   await openAs(page, OW, rec(sid), SLOW);
   const n = await histN(page);
   await page.getByRole("button", { name: "생기부 다시 올리기" }).click();
@@ -257,7 +257,7 @@ test("빠진 학기(시작 전): 고른 학기보다 PDF 의 학기가 모자라
   await expect(hist(page).first()).toContainText("2-2까지");
 
   // 이미 올려 둔 파일: 서버가 글자로 바꾼 글을 보고 알림 → 다시 고르기 = 다시 올리기 창 · 그대로 진행 = 진단
-  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text, parsed_at, uploaded_by) values ('${sid}', 'ALL', '${sid}/mx_short.pdf', '가상표 모자람.pdf', '[1학년] 가상 [2학년] 가상', now(), '${OW}')`);
+  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text, parsed_at, uploaded_by) values ('${sid}', 'ALL', '${sid}/mx_short.pdf', '가상표 모자람.pdf', '[1학년] 가상 [2학년] 가상 ' || (select name from people.students where id = '${sid}'), now(), '${OW}')`);
   await page.reload();
   const line = page.getByLabel("올린 생기부").locator("tbody tr").filter({ hasText: "가상표 모자람.pdf" });
   await line.getByRole("button", { name: "진단", exact: true }).click({ timeout: SLOW });

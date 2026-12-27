@@ -11,7 +11,7 @@ import { drafts } from "../../../shared/ui/drafts";
 import { calm, cursorIn, cursorTo, idleSave } from "../../../shared/ui/row_carry";
 import { saveState } from "../../../shared/ui/save_state";
 import { ask, errMsg, openChoice, toast } from "../../../shared/ui/ui";
-import { askConflict } from "../../../shared/ui/conflict";
+import { askCell } from "../../../shared/ui/conflict";
 import { type App, can } from "../../../shell/app";
 import { busy, dropRow, examId, keyOf, loadList, loadMarks, loadSheet, myRev, N, putRow, type Row, saving } from "./state";
 
@@ -97,16 +97,22 @@ export function naesinSave(app: App) {
 export async function saveCell(app: App, aid: number, f: Field, raw: string): Promise<void> {
   const r = N.sheet?.rows.find((x) => x.id === aid);
   if (!r) return;
-  const key = cellKey(aid, f), v = clean(f, raw);
-  if (f === "score") BAD.delete(key);
+  const key = cellKey(aid, f), v = clean(f, raw), bad = f === "score" ? BAD.get(key) : undefined;
+  if (bad) BAD.delete(key);
   CARRY.drop(key);
   if (v === shown(r, f) && !RQ.has(key)) { D.drop(key); app.redraw(); return; }
-  await sendCell(cellQ(app, examId(), r, f, v, RQ.stamp()));
+  await sendCell(cellQ(app, examId(), r, f, v, RQ.stamp(), bad));
 }
 const clean = (f: Field, raw: string) => (f === "teacher_name" ? raw.replace(/\s+/g, "") : raw.trim());
-function cellQ(app: App, exam: number, r: Row, f: Field, v: string, st: { tok: string; ws: string }): Q {
+/** 고치기 전 값 = 쓰기 시작할 때 이 칸에 보이던 값(쓰는 동안 다른 분이 바꿔 새로 실려 온 값이 아니라). 틀린 점수라 안 저장된 칸이면 그때 저장돼 있던 값 */
+function fromOf(r: Row, f: Field, key: string, bad?: { raw: string; base: string }): string | number | null {
+  const d = D.from(key), g = f === "grade_at" && d ? r.level + d : d, t = bad && g === bad.raw ? bad.base : g; // 학년 칸은 숫자만 그린다(저장된 값은 '중2')
+  if (t === undefined || t === shown(r, f)) return before(r, f);
+  return f === "score" ? (t === "" ? null : Number(t)) : f === "school_id" ? Number(t) : t;
+}
+function cellQ(app: App, exam: number, r: Row, f: Field, v: string, st: { tok: string; ws: string }, bad?: { raw: string; base: string }): Q {
   const key = `${exam}:${r.id}:${f}`;
-  return { key, app, aid: r.id, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: (RQ.current(key)?.before as string | number | null | undefined) ?? before(r, f), ...st, exam, fails: 0 };
+  return { key, app, aid: r.id, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: (RQ.current(key)?.before as string | number | null | undefined) ?? fromOf(r, f, key, bad), ...st, exam, fails: 0 };
 }
 async function sendCell(q: Q): Promise<void> {
   const { key, app } = q;
@@ -149,9 +155,9 @@ function theirs(r: Row, f: Field): string {
 async function conflict(q: Q, r: CellRes): Promise<void> {
   if (r.deleted) { toast(`다른 분이 ${label(r.row)} 학생 줄을 삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.`, "bad"); dropRow(q.aid); q.app.redraw(); return; }
   putRow(r.row); q.app.redraw();
-  const t = theirs(r.row, q.field), mine = q.field === "school_id" || q.field === "student_id" ? "내가 고른 값" : q.raw || "빈칸";
-  const a = await askConflict(`${r.row.by_name || r.row.updated_by || "다른 분"}이(가) ${label(r.row)} 학생의 ${FIELD_KO[q.field]}을(를) "${t || "빈칸"}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
-    { mine: `내 값(${mine})으로 바꾸기`, keep: `${t || "빈칸"} 그대로 두기` });
+  const mine = q.field === "school_id" ? N.boot?.schools.find((s) => String(s.id) === q.raw)?.name ?? "내가 고른 학교" : q.field === "student_id" ? "내가 고른 학생" : q.raw;
+  const a = await askCell({ who: r.row.by_name || r.row.updated_by, what: `${label(r.row)} ${FIELD_KO[q.field]}`, theirs: theirs(r.row, q.field), mine });
+  q.app.redraw(); // 머리의 저장 표시
   if (a) await saveCell(q.app, q.aid, q.field, q.raw);
 }
 

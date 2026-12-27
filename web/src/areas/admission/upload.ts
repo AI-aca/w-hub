@@ -16,6 +16,7 @@ import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, o
 import { STAGES_A } from "./stagepick";
 import { aiWhy, blockOf } from "./ailock";
 import { aiStarting, startOnce } from "./recview";
+import { ownerOk } from "./owner";
 import { askShort, fileShortTerms } from "./termcheck";
 
 const MAX = 18 * 1024 * 1024;
@@ -113,7 +114,7 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
       sent = { file, sid, stage, diagnose, path: p.path };
     }
     uploading = false;
-    const r = await api<{ job_id: string | null; again?: boolean }>("admRecordAdd", { student_id: sid, stage, path: sent.path, diagnose });
+    const r = await api<{ job_id: string | null; again?: boolean }>("admRecordAdd", { student_id: sid, stage, path: sent.path, diagnose, src_name: file.name });
     sent = null;
     Object.assign(u, { open: false, stage: "", file: null, busy: "" });
     toast(r.again ? "이미 올라간 파일입니다(앞서 보낸 것이 들어가 있었습니다). 이어서 진행합니다." : diagnose ? "올렸습니다. 진단을 시작했습니다." : "올렸습니다. 글자로 바꾸기를 시작했습니다.", "ok");
@@ -127,6 +128,16 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
   }
   uploading = false;
   app.redraw();
+}
+
+/** 파일 줄의 [맞음, 그대로 사용](owner.ts) — 남긴 뒤 이 학생 자료를 새로 읽어 [진단]이 나오게 */
+export function ownFile(app: App, f: FileRow): Promise<void> {
+  return startOnce(app, async () => {
+    if (!D.data || !await ownerOk(f.id, f.read_name, D.data.student.name)) return;
+    if (D.job?.result?.owner_ask) D.job = null;
+    await loadStudent(app, D.id);
+    app.redraw();
+  });
 }
 
 type Started = { job_id: string; running?: boolean; short_terms?: undefined } | { short_terms: string[]; stage: Stage };
@@ -206,7 +217,8 @@ export function diagLatest(app: App, sid: string): Promise<void> {
     try {
       const d = await api<StudentResp>("admStudent", { student_id: sid });
       const f = d.files.filter((x) => x.has_text && !x.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
-      if (f) {
+      if (f?.check === "ask") toast("올린 생기부의 이름 확인이 필요합니다. 파일 줄에서 확인한 뒤 진단해 주세요.", "bad");
+      else if (f) {
         const r = await startChecked(app, sid, label(d.student), { record_file_id: f.id, diagnose: true });
         if (!r) return;
         toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : app.ws === "yonsei" ? "진단을 시작했습니다. 1~3분 걸립니다." : "진단을 시작했습니다.", "ok");
@@ -229,7 +241,7 @@ export function watchJob(app: App, id: string): void {
     D.job = j;
     if (j.status === "done" || j.status === "failed" || j.status === "stopped") {
       D.jobStop = null;
-      if (j.status === "done") toast(j.message, "ok"); else toast(j.error || j.message, "bad");
+      if (j.status === "done") toast(j.message, j.result?.owner_ask ? "bad" : "ok"); else toast(j.error || j.message, "bad");
       await loadStudent(app, sid);
       const did = Number(j.result?.diagnosis_id ?? 0);
       // 작업공간 B 의 AI 자동 채점 결과는 [생기부 채점] 화면이 새로 읽는다(foreign_basis.ts) — 400점 진단 요약은 없음
@@ -292,10 +304,10 @@ export function jobCard(app: App): TemplateResult {
   const j = D.job!, end = j.status === "done" || j.status === "failed";
   const pct = end ? 1 : Math.min(0.95, (j.step + 0.5) / Math.max(1, j.steps));
   const since = j.started_at && j.now ? Math.max(0, Math.round((Date.parse(j.now) - Date.parse(j.started_at)) / 1000)) : 0;
-  const head = j.status === "done" ? "끝났습니다" : j.status === "failed" ? "멈췄습니다" : "진행 중";
+  const hold = !!j.result?.owner_ask, head = hold ? "확인 필요" : j.status === "done" ? "끝났습니다" : j.status === "failed" ? "멈췄습니다" : "진행 중";
   return html`<div class="card" style="margin-bottom:12px" aria-label="작업 진행" role="status"><div class="cb">
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <span class=${j.status === "done" ? "chip ok" : j.status === "failed" ? "chip bad" : "chip info"}>${head}</span>
+      <span class=${hold ? "chip warn" : j.status === "done" ? "chip ok" : j.status === "failed" ? "chip bad" : "chip info"}>${head}</span>
       <b>${j.status === "failed" ? j.error || j.message : j.message}</b>
       ${!end && since ? html`<span class="note">${Math.floor(since / 60)}분 ${since % 60}초 지남</span>` : nothing}
       <div class="sp" style="flex:1"></div>

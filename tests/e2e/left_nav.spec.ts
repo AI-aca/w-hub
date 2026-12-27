@@ -118,7 +118,7 @@ for (const M of MENUS) {
   });
 }
 
-/** 원장 밖의 계정(검수 L-5): 입력·열람 = 묶음 제목은 그대로, 아래 칸('OO 설정')은 없음 / 묶음 하나뿐 = 제목 없이 상자 하나(항목 117 점검 21) */
+/** 원장 밖의 계정(검수 L-5): 묶음 제목은 그대로, 아래 칸('모의고사 설정')은 입력부터(12-28) · 열람은 없음 / 묶음 하나뿐 = 제목 없이 상자 하나(항목 117 점검 21) */
 async function account(rq: APIRequestContext, email: string, memberships: Record<string, unknown>[]) {
   const tk = async (e: string) => {
     const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(e)}&name=${encodeURIComponent(e)}`)).text();
@@ -129,7 +129,7 @@ async function account(rq: APIRequestContext, email: string, memberships: Record
   expect(r.ok, `${email} 계정`).not.toBe(false);
 }
 for (const [who, role] of [["입력", "editor"], ["열람", "viewer"]] as const) {
-  test(`모의고사 ${who} 계정: 묶음 제목은 그대로 · 아래 칸(설정) 없음`, async ({ page, request }) => {
+  test(`모의고사 ${who} 계정: 묶음 제목은 그대로 · 아래 칸(설정) ${role === "editor" ? "있음" : "없음"}`, async ({ page, request }) => {
     const email = `ln-${role}@test.kr`;
     await account(request, email, [{ workspace_id: "weiz", area: "scores_mock", role, center_ids: null }]);
     await prepare(page);
@@ -139,9 +139,10 @@ for (const [who, role] of [["입력", "editor"], ["열람", "viewer"]] as const)
     const nav = page.getByRole("navigation", { name: "모의고사 화면" }), M = MENUS[0];
     await expect(nav.locator(".grp")).toHaveText(M.groups.map(([g]) => g));
     for (const [g, items] of M.groups) await expect(nav.getByRole("group", { name: g, exact: true }).locator("a.item")).toHaveCount(items.length);
-    await expect(nav.locator(".s3 a")).toHaveCount(0); // 설정 줄 없음
+    const set = role === "editor" ? 1 : 0; // 모의고사 설정은 입력 권한부터
+    await expect(nav.locator(".s3 a")).toHaveCount(set);
     await expect(nav.getByRole("button", { name: "사용 안내" })).toHaveCount(0); // [사용 안내]는 위 띠 단추 하나(항목 117 — 같은 곳으로 가는 두 번째 길 없음)
-    await expect(nav.getByRole("link", { name: M.bottom[0] })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: M.bottom[0] })).toHaveCount(set);
   });
 }
 test("묶음 하나뿐인 계정(내신 성적만): 묶음 제목 없이 상자 하나에 줄 5개(항목 117 점검 21)", async ({ page, request }) => {

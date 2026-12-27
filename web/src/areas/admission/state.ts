@@ -20,7 +20,7 @@ export const GATE_CLS: Record<Exclude<Gate, "">, string> = { pass: "chip ok", wa
 export const gateOf = (g: { status: Exclude<Gate, "">; counted: number }): Exclude<Gate, ""> => (g.status === "pass" && !g.counted ? "blank" : g.status);
 export const GATE_BLANK = "반영할 과목 성취도를 찾지 못해 내신 관문을 판단하지 않았습니다. 생기부에 성적이 있는지 확인해 주세요.";
 
-export interface Last { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string }
+export interface Last { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; owner_ask?: boolean }
 export interface Row {
   track_id: number; student_id: string; name: string; name_no: number; center_id: number | null; school_name: string;
   school_year: number; track_status: "active" | "done"; student_status: string; files: number; last: Last | null;
@@ -47,9 +47,11 @@ export interface Reg { id: number; school_year: number; status: "active" | "done
 /** 생기부 AI 작업 판정(서버 recordReady): parse = 글자로 바꾸기(올리기 포함) · diag = 글자가 있는 파일의 진단(B: 자동 채점). 옛 서버는 없음 */
 export interface RecordReady { parse: AiBlock | null; diag: AiBlock | null }
 export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[]; ready?: RecordReady }
-export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number;
+/** 이름 · 학교 확인(서버 lib/admission_owner.ts): ask = 확인 필요(진단 · 예상질문에 쓰지 않음) · yes = 선생님이 맞다고 함. 옛 서버는 칸이 없음 */
+export interface OwnerInfo { check?: "" | "ok" | "ask" | "yes"; check_why?: string; read_name?: string; src_name?: string; check_by?: string; check_at?: string | null }
+export interface FileRow extends OwnerInfo { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number;
   /** 작업공간 B: 바꾼 글자가 진단 최소(100자)보다 짧음 — [진단] 대신 까닭(서버 막이는 그대로) */ short_text?: boolean }
-export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string; missing_terms?: boolean;
+export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string; missing_terms?: boolean; owner_ask?: boolean;
   /** 고른 반영 학기인데 생기부에 수학·과학 성적이 없는 학기(그 학기는 만점으로 셈) */ no_terms?: string[] }
 /** 성적이 빠진 학기 알림 글(진단 이력 · 결과 요약 · 점수 근거가 같은 말) */
 export const noTermText = (ts: string[]): string => `${ts.join(" · ")} 수학·과학 성적이 생기부에 없어 그 학기를 만점으로 본 점수입니다. 그 학기까지 적힌 생기부인지 확인하고, 아니면 반영 학기를 낮추거나 새 생기부를 올려 다시 진단하세요.`;
@@ -60,7 +62,7 @@ export interface StudentResp {
 }
 export interface Job { id: string; kind: string; status: "queued" | "running" | "done" | "failed" | "stopped"; step: number; steps: number; message: string; error: string | null; result: Record<string, unknown> | null; created_at: string; started_at: string | null; finished_at: string | null; now: string }
 export interface Diag {
-  id: number; record_file_id: number | null; engine: string; stage: Stage; stage_label: string; total: number | null; created_at: string; has_advice: boolean; summary: string; no_terms?: string[];
+  id: number; record_file_id: number | null; engine: string; stage: Stage; stage_label: string; total: number | null; created_at: string; has_advice: boolean; summary: string; no_terms?: string[]; owner_ask?: boolean;
   scores: { currentTotal?: number; bestCaseTotal?: number; targetScore?: number; gapToTarget?: number; reachableTarget?: boolean; currentBand?: string; bestCaseBand?: string; areaCurrent?: number[]; areaMax?: number[] };
   gate: { status: Exclude<Gate, "">; message: string; counted: number; bCount: number; cCount: number; mathSciB: string[]; belowA: string[]; reasons: string[] } | null;
 }

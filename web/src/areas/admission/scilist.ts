@@ -226,7 +226,7 @@ export function editDialog(app: App, r: Row): void {
   };
   const inp = (lab: string, v: string, set: (x: string) => void, o: { max?: number; list?: string } = {}) => html`<label class="fld"><span>${lab}</span>
     <input aria-label=${lab} maxlength=${o.max ?? 40} list=${o.list ?? ""} .value=${v} @input=${(e: Event) => set((e.target as HTMLInputElement).value)}></label>`;
-  openDialog("입시 정보", (close, redraw) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
+  openDialog("입시 정보", (close, redraw, cancel) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} · ${cn(app, r.center_id) || "센터 없음"} — 이름·학교·센터·연락처는
       ${editStudentBtn(app, r, { dirty, close, redraw, again: (x) => editDialog(app, x), f })}</div>
     ${inp("영재학교 지원학교", f.gifted, (x) => { f.gifted = x; }, { max: 60, list: "adm-schools" })}
@@ -255,7 +255,7 @@ export function editDialog(app: App, r: Row): void {
       await copy(l.url, "새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다." + untilNote(l.until));
     }, redraw)}>새 링크 만들기</button>`}` : nothing}
     <div class="sp"></div>
-    <button class="btn" @click=${close}>닫기</button>
+    <button class="btn" @click=${cancel}>닫기</button>
     <button class="btn pri" ?disabled=${f.busy} @click=${() => run(async (send) => {
       const more = typedMore(() => [f.gifted, f.target, f.math, f.sci, f.ref, f.year]);
       const res = await send(() => api<{ unchanged?: boolean; ver?: number; track_ver?: number }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, gifted_school: f.gifted, target_school: f.target, math_teacher: f.math,

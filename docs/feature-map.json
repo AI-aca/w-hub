@@ -174,6 +174,30 @@
    ]
   },
   {
+   "action": "aiModels",
+   "area": "admin",
+   "does": "AI 기능별 모델 보기(원장 전용): 기능마다 지금 차례·옛 사이트 차례·최근 7일 실패 수, 키 값은 돌려주지 않음",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "aiModelNames",
+   "area": "admin",
+   "does": "지금 부를 수 있는 AI 모델 이름(원장 전용): 구글 모델 목록 조회, 키 값은 돌려주지 않음",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "aiModelsSave",
+   "area": "admin",
+   "does": "AI 기능별 모델 저장(원장 전용): core.settings gemini_models_<기능> 한 줄, 비우면 gemini_model 로",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "logList",
    "area": "admin",
    "does": "변경 기록",
@@ -718,7 +742,7 @@
   {
    "action": "rulesSave",
    "area": "scores_weekly",
-   "does": "평가 규칙 저장(term_id 를 주면 그 학기에만 — 0047, 없으면 과정 기준. 가중치·과제 등급표·경보 기준 묶음 + 셈 방식 셋 mock_mode avg·subject / act_mode grade·count / test_mode review·week, 복습 차수 review_n 1~20 — 보내지 않으면 지금 값 그대로). from(없어도 됨) = 화면이 연 기준, 연 뒤 바뀌었으면 409 conflict. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
+   "does": "평가 규칙 저장(term_id 를 주면 그 학기에만 — 0047, 없으면 과정 기준. 가중치·과제 등급표·경보 기준 묶음 + 셈 방식 셋 mock_mode avg·subject / act_mode grade·count / test_mode review·week, 복습 차수 review_n 1~20 · 감점 가점 points{abs·late·book·beh·act}(0048) — 보내지 않으면 지금 값 그대로). from(없어도 됨) = 화면이 연 기준, 연 뒤 바뀌었으면 409 conflict. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
    "from": [
     "참고사이트 meta/alertcfg(부원장만 수정)"
    ]
@@ -1776,6 +1800,14 @@
    "does": "일괄 올리기: 글자로 바꾼 뒤 PDF 안 이름·학교가 등록 정보와 맞는지(맞음/아님만, 글은 보내지 않음)",
    "from": [
     "생기부 진단 bulk 이름 확인(화면)"
+   ]
+  },
+  {
+   "action": "admRecordOwnerOk",
+   "area": "admission",
+   "does": "[맞음, 그대로 사용]: 학생 이름이 글에 없어 확인이 필요한 생기부를 이 학생의 것으로 확인(누가·언제 남김) — 확인 전에는 진단·예상질문에 쓰지 않음",
+   "from": [
+    "생기부 진단 bulk 맞음, 그대로 사용(화면)"
    ]
   },
   {

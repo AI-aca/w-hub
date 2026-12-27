@@ -10,7 +10,7 @@ import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, nw, toast } from "../../shared/ui/ui";
-import { askConflict } from "../../shared/ui/conflict";
+import { askCell, askConflict } from "../../shared/ui/conflict";
 import { failHere } from "../../shared/ui/net";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
@@ -143,7 +143,7 @@ async function saveCenterName(app: App, raw: string, fromVal: string, force = fa
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
       SG.center = null;
-      void askConflict(`다른 분이 학원 표시 이름을 "${r.display_name || "빈칸"}"(으)로 먼저 바꿨습니다.`, { mine: "내 이름으로 바꾸기" })
+      void askCell({ what: "학원 표시 이름", theirs: r.display_name, mine: v })
         .then((mine) => { if (mine) void saveCenterName(app, v, r.display_name, true); else { SG.st = ""; app.redraw(); } });
       return;
     }

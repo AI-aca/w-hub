@@ -115,12 +115,14 @@ test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 
   await expect(d).toHaveCount(0);
   expect(await follows(), "다시 눌러도 하나").toEqual(["가상 전화 상담"]);
   await page.reload();
-  const line = (p: Page) => low(p).first().locator(".lg-line", { hasText: "가상 전화 상담" });
+  const line = (p: Page) => low(p).first().locator(".lg-x", { hasText: "가상 전화 상담" });
   await expect(line(page), "새로 고쳐도 그대로").toBeVisible({ timeout: 45_000 });
   const b = await secondWindow(browser, "owner@test.kr", care);
   await expect(line(b)).toBeVisible({ timeout: 30_000 });
+  const recs = (p: Page) => p.getByRole("dialog", { name: /^조치 기록 보기/ });
   const del = async (p: Page) => {
-    await line(p).getByRole("button", { name: "기록 삭제" }).click();
+    if (!await recs(p).count()) await low(p).first().getByRole("button", { name: /기록 \d+건 보기$/ }).click();
+    await recs(p).getByRole("button", { name: /기록 삭제$/ }).click();
     await dlg(p, "기록 삭제").getByRole("button", { name: "삭제" }).click();
   };
   for (const how of ["500", "cut"] as const) {
@@ -129,7 +131,7 @@ test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 
     await expect.poll(() => f.hit.length).toBeGreaterThan(0);
     f.off();
     await noFalseSaved(page, /삭제했습니다/);
-    await expect(line(page).getByRole("button", { name: "기록 삭제" })).toBeEnabled();
+    await expect(recs(page).getByRole("button", { name: /기록 삭제$/ })).toBeEnabled();
   }
   expect(await follows(), "실패하는 동안 그대로").toHaveLength(1);
   await sent(page, "followupDelete", () => del(page));

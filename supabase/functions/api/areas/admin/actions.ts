@@ -1,9 +1,9 @@
 // 관리(원장 전용): 계정·영역 권한·센터·학교·강사·기록
 import { ready0044, staffTitleCol } from "../../lib/class_homeroom.ts";
 import type { Tx } from "../../lib/db.ts";
-import { actionName, actionNames, areaDetail, areaNamed, log } from "../../lib/audit.ts";
+import { actionName, actionNames, AI_CALL, areaDetail, areaNamed, log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { usableCenter } from "../../lib/centers.ts";
+import { schoolCenter, usableCenter } from "../../lib/centers.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
 import { email as cleanEmail, fail, sha256, str, strIn } from "../../lib/util.ts";
 import { boolOpt, centerStamp, escLike, optPosInt, posInt, schoolStamp, sortInt, staffStamp, stampOpt, strOpt, termsOpt, uuidIn, ymdOpt } from "../../lib/admin_check.ts";
@@ -267,7 +267,7 @@ export default [
           fail("다른 창(또는 다른 분)이 이 학교를 먼저 바꿨습니다. 내가 바꾼 것은 저장하지 않았습니다. 다시 불러온 뒤 고쳐 주세요.", 409, "conflict");
         }
       }
-      await usableCenter(tx, ws, centerId, old?.center_id ?? null);
+      await schoolCenter(tx, ws, name, centerId, old as never);
       // 내신 줄이 있는 학교는 센터·학교급을 바꾸지 못한다(내신 줄의 센터·학년과 어긋남, 작업 카드 5-B). 0014 전 DB 에서는 내신 줄이 없으므로 묻지 않는다.
       if (old && (old.center_id !== centerId || old.level !== level) && (await naesinReady(tx))) {
         const [n] = await tx`select count(*)::int as n from assess.attempts where school_id = ${id} and kind = 'naesin'`;
@@ -381,7 +381,7 @@ export default [
         from core.audit_log l
         left join core.users u on u.email = l.email
         ${beforeId != null ? tx`left join (select at, id from core.audit_log where id = ${beforeId}) cur on true` : tx``}
-        where (${act} = '' or l.action = any(${act ? actionNames(act) : [""]}))
+        where (l.action <> ${AI_CALL} or ${act} = ${AI_CALL}) and (${act} = '' or l.action = any(${act ? actionNames(act) : [""]}))
           and (${wsFilter} = '' or l.workspace_id = ${wsFilter})
           ${fromDate != null ? tx`and l.at >= (${fromDate}::date::timestamp at time zone 'Asia/Seoul')` : tx``}
           ${toDate != null ? tx`and l.at < ((${toDate}::date + 1)::timestamp at time zone 'Asia/Seoul')` : tx``}
@@ -392,7 +392,7 @@ export default [
       const has_more = fetched.length > limit;
       // 옛 이름으로 쌓인 기록은 지금 이름으로 보인다(lib/action_names.ts)
       const rows = (has_more ? fetched.slice(0, limit) : fetched).map((r) => ({ ...r, action: actionName(r.action), detail: areaDetail(r.action, r.detail) }));
-      const actions = withActions ? [...new Set((await tx`select distinct action from core.audit_log order by 1`).map((a) => actionName(a.action)))] : [];
+      const actions = withActions ? [...new Set((await tx`select distinct action from core.audit_log where action <> ${AI_CALL} order by 1`).map((a) => actionName(a.action)))] : [];
       return { ok: true, rows, actions, has_more, names: await namesIn(tx, rows) };
     },
   }),

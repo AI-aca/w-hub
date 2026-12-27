@@ -42,10 +42,15 @@ export interface EvResp {
   mock_mode: string; skips: EvSkip[];
   /** 적극성(count = 발표 횟수 · grade = 등급) · 테스트(week = 위클리테스트 · review = 복습 테스트) 셈 방식 */
   act_mode?: string; test_mode?: string;
+  /** 감점 · 가점(0048): 결석 abs · 지각 late · 교재 book · 태도 beh · 발표 act. 옛 응답에는 없음 = 고정값 */
+  points?: Points;
   /** 모의 몫이 과목마다인데 이은 모의고사에 같은 이름의 칸이 없는 과목 */
   mock_miss?: string[];
 }
 
+export interface Points { abs: number; late: number; book: number; beh: number; act: number }
+/** 정하지 않았을 때의 감점 · 가점. 서버 lib/weekly_eval.ts RULES_DEF.points 와 같은 값 */
+export const PT_DEF: Points = { abs: 5, late: 2, book: 5, beh: 3, act: 5 };
 /** 엑셀 기록표 방식(셈 방식 셋이 모두 기록표 꼴 — 빈 항목 0점)인가. 서버 lib/weekly_eval.ts sheetWay 와 같은 규칙 */
 export const sheetWay = (r: { mock_mode?: string; act_mode?: string; test_mode?: string }): boolean => r.mock_mode !== "subject" && r.act_mode !== "count" && r.test_mode !== "week";
 

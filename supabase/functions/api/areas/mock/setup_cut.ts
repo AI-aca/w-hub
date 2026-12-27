@@ -19,7 +19,7 @@ export default [
   defineAction({
     // 커트라인 칸 하나: body id · cutoff_id · field(name·math·sci) · value · from. 돌려줌: { value, cutoff, ver } · { conflict: true, value, cutoff, ver } ·
     //   줄이 없어짐 { conflict: true, deleted: true, cutoff: null, ver }. 이름을 비우면 400(줄 삭제를 쓴다).
-    name: "mockCutoffCell", who: { area: AREA, need: "admin" },
+    name: "mockCutoffCell", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       const cid = numIn(b.cutoff_id, "커트라인 줄 번호");
       if (!isCutField(b.field)) fail("커트라인 칸은 name·math·sci 입니다.");
@@ -38,7 +38,7 @@ export default [
   defineAction({
     // 커트라인 줄 더하기: body id · rows[{ name, math?, sci? }] · after_id(0 = 맨 위, 빼면 맨 끝) · client_key. 이름은 꼭(빈 줄은 두지 않음). 20줄까지.
     //   돌려줌: { cutoffs(새 줄), order, moved, ver }. client_key 가 같으면 다시 만들지 않고 { exists: true }.
-    name: "mockCutoffAdd", who: { area: AREA, need: "admin" },
+    name: "mockCutoffAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       const raw = (Array.isArray(b.rows) ? b.rows : []) as Record<string, unknown>[];
       if (!raw.length) fail("더할 커트라인 줄이 없습니다.");
@@ -76,7 +76,7 @@ export default [
 
   defineAction({
     // 커트라인 줄 삭제: body id · cutoff_id. 이름·값·자리를 바뀐 내역에 남기고 지운다. 이미 없으면 그대로 성공. 돌려줌: { order, ver }.
-    name: "mockCutoffDelete", who: { area: AREA, need: "admin" },
+    name: "mockCutoffDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       const cid = numIn(b.cutoff_id, "커트라인 줄 번호");
       const e = await examOf(tx, ws, b.id, true);
@@ -98,7 +98,7 @@ export default [
 
   defineAction({
     // 커트라인 줄 옮기기(↑·↓): body id · cutoff_id · dir · over(필수). 약속은 mockItemMove 와 같다(409 order_changed).
-    name: "mockCutoffMove", who: { area: AREA, need: "admin" },
+    name: "mockCutoffMove", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       const cid = numIn(b.cutoff_id, "커트라인 줄 번호"), over = numIn(b.over, "옆 줄 번호");
       if (b.dir !== "up" && b.dir !== "down") fail("옮길 쪽은 up 또는 down 입니다.");
@@ -118,7 +118,7 @@ export default [
     // 문항·커트라인 표에 붙여넣기(여러 칸 한 번에): body id · cells[{ table: 'item' | 'cutoff', row_id, field, value, from }](2,000칸까지, 같은 칸은 처음 것만).
     //   하나라도 틀리면 400 bad_value(배점을 줄여 넘치는 점수가 생기는 칸 포함), 그사이 다른 분이 바꾼 칸·없어진 줄이 있으면 409 cell_conflict — 아무것도 넣지 않는다.
     //   표 밖으로 넘친 줄은 화면이 mockItemAdd·mockCutoffAdd 로 만든다(저장된 줄의 칸만 받음). 돌려줌: { exam, items{math,sci}, cutoffs, ver, changed }.
-    name: "mockSetupPaste", who: { area: AREA, need: "admin" },
+    name: "mockSetupPaste", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       const raw = (Array.isArray(b.cells) ? b.cells : []) as Record<string, unknown>[];
       if (!raw.length) fail("넣을 값이 없습니다.");

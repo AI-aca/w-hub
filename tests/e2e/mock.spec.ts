@@ -159,7 +159,7 @@ test("입력: 학생 넣기 → 칸마다 자동 저장, 만점 초과 거절, �
   await loginAs(page, "mk-ed@test.kr", "입력선생");
   await page.goto("/#/weiz/mock");
   await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "성적 입력", exact: true })).toHaveClass(/on/);
-  await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "모의고사 설정", exact: true })).toHaveCount(0); // 입력 권한은 설정 탭 없음(Q-03)
+  await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "모의고사 설정", exact: true })).toBeVisible(); // 입력 권한도 설정을 엶(옛 사이트처럼)
   await page.getByRole("button", { name: "+ 학생 넣기" }).click();
   await expect(page.locator("dialog")).toContainText("모의가");
   await page.locator("dialog").getByText("모두 고르기").click();

@@ -143,7 +143,7 @@ test("작업공간 B 입시: 학생 넣기 → 생기부·진단 → 손 채점 
   await press(row(page, NAME).locator('[data-act="record-up"]'));
   const up = dlg(page, `${NAME} 생기부 올리기`);
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), press(up.getByRole("button", { name: "PDF 고르기" }))]);
-  await fc.setFiles({ name: "가상입시갑.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 " + "가상 입시 갑 생기부 영어 세특·창체·행특 글. ".repeat(8)) });
+  await fc.setFiles({ name: "가상입시갑.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${NAME} ` + "가상 입시 갑 생기부 영어 세특·창체·행특 글. ".repeat(8)) });
   await shot(page, "생기부올리기창");
   await press(up.getByRole("button", { name: "올리기", exact: true }));
   await expect(up).toHaveCount(0, { timeout: 30_000 });
