@@ -27,6 +27,10 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
   const np = { start: today(), end: "", note: "" };
   /** 고치는 중인 휴회(줄 번호 → 칸) */
   let ed: { id: number; start: string; end: string; note: string } | null = null;
+  /** 고친 것 견주기: 연 때(휴회는 저장한 뒤)의 칸 · 고치기를 누른 때의 휴회 */
+  const mv0 = JSON.stringify(mv);
+  let np0 = JSON.stringify(np), ed0 = "";
+  const dirty = () => JSON.stringify(mv) !== mv0 || JSON.stringify(np) !== np0 || (ed !== null && JSON.stringify(ed) !== ed0);
   let redrawRef = () => {};
   const cname = (id: number | null) => (id == null ? "반 없음" : L?.classes.find((c) => c.id === id)?.name ?? "(삭제한 반)");
   const load = async () => {
@@ -104,7 +108,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
             if (await send("classPauseSet", { id: p.id, start: ed!.start, end: ed!.end || null, note: ed!.note.trim() }, "휴회를 고쳤습니다.")) { ed = null; redrawRef(); } // send 가 다시 그린 뒤라 한 번 더
           }}>저장</button></td></tr>`
       : html`<tr data-testid="pause-row"><td>${p.start}</td><td>${p.end ?? html`<span class="chip warn">휴회 중</span>`}</td><td>${p.note || "-"}</td>
-        <td style="white-space:nowrap">${left ? "-" : html`<button class="btn sm" aria-label=${`${p.start} 휴회 고치기`} ?disabled=${busy} @click=${() => { ed = { id: p.id, start: p.start, end: p.end ?? "", note: p.note }; redrawRef(); }}>고치기</button>
+        <td style="white-space:nowrap">${left ? "-" : html`<button class="btn sm" aria-label=${`${p.start} 휴회 고치기`} ?disabled=${busy} @click=${() => { ed = { id: p.id, start: p.start, end: p.end ?? "", note: p.note }; ed0 = JSON.stringify(ed); redrawRef(); }}>고치기</button>
           <button class="btn sm" aria-label=${`${p.start} 휴회 거두기`} ?disabled=${busy} @click=${async () => {
             if (await ask("휴회 거두기", `${p.start} ~ ${p.end ? `${p.end} 복귀` : "복귀 전"} 휴회를 없던 것으로 할까요? 그 기간 시험 회차는 다시 미응시로 셉니다. 바뀐 내역에는 남습니다.`, "거두기")) {
               await send("classPauseSet", { id: p.id, drop: true }, "휴회를 거뒀습니다.");
@@ -117,7 +121,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
           @input=${(e: Event) => { np.end = (e.target as HTMLInputElement).value; }}></label>
           <div class="fld" style="align-self:end"><button class="btn" ?disabled=${busy} @click=${async () => {
             const end = np.end || today();
-            if (await send("classPauseSet", { id: open.id, start: open.start, end, note: open.note }, `${end}부터 복귀했습니다.`)) { np.end = ""; redrawRef(); }
+            if (await send("classPauseSet", { id: open.id, start: open.start, end, note: open.note }, `${end}부터 복귀했습니다.`)) { np.end = ""; np0 = JSON.stringify(np); redrawRef(); }
           }}>복귀</button></div></div>`
         : html`<div class="form" data-testid="pause-form">
           <label class="fld"><span>휴회 시작 날</span><input type="date" aria-label="휴회 시작 날" max=${today()} .value=${live(np.start)} @input=${(e: Event) => { np.start = (e.target as HTMLInputElement).value; }}></label>
@@ -127,10 +131,10 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
   };
   const doPause = async () => {
     if (!np.start) return void toast("휴회 시작 날을 넣으세요.", "bad");
-    if (await send("classPauseSet", { start: np.start, end: np.end || null, note: np.note.trim() }, "휴회를 넣었습니다.")) { np.end = ""; np.note = ""; redrawRef(); }
+    if (await send("classPauseSet", { start: np.start, end: np.end || null, note: np.note.trim() }, "휴회를 넣었습니다.")) { np.end = ""; np.note = ""; np0 = JSON.stringify(np); redrawRef(); }
   };
 
-  openDialog("반 옮기기 · 휴회", (close, redraw) => {
+  openDialog("반 옮기기 · 휴회", (close, redraw, cancel) => {
     redrawRef = redraw;
     const l = L;
     if (!l) return html`<div class="db">${err ? html`<p role="alert">${err}</p><button class="btn" @click=${() => { err = ""; redraw(); void load(); }}>다시 시도</button>` : html`<div class="loading">불러오는 중…</div>`}</div>
@@ -142,9 +146,9 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
       <div class="seg" role="tablist" aria-label="반 · 휴회" style="margin-bottom:10px;max-width:320px">${t("move", "반 옮기기")}${t("pause", "휴회 · 복귀")}</div>
       ${tab === "move" ? (left ? html`<p class="note">그만둔 학생입니다. 반편성 표에서 다시 수강으로 바꾼 뒤 옮기세요.</p>` : moveTab(l)) : pauseTab(l)}
       <details style="margin-top:12px"><summary>반 이동 기록 ${l.moves.length}줄</summary>${history(l)}</details></div>
-      <div class="df"><div class="sp"></div><button class="btn" @click=${close}>닫기</button>
+      <div class="df"><div class="sp"></div><button class="btn" @click=${cancel}>닫기</button>
         ${left ? nothing : tab === "move" ? html`<button class="btn pri" ?disabled=${busy} @click=${() => doMove(close)}>${busy ? "저장 중…" : "옮기기"}</button>`
           : open ? nothing : html`<button class="btn pri" ?disabled=${busy} @click=${doPause}>${busy ? "넣는 중…" : "휴회 넣기"}</button>`}</div>`;
-  }, { size: "m", leave: savingLeave(() => busy), lock: () => busy });
+  }, { size: "m", dirty, leave: savingLeave(() => busy), lock: () => busy });
   void load();
 }
