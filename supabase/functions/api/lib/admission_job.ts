@@ -24,6 +24,7 @@ import { EX_KEYS, exExtract, exParse, exSave } from "./admission_exjob.ts";
 import { EXEMPLAR_BUCKET } from "./admission_exemplar.ts";
 import { FO_KEYS, FO_PROMPT_WHERE, foScore } from "./admission_foai.ts";
 import { exAutoForStudent, inPool } from "./admission_exauto.ts";
+import { holdMsg, markOwner, mustOwn } from "./admission_owner.ts";
 
 /** ex_parse·ex_extract = 합격 사례 파일(6-6, 대상 = exemplar_file_id, 학생 없음 — 관리만 보는 admExJobGet 으로 진행 확인)
  *  record_fo = 외고·국제고(작업공간 B) 생기부 AI 자동 채점(7-D, 단계 fo_score — lib/admission_foai.ts) */
@@ -109,6 +110,7 @@ export async function newJob(tx: Tx, ws: string, by: string, t: JobTarget, hasTe
     fail(isForeign(ws) ? "이 생기부 파일은 이미 채점했습니다. 같은 파일을 다시 채점하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단하기]에서 확인한 뒤 진행해 주세요."
       : "이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단하기]에서 확인한 뒤 진행해 주세요.", 409, "already_diagnosed");
   }
+  if (t.diagnose && hasText) await mustOwn(tx, t.record_file_id); // 다른 학생의 생기부일 수 있는 파일은 [맞음, 그대로 사용] 전에는 진단하지 않는다
   const plan = await jobReady(tx, ws, t.diagnose, hasText);
   const kind: JobKind = t.diagnose ? diagKind : "record_parse";
   const result = { plan, record_file_id: t.record_file_id, student_id: t.student_id };
@@ -194,17 +196,17 @@ async function runStep(c: Claim | null, end?: number): Promise<void> {
     if (j?.status === "running" && j.step === c.step && j.run === c.run) await fn(tx);
   });
   try {
-    let out: Record<string, unknown> = {};
-    if (step === "parse") out = await parse(ws, t, job.created_by, until);
-    if (step === "extract") out = await extract(ws, t, c.id, job.created_by, until);
-    if (step === "fo_score") out = await foScore(ws, t, c.id, job.created_by, until);
+    let out: Record<string, unknown> = step === "parse" ? await parse(ws, t, job.created_by, until) : {};
+    if (step === "extract" || step === "fo_score") out = await db((tx) => mustOwn(tx, t.record_file_id, true)).then(() => (step === "extract" ? extract : foScore)(ws, t, c.id, job.created_by, until));
     if (step === "advice") out = await advise(ws, Number(r0.diagnosis_id), job.created_by, until, !!r0.only_advice);
     const exId = Number((job.target as unknown as ExTarget).exemplar_file_id);
     if (step === "ex_parse") out = await exParse(ws, exId, job.created_by, until);
     if (step === "ex_extract") out = await exExtract(ws, exId, until);
     if (step === "ex_save") out = await exSave(ws, exId, job.created_by, until, r0);
     const result: Record<string, unknown> = { ...r0, ...out, run: null, tries: 0 }, next = plan[c.step + 1];
-    if (next) {
+    // 학생 이름이 글에 없으면 여기서 끝냄(실패 아님, 글자는 저장됨) — 진단은 [맞음, 그대로 사용] 뒤에
+    if (out.owner_ask) await save((tx) => tx`update core.jobs set status = 'done', step = steps, message = ${holdMsg(!!next)}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
+    else if (next) {
       // 합격 사례 뽑기는 저장까지 이 실행에서 잇는다: 합격을 넣은 선생님(입력)은 합격 사례 화면을 열 수 없어 다음 단계를 부를 사람이 없다(입시 걷기 12-25).
       //   남은 시간이 모자라면 대기로 두고, 다음 진단 때(resumeEx)나 합격 사례 화면이 이어 돌린다
       await save((tx) => tx`update core.jobs set status = 'queued', step = ${c.step + 1}, message = ${`${STEP_SHORT[next]} 단계 대기`},
@@ -246,14 +248,15 @@ async function parse(ws: string, t: JobTarget, by: string, until: number) {
   if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 올려 주세요.");
   const hash = await sha256Bytes(buf);
   const { text } = await geminiPdf(prep.key, buf, prep.prompt, until);
-  const claims = await db(async (tx) => {
+  const { ask, claims } = await db(async (tx) => {
     await tx`update admission.record_files set parsed_text = ${text}, parsed_at = now(), file_size = ${buf.length}, sha256 = ${hash} where id = ${t.record_file_id}`;
-    await log(tx, by, "생기부 글자로 바꾸기", { student_id: t.student_id, record_file_id: t.record_file_id, chars: text.length }, ws, AREA);
+    const ask = await markOwner(tx, t.record_file_id, text);
+    await log(tx, by, "생기부 글자로 바꾸기", { student_id: t.student_id, record_file_id: t.record_file_id, chars: text.length, ...(ask ? { owner_check: "ask" } : {}) }, ws, AREA);
     // 이미 최종 합격으로 적힌 학생이면 이 생기부로 합격 사례를 자동 등록(항목 169 — 합격을 먼저 넣고 생기부를 나중에 올린 경우)
-    return await exAutoForStudent(tx, ws, t.student_id, by);
+    return { ask, claims: ask ? [] : await exAutoForStudent(tx, ws, t.student_id, by) };
   });
   for (const c of claims) void startStep(c);
-  return { chars: text.length };
+  return { chars: text.length, ...(ask ? { owner_ask: true } : {}) };
 }
 
 /** ② 근거 뽑기(AI 4번 동시) → 채점·관문(6-2 순수 계산) → 진단 저장(원본 extract). 같은 작업의 진단이 이미 있으면(끊겨서 다시 할 때) 새로 만들지 않는다 */
@@ -343,13 +346,13 @@ export async function newAdviceJob(tx: Tx, ws: string, by: string, d: { id: numb
 }
 
 /** 올린 파일을 생기부 목록에 넣고 작업을 만든다(브라우저가 저장소에 올린 뒤, 파일 확인을 마친 다음 — 트랜잭션 하나). 돌려줌 = 파일 번호·작업 번호.
- *  bulk = 일괄 올리기로 올린 파일(원본 via_bulk, 6-5) */
-export async function registerRecord(ws: string, by: string, t: Omit<JobTarget, "record_file_id">, path: string, size: number, fileName: string, bulk = false) {
+ *  bulk = 일괄 올리기로 올린 파일(원본 via_bulk, 6-5) · srcName = 올릴 때의 원래 파일 이름(목록에 같이 보임) */
+export async function registerRecord(ws: string, by: string, t: Omit<JobTarget, "record_file_id">, path: string, size: number, fileName: string, bulk = false, srcName = "") {
   const out = await db(async (tx) => {
     await lockStudentJobs(tx, t.student_id);
     if (await runningJob(tx, ws, t.student_id)) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
-    const [f] = await tx`insert into admission.record_files (student_id, stage, storage_bucket, storage_path, file_name, file_size, uploaded_by, via_bulk)
-      values (${t.student_id}, ${t.stage}, ${RECORD_BUCKET.id}, ${path}, ${fileName}, ${size}, ${by}, ${bulk}) returning id::int as id`;
+    const [f] = await tx`insert into admission.record_files (student_id, stage, storage_bucket, storage_path, file_name, file_size, uploaded_by, via_bulk, src_name)
+      values (${t.student_id}, ${t.stage}, ${RECORD_BUCKET.id}, ${path}, ${fileName}, ${size}, ${by}, ${bulk}, ${srcName}) returning id::int as id`;
     await log(tx, by, bulk ? "생기부 일괄 올리기" : "생기부 올리기", { student_id: t.student_id, record_file_id: f.id, stage: t.stage, size }, ws, AREA);
     const job = await newJob(tx, ws, by, { ...t, record_file_id: f.id }, false);
     return { record_file_id: f.id as number, job_id: job.id, claim: job.claim };

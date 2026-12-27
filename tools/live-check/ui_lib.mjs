@@ -94,7 +94,7 @@ export function decide(a, b, own, cfg) {
     case "admRecordAdd":
       if (!has("students", b.student_id)) return "이 점검이 만든 학생이 아님";
       return has("uploads", b.path) ? "" : "이 점검이 받은 올리기 위치가 아님";
-    case "admDiagStart":
+    case "admDiagStart": case "admRecordOwnerOk":
       return has("files", b.record_file_id) ? "" : "이 점검이 올린 생기부가 아님";
     case "admReport": case "admDiagGet": // 읽기지만 서버가 '진단지 보기' 열람 기록을 남긴다 — 내 진단만
       return has("diags", b.diagnosis_id) ? "" : "이 점검이 만든 진단이 아님";

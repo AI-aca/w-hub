@@ -13,6 +13,7 @@ import { admStudent, AREA, onlyWeizAdm } from "../../lib/admission_scope.ts";
 import { type Claim, newAdviceJob, startStep } from "../../lib/admission_job.ts";
 import { type Mode, MODES, reportOf, xClean } from "../../lib/admission_report.ts";
 import { inPool } from "../../lib/admission_exauto.ts";
+import { ownerAsk } from "../../lib/admission_owner.ts";
 
 /** 합격자 근거 창에 보내는 사례 수 상한(분류 하나). 원본은 저장된 사례를 모두 받아 무작위 7개를 골랐다 */
 const POOL_MAX = 500;
@@ -39,7 +40,7 @@ export default [
       return {
         ok: true,
         student: { id: s.id, name: s.name, name_no: s.name_no, center_id: s.center_id, center: (cn?.name as string | undefined) ?? "", school_name: s.school_name },
-        diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json,
+        diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json, owner_ask: await ownerAsk(tx, d.record_file_id),
           // 성적이 빠진 학기(만점으로 셈한 학기)는 선생님용·관리자용에만 — 학부모용 응답에는 보내지 않는다(총괄 msg_6efeedaf53b6)
           ...(mode === "parent" ? {} : { no_terms: missingTermsOf(d.grades, d.stage as Stage) }) },
         report: reportOf(d.scores_json, d.advice_json, mode),

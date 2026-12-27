@@ -74,7 +74,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(작업공간 B 열람�
   }
   await aiRow(request, S.G1, "A");
   await call(request, "admForeignSave", { student_id: S.G2, basis: basis("A"), report: "" }, S.ad); // 총평 없는 채점
-  const [f] = await db`insert into admission.record_files (student_id, stage, file_name, parsed_text, parsed_at) values (${S.G1}, 'ALL', '가상 생기부.pdf', ${"가상 파싱 원문 ".repeat(20)}, now()) returning id::int as id`;
+  const [f] = await db`insert into admission.record_files (student_id, stage, file_name, parsed_text, parsed_at) values (${S.G1}, 'ALL', '가상 생기부.pdf', ${"가상총평가 파싱 원문 ".repeat(20)}, now()) returning id::int as id`;
   S.file = f.id;
 });
 

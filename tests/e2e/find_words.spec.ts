@@ -80,7 +80,7 @@ test("A33 · A32 면접 목록: 생기부가 없으면 '생기부 필요' · 다
   await expect(page.locator('[data-act="iq-need-rec"]')).toHaveCount(3);
   await expect(page.locator('[data-act="iq-elsewhere"]')).toHaveText("자소서 질문 2개");
   // 생기부 파일이 있으면 [질문 만들기]
-  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by) select student_id, 'ALL', 'virtual/x.pdf', '가상.pdf', 10, repeat('가상 ', 100), now(), 'owner@test.kr' from people.student_tracks where track = 'sci' limit 1`);
+  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by) select student_id, 'ALL', 'virtual/x.pdf', '가상.pdf', 10, repeat('가상 ', 100) || (select name from people.students where id = student_id), now(), 'owner@test.kr' from people.student_tracks where track = 'sci' limit 1`);
   await page.reload();
   await expect(page.locator('[data-act="iq-make"]')).toHaveCount(1);
 });
