@@ -41,6 +41,16 @@ test("38 성적표: 문항이 없는 영역의 AI 평은 인쇄하지 않고, �
   const box = v.locator(".dr-edit:has([data-testid=diag-comment-section-Vocabulary])");
   await box.scrollIntoViewIfNeeded();
   await shot(page, "38_코멘트칸");
+  // 안내 글은 글 칸 아래 단추 줄에 — 이름 칸에서 잘리지 않게(1707 · 1280)
+  const tell = box.locator(".dr-acts .note");
+  for (const w of [1707, 1280]) {
+    await page.setViewportSize({ width: w, height: 897 });
+    await box.scrollIntoViewIfNeeded();
+    await expect(tell).toBeInViewport({ ratio: 1 });
+    expect(await tell.evaluate((x) => { const r = x.getBoundingClientRect(); return [0.02, 0.5, 0.98].every((k) => x.contains(document.elementFromPoint(r.left + r.width * k, r.top + r.height / 2))); }), `${w}: 가리는 것 없음`).toBe(true);
+    if (w !== 1707) await shot(page, `38_코멘트칸_${w}`);
+  }
+  await page.setViewportSize({ width: 1707, height: 897 });
   await expect(box).toContainText("이 시험지에 문항이 없는 영역(AI 글은 인쇄하지 않음)");
   await expect(v.getByTestId("diag-comment-ai-section-Vocabulary")).toHaveCount(0);
   await expect(v.getByTestId("diag-comment-ai-section-Listening")).toHaveCount(1);
