@@ -3,9 +3,10 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, errMsg, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type App, can } from "../../shell/app";
 import { track } from "./busy";
-import { S, today } from "./state";
+import { S, subjName, today } from "./state";
 
 export interface Fu {
   id: number; student_id: string; class_id: number | null; subject_id: number | null; staff_id: string | null; staff_name: string;
@@ -31,33 +32,51 @@ export function fuRefocus(): void {
 let fresh = 0;
 export const md = (s: string) => mdw(s);
 
-/** 기록 삭제: 확인 창 뒤 응답을 기다리는 동안 ✕ 를 다시 누르지 못하게(?disabled=${DEL.busy}, UX 3차 점검 1) */
+/** 기록 삭제: 확인 창 뒤 응답을 기다리는 동안 [삭제]를 다시 누르지 못하게(?disabled=${DEL.busy}, UX 3차 점검 1) */
 const DEL = busyFlag();
-/** 기록 줄들. 쓴 사람·관리 권한이면 ✕ 로 삭제할 수 있다. */
-export function logLines(app: App, L: Fu[], after: () => void): TemplateResult {
+/** 새것부터(날짜 → 넣은 차례). 서버는 오래된 것부터 준다(경보의 '첫 조치'를 그 차례로 셈) */
+const newest = (L: Fu[]): Fu[] => [...L].sort((a, b) => b.on_date.localeCompare(a.on_date) || b.id - a.id);
+
+/** 관리 대상 '최근 기록' 칸: 가장 최근 기록 한 건(날짜 · 종류 · 글 두 줄까지)과 [기록 n건 보기] 하나 — 칸 안에 누를 것은 하나만(원장님 12-28). 전체 글 · 쓴 사람 · 삭제는 창(openLogs) */
+export function recentLogs(app: App, key: string, name: string, L: Fu[], after: () => void): TemplateResult {
   if (!L.length) return html`<span class="note">기록 없음</span>`;
-  const adm = can(app, "scores_weekly", "admin"), me = app.me.user.email;
-  return html`<div class="lg-list">${L.map((f) => html`<div class=${f.id === fresh ? "lg-line row-in" : "lg-line"}><b>${md(f.on_date)}</b><span class="lg-t">${f.kind}</span><span class="note">${f.staff_name}</span>
-    <span class="lg-x">${f.body}</span>${(adm || f.created_by === me) && can(app, "scores_weekly", "editor") ? html`<button class="lg-del" title="기록 삭제" aria-label="기록 삭제" ?disabled=${DEL.busy}
-      @click=${async () => {
-        if (DEL.busy || !(await ask("기록 삭제", `${md(f.on_date)} ${f.kind} 기록을 삭제할까요?`, "삭제"))) return;
-        await DEL.run(() => app.redraw(), async () => {
-          try { await track(api("followupDelete", { id: f.id })); fuDirty.n++; toast("삭제했습니다.", "ok"); after(); }
-          catch (e) { toast(errMsg(e), "bad"); if ((e as { code?: string }).code === "not_found") { fuDirty.n++; after(); } } // 다른 창이 먼저 지움 → 새로 받아 줄도 뺌
-        });
-      }}>✕</button>` : nothing}</div>`)}</div>`;
+  const f = newest(L)[0];
+  return html`<div class=${f.id === fresh ? "lg-line row-in" : "lg-line"}><b>${md(f.on_date)}</b><span class="lg-t">${f.kind}</span></div>
+    <div class="lg-x" title=${f.body}>${f.body}</div>
+    <button class="btn sm lg-more" data-lg=${key} aria-label=${`${name} 기록 ${L.length}건 보기`} @click=${() => openLogs(app, key, name, L, after)}>기록 ${L.length}건 보기</button>`;
 }
 
-/** 관리 대상 '최근 기록' 칸: 새것부터 SHOW 개(날짜 → 넣은 차례), 나머지는 [모두 보기]. 서버는 오래된 것부터 준다(경보의 '첫 조치'를 그 차례로 셈) — 앞 두 개를 그대로 잘라
- *  셋째부터 방금 쓴 글이 안 보이던 것(찾기 시험 열째). 날짜를 앞당겨 적어 접힌 쪽에 든 글도 방금 쓴 것이면 펼쳐 보인다. key = 그 줄(펼침을 기억) */
-const SHOW = 2;
-const opened = new Map<string, boolean>();
-export function recentLogs(app: App, key: string, L: Fu[], after: () => void): TemplateResult {
-  const all = [...L].sort((a, b) => b.on_date.localeCompare(a.on_date) || b.id - a.id), rest = all.slice(SHOW);
-  if (!rest.length) return logLines(app, all, after);
-  const open = opened.get(key) ?? rest.some((f) => f.id === fresh);
-  return html`${logLines(app, open ? all : all.slice(0, SHOW), after)}<button class="lnk lg-more" aria-expanded=${open ? "true" : "false"}
-    @click=${() => { opened.set(key, !open); app.redraw(); }}>${open ? "접기" : `모두 보기 (${rest.length}건 더)`}</button>`;
+/** 그 줄의 기록 모두(새것부터). 삭제는 쓴 사람 · 관리 권한이면 줄마다 자기 칸에 하나. 삭제하면 창의 표에서 바로 빠지고 목록은 after 가 다시 받는다 */
+function openLogs(app: App, key: string, name: string, L: Fu[], after: () => void): void {
+  const adm = can(app, "scores_weekly", "admin"), me = app.me.user.email, ed = can(app, "scores_weekly", "editor");
+  const mine = (f: Fu) => ed && (adm || f.created_by === me);
+  let rows = newest(L);
+  const st: TableState = { sort: "", desc: false };
+  const act = rows.some(mine); // 삭제할 수 있는 줄이 하나도 없으면(보기 권한 등) 삭제 칸을 두지 않음
+  const del = async (f: Fu, redraw: () => void) => {
+    if (DEL.busy || !(await ask("기록 삭제", html`<div>${md(f.on_date)} ${f.kind} 기록을 삭제할까요?</div><div class="lg-q" title=${f.body}>“${f.body}”</div>`, "삭제"))) return;
+    const out = () => { rows = rows.filter((x) => x.id !== f.id); fuDirty.n++; after(); };
+    await DEL.run(redraw, async () => {
+      try { await track(api("followupDelete", { id: f.id })); toast("삭제했습니다.", "ok"); out(); }
+      catch (e) { toast(errMsg(e), "bad"); if ((e as { code?: string }).code === "not_found") out(); } // 다른 창이 먼저 삭제함 → 줄도 뺌
+    });
+  };
+  openDialog(`조치 기록 보기 — ${name}`, (_close, redraw) => {
+    const cols: Col<Fu>[] = [
+      { key: "date", label: "날짜", fit: true, value: (f) => f.on_date, cell: (f) => html`<span class="nw">${md(f.on_date)}</span>` },
+      { key: "kind", label: "종류", fit: true, value: (f) => f.kind, cell: (f) => html`<span class="nw">${f.kind}</span>` },
+      { key: "subj", label: "과목", fit: true, value: (f) => subjName(f.subject_id) || "-" },
+      { key: "body", label: "내용", wrap: true, mid: true, value: (f) => f.body },
+      { key: "by", label: "쓴 사람", fit: true, value: (f) => f.staff_name || "-" },
+      ...(act ? [{ key: "del", label: "삭제", act: true, value: () => "", cell: (f: Fu) => mine(f)
+        ? html`<button class="btn sm" aria-label=${`${md(f.on_date)} ${f.kind} 기록 삭제`} ?disabled=${DEL.busy} @click=${() => del(f, redraw)}>삭제</button>` : "-" }] : []),
+    ];
+    return html`<div class="db">${table(rows, cols, st, { redraw, label: "조치 기록", narrow: ["date", "body"], empty: "기록 없음" })}</div>`;
+  }, { size: "l", leave: savingLeave(() => DEL.busy), onClose: () => {
+    // 삭제 뒤 표를 다시 그려 연 단추가 없어졌으면 같은 줄의 단추로(기록이 하나도 안 남으면 [기록 남기기]로)
+    const q = CSS.escape(key);
+    document.querySelector<HTMLElement>(`[data-lg="${q}"],[data-fu="${q}"]`)?.focus({ preventScroll: true });
+  } });
 }
 
 export interface FormOpt { student_id: string; name: string; subject_id: number | null; staff_id: string | null; from?: string; alert_key?: string | null; hint: string;
@@ -95,7 +114,6 @@ export function openFu(o: FormOpt, done: () => void): void {
         on_date: f.on_date, kind: f.kind, body: f.body.trim(), alert_key: o.alert_key ?? null };
       const r = await track(api<{ id: number }>("followupSave", { ...body, client_key: KEYS.of(body) }));
       fresh = Number(r.id) || 0;
-      opened.clear(); // 접어 둔 줄도 방금 쓴 글이 보이게
       KEYS.done(body);
       fuDirty.n++;
       toast("기록했습니다.", "ok");
