@@ -78,8 +78,11 @@ for (const [ws, nm] of WS) test(`여러 칸 붙여넣기 · 문항 리포트(작
   await shot(page, `리포트_알림_${nm}`);
   // 목록에 있는 값으로 고치면 빨간 칸과 알림이 없어짐
   await page.goto(`/#/${ws}/naesin/qinput`);
-  await at(1).selectOption("상"); await expect(out).toHaveCount(1); await at(2).selectOption("하"); await expect(out).toHaveCount(0);
-  await expect(page.getByText(/자동 저장됨/).first()).toBeVisible();
+  const put1 = async (i: number, v: string, n: number) => {
+    const got = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"anaCell"'));
+    await at(i).selectOption(v); await got; await expect(out).toHaveCount(n);
+  };
+  await put1(1, "상", 1); await put1(2, "하", 0);
   await page.goto(`/#/${ws}/naesin/qreport`);
   await expect(page.getByTestId("rep-what")).toBeVisible(); await expect(page.getByTestId("rep-odd")).toHaveCount(0);
 });
