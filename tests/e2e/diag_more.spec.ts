@@ -137,6 +137,11 @@ test("성적표 코멘트 · 실전특강 과정 기준(경보)", async ({ page 
   const v = dlg(page, "진단 성적표");
   await walk(page, { action: "diagCommentSave", field: v.getByTestId("diag-comment-overall"), save: v.locator(".dr-edit", { has: page.getByTestId("diag-comment-overall") }).getByRole("button", { name: "저장", exact: true }),
     stored: () => one(db`select body as v from assess.attempt_comments where attempt_id = ${S.att} and kind = 'overall'`), v: ["가상 코멘트 하나", "가상 코멘트 둘", "가상 코멘트 둘에 이어 씀"], pic: (p) => shot(p, "코멘트") });
+  // 위는 학습 TIP. 영역별 코멘트 · 선생님 한마디도 같은 저장(고칠 것 37번)
+  for (const [id, kind, section] of [["section-Listening", "section", "Listening"], ["note", "note", ""]]) {
+    await walk(page, { action: "diagCommentSave", field: v.getByTestId(`diag-comment-${id}`), save: v.locator(".dr-edit", { has: page.getByTestId(`diag-comment-${id}`) }).getByRole("button", { name: "저장", exact: true }),
+      stored: () => one(db`select body as v from assess.attempt_comments where attempt_id = ${S.att} and kind = ${kind} and coalesce(section, '') = ${section}`), v: [`가상 ${id} 하나`, `가상 ${id} 둘`, `가상 ${id} 둘에 이어 씀`], pic: (p) => shot(p, `코멘트_${id}`) });
+  }
   await page.goto(`/#/weiz/class/${S.term}/rules`); await page.reload();
   await walk(page, { action: "rulesSave", field: page.getByLabel(/연속 횟수/), save: page.getByRole("button", { name: "저장", exact: true }),
     stored: () => one(db`select alert ->> 'rep' as v from class.rules where course_id = ${S.course}`), v: ["4", "5", "6"], pic: (p) => shot(p, "과정_기준") });
