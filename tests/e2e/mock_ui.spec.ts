@@ -118,9 +118,12 @@ test("모의고사 설정: 칸마다 자동 저장 + 거절 세 가지(배점 �
   test.setTimeout(90_000);
   await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e2}/settings`);
   const toasts = page.locator("#toasts");
-  // ① 배점을 넣은 점수(10)보다 작게 → 그 칸만 거절, 깎지 않음
+  // ① 배점을 넣은 점수(10)보다 작게 → 넘는 점수를 보이고 물음. [취소]면 깎지 않음(맞추고 저장하는 길은 mock_cap)
   await page.getByLabel("수학 1번 배점").fill("5"); await page.getByLabel("수학 1번 배점").blur();
-  await expect(toasts).toContainText("넘");
+  const over = page.getByRole("dialog", { name: "배점보다 큰 점수" });
+  await expect(over).toContainText("배점을 넘습니다");
+  await over.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(over).toHaveCount(0);
   await expect(page.getByLabel("수학 1번 배점")).toHaveValue("10");
   expect((await call(request, S.owner, "mockGet", { id: S.e2 })).items.math[0].max).toBe(10);
   // ② 차수를 다른 시험(1차)과 같게 → 거절, 칸은 원래 값

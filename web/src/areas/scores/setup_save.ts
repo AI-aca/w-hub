@@ -1,7 +1,7 @@
 // 모의고사 › 모의고사 설정 저장: 칸마다 자동 저장(성적 입력·내신 입력표와 같은 장치 — shared/ui/cell_queue, drafts).
 // 기본 정보 = mockExamCell · 문항 칸 = mockItemCell · 커트라인 칸 = mockCutoffCell. 줄 더하기·삭제·↑↓·표 붙여넣기는 한 번에 적용하는 일이라 따로 보낸다.
 // 그사이 다른 분이 같은 칸을 바꿨으면 서버가 쓰지 않고 알려 주고 충돌 창 [내 값으로 바꾸기][그대로 두기]. 지금처럼 거절하는 세 가지:
-//   배점을 줄여 넣은 점수가 넘침(400 over_max, 그 칸만) · 학년도·차수 겹침(409 conflict) · 점수가 있는 문항 삭제(409 has_scores → 확인 창 뒤 confirm).
+//   배점을 줄여 넣은 점수가 넘침(넘는 점수 목록을 보이고 [만점으로 맞추고 저장] · [취소], 표 붙여넣기는 400 over_max) · 학년도·차수 겹침(409 conflict) · 점수가 있는 문항 삭제(409 has_scores → 확인 창 뒤 confirm).
 import { nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
@@ -67,7 +67,9 @@ function itemOf(id: number): { sb: Subj; i: number; item: Item } | null {
   return null;
 }
 
-interface Res { value: unknown; ver?: number; conflict?: boolean; deleted?: boolean; exam?: Exam; item?: Item | null; cutoff?: Cutoff | null }
+interface Res { value: unknown; ver?: number; conflict?: boolean; deleted?: boolean; exam?: Exam; item?: Item | null; cutoff?: Cutoff | null; over?: Over[] }
+/** 줄인 배점보다 큰 점수(누구 · 몇 점) */
+interface Over { a: number; who: string; score: number }
 /** 서버가 저장한 칸을 지금 화면 자료에 얹는다 */
 function apply(kind: Kind, row: number, r: Res): void {
   const s = M.sheet;
@@ -86,16 +88,20 @@ function apply(kind: Kind, row: number, r: Res): void {
 }
 
 class SetConflict extends ApiError { constructor(public res: Res) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
-interface Q extends Held { app: App; kind: Kind; row: number; field: string }
+/** 줄인 배점을 넘는 점수가 있어 아직 저장하지 않음(확인 창으로) */
+class OverMax extends ApiError { constructor(public over: Over[]) { super("줄인 배점보다 큰 점수가 있어 저장하지 않았습니다.", "over_max", 400); } }
+interface Q extends Held { app: App; kind: Kind; row: number; field: string; cap?: Over[] }
 const ACT: Record<Kind, string> = { exam: "mockExamCell", item: "mockItemCell", cutoff: "mockCutoffCell" };
 const RQ = cellQueue<Q>({
   what: "모의고사 설정",
   put: async (q) => {
     const body: Record<string, unknown> = { ws: q.ws, id: q.exam, field: q.field, value: toValue(q.kind, q.field, q.raw), from: q.before };
     if (q.kind === "item") body.item_id = q.row;
+    if (q.kind === "item" && q.field === "max") body.cap = q.cap ?? []; // [] = 넘는 점수가 있으면 목록만 받는다
     if (q.kind === "cutoff") body.cutoff_id = q.row;
     const r = await saving(q.app, () => api<Res>(ACT[q.kind], body));
     if (r.conflict) throw new SetConflict(r);
+    if (r.over?.length) throw new OverMax(r.over);
     if (M.id === q.exam) apply(q.kind, q.row, r);
     if (M.id === q.exam && q.field.startsWith("areas.")) void loadSheet(q.app, M.id, true); // 영역 이름을 바꾸면 서버가 그 영역 문항도 새 이름으로 바꾼다 → 문항 표도 바로 새 이름으로
     SD.saved(q.key, q.raw);
@@ -103,9 +109,10 @@ const RQ = cellQueue<Q>({
   },
   dropped: (q) => { SD.drop(q.key); if (q.field === "in_mock_total" && M.id === q.exam) void loadSheet(q.app, M.id, true); },
   skipped: (q) => SD.saved(q.key, q.raw),
-  quiet: (e) => e instanceof SetConflict,
+  quiet: (e) => e instanceof SetConflict || e instanceof OverMax,
   failed: async (q, e) => {
     if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${e.message}`, "bad"); return; }
+    if (e instanceof OverMax) { if (M.id === q.exam) void overAsk(q, e.over); else toast(`${q.label}: ${e.message}`, "bad"); return; }
     if (e instanceof ApiError && e.status === 404 && M.id === q.exam) await loadSheet(q.app, M.id, true);
   },
   busy: () => busy() || CARRY.waiting,
@@ -182,6 +189,13 @@ export function recalcWhy(kind: Kind, row: number, field: string, before: unknow
   return null;
 }
 export const labelOfCell = (kind: Kind, field: string, rowLabel = ""): string => kind === "exam" ? EXAM_KO[field] ?? field : `${rowLabel} ${FIELD_KO[field] ?? field}`.trim();
+
+/** 줄인 배점보다 큰 점수가 있을 때(옛 화면과 같은 물음): 누구의 몇 점인지 보이고 [만점으로 맞추고 저장] · [취소]. 본 목록(cap)을 같이 보내 그사이 달라졌으면 서버가 새 목록을 다시 준다 */
+async function overAsk(q: Q, over: Over[]): Promise<void> {
+  const list = over.slice(0, 12).map((o) => `${o.who} ${o.score}점`).join(", ") + (over.length > 12 ? ` … 외 ${over.length - 12}명` : "");
+  const yes = await ask("배점보다 큰 점수", `${q.label}을 ${q.raw.trim()}점으로 줄이면 이미 넣은 점수 ${over.length}개가 배점을 넘습니다: ${list}. 이 점수를 만점(${q.raw.trim()}점)으로 맞추고 저장할까요? 맞춘 점수는 [바뀐 내역]에 남습니다.`, "만점으로 맞추고 저장");
+  if (yes && M.id === q.exam) { await sendSetup({ ...q, cap: over, fails: 0 }); if (!RQ.has(q.key) && cur("item", q.row, "max") === Number(q.raw)) { toast(`점수 ${over.length}개를 만점으로 맞추고 저장했습니다.`, "ok"); await syncSheet(q.app, M.id); } }
+}
 
 async function conflict(q: Q, r: Res): Promise<void> {
   if (r.deleted) { toast(`${q.label}: 그사이 다른 분이 이 줄을 삭제해 저장하지 않았습니다.`, "bad"); await loadSheet(q.app, M.id, true); return; }
