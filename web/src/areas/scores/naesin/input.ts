@@ -5,6 +5,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref as oneHref } from "../../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
+import { repeat } from "lit-html/directives/repeat.js";
 import { band, stat, STATUSES } from "../../../shared/core/naesin_calc";
 import { gridMove, inputGrid } from "../../../shared/ui/grid";
 import { lazyOpts } from "../../../shared/ui/lazy_opts";
@@ -15,7 +16,7 @@ import { orgGo } from "../../../shell/denied";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { scoreSummary } from "./summary";
-import { addRows, badScore, cellKey, commitNew, D, type Field, heldInv, label, newRows, type NewRow, paste, removeRow, ROSTER, saveCell, shown } from "./save";
+import { addRows, badScore, carryInput, carryLeave, cellKey, commitNew, D, type Field, heldInv, label, newRows, type NewRow, paste, removeRow, ROSTER, saveCell, shown } from "./save";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
 
@@ -43,16 +44,25 @@ function rosterNote(r: Row): string {
 }
 /** 학교를 바꿔 줄이 다른 덩이(중학교 · 고등학교 표)로 옮겨 가면 그 칸이 새로 그려져 커서가 사라진다 — 그 줄의 다음 칸(학년)으로 따라가고 보이게.
  *  그사이 사람이 다른 칸으로 옮겼으면(커서가 살아 있으면) 건드리지 않는다 */
-function follow(row: string): void {
+function follow(row: string, gc = 1): void {
   requestAnimationFrame(() => {
     const a = document.activeElement;
     if (a && a !== document.body && a.isConnected) return;
-    const el = document.querySelector<HTMLElement>(`${row} [data-gc="1"]`);
+    const el = document.querySelector<HTMLElement>(`${row} [data-gc="${gc}"]`);
     if (!el) return;
     el.focus({ preventScroll: true });
     el.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
 }
+/** 이름을 고르면 커서가 저절로 점수 칸으로 간다(save.ts toScore). 전부터 '이름 → Tab → 점수'로 치던 손이 점수 칸을 지나쳐 상태 칸에 치지 않게,
+ *  고른 바로 다음 키가 Tab 이면 그 한 번은 점수 칸에 머문다(다음 Tab 부터는 평소대로) */
+let picked = false;
+addEventListener("keydown", (e) => {
+  if (!picked) return;
+  picked = false;
+  if (e.key === "Tab" && !e.shiftKey && (document.activeElement as HTMLElement | null)?.dataset.f === "score") e.preventDefault();
+}, true);
+addEventListener("pointerdown", () => { picked = false; }, true);
 const byWho = (r: Row) => (r.source === "legacy" ? "과거 자료" : r.by_name || r.updated_by);
 /** 새 줄의 기본값(학교·학년·담당자) = 조건 줄에서 고른 것, 없으면 마지막 줄 */
 function lastOf() {
@@ -94,15 +104,15 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   }
   const onEnd = () => { addRows(1, lastOf()); app.redraw(); };
   const move = (e: KeyboardEvent, r: number, c: number) => gridMove(e, r, c, { onEndEnter: onEnd });
-  interface Sel { lab: string; val: string; opts: [string, string][]; dis: boolean; r: number; c: number; on: (v: string) => void }
+  interface Sel { f?: Field; lab: string; val: string; opts: [string, string][]; dis: boolean; r: number; c: number; on: (v: string) => void }
   /** 새 줄(몇 줄뿐)의 고르기 칸 */
   const sel = (o: Sel) =>
-    html`<td class="inp sel3"><select aria-label=${o.lab} ?disabled=${o.dis} data-gr=${o.r} data-gc=${o.c} @keydown=${(e: KeyboardEvent) => move(e, o.r, o.c)}
+    html`<td class="inp sel3"><select data-f=${o.f ?? nothing} aria-label=${o.lab} ?disabled=${o.dis} data-gr=${o.r} data-gc=${o.c} @keydown=${(e: KeyboardEvent) => move(e, o.r, o.c)}
       @change=${(e: Event) => o.on((e.target as HTMLSelectElement).value)}>
       ${o.opts.map(([v, l]) => html`<option value=${v} ?selected=${o.val === v}>${l}</option>`)}</select></td>`;
   /** 저장된 줄(수백 줄)의 고르기 칸: 보기는 칸을 쓰려는 순간에 채운다(shared/ui/lazy_opts) */
   const selR = (o: Sel & { k: string }) =>
-    html`<td class="inp sel3"><select ${lazyOpts(o.opts, D.value(o.k, o.val))} aria-invalid=${heldInv(o.k)} aria-label=${o.lab} ?disabled=${o.dis} data-gr=${o.r} data-gc=${o.c} @keydown=${(e: KeyboardEvent) => move(e, o.r, o.c)}
+    html`<td class="inp sel3"><select ${lazyOpts(o.opts, D.value(o.k, o.val))} data-f=${o.f ?? nothing} aria-invalid=${heldInv(o.k)} aria-label=${o.lab} ?disabled=${o.dis} data-gr=${o.r} data-gc=${o.c} @keydown=${(e: KeyboardEvent) => move(e, o.r, o.c)}
       @input=${D.input(o.k)} @change=${(e: Event) => o.on((e.target as HTMLSelectElement).value)}></select></td>`;
   const schoolOpts = (cur: number, name: string): [string, string][] => {
     const l: [string, string][] = schools.filter((s) => s.active || s.id === cur).map((s) => [String(s.id), s.name]);
@@ -118,8 +128,8 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const i = ri++, pi = li++, vcols = vcolsOf(hi);
     const inp = (f: Field, c: number, lab: string, extra = "", cls = "") => {
       const k = cellKey(r.id, f), bad = f === "score" ? badScore(r) : undefined, saved = bad?.raw ?? shown(r, f);
-      return html`<td class="inp ${cls}" ?data-bad-score=${!!bad}><input style=${extra} aria-label=${`${label(r)} ${lab}`} aria-invalid=${bad ? "true" : heldInv(k)} ?disabled=${!ed} data-gr=${i} data-gc=${c} inputmode=${f === "score" ? "decimal" : "text"}
-        .value=${live(D.value(k, saved))} @input=${(e: Event) => { D.input(k)(e); if (f === "score") app.redraw(); }} @blur=${D.blur(k, saved)}
+      return html`<td class="inp ${cls}" ?data-bad-score=${!!bad}><input data-f=${f} style=${extra} aria-label=${`${label(r)} ${lab}`} aria-invalid=${bad ? "true" : heldInv(k)} ?disabled=${!ed} data-gr=${i} data-gc=${c} inputmode=${f === "score" ? "decimal" : "text"}
+        .value=${live(D.value(k, saved))} @input=${(e: Event) => { D.input(k)(e); carryInput(app, r, f, (e.target as HTMLInputElement).value); if (f === "score") app.redraw(); }} @blur=${() => { D.blur(k, saved)(); carryLeave(r.id, f); }}
         @change=${(e: Event) => saveCell(app, r.id, f, (e.target as HTMLInputElement).value)}
         @keydown=${(e: KeyboardEvent) => move(e, i, c)}
         @paste=${ed ? (e: ClipboardEvent) => paste(app, e, bRows, pi, vcols, vcols.indexOf(f)) : null}></td>`;
@@ -139,7 +149,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       ${selR({ lab: `${label(r)} 학년`, val: r.grade_at.slice(1), opts: gradeOpts.slice(1), dis: !ed, r: i, c: 1, k: cellKey(r.id, "grade_at"), on: (v) => saveCell(app, r.id, "grade_at", r.level + v) })}
       ${nf ? nothing : html`${nameTd}${scoreTd}`}
       <td class="c">${b ? html`<span class="chip">${b}</span>` : html`<span class="note">-</span>`}</td>
-      ${selR({ lab: `${label(r)} 상태`, val: shown(r, "status"), opts: STATUSES.map((s) => [s, s]), dis: !ed, r: i, c: 4, k: cellKey(r.id, "status"), on: (v) => saveCell(app, r.id, "status", v) })}
+      ${selR({ f: "status", lab: `${label(r)} 상태`, val: shown(r, "status"), opts: STATUSES.map((s) => [s, s]), dis: !ed, r: i, c: 4, k: cellKey(r.id, "status"), on: (v) => saveCell(app, r.id, "status", v) })}
       ${inp("teacher_name", 5, "담당자")}
       ${hi ? html`${inp("detail_subject", 6, "상세 과목")}${inp("achievement", 7, "성취도")}${inp("rank_grade", 8, "등급")}` : nothing}
       ${inp("memo", hi ? 9 : 6, "비고", "", "l")}
@@ -151,7 +161,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const newT = (n: NewRow, hi: boolean): TemplateResult => {
     const i = ri++, lv = lvOf(n);
     const set = (k: keyof NewRow["f"]) => (e: Event) => { n.f[k] = (e.target as HTMLInputElement).value; if (k === "score") app.redraw(); };
-    const txt = (k: keyof NewRow["f"], c: number, lab: string, cls = "") => html`<td class="inp ${cls}"><input aria-label=${`새 줄 ${lab}`} data-gr=${i} data-gc=${c} .value=${live(n.f[k])} @input=${set(k)}
+    const txt = (k: keyof NewRow["f"], c: number, lab: string, cls = "") => html`<td class="inp ${cls}"><input data-f=${k} aria-label=${`새 줄 ${lab}`} data-gr=${i} data-gc=${c} .value=${live(n.f[k])} @input=${set(k)}
       @keydown=${(e: KeyboardEvent) => move(e, i, c)}></td>`;
     const b = band(/^\d{1,3}(\.\d)?$/.test(n.f.score) ? n.f.score : null);
     const nameTd = html`<td class="inp stk">${nameCell(app, { k: `n${n.lk}`, now: n.student?.label ?? "", school: n.school_id, grade: lv && n.grade ? lv + n.grade : "", disabled: !!n.busy, label: "새 줄 이름",
@@ -162,15 +172,16 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
           const g = p.entry_year ? N.year - p.entry_year + 1 : 0;
           if (!n.grade && lv === "중" && g >= 1 && g <= 3) n.grade = g;
           void commitNew(app, n); app.redraw();
+          picked = !!n.busy;
         } })}</td>`;
     const scoreTd = txt("score", 3, "점수");
     return html`<tr class="past" data-new=${n.lk}>${nf ? html`${nameTd}${scoreTd}` : nothing}
       <td class="c note">${i + 1}</td>
-      ${sel({ lab: "새 줄 학교", val: String(n.school_id || ""), opts: [["", "학교"], ...schoolOpts(0, "")], dis: !!n.busy, r: i, c: 0, on: (v) => { n.school_id = Number(v); void commitNew(app, n); app.redraw(); follow(`tr[data-new="${n.lk}"]`); } })}
+      ${sel({ lab: "새 줄 학교", val: String(n.school_id || ""), opts: [["", "학교"], ...schoolOpts(0, "")], dis: !!n.busy, r: i, c: 0, on: (v) => { n.school_id = Number(v); void commitNew(app, n); app.redraw(); follow(`tr[data-new="${n.lk}"]`, n.busy ? 3 : 1); } })}
       ${sel({ lab: "새 줄 학년", val: String(n.grade), opts: gradeOpts, dis: !!n.busy, r: i, c: 1, on: (v) => { n.grade = Number(v); void commitNew(app, n); app.redraw(); } })}
       ${nf ? nothing : html`${nameTd}${scoreTd}`}
       <td class="c">${b ? html`<span class="chip">${b}</span>` : html`<span class="note">-</span>`}</td>
-      ${sel({ lab: "새 줄 상태", val: n.f.status, opts: STATUSES.map((s) => [s, s]), dis: !!n.busy, r: i, c: 4, on: (v) => { n.f.status = v; } })}
+      ${sel({ f: "status", lab: "새 줄 상태", val: n.f.status, opts: STATUSES.map((s) => [s, s]), dis: false, r: i, c: 4, on: (v) => { n.f.status = v; } })}
       ${txt("teacher_name", 5, "담당자")}
       ${hi ? html`${txt("detail_subject", 6, "상세 과목")}${txt("achievement", 7, "성취도")}${txt("rank_grade", 8, "등급")}` : nothing}
       ${txt("memo", hi ? 9 : 6, "비고", "l")}
@@ -184,20 +195,21 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       { t: "고등학교", hi: true, rows: rows.filter((r) => r.level !== "중"), news: news.filter((n) => lvOf(n) !== "중") }]
     : [{ t: "", hi: hiAll, rows, news }];
   const tableOf = (b: typeof blocks[number]) => {
-    const span = b.hi ? 16 : 13, body: TemplateResult[] = [];
-    if (!rowsAll.length) body.push(html`<tr class="sub-h"><td colspan=${span}>이 시험에 입력된 성적이 없습니다.${!schoolsOf(N.center).length ? html` 이 센터에 등록된 학교가 없습니다. ${orgGo(app, "추가합니다", "학교 추가를")}.` : ed ? " 아래 빈 줄에 학교·학년·이름을 고르면 저장됩니다." : ""}</td></tr>`);
+    const span = b.hi ? 16 : 13, body: { k: string; t: TemplateResult }[] = []; // k = 줄 열쇠: 위에 줄이 생기거나 빠져도 다른 줄의 칸(커서·치던 글)이 딴 줄로 바뀌지 않게
+    const put = (k: string, t: TemplateResult) => { body.push({ k, t }); };
+    if (!rowsAll.length) put("none", html`<tr class="sub-h"><td colspan=${span}>이 시험에 입력된 성적이 없습니다.${!schoolsOf(N.center).length ? html` 이 센터에 등록된 학교가 없습니다. ${orgGo(app, "추가합니다", "학교 추가를")}.` : ed ? " 아래 빈 줄에 학교·학년·이름을 고르면 저장됩니다." : ""}</td></tr>`);
     let cur = "";
     li = 0;
     for (const r of b.rows) {
-      if (grouped && r.school_name !== cur) { cur = r.school_name; body.push(html`<tr class="sub-h"><td colspan=${span}><span class="sub-t">${cur} <span class="note">${b.rows.filter((x) => x.school_name === cur).length}명</span></span></td></tr>`); } // 묶음 줄 글은 옆으로 밀어도 왼쪽에 붙어 남음(.sub-t, 총괄 061139 E)
-      body.push(rowT(r, b.hi, b.rows));
+      if (grouped && r.school_name !== cur) { cur = r.school_name; put(`s${r.id}`, html`<tr class="sub-h"><td colspan=${span}><span class="sub-t">${cur} <span class="note">${b.rows.filter((x) => x.school_name === cur).length}명</span></span></td></tr>`); } // 묶음 줄 글은 옆으로 밀어도 왼쪽에 붙어 남음(.sub-t, 총괄 061139 E)
+      put(`r${r.id}`, rowT(r, b.hi, b.rows));
       const w = rosterNote(r), bad = badScore(r);
-      if (bad) body.push(html`<tr class="row-note bad" role="alert"><td colspan=${span}><b>저장 안 됨</b> · ${r.name}${r.name_no || ""} 점수 "${bad.raw}": ${bad.why} 저장된 점수는 ${shown(r, "score") || "빈칸"} 그대로입니다.</td></tr>`);
-      if (w) body.push(html`<tr class="row-note"><td colspan=${span}>${w}</td></tr>`);
+      if (bad) put(`b${r.id}`, html`<tr class="row-note bad" role="alert"><td colspan=${span}><b>저장 안 됨</b> · ${r.name}${r.name_no || ""} 점수 "${bad.raw}": ${bad.why} 저장된 점수는 ${shown(r, "score") || "빈칸"} 그대로입니다.</td></tr>`);
+      if (w) put(`w${r.id}`, html`<tr class="row-note"><td colspan=${span}>${w}</td></tr>`);
     }
     if (b.news.length) {
-      if (rowsAll.length) body.push(html`<tr class="sub-h"><td colspan=${span}>새로 추가한 줄</td></tr>`);
-      for (const n of b.news) body.push(newT(n, b.hi));
+      if (rowsAll.length) put("new", html`<tr class="sub-h"><td colspan=${span}>새로 추가한 줄</td></tr>`);
+      for (const n of b.news) put(`n${n.lk}`, newT(n, b.hi));
     }
     const cols = html`<colgroup>
       ${nf ? html`<col style="width:170px"><col style="width:60px">` : nothing}<col style="width:44px"><col style="width:116px"><col style="width:88px">${nf ? nothing : html`<col style=${split ? "width:170px" : "min-width:170px"}><col style="width:60px">`}
@@ -209,7 +221,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const head = html`<tr>${nf ? html`${nameTh}<th>점수</th>` : nothing}<th>번호</th><th>학교</th><th>학년</th>${nf ? nothing : html`${nameTh}<th>점수</th>`}<th>점수 범위</th><th>상태</th><th>담당자</th>${b.hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th class="l">비고</th><th>입력자</th><th>입력일</th><th>학생 요약</th><th>삭제</th></tr>`;
     // 두 덩이면 칸 폭을 고정(table-layout:fixed — 비고만 남는 폭을 받음): 같은 칸이 세로로 맞게. 두 표 모두 본문 폭을 다 쓰고 중학교 표는 비고가 고등학교만의 세 칸 폭까지 받는다
     //   (총괄 051252 결정 6 — 앞 판 N2 로 중학교 표 상자를 좁혔더니 오른쪽 끝이 다른 상자와 안 맞았다)
-    return { label: b.t ? `내신 성적 ${b.t}` : "내신 성적", cls: "mk full", style: `min-width:${b.hi ? 1140 : 940}px${split ? ";table-layout:fixed" : ""}`, cols, head, body: html`${body}`};
+    return { label: b.t ? `내신 성적 ${b.t}` : "내신 성적", cls: "mk full", style: `min-width:${b.hi ? 1140 : 940}px${split ? ";table-layout:fixed" : ""}`, cols, head, body: html`${repeat(body, (x) => x.k, (x) => x.t)}`};
   };
   const note = ed
     ? html`<span data-testid="naesin-fresh">${rowsAll.length < 5 ? "학생은 머리의 [+ 줄 추가]로 넣습니다 · " : ""}Enter·화살표로 이동 · 엑셀 붙여넣기${N.fresh ? ` · ${N.fresh}` : ""}</span>`

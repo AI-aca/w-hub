@@ -6,6 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { admHref, href, replaceHash, withQ } from "../../shared/core/route";
 import { can, type App } from "../../shell/app";
 import { basisBody, type BasisState } from "./basis";
+import { newSeen } from "../../shell/fresh";
 import { bigView, closeTo, markOpen } from "./bigview";
 import { reportDialog } from "./report";
 import { D, L, label, loadList } from "./state";
@@ -21,7 +22,7 @@ export const bigHref = (app: App, k: "r" | "b", sid: string, did: number | strin
 export const openBig = (e: Event): void => { e.stopPropagation(); markOpen(); };
 
 /** 겹침의 점수 근거 상태 — 본문(학생 화면 생기부 탭의 점수 근거)과 따로(#204 검수 3: 같은 상태를 두 열쇠로 번갈아 읽으면 admSciBasis 를 끝없이 부름) */
-const BIG: BasisState = { key: "", data: null, err: "" };
+const BIG: BasisState = { key: "", data: null, err: "", seen: newSeen() };
 
 /** 진단 요약의 '지원:' 학교는 입시 목록 줄에서 읽는다(입시 화면은 왼쪽 명단 때문에 늘 받아 둠 — 학생 화면에서는 점수 근거를 그릴 때 받음) */
 export function needList(app: App): void {

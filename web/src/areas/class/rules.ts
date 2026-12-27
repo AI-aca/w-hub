@@ -7,6 +7,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { ask, errMsg, mdw, nw, personName, toast, ymdhm } from "../../shared/ui/ui";
+import { badNum } from "../../shared/ui/numguard";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -241,7 +242,7 @@ export function rulesMain(app: App): TemplateResult {
   // 틀린 칸은 빨간 테두리 · aria-invalid · 그 칸 글(아래 '틀린 칸' 줄과 이어짐)
   const n = (o: Record<string, number>, k: string, max: number, step = "1", g = "") => { const b = g ? badOf(g, k) : undefined; return html`<input class="sel" style=${`width:80px${b ? ";border-color:var(--bad);outline:2px solid var(--bad);outline-offset:-1px" : ""}`} type="number" min="0" max=${String(max)} step=${step}
     aria-invalid=${b ? "true" : "false"} title=${b ? b[2] : ""} aria-describedby=${b ? "rules-bad-why" : nothing}
-    .value=${live(String(o[k] ?? 0))} ?disabled=${!ad} @input=${(e: Event) => { o[k] = Number((e.target as HTMLInputElement).value); app.redraw(); }}>`; };
+    .value=${live(String(o[k] ?? 0))} ?disabled=${!ad} @input=${(e: Event) => { if (badNum(e)) return; o[k] = Number((e.target as HTMLInputElement).value); app.redraw(); }}>`; };
   const sum = Math.round(Object.values(f.weights).reduce((a, b) => a + (Number(b) || 0), 0) * 1000) / 1000;
   // 합 100 이 아니면 저장하지 못한다(서버 rulesSave 와 같은 규칙 — 기록표는 비율을 곱해 더한다). 이미 저장된 비율 그대로면 다른 기준은 저장됨
   const kept = !!R.rules && WL.every(([k]) => Number(R.rules!.weights[k]) === Number(f.weights[k]));
@@ -274,7 +275,7 @@ function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
     ${sel("act_mode", actWord(f), [["count", "발표 1회 +5점(100까지)"], ["grade", "등급 평균"]])}
     ${sel("test_mode", "테스트", [["week", "위클리테스트(수업마다 점수 칸)"], ["review", "복습 차수"]])}
     ${f.test_mode === "review" ? html`<label style="white-space:nowrap">복습 차수<input class="sel" style="width:80px" type="number" min="1" max="20" step="1" .value=${live(String(f.review_n ?? 2))} ?disabled=${!ad}
-      @input=${(e: Event) => { f.review_n = Number((e.target as HTMLInputElement).value); app.redraw(); }}>회</label>` : nothing}
+      @input=${(e: Event) => { if (badNum(e)) return; f.review_n = Number((e.target as HTMLInputElement).value); app.redraw(); }}>회</label>` : nothing}
     <p class="note" style="margin:0;flex:1 1 100%" data-testid="blank-how">${sheetWay(f) ? "빈 항목: 0점으로 셈(엑셀 기록표 방식)" : "빈 항목: 과제 · 테스트 · 모의고사가 비면 빼고 남은 비율로 셈"}</p></div></div>`;
 }
 

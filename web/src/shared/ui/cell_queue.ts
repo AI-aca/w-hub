@@ -44,11 +44,11 @@ export interface CellQueue<Q extends Held> {
 }
 
 /** what = 알림에 쓸 이름(예: '모의고사', '내신 성적'). put = 실제 저장(실패하면 던짐, 성공하면 서버가 저장한 값을 돌려주면 다음 저장의 before 로 씀).
- *  dropped = 보관을 버릴 때(쓰던 글 지우기 등). skipped = 더 새 값이 있어 보내지 않은 옛 값(쓰던 글 보관 정리).
+ *  dropped = 보관을 버릴 때(쓰던 글 지우기 등). e = 서버가 거절한 까닭(로그인·작업공간이 바뀌어 비울 때는 없음). skipped = 더 새 값이 있어 보내지 않은 옛 값(쓰던 글 보관 정리).
  *  failed = 다시 보내지 않고 버린 칸의 오류(충돌이면 새로 받기 등). quiet = 그 오류는 failed 가 창으로 알리니 알림(toast)을 띄우지 않을지.
  *  busy = 보관 말고도 창 닫기 경고가 필요한지(보내는 중). cleared = 보관을 비운 뒤. */
 export function cellQueue<Q extends Held>(o: {
-  what: string; put: (q: Q) => Promise<unknown>; dropped: (q: Q) => void; skipped?: (q: Q) => void;
+  what: string; put: (q: Q) => Promise<unknown>; dropped: (q: Q, e?: unknown) => void; skipped?: (q: Q) => void;
   failed?: (q: Q, e: unknown) => Promise<void> | void; quiet?: (e: unknown) => boolean; busy?: () => boolean;
   /** 화면 안의 안내 줄이 보관한 수를 늘 보이는 화면(일일보고) — 같은 말을 알림으로 겹치지 않는다 */
   line?: boolean;
@@ -93,7 +93,7 @@ export function cellQueue<Q extends Held>(o: {
         toast(`서버 오류로 ${MAX_5XX}번 실패해 아직 저장하지 못했습니다: ${q.label} ${q.raw || "빈칸"}. 값은 화면에 남겨 두었습니다. 잠시 뒤 다시 보내기 단추를 눌러 주세요.`, "bad");
         return (last = "stuck");
       }
-      done(q); o.dropped(q);
+      done(q); o.dropped(q, e);
       if (!o.quiet?.(e)) toast(errMsg(e), "bad");
       last = "fail";
       await o.failed?.(q, e);
