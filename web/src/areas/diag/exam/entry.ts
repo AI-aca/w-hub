@@ -51,7 +51,7 @@ export function entryView(s: EntryState, on: EntryActions): TemplateResult {
         <dt>이름</dt><dd>${e.name}</dd><dt>학년</dt><dd>${e.grade || "-"}</dd>
         <dt>시험지</dt><dd>${e.paper_title}</dd><dt>시험 시간</dt><dd>${e.time_limit_min ? `${e.time_limit_min}분` : "제한 없음"}</dd>
       </dl>
-      <p class="note">${e.resumed ? "이어 보는 시험입니다. 이름이 맞으면 [시험 이어 하기]를 누르세요(쓴 답은 그대로, 시간은 처음 시작한 때부터 이어서 흐릅니다)." : "맞으면 [시험 시작]을 누르세요. 누르는 때부터 시간이 줄어듭니다."}</p>
+      <p class="note">${e.resumed ? "이어 보는 시험입니다. 이름이 맞으면 [시험 이어 하기]를 누르세요(쓴 답은 그대로, 시간은 처음 시작한 때부터 이어서 흐릅니다)." + (e.has_audio ? " 듣기는 처음부터 다시 들을 수 있습니다." : "") : "맞으면 [시험 시작]을 누르세요. 누르는 때부터 시간이 줄어듭니다."}</p>
       ${e.has_audio ? soundCheck(s, on) : nothing}
       ${s.err ? html`<p class="dx-warn" role="alert">${s.err}</p>` : nothing}
       <div class="dx-btns"><button class="btn" ?disabled=${s.busy} @click=${on.back}>아니요, 처음으로</button>
