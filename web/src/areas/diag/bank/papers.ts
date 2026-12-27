@@ -14,7 +14,7 @@ import { moreNote, typedMore } from "../../../shared/ui/typed_more";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { head, withHead } from "../../../shell/layout";
-import { loadPapers, type Paper, paperOf, pickPaper, pts, S, setPapers } from "./state";
+import { NO_TIME, loadPapers, type Paper, paperOf, pickPaper, pts, S, setPapers } from "./state";
 import { copyDialog } from "./paper_copy";
 import { paperExtraButtons } from "./trash";
 
@@ -172,7 +172,7 @@ function paperDialog(app: App, p: Paper | null): void {
       <option value="A" ?selected=${f.classification === "A"}>A</option><option value="B" ?selected=${f.classification === "B"}>B</option></select></label>
     <label class="fld"><span>대상 학년</span><input maxlength="20" placeholder="예: 중2" ?disabled=${lock} .value=${live(f.target_grade)}
       @input=${(e: Event) => { f.target_grade = (e.target as HTMLInputElement).value; }}></label>
-    <label class="fld"><span>제한 시간(분)</span><input type="number" min="0" max="600" inputmode="numeric" ?disabled=${lock} .value=${live(f.time_limit_min)}
+    <label class="fld"><span>제한 시간(분) <span class="note">0 = 제한 없음</span></span><input type="number" min="0" max="600" inputmode="numeric" ?disabled=${lock} .value=${live(f.time_limit_min)}
       @input=${(e: Event) => { f.time_limit_min = (e.target as HTMLInputElement).value; }}></label>
     ${p ? html`<div class="fld full note">문항 ${p.q_count}개 · 배점 합 ${pts(p.score_sum)} · 묶음 ${p.bundle_count}개</div>` : nothing}
     ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}${moreNote(kept)}
@@ -185,6 +185,7 @@ function paperDialog(app: App, p: Paper | null): void {
     ${p ? paperExtraButtons(app, p, sv.busy, (open) => void go(close)(open)) : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>${ed ? "취소" : "닫기"}</button>
     ${ed ? html`<button class="btn pri" data-testid="diag-paper-save" ?disabled=${sv.busy || !f.name.trim()} @click=${async () => {
+      if (!f.time_limit_min.trim()) { err = NO_TIME; redraw(); return; }
       const v = values();
       if (at) await send(redraw, close, "bankPaperSave", { id: at.id, ver: at.ver, values: v }, "저장했습니다.");
       else await send(redraw, close, "bankPaperSave", { client_key: KEYS.of(v), values: v }, "시험지를 만들었습니다.", (r) => { KEYS.done(v); if (r.id) pickPaper(app, r.id); }); // 만든 시험지를 바로 고름(왼쪽 위 칸)

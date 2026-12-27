@@ -8,7 +8,7 @@ import { sendKeys } from "../../../shared/core/resend";
 import { busyFlag, errMsg, openDialog, savingLeave, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
-import { type Paper, pickPaper, setPapers } from "./state";
+import { NO_TIME, type Paper, pickPaper, setPapers } from "./state";
 
 const KEYS = sendKeys();
 
@@ -19,7 +19,8 @@ export function copyDialog(app: App, p: Paper, onDone: () => void = () => {}): v
   let err = "";
   openDialog("시험지 복사", (close, redraw) => {
     const go = async () => {
-      err = "";
+      err = f.time_limit_min.trim() ? "" : NO_TIME;
+      if (err) { redraw(); return; }
       const body = { values: { name: f.name.trim(), classification: f.classification, target_grade: f.target_grade.trim(), time_limit_min: Number(f.time_limit_min) }, questions: f.questions, records: f.records };
       const k = ["copy", p.id, p.ver, body];
       try {
@@ -40,7 +41,7 @@ export function copyDialog(app: App, p: Paper, onDone: () => void = () => {}): v
         <option value="A" ?selected=${f.classification === "A"}>A</option><option value="B" ?selected=${f.classification === "B"}>B</option></select></label>
       <label class="fld"><span>대상 학년</span><input maxlength="20" placeholder="예: 중2" .value=${live(f.target_grade)}
         @input=${(e: Event) => { f.target_grade = (e.target as HTMLInputElement).value; }}></label>
-      <label class="fld"><span>제한 시간(분)</span><input type="number" min="0" max="600" inputmode="numeric" .value=${live(f.time_limit_min)}
+      <label class="fld"><span>제한 시간(분) <span class="note">0 = 제한 없음</span></span><input type="number" min="0" max="600" inputmode="numeric" .value=${live(f.time_limit_min)}
         @input=${(e: Event) => { f.time_limit_min = (e.target as HTMLInputElement).value; }}></label>
       <div class="fld full"><label class="chk"><input type="checkbox" data-testid="diag-copy-q" .checked=${live(f.questions)} @change=${(e: Event) => { f.questions = (e.target as HTMLInputElement).checked; redraw(); }}>
         <span>문항·묶음 복사 (문항 ${p.q_count}개 · 묶음 ${p.bundle_count}개, 그림·소리 파일 포함)</span></label></div>
