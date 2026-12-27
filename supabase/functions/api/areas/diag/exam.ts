@@ -2,6 +2,8 @@
 //   diagEnter(코드 + 이름 확인) → diagStart(응시 줄·세션 토큰) → diagLoad · diagSave · diagAudioPlay → diagSubmit(1단계 자동 채점 + AI 채점은 after).
 //   오입력: 없는 코드·꼴 틀림 = 같은 곳(접속 주소 지문) 5회면 15분 막음 · 코드는 맞고 이름이 틀림 = 그 코드에 쌓여 5회면 코드 폐기.
 //   시간·듣기 횟수는 서버 기록만 본다. 시간이 끝난 뒤(여유 GRACE_SEC 지나서)는 저장·듣기를 받지 않고, 제출은 받되 새 답은 쓰지 않는다(Q-05 — 초과 표시).
+//   듣기 횟수는 응시 화면을 새로 열 때(diagLoad — 이어하기 코드 · 새로 고침)마다 비운다: 튕긴 학생은 다시 듣는다(원장님 결정 12-28, 원본과 같음).
+//     화면을 연 채로 치르는 동안에는 그대로 센다.
 //   응답에 정답·모범답안·배점·점수·코멘트가 없다(문지기가 한 번 더 지움). 제출 응답은 제출 시각뿐(점수 0바이트).
 import type { Tx } from "../../lib/db.ts";
 import { BY, defineDiagExamAction, diagOpen, GRACE_SEC, placeHash, sameName, sessionOf } from "../../lib/diag_exam.ts";
@@ -113,7 +115,7 @@ export default [
       if (e.deny) return e.deny;
       const r = e.row!;
       const token = newSessionToken();
-      if (r.attempt_id) { // 이어하기 코드: 같은 응시 줄(답·시작 시각·듣기 기록 그대로)
+      if (r.attempt_id) { // 이어하기 코드: 같은 응시 줄(답·시작 시각 그대로 — 듣기 횟수는 이어서 부르는 diagLoad 가 비움)
         await tx`update assess.diag_sessions set status = 'active', session_hash = ${await sessionTokenHash(token)}, ver = ver + 1, updated_at = now() where id = ${r.id}`;
         return { session: token, examinee: examinee(r) };
       }
@@ -145,7 +147,8 @@ export default [
       const bids = [...new Set(qs.map((q) => q.bundle_id).filter((b) => b != null))] as number[];
       const bs = bids.length ? await tx`select id::int as id, title, body_html, image_media_id::int as image_media_id, audio_media_id is not null as has_audio, audio_max_play
         from bank.bundles where id = any(${bids}::bigint[]) order by sort, id` : [];
-      const [att] = await tx`select audio_plays from assess.attempts where id = ${s.attempt_id}`;
+      // 화면을 새로 열었다 = 들은 횟수를 처음부터(원본 startExamSequence 도 열 때마다 비움). 답·시작 시각은 건드리지 않는다
+      await tx`update assess.attempts set audio_plays = '{}'::jsonb, updated_at = now() where id = ${s.attempt_id} and audio_plays <> '{}'::jsonb`;
       const mids = [...new Set([...qs, ...bs].map((x) => x.image_media_id).filter((m) => m != null))] as number[];
       const media = mids.length ? await tx`select id::int as id, storage_path from bank.media where id = any(${mids}::bigint[])` : [];
       const responses: Record<string, string> = {};
@@ -154,7 +157,7 @@ export default [
         paper: { title: paper?.title ?? "", time_limit_min: s.time_limit_min ?? 0 },
         bundles: bs.map((b) => ({ id: b.id, title: cleanRich(b.title), body_html: cleanRich(b.body_html), image_media_id: b.image_media_id, has_audio: b.has_audio, max_play: maxPlays(b.audio_max_play) })),
         // 복수정답 = 정답 조각이 둘 이상("2," 처럼 끝 쉼표만 있으면 하나 — 검수 Rv279 낮음 3)
-        questions: qs.map(({ response: _r, ...q }) => cleanQ({ ...q, multi: q.pick > 1 })), responses, clock: timeLeft(s, now), plays: att?.audio_plays,
+        questions: qs.map(({ response: _r, ...q }) => cleanQ({ ...q, multi: q.pick > 1 })), responses, clock: timeLeft(s, now), plays: {},
         maxPlaysOf: Object.fromEntries(bs.filter((b) => b.has_audio).map((b) => [String(b.id), b.audio_max_play])),
       });
       // 듣기 미리 받기(대조서 B-04 — 원본 preloadBundleAudios): 남은 횟수가 있는 듣기만 주소(PRELOAD_SECONDS 초)를 함께 준다. 횟수는 [듣기] 때 diagAudioPlay 가 센다

@@ -287,9 +287,11 @@ const RACE_MAP = "tests/server/race_map.json";
 // 사용자가 한 일은 읽기인데 서버가 기록 때문에 DB 에 쓰는 동작(race_map 의 "저장"에 그대로 두고, 화면만 읽기로 다룬다 — 8초 [그만두기]·실패 모양).
 //   칸마다 허용하는 쓰기를 정의 글 속 SQL 의 표·칸으로 판정한다(글자 일치가 아님). 정의 밖 함수(lib)가 쓰는 것은 이 검사가 보지 못한다.
 //   학생_읽기: 학생 링크 동작 — 링크 확인의 마지막 사용 시각(people.student_access.last_used)만.
+//   응시_열기: 진단 응시 화면 열기 — 들은 횟수 비우기(assess.attempts.audio_plays)만. 다시 불러도 결과가 같다(원장님 결정 12-28: 튕긴 학생은 다시 들음).
 //   기록만_남기는_읽기: 로그인한 사람의 열기·보기 — 정의 안 쓰기 SQL 없음, 변경 기록(log() → core.audit_log)만 남김(#161 두 번째 확인 검수 낮음 3).
 const READ_LIKE = {
   "학생_읽기": { student: true, who: "학생 링크 동작(defineStudentAction)", allow: [{ table: "people.student_access", cols: ["last_used"] }], allowText: "people.student_access.last_used", needLog: false },
+  "응시_열기": { student: false, who: "진단 응시 동작(defineDiagExamAction)", allow: [{ table: "assess.attempts", cols: ["audio_plays", "updated_at"] }], allowText: "assess.attempts.audio_plays", needLog: false },
   "기록만_남기는_읽기": { student: false, who: "로그인 사용자 동작(defineAction)", allow: [], allowText: "변경 기록(log())", needLog: true },
 };
 /** 정의 글 속 쓰기 SQL 을 표·칸으로 뽑는다: insert·delete 는 표, update 는 표와 set 의 칸들(값 속 '=' 도 칸으로 잡혀 허용 밖이 되므로 막는 쪽으로 틀린다) */

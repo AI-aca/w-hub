@@ -1,0 +1,19 @@
+{
+  "expect": "assess.attempts.audio_plays 밖의 쓰기(update assess.attempts set audio_plays, started_at)",
+  "actions": {
+    "aOpen": "defineDiagExamAction({ name: \"aOpen\", run: async ({ tx }) => { await tx`update assess.attempts set audio_plays = '{}'::jsonb, started_at = now() where id = 1`; }"
+  },
+  "tests": {
+    "tests/server/a_test.ts": "await race([\"aOpen\"], { calls: same(2, () => W(\"aOpen\")) });"
+  },
+  "map": {
+    "아직없음_기준선": 0,
+    "읽기": [],
+    "저장": {
+      "aOpen": "있음"
+    },
+    "응시_열기": [
+      "aOpen"
+    ]
+  }
+}

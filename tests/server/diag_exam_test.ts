@@ -106,21 +106,30 @@ Deno.test({ name: "③ 세션 1건 묶임: 다른 세션의 답을 못 씀 · �
   eq((await sql`select count(*)::int as n from assess.attempts where id in (${x.attempt}, ${y.attempt}) and status = 'in_progress'`)[0].n, 2);
 }});
 
-Deno.test({ name: "④ 시간·듣기 서버 강제: 화면이 보낸 시간 칸 무시 · 시간 끝나면 저장·듣기 거절 · 제출은 받고 초과 표시(새 답은 안 씀) · 듣기 횟수는 이어하기에도 유지", ...opts, fn: async () => {
+Deno.test({ name: "④ 시간·듣기 서버 강제: 화면이 보낸 시간 칸 무시 · 시간 끝나면 저장·듣기 거절 · 제출은 받고 초과 표시(새 답은 안 씀) · 듣기 횟수는 화면을 연 동안 그대로 · 새로 고침 · 이어하기 코드면 다시 들음", ...opts, fn: async () => {
   const b = await begin(P.pid, "가상다섯");
   ok200(await call({ action: "diagSave", session: b.session, answers: { [P.q[1]]: "제때 답" }, started_at: "2000-01-01T00:00:00Z", remaining_sec: 99999 }));
   eq((await sql`select started_at > now() - interval '1 minute' as fresh from assess.attempts where id = ${b.attempt}`)[0].fresh, true, "시작 시각은 서버 값");
   eq(ok200(await call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle })).left, 1);
   eq(ok200(await call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle })).left, 0);
   eq(no(await call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle }), 409).code, "audio_used");
-  eq(ok200(await call({ action: "diagLoad", session: b.session })).audio_left, { [P.bundle]: 0 }, "다시 불러와도 0");
-  // 이어하기 코드 → 같은 응시 줄, 듣기 기록 그대로
+  ok200(await call({ action: "diagSave", session: b.session, answers: { [P.q[1]]: "제때 답" } }));
+  eq(no(await call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle }), 409).code, "audio_used", "답을 저장해도 횟수는 그대로");
+  const started = async () => (await sql`select started_at from assess.attempts where id = ${b.attempt}`)[0].started_at;
+  const t0 = await started();
+  // 새로 고침(같은 세션으로 다시 엶) = 다시 들음. 새로 연 화면에서도 횟수 제한은 그대로
+  eq(ok200(await call({ action: "diagLoad", session: b.session })).audio_left, { [P.bundle]: 2 }, "새로 고침하면 다시 들음(원본과 같음)");
+  for (const left of [1, 0]) eq(ok200(await call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle })).left, left);
+  eq(no(await call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle }), 409).code, "audio_used", "새로 연 화면에서도 횟수 제한");
+  // 이어하기 코드 → 같은 응시 줄, 답 · 시작 시각 그대로, 듣기는 처음부터
   const r = ok200(await W("de", "diagSessionResume", { id: b.id }));
   no(await call({ action: "diagLoad", session: b.session }), 404, "옛 세션 끊김");
   const s2 = ok200(await call({ action: "diagStart", code: r.code, name: "가상다섯" }, "10.7.7.7"));
   eq((await sql`select attempt_id::int as a from assess.diag_sessions where id = ${b.id}`)[0].a, b.attempt, "같은 응시 줄");
   const l2 = ok200(await call({ action: "diagLoad", session: s2.session }));
-  eq([l2.audio_left, l2.responses[String(P.q[1])]], [{ [P.bundle]: 0 }, "제때 답"], "듣기·답 이어짐");
+  eq([l2.audio_left, l2.responses[String(P.q[1])]], [{ [P.bundle]: 2 }, "제때 답"], "답 이어짐 · 다시 들음");
+  eq(await started(), t0, "시작 시각 그대로");
+  eq(ok200(await call({ action: "diagAudioPlay", session: s2.session, bundle_id: P.bundle })).left, 1, "이어하기 뒤 다시 들림");
   // 시간 끝: 시작을 32분 전으로(제한 30분 + 여유 60초를 1분 넘김). 31분이면 '여유 60초'와 딱 맞아 그 사이 흐른 몇 ms 로만 넘겨서,
   //   DB 시각(now())과 서버 시각(new Date())이 1ms 만 어긋나도 초과 60초로 저장이 받아졌다(#287 CI 50160633742). 경계 값은 diag_exam_rules_test 의 examClock 이 본다
   await sql`update assess.diag_sessions set started_at = now() - interval '32 minutes' where id = ${b.id}`;
@@ -216,6 +225,21 @@ Deno.test({ name: "⑥ 같은 순간: 입장 오입력 수 · 같은 코드 두 
     calls: same(3, (b: J) => call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle })),
     statuses: [200, 200, 409],
     check: async (_rs, b: J) => eq((await sql`select audio_plays from assess.attempts where id = ${b.attempt}`)[0].audio_plays, { [P.bundle]: 2 }),
+  });
+  // 같은 화면을 한꺼번에 여럿 열어도(새로 고침 연타) 횟수만 비고 답은 그대로
+  await race(["diagLoad"], {
+    rounds: 3, setup: async () => {
+      const b = await begin(P.pid, "가상열기");
+      ok200(await call({ action: "diagSave", session: b.session, answers: { [P.q[1]]: "그대로" } }));
+      ok200(await call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle }));
+      return b;
+    },
+    calls: same(3, (b: J) => call({ action: "diagLoad", session: b.session })),
+    statuses: [200, 200, 200],
+    check: async (rs, b: J) => {
+      eq(rs.map((r) => [r.json.audio_left[P.bundle], r.json.responses[String(P.q[1])]]), [[2, "그대로"], [2, "그대로"], [2, "그대로"]]);
+      eq((await sql`select audio_plays from assess.attempts where id = ${b.attempt}`)[0].audio_plays, {});
+    },
   });
   await race(["diagSubmit"], {
     rounds: 3, setup: async () => [await begin(P.pid, "가상제출"), await begin(P.pid, "가상제출2"), await begin(P.pid, "가상제출3"), await begin(P.pid, "가상제출4")],
