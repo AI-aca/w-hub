@@ -49,7 +49,7 @@ async function save(app: App, anyway = false): Promise<void> {
   } catch (e) {
     if (e instanceof ApiError && e.code === "no_model") {
       S.busy = ""; app.redraw();
-      if (await ask("목록에 없는 모델입니다", `${errMsg(e)} 이 이름으로는 AI 가 답하지 않고 다음 모델로 넘어갑니다. 그래도 저장할까요?`, "그대로 저장")) await save(app, true);
+      if (await ask("목록에 없는 모델입니다", `${errMsg(e)} — 이 이름으로는 AI 가 답하지 않고 다음 모델로 넘어갑니다. 그래도 저장할까요?`, "그대로 저장")) await save(app, true);
       return;
     }
     toast(errMsg(e), "bad");

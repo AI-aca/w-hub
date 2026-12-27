@@ -45,6 +45,8 @@ test("AI 기능별 모델: 나란히 보기 · 저장 · 목록에 없는 이름
   await expect(card.getByText("실패 1 · 한도 2")).toBeVisible();
   await expect(card.getByText("붐빔 1 · 다음 모델로 1")).toBeVisible();
   await expect(card.getByRole("button", { name: "저장", exact: true })).toBeDisabled();
+  await card.getByRole("heading", { name: "AI 기능별 모델" }).evaluate((h) => h.scrollIntoView({ block: "start" }));
+  await expect(card.getByRole("columnheader", { name: /지금 모델/ })).toBeInViewport();
   await shot(page, "ai-models-1707");
 
   const box = card.getByRole("textbox", { name: HELP });
@@ -54,12 +56,18 @@ test("AI 기능별 모델: 나란히 보기 · 저장 · 목록에 없는 이름
   expect(await val(KEY)).toContain("fake-lite");
   await page.reload();
   await expect(box).toHaveValue("fake-fast, fake-lite");
+  await box.scrollIntoViewIfNeeded();
+  await shot(page, "ai-models-saved-reloaded");
 
   // 목록에 없는 이름: 묻고, 취소하면 저장하지 않고 고친 글은 남는다
   await box.fill("fake-fast, no-such-model");
   await card.getByRole("button", { name: "저장", exact: true }).click();
   const dlg = page.getByRole("dialog");
   await expect(dlg).toContainText("no-such-model");
+  // 뜨는 움직임이 끝나면 창은 불투명하다(뒤 표 글자가 비치지 않음)
+  const solid = await dlg.evaluate(async (d) => { await Promise.all(d.getAnimations().map((a) => a.finished)); const c = getComputedStyle(d); return { opacity: c.opacity, bg: c.backgroundColor }; });
+  expect(solid.opacity).toBe("1");
+  expect(solid.bg).toMatch(/^rgb\(/);
   await shot(page, "ai-models-ask");
   await dlg.getByRole("button", { name: "취소" }).click();
   await expect(box).toHaveValue("fake-fast, no-such-model");
@@ -74,6 +82,8 @@ test("AI 기능별 모델: 나란히 보기 · 저장 · 목록에 없는 이름
   await expect(box).toHaveValue("gemini-3.7-flash, gemini-3.6-flash");
   await expect(card.getByText("개 기능을 고쳤습니다. 저장해야 바뀝니다.")).toBeVisible();
   await shot(page, "ai-models-filled");
+  await card.getByRole("heading", { name: "AI 기능별 모델" }).evaluate((h) => h.scrollIntoView({ block: "start" }));
+  await shot(page, "ai-models-filled-top");
   await card.getByRole("button", { name: "고친 것 되돌리기" }).click();
   await expect(box).toHaveValue("fake-fast, no-such-model");
 
