@@ -1,5 +1,6 @@
 // 엑셀 가져오기·내보내기 양식(기존 구글 시트 '성적입력 툴'): [N차] 성적입력 · [N차] 성적표 출력 두 탭.
 // parseTool 은 원본 parseTool(L1927~L1961)·fixNo(L391)·AREA_MAP(L326)을 연산 순서까지 그대로 옮겼다(원본과 같은 결과인지는 tests/e2e/mock_compare.spec.ts 가 무작위 자료로 본다).
+// 원본은 숫자가 아닌 점수 글을 말없이 빈칸으로 만들었다. 여기서는 readCell 이 읽고(단위가 붙은 숫자는 숫자로), 빈칸이 된 글은 모두 odd 에 적어 미리 보기가 보인다(12-28).
 // toolSheets 는 W-HUB 시험 한 장을 같은 양식으로 내보낸다(다시 가져오면 같은 시험이 된다 — 원본에는 없던 내보내기).
 // 이 파일은 아무것도 가져오지 않는다(화면·시험 어디서나 그대로 돌아가게).
 type V = string | number | boolean | null | undefined;
@@ -27,8 +28,23 @@ export function fixNo(v: V): string {
 /** 센터 글자 정리(원본 normCenter L1413). 서버 가져오기(areas/mock/import.ts)도 같은 규칙 */
 export const normCenter = (v: V): string => { const t = String(v ?? "").replace(/\s+/g, ""); return t !== "센터" ? t.replace(/센터$/, "") : t; };
 
-/** 시트 목록(엑셀 읽기 결과) → 시험. 원본 parseTool 과 같은 결과 */
-export function parseTool(sheets: { name: string; rows: V[][] }[], file: string): ToolExam {
+/** 안 본 것을 적은 글(빈칸이 맞음 — 묻지 않고 수만 알림) */
+const ABSENT = /^(결시|미응시|불참|결석|미제출|[-–—\u3161\u1173.]+)$/; // \u1173 = 전각을 반각으로 바꾸면 한글 ㅡ 가 이 글자가 됨
+/** 점수 · 배점 · 커트라인 칸 하나 읽기. blank = 안 봄으로 적은 글, bad = 읽지 못한 글(둘 다 값은 빈칸) */
+export function readCell(x: V): { v: Num; blank?: boolean; bad?: boolean } {
+  if (typeof x === "number") return Number.isFinite(x) ? { v: x } : { v: null, bad: true };
+  const t = String(x ?? "").normalize("NFKC").replace(/\u2212/g, "-").trim();
+  if (t === "") return { v: null }; // 빈칸만 든 칸도 빈칸(원본은 0점으로 읽었음)
+  if (ABSENT.test(t)) return { v: null, blank: true };
+  const n = Number(t.replace(/,/g, "").replace(/\s*점$/, "") || "x");
+  return Number.isFinite(n) ? { v: n } : { v: null, bad: true };
+}
+/** 빈칸이 된 글 하나: 어디(줄 · 학생 · 과목 · 문항) · 적힌 글 그대로. subj 가 없으면 두 과목 모두에 걸림(이름 없는 줄) */
+export interface OddCell { row: number; name: string; center: string; subj: "math" | "sci" | ""; what: string; text: string; kind: "bad" | "blank" | "noname" }
+
+export const parseTool = (sheets: { name: string; rows: V[][] }[], file: string): ToolExam => readTool(sheets, file).exam;
+/** 시트 목록(엑셀 읽기 결과) → 시험 + 빈칸이 된 글. 시험은 원본 parseTool 과 같은 결과(단위가 붙은 숫자만 다름) */
+export function readTool(sheets: { name: string; rows: V[][] }[], file: string): { exam: ToolExam; odd: OddCell[] } {
   const names = sheets.map((s) => s.name);
   const inName = names.find((n) => n.includes("성적입력"));
   if (!inName) throw new Error("'성적입력' 탭을 찾지 못했습니다.");
@@ -47,21 +63,40 @@ export function parseTool(sheets: { name: string; rows: V[][] }[], file: string)
   const cAuto = (A[0] || []).findIndex((x) => /자동 산출/.test(String(x))); if (cAuto > cS && cAuto < cEndS) cEndS = cAuto;
   const cols = (a: number, b: number) => { const out: number[] = []; for (let c = a; c < b; c++) if (String(r3[c] ?? "").trim() !== "") out.push(c); return out; };
   const mC = cols(cM, cEndM), sC = cols(cS, cEndS);
-  const item = (c: number): ToolItem => ({ no: fixNo(r3[c]), area: AREA_MAP[String(r4[c]).trim()[0]] || String(r4[c]).trim(), max: Number(r5[c]) || 0 });
-  const num = (x: V): Num => { if (x === "" || x == null) return null; const n = typeof x === "number" ? x : Number(String(x).replace(/,/g, "")); return Number.isFinite(n) ? n : null; };
+  const odd: OddCell[] = [];
+  /** 값을 읽고, 빈칸이 된 글이면 odd 에 적는다 */
+  const num = (x: V, at: Omit<OddCell, "text" | "kind">): Num => {
+    const r = readCell(x);
+    if (r.bad || r.blank) odd.push({ ...at, text: String(x).trim(), kind: r.bad ? "bad" : "blank" });
+    return r.v;
+  };
+  const item = (subj: "math" | "sci") => (c: number): ToolItem => { const no = fixNo(r3[c]);
+    return { no, area: AREA_MAP[String(r4[c]).trim()[0]] || String(r4[c]).trim(), max: num(r5[c], { row: 5, name: "", center: "", subj, what: `${no}번 배점` }) ?? 0 }; };
+  const mI = mC.map(item("math")), sI = sC.map(item("sci"));
   const students: ToolExam["students"] = [];
   for (let r = 6; r < A.length; r++) {
     const row = A[r] || [], name = String(row[1] ?? "").trim();
-    if (!name) continue;
-    students.push({ name, center: String(row[2] ?? "").trim(), m: mC.map((c) => num(row[c])), s: sC.map((c) => num(row[c])) });
+    const at = { row: r + 1, name, center: String(row[2] ?? "").trim() };
+    if (!name) { // 원본처럼 넣지 않지만, 점수가 든 줄이면 알린다
+      const has = [...mC, ...sC].map((c) => String(row[c] ?? "").trim()).filter(Boolean);
+      if (has.length) odd.push({ ...at, subj: "", what: `점수 ${has.length}칸`, text: has.slice(0, 5).join(" "), kind: "noname" });
+      continue;
+    }
+    const read = (cs: number[], its: ToolItem[], subj: "math" | "sci") => cs.map((c, i) => num(row[c], { ...at, subj, what: `${its[i].no}번` }));
+    students.push({ name, center: at.center, m: read(mC, mI, "math"), s: read(sC, sI, "sci") });
   }
   const cutoffs: ToolExam["config"]["cutoffs"] = [];
-  RP.forEach((row) => { if (String(row[7] ?? "").trim() === "점수" && String(row[5] ?? "").trim()) cutoffs.push({ name: String(row[5]).trim(), math: num(row[8]), sci: num(row[9]) }); });
+  RP.forEach((row, i) => {
+    const name = String(row[5] ?? "").trim();
+    if (String(row[7] ?? "").trim() !== "점수" || !name) return;
+    const at = { row: i + 1, name: "", center: "", what: `커트라인 ‘${name}’` };
+    cutoffs.push({ name, math: num(row[8], { ...at, subj: "math" }), sci: num(row[9], { ...at, subj: "sci" }) });
+  });
   const t2 = RP.slice(0, 3).map((r) => String(r[0] ?? "")).find((s) => /결과표/.test(s)) || "";
   const title = t2.replace(/\[\s*\d+\s*차\s*\]/, "").replace(/결과표/, "").trim(); // 제목이 없으면 비워 둔다 — 서버가 작업공간 이름으로 채운다(mockImportCheck·mockImport, 원본은 기관 이름을 박아 둠 — 일부러 다름)
-  return { file, year: Number(yearM[1]), round: Number(roundM[1]),
-    config: { title, date: "", math: { areas: ["기하", "조합", "대수"], items: mC.map(item) }, sci: { areas: ["물리", "화학", "생명과학", "지구과학"], items: sC.map(item) }, conv: { math: "1.2", sci: "2/3" }, cutoffs, memo: "" },
-    students };
+  return { odd, exam: { file, year: Number(yearM[1]), round: Number(roundM[1]),
+    config: { title, date: "", math: { areas: ["기하", "조합", "대수"], items: mI }, sci: { areas: ["물리", "화학", "생명과학", "지구과학"], items: sI }, conv: { math: "1.2", sci: "2/3" }, cutoffs, memo: "" },
+    students } };
 }
 
 export interface ToolSrc {
