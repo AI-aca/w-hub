@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
+import { okIfAsked } from "./ask_ok";
 import { resetDb } from "./fixtures";
 import { failAction, lastToast, noFalseSaved, retryFits, shot, shotNames } from "./save_walk_kit";
 import { failShown } from "./toast_kit";
@@ -30,6 +31,7 @@ async function pasteAt(page: Page, label: string, text: string) {
     const dt = new DataTransfer(); dt.setData("text/plain", t);
     document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
   }, text);
+  await okIfAsked(page, "이미 값이 있는 칸을 바꿉니다", "계속", 2000); // 값이 있던 칸이면 확인 창(총괄 12-27)
 }
 
 test("준비: 내신 켜기 · 학교 · 학생 셋(줄은 둘) · 시험(API·SQL)", async ({ request }) => {
