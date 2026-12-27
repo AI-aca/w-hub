@@ -144,7 +144,7 @@ async function save(app: App): Promise<void> {
     if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
     if (!f.id) KEYS.done([S.pid, values]);
     const next = f.id ? null : typedSince(f, sent);
-    toast(`${f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다."}${next ? " 그사이 새로 친 것은 칸에 남겨 두었습니다." : ""}`, "ok");
+    toast(`${f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다."}${next ? " 그사이 새로 친 것은 칸에 남겨 두었습니다." : ""}`, next ? "warn" : "ok");
     if (C.f === f) { setF(blank()); if (next) C.f = next; } // 그사이 다른 기록을 불러왔으면 그 칸을 비우지 않는다
     void loadRows(app);
   } catch (e) { C.err = `${errMsg(e)}${!f.id && typedSince(f, sent) ? ` ‘${sent.taker_name.trim()}’ 기록은 아직 들어가지 않았습니다. 그사이 고친 칸이 섞여 있으니 이름과 점수를 확인하고 다시 넣어 주세요.` : ""}`; }

@@ -76,7 +76,7 @@ async function savePeriods(app: App, list: Draft[], done: string, asked = false)
     PR.data = x;
     if (x.conflict) { toast("다른 분이 먼저 리포트 기간을 바꿨습니다. 바뀐 기간을 불러왔습니다 — 확인한 뒤 다시 고쳐 주세요.", "bad"); PR.draft = null; return; }
     weeklyDirty.n++;
-    if (PR.draft && more()) toast(MORE, "ok"); else { PR.draft = null; toast(done, "ok"); }
+    if (PR.draft && more()) toast(MORE, "warn"); else { PR.draft = null; toast(done, "ok"); }
   } catch (e) { toast(errMsg(e), "bad"); } finally { PR.busy = false; app.redraw(); }
 }
 
@@ -172,7 +172,7 @@ async function saveRules(app: App): Promise<void> {
     R.rules = got;
     const left = more(); // 저장하는 동안 더 고친 값은 칸에 남긴다
     if (!left) R.form = structuredClone(R.rules);
-    toast(left ? MORE : "저장했습니다.", "ok");
+    toast(left ? MORE : "저장했습니다.", left ? "warn" : "ok");
   } catch (e) {
     if (!isCode(e, "conflict")) { toast(errMsg(e), "bad"); return; }
     const now = (await api<{ rules: Rules }>("rulesGet", { course_id: c }).catch(() => null))?.rules;
@@ -191,13 +191,15 @@ async function saveRules(app: App): Promise<void> {
 /** 이름표 한 줄 + 칸은 그 아래 줄(카드 폭) — 이름표가 꺾이지 않게(총괄 사진 판정 12-21 1·2). 카드 차례는 긴 카드 셋(가중치 · 셈 방식 · 경보) 한 줄, 짧은 카드 셋 한 줄 — 한 줄 안 높이가 비슷해 빈 곳이 덜 남게 */
 const COL = "flex:1 1 100%;flex-direction:column;align-items:stretch;gap:var(--sp-1)";
 
+/** 고치고 저장하지 않은 기준 · 리포트 기간이 있는가 */
+const leftOver = (): boolean => !!PR.draft || (!!R.form && !!R.rules && JSON.stringify(R.form) !== JSON.stringify(R.rules));
 export function rulesMain(app: App): TemplateResult {
   if (R.course !== S.courseId) void loadRules(app);
   if (R.tmTerm !== S.termId) void loadTm(app);
   if (PR.term !== S.termId) void loadPeriods(app);
   const f = R.rules ? R.form : null; // 화면은 받은 기준(R.rules)으로 가른다 — 받는 중·실패 중에는 고치는 칸·[저장]을 그리지 않음
   const ad = can(app, "scores_weekly", "admin");
-  const top = (extra?: Partial<Parameters<typeof head>[0]>) => head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules", save: saveView(app, "rules"), ...extra });
+  const top = (extra?: Partial<Parameters<typeof head>[0]>) => head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules", save: saveView(app, "rules", false, leftOver()), ...extra });
   if (!f) return R.rulesErr ? html`${top()}<div class="content">${failHere(R.rulesErr, () => { R.course = 0; R.rulesErr = ""; app.redraw(); })}</div>` : html`${top()}<div class="loading">불러오는 중…</div>`;
   const bads = badList(f), badOf = (g: string, k: string) => bads.find(([x, y]) => x === g && y === k);
   // 틀린 칸은 빨간 테두리 · aria-invalid · 그 칸 글(아래 '틀린 칸' 줄과 이어짐)

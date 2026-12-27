@@ -184,7 +184,7 @@ function smsCard(app: App): TemplateResult {
     <textarea ${grow()} class="adm-ta" aria-label="문자 추가 안내" style="min-height:calc(var(--fs-m) * 1.5 * 4 + var(--sp-dense) * 2 + 2px)" maxlength=${max} ?readonly=${!wide} .value=${live(Q.notice)} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
     <div class="note">${Q.notice.length} / ${max}자</div>
     <details><summary class="note">문자 미리 보기(가상 이름·주소)</summary><pre style="white-space:pre-wrap;font:inherit;margin:6px 0 0">${smsText("센터", "학생", "https://…?student=…", Q.notice, Q.data!.sms_head_max !== undefined ? { head: Q.head } : undefined, app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "")}</pre></details>
-    ${Q.nMsg ? html`<div class=${Q.nBad ? "callout al-in" : "note"} role=${Q.nBad ? "alert" : "status"}>${Q.nMsg}</div>` : nothing}
+    ${Q.nMsg ? html`<div class=${Q.nBad || Q.nMsg === MORE ? "callout al-in" : "note"} role=${Q.nBad ? "alert" : "status"}>${Q.nMsg}</div>` : nothing}
     ${wide ? html`<div><button class="btn pri" ?disabled=${Q.nBusy} @click=${() => saveNotice(app)}>저장</button></div>` : wideNote("문자 추가 안내")}
   </div></div>`;
 }
@@ -196,7 +196,7 @@ async function saveNotice(app: App): Promise<void> {
     const r = await api<{ notice: string; updated_at: string }>("admSmsNoticeSave", { notice: Q.notice, base_at: Q.data!.updated_at ?? "", ...(Q.data!.sms_head_max !== undefined ? { head: Q.head } : {}) });
     const kept = more(); // 저장하는 동안 더 쓴 글은 칸에 그대로 둔다
     if (!kept) Q.notice = r.notice;
-    Q.data!.sms_notice = r.notice; if (Q.data!.sms_head_max !== undefined) Q.data!.sms_head = head; Q.data!.updated_at = r.updated_at; Q.nMsg = kept ? MORE : "저장했습니다."; svSet("saved", "문자 추가 안내를 저장했습니다.");
+    Q.data!.sms_notice = r.notice; if (Q.data!.sms_head_max !== undefined) Q.data!.sms_head = head; Q.data!.updated_at = r.updated_at; Q.nMsg = kept ? MORE : "저장했습니다."; svSet(kept ? "" : "saved", "문자 추가 안내를 저장했습니다.");
   } catch (e) {
     svSet("failed", errMsg(e)); Q.nBad = true;
     if (rejected(e)) {
