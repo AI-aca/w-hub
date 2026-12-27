@@ -13,6 +13,7 @@
 //   과제 환산은 평가 설정 hw_scale(기본 A 100 · B 60 · C 20 · D 0 = 기록표 A5 · B3 · C1 × 20).
 //   **빈 항목은 0점**(② 에서만 — D6, 기록표 IFERROR(...,0)). '빼기' 표시한 회(복습 테스트 회·시험 회)는 평균에서 빼고, 남는 회가 없으면 0점(기록표 '2차만 반영' =AF 와 같음).
 //   비율 합이 100 이 아니면(설정에서 바꾼 경우) 넣은 비율 합으로 나눠 100점 기준으로 맞춘다.
+//   결석 5 · 지각 2 · 교재 5 · 태도 3 · 발표 5 는 기본값이고 과정 · 학기마다 바꿀 수 있다(points, 0048).
 //   노트 감점 = 설정값 × 노트 미흡 횟수(기록표에 없음 — 기본 2).
 // 최종 = 수학 과목 종합 평균(과학 과목 점수가 있으면 수학:과학 비율). 석차 = 같은 점수 같은 석차(D8).
 // 주(주차) = 같은 주차 이름의 수업들(비면 날짜) — 출결·교재·태도는 주마다 한 번만 센다. 경보(lib/weekly_alerts.ts)도 이 주를 쓴다.
@@ -23,8 +24,14 @@ import { gradeScore, hwScore, reviewScore } from "./week_score.ts";
 /** 규칙 줄(class.rules)이 없는 과정의 기본값 = 구성 정리 문서(항목 186). 줄은 평가 설정에서 [저장]할 때 모든 칸을 적어 생긴다(DB 칸 기본값은 옛 값이지만 쓰이지 않음) */
 export const RULES_DEF = {
   mock_default: {} as Record<string, number>, cat_weights: { 수학: 60, 과학: 40 }, weights: { att: 5, book: 5, beh: 5, hw: 10, act: 5, test: 20, mock: 50 },
-  hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 2, review_n: 2, mock_mode: "subject", act_mode: "count", test_mode: "week", alert: { drop: 15, gap: 20, rep: 2, days: 7 },
+  hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 2, points: { abs: 5, late: 2, book: 5, beh: 3, act: 5 }, review_n: 2, mock_mode: "subject", act_mode: "count", test_mode: "week", alert: { drop: 15, gap: 20, rep: 2, days: 7 },
 };
+/** 감점 · 가점(0048): 정하지 않은 칸은 고정값(RULES_DEF.points) — 결석 · 지각 · 교재 미지참 1주, 태도 지적 1회, 발표 1회 */
+export function pointsOf(p: unknown): Points {
+  const o = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(RULES_DEF.points).map(([k, d]) => [k, o[k] == null || o[k] === "" ? d : Number(o[k])])) as Points;
+}
+export type Points = typeof RULES_DEF.points;
 /** 셈 방식 셋이 모두 엑셀 기록표 방식인가(빈 항목 0점). 하나라도 바꾸면 빈 항목은 빼고 셈한다 */
 export const sheetWay = (r: { mock_mode?: string; act_mode?: string; test_mode?: string }): boolean => r.mock_mode !== "subject" && r.act_mode !== "count" && r.test_mode !== "week";
 
@@ -34,6 +41,8 @@ export const testWord = (r: { test_mode?: string }): string => r.test_mode === "
 export interface Rules {
   weights: Record<string, number>; hw_scale: Record<string, number>; note_penalty: number; cat_weights: Record<string, number>;
   mock_mode?: string; act_mode?: string; test_mode?: string;
+  /** 감점 · 가점(없으면 고정값) */
+  points?: Partial<Points> | null;
 }
 export interface Subject { id: number; name: string; category: string; sort: number }
 export interface Session { id: number; on_date: string; start_t: string; week_label: string }
@@ -147,7 +156,7 @@ export function evaluate(inp: Input) {
   const cw = { m: Number(rules.cat_weights[MATH] ?? 60), s: Number(rules.cat_weights[SCI] ?? 40) };
   const fm = cw.m / (cw.m + cw.s), fs = cw.s / (cw.m + cw.s);
   const ordered = [...subjects].sort((a, b) => a.sort - b.sort || a.id - b.id);
-  const sheet = sheetWay(rules), bySubj = rules.mock_mode === "subject", byWeek = rules.test_mode === "week", byCount = rules.act_mode === "count";
+  const sheet = sheetWay(rules), bySubj = rules.mock_mode === "subject", byWeek = rules.test_mode === "week", byCount = rules.act_mode === "count", pt = pointsOf(rules.points);
   const rows: Row[] = inp.students.map((s) => {
     const r: Row = { student_id: s.student_id, name: s.name, name_no: s.name_no, comp: {}, sub: {}, math: null, sci: null, final: null, weak: null, rank: 0,
       note: 0, ntM: 0, ntS: 0, ntBy: { m: {}, s: {} }, agg: { att: null, hw: null, test: null, act: 0 }, trend: [], raw: {}, mockMath: null, mockSci: null,
@@ -179,8 +188,8 @@ export function evaluate(inp: Input) {
       const subMock = bySubj ? mean(nums(areaBy.map((x) => x[sb.name] ?? null))) : null;
       if (!sheet && !a.any && !(byWeek ? false : rvAny) && subMock == null) continue; // 이 과목에 넣은 값이 하나도 없음 — 과목째 뺌(옛 판과 같음)
       const c: Comp = {
-        attendance: Math.max(0, 100 - 5 * abs - 2 * late), textbook: Math.max(0, 100 - 5 * a.bookBy.size), attitude: Math.max(0, 100 - 3 * a.beh) /* 태도 지적은 횟수대로(원장님 확정 12-20 — 2회면 6점) */,
-        homework: sheet || a.hw.length ? hwScore(a.hw, rules.hw_scale) : null, activity: byCount ? Math.min(100, 5 * a.actCnt) : sheet || a.act.length ? gradeScore(a.act) : null, test: testV,
+        attendance: Math.max(0, 100 - pt.abs * abs - pt.late * late), textbook: Math.max(0, 100 - pt.book * a.bookBy.size), attitude: Math.max(0, 100 - pt.beh * a.beh) /* 태도 지적은 횟수대로(원장님 확정 12-20 — 2회면 6점) */,
+        homework: sheet || a.hw.length ? hwScore(a.hw, rules.hw_scale) : null, activity: byCount ? Math.min(100, pt.act * a.actCnt) : sheet || a.act.length ? gradeScore(a.act) : null, test: testV,
         mock: bySubj ? subMock : sheet || n ? r.mock100 : null,
         nt: a.nt, ded: 0, total: 0, actN: byCount ? a.actCnt : a.act.length, off: [],
       };

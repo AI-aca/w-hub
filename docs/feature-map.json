@@ -710,7 +710,7 @@
   {
    "action": "rulesSave",
    "area": "scores_weekly",
-   "does": "평가 규칙 저장(term_id 를 주면 그 학기에만 — 0047, 없으면 과정 기준. 가중치·과제 등급표·경보 기준 묶음 + 셈 방식 셋 mock_mode avg·subject / act_mode grade·count / test_mode review·week, 복습 차수 review_n 1~20 — 보내지 않으면 지금 값 그대로). from(없어도 됨) = 화면이 연 기준, 연 뒤 바뀌었으면 409 conflict. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
+   "does": "평가 규칙 저장(term_id 를 주면 그 학기에만 — 0047, 없으면 과정 기준. 가중치·과제 등급표·경보 기준 묶음 + 셈 방식 셋 mock_mode avg·subject / act_mode grade·count / test_mode review·week, 복습 차수 review_n 1~20 · 감점 가점 points{abs·late·book·beh·act}(0048) — 보내지 않으면 지금 값 그대로). from(없어도 됨) = 화면이 연 기준, 연 뒤 바뀌었으면 409 conflict. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
    "from": [
     "참고사이트 meta/alertcfg(부원장만 수정)"
    ]

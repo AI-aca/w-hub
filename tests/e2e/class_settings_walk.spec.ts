@@ -160,6 +160,8 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   const modes = card("셈 방식").locator("select");
   for (const [i, v] of ["avg", "grade", "review"].entries()) await modes.nth(i).selectOption(v);
   await card("과제 등급 → 점수").locator("input").nth(1).fill("70");
+  await expect(card("감점 · 가점").locator("input").first(), "정하지 않으면 고정값").toHaveValue("5");
+  await card("감점 · 가점").getByLabel("결석 1주마다 뺌").fill("10"); // 0048
   await page.getByRole("button", { name: "저장", exact: true }).click();
   const ask = page.getByRole("dialog", { name: "평가·경보 기준 바꾸기" });
   await expect(ask).toContainText("으로 이 학기(");
@@ -179,7 +181,7 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   const other = (await call(request, S.owner, "classMeta", {}, S.ws)).terms.find((t: J) => t.course_id === cid && t.id !== S.term);
   for (const b of [{ course_id: cid }, { term_id: other.id }]) {
     const g = await call(request, S.owner, "rulesGet", b, S.ws);
-    expect([g.rules.own, g.rules.act_mode, g.rules.hw_scale.B, g.own_terms]).toEqual([false, "count", 60, [S.term]]);
+    expect([g.rules.own, g.rules.act_mode, g.rules.hw_scale.B, g.rules.points.abs, g.own_terms]).toEqual([false, "count", 60, 5, [S.term]]);
   }
 
   // 새로 열면 따로 정한 학기의 기준으로 열린다 → 되돌리면 과정 공통
@@ -187,6 +189,7 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   await page.reload(); await idle(page);
   await expect(at).toHaveValue(String(S.term), { timeout: 30_000 });
   await expect(w.nth(6)).toHaveValue("35");
+  await expect(card("감점 · 가점").getByLabel("결석 1주마다 뺌")).toHaveValue("10");
   await page.getByRole("button", { name: "과정 공통으로 되돌리기" }).click();
   await page.getByRole("dialog", { name: "과정 공통 기준으로 되돌리기" }).getByRole("button", { name: "되돌리기", exact: true }).click();
   await expect(why).toContainText("이 학기는 지금 과정 공통 기준을 씁니다", { timeout: 15_000 });

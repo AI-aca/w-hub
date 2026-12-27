@@ -17,13 +17,15 @@ import { classCond } from "./cond";
 import { EV } from "../../shared/core/class_words";
 import { innerTabs } from "./inner";
 import { rulesChanged, weeklyDirty } from "./week_state";
-import { actWord, sheetWay, testWord } from "./evaltext";
+import { actWord, PT_DEF, sheetWay, testWord } from "./evaltext";
 import { classLogButton, clearSaveState, isCode, saveOnce, saveView } from "./log";
 
 interface Rules {
   weights: Record<string, number>; hw_scale: Record<string, number>; note_penalty: number; alert: Record<string, number>; mock_default: Record<string, number | string>; cat_weights: Record<string, number>;
   /** 셈 방식(과정마다, 기본값 = 지금 셈): 모의 몫 avg·subject · 적극성 grade·count · 테스트 review·week · 복습 차수 */
   mock_mode: string; act_mode: string; test_mode: string; review_n: number;
+  /** 감점 · 가점(0048). 배포 전 서버면 없음 → 카드를 그리지 않음 */
+  points?: Record<string, number>;
   updated_at: string | null; updated_by: string; updated_by_name?: string;
   /** 학기에 따로 정한 기준인가 */
   own?: boolean;
@@ -42,6 +44,8 @@ const R = { course: 0, forTerm: 0, at: 0, ownTerms: null as number[] | null, tmT
   pick: 0, tmBusy: false };
 const WL: [string, string][] = [["att", "출결"], ["book", "교재"], ["beh", "태도 점수"], ["act", "발표 점수"], ["hw", "과제"], ["test", "위클리테스트"], ["mock", EV]];
 const AL: [string, string, string][] = [["drop", `${EV} 반 평균 대비 위치 하락`, "점 이상"], ["gap", `${EV} 반 평균보다 낮음`, "점 이상"], ["rep", "연속 횟수", "회"], ["days", "대응 기한(수업일부터)", "일"]];
+/** 감점 · 가점 칸: [키, 틀린 칸 이름(서버 ruleKo 와 같음), 카드 이름표, 단위] */
+const PL: [string, string, string, string][] = [["abs", "결석", "결석 1주마다 뺌", "점"], ["late", "지각", "지각 1주마다 뺌", "점"], ["book", "교재", "교재 미지참 1주마다 뺌", "점"], ["beh", "태도 점수", "태도 지적 1회마다 뺌", "점"], ["act", "발표 점수", "발표 1회마다 더함", "점"]];
 // ── 리포트 기간(0044) ──────────────────────────────────────────────
 interface Period { no: number; name: string; ids: number[]; rounds: number[]; ver: number }
 interface PeriodData { ready: boolean; saved: boolean; periods: Period[]; rounds: { round: number; date: string; assessment_id: number; title: string }[];
@@ -158,14 +162,15 @@ function scopeCard(app: App, ad: boolean): TemplateResult {
 const wlName = (f: Rules, k: string, l: string): string => k === "act" ? actWord(f) : k === "test" ? testWord(f) : l;
 const GROUPS: [keyof Rules, string, [string, string][], number][] = [
   ["weights", "항목 가중치", WL, 100], ["cat_weights", "최종 점수 비율", [["수학", "수학"], ["과학", "과학"]], 100],
-  ["hw_scale", "과제 등급", [["A", "A"], ["B", "B"], ["C", "C"], ["D", "D"]], 100], ["alert", "경보 기준", AL.map(([k, l]) => [k, l]), 100]];
+  ["hw_scale", "과제 등급", [["A", "A"], ["B", "B"], ["C", "C"], ["D", "D"]], 100], ["alert", "경보 기준", AL.map(([k, l]) => [k, l]), 100],
+  ["points", "감점 · 가점", PL.map(([k, l]) => [k, l]), 100]];
 function badList(f: Rules): [string, string, string][] {
   const out: [string, string, string][] = [];
   const chk = (g: string, k: string, v: unknown, max: number, what: string, int = false) => {
     const n = Number(v);
     if (!Number.isFinite(n) || n < 0 || n > max || (int && !Number.isInteger(n))) out.push([g, k, `${what} 칸은 ${int ? "" : "0~"}${max}${int ? " 까지의 정수" : " 사이 수"}로 넣어 주세요.`]);
   };
-  for (const [g, gl, keys, max] of GROUPS) for (const [k, l] of keys) chk(g, k, (f[g] as Record<string, unknown>)[k], max, `${gl} ${g === "weights" ? wlName(f, k, l) : l}`);
+  for (const [g, gl, keys, max] of GROUPS) if (f[g] != null) for (const [k, l] of keys) chk(g, k, (f[g] as Record<string, unknown>)[k], max, `${gl} ${g === "weights" || g === "points" ? wlName(f, k, l) : l}`);
   chk("note_penalty", "note_penalty", f.note_penalty, 20, "노트 미흡 감점 1회당");
   if (f.test_mode === "review" && (!Number.isInteger(Number(f.review_n)) || Number(f.review_n) < 1 || Number(f.review_n) > 20)) out.push(["review_n", "n", "복습 차수 칸은 1~20 사이 정수로 넣어 주세요."]);
   return out;
@@ -259,6 +264,7 @@ export function rulesMain(app: App): TemplateResult {
       ${["수학", "과학"].map((k) => html`<label>${k}${n(f.cat_weights, k, 100, "1", "cat_weights")}</label>`)}</div></div>
     <div class="card"><div class="ch"><b>과제 등급 → 점수</b></div><div class="cb rl">${["A", "B", "C", "D"].map((k) => html`<label>${k}${n(f.hw_scale, k, 100, "1", "hw_scale")}</label>`)}</div></div>
     <div class="card"><div class="ch"><b>노트 미흡 감점</b></div><div class="cb rl"><label>1회당${n(f as unknown as Record<string, number>, "note_penalty", 20, "0.5", "note_penalty")}점</label></div></div>
+    ${f.points ? html`<div class="card" data-card="points"><div class="ch"><b>감점 · 가점</b><span class="note">100점에서 빼거나 0점에서 더함</span></div><div class="cb rl">${PL.map(([k, , l, u]) => html`<label style=${COL}><span style="white-space:nowrap">${l}${k === "act" && f.act_mode === "grade" ? "(등급 평균이면 안 씀)" : ""}</span><span style="display:flex;align-items:center;gap:var(--sp-2);white-space:nowrap">${n(f.points!, k, 100, "0.5", "points")}${u}</span></label>`)}</div></div>` : nothing}
   </div>
   <div class="note" style="margin-top:10px">위 기준은 [저장]을 눌러야 적용됩니다 · ${R.rules?.updated_at ? html`마지막 저장 ${nw(ymdhm(R.rules.updated_at))} · ${personName(R.rules.updated_by, R.rules.updated_by_name, app.me.user)}` : "아직 저장한 적 없음(기본값)"} · 셈 규칙은 위 [사용 안내]${ad ? "" : " · 보기 전용(평가 관리 권한 없음)"}</div>
   ${termMockCard(app, ad)}
@@ -271,7 +277,7 @@ function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
     @change=${(e: Event) => { f[k] = (e.target as HTMLSelectElement).value; app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${f[k] === v}>${l}</option>`)}</select></label>`;
   return html`<div class="card"><div class="ch"><b>셈 방식</b><span class="note">${R.at ? "이 학기만" : "과정 공통"}</span></div><div class="cb rl">
     ${sel("mock_mode", `${EV} 몫`, [["subject", "과목마다(그 과목 원점수 ÷ 만점)"], ["avg", "회 환산 평균(모든 과목 같은 값)"]])}
-    ${sel("act_mode", actWord(f), [["count", "발표 1회 +5점(100까지)"], ["grade", "등급 평균"]])}
+    ${sel("act_mode", actWord(f), [["count", `발표 1회 +${f.points?.act ?? PT_DEF.act}점(100까지)`], ["grade", "등급 평균"]])}
     ${sel("test_mode", "테스트", [["week", "위클리테스트(수업마다 점수 칸)"], ["review", "복습 차수"]])}
     ${f.test_mode === "review" ? html`<label style="white-space:nowrap">복습 차수<input class="sel" style="width:80px" type="number" min="1" max="20" step="1" .value=${live(String(f.review_n ?? 2))} ?disabled=${!ad}
       @input=${(e: Event) => { f.review_n = Number((e.target as HTMLInputElement).value); app.redraw(); }}>회</label>` : nothing}
