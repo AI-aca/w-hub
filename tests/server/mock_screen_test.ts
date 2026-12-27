@@ -178,6 +178,20 @@ Deno.test({ name: "S1 문항: 더하기(+ 10문항·자리·client_key 한 번�
   eq([c1.value, c1.item.max, c1.ver, (await get()).exam.revs.math], [12, 12, v0.ver + 1, v0.revs.math + 1], "배점 올리기, ver·과목 rev +1");
   eq(code(await icell(I.m[2], "max", 7, 12)), [400, "over_max"], "넣은 점수 8 이 배점 7 을 넘음 → 그 칸만 거절");
   eq((await get()).items.math.find((x: J) => x.id === I.m[2]).max, 12, "거절이면 그대로");
+  // 화면(cap): 넘는 점수 목록을 먼저 받고(쓰지 않음), 본 목록을 그대로 보내면 만점으로 맞추며 저장. 목록이 다르면 새 목록만
+  const cap = (list: unknown, value = 7, u = "adm") => W(T[u], "mockItemCell", { id: I.e, item_id: I.m[2], field: "max", value, from: 12, cap: list });
+  const ov = ok200(await cap([]));
+  eq([ov.over.length, ov.over[0].score, ov.item.max], [1, 8, 12], "누구의 몇 점");
+  eq(ok200(await cap([{ a: ov.over[0].a, score: 9 }])).over, ov.over, "본 목록과 다르면 쓰지 않음");
+  eq([(await get()).items.math.find((x: J) => x.id === I.m[2]).max, (await get()).takers.find((t: J) => t.id === ov.over[0].a).m.includes(8)], [12, true]);
+  const cp = ok200(await cap(ov.over));
+  eq([cp.value, cp.over], [7, undefined]);
+  const at = async () => { const g = await get(); return g.takers.find((t: J) => t.id === ov.over[0].a).m[g.items.math.findIndex((x: J) => x.id === I.m[2])]; };
+  eq(await at(), 7, "넘던 점수가 새 만점으로");
+  const lg = ok200(await W(T.adm, "mockLog", { id: I.e, v: 2, kind: "score", limit: 1 })).rows[0];
+  eq([lg.before, lg.after, lg.item_id], [8, 7, I.m[2]], "맞춘 칸이 바뀐 내역에 남음");
+  // 뒤 시험이 쓰는 자리로 되돌려 둔다
+  ok200(await icell(I.m[2], "max", 12, 7)); ok200(await W(T.adm, "mockRevert", { id: I.e, log_id: lg.id })); eq(await at(), 8);
   eq(ok200(await icell(I.m[2], "max", 8, 12)).value, 8, "점수와 같은 배점까지는 됨");
   const cf = ok200(await icell(I.m[2], "no", "33", "999"));
   eq([cf.conflict, cf.value], [true, "3"]);

@@ -43,6 +43,23 @@ export async function overMax(tx: Tx, it: ItemRow, s: Subj, max: number): Promis
   if (r.n > 0) fail(`${SUBJ_KO[s]} ${it.no}번 배점을 ${max}(으)로 줄이면 이미 넣은 점수 ${r.n}개가 배점을 넘습니다. 그 점수를 먼저 고쳐 주세요.`, 400, "over_max");
 }
 
+/** 새 배점을 넘는 점수 한 칸(누구 · 지금 점수) */
+export interface OverCell { a: number; who: string; score: number }
+/** 배점을 줄일 때 넘는 점수 목록(시험 설정 화면이 [만점으로 맞추고 저장]을 묻는 데 쓴다 — 옛 저장과 같음). 응시 줄을 잠그지 않아도 된다: 점수 저장도 시험 줄을 먼저 잠근다(examOf) */
+export async function overCells(tx: Tx, it: ItemRow, max: number): Promise<(OverCell & { center_id: number | null; keep: boolean })[]> {
+  if (max >= it.max) return [];
+  return await tx`select x.id::int as a, x.center_id::int as center_id, x.student_id is null as keep, c.score::float as score,
+                         coalesce(s.name || case when s.name_no > 0 then s.name_no::text else '' end, '보존용 기록') as who
+                  from assess.item_scores c join assess.attempts x on x.id = c.attempt_id left join people.students s on s.id = x.student_id
+                  where c.item_id = ${it.id} and c.score > ${max} order by x.id` as unknown as (OverCell & { center_id: number | null; keep: boolean })[];
+}
+/** 넘는 점수를 새 배점(만점)으로 맞춘다. 칸마다 바뀐 내역(점수)에 이전 → 이후로 남는다 */
+export async function capCells(tx: Tx, examId: number, it: ItemRow, cells: OverCell[], max: number, by: string): Promise<void> {
+  await tx`update assess.item_scores set score = ${max}, ver = ver + 1, updated_at = now(), updated_by = ${by} where item_id = ${it.id} and attempt_id = any(${cells.map((c) => c.a)}::bigint[])`;
+  await tx`insert into assess.attempt_log (assessment_id, attempt_id, item_id, field, before, after, email)
+           select ${examId}, u.a, ${it.id}, 'score', to_jsonb(u.b), to_jsonb(${max}::numeric), ${by} from unnest(${cells.map((c) => c.a)}::bigint[], ${cells.map((c) => c.score)}::numeric[]) as u(a, b)`;
+}
+
 /** 문항 칸 쓰기 + 바뀐 내역(paste = 표 붙여넣기로 바뀜) */
 export async function putItem(tx: Tx, examId: number, it: ItemRow, s: Subj, f: ItemField, want: Val, by: string, paste = false): Promise<ItemRow> {
   if (f === "no") await tx`update assess.items set no = ${want as string} where id = ${it.id}`;
