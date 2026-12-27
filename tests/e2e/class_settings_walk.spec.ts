@@ -169,6 +169,7 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   await expect(why).toContainText("이 학기의 주간 기록 · 평가 · 관리 대상 · 학생 리포트만", { timeout: 15_000 });
   await expect(at.locator("option:checked")).toContainText("따로 정함");
   await shot(page, "06_학기기준_저장");
+  await card("감점 · 가점").scrollIntoViewIfNeeded(); await shot(page, "06b_감점가점");
   expect(await evalNums(request), "이 학기 평가가 다시 계산됨").not.toEqual(base);
 
   // 열어 둔 적 있는 주간 기록도 새 셈 방식의 칸 · 환산 글로
