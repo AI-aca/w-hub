@@ -5,7 +5,7 @@ import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { stillHere } from "../../shared/core/sturoute";
 import type { App } from "../../shell/app";
-import { cameBackStale, freshStart, newFresh } from "../../shell/fresh";
+import { cameBack, cameBackStale, freshStart, newFresh, newSeen } from "../../shell/fresh";
 import type { AiBlock } from "./ailock";
 
 export type Stage = "A" | "B" | "C" | "ALL";
@@ -109,8 +109,11 @@ export async function loadList(app: App): Promise<void> {
 }
 
 /** 학생 한 명 화면을 연다(다른 학생이면 상태를 비우고 새로 받음) — 생기부 진단·점수 근거·자소서·면접 탭이 같이 씀(탭 줄·머리의 입시 관리 표시가 이 값을 봄) */
+const SEEN = newSeen();
 export function openStudent(app: App, id: string): void {
-  if (D.id === id) return;
+  const back = cameBack(SEEN);
+  // 같은 학생으로 돌아옴: 보이던 것은 둔 채 뒤에서 새로 받는다(그사이 다른 화면 · 다른 분이 올린 생기부 · 진단 결과)
+  if (D.id === id) { if (back && D.data) void loadStudent(app, id); return; }
   D.jobStop?.(); Object.assign(D, { id, data: null, err: "", diag: 0, diagData: null, job: null, jobStop: null, up: { open: false, stage: "", file: null, busy: "", err: "" } });
   void loadStudent(app, id);
 }

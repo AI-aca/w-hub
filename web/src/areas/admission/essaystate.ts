@@ -8,6 +8,9 @@ import type { SaveSt } from "../../shared/ui/save_state";
 import type { AiBlock } from "./ailock";
 import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
 import { activeSchool, currentItem, type School, schoolItems, schoolsOf } from "./essayschools";
+import { type Left, leftOf } from "./essayleft";
+import { stuSlot } from "../../shell/stuslot";
+import { cameBack, newSeen } from "../../shell/fresh";
 
 export const SPLIT = SPLIT_MARK;
 export interface Detail { title: string; limit: number | null }
@@ -55,7 +58,11 @@ export const E = {
   /** 머리 오른쪽 저장 표시(공용 saveState): 서버가 답한 뒤에만 saved · 실패하면 failed(눌러서 다시) · stMsg = 실패 까닭 */
   st: "" as SaveSt, stMsg: "",
 };
-export const dirty = (): boolean => !!E.data && items().some((i) => changed(i.key) || fbChanged(i.key));
+/** 저장할 수 있는 고친 글이 있는지 */
+export const unsaved = (): boolean => !!E.data && items().some((i) => changed(i.key) || fbChanged(i.key));
+/** 쓰던 글인데 지금 문항에 없는 것(연 뒤에 지원학교 · 문항이 바뀜, essayleft.ts) */
+export const left = (): Left[] => (E.data ? [...leftOf(items(), E.texts), ...leftOf(items(), E.fbs, "피드백")] : []);
+export const dirty = (): boolean => unsaved() || left().length > 0;
 addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 addEventListener("hashchange", () => {
   if (dirty() && !location.hash.includes(`/essay/${E.tid}`)) toast("저장하지 않은 자소서 글이 이 창에 남아 있습니다. 다시 열면 이어서 고칠 수 있습니다.");
@@ -67,6 +74,7 @@ export const schools = (): School<Conf>[] => schoolsOf(E.data);
 /** 문항 목록: 학교마다 지원학교 문항 + 이 해에 글이 있는 다른 학교 문항(원본 '(구) [학교] 문항') */
 export const items = (): Item[] => (E.data ? schoolItems<Q, Conf>(schools(), E.data.rows) : []);
 export const cur = (): Item | undefined => currentItem(schools(), items(), E.key, E.school);
+const ofNow = (): boolean => items().some((i) => i.key === E.key && !i.old);
 /** 지금 보는 학교(문항 고르기·뷰어·글자 수 규칙) */
 export const curSchool = (): School<Conf> | undefined => activeSchool(schools(), items(), E.key, E.school);
 /** 학교 고르기: 그 학교 첫 문항으로 */
@@ -110,33 +118,49 @@ function keepSeen(d: EssayResp, sent: string[]): void {
   // 고쳤다가 되돌린 칸은 새 글을 보인다(옛 글이 고친 글로 남지 않게)
   for (const k of Object.keys(E.texts)) if (!changed(k)) delete E.texts[k];
   for (const k of Object.keys(E.fbs)) if (!fbChanged(k)) delete E.fbs[k];
-  if (!Object.keys(E.texts).length) E.base = d.base;
+  // 지금 문항에 없는 글(left)은 저장에 들어가지 않으므로 본 판을 붙잡지 않는다
+  const now = schoolItems<Q, Conf>(schoolsOf(d), d.rows);
+  if (!Object.keys(E.texts).some((k) => now.some((i) => i.key === k))) E.base = d.base;
   E.fbVer = Object.fromEntries(Object.keys(E.fbs).filter((k) => !sent.includes(k)).map((k) => [k, seenFbVer(k)]));
 }
 const seenFbVer = (key: string): number => E.fbVer[key] ?? fbOf(key)?.ver ?? 0;
 
-export async function load(app: App, tid: number, sent: string[] = []): Promise<void> {
+/** 자소서 편집 · 보기 · 보기 큰 창을 열 때마다 새로 읽는다(면접 iqview.ts 와 같은 꼴) — 그사이 지원학교 · 문항을 바꿨거나 학생이 링크로 썼으면 앞 내용이 남아 있었다.
+ *  불러오는 동안은 앞 내용을 보이고, 쓰던 글은 load 가 지킨다 */
+const SEEN = newSeen();
+export function openLoad(app: App, tid: number, kind: "edit" | "view" | "big"): void {
+  if ((cameBack(SEEN, kind) || E.tid !== tid || (!E.data && !E.err)) && E.loadingTid !== tid) void load(app, tid);
+}
+
+/** 돌려주는 값 = 이 요청의 답으로 바뀌었는지(늦게 온 앞 답 · 오류면 false) */
+export async function load(app: App, tid: number, sent: string[] = []): Promise<boolean> {
+  let ok = false;
   const my = ++E.seq;
   E.loadingTid = tid;
   try {
     const d = await api<EssayResp>("admEssayGet", { track_id: tid });
-    if (my !== E.seq) return; // 그사이 다른 요청(다른 학생·다시 불러오기)이 나감 → 이 응답은 버림
+    if (my !== E.seq) return false; // 그사이 다른 요청(다른 학생·다시 불러오기)이 나감 → 이 응답은 버림
     const fresh = E.tid !== tid;
     if (fresh) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { texts: {}, fbs: {}, jobs: {}, key: "", school: "", hist: "", sel: null, tab: "fb", st: "", stMsg: "" }); }
     if (fresh || !E.data) { E.base = d.base; E.fbVer = {}; } else keepSeen(d, sent);
-    E.tid = tid; E.data = d; E.err = ""; E.loads++;
+    if (!fresh && schools().map((s) => s.name).join() !== schoolsOf(d).map((s) => s.name).join()) stuSlot.changed?.(d.student.id); // 탭 줄의 지원학교도 새로
+    const was = !fresh && ofNow(); // 보던 문항이 지원학교 문항이었는지
+    E.tid = tid; E.data = d; E.err = ""; E.loads++; ok = true;
     if (fresh && E.pref) pickKind(E.pref);
     if (E.school && !schools().some((s) => s.name === E.school)) E.school = "";
+    // 지원학교가 바뀌어 보던 문항이 옛 학교 것이 됐으면 새 학교 문항으로(쓰던 글이 있는 문항은 그대로 둠)
+    if (was && !ofNow() && !changed(E.key)) E.key = "";
     if (!items().some((i) => i.key === E.key)) E.key = cur()?.key ?? "";
     for (const j of d.jobs) if (!E.jobs[`${j.kind === "essay_check" ? "checklist" : "help"}|${k2(j.school, j.label)}`]) watch(app, j.kind === "essay_check" ? "checklist" : "help", k2(j.school, j.label), j.id);
   } catch (e) {
-    if (my !== E.seq) return;
+    if (my !== E.seq) return false;
     // 열 수 없는 학생(다른 센터 등)·시간 넘김: 그 번호로 오류를 기억해 저절로 다시 부르지 않는다(화면의 [다시 시도])
     if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { tid, data: null, texts: {}, fbs: {}, jobs: {}, key: "", school: "", sel: null, st: "", stMsg: "" }); }
     E.err = errMsg(e);
   }
   E.loadingTid = 0;
   app.redraw();
+  return ok;
 }
 /** [다시 시도]: 오류를 지우고 그 등록을 다시 부른다 */
 export function retry(app: App, tid: number): void { E.err = ""; void load(app, tid); app.redraw(); }
@@ -181,7 +205,10 @@ export async function save(app: App): Promise<boolean> {
     return true;
   } catch (e) {
     // 저장 안 됨: 고친 글(E.texts·E.fbs)은 그대로 남는다(칸 글이 사라지지 않게). 머리 표시를 누르면 다시 보낸다
-    E.st = "failed"; E.stMsg = errMsg(e); toast(E.stMsg, "bad"); return false;
+    E.st = "failed"; E.stMsg = errMsg(e); toast(E.stMsg, "bad");
+    // 연 뒤에 지원학교 · 문항이 바뀌어 거절(409): 새 문항을 받아 보이고, 갈 문항이 없는 글은 상자(left)로 남긴다
+    if ((e as { status?: number }).status === 409 && await load(app, d.track_id) && !unsaved()) E.st = "";
+    return false;
   } finally { E.busy = ""; app.redraw(); }
 }
 
