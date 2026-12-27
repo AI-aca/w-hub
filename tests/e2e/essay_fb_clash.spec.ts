@@ -36,7 +36,8 @@ async function other(rq: Parameters<typeof apiCall>[0], text: string, q = Q1): P
 test("준비: 선생님 두 분 · 가상 학생 · 문항 둘", async ({ request }) => {
   S.one = await token(request, ONE, "원장");
   const call = (a: string, b: J = {}) => apiCall(request, a, b, S.one, "weiz");
-  await call("userSave", { email: TWO, name: "가상둘째", is_owner: false, active: true, grants: [{ workspace_id: "weiz", area: "admission", role: "editor" }] });
+  await token(request, TWO, "가상둘째");
+  await call("userSave", { email: TWO, status: "approved", memberships: ["admission", "students"].map((area) => ({ workspace_id: "weiz", area, role: area === "students" ? "viewer" : "editor", center_ids: null })) });
   S.two = await token(request, TWO, "가상둘째");
   const cid = ((await call("me")).centers as J[]).find((c) => c.workspace_id === "weiz")!.id;
   S.sid = (await call("studentSave", { name: "가상겹침갑", center_id: cid, school_name: "가상중학교" })).id;

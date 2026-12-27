@@ -204,6 +204,7 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
   const otherN = x && d ? d.slots.filter((s) => s.day_id === x.id && other.has(s.student_id)).length : 0;
   const f = { date: x?.day_date ?? "", cat: x?.category ?? "", start: x?.start_time ?? "09:00", end: x?.end_time ?? "12:00", min: String(x?.slot_minutes ?? 30),
     breaks: new Set(x?.breaks ?? []), who: (x?.interviewers ?? ["면접관 1"]).join(", "), err: "", busy: false, kept: false };
+  let at = x ? { id: x.id, ver: x.ver } : null; // 이어 저장할 판
   const times = () => slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: Number(f.min) });
   const inp = (lab: string, type: string, v: string, set: (s: string) => void) => html`<label class="fld"><span>${lab}</span>
     <input type=${type} aria-label=${lab} .value=${v} @input=${(e: Event) => set((e.target as HTMLInputElement).value)}></label>`;
@@ -223,13 +224,13 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
       const more = typedMore(() => [f.date, f.cat, f.start, f.end, f.min, [...f.breaks].sort(), f.who]);
       f.busy = true; f.err = ""; f.kept = false; redraw();
       try {
-        const b = { ...(x ? { id: x.id, ver: x.ver } : {}), school_year: Number(yearOf()), day_date: f.date, category: f.cat, start_time: f.start, end_time: f.end,
+        const b = { ...at, school_year: Number(yearOf()), day_date: f.date, category: f.cat, start_time: f.start, end_time: f.end,
           slot_minutes: Number(f.min), breaks: times().filter((t) => f.breaks.has(t)), interviewers: f.who.split(",").map((s) => s.trim()).filter(Boolean) };
         const nb = k ? { ...b, kind: k } : b;
-        const r = await api<{ id: string; ver: number }>("admMockDaySave", x ? b : { ...nb, client_key: KEYS.of(nb) }); // 새 날짜는 다시 보내기 열쇠(항목 128)
-        KEYS.done(x ? b : nb);
+        const r = await api<{ id: number | string; ver: number }>("admMockDaySave", at ? b : { ...nb, client_key: KEYS.of(nb) }); // 새 날짜는 다시 보내기 열쇠(항목 128)
+        KEYS.done(at ? b : nb);
         M.st = "saved"; M.msg = "날짜를 저장했습니다."; toast("저장했습니다.", "ok"); f.kept = more();
-        if (f.kept) x = { ...(x ?? {} as Day), id: r.id, ver: r.ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
+        at = { id: Number(r.id), ver: r.ver }; if (!f.kept) close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
         await load(app);
       } catch (e) { f.err = errMsg(e); if (e instanceof ApiError && e.status === 409) void load(app); }
       f.busy = false; redraw();
