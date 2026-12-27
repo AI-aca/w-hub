@@ -251,6 +251,15 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
     [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3", page: "essay", track_id: 9 } }, "#/weiz/essay/a1b2-c3/9"],
     [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3", page: "interview", track_id: 9 } }, "#/weiz/interview/a1b2-c3/9"],
     [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3", page: "apply", track_id: 9 } }, "#/weiz/apply?y=all&s=a1b2-c3"],
+    // 이어서 하기 = 줄 이름이 말하는 일을 하는 화면(찾기 시험 아홉째)
+    [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3", page: "apply", track_id: 9, year: 2028 } }, "#/weiz/apply?y=2028&s=a1b2-c3"],
+    [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3", page: "apply", track_id: 9, year: 2027, done: 1 } }, "#/weiz/apply?y=2027&s=a1b2-c3&done=1"],
+    [{ menu: "class", screen: "science", params: { term_id: 7 } }, "#/weiz/class/7/science"],
+    [{ menu: "class", screen: "care", params: { term_id: 7, f: "all" } }, "#/weiz/class/7/care?f=all"],
+    [{ menu: "class", screen: "detail", params: { term_id: 7, id: 31 } }, "#/weiz/class/7/detail?id=31"],
+    [{ menu: "class", screen: "calendar", params: { term_id: 7, ym: "2026-12" } }, "#/weiz/class/7/calendar/2026-12"],
+    [{ menu: "mock", screen: "settings", params: { id: 12 } }, "#/weiz/mock/12/settings"],
+    [{ menu: "daily", screen: "month", params: { d: "2026-12-16" } }, "#/weiz/daily/month?d=2026-12-16"], // '오늘 일일보고' 판의 'n월 마감 전'
     [{ menu: "daily", screen: "day", params: { d: "2026-12-16" } }, "#/weiz/daily/day?d=2026-12-16"], // 작업공간 B 홈 '오늘 일일보고'·이어서 하기
     [{ menu: "없는메뉴" }, "#/weiz/home"],
   ];

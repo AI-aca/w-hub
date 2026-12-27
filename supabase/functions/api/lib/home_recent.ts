@@ -75,8 +75,28 @@ export interface Scope {
   A: Record<string, AreaAccess>; // menuAreas 결과(권한 + 열림). 입시는 작업공간 A에서만 들어 있음
   naesin: number[]; analysis: number[]; // 그 영역 화면이 보여 주는 센터(naesinCenters: 지금 운영·사용 중 + 범위 안)
 }
-interface Cand { at: string; did: string; area: string; kind: Kind; a: unknown; b?: unknown; key?: unknown }
-interface Hit { key: string; what: string; head?: string; sub?: string; go: Go }
+/** act = 기록의 동작 이름 그대로(did 는 화면에 보일 이름) · d = 그 기록의 detail — 둘 다 갈 곳을 고르는 데만 */
+interface Cand { at: string; did: string; area: string; kind: Kind; a: unknown; b?: unknown; key?: unknown; act?: string; d?: Record<string, unknown> }
+/** to = 동작마다 갈 곳이 다른 대상(입시 학생 · 학기 · 모의고사): 줄 이름이 말하는 일을 하는 화면(찾기 시험 아홉째 — '합불 고치기' 줄이 생기부를 열던 것) */
+interface Hit { key: string; what: string; head?: string; sub?: string; go: Go; to?: (c: Cand) => Go }
+
+/** 입시 등록 기록 가운데 지원·합격 목록에서 하는 일(나머지 등록 기록은 모두 자소서) */
+const APPLY = new Set(["합불 고치기", "입시 정보 고치기", "입시 관리 끝냄", "입시 다시 관리"]);
+/** 학기 기록 → 그 일을 하는 실전특강 화면. '진도 저장' · '진도 주차 저장'은 분야(수학 · 과학)로, 회차 · 일정은 그 회차 · 그 달로(termGo) */
+const TERM_SCREEN: Record<string, string> = {
+  "조치 기록": "care", "리포트 총평 저장": "report", "커트라인 저장": "report", "지망 학교 저장": "dash", [`${EV} 만점`]: "mockscore",
+  "업무 일정 저장": "calendar", "시간표 요약 저장": "summary", "휴강 저장": "detail", "시간표 상세 저장": "detail", "주차 일괄 생성": "detail",
+};
+function termGo(id: number, c: Cand, sci: Set<number>): Go {
+  const act = c.act ?? "", d = c.d ?? {};
+  const go = (screen: string, more: Record<string, string | number> = {}): Go => ({ menu: "class", screen, params: { term_id: id, ...more } });
+  if (act === "진도 저장" || act === "진도 주차 저장") return go(d.category === "과학" || sci.has(num(d.subject_id) ?? 0) ? "science" : "math");
+  const screen = TERM_SCREEN[act], day = ymd(d.on_date), ses = num(d.session_id);
+  if (screen === "care") return go(screen, { f: "all" }); // 막 조치한 줄은 '처리할 것'에서 빠지므로 전체로
+  if (screen === "calendar" && day) return go(screen, { ym: day.slice(0, 7) });
+  if (screen === "detail" && ses != null) return go(screen, { id: ses });
+  return screen ? go(screen) : { menu: "class", params: { term_id: id } };
+}
 
 const keyOf = (c: Cand) => (typeof c.key === "string" && c.key.length > 0 && c.key.length <= 200 ? c.key : null);
 /** 후보의 대상 열쇠(같은 대상은 한 번만 확인). 번호가 아니면 null = 건너뜀 */
@@ -146,7 +166,7 @@ export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: n
     for (const l of logs) {
       const r = ALLOW.get(`${l.area}|${l.action}`), d = (l.detail ?? {}) as Record<string, unknown>;
       if (!r || typeof d !== "object" || Array.isArray(d)) continue;
-      cand.push({ at: iso(l.at), did: actionName(String(l.action)), area: r.area, kind: r.kind, a: d[r.key], b: r.key2 ? d[r.key2] : undefined, key: r.kind === "paper" ? d.key : undefined });
+      cand.push({ at: iso(l.at), did: actionName(String(l.action)), area: r.area, kind: r.kind, a: d[r.key], b: r.key2 ? d[r.key2] : undefined, act: String(l.action), d, key: r.kind === "paper" ? d.key : undefined });
     }
     const fresh = cand.filter((c) => { const k = pkOf(c); return k != null && !looked.has(k) && !!looked.add(k); });
     for (const [k, h] of await resolve(tx, ws, S, fresh)) hit.set(k, h);
@@ -168,7 +188,7 @@ function pickOut(cand: Cand[], hit: Map<string, Hit>, A: Record<string, AreaAcce
     const k = pkOf(c), h = k ? hit.get(k) : undefined;
     if (!h || !A[c.area] || seen.has(h.key)) continue; // 그 기록 영역의 권한·열림(지금)
     seen.add(h.key);
-    out.push({ what: h.what, ...(h.head ? { head: h.head, sub: h.sub } : {}), did: c.did, at: c.at, go: h.go });
+    out.push({ what: h.what, ...(h.head ? { head: h.head, sub: h.sub } : {}), did: c.did, at: c.at, go: h.to?.(c) ?? h.go });
   }
   return out;
 }
@@ -189,14 +209,19 @@ async function resolve(tx: Tx, ws: string, S: Scope, cands: Cand[]): Promise<Map
     const track = trackOfWs(ws);
     const tids = pick(["adm_track"], (c) => num(c.a)), sids = pick(["adm_student"], (c) => uuid(c.a));
     if (tids.length || sids.length) {
-      const rows = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id, t.id::int as tid
+      const rows = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id, t.id::int as tid, t.school_year::int as school_year,
+          (t.status = 'active' and s.status = 'active') as live, coalesce(p.work_manage, true) as manage
         from people.students s left join people.student_tracks t on t.student_id = s.id and t.track = ${track} and t.id = any(${tids}::bigint[])
+          left join admission.profiles p on p.track_id = t.id
         where s.workspace_id = ${ws} and exists (select 1 from people.student_tracks x where x.student_id = s.id and x.track = ${track})
           and (s.id = any(${sids}::uuid[]) or t.id is not null)`;
       for (const s of rows) {
         if (!inCenters(A.admission, s.center_id)) continue;
-        const h = { key: `admission:${s.id}`, what: label(s.name, s.name_no), go: { menu: "admission", screen: "student", params: { student_id: s.id } } };
-        if (s.tid != null) hit.set(`adm_track:${s.tid}`, h);
+        const go = (more: Record<string, string | number> = {}): Go => ({ menu: "admission", screen: "student", params: { student_id: s.id, ...more } });
+        const h: Hit = { key: `admission:${s.id}`, what: label(s.name, s.name_no), go: go() };
+        // 지원·합격 = 그 등록의 학년도 목록에서 그 학생 줄(끝낸 등록 · 보관 학생은 '끝낸 학생도 보기'를 켠 채). 생기부 진단만 하는 등록은 그 목록에 없어 생기부로
+        if (s.tid != null) hit.set(`adm_track:${s.tid}`, { ...h, to: (c) => !APPLY.has(c.act ?? "") ? go({ page: "essay", track_id: s.tid })
+          : s.manage ? go({ page: "apply", track_id: s.tid, ...(s.school_year ? { year: s.school_year } : {}), ...(s.live ? {} : { done: 1 }) }) : go() });
         if (sids.includes(s.id)) hit.set(`adm_student:${s.id}`, h);
       }
     }
@@ -209,7 +234,9 @@ async function resolve(tx: Tx, ws: string, S: Scope, cands: Cand[]): Promise<Map
                              where id = any(${xs}::bigint[]) and workspace_id = ${ws} and kind = ${k} and status = 'active'`) {
       if (k === "naesin" ? !S.naesin.includes(x.center_id) : x.center_id != null && !inCenters(acc, x.center_id)) continue;
       hit.set(`${k}:${x.id}`, k === "mock"
-        ? { key: `mock:${x.id}`, what: `${x.school_year}학년도 ${x.round}차 모의고사`, go: { menu: "mock", screen: "input", params: { id: x.id } } }
+        ? { key: `mock:${x.id}`, what: `${x.school_year}학년도 ${x.round}차 모의고사`, go: { menu: "mock", screen: "input", params: { id: x.id } },
+          // 모의고사 설정 화면은 관리만 연다 — 그 밖은 성적 입력 그대로
+          to: (c) => ({ menu: "mock", screen: c.act === "모의 시험 설정" && (acc.role === "admin" || acc.role === "owner") ? "settings" : "input", params: { id: x.id } }) }
         : { key: `naesin:${x.id}`, what: String(x.title), // 그 시험을 여는 데 드는 값을 모두(화면 주소는 시험 번호가 아니라 센터 · 학년도 · 과목 · 시험 — 번호만 주면 다른 시험이 열렸다, 찾기 시험 여덟째)
           go: { menu: "naesin", screen: "input", params: { exam_id: x.id, center_id: x.center_id, school_year: x.school_year, subject: x.subject, exam: `${x.semester}-${x.period}` } } });
     }
@@ -245,7 +272,10 @@ async function resolve(tx: Tx, ws: string, S: Scope, cands: Cand[]): Promise<Map
   // 학기(회차 → 그 학기): 이 작업공간 과정. 같은 학기는 영역(수업·실전특강)과 상관없이 한 칸
   if (A.scores_weekly || A.class) {
     const tids = pick(["term"], (c) => num(c.a)), sids = pick(["session"], (c) => num(c.a));
-    const term = (t: Record<string, unknown>): Hit => ({ key: `term:${t.id}`, what: `${t.course} ${t.name}`, go: { menu: "class", params: { term_id: t.id as number } } });
+    // 진도 저장 기록은 과목 번호만 남으므로 그 과목이 과학인지 본다(진도 화면이 분야마다 다름)
+    const subs = pick(["term"], (c) => (c.act === "진도 저장" ? num(c.d?.subject_id) : null));
+    const sci = new Set<number>(subs.length ? (await tx`select id::int as id from class.subjects where id = any(${subs}::bigint[]) and category = '과학'`).map((x) => x.id as number) : []);
+    const term = (t: Record<string, unknown>): Hit => ({ key: `term:${t.id}`, what: `${t.course} ${t.name}`, go: { menu: "class", params: { term_id: t.id as number } }, to: (c) => termGo(t.id as number, c, sci) });
     if (tids.length) {
       for (const t of await tx`select t.id::int as id, t.name, co.name as course from class.terms t join class.courses co on co.id = t.course_id
                                where t.id = any(${tids}::bigint[]) and co.workspace_id = ${ws}`) hit.set(`term:${t.id}`, term(t));

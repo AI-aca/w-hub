@@ -492,6 +492,43 @@ Deno.test({ name: "이어서 하기: 영역마다 권한이 줄면·영역이 �
   await logAs("rx", "class", "시간표 상세 저장", { term_id: I.term, session_id: I.last });
   await logAs("rx", "scores_weekly", "커트라인 저장", { term: I.term, round: 1, grp: 1, value: 1 });
   eq((await recentOf("rx")).length, 1, "같은 학기 = 한 칸(영역이 달라도)");
+  // 줄 이름이 말하는 일을 하는 화면(찾기 시험 아홉째 — '합불 고치기' 줄이 생기부를 열던 것): 기록 종류마다 갈 곳. docs/홈화면_조회.md 4절 표
+  const goOf = async (area: string, act: string, d: J) => { await clearLogs("rx"); await logAs("rx", area, act, d); return ((await recentOf("rx"))[0] ?? {}).go; };
+  const subj = async (cat: string) => (await sql`select id::int as id from class.subjects where category = ${cat} order by id limit 1`)[0].id as number;
+  const math = await subj("수학"), sci = await subj("과학"), tg = (screen: string, more: J = {}) => ({ menu: "class", screen, params: { term_id: I.term, ...more } });
+  for (const [area, act, d, want] of [
+    ["class", "진도 저장", { term_id: I.term, subject_id: math }, tg("math")],
+    ["class", "진도 저장", { term_id: I.term, subject_id: sci }, tg("science")],
+    ["class", "진도 주차 저장", { term_id: I.term, category: "과학" }, tg("science")],
+    ["class", "진도 주차 저장", { term_id: I.term, category: "수학" }, tg("math")],
+    ["class", "업무 일정 저장", { term_id: I.term, on_date: "2026-12-05" }, tg("calendar", { ym: "2026-12" })],
+    ["class", "시간표 요약 저장", { term_id: I.term, slot_id: 1 }, tg("summary")],
+    ["class", "휴강 저장", { term_id: I.term, session_id: I.last }, tg("detail", { id: I.last })],
+    ["class", "시간표 상세 저장", { term_id: I.term, session_id: I.last }, tg("detail", { id: I.last })],
+    ["class", "주차 일괄 생성", { term_id: I.term }, tg("detail")],
+    ["scores_weekly", "조치 기록", { id: 1, term: I.term }, tg("care", { f: "all" })],
+    ["scores_weekly", "리포트 총평 저장", { term: I.term, k: 1 }, tg("report")],
+    ["scores_weekly", "커트라인 저장", { term: I.term }, tg("report")],
+    ["scores_weekly", "지망 학교 저장", { term: I.term }, tg("dash")],
+    ["scores_weekly", "모의고사 만점", { session_id: I.last }, tg("mockscore")],
+    ["scores_mock", "모의 시험 설정", { id: I.m1 }, { menu: "mock", screen: "settings", params: { id: I.m1 } }],
+    ["scores_mock", "모의 가져오기", { id: I.m1 }, { menu: "mock", screen: "input", params: { id: I.m1 } }],
+  ] as [string, string, J, J][]) eq(await goOf(area, act, d), want, `${act} ${JSON.stringify(d)}`);
+  await setMs("rx", all.map((x) => x.area === "scores_mock" ? { ...x, role: "editor" } : x));
+  eq((await goOf("scores_mock", "모의 시험 설정", { id: I.m1 })).screen, "input", "설정 화면을 못 여는 입력 권한은 성적 입력");
+  await setMs("rx", all);
+  sid = (await sql`insert into people.students (workspace_id, name, center_id) values ('weiz', '가상갈곳', ${I.SD}) returning id::text as id`)[0].id;
+  tid = (await sql`insert into people.student_tracks (student_id, track, school_year) values (${sid}::uuid, 'sci', ${Y + 2}) returning id::int as id`)[0].id;
+  const ag = (more: J = {}) => ({ menu: "admission", screen: "student", params: { student_id: sid, ...more } });
+  const apply = ["합불 고치기", "입시 정보 고치기", "입시 관리 끝냄", "입시 다시 관리"];
+  for (const a of apply) eq(await goOf("admission", a, { track_id: tid }), ag({ page: "apply", track_id: tid, year: Y + 2 }), a);
+  for (const a of ["자소서 첨삭 고치기", "자소서 첨삭 달기", "자소서 AI 결과 초기화", "자소서 저장", "자소서 최종 제출", "자소서 최종 제출 반려", "자소서 선생님 잠금", "자소서 선생님 잠금 풀기"])
+    eq(await goOf("admission", a, { track_id: tid }), ag({ page: "essay", track_id: tid }), a);
+  eq(await goOf("admission", "생기부 진단", { student_id: sid }), ag(), "생기부 기록은 생기부");
+  await sql`update people.student_tracks set status = 'done' where id = ${tid}`;
+  eq(await goOf("admission", "입시 관리 끝냄", { track_id: tid }), ag({ page: "apply", track_id: tid, year: Y + 2, done: 1 }), "끝낸 등록은 끝낸 학생도 보기를 켠 채");
+  await sql`insert into admission.profiles (track_id, work_manage) values (${tid}, false) on conflict (track_id) do update set work_manage = false`;
+  eq(await goOf("admission", "입시 정보 고치기", { track_id: tid }), ag(), "생기부 진단만 하는 등록은 지원·합격 목록에 없어 생기부로");
   // 이상한 번호(참·거짓·배열·소수)는 건너뜀
   await clearLogs("rx");
   for (const id of [true, false, [I.m1], `${I.m1}.0`, 1.5, -1]) await logAs("rx", "scores_mock", "모의 시험 설정", { id });
@@ -1005,6 +1042,7 @@ Deno.test({ name: "일일보고(작업공간 B): 카드 '오늘 일일보고' = 
   const today = kst(), mon = Number(today.slice(5, 7));
   const zero = card(await home("yv", "yonsei"), "daily");
   eq([zero.value, zero.unit, zero.note, zero.go], [0, "줄", `${mon}월 마감 전`, { menu: "daily", screen: "day", params: { d: today } }], "줄 없는 날 0줄 · 누르면 오늘 일별 보고");
+  eq(zero.note_go, { menu: "daily", screen: "month", params: { d: today } }, "'마감 전' 글은 그 달 월별 보고(마감하는 곳)");
   const put = (name: string, day = today) => W(T.yd, "dailyEntrySave", { day, values: { type: "new", course: "regular", student_name: name, school_name: "가상중", grade: 2, class_name: "", amount: 300000, memo: "" } }, "yonsei");
   const rows: J[] = [];
   for (const n of ["B일일가", "B일일나", "B일일다"]) rows.push(ok200(await put(n)).row);

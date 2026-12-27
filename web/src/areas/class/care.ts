@@ -155,7 +155,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const after = () => { fuDirty.n++; app.redraw(); };
   const every = d ? sortRows(pickRows(allRows(d), p.by, p.pick)) : [], L = p.s ? every.filter((r) => r.student_id === p.s) : every;
   const one = p.s && d ? allRows(d).find((r) => r.student_id === p.s)?.name ?? "이 학생" : ""; // 한 학생만 보는 중
-  const s = stats(L);
+  const s = stats(L), left = every.filter(open).length; // left = 왼쪽 [평가] 숫자와 같은 셈(careBadge — 고른 묶음의 처리할 것 전체)
   const title = one ? `${one} 학생` : p.by === "class" ? (p.pick === "all" ? "모든 반" : className(Number(p.pick))) : (p.pick === "all" ? "모든 선생님" : staffName(p.pick));
   const win = d?.f.wins.find((w) => w.k === d.f.k);
   const winLab = (w: Win) => (w.k ? `리포트 ${w.k}차 후 · ${mdText(w.label)}` : "지금까지");
@@ -186,7 +186,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
       <div class="kpi"><div class="k">조치 완료</div><div class="v">${s.done}<small>/ ${s.n}건</small></div><div class="s">늦은 조치 포함</div></div>
       <div class="kpi"><div class="k">경보 기한 내 대응률</div><div class="v">${s.rate == null ? "-" : s.rate.toFixed(0)}<small>%</small></div><div class="s">기한 ${c.days}일 안에 조치 기록</div></div>
       <div class="kpi"><div class="k">경보 평균 대응 일수</div><div class="v">${s.avg == null ? "-" : f1(s.avg)}<small>일</small></div><div class="s">경보 뒤 첫 조치까지</div></div></div>
-    ${one ? html`<div class="callout al-in" role="status" data-testid="care-one">${L.length ? `${one} 학생의 것만 보입니다.` : `${one} 학생은 지금 관리 대상에 없습니다.`} <button class="btn" @click=${() => to({ s: "" })}>모두 보기</button></div>` : nothing}
+    ${one ? html`<div class="callout al-in" role="status" data-testid="care-one">${L.length ? `${one} 학생의 것만 보입니다. 처리할 것 전체 ${left}건 가운데 ${s.open}건입니다.` : `${one} 학생은 지금 관리 대상에 없습니다. 처리할 것은 전체 ${left}건입니다.`} <button class="btn" @click=${() => to({ s: "" })}>모두 보기</button></div>` : nothing}
     ${p.pick === "all" && p.by === "teacher" && !one ? overall(app, d, p) : nothing}
     ${table(app, F, after)}</div>`;
 }
