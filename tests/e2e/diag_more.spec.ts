@@ -2,7 +2,7 @@
 //   걸음은 more_kit 의 walk(그냥 저장 → 답이 늦는 동안 더 씀 → 한 번 더 저장). 짧은 창은 저장하는 동안 칸이 잠긴다(실패하면 풀리고 쓴 글은 그대로).
 //   자료는 모두 지어낸 가상 자료(시험 DB). AI 는 부르지 않는다.
 import { expect as base, test, type Page } from "@playwright/test";
-import { apiCall, type J, openAs, shooter } from "./daily_kit";
+import { apiCall, type J, openAs as open, shooter } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
 import { lateAnswer, MORE, walk } from "./more_kit";
@@ -16,6 +16,8 @@ const db = testDb();
 test.afterAll(() => db.end());
 const S: J = {}, OWNER = "owner@test.kr";
 const shot = shooter("diag_more");
+/** 느린 PC 에서 첫 화면이 15초를 넘길 때가 있어 더 기다림 */
+const openAs = (page: Page, who: string, path: string) => open(page, who, path, 45_000);
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const one = async (q: Promise<J[]>): Promise<string> => String((await q)[0]?.v ?? "").replace(/<[^>]*>/g, "");
 const url = (scr: string, q = "") => `/#/${WS}/diag/${scr}?p=${S.p.pid}${q}`;
