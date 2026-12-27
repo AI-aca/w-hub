@@ -322,7 +322,7 @@ test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균(머리 
 const toCalc = (g: J) => ({ config: { math: { areas: g.exam.areas.math, items: g.items.math }, sci: { areas: g.exam.areas.sci, items: g.items.sci }, conv: g.exam.conv,
   cutoffs: g.cutoffs.map((c: J) => ({ name: c.name, math: c.math, sci: c.sci })) }, students: g.takers.map((t: J) => ({ name: `#${t.id}`, center: t.center, grade: t.grade, m: t.m, s: t.s })) });
 // 시험 둘 합계(종합성적 머리 탭, 총괄 결정 msg_401469450000): 견줄 시험 기본 = 바로 앞 차수 · 합계 석차·합계·변화·컷 대비가 계산 파일(pairCalc)과 같음 · 센터를 골라도 석차는 그대로
-test("종합성적 › 시험 둘 합계: 1차 + 2차 합계 석차 · 변화 · 뒤 시험 컷 대비가 계산 파일과 같음 · 한 시험만 본 학생·보존용 기록은 빠짐 + 캡처", async ({ page, request }) => {
+test("종합성적 › 시험 둘 합계: 1차 + 2차 합계 석차 · 변화 · 컷 대비가 계산 파일과 같음 · 한 시험만 본 학생·보존용 기록은 빠짐 + 캡처", async ({ page, request }) => {
   test.setTimeout(90_000);
   await prepare(page);
   await page.goto("/");
@@ -342,7 +342,7 @@ test("종합성적 › 시험 둘 합계: 1차 + 2차 합계 석차 · 변화 ·
   await expect(tb.locator("thead")).toContainText("1차 (앞)");
   await expect(tb.locator("thead")).toContainText("2차 (뒤)");
   await expect(tb.locator("thead")).toContainText(`만점 ${Math.round(k.max * 10) / 10}`);
-  expect(k.cuts.map((c) => c.name), "뒤 시험 컷 중 값이 있는 둘").toEqual(["서울, 경기, KSA", "인천, 대구, 대전"]);
+  expect(k.cuts.map((c) => c.name), "두 시험에 다 값이 있는 컷 둘").toEqual(["서울, 경기, KSA", "인천, 대구, 대전"]);
   const sgn = (v: number) => (v > 0 ? "+" : "") + f1(v);
   for (const [n, r] of k.rows.slice(0, 5).entries()) {
     const cells = tb.locator("tbody tr").nth(n).locator("td");
