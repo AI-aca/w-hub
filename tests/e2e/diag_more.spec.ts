@@ -142,6 +142,38 @@ test("성적표 코멘트 · 실전특강 과정 기준(경보)", async ({ page 
     stored: () => one(db`select alert ->> 'rep' as v from class.rules where course_id = ${S.course}`), v: ["4", "5", "6"], pic: (p) => shot(p, "과정_기준") });
 });
 
+test("채점 창: 한 문항을 저장하는 동안 고친 다른 문항 · 같은 문항 점수가 남고, 한 번 더 저장하면 서버에 들어감 · 확정도 같음", async ({ page }) => {
+  await openAs(page, OWNER, url("grading"));
+  await page.getByTestId("diag-grading").locator("tr", { hasText: "가상이어응시" }).getByRole("button", { name: "채점하기" }).click();
+  const at = (no: number) => page.getByTestId(`diag-score-${no}`), save = page.getByTestId("diag-grade-save"), note = page.getByTestId("typed-more");
+  const stored = async () => (await db`select s.score from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${S.att} and i.no in (3, 4) order by i.no`).map((r) => (r.score == null ? "" : String(Number(r.score)))).join("/");
+  // 원래 되던 길: 그냥 저장
+  await at(3).fill("3"); await at(4).fill("1"); await save.click();
+  await expect.poll(stored).toBe("3/1");
+  await expect(save).toBeDisabled(); await expect(note).toHaveCount(0);
+  // 4번을 저장하는 동안 3번을 고치고 4번도 다시 고침
+  await lateAnswer(page, "diagGradeSave", () => true, 1500);
+  const during = async (go: () => Promise<void>, three: string, four: string) => {
+    const sent = page.waitForRequest((q) => (q.postData() ?? "").includes('"diagGradeSave"')), back = page.waitForResponse((q) => (q.request().postData() ?? "").includes('"diagGradeSave"'));
+    await go(); await sent; await at(3).fill(three); await at(4).fill(four); await back;
+    await expect(note).toContainText(MORE);
+    await expect(at(3)).toHaveValue(three); await expect(at(4)).toHaveValue(four);
+  };
+  await at(4).fill("2");
+  await during(() => save.click(), "1", "4");
+  expect(await stored(), "서버 = 누른 때의 점수").toBe("3/2");
+  await shot(page, "채점_저장중_고친_점수");
+  await save.click();
+  await expect.poll(stored, "이어 고친 점수도 저장").toBe("1/4");
+  await expect(save).toBeDisabled(); await expect(note).toHaveCount(0);
+  await expect(at(3)).toHaveValue("1"); await expect(at(4)).toHaveValue("4");
+  // 확정하는 동안 고침
+  await during(() => page.getByTestId("diag-grade-confirm").click(), "2", "4");
+  expect(await stored()).toBe("1/4");
+  await save.click();
+  await expect.poll(stored).toBe("2/4");
+});
+
 test("짧은 창(특이사항 보고): 저장하는 동안 칸이 잠기고, 실패하면 풀려 쓴 글이 남음", async ({ page }) => {
   await openAs(page, OWNER, `/#/weiz/class/${S.term}/incidents`);
   await page.getByRole("button", { name: "+ 보고 쓰기" }).click();
