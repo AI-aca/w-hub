@@ -101,6 +101,7 @@
 .dg-cell.xp:hover{border-color:var(--p-accent)}
 .dg-cell.xp .ct::after{content:" ▸";color:var(--p-accent);font-size:var(--fs-xxl);font-weight:700;line-height:1;vertical-align:-3px;margin-left:var(--sp-hair)}
 .dg-sum{background:var(--p-note-bg);border-radius:var(--r-m);padding:var(--sp-3) var(--sp-4);font-size:var(--fs-l);line-height:1.7}
+.dg-sum + .dg-sum{margin-top:var(--sp-2)}
 .dg-adv{border-bottom:1px solid var(--p-line2);padding:var(--sp-3) var(--sp-1);font-size:var(--fs-l);line-height:1.7}
 .dg-adv:not(:has(+ .dg-adv)){border-bottom:0}
 .dg-adv b{font-size:var(--fs-l);margin-bottom:var(--sp-hair)}
@@ -109,6 +110,16 @@
 .dg-w{display:inline-block;flex-shrink:0;font-size:var(--fs-s);color:var(--p-accent);background:var(--p-navy-6);border-radius:var(--r-m);padding:var(--sp-hair) var(--sp-2);white-space:nowrap}
 .dg-ex{margin-top:var(--sp-2);color:var(--p-mute)}
 .dg-ex b{display:inline;margin:0;font-size:inherit;color:var(--p-accent);font-weight:700}
+.dg-miss{border:1px solid var(--p-yellow-2);background:var(--p-yellow-4);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-4);margin:var(--sp-2) 0 var(--sp-4);font-size:var(--fs-m);line-height:1.7}
+.dg-bs{border-top:1px solid var(--p-line2);padding:var(--sp-2) var(--sp-1);font-size:var(--fs-m);line-height:1.7}
+.dg-sub + .dg-bs{border-top:0}
+.dg-bs p{margin:0}
+.dg-bs .dg-bt{display:flex;justify-content:space-between;gap:var(--sp-2);font-size:var(--fs-l)}
+.dg-bs .r{color:var(--p-mute);font-size:var(--fs-s)}
+.dg-bs ul{margin:var(--sp-hair) 0 0;padding-left:var(--sp-4)}
+.dg-bs li.h{list-style:none;margin-left:calc(-1 * var(--sp-4));font-weight:700}
+.dg-sum p{margin:0}
+.dg-sum p + p{margin-top:var(--sp-2)}
 .dg-chips{display:flex;flex-wrap:wrap;gap:var(--sp-dense);margin:var(--sp-dense) 0 0}
 .dg-chips span{display:inline-block;border:1px solid var(--p-line2);background:var(--p-full);border-radius:var(--r-pill);padding:var(--sp-hair) var(--sp-2);font-size:var(--fs-m);line-height:1.7;color:var(--p-mute)}
 .dg-rt2{margin:var(--sp-3) 0}
@@ -157,7 +168,7 @@
   .dg .dg-page{page:dg;border:0;border-radius:0;padding:0;margin:0;box-shadow:none;page-break-after:always;break-after:page}
   .dg .dg-page:last-of-type{page-break-after:auto}
   .dg :is(.dg-adv,.dg-rt,.dg-ac,.dg-cell,.dg-gate,.dg-sum,.dg-hero,.dg-ar,.dg-lg,.dg-sub,.dg-pf){break-inside:avoid;page-break-inside:avoid}
-  .dg :is(.dg-sec,.dg-sub){break-after:avoid;page-break-after:avoid}
+  .dg :is(.dg-sec,.dg-sub,.dg-bt){break-after:avoid;page-break-after:avoid}
   .dg .dg-logo{height:34px}
   .dg .dg-mark{height:34px;width:34px}
   .dg .dg-rh{padding-bottom:8px;margin-bottom:12px}

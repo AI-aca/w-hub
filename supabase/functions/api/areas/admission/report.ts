@@ -12,6 +12,7 @@ import { ITEM_CATS } from "../../lib/admission_plan.ts";
 import { admStudent, AREA, onlyWeizAdm } from "../../lib/admission_scope.ts";
 import { type Claim, newAdviceJob, startStep } from "../../lib/admission_job.ts";
 import { type Mode, MODES, reportOf, xClean } from "../../lib/admission_report.ts";
+import { paperBasis } from "../../lib/admission_scicards.ts";
 import { inPool } from "../../lib/admission_exauto.ts";
 import { ownerAsk } from "../../lib/admission_owner.ts";
 
@@ -28,7 +29,7 @@ export default [
       if (!MODES.includes(mode)) fail("진단 결과표 종류를 고르세요.");
       if (mode === "admin" && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 관리자에게 요청하세요.", 403, "forbidden");
       const [d] = await tx`select d.id::int as id, d.student_id::text as student_id, d.record_file_id::int as record_file_id, d.engine, d.stage, d.created_at,
-          d.scores_json, d.advice_json, jsonb_build_object('mathGrades', d.extracted_json->'mathGrades', 'sciGrades', d.extracted_json->'sciGrades', 'allGrades', d.extracted_json->'allGrades') as grades, f.storage_path is not null and f.status = 'active' as has_file
+          d.scores_json, d.advice_json, d.extracted_json, d.report_md, f.storage_path is not null and f.status = 'active' as has_file
         from admission.diagnoses d left join admission.record_files f on f.id = d.record_file_id where d.id = ${n} and d.status = 'active'`;
       if (!d) fail("없는 진단입니다.", 404, "not_found");
       onlyWeizAdm(ws); // 400점 진단지·조언 = 작업공간 A만(외고는 foreign.ts 160점 근거 카드)
@@ -41,9 +42,9 @@ export default [
         ok: true,
         student: { id: s.id, name: s.name, name_no: s.name_no, center_id: s.center_id, center: (cn?.name as string | undefined) ?? "", school_name: s.school_name },
         diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json, owner_ask: await ownerAsk(tx, d.record_file_id),
-          // 성적이 빠진 학기(만점으로 셈한 학기)는 선생님용·관리자용에만 — 학부모용 응답에는 보내지 않는다(총괄 msg_6efeedaf53b6)
-          ...(mode === "parent" ? {} : { no_terms: missingTermsOf(d.grades, d.stage as Stage) }) },
-        report: reportOf(d.scores_json, d.advice_json, mode),
+          // 성적이 빠진 학기(만점으로 셈한 학기)는 학부모용에도 알린다(원장님 12-28 — 옛 과학고 원본 보고서 머리의 누락 경고)
+          no_terms: missingTermsOf(d.extracted_json, d.stage as Stage) },
+        report: reportOf(d.scores_json, d.advice_json, mode, { overall: d.report_md, basis: paperBasis(d.extracted_json, d.scores_json, d.stage, mode === "admin") }),
       };
     },
   }),
