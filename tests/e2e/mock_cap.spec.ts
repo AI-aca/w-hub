@@ -70,6 +70,7 @@ test("배점 줄이기: 취소하면 그대로, 맞추면 저장되고 바뀐 �
   const dr = page.locator("dialog.drawer[open]");
   await expect(dr.locator("tbody tr", { hasText: "10 → 8" }).first()).toBeVisible(LOAD);
   await expect(dr.locator("tbody tr", { hasText: "9 → 8" })).toBeVisible();
+  await expect(dr).toContainText("이전 점수가 지금 배점보다 크면 [되돌리기]가 보이지 않습니다"); await expect(dr.locator("tbody tr", { hasText: "9 → 8" }).getByRole("button", { name: "되돌리기" })).toHaveCount(0);
   await shot(page, "3_바뀐내역");
   await page.keyboard.press("Escape");
   // 다시 고치기: 배점을 올리고 점수를 고침, 넘는 점수가 없으면 묻지 않고 줄임
