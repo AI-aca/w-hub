@@ -110,7 +110,7 @@ test("첨삭 메모: 자소서 · 예상질문 답(고치기) — 새로 달기�
 
 for (const [ws, k, lab, col] of [["weiz", "ta", "수학 담당 선생님", "math_teacher"], ["yonsei", "tb", "담당 선생님", "teacher_name"]] as const) {
   test(`입시 정보 창(${ws === "weiz" ? "작업공간 A" : "작업공간 B"})`, async ({ page }) => {
-    await openAs(page, OWNER, `/#/${ws}/apply`);
+    await openAs(page, OWNER, `/#/${ws}/apply?y=all`); // 처음 학년도 거르기에 가상 학생의 2028 이 빠질 수 있어 전체로
     const box = dlg(page, "입시 정보");
     await walk(page, { action: "admProfileSave", open: () => page.getByRole("button", { name: /입시 정보 고치기$/ }).click(), box, field: box.getByLabel(lab, { exact: true }), save: box.getByRole("button", { name: "저장" }),
       stored: () => one(db`select ${db(col)} as v from admission.profiles where track_id = ${S[k]}`), v: ["가상 갑", "가상 을", "가상 을 병"] });
