@@ -54,8 +54,8 @@ test("기출 엑셀 읽기 표: 학년 꼴 · 빠지는 줄과 까닭 · 목록�
   // 정상 값은 빈 목록이어도 세지 않음: AI 분석 허용 값 · 온라인 진단 난이도 · 옛 자료의 영어 꼴 · 다른 과목 목록에 있는 값
   const fine = (layout: string, level: string, k: "difficulty" | "variant", vs: readonly string[], known: string[] = []) => offList(layout, level, YEAR, 2, vs.map((v) => ({ no: "1", form: "", source: "", qtype: "", unit: "", difficulty: "", variant: "", content: "", note: "", [k]: v })), () => [], () => known).map((x) => x.value);
   const an = /AN_DIFFS = (\[[^\]]+\])/.exec(readFileSync(`${import.meta.dirname}/../../supabase/functions/api/lib/exam_ai.ts`, "utf8"))![1];
-  expect(fine("basic", "중", "difficulty", [...JSON.parse(an), ...DIFFS, "특별", "중상", "중하", "상(예외/변형)", "중(기본 응용)", "하(단순 암기)"])).toEqual([]);
-  expect(fine("english", "고", "variant", ["유", "무", "유(변형)", "7.5점"])).toEqual(["7.5점"]);
+  expect(fine("basic", "중", "difficulty", [...JSON.parse(an), ...DIFFS, "특별", "중상", "중하", "상", "상(예외/변형)", "중(기본 응용)", "하(단순 암기)"])).toEqual([]);
+  expect(fine("english", "고", "variant", ["유", "무", "기타", "유(변형)", "7.5점"])).toEqual(["7.5점"]);
   expect(fine("basic", "중", "difficulty", ["보통", "7.5점"], ["보통"])).toEqual(["7.5점"]);
   const im = buildImport([{ name: "가상.csv", subject: "수학", kind: "question", grid: [HEAD, q(1, "2학년"), q(2, "이학년"), q(3, "2", { sem: "봄" })] }], new Set([SCH]), () => "basic");
   expect([im.qn, im.whys]).toEqual([1, ["가상.csv 3행: 학년 ‘이학년’", "가상.csv 4행: 학기 ‘봄’"]]);

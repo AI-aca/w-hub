@@ -224,8 +224,8 @@ export const toQuestions = (layout: string, qs: Record<string, string>[]): Quest
 export const EN_SOURCE_ALWAYS = "듣기";
 /** 선택 목록에 없는 값(막지 않고 알리기만): 몇째 문항 · 칸 · 값. 단원은 개정 표시를 붙여 견준다(저장할 때와 같음).
  *  목록이 비어 있는 칸은 보지 않되, 단계가 정해진 난이도 · 변형 유무는 아는 값(STEP 으로 시작 · known = 같은 작업공간 다른 과목 · 학교급의 목록)이 아니면 센다(12-28: 빈 목록이면 난이도 '7.5점'이 말없이 들어감) */
-// 코드에 있는 단계 말: 특·상·중·하 · 유·무 = 위 diffRank(특상 · 특별 · 중상 · '상(예외/변형)' 도 이 글자로 시작) · 최상·기초 = 온라인 진단 DIFFS. AI 분석 AN_DIFFS(하·중·상·특상)도 여기 들어감 — 시험(import_tell)이 서로 맞는지 본다
-const STEP: Partial<Record<CodeKind, string[]>> = { difficulty: ["특", "상", "중", "하", "최상", "기초"], variant: ["유", "무"] };
+// 코드에 있는 단계 말: 특·상·중·하 · 유·무 = 위 diffRank(특상 · 특별 · 중상 · '상(예외/변형)' 도 이 글자로 시작) · 최상·기초 = 온라인 진단 DIFFS · 변형 '기타' = 실제 선택 목록(12-28 확인). AI 분석 AN_DIFFS(하·중·상·특상)도 여기 들어감 — 시험(import_tell)이 서로 맞는지 본다
+const STEP: Partial<Record<CodeKind, string[]>> = { difficulty: ["특", "상", "중", "하", "최상", "기초"], variant: ["유", "무", "기타"] };
 export function offList(layout: string, level: string, year: number, grade: number, qs: Question[], codes: (k: CodeKind) => string[], known: (k: CodeKind) => string[] = () => []): { i: number; field: CodeKind; value: string }[] {
   const ok = (k: CodeKind, v: string) => STEP[k]!.some((x) => v.trim().startsWith(x)) || known(k).includes(v);
   const kinds = fieldsOf(layout, level).filter((f): f is CodeKind => (CODE_KINDS as readonly string[]).includes(f)).map((k) => ({ k, set: new Set(codes(k)) })).filter((x) => x.set.size || STEP[x.k]);
