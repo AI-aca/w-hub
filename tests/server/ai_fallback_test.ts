@@ -230,6 +230,61 @@ Deno.test({ name: "⑦ 설정에서 읽기: gemini_models 가 없으면 지금�
   }
 }});
 
+Deno.test({ name: "⑦-2 기능별 모델: 줄이 없으면 gemini_model 그대로 · 있으면 그 차례 · 까닭을 가리지 않고 다음 · 온도 빼기 · 답한 모델이 기록에 남음(글은 안 남음)", ...opts, fn: async () => {
+  const sql = postgres(Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres", { prepare: false, max: 1, onnotice: () => {} });
+  const calls = async () => (await sql`select detail as d from core.audit_log where action = 'AI 호출' order by id`).map((r) => r.d as Record<string, unknown>);
+  const own = (v: unknown) => sql`insert into core.settings (key, value) values ('gemini_models_essay_help', ${sql.json(v as never)}) on conflict (key) do update set value = excluded.value`;
+  try {
+    await sql`delete from core.settings where key like 'gemini_%'`;
+    await sql`delete from core.audit_log where action = 'AI 호출'`;
+    await own({ models: ["fake-b"] });
+    eq(await aiKey(sql as never, "essay_help"), null, "키가 없으면 기능 줄이 있어도 없음");
+    await sql`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"fake-a"'::jsonb)`;
+    eq(await aiKey(sql as never), { key: "test-fake", model: "fake-a" }, "기능 이름 없이 부르면 예전 그대로");
+    eq(await aiKey(sql as never, "iq"), { key: "test-fake", model: "fake-a", feat: "iq" }, "줄이 없는 기능 = gemini_model 하나");
+    eq(await aiKey(sql as never, "diag_grade"), { key: "test-fake", model: "fake-a", feat: "diag_grade" }, "진단도 온도 빼기는 기본 꺼짐");
+    await own({ models: [], no_temp: true });
+    eq(await aiKey(sql as never, "essay_help"), { key: "test-fake", model: "fake-a", feat: "essay_help", noTemp: true }, "차례를 비우면 gemini_model");
+    await own({ models: ["나쁜 이름"] });
+    await rejects(aiKey(sql as never, "essay_help"), /모델 이름 설정이 올바르지 않습니다/);
+    await own({ models: ["fake-b", "fake-c"] });
+    const k = (await aiKey(sql as never, "essay_help"))!;
+    eq([k.model, k.models, k.anyFail], ["fake-b", ["fake-b", "fake-c"], true]);
+    // 옛 사이트처럼 400 · 안전 필터도 다음 모델로(기능 줄이 있을 때만 — 줄이 없는 길은 ④ 그대로)
+    for (const s of ["400", "403", "safety", "429"] as Say[]) {
+      plan({ "fake-b": [s] });
+      eq((await text(k, Date.now() + 120_000)).model, "fake-c", s);
+      plan({ "fake-b": [s] });
+      eq((await geminiPdf(k, new Uint8Array([1]), "가상", Date.now() + 120_000)).model, "fake-c", `PDF ${s}`);
+    }
+    const all = await calls();
+    eq(all.length, 8, "부른 만큼 한 줄씩");
+    eq([all[0].feat, all[0].model, all[0].ok, all[0].moved, all[0].calls, all[0].tries], ["essay_help", "fake-c", true, true, 2, ["fake-b 400", "fake-c 200"]]);
+    eq([all[4].tries, all[5].tries], [["fake-b 안전 필터", "fake-c 200"], ["fake-b 안전 필터", "fake-c 200"]]);
+    eq([all[6].limit, all[6].busy], [1, 0]);
+    ok(!JSON.stringify(all).includes("가상 지시문") && !JSON.stringify(all).includes("test-fake"), "지시문 · 키는 기록에 없음");
+    plan({ "fake-b": ["503"], "fake-c": ["503"] });
+    ok(await errOf(() => text(k, Date.now() + 120_000)));
+    const last = (await calls()).at(-1)!;
+    eq([last.ok, last.model, last.busy, last.moved], [false, "", 2, false], "모두 실패도 남음");
+  } finally {
+    await sql`delete from core.settings where key like 'gemini_%'`;
+    await sql`delete from core.audit_log where action = 'AI 호출'`;
+    await sql.end();
+  }
+}});
+
+Deno.test({ name: "⑦-3 온도 빼기는 요청에서 그 칸만 뺀다(다른 설정은 그대로)", ...opts, fn: async () => {
+  const before = globalThis.fetch, sent: Record<string, unknown>[] = [];
+  globalThis.fetch = ((_: unknown, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body)).generationConfig); return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "{}" }] } }] }))); }) as typeof fetch;
+  try {
+    const k: AiKey = { key: "test-fake", model: "fake-a" };
+    await geminiJson(k, "가상", undefined, FO_AI);
+    await geminiJson({ ...k, noTemp: true }, "가상", undefined, FO_AI);
+  } finally { globalThis.fetch = before; }
+  eq(sent, [{ temperature: 0, responseMimeType: "application/json", maxOutputTokens: 65536 }, { responseMimeType: "application/json", maxOutputTokens: 65536 }]);
+}});
+
 Deno.test({ name: "⑧ 존칭·오타 점검(spell.ts)도 같은 차례: 첫 모델 한도 → 둘째의 결과 · 400 은 멈춤 · 모두 실패·시간 초과 안내 글은 예전 그대로 · 모델 하나면 한 번만", ...opts, fn: async () => {
   const spell = spellActions.find((a) => a.name === "anaSpell")!;
   const items = [{ id: "c", text: "가상 글 입니다" }];

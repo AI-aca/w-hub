@@ -60,7 +60,7 @@ Deno.test("집중관리 기간: 모의 3회마다, 3회 미만이면 '지금까�
   const w = windowsOf(six, "2026-09-30");
   eq(w.map((x) => [x.k, x.upto, x.from, x.to, x.label]), [[1, day(9), day(9), day(25), "9/9 ~ 9/25"], [2, day(25), day(25), "2026-10-01", "9/25 ~ 9/30"]]);
   eq(windowsOf(six.slice(0, 2), null).map((x) => [x.k, x.label]), [[0, "지금까지"]]);
-  eq(cause({ attendance: 100, textbook: 100, attitude: 94, activity: 0, homework: 60, test: 55, mock: 70, nt: 2, ded: 4, total: 0, actN: 0, off: [] }), "복습 테스트 55.0 · 노트 미흡 2회 · 태도 지적 2회");
+  eq(cause({ attendance: 100, textbook: 100, attitude: 94, activity: 0, homework: 60, test: 55, mock: 70, nt: 2, ded: 4, total: 0, actN: 0, behN: 2, off: [] }), "복습 테스트 55.0 · 노트 미흡 2회 · 태도 지적 2회");
 });
 
 // ── 경계 값(총괄 지시 12-21 '계산 끝에서 끝까지'): 손으로 정한 기대 값. 기준 drop 15 · gap 20 · rep 2(기본) ──

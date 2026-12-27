@@ -377,6 +377,8 @@ table.g thead tr.mx th{background:var(--mock-soft);color:var(--mock);font-weight
 table.g thead tr.av th{background:var(--th-plain);color:var(--mute);font-weight:600}
 table.g .fx{position:sticky;background:var(--panel);z-index:1}
 table.g thead .fx{z-index:3;background:var(--th-plain)}
+/* 오른쪽 끝에 붙는 단추 칸(진도 표의 [고치기]): 칸이 많아 옆으로 넘기는 표에서도 늘 보임 — 붙은 칸을 덮지 않게 상자 오른쪽 끝 흐림 띠는 끔 */
+table.g .fx.end{box-shadow:inset 1px 0 0 var(--line)} :is(.tbox,.gridwrap):has(.fx.end)[data-more*="r"]::after{display:none}
 table.g td.c{text-align:center}
 table.g td.inp{padding:0;width:52px}
 table.g td.inp input{width:100%;height:calc(var(--row) - 1px);border:0;text-align:center;background:transparent;outline:0;font-variant-numeric:tabular-nums}
@@ -473,6 +475,7 @@ a{color:inherit}
 #toasts{position:fixed;inset:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;right:var(--sp-5);bottom:var(--toast-bottom,var(--sp-5));z-index:var(--z-modal);display:flex;flex-direction:column;gap:var(--sp-2);align-items:flex-end;pointer-events:none;max-width:min(var(--toast-w),calc(100vw - 32px))}
 .toast{background:var(--ink);color:var(--on-brand);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-weight:600;box-shadow:var(--sh-pop);line-height:1.45;animation:toast-in var(--dur-mid) var(--ease-out)}
 .toast.bad{background:var(--bad)} .toast.ok{background:var(--ok)}
+.toast.warn{background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn-line)} /* 저장하는 동안 더 고친 것이 남음 — 창 안의 노란 띠(.callout)와 같은 빛깔 */
 /* 알림 하나는 누를 수 있다(멈춤·[닫기]) — 상자(#toasts)는 뒤를 막지 않게 그대로 pointer-events:none. 상자는 popover(맨 위 층)이고, 창이 열려 있으면 맨 위 창 안에 붙어(dialog.ts raiseToasts) 읽히고 눌린다 */
 .toast{pointer-events:auto;display:flex;align-items:center;gap:var(--sp-2)}
 .toast[hidden]{display:none}
@@ -769,12 +772,14 @@ ul.sw{margin:0;padding-left:var(--sp-4);line-height:1.7}
 .lead{margin:0 0 var(--sp-3);line-height:1.7}
 table.t.fu td{vertical-align:top}
 table.t tr.warnrow td{background:var(--bad-soft)}
-.lg-list{display:flex;flex-direction:column;gap:var(--sp-hair)}
 .lg-line{display:flex;gap:var(--sp-dense);align-items:baseline;flex-wrap:wrap;font-size:var(--fs-s)}
+table.t .lg-line{justify-content:center;flex-wrap:nowrap;white-space:nowrap} /* 날짜 · 종류는 한 줄 */
 .lg-t{background:var(--accent-soft);color:var(--accent);border-radius:var(--r-s);padding:0 var(--sp-dense);font-weight:700;font-size:var(--fs-xs)}
-.lg-x{color:var(--ink)}
-.lg-del{border:0;background:none;color:var(--mute);cursor:pointer;font-size:var(--fs-m);line-height:1;padding:0 var(--sp-hair)}
-.lg-del:hover{color:var(--bad)}
+.lg-x{color:var(--ink);font-size:var(--fs-s);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere} /* 최근 기록 칸의 글은 두 줄까지, 전체는 [기록 n건 보기] 창 */
+table.t .lg-x{width:max-content;max-width:260px;margin-inline:auto;white-space:normal} /* 긴 글이 다른 칸을 밀지 않게. 표 칸은 줄바꿈을 막으므로 여기서 풀어 두 줄까지 */
+/* 삭제 묻는 창: 어느 기록인지 내용 앞머리 한 줄 */
+.lg-q{margin-top:var(--sp-1);color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lg-more{margin-top:var(--sp-1)}
 .al-rs{display:flex;flex-direction:column;gap:var(--sp-hair)}
 .al-r{font-size:var(--fs-s);border-left:3px solid var(--line);padding-left:var(--sp-dense)}
 .al-r.al-mock{border-color:var(--bad)} .al-r.al-test{border-color:var(--warn)} .al-r.al-hw{border-color:var(--info)} .al-r.al-nt{border-color:var(--accent)} .al-r.al-att{border-color:var(--brand)}

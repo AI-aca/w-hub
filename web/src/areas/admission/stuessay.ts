@@ -173,7 +173,7 @@ export async function save(): Promise<void> {
     if (r.saved && r.last) P.base = r.last; // 저장하는 동안 더 쓴 글은 방금 저장한 판을 보고 쓴 것
     P.st = "saved";
     // 저장하는 동안 더 쓴 글이 남았으면(보낸 그대로인 칸만 비우므로 남은 것 = 그사이 쓴 글) 그 글까지 저장된 것으로 읽히지 않게
-    toast(Object.keys(P.texts).length ? "저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다." : "전체 문항의 저장이 성공적으로 완료되었습니다.", "ok");
+    toast(Object.keys(P.texts).length ? "저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다." : "전체 문항의 저장이 성공적으로 완료되었습니다.", Object.keys(P.texts).length ? "warn" : "ok");
     await load();
   } catch (e) { P.st = "failed"; P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
 }
@@ -219,7 +219,7 @@ export async function saveMemo(): Promise<void> {
   if (P.memo === null) return;
   const sent = P.memo;
   P.busy = "memo"; redraw();
-  try { await sapi("stuMemoSave", { memo: sent }); if (P.memo === sent) P.memo = null; toast(P.memo === null ? "메모를 저장했습니다." : "메모를 저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다.", "ok"); await load(); } catch (e) { toast(`저장 실패: ${errMsg(e)}`, "bad"); } finally { P.busy = ""; redraw(); }
+  try { await sapi("stuMemoSave", { memo: sent }); if (P.memo === sent) P.memo = null; toast(P.memo === null ? "메모를 저장했습니다." : "메모를 저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다.", P.memo === null ? "ok" : "warn"); await load(); } catch (e) { toast(`저장 실패: ${errMsg(e)}`, "bad"); } finally { P.busy = ""; redraw(); }
 }
 
 /** 저장 확인 한 줄: 칩(상태) + 문항 */

@@ -174,6 +174,30 @@
    ]
   },
   {
+   "action": "aiModels",
+   "area": "admin",
+   "does": "AI 기능별 모델 보기(원장 전용): 기능마다 지금 차례·옛 사이트 차례·최근 7일 실패 수, 키 값은 돌려주지 않음",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "aiModelNames",
+   "area": "admin",
+   "does": "지금 부를 수 있는 AI 모델 이름(원장 전용): 구글 모델 목록 조회, 키 값은 돌려주지 않음",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "aiModelsSave",
+   "area": "admin",
+   "does": "AI 기능별 모델 저장(원장 전용): core.settings gemini_models_<기능> 한 줄, 비우면 gemini_model 로",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "logList",
    "area": "admin",
    "does": "변경 기록",
@@ -702,7 +726,7 @@
   {
    "action": "rulesGet",
    "area": "scores_weekly",
-   "does": "평가 규칙 읽기",
+   "does": "평가 규칙 읽기. term_id 를 주면 그 학기가 쓰는 기준(따로 정했으면 own — class.term_rules 0047, 아니면 과정 기준). used = 바꾸면 다시 계산되는 기록(과정 기준은 따로 정한 학기를 뺌), own_terms = 따로 정한 학기들",
    "from": [
     "참고사이트 가중치 W·과제 환산 HWV·경보 기준 ACFG"
    ]
@@ -710,9 +734,17 @@
   {
    "action": "rulesSave",
    "area": "scores_weekly",
-   "does": "평가 규칙 저장(가중치·과제 등급표·경보 기준 묶음 + 셈 방식 셋 mock_mode avg·subject / act_mode grade·count / test_mode review·week, 복습 차수 review_n 1~20 — 보내지 않으면 지금 값 그대로). from(없어도 됨) = 화면이 연 기준, 연 뒤 바뀌었으면 409 conflict. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
+   "does": "평가 규칙 저장(term_id 를 주면 그 학기에만 — 0047, 없으면 과정 기준. 가중치·과제 등급표·경보 기준 묶음 + 셈 방식 셋 mock_mode avg·subject / act_mode grade·count / test_mode review·week, 복습 차수 review_n 1~20 · 감점 가점 points{abs·late·book·beh·act}(0048) — 보내지 않으면 지금 값 그대로). from(없어도 됨) = 화면이 연 기준, 연 뒤 바뀌었으면 409 conflict. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
    "from": [
     "참고사이트 meta/alertcfg(부원장만 수정)"
+   ]
+  },
+  {
+   "action": "rulesTermClear",
+   "area": "scores_weekly",
+   "does": "학기에 따로 정한 평가 규칙을 없애고 과정 기준을 따르게 함(from = 화면이 연 기준, 다르면 409 conflict). 바뀐 내역 남김",
+   "from": [
+    "새 기능"
    ]
   },
   {

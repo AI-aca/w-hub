@@ -597,4 +597,69 @@ Deno.test({ name: "영역 이름: DB 의 '일일보고서'는 그대로 두고 �
   }
 }});
 
+
+Deno.test({ name: "AI 기능별 모델: 원장만 · 키 값은 안 보냄 · 저장 · 낡은 값 409 · 틀린 이름 · 비우기 · 동시 저장 하나만 · 있던 설정은 그대로", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  const get = async () => (await call({ action: "aiModels", token: owner })).json;
+  const feat = async (id: string) => ((await get()).features as J[]).find((f) => f.id === id)!;
+  const save = (items: J[], tk = owner) => call({ action: "aiModelsSave", token: tk, items });
+  const none = { models: [], no_temp: false };
+  // 구글 모델 목록만 가짜로(실제로 부르지 않음). LIST = null 이면 조회 실패
+  let LIST: string[] | null = null;
+  const real = globalThis.fetch;
+  globalThis.fetch = ((u: string | URL | Request, init?: RequestInit) => {
+    if (!String(u instanceof Request ? u.url : u).includes("generativelanguage.googleapis.com/v1beta/models?")) return real(u, init);
+    return Promise.resolve(LIST ? new Response(JSON.stringify({ models: [...LIST.map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ["generateContent"] })), { name: "models/only-embed", supportedGenerationMethods: ["embedContent"] }] })) : new Response("{}", { status: 503 }));
+  }) as typeof fetch;
+  try {
+    await db`delete from core.settings where key like 'gemini_%'`;
+    await db`insert into core.settings (key, value) values ('gemini_key', '"secret-fake-key"'::jsonb), ('gemini_model', '"fake-common"'::jsonb)`;
+    const t = (await login("ar1@test.kr", "영역선생")).json.token as string;
+    eq([(await call({ action: "aiModels", token: t })).status, (await save([{ id: "iq", models: ["x"], from: none }], t)).status], [403, 403], "원장만");
+    const d = await get();
+    eq([d.has_key, d.common, d.features.length], [true, ["fake-common"], 20]);
+    assert(!JSON.stringify(d).includes("secret-fake-key"), "키 값은 보내지 않음");
+    eq((await feat("essay_help")).old, ["gemini-3.7-flash", "gemini-3.6-flash"]);
+    eq((await save([{ id: "essay_help", models: ["m-1", "m-2"], no_temp: true, from: none }])).json.changed, 1);
+    const f = await feat("essay_help");
+    eq([f.models, f.no_temp], [["m-1", "m-2"], true]);
+    eq((await save([{ id: "essay_help", models: ["m-3"], from: none }])).status, 409, "낡은 값");
+    for (const bad of [["나쁜 이름"], ["a/b"], ["a", "b", "c", "d", "e", "f"], "a"]) assert((await save([{ id: "iq", models: bad, from: none }])).status === 400, String(bad));
+    assert((await save([{ id: "gemini_key", models: ["x"], from: none }])).status === 400, "없는 기능");
+    eq((await save([{ id: "essay_help", models: [], from: { models: ["m-1", "m-2"], no_temp: true } }])).json.changed, 1, "비우기");
+    eq((await feat("essay_help")).models, []);
+    eq((await db`select key, value from core.settings where key in ('gemini_key', 'gemini_model') order by key`).map((r) => r.value), ["secret-fake-key", "fake-common"], "있던 줄은 그대로");
+    await db`insert into core.audit_log (email, action, detail) values ('', 'AI 호출', '{"feat":"iq","model":"m-9","ok":true,"moved":true,"limit":2,"busy":1}'::jsonb), ('', 'AI 호출', '{"feat":"iq","model":"","ok":false,"moved":false,"limit":1,"busy":0}'::jsonb)`;
+    const s = (await feat("iq")).stat as J;
+    eq([s.calls, s.failed, s.moved, s.limit, s.busy, s.last_model], [2, 1, 1, 3, 1, "m-9"]);
+    const logs = (await call({ action: "logList", token: owner })).json;
+    assert(!logs.rows.some((r: J) => r.action === "AI 호출") && !logs.actions.includes("AI 호출"), "변경 기록 목록에는 AI 호출이 섞이지 않음");
+    assert(logs.rows.some((r: J) => r.action === "AI 기능별 모델 저장"));
+    // 이름 확인: 목록에 없으면 저장하지 않고 그 이름을 알림 · 그래도 넣기(anyway) · 조회가 안 되면 막지 않음
+    eq((await call({ action: "aiModelNames", token: owner })).json.names, null, "조회 실패");
+    LIST = ["m-1", "m-2"];
+    eq((await call({ action: "aiModelNames", token: owner })).json.names, ["m-1", "m-2"], "글을 만들 수 있는 모델만");
+    eq((await call({ action: "aiModelNames", token: t })).status, 403);
+    const no = await save([{ id: "spell", models: ["m-1", "m-gone"], from: none }]);
+    eq([no.status, no.json.code, no.json.error], [409, "no_model", "구글의 지금 모델 목록에 없는 이름입니다: m-gone"]);
+    eq((await feat("spell")).models, [], "저장되지 않음");
+    const any = await call({ action: "aiModelsSave", token: owner, anyway: true, items: [{ id: "spell", models: ["m-1", "m-gone"], from: none }] });
+    eq([any.status, (await feat("spell")).models], [200, ["m-1", "m-gone"]]);
+    eq((await save([{ id: "spell", models: ["m-gone"], from: { models: ["m-1", "m-gone"], no_temp: false } }])).json, { ok: true, changed: 1, checked: true }, "이미 있던 이름은 다시 묻지 않음");
+    LIST = null;
+    eq((await save([{ id: "advice", models: ["m-new"], from: none }])).json, { ok: true, changed: 1, checked: false }, "조회가 안 되면 저장하고 확인 못 했다고 알림");
+    let n = 0;
+    await race(["aiModelsSave"], { rounds: 3, statuses: [200, 409],
+      setup: async () => { await db`delete from core.settings where key = 'gemini_models_iq'`; n++; },
+      calls: [() => save([{ id: "iq", models: ["left"], from: none }]), () => save([{ id: "iq", models: ["right"], from: none }])],
+      check: async () => { const m = (await feat("iq")).models as string[]; assert(m.length === 1 && ["left", "right"].includes(m[0]), `${n}: ${m}`); } });
+  } finally {
+    globalThis.fetch = real;
+    await db`delete from core.settings where key like 'gemini_%'`;
+    await db`delete from core.audit_log where action = 'AI 호출'`;
+    await db.end();
+  }
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });

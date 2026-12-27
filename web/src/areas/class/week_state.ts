@@ -17,7 +17,7 @@ export interface Wk { id: number; no: number; label: string; from: string; to: s
 export interface St { id: string; name: string; name_no: number; center_id: number | null; school_name: string }
 export type Field = "att" | "book" | "beh" | "nt" | "hw" | "act_g" | "act" | "test";
 /** 과정 셈 방식(평가·경보 기준): 발표 칸 = act 횟수(count) 또는 수업 참여 act_g 등급(grade) · 테스트 칸 = 수업마다 점수 test(week) 또는 복습 n차(review) · 과제 환산 */
-export interface Modes { act: "grade" | "count"; test: "review" | "week"; hw_scale: Record<string, number> }
+export interface Modes { act: "grade" | "count"; test: "review" | "week"; hw_scale: Record<string, number>; /** 이 학기에 따로 정한 기준인가 */ own?: boolean }
 export interface Row { student: St; from_week: number | null; paused: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act_g: string | null; act: number | null; test: number | null; ver: number }
 export interface Mark { student_id: string; score: number | null; state: string; ver: number }
 export interface Sheet {
@@ -39,14 +39,16 @@ export const KO: Record<Field, string> = { att: "출결", book: "교재 미지�
 /** 항목별 보기의 항목: 셈이 읽는 칸만(셈 방식을 바꿔도 넣은 값은 지우지 않음 — 보이지만 않음, 총괄 결정 12-20) */
 export const itemsOf = (m: Modes | undefined): [Item, string][] => [["att", "출결"], ["book", "교재"], ["beh", "태도"], ["hw", "과제"],
   m?.act === "count" ? ["act", "발표"] : ["act_g", "수업 참여"], m?.test === "week" ? ["test", "테스트"] : ["review", "복습 테스트"]];
-/** 과제 환산 한 줄(과정 설정 hw_scale) */
-export const hwLine = (m: Modes | undefined) => `과제 환산 ${["A", "B", "C", "D"].map((g) => `${g} ${m?.hw_scale?.[g] ?? "-"}`).join(" · ")}(과정 설정)`;
+/** 과제 환산 한 줄(이 학기가 쓰는 기준의 hw_scale — own = 학기에 따로 정함) */
+export const hwLine = (m: Modes | undefined) => `과제 환산 ${["A", "B", "C", "D"].map((g) => `${g} ${m?.hw_scale?.[g] ?? "-"}`).join(" · ")}(${m?.own ? "이 학기 기준" : "과정 설정"})`;
 export const VIEWS = [["now", "주간 입력"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
 export type View = typeof VIEWS[number][0];
 
 export const W = { skey: "", sdirty: -1, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
 /** 다른 화면(홈 숫자 등)이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
 export const weeklyDirty = { n: 0 };
+/** 평가·경보 기준이 바뀜: 받아 둔 주간 기록 표는 옛 셈 방식의 칸(발표 횟수 ↔ 수업 참여 등) · 환산 글이라 버리고, 다음에 열 때 다시 받는다 */
+export const rulesChanged = (): void => { weeklyDirty.n++; W.key = ""; W.sheet = null; W.gkey = ""; W.grid = null; };
 /** 저장이 끝난 칸의 값(항목 117 A37). 저장이 끝나면 보내는 줄(RQ)에서 빠지는데, 새 표가 오기 전까지는 옛 표 값('-')이 보였다.
  *  또 앞 칸 저장 뒤 떠난 표 받기가 뒤 칸 저장보다 늦게 오면 뒤 칸을 옛 값으로 덮었다. 그래서 저장이 끝난 값을 차례 번호와 함께 들고,
  *  지금 표가 그 저장보다 먼저 떠난 받기면(표의 번호 < 저장 번호) 들고 있는 값을 보인다. 그 뒤에 떠난 표가 오면 서버 값이 맞으므로 버린다 */
@@ -167,7 +169,10 @@ export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | 
   const key = qKey(q.t, q.t === "rec" ? q.sid : q.no, q.cid, q.st, q.f);
   // 방금 저장이 끝났는데 표가 아직 옛것이면 저장한 값이 '고치기 전 값'(빈 출결에 '출석'을 넣고 곧바로 '지각'으로 바꿀 때 내 저장과 부딪히지 않게)
   const mine = q.t === "rec" ? fresh(key) : undefined;
-  const before = RQ.current(key)?.before ?? (mine === undefined ? q.before : recValue(q.f, mine));
+  // 쓰기 시작할 때 칸에 보이던 글(쓰는 동안 표를 새로 받아 다른 분 값이 실려 왔어도 내가 보고 고친 값을 보낸다)
+  const seen = D.from(key);
+  const was = seen !== undefined ? (q.t === "rec" ? recValue(q.f, seen) : { ...(q.before as object), score: seen === "" ? null : Number(seen) }) : mine === undefined ? q.before : recValue(q.f, mine);
+  const before = RQ.current(key)?.before ?? was;
   const item: Q = { ...q, key, app, before, ...RQ.stamp(), exam: S.termId, fails: 0 };
   if (!RQ.has(key)) D.sending(key);
   BLOCKED.delete(key);

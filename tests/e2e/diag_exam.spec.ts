@@ -4,8 +4,9 @@
 //       · 듣기 있는 시험지는 시작 전 소리 확인(브라우저가 만든 소리, 시험 시간·듣기 횟수 그대로) · 두 너비 사진.
 //       · 이어 보기(시작 뒤 시험지를 못 받음 → 같은 PC [다시 불러오기] · 끊긴 동안 쓴 답은 이 PC 에 남았다가 저장 · 시작하면 선생님 로그인 풀림)
 //       · 같은 묶음 안에서 문항을 옮겨도 듣기 소리가 끊기지 않음(듣는 중에는 [듣기]를 다시 못 누름).
+//       · 듣다가 창이 닫힘 → 이어하기 코드로 다시 들어오면 다시 들림(답 · 시작 시각 그대로 → 제출 → 채점). 치르는 동안에는 횟수 제한, 새로 고침도 다시 들음(원본과 같음).
 import { expect, test, type Page } from "@playwright/test";
-import { apiCall, type J, shooter, token, widthsCheck } from "./daily_kit";
+import { apiCall, type J, openAs, shooter, token, widthsCheck } from "./daily_kit";
 import { diagAccounts, diagAudio, diagIssue, diagPaper, examCall, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
@@ -200,4 +201,84 @@ test("듣기: 같은 묶음 안에서 문항을 옮겨도 소리가 끊기지 �
   await page.getByRole("button", { name: "다음 ▶" }).click();
   await expect(page.locator("audio.dx-player")).toHaveCount(0);
   await expect(page.getByTestId("diag-exam-range")).toHaveCount(0); // 묶음 밖 문항은 범위 없음
+});
+
+// 원장님 결정 12-28: 튕긴 학생은 다시 들을 수 있게(옛 사이트와 같음). 튕기지 않고 치르는 동안에는 횟수 제한 그대로
+test("듣기 1회: 듣다가 창이 닫힘 → 이어하기 코드 → 다시 들림 · 답 · 시작 시각 그대로 → 치르는 동안은 다시 못 들음 → 새로 고침하면 다시 들음 → 제출 → 채점(1707)", async ({ page, request, browser }) => {
+  const NAME = "가상튕긴생", p = await diagPaper(request, S.T.owner, "가상 진단 듣기 한 번", 30);
+  await diagAudio(request, S.T.owner, p.pid, [p.q[0]], 1);
+  const c = await diagIssue(request, S.T.de, p.pid, NAME);
+  // 응시 PC(선생님과 다른 브라우저)
+  const pc = await browser.newContext({ viewport: { width: 1707, height: 897 } });
+  const open = async () => {
+    const x = await pc.newPage();
+    x.setDefaultTimeout(20_000);
+    await prepare(x);
+    await x.route((u) => u.href.includes("/storage/v1/object/sign/"), (r) => r.fulfill({ contentType: "audio/wav", body: silentWav(20) }));
+    await x.goto("/?diag=1");
+    return x;
+  };
+  const start = async (x: Page, code: string, go: string, snap = "") => {
+    await enter(x, code, NAME);
+    const who = x.getByRole("region", { name: "응시자 확인" });
+    await who.getByRole("button", { name: "소리 확인" }).click();
+    await who.getByRole("checkbox", { name: "소리가 잘 들렸습니다" }).check({ timeout: 10_000 });
+    if (snap) { await shot(x, snap); await expect(who).toContainText("듣기는 처음부터 다시 들을 수 있습니다"); }
+    await who.getByRole("button", { name: go }).click();
+    await expect(x.getByRole("timer", { name: "남은 시간" })).toBeVisible();
+  };
+  const startedAt = async () => (await apiCall(request, "diagSessions", { paper_id: p.pid }, S.T.de, WS)).rows.find((r: J) => r.taker_name === NAME).started_at;
+  const left = async (x: Page) => { const [m, s] = (await x.getByRole("timer", { name: "남은 시간" }).innerText()).match(/\d+/g)!.map(Number); return m * 60 + s; };
+
+  const a = await open(), box = a.locator(".dx-audio");
+  await start(a, c.code, "시험 시작");
+  const t0 = await startedAt();
+  await a.getByRole("radio", { name: /가상 둘/ }).check();
+  await box.getByRole("button", { name: "듣기" }).click();
+  await expect(box).toContainText("남은 듣기 0 / 1번");
+  await expect(box.getByRole("button", { name: "듣는 중…" })).toBeDisabled();
+  await shot(a, "resume_1_듣는중");
+  const before = await left(a);
+  await a.close(); // 듣는 중에 튕김(창이 닫힘)
+
+  // 선생님: 이어하기 코드
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await openAs(page, "dx-de@test.kr", `/#/${WS}/diag/sessions?p=${p.pid}`, 45_000);
+  await page.getByRole("button", { name: `${NAME} 이어하기 코드` }).click();
+  const ask = page.getByRole("dialog", { name: "이어하기 코드" });
+  await expect(ask.getByRole("button", { name: "새 코드 받기" })).toBeVisible();
+  await shot(page, "resume_2_선생님_묻는창");
+  await expect(ask).toContainText("답과 남은 시간은 그대로 이어지고, 듣기는 처음부터 다시 들을 수 있습니다");
+  await ask.getByRole("button", { name: "새 코드 받기" }).click();
+  const code = (await page.getByTestId("diag-code").innerText()).replace(/\s/g, "");
+
+  const b = await open(), box2 = b.locator(".dx-audio");
+  await start(b, code, "시험 이어 하기", "resume_3_본인확인");
+  await shot(b, "resume_4_이어하기_시험화면");
+  await expect(box2).toContainText("남은 듣기 1 / 1번");
+  await expect(b.getByRole("radio", { name: /가상 둘/ }), "쓴 답 그대로").toBeChecked();
+  expect(await startedAt(), "시작 시각 그대로").toBe(t0);
+  expect(await left(b), "남은 시간은 이어서 줄어듦").toBeLessThanOrEqual(before);
+  expect(await left(b)).toBeGreaterThan(before - 180);
+  await box2.getByRole("button", { name: "듣기" }).click();
+  await expect(b.locator("audio.dx-player")).toHaveCount(1); // 다시 들림
+  await expect(box2).toContainText("남은 듣기 0 / 1번");
+  await shot(b, "resume_5_다시들음");
+  // 튕기지 않고 치르는 동안: 다른 문항에 다녀와도 횟수는 그대로 — 다시 못 누름
+  await b.getByRole("button", { name: "다음 ▶" }).click();
+  await b.getByRole("button", { name: /^1번/ }).click();
+  await expect(box2).toContainText("남은 듣기 0 / 1번");
+  await expect(box2.getByRole("button", { name: "듣기" })).toBeDisabled();
+  // 새로 고침도 다시 들음(옛 사이트: 새로 고침 → 이어보기 → 횟수 비움)
+  await b.reload();
+  await expect(box2).toContainText("남은 듣기 1 / 1번");
+  await expect(b.getByRole("radio", { name: /가상 둘/ })).toBeChecked();
+  await b.locator(".dx-bar").getByRole("button", { name: "제출" }).click();
+  await b.getByRole("dialog", { name: "제출할까요?" }).getByRole("button", { name: "제출" }).click();
+  await expect(b.getByRole("button", { name: "다음 응시자" })).toBeVisible();
+  const g = (await apiCall(request, "diagGradeList", { paper_id: p.pid }, S.T.de, WS)).rows;
+  expect(g.length, "응시는 하나").toBe(1);
+  const one = await apiCall(request, "diagGradeGet", { attempt_id: g[0].id }, S.T.de, WS);
+  expect([one.items[0].no, one.items[0].answer, one.items[0].score], "튕기기 전에 쓴 답으로 채점").toEqual(["1", "2", 2]);
+  await pc.close();
 });

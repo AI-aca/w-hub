@@ -816,6 +816,16 @@ export const TASKS: Task[] = [
       await point(p, p.locator(".head").getByRole("button", { name: ui("c-set-3", 1), exact: true }));
       await click(p, p.locator(".head").getByRole("button", { name: ui("c-set-3", 2), exact: true }));
     },
+    // 학기에 따로 저장했다가 되돌려 자료를 처음과 같게 둔다
+    "c-set-4": async (p) => {
+      await choose(p, p.getByLabel(ui("c-set-4", 0), { exact: true }), String(S.tA2)); await idle(p);
+      await expect(p.getByTestId("rules-at-why")).toContainText("이 학기만의 기준이 생깁니다", LOAD);
+      await click(p, p.locator(".head").getByRole("button", { name: ui("c-set-4", 1), exact: true }));
+      const back = p.locator(".main").getByRole("button", { name: ui("c-set-4", 2), exact: true });
+      await expect(back).toBeVisible(LOAD); await click(p, back);
+      await click(p, dlg(p).getByRole("button", { name: "되돌리기", exact: true }));
+      await expect(back).toHaveCount(0, LOAD);
+    },
   } },
   // 내신(작업공간 A, 가상 학교 셋 · 2025학년도). 첫 화면은 성적이 든 가장 최근 시험(2025 2학기 중간)이 저절로 골라짐
   { id: "n-input", prep: (p) => go(p, `/#/${WS}/home`), steps: {
@@ -1249,7 +1259,8 @@ export const TASKS: Task[] = [
       await expect(dlg(p).locator("tbody tr").first()).toBeVisible(LOAD); await rest(p, 600);
     },
   } },
-  { id: "a-settings", prep: (p) => go(p, `/#/${WS}/admin/users`, true), steps: {
+  // 'AI 기능별 모델' 표의 최근 7일 칸이 앞 일(n-ai …)이 부른 가짜 AI 수에 따라 달라지지 않게 시험 DB 의 호출 기록을 비움
+  { id: "a-settings", prep: (p) => { sql("delete from core.audit_log where action = 'AI 호출'"); return go(p, `/#/${WS}/admin/users`, true); }, steps: {
     "a-set-1": async (p) => { await click(p, side(p, ui("a-set-1"))); await expect(logoSlot(p)).toBeVisible(LOAD); },
     "a-set-2": async (p) => {
       // 올리기 전 위 띠 표시(작업공간 A 는 기본 그림 · B 는 글자 W — 항목 117) — 지운 뒤 이것으로 돌아가는지 a-set-3 이 봄
