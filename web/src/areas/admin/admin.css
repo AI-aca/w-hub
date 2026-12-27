@@ -130,3 +130,12 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 .area-card{margin-top:var(--sp-3)}
 .area-hide{margin:var(--sp-2) 0;padding-left:var(--sp-5)}
 .area-hide li{margin:var(--sp-1) 0}
+
+/* 관리 설정 › AI 기능별 모델(ai_models.ts) */
+.aim-n{white-space:nowrap}
+.aim-tbl th,.aim-tbl td{padding-inline:var(--sp-2)}
+.aim-tbl{overflow-x:auto}
+.aim-in{width:100%;min-width:180px}
+.aim-temp{display:inline-flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
+.aim-bad{color:var(--bad)}
+.aim-act{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-top:var(--sp-3)}

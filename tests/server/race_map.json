@@ -13,6 +13,8 @@
   "기록만_남기는_읽기": ["admBackup", "admDiagGet", "admExFileUrl", "admRecordText", "admRecordUrl", "admReport", "anaSpell"],
   "아직없음_기준선": 24,
   "읽기": [
+    "aiModelNames",
+    "aiModels",
     "admAsgAnswers",
     "admAsgList",
     "admAsgSettings",
@@ -237,6 +239,7 @@
     "anaRowMove": "있음",
     "anaSave": "있음",
     "anaSpell": "있음",
+    "aiModelsSave": "있음",
     "anaUndo": "있음",
     "anaUnitNoteSave": "있음",
     "anaUpload": "있음",
