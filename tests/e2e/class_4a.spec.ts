@@ -136,8 +136,9 @@ test("진도: 칸 길(field·from) · 충돌 창 그대로 두기 · Enter 로 �
   await cell.fill("내 진도");
   await cell.blur();
   await expect(conflictBox(page)).toContainText("다른 분 진도");
-  await expect(page.locator(".hsave .savest.bad")).toHaveCount(0); // 고를 일이지 저장 실패가 아님
+  await expect(page.locator(".hsave .savest.bad"), "고르기 전에는 저장되지 않은 것").toHaveText("저장 안 됨");
   await conflictBox(page).getByRole("button", { name: "그대로 두기" }).click();
+  await expect(page.locator(".hsave .savest.bad"), "고른 뒤에는 저장 실패로 남지 않음").toHaveCount(0);
   await expect(cell).toHaveValue("다른 분 진도");
   // Enter: 아래 칸이 없으면(마지막 주차) 칸을 벗어나 저장
   const bRes = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "currSave");

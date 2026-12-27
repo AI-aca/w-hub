@@ -140,7 +140,7 @@ test("② 기출 분석 문항 입력: 같은 문항 내용을 두 화면에서 
   await expect(cell(a.winner)).toHaveValue(a.theirs);
   expect(await qContent(request)).toBe(a.theirs);
   const b = await race(pages, cell, ["A 가 또 고침", "B 가 또 고침"]);
-  await b.dlg.getByRole("button", { name: "내 값으로 바꾸기" }).click();
+  await b.dlg.getByRole("button", { name: /^내 값.*으로 바꾸기$/ }).click();
   await expect.poll(() => qContent(request)).toBe(b.mine);
   await expect(cell(b.loser)).toHaveValue(b.mine);
   // 문항 입력은 5초 새로 받기가 없다(설계) — 이긴 쪽 화면은 옛 값을 보이고 있으나, 그 옛 값을 바탕으로 고치면 덮어쓰지 않고 충돌 창이 뜬다

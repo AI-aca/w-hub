@@ -50,7 +50,7 @@ class Conflict extends ApiError {
   constructor(public now: unknown) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); }
 }
 const UI = { pend: 0, saved: "", failed: false, on: "" };
-/** 충돌 창으로 묻는 중인 칸: 저장 실패가 아니라 고를 일이므로 '저장 안 됨'으로 보이지 않는다(고른 뒤 conflict() 가 표시를 정함) */
+/** 충돌 창으로 묻는 중인 칸: 저장 실패로 세지 않는다. 고르기 전 머리의 '저장 안 됨'은 공용(save_state.ts)이 보이고, 고른 뒤 conflict() 가 표시를 정함 */
 const asking = new WeakSet<CellJob>();
 const now = () => hm(new Date().toISOString());
 
