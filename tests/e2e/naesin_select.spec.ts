@@ -3,6 +3,7 @@
 //   나머지(겉모습 · 마우스 · 키보드 · 붙여넣기 · 저장되는 값 · 다른 분이 고친 값 · 열람)는 고치기 전에도 똑같이 통과해야 하는 '그대로' 시험이다.
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { okIfAsked } from "./ask_ok";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 
@@ -183,6 +184,7 @@ test("붙여넣기: 점수 · 상태 두 칸씩 → 채우지 않은 상태 칸�
     const dt = new DataTransfer(); dt.setData("text/plain", "91\t정상\n93\t정상\n");
     document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
   });
+  await okIfAsked(page, "이미 값이 있는 칸을 바꿉니다", "계속", 2000); // 값이 있던 칸이면 확인 창(총괄 12-27)
   await expect(page.getByLabel("고르가중 중2 고르03 점수")).toHaveValue("93");
   await expect(page.getByLabel("고르가중 중2 고르03 상태")).toHaveValue("정상");
   await expect(page.getByLabel("고르가중 중2 고르03 상태").locator("option:checked")).toHaveText("정상");

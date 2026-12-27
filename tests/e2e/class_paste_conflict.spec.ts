@@ -1,5 +1,6 @@
 // 주간 기록 '엑셀에서 붙여넣기' 두 창 시험(가짜 자료): 창을 연 뒤 다른 분이 고친 칸은 그 칸만 막고 나머지는 저장 · 막힌 칸 표시 · 알림 하나
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { okIfAsked } from "./ask_ok";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 
@@ -31,6 +32,7 @@ async function open(page: Page) {
 async function paste(page: Page, text: string) {
   await dlg(page).getByLabel("붙여넣을 내용").fill(text);
   await dlg(page).getByRole("button", { name: "넣기", exact: true }).click();
+  await okIfAsked(page, "이미 값이 있는 칸을 바꿉니다", "계속", 2000); // 값이 있던 칸이면 확인 창(총괄 12-27)
 }
 
 test("준비: 반 하나 · 주차 하나 · 학생 셋", async ({ request }) => {
