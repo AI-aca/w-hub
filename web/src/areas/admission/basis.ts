@@ -21,6 +21,7 @@ import { admCrumb } from "./crumb";
 import { admSchoolText } from "../../shared/ui/adm_school";
 import { noPicText } from "./nopic";
 import { dgHead, dgStu } from "./dgframe";
+import { cameBack, newSeen } from "../../shell/fresh";
 
 interface Card { title: string; quote: unknown[]; max?: number; score?: number; desc?: string }
 interface BasisResp {
@@ -33,21 +34,21 @@ const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${
  *  그래서 '다시 계산함' 표시는 큰 점수가 아니라 30개 항목 카드에 둔다(총괄 msg_8cab8b56987b). 칩에 올려도, 손가락 화면을 위해 한 줄로도 */
 const RECOMP = "항목별 점수가 저장돼 있지 않아 저장된 근거로 다시 계산한 항목 점수입니다(위 큰 점수는 진단 때 저장한 총점).";
 // key = 지금 보는(불러오는) 학생|진단 열쇠. 바뀌면 앞 요청을 기다리지 않고 바로 부르고, 늦게 온 앞 응답은 버린다(검수 Es150 — 예전에는 표시 하나로 앞 요청이 끝날 때까지 막힘)
-export const newBasis = () => ({ key: "", data: null as BasisResp | null, err: "" });
+export const newBasis = () => ({ key: "", data: null as BasisResp | null, err: "", seen: newSeen() });
 export type BasisState = ReturnType<typeof newBasis>;
 /** 점수 근거 화면(본문) 상태. 학생 화면 위 큰 겹침(stubig.ts)은 자기 상태를 따로 넘긴다 — 같은 상태를 두 열쇠로 번갈아 읽어 끝없이 부르지 않게(#204 검수 3) */
 const BASE = newBasis();
 
 async function loadBasis(app: App, sid: string, id: number, st: BasisState): Promise<void> {
   const key = `${sid}|${id}`;
-  Object.assign(st, { key, data: null, err: "" }); // 앞 학생 자료를 새 학생 이름 아래 보이지 않게
+  Object.assign(st, { key, data: st.key === key ? st.data : null, err: "" }); // 앞 학생 자료를 새 학생 이름 아래 보이지 않게
   try { const d = await api<BasisResp>("admSciBasis", { student_id: sid, diagnosis_id: id || undefined }); if (st.key === key) { st.data = d; st.err = ""; } } catch (e) { if (st.key === key) { st.data = null; st.err = errMsg(e); } }
   app.redraw();
 }
 
 export function basisMain(app: App, sid: string, id: number): TemplateResult {
   openStudent(app, sid);
-  if (BASE.key !== `${sid}|${id}`) void loadBasis(app, sid, id, BASE);
+  if (cameBack(BASE.seen) || BASE.key !== `${sid}|${id}`) void loadBasis(app, sid, id, BASE);
   const s = D.data?.student.id === sid ? D.data.student : null;
   const top = head({ crumb: admCrumb(app), title: s ? label(s) : "점수 근거", // 제목 = 학생 이름(탭 이름은 탭 줄이 보임, 미리 훑기 ⑤)
     chips: html`${s?.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${workCtl(app, sid, "basis")}`,
@@ -60,7 +61,7 @@ export function basisMain(app: App, sid: string, id: number): TemplateResult {
 export function basisBody(app: App, sid: string, id: number, pick: (id: string) => void, wrap = true, B: BasisState = BASE, paper = false): TemplateResult {
   const box = (t: TemplateResult) => (wrap ? html`<div class="content">${t}</div>` : t); // wrap = false: 학생 화면 생기부 탭 안(그 화면의 본문 칸 안에 넣음)
   openStudent(app, sid);
-  if (B.key !== `${sid}|${id}`) void loadBasis(app, sid, id, B);
+  if (cameBack(B.seen) || B.key !== `${sid}|${id}`) void loadBasis(app, sid, id, B);
   const s = D.data?.student.id === sid ? D.data.student : null;
   // 실패·시간 넘김: 오류 글 + [다시 시도](열쇠를 비우면 다시 그릴 때 다시 부름)
   if (B.err) return box(html`<div class="card"><div class="empty" role="alert">${B.err}
