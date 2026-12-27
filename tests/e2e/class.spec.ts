@@ -111,7 +111,7 @@ async function planAligned(page: Page, what: string): Promise<void> {
   await expect(t).toBeVisible();
   const r = await t.evaluate((el) => {
     const box = (c: Element) => { const b = c.getBoundingClientRect(); return [b.left, b.width]; };
-    const th = [...el.querySelectorAll("thead tr:last-child > th")].map(box); // 머리 두 줄(반 이름 / 진도 · 중요) — 칸 이름 줄
+    const th = [...el.querySelectorAll("thead tr:last-child > th")].map(box); // 머리 한 줄(주차 · 반 이름 · 고치기)
     const td = [...el.querySelectorAll("tbody tr:first-child > td")].map(box);
     const hb = el.querySelector("thead")!.getBoundingClientRect().bottom, bt = el.querySelector("tbody tr")!.getBoundingClientRect().top;
     return { disp: getComputedStyle(el).display, head: getComputedStyle(el.querySelector("thead")!).display, th, td, gap: bt - hb };
@@ -162,21 +162,16 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정은 없앰"
   await page.unroute("**/api");
   await page.reload();
   await expect(cell).toHaveValue("S-Core 1 (Sec.1 늦은 응답)");
-  // 느린 서버(응답 0.7초)에서 내용을 고치고 바로 ★: 두 저장이 차례로, 내용도 ★도 남아야 함
+  // 느린 서버(응답 0.7초)에서 내용을 고쳐도 남아야 함
   await page.route("**/api", async (r) => { await new Promise((x) => setTimeout(x, 700)); await r.continue(); });
   await page.getByLabel("1주차 P반(Photon)").fill("S-Core 1 (Sec.1~2)");
   await page.getByLabel("1주차 P반(Photon)").blur();
-  const star = page.getByRole("button", { name: "P반(Photon) 1주차 중요", exact: true }); // 중요 = 글자 단추(0044 진도 짜임 — 글자 없는 단추 없앰)
-  // 켜짐은 색만이 아니라 aria-pressed 로도 구별(PR #46 검수)
-  await expect(star).toHaveAttribute("aria-pressed", "false"); await expect(star).toHaveText("중요");
-  await star.click();
-  await expect(star).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("td.txt.imp", { has: page.getByLabel("1주차 P반(Photon)") })).toBeVisible();
+  await expect(page.getByRole("button", { name: /중요/ })).toHaveCount(0); // [중요] 칸 · 단추는 뺌(원장님 12-27 항목 208)
+  await expect(page.locator("table.g.plan thead")).not.toContainText("중요");
   await expect(page.locator("td.txt.saving")).toHaveCount(0);
   await page.unroute("**/api");
   await page.reload();
   await expect(page.getByLabel("1주차 P반(Photon)")).toHaveValue("S-Core 1 (Sec.1~2)");
-  await expect(page.locator("td.txt.imp", { has: page.getByLabel("1주차 P반(Photon)") })).toBeVisible();
   await expect(page.locator(".toast.bad")).toHaveCount(0);
   await shot(page, "14_진도_수학");
   await planAligned(page, "진도 수학 과목별 보기");
