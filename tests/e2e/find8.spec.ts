@@ -64,6 +64,11 @@ const shots = async (page: Page, n: string) => {
 const slot = (page: Page) => page.getByRole("group", { name: "시험", exact: true }).locator("button.on");
 const picked = (page: Page, name: string) => page.locator(".main").getByRole("combobox", { name, exact: true }).locator("option:checked");
 const recent = (page: Page, re: RegExp): Locator => page.locator(".home-recent .hr-list a").filter({ hasText: re }).first();
+/** 이어서 하기 줄은 칸 높이에 들어가는 만큼만 보인다(글꼴 · 화면마다 다름) — 안 보이면 [더 보기]로 펼친다 */
+const seen = (page: Page, row: Locator) => expect(async () => {
+  if (!await row.isVisible()) await page.locator(".home-recent").getByText(/^더 보기/).click({ timeout: 1000 });
+  await expect(row).toBeVisible({ timeout: 1000 });
+}).toPass({ timeout: 20_000 });
 
 test("홈 › 이어서 하기: 누른 그 내신 시험이 열린다(센터 · 학년도 · 과목 · 시험) · 앞에 보던 학교로 가려지지 않음 · 새로 고쳐도 그대로", async ({ page }) => {
   test.setTimeout(120_000);
@@ -75,7 +80,9 @@ test("홈 › 이어서 하기: 누른 그 내신 시험이 열린다(센터 · 
     expect(links, `${y} ${sub} ${e}`).toContain(`#/${S.wsA}/naesin/input?c=${cid}&y=${y}&s=${en(sub)}&e=${en(e)}`);
   const go = async (cid: number, e: string, score: string) => {
     await page.goto(`/#/${S.wsA}/home`);
-    await page.locator(`.home-recent .hr-list a[href*="/naesin/input?c=${cid}&"][href$="e=${en(e)}"]`).click();
+    const row = page.locator(`.home-recent .hr-list a[href*="/naesin/input?c=${cid}&"][href$="e=${en(e)}"]`);
+    await seen(page, row);
+    await row.click();
     await expect(page.locator(".main h1")).toHaveText("성적 입력");
     await expect(slot(page)).toContainText(e.replace("-", "학기 "));
     await expect.poll(() => page.locator(".main table input").evaluateAll((xs) => xs.map((x) => (x as HTMLInputElement).value)).then((v) => v.some((x) => Number(x) === Number(score))).catch(() => false), { timeout: 20_000 }).toBe(true);
@@ -92,7 +99,7 @@ test("홈 › 이어서 하기: 누른 그 내신 시험이 열린다(센터 · 
 
 test("홈 › 이어서 하기: 기출 줄은 그 시험의 문항 입력", async ({ page }) => {
   await open(page, `${S.wsA}/home`);
-  await page.locator(".home-recent").getByText(/^더 보기/).click();
+  await seen(page, recent(page, /가상중 2학년 수학/));
   await recent(page, /가상중 2학년 수학/).click();
   await expect(page.locator(".main h1")).toHaveText("문항 입력");
   await expect(slot(page)).toContainText("1학기 중간");
