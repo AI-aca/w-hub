@@ -269,15 +269,18 @@ test("리포트 발송 기록: 서버 오류면 '저장 안 됨' · 쓴 값 남�
 
 test("다시 열면 새로 받음(12-27): 다른 메뉴에 있는 동안 다른 분이 고친 발송 메모가 보임 · 학생 리포트 · 평가도 새로 부름", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url(`reportsend/${S.cls}/1`));
-  const memo = page.getByLabel("가상걷기일 메모"), go = (h: string) => page.evaluate((x) => { location.hash = x; }, h), away = async () => { await go("/weiz/students"); await expect(page).toHaveTitle(/학생/); await page.waitForTimeout(500); };
+  const memo = page.getByLabel("가상걷기일 메모"), go = (h: string) => page.evaluate((x) => { location.hash = x; }, h), away = async () => { await go("/weiz/students"); await expect(page.locator(".main h1")).toHaveText(/학생/); await page.waitForTimeout(500); };
   await expect(memo).toHaveValue("가상 메모", { timeout: 30_000 });
   await away();
   const s0 = (await extra(request)).sends.find((s: J) => s.note === "가상 메모");
   await call(request, "sendSave", { term_id: S.term, student_id: S.stu["가상걷기일"], kind: "report", k: 1, field: "note", value: "다른 분 메모", ver: s0.ver, from: "가상 메모" });
   await go(url(`reportsend/${S.cls}/1`).slice(2));
   await expect(memo).toHaveValue("다른 분 메모", { timeout: 30_000 });
+  // 앞 요청이 도는 동안 다시 열면 같은 요청으로 합쳐진다(api.ts) — 다 끝난 뒤에 나간다
+  let busy = 0; page.on("request", () => { busy++; }); for (const e of ["requestfinished", "requestfailed"] as const) page.on(e as "requestfinished", () => { busy--; });
   for (const [p, act] of [[`report/${S.cls}/1`, "reportData"], [`dash/${S.cls}`, "evalClass"]]) {
     await go(url(p).slice(2)); await expect(page.locator(".loading")).toHaveCount(0, { timeout: 30_000 });
+    await page.waitForTimeout(300); await expect.poll(() => busy, { timeout: 30_000 }).toBeLessThanOrEqual(0);
     await away();
     const again = page.waitForRequest((r) => (r.postData() ?? "").includes(`"${act}"`), { timeout: 30_000 });
     await go(url(p).slice(2)); await again;
