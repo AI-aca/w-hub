@@ -405,7 +405,8 @@ test("좁은 화면(900): 표 상자가 넘쳐 오른쪽 끝이 흐려도(가로
   // 끝 흐림이 쌓임 층을 만들어 목록을 상자 안에 가두면 아래 단추 줄이 누름을 가로챈다 → 5초 안에 못 누르면 실패
   await opt.click({ timeout: 5_000 });
   await expect(page.getByRole("listbox", { name: "명부 학생" })).toHaveCount(0);
-  await expect(nm).toHaveValue(/입력라/);
+  // 고르면 곧바로 저장돼 새 줄이 저장된 줄로 바뀐다 — 바뀌기 전 잠깐의 새 줄 글자가 아니라 저장된 줄을 본다
+  await expect(page.getByLabel(/^소라중 중\d 입력라 점수$/)).toBeVisible();
 });
 
 // 걷기 (나) 흠 1(총괄 판단): 중학교 줄만 있는 시험에서 새 줄의 학교를 고등학교로 바꾸면 줄이 아래 '고등학교' 표로 옮겨 가며 커서가 사라졌고,
