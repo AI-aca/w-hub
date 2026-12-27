@@ -51,7 +51,7 @@ export async function overCells(tx: Tx, it: ItemRow, max: number): Promise<(Over
   return await tx`select x.id::int as a, x.center_id::int as center_id, x.student_id is null as keep, c.score::float as score,
                          coalesce(s.name || case when s.name_no > 0 then s.name_no::text else '' end, '보존용 기록') as who
                   from assess.item_scores c join assess.attempts x on x.id = c.attempt_id left join people.students s on s.id = x.student_id
-                  where c.item_id = ${it.id} and c.score > ${max} order by x.id` as unknown as (OverCell & { center_id: number | null; keep: boolean })[];
+                  where c.item_id = ${it.id} and c.score > ${max} order by c.score desc, who, x.id` as unknown as (OverCell & { center_id: number | null; keep: boolean })[];
 }
 /** 넘는 점수를 새 배점(만점)으로 맞춘다. 칸마다 바뀐 내역(점수)에 이전 → 이후로 남는다 */
 export async function capCells(tx: Tx, examId: number, it: ItemRow, cells: OverCell[], max: number, by: string): Promise<void> {
