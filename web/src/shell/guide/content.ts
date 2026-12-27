@@ -113,7 +113,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "문항 칸에 점수를 쓰고 Enter 로 아래 칸에 갑니다. 칸을 떠나면 그 칸만 바로 저장됩니다.", clip: "m-score-3", go: mock("input") },
       { text: "0점은 0, 안 본 문항은 빈칸입니다. 만점을 넘으면 칸이 빨갛고 저장하지 않습니다.", clip: "m-score-4", go: mock("input") },
     ] },
-    { id: "m-undo", title: "잘못 넣은 점수 되돌리기", need: { area: MOCK, role: "admin" }, steps: [
+    { id: "m-undo", title: "잘못 넣은 점수 되돌리기", need: { area: MOCK, role: "editor" }, steps: [
       { text: "머리 오른쪽 [바뀐 내역]을 누릅니다.", clip: "m-undo-1", go: mock("input") },
       { text: "옆 창에서 누가 언제 어느 칸을 바꿨는지 봅니다.", clip: "m-undo-2", go: mock("input") },
       { text: "되돌릴 줄의 [되돌리기]를 누르고 확인합니다.", clip: "m-undo-3", go: mock("input") },
@@ -135,7 +135,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "[다음 학생]·[앞 학생]으로 옆 학생으로 갑니다.", clip: "m-trend-2", go: mock("trend") },
       { text: "조건 줄의 [학년도]·센터·학년을 바꾸면 그 범위의 학생과 차수만 남습니다.", clip: "m-trend-3", go: mock("trend") },
     ] },
-    { id: "m-set", title: "시험 설정 고치기", need: { area: MOCK, role: "admin" }, steps: [
+    { id: "m-set", title: "시험 설정 고치기", need: { area: MOCK, role: "editor" }, steps: [
       { text: "왼쪽 목록 맨 아래 [모의고사 설정]을 누르면 지금 고른 시험의 설정이 열립니다.", clip: "m-set-1", go: mock("settings") },
       { text: "[시행일]·환산 비율 같은 칸을 고치고 다른 칸으로 옮기면 그 칸만 바로 저장됩니다.", clip: "m-set-2", go: mock("settings") },
       { text: "[+ 문항]으로 문항 줄을 추가하고 영역·배점을 씁니다. 배점을 줄여 이미 넣은 점수가 넘치면 그 칸은 저장하지 않습니다.", clip: "m-set-3", go: mock("settings") },
@@ -204,7 +204,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "c-set", title: "과정·반과 평가 기준 정하기", need: { area: CLASS, role: "admin" }, steps: [
       { text: "왼쪽 목록 맨 아래 [실전특강 설정]을 누르면 [과정·반]이 열립니다.", clip: "c-set-1", go: cls("setup") },
       { text: "과정·학기·과목·반마다 [+ 추가]를 누르고 창에서 이름을 써서 [저장]합니다.", clip: "c-set-2", go: cls("setup") },
-      { text: "[평가·경보 기준]에서 가중치·경보 칸을 고치고 [저장]을 누릅니다. 고친 것을 버리려면 [고친 것 버리기]를 누릅니다.", clip: "c-set-3", go: cls("rules") },
+      { text: "[평가·경보 기준]에서 가중치·경보·감점 칸을 고치고 [저장]을 누릅니다. 고친 것을 버리려면 [고친 것 버리기]를 누릅니다.", clip: "c-set-3", go: cls("rules") },
       { text: "학기마다 비율이 다르면 [기준을 쓸 곳]에서 그 학기를 고른 뒤 고치고 [저장]합니다. [과정 공통으로 되돌리기]를 누르면 다시 과정 공통 기준을 씁니다.", clip: "c-set-4", go: cls("rules") },
     ] },
   ] },

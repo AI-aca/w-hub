@@ -155,8 +155,8 @@ test("관리 걷기(1707)", async ({ browser }) => {
   await shot(lp, "06_낮은계정_관리주소");
   await lp.goto("/#/weiz/mock");
   await idle(lp);
-  await expect(lp.getByRole("button", { name: "+ 새 시험 만들기" }), "입력 권한은 시험 만들기 없음").toHaveCount(0);
-  await expect(lp.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "모의고사 설정" })).toHaveCount(0);
+  await expect(lp.getByRole("button", { name: "+ 새 시험 만들기" }), "입력 권한도 시험을 만듦(옛 사이트처럼)").toBeVisible();
+  await expect(lp.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "모의고사 설정" })).toBeVisible();
   await lp.goto("/#/weiz/mock/0/settings");
   await idle(lp);
   const mockBody = (await lp.locator(".content, main").first().innerText()).replace(/\s+/g, " ").slice(0, 300);

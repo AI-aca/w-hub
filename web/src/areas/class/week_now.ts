@@ -97,7 +97,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
       // 카드(좁은 화면)는 칸마다 '이름 + 고르기' 한 모양이라 체크 칸 대신 고르기(— · 미지참 / — · 지적)
       card ? ["교재 미지참", sel(r, ri, 1, "book", [["", "-"], ["true", "미지참"]], shown(k(id, "book"), r.book === true ? "true" : "") === "true" ? "true" : ""), false]
         : ["교재 미지참", chk(r, ri, 1, "book", shown(k(id, "book"), r.book === true) === "true"), true],
-      // 태도 지적 = 그 주 횟수(셈 = 횟수 × 3 — 총괄 결정 12-20)
+      // 태도 지적 = 그 주 횟수(셈 = 횟수 × 기준의 태도 감점, 처음 값 3 — 총괄 결정 12-20)
       ["태도 지적(횟수)", num(r, ri, 2, "beh"), true],
       ["노트 미흡(횟수)", num(r, ri, 3, "nt"), true],
       ["과제(A~D)", sel(r, ri, 4, "hw", ["", "A", "B", "C", "D"].map((o) => [o, o || "-"]), shown(k(id, "hw"), r.hw)), false],

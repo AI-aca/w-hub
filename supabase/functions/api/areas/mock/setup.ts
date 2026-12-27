@@ -24,7 +24,7 @@ export default [
     // 기본 정보 칸 하나: body id · field(EXAM_FIELDS) · value · from. 영역(areas.math·areas.sci)은 목록 통째(value = 새 목록, from = 보던 목록):
     //   같은 자리의 이름이 바뀌면 이름 바꾸기로 보고 그 영역 문항도 같이 바꾼다. 목록에서 빠진 영역을 쓰는 문항이 있으면 400 area_in_use.
     //   돌려줌: { value, exam(mockGet 의 exam 모양), ver } · 그사이 바뀜 { conflict: true, value(지금 값), exam, ver }.
-    name: "mockExamCell", who: { area: AREA, need: "admin" },
+    name: "mockExamCell", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       if (!EXAM_FIELDS.includes(b.field as ExamField)) fail("고칠 수 없는 칸입니다.");
       const f = b.field as ExamField;
@@ -89,7 +89,7 @@ export default [
   defineAction({
     // 문항 칸 하나: body id · item_id · field(no·area·max) · value · from. 돌려줌: { value, item, ver } · { conflict: true, value, item, ver } ·
     //   문항이 없어짐 { conflict: true, deleted: true, item: null, ver }. 배점을 줄여 넘치는 점수가 생기면 400 over_max(그 칸만, 깎지 않음).
-    name: "mockItemCell", who: { area: AREA, need: "admin" },
+    name: "mockItemCell", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       const iid = numIn(b.item_id, "문항 번호");
       if (!isItemField(b.field)) fail("문항 칸은 no·area·max 입니다.");
@@ -111,7 +111,7 @@ export default [
   defineAction({
     // 문항 줄 더하기(한 줄 · + 10문항 · 표 밖으로 넘친 붙여넣기 줄): body id · subject(math·sci) · items[{ no, area?, max? }] · after_id(바로 위 문항 번호, 0 = 맨 위, 빼면 맨 끝) ·
     //   client_key(화면이 정한 글자, 다시 보내도 한 번만). 위 문항이 그사이 지워졌으면 맨 끝에 넣고 moved = true. 돌려줌: { items(새 문항), order(그 과목 문항 번호 순서), moved, ver }.
-    name: "mockItemAdd", who: { area: AREA, need: "admin" },
+    name: "mockItemAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       const s = subjIn(b.subject);
       const raw = (Array.isArray(b.items) ? b.items : []) as Record<string, unknown>[];
@@ -154,7 +154,7 @@ export default [
   defineAction({
     // 문항 줄 삭제: body id · item_id · confirm. 점수가 있는 문항은 confirm: true 가 아니면 409 has_scores(지워질 점수 수를 글에 — 화면이 확인 창으로 묻고 다시 보냄).
     //   지우기 전에 바뀐 내역에 번호·영역·배점·자리와 지워지는 점수(응시 줄 번호·점수)를 남긴다. 이미 없으면 그대로 성공. 돌려줌: { order, deleted_scores, ver }.
-    name: "mockItemDelete", who: { area: AREA, need: "admin" },
+    name: "mockItemDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       const iid = numIn(b.item_id, "문항 번호");
       const e = await examOf(tx, ws, b.id, true);
@@ -177,7 +177,7 @@ export default [
   defineAction({
     // 문항 줄 옮기기(↑·↓): body id · item_id · dir(up·down) · over(화면에서 바로 위·아래에 보이던 문항 번호, 필수). 이미 옮겨진 상태면 그대로 성공.
     //   그사이 순서가 바뀌었으면 409 order_changed. 점수는 문항 번호에 붙어 있어 같이 옮겨진다. 돌려줌: { order, ver }.
-    name: "mockItemMove", who: { area: AREA, need: "admin" },
+    name: "mockItemMove", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       const iid = numIn(b.item_id, "문항 번호"), over = numIn(b.over, "옆 문항 번호");
       if (b.dir !== "up" && b.dir !== "down") fail("옮길 쪽은 up 또는 down 입니다.");
