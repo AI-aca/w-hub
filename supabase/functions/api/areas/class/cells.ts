@@ -12,7 +12,7 @@ import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { courseOf, refsOf, termOf, ymdDate } from "../../lib/scope.ts";
+import { courseOf, datesIn, refsOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, strIn } from "../../lib/util.ts";
 import { logChanges, mustOwn, refName, same, teacherScope } from "../../lib/class_change.ts";
 import { CELL_FIELDS, type CellSnap, cellChanges, cellsSnap, sessionLabel, sessionRow, noActiveStudents, SETUP_FIELDS, setupRow, slotLabel, slotRow } from "../../lib/class_tt.ts";
@@ -135,6 +135,9 @@ export default [
       else val = (await refsOf(tx, ws, cid, { staff_id: body.value })).staff_id; // 담임
       if (same(cur, val)) return { ok: true, row, value: cur };
       if ("from" in body && !same(cur, body.from)) return { ok: true, conflict: true, value: cur, row };
+      // 시작일 · 끝나는 날은 지금 DB 의 나머지 하나와 견준다(화면은 뒤로 미룰 때 끝나는 날부터 보낸다 — setup.ts saveCells)
+      if (field === "starts_on") datesIn(val as string | null, row.ends_on as string | null);
+      if (field === "ends_on") datesIn(row.starts_on as string | null, val as string | null);
       if (kind === "class" && field === "active" && row.active === true && val === false) await noActiveStudents(tx, id);
       const set = { [field]: val };
       try {

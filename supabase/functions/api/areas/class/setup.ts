@@ -4,7 +4,7 @@ import { classOther, subjectUsage, termAreas, termUsage } from "../../lib/class_
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { courseOf, refsOf, ymdDate } from "../../lib/scope.ts";
+import { courseOf, datesIn, refsOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, numOpt, str } from "../../lib/util.ts";
 import { type Change, diffs, logChanges } from "../../lib/class_change.ts";
 import { noActiveStudents, SETUP_FIELDS, type SetupKind, setupSnap } from "../../lib/class_tt.ts";
@@ -103,6 +103,7 @@ export default [
         } else if (kind === "term") {
           const cid = await courseOf(tx, ws, body.course_id);
           const s = body.starts_on ? ymdDate(body.starts_on) : null, e = body.ends_on ? ymdDate(body.ends_on) : null;
+          if (!remove) datesIn(s, e);
           if (remove) {
             if (!id) fail("학기를 고르세요.");
             // 학기를 지우면 묶인 줄이 모두 함께 지워진다(cascade) → 하나라도 있으면 지우지 않고 무엇이 몇 개인지 말한다(지우기 훑기 12-23)

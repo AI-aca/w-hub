@@ -2,12 +2,14 @@
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
+import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
 import { testPort } from "../local/ports.mjs";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8096);
-Deno.env.set("SUPABASE_DB_URL", Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres");
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
 Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
 Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
@@ -15,6 +17,7 @@ Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
 const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
@@ -57,6 +60,17 @@ Deno.test({ name: "수업: 시간표 요약 → 주차 일괄 생성 → 상세 
   d = (await W(ed, "slotSave", { term_id: ids.term, weekday: 0, start_t: "15:00", end_t: "18:00", cells })).json;
   eq(d.slots.map((s: J) => s.weekday), [6, 0], "토 다음 일");
   eq((await W(ed, "slotSave", { term_id: ids.term, weekday: 6, start_t: "25:00", cells })).status, 400, "시간 형식");
+  // 끝 시각이 시작보다 이르거나 같으면 막음(시간대 · 회차 · 이미 뒤바뀐 시간대에서 회차 만들기). 휴강은 시각을 보지 않음
+  for (const end_t of ["18:00", "19:00"]) {
+    const x = await W(ed, "slotSave", { term_id: ids.term, weekday: 5, start_t: "19:00", end_t, cells });
+    eq([x.status, x.json.code], [400, "bad_order"], `시간대 19:00~${end_t}`);
+    const y = await W(ed, "sessionSave", { term_id: ids.term, on_date: "2026-08-21", start_t: "19:00", end_t, cells });
+    eq([y.status, y.json.code], [400, "bad_order"], `회차 19:00~${end_t}`);
+  }
+  await sql`update class.slots set start_t = '19:00', end_t = '18:00' where term_id = ${ids.term} and weekday = 0`;
+  eq((await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: "1주차", dates: { 6: "2026-08-22", 0: "2026-08-23" } })).json.code, "bad_order", "뒤바뀐 시간대는 회차로 퍼지지 않음");
+  eq((await sql`select count(*)::int as n from class.sessions where term_id = ${ids.term}`)[0].n, 0, "하나도 만들지 않음");
+  await sql`update class.slots set start_t = '15:00', end_t = '18:00' where term_id = ${ids.term} and weekday = 0`;
   eq((await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: "1주차", dates: { 6: "2026-08-22" } })).status, 400, "요일 날짜 모두 필요");
   eq((await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: "1주차", dates: { 6: "2026-08-23", 0: "2026-08-23" } })).status, 400, "요일 불일치");
   const r = (await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: "1주차", dates: { 6: "2026-08-22", 0: "2026-08-23" } })).json;
@@ -396,4 +410,4 @@ Deno.test({ name: "수업: 주차 일괄 생성 여러 주(1~20) — 한 주씩 
   eq([old.created, old.existed, old.skipped], [1, 1, []]);
 }});
 
-Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });
+Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

@@ -135,7 +135,7 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 .aim-n{white-space:nowrap}
 .aim-tbl th,.aim-tbl td{padding-inline:var(--sp-2)}
 @media screen and (max-width:1099px){.aim-tbl{overflow-x:auto}} /* 넓은 화면은 굴림 상자를 만들지 않아야 표 머리가 붙어 남는다 */
-.aim-in{width:100%;min-width:140px}
-.aim-temp{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1)}
+.aim-in{width:100%;min-width:140px;text-align:center}
+.aim-temp{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--sp-1)}
 .aim-bad{color:var(--bad)}
 .aim-act{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-top:var(--sp-3)}
