@@ -66,14 +66,15 @@ async function preview(app: App): Promise<void> {
     IM.info = `${centerName()}(으)로 · ${[...bySubj].map(([k, v]) => `${k} 시험 ${v.e}개·문항 ${v.q}개`).join(" / ")} · 총평 ${r.cn}개 · 학년도 ${years}` +
       (r.newSchools.length ? `\n학교 명부에 없는 학교 ${r.newSchools.length}곳(${r.newSchools.join(", ")}) — 관리 › [센터·학교·선생님]에서 먼저 넣어야 가져올 수 있습니다` : "") +
       (big.length ? `\n문항 40개 넘는 시험 ${big.map((g) => `${g.school} ${g.year % 100}년 ${g.semester}학기 ${g.term} ${g.grade}학년(${g.questions!.length})`).join(", ")} — 같은 시험이 두 번 들어갔는지 확인` : "") +
-      (r.skipped.length ? `\n건너뜀 ${r.skipped.length}행 (${r.skipped.slice(0, 4).join(", ")}${r.skipped.length > 4 ? " …" : ""})` : "");
+      (r.whys.length ? `\n건너뜀 ${r.whys.length}행 — 읽지 못한 칸이 있어 넣지 않습니다` : "");
   } catch (e) { IM.plan = null; IM.info = ""; toast(errMsg(e), "bad"); } finally { IM.busy = false; app.redraw(); }
 }
 
 async function runImport(app: App): Promise<void> {
   const all = IM.plan?.groups ?? [], c = IM.center;
   if (!all.length || IM.busy || c !== A.center) return;
-  if (!(await confirmP("가져오기 실행", `${centerName()}(으)로 시험 ${all.length}개를 가져옵니다. 같은 시험의 기존 문항은 교체됩니다. 진행할까요?`, "가져오기"))) return;
+  const skip = IM.plan?.whys.length ?? 0;
+  if (!(await confirmP("가져오기 실행", `${skip ? `읽지 못한 ${skip}행은 넣지 않습니다. ` : ""}${centerName()}(으)로 시험 ${all.length}개를 가져옵니다. 같은 시험의 기존 문항은 교체됩니다. 진행할까요?`, "가져오기"))) return;
   IM.busy = true; IM.blocked = []; app.redraw();
   let done = 0, qs = 0;
   try {
@@ -109,7 +110,7 @@ export function importBox(app: App): TemplateResult {
           ${subs.map((x) => html`<option ?selected=${x === f.subject}>${x}</option>`)}</select>
         ${f.guessed ? nothing : html`<span style="color:var(--warn)">← 과목 확인</span>`}
         ${other(f.name) ? html`<span style="color:var(--warn)">← ${other(f.name)!.name} 자료로 보여요. ${other(f.name)!.name} 센터에서 가져오세요</span>` : nothing}</div>`)}
-    ${IM.info ? html`<div style="margin-top:8px;white-space:pre-line">${IM.plan ? html`<b>미리 보기</b> (아직 저장되지 않았습니다. 내용이 맞으면 <b>가져오기 실행</b>을 누르세요)<br>` : nothing}${IM.info}</div>` : nothing}
+    ${IM.info ? html`<div style="margin-top:8px;white-space:pre-line">${IM.plan ? html`<b>미리 보기</b> (아직 저장되지 않았습니다. 내용이 맞으면 <b>가져오기 실행</b>을 누르세요)<br>` : nothing}${IM.info}${IM.plan?.whys.length ? html`<details open><summary>건너뛰는 ${IM.plan.whys.length}행</summary><div class="note" style="max-height:200px;overflow:auto">${IM.plan.whys.map((w) => html`<div>${w}</div>`)}</div></details>` : nothing}</div>` : nothing}
     ${IM.blocked.length ? html`<div class="note" style="margin-top:8px"><b>그사이 다른 분이 고쳐 가져오지 않은 시험</b> — 지금 내용을 확인한 뒤 가져오려면 [미리 보기]부터 다시 하세요</div>
       ${IM.blocked.map((x) => html`<div><span class="chip warn">안 가져옴</span> ${x}</div>`)}` : nothing}`,
     `구글시트에서 내려받은 엑셀(.xlsx)·CSV 파일 여러 개 → ${centerName()}(으)로 들어갑니다`);
