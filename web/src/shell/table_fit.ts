@@ -24,10 +24,11 @@ function textSpan(c: Element): [number, number] | null {
 
 /** 표 상자 하나의 칸 폭을 맞춘다. 재는 동안 꺾인 줄이 잠깐 한 줄로 줄어 굴린 자리가 위로 당겨지므로(모의고사 순위별 정리 — 맨 끝 학생까지 내려갈 수 없었다) 끝나면 되돌린다 */
 export function fitTables(box: HTMLElement): void {
-  const rolls = [box, box.closest<HTMLElement>(".content")].filter((e) => !!e).map((e) => [e, e.scrollTop] as const);
+  const rolls = [box, box.closest<HTMLElement>(".content")].filter((e) => !!e).map((e) => [e, e.scrollTop] as const), left = box.scrollLeft;
   fit(box);
   for (const t of box.querySelectorAll<HTMLTableElement>(":scope > table.t")) headTops(t);
   for (const [e, top] of rolls) if (e.scrollTop !== top) e.scrollTop = top;
+  if (box.scrollLeft !== left) box.scrollLeft = left; // 옆으로 넘기는 상자(.fit-roll)를 재는 동안 풀었다 거는 사이 맨 왼쪽으로 돌아가지 않게
 }
 /** 머리가 여러 줄인 표: 둘째 · 셋째 줄이 붙을 자리 = 윗줄들의 실제 높이(--head2 · --head3, mock.css). 정해 둔 값이 실제보다 작으면 윗줄과 겹치고 아래에 틈이 생겨 지나가는 줄이 비쳤다 */
 function headTops(t: HTMLTableElement): void {
@@ -45,6 +46,7 @@ function fit(box: HTMLElement): void {
   // 종이(출력물 .paper — 보기 창 · 인쇄 자리) 안 표는 나누지 않는다(머리말의 '종이 표는 그대로'): 화면 기준 24px 여백 + 남는 폭을 칸에 붙여
   //   진단 성적표 영역표(7칸)가 세로 A4 종이 폭보다 넓어지던 것. 칸 폭은 종이 규칙(paper.css · 화면별 css)대로
   //   화면 카드를 옮겨 담은 종이(일일보고 보기·인쇄)는 화면에서 붙은 여백(글자에 바로 쓴 값)을 지우고 끝낸다 — 남기면 종이 폭을 넘는다
+  box.classList.remove("fit-roll");
   if (box.closest(".paper")) {
     for (const t of box.querySelectorAll<HTMLTableElement>(":scope > table.t")) {
       t.classList.remove("fit-wrap", "fit-tight", "fit-any");
@@ -77,6 +79,8 @@ function fit(box: HTMLElement): void {
       if (t.getBoundingClientRect().width > box.clientWidth + 1) t.classList.add("fit-tight");
       // 띄어쓰기 없는 긴 이름(가상국제고등학교부설중학교)은 낱말 단위로는 꺾이지 않아 표가 카드 밖으로 나갔다(관리 센터·학교·강사 1280, 총괄 12-25) — 옆으로 밀 수 없는 상자에서만 본문 글을 글자 사이에서도 꺾는다
       if (t.getBoundingClientRect().width > box.clientWidth + 1 && getComputedStyle(box).overflowX === "visible") t.classList.add("fit-any");
+      // 그래도 넓은 표(반 8개의 수업 현황 · 요일 틀 1280): 카드 밖으로 나가지 않게 이 상자 안에서 옆으로 넘긴다(frame.css .fit-roll — 첫 칸은 붙음). 넘길 수 있으니 글자 사이에서는 꺾지 않는다
+      if (t.getBoundingClientRect().width > box.clientWidth + 1 && getComputedStyle(box).overflowX === "visible") { t.classList.remove("fit-any"); box.classList.add("fit-roll"); }
       continue;
     } // 꺾는 표는 남는 폭이 없음(나누면 여백이 늘어 더 꺾임)
     const body = rows.filter((r) => r.parentElement?.tagName === "TBODY").slice(0, ROWS);
