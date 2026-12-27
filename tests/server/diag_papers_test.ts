@@ -391,7 +391,7 @@ Deno.test({ name: "경합: 같은 항목 되살리기 둘 → 하나만 되살�
   });
 }});
 
-Deno.test({ name: "응시 화면 자료: 복수정답은 고를 수(pick) · 듣기 미리 받기 주소는 남은 횟수가 있을 때만 · 비밀 칸 없음", ...opts, fn: async () => {
+Deno.test({ name: "응시 화면 자료: 복수정답은 고를 수(pick) · 듣기 미리 받기 주소는 화면을 열 때마다 · 비밀 칸 없음", ...opts, fn: async () => {
   const P = await paper("가상 응시 자료");
   const b = await begin(P.pid, "가상미리받기");
   const r = ok200(await call({ action: "diagLoad", session: b.session }));
@@ -406,7 +406,7 @@ Deno.test({ name: "응시 화면 자료: 복수정답은 고를 수(pick) · 듣
   ok200(await call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle }));
   eq(signed(snd.p), [60, 600], "[듣기] 주소 수명");
   ok200(await call({ action: "diagAudioPlay", session: b.session, bundle_id: P.bundle }));
-  eq(ok200(await call({ action: "diagLoad", session: b.session })).audio_urls, {}, "다 들은 듣기는 주소 없음");
+  eq(Object.keys(ok200(await call({ action: "diagLoad", session: b.session })).audio_urls), [String(P.bundle)], "새로 열면 다시 들으므로 주소도 다시");
 }});
 
 Deno.test({ name: "응시 화면 자료: 끝 쉼표 답(\"2,\")은 복수정답이 아님 · 예전 날글 꺾쇠(<A>와 <B>)는 글자로", ...opts, fn: async () => {
