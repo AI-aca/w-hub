@@ -31,7 +31,7 @@ button.item.gd-row{width:100%;border:0;background:transparent;font:inherit;text-
 .gd-tasks .gd-grp+.gd-grp,.gd-tasks .gd-task+.grp{margin-top:var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line)}
 /* 규칙 · 셈 설명: 주제마다 카드(topics.ts) */
 .gd-topic{outline:none;margin-bottom:var(--sp-3)}
-.gd-topic .ch h3{margin:0;font-size:var(--fs-m)}
+.gd-topic .ch h3{margin:0;font-size:var(--fs-m);white-space:normal} /* 주제 이름은 길다 — 좁은 화면의 '카드 제목은 한 줄'(app.css .ch)이면 본문이 옆으로 밀린다 */
 .gd-topic .cb{display:flex;flex-direction:column;gap:var(--sp-3)}
 .gd-ul{margin:0;padding-left:var(--sp-5);line-height:1.7;font-size:var(--fs-m);color:var(--ink2)}
 .gd-ul li{margin:var(--sp-hair) 0}

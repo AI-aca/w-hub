@@ -13,7 +13,7 @@ export const FIXED = "없음(정해진 셈)";
 /** 셈 규칙 표: [항목, 셈, 기본값, 바꾸는 곳] */
 export const calc = (name: string, rows: [Line, Line, Line, Line][]): TemplateResult => html`<div class="tbox gd-calc"><table class="t" aria-label=${name}>
   <thead><tr><th>항목</th><th>셈</th><th>기본값</th><th>바꾸는 곳</th></tr></thead>
-  <tbody>${rows.map((r) => html`<tr>${r.map((x, i) => (i ? html`<td>${x}</td>` : html`<th scope="row">${x}</th>`))}</tr>`)}</tbody></table></div>`;
+  <tbody>${rows.map((r) => html`<tr>${r.map((x, i) => (i ? html`<td data-wrap>${x}</td>` : html`<th scope="row">${x}</th>`))}</tr>`)}</tbody></table></div>`;
 
 /** 주제 카드들(id = gd-r-<차례>) */
 export const topicCards = (ts: Topic[]): TemplateResult => html`${ts.map((t, i) => html`<section class="card gd-topic" id=${`gd-r-${i}`} tabindex="-1" aria-labelledby=${`gd-rh-${i}`}>
