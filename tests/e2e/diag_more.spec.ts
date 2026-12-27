@@ -27,8 +27,8 @@ test("준비: 가상 시험지 · 묶음 · 학급 · 응시 하나 · 과정", 
   S.p = await diagPaper(request, S.T.owner, "가상 이어 진단", 40);
   const d = (a: string, b: J, ws: string = WS) => apiCall(request, a, b, S.T.owner, ws);
   await d("bankBundleSave", { paper_id: S.p.pid, client_key: `e2e${Date.now()}b1`, values: { title: "가상 묶음", body_html: "가상 묶음 지문", question_ids: [S.p.q[0]], audio_max_play: 1 } });
-  await d("diagClassesSave", { grade: "중2", stamp: "0", rows: [{ name: "가상갑반", is_below: false }, { name: "가상을반", is_below: false }] });
-  S.att = await diagTake(request, S.T.de, S.p.pid, "가상이어응시", { [S.p.q[0]]: "2" }); // 학년 · 학급이 없는 응시라 학급 설정을 바꿔도 묻지 않음
+  await d("diagClassesSave", { grade: "중3", stamp: "0", rows: [{ name: "가상갑반", is_below: false }, { name: "가상을반", is_below: false }] });
+  S.att = await diagTake(request, S.T.de, S.p.pid, "가상이어응시", { [S.p.q[0]]: "2" }); // 이 응시는 중2 — 학급 설정은 응시가 없는 중3 이라 저장할 때 묻지 않음
   await d("classSetup", { kind: "course", name: "가상 이어과정" }, "weiz");
   S.course = (await d("classMeta", {}, "weiz")).courses[0].id;
   await d("classSetup", { kind: "term", course_id: S.course, name: "가상 학기" }, "weiz");
@@ -105,7 +105,7 @@ test("시험지 창: 이름 고치기 · 새 시험지는 하나만 생김", asy
 
 test("온라인 진단 설정 세 탭: 학급 목록 · 세부영역 · 학급 평균", async ({ page }) => {
   await openAs(page, OWNER, `/#/${WS}/diag/settings`);
-  const names = () => one(db`select string_agg(name, ',' order by sort) as v from assess.diag_classes where workspace_id = ${WS} and grade = '중2' and deleted_at is null`);
+  const names = () => one(db`select string_agg(name, ',' order by sort) as v from assess.diag_classes where workspace_id = ${WS} and grade = '중3' and deleted_at is null`);
   await walk(page, { action: "diagClassesSave", field: page.getByLabel("2번째 학급 이름"), save: page.getByTestId("diag-classes-save"), stored: async () => (await names()).split(",")[1], v: ["가상병반", "가상정반", "가상정반이"], pic: (p) => shot(p, "학급_목록") });
   // 저장하는 동안 새로 더한 학급의 이름을 이어 고쳐도 학급이 둘로 늘지 않음
   await page.getByRole("button", { name: "+ 1개 학급" }).click();
@@ -128,7 +128,7 @@ test("온라인 진단 설정 세 탭: 학급 목록 · 세부영역 · 학급 �
 
   await page.goto(`/#/${WS}/diag/settings?t=avg`);
   await walk(page, { action: "diagClassAvgSave", field: page.getByLabel("가상갑반 Listening"), save: page.getByTestId("diag-avg-save"),
-    stored: () => one(db`select listening::float8 as v from assess.diag_class_avg where workspace_id = ${WS} and grade = '중2' and class_name = '가상갑반'`), v: ["1", "2", "3"], pic: (p) => shot(p, "학급_평균") });
+    stored: () => one(db`select listening::float8 as v from assess.diag_class_avg where workspace_id = ${WS} and grade = '중3' and class_name = '가상갑반'`), v: ["1", "2", "3"], pic: (p) => shot(p, "학급_평균") });
 });
 
 test("성적표 코멘트 · 실전특강 과정 기준(경보)", async ({ page }) => {
@@ -177,6 +177,33 @@ test("채점 창: 한 문항을 저장하는 동안 고친 다른 문항 · 같�
   expect(await stored()).toBe("1/4");
   await save.click();
   await expect.poll(stored).toBe("2/4");
+});
+
+test("수동 입력: [넣기] 답이 오기 전에 친 다음 학생 이름 · 점수가 남고, 이어 넣으면 두 번째 기록 · 그냥 넣으면 칸이 비워짐", async ({ page }) => {
+  await openAs(page, OWNER, url("manual"));
+  const name = page.getByTestId("diag-man-name"), put = page.getByTestId("diag-man-save"), sec = (l: string) => page.getByTestId("diag-man-sec").getByLabel(`${l} 점수`);
+  const rows = async () => (await db`select taker_name, total_score::float8 as n from assess.attempts where taker_name like '가상수동%' order by id`).map((r) => `${r.taker_name}:${r.n}`).join(",");
+  // 원래 되던 길: 넣으면 칸이 비워짐
+  await page.getByTestId("diag-man-sections").click();
+  await name.fill("가상수동가"); await sec("문법").fill("1"); await put.click();
+  await expect.poll(rows).toBe("가상수동가:1");
+  await expect(name).toHaveValue("");
+  // 답이 늦는 동안 다음 학생
+  let late = true;
+  await lateAnswer(page, "diagManualSave", () => late, 1500);
+  await page.getByTestId("diag-man-sections").click();
+  await name.fill("가상수동나"); await sec("문법").fill("1");
+  const sent = page.waitForRequest((q) => (q.postData() ?? "").includes('"diagManualSave"')), back = page.waitForResponse((q) => (q.request().postData() ?? "").includes('"diagManualSave"'));
+  await put.click(); await sent;
+  await name.fill("가상수동다"); await sec("독해").fill("2");
+  await back; late = false;
+  await expect(page.getByText("그사이 새로 친 것은 칸에 남겨 두었습니다")).toBeVisible();
+  await expect(name).toHaveValue("가상수동다"); await expect(sec("독해")).toHaveValue("2"); await expect(sec("문법"), "앞 학생 점수는 비워짐").toHaveValue("");
+  await shot(page, "수동입력_다음학생");
+  expect(await rows()).toBe("가상수동가:1,가상수동나:1");
+  await put.click();
+  await expect.poll(rows).toBe("가상수동가:1,가상수동나:1,가상수동다:2");
+  await expect(name).toHaveValue("");
 });
 
 test("짧은 창(특이사항 보고): 저장하는 동안 칸이 잠기고, 실패하면 풀려 쓴 글이 남음", async ({ page }) => {

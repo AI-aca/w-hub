@@ -64,7 +64,7 @@ export function manualMain(app: App): TemplateResult {
   const rec = f.keep ? null : recommendOf(C.all, f.grade, sum > 0 ? sum : null);
   if (f.auto && rec && f.class_name !== rec) f.class_name = rec;
   return withHead(hd, html`<div class="content diag">
-    <div class="card" ?inert=${sv.busy}><div class="ch"><h3>${f.id ? "기록 고치기" : "새로 넣기"}</h3><span class="note">종이 시험 등 밖에서 본 점수를 넣으면 확정된 응시 기록이 됩니다.</span></div>
+    <div class="card" ?inert=${sv.busy && !!f.id}><div class="ch"><h3>${f.id ? "기록 고치기" : "새로 넣기"}</h3><span class="note">종이 시험 등 밖에서 본 점수를 넣으면 확정된 응시 기록이 됩니다.</span></div>
       <div class="cb"><div class="form">
         <label class="fld"><span>이름</span><input data-testid="diag-man-name" maxlength="40" .value=${live(f.taker_name)} @input=${(e: Event) => set("taker_name", (e.target as HTMLInputElement).value)}></label>
         ${gradeField({ value: f.grade, testid: "diag-man-grade", onPick: (v) => pickGrade(app, v) })}
@@ -119,8 +119,19 @@ async function edit(app: App, r: AttemptRow): Promise<void> {
   app.redraw();
 }
 
+/** 새로 넣는 동안 사람이 새로 친 것만(다음 학생 이름 등 — 고칠 것 34번에 더함: 칸을 비우며 같이 지웠음). 없으면 null. 저절로 따라간 추천 학급은 새로 친 것이 아님 */
+function typedSince(f: Form, sent: Form): Form | null {
+  const n = blank(), empty = snap(n);
+  for (const k of ["taker_name", "grade", "test_date"] as const) if (f[k] !== sent[k]) n[k] = f[k];
+  if (!f.auto && f.class_name !== sent.class_name) { n.class_name = f.class_name; n.auto = false; }
+  for (const k of ["items", "sections"] as const) for (const [q, v] of Object.entries(f[k])) if (v !== (sent[k][q] ?? "")) n[k][q] = v;
+  if (snap(n) === empty) return null;
+  n.mode = f.mode;
+  return n;
+}
+
 async function save(app: App): Promise<void> {
-  const f = C.f;
+  const f = C.f, sent = structuredClone(f);
   const pick = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.trim() !== "").map(([k, v]) => [k, Number(v)]));
   const values = { taker_name: f.taker_name.trim(), grade: f.grade.trim(), class_name: f.class_name.trim(), test_date: f.test_date || null, mode: f.mode,
     items: f.mode === "items" ? pick(f.items) : {}, sections: f.mode === "sections" ? pick(f.sections) : {} };
@@ -132,10 +143,11 @@ async function save(app: App): Promise<void> {
     if (!r) return;
     if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
     if (!f.id) KEYS.done([S.pid, values]);
-    toast(f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다.", "ok");
-    setF(blank());
+    const next = f.id ? null : typedSince(f, sent);
+    toast(`${f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다."}${next ? " 그사이 새로 친 것은 칸에 남겨 두었습니다." : ""}`, "ok");
+    if (C.f === f) { setF(blank()); if (next) C.f = next; } // 그사이 다른 기록을 불러왔으면 그 칸을 비우지 않는다
     void loadRows(app);
-  } catch (e) { C.err = errMsg(e); }
+  } catch (e) { C.err = `${errMsg(e)}${!f.id && typedSince(f, sent) ? ` ‘${sent.taker_name.trim()}’ 기록은 아직 들어가지 않았습니다. 그사이 고친 칸이 섞여 있으니 이름과 점수를 확인하고 다시 넣어 주세요.` : ""}`; }
   app.redraw();
 }
 
