@@ -48,6 +48,18 @@ export function logLines(app: App, L: Fu[], after: () => void): TemplateResult {
       }}>✕</button>` : nothing}</div>`)}</div>`;
 }
 
+/** 관리 대상 '최근 기록' 칸: 새것부터 SHOW 개(날짜 → 넣은 차례), 나머지는 [모두 보기]. 서버는 오래된 것부터 준다(경보의 '첫 조치'를 그 차례로 셈) — 앞 두 개를 그대로 잘라
+ *  셋째부터 방금 쓴 글이 안 보이던 것(찾기 시험 열째). 날짜를 앞당겨 적어 접힌 쪽에 든 글도 방금 쓴 것이면 펼쳐 보인다. key = 그 줄(펼침을 기억) */
+const SHOW = 2;
+const opened = new Map<string, boolean>();
+export function recentLogs(app: App, key: string, L: Fu[], after: () => void): TemplateResult {
+  const all = [...L].sort((a, b) => b.on_date.localeCompare(a.on_date) || b.id - a.id), rest = all.slice(SHOW);
+  if (!rest.length) return logLines(app, all, after);
+  const open = opened.get(key) ?? rest.some((f) => f.id === fresh);
+  return html`${logLines(app, open ? all : all.slice(0, SHOW), after)}<button class="lnk lg-more" aria-expanded=${open ? "true" : "false"}
+    @click=${() => { opened.set(key, !open); app.redraw(); }}>${open ? "접기" : `모두 보기 (${rest.length}건 더)`}</button>`;
+}
+
 export interface FormOpt { student_id: string; name: string; subject_id: number | null; staff_id: string | null; from?: string; alert_key?: string | null; hint: string;
   /** 목록이 조치를 세는 기간(from 부터 to 전날까지 — 서버 inWin 과 같음)과 그 줄에 이미 보이는 기록 수. 날짜가 기간 밖이면 창에 한 줄로 알린다(막지 않음). 경보 줄은 기간과 상관없이 이어져 넘기지 않는다 */
   win?: { from: string; to: string; logs: number };
@@ -83,6 +95,7 @@ export function openFu(o: FormOpt, done: () => void): void {
         on_date: f.on_date, kind: f.kind, body: f.body.trim(), alert_key: o.alert_key ?? null };
       const r = await track(api<{ id: number }>("followupSave", { ...body, client_key: KEYS.of(body) }));
       fresh = Number(r.id) || 0;
+      opened.clear(); // 접어 둔 줄도 방금 쓴 글이 보이게
       KEYS.done(body);
       fuDirty.n++;
       toast("기록했습니다.", "ok");

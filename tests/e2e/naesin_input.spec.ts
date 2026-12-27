@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { conflictLook } from "./conflict_kit";
+import { okIfAsked } from "./ask_ok";
 import { expectBad, loginAs, prepare, resetDb } from "./fixtures";
 import { tableBoxLayer } from "./more_layer";
 import { API, SIGN, WEB } from "./urls";
@@ -304,6 +305,7 @@ test("붙여넣기: 여러 줄 점수, 틀린 칸이 하나라도 있으면 아�
       const dt = new DataTransfer(); dt.setData("text/plain", t);
       document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
     }, text);
+    await okIfAsked(page, "이미 값이 있는 칸을 바꿉니다", "계속", 2000); // 값이 있던 칸이면 확인 창(총괄 12-27)
   };
   await pasteAt("소라중 중2 입력가 점수", "81\n82\n");
   await expect(page.getByLabel("소라중 중2 입력나 점수")).toHaveValue("82");

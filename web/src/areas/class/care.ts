@@ -14,7 +14,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { f1, sg } from "./evaltext";
-import { type Fu, fuDirty, fuRefocus, logLines, md, openFu } from "./followup";
+import { type Fu, fuDirty, fuRefocus, md, openFu, recentLogs } from "./followup";
 import { classes, className, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
 import { condRow, classCond, EVC } from "./cond";
 import { weeklyDirty } from "./week_state";
@@ -208,7 +208,7 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
     return html`<div role="list" aria-label="관리 대상">${L.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st} style="margin-bottom:var(--sp-3)">
       <div class="ch"><b>${name(r)}</b> <span class="note">${className(r.class_id)}${r.subject_id ? ` · ${subjName(r.subject_id)}` : ""}</span> ${kind(r)}</div>
       <div class="cb"><div>${r.date === "-" ? "" : `${r.date} · `}${r.why}</div><div style="margin:var(--sp-2) 0">${r.chip}${r.score == null ? "" : html` <span class="note">점수 ${f1(r.score)} (${gap(r)})</span>`}</div>
-        ${logLines(app, r.logs.slice(0, 2), after)}<div style="margin-top:var(--sp-2)">${btn(r)}</div></div></div>`)}</div>`;
+        ${recentLogs(app, fuKey(r), r.logs, after)}<div style="margin-top:var(--sp-2)">${btn(r)}</div></div></div>`)}</div>`;
   }
   // 줄의 모든 칸을 세로 가운데로(다른 실전특강 표와 같게 — 글 가운데와 [기록 남기기] 단추 가운데가 같은 높이). 공용 table.t.fu td 의 위 맞춤은 다른 화면 것이라 여기서만 덮음
   const MID = "vertical-align:middle";
@@ -218,7 +218,7 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
       <td class="l" style="white-space:nowrap;${MID}"><b>${name(r)}</b></td><td style="white-space:nowrap;${MID}">${className(r.class_id)}</td>
       <td style="white-space:nowrap;${MID}">${r.subject_id ? subjName(r.subject_id) : "-"}</td>
       <td style=${MID}>${kind(r)}</td><td class="l" style=${MID}>${whyText(r)}</td><td style="white-space:nowrap;${MID}">${r.date}</td><td class="c" style=${MID}>${r.chip}</td>
-      <td style=${MID}>${logLines(app, r.logs.slice(0, 2), after)}</td><td class="c" style=${MID}>${btn(r)}</td></tr>`)}</tbody></table></div>`;
+      <td style=${MID}>${recentLogs(app, fuKey(r), r.logs, after)}</td><td class="c" style=${MID}>${btn(r)}</td></tr>`)}</tbody></table></div>`;
 }
 
 /** 강사별 · 전체: 강사별 대응 현황 · 과목·반별 경보 수(접힌 칸 둘, 나란히 — 총괄 답 12-20). 강사 이름 = 그 강사로 거름 */
