@@ -133,7 +133,7 @@ test("저장하는 동안 더 쓴 피드백: 그사이 다른 분이 또 저장�
     }, { times: 1 });
     const back = p.waitForResponse((r) => (r.request().postData() ?? "").includes('"admEssayGet"'));
     await save(p); await back;
-    await expect(p.locator(".head .savest")).not.toHaveText("저장 중…");
+    await expect(p.locator(".head").getByRole("button", { name: "저장", exact: true })).toBeEnabled();
     await expect(fb(p)).toHaveValue("내 가상 글 1 이어 씀");
     await save(p);
     if (both) {

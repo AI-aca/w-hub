@@ -317,7 +317,7 @@ function promptBody(app: App): TemplateResult {
       <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:var(--fs-s);line-height:1.6;font-family:inherit;min-height:calc(var(--fs-s) * 1.6 * 10 + var(--sp-dense) * 2 + 2px)" ?readonly=${old || S.pBusy || !wide} .value=${live(S.text)}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
-        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
+        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old || S.pBusy} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
         <button class="btn" ?disabled=${S.pBusy || old || p.current < 2} @click=${() => restore(app)}>이전 버전으로 되돌리기</button>
         <button class="btn pri" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
       </div>` : wideNote("AI 지시문")}

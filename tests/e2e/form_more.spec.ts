@@ -31,6 +31,11 @@ interface Case {
 }
 async function walk(page: Page, c: Case): Promise<void> {
   let ms = 0;
+  // 저장 뒤 목록을 새로 받는 것까지 끝난 뒤에 다시 연다
+  const on = new Set<unknown>();
+  page.on("request", (q) => { if (q.url() === API) on.add(q); });
+  for (const e of ["requestfinished", "requestfailed"] as const) page.on(e as "requestfinished", (q) => { on.delete(q); });
+  const quiet = async () => { await page.waitForTimeout(200); await expect.poll(() => on.size, { timeout: 30_000 }).toBe(0); await page.waitForTimeout(200); };
   await page.route(API, async (r) => { // 서버는 바로 저장하고 답만 늦게(느린 인터넷)
     if (!ms || !(r.request().postData() ?? "").includes(`"action":"${c.action}"`)) return r.fallback();
     const res = await r.fetch(); await new Promise((ok) => setTimeout(ok, ms)); await r.fulfill({ response: res });
@@ -42,6 +47,7 @@ async function walk(page: Page, c: Case): Promise<void> {
   await c.field.fill(c.v[0]);
   await press(); await shut();
   await expect.poll(c.stored, "보통 저장").toBe(c.v[0]);
+  await quiet();
   // ② 답이 늦는 동안 더 씀
   await c.open?.();
   await expect(c.field).toHaveValue(c.v[0]);
@@ -60,6 +66,7 @@ async function walk(page: Page, c: Case): Promise<void> {
   // ③ 한 번 더
   await press(); await shut();
   await expect.poll(c.stored, "더 쓴 글도 저장").toBe(c.v[2]);
+  await quiet();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
