@@ -23,6 +23,7 @@ import { head } from "../../shell/layout";
 import { refused } from "../../shared/ui/save_state";
 import { rejected, sciSetCards, setSaveState, svSet } from "./sciset";
 import { grow } from "../../shared/ui/textbox";
+import { MORE, typedMore } from "../../shared/ui/typed_more";
 import { ciqSettingsTab } from "./common_iq";
 import { isFo } from "./fowords";
 import { hiddenReset, hiddenStudentsCard } from "./diaghidden";
@@ -229,6 +230,7 @@ async function cutDel(app: App, i: number): Promise<void> {
 }
 /** 목표·구간 저장(SV4): 읽은 시각(base_at, 아직 저장한 적 없으면 빈 글자)을 보낸다. 거절(403·409)되면 서버 기준을 다시 읽어 칸을 되돌리고 알린다(거절된 값을 칸에 남기지 않음) */
 async function saveScoring(app: App): Promise<void> {
+  const more = typedMore(() => [S.target, S.cuts]);
   S.sBusy = true; S.sMsg = ""; svSet("saving"); app.redraw(); pDlg?.redraw();
   try {
     const last = S.cuts.length - 1;
@@ -236,8 +238,10 @@ async function saveScoring(app: App): Promise<void> {
       target: S.target === "" ? "" : Number(S.target), base_at: S.data!.scoring_at ?? "",
       cutoffs: S.cuts.map((c, i) => ({ min: i === last ? null : c.min === "" ? "" : Number(c.min), label: c.label })),
     });
-    putScoring(r.scoring); S.data!.scoring = r.scoring; S.data!.scoring_saved = true; S.data!.scoring_at = r.updated_at;
-    S.sMsg = "저장했습니다. 이후 진단부터 적용됩니다."; S.sOk = true; svSet("saved", "목표 점수와 구간 기준을 저장했습니다.");
+    const kept = more(); // 저장하는 동안 더 고친 값은 칸에 그대로 둔다
+    if (!kept) putScoring(r.scoring);
+    S.data!.scoring = r.scoring; S.data!.scoring_saved = true; S.data!.scoring_at = r.updated_at;
+    S.sMsg = kept ? MORE : "저장했습니다. 이후 진단부터 적용됩니다."; S.sOk = true; svSet("saved", "목표 점수와 구간 기준을 저장했습니다.");
   } catch (e) {
     S.sOk = false; svSet("failed", errMsg(e));
     if (rejected(e)) {
