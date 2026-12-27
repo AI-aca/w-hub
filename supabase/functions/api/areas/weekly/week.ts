@@ -17,7 +17,8 @@ import { kstToday } from "../../lib/week_score.ts";
 import { evalOf, termPre } from "./dashboard.ts";
 import { meStaff } from "./focus.ts";
 import { subjectAndN } from "./review.ts";
-import { rules, ruleSet } from "./actions.ts";
+import { rules } from "./actions.ts";
+import { ruleSet } from "../../lib/weekly_rules_used.ts";
 
 type T = { id: number; course_id: number };
 export interface Week { id: number; no: number; label: string; from: string; to: string }

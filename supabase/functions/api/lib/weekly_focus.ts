@@ -60,6 +60,6 @@ export function cause(c: Comp | undefined, test = "복습 테스트"): string {
     .filter((x) => x[1] != null).sort((a, b) => a[1]! - b[1]!);
   if (parts[0]) out.push(`${parts[0][0]} ${fix1(parts[0][1])}`);
   if (c.nt) out.push(`노트 미흡 ${c.nt}회`);
-  if (c.attitude < 100) out.push(`태도 지적 ${Math.round((100 - c.attitude) / 3)}회`);
+  if (c.attitude < 100) out.push(`태도 지적 ${c.behN}회`);
   return out.join(" · ");
 }
