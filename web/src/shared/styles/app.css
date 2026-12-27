@@ -775,6 +775,7 @@ table.t tr.warnrow td{background:var(--bad-soft)}
 table.t .lg-line{justify-content:center;flex-wrap:nowrap;white-space:nowrap} /* 날짜 · 종류는 한 줄 */
 .lg-t{background:var(--accent-soft);color:var(--accent);border-radius:var(--r-s);padding:0 var(--sp-dense);font-weight:700;font-size:var(--fs-xs)}
 .lg-x{color:var(--ink);font-size:var(--fs-s);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere} /* 최근 기록 칸의 글은 두 줄까지, 전체는 [기록 n건 보기] 창 */
+table.t .lg-x{max-width:260px;margin-inline:auto} /* 긴 글이 다른 칸을 밀지 않게 */
 .lg-more{margin-top:var(--sp-1)}
 .al-rs{display:flex;flex-direction:column;gap:var(--sp-hair)}
 .al-r{font-size:var(--fs-s);border-left:3px solid var(--line);padding-left:var(--sp-dense)}
