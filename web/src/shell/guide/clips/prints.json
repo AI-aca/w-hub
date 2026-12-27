@@ -4230,6 +4230,7 @@
   "button:저장",
   "a:과정·반",
   "a:평가·경보 기준",
+  "select:기준을 쓸 곳",
   "input[number]:출결",
   "input[number]:교재",
   "input[number]:태도 점수",
