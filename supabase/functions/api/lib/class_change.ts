@@ -4,6 +4,7 @@
 // 0020 이 아직 없는 DB 면 남기지 않고 지나간다(changeLogReady — 0019 paperLogReady 와 같은 방식). 그래서 서버 함수가 0020 보다 먼저 나가도
 //   지금 화면의 저장은 그대로 된다. 바뀐 내역 조회는 반 이동 내역(core.audit_log)만, 되돌리기는 503 not_ready.
 import type { Tx } from "./db.ts";
+import { pointsOf, RULES_DEF } from "./weekly_eval.ts";
 import type { Me } from "./auth.ts";
 import { type AreaAccess, ROLE_RANK } from "./perm.ts";
 import { STATUS_KO } from "./class_log.ts";
@@ -120,7 +121,8 @@ export function valueKo(target: string, field: string, v: unknown): string {
     if (target === "rules") {
       const w = (o.weights ?? {}) as Record<string, number>, cw = (o.cat_weights ?? {}) as Record<string, number>;
       const how = [o.mock_mode === "subject" ? "모의 과목별" : "", o.act_mode === "count" ? "발표 횟수로 셈" : "", o.test_mode === "week" ? "테스트 수업마다" : "",
-        o.review_n != null && Number(o.review_n) !== 2 ? `복습 ${o.review_n}차` : ""].filter(Boolean);
+        o.review_n != null && Number(o.review_n) !== 2 ? `복습 ${o.review_n}차` : "",
+        ...(o.points ? ([["abs", "결석 −"], ["late", "지각 −"], ["book", "교재 −"], ["beh", "태도 −"], ["act", "발표 +"]] as const).filter(([k]) => pointsOf(o.points)[k] !== RULES_DEF.points[k]).map(([k, l]) => `${l}${pointsOf(o.points)[k]}`) : [])].filter(Boolean);
       return `${Object.entries(w).map(([k, x]) => `${k === "act" && o.act_mode === "grade" ? "수업 참여" : RULE_KO[k] ?? k} ${x}`).join(" · ")} / 수학 ${cw["수학"] ?? 60} : 과학 ${cw["과학"] ?? 40}${how.length ? ` / ${how.join(" · ")}` : ""}`;
     }
     const parts = [o.subject, o.staff].map((x) => (x && typeof x === "object" ? String((x as Record<string, unknown>).name ?? "") : "")).filter(Boolean);

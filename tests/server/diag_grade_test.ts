@@ -283,6 +283,11 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   ok(sent.difficulties.every((x: J) => typeof x.n === "number" && x.wrong <= x.n) && sent.difficulties.reduce((a: number, x: J) => a + x.n, 0) === sent.sub_types.reduce((a: number, x: J) => a + x.n, 0), "난이도별 문항 수 = 유형별 문항 수 합");
   eq(ok200(await W("de", "diagReport", { attempt_id: P.manual })).comment_ai, null, "키 · 지시문이 있으면 잠그지 않음");
   ok(typeof sent.overall.avg === "number" && sent.sections.every((x: J) => typeof x.avg === "number" && x.class_avg != null), "전체 평균·학급 평균");
+  // 문항이 없는 영역(어휘): 자료에 없고, AI 가 글을 지어 주어도(SECTIONS5 에 어휘 있음) 넣지 않음 · 그 영역만 만들기는 거절
+  eq(sent.sections.map((x: J) => x.key), ["Grammar", "Writing", "Reading", "Listening"], "문항이 있는 영역만 AI 에");
+  eq([ai, ai2].map((x) => x.comments.filter((c: J) => c.section === "Vocabulary").length), [0, 0], "없는 영역의 평은 저장하지 않음");
+  eq(no(await W("de", "diagCommentAi", { attempt_id: P.manual, only: "Vocabulary" }), 409).code, "no_items");
+  eq(AI.calls.length, 2, "없는 영역으로는 AI 를 부르지 않음");
   AI.comment = "가상 종합 코멘트";
   eq(named("{{이름}} 학생 · {{ 이름 }}", "가$&상"), "가$&상 학생 · 가$&상", "이름 속 $ 글자는 그대로");
   // 지시문이 깨져 AI 답에서 코멘트를 못 읽으면(검수 Rv2756 중간 1): 하나도 없으면 409 ai_empty · 아무것도 안 바뀜.
@@ -296,8 +301,8 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   eq(await cm(), before, "아무것도 바꾸지 않음");
   AI.comment = "가상 새 종합"; AI.sections = { Reading: "가상 새 독해", Grammar: "  " };
   const part = ok200(await W("de", "diagCommentAi", { attempt_id: P.manual }));
-  eq(part.missing, ["문법", "작문", "듣기", "어휘"]);
-  ok(part.warn.includes("문법·작문·듣기·어휘 코멘트를 읽지 못해") && part.warn.includes("AI 지시문"), "못 만든 칸과 까닭");
+  eq(part.missing, ["문법", "작문", "듣기"], "시험지에 문항이 없는 영역(어휘)은 못 만든 칸으로 알리지 않음");
+  ok(part.warn.includes("문법·작문·듣기 코멘트를 읽지 못해") && part.warn.includes("AI 지시문"), "못 만든 칸과 까닭");
   const after = await cm(), of = (rows: J[], k: string, s = "") => rows.find((x) => x.kind === k && x.section === s) as J;
   eq([of(after, "overall").body, of(after, "section", "Reading").body], ["가상 새 종합", "가상 새 독해"]);
   for (const k of ["Grammar", "Writing", "Listening", "Vocabulary"]) eq(of(after, "section", k), of(before, "section", k), `${k} 는 그대로`);

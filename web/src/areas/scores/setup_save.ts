@@ -97,6 +97,7 @@ const RQ = cellQueue<Q>({
     const r = await saving(q.app, () => api<Res>(ACT[q.kind], body));
     if (r.conflict) throw new SetConflict(r);
     if (M.id === q.exam) apply(q.kind, q.row, r);
+    if (M.id === q.exam && q.field.startsWith("areas.")) void loadSheet(q.app, M.id, true); // 영역 이름을 바꾸면 서버가 그 영역 문항도 새 이름으로 바꾼다 → 문항 표도 바로 새 이름으로
     SD.saved(q.key, q.raw);
     return r.value;
   },
