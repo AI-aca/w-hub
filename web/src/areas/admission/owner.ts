@@ -20,7 +20,7 @@ export function ownerNote(f: OwnerInfo, name: string): TemplateResult {
   return html`${f.src_name ? html`<div class="note">올린 파일: ${f.src_name}</div>` : nothing}
     ${f.check === "ask" ? html`<div class="own-ask"><span class="chip warn">확인 필요</span> ${names(f, name)}</div>`
       : f.check === "yes" ? html`<div class="note">${names(f, name)} → ${f.check_by || "선생님"} 확인(맞음)${f.check_at ? ` ${ymd(f.check_at)}` : ""}</div>` : nothing}
-    ${has(f, "school") ? html`<div class="note">학교 확인: 등록한 학교 이름이 생기부에 없습니다(진단은 할 수 있음)</div>` : nothing}`;
+    ${has(f, "school") ? html`<div class="note">학교 확인: 등록한 학교 이름이 생기부에 없습니다. 진단은 할 수 있습니다.</div>` : nothing}`;
 }
 /** [맞음, 그대로 사용]: 한 번 묻고 서버에 남긴다. 돌려줌 = 남겼는지 */
 export async function ownerOk(id: number, read: string | undefined, name: string): Promise<boolean> {
