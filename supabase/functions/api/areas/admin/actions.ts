@@ -3,7 +3,7 @@ import { ready0044, staffTitleCol } from "../../lib/class_homeroom.ts";
 import type { Tx } from "../../lib/db.ts";
 import { actionName, actionNames, AI_CALL, areaDetail, areaNamed, log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { usableCenter } from "../../lib/centers.ts";
+import { schoolCenter, usableCenter } from "../../lib/centers.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
 import { email as cleanEmail, fail, sha256, str, strIn } from "../../lib/util.ts";
 import { boolOpt, centerStamp, escLike, optPosInt, posInt, schoolStamp, sortInt, staffStamp, stampOpt, strOpt, termsOpt, uuidIn, ymdOpt } from "../../lib/admin_check.ts";
@@ -267,7 +267,7 @@ export default [
           fail("다른 창(또는 다른 분)이 이 학교를 먼저 바꿨습니다. 내가 바꾼 것은 저장하지 않았습니다. 다시 불러온 뒤 고쳐 주세요.", 409, "conflict");
         }
       }
-      await usableCenter(tx, ws, centerId, old?.center_id ?? null);
+      await schoolCenter(tx, ws, name, centerId, old as never);
       // 내신 줄이 있는 학교는 센터·학교급을 바꾸지 못한다(내신 줄의 센터·학년과 어긋남, 작업 카드 5-B). 0014 전 DB 에서는 내신 줄이 없으므로 묻지 않는다.
       if (old && (old.center_id !== centerId || old.level !== level) && (await naesinReady(tx))) {
         const [n] = await tx`select count(*)::int as n from assess.attempts where school_id = ${id} and kind = 'naesin'`;

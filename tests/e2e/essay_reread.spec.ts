@@ -193,7 +193,7 @@ test("옛 학교에 저장한 글이 있어도 다시 열면 새 학교 문항�
 
 test("생기부 탭 · 점수 근거: 다른 화면에 있는 동안 올라온 생기부와 새 진단이 다시 열면 보임", async ({ page: p }) => {
   const put = (n: number, total: number) => db`with f as (insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
-    values (${S.sid}, 'B', ${`${S.sid}/${n}.pdf`}, ${`가상 생기부 ${n}.pdf`}, 1000, '가상 글자', now(), 'owner@test.kr') returning id, student_id, stage)
+    values (${S.sid}, 'B', ${`${S.sid}/${n}.pdf`}, ${`가상 생기부 ${n}.pdf`}, 1000, '가상 글자 ' || (select name from people.students where id = ${S.sid}::uuid), now(), 'owner@test.kr') returning id, student_id, stage)
     insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, extracted_json, scores_json, model, created_by, created_by_role)
     select student_id, id, stage, ${total}, 'pass', '{}'::jsonb, '{}'::jsonb, 'test-model', 'owner@test.kr', 'admin' from f`;
   await put(1, 201);

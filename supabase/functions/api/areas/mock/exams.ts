@@ -94,7 +94,7 @@ export default [
 
   /** 새 시험(관리). 앞 차수 복사 = 문항·영역·배점·환산 비율·커트라인 줄 이름(값은 비움), 시행일은 비움(원본 L851~L864) */
   defineAction({
-    name: "mockCreate", who: { area: AREA, need: "admin" },
+    name: "mockCreate", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const year = yearOf(body.school_year), round = roundOf(body.round);
       const title = str(body.title, 100) || await defaultTitle(tx, ws);
@@ -130,7 +130,7 @@ export default [
   /** 시험 설정 저장(관리). 문항을 바꾼 과목에 그사이 다른 사람이 점수·문항을 바꿨으면 거절(원본 revs, 51번 4-3).
    *  배점을 줄여 이미 넣은 점수가 만점을 넘게 되면 깎지 않고 거절 + 목록(D-04, 원본은 깎음 — 일부러 다름). */
   defineAction({
-    name: "mockConfigSave", who: { area: AREA, need: "admin" },
+    name: "mockConfigSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       // 잠금 순서: 학년도·차수 잠금 → 시험 줄(가져오기·옛 자료 옮기기와 같은 순서 — 서로 기다리다 막히지 않게, 4-D 확인 검수 L-A)
       const year = yearOf(body.school_year), round = roundOf(body.round);

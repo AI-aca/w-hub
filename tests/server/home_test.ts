@@ -138,7 +138,7 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   // 입시(영재학교·과학고): 소라 20명 등록(그중 6명 진단 완료 · 18명 생기부 파일 있음 → 진단 전 12, 생기부 없음 2) + 다래 5명(파일 있음)
   for (const s of [...sdS.slice(1000, 1020), ...cnS.slice(200, 205)]) await sql`insert into people.student_tracks (student_id, track, school_year) values (${s.id}::uuid, 'sci', ${Y + 2})`;
   for (const s of sdS.slice(1000, 1006)) await sql`insert into admission.diagnoses (student_id, stage) values (${s.id}::uuid, 'A')`;
-  for (const s of [...sdS.slice(1000, 1018), ...cnS.slice(200, 205)]) await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${s.id}::uuid, 'A', '가상.pdf', '가상 생기부 글')`;
+  for (const s of [...sdS.slice(1000, 1018), ...cnS.slice(200, 205)]) await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${s.id}::uuid, 'A', '가상.pdf', '가상 생기부 글 ' || (select name from people.students where id = ${s.id}::uuid))`;
 
   // 작업공간 B: 내신 과목·시험 줄 10, 기출 1
   ok200(await W(T.owner, "naesinSubjectSave", { center_id: YS, name: "영어", layout: "basic" }, "yonsei"));

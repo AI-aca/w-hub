@@ -227,6 +227,40 @@ Deno.test({ name: "SV2: orgList stamp 및 centerSave·schoolSave·staffSave 동�
   eq([stStaleCenter.status, stStaleCenter.json.code], [409, "conflict"], "staffSave 옛 stamp > usableCenter 400");
 }});
 
+Deno.test({ name: "SV2-2: 센터를 정하지 않은 학교끼리도 같은 이름은 하나만(틀60) · 센터가 있으면 전처럼 · 있던 겹친 줄은 정리할 수 있음", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  const cid = Object.entries(C).find(([k]) => k.startsWith("weiz:"))![1];
+  const save = (b: J, ws = "weiz") => call({ action: "schoolSave", token: owner, ws, level: "중", active: true, ...b });
+  const rows = async (name: string, ws = "weiz") => await db`select id::int as id, center_id::int as c, active from org.schools where workspace_id = ${ws} and name = ${name} order by id` as unknown as { id: number; c: number | null; active: boolean }[];
+  try {
+    for (const ws of ["weiz", "yonsei"]) {
+      eq((await save({ name: "가상겹침중" }, ws)).status, 200);
+      const no = await save({ name: "가상겹침중" }, ws);
+      eq([no.status, /센터를 정하지 않은 학교 가운데 같은 이름/.test(no.json.error)], [400, true], ws);
+      eq((await rows("가상겹침중", ws)).length, 1, `${ws}: 한 줄만`);
+    }
+    // 동시에 넣어도 하나만
+    eq((await Promise.all([1, 2, 3].map(() => save({ name: "가상동시중" })))).map((r) => r.status).sort(), [200, 400, 400]);
+    // 원래 되던 길: 센터가 있으면 같은 이름이라도 따로 넣고, 같은 센터끼리는 전처럼 거절
+    eq((await save({ name: "가상겹침중", center_id: cid })).status, 200);
+    eq((await save({ name: "가상겹침중", center_id: cid })).status, 400);
+    const [none, mine] = await rows("가상겹침중");
+    // 이름을 바꾸거나 센터를 비워 겹치게 하는 것도 막고, 자기 줄을 그대로 저장하는 것은 됨
+    eq((await save({ id: mine.id, name: "가상겹침중", center_id: null })).status, 400, "센터를 비워 겹침");
+    eq((await save({ name: "가상다른중" })).status, 200);
+    eq((await save({ id: (await rows("가상다른중"))[0].id, name: "가상겹침중" })).status, 400, "이름을 바꿔 겹침");
+    eq((await save({ id: none.id, name: "가상겹침중", sort: 3 })).status, 200, "자기 줄 저장");
+    // 고치기 전에 이미 둘이 된 줄: 사용 안 함으로 정리할 수 있음
+    const [old] = await db`insert into org.schools (workspace_id, name, level) values ('weiz', '가상겹침중', '중') returning id::int as id`;
+    eq((await save({ id: old.id, name: "가상겹침중", active: false })).status, 200, "있던 겹친 줄 정리");
+    eq((await rows("가상겹침중")).find((x) => x.id === old.id)!.active, false);
+  } finally {
+    await db`delete from org.schools where name in ('가상겹침중', '가상동시중', '가상다른중')`;
+    await db.end();
+  }
+}});
+
 Deno.test({ name: "SV3: logList 같은 시각 커서 넘기기(누락·중복 0)·필터 조합·terms 1회 검색·with_actions", ...opts, fn: async () => {
   const postgres = (await import("postgres")).default;
   const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });

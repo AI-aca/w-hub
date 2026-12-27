@@ -168,14 +168,14 @@ test("다른 분 입력이 5초 안팎에 반영·함께 보는 중, 충돌 창(
   await page.getByLabel("소라중 중2 입력가 점수").fill("93");
   await page.getByLabel("소라중 중2 입력가 점수").blur();
   const dlg = page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" });
-  await expect(dlg).toContainText('"90"');
+  await expect(dlg).toContainText("다른 분이 넣은 값: 90");
   await shot(page, "68_내신입력_충돌창");
   await dlg.getByRole("button", { name: "내 값(93)으로 바꾸기" }).click();
   await expect.poll(() => scoreOf(request, "입력가")).toBe(93);
   await call(request, S.ed2, "naesinCell", { id: S.exam, attempt_id: ga.id, field: "score", value: "80", from: 93 });
   await page.getByLabel("소라중 중2 입력가 점수").fill("85");
   await page.getByLabel("소라중 중2 입력가 점수").blur();
-  await page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" }).getByRole("button", { name: "80 그대로 두기" }).click();
+  await page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" }).getByRole("button", { name: "다른 분 값(80) 그대로 두기" }).click();
   await expect(page.getByLabel("소라중 중2 입력가 점수")).toHaveValue("80");
   expect(await scoreOf(request, "입력가")).toBe(80);
   quiet = false;
@@ -196,7 +196,7 @@ test("충돌 창을 ✕ · Esc 로 닫으면 '그대로 두기'와 같고 다음
     await call(request, S.ed2, "naesinCell", { id: S.exam, attempt_id: ga.id, field: "score", value: String(other), from });
     await box.fill(String(mine));
     await box.blur();
-    await expect(dlg, `${how}: 창이 뜸`).toContainText(`"${other}"`);
+    await expect(dlg, `${how}: 창이 뜸`).toContainText(`다른 분이 넣은 값: ${other}`);
     await conflictLook(page, dlg);
     if (how === "x") await dlg.getByRole("button", { name: "닫기", exact: true }).click();
     else if (how === "esc") await page.keyboard.press("Escape");
@@ -405,7 +405,8 @@ test("좁은 화면(900): 표 상자가 넘쳐 오른쪽 끝이 흐려도(가로
   // 끝 흐림이 쌓임 층을 만들어 목록을 상자 안에 가두면 아래 단추 줄이 누름을 가로챈다 → 5초 안에 못 누르면 실패
   await opt.click({ timeout: 5_000 });
   await expect(page.getByRole("listbox", { name: "명부 학생" })).toHaveCount(0);
-  await expect(nm).toHaveValue(/입력라/);
+  // 고르면 곧바로 저장돼 새 줄이 저장된 줄로 바뀐다 — 바뀌기 전 잠깐의 새 줄 글자가 아니라 저장된 줄을 본다
+  await expect(page.getByLabel(/^소라중 중\d 입력라 점수$/)).toBeVisible();
 });
 
 // 걷기 (나) 흠 1(총괄 판단): 중학교 줄만 있는 시험에서 새 줄의 학교를 고등학교로 바꾸면 줄이 아래 '고등학교' 표로 옮겨 가며 커서가 사라졌고,

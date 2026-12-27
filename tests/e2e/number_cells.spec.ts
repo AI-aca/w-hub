@@ -45,6 +45,7 @@ async function junk(page: Page, el: Locator, old: string, key = "Tab"): Promise<
   await expect.poll(() => el.evaluate((x: HTMLInputElement) => x.type !== "number" || x.validity.badInput)).toBe(true);
   await page.keyboard.press(key);
   await expect(said(page)).toContainText(REFUSED);
+  await expect(said(page), "칸 이름 자리에 화면 틀의 표시 글이 나오지 않음(틀61)").not.toContainText("lit$");
   await expect(el).toHaveValue(old);
 }
 const paste = (el: Locator, text: string) => el.evaluate((x: HTMLInputElement, t) => {
@@ -203,4 +204,78 @@ test("학생: 등록 창의 중1 입학 연도 · 새 시험 만들기 차수 �
   await expect(r).toHaveValue(v);
   await expect(d).toBeVisible();
   expect(w).toEqual([]);
+});
+
+/** 보이는 숫자 칸마다(꼴이 같은 칸은 하나만) '+' 를 쳐서 뜬 알림의 칸 이름: 화면 틀의 표시 글(lit$)이나 이름 없는 '숫자 칸'이 아니라 그 칸 앞에 보이는 글이어야 함(고칠 것 틀61) */
+async function names(page: Page, where: string, at: Locator): Promise<string[]> {
+  const cells = at.locator('input[type="number"]:enabled:visible:not([readonly])'), seen = new Set<string>(), out: string[] = [];
+  await expect(cells.first(), `${where}: 숫자 칸이 있음`).toBeVisible();
+  for (let i = 0, n = await cells.count(); i < n; i++) {
+    const el = cells.nth(i), [shape, near] = await el.evaluate((x: HTMLInputElement) => { const a = x.getAttribute("aria-label"), l = x.labels?.[0]?.textContent ?? ""; return [(a ?? l).replace(/[\d\s]+/g, ""), (a ?? l).replace(/\s+/g, "")]; });
+    if (seen.has(shape)) continue;
+    seen.add(shape);
+    await page.evaluate(() => document.querySelectorAll<HTMLElement>("#toasts .toast-x").forEach((x) => x.click()));
+    await expect(page.locator("#toasts .toast"), "사라지는 중인 앞 알림까지 없어진 뒤").toHaveCount(0);
+    await el.click(); await el.press("End"); await page.keyboard.type("+"); await page.keyboard.press("Tab");
+    await expect(said(page), `${where} · ${near}`).toContainText(REFUSED);
+    const name = ((await said(page).textContent()) ?? "").split("\n").pop()!.split(": 숫자로")[0].trim(); // 창 안 알림은 1초 안에 난 실패를 줄을 바꿔 같이 보인다 → 마지막 줄이 이 칸
+    expect(name, `${where} · ${near}`).toMatch(/^[가-힣A-D\d]/);
+    expect(name, `${where} · ${near}: 이름을 못 찾음`).not.toBe("숫자 칸");
+    expect(near, `${where}: 그 칸 앞에 보이는 글`).toContain(name.replace(/\s+/g, ""));
+    out.push(name);
+  }
+  return out;
+}
+const box = (page: Page) => page.getByRole("dialog").last();
+const shut = async (page: Page) => {
+  await box(page).getByRole("button", { name: /^(취소|닫기)$/ }).first().click();
+  const ask = page.getByRole("button", { name: "버리고 닫기" });
+  await page.waitForTimeout(300);
+  if (await ask.isVisible()) await ask.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+};
+const go = async (page: Page, path: string) => { await page.goto(`/#/${path}`); await page.reload(); await expect(page.locator(".main h1, .main h2").first()).toBeVisible(); };
+
+test("알림의 칸 이름: 실전특강 설정 · 시간표 · 센터 · 학교 · 학생", async ({ page }) => {
+  await open(page, `${S.wsA}/class/${S.term}/rules`);
+  const main = page.locator(".main"), got = await names(page, "평가 · 경보 기준", main);
+  expect(got).toEqual(expect.arrayContaining(["수학", "과학", "A", "B", "C", "D", "1회당"]));
+  await main.locator(".rules label", { hasText: /^수학/ }).locator("input").first().click();
+  await page.keyboard.press("End"); await page.keyboard.type("+"); await page.keyboard.press("Tab");
+  await expect(said(page)).toContainText("수학: 숫자로 읽을 수 없는 글이라");
+  await shot(page, "4_칸이름");
+  // 창을 열기 어려운 화면의 꼴(시간표 몇 주 · 학생 동명 번호 · for 로 이어진 이름 · 이름 없음)
+  for (const [html, want] of [
+    ["<label><!--?lit$1$--><span><!--?lit$1$-->몇 주</span><input type=number value=1></label>", "몇 주"],
+    ["<label><!--?lit$1$--><span>동명 번호 <small class=note>같은 이름이 있을 때만</small></span><input type=number value=1></label>", "동명 번호"],
+    ["<label for=zz-n><!--?lit$1$-->가상 이름</label><input id=zz-n type=number value=1>", "가상 이름"],
+    ["<label><!--?lit$1$--><input type=number value=1> 회</label>", "숫자 칸"],
+  ]) {
+    await page.evaluate((h) => { document.querySelector("#zz")?.remove(); const d = document.createElement("div"); d.id = "zz"; d.style.cssText = "position:fixed;left:300px;top:80px;z-index:99;background:#fff"; d.innerHTML = h; document.body.append(d); }, html);
+    const el = page.locator("#zz input");
+    await el.click(); await el.press("End"); await page.keyboard.type("+"); await page.keyboard.press("Tab");
+    await expect(said(page)).toContainText(new RegExp(`^${want}: 숫자로`));
+  }
+  await page.evaluate(() => document.querySelector("#zz")?.remove());
+  await go(page, `${S.wsA}/class/${S.term}/setup`);
+  const add = page.getByRole("button", { name: "+ 추가", exact: true });
+  for (let i = 0, n = await add.count(); i < n; i++) { await add.nth(i).click(); await names(page, `수업 설정 추가 창 ${i + 1}`, box(page)); await shut(page); }
+  await go(page, `${S.wsA}/admin/org`);
+  for (const i of [0, 1]) { await add.nth(i).click(); await names(page, `관리 추가 창 ${i + 1}`, box(page)); await shut(page); }
+});
+
+test("알림의 칸 이름: 온라인 진단 창들", async ({ page }) => {
+  const at = (scr: string) => `${S.wsB}/diag/${scr}?p=${S.p.pid}`;
+  await open(page, at("papers"));
+  await page.getByTestId("diag-paper-new").click();
+  expect(await names(page, "새 시험지", box(page))).toContain("제한 시간(분)"); await shut(page);
+  await page.getByTestId("diag-papers").getByRole("button", { name: "가상 숫자 칸 시험지 설정", exact: true }).click();
+  await box(page).getByTestId("diag-paper-copy").click();
+  await expect(page.getByRole("dialog", { name: "시험지 복사" })).toBeVisible();
+  expect(await names(page, "시험지 복사", box(page))).toContain("제한 시간(분)"); await shut(page);
+  await go(page, at("questions"));
+  for (const [id, want] of [["diag-paste-new", "배점(모두)"], ["diag-b-new", "최대 재생 횟수"], ["diag-q-new", "배점"]]) { await page.getByTestId(id).click(); expect(await names(page, want, box(page))).toContain(want); await shut(page); }
+  await go(page, at("sessions"));
+  await page.getByTestId("diag-issue").first().click();
+  expect(await names(page, "입장 코드", box(page))).toContain("코드 기한(시간)"); await shut(page);
 });

@@ -78,8 +78,8 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
   const a = sc("A"), b = sc("B");
   S.totalA = a.currentTotal; S.totalB = b.currentTotal; S.gateB = b.gate.status;
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
-       values ('${S.A}', 'A', '${S.A}/1_A_aaaa.pdf', '[생기부] 가상가 가상중 1학년 2학기까지.pdf', 812345, '가상 생기부 글자', now() - interval '40 days', 'adm-ad@test.kr', now() - interval '40 days'),
-              ('${S.A}', 'B', '${S.A}/2_B_bbbb.pdf', '[생기부] 가상가 가상중 2학년 1학기까지.pdf', 1534567, '가상 생기부 글자', now() - interval '2 days', 'adm-ad@test.kr', now() - interval '2 days')`);
+       values ('${S.A}', 'A', '${S.A}/1_A_aaaa.pdf', '[생기부] 가상가 가상중 1학년 2학기까지.pdf', 812345, '가상 생기부 글자 가상가', now() - interval '40 days', 'adm-ad@test.kr', now() - interval '40 days'),
+              ('${S.A}', 'B', '${S.A}/2_B_bbbb.pdf', '[생기부] 가상가 가상중 2학년 1학기까지.pdf', 1534567, '가상 생기부 글자 가상가', now() - interval '2 days', 'adm-ad@test.kr', now() - interval '2 days')`);
   sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, extracted_json, scores_json, advice_json, model, created_by, created_by_role, created_at)
        select '${S.A}', f.id, f.stage, (${q({ A: a, B: b })}->f.stage->>'currentTotal')::numeric, ${q({ A: a.gate.status, B: b.gate.status })}->>f.stage,
               '{}'::jsonb, ${q({ A: a, B: b })}->f.stage, case when f.stage = 'B' then '{"summary":"가상 종합 의견입니다."}'::jsonb end, 'test-model', 'adm-ad@test.kr', 'admin', f.uploaded_at + interval '5 minutes'

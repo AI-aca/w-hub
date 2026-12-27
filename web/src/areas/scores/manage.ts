@@ -150,20 +150,20 @@ function oddView(x: Pend): TemplateResult {
 
 export function manageMain(app: App): TemplateResult {
   const list = M.list ?? [];
-  const adm = can(app, "scores_mock", "admin");
+  const ed = can(app, "scores_mock", "editor"), adm = can(app, "scores_mock", "admin");
   const ys = [...new Set(list.map((e) => e.school_year))].sort((a, b) => b - a);
   // 표 안 할 일은 한 모양(btn sm) — 삭제만 틀의 지우기 색(.bad). 화면 제목과 같은 카드 제목은 뺌(항목 117 총괄 판정 msg_d25bb3d6a1a7)
   return html`<div class="content">
     <div class="card" style="margin-bottom:14px"><div class="cb">
-      ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>고친 때</th><th>고친 사람</th><th>성적 입력</th>${adm ? html`<th>설정</th>` : nothing}<th>입력 양식</th>${adm ? html`<th>삭제</th>` : nothing}</tr></thead><tbody>
+      ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>고친 때</th><th>고친 사람</th><th>성적 입력</th>${ed ? html`<th>설정</th>` : nothing}<th>입력 양식</th>${adm ? html`<th>삭제</th>` : nothing}</tr></thead><tbody>
         ${ys.map((y) => list.filter((e) => e.school_year === y).sort((a, b) => a.round - b.round).map((e, i) => html`<tr>
           <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
           <td class="note">${dtcell(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
           <td class="act"><a class="btn sm" href=${mockHref(app, e.id, "input")} @click=${() => { M.year = e.school_year; }}>열기</a></td>
-          ${adm ? html`<td class="act"><a class="btn sm" href=${mockHref(app, e.id, "settings")} aria-label=${`${e.school_year}학년도 ${e.round}차 설정`} @click=${() => { M.year = e.school_year; }}>설정</a></td>` : nothing}
+          ${ed ? html`<td class="act"><a class="btn sm" href=${mockHref(app, e.id, "settings")} aria-label=${`${e.school_year}학년도 ${e.round}차 설정`} @click=${() => { M.year = e.school_year; }}>설정</a></td>` : nothing}
           <td class="act"><button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내보내기" @click=${() => exportExam(e)}>입력 양식 내보내기</button></td>
           ${adm ? html`<td class="act"><button class="btn sm bad" ?disabled=${DEL.busy} @click=${() => del(app, e)}>삭제</button></td>` : nothing}</tr>`))}
-      </tbody></table></div>` : html`<div class="empty">아직 시험이 없습니다.${adm ? " 오른쪽 위 [+ 새 시험 만들기]로 만들거나, 아래 [엑셀 파일 고르기]로 기존 성적입력 툴 엑셀을 가져오세요." : " 시험은 관리 권한으로 만듭니다."}</div>`}
+      </tbody></table></div>` : html`<div class="empty">아직 시험이 없습니다.${adm ? " 오른쪽 위 [+ 새 시험 만들기]로 만들거나, 아래 [엑셀 파일 고르기]로 기존 성적입력 툴 엑셀을 가져오세요." : ed ? " 오른쪽 위 [+ 새 시험 만들기]로 만드세요." : " 시험은 입력 권한이 있는 분이 만듭니다."}</div>`}
       <p class="note" style="margin:var(--sp-2) 0 0">입력 양식 · 결과 엑셀 ${qtip("입력 양식 내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내보내기(다시 가져오면 같은 시험). 계산 결과는 [종합성적]·[순위별 정리]의 [엑셀로 내보내기]로 받습니다. 보존용 기록은 '과거 자료 보기'를 켰을 때만 들어갑니다.")}</p>
     </div></div>
     ${adm ? html`<div class="card mk-imp"><div class="ch"><h3>엑셀 가져오기 <span class="note" style="font-weight:400">관리 전용</span></h3></div><div class="cb">

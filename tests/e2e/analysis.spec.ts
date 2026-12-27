@@ -160,7 +160,7 @@ test("문항 입력 충돌 창을 ✕ 로 닫으면 '그대로 두기'와 같고
   await box.fill("기울기 구하기"); // 뒤 시험이 보는 처음 값
   await box.blur();
   await expect(dlg, "앞 창을 닫은 뒤에도 뜸").toContainText("다른 분 둘째");
-  await dlg.getByRole("button", { name: "내 값으로 바꾸기" }).click();
+  await dlg.getByRole("button", { name: /^내 값.*으로 바꾸기$/ }).click();
   await expect.poll(async () => (await call(request, other, "anaSheet", key())).questions[0].content).toBe("기울기 구하기");
 });
 

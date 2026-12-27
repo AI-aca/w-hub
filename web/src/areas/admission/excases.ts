@@ -27,7 +27,7 @@ interface CFile {
   id: number; source: Src; outcome: string; status: string; school_name: string; created_at: string; parse_status: string;
   school_year: number | null; name: string; name_no: number | null; chars: number; cases: number; extracted: boolean; /** 마지막 뽑기가 실패한 까닭(서버 함수 배포 전이면 없음) */ failed?: string | null; job_id: string | null; job_kind: string | null;
 }
-interface CWait { track_id: number; school_year: number; outcome: string; name: string; name_no: number | null; has_record: boolean; has_file?: boolean }
+interface CWait { track_id: number; school_year: number; outcome: string; name: string; name_no: number | null; has_record: boolean; has_file?: boolean; name_ask?: boolean }
 type Row = CFile & { wait?: CWait };
 interface CData { files: CFile[]; waiting: CWait[]; wide: boolean; fill: number; ready: { extract: AiBlock | null } }
 
@@ -73,7 +73,7 @@ function watch(app: App): void {
 const who = (r: { name: string; name_no: number | null }) => (r.name ? label({ name: r.name, name_no: r.name_no ?? 0 }) : "");
 /** 등록 전 줄의 상태(원장님 12-22 13번): 쓸 생기부가 있으면 채우기 대상, 파일은 있는데 글이 짧으면 다시 올리기, 파일이 없을 때만 생기부 없음.
  *  has_file 은 서버가 새로 주는 값 — 서버 함수가 바뀌기 전(값 없음)에는 옛 글 그대로 */
-const waitState = (w: CWait) => (w.has_record ? "채우기 대상" : w.has_file ? "생기부 글이 짧음(다시 올리기)" : "생기부 없음");
+const waitState = (w: CWait) => (w.has_record ? "채우기 대상" : w.name_ask ? "생기부 이름 확인 필요" : w.has_file ? "생기부 글이 짧음(다시 올리기)" : "생기부 없음");
 function stateOf(f: CFile): string {
   if (f.status !== "active") return f.source === "auto" ? "보관(합격 취소)" : "숨김";
   if (f.job_id) return f.job_kind === "ex_parse" ? "글자로 바꾸는 중" : "뽑는 중";

@@ -19,7 +19,7 @@ const TABLES: Record<string, string[]> = {
   "admission.profiles": ["track_id", "is_reference", "math_teacher", "science_teacher", "teacher_name", "result_1st", "result_2nd", "result_final", "gifted_school", "gifted_1st", "gifted_2nd", "gifted_final", "essay_status",
     "student_memo", "essay_teacher_lock", "essay_lock_note", "essay_locked_at", "ver", "created_at", "created_by", "updated_at", "updated_by", "class_group", "work_manage", "gifted_essay_status", "diag_hidden_at"], // gifted_essay_status = 0026(영재학교 자소서 상태) · diag_hidden_at = 0030(생기부 목록에서만 숨김, 항목 116)
   "admission.targets": ["id", "track_id", "school_name", "sort", "created_at", "created_by"],
-  "admission.record_files": ["id", "student_id", "stage", "storage_bucket", "storage_path", "file_name", "file_size", "sha256", "parsed_text", "parsed_at", "via_bulk",
+  "admission.record_files": ["id", "student_id", "stage", "storage_bucket", "storage_path", "file_name", "file_size", "sha256", "parsed_text", "parsed_at", "owner_check", "owner_why", "owner_read", "owner_by", "owner_at", "src_name", "via_bulk",
     "status", "legacy_key", "uploaded_by", "uploaded_at"],
   "admission.diagnoses": ["id", "student_id", "record_file_id", "engine", "stage", "total", "gate_status", "missing_terms", "extracted_json", "scores_json", "advice_json",
     "report_md", "model", "job_id", "legacy_key", "created_by", "created_by_role", "created_at", "status", "tb_string", "alert"],

@@ -12,6 +12,7 @@ import { admStudent, AREA, isForeign, recordOf } from "../../lib/admission_scope
 import { claimStep, type Claim, newJob, startStep } from "../../lib/admission_job.ts";
 import { shortTerms } from "../../lib/admission_terms.ts";
 import { pub } from "../../lib/admission_pub.ts";
+import { ownerAsk } from "../../lib/admission_owner.ts";
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? v as Record<string, unknown> : {});
 
@@ -82,7 +83,7 @@ export default [
         ok: true,
         diagnosis: {
           id: d.id, record_file_id: d.record_file_id, engine: d.engine, stage: d.stage, stage_label: STAGES[d.stage as Stage]?.label ?? "", total: d.total,
-          created_at: d.created_at, has_advice: d.has_advice, summary: pub(d.summary, "teacher"), no_terms: d.engine === "record" ? missingTermsOf(d.grades, d.stage as Stage) : [],
+          created_at: d.created_at, has_advice: d.has_advice, owner_ask: await ownerAsk(tx, d.record_file_id), summary: pub(d.summary, "teacher"), no_terms: d.engine === "record" ? missingTermsOf(d.grades, d.stage as Stage) : [],
           scores: pick(s, ["currentTotal", "bestCaseTotal", "targetScore", "gapToTarget", "reachableTarget", "currentBand", "bestCaseBand", "areaCurrent", "areaMax"]),
           gate: Object.keys(g).length ? pick(g, ["status", "message", "counted", "bCount", "cCount", "mathSciB", "belowA", "reasons"]) : null,
         },
