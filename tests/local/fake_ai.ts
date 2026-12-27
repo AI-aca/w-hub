@@ -14,6 +14,8 @@ import { makeExtract, rng } from "../server/wadmission/gen.ts";
 
 type J = Record<string, unknown>;
 export interface AiCall { kind: string; text: string }
+/** 가짜 모델 목록(화면 시험 ai_models.spec.ts) */
+export const FAKE_MODELS = ["test-model", "fake-fast", "fake-lite", "gemini-3.8-flash"];
 const AI_HOST = "https://generativelanguage.googleapis.com/";
 const FULL = makeExtract(rng(63), true);
 const keys = Object.keys(FULL), part = (i: number) => Object.fromEntries(keys.filter((_, k) => k % 4 === i).map((k) => [k, FULL[k]]));
@@ -69,6 +71,8 @@ export function installFakeAi(): AiCall[] {
   globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
     const url = u instanceof Request ? u.url : String(u);
     if (!url.startsWith(AI_HOST)) return real(u, init);
+    // 모델 목록 조회(관리 › AI 기능별 모델의 이름 확인): 시험이 아는 이름 넷 + 글을 만들지 못하는 것 하나
+    if (url.includes("/models?")) return Response.json({ models: [...FAKE_MODELS.map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ["generateContent"] })), { name: "models/fake-embed", supportedGenerationMethods: ["embedContent"] }] });
     let parts: J[] = [];
     try { parts = (JSON.parse(String(init?.body)).contents?.[0]?.parts ?? []) as J[]; } catch { /* 아래에서 모르는 지시문 */ }
     const text = parts.map((p) => String(p.text ?? "")).join("");
