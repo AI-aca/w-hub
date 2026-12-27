@@ -64,7 +64,7 @@ test("채점 창: 저장하는 동안 더 고친 점수가 남은 채 [닫기]",
   const box = page.getByRole("dialog").filter({ has: page.getByTestId("diag-grade-dlg") }), at = (n: number) => page.getByTestId(`diag-score-${n}`), save = page.getByTestId("diag-grade-save");
   await go(); await plain(page, box);
   // 저장한 뒤에는 묻지 않음
-  await go(); await at(3).fill("1"); await save.click(); await expect(save).toBeDisabled(); await plain(page, box);
+  await go(); await at(3).fill("1"); await save.click(); await expect(page.locator("#toasts")).toContainText("저장했습니다."); await expect(save).toBeDisabled(); await plain(page, box);
   // 저장하는 동안 더 고침
   await go(); await at(3).fill("2");
   await lateAnswer(page, "diagGradeSave", () => true, 1500);
