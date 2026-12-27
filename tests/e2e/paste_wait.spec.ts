@@ -45,6 +45,8 @@ test("준비: 가상 학교 · 학생 셋 · 내신 시험 · 모의고사 · �
     await call(request, "naesinRowAdd", { id: S.exam, school_id: school, grade_at: "중2", student_id: ids[i], score: String(70 + i) });
   }
   S.mock = (await call(request, "mockCreate", { school_year: 2051, round: 1, title: "가상 기다 1차" })).id;
+  const area = (await call(request, "mockGet", { id: S.mock })).exam.areas.math[0];
+  await call(request, "mockItemAdd", { id: S.mock, subject: "math", items: [{ no: "1", area, max: 5 }, { no: "2", area, max: 5 }], client_key: "pw-items" });
   await call(request, "mockTakerAdd", { id: S.mock, student_ids: ids });
   await call(request, "mockCutoffAdd", { id: S.mock, rows: [{ name: "가상기다고", math: 20, sci: 10 }] });
   S.paper = (await call(request, "anaEnsure", { school_id: school, school_year: YEAR, subject: "수학", grade: 2, semester: 1, period: "중간" })).id;
