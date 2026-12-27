@@ -54,7 +54,7 @@ function openLogs(app: App, key: string, name: string, L: Fu[], after: () => voi
   const st: TableState = { sort: "", desc: false };
   const act = rows.some(mine); // 삭제할 수 있는 줄이 하나도 없으면(보기 권한 등) 삭제 칸을 두지 않음
   const del = async (f: Fu, redraw: () => void) => {
-    if (DEL.busy || !(await ask("기록 삭제", `${md(f.on_date)} ${f.kind} 기록을 삭제할까요?`, "삭제"))) return;
+    if (DEL.busy || !(await ask("기록 삭제", html`<div>${md(f.on_date)} ${f.kind} 기록을 삭제할까요?</div><div class="lg-q" title=${f.body}>“${f.body}”</div>`, "삭제"))) return;
     const out = () => { rows = rows.filter((x) => x.id !== f.id); fuDirty.n++; after(); };
     await DEL.run(redraw, async () => {
       try { await track(api("followupDelete", { id: f.id })); toast("삭제했습니다.", "ok"); out(); }

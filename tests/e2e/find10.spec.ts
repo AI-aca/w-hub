@@ -55,6 +55,7 @@ const win = (page: Page) => page.getByRole("dialog", { name: /^조치 기록 보
 const lines = (page: Page) => win(page).locator("tbody tr");
 /** 창의 내용 칸(넓은 화면: 날짜 · 종류 · 과목 · 내용 · 쓴 사람 · 삭제) */
 const texts = (page: Page) => win(page).locator("tbody tr td:nth-child(4)");
+const ask2 = (page: Page) => page.getByRole("dialog", { name: "기록 삭제" }).locator(".lg-q");
 const HEADS = ["날짜", "종류", "과목", "내용", "쓴 사람", "삭제"];
 
 test("관리 대상 › 최근 기록: 칸에는 가장 최근 한 건과 누를 것 하나 · 창에 모두(새것부터) · 줄마다 삭제 하나 · 삭제하면 목록의 수와 최근 기록이 맞게 바뀜", async ({ page, request }) => {
@@ -82,6 +83,7 @@ test("관리 대상 › 최근 기록: 칸에는 가장 최근 한 건과 누를
   const ask = page.getByRole("dialog", { name: "기록 삭제" });
   await lines(page).first().getByRole("button").click();
   await expect(ask).toBeVisible();
+  await expect(ask, "어느 기록인지 내용도 보임").toContainText("“가상 조치 넷 방금 씀”");
   await shots(page, "3_삭제확인");
   await ask.getByRole("button", { name: "취소" }).click();
   await expect(lines(page)).toHaveCount(4);
@@ -112,6 +114,10 @@ test("관리 대상 › 최근 기록: 칸에는 가장 최근 한 건과 누를
   await expect(texts(page).last()).toHaveText("가상 조치 지난 날짜");
   await expect(texts(page).first(), "창에서는 다 보임").toHaveText("가상 아주 긴 조치 글 ".repeat(20).trim());
   await shots(page, "6_긴글창");
+  await lines(page).first().getByRole("button").click();
+  const q = await ask2(page).evaluate((e) => ({ cut: e.scrollWidth > e.clientWidth, h: e.clientHeight, line: parseFloat(getComputedStyle(e).lineHeight) }));
+  expect(q.cut && q.h < q.line * 1.5, "긴 글은 한 줄에서 줄임").toBe(true);
+  await shots(page, "7_긴글삭제확인");
 });
 
 test("관리 대상 › 최근 기록(390 카드): 가장 최근 한 건 · [기록 n건 보기]", async ({ page, request }) => {
@@ -120,11 +126,11 @@ test("관리 대상 › 최근 기록(390 카드): 가장 최근 한 건 · [기
   await open(page, 390);
   await expect(bodies(page)).toHaveText(["가상 조치 휴대폰 맨 끝"]);
   const n = Number((await more(page).innerText()).match(/\d+/)![0]);
-  await page.screenshot({ path: "test-results/shots/find10_7_휴대폰목록_390.png" });
+  await page.screenshot({ path: "test-results/shots/find10_8_휴대폰목록_390.png" });
   await more(page).click();
   await expect(lines(page)).toHaveCount(n);
   await expect(lines(page).first()).toContainText("가상 조치 휴대폰 맨 끝");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "옆으로 넘침").toBe(true);
   await still(page);
-  await page.screenshot({ path: "test-results/shots/find10_8_휴대폰창_390.png" });
+  await page.screenshot({ path: "test-results/shots/find10_9_휴대폰창_390.png" });
 });
