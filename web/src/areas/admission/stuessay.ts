@@ -12,6 +12,7 @@ import { essayFileName } from "./print";
 import { stuPrint, stuWho } from "./stupaper";
 import { refused, type SaveSt } from "../../shared/ui/save_state";
 import { activeSchool, currentItem, KIND_KO, type School, schoolItems, schoolsOf, schoolTabs, statusOf } from "./essayschools";
+import { type Left, leftOf } from "./essayleft";
 import { retryable, stuFail } from "./stufail";
 import "./essay.css";
 import { kstDay } from "../../shared/core/kst";
@@ -49,7 +50,9 @@ export function pickSchool(name: string): void { P.school = name; P.key = items(
 export const saved = (key: string): string => { const id = P.data?.latest[key]; return (id && P.data?.rows.find((r) => r.id === id)?.content) || ""; };
 export const text = (key: string): string => P.texts[key] ?? saved(key);
 export const changed = (key: string): boolean => P.texts[key] !== undefined && P.texts[key] !== saved(key);
-export const dirty = (): boolean => !!P.data && (items().some((i) => changed(i.key)) || (P.memo !== null && P.memo !== P.data.profile.student_memo));
+/** 쓰던 글인데 지금 문항에 없는 것(연 뒤에 지원학교 · 문항이 바뀜, essayleft.ts) */
+export const left = (): Left[] => (P.data ? leftOf(items(), P.texts) : []);
+export const dirty = (): boolean => !!P.data && (items().some((i) => changed(i.key)) || left().length > 0 || (P.memo !== null && P.memo !== P.data.profile.student_memo));
 export const blank = (t: string): boolean => t.split(SPLIT).join("").trim() === "";
 export const count = (t: string): number => charCount(t.split(SPLIT).join(""), (curSchool()?.conf ?? P.data?.conf)?.includeSpaces);
 export const limitOf = (q: Q | null): number => (!q ? 0 : questionLimit(q as never));
@@ -62,21 +65,26 @@ export const canWrite = (): boolean => !!P.data && !P.data.profile.locked && !is
 export const name = (i: Item) => (i.old ? `(지금 문항에 없음) [${i.school}] ${i.label}` : schools().length > 1 ? `[${i.school}] ${i.label}` : i.label);
 addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
+/** 보던 문항이 지원학교 문항인지 · was = 닫기 전(또는 다시 읽기 전)에 그랬는지 */
+const ofNow = (): boolean => items().some((i) => i.key === P.key && !i.old);
+let was = false;
 export async function load(): Promise<void> {
   try {
     const d = await sapi<Resp>("stuEssayGet");
     for (const k of Object.keys(P.texts)) if (P.data && !changed(k)) delete P.texts[k]; // 고쳤다가 되돌린 칸은 새 글을 보인다(옛 글이 고친 글로 남지 않게)
-    if (!Object.keys(P.texts).length) P.base = d.base;
+    if (P.data) was = ofNow();
     P.data = d; P.err = "";
+    if (!items().some((i) => P.texts[i.key] !== undefined)) P.base = d.base; // 지금 문항에 없는 글(left)은 저장에 들어가지 않음
     if (P.school && !schools().some((s) => s.name === P.school)) P.school = "";
+    if (was && !ofNow() && !changed(P.key)) P.key = ""; // 지원학교가 바뀌어 보던 문항이 옛 학교 것이 됐으면 새 학교 문항으로(쓰던 글이 있으면 그대로)
     if (!items().some((i) => i.key === P.key)) P.key = cur()?.key ?? "";
   } catch (e) { if (P.data) toast(errMsg(e), "bad"); else { P.err = errMsg(e); P.again = retryable(e); } } // 이미 연 글이 있으면 끊겨도 쓰던 화면을 지우지 않는다
   redraw();
 }
-export function openPage(page: "edit" | "view"): void { ST.page = page; P.data = null; P.err = ""; P.st = ""; P.stMsg = ""; redraw(); scrollTo(0, 0); void load(); }
+export function openPage(page: "edit" | "view"): void { ST.page = page; was = ofNow() || was; P.data = null; P.err = ""; P.st = ""; P.stMsg = ""; redraw(); scrollTo(0, 0); void load(); }
 export async function closePage(): Promise<void> {
   if (dirty() && !(await ask("저장하지 않은 글이 있습니다", "저장하지 않은 고친 글(또는 메모)이 있습니다. 닫으면 이 화면에서 사라집니다. 그래도 닫으시겠습니까?", "닫기"))) return;
-  P.texts = {}; P.memo = null; ST.page = ""; redraw(); void loadHome();
+  was = ofNow(); P.texts = {}; P.memo = null; ST.page = ""; redraw(); void loadHome();
 }
 
 /** 첫 화면 › 자소서: 자기 한 줄(원본 표 칸 그대로 — 학생에게는 피드백·선생님 수정 칸 없음).

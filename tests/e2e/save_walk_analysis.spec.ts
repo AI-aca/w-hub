@@ -65,6 +65,17 @@ test("준비: 분석 영역 켜기 · 과목 · 학교 · 문항 넷(API)", asyn
   expect(await contents(request)).toEqual(["가상 문항 1", "가상 문항 2", "가상 문항 3", "가상 문항 4"]);
 });
 
+test("다시 열면 새로 받음(12-27): 문항 리포트 · 출제 통계 — 다른 화면에 갔다 오면 다시 부름", async ({ page }) => {
+  await open(page);
+  const go = (h: string) => page.evaluate((x) => { location.hash = x; }, h);
+  for (const [p, act] of [["/weiz/naesin/qreport", "anaGet"], ["/weiz/naesin/qstats", "anaStats"]]) for (const n of [1, 2]) {
+    const got = page.waitForRequest((r) => (r.postData() ?? "").includes(`"${act}"`), { timeout: 30_000 });
+    await go(p); await got;
+    await expect(page.locator(".loading"), `${act} ${n}번째`).toHaveCount(0, { timeout: 30_000 });
+    await go("/weiz/students"); await page.waitForTimeout(500);
+  }
+});
+
 test("줄 삭제: 묻는 사이 다른 창이 그 줄을 고쳤으면 지우지 않고 바뀐 글을 보이며 다시 묻기 → 취소면 그대로", async ({ page, request }) => {
   await open(page);
   const ask = page.getByRole("dialog", { name: "줄 삭제" });

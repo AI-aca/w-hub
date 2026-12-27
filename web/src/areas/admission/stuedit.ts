@@ -7,15 +7,17 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { ask, dt, nw, openDialog, ymdhm } from "../../shared/ui/ui";
 import { checklistView } from "./checklist";
 import { redraw, ST } from "./studentpage";
-import { blank, canWrite, changed, closePage, count, cur, curSchool, dirty, isFinal, type Item, items, limitOf, name, P, pickSchool, type Resp, save, saved, saveMemo, schools, SPLIT, splitParts, submit, text, toSave } from "./stuessay";
+import { blank, canWrite, changed, closePage, count, cur, curSchool, dirty, isFinal, type Item, items, left, limitOf, name, P, pickSchool, type Resp, save, saved, saveMemo, schools, SPLIT, splitParts, submit, text, toSave } from "./stuessay";
 import { KIND_KO, schoolTabs } from "./essayschools";
 import { grow } from "../../shared/ui/textbox";
 import { fitDown } from "../../shared/ui/fit";
 import { saveState } from "../../shared/ui/save_state";
 import { live } from "lit-html/directives/live.js";
+import { keyed } from "lit-html/directives/keyed.js"; // 문항 목록이 바뀌면 고르기 칸을 새로 그림(안 그러면 고른 문항 이름이 빈칸으로 보임)
 import { annotRead, layoutAnnots, segsOf } from "./annot_layout";
 import { annotField, annotGoTo, annotSync } from "./annot_field";
 import { UNASSIGNED } from "./fowords";
+import { leftBox } from "./essayleft";
 
 const k2 = (s: string, l: string) => `${s}|${l}`;
 const when = (v: string) => nw(ymdhm(v)); // 날짜+시각은 다른 곳과 같은 글(2026-12-20 (일) 23:42), 통째로 한 줄(화면_기준 4-3)
@@ -35,6 +37,7 @@ export function editPage(d: Resp): TemplateResult {
     ${fin && two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> ${sname} 자소서는 최종 제출되었습니다. 이 학교 자소서는 더 이상 고칠 수 없습니다. 다른 학교 자소서는 계속 쓸 수 있습니다. 고치려면 담당 선생님께 반려(잠금 해제)를 요청하세요.</div>` : nothing}
     ${fin && !two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> 본 자소서는 최종 제출되었습니다. 더 이상 고칠 수 없으며 저장 단추가 보이지 않습니다. 고치려면 담당 선생님께 반려(잠금 해제)를 요청하세요.</div>` : nothing}
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); redraw(); })}
+    ${leftBox(left(), (x) => { delete P.texts[x.key]; redraw(); })}
     ${it ? html`<div class="ps-grid">${writePane(d, it, w)}${side(d, it)}</div>
       ${w && d.target === UNASSIGNED ? html`<div class="callout al-in" role="status"><span>지원학교가 아직 정해지지 않아 '지원학교 미정' 문항으로 쓰고 있습니다. 쓰고 저장할 수는 있지만, <b>최종 제출</b>은 선생님이 지원학교를 정한 뒤에 할 수 있습니다.</span></div>` : nothing}
       ${w && d.target !== UNASSIGNED ? html`<div class="stu-submit"><button class="btn" ?disabled=${!!P.busy} @click=${() => submit()}>${P.busy === "submit" ? "제출 중…" : "모든 문항을 최종본으로 제출하기"}</button>
@@ -51,8 +54,8 @@ function writePane(d: Resp, it: Item, w: boolean): TemplateResult {
   const segs = segsOf(parts ?? [t], SPLIT, !!parts);
   return html`<div class="card ps-main" aria-label="자소서 쓰는 칸"><div class="cb">
     <div class="ps-row">
-      <select class="sel" aria-label="문항" .value=${it.key} @change=${(e: Event) => { P.key = (e.target as HTMLSelectElement).value; redraw(); }}>
-        ${items().filter((i) => i.old || i.school === curSchool()?.name || i.key === it.key).map((i) => html`<option value=${i.key} ?selected=${i.key === it.key}>${name(i)}${changed(i.key) ? " (고침)" : ""}</option>`)}</select>
+      ${keyed(items().map((i) => i.key).join(), html`<select class="sel" aria-label="문항" .value=${it.key} @change=${(e: Event) => { P.key = (e.target as HTMLSelectElement).value; redraw(); }}>
+        ${items().filter((i) => i.old || i.school === curSchool()?.name || i.key === it.key).map((i) => html`<option value=${i.key} ?selected=${i.key === it.key}>${name(i)}${changed(i.key) ? " (고침)" : ""}</option>`)}</select>`)}
       ${history(d, it, w)}
     </div>
     ${q?.content ? html`<div class="ps-prompt">${q.content}</div>` : it.old ? html`<div class="ps-prompt note">지금 지원학교가 아닌 학교(${it.school})에 썼던 글입니다.</div>` : nothing}

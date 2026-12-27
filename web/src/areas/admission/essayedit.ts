@@ -15,7 +15,7 @@ import { head } from "../../shell/layout";
 import { qSetupGo } from "./sciset";
 import { label, openStudent } from "./state";
 import { isManage, regOf, workCtl, workOffPage } from "./work";
-import { blank, count, cur, curSchool, dirty, E, type Item, items, limitOf, load, pickSchool, retry, save, saved, schools, SPLIT, splitParts, text, toSave } from "./essaystate";
+import { blank, count, cur, curSchool, dirty, E, type Item, items, left, limitOf, load, openLoad, pickSchool, retry, save, saved, schools, SPLIT, splitParts, text, toSave, unsaved } from "./essaystate";
 import { failView, loadingView } from "./loading";
 import { schoolChips, schoolTabs, statusChips, statusOf } from "./essayschools";
 import { sidePane } from "./essayside";
@@ -23,9 +23,11 @@ import "./essay.css";
 import { grow } from "../../shared/ui/textbox";
 import { saveState } from "../../shared/ui/save_state";
 import { live } from "lit-html/directives/live.js";
+import { keyed } from "lit-html/directives/keyed.js"; // 문항 목록이 바뀌면 고르기 칸을 새로 그림(안 그러면 고른 문항 이름이 빈칸으로 보임)
 import { layoutAnnots, mayMove, movedNote, pickQuote, segsOf } from "./annot_layout";
 import { annotField, annotSync } from "./annot_field";
 import { UNASSIGNED } from "./fowords";
+import { leftBox } from "./essayleft";
 import { admCrumb, admList } from "./crumb";
 import { stuHead } from "./stuhead";
 import { copyLink } from "./scilist";
@@ -50,10 +52,8 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   const off = workOffPage(app, sid, tid);
   if (off) return off;
   // 앞 학생 요청이 아직 안 끝났어도 이 학생 요청을 바로 보낸다(불러오는 열쇠 = 등록 번호, 검수 Es150)
-  if ((E.tid !== tid || (!E.data && !E.err)) && E.loadingTid !== tid) {
-    if (E.tid && E.tid !== tid && dirty()) return otherDirty(app, tid);
-    void load(app, tid);
-  }
+  if (E.tid && E.tid !== tid && E.loadingTid !== tid && dirty()) return otherDirty(app, tid);
+  openLoad(app, tid, "edit");
   const d = E.data;
   if (E.err && E.tid === tid) return failView(app, "자소서를 열 수 없습니다", E.err, () => retry(app, tid));
   if (d && d.track_id === tid && d.student.id !== sid) return html`${head({ crumb: admCrumb(app), title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.
@@ -72,12 +72,12 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     tabs: essayTabs(app, sid, tid), tab: "essay",
     // 저장 표시(공용): 저장한 뒤 다시 고치면 '저장됨'을 지운다(아래 안내 띠가 '저장하지 않은 고친 글'을 알림)
     save: ed ? saveState(E.st === "saved" && dirty() ? "" : E.st, { detail: E.stMsg, retry: E.st === "failed" ? () => void save(app) : undefined }) : nothing,
-    primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !dirty()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장"}</button>` : undefined,
+    primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !unsaved()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장"}</button>` : undefined,
     actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>보기·인쇄</a>
       ${ed && open ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 자소서를 씁니다" @click=${() => void copyLink({ track_id: tid })}>학생 링크 복사</button>` : nothing}
       ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}`, // [최종 제출 반려]는 머리가 아니라 최종 제출 안내 띠 안(머리 단추가 다섯이면 [저장하기]가 둘째 줄로 내려감 — 원장님 지적 12-23)
   })}<div class="content">
-    ${callouts(app, open)}
+    ${callouts(app, open)}${leftBox(left(), (x) => { delete (x.what ? E.fbs : E.texts)[x.key]; app.redraw(); })}
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); app.redraw(); })}
     ${it ? html`<div class="ps-grid">${editPane(app, it, ed && open)}${sidePane(app, it, ed && open, admin)}</div>`
       : html`<div class="card"><div class="empty">${curSchool() ? html`${curSchool()!.name}의 자소서 문항이 아직 없습니다. ${qSetupGo(app)}`
@@ -111,9 +111,9 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   const moved = movedAnnots(it, shown);
   return html`<div class="card ps-main" aria-label="자소서 쓰는 칸"><div class="cb">
     <div class="ps-row">
-      <select class="sel" aria-label="문항" .value=${it.key} @change=${(e: Event) => { E.key = (e.target as HTMLSelectElement).value; E.hist = ""; E.sel = null; app.redraw(); }}>
+      ${keyed(all.map((i) => i.key).join(), html`<select class="sel" aria-label="문항" .value=${it.key} @change=${(e: Event) => { E.key = (e.target as HTMLSelectElement).value; E.hist = ""; E.sel = null; app.redraw(); }}>
         ${all.map((i) => html`<option value=${i.key} ?selected=${i.key === it.key}>${i.old ? `(지금 문항에 없음) [${i.school}] ${i.label}` : `${i.school} · ${i.label}`}${E.texts[i.key] !== undefined && E.texts[i.key] !== saved(i.key) ? " (고침)" : ""}</option>`)}
-      </select>
+      </select>`)}
       ${history(app, it, canEdit)}
     </div>
     ${q?.content ? html`<div class="ps-prompt">${q.content}</div>` : it.old ? html`<div class="ps-prompt note">지금 지원학교가 아닌 학교(${it.school})에 썼던 글입니다.</div>` : nothing}

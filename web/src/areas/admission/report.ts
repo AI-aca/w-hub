@@ -23,6 +23,7 @@ import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
 import { swapTo } from "./bigview";
 import { dgHead, dgStu, noPicDeep, TERM_CHECKS } from "./dgframe";
+import { cameBack, newSeen } from "../../shell/fresh";
 
 export type Mode = "parent" | "teacher" | "admin";
 const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "선생님용", admin: "관리자용" };
@@ -54,8 +55,7 @@ interface Resp {
   report: Rep;
 }
 
-const R = { key: "", data: null as Resp | null, err: "", busy: "", stop: null as (() => void) | null };
-
+const R = { key: "", data: null as Resp | null, err: "", busy: "", stop: null as (() => void) | null, seen: newSeen() };
 async function load(app: App, did: number, mode: Mode): Promise<void> {
   const key = `${did}/${mode}`;
   try { const d = noPicDeep(await api<Resp>("admReport", { diagnosis_id: did, mode })); if (R.key === key) { R.data = d; R.err = ""; } } catch (e) { if (R.key === key) R.err = errMsg(e); }
@@ -89,8 +89,8 @@ const fileName = (s: Resp["student"], stage: Stage, mode: Mode) => `[진단 결�
 /** 지금 열쇠(진단·종류)의 결과표를 부른다(바뀌면 앞 요청을 기다리지 않음 — 늦게 온 앞 응답은 load 가 버림) */
 const NO_ADMIN = "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 관리자에게 권한을 요청하세요.";
 function ensure(app: App, did: number, mode: Mode): void {
-  const key = `${did}/${mode}`;
-  if (R.key === key) return;
+  const key = `${did}/${mode}`, back = cameBack(R.seen);
+  if (R.key === key) { if (back && R.data) void load(app, did, mode); return; } // 다시 열면 보이던 것은 둔 채 새로 받음
   R.stop?.(); Object.assign(R, { key, data: null, err: "", busy: "", stop: null });
   // 관리자용은 관리 권한만 — 서버도 같은 말로 막지만 요청을 보내기 전에 화면이 먼저 알린다
   if (mode === "admin" && !can(app, "admission", "admin")) { R.err = NO_ADMIN; return; }

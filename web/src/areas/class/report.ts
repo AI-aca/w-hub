@@ -32,6 +32,7 @@ import { viewTabs } from "./inner";
 import { admTable, goodNone, hasK, kName, type KP, kpiCls, kRounds, kSeg, mockTable, NOV, novSheet, type Plan, type Rep, type Resp } from "./report_paper";
 import { type Send, SEL_FIT, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
+import { cameBack, newSeen } from "../../shell/fresh";
 
 
 const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false };
@@ -70,6 +71,7 @@ function planOf(r: Rep): Plan[] {
   return out.filter(Boolean);
 }
 
+const SEEN = newSeen();
 async function load(app: App, key: string, classId: number, k: KP): Promise<void> {
   const same = R.key === key; // 같은 반·차수를 다시 불러올 때는 지금 화면을 그대로 둔다
   R.key = key; R.dirty = weeklyDirty.n; if (!same) R.data = null; R.err = "";
@@ -96,6 +98,7 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   EVC.cls = c.id;
   const kq: KP = kPart === "nov" ? NOV : Number(kPart) || 0;
   const key = `${S.termId}:${c.id}:${kq}`;
+  if (cameBack(SEEN, "report")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
   if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
   if (R.data && R.key === key && hasK(R.data) && !extraOk(R.data.k) && E.key !== `${S.termId}:${R.data.k}`) void loadExtra(app, R.data.k);
   const d = R.key === key ? R.data : null;
@@ -330,6 +333,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   EVC.cls = c.id;
   const kq: KP = kPart === "nov" ? NOV : Number(kPart) || 0;
   const key = `${S.termId}:${c.id}:${kq}`;
+  if (cameBack(SEEN, "send")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
   if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
   const d = R.key === key ? R.data : null;
   const to = (cid: number, k: KP = 0) => go(app.ws, "class", String(S.termId), "reportsend", String(cid), ...kSeg(k));

@@ -5,7 +5,7 @@ import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { stillHere } from "../../shared/core/sturoute";
 import type { App } from "../../shell/app";
-import { cameBackStale, freshStart, newFresh } from "../../shell/fresh";
+import { cameBack, cameBackStale, freshStart, newFresh, newSeen } from "../../shell/fresh";
 import type { AiBlock } from "./ailock";
 
 export type Stage = "A" | "B" | "C" | "ALL";
@@ -109,14 +109,18 @@ export async function loadList(app: App): Promise<void> {
 }
 
 /** 학생 한 명 화면을 연다(다른 학생이면 상태를 비우고 새로 받음) — 생기부 진단·점수 근거·자소서·면접 탭이 같이 씀(탭 줄·머리의 입시 관리 표시가 이 값을 봄) */
+const SEEN = newSeen();
 export function openStudent(app: App, id: string): void {
-  if (D.id === id) return;
+  const back = cameBack(SEEN);
+  // 같은 학생으로 돌아옴: 보이던 것은 둔 채 뒤에서 새로 받는다(그사이 다른 화면 · 다른 분이 올린 생기부 · 진단 결과)
+  if (D.id === id) { if (back && D.data) void loadStudent(app, id, true); return; }
   D.jobStop?.(); Object.assign(D, { id, data: null, err: "", diag: 0, diagData: null, job: null, jobStop: null, up: { open: false, stage: "", file: null, busy: "", err: "" } });
   void loadStudent(app, id);
 }
 
 // 늦게 온 앞 학생 응답은 버린다(검수 Es150 — 예전에는 앞 학생 자료·오류가 지금 학생 화면을 덮어 '불러오는 중'에 머물 수 있었음)
-export async function loadStudent(app: App, id: string): Promise<void> {
+// again = 돌아와서 뒤에서 다시 받기: 못 받아도 보이던 자료를 오류 화면으로 바꾸지 않는다(못 받은 것은 본문 위 실패 띠가 알림)
+export async function loadStudent(app: App, id: string, again = false): Promise<void> {
   D.id = id;
   try {
     const d = await api<StudentResp>("admStudent", { student_id: id });
@@ -127,7 +131,7 @@ export async function loadStudent(app: App, id: string): Promise<void> {
     const first = D.data.diagnoses[0]?.id ?? 0;
     if (!D.data.diagnoses.some((d) => d.id === D.diag)) { D.diag = first; D.diagData = null; }
     if (D.diag && D.diagData?.id !== D.diag) void loadDiag(app, D.diag);
-  } catch (e) { if (D.id !== id) return; if (!stillHere(id)) { D.id = ""; return; } D.err = errMsg(e); }
+  } catch (e) { if (D.id !== id) return; if (!stillHere(id)) { D.id = ""; return; } if (!again || !D.data) D.err = errMsg(e); }
   app.redraw();
 }
 
