@@ -1,0 +1,116 @@
+// 선택 목록에 없는 값이 말없이 들어가는 길을 알린다(고칠 것 틀56, 12-28): 문항 입력 여러 칸 붙여넣기 · 기록 가져오기 · 문항 리포트. 새 과목 칸(틀53)도 여기서 본다.
+//   막지는 않는다: 넣기 전에 한 번 묻고, 넣은 칸은 빨간 칸으로 남는다. 자료는 모두 지어낸 가상 자료(시험 DB). 사진은 SHOTS_DIR 아래 off_list/.
+import { execFileSync } from "node:child_process";
+import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
+import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
+import { resetDb } from "./fixtures";
+
+const expect = base.configure({ timeout: 30_000 });
+test.describe.configure({ mode: "serial", timeout: 300_000 });
+test.use({ viewport: { width: 1707, height: 897 } });
+const OWNER = "owner@test.kr", S: J = {}, YEAR = 2026, SCH = "가상목록중";
+const WS = [["yonsei", "B"], ["weiz", "A"]] as const;
+const shot = shooter("off_list");
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+const call = (rq: Parameters<typeof apiCall>[0], a: string, b: J, ws: string) => apiCall(rq, a, b, S.T, ws);
+const load = async (page: Page, path: string) => { await openAs(page, OWNER, path, 90_000); await page.setViewportSize({ width: 1707, height: 897 }); };
+const pick = async (page: Page, ws: string) => {
+  await page.getByLabel("센터", { exact: true }).selectOption({ label: S[ws].name }).catch(() => {});
+  await page.getByLabel("학년도", { exact: true }).selectOption(String(YEAR));
+  const sc = page.getByLabel("학교", { exact: true });
+  await sc.selectOption((await sc.locator("option", { hasText: SCH }).getAttribute("value"))!);
+  await page.getByLabel("학년", { exact: true }).selectOption({ label: "2학년" });
+  await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click();
+};
+const paste = (page: Page, text: string) => page.evaluate((t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, text);
+
+test.beforeAll(async () => {
+  test.setTimeout(300_000);
+  resetDb();
+  sql(`update core.workspace_areas set ready = true where area in ('analysis', 'scores_naesin')`);
+  const rq = await rqNew.newContext();
+  S.T = await token(rq, OWNER, "원장");
+  for (const [ws] of WS) {
+    const c = ((await call(rq, "me", {}, ws)).centers as J[]).find((x) => x.workspace_id === ws)!;
+    S[ws] = { cid: c.id, name: c.name };
+    await call(rq, "naesinSubjectSave", { center_id: c.id, name: "수학", layout: "basic", sort: 10 }, ws);
+    sql(`insert into org.schools (workspace_id, center_id, name, level) values ('${ws}', ${c.id}, '${SCH}', '중')`);
+    for (const [kind, names] of [["difficulty", ["상", "중", "하"]], ["form", ["객관식", "서답형"]]] as const) await call(rq, "anaCodesSave", { kind, subject: "수학", level: "중", names }, ws);
+    const school = ((await call(rq, "naesinPick", { area: "analysis" }, ws)).schools as J[]).find((s) => s.name === SCH)!.id;
+    const id = S[ws].paper = (await call(rq, "anaEnsure", { school_id: school, school_year: YEAR, subject: "수학", grade: 2, semester: 1, period: "중간" }, ws)).id;
+    for (const n of [1, 2, 3]) await call(rq, "anaRowAdd", { id, values: { no: String(n), form: "객관식", difficulty: "중", content: `가상 문항 ${n}` }, client_key: `off-${ws}-${n}` }, ws);
+  }
+  await rq.dispose();
+});
+
+for (const [ws, nm] of WS) test(`여러 칸 붙여넣기 · 문항 리포트(작업공간 ${nm}): 목록에 없는 값은 어느 줄인지 보이고 묻고, 넣으면 빨간 칸 · 있는 값만이면 묻지 않음`, async ({ page }) => {
+  await load(page, `/#/${ws}/naesin/qinput`);
+  await pick(page, ws);
+  const at = (i: number) => page.locator(`select[data-gr="${i}"][aria-label*="난이도"]`);
+  const ask = page.getByRole("dialog", { name: "목록에 없는 값이 있습니다" }), out = page.locator("td.ai-out");
+  await expect(at(2)).toHaveValue("중"); await expect(out).toHaveCount(0);
+  // 원래 되던 길: 목록에 있는 값만이면 묻지 않고 바로 들어감
+  await at(0).focus(); await paste(page, "상\n하\n상");
+  await expect(at(1)).toHaveValue("하"); await expect(page.getByText("3칸을 붙여넣어 저장했습니다")).toBeVisible(); await expect(ask).toHaveCount(0);
+  // 목록에 없는 값: 취소면 하나도 안 들어감
+  await at(0).focus(); await paste(page, "중\n아주어려움\n7.5점");
+  await expect(ask).toContainText("붙여넣는 3칸 가운데 2칸은 선택 목록에 없는 값");
+  await expect(page.getByTestId("paste-odd")).toContainText("2번째 줄 난이도 ‘아주어려움’"); await expect(page.getByTestId("paste-odd")).toContainText("3번째 줄 난이도 ‘7.5점’");
+  await shot(page, `붙여넣기_묻기_${nm}`);
+  await ask.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(ask).toHaveCount(0); await expect(at(0)).toHaveValue("상"); await expect(at(1)).toHaveValue("하"); await expect(out).toHaveCount(0);
+  // 그래도 넣기: 적힌 그대로 들어가고 그 칸만 빨갛게, 새로 고쳐도 남음
+  await at(0).focus(); await paste(page, "중\n아주어려움\n7.5점");
+  await ask.getByRole("button", { name: "그래도 넣기" }).click();
+  await expect(at(1)).toHaveValue("아주어려움"); await expect(at(2)).toHaveValue("7.5점"); await expect(at(0)).toHaveValue("중"); await expect(out).toHaveCount(2);
+  await shot(page, `붙여넣기_빨간칸_${nm}`);
+  await page.reload(); await expect(at(1)).toHaveValue("아주어려움"); await expect(out).toHaveCount(2);
+  // 문항 리포트: 목록에 없는 값이 든 문항 수(종이에는 없음)
+  await page.goto(`/#/${ws}/naesin/qreport`);
+  await expect(page.getByTestId("rep-odd")).toContainText("목록에 없는 값이 든 문항 2개");
+  await shot(page, `리포트_알림_${nm}`);
+  // 목록에 있는 값으로 고치면 빨간 칸과 알림이 없어짐
+  await page.goto(`/#/${ws}/naesin/qinput`);
+  await at(1).selectOption("상"); await expect(out).toHaveCount(1); await at(2).selectOption("하"); await expect(out).toHaveCount(0);
+  await expect(page.getByText(/자동 저장됨/).first()).toBeVisible();
+  await page.goto(`/#/${ws}/naesin/qreport`);
+  await expect(page.getByTestId("rep-what")).toBeVisible(); await expect(page.getByTestId("rep-odd")).toHaveCount(0);
+});
+
+for (const [ws, nm] of WS) test(`기록 가져오기(작업공간 ${nm}): 선택 목록에 새로 더해지는 값을 미리 보기와 확인 창에 보임 · 취소면 그대로 · 실행하면 목록에 더해짐(전과 같음)`, async ({ page }) => {
+  await load(page, `/#/${ws}/naesin/qsettings`);
+  const card = page.locator(".card").filter({ has: page.getByRole("heading", { name: "기록 가져오기" }) }), run = card.getByRole("button", { name: "가져오기 실행" }), d = page.getByRole("dialog", { name: "가져오기 실행" }), added = page.getByTestId("im-added");
+  const put = async (diffs: string[]) => {
+    const csv = [["학교", "학기", "중간/기말", "학년", "번호", "형태", "난이도", "문항 내용"], ...diffs.map((x, i) => [SCH, `${YEAR}학년도 1학기`, "기말", "2", String(i + 1), "객관식", x, `가상 기록 ${i + 1}`])].map((r) => r.join(",")).join("\n");
+    await card.locator("input[type=file]").setInputFiles({ name: "가상 수학 기록.csv", mimeType: "text/csv", buffer: Buffer.from("\ufeff" + csv) });
+    await card.getByRole("button", { name: "미리 보기" }).click();
+    await expect(run).toBeEnabled();
+  };
+  const codes = async () => ((await call(page.request, "anaCodes", {}, ws)).codes as J[]).filter((c) => c.kind === "difficulty" && c.subject === "수학" && c.level === "중").map((c) => c.name).sort();
+  await expect(card).toBeVisible({ timeout: 45_000 });
+  await put(["상", "매우어려움", "매우어려움"]);
+  await expect(added).toContainText("선택 목록에 새로 더해지는 값 1개"); await expect(added).toContainText("수학 중 난이도 ‘매우어려움’");
+  await card.scrollIntoViewIfNeeded(); await shot(page, `가져오기_미리보기_${nm}`);
+  await run.click(); await expect(d).toContainText("선택 목록에 새로 더해지는 값 1개: 수학 중 난이도 ‘매우어려움’");
+  await shot(page, `가져오기_확인창_${nm}`);
+  await d.getByRole("button", { name: "취소", exact: true }).click();
+  expect(await codes()).toEqual(["상", "중", "하"].sort());
+  await run.click(); await d.getByRole("button", { name: "가져오기", exact: true }).click();
+  await expect(card).toContainText("완료: 시험 1개, 문항 3개");
+  expect(await codes()).toEqual(["매우어려움", "상", "중", "하"].sort());
+  // 원래 되던 길: 목록에 있는 값만이면 알림이 없음(방금 더해진 값도 이제 목록에 있음)
+  await put(["상", "매우어려움"]); await expect(added).toHaveCount(0);
+  await run.click(); await expect(d).not.toContainText("새로 더해지는"); await d.getByRole("button", { name: "취소", exact: true }).click();
+});
+
+test("새 과목 추가(틀53): 저장하는 동안 칸이 잠겨 이어 친 글이 섞이거나 사라지지 않고, 끝나면 다음 과목을 바로 넣음", async ({ page }) => {
+  await load(page, "/#/weiz/naesin/qsettings");
+  const box = page.getByLabel("새 과목 이름"), subj = async () => ((await call(page.request, "naesinPick", { area: "analysis" }, "weiz")).subjects as J[]).map((x) => x.name);
+  await box.fill("가상국어");
+  await page.route("**/api", async (r) => { if (r.request().postData()?.includes("naesinSubjectSave")) await new Promise((z) => setTimeout(z, 1500)); await r.continue(); });
+  await page.getByRole("button", { name: "+ 과목 추가" }).click();
+  await expect(box).toHaveJSProperty("readOnly", true);
+  await box.focus(); await page.keyboard.type("가상사회"); await expect(box).toHaveValue("가상국어"); // 잠긴 칸이라 이어 친 글이 붙지 않음
+  await expect(box).toHaveValue("", { timeout: 15_000 }); await expect(box).toHaveJSProperty("readOnly", false);
+  expect(await subj()).toContain("가상국어");
+});
