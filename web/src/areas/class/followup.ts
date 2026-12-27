@@ -66,7 +66,7 @@ function openLogs(app: App, key: string, name: string, L: Fu[], after: () => voi
       { key: "date", label: "날짜", fit: true, value: (f) => f.on_date, cell: (f) => html`<span class="nw">${md(f.on_date)}</span>` },
       { key: "kind", label: "종류", fit: true, value: (f) => f.kind, cell: (f) => html`<span class="nw">${f.kind}</span>` },
       { key: "subj", label: "과목", fit: true, value: (f) => subjName(f.subject_id) || "-" },
-      { key: "body", label: "내용", wrap: true, left: true, value: (f) => f.body },
+      { key: "body", label: "내용", wrap: true, mid: true, value: (f) => f.body },
       { key: "by", label: "쓴 사람", fit: true, value: (f) => f.staff_name || "-" },
       ...(act ? [{ key: "del", label: "삭제", act: true, value: () => "", cell: (f: Fu) => mine(f)
         ? html`<button class="btn sm" aria-label=${`${md(f.on_date)} ${f.kind} 기록 삭제`} ?disabled=${DEL.busy} @click=${() => del(f, redraw)}>삭제</button>` : "-" }] : []),
