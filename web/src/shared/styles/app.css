@@ -377,8 +377,8 @@ table.g thead tr.mx th{background:var(--mock-soft);color:var(--mock);font-weight
 table.g thead tr.av th{background:var(--th-plain);color:var(--mute);font-weight:600}
 table.g .fx{position:sticky;background:var(--panel);z-index:1}
 table.g thead .fx{z-index:3;background:var(--th-plain)}
-/* 오른쪽 끝에 붙는 단추 칸(진도 표의 [고치기]): 칸이 많아 옆으로 넘기는 표에서도 늘 보임 — 상자 오른쪽 끝 흐림 띠(z 3) 위로 */
-table.g .fx.end{z-index:4;box-shadow:-1px 0 0 var(--line)} table.g thead .fx.end{z-index:5}
+/* 오른쪽 끝에 붙는 단추 칸(진도 표의 [고치기]): 칸이 많아 옆으로 넘기는 표에서도 늘 보임 — 붙은 칸을 덮지 않게 상자 오른쪽 끝 흐림 띠는 끔 */
+table.g .fx.end{box-shadow:inset 1px 0 0 var(--line)} :is(.tbox,.gridwrap):has(.fx.end)[data-more*="r"]::after{display:none}
 table.g td.c{text-align:center}
 table.g td.inp{padding:0;width:52px}
 table.g td.inp input{width:100%;height:calc(var(--row) - 1px);border:0;text-align:center;background:transparent;outline:0;font-variant-numeric:tabular-nums}
