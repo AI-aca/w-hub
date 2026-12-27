@@ -54,3 +54,26 @@ test("문항 · 커트라인 붙여넣기: 표 오른쪽 밖으로 넘친 칸을
   await page.reload();
   await expect(page.getByLabel("수학 3번 배점", { exact: true })).toHaveValue("5");
 });
+
+// 조사 일꾼이 누른 차례 그대로(고칠 것 틀62). 앞뒤 사진은 같은 자리(그 표 · 알림 · 물음 창이 한 화면에)
+test("틀62: 커트라인 이름 칸에 다섯 칸 · 수학 9번 배점 칸에 다섯 칸짜리 두 줄 → 넘친 칸을 보이고 묻고, 빼고 넣으면 들어갈 칸만", async ({ page }) => {
+  const id = (await S.call("mockCreate", { school_year: 2026, round: 2, title: "가상 넘침 모의" })).id, g = await S.call("mockGet", { id });
+  await S.call("mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2026, round: 2, title: g.exam.title, date: "2026-11-14", conv: g.exam.conv, memo: "", areas: g.exam.areas, in_mock_total: true,
+    cutoffs: [{ name: "가상하나고", math: 30, sci: 20 }], items: { math: Array.from({ length: 9 }, (_, i) => ({ no: String(i + 1), area: S.area, max: 10 })), sci: [] } });
+  const now = async () => { const x = await S.call("mockGet", { id }); return { math: x.items.math.map((q: J) => [q.no, q.max]).slice(8), cut: x.cutoffs.map((c: J) => [c.name, c.math, c.sci]) }; };
+  await openAs(page, OWNER, `/#/weiz/mock/${id}/settings`, 90_000);
+  const ask = page.getByRole("dialog", { name: "표 밖으로 넘친 칸이 있습니다" }), at = async (label: string) => { const c = page.getByLabel(label, { exact: true }); await expect(c).toBeVisible(); await c.evaluate((x) => x.scrollIntoView({ block: "center" })); };
+  await at("커트라인 1 이름");
+  await paste(page, "커트라인 1 이름", "넘침학교\t20\t10\t99\t98");
+  await page.waitForTimeout(2500); await shot(page, "틀62_1_커트라인");
+  await expect(ask).toContainText("2칸은 표 오른쪽 끝을 넘어");
+  await expect(page.getByTestId("paste-over")).toContainText("1번째 줄 ‘99’"); await expect(page.getByTestId("paste-over")).toContainText("1번째 줄 ‘98’");
+  await ask.getByRole("button", { name: "빼고 붙여넣기" }).click();
+  await expect.poll(async () => (await now()).cut).toEqual([["넘침학교", 20, 10]]);
+  await at("수학 9번 배점");
+  await paste(page, "수학 9번 배점", "5\t가\t나\t다\t라\n6\t마\t바\t사\t아");
+  await page.waitForTimeout(2500); await shot(page, "틀62_2_문항");
+  await expect(ask).toContainText("8칸은 표 오른쪽 끝을 넘어");
+  await ask.getByRole("button", { name: "빼고 붙여넣기" }).click();
+  await expect.poll(async () => (await now()).math.map((x: J) => x[1])).toEqual([5, 6]);
+});
