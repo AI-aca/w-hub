@@ -80,7 +80,10 @@ async function clash(c: Clash): Promise<void> {
   await expect(cell).toBeFocused();
   await shot(me, `${c.name}_1_쓰는중`);
   await cell.blur();
-  await expect(dlgOf(me)).toContainText(c.theirs, LOAD);
+  await expect(dlgOf(me)).toContainText(`다른 분이 넣은 값: ${c.theirs}`, LOAD);
+  await expect(dlgOf(me), "어느 화면이든 같은 글").toContainText(`내가 넣은 값: ${c.mine}`);
+  await expect(me.locator(".hsave .savest"), "고르기 전에는 저장됨이 아님").toHaveText("저장 안 됨");
+  await expect(me.locator("#toasts .toast:not(.out)", { hasText: "반영했습니다" }), "창과 같은 일의 알림 없음").toHaveCount(0);
   await expect(tipOf(me)).toBeHidden();
   await conflictLook(me, dlgOf(me), c.keep);
   await shot(me, `${c.name}_2_저장`);

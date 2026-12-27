@@ -11,7 +11,7 @@ import { drafts } from "../../../shared/ui/drafts";
 import { calm, cursorIn, cursorTo, idleSave } from "../../../shared/ui/row_carry";
 import { saveState } from "../../../shared/ui/save_state";
 import { ask, errMsg, openChoice, toast } from "../../../shared/ui/ui";
-import { askConflict } from "../../../shared/ui/conflict";
+import { askCell } from "../../../shared/ui/conflict";
 import { type App, can } from "../../../shell/app";
 import { busy, dropRow, examId, keyOf, loadList, loadMarks, loadSheet, myRev, N, putRow, type Row, saving } from "./state";
 
@@ -155,9 +155,9 @@ function theirs(r: Row, f: Field): string {
 async function conflict(q: Q, r: CellRes): Promise<void> {
   if (r.deleted) { toast(`다른 분이 ${label(r.row)} 학생 줄을 삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.`, "bad"); dropRow(q.aid); q.app.redraw(); return; }
   putRow(r.row); q.app.redraw();
-  const t = theirs(r.row, q.field), mine = q.field === "school_id" || q.field === "student_id" ? "내가 고른 값" : q.raw || "빈칸";
-  const a = await askConflict(`${r.row.by_name || r.row.updated_by || "다른 분"}이(가) ${label(r.row)} 학생의 ${FIELD_KO[q.field]}을(를) "${t || "빈칸"}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
-    { mine: `내 값(${mine})으로 바꾸기`, keep: `${t || "빈칸"} 그대로 두기` });
+  const mine = q.field === "school_id" ? N.boot?.schools.find((s) => String(s.id) === q.raw)?.name ?? "내가 고른 학교" : q.field === "student_id" ? "내가 고른 학생" : q.raw;
+  const a = await askCell({ who: r.row.by_name || r.row.updated_by, what: `${label(r.row)} ${FIELD_KO[q.field]}`, theirs: theirs(r.row, q.field), mine });
+  q.app.redraw(); // 머리의 저장 표시
   if (a) await saveCell(q.app, q.aid, q.field, q.raw);
 }
 

@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { auditPrint } from "./print_audit";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { noMarginBoxes } from "./print_engines";
 import { audit } from "./uiux_audit";
@@ -225,7 +225,16 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await page.getByRole("button", { name: "선생님 잠금" }).click();
   const ld = dlg(page, "선생님 잠금");
   await ld.getByLabel(/학생에게 보일 메모/).fill("가상 잠금 메모");
+  // 잠그지 못하면 창이 닫히지 않고 까닭이 보이며 쓴 메모가 남음 → 그대로 다시 누르면 잠김
+  const no = (r: Route) => (r.request().postData() ?? "").includes('"admEssayLock"') ? r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 잠금 실패" }) }) : r.fallback();
+  await page.route("**/*", no);
   await ld.getByRole("button", { name: "잠그기" }).click();
+  await expect(ld.getByRole("alert")).toBeVisible();
+  await expect(ld.getByLabel(/학생에게 보일 메모/)).toHaveValue("가상 잠금 메모");
+  await shot(page, "02_잠금_실패");
+  await page.unroute("**/*", no);
+  await ld.getByRole("button", { name: "잠그기" }).click();
+  await expect(ld).toHaveCount(0);
   await expect(page.locator(".toast").last()).toContainText("잠갔습니다.");
   await expect(page.locator(".head")).toContainText("선생님 잠금");
   await expect(page.locator(".head"), "그림 글자 없음(항목 170)").not.toContainText("🔒");

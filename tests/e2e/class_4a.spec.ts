@@ -89,7 +89,7 @@ test("시간표: 반 칸은 칸 저장(학기 전체를 다시 받지 않음 —
   await expect(dlg(page), "시간표 칸 창 위에 충돌 창").toHaveCount(2);
   await expect(conflictBox(page), "창 위에 겹치는 충돌 창은 고르기 창(확인 창 종류, 뼈대 9절)").toHaveClass(/\bconfirm\b/);
   const again = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "classTerm");
-  await conflictBox(page).getByRole("button", { name: "내 값으로 바꾸기" }).click();
+  await conflictBox(page).getByRole("button", { name: /^내 값.*으로 바꾸기$/ }).click();
   await expect(dlg(page)).toHaveCount(0);
   await (await again).finished(); // 다시 받기가 끝난 뒤에 다음 칸을 저장(도중에 저장하면 규칙대로 한 번 더 받음 — save_walk_class_tt)
   await expect(page.locator("table.tt tbody")).toContainText("보강 안내");
@@ -136,8 +136,9 @@ test("진도: 칸 길(field·from) · 충돌 창 그대로 두기 · Enter 로 �
   await cell.fill("내 진도");
   await cell.blur();
   await expect(conflictBox(page)).toContainText("다른 분 진도");
-  await expect(page.locator(".hsave .savest.bad")).toHaveCount(0); // 고를 일이지 저장 실패가 아님
+  await expect(page.locator(".hsave .savest.bad"), "고르기 전에는 저장되지 않은 것").toHaveText("저장 안 됨");
   await conflictBox(page).getByRole("button", { name: "그대로 두기" }).click();
+  await expect(page.locator(".hsave .savest.bad"), "고른 뒤에는 저장 실패로 남지 않음").toHaveCount(0);
   await expect(cell).toHaveValue("다른 분 진도");
   // Enter: 아래 칸이 없으면(마지막 주차) 칸을 벗어나 저장
   const bRes = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "currSave");
@@ -196,7 +197,7 @@ test("반편성: 한국어 칸 이름 · 학생 상세 링크 · 칸 길 저장 
   await ga.getByLabel("가상학생가 메모").blur();
   await expect(conflictBox(page)).toContainText("다른 분 메모");
   const noteRes = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "rosterSave");
-  await conflictBox(page).getByRole("button", { name: "내 값으로 바꾸기" }).click();
+  await conflictBox(page).getByRole("button", { name: /^내 값.*으로 바꾸기$/ }).click();
   await noteRes;
   await expect(savest(page)).toHaveText("저장됨");
   await page.reload();

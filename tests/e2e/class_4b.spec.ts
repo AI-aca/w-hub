@@ -317,7 +317,7 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   await ta.press("Tab");
   await expect(conflictBox(page)).toContainText("다른 분 총평");
   const again = res(page, "reportTextSave");
-  await conflictBox(page).getByRole("button", { name: "내 값으로 바꾸기" }).click();
+  await conflictBox(page).getByRole("button", { name: /^내 값.*으로 바꾸기$/ }).click();
   await again;
   await expect(savest(page)).toHaveText("저장됨");
   const sent = got.filter((b) => b.action === "reportTextSave");

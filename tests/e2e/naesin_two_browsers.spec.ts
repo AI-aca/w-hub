@@ -95,7 +95,7 @@ test("① 내신 성적 입력: 같은 학생 점수를 두 화면에서 동시�
   // 1회: 진 쪽이 [그대로 두기] → 먼저 저장된 값으로 모두 같음
   quiet.on = true;
   const a = await race(pages, cell, ["70", "75"]);
-  await expect(a.dlg).toContainText(`"${a.theirs}"`);
+  await expect(a.dlg).toContainText(`다른 분이 넣은 값: ${a.theirs}`);
   await shot(a.loser, "D1_내신점수_두화면_충돌창");
   await a.dlg.getByRole("button", { name: /그대로 두기$/ }).click();
   await expect(cell(a.loser)).toHaveValue(a.theirs);
@@ -133,21 +133,21 @@ test("② 기출 분석 문항 입력: 같은 문항 내용을 두 화면에서 
   const cell = (p: Page) => p.locator(".main").getByLabel("1번째 줄 문항 내용");
   for (const p of pages) { await openPaper(p); await expect(cell(p)).toHaveValue("처음 문항"); }
   const a = await race(pages, cell, ["A 가 고친 문항", "B 가 고친 문항"]);
-  await expect(a.dlg).toContainText(`"${a.theirs}"`);
+  await expect(a.dlg).toContainText(`다른 분이 넣은 값: ${a.theirs}`);
   await shot(a.loser, "D1_문항입력_두화면_충돌창");
   await a.dlg.getByRole("button", { name: "그대로 두기" }).click();
   await expect(cell(a.loser)).toHaveValue(a.theirs);
   await expect(cell(a.winner)).toHaveValue(a.theirs);
   expect(await qContent(request)).toBe(a.theirs);
   const b = await race(pages, cell, ["A 가 또 고침", "B 가 또 고침"]);
-  await b.dlg.getByRole("button", { name: "내 값으로 바꾸기" }).click();
+  await b.dlg.getByRole("button", { name: /^내 값.*으로 바꾸기$/ }).click();
   await expect.poll(() => qContent(request)).toBe(b.mine);
   await expect(cell(b.loser)).toHaveValue(b.mine);
   // 문항 입력은 5초 새로 받기가 없다(설계) — 이긴 쪽 화면은 옛 값을 보이고 있으나, 그 옛 값을 바탕으로 고치면 덮어쓰지 않고 충돌 창이 뜬다
   await expect(cell(b.winner)).toHaveValue(b.theirs);
   await cell(b.winner).fill("옛 화면에서 고침");
   await cell(b.winner).blur();
-  await expect(conflictDlg(b.winner)).toContainText(`"${b.mine}"`);
+  await expect(conflictDlg(b.winner)).toContainText(`다른 분이 넣은 값: ${b.mine}`);
   await conflictDlg(b.winner).getByRole("button", { name: "그대로 두기" }).click();
   await expect(cell(b.winner)).toHaveValue(b.mine);
   expect(await qContent(request)).toBe(b.mine);
@@ -183,12 +183,12 @@ test("③④ 내신 설정: 선택 목록·학원 표시 이름을 두 화면에
 
   const nm = (p: Page) => p.locator(".main").getByLabel("학원 표시 이름");
   const c = await race(pages, nm, ["동시 학원 A", "동시 학원 B"]);
-  await expect(c.dlg).toContainText(`"${c.theirs}"`);
+  await expect(c.dlg).toContainText(`다른 분이 넣은 값: ${c.theirs}`);
   await c.dlg.getByRole("button", { name: "그대로 두기" }).click();
   expect(await displayName(request)).toBe(c.theirs);
   await expect(nm(c.loser)).toHaveValue(c.theirs);
   const d = await race(pages, nm, ["동시 학원 C", "동시 학원 D"]);
-  await d.dlg.getByRole("button", { name: "내 이름으로 바꾸기" }).click();
+  await d.dlg.getByRole("button", { name: /^내 값.*으로 바꾸기$/ }).click();
   await expect.poll(() => displayName(request)).toBe(d.mine);
   await expect(nm(d.loser)).toHaveValue(d.mine);
   await close();

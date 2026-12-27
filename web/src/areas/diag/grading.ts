@@ -10,7 +10,7 @@ import { api } from "../../shared/core/api";
 import { SECTION_KO } from "../../shared/core/diag_calc";
 import { table, type Col, type TableState } from "../../shared/ui/table";
 import { busyFlag, errMsg, openSheet, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
-import { moreNote } from "../../shared/ui/typed_more";
+import { MORE, moreNote } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
 import { condBar, head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
@@ -96,7 +96,9 @@ async function gradeDialog(app: App, id: number): Promise<void> {
     if (!r) return;
     for (const [k, v] of at) if (edit.get(k) === v) edit.delete(k);
     one = r; more = !r.conflict && Object.keys(scores()).length > 0; void load(app);
-    if (r.conflict) toast("그사이 다른 분이 이 채점을 고쳤습니다. 다시 불러온 값을 보고 다시 해 주세요.", "bad"); else toast(msg, "ok");
+    if (r.conflict) toast("그사이 다른 분이 이 채점을 고쳤습니다. 다시 불러온 값을 보고 다시 해 주세요.", "bad");
+    else if (more) toast(MORE.replace("저장했습니다.", msg.endsWith(".") ? msg : `${msg}.`), "warn"); // 남은 것이 있으면 초록 알림을 내지 않음
+    else toast(msg, "ok");
   };
   const save = async (redraw: () => void, confirm: boolean) => {
     err = ""; more = false;
