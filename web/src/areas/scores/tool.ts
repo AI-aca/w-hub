@@ -29,7 +29,7 @@ export function fixNo(v: V): string {
 export const normCenter = (v: V): string => { const t = String(v ?? "").replace(/\s+/g, ""); return t !== "센터" ? t.replace(/센터$/, "") : t; };
 
 /** 안 본 것을 적은 글(빈칸이 맞음 — 묻지 않고 수만 알림) */
-const ABSENT = /^(결시|미응시|불참|결석|미제출|[-–—ㅡ.]+)$/;
+const ABSENT = /^(결시|미응시|불참|결석|미제출|[-–—\u3161\u1173.]+)$/; // \u1173 = 전각을 반각으로 바꾸면 한글 ㅡ 가 이 글자가 됨
 /** 점수 · 배점 · 커트라인 칸 하나 읽기. blank = 안 봄으로 적은 글, bad = 읽지 못한 글(둘 다 값은 빈칸) */
 export function readCell(x: V): { v: Num; blank?: boolean; bad?: boolean } {
   if (typeof x === "number") return Number.isFinite(x) ? { v: x } : { v: null, bad: true };
