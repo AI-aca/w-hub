@@ -93,7 +93,7 @@ test("모의고사 설정 커트라인: 점수를 고치고 바로 붙여넣기"
 });
 
 test("기출 문항 입력: 문항 내용을 고치고 바로 두 줄 붙여넣기", async ({ page, request }) => {
-  const rows = async () => ((await call(request, "anaGet", { id: S.paper })).questions as J[]).map((q) => q.content);
+  const rows = async () => ((await call(request, "anaGet", { school_id: S.school, school_year: YEAR, subject: "수학", grade: 2, semester: 1, period: "중간" })).questions as J[]).map((q) => q.content);
   await openAs(page, "owner@test.kr", `/#/weiz/naesin/qinput`, 60_000);
   await page.getByLabel("학년도", { exact: true }).selectOption(String(YEAR));
   await page.getByLabel("학교", { exact: true }).selectOption(String(S.school));
