@@ -243,7 +243,7 @@ export async function saveQCell(app: App, qid: number, f: QField, raw: string, b
   if (!row || !E.paper?.id) return;
   const k = cKey(qid, f), v = raw.trim();
   if (before === undefined && v === (row[f] ?? "") && !PQ.has(k)) { D.drop(k); app.redraw(); return; }
-  const q: Q = { key: k, app, qid, field: f, label: `${row.no || "문항"} ${fieldLabel(f)}`, raw: v, before: PQ.current(k)?.before ?? before ?? String(row[f] ?? ""), ...PQ.stamp(), exam: E.paper.id, fails: 0 };
+  const q: Q = { key: k, app, qid, field: f, label: `${row.no || "문항"} ${fieldLabel(f)}`, raw: v, before: PQ.current(k)?.before ?? before ?? D.from(k) ?? String(row[f] ?? ""), ...PQ.stamp(), exam: E.paper.id, fails: 0 };
   if (!PQ.has(k)) D.sending(k);
   E.pend++; app.redraw();
   try {
@@ -255,7 +255,7 @@ export async function saveQCell(app: App, qid: number, f: QField, raw: string, b
 
 /** 시험 칸(작성자·총평·비고) 자동 저장 */
 export async function savePaperField(app: App, f: PaperField, raw: string): Promise<void> {
-  const v = raw.trim(), cur = E.paper?.[f] ?? "", k = cKey(0, f);
+  const v = raw.trim(), cur = E.paper?.[f] ?? "", k = cKey(0, f), from = D.from(k) ?? cur; // from = 쓰기 시작할 때 보이던 글
   if (v === cur && !PQ.has(k) && !unsent.has(k)) { D.drop(k); app.redraw(); return; }
   // 다시 그리기 전에 쓴 글을 '보내는 중'으로 붙잡는다(시험 만들기 anaEnsure 보다도 먼저) — 전에는 붙잡기 전에 그려 커서가 떠난 칸이
   //   빈 값으로 돌아갔고(잠깐 깜빡임), 새 시험 만들기가 실패하면 쓴 총평이 그대로 사라졌다(총괄 12-23 ④)
@@ -265,7 +265,7 @@ export async function savePaperField(app: App, f: PaperField, raw: string): Prom
   let sent = false;
   try {
     const id = await ensurePaper(app);
-    const q: Q = { key: k, app, qid: 0, field: f, label: fieldLabel(f), raw: v, before: PQ.current(k)?.before ?? cur, ...PQ.stamp(), exam: id, fails: 0 };
+    const q: Q = { key: k, app, qid: 0, field: f, label: fieldLabel(f), raw: v, before: PQ.current(k)?.before ?? from, ...PQ.stamp(), exam: id, fails: 0 };
     sent = true;
     const s = await PQ.send(q);
     if (s === "ok") { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; void loadMarks(app, true); void loadList(app, true, false); }

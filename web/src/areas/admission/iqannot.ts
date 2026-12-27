@@ -99,7 +99,7 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
     try {
       const r = await api<{ id: number; ver: number }>("admIqAnnotSave", a ? body : { ...body, client_key: KEYS.of(body) }); // 새 첨삭은 다시 보내기 열쇠(항목 128)
       if (!a) KEYS.done(body);
-      A.st = "saved"; kept = more();
+      kept = more(); A.st = kept ? "" : "saved";
       if (!kept) dlg.close();
       toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok");
       if (!a) A.sel = null;

@@ -97,16 +97,22 @@ export function naesinSave(app: App) {
 export async function saveCell(app: App, aid: number, f: Field, raw: string): Promise<void> {
   const r = N.sheet?.rows.find((x) => x.id === aid);
   if (!r) return;
-  const key = cellKey(aid, f), v = clean(f, raw);
-  if (f === "score") BAD.delete(key);
+  const key = cellKey(aid, f), v = clean(f, raw), bad = f === "score" ? BAD.get(key) : undefined;
+  if (bad) BAD.delete(key);
   CARRY.drop(key);
   if (v === shown(r, f) && !RQ.has(key)) { D.drop(key); app.redraw(); return; }
-  await sendCell(cellQ(app, examId(), r, f, v, RQ.stamp()));
+  await sendCell(cellQ(app, examId(), r, f, v, RQ.stamp(), bad));
 }
 const clean = (f: Field, raw: string) => (f === "teacher_name" ? raw.replace(/\s+/g, "") : raw.trim());
-function cellQ(app: App, exam: number, r: Row, f: Field, v: string, st: { tok: string; ws: string }): Q {
+/** 고치기 전 값 = 쓰기 시작할 때 이 칸에 보이던 값(쓰는 동안 다른 분이 바꿔 새로 실려 온 값이 아니라). 틀린 점수라 안 저장된 칸이면 그때 저장돼 있던 값 */
+function fromOf(r: Row, f: Field, key: string, bad?: { raw: string; base: string }): string | number | null {
+  const d = D.from(key), g = f === "grade_at" && d ? r.level + d : d, t = bad && g === bad.raw ? bad.base : g; // 학년 칸은 숫자만 그린다(저장된 값은 '중2')
+  if (t === undefined || t === shown(r, f)) return before(r, f);
+  return f === "score" ? (t === "" ? null : Number(t)) : f === "school_id" ? Number(t) : t;
+}
+function cellQ(app: App, exam: number, r: Row, f: Field, v: string, st: { tok: string; ws: string }, bad?: { raw: string; base: string }): Q {
   const key = `${exam}:${r.id}:${f}`;
-  return { key, app, aid: r.id, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: (RQ.current(key)?.before as string | number | null | undefined) ?? before(r, f), ...st, exam, fails: 0 };
+  return { key, app, aid: r.id, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: (RQ.current(key)?.before as string | number | null | undefined) ?? fromOf(r, f, key, bad), ...st, exam, fails: 0 };
 }
 async function sendCell(q: Q): Promise<void> {
   const { key, app } = q;
