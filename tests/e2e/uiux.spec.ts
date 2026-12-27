@@ -448,10 +448,11 @@ for (const role of ROLES) {
 test("권한: 선생님에게 관리 화면이 열리지 않음(원장과 다른 화면으로 넘어감)", () => {
   expect(new Set(results.map((r) => r.role)).size, "앞의 화면 점검 세 개가 먼저 돌아야 함").toBe(3);
   const at = (role: string, screen: string) => results.find((r) => r.role === role && r.screen === screen && r.width === 1440)?.ident;
-  // 선생님 = 수업 열람·평가 입력 → 평가 설정·수업 설정·모의고사 설정·분석 설정·관리 메뉴는 원장 화면과 달라야 한다
-  for (const s of ["23_수업_rules", "25_수업_setup", "36_모의_settings", "54_분석_settings", "60_관리_users", "61_관리_org", "62_관리_logs"]) {
+  // 선생님 = 수업 열람·평가 입력 → 평가 설정·수업 설정·분석 설정·관리 메뉴는 원장 화면과 달라야 한다. 모의고사 설정은 입력 권한부터 열린다(12-28)
+  for (const s of ["23_수업_rules", "25_수업_setup", "54_분석_settings", "60_관리_users", "61_관리_org", "62_관리_logs"]) {
     expect(at("선생님", s), `${s}: 선생님에게 원장과 같은 화면이 열림`).not.toBe(at("원장", s));
   }
+  expect(at("선생님", "36_모의_settings"), "모의고사 설정은 선생님(입력)에게도 열림").toBe(at("원장", "36_모의_settings"));
   // 관리자(원장 아님)도 관리 메뉴는 열리지 않는다
   for (const s of ["60_관리_users", "61_관리_org", "62_관리_logs"]) expect(at("관리자", s), `${s}: 관리자에게 관리 화면이 열림`).not.toBe(at("원장", s));
 });
