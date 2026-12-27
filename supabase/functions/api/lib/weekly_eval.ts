@@ -67,7 +67,8 @@ export interface Input {
 
 export interface Comp {
   attendance: number; textbook: number; attitude: number; activity: number | null; homework: number | null; test: number | null; mock: number | null;
-  nt: number; ded: number; total: number; actN: number;
+  /** behN = 태도 지적 횟수(점수에서 되돌려 세지 않게 횟수 그대로 — 1회에 빼는 점수는 기준마다 다름) */
+  nt: number; ded: number; total: number; actN: number; behN: number;
   /** 비율에서 뺀 항목(값이 없는 항목). 엑셀 기록표 방식에서는 늘 빈 목록 */
   off: string[];
 }
@@ -191,7 +192,7 @@ export function evaluate(inp: Input) {
         attendance: Math.max(0, 100 - pt.abs * abs - pt.late * late), textbook: Math.max(0, 100 - pt.book * a.bookBy.size), attitude: Math.max(0, 100 - pt.beh * a.beh) /* 태도 지적은 횟수대로(원장님 확정 12-20 — 2회면 6점) */,
         homework: sheet || a.hw.length ? hwScore(a.hw, rules.hw_scale) : null, activity: byCount ? Math.min(100, pt.act * a.actCnt) : sheet || a.act.length ? gradeScore(a.act) : null, test: testV,
         mock: bySubj ? subMock : sheet || n ? r.mock100 : null,
-        nt: a.nt, ded: 0, total: 0, actN: byCount ? a.actCnt : a.act.length, off: [],
+        nt: a.nt, ded: 0, total: 0, actN: byCount ? a.actCnt : a.act.length, behN: a.beh, off: [],
       };
       // 기록표 과목종합 = D×0.05 + F×0.05 + H×0.1 + S×0.15 + AD×0.05 + AG×0.25 + AJ×0.35 — 비율 합이 100 이고 뺀 항목이 없으면 같은 식·같은 차례
       let sw = 0, sv = 0;

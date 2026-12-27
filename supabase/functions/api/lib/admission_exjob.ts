@@ -10,7 +10,7 @@ import { errLog } from "./errlog.ts";
 import { fail } from "./util.ts";
 import { log } from "./audit.ts";
 import { download, sha256Bytes } from "./storage.ts";
-import { aiKey, geminiJson, geminiPdf, missingPrompts, type PromptKey, promptsOf } from "./admission_ai.ts";
+import { aiKey, geminiJson, geminiPdf, missingPrompts, PARSE_AI, type PromptKey, promptsOf } from "./admission_ai.ts";
 import { STAGES } from "./admission_score.ts";
 import { AREA } from "./admission_scope.ts";
 import { applyKeep, EX_DOC_MIN, EXEMPLAR_BUCKET, type ExItem, exItemsOf, exRowsToAdd, keepList, keepTargets } from "./admission_exemplar.ts";
@@ -32,7 +32,7 @@ export async function exParse(ws: string, fileId: number, by: string, until: num
     const prep = await db(async (tx) => {
       const [r] = await tx`select storage_bucket, storage_path from admission.exemplar_files where id = ${fileId} and workspace_id = ${ws}`;
       if (!r?.storage_path) fail("원본 PDF가 없어 글자로 바꿀 수 없습니다.");
-      const key = await aiKey(tx), p = await promptsOf(tx, ws, ["pdf"]);
+      const key = await aiKey(tx, "ex_pdf"), p = await promptsOf(tx, ws, ["pdf"]);
       if (!key) fail("AI 키가 없습니다.");
       if (!p.pdf) fail("AI 지시문이 아직 없습니다(PDF 글자 바꾸기).");
       return { bucket: String(r.storage_bucket), path: String(r.storage_path), key: key!, prompt: p.pdf! };
@@ -64,7 +64,7 @@ export async function exExtract(ws: string, fileId: number, until: number): Prom
       left join admission.record_files rf on rf.id = f.record_file_id where f.id = ${fileId} and f.workspace_id = ${ws}`;
     const text = String(r?.parsed_text ?? "");
     if (text.trim().length < EX_DOC_MIN) fail("바꾼 글자가 너무 짧아(200자 미만) 사례를 뽑을 수 없습니다. 원본 PDF를 확인해 주세요.");
-    const key = await aiKey(tx), p = await promptsOf(tx, ws, EX_KEYS);
+    const key = await aiKey(tx, "ex_score"), p = await promptsOf(tx, ws, EX_KEYS);
     if (!key) fail("AI 키가 없습니다.");
     const miss = missingPrompts(p, EX_KEYS);
     if (miss.length) fail(`AI 지시문이 아직 없습니다(${miss.join(", ")}).`);
@@ -84,12 +84,12 @@ export async function exExtract(ws: string, fileId: number, until: number): Prom
 /** ③ 두 번째 거르기(지시문 ex_keep 이 있을 때만, 실패해도 거르지 않고 계속 — 원본과 같음) → 겹치지 않는 것만 바로 저장 */
 export async function exSave(ws: string, fileId: number, by: string, until: number, r0: Record<string, unknown>): Promise<Record<string, unknown>> {
   const cand = (Array.isArray(r0.cand) ? r0.cand : []) as ExItem[];
-  const prep = await db(async (tx) => ({ key: await aiKey(tx), tpl: (await promptsOf(tx, ws, ["ex_keep"])).ex_keep ?? "" }));
+  const prep = await db(async (tx) => ({ key: await aiKey(tx, "ex_keep"), tpl: (await promptsOf(tx, ws, ["ex_keep"])).ex_keep ?? "" }));
   let items = cand, plainDropped = 0, keep = "skipped";
   const t = keepTargets(cand);
   if (prep.tpl && prep.key && t.length) {
     try {
-      const { data } = await geminiJson(prep.key, `${prep.tpl}\n\n${keepList(t)}`, until);
+      const { data } = await geminiJson(prep.key, `${prep.tpl}\n\n${keepList(t)}`, until, PARSE_AI);
       const k = applyKeep(cand, data, t.length);
       items = k.items; plainDropped = k.plainDropped; keep = "done";
     } catch (e) { errLog("admExKeep", e); keep = "failed"; }
