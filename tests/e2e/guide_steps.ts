@@ -177,8 +177,8 @@ async function seedNaesin(rq: APIRequestContext, tk: string, ids: string[]): Pro
   const key = { school_id: S.sc[NS.m1], school_year: NS.year, subject: NS.subject, grade: 2, semester: 1, period: "중간" };
   const st = await call(rq, tk, "anaStamp", key);
   await call(rq, tk, "anaSave", { ...key, base: st.ver, author: "가상 선생", comment: "", questions: [
-    { no: "1", form: "객관식", qtype: "계산", unit: "[중2] 수와 식", difficulty: "중", content: "가상 문항 1" },
-    { no: "2", form: "서술형", qtype: "추론", unit: "[중2] 수와 식", difficulty: "상", content: "가상 문항 2" }] });
+    { no: "1", form: "객관식", qtype: "계산", unit: "[중2] 수와 식 (22개정)", difficulty: "중", content: "가상 문항 1" },
+    { no: "2", form: "서술형", qtype: "추론", unit: "[중2] 수와 식 (22개정)", difficulty: "상", content: "가상 문항 2" }] });
 }
 
 /** 일일보고 가상 자료(작업공간 B, 그림 d-*): 시작 기준값(2026-03-01) + 3월 두 주에 줄 몇 개. 오늘 날의 줄은 단계에서 넣는다 */
