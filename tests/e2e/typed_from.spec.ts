@@ -192,8 +192,8 @@ test("모의고사 설정: 5초 넘겨 쓰는 동안 다른 분이 같은 배점
   await close();
 });
 
-test("내신 성적 입력: 10초 넘겨 쓰는 동안 다른 분이 같은 점수를 고침", async ({ browser, request }) => {
-  test.setTimeout(120_000);
+test("내신 성적 입력: 10초 넘겨 쓰는 동안 다른 분이 같은 점수를 고침 · 학년 · 상태 고르기는 묻지 않고 저장", async ({ browser, request }) => {
+  test.setTimeout(180_000);
   const { me, other, close } = await two(browser);
   for (const p of [me, other]) await p.goto(`/#/weiz/naesin?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`);
   const g = async () => (await call(request, "naesinExamGet", { id: S.naesin })).rows[0].score;
@@ -205,6 +205,23 @@ test("내신 성적 입력: 10초 넘겨 쓰는 동안 다른 분이 같은 점�
   await cell.fill("90"); await cell.blur();
   await expect.poll(g, LOAD).toBe(90);
   await expect(dlgOf(me)).toHaveCount(0);
+  // 고르기 칸: 학년은 숫자만 그리고 저장된 값은 '중2' — 혼자 고르면 묻지 않고 저장(전에 한 번 거짓 충돌이 났음), 다른 분이 바꾼 값이 실려 온 뒤 골라도 그대로 저장
+  const row = async () => (await call(request, "naesinExamGet", { id: S.naesin })).rows[0] as J;
+  const grade = (p: Page, now: string) => p.getByLabel(`겹침중 ${now} 가상내신 학년`);
+  await grade(me, "중2").selectOption("3");
+  await expect.poll(async () => (await row()).grade_at, LOAD).toBe("중3");
+  await expect(grade(other, "중3")).toHaveValue("3", LOAD);
+  await grade(other, "중3").selectOption("2");
+  await expect(grade(me, "중2")).toHaveValue("2", LOAD);
+  await grade(me, "중2").selectOption("1");
+  await expect.poll(async () => (await row()).grade_at, LOAD).toBe("중1");
+  const st = me.getByLabel("겹침중 중1 가상내신 상태"), was = await st.inputValue();
+  await st.focus();
+  const to = (await st.locator("option").evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value))).find((v) => v !== was)!;
+  await st.selectOption(to);
+  await expect.poll(async () => (await row()).status || "정상", LOAD).toBe(to);
+  await expect(dlgOf(me)).toHaveCount(0);
+  await expect(me.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await close();
 });
 
