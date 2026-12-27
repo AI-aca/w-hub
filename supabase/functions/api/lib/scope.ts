@@ -43,6 +43,15 @@ export function hhmm(v: unknown): string {
   return s;
 }
 
+/** 시작 · 끝 시각: 둘 다 있으면 끝이 시작보다 늦어야 한다(같아도 안 됨). 하나라도 비면 보지 않음 — 화면 state.ts badTimes 와 같은 규칙 */
+export function timesIn(start: string, end: string, where = ""): void {
+  if (start && end && end <= start) fail(`${where}끝 시각(${end})은 시작 시각(${start})보다 늦어야 합니다.`, 400, "bad_order");
+}
+/** 시작 · 끝 날짜: 둘 다 있으면 끝이 시작보다 이르면 안 된다(하루짜리는 됨) — 화면 state.ts badDates 와 같은 규칙 */
+export function datesIn(start: string | null, end: string | null): void {
+  if (start && end && end < start) fail(`끝나는 날(${end})이 시작일(${start})보다 이릅니다.`, 400, "bad_order");
+}
+
 export function ymdDate(v: unknown): string {
   const s = str(v, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s + "T00:00:00Z"))) fail("날짜가 올바르지 않습니다.");
