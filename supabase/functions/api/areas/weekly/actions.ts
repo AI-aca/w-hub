@@ -378,7 +378,7 @@ export default [
       if (r0.own !== true) return { ok: true, rules: r0, own_terms: await ownTerms(tx, t.course_id) };
       if (JSON.stringify(ruleSet({ points: was.points, ...((body.from ?? {}) as Record<string, unknown>) })) !== JSON.stringify(was)) fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 다시 불러온 뒤 적용해 주세요.", 409, "conflict");
       await tx`delete from class.term_rules where term_id = ${t.id}`;
-      await log(tx, me.email, "학기 평가 규칙 삭제", { course_id: t.course_id, term_id: t.id, was }, ws, "scores_weekly");
+      await log(tx, me.email, "학기 평가 규칙 삭제", { course_id: t.course_id, term_id: t.id }, ws, "scores_weekly");
       const now = await rules(tx, t.course_id, t.id);
       await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "rules", kind: "delete", field: "*", before: was, after: ruleSet(now), label: TERM_LABEL }]);
       return { ok: true, rules: now, own_terms: await ownTerms(tx, t.course_id) };
