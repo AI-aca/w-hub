@@ -115,8 +115,9 @@ test("관리 대상 › 최근 기록: 칸에는 가장 최근 한 건과 누를
   await expect(texts(page).first(), "창에서는 다 보임").toHaveText("가상 아주 긴 조치 글 ".repeat(20).trim());
   await shots(page, "6_긴글창");
   await lines(page).first().getByRole("button").click();
-  const q = await ask2(page).evaluate((e) => ({ cut: e.scrollWidth > e.clientWidth, h: e.clientHeight, line: parseFloat(getComputedStyle(e).lineHeight) }));
-  expect(q.cut && q.h < q.line * 1.5, "긴 글은 한 줄에서 줄임").toBe(true);
+  const q = await ask2(page).evaluate((e) => ({ cut: e.scrollWidth > e.clientWidth, h: e.clientHeight, line: e.previousElementSibling!.clientHeight })); // line = 바로 위 한 줄짜리 물음 글의 높이(창 안의 line-height 는 normal 이라 숫자가 아님)
+  expect(q.cut, `긴 글은 줄임 ${JSON.stringify(q)}`).toBe(true);
+  expect(q.h, "한 줄").toBeLessThan(q.line * 1.5);
   await shots(page, "7_긴글삭제확인");
 });
 
