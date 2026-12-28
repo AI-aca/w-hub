@@ -1,6 +1,7 @@
 // 실전특강 과정·학기 고르기(화면 뼈대 2절 · 7절 차례 6): 메뉴 전체에 걸치는 고르기라 왼쪽 목록 위 칸에 둔다(입시 학년도와 같은 자리).
 //   왼쪽이 접히면(1099px 아래·접기) 화면 조건 줄 맨 앞에 같은 칸이 나온다. 화면마다 조건 줄에는 그 화면에만 뜻이 있는 것(반·회차 등)만.
 //   고른 학기는 주소의 <학기 id> 로 남아 화면을 옮겨도 이어진다(#/<작업공간>/class/<학기 id>/<화면>). 과정은 학기에서 정해진다.
+import { josa } from "../../shared/core/josa";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { go, href, keepQ, parseRoute } from "../../shared/core/route";
@@ -65,7 +66,7 @@ export const setupHref = (app: App, courseId = S.courseId): string =>
   href(app.ws, "class", S.termId && courseId === S.courseId ? String(S.termId) : courseId ? `c${courseId}` : "0", "setup");
 /** 빈 자리 뒤에 붙이는 다음 할 일(2절 표 7): 설정 권한이면 [실전특강 설정] 링크, 아니면 요청 안내 — setupLink 와 같은 말 */
 export const setupGo = (app: App, what: string): TemplateResult => (can(app, "class", "admin")
-  ? html` <a href=${setupHref(app)}>실전특강 설정</a>에서 ${what}을 넣습니다.` : html` 관리자에게 요청하세요.`);
+  ? html` <a href=${setupHref(app)}>실전특강 설정</a>에서 ${josa(what, "을")} 넣습니다.` : html` 관리자에게 요청하세요.`);
 /** 빈 자리에서 그 단계 화면(지금 학기의 screen — 날짜별 회차 detail · 주간 기록 week · 학생·반편성 roster)으로 가는 링크. 학기가 없으면 글만 */
 export const termGo = (app: App, screen: string, label: string): TemplateResult => (S.termId
   ? html`<a href=${href(app.ws, "class", String(S.termId), screen)}>${label}</a>` : html`${label}`);

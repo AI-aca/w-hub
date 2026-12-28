@@ -1,4 +1,6 @@
 // 공용 도구: 오류, 입력 정리, 해시, 토큰
+import { josa } from "./josa.ts";
+
 export class Fail extends Error {
   /** extra = 거절 응답에 덧붙일 값(화면이 쉬운 말을 쓰게 — 예: 그날 반 이름). ok·error·code 는 덮지 못함 */
   constructor(message: string, public status = 400, public code = "bad_request", public extra?: Record<string, unknown>) {
@@ -14,7 +16,7 @@ export const fail = (msg: string, status = 400, code = "bad_request"): never => 
  *  없어도 되는 인자는 numOpt(null·undefined·'' 이면 null). */
 export function numIn(v: unknown, what: string, min = 1): number {
   const n = typeof v === "number" ? v : typeof v === "string" && /^\s*-?\d+\s*$/.test(v) ? Number(v) : NaN;
-  if (!Number.isSafeInteger(n) || n < min) fail(`${what}이(가) 올바르지 않습니다.`);
+  if (!Number.isSafeInteger(n) || n < min) fail(`${josa(what, "이")} 올바르지 않습니다.`);
   return n;
 }
 export const numOpt = (v: unknown, what: string, min = 1): number | null => (v == null || v === "" ? null : numIn(v, what, min));
@@ -24,7 +26,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  *  없어도 되는 인자는 uuidOpt(null·undefined·'' 이면 null). */
 export function uuidIn(v: unknown, what: string): string {
   const s = typeof v === "string" ? v.trim() : "";
-  if (!UUID_RE.test(s)) fail(`${what}이(가) 올바르지 않습니다.`);
+  if (!UUID_RE.test(s)) fail(`${josa(what, "이")} 올바르지 않습니다.`);
   return s.toLowerCase();
 }
 export const uuidOpt = (v: unknown, what: string): string | null => (v == null || v === "" ? null : uuidIn(v, what));
@@ -49,11 +51,8 @@ export function str(v: unknown, max: number): string {
   return String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max);
 }
 
-/** 낱말 + 은/는: 끝 글자에 받침이 있으면 은(문항 내용은), 없으면 는(비고는). 한글로 끝나지 않으면 은(는) */
-export function eun(w: string): string {
-  const c = w.charCodeAt(w.length - 1) - 0xac00;
-  return w + (c < 0 || c > 11171 ? "은(는)" : c % 28 ? "은" : "는");
-}
+/** 낱말 + 은/는(문항 내용은 · 비고는) */
+export const eun = (w: string): string => josa(w, "은");
 
 /** 글자 수: 한글 자모 나뉨(맥 NFD)을 합친 뒤 코드포인트로 센다 — DB length() 와 같은 수(이모지 😀 = 1자, PR #80 검수 R-10) */
 export const chars = (s: string): number => [...s].length;
