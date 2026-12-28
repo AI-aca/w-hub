@@ -164,6 +164,31 @@ test("101 총평 · 실행 계획: 저장 중에 닫았다 열어(화면을 옮�
   }
 });
 
+test("101 학생 상세 1지망: 저장 중에 화면을 옮겼다 와도 고른 학교가 보임", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await openAs(page, "owner@test.kr", url(`dash/${S.cls}`), 45_000);
+  const see = async () => { await page.getByRole("link", { name: `${ONE} 평가 상세 보기`, exact: true }).click(); await expect(sel).toBeVisible(); };
+  const sel = page.locator("dialog.ev-sheet").getByLabel("1지망", { exact: true });
+  await see();
+  const h = await hold(page, "hopeSave"), v = await sel.locator("option").nth(1).getAttribute("value");
+  await sel.selectOption(v!);
+  await expect.poll(h.held).toBe(1);
+  await page.locator("dialog.ev-sheet").getByRole("button", { name: "닫기" }).first().click();
+  await move(page, `report/${S.cls}/1`);
+  await expect(page.getByRole("button", { name: ONE, exact: true })).toBeVisible();
+  await move(page, `dash/${S.cls}`);
+  await see();
+  await page.waitForTimeout(1500); // 다시 받은 자료(앞 값)까지 그려진 뒤
+  await shot(page, "101_5_지망_다시_연_때");
+  await expect.soft(sel, "보내는 중인 학교가 보임").toHaveValue(v!, { timeout: 3_000 });
+  await h.free();
+  await expect(sel).toHaveValue(v!);
+  await page.reload();
+  await expect(sel.or(page.getByRole("link", { name: `${ONE} 평가 상세 보기`, exact: true })).first()).toBeVisible();
+  if (!(await sel.isVisible())) await see();
+  await expect(sel, "새로 고쳐도 그대로").toHaveValue(v!);
+});
+
 test("76 안내 문구 틀 저장이 끝나기 전에 연 발송 기록: 저장이 끝나면 새 틀로 채워짐", async ({ page }) => {
   await page.setViewportSize({ width: 1707, height: 897 });
   await openAs(page, "owner@test.kr", url("setup"), 45_000);
