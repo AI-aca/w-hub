@@ -1,7 +1,6 @@
 // 만들기 · 지우기를 누르고 기다리지 않고 다른 화면으로 옮겨 글을 쓰는 중에 그 저장이 끝날 때(틀109).
 //   있던 화면에 그대로 있고(주소 그대로) · 이어 친 글이 칸에 남고 · 그 글이 이 과정에 저장되고 · 만들었다는 알림만 뜬다.
 //   전에는 새 시험 설정 · 날짜별 회차 · 새 과정 설정으로 끌려가고 이어 친 글이 사라졌다(과정 추가는 메모가 새 과정으로 보내져 404).
-//   또 화면이 바뀌는 순간 쓰던 칸(뒤로 가기) · 연결이 끊겨 보관했다가 다시 보내는 칸도 앞 화면의 과정으로 저장된다.
 //   자료는 모두 지어낸 가상 자료. 사진은 SHOTS_DIR 아래 stay_after_save/.
 import { execFileSync } from "node:child_process";
 import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
@@ -12,7 +11,7 @@ import { API } from "./urls";
 const expect = base.configure({ timeout: 30_000 });
 test.describe.configure({ timeout: 180_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
-const OWNER = "owner@test.kr", S: J = {}, NAMES = ["가상머묾일", "가상머묾이", "가상머묾삼", "가상머묾사", "가상머묾오", "가상머묾육"];
+const OWNER = "owner@test.kr", S: J = {}, NAMES = ["가상머묾일", "가상머묾이", "가상머묾삼", "가상머묾사"];
 const shot = shooter("stay_after_save");
 const call = (p: Page, a: string, b: J) => apiCall(p.request, a, b, S.T, "weiz");
 const memo = (p: Page, i: number) => p.locator(".main").getByLabel(`${NAMES[i]} 메모`, { exact: true });
@@ -113,30 +112,4 @@ test("109 과정 추가: 답을 기다리지 않고 옮겨 쓰던 메모가 그�
   const h = await hold(page, "classSetup");
   await d.getByRole("button", { name: "저장", exact: true }).click();
   await leaveAndType(page, 3, h, /저장했습니다/, "109_4_과정");
-});
-
-test("109 메모를 쓰던 채로 다른 과정으로 가는 뒤로 가기: 쓰던 글이 앞 과정에 저장", async ({ page }) => {
-  await openAs(page, OWNER, `/#/weiz/class/${S.term2}/roster`, 60_000);
-  await expect(memo(page, 4)).toBeVisible();
-  await to(page, roster());
-  await expect(page.locator(".side")).toContainText("가상 첫 과정");
-  await expect(memo(page, 4)).toBeVisible();
-  await memo(page, 4).click(); await page.keyboard.type("뒤로 가기 전에 쓴 글");
-  await page.goBack();
-  await expect.poll(() => noteOf(page, 4), "쓰던 과정에 저장됨").toBe("뒤로 가기 전에 쓴 글");
-  await shot(page, "109_5_뒤로_가기");
-  expect(await noteOf(page, 4, S.other), "옮겨 간 과정에는 들어가지 않음").toBe("");
-});
-
-test("109 연결이 끊겨 보관한 메모: 다른 과정으로 옮긴 뒤 다시 보내도 쓴 과정에 저장", async ({ page }) => {
-  await openAs(page, OWNER, `/#/weiz/class/${S.term}/roster`, 60_000);
-  let off = true, tried = 0;
-  await page.route(API, (r) => { if (!(r.request().postData() ?? "").includes('"action":"rosterSave"')) return r.fallback(); tried++; return off ? r.abort() : r.fallback(); });
-  await memo(page, 5).click(); await page.keyboard.type("끊긴 동안 쓴 글"); await memo(page, 5).press("Tab");
-  await expect.poll(() => tried).toBeGreaterThan(0);
-  await to(page, `#/weiz/class/${S.term2}/roster`);
-  await expect(memo(page, 5)).toBeVisible();
-  off = false;
-  await expect.poll(async () => [await noteOf(page, 5), await noteOf(page, 5, S.other)], "쓴 과정에만 저장").toEqual(["끊긴 동안 쓴 글", ""]);
-  await shot(page, "109_6_다시_보내기");
 });

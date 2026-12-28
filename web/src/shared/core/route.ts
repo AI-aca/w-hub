@@ -31,6 +31,23 @@ export function replaceHash(h: string): void {
   if (location.href !== oldURL) dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: location.href }));
 }
 
+/** 저장 · 받기를 기다린 뒤에 화면을 옮길 때(틀109): 누른 때 const here = onlyHere() 를 먼저 부르고, 답이 온 뒤 here(() => go(…)) 로 옮긴다.
+ *  누른 화면에 아직 있을 때만 옮긴다 — 기다리는 사이 다른 화면에서 글을 쓰던 분을 끌고 가지 않게(끌려가면 이어 친 글이 사라진다). 갔다가 돌아온 것도 떠난 것으로 본다.
+ *  돌려주는 값 = 아직 있는가(옮기는 것 말고 그 화면만의 일도 이것으로 가른다). 화면의 주소를 스스로 바꿔 적는 다시 받기(목록 등)보다 먼저 부른다.
+ *  whole = 주소의 조건(?…)까지 같아야 같은 화면(조건으로 갈래를 나누는 화면). 저장소 검사 nav-after-wait 가 이것을 거치지 않은 곳을 막는다 */
+export function onlyHere(whole = false): (move?: () => void) => boolean {
+  const at = () => (whole ? location.hash : location.hash.split("?")[0]), was = at(), n = hops;
+  return (move) => {
+    const ok = at() === was && hops === n;
+    if (ok) move?.();
+    return ok;
+  };
+}
+/** 화면(경로)을 옮긴 수 */
+let hops = 0;
+const pathOf = (u: string): string => (u.split("#")[1] ?? "").split("?")[0];
+globalThis.addEventListener?.("hashchange", (e) => { const x = e as HashChangeEvent; if (pathOf(x.oldURL) !== pathOf(x.newURL)) hops++; });
+
 /** 조건 글(빈 값은 뺀다). 주소에 적는 모양과 같다 */
 export const qStr = (q: Record<string, string | number>): string =>
   new URLSearchParams(Object.entries(q).filter(([, v]) => v !== "" && v !== 0).map(([k, v]) => [k, String(v)])).toString();
