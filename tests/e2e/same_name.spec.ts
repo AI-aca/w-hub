@@ -128,9 +128,10 @@ test("학교 칸: 정렬 · 엑셀 · 긴 학교 이름 · 좁은 화면 카드"
   expect(rows.slice(1).filter((x) => String(x[1]).startsWith("가상센터쌍")).map((x) => `${x[1]} ${x[2]}`).sort()).toEqual(S.cen.map((x: string) => `가상센터쌍 (${x}) 가상병중`).sort());
   // 긴 학교 이름: 칸 안에서 두 줄까지, 옆 칸을 덮거나 표가 넘치지 않음
   execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `update people.students set school_name = '가상한빛대학교사범대학부속중' where id = '${S.twin[3]}'`], { stdio: "inherit" });
+  await page.reload(); // 바꾼 학교 이름을 한 번만 새로 받는다
+  await expect(main.locator("[data-school]", { hasText: "가상한빛" })).toHaveCount(1);
   for (const [n, path] of P) {
     await page.goto(`/#/${S.wsA}/class/${S.term}/${path}`);
-    await page.reload();
     await expect(main.locator("[data-school]", { hasText: "가상한빛" })).toHaveCount(1);
     for (const width of [1280, 1707]) {
       await page.setViewportSize({ width, height: 897 });
