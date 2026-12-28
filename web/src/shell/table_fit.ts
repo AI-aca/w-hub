@@ -49,7 +49,7 @@ function fit(box: HTMLElement): void {
   box.classList.remove("fit-roll");
   if (box.closest(".paper")) {
     for (const t of box.querySelectorAll<HTMLTableElement>(":scope > table.t")) {
-      t.classList.remove("fit-wrap", "fit-tight", "fit-any");
+      t.classList.remove("fit-wrap", "fit-tight", "fit-lnk", "fit-any");
       for (const r of t.rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
     }
     return;
@@ -60,7 +60,7 @@ function fit(box: HTMLElement): void {
     const n = head.cells.length;
     const rows = [...t.rows].filter((r) => r.cells.length === n);
     for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
-    t.classList.remove("fit-wrap", "fit-tight", "fit-any");
+    t.classList.remove("fit-wrap", "fit-tight", "fit-lnk", "fit-any");
     if (t.querySelector("td[data-wrap]")) continue;
     const over = t.getBoundingClientRect().width > box.clientWidth + 1;
     if (!wide?.matches && over) continue;
@@ -77,6 +77,8 @@ function fit(box: HTMLElement): void {
       t.classList.add("fit-wrap");
       // 꺾고도 몇 px 넓으면(모의고사 순위별 정리 17칸) 여백을 8px 까지 줄인다(frame.css .fit-tight — 머리가 여러 줄인 표는 본문 칸이 위 12px 를 받지 못한다) — 표가 옆으로 조금 밀리지 않게
       if (t.getBoundingClientRect().width > box.clientWidth + 1) t.classList.add("fit-tight");
+      // 글자 폭이 넓은 글꼴 · 긴 이름(생기부 진단 1280, CI 에서 48px): dense 표는 글 링크('결과표 · 점수 근거')를 띄어쓰기에서 두 줄로 — 넘칠 때만
+      if (t.classList.contains("dense") && t.getBoundingClientRect().width > box.clientWidth + 1) t.classList.add("fit-lnk");
       // 띄어쓰기 없는 긴 이름(가상국제고등학교부설중학교)은 낱말 단위로는 꺾이지 않아 표가 카드 밖으로 나갔다(관리 센터·학교·강사 1280, 총괄 12-25) — 옆으로 밀 수 없는 상자에서만 본문 글을 글자 사이에서도 꺾는다
       if (t.getBoundingClientRect().width > box.clientWidth + 1 && getComputedStyle(box).overflowX === "visible") t.classList.add("fit-any");
       // 그래도 넓은 표(반 8개의 수업 현황 · 요일 틀 1280): 카드 밖으로 나가지 않게 이 상자 안에서 옆으로 넘긴다(frame.css .fit-roll — 첫 칸은 붙음). 넘길 수 있으니 글자 사이에서는 꺾지 않는다

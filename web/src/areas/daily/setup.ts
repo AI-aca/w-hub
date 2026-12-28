@@ -11,11 +11,12 @@
 //   다만 뒤에 마감한 달만 있으면 까닭(메모)은 고칠 수 있다(숫자가 그대로 — period.ts monthWhy).
 // 지난 날 숫자: 기준값을 넣거나 바꾸거나 지우면 그 날부터 다음 기준값 전날까지 모든 날·주·달의 학생수가 바뀐다 → 저장 전에 그 기간과 숫자를 보여 묻는다.
 //   진단비 기본 금액·비용 구분·유형 안내 글은 앞으로 넣는 줄에만 쓰인다(이미 넣은 줄의 금액·구분은 그대로) — 화면에 그렇게 적는다.
+import { nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import type { SaveSt } from "../../shared/ui/save_state";
 import { ask, errMsg, toast, ymd } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
-import { toBadCell } from "../../shared/ui/kept_text";
+import { toBadCell, whyNote } from "../../shared/ui/kept_text";
 import { type App, wsName } from "../../shell/app";
 import { closedWhy, monthWhy } from "./period";
 import { addDays, type Counts, type DayResp } from "./state";
@@ -42,7 +43,7 @@ const typedOf = (ks: string[]) => new Map(ks.map((k) => [k, DV.get(k)]));
 const dropSent = (was: Map<string, string | undefined>): void => { for (const [k, v] of was) if (DV.get(k) === v) DV.delete(k); };
 let pend = 0;
 /** 끊김·서버 오류로 저장하지 못한 일(칸마다 하나 — 같은 칸을 다시 보내면 바뀜). 값 = 보인 글·다시 보내기 */
-const failed = new Map<string, { msg: string; again: () => void; long?: true }>();
+const failed = new Map<string, { msg: string; again: () => void; long?: string }>();
 /** 내 저장 줄(앞 저장이 끝나야 다음을 보냄) */
 let chain: Promise<unknown> = Promise.resolve();
 addEventListener("beforeunload", (e) => { if (pend || failed.size) { e.preventDefault(); e.returnValue = ""; } });
@@ -83,13 +84,16 @@ export function setupRetry(): void {
  *  보내면 거절되고 칸이 앞 글로 돌아가 쓴 글이 사라졌다(틀104). key = 그 칸을 보낼 때의 이름(send 의 key). 줄이면 저절로 풀린다 */
 export function tooLong(app: App, key: string, what: string, raw: string, max: number): boolean {
   const n = [...raw.trim().normalize("NFC")].length, was = dropLong(key);
-  if (n > max) failed.set(key, { long: true, msg: `${what}: ${max.toLocaleString()}자까지입니다(지금 ${n.toLocaleString()}자)`, again: () => {} });
+  const long = `${max.toLocaleString()}자까지입니다(지금 ${n.toLocaleString()}자)`;
+  if (n > max) failed.set(key, { long, msg: `${what}: ${long}`, again: () => {} });
   if ((was || n > max) && !pend) settle("");
   if (was || n > max) app.redraw();
   return n > max;
 }
 /** 한도를 넘겨 남겨 둔 칸인지(다시 그려도 빨간 칸) · 그 표시를 지움(글을 줄였거나 그 줄을 뺌) */
-export const isLong = (key: string): boolean => failed.get(key)?.long === true;
+export const isLong = (key: string): boolean => !!failed.get(key)?.long;
+/** 그 칸 바로 아래에 두는 까닭(실전특강 · 학생 여러 명과 같은 모양) */
+export const longWhy = (key: string): TemplateResult | typeof nothing => { const w = failed.get(key)?.long; return w ? whyNote(`${w}.`) : nothing; };
 export const dropLong = (key: string): boolean => isLong(key) && failed.delete(key);
 /** 머리 저장 표시: 보내는 중이면 '저장 중', 아니면 남은 실패가 있으면 '저장 안 됨'(무엇이 남았는지), 없으면 ok 에 따라 */
 function settle(ok: SaveSt): void {

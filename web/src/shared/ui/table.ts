@@ -20,9 +20,12 @@ export interface Col<T> {
   act?: boolean;
   /** 센터 칸: 볼 수 있는 센터가 하나뿐인 계정에서는 그리지 않는다(soleCenter — 항목 117 총괄 msg_e5e7a4d3bfdf 2) */
   center?: boolean;
+  /** 머리 글자 끝의 괄호('점수 (목표 310)')를 한 덩어리로 — 칸이 좁아 꺾일 때 괄호 앞에서만 꺾인다 */
+  keep?: boolean;
   /** 머리 칸에 글자 대신 그릴 것(예: 고르기 칸 머리의 '모두 고르기' 체크 — 모의고사 성적표와 같은 꼴). 주면 그 머리는 눌러도 정렬하지 않는다. label 은 이름(aria)으로 남는다 */
   head?: TemplateResult;
 }
+const tail = (s: string) => { const i = s.lastIndexOf(" ("); return i < 0 ? s : html`${s.slice(0, i)} <span class="nw">${s.slice(i + 1)}</span>`; };
 export interface TableState { sort: string; desc: boolean }
 
 /** 표가 보이는 차례 그대로(정렬 칸·방향). 창의 [◀ 앞 학생]·[뒤 학생 ▶]처럼 표 바깥에서 같은 차례가 필요할 때 */
@@ -62,13 +65,13 @@ export function narrowIdx(heads: string[], keys: string[], redraw: () => void): 
   return narrowOrder(heads.map((h, i) => ({ key: h, i })), keys, redraw).map((c) => c.i);
 }
 
-export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string | TemplateResult; narrow?: string[]; wide?: boolean; label?: string; rowCls?: (r: T) => string }): TemplateResult {
+export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string | TemplateResult; narrow?: string[]; wide?: boolean; /** 꺾고 여백을 8px 로 줄여도 넓은 표: 이 표만 6px 까지(frame.css .dense) */ dense?: boolean; label?: string; rowCls?: (r: T) => string }): TemplateResult {
   const cols = narrowOrder(sole ? allCols.filter((c) => !c.center) : allCols, opt.narrow, opt.redraw);
   const sorted = sortRows(rows, cols, st);
   const click = (k: string) => { st.desc = st.sort === k ? !st.desc : false; st.sort = k; opt.redraw(); };
   // 표 상자(.tbox): 좁은 화면에서 이 상자 안에서만 옆으로 밀린다(화면_기준 4-3). 칸이 8개 이상이면 .many(1600 아래 칸 양옆 12px — 화면_기준 4-11)
-  return html`<div class="tbox"><table class=${["t", opt.wide ? "wide" : "", cols.length >= 8 ? "many" : ""].filter(Boolean).join(" ")} ?data-narrow=${!!opt.narrow?.length} aria-label=${opt.label ?? nothing}>
-    <thead><tr>${cols.map((c) => c.head ? html`<th class=${[c.fit ? "fit" : "", c.act ? "act" : ""].filter(Boolean).join(" ")} aria-label=${c.label}>${c.head}</th>` : html`<th @click=${() => click(c.key)} class=${[c.left || c.wrap ? "l" : "", c.wrap ? "w" : "", c.fit ? "fit" : "", c.act ? "act" : "", "sort"].filter(Boolean).join(" ")}>${c.label}${st.sort === c.key ? html` <span class="sort-ar">${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
+  return html`<div class="tbox"><table class=${["t", opt.wide ? "wide" : "", opt.dense ? "dense" : "", cols.length >= 8 ? "many" : ""].filter(Boolean).join(" ")} ?data-narrow=${!!opt.narrow?.length} aria-label=${opt.label ?? nothing}>
+    <thead><tr>${cols.map((c) => c.head ? html`<th class=${[c.fit ? "fit" : "", c.act ? "act" : ""].filter(Boolean).join(" ")} aria-label=${c.label}>${c.head}</th>` : html`<th @click=${() => click(c.key)} class=${[c.left || c.wrap ? "l" : "", c.wrap ? "w" : "", c.fit ? "fit" : "", c.act ? "act" : "", "sort"].filter(Boolean).join(" ")}>${c.keep ? tail(c.label) : c.label}${st.sort === c.key ? html` <span class="sort-ar">${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
     <tbody>${sorted.length ? sorted.map((r) => html`<tr class=${[opt.onRow ? "click" : "", opt.rowCls?.(r) ?? ""].filter(Boolean).join(" ")} tabindex=${opt.onRow ? "0" : nothing} @click=${() => opt.onRow?.(r)} @keydown=${(e: KeyboardEvent) => { if (opt.onRow && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); opt.onRow(r); } }}>
         ${cols.map((c) => html`<td class=${[c.num ? "num" : "", c.left ? "l" : "", c.fit ? "fit" : "", c.act ? "act" : ""].join(" ").trim()} data-wrap=${c.wrap ? (c.mid ? "mid" : "") : nothing}>${c.cell ? c.cell(r) : c.value(r) ?? ""}</td>`)}</tr>`)
       : html`<tr><td colspan=${cols.length} class="empty">${opt.empty ?? "자료가 없습니다."}</td></tr>`}</tbody>

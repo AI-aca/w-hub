@@ -300,13 +300,13 @@ function diagCols(app: App, target: number): Col<Row>[] {
     { key: "n", label: "학생", left: true, value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${isManage(r) ? nothing : html` <span class="chip" title="자소서·면접·합불·학생 링크는 하지 않음">${WORK_KO.record}</span>`}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
     // 진단 결과표는 학생 이름 바로 뒤(가장 많이 누르는 칸 — 원장님 결정 12-22 6번)
     { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? html`<a class="lnk" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>결과표 · 점수 근거</a>` : D) },
-    { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) },
-    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
+    { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) }, { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "d", label: "진단", value: (r) => r.last?.created_at ?? (r.files ? "1" : "0"),
       cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : r.files ? html`<span class="note">진단 전</span>` : html`<span class="note" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
-    { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? TERM_UP[r.last.stage] : D) },
-    { key: "p", label: `점수 (목표 ${target})`, num: true, value: (r) => r.last?.total ?? null,
-      cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${nt(r.last.total)}</b>${r.last.owner_ask ? html` ${askChip()}` : nothing}` : D) },
+    { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? nw(TERM_UP[r.last.stage]) : D) }, // 한 줄 — '1- / 2까지' 로 끊기지 않게
+    { key: "p", label: `점수 (목표 ${target})`, num: true, keep: true, value: (r) => r.last?.total ?? null,
+      cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${nt(r.last.total)}</b>` : D) },
+    { key: "ck", label: "확인", value: (r) => (r.last?.owner_ask ? 1 : null), cell: (r) => (r.last?.owner_ask ? askChip() : D) }, // 점수 칸에는 점수만 — 한 칸에 한 종류(요구 32)
     { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ blank: -1, fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
       cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : D) },
     { key: "up", label: "생기부 올리기", act: true, value: (r) => r.files, cell: (r) => (!r.files && ed && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : r.files && !r.last && ed && r.track_status === "active" ? reupLink(app, r) : D) },
@@ -392,7 +392,7 @@ function listMain(app: App, only = ""): TemplateResult {
       ${fo && iq ? asgErr(app) : nothing}
       ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}
       <div class="lst"><div class=${`card adm-list${iq ? ` iqc-${SL.iq || "both"}` : ""}`}>
-        ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, rowCls: sci && !fo && L.kind === "sci" ? (r) => (giftedOnly(r) ? "faded" : "") : undefined, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
+        ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, dense: cols.some((c) => c.key === "ck"), rowCls: sci && !fo && L.kind === "sci" ? (r) => (giftedOnly(r) ? "faded" : "") : undefined, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
           empty: all.length ? "조건에 맞는 학생이 없습니다." : slicedAway(() => base(false).length) || emptyYear(app) || (!newRegOk(app) ? "입시 학생이 없습니다. 입시 등록은 입시 입력 권한이 있는 선생님이 합니다." : `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.`) })}
       </div></div>
     </div>${listDialog(app, sortRows(shown, cols, L.tbl))}`;

@@ -372,7 +372,7 @@ export default [
       const label = strIn(body.week_label, 30, "주차 이름은"), first: Record<string, string> = {};
       for (const d of days) {
         const on = ymdDate(dates[d]);
-        if (new Date(on + "T00:00:00Z").getUTCDay() !== Number(d)) fail(`${on} 은(는) 요일이 맞지 않습니다.`);
+        if (new Date(on + "T00:00:00Z").getUTCDay() !== Number(d)) fail(`${on} 의 요일이 맞지 않습니다.`);
         first[d] = on;
       }
       const many = body.weeks != null && body.weeks !== "", weeks = many ? numMsg(body.weeks, WEEKS_BAD) : 1;

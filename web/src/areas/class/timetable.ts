@@ -6,6 +6,7 @@
 //   틈이 있으면 ver 를 받지 않고 학기를 새로 받는다. 줄 고치기 창은 409 뒤 쓴 값을 두고 '다른 분이 먼저 고쳤습니다 · 지금 값'을 보인 뒤 다시 [저장]하면 새 줄의 ver · 칸으로 보낸다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { josa } from "../../shared/core/josa";
 import { sendKeys } from "../../shared/core/resend";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
@@ -18,7 +19,7 @@ import { cf, head } from "../../shell/layout";
 import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD, badTimes } from "./state";
 import { saveCell } from "./tt_cell";
 import { rowBase } from "./rowbase";
-import { clearOk, delWhat } from "./own_ask";
+import { clearOk, delWhat, moveOk } from "./own_ask";
 import { classCond, condRow, setupGo, termGo } from "./cond";
 import { looseLine, mockDays, mockMarks, reviewCell, summaryMore } from "./tt_more";
 import { missing, noSubject, todoLine, todoPick, unlinkedNote, weekCell } from "./tt_todo";
@@ -111,6 +112,8 @@ function editSlot(app: App, s: Slot | null): void {
     ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} ${delWhat(app, (base.row() ?? s).cells)}`, "삭제")) await delRow(app, "slotDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => {
+      const r = base.row() ?? s, at = (x: { weekday: number; start_t: string; end_t: string }) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`;
+      if (r && !await moveOk(app, at(r), at(f), r.cells)) return;
       const b = { id: s?.id, ver: base.row()?.ver, ...f, ...(s ? {} : { cells: [] }) }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠 — 칸은 따로 저장)
       if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.", sent, told(redraw)))) { KEYS.done(b); close(); }
       else { base.settle(b.ver); redraw(); }
@@ -205,6 +208,8 @@ export function summaryMain(app: App): TemplateResult {
     ${ed ? html`<div class="note" style="margin-top:8px">칸을 누르면 과목·선생님을 고칩니다.</div>` : nothing}${summaryMore(app)}${courseTextCard(app, "tt_rules", "운영 원칙", "위클리테스트 · 결원 · 모의고사 점수 입력 담당 등 — 과정마다 한 칸", "timetable")}</div>`;
 }
 
+/** '3/7(토) 10:00~12:00' — 다른 분 칸이 든 회차의 날짜 · 시간이 바뀌는지 볼 때와 그 물음에 적는 글 */
+const whenOf = (x: { on_date: string; start_t: string; end_t: string }): string => `${dlabel(x.on_date)} ${x.start_t}~${x.end_t}`;
 function editSession(app: App, s: Session | null, kind: "class" | "holiday"): void {
   const f = { on_date: s?.on_date ?? "", start_t: s?.start_t ?? "", end_t: s?.end_t ?? "", week_label: s?.week_label ?? "", note: s?.note ?? "", important: s?.important ?? kind === "holiday", kind: s?.kind ?? kind, mock: s?.mock ?? false };
   const bad = () => f.kind === "class" && badTimes(f.start_t, f.end_t);
@@ -224,7 +229,7 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
   </div></div><div class="df">
     ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} ${delWhat(app, (base.row() ?? s).cells)}${s.mock ? ` ${EV} 회차라 이 회차의 회차별 만점도 함께 삭제됩니다.` : ""} 성적이 들어간 회차는 삭제되지 않습니다. 삭제한 줄은 [바뀐 내역]에 남습니다.`, "삭제")) await delRow(app, "sessionDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => { if (L.stop()) return; const v = base.row()?.ver; if (await saveSession(app, s, f, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
+    <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => { if (L.stop()) return; const r = base.row() ?? s; if (r && !await moveOk(app, whenOf(r), whenOf(f), r.cells)) return; const v = base.row()?.ver; if (await saveSession(app, s, f, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 
 /** 회차 저장. 주차 이름을 바꿨고 같은 주차의 다른 회차가 있으면 같이 바꿀지 묻는다(평가는 주차 이름으로 한 주를 묶음 — 한 줄만 바뀌면 같은 주가 둘로 갈라짐). */
@@ -240,7 +245,7 @@ async function saveSession(app: App, s: Session | null, f: Record<string, unknow
   }
   const b = { id: s?.id, ver: row?.ver, ...f, ...(s ? {} : { cells: [] }), rename_week: rename }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠) · row = 바탕 줄(409 뒤에는 새로 받은 줄 — rowBase)
   const ok = !!await send((sent) => call(app, "sessionSave", s ? b : { ...b, client_key: KEYS.of(b) }, // 바쁨은 보내는 동안만(주차 이름 물음은 빼고)
-    rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 '${now || "(빈 이름)"}'(으)로 바꿨습니다.` : "저장했습니다.", sent, told));
+    rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 ${josa(`'${now || "(빈 이름)"}'`, "으로")} 바꿨습니다.` : "저장했습니다.", sent, told));
   if (ok) KEYS.done(b);
   return ok;
 }
@@ -250,7 +255,7 @@ function renameAsk(old: string, now: string, n: number): Promise<boolean | null>
   return new Promise((resolve) => {
     let done = false;
     const fin = (v: boolean | null, close: () => void) => { if (!done) { done = true; close(); resolve(v); } };
-    openChoice("주차 이름 바꾸기", (close) => html`<div class="db">주차 이름을 '${old}' → '${now || "(빈 이름)"}'(으)로 바꿉니다.<br>
+    openChoice("주차 이름 바꾸기", (close) => html`<div class="db">주차 이름을 '${old}' → ${josa(`'${now || "(빈 이름)"}'`, "으로")} 바꿉니다.<br>
       같은 '${old}' 주차의 다른 회차 <b>${n}개</b>도 같이 바꿀까요? 평가는 주차 이름으로 한 주를 묶으므로, 이 회차만 바꾸면 다른 주로 계산됩니다.</div>
       <div class="df"><button class="btn" @click=${() => fin(null, close)}>취소</button><div class="sp"></div>
       <button class="btn" @click=${() => fin(false, close)}>이 회차만</button>
