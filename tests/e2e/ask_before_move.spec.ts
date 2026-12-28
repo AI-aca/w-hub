@@ -174,6 +174,27 @@ test("못 보내 보관한 칸이 있는 채 작업공간을 바꾸려 하면 �
   expect(await saved()).toBe("고친 문항");
 });
 
+test("보내는 중에 옮긴 뒤 저장이 끊긴 칸: 그 작업공간으로 돌아올 때는 잃을 것이 없으므로 묻지 않고, 연결되면 저장됨", async ({ page }) => {
+  const url = paperUrl("weiz", 1, "1-중간"), id = (await call("anaEnsure", { school_id: S.sc_weiz, school_year: year, subject: "수학", grade: 1, semester: 1, period: "중간" })).id;
+  await call("anaRowAdd", { id, values: { no: "1", content: "가상 문항" }, client_key: "ask-back-1" });
+  await openAs(page, OWNER, "/#" + url, 60_000);
+  const c = page.getByLabel("1번째 줄 문항 내용"), saved = async () => (await sheet("weiz", 1, 1, "중간")).questions[0].content;
+  await expect(c).toHaveValue("가상 문항");
+  let down = true, go = () => {}, sent = 0; const gate = new Promise<void>((ok) => { go = ok; });
+  await page.route(API, async (r) => {
+    if ((r.request().postDataJSON() as J)?.action !== "anaCell") return r.fallback();
+    sent++; await gate; return down ? r.abort("internetdisconnected") : r.fallback();
+  });
+  await write(c, "가는 중 문항"); await expect.poll(() => sent).toBe(1);
+  await hash(page, "/yonsei/home"); await expect(page).toHaveURL(/#\/yonsei\/home/); await expect(asked(page), "아직 못 보낸 칸이 없음").toHaveCount(0);
+  go(); await page.waitForTimeout(500);
+  await hash(page, url); await page.waitForTimeout(500);
+  await expect(asked(page), "돌아오는 길에는 묻지 않음").toHaveCount(0); await expect(page).toHaveURL(/#\/weiz\//);
+  expect(await saved(), "끊긴 동안은 그대로").toBe("가상 문항");
+  down = false;
+  await expect.poll(saved, { timeout: 30_000 }).toBe("가는 중 문항");
+});
+
 test("단원 설명: 한 작업공간에서 저장하지 못한 글은 다른 작업공간의 같은 이름 단원 칸에 보이지 않고, 돌아오면 그대로 있어 다시 저장됨", async ({ page }) => {
   const unit = "[중2] 가상 단원 (22개정)", other = "다른 작업공간 설명";
   await call("naesinSubjectSave", { center_id: S.c_yonsei, name: "수학", layout: "basic", sort: 20 }, "yonsei");

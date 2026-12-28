@@ -12,8 +12,9 @@ export function parseRoute(hash = location.hash): Route {
   const q = Object.fromEntries(new URLSearchParams(at < 0 ? "" : raw.slice(at + 1)));
   return { ws: p[0] ?? "", menu: p[1] ?? "home", parts: p.slice(2), q };
 }
-/** 두 주소의 작업공간이 다른가(작업공간을 바꾸면 못 보낸 칸을 비우는 화면이 떠나기 전에 묻는다) */
-export const otherWs = (old: string, now: string): boolean => { const a = parseRoute(old).ws, b = parseRoute(now).ws; return !!a && !!b && a !== b; };
+/** 작업공간을 바꾸는 옮김에서 of(못 보낸 칸이 있는 작업공간들)의 칸이 사라지는가 — 떠나기 전에 묻는 화면이 쓴다.
+ *  그 칸이 있는 작업공간으로 돌아가는 옮김은 사라지는 것이 없어 묻지 않는다(보내는 중에 먼저 옮긴 뒤 저장이 끊긴 때) */
+export const leavesWs = (old: string, now: string, of: string[]): boolean => { const a = parseRoute(old).ws, b = parseRoute(now).ws; return !!a && !!b && a !== b && of.some((w) => w !== b); };
 export const href = (ws: string, menu: string, ...parts: string[]) =>
   "#/" + [ws, menu, ...parts].map(encodeURIComponent).join("/");
 export const go = (ws: string, menu: string, ...parts: string[]) => { location.hash = href(ws, menu, ...parts); };
