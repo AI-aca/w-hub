@@ -191,7 +191,7 @@
   .head:has(+.content.ana) .hrow:has(>.hacts)>.sp{margin-left:calc(var(--sp-2)*-1)}
   .head:has(+.content.ana) .hrow:has(>.hacts)>.hsave{margin-right:var(--sp-1)}
 }
-@media (min-width:768px) and (max-width:1365px){ /* 1280: 8px 이면 2px 이 모자람 */
+@media (min-width:768px) and (max-width:1399px){ /* 1280 은 8px 이면 2px 이 모자람 */
   .head:has(+.content.ana) .hrow:has(>.hsave):has(>.hacts){column-gap:var(--sp-dense)}
   .head:has(+.content.ana) .hrow:has(>.hacts)>.hsave{margin-right:var(--sp-dense)}
 }

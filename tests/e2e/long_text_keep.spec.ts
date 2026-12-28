@@ -171,7 +171,8 @@ const PLACES: [string, () => string, (p: Page) => Locator, number, string][] = [
 for (const [name, path, cell, max, body] of PLACES) test(`'저장 안 됨'의 자리와 꼴은 세 화면이 같고 표시가 떠도 머리 높이와 표 자리가 그대로: ${name}`, async ({ page }) => {
   await openAs(page, OWNER, path(), 60_000);
   const c = cell(page); await expect(c).toBeVisible();
-  const at = () => page.evaluate((sel) => ({ head: Math.round(document.querySelector("main .head")!.getBoundingClientRect().height), body: Math.round(document.querySelector(sel)!.getBoundingClientRect().top) }), body);
+  // 표 자리는 머리 위 끝에서 잰다 — 서버가 늦으면 위 띠 아래에 '오래 걸리고 있습니다' 띠가 잠깐 떠서 화면 전체가 47px 내려간다(저장 표시와 무관)
+  const at = () => page.evaluate((sel) => { const h = document.querySelector("main .head")!.getBoundingClientRect(); return { head: Math.round(h.height), body: Math.round(document.querySelector(sel)!.getBoundingClientRect().top - h.top) }; }, body);
   const top = () => page.evaluate(() => { for (const el of document.querySelectorAll("main, .content, .main")) el.scrollTop = 0; scrollTo(0, 0); });
   const wide = [1707, 1366], was = new Map<number, unknown>();
   for (const w of wide) { await page.setViewportSize({ width: w, height: 897 }); await page.waitForTimeout(400); was.set(w, await at()); }
