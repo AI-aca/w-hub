@@ -6,6 +6,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href, onlyHere, parseRoute, replaceHash } from "../../shared/core/route";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { longCells } from "../../shared/ui/long_cells";
 import { failHere } from "../../shared/ui/net";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -147,38 +148,46 @@ async function removeClass(app: App, cur: Record<string, unknown>, close: () => 
   if (await ask(title, msg, okLabel) && await send((sent) => call(app, { kind: "class", id: cur.id, remove: true }, "삭제했습니다.", close, sent))) close();
 }
 
+type SetupLong = ReturnType<typeof setupLong>;
+/** 창의 글 칸 한도(서버 setup.ts · cells.ts 와 같음) */
+const setupLong = (kind: Kind) => longCells("setup", { name: ["이름은", kind === "class" || kind === "subject" ? 30 : 60], short: ["약어는", 10], emoji: ["그림 글자는", 4], rank_grp: ["석차 묶음은", 20] });
 /** 석차 묶음 고르기: 이 과정에 이미 있는 묶음에서 고르고, 새 이름은 '새 묶음 만들기'를 골랐을 때만 쓴다(오타로 다른 묶음이 되지 않게 — 총괄 12-25) */
-function rankPick(f: Record<string, unknown>, st: { newGrp: boolean }, redraw: () => void): TemplateResult {
+function rankPick(f: Record<string, unknown>, st: { newGrp: boolean }, L: SetupLong, redraw: () => void): TemplateResult {
   const cur = String(f.rank_grp ?? ""), gs = [...new Set([...classes(true).map((k) => k.rank_grp ?? ""), st.newGrp ? "" : cur].filter(Boolean))];
   return html`<label class="fld"><span>석차 묶음(같은 묶음의 반끼리 합친 석차)</span><select aria-label="석차 묶음" @change=${(e: Event) => {
-      const v = (e.target as HTMLSelectElement).value; st.newGrp = v === "new"; f.rank_grp = v.startsWith("g~") ? v.slice(2) : ""; redraw(); }}>
+      const v = (e.target as HTMLSelectElement).value; st.newGrp = v === "new"; f.rank_grp = v.startsWith("g~") ? v.slice(2) : ""; L.input("rank_grp", "", () => {}); redraw(); }}>
       <option value="" .selected=${live(!st.newGrp && !cur)}>없음(이 반만)</option>${gs.map((g) => html`<option value=${`g~${g}`} .selected=${live(!st.newGrp && g === cur)}>${g}</option>`)}
       <option value="new" .selected=${live(st.newGrp)}>새 묶음 만들기</option></select></label>
-    ${st.newGrp ? html`<label class="fld"><span>새 묶음 이름(20자)</span><input maxlength="20" .value=${live(cur)} @input=${(e: Event) => { f.rank_grp = (e.target as HTMLInputElement).value; }}></label>` : nothing}`;
+    ${st.newGrp ? html`<label class="fld"><span>새 묶음 이름(20자)</span><input aria-invalid=${L.bad("rank_grp")} .value=${live(cur)} @input=${(e: Event) => { f.rank_grp = (e.target as HTMLInputElement).value; L.input("rank_grp", String(f.rank_grp), redraw); }}>${L.why("rank_grp")}</label>` : nothing}`;
 }
 
 function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
   const f: Record<string, unknown> = { name: "", sort: 0, category: "수학", emoji: "", starts_on: "", ends_on: "", active: true, ...(kind === "class" ? { homeroom_staff_id: "", short: "", cap: 20, rank_grp: "" } : {}), ...(cur ?? {}) };
   const inp = (k: string, label: string, type = "text", redraw?: () => void, why = "") => html`<label class="fld"><span>${label}</span><input type=${type} .value=${String(f[k] ?? "")}
     aria-invalid=${why ? "true" : "false"} aria-describedby=${why ? "set-bad" : nothing} @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; redraw?.(); }}>${why ? html`<span class="note bad" id="set-bad" role="alert">${why}</span>` : nothing}</label>`;
+  const L = setupLong(kind);
+  /** 한도가 있는 글 칸 */
+  const txt = (k: "name" | "short" | "emoji", label: string, redraw: () => void) => html`<label class="fld"><span>${label}</span><input type="text" .value=${live(String(f[k] ?? ""))} aria-invalid=${L.bad(k)}
+    @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; L.input(k, String(f[k]), redraw); }}>${L.why(k)}</label>`;
   const bad = () => kind === "term" && badDates(String(f.starts_on ?? ""), String(f.ends_on ?? ""));
   const st = { busy: false, newGrp: false }; // 저장을 기다리는 동안 저장 단추를 막는다(느린 인터넷에서 두 번 눌러 두 개 생기지 않게)
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
     if (st.newGrp && !String(f.rank_grp ?? "").trim()) return void toast("새 묶음 이름을 쓰거나, 석차 묶음을 다시 고르세요.", "bad");
+    if (L.stop()) return;
     st.busy = true; redraw();
     const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }) : await call(app, { kind, ...f, course_id: kind === "course" ? undefined : S.courseId }, "저장했습니다.", close, () => { st.busy = false; });
     st.busy = false;
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
   };
   openDialog(`${KO[kind]} ${cur ? "고치기" : "추가"}`, (close, redraw) => html`<div class="db"><div class="form">
-    ${inp("name", "이름")}${kind === "class" ? inp("short", "약어(선택, 10자 · 입력 현황 머리글·인원 막대)") : nothing}${inp("sort", "순서", "number")}
+    ${txt("name", "이름", redraw)}${kind === "class" ? txt("short", "약어(선택, 10자 · 입력 현황 머리글·인원 막대)", redraw) : nothing}${inp("sort", "순서", "number")}
     ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
-      ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>${inp("emoji", "이모지(선택)")}` : nothing}
+      ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>${txt("emoji", "이모지(선택)", redraw)}` : nothing}
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date", redraw)}${inp("ends_on", "끝나는 날", "date", redraw, bad() ? "끝나는 날이 시작일보다 이릅니다." : "")}` : nothing}
     ${kind === "class" ? html`<label class="fld"><span>반 담임</span><select aria-label="반 담임" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; }}>
       <option value="">미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} .selected=${live(s.id === f.homeroom_staff_id)}>${s.name}</option>`)}</select></label>
-      ${inp("cap", "정원(비우면 없음 · 새 학기 반 나누기에서 씀)", "number")}${rankPick(f, st, redraw)}` : nothing}
+      ${inp("cap", "정원(비우면 없음 · 새 학기 반 나누기에서 씀)", "number")}${rankPick(f, st, L, redraw)}` : nothing}
     ${cur && kind !== "term" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.active !== false}
       @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>목록에 보이기</label>` : nothing}
     ${kind === "class" ? html`<p class="note full">반 이름을 바꾸면 시간표·진도·성적·리포트에 바로 바뀌어 보입니다. 수강 중 학생이 있는 반은 먼저 학생을 옮겨야 숨길 수 있고, 시간표·성적이 묶인 반은 삭제하지 않고 숨깁니다.</p>` : nothing}
@@ -197,7 +206,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
         && await send((sent) => call(app, { kind, id: cur.id, remove: true }, "삭제했습니다.", undefined, sent))) close();
     }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${st.busy || bad()} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
+    <button class="btn pri" ?disabled=${st.busy || bad()} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy, onClose: L.clear });
 }
 
 /** 과정·학기·과목·반 네 카드는 같은 꼴: 머리(이름 · 수 · [+ 추가]) + 표(줄 끝 [고치기]). 줄 전체를 누르게 하지 않는다(누르는 것만 눌리는 꼴 — 총괄 12-21) */

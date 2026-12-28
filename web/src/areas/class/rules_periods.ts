@@ -4,6 +4,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { ask, errMsg, mdw, toast } from "../../shared/ui/ui";
+import { longCells } from "../../shared/ui/long_cells";
 import { guardLeave } from "../../shared/ui/dialog";
 import { failHere } from "../../shared/ui/net";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
@@ -20,8 +21,10 @@ type Ver = { no: number; ver: number };
 /** term = 받은 학기 · draft = 고치는 중인 기간(없으면 보기만) · was = [고치기]를 누른 때의 draft(글) · from = 그때 저장본의 판(다시 받아도 바꾸지 않음 — 그사이 다른 분이 고쳤으면 저장할 때 알림)
  *  · cut = 고치던 기간에서 빠진 것을 알리는 글 */
 export const PR = { term: 0, data: null as PeriodData | null, err: "", draft: null as Draft[] | null, was: "", from: [] as Ver[], cut: "", busy: false };
+/** 기간 이름 칸(번호 0~9)의 한도 */
+const NAMES = longCells("period", Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String(i), ["기간 이름은", 30] as const])));
 const versOf = (d: PeriodData): Ver[] => d.saved ? d.periods.map((p) => ({ no: p.no, ver: p.ver })) : [];
-const stop = (): void => { PR.draft = null; PR.cut = ""; };
+const stop = (): void => { PR.draft = null; PR.cut = ""; NAMES.clear(); };
 function start(d: PeriodData): void {
   PR.draft = d.periods.map((p) => ({ no: p.no, name: p.name, ids: [...p.ids] }));
   PR.was = JSON.stringify(PR.draft); PR.from = versOf(d); PR.cut = "";
@@ -116,10 +119,10 @@ export function periodCard(app: App, ad: boolean): TemplateResult {
   const bad = dr.find((p) => !p.name.trim()) ? "기간 이름을 넣어 주세요." : dr.find((p) => !p.ids.length) ? "기간마다 모의고사를 하나 이상 고르세요." : "";
   const rows = [...dr].sort(order);
   return wrap(html`${PR.cut ? html`<p class="note bad" role="status" data-testid="rp-cut" style="margin:0">${PR.cut}</p>` : nothing}<div role="list" aria-label="리포트 기간 고치기">${rows.map((p) => html`<div role="listitem">${line(p.no, html`<span style="display:inline-flex;gap:var(--sp-2);align-items:center">
-      <input class="sel" style="width:150px" maxlength="30" aria-label=${`${p.no === 0 ? "11월 진단" : `${p.no}번째 기간`} 이름`} .value=${live(p.name)}
-        @input=${(e: Event) => { p.name = (e.target as HTMLInputElement).value; app.redraw(); }}>
-      <button class="btn sm" ?disabled=${PR.busy} aria-label=${`${p.name || "기간"} 빼기`} @click=${() => { PR.draft = dr.filter((x) => x !== p); app.redraw(); }}>빼기</button></span>`,
-      html`${p.no === 0
+      <input class="sel" style="width:150px" aria-invalid=${NAMES.bad(String(p.no))} aria-label=${`${p.no === 0 ? "11월 진단" : `${p.no}번째 기간`} 이름`} .value=${live(p.name)}
+        @input=${(e: Event) => { p.name = (e.target as HTMLInputElement).value; NAMES.input(String(p.no), p.name, () => {}); app.redraw(); }}>
+      <button class="btn sm" ?disabled=${PR.busy} aria-label=${`${p.name || "기간"} 빼기`} @click=${() => { PR.draft = dr.filter((x) => x !== p); NAMES.input(String(p.no), "", () => {}); app.redraw(); }}>빼기</button></span>`,
+      html`${NAMES.why(String(p.no))}${p.no === 0
         ? (d.choices.length ? d.choices.map((c) => box(p, c.id, `${c.title}${c.date ? ` (${mdw(c.date)})` : " (날짜 없음)"} · 응시 ${c.takers}명${c.has_cut ? "" : " · 커트라인 없음"}`))
           : html`<span class="note">학기에 잇지 않은 모의고사가 없습니다.</span>`)
         : d.rounds.map((r) => box(p, r.assessment_id, `${r.round}회 · ${r.date ? mdw(r.date) : "날짜 없음"}`))}`)}</div>`)}</div>
@@ -129,6 +132,6 @@ export function periodCard(app: App, ad: boolean): TemplateResult {
       <span style="flex:1"></span>
       ${bad ? html`<span class="note bad" id="rp-why">${bad}</span>` : nothing}
       <button class="btn" ?disabled=${PR.busy} @click=${() => { stop(); app.redraw(); }}>고친 것 버리기</button>
-      <button class="btn" ?disabled=${PR.busy || !!bad} aria-describedby=${bad ? "rp-why" : nothing} @click=${() => void savePeriods(app, dr, "리포트 기간을 저장했습니다.")}>리포트 기간 저장</button></div>`,
+      <button class="btn" ?disabled=${PR.busy || !!bad} aria-describedby=${bad ? "rp-why" : nothing} @click=${() => { if (!NAMES.stop()) void savePeriods(app, dr, "리포트 기간을 저장했습니다."); }}>리포트 기간 저장</button></div>`,
     `${termName} · 고치는 중 — [리포트 기간 저장]을 눌러야 바뀝니다`);
 }
