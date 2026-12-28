@@ -172,16 +172,18 @@ test("3: 일괄 PDF — 점수가 하나도 없는 학생은 빼고 이름을 �
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("5: 만점 넘는 값이 거절되면 앞 값으로 돌아오고 빨강도 지워짐", async ({ page }) => {
+test("5: 만점 넘는 값은 저장하지 않고 빨간 칸에 남고, 새로 고치면 저장된 값", async ({ page }) => {
   await open(page, `${S.e2}/input?v=math`);
   const box = page.getByLabel(`${NAMES[0]} 수학 1번`, { exact: true });
   await box.fill("99");
   await expect(page.locator("td.over")).toHaveCount(1); // 쓰는 동안은 빨강
   await box.press("Tab");
-  await expect(page.getByText(/저장하지 않았습니다/).first()).toBeVisible();
-  await expect(box).toHaveValue("10");
+  await expect(page.locator("tr.row-note.bad")).toContainText("만점");
+  await expect(box).toHaveValue("99");
   await shot(page, "5_만점초과_거절뒤");
-  await expect(page.locator("td.over")).toHaveCount(0);
+  await expect(page.locator("td.over")).toHaveCount(1);
+  await page.reload();
+  await expect(box).toHaveValue("10"); await expect(page.locator("td.over")).toHaveCount(0);
 });
 
 test("6: 새 시험 만들기 — 학년도를 바꾸면 차수와 복사할 시험이 그 학년도 것으로", async ({ page }) => {

@@ -132,7 +132,7 @@ export default [
   defineAction({
     name: "reportTextSave", who: { area: "scores_weekly", need: "editor" },
     // from(새 화면, 칸 자동 저장 — 없어도 됨): 화면이 보던 저장된 총평(저장본이 없으면 ""). 그사이 바뀌었으면 쓰지 않고 200 { conflict, body, saved }.
-    //   from 을 보내는 길에서는 담당 강사(편집까지 + 강사 연결)가 맡은 반 학생만 고친다(403 not_mine). from 이 없으면 전과 같다.
+    //   담당 강사(편집까지 + 강사 연결)는 맡은 반 학생만 고친다(403 not_mine — from 이 있든 없든, 총괄 결정 12-28).
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
       const sid = uuidIn(body.student_id, "학생"), k = numIn(body.k, "차수", 0);
@@ -140,7 +140,8 @@ export default [
       const [en] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!en) fail("이 과정의 학생이 아닙니다.");
       const cell = "from" in body;
-      if (cell) { const sc = await teacherScope(tx, ws, me, access, { term_id: t.id }); if (sc) mustOwn(en.class_id != null && sc.classes.has(en.class_id)); }
+      const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
+      if (sc) mustOwn(en.class_id != null && sc.classes.has(en.class_id));
       await tx`select pg_advisory_xact_lock(hashtext(${`weekly-report|${t.id}|${sid}|${k}`}))`;
       const [had] = await tx`select body from class.reports where term_id = ${t.id} and student_id = ${sid} and k = ${k}`;
       const cur = had ? String(had.body) : "";
@@ -193,7 +194,7 @@ export default [
   /** 1·2지망 저장(입력 권한). 목록에 있는 학교이거나 빈 값. */
   defineAction({
     name: "hopeSave", who: { area: "scores_weekly", need: "editor" },
-    // from(새 화면 — 없어도 됨): 보던 값과 지금 값이 다르면 쓰지 않고 200 { conflict, value(지금 값) }. from 길에서는 담당 강사가 맡은 반 학생만(403 not_mine)
+    // from(새 화면 — 없어도 됨): 보던 값과 지금 값이 다르면 쓰지 않고 200 { conflict, value(지금 값) }. 담당 강사는 맡은 반 학생만(403 not_mine — from 이 있든 없든)
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
       const sid = uuidIn(body.student_id, "학생"), f = str(body.field, 6);
@@ -203,9 +204,9 @@ export default [
       const [en] = await tx`select hope1, hope2, class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid} for update`;
       if (!en) fail("이 과정의 학생이 아닙니다.");
       const cur = String(en[f] ?? "");
+      const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
+      if (sc) mustOwn(en.class_id != null && sc.classes.has(en.class_id));
       if ("from" in body) {
-        const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
-        if (sc) mustOwn(en.class_id != null && sc.classes.has(en.class_id));
         if (cur === v) return { ok: true, value: cur };
         if (cur !== str(body.from, 40)) return { ok: true, conflict: true, value: cur };
       }

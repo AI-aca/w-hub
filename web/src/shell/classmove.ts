@@ -7,6 +7,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../shared/core/api";
 import { kstDay as today } from "../shared/core/kst";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../shared/ui/ui";
+import { longCells } from "../shared/ui/long_cells";
 
 interface Move { id: number; on_date: string; from_class: number | null; to_class: number | null; kind: string; note: string; by: string }
 interface Period { id: number; start: string; end: string | null; note: string }
@@ -67,6 +68,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     return last && last.kind !== "바로잡음" && last.kind !== "입반" && last.from_class != null && last.to_class === l.class_id ? last : null;
   };
 
+  const LG = longCells("classmove", { move: ["메모는", 300], edit: ["메모는", 300], pause: ["메모는", 300] });
   const moveTab = (l: List): TemplateResult => {
     const first = l.class_id == null;
     const opts = l.classes.filter((c) => c.active && c.id !== l.class_id);
@@ -78,7 +80,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
       ${first ? html`<p class="note full">반이 없던 학생이라 '입반'으로 남습니다(까닭을 고르지 않음).</p>`
         : html`<div class="fld full" role="radiogroup" aria-label="까닭"><span>까닭(꼭 고름)</span><div style="display:flex;gap:14px">${KINDS.map((k) => html`<label class="chk"><input type="radio" name="move-kind"
           .checked=${live(mv.kind === k)} @change=${() => { mv.kind = k; redrawRef(); }}>${k}</label>`)}</div></div>`}
-      <label class="fld full"><span>메모(선택)</span><input aria-label="옮기기 메모" maxlength="300" .value=${live(mv.note)} @input=${(e: Event) => { mv.note = (e.target as HTMLInputElement).value; }}></label>
+      <label class="fld full"><span>메모(선택)</span><input aria-label="옮기기 메모" aria-invalid=${LG.bad("move")} .value=${live(mv.note)} @input=${(e: Event) => { mv.note = (e.target as HTMLInputElement).value; LG.input("move", mv.note, redrawRef); }}>${LG.why("move")}</label>
     </div>
     ${fx ? html`<p class="note" style="margin:10px 0 0">바로 앞 반 이동(${fx.on_date} ${cname(fx.from_class)} → ${cname(fx.to_class)})이 잘못이었으면
       <button class="lnk" ?disabled=${busy} @click=${async () => {
@@ -92,6 +94,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     if (!mv.to) return void toast("옮길 반을 고르세요.", "bad");
     if (!mv.date) return void toast("옮긴 날을 넣으세요.", "bad");
     if (L.class_id != null && !mv.kind) return void toast("까닭(승급 · 하락 · 기타)을 고르세요.", "bad");
+    if (LG.stop("move")) return;
     if (await send("classMove", { to_class: Number(mv.to), on_date: mv.date, kind: mv.kind || "기타", note: mv.note.trim() }, `${cname(Number(mv.to))}(으)로 옮겼습니다.`)) close();
   };
 
@@ -101,14 +104,15 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     const row = (p: Period) => ed?.id === p.id
       ? html`<tr data-testid="pause-edit"><td><input type="date" aria-label="고칠 휴회 시작 날" max=${today()} .value=${live(ed.start)} @input=${(e: Event) => { ed!.start = (e.target as HTMLInputElement).value; }}></td>
         <td><input type="date" aria-label="고칠 복귀 날" max=${today()} .value=${live(ed.end)} @input=${(e: Event) => { ed!.end = (e.target as HTMLInputElement).value; }}></td>
-        <td><input aria-label="고칠 휴회 메모" maxlength="300" .value=${live(ed.note)} @input=${(e: Event) => { ed!.note = (e.target as HTMLInputElement).value; }}></td>
-        <td style="white-space:nowrap"><button class="btn sm" ?disabled=${busy} @click=${() => { ed = null; redrawRef(); }}>취소</button>
+        <td><input aria-label="고칠 휴회 메모" aria-invalid=${LG.bad("edit")} .value=${live(ed.note)} @input=${(e: Event) => { ed!.note = (e.target as HTMLInputElement).value; LG.input("edit", ed!.note, redrawRef); }}>${LG.why("edit")}</td>
+        <td style="white-space:nowrap"><button class="btn sm" ?disabled=${busy} @click=${() => { ed = null; LG.input("edit", "", () => {}); redrawRef(); }}>취소</button>
           <button class="btn sm pri" ?disabled=${busy} @click=${async () => {
             if (!ed!.start) return void toast("휴회 시작 날을 넣으세요.", "bad");
+            if (LG.stop("edit")) return;
             if (await send("classPauseSet", { id: p.id, start: ed!.start, end: ed!.end || null, note: ed!.note.trim() }, "휴회를 고쳤습니다.")) { ed = null; redrawRef(); } // send 가 다시 그린 뒤라 한 번 더
           }}>저장</button></td></tr>`
       : html`<tr data-testid="pause-row"><td>${p.start}</td><td>${p.end ?? html`<span class="chip warn">휴회 중</span>`}</td><td>${p.note || "-"}</td>
-        <td style="white-space:nowrap">${left ? "-" : html`<button class="btn sm" aria-label=${`${p.start} 휴회 고치기`} ?disabled=${busy} @click=${() => { ed = { id: p.id, start: p.start, end: p.end ?? "", note: p.note }; ed0 = JSON.stringify(ed); redrawRef(); }}>고치기</button>
+        <td style="white-space:nowrap">${left ? "-" : html`<button class="btn sm" aria-label=${`${p.start} 휴회 고치기`} ?disabled=${busy} @click=${() => { ed = { id: p.id, start: p.start, end: p.end ?? "", note: p.note }; LG.input("edit", "", () => {}); ed0 = JSON.stringify(ed); redrawRef(); }}>고치기</button>
           <button class="btn sm" aria-label=${`${p.start} 휴회 거두기`} ?disabled=${busy} @click=${async () => {
             if (await ask("휴회 거두기", `${p.start} ~ ${p.end ? `${p.end} 복귀` : "복귀 전"} 휴회를 없던 것으로 할까요? 그 기간 시험 회차는 다시 미응시로 셉니다. 바뀐 내역에는 남습니다.`, "거두기")) {
               await send("classPauseSet", { id: p.id, drop: true }, "휴회를 거뒀습니다.");
@@ -126,11 +130,12 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
         : html`<div class="form" data-testid="pause-form">
           <label class="fld"><span>휴회 시작 날</span><input type="date" aria-label="휴회 시작 날" max=${today()} .value=${live(np.start)} @input=${(e: Event) => { np.start = (e.target as HTMLInputElement).value; }}></label>
           <label class="fld"><span>복귀 날(비우면 아직 휴회 중)</span><input type="date" aria-label="휴회 복귀 날" max=${today()} .value=${live(np.end)} @input=${(e: Event) => { np.end = (e.target as HTMLInputElement).value; }}></label>
-          <label class="fld full"><span>메모(선택)</span><input aria-label="휴회 메모" maxlength="300" .value=${live(np.note)} @input=${(e: Event) => { np.note = (e.target as HTMLInputElement).value; }}></label>
+          <label class="fld full"><span>메모(선택)</span><input aria-label="휴회 메모" aria-invalid=${LG.bad("pause")} .value=${live(np.note)} @input=${(e: Event) => { np.note = (e.target as HTMLInputElement).value; LG.input("pause", np.note, redrawRef); }}>${LG.why("pause")}</label>
           <p class="note full">휴회 기간은 시작 날부터 복귀 날 전날까지입니다. 그 기간에 본 적 없는 시험 회차는 평가 · 학생 리포트에서 '휴회(셈에서 뺌)'으로 셉니다. 날짜는 오늘까지만 넣을 수 있습니다(복귀 날이 아직 오지 않았으면 비워 두고 그날 [복귀]).</p></div>`}`;
   };
   const doPause = async () => {
     if (!np.start) return void toast("휴회 시작 날을 넣으세요.", "bad");
+    if (LG.stop("pause")) return;
     if (await send("classPauseSet", { start: np.start, end: np.end || null, note: np.note.trim() }, "휴회를 넣었습니다.")) { np.end = ""; np.note = ""; np0 = JSON.stringify(np); redrawRef(); }
   };
 
@@ -149,6 +154,6 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
       <div class="df"><div class="sp"></div><button class="btn" @click=${cancel}>닫기</button>
         ${left ? nothing : tab === "move" ? html`<button class="btn pri" ?disabled=${busy} @click=${() => doMove(close)}>${busy ? "저장 중…" : "옮기기"}</button>`
           : open ? nothing : html`<button class="btn pri" ?disabled=${busy} @click=${doPause}>${busy ? "넣는 중…" : "휴회 넣기"}</button>`}</div>`;
-  }, { size: "m", dirty, leave: savingLeave(() => busy), lock: () => busy });
+  }, { size: "m", dirty, leave: savingLeave(() => busy), lock: () => busy, onClose: LG.clear });
   void load();
 }

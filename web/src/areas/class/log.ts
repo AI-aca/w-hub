@@ -9,7 +9,7 @@ import { api, ApiError, token } from "../../shared/core/api";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import { refused, saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, hm, toast } from "../../shared/ui/ui";
+import { ask, bandSaid, errMsg, hm, toast } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -58,6 +58,13 @@ interface Kept { raw: string; why: string; label: string; screen: string; before
 const KEPT = new Map<string, Kept>();
 token.onChange(() => KEPT.clear()); // 앞 사람 글이 뒷사람에게 보이지 않게
 const keepText = (q: Pick<CellJob, "key" | "raw" | "label" | "screen" | "before">, why: string) => KEPT.set(q.key, { raw: q.raw, why, label: q.label, screen: q.screen, before: q.before });
+/** 거절을 알린 글(칸 → 알림 글): 그 칸이 다시 저장되면 빨간 알림(창 안 오류 줄도)을 접는다 — 저장됐는데 '저장 안 됨' 알림이 남지 않게(틀102) */
+const SAID = new Map<string, string>();
+function said(key: string): void {
+  const m = SAID.get(key);
+  SAID.delete(key);
+  if (m && ![...SAID.values()].includes(m)) bandSaid(m); // 같은 글로 거절된 다른 칸이 아직 있으면 남긴다
+}
 const UI = { pend: 0, saved: "", failed: false, on: "" };
 /** 충돌 창으로 묻는 중인 칸: 저장 실패로 세지 않는다. 고르기 전 머리의 '저장 안 됨'은 공용(save_state.ts)이 보이고, 고른 뒤 conflict() 가 표시를 정함 */
 const asking = new WeakSet<CellJob>();
@@ -69,6 +76,7 @@ const Q = cellQueue<CellJob>({
     const r = await q.put(q.before);
     if ("conflict" in r) throw new Conflict(r.conflict);
     q.ok?.();
+    said(q.key);
     const k = KEPT.get(q.key); // 보내는 사이 새로 쓴 글이 확인에 걸려 남아 있으면, 그 글의 '고치기 전 값'은 방금 저장한 값
     if (k) k.before = r.value;
     return r.value;
@@ -76,7 +84,7 @@ const Q = cellQueue<CellJob>({
   // 로그인 · 작업공간이 바뀜(e 없음)과 충돌(창에서 고름)은 버린다. 그 밖의 거절은 긴 글 칸이면 쓴 글을 남긴다
   dropped: (q, e) => {
     if (!q.keep || e === undefined || e instanceof Conflict) { q.drop?.(); return; }
-    if (!KEPT.has(q.key)) keepText(q, saveErr(e));
+    if (!KEPT.has(q.key)) { keepText(q, saveErr(e)); SAID.set(q.key, saveErr(e)); }
     q.drop?.(q.raw);
   },
   skipped: (q) => q.ok?.(),
@@ -116,6 +124,8 @@ export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" 
   if (why) {
     keepText({ ...j, before }, why);
     j.drop?.(j.raw);
+    said(j.key); // 앞서 넘긴 알림(글자 수만 다름)이 쌓이지 않게
+    SAID.set(j.key, `${j.label} 저장 안 됨: ${why}`);
     toast(`${j.label} 저장 안 됨: ${why}`, "bad");
     j.app.redraw();
     return;
@@ -135,6 +145,8 @@ export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" 
 }
 /** 저장하지 못한 칸의 값(못 보내 보관 중 · 거절됐지만 남긴 긴 글): 화면이 서버 값 대신 이것을 보인다 */
 export const heldRaw = (key: string): string | undefined => KEPT.get(key)?.raw ?? Q.get(key)?.raw;
+/** heldRaw 에 더해 지금 보내는 중인 값까지 — 닫으면 쓰던 글을 잊는 창의 칸이 쓴다. 저장 중에 닫았다 열면 앞 값이 보여, 그 뒤에 이어 쓴 글이 먼저 쓴 글을 말없이 덮었다(틀101) */
+export const liveRaw = (key: string): string | undefined => heldRaw(key) ?? Q.current(key)?.raw;
 /** 저장하지 못한 값이 있는 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
 export const heldInv = (key: string) => (KEPT.has(key) || Q.has(key) ? "true" : nothing);
 /** 거절된 글을 남긴 칸 아래의 '저장 안 됨' 글(까닭) */

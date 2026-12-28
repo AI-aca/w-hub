@@ -19,6 +19,13 @@ export async function enrollLog(
   await log(tx, email, d.what === "수강 추가" ? "수강생 추가" : "수강생 저장", d, ws, "class");
 }
 
+/** 여러 학생을 한꺼번에 넣은 기록: enrollLog 와 같은 줄을 한 문장으로(학생마다 따로 보내면 수백 명일 때 오래 걸린다 — 틀107) */
+export async function enrollAddLogs(tx: Tx, email: string, ws: string, course_id: number, course: string, ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  await tx`insert into core.audit_log ${tx(ids.map((student_id) => ({ email, workspace_id: ws, area: "class", action: "수강생 추가",
+    detail: tx.json({ what: "수강 추가", course_id, course, student_id, changes: { 과정: ["", course] } } as never) })))}`;
+}
+
 /** 반 번호 → 지금 이름(기록에 그때 이름으로 적으려고). 빈 값은 '' */
 export async function classNameOf(tx: Tx, id: number | null): Promise<string> {
   if (id == null) return "";
