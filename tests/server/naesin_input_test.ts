@@ -175,6 +175,15 @@ Deno.test({ name: "붙여넣기: 전부 아니면 없음 — 틀린 칸·남이 
   const tm = await W(T.ed, "naesinPaste", { id: E, cells: big });
   eq([tm.status, tm.json.code], [400, "too_many"]);
   eq((await W(T.ed, "naesinPaste", { id: E, cells: [{ attempt_id: rows[0].id, field: "school_id", value: SC.소라중, from: rows[0].school_id }] })).status, 400, "학교 칸");
+  // 한도를 넘는 글은 자르지 않고 거절(틀84): 비고 500자 · 담당자 40자 — 칸 하나 · 붙여넣기 · 새 줄 모두
+  const cellOf = (f: string, value: string) => W(T.ed, "naesinCell", { id: E, attempt_id: rows[0].id, field: f, value, from: rows[0][f] });
+  for (const [f, max, what] of [["memo", 500, "비고는"], ["teacher_name", 40, "담당자는"], ["detail_subject", 20, "상세 과목은"], ["achievement", 10, "성취도는"], ["rank_grade", 10, "등급은"]] as const) {
+    const x = await cellOf(f, "가".repeat(max + 1));
+    eq([x.status, String(x.json.error).startsWith(`${what} ${max}자까지입니다(지금 ${max + 1}자)`)], [400, true], `${f} ${max + 1}자`);
+  }
+  const lp = await W(T.ed, "naesinPaste", { id: E, cells: [...cells(() => "80"), { attempt_id: rows[0].id, field: "memo", value: "가".repeat(560), from: rows[0].memo }] });
+  eq([lp.status, lp.json.code, String(lp.json.error).includes("비고(560자 — 500자까지)")], [400, "bad_value", true], "붙여넣기 전체를 거절");
+  eq((await W(T.ed, "naesinRowAdd", { id: E, school_id: rows[0].school_id, grade_at: rows[0].grade_at, student_id: rows[0].student_id, memo: "가".repeat(501) })).status, 400, "새 줄");
   eq([await snap(), await revOf()], [s0, r0], "아무것도 안 바뀜");
   const okp = ok200(await W(T.ed, "naesinPaste", { id: E, cells: [...cells((_, i) => String(70 + i)), ...cells(() => "기타", "status", (r) => r.status)] }));
   eq([okp.changed, okp.rev], [rows.length * 2, r0 + 1], "바뀐 칸 수·변경 번호 한 번");

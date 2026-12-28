@@ -24,7 +24,7 @@ export function convIn(v: unknown, what: string): string {
   return s;
 }
 export function areasIn(raw: unknown, s: Subj): string[] {
-  const a = (Array.isArray(raw) ? raw : []).map((x) => str(x, 30)).filter(Boolean);
+  const a = (Array.isArray(raw) ? raw : []).map((x) => strIn(x, 30, "영역 이름은")).filter(Boolean);
   if (!a.length) fail(`${SUBJ_KO[s]} 영역을 하나 이상 입력하세요.`);
   if (a.length > MAX_AREAS) fail(`${SUBJ_KO[s]} 영역은 ${MAX_AREAS}개까지입니다.`);
   if (new Set(a).size !== a.length) fail(`${SUBJ_KO[s]} 영역 이름이 겹칩니다.`);
