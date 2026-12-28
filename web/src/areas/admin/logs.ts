@@ -1,5 +1,6 @@
 // 관리 › 변경 기록: 조건 줄(검색 · 종류 · 작업공간 · 기간) + 100건씩 · [이전 기록 더 보기](SV3)
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { markQ, qChanged } from "../../shared/core/route";
 import { dtcell, errMsg, toast } from "../../shared/ui/ui";
@@ -90,9 +91,9 @@ export function logsMain(app: App): TemplateResult {
   const bar = condBar(app, { summary, body: html`
     ${cf(html`<input class="sel" type="search" aria-label="검색" placeholder="이름·이메일·내용 검색" .value=${S.q} @change=${(e: Event) => { S.q = val(e); pick(); }}>`)}
     ${cf(html`<select class="sel" aria-label="종류" @change=${(e: Event) => { S.act = val(e); pick(); }}>
-      <option value="">전체 종류</option>${S.actions.map((a) => html`<option ?selected=${a === S.act}>${a}</option>`)}</select>`)}
+      <option value="">전체 종류</option>${S.actions.map((a) => html`<option .selected=${live(a === S.act)}>${a}</option>`)}</select>`)}
     ${cf(html`<select class="sel" aria-label="작업공간" @change=${(e: Event) => { S.ws = val(e); pick(); }}>
-      <option value="">전체 작업공간</option>${app.me.workspaces.map((w) => html`<option value=${w.id} ?selected=${w.id === S.ws}>${w.name}</option>`)}</select>`)}
+      <option value="">전체 작업공간</option>${app.me.workspaces.map((w) => html`<option value=${w.id} .selected=${live(w.id === S.ws)}>${w.name}</option>`)}</select>`)}
     ${cf(html`<span class="log-period"><input class="sel" type="date" aria-label="시작 날짜" .value=${S.from} max=${S.to || nothing} @change=${(e: Event) => { S.from = val(e); pick(); }}>
       <span aria-hidden="true">~</span><input class="sel" type="date" aria-label="끝 날짜" .value=${S.to} min=${S.from || nothing} @change=${(e: Event) => { S.to = val(e); pick(); }}></span>`, "기간")}` });
   const count = rows ? html`<span class="chip" data-testid="log-count">${rows.length}건${S.more ? " 보는 중" : ""}</span>` : undefined;

@@ -57,11 +57,12 @@ function basic(app: App, s: Sheet): TemplateResult {
 function itemTable(app: App, s: Sheet, sb: Subj): TemplateResult {
   const its = s.items[sb], areas = s.exam.areas[sb], base = sb === "math" ? 0 : 20;
   const total = its.reduce((a, x) => a + (Number(x.max) || 0), 0);
-  const area = (id: number, x: string, i: number) => {
+  const area = (id: number, was: string, i: number) => {
+    const k = sKey("item", id, "area"), x = SD.value(k, was); // 저장되는 동안 · 못 보낸 동안에도 고른 값이 보이게
     const label = `${SUBJ_KO[sb]} ${its[i].no}번 영역`;
-    return html`<select class="sel" aria-label=${label} aria-invalid=${heldInv(sKey("item", id, "area"))} data-gr=${i} data-gc=${base + 1} @keydown=${(e: KeyboardEvent) => gridMove(e, i, base + 1)}
-      @change=${(e: Event) => void saveSetup(app, "item", id, "area", (e.target as HTMLSelectElement).value, label)}>
-      <option value="" ?selected=${!x}>-</option>${areas.map((a) => html`<option ?selected=${a === x}>${a}</option>`)}${x && !areas.includes(x) ? html`<option selected>${x}</option>` : nothing}</select>`;
+    return html`<select class="sel" aria-label=${label} aria-invalid=${heldInv(k)} data-gr=${i} data-gc=${base + 1} @keydown=${(e: KeyboardEvent) => gridMove(e, i, base + 1)}
+      @input=${SD.input(k)} @change=${(e: Event) => void saveSetup(app, "item", id, "area", (e.target as HTMLSelectElement).value, label)}>
+      <option value="" .selected=${live(!x)}>-</option>${areas.map((a) => html`<option .selected=${live(a === x)}>${a}</option>`)}${x && !areas.includes(x) ? html`<option .selected=${live(true)}>${x}</option>` : nothing}</select>`;
   };
   return html`<div class="card"><div class="ch"><h3>${SUBJ_KO[sb]} 문항</h3><span class="note">${its.length}문항 · 만점 ${fmax(total)}</span><div class="sp"></div>
       <button class="btn sm" @click=${() => void addItems(app, sb, 1)}>+ 문항</button><button class="btn sm" @click=${() => void addItems(app, sb, 10)}>+ 10문항</button></div>
