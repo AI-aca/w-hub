@@ -2,7 +2,7 @@
 //   시험 하나 = 학교 × 학년도 × 과목 × 학년 × 학기 × 중간/기말(원본 §3-1). 센터는 학교가 정한다(학교의 센터가 계정 범위 안이어야 함).
 import type { Tx } from "./db.ts";
 import { type AreaAccess, inCenters } from "./perm.ts";
-import { fail } from "./util.ts";
+import { eun, fail } from "./util.ts";
 import { periodIn, semIn, subjectIn, yearIn } from "./naesin_scope.ts";
 import { PAPER_LIMIT, QF, type Question, tagUnit } from "./paper_calc.ts";
 
@@ -91,7 +91,7 @@ const LIM: Record<string, number> = { no: 20, form: 60, source: 60, qtype: 60, u
 export function textIn(v: unknown, max: number, what: string): string {
   // deno-lint-ignore no-control-regex
   const s = v == null ? "" : String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim();
-  if (s.length > max) fail(`${what}은(는) ${max.toLocaleString()}자까지입니다(지금 ${s.length.toLocaleString()}자).`);
+  if (s.length > max) fail(`${eun(what)} ${max.toLocaleString()}자까지입니다(지금 ${s.length.toLocaleString()}자).`);
   return s;
 }
 

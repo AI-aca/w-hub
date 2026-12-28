@@ -19,7 +19,7 @@ export function keptTexts(kind: string) {
     /** 거절된 글이면(400 · 같은 줄이 이미 있음 dup_row) 남기고 true. 충돌(409) · 권한 · 없어진 줄은 남기지 않는다(따로 묻거나 새로 받는다) */
     keep(q: { key: string; raw: string; label: string; before?: unknown }, e: unknown): boolean {
       if (!(e instanceof ApiError) || (e.status !== 400 && e.code !== "dup_row")) return false;
-      ALL.set(id(q.key), { raw: q.raw, why: e.message, label: q.label, before: q.before });
+      ALL.set(id(q.key), { raw: q.raw, why: noRow(e.message), label: q.label, before: q.before });
       return true;
     },
     take(k: string): KeptText | undefined { const x = ALL.get(id(k)); ALL.delete(id(k)); return x; },
@@ -36,6 +36,8 @@ export function keptTexts(kind: string) {
     },
   };
 }
+/** 까닭 글 앞의 "1번째 줄(번호 1) "을 뺀다: 줄은 화면이 지금 자리로 적는다(줄 번호가 두 번 나오고, 줄을 옮기면 옛 번호로 남던 것) */
+export const noRow = (m: string): string => m.replace(/^\d+번째 줄(\([^)]*\))? /, "");
 /** 머리의 '저장 안 됨'을 누르면 첫 빨간 칸으로 */
 export function toBadCell(): void {
   const el = document.querySelector<HTMLElement>('main [aria-invalid="true"]');
