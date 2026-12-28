@@ -91,6 +91,7 @@ test("모의고사 설정 커트라인: 점수를 고치고 바로 붙여넣기"
   await page.getByRole("dialog", { name: "커트라인 바꾸기" }).getByRole("button", { name: "바꾸기", exact: true }).click(); // 앞 시험에서 점수를 넣어 두어 먼저 묻는다
   await expect.poll(async () => (await cuts())[0]).toBe(22);
   await c.focus(); await paste(page, "24\t12\n");
+  await page.getByRole("dialog", { name: "붙여넣기로 계산 값 바꾸기" }).getByRole("button").filter({ hasText: /바꾸기|붙여넣기|계속/ }).last().click();
   await pasted(page, 2, "cutoff");
   expect(await cuts()).toEqual([24, 12]);
 });
