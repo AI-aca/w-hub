@@ -29,6 +29,7 @@ export default [
       const whole = async () => ({ ...(await sheetOut(tx, e, seeKeep)), ...(await ownPart(tx, ws, e.id, me, access!)), full: true, at });
       if (since === null) return await whole();
       const ver = numOpt(b.ver, "시험 ver", 0);
+      const exam = await examPart(tx, e); // 변경 번호는 바뀐 줄보다 먼저 읽는다: 나중에 읽으면 그사이 끝난 저장의 번호만 가고 값은 빠져, 화면이 다시 받지 않는다
       const logs = await tx`select attempt_id::int as attempt_id, field, before from assess.attempt_log
                             where assessment_id = ${e.id} and at > ${since}::timestamptz - interval '30 seconds'`;
       const removedIds = logs.filter((l) => l.field === "taker_remove").map((l) => Number((l.before as Record<string, unknown> | null)?.id)).filter(Number.isInteger);
@@ -39,7 +40,6 @@ export default [
       const takers = sh ? sh.takers.map((t) => ({
         ...t, name: t.keep && !seeKeep ? "" : t.name, taker_name: seeKeep ? t.taker_name : "", m: sh.scores.get(t.id)!.math, s: sh.scores.get(t.id)!.sci,
       })) : [];
-      const exam = await examPart(tx, e);
       const setup = ver === e.ver ? null : { exam, items: { math: (await itemRows(tx, e.id, "math")).map(itemOut), sci: (await itemRows(tx, e.id, "sci")).map(itemOut) }, cutoffs: await cutRows(tx, e.id) };
       return {
         ...(await ownPart(tx, ws, e.id, me, access!)), // 과목 선생님이 맡은 과목(lib/mock_own.ts)

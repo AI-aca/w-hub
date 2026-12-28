@@ -1,7 +1,7 @@
-// 모의고사 이름이 한도(100자)까지 길어도 제목 옆 이름표와 시험 고르기 칸이 화면 밖으로 넘치지 않는다: … 로 줄고 전체 이름은 title. 짧은 이름은 줄지 않는다.
+// 모의고사 이름이 한도(100자)까지 길어도 제목 옆 이름표와 시험 고르기 칸이 화면 밖으로 넘치지 않는다: … 로 줄고 전체 이름은 title. 짧은 이름은 줄지 않는다(이름표도, 고르기 칸도).
 //   자료는 모두 지어낸 가상 자료. 사진은 SHOTS_DIR 아래 long_title/.
 import { execFileSync } from "node:child_process";
-import { expect as base, request as rqNew, test } from "@playwright/test";
+import { expect as base, request as rqNew, test, type Locator } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 
@@ -16,6 +16,7 @@ test.beforeAll(async () => {
   const rq = await rqNew.newContext(), T = await token(rq, OWNER, "원장");
   S.short = (await apiCall(rq, "mockCreate", { school_year: 2028, round: 1, title: SHORT }, T, "weiz")).id;
   S.long = (await apiCall(rq, "mockCreate", { school_year: 2028, round: 2, title: LONG }, T, "weiz")).id;
+  S.only = (await apiCall(rq, "mockCreate", { school_year: 2027, round: 1, title: SHORT }, T, "weiz")).id; // 이 학년도에는 짧은 이름뿐 — 고르기 칸이 긴 이름 덕에 넓어지지 않는다
   await rq.dispose();
 });
 
@@ -37,4 +38,25 @@ for (const w of [1707, 1280]) test(`긴 모의고사 이름 ${w}: 이름표 · �
   // 짧은 이름은 줄지 않음
   await page.goto(`/#/weiz/mock/${S.short}/settings`); await expect(chip).toHaveText(`2028학년도 1차 · ${SHORT}`); await expect(log).toBeVisible(); await page.waitForTimeout(400); await shot(page, `설정_짧은이름_${w}`);
   const b = await box(); expect.soft({ cut: b.cut, chipRow: b.chipRow, logRow: b.logRow }).toEqual({ cut: false, chipRow: true, logRow: true });
+});
+
+/** 고르기 칸의 글이 … 로 줄었나: 보이는 글의 폭이 글 자리보다 넓으면 줄어든 것 */
+const cutSel = (sel: Locator): Promise<boolean> => sel.evaluate((e: HTMLSelectElement) => {
+  const c = getComputedStyle(e), t = document.createElement("span"), px = (v: string) => Number.parseFloat(v) || 0;
+  t.style.cssText = "position:absolute;visibility:hidden;white-space:pre"; t.style.font = c.font; t.style.letterSpacing = c.letterSpacing; t.textContent = e.selectedOptions[0].text;
+  document.body.append(t); const need = t.getBoundingClientRect().width; t.remove();
+  return need > e.getBoundingClientRect().width - px(c.paddingLeft) - px(c.paddingRight) - px(c.borderLeftWidth) - px(c.borderRightWidth) + 0.1;
+});
+for (const w of [1707, 1280]) test(`시험 고르기 칸 ${w}: 짧은 이름은 응시 인원까지 다 보이고 긴 이름만 …`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: 897 });
+  const sel = page.getByLabel("시험", { exact: true });
+  await openAs(page, OWNER, `/#/weiz/mock/${S.only}/settings`, 60_000);
+  for (const [tab, name] of [["settings", "설정"], ["input", "입력"], ["total", "종합"]]) {
+    await page.goto(`/#/weiz/mock/${S.only}/${tab}`);
+    await expect(sel).toHaveAttribute("title", `1차 · ${SHORT} · 0명`); await page.waitForTimeout(400); await shot(page, `고르기_짧은이름_${name}_${w}`);
+    expect.soft(await cutSel(sel), `${name}: 짧은 이름은 줄지 않음`).toBe(false);
+  }
+  await page.goto(`/#/weiz/mock/${S.long}/settings`);
+  await expect(sel).toHaveAttribute("title", `2차 · ${LONG} · 0명`); await page.waitForTimeout(400); await shot(page, `고르기_긴이름_${w}`);
+  expect.soft(await cutSel(sel), "긴 이름은 … 로 줄어듦").toBe(true);
 });

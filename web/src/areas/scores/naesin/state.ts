@@ -111,20 +111,28 @@ export async function loadList(app: App, marks = true): Promise<void> {
 }
 const maxAt = (rows: Row[], s = ""): string => rows.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), s);
 
+/** 받은 줄 가운데 다른 분이 바꾼 것이 있을 때만 알린다. 내 저장은 답이 그 줄을 이미 화면에 얹었으므로(판이 같음) 남이 한 일이 아니다 —
+ *  변경 번호만 보고 알리면, 확인이 내 저장과 엇갈렸을 때 내 저장을 남이 한 일로 알렸다 */
+function noteOthers(old: Row[], got: Row[]): void {
+  const was = new Map(old.map((x) => [x.id, x]));
+  if (got.some((x) => { const o = was.get(x.id); return o ? o.ver < x.ver : !x.deleted; })) N.fresh = "다른 분이 입력한 내용을 반영했습니다";
+}
+
 /** 고른 시험 하나(없으면 exam = null). keep = 화면을 비우지 않고 다시 받기(충돌·다른 분 입력 뒤).
  *  받는 사이에 내 저장이 끼었으면 그 응답은 버리고 저장이 끝난 뒤 다시 받는다(4-B 검수 E). */
-export async function loadSheet(app: App, keep = false): Promise<void> {
+export async function loadSheet(app: App, keep = false, tell = false): Promise<void> {
   const key = keyOf();
   const t = G.begin();
   // 같은 범위에서 다른 시험으로 옮김: 보던 시험은 화면의 줄로 세었으므로, 고친 점수 · 상태가 든 기록 점을 새로 받는다(학교 옆 점수 수가 옛 수로 돌아가지 않게)
   if (N.sheet && N.sheetKey !== key && N.marksKey === `${N.center}|${N.year}|${N.subject}`) void loadMarks(app, true);
-  if (!keep || N.sheetKey !== key) { N.sheetKey = key; N.sheet = null; N.loading = key; }
+  if (!keep || N.sheetKey !== key) { N.sheetKey = key; N.sheet = null; N.loading = key; N.fresh = ""; } // 앞 시험의 '다른 분이 …'가 다른 시험에 남아 보이지 않게
   try {
     const r = await api<Sheet>("naesinExamGet", { center_id: N.center, school_year: N.year, semester: N.sem, period: N.period, subject: N.subject });
     if (N.sheetKey !== key) return;
     const f = t.fresh(keep && !!N.sheet);
     if (f === "stale") return;
-    if (f === "later") { void loadSheet(app, true); return; }
+    if (f === "later") { void loadSheet(app, true, tell); return; }
+    if (tell && N.sheet) noteOthers(N.sheet.rows, r.rows);
     N.sheet = r; N.rev = r.exam?.rev ?? 0; N.since = maxAt(r.rows, "1970-01-01T00:00:00Z"); // 시각은 서버 값만 씀(이 PC 시계가 틀려도 빠지지 않게)
   } catch (e) { if (N.sheetKey === key && t.fresh(false) === "use") N.err = errMsg(e); }
   if (N.loading === key) N.loading = "";
@@ -135,7 +143,7 @@ export async function loadSheet(app: App, keep = false): Promise<void> {
 
 /** 내 저장(칸·줄 추가·삭제·붙여넣기)을 감싼다: 끝난 뒤 미뤄 둔 다시 받기를 한다 */
 export async function saving<T>(app: App, fn: () => Promise<T>): Promise<T> {
-  return await G.saving(fn, () => { if (N.sheet?.exam) void loadSheet(app, true); });
+  return await G.saving(fn, () => { if (N.sheet?.exam) void loadSheet(app, true, true); });
 }
 /** 내가 저장해서 오른 변경 번호는 따라감(하나만 올랐을 때만 — 그사이 다른 분 저장이 끼었으면 5초 확인이 받는다, 원본 rOwnRev) */
 export function myRev(v: number | undefined): void { if (v != null && v === N.rev + 1) N.rev = v; }
@@ -176,9 +184,10 @@ function watch(app: App, key: string): void {
     const t = G.begin();
     const ch = await api<{ rows: Row[]; rev: number }>("naesinChanged", { id: id0, since: N.since });
     if (keyOf() !== key || t.fresh(true) !== "use") return true; // 받는 사이 내 저장이 끼었음 → 다음 차례에
+    if (N.sheet) noteOthers(N.sheet.rows, ch.rows);
     for (const x of ch.rows) putRow(x);
     N.since = maxAt(ch.rows, N.since); N.rev = ch.rev;
-    if (ch.rows.length) { N.fresh = "다른 분이 입력한 내용을 반영했습니다"; app.redraw(); }
+    if (ch.rows.length) app.redraw();
     return true;
   });
 }
