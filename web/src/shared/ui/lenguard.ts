@@ -17,4 +17,11 @@ function check(e: Event): void {
     toast(`${nameOf(el, "이 칸")}: ${max.toLocaleString()}자까지입니다(지금 ${n.toLocaleString()}자). 쓴 글은 그대로 있습니다. 줄여야 저장됩니다.`, "bad");
   } else if (over.delete(el)) el.removeAttribute("aria-invalid");
 }
+/** 붙여넣기처럼 코드가 칸을 채운 뒤(input 이 오지 않음): root 안의 칸을 다시 재서 넘긴 칸만 빨갛게. 알림은 부른 쪽이 하나로 모아 띄운다. 줄을 지워 칸이 다른 줄의 것이 됐을 때도 부른다 */
+export function markLong(root: ParentNode | null | undefined): void {
+  root?.querySelectorAll<Box>("input[data-max], textarea[data-max]").forEach((el) => {
+    if ([...el.value.trim()].length > Number(el.dataset.max)) { over.add(el); el.setAttribute("aria-invalid", "true"); }
+    else if (over.delete(el)) el.removeAttribute("aria-invalid");
+  });
+}
 export function watchLengths(): void { document.addEventListener("input", check, true); }

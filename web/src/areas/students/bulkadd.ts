@@ -26,6 +26,7 @@ import { grow } from "../../shared/ui/textbox";
 import { admYearAway, admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { FO_CLASSES } from "../../shared/core/adm_fields";
 import { pasteStudents } from "./bulkpaste";
+import { markLong } from "../../shared/ui/lenguard";
 
 /** 학년 고르기(빈칸 = 모름). 값 = 올해 기준 학년 */
 export const GRADES = [["", "학년 모름"], ["p5", "초5"], ["p6", "초6"], ["m1", "중1"], ["m2", "중2"], ["m3", "중3"]] as const;
@@ -120,8 +121,8 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "센터 없음";
   const redraw = () => app.redraw();
   const add = (n: number) => { for (let i = 0; i < n; i++) F.lines.push(line()); redraw(); };
-  const del = (l: Line) => { if (F.lines.length > 1) F.lines = F.lines.filter((x) => x !== l); else Object.assign(l, line(), { key: l.key }); followGrade(F); redraw(); };
-  const fld = (l: Line, k: "name" | "school") => (e: Event) => { l[k] = (e.target as HTMLInputElement).value; if (l.msg && !l.same) l.msg = ""; };
+  const del = (l: Line) => { if (F.lines.length > 1) F.lines = F.lines.filter((x) => x !== l); else Object.assign(l, line(), { key: l.key }); followGrade(F); redraw(); markLong(document.querySelector('[role="table"][aria-label="등록할 학생"]')); };
+  const fld = (l: Line, k: "name" | "school") => (e: Event) => { l[k] = (e.target as HTMLInputElement).value; if (l.msg && !l.same) { l.msg = ""; redraw(); } };
   // 한 명 탭: 꼭 쓸 칸(이름·학교·학년·센터) 아래에 나머지 칸을 다 보이게(접지 않음). 입학 연도는 비우면 학년으로 셈(그 값을 흐린 글로 보임)
   const txt = (l: Line, k: "sp" | "pp" | "entry" | "memo") => (e: Event) => { l[k] = (e.target as HTMLInputElement).value; if (k === "entry") { followGrade(F); redraw(); } };
   const more = (l: Line) => html`<div style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3);margin-top:var(--sp-2)">

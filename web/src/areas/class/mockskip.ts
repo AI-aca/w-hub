@@ -7,6 +7,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { EV } from "../../shared/core/class_words";
 import { toast, ymd } from "../../shared/ui/ui";
+import { longCells } from "../../shared/ui/long_cells";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { type EvResp, type EvRow, f1 } from "./evaltext";
@@ -18,6 +19,7 @@ import { weeklyDirty } from "./week_state";
 const WHY_MAX = 100;
 /** open = 까닭을 쓰는 중인 칸(학생|회차 id) · why = 쓰는 까닭 · busy = 보내는 중 */
 const K = { open: "", why: "", busy: false };
+const L = longCells("mockskip", { why: ["까닭은", WHY_MAX] });
 
 /** 학생 상세 머리글의 모의 몫 안내(셈 방식마다 — 총괄 결정 12-22 2) */
 export function mockHow(mode: string | undefined): string {
@@ -27,7 +29,7 @@ export function mockHow(mode: string | undefined): string {
 }
 
 async function save(app: App, r: EvRow, mockId: number, skip: boolean, reason: string): Promise<void> {
-  if (K.busy) return;
+  if (K.busy || (skip && L.stop())) return;
   K.busy = true; app.redraw();
   try {
     await saveOnce(app, "dash", () => api("mockSkipSave", { term_id: S.termId, mock_id: mockId, student_id: r.student_id, skip, ...(skip ? { reason } : {}) }), !skip);
@@ -54,14 +56,14 @@ export function mockSkipTable(app: App, d: EvResp, r: EvRow): TemplateResult | t
           : t ? "넣음" : html`<span class="note">${!x.has ? "점수 없음" : r.pause?.includes(x.round) ? "휴회(셈에서 뺌)" : "안 봄(미응시 — 셈에서 뺌)"}</span>`;
         const btn = !ed ? nothing : sk
           ? html`<button class="btn sm" ?disabled=${K.busy} aria-label=${`${x.round}회 다시 넣기`} @click=${() => void save(app, r, x.id, false, "")}>다시 넣기</button>`
-          : t && !writing ? html`<button class="btn sm" ?disabled=${K.busy} aria-label=${`${x.round}회 빼기`} @click=${() => { K.open = key; K.why = ""; app.redraw(); }}>이 회차 빼기</button>` : nothing;
+          : t && !writing ? html`<button class="btn sm" ?disabled=${K.busy} aria-label=${`${x.round}회 빼기`} @click=${() => { K.open = key; K.why = ""; L.clear(); app.redraw(); }}>이 회차 빼기</button>` : nothing;
         return html`<tr data-round=${x.round} data-skip=${sk ? "1" : "0"}>
           <td class="c" style=${dim}>${x.round}회</td><td style=${dim}>${x.name}${x.date ? html` <span class="note" style="white-space:nowrap">${x.date}</span>` : nothing}</td>
           <td class="num" style=${dim}>${t ? f1(t.comp) : "-"}</td><td style=${sk ? "" : dim}>${state}</td>${ed ? html`<td style="white-space:nowrap">${btn}</td>` : nothing}</tr>
           ${writing ? html`<tr><td colspan=${ed ? 5 : 4}><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <input class="sel" style="flex:1;min-width:200px" aria-label=${`${x.round}회 빼는 까닭`} maxlength=${WHY_MAX} placeholder="까닭 한 줄(비워도 됩니다)" ?readonly=${K.busy} .value=${live(K.why)}
-              @input=${(e: Event) => { K.why = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); void save(app, r, x.id, true, K.why.trim()); } }}>
+            <input class="sel" style="flex:1;min-width:200px" aria-label=${`${x.round}회 빼는 까닭`} aria-invalid=${L.bad("why")} placeholder="까닭 한 줄(비워도 됩니다)" ?readonly=${K.busy} .value=${live(K.why)}
+              @input=${(e: Event) => { K.why = (e.target as HTMLInputElement).value; L.input("why", K.why, () => app.redraw()); }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); void save(app, r, x.id, true, K.why.trim()); } }}>
             <button class="btn pri sm" ?disabled=${K.busy} @click=${() => void save(app, r, x.id, true, K.why.trim())}>빼기 저장</button>
-            <button class="btn sm" ?disabled=${K.busy} @click=${() => { K.open = ""; K.why = ""; app.redraw(); }}>취소</button></div></td></tr>` : nothing}`;
+            <button class="btn sm" ?disabled=${K.busy} @click=${() => { K.open = ""; K.why = ""; L.clear(); app.redraw(); }}>취소</button></div>${L.why("why")}</td></tr>` : nothing}`;
       })}</tbody></table></div>`;
 }

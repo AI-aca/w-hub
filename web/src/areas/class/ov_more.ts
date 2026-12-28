@@ -8,6 +8,7 @@ import { live } from "lit-html/directives/live.js";
 import { sendKeys } from "../../shared/core/resend";
 import { EV } from "../../shared/core/class_words";
 import { ask, busyFlag, openDialog, savingLeave } from "../../shared/ui/ui";
+import { longCells } from "../../shared/ui/long_cells";
 import { type App, can } from "../../shell/app";
 import { termGo } from "./cond";
 import { classes, dlabel, type Ev, loadRoster, S, type Session, subjName, termCall, today, WD } from "./state";
@@ -67,20 +68,21 @@ export function dayMarks(app: App, date: string, days: MockDay[]): TemplateResul
 const KEYS = sendKeys();
 export function editEvent(app: App, e: Ev | null, date = ""): void {
   const f = { on_date: e?.on_date ?? date, title: e?.title ?? "", note: e?.note ?? "", important: e?.important ?? false };
-  const sv = busyFlag();
+  const sv = busyFlag(), L = longCells("event", { title: ["일정 제목은", 60], note: ["일정 메모는", 300] });
   openDialog(e ? "일정 고치기" : "일정 추가", (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld"><span>날짜</span><input type="date" aria-label="일정 날짜" .value=${live(f.on_date)} @input=${(ev: Event) => { f.on_date = (ev.target as HTMLInputElement).value; }}></label>
-    <label class="fld"><span>제목</span><input maxlength="60" aria-label="일정 제목" placeholder="예: 자소서특강 · 캠프 · 휴원" .value=${live(f.title)} @input=${(ev: Event) => { f.title = (ev.target as HTMLInputElement).value; }}></label>
-    <label class="fld full"><span>메모</span><input maxlength="300" aria-label="일정 메모" .value=${live(f.note)} @input=${(ev: Event) => { f.note = (ev.target as HTMLInputElement).value; }}></label>
+    <label class="fld"><span>제목</span><input aria-invalid=${L.bad("title")} aria-label="일정 제목" placeholder="예: 자소서특강 · 캠프 · 휴원" .value=${live(f.title)} @input=${(ev: Event) => { f.title = (ev.target as HTMLInputElement).value; L.input("title", f.title, redraw); }}>${L.why("title")}</label>
+    <label class="fld full"><span>메모</span><input aria-invalid=${L.bad("note")} aria-label="일정 메모" .value=${live(f.note)} @input=${(ev: Event) => { f.note = (ev.target as HTMLInputElement).value; L.input("note", f.note, redraw); }}>${L.why("note")}</label>
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${live(f.important)} @change=${(ev: Event) => { f.important = (ev.target as HTMLInputElement).checked; }}>중요 표시</label>
   </div><p class="note">달력의 그날 칸에 제목이 붙고, 학부모 안내장 일정 표에도 제목이 나갑니다(메모는 나가지 않습니다). 휴강은 시간표 › 날짜별 회차의 [+ 휴강 추가]로 넣습니다.</p></div><div class="df">
     ${e ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("일정 삭제", `${dlabel(e.on_date)} ‘${e.title}’ 일정을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => termCall(app, "eventSave", { id: e.id, remove: true }, "삭제했습니다.", undefined, sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       if (!f.on_date || !f.title.trim()) { redraw(); return; }
+      if (L.stop()) return;
       const b = { id: e?.id, ver: e?.ver, ...f, title: f.title.trim(), status: e?.status ?? "todo" };
       if (await sv.run(redraw, (sent) => termCall(app, "eventSave", e ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.", undefined, sent))) { if (!e) KEYS.done(b); close(); }
-    }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
+    }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 
 /** '모의고사 일정' 보기: 회차 · 날짜 · 그날 수업 · 해설 회차 · 남은 날 */
