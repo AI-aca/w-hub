@@ -72,16 +72,17 @@ async function run(app: App, fn: () => Promise<void>): Promise<void> {
 }
 
 /** 열쇠를 시험지 값으로 → 조건 줄도 그 시험으로 */
-async function toSheet(app: App, dup = false): Promise<void> {
+async function toSheet(app: App, dup = false, id = AIS.runId): Promise<void> {
   await run(app, async () => {
-    try { await api("anaAiMeta", { run_id: AIS.runId, choice: "sheet", dup_ok: dup }); } catch (e) {
+    try { await api("anaAiMeta", { run_id: id, choice: "sheet", dup_ok: dup }); } catch (e) {
       if (e instanceof ApiError && e.code === "duplicate") {
         M.busy = false;
-        if (await ask("이미 등록된 시험입니다", `${e.message}`, "그래도 새로 분석")) await toSheet(app, true);
+        if (await ask("이미 등록된 시험입니다", `${e.message}`, "그래도 새로 분석")) await toSheet(app, true, id);
         return;
       }
       throw e;
     }
+    if (AIS.runId !== id) return; // 기다리는 사이 다른 시험으로 옮김 — 조건 줄을 바꾸지 않는다
     await tick(app);
     const r = AIS.got?.run;
     // 이 화면을 연 뒤 명부에 넣은 학교면 학교 목록을 다시 받는다 — 모르는 학교로 옮기면 조건 줄이 비고 분석 카드가 사라진다
@@ -112,9 +113,10 @@ async function recheck(app: App): Promise<void> {
     toast(`${many.map((f) => META_KO[f]).join(", ")}에는 시험지에 인쇄된 값 하나만 적어 주세요.`, "bad");
     return;
   }
+  const id = AIS.runId;
   await run(app, async () => {
     const g = await api<{ pages: { page_key: string; transcript?: Record<string, unknown> | null; transcript_edit?: Record<string, unknown> | null; status: string; ea?: string }[] }>(
-      "anaAiGet", { run_id: AIS.runId, with_text: true });
+      "anaAiGet", { run_id: id, with_text: true });
     const meta = Object.fromEntries(FIELDS.map((f) => {
       const t = (M.vals[f] ?? "").trim(), n = Number(t);
       const d = t.match(/\d+/)?.[0];
@@ -123,10 +125,10 @@ async function recheck(app: App): Promise<void> {
     const read = g.pages.filter((p) => p.status === "read");
     const withMeta = read.filter((p) => (p.transcript_edit ?? p.transcript ?? {}).detected_meta);
     for (const p of withMeta.length ? withMeta : read.slice(0, 1)) {
-      const w = await api<{ conflict?: boolean }>("anaAiPageEdit", { run_id: AIS.runId, page_key: p.page_key, transcript: { ...(p.transcript_edit ?? p.transcript ?? {}), detected_meta: meta }, base: p.ea ?? "" });
+      const w = await api<{ conflict?: boolean }>("anaAiPageEdit", { run_id: id, page_key: p.page_key, transcript: { ...(p.transcript_edit ?? p.transcript ?? {}), detected_meta: meta }, base: p.ea ?? "" });
       if (w.conflict) throw new Error("그사이 다른 분이 이 시험지 원문을 고쳤습니다. 창을 닫았다가 다시 열어 주세요.");
     }
-    const r = await api<{ mismatch: boolean }>("anaAiMeta", { run_id: AIS.runId, choice: "recheck" });
+    const r = await api<{ mismatch: boolean }>("anaAiMeta", { run_id: id, choice: "recheck" });
     if (r.mismatch) { M.edit = false; await tick(app); toast("고친 정보도 고른 값과 다릅니다. 표를 확인해 주세요.", "bad"); return; }
     dlg?.close();
     toast("시험 정보가 맞습니다. 문항 분석을 시작합니다.", "ok");
@@ -136,10 +138,11 @@ async function recheck(app: App): Promise<void> {
 
 /** 학교 이름만 다르게 적힌 같은 학교: 선생님 확인 → 다시 판정(다른 칸이 같으면 분석으로) */
 async function schoolOk(app: App): Promise<void> {
+  const id = AIS.runId;
   const x = AIS.got?.run.meta_check?.fields.school;
   if (!(await ask("같은 학교가 맞습니까?", `시험지에는 '${x?.text || x?.sheet || "?"}', 고른 학교는 '${x?.cur ?? ""}' 입니다. 지역 이름·꼬리말을 떼어도 이름이 다릅니다. 시험지를 보고 같은 학교가 맞을 때만 확인해 주세요.`, "같은 학교가 맞음", "돌아가기"))) return;
   await run(app, async () => {
-    const r = await api<{ mismatch: boolean }>("anaAiMeta", { run_id: AIS.runId, choice: "school_ok" });
+    const r = await api<{ mismatch: boolean }>("anaAiMeta", { run_id: id, choice: "school_ok" });
     await tick(app);
     if (r.mismatch) { toast("학교는 같다고 확인했습니다. 다른 칸이 아직 다릅니다.", "bad"); return; }
     dlg?.close();
@@ -149,9 +152,10 @@ async function schoolOk(app: App): Promise<void> {
 }
 
 async function cancelRun(app: App): Promise<void> {
+  const id = AIS.runId;
   if (!(await ask("분석 취소", "이 AI 분석을 취소할까요? 올린 시험지는 남지만 분석은 다시 처음부터 해야 합니다.", "분석 취소", "돌아가기"))) return;
   await run(app, async () => {
-    await api("anaAiCancel", { run_id: AIS.runId });
+    await api("anaAiCancel", { run_id: id });
     dlg?.close();
     await tick(app);
     toast("분석을 취소했습니다.", "ok");
