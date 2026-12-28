@@ -5,7 +5,6 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { stuHref } from "../../shared/core/sturoute";
-import { stuName } from "../../shared/ui/stuname";
 import { FOCUS_RULE } from "../../shared/core/class_focus";
 import { api } from "../../shared/core/api";
 import { href, parseRoute, withQ } from "../../shared/core/route";
@@ -17,6 +16,7 @@ import { cf, head } from "../../shell/layout";
 import { f1, sg } from "./evaltext";
 import { type Fu, fuDirty, fuRefocus, md, openFu, recentLogs } from "./followup";
 import { classes, className, dupName, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
+import { kidView } from "./kid_name";
 import { condRow, classCond, EVC, onPicked } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { type Alert, isOpen, stChip } from "./alerts";
@@ -195,12 +195,12 @@ export function careMain(app: App, parts: string[]): TemplateResult {
     ${table(app, F, after)}</div>`;
 }
 
-/** 표(넓은 화면) · 학생 카드(390). 학생 이름 = 학생 요약 옆 창(목록 학생 이름 한 꼴 stuName — 틀 기준) */
+/** 표(넓은 화면) · 학생 카드(390). 학생 이름 = 학생 요약 옆 창(목록 학생 이름 한 꼴 kid_name.ts — 틀 기준) */
 function table(app: App, L: Row[], after: () => void): TemplateResult {
   if (!L.length) return html`<div class="card"><div class="empty">해당하는 학생이 없습니다.</div></div>`;
   const ed = can(app, "scores_weekly", "editor");
   const toStudent = can(app, "students", "viewer");
-  const name = (r: Row) => stuName(r.name, toStudent ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id });
+  const name = (r: Row) => kidView(r, toStudent ? stuHref(app.ws, "class", r.student_id) : null);
   const kind = (r: Row) => html`<span class="chip ${r.kind === "alert" ? "warn" : ""}">${KIND[r.kind]}</span>`;
   const gap = (r: Row) => r.score == null || r.avg == null ? "-" : sg(r.score - r.avg);
   // 까닭 칸 글: 점수가 있는 줄(반 하위)은 "… · 62.0점 · 반 평균 −12.0"까지(점수 · 반 평균 대비 칸을 따로 두지 않음 — 경보 줄은 둘 다 비어 있었음, 총괄 결정 12-21)

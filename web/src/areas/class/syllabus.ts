@@ -18,8 +18,8 @@ import { type App, can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
-import { stuName } from "../../shared/ui/stuname";
 import { areaOn, classes, className, dupName, type Enr, loadRoster, S } from "./state";
+import { kidView } from "./kid_name";
 import { classCond, setupGo } from "./cond";
 import { viewTabs } from "./inner";
 import { mockDays } from "./tt_more";
@@ -234,7 +234,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
     ? S.roster!.filter((r) => r.status !== "left" && (!o.cls || r.class_id === o.cls)).map((r) => ({ student_id: r.student_id, class_id: r.class_id, name: dupName(r), plain: r.name }))
     : o.kids!.map((r) => ({ ...r, class_id: o.cls }));
   const sendOf = (sid: string) => d.sends.find((s) => s.student_id === sid);
-  const stuOk = can(app, "students", "viewer"); // 학생 이름 = 목록 학생 이름 한 꼴(stuName, 다른 표와 같게)
+  const stuOk = can(app, "students", "viewer"); // 학생 이름 = 목록 학생 이름 한 꼴(kid_name.ts, 다른 표와 같게)
   const put = (sid: string, patch: Partial<Send>) => {
     const cur = sendOf(sid);
     if (cur) Object.assign(cur, patch); else d.sends.push({ student_id: sid, k: o.k, sent_on: null, sent_by: "", note: "", guide: null, ver: 0, ...patch });
@@ -270,7 +270,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
       ${rows.map((r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "", own = s?.guide ?? null, auto = o.guide ? fillGuide(o.guide.tpl, { ...o.guide, 이름: r.plain, 반: className(r.class_id) || "" }) : "", guide = own ?? auto;
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`, kg = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:guide`;
-        return html`<tr><td class="l">${stuName(r.name, stuOk ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id })}</td><td>${className(r.class_id) || "-"}</td>${tel ? phoneCell(r) : nothing}
+        return html`<tr><td class="l">${kidView(r, stuOk ? stuHref(app.ws, "class", r.student_id) : null)}</td><td>${className(r.class_id) || "-"}</td>${tel ? phoneCell(r) : nothing}
           <td class=${sendingCell(kd) ? "c saving" : "c"}>${!ed ? on || "-" : html`<input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} aria-invalid=${heldInv(kd)} .value=${live(heldRaw(kd) ?? on)}
             @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}>`}</td>
           <td>${s?.sent_by || "-"}</td>

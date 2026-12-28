@@ -23,6 +23,7 @@ import { frameBars, trendFromSeries } from "./charts";
 import { actWord, carText, f1, partTag, sg, testWord } from "./evaltext";
 import { cellSave, classLogButton, heldInv, heldRaw, dropKept, keptIn, keptNote, saveView } from "./log";
 import { classes, dupName, mdText, S } from "./state";
+import { kidView } from "./kid_name";
 import { classCond, condRow, EVC, setupGo, termGo } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
@@ -180,7 +181,7 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
       const n = linesOf(s.student_id).length, sent = E.sends.find((x) => x.student_id === s.student_id)?.sent_on;
       return html`<tr data-stu=${s.student_id} class=${s.student_id === R.sid ? "pick" : ""}>
         <td class="c">${r ? html`<input type="checkbox" aria-label=${`${s.name} 고르기`} .checked=${V.pick.has(s.student_id)} @change=${(e: Event) => toggle(s.student_id, (e.target as HTMLInputElement).checked)}>` : "-"}</td>
-        <td>${r ? html`<button class="pv-open" @click=${() => open(s.student_id)}>${s.name}</button>` : s.name}</td>${stuOk ? html`<td class="det"><a class="lnk" data-name=${s.name} href=${stuHref(app.ws, "class", s.student_id)} data-sheet=${s.student_id} title="학생 요약 보기" aria-label=${`${s.name} 상세`}>상세</a></td>` : nothing}
+        <td>${r ? html`<button class="pv-open" aria-label=${s.name} @click=${() => open(s.student_id)}>${kidView(s)}</button>` : kidView(s)}</td>${stuOk ? html`<td class="det"><a class="lnk" data-name=${s.name} href=${stuHref(app.ws, "class", s.student_id)} data-sheet=${s.student_id} title="학생 요약 보기" aria-label=${`${s.name} 상세`}>상세</a></td>` : nothing}
         <td class="num">${r ? f1(r.kpi[0]?.v ?? null) : d.nov ? `11월 ${EV} 안 봄` : `${EV} 점수 없음`}</td>
         <td>${r ? (r.summary.saved ? "고침" : "자동") : "-"}</td>
         <td>${r ? `${n} / 3` : "-"}</td>

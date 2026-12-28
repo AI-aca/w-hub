@@ -59,10 +59,17 @@ const WANT = ["가상동명 (2)", "가상한이름 (가상갑중)", "가상한�
 
 test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 대상 · 리포트 목록 · 발송 기록 · 보고 쓰기에서 학교나 번호로 갈림", async ({ page }) => {
   const main = page.locator("main");
+  let LOOK = "";
   const see = async (name: string, ready: ReturnType<Page["locator"]>, box = main) => {
     await expect(ready.first()).toBeVisible();
     await shot(page, name);
     for (const w of WANT) await expect.soft(box, `${name}: ${w}`).toContainText(w, SOFT);
+    // 구별 글의 꼴은 화면마다 하나(주간 기록과 같게): 이름 링크 밖 · 작은 회색 보통 글
+    if (process.env.BEFORE) return;
+    const tags = await box.locator("[data-name-tag]:visible").evaluateAll((l) => l.map((x) => { const v = getComputedStyle(x); return { t: x.textContent!.trim(), look: `${v.color} ${v.fontWeight} ${v.fontSize}`, link: !!x.closest("a") }; }));
+    for (const t of ["(2)", "(가상갑중)", "(가상을중)"]) expect.soft(tags.map((x) => x.t), `${name}: 구별 글 ${t}`).toContain(t);
+    LOOK ||= tags[0]?.look ?? "";
+    expect.soft(tags.filter((x) => x.link || x.look !== LOOK), `${name}: 주간 기록과 같은 꼴(${LOOK})`).toEqual([]);
   };
   const w = (await c(page, "classTerm", { term_id: S.term })).weeks.find((x: J) => x.label === "1주" && x.category === "수학");
   await open(page, `class/${S.term}/week/now/${S.c1}/${S.alg}/${w.id}`);
@@ -98,4 +105,5 @@ test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 �
   await expect(main.locator("tr", { hasText: "가상한이름" })).toBeVisible();
   await shot(page, "7_특이사항");
   await expect(main.locator("tr", { hasText: WANT[2] })).toBeVisible();
+  await expect(main.locator("[data-name-tag]")).toHaveText(["(가상을중)"]);
 });

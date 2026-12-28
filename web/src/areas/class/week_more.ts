@@ -5,7 +5,6 @@ import { api } from "../../shared/core/api";
 import { fix1 } from "../../shared/core/round1";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
-import { stuName } from "../../shared/ui/stuname";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
 import { ask, busyFlag, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
@@ -16,7 +15,8 @@ import { classCond } from "./cond";
 import { carText } from "./evaltext";
 import { track } from "./busy";
 import { saveErr } from "./log";
-import { className, classes, dupTag, S, staffName, subjName } from "./state";
+import { className, classes, S, staffName, subjName } from "./state";
+import { kidView } from "./kid_name";
 import { type PRead, readPaste } from "./week_paste";
 import { AREA, BLOCKED, BOX_SEL, D, fresh, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
 
@@ -28,7 +28,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
       ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "roster")}>학생 넣기</a></div>` : nothing}</div></div>`;
   }
   const toStudent = can(app, "students", "viewer");
-  const name = (r: GRow) => html`<td class="fx c" style="left:0">${stuName(r.student.name, toStudent ? stuHref(app.ws, "class", r.student.id) : null, { sheet: r.student.id })}${dupTag(r.student.id, r.student.name_no) ? html`<small class="note"> ${dupTag(r.student.id, r.student.name_no)}</small>` : nothing}</td>`;
+  const name = (r: GRow) => html`<td class="fx c" style="left:0">${kidView({ ...r.student, student_id: r.student.id }, toStudent ? stuHref(app.ws, "class", r.student.id) : null)}</td>`;
   const scoreTd = (r: GRow) => html`<td class="c"><b>${r.score == null ? "-" : fix1(r.score).replace(/\.0$/, "")}</b>${r.car ? html`<div class="note" style="white-space:nowrap">옮겨 온 ${carText(r.car)}</div>` : nothing}</td>`;
   const off = html`<td class="c note">-</td>`;
   if (g.item === "review") {
