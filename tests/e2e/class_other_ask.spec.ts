@@ -160,7 +160,7 @@ test("시간표: 요일 틀 줄 삭제 물음에 없어지는 반 칸 수 · 다
   };
   const shut = async (q: Page, d: ReturnType<Page["locator"]>) => { await d.getByRole("button", { name: "취소" }).click(); await q.getByRole("dialog", { name: /고치기$/ }).getByRole("button", { name: "취소" }).click(); await expect(q.getByRole("dialog")).toHaveCount(0); };
   let d = await question(p, "10:00~12:00", "시간대 삭제");
-  await expect(d).toContainText("토 10:00~12:00 줄과 반 칸 2개를 삭제할까요? 다른 분 칸 1개가 들어 있습니다.", long);
+  await expect(d).toContainText("토 10:00~12:00 줄과 반 칸 2개를 삭제할까요? 다른 분 칸 1개(가상강사둘 1개)가 들어 있습니다.", long);
   await shot(p, "5_요일틀_삭제");
   await shut(p, d);
   d = await question(p, "14:00~16:00", "시간대 삭제");

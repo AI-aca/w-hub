@@ -3,7 +3,7 @@
 //   [그래도 넣기]를 고르면 다른 반의 것을 넣기 전까지 같은 반에서는 다시 묻지 않는다.
 import { ask } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { type Cell, className, myClasses, myStaff, ownCells, S } from "./state";
+import { type Cell, className, myClasses, myStaff, ownCells, S, staffName } from "./state";
 
 let okd = "", asking: { key: string; p: Promise<boolean> } | null = null;
 
@@ -20,10 +20,22 @@ export function otherOk(app: App, area: "class" | "scores_weekly", classId: numb
   return p;
 }
 
-/** 줄 삭제 물음에 적는 '줄과 반 칸 n개를 삭제할까요?' — 다른 분 칸이 들어 있으면 그 수를 따로 적는다(선생님으로 이어진 계정에만) */
+/** 그 줄에 든 다른 분 칸: '다른 분 칸 3개(가상강사둘 2개 · 가상강사셋 1개)가 들어 있습니다.' 없으면 빈 글. 선생님으로 이어진 계정에만(관리 계정은 전처럼 묻지 않음) */
+function othersIn(app: App, cells: Cell[]): string {
+  const mine = myStaff(app), n = new Map<string, number>();
+  if (mine.size) for (const c of cells) if (c.staff_id && !mine.has(c.staff_id)) n.set(c.staff_id, (n.get(c.staff_id) ?? 0) + 1);
+  if (!n.size) return "";
+  return `다른 분 칸 ${[...n.values()].reduce((a, b) => a + b, 0)}개(${[...n].map(([id, k]) => `${staffName(id) || "이름 없음"} ${k}개`).join(" · ")})가 들어 있습니다.`;
+}
+/** 줄 삭제 물음에 적는 '줄과 반 칸 n개를 삭제할까요?' — 다른 분 칸이 들어 있으면 몇 개 · 누구 칸인지 따로 적는다 */
 export function delWhat(app: App, cells: Cell[]): string {
-  const mine = myStaff(app), others = mine.size ? cells.filter((c) => c.staff_id && !mine.has(c.staff_id)).length : 0;
-  return `${cells.length ? `줄과 반 칸 ${cells.length}개를` : "줄을"} 삭제할까요?${others ? ` 다른 분 칸 ${others}개가 들어 있습니다.` : ""}`;
+  const o = othersIn(app, cells);
+  return `${cells.length ? `줄과 반 칸 ${cells.length}개를` : "줄을"} 삭제할까요?${o ? ` ${o}` : ""}`;
+}
+/** 다른 분 칸이 든 줄의 요일(날짜) · 시간을 바꾸기 전에 한 번 묻는다(원장님 결정 12-28: 막지 않고 알림). was = 지금 저장된 줄, 글은 '토요일 10:00~12:00' 꼴 */
+export function moveOk(app: App, was: string, now: string, cells: Cell[]): true | Promise<boolean> {
+  const o = was === now ? "" : othersIn(app, cells);
+  return o ? ask("다른 분 칸이 든 줄입니다", `${was} 줄에 ${o} ${now}(으)로 바꾸면 그 칸도 같이 옮겨집니다. 바꿀까요?`, "그래도 바꾸기") : true;
 }
 /** 담당 선생님이 자기 칸을 비우기 전에 한 번 묻는다: 비운 칸에는 자기 이름을 다시 넣지 못한다(서버 403 not_mine).
  *  마지막 남은 칸이면 묻지 않는다 — 맡은 칸이 없는 계정은 서버가 가리지 않아 다시 넣을 수 있다 */
