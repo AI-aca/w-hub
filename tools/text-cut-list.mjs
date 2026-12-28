@@ -25,7 +25,6 @@ export const KEEP = [
   { file: "admission/sciset.ts", has: "str(d.title, 300)", why: AFTER },
   { file: "admission/sciset.ts", has: "str(b.school_name, 100)", why: AFTER },
   { file: "admission/settings.ts", has: "str(c.label, 100)", why: AFTER },
-  { file: "students/actions.ts", has: "str(normName(v), 1000)", why: AFTER },
   { file: "students/actions.ts", has: "str(r.name, 1000)", why: "이름이 비었는지만 봄" },
   { file: "weekly/report.ts", has: "str(body.body, 100000)", why: AFTER },
   { file: "lib/admission_info.ts", has: "str(v, 1000)", why: "비었는지만 봄(길이는 위에서 거절)" },
