@@ -5,6 +5,7 @@
 //   조건 줄의 센터·학년·과거 자료 보기는 학생 목록과 보이는 반·센터 칸만 거른다(석차·백분위·평균은 그 시험 전체 기준).
 // 다른 분이 새로 입력하면 '다른 분이 새로 입력한 점수가 있습니다 [다시 불러오기]'(원본 B-46, 자동으로 다시 그리지 않음 — 10초마다 시험 목록만 가볍게 확인).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { calc, f1, type Num, scoredN } from "../../shared/core/mock_calc";
 import { href, parseRoute, withQ } from "../../shared/core/route";
@@ -117,7 +118,7 @@ function groupView(app: App, data: TExam[]): TemplateResult {
   const show = (c: { v: Num; n: number } | null) => (c ? html`<td class="num big">${f1(c.v)}</td><td class="num muted">${c.n}명</td>` : html`<td class="num muted">-</td><td class="num muted">-</td>`);
   return html`<div class="mk-pbar"><span class="note">값</span>
       <select class="sel" style="width:auto" aria-label="평균 값" @change=${(e: Event) => { T.metric = (e.target as HTMLSelectElement).value; app.redraw(); }}>
-        ${TG.map(([g, l]) => html`<option value=${g} ?selected=${g === T.metric}>${l} 평균</option>`)}</select>
+        ${TG.map(([g, l]) => html`<option value=${g} .selected=${live(g === T.metric)}>${l} 평균</option>`)}</select>
     </div>
     ${!groups.length ? html`<div class="card"><div class="empty">${byClass ? "실전특강 반에 배정된 응시 학생이 없습니다. 실전특강 › 반 편성에서 학생을 반에 넣으면 보입니다." : "고른 센터에 지금 운영 센터의 응시 학생이 없습니다. 위 조건 줄에서 [전체 센터]를 고르세요."}</div></div>` : html`
     <div class="gridwrap tbox" style="margin-bottom:16px"><table class="t mk-tr" aria-label=${byClass ? "반 평균 추이" : "센터 평균 추이"}><thead>

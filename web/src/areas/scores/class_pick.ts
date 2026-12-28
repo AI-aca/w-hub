@@ -3,6 +3,7 @@
 //   고른 반의 줄만 보이고, 평균 · 응시 수도 그 반의 것이다(총괄 결정 12-28 — 지금 실전특강 사이트와 같게). 석차 · 백분위는 늘 시험 전체 기준.
 //   종합성적에 들어올 때와 응시자가 바뀔 때 받는다. 다른 화면에 다녀오면 다시 받는다(그사이 반을 옮겼을 수 있음).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api, token } from "../../shared/core/api";
 import { parseRoute } from "../../shared/core/route";
 import { errMsg } from "../../shared/ui/ui";
@@ -41,6 +42,6 @@ export function classPick(app: App, s: Sheet): TemplateResult | undefined {
   const names = [...new Set([...s.takers.filter(shown).flatMap(classesOf), ...(M.cls ? [M.cls] : [])])].sort((a, b) => a.localeCompare(b, "ko"));
   if (K.ready && !names.length) return undefined;
   return html`${cf(html`<select class="sel fit" aria-label="반(지금 반 기준)" ?disabled=${!K.ready} @change=${(e: Event) => setQ(app, () => { M.cls = (e.target as HTMLSelectElement).value; })}>
-      <option value="" ?selected=${!M.cls}>${K.err ? "반을 받지 못함" : "전체 반(지금 반)"}</option>${names.map((c) => html`<option value=${c} ?selected=${c === M.cls}>${c}</option>`)}</select>`)}
+      <option value="" .selected=${live(!M.cls)}>${K.err ? "반을 받지 못함" : "전체 반(지금 반)"}</option>${names.map((c) => html`<option value=${c} .selected=${live(c === M.cls)}>${c}</option>`)}</select>`)}
     ${K.err ? cf(html`<button class="btn sm" title=${K.err} @click=${() => { clear(); app.redraw(); }}>반 다시 받기</button>`) : nothing}`;
 }

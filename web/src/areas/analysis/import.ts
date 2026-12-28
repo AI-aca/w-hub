@@ -5,6 +5,7 @@
 // 학교 명부에 없는 학교가 있으면 가져오지 않는다(학교 추가는 원장만, 검수 L-4 — 원본은 새로 만들었음). 서버도 같은 검사.
 import { href, withQ } from "../../shared/core/route";
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { buildImport, classify, type ImportFile, type ImportGroup } from "../../shared/core/paper_calc";
 import { errMsg, toast } from "../../shared/ui/ui";
@@ -111,7 +112,7 @@ export function importBox(app: App): TemplateResult {
     ${IM.files.map((f, i) => !f.kind ? html`<div class="note">－ ${f.name} · 학교·학기·중간/기말·학년 제목 줄이 없어 건너뜀 (분석 보고서 탭 등)</div>`
       : html`<div><span class="chip ok">읽음</span> ${f.name} · ${f.kind === "question" ? "문항" : "총평"} ${f.grid.length - 1}행 · 과목
         <select class="sel" style="width:auto" aria-label=${`${f.name} 과목`} ?disabled=${IM.busy} @change=${(e: Event) => { IM.files[i].subject = (e.target as HTMLSelectElement).value; IM.files[i].guessed = true; IM.plan = null; IM.info = ""; IM.blocked = []; app.redraw(); }}>
-          ${subs.map((x) => html`<option ?selected=${x === f.subject}>${x}</option>`)}</select>
+          ${subs.map((x) => html`<option .selected=${live(x === f.subject)}>${x}</option>`)}</select>
         ${f.guessed ? nothing : html`<span style="color:var(--warn)">← 과목 확인</span>`}
         ${other(f.name) ? html`<span style="color:var(--warn)">← ${other(f.name)!.name} 자료로 보여요. ${other(f.name)!.name} 센터에서 가져오세요</span>` : nothing}</div>`)}
     ${IM.info ? html`<div style="margin-top:8px;white-space:pre-line">${IM.plan ? html`<b>미리 보기</b> (아직 저장되지 않았습니다. 내용이 맞으면 <b>가져오기 실행</b>을 누르세요)<br>` : nothing}${IM.info}${IM.plan?.whys.length ? html`<details open><summary>건너뛰는 ${IM.plan.whys.length}행</summary><div class="note" style="max-height:200px;overflow:auto">${IM.plan.whys.map((w) => html`<div>${w}</div>`)}</div></details>` : nothing}</div>` : nothing}

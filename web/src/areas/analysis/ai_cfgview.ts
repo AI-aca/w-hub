@@ -79,8 +79,8 @@ export function unitNotesCard(app: App): TemplateResult {
   const pick = (patch: Partial<typeof C>) => { Object.assign(C, patch); app.redraw(); };
   return card("단원 설명(AI 문항 분석)", html`
     <div class="an-filters">
-      <label>과목<select class="sel" aria-label="단원 설명 과목" @change=${(e: Event) => pick({ subj: (e.target as HTMLSelectElement).value })}>${subs.map((s) => html`<option ?selected=${s.name === C.subj}>${s.name}</option>`)}</select></label>
-      <label>학교급<select class="sel" aria-label="단원 설명 학교급" @change=${(e: Event) => pick({ level: (e.target as HTMLSelectElement).value as "중" | "고" })}>${(["중", "고"] as const).map((l) => html`<option value=${l} ?selected=${l === C.level}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
+      <label>과목<select class="sel" aria-label="단원 설명 과목" @change=${(e: Event) => pick({ subj: (e.target as HTMLSelectElement).value })}>${subs.map((s) => html`<option .selected=${live(s.name === C.subj)}>${s.name}</option>`)}</select></label>
+      <label>학교급<select class="sel" aria-label="단원 설명 학교급" @change=${(e: Event) => pick({ level: (e.target as HTMLSelectElement).value as "중" | "고" })}>${(["중", "고"] as const).map((l) => html`<option value=${l} .selected=${live(l === C.level)}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
     </div>
     ${C.err ? html`<p class="ai-warn" role="alert">${C.err}</p>` : nothing}
     ${!units.length ? html`<p class="note">이 과목·학교급의 단원 목록이 비어 있습니다. 위 [선택 목록]에서 단원을 먼저 적어 주세요.</p>` : html`<div class="tbox"><table class="t" aria-label="단원 설명"><thead><tr><th style="width:1%;white-space:nowrap">단원</th><th class="w">설명(AI 가 단원을 고를 때 참고)</th></tr></thead>

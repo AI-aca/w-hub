@@ -3,6 +3,7 @@
 //   계산은 서버와 같은 계산 파일(mock_calc pairCalc). 자료는 성적 추이와 같은 mockTrend(학년도 시험 전체)를 한 번 받아 쓴다(서버를 바꾸지 않음).
 //   석차는 두 시험을 다 본 학생 전체 기준이고, 조건 줄의 센터 · 학년 · 과거 자료 보기는 보이는 줄만 거른다(종합성적과 같음). 반을 고르면 카드와 평균 줄도 그 반의 것. 보존용 기록(명부 학생 아님)은 잇지 못해 뺀다.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { calc, type Calc, f1, fmax, type PairCalc, type PairRow, pairCalc, pairStat } from "../../shared/core/mock_calc";
 import { href, withQ } from "../../shared/core/route";
@@ -37,7 +38,7 @@ export function pairTabs(app: App, id: number): { tabs: Tab[]; on: string } {
 export function pairCond(app: App, s: Sheet): TemplateResult {
   const o = others(s), cur = partnerOf(s);
   return html`<span class="note" aria-hidden="true">견줄 시험</span><select class="sel" aria-label="견줄 시험" ?disabled=${!o.length} @change=${(e: Event) => setQ(app, () => { M.pairId = Number((e.target as HTMLSelectElement).value); })}>
-    ${o.length ? o.map((e) => html`<option value=${String(e.id)} ?selected=${e.id === cur}>${e.round}차 · ${e.title}</option>`) : html`<option>없음</option>`}</select>`;
+    ${o.length ? o.map((e) => html`<option value=${String(e.id)} .selected=${live(e.id === cur)}>${e.round}차 · ${e.title}</option>`) : html`<option>없음</option>`}</select>`;
 }
 
 async function load(app: App, key: string, year: number): Promise<void> {

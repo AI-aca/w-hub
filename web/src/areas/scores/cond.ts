@@ -4,6 +4,7 @@
 // 모의고사 설정은 시험 하나의 설정이라 시험 · 학년도만(시험 고르기가 첫 칸, 덧붙임 9-2), 시험 목록은 모든 학년도를 보므로 조건 줄이 없다.
 // 이 줄은 '보이는 줄'만 거른다 — 석차·백분위·평균·성적표 기본 평균 계산은 늘 시험 전체(state.ts calcOf).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { href, markQ, withQ } from "../../shared/core/route";
 import { toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -67,7 +68,7 @@ export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id:
     ${o.find ? nothing : html`
     ${cf(html`<select class="sel mk-stu" aria-label="학생" @change=${(e: Event) => goTo((e.target as HTMLSelectElement).value)}>
       ${o.list.length ? nothing : html`<option value="">${o.ready === false ? "…" : o.ready === "fail" ? "받지 못함" : "학생 없음"}</option>`}
-      ${o.list.map((x) => html`<option value=${x.key} ?selected=${x.key === o.cur}>${x.label}</option>`)}</select>`)}
+      ${o.list.map((x) => html`<option value=${x.key} .selected=${live(x.key === o.cur)}>${x.label}</option>`)}</select>`)}
     ${cf(html`<span class="mk-step"><button class="btn sm" @click=${() => step(-1)}>앞 학생</button><button class="btn sm" @click=${() => step(1)}>다음 학생</button></span>`)}`}`;
 }
 
@@ -82,10 +83,10 @@ export function mockCond(app: App, o: { tab: string; id: number; centers?: strin
   const centers = [...new Set([...(o.centers ?? []), ...(M.center ? [M.center] : [])])].sort((a, b) => a.localeCompare(b, "ko"));
   const grade = M.grade === "none" ? "학년 미입력" : M.grade;
   const yearSel = cf(html`<select class="sel fit" aria-label="학년도" @change=${(e: Event) => pickYear(Number((e.target as HTMLSelectElement).value))}>
-      ${years.map((y) => html`<option value=${String(y)} ?selected=${y === M.year}>${y}학년도 (총 ${list.filter((e) => e.school_year === y).length}회)</option>`)}</select>`);
+      ${years.map((y) => html`<option value=${String(y)} .selected=${live(y === M.year)}>${y}학년도 (총 ${list.filter((e) => e.school_year === y).length}회)</option>`)}</select>`);
   // 시험 고르기 = 첫째 조건(좁은 화면에서도 접지 않음, 덧붙임 9-10). 모의고사 설정에서는 이 칸이 화면의 첫 칸(9-2)
   const lead = !trend && mine.length ? cf(html`<select class="sel mk-exam" aria-label="시험" @change=${(e: Event) => goExam((e.target as HTMLSelectElement).value)}>
-      ${mine.map((e) => html`<option value=${String(e.id)} ?selected=${e.id === o.id}>${e.round}차 · ${e.title} · ${e.takers}명</option>`)}</select>`) : undefined;
+      ${mine.map((e) => html`<option value=${String(e.id)} .selected=${live(e.id === o.id)}>${e.round}차 · ${e.title} · ${e.takers}명</option>`)}</select>`) : undefined;
   const ex = mine.find((e) => e.id === o.id);
   // 접힌 요약에는 고르기 칸(lead)에 안 보이는 조건만 — 시험은 고르기 칸이 늘 보이므로 고르기 칸이 없을 때만 적는다(390 에서 같은 시험이 두 번 보이던 것)
   const summary = [`${M.year}학년도`, trend || lead ? "" : ex ? `${ex.round}차 · ${ex.title}` : "시험 없음",
@@ -98,8 +99,8 @@ export function mockCond(app: App, o: { tab: string; id: number; centers?: strin
     ${yearSel}
     ${onlyExam ? nothing : html`
       ${o.grades === false ? nothing : cf(html`<select class="sel" aria-label="학년" @change=${(e: Event) => setQ(app, () => { M.grade = (e.target as HTMLSelectElement).value; M.stu = ""; })}>
-        <option value="" ?selected=${!M.grade}>전체 학년</option>${GRADES.map((g) => html`<option value=${g} ?selected=${g === M.grade}>${g}</option>`)}
-        <option value="none" ?selected=${M.grade === "none"}>학년 미입력</option></select>`)}
+        <option value="" .selected=${live(!M.grade)}>전체 학년</option>${GRADES.map((g) => html`<option value=${g} .selected=${live(g === M.grade)}>${g}</option>`)}
+        <option value="none" .selected=${live(M.grade === "none")}>학년 미입력</option></select>`)}
       ${o.past || M.showPast ? cf(html`<label class="mk-past"><input type="checkbox" .checked=${M.showPast}
         @change=${(e: Event) => setQ(app, () => { M.showPast = (e.target as HTMLInputElement).checked; })}> 과거 자료 보기</label>`) : nothing}
       ${o.extra ?? nothing}`}` });

@@ -154,7 +154,7 @@ export function exCasesMain(app: App): TemplateResult {
   const setChip = (k: string) => { C.chip = k; app.redraw(); };
   const cond = d ? condBar(app, { summary: [`등록 방식 ${C.src ? SRC_KO[C.src] : "전체"}`, q ? `검색: ${q}` : "", chips.find((c) => c.key === C.chip)?.label ?? ""].filter(Boolean).join(" · "), center: centerPick({ name: "전체 센터" }),
     first: cf(html`<select class="sel" aria-label="등록 방식" @change=${(e: Event) => { C.src = (e.target as HTMLSelectElement).value as "" | Src; app.redraw(); }}>
-      <option value="" ?selected=${!C.src}>전체</option>${(["legacy", "auto", "manual"] as Src[]).filter((s) => s !== "manual" || n("manual")).map((s) => html`<option value=${s} ?selected=${C.src === s}>${SRC_KO[s]}</option>`)}</select>`, "등록 방식"),
+      <option value="" .selected=${live(!C.src)}>전체</option>${(["legacy", "auto", "manual"] as Src[]).filter((s) => s !== "manual" || n("manual")).map((s) => html`<option value=${s} .selected=${live(C.src === s)}>${SRC_KO[s]}</option>`)}</select>`, "등록 방식"),
     body: html`${cf(html`<input class="sel" type="search" aria-label="학생 검색" placeholder="학생 이름 검색" .value=${live(C.q)} @input=${(e: Event) => { C.q = (e.target as HTMLInputElement).value; app.redraw(); }}>`)}${qchips(base, chips, C.chip, setChip)}` }) : undefined;
   const body = C.err ? failHere(C.err, () => { C.err = ""; void load(app); }) : !d ? html`<div class="loading" role="status">불러오는 중…</div>` : html`
     ${aiWhy(app, off, "AI 키가 아직 없어 문장 뽑기를 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}

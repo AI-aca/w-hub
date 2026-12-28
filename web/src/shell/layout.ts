@@ -2,6 +2,7 @@
 //   위쪽 띠 = 어느 일인가(메뉴) · 왼쪽 = 이 메뉴의 화면 목록(screenNav) · 조건 줄 = 무엇을 볼지(condBar, 머리 안) · 본문 = 일하는 곳.
 //   화면이 하나뿐인 메뉴(홈·학생 목록)는 왼쪽이 없다. 한 건(학생 한 명)을 열었을 때만 왼쪽에 옆 건 명단(맨 위에 목록으로 가는 길).
 import { html, noChange, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { Directive, directive, type ElementPart, type PartInfo, PartType } from "lit-html/directive.js";
 import { ADMIN_MENU, MENUS, type MenuDef } from "../shared/core/menu";
 import { href } from "../shared/core/route";
@@ -351,9 +352,8 @@ export function condBar(app: App, o: { summary: string; body?: TemplateResult; l
  *  여럿이면 다른 고르기와 같은 꼴의 고르기(select.sel — 남색으로 채우지 않음, 총괄 12-19 '같은 것은 같은 모양'). 센터가 있는 모든 화면이 condBar 의 center 로 넘긴다 */
 export function centerPick(o: { name: string; value?: string; options?: [string, string][]; onPick?: (v: string) => void }): TemplateResult {
   if (!o.options || o.options.length < 2 || !o.onPick) return html`<span class="hctr" title="센터">${o.name}</span>`;
-  const on = o.onPick;
-  return html`<span class="hctr pick"><select class="sel" aria-label="센터" @change=${(e: Event) => on((e.target as HTMLSelectElement).value)}>
-    ${o.options.map(([v, l]) => html`<option value=${v} ?selected=${v === o.value}>${l}</option>`)}</select></span>`;
+  return html`<span class="hctr pick"><select class="sel" aria-label="센터" @change=${(e: Event) => o.onPick!((e.target as HTMLSelectElement).value)}>
+    ${o.options.map(([v, l]) => html`<option value=${v} .selected=${live(v === o.value)}>${l}</option>`)}</select></span>`;
 }
 /** 조건 줄 칸 하나(보이는 이름이 필요할 때만 label) */
 export const cf = (ctl: TemplateResult, label = "", hl = false): TemplateResult => html`<div class=${hl ? "cf cf-hl" : "cf"}>${label ? html`<span class="cf-l">${label}</span>` : nothing}${ctl}</div>`; // hl = 1599 아래 이름표 숨김(고르기 첫 줄이 스스로 뜻을 말하고 aria-label 이 있을 때만 — frame.css .cf-hl)

@@ -242,8 +242,8 @@ function fields(app: App, f: Partial<Student>, o: FieldOpt): TemplateResult {
   const center = centersOf(app).length <= 1
     ? html`<label class="fld"><span>센터</span><input aria-label="센터" .value=${live(cn(f.center_id ?? null))} disabled></label>`
     : html`<label class="fld"><span>센터</span><select name="center_id" ?disabled=${off} @change=${set("center_id")}>
-        ${cens.length === centersOf(app).length ? html`<option value="" ?selected=${f.center_id == null || String(f.center_id) === ""}>(센터 없음)</option>` : nothing}
-        ${cens.map((c) => html`<option value=${String(c.id)} ?selected=${String(f.center_id ?? "") === String(c.id)}>${c.name}</option>`)}</select></label>`;
+        ${cens.length === centersOf(app).length ? html`<option value="" .selected=${live(f.center_id == null || String(f.center_id) === "")}>(센터 없음)</option>` : nothing}
+        ${cens.map((c) => html`<option value=${String(c.id)} .selected=${live(String(f.center_id ?? "") === String(c.id))}>${c.name}</option>`)}</select></label>`;
   // 학년: 등록 창과 같은 고르기(저장 값은 그대로 중1 입학 연도 — 둘러보기 3). 고·졸업처럼 고르기 밖이면 '그 밖' + 입학 연도 칸
   const gk = typed.has(f) ? "x" : gradeKey(f.entry_year);
   const onGrade = (e: Event) => {
@@ -252,7 +252,7 @@ function fields(app: App, f: Partial<Student>, o: FieldOpt): TemplateResult {
     o.edit?.(); o.redraw?.();
   };
   const grade = html`<label class="fld"><span>학년 <small class="note">${gradeYear()}년 3월부터 셈</small></span><select class="sel" aria-label="학년" ?disabled=${off} @change=${onGrade}>
-        ${GRADES.map(([v, t]) => html`<option value=${v} ?selected=${gk === v}>${t}</option>`)}<option value="x" ?selected=${gk === "x"}>그 밖(입학 연도 직접)</option></select></label>
+        ${GRADES.map(([v, t]) => html`<option value=${v} .selected=${live(gk === v)}>${t}</option>`)}<option value="x" .selected=${live(gk === "x")}>그 밖(입학 연도 직접)</option></select></label>
       ${gk === "x" ? html`<label class="fld"><span>중1 입학 연도</span><input name="entry_year" type="number" min="2000" max="2100" .value=${live(f.entry_year == null ? "" : String(f.entry_year))} ?disabled=${ro} ?readonly=${busy} @input=${set("entry_year")}></label>` : nothing}`;
   return html`<form class="form" @keydown=${enter} @submit=${(e: Event) => { e.preventDefault(); o.submit?.(); }}>
       <label class="fld"><span>이름</span><input name="name" required maxlength="40" .value=${live(String(f.name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("name")}></label>
