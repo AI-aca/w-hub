@@ -328,6 +328,11 @@ Deno.test({ name: "학교 확인: 이름은 있는데 등록 학교가 글에 �
   }
   ok200(await W(T.ed, "admRecordOwnerOk", { record_file_id: rf }));
   eq([(await file()).check, (await file()).check_why, await mark()], ["yes", "school", [dg.id, false]]);
+  // [맞음] 뒤에 학교를 고치면 까닭도 지금 학교로(글에 있으면 없어짐 — 틀77). 확인은 풀리지 않고 표시도 안 붙음
+  for (const [v, w] of [["가상중학교", ""], ["", ""], ["바람중학교", "school"], ["숲속중학교", "school"]]) {
+    await school(v);
+    eq([(await file()).check, (await file()).check_why, await mark()], ["yes", w, [dg.id, false]], `맞음 뒤 학교 '${v}'`);
+  }
   // 이름 · 학교가 둘 다 없어도 [맞음] 한 번에 풀림
   const b = await bulkUpload(T.ed, id, "학교생활기록부 성명 다른이 가상중학교", "C");
   eq((await W(T.ad, "admDiagStart", { record_file_id: b.record_file_id })).json.error.includes("학생 이름 라온유 · 학생 학교 숲속중학교 — 생기부 글에 없음"), true);
