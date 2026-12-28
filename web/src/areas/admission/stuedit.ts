@@ -59,15 +59,16 @@ function writePane(d: Resp, it: Item, w: boolean): TemplateResult {
       ${history(d, it, w)}
     </div>
     ${q?.content ? html`<div class="ps-prompt">${q.content}</div>` : it.old ? html`<div class="ps-prompt note">지금 지원학교가 아닌 학교(${it.school})에 썼던 글입니다.</div>` : nothing}
-    ${parts ? q!.details.map((dt, i) => html`<div class="ps-part"><div class="ps-ph"><b>${dt.title || `세부 항목 ${i + 1}`}</b><span class="sp"></span>${counter(count(parts[i]), Number(dt.limit) || 0)}</div>
+    ${parts ? q!.details.map((dt, i) => html`<div class="ps-part"><div class="ps-ph"><b>${dt.title || `세부 항목 ${i + 1}`}</b><span class="sp"></span>${counter(count(parts[i]), Number(dt.limit) || 0, t)}</div>
         ${annotField(parts[i], segs[i], shown, html`<textarea ${grow()} ${annotSync(segs[i], shown)} class="ps-ta ps-body" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!w || P.busy === "submit"} .value=${live(parts[i])}
           @input=${(e: Event) => { const a = [...parts]; a[i] = (e.target as HTMLTextAreaElement).value; set(a.join(SPLIT)); }}></textarea>`)}</div>`)
       : annotField(t, segs[0], shown, html`<textarea ${grow()} ${annotSync(segs[0], shown)} class="ps-ta ps-body" data-max="20000" aria-label="자소서 글" ?readonly=${!w || P.busy === "submit"} .value=${live(t)} @input=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}></textarea>`)}
-    <div class="ps-row" style="margin-top:6px">${counter(count(t), lim, true)}<span class="note">${(curSchool()?.conf ?? d.conf)?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
+    <div class="ps-row" style="margin-top:6px">${counter(count(t), lim, t, true)}<span class="note">${(curSchool()?.conf ?? d.conf)?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
       ${changed(it.key) && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 바뀜 (저장 불가)</span>` : changed(it.key) ? html`<span class="chip info">고침(저장 전)</span>` : nothing}</div>
   </div></div>`;
 }
-const counter = (n: number, lim: number, total = false) => html`<span class=${lim && n > lim ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}${lim && n > lim ? " — 제한을 넘었습니다(저장은 됩니다)" : ""}</span>`;
+/** all = 이 문항 글 전부. 2만 자를 넘으면 서버가 받지 않으므로 '저장은 됩니다'라고 하지 않는다 */
+const counter = (n: number, lim: number, all: string, total = false) => { const no = all.length > 20000, over = !!lim && n > lim; return html`<span class=${over || (no && total) ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}${over ? ` — 제한을 넘었습니다${no ? "" : "(저장은 됩니다)"}` : ""}${no && total ? " — 2만 자를 넘어 저장되지 않습니다. 글을 줄여 주세요" : ""}</span>`; };
 
 /** 과거 버전(원본 '타임머신'): 최신부터, 같은 글은 한 번. 고르면 확인 뒤 칸을 그 글로(저장해야 최신본). 읽기만일 때는 글을 보여 준다 */
 function history(d: Resp, it: Item, w: boolean): TemplateResult {

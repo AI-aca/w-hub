@@ -19,6 +19,8 @@ test.afterAll(() => db.end());
 const long = (n: number) => `${"가상긴글".repeat(n / 4 + 1).slice(0, n - 2)}끝!`;
 const url = (scr: string) => `/#/${WS}/diag/${scr}?p=${S.p.pid}`;
 const openAs = (page: Page, path: string) => open(page, OWNER, path, 45_000);
+/** 그 주소를 새로 연다. 쓰던 글이 있는 창이 열려 있으면 화면이 주소를 되돌리므로(dialog.ts history.go) 주소만 바꾸고 바로 새로 고치면 둘이 부딪혀 새로 고침이 끝나지 않는다(CI 흔들림 180초) */
+const fresh = async (page: Page, u: string) => { await page.goto("about:blank"); await page.goto(u); };
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 async function put(p: Page, c: Locator, v: string): Promise<void> {
   await c.click(); await p.keyboard.press("Control+a"); await p.keyboard.press("Delete"); await p.keyboard.insertText(v);
@@ -54,10 +56,10 @@ test("틀98 입장 코드 발급 · 수동 입력 · 응시 기록: 응시자 �
   await expect.soft(d.getByText(/40자까지/).first(), "서버도 거절").toBeVisible();
   expect.soft(await made(), "잘린 이름으로 코드가 나가지 않음").toBe(0);
 
-  await page.goto(url("manual")); await page.reload();
+  await fresh(page, url("manual"));
   await over(page, page.getByTestId("diag-man-name"), 40, "2_수동입력_이름");
 
-  await page.goto(url("attempts")); await page.reload();
+  await fresh(page, url("attempts"));
   await page.locator("tr", { hasText: "가상긴글응시" }).getByRole("button", { name: /고치기/ }).click();
   await over(page, page.getByTestId("diag-att-name"), 40, "3_응시기록_이름");
 });
@@ -81,19 +83,19 @@ test("틀98 시험지 · 문항 창 · 학급 · 성적표 코멘트: 넘친 글
     expect(await count(db`select count(*) as n from bank.papers where name = '가상 줄인 시험지'`)).toBe(1);
   }
 
-  await page.goto(url("questions")); await page.reload();
+  await fresh(page, url("questions"));
   await page.getByRole("button", { name: "4번 고치기", exact: true }).click();
   const q = dlg(page, "4번 문항 고치기");
   await over(page, q.getByTestId("diag-q-sub"), 60, "5_문항_세부영역");
   await over(page, q.getByTestId("diag-q-answer"), 2000, "6_문항_정답");
   await over(page, q.getByLabel("모범답안"), MAX, "7_문항_모범답안");
 
-  await page.goto(`/#/${WS}/diag/settings`); await page.reload();
+  await fresh(page, `/#/${WS}/diag/settings`);
   await over(page, page.getByLabel("1번째 학급 이름"), 40, "8_학급_이름");
   await page.reload();
   await over(page, page.getByLabel("새 학년 이름"), 20, "17_새학년_이름");
 
-  await page.goto(url("report")); await page.reload();
+  await fresh(page, url("report"));
   await page.getByTestId("diag-report-list").locator("tr", { hasText: "가상긴글응시" }).getByRole("button", { name: "보기" }).click();
   await over(page, dlg(page, "진단 성적표").getByTestId("diag-comment-overall"), MAX, "9_성적표_코멘트");
 });
