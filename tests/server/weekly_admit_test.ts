@@ -1,7 +1,7 @@
 // 커트라인·1지망 판단·리포트 계산 단위 시험(DB 없음). 숫자는 손으로 계산한 값(문서 50 규칙).
 // 참고사이트 admission·recommend·mockStats·fuSummary 와의 대조는 무작위 자료 10묶음(약 12만 건)으로 따로 함.
 import { deepStrictEqual } from "node:assert";
-import { admission, cutBySchool, gapOf, grpOf, GROUPS, isSchool, pvOf, recommend, SCHOOL_NAMES, SCHOOL_WORDS, SCHOOLS, schoolOf } from "../../supabase/functions/api/lib/weekly_admit.ts";
+import { admission, cutBySchool, gapOf, grpOf, GROUPS, isSchool, pvOf, recommend, schoolInRow, SCHOOL_NAMES, SCHOOL_WORDS, SCHOOLS, schoolOf } from "../../supabase/functions/api/lib/weekly_admit.ts";
 import { fuSummary, mockStats, mockTable, pctOf, roundSubjects, sg, sumPct } from "../../supabase/functions/api/lib/weekly_report.ts";
 import type { Row, Subject } from "../../supabase/functions/api/lib/weekly_eval.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
@@ -275,4 +275,28 @@ Deno.test("커트라인 = 모의고사 커트라인 줄, 학교 단위로 잇기
   eq([adm[0].rounds, adm[0].cut, adm[1].rounds, adm[2].rounds, adm[2].cut], [[2], 150, [2], [1, 2], 150]);
   eq([adm.length, adm[0].gname], [8, "서울과학고"]);
   eq(admission(trend, { 1: c }, SCHOOL_NAMES)[0].pv, null, "그 회에 서울 커트라인이 없으면 판단 없음");
+});
+
+/** 일곱째 학교의 짧은 이름(학교 이름은 weekly_admit.ts 한 곳에만 적는다) */
+const SJW = SCHOOL_NAMES[6].slice(0, 2);
+/** 줄 이름 하나에 이어지는 학교들(cutBySchool 과 schoolInRow 가 같아야 함) */
+const linked = (name: string) => {
+  const c = cutBySchool([{ name, math: 90, sci: 60, total: null }]), a = SCHOOL_NAMES.filter((_, i) => c[i] === 150);
+  eq(SCHOOL_NAMES.filter((s) => schoolInRow(s, name)), a, `두 함수가 같음: ${name}`);
+  return a;
+};
+Deno.test("커트라인 줄 이름: 쓰고 있는 쉼표 묶음 다섯 가지는 그대로 이어짐(KSA 포함) · 두 짜임 모두 여덟 학교가 한 줄에만", () => {
+  const [SE, GG, KS, IC, DG, DJ, SJ, GJ] = SCHOOL_NAMES;
+  eq(["서울, 경기, KSA", "인천, 대구, 대전", `광주, ${SJW}`, `인천, 대구, 대전, ${SJW}`, "광주"].map(linked), [[SE, GG, KS], [IC, DG, DJ], [SJ, GJ], [IC, DG, DJ, SJ], [GJ]]);
+  const of = (o: Record<string, number>) => { const c = cutBySchool(Object.entries(o).map(([name, total]) => ({ name, math: null, sci: null, total }))); return SCHOOL_NAMES.map((_, i) => c[i]); };
+  eq(of({ "서울, 경기, KSA": 150, "인천, 대구, 대전": 130, [`광주, ${SJW}`]: 120 }), [150, 150, 150, 130, 130, 130, 120, 120]);
+  eq(of({ "서울, 경기, KSA": 150, [`인천, 대구, 대전, ${SJW}`]: 130, "광주": 110 }), [150, 150, 150, 130, 130, 130, 130, 110]);
+  eq(of({ "경기": 150, "경기과학고": 140 })[1], 150, "짧은 이름의 줄이 있으면 이어지던 값 그대로");
+  eq(of({ "경기과학고": 150, "경기과학고등학교": 140 })[1], null, "다 적은 줄이 둘이면 잇지 않음");
+});
+Deno.test("커트라인 줄 이름: 학교 이름을 다 적어도 이어짐 · 비슷한 다른 학교와 모호한 이름은 잇지 않음", () => {
+  for (const s of SCHOOL_NAMES) eq(linked(s), [s], s);
+  for (const [name, i] of [["경기과학고등학교", 1], ["경기 과학고", 1], ["서울과고", 0], ["대구영재고", 4], ["대전과학영재학교", 5], ["광주과학고등학교", 7], ["인천영재학교", 3], [`${SJW}과학예술영재고`, 6], [`${SJW}영재학교`, 6], ["한국과학영재학교(부산)", 2], ["한국 과학 영재학교", 2], ["부산영재학교", 2]] as [string, number][]) eq(linked(name), [SCHOOL_NAMES[i]], name);
+  eq(linked("서울과학고, 경기과학고등학교 · 한국과학영재학교"), SCHOOL_NAMES.slice(0, 3));
+  for (const name of [`${SJW}과학고`, "인천과학고", "부산과학고", "부산일과학고", "경기북과학고", "대구일과학고", "인천진산과학고", "대전동신과학고", "한성과학고", "과학고", "영재학교", "과학영재학교", "경기도", "서울대", "가상이름", ""]) eq(linked(name), [], name || "(빈 이름)");
 });
