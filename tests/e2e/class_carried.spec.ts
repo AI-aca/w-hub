@@ -16,7 +16,7 @@ const cell = (p: Page, ko: string, sub = "가상대수") => p.getByLabel(`${NAME
 const comp = async (rq: APIRequestContext) => ((await call(rq, "evalClass", { term_id: S.term, class_id: S.cls })).rows as J[]).find((r) => r.student_id === S.stu)!.comp[S.sub];
 const put = async (p: Page, ko: string, v: string) => { await cell(p, ko).fill(v); await cell(p, ko).press("Tab"); };
 const open = (page: Page, who = "owner@test.kr") => openAs(page, who, `/#/weiz/class/${S.term}/dash/${S.cls}/${S.stu}`, 45_000);
-const box = (p: Page) => p.getByRole("dialog").locator("details", { has: p.getByRole("table", { name: "옮겨 온 횟수", includeHidden: true }) });
+const box = (p: Page) => p.getByRole("dialog").getByTestId("carried");
 
 test("준비: 가상 과정 · 한 주 두 수업 · 학생 둘 · 모의고사 세 회 · 보기 계정", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr", "원장");

@@ -19,6 +19,9 @@ const D = drafts();
 /** 방금 저장한 값: 점수를 다시 읽는 동안 칸이 앞 값으로 보이지 않게(d = 그때 화면이 들고 있던 평가 자료 — 새 자료가 오면 쓰지 않는다) */
 const NOW = new Map<string, { d: EvResp; v: number }>();
 
+/** 손으로 펼치거나 접은 학생(학기|학생). 없으면 = 횟수가 있을 때만 펼침. 접혀 있으면 표를 그리지 않는다 — 접힌 칸 안에서는 크기 알림이 오지 않아 표 폭 맞춤(table_fit)이 앞 화면 폭에 머문다 */
+const OPEN = new Map<string, boolean>();
+
 function save(app: App, d: EvResp, r: EvRow, s: EvSubject, f: keyof Car, ko: string, key: string, el: HTMLInputElement, saved: string): void {
   const raw = el.value.trim(), n = Number(raw), label = `${r.name} ${s.name} 옮겨 온 ${ko}`;
   if (raw !== "" && !(Number.isInteger(n) && n >= 0 && n <= MAX)) {
@@ -52,8 +55,9 @@ export function carriedTable(app: App, d: EvResp, r: EvRow): TemplateResult | ty
     return html`<td class="num"><input class="cin" type="number" min="0" max=${MAX} step="1" inputmode="numeric" placeholder="0" aria-label=${`${r.name} ${s.name} 옮겨 온 ${ko}`} aria-invalid=${heldInv(key)}
       .value=${live(D.value(key, heldRaw(key) ?? saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} @change=${(e: Event) => save(app, d, r, s, f, ko, key, e.target as HTMLInputElement, saved)}></td>`;
   };
+  const ok = `${S.termId}|${r.student_id}`, open = OPEN.get(ok) ?? has.length > 0;
   return html`<h4>옮겨 온 횟수 <span class="note" style="font-weight:400">날짜 없이 횟수만 옮긴 지난 기록 · 위 출결 · 교재 · 태도 점수에 들어 있습니다(주간 기록 · 경보에는 없음)</span></h4>
-    ${ed ? html`<details ?open=${has.length > 0}><summary>${has.length ? has.map((s) => `${s.name} ${carText(car(s)!)}`).join(" / ") : "없음 — 넣기"}</summary>${table(d.subjects, cell)}</details>` : table(has, cell)}`;
+    ${ed ? html`<details data-testid="carried" .open=${live(open)} @toggle=${(e: Event) => { const now = (e.target as HTMLDetailsElement).open; if (now !== open) { OPEN.set(ok, now); app.redraw(); } }}><summary>${has.length ? has.map((s) => `${s.name} ${carText(car(s)!)}`).join(" / ") : "없음 — 넣기"}</summary>${open ? table(d.subjects, cell) : nothing}</details>` : table(has, cell)}`;
 }
 const table = (subs: EvSubject[], cell: (s: EvSubject, f: keyof Car, ko: string) => TemplateResult): TemplateResult => html`<div class="tbox" style="overflow:auto"><table class="t" aria-label="옮겨 온 횟수"><thead><tr><th>과목</th>${CAR_KO.map(([, l]) => html`<th class="num">${l}</th>`)}</tr></thead>
   <tbody>${subs.map((s) => html`<tr><td class="l">${s.name}</td>${CAR_KO.map(([f, l]) => cell(s, f, l))}</tr>`)}</tbody></table></div>`;
