@@ -6,7 +6,8 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
 import { naesinExamOf } from "../../lib/naesin_scope.ts";
 import { applyCell } from "../../lib/naesin_cell.ts";
-import { bump, type Field, isField, lockRow, logCmp, logRow, rowCmp, rowsOf, sameRow } from "../../lib/naesin_rows.ts";
+import { tagged } from "../../lib/same_name.ts";
+import { bump, type Field, isField, lockRow, logCmp, logRow, rowCmp, rowsOf, sameRow, tagsOf } from "../../lib/naesin_rows.ts";
 
 const AREA = "scores_naesin";
 const LOG_MAX = 300;
@@ -22,13 +23,14 @@ export default [
   }),
 
   defineAction({
-    // 어느 시각 이후 바뀐 줄(30초 겹쳐, 삭제된 줄은 deleted=true). 원본 resultChanged.
+    // 어느 시각 이후 바뀐 줄(30초 겹쳐, 삭제된 줄은 deleted=true). 원본 resultChanged. same = 바뀐 줄이 있을 때 시험 전체의 같은 이름 구별 글(학생 번호 → 글).
     name: "naesinChanged", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const e = await naesinExamOf(tx, ws, access!, b.id);
       const since = str(b.since, 40);
       if (!since || Number.isNaN(Date.parse(since))) fail("since 가 올바르지 않습니다.");
-      return { ok: true, rows: await rowsOf(tx, e.id, { since }), rev: e.rev };
+      const rows = await rowsOf(tx, e.id, { since });
+      return { ok: true, rows, rev: e.rev, ...(rows.length ? { same: await tagsOf(tx, e.id) } : {}) };
     },
   }),
 
@@ -47,17 +49,23 @@ export default [
 
   defineAction({
     // 변경 기록(원본 resultLog): 시험의 최근 300건. 시각·입력자·동작·학생·칸·이전→이후. 옛 기록은 입력자 글자(legacy_by).
+    //   학생 이름은 학생 번호로 지금 이름과 구별 글을 다시 적어 준다(who · 이름 칸의 이전 → 이후) — 저장된 기록은 고치지 않는다. 옛 기록의 '이름2'와 지금 표의 '이름 (2)'는 다른 학생일 수 있다.
     name: "naesinLog", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const e = await naesinExamOf(tx, ws, access!, b.id);
       const rows = await tx`
         select l.id::int as id, l.at, l.email, coalesce(u.name, '') as by_name, l.legacy_by, l.action, l.field, l.before, l.after, l.attempt_id::int as attempt_id,
                coalesce(sc.name, a.school_name_at, '') as school_name, coalesce(a.grade_at, '') as grade_at,
-               coalesce(s.name, a.taker_name, '') as name, coalesce(s.name_no, a.taker_no, 0)::int as name_no, a.deleted_at is not null as deleted
+               coalesce(s.name, a.taker_name, '') as name, coalesce(s.name_no, a.taker_no, 0)::int as name_no, a.deleted_at is not null as deleted,
+               a.student_id::text as sid
         from assess.attempt_log l left join assess.attempts a on a.id = l.attempt_id left join org.schools sc on sc.id = a.school_id
              left join people.students s on s.id = a.student_id left join core.users u on u.email = l.email
         where l.assessment_id = ${e.id} order by l.at desc, l.id desc limit ${LOG_MAX}`;
-      return { ok: true, rows };
+      const idOf = (v: unknown): string => String((v as { id?: unknown } | null)?.id ?? "");
+      const ids = rows.flatMap((r) => [String(r.sid ?? ""), ...(r.field === "student_id" ? [idOf(r.before), idOf(r.after)] : [])]).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+      const tags = await tagsOf(tx, e.id, ids), names = new Map((await tx`select id::text as id, name from people.students where id = any(${ids}::uuid[])`).map((r) => [r.id as string, r.name as string]));
+      const now = (v: unknown) => { const n = names.get(idOf(v)); return n === undefined ? v : { ...(v as object), name: tagged(tags, idOf(v), n) }; };
+      return { ok: true, rows: rows.map(({ sid, ...r }) => ({ ...r, who: sid ? tagged(tags, sid, r.name) : `${r.name}${r.name_no || ""}`, ...(r.field === "student_id" ? { before: now(r.before), after: now(r.after) } : {}) })) };
     },
   }),
 

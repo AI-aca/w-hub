@@ -13,7 +13,7 @@ import { mdw, ymdhm } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { orgGo } from "../../../shell/denied";
-import { examId, N, type Row, schoolsOf } from "./state";
+import { examId, N, nameOf, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { scoreSummary } from "./summary";
 import { addRows, badScore, carryInput, carryLeave, cellKey, commitNew, D, type Field, FIELD_KO, heldInv, label, newRows, type NewRow, NK, paste, removeRow, ROSTER, saveCell, shown, TEXT_F } from "./save";
@@ -136,7 +136,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     };
     const badRaw = badScore(r)?.raw, sc = D.value(cellKey(r.id, "score"), badRaw ?? shown(r, "score")); // 칸과 같은 저장 글로 물음(다르면 쓰던 글이 지워짐)
     const b = band(sc !== badRaw && /^\d{1,3}(\.\d)?$/.test(sc) ? sc : r.score);
-    const dispName = `${r.name}${r.name_no || ""}`;
+    const dispName = nameOf(r);
     const stuHref = r.student_id && stuSees(app, N.center) ? oneHref(app.ws, "naesin", r.student_id) : "";
     const nameTd = ed
       ? html`<td class="inp stk" title=${dispName}><div class="name-wrap">${nameCell(app, { k: `r${r.id}`, now: dispName, school: r.school_id, grade: r.grade_at, disabled: !r.student_id,
@@ -204,8 +204,8 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       if (grouped && r.school_name !== cur) { cur = r.school_name; put(`s${r.id}`, html`<tr class="sub-h"><td colspan=${span}><span class="sub-t">${cur} <span class="note">${b.rows.filter((x) => x.school_name === cur).length}명</span></span></td></tr>`); } // 묶음 줄 글은 옆으로 밀어도 왼쪽에 붙어 남음(.sub-t, 총괄 061139 E)
       put(`r${r.id}`, rowT(r, b.hi, b.rows));
       const w = rosterNote(r), bad = badScore(r);
-      if (bad) put(`b${r.id}`, html`<tr class="row-note bad" role="alert"><td colspan=${span}><b>저장 안 됨</b> · ${r.name}${r.name_no || ""} 점수 "${bad.raw}": ${bad.why} 저장된 점수는 ${shown(r, "score") || "빈칸"} 그대로입니다.</td></tr>`);
-      for (const f of TEXT_F) { const k = cellKey(r.id, f); if (NK.get(k)) put(`k${f}${r.id}`, html`<tr class="row-note bad"><td colspan=${span}>${r.name}${r.name_no || ""} ${FIELD_KO[f]}: ${NK.why(k)}</td></tr>`); }
+      if (bad) put(`b${r.id}`, html`<tr class="row-note bad" role="alert"><td colspan=${span}><b>저장 안 됨</b> · ${nameOf(r)} 점수 "${bad.raw}": ${bad.why} 저장된 점수는 ${shown(r, "score") || "빈칸"} 그대로입니다.</td></tr>`);
+      for (const f of TEXT_F) { const k = cellKey(r.id, f); if (NK.get(k)) put(`k${f}${r.id}`, html`<tr class="row-note bad"><td colspan=${span}>${nameOf(r)} ${FIELD_KO[f]}: ${NK.why(k)}</td></tr>`); }
       if (w) put(`w${r.id}`, html`<tr class="row-note"><td colspan=${span}>${w}</td></tr>`);
     }
     if (b.news.length) {
