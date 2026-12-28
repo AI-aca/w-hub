@@ -12,7 +12,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { NOT_MINE } from "./log";
 import { className, S, staffName, subjName } from "./state";
-import { kidView } from "./kid_name";
+import { kidCol, kidTh, schoolOf, schoolTd, WEEK_SORT } from "./kid_name";
 import { AREA, badOf, BOX_SEL, D, type Field, held, hwLine, KO, mark, numStyle, type Pick, qKey, revAt, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, W, who } from "./week_state";
 
 const ATT_HINT = "빈 출결(-)은 출석으로 셉니다";
@@ -87,8 +87,8 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const moved = sh.rows.some((r) => r.from_week != null || r.paused);
   const memo = (r: Row) => [r.from_week != null ? `${wkLabel(r.from_week)}부터` : "", r.paused ? "휴회" : ""].filter(Boolean).join(" · ");
   const wkLabel = (no: number) => (W.st?.weeks.find((w) => w.no === no)?.label ?? `${no}주차`);
-  // 카드(좁은 화면)는 옮겨 온 주 · 휴회를 이름 굵은 글 안 작은 글로(카드마다 속 꼴 한 가지)
-  const nameOf = (r: Row, withMemo = false) => html`${kidView({ ...r.student, student_id: r.student.id }, toStudent ? stuHref(app.ws, "class", r.student.id) : null)}${withMemo && memo(r) ? html`<small class="note"> · ${memo(r)}</small>` : nothing}`;
+  // 카드(좁은 화면)는 학교 · 옮겨 온 주 · 휴회를 이름 굵은 글 안 작은 글로(카드마다 속 꼴 한 가지)
+  const nameOf = (r: Row, withMemo = false) => html`${kidCol({ ...r.student, student_id: r.student.id }, toStudent ? stuHref(app.ws, "class", r.student.id) : null)}${withMemo ? [schoolOf(r.student.id), memo(r)].filter((x) => x && x !== "-").map((x) => html`<small class="note"> · ${x}</small>`) : nothing}`;
   // 한 줄의 칸: [머리 이름(단위 붙임), 넣는 것, 제 모양 칸인가(체크 · 숫자 칸 — 칸에 꽉 찬 고르기가 아니라 틀의 넣는 칸 상자 input.cin 그대로: 처음 보는 분도 넣는 곳인 줄 알게, 총괄 판정 12-20)]
   const cells = (r: Row, ri: number): [string, TemplateResult, boolean][] => {
     const id = r.student.id;
@@ -117,16 +117,16 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
         ${[cells(r, ri).slice(0, 6), cells(r, ri).slice(6)].filter((g) => g.length).map((g) => html`<div class="cb form">${g.map(([l, ctl]) =>
           html`<div class="cf" title=${l === "출결" ? ATT_HINT : ""}><span class="cf-l">${l}</span>${ctl}</div>`)}</div>`)}</div>`)}</div>${count}`;
   }
-  const ncol = 7 + (moved ? 1 : 0) + (byWeek ? 1 : 0) + nos.length;
+  const ncol = 8 + (moved ? 1 : 0) + (byWeek ? 1 : 0) + nos.length;
   return html`${top}
   ${inputGrid({
     label: `${className(cls)} ${subjName(p.sub)} 주간 기록 표`, cls: "wk full",
-    // 칸 폭을 고르게(공용 틀 목록 표와 같은 규칙 — 남는 폭을 칸마다 나눔, 학생 이름 칸만 두 몫)
-    cols: html`${Array.from({ length: ncol }, (_, i) => html`<col style=${`width:${(i ? 100 : 200) / (ncol + 1)}%`}>`)}`, style: `min-width:${(ncol + 1) * 96}px;table-layout:fixed`,
-    head: html`<tr><th class="fx" style="left:0">학생</th>
+    // 칸 폭을 고르게(공용 틀 목록 표와 같은 규칙 — 남는 폭을 칸마다 나눔, 학생 이름 칸은 한 몫 칠 · 학교 칸은 한 몫 삼 — 1280 에서 옆으로 밀리지 않는 폭)
+    cols: html`${Array.from({ length: ncol }, (_, i) => html`<col style=${`width:${(i ? i === 1 ? 130 : 100 : 170) / (ncol + 1)}%`}>`)}`, style: `min-width:${(ncol + 1) * 96}px;table-layout:fixed`,
+    head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}
       ${cells(sh.rows[0], 0).map(([l]) => html`<th title=${l === "출결" ? ATT_HINT : ""}>${l}</th>`)}${moved ? html`<th>비고</th>` : nothing}</tr>`,
     body: html`${sh.rows.map((r, ri) => html`<tr class=${r.att === "결석" ? "abs" : ""}>
-        <td class="fx c" style="left:0">${nameOf(r)}</td>
+        <td class="fx c" style="left:0">${nameOf(r)}</td>${schoolTd(r.student.id, "c")}
         ${cells(r, ri).map(([, ctl, box]) => box ? html`<td class="c">${ctl}</td>` : html`<td class="c">${ctl}</td>`)}
         ${moved ? html`<td class="c note">${memo(r) || "-"}</td>` : nothing}
       </tr>`)}`,
