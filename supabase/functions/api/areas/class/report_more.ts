@@ -112,7 +112,7 @@ export default [
   /** 실행 계획 칸 하나: { term_id, student_id, k, line(1~3), field, value, from } → { ver, value } 또는 { conflict, value }. 넷 다 비면 줄을 지운다 */
   defineAction({
     name: "reportPlanSave", who: { area: "scores_weekly", need: "editor" },
-    // 담당 강사는 맡은 반 학생만(403 not_mine) — 총평(reportTextSave)과 같은 확인(총괄 결정 12-28)
+    // 담당 강사는 맡은 반 학생만(403 not_mine — from 이 있든 없든) — 총평(reportTextSave)과 같은 확인(총괄 결정 12-28)
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
       const sid = uuidIn(body.student_id, "학생");
@@ -121,7 +121,8 @@ export default [
       if (line < 1 || line > 3) fail("실행 계획은 3줄까지입니다.");
       const [e] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!e) fail("이 과정의 학생이 아닙니다.");
-      if ("from" in body) { const sc = await teacherScope(tx, ws, me, access, { term_id: t.id }); if (sc) mustOwn(e.class_id != null && sc.classes.has(e.class_id)); }
+      const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
+      if (sc) mustOwn(e.class_id != null && sc.classes.has(e.class_id));
       const f = String(body.field ?? "") as PlanField;
       if (!(f in PLAN_FIELDS)) fail("제목 · 학원 · 가정 · 목표 칸만 고칠 수 있습니다.");
       await tx`select pg_advisory_xact_lock(hashtext(${`class-plan|${t.id}|${sid}|${k}|${line}`}))`;
