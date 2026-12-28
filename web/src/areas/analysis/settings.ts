@@ -159,11 +159,12 @@ async function saveCodes(app: App, raw: string, fromList: string[], force = fals
 async function saveCenterName(app: App, raw: string, fromVal: string, force = false): Promise<void> {
   const v = raw.trim();
   if (!force && v === fromVal.trim()) { SG.center = null; forget(centerKey()); app.redraw(); return; }
-  const c = centerOf(), at = here(app);
+  const at = here(app);
   await run(app, async () => {
     const body: Record<string, unknown> = { ws: at.ws, center_id: at.center, display_name: v };
     if (!force) body.from = fromVal;
     const r = await api<{ display_name: string; conflict?: boolean }>("anaCenterSave", body);
+    const c = A.ws === at.ws ? A.boot?.centers.find((x) => x.id === at.center) : undefined; // 지금 목록에 적는다 — 쓴 때의 목록을 잡아 두면, 다시 보내는 사이 목록을 새로 받았을 때 옛 이름으로 돌아가 보였다
     if (c) c.display_name = r.display_name;
     if (!same(at)) { if (r.conflict) toast(`[${at.name}] 학원 표시 이름을 다른 분이 먼저 바꿔 저장하지 않았습니다.`, "bad"); return; }
     if (r.conflict) {
