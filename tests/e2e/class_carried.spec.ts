@@ -71,8 +71,11 @@ test("넣기: 새로 고쳐도 그대로 · 점수가 다시 셈됨 · 이어 �
   const f = await failAction(page, "carriedSave", "500");
   await put(page, "결석", "4");
   await expect.poll(() => f.hit.length, long).toBeGreaterThan(0);
+  expect((await comp(request)).car.abs, "오류 동안은 앞 값").toBe(2);
+  await expect(cell(page, "결석"), "쓴 값이 남음").toHaveValue("4");
   f.off();
-  expect((await comp(request)).car.abs).toBe(2);
+  await expect.poll(async () => (await comp(request)).car.abs, long).toBe(4); // 저절로 다시 보냄
+  await expect.poll(() => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; }), long).toBe(false); // 남은 것이 없어야 새로 고침
   await page.reload();
   await expect(cell(page, "지각")).toHaveValue("1", long);
   await put(page, "결석", "3");
@@ -90,7 +93,7 @@ test("다른 분이 먼저 고친 칸은 덮지 않고 묻기 · 비우면 0 · 
   const q = page.getByTestId("class-conflict");
   await expect(q).toContainText("5회", long);
   expect((await comp(request)).car.abs, "묻는 동안 덮지 않음").toBe(5);
-  await q.getByRole("button", { name: /그대로/ }).click();
+  await page.locator("dialog[open]", { has: q }).getByRole("button", { name: "그대로 두기" }).click(); // 단추는 글 상자 밖, 창에 있다
   await expect(cell(page, "결석")).toHaveValue("5", long);
   await put(page, "교재 미지참", "");
   await expect.poll(async () => (await comp(request)).car.book, long).toBe(0);
