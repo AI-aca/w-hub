@@ -211,12 +211,20 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     <button class="btn pri" ?disabled=${st.busy || bad()} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy, onClose: L.clear });
 }
 
+/** 머리 두 줄: 윗줄 묶음 이름, 아랫줄 칸 이름들 */
+interface HeadGroup { name: string; subs: string[] }
 /** 과정·학기·과목·반 네 카드는 같은 꼴: 머리(이름 · 수 · [+ 추가]) + 표(줄 끝 [고치기]). 줄 전체를 누르게 하지 않는다(누르는 것만 눌리는 꼴 — 총괄 12-21) */
-function setCard(app: App, kind: Kind, n: number, heads: string[], rows: TemplateResult[], empty: string, err: TemplateResult | typeof nothing = nothing): TemplateResult {
+function setCard(app: App, kind: Kind, n: number, heads: (string | HeadGroup)[], rows: TemplateResult[], empty: string, err: TemplateResult | typeof nothing = nothing): TemplateResult {
   return html`<div class="card"><div class="ch"><h3>${KO[kind]}</h3><span class="chip">${n}</span><div class="sp"></div>
     ${kind !== "course" && !S.courseId ? nothing : html`<button class="btn sm" @click=${() => edit(app, kind, null)}>+ 추가</button>`}</div>${err}
-    <div class="cb" style="padding:4px 8px">${rows.length ? html`<div class="tbox"><table class="t many" aria-label=${`${KO[kind]} 목록`}><thead><tr>${heads.map((h) => html`<th>${h}</th>`)}</tr></thead>
+    <div class="cb" style="padding:4px 8px">${rows.length ? html`<div class="tbox"><table class=${heads.some((h) => typeof h !== "string") ? "t many hd2" : "t many"} aria-label=${`${KO[kind]} 목록`}><thead>${headRows(heads)}</thead>
       <tbody>${rows}</tbody></table></div>` : html`<div class="note" style="padding:8px">${empty}</div>`}</div></div>`;
+}
+function headRows(heads: (string | HeadGroup)[]): TemplateResult {
+  const gs = heads.filter((h): h is HeadGroup => typeof h !== "string");
+  if (!gs.length) return html`<tr>${heads.map((h) => html`<th>${h}</th>`)}</tr>`;
+  return html`<tr>${heads.map((h) => typeof h === "string" ? html`<th rowspan="2">${h}</th>` : html`<th colspan=${String(h.subs.length)} scope="colgroup">${h.name}</th>`)}</tr>
+    <tr>${gs.flatMap((g) => g.subs).map((s) => html`<th>${s}</th>`)}</tr>`;
 }
 const NW = "white-space:nowrap";
 /** 이름 칸(덧붙임 · 숨김) · 맨 끝 [고치기] 칸 */
@@ -254,15 +262,18 @@ async function move(app: App, id: number, d: -1 | 1): Promise<void> {
   try { setMeta(await saveOnce(app, "setup", () => api<Meta>("classOrder", { course_id: S.courseId, ids }), true)); app.redraw(); } catch (e) { toast(errMsg(e), "bad"); }
 }
 
-/** 반 표: 반 · 짧은 이름 · 쓰임(학생·시간표·진도·성적 수 한 줄) · 담임 · 고치기 · 올리기 · 내리기 — 칸마다 한 줄(줄 높이 같게, 총괄 12-21) */
-const usageLine = (u: Usage | undefined) => !u ? "-" : [`학생 ${u.students}`, u.left ? `그만둔 ${u.left}` : "", `시간표 ${u.slots + u.sessions}`, `진도 ${u.curriculum}`, `성적 ${u.records}`, u.followups ? `조치 ${u.followups}` : ""].filter(Boolean).join(" · ");
+/** 반 표: 반 · 짧은 이름 · 쓰임(학생·시간표·진도·성적 — 칸마다 숫자 하나, 원장님 '한 열에 여러 개면 열 구분' 12-29) · 담임 · 고치기 · 올리기 · 내리기 — 칸마다 한 줄(줄 높이 같게, 총괄 12-21) */
+const USE: { t: string; v: (u: Usage) => number; rare?: true }[] = [{ t: "학생", v: (u) => u.students }, { t: "그만둔", v: (u) => u.left, rare: true }, { t: "시간표", v: (u) => u.slots + u.sessions },
+  { t: "진도", v: (u) => u.curriculum }, { t: "성적", v: (u) => u.records }, { t: "조치", v: (u) => u.followups, rare: true }];
+/** 그만둔 · 조치 칸은 어느 반에든 있을 때만(rare) — 없으면 네 칸 */
+const useCols = (ks: Klass[]) => USE.filter((c) => !c.rare || ks.some((k) => { const u = usageOf(k.id); return !!u && c.v(u) > 0; }));
 function classList(app: App): TemplateResult {
-  const ks = classes(true);
+  const ks = classes(true), cols = useCols(ks);
   const hr = (k: Klass) => S.meta?.staff.find((s) => s.id === k.homeroom_staff_id)?.name;
   const err = U.err ? html`<div class="cb">${failHere(`반마다 묶인 자료 수를 받지 못했습니다 — ${U.err}`, () => { U.course = 0; U.err = ""; app.redraw(); })}</div>` : nothing;
-  return setCard(app, "class", ks.filter((k) => k.active).length, ["반", "짧은 이름", "쓰임", "반 담임", "정원", "석차 묶음", "고치기", "올리기", "내리기"], ks.map((k, i) => {
-    const x = k as unknown as Record<string, unknown>;
-    return html`<tr>${nameTd(x)}<td style=${NW}>${k.short || "-"}</td><td style=${NW}>${usageLine(usageOf(k.id))}</td><td style=${NW}>${hr(k) ?? "-"}</td><td style=${NW}>${k.cap ?? "-"}</td><td style=${NW}>${k.rank_grp || "-"}</td>${editTd(app, "class", x)}
+  return setCard(app, "class", ks.filter((k) => k.active).length, ["반", "짧은 이름", { name: "쓰임", subs: cols.map((c) => c.t) }, "반 담임", "정원", "석차 묶음", "고치기", "올리기", "내리기"], ks.map((k, i) => {
+    const x = k as unknown as Record<string, unknown>, u = usageOf(k.id);
+    return html`<tr>${nameTd(x)}<td style=${NW}>${k.short || "-"}</td>${cols.map((c) => html`<td data-use=${c.t}>${u ? c.v(u) : "-"}</td>`)}<td style=${NW}>${hr(k) ?? "-"}</td><td style=${NW}>${k.cap ?? "-"}</td><td style=${NW}>${k.rank_grp || "-"}</td>${editTd(app, "class", x)}
       <td class="act"><button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>위로</button></td>
       <td class="act"><button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>아래로</button></td></tr>`;
   }), S.courseId ? "아직 반이 없습니다. [+ 추가]로 넣으세요." : "없습니다.", err);
