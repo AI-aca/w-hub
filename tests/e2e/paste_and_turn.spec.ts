@@ -129,6 +129,7 @@ for (const ws of WS) test(`선택 목록을 고치고 바로 [사용]을 끄면 
 
 test("저장이 느릴 때: [사용] 빠르게 두 번 · 두 과목 잇따라 · 같은 목록을 두 번 고침 · 단원 설명과 AI 대상 과목도 차례로 저장", async ({ page }) => {
   await call("naesinSubjectSave", { center_id: S.c_weiz, name: "가상국어", layout: "basic", sort: 30 }); // 사용 중인 과목은 하나 이상이어야 하므로(서버 규칙) 둘을 꺼도 하나가 남게
+  await call("anaAiSubjectsSave", { subject: "가상국어", on: true, all: ["수학", "과학", "가상국어"] }); // AI 분석 대상 과목도 같은 규칙
   const list = await settings(page, "weiz"), sent = await slow(page, 1200, "naesinSubjectSave", "anaCodesSave", "anaCenterSave", "anaUnitNoteSave", "anaAiSubjectsSave");
   await use(page, "과학").click(); await use(page, "과학").click();
   await expect(use(page, "과학"), "누른 대로 보임").toBeChecked();
