@@ -30,7 +30,7 @@ import { EV } from "../../shared/core/class_words";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
 import { admTable, goodNone, hasK, kName, type KP, kpiCls, kRounds, kSeg, mockTable, NOV, novSheet, type Plan, type Rep, type Resp } from "./report_paper";
-import { type Send, SEL_FIT, sendsTable } from "./syllabus";
+import { type Send, SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
 
@@ -41,7 +41,7 @@ const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all
 interface PlanRow { student_id: string; line: number; title: string; academy: string; home: string; goal: string; ver: number }
 type PlanF = "title" | "academy" | "home" | "goal";
 const PLAN_F: [PlanF, string, number][] = [["title", "제목", 40], ["academy", "학원에서 할 일", 300], ["home", "가정에서 할 일", 300], ["goal", "목표", 120]];
-const E = { key: "", ok: false, plans: [] as PlanRow[], sends: [] as Send[], err: "", wait: Promise.resolve() };
+const E = { key: "", ok: false, guide: "", plans: [] as PlanRow[], sends: [] as Send[], err: "", wait: Promise.resolve() };
 function loadExtra(app: App, k: number): Promise<void> {
   if (E.key !== `${S.termId}:${k}`) { E.plans = []; E.sends = []; } // 앞 차수의 계획 · 보낸 날을 이 차수 것처럼 보이지 않게
   return E.wait = getExtra(app, k);
@@ -49,7 +49,7 @@ function loadExtra(app: App, k: number): Promise<void> {
 async function getExtra(app: App, k: number): Promise<void> {
   const key = `${S.termId}:${k}`;
   E.key = key; E.ok = false; E.err = "";
-  try { const x = await api<{ plans: PlanRow[]; sends: Send[] }>("reportExtra", { term_id: S.termId, k }); if (E.key === key) { E.plans = x.plans; E.sends = x.sends; E.ok = true; } }
+  try { const x = await api<{ plans: PlanRow[]; guide: string; sends: Send[] }>("reportExtra", { term_id: S.termId, k }); if (E.key === key) { E.plans = x.plans; E.sends = x.sends; E.guide = x.guide; E.ok = true; } }
   catch (e) { if (E.key === key) E.err = errMsg(e); }
   app.redraw();
 }
@@ -75,7 +75,7 @@ const SEEN = newSeen();
 async function load(app: App, key: string, classId: number, k: KP): Promise<void> {
   const same = R.key === key; // 같은 반·차수를 다시 불러올 때는 지금 화면을 그대로 둔다
   R.key = key; R.dirty = weeklyDirty.n; if (!same) R.data = null; R.err = "";
-  try { const d = await api<Resp>("reportData", { term_id: S.termId, class_id: classId, k: k === NOV ? 0 : k || null }); if (R.key === key) R.data = { ...d, students: d.students.map((s) => ({ ...s, name: dupName(s) })) }; }
+  try { const d = await api<Resp>("reportData", { term_id: S.termId, class_id: classId, k: k === NOV ? 0 : k || null }); if (R.key === key) R.data = { ...d, students: d.students.map((s) => ({ ...s, name: dupName(s), plain: s.name })) }; }
   catch (e) { if (R.key === key) R.err = errMsg(e); }
   app.redraw();
 }
@@ -329,7 +329,7 @@ function kSelect(d: Resp, on: (k: KP) => void): TemplateResult | typeof nothing 
 export function reportSendMain(app: App, cPart?: string, kPart?: string): TemplateResult {
   const cls = classes();
   const c = cls.find((x) => x.id === Number(cPart)) ?? cls.find((x) => x.id === EVC.cls) ?? cls[0];
-  const hd0 = (body?: TemplateResult, summary = "") => head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "reportsend"), body }), title: "학생 리포트", save: saveView(app, "plan", can(app, "class", "editor")) }); // 발송 기록 칸 저장 권한(sendsTable 과 같게)
+  const hd0 = (body?: TemplateResult, summary = "") => head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "reportsend"), body }), title: "학생 리포트", save: saveView(app, "plan", sendsEdit(app)) }); // 발송 기록 칸 저장 권한(sendsTable 과 같게)
   if (!c) return html`${hd0()}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   EVC.cls = c.id;
   const kq: KP = kPart === "nov" ? NOV : Number(kPart) || 0;
@@ -345,7 +345,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   if (d && hasK(d) && E.err) return html`${hd}<div class="content">${failHere(E.err, () => { void loadExtra(app, d.k); app.redraw(); })}</div>`;
   if (!d || (hasK(d) && !extraOk(d.k))) return html`${hd}<div class="loading">불러오는 중…</div>`;
   if (!hasK(d)) return html`${hd}<div class="content">${noPeriod(app, d)}</div>`;
-  return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends })}</div>`;
+  return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends, kids: d.students, guide: { tpl: E.guide, 리포트: kName(d), 범위: d.nov ? kName(d) : `모의 ${kRounds(d)}회` } })}</div>`;
 }
 
 /** 고치기 옆 창의 실행 계획(3줄 × 제목 · 학원 · 가정 · 목표). 칸을 옮기면 그 칸만 저장. 빈 칸은 종이에 자동 문안이 그대로 나간다 */

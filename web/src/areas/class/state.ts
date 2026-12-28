@@ -85,6 +85,10 @@ export const dupName = (x: { student_id: string; name: string; name_no?: number 
 
 export interface Rosters { rows: Enr[]; same?: Record<string, string> }
 export function setRoster(d: Rosters): void { S.roster = d.rows; if (d.same) S.same = d.same; }
+/** 볼 권한이 있고 그 영역이 이 작업공간에서 열려 있는가(관리 › 영역 열기·닫기 — 내신 shell/naesin.ts · 위 메뉴 shell/layout.ts 와 같게, 원장도) */
+export const areaOn = (app: App, area: string, need: "viewer" | "editor" | "admin" = "viewer"): boolean =>
+  can(app, area, need) && app.me.areas.some((a) => a.workspace_id === app.ws && a.area === area && a.ready);
+
 // 응답 뒤 지금 과정과 견준다: 과정을 빨리 바꾸면 늦게 온 앞 과정 명단은 버린다(검수 Lq7 낮음 2)
 export async function loadRoster(app: App, courseId: number): Promise<void> {
   S.rosterCourse = courseId;

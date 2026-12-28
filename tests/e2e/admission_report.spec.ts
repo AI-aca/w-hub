@@ -118,7 +118,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리)·가�
   S.d1 = { stage: "B", scores: s1, advice: adv };
   S.d2 = { stage: "C", scores: s2, advice: adv2 };
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
-       values ('${S.A}', 'B', '${S.A}/2_B_bbbb.pdf', '[생기부] 가상가 가상중 2학년 1학기까지.pdf', 1534567, '가상 생기부 글자 가상가', now(), 'rp-ad@test.kr')`);
+       values ('${S.A}', 'B', '${S.A}/2_B_bbbb.pdf', '[생기부] 가상가 가상중 2학년 1학기까지.pdf', 1534567, '가상 생기부 글자 가상가 가상중', now(), 'rp-ad@test.kr')`);
   for (const [d, ago] of [[S.d1, "1 hour"], [S.d2, "1 minute"]] as [J, string][]) {
     sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, advice_json, model, created_by, created_by_role, created_at)
       select '${S.A}', (select id from admission.record_files where student_id = '${S.A}' limit 1), '${d.stage}', ${d.scores.currentTotal}, '${d.scores.gate?.status ?? ""}', ${q(d.scores)}, ${q(d.advice)},

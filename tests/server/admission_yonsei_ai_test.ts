@@ -94,7 +94,7 @@ async function waitJob(id: string): Promise<J> {
 /** 지시문 새 버전(이 파일이 돌기 전에 다른 시험이 넣은 버전보다 위) */
 const setPrompt = (key: string, content: string) => sql`insert into ai.prompts (workspace_id, area, key, version, content)
   select 'yonsei', 'admission', ${key}, coalesce(max(version), 0) + 1, ${content} from ai.prompts where workspace_id = 'yonsei' and area = 'admission' and key = ${key}`;
-const TEXT = "가상 생기부 파싱 글자(가상채점가): 2학년·3학년 영어·국어·사회 성취도와 출결이 적힌 가상의 학교생활기록부입니다. ".repeat(3);
+const TEXT = "가상 생기부 파싱 글자(가상채점가 가상중): 2학년·3학년 영어·국어·사회 성취도와 출결이 적힌 가상의 학교생활기록부입니다. ".repeat(3);
 const newFile = async (text: string) => (await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text, parsed_at)
   values (${S.G1}, 'ALL', '가상 생기부.pdf', ${text}, now()) returning id::int as id`)[0].id as number;
 const diagCount = async (fid: number) => (await sql`select count(*)::int as n from admission.diagnoses where record_file_id = ${fid}`)[0].n as number;
@@ -295,7 +295,7 @@ Deno.test({ name: "L-7 AI 5xx 두 번 → 실패(새 채점 없음) · 429 한 �
 }});
 
 Deno.test({ name: "L-7 파싱 글자 100자 미만 → AI 부르지 않고 실패 · 같은 파일 동시 두 번 → 작업 하나·채점 하나", ...opts, fn: async () => {
-  const short = await newFile("가상채점가" + "가".repeat(94));
+  const short = await newFile("가상채점가가상중" + "가".repeat(91));
   AI.calls = [];
   const j = await waitJob(ok200(await start(short)).job_id);
   eq([j.status, AI.calls.length, await diagCount(short)], ["failed", 0, 0], JSON.stringify(j));

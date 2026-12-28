@@ -44,7 +44,7 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
     const out = val === saved && off.has(`${rIdx}:${f}`); // 목록에 없는 값 = AI 분석 검수와 같은 빨간 칸(틀56)
     return html`<td class="inp sel3 l${code === "unit" ? " unit" : ""}${out ? " ai-out" : ""}"><select aria-label=${lab} aria-invalid=${heldInv(k)} title=${out ? `선택 목록에 없는 값입니다: ${val}` : code === "unit" && val ? val : nothing} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
       @keydown=${move} @input=${k ? D.input(k) : null} @change=${(e: Event) => commit((e.target as HTMLSelectElement).value)}>
-      <option value="" ?selected=${!val}></option>${opts.map((o) => html`<option ?selected=${o === val}>${o}</option>`)}</select></td>`;
+      <option value="" .selected=${live(!val)}></option>${opts.map((o) => html`<option .selected=${live(o === val)}>${o}</option>`)}</select></td>`;
   }
   // 문항 내용·비고: 글 칸(손잡이 없이 글 길이만큼 — 화면_기준 4-2). 칸을 떠나 있으면 한 줄만, 들어가면 글 전체(analysis.css .qin td.txt)
   if (TEXT_F.has(f)) return html`<td class="inp l txt t-${f}"><textarea data-f=${f} ${grow()} aria-label=${lab} aria-invalid=${heldInv(k)} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}

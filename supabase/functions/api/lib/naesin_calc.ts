@@ -133,6 +133,7 @@ export const thisSchoolYear = (now = new Date()): number => Number(new Intl.Date
 export interface QRow extends ScoreRow {
   school_year: number; semester: number; period: string; school_id: number; school_name: string; level: string; grade: number;
   student_id: string | null; name: string; name_no: number; teacher_name: string; achievement: string; rank_grade: string; memo: string;
+  detail_subject?: string;
 }
 /** 사이드바에서 고른 것(시험·학교·학년·학교급). school = 학교 번호(0 = 전체), grade 0 = 전체, level '' = 전체 */
 export interface QPick { sem: number; period: string; school: number; grade: number; level: string }
@@ -207,33 +208,49 @@ export function sparkPoints(vals: (number | null)[]): string {
   const W = 70, H = 20, n = vals.length - 1 || 1, lo = Math.min(...v.map(([, x]) => x)), hi = Math.max(...v.map(([, x]) => x)), sp = hi - lo || 1;
   return v.map(([i, x]) => `${(i / n * (W - 4) + 2).toFixed(1)},${(H - 2 - (x - lo) / sp * (H - 4)).toFixed(1)}`).join(" ");
 }
-export interface TableLine { key: string; name: string; grade: string; cells: { text: string; tone: string }[]; spark: string; diff: { text: string; dir: number } }
-/** 학교 안 학생 × 회차 표(L2694~L2703): 그 학교 줄만, 직전 대비 = 마지막 두 점수의 차(↑ dir 1 · ↓ −1 · → 0 · 없음 '-') */
+/** 한 시험에 상세 과목이 둘 이상 있는 학생이면 그 학생의 상세 과목들(회차 순서, 처음 나온 차례 · 안 적은 줄은 ''), 아니면 [] — 나누지 않고 한 줄 그대로.
+ *  원본(내신 결과 화면의 mine.find)은 한 시험에서 첫 줄 하나만 집어 둘째 과목 점수가 표에 나오지 않는다('일부러 다름') */
+export function detailsOf(mine: QRow[]): string[] {
+  const by = new Map<number, Set<string>>();
+  for (const r of mine) by.set(qOrd(r), (by.get(qOrd(r)) ?? new Set()).add(r.detail_subject ?? ""));
+  if (![...by.values()].some((s) => s.size > 1)) return [];
+  return [...new Set([...by].sort((a, b) => a[0] - b[0]).flatMap(([, s]) => [...s]))];
+}
+export const detailName = (d: string): string => d || "상세 과목 없음";
+/** sub = 이름 옆에 붙이는 상세 과목(한 줄짜리 학생은 '') */
+export interface TableLine { key: string; name: string; sub: string; grade: string; cells: { text: string; tone: string }[]; spark: string; diff: { text: string; dir: number } }
+/** 학교 안 학생 × 회차 표(L2694~L2703): 그 학교 줄만, 직전 대비 = 마지막 두 점수의 차(↑ dir 1 · ↓ −1 · → 0 · 없음 '-').
+ *  한 시험에 상세 과목이 둘 이상인 학생은 상세 과목마다 한 줄 — 작은 그래프와 직전 대비도 그 과목끼리만 */
 export function schoolTable(all: QRow[], inSchool: Person[], school: number): { labels: string[]; lines: TableLine[] } {
   const keys = new Set(inSchool.map((p) => p.key));
   const rows = all.filter((r) => r.school_id === school && keys.has(personKey(r)));
   const exams = examsOf(rows);
   return {
     labels: exams.map((e) => examShort(e.year, e.semester, e.period)),
-    lines: inSchool.map((p) => {
-      const mine = rows.filter((r) => personKey(r) === p.key);
+    lines: inSchool.flatMap((p) => {
+      const his = rows.filter((r) => personKey(r) === p.key), subs = detailsOf(his);
+      return (subs.length ? subs : [null]).map((d) => ({ p, sub: d === null ? "" : detailName(d), mine: d === null ? his : his.filter((r) => (r.detail_subject ?? "") === d) }));
+    }).map(({ p, sub, mine }) => {
       const sc = exams.map((e) => { const x = mine.find((r) => qOrd(r) === e.ord); return x && isValid(x) ? Number(x.score) : null; });
       const got = sc.filter((v) => v !== null) as number[];
       const d = got.length > 1 ? got[got.length - 1] - got[got.length - 2] : null;
-      return { key: p.key, name: p.name, grade: p.grade >= 1 && p.grade <= 3 ? `${p.grade}` : "-", cells: sc.map((v) => ({ text: `${v ?? ""}`, tone: scoreTone(v) })), spark: sparkPoints(sc),
+      return { key: p.key, name: p.name, sub, grade: p.grade >= 1 && p.grade <= 3 ? `${p.grade}` : "-", cells: sc.map((v) => ({ text: `${v ?? ""}`, tone: scoreTone(v) })), spark: sparkPoints(sc),
         diff: d === null ? { text: "-", dir: 0 } : d > 0 ? { text: "↑" + f1(d), dir: 1 } : d < 0 ? { text: "↓" + f1(-d), dir: -1 } : { text: "→", dir: 0 } };
     }),
   };
 }
-/** 한 사람(L2705~L2713): 회차마다 점수·범위·같은 학교·학년 평균(그 회차 모든 줄의 평균)·성취도·등급·상태·담당자·비고 + 그래프 두 선 */
-export function personView(all: QRow[], key: string): { cells: string[][]; tones: string[]; labels: string[]; score: (number | null)[]; avg: (number | null)[] } {
+/** 한 사람(L2705~L2713): 회차마다 점수·범위·같은 학교·학년 평균(그 회차 모든 줄의 평균)·성취도·등급·상태·담당자·비고 + 그래프 두 선.
+ *  subs = 한 시험에 상세 과목이 둘 이상인 학생만: 상세 과목마다 점수 선 하나(labels · avg 는 회차마다 하나, 표의 회차 칸에 상세 과목을 붙임). 아니면 [] */
+export function personView(all: QRow[], key: string): { cells: string[][]; tones: string[]; labels: string[]; score: (number | null)[]; avg: (number | null)[]; subs: Series[] } {
   const mine = all.filter((r) => personKey(r) === key).sort((a, b) => qOrd(a) - qOrd(b));
   const avgOf = (r: QRow) => stat(all.filter((x) => x.school_id === r.school_id && x.grade === r.grade && qOrd(x) === qOrd(r))).avg;
+  const subs = detailsOf(mine), pts = subs.length ? [...new Map(mine.map((r) => [qOrd(r), r])).values()] : mine;
   return {
-    cells: mine.map((r) => [examName(r.school_year, r.semester, r.period), `${r.grade}`, `${r.score ?? "-"}`, band(r.score) || "-", f1(avgOf(r)), r.achievement || "-", r.rank_grade || "-", r.status, r.teacher_name || "-", r.memo || ""]),
+    subs: subs.map((d) => ({ label: detailName(d), data: pts.map((e) => { const x = mine.find((r) => qOrd(r) === qOrd(e) && (r.detail_subject ?? "") === d); return x && isValid(x) ? Number(x.score) : null; }) })),
+    cells: mine.map((r) => [examName(r.school_year, r.semester, r.period) + (subs.length ? ` · ${detailName(r.detail_subject ?? "")}` : ""), `${r.grade}`, `${r.score ?? "-"}`, band(r.score) || "-", f1(avgOf(r)), r.achievement || "-", r.rank_grade || "-", r.status, r.teacher_name || "-", r.memo || ""]),
     tones: mine.map((r) => (isValid(r) ? scoreTone(Number(r.score)) : "")),
-    labels: mine.map((r) => examShort(r.school_year, r.semester, r.period)),
+    labels: pts.map((r) => examShort(r.school_year, r.semester, r.period)),
     score: mine.map((r) => (isValid(r) ? Number(r.score) : null)),
-    avg: mine.map((r) => { const a = avgOf(r); return a === null ? null : round1(a); }),
+    avg: pts.map((r) => { const a = avgOf(r); return a === null ? null : round1(a); }),
   };
 }

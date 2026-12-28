@@ -108,7 +108,7 @@ test("합격 사례(관리): 등록 방식 칸(초기·자동) · 제목 옆 전
   await expect(list.getByRole("row", { name: /가상합격나/ })).toContainText("생기부 없음");
   await expect(list.getByRole("row", { name: /가상합격다/ })).toContainText("채우기 대상");
   // 파일은 있는데 글이 짧으면(200자 미만) '생기부 없음'이 아니라 '생기부 글이 짧음(다시 올리기)'(원장님 12-22 13번). 짧은 파일을 지우면 다시 생기부 없음
-  const [short] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${S.B}, 'ALL', ${S.B + "/ALL.pdf"}, '[생기부] 가상짧음.pdf', '가상합격나 짧은 글') returning id::int as id`;
+  const [short] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${S.B}, 'ALL', ${S.B + "/ALL.pdf"}, '[생기부] 가상짧음.pdf', '가상합격나 가상별중 짧은 글') returning id::int as id`;
   await page.reload();
   await expect(list.getByRole("row", { name: /가상합격나/ })).toContainText("생기부 글이 짧음(다시 올리기)");
   await expect(qc.getByRole("button")).toHaveText(["전체4", "등록 전2", "뽑기 대기1"]);

@@ -57,7 +57,7 @@ const dlg = (page: Page) => page.locator("dialog[open]").last();
 // 학교 이름은 서버가 저장할 때 줄인다(가상갑중학교 → 가상갑중)
 const WANT = ["가상동명 (2)", "가상한이름 (가상갑중)", "가상한이름 (가상을중)"];
 
-test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 대상 · 리포트 목록 · 보고 쓰기에서 학교나 번호로 갈림", async ({ page }) => {
+test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 대상 · 리포트 목록 · 발송 기록 · 보고 쓰기에서 학교나 번호로 갈림", async ({ page }) => {
   const main = page.locator("main");
   const see = async (name: string, ready: ReturnType<Page["locator"]>, box = main) => {
     await expect(ready.first()).toBeVisible();
@@ -78,6 +78,12 @@ test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 �
   await page.goto(`/#/${S.wsA}/class/${S.term}/report/${S.c1}`);
   await see("5_리포트목록", main.locator(`tr[data-stu="${S.twin[1]}"]`));
   await expect.soft(main.locator(`tr[data-stu="${S.twin[0]}"]`), "첫째는 이름만").not.toContainText("(", SOFT);
+  // 발송 기록: 표의 이름 · 보낸 날 칸은 갈리고, 학부모께 가는 안내 문구에는 이름만
+  await page.goto(`/#/${S.wsA}/class/${S.term}/reportsend/${S.c1}`);
+  await see("5_2_발송기록", main.locator("tr", { hasText: "가상한이름" }));
+  for (const x of WANT) await expect.soft(page.getByLabel(`${x} 보낸 날`, { exact: true })).toHaveCount(1, SOFT);
+  await expect.soft(main.locator(".snd-guide textarea").first()).toHaveValue(/가상/, SOFT);
+  for (const t of await main.locator(".snd-guide textarea").evaluateAll((l) => l.map((e) => (e as HTMLTextAreaElement).value))) expect.soft(t, "안내 문구에는 구별 글이 없음").not.toMatch(/가상동명 \(|가상한이름 \(/);
   await page.goto(`/#/${S.wsA}/class/${S.term}/incidents`);
   await page.getByRole("button", { name: /보고 쓰기/ }).first().click();
   const pick = dlg(page).locator("label.fld").filter({ has: page.getByText("학생", { exact: true }) }).locator("select");

@@ -173,8 +173,8 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
       return html`<form class="db" style="display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--sp-3)" @submit=${go}>
           <label class="fld"><span>입시 학년도 <small class="note">처음 값은 학생 학년으로(중3 = 다음 학년도 입시)</small></span>${admYearSel({ value: f.year, label: "영재학교·과학고 입시 학년도", have: d.sci_regs.map((g) => g.school_year), disabled: f.busy, onChange: (v) => { f.year = v; } })}</label>
           <label class="fld"><span>입시 구분</span><select class="sel" name="adm_work" aria-label="입시 구분" ?disabled=${f.busy} @change=${(e: Event) => { f.work = (e.target as HTMLSelectElement).value; }}>
-            <option value="manage" ?selected=${f.work !== "record"}>입시 관리(생기부 + 자소서·면접·합불·링크)</option>
-            <option value="record" ?selected=${f.work === "record"}>생기부 진단만</option></select></label>
+            <option value="manage" .selected=${live(f.work !== "record")}>입시 관리(생기부 + 자소서·면접·합불·링크)</option>
+            <option value="record" .selected=${live(f.work === "record")}>생기부 진단만</option></select></label>
           <p class="note" style="margin:0">여러 명 등록과 같은 구분을 고릅니다(나중에 이 카드나 [생기부] 탭 위쪽의 '입시 관리' 체크칸에서 바꿀 수 있습니다). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</p></form>
         <div class="df"><button class="btn" ?disabled=${f.busy} @click=${cancel}>취소</button>
           <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;

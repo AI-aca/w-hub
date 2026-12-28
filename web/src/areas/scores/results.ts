@@ -4,6 +4,7 @@
 // 종합성적의 반(지금 수강 중인 반)도 보이는 줄만 거른다(class_pick.ts).
 // 백분위 = 석차 ÷ 응시자 수(작을수록 상위, Q-11 그대로 — 화면에 '상위 몇 %' 설명).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { stuHref } from "../../shared/core/sturoute";
 import { f1, fmax, fp, gradeRank } from "../../shared/core/mock_calc";
 import { type Cell, downloadXlsx, numFmt } from "../../shared/core/xlsx";
@@ -90,7 +91,7 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
       ...["mt", "st", "tot", "conv"].flatMap((key) => [k.cols[key].v[i] == null ? "-" : numFmt(k.cols[key].v[i], "0.0"), k.cols[key].rk[i] ?? "-", pctCell(k.cols[key].pct[i], "-")])])], head: 1 }]);
   return html`<div class="content">
     <div class="pickbar"><span class="note">기준</span>
-      <select class="sel" style="width:auto" aria-label="기준" @change=${(e: Event) => { R.by = (e.target as HTMLSelectElement).value; R.sort = null; app.redraw(); }}>${Object.entries(BY).map(([key, l]) => html`<option value=${key} ?selected=${key === R.by}>${l}</option>`)}</select>
+      <select class="sel" style="width:auto" aria-label="기준" @change=${(e: Event) => { R.by = (e.target as HTMLSelectElement).value; R.sort = null; app.redraw(); }}>${Object.entries(BY).map(([key, l]) => html`<option value=${key} .selected=${live(key === R.by)}>${l}</option>`)}</select>
       ${sr ? html`<button class="btn sm" @click=${() => { R.sort = null; app.redraw(); }}>기준 석차로</button>` : nothing}
       <div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 내보내기</button></div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="순위별 정리">

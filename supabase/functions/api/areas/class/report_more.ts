@@ -13,6 +13,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
 import { same } from "../../lib/class_change.ts";
 import { fail, numIn, str, strIn, uuidIn } from "../../lib/util.ts";
+import { guideTexts } from "../../lib/send_guide.ts";
 import { sendsOf } from "./syllabus.ts";
 import type { Tx } from "../../lib/db.ts";
 import { type MockData, mocksLoad, type TermMock, termMocks } from "../../lib/class_mock.ts";
@@ -103,7 +104,8 @@ export default [
       const k = numIn(body.k, "차수", 0);
       const plans = await tx`select student_id::text as student_id, line, title, academy, home, goal, ver from class.report_plans
                              where term_id = ${t.id} and k = ${k} order by student_id, line`;
-      return { ok: true, plans, sends: (await sendsOf(tx, t.id, "report")).filter((s) => Number(s.k) === k) };
+      const g = await guideTexts(tx, t.course_id, t.id);
+      return { ok: true, plans, guide: g.term || g.course, sends: (await sendsOf(tx, t.id, "report")).filter((s) => Number(s.k) === k) };
     },
   }),
 

@@ -159,3 +159,34 @@ Deno.test("내신 손셈: 평균 .x5 는 올림(정수 셈과 견줌) · 빈 점
   const cnt = (cut: number) => W.honorGroups(rows, 1, "중간", cut, on).reduce((a, [, x]) => a + x.length, 0);
   deepStrictEqual([cnt(90), cnt(89.9), cnt(100), cnt(0)], [1, 2, 1, 4], "우수자: 기준과 같은 점수는 들어감 · 특강신청 · 빈 점수는 빠짐");
 });
+
+Deno.test("학생별 점수 표: 한 시험에 상세 과목이 둘이면 과목마다 한 줄 · 하나뿐이거나 없는 학생은 한 줄 그대로 · 한쪽만 결시", () => {
+  const q = (name: string, semester: number, period: string, score: number | null, detail_subject = "", status = "정상"): W.QRow => ({ school_year: 2026, semester, period, school_id: 1, school_name: "가상고", level: "고", grade: 1,
+    student_id: name, name, name_no: 0, score, status, teacher_name: "", achievement: "", rank_grade: "", memo: "", detail_subject });
+  const rows = [
+    q("둘", 1, "중간", 80, "물리학"), q("둘", 1, "중간", 60, "화학"), q("둘", 1, "기말", 85, "물리학"), q("둘", 1, "기말", 50, "화학"),
+    q("하나", 1, "중간", 70, "물리학"), q("하나", 1, "기말", 90, "물리학"),
+    q("바뀜", 1, "중간", 70, "물리학"), q("바뀜", 1, "기말", 75, "화학"),
+    q("없음", 1, "중간", 88), q("없음", 1, "기말", 88),
+    q("결시", 1, "중간", 77, "물리학"), q("결시", 1, "중간", 66, "화학"), q("결시", 1, "기말", null, "물리학", "미응시"), q("결시", 1, "기말", 99, "화학"),
+  ];
+  const t = W.schoolTable(rows, W.peopleOf(rows, 2026), 1);
+  deepStrictEqual(t.labels.length, 2);
+  deepStrictEqual(t.lines.map((l) => [l.name, l.sub, ...l.cells.map((c) => c.text), l.diff.text, l.spark !== ""]), [
+    ["둘", "물리학", "80", "85", "↑5", true], ["둘", "화학", "60", "50", "↓10", true],
+    ["하나", "", "70", "90", "↑20", true],
+    ["바뀜", "", "70", "75", "↑5", true],
+    ["없음", "", "88", "88", "→", true],
+    ["결시", "물리학", "77", "", "-", false], ["결시", "화학", "66", "99", "↑33", true],
+  ]);
+  // 한 학생: 과목마다 선 하나, 회차 이름은 한 번씩. 표에는 모든 줄이 상세 과목과 함께
+  const two = W.personView(rows, "둘"), one = W.personView(rows, "하나"), off = W.personView(rows, "결시");
+  deepStrictEqual(two.subs, [{ label: "물리학", data: [80, 85] }, { label: "화학", data: [60, 50] }]);
+  deepStrictEqual([two.labels.length, two.avg.length, two.cells.length], [2, 2, 4]);
+  strictEqual(two.cells[1][0].endsWith(" · 화학"), true);
+  deepStrictEqual([one.subs, one.score, one.cells[0][0].includes("물리학")], [[], [70, 90], false]);
+  deepStrictEqual(off.subs, [{ label: "물리학", data: [77, null] }, { label: "화학", data: [66, 99] }]);
+  // 상세 과목을 적은 줄과 안 적은 줄이 한 시험에 같이 있으면 둘 다 보인다
+  const mix = [q("섞임", 1, "중간", 40), q("섞임", 1, "중간", 95, "화학")];
+  deepStrictEqual(W.schoolTable(mix, W.peopleOf(mix, 2026), 1).lines.map((l) => [l.sub, l.cells[0].text]), [["상세 과목 없음", "40"], ["화학", "95"]]);
+});

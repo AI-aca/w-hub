@@ -55,7 +55,7 @@ function diag(sid: string, stage: "A" | "B" | "C" | "ALL", seed: number, at: str
   const sc = { ...scoreByStage(ex, stage, DEFAULT_SCORING), gate: gateByStage(ex, stage) };
   const adv = { summary: "가상 종합 의견입니다.", penaltyWarnings: ["가상 감점 주의"], items: [], roadmap: [{ id: 1, term: "매 학기", what: "가상 내신 방어", how: "가상 방법" }], finalChecks: ["가상 점검"] };
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
-       values ('${sid}', '${stage}', '${sid}/${seed}_${stage}.pdf', '[생기부] 가상 ${stage}.pdf', 1000, '가상 생기부 글자 ' || (select name from people.students where id = '${sid}'), now(), 'owner@test.kr', ${at});
+       values ('${sid}', '${stage}', '${sid}/${seed}_${stage}.pdf', '[생기부] 가상 ${stage}.pdf', 1000, '가상 생기부 글자 ' || (select name || ' ' || school_name from people.students where id = '${sid}'), now(), 'owner@test.kr', ${at});
        insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, extracted_json, scores_json, advice_json, model, created_by, created_by_role, created_at ${extra ? ", legacy_key" : ""})
        select '${sid}', id, '${stage}', ${sc.currentTotal}, '${sc.gate.status}', ${q(ex)}, ${extra ? "'{}'::jsonb" : q(sc)}, ${q(adv)}, 'test-model', 'owner@test.kr', 'admin', ${at} ${extra ? `, '${extra}'` : ""}
        from admission.record_files where storage_path = '${sid}/${seed}_${stage}.pdf'`);

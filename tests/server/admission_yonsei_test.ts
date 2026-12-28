@@ -30,7 +30,7 @@ const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // ---- 가짜 AI(7-D, 지어낸 응답). 지시문 표지로 어느 호출인지 안다: <<FO_AREA>> = 근거 뽑기, <<FO_REPORT>> = 총평 ----
 const AI = { mode: "ok" as "ok" | "areaErr" | "reportErr", calls: [] as { kind: string; text: string }[] };
-const FO_TEXT = "가상 생기부 파싱 글자(가상외가 가상외나 가상외다 가상외과): 2학년·3학년 영어·국어·사회 성취도와 출결이 적힌 가상의 학교생활기록부입니다. ".repeat(4);
+const FO_TEXT = "가상 생기부 파싱 글자(가상중 가상외가 가상외나 가상외다 가상외과): 2학년·3학년 영어·국어·사회 성취도와 출결이 적힌 가상의 학교생활기록부입니다. ".repeat(4);
 // AI 가 보내는 근거(일부러 소문자·글자 숫자·모르는 값·쓸데없는 칸을 섞음 — 서버가 모양만 골라 계산해야 함)
 const FO_AI = { englishGrades: { "2-1": "a", "2-2": "B", "3-1": "A", "3-2": "P" }, koreanGrades: { "3-1": "b", "2-2": "A" }, socialGrades: { "3-1": "A", "2-1": "z" },
   attendance: { unexcusedAbsences: "2", unexcusedLates: 4, unexcusedEarlyLeaves: null, unexcusedResults: "가상" }, schoolViolence: "없음", totalScore: 160, area1: 999 };
@@ -348,6 +348,27 @@ Deno.test({ name: "7-D 지시문 설정: 총평 지시문(fo_report)은 작업�
   ok((ok200(await Y(T.yad, "admSettings")).prompts as J[]).some((p) => p.key === "fo_report" && p.version === 1), "B 설정에 총평 지시문");
   ok(!(ok200(await A(T.wad, "admSettings")).prompts as J[]).some((p) => p.key === "fo_report"), "A 설정에는 없음");
   eq((await A(T.wad, "admPromptSave", { key: "fo_report", content: "가상", base: 0 })).status, 400, "A 에서 저장 못 함");
+}});
+
+Deno.test({ name: "엑셀 백업(B): 학생 시트는 이 작업공간의 칸(학급 · 서류 전형 · 최종 합격) · 모의면접 일정 · 공통면접질문 · 공통과제도 들어감", ...opts, fn: async () => {
+  const [tr] = await sql`select school_year::int as y from people.student_tracks where id = ${K.F1}`;
+  const [d] = await sql`insert into admission.mock_interview_days (workspace_id, school_year, day_date, category, start_time, end_time, interviewers) values ('yonsei', ${tr.y}, '2027-08-01', '가상구분', '09:00', '10:00', '{가상면접관}') returning id`;
+  await sql`insert into admission.mock_interview_slots (workspace_id, day_id, slot_time, interviewer, student_id) values ('yonsei', ${d.id}, '09:20', '가상면접관', ${S.F1})`;
+  await sql`insert into admission.common_interview_questions (workspace_id, school_year, school_name, question) values ('yonsei', ${tr.y}, '전체', '가상 백업 공통 질문')`;
+  await sql`insert into admission.assignments (workspace_id, school_year, label, content) values ('yonsei', ${tr.y}, '가상 백업 과제', '가상 과제 글')`;
+  const b = ok200(await Y(T.yad, "admBackup")), rows = (n: string) => (b.sheets as J[]).find((x) => x.name === n)!.rows as unknown[][];
+  eq(rows("학생")[0], ["학생", "학교", "학급", "입시 학년도", "입시 관리", "학생 상태", "참고용", "지원학교", "담당 선생님", "서류 전형", "최종 합격", "자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"]);
+  const [p] = await sql`select class_group from admission.profiles where track_id = ${K.F1}`;
+  eq(rows("학생").find((r) => r[0] === "가상외가")![2], p.class_group, "학급");
+  eq(rows("모의면접 일정").slice(1).filter((r) => r[3] === "가상구분"), [["가상외가", tr.y, "2027-08-01", "가상구분", "09:20", "가상면접관", "1차"]]);
+  ok(rows("공통면접질문").some((r) => r[2] === "가상 백업 공통 질문") && rows("공통과제").some((r) => r[1] === "가상 백업 과제"));
+  const rec = ok200(await Y(T.yad, "admBackup", { part: "record" }));
+  ok(!(rec.sheets as J[]).some((x) => ["모의면접 일정", "공통면접질문", "공통과제"].includes(x.name)), "생기부 쪽만 받으면 빠짐");
+  // 넣은 줄은 지운다 — 같은 시험 DB 를 쓰는 다음 파일(admission_yonsei_ops_test.ts)이 빈 표에서 시작한다
+  await sql`delete from admission.mock_interview_slots where day_id = ${d.id}`;
+  await sql`delete from admission.mock_interview_days where id = ${d.id}`;
+  await sql`delete from admission.common_interview_questions where workspace_id = 'yonsei' and question = '가상 백업 공통 질문'`;
+  await sql`delete from admission.assignments where workspace_id = 'yonsei' and label = '가상 백업 과제'`;
 }});
 
 Deno.test({ name: "정리 확인: 기록(감사)에 학생 글·메모가 없음", ...opts, fn: async () => {

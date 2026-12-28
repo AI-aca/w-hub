@@ -137,6 +137,8 @@ Deno.test({ name: "① 센터 범위: 센터 1 만 맡은 계정 — 센터 2 �
   ok(!JSON.stringify(ok200(await call({ action: "homeWeekly", token: T.c1, ws: "weiz" }))).includes(MARK), "홈 주간에 센터 밖 학생 없음");
   // 대조: 같은 동작이 제 센터 학생에게는 됨
   for (const act of ["studentGet", "studentScores", "studentClass", "studentAdmission"]) ok200(await U(act, { id: I.Y }), act);
+  // 여러 학생의 학부모 연락처: 센터 밖 학생은 줄이 없음(제 센터 학생은 줄이 있음) · 학생 영역이 없으면 막힘
+  eq((ok200(await U("studentPhones", { ids: [I.X, I.Y] })).rows as J[]).map((r) => r.id), [I.Y], "연락처는 제 센터만");
   console.log(`  센터 밖 학생: ${seen.join(" · ")}`);
 }});
 
