@@ -56,8 +56,10 @@ test("내신 입력만: 이름 칸에서 새 학생을 만들고 그 줄이 저�
   await page.getByRole("option", { name: /명부에 새 학생으로 만들기/ }).click();
   await page.getByRole("dialog", { name: "명부에 새 학생 만들기" }).getByRole("button", { name: "만들고 고르기" }).click();
   await expect(page.getByLabel("가상넣중 중2 넣기가 점수", { exact: true })).toBeVisible();
+  await page.getByLabel("가상넣중 중2 넣기가 점수", { exact: true }).fill("100"); await page.keyboard.press("Tab");
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   await page.reload();
-  await expect(page.getByLabel("가상넣중 중2 넣기가 점수", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("가상넣중 중2 넣기가 점수", { exact: true })).toHaveValue("100");
   expect((await found(request, "넣기가")).length).toBe(1);
 });
 
@@ -139,4 +141,11 @@ test("원장: 네 길로 넣은 학생이 학생 명단과 학생 한 명 화면
   await expect(page.locator("main")).toContainText("넣기가");
   const g = await call(request, "studentGet", { id: a.id });
   expect([g.student.school_name, g.student.entry_year]).toEqual(["가상넣중", YEAR - 1]);
+  // 통계에도 같은 학생
+  await page.goto("/#/weiz/naesin/stats");
+  await page.getByLabel("센터").selectOption({ value: String(S.cid) });
+  await expect(page.locator(".main .card", { hasText: "학교·학년별" }).locator("tbody tr", { hasText: "가상넣중" })).toContainText("100");
+  await page.goto(`/#/weiz/mock/${S.mock}/total`);
+  await expect(page.getByRole("table", { name: "종합성적" }).locator("tbody tr", { hasText: "넣기다" })).toHaveCount(1);
+  await shot(page, "nsp_6_mock_total");
 });
