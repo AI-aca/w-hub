@@ -37,8 +37,8 @@ function recOf(i: number, s: number): Rec {
 function excel(change?: (cls: string, subject: string, name: string, r: Rec) => void, names = NAMES): Uint8Array {
   const sheets: Sheet[] = [{ name: "안내", rows: [["가상 기록"]] }];
   for (const cls of Object.keys(names)) for (const [s, subject] of SUBJ.entries()) {
-    const head = ["", "결석횟수", "지각횟수", "출결점수", "미지참\n횟수", "교재점수", "저해사례횟수", "수업태도\n점수", ...WEEKS.map((w, k) => `과제${k + 1}\n(${w}주차)`), "과제평균", ...WEEKS.map((w, k) => `적극성${k + 1}\n(${w}주차)`), "적극성평균", "복습1", "복습2", "복습TEST\n평균", "과제환산점수", "적극성환산점수", "모의고사\n평균", `${subject} 종합점수`];
-    const rows: V[][] = [["학생명", "출결"], head];
+    const head = ["", "결석횟수", "지각횟수", "출결점수", "미지참\n횟수", "교재점수", "저해사례횟수", "수업태도\n점수", ...WEEKS.map((w, k) => `과제${k + 1}\n(${w}주차)`), "과제평균", ...WEEKS.map((w, k) => `적극성${k + 1}\n(${w}주차)`), "적극성평균", "복습1", "복습2", "복습TEST\n평균", "과제환산점수", "적극성환산점수", "모의고사\n평균", ""];
+    const rows: V[][] = [[...head.map((_, j) => (j === 0 ? "학생명" : j === 1 ? "출결" : "")).slice(0, -1), `${subject} 종합점수`], head]; // 종합점수 머리글만 첫 줄
     names[cls].forEach((name, i) => {
       const r = recOf(i, s);
       change?.(cls, subject, name, r);

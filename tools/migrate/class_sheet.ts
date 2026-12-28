@@ -59,9 +59,9 @@ export function readRecordSheets(sheets: ReadSheet[]): { rows: Row[]; summary: S
     const heads = (s.rows[1] ?? []).map((c) => txt(c).replace(/\s+/g, ""));
     const at = (h: string) => heads.findIndex((x) => x === h);
     const weeks = (w: string) => heads.flatMap((h, j) => { const k = new RegExp(`^${w}\\d+\\((\\d+)주차\\)$`).exec(h); return k ? [{ j, week: Number(k[1]) }] : []; });
-    const hw = weeks("과제"), act = weeks("적극성"), r1 = at("복습1"), r2 = at("복습2"), avg = r2 + 1, calc = Object.entries(PARTS).map(([k, v]) => [k, at(v.head)] as const), all = at(`${subject}종합점수`);
+    const hw = weeks("과제"), act = weeks("적극성"), r1 = at("복습1"), r2 = at("복습2"), avg = r2 + 1, calc = Object.entries(PARTS).map(([k, v]) => [k, at(v.head)] as const), top = (s.rows[0] ?? []).map((c) => txt(c).replace(/\s+/g, "")), all = top.indexOf(`${subject}종합점수`); // 종합점수 머리글만 첫 줄에 있다
     const tot = { 결석: at("결석횟수"), 지각: at("지각횟수"), 미지참: at("미지참횟수"), 저해: at("저해사례횟수") };
-    if (txt(s.rows[0]?.[0]) !== "학생명" || !hw.length || hw.length !== act.length || r1 < 0 || r2 !== r1 + 1 || Object.values(tot).some((j) => j < 0)) {
+    if (txt(s.rows[0]?.[0]) !== "학생명" || !hw.length || hw.length !== act.length || r1 < 0 || r2 !== r1 + 1 || all < 0 || calc.some(([, j]) => j < 0) || Object.values(tot).some((j) => j < 0)) {
       throw new Error(`시트 '${cls}반 ${subject}' 의 머리글이 아는 꼴과 다릅니다. 아무것도 하지 않았습니다.`);
     }
     sum.sheets++;
@@ -75,7 +75,7 @@ export function readRecordSheets(sheets: ReadSheet[]): { rows: Row[]; summary: S
       const pk = `${cls}|${name}`;
       if (!people.has(pk)) { people.set(pk, `s${people.size + 1}`); rows.push({ t: "person", k: people.get(pk), name: nm(name), center: centers.get(nm(name)) ?? "", cls }); }
       const p = people.get(pk)!, val = (j: number) => { const v = j < 0 ? "" : r[j]; return v === "" || v == null || !Number.isFinite(Number(v)) ? 0 : Number(v); };
-      if (all >= 0) totals.push({ p, cls, subject, total: val(all), parts: Object.fromEntries(calc.map(([k, j]) => [k, val(j)])) });
+      totals.push({ p, cls, subject, total: val(all), parts: Object.fromEntries(calc.map(([k, j]) => [k, val(j)])) });
       const got: Record<"과제" | "적극성", string[]> = { 과제: [], 적극성: [] };
       // 날짜 없는 횟수: 0~200 의 정수만(아니면 넣지 않고 '읽지 못한 칸'으로 센다)
       const cnt = Object.fromEntries(Object.entries(tot).map(([k, j]) => { const v = txt(r[j]), n = v === "" ? 0 : Number(v); if (!Number.isInteger(n) || n < 0 || n > 200) { sum.odd++; return [k, 0]; } sum.no_date[k] += n; return [k, n]; }));
