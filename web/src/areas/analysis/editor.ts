@@ -4,9 +4,10 @@
 //   빈 줄은 화면에만 두고 처음 값을 넣을 때 anaRowAdd, 칸을 비워 서버가 지우면(removed) 그 자리에 빈 줄을 남긴다.
 import { nothing } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
+import { ensureOnce, fieldLabel, isPaperField, isText, type AnyField, type PaperField, PFS } from "./paper_field";
 import { afterOf, dropNew, inLine, isDropped, madeAs, rowNow } from "./add_line";
 import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
-import { FIELD_LABEL, type QField, type Question } from "../../shared/core/paper_calc";
+import { type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route"; import { currentWs } from "../../shared/core/ws";
 import { cellQueue, type Held, mySaves, sayHeld, syncGuard } from "../../shared/ui/cell_queue";
@@ -22,11 +23,6 @@ const onPaperInput = (): boolean => { const r = parseRoute(); return r.menu === 
 const nowHm = () => new Date().toTimeString().slice(0, 5);
 export interface PaperRow { id: number; author: string; comment: string; memo: string; ver: number; updated_at: string; by_name: string }
 export interface SheetQ extends Question { id: number; seq?: number; ck?: string }
-export type PaperField = "author" | "comment" | "memo";
-export type AnyField = QField | PaperField;
-const PAPER_KO: Record<PaperField, string> = { author: "총평 작성자", comment: "문항 분석 총평", memo: "비고" };
-const fieldLabel = (f: AnyField) => (f in PAPER_KO ? PAPER_KO[f as PaperField] : FIELD_LABEL[f as QField]);
-const isPaperField = (f: AnyField): f is PaperField => f === "author" || f === "comment" || f === "memo";
 
 // ck = 새 줄의 보낸 화면 열쇠(서버 anaRowAdd 가 "같은 분·같은 시험지·하루 안"에 같은 열쇠면 앞서 넣은 줄을 돌려줌 — 다시 보내기 막기).
 // 무작위여야 한다: 전에는 b1·b2… 를 화면을 열 때마다 1부터 다시 세어, 새로 고침한 뒤 넣은 새 줄이 어제 넣은 줄로 바뀌고 쓴 글이 사라졌다(항목 128)
@@ -38,7 +34,6 @@ const hasContent = (q: Question): boolean => !!(q.form || q.source || q.qtype ||
 export const D = drafts();
 /** 서버가 받지 않은 글(문항 내용 · 비고 · 번호 · 총평 · 작성자 — 한도를 넘음) */
 export const QK = keptTexts("paper");
-const isText = (f: AnyField) => isPaperField(f) || f === "content" || f === "note" || f === "no";
 /** 넣지 못한 새 줄의 까닭(글은 줄에 그대로 있음) */
 export const rowWhy = new WeakMap<SheetQ, string>();
 export const E = {
@@ -116,12 +111,17 @@ const lostRows = (): SheetQ[] => E.rows.filter((x) => !x.id && hasContent(x) && 
 /** 시험 만들기(anaEnsure)가 실패해 못 보낸 시험 칸(작성자·총평·비고 — 쓴 글은 D 에 붙잡혀 칸에 남고 [저장 안 됨]으로 다시 보냄). at = 그 글의 시험(다른 시험을 열면 버리고 알림. 이미 옮긴 뒤에 실패한 글은 남겨 제 시험으로 다시 보낸다) */
 interface Unsent { f: PaperField; v: string; from: string; at: PaperAt; st: { tok: string; ws: string } }
 const unsent = new Map<string, Unsent>();
-function dropUnsent(why: string, keep = ""): void {
-  const out = [...unsent].filter(([, x]) => x.at.key !== keep);
-  if (!out.length) return;
-  toast(`${why} 저장하지 못한 ${out.map(([, x]) => fieldLabel(x.f)).join(" · ")} 글을 버렸습니다.`, "bad");
-  for (const [k] of out) { D.drop(k); unsent.delete(k); }
+function dropUnsent(why: string): void {
+  if (unsent.size) toast(`${why} 저장하지 못한 ${[...unsent.values()].map((x) => fieldLabel(x.f)).join(" · ")} 글을 버렸습니다.`, "bad");
+  for (const k of unsent.keys()) D.drop(k); unsent.clear();
 }
+/** 지금 연 시험을 떠나면(all = 작업공간을 바꾸거나 로그아웃하면) 사라지는 글. 떠나기 전에 묻는다(leave.ts · 틀120). 느리기만 한 저장은 제 시험으로 마저 가므로 없음 */
+export function paperLeft(all = false): string[] {
+  const n = lostRows().length; return [...[...unsent.values()].filter((x) => all || x.at.key === E.key).map((x) => `${x.at.name} ${fieldLabel(x.f)}`), ...(n ? [`${E.at?.name} 새 줄 ${n}개`] : [])];
+}
+export function dropLeft(all = false): void {
+  for (const [k, x] of [...unsent]) if (all || x.at.key === E.key) { D.drop(k); unsent.delete(k); }
+  const l = lostRows(); E.rows = E.rows.filter((x) => !l.includes(x)); }
 
 function syncStatus(): void {
   const lost = lostRows().length;
@@ -203,10 +203,9 @@ export async function openEditor(app: App, keep = false): Promise<void> {
   if (!key) return;
   const t = G.begin();
   if (!keep || E.key !== key) {
-    if (E.key !== key) dropUnsent("다른 시험으로 옮겨", key);
     E.stop?.(); E.stop = null;
     Object.assign(E, { key, at: { key, ws: A.ws, args: keyArgs(), name: paperName() }, loading: true, err: "", paper: null, rows: [], author: "", comment: "", memo: "", ver: 0, saved: "", failed: false, backup: null });
-    app.redraw();
+    syncStatus(); app.redraw(); // 옮긴 뒤에 끊긴 글이 남아 있으면 [저장 안 됨]도 그대로
   }
   try {
     const r = await api<{ layout: string; level: string; paper: PaperRow | null; questions: SheetQ[]; ver: number; backup?: typeof E.backup }>("anaSheet", keyArgs());
@@ -241,15 +240,14 @@ function watchStamp(app: App, key: string): void {
   });
 }
 
-const PFS = ["author", "comment", "memo"] as const, ENSURING = new Map<string, Promise<{ id: number; ver: number; created?: boolean }>>();
 /** 이 시험(at)의 번호. 아직 없으면 만든다. 만드는 사이 다른 시험으로 옮겼으면 화면에는 넣지 않는다 — 넣으면 옮긴 시험의 글이 이 번호로 저장된다(틀112) */
 export async function ensurePaper(app: App, at: PaperAt): Promise<number> {
   const id = at.id || (onPaper(at) ? E.paper?.id : 0);
   if (id) return id;
-  const mk = `${at.ws}|${at.key}`, old = PFS.map((f) => cKey(0, f)), p = ENSURING.get(mk) ?? api<{ id: number; ver: number; created?: boolean }>("anaEnsure", { ws: at.ws, ...at.args }).finally(() => ENSURING.delete(mk));
-  ENSURING.set(mk, p); // 만들기는 하나로: 잇달아 고친 글이 친 차례대로 나간다
-  const r = await p, here = onPaper(at);
-  if (here && !E.paper) E.paper = { id: r.id, author: E.author, comment: E.comment, memo: E.memo, ver: r.ver, updated_at: new Date().toISOString(), by_name: app.me.user.name || app.me.user.email }; if (here) PFS.forEach((f, i) => D.move(old[i], cKey(0, f))); // 칸 열쇠가 시험 번호로 바뀐다: 쓰던 글이 빈칸이 되지 않게
+  const old = PFS.map((f) => cKey(0, f));
+  const r = await ensureOnce(at), here = onPaper(at);
+  if (here && !E.paper) E.paper = { id: r.id, author: E.author, comment: E.comment, memo: E.memo, ver: r.ver, updated_at: new Date().toISOString(), by_name: app.me.user.name || app.me.user.email };
+  if (here) PFS.forEach((f, i) => D.move(old[i], cKey(0, f))); // 칸 열쇠가 시험 번호로 바뀐다: 쓰던 글이 빈칸이 되지 않게
   if (here && r.created) E.ver = r.ver; // 그사이 다른 분이 만든 시험이면 그분 문항을 아직 모름 — 판을 받지 않아 30초 확인이 새로 받는다
   void loadMarks(app, true);
   void loadList(app, true, false);

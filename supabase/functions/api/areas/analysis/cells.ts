@@ -15,6 +15,7 @@ import {
   blankRow, bumpPaper, ensurePaper, idIn, isPaperField, isQField, logCell, PAPER_FIELD_KO, type PaperField, paperById, paperNow,
   paperValue, pickQ, qIdIn, qRows, Q_KO, qValue, rowLabel, snapOf, writeOrder,
 } from "../../lib/paper_cells.ts";
+import { josa } from "../../lib/josa.ts";
 
 const AREA = "analysis";
 /** 여러 칸 한 번에(붙여넣기·존칭·오타 정정 적용): 문항 200줄 × 9칸 + 시험 칸 3 을 넘지 않게 */
@@ -259,7 +260,7 @@ export default [
       const comment = b.comment == null ? p.comment : textIn(b.comment, PAPER_LIMIT.comment, "총평");
       const author = b.author == null ? p.author : textIn(b.author, PAPER_LIMIT.author, "작성자");
       if (b.force !== true && base !== p.ver) {
-        fail(`이 시험을 여신 뒤 ${p.by_name || "다른 분"}이(가) 고쳤습니다. 최신 내용을 불러온 뒤 다시 올리거나, 그래도 올리기를 고르세요.`, 409, "conflict");
+        fail(`이 시험을 여신 뒤 ${josa(p.by_name || "다른 분", "이")} 고쳤습니다. 최신 내용을 불러온 뒤 다시 올리거나, 그래도 올리기를 고르세요.`, 409, "conflict");
       }
       const rows = await qRows(tx, p.id);
       const before = { author: p.author, comment: p.comment, questions: rows.map((r) => ({ id: r.id, ...pickQ(r) })) };

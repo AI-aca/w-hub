@@ -26,6 +26,7 @@ import { admStudent, AREA, centerIds, isForeign, trackOfWs } from "../../lib/adm
 import { liveStudents } from "../../lib/student_live.ts";
 import { mustManage } from "../../lib/admission_work.ts";
 import { autoRound, computeWarnings, type MockDay, type MockSlot, slotTimes, toMin } from "../../lib/admission_foreign.ts";
+import { josa } from "../../lib/josa.ts";
 
 type Kind = "" | "gifted";
 /** 탭 구분: 빈 값·'sci' = 과학고(작업공간 B 는 이것 하나), 'gifted' = 영재학교(작업공간 A 만) */
@@ -45,7 +46,7 @@ const yearIn = (v: unknown): number => {
 };
 const idIn = (v: unknown, what: string): number => {
   const n = Number(v);
-  if (!Number.isSafeInteger(n) || n <= 0) fail(`${what}을(를) 고르세요.`);
+  if (!Number.isSafeInteger(n) || n <= 0) fail(`${josa(what, "을")} 고르세요.`);
   return n;
 };
 type DayIn = { school_year: number; day_date: string; category: string; start_time: string; end_time: string; slot_minutes: 20 | 30; breaks: string[]; interviewers: string[] };
@@ -62,7 +63,7 @@ function dayIn(b: Record<string, unknown>): DayIn {
   const times = slotTimes({ start_time, end_time, slot_minutes });
   if (!times.length) fail("시작부터 끝까지 칸이 하나도 들어가지 않습니다. 시각이나 칸 길이를 바꾸세요.");
   const breaks = [...new Set((Array.isArray(b.breaks) ? b.breaks : []).map((x) => String(x)))];
-  for (const x of breaks) if (!times.includes(x)) fail(`휴식 칸 ${x}이(가) 이 날짜의 칸 시각이 아닙니다.`);
+  for (const x of breaks) if (!times.includes(x)) fail(`휴식 칸(${x})이 이 날짜의 칸 시각이 아닙니다.`);
   const list = (Array.isArray(b.interviewers) ? b.interviewers : []).map((x) => String(x ?? "").replace(/\s+/g, " ").trim());
   if (!list.length || list.length > 20) fail("면접관을 1~20명 넣으세요.");
   if (list.some((x) => !x || x.length > 40)) fail("면접관 이름은 1~40자로 넣으세요.");

@@ -257,5 +257,7 @@ export function evaluate(inp: Input) {
     const v = took.map((r) => r.trend.find((t) => t.round === no)).filter((t): t is Trend => !!t);
     if (v.length) st.round[no] = { comp: mean(v.map((t) => t.comp))!, math: mean(nums(v.map((t) => t.math))), sci: mean(nums(v.map((t) => t.sci))) };
   }
-  return { rows, list, st, weeks, subjects: ordered };
+  // 주간 기록(주간 기록 칸 · 복습 테스트 · 옮겨 온 횟수)이 하나도 없는 학생 — 모의고사만 본 학생도 들어간다(nrec 은 모의고사 회도 셈). 셈에는 쓰지 않고 리포트가 '기록 없음'으로 적는 데만 쓴다
+  const noWeek = new Set(inp.students.map((s) => s.student_id).filter((id) => ![...(acc.get(id)?.values() ?? [])].some((a) => a.any) && !subjects.some((x) => rev.has(`${id}|${x.id}`))));
+  return { rows, list, st, weeks, subjects: ordered, noWeek };
 }

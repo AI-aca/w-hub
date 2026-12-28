@@ -14,6 +14,7 @@ import {
   areasIn, bumpExam, convIn, dupRound, examPart, itemAreaIn, itemMaxIn, itemNoIn, itemRows, lockRound, MAX_ITEMS, roundOf, sectionId, setLog, subjIn, writeSort, yearOf,
 } from "../../lib/mock_setup.ts";
 import { addAt, capCells, fromOf, isItemField, itemOut, itemWant, moveOrder, overCells, overMax, putItem, sameVal } from "../../lib/mock_setcell.ts";
+import { josa } from "../../lib/josa.ts";
 
 const AREA = "scores_mock";
 const EXAM_FIELDS = ["title", "date", "school_year", "round", "memo", "in_mock_total", "conv.math", "conv.sci", "areas.math", "areas.sci"] as const;
@@ -77,7 +78,7 @@ export default [
           }
           const used = await tx`select x.area, count(*)::int as n from assess.items x join assess.sections sec on sec.id = x.section_id
                                 where x.assessment_id = ${e.id} and sec.key = ${s} and x.area <> '' and not (x.area = any(${next})) group by x.area order by x.area`;
-          if (used.length) fail(`${SUBJ_KO[s]} 영역 ${used.map((u) => `'${u.area}'(문항 ${u.n}개)`).join(", ")} 을(를) 쓰는 문항이 있어 목록에서 뺄 수 없습니다. 그 문항의 영역을 먼저 바꿔 주세요.`, 400, "area_in_use");
+          if (used.length) fail(`${SUBJ_KO[s]} 영역 ${josa(used.map((u) => `'${u.area}'(문항 ${u.n}개)`).join(", "), "을")} 쓰는 문항이 있어 목록에서 뺄 수 없습니다. 그 문항의 영역을 먼저 바꿔 주세요.`, 400, "area_in_use");
           (config.areas as Record<string, string[]>)[s] = next;
         }
         await tx`update assess.assessments set config = ${tx.json(config as never)} where id = ${e.id}`;

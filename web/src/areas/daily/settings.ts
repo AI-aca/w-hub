@@ -18,6 +18,7 @@ import { openLog } from "./log";
 import { closedWhy, monthWhy } from "./period";
 import { addBase, affected, type Base, type Closed, closedMonths, countAt, countsKo, deleteBase, dropLong, DV, editBase, isLong, loadSetup, longWhy, openClosed, saveSetting, ST, setupRetry, tooLong, type SetupResp } from "./setup";
 import type { Counts } from "./state";
+import { josa } from "../../shared/core/josa";
 
 const C3 = [["regular", "정규"], ["special", "특강"], ["separate", "별도"]] as const;
 const num = (s: string): number | null => { const t = s.replace(/[,\s원명]/g, ""); return t === "" ? null : /^\d+$/.test(t) ? Number(t) : NaN; };
@@ -149,7 +150,7 @@ function methodsBox(app: App, ms: string[]): TemplateResult {
     const t = raw.trim(), k = kOf(ms[i]); // 칸 이름은 줄 자리가 아니라 구분 이름으로 — 남은 글이 있는 채 순서를 바꿔도 다른 줄로 옮겨 가지 않게
     if (tooLong(app, `set:${k}`, `비용 구분 ‘${ms[i]}’`, t, METH_MAX)) return;
     if (!t) { DV.delete(k); toast("이름을 비우려면 ‘빼기’를 누르세요.", "bad"); return app.redraw(); }
-    if (ms.some((m, j) => j !== i && m === t)) { DV.delete(k); toast(`‘${t}’은(는) 이미 목록에 있습니다.`, "bad"); return app.redraw(); }
+    if (ms.some((m, j) => j !== i && m === t)) { DV.delete(k); toast(`${josa(`‘${t}’`, "은")} 이미 목록에 있습니다.`, "bad"); return app.redraw(); }
     const old = ms[i], was = renOf(old);
     if (t === (was?.to ?? old)) return; // 보내는 중이면 목록이 아니라 보내는 중인 이름과 견준다
     const r = was ?? { first: old, names: new Set([old]), to: old, n: 0 };
@@ -169,7 +170,7 @@ function methodsBox(app: App, ms: string[]): TemplateResult {
     void saveList((cur) => { const a = [...cur], p = a.findIndex(px), q = a.findIndex(py); if (p >= 0 && q >= 0) [a[p], a[q]] = [a[q], a[p]]; return a; }, "m:move");
   };
   const remove = async (i: number) => {
-    if (await ask("비용 구분 빼기", `‘${ms[i]}’을(를) 비용 구분 목록에서 뺍니다. 이미 넣은 비용 줄의 구분은 그대로 남습니다(그 줄을 고칠 때도 그대로 고를 수 있음). 뺄까요?`, "빼기")) { const x = ms[i], px = isRow(x); DV.delete(kOf(x)); dropLong(`set:m:${x}`); void saveList((cur) => cur.filter((m) => !px(m)), "m:del"); }
+    if (await ask("비용 구분 빼기", `${josa(`‘${ms[i]}’`, "을")} 비용 구분 목록에서 뺍니다. 이미 넣은 비용 줄의 구분은 그대로 남습니다(그 줄을 고칠 때도 그대로 고를 수 있음). 뺄까요?`, "빼기")) { const x = ms[i], px = isRow(x); DV.delete(kOf(x)); dropLong(`set:m:${x}`); void saveList((cur) => cur.filter((m) => !px(m)), "m:del"); }
   };
   const mv = (r: number) => (e: KeyboardEvent) => gridMove(e, 400 + r, 0);
   return html`<div class="daily-methw">${inputGrid({
@@ -184,7 +185,7 @@ function methodsBox(app: App, ms: string[]): TemplateResult {
         @change=${(e: Event) => {
           const t = (e.target as HTMLInputElement).value.trim();
           if (tooLong(app, `set:new:${n.k}`, "새 비용 구분", t, METH_MAX) || !t) return;
-          if (ms.includes(t)) { toast(`‘${t}’은(는) 이미 목록에 있습니다.`, "bad"); return; }
+          if (ms.includes(t)) { toast(`${josa(`‘${t}’`, "은")} 이미 목록에 있습니다.`, "bad"); return; }
           NEWM.splice(NEWM.indexOf(n), 1);
           void saveList((cur) => (cur.includes(t) ? cur : [...cur, t]), "m:new");
         }}></td><td class="act">-</td><td class="act">-</td><td class="act"><button class="btn sm bad" @click=${() => { tooLong(app, `set:new:${n.k}`, "", "", METH_MAX); NEWM.splice(NEWM.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>${whyRow(`set:new:${n.k}`, 4)}`)}`,

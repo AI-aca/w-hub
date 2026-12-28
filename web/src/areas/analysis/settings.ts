@@ -3,7 +3,7 @@
 //   학원 표시 이름(자동 저장 anaCenterSave + from) · 일괄 가져오기(실행 단추) · AI 키 상태.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api, ApiError } from "../../shared/core/api";
+import { api, ApiError, token } from "../../shared/core/api";
 import { CODE_KINDS, type CodeKind, KIND_LABEL } from "../../shared/core/paper_calc";
 import { card } from "../../shared/ui/card";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
@@ -15,6 +15,7 @@ import { failHere } from "../../shared/ui/net";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerName, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { importBox } from "./import";
+import { leftMsg } from "./left_msg";
 import { promptsCard } from "./ai_prompts";
 import { aiSubjectsCard, unitNotesCard } from "./ai_cfgview";
 
@@ -25,12 +26,27 @@ const SG = {
   countErr: "",
   cSubj: "", cLevel: "중", cKind: "form" as CodeKind, cText: null as string | null,
   center: null as string | null, busy: false, st: "" as SaveSt, stMsg: "", stale: true,
-  /** 저장 실패 때 같은 저장을 다시 보내기(쓴 글은 cText·center 에 남아 있음) */
-  retry: null as (() => void) | null,
 };
+/** 저장하지 못한 일(칸마다 하나): 다시 보내기 · 쓴 글(raw) · 어느 칸(what, 글이 아닌 일은 빈 글). 한 칸이 저장돼도 다른 칸의 실패는 남는다 —
+ *  전에는 다시 보내기가 하나뿐이라, 두 칸이 끊기거나 다른 칸을 저장하면 앞 칸이 저장되지 않은 채 '저장됨'으로 보였다(틀119) */
+interface Fail { msg: string; what: string; raw?: string; again: () => Promise<void> }
+const FAILS = new Map<string, Fail>();
+const codesKey = (): string => `codes|${A.ws}|${SG.cKind}|${SG.cSubj}|${SG.cLevel}`, centerKey = (): string => `center|${A.ws}|${A.center}`;
+/** 센터를 바꾸면 화면에서 사라지는 글이 있는 칸(all = 작업공간을 바꾸거나 로그아웃하면 — 모두). 묻기는 leave.ts */
+const leftKeys = (all: boolean): string[] => (all ? [...FAILS.keys()] : [codesKey(), centerKey()]).filter((k) => FAILS.get(k)?.what);
+export const settingsLeft = (all = false): string[] => leftKeys(all).map((k) => FAILS.get(k)!.what);
+export function dropSettings(all = false): void { for (const k of leftKeys(all)) forget(k); SG.cText = null; SG.center = null; }
+const forget = (key: string): void => { if (FAILS.delete(key) && !FAILS.size && SG.st === "failed") SG.st = ""; };
+token.onChange(() => { // 앞 사람이 쓴 글이 뒷사람 이름으로 저장되지 않게
+  const l = settingsLeft(true); dropSettings(true); FAILS.clear();
+  if (l.length) toast(`로그인이 바뀌어 저장하지 못한 ${l.join(" · ")} 글을 버렸습니다.`, "bad");
+});
 export const staleSettings = (): void => { SG.stale = true; };
 const nowHm = () => new Date().toTimeString().slice(0, 5);
-export const settingsSave = (_app: App) => saveState(SG.st, { detail: SG.stMsg, retry: SG.st === "failed" && SG.retry ? SG.retry : undefined });
+export const settingsSave = (_app: App) => (FAILS.size && !SG.busy
+  ? saveState("failed", { detail: [...FAILS.values()].map((f) => (f.what ? `${f.what}: ${f.msg}` : f.msg)).join("\n"), retry: () => void retryAll() })
+  : saveState(SG.st, { detail: SG.stMsg }));
+async function retryAll(): Promise<void> { for (const f of [...FAILS.values()]) await f.again(); }
 
 /** 센터의 기록 수. 늦게 온 앞 센터 응답은 버린다(새 센터 수를 덮지 않게, #161 두 번째 확인 검수 낮음 7) */
 async function loadCounts(app: App): Promise<void> {
@@ -44,15 +60,15 @@ async function loadCounts(app: App): Promise<void> {
 }
 
 /** del = 삭제: 서버가 막으면 저장할 것이 없으므로 '저장 안 됨'을 남기지 않는다 */
-async function run(app: App, fn: () => Promise<void>, del = false): Promise<void> {
+async function run(app: App, fn: () => Promise<void>, del = false, cell: { key: string; what: string; raw?: string } = { key: "", what: "" }): Promise<void> {
   if (SG.busy) return;
-  SG.busy = true; SG.st = "saving"; SG.stMsg = ""; SG.retry = null; app.redraw();
+  SG.busy = true; SG.st = "saving"; SG.stMsg = ""; FAILS.delete(""); FAILS.delete(cell.key); app.redraw();
   try {
     await fn();
     if (SG.st === "saving") { SG.st = "saved"; SG.stMsg = `자동 저장됨 ${nowHm()}`; }
   } catch (e) {
     if (del && refused(e)) SG.st = "";
-    else { SG.st = "failed"; SG.stMsg = errMsg(e); SG.retry = () => void run(app, fn, del); }
+    else { SG.st = "failed"; SG.stMsg = errMsg(e); FAILS.set(cell.key, { ...cell, msg: SG.stMsg, again: () => run(app, fn, del, cell) }); }
     toast(errMsg(e), "bad");
   } finally { SG.busy = false; app.redraw(); }
 }
@@ -121,9 +137,9 @@ async function addSubject(app: App): Promise<void> {
 
 /** at = 쓴 때의 종류 · 과목 · 학교급(다시 보낼 때도 이 목록을 고친다) */
 async function saveCodes(app: App, raw: string, fromList: string[], force = false, at = { ws: app.ws, kind: SG.cKind, subject: SG.cSubj, level: SG.cLevel }): Promise<void> {
-  const still = () => at.kind === SG.cKind && at.subject === SG.cSubj && at.level === SG.cLevel, what = `${at.subject} ${at.level === "중" ? "중학교" : "고등학교"} ${KIND_LABEL[at.kind]}`;
+  const key = `codes|${at.ws}|${at.kind}|${at.subject}|${at.level}`, still = () => at.kind === SG.cKind && at.subject === SG.cSubj && at.level === SG.cLevel, what = `${at.subject} ${at.level === "중" ? "중학교" : "고등학교"} ${KIND_LABEL[at.kind]}`;
   const names = raw.split("\n").map((s) => s.trim()).filter(Boolean);
-  if (!force && names.join("\n") === fromList.join("\n")) { SG.cText = null; app.redraw(); return; }
+  if (!force && names.join("\n") === fromList.join("\n")) { SG.cText = null; forget(key); app.redraw(); return; }
   await run(app, async () => {
     const body: Record<string, unknown> = { ...at, names };
     if (!force) body.from = fromList;
@@ -137,17 +153,18 @@ async function saveCodes(app: App, raw: string, fromList: string[], force = fals
       return;
     }
     if (still()) SG.cText = null;
-  });
+  }, false, { key, what: `선택 목록(${what})`, raw });
 }
 
 async function saveCenterName(app: App, raw: string, fromVal: string, force = false): Promise<void> {
   const v = raw.trim();
-  if (!force && v === fromVal.trim()) { SG.center = null; app.redraw(); return; }
-  const c = centerOf(), at = here(app);
+  if (!force && v === fromVal.trim()) { SG.center = null; forget(centerKey()); app.redraw(); return; }
+  const at = here(app);
   await run(app, async () => {
     const body: Record<string, unknown> = { ws: at.ws, center_id: at.center, display_name: v };
     if (!force) body.from = fromVal;
     const r = await api<{ display_name: string; conflict?: boolean }>("anaCenterSave", body);
+    const c = A.ws === at.ws ? A.boot?.centers.find((x) => x.id === at.center) : undefined; // 지금 목록에 적는다 — 쓴 때의 목록을 잡아 두면, 다시 보내는 사이 목록을 새로 받았을 때 옛 이름으로 돌아가 보였다
     if (c) c.display_name = r.display_name;
     if (!same(at)) { if (r.conflict) toast(`[${at.name}] 학원 표시 이름을 다른 분이 먼저 바꿔 저장하지 않았습니다.`, "bad"); return; }
     if (r.conflict) {
@@ -158,7 +175,7 @@ async function saveCenterName(app: App, raw: string, fromVal: string, force = fa
       return;
     }
     SG.center = null;
-  });
+  }, false, { key: `center|${at.ws}|${at.center}`, what: `학원 표시 이름(${at.name})`, raw });
 }
 
 function subjectsCard(app: App): TemplateResult {
@@ -185,14 +202,19 @@ function codesCard(app: App): TemplateResult {
   if (!subs.some((s) => s.name === SG.cSubj)) SG.cSubj = A.subject || subs[0]?.name || "";
   const curList = codesOf(SG.cKind, SG.cSubj, SG.cLevel);
   const cur = curList.join("\n");
-  const text = SG.cText ?? cur;
+  const text = SG.cText ?? FAILS.get(codesKey())?.raw ?? cur; // 옮긴 뒤에 끊긴 글도 돌아오면 그대로 보인다
   const wide = !accessOf(app, "analysis")?.center_ids;
-  const change = (patch: Partial<typeof SG>) => { Object.assign(SG, patch, { cText: null }); app.redraw(); };
+  // 과목 · 학교급 · 종류를 바꾸면 이 칸의 글이 사라진다: 저장되지 않은 글이 있으면 먼저 묻는다(센터 고르기와 같은 물음)
+  const change = async (patch: Partial<typeof SG>) => {
+    const key = codesKey(), f = FAILS.get(key);
+    if (f && !(await ask("다른 목록으로 옮길까요?", leftMsg([f.what]), "버리고 옮기기", "머무르기"))) { app.redraw(); return; }
+    forget(key); Object.assign(SG, patch, { cText: null }); app.redraw();
+  };
   return card("선택 목록", html`
     <div class="an-filters">
-      <label>과목<select class="sel" @change=${(e: Event) => change({ cSubj: (e.target as HTMLSelectElement).value })}>${subs.map((s) => html`<option .selected=${live(s.name === SG.cSubj)}>${s.name}</option>`)}</select></label>
-      <label>학교급<select class="sel" @change=${(e: Event) => change({ cLevel: (e.target as HTMLSelectElement).value })}>${["중", "고"].map((l) => html`<option value=${l} .selected=${live(l === SG.cLevel)}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
-      <label>종류<select class="sel" @change=${(e: Event) => change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} .selected=${live(k === SG.cKind)}>${KIND_LABEL[k]}</option>`)}</select></label>
+      <label>과목<select class="sel" @change=${(e: Event) => void change({ cSubj: (e.target as HTMLSelectElement).value })}>${subs.map((s) => html`<option .selected=${live(s.name === SG.cSubj)}>${s.name}</option>`)}</select></label>
+      <label>학교급<select class="sel" @change=${(e: Event) => void change({ cLevel: (e.target as HTMLSelectElement).value })}>${["중", "고"].map((l) => html`<option value=${l} .selected=${live(l === SG.cLevel)}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
+      <label>종류<select class="sel" @change=${(e: Event) => void change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} .selected=${live(k === SG.cKind)}>${KIND_LABEL[k]}</option>`)}</select></label>
     </div>
     ${wide ? nothing : html`<p class="note" style="margin:0 0 var(--sp-2)">보기만 ${qtip("선택 목록은 모든 센터가 같이 씁니다. 모든 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다.")}</p>`}
     <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide || SG.busy} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--input-line);border-radius:8px" .value=${live(text)}
@@ -206,7 +228,7 @@ function codesCard(app: App): TemplateResult {
 function centerCard(app: App): TemplateResult {
   const c = centerOf();
   const cur = c?.display_name ?? "";
-  const v = SG.center ?? cur;
+  const v = SG.center ?? FAILS.get(centerKey())?.raw ?? cur;
   return card("학원(센터) 표시 이름", html`
     <div class="an-tools" style="margin:0"><input class="sel" style="min-width:260px" aria-label="학원 표시 이름" placeholder=${c?.name ?? ""} ?disabled=${SG.busy} .value=${live(v)}
       @input=${(e: Event) => { SG.center = (e.target as HTMLInputElement).value; }}
@@ -218,7 +240,7 @@ export function settingsMain(app: App): TemplateResult {
   if (SG.countKey !== A.center || SG.stale) {
     const switched = SG.countKey !== A.center;
     SG.countKey = A.center; SG.stale = false;
-    if (switched) { SG.counts = null; SG.countErr = ""; SG.cText = null; SG.center = null; SG.st = ""; }
+    if (switched) { SG.counts = null; SG.countErr = ""; SG.cText = null; SG.center = null; SG.st = ""; FAILS.delete(""); }
     void loadCounts(app);
   }
   const scs = schoolsOf();

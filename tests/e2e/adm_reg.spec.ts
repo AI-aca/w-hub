@@ -287,7 +287,7 @@ test("검수 6·8: 서버가 줄을 실패시키면(이미 그 학년도에 등�
   await page.route((u) => u.href === API, async (r) => {
     if (!String(r.request().postData() ?? "").includes('"studentBulkSave"')) return r.fallback();
     const res = await r.fetch(), j = await res.json();
-    await r.fulfill({ response: res, json: JSON.parse(JSON.stringify(j).replace(/이 학생은 이미 입시[^"]*/, "지원학교은(는) 60자까지입니다. 줄여서 다시 등록하세요.")) });
+    await r.fulfill({ response: res, json: JSON.parse(JSON.stringify(j).replace(/이 학생은 이미 입시[^"]*/, "지원학교는 60자까지입니다. 줄여서 다시 등록하세요.")) });
   });
   await reg.getByRole("button", { name: "등록", exact: true }).click(); // 실패한 줄은 같은 학생 고르기부터 다시
   await reg.getByRole("radio", { name: /이미 있는 학생으로/ }).check();
