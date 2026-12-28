@@ -15,6 +15,9 @@ function fits(el: Box): void {
   el.removeAttribute("aria-invalid");
   for (const x of over.keys()) if (!x.isConnected) over.delete(x); // 화면에서 사라진 칸
   if (said && ![...over.values()].includes(said)) bandSaid(said);
+  // 창의 오류 줄은 뒤에 난 글이 앞 글을 덮는다: 같은 창에 아직 넘긴 칸이 있으면 그 까닭을 다시 보인다(빨간 칸만 남고 까닭이 안 보이지 않게)
+  const dlg = said ? el.closest("dialog") : null;
+  if (dlg) for (const [x, s] of [...over]) if (s && x.closest("dialog") === dlg) tell(x, Number(x.dataset.max), [...x.value.trim()].length);
 }
 /** 알리고, 그 글을 그 칸의 것으로 적어 둔다. 넘긴 채 더 쳐서 글자 수가 달라졌으면 앞 알림은 접는다(한 칸에 하나) */
 function tell(el: Box, max: number, n: number): void {
