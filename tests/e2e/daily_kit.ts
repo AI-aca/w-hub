@@ -1,6 +1,6 @@
 // 일일보고 화면 시험(daily_day · daily_range)이 같이 쓰는 도움 함수. 자료는 모두 가상.
 import { mkdirSync } from "node:fs";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
@@ -31,10 +31,18 @@ export async function openAs(page: Page, email: string, path: string, timeout = 
   await page.goto(path);
   await expect(page.locator(".loading")).toHaveCount(0, { timeout });
 }
+/** 창 · 알림이 다 뜬 뒤(움직임이 끝날 때까지). 뜨는 도중에 찍으면 창이 반쯤 비쳐 뒤 글이 겹쳐 보인다. 끝없이 도는 움직임은 기다리지 않음 */
+export const settled = (page: Page) => page.evaluate(() => Promise.race([
+  Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime as number)).map((a) => a.finished.catch(() => null))), new Promise((r) => setTimeout(r, 1500))]).then(() => undefined));
+/** 다 뜬 창은 뒤가 비치지 않음(창 위에 뜬 창도) */
+export async function solid(page: Page, dialog: Locator): Promise<void> {
+  await settled(page);
+  expect(await dialog.evaluate((x) => { const c = getComputedStyle(x); return [c.opacity, /^rgb\(/.test(c.backgroundColor)]; }), "다 뜬 창은 불투명").toEqual(["1", true]);
+}
 /** 사진 찍기(SHOTS_DIR 아래 dir/) */
 export function shooter(dir: string): (page: Page, name: string) => Promise<void> {
   const out = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/${dir}`;
-  return async (page, name) => { mkdirSync(out, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${out}/${name}.png`, fullPage: true }); };
+  return async (page, name) => { mkdirSync(out, { recursive: true }); await page.mouse.move(1, 1); await settled(page); await page.screenshot({ path: `${out}/${name}.png`, fullPage: true }); };
 }
 /** 두 너비(1440·390)에서 화면 기준 검사 0건 + 사진. rowsSel 이 있으면 그 표가 보이게 굴린 사진도 한 장(찍은 뒤 맨 위로). 끝나면 기본 너비로 */
 export async function widthsCheck(page: Page, where: string, name: string, shot: (p: Page, n: string) => Promise<void>, rowsSel?: string): Promise<void> {
