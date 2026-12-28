@@ -51,7 +51,6 @@ const box = (page: Page, name: string) => page.locator("[data-next-cls]").filter
 const plans = async (rq: APIRequestContext, next: number): Promise<J[]> => (await call(rq, "classBoard", { term_id: S.t1, view: "next", next_term_id: next })).rows;
 
 test("준비: 반 셋에 가상 학생 여섯(둘은 같은 점수) · 다음 학기(아직 시작 전) · 다른 과정의 오늘 시작한 학기", async ({ request }) => {
-  test.setTimeout(240_000); // 준비(학생 · 기록 만들기)가 느린 PC 에서 30초를 넘음
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly', 'students')`);
   S.owner = await token(request, "owner@test.kr");
   await call(request, "userSave", { email: "rn1@test.kr", name: "가상보기샘", status: "approved", memberships: [{ workspace_id: "weiz", area: "class", role: "editor" }, { workspace_id: "weiz", area: "scores_weekly", role: "viewer" }] });
