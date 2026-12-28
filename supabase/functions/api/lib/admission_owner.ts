@@ -44,20 +44,24 @@ export function ownerOf(text: string, s: { name: string; school_name: string }):
 
 const N = (tx: Tx, x: unknown) => tx`regexp_replace(${x as never}, '[[:space:]]+', '', 'g')`;
 /** 글에 이름이 있는지(생기부 파일 표 별명 f · 학생 표 별명 s). 그대로 있으면 빈칸을 빼 보지 않는다(글이 길어 느림) */
-const hasName = (tx: Tx) => tx`(case when f.owner_check in ('ok', 'yes') or f.parsed_text is null or position(s.name in f.parsed_text) > 0 then true
+const nameIn = (tx: Tx) => tx`(case when f.parsed_text is null or position(s.name in f.parsed_text) > 0 then true
   else position(${N(tx, tx`s.name`)} in ${N(tx, tx`f.parsed_text`)}) > 0 end)`;
+const hasName = (tx: Tx) => tx`(case when f.owner_check in ('ok', 'yes') then true else ${nameIn(tx)} end)`;
 const school = (tx: Tx) => tx`regexp_replace(btrim(s.school_name), '중학교$', '중')`;
-const hasSchool = (tx: Tx) => tx`(case when f.owner_check = 'yes' or (f.owner_check = 'ok' and position('school' in f.owner_why) = 0) then true when f.parsed_text is null or s.school_name = '' or position(${school(tx)} in f.parsed_text) > 0 then true
+const schoolIn = (tx: Tx) => tx`(case when f.parsed_text is null or s.school_name = '' or position(${school(tx)} in f.parsed_text) > 0 then true
   else position(${N(tx, school(tx))} in ${N(tx, tx`f.parsed_text`)}) > 0 end)`;
+const hasSchool = (tx: Tx) => tx`(case when f.owner_check = 'yes' or (f.owner_check = 'ok' and position('school' in f.owner_why) = 0) then true else ${schoolIn(tx)} end)`;
+/** 선생님이 맞다고 한 줄(yes)은 그때 없던 것만 지금 이름 · 학교로 다시 견준다 — 등록 학교를 고친 뒤 고친 이름으로 '글에 없음'이라고 틀리게 적던 것(틀77). 막는 데는 쓰지 않는다 */
+const again = (tx: Tx, k: "name" | "school") => tx`f.owner_check = 'yes' and position(${k} in f.owner_why) > 0`;
 /** 판정에 쓰는 칸 — 부르는 조회문에 별명 f(생기부 파일) · s(학생)가 있어야 한다 */
-export const ownerCols = (tx: Tx) => tx`f.owner_check, f.owner_why, f.owner_read, ${hasName(tx)} as own_name, ${hasSchool(tx)} as own_school,
+export const ownerCols = (tx: Tx) => tx`f.owner_check, f.owner_why, f.owner_read, case when ${again(tx, "name")} then ${nameIn(tx)} else ${hasName(tx)} end as own_name, case when ${again(tx, "school")} then ${schoolIn(tx)} else ${hasSchool(tx)} end as own_school,
   case when f.owner_check = '' then left(f.parsed_text, ${HEAD}) end as head`;
 /** 확인 필요인지만(목록 · 진단 이력 표시용, 별명 f · s) */
 export const askCol = (tx: Tx) => tx`(not (${hasName(tx)} and ${hasSchool(tx)}))`;
 
-/** 파일 줄의 지금 판정 */
+/** 파일 줄의 지금 판정(yes 의 why = 맞다고 한 뒤에도 아직 글에 없는 것) */
 export function ownerNow(f: OwnerRow): { check: OwnerCheck; why: string; read: string } {
-  const yes = f.owner_check === "yes", why = yes ? f.owner_why : [...(f.own_name ? [] : ["name"]), ...(f.own_school ? [] : ["school"])].join(",");
+  const yes = f.owner_check === "yes", why = [...(f.own_name ? [] : ["name"]), ...(f.own_school ? [] : ["school"])].join(",");
   return { check: yes ? "yes" : why ? "ask" : f.owner_check ? "ok" : "", why, read: f.owner_read || (f.head ? readName(f.head) : "") };
 }
 /** 진단이 읽은 생기부가 지금 확인 필요인지(결과 화면 표시용 — 진단은 그대로 둔다) */

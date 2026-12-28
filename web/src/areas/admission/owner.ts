@@ -22,7 +22,7 @@ const whyLines = (f: OwnerInfo, name: string, school: string): TemplateResult =>
 export function ownerNote(f: OwnerInfo, name: string, school: string): TemplateResult {
   return html`${f.src_name ? html`<div class="note">올린 파일: ${f.src_name}</div>` : nothing}
     ${f.check === "ask" ? html`<div class="own-ask"><span class="chip warn">확인 필요</span> ${whyLines(f, name, school)}</div>`
-      : f.check === "yes" ? html`<div class="note">${whyLines(f, name, school)} → ${f.check_by || "선생님"} 확인(맞음)${f.check_at ? ` ${ymd(f.check_at)}` : ""}</div>` : nothing}`;
+      : f.check === "yes" ? html`<div class="note">${whyLines(f, name, school)}${f.check_why ? " → " : nothing}${f.check_by || "선생님"} 확인(맞음)${f.check_at ? ` ${ymd(f.check_at)}` : ""}</div>` : nothing}`;
 }
 /** 까닭을 글로(일괄 올리기의 줄 · 묻는 창) */
 export const whyText = (f: OwnerInfo, name: string, school: string): string =>

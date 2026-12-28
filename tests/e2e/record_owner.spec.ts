@@ -59,7 +59,7 @@ async function confirm(page: Page, row: Locator, name: string) {
   await expect(ask).toContainText(NOSCH);
   await shot(page, name);
   await ask.getByRole("button", { name: "맞음, 그대로 사용" }).click();
-  await expect(row).toContainText("확인(맞음)");
+  await expect(row).toContainText("확인(맞음)", { timeout: 30_000 });
 }
 const files = (page: Page) => page.getByLabel("올린 생기부");
 
@@ -207,7 +207,7 @@ test("작업공간 B: 같은 규칙", async ({ page }) => {
   await shot(page, "21_작업공간B");
 });
 
-test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서도 멈춤 → 등록한 학교 이름이 보임 → 맞음 한 번에 풀림", async ({ page }) => {
+test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서도 멈춤 → 등록한 학교 이름이 보임 → 맞음 한 번에 풀림", async ({ page, request }) => {
   test.setTimeout(240_000);
   await open(page, "/#/weiz/record/bulk");
   const card = page.getByLabel("생기부 일괄 올리기", { exact: true });
@@ -238,8 +238,28 @@ test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서�
   const row = files(page).locator("tbody tr").filter({ hasText: TWIN });
   await both(page, row, "33_학교_학생화면", !BEFORE && NOSCH);
   if (BEFORE) return;
+  // 아직 [맞음]을 누르지 않고 돌아오면 올리기 표의 줄은 그대로 '확인 필요'
+  await page.goto("/#/weiz/record/bulk");
+  await idle(page);
+  await expect(br).toHaveCount(1, { timeout: 30_000 });
+  await expect(up).toContainText("확인 필요");
+  await expect(up.getByRole("button", { name: "맞음, 그대로 사용" })).toBeVisible();
+  // 다시 열 때 부른 자료의 답을 [맞음] 뒤까지 늦춤: 늦게 온 앞 답이 '확인 필요'로 되돌리지 않는다
+  let go = () => {}, held = 0;
+  const gate = new Promise<void>((ok) => { go = ok; });
+  await page.route(API, async (r) => {
+    if (held || !(r.request().postData() ?? "").includes('"action":"admStudent"')) return r.fallback();
+    held++; const x = await r.fetch(); await gate; await r.fulfill({ response: x });
+  });
+  await page.goto(`/#/weiz/record/${S[TWIN]}`);
+  await expect.poll(() => held).toBe(1);
+  await expect(row.locator('[data-act="record-own"]')).toBeVisible();
   await expect(row.locator('[data-act="record-diag"]')).toHaveCount(0);
   await confirm(page, row, "34_학교_맞음묻기");
+  await Promise.all([page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes('"action":"admStudent"')), go()]);
+  await page.waitForTimeout(500);
+  await expect(row, "늦게 온 앞 답이 되돌리지 않음").toContainText("확인(맞음)");
+  await page.unrouteAll({ behavior: "wait" });
   await expect(row.locator('[data-act="record-diag"]')).toBeVisible();
   await both(page, row, "35_학교_맞음뒤", "확인(맞음)");
   await page.goto("/#/weiz/record/bulk");
@@ -247,6 +267,24 @@ test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서�
   await expect(br.getByRole("checkbox"), "일괄 표에서도 고를 수 있음").toBeEnabled({ timeout: 30_000 });
   await br.scrollIntoViewIfNeeded();
   await shot(page, "36_학교_맞음뒤_일괄표");
+  // 위 올리기 표의 줄도 풀려 있음(단추 없음, 세는 글도 맞음)
+  await expect(up).toContainText("선생님 확인(맞음)");
+  await expect(up).toContainText("완료");
+  await expect(up.getByRole("button", { name: "맞음, 그대로 사용" })).toHaveCount(0);
+  await expect(card).toContainText("확인 필요 0");
+  // [맞음] 뒤에 등록 학교를 글에 있는 학교로 고치면 '글에 없음'이라고 적지 않는다(틀77). 글에 없는 학교면 그 이름으로 그대로 적는다
+  for (const [school, n] of [["가상중", "37_학교_고친뒤"], ["바람중", "38_없는학교로_고친뒤"]] as const) {
+    sql(`update people.students set school_name = '${school}' where id = '${S[TWIN]}'`);
+    await page.goto(`/#/weiz/record/${S[TWIN]}`);
+    await page.reload();
+    await idle(page);
+    await expect(row).toContainText("확인(맞음)");
+    await both(page, row, n, false);
+    if (school === "바람중") await expect(row).toContainText("학생 학교 바람중 — 생기부 글에 없음");
+    else await expect(row).not.toContainText("생기부 글에 없음");
+    await expect(row.locator('[data-act="record-diag"]'), "맞다고 한 파일은 계속 쓸 수 있음").toBeVisible();
+    expect(((await call(request, "admStudent", { student_id: S[TWIN] })).files as J[])[0].check).toBe("yes");
+  }
 });
 
 test("작업공간 B: 학교만 다른 생기부도 올린 뒤 멈춤 → 맞음", async ({ page }) => {
