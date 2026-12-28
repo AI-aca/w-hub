@@ -94,5 +94,5 @@ test("시험 둘 합계 › 반 고르기: 줄 · 응시 수 · 평균 · 오른
   await pick.selectOption("");
   await expect(tb.locator("tbody tr")).toHaveCount(3);
   await expect(card("두 시험 응시")).toHaveText("3명");
-  await namePinned(page, page.locator(".gridwrap", { has: tb }), "시험 둘 합계", [1707, 1280], "mock_pair_name");
+  await namePinned(page, page.locator(".gridwrap", { has: tb }), "시험 둘 합계", [1707, 1280], "mock_pair_cut/이름칸_pair");
 });
