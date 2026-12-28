@@ -72,6 +72,7 @@ export const KEEP = [
   { file: "bank/papers.ts", has: "(복사본)`.slice(0, 80)", why: "저절로 붙이는 이름(이름 칸에 보이고 고칠 수 있음)" },
   { file: "class/log.ts", has: "events.slice(0, limit)", why: ROWS },
   { file: "class/plan.ts", has: `join(" / ").slice(0, 2000)`, why: LOG },
+  { file: "class/roster.ts", has: "all.slice(0, ADD_MAX)", why: "고른 학생 번호 목록(글이 아님) — 한 번에 넣는 수까지이고, 넘은 학생은 rest 로 화면에 알림(틀107)" },
   { file: "class/timetable.ts", has: "raw.slice(0, 40)", why: ROWS },
   { file: "daily/entries.ts", has: "모르는 칸입니다", why: LOG },
   { file: "daily/expenses.ts", has: "모르는 칸입니다", why: LOG },
