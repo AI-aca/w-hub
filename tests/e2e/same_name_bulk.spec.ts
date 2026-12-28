@@ -9,6 +9,7 @@ const S: J = {};
 const NAME = "가상쌍둥";
 const c = (page: Page, action: string, body: J = {}) => call(page.request, S.owner, action, body, S.wsA);
 
+test.describe.configure({ mode: "serial" });
 test.beforeEach(({ page }) => { test.setTimeout(300_000); page.setDefaultTimeout(45_000); });
 test.beforeAll(async ({ request }) => {
   test.setTimeout(240_000);
@@ -23,7 +24,7 @@ const shot = async (page: Page, n: string) => {
   await page.screenshot({ path: `test-results/shots/same_name_bulk/${n}_1707.png` });
 };
 
-test("동명이인으로 새로 넣은 두 학생: 주간 기록 · 평가 · 합친 석차 · 리포트 목록 · 학생·반편성에서 (1) · (2) 로 갈림 · 한 명이 그만둬도 번호 그대로 · 안내장은 이름만", async ({ page }) => {
+test("동명이인으로 새로 넣은 두 학생: 주간 기록 · 평가 · 합친 석차 · 리포트 목록 · 학생·반편성에서 (1) · (2) 로 갈림 · 화면의 이름을 복사해 붙여넣기", async ({ page }) => {
   await page.setViewportSize({ width: 1707, height: 897 });
   await prepare(page);
   await page.goto("/");
@@ -100,6 +101,15 @@ test("동명이인으로 새로 넣은 두 학생: 주간 기록 · 평가 · �
   await main.locator("th.sort", { hasText: "학생" }).click();
   await main.locator("th.sort", { hasText: "학생" }).click();
   expect.soft([await homeOf(1), await homeOf(2)], "정렬을 바꾼 뒤").toEqual(before);
+  Object.assign(S, { two, course, base });
+});
+
+test("안내장은 이름만 · 학생 넣기의 이름 붙여넣기는 화면 번호까지 맞을 때만 저절로 고름 · 한 명이 그만둬도 번호 그대로", async ({ page }) => {
+  const two = S.two as J[], course = S.course as number, base = S.base as string, main = page.locator("main");
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, OWNER.email, OWNER.email);
   // 4. 안내장(학부모께): 받는 분 고르기는 갈리고, 종이의 이름은 이름만
   await page.goto(`${base}/letter`);
   const to = main.locator("select", { has: page.locator("option", { hasText: NAME }) }).first();
