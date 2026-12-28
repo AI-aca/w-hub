@@ -6,7 +6,7 @@ import type { Tx } from "../../lib/db.ts";
 import { classNameOf, enrollLog } from "../../lib/class_log.ts";
 import { addMove, type MoveKind, movesOf, moveDateOk, pausePeriods } from "../../lib/class_move.ts";
 import { fixesOf } from "../../lib/class_on.ts";
-import { mustOwn, teacherScope } from "../../lib/class_change.ts";
+import { mustOwn, mustOwnTo, ownKid, teacherScope } from "../../lib/class_change.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, ymdDate } from "../../lib/scope.ts";
 import { kstToday } from "../../lib/week_score.ts";
@@ -30,7 +30,7 @@ async function begin(tx: Tx, ws: string, body: Record<string, unknown>) {
 
 export default [
   /** 반 옮기기: { course_id, student_id, to_class, on_date(기본 오늘), kind 승급|하락|기타|바로잡음, note, from_ver } → { ok, ver, class_id, move }.
-   *  반이 없던 학생이면 종류는 '입반'(그날부터 그 반). 담당 강사는 맡은 반끼리만(rosterSave 와 같음). 숨긴 반으로는 못 옮김.
+   *  반이 없던 학생이면 종류는 '입반'(그날부터 그 반). 담당 강사는 맡은 반끼리 · 미배정에서 맡은 반으로만(rosterSave 와 같음). 숨긴 반으로는 못 옮김.
    *  바로잡음(잘못 옮김 바로잡음, 0040): 바로 앞 반 이동 줄만, 그 줄의 옛 반으로(to_class 는 비워도 됨). 두 줄 모두 없던 것으로 셈(lib/class_on.ts liveMoves).
    *  응답 move.fixes = 바로잡은 줄 번호 */
   defineAction({
@@ -55,7 +55,7 @@ export default [
       const to = fixes != null ? moves.find((m) => m.id === fixes)!.from_class as number : (await refsOf(tx, ws, b.cid, { class_id: body.to_class })).class_id as number;
       if (to === b.cur.class_id) fail("이미 그 반입니다.");
       const sc = await teacherScope(tx, ws, me, access, { course_id: b.cid });
-      if (sc) mustOwn(b.cur.class_id != null && sc.classes.has(b.cur.class_id) && sc.classes.has(to));
+      if (sc) { mustOwn(ownKid(sc, b.cur.class_id)); mustOwnTo(sc, b.cur.class_id, to); } // 표의 반 칸(rosterSave)과 같은 규칙
       const [k] = await tx`select active from class.classes where id = ${to}`;
       if (!k.active) fail("숨긴 반으로는 옮길 수 없습니다. 설정에서 반을 '목록에 보이기'로 되살리거나 다른 반을 고르세요.", 400, "class_hidden");
       const k2: MoveKind = b.cur.class_id == null ? "입반" : kind;
