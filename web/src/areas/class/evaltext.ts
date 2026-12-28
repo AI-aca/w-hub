@@ -2,7 +2,13 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { EV } from "../../shared/core/class_words";
 import { fix1 as f1, sign1 as sg } from "../../shared/core/round1";
-export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number }
+export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number;
+  /** 옮겨 온 횟수(날짜를 모르는 지난 결석 · 지각 · 교재 미지참 · 태도 지적). 0 이 아닐 때만 옴 — 위 점수에 이미 더해져 있다 */
+  car?: Car }
+export interface Car { abs: number; late: number; book: number; beh: number }
+export const CAR_KO: [keyof Car, string][] = [["abs", "결석"], ["late", "지각"], ["book", "교재 미지참"], ["beh", "태도 지적"]];
+/** '결석 2 · 지각 1'(0 은 뺌) */
+export const carText = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k] ?? 0) > 0).map(([k, l]) => `${l} ${c[k]}`).join(" · ");
 /** part: 그 회차에 결석한 과목 이름(있으면 본 과목만으로 낸 값 — '일부 과목') */
 export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
 /** 커트라인 판단(그룹마다): 학생 최근 실전특강 평가 3회 평균 − 그룹 안전선 평균 */

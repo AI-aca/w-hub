@@ -33,7 +33,8 @@ const addD = (s: string, k: number) => { const [y, m, d] = s.split("-").map(Numb
 const dDiff = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
 const BADHW = (v: string) => v === "C" || v === "D", BADATT = (v: string) => v === "결석" || v === "지각";
 
-interface Entry { att?: string; hw?: string; nt?: number; date: string; staff: string | null }
+/** 한 주의 값. atts = 그 주 수업마다의 출결(수업 차례 — 한 주에 같은 과목 수업이 둘이면 둘 다 센다. 원장님 결정 12-28) */
+interface Entry { atts: string[]; hw?: string; nt?: number; date: string; staff: string | null }
 
 export function computeAlerts(inp: AInput): Alert[] {
   const { cfg } = inp, R = cfg.rep;
@@ -54,11 +55,11 @@ export function computeAlerts(inp: AInput): Alert[] {
     const key = `${r.student_id}|${c.subject_id}`;
     const o = ser.get(key) ?? new Map<number, Entry>();
     ser.set(key, o);
-    const e = o.get(n) ?? { date: "", staff: null };
+    const e = o.get(n) ?? { atts: [], date: "", staff: null };
     o.set(n, e);
     e.date = sess.get(r.session_id)!.on_date;
     e.staff = c.staff_id ?? e.staff;
-    if (r.att != null) e.att = r.att;
+    e.atts.push(r.att ?? "");
     if (r.hw != null) e.hw = r.hw;
     if (r.nt != null) e.nt = r.nt;
   }
@@ -79,11 +80,14 @@ export function computeAlerts(inp: AInput): Alert[] {
         const t = nts.slice(-R);
         if (t.length === R && t.every((v) => v > 0) && !(nts.length > R && nts[nts.length - R - 1] > 0)) rs.push({ t: "nt", x: `${sb.category === "수학" ? "오답" : "이론"}노트 미흡 ${R}회 연속` });
       }
-      atts.push(e.att ?? "");
-      if (BADATT(e.att ?? "")) {
+      let bad = 0; // 수업마다 하나씩 본다. 한 주에 두 번 걸려도 이유는 한 줄(큰 횟수)
+      for (const v of e.atts) {
+        atts.push(v);
+        if (!BADATT(v)) continue;
         const k = atts.slice(-3).filter(BADATT).length, k0 = atts.slice(-4, -1).filter(BADATT).length;
-        if (k >= R && k0 < R) rs.push({ t: "att", x: `결석·지각 최근 3회 중 ${k}회` });
+        if (k >= R && (k0 < R || bad)) bad = Math.max(bad, k);
       }
+      if (bad) rs.push({ t: "att", x: `결석·지각 최근 3회 중 ${bad}회` });
       if (rs.length) {
         const w = weeks[n - 1];
         out.push({ id: `${sid}_${subId}_${n}`, student_id: sid, name: s.name, class_id: s.class_id!, subject_id: subId, staff_id: e.staff,
