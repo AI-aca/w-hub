@@ -25,7 +25,7 @@ import { viewTabs } from "./inner";
 import { mockDays } from "./tt_more";
 import { scheduleTable, timeTables } from "./letter_tables";
 import { copyBtn, fillGuide, guideBad, type GuideFill, loadPhones, phoneCell, phoneErr, phoneOk } from "./send_extra";
-import { cellSave, heldInv, heldRaw, keptWhy, saveView, sendingCell } from "./log";
+import { cellSave, heldInv, heldRaw, keptNote, saveView, sendingCell } from "./log";
 import "./letter.css";
 
 /** 계획서 카드 한 줄 칸 수: 넷이면 2×2, 그 밖은 셋까지(마지막 줄에 카드 하나만 남아 빈 곳이 뭉치지 않게) */
@@ -87,12 +87,12 @@ function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "over
 /** 글 칸 하나(권장 글자 수 · 저장 중 표시) */
 function textCell(o: { key: string; label: string; saved: string; rec?: number; max: number; edit: boolean; bare?: boolean; save: (v: string, before: string) => void }): TemplateResult {
   const shown = D.value(o.key, heldRaw(o.key) ?? o.saved);
-  const n = [...shown].length, why = keptWhy(o.key);
+  const n = [...shown].length;
   return html`<label class="fld full ${sendingCell(o.key) ? "saving" : ""}">${o.bare ? nothing : html`<span>${o.label}</span>`}
     <textarea ${grow()} maxlength=${o.max} aria-label=${o.label} aria-invalid=${heldInv(o.key)} ?readonly=${!o.edit} .value=${live(shown)} @input=${D.input(o.key)} @blur=${D.blur(o.key, o.saved)}
       @change=${(e: Event) => o.save((e.target as HTMLTextAreaElement).value, o.saved)}></textarea>
     ${o.rec ? html`<span class="note" style=${n > o.rec ? "color:var(--warn-ink)" : ""}>${`${n} / 권장 ${o.rec}자`}</span>` : nothing}
-    ${why ? html`<span class="note" style="color:var(--bad)" data-testid="kept-why">저장 안 됨 · ${why}</span>` : nothing}</label>`;
+    ${keptNote(o.key)}</label>`;
 }
 
 // ── 수업 계획서 ──────────────────────────────────────────────────────────────

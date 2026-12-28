@@ -16,7 +16,7 @@ import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
 import { SEL_FIT, SEL_W } from "./syllabus";
 import { href } from "../../shared/core/route";
-import { cellSave, classLogButton, heldInv, heldRaw, saveOnce, saveView, sendingCell } from "./log";
+import { cellSave, classLogButton, heldInv, heldRaw, keptNote, saveOnce, saveView, sendingCell } from "./log";
 
 type Cat = "수학" | "과학";
 const V: Record<Cat, { mode: "subject" | "class"; pick: number }> = { 수학: { mode: "subject", pick: 0 }, 과학: { mode: "subject", pick: 0 } };
@@ -35,7 +35,7 @@ function put(w: number, s: number, c: number, patch: Partial<Curr>): void {
 }
 
 /** 칸 하나 저장(진도 글). before = 그 칸을 고치기 전에 본 값. 중요 표시(important)는 화면에서 뺐다(원장님 12-27 항목 208) — DB 의 값은 그대로 둔다 */
-function saveField(app: App, w: Week, s: number, c: number, name: string, value: string, before: string, done: { ok: () => void; drop: () => void }): void {
+function saveField(app: App, w: Week, s: number, c: number, name: string, value: string, before: string, done: { ok: () => void; drop: (sent?: string) => void }): void {
   void cellSave({
     app, screen: "plan", key: qk(w.id, s, c, "content"), label: `${w.label} ${name} 진도`,
     raw: value, before,
@@ -47,14 +47,14 @@ function saveField(app: App, w: Week, s: number, c: number, name: string, value:
     },
     show: (v) => String(v ?? ""),
     set: (v) => put(w.id, s, c, { content: String(v ?? "") }),
-    ok: done.ok, drop: done.drop,
+    ok: done.ok, drop: done.drop, keep: true, // 거절돼도 쓴 글을 남긴다(1,000자를 넘긴 글 등)
   });
 }
 /** 칸 글 저장(change): 저장이 끝나면 그 칸의 보관 글을 정리한다 */
 function saveText(app: App, w: Week, s: number, c: number, name: string, el: HTMLTextAreaElement): void {
   const k = key(w.id, s, c), v = el.value;
   D.sending(k);
-  saveField(app, w, s, c, name, v, find(w.id, s, c)?.content ?? "", { ok: () => D.saved(k, v), drop: () => D.drop(k) });
+  saveField(app, w, s, c, name, v, find(w.id, s, c)?.content ?? "", { ok: () => D.saved(k, v), drop: (sent) => D.drop(k, sent) });
 }
 
 function editWeek(app: App, cat: Cat, w: Week | null): void {
@@ -112,7 +112,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
     return html`<td class="txt l ${busy ? "saving" : ""}" style=${mine && !can1 ? "background:var(--neutral-soft)" : nothing}>
       <textarea ${grow()} aria-label=${`${w.label} ${col.name}`} aria-invalid=${heldInv(qk(w.id, s, k, "content"))} ?readonly=${!can1} title=${ed && !can1 ? `담당 ${who(col.id)}` : nothing} data-gr=${r} data-gc=${ci} .value=${live(D.value(dk, saved))}
         @input=${D.input(dk)} @blur=${D.blur(dk, saved)} @keydown=${(e: KeyboardEvent) => move(e, r, ci)}
-        @change=${(e: Event) => saveText(app, w, s, k, col.name, e.target as HTMLTextAreaElement)}></textarea>
+        @change=${(e: Event) => saveText(app, w, s, k, col.name, e.target as HTMLTextAreaElement)}></textarea>${keptNote(qk(w.id, s, k, "content"))}
       </td>`;
   };
   const grid = !weeks.length || !cols.length || !v.pick
