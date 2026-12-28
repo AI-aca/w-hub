@@ -7,7 +7,8 @@
 /* 화면 폭보다 긴 시험 이름: 화면 밖으로 넘치지 않고 … 로(전체 이름은 title). 이름표는 저장 표시 · 단추와 한 줄에 남은 폭만큼 */
 @media (min-width:768px){
   .cond.has-lead>.cond-lead:has(select.mk-exam){min-width:0;max-width:100%}
-  .cond .cond-lead select.sel.mk-exam{text-overflow:ellipsis}
+  /* 폭은 보이는 글에 맞춤: width:auto 만으로는 브라우저가 잡는 폭이 글보다 1~3px 모자라, 짧은 이름도 끝의 'n명'이 … 로 가려졌다(잰 값: 글 159.2 · 자리 157) */
+  .cond .cond-lead select.sel.mk-exam{text-overflow:ellipsis;field-sizing:content}
   .hrow .chip.mk-name{display:block;flex:999 1 240px;min-width:0;max-width:max-content;overflow:hidden;text-overflow:ellipsis}
 }
 .cond .mk-step{display:inline-flex;gap:var(--sp-1)}
