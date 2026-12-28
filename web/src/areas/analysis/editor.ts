@@ -116,12 +116,17 @@ const lostRows = (): SheetQ[] => E.rows.filter((x) => !x.id && hasContent(x) && 
 /** 시험 만들기(anaEnsure)가 실패해 못 보낸 시험 칸(작성자·총평·비고 — 쓴 글은 D 에 붙잡혀 칸에 남고 [저장 안 됨]으로 다시 보냄). at = 그 글의 시험(다른 시험을 열면 버리고 알림. 이미 옮긴 뒤에 실패한 글은 남겨 제 시험으로 다시 보낸다) */
 interface Unsent { f: PaperField; v: string; from: string; at: PaperAt; st: { tok: string; ws: string } }
 const unsent = new Map<string, Unsent>();
-function dropUnsent(why: string, keep = ""): void {
-  const out = [...unsent].filter(([, x]) => x.at.key !== keep);
-  if (!out.length) return;
-  toast(`${why} 저장하지 못한 ${out.map(([, x]) => fieldLabel(x.f)).join(" · ")} 글을 버렸습니다.`, "bad");
-  for (const [k] of out) { D.drop(k); unsent.delete(k); }
+function dropUnsent(why: string): void {
+  if (unsent.size) toast(`${why} 저장하지 못한 ${[...unsent.values()].map((x) => fieldLabel(x.f)).join(" · ")} 글을 버렸습니다.`, "bad");
+  for (const k of unsent.keys()) D.drop(k); unsent.clear();
 }
+/** 지금 연 시험을 떠나면(all = 작업공간을 바꾸거나 로그아웃하면) 사라지는 글. 떠나기 전에 묻는다(leave.ts · 틀120). 느리기만 한 저장은 제 시험으로 마저 가므로 없음 */
+export function paperLeft(all = false): string[] {
+  const n = lostRows().length; return [...[...unsent.values()].filter((x) => all || x.at.key === E.key).map((x) => `${x.at.name} ${fieldLabel(x.f)}`), ...(n ? [`${E.at?.name} 새 줄 ${n}개`] : [])];
+}
+export function dropLeft(all = false): void {
+  for (const [k, x] of [...unsent]) if (all || x.at.key === E.key) { D.drop(k); unsent.delete(k); }
+  const l = lostRows(); E.rows = E.rows.filter((x) => !l.includes(x)); }
 
 function syncStatus(): void {
   const lost = lostRows().length;
@@ -203,10 +208,9 @@ export async function openEditor(app: App, keep = false): Promise<void> {
   if (!key) return;
   const t = G.begin();
   if (!keep || E.key !== key) {
-    if (E.key !== key) dropUnsent("다른 시험으로 옮겨", key);
     E.stop?.(); E.stop = null;
     Object.assign(E, { key, at: { key, ws: A.ws, args: keyArgs(), name: paperName() }, loading: true, err: "", paper: null, rows: [], author: "", comment: "", memo: "", ver: 0, saved: "", failed: false, backup: null });
-    app.redraw();
+    syncStatus(); app.redraw(); // 옮긴 뒤에 끊긴 글이 남아 있으면 [저장 안 됨]도 그대로
   }
   try {
     const r = await api<{ layout: string; level: string; paper: PaperRow | null; questions: SheetQ[]; ver: number; backup?: typeof E.backup }>("anaSheet", keyArgs());
