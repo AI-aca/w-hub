@@ -464,6 +464,7 @@
   "button:닫기",
   "input:이름 검색",
   "button:검색",
+  "button:명부에 새 학생 등록",
   "button:0명 넣기"
  ],
  "g-dlg-2": [
@@ -528,6 +529,7 @@
   "button:닫기",
   "input:이름 검색",
   "button:검색",
+  "button:명부에 새 학생 등록",
   "input[checkbox]:모두 고르기",
   "input[checkbox]:",
   "button:1명 넣기"
@@ -594,6 +596,7 @@
   "button:닫기",
   "input:이름 검색",
   "button:검색",
+  "button:명부에 새 학생 등록",
   "input[checkbox]:모두 고르기",
   "input[checkbox]:",
   "button:1명 넣기"
@@ -896,6 +899,7 @@
   "button:닫기",
   "input:이름 검색",
   "button:검색",
+  "button:명부에 새 학생 등록",
   "button:0명 넣기"
  ],
  "m-score-2": [
@@ -3166,6 +3170,7 @@
   "button:닫기",
   "input[search]:학생 검색",
   "button:검색",
+  "button:명부에 새 학생 등록",
   "textarea:이름 붙여넣기",
   "button:명부에서 찾아 고르기",
   "input[checkbox]:＊",

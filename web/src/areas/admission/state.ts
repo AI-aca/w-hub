@@ -53,8 +53,10 @@ export interface FileRow extends OwnerInfo { id: number; stage: Stage; file_name
   /** 작업공간 B: 바꾼 글자가 진단 최소(100자)보다 짧음 — [진단] 대신 까닭(서버 막이는 그대로) */ short_text?: boolean }
 export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string; missing_terms?: boolean; owner_ask?: boolean;
   /** 고른 반영 학기인데 생기부에 수학·과학 성적이 없는 학기(그 학기는 만점으로 셈) */ no_terms?: string[] }
+/** 빠진 학기 이름: "2-1" = 둘 다 없음, "2-1 과학" = 한 과목만 없음(서버 missingTermsOf) */
+export const noTermList = (ts: string[]): string => ts.map((t) => (/[가-힣]/.test(t) ? t : `${t} 수학·과학`)).join(" · ");
 /** 성적이 빠진 학기 알림 글(진단 이력 · 결과 요약 · 점수 근거가 같은 말) */
-export const noTermText = (ts: string[]): string => `${ts.join(" · ")} 수학·과학 성적이 생기부에 없어 그 학기를 만점으로 본 점수입니다. 그 학기까지 적힌 생기부인지 확인하고, 아니면 반영 학기를 낮추거나 새 생기부를 올려 다시 진단하세요.`;
+export const noTermText = (ts: string[]): string => `${noTermList(ts)} 성적이 생기부에 없어 그 학기를 만점으로 본 점수입니다. 그 학기까지 적힌 생기부인지 확인하고, 아니면 반영 학기를 낮추거나 새 생기부를 올려 다시 진단하세요.`;
 export interface StudentResp {
   student: { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string };
   regs: Reg[]; work?: Record<number, WorkCounts>;

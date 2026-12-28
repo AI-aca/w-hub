@@ -197,7 +197,7 @@ Deno.test({ name: "진단(관리): 근거 뽑기 4번 → 6-2 채점과 같은 �
   eq([j.status, j.steps, j.result.advice, j.message], ["done", 2, "skipped", "진단을 마쳤습니다. 조언 지시문이 아직 없어 조언은 건너뛰었습니다."], "글자가 있으면 바꾸기를 건너뜀");
   eq(AI.calls.map((c) => c.kind).sort(), ["A1", "A2", "A3", "GATE"]);
   eq([AI.calls[0].cfg, AI.calls.every((c) => c.text.startsWith("공통 지시문") && c.text.includes("2학년 1학기까지 완료") && c.text.includes("가상 생기부 글자"))],
-    [{ temperature: 0, responseMimeType: "application/json", safety: false }, true]);
+    [{ temperature: 0, responseMimeType: "application/json", maxOutputTokens: 65536, safety: true }, true]);
   const want = { ...scoreByStage(FULL, "B", DEFAULT_SCORING), gate: gateByStage(FULL, "B") };
   const [d] = await sql`select id::int as id, total::float8 as total, gate_status, scores_json, extracted_json, advice_json, engine, stage, job_id::text as job_id from admission.diagnoses where student_id = ${S.A}`;
   eq([d.scores_json, d.extracted_json, d.total, d.gate_status, d.advice_json, d.engine, d.stage, d.job_id], [JSON.parse(JSON.stringify(want)), JSON.parse(JSON.stringify(FULL)), want.currentTotal, want.gate.status, null, "record", "B", j.id], "채점 = 6-2 계산");

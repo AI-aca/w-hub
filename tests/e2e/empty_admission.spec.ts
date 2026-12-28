@@ -16,7 +16,7 @@ test("편집 선생님(학생 입력 + 입시 입력)은 입시 목록 넷에서
 test("보기만 하는 선생님: 누가 등록하는지 알려 주고 단추가 없음", async ({ page }) => {
   await login(page, VIEWER);
   await open(page, "record", "입시_생기부_보기");
-  await expect(page.locator("main.main table.t td.empty")).toHaveText("입시 학생이 없습니다. 입시 등록은 학생 입력 권한이 있는 선생님이 합니다.");
+  await expect(page.locator("main.main table.t td.empty")).toHaveText("입시 학생이 없습니다. 입시 등록은 입시 입력 권한이 있는 선생님이 합니다.");
   await expect(page.locator(".head").getByRole("button", { name: "+ 학생 등록" })).toHaveCount(0);
 });
 test("원장: 전과 같이 [+ 학생 등록]을 알려 주고 그 단추가 있음", async ({ page }) => {

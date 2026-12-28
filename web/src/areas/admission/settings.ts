@@ -271,7 +271,8 @@ function elsewhereCard(app: App): TemplateResult {
 /** 지시문이 없을 때 막히는 일(고른 지시문마다 — 자소서·면접 설정에 생기부 말이 나오던 것, 총괄 msg_a4987f725cdb) */
 function blockedBy(key: string): string {
   if (key === "advice") return "조언은 건너뜁니다.";
-  if (key === "fo_report") return "총평만 건너뜁니다.";
+  if (key === "fo_report" || key === "sci_report") return "총평만 건너뜁니다.";
+  if (key === "guard") return "진단은 되지만 이 규칙 없이 근거를 뽑습니다.";
   if (key === "essay_help") return "자소서 AI 도움받기를 쓸 수 없습니다.";
   if (key === "essay_check") return "자소서 AI 체크리스트를 쓸 수 없습니다.";
   if (key.startsWith("iq_")) return "예상질문을 만들 수 없습니다.";

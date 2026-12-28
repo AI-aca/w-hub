@@ -7,7 +7,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { ITEM_NO, ratioOk } from "../../shared/core/mock_calc";
 import { sendKeys } from "../../shared/core/resend";
-import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, mySaves, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { calm, cursorIn, cursorTo, idleSave } from "../../shared/ui/row_carry";
 import { saveState } from "../../shared/ui/save_state";
@@ -337,6 +337,9 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
   if (!lines) return;
   e.preventDefault();
+  const id = M.id;
+  await mySaves(() => UI.pend);
+  if (M.id !== id) return; // 기다리는 사이 다른 시험으로 옮김
   const s = M.sheet;
   if (!s) return;
   const fields = table === "item" ? ["no", "area", "max"] : ["name", "math", "sci"];

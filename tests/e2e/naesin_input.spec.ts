@@ -357,13 +357,13 @@ test("열람 계정: 같은 표를 읽기만(칸 잠김·줄 추가 없음)", as
   await shot(page, "72_내신입력_열람");
 });
 
-test("명부 입력 권한 없는 입력 계정: 명부에 없는 이름이면 새 학생 대신 요청 안내", async ({ page }) => {
+test("명부 입력 권한 없는 입력 계정: 명부에 없는 이름이면 새 학생 만들기가 보임(원장님 결정 2026-12-28, 끝까지 넣기는 new_student_perm)", async ({ page }) => {
   await prepare(page);
   await open(page, "ni-ed2@test.kr", "입력선생2");
   await page.getByRole("button", { name: "+ 줄 추가" }).click(); // 줄 넣기 = 머리의 [+ 줄 추가] → 1·5·10줄(항목 117 E)
   await page.getByRole("menuitem", { name: "1줄" }).click();
   await page.getByLabel("새 줄 이름").first().fill("없는학생");
-  await expect(page.getByRole("listbox", { name: "명부 학생" })).toContainText("등록을 요청하세요");
+  await expect(page.getByRole("listbox", { name: "명부 학생" }).getByRole("option", { name: /명부에 새 학생으로 만들기/ })).toBeVisible();
 });
 
 // 찾기 시험 A06(항목 117): 이름을 다 쓰고 목록에서 고르지 않은 채 다른 칸으로 가면 글이 말없이 지워졌다 → 글을 남기고 "목록에서 골라 주세요"
