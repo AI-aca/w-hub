@@ -149,7 +149,7 @@ test("① 업로드(관리): 파일명에서 합격자 이름 → 고치기 → 
   await clean(page, "업로드 준비");
   await shot(page, "01_업로드_준비");
   await card.getByRole("button", { name: "올리기" }).click();
-  await expect(dlg(page, "합격 사례 올리기")).toContainText(`고른 2개 파일을 "영재학교 서류 합격"(으)로 올립니다. 시작할까요?`);
+  await expect(dlg(page, "합격 사례 올리기")).toContainText(`고른 2개 파일을 "영재학교 서류 합격"으로 올립니다. 시작할까요?`);
   await dlg(page, "합격 사례 올리기").getByRole("button", { name: "확인" }).click();
   const end = dlg(page, "올리기 끝");
   await expect(end).toContainText("올리기가 모두 끝났습니다. (2건 완료)", { timeout: 15_000 });

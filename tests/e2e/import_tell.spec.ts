@@ -42,7 +42,7 @@ test("기출 엑셀 읽기 표: 학년 꼴 · 빠지는 줄과 까닭 · 목록�
   expect([ok.total, ok.qs.length, ok.skips, ok.rows]).toEqual([5, 5, [], [2, 3, 4, 5, 6]]);
   const bad = extractExam([{ name: "문항", grid: [HEAD, q(1, "2"), q(2, "이학년"), q(3, "3학년"), q(4, "고2"), q(5, "2", { school: "다른가상중" }), q(6, "2", { term: "기말" }), q(7, "2", { term: "모의" }), q(8, "2", { sem: `${YEAR}학년도 2학기` }), q(9, "2", { sem: "봄" }), [], ["총평", "가상 총평"]] },
     { name: "둘째", grid: [HEAD, q(1, "2")] }], ctx);
-  expect(bad.skips.map((x) => `${x.sheet} ${x.row} ${x.why}`)).toEqual(["문항 3 학년 ‘이학년’을 읽지 못함", "문항 4 다른 학년(3학년)", "문항 5 다른 학년(고2)", "문항 6 다른 학교(다른가상중)", "문항 7 다른 시험(기말)", "문항 8 중간/기말 ‘모의’을(를) 읽지 못함",
+  expect(bad.skips.map((x) => `${x.sheet} ${x.row} ${x.why}`)).toEqual(["문항 3 학년 ‘이학년’을 읽지 못함", "문항 4 다른 학년(3학년)", "문항 5 다른 학년(고2)", "문항 6 다른 학교(다른가상중)", "문항 7 다른 시험(기말)", "문항 8 중간/기말 ‘모의’를 읽지 못함",
     `문항 9 다른 학기(${YEAR}학년도 2학기)`, "문항 10 학기 ‘봄’을 읽지 못함", "둘째 2 앞 시트의 문항만 넣음"]);
   expect([bad.total, bad.qs.length, bad.comment]).toEqual([10, 1, "가상 총평"]);
   const codes = (k: string) => ({ form: ["객관식"], difficulty: ["상", "중", "하"], unit: ["[중2] 가상 단원 (22개정)"] } as Record<string, string[]>)[k] ?? [];

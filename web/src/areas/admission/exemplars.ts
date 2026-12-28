@@ -8,6 +8,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError, putFile } from "../../shared/core/api";
+import { josa } from "../../shared/core/josa";
 import { admHref } from "../../shared/core/route";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { deniedMain } from "../../shell/denied";
@@ -118,7 +119,7 @@ function upCard(): TemplateResult {
     if (!list.length) { X.err = X.up.length ? "고른 파일은 모두 이미 올렸습니다." : "PDF 파일을 고르세요."; flow.redraw(); return; }
     if (list.some((u) => !u.person.trim())) { X.err = "합격자 이름이 빈 파일이 있습니다. 이름을 넣어 주세요."; flow.redraw(); return; }
     const skip = X.up.length - list.length;
-    if (!await ask("합격 사례 올리기", `고른 ${list.length}개 파일을 "${OUT_KO[X.outcome]}"(으)로 올립니다.${skip ? ` (이미 올린 ${skip}개는 제외)` : ""} 시작할까요?`)) return;
+    if (!await ask("합격 사례 올리기", `고른 ${list.length}개 파일을 ${josa(`"${OUT_KO[X.outcome]}"`, "으로")} 올립니다.${skip ? ` (이미 올린 ${skip}개는 제외)` : ""} 시작할까요?`)) return;
     void upStart(list);
   };
   return html`<div class="card" style="margin-bottom:14px" aria-label="합격자 생기부 올리기"><div class="cb">
