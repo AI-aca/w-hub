@@ -299,7 +299,7 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   eq(ok200(await W("t1", "hopeSave", { ...hp, value: "서울과학고", from: "" })), { ok: true, value: "서울과학고" });
   eq(ok200(await W("t1", "hopeSave", { ...hp, value: "경기과학고", from: "" })), { ok: true, conflict: true, value: "서울과학고" });
   eq(code(await W("t1", "hopeSave", { term_id: I.term, student_id: I.가상다, field: "hope1", value: "서울과학고", from: "" })), [403, "not_mine"]);
-  eq(ok200(await W("t1", "hopeSave", { term_id: I.term, student_id: I.가상다, field: "hope2", value: "" })), { ok: true, value: "" }, "from 없는 옛 길은 전과 같음");
+  eq(code(await W("t1", "hopeSave", { term_id: I.term, student_id: I.가상다, field: "hope2", value: "" })), [403, "not_mine"], "from 이 없어도 맡은 반 학생만");
   eq(code(await W("v", "hopeSave", { ...hp, value: "", from: "서울과학고" })), [403, "forbidden"]);
   // 총평
   const rp = { term_id: I.term, student_id: I.가상가, k: 1 };
@@ -1123,6 +1123,45 @@ Deno.test({ name: "동시 저장(틀): 반 순서 ↔ 회차 저장(반 25개, �
       const k = rs.findIndex((r) => r.status === 200);
       eq((await sql`select class_id::int as c from class.slot_cells where slot_id = ${id} order by class_id`).map((r) => r.c), [...pick[k]].sort((a, b) => a - b), "이긴 쪽 칸만");
     } });
+}});
+
+Deno.test({ name: "맡은 반 확인은 요청 모양과 상관없이: from · field 없이 불러도 담당 강사는 맡은 반만(지망 · 총평 · 실행 계획 · 진도 · 반편성) · 막히면 자료 그대로 · 관리 · 원장 · 강사 연결 없는 편집은 됨", ...opts, fn: async () => {
+  // t1 = A반 대수만 맡은 강사, 가상가 = A반, 가상다 = B반. 반편성은 과정의 모든 학기에서 맡은 반을 보므로, 앞 시험이 2차 학기 B반에 넣은 t1 칸을 비운다
+  for (const k of ["slot_cells", "session_cells"]) await sql`update ${sql("class." + k)} set staff_id = null where class_id = ${I.B} and staff_id = ${I.S1}`;
+  const wk = ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", label: "맡은 반 확인" })).id ??
+    (await sql`select id::int as id from class.weeks where term_id = ${I.term} and label = '맡은 반 확인'`)[0].id;
+  const row = async (sid: string) => ok200(await W("owner", "rosterList", { course_id: I.course })).rows.find((x: J) => x.student_id === sid);
+  await sql`update class.enrollments set class_id = ${I.A}, status = 'active' where course_id = ${I.course} and student_id = ${I.가상가}`;
+  await sql`update class.enrollments set class_id = ${I.B}, status = 'active' where course_id = ${I.course} and student_id = ${I.가상다}`;
+  const st = async () => JSON.stringify([
+    await sql`select student_id::text as s, class_id, status, scores, note, hope1, hope2, ver from class.enrollments where course_id = ${I.course} order by 1`,
+    await sql`select student_id::text as s, k, body from class.reports where term_id = ${I.term} order by 1, 2`,
+    await sql`select student_id::text as s, k, line, title, academy, home, goal from class.report_plans where term_id = ${I.term} order by 1, 2, 3`,
+    await sql`select week_id, subject_id, class_id, content, important, ver from class.curriculum where week_id = ${wk} order by 1, 2, 3`]);
+  const line = async (sid: string, x: J = {}) => { const r = await row(sid); return { course_id: I.course, student_id: sid, ver: r.ver, class_id: r.class_id, scores: r.scores, note: r.note, status: "active", ...x }; };
+  const curr = async (subject_id: number, class_id: number) => ({ week_id: wk, subject_id, class_id, content: "가상 옛 길", important: false,
+    ver: Number((await sql`select ver from class.curriculum where week_id = ${wk} and subject_id = ${subject_id} and class_id = ${class_id}`)[0]?.ver ?? 0) });
+  const no: [string, () => Promise<J>][] = [
+    ["hopeSave", async () => ({ term_id: I.term, student_id: I.가상다, field: "hope1", value: "서울과학고" })],
+    ["reportTextSave", async () => ({ term_id: I.term, student_id: I.가상다, k: 2, body: "가상 옛 길 총평" })],
+    ["reportPlanSave", async () => ({ term_id: I.term, student_id: I.가상다, k: 2, line: 1, field: "goal", value: "가상 옛 길" })],
+    ["currSave", async () => await curr(I.phy, I.B)],
+    ["rosterSave", async () => await line(I.가상다, { note: "가상 옛 길" })],
+  ];
+  const was = await st();
+  for (const [a, b] of no) eq(code(await W("t1", a, await b())), [403, "not_mine"], a);
+  eq(code(await W("t1", "currSave", await curr(I.phy, I.A))), [403, "not_mine"], "맡은 반이어도 맡지 않은 과목");
+  eq(code(await W("t1", "rosterSave", await line(I.가상가, { class_id: I.B }))), [403, "not_mine"], "맡지 않은 반으로 옮기기");
+  eq(code(await W("t1", "rosterSave", await line(I.가상가, { class_id: null }))), [403, "not_mine"], "맡은 반 학생을 미배정으로");
+  eq(await st(), was, "막히면 자료가 그대로");
+  // 맡은 반은 됨
+  ok200(await W("t1", "hopeSave", { term_id: I.term, student_id: I.가상가, field: "hope2", value: "경기과학고" }));
+  ok200(await W("t1", "reportTextSave", { term_id: I.term, student_id: I.가상가, k: 2, body: "가상 총평" }));
+  ok200(await W("t1", "reportPlanSave", { term_id: I.term, student_id: I.가상가, k: 2, line: 1, field: "goal", value: "가상 목표" }));
+  ok200(await W("t1", "currSave", await curr(I.alg, I.A)));
+  ok200(await W("t1", "rosterSave", await line(I.가상가, { note: "가상 맡은 반" })));
+  // 관리 · 원장 · 강사 연결 없는 편집은 어느 반이든 전처럼
+  for (const u of ["adm", "owner", "ed"]) for (const [a, b] of no) ok200(await W(u, a, await b()));
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
