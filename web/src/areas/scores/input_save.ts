@@ -12,7 +12,7 @@ import { saveState } from "../../shared/ui/save_state";
 import { guardLeave } from "../../shared/ui/dialog";
 import { ask, busyFlag, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { busy, dropCalc, type Item, labelOf, loadList, loadSheet, M, saving, type Sheet, type Subj, SUBJ_KO, type Taker } from "./state";
+import { busy, dropCalc, type Item, labelOf, loadList, loadSheet, M, onHeld, saving, type Sheet, type Subj, SUBJ_KO, type Taker } from "./state";
 import { askCell } from "../../shared/ui/conflict";
 
 export const D = drafts();
@@ -101,7 +101,7 @@ async function putGrade(q: Q): Promise<string> {
       setGrade(q, now);
       throw new Conflict({ ok: false, value: now.grade });
     }
-  });
+  }, true);
   setGrade(q, r);
   if (M.id === q.exam && M.sheet) myRevs(M.sheet, r.revs);
   const next = RQ.current(q.key);
@@ -116,7 +116,7 @@ const RQ = cellQueue<Q>({
   what: "모의고사",
   put: async (q) => {
     if (!q.iid) { const g = await putGrade(q); touch(q.aid); return g; }
-    const r = await saving(q.app, () => api<CellRes>("mockCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, item_id: q.iid, value: q.raw, from: q.before, soft: true }));
+    const r = await saving(q.app, () => api<CellRes>("mockCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, item_id: q.iid, value: q.raw, from: q.before, soft: true }), true);
     if (r.conflict) throw new Conflict(r);
     if (M.id === q.exam) { setVal(q.aid, q.iid, r.value as number | null); if (rounded(q.raw, r.value)) ROUND.set(q.key, { raw: q.raw, v: r.value }); if (M.sheet) myRevs(M.sheet, r.revs); }
     D.saved(q.key, q.raw); touch(q.aid);
@@ -136,6 +136,7 @@ const RQ = cellQueue<Q>({
   busy,
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });
+onHeld((k) => RQ.current(k)?.raw);
 /** 보관을 모두 비운다(작업공간을 바꿀 때. 로그인이 바뀌면 cell_queue 가 스스로 비운다). 남은 칸이 있었으면 알린다. */
 /** 못 보내 보관 중인 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
 export const heldInv = (key: string) => (RQ.has(key) ? "true" : nothing);
@@ -244,7 +245,7 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
   }
   UI.pend++; app.redraw();
   try {
-    const r = await saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id, cells }));
+    const r = await saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id, cells }), true);
     if (M.id === id) M.sheet = r; // 답을 기다리는 사이 옮겼으면 옮긴 시험의 표를 덮지 않는다(틀116)
     for (const c of cells) { const k = `${id}:${c.attempt_id}:${c.item_id}`; BAD.delete(k); ROUND.delete(k); touch(c.attempt_id); }
     UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
