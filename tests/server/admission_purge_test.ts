@@ -236,6 +236,9 @@ Deno.test({ name: "⑨ 저장소가 0개를 지웠다고 답하면 실패로 알
 }});
 
 Deno.test({ name: "⑩ 합격 사례로 등록된 생기부: 센터 제한 관리는 막힘 · 삭제하면 문장은 남고, 다른 생기부가 있으면 곧바로 · 없으면 새로 올릴 때 같은 줄로 다시 이어짐", ...opts, fn: async () => {
+  // 앞 시험 파일이 AI 열쇠를 넣어 둔 DB 에서 같이 돌면 자동 등록이 사례 뽑기 작업을 걸어 삭제가 409(job_running)로 막힌다 — 이 시험 동안만 열쇠를 뺀다
+  const keyWas = await sql`delete from core.settings where key = 'gemini_key' returning value #>> '{}' as v`;
+  try {
   const sid = String(ok200(await W(T.owner, "studentSave", { name: "가상지움병", center_id: OTHER, school_name: "가상중학교" })).id);
   const t = Number(ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 })).id ?? (await sql`select id::int as id from people.student_tracks where student_id = ${sid}`)[0].id);
   const { exAutoForStudent } = await import("../../supabase/functions/api/lib/admission_exauto.ts");
@@ -263,6 +266,11 @@ Deno.test({ name: "⑩ 합격 사례로 등록된 생기부: 센터 제한 관�
   y = await row();
   eq([y.id, y.rec], [x.id, c.id], "새로 올리면 다시 이어짐");
   eq((await sql`select count(*)::int as n from admission.exemplars where file_id = ${x.id}`)[0].n, 1, "저장한 문장 그대로");
+  // 사례 뽑기 작업이 도는 동안에는 삭제하지 않는다
+  const [j] = await sql`insert into core.jobs (workspace_id, area, kind, target, status) values ('weiz', 'admission', 'ex_extract', ${sql.json({ exemplar_file_id: x.id })}, 'queued') returning id`;
+  eq(code(await W(T.ad, "admRecordPurge", { record_file_id: c.id })), [409, "job_running"], "뽑는 중이면 막힘");
+  await sql`delete from core.jobs where id = ${j.id}`;
+  } finally { if (keyWas.length) await sql`insert into core.settings (key, value) values ('gemini_key', to_jsonb(${keyWas[0].v}::text)) on conflict (key) do nothing`; }
 }});
 
 Deno.test({ name: "⑪ 숨기기 걸음과 마지막 삭제 사이에 다른 관리자가 다시 보이기 · 진단 시작: 막히고 삭제가 끝까지", ...opts, fn: async () => {
