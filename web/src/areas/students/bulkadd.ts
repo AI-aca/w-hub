@@ -125,16 +125,16 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
   // 한 명 탭: 꼭 쓸 칸(이름·학교·학년·센터) 아래에 나머지 칸을 다 보이게(접지 않음). 입학 연도는 비우면 학년으로 셈(그 값을 흐린 글로 보임)
   const txt = (l: Line, k: "sp" | "pp" | "entry" | "memo") => (e: Event) => { l[k] = (e.target as HTMLInputElement).value; if (k === "entry") { followGrade(F); redraw(); } };
   const more = (l: Line) => html`<div style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3);margin-top:var(--sp-2)">
-      <label class="fld"><span>학생 연락처</span><input type="tel" placeholder="010-0000-0000" aria-label="학생 연락처" maxlength="30" .value=${live(l.sp)} @input=${txt(l, "sp")}></label>
-      <label class="fld"><span>학부모 연락처</span><input type="tel" placeholder="010-0000-0000" aria-label="학부모 연락처" maxlength="30" .value=${live(l.pp)} @input=${txt(l, "pp")}></label>
+      <label class="fld"><span>학생 연락처</span><input type="tel" placeholder="010-0000-0000" aria-label="학생 연락처" data-max="30" .value=${live(l.sp)} @input=${txt(l, "sp")}></label>
+      <label class="fld"><span>학부모 연락처</span><input type="tel" placeholder="010-0000-0000" aria-label="학부모 연락처" data-max="30" .value=${live(l.pp)} @input=${txt(l, "pp")}></label>
       <label class="fld"><span>중1 입학 연도</span><input aria-label="중1 입학 연도" type="number" min="2000" max="2100"
         placeholder=${String(entryOf(l.grade, gradeYear()) ?? "")} .value=${live(l.entry)} @input=${txt(l, "entry")}><small class="note">비우면 학년으로 셈</small></label>
-      <label class="fld" style="grid-column:1/-1"><span>메모</span><textarea ${grow()} aria-label="메모" maxlength="2000" .value=${live(l.memo)} @input=${txt(l, "memo")}></textarea></label>
+      <label class="fld" style="grid-column:1/-1"><span>메모</span><textarea ${grow()} aria-label="메모" data-max="2000" .value=${live(l.memo)} @input=${txt(l, "memo")}></textarea></label>
     </div>`;
   const adm = (l: Line) => {
     const bad = (k: Line["admBad"]) => (l.admBad === k ? "true" : "false");
     const inp = (lab: string, k: "tgt" | "gif" | "tch", max: number, list = "") => html`<label class="fld"><span>${lab}</span>
-      <input aria-label=${lab} aria-invalid=${bad(k)} maxlength=${max} list=${list} .value=${live(l[k])} @input=${txt2(l, k)}></label>`;
+      <input aria-label=${lab} aria-invalid=${bad(k)} data-max=${max} list=${list} .value=${live(l[k])} @input=${txt2(l, k)}></label>`;
     // 고르기 칸은 option 마다 ?selected — 칸이 다시 그려져도(입시 등록 껐다 켜기·탭 오가기) 보이는 값 = 보내는 값(검수 1, foreign_pass.ts 와 같은 방법)
     const sel = (lab: string, k: "tgt" | "cls", opts: [string, string][]) => html`<label class="fld"><span>${lab}</span>
       <select class="sel" aria-label=${lab} aria-invalid=${bad(k)} .value=${live(l[k])} @change=${txt2(l, k)}>${opts.map(([v, t]) => html`<option value=${v} ?selected=${l[k] === v}>${t}</option>`)}</select></label>`;
@@ -165,8 +165,8 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
           ${GRADES.map(([v, t]) => html`<option value=${v} ?selected=${l.grade === v}>${t}</option>`)}</select>`;
   // [한 명] 탭의 꼭 쓸 칸: 아래 칸들(연락처·입학 연도·메모)처럼 칸마다 위에 이름(이름·학교만 흐린 글이던 것, 맨 위 빈 구분선 없음 — 항목 117 S3). 칸 이름(aria-label)은 [여러 명] 탭과 같음
   const oneCore = (l: Line, i: number) => html`<div style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3)">
-      <label class="fld"><span>이름 *</span><input data-pc="name" aria-label=${`${i + 1}번째 줄 이름`} maxlength="40" .value=${live(l.name)} @input=${fld(l, "name")}></label>
-      <label class="fld"><span>학교</span><input data-pc="school" aria-label=${`${i + 1}번째 줄 학교`} maxlength="40" .value=${live(l.school)} @input=${fld(l, "school")}></label>
+      <label class="fld"><span>이름 *</span><input data-pc="name" aria-label=${`${i + 1}번째 줄 이름`} data-max="40" .value=${live(l.name)} @input=${fld(l, "name")}></label>
+      <label class="fld"><span>학교</span><input data-pc="school" aria-label=${`${i + 1}번째 줄 학교`} data-max="40" .value=${live(l.school)} @input=${fld(l, "school")}></label>
       <label class="fld"><span>학년</span>${gradeSel(l, i, "margin:0")}</label>
       ${oneCenter ? nothing : html`<label class="fld"><span>센터</span>${ctrSel(l, "센터", "margin:0;min-width:0")}</label>`}
     </div>`;
@@ -194,8 +194,8 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
       </div>${F.sci ? yearNotes(F) : nothing}` : nothing}
     <div role="table" aria-label="등록할 학생" style="display:flex;flex-direction:column;gap:6px">
       ${F.lines.map((l, i) => html`<div role="row" @paste=${paste(i)} style=${`display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0${F.one ? "" : ";border-top:1px solid var(--line)"}`}>
-        ${F.one ? oneCore(l, i) : html`<input data-pc="name" aria-label=${`${i + 1}번째 줄 이름`} placeholder="이름 *" maxlength="40" style="flex:1 1 120px;min-width:0" .value=${live(l.name)} @input=${fld(l, "name")}>
-        <input data-pc="school" aria-label=${`${i + 1}번째 줄 학교`} placeholder="학교" maxlength="40" style="flex:1 1 140px;min-width:0" .value=${live(l.school)} @input=${fld(l, "school")}>
+        ${F.one ? oneCore(l, i) : html`<input data-pc="name" aria-label=${`${i + 1}번째 줄 이름`} placeholder="이름 *" data-max="40" style="flex:1 1 120px;min-width:0" .value=${live(l.name)} @input=${fld(l, "name")}>
+        <input data-pc="school" aria-label=${`${i + 1}번째 줄 학교`} placeholder="학교" data-max="40" style="flex:1 1 140px;min-width:0" .value=${live(l.school)} @input=${fld(l, "school")}>
         ${gradeSel(l, i)}
         ${oneCenter ? nothing : ctrSel(l, `${i + 1}번째 줄 센터`)}`}
         ${F.one ? nothing : html`<button class="btn sm" type="button" aria-label=${`${i + 1}번째 줄 삭제`} title="이 줄 삭제" @click=${() => del(l)}>✕</button>`}

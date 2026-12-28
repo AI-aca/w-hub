@@ -26,12 +26,12 @@ export async function currWrite(tx: Tx, ws: string, me: Me, access: AreaAccess |
   const [cur] = await tx`select content, important, ver from class.curriculum where week_id = ${w.id} and subject_id = ${r.subject_id} and class_id = ${r.class_id}`;
   const was = { content: cur ? String(cur.content) : "", important: cur ? cur.important === true : false };
   const cellMode = "field" in body;
+  const sc = await teacherScope(tx, ws, me, access, { term_id: t.id }); // 담당 강사는 맡은 반 · 과목 칸만(두 길 모두)
+  if (sc) mustOwn(sc.cells.has(`${r.class_id}:${r.subject_id}`));
   let content: string, important: boolean, f = "";
   if (cellMode) {
     f = String(body.field ?? "");
     if (f !== "content" && f !== "important") fail("진도·중요 칸만 고칠 수 있습니다.");
-    const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
-    if (sc) mustOwn(sc.cells.has(`${r.class_id}:${r.subject_id}`));
     const val = f === "content" ? strIn(body.value, 1000, "진도는", was.content) : body.value === true ? true : body.value === false ? false : fail("중요 표시는 참·거짓입니다.");
     const now = was[f as "content" | "important"];
     if (same(now, val)) return { ok: true, ver: (cur?.ver as number | undefined) ?? 0, value: now };
@@ -146,7 +146,7 @@ export default [
   /** 진도 칸 하나 저장(칸을 벗어나면 자동 저장). 두 가지 길:
    *   (옛 화면) content·important + ver(새 칸은 0) — 그대로(응답 { ok, ver }, 409 conflict).
    *   (새 화면, 서버 바탕 5) field(content·important) + value + from — 그 칸만 비교. 응답 { ok, ver, value } · 그사이 바뀜 → 200 { ok, conflict: true, value, ver }.
-   *     담당 강사(편집까지 + 강사 연결 + 맡은 칸)는 맡은 반·과목 칸만(403 not_mine). */
+   *   담당 강사(편집까지 + 강사 연결 + 맡은 칸)는 두 길 모두 맡은 반·과목 칸만(403 not_mine). */
   defineAction({
     name: "currSave", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => await currWrite(tx, ws, me, access, body),
