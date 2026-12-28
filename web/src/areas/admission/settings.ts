@@ -95,10 +95,10 @@ interface BackupResp { sheets?: Sheet[]; too_big?: boolean; size_mb?: number; li
 type Part = "essay" | "record";
 const PART_KO: Record<Part, string> = { essay: "자소서 쪽", record: "생기부 쪽" };
 const B = { busy: "", split: null as BackupResp | null };
-/** 엑셀 백업(관리 권한만): 학생(연락처 없음)·자소서·피드백·AI 결과·첨삭·예상질문·답·생기부 파일·진단·문항 설정. 내려받은 사람·시각은 서버가 기록.
+/** 엑셀 백업(관리 권한만): 학생(연락처 포함, 원장님 12-28)·자소서·피드백·AI 결과·첨삭·예상질문·답·생기부 파일·진단·문항 설정. 내려받은 사람·시각은 서버가 기록.
  *  자료가 한도보다 크면 서버가 글 대신 학년도별 크기를 주고, 화면은 '학년도를 골라 나눠 내려받으세요' 카드에 나눠 받는 단추를 보인다 */
 async function backup(app: App, pick?: { school_year: number; part?: Part }): Promise<void> {
-  if (!pick && !await ask("엑셀로 내보내기", "입시 학생의 자소서·피드백·예상질문 답·생기부 글자가 모두 들어간 엑셀 파일을 내려받습니다(연락처는 넣지 않음). 숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다. 내려받은 사람과 시각이 기록에 남습니다. 파일은 안전한 곳에 두고 다른 사람에게 보내지 마세요.", "내려받기")) return;
+  if (!pick && !await ask("엑셀로 내보내기", "입시 학생의 자소서·피드백·예상질문 답·생기부 글자가 모두 들어간 엑셀 파일을 내려받습니다. 연락처(학생 · 학부모)가 들어 있는 파일입니다. 숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다. 내려받은 사람과 시각이 기록에 남습니다. 파일은 안전한 곳에 두고 다른 사람에게 보내지 마세요.", "내려받기")) return;
   B.busy = pick ? `${pick.school_year}${pick.part ?? ""}` : "all"; app.redraw();
   try {
     const d = await api<BackupResp>("admBackup", pick ?? {});
@@ -128,7 +128,7 @@ function splitCard(app: App): TemplateResult | typeof nothing {
   return html`<div class="card" aria-label="나눠 내려받기"><div class="cb">
     <h2 style="font-size:var(--fs-l);margin:0 0 6px">나눠 내려받기</h2>
     <p class="note" style="margin:0 0 10px">자료가 많아(약 ${d.size_mb}MB) 한 번에 내려받을 수 없습니다. 한 번에 ${d.limit_mb}MB까지 받을 수 있으니 <b>학년도를 골라 나눠 내려받으세요.</b>
-      글은 자르지 않습니다. 생기부 파일·진단은 학생에 붙어 있어, 두 학년도에 등록된 학생은 두 파일 모두에 들어갑니다.</p>
+      글은 자르지 않습니다. 생기부 파일·진단은 학생에 붙어 있어, 두 학년도에 등록된 학생은 두 파일 모두에 들어갑니다. 파일마다 연락처(학생 · 학부모)가 들어 있습니다.</p>
     <div style="display:flex;flex-direction:column;gap:6px">
       ${d.years.map((y) => html`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
         <span style="min-width:150px">${y.school_year}학년도 (약 ${y.mb}MB)</span>
@@ -197,7 +197,7 @@ export function settingsMain(app: App): TemplateResult {
 /** 입시 전체 백업(지원·합격 설정 안 '입시 전체' 칸) */
 function backupCard(app: App): TemplateResult {
   return html`<div class="card" aria-label="엑셀 백업"><div class="ch"><h3>엑셀 백업</h3></div><div class="cb">
-    <p class="note" style="margin:0 0 10px">생기부·자소서·면접·지원·합격 네 메뉴의 자료를 한 엑셀 파일로 내려받습니다(연락처는 넣지 않음).</p>
+    <p class="note" style="margin:0 0 10px">생기부·자소서·면접·지원·합격 네 메뉴의 자료를 한 엑셀 파일로 내려받습니다. 연락처(학생 · 학부모)가 들어 있는 파일입니다.</p>
     <button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기"}</button>
   </div></div>`;
 }

@@ -24,6 +24,7 @@ export interface ViewerSpec {
   /** 앞·뒤로 옮겼을 때(화면이 주소를 바꿔 적는다 — 방문 기록은 늘리지 않음) */ moved: (key: string) => void;
   /** 닫힌 뒤(사람이 닫았는지 = byUser) */ onClose: (key: string, byUser: boolean) => void;
   /** 종이 폭(px, 좁은 화면 줄이기 기준) */ width?: number;
+  /** 종이를 그린 자료의 번호: 연 채로 자료를 새로 받아 번호가 바뀌면 같은 학생이라도 종이를 다시 그린다(앞 값이 창을 닫을 때까지 남던 것, 틀73) */ ver?: string;
   /** 종이 아래(below)에서 고치고 저장하지 않은 것이 있는지 — 있으면 앞·뒤 학생으로 옮기거나 닫기 전에 묻는다 */ dirty?: () => boolean;
 }
 
@@ -87,7 +88,7 @@ function fitWidth(el: HTMLElement, w: number, big = false): void {
 
 /** 보기 창 열기(이미 열려 있으면 그 창에서 학생만 바꾼다) */
 export function openViewer(spec: ViewerSpec, key: string): void {
-  if (cur) { cur.spec = spec; if (cur.key !== key) void show(cur, key); else cur.h.redraw(); return; }
+  if (cur) { const same = cur.key === key && cur.spec.ver === spec.ver; cur.spec = spec; if (!same) void show(cur, key); else cur.h.redraw(); return; }
   const onKey = (e: KeyboardEvent) => {
     const c = cur;
     if (!c || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
