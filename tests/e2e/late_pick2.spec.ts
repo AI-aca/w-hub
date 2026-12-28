@@ -110,7 +110,7 @@ test("일일보고 설정: 옮긴 뒤에 저장이 끊기면 어느 작업공간
   await hash(page, "/weiz/home"); await page.waitForTimeout(1500);
   h.go(); await after(page);
   await shot(page, "4_일일설정_끊긴뒤");
-  await expect(page.locator("#toasts")).toContainText(/일일보고 설정\] 진단비 기본 금액을\(를\) 저장하지 못했습니다/);
+  await expect(page.locator("#toasts")).toContainText(/일일보고 설정\] 진단비 기본 금액을 저장하지 못했습니다/);
   await page.unrouteAll({ behavior: "wait" }); await hash(page, "/yonsei/daily/settings");
   await expect(page.getByLabel("진단비 기본 금액"), "돌아오면 쓴 값이 남아 있음").toHaveValue(/88,?000/, { timeout: 40_000 });
   await page.locator("button.savest").filter({ hasText: "저장 안 됨" }).first().click(); await after(page);

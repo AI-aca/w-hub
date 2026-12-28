@@ -218,7 +218,7 @@ test("센터·학교·선생님 SV5: 선생님 이메일 겹침·이름 겹침�
   await c.getByLabel("이름 (40자까지)").fill("달빛");
   await c.getByRole("button", { name: "저장" }).click();
   const ae = c.getByTestId("form-error");
-  await expect(ae).toContainText("은(는) 다른 센터");
+  await expect(ae).toContainText("은 다른 센터");
   await expect(ae).toHaveAttribute("data-field", "name");
   await expect(c.locator("[data-f=name]")).toBeFocused();
   await c.getByRole("button", { name: "취소" }).click();

@@ -21,13 +21,14 @@ import {
   AREA, changeLog, clientKeyIn, dayIn, ENTRY_FIELDS, type EntryField, entryLock, entryOne, entryProblem, type EntryVals, FIELD_KO, fieldIn, keyedRows, kindSub,
   MAX_PASTE, notFuture, openFor,  cellDiff, chainKey, chainOpen, chainMoveOpen, entryLinked, type Row, settingsOf, studentOk, TYPE_KO, typeOf,
 } from "../../lib/daily_data.ts";
+import { josa } from "../../lib/josa.ts";
 
 const valsOf = (r: Row): EntryVals => ({
   day: r.day, type: typeOf(r.kind, r.sub), course: r.course, student_name: r.student_name, student_id: r.student_id, school_name: r.school_name,
   grade: r.grade, class_name: r.class_name, amount: r.amount, memo: r.memo,
 });
 const objIn = (v: unknown, what: string): Record<string, unknown> => {
-  if (!v || typeof v !== "object" || Array.isArray(v)) fail(`${what}이(가) 올바르지 않습니다.`);
+  if (!v || typeof v !== "object" || Array.isArray(v)) fail(`${josa(what, "이")} 올바르지 않습니다.`);
   return v as Record<string, unknown>;
 };
 /** 새 줄 칸 전부 읽기(빈 칸은 기본값). 틀리면 [칸, 까닭] 목록 */
@@ -135,7 +136,7 @@ export default [
         // 조용히 비우거나 0 으로 바꾸지 않고 무엇을 넣을지 알린다(PR #133 검수 낮음 1). 가등록으로 바꿀 때는 금액이 늘 빈칸이라 아래에서 비운다.
         if (!("amount" in patch) && v.type !== "pre" && (before.type === "diag") !== (v.type === "diag")) {
           if (v.type === "diag") fail(`진단으로 바꿀 때는 금액(진단비)도 함께 넣으세요. 기본 진단비는 ${st.diag_fee.toLocaleString()}원이고, 무료 진단이면 0을 넣습니다.`);
-          fail(`진단에서 ${TYPE_KO[v.type]}(으)로 바꿀 때는 금액도 함께 넣으세요. 진단비가 그대로 남지 않게, 금액이 없으면 0을 넣습니다.`);
+          fail(`진단에서 ${josa(TYPE_KO[v.type], "으로")} 바꿀 때는 금액도 함께 넣으세요. 진단비가 그대로 남지 않게, 금액이 없으면 0을 넣습니다.`);
         }
         if (v.type === "diag" && !("course" in patch)) v.course = null; // 진단으로 바꾸면 유형 칸을 비움(화면이 잠그는 것과 같게)
         if (v.type === "pre" && !("amount" in patch)) v.amount = null;

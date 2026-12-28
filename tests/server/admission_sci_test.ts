@@ -308,7 +308,7 @@ Deno.test({ name: "설정: 학교별 자소서 문항(학교 하나씩·세부 �
   const s2 = ok200(await W(T.ad, "admEssaySchoolSave", { school_name: "가상과학고", school_year: 2028, include_spaces: false, questions: [qs[0]] }));
   eq((await W(T.ad, "admEssaySchoolSave", { school_name: "가상과학고", school_year: 2028, questions: [qs[0]] })).json.error, "가상과학고 2028학년도 문항이 이미 있습니다.");
   eq((await W(T.ad, "admEssaySchoolSave", { school_name: "가상과학고", questions: [qs[0]] })).json.error, "가상과학고 기본 문항이 이미 있습니다.");
-  eq((await W(T.ad, "admEssaySchoolSave", { school_name: "가상새과고", questions: [qs[0], qs[0]] })).json.error, "항목명 '가상 자기주도'이(가) 두 번 있습니다. 항목명은 학교 안에서 겹치지 않게 넣으세요.");
+  eq((await W(T.ad, "admEssaySchoolSave", { school_name: "가상새과고", questions: [qs[0], qs[0]] })).json.error, "항목명 '가상 자기주도'가 두 번 있습니다. 항목명은 학교 안에서 겹치지 않게 넣으세요.");
   eq((await W(T.ad, "admEssaySchoolSave", { school_name: "가상새과고", questions: [] })).json.error, "문항을 하나 이상 넣으세요.");
   eq((await W(T.ad, "admEssaySchoolSave", { school_name: "가상새과고", questions: [{ label: "가", limit_chars: -1 }] })).json.error, "1번째 문항의 글자 수는 0~100000 사이 정수로 넣으세요.");
   eq((await W(T.ad, "admEssaySchoolSave", { school_name: " ", questions: [qs[0]] })).json.error, "학교 이름을 넣으세요.");
