@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { checkCol } from "./check_col";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { DEFAULT_SCORING, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
@@ -161,8 +162,10 @@ test("이미 진단된 파일: 점수 · 결과는 그대로, 목록 · 학생 �
   const row = page.locator(".content table.t tbody tr").filter({ hasText: OLD });
   await expect(row).toContainText(WANT);
   if (!BEFORE) await expect(row.locator('[data-act="owner-ask"]')).toBeVisible();
+  if (!BEFORE) await checkCol(page, row, /^점수/, "확인 필요");
   await shot(page, "11_목록");
   await page.setViewportSize({ width: 1280, height: 897 });
+  if (!BEFORE) await checkCol(page, row, /^점수/, "확인 필요");
   await shot(page, "11_목록_1280");
   await page.setViewportSize({ width: 1707, height: 897 });
   await row.getByRole("link", { name: "결과표 · 점수 근거" }).click();
