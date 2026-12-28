@@ -210,6 +210,8 @@ main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){
 }
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:auto;white-space:normal;word-break:keep-all} /* 여백을 줄여도 상자보다 넓은 표만(table_fit.ts) — 낱말 단위로 줄바꿈해 카드 안에. 칸 폭은 브라우저가 글 분량대로 나눔(내용 폭 1% 로 두면 칸마다 가장 좁게 꺾이고 남는 폭이 오른쪽 빈 칸으로 감) */
 main table.t.fit-wrap.fit-tight:not(.rp-t):not(.rp-page table) :is(th,td){padding-left:var(--sp-2) !important;padding-right:var(--sp-2) !important} /* 꺾고도 넓은 표: 여백 8px(table_fit.ts 가 칸에 직접 쓴 12px 보다 앞서게) */
+main table.t.dense.fit-wrap.fit-tight:not(.rp-t):not(.rp-page table) :is(th,td){padding-left:var(--sp-dense) !important;padding-right:var(--sp-dense) !important} /* 칸 12개 목록(생기부 진단 1280): 낱말을 끊지 않고 카드 안에 들게 6px — 표에 dense 를 준 것만(table.ts) */
+main table.t.dense.fit-lnk td a.lnk{white-space:normal} /* 6px 로도 넓을 때만(table_fit.ts) — 띄어쓰기에서만 꺾임(keep-all) */
 main table.t.fit-wrap.fit-any:not(.rp-t):not(.rp-page table) td:not(.num){overflow-wrap:anywhere} /* 숫자 칸은 빼고 — 점수가 '66. / 8' 로 꺾였다(평가 반 명단 1280, 과목 8개). 그래도 넓으면 .fit-roll */ /* 띄어쓰기 없는 긴 이름 때문에 그래도 넓은 표: 본문 글을 글자 사이에서도 꺾음(table_fit.ts) */
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none}
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td).nw{white-space:nowrap} /* 꺾는 표에서도 짧은 이름 칸(센터·이름·학년)은 한 줄 — '센터 / 1'로 꺾이던 것(모의고사 종합성적 1707, 총괄 msg_2bb2779a0563 2) */
@@ -235,6 +237,7 @@ table.t :is(th,td).act{text-align:center}
    - 종이(.paper · .rp-page · .rp-t)는 그대로(paper.css). :where 로 감싸 고른 줄 · 경고 줄 바탕이 첫 칸에서도 앞선다. 마우스를 올린 줄은 첫 칸 바탕을 남긴다(app.css 의 :hover 규칙이 첫 칸을 뺌) */
 table:is(.t,.g,.rs-q,.mq-cmp):where(:not(.rp-t):not(.paper table):not(.rp-page table)) thead :is(th,.fx),table.g thead tr.av th{background:var(--th-fill);color:var(--ink2);font-weight:700;border-bottom-color:var(--th-edge)}
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{background:linear-gradient(var(--th-fill),var(--th-fill)) 0 0 no-repeat;background-size:round(down,100%,1px) 100%;border-bottom-color:var(--th-edge)} /* 표가 상자를 꽉 채우면 이 빈 칸이 1px 보다 좁아 상자 테두리 위로 칠해지던 것 → 1px 아래는 칠하지 않음 */
+main table.t.hd2:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none} /* 머리 두 줄 표(반 표): 끝 빈 칸이 폭을 가져가 1707 에서 오른쪽이 270px 비던 것 → 칸들이 카드 폭을 고르게 채움 */
 table.t:where(:not(.rp-t):not(.paper table):not(.rp-page table)) :where(tbody) th{background:var(--th-fill);color:var(--ink2);font-weight:700}
 table.t:where(:not(.rp-t):not(.paper table):not(.rp-page table)) :where(tbody td:first-child:not([colspan])){background:var(--th-fill)}
 table.g:where(:not(.paper table)) :where(tbody) td:where(:first-child:not([colspan]):not(.inp)){background:var(--th-fill)}
@@ -291,7 +294,7 @@ a.lnk:hover{text-decoration:underline}
 button.qline{color:var(--ink);border-left:2px solid var(--info);border-radius:0;padding-left:var(--sp-2)}
 button.qline:hover{background:var(--tr-hover)}
 /* 표 묶음 줄(tr.sub-h — "○○중 14명")의 글: 표를 옆으로 밀어도 왼쪽에 붙어 남음(총괄 061139 E) */
-tr.sub-h .sub-t{position:sticky;left:var(--sp-2);display:inline-block}
+:is(tr.sub-h,tr.row-note) .sub-t{position:sticky;left:var(--sp-2);display:inline-block}
 /* 묶음 줄은 표 머리 바로 아래에 같이 붙는다 — 머리 밑으로 들어가다 글자 위쪽이 걸려 보이지 않고, 지금 보는 줄이 어느 학교인지 남는다 */
 table.g tbody tr.sub-h td{position:sticky;top:var(--row);z-index:1}
 main.main>.content:has(.gridwrap tr.sub-h){scroll-padding-top:calc(var(--row)*2)} /* 화살표 · Tab 으로 옮긴 칸이 붙은 머리 밑에 가리지 않게 */

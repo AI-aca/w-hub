@@ -11,7 +11,7 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
-import { same } from "../../lib/class_change.ts";
+import { mustOwn, same, teacherScope } from "../../lib/class_change.ts";
 import { fail, numIn, str, strIn, uuidIn } from "../../lib/util.ts";
 import { guideTexts } from "../../lib/send_guide.ts";
 import { sendsOf } from "./syllabus.ts";
@@ -21,7 +21,7 @@ import { periodsReady, termPeriods } from "../../lib/report_periods.ts";
 import { termUsed } from "../../lib/weekly_rules_used.ts";
 import { type Adm, admission, type Cut, cutBySchool, gapOf, pvOf, SCHOOL_NAMES, SCHOOLS, schoolInRow, schoolOf } from "../../lib/weekly_admit.ts";
 import { mean, type Row, type Trend } from "../../lib/weekly_eval.ts";
-import { actionPlan, f1, mockTable, sg, type Stats, strengths } from "../../lib/weekly_report.ts";
+import { actionPlan, f1, mockTable, type Stats, strengths, vsAvg, vsCut } from "../../lib/weekly_report.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { EV } from "../../lib/class_words.ts";
 import { examWorld } from "../weekly/dashboard.ts";
@@ -112,14 +112,17 @@ export default [
   /** 실행 계획 칸 하나: { term_id, student_id, k, line(1~3), field, value, from } → { ver, value } 또는 { conflict, value }. 넷 다 비면 줄을 지운다 */
   defineAction({
     name: "reportPlanSave", who: { area: "scores_weekly", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    // 담당 강사는 맡은 반 학생만(403 not_mine — from 이 있든 없든) — 총평(reportTextSave)과 같은 확인(총괄 결정 12-28)
+    run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
       const sid = uuidIn(body.student_id, "학생");
       const k = numIn(body.k, "차수", 0), line = numIn(body.line, "줄");
       if (k < 0 || k > 9) fail("차수가 올바르지 않습니다.");
       if (line < 1 || line > 3) fail("실행 계획은 3줄까지입니다.");
-      const [e] = await tx`select 1 from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
+      const [e] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!e) fail("이 과정의 학생이 아닙니다.");
+      const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
+      if (sc) mustOwn(e.class_id != null && sc.classes.has(e.class_id));
       const f = String(body.field ?? "") as PlanField;
       if (!(f in PLAN_FIELDS)) fail("제목 · 학원 · 가정 · 목표 칸만 고칠 수 있습니다.");
       await tx`select pg_advisory_xact_lock(hashtext(${`class-plan|${t.id}|${sid}|${k}|${line}`}))`;
@@ -207,11 +210,11 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const rs = cutRows.filter((c) => c.aid === m.assessment_id) as unknown as { name: string; math: number | null; sci: number | null; total: number | null }[];
     if (rs.length) cut[m.no] = cutBySchool(rs);
   }
-  const noCut = !Object.values(cut).some((g) => Object.values(g).some((v) => v != null));
   // 지원 가능 표(사이트 11월 진단 꼴): 학교가 아니라 커트라인 줄(그룹) 하나씩 — 안전선 평균 = 학생이 본 회 가운데 그 줄이 있는 회의 값 평균(수학 + 과학, 둘 다 비면 총점)
   const gnames: string[] = [];
   for (const c of cutRows) if (!gnames.includes(c.name as string)) gnames.push(c.name as string);
   const cv = (c: Record<string, unknown>) => c.math != null || c.sci != null ? Number(c.math ?? 0) + Number(c.sci ?? 0) : c.total as number | null;
+  const noCut = !cutRows.some((c) => cv(c) != null); // 값이 있는 줄이 아예 없음(줄은 있는데 이름이 학교와 안 이어진 것은 cut 이 말함 — 틀128)
   const grpOfRow = (r: Row & { hope1: string; hope2: string }) => gnames.map((name) => {
     const hope = [r.hope1, r.hope2].map((h, i) => (h && schoolInRow(h, name) ? i + 1 : 0)).filter(Boolean);
     const xs = r.trend.map((t) => ({ t, c: cutRows.find((c) => c.aid === list[t.round - 1]?.assessment_id && c.name === name) })).filter((x) => x.c && cv(x.c) != null);
@@ -297,8 +300,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
 
 /** 총평 자동 문안(사이트 11월 진단 글 꼴) */
 function novSummary(name: string, title: string, x: number | null, y: number | null, sw: { good: { s: string }[]; bad: { s: string; g?: string }[] }) {
-  const d = (x ?? 0) - (y ?? 0);
-  let s = `${name} 학생은 새학기 전 ${title} ${EV}에서 ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 반 평균 ${f1(y)}점보다 ${f1(Math.abs(d))}점 ${(x ?? 0) >= (y ?? 0) ? "높습니다" : "낮습니다"}. `;
+  let s = `${name} 학생은 새학기 전 ${title} ${EV}에서 ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 ${vsAvg(x, y)}. `;
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;
   if (sw.bad[0]) s += `${sw.bad[0].s} 부분은 보완이 필요합니다. `; else if (sw.good[0]) s += "뚜렷한 약점 없이 고르게 유지되고 있습니다. ";
   s += `새학기 첫 리포트까지 ${sw.bad[0]?.g ?? "지금의 흐름을 유지하는 것"}이 목표입니다.`;
@@ -308,6 +310,5 @@ function novSummary(name: string, title: string, x: number | null, y: number | n
 /** 차트 아래 설명(학기 chartNote 와 같은 꼴, 회차 이름만 11월) */
 function novChartNote(trend: Trend[], st: Stats, nameOf: (m: number) => string, h1: Adm | null, hope1: string) {
   const pm = mean(trend.map((t) => t.comp)), c = mean(trend.map((t) => st.round[t.round]?.comp).filter((v): v is number => v != null));
-  const d = (pm ?? 0) - (c ?? 0);
-  return `${trend.map((t) => nameOf(t.round)).join(" · ")} ${EV} 환산 총점은 ${trend.map((t) => f1(t.comp)).join(" → ")}점이고, 평균 ${f1(pm)}점은 반 평균 ${f1(c)}점보다 ${f1(Math.abs(d))}점 ${(pm ?? 0) >= (c ?? 0) ? "높습니다" : "낮습니다"}.${h1 && h1.m != null ? ` 1지망 ${hope1}의 합격 안전선(합격률 80% 이상)과의 차이는 ${sg(h1.m)}점입니다.` : ""}`;
+  return `${trend.map((t) => nameOf(t.round)).join(" · ")} ${EV} 환산 총점은 ${trend.map((t) => f1(t.comp)).join(" → ")}점이고, 평균 ${f1(pm)}점은 ${vsAvg(pm, c)}.${vsCut(h1, hope1)}`;
 }

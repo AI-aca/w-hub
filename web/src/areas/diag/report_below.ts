@@ -20,6 +20,7 @@ import type { App } from "../../shell/app";
 import { diagAiWhy } from "./ai_why";
 import { can } from "../../shell/app";
 import { type AvgMode, type Comment, commentOf, NOTE_KO, type Rep, V, OVERALL_KO } from "./report_data";
+import { josa } from "../../shared/core/josa";
 
 interface Sug { kind: string; section: string; body: string; why: "teacher" | "changed" }
 interface Hist { id: number; body: string; source: string; why: string; replaced_at: string }
@@ -47,7 +48,7 @@ export function below(app: App, key: string): TemplateResult {
   const picked = R.cls.get(key) ?? r.chosen;
   const opts = [...new Set([...r.classes, a.class_name, r.chosen].filter(Boolean))];
   const pick = async (v: string) => {
-    if (v && r.recommend && v !== r.recommend && !(await ask("학급 고르기", `추천 학급은 ‘${r.recommend}’입니다. ‘${v}’(으)로 고를까요?`, "고르기"))) { redrawViewer(); return; }
+    if (v && r.recommend && v !== r.recommend && !(await ask("학급 고르기", `추천 학급은 ‘${r.recommend}’입니다. ${josa(`‘${v}’`, "으로")} 고를까요?`, "고르기"))) { redrawViewer(); return; }
     R.cls.set(key, v); reloadViewer();
   };
   const saveClass = async () => {
@@ -56,7 +57,7 @@ export function below(app: App, key: string): TemplateResult {
     try {
       const x = await api<{ conflict?: boolean }>("diagAttemptSave", { id: a.id, ver: a.ver, values: { class_name: picked } });
       if (x.conflict) toast("그사이 다른 분이 이 응시 기록을 고쳤습니다. 다시 불러온 뒤 고르세요.", "bad");
-      else { toast(`등록 학급을 ‘${picked || "없음"}’(으)로 저장했습니다.`, "ok"); hooks.classSaved(a.id, picked, a.ver + 1); }
+      else { toast(`등록 학급을 ${josa(`‘${picked || "없음"}’`, "으로")} 저장했습니다.`, "ok"); hooks.classSaved(a.id, picked, a.ver + 1); }
       if ((R.cls.get(key) ?? picked) === picked) R.cls.delete(key); // 저장하는 동안 다른 학급을 골랐으면 그대로
       reloadViewer();
     } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; redrawViewer(); }
@@ -141,7 +142,7 @@ function comments(app: App, key: string, r: Rep): TemplateResult {
       const kk = k(c.kind, c.section), cur = commentOf(r, c.kind, c.section), v = R.edit.get(kk) ?? cur?.body ?? "", dirty = R.edit.has(kk) && v !== (cur?.body ?? "");
       const id = `${c.kind}${c.section ? `-${c.section}` : ""}`, sug = R.sug.get(kk), hist = R.hist.get(kk);
       return html`<div class="dr-edit"><span class="cf-l">${c.label}${cur?.source === "ai" ? html` <span class="chip">AI</span>` : nothing}</span>
-        <textarea ${grow()} class="ta-full" aria-label=${c.kind === "overall" ? c.label : `${c.label} 코멘트`} placeholder=${c.none ? "이 시험지에 문항이 없는 영역" : nothing} data-testid=${`diag-comment-${id}`} maxlength="10000" .value=${live(v)}
+        <textarea ${grow()} class="ta-full" aria-label=${c.kind === "overall" ? c.label : `${c.label} 코멘트`} placeholder=${c.none ? "이 시험지에 문항이 없는 영역" : nothing} data-testid=${`diag-comment-${id}`} data-max="10000" .value=${live(v)}
           @input=${(e: Event) => { R.edit.set(kk, (e.target as HTMLTextAreaElement).value); redrawViewer(); }}></textarea>
         <div class="dr-acts">${c.none && cur?.source === "ai" ? html`<span class="note" style="margin-right:auto">이 시험지에 문항이 없는 영역(AI 글은 인쇄하지 않음)</span>` : nothing}${c.kind !== "note" && !c.none ? html`<button class="lnk" data-testid=${`diag-comment-ai-${id}`} ?disabled=${R.busy || noAi} @click=${() => void ai(c.kind === "overall" ? "overall" : c.section)}>${R.aiing === kk ? "AI 가 만드는 중…" : "AI 로 다시 만들기"}</button>` : nothing}
           <button class="lnk" data-testid=${`diag-comment-hist-${id}`} aria-expanded=${R.hist.has(kk) ? "true" : "false"} @click=${() => void toggleHist(kk, c.kind, c.section)}>바뀐 내역</button>

@@ -16,6 +16,7 @@ import { A, activeSubjects, centerName, layoutOf, loadBoot, loadList, type Paper
 import { newCodes } from "./offlist";
 import { readSheets } from "./upload";
 import { confirmP } from "./dlg";
+import { josa } from "../../shared/core/josa";
 
 interface IFile extends ImportFile { guessed: boolean }
 // center = 미리 보기를 만든 센터. 센터를 바꾸면 앞 센터의 학교 목록으로 만든 미리 보기는 버린다(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
@@ -65,7 +66,7 @@ async function preview(app: App): Promise<void> {
     for (const g of r.groups) { const x = bySubj.get(g.subject) ?? { e: 0, q: 0 }; x.e++; x.q += g.questions?.length ?? 0; bySubj.set(g.subject, x); }
     const years = [...new Set(r.groups.map((g) => g.year))].sort().join(", ");
     const big = r.groups.filter((g) => (g.questions?.length ?? 0) > 40);
-    IM.info = `${centerName()}(으)로 · ${[...bySubj].map(([k, v]) => `${k} 시험 ${v.e}개·문항 ${v.q}개`).join(" / ")} · 총평 ${r.cn}개 · 학년도 ${years}` +
+    IM.info = `${josa(centerName(), "으로")} · ${[...bySubj].map(([k, v]) => `${k} 시험 ${v.e}개·문항 ${v.q}개`).join(" / ")} · 총평 ${r.cn}개 · 학년도 ${years}` +
       (r.newSchools.length ? `\n학교 명부에 없는 학교 ${r.newSchools.length}곳(${r.newSchools.join(", ")}) — 관리 › [센터·학교·선생님]에서 먼저 넣어야 가져올 수 있습니다` : "") +
       (big.length ? `\n문항 40개 넘는 시험 ${big.map((g) => `${g.school} ${g.year % 100}년 ${g.semester}학기 ${g.term} ${g.grade}학년(${g.questions!.length})`).join(", ")} — 같은 시험이 두 번 들어갔는지 확인` : "") +
       (r.whys.length ? `\n건너뜀 ${r.whys.length}행 — 읽지 못한 칸이 있어 넣지 않습니다` : "");
@@ -79,7 +80,7 @@ async function runImport(app: App): Promise<void> {
   const all = IM.plan?.groups ?? [], c = IM.center;
   if (!all.length || IM.busy || c !== A.center) return;
   const skip = IM.plan?.whys.length ?? 0, add = IM.added.length ? `${addedText(app)}: ${IM.added.slice(0, 10).join(", ")}${IM.added.length > 10 ? ` 외 ${IM.added.length - 10}개` : ""}\n` : "";
-  if (!(await confirmP("가져오기 실행", `${add}${skip ? `읽지 못한 ${skip}행은 넣지 않습니다. ` : ""}${centerName()}(으)로 시험 ${all.length}개를 가져옵니다. 같은 시험의 기존 문항은 교체됩니다. 진행할까요?`, "가져오기"))) return;
+  if (!(await confirmP("가져오기 실행", `${add}${skip ? `읽지 못한 ${skip}행은 넣지 않습니다. ` : ""}${josa(centerName(), "으로")} 시험 ${all.length}개를 가져옵니다. 같은 시험의 기존 문항은 교체됩니다. 진행할까요?`, "가져오기"))) return;
   IM.busy = true; IM.blocked = []; app.redraw();
   let done = 0, qs = 0;
   try {
@@ -119,5 +120,5 @@ export function importBox(app: App): TemplateResult {
     ${IM.plan && IM.added.length ? html`<div class="callout al-in" style="margin-top:8px" data-testid="im-added"><div><b>${addedText(app)}</b> — 잘못 적은 값이면 파일을 고쳐 다시 고르세요<div class="note" style="max-height:200px;overflow:auto">${IM.added.map((t) => html`<div>${t}</div>`)}</div></div></div>` : nothing}
     ${IM.blocked.length ? html`<div class="note" style="margin-top:8px"><b>그사이 다른 분이 고쳐 가져오지 않은 시험</b> — 지금 내용을 확인한 뒤 가져오려면 [미리 보기]부터 다시 하세요</div>
       ${IM.blocked.map((x) => html`<div><span class="chip warn">안 가져옴</span> ${x}</div>`)}` : nothing}`,
-    `구글시트에서 내려받은 엑셀(.xlsx)·CSV 파일 여러 개 → ${centerName()}(으)로 들어갑니다`);
+    `구글시트에서 내려받은 엑셀(.xlsx)·CSV 파일 여러 개 → ${josa(centerName(), "으로")} 들어갑니다`);
 }

@@ -13,6 +13,8 @@ export interface Picked { id: string; label: string; entry_year: number | null; 
 const PK = { target: "", q: "", rows: [] as Cand[], idx: 0, seq: 0, wait: false, got: "", go: null as null | (() => void), x: 0, y: 0, up: false, h: 300 };
 /** 쓰고 고르지 않은 채 떠난 이름 칸(칸 → 쓴 글). 글을 지우지 않고 남겨 "목록에서 골라 주세요"를 보인다(찾기 시험 A06 — 전엔 말없이 지워짐) */
 const LEFT = new Map<string, string>();
+/** 그 이름 칸에 쓰고 고르지 않은 글. typing = 지금 쓰는 중인 글도 */
+export const leftName = (k: string, typing = true): string => (PK.target === k ? (typing ? PK.q.trim() : "") : LEFT.get(k) ?? "");
 /** 목록 자리: 표가 스크롤되는 상자(overflow) 밖으로 나와도 보이게 화면 기준(fixed)으로 칸 바로 아래.
  *  아래 자리가 모자라고 위가 더 넓으면 칸 바로 위로 열고, 높이는 그쪽 남은 자리까지만 — 목록 전체가 화면 안에(항목 117 총괄 msg_99c5b47c37f8) */
 const at = (el: HTMLElement) => {

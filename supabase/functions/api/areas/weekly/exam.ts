@@ -6,7 +6,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { sameVer, termOf, ymdDate } from "../../lib/scope.ts";
-import { fail, numIn, numOpt, str, uuidIn } from "../../lib/util.ts";
+import { fail, numIn, numOpt, str, uuidIn, strIn } from "../../lib/util.ts";
 import { pctOf } from "../../lib/weekly_report.ts";
 import { EV } from "../../lib/class_words.ts";
 import { evalData, examWorld, groupRank, termPre, type World } from "./dashboard.ts";
@@ -188,7 +188,7 @@ export default [
       if (!(await tx`select 1 from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`).length) fail("이 과정의 학생이 아닙니다.");
       if (body.skip) await tx`insert into class.mock_skips (mock_id, student_id, updated_by) values (${R.id}, ${sid}, ${me.email}) on conflict do nothing`;
       else await tx`delete from class.mock_skips where mock_id = ${R.id} and student_id = ${sid}`;
-      const reason = body.skip ? str(body.reason, SKIP_WHY_MAX) : "";
+      const reason = body.skip ? strIn(body.reason, SKIP_WHY_MAX, "까닭은") : "";
       await log(tx, me.email, SKIP_ACTION, { term: t.id, round: R.no, mock_id: R.id, student_id: sid, skip: body.skip, reason }, ws, "scores_weekly");
       return { ok: true, skip: body.skip };
     },

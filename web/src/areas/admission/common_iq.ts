@@ -53,7 +53,7 @@ export function ciqSettingsTab(app: App): TemplateResult {
       ${C.school !== ALL ? html`<label class="chk"><input type="checkbox" ?disabled=${!wide} .checked=${C.ex} @change=${(e: Event) => { C.ex = (e.target as HTMLInputElement).checked; set(); }}>이 학교는 '전체' 공통 질문 빼기</label>` : nothing}</div>
     ${C.qs.length ? C.qs.map((q, i) => html`<div style="display:flex;gap:6px;align-items:flex-start">
       <span class="note" style="min-width:28px;padding-top:8px">${i + 1}.</span>
-      <textarea ${grow()} class="adm-ta" style="flex:1;min-width:0" aria-label=${`${i + 1}번째 질문`} maxlength=${C.data!.chars} ?readonly=${!wide} .value=${live(q)} @input=${(e: Event) => { C.qs[i] = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
+      <textarea ${grow()} class="adm-ta" style="flex:1;min-width:0" aria-label=${`${i + 1}번째 질문`} data-max=${C.data!.chars} ?readonly=${!wide} .value=${live(q)} @input=${(e: Event) => { C.qs[i] = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
       ${wide ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 질문 삭제`} @click=${() => { C.qs.splice(i, 1); set(); }}>삭제</button>` : nothing}</div>`)
       : html`<div class="empty">${C.school === ALL ? "전체 공통" : C.school} 질문이 없습니다. 아래 [+ 1문항]으로 추가하세요.</div>`}
     ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -64,17 +64,19 @@ export function ciqSettingsTab(app: App): TemplateResult {
   </div></div>`;
 }
 async function save(app: App): Promise<void> {
+  const to = { ws: C.ws, year: C.year, school: C.school }; // 누른 때의 작업공간 · 학년도 · 학교
   const g = C.data!.groups.find((x) => x.school_name === C.school);
   const qs = C.qs.map((q) => q.trim()).filter(Boolean);
   // 빠진 질문은 저장하면 삭제된다 — 수와 함께 묻고, 지운 글은 관리 › 변경 기록에 남긴다(지우기 훑기 12-23)
   const gone = (g?.questions ?? []).filter((q) => !qs.includes(q)).length;
   if (gone && !await ask("질문 삭제", `저장하면 이 학교 공통면접질문 ${gone}개가 삭제됩니다(고친 질문은 고치기 전 글이 삭제됨). 삭제한 질문 글은 관리 › 변경 기록에 남습니다. 저장할까요?`, "저장")) return;
-  const at = `${C.year}|${C.school}`, now = () => JSON.stringify([C.qs, C.ex]), sent = now();
+  const here = () => `${C.ws}|${C.year}|${C.school}`, at = `${to.ws}|${to.year}|${to.school}`, now = () => JSON.stringify([C.qs, C.ex]), sent = now();
+  if (here() !== at) return; // 묻는 사이 옮김
   C.busy = true; C.msg = ""; C.more = false; app.redraw();
   try {
-    await api("admCiqSave", { school_year: Number(C.year), school_name: C.school, questions: qs, exclude_common: C.ex, sig: g?.sig ?? "|0" });
+    await api("admCiqSave", { ws: to.ws, school_year: Number(to.year), school_name: to.school, questions: qs, exclude_common: C.ex, sig: g?.sig ?? "|0" });
     // 저장하는 동안 더 고친 질문을 새로 받은 글로 덮지 않는다(그사이 다른 학교로 옮겼으면 그 학교에서 고친 것)
-    const more = at === `${C.year}|${C.school}` ? now() !== sent : C.dirty;
+    const more = at === here() ? now() !== sent : C.dirty;
     C.msg = more ? "저장했습니다. 저장하는 동안 더 고친 내용은 아직 저장 전입니다." : "저장했습니다."; C.bad = false; C.more = more; toast(more ? C.msg : "공통면접질문을 저장했습니다.", more ? "warn" : "ok"); C.dirty = more;
     await load(app, more);
   } catch (e) {

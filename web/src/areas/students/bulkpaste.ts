@@ -3,12 +3,16 @@
 //   빈칸은 있던 값을 그대로 둔다. 있던 값을 다른 값으로 바꾸게 되면 먼저 묻는다(점수 표 붙여넣기와 같은 규칙).
 //   읽지 못한 학년 · 센터와 넣을 칸이 없는 열은 버리지 않고 알린다 — 등록 전에 사람이 고르게.
 import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
+import { markLong } from "../../shared/ui/lenguard";
 import { ask, toast } from "../../shared/ui/ui";
+import { josa } from "../../shared/core/josa";
 
 export type PasteCol = "name" | "school" | "grade" | "center";
 export interface PasteLine { name: string; school: string; grade: string; center: string; msg: string }
 const COLS: PasteCol[] = ["name", "school", "grade", "center"];
 const KO: Record<PasteCol, string> = { name: "이름", school: "학교", grade: "학년", center: "센터" };
+/** 이름 · 학교 칸의 한도(서버와 같음) */
+const MAX = 40;
 const flat = (s: string) => s.replace(/\s+/g, "");
 /** 제목 칸 → 넣을 칸('' = 이 창에 없는 칸) */
 function headOf(t: string): PasteCol | "" {
@@ -53,10 +57,15 @@ export async function pasteStudents<T extends PasteLine>(e: ClipboardEvent, o: {
   const last = Math.max(-1, ...puts.map((p) => p.i), ...bad.keys());
   while (lines.length <= last) lines.push(o.more());
   for (const p of puts) { lines[p.i][p.k] = p.v; lines[p.i].msg = ""; }
-  for (const [i, w] of bad) lines[i].msg = `${w.join(" · ")}은(는) 읽지 못해 넣지 않았습니다. 직접 골라 주세요.`;
+  for (const [i, w] of bad) lines[i].msg = `${josa(w.join(" · "), "은")} 읽지 못해 넣지 않았습니다. 직접 골라 주세요.`;
+  // 넘긴 이름 · 학교: [등록]을 누르기 전에 바로 빨간 칸 · 줄 아래 까닭(720 검수)
+  const long = puts.filter((p) => (p.k === "name" || p.k === "school") && [...p.v].length > MAX);
+  for (const p of long) lines[p.i].msg = [lines[p.i].msg, `${KO[p.k]}${p.k === "name" ? "은" : "는"} ${MAX}자까지입니다(지금 ${[...p.v].length}자). 줄여야 등록됩니다.`].filter(Boolean).join(" ");
+  const box = el?.closest('[role="table"]');
   o.after();
+  markLong(box);
   const n = new Set(puts.map((p) => p.i)).size;
   // 알림은 하나로(여럿이 쌓이면 표를 가림). 빠진 것이 있으면 [닫기]까지 남김
-  const left = [bad.size ? `읽지 못한 칸이 있는 줄이 ${bad.size}개 있습니다(줄 아래 글).` : "", over ? `넣을 칸이 없는 ${over}칸은 넣지 않았습니다(이름 · 학교 · 학년${o.sole ? "" : " · 센터"}만 넣음).` : "", kept ? keptMsg(kept) : ""].filter(Boolean);
-  if (n || left.length) toast([n ? `${n}명을 붙여넣었습니다.` : "", ...left, n && !left.length ? "확인한 뒤 [등록]을 눌러 주세요." : ""].filter(Boolean).join(" "), left.length ? "" : "ok", { keep: left.length > 0 });
+  const left = [long.length ? `${MAX}자를 넘긴 칸이 ${long.length}개 있습니다(빨간 칸). 글은 그대로 있으니 줄여 주세요.` : "", bad.size ? `읽지 못한 칸이 있는 줄이 ${bad.size}개 있습니다(줄 아래 글).` : "", over ? `넣을 칸이 없는 ${over}칸은 넣지 않았습니다(이름 · 학교 · 학년${o.sole ? "" : " · 센터"}만 넣음).` : "", kept ? keptMsg(kept) : ""].filter(Boolean);
+  if (n || left.length) toast([n ? `${n}명을 붙여넣었습니다.` : "", ...left, n && !left.length ? "확인한 뒤 [등록]을 눌러 주세요." : ""].filter(Boolean).join(" "), long.length ? "bad" : left.length ? "" : "ok", { keep: left.length > 0 });
 }

@@ -10,10 +10,11 @@
 //     자리 = 입시 칸의 두 칸(0026): essay_status(과학고·외고 지원학교) · gifted_essay_status(영재학교 지원학교). 선생님 잠금은 학생 전체에 하나.
 //   - 입시 칸(profiles)의 ver 는 합불·입시 정보(6-8)용이라 자소서 상태·잠금이 바뀌어도 올리지 않는다(합격·링크 표의 합불 고르기가 막히지 않게).
 import type { Tx } from "./db.ts";
-import { fail } from "./util.ts";
+import { fail, strIn } from "./util.ts";
 import { log } from "./audit.ts";
 import { AREA, FOREIGN_WS } from "./admission_scope.ts";
 import { type EssayRow, essayStatus, finalSubmitCheck, findSchoolConfig, nextEssayStatus, SPLIT_MARK, studentEssayBlock } from "./admission_essay.ts";
+import { josa } from "./josa.ts";
 
 export type Who = "학생" | "선생님";
 export interface Detail { title: string; limit: number | null }
@@ -54,8 +55,8 @@ const UNDECIDED_WHAT: Record<UndecidedBlock, string> = { submit: "최종 제출"
 export function blockUndecided(ctx: EssayCtx, what: UndecidedBlock, who: Who = "선생님"): void {
   if (!ctx.undecided) return;
   fail(who === "학생"
-    ? `지원학교가 아직 정해지지 않아 ${UNDECIDED_WHAT[what]}을(를) 할 수 없습니다. 지금은 지원학교 미정 기본 문항으로 자소서 작성·저장만 할 수 있습니다.`
-    : `지원학교가 정해지지 않은 학생은 ${UNDECIDED_WHAT[what]}을(를) 할 수 없습니다. 학생 목록의 [입시 정보]에서 지원학교를 먼저 정해 주세요.`, 409, "target_unset");
+    ? `지원학교가 아직 정해지지 않아 ${josa(UNDECIDED_WHAT[what], "을")} 할 수 없습니다. 지금은 지원학교 미정 기본 문항으로 자소서 작성·저장만 할 수 있습니다.`
+    : `지원학교가 정해지지 않은 학생은 ${josa(UNDECIDED_WHAT[what], "을")} 할 수 없습니다. 학생 목록의 [입시 정보]에서 지원학교를 먼저 정해 주세요.`, 409, "target_unset");
 }
 /** 작업공간 B 학생의 지원학교 칸 → 글 꼬리표(빈 값 = '지원학교 미정'). 작업공간 A는 그대로 */
 export const effTarget = (ws: string, target: string): string => (ws === FOREIGN_WS && (!target.trim() || target.trim() === UNASSIGNED) ? UNASSIGNED : target);
@@ -294,7 +295,7 @@ export async function unlockFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<vo
 export async function setLock(tx: Tx, ctx: EssayCtx, by: string, lock: boolean, note: string): Promise<{ changed: boolean }> {
   mustBeOpen(ctx);
   if (ctx.profile.essay_teacher_lock === lock) return { changed: false };
-  const memo = note.trim().slice(0, 300);
+  const memo = strIn(note, 300, "잠금 메모는");
   await setProfile(tx, ctx.track_id, by, lock ? { essay_teacher_lock: true, essay_lock_note: memo, essay_locked_at: new Date().toISOString() }
     : { essay_teacher_lock: false, essay_lock_note: "", essay_locked_at: null });
   await log(tx, by, lock ? "자소서 선생님 잠금" : "자소서 선생님 잠금 풀기", { track_id: ctx.track_id, note_chars: lock ? memo.length : 0 }, ctx.workspace_id, AREA);

@@ -3,11 +3,14 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { longCells } from "../../shared/ui/long_cells";
+import { stillLong } from "../../shared/ui/lenguard";
 import { failHere } from "../../shared/ui/net";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { BAD, changedBox, fieldMsg, type FormErr, formErr, showChanged, showErr, topMsg } from "./form";
+import { josa } from "../../shared/core/josa";
 import "./admin.css";
 
 // stamp: 목록을 받은 때의 지문(서버 orgList). 저장할 때 돌려보내 그사이 다른 창이 바꿨으면 서버가 409 conflict 로 거절한다(SV2).
@@ -35,7 +38,7 @@ const loadOrg = async (app: App): Promise<boolean> => {
 };
 
 /** 선생님을 이름만으로 바로 추가(옛 사이트처럼 두 번에 — 찾기 시험 A48). 나머지 칸은 [고치기]에서. 창으로 넣는 [+ 추가]는 그대로 */
-const Q = { name: "", busy: false };
+const Q = { name: "", busy: false }, L = longCells("staff-quick", { name: ["선생님 이름은", 40] });
 async function quickStaff(app: App): Promise<void> {
   const name = Q.name.trim();
   if (Q.busy) return;
@@ -47,9 +50,10 @@ async function quickStaff(app: App): Promise<void> {
   } catch (e) { toast(errMsg(e), "bad"); }
   Q.busy = false; app.redraw();
 }
-const quickRow = (app: App): TemplateResult => html`<form style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px" @submit=${(e: Event) => { e.preventDefault(); void quickStaff(app); }}>
-    <input aria-label="추가할 선생님 이름" placeholder="선생님 이름" maxlength="40" style="flex:0 1 220px;min-width:0;margin:0" ?readonly=${Q.busy} .value=${live(Q.name)} @input=${(e: Event) => { Q.name = (e.target as HTMLInputElement).value; }}>
-    <button class="btn" type="submit" data-act="staff-quick" ?disabled=${Q.busy}>이름만으로 바로 추가</button></form>`;
+const quickRow = (app: App): TemplateResult => html`<form style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px" @submit=${(e: Event) => { e.preventDefault(); if (!stillLong((e.currentTarget as HTMLElement).querySelector("input"))) void quickStaff(app); }}>
+    <input aria-label="추가할 선생님 이름" placeholder="선생님 이름" data-max="40" aria-invalid=${L.bad("name")} style="flex:0 1 220px;min-width:0;margin:0" ?readonly=${Q.busy} .value=${live(Q.name)} @input=${(e: Event) => { Q.name = (e.target as HTMLInputElement).value; L.input("name", Q.name, app.redraw); }}>
+    <button class="btn" type="submit" data-act="staff-quick" ?disabled=${Q.busy}>이름만으로 바로 추가</button>
+    ${L.bad("name") === "true" ? html`<div style="flex:1 0 100%">${L.why("name")}</div>` : nothing}</form>`;
 
 export function orgMain(app: App): TemplateResult {
   const o = S.org;
@@ -106,7 +110,7 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
     const list: (OrgCenter | OrgSchool | OrgStaff)[] = S.org?.[LIST[kind]] ?? [];
     const fresh = cur ? list.find((x) => x.id === cur.id) : null;
     close();
-    if (cur && !fresh) { toast(`이 ${KO[kind]}은(는) 그사이 삭제되었습니다. 명부를 다시 불러왔습니다.`, "bad"); return; }
+    if (cur && !fresh) { toast(`이 ${josa(KO[kind], "은")} 그사이 삭제되었습니다. 명부를 다시 불러왔습니다.`, "bad"); return; }
     if (fresh) editOrg(app, kind, fresh);
   };
   // 연 때의 값: 고친 채 [취소]·Esc·바깥 누르기로 닫으면 한 번 묻는다(공용 창 dirty)
@@ -119,7 +123,7 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
           <option value="">(없음)</option>${o.centers.filter((c) => c.kind !== "past" || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} .selected=${live(Number(f.center_id) === c.id)}>${c.name}</option>`)}</select></label>` : nothing}
       ${kind === "staff" ? html`<label class="fld"><span>소속 센터</span><select aria-label="소속 센터" @change=${(e: Event) => { f.center_id = (e.target as HTMLSelectElement).value || null; }}>
           <option value="">(없음)</option>${o.centers.filter((c) => (c.active && c.kind !== "past") || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} .selected=${live(Number(f.center_id) === c.id)}>${c.name}</option>`)}</select></label>
-        ${inp("title", "직함 (20자까지, 예: 팀장)")}${inp("email", "지메일 — 연결할 계정 이메일(선택)")}${inp("phone", "연락처 (30자까지)", "tel", "010-0000-0000")}
+        ${inp("title", "직함 (20자까지, 예: 팀장)")}<div class="fld">${inp("email", "지메일 — 연결할 계정 이메일(선택)")}<div class="note" data-testid="no-cell-note">실전특강: 이 학기 시간표에 맡은 칸이 하나도 없으면 맡은 반 제한 없이 모든 반을 고칠 수 있습니다.</div></div>${inp("phone", "연락처 (30자까지)", "tel", "010-0000-0000")}
         <label class="fld"><span>과목(쉼표로 구분, 한 과목 20자·10개까지)</span><input data-f="subjects" aria-invalid=${bad("subjects").inv} style=${bad("subjects").st}
           .value=${Array.isArray(f.subjects) ? f.subjects.join(", ") : String(f.subjects ?? "")} @input=${(e: Event) => { f.subjects = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "subjects")}</label>
         <label class="fld full"><span>비고 (500자까지)</span><textarea ${grow()} data-f="memo" aria-invalid=${bad("memo").inv} style=${bad("memo").st}

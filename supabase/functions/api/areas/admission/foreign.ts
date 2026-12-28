@@ -13,11 +13,11 @@ import { log } from "../../lib/audit.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, strIn } from "../../lib/util.ts";
 import { admStudent, AREA, onlyForeignAdm } from "../../lib/admission_scope.ts";
 import { calculateRecordScore, foreignColumns, type ForeignRecord, generateScoreCardsData, scoreForeign, scoreText, SEMS, tieBlank } from "../../lib/admission_foreign.ts";
 import { cleanReport, type ReportOpt } from "../../lib/admission_reporttext.ts";
-import { ownerAsk } from "../../lib/admission_owner.ts";
+import { askCol, ownerAsk } from "../../lib/admission_owner.ts";
 
 /** 총평 다듬기(작업공간 A 와 같은 함수 + 깨진 구역 표시·이름 제목·마크다운 기호까지) */
 export const FO_REPORT: ReportOpt = { strict: true, dropTitle: true, plain: true };
@@ -70,7 +70,7 @@ export default [
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyForeignAdm(ws);
       const s = await admStudent(tx, ws, access!, b.student_id, true);
-      const basis = basisIn(b.basis), report = str(b.report, 20000);
+      const basis = basisIn(b.basis), report = strIn(b.report, 20000, "총평은");
       let fileId: number | null = null;
       if (b.record_file_id != null && b.record_file_id !== "") {
         const n = Number(b.record_file_id);
@@ -100,10 +100,11 @@ export default [
     run: async ({ tx, ws, body: b, access }) => {
       onlyForeignAdm(ws);
       const s = await admStudent(tx, ws, access!, b.student_id);
-      const list = await tx`select d.id::int as id, d.total::float8 as total, d.tb_string, d.alert, d.missing_terms, d.created_at, coalesce(u.name, '') as by_name, d.model <> '' as ai
+      const list = await tx`select d.id::int as id, d.total::float8 as total, d.tb_string, d.alert, d.missing_terms, d.created_at, coalesce(u.name, '') as by_name, d.model <> '' as ai,
+          coalesce((select ${askCol(tx)} from admission.record_files f join people.students s on s.id = f.student_id where f.id = d.record_file_id), false) as owner_ask
         from admission.diagnoses d left join core.users u on u.email = d.created_by
         where d.student_id = ${s.id} and d.engine = 'foreign' and d.status = 'active' order by d.created_at desc, d.id desc`;
-      const rows = list.map((r) => ({ id: r.id as number, total: r.total as number, tb_string: r.tb_string as string, alert: r.alert as boolean, missing_terms: r.missing_terms === true, created_at: r.created_at, by_name: r.by_name as string, ai: r.ai === true, text: scoreText(Number(r.total), String(r.tb_string), r.alert === true) }));
+      const rows = list.map((r) => ({ id: r.id as number, total: r.total as number, tb_string: r.tb_string as string, alert: r.alert as boolean, missing_terms: r.missing_terms === true, created_at: r.created_at, by_name: r.by_name as string, ai: r.ai === true, owner_ask: r.owner_ask === true, text: scoreText(Number(r.total), String(r.tb_string), r.alert === true) }));
       if (!rows.length) return { ok: true, list: [], basis: null };
       const want = b.diagnosis_id ? Number(b.diagnosis_id) : rows[0].id;
       if (!rows.some((x) => x.id === want)) fail("채점 결과를 찾지 못했습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");

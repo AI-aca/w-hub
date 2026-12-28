@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
+import { checkCol } from "./check_col";
 import { apiCall, openAs, settled, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 
@@ -61,14 +62,24 @@ test("작업공간 B: 화면에서 총평을 저장 → 목록의 칩은 '주의
   await page.locator(".card[aria-label='총평']").scrollIntoViewIfNeeded();
   await shot(page, "1_화면의_총평");
   await page.goto("/#/yonsei/record");
-  await expect(page.locator(".content tbody tr").filter({ hasText: "가상총평" }).locator(".chip.bad"), "목록 점수 옆 칩의 글자").toHaveText("주의", LOAD);
+  const tr = page.locator(".content tbody tr").filter({ hasText: "가상총평" });
+  await expect(tr.locator(".chip.bad"), "목록 '확인' 칸 칩의 글자").toHaveText("주의", LOAD);
+  if (!BEFORE) await checkCol(page, tr, "생기부 점수", "주의");
   await shot(page, "2_목록의_칩");
+  await page.setViewportSize({ width: 1280, height: 897 });
+  if (!BEFORE) await checkCol(page, tr, "생기부 점수", "주의");
+  await shot(page, "2_목록의_칩_1280");
+  await page.setViewportSize(WIDE);
+  await page.getByRole("group", { name: "빠른 거름" }).getByRole("button", { name: /^주의/ }).click();
+  await expect(page.locator(".content table.t tbody tr"), "거름 '주의'는 그대로").toHaveCount(1);
+  await expect(tr).toHaveCount(1);
+  await page.getByRole("group", { name: "빠른 거름" }).getByRole("button", { name: /^전체/ }).click();
   await rules(page, "B 이하가 있다는 뜻", "3_규칙글_B");
   if (!BEFORE) {
     await page.locator("header.top").getByRole("button", { name: "사용 안내" }).click();
     const d = page.locator("dialog[open][aria-label='사용 안내']");
     await d.getByRole("tab", { name: "규칙 · 셈 설명", exact: true }).click();
-    await expect(d).toContainText("점수 옆의 '주의'는 영어 또는 국어·사회에 B 이하가 있다는 뜻입니다.");
+    await expect(d).toContainText("'확인' 칸의 '주의'는 영어 또는 국어·사회에 B 이하가 있다는 뜻입니다.");
     await page.keyboard.press("Escape");
   }
   // 백업 파일을 받아 '진단' 시트를 연다

@@ -4,6 +4,7 @@ import { html, nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { ask, errMsg, every, hm, inBackground, loopAlive, openChoice } from "../../shared/ui/ui";
 import type { Job } from "./state";
+import { josa } from "../../shared/core/josa";
 
 /** 다시 그리기(화면이 그릴 때마다 app.redraw 로 맞춘다) */
 export const flow = { redraw: (): void => {} };
@@ -38,12 +39,12 @@ export async function retry<T>(fn: () => Promise<T>, what: string, logs: LogLine
 }
 /** 작업이 끝날 때까지 3초마다 진행 확인(이 물음이 다음 단계를 연다). 진행 중 단계 글자를 onStep 으로 알린다.
  *  action = 생기부 작업(admJobGet) · 합격 사례 작업(admExJobGet) */
-export async function waitJob(id: string, onStep: (j: Job) => void, action = "admJobGet"): Promise<Job> {
+export async function waitJob(id: string, onStep: (j: Job) => void, action = "admJobGet", ws = ""): Promise<Job> {
   let bad = 0;
   for (;;) {
     let j: Job;
     // 진행 확인은 배경 요청: 화면을 그리며 이어 돌릴 때(쉬던 작업 이어 보기) 방금 누른 링크·단추의 요청으로 잡히면 작업 확인(저장 동작)이 그것을 다시 누름 막음으로 묶었다
-    try { j = (await inBackground(() => api<{ job: Job }>(action, { job_id: id }))).job; bad = 0; } catch (e) {
+    try { j = (await inBackground(() => api<{ job: Job }>(action, { ...(ws ? { ws } : {}), job_id: id }))).job; bad = 0; } catch (e) {
       if (++bad >= 4 || !(e instanceof ApiError && (e.status === 0 || e.status >= 500))) throw e;
       await sleep(3000); continue;
     }
@@ -69,7 +70,7 @@ export const logBox = (logs: LogLine[], name: string, title = "진행 로그") =
 /** 중지(원본 stopFlow): 진행 중인 건은 끝까지 마치고, 시작 전인 건은 건너뛴다 */
 export async function stopFlow(what: string, a: { run: string[]; wait: number; done: number }, setFlag: () => void, logs: LogLine[]): Promise<void> {
   const names = a.run.slice(0, 6).join(", ") + (a.run.length > 6 ? " 외 " + (a.run.length - 6) + "건" : "");
-  const msg = `${what}을(를) 중지할까요? 지금 진행 중: ${a.run.length}건${a.run.length ? " (" + names + ")" : ""} · 시작 전: ${a.wait}건 · 이미 끝난 건: ${a.done}건. ` +
+  const msg = `${josa(what, "을")} 중지할까요? 지금 진행 중: ${a.run.length}건${a.run.length ? " (" + names + ")" : ""} · 시작 전: ${a.wait}건 · 이미 끝난 건: ${a.done}건. ` +
     "진행 중인 건은 끝까지 마치고 멈추기 때문에 최대 몇 분 걸릴 수 있습니다. 시작 전인 건은 건너뛰며, 건너뛴 건은 목록에 남아 나중에 다시 골라 진행할 수 있습니다. 목록은 초기화되지 않습니다.";
   if (!await ask("중지", msg, "중지하기")) return;
   setFlag();

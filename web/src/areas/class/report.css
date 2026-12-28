@@ -1,8 +1,14 @@
-.rp-page .rp-dense table.t :is(th,td){height:28px;padding-top:var(--sp-hair);padding-bottom:var(--sp-hair)}
+/* 11월 진단 2쪽(성적표 · 지원 가능 영재학교 · 실행 계획 셋): 28px 줄에서는 일곱 과목 · 여덟 학교일 때 131px 넘쳐 셋째 계획이 잘렸다(12-29). 고쳐 쓴 계획이 몇 줄 길어질 자리까지 둔다 */
+.rp-page .rp-dense table.t :is(th,td){height:22px;padding-top:0;padding-bottom:0;line-height:1.25}
+.rp-page .rp-dense table.t .chip{padding-top:0;padding-bottom:0;line-height:1.45}
 /* 종이 모의고사 표(회차 × 원점수·평균·상위 % — 3회차면 10칸): 칸 양옆 4px 로 좁혀 A4 종이 폭 안에(리눅스 글꼴에서 8px 로는 17px 넘침, PR 388 CI) */
 .rp-page table.rk :is(th,td){padding-left:var(--sp-1);padding-right:var(--sp-1)}
-.rp-page .rp-dense p.note{margin:var(--sp-1) 0;line-height:1.45}
+.rp-page .rp-dense p.note{margin:var(--sp-hair) 0;line-height:1.25}
 .rp-page .rp-dense .rp-plan .pl .pd p{line-height:1.45}
+/* 학기 리포트 2쪽(성적표 · 지원 가능 영재학교 · 과목별 성취 — 끝 그림이 있는 쪽): 과목 일곱 · 여덟 학교면 표만 22줄이라 줄을 촘촘히. 46px 줄에서는 296px 넘쳐 그림이 통째로 잘렸다(12-29) */
+.rp-page:has(.rp-card.fill) table.t :is(th,td){height:24px;padding-top:0;padding-bottom:0;line-height:1.25}
+.rp-page:has(.rp-card.fill) table.t .chip{padding-top:0;padding-bottom:0;line-height:1.45}
+.rp-page:has(.rp-card.fill) p.note{margin:0;line-height:1.25}
 
 /* 결과지 공통 모양(화면_기준 4-1 '같은 구실이면 같은 모양'). 뼈대 규칙(rp-*)은 app.css, 여기는 종이 안에서만 덮는다. 색 = print.css 결과지 색 한 벌 */
 .rp-page{--accent:var(--p-me);--chart-1:var(--p-me);--chart-2:var(--p-avg-grp);--chart-4:var(--p-goal);--chart-cut-ink:var(--p-yellow-1);--cht-band:var(--p-gray-4)}
@@ -13,6 +19,7 @@
 .rp-page .rp-kpi>div{background:none;border:0;border-left:1px solid var(--p-line);border-radius:0;padding:0 var(--sp-3)}
 .rp-page .rp-kpi>div:first-child{border-left:0;padding-left:0}
 .rp-page .rp-kpi b{font-size:var(--fs-xxl);line-height:1.25;color:var(--p-head)}
+.rp-page .rp-kpi b.none{font-size:var(--fs-l);color:var(--p-ink)}
 .rp-page .rp-kpi em.p{color:var(--p-me)}
 .rp-page .rp-kpi em.n{color:var(--p-yellow-1)}
 .rp-page .rp-h .dot,.rp-page .rp-plan .pl .pn{background:var(--p-band);color:var(--p-accent)}
@@ -29,6 +36,7 @@
 /* 실행 계획: 상자 없이 가는 선으로 나눈다 */
 .rp-page .rp-plan{gap:0}
 .rp-page .rp-plan .pl{border:0;border-top:1px solid var(--p-line2);border-radius:0;padding:var(--sp-3) var(--sp-1)}
+.rp-page .rp-dense .rp-plan .pl{padding-top:var(--sp-1);padding-bottom:var(--sp-1);row-gap:var(--sp-hair)}
 .rp-page .rp-plan .pl .pg{display:block;background:none;padding:0} /* display: 홈 화면의 .pg(판)가 새어 들어와 '목표'가 따로 한 줄을 차지하던 것 */
 .rp-page .rp-plan .pl .pg span{display:inline-block;min-width:34px;margin-right:var(--sp-1);color:var(--accent)}
 .rp-lg{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--sp-1) var(--sp-3);font-size:var(--fs-s);color:var(--p-ink)}

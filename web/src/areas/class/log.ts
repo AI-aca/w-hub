@@ -6,15 +6,15 @@
 //  ④ 충돌 창([내 값으로 바꾸기][그대로 두기]) · 담당 강사 403 not_mine 쉬운 안내(saveErr) — 화면마다 따로 만들지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
-import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, netDown, sayHeld, serverErr } from "../../shared/ui/cell_queue";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import { refused, saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, hm, toast } from "../../shared/ui/ui";
+import { ask, bandSaid, errMsg, hm, toast } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { saving, track } from "./busy";
-import { S } from "./state";
+import { type At, atName, hereAt, moves, S } from "./state";
 
 // ---- ④ 오류 말 · 충돌 창 ----
 export const NOT_MINE = "담당하신 반·과목의 칸만 고칠 수 있습니다. 다른 반 칸은 그 반 담당 선생님이나 실전특강 관리 선생님께 요청하세요.";
@@ -33,14 +33,18 @@ export const conflictAsk = (what: string, theirs: string, mine: string): Promise
 /** 칸 하나. key = 화면:대상:칸(같은 칸은 차례로), label = 충돌 창·알림에 쓸 이름(예: '김하나 대수'), raw = 보낼 값 글, before = from */
 export interface CellJob extends Held {
   app: App;
+  /** 고친 때의 과정 · 학기(틀110). 주지 않으면 cellSave 를 부른 때 */
+  at: At;
   /** 저장 표시를 보일 화면 키(다른 화면으로 옮기면 '저장됨'은 지운다) */
   screen: string;
-  /** 서버에 보낸다(from = 고치기 전 값). 저장되면 { value: 서버가 저장한 값 }, 그사이 다른 분이 바꿨으면 { conflict: 지금 값 } */
-  put: (from: unknown) => Promise<{ value: unknown } | { conflict: unknown }>;
+  /** 서버에 보낸다(from = 고치기 전 값, at = 고친 때의 과정 · 학기 — 여기서 S.termId · S.courseId 를 읽지 않는다). 저장되면 { value: 서버가 저장한 값 }, 그사이 다른 분이 바꿨으면 { conflict: 지금 값 } */
+  put: (from: unknown, at: At) => Promise<{ value: unknown } | { conflict: unknown }>;
   /** 값 → 사람이 읽는 글(충돌 창). raw(글)도 받는다 */
   show: (v: unknown) => string;
   /** 화면 자료에 그 칸의 지금 값을 넣는다(충돌 때 다른 분 값으로) */
   set?: (v: unknown) => void;
+  /** 고친 뒤 학기를 옮긴 적이 있는 저장이 끝남: 돌아온 화면은 그사이 새로 받은 자료(저장 전 값)일 수 있으니, 그 자료를 보고 있으면 다시 받는다 */
+  again?: (at: At) => void;
   /** 저장 끝: 보관 글 정리(성공 · 더 새 값이 있어 건너뜀) */
   ok?: () => void;
   /** 버림(서버가 거절 · 충돌): 보관 글을 버려 칸이 서버 값으로 보이게. sent 가 오면 그 글일 때만(보내는 사이 더 쓴 글은 남김) */
@@ -58,6 +62,13 @@ interface Kept { raw: string; why: string; label: string; screen: string; before
 const KEPT = new Map<string, Kept>();
 token.onChange(() => KEPT.clear()); // 앞 사람 글이 뒷사람에게 보이지 않게
 const keepText = (q: Pick<CellJob, "key" | "raw" | "label" | "screen" | "before">, why: string) => KEPT.set(q.key, { raw: q.raw, why, label: q.label, screen: q.screen, before: q.before });
+/** 거절을 알린 글(칸 → 알림 글): 그 칸이 다시 저장되면 빨간 알림(창 안 오류 줄도)을 접는다 — 저장됐는데 '저장 안 됨' 알림이 남지 않게(틀102) */
+const SAID = new Map<string, string>();
+function said(key: string): void {
+  const m = SAID.get(key);
+  SAID.delete(key);
+  if (m && ![...SAID.values()].includes(m)) bandSaid(m); // 같은 글로 거절된 다른 칸이 아직 있으면 남긴다
+}
 const UI = { pend: 0, saved: "", failed: false, on: "" };
 /** 충돌 창으로 묻는 중인 칸: 저장 실패로 세지 않는다. 고르기 전 머리의 '저장 안 됨'은 공용(save_state.ts)이 보이고, 고른 뒤 conflict() 가 표시를 정함 */
 const asking = new WeakSet<CellJob>();
@@ -66,9 +77,11 @@ const now = () => hm(new Date().toISOString());
 const Q = cellQueue<CellJob>({
   what: "실전특강",
   put: async (q) => {
-    const r = await q.put(q.before);
+    const r = await q.put(q.before, q.at);
+    if (q.at.n !== moves.n) q.again?.(q.at);
     if ("conflict" in r) throw new Conflict(r.conflict);
     q.ok?.();
+    said(q.key);
     const k = KEPT.get(q.key); // 보내는 사이 새로 쓴 글이 확인에 걸려 남아 있으면, 그 글의 '고치기 전 값'은 방금 저장한 값
     if (k) k.before = r.value;
     return r.value;
@@ -76,7 +89,7 @@ const Q = cellQueue<CellJob>({
   // 로그인 · 작업공간이 바뀜(e 없음)과 충돌(창에서 고름)은 버린다. 그 밖의 거절은 긴 글 칸이면 쓴 글을 남긴다
   dropped: (q, e) => {
     if (!q.keep || e === undefined || e instanceof Conflict) { q.drop?.(); return; }
-    if (!KEPT.has(q.key)) keepText(q, saveErr(e));
+    if (!KEPT.has(q.key)) { keepText(q, saveErr(e)); SAID.set(q.key, saveErr(e)); }
     q.drop?.(q.raw);
   },
   skipped: (q) => q.ok?.(),
@@ -103,25 +116,28 @@ async function retryNow(app: App): Promise<void> { await Q.retryNow(); status();
 async function conflict(q: CellJob, theirs: unknown): Promise<void> {
   q.set?.(theirs);
   q.app.redraw();
-  const mine = await conflictAsk(q.label, q.show(theirs), q.show(q.raw));
+  const mine = await conflictAsk(atName(q.at) + q.label, q.show(theirs), q.show(q.raw));
   if (mine) { await cellSave({ ...q, before: theirs }); return; }
-  if (Q.size) status(); else { UI.failed = false; UI.saved = ""; toast(`${q.label}: 다른 분 값을 그대로 두었습니다.`); }
+  if (Q.size) status(); else { UI.failed = false; UI.saved = ""; toast(`${atName(q.at)}${q.label}: 다른 분 값을 그대로 두었습니다.`); }
   q.app.redraw();
 }
 
 /** 칸 하나 저장(같은 칸은 차례로). before 는 이 칸에 보내는 중인 값이 있으면 그 값의 before 를 이어받는다(내 앞 저장이 성공하면 cellQueue 가 새 값으로 넘김) */
-export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" | "stuck">): Promise<void> {
+export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" | "stuck" | "at"> & { at?: At }): Promise<void> {
+  const at = j.at ?? hereAt();
   const old = KEPT.get(j.key), before = Q.current(j.key)?.before ?? (old ? old.before : j.before);
   const why = j.check?.(j.raw);
   if (why) {
     keepText({ ...j, before }, why);
     j.drop?.(j.raw);
+    said(j.key); // 앞서 넘긴 알림(글자 수만 다름)이 쌓이지 않게
+    SAID.set(j.key, `${j.label} 저장 안 됨: ${why}`);
     toast(`${j.label} 저장 안 됨: ${why}`, "bad");
     j.app.redraw();
     return;
   }
   KEPT.delete(j.key);
-  const q: CellJob = { ...j, before, ...Q.stamp(), exam: S.courseId, fails: 0 };
+  const q: CellJob = { ...j, before, ...Q.stamp(), at, exam: at.course, fails: 0 };
   UI.pend++; UI.on = j.screen; j.app.redraw();
   try {
     const s = await track(Q.send(q));
@@ -135,12 +151,24 @@ export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" 
 }
 /** 저장하지 못한 칸의 값(못 보내 보관 중 · 거절됐지만 남긴 긴 글): 화면이 서버 값 대신 이것을 보인다 */
 export const heldRaw = (key: string): string | undefined => KEPT.get(key)?.raw ?? Q.get(key)?.raw;
+/** heldRaw 에 더해 지금 보내는 중인 값까지 — 닫으면 쓰던 글을 잊는 창의 칸이 쓴다. 저장 중에 닫았다 열면 앞 값이 보여, 그 뒤에 이어 쓴 글이 먼저 쓴 글을 말없이 덮었다(틀101) */
+export const liveRaw = (key: string): string | undefined => heldRaw(key) ?? Q.current(key)?.raw;
 /** 저장하지 못한 값이 있는 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
 export const heldInv = (key: string) => (KEPT.has(key) || Q.has(key) ? "true" : nothing);
-/** 거절된 글을 남긴 칸의 까닭(칸 아래 '저장 안 됨' 글) */
-export const keptWhy = (key: string): string => KEPT.get(key)?.why ?? "";
+/** 거절된 글을 남긴 칸 아래의 '저장 안 됨' 글(까닭) */
+export const keptNote = (key: string): TemplateResult | typeof nothing => {
+  const why = KEPT.get(key)?.why;
+  return why ? html`<span class="note" style="display:block;white-space:normal;text-align:left;color:var(--bad)" data-testid="kept-why">저장 안 됨 · ${why}</span>` : nothing;
+};
+/** 이 열쇠로 시작하는 칸에 남긴 글이 있는가(창을 닫을 때 묻기) · 버리기(물음에서 버림) */
+export const keptIn = (...at: string[]): boolean => [...KEPT.keys()].some((k) => at.some((a) => k.startsWith(a)));
+export const dropKept = (...at: string[]): void => { for (const k of [...KEPT.keys()]) if (at.some((a) => k.startsWith(a))) KEPT.delete(k); };
 /** 그 칸을 보내는 중인가(보관 중인 칸은 빼고) — 칸에 '저장 중' 표시 */
 export const sendingCell = (key: string): boolean => !!Q.current(key) && !Q.has(key);
+
+/** 연결 끊김 · 서버 오류로 실패한 [저장]의 까닭(화면 → 알림 글): 그 화면에서 다시 눌러 답이 오면 앞 알림을 접는다 — 저장됐는데 '연결하지 못했습니다'가 남지 않게 */
+const LOST = new Map<string, string>();
+const lostDone = (screen: string): void => { const m = LOST.get(screen); LOST.delete(screen); if (m) bandSaid(m); };
 
 /** 한 번에 보내는 저장(창 안 [저장]·묶음). 실패하면 저장 표시가 '저장 안 됨'이 되고 오류를 그대로 던진다(창은 열어 두어 쓴 값이 남음).
  *  서버가 200 { conflict: true } 로 답하면 저장되지 않은 것이므로 '저장됨'으로 보이지 않는다(부른 쪽이 충돌 창).
@@ -149,10 +177,13 @@ export async function saveOnce<T>(app: App, screen: string, fn: () => Promise<T>
   UI.pend++; UI.on = screen; app.redraw();
   try {
     const r = await track(fn());
+    lostDone(screen);
     if ((r as { conflict?: boolean } | null)?.conflict) { UI.saved = ""; UI.failed = false; } else { UI.saved = `저장됨 ${now()}`; UI.failed = false; }
     return r;
   } catch (e) {
     const blocked = press && refused(e);
+    lostDone(screen);
+    if (netDown(e) || serverErr(e)) LOST.set(screen, errMsg(e));
     UI.failed = !blocked; UI.saved = blocked ? "" : saveErr(e);
     throw e;
   } finally { UI.pend--; status(); app.redraw(); }

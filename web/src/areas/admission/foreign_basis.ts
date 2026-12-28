@@ -30,10 +30,11 @@ import { foRecordCard } from "./foreign_record";
 import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
 import { noPic } from "./nopic";
-import { askNote } from "./owner";
+import { askChip, askNote } from "./owner";
+import { josa } from "../../shared/core/josa";
 
 interface Card { key: string; range: string; title: string; quote: string[]; max?: number; desc?: string; score?: number }
-interface Hist { id: number; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; created_at: string; by_name: string; text: string; ai?: boolean }
+interface Hist { id: number; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; created_at: string; by_name: string; text: string; ai?: boolean; owner_ask?: boolean }
 type Grades = Record<string, string>;
 interface Input { englishGrades?: Grades; koreanGrades?: Grades; socialGrades?: Grades; attendance?: Record<string, number>; schoolViolence?: string }
 interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; created_at: string; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; owner_ask?: boolean; cards: Card[]; input?: Input; report: string } }
@@ -174,9 +175,10 @@ function histCard(app: App, id: string): TemplateResult {
   const list = B.data!.list, on = B.data!.basis?.id;
   if (!list.length) return html`${nothing}`;
   return html`<div class="card" style="margin-bottom:12px" aria-label="점수 기록"><div class="ch"><h3>점수 기록</h3></div>
-    <div class="tbox rec-t"><table class="t"><thead><tr><th>일시</th><th>점수</th><th>넣은 사람</th></tr></thead><tbody>
+    <div class="tbox rec-t"><table class="t"><thead><tr><th>일시</th><th>점수</th><th>확인</th><th>넣은 사람</th></tr></thead><tbody>
       ${list.map((h) => html`<tr class=${h.id === on ? "on" : ""}>
-        <td><button class="lnk" data-act="fo-hist" aria-pressed=${h.id === on ? "true" : "false"} aria-label=${`${ymdhm(h.created_at)} 점수 근거 보기`} @click=${() => load(app, id, h.id)}>${dtcell(h.created_at)}</button></td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${noPic(h.text)}</span></b>${h.alert ? html` ${ALERT}` : nothing}</td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 진단</span>` : nothing}${h.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}</td></tr>`)}
+        <td><button class="lnk" data-act="fo-hist" aria-pressed=${h.id === on ? "true" : "false"} aria-label=${`${ymdhm(h.created_at)} 점수 근거 보기`} @click=${() => load(app, id, h.id)}>${dtcell(h.created_at)}</button></td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${noPic(h.text)}</span></b></td>
+        <td>${h.owner_ask ? askChip() : nothing}${h.owner_ask && h.alert ? " " : nothing}${h.alert ? ALERT : nothing}${h.owner_ask || h.alert ? nothing : html`<span class="note">-</span>`}</td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 진단</span>` : nothing}${h.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}</td></tr>`)}
     </tbody></table></div></div>`;
 }
 
@@ -195,9 +197,9 @@ function formCard(app: App, id: string): TemplateResult {
       ${ATT.map(([k, ko]) => html`<label class="fld"><span>${ko}(회)</span><input type="number" min="0" max="365" aria-label=${ko} .value=${live(f.att[k])}
         @input=${(e: Event) => { f.att[k] = (e.target as HTMLInputElement).value; touch(); }}></label>`)}</div>
     <label class="fld" style="margin-top:10px"><span>학폭 등 특기사항(점수에는 넣지 않음, 없으면 비움)</span>
-      <textarea ${grow()} class="adm-ta" aria-label="학폭 등 특기사항" maxlength="2000" .value=${live(f.sv)} @input=${(e: Event) => { f.sv = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
+      <textarea ${grow()} class="adm-ta" aria-label="학폭 등 특기사항" data-max="2000" .value=${live(f.sv)} @input=${(e: Event) => { f.sv = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
     <label class="fld" style="margin-top:10px"><span>총평(선택)</span><div class="note">열람 권한 이상 모두 읽습니다. AI 진단이면 AI 가 쓴 총평입니다.</div>
-      <textarea ${grow()} class="adm-ta adm-ta4" aria-label="총평" maxlength="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
+      <textarea ${grow()} class="adm-ta adm-ta4" aria-label="총평" data-max="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
   </div></div>`;
 }
 
@@ -212,7 +214,7 @@ async function save(app: App, id: string): Promise<void> {
     const seen = B.data?.list[0]?.id ?? 0, now = await api<Resp>("admForeignGet", { student_id: id });
     const top = now.list[0];
     if (gone()) { toast("다른 학생으로 옮겨 앞 학생의 점수는 저장하지 않았습니다.", "bad"); return; }
-    if ((top?.id ?? 0) !== seen && !(await ask("다른 점수 기록이 있습니다", `이 화면을 연 뒤 ${top?.by_name || "다른 분"}이(가) 새로 점수를 넣었습니다(${top?.text ?? ""}). 내 입력으로 새 점수를 저장할까요? [취소]를 누르면 내 입력은 칸에 그대로 남습니다.`, "내 입력으로 저장"))) {
+    if ((top?.id ?? 0) !== seen && !(await ask("다른 점수 기록이 있습니다", `이 화면을 연 뒤 ${josa(top?.by_name || "다른 분", "이")} 새로 점수를 넣었습니다(${top?.text ?? ""}). 내 입력으로 새 점수를 저장할까요? [취소]를 누르면 내 입력은 칸에 그대로 남습니다.`, "내 입력으로 저장"))) {
       if (!gone()) B.st = "";
       return;
     }

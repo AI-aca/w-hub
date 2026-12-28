@@ -12,6 +12,7 @@ import { guardLeave } from "../../shared/ui/dialog";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import { type App, can } from "../../shell/app";
+import { josa } from "../../shared/core/josa";
 
 /** 학급을 더하는 곳 — '학급 목록' 탭은 문제은행 관리 권한에만 있다(view.ts tabsOk.classes). 탭이 없는 분에게는 누가 하는지 */
 const addClass = (app: App): string => can(app, "bank", "admin") ? "학급은 ‘학급 목록’ 탭에서 추가합니다." : "학급은 문제은행 관리 권한 선생님이 추가합니다.";
@@ -86,7 +87,7 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
     C.edit.set(cls, n); app.redraw();
   };
   const undo = (cls: string, cur: Vals) => { const x = C.note.get(cls); if (!x) return; C.edit ??= new Map(); C.edit.set(cls, { ...cur, total: x.old }); C.note.delete(cls); app.redraw(); };
-  const tnote = (cls: string, cur: Vals) => { const x = C.note.get(cls); return x ? html`<small class="diag-tnote" role="status" data-testid="diag-avg-tnote">Total 을 영역 합 ${x.sum || "빈 칸"}(으)로 바꿨습니다
+  const tnote = (cls: string, cur: Vals) => { const x = C.note.get(cls); return x ? html`<small class="diag-tnote" role="status" data-testid="diag-avg-tnote">Total 을 영역 합 ${josa(x.sum || "빈 칸", "으로")} 바꿨습니다
     <button class="btn sm" data-testid="diag-avg-tundo" @click=${() => undo(cls, cur)}>되돌리기</button></small>` : nothing; };
   const th = (k: K | "class", l: string) => html`<th class=${k === "class" ? "l sort" : "sort"} data-testid=${`diag-avg-sort-${k}`} @click=${() => { sortBy(k, rows); app.redraw(); }}>${l}${C.sort === k ? html` <span class="sort-ar">${C.desc ? "▼" : "▲"}</span>` : nothing}</th>`;
   const real = (cls: string, k: K) => { const x = d.real[`${C.grade}|${cls}`]; return html`<span class="diag-real">실제 ${x ? Number(x[k]).toFixed(1) : "-"}</span>`; };

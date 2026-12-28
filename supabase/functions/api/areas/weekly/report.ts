@@ -1,6 +1,7 @@
 // 커트라인·1지망·학생 리포트·모의고사 성적표·엑셀 백업 (성적·주말반 권한). 계산 규칙은 lib/weekly_admit.ts, lib/weekly_report.ts(참고사이트와 같음, 문서 50).
 // 커트라인 = 학기 × 모의 회차 × 그룹, 1·2지망 = 수강 등록 줄, 리포트 총평 = 학기 × 학생 × 차수(고친 문안만 저장).
 import type { Tx } from "../../lib/db.ts";
+import { sameNames, tagged } from "../../lib/same_name.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
@@ -8,7 +9,7 @@ import { fail, numIn, numMsg, numOpt, numVal, str, uuidIn } from "../../lib/util
 import { type Adm, GROUPS, isSchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
 import { latestWin, termPeriods } from "../../lib/report_periods.ts";
 import { novData } from "../class/report_more.ts";
-import { actionPlan, chartNote, fuSummary, hwLetter, mockTable, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
+import { actionPlan, chartNote, f1, fuSummary, hwLetter, mockTable, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
 import { mean, pointsOf, testWord } from "../../lib/weekly_eval.ts";
 import { round1 } from "../../lib/round1.ts";
 import { skipNotes } from "../../lib/class_mock.ts";
@@ -71,6 +72,7 @@ export default [
       const saved = new Map((await tx`select student_id, body from class.reports where term_id = ${t.id} and k = ${k}`).map((x) => [x.student_id as string, x.body as string]));
       const tch = await tchOf(tx, t.id, classId);
       const dateOf = (m: number) => W.rounds.find((y) => y.round === m)?.label ?? "";
+      const anyWeek = d.rows.some((r) => !d.noWeek.has(r.student_id)); // 반에 주간 기록이 하나라도 있음(없으면 반 평균도 적지 않음)
       const st = d.st, tw = testWord(d.rules), byCount = d.rules.act_mode === "count", per = pointsOf(d.rules.points).act;
       // 빈 회(그래프 · 성적표 · 설명 글): 반이 본 회인데 이 학생 점수가 셈에 없는 회 = 결시, 그 회를 학생 상세에서 뺐으면 '뺌', 시험 날 휴회 중이었으면 '휴회'(평가 화면 학생 상세 회차 표와 같은 뜻)
       const roundOfMock = new Map(W.rounds.map((x) => [x.id, x.round]));
@@ -111,14 +113,15 @@ export default [
           mock: mockTable(r, a, b, W.partSubjects, W.statsOf, dateOf, RR), ...(gapR.length ? { mockGap: gapR } : {}),
           adm: r.adm, rec: rec ? { gname: rec.gname, pv: rec.pv } : null, hopeG: [schoolOf(r.hope1), schoolOf(r.hope2)],
           bars: d.subjects.filter((s) => r.sub[s.id] != null).map((s) => ({ name: s.name, v: r.sub[s.id], avg: st.sub[s.id] ?? null })),
-          habit: {
-            att: r.agg.att, attAvg: st.att, hw: r.agg.hw, hwAvg: st.hw, hwL: hwLetter(r.agg.hw), act: r.agg.act, actAvg: st.act, test: r.agg.test, testAvg: st.test,
-            ntM: r.ntM, ntMAvg: st.ntM, ntS: r.ntS, ntSAvg: st.ntS,
-          },
+          habit: ((no, avg) => ({ // 주간 기록이 하나도 없는 학생은 모든 칸이 빈 값('기록 없음') — 0.0 · 0회로 적지 않는다
+            att: no ? null : r.agg.att, attAvg: avg(st.att), hw: no ? null : r.agg.hw, hwAvg: avg(st.hw), hwL: hwLetter(r.agg.hw), act: no ? null : r.agg.act, actAvg: avg(st.act),
+            test: no ? null : r.agg.test, testAvg: avg(st.test), ntM: no ? null : r.ntM, ntMAvg: avg(st.ntM), ntS: no ? null : r.ntS, ntSAvg: avg(st.ntS),
+          }))(d.noWeek.has(r.student_id), (v: number | null) => anyWeek ? v : null),
           // 옮겨 온 횟수가 있는 과목만(출결 · 교재 · 태도 점수에 이미 더해져 있음 — 따로 밝힌다)
           ...((xs) => (xs.length ? { carried: xs } : {}))(d.subjects.flatMap((s) => { const c = r.comp[s.id]?.car; return c ? [{ name: s.name, ...c }] : []; })),
           care: fuSummary(r.student_id, k, wins, follows),
-          plan: actionPlan(r, st, r.adm, d.subjects, r.hope1, tch, { tw, byCount, per }),
+          // 주간 기록이 없어 최종 종합이 비면 '최종 종합 - 이상 유지'가 되므로 이 기간 모의고사 평균으로(11월 진단과 같은 꼴)
+          plan: actionPlan(r, st, r.adm, d.subjects, r.hope1, tch, { tw, byCount, per, keep: r.final == null ? `${EV} 종합 ${f1(pm("comp"))}점 이상 유지` : undefined }),
         });
       }
       return {
@@ -132,7 +135,7 @@ export default [
   defineAction({
     name: "reportTextSave", who: { area: "scores_weekly", need: "editor" },
     // from(새 화면, 칸 자동 저장 — 없어도 됨): 화면이 보던 저장된 총평(저장본이 없으면 ""). 그사이 바뀌었으면 쓰지 않고 200 { conflict, body, saved }.
-    //   from 을 보내는 길에서는 담당 강사(편집까지 + 강사 연결)가 맡은 반 학생만 고친다(403 not_mine). from 이 없으면 전과 같다.
+    //   담당 강사(편집까지 + 강사 연결)는 맡은 반 학생만 고친다(403 not_mine — from 이 있든 없든, 총괄 결정 12-28).
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
       const sid = uuidIn(body.student_id, "학생"), k = numIn(body.k, "차수", 0);
@@ -140,7 +143,8 @@ export default [
       const [en] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!en) fail("이 과정의 학생이 아닙니다.");
       const cell = "from" in body;
-      if (cell) { const sc = await teacherScope(tx, ws, me, access, { term_id: t.id }); if (sc) mustOwn(en.class_id != null && sc.classes.has(en.class_id)); }
+      const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
+      if (sc) mustOwn(en.class_id != null && sc.classes.has(en.class_id));
       await tx`select pg_advisory_xact_lock(hashtext(${`weekly-report|${t.id}|${sid}|${k}`}))`;
       const [had] = await tx`select body from class.reports where term_id = ${t.id} and student_id = ${sid} and k = ${k}`;
       const cur = had ? String(had.body) : "";
@@ -193,7 +197,7 @@ export default [
   /** 1·2지망 저장(입력 권한). 목록에 있는 학교이거나 빈 값. */
   defineAction({
     name: "hopeSave", who: { area: "scores_weekly", need: "editor" },
-    // from(새 화면 — 없어도 됨): 보던 값과 지금 값이 다르면 쓰지 않고 200 { conflict, value(지금 값) }. from 길에서는 담당 강사가 맡은 반 학생만(403 not_mine)
+    // from(새 화면 — 없어도 됨): 보던 값과 지금 값이 다르면 쓰지 않고 200 { conflict, value(지금 값) }. 담당 강사는 맡은 반 학생만(403 not_mine — from 이 있든 없든)
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
       const sid = uuidIn(body.student_id, "학생"), f = str(body.field, 6);
@@ -203,9 +207,9 @@ export default [
       const [en] = await tx`select hope1, hope2, class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid} for update`;
       if (!en) fail("이 과정의 학생이 아닙니다.");
       const cur = String(en[f] ?? "");
+      const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
+      if (sc) mustOwn(en.class_id != null && sc.classes.has(en.class_id));
       if ("from" in body) {
-        const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
-        if (sc) mustOwn(en.class_id != null && sc.classes.has(en.class_id));
         if (cur === v) return { ok: true, value: cur };
         if (cur !== str(body.from, 40)) return { ok: true, conflict: true, value: cur };
       }
@@ -272,17 +276,18 @@ export default [
       const stu = await tx`select e.student_id, s.name, s.name_no, k.name as class_name, c.name as center, s.school_name, s.entry_year, e.hope1, e.hope2, e.note, e.status
                            from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
                            left join org.centers c on c.id = s.center_id where e.course_id = ${t.course_id} and e.status in ('active', 'paused') order by s.name, s.name_no`;
-      const records = await tx`select s.on_date::text as on_date, s.week_label, k.name as class_name, st.name as student, st.name_no, c.subject_id::int as subject_id,
+      const records = await tx`select s.on_date::text as on_date, s.week_label, k.name as class_name, r.student_id::text as student_id, st.name as student, c.subject_id::int as subject_id,
                                       r.att, r.book, r.beh, r.nt, r.hw, r.act_g, r.act, r.test
                                from class.records r join class.sessions s on s.id = r.session_id
                                join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
                                join class.classes k on k.id = r.class_id join people.students st on st.id = r.student_id
                                where s.term_id = ${t.id} order by s.on_date, s.start_t, k.sort, st.name, st.name_no, c.subject_id`;
-      const reviews = await tx`select v.no::int as no, v.subject_id::int as subject_id, st.name as student, st.name_no, v.score::float as score, v.state, v.class_id::int as class_id
+      const reviews = await tx`select v.no::int as no, v.subject_id::int as subject_id, v.student_id::text as student_id, st.name as student, v.score::float as score, v.state, v.class_id::int as class_id
                                from class.review_scores v join people.students st on st.id = v.student_id
                                where v.term_id = ${t.id} order by v.subject_id, st.name, st.name_no, v.no`;
       const num = (v: unknown) => v == null ? "" : Number(v);
-      const nameOf = (sid: string) => { const n = W.names.get(sid); return n ? (n.name_no ? `${n.name}${n.name_no}` : n.name) : sid; };
+      const tags = await sameNames(tx, t.course_id); // 같은 이름의 구별 글은 화면 표와 같게
+      const nameOf = (sid: string) => { const n = W.names.get(sid); return n ? tagged(tags, sid, n.name) : sid; };
       const mockRows: (string | number)[][] = [];
       for (const x of W.rounds.filter((y) => y.has)) {
         const S = W.statsOf(x.round);
@@ -294,15 +299,15 @@ export default [
       }
       const sheets = [
         { name: "학생", rows: [["이름", "반", "센터", "학교", "입학 연도", "1지망", "2지망", "비고", "상태"],
-          ...stu.map((s) => [s.name, s.class_name ?? "", s.center ?? "", s.school_name, num(s.entry_year), s.hope1, s.hope2, s.note, s.status === "paused" ? "휴회" : "수강"])] },
+          ...stu.map((s) => [tagged(tags, s.student_id, s.name), s.class_name ?? "", s.center ?? "", s.school_name, num(s.entry_year), s.hope1, s.hope2, s.note, s.status === "paused" ? "휴회" : "수강"])] },
         { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"],
-          ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null).map((r) => [r.week_label, r.on_date, r.class_name, r.name_no ? `${r.student}${r.name_no}` : r.student, subj.get(r.subject_id as number) ?? "",
+          ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null).map((r) => [r.week_label, r.on_date, r.class_name, tagged(tags, r.student_id, r.student), subj.get(r.subject_id as number) ?? "",
             r.att ?? "출석", r.book ? 1 : "", num(r.beh) || "", num(r.nt) || "", r.hw ?? "", r.act_g ?? "", num(r.act) || "", num(r.test)])] }, // 횟수 0 은 빈칸(다른 횟수 칸과 같음), 테스트 0점은 0 — 빈칸은 안 본 것
         { name: "복습 테스트", rows: [["과목", "회", "반", "학생", "점수", "응시"],
-          ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", v.name_no ? `${v.student}${v.name_no}` : v.student, num(v.score), v.state])] },
+          ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", tagged(tags, v.student_id, v.student), num(v.score), v.state])] },
         { name: EV, rows: [["회차", "날짜", "반", "학생", ...W.partSubjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점", "빼기"], ...mockRows] },
         { name: "조치 기록", rows: [["날짜", "반", "학생", "과목", "유형", "선생님", "내용"],
-          ...follows.map((f) => [f.on_date, who.get(f.student_id as string)?.class_name ?? "", who.get(f.student_id as string)?.name ?? f.student_id, f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
+          ...follows.map((f) => [f.on_date, who.get(f.student_id as string)?.class_name ?? "", ((n) => (n ? tagged(tags, f.student_id, n) : f.student_id))(who.get(f.student_id as string)?.name), f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
         { name: "커트라인", rows: [["회차", ...SCHOOL_NAMES], ...W.rounds.map((x) => [`${x.round}회`, ...SCHOOL_NAMES.map((_, gi) => cut[x.round]?.[gi] ?? "")])] },
         { name: `${EV} 만점`, rows: [["회차", "날짜", ...W.partSubjects.map((s) => s.name)], ...W.rounds.map((x) => [`${x.round}회`, x.date, ...W.partSubjects.map((s) => W.max(x.round)[s.id] ?? "")])] },
       ];

@@ -21,6 +21,7 @@ import { S } from "./bank/state";
 import { type AttemptRow, paperChip, pickFirst, pt, score, ymdIn } from "./common";
 import { classesOf, classField, gradeField, loadClasses, recommendOf } from "./classpick";
 import { kstDay } from "../../shared/core/kst";
+import { josa } from "../../shared/core/josa";
 
 type Mode = "items" | "sections";
 interface Form { id: number | null; ver: number; taker_name: string; grade: string; class_name: string; test_date: string; mode: Mode; items: Record<string, string>; sections: Record<string, string>;
@@ -68,7 +69,7 @@ export function manualMain(app: App): TemplateResult {
   return withHead(hd, html`<div class="content diag">
     <div class="card" ?inert=${sv.busy && !!f.id}><div class="ch"><h3>${f.id ? "기록 고치기" : "새로 넣기"}</h3><span class="note">종이 시험 등 밖에서 본 점수를 넣으면 확정된 응시 기록이 됩니다.</span></div>
       <div class="cb"><div class="form">
-        <label class="fld"><span>이름</span><input data-testid="diag-man-name" maxlength="40" .value=${live(f.taker_name)} @input=${(e: Event) => set("taker_name", (e.target as HTMLInputElement).value)}></label>
+        <label class="fld"><span>이름</span><input data-testid="diag-man-name" data-max="40" .value=${live(f.taker_name)} @input=${(e: Event) => set("taker_name", (e.target as HTMLInputElement).value)}></label>
         ${gradeField({ value: f.grade, testid: "diag-man-grade", onPick: (v) => pickGrade(app, v) })}
         ${classField({ grade: f.grade, value: f.class_name, rec: f.keep ? undefined : rec, testid: "diag-man-class", onPick: (v) => void pickClass(app, v, rec) })}
         <label class="fld"><span>응시일</span><input type="date" .value=${live(f.test_date)} @input=${(e: Event) => set("test_date", (e.target as HTMLInputElement).value)}></label>
@@ -160,7 +161,7 @@ async function keepSave(app: App, f: Form): Promise<void> {
     if (!r) return;
     if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
     toast("저장했습니다.", "ok");
-    setF(blank());
+    if (C.f === f) setF(blank()); // 그사이 다른 기록을 불러왔으면 그 칸을 비우지 않는다
     void loadRows(app);
   } catch (e) { C.err = errMsg(e); }
   app.redraw();
@@ -180,7 +181,7 @@ function pickGrade(app: App, v: string): void {
 async function pickClass(app: App, v: string, rec: string | null): Promise<void> {
   const f = C.f, before = f.class_name;
   if (!v) { f.class_name = ""; f.auto = true; app.redraw(); return; }
-  if (rec && v !== rec && !(await ask("학급 바꾸기", `점수로 추천한 학급은 ‘${rec}’입니다. ‘${v}’(으)로 바꿀까요?`, "바꾸기", "추천 학급 그대로"))) { f.class_name = before; app.redraw(); return; }
+  if (rec && v !== rec && !(await ask("학급 바꾸기", `점수로 추천한 학급은 ‘${rec}’입니다. ${josa(`‘${v}’`, "으로")} 바꿀까요?`, "바꾸기", "추천 학급 그대로"))) { f.class_name = before; app.redraw(); return; }
   f.class_name = v; f.auto = false; app.redraw();
 }
 /** 문항별 ↔ 영역별: 지금 꼴에 넣은 점수가 있으면 묻는다(저장할 때는 고른 꼴의 점수만 씀) */

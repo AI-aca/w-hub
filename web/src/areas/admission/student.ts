@@ -148,7 +148,7 @@ function reportLink(app: App, sid: string, a: { id: number; engine: string }): T
 function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
   const admin = can(app, "admission", "admin");
   return html`<div class="card" style="margin-bottom:12px" aria-label="진단 기록"><div class="ch"><h3>진단 기록</h3></div>
-    <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr><th>진단일</th><th>반영 학기</th><th>점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
+    <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr><th>진단일</th><th>반영 학기</th><th>점수</th><th>확인</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
     ${list.length ? list.map((a, i) => {
       const prev = list[i + 1];
       const dv = prev && a.total != null && prev.total != null ? Math.round((a.total - prev.total) * 10) / 10 : null;
@@ -156,12 +156,13 @@ function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
       return html`<tr class=${a.id === D.diag ? "on" : ""}>
         <td><button class="lnk" data-act="diag-summary" aria-pressed=${a.id === D.diag ? "true" : "false"} aria-label=${`${ymdhm(a.created_at)} 진단 요약 보기`} @click=${() => loadDiag(app, a.id)}>${dtcell(a.created_at)}</button></td>
         <td><span class="chip">${TERM_UP[a.stage]}</span>${a.no_terms?.length ? html` <span class="chip warn" title=${noTermText(a.no_terms)}>${a.no_terms.join(" · ")} 성적 없음</span>` : a.missing_terms ? html` <span class="chip warn" title="성적이 빠진 학기를 만점으로 본 점수입니다">빠진 학기 있음</span>` : nothing}${a.engine === "sci" ? html` <span class="chip" title="옮겨 온 채점 결과">옮겨 옴</span>` : nothing}</td>
-        <td><b>${a.total ?? ""}점</b>${a.owner_ask ? html` ${askChip()}` : nothing}</td>
+        <td><b>${a.total ?? ""}점</b></td>
+        <td>${a.owner_ask ? askChip() : html`<span class="note">-</span>`}</td>
         <td>${dv === null ? html`<span class="note">-</span>` : html`<b style=${dv >= 0 ? "color:var(--ok)" : "color:var(--bad)"}>${dv >= 0 ? "+" : ""}${dv}점</b>`}</td>
         <td>${a.gate ? html`<span class=${GATE_CLS[a.gate]}>${GATE_KO[a.gate]}</span>` : html`<span class="note">-</span>`}</td>
         <td>${a.has_advice ? "있음" : html`<span class="note">없음</span>`}</td><td>${a.by_name || html`<span class="note">이름 없음</span>`}</td>
         <td>${reportLink(app, sid, a)}</td>
         ${admin ? html`<td><button class="btn sm" ?disabled=${jobBusy()} title=${jobBusy() ? "작업이 끝난 뒤 숨길 수 있습니다" : ""} aria-label=${`${ymdhm(a.created_at)} 이 진단 숨기기`} @click=${() => void hideDiag(app, a)}>숨기기</button></td>` : nothing}</tr>`;
-    }) : html`<tr><td colspan=${admin ? 9 : 8} class="empty">진단 기록이 없습니다.</td></tr>`}
+    }) : html`<tr><td colspan=${admin ? 10 : 9} class="empty">진단 기록이 없습니다.</td></tr>`}
     </tbody></table></div></div>`;
 }

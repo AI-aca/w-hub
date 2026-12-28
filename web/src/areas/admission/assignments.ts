@@ -82,10 +82,10 @@ export function asgSettingsTab(app: App): TemplateResult {
     <span class="note">과제 ${A.rows.length}개 / ${A.data.max}개</span>
     ${A.rows.length ? A.rows.map((r, i) => html`<div class="card" style="box-shadow:none" aria-label=${`${i + 1}번째 공통과제`}><div class="cb" style="display:grid;gap:6px">
       <div style="display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap">
-        <label class="fld" style="flex:1;min-width:160px"><span>과제 이름</span><input maxlength="40" aria-label=${`${i + 1}번째 과제 이름`} placeholder="예: 공통과제 1" ?readonly=${A.busy || !wide} .value=${live(r.label)} @input=${(e: Event) => { r.label = (e.target as HTMLInputElement).value; set(); }}></label>
+        <label class="fld" style="flex:1;min-width:160px"><span>과제 이름</span><input data-max="40" aria-label=${`${i + 1}번째 과제 이름`} placeholder="예: 공통과제 1" ?readonly=${A.busy || !wide} .value=${live(r.label)} @input=${(e: Event) => { r.label = (e.target as HTMLInputElement).value; set(); }}></label>
         ${wide ? html`<button class="btn sm" aria-label=${`${i + 1}번째 과제 위로 옮기기`} ?disabled=${i === 0 || A.busy} @click=${() => { A.rows.splice(i - 1, 0, ...A.rows.splice(i, 1)); set(); }}>위로 옮기기</button>
         <button class="btn sm bad" aria-label=${`${i + 1}번째 과제 삭제`} ?disabled=${A.busy} @click=${() => { A.rows.splice(i, 1); set(); }}>삭제</button>` : nothing}</div>
-      <label class="fld"><span>과제 내용</span><textarea ${grow()} class="adm-ta adm-ta4" aria-label=${`${i + 1}번째 과제 내용`} maxlength=${A.data!.content_max} ?readonly=${A.busy || !wide} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea></label>
+      <label class="fld"><span>과제 내용</span><textarea ${grow()} class="adm-ta adm-ta4" aria-label=${`${i + 1}번째 과제 내용`} data-max=${A.data!.content_max} ?readonly=${A.busy || !wide} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea></label>
     </div></div>`) : html`<div class="empty">${A.year}학년도 입시 공통과제가 없습니다(학생 화면에는 '아직 없음'). 아래 [+ 과제 추가]를 누르세요.${oneYearAway(app, A.year) ?? nothing}</div>`}
     ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn" ?disabled=${A.busy || A.rows.length >= A.data.max} @click=${() => { A.rows.push({ label: `공통과제 ${A.rows.length + 1}`, content: "", was: "" }); set(); }}>+ 과제 추가</button>
@@ -96,17 +96,19 @@ export function asgSettingsTab(app: App): TemplateResult {
 }
 /** 저장(관리). 응답을 기다리는 동안은 칸·학년도·단추를 막는다(검수 L2 — 그사이 친 글이 저장 뒤 서버 값으로 덮여 사라지지 않게, 입시 설정 지시문과 같음) */
 async function saveSettings(app: App): Promise<void> {
+  const at = { ws: A.ws, year: A.year, sig: A.sig }, still = () => A.ws === at.ws && A.year === at.year; // 누른 때의 작업공간 · 학년도
   const renamed = A.rows.filter((r) => r.was && r.was !== r.label.trim()).map((r) => r.was);
   if (renamed.length && !await ask("과제 이름 바꾸기", `이름을 바꾼 과제가 있습니다(${renamed.join(", ")}). 학생 답은 과제 이름으로 이어지므로, 바꾼 과제에 학생이 쓴 답은 새 이름 과제에 보이지 않습니다(삭제되지는 않음). 저장할까요?`, "저장")) return;
   // [삭제]로 뺀 과제는 저장할 때 지워진다 — 학생 답은 남지만 보이지 않으므로 저장 전에 묻는다(지우기 훑기 12-23)
   const had = A.data?.sets.find((x) => String(x.school_year) === A.year)?.items.map((x) => x.label) ?? [];
   const dropped = had.filter((l) => !A.rows.some((r) => r.was === l));
   if (dropped.length && !await ask("과제 삭제", `삭제한 과제가 ${dropped.length}개 있습니다(${dropped.join(", ")}). 저장하면 과제가 삭제되고, 학생이 이 과제에 쓴 답은 삭제되지 않지만 학생 화면 · 면접에서 보이지 않습니다(같은 이름으로 다시 만들면 다시 보임). 저장할까요?`, "저장")) return;
+  if (!still()) return; // 묻는 사이 옮김
   A.busy = true; A.msg = ""; app.redraw();
   try {
-    const r = await api<{ sig: string }>("admAsgSave", { school_year: Number(A.year), sig: A.sig, items: A.rows.map((x) => ({ label: x.label, content: x.content })) });
-    A.msg = ""; A.bad = false; toast("공통과제를 저장했습니다.", "ok"); A.sig = r.sig;
-    await loadSettings(app, A.year);
+    const r = await api<{ sig: string }>("admAsgSave", { ws: at.ws, school_year: Number(at.year), sig: at.sig, items: A.rows.map((x) => ({ label: x.label, content: x.content })) });
+    toast("공통과제를 저장했습니다.", "ok");
+    if (still()) { A.msg = ""; A.bad = false; A.sig = r.sig; await loadSettings(app, at.year); }
   } catch (e) {
     A.bad = true;
     A.msg = e instanceof ApiError && e.status === 409 ? "다른 분이 이 학년도 공통과제를 먼저 고쳤습니다. 덮어쓰지 않았습니다. 고친 내용을 따로 적어 두고 [다시 불러오기]를 누른 뒤 다시 고쳐 주세요." : errMsg(e);
@@ -168,7 +170,7 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, h: Home): TemplateRes
     ${P.data.items.map((x) => html`<div class="card noprint" aria-label=${x.label}><div class="cb" style="display:grid;gap:6px">
       <h3 style="font-size:var(--fs-l);margin:0">${x.label}${draftOf(x) !== x.answer ? html` <span class="chip info">고침</span>` : nothing}</h3>
       <div style="white-space:pre-wrap;line-height:1.6">${x.content}</div>
-      <textarea ${grow()} class="ps-ta" maxlength="20000" aria-label=${`${x.label} 내 답`} placeholder="이 과제에 대한 내 답을 쓰세요. [답 저장]을 눌러야 저장됩니다." .value=${live(draftOf(x))}
+      <textarea ${grow()} class="ps-ta" data-max="20000" aria-label=${`${x.label} 내 답`} placeholder="이 과제에 대한 내 답을 쓰세요. [답 저장]을 눌러야 저장됩니다." .value=${live(draftOf(x))}
         @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (v === x.answer) delete P.drafts[x.label]; else P.drafts[x.label] = v; redraw(); }}></textarea>
       <div class="note">${draftOf(x).length.toLocaleString()}자${x.updated_at ? ` · 마지막 저장 ${ymd(x.updated_at)}` : ""}</div></div></div>`)}`;
 }

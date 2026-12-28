@@ -38,9 +38,9 @@ export default [
       const ids = centerIds(access!);
       const rows = await tx`
         select f.id::int as record_file_id, s.id::text as student_id, s.name, s.name_no, s.school_name, s.center_id::int as center_id,
-               f.stage, f.file_name, f.uploaded_at, f.via_bulk, f.src_name, ${ownerCols(tx)},
+               f.stage, f.file_name, f.uploaded_at, f.via_bulk, f.src_name, ${ownerCols(tx)}, coalesce(o.name, '') as check_by, f.owner_at as check_at,
                j.id as job_id, j.status as job_status, j.kind as job_kind
-        from admission.record_files f join people.students s on s.id = f.student_id
+        from admission.record_files f join people.students s on s.id = f.student_id left join core.users o on o.email = f.owner_by and f.owner_by <> ''
         left join (select distinct on (x.target->>'student_id') x.target->>'student_id' as sid, x.id::text as id, x.status, x.kind from core.jobs x
                    where x.workspace_id = ${ws} and x.area = ${AREA} and x.status in ('queued', 'running')
                    order by x.target->>'student_id', x.created_at desc) j on j.sid = s.id::text

@@ -16,6 +16,7 @@ import { ask, errMsg, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import { askConflict } from "../../shared/ui/conflict";
 import { can, type App } from "../../shell/app";
 import { AIS, tick } from "./ai_state";
+import { josa } from "../../shared/core/josa";
 
 type J = Record<string, unknown>;
 interface TPage { page_key: string; seq: number; status: string; transcript?: J | null; transcript_edit?: J | null; edited_by?: string; edited_at?: string | null; ea?: string }
@@ -109,17 +110,17 @@ async function move(i: number): Promise<void> {
 
 let appRef: App | null = null;
 async function save(reset: boolean): Promise<void> {
-  const p = cur();
+  const p = cur(), id = AIS.runId;
   if (!p || T.busy || !T.ed) return;
   if (reset && !(await ask("AI 원본으로", "이 쪽에서 사람이 고친 원문을 삭제하고 AI 가 읽은 원문으로 되돌릴까요?", "되돌리기", "돌아가기"))) return;
   T.busy = true; dlg?.redraw();
   try {
-    const r = await api<{ conflict?: boolean; edited_by?: string }>("anaAiPageEdit", { run_id: AIS.runId, page_key: p.page_key, transcript: reset ? null : T.work, base: p.ea ?? "" });
+    const r = await api<{ conflict?: boolean; edited_by?: string }>("anaAiPageEdit", { run_id: id, page_key: p.page_key, transcript: reset ? null : T.work, base: p.ea ?? "" });
     if (r.conflict) {
       // 다른 분이 먼저 이 쪽을 고침: 그분의 원문을 불러와 보이고, 내 고침은 버린다(다시 고쳐 저장). 내 것이 필요하면 [고친 기록]에서 볼 수 없으므로 먼저 묻는다
       const keep = T.work;
       T.busy = false;
-      const mine = await askConflict(`이 쪽 원문을 ${r.edited_by || "다른 분"}이(가) 먼저 고쳐 저장했습니다. 그분의 원문을 불러올까요? [내 것으로 바꾸기]를 누르면 그분의 고침 위에 내 고침을 저장합니다(그분의 고침은 [고친 기록]에 남음).`, { mine: "내 것으로 바꾸기", keep: "그분 원문 불러오기" });
+      const mine = await askConflict(`이 쪽 원문을 ${josa(r.edited_by || "다른 분", "이")} 먼저 고쳐 저장했습니다. 그분의 원문을 불러올까요? [내 것으로 바꾸기]를 누르면 그분의 고침 위에 내 고침을 저장합니다(그분의 고침은 [고친 기록]에 남음).`, { mine: "내 것으로 바꾸기", keep: "그분 원문 불러오기" });
       await load();
       if (mine) { T.work = keep; T.dirty = true; await save(reset); }
       return;

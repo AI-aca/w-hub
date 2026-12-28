@@ -52,6 +52,8 @@ export function resetN(ws: string): void {
 }
 export const subjectsOf = (cid: number): Subject[] => (N.boot?.subjects ?? []).filter((s) => s.center_id === cid && s.active);
 export const schoolsOf = (cid: number): School[] => (N.boot?.schools ?? []).filter((s) => s.center_id === cid);
+/** 고른 시험의 이름(알림에 붙임) */
+export const examName = (): string => `${N.year}학년도 ${N.sem}학기 ${N.period} ${N.subject}`;
 export const keyOf = (): string => `${N.center}|${N.year}|${N.sem}|${N.period}|${N.subject}`;
 export const examId = (): number => N.sheet?.exam?.id ?? 0;
 /** 시험을 받는 중에 누른 일(바뀐 내역 등)은 버리지 않고 다 받은 뒤 한다(항목 117 찾기 시험 A10 — 받는 중엔 '입력된 성적이 없어' 알림만 뜨고 창이 안 열렸다) */

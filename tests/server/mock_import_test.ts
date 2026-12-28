@@ -147,6 +147,8 @@ Deno.test({ name: "전부 아니면 없음: 만점 초과(깎지 않음 Q-05)·�
     return c.errors.join(" / ");
   };
   ok((await errs("imp-adm", [{ name: "가온", center: "송도", m: [11, 0], s: [1] }, { name: "다솜", center: "청라", m: [1, 1], s: [-1] }])).match(/틀린 점수 칸 2개.*만점\(10\) 초과.*음수/), "만점 초과·음수");
+  // 틀106: 40자를 넘는 이름은 잘라서 찾지 않고 까닭을 말한다(앞 40자가 같은 다른 이름으로 이어지거나 잘린 이름이 남지 않게)
+  ok((await errs("imp-adm", [{ name: "가상긴이름".repeat(9), center: "달빛", m: [1, 1], s: [1] }])).match(/이름이 40자를 넘는 줄 1개\(자르지 않습니다.*달빛, 45자\)/), "40자 넘는 이름");
   ok((await errs("imp-adm", [{ name: "없는학생", center: "송도", m: [1, 1], s: [1] }])).includes("명부에 없는 학생 1명"));
   ok((await errs("imp-adm", [{ name: "라온", center: "송도", m: [1, 1], s: [1] }])).includes("여럿이라 정할 수 없는 줄 1개"));
   ok((await errs("imp-adm", [{ name: "가온", center: "목동", m: [1, 1], s: [1] }])).includes("센터 명부에 없는 센터 '목동'"));

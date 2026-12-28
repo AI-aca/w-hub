@@ -60,7 +60,7 @@ function ticker(): void {
 }
 /** 연결할 학생 = 관리 중인 입시 등록 학생(원본 listStudents — 생기부 목록에서 숨긴 줄은 빼고, 0030 · 항목 116 71번). 가장 최근 진단의 반영 학기(이미 진단됨 → 건너뜀) */
 async function loadStudents(): Promise<void> {
-  const d = await api<ListResp>("admList", { include_done: false });
+  const d = await api<ListResp>("admList", { ws: W, include_done: false });
   B.ai = d.ai; B.ready = d.ready;
   const seen = new Set<string>();
   B.students = d.rows.filter((r: Row) => r.track_status === "active" && !r.diag_hidden && !seen.has(r.student_id) && !!seen.add(r.student_id))
@@ -72,7 +72,7 @@ let centerName: (id: number | null) => string = () => "";
 /** 한 센터 계정(서버 admList·admPending 이 그 센터 학생만 보냄) — 표의 센터 칸 · 학생 고르기의 센터 글 없이 제목 옆에 센터 이름만(항목 117 점검 28) */
 let oneC = false;
 async function loadPending(): Promise<void> {
-  G.items = (await api<{ items: Pend[] }>("admPending")).items;
+  G.items = (await api<{ items: Pend[] }>("admPending", { ws: W })).items;
   G.loaded = true;
   // 창을 닫았다 다시 연 경우: 끝나지 않은 진단 작업은 이 화면이 이어서 돌린다(진행 확인이 다음 단계를 연다)
   for (const i of G.items) if (i.job_id && i.job_kind === "record_diag" && !G.st[i.record_file_id]) void resumeDiag(i);
@@ -80,7 +80,10 @@ async function loadPending(): Promise<void> {
 
 /** 떠났다가 돌아왔는지(shell/fresh.ts) */
 const SEEN = newSeen();
+/** 이 화면을 연 작업공간. 올리기 · 진단이 도는 사이 다른 작업공간으로 옮겨도 남은 학생은 연 곳으로 보낸다(틀116) */
+let W = "";
 export function bulkMain(app: App): TemplateResult {
+  W = app.ws;
   // 열람 계정이 주소로 바로 들어온 경우: 왼쪽 목록에 없는 화면 — 까닭과 갈 곳(화면_기준 5-4). 올리기·진단 동작은 서버도 막는다
   if (!can(app, "admission", "editor")) {
     return deniedMain({ kind: "perm", msg: "생기부 일괄 올리기·진단은 입력 권한이 있는 선생님만 쓸 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws), label: "생기부 목록으로" } });
@@ -177,18 +180,18 @@ async function upOne(it: UpItem): Promise<void> {
       it.state = "upl"; flow.redraw();
       const r = await retry(async () => {
         if (!it.path) {
-          const p = await api<{ path: string; url: string }>("admUploadUrl", { student_id: it.sid, stage: B.stage, size: it.file.size, diagnose: false });
+          const p = await api<{ path: string; url: string }>("admUploadUrl", { ws: W, student_id: it.sid, stage: B.stage, size: it.file.size, diagnose: false });
           await putFile(p.url, it.file);
           it.path = p.path;
         }
-        return await api<{ record_file_id: number; job_id: string | null; again?: boolean; has_text?: boolean }>("admRecordAdd", { student_id: it.sid, stage: B.stage, path: it.path, diagnose: false, bulk: true, src_name: it.file.name });
+        return await api<{ record_file_id: number; job_id: string | null; again?: boolean; has_text?: boolean }>("admRecordAdd", { ws: W, student_id: it.sid, stage: B.stage, path: it.path, diagnose: false, bulk: true, src_name: it.file.name });
       }, s.name + " 올리기", B.logs);
       it.rfId = r.record_file_id;
       // again = 앞 등록의 응답만 끊겨 다시 보낸 경우(서버가 이미 등록된 파일·작업을 알려 줌, PR #53 검수 낮음 3)
       addLog(B.logs, r.again ? `${s.name} 이미 올라간 파일 → 이어서 진행` : `${s.name} 올리기 완료 → 글자로 바꾸기 시작`, "o");
       it.state = "par"; flow.redraw();
       if (r.job_id) {
-        const j = await waitJob(r.job_id, () => {});
+        const j = await waitJob(r.job_id, () => {}, "admJobGet", W);
         if (j.status !== "done") throw new Error(j.error || j.message || "글자로 바꾸지 못했습니다.");
       } else if (!r.has_text) await parseAgain(it.rfId);
     } else {
@@ -196,7 +199,7 @@ async function upOne(it: UpItem): Promise<void> {
       it.state = "par"; flow.redraw();
       await parseAgain(it.rfId);
     }
-    const ck = await api<{ ready: boolean; name_ok: boolean; school_ok: boolean; read_name?: string }>("admRecordCheck", { record_file_id: it.rfId });
+    const ck = await api<{ ready: boolean; name_ok: boolean; school_ok: boolean; read_name?: string }>("admRecordCheck", { ws: W, record_file_id: it.rfId });
     tEnd(it);
     // 막는 것은 학생 이름이나 등록한 학교가 글에 없을 때(서버와 같은 규칙, 원본 756~758줄)
     it.own = { read_name: ck.read_name, check_why: [...(ck.name_ok ? [] : ["name"]), ...(ck.school_ok ? [] : ["school"])].join(",") };
@@ -212,7 +215,7 @@ async function upOwn(it: UpItem): Promise<void> {
 /** 돌아왔을 때: ①에서 '확인 필요'인 줄만 서버에 다시 물어, 그사이 학생 화면에서 [맞음]을 눌렀거나 이름 · 학교를 고쳐 풀린 줄은 완료로. 못 물으면 줄을 그대로 둔다(단추가 남아 다시 누를 수 있음) */
 async function recheck(): Promise<void> {
   await Promise.all(B.items.filter((it) => it.state === "mis" && it.rfId).map(async (it) => {
-    const ck = await api<{ name_ok: boolean; school_ok: boolean; check?: string; check_by?: string }>("admRecordCheck", { record_file_id: it.rfId }).catch(() => null);
+    const ck = await api<{ name_ok: boolean; school_ok: boolean; check?: string; check_by?: string }>("admRecordCheck", { ws: W, record_file_id: it.rfId }).catch(() => null);
     if (!ck || it.state !== "mis" || !(ck.check === "yes" || (ck.name_ok && ck.school_ok))) return;
     it.state = "done"; it.msg = ck.check === "yes" ? okText(ck.check_by) : "이름 · 학교가 맞음";
   }));
@@ -226,8 +229,8 @@ async function dgOwn(i: Pend): Promise<void> {
 /** 글자 바꾸기만 다시(이미 바뀌어 있으면 할 일 없음) */
 async function parseAgain(rfId: number): Promise<void> {
   try {
-    const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: rfId, diagnose: false });
-    const j = await waitJob(r.job_id, () => {});
+    const r = await api<{ job_id: string }>("admDiagStart", { ws: W, record_file_id: rfId, diagnose: false });
+    const j = await waitJob(r.job_id, () => {}, "admJobGet", W);
     if (j.status !== "done") throw new Error(j.error || j.message || "글자로 바꾸지 못했습니다.");
   } catch (e) { if (!(e instanceof ApiError && e.code === "already_text")) throw e; }
 }
@@ -303,7 +306,7 @@ const stepOf = (j: Job) => { const plan = (j.result?.plan ?? []) as string[]; re
 
 async function follow(i: Pend, jobId: string): Promise<void> {
   const S = (o: Partial<DgSt>) => { G.st[i.record_file_id] = Object.assign(G.st[i.record_file_id] ?? { state: "wait" }, o); flow.redraw(); };
-  const j = await waitJob(jobId, (x) => S({ step: stepOf(x) }));
+  const j = await waitJob(jobId, (x) => S({ step: stepOf(x) }), "admJobGet", W);
   const st = G.st[i.record_file_id]!;
   tEnd(st);
   if (j.status !== "done") throw new Error(j.error || j.message || "진단에 실패했습니다.");
@@ -321,7 +324,7 @@ async function diagOne(i: Pend, sure = false): Promise<void> {
   try {
     S({ state: "run", step: "채점", msg: "", t0: Date.now(), dur: 0, stopped: false }); addLog(G.logs, `${label(i)} 채점 시작`);
     let r: { job_id: string; running?: boolean; short_terms?: string[] };
-    try { r = await retry(() => api<typeof r>("admDiagStart", { record_file_id: i.record_file_id, diagnose: true, ...(sure ? {} : { check: true }) }), label(i) + " 채점", G.logs); } catch (e) {
+    try { r = await retry(() => api<typeof r>("admDiagStart", { ws: W, record_file_id: i.record_file_id, diagnose: true, ...(sure ? {} : { check: true }) }), label(i) + " 채점", G.logs); } catch (e) {
       // 같은 파일 두 번 진단 막기(서버, PR #53 검수): 그사이 다른 화면에서 진단을 마친 파일은 건너뜀(다시 진단은 학생 화면에서 확인 뒤)
       if (!(e instanceof ApiError && e.code === "already_diagnosed")) throw e;
       const st = G.st[i.record_file_id]!; tEnd(st); G.sel.delete(i.record_file_id);

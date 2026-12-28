@@ -13,7 +13,7 @@ import { ask, errMsg, nw, toast } from "../../shared/ui/ui";
 import { askCell, askConflict } from "../../shared/ui/conflict";
 import { failHere } from "../../shared/ui/net";
 import { accessOf, type App } from "../../shell/app";
-import { A, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
+import { A, centerName, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { importBox } from "./import";
 import { promptsCard } from "./ai_prompts";
 import { aiSubjectsCard, unitNotesCard } from "./ai_cfgview";
@@ -57,16 +57,21 @@ async function run(app: App, fn: () => Promise<void>, del = false): Promise<void
   } finally { SG.busy = false; app.redraw(); }
 }
 
-function putSubjects(list: Subject[]): void {
-  if (!A.boot) return;
-  A.boot.subjects = [...A.boot.subjects.filter((s) => s.center_id !== A.center), ...list];
+/** 누른 때의 센터 · 작업공간. 저장은 다시 보낼 때도 이것으로 보낸다 — 보낼 때 화면의 센터를 읽으면, 센터를 바꾼 뒤 누른 [저장 안 됨]이 바꾼 센터를 고친다(틀115) */
+interface CtrAt { center: number; ws: string; name: string }
+const here = (app: App): CtrAt => ({ center: A.center, ws: app.ws, name: centerName() }), same = (at: CtrAt): boolean => A.center === at.center && A.ws === at.ws;
+/** at 센터의 과목 목록을 서버가 준 것으로 */
+function putSubjects(list: Subject[], at: CtrAt): void {
+  if (!A.boot || A.ws !== at.ws) return;
+  A.boot.subjects = [...A.boot.subjects.filter((s) => s.center_id !== at.center), ...list];
 }
 
 async function saveSubject(app: App, s: Subject, patch: Partial<Subject> & { delete?: boolean }): Promise<void> {
+  const at = here(app);
   if (patch.delete && !(await ask("과목 삭제", `${s.name} 과목을 삭제할까요? (기록이 없는 과목만 삭제됩니다)`, "삭제"))) return;
   await run(app, async () => {
-    const r = await api<{ subjects: Subject[] }>("naesinSubjectSave", { center_id: A.center, id: s.id, sort: patch.sort ?? s.sort, active: patch.active ?? s.active, delete: patch.delete === true });
-    putSubjects(r.subjects);
+    const r = await api<{ subjects: Subject[] }>("naesinSubjectSave", { ws: at.ws, center_id: at.center, id: s.id, sort: patch.sort ?? s.sort, active: patch.active ?? s.active, delete: patch.delete === true });
+    putSubjects(r.subjects, at);
     void loadCounts(app);
     if (patch.delete) toast("삭제했습니다.", "ok");
   }, patch.delete === true);
@@ -75,10 +80,11 @@ async function saveSubject(app: App, s: Subject, patch: Partial<Subject> & { del
 async function moveSubject(app: App, list: Subject[], idx: number, dir: "up" | "down"): Promise<void> {
   const s = list[idx], over = list[dir === "up" ? idx - 1 : idx + 1];
   if (!s || !over) return;
+  const at = here(app);
   await run(app, async () => {
     try {
-      const r = await api<{ subjects: Subject[]; changed: boolean }>("naesinSubjectMove", { center_id: A.center, id: s.id, dir, over: over.id });
-      putSubjects(r.subjects);
+      const r = await api<{ subjects: Subject[]; changed: boolean }>("naesinSubjectMove", { ws: at.ws, center_id: at.center, id: s.id, dir, over: over.id });
+      putSubjects(r.subjects, at);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.code === "order_changed") {
         toast("다른 분이 과목 순서를 먼저 바꿨습니다. 최신 목록을 불러옵니다.", "bad");
@@ -92,18 +98,18 @@ async function moveSubject(app: App, list: Subject[], idx: number, dir: "up" | "
 }
 
 async function addSubject(app: App): Promise<void> {
-  const name = SG.newName.trim(), layout = SG.newLayout;
+  const name = SG.newName.trim(), layout = SG.newLayout, at = here(app), subs = subjectsOf(at.center);
   if (!name) { toast("과목 이름을 입력하세요.", "bad"); return; }
   await run(app, async () => {
-    const sort = (subjectsOf().length + 1) * 10;
-    const r = await api<{ subjects: Subject[] }>("naesinSubjectSave", { center_id: A.center, name, layout, sort, active: true });
-    putSubjects(r.subjects);
+    const sort = (subs.length + 1) * 10;
+    const r = await api<{ subjects: Subject[] }>("naesinSubjectSave", { ws: at.ws, center_id: at.center, name, layout, sort, active: true });
+    putSubjects(r.subjects, at);
     let copied = "";
-    const from = subjectsOf().find((x) => x.layout === layout && x.name !== name && (A.codes ?? []).some((c) => c.subject === x.name));
+    const from = subs.find((x) => x.layout === layout && x.name !== name && (A.codes ?? []).some((c) => c.subject === x.name));
     if (from && !accessOf(app, "analysis")?.center_ids && !(A.codes ?? []).some((c) => c.subject === name)) {
       for (const level of ["중", "고"]) for (const kind of CODE_KINDS.filter((k) => k !== "unit")) {
         const names = codesOf(kind, from.name, level);
-        if (names.length) await api("anaCodesSave", { kind, subject: name, level, names });
+        if (names.length) await api("anaCodesSave", { ws: at.ws, kind, subject: name, level, names });
       }
       await reloadCodes(app);
       copied = from.name;
@@ -113,34 +119,37 @@ async function addSubject(app: App): Promise<void> {
   });
 }
 
-async function saveCodes(app: App, raw: string, fromList: string[], force = false): Promise<void> {
+/** at = 쓴 때의 종류 · 과목 · 학교급(다시 보낼 때도 이 목록을 고친다) */
+async function saveCodes(app: App, raw: string, fromList: string[], force = false, at = { ws: app.ws, kind: SG.cKind, subject: SG.cSubj, level: SG.cLevel }): Promise<void> {
+  const still = () => at.kind === SG.cKind && at.subject === SG.cSubj && at.level === SG.cLevel, what = `${at.subject} ${at.level === "중" ? "중학교" : "고등학교"} ${KIND_LABEL[at.kind]}`;
   const names = raw.split("\n").map((s) => s.trim()).filter(Boolean);
   if (!force && names.join("\n") === fromList.join("\n")) { SG.cText = null; app.redraw(); return; }
   await run(app, async () => {
-    const body: Record<string, unknown> = { kind: SG.cKind, subject: SG.cSubj, level: SG.cLevel, names };
+    const body: Record<string, unknown> = { ...at, names };
     if (!force) body.from = fromList;
     const r = await api<{ codes: typeof A.codes; conflict?: boolean; names?: string[] }>("anaCodesSave", body);
-    A.codes = r.codes;
+    if (A.ws === at.ws) A.codes = r.codes;
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
-      SG.cText = null;
-      void askConflict("다른 분이 이 선택 목록을 먼저 바꿨습니다. 지금 저장된 목록을 그대로 두거나, 내가 적은 목록으로 바꿀 수 있습니다.", { mine: "내 목록으로 바꾸기" })
-        .then((mine) => { if (mine) void saveCodes(app, raw, r.names ?? [], true); else { SG.st = ""; app.redraw(); } });
+      if (still()) SG.cText = null;
+      void askConflict(`다른 분이 이 선택 목록(${what})을 먼저 바꿨습니다. 지금 저장된 목록을 그대로 두거나, 내가 적은 목록으로 바꿀 수 있습니다.`, { mine: "내 목록으로 바꾸기" })
+        .then((mine) => { if (mine) void saveCodes(app, raw, r.names ?? [], true, at); else { SG.st = ""; app.redraw(); } });
       return;
     }
-    SG.cText = null;
+    if (still()) SG.cText = null;
   });
 }
 
 async function saveCenterName(app: App, raw: string, fromVal: string, force = false): Promise<void> {
   const v = raw.trim();
   if (!force && v === fromVal.trim()) { SG.center = null; app.redraw(); return; }
-  const c = centerOf();
+  const c = centerOf(), at = here(app);
   await run(app, async () => {
-    const body: Record<string, unknown> = { center_id: A.center, display_name: v };
+    const body: Record<string, unknown> = { ws: at.ws, center_id: at.center, display_name: v };
     if (!force) body.from = fromVal;
     const r = await api<{ display_name: string; conflict?: boolean }>("anaCenterSave", body);
     if (c) c.display_name = r.display_name;
+    if (!same(at)) { if (r.conflict) toast(`[${at.name}] 학원 표시 이름을 다른 분이 먼저 바꿔 저장하지 않았습니다.`, "bad"); return; }
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
       SG.center = null;

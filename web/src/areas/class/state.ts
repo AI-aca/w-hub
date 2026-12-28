@@ -1,4 +1,5 @@
 // 수업 영역이 같이 쓰는 상태·자료 모양·불러오기. 화면 파일(overview·timetable·plan·roster·setup)은 이것만 가져다 쓴다.
+import { tagName } from "../../shared/core/same_name";
 import { api } from "../../shared/core/api";
 import { errMsg, mdw, toast, ymd } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
@@ -21,7 +22,8 @@ export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; c
 export interface Ev { id: number; on_date: string; title: string; status: "todo" | "done"; note: string; important: boolean; ver: number }
 /** 학기 자료(서버 classTerm). events = 달력 특별 일정 */
 export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[]; events?: Ev[];
-  /** 과정에 같은 이름이 둘 이상인 학생의 구별 글(학생 번호 → '(학교)' · '(2)', 서버 lib/same_name.ts) */ same?: Record<string, string> }
+  /** 과정에 같은 이름이 둘 이상인 학생의 구별 글(학생 번호 → '(학교)' · '(2)', 서버 lib/same_name.ts) */ same?: Record<string, string>;
+  /** 학생 번호 → 학교 이름(표의 '학교' 칸, 서버 lib/school_names.ts) */ schools?: Record<string, string> }
 export interface Enr {
   student_id: string; class_id: number | null; scores: Record<string, number | null>; note: string; status: "active" | "paused" | "left"; ver: number;
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
@@ -37,12 +39,25 @@ export const S = {
   // 읽기 실패: 알림만 띄우면 본문이 '불러오는 중…'에 남는다 — 그 자리에 까닭 + [다시 시도](failHere)를 그리도록 남긴다(#161, 누름 점검 중간 결과)
   termErr: "", rosterErr: "",
   /** 같은 이름 구별 글(TermData.same — 명부를 받을 때도 새로) */
-  same: {} as Record<string, string>,
+  same: {} as Record<string, string>, schools: {} as Record<string, string>,
   busy: false,
 };
 
+/** 칸을 고친 때의 과정 · 학기. 저장은 늘 이것으로 보낸다(틀110): 앞 저장이나 연결을 기다리는 사이 과정 · 학기를 바꾸면 S 는 이미 바꾼 쪽이라,
+ *  보내는 때에 S 를 읽으면 쓴 글이 바꾼 쪽에 저장되고 원래 쪽에서는 없어진다. n = 그때까지 학기를 옮긴 수(갔다가 돌아왔는지) */
+export interface At { course: number; term: number; n: number }
+export const moves = { n: 0 };
+/** 고친 그 순간(change · 단추)에 부른다. 기다린(await) 뒤나 put · call 안에서 부르지 않는다 — 저장소 검사 save-at-check 가 막는다 */
+export const hereAt = (): At => ({ course: S.courseId, term: S.termId, n: moves.n });
+/** 그 과정 · 학기를 지금 보고 있지 않으면 알림 · 충돌 창에 붙일 이름('가상 여름학기 · '), 보고 있으면 빈 글 */
+export const atName = (at: At): string => {
+  const c = at.course === S.courseId ? "" : S.meta?.courses.find((x) => x.id === at.course)?.name ?? "";
+  const t = at.term === S.termId ? "" : S.meta?.terms.find((x) => x.id === at.term)?.name ?? "";
+  return [c, t].filter(Boolean).map((x) => `${x} · `).join("");
+};
+
 export function reset(ws: string): void {
-  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, termErr: "", rosterErr: "", same: {} });
+  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, termErr: "", rosterErr: "", same: {}, schools: {} });
 }
 
 export async function loadMeta(app: App): Promise<void> {
@@ -72,19 +87,20 @@ export async function loadTerm(app: App, termId: number): Promise<void> {
 export function setTerm(d: TermData): void {
   S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [] };
   if (d.same) S.same = d.same;
+  if (d.schools) S.schools = d.schools;
   termDirty.n++;
 }
 /** 학기 자료(시간표 회차 · 칸 · 진도 주차)가 바뀐 횟수 — 그 자료로 만든 다른 화면 자료(주간 기록의 주 · 반 · 과목 목록)가 다시 받게 한다.
  *  진도에서 주차를 만든 뒤 주간 기록으로 가면 새로 고침 전까지 '주차가 없습니다'로 남던 것(걷기 시험 12-21) */
 export const termDirty = { n: 0 };
 
-/** 이름 뒤 구별 글: 같은 과정에 같은 이름이 있으면 '(학교)' · '(2)', 없으면 빈 글 */
-export const dupTag = (id: string, no?: number | null): string => S.same[id] ?? (Number(no) > 1 ? `(${no})` : "");
+/** 이름 뒤 구별 글: '(학교)' · '(1)' · '(2)', 없으면 빈 글. 서버(lib/same_name.ts)가 만든 글만 쓴다 — 저장된 동명 번호를 바로 붙이지 않는다 */
+export const dupTag = (id: string): string => S.same[id] ?? "";
 /** 같은 이름의 학생을 가를 수 있게 한 이름. 실전특강 화면의 학생 이름은 이것으로 쓴다(학부모께 가는 종이는 이름만) */
-export const dupName = (x: { student_id: string; name: string; name_no?: number | null }): string => [x.name, dupTag(x.student_id, x.name_no)].filter(Boolean).join(" ");
+export const dupName = (x: { student_id: string; name: string }): string => tagName(S.same, x.student_id, x.name);
 
-export interface Rosters { rows: Enr[]; same?: Record<string, string> }
-export function setRoster(d: Rosters): void { S.roster = d.rows; if (d.same) S.same = d.same; }
+export interface Rosters { rows: Enr[]; same?: Record<string, string>; schools?: Record<string, string> }
+export function setRoster(d: Rosters): void { S.roster = d.rows; if (d.same) S.same = d.same; if (d.schools) S.schools = d.schools; }
 /** 볼 권한이 있고 그 영역이 이 작업공간에서 열려 있는가(관리 › 영역 열기·닫기 — 내신 shell/naesin.ts · 위 메뉴 shell/layout.ts 와 같게, 원장도) */
 export const areaOn = (app: App, area: string, need: "viewer" | "editor" | "admin" = "viewer"): boolean =>
   can(app, area, need) && app.me.areas.some((a) => a.workspace_id === app.ws && a.area === area && a.ready);
@@ -126,10 +142,22 @@ export async function termCall(app: App, action: string, body: Record<string, un
 /** 담당 선생님 범위(서버 lib/class_change.ts teacherScope 와 같은 규칙 — 막는 것은 서버, 화면은 미리 잠그기만): 이 학기에 내가 맡은 '반:과목'.
  *  null = 제한 없음(실전특강 관리 이상 · 강사로 이어지지 않은 계정 · 이 학기에 맡은 칸이 없음) */
 export function myCells(app: App): Set<string> | null {
-  if (can(app, "class", "admin")) return null;
-  const mail = app.me.user.email, ids = new Set((S.meta?.staff ?? []).filter((x) => x.email && x.email === mail).map((x) => x.id));
+  const cells = ownCells(app, "class");
+  return cells ? new Set(cells.filter((c) => c.subject_id != null).map((c) => `${c.class_id}:${c.subject_id}`)) : null;
+}
+/** 이 학기 시간표에 내 칸이 하나라도 있는 반(과목과 상관없음). null = 가리지 않음(myCells 와 같은 경우) */
+export function myClasses(app: App, area: "class" | "scores_weekly"): Set<number> | null {
+  const cells = ownCells(app, area);
+  return cells ? new Set(cells.map((c) => c.class_id)) : null;
+}
+/** 내 계정이 이어진 선생님 이름(없으면 빈 묶음) */
+export const myStaff = (app: App): Set<string> => new Set((S.meta?.staff ?? []).filter((x) => x.email && x.email === app.me.user.email).map((x) => x.id));
+/** 이 학기에 내가 맡은 칸. null = 가리지 않음(관리 권한 · 이어진 선생님이 없음 · 맡은 칸이 없음 — 서버 teacherScope 와 같음) */
+export function ownCells(app: App, area: "class" | "scores_weekly"): Cell[] | null {
+  if (can(app, area, "admin")) return null;
+  const ids = myStaff(app);
   const cells = termCells().filter((c) => c.staff_id && ids.has(c.staff_id));
-  return cells.length ? new Set(cells.filter((c) => c.subject_id != null).map((c) => `${c.class_id}:${c.subject_id}`)) : null;
+  return cells.length ? cells : null;
 }
 /** 이 학기의 수업 칸 모두(날짜별 회차 — 휴강 빼고 · 요일 틀) */
 const termCells = (): Cell[] => [...(S.term?.sessions ?? []).filter((x) => x.kind === "class").flatMap((x) => x.cells), ...(S.term?.slots ?? []).flatMap((x) => x.cells)];

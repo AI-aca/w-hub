@@ -137,7 +137,7 @@ export function issueDialog(app: App): void {
   let err = "", rd: (() => void) | null = null;
   void loadClasses(app.ws, () => rd?.()); // 등록 학급(처음 한 번) — 받으면 창을 다시 그림
   openDialog("입장 코드 발급", (close, redraw) => { rd = redraw; return html`<div class="db"><div class="form">
-    <label class="fld full"><span>응시자 이름</span><input data-testid="diag-taker" maxlength="40" .value=${live(f.taker_name)} @input=${(e: Event) => { f.taker_name = (e.target as HTMLInputElement).value; redraw(); }}></label>
+    <label class="fld full"><span>응시자 이름</span><input data-testid="diag-taker" data-max="40" .value=${live(f.taker_name)} @input=${(e: Event) => { f.taker_name = (e.target as HTMLInputElement).value; redraw(); }}></label>
     ${gradeField({ value: f.grade, testid: "diag-issue-grade", onPick: (v) => { f.grade = v; if (f.class_name && !classesOf(v).some((c) => c.name === f.class_name)) f.class_name = ""; redraw(); } })}
     ${classField({ grade: f.grade, value: f.class_name, label: "학급(있으면)", testid: "diag-issue-class", onPick: (v) => { f.class_name = v; redraw(); } })}
     <label class="fld"><span>코드 기한(시간)</span><input type="number" min="1" max="72" inputmode="numeric" .value=${live(f.hours)} @input=${(e: Event) => { f.hours = (e.target as HTMLInputElement).value; }}></label>

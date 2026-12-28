@@ -195,7 +195,7 @@ test("비용 구분 목록: 추가 · 이름 바꾸기 · 순서 · 빼기(묻�
   // 이미 있는 이름으로 바꾸면 거절(보내지 않음)
   await page.getByLabel("비용 구분 1").fill("법인카드");
   await page.getByLabel("비용 구분 1").press("Tab");
-  await expect(page.getByText("‘법인카드’은(는) 이미 목록에 있습니다.")).toBeVisible();
+  await expect(page.getByText("‘법인카드’는 이미 목록에 있습니다.")).toBeVisible();
   await expect(page.getByLabel("비용 구분 1")).toHaveValue("가상 계좌이체");
   // 빼기: 묻고 → 이미 넣은 03-05 비용 줄(법인카드)은 그대로 보이고 고를 수 있음
   await page.getByRole("button", { name: "법인카드 빼기" }).click();

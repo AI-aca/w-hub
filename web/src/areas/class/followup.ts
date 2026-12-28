@@ -4,10 +4,12 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, errMsg, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { longCells } from "../../shared/ui/long_cells";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type App, can } from "../../shell/app";
 import { track } from "./busy";
-import { S, subjName, today } from "./state";
+import { otherOk } from "./own_ask";
+import { hereAt, S, subjName, today } from "./state";
 
 export interface Fu {
   id: number; student_id: string; class_id: number | null; subject_id: number | null; staff_id: string | null; staff_name: string;
@@ -80,7 +82,7 @@ function openLogs(app: App, key: string, name: string, L: Fu[], after: () => voi
   } });
 }
 
-export interface FormOpt { student_id: string; name: string; subject_id: number | null; staff_id: string | null; from?: string; alert_key?: string | null; hint: string;
+export interface FormOpt { student_id: string; name: string; /** 그 줄의 반(맡지 않은 반이면 저장 전에 묻는다) */ class_id: number | null; subject_id: number | null; staff_id: string | null; from?: string; alert_key?: string | null; hint: string;
   /** 목록이 조치를 세는 기간(from 부터 to 전날까지 — 서버 inWin 과 같음)과 그 줄에 이미 보이는 기록 수. 날짜가 기간 밖이면 창에 한 줄로 알린다(막지 않음). 경보 줄은 기간과 상관없이 이어져 넘기지 않는다 */
   win?: { from: string; to: string; logs: number };
   /** 닫은 뒤 커서를 돌려줄 단추의 data-fu 값. 창이 열린 사이 표가 다시 그려지면(폭을 바꿔 표 ↔ 카드 등) 연 단추가 없어지므로 같은 줄의 새 단추를 찾는다 */
@@ -98,20 +100,25 @@ function outText(w: FormOpt["win"], d: string): string {
 const F = { key: "", on_date: "", kind: KINDS[0], staff_id: "", body: "" };
 /** 다시 보내기 열쇠(항목 128): 응답을 못 받아 [저장]을 다시 눌러도 같은 내용이면 같은 열쇠 — 서버가 두 번 남기지 않는다 */
 const KEYS = sendKeys();
-export function openFu(o: FormOpt, done: () => void): void {
+export function openFu(app: App, o: FormOpt, done: () => void): void {
   const key = `${o.student_id}:${o.subject_id}:${o.alert_key ?? ""}`;
   if (F.key !== key) { const t = today(); Object.assign(F, { key, on_date: o.from && t < o.from ? o.from : t, kind: KINDS[0], staff_id: o.staff_id ?? "", body: "" }); }
   const f = F;
   const staff = (S.meta?.staff ?? []).filter((s) => s.active || s.id === o.staff_id);
   const st = { busy: false };
+  const L = longCells("followup", { body: ["내용은", 500] });
+  L.input("body", f.body, () => {}); // 앞서 쓰다 남긴 글
   const b0 = { ...F }; // 연 때의 값 — 이것과 달라야 고친 것
   const dirty = () => F.key === key && (f.on_date !== b0.on_date || f.kind !== b0.kind || f.staff_id !== b0.staff_id || f.body !== b0.body);
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
     if (!f.on_date || !f.body.trim()) { document.querySelector<HTMLInputElement>("dialog[open] .fu-body")?.focus(); toast("날짜와 내용을 넣어 주세요.", "bad"); return; }
+    if (L.stop()) return;
+    const at = hereAt(), ok = otherOk(app, "scores_weekly", o.class_id);
+    if (ok !== true && (!await ok || st.busy)) return; // 묻는 사이 한 번 더 누른 저장은 하나로
     st.busy = true; redraw();
     try {
-      const body = { term_id: S.termId, student_id: o.student_id, subject_id: o.subject_id, staff_id: f.staff_id || null,
+      const body = { term_id: at.term, student_id: o.student_id, subject_id: o.subject_id, staff_id: f.staff_id || null,
         on_date: f.on_date, kind: f.kind, body: f.body.trim(), alert_key: o.alert_key ?? null };
       const r = await track(api<{ id: number }>("followupSave", { ...body, client_key: KEYS.of(body) }));
       fresh = Number(r.id) || 0;
@@ -133,11 +140,12 @@ export function openFu(o: FormOpt, done: () => void): void {
     ${out ? html`<p class="note full" id="fu-out" role="status" style="margin:0;color:var(--warn)">${out}</p>` : nothing}
     <label class="fld full"><span>작성 선생님</span><select @change=${(e: Event) => { f.staff_id = (e.target as HTMLSelectElement).value; }}>
       <option value="">선생님 고르기</option>${staff.map((s) => html`<option value=${s.id} .selected=${live(s.id === f.staff_id)}>${s.name}</option>`)}</select></label>
-    <label class="fld full"><span>내용</span><input class="fu-body" maxlength="500" placeholder=${o.hint} .value=${f.body}
-      @input=${(e: Event) => { f.body = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" && !e.isComposing) void save(close, redraw); }}></label>
+    <label class="fld full"><span>내용</span><input class="fu-body" aria-invalid=${L.bad("body")} placeholder=${o.hint} .value=${f.body}
+      @input=${(e: Event) => { f.body = (e.target as HTMLInputElement).value; L.input("body", f.body, redraw); }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" && !e.isComposing) void save(close, redraw); }}>${L.why("body")}</label>
   </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${cancel}>취소</button>
     <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`; },
   { dirty, leave: savingLeave(() => st.busy), lock: () => st.busy, onClose: () => {
+    L.clear();
     if (!st.busy && dirty()) F.key = ""; // 고친 채 닫힘 = [버리고 닫기]를 고른 것
     // 연 단추가 다시 그려져 없어졌으면 같은 줄의 새 단추로(창은 연 단추가 화면에 있을 때만 커서를 돌려준다)
     if (o.back) document.querySelector<HTMLElement>(`[data-fu="${CSS.escape(o.back)}"]`)?.focus({ preventScroll: true });

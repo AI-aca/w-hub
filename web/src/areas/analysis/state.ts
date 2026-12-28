@@ -69,6 +69,11 @@ export function yearOptions(): number[] {
 /** 시험 하나가 다 골라졌는지 */
 export const picked = (): boolean => !!(A.subject && A.level && A.school && A.grade && A.sem && A.period);
 export const keyArgs = () => ({ school_id: A.school, school_year: A.year, subject: A.subject, grade: A.grade, semester: A.sem, period: A.period });
+/** 고른 시험의 이름('가상중 2학년 1학기 중간 수학') */
+export const paperName = (): string => `${schoolOf()?.name ?? ""} ${A.grade}학년 ${A.sem}학기 ${A.period} ${A.subject}`;
+/** 시험 하나(작업공간 · 고른 값 · 번호). 저장은 누른 때의 이것으로 끝까지 보낸다 — 앞 저장 · 시험 만들기 · 물음을 기다린 뒤에 화면의 것(A · E)을 읽으면
+ *  그사이 옮긴 시험에 저장된다(틀112). editor.ts paperHere() 로 잡고, 저장소 검사 pick-at-check 가 지킨다 */
+export interface PaperAt { key: string; ws: string; args: ReturnType<typeof keyArgs>; name: string; /** 0 = 아직 만들지 않은 시험 */ id: number }
 export const keyStr = (): string => (picked() ? `${A.ws}|${A.center}|${A.year}|${A.subject}|${A.school}|${A.grade}|${A.sem}|${A.period}` : "");
 
 /** 처음 받기: 기억해 둔 센터·과목이 있으면 그 기록 표시(marks)까지 naesinPick 한 번으로(항목 117 누름 점검 내신: 시작에 naesinPick 을 두 번 불렀다 —

@@ -7,6 +7,7 @@ import { href, withQ } from "../../shared/core/route";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { saveState } from "../../shared/ui/save_state";
 import { type Col, table, type TableState } from "../../shared/ui/table";
+import { longCells } from "../../shared/ui/long_cells";
 import { qtip } from "../../shared/ui/qtip";
 import { grow } from "../../shared/ui/textbox";
 import { ask, dtcell, errMsg, nw, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
@@ -15,15 +16,21 @@ import { head, withHead } from "../../shell/layout";
 import { monthTitle } from "./export";
 import { openLog } from "./log";
 import { closedWhy, monthWhy } from "./period";
-import { addBase, affected, type Base, type Closed, closedMonths, countAt, countsKo, deleteBase, DV, editBase, loadSetup, openClosed, saveSetting, ST, setupRetry, type SetupResp } from "./setup";
+import { addBase, affected, type Base, type Closed, closedMonths, countAt, countsKo, deleteBase, dropLong, DV, editBase, isLong, loadSetup, longWhy, openClosed, saveSetting, ST, setupRetry, tooLong, type SetupResp } from "./setup";
 import type { Counts } from "./state";
+import { josa } from "../../shared/core/josa";
 
 const C3 = [["regular", "정규"], ["special", "특강"], ["separate", "별도"]] as const;
 const num = (s: string): number | null => { const t = s.replace(/[,\s원명]/g, ""); return t === "" ? null : /^\d+$/.test(t) ? Number(t) : NaN; };
 const val = (k: string, saved: string) => live(DV.get(k) ?? saved);
 const keep = (k: string) => (e: Event) => { DV.set(k, (e.target as HTMLInputElement).value); };
 /** 비용 구분 새 줄(아직 이름을 넣지 않음) */
-const NEWM: { k: number }[] = [];
+const NEWM: { k: number; t: string }[] = [];
+/** 글자 수 한도(서버 areas/daily/settings.ts 와 같음) */
+const MEMO_MAX = 200, METH_MAX = 20, HELP_MAX = 1000;
+/** 표의 칸: 까닭은 그 줄 바로 밑 한 줄에(칸 안에 두면 옆 칸 위로 겹친다 — 내신 성적 · 모의고사 설정 표와 같은 모양) */
+const whyRow = (key: string, span: number) => (isLong(key) ? html`<tr class="row-note bad"><td colspan=${span}>${longWhy(key)}</td></tr>` : nothing);
+const L = longCells("daily-base", { memo: ["까닭은", MEMO_MAX] }); // 넣기 창의 까닭 칸
 let nk = 0;
 /** 마감한 달 목록 정렬(공용 목록 표). 처음은 최근 달부터 */
 const CSORT: TableState = { sort: "month", desc: true };
@@ -53,13 +60,13 @@ function baseRow(app: App, b: Base, i: number): TemplateResult {
       }}></td>
     ${C3.map(([f, l], c) => numCell(f, l, c + 2))}
     <td class="num"><b>${b.total.toLocaleString()}</b></td>
-    <td class="inp"><input aria-label=${`${ymd(b.day)} 기준값 까닭`} maxlength="200" placeholder="예: 출석부로 다시 셈" data-gr=${300 + i} data-gc=${5} @keydown=${mv(5)} ?disabled=${!!own} title=${[b.memo, own].filter(Boolean).join(" — ")}
+    <td class="inp"><input aria-label=${`${ymd(b.day)} 기준값 까닭`} data-max=${MEMO_MAX} aria-invalid=${isLong(`base:${b.id}:${k("memo")}`)} placeholder="예: 출석부로 다시 셈" data-gr=${300 + i} data-gc=${5} @keydown=${mv(5)} ?disabled=${!!own} title=${[b.memo, own].filter(Boolean).join(" — ")}
       .value=${val(k("memo"), b.memo)} @input=${keep(k("memo"))}
-      @change=${(e: Event) => void editBase(app, b, { memo: (e.target as HTMLInputElement).value }, [k("memo")])}></td>
+      @change=${(e: Event) => { const t = (e.target as HTMLInputElement).value; if (!tooLong(app, `base:${b.id}:${k("memo")}`, `${ymd(b.day)} 기준값 까닭`, t, MEMO_MAX)) void editBase(app, b, { memo: t }, [k("memo")]); }}></td>
     <td>${nw(b.updated_by_name || "-")}</td>
     <td class="act">${b.first ? html`<span class="note" title="시작 기준값은 삭제할 수 없습니다(날짜·숫자는 고칠 수 있음)">-</span>`
       : html`<button class="btn sm bad" aria-label=${`${ymd(b.day)} 학생수 보정 삭제`} ?disabled=${!!lock} title=${lock} @click=${() => void deleteBase(app, b)}>삭제</button>`}</td>
-  </tr>`;
+  </tr>${whyRow(`base:${b.id}:${k("memo")}`, 9)}`;
 }
 
 function baseCard(app: App, s: SetupResp): TemplateResult {
@@ -100,7 +107,10 @@ export function baseDialog(app: App): void {
     const diff = f.now && total != null ? total - f.now.total : null;
     const submit = async () => {
       f.err = dup ? `${ymd(f.day)} 기준값이 이미 있습니다. 목록에서 그 줄을 고치세요.` : lock ? lock : !f.day ? "날짜를 넣으세요." : f.day > s.today ? "오늘보다 뒤 날은 넣을 수 없습니다." : !ok3 ? "정규·특강·별도 학생수를 0부터 9999까지 정수로 모두 넣으세요." : "";
+      // 까닭만 넘겼으면 칸 아래 글로 충분하다. 다른 칸도 틀렸을 때만 창 위 띠로 모아 알린다
+      if (f.err && L.bad("memo") === "true") toast(`넣지 않았습니다. 고칠 칸이 여럿입니다: ${!f.day || f.day > s.today ? "날짜" : "학생수"} · 까닭`, "bad");
       if (f.err) return redraw();
+      if (L.stop("memo", true)) return;
       f.busy = true; redraw();
       const [regular, special, separate] = v as number[];
       try { if (await addBase(app, { day: f.day, regular, special, separate, memo: f.memo.trim() })) return close(); } finally { f.busy = false; }
@@ -112,7 +122,7 @@ export function baseDialog(app: App): void {
       <div class="form">
         <label class="fld full"><span>날짜(그 날 끝)</span><input type="date" aria-label=${`${first ? "시작 기준값" : "학생수 보정"} 날짜(그 날 끝)`} max=${s.today} .value=${live(f.day)} @change=${(e: Event) => { f.day = (e.target as HTMLInputElement).value; f.err = ""; void look(redraw); }}></label>
         ${C3.map(([k, l]) => html`<label class="fld"><span>${l}</span><input inputmode="numeric" aria-label=${`${l} 학생수`} .value=${live(f.n[k])} @input=${(e: Event) => { f.n[k] = (e.target as HTMLInputElement).value; redraw(); }}></label>`)}
-        <label class="fld"><span>까닭(고른 것)</span><input maxlength="200" placeholder=${first ? "예: 시작" : "예: 출석부로 다시 셈"} .value=${live(f.memo)} @input=${(e: Event) => { f.memo = (e.target as HTMLInputElement).value; }}></label>
+        <label class="fld"><span>까닭(고른 것)</span><input aria-invalid=${L.bad("memo")} placeholder=${first ? "예: 시작" : "예: 출석부로 다시 셈"} .value=${live(f.memo)} @input=${(e: Event) => { f.memo = (e.target as HTMLInputElement).value; L.input("memo", f.memo, redraw); }}>${L.why("memo")}</label>
       </div>
       ${first ? nothing : html`<div class="daily-sum" data-testid="daily-base-now">${f.now === undefined ? "이 날 끝 학생수를 세는 중…" : f.now === null ? "이 날은 시작 기준값보다 앞이라 지금 센 학생수가 없습니다."
         : html`지금 센 이 날 끝 학생수: <b>${countsKo(f.now)}</b>`}</div>
@@ -121,7 +131,7 @@ export function baseDialog(app: App): void {
         : lock ? html`<div class="daily-errs" role="alert" data-testid="daily-base-dlg-lock">${lock}</div>` : f.err ? html`<div class="daily-errs" role="alert">${f.err}</div>` : nothing}
     </div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${f.busy || dup || !!lock} @click=${() => void submit()}>넣기</button></div>`;
-  }, { leave: savingLeave(() => f.busy), lock: () => f.busy });
+  }, { leave: savingLeave(() => f.busy), lock: () => f.busy, onClose: L.clear });
   void look(dlg.redraw);
 }
 
@@ -130,9 +140,10 @@ function methodsBox(app: App, ms: string[]): TemplateResult {
   /** 목록 고침은 이름으로 적어 두고 보낼 때의 목록에 얹는다(내 앞 저장을 덮지 않게 — PR #147 검수 낮음 2) */
   const saveList = (op: (cur: string[]) => string[], dk: string) => void saveSetting(app, "expense_methods", (c) => op(c.expense_methods), dk);
   const rename = (i: number, raw: string) => {
-    const t = raw.trim(), k = `m:${i}`;
+    const t = raw.trim(), k = `m:${ms[i]}`; // 칸 이름은 줄 자리가 아니라 구분 이름으로 — 남은 글이 있는 채 순서를 바꿔도 다른 줄로 옮겨 가지 않게
+    if (tooLong(app, `set:${k}`, `비용 구분 ‘${ms[i]}’`, t, METH_MAX)) return;
     if (!t) { DV.delete(k); toast("이름을 비우려면 ‘빼기’를 누르세요.", "bad"); return app.redraw(); }
-    if (ms.some((m, j) => j !== i && m === t)) { DV.delete(k); toast(`‘${t}’은(는) 이미 목록에 있습니다.`, "bad"); return app.redraw(); }
+    if (ms.some((m, j) => j !== i && m === t)) { DV.delete(k); toast(`${josa(`‘${t}’`, "은")} 이미 목록에 있습니다.`, "bad"); return app.redraw(); }
     const old = ms[i];
     if (t !== old) saveList((cur) => cur.map((m) => (m === old ? t : m)), k);
   };
@@ -141,27 +152,27 @@ function methodsBox(app: App, ms: string[]): TemplateResult {
     saveList((cur) => { const a = [...cur], p = a.indexOf(x), q = a.indexOf(y); if (p >= 0 && q >= 0) [a[p], a[q]] = [a[q], a[p]]; return a; }, "m:move");
   };
   const remove = async (i: number) => {
-    if (await ask("비용 구분 빼기", `‘${ms[i]}’을(를) 비용 구분 목록에서 뺍니다. 이미 넣은 비용 줄의 구분은 그대로 남습니다(그 줄을 고칠 때도 그대로 고를 수 있음). 뺄까요?`, "빼기")) { const x = ms[i]; saveList((cur) => cur.filter((m) => m !== x), "m:del"); }
+    if (await ask("비용 구분 빼기", `${josa(`‘${ms[i]}’`, "을")} 비용 구분 목록에서 뺍니다. 이미 넣은 비용 줄의 구분은 그대로 남습니다(그 줄을 고칠 때도 그대로 고를 수 있음). 뺄까요?`, "빼기")) { const x = ms[i]; DV.delete(`m:${x}`); dropLong(`set:m:${x}`); saveList((cur) => cur.filter((m) => m !== x), "m:del"); }
   };
   const mv = (r: number) => (e: KeyboardEvent) => gridMove(e, 400 + r, 0);
   return html`<div class="daily-methw">${inputGrid({
     label: "비용 구분 목록", cls: "daily-g daily-meth",
     head: html`<tr><th>구분 이름</th><th>올리기</th><th>내리기</th><th>빼기</th></tr>`, // 칸 하나에 단추 하나(항목 117 짜임 글 25 · 총괄 msg_8d4680aa2bfc)
     body: html`
-    ${ms.map((m, i) => html`<tr><td class="inp"><input aria-label=${`비용 구분 ${i + 1}`} maxlength="20" data-gr=${400 + i} data-gc="0" @keydown=${mv(i)} .value=${val(`m:${i}`, m)} @input=${keep(`m:${i}`)}
+    ${ms.map((m, i) => html`<tr><td class="inp"><input aria-label=${`비용 구분 ${i + 1}`} data-max=${METH_MAX} aria-invalid=${isLong(`set:m:${m}`)} data-gr=${400 + i} data-gc="0" @keydown=${mv(i)} .value=${val(`m:${m}`, m)} @input=${keep(`m:${m}`)}
         @change=${(e: Event) => rename(i, (e.target as HTMLInputElement).value)}></td>
       <td class="act"><button class="btn sm" aria-label=${`${m} 위로`} ?disabled=${i === 0} @click=${() => move(i, -1)}>위로</button></td><td class="act"><button class="btn sm" aria-label=${`${m} 아래로`} ?disabled=${i === ms.length - 1} @click=${() => move(i, 1)}>아래로</button></td>
-      <td class="act"><button class="btn sm bad" aria-label=${`${m} 빼기`} ?disabled=${ms.length < 2} title=${ms.length < 2 ? "하나는 있어야 합니다" : ""} @click=${() => void remove(i)}>빼기</button></td></tr>`)}
-    ${NEWM.map((n, j) => html`<tr class="draft"><td class="inp"><input aria-label="새 비용 구분" maxlength="20" placeholder="이름을 넣으면 저장" data-gr=${400 + ms.length + j} data-gc="0" @keydown=${mv(ms.length + j)}
+      <td class="act"><button class="btn sm bad" aria-label=${`${m} 빼기`} ?disabled=${ms.length < 2} title=${ms.length < 2 ? "하나는 있어야 합니다" : ""} @click=${() => void remove(i)}>빼기</button></td></tr>${whyRow(`set:m:${m}`, 4)}`)}
+    ${NEWM.map((n, j) => html`<tr class="draft"><td class="inp"><input aria-label="새 비용 구분" data-max=${METH_MAX} aria-invalid=${isLong(`set:new:${n.k}`)} placeholder="이름을 넣으면 저장" .value=${live(n.t)} @input=${(e: Event) => { n.t = (e.target as HTMLInputElement).value; }} data-gr=${400 + ms.length + j} data-gc="0" @keydown=${mv(ms.length + j)}
         @change=${(e: Event) => {
           const t = (e.target as HTMLInputElement).value.trim();
-          if (!t) return;
-          if (ms.includes(t)) { toast(`‘${t}’은(는) 이미 목록에 있습니다.`, "bad"); return; }
+          if (tooLong(app, `set:new:${n.k}`, "새 비용 구분", t, METH_MAX) || !t) return;
+          if (ms.includes(t)) { toast(`${josa(`‘${t}’`, "은")} 이미 목록에 있습니다.`, "bad"); return; }
           NEWM.splice(NEWM.indexOf(n), 1);
           saveList((cur) => (cur.includes(t) ? cur : [...cur, t]), "m:new");
-        }}></td><td class="act">-</td><td class="act">-</td><td class="act"><button class="btn sm bad" @click=${() => { NEWM.splice(NEWM.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`)}`,
+        }}></td><td class="act">-</td><td class="act">-</td><td class="act"><button class="btn sm bad" @click=${() => { tooLong(app, `set:new:${n.k}`, "", "", METH_MAX); NEWM.splice(NEWM.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>${whyRow(`set:new:${n.k}`, 4)}`)}`,
   })}</div>
-    <button class="btn sm daily-addm" ?disabled=${ms.length + NEWM.length >= 20} @click=${() => { NEWM.push({ k: ++nk }); app.redraw(); }}>+ 구분 추가</button>`;
+    <button class="btn sm daily-addm" ?disabled=${ms.length + NEWM.length >= 20} @click=${() => { NEWM.push({ k: ++nk, t: "" }); app.redraw(); }}>+ 구분 추가</button>`;
 }
 
 function helpCard(app: App, s: SetupResp): TemplateResult {
@@ -179,9 +190,9 @@ function helpCard(app: App, s: SetupResp): TemplateResult {
       <div class="fld"><span>비용 구분 목록</span>${methodsBox(app, st.expense_methods)}
         ${qtip("맨 위 구분이 새 비용 줄에 먼저 들어갑니다. 이름을 바꾸거나 빼도 이미 넣은 비용 줄은 그대로입니다.")}</div>
       <div class="fld full"><span>유형 안내 글</span>
-        <textarea class="ta" ${grow()} aria-label="유형 안내 글" maxlength="1000" placeholder="예: [정규] 정규 수업 · [특강] 문법특강·내신특강 · [별도] … · 진단은 유형을 고르지 않음"
+        <textarea class="ta" ${grow()} aria-label="유형 안내 글" data-max=${HELP_MAX} aria-invalid=${isLong("set:type_help")} placeholder="예: [정규] 정규 수업 · [특강] 문법특강·내신특강 · [별도] … · 진단은 유형을 고르지 않음"
           .value=${live(help)} @input=${(e: Event) => { keep("type_help")(e); app.redraw(); }}
-          @change=${(e: Event) => void saveSetting(app, "type_help", (e.target as HTMLTextAreaElement).value)}></textarea>
+          @change=${(e: Event) => { const t = (e.target as HTMLTextAreaElement).value; if (!tooLong(app, "set:type_help", "유형 안내 글", t, HELP_MAX)) void saveSetting(app, "type_help", t); }}></textarea>${longWhy("set:type_help")}
         <div class="note">일별 보고 ‘그날 줄’ 표 위에 그대로(줄바꿈 포함) 보입니다. ${help.length.toLocaleString()} / 1,000자</div></div>
     </div></div></div>`;
 }

@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { checkCol } from "./check_col";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { DEFAULT_SCORING, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
@@ -161,8 +162,10 @@ test("이미 진단된 파일: 점수 · 결과는 그대로, 목록 · 학생 �
   const row = page.locator(".content table.t tbody tr").filter({ hasText: OLD });
   await expect(row).toContainText(WANT);
   if (!BEFORE) await expect(row.locator('[data-act="owner-ask"]')).toBeVisible();
+  if (!BEFORE) await checkCol(page, row, /^점수/, "확인 필요");
   await shot(page, "11_목록");
   await page.setViewportSize({ width: 1280, height: 897 });
+  if (!BEFORE) await checkCol(page, row, /^점수/, "확인 필요");
   await shot(page, "11_목록_1280");
   await page.setViewportSize({ width: 1707, height: 897 });
   await row.getByRole("link", { name: "결과표 · 점수 근거" }).click();
@@ -205,6 +208,36 @@ test("작업공간 B: 같은 규칙", async ({ page }) => {
   }
   await f.scrollIntoViewIfNeeded();
   await shot(page, "21_작업공간B");
+});
+
+/** 학생 화면의 지난 점수 표: 목록처럼 점수 칸에는 점수만, 표시는 옆 '확인' 칸에(없으면 '-'). want = 위 줄부터 '확인' 칸 글 */
+async function history(page: Page, card: string, want: string[], name: string) {
+  const root = page.getByLabel(card, { exact: true }), tr = root.locator("tbody tr");
+  await expect(tr).toHaveCount(want.length, { timeout: 30_000 });
+  for (const w of [1707, 1280]) {
+    await page.setViewportSize({ width: w, height: 897 });
+    if (!BEFORE) for (const [i, x] of want.entries()) await checkCol(page, tr.nth(i), "점수", x, root);
+    await root.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await shot(page, `${name}_${w}`);
+  }
+}
+
+test("학생 화면 진단 기록: 점수 칸에는 점수만 · 표시는 '확인' 칸에(작업공간 A)", async ({ page }) => {
+  // 생기부 파일과 이어지지 않은 지난 진단 하나 — 표시가 없는 줄
+  sql(`insert into admission.diagnoses (student_id, engine, stage, total, gate_status, extracted_json, scores_json, model, created_by, created_by_role, created_at)
+      select student_id, engine, stage, total - 12, gate_status, extracted_json, scores_json, model, created_by, created_by_role, created_at - interval '40 days' from admission.diagnoses where student_id = '${S[OLD]}'`);
+  await open(page, `/#/weiz/record/${S[OLD]}`);
+  await history(page, "진단 기록", ["확인 필요", "-"], "41_진단기록_A");
+});
+
+test("학생 화면 점수 기록: 점수 칸에는 점수만 · 표시는 '확인' 칸에(작업공간 B)", async ({ page, request }) => {
+  const [file] = (await call(request, "admStudent", { student_id: S[FO] }, "yonsei")).files as J[];
+  for (const [en, record_file_id] of [["A", null], ["B", null], ["A", file.id], ["B", file.id]]) {
+    const g = { "2-1": "A", "2-2": "A", "3-1": en };
+    await call(request, "admForeignSave", { student_id: S[FO], record_file_id, basis: { englishGrades: g, koreanGrades: { "3-1": "A" }, socialGrades: { "3-1": "A" }, attendance: {}, schoolViolence: "" } }, "yonsei");
+  }
+  await open(page, `/#/yonsei/record/${S[FO]}`);
+  await history(page, "점수 기록", ["확인 필요 주의", "확인 필요", "주의", "-"], "42_점수기록_B");
 });
 
 test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서도 멈춤 → 등록한 학교 이름이 보임 → 맞음 한 번에 풀림", async ({ page, request }) => {
@@ -267,6 +300,7 @@ test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서�
   await expect(br.getByRole("checkbox"), "일괄 표에서도 고를 수 있음").toBeEnabled({ timeout: 30_000 });
   await br.scrollIntoViewIfNeeded();
   await shot(page, "36_학교_맞음뒤_일괄표");
+  await expect(br, "아래 진단 표에도 누른 사람의 이름").toContainText("원장 확인(맞음)");
   // 위 올리기 표의 줄도 풀려 있음(단추 없음, 세는 글도 맞음)
   await expect(up).toContainText("원장 확인(맞음)");
   await expect(up).toContainText("완료");

@@ -5,9 +5,10 @@ import type { Tx } from "./db.ts";
 import { log } from "./audit.ts";
 import { type AreaAccess, ROLE_RANK } from "./perm.ts";
 import { sameVer } from "./scope.ts";
-import { fail, str } from "./util.ts";
+import { fail, str, strIn } from "./util.ts";
 import { AREA, centerIds, isForeign, trackOfWs } from "./admission_scope.ts";
 import { restatusForTarget, UNASSIGNED } from "./admission_essaysave.ts";
+import { josa } from "./josa.ts";
 
 export interface TrackRow { id: number; student_id: string; school_year: number; status: string; ver: number; student_status: string; center_id: number | null }
 
@@ -48,19 +49,22 @@ export interface InfoPlan {
   save: (ver: unknown, by: string) => Promise<{ essay?: Restatus; giftedEssay?: Restatus }>;
 }
 
+/** 한도를 넘은 글을 자르지 않고 거절할 때의 칸 이름 */
+const KO_IS: Record<string, string> = { gifted_school: "영재학교 지원학교는", math_teacher: "수학 담당은", science_teacher: "과학 담당은", teacher_name: "담당은", class_group: "학급은" };
 /** 입시 정보 고치기 계획: 보낸 칸과 지금 값을 비교해 바뀌는 칸을 정하고, save 로 저장한다(보내지 않은 칸은 그대로 — A 의 수학/과학 담당은 입시 정보 창이 늘 보냄) */
 export async function admInfoPlan(tx: Tx, ws: string, t: TrackRow, b: Record<string, unknown>): Promise<InfoPlan> {
-  const fo = isForeign(ws), target = str(b.target_school, 60), ref = b.is_reference === true;
+  const fo = isForeign(ws), target = strIn(b.target_school, 60, "지원학교는"), ref = b.is_reference === true;
   if (fo && target === UNASSIGNED) fail(`'${UNASSIGNED}'은 고를 수 있는 학교가 아닙니다. 아직 정하지 않았으면 지원학교를 비워 두세요.`);
   const [old] = await tx`select p.math_teacher, p.science_teacher, p.is_reference, p.gifted_school, p.teacher_name, p.class_group,
       (select x.school_name from admission.targets x where x.track_id = ${t.id} order by x.sort, x.id limit 1) as target
     from (select 1) one left join admission.profiles p on p.track_id = ${t.id}`;
   const changed: string[] = [];
   // 작업공간마다 고치는 칸: A = 수학·과학 담당·영재학교 지원학교, B = 담당 1칸·학급(보내지 않은 칸은 그대로)
-  const keep = (k: string, v: unknown, n: number) => (v === undefined ? String(old?.[k] ?? "") : str(v, n));
+  const text = (k: string, v: unknown, n: number) => strIn(v, n, KO_IS[k], old?.[k] as string | undefined);
+  const keep = (k: string, v: unknown, n: number) => (v === undefined ? String(old?.[k] ?? "") : text(k, v, n));
   const set: Record<string, unknown> = fo
     ? { teacher_name: keep("teacher_name", b.teacher_name, 40), class_group: keep("class_group", b.class_group, 20), is_reference: ref }
-    : { math_teacher: str(b.math_teacher, 40), science_teacher: str(b.science_teacher, 40), is_reference: ref, gifted_school: keep("gifted_school", b.gifted_school, 60) };
+    : { math_teacher: text("math_teacher", b.math_teacher, 40), science_teacher: text("science_teacher", b.science_teacher, 40), is_reference: ref, gifted_school: keep("gifted_school", b.gifted_school, 60) };
   const KO: Record<string, string> = { gifted_school: "영재학교 지원학교", math_teacher: "수학 담당", science_teacher: "과학 담당", teacher_name: "담당", class_group: "학급" };
   const diff = (k: string) => { if (k in set && String(old?.[k] ?? "") !== set[k]) changed.push(KO[k]); };
   diff("gifted_school"); // 6단계 기록 차례 그대로: 영재학교 지원학교 → 지원학교 → 담당들 → 참고용
@@ -103,7 +107,7 @@ export function admInfoOf(ws: string, adm: unknown): Record<string, unknown> | n
     if (k === "is_reference") { if (typeof v !== "boolean") fail("참고용 학생은 켜기·끄기로만 보낼 수 있습니다."); continue; }
     const [ko, max] = ADM_TEXT[k];
     if (typeof v !== "string") fail(`${ko} 칸에 글자가 아닌 값이 왔습니다.`);
-    if (str(v, Infinity).length > max) fail(`${ko}은(는) ${max}자까지입니다. 줄여서 다시 등록하세요.`);
+    if (str(v, Infinity).length > max) fail(`${josa(ko, "은")} ${max}자까지입니다. 줄여서 다시 등록하세요.`);
   }
   return Object.entries(pick).some(([k, v]) => (k === "is_reference" ? v === true : str(v, 1000) !== "")) ? pick : null;
 }

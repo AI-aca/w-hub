@@ -224,6 +224,7 @@ test("리포트 실행 계획 · 총평: 서버 오류면 '저장 안 됨' · �
   await expect(d.getByLabel("총평"), "실패한 총평 남음").toHaveValue("가상 총평 글");
   await expect.poll(async () => (await extra(request)).plans.filter((p: J) => p.student_id === S.stu["가상걷기이"]).map((p: J) => [p.home, p.goal]), { timeout: 45_000, message: "저절로 다시 보내 저장됨" }).toEqual([["가상 가정 일", "가상 목표"]]);
   await expect(savest(page)).toHaveText("저장됨", { timeout: 45_000 });
+  await expect(page.locator("#toasts .toast.bad:not(.out)"), "저장된 뒤에는 실패 알림이 남지 않음").toHaveCount(0);
   // 늦은 창(빈칸으로 보고 있음)
   await db.getByLabel(home).fill("늦은 창 글");
   await db.getByLabel(goal).focus();
