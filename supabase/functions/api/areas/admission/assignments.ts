@@ -13,6 +13,7 @@ import { admWideOnly, AREA, centerIds, onlyForeignAdm } from "../../lib/admissio
 import { essayCtx, mustBeOpen } from "../../lib/admission_essaysave.ts";
 import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
 import { ctxOf } from "./essay.ts";
+import { josa } from "../../lib/josa.ts";
 
 export const ASG_MAX = 20, ASG_CONTENT_MAX = 5000, ANSWER_MAX = 20000;
 
@@ -36,7 +37,7 @@ function itemsIn(v: unknown): { label: string; content: string }[] {
     const x = (x0 && typeof x0 === "object" ? x0 : {}) as Record<string, unknown>;
     const label = str(x.label, 100).replace(/\s+/g, " ");
     if (!label || label.length > 40) fail(`${i + 1}번째 과제 이름을 1~40자로 넣으세요.`);
-    if (seen.has(label)) fail(`과제 이름 '${label}'이(가) 두 번 있습니다.`);
+    if (seen.has(label)) fail(`과제 이름 ${josa(`'${label}'`, "이")} 두 번 있습니다.`);
     seen.add(label);
     const content = String(x.content ?? "").replace(/\r\n/g, "\n").trim();
     if (content.length > ASG_CONTENT_MAX) fail(`${i + 1}번째 과제 내용은 ${ASG_CONTENT_MAX.toLocaleString()}자까지입니다.`);

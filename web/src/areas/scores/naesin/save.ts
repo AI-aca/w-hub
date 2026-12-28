@@ -16,6 +16,7 @@ import { askCell } from "../../../shared/ui/conflict";
 import { type App, can } from "../../../shell/app";
 import { leftName } from "./pick";
 import { busy, dropRow, examId, examName, keyOf, loadList, loadMarks, loadSheet, myRev, N, putRow, type Row, saving } from "./state";
+import { josa } from "../../../shared/core/josa";
 
 export const D = drafts();
 /** 서버가 받지 않은 글(비고 · 담당자 · 상세 과목 · 성취도 · 등급 — 한도를 넘음). 틀린 점수는 아래 BAD */
@@ -266,7 +267,7 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
       }
       void loadMarks(app, true);
     });
-  } catch (e) { nr.err = errMsg(e); toast(keyOf() === at ? errMsg(e) : `[${name}] 새 줄 ${wrote(nr)}을(를) 저장하지 못했습니다(${errMsg(e)}). 그 시험을 열면 남아 있습니다. [다시]를 눌러 주세요.`, "bad", { keep: keyOf() !== at }); } finally { nr.busy = false; UI.pend--; app.redraw(); }
+  } catch (e) { nr.err = errMsg(e); toast(keyOf() === at ? errMsg(e) : `[${name}] 새 줄 ${josa(wrote(nr), "을")} 저장하지 못했습니다(${errMsg(e)}). 그 시험을 열면 남아 있습니다. [다시]를 눌러 주세요.`, "bad", { keep: keyOf() !== at }); } finally { nr.busy = false; UI.pend--; app.redraw(); }
   if (examId() && !N.stop) void loadSheet(app, true); // 처음 만든 시험이면 다시 받아 5초 확인을 켬
 }
 /** more = 줄을 보내는 동안 바뀐 칸 */
@@ -274,7 +275,7 @@ async function merge(app: App, nr: NewRow, ex: Row, more: NF[]): Promise<void> {
   const at = keyOf();
   app.redraw();
   cursorTo(rowSel(ex.id), { f: "score", s: 0, e: 99 }); // 창을 닫으면 이 칸으로 돌아온다
-  const a = await choose("이미 입력된 학생입니다", `${label(ex)} 학생은 ${ex.by_name || ex.updated_by || "다른 분"}이(가) 이미 입력했습니다${ex.score != null ? ` (점수 ${ex.score})` : ""}.\n같은 학생이면 [이 줄로 합치기], 아니면 [이름 다시 고르기]를 누르세요.`,
+  const a = await choose("이미 입력된 학생입니다", `${label(ex)} 학생은 ${josa(ex.by_name || ex.updated_by || "다른 분", "이")} 이미 입력했습니다${ex.score != null ? ` (점수 ${ex.score})` : ""}.\n같은 학생이면 [이 줄로 합치기], 아니면 [이름 다시 고르기]를 누르세요.`,
     [["rename", "이름 다시 고르기"], ["merge", "이 줄로 합치기", true]]);
   if (keyOf() !== at) return; // 창을 둔 채 다른 시험으로 옮김
   if (a !== "merge") { // 단추 없이 닫음도 여기: 합치지 않고 적던 줄을 남긴다

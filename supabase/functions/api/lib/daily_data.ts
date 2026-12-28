@@ -10,6 +10,7 @@ import type { Tx } from "./db.ts";
 import { type Baseline, type Course, COURSES, DailyCalc, type Entry, type Expense, isDay, type Kind } from "./daily_calc.ts";
 import { chars, fail, str } from "./util.ts";
 import { keyLock } from "./resend.ts";
+import { josa } from "./josa.ts";
 export { clientKeyIn } from "./resend.ts"; // 화면 열쇠 검사는 모든 영역이 같은 것(lib/resend.ts)
 
 export const AREA = "daily";
@@ -155,16 +156,16 @@ export function textIn(v: unknown, max: number, what: string, oneLine = false): 
   let s = str(v, Infinity).normalize("NFC");
   if (oneLine) s = s.replace(/[ \t\r\n]*[\t\r\n][ \t\r\n]*/g, " ");
   const n = chars(s);
-  if (n > max) fail(`${what}은(는) ${max}자까지입니다(지금 ${n}자).`);
+  if (n > max) fail(`${josa(what, "은")} ${max}자까지입니다(지금 ${n}자).`);
   return s;
 }
 /** 금액: 원 단위 정수(쉼표·'원' 허용). 비었으면 null */
 export function amountIn(v: unknown, max: number, what = "금액"): number | null {
   if (v == null || v === "") return null;
   const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.replace(/[,\s원]/g, "") : "x";
-  if (!/^\d+$/.test(s)) fail(`${what}은(는) 숫자(원 단위)로 넣으세요.`);
+  if (!/^\d+$/.test(s)) fail(`${josa(what, "은")} 숫자(원 단위)로 넣으세요.`);
   const n = Number(s);
-  if (!Number.isSafeInteger(n) || n > max) fail(`${what}은(는) 0원부터 ${max.toLocaleString()}원까지입니다.`);
+  if (!Number.isSafeInteger(n) || n > max) fail(`${josa(what, "은")} 0원부터 ${max.toLocaleString()}원까지입니다.`);
   return n;
 }
 export function gradeIn(v: unknown): number | null {
@@ -240,7 +241,7 @@ export function entryProblem(v: EntryVals): [EntryField, string] | null {
     if (v.student_id) return ["student_id", "진단 줄은 학생 명부와 잇지 않습니다(아직 등록 전인 학생)."];
     return null;
   }
-  if (v.course == null) return ["course", `${TYPE_KO[v.type]}은(는) 유형(정규·특강·별도)을 골라야 합니다.`];
+  if (v.course == null) return ["course", `${josa(TYPE_KO[v.type], "은")} 유형(정규·특강·별도)을 골라야 합니다.`];
   if (v.type === "pre") {
     if (v.amount != null) return ["amount", "가등록에는 금액을 넣지 않습니다."];
     if (v.student_id) return ["student_id", "가등록 줄은 학생 명부와 잇지 않습니다(등록으로 바꾼 뒤 이으세요)."];

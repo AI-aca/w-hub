@@ -4,6 +4,7 @@ import type { Tx } from "./db.ts";
 import type { AreaAccess } from "./perm.ts";
 import { fail } from "./util.ts";
 import { cleanValue, curVal, type Field, FIELD_KO, gradeOf, logRow, type NRow, rowsOf, sameRow, schoolOf, studentOf } from "./naesin_rows.ts";
+import { josa } from "./josa.ts";
 
 export interface NExam { id: number; center_id: number }
 
@@ -47,7 +48,7 @@ export async function applyCell(tx: Tx, ws: string, e: NExam, access: AreaAccess
   try {
     await tx`update assess.attempts set ${tx(set as Record<string, string>)}, ver = ver + 1, updated_at = now(), updated_by = ${by} where id = ${r.id}`;
   } catch (err) {
-    if ((err as { code?: string }).code === "23505") fail(`같은 학생 줄이 이미 있어 ${FIELD_KO[f]}을(를) 바꾸지 못했습니다.`, 409, "dup_row");
+    if ((err as { code?: string }).code === "23505") fail(`같은 학생 줄이 이미 있어 ${josa(FIELD_KO[f], "을")} 바꾸지 못했습니다.`, 409, "dup_row");
     throw err;
   }
   for (const [lf, b, a] of logs) await logRow(tx, e.id, r.id, action, lf, b, a, by);

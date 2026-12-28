@@ -21,6 +21,7 @@ import { S } from "./bank/state";
 import { type AttemptRow, paperChip, pickFirst, pt, score, ymdIn } from "./common";
 import { classesOf, classField, gradeField, loadClasses, recommendOf } from "./classpick";
 import { kstDay } from "../../shared/core/kst";
+import { josa } from "../../shared/core/josa";
 
 type Mode = "items" | "sections";
 interface Form { id: number | null; ver: number; taker_name: string; grade: string; class_name: string; test_date: string; mode: Mode; items: Record<string, string>; sections: Record<string, string>;
@@ -180,7 +181,7 @@ function pickGrade(app: App, v: string): void {
 async function pickClass(app: App, v: string, rec: string | null): Promise<void> {
   const f = C.f, before = f.class_name;
   if (!v) { f.class_name = ""; f.auto = true; app.redraw(); return; }
-  if (rec && v !== rec && !(await ask("학급 바꾸기", `점수로 추천한 학급은 ‘${rec}’입니다. ‘${v}’(으)로 바꿀까요?`, "바꾸기", "추천 학급 그대로"))) { f.class_name = before; app.redraw(); return; }
+  if (rec && v !== rec && !(await ask("학급 바꾸기", `점수로 추천한 학급은 ‘${rec}’입니다. ${josa(`‘${v}’`, "으로")} 바꿀까요?`, "바꾸기", "추천 학급 그대로"))) { f.class_name = before; app.redraw(); return; }
   f.class_name = v; f.auto = false; app.redraw();
 }
 /** 문항별 ↔ 영역별: 지금 꼴에 넣은 점수가 있으면 묻는다(저장할 때는 고른 꼴의 점수만 씀) */
