@@ -4,7 +4,7 @@ import type { Tx } from "../../lib/db.ts";
 import { classNameOf, enrollHistory, enrollAddLogs, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, sameVer } from "../../lib/scope.ts";
-import { sameNames } from "../../lib/same_name.ts";
+import { sameNames, sameNumbers } from "../../lib/same_name.ts";
 import { fail, numVal, str, strIn, uuidIn } from "../../lib/util.ts";
 import { liveStudents } from "../../lib/student_live.ts";
 import { NOT_READY_0044, ready0044, staffOf } from "../../lib/class_homeroom.ts";
@@ -180,7 +180,8 @@ export default [
                             where workspace_id = ${ws} and status = 'active' and (${q} = '' or name like ${"%" + q + "%"} or school_name like ${"%" + q + "%"})
                               and not exists (select 1 from class.enrollments e where e.course_id = ${cid} and e.student_id = s.id)
                             order by name limit 100`;
-      return { ok: true, rows };
+      const nos = await sameNumbers(tx, rows.map((r) => r.id as string));
+      return { ok: true, rows: rows.map((r) => ({ ...r, same_no: nos[r.id as string] ?? 0 })) };
     },
   }),
 

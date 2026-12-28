@@ -1,4 +1,5 @@
 // 수업 영역이 같이 쓰는 상태·자료 모양·불러오기. 화면 파일(overview·timetable·plan·roster·setup)은 이것만 가져다 쓴다.
+import { tagName } from "../../shared/core/same_name";
 import { api } from "../../shared/core/api";
 import { errMsg, mdw, toast, ymd } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
@@ -91,10 +92,10 @@ export function setTerm(d: TermData): void {
  *  진도에서 주차를 만든 뒤 주간 기록으로 가면 새로 고침 전까지 '주차가 없습니다'로 남던 것(걷기 시험 12-21) */
 export const termDirty = { n: 0 };
 
-/** 이름 뒤 구별 글: 같은 과정에 같은 이름이 있으면 '(학교)' · '(2)', 없으면 빈 글 */
-export const dupTag = (id: string, no?: number | null): string => S.same[id] ?? (Number(no) > 1 ? `(${no})` : "");
+/** 이름 뒤 구별 글: '(학교)' · '(1)' · '(2)', 없으면 빈 글. 서버(lib/same_name.ts)가 만든 글만 쓴다 — 저장된 동명 번호를 바로 붙이지 않는다 */
+export const dupTag = (id: string): string => S.same[id] ?? "";
 /** 같은 이름의 학생을 가를 수 있게 한 이름. 실전특강 화면의 학생 이름은 이것으로 쓴다(학부모께 가는 종이는 이름만) */
-export const dupName = (x: { student_id: string; name: string; name_no?: number | null }): string => [x.name, dupTag(x.student_id, x.name_no)].filter(Boolean).join(" ");
+export const dupName = (x: { student_id: string; name: string }): string => tagName(S.same, x.student_id, x.name);
 
 export interface Rosters { rows: Enr[]; same?: Record<string, string> }
 export function setRoster(d: Rosters): void { S.roster = d.rows; if (d.same) S.same = d.same; }

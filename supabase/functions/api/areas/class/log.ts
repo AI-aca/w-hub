@@ -14,7 +14,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 import { courseOf, cellOf, termOf } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, uuidOpt } from "../../lib/util.ts";
-import { label } from "../../lib/home_recent.ts";
+import { sameNames, tagged } from "../../lib/same_name.ts";
 import { ENROLL_ACTIONS } from "../../lib/class_log.ts";
 import { SKIP_ACTION } from "../../lib/class_mock.ts";
 import { changeLogReady, FIELD_KO, kindKo, type Target, TARGET_KO, valueKo } from "../../lib/class_change.ts";
@@ -118,8 +118,9 @@ export default [
       // can_undo = 되돌리기(classUndo)와 같은 판정 하나(lib/class_undo.ts undoWhy — 검수 중간-2). 열람이면 영역 편집 권한이 없어 모두 false
       const why = await undoWhy(tx, ws, me, page.filter((r) => r.src === "c") as unknown as ULog[]);
       const out: Record<string, unknown>[] = [];
+      const tags = page.some((r) => r.sname != null) ? await sameNames(tx, cid) : {}; // 같은 이름의 구별 글은 화면 표와 같게
       for (const r of page) {
-        const name = r.sname != null ? label(r.sname, r.name_no) : "";
+        const name = r.sname != null ? tagged(tags, r.student_id, r.sname) : "";
         if (r.src === "a") {
           let n = 0;
           for (const [k, v] of Object.entries((r.changes ?? {}) as Record<string, [unknown, unknown]>)) {

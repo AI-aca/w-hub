@@ -239,7 +239,7 @@ export const BOX_SEL = "height:calc(var(--ctl) - 4px);width:auto;min-width:76px;
 export const mark = (key: string) => (tipOf(key) ? `outline:2px solid var(--${held(key) ? "bad" : "warn"});outline-offset:-2px` : "");
 /** 숫자 칸(input.cin 상자): 꺼지면(휴회 · 보기 전용) 상자를 지우고 옅은 글로 — 틀이 꺼진 고르기를 글처럼 보이게 하는 것(app.css select:disabled)과 같은 뜻 */
 export const numStyle = (key: string, off: boolean) => mark(key) || (off ? "border-color:transparent;background:transparent;color:var(--ink2)" : "");
-export const who = (s: St) => dupName({ student_id: s.id, name: s.name, name_no: s.name_no });
+export const who = (s: St) => dupName({ student_id: s.id, name: s.name });
 
 // ---- 고르기 ----
 export interface Pick { view: View; cls: number; sub: number; x: string }

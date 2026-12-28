@@ -22,7 +22,7 @@ import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { classes, className, type Enr, loadRoster, type Rosters, S, setRoster, staffName } from "./state";
+import { classes, className, dupName, type Enr, loadRoster, type Rosters, S, setRoster, staffName } from "./state";
 import { kidView, withTag } from "./kid_name";
 import { classCond } from "./cond";
 import { BOX_SEL } from "./week_state";
@@ -40,8 +40,9 @@ const F_KO: Record<F, string> = { class_id: "반", status: "수강 상태", alg:
 const V = { sort: "name", desc: false, showLeft: false, cls: "all", center: 0, q: "" };
 interface RosterResp { ok: boolean; conflict?: boolean; ver: number; scores: Enr["scores"]; value: unknown }
 
-const noTag = (r: { name_no?: number | null }) => (r.name_no ? `(${r.name_no})` : "");
-const nameOf = (r: Enr) => [r.name, noTag(r)].filter(Boolean).join(" ");
+/** 학생 넣기 창의 후보(아직 이 과정 학생이 아님): 서버가 센 번호만(학교 · 센터는 아래 줄에 따로 보임). 표의 이름은 다른 화면과 같은 dupName · kidView */
+const candTag = (r: Cand) => (r.same_no ? `(${r.same_no})` : "");
+const nameOf = (r: Enr) => dupName(r);
 const qk = (r: Enr, f: F) => `roster:${S.courseId}:${r.student_id}:${f}`;
 /** 화면 자료의 지금 값(칸마다) */
 const valOf = (r: Enr, f: F): unknown => f === "class_id" ? r.class_id : f === "status" ? r.status : f === "note" ? r.note
@@ -112,7 +113,11 @@ const saveText = (app: App, r: Enr, f: F, v: string) => {
   save(app, r, f, v, { ok: () => D.saved(k, v), drop: (sent) => D.drop(k, sent) });
 };
 
-type Cand = { id: string; name: string; name_no: number; center_id: number | null; school_name: string };
+type Cand = { id: string; name: string; name_no: number; center_id: number | null; school_name: string; same_no?: number };
+/** 붙여넣은 이름의 번호가 이 학생인가. 화면에 보이는 번호(same_no)와 명부에 저장된 번호가 다를 수 있어(메뉴마다 보이는 번호가 아직 다름)
+ *  둘 중 하나라도 맞으면 후보로 두고, 화면 번호까지 맞고 하나뿐일 때만 바로 고른다 — 아니면 사람이 고르게 한다 */
+const shownNo = (r: Cand) => r.same_no || r.name_no || 1;
+const noFits = (r: Cand, no: number | null) => no == null || shownNo(r) === no || (r.name_no || 1) === no;
 /** 붙여넣은 글 → 이름 목록(한 줄에 한 명, 엑셀 열은 첫 칸만, '이름 (2)' = 동명 번호 2). 빈 줄 · 같은 줄은 한 번 */
 export function pasteNames(text: string): { name: string; no: number | null }[] {
   const out: { name: string; no: number | null }[] = [], seen = new Set<string>();
@@ -147,10 +152,10 @@ function addDialog(app: App): void {
     try {
       for (const x of names) { // 이름마다 하나씩 차례로
         const rows = (await api<{ rows: Cand[] }>("rosterCandidates", { course_id: S.courseId, q: x.name })).rows
-          .filter((r) => r.name === x.name && (x.no == null || (r.name_no || 1) === x.no));
+          .filter((r) => r.name === x.name && noFits(r, x.no));
         const label = x.no == null ? x.name : `${x.name} (${x.no})`;
         if (!rows.length) st.miss.push(label);
-        else if (rows.length === 1) { st.pick.add(rows[0].id); st.found++; }
+        else if (rows.length === 1 && (x.no == null || shownNo(rows[0]) === x.no)) { st.pick.add(rows[0].id); st.found++; }
         else { st.dup.push({ name: label, n: rows.length }); for (const r of rows) st.dupIds.add(r.id); }
         for (const r of rows) got.set(r.id, r);
         st.done++; redraw();
@@ -176,7 +181,7 @@ function addDialog(app: App): void {
     ${st.miss.length && !st.finding ? html`<p class="note bad" data-testid="paste-miss" style="margin:4px 0">없음(명부에 없거나 이미 이 과정에 있음): ${st.miss.join(", ")}</p>` : nothing}
     <div style="max-height:320px;overflow:auto">${st.rows.length ? st.rows.map((r) => html`<label class="item"><input type="checkbox" .checked=${st.pick.has(r.id)}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.pick.add(r.id); else st.pick.delete(r.id); redraw(); }}>
-      ${withTag(r.name, noTag(r))}${st.dupIds.has(r.id) ? html` <span class="chip warn">같은 이름</span>` : nothing}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 위 [명부에 새 학생 등록]으로 넣으세요.</div>`}</div>
+      ${withTag(r.name, candTag(r))}${st.dupIds.has(r.id) ? html` <span class="chip warn">같은 이름</span>` : nothing}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 위 [명부에 새 학생 등록]으로 넣으세요.</div>`}</div>
   </div><div class="df"><span class="note">${st.pick.size}명 고름</span>${st.left ? html`<span class="note bad" role="status" data-testid="add-left">${st.left}</span>` : nothing}<div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${!st.pick.size || st.busy || st.finding} @click=${async () => {
       st.busy = true; redraw();
@@ -207,7 +212,7 @@ export function promo(rows: Enr[], clsIds: number[], classId: number): { up: Enr
   const k = i === 0 || i === n - 1 ? Math.min(2, L.length) : Math.min(2, Math.floor(L.length / 2));
   return { up: i === 0 ? [] : L.slice(0, k), down: i === n - 1 ? [] : L.slice(L.length - k).reverse() };
 }
-const cand = (dir: "up" | "down", L: Enr[]) => L.map((r) => html`<div data-promo=${dir}>${dir === "up" ? "↑ 승급" : "↓ 유급"} ${withTag(r.name, noTag(r))} 총점 ${nt(r.scores.total)}</div>`);
+const cand = (dir: "up" | "down", L: Enr[]) => L.map((r) => html`<div data-promo=${dir}>${dir === "up" ? "↑ 승급" : "↓ 유급"} ${kidView(r)} 총점 ${nt(r.scores.total)}</div>`);
 
 /** 위 숫자 칸: 반마다 인원 · 반편성 시험 합 평균 · 승급·유급 후보 + 미배정(거르기 전 수강생 전체 — 반을 나누는 판) */
 function kpis(rows: Enr[]): TemplateResult {
@@ -267,7 +272,7 @@ export function rosterMain(app: App): TemplateResult {
     @change=${(e: Event) => saveText(app, r, f, (e.target as HTMLInputElement).value)}></td>`; };
   const staff = (S.meta?.staff ?? []);
   const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"), pv = keep(r, "prev_class"); const hm = heldRaw(qk(r, "homeroom_staff_id")) ?? (r.homeroom_staff_id ?? ""); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
-    <td class="fx c" style="left:0">${kidView(r, toStudent && stuSees(app, r.center_id) ? stuHref(app.ws, "class", r.student_id) : null, noTag(r))}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c" style="white-space:normal;overflow-wrap:anywhere;min-width:112px">${r.school_name || "-"}</td><td class="c">${gradeOf(r.entry_year) || "-"}</td>
+    <td class="fx c" style="left:0">${kidView(r, toStudent && stuSees(app, r.center_id) ? stuHref(app.ws, "class", r.student_id) : null)}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c" style="white-space:normal;overflow-wrap:anywhere;min-width:112px">${r.school_name || "-"}</td><td class="c">${gradeOf(r.entry_year) || "-"}</td>
     <td class="c ${busy(r, "class_id")}"><select class="sel" style=${`${BOX_SEL};min-width:96px`} aria-label=${`${nameOf(r)} 반`} aria-invalid=${heldInv(qk(r, "class_id"))} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
       @change=${(e: Event) => pickClass(app, r, (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>
