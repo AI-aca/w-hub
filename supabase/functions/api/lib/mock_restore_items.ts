@@ -74,8 +74,8 @@ export async function itemPlan(tx: Tx, e: Exam, key: Subj, pivot: number, setup:
   }
   const keep = cur.filter((s) => s.id > 0 || then.includes(s)), both = keep.filter((s) => then.includes(s));
   if (both.some((s, i) => s !== then[i])) {
-    const nos = (l: Slot[]) => l.map((s) => s.now.no).join(", ");
-    changes.push({ id: 0, no: "", what: "차례", f: null, now: nos(both), to: nos(then) });
+    const nos = (l: Slot[], k: "now" | "was") => l.map((s) => s[k].no).join(", ");
+    changes.push({ id: 0, no: "", what: "차례", f: null, now: nos(both, "now"), to: nos(then, "was") });
   }
   let order = keep;
   if (setup) { // 그때 차례대로. 그 뒤에 넣은 문항은 지금 바로 앞 문항 다음에 그대로
