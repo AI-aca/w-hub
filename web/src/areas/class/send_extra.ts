@@ -1,4 +1,4 @@
-// 리포트 발송 기록 표의 학부모 연락처 칸(원장님 12-28). 연락처는 [학생] 메뉴의 것을 읽어 보이기만 한다(여기에 따로 저장하지 않음).
+// 리포트 발송 기록 표의 자동 안내 문구(틀 채우기, 0050) · 학부모 연락처 칸(원장님 12-28). 연락처는 [학생] 메뉴의 것을 읽어 보이기만 한다(여기에 따로 저장하지 않음).
 //   권한은 [학생] 메뉴와 같은 규칙: 학생 영역 열람이 없으면 칸이 안 보이고(부르지도 않음), 담당 센터 밖 학생은 서버(studentPhones)가 주지 않는다.
 import { html, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -9,6 +9,11 @@ import type { Enr } from "./state";
 
 /** src · roster = 어느 발송 기록 · 명단으로 받았나(둘 가운데 하나가 새로 오면 연락처도 새로 받는다) */
 const P = { src: null as unknown, roster: null as Enr[] | null, map: null as Map<string, string> | null, err: "" };
+
+/** 자동 안내 문구: 틀의 자리를 이 학생 것으로 채운다(자리 이름은 서버 lib/send_guide.ts GUIDE_SLOTS 와 같게). 값이 없는 자리는 비우고 남은 빈칸을 줄인다 */
+export type GuideFill = Record<"이름" | "반" | "리포트" | "범위", string>;
+export const fillGuide = (tpl: string, v: GuideFill): string =>
+  tpl.replace(/\{(이름|반|리포트|범위)\}/g, (_, k: keyof GuideFill) => v[k]).split("\n").map((l) => l.replace(/ {2,}/g, " ").trim()).join("\n");
 
 export const phoneOk = (app: App): boolean => can(app, "students", "viewer");
 

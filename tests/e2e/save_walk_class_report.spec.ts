@@ -269,25 +269,48 @@ test("리포트 발송 기록: 서버 오류면 '저장 안 됨' · 쓴 값 남�
   await expect(page.getByLabel(memo)).toHaveValue("가상 메모");
 });
 
-test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없으면 -) · 안내 문구는 저장되어 남음 · 둘 다 [복사] · 학생 메뉴를 못 보는 분에게는 연락처 칸이 없음", async ({ page, browser, request }) => {
+test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없으면 -) · 안내 문구는 저절로 채워지고 고친 글은 남음 · 둘 다 [복사] · 학생 메뉴를 못 보는 분에게는 연락처 칸이 없음", async ({ page, browser, request }) => {
   const one = (await call(request, "studentGet", { id: S.stu["가상걷기일"] })).student as J;
   await call(request, "studentSave", { ...one, parent_phone: "010-0000-1234" });
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const path = url(`reportsend/${S.cls}/1`), clip = () => page.evaluate(() => navigator.clipboard.readText()), row = (p: Page, n: string) => p.locator("table.t tbody tr", { hasText: n });
   await openAs(page, "owner@test.kr", path);
-  await expect(page.locator("table.t thead th")).toHaveText(["학생", "반", "학부모 연락처", "보낸 날", "보낸 사람", "메모", "안내 문구"], { timeout: 30_000 });
+  await expect(page.locator("table.t thead th")).toHaveText(["학생", "반", "학부모 연락처", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
   await expect(row(page, "가상걷기일").locator("td").nth(2)).toContainText("010-0000-1234", { timeout: 30_000 });
   await expect(row(page, "가상걷기이").locator("td").nth(2)).toHaveText("-");
   await page.getByRole("button", { name: "가상걷기일 학부모 연락처 복사" }).click();
   await expect.poll(clip).toBe("010-0000-1234");
   const g = page.getByLabel("가상걷기일 안내 문구", { exact: true }), text = "가상 안내 첫 줄\n둘째 줄";
-  await expect(g, "빈 글이 기본").toHaveValue("");
-  await expect(page.getByRole("button", { name: "가상걷기일 안내 문구 복사" })).toBeDisabled();
+  await expect(g, "학생에 맞춰 저절로 채워짐").toHaveValue(/가상걷기일 학생 학부모님[\s\S]*1차 학습 리포트[\s\S]*모의 1~3회/);
+  const auto = await g.inputValue(), back = page.getByRole("button", { name: "가상걷기일 자동 문구로 되돌리기" });
+  expect(auto, "자리가 남지 않음").not.toMatch(/[{}]/);
+  await expect(back, "자동인 줄에는 되돌리기가 없음").toHaveCount(0);
   await g.fill(text); await sent(page, "sendSave", () => g.blur());
   await page.getByRole("button", { name: "가상걷기일 안내 문구 복사" }).click();
   await expect.poll(async () => (await clip()).replace(/\r/g, "")).toBe(text);
   await page.reload();
   await expect(g, "새로 고쳐도 그대로").toHaveValue(text, { timeout: 45_000 });
+  await expect(row(page, "가상걷기일")).toContainText("직접 고침");
+  // 저장이 끝나기 전에 이어 친 글도 남음
+  await page.route((u) => u.pathname.endsWith("/api"), async (r) => { if (r.request().postData()?.includes("sendSave")) await page.waitForTimeout(700); await r.fallback(); });
+  await g.fill("가상 첫 글"); await g.blur(); await g.fill("가상 이어 친 글"); await sent(page, "sendSave", () => g.blur());
+  await expect.poll(async () => ((await call(request, "reportExtra", { term_id: S.term, k: 1 })).sends as J[]).find((s) => s.student_id === S.stu["가상걷기일"])?.guide).toBe("가상 이어 친 글");
+  await page.unrouteAll({ behavior: "wait" });
+  await expect(g).toHaveValue("가상 이어 친 글");
+  // 틀을 바꾸면 자동인 줄만 바뀜
+  await call(request, "guideTextSave", { course_id: S.course, term_id: S.term, value: "가상 새 틀 {이름}", from: "" });
+  await page.reload();
+  await expect(page.getByLabel("가상걷기이 안내 문구", { exact: true })).toHaveValue("가상 새 틀 가상걷기이", { timeout: 45_000 });
+  await expect(g, "직접 고친 줄은 그대로").toHaveValue("가상 이어 친 글");
+  await call(request, "guideTextSave", { course_id: S.course, term_id: S.term, value: "", from: "가상 새 틀 {이름}" });
+  // 빈 글도 직접 고친 글 · 되돌리면 다시 자동
+  await sent(page, "sendSave", async () => { await g.fill(""); await g.blur(); });
+  await expect(page.getByRole("button", { name: "가상걷기일 안내 문구 복사" })).toBeDisabled();
+  await page.reload();
+  await expect(g, "비운 글이 자동으로 돌아오지 않음").toHaveValue("", { timeout: 45_000 });
+  await page.screenshot({ path: "test-results/shots/reportsend_guide_own.png" });
+  await back.click(); await sent(page, "sendSave", () => page.getByRole("button", { name: "되돌리기", exact: true }).click());
+  await expect(g).toHaveValue(auto); await expect(back).toHaveCount(0);
   await expect(page.getByLabel("가상걷기일 메모"), "메모는 그대로").toHaveValue("가상 메모");
   for (const w of [1707, 1600, 1440, 1280]) { await page.setViewportSize({ width: w, height: 897 }); await page.waitForTimeout(300);
     expect(await page.locator(".snd-rep>.tbox").evaluate((b) => b.querySelector("table")!.getBoundingClientRect().right - b.getBoundingClientRect().right), `${w}: 표가 상자 안(안내 문구 [복사]까지 보임)`).toBeLessThanOrEqual(1);
@@ -296,7 +319,7 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   // 학생 영역이 없는 분: 연락처 칸이 없고 부르지도 않음
   await call(request, "userSave", { email: "nophone@test.kr", name: "가상연락처없음", status: "approved", memberships: ["class", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "editor" })) });
   const b = await secondWindow(browser, "nophone@test.kr", path);
-  await expect(b.locator("table.t thead th")).toHaveText(["학생", "반", "보낸 날", "보낸 사람", "메모", "안내 문구"], { timeout: 30_000 });
+  await expect(b.locator("table.t thead th")).toHaveText(["학생", "반", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
   await expect(b.locator("body")).not.toContainText("010-0000-1234");
   await b.context().close();
 });

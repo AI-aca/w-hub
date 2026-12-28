@@ -165,7 +165,7 @@ Deno.test({ name: "수업 계획서: 칸 하나씩 저장 · from 충돌 · 담�
   eq((await W("ne", "sendSave", { ...s, field: "sent_on", value: "2026-13-40" })).status, 400, "날짜 꼴");
   eq((await W("ne", "sendSave", { ...s, student_id: crypto.randomUUID(), field: "note", value: "x" })).status, 400, "이 과정 학생이 아님");
   l = ok200(await W("nv", "syllabusList", { term_id: I.t }));
-  eq(l.sends, [{ student_id: I.가, k: 0, sent_on: "2026-09-10", sent_by: "가상ne", note: "가상 문자로 보냄", guide: "", ver: 2 }]);
+  eq(l.sends, [{ student_id: I.가, k: 0, sent_on: "2026-09-10", sent_by: "가상ne", note: "가상 문자로 보냄", guide: null, ver: 2 }]);
   eq(JSON.stringify(l).includes("@test.kr"), false, "메일은 보내지 않음");
   eq(ok200(await W("ne", "sendSave", { ...s, field: "sent_on", value: "", from: "2026-09-10" })).sent_by, "", "보낸 날을 비우면 보낸 사람도 비움");
 }});
@@ -193,10 +193,35 @@ Deno.test({ name: "리포트 실행 계획 · 발송 기록: 칸 하나씩 저�
   // 안내 문구(0050): 메모와 따로 · 줄바꿈 그대로 · 한도 1,000자 · from 충돌 · 볼 수만 있는 분은 못 고침
   const g = { term_id: I.t, student_id: I.가, kind: "report", k: 1, field: "guide" }, text = "가상 안내 첫 줄\n둘째 줄";
   eq((await W("nv", "sendSave", { ...g, value: "x", from: "" })).status, 403, "viewer");
-  eq((await W("ne", "sendSave", { ...g, value: "가".repeat(1001), from: "" })).status, 400, "한도");
-  eq(ok200(await W("ne", "sendSave", { ...g, value: text, from: "" })).value, text);
-  eq(ok200(await W("ne", "sendSave", { ...g, value: "가상 다른 글", from: "" })).conflict, true, "앞 값이 다르면 충돌");
+  eq((await W("ne", "sendSave", { ...g, value: "가".repeat(1001), from: null })).status, 400, "한도");
+  const guide = async () => (ok200(await W("nv", "reportExtra", { term_id: I.t, k: 1 })).sends as J[])[0].guide;
+  eq(await guide(), null, "손대지 않은 줄 = 자동");
+  eq(ok200(await W("ne", "sendSave", { ...g, value: "", from: null })).value, "", "빈 글로 저장 = 손으로 비운 글(자동 아님)");
+  eq(await guide(), "");
+  eq(ok200(await W("ne", "sendSave", { ...g, value: null, from: "" })).value, null, "자동으로 되돌림");
+  eq(ok200(await W("ne", "sendSave", { ...g, value: text, from: null })).value, text);
+  let c = ok200(await W("ne", "sendSave", { ...g, value: "가상 다른 글", from: null }));
+  eq([c.conflict, c.value], [true, text], "자동인 줄 알았는데 그사이 다른 분이 고침 → 충돌");
+  c = ok200(await W("ne", "sendSave", { ...g, value: null, from: "가상 옛 글" }));
+  eq([c.conflict, c.value], [true, text], "되돌리기도 앞 값이 다르면 충돌");
   eq((ok200(await W("nv", "reportExtra", { term_id: I.t, k: 1 })).sends as J[]).map((s) => [s.sent_on, s.note, s.guide]), [["2026-10-01", "", text]], "보낸 날 · 메모는 그대로");
+  // 자동 문구의 틀: 처음 문구 → 과정 틀 → 이 학기 틀. 비우면 한 단계 되돌아감. 손으로 고친 줄은 그대로
+  const GT = async () => ok200(await W("na", "syllabusList", { term_id: I.t })).guide as { course: string; term: string }, use = async () => ok200(await W("nv", "reportExtra", { term_id: I.t, k: 1 })).guide as string;
+  const def = (await GT()).course, G = { course_id: I.c, term_id: null as number | null };
+  eq([(await GT()).term, await use()], ["", def], "처음에는 처음 문구");
+  eq(/점수|석차|등급/.test(def), false, "처음 문구에 점수 · 석차가 없음");
+  eq((await W("ne", "guideTextSave", { ...G, value: "x", from: def })).status, 403, "editor 는 틀을 못 고침");
+  eq((await W("na", "guideTextSave", { ...G, value: "{이름} {점수}", from: def })).status, 400, "모르는 자리");
+  eq((await W("na", "guideTextSave", { ...G, value: "가".repeat(801), from: def })).status, 400, "틀 한도");
+  eq(ok200(await W("na", "guideTextSave", { ...G, value: "가상 과정 틀 {이름}", from: def })).value, "가상 과정 틀 {이름}");
+  eq(await use(), "가상 과정 틀 {이름}");
+  eq(ok200(await W("na", "guideTextSave", { ...G, value: "가상 딴 틀", from: def })).conflict, true, "앞 값이 다르면 충돌");
+  eq(ok200(await W("na", "guideTextSave", { ...G, term_id: I.t, value: "가상 학기 틀 {범위}", from: "" })).value, "가상 학기 틀 {범위}");
+  eq([await GT(), await use()], [{ course: "가상 과정 틀 {이름}", term: "가상 학기 틀 {범위}" }, "가상 학기 틀 {범위}"], "이 학기는 학기 틀");
+  eq(await guide(), text, "틀을 바꿔도 손으로 고친 글은 그대로");
+  eq(ok200(await W("na", "guideTextSave", { ...G, term_id: I.t, value: "", from: "가상 학기 틀 {범위}" })).value, "");
+  eq(ok200(await W("na", "guideTextSave", { ...G, value: "", from: "가상 과정 틀 {이름}" })).value, def, "과정 틀을 비우면 처음 문구");
+  eq([await use(), (await sql`select count(*)::int as n from class.guide_texts`)[0].n], [def, 0], "되돌리면 줄이 남지 않음");
   ok200(await W("ne", "reportPlanSave", { ...p, field: "title", value: "", from: "가상 계산 실수 줄이기" }));
   ok200(await W("ne", "reportPlanSave", { ...p, field: "home", value: "", from: "가상 오답 노트 주 2회" }));
   x = ok200(await W("nv", "reportExtra", { term_id: I.t, k: 1 }));
@@ -370,6 +395,9 @@ Deno.test({ name: "동시 저장: 같은 열쇠 쓰기 둘은 한 줄 · 고치�
   await race(["letterTextSave"], cellRace("letterTextSave", () => sql`delete from class.letter_texts where course_id = ${I.c} and part = 'rules'`,
     (v) => ({ course_id: I.c, part: "rules", value: v, from: "" }),
     async () => (await sql`select count(*)::int as n from class.letter_texts where course_id = ${I.c} and part = 'rules'`)[0].n));
+  await race(["guideTextSave"], cellRace("guideTextSave", () => sql`delete from class.guide_texts where course_id = ${I.c}`,
+    (v) => ({ course_id: I.c, term_id: I.t, value: v, from: "" }),
+    async () => (await sql`select count(*)::int as n from class.guide_texts where course_id = ${I.c}`)[0].n));
   await race(["sendSave"], cellRace("sendSave", () => sql`delete from class.sends where term_id = ${I.t} and student_id = ${I.나}`,
     (v) => ({ term_id: I.t, student_id: I.나, kind: "letter", field: "note", value: v, from: "" }),
     async () => (await sql`select count(*)::int as n from class.sends where term_id = ${I.t} and student_id = ${I.나}`)[0].n));
