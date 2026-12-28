@@ -77,6 +77,18 @@ test("이름이 긴 반 · 담임이라 1280 에서 표가 넘쳐도 상태 · �
   sql("update org.staff set name = '가상갑' where name = '가상이름이아주긴담임선생님'");
 });
 
+test("그만둔 학생의 [다시 수강]: 1280 에서도 단추가 칸을 넘지 않고 글이 잘리지 않음", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 768 });
+  sql("update class.enrollments set status = 'left' where student_id = (select id from people.students where name = '가상폭02')");
+  await open(page);
+  await page.getByLabel("그만둔 학생도 보기").check();
+  const b = page.getByRole("button", { name: "가상폭02 다시 수강" });
+  await expect(b).toBeVisible(long);
+  await shot(page, "다시수강_1280");
+  expect(await b.evaluate((el) => { const r = el.getBoundingClientRect(), c = el.closest("td")!.getBoundingClientRect(); return [r.left >= c.left, r.right <= c.right + 1, r.top >= c.top, r.bottom <= c.bottom + 1, el.scrollWidth <= el.clientWidth + 1, el.scrollHeight <= el.clientHeight + 1]; })).toEqual([true, true, true, true, true, true]);
+  sql("update class.enrollments set status = 'active' where student_id = (select id from people.students where name = '가상폭02')");
+});
+
 test("메모를 쓰는 동안의 남은 글자 수: 윗줄 학생의 칸을 가리지 않음", async ({ page }) => {
   for (const [w, h] of [[1707, 897], [1280, 768]]) {
     await page.setViewportSize({ width: w, height: h });

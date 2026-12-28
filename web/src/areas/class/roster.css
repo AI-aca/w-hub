@@ -11,8 +11,10 @@
 /* 좁은 노트북(1280 · 1366): 칸 사이와 글 칸을 줄여 상태 · 반 휴회 · 그만둠까지 한눈에. 이름이 길어 그래도 넘치면 그 세 칸은 오른쪽에 붙어 있다(1600 이상은 그대로) */
 @media screen and (min-width:1100px) and (max-width:1599px){
   table.g.roster :is(th,td){padding-left:var(--sp-1);padding-right:var(--sp-1)}
-  .roster .ro-sch{min-width:76px}
-  .roster td select.sel{min-width:0!important}
+  /* 글꼴이 넓은 PC(1280 에서 31px 넘침 — CI 글꼴)에서도 들어가게 여유를 둔다 */
+  .roster .ro-sch{min-width:64px}
+  .roster input.ro-prev{width:64px}
+  .roster td select.sel{min-width:0!important;padding-left:var(--sp-1)!important}
   .roster input.ro-num{width:42px;appearance:textfield} /* 위아래 화살표 자리를 빼야 '80.5' 가 잘리지 않는다 */
   .roster input.ro-num::-webkit-inner-spin-button{appearance:none;margin:0}
   .roster .ro-memo{min-width:72px}
@@ -20,9 +22,10 @@
   .roster td:is(.ro-st,.ro-mv,.ro-out){z-index:1;background:var(--panel)}
   .roster thead :is(.ro-st,.ro-mv,.ro-out){z-index:3}
   .roster .ro-st{right:0;box-shadow:inset 1px 0 0 var(--line)}
-  .roster.ro-ed .ro-st{right:152px}
-  .roster .ro-mv{right:76px;width:76px;min-width:76px;max-width:76px}
-  .roster .ro-out{right:0;width:76px;min-width:76px;max-width:76px}
+  .roster.ro-ed .ro-st{right:136px}
+  .roster .ro-mv{right:64px;width:72px;min-width:72px;max-width:72px}
+  .roster .ro-out{right:0;width:64px;min-width:64px;max-width:64px}
   .roster :is(.ro-mv,.ro-out) .btn.sm{padding:0 var(--sp-1)}
+  .roster .ro-out .btn.sm{height:auto;min-height:30px;white-space:normal;line-height:1.25;max-width:100%;word-break:keep-all} /* [다시 수강]은 두 줄로 */
   .gridwrap:has(>.roster)[data-more*="r"]::after{display:none}
 }
