@@ -48,7 +48,7 @@ async function quickStaff(app: App): Promise<void> {
   Q.busy = false; app.redraw();
 }
 const quickRow = (app: App): TemplateResult => html`<form style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px" @submit=${(e: Event) => { e.preventDefault(); void quickStaff(app); }}>
-    <input aria-label="추가할 선생님 이름" placeholder="선생님 이름" maxlength="40" style="flex:0 1 220px;min-width:0;margin:0" ?readonly=${Q.busy} .value=${live(Q.name)} @input=${(e: Event) => { Q.name = (e.target as HTMLInputElement).value; }}>
+    <input aria-label="추가할 선생님 이름" placeholder="선생님 이름" data-max="40" style="flex:0 1 220px;min-width:0;margin:0" ?readonly=${Q.busy} .value=${live(Q.name)} @input=${(e: Event) => { Q.name = (e.target as HTMLInputElement).value; }}>
     <button class="btn" type="submit" data-act="staff-quick" ?disabled=${Q.busy}>이름만으로 바로 추가</button></form>`;
 
 export function orgMain(app: App): TemplateResult {
