@@ -25,6 +25,7 @@ import { gradeYear } from "../../shared/core/grade";
 import { grow } from "../../shared/ui/textbox";
 import { admYearAway, admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { FO_CLASSES } from "../../shared/core/adm_fields";
+import { pasteStudents } from "./bulkpaste";
 
 /** 학년 고르기(빈칸 = 모름). 값 = 올해 기준 학년 */
 export const GRADES = [["", "학년 모름"], ["p5", "초5"], ["p6", "초6"], ["m1", "중1"], ["m2", "중2"], ["m3", "중3"]] as const;
@@ -150,24 +151,28 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
           <datalist id="reg-adm-schools">${F.schools.map((s) => html`<option value=${s}></option>`)}</datalist>${ref}`}
     </div>`;
   };
+  /** 읽지 못한 칸 알림(붙여넣기)은 사람이 고르면 지운다. 돌려줌 = 지웠는지 */
+  const clearMsg = (l: Line) => { const had = !!l.msg && !l.same; if (had) l.msg = ""; return had; };
   const txt2 = (l: Line, k: "tgt" | "gif" | "tch" | "cls") => (e: Event) => { l[k] = (e.target as HTMLInputElement | HTMLSelectElement).value; if (l.admBad === k) { l.admBad = ""; l.admErr = ""; } };
+  // 엑셀 표 붙여넣기(bulkpaste.ts): 붙여넣은 칸부터 줄마다 나눠 넣음. 저장 중에는 막음
+  const paste = (i: number) => (e: ClipboardEvent) => { if (F.busy) { e.preventDefault(); return; } void pasteStudents(e, { lines: () => F.lines, at: i, one: F.one, centers: cens, sole: oneCenter, more: line, after: () => { followGrade(F); redraw(); } }); };
   // 줄의 센터 칸. [한 명] 탭은 이것 하나(이름 '센터', 빈 값 = 센터 없음 — 전체 센터 권한일 때만), [여러 명] 탭은 빈 값 = 기본 센터. 보이는 값 = 보내는 값(option 마다 ?selected)
-  const ctrSel = (l: Line, lab: string, st = "flex:0 1 130px;margin:0;min-width:0") => html`<select class="sel" aria-label=${lab} style=${st} .value=${live(l.center)} @change=${(e: Event) => { l.center = (e.target as HTMLSelectElement).value; if (F.sci) redraw(); }}>
+  const ctrSel = (l: Line, lab: string, st = "flex:0 1 130px;margin:0;min-width:0") => html`<select class="sel" data-pc="center" aria-label=${lab} style=${st} .value=${live(l.center)} @change=${(e: Event) => { l.center = (e.target as HTMLSelectElement).value; if (F.sci || clearMsg(l)) redraw(); }}>
       ${F.one ? (noCenter ? html`<option value="" ?selected=${!l.center}>(센터 없음)</option>` : nothing) : html`<option value="" ?selected=${!l.center}>기본 센터</option>`}
       ${cens.map((c) => html`<option value=${String(c.id)} ?selected=${l.center === String(c.id)}>${c.name}</option>`)}</select>`;
-  const gradeSel = (l: Line, i: number, st = "flex:0 1 110px;margin:0") => html`<select class="sel" aria-label=${`${i + 1}번째 줄 학년`} style=${st} .value=${live(l.grade)} @change=${(e: Event) => { l.grade = (e.target as HTMLSelectElement).value; followGrade(F); if (F.one || F.sci) redraw(); }}>
-          ${GRADES.map(([v, t]) => html`<option value=${v}>${t}</option>`)}</select>`;
+  const gradeSel = (l: Line, i: number, st = "flex:0 1 110px;margin:0") => html`<select class="sel" data-pc="grade" aria-label=${`${i + 1}번째 줄 학년`} style=${st} .value=${live(l.grade)} @change=${(e: Event) => { l.grade = (e.target as HTMLSelectElement).value; followGrade(F); if (clearMsg(l) || F.one || F.sci) redraw(); }}>
+          ${GRADES.map(([v, t]) => html`<option value=${v} ?selected=${l.grade === v}>${t}</option>`)}</select>`;
   // [한 명] 탭의 꼭 쓸 칸: 아래 칸들(연락처·입학 연도·메모)처럼 칸마다 위에 이름(이름·학교만 흐린 글이던 것, 맨 위 빈 구분선 없음 — 항목 117 S3). 칸 이름(aria-label)은 [여러 명] 탭과 같음
   const oneCore = (l: Line, i: number) => html`<div style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3)">
-      <label class="fld"><span>이름 *</span><input aria-label=${`${i + 1}번째 줄 이름`} maxlength="40" .value=${live(l.name)} @input=${fld(l, "name")}></label>
-      <label class="fld"><span>학교</span><input aria-label=${`${i + 1}번째 줄 학교`} maxlength="40" .value=${live(l.school)} @input=${fld(l, "school")}></label>
+      <label class="fld"><span>이름 *</span><input data-pc="name" aria-label=${`${i + 1}번째 줄 이름`} maxlength="40" .value=${live(l.name)} @input=${fld(l, "name")}></label>
+      <label class="fld"><span>학교</span><input data-pc="school" aria-label=${`${i + 1}번째 줄 학교`} maxlength="40" .value=${live(l.school)} @input=${fld(l, "school")}></label>
       <label class="fld"><span>학년</span>${gradeSel(l, i, "margin:0")}</label>
       ${oneCenter ? nothing : html`<label class="fld"><span>센터</span>${ctrSel(l, "센터", "margin:0;min-width:0")}</label>`}
     </div>`;
   const sameText = (s: Same) => `${s.name}${s.name_no ? ` (${s.name_no})` : ""}${s.school_name ? ` · ${s.school_name}` : ""} · ${cn(s.center_id)}`;
   const submit = () => void send(app, F, done);
   const body = html`<div class="card" aria-label="여러 명 등록"><div class="cb">
-    ${F.one ? nothing : html`<p class="note" style="margin:0 0 10px">${oneCenter ? "이름만 꼭 넣으면 됩니다." : "기본 센터와 줄마다 이름은 꼭 넣습니다."} 빈 줄은 건너뜁니다.</p>`}
+    ${F.one ? nothing : html`<p class="note" style="margin:0 0 10px">${oneCenter ? "이름만 꼭 넣으면 됩니다." : "기본 센터와 줄마다 이름은 꼭 넣습니다."} 빈 줄은 건너뜁니다. 엑셀 표(이름 · 학교 · 학년${oneCenter ? "" : " · 센터"} 차례)를 복사해 첫 이름 칸에 붙여넣으면 줄마다 나뉘어 들어갑니다.</p>`}
     ${F.one && !oneCenter ? nothing : html`<div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:10px">
       ${oneCenter ? html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">센터</b>
         <input aria-label="센터" style="max-width:200px;margin:0" .value=${live(cn(F.center ? Number(F.center) : null))} disabled></label>` : F.one ? nothing : html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">기본 센터 *</b>
@@ -187,9 +192,9 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
         ${canReg ? nothing : html`<span class="note">${ADM_REG_WHY}</span>`}
       </div>${F.sci ? yearNotes(F) : nothing}` : nothing}
     <div role="table" aria-label="등록할 학생" style="display:flex;flex-direction:column;gap:6px">
-      ${F.lines.map((l, i) => html`<div role="row" style=${`display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0${F.one ? "" : ";border-top:1px solid var(--line)"}`}>
-        ${F.one ? oneCore(l, i) : html`<input aria-label=${`${i + 1}번째 줄 이름`} placeholder="이름 *" maxlength="40" style="flex:1 1 120px;min-width:0" .value=${live(l.name)} @input=${fld(l, "name")}>
-        <input aria-label=${`${i + 1}번째 줄 학교`} placeholder="학교" maxlength="40" style="flex:1 1 140px;min-width:0" .value=${live(l.school)} @input=${fld(l, "school")}>
+      ${F.lines.map((l, i) => html`<div role="row" @paste=${paste(i)} style=${`display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0${F.one ? "" : ";border-top:1px solid var(--line)"}`}>
+        ${F.one ? oneCore(l, i) : html`<input data-pc="name" aria-label=${`${i + 1}번째 줄 이름`} placeholder="이름 *" maxlength="40" style="flex:1 1 120px;min-width:0" .value=${live(l.name)} @input=${fld(l, "name")}>
+        <input data-pc="school" aria-label=${`${i + 1}번째 줄 학교`} placeholder="학교" maxlength="40" style="flex:1 1 140px;min-width:0" .value=${live(l.school)} @input=${fld(l, "school")}>
         ${gradeSel(l, i)}
         ${oneCenter ? nothing : ctrSel(l, `${i + 1}번째 줄 센터`)}`}
         ${F.one ? nothing : html`<button class="btn sm" type="button" aria-label=${`${i + 1}번째 줄 삭제`} title="이 줄 삭제" @click=${() => del(l)}>✕</button>`}
