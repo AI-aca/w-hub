@@ -23,7 +23,7 @@ import "./report.css";
 type P = Opt & { i: number };
 /** 학생 목록(가나다순): list = 조건 줄의 센터·학년 안, all = 이름 찾기(전체 센터, 과거 자료는 보기를 켤 때만) */
 function people(s: Sheet): { list: P[]; all: P[] } {
-  const opt = (i: number) => ({ i, key: stuKey(s.takers[i]), label: `${labelOf(s.takers[i])} (${s.takers[i].center})`, center: s.takers[i].center });
+  const opt = (i: number) => ({ i, key: stuKey(s.takers[i]), label: `${labelOf(s.takers[i])} (${s.takers[i].center})`, center: s.takers[i].center, who: { name: s.takers[i].name, name_no: s.takers[i].name_no, tag: s.takers[i].tag ?? "" } });
   const by = (a: Opt, b: Opt) => a.label.localeCompare(b.label, "ko");
   const idx = s.takers.map((_, i) => i);
   return { list: idx.filter((i) => shown(s.takers[i])).map(opt).sort(by), all: idx.filter((i) => visible(s.takers[i])).map(opt).sort(by) };

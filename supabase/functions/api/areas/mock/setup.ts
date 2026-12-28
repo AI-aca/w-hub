@@ -107,7 +107,7 @@ export default [
       if (sameVal(f, want, it[f])) return { ok: true, value: it[f], item: itemOut(it), ver: e.ver };
       if (!sameVal(f, fromOf(f, b.from), it[f])) return { ok: true, conflict: true, value: it[f], item: itemOut(it), ver: e.ver };
       if (f === "max" && Array.isArray(b.cap)) {
-        const max = want as number, over = await overCells(tx, it, max);
+        const max = want as number, over = await overCells(tx, e.id, it, max);
         if (over.length) {
           const sig = (l: { a?: unknown; score?: unknown }[]) => l.map((c) => `${c?.a}:${c?.score}`).sort().join();
           if (sig(b.cap) !== sig(over)) return { ok: true, over: over.map(({ a, who, score }) => ({ a, who, score })), value: it.max, item: itemOut(it), ver: e.ver };

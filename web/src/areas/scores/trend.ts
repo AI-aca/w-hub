@@ -4,6 +4,7 @@
 //   반·센터(원본에 없음): 그 반(지금 실전특강 반 배정)·센터(그 시험 응시 때 센터, 지금 운영 센터만) 학생만으로 다시 계산한 평균의 시험별 흐름.
 //   조건 줄의 센터·학년·과거 자료 보기는 학생 목록과 보이는 반·센터 칸만 거른다(석차·백분위·평균은 그 시험 전체 기준).
 // 다른 분이 새로 입력하면 '다른 분이 새로 입력한 점수가 있습니다 [다시 불러오기]'(원본 B-46, 자동으로 다시 그리지 않음 — 10초마다 시험 목록만 가볍게 확인).
+import { withTag } from "../../shared/core/same_name";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -20,7 +21,7 @@ import { type ExamRow, gradeOk, M, qOf, type Sheet, toCalc } from "./state";
 import { avgPick, groupAvg, lineIdx, lineSvg, type TExam, TG, trendChart, trendRows, trendTable } from "./trend_view";
 import "./report.css";
 
-interface Stu { id: string; name: string; name_no: number; center_id: number | null; center: string; center_kind: string; classes: string[] }
+interface Stu { id: string; name: string; name_no: number; tag?: string; center_id: number | null; center: string; center_kind: string; classes: string[] }
 const T = {
   year: 0, loading: false, data: null as TExam[] | null, sheets: [] as Sheet[], students: [] as Stu[], grade: new Map<string, string>(), err: "", stamp: "", fresh: false,
   stop: null as null | (() => void), metric: "conv",
@@ -31,7 +32,7 @@ const onlyMine = (rows: ExamRow[], year: number, was: string, me: string): boole
   return now.length === had.size && now.every((e) => had.has(stampOf([e], year)) || e.updated_by === me);
 };
 const stampOf = (rows: ExamRow[], year: number) => rows.filter((e) => e.school_year === year).map((e) => `${e.id}:${e.updated_at}:${e.takers}`).join("|");
-const nameOf = (p: Stu) => p.name + (p.name_no > 0 ? String(p.name_no) : "");
+const nameOf = (p: Stu) => withTag(p.name, p.tag);
 
 /** keep: 화면을 비우지 않고 다시 받는다(다른 메뉴에 다녀왔을 때·다시 불러오기) */
 async function load(app: App, year: number, keep = false): Promise<void> {
@@ -72,7 +73,7 @@ function watch(app: App, year: number): void { // 로그아웃 때 멈춤은 sha
 const seen = (p: Stu) => M.showPast || p.center_kind !== "past";
 /** 학생 목록: all = 이름 찾기(전체 센터), list = 조건 줄 센터·학년 안 */
 function people(): { all: Opt[]; list: Opt[] } {
-  const opt = (p: Stu) => ({ key: p.id, label: `${nameOf(p)} (${p.center || "센터 없음"})`, center: p.center });
+  const opt = (p: Stu) => ({ key: p.id, label: `${nameOf(p)} (${p.center || "센터 없음"})`, center: p.center, who: { name: p.name, name_no: p.name_no, tag: p.tag ?? "" } });
   const all = T.students.filter(seen).map(opt).sort((a, b) => a.label.localeCompare(b.label, "ko"));
   return { all, list: all.filter((o) => (!M.center || o.center === M.center) && gradeOk(T.grade.get(o.key) ?? "")) };
 }

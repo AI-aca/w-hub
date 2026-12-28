@@ -10,9 +10,11 @@ import { type AreaAccess, inCenters, ROLE_RANK } from "../../lib/perm.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, numIn, str } from "../../lib/util.ts";
 import { checkScore, R9 } from "../../lib/mock_calc.ts";
-import { bump, type Exam, examOf, MOCK_GRADES, prevGrades, sheetOut, type Subj } from "../../lib/mock_data.ts";
+import { bump, type Exam, examOf, examTags, MOCK_GRADES, prevGrades, sheetOut, type Subj } from "../../lib/mock_data.ts";
 import { trackList, tracksOf } from "../../lib/student_tracks.ts";
 import { setLog } from "../../lib/mock_setup.ts";
+import { isNamed, splitTag, squash } from "../../lib/name_find.ts";
+import { tagged } from "../../lib/same_name.ts";
 import { seenScores } from "../../lib/seen.ts";
 import { logOpts, logPage, OLD_FIELDS, UNDO_FIELDS, undoWhy } from "../../lib/mock_log.ts";
 import { mockOwn, notMine, ownArea, ownPart } from "../../lib/mock_own.ts";
@@ -22,12 +24,14 @@ import { restorePoints, restorePreview, restoreTo } from "../../lib/mock_restore
 const AREA = "scores_mock";
 const isAdmin = (a: AreaAccess) => ROLE_RANK[a.role] >= ROLE_RANK.admin;
 
-interface Att { id: number; student_id: string | null; center_id: number | null; ver: number; label: string }
+interface Att { id: number; student_id: string | null; center_id: number | null; ver: number; name: string | null }
+/** 알림 글의 학생 이름(화면 표와 같은 구별 글). 틀렸을 때만 부른다 */
+const whoOf = (tags: Record<string, string>, t: Att): string => (t.student_id ? tagged(tags, t.student_id, t.name) : "보존용 기록");
 /** 응시 줄을 잠그고 읽는다(for update): 같은 학생 줄의 칸을 동시에 저장하면 차례로 처리돼, 나중 요청은 앞 요청이 쓴 값을 보고 충돌을 판단한다.
  *  빈칸(행 없음)은 item_scores 행으로 잠글 수 없어 응시 줄을 잠근다. 잠그는 순서는 늘 응시 줄 → 과목 변경 번호(sections) → 시험(assessments). */
 async function attemptOf(tx: Tx, e: Exam, id: unknown, a: AreaAccess): Promise<Att> {
   const [t] = await tx`select x.id::int as id, x.student_id::text as student_id, x.center_id::int as center_id, x.ver,
-                              coalesce(s.name || case when s.name_no > 0 then s.name_no::text else '' end, '보존용 기록') as label
+                              s.name
                        from assess.attempts x left join people.students s on s.id = x.student_id
                        where x.id = ${numIn(id, "응시 줄 번호")} and x.assessment_id = ${e.id} for update of x`;
   if (!t) fail("이 시험의 응시 줄이 아닙니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
@@ -77,7 +81,7 @@ export default [
       const own = await mockOwn(tx, ws, e.id, me, access!); // 실전특강 과목 선생님은 자기 과목 칸만(lib/mock_own.ts)
       if (own && !ownArea(own, it.key, it.area)) notMine(own, `${it.no}번(${it.area || "영역 없음"})은`);
       const c = checkScore(body.value, it.max);
-      if (!c.ok) fail(`${t.label} ${it.no}번: ${c.err}. 저장하지 않았습니다.`, 400, "bad_score");
+      if (!c.ok) fail(`${whoOf(await examTags(tx, e.id), t)} ${it.no}번: ${c.err}. 저장하지 않았습니다.`, 400, "bad_score");
       const before = await cur(tx, t.id, it.id); // 응시 줄을 잠근 뒤 읽음(위 attemptOf) — 같은 칸 동시 저장은 하나만 통과
       const from = body.from == null || body.from === "" ? null : Number(body.from);
       const v = (c as { v: number | null }).v;
@@ -89,7 +93,7 @@ export default [
                              where l.attempt_id = ${t.id} and l.item_id = ${it.id} order by l.at desc, l.id desc limit 1`;
         return { ok: true, conflict: true, value: before, by: w?.email ?? "", by_name: w?.name ?? "", at: w?.at ?? null, revs: await revsOf(tx, e.id) };
       }
-      if (!same(before, from)) fail(`${t.label} ${it.no}번 칸을 그사이 다른 분이 ${before ?? "빈칸"}(으)로 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");
+      if (!same(before, from)) fail(`${whoOf(await examTags(tx, e.id), t)} ${it.no}번 칸을 그사이 다른 분이 ${before ?? "빈칸"}(으)로 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");
       await put(tx, e, t.id, it.id, before, v, me.email); await bump(tx, e.id, it.key, me.email);
       return { ok: true, value: v, revs: await revsOf(tx, e.id) };
     },
@@ -111,7 +115,7 @@ export default [
       if (cells.length > MAX_PASTE) fail(`한 번에 붙여넣을 수 있는 칸은 ${MAX_PASTE}칸까지입니다(보낸 칸 ${cells.length}). 아무것도 넣지 않았습니다. 나눠서 붙여넣어 주세요.`, 400, "too_many");
       const aids = [...new Set(cells.map((x) => x.attempt_id as number))].sort((a, b) => a - b);
       const attRows = await tx`select x.id::int as id, x.student_id::text as student_id, x.center_id::int as center_id, x.ver,
-                                      coalesce(s.name || case when s.name_no > 0 then s.name_no::text else '' end, '보존용 기록') as label
+                                      s.name
                                from assess.attempts x left join people.students s on s.id = x.student_id
                                where x.assessment_id = ${e.id} and x.id = any(${aids}) order by x.id for update of x`;
       const atts = new Map(attRows.map((r) => [r.id as number, r as unknown as Att]));
@@ -123,7 +127,7 @@ export default [
       const now = new Map((await tx`select attempt_id::int as a, item_id::int as i, score::float as v from assess.item_scores
                                     where attempt_id = any(${aids}) and score is not null`).map((r) => [`${r.a}:${r.i}`, r.v as number]));
       const own = await mockOwn(tx, ws, e.id, me, access!); // 과목 선생님이면 남의 과목 칸을 바꾸는 붙여넣기는 통째로 거절(값이 같은 칸은 상관없음)
-      const bad: string[] = [], clash: string[] = [], lock: string[] = [], todo: { a: number; i: number; key: Subj; before: number | null; v: number | null }[] = [];
+      const bad: [Att, string][] = [], clash: [Att, string][] = [], lock: string[] = [], todo: { a: number; i: number; key: Subj; before: number | null; v: number | null }[] = [];
       const seen = new Set<string>();
       for (const x of cells) {
         const t = atts.get(Number(x.attempt_id))!, it = items.get(Number(x.item_id));
@@ -132,18 +136,19 @@ export default [
         if (seen.has(k)) continue;
         seen.add(k);
         const c = checkScore(x.value, it.max);
-        if (!c.ok) { bad.push(`${t.label} ${it.no}번(${str(x.value, 10)}: ${c.err})`); continue; }
+        if (!c.ok) { bad.push([t, `${it.no}번(${str(x.value, 10)}: ${c.err})`]); continue; }
         const before = now.get(k) ?? null, v = (c as { v: number | null }).v;
         if (same(before, v)) continue;
         if (own && !ownArea(own, it.key, it.area)) { lock.push(`${it.no}번(${it.area || "영역 없음"})`); continue; }
         const from = x.from == null || x.from === "" ? null : Number(x.from);
-        if (!same(before, from)) { clash.push(`${t.label} ${it.no}번(지금 ${before ?? "빈칸"})`); continue; }
+        if (!same(before, from)) { clash.push([t, `${it.no}번(지금 ${before ?? "빈칸"})`]); continue; }
         todo.push({ a: t.id, i: it.id, key: it.key, before, v });
       }
       const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? " …" : ""}`;
       if (own && lock.length) notMine(own, `남의 과목 칸 ${lock.length}개가 섞여 아무것도 넣지 않았습니다: ${list([...new Set(lock)])}.`);
-      if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${list(bad)}`, 400, "bad_score");
-      if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${list(clash)}. 새 값을 확인한 뒤 다시 붙여넣어 주세요.`, 409, "cell_conflict");
+      const tags = bad.length || clash.length ? await examTags(tx, e.id) : {}, named = (a: [Att, string][]) => list(a.map(([t, x]) => `${whoOf(tags, t)} ${x}`));
+      if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${named(bad)}`, 400, "bad_score");
+      if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${named(clash)}. 새 값을 확인한 뒤 다시 붙여넣어 주세요.`, 409, "cell_conflict");
       const ups = todo.filter((x) => x.v != null), dels = todo.filter((x) => x.v == null);
       if (ups.length) {
         await tx`insert into assess.item_scores (attempt_id, item_id, score, updated_by)
@@ -252,22 +257,25 @@ export default [
     },
   }),
 
-  /** 응시자 고르기 목록(입력): 기본 = 영재학교·과학고 ∪ 실전특강 지금 학생(lib/student_tracks.ts), q 가 있으면 명부 전체에서 이름 찾기 */
+  /** 응시자 고르기 목록(입력): 기본 = 영재학교·과학고 ∪ 실전특강 지금 학생(lib/student_tracks.ts), q 가 있으면 명부 전체에서 이름 찾기
+   *  (이름 일부 · 옛 꼴 '이름2' · 새 꼴 '이름 (2)' — lib/name_find.ts). tag = 같은 이름 구별 글(이미 넣은 응시자까지 함께 놓고) */
   defineAction({
     name: "mockStudents", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, access }) => {
       const e = await examOf(tx, ws, body.id);
-      const q = str(body.q, 40), cids = access!.center_ids;
+      const q = str(body.q, 60), tag = splitTag(q), like = `%${(tag.parts ? tag.base : squash(q)).replace(/[%_\\]/g, "\\$&")}%`, cids = access!.center_ids;
       const rows = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id, coalesce(c.name, '') as center, s.entry_year::int as entry_year
                             from people.students s left join org.centers c on c.id = s.center_id
                             where s.workspace_id = ${ws} and s.status = 'active' and (${cids === null} or s.center_id = any(${cids ?? []}))
-                              and (${q === ""} or s.name like ${"%" + q.replace(/[%_\\]/g, "\\$&") + "%"})
+                              and (${q === ""} or regexp_replace(s.name || case when s.name_no > 0 then s.name_no::text else '' end, '\\s', '', 'g') like ${like} or s.name like ${`%${q.replace(/[%_\\]/g, "\\$&")}%`})
                               and not exists (select 1 from assess.attempts a where a.assessment_id = ${e.id} and a.student_id = s.id)
                             order by s.name, s.name_no limit 2000`;
       const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
       // 기본 목록 = 영재학교·과학고 등록(입시 관리·생기부 진단만 모두, Tracks.sci) ∪ 실전특강
-      const out = rows.filter((r) => { const t = map.get(String(r.id)); return q !== "" || !!t?.sci || !!t?.special; })
-        .map((r) => ({ ...r, tracks: trackList(map.get(String(r.id))) }));
+      const seen = rows.filter((r) => { const t = map.get(String(r.id)); return q !== "" || !!t?.sci || !!t?.special; });
+      const tags = await examTags(tx, e.id, seen.map((r) => r.id as string));
+      const out = seen.map((r) => ({ ...r, tag: tags[r.id as string] ?? "", tracks: trackList(map.get(String(r.id))) }))
+        .filter((r) => !tag.parts || isNamed(q, r as unknown as Parameters<typeof isNamed>[1])); // 괄호까지 적었으면 그 학생만
       return { ok: true, rows: out.slice(0, 500), searched: q !== "" };
     },
   }),
@@ -286,13 +294,14 @@ export default [
         return { ok: true, ...(await logPage(tx, e.id, access!, logOpts(body), await mockOwn(tx, ws, e.id, me, access!))) };
       }
       const rows = await tx`select l.id::int as id, l.attempt_id::int as attempt_id, l.item_id::int as item_id, l.field, l.before, l.after, l.at, l.email, coalesce(u.name, '') as by_name,
-                                   coalesce(s.name || case when s.name_no > 0 then s.name_no::text else '' end, case when a.id is null then '(뺀 응시자)' else '보존용 기록' end) as who,
+                                   coalesce(s.name, case when a.id is null then '(뺀 응시자)' else '보존용 기록' end) as who, a.student_id::text as sid,
                                    coalesce(i.no, '') as no, coalesce(sec.name, '') as subject
                             from assess.attempt_log l left join assess.attempts a on a.id = l.attempt_id left join people.students s on s.id = a.student_id
                             left join assess.items i on i.id = l.item_id left join assess.sections sec on sec.id = i.section_id
                             left join core.users u on u.email = l.email
                             where l.assessment_id = ${e.id} and l.field = any(${OLD_FIELDS}) order by l.at desc, l.id desc limit 200`;
-      return { ok: true, rows };
+      const tags = await examTags(tx, e.id);
+      return { ok: true, rows: rows.map(({ sid, ...r }) => ({ ...r, who: tagged(tags, sid, r.who) })) };
     },
   }),
 

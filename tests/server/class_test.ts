@@ -351,6 +351,10 @@ Deno.test({ name: "수업: 같은 이름 구별 글 — 학교가 다르면 학�
   eq((await W(ed, "rosterAdd", { course_id: ids.course, student_ids: [st[3]] })).json.same, { ...want, [st[3]]: "(2)" });
   const both = { ...want, [st[2]]: "(1)", [st[3]]: "(2)" };
   eq((await W(ed, "rosterAdd", { course_id: ids.course, student_ids: [st[2]] })).json.same, both);
+  // 같은 명단이면 과정 번호로 부르든 학생 번호 목록으로 부르든(모의고사 · 내신) 같은 글
+  const { sameNames, sameNamesOf } = await import("../../supabase/functions/api/lib/same_name.ts"), tx = sql as unknown as Parameters<typeof sameNames>[0];
+  const course = (await sql`select student_id::text as id from class.enrollments where course_id = ${ids.course}`).map((r) => r.id as string);
+  eq([await sameNames(tx, ids.course), await sameNamesOf(tx, course)], [both, both]);
   const twin = (L: unknown[]) => L.filter((x) => String(x).startsWith("가상쌍둥")).sort();
   const sheet = (await W(owner, "weeklyBackup", { term_id: ids.term })).json.sheets.find((x: J) => x.name === "학생").rows as unknown[][];
   eq(twin(sheet.map((r) => r[0])), ["가상쌍둥 (1)", "가상쌍둥 (2)"], "엑셀 백업");
