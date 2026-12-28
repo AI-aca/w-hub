@@ -8,7 +8,7 @@
 //   추천은 표시만 한다(서버 lib/merge_review.ts judge). 자동으로 합치지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { href, withQ } from "../../shared/core/route";
+import { href, onlyHere, withQ } from "../../shared/core/route";
 import { ask } from "../../shared/ui/dialog";
 import { errMsg } from "../../shared/ui/ui";
 import { failHere, quietly } from "../../shared/ui/net";
@@ -46,11 +46,11 @@ const keyOf = (app: App) => `${app.ws}|${srcOf(app)}|${doneOf(app) ? 1 : 0}`;
 const here = (app: App, q: { s?: Src; d?: boolean; i?: number; b?: boolean | string }) =>
   withQ(href(app.ws, "admin", "merge"), { s: (q.s ?? srcOf(app)) === "naesin" ? "" : q.s ?? srcOf(app), b: q.b === true ? "1" : q.b || "", d: (q.d ?? doneOf(app)) ? "1" : "", i: q.i ? String(q.i) : "" });
 const go = (to: string) => { location.hash = to.replace(/^#/, ""); };
-/** 누른 일 뒤 새로 받으며 옮김(알림은 남김) */
-const reload = (app: App, to: string) => {
+/** 누른 일 뒤 새로 받으며 옮김(알림은 남김). at = 누른 때의 onlyHere(true): 그사이 다른 화면 · 갈래로 갔으면 끌고 가지 않고 보던 것만 새로 받는다(틀109) */
+const reload = (app: App, to: string, at: ReturnType<typeof onlyHere>) => {
   S.key = ""; S.keep = true;
   const was = location.hash;
-  go(to);
+  at(() => go(to));
   if (location.hash === was) app.redraw(); // 주소가 같으면 hashchange 가 없어 직접 다시 그림(주소가 바뀌면 라우터가 그림)
 };
 
@@ -75,12 +75,13 @@ async function load(app: App): Promise<void> {
 /** 온라인 진단 [후보 찾기] */
 async function find(app: App): Promise<void> {
   if (S.busy) return;
+  const at = onlyHere(true);
   S.busy = true; S.msg = null; app.redraw();
   try {
     const r = await api<{ added: number; removed: number }>("mergeDiagFind");
     S.msg = { kind: "ok", text: r.added || r.removed ? `새 후보 ${r.added}건${r.removed ? ` · 후보가 없어진 ${r.removed}건은 뺌` : ""}` : "새 후보가 없습니다." };
     S.busy = false;
-    reload(app, here(app, { d: false }));
+    reload(app, here(app, { d: false }), at);
   } catch (e) { S.busy = false; S.msg = { kind: "bad", text: errMsg(e) }; app.redraw(); }
 }
 const picked = (it: MItem): boolean => S.ck.get(it.id) ?? (!it.unsure && it.plan?.grp !== "slip"); // 반 어긋남은 원장님이 켜야 확정
@@ -88,6 +89,7 @@ const picked = (it: MItem): boolean => S.ck.get(it.id) ?? (!it.unsure && it.plan
 async function linkAll(app: App): Promise<void> {
   const picks = (S.data?.items ?? []).filter((x) => isBulk(x) && picked(x)).map((x) => ({ id: x.id, to: x.bulk_to! }));
   if (S.busy || !picks.length || !await ask("한 번에 잇기", `고른 ${picks.length}건의 응시를 명부 학생과 잇습니다. 이은 뒤 [고른 것]에서 건마다 되돌릴 수 있습니다.`, "잇기")) return;
+  const at = onlyHere(true);
   S.busy = true; S.msg = null; app.redraw();
   let linked = 0, skipped = 0;
   const say = () => `${linked}건을 이었습니다.${skipped ? ` ${skipped}건은 그사이 명부나 응시가 바뀌어 남겨 두었습니다.` : ""}`;
@@ -99,7 +101,7 @@ async function linkAll(app: App): Promise<void> {
     S.msg = { kind: "ok", text: say() };
   } catch (e) { S.msg = { kind: "bad", text: `${linked ? `${say()} 나머지는 잇지 못했습니다: ` : ""}${errMsg(e)}` }; }
   S.busy = false; S.last = null; S.ck.clear();
-  reload(app, here(app, { d: false, b: app.route.q.b === "1" }));
+  reload(app, here(app, { d: false, b: app.route.q.b === "1" }), at);
 }
 
 /** 내신 갈래 하나 [고른 N건 확정]: 물음(새 학생 수) 뒤에 MAX_BULK 건씩 */
@@ -108,6 +110,7 @@ async function confirmGrp(app: App, grp: MGrp, rows: MItem[]): Promise<void> {
   if (S.busy || !d || !sel.length) return;
   const g = GRPS[grp];
   if (!await ask("한 번에 확정", `고른 ${sel.length}건을 '${g.ans}'(${g.name})으로 확정합니다. ${addsText(addsOf(sel), d.roster)} 확정한 뒤 묶음째로 되돌릴 수 있습니다.`, "확정")) return;
+  const at = onlyHere(true);
   S.busy = true; S.msg = null; S.last = null; app.redraw();
   let batch = "", done = 0, created = 0, skipped = 0, err = "";
   try {
@@ -120,11 +123,12 @@ async function confirmGrp(app: App, grp: MGrp, rows: MItem[]): Promise<void> {
   const note = [skipped ? `${skipped}건은 그사이 바뀌어 남겨 두었습니다.` : "", err ? `나머지는 확정하지 못했습니다: ${err}` : ""].filter(Boolean).join(" ");
   if (note) S.msg = { kind: err ? "bad" : "ok", text: note };
   S.busy = false; S.ck.clear();
-  reload(app, here(app, { d: false, i: 0 }));
+  reload(app, here(app, { d: false, i: 0 }), at);
 }
 /** 한 번에 확정한 묶음 모두 되돌리기. 막힌 건은 고른 것에 남고 까닭을 보인다 */
 async function undoBatch(app: App, batch: string): Promise<void> {
   if (S.busy || !await ask("묶음 되돌리기", "한 번에 확정한 것을 모두 되돌립니다. 그때 새로 만든 학생은 보관됩니다.", "되돌리기")) return;
+  const at = onlyHere(true);
   S.busy = true; S.msg = null; app.redraw();
   let undone = 0, before: number | null = null, err = "";
   const left: { id: number; name: string; why: string }[] = [];
@@ -139,7 +143,7 @@ async function undoBatch(app: App, batch: string): Promise<void> {
   for (const x of left) S.blocked.set(x.id, { id: x.id, why: x.why, first: [] });
   S.msg = { kind: err || left.length ? "bad" : "ok", text: `${undone}건을 되돌렸습니다.${left.length ? ` ${left.length}건은 되돌리지 못했습니다(${left.map((x) => x.name).join(", ")}). [고른 것]에서 까닭을 볼 수 있습니다.` : ""}${err ? ` 나머지는 되돌리지 못했습니다: ${err}` : ""}` };
   S.busy = false;
-  reload(app, here(app, { d: left.length > 0, i: left[0]?.id ?? 0 }));
+  reload(app, here(app, { d: left.length > 0, i: left[0]?.id ?? 0 }), at);
 }
 
 const DONE_KO = { split: "두 사람으로 나눔", same: "같은 사람으로 합침", separate: "다른 사람으로 둠", later: "나중에 보기로 뒤로 보냄" } as const;
@@ -148,8 +152,8 @@ const inTable = (it: MItem): boolean => isBulk(it) || !!it.plan;
 async function choose(app: App, it: MItem, kind: "same" | "separate" | "split" | "later", to?: string): Promise<void> {
   if (S.busy || !S.data) return;
   // 한 번에 잇기 표에서 연 건이면 고른 뒤 그 표로 돌아간다(왼쪽 목록에 없는 건)
-  const bulk = inTable(it), list = S.data.items.filter((x) => !inTable(x)), at = list.findIndex((x) => x.id === it.id);
-  const next = bulk ? null : list[at + 1] ?? list[at - 1] ?? null; // 고른 건은 목록에서 빠지니 다음 건(맨 끝이면 앞 건)
+  const at = onlyHere(true), bulk = inTable(it), list = S.data.items.filter((x) => !inTable(x)), i = list.findIndex((x) => x.id === it.id);
+  const next = bulk ? null : list[i + 1] ?? list[i - 1] ?? null; // 고른 건은 목록에서 빠지니 다음 건(맨 끝이면 앞 건)
   S.busy = true; S.msg = null; app.redraw();
   try {
     const r = await api<{ kept?: string[] }>("mergeDecide", { id: it.id, kind, to });
@@ -158,13 +162,14 @@ async function choose(app: App, it: MItem, kind: "same" | "separate" | "split" |
     S.last = kind === "later" ? null : { id: it.id, src: it.source, text: `${nm(it.name, it.no)} — ${it.source === "diag" && kind === "same" ? "명부 학생과 이음" : kind === "separate" && it.code === "q_a1" ? "한 사람으로 둠" : DONE_KO[kind]}${kept}` };
     if (kind === "later") S.msg = { kind: "ok", text: `${nm(it.name, it.no)} — ${DONE_KO.later}` };
     S.busy = false;
-    reload(app, here(app, { i: kind === "later" && !bulk ? (next?.id ?? it.id) : (next?.id ?? 0), b: it.plan?.grp ?? bulk }));
+    reload(app, here(app, { i: kind === "later" && !bulk ? (next?.id ?? it.id) : (next?.id ?? 0), b: it.plan?.grp ?? bulk }), at);
   } catch (e) { S.busy = false; S.msg = { kind: "bad", text: errMsg(e) }; app.redraw(); }
 }
 
 /** 되돌리기. 막히면 그 건 아래에 까닭과, 같은 학생에 그 뒤 합친 다른 건(두 탭 모두)을 먼저 되돌릴 건으로 */
 async function undoIt(app: App, id: number, src: Src): Promise<void> {
   if (S.busy) return;
+  const at = onlyHere(true);
   S.busy = true; S.msg = null; app.redraw();
   try {
     // 조용히: 막히면 이 화면이 그 건 아래에 까닭을 보이므로 공용 실패 띠를 겹쳐 띄우지 않는다
@@ -173,7 +178,7 @@ async function undoIt(app: App, id: number, src: Src): Promise<void> {
     S.blocked.clear(); // 먼저 되돌릴 건을 되돌렸으면 막혔던 건도 다시 해 볼 수 있다
     S.msg = { kind: "ok", text: "되돌렸습니다. 다시 고를 수 있습니다." };
     S.busy = false;
-    reload(app, here(app, { s: src, d: false, i: id }));
+    reload(app, here(app, { s: src, d: false, i: id }), at);
   } catch (e) {
     const text = errMsg(e), m = /\(([^)]*)\)/.exec(text);
     const b: MBlock = { id, why: m ? `그 뒤 이 학생에 이어진 자료: ${m[1]}` : text, first: await blockers(app, id).catch(() => []) };
@@ -181,7 +186,7 @@ async function undoIt(app: App, id: number, src: Src): Promise<void> {
     const dc = S.data?.items.find((x) => x.id === id)?.decision, mate = dc ? dc.by_queue ?? dc.sib : null;
     if (mate) S.blocked.set(mate, { ...b, id: mate }); // 함께 고른 건도 같은 학생이라 똑같이 막힌다
     S.busy = false;
-    reload(app, here(app, { s: src, d: true, i: id }));
+    reload(app, here(app, { s: src, d: true, i: id }), at);
   }
 }
 async function blockers(app: App, id: number): Promise<MBlock["first"]> {

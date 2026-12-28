@@ -57,7 +57,7 @@ export function analysisView(app: App, want: string, cond: (tab: string) => Temp
 export const paperLevels = (): string[] => ["중", "고"].filter((l) => schoolsOf().some((s) => s.active && s.level === l));
 
 /** 조건 줄 고르기(shell/naesin.ts): 자동 저장이므로 바로 바꾼다 */
-export async function paperPick(app: App, fn: () => void): Promise<void> {
+export function paperPick(app: App, fn: () => void): void {
   fn(); savePick(); staleReport(); app.redraw();
 }
 
@@ -152,7 +152,7 @@ function aiButton(app: App): TemplateResult | undefined {
 }
 
 /** 기출 시험 목록 줄을 누르면 그 시험의 문항 입력으로(조건 줄 값도 그 시험으로 바뀜) */
-async function openFromList(app: App, p: PaperItem, to: OpenTo): Promise<void> {
-  await paperPick(app, () => { A.school = p.school_id; A.level = p.level; A.grade = p.grade; A.sem = p.semester; A.period = p.period; });
+function openFromList(app: App, p: PaperItem, to: OpenTo): void {
+  paperPick(app, () => { A.school = p.school_id; A.level = p.level; A.grade = p.grade; A.sem = p.semester; A.period = p.period; });
   location.hash = paperHref(app, to === "report" ? "qreport" : "qinput");
 }

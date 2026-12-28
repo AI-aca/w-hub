@@ -7,7 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { sendKeys } from "../../shared/core/resend";
-import { go, href } from "../../shared/core/route";
+import { go, href, onlyHere } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { ask, busyFlag, errMsg, mdw, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
@@ -159,8 +159,9 @@ function batchCreate(app: App): void {
       if (days.some((d) => !f.dates[String(d)])) { toast("모든 요일의 날짜를 고르세요.", "bad"); return; }
       if (!weeksOk()) { toast(`몇 주는 1~${WEEKS_MAX} 사이 정수로 넣어 주세요.`, "bad"); return; }
       if (L.stop()) return;
+      const here = onlyHere(), term = String(S.termId);
       if (await sv.run(redraw, (sent) => call(app, "sessionsFromSlots", f, (r) => weekMsg(span((r.labels as string[] | undefined) ?? [f.week_label]), Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0), (r.skipped as string[] | undefined) ?? [],
-        r.labels && (r.labels as string[]).length < f.weeks ? partOf(f.weeks, (r.labels as string[]).length, span(r.labels as string[])) : ""), sent))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
+        r.labels && (r.labels as string[]).length < f.weeks ? partOf(f.weeks, (r.labels as string[]).length, span(r.labels as string[])) : ""), sent))) { close(); here(() => go(app.ws, "class", term, "detail")); }
     }}>복사해 만들기</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 

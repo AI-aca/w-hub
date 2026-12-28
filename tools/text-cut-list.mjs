@@ -137,7 +137,6 @@ export const KEEP = [
   { file: "shell/table_fit.ts", has: "slice(0, ROWS)", why: ROWS },
 ];
 
-const C = "102", CLASS = "실전특강(실전특강 일꾼이 맡음) — ";
 export const TODO = [
   // 틀96: PR 705 가 합쳐진 뒤
   { no: "96", file: "web/src/areas/admission/materials.ts", has: `maxlength="200"`, why: "입학요강 · 기출 — 파일 이름 칸" },
@@ -147,16 +146,4 @@ export const TODO = [
   { no: "96", file: "api/areas/admission/exemplars.ts", has: "slice(0, 200)", why: "합격 사례 — 합격자 이름(서버)" },
   { no: "96", file: "lib/admission_exwords.ts", has: "slice(0, 40)", why: "합격 사례 — 학교(서버)" },
   { no: "96", file: "lib/admission_exwords.ts", has: "slice(0, 200)", why: "합격 사례 — 보관 이름(서버)" },
-  // 틀102: 실전특강
-  { no: C, file: "web/src/areas/class/followup.ts", has: `maxlength="500"`, why: `${CLASS}조치 기록 내용` },
-  { no: C, file: "web/src/areas/class/mockskip.ts", has: "WHY_MAX", why: `${CLASS}모의고사 빼는 까닭` },
-  { no: C, file: "web/src/areas/class/notes.ts", has: "maxlength", why: `${CLASS}전달 · 요청의 제목 · 내용 · 답글` },
-  { no: C, file: "web/src/areas/class/ov_more.ts", has: "maxlength", why: `${CLASS}일정 제목 · 메모` },
-  { no: C, file: "web/src/areas/class/report.ts", has: "maxlength", why: `${CLASS}성적표 실행 계획` },
-  { no: C, file: "web/src/areas/class/roster.ts", has: "maxlength", why: `${CLASS}반 명단의 지난 반` },
-  { no: C, file: "web/src/areas/class/rules_periods.ts", has: "maxlength", why: `${CLASS}기간 이름` },
-  { no: C, file: "web/src/areas/class/setup.ts", has: "maxlength", why: `${CLASS}합친 석차 묶음 이름` },
-  { no: C, file: "web/src/areas/class/syllabus.ts", has: "maxlength", why: `${CLASS}강의 계획 칸 · 발송 메모` },
-  { no: C, file: "web/src/areas/class/timetable.ts", has: "maxlength", why: `${CLASS}시간표 메모 · 휴강 사유` },
-  { no: C, file: "web/src/shell/classmove.ts", has: "maxlength", why: `${CLASS}반 옮기기 · 휴회 메모` },
 ];
