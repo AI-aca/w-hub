@@ -58,6 +58,21 @@ export const kRounds = (d: Resp, k = d.k) => rlOf(d.periods?.find((p) => p.no ==
 export const goodNone = (r: { bad: string[] }) => r.bad.length ? "반 평균보다 뚜렷이 높은 항목 없음" : "반 평균 수준에서 고르게 유지";
 export const kpiCls = (v: number | null, c: number | null) => v == null || c == null ? "" : v - c >= 0 ? "p" : "n";
 
+/** 기록이 없을 때 글(학부모께 가는 종이 — '- -점 · 반 -' 처럼 기호만 겹치지 않게, 총괄 12-29) */
+const NO_REC = "기록 없음";
+/** 숫자 칸(첫 쪽): 값 · 반 평균과의 차이 · 반 평균. avgName = 반 평균 이름 */
+export const kpiBox = (x: Rep["kpi"][number], avgName: string): TemplateResult => html`<span>${x.l}${partTag(x.part)}</span><b class=${x.v == null ? "none" : ""}>${x.v == null ? NO_REC : f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>${avgName} ${x.c == null ? "없음" : f1(x.c)}</small>`;
+/** '학습 태도 · 과제' 표의 칸: 값(글) + '반 n'. 기록이 없으면 '기록 없음', 반 평균이 없으면 반은 빼고 */
+const habitTd = (v: string | null, avg: number | null, o: { more?: string; unit?: string } = {}): TemplateResult => {
+  const cls = avg == null ? "" : `반 ${f1(avg)}${o.unit ?? ""}`;
+  const note = (v == null ? [cls && `· ${cls}`] : [o.more, cls]).filter(Boolean).join(" · ");
+  return html`<td>${v ?? NO_REC}${note ? html` <span class="note">${note}</span>` : nothing}</td>`;
+};
+export const habitRow = (h: NonNullable<Rep["habit"]>): TemplateResult => {
+  const n = (v: number | null) => (v == null ? null : f1(v));
+  return html`<tr>${habitTd(n(h.att), h.attAvg)}${habitTd(h.hw == null ? null : h.hwL, h.hwAvg, { more: `${f1(h.hw)}점` })}${habitTd(n(h.act), h.actAvg)}${habitTd(n(h.test), h.testAvg)}${habitTd(`${h.ntM}회`, h.ntMAvg, { unit: "회" })}${habitTd(`${h.ntS}회`, h.ntSAvg, { unit: "회" })}</tr>`;
+};
+
 /** 11월 진단 두 쪽(사이트 11월 진단 구성): 1쪽 총평 · KPI(환산 · 수학 · 과학 · 합계) · ① ${EV} 흐름 · 강점/보완, 2쪽 ② 성적표 · ③ 지원 가능 영재학교 · ④ 새학기 실행 계획 */
 export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]): TemplateResult {
   const term = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
@@ -71,7 +86,7 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
       <span class="pill"><span class="nw">${kn}</span> <span class="nw">(${sub})</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum"><p>${r.summary.text}</p>
-      <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}${partTag(x.part)}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>반 평균 ${f1(x.c)}</small></div>`)}</div>
+      <div class="rp-kpi">${r.kpi.map((x) => html`<div>${kpiBox(x, "반 평균")}</div>`)}</div>
       ${r.missNote ? html`<p class="note" style="margin-top:var(--sp-2)"><span class="chip warn">빠진 회차</span> ${r.missNote}</p>` : nothing}</div>
     <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선</small></h3>
     <div class="rp-card">${trendFromSeries(r.name, { ...r.chart, from: r.chart.rounds[0] ?? 0 }, rn)}</div>
