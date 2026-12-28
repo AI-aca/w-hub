@@ -1,6 +1,7 @@
 // 리포트 발송 기록의 자동 안내 문구 틀(0050 class.guide_texts — 원장님 12-28). 과정마다 한 벌, 학기마다 따로 정할 수 있다: 학기 틀 → 과정 틀 → 처음 문구(GUIDE_DEF).
 //   틀을 학생에 맞춰 채우는 것은 화면이 한다(web areas/class/send_extra.ts fillGuide). 손으로 고친 글(class.sends.guide)이 있는 줄은 틀이 바뀌어도 그대로다.
 //   학부모께 보내는 글이라 점수 · 석차가 들어갈 자리는 두지 않는다(총괄 결정 12-28).
+import { josa } from "./josa.ts";
 import type { Tx } from "./db.ts";
 import { fail } from "./util.ts";
 
@@ -22,5 +23,5 @@ export async function guideTexts(tx: Tx, courseId: number, termId: number): Prom
 /** 모르는 자리({학교} 같은 것)가 있으면 그대로 학부모께 나가므로 저장하지 않는다 */
 export function guideSlots(body: string): void {
   const bad = [...body.matchAll(/\{([^{}\n]*)\}/g)].map((m) => m[1]).filter((x) => !GUIDE_SLOTS.includes(x));
-  if (bad.length) fail(`넣을 수 있는 자리는 ${GUIDE_SLOTS.map((x) => `{${x}}`).join(" · ")} 입니다. {${bad[0]}} 을(를) 고쳐 주세요.`);
+  if (bad.length) fail(`넣을 수 있는 자리는 ${GUIDE_SLOTS.map((x) => `{${x}}`).join(" · ")} 입니다. ${josa(`{${bad[0]}}`, "을")} 고쳐 주세요.`);
 }

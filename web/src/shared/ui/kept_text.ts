@@ -13,6 +13,9 @@ token.onChange(() => ALL.clear()); // 앞 사람 글이 뒷사람에게 보이�
 /** 저장하지 않은 글이 남아 있으니 창을 닫거나 새로 고칠 때 묻는다 */
 export const keptAny = (): boolean => ALL.size > 0;
 
+/** 칸 아래 '저장 안 됨 · 까닭' 글의 모양(까닭을 따로 들고 있는 화면도 같은 모양으로 — 일일보고 설정) */
+export const whyNote = (why: string): TemplateResult => html`<span class="note" role="alert" data-testid="kept-why" style="color:var(--bad)"><b>저장 안 됨</b> · ${why} 쓴 글은 칸에 그대로 있습니다.</span>`;
+
 export function keptTexts(kind: string) {
   const id = (k: string) => `${kind}|${k}`;
   return {
@@ -32,7 +35,7 @@ export function keptTexts(kind: string) {
     /** 칸 곁에 붙이는 까닭(글이 길어 높아지는 칸은 칸 위에 — 아래에 두면 화면 밖으로 밀린다) */
     why(k: string): TemplateResult | typeof nothing {
       const x = ALL.get(id(k));
-      return x ? html`<span class="note" role="alert" data-testid="kept-why" style="color:var(--bad)"><b>저장 안 됨</b> · ${x.why} 쓴 글은 칸에 그대로 있습니다.</span>` : nothing;
+      return x ? whyNote(x.why) : nothing;
     },
   };
 }
