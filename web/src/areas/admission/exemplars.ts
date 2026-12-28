@@ -346,7 +346,7 @@ function filesCard(wide: boolean): TemplateResult {
       <tbody>${list.length ? list.map((f) => html`<tr>
         <td class="l" data-wrap style="font-size:var(--fs-s)">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
         <td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td><td class="note">${f.cases}건</td>
-        <td style="text-align:right;white-space:nowrap">
+        <td style="text-align:right;min-width:300px;white-space:normal">
           ${f.purged ? html`<span class="note">원본 삭제됨</span>` : html`<button class="btn sm" @click=${() => openPdf(f)}>생기부 보기</button>`}${wide && !f.purged && !f.shared ? html` <button class="btn sm bad" ?disabled=${ROW.busy || !!f.job_id} aria-label=${`${nameOf(f)} 완전히 삭제`} @click=${() => purgeCase(f, nameOf(f), loadFiles, "목록 줄은 [숨긴 파일 보기]에")}>완전히 삭제</button>` : nothing}
           ${!wide || f.purged ? nothing : f.status === "active" ? html`
             ${parseBad(f) ? html`<button class="btn sm" ?disabled=${!!f.job_id || !!parseOff() || ROW.busy} @click=${() => reparse(f)}>글자로 다시 바꾸기</button>` : nothing}

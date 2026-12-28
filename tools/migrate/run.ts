@@ -201,6 +201,27 @@ export async function preview(job: Job, targetUrl: Target, data: ExtractResult, 
   return out;
 }
 
+/** W-HUB 를 읽기만 하는 한 트랜잭션(먼저 읽기 전용으로 바꾸고, 끝나면 되돌린다). 넣은 뒤 대조에 쓴다 */
+export async function readOnly<T>(targetUrl: Target, fn: (tx: postgres.TransactionSql) => Promise<T>, timeoutMin = STATEMENT_TIMEOUT_MIN): Promise<T> {
+  const dst = client(targetUrl);
+  const out: { v?: T } = {};
+  try {
+    await dst.begin(async (tx) => {
+      await asOwner(tx, targetUrl);
+      await tx`set local jit = off`;
+      await setTimeoutMin(tx, timeoutMin);
+      await tx`set transaction read only`;
+      out.v = await fn(tx);
+      throw new Rollback();
+    });
+  } catch (e) {
+    if (!(e instanceof Rollback)) throw e;
+  } finally {
+    await close(dst);
+  }
+  return out.v as T;
+}
+
 /** 되돌리기(한 트랜잭션). apply 가 아니면 개수만 보고 되돌린다. */
 export async function undo(job: Job, targetUrl: Target, apply: boolean, onQuery?: OnQuery, timeoutMin = STATEMENT_TIMEOUT_MIN): Promise<unknown> {
   if (!job.undo) throw new Error(`작업 ${job.id} 에는 되돌리기가 없습니다.`);
