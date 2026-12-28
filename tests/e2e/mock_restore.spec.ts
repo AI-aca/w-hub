@@ -133,3 +133,64 @@ test("확인 창을 보는 사이 다른 분이 그 칸을 바꾸면 되돌리�
   await expect(dlg.getByRole("row", { name: /가상두리 1번/ })).toContainText("10 → 빈칸");
   await shot(page, "5_그사이_바뀜");
 });
+
+test("삭제한 문항 되살리기: 어디에 몇 번으로 들어가는지 보이고, 점수·만점·합계가 삭제하기 전과 같음 · 바뀐 문항 설정은 고를 때만", async ({ page, request }) => {
+  const o = await token(request, "owner@test.kr"), A = await token(request, "rs-a@test.kr"), B = await token(request, "rs-b@test.kr");
+  const e = (await call(request, o, "mockCreate", { school_year: 2027, round: 1, title: "가상 문항 되살리기" })).id;
+  const area = (await call(request, o, "mockGet", { id: e })).exam.areas.math[0];
+  const m = (await call(request, o, "mockItemAdd", { id: e, subject: "math", items: [1, 2, 3].map((n) => ({ no: String(n), area, max: 10 })) })).items.map((x: J) => x.id);
+  const st = (await call(request, o, "mockGet", { id: S.e })).takers.filter((t: J) => ["가상하나", "가상두리"].includes(t.name)).map((t: J) => t.student_id);
+  await call(request, o, "mockTakerAdd", { id: e, student_ids: st });
+  const h = await call(request, o, "mockGet", { id: e }), at = (n: string) => h.takers.find((t: J) => t.name === n).id;
+  const put = (t: string, who: string, it: number, value: unknown, from: unknown) => call(request, t, "mockCell", { id: e, attempt_id: at(who), item_id: it, value, from });
+  for (const [i, n] of ["가상하나", "가상두리"].entries()) for (const [k, it] of m.entries()) await put(A, n, it, i + k + 4, null);
+  await put(B, "가상하나", m[1], 9, 5); // 삭제하기 바로 앞에 고친 점수
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "rs-a@test.kr", "가상일샘");
+  await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible(LOAD);
+  /** 종합성적 표의 글(학생마다 합계·석차)과 모의고사 설정의 환산 만점 줄 */
+  const seen = async (): Promise<string[]> => {
+    await page.goto(`/#/weiz/mock/${e}/total`);
+    const row = page.locator("main tbody tr", { hasText: "가상하나" }).first();
+    await expect(row).toBeVisible(LOAD);
+    const rows = await page.locator("main tbody tr", { hasText: "가상" }).allInnerTexts();
+    await page.goto(`/#/weiz/mock/${e}/settings`);
+    const line = page.getByText(/환산 만점: 수학/).first();
+    await expect(line).toBeVisible(LOAD);
+    return [...rows, await line.innerText()];
+  };
+  const was = await seen();
+  // 다른 분이 2번 문항을 삭제하고, 3번을 2번으로 고치고, 배점을 20으로
+  await call(request, B, "mockItemDelete", { id: e, item_id: m[1], confirm: true });
+  await call(request, B, "mockItemCell", { id: e, item_id: m[2], field: "no", value: "2", from: "3" });
+  await call(request, B, "mockItemCell", { id: e, item_id: m[2], field: "max", value: 20, from: 10 });
+  await page.goto(`/#/weiz/mock/${e}/input`);
+  await page.reload();
+  await expect(cell(page, "가상하나", "수학", 2)).toHaveValue("6", LOAD);
+  await expect(cell(page, "가상하나", "수학", 3)).toHaveCount(0);
+  await shot(page, "6_문항_삭제한_뒤");
+  const dlg = page.getByRole("dialog", { name: "점수 되돌리기" });
+  await page.getByRole("button", { name: "점수 되돌리기", exact: true }).click();
+  const rows = dlg.getByRole("table", { name: "되돌아갈 시점" }).locator("tbody tr");
+  await expect(rows.nth(0)).toContainText("문항 1개 삭제", LOAD);
+  await shot(page, "7_시점에_문항_삭제");
+  await rows.nth(1).getByRole("button", { name: "이때로" }).click();
+  await expect(dlg).toContainText("그 뒤 삭제한 문항 1개를 점수와 함께 다시 넣습니다.", LOAD);
+  await expect(dlg).toContainText("수학 만점은 30점에서 40점이 됩니다.");
+  const it = dlg.getByRole("table", { name: "다시 넣는 문항" }).locator("tbody tr");
+  await expect(it).toContainText(/2번\s*번호 겹침/); await expect(it).toContainText("1번 다음"); await expect(it).toContainText("2칸 · 고른 시점의 점수");
+  await expect(dlg.getByTestId("restore-setup")).toContainText("2번 문항번호 2 → 3 / 2번 배점 20 → 10");
+  await shot(page, "8_다시_넣는_문항");
+  await dlg.getByRole("checkbox", { name: /그 뒤 바뀐 문항 설정 2칸도 되돌리기/ }).check();
+  await expect(dlg.getByText("번호 겹침")).toHaveCount(0, LOAD);
+  await expect(it).toContainText("1번 다음", LOAD);
+  await shot(page, "9_설정도_고름");
+  await dlg.getByRole("button", { name: "되돌리기", exact: true }).click();
+  await expect(page.locator("#toasts")).toContainText("문항 1개를 다시 넣었습니다. 문항 설정 2칸을 되돌렸습니다.", LOAD);
+  for (let i = 0; i < 2; i++) { // 바로, 그리고 새로 고친 뒤에도
+    for (const [n, v] of [[1, "4"], [2, "9"], [3, "6"]] as [number, string][]) await expect(cell(page, "가상하나", "수학", n)).toHaveValue(v, LOAD);
+    if (!i) { await shot(page, "10_되살린_뒤"); await page.reload(); }
+  }
+  expect(await seen(), "합계·석차·환산 만점이 삭제하기 전과 같음").toEqual(was);
+});
