@@ -120,7 +120,7 @@ Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정 7종·이
   ok200(await W("owner", "admEssaySchoolSave", { school_name: "가상접근과고", school_year: "", include_spaces: true, questions: [{ label: "가상 동기", content: "가상 문항", limit_chars: 200, details: [] }] }));
   ok200(await W("owner", "admProfileSave", { track_id: S.tid, target_school: "가상접근과고", memo: MEMO, ver: 0 }));
   ok200(await W("owner", "admEssaySave", { track_id: S.tid, base: 0, items: [{ school: "가상접근과고", label: "가상 동기", content: ESSAY }] }));
-  const [rf] = await sql`insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values (${S.sid}, 'ALL', ${`${REC} ${NAME}`}, now(), 'access.pdf') returning id::int as id`;
+  const [rf] = await sql`insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values (${S.sid}, 'ALL', ${`${REC} ${NAME} 가상접근중`}, now(), 'access.pdf') returning id::int as id`;
   S.rid = rf.id;
   const [dg] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, missing_terms, extracted_json, report_md, created_at)
     values (${S.sid}, 'sci', 'ALL', 301, false, '{}'::jsonb, ${"# 가상 보고서\n" + REC}, now()) returning id::int as id`;
@@ -146,7 +146,7 @@ Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정 7종·이
   S.ytid = (await sql`select id::int as id from people.student_tracks where student_id = ${S.ysid}`)[0].id;
   await sql`insert into admission.profiles (track_id, student_memo) values (${S.ytid}, ${MEMO_B}) on conflict (track_id) do update set student_memo = excluded.student_memo`;
   await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_by) values (${S.ytid}, '가상접근외고', '가상 동기', ${ESSAY_B}, '학생', '학생 링크')`;
-  S.yrid = (await sql`insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values (${S.ysid}, 'ALL', ${`${REC_B} ${NAME_B}`}, now(), 'access-b.pdf') returning id::int as id`)[0].id;
+  S.yrid = (await sql`insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values (${S.ysid}, 'ALL', ${`${REC_B} ${NAME_B} 가상접근중`}, now(), 'access-b.pdf') returning id::int as id`)[0].id;
 }});
 
 Deno.test({ name: "권한 단계: 승인 대기·권한 없음·열람(입력·관리 동작)·입력(관리 동작)·다른 작업공간은 모두 401/403, 앞뒤로 DB 그대로", ...opts, fn: async () => {

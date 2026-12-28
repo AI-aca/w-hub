@@ -72,7 +72,7 @@ export function recLogMain(app: App): TemplateResult {
     : centerPick({ name: cens[0]?.name ?? "" });
   const sum = [cens.find((c) => String(c.id) === G.center)?.name ?? "", daysKo(G.days), G.failed ? "실패만" : "", q ? `검색: ${q}` : ""].filter(Boolean).join(" · ");
   const cond = condBar(app, { summary: sum, center, first: cf(html`<select class="sel" aria-label="기간" @change=${(e: Event) => { G.days = Number((e.target as HTMLSelectElement).value); again(app); }}>
-      ${DAYS.map((d) => html`<option value=${d} ?selected=${G.days === d}>${daysKo(d)}</option>`)}</select>`, "기간"), body: html`
+      ${DAYS.map((d) => html`<option value=${d} .selected=${live(G.days === d)}>${daysKo(d)}</option>`)}</select>`, "기간"), body: html`
     ${cf(html`<label class="chk"><input type="checkbox" .checked=${live(G.failed)} @change=${(e: Event) => { G.failed = (e.target as HTMLInputElement).checked; again(app); }}> 실패만</label>`)}
     ${cf(html`<input class="sel" type="search" aria-label="학생 이름 검색" placeholder="학생 이름 검색" .value=${live(G.q)} @input=${(e: Event) => { G.q = (e.target as HTMLInputElement).value; app.redraw(); }}>`)}` });
   const body = G.err ? failHere(G.err, () => { G.err = ""; void load(app); }) : !G.rows ? html`<div class="loading" role="status">불러오는 중…</div>` : html`

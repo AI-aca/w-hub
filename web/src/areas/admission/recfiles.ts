@@ -21,9 +21,10 @@ export interface FileOps {
   stage: boolean;
   diag: (f: FileRow) => void;
   reparse: (f: FileRow) => void;
-  /** [맞음, 그대로 사용] — 이름 확인이 필요한 파일(입력 이상) · name = 등록 이름 */
+  /** [맞음, 그대로 사용] — 이름 · 학교 확인이 필요한 파일(입력 이상) · name · school = 등록 이름 · 학교 */
   own: (f: FileRow) => void;
   name: string;
+  school: string;
   /** 이 파일 숨기기(작업공간 A, 관리만 — B 는 숨기기가 없음) */
   hide?: (f: FileRow) => void;
   /** AI 잠금(서버 판정 ready — ailock.ts blockOf): 진단 · 글자로 바꾸기 */
@@ -41,7 +42,7 @@ export function filesTable(app: App, files: FileRow[], o: FileOps): TemplateResu
     ${files.length ? files.map((f) => html`<tr>
       <td>${dtcell(f.uploaded_at)}</td>${o.stage ? html`<td><span class="chip">${STAGE_KO[f.stage]}</span></td>` : nothing}
       <td data-wrap>${f.has_file ? html`<button class="lnk" data-act="record-original" aria-label=${`${f.file_name} 원본 보기`} @click=${() => void openOriginal(f)}>${f.file_name}</button>`
-        : html`${f.file_name} <span class="note">원본 PDF 없음</span>`}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}${ownerNote(f, o.name)}</td>
+        : html`${f.file_name} <span class="note">원본 PDF 없음</span>`}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}${ownerNote(f, o.name, o.school)}</td>
       <td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
       <td>${!f.has_text ? html`<span class="chip warn">안 됨</span>`
         : admin ? html`<button class="lnk" data-act="record-text" aria-label=${`${f.file_name} 바꾼 글자 보기`} @click=${() => void showText(f)}>보기</button>` : "마침"}</td>

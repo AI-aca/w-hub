@@ -206,8 +206,8 @@ async function runStep(c: Claim | null, end?: number): Promise<void> {
     if (step === "ex_extract") out = await exExtract(ws, exId, until);
     if (step === "ex_save") out = await exSave(ws, exId, job.created_by, until, r0);
     const result: Record<string, unknown> = { ...r0, ...out, run: null, tries: 0 }, next = plan[c.step + 1];
-    // 학생 이름이 글에 없으면 여기서 끝냄(실패 아님, 글자는 저장됨) — 진단은 [맞음, 그대로 사용] 뒤에
-    if (out.owner_ask) await save((tx) => tx`update core.jobs set status = 'done', step = steps, message = ${holdMsg(!!next)}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
+    // 학생 이름이나 학교가 글에 없으면 여기서 끝냄(실패 아님, 글자는 저장됨) — 진단은 [맞음, 그대로 사용] 뒤에
+    if (out.owner_ask) await save((tx) => tx`update core.jobs set status = 'done', step = steps, message = ${holdMsg(!!next, String(out.owner_why ?? ""))}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
     else if (next) {
       // 합격 사례 뽑기는 저장까지 이 실행에서 잇는다: 합격을 넣은 선생님(입력)은 합격 사례 화면을 열 수 없어 다음 단계를 부를 사람이 없다(입시 걷기 12-25).
       //   남은 시간이 모자라면 대기로 두고, 다음 진단 때(resumeEx)나 합격 사례 화면이 이어 돌린다
@@ -258,7 +258,7 @@ async function parse(ws: string, t: JobTarget, by: string, until: number) {
     return { ask, claims: ask ? [] : await exAutoForStudent(tx, ws, t.student_id, by) };
   });
   for (const c of claims) void startStep(c);
-  return { chars: text.length, ...(ask ? { owner_ask: true } : {}) };
+  return { chars: text.length, ...(ask ? { owner_ask: true, owner_why: ask } : {}) };
 }
 
 /** ② 근거 뽑기(AI 4번 동시) → 채점·관문(6-2 순수 계산) → 진단 저장(원본 extract). 같은 작업의 진단이 이미 있으면(끊겨서 다시 할 때) 새로 만들지 않는다 */
