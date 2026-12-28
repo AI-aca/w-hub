@@ -75,7 +75,9 @@ test("모의고사 성적 입력: 점수를 넣고 바로 두 줄 붙여넣기",
   await c(NAMES[0]).fill("2"); await c(NAMES[0]).press("Tab");
   await expect.poll(async () => (await m()).filter((x) => x === 2).length).toBe(1);
   await c(NAMES[0]).focus(); await paste(page, "1\n1\n");
-  await page.getByRole("dialog", { name: "이미 값이 있는 칸을 바꿉니다" }).getByRole("button", { name: "계속" }).click();
+  const go = page.getByRole("dialog", { name: "이미 값이 있는 칸을 바꿉니다" }).getByRole("button", { name: "계속" });
+  await expect(go.or(page.locator("#toasts > *")).first()).toBeVisible(); // 고치기 전에는 묻는 창 없이 곧바로 거절 알림이 떴다
+  if (await go.isVisible()) await go.click();
   await pasted(page, 2, "mock");
   expect((await m()).filter((x) => x === 1).length).toBe(2);
 });
@@ -86,6 +88,7 @@ test("모의고사 설정 커트라인: 점수를 고치고 바로 붙여넣기"
   const n = ((await call(request, "mockGet", { id: S.mock })).cutoffs as J[]).findIndex((x) => x.name === "가상기다고") + 1, c = page.getByLabel(`커트라인 ${n} 수학`, { exact: true });
   await late(page, "mockCutoffCell");
   await c.fill("22"); await c.press("Tab");
+  await page.getByRole("dialog", { name: "커트라인 바꾸기" }).getByRole("button", { name: "바꾸기", exact: true }).click(); // 앞 시험에서 점수를 넣어 두어 먼저 묻는다
   await expect.poll(async () => (await cuts())[0]).toBe(22);
   await c.focus(); await paste(page, "24\t12\n");
   await pasted(page, 2, "cutoff");
