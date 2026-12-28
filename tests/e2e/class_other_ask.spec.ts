@@ -89,6 +89,7 @@ test("조치 기록 · 이 회차 빼기: 맡지 않은 반이면 물음 · [취
   const p = await secondWindow(browser, TEACHER, url("care/class/all?f=all")), n = countSent(p, "followupSave");
   await p.locator("table.fu tbody tr").filter({ hasText: "가상학생둘" }).first().getByRole("button", { name: "기록 남기기" }).click(long);
   const d = p.getByRole("dialog", { name: /^조치 기록/ }), save = d.getByRole("button", { name: "저장", exact: true });
+  await d.getByLabel("날짜").fill("2026-04-01"); // 오늘은 시험용 학기 밖이라 목록에 안 나옴
   await d.locator(".fu-body").fill("가상 전화 상담");
   await save.click();
   await expect(asked(p)).toBeVisible(long);
