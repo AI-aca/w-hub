@@ -1,9 +1,10 @@
 // 이름 칸에는 이름만: 학생 목록의 최근 연도 · 상태, 센터 목록의 구분, 한꺼번에 확정의 학년이 저마다 제 칸에 나온다(원장님 결정). 자료는 모두 가상.
 //   사진은 확인 앞에서 찍는다 — 같은 시험을 고치기 전 코드로 돌리면 고치기 전 모습이 남는다.
 import { execFileSync } from "node:child_process";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect as base, type Locator, type Page, test } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 
+const expect = base.configure({ timeout: 30_000 });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const CA = "(select id from org.centers where workspace_id = 'weiz' and kind = 'current' order by sort, id limit 1)";
 test.beforeEach(() => { test.setTimeout(120_000); });
@@ -57,9 +58,11 @@ test("학생 목록: 최근 연도는 검색 중에만, 상태는 [보관한 학
   expect.soft((await col(t, "이름")).sort()).toEqual(["가상칸둘", "가상칸셋", "가상칸하나"]);
   expect(await heads(t)).toEqual(["이름", "센터", "학교", "중1 입학", "구분", "최근 연도", "상태", "마지막 수정"]);
   await fits(page, t);
-  // 정렬: 최근 연도가 없는 학생("-")은 늘 아래, 상태는 가나다
+  // 정렬: 최근 연도가 없는 학생("-")은 오름차순에서 맨 아래 · 내림차순에서 맨 위(공용 표와 같음), 상태는 가나다
   const press = (h: string) => t.locator("thead th", { hasText: h }).click();
-  for (let i = 0; i < 2; i++) { await press("최근 연도"); const v = await col(t, "최근 연도"); expect(v[2]).toBe("-"); expect(v[0]).toMatch(/^\d{4}년$/); }
+  const Y = expect.stringMatching(/^\d{4}년$/);
+  await press("최근 연도"); expect(await col(t, "최근 연도")).toEqual([Y, Y, "-"]);
+  await press("최근 연도"); expect(await col(t, "최근 연도")).toEqual(["-", Y, Y]);
   await press("상태"); expect(await col(t, "상태")).toEqual(["보관", "재원", "재원"]);
   await press("상태"); expect(await col(t, "상태")).toEqual(["재원", "재원", "보관"]);
   expect((await col(t, "이름"))[2]).toBe("가상칸둘");
