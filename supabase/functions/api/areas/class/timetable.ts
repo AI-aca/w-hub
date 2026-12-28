@@ -12,8 +12,8 @@ import { seenVer } from "../../lib/seen.ts";
 const DEL_STALE = "그사이 다른 분이 이 줄이나 반 칸을 고쳐 삭제하지 않았습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요.";
 /** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
 const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? 0 : numIn(v, what));
-import { type Change, diffs, logChanges } from "../../lib/class_change.ts";
-import { cellChanges, cellsSnap, SESSION_FIELDS, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow } from "../../lib/class_tt.ts";
+import { type Change, diffs, logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
+import { CELL_FIELDS, cellChanges, type CellSnap, cellsSnap, SESSION_FIELDS, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow } from "../../lib/class_tt.ts";
 import cells from "./cells.ts";
 import { labelAfter, weekPlans, WEEKS_MAX } from "../../lib/week_label.ts";
 
@@ -30,6 +30,17 @@ async function cellsOf(tx: Tx, ws: string, courseId: number, raw: unknown): Prom
     out.push({ class_id: r.class_id!, subject_id: r.subject_id, staff_id: r.staff_id, note: str(c.note, 200) });
   }
   return out;
+}
+
+/** 줄 전체 저장의 담당 강사 확인(칸 저장 cells.ts cellSave 와 같은 규칙): 달라지는 칸은 지금 자기가 맡은 칸이어야 하고, 남에게 넘기지 못한다.
+ *  새로 생기는 칸도 막는다(자기 이름을 넣어 맡은 반을 늘리지 못하게). 그대로인 남의 칸은 같이 보내도 된다. 담당 강사가 아니면(teacherScope null) 보지 않는다 */
+function mustOwnCells(staff: string, was: Map<number, CellSnap>, next: Cell[]): void {
+  const now = new Map(next.map((c) => [c.class_id, c]));
+  for (const id of new Set([...was.keys(), ...now.keys()])) {
+    const a = was.get(id) as unknown as Record<string, unknown> | undefined, b = now.get(id) as unknown as Record<string, unknown> | undefined;
+    if (a && b && CELL_FIELDS.every((k) => same(a[k], b[k]))) continue;
+    mustOwn(was.get(id)?.staff_id?.id === staff && (!b || b.staff_id === staff));
+  }
 }
 
 export async function termData(tx: Tx, termId: number) {
@@ -185,10 +196,11 @@ export default [
     },
   }),
 
-  /** 요약(요일 틀) 한 줄 저장: 요일·시간 + 반별 칸. 고칠 때 cells 를 안 보내면 반 칸은 그대로 둔다(칸은 slotCellSave 로 따로 고침) */
+  /** 요약(요일 틀) 한 줄 저장: 요일·시간 + 반별 칸. 고칠 때 cells 를 안 보내면 반 칸은 그대로 둔다(칸은 slotCellSave 로 따로 고침).
+   *  담당 강사는 자기 칸만 바꾼다(403 not_mine — mustOwnCells) */
   defineAction({
     name: "slotSave", who: { area: "class", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
       const wd = numMsg(body.weekday, "요일을 고르세요.", 0);
       if (!Number.isInteger(wd) || wd < 0 || wd > 6) fail("요일을 고르세요.");
@@ -197,15 +209,18 @@ export default [
       let id = rowId(body.id, "시간대");
       const given = !id || body.cells !== undefined;
       const cells = given ? await cellsOf(tx, ws, t.course_id, body.cells) : [];
+      const sc = given ? await teacherScope(tx, ws, me, access, { term_id: t.id }) : null;
       let was: Record<string, unknown> | null = null, wasCells = new Map();
       if (id) {
         const [s] = await tx`select ver from class.slots where id = ${id} and term_id = ${t.id} for update`;
         if (!s) fail("없는 시간대입니다.", 404, "not_found");
         sameVer(s.ver, body.ver);
         was = await slotRow(tx, id); wasCells = await cellsSnap(tx, "slot", id);
+        if (sc) mustOwnCells(sc.staff, wasCells, cells);
         await tx`update class.slots set ${tx(v)}, ver = ver + 1 where id = ${id}`;
         if (given) await tx`delete from class.slot_cells where slot_id = ${id}`;
       } else {
+        if (sc) mustOwnCells(sc.staff, new Map(), cells);
         // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 시간대가 있으면 또 만들지 않는다(lib/resend.ts)
         const rs = await resendOf(tx, ws, "slotSave", body.client_key, me.email);
         // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
@@ -245,10 +260,11 @@ export default [
     },
   }),
 
-  /** 상세(날짜별 회차) 저장. 휴강이면 칸 없이 메모만(있던 칸은 비움). 수업 회차를 고칠 때 cells 를 안 보내면 반 칸은 그대로 둔다 */
+  /** 상세(날짜별 회차) 저장. 휴강이면 칸 없이 메모만(있던 칸은 비움). 수업 회차를 고칠 때 cells 를 안 보내면 반 칸은 그대로 둔다.
+   *  담당 강사는 자기 칸만 바꾼다(403 not_mine — mustOwnCells). 휴강으로 바꿔 남의 칸이 비워지는 것도 막는다 */
   defineAction({
     name: "sessionSave", who: { area: "class", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
       const kind = body.kind === "holiday" ? "holiday" : "class";
       const v = {
@@ -260,6 +276,7 @@ export default [
       let id = rowId(body.id, "회차");
       const given = !id || kind === "holiday" || body.cells !== undefined;
       const cells = kind === "holiday" || !given ? [] : await cellsOf(tx, ws, t.course_id, body.cells);
+      const sc = given ? await teacherScope(tx, ws, me, access, { term_id: t.id }) : null;
       let renamed = 0, was: Record<string, unknown> | null = null, wasCells = new Map(), others: number[] = [];
       if (id) {
         // '같이 바꾸기'면 이 회차와 같은 주차 이름 회차를 회차 번호 순서로 먼저 모두 잠근다. 두 분이 같은 주의 다른 회차를 동시에
@@ -274,6 +291,7 @@ export default [
         if (!s) fail("없는 회차입니다.", 404, "not_found");
         sameVer(s.ver, body.ver);
         was = await sessionRow(tx, id); wasCells = await cellsSnap(tx, "session", id);
+        if (sc) mustOwnCells(sc.staff, wasCells, cells);
         // 주차 이름을 바꾸면서 '같은 주차 다른 회차도 같이'를 고르면(화면이 물음) 같은 이름의 다른 회차도 바꾼다.
         // 평가는 주차 이름으로 한 주를 묶으므로 한 줄만 바뀌면 같은 주가 둘로 갈라진다. 빈 이름(날짜로 묶음)은 묶음이 아니라 바꾸지 않는다.
         const old = String(s.week_label ?? "");
@@ -290,6 +308,7 @@ export default [
         await tx`update class.sessions set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${id}`;
         if (given) await tx`delete from class.session_cells where session_id = ${id} and not (class_id = any(${keep}))`;
       } else {
+        if (sc) mustOwnCells(sc.staff, new Map(), cells);
         const rs = await resendOf(tx, ws, "sessionSave", body.client_key, me.email); // 다시 보내기(항목 128)
         // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
         if (rs.had && (await tx`select 1 from class.sessions where id = ${Number(rs.had)} and term_id = ${t.id}`).length) return { ...(await termData(tx, t.id)), renamed: 0, again: true };
