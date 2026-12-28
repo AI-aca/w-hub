@@ -106,6 +106,11 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
   </div>`)}</div>`;
 }
 
+/** 과목별 성취 막대: 같은 쪽 성적표의 과목 차례로(성적표에 없는 과목은 뒤에, 설정의 차례 그대로) */
+export function barsOf(r: Rep): NonNullable<Rep["bars"]> {
+  const at = new Map((r.mock[0]?.rows ?? []).filter((x) => !x.sum).map((x, i) => [x.label, i])), n = (s: string) => at.get(s) ?? at.size;
+  return [...(r.bars ?? [])].sort((a, b) => n(a.name) - n(b.name));
+}
 export function mockCell(c: MockCell, sum: boolean, conv = false): TemplateResult {
   if (c.v == null) return html`<td class="c" colspan="3">-</td>`;
   return html`<td class="num ${sum ? "b" : ""}" style=${conv ? "color:var(--accent)" : ""}>${conv ? f1(c.v) : nt(c.v)}<small>${c.max != null ? `/${c.max}` : ""}</small></td><td class="num">${f1(c.avg)}</td><td class="num pc">${c.pct == null ? "-" : `${nt(c.pct)}%`}</td>`;
