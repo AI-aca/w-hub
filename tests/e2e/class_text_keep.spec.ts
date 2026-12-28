@@ -127,7 +127,7 @@ test("(3) 발송 기록: 거절되면 날짜 칸은 앞 값으로, 메모 · 안
   await expect(memo).toHaveAttribute("aria-invalid", "true", long);
   await expect(memo).toHaveValue("가상 메모 글");
   await text.fill("가상 직접 고친 안내"); await text.press("Tab");
-  await expect(page.getByTestId("kept-why")).toHaveText("저장 안 됨 · 가상 거절 까닭", long);
+  await expect(page.getByTestId("kept-why"), "메모 · 안내 문구 칸마다 까닭").toHaveText(["저장 안 됨 · 가상 거절 까닭", "저장 안 됨 · 가상 거절 까닭"], long);
   await expect(text).toHaveValue("가상 직접 고친 안내");
   await expect(savest(page)).toHaveText("저장 안 됨");
   await shot(page, "2_발송_기록");
@@ -224,7 +224,7 @@ test("(5-1) 총평을 쓰는 사이 성적 권한이 '열람'으로 줄면: 창�
   void page;
 });
 
-test("(7) 주차 이름: 30자를 넘기면 자르지 않고 알리고 쓴 이름이 남음 · 붙여 넣은 글이 잘리면 몇 자가 빠졌는지 알림", async ({ page }) => {
+test("(7) 주차 이름: 30자를 넘기면 자르지 않고 알리고 쓴 이름이 남음 · 한도를 넘긴 글을 붙여 넣어도 잘리지 않고 남음", async ({ page }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await open(page, "math");
   await page.getByRole("button", { name: "+ 주차 추가" }).click(long);
@@ -241,6 +241,9 @@ test("(7) 주차 이름: 30자를 넘기면 자르지 않고 알리고 쓴 이�
   await expect(memo).toBeVisible(long);
   await page.evaluate((t) => navigator.clipboard.writeText(t), "가".repeat(207));
   await memo.focus(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.press("ControlOrMeta+v");
-  await expect(lastToast(page)).toContainText("200자까지입니다. 붙여 넣은 글의 뒤 7자가 들어가지 않았습니다", long);
-  await expect(memo).toHaveValue("가".repeat(200));
+  await expect(memo, "뒤가 잘리지 않음").toHaveValue("가".repeat(207));
+  await memo.press("Tab");
+  await expect(page.getByTestId("kept-why")).toContainText("메모는 200자까지입니다(지금 207자)", long);
+  await expect(memo).toHaveValue("가".repeat(207));
+  await expect(savest(page)).toHaveText("저장 안 됨");
 });

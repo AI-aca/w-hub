@@ -39,7 +39,7 @@ import { E, extraLate, extraOk, extraReady, linesOf, loadExtra, type PlanF, plan
 const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false, seq: 0 };
 
 // ── 0044: 손으로 적는 실행 계획(학생 × 차수마다 최대 3줄) · 리포트 발송 기록 ──────────────────────
-const PLAN_F: [PlanF, string, number][] = [["title", "제목", 40], ["academy", "학원에서 할 일", 300], ["home", "가정에서 할 일", 300], ["goal", "목표", 120]];
+const PLAN_F: [PlanF, string][] = [["title", "제목"], ["academy", "학원에서 할 일"], ["home", "가정에서 할 일"], ["goal", "목표"]]; // 한도는 서버(report_more.ts PLAN_FIELDS)가 거절로 알림
 
 const SEEN = newSeen();
 async function load(app: App, key: string, classId: number, k: KP): Promise<void> {
@@ -353,8 +353,8 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
   return html`${hd}
     <p class="note">비운 칸은 리포트에 자동 문안이 나갑니다(흐린 글).</p>
     ${[1, 2, 3].map((line) => html`<fieldset class="card" style="padding:var(--sp-3);margin-bottom:var(--sp-3)"><legend class="note">${`${line}줄`}</legend><div class="form">
-      ${PLAN_F.map(([f, label, max]) => { const v = val(line, f), key = keyOf(line, f); return html`<label class="fld full"><span>${label}</span>
-        <textarea ${grow()} maxlength=${max} aria-label=${`실행 계획 ${line} ${label}`} aria-invalid=${heldInv(key)} placeholder=${autoOf(line, f)} .value=${live(T.value(key, v))}
+      ${PLAN_F.map(([f, label]) => { const v = val(line, f), key = keyOf(line, f); return html`<label class="fld full"><span>${label}</span>
+        <textarea ${grow()} aria-label=${`실행 계획 ${line} ${label}`} aria-invalid=${heldInv(key)} placeholder=${autoOf(line, f)} .value=${live(T.value(key, v))}
           @input=${T.input(key, v)} @blur=${T.blur(key, v)} @change=${(e: Event) => { T.sent(key); save(line, f, label, (e.target as HTMLTextAreaElement).value, v); }}></textarea>${keptNote(key)}</label>`; })}
     </div></fieldset>`)}`;
 }
