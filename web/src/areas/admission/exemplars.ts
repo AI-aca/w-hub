@@ -132,9 +132,9 @@ function extractCard(): TemplateResult {
     ${logBox(X.logsX, "뽑기 로그", "뽑기 로그")}
   </div></div>`;
 }
-const parseNote = (f: ExFile) => (f.purged ? nothing : parseStuck(f) ? html`<br><span class="note" style="color:var(--bad)">글자로 바꾸기가 중간에 멈췄습니다 — ③에서 [글자로 다시 바꾸기]</span>`
+const parseNote = (f: ExFile) => (f.purged ? nothing : parseStuck(f) ? html`<br><span class="note" style="color:var(--bad)">글자로 바꾸기가 중간에 멈췄습니다 — ③에서 [다시 바꾸기]</span>`
   : f.parse_status === "parsing" ? html`<br><span class="note" style="color:var(--warn)">글자로 바꾸는 중…</span>`
-  : f.parse_status === "failed" ? html`<br><span class="note" style="color:var(--bad)">글자로 바꾸기 실패 — ③에서 [글자로 다시 바꾸기]</span>`
+  : f.parse_status === "failed" ? html`<br><span class="note" style="color:var(--bad)">글자로 바꾸기 실패 — ③에서 [다시 바꾸기]</span>`
   : f.parse_status === "done" && f.chars < 200 ? html`<br><span class="note" style="color:var(--bad)">바꾼 글자가 너무 짧음(200자 미만)</span>` : nothing);
 function xInfo() {
   const n = (id: string) => nameOf(X.files.find((f) => f.id === Number(id)) ?? { display_name: id, school_name: "", outcome: "" } as ExFile);
@@ -235,24 +235,24 @@ async function del(x: ExRow): Promise<void> {
 // ── ③ 보관된 원본 PDF ─────────────────────────────────────────────
 function filesCard(wide: boolean): TemplateResult {
   const list = X.showHidden ? X.hidden : X.files, n = X.files.length, size = X.files.reduce((a, f) => a + (f.file_size || 0), 0);
-  // 단추마다 제 칸(요구 63 · 30). 뽑기 · 고치기는 보이는 파일에만, 글자로 다시 바꾸기는 바꾸기에 실패한 파일이 있을 때만
-  const act = wide && !X.showHidden, fix = act && list.some((f) => !f.purged && parseBad(f)), NO = html`<span class="note">-</span>`;
+  // 단추마다 제 칸(요구 63 · 30). 다시 뽑기(글자로 바꾸기를 마친 파일)와 다시 바꾸기(실패한 파일)는 한 파일에 같이 뜨지 않아 한 칸을 같이 쓴다
+  const act = wide && !X.showHidden, NO = html`<span class="note">-</span>`;
   return html`<div class="card" aria-label="보관된 원본 PDF"><div class="cb">
     <h2 style="font-size:var(--fs-l);margin:0 0 4px">③ 보관된 원본 PDF</h2>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span class="note">보관 중 ${X.loaded ? `${n}개${n ? " · 합계 " + mb(size) : ""}` : "…"}</span>
       <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${X.showHidden} @change=${(e: Event) => { X.showHidden = (e.target as HTMLInputElement).checked; void loadFiles().catch((er) => { X.loadErr = errMsg(er); flow.redraw(); }); }}> 숨긴 파일 보기</label></div>
     ${A && wide && X.files.some(parseBad) ? aiWhy(A, parseOff(), OFF_TEXT) : nothing}
-    <div class="tbox"><table class="t many mat-t" style="font-size:var(--fs-m)"><thead><tr><th>파일명</th><th>구분</th><th>크기</th><th>올린 날</th><th>사례</th><th>생기부 보기</th>
-        ${act ? html`<th>다시 뽑기</th>${fix ? html`<th>글자로 다시 바꾸기</th>` : nothing}<th>이름·학교 고치기</th>` : nothing}${wide ? html`<th>${X.showHidden ? "다시 보이기" : "숨기기"}</th><th>완전히 삭제</th>` : nothing}</tr></thead>
+    <div class="tbox"><table class="t many mat-t ex-files" style="font-size:var(--fs-m)"><thead><tr><th>파일명</th><th>구분</th><th>크기</th><th>올린 날</th><th>사례</th><th>생기부<br>보기</th>
+        ${act ? html`<th>다시 뽑기 ·<br>바꾸기</th><th>이름·학교<br>고치기</th>` : nothing}${wide ? html`<th>${X.showHidden ? "다시 보이기" : "숨기기"}</th><th>완전히 삭제</th>` : nothing}</tr></thead>
       <tbody>${list.length ? list.map((f) => html`<tr>
         <td class="l" data-wrap style="font-size:var(--fs-s);min-width:200px;overflow-wrap:anywhere">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
         <td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td><td class="note">${f.cases}건</td>
         <td class="fit">${f.purged ? html`<span class="note">원본 삭제됨</span>` : html`<button class="btn sm" aria-label=${`${nameOf(f)} 생기부 보기`} @click=${() => openPdf(f)}>보기</button>`}</td>
-        ${act ? html`<td class="fit">${!f.purged && canPick(f) ? html`<button class="btn sm" aria-label=${`${nameOf(f)} 다시 뽑기`} ?disabled=${X.xPhase === "run" || !!f.job_id || !!extractOff()} @click=${() => reextract(f)}>다시 뽑기</button>` : NO}</td>
-          ${fix ? html`<td class="fit">${!f.purged && parseBad(f) ? html`<button class="btn sm" aria-label=${`${nameOf(f)} 글자로 다시 바꾸기`} ?disabled=${!!f.job_id || !!parseOff() || ROW.busy} @click=${() => reparse(f)}>다시 바꾸기</button>` : NO}</td>` : nothing}
+        ${act ? html`<td class="fit">${!f.purged && canPick(f) ? html`<button class="btn sm" aria-label=${`${nameOf(f)} 다시 뽑기`} ?disabled=${X.xPhase === "run" || !!f.job_id || !!extractOff()} @click=${() => reextract(f)}>다시 뽑기</button>`
+          : !f.purged && parseBad(f) ? html`<button class="btn sm" aria-label=${`${nameOf(f)} 글자로 다시 바꾸기`} ?disabled=${!!f.job_id || !!parseOff() || ROW.busy} @click=${() => reparse(f)}>다시 바꾸기</button>` : NO}</td>
           <td class="fit">${f.purged ? NO : html`<button class="btn sm" aria-label=${`${nameOf(f)} 이름·학교 고치기`} @click=${() => rename(f)}>고치기</button>`}</td>` : nothing}
         ${wide ? html`<td class="fit">${f.purged ? NO : html`<button class="btn sm" aria-label=${`${nameOf(f)} ${f.status === "active" ? "숨기기" : "다시 보이기"}`} ?disabled=${ROW.busy} @click=${() => hide(f, f.status === "active")}>${f.status === "active" ? "숨기기" : "다시 보이기"}</button>`}</td>
-          <td class="fit">${f.purged || f.shared ? NO : html`<button class="btn sm bad" ?disabled=${ROW.busy || !!f.job_id} aria-label=${`${nameOf(f)} 완전히 삭제`} @click=${() => purgeCase(f, nameOf(f), loadFiles, "목록 줄은 [숨긴 파일 보기]에")}>완전히 삭제</button>`}</td>` : nothing}</tr>`) : html`<tr><td colspan=${6 + (act ? 2 : 0) + (fix ? 1 : 0) + (wide ? 2 : 0)} class="note">${!X.loaded ? (X.loadErr ? "파일 목록을 받지 못했습니다(위 ①의 [다시 시도])" : "불러오는 중…") : X.showHidden ? "숨긴 파일이 없습니다." : "보관 중인 파일이 없습니다."}</td></tr>`}</tbody></table></div>
+          <td class="fit">${f.purged || f.shared ? NO : html`<button class="btn sm bad" ?disabled=${ROW.busy || !!f.job_id} aria-label=${`${nameOf(f)} 완전히 삭제`} @click=${() => purgeCase(f, nameOf(f), loadFiles, "목록 줄은 [숨긴 파일 보기]에")}>완전히 삭제</button>`}</td>` : nothing}</tr>`) : html`<tr><td colspan=${6 + (act ? 2 : 0) + (wide ? 2 : 0)} class="note">${!X.loaded ? (X.loadErr ? "파일 목록을 받지 못했습니다(위 ①의 [다시 시도])" : "불러오는 중…") : X.showHidden ? "숨긴 파일이 없습니다." : "보관 중인 파일이 없습니다."}</td></tr>`}</tbody></table></div>
     <p class="note" style="margin:8px 0 0">[숨기기]는 원본 PDF와 바꾼 글자를 삭제하지 않고 목록에서만 뺍니다. 이 파일에서 저장한 사례는 그대로 남아 계속 쓰입니다.</p>
   </div></div>`;
 }
