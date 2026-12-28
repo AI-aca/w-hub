@@ -2,7 +2,7 @@
 // 포트는 E2E_API_PORT · E2E_SIGN_PORT · E2E_JWKS_PORT 로 바꿀 수 있다(같은 PC 에서 다른 시험과 겹치지 않게. tests/e2e/urls.ts 와 같은 값).
 const API_PORT = Number(Deno.env.get("E2E_API_PORT") ?? 8000), SIGN_PORT = Number(Deno.env.get("E2E_SIGN_PORT") ?? 8099), JWKS_PORT = Number(Deno.env.get("E2E_JWKS_PORT") ?? 8098);
 import "./guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
-import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "../server/fake_google.ts";
+import { googleToken, jwksAnswer, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "../server/fake_google.ts";
 import { homepageBad, outside, outsideMsg, resolve, storageBad } from "./db_local.mjs";
 import { installFakeAi } from "./fake_ai.ts";
 import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
@@ -22,7 +22,7 @@ if (!Deno.env.get("SUPABASE_DB_URL")) {
   const to = resolve(Deno.env.toObject())!;
   Deno.env.set("SUPABASE_DB_URL", `postgres://postgres@${to.host}:${to.port}/${encodeURIComponent(to.database)}`);
 }
-// 로그인 검증 열쇠(JWKS)는 이 프로세스 안에서 두 번 건너 받는다(서버 함수 → /certs → 가짜 열쇠 서버). localhost 로 부르면 Windows 에서 ::1 을 먼저 두드리다
+// 로그인 검증 열쇠(JWKS)의 주소. 서버 함수가 이 주소로 받으려 하면 아래 globalThis.fetch 가 바로 답한다. localhost 로 부르면 Windows 에서 ::1 을 먼저 두드리다
 //   한 번에 약 350ms 씩 늦어(127.0.0.1 은 약 10ms) PC 가 바쁠 때 jose 의 5초 한도에 가까워진다 — 듣는 곳(Deno.serve 기본 0.0.0.0)과 같은 IPv4 주소로 부른다
 const LOOP = "127.0.0.1";
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://${LOOP}:${SIGN_PORT}/certs`);
@@ -37,6 +37,10 @@ Deno.env.set("WHUB_ALLOWED_ORIGINS", `http://localhost:${WEB_PORT},http://127.0.
 //   AI = fake_ai.ts(실제 구글에 보내지 않음, 지시문 표지로 응답을 고름) · 저장소 = 서버 시험과 같은 fake_storage.ts(메모리, E2E_STORE_PORT 기본 8100 + 슬롯 몫).
 //   셸에 있던 SUPABASE_URL 은 위에서 이 PC 주소인지 확인했고, 여기서 늘 가짜 저장소로 덮는다.
 const aiCalls = installFakeAi();
+// 로그인 열쇠는 이 프로세스 안에서 바로 준다(소켓 없이). 원장님 PC 의 Windows 에서 TCP 연결 닫기가 가끔 10초씩 프로세스를 붙잡아(2026-12-29 잼),
+//   서버가 자기에게 열쇠를 받는 요청이 한도 5초를 넘겨 로그인이 졌다. 서버 함수는 그대로 주소로 받는 줄 안다. 열쇠 주소(/certs)도 그대로 답한다
+const netFetch = globalThis.fetch, KEYS_URL = Deno.env.get("WHUB_GOOGLE_JWKS_URL")!;
+globalThis.fetch = (input, init) => ((input instanceof Request ? input.url : String(input)) === KEYS_URL ? Promise.resolve(jwksAnswer()) : netFetch(input, init));
 const STORE_PORT = Number(Deno.env.get("E2E_STORE_PORT") ?? 8100 + Number(Deno.env.get("WHUB_TEST_SLOT") ?? 0) * 200);
 const store = serveStorage(STORE_PORT);
 Deno.env.set("SUPABASE_URL", store.url);
@@ -70,7 +74,7 @@ const jwks = serveJwks(JWKS_PORT);
 Deno.serve({ port: SIGN_PORT, onListen: () => {} }, async (req) => {
   const u = new URL(req.url);
   const cors = { "Access-Control-Allow-Origin": "*" };
-  if (u.pathname === "/certs") return await fetch(`http://${LOOP}:${JWKS_PORT}/certs`);
+  if (u.pathname === "/certs") return jwksAnswer();
   // 가짜 AI 를 부른 기록(시험이 '진짜로 AI 단계를 거쳤는지' 본다). DELETE 는 비우기
   if (u.pathname === "/ai-calls") {
     if (req.method === "DELETE") aiCalls.length = 0;
@@ -94,7 +98,7 @@ void jwks;
 
 const { handle } = await import("../../supabase/functions/api/handler.ts");
 // 서버 함수(lib/auth.ts)의 구글 열쇠 보관(jose: 처음 로그인 때 받아 10분 보관, 받기 한도 5초)을 '준비됨' 전에 채우고 1분마다 확인한다.
-//   PC 가 바쁘면 이 프로세스 안의 두 번 건너 받기(→ /certs → 가짜 열쇠 서버)가 5초를 넘겨, 새로 띄운 서버의 첫 로그인이 google_invalid 로 지고
+//   PC 가 바쁘면 열쇠 받기가 5초를 넘겨, 새로 띄운 서버의 첫 로그인이 google_invalid 로 지고
 //   시험은 빈 토큰으로 다음 요청을 보내 '로그인이 필요합니다'로 떨어졌다(보고 — 부하를 걸어 재현). 확인은 DB 를 건드리지 않는다(verifyGoogle 만).
 //   보관이 10분을 넘으면 그 뒤 첫 확인이 다시 받으므로, 로그인이 받기를 기다리는 때는 1분 안쪽으로 줄어든다.
 const { verifyGoogle } = await import("../../supabase/functions/api/lib/auth.ts");
