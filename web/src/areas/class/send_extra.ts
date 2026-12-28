@@ -5,19 +5,25 @@ import { api } from "../../shared/core/api";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type App, can } from "../../shell/app";
-import type { Enr } from "./state";
 
+type Kid = { student_id: string };
 /** src · roster = 어느 발송 기록 · 명단으로 받았나(둘 가운데 하나가 새로 오면 연락처도 새로 받는다) */
-const P = { src: null as unknown, roster: null as Enr[] | null, map: null as Map<string, string> | null, err: "" };
+const P = { src: null as unknown, roster: null as Kid[] | null, map: null as Map<string, string> | null, err: "" };
 
 /** 자동 안내 문구: 틀의 자리를 이 학생 것으로 채운다(자리 이름은 서버 lib/send_guide.ts GUIDE_SLOTS 와 같게). 값이 없는 자리는 비우고 남은 빈칸을 줄인다 */
 export type GuideFill = Record<"이름" | "반" | "리포트" | "범위", string>;
 export const fillGuide = (tpl: string, v: GuideFill): string =>
   tpl.replace(/\{(이름|반|리포트|범위)\}/g, (_, k: keyof GuideFill) => v[k]).split("\n").map((l) => l.replace(/ {2,}/g, " ").trim()).join("\n");
 
+/** 보내기 전 확인: 틀에 없는 자리({학교} 같은 것)가 있으면 까닭 글(서버 guideSlots 와 같은 판정) */
+export function guideBad(tpl: string): string {
+  const ok = ["이름", "반", "리포트", "범위"], bad = [...new Set([...tpl.matchAll(/\{([^{}\n]*)\}/g)].filter((m) => !ok.includes(m[1])).map((m) => m[0]))];
+  return bad.length ? `${bad.join(" · ")} 자리는 없습니다. 넣을 수 있는 자리는 ${ok.map((x) => `{${x}}`).join(" · ")} 입니다.` : "";
+}
+
 export const phoneOk = (app: App): boolean => can(app, "students", "viewer");
 
-export function loadPhones(app: App, src: unknown, roster: Enr[]): void {
+export function loadPhones(app: App, src: unknown, roster: Kid[]): void {
   if (P.src === src && P.roster === roster) return;
   Object.assign(P, { src, roster, map: null, err: "" });
   const mine = () => P.src === src && P.roster === roster;
@@ -35,7 +41,7 @@ export function copyBtn(text: () => string, label: string, okMsg: string): Templ
   }}>복사</button>`;
 }
 
-export function phoneCell(r: Enr): TemplateResult {
+export function phoneCell(r: Kid & { name: string }): TemplateResult {
   if (P.err) return html`<td>-</td>`;
   if (!P.map) return html`<td><span class="note">…</span></td>`;
   const v = P.map.get(r.student_id);

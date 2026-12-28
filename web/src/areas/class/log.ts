@@ -5,7 +5,7 @@
 //  ③ 한 번에 보내는 저장(창 안 [저장] 단추·평가 기준 묶음) — 같은 저장 표시를 쓴다(saveOnce).
 //  ④ 충돌 창([내 값으로 바꾸기][그대로 두기]) · 담당 강사 403 not_mine 쉬운 안내(saveErr) — 화면마다 따로 만들지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api, ApiError } from "../../shared/core/api";
+import { api, ApiError, token } from "../../shared/core/api";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import { refused, saveState } from "../../shared/ui/save_state";
@@ -43,12 +43,21 @@ export interface CellJob extends Held {
   set?: (v: unknown) => void;
   /** 저장 끝: 보관 글 정리(성공 · 더 새 값이 있어 건너뜀) */
   ok?: () => void;
-  /** 버림(서버가 거절 · 충돌): 보관 글을 버려 칸이 서버 값으로 보이게 */
-  drop?: () => void;
+  /** 버림(서버가 거절 · 충돌): 보관 글을 버려 칸이 서버 값으로 보이게. sent 가 오면 그 글일 때만(보내는 사이 더 쓴 글은 남김) */
+  drop?: (sent?: string) => void;
+  /** 긴 글 칸: 서버가 거절해도 쓴 글을 칸에 남긴다(틀75). 숫자 · 고르기 · 날짜 칸은 쓰지 않는다 = 거절되면 앞 값으로 */
+  keep?: boolean;
+  /** 보내기 전 확인: 틀린 까닭을 주면 보내지 않고 쓴 글을 칸에 남긴다 */
+  check?: (raw: string) => string;
 }
 class Conflict extends ApiError {
   constructor(public now: unknown) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); }
 }
+/** 저장하지 못했지만 쓴 글을 칸에 남긴 긴 글 칸(틀75). 다시 고쳐 저장하면 빠진다. before = 이 글을 고치기 전에 본 값(다음 저장의 from) */
+interface Kept { raw: string; why: string; label: string; screen: string; before: unknown }
+const KEPT = new Map<string, Kept>();
+token.onChange(() => KEPT.clear()); // 앞 사람 글이 뒷사람에게 보이지 않게
+const keepText = (q: Pick<CellJob, "key" | "raw" | "label" | "screen" | "before">, why: string) => KEPT.set(q.key, { raw: q.raw, why, label: q.label, screen: q.screen, before: q.before });
 const UI = { pend: 0, saved: "", failed: false, on: "" };
 /** 충돌 창으로 묻는 중인 칸: 저장 실패로 세지 않는다. 고르기 전 머리의 '저장 안 됨'은 공용(save_state.ts)이 보이고, 고른 뒤 conflict() 가 표시를 정함 */
 const asking = new WeakSet<CellJob>();
@@ -60,9 +69,16 @@ const Q = cellQueue<CellJob>({
     const r = await q.put(q.before);
     if ("conflict" in r) throw new Conflict(r.conflict);
     q.ok?.();
+    const k = KEPT.get(q.key); // 보내는 사이 새로 쓴 글이 확인에 걸려 남아 있으면, 그 글의 '고치기 전 값'은 방금 저장한 값
+    if (k) k.before = r.value;
     return r.value;
   },
-  dropped: (q) => q.drop?.(),
+  // 로그인 · 작업공간이 바뀜(e 없음)과 충돌(창에서 고름)은 버린다. 그 밖의 거절은 긴 글 칸이면 쓴 글을 남긴다
+  dropped: (q, e) => {
+    if (!q.keep || e === undefined || e instanceof Conflict) { q.drop?.(); return; }
+    if (!KEPT.has(q.key)) keepText(q, saveErr(e));
+    q.drop?.(q.raw);
+  },
   skipped: (q) => q.ok?.(),
   failed: async (q, e) => {
     if (e instanceof Conflict) { asking.add(q); void conflict(q, e.now); return; }
@@ -70,7 +86,7 @@ const Q = cellQueue<CellJob>({
   },
   // 충돌은 창이, 담당 강사 범위는 위의 쉬운 안내가 알린다(같은 일을 두 번 알리지 않게)
   quiet: (e) => e instanceof Conflict || isCode(e, "not_mine"),
-  busy: saving,
+  busy: () => saving() || KEPT.size > 0,
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });
 
@@ -95,7 +111,17 @@ async function conflict(q: CellJob, theirs: unknown): Promise<void> {
 
 /** 칸 하나 저장(같은 칸은 차례로). before 는 이 칸에 보내는 중인 값이 있으면 그 값의 before 를 이어받는다(내 앞 저장이 성공하면 cellQueue 가 새 값으로 넘김) */
 export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" | "stuck">): Promise<void> {
-  const q: CellJob = { ...j, before: Q.current(j.key)?.before ?? j.before, ...Q.stamp(), exam: S.courseId, fails: 0 };
+  const old = KEPT.get(j.key), before = Q.current(j.key)?.before ?? (old ? old.before : j.before);
+  const why = j.check?.(j.raw);
+  if (why) {
+    keepText({ ...j, before }, why);
+    j.drop?.(j.raw);
+    toast(`${j.label} 저장 안 됨: ${why}`, "bad");
+    j.app.redraw();
+    return;
+  }
+  KEPT.delete(j.key);
+  const q: CellJob = { ...j, before, ...Q.stamp(), exam: S.courseId, fails: 0 };
   UI.pend++; UI.on = j.screen; j.app.redraw();
   try {
     const s = await track(Q.send(q));
@@ -107,10 +133,12 @@ export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" 
     }
   } finally { UI.pend--; status(); j.app.redraw(); }
 }
-/** 보관 중(못 보낸) 칸의 값: 화면이 서버 값 대신 이것을 보인다 */
-export const heldRaw = (key: string): string | undefined => Q.get(key)?.raw;
-/** 못 보내 보관 중인 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
-export const heldInv = (key: string) => (Q.has(key) ? "true" : nothing);
+/** 저장하지 못한 칸의 값(못 보내 보관 중 · 거절됐지만 남긴 긴 글): 화면이 서버 값 대신 이것을 보인다 */
+export const heldRaw = (key: string): string | undefined => KEPT.get(key)?.raw ?? Q.get(key)?.raw;
+/** 저장하지 못한 값이 있는 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
+export const heldInv = (key: string) => (KEPT.has(key) || Q.has(key) ? "true" : nothing);
+/** 거절된 글을 남긴 칸의 까닭(칸 아래 '저장 안 됨' 글) */
+export const keptWhy = (key: string): string => KEPT.get(key)?.why ?? "";
 /** 그 칸을 보내는 중인가(보관 중인 칸은 빼고) — 칸에 '저장 중' 표시 */
 export const sendingCell = (key: string): boolean => !!Q.current(key) && !Q.has(key);
 
@@ -143,8 +171,9 @@ export function clearSaveState(screen: string): void {
 /** dirty = 아직 저장하지 않은 것이 화면에 남음: '저장됨'이라 하지 않는다 */
 export function saveView(app: App, screen: string, auto = false, dirty = false): ReturnType<typeof saveState> {
   const here = UI.on === screen;
-  const st = UI.pend && here ? "saving" : Q.size || (UI.failed && here) ? "failed" : UI.saved && here && !dirty ? "saved" : "";
-  return saveState(st, { detail: st === "saving" ? "" : UI.saved, retry: Q.size ? () => void retryNow(app) : undefined, auto });
+  const kept = [...KEPT.values()].filter((k) => k.screen === screen);
+  const st = UI.pend && here ? "saving" : Q.size || kept.length || (UI.failed && here) ? "failed" : UI.saved && here && !dirty ? "saved" : "";
+  return saveState(st, { detail: st === "saving" ? "" : kept.length && !Q.size ? kept.map((k) => `${k.label}: ${k.why}`).join("\n") : UI.saved, retry: Q.size ? () => void retryNow(app) : undefined, auto });
 }
 
 // ---- ① [바뀐 내역] ----

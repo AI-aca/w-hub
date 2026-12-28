@@ -114,3 +114,15 @@ Deno.test("경계: 중간에 반 옮김 — 시험 반 평균은 시험 날의 �
   eq(ids(out).filter((s) => s.startsWith("가")), ["가:r2:2:모의고사 반 평균 대비 +0.0 → −20.0 (20.0점 하락)"]);
   eq(out.find((a) => a.name === "가")!.staff_id, "t2", "담당 = 지금 반 그 과목 강사");
 });
+
+Deno.test("결석·지각 경보는 수업마다 셈(원장님 결정 12-28): 한 주에 같은 과목 수업이 둘", () => {
+  // 1주차 = 회차 1·6(토·수), 2주차 = 회차 2·7
+  const two = { sessions: [...sessions, { id: 6, on_date: "2026-09-09", start_t: "18:30", week_label: "1주차" }, { id: 7, on_date: "2026-09-16", start_t: "18:30", week_label: "2주차" }],
+    cells: [...cells, { session_id: 6, class_id: 1, subject_id: 10, staff_id: "t1" }, { session_id: 7, class_id: 1, subject_id: 10, staff_id: "t1" }] };
+  const run = (m: Record<number, string>) => computeAlerts({ ...base, ...two, records: Object.entries(m).map(([id, att]) => R(Number(id), "a", { att })) }).map((a) => [a.id, a.rs.map((r) => r.x)]);
+  eq(run({ 1: "결석", 6: "결석" }), [["a_10_1", ["결석·지각 최근 3회 중 2회"]]], "한 주에 둘 다 결석 = 2회");
+  eq(run({ 1: "결석", 6: "출석" }), [], "하나만 결석");
+  eq(run({ 1: "지각", 6: "출석", 2: "결석" }), [["a_10_2", ["결석·지각 최근 3회 중 2회"]]], "주를 넘어 이어 셈");
+  eq(run({ 1: "출석", 6: "결석", 2: "지각", 7: "결석" }), [["a_10_2", ["결석·지각 최근 3회 중 3회"]]], "한 주에 이유는 한 줄(큰 횟수)");
+  eq(run({ 1: "결석", 6: "출석", 2: "출석", 7: "결석" }), [], "최근 3회 밖");
+});

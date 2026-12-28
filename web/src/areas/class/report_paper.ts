@@ -5,7 +5,7 @@ import type { App } from "../../shell/app";
 import { wsName } from "../../shell/app";
 import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
 import { trendFromSeries } from "./charts";
-import { type Adm, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
+import { type Adm, type Car, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
 import { mdText, S } from "./state";
 import { EV } from "../../shared/core/class_words";
 import "./report.css";
@@ -25,6 +25,8 @@ export interface Rep {
   miss?: string[]; missNote?: string;
   bars?: { name: string; v: number; avg: number | null }[];
   habit?: { att: number | null; attAvg: number | null; hw: number | null; hwAvg: number | null; hwL: string; act: number; actAvg: number | null; test: number | null; testAvg: number | null; ntM: number; ntMAvg: number | null; ntS: number; ntSAvg: number | null };
+  /** 옮겨 온 횟수가 있는 과목(날짜 없음 — 출결 · 교재 · 태도 점수에 들어 있음) */
+  carried?: ({ name: string } & Car)[];
   care?: string | null; plan: Plan[]; hopeG: [number | null, number | null];
   /** 11월 진단: 커트라인 줄(그룹)마다 안전선 평균 · 학생 평균 · 차이 · 판단 · 지망(1 · 2) */
   grp?: { name: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; hope: number[] }[];
