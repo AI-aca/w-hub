@@ -147,15 +147,6 @@ export const TODO = [
   { no: "96", file: "api/areas/admission/exemplars.ts", has: "slice(0, 200)", why: "합격 사례 — 합격자 이름(서버)" },
   { no: "96", file: "lib/admission_exwords.ts", has: "slice(0, 40)", why: "합격 사례 — 학교(서버)" },
   { no: "96", file: "lib/admission_exwords.ts", has: "slice(0, 200)", why: "합격 사례 — 보관 이름(서버)" },
-  // 틀104: 일일보고 설정
-  { no: "104", file: "web/src/areas/daily/settings.ts", has: "기준값 까닭", why: "일일보고 설정 — 기준값 까닭(표)" },
-  { no: "104", file: "web/src/areas/daily/settings.ts", has: "까닭(고른 것)", why: "일일보고 설정 — 기준값 까닭(고른 날 모두)" },
-  { no: "104", file: "web/src/areas/daily/settings.ts", has: `maxlength="20"`, why: "일일보고 설정 — 비용 구분" },
-  { no: "104", file: "web/src/areas/daily/settings.ts", has: `maxlength="1000"`, why: "일일보고 설정 — 유형 안내 글" },
-  // 틀105 · 106
-  { no: "105", file: "web/src/shared/ui/ai_prompts.ts", has: "고친 까닭(선택)", why: "AI 지시문 창 — 고친 까닭(기출 분석 · 입시 · 온라인 진단)" },
-  { no: "105", file: "api/areas/diag/prompts.ts", has: "str(b.note, 200)", why: "온라인 진단 AI 지시문 — 고친 까닭(서버. 기출 분석 · 입시 서버는 이미 거절)" },
-  { no: "106", file: "api/areas/mock/import.ts", has: "slice(0, 40)", why: "모의고사 엑셀 가져오기 — 학생 이름(서버)" },
   // 틀102: 실전특강
   { no: C, file: "web/src/areas/class/followup.ts", has: `maxlength="500"`, why: `${CLASS}조치 기록 내용` },
   { no: C, file: "web/src/areas/class/mockskip.ts", has: "WHY_MAX", why: `${CLASS}모의고사 빼는 까닭` },
