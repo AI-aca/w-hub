@@ -79,6 +79,10 @@ const fit = (page: Page) => page.locator("main table").first().evaluate((t) => {
   return { over: box.scrollWidth - box.clientWidth, cut: [...t.querySelectorAll<HTMLElement>("th,td")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.innerText.trim().slice(0, 20)), school: Math.max(...[...t.querySelectorAll("[data-school]")].map(lines)), short: [...t.querySelectorAll("[data-school]")].filter((x) => x.textContent!.trim().length <= 7 && lines(x) > 1).map((x) => x.textContent!.trim()) };
 });
 
+/** 가상한이름 둘째의 학교를 바꾼다. 시험마다 처음 학교로 되돌린다 — 긴 이름이 남으면 다음 시험의 첫 번이 늘 틀렸다(다시 돌 때만 자료를 새로 넣어 통과) */
+const school = (n: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `update people.students set school_name = '${n}' where id = '${S.twin[3]}'`], { stdio: "inherit" });
+test.afterEach(() => school("가상을중"));
+
 test("학교 칸: 정렬 · 엑셀 · 긴 학교 이름 · 좁은 화면 카드", async ({ page }) => {
   const main = page.locator("main"), w = (await c(page, "classTerm", { term_id: S.term })).weeks.find((x: J) => x.label === "1주" && x.category === "수학");
   const P: [string, string][] = [["주간기록", `week/now/${S.c1}/${S.alg}/${w.id}`], ["항목별", `week/item/${S.c1}/${S.alg}/att`], ["합친석차", `rank/${S.c1}`], ["리포트목록", `report/${S.c1}`]];
@@ -127,7 +131,7 @@ test("학교 칸: 정렬 · 엑셀 · 긴 학교 이름 · 좁은 화면 카드"
   expect(rows.slice(1).map((x) => String(x[2] ?? "") || "-")).toEqual(await schools());
   expect(rows.slice(1).filter((x) => String(x[1]).startsWith("가상센터쌍")).map((x) => `${x[1]} ${x[2]}`).sort()).toEqual(S.cen.map((x: string) => `가상센터쌍 (${x}) 가상병중`).sort());
   // 긴 학교 이름: 칸 안에서 두 줄까지, 옆 칸을 덮거나 표가 넘치지 않음
-  execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `update people.students set school_name = '가상한빛대학교사범대학부속중' where id = '${S.twin[3]}'`], { stdio: "inherit" });
+  school("가상한빛대학교사범대학부속중");
   await page.reload(); // 바꾼 학교 이름을 한 번만 새로 받는다
   await expect(main.locator("[data-school]", { hasText: "가상한빛" })).toHaveCount(1);
   for (const [n, path] of P) {
