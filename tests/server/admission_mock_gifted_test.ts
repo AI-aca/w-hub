@@ -128,6 +128,21 @@ Deno.test({ name: "생기부 진단만 하는 학생(입시 관리 끔)은 고�
   eq([await has("과고", "sci"), await has("영재", "gifted")], [true, true], "다시 켜면 나옴");
 }});
 
+Deno.test({ name: "이름 · 번호가 같은 학생 둘: 현재 학교와 센터(who)를 붙이고 '확인 필요' 글에도 붙임 · 하나뿐인 학생에는 붙이지 않음", ...opts, fn: async () => {
+  const [c] = await sql`select s.center_id::int as id, c.name from people.students s join org.centers c on c.id = s.center_id where s.id = ${S["영재"]}`;
+  const id = ok200(await W(T.owner, "studentSave", { name: "가상면접영재", center_id: c.id, school_name: "가상둘째중" })).id as string;
+  ok200(await W(T.owner, "studentTrackSave", { student_id: id, school_year: YR }));
+  const g = await get("gifted");
+  eq((g.students as J[]).filter((s) => s.name === "가상면접영재").map((s) => s.who).sort(), [`가상둘째중 · ${c.name}`, `가상중학교 · ${c.name}`]);
+  ok((g.students as J[]).filter((s) => s.name !== "가상면접영재").every((s) => !("who" in s)), "이름이 하나뿐이면 그대로");
+  // 실제 면접일(4/10) 뒤 날짜에 넣어 '확인 필요' 글이 나오게 한다
+  await sql`insert into admission.profiles (track_id, gifted_school) select id, '가상영재고' from people.student_tracks where student_id = ${id} and track = 'sci' on conflict (track_id) do update set gifted_school = '가상영재고'`;
+  const d = ok200(await W(T.ed, "admMockDaySave", { ...DAY, kind: "gifted", day_date: "2029-04-25" })).id;
+  ok200(await put(d, "09:00", id));
+  const w = ((await get("gifted")).warnings as string[]).filter((x) => x.includes("가상면접영재"));
+  eq([w.length, w.every((x) => x.startsWith(`가상면접영재 (가상둘째중 · ${c.name}) · `))], [1, true], JSON.stringify(w));
+}});
+
 Deno.test({ name: "작업공간 B: 구분 없이 지금처럼(기본 '' 날짜)", ...opts, fn: async () => {
   const d = ok200(await W(T.owner, "admMockDaySave", { ...DAY, day_date: "2029-05-01", category: "가상외고" }, "yonsei"));
   eq((await sql`select kind from admission.mock_interview_days where id = ${d.id}`)[0].kind, "");

@@ -632,6 +632,25 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 
   ok(!JSON.stringify(logs[0].detail).includes("가상 답 첨삭 메모"), "기록에 첨삭 글 없음");
 }});
 
+Deno.test({ name: "엑셀 백업: 이름 · 번호가 같은 학생이 둘이면 모든 시트의 이름에 학교와 센터를 붙여 가름 · 하나뿐인 학생은 이름 그대로", ...opts, fn: async () => {
+  const ids: string[] = [], [ct] = await sql`select id::int as id, name from org.centers where workspace_id = 'weiz' order by id limit 1`;
+  for (const school of ["가상첫중", "가상둘중"]) {
+    const id = ok200(await W(T.owner, "studentSave", { name: "가상쌍둥", center_id: ct.id, school_name: school })).id as string;
+    ok200(await W(T.owner, "studentTrackSave", { student_id: id, school_year: 2028 }));
+    await sql`insert into admission.essays (track_id, school_name, question_label, content, writer) select id, '가상과학고', '1번', ${`${school} 글`}, '학생' from people.student_tracks where student_id = ${id} and track = 'sci'`;
+    ids.push(id);
+  }
+  const b = ok200(await W(T.ad, "admBackup"));
+  const rows = (n: string) => ((b.sheets as J[]).find((x) => x.name === n)!.rows as unknown[][]);
+  const want = [`가상쌍둥 (가상둘중 · ${ct.name})`, `가상쌍둥 (가상첫중 · ${ct.name})`];
+  eq(rows("학생").map((r) => String(r[0])).filter((x) => x.startsWith("가상쌍둥")).sort(), want);
+  eq(rows("자소서").filter((r) => String(r[0]).startsWith("가상쌍둥")).map((r) => [r[0], r.includes(String(r[0]).includes("가상첫중") ? "가상첫중 글" : "가상둘중 글")]).sort(), want.map((x) => [x, true]), "글마다 제 학생");
+  ok(rows("학생").some((r) => r[0] === "가상사"), "하나뿐이면 이름 그대로");
+  await sql`delete from admission.essays where track_id in (select id from people.student_tracks where student_id = any(${ids}::uuid[]))`;
+  await sql`delete from people.student_tracks where student_id = any(${ids}::uuid[])`;
+  await sql`delete from people.students where id = any(${ids}::uuid[])`;
+}});
+
 // ── 품질 고치기 2차(검수 중간 2): 백업 크기 한도 — 넘으면 자르지 않고 학년도(그래도 크면 갈래)별로 나눠 받게 ──
 Deno.test({ name: "엑셀 백업 크기 한도(품질 2차): 20MB 넘으면 글 없이 학년도별 크기만 · 학년도·갈래를 골라 나눠 받음 · 글은 자르지 않음 · 기록에 크기", ...opts, fn: async () => {
   const mk = async (name: string, year: number) => {
