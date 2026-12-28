@@ -9,6 +9,7 @@ import { type AreaAccess, inCenters, ROLE_RANK } from "./perm.ts";
 import { areaOpen } from "./area_open.ts";
 import { newStudentAccess } from "./new_student.ts";
 import { fail } from "./util.ts";
+import { withNumber } from "./same_tag.ts";
 
 /** 입시 [+ 학생 등록] 창에서 입시에 등록할 수 있는 센터: 학생 관리의 센터와 입시 입력의 센터를 합친 것 */
 export async function newRegScope(tx: Tx, me: Me, ws: string, students: AreaAccess | null): Promise<AreaAccess> {
@@ -26,8 +27,9 @@ export async function admRegScope(tx: Tx, me: Me, ws: string, students: AreaAcce
 /** 입시 [+ 학생 등록] 창의 '이미 있는 학생' 명단: 입시에 넣을 수 있는 센터의 보관하지 않은 학생만, 고르는 데 쓰는 칸만(연락처 · 메모 · 구분은 주지 않음) */
 export async function regPickRows(tx: Tx, me: Me, ws: string) {
   const { st } = await newStudentAccess(tx, me, ws, "admission"), { center_ids: cids } = await newRegScope(tx, me, ws, st);
-  return await tx`select id, name, name_no, center_id::int as center_id, school_name, entry_year, status from people.students
+  const rows = await tx`select id, name, name_no, center_id::int as center_id, school_name, entry_year, status from people.students
     where workspace_id = ${ws} and status = 'active' and (${cids === null} or center_id = any(${cids ?? []})) order by name, name_no limit 5000`;
+  return await withNumber(tx, rows);
 }
 export function mustRegCenter(scope: AreaAccess, centerId: number | null): void {
   if (!inCenters(scope, centerId)) fail("입시에서 맡은 센터 학생만 입시에 등록할 수 있습니다.", 403, "forbidden");

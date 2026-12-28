@@ -43,7 +43,7 @@ export const B = {
 const OFF_TEXT = "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.";
 const upBlock = () => blockOf(B.ready && [B.ready.parse], B.ai), diagBlock = () => blockOf(B.ready && [B.ready.diag], B.ai);
 // ── ② 진단 ─────────────────────────────────────────────
-interface Pend extends OwnerInfo { record_file_id: number; student_id: string; name: string; name_no: number; school_name: string; stage: Stage; file_name: string; uploaded_at: string; job_id: string | null; job_status: string | null; job_kind: string | null }
+interface Pend extends OwnerInfo { record_file_id: number; student_id: string; name: string; name_no: number; same_tag?: string; school_name: string; stage: Stage; file_name: string; uploaded_at: string; job_id: string | null; job_status: string | null; job_kind: string | null }
 type DgState = "wait" | "run" | "done" | "fail" | "skip";
 interface DgSt extends Timed { state: DgState; step?: string; msg?: string; did?: number; stopped?: boolean }
 export const G = {

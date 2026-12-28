@@ -12,7 +12,7 @@ import { type App, can, centersOf } from "../../shell/app";
 import { D, L, label, type Reg, sch } from "./state";
 import { stuDrop } from "../../shell/stuslot";
 
-interface HRow { track_id: number; student_id: string; name: string; name_no: number; center_id: number | null; school_name: string; school_year: number; track_status: string; student_status: string; ver: number; hidden_at: string }
+interface HRow { track_id: number; student_id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string; school_year: number; track_status: string; student_status: string; ver: number; hidden_at: string }
 const H = { ws: "", rows: null as HRow[] | null, err: "", busy: 0, seq: 0, loading: false };
 /** 생기부 설정을 새로 열 때마다 다시 읽게(다른 화면에서 숨긴 학생이 바로 보이게) — settings.ts 가 갈래를 바꿀 때 부름 */
 export function hiddenReset(): void { Object.assign(H, { rows: null, err: "", busy: 0, loading: false }); H.seq++; }

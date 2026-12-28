@@ -17,7 +17,7 @@ import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import { type App, can, centersOf, myCenters, type View } from "../../shell/app";
 import { cf, centerPick, condBar, head } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
-import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, staleList, TERM_UP } from "./state";
+import { GATE_CLS, GATE_KO, L, label, loadList, namedAs, type Row, sch, staleList, TERM_UP } from "./state";
 import { noStudentView } from "./loading";
 import { offerList, studentMain } from "./stupart"; // stupart = 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문·왼쪽 명단을 자리(shell/stuslot.ts)에 건다
 import { reportDialog, reportMain } from "./report";
@@ -147,7 +147,7 @@ const emptyYear = (app: App) => listAway(app, (slice) => (L.data?.rows ?? []).fi
 function filtered(gate = true): Row[] {
   const q = L.q.trim();
   return base().filter((r) => (!L.school || (L.school === "-" ? !schoolFor(r) : schoolFor(r) === L.school))
-    && (!q || (r.name + r.school_name + sch(r.school_name)).includes(q))
+    && (!q || (r.name + r.school_name + sch(r.school_name)).includes(q) || namedAs(q, r))
     && (!L.cls || (L.cls === "-" ? !r.class_group : r.class_group === L.cls))
     && (!L.sid || r.student_id === L.sid)
     && (L.view !== "diag" || !gate || !L.gate || (L.gate === "none" ? waiting(r) : L.gate === "nofile" ? noFile(r) : r.last?.gate === L.gate))

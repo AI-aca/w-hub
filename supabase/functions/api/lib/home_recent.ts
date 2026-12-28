@@ -15,12 +15,13 @@ import { EV } from "./class_words.ts";
 import { paperLogReady } from "./paper_cells.ts";
 import { changeLogReady } from "./class_change.ts";
 import { ADM_WS_SET, trackOfWs } from "./admission_scope.ts";
+import { tagged } from "./same_name.ts";
+import { tagsFor } from "./same_tag.ts";
 
 export interface Go { menu: string; screen?: string; params?: Record<string, string | number> }
 /** head · sub(항목 117 총괄 061139 A — 더하기만, what 은 그대로): 화면 첫 줄 = head(없으면 what), 둘째 줄 앞 = sub. 기출만 나눔(학교 · 학년 · 과목 / "2026 1학기 중간" — 1707 이어서 하기 칸 360px 에서 두 줄에 들어가게, 총괄 결정 msg_3977030b586d) —
  *  모의고사("2026학년도 1차 모의고사") · 실전특강 칸("가2반 2026-12-12 수업") · 일별 보고는 what 이 첫 줄에 들어가고, 나누면 둘째 줄이 칸 폭을 넘어 꺾임 */
 export interface Recent { what: string; head?: string; sub?: string; did: string; at: string; go: Go }
-export const label = (name: unknown, no: unknown) => `${name ?? ""}${Number(no) > 0 ? String(no) : ""}`; // 화면 labelOf 와 같은 모양(김가1)
 
 /** 대상 종류 → 대상 표 */
 type Kind =
@@ -201,24 +202,27 @@ async function resolve(tx: Tx, ws: string, S: Scope, cands: Cand[]): Promise<Map
   // 학생(학생 화면): 이 작업공간 · 학생 센터 범위
   const stu = A.students ? pick(["student"], (c) => uuid(c.a)) : [];
   if (stu.length) {
-    for (const s of await tx`select id::text as id, name, name_no, center_id::int as center_id from people.students where id = any(${stu}::uuid[]) and workspace_id = ${ws}`)
-      if (inCenters(A.students, s.center_id)) hit.set(`student:${s.id}`, { key: `student:${s.id}`, what: label(s.name, s.name_no), go: { menu: "students", params: { id: s.id } } });
+    const got = await tx`select id::text as id, name, center_id::int as center_id from people.students where id = any(${stu}::uuid[]) and workspace_id = ${ws}`;
+    const tags = await tagsFor(tx, got.filter((s) => inCenters(A.students!, s.center_id)), "id");
+    for (const s of got)
+      if (inCenters(A.students, s.center_id)) hit.set(`student:${s.id}`, { key: `student:${s.id}`, what: tagged(tags, s.id, s.name), go: { menu: "students", params: { id: s.id } } });
   }
   // 입시(lib/admission_scope.ts admStudent 와 같은 조건): 이 작업공간 학생 · 그 작업공간 입시 구분(trackOfWs) 등록 있음 · 입시 센터 범위
   if (A.admission && ADM_WS_SET.has(ws)) {
     const track = trackOfWs(ws);
     const tids = pick(["adm_track"], (c) => num(c.a)), sids = pick(["adm_student"], (c) => uuid(c.a));
     if (tids.length || sids.length) {
-      const rows = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id, t.id::int as tid, t.school_year::int as school_year,
+      const rows = await tx`select s.id::text as id, s.name, s.center_id::int as center_id, t.id::int as tid, t.school_year::int as school_year,
           (t.status = 'active' and s.status = 'active') as live, coalesce(p.work_manage, true) as manage
         from people.students s left join people.student_tracks t on t.student_id = s.id and t.track = ${track} and t.id = any(${tids}::bigint[])
           left join admission.profiles p on p.track_id = t.id
         where s.workspace_id = ${ws} and exists (select 1 from people.student_tracks x where x.student_id = s.id and x.track = ${track})
           and (s.id = any(${sids}::uuid[]) or t.id is not null)`;
+      const tags = await tagsFor(tx, rows.filter((s) => inCenters(A.admission!, s.center_id)), "id");
       for (const s of rows) {
         if (!inCenters(A.admission, s.center_id)) continue;
         const go = (more: Record<string, string | number> = {}): Go => ({ menu: "admission", screen: "student", params: { student_id: s.id, ...more } });
-        const h: Hit = { key: `admission:${s.id}`, what: label(s.name, s.name_no), go: go() };
+        const h: Hit = { key: `admission:${s.id}`, what: tagged(tags, s.id, s.name), go: go() };
         // 지원·합격 = 그 등록의 학년도 목록에서 그 학생 줄(끝낸 등록 · 보관 학생은 '끝낸 학생도 보기'를 켠 채). 생기부 진단만 하는 등록은 그 목록에 없어 생기부로
         if (s.tid != null) hit.set(`adm_track:${s.tid}`, { ...h, to: (c) => !APPLY.has(c.act ?? "") ? go({ page: "essay", track_id: s.tid })
           : s.manage ? go({ page: "apply", track_id: s.tid, ...(s.school_year ? { year: s.school_year } : {}), ...(s.live ? {} : { done: 1 }) }) : go() });
