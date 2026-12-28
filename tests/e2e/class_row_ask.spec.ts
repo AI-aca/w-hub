@@ -65,7 +65,7 @@ test("요일 틀: 다른 분 칸이 든 줄의 요일 · 시간을 바꾸면 몇
 });
 
 test("날짜별 회차: 날짜 · 시간을 바꾸면 묻고, 메모만 고치면 묻지 않음", async ({ browser }) => {
-  const p = await secondWindow(browser, TEACHER, url("timetable")), n = countSent(p, "sessionSave");
+  const p = await secondWindow(browser, TEACHER, url("detail")), n = countSent(p, "sessionSave");
   const row = () => p.locator("tr[data-ses]").filter({ hasText: "10:00~12:00" }).filter({ hasText: "가상강사셋" }).getByRole("button", { name: /회차 고치기$/ });
   await row().click(long); await edit(p).getByLabel("메모").fill("가상 메모"); await save(p); await expect(edit(p)).toHaveCount(0);
   expect(n.n, "메모만은 묻지 않고 저장").toBe(1);
@@ -93,7 +93,7 @@ test("관리 계정은 바꿀 때 묻지 않음 → 선생님이 줄 · 회차�
   await d.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(edit(p)).toHaveCount(0);
   expect(await slots(p)).toEqual(["6 14:00~17:00 1"]);
-  await p.evaluate((h) => { location.hash = h; }, url("timetable").slice(2));
+  await p.evaluate((h) => { location.hash = h; }, url("detail").slice(2));
   await p.locator("tr[data-ses]").filter({ hasText: "가상강사셋" }).getByRole("button", { name: /회차 고치기$/ }).click(long);
   await edit(p).getByRole("button", { name: "삭제", exact: true }).click();
   await expect(d).toContainText("다른 분 칸 3개(가상강사둘 2개 · 가상강사셋 1개)가 들어 있습니다.");
