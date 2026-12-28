@@ -25,16 +25,23 @@ export async function namePinned(page: Page, box: Locator, what: string, widths:
       const top = (c: Element) => { const r = c.getBoundingClientRect(); return [[r.left + 8, r.top + 8], [r.right - 8, r.top + 8], [r.left + r.width / 2, r.top + r.height / 2], [r.left + 8, r.bottom - 8]].every(([x, y]) => c.contains(document.elementFromPoint(x, y))); };
       const head = th.getBoundingClientRect(), foot = T + b.clientHeight, view = innerHeight, headEnd = t.tHead!.getBoundingClientRect().bottom;
       const row = [...t.tBodies[0].rows].filter((r) => { const q = r.getBoundingClientRect(); return q.top >= Math.max(head.bottom, headEnd) && q.bottom <= Math.min(foot, view); }).map((r) => r.cells[i]);
-      return { moved: b.scrollLeft, head: Math.round(head.left - L), headTop: Math.round(head.top - T), headSeen: top(th), rows: row.length, off: row.map((c) => Math.round(c.getBoundingClientRect().left - L)).filter((x) => Math.abs(x) > 1), hid: row.filter((c) => !top(c)).map((c) => c.innerText.trim()), clear: row.filter((c) => { const g = getComputedStyle(c).backgroundColor; return g === "transparent" || /, 0(\.\d+)?\)$/.test(g); }).length };
+      return { gap: [th, ...row].filter((c) => c.getBoundingClientRect().left - L > -0.5).length, moved: b.scrollLeft, head: Math.round(head.left - L), headTop: Math.round(head.top - T), headSeen: top(th), rows: row.length, off: row.map((c) => Math.round(c.getBoundingClientRect().left - L)).filter((x) => Math.abs(x) > 1), hid: row.filter((c) => !top(c)).map((c) => c.innerText.trim()), clear: row.filter((c) => { const g = getComputedStyle(c).backgroundColor; return g === "transparent" || /, 0(\.\d+)?\)$/.test(g); }).length };
     });
     console.log("이름 칸", what, w, natural ? "저절로 넘침" : "상자를 좁힘", JSON.stringify(m));
     expect(m.moved, `${what} ${w}: 옆으로 밀림`).toBeGreaterThan(40);
     expect(m.rows, `${what} ${w}: 보이는 줄`).toBeGreaterThan(0);
     expect.soft(Math.abs(m.head), `${what} ${w}: '이름' 머리가 왼쪽 끝`).toBeLessThanOrEqual(1);
+    expect.soft(m.gap, `${what} ${w}: 왼쪽 끝에 밑의 글이 비칠 틈이 있는 칸`).toBe(0);
     expect.soft(m.headSeen, `${what} ${w}: '이름' 머리가 덮이지 않음`).toBe(true);
     expect.soft(m.off, `${what} ${w}: 이름 칸이 왼쪽 끝`).toEqual([]);
     expect.soft(m.hid, `${what} ${w}: 덮인 이름`).toEqual([]);
     expect.soft(m.clear, `${what} ${w}: 밑의 글이 비치는 이름 칸`).toBe(0);
     await box.evaluate((b) => { (b as HTMLElement).style.maxWidth = ""; (b as HTMLElement).style.overflowX = ""; b.scrollLeft = 0; b.scrollTop = 0; });
   }
+  // 휴대폰 폭은 사진으로만 본다
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(700);
+  await box.evaluate((b) => { b.scrollIntoView({ block: "start" }); b.scrollLeft = 200; });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `test-results/shots/${shot}_390_민모습.png` });
 }
