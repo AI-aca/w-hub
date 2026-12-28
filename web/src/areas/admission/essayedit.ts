@@ -8,7 +8,7 @@ import { api } from "../../shared/core/api";
 import { admHref, href } from "../../shared/core/route";
 import { tabOfMenu } from "../../shared/core/sturoute";
 import { stuSlot } from "../../shell/stuslot";
-import { ask, errMsg, nw, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, nw, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -177,21 +177,32 @@ async function lockToggle(app: App): Promise<void> {
   const d = E.data!;
   if (d.profile.essay_teacher_lock) {
     if (!(await ask("잠금 풀기", "선생님 잠금을 풀까요? 학생이 다시 고치고 저장할 수 있습니다.", "잠금 풀기"))) return;
-    return lockSend(app, false, "");
+    const no = await lockSend(app, false, ""); if (no) toast(no, "bad");
+    return;
   }
-  let note = "";
-  openDialog("선생님 잠금", (close) => html`<div class="db"><p style="margin-top:0">잠그면 학생은 자소서를 읽기만 할 수 있고 저장·최종 제출을 할 수 없습니다(선생님은 고칠 수 있습니다).</p>
+  let note = "", err = "", open = true;
+  const sv = busyFlag();
+  /** 잠그지 못했으면 창을 닫지 않고 까닭을 보임(쓴 메모가 남게) */
+  const go = async (close: () => void, redraw: () => void): Promise<void> => {
+    err = ""; err = (await sv.run(redraw, () => lockSend(app, true, note, close))) ?? "";
+    if (err && !open) toast(err, "bad"); else redraw();
+  };
+  openDialog("선생님 잠금", (close, redraw, cancel) => html`<div class="db"><p style="margin-top:0">잠그면 학생은 자소서를 읽기만 할 수 있고 저장·최종 제출을 할 수 없습니다(선생님은 고칠 수 있습니다).</p>
     <label class="note" for="ps-lock-note">학생에게 보일 메모(선택, 300자까지)</label>
-    <textarea ${grow()} id="ps-lock-note" class="ps-ta" maxlength="300" @input=${(e: Event) => { note = (e.target as HTMLTextAreaElement).value; }}></textarea></div>
-    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" @click=${() => { close(); void lockSend(app, true, note); }}>잠그기</button></div>`, { leave: null });
+    <textarea ${grow()} id="ps-lock-note" class="ps-ta" maxlength="300" @input=${(e: Event) => { note = (e.target as HTMLTextAreaElement).value; }}></textarea>
+    ${err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${err}</div>` : nothing}</div>
+    <div class="df"><button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${sv.busy} @click=${() => void go(close, redraw)}>${sv.busy ? "잠그는 중…" : "잠그기"}</button></div>`, { leave: savingLeave(() => sv.busy), onClose: () => { open = false; } });
 }
-async function lockSend(app: App, lock: boolean, note: string): Promise<void> {
+/** 못 하면 까닭(글)을 돌려준다. done = 서버가 받은 뒤(창 닫기) */
+async function lockSend(app: App, lock: boolean, note: string, done?: () => void): Promise<string> {
   E.busy = "lock"; app.redraw();
   try {
     const r = await api<{ changed: boolean }>("admEssayLock", { track_id: E.tid, lock, note });
+    done?.();
     toast(!r.changed ? (lock ? "이미 잠겨 있습니다." : "이미 풀려 있습니다.") : lock ? "잠갔습니다. 학생은 읽기만 할 수 있습니다." : "잠금을 풀었습니다.", "ok");
     await load(app, E.tid);
-  } catch (e) { toast(errMsg(e), "bad"); } finally { E.busy = ""; app.redraw(); }
+    return "";
+  } catch (e) { return errMsg(e); } finally { E.busy = ""; app.redraw(); }
 }
 async function unlockFinal(app: App): Promise<void> {
   // 학교마다 따로(지금 보는 학교만 반려 — 다른 학교 제출은 그대로)

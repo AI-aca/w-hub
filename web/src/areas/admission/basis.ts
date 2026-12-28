@@ -22,11 +22,12 @@ import { admSchoolText } from "../../shared/ui/adm_school";
 import { noPicText } from "./nopic";
 import { dgHead, dgStu } from "./dgframe";
 import { cameBack, newSeen } from "../../shell/fresh";
+import { askNote } from "./owner";
 
 interface Card { title: string; quote: unknown[]; max?: number; score?: number; desc?: string }
 interface BasisResp {
   list: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; no_terms?: string[]; created_at: string }[]; admin?: boolean;
-  basis: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; no_terms?: string[]; created_at: string; report: string; cards: Card[]; missing: string[]; recomputed: boolean } | null;
+  basis: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; no_terms?: string[]; owner_ask?: boolean; created_at: string; report: string; cards: Card[]; missing: string[]; recomputed: boolean } | null;
 }
 /** 결과 고르기 한 줄의 이름: 날짜 · 반영 학기 · 점수 · 어디서 채점 */
 const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옮겨 온 채점 결과" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " · 빠진 학기 있음" : ""}`;
@@ -85,6 +86,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
           ${b.recomputed ? html`<div class="note">진단 때 저장한 총점</div>` : nothing}</div></div>
       ${sel === nothing ? nothing : html`<div class="bs-pick">${sel}</div>`}</section>` : nothing;
   return box(html`<div class=${paper ? "bs-paper" : ""}>
+    ${b.owner_ask ? askNote() : nothing}
     ${b.no_terms?.length ? html`<div class="callout al-in" role="note" aria-label="성적 누락 안내">${noTermText(b.no_terms)}</div>` : nothing}
     ${b.missing.length ? html`<div class="callout al-in" role="status">${b.missing.join(" ")}</div>` : nothing}
     ${paper ? sum : html`<div class="card" style="margin-bottom:12px" aria-label="진단 요약"><div class="ch">

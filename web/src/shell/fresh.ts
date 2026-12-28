@@ -8,14 +8,18 @@ let moves = 0, last = "";
 export const countMove = (place: string): void => { if (place !== last) { last = place; moves++; } };
 
 /** 한 건을 보는 화면(자소서 · 점수 근거 · 진단 결과표 · 리포트 등)은 떠났다가 다시 열 때 새로 받는다 — 같은 것을 다시 열면 받아 둔 옛 값이 새로 고칠 때까지 보이던 것(12-27).
- *  hops = 주소가 바뀐 수(이 파일이 main.ts 보다 먼저 듣는다). 주소가 바뀌었는데 그 화면이 한 번이라도 그려지지 않았으면 떠났던 것이다 */
-let hops = 0;
-globalThis.addEventListener?.("hashchange", () => { hops++; });
+ *  hops = 주소가 바뀐 수(이 파일이 main.ts 보다 먼저 듣는다). 주소가 바뀌었는데 그 화면이 한 번이라도 그려지지 않았으면 떠났던 것이다.
+ *  주소는 곧바로 바뀌지만 주소 바뀜 신호(hashchange)는 조금 뒤에 온다. 그 틈에 늦게 온 답이 화면을 먼저 그리면 신호만 세던 수가 하나 모자라 떠난 적이 없는 것으로 보고
+ *  앞 학교 문항을 그대로 두던 것(자소서 다시 열기 시험의 흔들림 12-28) — 그릴 때도 주소를 보고 먼저 세고, 뒤따라온 같은 주소의 신호는 다시 세지 않는다 */
+let hops = 0, at = globalThis.location?.hash ?? "";
+const hopTo = (h: string): void => { if (h !== at) { at = h; hops++; } };
+globalThis.addEventListener?.("hashchange", (e) => { const u = (e as HashChangeEvent).newURL, i = u ? u.indexOf("#") : -1; hopTo(!u ? location.hash : i < 0 ? "" : u.slice(i)); });
 /** 화면마다 하나. on = 마지막으로 그린 때 · kind = 같은 자료를 그리는 화면이 여럿이면 어느 것(편집 · 보기 …) */
 export interface Seen { on: number; kind: string }
 export const newSeen = (): Seen => ({ on: -2, kind: "" });
 /** 화면을 그릴 때마다 부른다(다른 조건보다 먼저): 떠났다가 돌아왔거나 다른 화면(kind)으로 열었으면 한 번만 true */
 export function cameBack(s: Seen, kind = ""): boolean {
+  hopTo(globalThis.location?.hash ?? "");
   const back = hops - s.on > 1 || s.kind !== kind;
   s.on = hops; s.kind = kind;
   return back;

@@ -10,7 +10,7 @@ import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import { refused, saveState } from "../../shared/ui/save_state";
 import { ask, errMsg, hm, toast } from "../../shared/ui/ui";
-import { askConflict } from "../../shared/ui/conflict";
+import { askCell } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { saving, track } from "./busy";
@@ -27,8 +27,7 @@ export function saveErr(e: unknown): string {
 /** 충돌 창: 내가 고치는 사이 다른 분이 같은 칸을 먼저 바꿈 → 덮지 않고 두 값을 보여 고르게 한다.
  *  true = 내 값으로 바꾸기, false = 그대로 두기(✕·Esc 로 닫아도 그대로 두기 — 덮지 않는 쪽). 여러 칸이 겹치면 차례로 하나씩 묻는다. */
 export const conflictAsk = (what: string, theirs: string, mine: string): Promise<boolean> =>
-  askConflict(html`<p style="margin:0 0 8px"><b>${what}</b> 칸을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
-    <p style="margin:0">다른 분이 넣은 값: <b>${theirs || "빈칸"}</b><br>내가 넣은 값: <b>${mine || "빈칸"}</b></p>`, { testid: "class-conflict" });
+  askCell({ what, theirs, mine, testid: "class-conflict" });
 
 // ---- ② 칸 저장 줄 · ③ 한 번 저장 · 저장 표시 ----
 /** 칸 하나. key = 화면:대상:칸(같은 칸은 차례로), label = 충돌 창·알림에 쓸 이름(예: '김하나 대수'), raw = 보낼 값 글, before = from */
@@ -51,7 +50,7 @@ class Conflict extends ApiError {
   constructor(public now: unknown) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); }
 }
 const UI = { pend: 0, saved: "", failed: false, on: "" };
-/** 충돌 창으로 묻는 중인 칸: 저장 실패가 아니라 고를 일이므로 '저장 안 됨'으로 보이지 않는다(고른 뒤 conflict() 가 표시를 정함) */
+/** 충돌 창으로 묻는 중인 칸: 저장 실패로 세지 않는다. 고르기 전 머리의 '저장 안 됨'은 공용(save_state.ts)이 보이고, 고른 뒤 conflict() 가 표시를 정함 */
 const asking = new WeakSet<CellJob>();
 const now = () => hm(new Date().toISOString());
 

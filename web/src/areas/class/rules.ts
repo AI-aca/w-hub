@@ -70,7 +70,7 @@ async function tmDo(app: App, action: "termMockSave" | "termMockDelete", body: R
     weeklyDirty.n++;
     toast(done, "ok");
     R.pick = 0;
-  } catch (e) { toast(errMsg(e), "bad"); } finally { R.tmBusy = false; PR.term = 0; await loadTm(app); }
+  } catch (e) { toast(errMsg(e), "bad"); } finally { R.tmBusy = false; await Promise.all([loadTm(app), loadPeriods(app)]); }
 }
 
 /** 과정의 기준을 받는다. 받기 전·못 받았을 때 앞 과정의 고치는 칸(form)이 남아 새 과정으로 저장되지 않게 둘 다 비운다(#161 두 번째 확인 검수 중간 1).
@@ -290,7 +290,7 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
     ${ad ? html`<div class="rl" style="margin-top:var(--sp-3)">
       <label><span style="white-space:nowrap">이을 모의고사</span><select class="sel" aria-label="이을 모의고사" ?disabled=${R.tmBusy} @change=${(e: Event) => { R.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
         <option value="0" ?selected=${!pick}>고르세요</option>${opts.map((m) => html`<option value=${String(m.id)} ?selected=${m.id === R.pick}>${mlabel(m.school_year, m.round, m.title)}${m.date ? ` (${dlabel(m.date)})` : " (날짜 없음)"} · 응시 ${m.takers}명</option>`)}</select></label>
-      ${pick ? html`<span data-testid="tm-date" style="align-self:center">시험 날 ${pick.date ? html`<b>${dlabel(pick.date)}</b>` : html`<b>없음</b> <span class="note bad">${can(app, "scores_mock", "admin") ? html`<a href=${href(app.ws, "mock", String(pick.id), "settings")}>모의고사 설정</a>에서 시행일을 먼저 넣어 주세요` : "시행일을 넣어 달라고 관리자에게 요청하세요"}</span>`}</span>` : nothing}
+      ${pick ? html`<span data-testid="tm-date" style="align-self:center">시험 날 ${pick.date ? html`<b>${dlabel(pick.date)}</b>` : html`<b>없음</b> <span class="note bad">${can(app, "scores_mock", "editor") ? html`<a href=${href(app.ws, "mock", String(pick.id), "settings")}>모의고사 설정</a>에서 시행일을 먼저 넣어 주세요` : "시행일을 넣어 달라고 관리자에게 요청하세요"}</span>`}</span>` : nothing}
       <button class="btn" ?disabled=${!pick || R.tmBusy || needDate}
         @click=${async () => {
           // 응시가 있는 모의고사를 이으면 이 학기 평가의 모의고사 몫이 다시 계산되므로 묻는다

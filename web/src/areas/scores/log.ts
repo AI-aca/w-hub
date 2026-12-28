@@ -1,5 +1,5 @@
 // 모의고사 [바뀐 내역] 옆 창(공용 openHistoryDrawer, 내신과 같은 자리·모양 — 총괄 결정 1): 성적 입력·모의고사 설정 머리 보조 단추, 옛 주소 …/log.
-// 보기 = 입력 권한, 되돌리기 = 관리(담당 센터). 서버 mockLog v2 가 종류·칸 이름(한국어)과 되돌릴 수 있는지(can_undo)를 준다 — 엑셀 가져오기 기록도 되돌릴 수 있다.
+// 보기 = 입력 권한, 되돌리기 = 점수를 넣을 수 있는 칸(입력 권한 · 과목 선생님은 자기 과목). 서버 mockLog v2 가 종류·칸 이름(한국어)과 되돌릴 수 있는지(can_undo)를 준다 — 엑셀 가져오기 기록도 되돌릴 수 있다.
 // 되돌리기 규칙은 그대로(그 칸이 그 뒤에 또 바뀌지 않았을 때만, 서버가 막음). 되돌린 것도 기록에 남아 다시 되돌릴 수 있다.
 import { api } from "../../shared/core/api";
 import { stuHref } from "../../shared/core/sturoute";
@@ -31,7 +31,6 @@ async function otherLog(seen: number): Promise<number> {
 }
 export function openMockLog(app: App, seen: number): void {
   if (!can(app, "scores_mock", "editor")) return;
-  const adm = can(app, "scores_mock", "admin");
   // 시험마다 따로 남는 기록이라 창 안에서 시험을 고른다(처음 = 보던 시험, 거기 바뀐 것이 없으면 otherLog) — 새 차수를 만들어 두면 그 빈 차수의 내역만 보이던 것(찾기 시험 A22)
   let id = seen;
   // 처음 한 번만 다른 시험을 찾는다 — 사람이 시험 칸에서 고른 시험은 그대로. 창은 바로 띄우고 그 안에서 찾는다(서버가 느려도 눌린 것이 보이게). run = 찾는 사이 다른 것을 고르면 앞 찾기는 버림
@@ -39,13 +38,21 @@ export function openMockLog(app: App, seen: number): void {
   const exams = recent();
   let next: number | null = null;
   const sid = (aid: number | null) => (aid == null ? null : (M.sheet?.exam.id === id ? M.sheet : null)?.takers.find((t) => t.id === aid)?.student_id ?? null);
+  // 배점을 줄이며 만점으로 맞춘 점수처럼, 이전 점수가 지금 배점보다 커서 [되돌리기]가 없는 줄에는 그 까닭을 적는다(그 칸의 가장 새 줄만 — 옛 줄은 '또 바뀜'이 까닭)
+  const newest = new Set<string>();
+  const overMax = (l: Row): string => {
+    const s = M.sheet?.exam.id === id ? M.sheet : null, k = `${l.attempt_id}-${l.item_id}`;
+    if (!s || l.attempt_id == null || l.item_id == null || newest.has(k)) return "";
+    newest.add(k);
+    const max = [...s.items.math, ...s.items.sci].find((i) => i.id === l.item_id)?.max;
+    return !l.can_undo && l.before != null && max != null && Number(l.before) > Number(max) ? ` (지금 배점 ${Number(max)}점을 넘어 되돌릴 수 없음)` : "";
+  };
   openHistoryDrawer({
     title: "바뀐 내역",
     pick: { label: "바뀐 내역을 볼 시험", value: String(id), options: exams.map((e): [string, string] => [String(e.id), `${e.school_year}학년도 ${e.round}차 · ${e.title} · ${e.takers}명`]), on: (v) => { id = Number(v); next = null; find = false; run++; } },
     filters: FILTERS,
     empty: "바뀐 내역이 없습니다. [성적 입력]·[모의고사 설정]에서 칸을 바꾸면 여기에 남습니다.",
-    note: adm ? "새것부터 200건씩 봅니다. 점수 칸의 바뀐 내역(입력·붙여넣기·되돌리기·엑셀 가져오기)은 그 칸이 그 뒤에 또 바뀌지 않았을 때만 되돌릴 수 있습니다. 모의고사 설정 기록은 보기만 합니다."
-      : "새것부터 200건씩 봅니다. 되돌리기는 관리 권한으로만 됩니다.",
+    note: "새것부터 200건씩 봅니다. 점수 칸의 바뀐 내역(입력·붙여넣기·되돌리기·엑셀 가져오기)은 그 칸이 그 뒤에 또 바뀌지 않았을 때만 되돌릴 수 있습니다. 모의고사 설정 기록은 보기만 합니다.",
     load: async ({ filter, more }) => {
       const me = ++run, look = find && !filter && !more;
       find = false;
@@ -56,18 +63,19 @@ export function openMockLog(app: App, seen: number): void {
         if (to && me === run) { const got = await get(to); if (me === run) { id = to; r = got; } }
       }
       if (me === run) next = r.next_before_id;
+      if (!more) newest.clear();
       const rows: HistoryRow[] = r.rows.map((l) => {
         const s = sid(l.attempt_id);
         return {
           id: l.id, at: l.at, who: personName(l.email, l.by_name, app.me.user), action: l.kind.startsWith("exam.") ? SETUP_KO : l.kind_ko, // 서버 값(kind_ko)은 옛 이름 그대로 — 화면에서만 화면 이름으로
           target: l.who, targetHref: s ? stuHref(app.ws, "mock", s) : undefined, field: l.field_ko,
           // 요약 줄(가져오기·만들기·삭제 등 — 칸이 아닌 기록)은 '빈칸 →' 없이 요약만
-          diff: l.before == null && l.attempt_id == null && l.item_id == null && !l.kind.startsWith("exam.") ? v(l.after) : `${v(l.before)} → ${v(l.after)}`, undoable: l.can_undo,
+          diff: l.before == null && l.attempt_id == null && l.item_id == null && !l.kind.startsWith("exam.") ? v(l.after) : `${v(l.before)} → ${v(l.after)}${overMax(l)}`, undoable: l.can_undo,
         };
       });
       return { rows, more: next != null, pick: String(id) };
     },
-    onUndo: adm ? async (row, send) => {
+    onUndo: async (row, send) => {
       if (!(await ask("칸 되돌리기", `${row.target} ${row.field}을(를) ${row.diff.split(" → ").reverse().join(" → ")}(으)로 되돌릴까요?`, "되돌리기"))) return false;
       try {
         await send(() => api("mockRevert", { id, log_id: row.id }));
@@ -75,6 +83,6 @@ export function openMockLog(app: App, seen: number): void {
         if (M.id === id) await syncSheet(app, id);
         return true;
       } catch (err) { toast(errMsg(err), "bad"); return false; }
-    } : undefined,
+    },
   });
 }

@@ -1,10 +1,10 @@
 // 모의고사(위 메뉴, 영역 scores_mock): 왼쪽 = 화면 목록 [입력] 2 · [성적 보기] 4 + 아래 칸 '모의고사 설정'(화면_기준 1-2), 조건 줄 = cond.ts, 본문 = 고른 화면.
 // 주소: #/weiz/mock/<시험 id>/<화면>?c=센터&g=학년&p=1&s=학생
 //   화면 = input(성적 입력) · total(종합성적 — 머리 탭 이 시험 | 시험 둘 합계(pair.ts, 주소 w=sum · b=견줄 시험)) · rank(순위별 정리) · report(성적표) · trend(성적 추이, 학년도 전체) ·
-//          manage(시험 목록 — 엑셀 가져오기·내보내기 포함, 가져오기는 관리) · settings(모의고사 설정, 관리)
+//          manage(시험 목록 — 엑셀 가져오기·내보내기 포함, 가져오기는 관리) · settings(모의고사 설정, 입력)
 //   [바뀐 내역]은 왼쪽 화면이 아니라 성적 입력·모의고사 설정 머리의 보조 단추 → 공용 옆 창(내신과 같은 자리, 총괄 결정 1).
 //   옛 주소 …/log 는 성적 입력을 열고 바뀐 내역 옆 창을 띄운다(입력 권한). 옛 주소 #/weiz/scores/… 는 shared/core/route.ts legacyRoute 가 옮긴다.
-// 권한(Q-03): 보기 = 열람, 점수 입력 = 입력, 시험 만들기·설정·삭제·되돌리기 = 관리. 서버가 같은 규칙으로 막는다.
+// 권한(Q-03): 보기 = 열람, 점수 입력·시험 만들기·설정·칸 되돌리기 = 입력, 시험 삭제·엑셀 가져오기 = 관리. 서버가 같은 규칙으로 막는다.
 //   권한이 없는 화면 주소로 들어오면 말없이 다른 화면으로 보내지 않고 까닭과 갈 곳을 보인다(화면_기준 5-4).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -27,6 +27,7 @@ import { rankMain, totalMain } from "./results";
 import { settingsMain } from "./settings";
 import { clearSetupQueue, setupSave } from "./setup_save";
 import { openMockLog } from "./log";
+import { openRestore } from "./restore";
 import { reportActions, reportCond, reportMain, reportPrimary } from "./report";
 import { trendCond, trendMain, trendTabs } from "./trend";
 import { manageMain } from "./manage";
@@ -44,7 +45,7 @@ const TABS: { key: string; label: string; need: Need; icon: string; group: strin
   { key: "rank", label: "순위별 정리", need: "viewer", icon: "bars", group: "성적 보기" },
   { key: "report", label: "성적표", need: "viewer", icon: "doc", group: "성적 보기" },
   { key: "trend", label: "성적 추이", need: "viewer", icon: "trend", group: "성적 보기" },
-  { key: "settings", label: "모의고사 설정", need: "admin", icon: "gear", group: "" },
+  { key: "settings", label: "모의고사 설정", need: "editor", icon: "gear", group: "" },
 ];
 /** 옛 주소의 화면 키(왼쪽 목록에는 없음): log = 바뀐 내역(성적 입력 + 옆 창) */
 const OLD_KEYS = ["log"];
@@ -54,7 +55,7 @@ let relisted = 0;
 const centerBtn = (app: App, id: number) => html`<a class="btn" data-act="to-center-trend" href=${withQ(href(app.ws, "mock", String(id), "trend"), { ...qOf(), m: "center", w: "", b: "" })} title="성적 추이 › 센터 탭: 센터마다 평균을 차수별로 견줍니다">센터별 비교</a>`;
 const logBtn = (app: App, s: Sheet | null) => s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openMockLog(app, s.exam.id)}>바뀐 내역</button>` : nothing;
 /** 시험 목록에서는 주 단추, 성적 입력에서는 보조 단추(옛 사이트처럼 두 번에 — 찾기 시험 A17) */
-const makeBtn = (app: App, cls = "btn pri") => can(app, AREA, "admin") ? html`<button class=${cls} @click=${() => createDialog(app)}>+ 새 시험 만들기</button>` : undefined;
+const makeBtn = (app: App, cls = "btn pri") => can(app, AREA, "editor") ? html`<button class=${cls} @click=${() => createDialog(app)}>+ 새 시험 만들기</button>` : undefined;
 
 /** 새 시험 기본 제목 — 서버 기본값(lib/mock_data.ts defaultTitle)과 같게: 작업공간 이름 + 전국 모의고사, 이름이 비면 '전국 모의고사' */
 const defaultTitle = (app: App): string => { const n = app.me.workspaces.find((w) => w.id === app.ws)?.name?.trim(); return n ? `${n} 전국 모의고사` : "전국 모의고사"; };
@@ -77,8 +78,7 @@ export function mockView(app: App): View {
   // 권한이 없는 화면 주소: 까닭과 갈 곳(성적 입력)
   const def = want0 === "log" ? { label: "바뀐 내역", need: "editor" as Need } : TABS.find((t) => t.key === want0);
   if (def && !can(app, AREA, def.need)) {
-    const who = def.need === "admin" ? "관리" : "입력";
-    return { side: nav(app, "", id), main: deniedMain({ kind: "perm", msg: `‘${def.label}’은(는) ${who} 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`,
+    return { side: nav(app, "", id), main: deniedMain({ kind: "perm", msg: `‘${def.label}’은(는) 입력 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`,
       go: { href: mockHref(app, id, "input"), label: "‘성적 입력’ 화면으로 가기" } }) };
   }
   // 메뉴 첫 화면: 입력 권한이면 성적 입력, 아니면(열람) 보는 화면 종합성적 — 주소에 화면이 있으면 그대로
@@ -123,7 +123,7 @@ export function mockView(app: App): View {
       chips: html`${tab === "settings" ? html`<span class="chip info" data-testid="setup-exam">${ex.school_year}학년도 ${ex.round}차 · ${ex.title}</span>` : nothing}${examChips && date ? html`<span class="chip">시행 ${ymd(date)}</span>` : nothing}${examChips && !inTotal ? html`<span class="chip warn">모의 종합 반영 안 함</span>` : nothing}
         ${examChips && M.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${M.viewers.join(", ")}</span>` : nothing}`,
       primary: tab === "manage" ? makeBtn(app) : tab === "report" && s ? reportPrimary(app, s) : undefined,
-      actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" ? makeBtn(app, "btn") ?? nothing : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? centerBtn(app, id) : nothing}`,
+      actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" ? makeBtn(app, "btn") ?? nothing : nothing}${tab === "input" && s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openRestore(app)}>점수 되돌리기</button>` : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? centerBtn(app, id) : nothing}`,
       save: tab === "input" && s ? mockSave(app) : tab === "settings" && s ? setupSave(app) : undefined,
       cond, tabs: tt?.tabs, tab: tt?.on, tabEnd: tab === "total" && M.pair && s ? pairCond(app, s) : undefined,
     })}${tab !== "manage" && tab !== "trend" ? convBanner(s?.exam) : nothing}${body}`,
@@ -136,16 +136,16 @@ export function mockView(app: App): View {
 function noExam(app: App, tab: string): View {
   const label = TABS.find((t) => t.key === tab)?.label ?? "성적 입력";
   const cond = tab === "manage" ? undefined : tab === "trend" ? (() => { const tc = trendCond(app); return mockCond(app, { tab, id: 0, centers: tc.centers, extra: tc.extra, stuLabel: tc.label }); })() : mockCond(app, { tab, id: 0 });
-  const adm = can(app, AREA, "admin");
+  const ed = can(app, AREA, "editor"), adm = can(app, AREA, "admin");
   const tt = tab === "trend" ? trendTabs(app) : undefined;
   const h = head({ title: label, cond, tabs: tt?.tabs, tab: tt?.on, primary: tab !== "trend" ? makeBtn(app) : undefined });
   markQ("mock", qOf());
   if (tab === "manage" || tab === "trend") return { side: nav(app, tab, 0), main: html`${h}${tab === "trend" ? trendMain(app) : manageMain(app)}` };
   return { side: nav(app, tab, 0), main: html`${h}<div class="content"><div class="card"><div class="empty">
-    ${M.year}학년도 시험이 없습니다.${adm ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만들거나 <a href=${mockHref(app, 0, "manage")}>시험 목록</a>에서 엑셀로 가져오세요.` : " 시험은 관리 권한으로 만듭니다."}</div></div></div>` };
+    ${M.year}학년도 시험이 없습니다.${adm ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만들거나 <a href=${mockHref(app, 0, "manage")}>시험 목록</a>에서 엑셀로 가져오세요.` : ed ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만드세요.` : " 시험은 입력 권한이 있는 분이 만듭니다."}</div></div></div>` };
 }
 
-/** 왼쪽 = 화면 목록 [입력]·[성적 보기] + 아래 칸 '모의고사 설정'(관리). 시험이 없는 학년도에도 모두 보인다(누르면 그 화면 이름과 안내) */
+/** 왼쪽 = 화면 목록 [입력]·[성적 보기] + 아래 칸 '모의고사 설정'(입력 권한). 시험이 없는 학년도에도 모두 보인다(누르면 그 화면 이름과 안내) */
 function nav(app: App, tab: string, id: number): TemplateResult {
   const mine = TABS.filter((t) => can(app, AREA, t.need));
   const link = (t: (typeof TABS)[number]) => ({ href: mockHref(app, carryExam(id, t.key), t.key), label: t.label, icon: t.icon, on: t.key === tab });
@@ -153,7 +153,7 @@ function nav(app: App, tab: string, id: number): TemplateResult {
   return screenNav(groups, { bottom: mine.filter((t) => !t.group).map(link), label: "모의고사 화면" });
 }
 
-/** 새 시험 만들기(관리, 원본 L837~L865): 학년도·차수(다음 번호)·이름, 앞 차수의 문항 구성·영역·배점 복사 */
+/** 새 시험 만들기(입력 권한, 원본 L837~L865): 학년도·차수(다음 번호)·이름, 앞 차수의 문항 구성·영역·배점 복사 */
 function createDialog(app: App): void {
   // 새 시험의 학년도는 올해가 기본(지난 해를 보고 있어도 — 1월에 앞 해 시험이 보일 때 새 해 시험을 지난 해로 만들지 않게). 올해 뒤 해를 보고 있으면 그 해
   const year = Math.max(thisYear(), M.year);

@@ -118,9 +118,12 @@ test("모의고사 설정: 칸마다 자동 저장 + 거절 세 가지(배점 �
   test.setTimeout(90_000);
   await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e2}/settings`);
   const toasts = page.locator("#toasts");
-  // ① 배점을 넣은 점수(10)보다 작게 → 그 칸만 거절, 깎지 않음
+  // ① 배점을 넣은 점수(10)보다 작게 → 넘는 점수를 보이고 물음. [취소]면 깎지 않음(맞추고 저장하는 길은 mock_cap)
   await page.getByLabel("수학 1번 배점").fill("5"); await page.getByLabel("수학 1번 배점").blur();
-  await expect(toasts).toContainText("넘");
+  const over = page.getByRole("dialog", { name: "배점보다 큰 점수" });
+  await expect(over).toContainText("배점을 넘습니다");
+  await over.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(over).toHaveCount(0);
   await expect(page.getByLabel("수학 1번 배점")).toHaveValue("10");
   expect((await call(request, S.owner, "mockGet", { id: S.e2 })).items.math[0].max).toBe(10);
   // ② 차수를 다른 시험(1차)과 같게 → 거절, 칸은 원래 값
@@ -187,7 +190,7 @@ test("두 브라우저 동시 수정: 점수 칸·설정 칸 충돌 창 [내 값
   await cell(a).fill("8"); await cell(a).blur();
   const dlg = a.locator("dialog[open]");
   await expect(dlg).toContainText("다른 분이 먼저 바꿨습니다");
-  await expect(dlg).toContainText("\"7\"");
+  await expect(dlg).toContainText("다른 분이 넣은 값: 7");
   await snap(a, "c10_충돌창_점수칸");
   await dlg.getByRole("button", { name: "내 값(8)으로 바꾸기" }).click();
   const sv = async () => (await call(request, S.owner, "mockGet", { id: S.e1 })).takers.find((t: J) => t.student_id === S.ids[0]).m[1];
@@ -196,7 +199,7 @@ test("두 브라우저 동시 수정: 점수 칸·설정 칸 충돌 창 [내 값
   await b.reload(); await cell(b).fill("6"); await cell(b).blur();
   await expect.poll(sv).toBe(6);
   await cell(a).fill("5"); await cell(a).blur();
-  await a.locator("dialog[open]").getByRole("button", { name: "6 그대로 두기" }).click();
+  await a.locator("dialog[open]").getByRole("button", { name: "다른 분 값(6) 그대로 두기" }).click();
   await expect(cell(a)).toHaveValue("6");
   expect(await sv()).toBe(6);
   await done();
@@ -208,7 +211,7 @@ test("두 브라우저 동시 수정: 점수 칸·설정 칸 충돌 창 [내 값
   const dlg2 = c.locator("dialog[open]");
   await expect(dlg2).toContainText("가상 이름 B");
   await snap(c, "c11_충돌창_설정칸");
-  await dlg2.getByRole("button", { name: "가상 이름 B 그대로 두기" }).click();
+  await dlg2.getByRole("button", { name: "다른 분 값(가상 이름 B) 그대로 두기" }).click();
   await expect(c.getByLabel("시험 이름", { exact: true })).toHaveValue("가상 이름 B");
   expect((await call(request, S.owner, "mockGet", { id: S.e1 })).exam.title).toBe("가상 이름 B");
   await call(request, S.owner, "mockExamCell", { id: S.e1, field: "title", value: "가상 1차 모의고사", from: "가상 이름 B" });
@@ -250,14 +253,13 @@ test("성적표 이미지: 이 학생 JPG 2장(1389×1965, 한 장 296,960바이
 });
 
 test("권한 없는 주소는 까닭과 갈 곳 · 보존용 기록 줄은 관리만(입력 계정은 칸이 잠기고 서버도 거절)", async ({ page, request }) => {
-  await open(page, "ui-ed@test.kr", "입력선생", `/#/weiz/mock/${S.e1}/settings`);
+  await open(page, "ui-vw@test.kr", "열람선생", `/#/weiz/mock/${S.e1}/settings`);
   const card = page.getByTestId("denied");
   await expect(card).toHaveAttribute("data-kind", "perm");
-  await expect(card).toContainText("관리 권한");
+  await expect(card).toContainText("입력 권한");
   await snap(page, "c13_권한없음_시험설정");
   await card.getByRole("link", { name: "‘성적 입력’ 화면으로 가기" }).click();
   await expect(page).toHaveURL(/\/input/);
-  await relogin(page, "ui-vw@test.kr", "열람선생");
   await page.goto(`/#/weiz/mock/${S.e1}/log`);
   await expect(page.getByTestId("denied")).toContainText("입력 권한");
   // 모의고사 영역은 센터 범위를 쓰지 않는다(core.workspace_areas.uses_centers = false) — 다른 센터 줄 대신 보존용 기록 줄로 잠김을 본다

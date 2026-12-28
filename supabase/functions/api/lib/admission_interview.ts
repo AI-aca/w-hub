@@ -21,6 +21,7 @@ import { type IqQuestion, parseQuestions, questionTitle } from "./admission_iqpa
 export { type IqQuestion, parseQuestions, questionTitle };
 import { SPLIT_MARK } from "./admission_essay.ts";
 import { type EssayCtx, essayRows, mustBeOpen, type Question as EssayQ } from "./admission_essaysave.ts";
+import { askCol } from "./admission_owner.ts";
 
 export type IqKind = "ps" | "record";
 /** core.jobs 의 kind 이면서 ai.prompts 의 키 */
@@ -142,13 +143,15 @@ export async function recordInput(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): P
 }
 
 /** 그 기준이 읽을 생기부 중 가장 최근 것(없으면 null) */
-async function recordFile(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: number; parsed_text: string } | null> {
+async function recordFile(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: number; parsed_text: string; ask: boolean } | null> {
   const split = splitBasis(ctx.workspace_id, "record"), stage = BASIS_STAGE[basis];
-  const [f] = await tx`select id::int as id, parsed_text from admission.record_files where student_id = ${ctx.student_id} and status = 'active' and coalesce(parsed_text, '') <> ''
-    and (${!split} or stage = ${stage}) order by uploaded_at desc, id desc limit 1`;
-  return (f as unknown as { id: number; parsed_text: string }) ?? null;
+  const [f] = await tx`select f.id::int as id, f.parsed_text, ${askCol(tx)} as ask from admission.record_files f join people.students s on s.id = f.student_id
+    where f.student_id = ${ctx.student_id} and f.status = 'active' and coalesce(f.parsed_text, '') <> '' and (${!split} or f.stage = ${stage}) order by f.uploaded_at desc, f.id desc limit 1`;
+  return f ? { id: f.id as number, parsed_text: f.parsed_text as string, ask: f.ask === true } : null;
 }
 /** 그 기준의 생기부가 없을 때 말 — 한 줄(무엇이 없는지 + 어디서 하는지, 항목 170 · 총괄 msg_94d32029c18d). 다른 학기 생기부로 대신 만들지 않는다 */
+/** 가장 최근 생기부가 다른 학생의 것일 수 있으면(이름 확인 필요) 만들지 않는다. 앞서 올린 것으로 몰래 대신하지도 않는다 */
+const ASK_RECORD = "올린 생기부의 이름을 먼저 확인해야 합니다. [생기부 진단] 탭의 파일 줄에서 [맞음, 그대로 사용]을 누르거나 맞는 생기부를 올려 주세요.";
 const NO_RECORD = "글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 올려 주세요.";
 function noRecordMsg(ws: string, basis: IqBasis): string {
   if (!splitBasis(ws, "record")) return NO_RECORD;
@@ -160,6 +163,7 @@ function noRecordMsg(ws: string, basis: IqBasis): string {
 async function recordSrc(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: number; input: string }> {
   const f = await recordFile(tx, ctx, basis);
   if (!f) fail(noRecordMsg(ctx.workspace_id, basis), 409, "no_input");
+  if (f!.ask) fail(ASK_RECORD, 409, "name_check");
   return { id: f!.id, input: `[데이터]:\n${f!.parsed_text}` };
 }
 
@@ -170,7 +174,7 @@ export async function iqReady(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): Promi
       : pc.profile.essay_status === "최종제출" ? ""
       : two ? `${pc.target} 자소서가 최종 제출 전입니다(지금 ${pc.profile.essay_status}). [자소서] 탭에서 최종 제출해 주세요.`
       : "자소서가 최종 제출 전입니다. [자소서] 탭에서 최종 제출해 주세요.",
-    record: f ? "" : splitBasis(ctx.workspace_id, "record") ? noRecordMsg(ctx.workspace_id, basis) : NO_RECORD };
+    record: f ? (f.ask ? ASK_RECORD : "") : splitBasis(ctx.workspace_id, "record") ? noRecordMsg(ctx.workspace_id, basis) : NO_RECORD };
 }
 
 /** 시작(트랜잭션 안). 돌려줌: 이미 있는 작업(again·running) 또는 새 작업 + 뒤에서 돌릴 것(go) */

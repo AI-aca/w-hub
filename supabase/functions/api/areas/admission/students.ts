@@ -15,6 +15,7 @@ import { UNASSIGNED } from "../../lib/admission_essaysave.ts";
 import { workCounts, type WorkCounts } from "../../lib/admission_work.ts";
 import { missingTermsOf } from "../../lib/admission_score.ts";
 import { FO_MIN_TEXT } from "../../lib/admission_foai.ts";
+import { askCol, ownerCols, ownerOut, type OwnerRow } from "../../lib/admission_owner.ts";
 
 /** 학생 목록 원자료(등록 줄마다 한 줄, 가장 최근 진단·끝나지 않은 작업 포함). 학생 목록 화면(admList)과 첫 화면(areas/core/home.ts)이 같이 쓴다. */
 export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone: boolean, only: string | null) {
@@ -29,6 +30,7 @@ export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone
                coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target,
                (select count(*)::int from admission.record_files f where f.student_id = s.id and f.status = 'active') as files,
                d.id as diag_id, d.stage as diag_stage, d.total::float8 as diag_total, d.gate_status as diag_gate, d.created_at as diag_at, d.engine as diag_engine, d.tb_string as diag_tb, d.alert as diag_alert,
+               coalesce((select ${askCol(tx)} from admission.record_files f where f.id = d.record_file_id), false) as diag_ask, -- 그 진단이 읽은 생기부에 학생 이름이 없음(표시만)
                j.status as job,
                -- 작업공간 B: [진단하기]가 고를 파일(진단 안 한 가장 최근 글자 파일)의 바꾼 글자가 진단 최소보다 짧은가 — 화면은 단추 대신 까닭(서버 막이는 그대로)
                case when ${isForeign(ws)} then coalesce((select length(btrim(f.parsed_text, E' \t\r\n')) < ${FO_MIN_TEXT} from admission.record_files f
@@ -40,7 +42,7 @@ export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone
         left join (select distinct on (x.target->>'student_id') x.target->>'student_id' as sid, x.status from core.jobs x
                    where x.workspace_id = ${ws} and x.area = ${AREA} and x.status in ('queued', 'running') and x.target ? 'student_id'
                    order by x.target->>'student_id', x.created_at desc) j on j.sid = s.id::text
-        left join lateral (select x.id::int as id, x.stage, x.total, case when x.scores_json->'gate'->>'counted' = '0' then 'blank' else x.gate_status end as gate_status, x.created_at, x.engine, x.tb_string, x.alert from admission.diagnoses x
+        left join lateral (select x.id::int as id, x.stage, x.total, case when x.scores_json->'gate'->>'counted' = '0' then 'blank' else x.gate_status end as gate_status, x.created_at, x.engine, x.tb_string, x.alert, x.record_file_id from admission.diagnoses x
                            where x.student_id = s.id and x.status = 'active' order by x.created_at desc, x.id desc limit 1) d on true
         where s.workspace_id = ${ws} and t.track = ${trackOfWs(ws)} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
           and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)
@@ -80,7 +82,7 @@ export default [
           track_ver: r.track_ver, ver: r.ver, is_reference: r.is_reference, math_teacher: r.math_teacher, science_teacher: r.science_teacher, target_school: r.target,
           result_1st: r.result_1st, result_2nd: r.result_2nd, result_final: r.result_final,
           gifted_school: r.gifted_school, gifted_1st: r.gifted_1st, gifted_2nd: r.gifted_2nd, gifted_final: r.gifted_final,
-          last: r.diag_id ? { id: r.diag_id, stage: r.diag_stage, total: r.diag_total, gate: r.diag_gate, created_at: r.diag_at, engine: r.diag_engine } : null,
+          last: r.diag_id ? { id: r.diag_id, stage: r.diag_stage, total: r.diag_total, gate: r.diag_gate, created_at: r.diag_at, engine: r.diag_engine, ...(r.diag_ask ? { owner_ask: true } : {}) } : null,
         })),
       };
     },
@@ -100,20 +102,21 @@ export default [
       const work: Record<number, WorkCounts> = {};
       if (!fo) for (const r of regs) work[r.id as number] = await workCounts(tx, r.id as number, s.id);
       const files = await tx`select f.id::int as id, f.stage, f.file_name, f.file_size::float8 as file_size, f.uploaded_at, f.storage_path is not null as has_file,
-          f.parsed_text is not null as has_text, f.parsed_at, coalesce(u.name, '') as by_name,
+          f.parsed_text is not null as has_text, f.parsed_at, coalesce(u.name, '') as by_name, f.src_name, ${ownerCols(tx)}, coalesce(o.name, '') as check_by, f.owner_at as check_at,
           (${fo} and f.parsed_text is not null and length(btrim(f.parsed_text, E' \t\r\n')) < ${FO_MIN_TEXT}) as short_text, -- 작업공간 B 진단 최소(FO_MIN_TEXT)
           (select count(*)::int from admission.diagnoses d where d.record_file_id = f.id and d.status = 'active') as diagnosed
-        from admission.record_files f left join core.users u on u.email = f.uploaded_by
+        from admission.record_files f join people.students s on s.id = f.student_id left join core.users u on u.email = f.uploaded_by left join core.users o on o.email = f.owner_by and f.owner_by <> ''
         where f.student_id = ${s.id} and f.status = 'active' order by f.uploaded_at desc, f.id desc`;
       const diags = await tx`select d.id::int as id, d.stage, d.total::float8 as total, case when d.scores_json->'gate'->>'counted' = '0' then 'blank' else d.gate_status end as gate, d.created_at, d.engine, d.record_file_id::int as record_file_id,
           d.advice_json is not null as has_advice, coalesce(u.name, '') as by_name, d.missing_terms,
+          coalesce((select ${askCol(tx)} from admission.record_files f join people.students s on s.id = f.student_id where f.id = d.record_file_id), false) as owner_ask,
           jsonb_build_object('mathGrades', d.extracted_json->'mathGrades', 'sciGrades', d.extracted_json->'sciGrades', 'allGrades', d.extracted_json->'allGrades') as grades
         from admission.diagnoses d left join core.users u on u.email = d.created_by
         where d.student_id = ${s.id} and d.status = 'active' order by d.created_at desc, d.id desc`;
       const [hid] = await tx`select (select count(*)::int from admission.record_files where student_id = ${s.id} and status = 'archived')
           + (select count(*)::int from admission.diagnoses where student_id = ${s.id} and status = 'archived') as n`;
       const jid = await runningJob(tx, ws, s.id);
-      return { ok: true, student: s, regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status, ver: r.ver, diag_hidden: r.diag_hidden })) : regs, ...(fo ? {} : { work }), files, diagnoses: diags.map(({ grades, ...d }) => ({ ...d, no_terms: d.engine === "record" ? missingTermsOf(grades, d.stage) : [] })), hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx), ready: await recordReady(tx, ws) };
+      return { ok: true, student: s, regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status, ver: r.ver, diag_hidden: r.diag_hidden })) : regs, ...(fo ? {} : { work }), files: files.map((f) => ownerOut(f as unknown as OwnerRow)), diagnoses: diags.map(({ grades, ...d }) => ({ ...d, no_terms: d.engine === "record" ? missingTermsOf(grades, d.stage) : [] })), hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx), ready: await recordReady(tx, ws) };
     },
   }),
 ];

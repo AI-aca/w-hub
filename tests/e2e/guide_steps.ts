@@ -102,7 +102,7 @@ async function seedAdmission(rq: APIRequestContext, tk: string, id: string): Pro
   const AT = "'2026-03-02 10:00:00+09'";
   const q = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
-       values ('${id}', 'B', '${id}/2_B_guide.pdf', '[생기부] 가상 2학년 1학기까지.pdf', 1000, '가상 생기부 글자', ${AT}, '${OWNER.email}', ${AT})`);
+       values ('${id}', 'B', '${id}/2_B_guide.pdf', '[생기부] 가상 2학년 1학기까지.pdf', 1000, '가상 생기부 글자 ' || (select name || ' ' || regexp_replace(school_name, '중학교$', '중') from people.students where id = '${id}'), ${AT}, '${OWNER.email}', ${AT})`);
   sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, advice_json, model, created_by, created_by_role, created_at)
        select '${id}', (select id from admission.record_files where student_id = '${id}' limit 1), 'B', ${sc.currentTotal}, '${sc.gate?.status ?? ""}', ${q(sc)},
               ${q(adv)}, 'test-model', '${OWNER.email}', 'admin', ${AT}`);
@@ -177,8 +177,8 @@ async function seedNaesin(rq: APIRequestContext, tk: string, ids: string[]): Pro
   const key = { school_id: S.sc[NS.m1], school_year: NS.year, subject: NS.subject, grade: 2, semester: 1, period: "중간" };
   const st = await call(rq, tk, "anaStamp", key);
   await call(rq, tk, "anaSave", { ...key, base: st.ver, author: "가상 선생", comment: "", questions: [
-    { no: "1", form: "객관식", qtype: "계산", unit: "[중2] 수와 식", difficulty: "중", content: "가상 문항 1" },
-    { no: "2", form: "서술형", qtype: "추론", unit: "[중2] 수와 식", difficulty: "상", content: "가상 문항 2" }] });
+    { no: "1", form: "객관식", qtype: "계산", unit: "[중2] 수와 식 (22개정)", difficulty: "중", content: "가상 문항 1" },
+    { no: "2", form: "서술형", qtype: "추론", unit: "[중2] 수와 식 (22개정)", difficulty: "상", content: "가상 문항 2" }] });
 }
 
 /** 일일보고 가상 자료(작업공간 B, 그림 d-*): 시작 기준값(2026-03-01) + 3월 두 주에 줄 몇 개. 오늘 날의 줄은 단계에서 넣는다 */
@@ -341,7 +341,7 @@ const kindBtn = (page: Page, name: string) => page.locator("main.main").getByRol
 async function pickPdf(page: Page, btn: Locator, name: string): Promise<void> {
   await point(page, btn);
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), btn.click()]);
-  await fc.setFiles({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
+  await fc.setFiles({ name, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상 ${NAMES.join(" ")}`) }); // 학생 이름이 없으면 서버가 확인 필요로 멈춤
   await rest(page, 900);
 }
 /** 글 칸에서 문장을 끌어 고른 것처럼(고른 범위 + select 알림 — 화면이 [색·메모 달기]를 띄움) */

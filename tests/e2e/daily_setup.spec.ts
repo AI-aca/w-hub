@@ -252,7 +252,7 @@ test("그사이 다른 분이 설정을 바꿈: 덮지 않고 두 값을 보여 
   await fee.fill("22,000");
   await fee.press("Tab");
   const q = dlg(page, "다른 분이 먼저 바꿨습니다");
-  await expect(q).toContainText("다른 분 값: 30,000원 / 내 값: 22,000원");
+  await expect(q).toContainText("다른 분이 넣은 값: 30,000원내가 넣은 값: 22,000원");
   await q.getByRole("button", { name: "그대로 두기" }).click();
   await expect(fee).toHaveValue("30,000");
   expect((await settings(request)).settings.diag_fee).toBe(30000);
@@ -260,8 +260,8 @@ test("그사이 다른 분이 설정을 바꿈: 덮지 않고 두 값을 보여 
   await call(request, "dailySettingsSave", { ver: (await settings(request)).settings.ver, diag_fee: 31000 }, S.owner);
   await fee.fill("22,000");
   await fee.press("Tab");
-  await expect(q).toContainText("다른 분 값: 31,000원 / 내 값: 22,000원");
-  await q.getByRole("button", { name: "내 값으로 바꾸기" }).click();
+  await expect(q).toContainText("다른 분이 넣은 값: 31,000원내가 넣은 값: 22,000원");
+  await q.getByRole("button", { name: /^내 값.*으로 바꾸기$/ }).click();
   await saved(page);
   expect((await settings(request)).settings.diag_fee).toBe(22000);
   // 끊김

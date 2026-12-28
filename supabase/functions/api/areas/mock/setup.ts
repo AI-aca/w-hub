@@ -5,13 +5,15 @@
 //   점수가 있는 문항 삭제(409 has_scores → 화면이 확인 창으로 물은 뒤 confirm: true 로 다시 보내면 삭제, 지워지는 점수는 바뀐 내역에 남김).
 // 바뀐 내역은 assess.attempt_log 에 한 줄씩(lib/mock_log.ts 가 한국어 이름으로 보여 줌). 원장님 관리 › 변경 기록(core.audit_log)은 칸마다 남기지 않는다(밀리지 않게).
 import { defineAction } from "../../lib/registry.ts";
+import { inCenters, ROLE_RANK } from "../../lib/perm.ts";
+import { mockOwn, notMine, ownArea } from "../../lib/mock_own.ts";
 import { ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, strIn } from "../../lib/util.ts";
 import { areasOf, clearOldLink, convOf, examOf, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
 import {
   areasIn, bumpExam, convIn, dupRound, examPart, itemAreaIn, itemMaxIn, itemNoIn, itemRows, lockRound, MAX_ITEMS, roundOf, sectionId, setLog, subjIn, writeSort, yearOf,
 } from "../../lib/mock_setup.ts";
-import { addAt, fromOf, isItemField, itemOut, itemWant, moveOrder, overMax, putItem, sameVal } from "../../lib/mock_setcell.ts";
+import { addAt, capCells, fromOf, isItemField, itemOut, itemWant, moveOrder, overCells, overMax, putItem, sameVal } from "../../lib/mock_setcell.ts";
 
 const AREA = "scores_mock";
 const EXAM_FIELDS = ["title", "date", "school_year", "round", "memo", "in_mock_total", "conv.math", "conv.sci", "areas.math", "areas.sci"] as const;
@@ -24,7 +26,7 @@ export default [
     // 기본 정보 칸 하나: body id · field(EXAM_FIELDS) · value · from. 영역(areas.math·areas.sci)은 목록 통째(value = 새 목록, from = 보던 목록):
     //   같은 자리의 이름이 바뀌면 이름 바꾸기로 보고 그 영역 문항도 같이 바꾼다. 목록에서 빠진 영역을 쓰는 문항이 있으면 400 area_in_use.
     //   돌려줌: { value, exam(mockGet 의 exam 모양), ver } · 그사이 바뀜 { conflict: true, value(지금 값), exam, ver }.
-    name: "mockExamCell", who: { area: AREA, need: "admin" },
+    name: "mockExamCell", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       if (!EXAM_FIELDS.includes(b.field as ExamField)) fail("고칠 수 없는 칸입니다.");
       const f = b.field as ExamField;
@@ -89,8 +91,10 @@ export default [
   defineAction({
     // 문항 칸 하나: body id · item_id · field(no·area·max) · value · from. 돌려줌: { value, item, ver } · { conflict: true, value, item, ver } ·
     //   문항이 없어짐 { conflict: true, deleted: true, item: null, ver }. 배점을 줄여 넘치는 점수가 생기면 400 over_max(그 칸만, 깎지 않음).
-    name: "mockItemCell", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, body: b, me }) => {
+    //   cap 을 보내면(화면): 넘치는 점수 목록 { over: [{ a, who, score }] } 을 돌려주고 쓰지 않는다. 그 목록을 cap 으로 다시 보내면(사람이 확인함) 그 점수를 새 배점으로 맞추고 함께 저장.
+    //   그사이 목록이 달라졌으면 쓰지 않고 새 목록을 다시 돌려준다. 고칠 수 없는 점수(다른 과목 · 담당 센터 밖 · 보존용 기록)가 있으면 맞추지 않는다.
+    name: "mockItemCell", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, body: b, me, access }) => {
       const iid = numIn(b.item_id, "문항 번호");
       if (!isItemField(b.field)) fail("문항 칸은 no·area·max 입니다.");
       const f = b.field as "no" | "area" | "max";
@@ -102,7 +106,18 @@ export default [
       const want = itemWant(f, b.value, s, areasOf(e, s), it);
       if (sameVal(f, want, it[f])) return { ok: true, value: it[f], item: itemOut(it), ver: e.ver };
       if (!sameVal(f, fromOf(f, b.from), it[f])) return { ok: true, conflict: true, value: it[f], item: itemOut(it), ver: e.ver };
-      if (f === "max") await overMax(tx, it, s, want as number);
+      if (f === "max" && Array.isArray(b.cap)) {
+        const max = want as number, over = await overCells(tx, it, max);
+        if (over.length) {
+          const sig = (l: { a?: unknown; score?: unknown }[]) => l.map((c) => `${c?.a}:${c?.score}`).sort().join();
+          if (sig(b.cap) !== sig(over)) return { ok: true, over: over.map(({ a, who, score }) => ({ a, who, score })), value: it.max, item: itemOut(it), ver: e.ver };
+          const own = await mockOwn(tx, ws, e.id, me, access!);
+          if (own && !ownArea(own, s, it.area)) notMine(own, `${it.no}번(${it.area || "영역 없음"}) 점수는`);
+          if (over.some((c) => !inCenters(access!, c.center_id))) fail("담당 센터가 아닌 학생의 점수가 있어 맞추지 않았습니다. 관리자에게 요청하세요.", 403, "forbidden");
+          if (over.some((c) => c.keep) && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("보존용 기록(다른 센터의 과거 응시자)의 점수가 있어 맞추지 않았습니다. 관리 권한이 있는 분에게 요청하세요.", 403, "forbidden");
+          await capCells(tx, e.id, it, over, max, me.email);
+        }
+      } else if (f === "max") await overMax(tx, it, s, want as number);
       const next = await putItem(tx, e.id, it, s, f, want, me.email);
       return { ok: true, value: want, item: itemOut(next), ver: await bumpExam(tx, e.id, me.email, [s]) };
     },
@@ -111,7 +126,7 @@ export default [
   defineAction({
     // 문항 줄 더하기(한 줄 · + 10문항 · 표 밖으로 넘친 붙여넣기 줄): body id · subject(math·sci) · items[{ no, area?, max? }] · after_id(바로 위 문항 번호, 0 = 맨 위, 빼면 맨 끝) ·
     //   client_key(화면이 정한 글자, 다시 보내도 한 번만). 위 문항이 그사이 지워졌으면 맨 끝에 넣고 moved = true. 돌려줌: { items(새 문항), order(그 과목 문항 번호 순서), moved, ver }.
-    name: "mockItemAdd", who: { area: AREA, need: "admin" },
+    name: "mockItemAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       const s = subjIn(b.subject);
       const raw = (Array.isArray(b.items) ? b.items : []) as Record<string, unknown>[];
@@ -154,7 +169,7 @@ export default [
   defineAction({
     // 문항 줄 삭제: body id · item_id · confirm. 점수가 있는 문항은 confirm: true 가 아니면 409 has_scores(지워질 점수 수를 글에 — 화면이 확인 창으로 묻고 다시 보냄).
     //   지우기 전에 바뀐 내역에 번호·영역·배점·자리와 지워지는 점수(응시 줄 번호·점수)를 남긴다. 이미 없으면 그대로 성공. 돌려줌: { order, deleted_scores, ver }.
-    name: "mockItemDelete", who: { area: AREA, need: "admin" },
+    name: "mockItemDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       const iid = numIn(b.item_id, "문항 번호");
       const e = await examOf(tx, ws, b.id, true);
@@ -177,7 +192,7 @@ export default [
   defineAction({
     // 문항 줄 옮기기(↑·↓): body id · item_id · dir(up·down) · over(화면에서 바로 위·아래에 보이던 문항 번호, 필수). 이미 옮겨진 상태면 그대로 성공.
     //   그사이 순서가 바뀌었으면 409 order_changed. 점수는 문항 번호에 붙어 있어 같이 옮겨진다. 돌려줌: { order, ver }.
-    name: "mockItemMove", who: { area: AREA, need: "admin" },
+    name: "mockItemMove", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       const iid = numIn(b.item_id, "문항 번호"), over = numIn(b.over, "옆 문항 번호");
       if (b.dir !== "up" && b.dir !== "down") fail("옮길 쪽은 up 또는 down 입니다.");

@@ -17,6 +17,7 @@ import { seenScores } from "../../lib/seen.ts";
 import { logOpts, logPage, OLD_FIELDS, UNDO_FIELDS, undoWhy } from "../../lib/mock_log.ts";
 import { mockOwn, notMine, ownArea, ownPart } from "../../lib/mock_own.ts";
 import syncActions from "./sync.ts";
+import { restorePoints, restorePreview, restoreTo } from "../../lib/mock_restore.ts";
 
 const AREA = "scores_mock";
 const isAdmin = (a: AreaAccess) => ROLE_RANK[a.role] >= ROLE_RANK.admin;
@@ -276,10 +277,13 @@ export default [
    *  한국어 종류·칸 이름·can_undo, next_before_id). 인자가 없으면 지금 화면이 받는 응답 그대로(옛 화면이 아는 기록만). */
   defineAction({
     name: "mockLog", who: { area: AREA, need: "editor" },
-    run: async ({ tx, ws, body, access }) => {
+    run: async ({ tx, ws, body, me, access }) => {
+      // 한 과목을 고른 시점으로 되돌리기: 시점 목록(points) · 바뀌는 칸 미리 보기(preview). 아무것도 바꾸지 않는다(lib/mock_restore.ts)
+      if (body.restore === "points") return await restorePoints(tx, ws, body);
+      if (body.restore === "preview") return await restorePreview(tx, ws, body, me, access!);
       const e = await examOf(tx, ws, body.id);
       if (body.v === 2 || ["before_id", "attempt_id", "student_id", "kind", "limit"].some((k) => body[k] != null && body[k] !== "")) {
-        return { ok: true, ...(await logPage(tx, e.id, access!, logOpts(body))) };
+        return { ok: true, ...(await logPage(tx, e.id, access!, logOpts(body), await mockOwn(tx, ws, e.id, me, access!))) };
       }
       const rows = await tx`select l.id::int as id, l.attempt_id::int as attempt_id, l.item_id::int as item_id, l.field, l.before, l.after, l.at, l.email, coalesce(u.name, '') as by_name,
                                    coalesce(s.name || case when s.name_no > 0 then s.name_no::text else '' end, case when a.id is null then '(뺀 응시자)' else '보존용 기록' end) as who,
@@ -292,16 +296,19 @@ export default [
     },
   }),
 
-  /** 칸 하나를 기록의 '이전' 값으로 되돌리기(관리). 지금 값이 그 기록의 '이후' 값과 같을 때만(그 뒤 또 바뀌었으면 거절). 되돌린 것도 기록에 남는다. */
+  /** 칸 하나를 기록의 '이전' 값으로 되돌리기(입력 권한 — 점수를 넣을 수 있는 칸만: 과목 선생님은 자기 과목, 보존용 기록은 관리). 지금 값이 그 기록의 '이후' 값과 같을 때만(그 뒤 또 바뀌었으면 거절). 되돌린 것도 기록에 남는다. */
   defineAction({
-    name: "mockRevert", who: { area: AREA, need: "admin" },
+    name: "mockRevert", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
+      if (body.subj != null) return await restoreTo(tx, ws, body, me, access!); // 한 과목을 고른 시점으로(lib/mock_restore.ts)
       const e = await examOf(tx, ws, body.id, true);
       const [l] = await tx`select attempt_id::int as attempt_id, item_id::int as item_id, field, before, after from assess.attempt_log
                            where id = ${numIn(body.log_id, "기록 번호")} and assessment_id = ${e.id}`;
       if (!l || l.attempt_id == null || l.item_id == null || !UNDO_FIELDS.includes(l.field)) fail("되돌릴 수 있는 기록이 아닙니다.");
       const t = await attemptOf(tx, e, l.attempt_id, access!);
       const it = await itemOf(tx, e, l.item_id);
+      const own = await mockOwn(tx, ws, e.id, me, access!);
+      if (own && !ownArea(own, it.key, it.area)) notMine(own, `${it.no}번(${it.area || "영역 없음"})은`);
       const now = await cur(tx, t.id, it.id), before = l.before == null ? null : Number(l.before);
       const why = undoWhy({ before: l.before, after: l.after }, now, it.max); // 바뀐 내역의 can_undo 와 같은 검사
       if (why) fail(why.msg, why.status, why.code);
