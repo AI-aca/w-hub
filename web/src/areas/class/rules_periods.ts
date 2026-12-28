@@ -6,6 +6,7 @@ import { api } from "../../shared/core/api";
 import { ask, errMsg, mdw, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { guardLeave } from "../../shared/ui/dialog";
+import { saveWait } from "../../shared/ui/leave_wait";
 import { failHere } from "../../shared/ui/net";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
@@ -24,6 +25,7 @@ export const PR = { term: 0, data: null as PeriodData | null, err: "", draft: nu
 /** 기간 이름 칸(번호 0~9)의 한도 */
 const NAMES = longCells("period", Object.fromEntries(Array.from({ length: 10 }, (_, i) => [String(i), ["기간 이름은", 30] as const])));
 const versOf = (d: PeriodData): Ver[] => d.saved ? d.periods.map((p) => ({ no: p.no, ver: p.ver })) : [];
+const SW = saveWait();
 const stop = (): void => { PR.draft = null; PR.cut = ""; NAMES.clear(); };
 function start(d: PeriodData): void {
   PR.draft = d.periods.map((p) => ({ no: p.no, name: p.name, ids: [...p.ids] }));
@@ -40,7 +42,7 @@ function prune(d: PeriodData): void {
   if (hit.length) PR.cut = `이 기간에 더 넣을 수 없는 모의고사를 뺐습니다(${hit.join(" · ")}). 저장하기 전에 확인하세요.`;
 }
 guardLeave({
-  dirty: () => !!PR.draft && JSON.stringify(PR.draft) !== PR.was, leaves: (old, now) => /\/class\/[^/]+\/rules(\/|\?|$)/.test(old) && old.split("?")[0] !== now.split("?")[0], discard: stop,
+  dirty: () => !!PR.draft && JSON.stringify(PR.draft) !== PR.was, leaves: (old, now) => /\/class\/[^/]+\/rules(\/|\?|$)/.test(old) && old.split("?")[0] !== now.split("?")[0], discard: () => { stop(); SW.drop(); }, saving: SW.now,
   msg: "저장하지 않은 리포트 기간이 있습니다. 옮기면 고친 내용이 없어집니다.",
 });
 let loadNo = 0;
@@ -59,7 +61,7 @@ function periodsHit(d: PeriodData): string {
   if (!u || !u.students) return "";
   return `이 학기에 기록이 있는 학생 ${u.students}명의 학생 리포트가 새 기간으로 다시 묶여, 기간마다의 평균 · 강점 · 보완할 점이 다시 계산됩니다.${u.written ? ` 이미 쓴 총평 · 실행 계획 ${u.written}건은 기간 번호에 붙은 채 남아, 기간이 바뀌면 다른 회차 묶음과 함께 보입니다.` : ""}`;
 }
-async function savePeriods(app: App, list: Draft[], done: string, asked = false): Promise<void> {
+async function savePeriods(app: App, list: Draft[], said: string, asked = false): Promise<void> {
   const d = PR.data, t = PR.term;
   if (!d || PR.busy || t !== S.termId) return;
   // 저장하면 지난 리포트도 새 기간으로 보인다 → 걸리는 학생이 있으면 먼저 묻는다(총괄 결정 12-23). 바뀐 것이 없으면 묻지 않음
@@ -67,16 +69,18 @@ async function savePeriods(app: App, list: Draft[], done: string, asked = false)
   const hit = periodsHit(d);
   if (!asked && hit && !(d.saved && key(d.periods) === key(list)) && !(await ask("리포트 기간 바꾸기", `${hit} 바꿀까요?`, "바꾸기"))) return;
   PR.busy = true; app.redraw();
-  const more = typedMore(() => PR.draft);
+  const more = typedMore(() => PR.draft), done = SW.start();
   try {
     const from = PR.draft ? PR.from : versOf(d);
     const x = await api<PeriodData & { conflict?: boolean }>("reportPeriodSave", { term_id: t, from, periods: list.map((p) => ({ no: p.no, name: p.name.trim(), ids: p.ids })) });
     if (PR.term !== t) return;
     loadNo++; PR.data = x; // 저장 전에 부른 읽기의 늦은 답이 새 값을 덮지 않게
-    if (x.conflict) { toast("다른 분이 먼저 리포트 기간을 바꿨습니다. 바뀐 기간을 불러왔습니다 — 확인한 뒤 다시 고쳐 주세요.", "bad"); stop(); return; }
+    if (x.conflict) { toast("다른 분이 먼저 리포트 기간을 바꿨습니다. 바뀐 기간을 불러왔습니다 — 확인한 뒤 다시 고쳐 주세요.", "bad", { away: true }); stop(); return; }
     weeklyDirty.n++;
-    if (PR.draft && more()) { PR.from = versOf(x); toast(MORE, "warn"); } else { stop(); toast(done, "ok"); }
-  } catch (e) { toast(errMsg(e), "bad"); } finally { PR.busy = false; app.redraw(); }
+    if (PR.draft && more()) { PR.from = versOf(x); toast(MORE, "warn"); } else { stop(); toast(said, "ok"); }
+    done(true);
+  } catch (e) { toast(errMsg(e), "bad", { away: true }); } finally { done(false); // away = 옮기기를 기다리던 창(leave_wait.ts)의 오류 줄에 적혀 함께 사라지지 않게
+    PR.busy = false; app.redraw(); }
 }
 
 /** 리포트 기간(0044): 기간마다 이름과 묶을 모의고사. 저장본이 없으면 학기 모의고사를 3회씩 나눈 기간(흐린 글)을 쓰고, [고치기]로 고치기 시작한다(카드 단추는 보통 모양 — 주된 단추는 화면 위 [저장] 하나).
