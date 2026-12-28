@@ -27,6 +27,7 @@ import { reportMain, reportSendMain } from "./report";
 import { careBadge, careMain, oldCareHref } from "./care";
 import { rankMain } from "./rank";
 import { mockScoreMain } from "./mockscore";
+import { watchPasteCut } from "./paste_cut";
 
 type Need = "viewer" | "editor" | "admin";
 /** 왼쪽 화면 목록(10개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
@@ -65,6 +66,7 @@ const openable = (app: App): string[] => [...SCREENS.filter((s) => !s.inner && a
   ...(Object.keys(INNER) as (keyof typeof INNER)[]).flatMap((g) => innerOk(app, g).map((t) => t.key))];
 
 export function classView(app: App): View {
+  watchPasteCut();
   if (S.ws !== app.ws) { if (S.ws) clearWeekQueue("작업공간을 바꿔"); reset(app.ws); }
   // 과정·학기를 받기 전·못 받았을 때도 왼쪽은 그린다(위 칸에 '…' 또는 까닭 + [다시 시도])
   if (!S.meta && !S.metaErr) { void loadMeta(app); return { side: sideNav(app, app.route.parts[1] ?? ""), main: html`<div class="loading">불러오는 중…</div>` }; }
