@@ -154,4 +154,4 @@ export async function loadDiag(app: App, id: number): Promise<void> {
 
 /** 학교 표시: 끝의 '중학교' → '중'(원본 sch). 화면 상태와 떨어진 순수 함수 파일에 두고 여기서 다시 내보낸다(원본 대조 시험이 Node 에서 읽게) */
 export { sch } from "./bulkmatch";
-export { namedAs, shownName as label } from "../../shared/core/same_name";
+export { namedAs, shownIn, shownName as label } from "../../shared/core/same_name";

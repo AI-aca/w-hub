@@ -230,4 +230,4 @@ export const toOne = (app: App, id: string, ...more: string[]) => withQ(href(app
 /** 학생 한 명 화면의 탭 주소(켜진 탭의 메뉴 — shared/core/sturoute.ts). 학생 목록 조건(?y=…)은 붙여 둔다(새로 고쳐도 왼쪽 명단·구분 머리가 같게).
  *  다른 메뉴 주소에는 표시 sl=1 을 더한다 — 그 주소의 y·k 가 그 메뉴 목록의 조건(예: 입시 목록의 y = 입시 학년도)이 아니라 학생 목록 조건임을 학생 화면이 알게(#193 검수 3) */
 export const toTab = (app: App, id: string, tab: StuTab, ...more: string[]) => withQ(stuTabHref(app.ws, id, tab, ...more), tab === "info" ? qOf() : { ...qOf(), sl: 1 });
-export { shownName as label } from "../../shared/core/same_name";
+export { shownIn, shownName as label } from "../../shared/core/same_name";

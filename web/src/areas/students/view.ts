@@ -25,7 +25,7 @@ import { studentReg } from "../../shell/studentreg";
 import { detailMain } from "./detail";
 import { stuBack } from "./stutabs";
 import { cameBackStale } from "../../shell/fresh";
-import { byCenter, centerName, defaultPicks, inYearRows, label, leaveDetail, LIST, loadDetail, loadList, qOf, refreshSummary, type Row, S, staleOne, toList, toOne, toTab } from "./state";
+import { byCenter, centerName, defaultPicks, inYearRows, label, leaveDetail, LIST, loadDetail, loadList, qOf, refreshSummary, type Row, S, shownIn, staleOne, toList, toOne, toTab } from "./state";
 import "../../shared/ui/qchips.css";
 import { countPicks, countYears, inPick, TRACKS, TRACKS_SHOWN, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 import { stuName } from "../../shared/ui/stuname";
@@ -168,7 +168,7 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
   const searching = !!S.q.trim();
   const cols: Col<Row>[] = [
     // 검색 중이면 그 학생의 가장 최근 연도, 보관한 학생은 '보관'(옛 왼쪽 명단에 있던 표시)
-    { key: "name", label: "이름", left: true, value: label, cell: (r) => html`${stuName(label(r), toOne(app, r.id))}${searching ? html` <span class="chip" title="그 학생의 가장 최근 연도">${lastYear(r) ? `${lastYear(r)}년` : "연도 없음"}</span>` : nothing}${r.status === "archived" ? html` <span class="chip">보관</span>` : nothing}` },
+    { key: "name", label: "이름", left: true, value: label, cell: (r) => html`${stuName(shownIn(r, { school: r.school_name, center: cn(r.center_id) }), toOne(app, r.id))}${searching ? html` <span class="chip" title="그 학생의 가장 최근 연도">${lastYear(r) ? `${lastYear(r)}년` : "연도 없음"}</span>` : nothing}${r.status === "archived" ? html` <span class="chip">보관</span>` : nothing}` },
     { key: "center", label: "센터", center: true, value: (r) => cn(r.center_id) }, // 칸 차례 이름 → 센터 → 학교 → 학년(중1 입학) → 그 밖(구분·마지막 수정) — 학생 줄 표 공통(항목 117 점검 1)
     { key: "school", label: "학교", left: true, value: (r) => r.school_name },
     { key: "entry", label: "중1 입학", value: (r) => r.entry_year, num: true },

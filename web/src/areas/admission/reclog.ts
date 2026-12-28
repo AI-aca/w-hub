@@ -15,7 +15,7 @@ import { type Col, table, type TableState } from "../../shared/ui/table";
 import { deniedMain } from "../../shell/denied";
 import { type App, can, centersOf, myCenters } from "../../shell/app";
 import { centerPick, cf, condBar, head } from "../../shell/layout";
-import { label, TERM_UP } from "./state";
+import { shownIn, TERM_UP } from "./state";
 import { fillNarrow } from "./narrowfill";
 
 interface LRow { at: string; what: string; label: string; status: string; error: string; student_id: string | null; name: string | null; name_no: number | null; same_tag?: string; file_name: string; center_id: number | null; stage: string | null; by_name: string }
@@ -45,7 +45,7 @@ function cols(app: App, rows: LRow[]): Col<LRow>[] {
   return [
     { key: "at", label: "때", value: (r) => r.at, cell: (r) => html`<span class="nw">${ymdhm(r.at)}</span>` },
     { key: "n", label: "학생", left: true, value: (r) => r.name ?? "",
-      cell: (r) => (r.student_id && r.name ? label({ ...r, name: r.name }) : dash) }, // 이름은 글(줄을 누르면 학생 화면 — 생기부 진단 · 합격 사례 목록과 같은 꼴, 총괄 msg_6534f48c2746 6)
+      cell: (r) => (r.student_id && r.name ? shownIn({ ...r, name: r.name }, { center: centersOf(app).find((c) => c.id === r.center_id)?.name ?? "" }) : dash) }, // 이름은 글(줄을 누르면 학생 화면 — 생기부 진단 · 합격 사례 목록과 같은 꼴, 총괄 msg_6534f48c2746 6)
     // 센터 · 반영 학기: 어느 센터 · 어느 학기 생기부의 기록인지(총괄 msg_6bcb07c4214f — 기록을 읽는 사람이 찾는 값만 더함)
     { key: "c", label: "센터", center: true, value: (r) => (r.center_id == null ? "" : centersOf(app).find((c) => c.id === r.center_id)?.name ?? ""), cell: (r) => centersOf(app).find((c) => c.id === r.center_id)?.name || dash },
     { key: "t", label: "반영 학기", value: (r) => r.stage ?? "", cell: (r) => (r.stage && r.stage in TERM_UP ? TERM_UP[r.stage as keyof typeof TERM_UP] : dash) },

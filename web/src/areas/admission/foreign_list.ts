@@ -11,7 +11,7 @@ import type { QChip } from "../../shared/ui/qchips";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { L, label, type Row, sch } from "./state";
+import { L, label, type Row, sch, shownIn } from "./state";
 import { waiting } from "./work";
 import { classCounts, compareForeign, foTarget, scoreText } from "./fowords";
 import { passOpen } from "./sciwords";
@@ -45,7 +45,7 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
   // 파일은 있고 진단 전인 줄의 [다시 올리기]는 '생기부 올리기' 칸(찾기 시험 여섯째 A23), 글자가 너무 짧으면 '진단하기' 칸에는 까닭만(항목 117 점검 63)
   const canReup = (r: Row) => !!r.files && !scored(r) && ed && r.track_status === "active";
   return [
-    { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => one(html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
+    { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => one(html`<b>${shownIn(r, { school: r.school_name })}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
     { key: "s", label: "학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
     { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
