@@ -39,6 +39,8 @@ test("준비: 반 둘 · 학생 셋 · 모의고사 세 회", async ({ request }
 const heads = ["출결 점수", "과제 평균"];
 /** 3쪽 '학습 태도 · 과제' 표의 칸 글(띄어쓰기 하나로) */
 const habit = async (root: Locator) => (await root.locator(".rp-page").nth(2).locator("table").first().locator("tbody td").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
+/** 3쪽 실행 계획의 목표 글 */
+const goals = async (root: Locator) => (await root.locator(".rp-page").nth(2).locator(".rp-plan").innerText()).replace(/\s+/g, " ").trim();
 const kpi = async (root: Locator) => (await root.locator(".rp-kpi > div").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
 
 for (const [who, cls, want] of [["noHw", "a", ["기록 없음 · 반 60.0"]], ["full", "a", ["B 60.0점 · 반 60.0"]], ["none", "b", ["기록 없음"]]] as [keyof typeof KID, "a" | "b", string[]][]) {
@@ -52,15 +54,16 @@ for (const [who, cls, want] of [["noHw", "a", ["기록 없음 · 반 60.0"]], ["
     await p3.locator("table").first().scrollIntoViewIfNeeded();
     await expect(p3.locator("thead th").nth(1)).toHaveText(heads[1]);
     await shot(page, `${KID[who]}_3쪽`);
-    const td = await habit(v), box = await kpi(v);
+    const td = await habit(v), box = await kpi(v), goal = await goals(v);
     expect.soft(td[1], "과제 칸").toBe(want[0]);
     // 어느 칸도 빼기 기호만 덩그러니 남지 않는다(음수는 됨: '-5.0')
-    for (const x of [...td, ...box]) expect.soft(x, "기호만 남은 칸").not.toMatch(/(^|\s)-(?=\s|점|회|$)/);
+    if (who === "none") expect.soft(goal, "목표").toMatch(/목표 ?모의고사 종합 \d+\.\d점 이상 유지/);
+    for (const x of [...td, ...box, goal]) expect.soft(x, "기호만 남은 칸").not.toMatch(/(^|\s)-(?=\s|점|회|$)/);
     await page.evaluate(() => { const w = window as unknown as { __pt: number }; w.__pt = 0; window.print = () => { w.__pt++; }; });
     await v.getByRole("button", { name: "인쇄", exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: number }).__pt), { timeout: 30_000 }).toBe(1);
     await page.emulateMedia({ media: "print" });
     const paper = page.locator("#paper-print");
-    expect.soft([await habit(paper), await kpi(paper)], "인쇄").toEqual([td, box]);
+    expect.soft([await habit(paper), await kpi(paper), await goals(paper)], "인쇄").toEqual([td, box, goal]);
   });
 }

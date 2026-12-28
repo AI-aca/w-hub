@@ -8,7 +8,7 @@ import { fail, numIn, numMsg, numOpt, numVal, str, uuidIn } from "../../lib/util
 import { type Adm, GROUPS, isSchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
 import { latestWin, termPeriods } from "../../lib/report_periods.ts";
 import { novData } from "../class/report_more.ts";
-import { actionPlan, chartNote, fuSummary, hwLetter, mockTable, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
+import { actionPlan, chartNote, f1, fuSummary, hwLetter, mockTable, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
 import { mean, pointsOf, testWord } from "../../lib/weekly_eval.ts";
 import { round1 } from "../../lib/round1.ts";
 import { skipNotes } from "../../lib/class_mock.ts";
@@ -118,7 +118,8 @@ export default [
           // 옮겨 온 횟수가 있는 과목만(출결 · 교재 · 태도 점수에 이미 더해져 있음 — 따로 밝힌다)
           ...((xs) => (xs.length ? { carried: xs } : {}))(d.subjects.flatMap((s) => { const c = r.comp[s.id]?.car; return c ? [{ name: s.name, ...c }] : []; })),
           care: fuSummary(r.student_id, k, wins, follows),
-          plan: actionPlan(r, st, r.adm, d.subjects, r.hope1, tch, { tw, byCount, per }),
+          // 주간 기록이 없어 최종 종합이 비면 '최종 종합 - 이상 유지'가 되므로 이 기간 모의고사 평균으로(11월 진단과 같은 꼴)
+          plan: actionPlan(r, st, r.adm, d.subjects, r.hope1, tch, { tw, byCount, per, keep: r.final == null ? `${EV} 종합 ${f1(pm("comp"))}점 이상 유지` : undefined }),
         });
       }
       return {
