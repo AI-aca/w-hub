@@ -138,7 +138,7 @@ test("생기부 설정의 숨긴 학생 표: 이름이 같은 학생을 학교�
 test("모의면접 일정: 이름이 같은 학생은 고르는 칸에 현재 학교와 센터가 붙음 · 하나뿐인 학생은 그대로", async ({ page, request }) => {
   await call(request, "admMockDaySave", { school_year: YR, kind: "gifted", category: "", day_date: "2027-07-10", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [], interviewers: ["가상면접관"] });
   await open(page, `/#/${WS}/interview/mock?kind=gifted`);
-  const sel = page.locator(".content").getByLabel(/ 09:00 면접관 1 학생$/);
+  const sel = page.locator(".content").getByLabel(/ 09:00 가상면접관 학생$/);
   await expect(sel).toBeVisible(LOAD);
   await sel.selectOption(S.w2);
   await expect.poll(async () => (await db`select student_id::text as id from admission.mock_interview_slots`).map((x) => x.id)).toEqual([S.w2]);
