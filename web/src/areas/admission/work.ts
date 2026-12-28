@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { go, href } from "../../shared/core/route";
+import { go, href, onlyHere } from "../../shared/core/route";
 import { head } from "../../shell/layout";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
@@ -73,6 +73,7 @@ export function offMessage(c: WorkCounts | undefined, link = "학생 링크도 �
 async function save(app: App, sid: string, reg: Reg, on: boolean, here: string): Promise<void> {
   if (W.busy) return;
   if (!on && !await ask("입시 관리 끄기", offMessage(D.data?.work?.[reg.id], linkOff(reg, D.data?.regs ?? [reg])), "생기부 진단만으로")) { app.redraw(); return; }
+  const at = onlyHere();
   W.busy = true; W.st = "saving"; W.err = ""; W.retry = null; W.want = { id: reg.id, on }; app.redraw();
   try {
     const r = await api<{ ver: number; work_manage: boolean; counts?: WorkCounts }>("admProfileSave", { track_id: reg.id, ver: reg.ver ?? 0, work_manage: on });
@@ -83,7 +84,7 @@ async function save(app: App, sid: string, reg: Reg, on: boolean, here: string):
     W.st = "saved";
     toast(on ? `${WORK_KO.manage}를 켰습니다. 자소서·면접 탭과 학생 링크를 다시 씁니다.` : `'${WORK_KO.record}'으로 바꿨습니다. 자료는 그대로 있습니다.`, "ok");
     // 자소서·면접 탭에서 껐으면 그 탭이 없어지므로 생기부 진단 탭으로
-    if (!on && (here === "essay" || here === "interview")) go(app.ws, "record", sid); // 학생 화면 [생기부] 탭(essay/<학생> 은 이제 학생 화면 [자소서] 탭 — #193 검수 5)
+    if (!on && (here === "essay" || here === "interview")) at(() => go(app.ws, "record", sid)); // 학생 화면 [생기부] 탭(essay/<학생> 은 이제 학생 화면 [자소서] 탭 — #193 검수 5)
     if (L.data) void loadList(app);
     // 관리 중인 다른 입시 관리 줄이 없으면 자소서·면접·지원·합격 목록에서 빠진다 — 그 목록에서 열었으면 왼쪽 명단에서도 뺀다(셋째 찾기 시험 A27)
     if (!on && !(D.data?.regs ?? []).some((x) => x.id !== reg.id && x.status === "active" && x.work_manage !== false)) stuDrop(sid, ["essay", "interview", "apply"]);

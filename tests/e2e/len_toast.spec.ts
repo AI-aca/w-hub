@@ -53,3 +53,13 @@ test("두 칸을 함께 넘겼다가 하나만 줄이면 그 칸의 알림만 �
   await shot(page, "5_하나만줄임");
   await put(page, note(page), "가상 안내 글"); await expect(a).toHaveCount(0);
 });
+
+test("넘긴 채 누르고, 더 치고 또 눌러도 그 칸의 알림은 하나 · 줄이면 닫힘(선생님 이름만으로 추가)", async ({ page }) => {
+  await openAs(page, "owner@test.kr", "/#/weiz/admin/org", 60_000);
+  const c = page.getByLabel("추가할 선생님 이름"), add = page.getByRole("button", { name: "이름만으로 바로 추가" }), t = toasts(page, "추가할 선생님 이름: 40자까지입니다");
+  await put(page, c, "가상긴이름".repeat(10)); await add.click();
+  await expect(t).toHaveCount(1); await expect(t).toContainText("(지금 50자)");
+  await page.keyboard.press("End"); await page.keyboard.insertText("더함"); await add.click();
+  await expect(t, "글자 수가 달라져도 하나만").toHaveCount(1); await expect(t).toContainText("(지금 52자)");
+  await put(page, c, "가상선생"); await expect(t, "줄이면 닫힘").toHaveCount(0);
+});
