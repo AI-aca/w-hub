@@ -7,7 +7,7 @@
 // 내 권한 목록은 오른쪽 위 내 계정 메뉴로 옮겼다(myperm.ts, 화면_기준 1-9).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { REC_ACT } from "../../shared/core/rec_words";
-import { api } from "../../shared/core/api";
+import { api, saveCount } from "../../shared/core/api";
 import { menuRank } from "../../shared/core/menu";
 import { dt, hm, mdw, ymd } from "../../shared/ui/ui";
 import { type App, can, centersOf, type View } from "../../shell/app";
@@ -23,7 +23,7 @@ interface Prog { key: string; label: string; done: number; total: number | null;
 interface HomeData { ws: string; today: string; cards: Card[]; progress?: Prog[]; roster?: { n: number; parts: { name: string; n: number }[] } | null; todos: Todo[]; recent: Recent[] }
 
 // seq = 마지막으로 보낸 요청 번호. 늦게 온 옛 응답(작업공간을 바꿨거나 다시 들어온 뒤)이 새 것을 덮지 않게 번호가 같을 때만 받는다.
-const H = { ws: "", data: null as HomeData | null, err: "", busy: "", seq: 0, center: "" };
+const H = { ws: "", data: null as HomeData | null, err: "", busy: "", seq: 0, center: "", at: 0 }; // at = 읽기 시작한 때의 끝난 저장 수
 // 이어서 하기 보이는 줄 수(fit — 할 일 칸 높이에 들어가는 만큼, 그린 뒤 재서 정함. null = 다시 잼) · 펼침(open)
 const R = { fit: null as number | null, open: false, app: null as App | null };
 /** 이어서 하기 칸이 할 일 칸보다 아래로 내려가지 않는 줄 수를 잰다(넓은 화면 두 칸일 때만. 한 칸이면 3줄). 바뀌면 다시 그린다 */
@@ -74,13 +74,15 @@ function watchBoxes(): void {
 const refit = () => { T.more = {}; T.pass = 0; RO?.disconnect(); watched = new WeakSet(); };
 if (typeof window !== "undefined") addEventListener("resize", () => { refit(); if (R.fit !== null && !R.open) R.fit = null; R.app?.redraw(); });
 
+/** 읽기 시작한 뒤에 끝난 저장이 있으면 보이던 것은 둔 채 한 번 더 읽는다 — 저장이 끝나기 전에 홈을 열면 앞 숫자가 그대로 남았다(틀74, 틀69 와 같은 꼴) */
 function load(app: App): void {
-  if (H.busy === app.ws || (H.ws === app.ws && (H.data || H.err))) return;
+  const has = H.ws === app.ws && !!H.data;
+  if (H.busy === app.ws || (H.ws === app.ws && H.err) || (has && H.at === saveCount())) return;
   const ws = app.ws, seq = ++H.seq;
-  H.busy = ws;
+  H.busy = ws; H.at = saveCount();
   api<HomeData>("homeData", H.center ? { center: Number(H.center) } : {}).then(
     (d) => { if (H.seq !== seq) return; Object.assign(H, { ws, data: d, err: "", busy: "" }); refit(); app.redraw(); },
-    (e: unknown) => { if (H.seq !== seq) return; Object.assign(H, { ws, data: null, err: e instanceof Error ? e.message : String(e), busy: "" }); app.redraw(); },
+    (e: unknown) => { if (H.seq !== seq) return; if (has) { H.busy = ""; return; } Object.assign(H, { ws, data: null, err: e instanceof Error ? e.message : String(e), busy: "" }); app.redraw(); },
   );
 }
 /** 홈에 다시 들어올 때마다 새로 받는다(다른 화면에서 고친 숫자가 바로 보이게, main.ts). 보낸 요청의 응답은 버린다 */

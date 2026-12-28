@@ -6,7 +6,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { requireArea } from "../../lib/perm.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, str, strIn } from "../../lib/util.ts";
 import { examName } from "../../lib/naesin_calc.ts";
 import { naesinAdminScope, naesinCenter, naesinCenters, naesinExamOf, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { rowsOf } from "../../lib/naesin_rows.ts"; // 한 시험의 응시 줄(삭제 안 된 것) — 입력(5-B)과 같은 모양
@@ -121,7 +121,7 @@ export default [
       const sort = Number.isInteger(Number(b.sort)) ? Number(b.sort) : 0, active = b.active !== false;
       let id: number;
       if (b.id == null || b.id === "") {
-        const name = str(b.name, 20), layout = String(b.layout);
+        const name = strIn(b.name, 20, "과목 이름은"), layout = String(b.layout);
         if (!name) fail("과목 이름을 입력하세요.");
         if (layout !== "basic" && layout !== "english") fail("입력 형식은 단원·난이도형 또는 출처·유형형입니다.");
         const [d] = await tx`select 1 from exam_analysis.subjects where center_id = ${cid} and name = ${name}`;
