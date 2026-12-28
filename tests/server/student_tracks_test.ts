@@ -600,6 +600,13 @@ Deno.test({ name: "여러 명 등록: 반대 순서 동시(되풀이) · 서버 
   eq((await sql`select count(*)::int as n from people.students where name like ${"가".repeat(40) + "%"}`)[0].n, 0, "잘린 이름으로 저장되지 않음");
   // 한 명 만들기도 같은 규칙
   eq((await W(T.adm, "studentSave", { name: "가".repeat(41), center_id: so })).json.error, "이름은 40자까지 입력할 수 있습니다.");
+  // 학교 · 연락처 · 메모도 자르지 않고 거절(긴 글 칸 훑기 둘째). 한도까지는 그대로 저장
+  for (const [k, max, what] of [["school_name", 40, "학교는"], ["student_phone", 30, "학생 연락처는"], ["parent_phone", 30, "학부모 연락처는"], ["memo", 2000, "메모는"]] as const) {
+    const r = await W(T.adm, "studentSave", { name: "가상긴칸", center_id: so, [k]: "가".repeat(max + 1) });
+    eq([r.status, String(r.json.error).startsWith(`${what} ${max.toLocaleString()}자까지입니다(지금 ${(max + 1).toLocaleString()}자)`)], [400, true], `${k} ${max + 1}자`);
+  }
+  eq((await sql`select count(*)::int as n from people.students where name = '가상긴칸'`)[0].n, 0, "거절된 학생은 만들지 않음");
+  eq((await W(T.adm, "studentSave", { name: "가상긴칸", center_id: so, memo: "가".repeat(2000), school_name: "가".repeat(40) })).status, 200, "한도까지는 저장");
 }});
 
 // 검수 Fp8X 중간: 옛 자료에 이름 안쪽 빈칸이 두 칸인 학생 — 같은 학생 비교는 양쪽 모두 정리한 값으로, 이름을 건드리지 않은 고치기는 저장된 이름 그대로
