@@ -364,6 +364,11 @@ Deno.test({ name: "엑셀 백업(B): 학생 시트는 이 작업공간의 칸(�
   ok(rows("공통면접질문").some((r) => r[2] === "가상 백업 공통 질문") && rows("공통과제").some((r) => r[1] === "가상 백업 과제"));
   const rec = ok200(await Y(T.yad, "admBackup", { part: "record" }));
   ok(!(rec.sheets as J[]).some((x) => ["모의면접 일정", "공통면접질문", "공통과제"].includes(x.name)), "생기부 쪽만 받으면 빠짐");
+  // 넣은 줄은 지운다 — 같은 시험 DB 를 쓰는 다음 파일(admission_yonsei_ops_test.ts)이 빈 표에서 시작한다
+  await sql`delete from admission.mock_interview_slots where day_id = ${d.id}`;
+  await sql`delete from admission.mock_interview_days where id = ${d.id}`;
+  await sql`delete from admission.common_interview_questions where workspace_id = 'yonsei' and question = '가상 백업 공통 질문'`;
+  await sql`delete from admission.assignments where workspace_id = 'yonsei' and label = '가상 백업 과제'`;
 }});
 
 Deno.test({ name: "정리 확인: 기록(감사)에 학생 글·메모가 없음", ...opts, fn: async () => {
