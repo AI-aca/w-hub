@@ -162,9 +162,9 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
       <span style="position:relative;display:inline-block;white-space:nowrap" title=${locked ? OTHER_CENTER : nothing}>
       <select class="sel" style="width:260px;text-align:center;text-align-last:center" title=${shown} aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 학생`} aria-description=${locked ? OTHER_CENTER : nothing} ?disabled=${M.busy || locked}
         @change=${(e: Event) => void run(app, () => api("admMockSlotSave", { day_id: x.id, slot_time: t, interviewer: who, slot_id: s?.id ?? "", ver: s?.ver ?? 0, student_id: (e.target as HTMLSelectElement).value }), "칸을 저장했습니다.")}>
-        <option value="" ?selected=${!s}>빈 칸</option>
-        ${opts.map((o) => html`<option value=${o.id} ?selected=${s?.student_id === o.id}>${lab(o)}</option>`)}
-        ${s && !cur ? html`<option value=${s.student_id} selected>${stuName(undefined)}</option>` : nothing}</select>
+        <option value="" .selected=${live(!s)}>빈 칸</option>
+        ${opts.map((o) => html`<option value=${o.id} .selected=${live(s?.student_id === o.id)}>${lab(o)}</option>`)}
+        ${s && !cur ? html`<option value=${s.student_id} .selected=${live(true)}>${stuName(undefined)}</option>` : nothing}</select>
       ${s ? html`<span class=${s.round === 2 ? "chip info" : "chip"} style="position:absolute;left:calc(100% + 4px);top:50%;transform:translateY(-50%)">${s.round}차</span>` : nothing}</span>
       ${locked ? html`<div class="note" style="max-width:260px;white-space:normal">${OTHER_CENTER}</div>` : nothing}</td>`;
   };

@@ -109,7 +109,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const sel = (o: Sel) =>
     html`<td class="inp sel3"><select data-f=${o.f ?? nothing} aria-label=${o.lab} ?disabled=${o.dis} data-gr=${o.r} data-gc=${o.c} @keydown=${(e: KeyboardEvent) => move(e, o.r, o.c)}
       @change=${(e: Event) => o.on((e.target as HTMLSelectElement).value)}>
-      ${o.opts.map(([v, l]) => html`<option value=${v} ?selected=${o.val === v}>${l}</option>`)}</select></td>`;
+      ${o.opts.map(([v, l]) => html`<option value=${v} .selected=${live(o.val === v)}>${l}</option>`)}</select></td>`;
   /** 저장된 줄(수백 줄)의 고르기 칸: 보기는 칸을 쓰려는 순간에 채운다(shared/ui/lazy_opts) */
   const selR = (o: Sel & { k: string }) =>
     html`<td class="inp sel3"><select ${lazyOpts(o.opts, D.value(o.k, o.val))} data-f=${o.f ?? nothing} aria-invalid=${heldInv(o.k)} aria-label=${o.lab} ?disabled=${o.dis} data-gr=${o.r} data-gc=${o.c} @keydown=${(e: KeyboardEvent) => move(e, o.r, o.c)}

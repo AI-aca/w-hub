@@ -107,7 +107,7 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
             <label class="fld"><span>지원학교</span><input aria-label="지원학교" maxlength="60" ?readonly=${f.busy} .value=${live(f.tgt)} @input=${txt("tgt")}></label>
             <label class="fld"><span>담당 선생님</span><input aria-label="담당 선생님" maxlength="40" ?readonly=${f.busy} .value=${live(f.tch)} @input=${txt("tch")}></label>
             <label class="fld"><span>학급</span><select class="sel" aria-label="학급" ?disabled=${f.busy} @change=${(e: Event) => { f.cls = (e.target as HTMLSelectElement).value; }}>
-              <option value="" ?selected=${!f.cls}>미정</option>${FO_CLASSES.map((c) => html`<option value=${c} ?selected=${f.cls === c}>${c}</option>`)}</select></label>
+              <option value="" .selected=${live(!f.cls)}>미정</option>${FO_CLASSES.map((c) => html`<option value=${c} .selected=${live(f.cls === c)}>${c}</option>`)}</select></label>
             <label style="display:flex;gap:6px;align-items:center;grid-column:1/-1"><input type="checkbox" aria-label="참고용 학생" ?disabled=${f.busy} .checked=${live(f.ref)}
               @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label></div>`
           : html`<span class="note">입시 정보(지원학교·담당 선생님·학급)는 지원·합격 표의 [고치기]에서 넣습니다(입시 입력 권한).</span>`}
