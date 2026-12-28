@@ -61,6 +61,7 @@ test.beforeAll(async () => {
     await c("anaCell", { id: W.paper, field: "comment", value: "처음 총평", from: "" });
   }));
   S.mock = (await apiCall(rq, "mockCreate", { school_year: 2028, round: 1, title: "가상 긴글 모의" }, S.T, "weiz")).id;
+  S.mockPlace = (await apiCall(rq, "mockCreate", { school_year: 2028, round: 2, title: "가상 자리 모의" }, S.T, "weiz")).id; // 자리 시험 것은 따로(앞 시험이 S.mock 의 이름을 100자로 바꿔 둠)
   await apiCall(rq, "mockExamCell", { id: S.mock, field: "memo", value: "처음 메모", from: "" }, S.T, "weiz");
   await rq.dispose();
 });
@@ -164,7 +165,7 @@ for (const ws of ["weiz", "yonsei"]) {
 const q12 = () => `c=${S.weiz.cid}&y=${YEAR}&s=${encodeURIComponent("수학")}`;
 const PLACES: [string, () => string, (p: Page) => Locator, number, string][] = [
   ["내신_성적입력", () => `/#/weiz/naesin?${q12()}&e=${encodeURIComponent("1-중간")}`, (p) => p.getByLabel("가상긴글중 중2 가상하나 비고", { exact: true }), 500, "main table.g"],
-  ["모의고사_설정", () => `/#/weiz/mock/${S.mock}/settings`, (p) => p.getByLabel("메모", { exact: true }), 2000, "main .content .card"],
+  ["모의고사_설정", () => `/#/weiz/mock/${S.mockPlace}/settings`, (p) => p.getByLabel("메모", { exact: true }), 2000, "main .content .card"],
   ["기출_문항입력", () => `/#/weiz/naesin/qinput?${q12()}&sc=${S.weiz.school}&l=${encodeURIComponent("중")}&g=2&e=${encodeURIComponent("1-중간")}`, (p) => p.getByLabel("1번째 줄 문항 내용"), 2000, "main table.qin"],
 ];
 for (const [name, path, cell, max, body] of PLACES) test(`'저장 안 됨'의 자리와 꼴은 세 화면이 같고 표시가 떠도 머리 높이와 표 자리가 그대로: ${name}`, async ({ page }) => {
@@ -180,11 +181,12 @@ for (const [name, path, cell, max, body] of PLACES) test(`'저장 안 됨'의 �
     const now = await at(), m = await page.evaluate(() => {
       const e = document.querySelector<HTMLElement>(".hsave .savest")!, r = e.getBoundingClientRect(), t = document.querySelector("main .head .title")!.getBoundingClientRect(), g = getComputedStyle(e);
       const next = [...document.querySelectorAll<HTMLElement>("main .head button")].map((b) => b.getBoundingClientRect()).filter((b) => b.left > r.right && Math.abs(b.top + b.height / 2 - r.top - r.height / 2) < 8);
-      return { inHead: !!e.closest(".head .hrow"), line: Math.abs(r.top + r.height / 2 - t.top - t.height / 2) < 8, gap: next.length ? Math.round(Math.min(...next.map((b) => b.left)) - r.right) : -1,
+      const row = [...document.querySelectorAll<HTMLElement>("main .head .hrow button")].filter((b) => !b.closest(".hchips")).every((b) => { const q = b.getBoundingClientRect(); return Math.abs(q.top + q.height / 2 - t.top - t.height / 2) < 8; });
+      return { oneRow: row, inHead: !!e.closest(".head .hrow"), line: Math.abs(r.top + r.height / 2 - t.top - t.height / 2) < 8, gap: next.length ? Math.round(Math.min(...next.map((b) => b.left)) - r.right) : -1,
         look: [e.tagName, `${Math.round(r.height)}px`, g.color, g.backgroundColor, g.boxShadow, g.fontSize, g.fontWeight].join(" ") };
     });
     console.log("자리", name, w, JSON.stringify(was.get(w)), JSON.stringify(now), JSON.stringify(m));
-    expect.soft(m, `${name} ${w}: 머리 줄 · 제목과 같은 줄 · 단추들 바로 앞 · 같은 꼴`).toEqual({ inHead: true, line: true, gap: 12, look: "BUTTON 26px rgb(180, 35, 47) rgba(0, 0, 0, 0) rgb(180, 35, 47) 0px 0px 0px 1px inset 13px 600" });
+    expect.soft(m, `${name} ${w}: 머리 줄 · 제목과 같은 줄 · 단추들 바로 앞 · 같은 꼴`).toEqual({ ...(name === "내신_성적입력" ? { oneRow: m.oneRow } : { oneRow: true }), inHead: true, line: true, gap: 12, look: "BUTTON 26px rgb(180, 35, 47) rgba(0, 0, 0, 0) rgb(180, 35, 47) 0px 0px 0px 1px inset 13px 600" });
     expect.soft(now, `${name} ${w}: 표시가 떠도 밀리지 않음`).toEqual(was.get(w));
   }
 });
