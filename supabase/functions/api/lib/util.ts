@@ -49,6 +49,12 @@ export function str(v: unknown, max: number): string {
   return String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max);
 }
 
+/** 낱말 + 은/는: 끝 글자에 받침이 있으면 은(문항 내용은), 없으면 는(비고는). 한글로 끝나지 않으면 은(는) */
+export function eun(w: string): string {
+  const c = w.charCodeAt(w.length - 1) - 0xac00;
+  return w + (c < 0 || c > 11171 ? "은(는)" : c % 28 ? "은" : "는");
+}
+
 /** 글자 수: 한글 자모 나뉨(맥 NFD)을 합친 뒤 코드포인트로 센다 — DB length() 와 같은 수(이모지 😀 = 1자, PR #80 검수 R-10) */
 export const chars = (s: string): number => [...s].length;
 

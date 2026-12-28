@@ -326,12 +326,12 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
 
 /** 고치기 옆 창의 실행 계획(3줄 × 제목 · 학원 · 가정 · 목표). 칸을 옮기면 그 칸만 저장. 빈 칸은 종이에 자동 문안이 그대로 나간다 */
 function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, redraw: () => void): TemplateResult {
-  const auto = r.plan;
+  const auto = r.plan; E.sheet = redraw;
   const val = (line: number, f: PlanF) => E.plans.find((p) => p.student_id === r.student_id && p.line === line)?.[f] ?? "";
   const put = (line: number, f: PlanF, v: string) => {
     const cur = E.plans.find((p) => p.student_id === r.student_id && p.line === line);
     if (cur) cur[f] = v; else E.plans.push({ student_id: r.student_id, line, title: "", academy: "", home: "", goal: "", ver: 0, [f]: v });
-    E.plans = E.plans.filter((p) => p.title || p.academy || p.home || p.goal);
+    E.plans = E.plans.filter((p) => p.title || p.academy || p.home || p.goal); E.sheet?.(); // 닫은 창의 저장이 늦게 끝나도 지금 열린 창에 보이게
   };
   const autoOf = (line: number, f: PlanF) => { const a = auto[line - 1]; return a ? (f === "title" ? a.t : f === "academy" ? a.a : f === "home" ? a.h : a.goal) : ""; };
   const keyOf = (line: number, f: PlanF) => `rplan:${S.termId}:${r.student_id}:${k}:${line}:${f}`;

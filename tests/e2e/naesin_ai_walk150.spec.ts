@@ -235,7 +235,7 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   await expect(cnt).toHaveAttribute("data-over", "0");
   const long = "가상 긴 총평 ".repeat(90).trim();
   await page.getByLabel("문항 분석 총평").fill(long);
-  await expect(cnt).toHaveText(`${[...long].length}자 · 600자 넘음`);
+  await expect(cnt).toHaveText(`${[...long].length}자 · 권장 600자 넘음`);
   await expect(cnt).toHaveAttribute("data-over", "1");
   await page.getByLabel("문항 분석 총평").blur(); // 칸을 떠나면 저장(600자 넘어도 막지 않음)
   await expect.poll(async () => ((await call(page.request, "anaSheet", { school_id: S.sc2, school_year: year, subject: "수학", grade: 2, semester: 1, period: "기말" })).paper?.comment ?? ""), { timeout: 20_000 }).toBe(long);

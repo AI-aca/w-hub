@@ -12,6 +12,11 @@ export const madeAs = (row: SheetQ, id: number): void => { made.set(row, id); };
 /** 기다리는 사이 [삭제]한 새 줄은 보내지 않는다 */
 export const dropNew = (row: SheetQ): void => { removed.add(row); };
 export const isDropped = (row: SheetQ): boolean => removed.has(row);
+/** 앞서 잡아 둔 줄이 지금 표에서 어느 줄인지(저장 답이 오면 줄이 새 것으로 바뀌므로 번호로 찾는다. 넣는 중이던 새 줄은 받은 번호로) */
+export function rowNow(row: SheetQ, rows: SheetQ[]): SheetQ | undefined {
+  const id = row.id || made.get(row);
+  return id ? rows.find((x) => x.id === id) : rows.find((x) => x === row);
+}
 /** 바로 위 저장된 줄의 번호(0 = 맨 위). above = 쓸 때의 윗줄들(지금 화면에 그 줄이 없으면 이것으로) */
 export function afterOf(row: SheetQ, rows: SheetQ[], above: SheetQ[]): number {
   const at = rows.indexOf(row);

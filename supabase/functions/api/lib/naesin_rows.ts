@@ -2,7 +2,7 @@
 // 원본(53번 C-11~C-13, 서버 resultAdd·resultCell·resultDelete·resultUndo)과 같은 일을 하되 입력자는 로그인 계정(D-02), 학생은 명부(D-03).
 // 잠금 순서(모든 쓰기 같음, 4-B 검수 15-9 #3): 시험 줄(for no key update) → 응시 줄(for update) → 변경 번호(assessments.rev, 같은 시험 줄).
 import type { Tx } from "./db.ts";
-import { fail, str, strIn } from "./util.ts";
+import { eun, fail, str, strIn } from "./util.ts";
 import { GRADES, scoreBad, STATUSES } from "./naesin_calc.ts";
 
 /** 0014 칸(assess.attempts.deleted_at)이 있는지. 서버가 0014 보다 먼저 나가도 지금 화면(학생 탭·학교 저장)이 멈추지 않게 확인한다.
@@ -125,7 +125,7 @@ export async function schoolOf(tx: Tx, centerId: number, v: unknown, lock = fals
 export function gradeOf(v: unknown, sc: School): string {
   const g = str(v, 4);
   if (!(GRADES as readonly string[]).includes(g)) fail("학년을 고르세요.");
-  if (g[0] !== sc.level) fail(`${sc.name}은(는) ${sc.level === "고" ? "고등학교" : "중학교"}입니다. 학년을 ${sc.level}1~${sc.level}3 중에서 고르세요.`);
+  if (g[0] !== sc.level) fail(`${eun(sc.name)} ${sc.level === "고" ? "고등학교" : "중학교"}입니다. 학년을 ${sc.level}1~${sc.level}3 중에서 고르세요.`);
   return g;
 }
 /** 학생: 이 작업공간의 명부 학생(재원 중)이고 계정 센터 범위 안 */
