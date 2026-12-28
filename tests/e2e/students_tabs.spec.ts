@@ -369,7 +369,7 @@ test("[정보 고치기] 창: 고친 채로 닫기·다른 학생 주소로 옮�
   // [취소] → '닫을까요?' → [취소]면 창과 고친 글 그대로
   await d.getByRole("button", { name: "취소" }).click();
   const q = page.getByRole("dialog", { name: "닫을까요?" });
-  await q.getByRole("button", { name: "취소" }).click();
+  await q.getByRole("button", { name: "머무르기" }).click();
   await expect(d.locator('input[name="school_name"]')).toHaveValue("고치는중");
   // 창이 떠 있는 동안 뒤 화면은 눌리지 않음 → 주소로 다른 학생에게 가려 하면 '화면을 옮길까요?' → [머무르기]면 그대로
   await page.evaluate((h) => { location.hash = h; }, one(I.탭가).slice(1));

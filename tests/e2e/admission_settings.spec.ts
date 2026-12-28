@@ -185,13 +185,13 @@ test("고친 지시문을 두고 주소를 바꾸면 먼저 물음 · 창을 닫
   await expect(page).toHaveURL(/#\/weiz\/record\/settings(\?.*)?$/);
   await firstEdit(page).click();
   await expect(ta).toHaveValue(before);
-  // 창 닫기(✕): 고친 글이 있으면 묻고 [취소]면 그대로 · [버리고 닫기]면 다시 열 때 원래 글
+  // 창 닫기(✕): 고친 글이 있으면 묻고 [머무르기]면 그대로 · [버리고 닫기]면 다시 열 때 원래 글
   await ta.fill("가상 고친 글");
   const why = page.getByLabel("고친 까닭(선택)");
   await why.fill("가상 까닭");
   await page.getByRole("dialog", { name: /^AI 지시문 · / }).getByRole("button", { name: "닫기" }).click();
   const closeAsk = page.getByRole("dialog", { name: "닫을까요?" });
-  await closeAsk.getByRole("button", { name: "취소" }).click();
+  await closeAsk.getByRole("button", { name: "머무르기" }).click();
   await expect(ta).toHaveValue("가상 고친 글");
   await page.getByRole("dialog", { name: /^AI 지시문 · / }).getByRole("button", { name: "닫기" }).click();
   await closeAsk.getByRole("button", { name: "버리고 닫기" }).click();

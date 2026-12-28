@@ -113,13 +113,13 @@ test("성적표: 고친 코멘트를 저장하지 않고 다른 학생으로 옮
   await v.getByRole("button", { name: "◀ 앞 학생" }).click();
   const move = dlg(page, "옮길까요?");
   await expect(move).toBeVisible();
-  await move.getByRole("button", { name: "취소" }).click();
+  await move.getByRole("button", { name: "머무르기" }).click();
   await expect(v.locator(".pv-pages")).toContainText("가상학생가");
   await expect(box).toHaveValue("가상 고친 종합 코멘트");
   await page.keyboard.press("Escape");
   const shut = dlg(page, "닫을까요?");
   await expect(shut).toBeVisible();
-  await shut.getByRole("button", { name: "취소" }).click();
+  await shut.getByRole("button", { name: "머무르기" }).click();
   await expect(v).toBeVisible();
   // 버리고 옮기면 다음 학생은 묻지 않고 닫힌다
   await v.getByRole("button", { name: "◀ 앞 학생" }).click();

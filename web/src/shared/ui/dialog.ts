@@ -291,7 +291,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     const la = opt.leave?.("close") ?? null;
     if (!la && !isDirty()) { close(); return; }
     asking = true;
-    void ask("닫을까요?", la?.msg ?? "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", la?.go ?? "버리고 닫기", la?.stay ?? "취소").then((y) => { asking = false; if (y) close(); });
+    void ask("닫을까요?", la?.msg ?? "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", la?.go ?? "버리고 닫기", la?.stay ?? "머무르기").then((y) => { asking = false; if (y) close(); });
   };
   // 오류 줄은 본문을 다시 그리지 않고 글만 바꾼다(다시 그리면 live() 로 묶인 칸이 저장된 값으로 되돌아가 사람이 쓴 글이 없어짐 — 총평 3000자 넘김 등)
   const redraw = () => { if (!shut) { render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); if (opt.lock) d.querySelector(".db")?.toggleAttribute("inert", opt.lock()); er.show(); below.look(); } };
@@ -381,16 +381,19 @@ export function openSheet(title: string, body: DialogBody, opt: SheetOnly & Pick
 }
 
 /** 확인 창(브라우저 confirm 대신). 다른 창 위에 겹칠 수 있는 유일한 창.
- *  msg 는 글자 또는 화면 조각(날짜처럼 가운데서 꺾이면 안 되는 값을 nw 로 감쌀 때 — 항목 117) */
-export function ask(title: string, msg: string | TemplateResult, okLabel = "확인", cancelLabel = "취소"): Promise<boolean> {
+ *  msg 는 글자 또는 화면 조각(날짜처럼 가운데서 꺾이면 안 되는 값을 nw 로 감쌀 때 — 항목 117).
+ *  쓴 글이 사라지는 물음은 okLabel 을 "버리고 …"로 적는다: [머무르기]가 색칠된 단추(오른쪽 끝)이고 커서도 거기라, Enter · Esc · 창 밖 · ✕ 가 모두 머무르기다(총괄 12-29) */
+export function ask(title: string, msg: string | TemplateResult, okLabel = "확인", cancelLabel = okLabel.startsWith("버리고 ") ? "머무르기" : "취소"): Promise<boolean> {
+  const stay = okLabel.startsWith("버리고 ");
   return new Promise((resolve) => {
     let done = false;
     const fin = (v: boolean) => { if (!done) { done = true; resolve(v); } };
     const id = `dlg-msg-${++askSeq}`;
     const m = mount("dialog", title, () => html`<div class="dh"><h2>${title}</h2><div class="sp"></div>${closeBtn(() => { fin(false); m.close(); })}</div>`,
-      (close) => html`<div class="db" id=${id}>${msg}</div>
-      <div class="df"><button class="btn" @click=${() => { fin(false); close(); }}>${cancelLabel}</button>
-      <button class="btn pri" @click=${() => { fin(true); close(); }}>${okLabel}</button></div>`, { size: "s", confirm: true, onClose: () => fin(false), leave: null });
+      (close) => {
+        const btn = (v: boolean, name: string) => html`<button class=${v === stay ? "btn" : "btn pri"} ?autofocus=${stay && !v} @click=${() => { fin(v); close(); }}>${name}</button>`;
+        return html`<div class="db" id=${id}>${msg}</div><div class="df">${btn(stay, stay ? okLabel : cancelLabel)}${btn(!stay, stay ? cancelLabel : okLabel)}</div>`;
+      }, { size: "s", confirm: true, onClose: () => fin(false), leave: null });
     m.el.setAttribute("aria-describedby", id); // 화면 읽기 프로그램이 제목과 함께 본문 설명도 읽게(#156 검수 L-4)
   });
 }

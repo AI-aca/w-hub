@@ -69,7 +69,7 @@ async function step(c: Cur, d: number): Promise<void> {
   const { list, i } = idx(c);
   const next = list[i + d];
   if (!next) return;
-  if (c.spec.dirty?.() && !(await ask("옮길까요?", "고친 내용이 저장되지 않았습니다. 다른 학생으로 옮기면 고친 내용이 없어집니다.", "버리고 옮기기", "취소"))) return;
+  if (c.spec.dirty?.() && !(await ask("옮길까요?", "고친 내용이 저장되지 않았습니다. 다른 학생으로 옮기면 고친 내용이 없어집니다.", "버리고 옮기기"))) return;
   if (cur !== c || c.key !== list[i]?.key) return; // 묻는 사이 창이 닫혔거나 학생이 바뀜
   c.spec.moved(next.key);
   // 늦은 응답은 seq 로 버린다. 받는 동안 단추는 바쁜 모양만이고 다시 누를 수 있다(net.ts 는 읽기로 누름을 막지 않는다 — tests/e2e/print_next.spec.ts)

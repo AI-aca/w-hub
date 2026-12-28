@@ -21,7 +21,7 @@ export interface DlgCase {
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const dlgOf = (page: Page, name: string): Locator => page.getByRole("dialog", { name: new RegExp(`^${esc(name)}`) });
 
-/** 열기 → Esc 로 닫힘 · 열기 → 바깥 누름으로 닫힘(768 아래는 창이 화면 가득이라 건너뜀) · 열기 → 고침 → Esc → '닫을까요?' → [취소] → 창 그대로.
+/** 열기 → Esc 로 닫힘 · 열기 → 바깥 누름으로 닫힘(768 아래는 창이 화면 가득이라 건너뜀) · 열기 → 고침 → Esc → '닫을까요?' → [머무르기] → 창 그대로.
  *  끝나면 창이 (edit 가 있으면 고친 채) 열려 있다 */
 export async function closeChecks(page: Page, c: DlgCase): Promise<void> {
   const d = dlgOf(page, c.name);
@@ -43,9 +43,9 @@ export async function closeChecks(page: Page, c: DlgCase): Promise<void> {
   await page.keyboard.press("Escape");
   const ask = page.getByRole("dialog", { name: "닫을까요?" });
   await expect(ask, `${c.name}: 고친 채 Esc → 묻기`).toContainText("고친 내용");
-  await ask.getByRole("button", { name: "취소", exact: true }).click();
+  await ask.getByRole("button", { name: "머무르기", exact: true }).click();
   await expect(ask).toHaveCount(0);
-  await expect(d, `${c.name}: [취소]면 창과 고친 것 그대로`).toBeVisible();
+  await expect(d, `${c.name}: [머무르기]면 창과 고친 것 그대로`).toBeVisible();
 }
 
 /** 저장: 응답을 붙잡은 채 [저장]을 두 번 → 요청 하나 · Esc → '저장하는 중입니다. 닫아도 저장은 끝까지 됩니다.' → [기다리기] → 창 그대로 · 다른 메뉴 주소로 옮기기 → 같은 물음 → [기다리기] → 주소·창 그대로 ·

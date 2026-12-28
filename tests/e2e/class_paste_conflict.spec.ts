@@ -106,7 +106,7 @@ test("붙여넣은 글을 넣지 않은 채 [닫기] → 먼저 묻고, 넣은 �
   const box = dlg(page).getByLabel("붙여넣을 내용"), shut = dlg(page).locator(".df").getByRole("button", { name: "닫기", exact: true }), q = page.getByRole("dialog", { name: "닫을까요?" });
   await open(page); await shut.click(); await expect(dlg(page)).toHaveCount(0);
   await open(page); await box.fill("A\nB\nC"); await shut.click();
-  await q.getByRole("button", { name: "취소", exact: true }).click();
+  await q.getByRole("button", { name: "머무르기", exact: true }).click();
   await expect(box).toHaveValue("A\nB\nC");
   await dlg(page).getByRole("button", { name: "넣기", exact: true }).click();
   await okIfAsked(page, "이미 값이 있는 칸을 바꿉니다", "계속", 2000);

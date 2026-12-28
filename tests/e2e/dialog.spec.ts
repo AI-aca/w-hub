@@ -114,7 +114,7 @@ for (const [w, h] of WIDTHS) {
     await settle(dlg);
     await settle(conf);
     await shot(page, `dlg_묻기_${w}`);
-    await conf.getByRole("button", { name: "취소" }).click();
+    await conf.getByRole("button", { name: "머무르기" }).click();
     await expect(conf).toHaveCount(0);
     await expect(dlg.getByLabel("이름 (40자까지)")).toHaveValue("가상 학교");
     // 고친 채 [닫기](✕) → 묻기 → [버리고 닫기] 면 둘 다 닫히고 커서는 [+ 추가] 로
@@ -168,7 +168,7 @@ test("dirty 를 넘기지 않은 창도 스스로 앎(#156 검수 L-1): 안 고�
     await expect(dlg, `안 고친 창 ${how}`).toHaveCount(0);
     await expect(conf).toHaveCount(0);
   }
-  // 고침: 넷 다 묻고, [취소](확인 창)면 값이 그대로 남음
+  // 고침: 넷 다 묻고, [머무르기]면 값이 그대로 남음
   await add.click();
   await dlg.getByLabel("이름").fill("고치던 값");
   for (const how of ["out", "취소", "Escape", "닫기"]) {
@@ -176,9 +176,20 @@ test("dirty 를 넘기지 않은 창도 스스로 앎(#156 검수 L-1): 안 고�
     else if (how === "Escape") await page.keyboard.press("Escape");
     else await dlg.getByRole("button", { name: how, exact: true }).first().click();
     await expect(conf, `고친 창 ${how} → 묻기`).toBeVisible();
-    await conf.getByRole("button", { name: "취소", exact: true }).click();
+    await conf.getByRole("button", { name: "머무르기", exact: true }).click();
     await expect(conf).toHaveCount(0);
     await expect(dlg.getByLabel("이름")).toHaveValue("고치던 값");
+  }
+  // 쓴 글이 사라지는 물음: [머무르기]가 색칠된 단추(오른쪽 끝)이고 커서도 거기 — Enter · Esc · 창 밖 · ✕ 가 모두 머무르기(총괄 12-29)
+  for (const how of ["Enter", "Escape", "out", "✕"]) {
+    await page.keyboard.press("Escape");
+    await expect(conf).toBeVisible();
+    await expect(conf.locator(".df .btn")).toHaveText(["버리고 닫기", "머무르기"]);
+    await expect(conf.locator(".df .btn.pri")).toHaveText("머무르기");
+    await expect(conf.locator(".df .btn.pri")).toBeFocused();
+    if (how === "out") await page.mouse.click(5, 5); else if (how === "✕") await conf.locator(".dh button").click(); else await page.keyboard.press(how);
+    await expect(conf, `물음에서 ${how} → 머무르기`).toHaveCount(0);
+    await expect(dlg.getByLabel("이름"), `물음에서 ${how} → 쓴 글 그대로`).toHaveValue("고치던 값");
   }
   await page.keyboard.press("Escape");
   await conf.getByRole("button", { name: "버리고 닫기" }).click();
@@ -196,14 +207,14 @@ test("dirty 를 넘기지 않은 창도 스스로 앎(#156 검수 L-1): 안 고�
   await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => u.toast("저장했습니다.", "ok")));
   await page.keyboard.press("Escape");
   await expect(conf, "상관없는 성공 알림 뒤에도 묻기").toBeVisible();
-  await conf.getByRole("button", { name: "취소", exact: true }).click();
+  await conf.getByRole("button", { name: "머무르기", exact: true }).click();
   // 보낸 뒤 더 고친 칸은 그대로 고친 것
   await dlg.getByLabel("이름").press("Enter");
   await dlg.getByLabel("이름").fill("저장된 값 더");
   await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => u.toast("저장했습니다.", "ok")));
   await page.keyboard.press("Escape");
   await expect(conf, "보낸 뒤 더 고침 → 묻기").toBeVisible();
-  await conf.getByRole("button", { name: "취소", exact: true }).click();
+  await conf.getByRole("button", { name: "머무르기", exact: true }).click();
   // 보낸 그 값이 저장되면(성공 알림) 묻지 않고 닫힘
   await dlg.getByLabel("이름").press("Enter");
   await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => u.toast("저장했습니다.", "ok")));
@@ -362,7 +373,7 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     await page.keyboard.press("Escape");
     const conf = page.getByRole("dialog", { name: "닫을까요?" });
     await expect(conf.locator("#toasts .toast.bad")).toContainText("가상 실패");
-    await conf.getByRole("button", { name: "취소", exact: true }).click();
+    await conf.getByRole("button", { name: "머무르기", exact: true }).click();
     await expect(dlg.locator("#toasts .toast.bad")).toContainText("가상 실패");
     // 다시 고치기 시작하면 오류 줄은 지워짐(쓴 글은 그대로)
     await dlg.getByLabel("이름").fill("다시");

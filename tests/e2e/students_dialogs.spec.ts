@@ -107,7 +107,7 @@ test("① 옛 주소 students/new → 목록 위 [한 명] 창, 닫으면 목록
   await reg(page).getByLabel("2번째 줄 이름", { exact: true }).fill("붙임가");
   await page.keyboard.press("Escape");
   await expect(ask(page)).toBeVisible();
-  await ask(page).getByRole("button", { name: "취소" }).click();
+  await ask(page).getByRole("button", { name: "머무르기" }).click();
   await expect(reg(page).getByLabel("2번째 줄 이름", { exact: true })).toHaveValue("붙임가");
   await reg(page).getByRole("button", { name: "닫기" }).first().click();
   await expect(ask(page)).toBeVisible();
@@ -140,7 +140,7 @@ test("② 입시 정보 창 → [정보 고치기]: 화면을 옮기지 않고 �
   await info.getByLabel("수학 담당 선생님").fill("가상강사");
   await info.getByRole("button", { name: "정보 고치기" }).click();
   await expect(ask(page)).toBeVisible();
-  await ask(page).getByRole("button", { name: "취소" }).click();
+  await ask(page).getByRole("button", { name: "머무르기" }).click();
   await expect(info.getByLabel("수학 담당 선생님")).toHaveValue("가상강사");
   await expect(ed).toHaveCount(0);
   expect(page.url()).toBe(url);
@@ -208,7 +208,7 @@ test("#199-1 등록 창: 탭마다 쓴 줄이 따로 남음 · 안 보이는 탭
   await reg(page).getByLabel("2번째 줄 이름", { exact: true }).fill("");
   await page.keyboard.press("Escape");
   await expect(ask(page)).toBeVisible();
-  await ask(page).getByRole("button", { name: "취소" }).click();
+  await ask(page).getByRole("button", { name: "머무르기" }).click();
   // [여러 명] 탭에서 Enter 는 등록하지 않음
   await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("엔터아님");
   await reg(page).getByLabel("1번째 줄 이름", { exact: true }).press("Enter");

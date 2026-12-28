@@ -65,7 +65,7 @@ export function asgMain(app: App): TemplateResult {
   if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "공통과제 정하기는 입시 관리 권한이 있는 분만 할 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go });
   // 학년도 = 왼쪽 '입시 학년도'(화면 안 고르기 없음, 항목 117 E5). 왼쪽 고르기에 공용 범위 + 과제가 있는 학년도를 더하고, 고친 것이 있으면 바꾸기 전에 묻는다
   yearScreen({ extra: admYears(A.data?.sets.map((s) => s.school_year), A.year),
-    guard: async () => !A.dirty || await ask("학년도 바꾸기", "저장하지 않은 공통과제가 있습니다. 다른 학년도를 열면 고친 내용은 사라집니다. 계속할까요?") });
+    guard: async () => !A.dirty || await ask("학년도 바꾸기", "저장하지 않은 공통과제가 있습니다. 다른 학년도를 열면 고친 내용은 사라집니다.", "버리고 열기") });
   return html`${head({ title: "공통과제", cond: oneYearCond(app) })}<div class="content">${oneYearReady() ? asgSettingsTab(app) : html`<div class="loading">불러오는 중…</div>`}</div>`;
 }
 /** 위 화면의 본문(학년도 고르기·과제 칸·저장) */
@@ -154,7 +154,7 @@ function stuDirty(): boolean { return P.open && !!P.data && P.data.items.some((x
 export function stuAsgPage(sapi: Sapi, redraw: () => void, h: Home): TemplateResult | null {
   if (!P.open) return null;
   const top = html`<div class="ps-top noprint"><button class="btn sm" @click=${async () => {
-      if (stuDirty() && !await ask("창 닫기", "저장하지 않은 답은 사라집니다. 정말 닫으시겠습니까?", "닫기")) return;
+      if (stuDirty() && !await ask("창 닫기", "저장하지 않은 답은 사라집니다. 정말 닫으시겠습니까?", "버리고 닫기")) return;
       Object.assign(P, { open: false, data: null, drafts: {}, st: "", conflict: false }); redraw(); }}>← 닫기</button><span class="sp"></span>
     ${saveState(P.st === "saved" && stuDirty() ? "" : P.st, { detail: P.msg, retry: P.st === "failed" && !P.conflict ? () => void stuSave(sapi, redraw) : undefined })}
     ${P.data?.generated ? html`<button class="btn sm" @click=${() => void printJob(asgJob(h))}>인쇄·PDF</button>

@@ -147,7 +147,7 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   await card("노트 미흡 감점").locator("input").fill("7");
   await at.selectOption(String(S.term));
   const drop = page.getByRole("dialog", { name: "고친 것 버리기" });
-  await drop.getByRole("button", { name: "취소" }).click();
+  await drop.getByRole("button", { name: "머무르기" }).click();
   await expect(at).toHaveValue("0");
   await expect(card("노트 미흡 감점").locator("input"), "취소하면 고치던 값 그대로").toHaveValue("7");
   await at.selectOption(String(S.term));

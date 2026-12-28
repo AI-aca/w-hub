@@ -83,7 +83,7 @@ export async function load(): Promise<void> {
 }
 export function openPage(page: "edit" | "view"): void { ST.page = page; was = ofNow() || was; P.data = null; P.err = ""; P.st = ""; P.stMsg = ""; redraw(); scrollTo(0, 0); void load(); }
 export async function closePage(): Promise<void> {
-  if (dirty() && !(await ask("저장하지 않은 글이 있습니다", "저장하지 않은 고친 글(또는 메모)이 있습니다. 닫으면 이 화면에서 사라집니다. 그래도 닫으시겠습니까?", "닫기"))) return;
+  if (dirty() && !(await ask("저장하지 않은 글이 있습니다", "저장하지 않은 고친 글(또는 메모)이 있습니다. 닫으면 이 화면에서 사라집니다. 그래도 닫으시겠습니까?", "버리고 닫기"))) return;
   was = ofNow(); P.texts = {}; P.memo = null; ST.page = ""; redraw(); void loadHome();
 }
 

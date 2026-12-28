@@ -193,7 +193,7 @@ async function switchMode(app: App, m: Mode): Promise<void> {
 }
 /** 고치기 그만두기: 고친 것이 있으면 먼저 묻는다 */
 async function stopEdit(app: App): Promise<void> {
-  if (manualDirty() && !(await ask("고치기 그만두기", "고친 내용이 저장되지 않았습니다. 그만두면 고친 내용이 없어집니다.", "버리고 그만두기", "계속 고치기"))) return;
+  if (manualDirty() && !(await ask("고치기 그만두기", "고친 내용이 저장되지 않았습니다. 그만두면 고친 내용이 없어집니다.", "버리고 그만두기"))) return;
   setF(blank()); C.err = ""; app.redraw();
 }
 /** 초기화: 넣은 것을 모두 비움(고치는 중이면 새로 넣기로) */

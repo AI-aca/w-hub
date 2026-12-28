@@ -38,7 +38,7 @@ export function ciqSettingsTab(app: App): TemplateResult {
   if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, year: defYear(), data: null, err: "", school: ALL }); void load(app); }
   if (C.err) return failHere(C.err, () => { C.err = ""; void load(app); });
   if (!C.data) return html`<div class="loading">불러오는 중…</div>`;
-  const guard = async () => !C.dirty || await ask("다른 목록 열기", "저장하지 않은 질문이 있습니다. 다른 목록을 열면 고친 내용은 사라집니다. 계속할까요?");
+  const guard = async () => !C.dirty || await ask("다른 목록 열기", "저장하지 않은 질문이 있습니다. 다른 목록을 열면 고친 내용은 사라집니다.", "버리고 열기");
   const years = [...new Set([...(L.data?.years ?? []).map((y) => String(y.school_year)), C.year])].sort().reverse();
   const set = () => { C.dirty = true; app.redraw(); }, wide = admWide(app); // wide = 고칠 수 있음(센터 제한 관리는 보기만 — 서버 admWideOnly)
   return html`<div class="card" aria-label="공통면접질문"><div class="ch"><h3>공통면접질문</h3></div><div class="cb" style="display:grid;gap:10px">

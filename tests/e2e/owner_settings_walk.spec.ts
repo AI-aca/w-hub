@@ -94,7 +94,7 @@ test("관리 › 센터: 빈 이름 · 41자 · 겹치는 이름 · 순서 음�
     await clear(page); await d.getByRole("button", { name: "저장", exact: true }).click();
     const saw = await seen(page);
     note(step, `${name.length > 12 ? `${name.slice(0, 6)}…(${name.length}자)` : name} / 순서 ${sort}`, saw);
-    if (await d.isVisible()) { if (step.startsWith("겹침")) await shot(page, "01_센터_겹치는이름"); await d.getByRole("button", { name: "취소" }).click(); const q = page.getByRole("dialog", { name: "닫을까요?" }); if (await q.isVisible()) await q.getByRole("button").last().click(); await expect(d).toBeHidden(); }
+    if (await d.isVisible()) { if (step.startsWith("겹침")) await shot(page, "01_센터_겹치는이름"); await d.getByRole("button", { name: "취소" }).click(); const q = page.getByRole("dialog", { name: "닫을까요?" }); if (await q.isVisible()) await q.getByRole("button", { name: "버리고 닫기" }).click(); await expect(d).toBeHidden(); }
     return saw;
   };
   expect(await tryOne("빈 이름", "", "1")).toContain("센터 이름을 입력하세요.");

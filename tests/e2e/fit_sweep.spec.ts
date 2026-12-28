@@ -80,7 +80,9 @@ async function open(page: Page, href: string) {
   // 앞 화면에서 [+ 추가] 등을 눌러 고친 채로 떠나면 화면 안 확인 창(저장하지 않은 … 계속할까요?)이 뜬다 — 닫으면(취소) 앞 화면에 남아 그 뒤를 모두 앞 화면으로 잰다. 떠나기를 누른다
   await page.waitForTimeout(300);
   const leave = page.locator("dialog[open]").filter({ hasText: /저장하지 않은|사라집니다|계속할까요/ }).last();
-  if (await leave.count()) await leave.locator(".df .btn.pri").click({ timeout: 2000 }).catch(() => undefined);
+  // 쓴 글이 사라지는 물음은 [머무르기]가 주 단추라 [버리고 …]를 이름으로 누른다
+  const go = leave.locator(".df .btn", { hasText: /^버리고 / });
+  if (await leave.count()) await (await go.count() ? go : leave.locator(".df .btn.pri")).click({ timeout: 2000 }).catch(() => undefined);
   // 같은 틀이면 제목 칸이 그대로 남아 글만 바뀐다 — 제목이 바뀔 때까지(같은 제목인 화면도 있어 8초까지만) 기다린 뒤 잰다(바쁜 PC 에서 앞 화면을 재던 것)
   await page.waitForFunction((b) => (document.querySelector(".head .hrow>.title")?.textContent ?? "") !== b, before, { timeout: 8000 }).catch(() => undefined);
   await idle(page);

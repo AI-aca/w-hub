@@ -251,11 +251,11 @@ test("작업공간 B 모의면접 일정·공통과제: 조건 줄 입시 학년
   await yr.selectOption(far);
   const d = page.getByRole("dialog", { name: "학년도 바꾸기" });
   await expect(d).toContainText("저장하지 않은 공통과제가 있습니다");
-  await d.getByRole("button", { name: "취소" }).click();
+  await d.getByRole("button", { name: "머무르기" }).click();
   await expect(yr).toHaveValue("2028");
   await expect(asg.getByLabel("1번째 과제 이름")).toHaveValue("공통과제 1");
   await yr.selectOption(far);
-  await d.getByRole("button", { name: "확인" }).click();
+  await d.getByRole("button", { name: "버리고 열기" }).click();
   await expect(yr).toHaveValue(far);
   await expect(asg).toContainText(`${far}학년도 입시 공통과제가 없습니다`);
   await page.setViewportSize({ width: 390, height: 844 });

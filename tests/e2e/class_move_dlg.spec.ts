@@ -188,7 +188,7 @@ test("휴회 넣기(학생·반편성 [반 · 휴회]): 3-25 ~ 4-08 복귀 → 4
   await d.locator(".df").getByRole("button", { name: "닫기" }).click();
   // 넣지 못한 휴회가 칸에 남아 있으므로 먼저 묻는다 · [취소]면 그대로(12-28)
   const q = page.getByRole("dialog", { name: "닫을까요?" });
-  await q.getByRole("button", { name: "취소", exact: true }).click();
+  await q.getByRole("button", { name: "머무르기", exact: true }).click();
   await expect(d.getByLabel("휴회 복귀 날")).toHaveValue("2026-04-10");
   await d.locator(".df").getByRole("button", { name: "닫기" }).click();
   await q.getByRole("button", { name: "버리고 닫기" }).click();

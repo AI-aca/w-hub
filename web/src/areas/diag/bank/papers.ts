@@ -157,7 +157,7 @@ function paperDialog(app: App, p: Paper | null): void {
    *  고친 칸이 있으면 먼저 묻는다(확인 창은 겹쳐도 됨) */
   const changed = () => !!at && JSON.stringify(values()) !== JSON.stringify({ name: at.name.trim(), classification: at.classification, target_grade: (at.target_grade ?? "").trim(), time_limit_min: Number(at.time_limit_min) });
   const go = (close: () => void) => async (open: () => void) => {
-    if (changed() && !(await ask("시험지 창 닫기", "고친 내용을 저장하지 않았습니다. 저장하지 않고 시험지 창을 닫은 뒤 열까요?", "닫고 열기"))) return;
+    if (changed() && !(await ask("시험지 창 닫기", "고친 내용을 저장하지 않았습니다. 버리고 시험지 창을 닫은 뒤 열까요?", "버리고 열기"))) return;
     close();
     // 창을 닫으면 커서는 연 줄로 돌아간다. 그사이 목록이 다시 그려져 그 줄이 없어졌으면 본문에 떨어지므로 같은 시험지의 새 줄로 옮긴 뒤 연다 —
     //   다음 창(복사·되살리기·학생 기록 비우기)도 그 줄을 연 곳으로 적어 닫을 때 그리로 돌아온다(검수 Rv282 4).

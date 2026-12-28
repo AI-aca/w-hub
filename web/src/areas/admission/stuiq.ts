@@ -94,7 +94,7 @@ async function open(k: Kind, b: Basis = ""): Promise<void> {
   redraw();
 }
 async function close(): Promise<void> {
-  if (iqDirty() && !(await ask("창 닫기", "저장하지 않은 내용은 모두 사라집니다. 정말 창을 닫으시겠습니까?", "닫기"))) return;
+  if (iqDirty() && !(await ask("창 닫기", "저장하지 않은 내용은 모두 사라집니다. 정말 창을 닫으시겠습니까?", "버리고 닫기"))) return;
   Object.assign(Q, { kind: null, data: null, drafts: {}, st: "", stMsg: "", conflict: false, qchg: false }); redraw();
 }
 
@@ -157,7 +157,7 @@ async function refresh(): Promise<boolean> {
   try { Q.data = await sapi<Resp>("stuIqGet"); return true; } catch (e) { toast(errMsg(e), "bad"); return false; }
 }
 async function takeLatest(): Promise<void> {
-  if (iqDirty() && !(await ask("다시 불러오기", "먼저 저장된 답을 불러옵니다. 이 화면에서 고친 답(저장 안 됨)은 사라집니다. 불러오시겠습니까?", "불러오기"))) return;
+  if (iqDirty() && !(await ask("다시 불러오기", "먼저 저장된 답을 불러옵니다. 이 화면에서 고친 답(저장 안 됨)은 사라집니다. 불러오시겠습니까?", "버리고 불러오기"))) return;
   Q.busy = true; redraw();
   if (await refresh()) Object.assign(Q, { drafts: {}, conflict: false, st: "", stMsg: "" });
   Q.busy = false; redraw();

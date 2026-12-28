@@ -93,7 +93,7 @@ export const GENERAL_BY_MENU: Record<string, GuideTask[]> = {
     { id: "g-dialog", title: "창 열고 닫기", need: { area: MOCK, role: "editor" }, steps: [
       { text: "[+ 학생 넣기]처럼 창을 여는 단추를 누르면 화면 가운데에 창이 뜹니다. 창이 떠 있는 동안 뒤 화면은 멈춥니다.", clip: "g-dlg-1", go: mock("input") },
       { text: "창 안에서 고르거나 적습니다(예: [이름 검색] 칸에 이름을 쓰고 [검색]).", clip: "g-dlg-2", go: mock("input") },
-      { text: "창 머리 오른쪽 ✕·Esc·창 바깥을 누르면 닫힙니다. 고친 것이 있으면 먼저 묻고, [취소]를 누르면 창에 남습니다.", clip: "g-dlg-3", go: mock("input") },
+      { text: "창 머리 오른쪽 ✕·Esc·창 바깥을 누르면 닫힙니다. 고친 것이 있으면 먼저 묻고, [머무르기]를 누르면 창에 남습니다.", clip: "g-dlg-3", go: mock("input") },
       { text: "할 일을 마치면 아래 줄 오른쪽 단추(예: [N명 넣기])를 누릅니다.", clip: "g-dlg-4", go: mock("input") },
     ] },
   ],

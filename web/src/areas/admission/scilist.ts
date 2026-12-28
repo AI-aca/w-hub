@@ -207,7 +207,7 @@ export function editStudentBtn(app: App, r: Row, o: { dirty: () => boolean; clos
   if (!can(app, "students", "editor") || !studentEdit.open) return html`<a href=${href(app.ws, "students", r.student_id)}>학생</a> 화면에서 고칩니다.`;
   const go = async (btn: HTMLElement) => {
     if (o.f.busy) return;
-    if (o.dirty() && !await ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "버리고 닫기", "취소")) return;
+    if (o.dirty() && !await ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "버리고 닫기")) return;
     const at = location.hash.split("?")[0];
     o.f.busy = true; o.f.err = ""; o.redraw();
     await studentEdit.open?.(app, r.student_id, {

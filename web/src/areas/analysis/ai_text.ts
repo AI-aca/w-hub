@@ -103,7 +103,7 @@ function histPanel(p: TPage, list: Edit[]): TemplateResult {
 }
 
 async function move(i: number): Promise<void> {
-  if (T.dirty && !(await ask("저장하지 않은 고침", "이 쪽에서 고친 것을 저장하지 않았습니다. 버리고 다른 쪽으로 갈까요?", "버리고 가기", "돌아가기"))) { dlg?.redraw(); return; }
+  if (T.dirty && !(await ask("저장하지 않은 고침", "이 쪽에서 고친 것을 저장하지 않았습니다. 버리고 다른 쪽으로 갈까요?", "버리고 가기"))) { dlg?.redraw(); return; }
   pick(i); dlg?.redraw();
 }
 

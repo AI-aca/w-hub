@@ -164,7 +164,7 @@ test("(c-3) 409 뒤 최신 학생을 늦게 받아도(느린 PC) 창 안 글 하
   await page.keyboard.press("Escape");
   const q = page.getByRole("dialog", { name: "닫을까요?" });
   await expect(q).toContainText("고친 내용이 저장되지 않았습니다", { timeout: 1000 });
-  await q.getByRole("button", { name: "취소", exact: true }).click();
+  await q.getByRole("button", { name: "머무르기", exact: true }).click();
   await expect(d.getByRole("button", { name: "저장", exact: true }), "거절된 뒤에는 단추가 저장 중… 이 아님(받는 동안은 막힘)").toBeDisabled({ timeout: 1000 });
   await expect(box.getByRole("button", { name: "다시 불러오기" })).toBeVisible();
   await expect(page.locator("#net .net-band")).toHaveCount(0);

@@ -172,7 +172,7 @@ test("(5) 학생 리포트 총평 · 실행 계획: 거절돼도 쓴 글이 남�
   await expect(goal).toHaveValue("가상 목표 새 글");
   await d.getByRole("button", { name: "닫기" }).first().click();
   const ask = page.getByRole("dialog", { name: "닫을까요?" });
-  await ask.getByRole("button", { name: "취소" }).click();
+  await ask.getByRole("button", { name: "머무르기" }).click();
   await expect(sum, "취소하면 그대로").toHaveValue("가상 총평 새 글");
   await expect(savest(page)).toHaveText("저장 안 됨");
   a.on = b.on = false;

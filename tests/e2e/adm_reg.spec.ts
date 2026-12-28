@@ -150,7 +150,7 @@ test("118 입시 칸은 [한 명] 탭 · 입시 등록을 켰을 때만(끄면 �
   await reg.locator(".df").getByRole("button", { name: "취소" }).click();
   const ask = page.getByRole("dialog", { name: "닫을까요?" });
   await expect(ask).toBeVisible();
-  await ask.getByRole("button", { name: "취소" }).click();
+  await ask.getByRole("button", { name: "머무르기" }).click();
   await expect(box.getByLabel("과학고 지원학교"), "머무르면 쓴 칸 그대로").toHaveValue("가상닫기과고");
   // 학생 관리 권한은 있고 입시는 열람만: 입시 등록은 켤 수 있으나 입시 칸 대신 안내
   const p2 = await page.context().browser()!.newPage();

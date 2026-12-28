@@ -76,7 +76,7 @@ test("지시문(공용 표 + 고치기 창): 아직 없음 알림 · 답 모양 
   await page.keyboard.press("Escape");
   const leave = confirm(page, "닫을까요?");
   await expect(leave).toBeVisible();
-  await leave.getByRole("button", { name: "취소" }).click();
+  await leave.getByRole("button", { name: "머무르기" }).click();
   await expect(text).toHaveValue("가상 채점 지시 둘째 score");
   await save.click();
   await expect(page.getByText("저장했습니다(2판).")).toBeVisible();
