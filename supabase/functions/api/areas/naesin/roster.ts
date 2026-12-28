@@ -1,10 +1,9 @@
 // 성적 › 내신 › 이름 칸: 명부에서 학생 찾기 · 명부에 없는 학생 새로 만들기(5-B).
 // 원본은 이름 칸에 글자를 적고, 같은 학교의 옛 성적 이름을 후보로 보여 줬다(resultNames S-34, C-23). W-HUB 는 명부가 기준(D-03·D-04, X-04):
-//   후보 = 명부 학생(같은 센터·같은 학교 먼저), 이름 뒤 번호는 명부 name_no 만. 명부에 없으면 새 학생을 만든다(Q-08 ⑤ 추천: 입력 권한자 + 명부 입력 권한).
+//   후보 = 명부 학생(같은 센터·같은 학교 먼저), 이름 뒤 번호는 명부 name_no 만. 명부에 없으면 새 학생을 만든다(내신 입력 권한만으로 — 원장님 결정 2026-12-28).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { inCenters } from "../../lib/perm.ts";
-import { areaOpen } from "../../lib/area_open.ts";
+import { rosterReady } from "../../lib/new_student.ts";
 import { fail, str } from "../../lib/util.ts";
 import { naesinCenter, naesinExamOf, yearIn } from "../../lib/naesin_scope.ts";
 import type { Tx } from "../../lib/db.ts";
@@ -47,16 +46,13 @@ export default [
   }),
 
   defineAction({
-    // 명부에 없는 학생 새로 만들기: 성적 입력 권한 + 그 센터의 학생 명부 입력 권한(Q-08 ⑤). 센터 = 시험 센터, 학교 = 고른 학교.
+    // 명부에 없는 학생 새로 만들기: 내신 입력 권한(그 센터까지 — unitOf 가 봄). 센터 = 시험 센터, 학교 = 고른 학교.
     //   입학연도: 중학생은 그 학년도 기준 중1 입학 학년도(명부 규칙), 고등학생은 규칙이 정해지기 전이라 비움(Q-08 ④).
     //   이름 끝 1~2자리 숫자·(숫자)는 동명이인 번호로 나눈다(원본 C-10). 같은 센터에 같은 이름·번호가 있으면 만들지 않고 빈 번호를 권한다.
     name: "naesinStudentAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me, access }) => {
       const e = await unitOf(tx, ws, access!, b);
-      // 학생 명부 영역이 닫혀 있으면(원장 아님) 입력 권한이 있어도 막는다 — 학생 영역 액션과 같은 areaOpen(3차 점검 C-3)
-      const st = await areaOpen(tx, me, ws, "students", "editor");
-      if (!st) fail("명부에 학생을 새로 넣으려면 학생 명부 입력 권한이 필요합니다. 관리자에게 요청하세요.", 403, "forbidden");
-      if (!inCenters(st!, e.center_id)) fail("이 센터 학생 명부의 입력 권한이 없습니다.", 403, "forbidden");
+      await rosterReady(tx, me, ws); // 학생 명부 영역이 닫혀 있으면(원장 아님) 막는다(3차 점검 C-3)
       const sc = await schoolOf(tx, e.center_id, b.school_id);
       const g = gradeOf(b.grade_at, sc);
       const [name, no0] = splitName(str(b.name, 40));

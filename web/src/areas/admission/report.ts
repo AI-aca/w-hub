@@ -17,13 +17,13 @@ import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
-import { GATE_BLANK, gateOf, type Job, label, sch, type Stage, TERM_UP } from "./state";
+import { GATE_BLANK, gateOf, type Job, label, noTermList, sch, type Stage, TERM_UP } from "./state";
 import { askNote } from "./owner"; import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
 import { swapTo } from "./bigview";
-import { dgHead, dgStu, noPicDeep, TERM_CHECKS } from "./dgframe";
-import { cameBack, newSeen } from "../../shell/fresh";
+import { dgHead, dgStu, noPicDeep, TERM_CHECKS } from "./dgframe"; import { cameBack, newSeen } from "../../shell/fresh";
+import { basisPart, missBox, overallBox, type PaperItem } from "./dgbasis";
 
 export type Mode = "parent" | "teacher" | "admin";
 const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "선생님용", admin: "관리자용" };
@@ -47,7 +47,7 @@ interface Rep {
   advice: { summary: string; items: { no: number | null; title: string; right: string; advice: string; examples: string[] }[]; shortage: string[] } | null;
   roadmap: { kind: "new"; tasks: { what: string; term: string; how: string; why: string }[]; finalChecks: string[] }
     | { kind: "old"; terms: { term: string; focus: string; actions: Act[]; checks: string[] }[] } | { kind: "none" };
-  penalty: Record<"24" | "30", boolean>;
+  penalty: Record<"24" | "30", boolean>; overall: string; basis: PaperItem[];
 }
 interface Resp {
   student: { id: string; name: string; name_no: number; center_id: number | null; center?: string; school_name: string };
@@ -103,8 +103,8 @@ function dgPaper(app: App, d: Resp, mode: Mode): TemplateResult {
   return html`<div class=${`dg${par ? "" : " lock"}`}>
     ${a.owner_ask ? askNote() : nothing}${adm ? html`<div class="dg-warn">관리자 전용 보기 · 항목별 점수·배점 포함 · 학부모에게 제공하지 마세요</div>`
       : mode === "teacher" ? html`<div class="dg-warn">선생님용 보기 · 인쇄·PDF 불가 · 학부모에게 제공하지 마세요</div>` : nothing}
-    ${par ? nothing : html`${a.no_terms?.length ? html`<div class="dg-warn" aria-label="성적 누락 안내">${a.no_terms.join(" · ")} 성적이 생기부 파일에 없어 그 학기는 만점으로 셈했습니다</div>` : nothing}<div class="dg-pnote">선생님용·관리자용 화면은 인쇄할 수 없습니다. 학부모용 탭에서 인쇄해 주세요.</div>`}
-    ${pages(app, d.report, { name: label(s), school: s.school_name, center, center_id: s.center_id, stage: a.stage, did: a.id })}</div>`;
+    ${par ? nothing : html`${a.no_terms?.length ? html`<div class="dg-warn" aria-label="성적 누락 안내">${noTermList(a.no_terms)} 성적이 생기부 파일에 없어 그 학기는 만점으로 셈했습니다</div>` : nothing}<div class="dg-pnote">선생님용·관리자용 화면은 인쇄할 수 없습니다. 학부모용 탭에서 인쇄해 주세요.</div>`}
+    ${pages(app, d.report, { name: label(s), school: s.school_name, center, center_id: s.center_id, stage: a.stage, did: a.id, no_terms: par ? a.no_terms : [] })}</div>`;
 }
 
 export function reportMain(app: App, sid: string, did0: string, mode0: string): TemplateResult {
@@ -136,7 +136,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
 }
 
 /** 쪽들(원본 viewResult 의 section.page 들). 화면 시험이 원본과 글자를 대조한다 */
-function pages(app: App, r: Rep, w: { name: string; school: string; center: string; center_id: number | null; stage: Stage; did: number }): TemplateResult {
+function pages(app: App, r: Rep, w: { name: string; school: string; center: string; center_id: number | null; stage: Stage; did: number; no_terms?: string[] }): TemplateResult {
   const s = r.scores, g = r.gate, par = r.mode === "parent", adm = r.mode === "admin", blank = !!g && gateOf(g) === "blank"; // blank: 반영할 성적이 한 과목도 없으면 통과가 아니라 '성적 없음'
   // 3학년 1학기까지(생기부 전체, 항목 116 고칠 것 3): 남은 학기가 없다 — '남은 학기(…)'·'+0점' 대신 끝난 생기부라고 쓴다(원본에 없던 단계라 원본 글과 대조하지 않음)
   const fin = w.stage === "ALL";
@@ -222,7 +222,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
 
   return html`
     ${page(html`
-      ${dgStu(w.name, [[sch(w.school) || "학교 미입력"], [w.center], [`반영 학기 ${TERM_UP[w.stage]}`, true]])}
+      ${dgStu(w.name, [[sch(w.school) || "학교 미입력"], [w.center], [`반영 학기 ${TERM_UP[w.stage]}`, true]])}${missBox(w.no_terms)}
       ${g ? html`<div class="dg-sec t0">① 내신(성취도) 관문 <small>※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</small></div>` : nothing}
       ${gateHtml}
       <div class="dg-sec">② 생기부 총점 <small>내신 관문 통과 후 평가</small></div>
@@ -237,9 +237,9 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
       ${grp}`)}
     ${page(html`
       <div class="dg-sec t0">${par ? "④" : "⑤"} 총평</div>
-      ${adviceItems}
+      ${overallBox(r.overall)}${adviceItems}
       ${adm && adv && adv.shortage.length ? html`<p class="dg-muted" style="font-size:12.5px;margin-top:8px"><b>사례 부족 분류(관리자 전용):</b> ${adv.shortage.join(" · ")} — 합격 사례를 더 뽑으면 채워집니다.</p>` : nothing}`)}
-    ${rmPages}`;
+    ${rmPages}${r.basis.length ? page(basisPart(r.basis, par ? "⑥" : "⑦", AREA_KO, fin)) : nothing}`;
 }
 
 /** 원본 PDF: 서버가 10분짜리 주소를 만들면 새 창으로 연다(열람 기록은 서버가 남김) */
@@ -336,7 +336,7 @@ async function pdfBytes(): Promise<Uint8Array> {
         const sec = box.firstElementChild as HTMLElement, base = sec.getBoundingClientRect().top, total = Math.ceil(sec.getBoundingClientRect().height);
         const atoms: Element[] = [];
         collect(sec, atoms);
-        const T = atoms.filter((x) => !x.matches(".dg-pf")).map((x) => ({ t: x.getBoundingClientRect().top - base, h: x.matches(".dg-sec,.dg-sub") }));
+        const T = atoms.filter((x) => !x.matches(".dg-pf")).map((x) => ({ t: x.getBoundingClientRect().top - base, h: x.matches(".dg-sec,.dg-sub,.dg-bt") }));
         const cuts = [0];
         let y0 = 0;
         while (total - y0 > H + 30) {

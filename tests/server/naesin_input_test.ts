@@ -229,16 +229,16 @@ Deno.test({ name: "삭제·되살리기·변경 기록·되돌리기(최근부�
   eq((await W(T.vw, "naesinChanged", { id: E, since: "x" })).status, 400);
 }});
 
-Deno.test({ name: "명부 찾기·새 학생: 범위·같은 센터 먼저, 새 학생은 명부 입력 권한, 같은 이름은 빈 번호 권함, 중학생 입학연도", ...opts, fn: async () => {
+Deno.test({ name: "명부 찾기·새 학생: 범위·같은 센터 먼저, 새 학생은 내신 입력 권한, 같은 이름은 빈 번호 권함, 중학생 입학연도", ...opts, fn: async () => {
   eq((await W(T.vw, "naesinStudents", { id: E, q: "가" })).status, 403, "열람은 이름 칸 못 씀");
   eq(ok200(await W(T.ed, "naesinStudents", { id: E, q: "라" })).rows.map((r: J) => r.center), ["청라"], "전체 범위");
   eq(ok200(await W(T.sed, "naesinStudents", { id: E, q: "라" })).rows, [], "소라만 계정에는 다래 학생 안 보임");
   const g = ok200(await W(T.ed, "naesinStudents", { id: E, q: "가", school_id: SC.소라중 })).rows;
   eq([g[0].name, g[0].center, !!g[0].in_exam], ["가", "송도", true], "이 시험에 이미 있으면 표시");
   const nb = { id: E, name: "마", school_id: SC.소라중, grade_at: "중2" };
-  const f1 = await W(T.ed, "naesinStudentAdd", nb);
-  eq([f1.status, f1.json.code], [403, "forbidden"], "성적 입력만 있고 명부 입력 권한 없음");
-  eq((await W(T.edst, "naesinStudentAdd", { ...nb, id: E2, school_id: SC.다래중 })).status, 403, "명부 권한이 소라만인데 다래 시험");
+  eq(ok200(await W(T.ed, "naesinStudentAdd", { ...nb, name: "마내신" })).student.name, "마내신", "내신 입력 권한만으로 만듦(원장님 결정 2026-12-28)");
+  eq((await W(T.vw, "naesinStudentAdd", nb)).status, 403, "열람은 만들지 못함");
+  eq((await W(T.sed, "naesinStudentAdd", { ...nb, id: E2, school_id: SC.다래중 })).status, 403, "소라만 맡았는데 다래 시험");
   const s = ok200(await W(T.edst, "naesinStudentAdd", nb)).student;
   eq([s.name, s.name_no], ["마", 0]);
   const [st] = await sql`select center_id::int as c, school_name, entry_year from people.students where id = ${s.id}`;

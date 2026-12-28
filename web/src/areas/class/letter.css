@@ -19,7 +19,7 @@
 .snd-guide{min-width:220px}
 .snd-gh{width:40%}
 .snd-own{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-2)}
-@media screen and (max-width:1599px){
+@media screen and (max-width:1706px){
   .snd-guide{min-width:140px}
   .snd-rep table.t :is(th,td){padding-left:var(--sp-2);padding-right:var(--sp-2)}
   .snd-rep>.tbox{overflow-x:auto;max-width:100%}

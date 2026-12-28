@@ -181,7 +181,9 @@ export default [
       if (sc.length && b.confirm !== true) {
         fail(`${SUBJ_KO[s]} ${it.no}번 문항에 이미 넣은 점수가 ${sc.length}개 있습니다. 삭제하면 이 점수도 함께 삭제됩니다(바뀐 내역에 남습니다).`, 409, "has_scores");
       }
-      await setLog(tx, e.id, "item_delete", { s, no: it.no, area: it.area, max: it.max, after_no: i > 0 ? rows[i - 1].no : "", scores: sc.map((r) => ({ a: r.a, v: r.v })) }, null, me.email, { item_id: iid });
+      // logs = 이 문항의 기록 번호(지우면 기록의 문항 번호가 비므로 따로 적어 둠) — [점수 되돌리기]가 이 문항을 고른 시점의 점수로 되살리는 데 쓴다
+      const logs = (await tx`select id::int as id from assess.attempt_log where assessment_id = ${e.id} and item_id = ${iid} order by id`).map((l) => l.id as number);
+      await setLog(tx, e.id, "item_delete", { s, no: it.no, area: it.area, max: it.max, after_no: i > 0 ? rows[i - 1].no : "", scores: sc.map((r) => ({ a: r.a, v: r.v })), logs }, null, me.email, { item_id: iid });
       await tx`delete from assess.items where id = ${iid}`;
       const order = rows.filter((x) => x.id !== iid).map((x) => x.id);
       await writeSort(tx, "items", order);

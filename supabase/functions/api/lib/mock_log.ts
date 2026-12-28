@@ -75,7 +75,7 @@ function rowOut(r: Raw, adm: boolean, a: AreaAccess, own: OwnSubj[] | null) {
   } else if (f.startsWith("cutoff.")) {
     const k = f.slice(7) as CutField;
     kind_ko = af.p ? "커트라인 붙여넣기" : "커트라인 고치기"; field_ko = `커트라인 '${b.name}' ${CUT_FIELD_KO[k] ?? ""}`; before = shown(b.v); after = shown(af.v);
-  } else if (f === "item_add") { field_ko = `${subjKo(af.s)} ${af.no}번`; before = null; after = `${itemText(af)} (${place(af.after_no, "번")})`; }
+  } else if (f === "item_add") { if (af.back) kind_ko = "문항 되살리기"; field_ko = `${subjKo(af.s)} ${af.no}번`; before = null; after = `${itemText(af)} (${place(af.after_no, "번")})`; }
   else if (f === "item_delete") {
     field_ko = `${subjKo(b.s)} ${b.no}번`; after = null;
     before = `${itemText(b)} · 점수 ${Array.isArray(b.scores) ? b.scores.length : 0}칸`;
