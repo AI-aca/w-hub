@@ -154,7 +154,7 @@ export function studentMain(app: App): TemplateResult {
     <span class="note">${me.school} · ${me.grade >= 1 && me.grade <= 3 ? `지금 ${me.grade}학년` : `${me.entry}입학`} · ${N.subject}</span>
     <span class="sp"></span>${meUrl ? html`<a class="lnk" href=${meUrl}>학생 상세</a>` : nothing}</div>
     <div class="cb">${v.labels.length < MIN_TREND ? html`<p class="note" data-testid="nr-few" style="margin:0">${trendFew(v.labels.length)}</p>`
-      : lines(v.labels, [{ label: me.name, data: v.score }, { label: "같은 학교·학년 평균", data: v.avg, center: true }], "", true)}
+      : lines(v.labels, [...(v.subs.length ? v.subs : [{ label: me.name, data: v.score }]), { label: "같은 학교·학년 평균", data: v.avg, center: true }], "", true)}
       <div style="margin-top:12px">${personTable(v.cells, v.tones)}</div>
       <div style="margin-top:10px"><button class="btn sm" @click=${() => go("")}>← 학교 표로</button></div></div></div>`);
 }

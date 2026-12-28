@@ -2,10 +2,9 @@
 // 안쪽 탭마다 주소 키(옛 화면 키 그대로 — 옛 주소가 깨지지 않게)와 권한이 있다. 권한이 있는 탭만 보인다.
 import { href } from "../../shared/core/route";
 import type { App } from "../../shell/app";
-import { can } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { html, type TemplateResult } from "lit-html";
-import { S } from "./state";
+import { areaOn, S } from "./state";
 
 type Need = "viewer" | "editor" | "admin";
 export interface Inner { key: string; label: string; area: string; need: Need }
@@ -28,7 +27,7 @@ export const INNER: Record<"overview" | "timetable" | "plan" | "eval" | "setting
 };
 /** 이 사람이 볼 수 있는 안쪽 탭(화면 머리 3줄째) */
 export const innerTabs = (app: App, g: keyof typeof INNER): Tab[] =>
-  INNER[g].filter((t) => can(app, t.area, t.need)).map((t) => ({ key: t.key, label: t.label, href: href(app.ws, "class", String(S.termId), t.key) }));
+  INNER[g].filter((t) => areaOn(app, t.area, t.need)).map((t) => ({ key: t.key, label: t.label, href: href(app.ws, "class", String(S.termId), t.key) }));
 /** 보기 탭(조건 줄 맨 앞 — care.ts evalTabs 와 같은 꼴). 볼 수 있는 탭만 */
 export function viewTabs(app: App, g: keyof typeof INNER, cur: string): TemplateResult {
   return html`<div class="seg" role="tablist" aria-label="보기">${innerTabs(app, g).map((t) => html`<button role="tab" class=${t.key === cur ? "on" : ""}

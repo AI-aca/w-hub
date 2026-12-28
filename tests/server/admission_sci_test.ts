@@ -270,6 +270,12 @@ Deno.test({ name: "입학요강·기출: 올리기(비공개 저장소·서버�
   eq((await W(T.ad, "admMatUploadUrl", { kind: "nope", size: 10 })).json.error, "입학요강·기출 중에서 고르세요.");
   eq((await W(T.ad, "admMatAdd", { kind: "guide", path: u.path, file_name: "x.pdf" })).status, 404, "아직 올리지 않은 파일");
   eq((await real(u.url, { method: "PUT", body: pdf, headers: { "content-type": "application/pdf", "x-upsert": "false" } })).status, 200);
+  // 이름만 .pdf 인 파일은 등록하지 않는다(학생 화면 목록에 나오는데 열리지 않았다)
+  const n0 = store.files.get(`materials/${u.path}`)!;
+  store.files.set(`materials/${u.path}`, new TextEncoder().encode("가상 글 파일"));
+  const no = await W(T.ad, "admMatAdd", { kind: "guide", path: u.path, file_name: "x.pdf" });
+  eq([no.status, no.json.error, (await sql`select count(*)::int as n from admission.materials`)[0].n], [400, "올린 파일이 PDF가 아닙니다. PDF 파일을 다시 올려 주세요.", 0]);
+  store.files.set(`materials/${u.path}`, n0);
   eq((await W(T.ad, "admMatAdd", { kind: "exam", path: u.path, file_name: "x.pdf" })).status, 400, "종류와 위치가 다름");
   eq((await W(T.ad, "admMatAdd", { kind: "guide", path: "guide/../x.pdf", file_name: "x.pdf" })).status, 400, "서버가 만든 모양이 아닌 위치");
   const a = ok200(await W(T.ad, "admMatAdd", { kind: "guide", path: u.path, file_name: "2027 가상과고 입학요강.pdf", school: "가상과고" }));

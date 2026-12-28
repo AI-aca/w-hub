@@ -102,7 +102,7 @@ Deno.test({ name: "권한 조합 × 길: 그 영역의 입력 권한이 있으�
   eq([y.results[0].result, y.results[0].sci], ["saved", true]);
 }});
 
-Deno.test({ name: "열리는 것은 새 학생 만들기뿐: 고치기·보관·명단·이미 있는 학생의 입시 등록은 전과 같이 학생 권한", ...opts, fn: async () => {
+Deno.test({ name: "열리는 것은 새 학생 만들기뿐: 고치기·보관·명단·학생 화면의 입시 등록은 전과 같이 학생 권한", ...opts, fn: async () => {
   const [s] = await has("가상새1나칸"), [o] = await has("가상새4사칸");
   for (const k of ["nsn", "adm", "mock", "cls"]) {
     eq((await W(T[k], "studentSave", { id: s.id, ver: 1, name: "바뀐이름", center_id: C.A })).status, 403, `${k} 고치기`);
@@ -111,10 +111,7 @@ Deno.test({ name: "열리는 것은 새 학생 만들기뿐: 고치기·보관·
     eq((await W(T[k], "studentTrackSave", { student_id: s.id, school_year: 2030 })).status, 403, `${k} 입시 등록 카드`);
     eq((await W(T[k], "studentList")).status, 403, `${k} 명단`);
   }
-  // 이미 있는 학생: 입시에 등록하는 것은 막고, 고르기만 하는 것(모의고사 · 실전특강)은 아무것도 바꾸지 않고 번호만 돌려줌
-  const r = ok200(await W(T.adm, "studentBulkSave", { via: "admission", sci: true, school_year: 2029, rows: [{ key: "0", name: "가상", existing_id: o.id }] })).results[0];
-  eq([r.result, /학생 입력 권한/.test(r.message)], ["failed", true]);
-  eq((await sql`select count(*)::int as n from people.student_tracks where student_id = ${o.id}`)[0].n, 0);
+  // 이미 있는 학생을 고르기만 하는 것(모의고사 · 실전특강)은 아무것도 바꾸지 않고 번호만 돌려줌
   const before = await sql`select ver, updated_at from people.students where id = ${o.id}`;
   eq(ok200(await W(T.mock, "studentBulkSave", { via: "scores_mock", rows: [{ key: "0", name: "가상", existing_id: o.id }] })).results[0], { key: "0", result: "existing", id: o.id, sci: false });
   eq(await sql`select ver, updated_at from people.students where id = ${o.id}`, before);
@@ -138,4 +135,51 @@ Deno.test({ name: "같은 이름은 전처럼 묻고 번호를 붙임 · 누가 
   try { for (const [k, w] of [["nsn", 0], ["adm", 1], ["mock", 2], ["cls", 3]] as [string, number][]) eq((await WAYS[w][1](T[k], "가상닫힘", C.A)).status, 403, k); }
   finally { await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'students'`; }
   await race(["studentBulkSave"], { statuses: [200, 200], calls: [["mock", "scores_mock"], ["cls", "class"]].map(([k, via]) => () => add(k, via, { name: "가상동시" })), check: async () => eq((await has("가상동시")).length, 1) });
+}});
+
+Deno.test({ name: "이미 있는 학생을 입시 명단에: 입시 입력 권한만 있어도 맡은 센터 학생은 넣음 · 다른 센터 · 보관 · 고치기는 막음(권한 조합 여덟)", ...opts, fn: async () => {
+  const YR = 2031, mk = async (name: string, c: number, ws = "weiz") => (await sql`insert into people.students (workspace_id, name, center_id, school_name, student_phone, memo) values (${ws}, ${name}, ${c}, '가상있중', '010-0000-0000', '가상 메모') returning id::text as id`)[0].id as string;
+  const put = (k: string, id: string, x: J = {}, ws = "weiz") => W(T[k], "studentBulkSave", { via: "admission", sci: true, school_year: YR, rows: [{ key: "0", name: "가상", existing_id: id }], ...x }, ws);
+  const tracks = async (id: string) => (await sql`select school_year::int as y, status, created_by from people.student_tracks where student_id = ${id}`) as unknown as J[];
+  const okd = (r: { status: number; json: J }) => r.status === 200 && r.json.results[0].result === "existing" && r.json.results[0].sci === true;
+  const YES = ["adm", "admin"], line: string[] = [], seen: string[] = [], far = await mk("가상있던먼", C.B);
+  for (const [k] of PEOPLE) {
+    const id = await mk(`가상있던${k}`, C.A), v = await sql`select * from people.students where id = ${id}`, r = await put(k, id), yes = YES.includes(k);
+    eq([okd(r), (await tracks(id)).length], [yes, yes ? 1 : 0], `${k}: ${JSON.stringify(r.json)}`);
+    if (yes) eq((await tracks(id))[0], { y: YR, status: "active", created_by: `ns-${k}@test.kr` });
+    eq(await sql`select * from people.students where id = ${id}`, v, `${k}: 명부 줄은 그대로`);
+    line.push(yes ? "됨" : "안 됨");
+    // 고르는 명단: 되는 계정만, 맡은 센터 학생만, 고르는 데 쓰는 칸만
+    const l = await W(T[k], "studentList", { via: "admission" }), sees = yes || k === "far";
+    eq(l.status, sees ? 200 : 403, `${k} 명단`); seen.push(sees ? "됨" : "안 됨");
+    if (sees) {
+      eq([...new Set((l.json.rows as J[]).map((x) => x.center_id))], [k === "far" ? C.B : C.A], k);
+      eq(Object.keys(l.json.rows[0]).sort(), ["center_id", "entry_year", "id", "name", "name_no", "school_name", "status"]);
+    }
+    if (k !== "far") { eq(okd(await put(k, far)), false, `${k} 다른 센터`); eq((await tracks(far)).length, 0); }
+  }
+  console.log(["| 길 | " + PEOPLE.map((p) => p[1]).join(" | ") + " |", `| 이미 있는 학생을 입시 명단에 | ${line.join(" | ")} |`].join("\n"));
+  ok(okd(await put("far", far)), "다른 센터 입력 선생님은 자기 센터 학생은 넣음");
+  // 또 넣으면 그대로(두 줄이 되지 않음) · 끝낸 등록을 다시 열지 않음 · 보관한 학생 · 없는 번호 · 다른 작업공간 학생
+  const [a] = await sql`select id::text as id from people.students where name = '가상있던adm'`;
+  const again = ok200(await put("adm", a.id)).results[0]; eq([again.result, again.sci, (await tracks(a.id)).length], ["existing", false, 1]);
+  await sql`update people.student_tracks set status = 'done' where student_id = ${a.id}`;
+  eq([ok200(await put("adm", a.id)).results[0].sci, (await tracks(a.id))[0].status], [false, "done"]);
+  const arc = await mk("가상있던보관", C.A); await sql`update people.students set status = 'archived' where id = ${arc}`;
+  eq([okd(await put("adm", arc)), (await tracks(arc)).length], [false, 0]);
+  ok(!(ok200(await W(T.adm, "studentList", { via: "admission" })).rows as J[]).some((x) => x.id === arc), "보관한 학생은 명단에 없음");
+  const yb = await mk("가상있던비", C.Y, "yonsei");
+  for (const id of [yb, crypto.randomUUID(), "x"]) eq(okd(await put("adm", id)), false, id);
+  // 빼기(끝냄) · 다시 관리 · 보관 · 이름 고치기는 그대로 막힘. via 없이는 명단도 등록도 안 됨
+  for (const [act, b] of [["studentTrackSave", { student_id: a.id, school_year: YR, status: "done", ver: 1 }], ["studentTrackSave", { student_id: a.id, school_year: YR, status: "active", ver: 1 }], ["studentArchive", { id: a.id, ver: 1 }],
+    ["studentSave", { id: a.id, ver: 1, name: "바뀜", center_id: C.A }], ["studentList", {}], ["studentBulkSave", { sci: true, school_year: YR, rows: [{ key: "0", name: "가상", existing_id: a.id }] }]] as [string, J][]) eq((await W(T.adm, act, b)).status, 403, act);
+  // 작업공간 B
+  ok(okd(await put("yadm", yb, {}, "yonsei"))); eq((await tracks(yb)).length, 1);
+  // 학생 입력(센터 A) + 입시 입력(센터 B): 입시에서 맡은 센터 학생만 · 학생 관리(A) + 입시 입력(B): 둘 다
+  for (const [k, role, can] of [["mix", "editor", [C.B]], ["mixa", "admin", [C.A, C.B]]] as [string, string, number[]][]) {
+    ok200(await W(T.owner, "userSave", { email: `ns-${k}@test.kr`, name: k, status: "approved", memberships: [{ workspace_id: "weiz", area: "students", role, center_ids: [C.A] }, { workspace_id: "weiz", area: "admission", role: "editor", center_ids: [C.B] }] }));
+    T[k] = await login(`ns-${k}@test.kr`);
+    for (const c of [C.A, C.B]) eq(okd(await put(k, await mk(`가상섞임${k}${c}`, c))), can.includes(c), `${k} ${c}`);
+    eq([...new Set((ok200(await W(T[k], "studentList", { via: "admission" })).rows as J[]).map((x) => x.center_id as number))].sort((x, y) => x - y), [...can].sort((x, y) => x - y), k);
+  }
 }});
