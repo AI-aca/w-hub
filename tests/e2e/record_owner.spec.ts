@@ -267,6 +267,7 @@ test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서�
   await expect(br.getByRole("checkbox"), "일괄 표에서도 고를 수 있음").toBeEnabled({ timeout: 30_000 });
   await br.scrollIntoViewIfNeeded();
   await shot(page, "36_학교_맞음뒤_일괄표");
+  await expect(br, "아래 진단 표에도 누른 사람의 이름").toContainText("원장 확인(맞음)");
   // 위 올리기 표의 줄도 풀려 있음(단추 없음, 세는 글도 맞음)
   await expect(up).toContainText("원장 확인(맞음)");
   await expect(up).toContainText("완료");
