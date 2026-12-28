@@ -80,7 +80,7 @@ function apply(kind: Kind, row: number, r: Res): void {
   const s = M.sheet;
   if (!s) return;
   if (kind === "exam" && r.exam) {
-    s.exam = r.exam; dropCalc(s);
+    s.exam = { ...r.exam, ver: s.exam.ver, revs: s.exam.revs }; dropCalc(s); // 번호는 아래 myVer 로만: 그사이 다른 분이 올린 번호까지 따라가면 그분의 값을 받지 않는다
     // 조건 줄 시험 칸·시험 목록도 바로 맞춘다(목록은 다음 받기 전까지 옛 값)
     const row = M.list?.find((x) => x.id === r.exam!.id);
     if (row) Object.assign(row, { title: r.exam.title, date: r.exam.date || null, in_mock_total: r.exam.in_mock_total, school_year: r.exam.school_year, round: r.exam.round });

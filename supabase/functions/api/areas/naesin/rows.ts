@@ -55,10 +55,10 @@ export default [
       const r = await lockRow(tx, e.id, b.attempt_id);
       if (r.deleted) return { ok: true, conflict: true, deleted: true, row: r, rev: e.rev };
       const want = wantCmp(f, b.value), now = rowCmp(r, f);
-      if (want === now) return { ok: true, row: r, rev: e.rev };
+      if (want === now) return { ok: true, row: r }; // 올린 것이 없으면 번호를 주지 않는다: 다른 분이 올린 번호를 화면이 제 것으로 따라가 그분의 값을 받지 않는다
       if (cmpVal(f, b.from == null ? null : (f === "score" && String(b.from).trim() === "" ? null : b.from)) !== now) return { ok: true, conflict: true, row: r, rev: e.rev };
       const out = await applyCell(tx, ws, e, access!, r, f, b.value, me.email);
-      const rev = out.changed ? await bump(tx, e.id, me.email) : e.rev;
+      const rev = out.changed ? await bump(tx, e.id, me.email) : undefined;
       return { ok: true, row: out.row, rev };
     },
   }),
@@ -138,7 +138,7 @@ export default [
     run: async ({ tx, ws, body: b, me, access }) => {
       const e = await naesinExamOf(tx, ws, access!, b.id, true);
       const r = await lockRow(tx, e.id, b.attempt_id);
-      if (r.deleted) return { ok: true, rev: e.rev };
+      if (r.deleted) return { ok: true };
       await tx`update assess.attempts set deleted_at = now(), deleted_by = ${me.email}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${r.id}`;
       await logRow(tx, e.id, r.id, "delete", "", { deleted: false }, { deleted: true }, me.email);
       return { ok: true, rev: await bump(tx, e.id, me.email) };
@@ -151,7 +151,7 @@ export default [
     run: async ({ tx, ws, body: b, me, access }) => {
       const e = await naesinExamOf(tx, ws, access!, b.id, true);
       const r = await lockRow(tx, e.id, b.attempt_id);
-      if (!r.deleted) return { ok: true, row: r, rev: e.rev };
+      if (!r.deleted) return { ok: true, row: r };
       const d = await sameRow(tx, e.id, r, r.id);
       if (d) fail(`${label(d)} 줄이 그사이 새로 생겨 되살릴 수 없습니다. 그 줄을 쓰세요.`, 409, "dup_row");
       await tx`update assess.attempts set deleted_at = null, deleted_by = '', ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${r.id}`;

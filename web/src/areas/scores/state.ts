@@ -102,20 +102,42 @@ const sheetOf = (r: Changed): Sheet => ({ exam: r.exam!, items: r.items!, cutoff
 export async function loadSheet(app: App, id: number, keep = false): Promise<void> {
   M.loadingId = id;
   const t = G.begin();
-  if (!keep) { M.sheet = null; M.sheetErr = ""; }
+  if (!keep) { M.sheet = null; M.sheetErr = ""; M.fresh = ""; } // 앞 시험의 '다른 분이 …'가 다른 시험에 남아 보이지 않게
   try {
     const r = await api<Changed>("mockChanged", { id });
     const f = t.fresh(keep && !!M.sheet); // 받는 사이 내 저장이 끼었으면 이 응답은 옛 값일 수 있음 → 버리고 다시(저장 중이면 저장이 끝난 뒤)
     if (f === "stale" || M.loadingId !== id) return;
     if (f === "later") { void loadSheet(app, id, true); return; }
-    M.sheet = sheetOf(r); M.at = r.at; M.id = id; M.sheetErr = "";
+    M.sheet = sheetOf(r); M.at = r.at; M.id = id; M.sheetErr = ""; owed = false;
   } catch (e) { if (t.fresh(false) === "use" && M.loadingId === id) M.sheetErr = errMsg(e); }
   watch(app, id); // 다시 그리기 전에 켬: 그리기는 바로 돌아 ensureWatch 가 '멈춤'으로 보고 한 번 더 받던 것을 막음(내신 state.ts 와 같음)
   app.redraw();
 }
 
-/** 다른 분이 바꾼 줄만 받아 합친다(mockChanged). 문항 줄이 바뀐 경우 등은 서버가 시험 한 장 전체를 준다(full). 늦은 응답은 loadSheet 와 같은 규칙으로 버린다 */
-export async function syncSheet(app: App, id: number): Promise<void> {
+const FRESH = "다른 분이 입력한 내용을 반영했습니다";
+/** 보내는 중이거나 답을 못 받아 보관한 내 칸의 글(열쇠 = 시험:응시 줄:문항, 학년은 grade). input_save.ts 가 넣는다 */
+let heldOf: (key: string) => string | undefined = () => undefined;
+export const onHeld = (f: typeof heldOf): void => { heldOf = f; };
+/** 내 저장 가운데 바뀐 값을 화면 자료에 스스로 얹지 않는 것(설정 · 되돌리기 등)이 있어, 다음에 받는 자료에 내 것이 섞여 있음 */
+let owed = false;
+const bare = (e: Exam): string => JSON.stringify({ ...e, ver: 0, revs: 0, updated_at: "", updated_by: "", updated_by_name: "" });
+/** 받은 시험(n)에 화면(o)과 다른 값이 있는지. 내가 저장한 값은 이미 화면에 있으므로 다르면 다른 분이 바꾼 것이다 —
+ *  변경 번호만 보고 알리면, 확인이 내 저장의 답보다 먼저 돌아왔을 때 내 저장을 남이 한 일로 알렸다. 답을 못 받은 내 칸은 값이 내가 쓴 것과 같으면 내 것 */
+function othersIn(o: Sheet, n: Sheet): boolean {
+  if (o === n) return false;
+  if (bare(o.exam) !== bare(n.exam) || JSON.stringify([o.items, o.cutoffs]) !== JSON.stringify([n.items, n.cutoffs]) || o.takers.length !== n.takers.length) return true;
+  const was = new Map(o.takers.map((t) => [t.id, t])), id = o.exam.id;
+  const mine = (t: Taker, k: number | string | null, v: Num | string): boolean => { const raw = heldOf(`${id}:${t.id}:${k}`); return raw != null && (typeof v === "number" ? Math.round(Number(raw) * 10) / 10 === v : raw === (v ?? "")); };
+  return n.takers.some((t) => {
+    const a = was.get(t.id);
+    if (!a || a.name !== t.name || a.name_no !== t.name_no || a.center !== t.center || (a.grade !== t.grade && !mine(t, "grade", t.grade))) return true;
+    return (["math", "sci"] as const).some((sb) => { const x = sb === "math" ? a.m : a.s; return (sb === "math" ? t.m : t.s).some((v, i) => (v ?? null) !== (x[i] ?? null) && !mine(t, n.items[sb][i]?.id ?? null, v)); });
+  });
+}
+
+/** 다른 분이 바꾼 줄만 받아 합친다(mockChanged). 문항 줄이 바뀐 경우 등은 서버가 시험 한 장 전체를 준다(full). 늦은 응답은 loadSheet 와 같은 규칙으로 버린다.
+ *  tell = 다른 분이 바꾼 것이 있으면 화면에 알린다(5초 확인 · 내 저장이 끝난 뒤 미뤄 둔 받기) */
+export async function syncSheet(app: App, id: number, tell = false): Promise<void> {
   const s0 = M.sheet;
   if (!s0 || M.id !== id || !M.at) { await loadSheet(app, id, true); return; }
   const t = G.begin();
@@ -123,7 +145,7 @@ export async function syncSheet(app: App, id: number): Promise<void> {
   try { r = await api<Changed>("mockChanged", { id, since: M.at, ver: s0.exam.ver }); } catch { return; }
   const f = t.fresh(true);
   if (f === "stale" || M.id !== id || !M.sheet) return;
-  if (f === "later") { void syncSheet(app, id); return; }
+  if (f === "later") { void syncSheet(app, id, tell); return; }
   const s = M.sheet;
   if (r.full) M.sheet = sheetOf(r);
   else {
@@ -132,12 +154,16 @@ export async function syncSheet(app: App, id: number): Promise<void> {
     M.sheet = r.exam ? { exam: r.exam, items: r.items ?? s.items, cutoffs: r.cutoffs ?? s.cutoffs, takers, own: r.own } : { ...s, exam: { ...s.exam, revs: r.revs ?? s.exam.revs }, takers, own: r.own };
   }
   M.at = r.at;
+  if (tell && !owed && othersIn(s, M.sheet)) M.fresh = FRESH;
+  owed = false;
   app.redraw();
 }
 
-/** 내 저장(칸·붙여넣기·학년·설정)을 감싼다: 저장 번호를 올리고, 끝난 뒤 미뤄 둔 다시 받기를 한다 */
-export async function saving<T>(app: App, fn: () => Promise<T>): Promise<T> {
-  return await G.saving(fn, () => { if (M.id) void syncSheet(app, M.id); });
+/** 내 저장(칸·붙여넣기·학년·설정)을 감싼다: 저장 번호를 올리고, 끝난 뒤 미뤄 둔 다시 받기를 한다.
+ *  put = 부른 쪽이 답의 값을 곧바로 화면 자료에 얹는 저장(점수 · 학년 · 붙여넣기). 아니면 다음에 받는 자료에 내 것이 섞인다(owed) */
+export async function saving<T>(app: App, fn: () => Promise<T>, put = false): Promise<T> {
+  if (!put) owed = true;
+  return await G.saving(fn, () => { if (M.id) void syncSheet(app, M.id, true); });
 }
 
 /** 화면에 들어올 때마다: 이 시험의 5초 확인이 멈춰 있으면(다른 메뉴에 다녀옴) 새로 받고 다시 켠다 */
@@ -156,7 +182,8 @@ function watch(app: App, id: number): void {
     const changed = !!s && (r.ver !== s.exam.ver || r.revs.math !== s.exam.revs.math || r.revs.sci !== s.exam.revs.sci);
     const vChanged = r.viewers.join() !== M.viewers.join();
     M.viewers = r.viewers;
-    if (changed) { M.fresh = "다른 분이 입력한 내용을 반영했습니다"; await syncSheet(app, id); return true; }
+    if (changed) { await syncSheet(app, id, true); return true; } // 알릴지는 받은 값을 보고 정한다
+    if (s && !busy()) owed = false; // 화면이 서버와 같은 판
     if (vChanged) app.redraw();
     return true;
   });

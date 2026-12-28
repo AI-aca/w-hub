@@ -25,6 +25,11 @@ const T = {
   year: 0, loading: false, data: null as TExam[] | null, sheets: [] as Sheet[], students: [] as Stu[], grade: new Map<string, string>(), err: "", stamp: "", fresh: false,
   stop: null as null | (() => void), metric: "conv",
 };
+/** 그사이 바뀐 시험이 모두 내가 고친 것인가(점수를 넣고 곧바로 이 화면을 열면, 늦게 끝난 내 저장을 남이 한 일로 알렸다) */
+const onlyMine = (rows: ExamRow[], year: number, was: string, me: string): boolean => {
+  const had = new Set(was.split("|")), now = rows.filter((e) => e.school_year === year);
+  return now.length === had.size && now.every((e) => had.has(stampOf([e], year)) || e.updated_by === me);
+};
 const stampOf = (rows: ExamRow[], year: number) => rows.filter((e) => e.school_year === year).map((e) => `${e.id}:${e.updated_at}:${e.takers}`).join("|");
 const nameOf = (p: Stu) => p.name + (p.name_no > 0 ? String(p.name_no) : "");
 
@@ -56,8 +61,10 @@ function watch(app: App, year: number): void { // 로그아웃 때 멈춤은 sha
   T.stop?.();
   T.stop = every(10000, async () => {
     if (T.year !== year || !(parseRoute().menu === "mock" && parseRoute().parts[1] === "trend")) { T.stop = null; return false; }
-    const s = stampOf((await api<{ rows: ExamRow[] }>("mockList")).rows, year);
-    if (s !== T.stamp && !T.fresh) { T.fresh = true; app.redraw(); }
+    const rows = (await api<{ rows: ExamRow[] }>("mockList")).rows;
+    if (stampOf(rows, year) === T.stamp || T.fresh || T.loading) return true;
+    if (onlyMine(rows, year, T.stamp, app.me.user.email)) { void load(app, year, true); return false; } // 묻지 않고 새로 받는다(load 가 확인을 다시 켬)
+    T.fresh = true; app.redraw();
     return true;
   });
 }
