@@ -28,7 +28,7 @@ export default [
       const c = (await cutRows(tx, e.id)).find((x) => x.id === cid);
       if (!c) return { ok: true, conflict: true, deleted: true, cutoff: null, ver: e.ver };
       const want = cutWant(f, b.value, c);
-      if (sameVal(f, want, c[f])) return { ok: true, value: c[f], cutoff: c, ver: e.ver };
+      if (sameVal(f, want, c[f])) return { ok: true, value: c[f], cutoff: c };
       if (!sameVal(f, fromOf(f, b.from), c[f])) return { ok: true, conflict: true, value: c[f], cutoff: c, ver: e.ver };
       const next = await putCut(tx, e.id, c, f, want, me.email);
       return { ok: true, value: want, cutoff: next, ver: await bumpExam(tx, e.id, me.email) };

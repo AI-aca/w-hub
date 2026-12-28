@@ -28,6 +28,7 @@ test.beforeAll(async () => {
     S[k] = (await call("mockCreate", { school_year: 2026, round, title: `가상 확인 모의 ${round}` })).id;
     const g = await call("mockGet", { id: S[k] });
     await call("mockItemAdd", { id: S[k], subject: "math", items: [1, 2, 3].map((n) => ({ no: String(n), area: g.exam.areas.math[0], max: 10 })) });
+    if (k === "e2") await call("mockItemAdd", { id: S[k], subject: "sci", items: [1, 2].map((n) => ({ no: String(n), area: g.exam.areas.sci[0], max: 10 })) });
     await call("mockTakerAdd", { id: S[k], student_ids: ids });
   }
   S.cid = ((await call("me")).centers as J[]).find((c) => c.workspace_id === "weiz")!.id;
@@ -108,6 +109,60 @@ test("모의고사: 답을 기다리는 사이 다른 분이 다른 칸을 바�
   await c.focus(); await c.fill("5"); await otherPuts(S.e2, "가상두리", 1, 1); await c.press("Tab");
   const d = page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" }); await expect(d).toBeVisible();
   await d.getByRole("button", { name: /그대로 두기$/ }).click(); await expect(c).toHaveValue("1");
+});
+
+/** 5초 확인을 세워 둔다(그사이 다른 분의 저장과 내 저장을 끼움). 돌려준 함수로 놓음 */
+async function holdRev(page: Page): Promise<() => void> {
+  let go = () => {}; const gate = new Promise<void>((f) => { go = f; });
+  await page.route(API, async (r) => { if ((r.request().postDataJSON() as J)?.action === "mockRev") await gate; return r.fallback(); });
+  return go;
+}
+
+test("모의고사: 다른 분이 다른 과목을 고친 바로 뒤 내가 저장해도 그분의 값이 옴(내 저장의 답에 든 번호를 따라가 값을 건너뛰던 것 — 틀126)", async ({ page }) => {
+  await openAs(page, ME, `/#/weiz/mock/${S.e2}/input?v=all`, 60_000);
+  const mine = cell(page, "가상하나", 2), sci = page.getByLabel("가상세찬 과학 2번");
+  await expect(sci).toHaveValue("", { timeout: 60_000 });
+  const go = await holdRev(page), g = await call("mockGet", { id: S.e2 }), t = (g.takers as J[]).find((x) => x.name === "가상세찬")!;
+  await page.waitForTimeout(1000); // 앞서 떠난 확인이 끝남
+  await call("mockCell", { id: S.e2, attempt_id: t.id, item_id: g.items.sci[1].id, value: 6, from: null }, S.other);
+  await mine.fill("4"); await mine.press("Tab");
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  await expect(sci).toHaveValue(""); go();
+  await expect(sci).toHaveValue("6"); await expect(said(page)).toBeVisible();
+  await expect(mine).toHaveValue("4");
+});
+
+test("모의고사: 내 수학 저장이 도는 사이 다른 분이 과학 칸을 저장해도 그분의 값이 옴(틀126)", async ({ page }) => {
+  await openAs(page, ME, `/#/weiz/mock/${S.e2}/input?v=all`, 60_000);
+  const mine = cell(page, "가상두리", 2), sci = page.getByLabel("가상하나 과학 1번");
+  await expect(sci).toHaveValue("", { timeout: 60_000 });
+  const go = await holdRev(page), g = await call("mockGet", { id: S.e2 }), t = (g.takers as J[]).find((x) => x.name === "가상하나")!;
+  // 내 저장의 요청이 서버에 닿기 전에 붙잡아 두고, 그사이 다른 분의 저장을 끝낸다
+  let send = () => {}, sent = 0; const gate = new Promise<void>((f) => { send = f; });
+  await page.route(API, async (r) => { if ((r.request().postDataJSON() as J)?.action === "mockCell") { sent++; await gate; } return r.fallback(); });
+  await page.waitForTimeout(1000); // 앞서 떠난 확인이 끝남
+  await mine.fill("3"); await mine.press("Tab");
+  await expect.poll(() => sent).toBe(1);
+  await call("mockCell", { id: S.e2, attempt_id: t.id, item_id: g.items.sci[0].id, value: 5, from: null }, S.other);
+  send();
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  await expect(sci).toHaveValue(""); go();
+  await expect(sci).toHaveValue("5"); await expect(said(page)).toBeVisible();
+  await expect(mine).toHaveValue("3");
+});
+
+test("모의고사 시험 설정: 다른 분이 커트라인을 넣은 바로 뒤 내가 메모를 저장해도 그 줄이 옴", async ({ page }) => {
+  await openAs(page, ME, `/#/weiz/mock/${S.e2}/settings`, 60_000);
+  const memo = page.getByRole("textbox", { name: "메모", exact: true }), cut = page.locator("table.mk-cut");
+  await expect(memo).toBeVisible({ timeout: 60_000 });
+  const go = await holdRev(page), has = () => cut.locator("input").evaluateAll((a) => a.some((x) => (x as HTMLInputElement).value === "가상 커트"));
+  await page.waitForTimeout(1000);
+  await call("mockCutoffAdd", { id: S.e2, rows: [{ name: "가상 커트", math: 10, sci: 5 }] });
+  await memo.fill("가상 메모"); await memo.blur();
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  expect(await has()).toBe(false); go();
+  await expect.poll(has, { timeout: 25_000 }).toBe(true);
+  await expect(memo).toHaveValue("가상 메모");
 });
 
 test("내신 성적 입력: 내 저장과 변경 확인이 엇갈려도 글이 없음 · 다른 분이 바꾸면 알리고 반영", async ({ page }) => {
