@@ -12,6 +12,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { courseOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { mustOwn, same, teacherScope } from "../../lib/class_change.ts";
 import { fail, numIn, str, strIn, uuidIn } from "../../lib/util.ts";
+import { GUIDE_DEF, GUIDE_MAX, guideSlots, guideTexts } from "../../lib/send_guide.ts";
 
 /** 수업 계획서 칸: 화면 이름 · 저장 한도(권장 글자 수의 두 배 — 권장은 화면에서 보여 줌) */
 export const SYL_FIELDS = { goal: ["목표는", 140], content: ["내용은", 260], diff: ["정규 수업과 다른 점은", 260], summary: ["안내장 요약은", 160] } as const;
@@ -28,7 +29,7 @@ async function subjectOf(tx: Tx, courseId: number, id: unknown): Promise<{ id: n
 
 /** 발송 기록 목록(한 학기 · 한 종류) — 리포트 화면도 이것을 쓴다 */
 export async function sendsOf(tx: Tx, termId: number, kind: "report" | "letter") {
-  return await tx`select s.student_id::text as student_id, s.k, s.sent_on::text as sent_on, coalesce(u.name, '') as sent_by, s.note, s.ver
+  return await tx`select s.student_id::text as student_id, s.k, s.sent_on::text as sent_on, coalesce(u.name, '') as sent_by, s.note, s.guide, s.ver
                   from class.sends s left join core.users u on u.email = s.sent_by where s.term_id = ${termId} and s.kind = ${kind} order by s.student_id, s.k`;
 }
 
@@ -55,6 +56,7 @@ export default [
         ok: true, admin: isAdmin(me, access),
         subjects: subs.map((s) => ({ ...s, can: editor && (!sc || mineSub.has(s.id as number)) })),
         texts: Object.fromEntries(PARTS.map((p) => { const r = texts.find((x) => x.part === p); return [p, { body: r ? String(r.body) : "", ver: r ? Number(r.ver) : 0 }]; })),
+        guide: await guideTexts(tx, t.course_id, t.id),
         sends: await sendsOf(tx, t.id, "letter"),
       };
     },
@@ -112,7 +114,31 @@ export default [
     },
   }),
 
-  /** 발송 기록 칸 하나: { term_id, student_id, kind, k, field: sent_on | note, value, from }. 보낸 날을 넣으면 보낸 사람 = 이 계정, 비우면 보낸 사람도 비움 */
+  /** 리포트 자동 안내 문구의 틀 하나(admin, 0050): { course_id, term_id(없으면 과정 틀), value, from }. 빈 글 = 과정 틀은 처음 문구로, 학기 틀은 과정 틀을 따르게(줄을 없앤다) */
+  defineAction({
+    name: "guideTextSave", who: { area: "class", need: "editor" },
+    run: async ({ tx, ws, body, me, access }) => {
+      if (!isAdmin(me, access)) fail("안내 문구 틀은 부원장 · 원장만 고칩니다.", 403, "forbidden");
+      const cid = await courseOf(tx, ws, body.course_id), t = body.term_id ? await termOf(tx, ws, body.term_id) : null;
+      if (t && t.course_id !== cid) fail("이 과정의 학기가 아닙니다.", 404, "not_found");
+      const base = t ? "" : GUIDE_DEF, tid = t?.id ?? null;
+      await tx`select pg_advisory_xact_lock(hashtext(${`class-guide|${cid}|${tid ?? 0}`}))`;
+      const [cur] = await tx`select id, body, ver from class.guide_texts where course_id = ${cid} and term_id is not distinct from ${tid}::bigint`;
+      const now = cur ? String(cur.body) : base;
+      const val = strIn(body.value, GUIDE_MAX, "안내 문구 틀은", now) || base;
+      if (same(now, val)) return { ok: true, ver: Number(cur?.ver ?? 0), value: now };
+      if ("from" in body && !same(now, str(body.from, Infinity))) return { ok: true, conflict: true, value: now, ver: Number(cur?.ver ?? 0) };
+      guideSlots(val);
+      if (val === base) await tx`delete from class.guide_texts where id = ${cur.id}`;
+      else if (cur) await tx`update class.guide_texts set body = ${val}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${cur.id}`;
+      else await tx`insert into class.guide_texts (course_id, term_id, body, updated_by) values (${cid}, ${tid}, ${val}, ${me.email})`;
+      await log(tx, me.email, "안내 문구 틀 저장", { course_id: cid, term_id: tid, from: now, to: val }, ws, "class");
+      return { ok: true, ver: Number(cur?.ver ?? 0) + 1, value: val };
+    },
+  }),
+
+  /** 발송 기록 칸 하나: { term_id, student_id, kind, k, field: sent_on | note | guide(안내 문구, 0050), value, from }. 보낸 날을 넣으면 보낸 사람 = 이 계정, 비우면 보낸 사람도 비움.
+   *  guide 는 null 이 자동 문구(틀을 채운 글), 글(빈 글도)이 손으로 고친 글: value null = 자동으로 되돌림, from null = 자동이던 줄 */
   defineAction({
     name: "sendSave", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
@@ -124,9 +150,18 @@ export default [
       const [e] = await tx`select 1 from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!e) fail("이 과정의 학생이 아닙니다.");
       const f = String(body.field ?? "");
-      if (f !== "sent_on" && f !== "note") fail("보낸 날 · 메모 칸만 고칠 수 있습니다.");
+      if (f !== "sent_on" && f !== "note" && f !== "guide") fail("보낸 날 · 메모 · 안내 문구 칸만 고칠 수 있습니다.");
       await tx`select pg_advisory_xact_lock(hashtext(${`class-send|${t.id}|${sid}|${kind}|${k}`}))`;
-      const [cur] = await tx`select sent_on::text as sent_on, note, ver from class.sends where term_id = ${t.id} and student_id = ${sid} and kind = ${kind} and k = ${k}`;
+      const [cur] = await tx`select sent_on::text as sent_on, note, guide, ver from class.sends where term_id = ${t.id} and student_id = ${sid} and kind = ${kind} and k = ${k}`;
+      if (f === "guide") {
+        const old = (cur?.guide ?? null) as string | null, next = body.value == null ? null : strIn(body.value, 1000, "안내 문구는", old);
+        if (old === next) return { ok: true, ver: Number(cur?.ver ?? 0), value: old };
+        if ("from" in body && old !== (body.from == null ? null : str(body.from, Infinity))) return { ok: true, conflict: true, value: old, ver: Number(cur?.ver ?? 0) };
+        const [x] = await tx`insert into class.sends ${tx({ term_id: t.id, student_id: sid, kind, k, guide: next, updated_by: me.email })}
+                             on conflict (term_id, student_id, kind, k) do update set guide = excluded.guide, ver = class.sends.ver + 1, updated_at = now(), updated_by = excluded.updated_by returning ver`;
+        await log(tx, me.email, next === null ? "안내 문구 자동으로 되돌림" : "안내 문구 고침", { term_id: t.id, k, field: f }, ws, "class");
+        return { ok: true, ver: Number(x.ver), value: next };
+      }
       const now = cur ? String(cur[f] ?? "") : "";
       const val = f === "note" ? strIn(body.value, 200, "메모는", now) : body.value ? ymdDate(body.value) : "";
       if (same(now, val)) return { ok: true, ver: Number(cur?.ver ?? 0), value: now };

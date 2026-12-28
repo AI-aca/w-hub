@@ -1,4 +1,4 @@
-// 실전특강 '옮겨 온 횟수'(class.carried_counts, 0052) 서버 시험 (로컬 Postgres, db_reset 후). 원장님 · 총괄 결정 12-28.
+// 실전특강 '옮겨 온 횟수'(class.carried_counts, 0051) 서버 시험 (로컬 Postgres, db_reset 후). 원장님 · 총괄 결정 12-28.
 // 고치기(관리 권한만 · from 충돌 · 범위 · 바뀐 내역) · 그 학기 점수 셈에 더함(주간 기록과 함께, 학기마다 다른 감점) · 다른 학기에는 안 들어감 · 경보에는 없음 · 항목별 보기 · 같이 쓰기(race).
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual } from "node:assert";

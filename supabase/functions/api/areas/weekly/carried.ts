@@ -1,4 +1,4 @@
-// 실전특강 '옮겨 온 횟수'(class.carried_counts, 0052) 고치기 — 날짜를 모르고 횟수만 있는 지난 결석 · 지각 · 교재 미지참 · 태도 지적(원장님 12-28).
+// 실전특강 '옮겨 온 횟수'(class.carried_counts, 0051) 고치기 — 날짜를 모르고 횟수만 있는 지난 결석 · 지각 · 교재 미지참 · 태도 지적(원장님 12-28).
 //   읽기는 평가(evalClass)의 과목 칸 comp.car 로 같이 간다. 셈 = lib/weekly_eval.ts(그 학기 출결 · 교재 · 태도 점수에 더함). 주마다 보는 경보에는 넣지 않는다.
 //   고치기는 관리 권한만. 바뀐 내역(class.change_log 'carried')에 남는다.
 import { log } from "../../lib/audit.ts";

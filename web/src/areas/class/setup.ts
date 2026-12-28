@@ -11,7 +11,7 @@ import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { badDates, classes, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
-import { letterTextsCard } from "./syllabus";
+import { guideTextsCard, letterTextsCard } from "./syllabus";
 import { innerTabs } from "./inner";
 import { sameSubj, subjKey } from "../../shared/core/subject_name";
 import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from "./log";
@@ -272,6 +272,7 @@ export function setupMain(app: App): TemplateResult {
       <div class="cb">${m.staff.length ? m.staff.map((s) => html`<span class="chip" style="margin:0 6px 6px 0">${s.name}${s.subjects.length ? ` · ${s.subjects.join("·")}` : ""}${s.active ? "" : " (숨김)"}</span>`)
         : html`<div class="note">선생님은 원장님이 관리 › 센터·학교·선생님에서 넣습니다.</div>`}</div></div>
     ${letterTextsCard(app)}
+    ${guideTextsCard(app)}
     </div>
     ${S.termId ? nothing : html`<p class="note">과정과 학기를 만들면 시간표·진도 화면이 열립니다.</p>`}
   </div>`;
