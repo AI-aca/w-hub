@@ -137,8 +137,11 @@ export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" 
 export const heldRaw = (key: string): string | undefined => KEPT.get(key)?.raw ?? Q.get(key)?.raw;
 /** 저장하지 못한 값이 있는 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
 export const heldInv = (key: string) => (KEPT.has(key) || Q.has(key) ? "true" : nothing);
-/** 거절된 글을 남긴 칸의 까닭(칸 아래 '저장 안 됨' 글) */
-export const keptWhy = (key: string): string => KEPT.get(key)?.why ?? "";
+/** 거절된 글을 남긴 칸 아래의 '저장 안 됨' 글(까닭) */
+export const keptNote = (key: string): TemplateResult | typeof nothing => {
+  const why = KEPT.get(key)?.why;
+  return why ? html`<span class="note" style="display:block;white-space:normal;text-align:left;color:var(--bad)" data-testid="kept-why">저장 안 됨 · ${why}</span>` : nothing;
+};
 /** 그 칸을 보내는 중인가(보관 중인 칸은 빼고) — 칸에 '저장 중' 표시 */
 export const sendingCell = (key: string): boolean => !!Q.current(key) && !Q.has(key);
 

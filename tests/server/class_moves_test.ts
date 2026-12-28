@@ -287,6 +287,13 @@ Deno.test({ name: "반편성 칸: 지난 반(20자) · 담임(이 작업공간 �
   const b = { course_id: H.course, student_id: H.s1 };
   eq(ok200(await W("owner", "rosterSave", { ...b, field: "prev_class", value: "가상W2", from: "" })).value, "가상W2");
   eq(ok200(await W("owner", "rosterSave", { ...b, field: "prev_class", value: "가".repeat(25) })).value, "가".repeat(20), "21자 넘으면 20자까지");
+  // 메모는 500자까지: 넘으면 뒤를 자르지 않고 거절(적어 둔 메모 그대로)
+  const memo = "가".repeat(500), memoNow = async () => ok200(await W("owner", "rosterList", { course_id: H.course })).rows.find((r: J) => r.student_id === H.s1).note;
+  eq(ok200(await W("owner", "rosterSave", { ...b, field: "note", value: memo, from: "" })).value, memo);
+  const long = await W("owner", "rosterSave", { ...b, field: "note", value: memo + "나", from: memo });
+  eq([long.status, /500자까지/.test(String(long.error ?? long.j?.error ?? JSON.stringify(long)))], [400, true], "501자는 거절");
+  eq(await memoNow(), memo, "적어 둔 메모 그대로");
+  ok200(await W("owner", "rosterSave", { ...b, field: "note", value: "", from: memo }));
   eq((await W("owner", "rosterSave", { ...b, field: "homeroom_staff_id", value: "x" })).status, 400, "강사 번호 꼴 아님");
   eq((await W("owner", "rosterSave", { ...b, field: "homeroom_staff_id", value: "00000000-0000-4000-8000-000000000000" })).status, 400, "없는 강사");
   eq((await W("hcv", "rosterSave", { ...b, field: "homeroom_staff_id", value: H.t다 })).status, 403, "보기 권한");
