@@ -5,7 +5,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { applyFix, fieldsOf, spellCtx, spellTargets, type SpellTarget } from "../../shared/core/paper_calc";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { applySheetRes, E, ensurePaper, openEditor, type PaperRow, type SheetQ } from "./editor";
+import { applySheetRes, E, ensurePaper, onPaper, openEditor, paperHere, type PaperRow, type SheetQ } from "./editor";
 import { A } from "./state";
 
 interface Fix { id: string; wrong: string; right: string; reason: string; choice?: "fix" | "keep" }
@@ -19,6 +19,7 @@ const ctx = (text: string, wrong: string, right: string): TemplateResult => {
 
 export async function spellCheck(app: App): Promise<void> {
   if (E.busy) return;
+  const at = paperHere(); // 검사한 시험(고친 것은 이 시험에 저장)
   const savedRows = E.rows.filter((r) => r.id > 0);
   const targets: SpellTarget[] = spellTargets(savedRows, fieldsOf(E.layout, E.level), E.comment, E.memo, spellOk);
   if (!targets.length) { toast("검사할 문항 내용·총평·비고가 없거나 이미 확인했습니다."); return; }
@@ -61,11 +62,10 @@ export async function spellCheck(app: App): Promise<void> {
     const seen = () => { for (const t of targets) spellOk.add(nextText.get(t.id) ?? t.text); };
     if (!cells.length) { seen(); doneClose(close); toast("고친 것이 없습니다."); return; }
     try {
-      const pid = await ensurePaper(app);
-      const r = await api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number; changed: number }>("anaCells", { id: pid, cells, why: "spell" });
-      applySheetRes(r);
+      const pid = await ensurePaper(app, at);
+      const r = await api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number; changed: number }>("anaCells", { ws: at.ws, id: pid, cells, why: "spell" });
+      if (onPaper(at)) { applySheetRes(r); E.saved = `자동 저장됨 ${new Date().toTimeString().slice(0, 5)}`; E.failed = false; }
       seen();
-      E.saved = `자동 저장됨 ${new Date().toTimeString().slice(0, 5)}`; E.failed = false;
       toast(`존칭·오타 ${cells.length}곳을 고쳐 저장했습니다.`, "ok");
     } catch (e) {
       // 저장이 안 됐으면 창을 닫지 않는다(고른 것이 사라지고 AI 검사를 처음부터 다시 해야 했다). 다른 분이 고친 칸이면 새로 받고 닫는다

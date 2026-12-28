@@ -5,6 +5,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../shared/core/api";
+import { josa } from "../shared/core/josa";
 import { kstDay as today } from "../shared/core/kst";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../shared/ui/ui";
 import { longCells } from "../shared/ui/long_cells";
@@ -84,7 +85,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     </div>
     ${fx ? html`<p class="note" style="margin:10px 0 0">바로 앞 반 이동(${fx.on_date} ${cname(fx.from_class)} → ${cname(fx.to_class)})이 잘못이었으면
       <button class="lnk" ?disabled=${busy} @click=${async () => {
-        if (await ask("반 이동 바로잡기", `${fx.on_date} ${cname(fx.from_class)} → ${cname(fx.to_class)} 이동을 없던 것으로 하고 ${cname(fx.from_class)}(으)로 되돌릴까요? 두 줄 모두 셈에서 빠지고 기록에는 남습니다.`, "바로잡기")) {
+        if (await ask("반 이동 바로잡기", `${fx.on_date} ${cname(fx.from_class)} → ${cname(fx.to_class)} 이동을 없던 것으로 하고 ${josa(cname(fx.from_class), "으로")} 되돌릴까요? 두 줄 모두 셈에서 빠지고 기록에는 남습니다.`, "바로잡기")) {
           await send("classMove", { kind: "바로잡음", on_date: today() }, "바로잡았습니다.");
         }
       }}>바로잡기</button></p>` : nothing}`;
@@ -95,7 +96,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     if (!mv.date) return void toast("옮긴 날을 넣으세요.", "bad");
     if (L.class_id != null && !mv.kind) return void toast("까닭(승급 · 하락 · 기타)을 고르세요.", "bad");
     if (LG.stop("move")) return;
-    if (await send("classMove", { to_class: Number(mv.to), on_date: mv.date, kind: mv.kind || "기타", note: mv.note.trim() }, `${cname(Number(mv.to))}(으)로 옮겼습니다.`)) close();
+    if (await send("classMove", { to_class: Number(mv.to), on_date: mv.date, kind: mv.kind || "기타", note: mv.note.trim() }, `${josa(cname(Number(mv.to)), "으로")} 옮겼습니다.`)) close();
   };
 
   const pauseTab = (l: List): TemplateResult => {

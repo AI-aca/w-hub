@@ -140,7 +140,7 @@ function preview(p: PRead, total: number, nowOf: (st: string) => string): Templa
   return html`${off ? html`<div class="callout al-in" role="alert" style="margin-top:var(--sp-2)"><b>${off}</b></div>` : nothing}
     <div class="tbox" style="margin-top:var(--sp-2);max-height:260px;overflow:auto"><table class="t" aria-label="넣기 전 미리 보기">
       <thead><tr><th>줄</th><th>학생</th><th>지금 값</th><th>넣을 값</th></tr></thead>
-      <tbody>${p.lines.map((l) => html`<tr><td>${l.no}</td><td>${l.stu?.name ?? "-"}</td><td>${(l.stu && nowOf(l.stu.id)) || "-"}</td>
+      <tbody>${p.lines.map((l) => html`<tr><td>${l.no}</td><td>${l.stu?.shown ?? "-"}</td><td>${(l.stu && nowOf(l.stu.id)) || "-"}</td>
         <td>${l.bad ? html`<b style="color:var(--bad)">${l.value} — ${l.bad}</b>` : !l.stu ? html`<b style="color:var(--bad)">${l.value || "빈 줄"} — 학생이 없는 줄</b>` : l.value === "" ? html`<span class="note">빈 줄 — 그대로 둠</span>` : html`<b>${l.value}</b>`}</td></tr>`)}</tbody></table></div>`;
 }
 /** 붙여넣을 수 있는 항목(교재는 체크 칸이라 빠짐 — 서버와 같음) */
@@ -148,6 +148,7 @@ const PASTE_F: Field[] = ["hw", "act", "act_g", "test", "nt", "beh", "att"];
 export function pasteDialog(app: App, sh: Sheet, cls: number): void {
   if (!sh.cell) return;
   const sid = sh.cell.session_id, list = sh.rows.filter((r) => !r.paused);
+  const stus = (L: Sheet["rows"]) => L.map((r) => ({ id: r.student.id, name: r.student.name, shown: who(r.student) }));
   W.pmsg = ""; W.pt = "";
   // 창을 열 때 보던 값(칸마다 서버에 같이 보냄 — 칸 하나 저장의 from 과 같음). 방금 내가 저장했는데 표가 아직 옛것이면 저장한 값
   const seen = new Map<string, unknown>();
@@ -161,7 +162,7 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
     const fields: [Field, string][] = [["hw", "과제 (A~D)"], sh.modes?.act === "count" ? ["act", "발표 횟수"] : ["act_g", "수업 참여 (A~C)"], ...(sh.modes?.test === "week" ? [["test", "테스트 점수"] as [Field, string]] : []),
       ["nt", "노트 미흡 횟수"], ["beh", "태도 지적 횟수"], ["att", "출결 (출석/지각/결석)"]];
     if (!fields.some(([x]) => x === W.pf)) W.pf = "hw";
-    const read = () => readPaste(W.pt, list.map((r) => r.student), W.pf);
+    const read = () => readPaste(W.pt, stus(list), W.pf, stus(sh.rows.filter((r) => r.paused)));
     /** 창을 열 때 보던 값(칸에 보이는 글). 빈칸은 "" */
     const nowOf = (st: string) => { const v = seen.get(`${st}:${W.pf}`); return v == null ? "" : String(v); };
     const apply = async () => {

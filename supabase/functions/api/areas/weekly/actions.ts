@@ -2,6 +2,7 @@
 // 입력표 한 장 = 시간표 상세의 칸 하나(회차 × 반). 칸을 고치면 그 칸만 저장(다른 선생님 칸을 덮지 않음).
 // 칸 이름 'mock'·표 class.mock_max 는 실전특강 평가(EV, lib/class_words.ts) 원점수·만점이다. 작업공간 A 모의고사와는 다른 시험이라 성적 › 모의고사와 잇지 않는다(문서 61).
 import type { Tx } from "../../lib/db.ts";
+import { josa } from "../../lib/josa.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { cellOf, courseOf, termOf } from "../../lib/scope.ts";
@@ -170,7 +171,7 @@ export default [
         if (same(now, v)) return { ok: true, ver: (cur?.ver as number) ?? 0, value: now };
         if (norm(f, now) !== norm(f, body.from)) {
           const shown = now == null ? "빈칸" : f === "book" ? (now ? "미지참" : "지참") : now;
-          fail(`이 칸을 그사이 다른 분이 ${shown}(으)로 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");
+          fail(`이 칸을 그사이 다른 분이 ${josa(String(shown), "으로")} 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");
         }
       }
       const r = await putRecord(tx, c, sid, f, body.value, me.email, await mockInfo(tx, c));

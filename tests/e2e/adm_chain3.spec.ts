@@ -122,25 +122,27 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   }
 });
 
-test("6. 합격 사례: 화면에서 PDF 올리기 → 진짜 서버(가짜 저장소·가짜 AI 로 글자 바꾸기) → ② 추출(가짜 AI) → ③ 저장된 사례에 '신규'(추출 때 ③이 다른 거름이어도 — saved_ids) (옛 일 1·7·8·11~18 등)", async ({ page, request }) => {
+test("6. 합격 사례: 등록해 둔 파일(진짜 서버 · 가짜 저장소·가짜 AI 로 글자 바꾸기) → ① 추출(가짜 AI) → ② 저장된 사례에 '신규'(추출 때 ②가 다른 거름이어도 — saved_ids) (옛 일 1·7·8·11~18 등)", async ({ page, request }) => {
   test.setTimeout(240_000);
   await request.delete(AI_CALLS);
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
+  // 화면의 올리기 구역은 뺐다(원장님 12-19) — 손으로 올렸던 파일은 서버 동작으로 만든다: 자리 받기 → 가짜 저장소에 올리기 → 등록 → 글자로 바꾸기가 끝날 때까지
+  const T = await page.evaluate(() => localStorage.getItem("whub_token")), call = async (action: string, body: J): Promise<J> => {
+    const j = await (await request.post(API, { headers: { origin: WEB }, data: { action, token: T, ws: "weiz", ...body } })).json() as J;
+    if (j.ok === false) throw new Error(`${action}: ${String(j.error)}`);
+    return j;
+  };
+  const pdf = Buffer.from(`%PDF-1.4 학교명 가상사례중학교\n성명 가상사례갑\n${SENTENCES.join("\n")}\n${"가상 채움 글 ".repeat(30)}`); // 200자 넘게
+  const u = await call("admExUploadUrl", { size: pdf.length });
+  expect((await request.put(u.url as string, { data: pdf, headers: { "content-type": "application/pdf" } })).ok()).toBe(true);
+  const added = await call("admExAdd", { path: u.path, outcome: "gifted_doc", person: "가상사례갑", school: "" });
+  await expect.poll(async () => ((await call("admExJobGet", { job_id: added.job_id })).job as J).status, { timeout: 90_000 }).toBe("done");
   await page.goto("/#/weiz/record/exemplars");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  const card = page.getByLabel("합격자 생기부 올리기");
-  await card.getByLabel("합격 구분").selectOption("gifted_doc");
-  await card.getByLabel("합격자 생기부 PDF 여러 개").setInputFiles([{ name: "[생기부] 가상사례갑 (가상사례중).pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 학교명 가상사례중학교\n성명 가상사례갑\n${SENTENCES.join("\n")}\n${"가상 채움 글 ".repeat(30)}`) }]); // 200자 넘어야 추출 대상
-  await expect(card.getByLabel("1번째 파일의 합격자 이름")).toHaveValue("가상사례갑");
-  await card.getByRole("button", { name: "올리기" }).click();
-  await dlg(page, "합격 사례 올리기").getByRole("button", { name: "확인" }).click();
-  const end = dlg(page, "올리기 끝");
-  await expect(end).toContainText("올리기가 모두 끝났습니다. (1건 완료)", { timeout: 90_000 });
-  await end.getByRole("button", { name: "확인" }).click();
 
-  // '신규' 표시는 서버가 돌려준 새 줄 번호(saved_ids)로 붙는다 — ③이 추출 때 무엇을 보고 있든(항목 116). 일부러 ③을 아무 줄도 없는 검색으로 걸어 둔 채 추출하고,
+  // '신규' 표시는 서버가 돌려준 새 줄 번호(saved_ids)로 붙는다 — ②이 추출 때 무엇을 보고 있든(항목 116). 일부러 ②을 아무 줄도 없는 검색으로 걸어 둔 채 추출하고,
   //   검색을 푼 뒤 '신규'가 보이는지 본다(앞뒤 목록 비교였던 옛 화면은 여기서 '신규'가 붙지 않았음)
   const cat = page.getByRole("combobox", { name: "분류" });
   await cat.selectOption((await cat.locator("option", { hasText: "전체 보기" }).getAttribute("value"))!);
@@ -159,7 +161,7 @@ test("6. 합격 사례: 화면에서 PDF 올리기 → 진짜 서버(가짜 저�
   await fin.getByRole("button", { name: "확인" }).click();
   await q.fill("");
   await q.dispatchEvent("change");
-  await expect(page.getByLabel("저장된 합격 사례").locator("tbody tr").filter({ hasText: "신규" }).first(), "추출 때 ③이 다른 거름(검색)이어도 뽑힌 사례가 ③에 신규로").toBeVisible();
+  await expect(page.getByLabel("저장된 합격 사례").locator("tbody tr").filter({ hasText: "신규" }).first(), "추출 때 ②이 다른 거름(검색)이어도 뽑힌 사례가 ②에 신규로").toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "저장된 사례" }), "생기부에 그대로 있는 문장만 저장됨 — 0건이 아님").not.toContainText("저장된 사례 0건");
   await shot(page, "6_합격사례_저장됨");
   const kinds = ((await (await request.get(AI_CALLS)).json()) as { kind: string }[]).map((c) => c.kind);

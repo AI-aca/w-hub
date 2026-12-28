@@ -1,5 +1,6 @@
 // 쓰는 칸 아래의 작은 알림: 내가 쓰는 동안 다른 분이 같은 칸을 바꿨을 때(shared/ui/drafts.ts). 쓰던 글은 그대로 두고 알리기만 한다.
 //   몸(body)에 고정 자리(position:fixed) 띄움 하나를 두고 옮겨 쓴다(입력표는 굴러가는 상자라 안에 그리면 잘리고, 칸에 넣으면 줄 높이가 바뀐다). 누르는 것을 막지 않는다.
+import { josa } from "../core/josa";
 let tip: HTMLDivElement | null = null, at: Element | null = null;
 
 function place(): void {
@@ -24,7 +25,7 @@ export function showTip(el: Element, now: string): void {
   if (!tip.isConnected) document.body.append(tip);
   if (at !== el) { hideTip(at); at = el; el.addEventListener("blur", () => hideTip(el), { once: true }); }
   const t = now.trim(), s = t.length > 30 ? `${t.slice(0, 30)}…` : t;
-  tip.textContent = `쓰는 동안 다른 분이 ${s ? `"${s}"(으)로 바꿨습니다` : "이 칸을 비웠습니다"}. 저장할 때 묻습니다.`;
+  tip.textContent = `쓰는 동안 다른 분이 ${s ? `${josa(`"${s}"`, "으로")} 바꿨습니다` : "이 칸을 비웠습니다"}. 저장할 때 묻습니다.`;
   tip.hidden = false;
   queueMicrotask(place); // 줄을 다 그린 뒤의 자리로
 }

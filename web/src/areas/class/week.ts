@@ -8,6 +8,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { josa } from "../../shared/core/josa";
 import { go, href, replaceHash, withQ } from "../../shared/core/route";
 import { downloadXlsx, type Sheet as XSheet } from "../../shared/core/xlsx";
 import { kstStamp } from "../../shared/core/kst";
@@ -96,7 +97,7 @@ async function backup(app: App): Promise<void> {
     const d = await api<{ term: string; sheets: XSheet[] }>("weeklyBackup", { term_id: S.termId });
     const name = `실전특강_${d.term.replace(/[\\/:*?"<>|]/g, " ").trim() || "학기"}_백업_${kstStamp()}.xlsx`;
     downloadXlsx(name, d.sheets);
-    toast(`${name} 을(를) 내려받습니다.`, "ok");
+    toast(`${josa(name, "을")} 내려받습니다.`, "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
 }

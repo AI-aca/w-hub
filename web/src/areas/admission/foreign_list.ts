@@ -26,7 +26,7 @@ export const targetCell = (r: { target_school: string }): TemplateResult | strin
   foTarget(r.target_school) || html`<span class="note">미정</span>`;
 /** 학급 칸('' = 미정) */
 export const classCell = (r: Row): TemplateResult | string => r.class_group || html`<span class="note">미정</span>`;
-/** 160점 글자(채점 전이면 '-') — '158.8 점 (A-B-미정-A)'. 주의(영어·국어·사회 B 이하)는 그림 글자 대신 점수 옆 알약 '주의'(총괄 msg_6c7ae424412a 가) */
+/** 160점 글자(채점 전이면 '-') — '158.8 점 (A-B-미정-A)'. 주의(영어·국어·사회 B 이하)는 그림 글자 대신 '확인' 칸의 알약 '주의' */
 const scored = (r: Row) => r.last?.engine === "foreign" && r.last.total != null;
 export const scoreOf = (r: Row): string => (scored(r) ? scoreText(r.last!.total!, r.tb_string ?? "", false) : "");
 const one = (t: TemplateResult | string) => html`<span style="white-space:nowrap">${t}</span>`;
@@ -37,7 +37,7 @@ function rankOf(rows: Row[]): Map<number, number> {
   return new Map(s.map((r, i) => [r.track_id, i]));
 }
 
-/** [생기부] 표 칸: 학생 · 학교 · 학급 · 입시 학년도 · 지원학교 · 생기부 점수(160점) · 진단일 */
+/** [생기부] 표 칸: 학생 · 학교 · 학급 · 입시 학년도 · 지원학교 · 생기부 점수(160점) · 확인(주의 · 확인 필요) · 진단일 */
 /*  다섯째 묶음(항목 117): 작업공간 A 와 같은 부품 — 학생 칸 아래 학교·학년도 칸은 '관리 중 전체'일 때만(view.ts lean) · 줄 끝 단추 칸(진단 전 = [진단하기]/[생기부 올리기], [생기부 보기] 큰 창 또는 '원본 없음') */
 export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => TemplateResult): Col<Row>[] {
   const rank = rankOf(rows), ed = can(app, "admission", "editor"), ad = can(app, "admission", "admin");
@@ -51,8 +51,11 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: targetCell },
     { key: "p", label: "생기부 점수", num: true, value: (r) => rank.get(r.track_id) ?? null,
-      cell: (r) => (scored(r) ? html`<b>${one(scoreOf(r))}</b>${r.alert ? html` <span class="chip bad" title="영어 B 이하 또는 국어·사회 B 이하">주의</span>` : nothing}` : html`<span class="note">진단 전</span>`) },
-    { key: "d", label: "진단일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? html`${nw(ymd(r.last!.created_at))}${r.last!.owner_ask ? html` ${askChip()}` : nothing}` : html`<span class="note">-</span>`) },
+      cell: (r) => (scored(r) ? html`<b>${one(scoreOf(r))}</b>` : html`<span class="note">진단 전</span>`) },
+    // 점수 · 진단일 칸에 붙어 있던 표시를 한 칸으로(요구 32): 확인 필요(이름 · 학교) 먼저, 그다음 주의(성적)
+    { key: "ck", label: "확인", value: (r) => (!scored(r) ? null : r.last!.owner_ask ? 1 : r.alert ? 2 : null), cell: (r) => (scored(r) && (r.last!.owner_ask || r.alert)
+      ? one(html`${r.last!.owner_ask ? askChip() : nothing}${r.last!.owner_ask && r.alert ? " " : nothing}${r.alert ? html`<span class="chip bad" title="영어 B 이하 또는 국어·사회 B 이하">주의</span>` : nothing}`) : DASH) },
+    { key: "d", label: "진단일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? nw(ymd(r.last!.created_at)) : html`<span class="note">-</span>`) },
     // 한 칸에 한 종류(작업공간 A 생기부 목록과 같은 꼴, 총괄 msg_c95a9ad83beb 2): [생기부 올리기] · [진단하기] 칸은 거름과 상관없이 늘 두고, 못 하는 줄은 '-'(총괄 msg_8a37a6466e00 1).
     //   보는 일 = [생기부 원본] 칸 글 링크. 다시 올리기는 학생 화면 [생기부] 탭(foreign_record.ts) — 글자가 짧은 줄은 그리로 가는 링크를 '생기부 올리기' 칸에(항목 117 점검 63)
     { key: "up", label: "생기부 올리기", act: true, value: () => "", cell: (r: Row) => (canUp(r) ? diagMainBtn(app, r) as TemplateResult : canReup(r) ? reupLink(app, r) : DASH) },
