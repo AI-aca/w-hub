@@ -25,10 +25,10 @@ export function kidCol(x: { student_id: string; name: string }, to?: string | nu
 }
 /** 학교 이름(없으면 '-') */
 export const schoolOf = (id: string): string => S.schools[id] || "-";
-/** '학교' 칸: 일곱 글자까지는 늘 한 줄(표가 칸을 좁혀도 글자마다 꺾이지 않게 폭을 지킴), 더 긴 이름은 그 폭에서 꺾음 */
+/** '학교' 칸: 일곱 글자까지는 늘 한 줄(표가 칸을 좁혀도 글자마다 꺾이지 않게 폭을 지킴), 더 긴 이름은 그 폭에서 꺾음. 1.07 = 글자가 글자 크기보다 조금 넓은 글꼴에서도 일곱 글자가 들게 */
 export const schoolTd = (id: string, cls = ""): TemplateResult => {
   const s = schoolOf(id);
-  return html`<td class=${cls} data-school style="white-space:normal"><span style=${`display:inline-block;min-width:${Math.min(s.length, 7)}em;overflow-wrap:anywhere`}>${s}</span></td>`;
+  return html`<td class=${cls} data-school style="white-space:normal"><span style=${`display:inline-block;min-width:${(Math.min(s.length, 7) * 1.07).toFixed(2)}em;overflow-wrap:anywhere`}>${s}</span></td>`;
 };
 /** 학생 · 학교 머리글을 눌러 바꾸는 줄 차례(처음 = 이름 차례) */
 export interface KidSort { by: "name" | "school"; desc: boolean }
