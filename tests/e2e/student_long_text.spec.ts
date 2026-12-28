@@ -63,8 +63,19 @@ test("여러 명 등록: 엑셀에서 붙여넣은 긴 학교 이름 · 이름�
   await reg.getByLabel("기본 센터").selectOption({ label: S.c_weiz.name });
   const name1 = reg.getByLabel("1번째 줄 이름", { exact: true });
   await name1.focus();
-  await page.evaluate((t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, `가상긴학교\t${long(60)}\n가상보통\t가상중`);
+  await page.evaluate((t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, `가상긴학교\t${long(60)}\n가상보통\t가상중\n${long(45)}\t가상중`);
   await expect(reg.getByLabel("1번째 줄 학교", { exact: true })).toHaveValue(long(60));
+  // [등록]을 누르기 전에 바로: 빨간 칸 · 줄 아래 까닭 · 알림(720 검수)
+  await shot(page, "여러명_붙여넣은직후");
+  const bad = async () => page.evaluate(() => [...document.querySelectorAll('dialog[open] [aria-invalid="true"]')].map((e) => e.getAttribute("aria-label")));
+  expect.soft(await bad(), "넘긴 칸만 빨강").toEqual(["1번째 줄 학교", "3번째 줄 이름"]);
+  await expect.soft(reg.getByText("학교는 40자까지입니다(지금 60자). 줄여야 등록됩니다.")).toBeVisible({ timeout: 3_000 });
+  await expect.soft(reg.getByText("이름은 40자까지입니다(지금 45자). 줄여야 등록됩니다.")).toBeVisible({ timeout: 3_000 });
+  await expect.soft(page.locator("#toasts, dialog[open]").filter({ hasText: "40자를 넘긴 칸이 2개 있습니다" }).first()).toBeVisible({ timeout: 3_000 });
+  await put(page, reg.getByLabel("3번째 줄 이름", { exact: true }), "가상줄인"); expect.soft(await bad(), "줄이면 풀림").toEqual(["1번째 줄 학교"]);
+  await put(page, reg.getByLabel("3번째 줄 이름", { exact: true }), long(45));
+  await reg.getByRole("button", { name: "2번째 줄 삭제" }).click(); expect.soft(await bad(), "줄을 지우면 빨간 칸도 그 글을 따라감").toEqual(["1번째 줄 학교", "2번째 줄 이름"]);
+  await put(page, reg.getByLabel("2번째 줄 이름", { exact: true }), "가상보통");
   await go.click();
   const names = async () => ((await apiCall(page.request, "studentList", {}, S.T, "weiz")).rows as J[]);
   await expect.poll(async () => (await names()).some((r) => r.name === "가상보통")).toBe(true);

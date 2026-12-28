@@ -595,11 +595,11 @@ Deno.test({ name: "여러 명 등록: 반대 순서 동시(되풀이) · 서버 
   eq(r.status, 200);
   const rs = r.json.results as J[];
   eq(rs.map((x) => x.result), ["saved", "failed", "failed", "failed", "saved"], "결과 수 = 보낸 줄 수");
-  eq([rs[1].message, rs[2].message], ["이름은 40자까지 입력할 수 있습니다.", "줄 모양이 올바르지 않습니다."]);
+  eq([rs[1].message, rs[2].message], ["이름은 40자까지입니다(지금 41자). 줄여서 다시 저장해 주세요.", "줄 모양이 올바르지 않습니다."]);
   eq((await sql`select name from people.students where id = ${rs[0].id}`)[0].name, "탭 이름");
   eq((await sql`select count(*)::int as n from people.students where name like ${"가".repeat(40) + "%"}`)[0].n, 0, "잘린 이름으로 저장되지 않음");
   // 한 명 만들기도 같은 규칙
-  eq((await W(T.adm, "studentSave", { name: "가".repeat(41), center_id: so })).json.error, "이름은 40자까지 입력할 수 있습니다.");
+  eq((await W(T.adm, "studentSave", { name: "가".repeat(41), center_id: so })).json.error, "이름은 40자까지입니다(지금 41자). 줄여서 다시 저장해 주세요.");
   // 학교 · 연락처 · 메모도 자르지 않고 거절(긴 글 칸 훑기 둘째). 한도까지는 그대로 저장
   for (const [k, max, what] of [["school_name", 40, "학교는"], ["student_phone", 30, "학생 연락처는"], ["parent_phone", 30, "학부모 연락처는"], ["memo", 2000, "메모는"]] as const) {
     const r = await W(T.adm, "studentSave", { name: "가상긴칸", center_id: so, [k]: "가".repeat(max + 1) });
