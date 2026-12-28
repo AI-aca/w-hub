@@ -9,6 +9,7 @@ const made = new WeakMap<SheetQ, number>(), removed = new WeakSet<SheetQ>();
 /** 앞 새 줄이 끝난 뒤 fn 을 부른다(fn 은 던지지 않는다) */
 export const inLine = (fn: () => Promise<void>): Promise<void> => (line = line.then(fn));
 export const madeAs = (row: SheetQ, id: number): void => { made.set(row, id); };
+export const isMade = (row: SheetQ): boolean => made.has(row);
 /** 기다리는 사이 [삭제]한 새 줄은 보내지 않는다 */
 export const dropNew = (row: SheetQ): void => { removed.add(row); };
 export const isDropped = (row: SheetQ): boolean => removed.has(row);

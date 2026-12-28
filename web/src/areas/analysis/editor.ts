@@ -5,7 +5,6 @@
 import { nothing } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
 import { afterOf, dropNew, inLine, isDropped, madeAs, rowNow } from "./add_line";
-import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { FIELD_LABEL, type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route"; import { currentWs } from "../../shared/core/ws";
@@ -16,7 +15,7 @@ import { saveState } from "../../shared/ui/save_state";
 import { ask, clearToast, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
 import { askCell, asking } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
-import { askOff } from "./offlist"; import { A, keyArgs, keyStr, loadList, loadMarks, myNextVer, type PaperAt, paperName } from "./state";
+import { A, keyArgs, keyStr, loadList, loadMarks, myNextVer, type PaperAt, paperName } from "./state";
 
 const onPaperInput = (): boolean => { const r = parseRoute(); return r.menu === "naesin" && (r.parts[0] ?? "qinput") === "qinput"; };
 const nowHm = () => new Date().toTimeString().slice(0, 5);
@@ -34,7 +33,7 @@ export const makeBlank = (no = "", base?: Partial<Question>): SheetQ => ({
   id: 0, ck: clientKey(), no, form: base?.form ?? "", source: base?.source ?? "", qtype: base?.qtype ?? "",
   unit: base?.unit ?? "", difficulty: base?.difficulty ?? "", variant: base?.variant ?? "", content: "", note: "",
 });
-const hasContent = (q: Question): boolean => !!(q.form || q.source || q.qtype || q.unit || q.difficulty || q.variant || q.content || q.note);
+export const hasContent = (q: Question): boolean => !!(q.form || q.source || q.qtype || q.unit || q.difficulty || q.variant || q.content || q.note);
 export const D = drafts();
 /** 서버가 받지 않은 글(문항 내용 · 비고 · 번호 · 총평 · 작성자 — 한도를 넘음) */
 export const QK = keptTexts("paper");
@@ -311,11 +310,16 @@ async function sendField(app: App, k: string, u: Unsent): Promise<void> {
 export function commitBlank(app: App, idx: number): Promise<void> {
   const row = E.rows[idx];
   if (!row || row.id || !hasContent(row) || adding.has(row)) return Promise.resolve();
+  const at = paperHere();
+  return pushNew(app, row, E.rows.slice(0, idx), at, ensurePaper(app, at));
+}
+/** 새 줄 하나를 at 시험에 넣는다(차례를 기다리는 사이 다른 시험으로 옮겨도 그 시험에). above = 윗줄들 · paper = 그 시험의 번호(여러 줄을 함께 붙여넣으면 시험 만들기는 한 번 — paste_cells.ts) */
+export function pushNew(app: App, row: SheetQ, above: SheetQ[], at: PaperAt, paper: Promise<number>): Promise<void> {
   adding.add(row); tried.add(row);
   E.pend++; app.redraw();
-  const above = E.rows.slice(0, idx), at = { ...paperHere(), tok: token.get() }, paper = ensurePaper(app, at); // 차례를 기다리는 사이 다른 시험으로 옮겨도 이 시험에 넣는다
+  const by = { ...at, tok: token.get() };
   paper.catch(() => {});
-  return inLine(() => addRow(app, row, above, paper, at)); // 하나씩 차례로(add_line.ts)
+  return inLine(() => addRow(app, row, above, paper, by)); // 하나씩 차례로(add_line.ts)
 }
 async function addRow(app: App, row: SheetQ, above: SheetQ[], paper: Promise<number>, at: PaperAt & { tok: string }): Promise<void> {
   try {
@@ -339,12 +343,15 @@ async function addRow(app: App, row: SheetQ, above: SheetQ[], paper: Promise<num
   } catch (e) { rowWhy.set(row, noRow(errMsg(e))); const here = onPaper(at); toast(here ? errMsg(e) : `[${at.name}] 새 줄을 저장하지 못했습니다(${errMsg(e)}). 그 시험을 열어 다시 넣어 주세요: ${ROW_FIELDS.map((f) => row[f]).filter(Boolean).join(" · ")}`, "bad", { keep: !here }); if (here) E.failed = true; } finally { adding.delete(row); E.pend--; syncStatus(); app.redraw(); }
 }
 
+/** 맨 아래 줄 다음 번호 */
+export function nextNo(rows: SheetQ[]): string {
+  const m = /^(\D*)(\d+)$/.exec(rows[rows.length - 1]?.no?.trim() ?? "");
+  return m ? `${m[1]}${Number(m[2]) + 1}` : String(rows.length + 1);
+}
 export function addBlankRows(n: number): void {
   const last = E.rows[E.rows.length - 1];
-  const m = last?.no ? /^(\D*)(\d+)$/.exec(last.no.trim()) : null;
   for (let i = 0; i < n; i++) {
-    const no = m ? `${m[1]}${Number(m[2]) + i + 1}` : String(E.rows.length + 1);
-    E.rows.push(makeBlank(no, last ? { form: last.form, source: last.source, qtype: last.qtype, unit: last.unit, difficulty: last.difficulty, variant: last.variant } : undefined));
+    E.rows.push(makeBlank(nextNo(E.rows), last ? { form: last.form, source: last.source, qtype: last.qtype, unit: last.unit, difficulty: last.difficulty, variant: last.variant } : undefined));
   }
 }
 
@@ -368,32 +375,4 @@ export async function deleteRow(app: App, idx: number, again = false): Promise<v
     void loadMarks(app, true); void loadList(app, true, false);
     toast("삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.", "ok");
   } catch (e) { toast(errMsg(e), "bad"); } finally { E.pend--; app.redraw(); if (clash >= 0) void deleteRow(app, clash, true); }
-}
-
-export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: QField[], c0: number): Promise<void> {
-  const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? ""), pid = E.paper?.id;
-  if (!lines) return; else e.preventDefault();
-  if (!pid) { toast("먼저 저장된 줄이 있어야 여러 칸을 붙여넣을 수 있습니다.", "bad"); return; }
-  await mySaves(() => E.pend); if (E.paper?.id !== pid) return; // 기다리는 사이 다른 시험으로 옮김
-  const cells: { q_id: number; field: QField; value: string; from: string }[] = [];
-  let skipped = 0, kept = 0; // kept = 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로 — 지우지 않음, 총괄 12-27)
-  lines.forEach((vals, i) => vals.forEach((v, j) => {
-    const r = E.rows[r0 + i], f = cols[c0 + j];
-    if (!r || !r.id || !f) { skipped++; return; }
-    if (v.trim() === "" && String(r[f] ?? "") !== "") { kept++; return; }
-    cells.push({ q_id: r.id, field: f, value: v.trim(), from: String(r[f] ?? "") });
-  }));
-  if (!cells.length) { if (kept) toast(keptMsg(kept)); return; } else if (cells.length > 2000) { toast(`한 번에 붙여넣을 수 있는 칸은 2,000칸까지입니다(이번 ${cells.length}칸).`, "bad"); return; }
-  if (!(await askOff(E.layout, E.level, cells.map((c) => ({ ...c, row: E.rows.findIndex((r) => r.id === c.q_id) })))) || E.paper?.id !== pid) return;
-  E.pend++; app.redraw();
-  try {
-    const r = await G.saving(() => api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number; changed: number }>("anaCells", { id: pid, cells, why: "paste" }), () => void openEditor(app, true));
-    if (E.paper?.id === pid) { applySheetRes(r); E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; } // 답을 기다리는 사이 옮겼으면 옮긴 시험의 표를 덮지 않는다(틀112)
-    toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok");
-    if (skipped) toast(`표 밖으로 넘친 ${skipped}칸(빈 줄 포함)은 넣지 않았습니다.`, "", { keep: true }); // 빠진 칸 수는 [닫기]까지 남김(다음 알림에 접히지 않게)
-    if (kept) toast(keptMsg(kept), "", { keep: true });
-  } catch (err) {
-    toast(errMsg(err), "bad");
-    if (err instanceof ApiError && err.code === "cell_conflict") await openEditor(app, true);
-  } finally { E.pend--; app.redraw(); }
 }
