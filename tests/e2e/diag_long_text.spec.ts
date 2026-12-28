@@ -1,5 +1,5 @@
 // 온라인 진단의 긴 글: 한도를 넘긴 글을 칸이 말없이 자르지 않는다(긴 글 칸 훑기 둘째 — 틀98 이름 칸들 · 틀99 응시 화면의 답).
-//   선생님: 응시자 이름 · 수동 입력 이름 · 응시 기록 이름 · 시험지 이름 · 문항 창(세부영역 · 정답 · 모범답안) · 학급 이름 · 성적표 코멘트 — 넘치면 다 남고 알림, 저장은 서버가 거절, 줄이면 저장.
+//   선생님: 응시자 이름 · 수동 입력 이름 · 응시 기록 이름 · 시험지 이름 · 대상 학년 · 문항 창(세부영역 · 정답 · 모범답안) · 학급 이름 · 새 학년 이름 · 성적표 코멘트 — 넘치면 다 남고 알림, 저장은 서버가 거절, 줄이면 저장.
 //   응시: 답은 10,000자까지(서버와 같음). 넘기면 글은 남고 [제출] · [그만두기]는 막힘(새로 고쳐도 글이 남음), 줄이면 제출.
 //         시간이 끝난 자동 제출은 앞 10,000자까지 내고, 끝 화면이 문항마다 알리고 쓴 글 전체를 내려받게 한다. 선생님 채점 창에는 '한도까지 찬 답' 표시.
 //   글은 사람이 붙여넣는 길(insertText)로. 자료는 모두 지어낸 가상 자료. 사진은 SHOTS_DIR 아래 diag_long/.
@@ -72,6 +72,10 @@ test("틀98 시험지 · 문항 창 · 학급 · 성적표 코멘트: 넘친 글
   expect.soft(await papers(), "잘린 이름으로 시험지가 생기지 않음").toBe(0);
   if (await np.count()) {
     await put(page, nm, "가상 줄인 시험지");
+    const gr = np.getByLabel("대상 학년");
+    await over(page, gr, 20, "16_시험지_대상학년");
+    if ((await gr.inputValue()).length > 20) { await np.getByTestId("diag-paper-save").click(); await expect(np.getByText(/20자까지/).first(), "서버도 거절").toBeVisible(); await expect(gr).toHaveValue(long(25)); }
+    await put(page, gr, "중3");
     await np.getByTestId("diag-paper-save").click();
     await expect(np).toHaveCount(0);
     expect(await count(db`select count(*) as n from bank.papers where name = '가상 줄인 시험지'`)).toBe(1);
@@ -86,6 +90,8 @@ test("틀98 시험지 · 문항 창 · 학급 · 성적표 코멘트: 넘친 글
 
   await page.goto(`/#/${WS}/diag/settings`); await page.reload();
   await over(page, page.getByLabel("1번째 학급 이름"), 40, "8_학급_이름");
+  await page.reload();
+  await over(page, page.getByLabel("새 학년 이름"), 20, "17_새학년_이름");
 
   await page.goto(url("report")); await page.reload();
   await page.getByTestId("diag-report-list").locator("tr", { hasText: "가상긴글응시" }).getByRole("button", { name: "보기" }).click();
