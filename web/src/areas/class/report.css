@@ -13,6 +13,7 @@
 .rp-page .rp-kpi>div{background:none;border:0;border-left:1px solid var(--p-line);border-radius:0;padding:0 var(--sp-3)}
 .rp-page .rp-kpi>div:first-child{border-left:0;padding-left:0}
 .rp-page .rp-kpi b{font-size:var(--fs-xxl);line-height:1.25;color:var(--p-head)}
+.rp-page .rp-kpi b.none{font-size:var(--fs-l);color:var(--p-ink)}
 .rp-page .rp-kpi em.p{color:var(--p-me)}
 .rp-page .rp-kpi em.n{color:var(--p-yellow-1)}
 .rp-page .rp-h .dot,.rp-page .rp-plan .pl .pn{background:var(--p-band);color:var(--p-accent)}
