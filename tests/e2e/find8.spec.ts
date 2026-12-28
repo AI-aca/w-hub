@@ -37,7 +37,7 @@ test.beforeAll(async ({ request }) => {
   sql("update assess.attempt_log set at = at - interval '3 hours'");
   for (const [i, id] of [far, few, mid].entries()) sql(`insert into assess.attempt_log (assessment_id, field, at, email) values (${id}, 'score', now() - interval '${i + 1} minutes', 'owner@test.kr')`);
   // 진단 전 생기부 하나(홈 할 일의 입시 묶음)
-  sql(`insert into admission.record_files (student_id, stage, file_name, parsed_text) values ('${S.ids[0]}', 'A', '가상.pdf', '가상 생기부 글 ' || (select name from people.students where id = '${S.ids[0]}'))`);
+  sql(`insert into admission.record_files (student_id, stage, file_name, parsed_text) values ('${S.ids[0]}', 'A', '가상.pdf', '가상 생기부 글 ' || (select name || ' ' || school_name from people.students where id = '${S.ids[0]}'))`);
   // 입학요강: 설정에 없는 학교의 자료(작업공간 A · B)
   for (const [ws, k, names] of [[S.wsA, "a", ["가상영재하나"]], [S.wsB, "b", ["가상외고하나", "가상국제고둘", "기타"]]] as [string, string, string[]][])
     for (const [i, n] of names.entries()) sql(`insert into admission.materials (workspace_id, kind, school_name, file_name, storage_bucket, storage_path, file_size, created_by)

@@ -345,7 +345,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   if (d && hasK(d) && E.err) return html`${hd}<div class="content">${failHere(E.err, () => { void loadExtra(app, d.k); app.redraw(); })}</div>`;
   if (!d || (hasK(d) && !extraOk(d.k))) return html`${hd}<div class="loading">불러오는 중…</div>`;
   if (!hasK(d)) return html`${hd}<div class="content">${noPeriod(app, d)}</div>`;
-  return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends, guide: { tpl: E.guide, 리포트: kName(d), 범위: d.nov ? kName(d) : `모의 ${kRounds(d)}회` } })}</div>`;
+  return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends, kids: d.students, guide: { tpl: E.guide, 리포트: kName(d), 범위: d.nov ? kName(d) : `모의 ${kRounds(d)}회` } })}</div>`;
 }
 
 /** 고치기 옆 창의 실행 계획(3줄 × 제목 · 학원 · 가정 · 목표). 칸을 옮기면 그 칸만 저장. 빈 칸은 종이에 자동 문안이 그대로 나간다 */

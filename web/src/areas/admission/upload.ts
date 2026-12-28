@@ -16,7 +16,7 @@ import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, o
 import { STAGES_A } from "./stagepick";
 import { aiWhy, blockOf } from "./ailock";
 import { aiStarting, startOnce } from "./recview";
-import { ownerOk } from "./owner";
+import { ownerOk, whyText } from "./owner";
 import { askShort, fileShortTerms } from "./termcheck";
 
 const MAX = 18 * 1024 * 1024;
@@ -133,7 +133,7 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
 /** 파일 줄의 [맞음, 그대로 사용](owner.ts) — 남긴 뒤 이 학생 자료를 새로 읽어 [진단]이 나오게 */
 export function ownFile(app: App, f: FileRow): Promise<void> {
   return startOnce(app, async () => {
-    if (!D.data || !await ownerOk(f.id, f.read_name, D.data.student.name)) return;
+    if (!D.data || !await ownerOk(f.id, whyText(f, D.data.student.name, D.data.student.school_name))) return;
     if (D.job?.result?.owner_ask) D.job = null;
     await loadStudent(app, D.id);
     app.redraw();
@@ -217,7 +217,7 @@ export function diagLatest(app: App, sid: string): Promise<void> {
     try {
       const d = await api<StudentResp>("admStudent", { student_id: sid });
       const f = d.files.filter((x) => x.has_text && !x.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
-      if (f?.check === "ask") toast("올린 생기부의 이름 확인이 필요합니다. 파일 줄에서 확인한 뒤 진단해 주세요.", "bad");
+      if (f?.check === "ask") toast("올린 생기부의 이름 · 학교 확인이 필요합니다. 파일 줄에서 확인한 뒤 진단해 주세요.", "bad");
       else if (f) {
         const r = await startChecked(app, sid, label(d.student), { record_file_id: f.id, diagnose: true });
         if (!r) return;

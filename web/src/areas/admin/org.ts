@@ -114,11 +114,11 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
   openDialog(title, (close, redraw, cancel) => html`<div class="db">${changedBox("org-changed", changed, () => reopen(close, redraw))}${topMsg(err)}<div class="form">
       ${inp("name", "이름 (40자까지)")}
       ${kind === "school" ? html`<label class="fld"><span>학교급</span><select @change=${(e: Event) => { f.level = (e.target as HTMLSelectElement).value; }}>
-          ${["초", "중", "고"].map((l) => html`<option ?selected=${f.level === l}>${l}</option>`)}</select></label>
+          ${["초", "중", "고"].map((l) => html`<option .selected=${live(f.level === l)}>${l}</option>`)}</select></label>
         <label class="fld"><span>센터</span><select @change=${(e: Event) => { f.center_id = (e.target as HTMLSelectElement).value || null; }}>
-          <option value="">(없음)</option>${o.centers.filter((c) => c.kind !== "past" || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} ?selected=${Number(f.center_id) === c.id}>${c.name}</option>`)}</select></label>` : nothing}
+          <option value="">(없음)</option>${o.centers.filter((c) => c.kind !== "past" || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} .selected=${live(Number(f.center_id) === c.id)}>${c.name}</option>`)}</select></label>` : nothing}
       ${kind === "staff" ? html`<label class="fld"><span>소속 센터</span><select aria-label="소속 센터" @change=${(e: Event) => { f.center_id = (e.target as HTMLSelectElement).value || null; }}>
-          <option value="">(없음)</option>${o.centers.filter((c) => (c.active && c.kind !== "past") || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} ?selected=${Number(f.center_id) === c.id}>${c.name}</option>`)}</select></label>
+          <option value="">(없음)</option>${o.centers.filter((c) => (c.active && c.kind !== "past") || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} .selected=${live(Number(f.center_id) === c.id)}>${c.name}</option>`)}</select></label>
         ${inp("title", "직함 (20자까지, 예: 팀장)")}${inp("email", "지메일 — 연결할 계정 이메일(선택)")}${inp("phone", "연락처 (30자까지)", "tel", "010-0000-0000")}
         <label class="fld"><span>과목(쉼표로 구분, 한 과목 20자·10개까지)</span><input data-f="subjects" aria-invalid=${bad("subjects").inv} style=${bad("subjects").st}
           .value=${Array.isArray(f.subjects) ? f.subjects.join(", ") : String(f.subjects ?? "")} @input=${(e: Event) => { f.subjects = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "subjects")}</label>

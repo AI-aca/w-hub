@@ -74,8 +74,8 @@ test("준비: 영역 켜기(시험 DB 만)·열람 계정·가상 학생 셋(둘
   for (const k of ["D", "C", "G"]) S["t" + k] = regs.find((r) => r.student_id === S[k]).track_id;
   sql(`insert into admission.profiles (track_id, gifted_school) values (${S.tD}, '가상영재고'), (${S.tC}, ''), (${S.tG}, '가상영재고');
        insert into admission.targets (track_id, school_name) values (${S.tD}, '가상과고'), (${S.tC}, '가상과고');
-       insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values ('${S.D}', 'C', '가상 2-2 생기부 가상기준둘다', now(), 'g.pdf'), ('${S.D}', 'ALL', '가상 3-1 생기부 가상기준둘다', now(), 'a.pdf'),
-         ('${S.C}', 'ALL', '가상 3-1 생기부 가상기준과고', now(), 'a.pdf'), ('${S.G}', 'C', '가상 2-2 생기부 가상기준영재', now(), 'g.pdf');
+       insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values ('${S.D}', 'C', '가상 2-2 생기부 가상기준둘다 가상중', now(), 'g.pdf'), ('${S.D}', 'ALL', '가상 3-1 생기부 가상기준둘다 가상중', now(), 'a.pdf'),
+         ('${S.C}', 'ALL', '가상 3-1 생기부 가상기준과고 가상중', now(), 'a.pdf'), ('${S.G}', 'C', '가상 2-2 생기부 가상기준영재 가상중', now(), 'g.pdf');
        insert into admission.interviews (track_id, kind, basis, questions_json, base_version, model, created_by) values
          (${S.tD}, 'record', 'gifted', ${js(GIF)}, '생기부 분석 기준(영재학교용)', 'test-model', 'owner@test.kr'),
          (${S.tD}, 'record', '', ${js(OLD)}, '생기부 분석 기준', '', 'migration sci'),

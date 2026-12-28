@@ -341,7 +341,7 @@ const kindBtn = (page: Page, name: string) => page.locator("main.main").getByRol
 async function pickPdf(page: Page, btn: Locator, name: string): Promise<void> {
   await point(page, btn);
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), btn.click()]);
-  await fc.setFiles({ name, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상 ${NAMES.join(" ")}`) }); // 학생 이름이 없으면 서버가 확인 필요로 멈춤
+  await fc.setFiles({ name, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상 ${NAMES.join(" ")} ${NS.m1} ${NS.m2} ${NS.h1}`) }); // 학생 이름 · 학교가 없으면 서버가 확인 필요로 멈춤
   await rest(page, 900);
 }
 /** 글 칸에서 문장을 끌어 고른 것처럼(고른 범위 + select 알림 — 화면이 [색·메모 달기]를 띄움) */
