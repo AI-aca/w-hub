@@ -5,6 +5,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { type J, OWNER, seedBase, seedMany, seedNormal, sql } from "./click_audit_seed";
 import { seedRecordList } from "./frame_seed";
 import { testDb } from "./test_db";
+import { namePinned } from "./pin_name";
 
 let A = "", B = "";
 let term = 0, mock = 0;
@@ -243,6 +244,15 @@ test("모의고사 종합성적: 끝까지 내려도 표 머리 세 줄이 남�
   await expect(d.getByRole("heading", { name: "백분위 구간별 환산 점수 평균" })).toBeVisible();
   await expect(d.locator("thead th")).toHaveText(["구분", "5~10%", "10~15%", "15~20%", "20~25%", "25~30%"]);
   await expect(d.locator("tbody tr")).toHaveCount(2);
+});
+
+for (const [n, to] of [["종합성적", "total"], ["순위별 정리", "rank"]]) test(`모의고사 ${n}: 옆으로 끝까지 밀어도 이름 칸은 왼쪽 끝에 남고 덮이지 않음`, async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await open(page, `${A}/mock/${mock}/${to}`);
+  const g = page.locator("main .gridwrap", { has: page.getByRole("table", { name: n }) });
+  await expect.poll(() => g.locator("tbody tr").count(), { timeout: 30_000 }).toBeGreaterThan(100);
+  await namePinned(page, g, n, [1707, 1280], `cut_fixes/이름칸_${to}`);
 });
 
 test("AI 분석 검수: 방향을 못 정한 쪽이 스무 장이어도 안내는 한 줄", async ({ page }) => {
