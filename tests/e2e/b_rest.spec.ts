@@ -88,14 +88,15 @@ test("생기부 점수: 다른 분이 새 점수를 넣은 뒤 다시 열면 새
 
 test("문항 창의 학생 화면 미리 보기: 문항에 붙인 그림이 질문 아래에 보임", async ({ page }) => {
   const q = await openQ(page, "가상 독해 질문", 3);
-  const png = await page.screenshot({ clip: { x: 0, y: 0, width: 320, height: 120 } });
-  await q.getByLabel("문항 그림 파일").setInputFiles({ name: "가상그림.png", mimeType: "image/png", buffer: png });
+  const jpg = await page.screenshot({ type: "jpeg", clip: { x: 0, y: 0, width: 320, height: 120 } }); // 가짜 저장소는 JPEG 만 그림으로 돌려준다
+  await q.getByLabel("문항 그림 파일").setInputFiles({ name: "가상그림.jpg", mimeType: "image/jpeg", buffer: jpg });
   await expect(q.locator(".diag-media-now img")).toBeVisible(LOAD);
   await q.getByTestId("diag-side-preview").click();
   const pv = q.getByTestId("diag-preview");
   await expect(pv).toContainText("가상 독해 질문");
   await shot(page, "3_미리보기_그림");
   await expect(pv.locator("img[alt='문항 그림']")).toBeVisible();
+  await expect.poll(() => pv.locator("img[alt='문항 그림']").evaluate((i: HTMLImageElement) => i.naturalWidth), { message: "그림이 실제로 그려짐", ...LOAD }).toBeGreaterThan(100);
   await q.getByRole("button", { name: "빼기", exact: true }).first().click();
   await expect(pv.locator("img"), "빼면 미리 보기에서도 빠짐").toHaveCount(0);
 });
