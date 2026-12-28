@@ -24,12 +24,11 @@ export function longCells<K extends string>(name: string, spec: Record<K, readon
     },
     bad: (k: K): "true" | typeof nothing => (KT.get(id(k)) ? "true" : nothing),
     why: (k: K): TemplateResult | typeof nothing => KT.why(id(k)),
-    /** 넘긴 칸이 있으면 알리고 그 칸으로 — true 면 보내지 않는다. k = 그 칸만(한 창에 저장이 여럿일 때) */
-    stop(k?: K): boolean {
+    /** 넘긴 칸이 있으면 알리고 그 칸으로 — true 면 보내지 않는다. k = 그 칸만(한 창에 저장이 여럿일 때) · quiet = 칸 아래 글이 이미 보여 알림은 띄우지 않고 그 칸으로만 */
+    stop(k?: K, quiet = false): boolean {
       const x = k ? KT.get(id(k)) : KT.list(`${name}:`)[0];
       if (!x) return false;
-      told = `저장하지 않았습니다. ${x.why}`;
-      toast(told, "bad");
+      if (!quiet) { told = `저장하지 않았습니다. ${x.why}`; toast(told, "bad"); }
       const at = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document;
       at.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return true;
