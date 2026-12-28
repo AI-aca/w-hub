@@ -59,7 +59,7 @@ async function confirm(page: Page, row: Locator, name: string) {
   await expect(ask).toContainText(NOSCH);
   await shot(page, name);
   await ask.getByRole("button", { name: "맞음, 그대로 사용" }).click();
-  await expect(row).toContainText("확인(맞음)");
+  await expect(row).toContainText("확인(맞음)", { timeout: 30_000 });
 }
 const files = (page: Page) => page.getByLabel("올린 생기부");
 
@@ -244,10 +244,22 @@ test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서�
   await expect(br).toHaveCount(1, { timeout: 30_000 });
   await expect(up).toContainText("확인 필요");
   await expect(up.getByRole("button", { name: "맞음, 그대로 사용" })).toBeVisible();
+  // 다시 열 때 부른 자료의 답을 [맞음] 뒤까지 늦춤: 늦게 온 앞 답이 '확인 필요'로 되돌리지 않는다
+  let go = () => {}, held = 0;
+  const gate = new Promise<void>((ok) => { go = ok; });
+  await page.route(API, async (r) => {
+    if (held || !(r.request().postData() ?? "").includes('"action":"admStudent"')) return r.fallback();
+    held++; const x = await r.fetch(); await gate; await r.fulfill({ response: x });
+  });
   await page.goto(`/#/weiz/record/${S[TWIN]}`);
-  await idle(page);
+  await expect.poll(() => held).toBe(1);
+  await expect(row.locator('[data-act="record-own"]')).toBeVisible();
   await expect(row.locator('[data-act="record-diag"]')).toHaveCount(0);
   await confirm(page, row, "34_학교_맞음묻기");
+  await Promise.all([page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes('"action":"admStudent"')), go()]);
+  await page.waitForTimeout(500);
+  await expect(row, "늦게 온 앞 답이 되돌리지 않음").toContainText("확인(맞음)");
+  await page.unrouteAll({ behavior: "wait" });
   await expect(row.locator('[data-act="record-diag"]')).toBeVisible();
   await both(page, row, "35_학교_맞음뒤", "확인(맞음)");
   await page.goto("/#/weiz/record/bulk");
