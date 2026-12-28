@@ -18,7 +18,7 @@ import { entryInit, type EntryState, entryView } from "./entry";
 import { type PaperState, paperView } from "./paper";
 import { type DoneState, doneView } from "./done";
 import { playScale } from "./sound";
-import { downloadAnswers } from "./answers";
+import { ANSWER_MAX, downloadAnswers, overAnswers, sendAnswers } from "./answers";
 import { type Layout, loadLayout, pageOf, saveLayout } from "./layout";
 import "./exam.css";
 
@@ -36,6 +36,9 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
   let ph: Phase = { at: "entry", s: entryInit() };
   let session = "", who = "", deadline = 0, stopTimer: (() => void) | null = null;
   let dirty = false, saving = false;
+  /** 한도를 넘겨 앞부분만 제출된 답이 있을 때: 쓴 글 전체 내려받기([다음 응시자]를 누르기 전까지) */
+  let full: (() => void) | null = null;
+  const overText = (o: { no: number | string; n: number }[]) => o.map((x) => `${x.no}번 답은 ${ANSWER_MAX.toLocaleString()}자까지입니다(지금 ${x.n.toLocaleString()}자).`).join(" ");
   /** 미리 받은 듣기 소리(묶음 id → 이 화면 안 주소). 세션이 바뀌면 비운다 */
   const sounds = new Map<string, string>();
   const dropSounds = () => { for (const u of sounds.values()) URL.revokeObjectURL(u); sounds.clear(); };
@@ -55,7 +58,7 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
   const head = () => { const u = opt.logo?.() ?? ""; return u ? html`<img class="dx-logo" src=${u} alt=${opt.head ?? "W-HUB 온라인 진단"}>` : html`<b>${opt.head ?? "W-HUB 온라인 진단"}</b>`; };
   const frame = (): TemplateResult => html`<div class="dx-wrap"><header class="dx-top">${head()}</header>
     <main class="dx-main">${ph.at === "entry" ? entryView(ph.s, entryOn) : ph.at === "paper" ? paperView(ph.s, paperOn)
-      : ph.at === "done" ? doneView(ph.s, { next: reset }) : ph.at === "retry" ? retryView(ph.err, ph.busy) : html`<p class="dx-card note" role="status">불러오는 중…</p>`}</main></div>`;
+      : ph.at === "done" ? doneView(ph.s, { next: reset, download: () => full?.() }) : ph.at === "retry" ? retryView(ph.err, ph.busy) : html`<p class="dx-card note" role="status">불러오는 중…</p>`}</main></div>`;
   const paperS = (): PaperState | null => (ph.at === "paper" ? ph.s : null);
   /** 시험지를 못 받았을 때: 세션은 그대로 두고 같은 세션으로 다시 받기만 한다 */
   const retryView = (err: string, busy: boolean): TemplateResult => html`<section class="dx-card" aria-label="시험지 다시 불러오기">
@@ -76,7 +79,7 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
   }
 
   function toEntry(err = ""): void {
-    stopTimer?.(); stopTimer = null; session = ""; who = ""; dirty = false;
+    stopTimer?.(); stopTimer = null; session = ""; who = ""; dirty = false; full = null;
     store.removeItem(SESSION_KEY); dropLocal(); dropSounds();
     ph = { at: "entry", s: { ...entryInit(), err } };
     draw();
@@ -164,19 +167,29 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     const s = paperS();
     if (!s || saving || !dirty) return;
     saving = true; dirty = false;
-    try { await client.save(session, { ...s.answers }); s.saveNote = ""; if (!dirty) dropLocal(); } catch (e) {
+    const over = overAnswers(s.paper, s.answers); // 넘긴 답이 있으면 이 PC 에 적어 둔 전체 글을 지우지 않는다
+    try {
+      await client.save(session, sendAnswers(s.answers));
+      s.saveNote = over.length ? `${overText(over)} 지금은 앞 ${ANSWER_MAX.toLocaleString()}자까지만 저장되어 있습니다.` : "";
+      if (!dirty && !over.length) dropLocal();
+    } catch (e) {
       dirty = true; s.saveNote = `답을 저장하지 못했습니다(${errMsg(e)}). 연결을 확인해 주세요 — 답은 이 화면에 남아 있고 다시 저장합니다.`;
     } finally { saving = false; draw(); }
   }
   async function submit(auto: boolean): Promise<void> {
     const s = paperS();
     if (!s || s.submitting) return;
+    const over = overAnswers(s.paper, s.answers);
+    const timeUp = s.limited && Date.now() >= deadline; // 시간이 끝난 뒤 [제출]을 다시 누른 것도 줄일 시간이 없으니 막지 않는다
+    if (over.length && !auto && !timeUp) { s.err = `제출 안 됨 · ${overText(over)} 쓴 글은 그대로 있습니다. 줄인 뒤 다시 제출하세요.`; s.confirm = true; draw(); return; }
     s.submitting = true; s.err = ""; draw();
     try {
-      await client.submit(session, { ...s.answers });
+      await client.submit(session, sendAnswers(s.answers)); // 시간이 끝난 제출은 막을 수 없어 넘긴 답은 앞 10,000자까지 내고 끝 화면에서 알린다(총괄 결정 12-28)
+      const name = who, paper = s.paper, all = { ...s.answers };
+      full = over.length ? () => downloadAnswers(name, paper, all, true) : null;
       stopTimer?.(); stopTimer = null; dirty = false;
       store.removeItem(SESSION_KEY); dropLocal(); dropSounds();
-      ph = { at: "done", s: { name: who, title: s.paper.title, auto } };
+      ph = { at: "done", s: { name: who, title: s.paper.title, auto, cut: over.map((x) => x.no) } };
       draw();
     } catch (e) { s.err = `제출하지 못했습니다: ${errMsg(e)}`; s.failed++; s.submitting = false; s.confirm = true; draw(); }
   }
@@ -228,6 +241,8 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     quit: async () => {
       const s = paperS();
       if (!s || s.quitting) return;
+      const over = overAnswers(s.paper, s.answers);
+      if (over.length) { s.err = `그만두지 못했습니다 · ${overText(over)} 줄인 뒤 그만두거나, 답 파일을 내려받고 줄이세요.`; draw(); return; }
       s.quitting = true; s.err = ""; draw();
       // 서버가 답을 저장하고 세션을 닫는다(응시 관리에 '그만둠(이어하기 가능)') — 다시 보려면 이어하기 코드
       try { await client.save(session, { ...s.answers }, true); } catch (e) {

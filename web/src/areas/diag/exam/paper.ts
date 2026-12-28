@@ -9,6 +9,7 @@ import { grow } from "../../../shared/ui/textbox";
 import { rich } from "../../../shared/ui/rich";
 import type { ExamBundle, ExamPaper, ExamQuestion } from "./types";
 import { type Layout, layoutPicker, pageOf } from "./layout";
+import { ANSWER_MAX, answerLen } from "./answers";
 import { bundleRange } from "./range";
 
 export interface PaperState {
@@ -86,13 +87,17 @@ function input(q: ExamQuestion, s: PaperState, on: PaperActions): TemplateResult
         .checked=${live(v === key)} @change=${() => on.answer(q.id, key)}><span class="dx-mark">${choiceMark(q.label, i)}</span><span>${rich(c)}</span></label>`;
     })}</div>`;
   }
+  // 한도(10,000자)를 넘긴 글도 자르지 않고 칸에 남기고 알린다 — 전에는 칸이 4,000자(짧은 답 200자)에서 붙여넣은 답의 뒷부분을 말없이 버렸다(틀99)
+  const n = answerLen(v), over = n > ANSWER_MAX;
+  const count = html`<p class=${over ? "dx-warn dx-count" : "note dx-count"} role=${over ? "alert" : nothing} data-testid="dx-count">${n.toLocaleString()}자${over
+    ? ` — ${ANSWER_MAX.toLocaleString()}자까지입니다. 쓴 글은 그대로 있습니다. 줄여야 제출됩니다.` : ""}</p>`;
   if (q.kind === "short") {
-    return html`<input class="dx-short" aria-label=${`${q.no}번 답`} maxlength="200" autocomplete="off" spellcheck="false" ?disabled=${off}
-      .value=${live(v)} @input=${(e: Event) => on.answer(q.id, (e.target as HTMLInputElement).value)}>`;
+    return html`<input class="dx-short" aria-label=${`${q.no}번 답`} aria-invalid=${over ? "true" : "false"} autocomplete="off" spellcheck="false" ?disabled=${off}
+      .value=${live(v)} @input=${(e: Event) => on.answer(q.id, (e.target as HTMLInputElement).value)}>${over ? count : nothing}`;
   }
-  return html`<textarea ${grow()} class="dx-essay" aria-label=${`${q.no}번 답`} maxlength="4000" spellcheck="false" ?disabled=${off}
+  return html`<textarea ${grow()} class="dx-essay" aria-label=${`${q.no}번 답`} aria-invalid=${over ? "true" : "false"} spellcheck="false" ?disabled=${off}
     .value=${live(v)} @input=${(e: Event) => on.answer(q.id, (e.target as HTMLTextAreaElement).value)}></textarea>
-    <p class="note dx-count">${v.length}자</p>`;
+    ${count}`;
 }
 
 function confirmBox(s: PaperState, on: PaperActions): TemplateResult {

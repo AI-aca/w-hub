@@ -182,7 +182,7 @@ function editDialog(app: App, r: AttemptRow): void {
   const gone = !!r.deleted_at;
   openDialog(gone ? "삭제한 응시 기록" : "응시 기록 고치기", (close, redraw) => html`<div class="db"><div class="form">
     <p class="fld full note">${r.paper_title} · ${STATUS_KO[r.status] ?? r.status} · 점수 ${score(r.total, r.max)}</p>
-    <label class="fld"><span>이름</span><input data-testid="diag-att-name" maxlength="40" ?disabled=${gone} .value=${live(f.taker_name)} @input=${(e: Event) => { f.taker_name = (e.target as HTMLInputElement).value; redraw(); }}></label>
+    <label class="fld"><span>이름</span><input data-testid="diag-att-name" data-max="40" ?disabled=${gone} .value=${live(f.taker_name)} @input=${(e: Event) => { f.taker_name = (e.target as HTMLInputElement).value; redraw(); }}></label>
     ${gone ? html`<p class="fld note">학년 ${f.grade || "-"} · 학급 ${f.class_name || "-"}</p>` : html`
       ${gradeField({ value: f.grade, testid: "diag-att-grade-in", onPick: (v) => { f.grade = v; if (f.class_name && !classesOf(v).some((c) => c.name === f.class_name)) f.class_name = ""; redraw(); } })}
       ${classField({ grade: f.grade, value: f.class_name, testid: "diag-att-class", onPick: (v) => { f.class_name = v; redraw(); } })}`}
