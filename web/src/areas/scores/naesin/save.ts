@@ -11,7 +11,7 @@ import { drafts } from "../../../shared/ui/drafts";
 import { calm, cursorIn, cursorTo, idleSave } from "../../../shared/ui/row_carry";
 import { keptAny, keptDetail, type KeptText, keptTexts, toBadCell } from "../../../shared/ui/kept_text";
 import { saveState } from "../../../shared/ui/save_state";
-import { ask, errMsg, openChoice, toast } from "../../../shared/ui/ui";
+import { ask, clearToast, errMsg, openChoice, toast } from "../../../shared/ui/ui";
 import { askCell } from "../../../shared/ui/conflict";
 import { type App, can } from "../../../shell/app";
 import { leftName } from "./pick";
@@ -198,7 +198,7 @@ function leaveNew(): void {
 token.onChange(() => { BAD.clear(); CARRY.drop(); NEW.by.clear(); ROSTER.clear(); }); // 앞 사람이 쓰다 둔 새 줄을 뒷사람 이름으로 만들지 않게
 export function newRows(): NewRow[] {
   const key = keyOf();
-  if (NEW.key !== key) { if (NEW.by.has(NEW.key)) leaveNew(); NEW.key = key; NEW.name = examName(); }
+  if (NEW.key !== key) { if (NEW.by.has(NEW.key)) leaveNew(); NEW.key = key; NEW.name = examName(); clearToast(`[${NEW.name}] 저장되지 않은 새 줄이`); }
   return lines(key);
 }
 /** +1·+5·+10줄: 학교·학년·담당자는 앞 줄 값(원본 B-46) */

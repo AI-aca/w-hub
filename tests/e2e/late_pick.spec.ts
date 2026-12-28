@@ -107,6 +107,7 @@ for (const [ws, ko, subject] of [["weiz", "작업공간 A", "수학"], ["yonsei"
     await shot(page, `14_새줄_돌아온뒤_${ko.at(-1)}`);
     await expect(name, "쓴 이름이 그대로").toHaveValue(who); await expect(score).toHaveValue("77");
     await expect(page.getByText("목록에서 골라 주세요")).toBeVisible();
+    await expect(page.locator("#toasts"), "돌아오면 알림은 접힘").not.toContainText("저장되지 않은 새 줄이");
     await name.click(); await page.getByRole("option", { name: /새 학생으로 만들기/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: "만들고 고르기" }).click();
     await expect(page.getByLabel(`가상차례중 중2 ${who} 점수`), "고르면 쓴 점수와 함께 저장").toHaveValue("77");
@@ -222,6 +223,7 @@ test.describe("모의고사", () => {
     await hash(page, `/weiz/mock/${S.m2}/settings`);
     await expect(page.locator(".main")).toContainText("설정"); await page.waitForTimeout(800);
     h.go(); await after(page); await after(page);
+    await page.getByLabel("수학 2번 배점", { exact: true }).scrollIntoViewIfNeeded(); await page.locator(".content").first().evaluate((x) => { x.scrollTop += 260; });
     await shot(page, "7_모의설정붙여넣기_답온뒤");
     const nos = async (id: number) => ((await call("mockGet", { id })).items.math as J[]).map((x) => x.no);
     expect.soft(await nos(S.m2), "옮긴 시험은 그대로").toEqual(["1", "2"]);

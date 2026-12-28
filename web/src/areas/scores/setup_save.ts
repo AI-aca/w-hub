@@ -384,15 +384,16 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   }
   if (kept) toast(keptMsg(kept), "", { keep: true });
   if (!extra.length) return;
+  const to = () => (M.id === id ? "" : `[${s.exam.school_year}학년도 ${s.exam.round}차] `); // 옮긴 뒤면 어느 시험에 넣었는지
   if (table === "item") {
     const items = extra.map((x) => ({ no: x.no ?? "", area: x.area ?? "", max: numIn(x.max ?? "") ?? 0 }));
     if (items.some((x) => !ITEM_NO.test(x.no))) { toast("표 밖으로 넘친 줄의 문항번호가 1 또는 1-1 꼴이 아니라 그 줄은 넣지 않았습니다.", "bad"); return; }
-    if (await addKeyed(app, "mockItemAdd", { ws, id, subject: sb, items })) toast(`문항 ${items.length}줄을 더했습니다.`, "ok");
+    if (await addKeyed(app, "mockItemAdd", { ws, id, subject: sb, items })) toast(`${to()}문항 ${items.length}줄을 더했습니다.`, "ok");
   } else {
     const add = extra.filter((x) => x.name);
     if (add.length !== extra.length) toast("이름이 빈 커트라인 줄은 넣지 않았습니다.", "bad");
     if (!add.length) return;
-    if (await addKeyed(app, "mockCutoffAdd", { ws, id, rows: add.map((x) => ({ name: x.name, math: numIn(x.math ?? ""), sci: numIn(x.sci ?? "") })) })) toast(`커트라인 ${add.length}줄을 더했습니다.`, "ok");
+    if (await addKeyed(app, "mockCutoffAdd", { ws, id, rows: add.map((x) => ({ name: x.name, math: numIn(x.math ?? ""), sci: numIn(x.sci ?? "") })) })) toast(`${to()}커트라인 ${add.length}줄을 더했습니다.`, "ok");
   }
 }
 /** 5초 확인 말고 지금 다시 받기(충돌 뒤 등) */
