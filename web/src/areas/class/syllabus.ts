@@ -18,7 +18,7 @@ import { cf, head } from "../../shell/layout";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
-import { classes, className, type Enr, loadRoster, S } from "./state";
+import { areaOn, classes, className, type Enr, loadRoster, S } from "./state";
 import { classCond, setupGo } from "./cond";
 import { viewTabs } from "./inner";
 import { mockDays } from "./tt_more";
@@ -211,12 +211,15 @@ function letterBody(app: App, r: Enr | null, paper: boolean): TemplateResult {
 }
 
 /** 발송 기록 표(안내장 · 리포트 함께): 학생마다 보낸 날 · 보낸 사람 · 메모. 리포트는 학부모 연락처(읽기만, send_extra.ts) · 안내 문구 칸도(원장님 12-28). 칸 하나씩 저장(sendSave). sends 는 화면 자료 — 저장하면 그 자리에서 고친다 */
-export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; cls: number; sends: Send[]; guide?: { tpl: string } & Pick<GuideFill, "리포트" | "범위"> }): TemplateResult {
+export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; cls: number; sends: Send[]; guide?: { tpl: string } & Pick<GuideFill, "리포트" | "범위">; kids?: { student_id: string; name: string }[] }): TemplateResult {
   const d = { sends: o.sends };
   const ed = can(app, "class", "editor");
-  if (S.rosterCourse !== S.courseId) void loadRoster(app, S.courseId);
-  if (!S.roster) return html`<div class="loading">불러오는 중…</div>`;
-  const rows = S.roster.filter((r) => r.status !== "left" && (!o.cls || r.class_id === o.cls));
+  // 수강생 명부는 '수업' 영역 자료 — 그 권한이 없거나 영역이 닫혀 있으면 부르지 않고(서버가 403) 리포트가 받은 이 반 학생(kids)으로 그린다(틀25)
+  const own = !o.kids || areaOn(app, "class");
+  if (own && S.rosterCourse !== S.courseId) { S.roster = null; S.rosterErr = ""; void loadRoster(app, S.courseId); }
+  if (own && !S.roster) return S.rosterErr ? failHere(S.rosterErr, () => { S.rosterErr = ""; void loadRoster(app, S.courseId); app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`;
+  const all = own ? S.roster! : o.kids!;
+  const rows: Pick<Enr, "student_id" | "class_id" | "name">[] = own ? S.roster!.filter((r) => r.status !== "left" && (!o.cls || r.class_id === o.cls)) : o.kids!.map((r) => ({ student_id: r.student_id, class_id: o.cls, name: r.name }));
   const sendOf = (sid: string) => d.sends.find((s) => s.student_id === sid);
   const stuOk = can(app, "students", "viewer"); // 학생 이름 = 목록 학생 이름 한 꼴(stuName, 다른 표와 같게)
   const put = (sid: string, patch: Partial<Send>) => {
@@ -248,7 +251,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   const sent = rows.filter((r) => sendOf(r.student_id)?.sent_on).length;
   void sent;
   const rep = o.kind === "report", tel = rep && phoneOk(app);
-  if (tel) loadPhones(app, o.sends, S.roster);
+  if (tel) loadPhones(app, o.sends, all);
   return html`${tel ? phoneErr(app) : nothing}${rows.length ? html`<div class=${rep ? "card snd-rep" : "card"}><div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th>${tel ? html`<th>학부모 연락처</th>` : nothing}<th>보낸 날</th><th>보낸 사람</th><th>메모</th>${rep ? html`<th class="snd-gh">안내 문구</th><th>문구 복사</th>` : nothing}</tr></thead><tbody>
       ${rows.map((r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "", own = s?.guide ?? null, auto = o.guide ? fillGuide(o.guide.tpl, { ...o.guide, 이름: r.name, 반: className(r.class_id) || "" }) : "", guide = own ?? auto;
