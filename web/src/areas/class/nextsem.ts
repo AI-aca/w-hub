@@ -21,7 +21,7 @@ import { classCond, setupGo } from "./cond";
 import { f1 } from "./evaltext";
 import { saveOnce, saveView } from "./log";
 import { rankGroups } from "./rank";
-import { classes, className, S, subjects, type Term } from "./state";
+import { classes, className, dupName, S, subjects, type Term } from "./state";
 import { SEL_FIT } from "./syllabus";
 import { BOX_SEL } from "./week_state";
 
@@ -41,7 +41,7 @@ guardLeave({
   msg: "저장하지 않은 새 학기 반 배정이 있습니다. 옮기면 고친 내용이 없어집니다.",
 });
 
-const nameOf = (r: Row) => `${r.student.name}${r.student.name_no > 1 ? ` (${r.student.name_no})` : ""}`;
+const nameOf = (r: Row) => dupName({ ...r.student, student_id: r.student.id });
 const saved = (r: Row): Plan => ({ cls: r.next_class, paused: r.next_paused });
 const planOf = (r: Row): Plan => N.edit.get(r.student.id) ?? saved(r);
 function setPlan(r: Row, p: Plan): void {

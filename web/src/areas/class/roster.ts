@@ -23,7 +23,7 @@ import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { classes, className, type Enr, loadRoster, S, staffName } from "./state";
+import { classes, className, type Enr, loadRoster, type Rosters, S, setRoster, staffName } from "./state";
 import { classCond } from "./cond";
 import { BOX_SEL } from "./week_state";
 import { SEL_FIT } from "./syllabus";
@@ -167,7 +167,7 @@ function addDialog(app: App): void {
     <button class="btn pri" ?disabled=${!st.pick.size || st.busy || st.finding} @click=${async () => {
       st.busy = true; redraw();
       try {
-        S.roster = (await saveOnce(app, "roster", () => api<{ rows: Enr[] }>("rosterAdd", { course_id: S.courseId, student_ids: [...st.pick] }))).rows;
+        setRoster(await saveOnce(app, "roster", () => api<Rosters>("rosterAdd", { course_id: S.courseId, student_ids: [...st.pick] })));
         toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); app.redraw();
       } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
     }}>넣기</button></div>`, { leave: savingLeave(() => st.busy || st.finding), lock: () => st.busy });
