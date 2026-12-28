@@ -9,7 +9,7 @@ import { qtip } from "../../shared/ui/qtip";
 import { can, type App } from "../../shell/app";
 import { A, codesOf } from "./state";
 import { offKeys } from "./offlist";
-import { addBlankRows, cKey, commitBlank, D, deleteRow, E, heldInv, moveRowUp, openEditor, pasteCells, savePaperField, saveQCell } from "./editor";
+import { addBlankRows, cKey, commitBlank, D, deleteRow, E, heldInv, moveRowUp, openEditor, pasteCells, QK, rowWhy, savePaperField, saveQCell, type SheetQ } from "./editor";
 
 const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
 // 칸 폭(항목 150 뒤속 12-22): 번호·형태·난이도와 올리기·내리기·삭제는 글에 맞게 줄이고, 남는 폭은 폭을 적지 않은 단원·문항 내용·비고가 나눠 갖는다.
@@ -22,8 +22,8 @@ const TEXT_F: ReadonlySet<QField> = new Set<QField>(["content", "note"]);
 
 function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], ro: boolean, onEnd: () => void, off: Set<string>): TemplateResult {
   const row = E.rows[rIdx];
-  const saved = String(row[f] ?? "");
   const k = row.id ? cKey(row.id, f) : "";
+  const saved = QK.raw(k, String(row[f] ?? ""));
   const val = k ? D.value(k, saved) : saved;
   const lab = `${rIdx + 1}번째 줄 ${FIELD_LABEL[f]}`;
   const move = (e: KeyboardEvent) => gridMove(e, rIdx, cIdx, { onEndEnter: onEnd });
@@ -63,6 +63,13 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
     @paste=${!ro && row.id ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></td>`;
 }
 
+/** 저장하지 않은 글이 있는 줄 아래에 까닭 한 줄(칸이 좁아 칸 안에는 못 적음). 새 줄은 줄째로 넣지 못한 까닭 */
+function whyRow(row: SheetQ, i: number, span: number): TemplateResult | typeof nothing {
+  const bad = row.id ? (["no", "content", "note"] as QField[]).filter((f) => QK.get(cKey(row.id, f))) : [], lost = row.id ? undefined : rowWhy.get(row);
+  if (!bad.length && !lost) return nothing;
+  return html`<tr class="row-note bad"><td colspan=${span}>${lost ? html`<span role="alert" data-testid="kept-why">${i + 1}번째 줄: <b>저장 안 됨</b> · ${lost} 쓴 글은 줄에 그대로 있습니다.</span>` : bad.map((f) => html`<div>${i + 1}번째 줄 ${FIELD_LABEL[f]}: ${QK.why(cKey(row.id, f))}</div>`)}</td></tr>`;
+}
+
 export function inputMain(app: App): TemplateResult {
   const ed = can(app, "analysis", "editor"), ro = !ed;
   if (E.err) return html`<div class="card"><div class="empty" role="alert">이 시험을 불러오지 못했습니다. ${E.err}<br>
@@ -79,12 +86,13 @@ export function inputMain(app: App): TemplateResult {
     ${ro ? nothing : html`<td class="act"><button class="btn sm" ?disabled=${E.busy || i === 0} aria-label=${`${i + 1}번째 줄 위로`} @click=${() => void moveRowUp(app, i)}>위로</button></td>
       <td class="act"><button class="btn sm" ?disabled=${E.busy || i === E.rows.length - 1} aria-label=${`${i + 1}번째 줄 아래로`} @click=${() => void moveRowUp(app, i + 1)}>아래로</button></td>
       <td class="act"><button class="btn sm bad" ?disabled=${E.busy} aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => void deleteRow(app, i)}>삭제</button></td>`}
-  </tr>`)}`;
+  </tr>${whyRow(row, i, cols.length + (ro ? 1 : 4))}`)}`;
   // 긴 입력 방법은 [설명] 풍선으로(짜임 글 4)
   const note = ed
     ? html`칸을 벗어나면 바로 저장됩니다 ${qtip("Enter·화살표로 칸 이동 · 엑셀에서 복사해 붙여넣기 · 번호만 있는 빈 줄은 저장되지 않습니다")}`
     : "";
   const ak = cKey(0, "author"), mk = cKey(0, "memo"), ck = cKey(0, "comment");
+  const author = QK.raw(ak, E.author), memo = QK.raw(mk, E.memo), comment = QK.raw(ck, E.comment); // 저장되지 않아 남긴 글이 있으면 그 글
   return html`
     ${inputGrid({
       label: "문항 입력 표", cls: "full qin", // 최소 폭은 analysis.css .qin(좁은 폭은 칸 너비 합 — 올리기 · 내리기 두 칸으로 나눈 뒤 390 에서 단원 고르기가 잘림)
@@ -93,15 +101,15 @@ export function inputMain(app: App): TemplateResult {
       note, viewOnly: ed ? undefined : "문항은",
     })}
     <div class="card" style="margin-top:14px"><div class="cb an-text">
-      <label class="fld"><span>총평 작성자</span><input aria-label="총평 작성자" aria-invalid=${heldInv(ak)} ?disabled=${ro || E.busy} maxlength="40"
-        .value=${live(D.value(ak, E.author))} @input=${D.input(ak)} @blur=${D.blur(ak, E.author)}
-        @change=${(e: Event) => void savePaperField(app, "author", (e.target as HTMLInputElement).value)}></label>
+      <label class="fld"><span>총평 작성자</span><input aria-label="총평 작성자" aria-invalid=${heldInv(ak)} ?disabled=${ro || E.busy}
+        .value=${live(D.value(ak, author))} @input=${D.input(ak)} @blur=${D.blur(ak, author)}
+        @change=${(e: Event) => void savePaperField(app, "author", (e.target as HTMLInputElement).value)}>${QK.why(ak)}</label>
       <label class="fld"><span>비고</span><input aria-label="비고" aria-invalid=${heldInv(mk)} ?disabled=${ro || E.busy}
-        .value=${live(D.value(mk, E.memo))} @input=${D.input(mk)} @blur=${D.blur(mk, E.memo)}
-        @change=${(e: Event) => void savePaperField(app, "memo", (e.target as HTMLInputElement).value)}></label>
-      <label class="fld full"><span>문항 분석 총평</span><textarea ${grow()} aria-label="문항 분석 총평" aria-invalid=${heldInv(ck)} ?disabled=${ro || E.busy}
-        .value=${live(D.value(ck, E.comment))} @input=${(e: Event) => { D.input(ck)(e); sumCount(e.target as HTMLTextAreaElement); }} @blur=${D.blur(ck, E.comment)}
-        @change=${(e: Event) => void savePaperField(app, "comment", (e.target as HTMLTextAreaElement).value)}></textarea>${countTag(D.value(ck, E.comment))}</label>
+        .value=${live(D.value(mk, memo))} @input=${D.input(mk)} @blur=${D.blur(mk, memo)}
+        @change=${(e: Event) => void savePaperField(app, "memo", (e.target as HTMLInputElement).value)}>${QK.why(mk)}</label>
+      <label class="fld full"><span>문항 분석 총평</span>${QK.why(ck)}<textarea ${grow()} aria-label="문항 분석 총평" aria-invalid=${heldInv(ck)} ?disabled=${ro || E.busy}
+        .value=${live(D.value(ck, comment))} @input=${(e: Event) => { D.input(ck)(e); sumCount(e.target as HTMLTextAreaElement); }} @blur=${D.blur(ck, comment)}
+        @change=${(e: Event) => void savePaperField(app, "comment", (e.target as HTMLTextAreaElement).value)}></textarea>${countTag(D.value(ck, comment))}</label>
     </div></div>`;
 }
 

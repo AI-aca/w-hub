@@ -207,6 +207,12 @@ bash tests/local/db_reset.sh
 (cd tests/migrate && "${DENO[@]}" test -A -q ysie_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/migrate && "${DENO[@]}" test -A -q ysie_prompts_test.ts)
+(cd tools/migrate && "${DENO[@]}" check daily.ts daily_compare.ts)
+bash tests/local/db_reset.sh
+(cd tests/migrate && "${DENO[@]}" test -A -q daily_sheet_test.ts daily_test.ts)
+(cd tools/migrate && "${DENO[@]}" check class_import.ts)
+bash tests/local/db_reset.sh
+(cd tests/migrate && "${DENO[@]}" test -A -q class_import_test.ts)
 (cd tools/migrate && "${DENO[@]}" check diag.ts diag_media_cli.ts record_files_copy.ts)
 bash tests/local/db_reset.sh
 (cd tests/migrate && "${DENO[@]}" test -A -q diag_test.ts diag_db_test.ts)

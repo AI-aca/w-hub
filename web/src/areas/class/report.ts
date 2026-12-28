@@ -29,54 +29,24 @@ import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
-import { admTable, goodNone, hasK, kName, type KP, kpiCls, kRounds, kSeg, mockTable, NOV, novSheet, type Plan, type Rep, type Resp } from "./report_paper";
-import { type Send, SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
+import { admTable, goodNone, hasK, kName, type KP, kpiCls, kRounds, kSeg, mockTable, NOV, novSheet, type Rep, type Resp } from "./report_paper";
+import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
+import { E, extraLate, extraOk, extraReady, linesOf, loadExtra, type PlanF, planOf } from "./report_extra";
 
 
-const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false };
+const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false, seq: 0 };
 
 // ── 0044: 손으로 적는 실행 계획(학생 × 차수마다 최대 3줄) · 리포트 발송 기록 ──────────────────────
-interface PlanRow { student_id: string; line: number; title: string; academy: string; home: string; goal: string; ver: number }
-type PlanF = "title" | "academy" | "home" | "goal";
 const PLAN_F: [PlanF, string, number][] = [["title", "제목", 40], ["academy", "학원에서 할 일", 300], ["home", "가정에서 할 일", 300], ["goal", "목표", 120]];
-const E = { key: "", ok: false, guide: "", plans: [] as PlanRow[], sends: [] as Send[], err: "", wait: Promise.resolve() };
-function loadExtra(app: App, k: number): Promise<void> {
-  if (E.key !== `${S.termId}:${k}`) { E.plans = []; E.sends = []; } // 앞 차수의 계획 · 보낸 날을 이 차수 것처럼 보이지 않게
-  return E.wait = getExtra(app, k);
-}
-async function getExtra(app: App, k: number): Promise<void> {
-  const key = `${S.termId}:${k}`;
-  E.key = key; E.ok = false; E.err = "";
-  try { const x = await api<{ plans: PlanRow[]; guide: string; sends: Send[] }>("reportExtra", { term_id: S.termId, k }); if (E.key === key) { E.plans = x.plans; E.sends = x.sends; E.guide = x.guide; E.ok = true; } }
-  catch (e) { if (E.key === key) E.err = errMsg(e); }
-  app.redraw();
-}
-const extraOk = (k: number) => E.ok && E.key === `${S.termId}:${k}`;
-/** 계획 · 보낸 날이 올 때까지 기다린다(받는 중이면 그것을, 못 받았으면 다시). 고치기 창과 인쇄가 빈 계획으로 그려지지 않게(저장 걷기 12-23) */
-async function extraReady(app: App, k: number): Promise<boolean> {
-  if (!extraOk(k)) await (E.key === `${S.termId}:${k}` && !E.err ? E.wait : loadExtra(app, k));
-  return extraOk(k);
-}
-const linesOf = (sid: string) => E.plans.filter((p) => p.student_id === sid);
-/** 종이의 실행 계획: 자동 문안 줄(서버 actionPlan) 위에 손으로 적은 칸을 덮는다(적은 칸만). 손으로만 적은 줄은 더한다(3줄까지) */
-function planOf(r: Rep): Plan[] {
-  const out = r.plan.slice(0, 3).map((x) => ({ ...x }));
-  for (const p of linesOf(r.student_id)) {
-    const i = p.line - 1;
-    const base = out[i] ?? { t: "", tag: "학원", a: "", h: "", goal: "" };
-    out[i] = { ...base, t: p.title || base.t, a: p.academy || base.a, h: p.home || base.h, goal: p.goal || base.goal };
-  }
-  return out.filter(Boolean);
-}
 
 const SEEN = newSeen();
 async function load(app: App, key: string, classId: number, k: KP): Promise<void> {
-  const same = R.key === key; // 같은 반·차수를 다시 불러올 때는 지금 화면을 그대로 둔다
+  const same = R.key === key, my = ++R.seq; // 같은 반·차수를 다시 불러올 때는 지금 화면을 그대로 둔다
   R.key = key; R.dirty = weeklyDirty.n; if (!same) R.data = null; R.err = "";
-  try { const d = await api<Resp>("reportData", { term_id: S.termId, class_id: classId, k: k === NOV ? 0 : k || null }); if (R.key === key) R.data = { ...d, students: d.students.map((s) => ({ ...s, name: dupName(s), plain: s.name })) }; }
-  catch (e) { if (R.key === key) R.err = errMsg(e); }
+  try { const d = await api<Resp>("reportData", { term_id: S.termId, class_id: classId, k: k === NOV ? 0 : k || null }); if (my === R.seq) R.data = { ...d, students: d.students.map((s) => ({ ...s, name: dupName(s), plain: s.name })) }; }
+  catch (e) { if (my === R.seq) R.err = errMsg(e); }
   app.redraw();
 }
 
@@ -101,6 +71,7 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   if (cameBack(SEEN, "report")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
   if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
   if (R.data && R.key === key && hasK(R.data) && !extraOk(R.data.k) && E.key !== `${S.termId}:${R.data.k}`) void loadExtra(app, R.data.k);
+  if (R.data && R.key === key) extraLate(app, R.data.k);
   const d = R.key === key ? R.data : null;
   if (V.pickKey !== key) { V.pickKey = key; V.pick.clear(); }
   if (qChanged("classReport", app.route.q)) V.open = app.route.q.o ?? "";
@@ -129,11 +100,14 @@ function syncViewer(app: App, d: Resp, cname: string): void {
     else if (viewerKey()) closeViewer();
   });
 }
+/** 보기 창이 그린 자료의 번호: 점수(d) · 실행 계획(E.plans)을 새로 받으면 달라진다 */
+const VER = { d: null as Resp | null, p: E.plans, n: 0 };
+const verOf = (d: Resp): string => { if (VER.d !== d || VER.p !== E.plans) { VER.d = d; VER.p = E.plans; VER.n++; } return String(VER.n); };
 function viewerSpec(app: App, d: Resp, cname: string): ViewerSpec {
   const repOf = (sid: string) => d.reports.find((r) => r.student_id === sid);
   const ed = can(app, "scores_weekly", "editor");
   return {
-    title: "학생 리포트",
+    title: "학생 리포트", ver: verOf(d),
     list: () => d.students.filter((s) => repOf(s.student_id)).map((s) => ({ key: s.student_id, label: s.name })),
     load: (sid) => { const r = repOf(sid); if (!r) throw new Error(`${EV} 성적이 없어 리포트가 없습니다.`); return d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d); },
     print: (sid) => { const r = repOf(sid); return r ? printReps(app, d, cname, [r]) : undefined; },
@@ -340,6 +314,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   const d = R.key === key ? R.data : null;
   const to = (cid: number, k: KP = 0) => go(app.ws, "class", String(S.termId), "reportsend", String(cid), ...kSeg(k));
   if (d && hasK(d) && E.key !== `${S.termId}:${d.k}`) void loadExtra(app, d.k);
+  if (d) extraLate(app, d.k);
   const body = condRow(html`${clsSelect(c.id, (id) => to(id, kq))}${d ? kSelect(d, (k) => to(c.id, k)) : nothing}${E.sends && d && hasK(d) ? sentNote(d.students.length) : nothing}`);
   const hd = hd0(body, [c.name, d && hasK(d) ? `리포트 ${kName(d)}` : ""].filter(Boolean).join(" · "));
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); })}</div>`;

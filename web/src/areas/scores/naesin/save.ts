@@ -9,6 +9,7 @@ import { keptMsg, pasteCellsOf } from "../../../shared/core/paste_grid";
 import { cellQueue, type Held, mySaves, sayHeld } from "../../../shared/ui/cell_queue";
 import { drafts } from "../../../shared/ui/drafts";
 import { calm, cursorIn, cursorTo, idleSave } from "../../../shared/ui/row_carry";
+import { keptAny, keptDetail, type KeptText, keptTexts, toBadCell } from "../../../shared/ui/kept_text";
 import { saveState } from "../../../shared/ui/save_state";
 import { ask, errMsg, openChoice, toast } from "../../../shared/ui/ui";
 import { askCell } from "../../../shared/ui/conflict";
@@ -16,6 +17,9 @@ import { type App, can } from "../../../shell/app";
 import { busy, dropRow, examId, keyOf, loadList, loadMarks, loadSheet, myRev, N, putRow, type Row, saving } from "./state";
 
 export const D = drafts();
+/** 서버가 받지 않은 글(비고 · 담당자 · 상세 과목 · 성취도 · 등급 — 한도를 넘음). 틀린 점수는 아래 BAD */
+export const NK = keptTexts("naesin");
+export const TEXT_F: readonly Field[] = ["teacher_name", "detail_subject", "achievement", "rank_grade", "memo"];
 export const UI = { pend: 0, saved: "", failed: false };
 const hm = () => new Date().toTimeString().slice(0, 5);
 export type Field = "school_id" | "grade_at" | "student_id" | "detail_subject" | "score" | "status" | "achievement" | "rank_grade" | "teacher_name" | "memo";
@@ -59,19 +63,19 @@ const RQ = cellQueue<Q>({
     return before(r.row, q.field);
   },
   // 틀린 점수 등으로 거절됐는데 그사이 더 친 글이 있으면 그 글은 남긴다. 충돌은 창에서 다시 묻고, 로그인이 바뀌면(e 없음) 모두 버린다
-  dropped: (q, e) => D.drop(q.key, e && !(e instanceof Conflict) ? q.raw : undefined),
+  dropped: (q, e) => { if (TEXT_F.includes(q.field)) NK.keep(q, e); D.drop(q.key, e && !(e instanceof Conflict) ? q.raw : undefined); },
   skipped: (q) => D.saved(q.key, q.raw),
   failed: async (q, e) => {
     if (e instanceof Conflict) { if (examId() === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${e.message}`, "bad"); return; }
     if (e instanceof ApiError && e.code === "bad_score") { const r = N.sheet?.rows.find((x) => x.id === q.aid); if (r && examId() === q.exam) BAD.set(q.key, { raw: q.raw, why: e.message, base: shown(r, "score") }); return; }
     if (e instanceof ApiError && (e.code === "dup_row" || e.code === "row_deleted") && examId() === q.exam) await loadSheet(q.app, true); },
   quiet: (e) => e instanceof Conflict, // 충돌 창이 알린다
-  busy: () => busy() || CARRY.waiting,
+  busy: () => busy() || CARRY.waiting || keptAny(),
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });
 export const held = () => RQ.size;
 /** 못 보내 보관 중인 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
-export const heldInv = (key: string) => (RQ.has(key) ? "true" : nothing);
+export const heldInv = (key: string) => (RQ.has(key) || NK.get(key) ? "true" : nothing);
 export const clearQueue = (why: string) => { BAD.clear(); CARRY.drop(); RQ.clear(why); };
 function status(): void {
   if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`; }
@@ -87,6 +91,8 @@ export function naesinSave(app: App) {
   const bad = wait || RQ.size ? [] : badRows();
   if (bad.length) return saveState("failed", { detail: `틀린 점수라 저장하지 않은 칸 ${bad.length}개 · 누르면 그 칸으로 갑니다`, retry: () => { // 보이는 칸 가운데 첫 칸으로(화면은 거른 줄만 그린다)
     const el = document.querySelector<HTMLInputElement>('[data-bad-score] input[aria-invalid="true"]'); el?.scrollIntoView({ block: "center" }); el?.focus(); el?.select(); } });
+  const kept = wait || RQ.size ? [] : NK.list(`${examId()}:`);
+  if (kept.length) return saveState("failed", { detail: keptDetail(kept), retry: toBadCell });
   const lost = wait || RQ.size ? [] : newRows().filter((n) => n.err && n.student); // 서버에 못 넣은 새 줄이 남아 있으면 '저장됨'이라 하지 않는다
   if (lost.length) return saveState("failed", { detail: `저장하지 못한 새 줄 ${lost.length}개 · 누르면 다시 보냅니다`, retry: () => { for (const n of lost) void commitNew(app, n); } });
   return saveState(wait ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
@@ -97,11 +103,11 @@ export function naesinSave(app: App) {
 export async function saveCell(app: App, aid: number, f: Field, raw: string): Promise<void> {
   const r = N.sheet?.rows.find((x) => x.id === aid);
   if (!r) return;
-  const key = cellKey(aid, f), v = clean(f, raw), bad = f === "score" ? BAD.get(key) : undefined;
+  const key = cellKey(aid, f), v = clean(f, raw), bad = f === "score" ? BAD.get(key) : undefined, kept = NK.take(key);
   if (bad) BAD.delete(key);
   CARRY.drop(key);
   if (v === shown(r, f) && !RQ.has(key)) { D.drop(key); app.redraw(); return; }
-  await sendCell(cellQ(app, examId(), r, f, v, RQ.stamp(), bad));
+  await sendCell(cellQ(app, examId(), r, f, v, RQ.stamp(), bad, kept));
 }
 const clean = (f: Field, raw: string) => (f === "teacher_name" ? raw.replace(/\s+/g, "") : raw.trim());
 /** 고치기 전 값 = 쓰기 시작할 때 이 칸에 보이던 값(쓰는 동안 다른 분이 바꿔 새로 실려 온 값이 아니라). 틀린 점수라 안 저장된 칸이면 그때 저장돼 있던 값 */
@@ -110,9 +116,9 @@ function fromOf(r: Row, f: Field, key: string, bad?: { raw: string; base: string
   if (t === undefined || t === shown(r, f)) return before(r, f);
   return f === "score" ? (t === "" ? null : Number(t)) : f === "school_id" ? Number(t) : t;
 }
-function cellQ(app: App, exam: number, r: Row, f: Field, v: string, st: { tok: string; ws: string }, bad?: { raw: string; base: string }): Q {
+function cellQ(app: App, exam: number, r: Row, f: Field, v: string, st: { tok: string; ws: string }, bad?: { raw: string; base: string }, kept?: KeptText): Q {
   const key = `${exam}:${r.id}:${f}`;
-  return { key, app, aid: r.id, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: (RQ.current(key)?.before as string | number | null | undefined) ?? fromOf(r, f, key, bad), ...st, exam, fails: 0 };
+  return { key, app, aid: r.id, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: (RQ.current(key)?.before as string | number | null | undefined) ?? (kept ? kept.before as string | number | null : fromOf(r, f, key, bad)), ...st, exam, fails: 0 };
 }
 async function sendCell(q: Q): Promise<void> {
   const { key, app } = q;
@@ -153,7 +159,7 @@ function theirs(r: Row, f: Field): string {
 }
 /** 충돌 창(원본 rConflict, B-53): 다른 분이 그 칸을 먼저 바꿈 → [내 값으로 바꾸기][그대로 두기]. 삭제된 줄은 알리고 지움 */
 async function conflict(q: Q, r: CellRes): Promise<void> {
-  if (r.deleted) { toast(`다른 분이 ${label(r.row)} 학생 줄을 삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.`, "bad"); dropRow(q.aid); q.app.redraw(); return; }
+  if (r.deleted) { NK.forget(`${q.exam}:${q.aid}:`); toast(`다른 분이 ${label(r.row)} 학생 줄을 삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.`, "bad"); dropRow(q.aid); q.app.redraw(); return; }
   putRow(r.row); q.app.redraw();
   const mine = q.field === "school_id" ? N.boot?.schools.find((s) => String(s.id) === q.raw)?.name ?? "내가 고른 학교" : q.field === "student_id" ? "내가 고른 학생" : q.raw;
   const a = await askCell({ who: r.row.by_name || r.row.updated_by, what: `${label(r.row)} ${FIELD_KO[q.field]}`, theirs: theirs(r.row, q.field), mine });
@@ -268,7 +274,7 @@ export async function removeRow(app: App, r: Row): Promise<void> {
   if (!(await ask("줄 삭제", `${label(r)} 학생 줄을 삭제할까요? 삭제한 줄은 [바뀐 내역]에서 되살릴 수 있습니다.`, "삭제"))) return;
   try {
     const x = await saving(app, () => api<{ rev: number }>("naesinRowDelete", { id: examId(), attempt_id: r.id }));
-    dropRow(r.id); myRev(x.rev); void loadMarks(app, true); toast("삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.", "ok");
+    NK.forget(cellKey(r.id, "")); dropRow(r.id); myRev(x.rev); void loadMarks(app, true); toast("삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.", "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
 }

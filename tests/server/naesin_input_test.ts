@@ -175,6 +175,15 @@ Deno.test({ name: "붙여넣기: 전부 아니면 없음 — 틀린 칸·남이 
   const tm = await W(T.ed, "naesinPaste", { id: E, cells: big });
   eq([tm.status, tm.json.code], [400, "too_many"]);
   eq((await W(T.ed, "naesinPaste", { id: E, cells: [{ attempt_id: rows[0].id, field: "school_id", value: SC.소라중, from: rows[0].school_id }] })).status, 400, "학교 칸");
+  // 한도를 넘는 글은 자르지 않고 거절(틀84): 비고 500자 · 담당자 40자 — 칸 하나 · 붙여넣기 · 새 줄 모두
+  const cellOf = (f: string, value: string) => W(T.ed, "naesinCell", { id: E, attempt_id: rows[0].id, field: f, value, from: rows[0][f] });
+  for (const [f, max, what] of [["memo", 500, "비고는"], ["teacher_name", 40, "담당자는"], ["detail_subject", 20, "상세 과목은"], ["achievement", 10, "성취도는"], ["rank_grade", 10, "등급은"]] as const) {
+    const x = await cellOf(f, "가".repeat(max + 1));
+    eq([x.status, String(x.json.error).startsWith(`${what} ${max}자까지입니다(지금 ${max + 1}자)`)], [400, true], `${f} ${max + 1}자`);
+  }
+  const lp = await W(T.ed, "naesinPaste", { id: E, cells: [...cells(() => "80"), { attempt_id: rows[0].id, field: "memo", value: "가".repeat(560), from: rows[0].memo }] });
+  eq([lp.status, lp.json.code, String(lp.json.error).includes("비고(560자 — 500자까지)")], [400, "bad_value", true], "붙여넣기 전체를 거절");
+  eq((await W(T.ed, "naesinRowAdd", { id: E, school_id: rows[0].school_id, grade_at: rows[0].grade_at, student_id: rows[0].student_id, memo: "가".repeat(501) })).status, 400, "새 줄");
   eq([await snap(), await revOf()], [s0, r0], "아무것도 안 바뀜");
   const okp = ok200(await W(T.ed, "naesinPaste", { id: E, cells: [...cells((_, i) => String(70 + i)), ...cells(() => "기타", "status", (r) => r.status)] }));
   eq([okp.changed, okp.rev], [rows.length * 2, r0 + 1], "바뀐 칸 수·변경 번호 한 번");
@@ -237,6 +246,8 @@ Deno.test({ name: "명부 찾기·새 학생: 범위·같은 센터 먼저, 새 
   eq([g[0].name, g[0].center, !!g[0].in_exam], ["가", "송도", true], "이 시험에 이미 있으면 표시");
   const nb = { id: E, name: "마", school_id: SC.소라중, grade_at: "중2" };
   eq(ok200(await W(T.ed, "naesinStudentAdd", { ...nb, name: "마내신" })).student.name, "마내신", "내신 입력 권한만으로 만듦(원장님 결정 2026-12-28)");
+  const ln = await W(T.ed, "naesinStudentAdd", { ...nb, name: "가".repeat(41) });
+  eq([ln.status, String(ln.json.error).startsWith("이름은 40자까지입니다(지금 41자)")], [400, true], "긴 이름을 잘라 다른 이름으로 만들지 않음");
   eq((await W(T.vw, "naesinStudentAdd", nb)).status, 403, "열람은 만들지 못함");
   eq((await W(T.sed, "naesinStudentAdd", { ...nb, id: E2, school_id: SC.다래중 })).status, 403, "소라만 맡았는데 다래 시험");
   const s = ok200(await W(T.edst, "naesinStudentAdd", nb)).student;

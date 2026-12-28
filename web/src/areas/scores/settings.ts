@@ -13,7 +13,7 @@ import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { badNum } from "../../shared/ui/numguard";
-import { addItems, carryCut, carryCutLeave, commitCutoff, cur, delCutoff, delItem, heldInv, type Kind, labelOfCell, moveRow, type NewCut, pasteSetup, saveSetup, SD, SET_DEL, sKey, SSAVING, txt } from "./setup_save";
+import { addItems, carryCut, carryCutLeave, commitCutoff, cur, delCutoff, delItem, heldInv, type Kind, labelOfCell, moveRow, type NewCut, pasteSetup, saveSetup, SD, SET_DEL, SK, sKey, SSAVING, txt } from "./setup_save";
 import { loadList, M, type Sheet, type Subj, SUBJ_KO } from "./state";
 
 /** 아직 서버에 없는 커트라인 새 줄(이름을 넣으면 만든다) */
@@ -22,7 +22,7 @@ let nk = 0, newFor = 0; // newFor = NEW 가 속한 시험(시험을 바꾸면 �
 
 /** 자동 저장 칸 하나(input). type 은 text·number·date */
 function cell(app: App, kind: Kind, row: number, field: string, label: string, o: { type?: string; gr?: number; gc?: number; cls?: string; ph?: string } = {}): TemplateResult {
-  const key = sKey(kind, row, field), saved = txt(cur(kind, row, field)), v = SD.value(key, saved);
+  const key = sKey(kind, row, field), saved = SK.raw(key, txt(cur(kind, row, field))), v = SD.value(key, saved);
   const cut = kind === "cutoff"; // 커트라인은 새 줄에서 커서가 옮겨 온 칸일 수 있다(carryCut)
   return html`<input data-f=${field} class=${o.cls ?? "sel"} type=${o.type ?? "text"} aria-label=${label} aria-invalid=${heldInv(key)} placeholder=${o.ph ?? nothing}
     data-gr=${o.gr ?? nothing} data-gc=${o.gc ?? nothing} .value=${live(v)} @input=${(e: Event) => { SD.input(key)(e); if (cut && !badNum(e)) carryCut(app, row, field, (e.target as HTMLInputElement).value, label); }}
@@ -33,13 +33,13 @@ function cell(app: App, kind: Kind, row: number, field: string, label: string, o
 const tdCls = (kind: Kind, row: number, field: string) => `inp${SSAVING.has(sKey(kind, row, field)) ? " saving" : ""}`;
 
 function basic(app: App, s: Sheet): TemplateResult {
-  const e = s.exam, f = (field: string, type = "text") => html`<label>${labelOfCell("exam", field)}${cell(app, "exam", e.id, field, labelOfCell("exam", field), { type })}</label>`;
+  const e = s.exam, f = (field: string, type = "text") => html`<label>${labelOfCell("exam", field)}${cell(app, "exam", e.id, field, labelOfCell("exam", field), { type })}${SK.why(sKey("exam", e.id, field))}</label>`;
   const mt = s.items.math.reduce((a, x) => a + (Number(x.max) || 0), 0), st = s.items.sci.reduce((a, x) => a + (Number(x.max) || 0), 0);
-  const km = parseRatio(e.conv.math), ks = parseRatio(e.conv.sci), mk = sKey("exam", e.id, "memo"), memo = SD.value(mk, e.memo ?? "");
+  const km = parseRatio(e.conv.math), ks = parseRatio(e.conv.sci), mk = sKey("exam", e.id, "memo"), was = SK.raw(mk, e.memo ?? ""), memo = SD.value(mk, was);
   return html`<div class="mk-cols">
     <div class="card"><div class="ch"><h3>기본 정보</h3></div><div class="cb frm">
       ${f("school_year", "number")}${f("round", "number")}${f("title")}${f("date", "date")}${f("conv.math")}${f("conv.sci")}
-      <label>메모<textarea ${grow()} class="cellta" aria-label="메모" aria-invalid=${heldInv(mk)} .value=${live(memo)} @input=${SD.input(mk)} @blur=${SD.blur(mk, e.memo ?? "")}
+      <label>메모${SK.why(mk)}<textarea ${grow()} class="cellta" aria-label="메모" aria-invalid=${heldInv(mk)} .value=${live(memo)} @input=${SD.input(mk)} @blur=${SD.blur(mk, was)}
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "memo", (ev.target as HTMLTextAreaElement).value, "메모")}></textarea></label>
       <div class="note">성적표 제목: [ ${e.school_year}학년도 영재학교 대비 ] ${e.title} [${e.round}차] 결과표</div>
       <div class="note">환산 만점: 수학 ${fmax(mt * km)} + 과학 ${fmax(st * ks)} = <b>${fmax(mt * km + st * ks)}</b>${mt + st ? nothing : html` <span class="chip warn">배점 없음</span>`}</div>
@@ -88,7 +88,8 @@ function cutTable(app: App, s: Sheet): TemplateResult {
         <td class=${tdCls("cutoff", id, "math")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "cutoff", "math", i, 1, e)}>${cell(app, "cutoff", id, "math", `${rl} 수학`, { type: "number", gr: 1000 + i, gc: 41, cls: "" })}</td>
         <td class=${tdCls("cutoff", id, "sci")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "cutoff", "math", i, 2, e)}>${cell(app, "cutoff", id, "sci", `${rl} 과학`, { type: "number", gr: 1000 + i, gc: 42, cls: "" })}</td>
         <td class="num">${c.math == null && c.sci == null ? "-" : fmax((c.math ?? 0) + (c.sci ?? 0))}</td>
-        <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "cutoff", id, "up", cs[i - 1].id!)}>위로</button></td><td class="mk-act"><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === cs.length - 1} @click=${() => void moveRow(app, "cutoff", id, "down", cs[i + 1].id!)}>아래로</button></td><td class="mk-act"><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 삭제`} @click=${() => void delCutoff(app, c)}>삭제</button></td></tr>`; })}
+        <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "cutoff", id, "up", cs[i - 1].id!)}>위로</button></td><td class="mk-act"><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === cs.length - 1} @click=${() => void moveRow(app, "cutoff", id, "down", cs[i + 1].id!)}>아래로</button></td><td class="mk-act"><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 삭제`} @click=${() => void delCutoff(app, c)}>삭제</button></td></tr>
+        ${SK.get(sKey("cutoff", id, "name")) ? html`<tr class="row-note bad"><td colspan="7">${SK.why(sKey("cutoff", id, "name"))}</td></tr>` : nothing}`; })}
       ${repeat(NEW, (n) => n.k, (n) => { const rl = `새 커트라인 줄`; const inp = (k: "name" | "math" | "sci", lab: string, type = "text") => html`<input data-f=${k} type=${type} aria-label=${`${rl} ${lab}`} placeholder=${k === "name" ? "학교 이름" : ""} .value=${live(n[k])}
           @input=${(e: Event) => { n[k] = (e.target as HTMLInputElement).value; }} @change=${() => void make(n)}>`;
         return html`<tr class="mk-new" data-newcut=${n.k}><td class="inp">${inp("name", "이름")}</td><td class="inp">${inp("math", "수학", "number")}</td><td class="inp">${inp("sci", "과학", "number")}</td><td class="note">${n.busy ? "저장 중…" : "이름을 넣으면 저장"}</td><td class="mk-act">-</td><td class="mk-act">-</td>
@@ -109,7 +110,7 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
     <div class="mk-danger"><button class="btn bad" ?disabled=${SET_DEL.busy} @click=${async () => {
       if (SET_DEL.busy || !(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험을 목록에서 삭제합니다. 모든 화면에서 사라지고 실전특강 연결도 풀립니다. 응시자·점수 기록은 남지만, 화면에서 되살리는 기능은 없습니다. 삭제할까요?`, "삭제"))) return;
       await SET_DEL.run(() => app.redraw(), async () => {
-        try { await api("mockDelete", { id: e.id, ver: e.ver }); toast("시험을 삭제했습니다.", "ok"); M.id = 0; M.sheet = null; await loadList(app); go(app.ws, "mock"); } catch (err) { toast(errMsg(err), "bad"); }
+        try { await api("mockDelete", { id: e.id, ver: e.ver }); toast("시험을 삭제했습니다.", "ok"); SK.forget(`${e.id}:`); M.id = 0; M.sheet = null; await loadList(app); go(app.ws, "mock"); } catch (err) { toast(errMsg(err), "bad"); }
       });
     }}>시험 삭제</button></div>
   </div>`;
