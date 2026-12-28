@@ -188,7 +188,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
   const row = (nm: string) => list.locator("tbody tr").filter({ hasText: nm });
   await expect(list.locator("tbody tr")).toHaveCount(3);
-  for (const [nm, h] of Object.entries(H1)) await expect(row(nm).locator("td").nth(3), `${nm} 모의 평균`).toHaveText(h.has ? f1(h.kpi[0][0]) : "모의고사 점수 없음");
+  for (const [nm, h] of Object.entries(H1)) await expect(row(nm).locator("td").nth(4), `${nm} 모의 평균`).toHaveText(h.has ? f1(h.kpi[0][0]) : "모의고사 점수 없음");
   expect(Object.values(H1).every((h) => h.has), "1차: 을(3회 결시)도 리포트가 있음").toBe(true);
   await shot(page, "리포트_목록_1차");
   done("1. 학생 리포트 · 반 · 차수 1차 · 목록", "-", `모의 평균 갑 ${f1(H1["가상리포갑"].kpi[0][0])} · 병 ${f1(H1["가상리포병"].kpi[0][0])} · 을 ${f1(H1["가상리포을"].kpi[0][0])}(3회 결시 — 1 · 2회만)`);
@@ -265,7 +265,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   await idle(page);
   await expect(page.locator(".hfacts")).toContainText("04-11");
   const H2 = hand(2);
-  for (const [nm, h] of Object.entries(H2)) await expect(row(nm).locator("td").nth(3), `${nm} 2차 모의 평균`).toHaveText(f1(h.kpi[0][0]));
+  for (const [nm, h] of Object.entries(H2)) await expect(row(nm).locator("td").nth(4), `${nm} 2차 모의 평균`).toHaveText(f1(h.kpi[0][0]));
   await press(row("가상리포을").locator(".pv-open"));
   v = viewer(page);
   await expect(v.locator(".rp-id .namebox")).toHaveText("가상리포을");

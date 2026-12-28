@@ -4,6 +4,7 @@ import { html, nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { ask, errMsg, every, hm, inBackground, loopAlive, openChoice } from "../../shared/ui/ui";
 import type { Job } from "./state";
+import { josa } from "../../shared/core/josa";
 
 /** 다시 그리기(화면이 그릴 때마다 app.redraw 로 맞춘다) */
 export const flow = { redraw: (): void => {} };
@@ -69,7 +70,7 @@ export const logBox = (logs: LogLine[], name: string, title = "진행 로그") =
 /** 중지(원본 stopFlow): 진행 중인 건은 끝까지 마치고, 시작 전인 건은 건너뛴다 */
 export async function stopFlow(what: string, a: { run: string[]; wait: number; done: number }, setFlag: () => void, logs: LogLine[]): Promise<void> {
   const names = a.run.slice(0, 6).join(", ") + (a.run.length > 6 ? " 외 " + (a.run.length - 6) + "건" : "");
-  const msg = `${what}을(를) 중지할까요? 지금 진행 중: ${a.run.length}건${a.run.length ? " (" + names + ")" : ""} · 시작 전: ${a.wait}건 · 이미 끝난 건: ${a.done}건. ` +
+  const msg = `${josa(what, "을")} 중지할까요? 지금 진행 중: ${a.run.length}건${a.run.length ? " (" + names + ")" : ""} · 시작 전: ${a.wait}건 · 이미 끝난 건: ${a.done}건. ` +
     "진행 중인 건은 끝까지 마치고 멈추기 때문에 최대 몇 분 걸릴 수 있습니다. 시작 전인 건은 건너뛰며, 건너뛴 건은 목록에 남아 나중에 다시 골라 진행할 수 있습니다. 목록은 초기화되지 않습니다.";
   if (!await ask("중지", msg, "중지하기")) return;
   setFlag();

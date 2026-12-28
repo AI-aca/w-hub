@@ -202,7 +202,7 @@ Deno.test("검수 Hx7Q 나중 5: 글자 덩어리 속 한글 수식 낱말은 �
 });
 
 Deno.test("검수 Hx7Q 나중 1·2·3: 뺀 쪽의 문항 · 자르기 · 선지 기호 수가 다름을 알림", () => {
-  ok(readChecks({ kind: "표지", questions: [q("1", [{ type: "text", text: "표지 아래 1번" }])] }).some((x) => x.reason.includes("쪽 종류를 '표지'(으)로 읽어 이 쪽의 문항 1개")));
+  ok(readChecks({ kind: "표지", questions: [q("1", [{ type: "text", text: "표지 아래 1번" }])] }).some((x) => x.reason.includes("쪽 종류를 '표지'로 읽어 이 쪽의 문항 1개")));
   const notes: string[] = [];
   const P = (b: Record<string, unknown>) => ({ ...b, page: "p1" });
   const out = docBlocks([

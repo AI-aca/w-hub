@@ -18,11 +18,12 @@ import { claimStep, type Claim, exBlock, exReady, newExJob, registerExemplar, st
 import { softBlock } from "../../lib/admission_ai.ts";
 import { EX_DOC_MIN, EXEMPLAR_BUCKET } from "../../lib/admission_exemplar.ts";
 import { CAT_KO, EX_MAX, EX_MIN, exNorm, kindOf, OUTCOMES, schShort } from "../../lib/admission_exwords.ts";
+import { josa } from "../../lib/josa.ts";
 
 const PAGE = 150;
 const idIn = (v: unknown, what: string): number => {
   const n = Number(v);
-  if (!Number.isSafeInteger(n) || n <= 0) fail(`${what}을(를) 고르세요.`);
+  if (!Number.isSafeInteger(n) || n <= 0) fail(`${josa(what, "을")} 고르세요.`);
   return n;
 };
 const outcomeIn = (v: unknown): string => {

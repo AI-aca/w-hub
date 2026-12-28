@@ -106,25 +106,27 @@ Deno.test({ name: "준비: 가상 자료(과정 2 · 반 8 · 학생 160 · 회�
       { workspace_id: "weiz", area: "scores_weekly", role: "editor" }, { workspace_id: "weiz", area: "class", role: "editor" }] })).status, 200);
     T[`t${i + 1}`] = await login(e);
   }
+  for (const c of w.courses) schoolsOf[c] = Object.fromEntries((await sql`select s.id::text as id, s.school_name from people.students s join class.enrollments e on e.student_id = s.id where e.course_id = ${c} and s.school_name <> ''`).map((x) => [x.id, x.school_name]));
   eq(w.students.length, 160);
   eq(w.sessions[0].length, 40);
 }});
 
-/** 같은 이름 구별 글 same(틀24)은 더한 칸 — 이 자료에는 같은 이름이 없어 빈 것인지 보고 뺀다 */
-const noSame = (j: J): J => { const { same, ...x } = j; eq(same, {}, "같은 이름 없음"); return x; };
+/** 같은 이름 구별 글 same(틀24) · 학생의 학교 schools(실전특강 표의 '학교' 칸)는 더한 칸 — same 은 이 자료에 같은 이름이 없어 빈 것인지, schools 는 그 과정 학생의 명부 학교와 같은지 보고 뺀다 */
+const schoolsOf: Record<string, J> = {};
+const noSame = (course: number) => (j: J): J => { const { same, schools, ...x } = j; eq(same, {}, "같은 이름 없음"); eq(schools, schoolsOf[course], "학교 = 명부"); return x; };
 /** 고정할 조회 목록: [이름, 사람, 동작, 보낼 값, 고를 칸(옛 응답 모양만)] */
 function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
-  const [tP, tQ] = w.terms, [cP] = w.courses;
+  const [tP, tQ] = w.terms, [cP, cQ] = w.courses;
   const out: [string, string, string, J, ((j: J) => unknown)?][] = [
     // 반 줄에 정원 cap · 석차 묶음 rank_grp 를 더함(0040·실전특강 반편성) — 옛 칸만 비교
     ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, ...x }: J) => x) })], // 강사 직함(0044, 항목 175)은 더한 칸
-    ["classTerm P", "owner", "classTerm", { term_id: tP }, noSame],
-    ["classTerm Q", "owner", "classTerm", { term_id: tQ }, noSame],
+    ["classTerm P", "owner", "classTerm", { term_id: tP }, noSame(cP)],
+    ["classTerm Q", "owner", "classTerm", { term_id: tQ }, noSame(cQ)],
     ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
     ["weeklyStatus Q", "t1", "weeklyStatus", { term_id: tQ }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
     ["rulesGet P", "owner", "rulesGet", { course_id: cP }, ({ used: _u, own_terms: _o, ...j }: J) => { const { own: _w, points: _p, ...rules } = j.rules; return { ...j, rules }; }], // 걸리는 학기 · 학생 수 used(바꾸기 확인 창) · 학기마다 따로 정했는지 own · own_terms(0047) · 감점 가점 points(0048)는 더한 칸
     ["mockMaxList P", "owner", "mockMaxList", { term_id: tP }],
-    ["rosterList P", "owner", "rosterList", { course_id: cP }, (j) => ({ ...noSame(j), rows: j.rows.map(({ prev_class: _p, homeroom_staff_id: _h, ...r }: J) => r) })], // 지난 반 · 담임(0044, 항목 175)은 더한 칸
+    ["rosterList P", "owner", "rosterList", { course_id: cP }, (j) => ({ ...noSame(cP)(j), rows: j.rows.map(({ prev_class: _p, homeroom_staff_id: _h, ...r }: J) => r) })], // 지난 반 · 담임(0044, 항목 175)은 더한 칸
     ["alertsTerm P 원장", "owner", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 강사", "t2", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 칸", "t1", "alertsTerm", { term_id: tP, session_id: w.sessions[0][6], class_id: w.classes[0][1] }],

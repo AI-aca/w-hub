@@ -19,6 +19,7 @@ import { scoreSummary } from "./summary";
 import { addRows, badScore, carryInput, carryLeave, cellKey, commitNew, D, type Field, FIELD_KO, heldInv, label, newRows, type NewRow, NK, paste, removeRow, ROSTER, saveCell, shown, TEXT_F } from "./save";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
+import { josa } from "../../../shared/core/josa";
 
 const AREA = "scores_naesin";
 const md = (v: unknown) => mdw(v).split(" ")[0]; // 입력일 칸('12-19') — 입력자와 칸을 나눔(한 칸 한 정보, 117 총괄 12-19)
@@ -40,7 +41,7 @@ function rosterNote(r: Row): string {
   const diff: string[] = [], g = gradeIn(m.ey);
   if (m.school && schKey(m.school) !== schKey(r.school_name)) diff.push(`학교 ${m.school}`);
   if (g && g !== r.grade_at) diff.push(`학년 ${g}`);
-  return diff.length ? `명부에는 ${diff.join(" · ")}입니다. 이 줄은 ${r.school_name} ${r.grade_at}(으)로 저장했습니다. 전학·진급이 아니면 학교·학년을 고쳐 주세요.` : "";
+  return diff.length ? `명부에는 ${diff.join(" · ")}입니다. 이 줄은 ${r.school_name} ${josa(r.grade_at, "으로")} 저장했습니다. 전학·진급이 아니면 학교·학년을 고쳐 주세요.` : "";
 }
 /** 학교를 바꿔 줄이 다른 덩이(중학교 · 고등학교 표)로 옮겨 가면 그 칸이 새로 그려져 커서가 사라진다 — 그 줄의 다음 칸(학년)으로 따라가고 보이게.
  *  그사이 사람이 다른 칸으로 옮겼으면(커서가 살아 있으면) 건드리지 않는다 */

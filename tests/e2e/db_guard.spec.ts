@@ -139,6 +139,61 @@ test("새 1 SUPABASE_DB_URL 이 없으면 표지를 본 DB 로 채워 붙음 · 
   expect(b.out).not.toContain("PROBE_");
 });
 
+// 시험 DB 파이프(WHUB_TEST_DB_PIPE=1, Windows 만 — tests/local/db_pipe.mjs): 그 자리의 포트가 든 이 PC 의 이름만. 스위치가 꺼져 있거나 Windows 가 아니면 파이프는 모두 막힌다
+const PIPE = (tail: string, pc = ".") => `\\\\${pc}\\pipe\\whub-test-db${tail}`;
+test("파이프 규칙: 자리 포트가 든 이름만 · 다른 포트 · 포트 없는 이름 · 다른 PC · 원격 호스트 · 스위치 꺼짐은 막힘 · 소켓 경로도 포트를 봄", () => {
+  const ask = (o: object, pipe?: number) => JSON.parse(run("node", ["-e",
+    `import('./tests/local/db_local.mjs').then((m) => { const [o, p] = JSON.parse(process.argv[1]); console.log(JSON.stringify([m.optionsBad(o, p ?? undefined), m.targetBad(o, { host: 'localhost', port: 5433 })])); })`, JSON.stringify([o, pipe ?? null])], {}).out) as [string[], string[]];
+  const base = { host: ["localhost"], port: [5433] };
+  expect(ask({ ...base, path: PIPE("-5433") }, 5433), "그 자리의 이름").toEqual([[], []]);
+  expect(ask(base), "파이프를 쓰지 않는 보통 접속").toEqual([[], []]);
+  for (const [what, o] of [["다른 포트", { ...base, path: PIPE("-5633") }], ["포트 없는 이름", { ...base, path: PIPE("") }], ["뒤에 글이 더 붙음", { ...base, path: PIPE("-5433-stop") }],
+    ["다른 PC 의 파이프", { ...base, path: PIPE("-5433", FAR) }], ["빗금으로 적은 다른 PC", { ...base, path: `//${FAR}/pipe/x/.s.PGSQL.5433` }]] as [string, object][]) {
+    const [a, b] = ask(o, 5433);
+    expect(a.join(), what).toContain("소켓 경로=");
+    if (!what.startsWith("빗금")) expect(b.join(), what).toContain("표지를 본 DB(localhost:5433)와 다른 소켓 경로");
+  }
+  expect(ask({ ...base, host: [FAR], path: PIPE("-5433") }, 5433)[0].join(), "이름은 맞아도 호스트가 바깥").toContain(`접속 호스트=${FAR}`);
+  expect(ask({ ...base, port: [5633], path: PIPE("-5433") }, 5433)[1].join(), "이름은 맞아도 포트가 다른 자리").toContain("다른 포트(5633)");
+  expect(ask({ ...base, path: PIPE("-5433") })[0].join(), "스위치가 꺼짐(파이프를 받는 자리를 주지 않음)").toContain("소켓 경로=");
+  // 전에는 path 가 있으면 포트를 보지 않았다
+  expect(ask({ ...base, path: "/tmp/.s.PGSQL.5433" })).toEqual([[], []]);
+  expect(ask({ ...base, path: "/tmp/.s.PGSQL.5432" })[1].join()).toContain("다른 소켓 경로");
+  const on = (env: object, win: boolean) => run("node", ["-e", `import('./tests/local/db_local.mjs').then((m) => console.log(String(m.pipeOn(${JSON.stringify(env)}, ${win}))))`], {}).out.trim();
+  expect([on({ WHUB_TEST_DB_PIPE: "1" }, true), on({}, true), on({ WHUB_TEST_DB_PIPE: "0" }, true), on({ WHUB_TEST_DB_PIPE: "1" }, false)], "기본 꺼짐 · Windows 만").toEqual(["true", "false", "false", "false"]);
+});
+
+for (const [what, args] of [["다른 포트 이름의 파이프", ["path", PIPE("-1")]], ["포트 없는 이름", ["path", PIPE("")]], ["원격 호스트를 함께 준 설정", ["path", PIPE(`-${process.env.PGPORT ?? "5433"}`), FAR]]] as const) {
+  test(`글자로 준 ${what} → 스위치를 켜도 pg_guard 가 첫 접속 전에 3 으로 멈춤`, () => {
+    test.setTimeout(120_000);
+    const r = run(DENO, ["run", "-A", "pg_guard_probe.ts", ...args], { PGPORT: process.env.PGPORT ?? "5433", WHUB_TEST_DB_PIPE: "1" }, `${ROOT}/tests/local`, 100_000);
+    expect(r.code, r.out).toBe(3);
+    expect(r.out).toContain(MSG);
+    expect(r.out, "클라이언트가 질의까지 가지 않음").not.toContain("PROBE_");
+  });
+}
+
+test("파이프로 이어도 표지 확인을 거쳐 그 자리 DB 에 붙고, 이음 프로그램이 없으면 한 줄 알리고 소켓으로(Windows 만)", () => {
+  test.skip(process.platform !== "win32", "파이프는 Windows 에서만 쓴다");
+  test.setTimeout(300_000);
+  const port = process.env.PGPORT ?? "5433", env = { SUPABASE_DB_URL: UNSET, PGHOST: "localhost", PGPORT: port, WHUB_TEST_DB_PIPE: "1" };
+  const pipe = (c: string) => run("node", ["tests/local/db_pipe.mjs", c, port], {});
+  const probe = (e: Record<string, string> = env) => run(DENO, ["run", "-A", "pg_guard_probe.ts", "default", "1"], e, `${ROOT}/tests/local`, 60_000);
+  const had = pipe("stop").out.includes("껐습니다");
+  try {
+    const off = probe();
+    expect(off.out).toContain(`PROBE_PORT=${port} `);
+    expect(off.out.match(/소켓으로 잇습니다/g)?.length, "한 줄만").toBe(1);
+    expect(probe({ ...env, WHUB_TEST_DB_PIPE: UNSET }).out, "스위치가 꺼지면 아무 글도 없음").not.toContain("파이프");
+    expect(pipe("start").out).toContain("켰습니다");
+    const on = probe();
+    expect(on.out).toContain(`PROBE_PORT=${port} `);
+    expect(on.out).not.toContain("소켓으로");
+    expect(pipe("stop").out).toContain("껐습니다");
+    expect(pipe("stop").out, "없으면 말없이").toBe("");
+  } finally { if (had) pipe("start"); }
+});
+
 // 확인 검수 N8: 서버 함수 lib/storage.ts 는 SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY 로 파일 저장소에 요청한다. 시험 서버·서버 시험은 이 PC 의 가짜 저장소만
 test("N8 파일 저장소 주소(SUPABASE_URL)가 바깥이면 시험 서버·서버 시험이 3 으로 멈춤", () => {
   test.setTimeout(200_000);

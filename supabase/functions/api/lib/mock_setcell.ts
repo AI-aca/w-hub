@@ -6,6 +6,7 @@ import { fail } from "./util.ts";
 import type { Subj } from "./mock_data.ts";
 import { SUBJ_KO } from "./mock_data.ts";
 import { cutNameIn, type CutRow, cutTotal, itemAreaIn, itemMaxIn, itemNoIn, type ItemRow, numOrNull, sameNum, setLog } from "./mock_setup.ts";
+import { josa } from "./josa.ts";
 
 export type ItemField = "no" | "area" | "max";
 export type CutField = "name" | "math" | "sci";
@@ -40,7 +41,7 @@ export function cutWant(f: CutField, v: unknown, c: CutRow): Val {
 export async function overMax(tx: Tx, it: ItemRow, s: Subj, max: number): Promise<void> {
   if (max >= it.max) return;
   const [r] = await tx`select count(*)::int as n from assess.item_scores where item_id = ${it.id} and score > ${max}`;
-  if (r.n > 0) fail(`${SUBJ_KO[s]} ${it.no}번 배점을 ${max}(으)로 줄이면 이미 넣은 점수 ${r.n}개가 배점을 넘습니다. 그 점수를 먼저 고쳐 주세요.`, 400, "over_max");
+  if (r.n > 0) fail(`${SUBJ_KO[s]} ${it.no}번 배점을 ${josa(String(max), "으로")} 줄이면 이미 넣은 점수 ${r.n}개가 배점을 넘습니다. 그 점수를 먼저 고쳐 주세요.`, 400, "over_max");
 }
 
 /** 새 배점을 넘는 점수 한 칸(누구 · 지금 점수) */
