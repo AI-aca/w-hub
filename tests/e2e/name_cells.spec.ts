@@ -83,15 +83,17 @@ test("센터 목록: 과거 자료용은 구분 칸에", async ({ page }) => {
   await expect(old.locator("td").nth(1)).toHaveText("과거 자료용");
   expect(await col(t, "구분")).toContain("운영");
   await fits(page, t);
-  // 보통 길이의 글은 한 줄(센터 · 학교 표 모두, 선생님이 없어 카드 셋이 나란한 때)
-  for (const width of [1280, 1440, 1599, 1600, 1707, 1920]) {
+  // 보통 길이의 글은 한 줄, 여덟 글자가 넘는 이름은 두 줄까지(센터 · 학교 표 모두, 선생님이 없어 카드 셋이 나란한 때). wide = 글자 폭이 1할 넓은 글꼴의 컴퓨터
+  await expect(page.locator("[data-org=school] td", { hasText: "가상한빛대학교사범대학부속중" }).first()).toBeVisible();
+  for (const wide of [false, true]) for (const width of [1280, 1440, 1599, 1600, 1707, 1920]) {
+    await page.locator(".org-grid").evaluate((e, on) => e.querySelectorAll<HTMLElement>("th,td").forEach((x) => { x.style.letterSpacing = on ? ".09em" : ""; }), wide);
     await page.setViewportSize({ width, height: 897 }); await page.waitForTimeout(400);
     const two = await page.locator(".org-grid table").evaluateAll((l) => l.flatMap((x) => [...x.querySelectorAll("th,td")].filter((c) => !c.querySelector("button")).flatMap((c) => {
       const r = document.createRange(); r.selectNodeContents(c);
-      return new Set([...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round((q.top + q.bottom) / 2 / 8))).size > 1 ? [(c as HTMLElement).innerText] : [];
+      return new Set([...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round((q.top + q.bottom) / 2 / 8))).size > ((c as HTMLElement).innerText.trim().length > 8 ? 2 : 1) ? [(c as HTMLElement).innerText] : [];
     })));
     const over = await page.locator(".org-grid .tbox").evaluateAll((l) => l.map((b) => b.scrollWidth - b.clientWidth).filter((x) => x > 1));
-    expect.soft(two, `${width}: 두 줄로 꺾인 글`).toEqual([]); expect.soft(over, `${width}: 표가 카드 안`).toEqual([]);
+    expect.soft(two, `${width}${wide ? " 넓은 글꼴" : ""}: 꺾인 글`).toEqual([]); expect.soft(over, `${width}${wide ? " 넓은 글꼴" : ""}: 표가 카드 안`).toEqual([]);
   }
 });
 
