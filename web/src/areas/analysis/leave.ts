@@ -1,9 +1,10 @@
 // 기출 분석: 저장되지 않은 글이 있는 채로 옮기면 그 글이 사라지는 두 곳에서 옮기기 전에 묻는다(틀119 · 120).
-//   내신 설정(선택 목록 · 학원 표시 이름) = 센터를 바꿀 때 · 문항 입력(아직 없는 시험의 총평 · 작성자 · 비고, 넣지 못한 새 줄) = 다른 시험을 고를 때. 둘 다 작업공간을 바꾸거나 로그아웃할 때.
+//   내신 설정(선택 목록 · 학원 표시 이름) = 센터를 바꿀 때 · 문항 입력(아직 없는 시험의 총평 · 작성자 · 비고, 넣지 못한 새 줄 · AI 검수 초안) = 다른 시험을 고를 때. 둘 다 작업공간을 바꾸거나 로그아웃할 때.
 //   머리 고르기 · 목록은 shell/naesin.ts pick · view.ts openFromList 가 askLeaveFor 로, 링크 · 뒤로 가기는 dialog.ts 의 hashchange 가 부른다.
 //   느리기만 한 저장은 쓴 자리로 마저 가므로 묻지 않는다.
 import { parseRoute } from "../../shared/core/route";
 import { guardLeave } from "../../shared/ui/dialog";
+import { draftLeft, dropDraft } from "./ai_view";
 import { dropLeft, E, paperLeft } from "./editor";
 import { leftMsg } from "./left_msg";
 import { dropSettings, settingsLeft } from "./settings";
@@ -20,11 +21,11 @@ function moves(now?: string): { ws: boolean; center: boolean; paper: boolean } {
   const [c, y, s, sc, g, e] = at;
   return { ws: false, center: !!c && Number(c) !== A.center, paper: at.every(Boolean) && [A.ws, c, y, s, sc, g, ...e.split("-")].join("|") !== E.key }; // 덜 고른 동안에는 앞 시험을 그대로 둔다
 }
-const left = (now?: string): string[] => { const m = moves(now); return [...(m.center ? settingsLeft(m.ws) : []), ...(m.paper ? paperLeft(m.ws) : [])]; };
+const left = (now?: string): string[] => { const m = moves(now); return [...(m.center ? settingsLeft(m.ws) : []), ...(m.paper ? [...paperLeft(m.ws), ...draftLeft()] : [])]; };
 
 guardLeave({
   dirty: () => left().length > 0,
   leaves: (_old, now) => left(now).length > 0,
-  discard: (now) => { const m = moves(now); if (m.center) dropSettings(m.ws); if (m.paper) dropLeft(m.ws); },
+  discard: (now) => { const m = moves(now); if (m.center) dropSettings(m.ws); if (m.paper) { dropLeft(m.ws); dropDraft(); } },
   msg: (now) => leftMsg(left(now)),
 });

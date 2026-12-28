@@ -267,6 +267,15 @@ test("AI 검수: 두 칸을 잇달아 고치고 첫 저장이 끝나기 전에 �
   expect(g.drafts.at(-1), "둘째로 고친 글도 앞 시험 초안으로").toBe("901:고친 첫째/고친 둘째");
 });
 
+test("AI 검수: 못 보낸 초안이 있는 채 다른 시험을 누르면 물음 → 머무르면 그대로 · 버리고 옮기면 옮겨짐", async ({ page }) => {
+  const g = await aiRuns(page, true), c = g.card.getByLabel("1번째 줄 문항 내용"), ask = page.getByRole("dialog", { name: "화면을 옮길까요?" });
+  await write(c, "고친 첫째"); await expect(g.card.getByText("저장 안 됨")).toBeVisible();
+  await exam(page, "2학기 기말"); await expect(ask).toContainText("AI 분석 검수 초안");
+  await ask.getByRole("button", { name: "머무르기" }).click(); await expect(c).toHaveValue("고친 첫째"); await expect(g.card.getByText("저장 안 됨")).toBeVisible();
+  await exam(page, "2학기 기말"); await ask.getByRole("button", { name: "버리고 옮기기" }).click(); await expect(c).toHaveValue("가상 초안 902");
+  g.free();
+});
+
 test("AI 검수: 못 보낸 초안을 다시 보내며 확정하는 사이 다른 시험으로 옮겨도 그 시험을 확정하지 않음", async ({ page }) => {
   const g = await aiRuns(page, true);
   await write(g.card.getByLabel("1번째 줄 문항 내용"), "고친 첫째"); await expect(g.card.getByText("저장 안 됨")).toBeVisible();
