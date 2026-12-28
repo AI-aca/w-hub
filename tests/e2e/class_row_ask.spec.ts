@@ -49,7 +49,7 @@ test("요일 틀: 다른 분 칸이 든 줄의 요일 · 시간을 바꾸면 몇
   await open(p, "10:00~12:00");
   await edit(p).getByLabel("요일").selectOption({ label: "일요일" }); await edit(p).getByLabel("시작").fill("11:00");
   await save(p);
-  await expect(asked(p)).toContainText("토요일 10:00~12:00 줄에 다른 분 칸 3개(가상강사둘 2개 · 가상강사셋 1개)가 들어 있습니다. 일요일 11:00~12:00(으)로 바꾸면 그 칸도 같이 옮겨집니다. 바꿀까요?");
+  await expect(asked(p)).toContainText("토요일 10:00~12:00 줄에 다른 분 칸 3개(가상강사둘 2개 · 가상강사셋 1개)가 들어 있습니다. 그 칸도 같이 일요일 11:00~12:00 줄로 옮겨집니다. 바꿀까요?");
   await shot(p, "1_요일틀_바꾸기");
   await asked(p).getByRole("button", { name: "취소" }).click();
   await expect(edit(p).getByLabel("시작"), "고친 값은 창에").toHaveValue("11:00");

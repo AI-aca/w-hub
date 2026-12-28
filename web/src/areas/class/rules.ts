@@ -6,6 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { josa } from "../../shared/core/josa";
 import { ask, errMsg, nw, personName, toast, ymdhm } from "../../shared/ui/ui";
 import { badNum } from "../../shared/ui/numguard";
 import { failHere } from "../../shared/ui/net";
@@ -276,7 +277,7 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
           @change=${async (e: Event) => {
             const el = e.target as HTMLSelectElement, v = el.value, ko = (x: string) => (x === "all" ? "응시자 전체" : "특강 수강생");
             // 점수가 있는 회는 석차 · 백분위가 다시 계산되므로 묻는다(총괄 결정 12-23)
-            if (r.has && !(await ask("석차 기준 바꾸기", `${r.no}회(${r.name})의 석차 기준을 '${ko(r.rank_basis)}' → '${ko(v)}'(으)로 바꾸면 이 학기 평가 · 리포트에서 이 회의 석차 · 백분위가 다시 계산됩니다. 모의고사 점수는 그대로입니다. 바꿀까요?`, "바꾸기"))) { el.value = r.rank_basis; return; }
+            if (r.has && !(await ask("석차 기준 바꾸기", `${r.no}회(${r.name})의 석차 기준을 '${ko(r.rank_basis)}' → ${josa(`'${ko(v)}'`, "으로")} 바꾸면 이 학기 평가 · 리포트에서 이 회의 석차 · 백분위가 다시 계산됩니다. 모의고사 점수는 그대로입니다. 바꿀까요?`, "바꾸기"))) { el.value = r.rank_basis; return; }
             await tmDo(app, "termMockSave", { id: r.id, ver: r.ver, assessment_id: r.assessment_id, on_date: r.own_date ?? "", rank_basis: v }, "석차 기준을 바꿨습니다.");
           }}>
           <option value="course" .selected=${live(r.rank_basis === "course")}>특강 수강생</option><option value="all" .selected=${live(r.rank_basis === "all")}>응시자 전체</option></select>`

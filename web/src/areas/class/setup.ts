@@ -4,6 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { josa } from "../../shared/core/josa";
 import { go, href, parseRoute, replaceHash } from "../../shared/core/route";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
@@ -198,7 +199,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
       // 학기 · 과목에 묶인 것을 수와 함께 말한다(지우기 훑기 12-23). 학기는 묶인 것이 있으면 지우지 않고(서버도 거절), 과목은 숨긴다
       const b = (kind === "term" ? U.terms : U.subjects).find((x) => x.id === cur.id), nm = String(cur.name);
       if (kind === "term" && b && b.n > 0) return void toast(`${nm}에 묶인 자료가 있어 삭제할 수 없습니다: ${b.text}. 자료를 남기려면 학기를 그대로 두세요.`, "bad");
-      const msg = !b ? `${nm} 을(를) 삭제할까요? 묶인 자료가 있으면 ${kind === "term" ? "서버가 삭제를 막습니다" : "삭제하지 않고 목록에서만 숨깁니다"}.`
+      const msg = !b ? `${josa(nm, "을")} 삭제할까요? 묶인 자료가 있으면 ${kind === "term" ? "서버가 삭제를 막습니다" : "삭제하지 않고 목록에서만 숨깁니다"}.`
         : b.n > 0 ? `${nm}에 묶인 자료가 있습니다: ${b.text}. 자료를 지키기 위해 삭제하지 않고 목록에서만 숨깁니다(나중에 '목록에 보이기'로 되살릴 수 있음).`
         : `${nm}에 묶인 자료가 없습니다. 완전히 삭제할까요?`;
       if (await ask(`${KO[kind]} ${b && b.n > 0 ? "숨기기" : "삭제"}`, msg, b && b.n > 0 ? "숨기기" : "삭제")

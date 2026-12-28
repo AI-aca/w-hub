@@ -61,7 +61,7 @@ test("복습 점수: 맡은 반은 묻지 않음 → 맡지 않은 반은 물음
   await goto(p, `week/item/${S.na}/${S.sub}/review`);
   const box = review(p, "가상학생둘");
   await box.fill("55", long); await box.press("Tab");
-  await expect(asked(p)).toContainText("나반은(는) 선생님이 맡은 반이 아닙니다. 그래도 넣을까요?", long);
+  await expect(asked(p)).toContainText("나반은 선생님이 맡은 반이 아닙니다. 그래도 넣을까요?", long);
   await expect(box, "묻는 동안 쓴 값은 칸에").toHaveValue("55");
   await shot(p, "1_복습_점수");
   await asked(p).getByRole("button", { name: "취소" }).click();

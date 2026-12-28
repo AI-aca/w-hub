@@ -6,6 +6,7 @@
 //   틈이 있으면 ver 를 받지 않고 학기를 새로 받는다. 줄 고치기 창은 409 뒤 쓴 값을 두고 '다른 분이 먼저 고쳤습니다 · 지금 값'을 보인 뒤 다시 [저장]하면 새 줄의 ver · 칸으로 보낸다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { josa } from "../../shared/core/josa";
 import { sendKeys } from "../../shared/core/resend";
 import { go, href } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
@@ -243,7 +244,7 @@ async function saveSession(app: App, s: Session | null, f: Record<string, unknow
   }
   const b = { id: s?.id, ver: row?.ver, ...f, ...(s ? {} : { cells: [] }), rename_week: rename }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠) · row = 바탕 줄(409 뒤에는 새로 받은 줄 — rowBase)
   const ok = !!await send((sent) => call(app, "sessionSave", s ? b : { ...b, client_key: KEYS.of(b) }, // 바쁨은 보내는 동안만(주차 이름 물음은 빼고)
-    rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 '${now || "(빈 이름)"}'(으)로 바꿨습니다.` : "저장했습니다.", sent, told));
+    rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 ${josa(`'${now || "(빈 이름)"}'`, "으로")} 바꿨습니다.` : "저장했습니다.", sent, told));
   if (ok) KEYS.done(b);
   return ok;
 }
@@ -253,7 +254,7 @@ function renameAsk(old: string, now: string, n: number): Promise<boolean | null>
   return new Promise((resolve) => {
     let done = false;
     const fin = (v: boolean | null, close: () => void) => { if (!done) { done = true; close(); resolve(v); } };
-    openChoice("주차 이름 바꾸기", (close) => html`<div class="db">주차 이름을 '${old}' → '${now || "(빈 이름)"}'(으)로 바꿉니다.<br>
+    openChoice("주차 이름 바꾸기", (close) => html`<div class="db">주차 이름을 '${old}' → ${josa(`'${now || "(빈 이름)"}'`, "으로")} 바꿉니다.<br>
       같은 '${old}' 주차의 다른 회차 <b>${n}개</b>도 같이 바꿀까요? 평가는 주차 이름으로 한 주를 묶으므로, 이 회차만 바꾸면 다른 주로 계산됩니다.</div>
       <div class="df"><button class="btn" @click=${() => fin(null, close)}>취소</button><div class="sp"></div>
       <button class="btn" @click=${() => fin(false, close)}>이 회차만</button>
