@@ -401,13 +401,14 @@ Deno.test({ name: "동시 저장: 같은 열쇠 쓰기 둘은 한 줄 · 고치�
   await race(["sendSave"], cellRace("sendSave", () => sql`delete from class.sends where term_id = ${I.t} and student_id = ${I.나}`,
     (v) => ({ term_id: I.t, student_id: I.나, kind: "letter", field: "note", value: v, from: "" }),
     async () => (await sql`select count(*)::int as n from class.sends where term_id = ${I.t} and student_id = ${I.나}`)[0].n));
+  // ne 는 P반만 맡은 강사라 P반 학생(가)으로 겨룬다(남의 반은 403 — class_screen_test)
   await race(["reportPlanSave"], { rounds: 6, ok: 2,
-    setup: () => sql`delete from class.report_plans where term_id = ${I.t} and student_id = ${I.나}`,
-    calls: [() => W("ne", "reportPlanSave", { term_id: I.t, student_id: I.나, k: 1, line: 2, field: "goal", value: "가상 하나", from: "" }),
-      () => W("owner", "reportPlanSave", { term_id: I.t, student_id: I.나, k: 1, line: 2, field: "goal", value: "가상 둘", from: "" })],
+    setup: () => sql`delete from class.report_plans where term_id = ${I.t} and student_id = ${I.가}`,
+    calls: [() => W("ne", "reportPlanSave", { term_id: I.t, student_id: I.가, k: 1, line: 2, field: "goal", value: "가상 하나", from: "" }),
+      () => W("owner", "reportPlanSave", { term_id: I.t, student_id: I.가, k: 1, line: 2, field: "goal", value: "가상 둘", from: "" })],
     check: async (rs: J[]) => {
       eq(rs.filter((r) => r.json.conflict === true).length, 1, "하나는 충돌");
-      eq((await sql`select count(*)::int as n from class.report_plans where term_id = ${I.t} and student_id = ${I.나}`)[0].n, 1, "줄은 하나");
+      eq((await sql`select count(*)::int as n from class.report_plans where term_id = ${I.t} and student_id = ${I.가}`)[0].n, 1, "줄은 하나");
     } });
   // 리포트 기간: 같은 앞 상태(from)로 둘이 다른 기간을 저장하면 하나만 들어가고 다른 하나는 충돌
   await race(["reportPeriodSave"], { rounds: 6, ok: 2,

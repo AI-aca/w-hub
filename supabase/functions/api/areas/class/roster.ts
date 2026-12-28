@@ -5,7 +5,7 @@ import { classNameOf, enrollHistory, enrollLog, STATUS_KO } from "../../lib/clas
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, sameVer } from "../../lib/scope.ts";
 import { sameNames } from "../../lib/same_name.ts";
-import { fail, numVal, str, uuidIn } from "../../lib/util.ts";
+import { fail, numVal, str, strIn, uuidIn } from "../../lib/util.ts";
 import { liveStudents } from "../../lib/student_live.ts";
 import { NOT_READY_0044, ready0044, staffOf } from "../../lib/class_homeroom.ts";
 import homeroom from "./homeroom.ts"; // 담임 탭 액션(항목 175) — handler.ts 를 바꾸지 않고 이 목록에 붙인다
@@ -81,7 +81,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
       if (!r44 && (f === "prev_class" || f === "homeroom_staff_id")) fail(NOT_READY_0044, 503, "not_ready");
       const val = f === "class_id" ? (await refsOf(tx, ws, cid, { class_id: body.value })).class_id
         : f === "status" ? (body.value === "left" ? "left" : body.value === "active" ? (e.status === "paused" ? fail(PAUSE_MSG) : "active") : fail("수강 상태는 active·left 입니다."))
-        : f === "note" ? str(body.value, 500) : f === "prev_class" ? str(body.value, 20)
+        : f === "note" ? strIn(body.value, 500, "메모는", String(e.note ?? "")) : f === "prev_class" ? strIn(body.value, 20, "지난 반은", String(e.prev_class ?? ""))
         : f === "homeroom_staff_id" ? await staffOf(tx, ws, body.value) : scores({ [f]: body.value })[f];
       const sc = await teacherScope(tx, ws, me, access, { course_id: cid });
       if (sc) mustOwn(e.class_id != null && sc.classes.has(e.class_id) && (f !== "class_id" || (val != null && sc.classes.has(val as number))));
@@ -95,7 +95,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
       sameVer(e.ver, body.ver);
       const r = await refsOf(tx, ws, cid, { class_id: body.class_id });
       // 휴회는 이 길로 켜고 끄지 않는다(이력이 남게 classPause 로) — 휴회 학생은 빼기(left)가 아니면 휴회 그대로
-      v = { class_id: r.class_id, scores: scores(body.scores), note: str(body.note, 500), status: body.status === "left" ? "left" : e.status === "paused" ? "paused" : "active",
+      v = { class_id: r.class_id, scores: scores(body.scores), note: strIn(body.note, 500, "메모는", String(e.note ?? "")), status: body.status === "left" ? "left" : e.status === "paused" ? "paused" : "active",
         prev_class: String(cur.prev_class), homeroom_staff_id: cur.homeroom_staff_id as string | null }; // 옛 길은 지난 반·담임을 보내지 않음 — 그대로
     }
     // 숨긴 반: 새로 배정하거나, 그 반에서 '수강 중'으로 되돌리지 못한다(반 숨기기는 수강 중 학생이 없을 때만 되므로 그 상태를 지킨다)

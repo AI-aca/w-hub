@@ -6,7 +6,7 @@ import { resendOf } from "../../lib/resend.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { refsOf, termOf, ymdDate } from "../../lib/scope.ts";
-import { fail, numIn, numOpt, str, uuidIn } from "../../lib/util.ts";
+import { fail, numIn, numOpt, str, uuidIn, strIn } from "../../lib/util.ts";
 import { type ACell, type AFollow, type ARec, type AReview, computeAlerts } from "../../lib/weekly_alerts.ts";
 import { type Session, testWord, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin } from "../../lib/weekly_focus.ts";
@@ -207,7 +207,7 @@ export default [
       const on = ymdDate(body.on_date);
       const kind = str(body.kind, 10);
       if (!KINDS.includes(kind)) fail("조치 유형을 고르세요.");
-      const text = str(body.body, 500);
+      const text = strIn(body.body, 500, "내용은");
       if (!text) fail("내용을 입력하세요.");
       const ak = str(body.alert_key ?? "", 120) || null;
       const rs = await resendOf(tx, ws, "followupSave", body.client_key, me.email); // 다시 보내기(항목 128): 같은 열쇠면 조치 기록을 또 남기지 않는다
