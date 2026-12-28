@@ -9,7 +9,7 @@ import { fail, numIn, numMsg, numOpt, numVal, str, uuidIn } from "../../lib/util
 import { type Adm, GROUPS, isSchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
 import { latestWin, termPeriods } from "../../lib/report_periods.ts";
 import { novData } from "../class/report_more.ts";
-import { actionPlan, chartNote, f1, fuSummary, hwLetter, mockTable, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
+import { actionPlan, chartNote, f1, fuSummary, hwLetter, mockTable, oneOf, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
 import { mean, pointsOf, testWord } from "../../lib/weekly_eval.ts";
 import { round1 } from "../../lib/round1.ts";
 import { skipNotes } from "../../lib/class_mock.ts";
@@ -82,7 +82,7 @@ export default [
         const rs = r.trend.filter((x) => R.includes(x.round));
         // 기간 안에 본 회가 하나라도 있으면 리포트를 낸다(끝 회 결시도 — 총괄 결정 12-23 1). 숫자는 본 회만으로(평가 화면과 같은 셈)
         if (!rs.length) continue;
-        const part = rs.filter((x) => x.part).map((x) => x.round); // 이 기간의 '일부 과목' 회차(검수 M-2)
+        const part = rs.filter((x) => x.part).map((x) => x.round), one = oneOf(rs); // 이 기간의 '일부 과목' 회차(검수 M-2)
         const pm = (f: "comp" | "math" | "sci") => mean(rs.map((x) => x[f]).filter((v): v is number => v != null));
         const pc = (f: "comp" | "math" | "sci") => mean(rs.map((x) => st.round[x.round] && st.round[x.round][f]).filter((v): v is number => v != null));
         const g1 = schoolOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null, rec = recommend(r.adm);
@@ -98,8 +98,8 @@ export default [
           student_id: r.student_id, name: r.name, rank: r.rank, n: d.list.length, hope1: r.hope1, hope2: r.hope2,
           summary: { text: saved.get(r.student_id) ?? auto, auto, saved: saved.has(r.student_id) },
           kpi: [
-            { l: `${EV} 환산 총점 (200)`, v: pm("comp"), c: pc("comp"), part }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math"), part },
-            { l: `${EV} 과학 (100 환산)`, v: pm("sci"), c: pc("sci"), part }, { l: "최종 종합점수", v: r.nrec ? r.final : null, c: st.final }, // 기록 없음(nrec 0) = 빈 값(평가 화면 '기록 없음'과 같게)
+            { l: `${EV} 환산 총점 (200)`, v: pm("comp"), c: pc("comp"), part, ...one }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math"), part, ...one },
+            { l: `${EV} 과학 (100 환산)`, v: pm("sci"), c: pc("sci"), part, ...one }, { l: "최종 종합점수", v: r.nrec ? r.final : null, c: st.final }, // 기록 없음(nrec 0) = 빈 값(평가 화면 '기록 없음'과 같게)
           ],
           chart: {
             rounds, from: a, to: b, me: r.trend.filter((x) => rounds.includes(x.round)).map((x) => ({ round: x.round, comp: x.comp })),
@@ -248,7 +248,7 @@ export default [
           v: Object.fromEntries(cols.map((s) => [s.id, o[s.id] ?? null])),
           ms: o.ms ?? null, ss: o.ss ?? null, tot: o.tot ?? null, cm: o.cm ?? null, cs: o.cs ?? null, conv: o.conv ?? null,
           mx: o.mx ?? null, sx: o.sx ?? null, tx: o.tx ?? null, part: o.part ?? null, miss: o.miss ? o.miss.map(W.keyName) : null, miss_ids: o.miss ?? null,
-          wait: null, wait_ids: null,
+          wait: o.wait ? o.wait.map(W.keyName) : null, wait_ids: o.wait ?? null,
           pms: sumPct(S, o, "ms"), pss: sumPct(S, o, "ss"), pconv: o.conv != null && S.ranked.has(sid) ? pctOf(S.conv.vals, o.conv) : null,
           rank: o.conv != null && S.ranked.has(sid) ? S.rank(o.conv) : null,
         };

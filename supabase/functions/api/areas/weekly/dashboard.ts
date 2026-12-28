@@ -7,7 +7,7 @@ import { termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numMsg } from "../../lib/util.ts";
 import { type Adm, admission, type Cut, cutBySchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
 import { type Carried, evaluate, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
-import { type EPart, type EScore, type ExamS, areasOf, examOf, examStats } from "../../lib/exam_calc.ts";
+import { type EPart, type EScore, type ExamS, examOf, examStats } from "../../lib/exam_calc.ts";
 import { type MockData, skipNotes, termMockData } from "../../lib/class_mock.ts";
 import { membersOf } from "../../lib/class_on.ts";
 import { type SubCell, subjectsOn, trackOf } from "../../lib/class_track.ts";
@@ -104,11 +104,9 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }, gi
     if (o == null) { const x = roundOf(no); if (x?.date && track.pausedOn(sid, x.date)) return "skip" as const; }
     return o;
   };
-  /** 그 회 과목 칸 100점(환산이 없는 회도 — 과학만 본 회의 과학 점수가 그 과목에 들게, 항목 186) */
-  const areasEval = (no: number, sid: string) => areasOf(statsOf(no), sid, evalName);
   /** 그 회 환산 만점(수학 · 과학) — 모의고사 만점 × 환산 비율 */
   const convMax = (no: number) => { const S = statsOf(no), c = convOf.get(no) ?? { km: 1.2, ks: 2 / 3 }; return { m: (S.mx ?? 0) * c.km, s: (S.sx ?? 0) * c.ks }; };
-  return { rules: r, cw, subjects, classes, enr, track, rounds, parts: parts0, scores: scores0, partsOf, partSubjects, keyName, evalNames, names, course, statsOf, ofEval, areasEval, convMax,
+  return { rules: r, cw, subjects, classes, enr, track, rounds, parts: parts0, scores: scores0, partsOf, partSubjects, keyName, evalNames, names, course, statsOf, ofEval, convMax,
     max: (no: number) => statsOf(no).max, courseId: t.course_id }; // courseId: classes 를 읽은 과정(evalData 가 반 확인에 씀)
 }
 export type World = Awaited<ReturnType<typeof examWorld>>;
@@ -157,7 +155,7 @@ export function evalOf(P: TermPre, students: readonly Record<string, unknown>[],
     students: students as unknown as { student_id: string; name: string; name_no: number }[],
     records: records as unknown as Rec[], reviews: reviews as unknown as Review[],
     carried: P.carried, // 날짜가 없으므로 upto 와 상관없이 그 학기 전체에 더한다
-    exam: { rounds: W.rounds.filter((x) => x.date <= upto).map((x) => x.round), of: W.ofEval, areasOf: W.areasEval },
+    exam: { rounds: W.rounds.filter((x) => x.date <= upto).map((x) => x.round), of: W.ofEval },
     subjectsOf,
   });
 }

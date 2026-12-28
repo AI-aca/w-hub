@@ -21,7 +21,7 @@ import { periodsReady, termPeriods } from "../../lib/report_periods.ts";
 import { termUsed } from "../../lib/weekly_rules_used.ts";
 import { type Adm, admission, type Cut, cutBySchool, gapOf, pvOf, SCHOOL_NAMES, SCHOOLS, schoolInRow, schoolOf } from "../../lib/weekly_admit.ts";
 import { mean, type Row, type Trend } from "../../lib/weekly_eval.ts";
-import { actionPlan, f1, mockTable, type Stats, strengths, vsAvg, vsCut } from "../../lib/weekly_report.ts";
+import { actionPlan, f1, mockTable, oneOf, type Stats, strengths, vsAvg, vsCut } from "../../lib/weekly_report.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { EV } from "../../lib/class_words.ts";
 import { examWorld } from "../weekly/dashboard.ts";
@@ -238,7 +238,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     for (const no of R) {
       const o = W.ofEval(no, r.student_id);
       if (!o || o === "skip") continue;
-      r.trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}) });
+      r.trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}), ...(o.one ? { one: o.one } : {}) });
       r.raw[no] = {};
     }
     r.mockMath = mean(nums(r.trend.map((x) => x.math))); r.mockSci = mean(nums(r.trend.map((x) => x.sci)));
@@ -264,7 +264,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const pm = (f: "comp" | "math" | "sci") => mean(nums(r.trend.map((x) => x[f])));
     const pc = (f: "comp" | "math" | "sci") => mean(nums(r.trend.map((x) => st.round[x.round] ? st.round[x.round][f] : null)));
     const miss = R.filter((m) => !r.trend.some((x) => x.round === m)).map(nameOf);
-    const part = r.trend.filter((x) => x.part).map((x) => x.round);
+    const part = r.trend.filter((x) => x.part).map((x) => x.round), one = oneOf(r.trend);
     const sum = miss.length ? null : r.trend.reduce((p, x) => p + x.comp, 0);
     const g1 = schoolOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null;
     const grp = grpOfRow(r), rec = grp.find((g) => g.m != null && g.m >= 0) ?? [...grp].filter((g) => g.m != null).sort((a, b) => b.m! - a.m!)[0];
@@ -276,8 +276,8 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
       student_id: r.student_id, name: r.name, n: took.length, hope1: r.hope1, hope2: r.hope2,
       summary: { text: saved.get(r.student_id) ?? auto, auto, saved: saved.has(r.student_id) },
       kpi: [
-        { l: `${EV} 환산 총점 (200)`, v: x, c: y, part }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math"), part },
-        { l: `${EV} 과학 (100 환산)`, v: pm("sci"), c: pc("sci"), part }, { l: sumLabel, v: sum, c: clsSum, sum: true },
+        { l: `${EV} 환산 총점 (200)`, v: x, c: y, part, ...one }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math"), part, ...one },
+        { l: `${EV} 과학 (100 환산)`, v: pm("sci"), c: pc("sci"), part, ...one }, { l: sumLabel, v: sum, c: clsSum, sum: true },
       ],
       miss, missNote: miss.length ? `${miss.join(" · ")} ${EV}를 보지 않아 평균은 본 회차만으로 냈고, 합계는 비워 두었습니다.` : "",
       chart: {

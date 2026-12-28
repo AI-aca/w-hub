@@ -56,9 +56,7 @@ export interface Rec {
 /** 복습 테스트 한 칸: state 응시·미응시·빼기(점수 셈은 week_score.ts reviewScore — 빼기 회 제외, 미응시 0, 셀 것이 없으면 0) */
 export interface Review { student_id: string; subject_id: number; no: number; score: number | null; state: string }
 /** 시험 회차의 학생 값(lib/exam_calc.ts examOf): 'skip' = 빼기 회, null = 안 본 회 */
-export interface ExamIn { rounds: number[]; of: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number> } | "skip" | null;
-  /** 환산이 없는 회(과학만 본 회)의 과목 칸 100점 — mock_mode subject 만 읽는다 */
-  areasOf?: (round: number, studentId: string) => Record<string, number> | null }
+export interface ExamIn { rounds: number[]; of: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null; one?: "수학만" | "과학만"; areas?: Record<string, number> } | "skip" | null }
 /** 옮겨 온 횟수 한 줄(학생 × 과목) */
 export interface Carried { student_id: string; subject_id: number; abs: number; late: number; book: number; beh: number }
 export interface Input {
@@ -80,7 +78,7 @@ export interface Comp {
   off: string[];
 }
 /** round = 시험 회차 번호. math·sci = 그 회 수학·과학 백분율, comp = 환산(200). part = 빈 칸(미응시·빈칸) 이름 */
-export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
+export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[]; one?: "수학만" | "과학만" }
 export interface Row {
   student_id: string; name: string; name_no: number; comp: Record<number, Comp>; sub: Record<number, number>;
   math: number | null; sci: number | null; final: number | null; weak: number | null; rank: number;
@@ -177,19 +175,19 @@ export function evaluate(inp: Input) {
       note: 0, ntM: 0, ntS: 0, ntBy: { m: {}, s: {} }, agg: { att: null, hw: null, test: null, act: 0 }, trend: [], raw: {}, mockMath: null, mockSci: null,
       mockRecent: null, mock100: 0, mockPart: [], nrec: recN.get(s.student_id) ?? 0 };
     // 시험: 회마다 환산(200). 모의 몫 = 본 회 환산 합 ÷ 2 ÷ 본 회 수(기록표 산식 차례 그대로). 빼기 회는 건너뜀, 본 회가 없으면 0
-    let sum = 0, n = 0, only = 0;
+    let sum = 0, n = 0;
     const areaBy: Record<string, number>[] = []; // 본 회마다 과목 칸 → 100점(mock_mode subject)
     for (const no of inp.exam.rounds) {
       const o = inp.exam.of(no, s.student_id);
       if (o === "skip") continue;
-      if (!o) { const ar = bySubj ? inp.exam.areasOf?.(no, s.student_id) : null; if (ar && Object.keys(ar).length) { areaBy.push(ar); only++; } continue; }
-      r.trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}) });
+      if (!o) continue;
+      r.trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}), ...(o.one ? { one: o.one } : {}) });
       r.raw[no] = {};
       areaBy.push(o.areas ?? {});
       sum += o.comp; n++;
     }
     r.mock100 = n ? sum / 2 / n : 0;
-    r.nrec += n + only;
+    r.nrec += n;
     const att: number[] = [], hw: number[] = [], test: number[] = [], act: number[] = [];
     const mine = new Set([...inp.subjectsOf(s.student_id), ...(acc.get(s.student_id)?.keys() ?? [])]);
     for (const sb of ordered) {
