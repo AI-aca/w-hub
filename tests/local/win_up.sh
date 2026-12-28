@@ -3,6 +3,8 @@
 #   1) Postgres 16 실행 파일을 npm 저장소에서 받아 %LOCALAPPDATA%\whub-test 에 풀고(처음 한 번)
 #   2) 시험 DB 를 새로 만들어 localhost:5433 으로 켠다(다시 돌리면 지우고 새로)
 #   3) 화면 시험용 chromium 을 받는다(%LOCALAPPDATA%\ms-playwright)
+#   WHUB_TEST_DB_PIPE=1 이면 시험 DB 를 이름 있는 파이프로도 잇는다(tests/local/db_pipe.mjs — deno 의 소켓이 느린 PC 용, 기본은 꺼짐).
+#   이미 켜 둔 시험 DB 에 파이프만 더하기(자료는 그대로): WHUB_TEST_SLOT=<자리> bash tests/local/win_up.sh pipe
 # Linux(CI·서버)는 이 파일을 쓰지 않는다: CI 는 Postgres 서비스 + psql, Linux PC 는 tests/local/db_up.sh.
 set -euo pipefail
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) echo "Windows(Git Bash) 전용입니다. Linux 는 tests/local/db_up.sh 를 쓰세요." >&2; exit 1 ;; esac
@@ -24,7 +26,12 @@ PGLOG="$CACHE/pg.log"; [ -n "${WHUB_PG_DATA:-}" ] && PGLOG="$DATA.log"
 # npm run stop:win → 시험 DB 끄기(자료 폴더는 남김. 다음 setup:win 이 새로 만든다)
 if [ "${1:-}" = stop ]; then
   if [ -x "$PGBIN/pg_ctl.exe" ] && "$PGBIN/pg_ctl.exe" -D "$DATA" status >/dev/null 2>&1; then "$PGBIN/pg_ctl.exe" -D "$DATA" stop -m fast >/dev/null && echo "시험 DB($PORT)를 껐습니다."; else echo "켜진 시험 DB 가 없습니다."; fi
+  node "$ROOT/tests/local/db_pipe.mjs" stop "$PORT" # 이 자리(포트)의 파이프가 켜져 있을 때만 끄고 알린다
   exit 0
+fi
+if [ "${1:-}" = pipe ]; then
+  slot_db_own || { echo "DB $PORT 가 이 자리(WHUB_TEST_SLOT=$WHUB_TEST_SLOT)의 자료 폴더에서 켠 DB 가 아닙니다(꺼져 있거나 남의 것). 파이프를 켜지 않습니다." >&2; exit 1; }
+  exec node "$ROOT/tests/local/db_pipe.mjs" start "$PORT"
 fi
 
 if [ ! -x "$PGBIN/pg_ctl.exe" ]; then
@@ -43,6 +50,7 @@ if ! "$PGBIN/pg_ctl.exe" -D "$DATA" -o "-p $PORT -c listen_addresses=localhost" 
   echo "Postgres 를 켜지 못했습니다($PORT 포트를 다른 프로그램이 쓰는지 확인). 기록:" >&2; tail -20 "$PGLOG" >&2; exit 1
 fi
 node "$ROOT/tests/local/sql.mjs" -c "create role anon nologin; create role authenticated nologin;"
+if [ "${WHUB_TEST_DB_PIPE:-}" = 1 ]; then node "$ROOT/tests/local/db_pipe.mjs" start "$PORT" || true; fi
 
 echo "== 화면 시험용 chromium"
 (cd "$ROOT" && npx playwright install chromium)
