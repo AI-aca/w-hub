@@ -45,7 +45,7 @@ for (const ws of ["weiz", "yonsei"]) {
     expect((await row(reg, 3)).slice(0, 3)).toEqual([nm("셋"), "", "학년 모름"]);
     expect((await row(reg, 4))[2]).toBe("초6");
     expect((await row(reg, 5))[2]).toBe("중1");
-    await expect(reg).toContainText(one ? "학년 '고1'은(는) 읽지 못해" : "학년 '고1' · 센터 '없는센터'은(는) 읽지 못해 넣지 않았습니다.");
+    await expect(reg).toContainText(one ? "학년 '고1'은 읽지 못해" : "학년 '고1' · 센터 '없는센터'는 읽지 못해 넣지 않았습니다.");
     await expect(page.locator("#toasts")).toContainText(`넣을 칸이 없는 ${one ? 2 : 1}칸은 넣지 않았습니다`);
     await shot(page, `${k}_붙여넣은_뒤`);
     // 사람이 고르면 그 줄 알림은 사라짐

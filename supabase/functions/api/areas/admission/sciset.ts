@@ -14,6 +14,7 @@ import { admWideOnly, admWs, AREA, baseAtOpt, isForeign, sameAt } from "../../li
 import { SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
 import { SMS_HEAD_MAX, smsHeadKeyOf, smsKeyOf } from "./sci.ts";
 import { essayLens } from "../../lib/admission_essay_used.ts";
+import { josa } from "../../lib/josa.ts";
 
 const MAX_Q = 20, MAX_D = 20;
 type Detail = { title: string; limit_chars: number | null };
@@ -36,7 +37,7 @@ export function checkQuestions(raw: unknown): Question[] {
     const label = str(q.label, 100).replace(/\s+/g, " ");
     if (!label) fail(`${i + 1}번째 문항의 항목명을 넣으세요.`);
     if (label.length > 40) fail(`${i + 1}번째 문항의 항목명은 40자까지입니다.`);
-    if (seen.has(label)) fail(`항목명 '${label}'이(가) 두 번 있습니다. 항목명은 학교 안에서 겹치지 않게 넣으세요.`);
+    if (seen.has(label)) fail(`항목명 ${josa(`'${label}'`, "이")} 두 번 있습니다. 항목명은 학교 안에서 겹치지 않게 넣으세요.`);
     seen.add(label);
     const content = String(q.content ?? "").replace(/\r\n/g, "\n").trim();
     if (content.length > 3000) fail(`${i + 1}번째 문항의 내용은 3000자까지입니다.`);

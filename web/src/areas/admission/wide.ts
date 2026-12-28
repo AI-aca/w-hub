@@ -3,10 +3,11 @@
 //   센터 제한 관리는 보기만: 편집 칸은 막고 저장·올리기·삭제 단추는 숨긴 뒤 아래 안내 한 줄을 보인다. 전체 권한 화면은 그대로.
 import { html, type TemplateResult } from "lit-html";
 import { accessOf, type App } from "../../shell/app";
+import { josa } from "../../shared/core/josa";
 
 /** 센터 제한 없는 입시 권한인가(권한이 없으면 false 가 아니라 화면마다 따로 막는다 — 여기서는 center_ids 만 본다) */
 export const admWide = (app: App): boolean => !accessOf(app, "admission")?.center_ids;
 
 /** 센터 제한 관리에게 보이는 '보기만' 안내 */
 export const wideNote = (what: string): TemplateResult =>
-  html`<div class="note" role="note" style="margin:8px 0">${what}은(는) 모든 센터가 같이 씁니다. 바꾸려면 원장님이나 모든 센터를 맡은 관리 권한이 필요합니다(보기만).</div>`;
+  html`<div class="note" role="note" style="margin:8px 0">${josa(what, "은")} 모든 센터가 같이 씁니다. 바꾸려면 원장님이나 모든 센터를 맡은 관리 권한이 필요합니다(보기만).</div>`;

@@ -5,6 +5,7 @@ import { type AreaAccess, inCenters } from "./perm.ts";
 import { eun, fail } from "./util.ts";
 import { periodIn, semIn, subjectIn, yearIn } from "./naesin_scope.ts";
 import { PAPER_LIMIT, QF, type Question, tagUnit } from "./paper_calc.ts";
+import { josa } from "./josa.ts";
 
 export interface PaperKey {
   school_id: number; school: string; center_id: number; level: "중" | "고";
@@ -13,7 +14,7 @@ export interface PaperKey {
 
 const intIn = (v: unknown, what: string): number => {
   const n = Number(v);
-  if (typeof v === "boolean" || Array.isArray(v) || v === "" || v == null || !Number.isSafeInteger(n) || n < 1) fail(`${what}을(를) 고르세요.`);
+  if (typeof v === "boolean" || Array.isArray(v) || v === "" || v == null || !Number.isSafeInteger(n) || n < 1) fail(`${josa(what, "을")} 고르세요.`);
   return n;
 };
 

@@ -8,6 +8,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, numIn } from "../../lib/util.ts";
 import { AREA, chainOpen, changeLog, dayIn, lockMonth, monthIn, monthKo, notFuture, openFor, settingsOf, textIn, todayKst } from "../../lib/daily_data.ts";
+import { josa } from "../../lib/josa.ts";
 
 const N3 = ["regular", "special", "separate"] as const;
 const countIn = (v: unknown, what: string): number => {
@@ -37,7 +38,7 @@ function methodsIn(v: unknown): string[] {
   for (const x of v as unknown[]) {
     const s = textIn(x, 20, "비용 구분 이름", true);
     if (!s) continue;
-    if (out.includes(s)) fail(`비용 구분 '${s}' 이(가) 두 번 있습니다.`);
+    if (out.includes(s)) fail(`비용 구분 ${josa(`'${s}'`, "이")} 두 번 있습니다.`);
     out.push(s);
   }
   if (!out.length) fail("비용 구분을 하나 이상 넣으세요.");

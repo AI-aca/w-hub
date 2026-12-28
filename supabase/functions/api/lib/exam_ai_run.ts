@@ -11,6 +11,7 @@ import { cleanNo } from "./hwpx/tidy.ts";
 import { type CurKey, META_KO, type MetaField } from "./exam_ai_meta.ts";
 import { type Look, lookChecks } from "./exam_ai_look.ts";
 import { NOT_EXAM, pointsSummary, readChecks, transcriptItems, transcriptLoose } from "./exam_ai_qs.ts";
+import { josa } from "./josa.ts";
 
 export const AREA = "analysis";
 export type ExamJobKind = "exam_orient" | "exam_read" | "exam_analyze";
@@ -55,7 +56,7 @@ export const curKey = (r: RunRow): CurKey => ({ school_id: r.school_id, school: 
 export function needState(r: RunRow, ok: readonly string[], what: string): void {
   if (r.status === "confirmed") fail("이미 확정한 분석입니다.", 409, "bad_state");
   if (r.status === "cancelled") fail("취소한 분석입니다.", 409, "bad_state");
-  if (!ok.includes(r.status)) fail(`지금은 ${what}을(를) 할 수 없습니다(분석 상태: ${r.status}).`, 409, "bad_state");
+  if (!ok.includes(r.status)) fail(`지금은 ${josa(what, "을")} 할 수 없습니다(분석 상태: ${r.status}).`, 409, "bad_state");
 }
 
 /** 이 분석의 작업이 진행 중(대기·진행)인지 */
