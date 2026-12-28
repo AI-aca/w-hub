@@ -1,7 +1,7 @@
 // 학생 화면 상태 하나(목록·한 명·탭 조회·[정보 고치기] 창). 화면 조각(view·info·tab_*)이 같이 쓴다.
 // 탭 조회(docs/학생화면_탭_조회.md): 한 명을 열면 studentGet 하나만 부르고(탭 상태 한 줄·흐린 탭·숨긴 탭은 그 summary 로),
 // 탭 묶음([모의고사]·[내신] studentScores · [실전특강] studentClass · 입시 넷 studentAdmission)은 그 탭을 열 때 부른다. 보관 시 수강 중인 반(active_classes)은 studentGet 이 준다.
-import { api, ApiError } from "../../shared/core/api";
+import { api, ApiError, saveCount } from "../../shared/core/api";
 import { href, parseRoute, withQ } from "../../shared/core/route";
 import { isAdmMenu } from "../../shared/core/admroute";
 import { stuSlot } from "../../shell/stuslot";
@@ -43,7 +43,8 @@ export interface TabSummary {
 }
 
 /** 탭 조회 하나의 상태: 아직(undefined) · 받은 값 · 오류 글 */
-export interface Load<T> { data?: T; err?: string; busy?: boolean }
+/** at = 읽기 시작한 때의 끝난 저장 수 */
+export interface Load<T> { data?: T; err?: string; busy?: boolean; at?: number }
 
 /** 자동 저장으로 고치는 칸(서버 studentSave 의 칸과 같다) */
 export const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
@@ -147,6 +148,7 @@ const ONE = newFresh();
 export const staleOne = (): boolean => cameBackStale(ONE);
 export async function loadDetail(app: App, id: string): Promise<void> {
   const got = freshStart(ONE);
+  sumAt = saveCount();
   Object.assign(S, { detailId: id, detail: null, detailErr: "", conflict: null, saveBusy: false });
   S.tabs = { id, scores: {}, cls: {}, adm: {} };
   try {
@@ -174,17 +176,21 @@ export function leaveDetail(to = ""): void {
 }
 
 /** 탭 묶음 하나를 그 탭을 열 때 부른다(받는 중·받았으면 다시 부르지 않음). 옛 응답이 뒤늦게 와도 다른 학생 화면에 섞이지 않게 학생 번호로 거른다.
- *  오류면 그 탭에 안내(다시 열면 다시 부름) */
+ *  오류면 그 탭에 안내(다시 열면 다시 부름).
+ *  읽기 시작한 뒤에 끝난 저장이 있으면 보이던 것은 둔 채 한 번 더 읽는다 — 모의고사 점수 저장이 끝나기 전에 학생 화면을 열면 옛 점수가 그대로 남았다(틀69) */
 export type TabBundle = "scores" | "cls" | "adm";
 const BUNDLE_ACTION: Record<TabBundle, string> = { scores: "studentScores", cls: "studentClass", adm: "studentAdmission" };
+let sumAt = 0; // 탭 줄 아래 한 줄(요약)을 읽기 시작한 때의 끝난 저장 수
 export function loadTab(app: App, id: string, key: TabBundle): void {
+  if (S.detail?.student.id === id && sumAt !== saveCount()) void refreshSummary(app, id);
   if (S.tabs.id !== id) S.tabs = { id, scores: {}, cls: {}, adm: {} };
   const cur = S.tabs[key] as Load<unknown>;
-  if (cur.busy || cur.data || cur.err) return; // 실패 뒤에는 그리기마다 다시 부르지 않는다 — [다시 시도]가 retryTab 으로 비운다
-  (S.tabs as Record<string, unknown>)[key] = { busy: true };
+  if (cur.busy || cur.err || (cur.data && cur.at === saveCount())) return; // 실패 뒤에는 그리기마다 다시 부르지 않는다 — [다시 시도]가 retryTab 으로 비운다
+  const at = saveCount(), old = cur.data;
+  (S.tabs as Record<string, unknown>)[key] = { data: old, busy: true };
   void (async () => {
     let v: Load<unknown>;
-    try { v = { data: await api(BUNDLE_ACTION[key], { id }) }; } catch (e) { v = { err: errMsg(e) }; }
+    try { v = { data: await api(BUNDLE_ACTION[key], { id }), at }; } catch (e) { v = old ? { data: old, at } : { err: errMsg(e) }; }
     if (S.tabs.id !== id) return;
     if (!stillHere(id)) { S.tabs = { id: "", scores: {}, cls: {}, adm: {} }; return; }
     (S.tabs as Record<string, unknown>)[key] = v;
@@ -194,13 +200,14 @@ export function loadTab(app: App, id: string, key: TabBundle): void {
 
 /** 입시 영역이 입시 자료를 바꾼 뒤(shell/stuslot.ts changed): 화면을 비우지 않고 탭 상태 한 줄(요약)·구분 카드·입시 탭 묶음만 새로 */
 export async function refreshSummary(app: App, id: string): Promise<void> {
+  const at = sumAt = saveCount();
   try {
     // 입시 탭 묶음은 비우지 않고 새로 받아 바꾼다(비우면 받는 동안 [생기부] 탭 본문이 '불러오는 중'이 되고 머리의 입시 관리 칸이 잠깐 사라짐 — #193 검수 6)
     const had = S.tabs.id === id && !!S.tabs.adm.data;
     const [d, adm] = await Promise.all([api<Detail>("studentGet", { id }), had ? api<AdmResp>("studentAdmission", { id }).catch(() => null) : null]);
     if (S.detailId !== id || !S.detail || !stillHere(id)) return;
     S.detail.summary = d.summary; S.detail.tracks = d.tracks; S.detail.adm_regs = d.adm_regs;
-    if (S.tabs.id === id) S.tabs.adm = adm ? { data: adm } : had ? S.tabs.adm : {};
+    if (S.tabs.id === id) S.tabs.adm = adm ? { data: adm, at } : had ? S.tabs.adm : {};
     app.redraw();
   } catch { /* 못 받아도 다음에 열 때 새로 받음 */ }
 }
