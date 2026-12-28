@@ -199,12 +199,16 @@ export default [
       const S = await studentsOf(tx, ids);
       ids.sort(byName(S));
       // 학기 점수: 결과 화면과 같은 계산(학기 전체 기록, 반과 무관)
-      const ev = ids.length ? evalOf(await termPre(tx, t), ids.map((id) => ({ student_id: id, name: S.get(id)?.name ?? "", name_no: S.get(id)?.name_no ?? 0 }))) : null;
+      const pre = ids.length ? await termPre(tx, t) : null;
+      const ev = pre ? evalOf(pre, ids.map((id) => ({ student_id: id, name: S.get(id)?.name ?? "", name_no: S.get(id)?.name_no ?? 0 }))) : null;
       const score = new Map((ev?.rows ?? []).map((r) => [r.student_id, r.comp[sub]?.[COMP_KEY[item]] ?? null]));
+      // 옮겨 온 횟수(날짜 없음 — 주차 칸이 아니라 학기 점수 옆에 따로): 출결 = 결석 · 지각, 교재 = 미지참, 태도 = 지적
+      const car = new Map(item === "att" || item === "book" || item === "beh" ? (pre?.carried ?? []).filter((c) => c.subject_id === sub)
+        .map((c) => [c.student_id, item === "att" ? { abs: c.abs, late: c.late } : item === "book" ? { book: c.book } : { beh: c.beh }] as const).filter(([, c]) => Object.values(c).some((n) => n > 0)) : []);
       return {
         ok: true, item, modes: await sheetModes(tx, t),
         weeks: cols.map(({ week, session_id, all }) => ({ week, session_id, sessions: all })),
-        rows: ids.map((sid) => ({ student: S.get(sid) ?? { id: sid, name: "", name_no: 0, center_id: null, school_name: "" }, ...grid(sid), score: score.get(sid) ?? null })),
+        rows: ids.map((sid) => ({ student: S.get(sid) ?? { id: sid, name: "", name_no: 0, center_id: null, school_name: "" }, ...grid(sid), score: score.get(sid) ?? null, ...(car.has(sid) ? { car: car.get(sid) } : {}) })),
         ...(item === "review" ? { review_n } : {}),
       };
     },

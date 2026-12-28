@@ -29,7 +29,9 @@ export interface Sheet {
 export type Item = Field | "review";
 /** 항목별 한 칸의 회차 하나(한 주 2회면 칸 안에 둘) */
 export interface GCell { session_id: number; v: string | number | boolean | null; ver: number; member: boolean; paused: boolean }
-export interface GRow { student: St; member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; score: number | null; states?: string[]; sessions?: (number | null)[]; cells?: GCell[][] }
+export interface GRow { student: St; member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; score: number | null; states?: string[]; sessions?: (number | null)[]; cells?: GCell[][];
+  /** 옮겨 온 횟수(날짜 없음 — 출결 · 교재 · 태도 항목에서만, 0 이 아닐 때만) */
+  car?: { abs?: number; late?: number; book?: number; beh?: number } }
 export interface Grid { item: Item; modes: Modes; weeks: { week: Wk; session_id: number | null; sessions?: { session_id: number; on_date: string; start_t: string }[] }[]; rows: GRow[]; review_n?: number }
 export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: number; staff_id: string | null }[]; cells: { week_id: number; class_id: number; subject_id: number; session_id: number | null; sessions?: number; done: number; total: number }[]; modes: Modes; me_staff: string | null; no_week?: number; todo?: { n: number; week: number; subject: number } }
 

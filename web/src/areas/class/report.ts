@@ -20,7 +20,7 @@ import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { frameBars, trendFromSeries } from "./charts";
-import { actWord, f1, partTag, sg, testWord } from "./evaltext";
+import { actWord, carText, f1, partTag, sg, testWord } from "./evaltext";
 import { cellSave, classLogButton, heldInv, heldRaw, saveView } from "./log";
 import { classes, dupName, mdText, S } from "./state";
 import { classCond, condRow, EVC, setupGo, termGo } from "./cond";
@@ -308,6 +308,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
       <tbody><tr><td>${f1(h.att)} <span class="note">반 ${f1(h.attAvg)}</span></td><td>${h.hwL} <span class="note">${f1(h.hw)}점 · 반 ${f1(h.hwAvg)}</span></td>
         <td>${f1(h.act)} <span class="note">반 ${f1(h.actAvg)}</span></td><td>${f1(h.test)} <span class="note">반 ${f1(h.testAvg)}</span></td>
         <td>${h.ntM}회 <span class="note">반 ${f1(h.ntMAvg)}회</span></td><td>${h.ntS}회 <span class="note">반 ${f1(h.ntSAvg)}회</span></td></tr></tbody></table></div>
+    ${r.carried?.length ? html`<p class="note" data-testid="rp-carried"><b>옮겨 온 횟수</b>(날짜 없이 횟수만 옮긴 지난 기록 · 점수에 들어 있음): ${r.carried.map((c) => `${c.name} ${carText(c)}`).join(" / ")}</p>` : nothing}
     ${r.care ? html`<div class="rp-care"><b>학원 사후관리</b><span>${mdText(r.care)}</span></div>` : nothing}
     <h3 class="rp-h"><span class="dot">6</span>다음 리포트까지 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
     <div class="rp-plan">${planOf(r).map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>

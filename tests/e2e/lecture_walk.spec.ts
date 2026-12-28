@@ -385,7 +385,7 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
 });
 
 // ③ 기록 ~ 리포트: A반 대수 주간 기록(한 주 두 회차 · 엑셀 붙여넣기) → 평가 반 명단 · 관리 대상 · 엑셀 → 학생 리포트 → 보고 · 요청.
-// 손 계산(아래 hand): 항목 점수 = 새 과정 기본 방식(구성 정리 문서, 항목 186: 출결 100−5×결석 주−2×지각 주 · 교재 100−5×미지참 주 · 태도 100−3×지적 횟수 · 과제 A100 B60 C20 D0 평균
+// 손 계산(아래 hand): 항목 점수 = 새 과정 기본 방식(구성 정리 문서, 항목 186: 출결 100−5×결석 수업−2×지각 수업 · 교재 100−5×미지참 수업 · 태도 100−3×지적 횟수 · 과제 A100 B60 C20 D0 평균
 //   · 적극성 발표 1회 5점, 최대 100 · 테스트 = 넣은 위클리테스트 평균) · 모의 몫 = 그 과목 원점수 ÷ 만점 × 100 · 과목 종합 = 비율 합 − 노트 미흡 1회 2점(빈 과제 · 테스트 · 모의는 빼고 남은 비율로) · 최종 = 수학 60 : 과학 40.
 type Rec = { att?: string; book?: boolean; beh?: number; hw?: string; act?: number; test?: number; nt?: number };
 // A반 학생 셋의 대수 기록: w1 · w2a(11-14 토) · w2b(11-18 수 — 같은 2주차 두 번째 회차) · w3(엑셀 붙여넣기 과제만)
@@ -410,14 +410,11 @@ function hand(name: string, W: Record<string, number>, CW: Record<string, number
   let alg: Record<string, number | null>, nt = 0;
   if (!r) alg = { att: 100, book: 100, beh: 100, hw: null, act: 0, test: null, mock: mAlg };
   else {
-    const weeks = [[r.w1], [r.w2a, r.w2b], [r.w3]];
-    const code = (x: Rec) => (x.att === "결석" ? 2 : x.att === "지각" ? 1 : 0);
-    const wk = weeks.map((w) => Math.max(...w.map(code)));
     const all = [r.w1, r.w2a, r.w2b, r.w3];
     nt = all.reduce((a, x) => a + (x.nt ?? 0), 0);
     alg = {
-      att: 100 - 5 * wk.filter((c) => c === 2).length - 2 * wk.filter((c) => c === 1).length,
-      book: 100 - 5 * weeks.filter((w) => w.some((x) => x.book)).length,
+      att: 100 - 5 * all.filter((x) => x.att === "결석").length - 2 * all.filter((x) => x.att === "지각").length,
+      book: 100 - 5 * all.filter((x) => x.book).length,
       beh: Math.max(0, 100 - 3 * all.reduce((a, x) => a + (x.beh ?? 0), 0)),
       hw: avg(all.filter((x) => x.hw).map((x) => PT[x.hw!])), act: Math.min(100, 5 * all.reduce((a, x) => a + (x.act ?? 0), 0)),
       test: avg(all.filter((x) => x.test != null).map((x) => x.test!)), mock: mAlg,
