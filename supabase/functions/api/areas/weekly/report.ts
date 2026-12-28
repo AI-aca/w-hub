@@ -1,6 +1,7 @@
 // 커트라인·1지망·학생 리포트·모의고사 성적표·엑셀 백업 (성적·주말반 권한). 계산 규칙은 lib/weekly_admit.ts, lib/weekly_report.ts(참고사이트와 같음, 문서 50).
 // 커트라인 = 학기 × 모의 회차 × 그룹, 1·2지망 = 수강 등록 줄, 리포트 총평 = 학기 × 학생 × 차수(고친 문안만 저장).
 import type { Tx } from "../../lib/db.ts";
+import { sameNames, tagged } from "../../lib/same_name.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
@@ -274,17 +275,18 @@ export default [
       const stu = await tx`select e.student_id, s.name, s.name_no, k.name as class_name, c.name as center, s.school_name, s.entry_year, e.hope1, e.hope2, e.note, e.status
                            from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
                            left join org.centers c on c.id = s.center_id where e.course_id = ${t.course_id} and e.status in ('active', 'paused') order by s.name, s.name_no`;
-      const records = await tx`select s.on_date::text as on_date, s.week_label, k.name as class_name, st.name as student, st.name_no, c.subject_id::int as subject_id,
+      const records = await tx`select s.on_date::text as on_date, s.week_label, k.name as class_name, r.student_id::text as student_id, st.name as student, c.subject_id::int as subject_id,
                                       r.att, r.book, r.beh, r.nt, r.hw, r.act_g, r.act, r.test
                                from class.records r join class.sessions s on s.id = r.session_id
                                join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
                                join class.classes k on k.id = r.class_id join people.students st on st.id = r.student_id
                                where s.term_id = ${t.id} order by s.on_date, s.start_t, k.sort, st.name, st.name_no, c.subject_id`;
-      const reviews = await tx`select v.no::int as no, v.subject_id::int as subject_id, st.name as student, st.name_no, v.score::float as score, v.state, v.class_id::int as class_id
+      const reviews = await tx`select v.no::int as no, v.subject_id::int as subject_id, v.student_id::text as student_id, st.name as student, v.score::float as score, v.state, v.class_id::int as class_id
                                from class.review_scores v join people.students st on st.id = v.student_id
                                where v.term_id = ${t.id} order by v.subject_id, st.name, st.name_no, v.no`;
       const num = (v: unknown) => v == null ? "" : Number(v);
-      const nameOf = (sid: string) => { const n = W.names.get(sid); return n ? (n.name_no ? `${n.name}${n.name_no}` : n.name) : sid; };
+      const tags = await sameNames(tx, t.course_id); // 같은 이름의 구별 글은 화면 표와 같게
+      const nameOf = (sid: string) => { const n = W.names.get(sid); return n ? tagged(tags, sid, n.name) : sid; };
       const mockRows: (string | number)[][] = [];
       for (const x of W.rounds.filter((y) => y.has)) {
         const S = W.statsOf(x.round);
@@ -296,15 +298,15 @@ export default [
       }
       const sheets = [
         { name: "학생", rows: [["이름", "반", "센터", "학교", "입학 연도", "1지망", "2지망", "비고", "상태"],
-          ...stu.map((s) => [s.name, s.class_name ?? "", s.center ?? "", s.school_name, num(s.entry_year), s.hope1, s.hope2, s.note, s.status === "paused" ? "휴회" : "수강"])] },
+          ...stu.map((s) => [tagged(tags, s.student_id, s.name), s.class_name ?? "", s.center ?? "", s.school_name, num(s.entry_year), s.hope1, s.hope2, s.note, s.status === "paused" ? "휴회" : "수강"])] },
         { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"],
-          ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null).map((r) => [r.week_label, r.on_date, r.class_name, r.name_no ? `${r.student}${r.name_no}` : r.student, subj.get(r.subject_id as number) ?? "",
+          ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null).map((r) => [r.week_label, r.on_date, r.class_name, tagged(tags, r.student_id, r.student), subj.get(r.subject_id as number) ?? "",
             r.att ?? "출석", r.book ? 1 : "", num(r.beh) || "", num(r.nt) || "", r.hw ?? "", r.act_g ?? "", num(r.act) || "", num(r.test)])] }, // 횟수 0 은 빈칸(다른 횟수 칸과 같음), 테스트 0점은 0 — 빈칸은 안 본 것
         { name: "복습 테스트", rows: [["과목", "회", "반", "학생", "점수", "응시"],
-          ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", v.name_no ? `${v.student}${v.name_no}` : v.student, num(v.score), v.state])] },
+          ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", tagged(tags, v.student_id, v.student), num(v.score), v.state])] },
         { name: EV, rows: [["회차", "날짜", "반", "학생", ...W.partSubjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점", "빼기"], ...mockRows] },
         { name: "조치 기록", rows: [["날짜", "반", "학생", "과목", "유형", "선생님", "내용"],
-          ...follows.map((f) => [f.on_date, who.get(f.student_id as string)?.class_name ?? "", who.get(f.student_id as string)?.name ?? f.student_id, f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
+          ...follows.map((f) => [f.on_date, who.get(f.student_id as string)?.class_name ?? "", ((n) => (n ? tagged(tags, f.student_id, n) : f.student_id))(who.get(f.student_id as string)?.name), f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
         { name: "커트라인", rows: [["회차", ...SCHOOL_NAMES], ...W.rounds.map((x) => [`${x.round}회`, ...SCHOOL_NAMES.map((_, gi) => cut[x.round]?.[gi] ?? "")])] },
         { name: `${EV} 만점`, rows: [["회차", "날짜", ...W.partSubjects.map((s) => s.name)], ...W.rounds.map((x) => [`${x.round}회`, x.date, ...W.partSubjects.map((s) => W.max(x.round)[s.id] ?? "")])] },
       ];

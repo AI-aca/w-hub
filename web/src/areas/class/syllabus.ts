@@ -174,7 +174,6 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
 /** 받는 분 고르기 · 학생마다 인쇄의 학생(고른 반, 그만둔 학생 빼고, 이름 차례) */
 const letterKids = (): Enr[] => (S.roster ?? []).filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls))
   .sort((a, b) => a.name.localeCompare(b.name, "ko") || a.name_no - b.name_no);
-const kidName = (r: Enr) => `${r.name}${r.name_no > 1 ? ` (${r.name_no})` : ""}`; // 안내장 종이에 찍히는 이름
 /** 이 반 안내장에 나오는 과목(통합이면 모두) */
 function letterSubs(): Sub[] {
   const t = S.term!, ids = L.cls ? [L.cls] : classes().map((c) => c.id);
@@ -189,7 +188,7 @@ async function printLetters(app: App, who: (Enr | null)[]): Promise<void> {
   const miss = letterMissing();
   if (miss.length && !await ask("빈 칸이 있는 안내장", `아직 넣지 않은 칸이 있습니다: ${miss.join(", ")}. 그대로 인쇄하면 이 칸은 종이에 나오지 않습니다.`, "그대로 인쇄")) return;
   const course = S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? "";
-  const meta = (r: Enr | null): PaperMeta => ({ ws: app.ws, org: wsName(app), title: `${course} 안내`, info: r ? `${kidName(r)} 학생 학부모님께 · ${r.class_id ? className(r.class_id) : ""}` : `${L.cls ? className(L.cls) : "모든 반"} 공용`, center: r?.center_id ?? undefined });
+  const meta = (r: Enr | null): PaperMeta => ({ ws: app.ws, org: wsName(app), title: `${course} 안내`, info: r ? `${r.name} 학생 학부모님께 · ${r.class_id ? className(r.class_id) : ""}` : `${L.cls ? className(L.cls) : "모든 반"} 공용`, center: r?.center_id ?? undefined });
   if (who.length > 1) toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르면 학생마다 한 쪽씩 이어서 저장됩니다.");
   void printPapers(() => html`${who.map((r) => paperSheet(meta(r), letterBody(app, r, true), { page: 1, pages: 1, cls: "flow lt-page" }))}`, undefined, `${course} ${L.cls ? className(L.cls) : "통합"} 안내장`);
 }
@@ -212,7 +211,7 @@ function letterBody(app: App, r: Enr | null, paper: boolean): TemplateResult {
   const sec = (title: string, inner: TemplateResult) => html`<section class="lt-sec"><h3>${title}</h3>${inner}</section>`;
   return html`${paper ? nothing : html`<h2 style="margin:0">${`${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""} 안내`}</h2>
     <div class="note">${L.cls ? className(L.cls) : "모든 반"}</div>`}
-    ${r ? html`<p style="margin:var(--sp-3) 0 0" data-testid="letter-to"><b>${kidName(r)} 학생 학부모님께</b> — ${r.class_id ? `${className(r.class_id)}에 배정되었습니다.` : "반 배정 전입니다."}</p>` : nothing}
+    ${r ? html`<p style="margin:var(--sp-3) 0 0" data-testid="letter-to"><b>${r.name} 학생 학부모님께</b> — ${r.class_id ? `${className(r.class_id)}에 배정되었습니다.` : "반 배정 전입니다."}</p>` : nothing}
     ${sec("반 배정 안내", html`<ul>${cls.filter((c) => roster.some((x) => x.class_id === c.id)).map((c) => html`<li>${`${c.name} ${roster.filter((x) => x.class_id === c.id).length}명`}</li>`)}</ul>`)}
     ${partSec("overview")}
     ${partSec("rules")}
