@@ -101,7 +101,7 @@ test("환산 비율 · 커트라인 바꾸기 → 확인 창(걸리는 학생 �
   // 3) 0.5 로 바꿈 → 확인 창(점수가 들어간 학생 2명) → [취소]면 1.2 그대로 · 다시 → [바꾸기]
   const ask = page.getByRole("dialog", { name: "환산 비율 바꾸기" });
   await cm.fill("0.5"); await cm.press("Tab");
-  await expect(ask).toContainText("수학 환산 비율을 1.2 → 0.5(으)로 바꾸면 이 시험에 이미 점수가 들어간 학생 2명의 환산 점수와 석차 · 백분위가 새 비율로 다시 계산됩니다");
+  await expect(ask).toContainText("수학 환산 비율을 1.2 → 0.5로 바꾸면 이 시험에 이미 점수가 들어간 학생 2명의 환산 점수와 석차 · 백분위가 새 비율로 다시 계산됩니다");
   await page.evaluate(() => document.querySelectorAll("#toasts .toast").forEach((t) => t.remove()));
   await page.waitForTimeout(500); // 창이 다 열린 뒤 찍는다
   await shot(page, "03_환산비율_확인창");
@@ -132,7 +132,7 @@ test("환산 비율 · 커트라인 바꾸기 → 확인 창(걸리는 학생 �
   await expect(cut).toHaveValue("4", { timeout: 30_000 });
   await cut.fill("5"); await cut.press("Tab");
   const ca = page.getByRole("dialog", { name: "커트라인 바꾸기" });
-  await expect(ca).toContainText("'가상학교' 커트라인의 수학 환산을 4 → 5(으)로 바꾸면 이 시험에 점수가 들어간 학생 2명 기준의 이 커트라인 백분위");
+  await expect(ca).toContainText("'가상학교' 커트라인의 수학 환산을 4 → 5로 바꾸면 이 시험에 점수가 들어간 학생 2명 기준의 이 커트라인 백분위");
   await page.waitForTimeout(500);
   await shot(page, "05_커트라인_확인창");
   await ca.getByRole("button", { name: "바꾸기", exact: true }).click();

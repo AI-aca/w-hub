@@ -94,22 +94,37 @@ export function homepageBad(env) {
  *  포트가 다르면 다른 서버(다른 자리의 시험 DB 나 포트 전달된 다른 DB)이므로 막는다. 같은 서버 안의 다른 DB(옮겨 오기 시험이 스스로 만드는 원본용 DB)는
  *  표지를 본 서버 안이라 지나간다(호스트는 optionsBad 가 이 PC 만 받음) */
 export function targetBad(o, to) {
-  if (!o || !to || o.path) return [];
+  if (!o || !to) return [];
+  // 소켓 경로·파이프는 그것만으로 접속하므로 이름에 든 포트를 본다(전에는 path 가 있으면 포트를 보지 않았다)
+  if (o.path) {
+    const n = pipePort(o.path) || Number(/\/\.s\.PGSQL\.(\d{1,5})$/.exec(String(o.path))?.[1] ?? 0);
+    if (n !== to.port) return [`표지를 본 DB(${to.host}:${to.port})와 다른 소켓 경로(${o.path})로 붙으려 함`];
+    if (!pipePort(o.path)) return [];
+  }
   const ports = Array.isArray(o.port) ? o.port : [o.port];
   return ports.filter((p) => p !== to.port).map((p) => `표지를 본 DB(${to.host}:${to.port})와 다른 포트(${p})로 붙으려 함`);
 }
+
+/** 시험 DB 파이프(Windows, db_pipe.mjs)의 이름. 자리의 포트가 들어 있다 */
+export const pipeName = (port) => `\\\\.\\pipe\\whub-test-db-${port}`;
+/** 파이프 이름에 든 포트. 그 꼴이 아니면(포트 없는 이름 · 다른 PC 의 파이프) 0 */
+export const pipePort = (name) => Number(/^\\\\\.\\pipe\\whub-test-db-([1-9]\d{0,4})$/.exec(String(name))?.[1] ?? 0);
+/** 파이프를 쓸지: 스위치(WHUB_TEST_DB_PIPE=1)를 켰고 Windows 일 때만 */
+export const pipeOn = (env, windows) => windows && env.WHUB_TEST_DB_PIPE === "1";
 
 /** 옛 이름(부르는 곳이 있으면 그대로 쓰게) */
 export const outside = envBad;
 
 /** postgres.js 가 실제로 접속에 쓸 값(sql.options) 판정: socket(호스트를 통째로 무시하는 사용자 접속 함수)이 있으면 막고(#169 확인 검수 N3),
- *  소켓 경로(path)가 있으면 그것만으로 접속하므로 그 경로 꼴만, 없으면 호스트 목록·포트 목록 모두 */
-export function optionsBad(o) {
+ *  소켓 경로(path)가 있으면 그것만으로 접속하므로 그 경로 꼴만, 없으면 호스트 목록·포트 목록 모두.
+ *  pipe = 파이프를 켠 자리의 포트(pg_guard.ts 만 준다). 그 포트가 든 파이프 이름만 지나가고, 이때는 호스트·포트 목록도 마저 본다. 안 주면 파이프는 모두 막는다 */
+export function optionsBad(o, pipe = 0) {
   const bad = [];
   if (!o || typeof o !== "object") return ["접속 설정을 읽지 못함"];
   if (o.socket) return ["socket 함수가 있음(접속 대상을 이 확인이 볼 수 없음)"];
-  if (o.path) {
-    if (!/^(?:\/|[A-Za-z]:[\\/])[^\s,]*\/\.s\.PGSQL\.\d{1,5}$/.test(String(o.path))) bad.push(`소켓 경로=${o.path}`);
+  if (o.path && !(pipe && pipePort(o.path) === pipe)) {
+    // 빗금 둘로 시작하면 Windows 에서 다른 PC 의 파이프·폴더일 수 있어 막는다
+    if (/^[\\/]{2}/.test(String(o.path)) || !/^(?:\/|[A-Za-z]:[\\/])[^\s,]*\/\.s\.PGSQL\.\d{1,5}$/.test(String(o.path))) bad.push(`소켓 경로=${o.path}`);
     return bad;
   }
   const hosts = Array.isArray(o.host) ? o.host : [o.host];

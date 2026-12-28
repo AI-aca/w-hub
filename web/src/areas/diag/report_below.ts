@@ -20,6 +20,7 @@ import type { App } from "../../shell/app";
 import { diagAiWhy } from "./ai_why";
 import { can } from "../../shell/app";
 import { type AvgMode, type Comment, commentOf, NOTE_KO, type Rep, V, OVERALL_KO } from "./report_data";
+import { josa } from "../../shared/core/josa";
 
 interface Sug { kind: string; section: string; body: string; why: "teacher" | "changed" }
 interface Hist { id: number; body: string; source: string; why: string; replaced_at: string }
@@ -47,7 +48,7 @@ export function below(app: App, key: string): TemplateResult {
   const picked = R.cls.get(key) ?? r.chosen;
   const opts = [...new Set([...r.classes, a.class_name, r.chosen].filter(Boolean))];
   const pick = async (v: string) => {
-    if (v && r.recommend && v !== r.recommend && !(await ask("학급 고르기", `추천 학급은 ‘${r.recommend}’입니다. ‘${v}’(으)로 고를까요?`, "고르기"))) { redrawViewer(); return; }
+    if (v && r.recommend && v !== r.recommend && !(await ask("학급 고르기", `추천 학급은 ‘${r.recommend}’입니다. ${josa(`‘${v}’`, "으로")} 고를까요?`, "고르기"))) { redrawViewer(); return; }
     R.cls.set(key, v); reloadViewer();
   };
   const saveClass = async () => {
@@ -56,7 +57,7 @@ export function below(app: App, key: string): TemplateResult {
     try {
       const x = await api<{ conflict?: boolean }>("diagAttemptSave", { id: a.id, ver: a.ver, values: { class_name: picked } });
       if (x.conflict) toast("그사이 다른 분이 이 응시 기록을 고쳤습니다. 다시 불러온 뒤 고르세요.", "bad");
-      else { toast(`등록 학급을 ‘${picked || "없음"}’(으)로 저장했습니다.`, "ok"); hooks.classSaved(a.id, picked, a.ver + 1); }
+      else { toast(`등록 학급을 ${josa(`‘${picked || "없음"}’`, "으로")} 저장했습니다.`, "ok"); hooks.classSaved(a.id, picked, a.ver + 1); }
       if ((R.cls.get(key) ?? picked) === picked) R.cls.delete(key); // 저장하는 동안 다른 학급을 골랐으면 그대로
       reloadViewer();
     } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; redrawViewer(); }

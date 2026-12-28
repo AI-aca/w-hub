@@ -28,6 +28,7 @@ import { byCenter, centerName, defaultPicks, inYearRows, label, leaveDetail, LIS
 import "../../shared/ui/qchips.css";
 import { countPicks, countYears, inPick, TRACKS, TRACKS_SHOWN, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 import { stuName } from "../../shared/ui/stuname";
+import { josa } from "../../shared/core/josa";
 
 function applyQ(app: App, q: Record<string, string>, list: boolean): void {
   // 등록 직후 이번만 넘어간 명단(regDone): 조건 없는 목록 주소(위 띠 [학생])로 다시 오면 기본(올해 · 기억한 구분)으로. 그사이 사람이 바꾼 조건은 그대로
@@ -78,7 +79,7 @@ export function studentsView(app: App): View {
   const pc = countPicks(inYearRows(S.rows.filter(byCenter)), S.archived);
   const emptyMsg = !S.rows.length ? (can(app, "students", "editor") ? "명단에 학생이 없습니다. 오른쪽 위 [+ 학생 등록]으로 넣으세요." : "명단에 학생이 없습니다. 학생은 입력 권한이 있는 선생님이 넣습니다.")
     : S.tracked && pick !== "all" && pc.all > 0
-    ? `'${yearLabel(S.year)}' 명단에 '${pickLabel(pick)}' 학생이 없습니다. 위 구분을 '${pc.all === pc.none ? "구분 없음" : "전체"}'(으)로 바꾸면 ${pc.all}명이 보입니다.`
+    ? `'${yearLabel(S.year)}' 명단에 '${pickLabel(pick)}' 학생이 없습니다. 위 구분을 ${josa(`'${pc.all === pc.none ? "구분 없음" : "전체"}'`, "으로")} 바꾸면 ${pc.all}명이 보입니다.`
     : S.tracked && pick === "naesin" ? "이 연도에 내신 성적이 있는 학생이 없습니다. 다른 연도를 고르거나 검색하세요." : "이 연도에는 학생이 없습니다. 다른 연도·'전체'를 고르거나 검색하세요.";
   // 명단을 받기 전에는 수를 그리지 않는다(전에는 '년 학생 0명'·'2026년(올해) 0'이 불러오는 동안 보였다 — 누름 점검 중간 결과, #161)
   const grp = !S.loaded ? (S.err ? "학생 명단을 받지 못했습니다" : "학생 …") : searching ? `검색 결과 ${list.length}명 (연도·구분과 상관없이)` : !S.tracked ? `${yearLabel(S.year)} 학생 ${list.length}명` : `${yearLabel(S.year)} · ${pickLabel(pick)} ${list.length}명`;

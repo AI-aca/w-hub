@@ -12,6 +12,7 @@ import type { Tx } from "../../lib/db.ts";
 import { afterAi } from "../../lib/diag_ai.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
+import { josa } from "../../lib/josa.ts";
 
 const KEYS = AI_FEATS.map(settingKey);
 const DAYS = 7;
@@ -46,7 +47,7 @@ function modelsIn(v: unknown, name: string): string[] {
   if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) fail("모델 차례가 올바르지 않습니다.");
   const list = (v as string[]).map((x) => x.trim()).filter(Boolean);
   if (!list.length) return [];
-  for (const m of list) if (!/^[A-Za-z0-9_.-]{1,80}$/.test(m)) fail(`${name}: 모델 이름 "${m.slice(0, 40)}"을(를) 확인해 주세요. 영문 · 숫자 · 점 · 줄표(-)만 쓸 수 있습니다.`);
+  for (const m of list) if (!/^[A-Za-z0-9_.-]{1,80}$/.test(m)) fail(`${name}: 모델 이름 ${josa(`"${m.slice(0, 40)}"`, "을")} 확인해 주세요. 영문 · 숫자 · 점 · 줄표(-)만 쓸 수 있습니다.`);
   return modelList(list[0], JSON.stringify(list.slice(1)));
 }
 

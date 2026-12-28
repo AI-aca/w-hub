@@ -201,7 +201,7 @@ test("과정을 빨리 바꿀 때: 늦게 온 앞 과정 명단이 새 과정 �
   await page.waitForTimeout(300);
   await expect(page.locator(".main").getByText("가상주99"), "늦은 1차 응답이 2차 화면을 덮지 않음").toHaveCount(0);
   await page.unrouteAll({ behavior: "wait" });
-  // 설정의 반 쓰임 수: 갑 과정 것을 2초 늦게, 을반에 학생 7명이 있는 것처럼 꾸며 보낸다 — 을 과정으로 바꾼 뒤 와도 을반 줄에 '학생 7명'이 없어야
+  // 설정의 반 쓰임 수: 갑 과정 것을 2초 늦게, 을반에 학생 7명이 있는 것처럼 꾸며 보낸다 — 을 과정으로 바꾼 뒤 와도 을반 줄의 학생 칸이 7 이 아니어야
   await late("classUsage", (b) => b.course_id === S.cA, { usage: [{ id: S.kB, students: 7, left: 0, slots: 0, sessions: 0, curriculum: 0, records: 0, followups: 0 }] });
   await page.goto(`/#/weiz/class/${S.tA2}/setup`);
   await expect(page.getByRole("heading", { name: "실전특강 설정", exact: true })).toBeVisible();
@@ -211,7 +211,7 @@ test("과정을 빨리 바꿀 때: 늦게 온 앞 과정 명단이 새 과정 �
   await expect(page.locator(".main .card").getByText("을반", { exact: true })).toBeVisible();
   await lateU;
   await page.waitForTimeout(300);
-  await expect(page.locator(".main").getByText("학생 7명"), "늦은 갑 과정 쓰임 수가 을 과정 반에 붙지 않음").toHaveCount(0);
+  await expect(page.getByRole("table", { name: "반 목록" }).locator("[data-use=학생]"), "늦은 갑 과정 쓰임 수가 을 과정 반에 붙지 않음").not.toHaveText(["7"]);
   await page.unrouteAll({ behavior: "wait" });
 });
 

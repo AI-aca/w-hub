@@ -3,7 +3,7 @@
 //   학원 표시 이름(자동 저장 anaCenterSave + from) · 일괄 가져오기(실행 단추) · AI 키 상태.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api, ApiError } from "../../shared/core/api";
+import { api, ApiError, token } from "../../shared/core/api";
 import { CODE_KINDS, type CodeKind, KIND_LABEL } from "../../shared/core/paper_calc";
 import { card } from "../../shared/ui/card";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
@@ -15,6 +15,8 @@ import { failHere } from "../../shared/ui/net";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerName, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { importBox } from "./import";
+import { inTurn } from "./in_turn";
+import { leftMsg } from "./left_msg";
 import { promptsCard } from "./ai_prompts";
 import { aiSubjectsCard, unitNotesCard } from "./ai_cfgview";
 
@@ -24,13 +26,36 @@ const SG = {
   /** 기록 수 세기 실패 — 전에는 빈 수(모두 0건, 삭제 단추 켜짐)로 보였다. 이제 수는 '?'·삭제 단추는 꺼 두고 까닭 + [다시 시도](#161) */
   countErr: "",
   cSubj: "", cLevel: "중", cKind: "form" as CodeKind, cText: null as string | null,
-  center: null as string | null, busy: false, st: "" as SaveSt, stMsg: "", stale: true,
-  /** 저장 실패 때 같은 저장을 다시 보내기(쓴 글은 cText·center 에 남아 있음) */
-  retry: null as (() => void) | null,
+  center: null as string | null, adding: false, st: "" as SaveSt, stMsg: "", stale: true,
 };
+/** 저장하지 못한 일(칸마다 하나): 다시 보내기 · 쓴 글(raw) · 어느 칸(what, 글이 아닌 일은 빈 글). 한 칸이 저장돼도 다른 칸의 실패는 남는다 —
+ *  전에는 다시 보내기가 하나뿐이라, 두 칸이 끊기거나 다른 칸을 저장하면 앞 칸이 저장되지 않은 채 '저장됨'으로 보였다(틀119) */
+/** 이 화면의 저장은 누른 차례대로 하나씩(틀122). 저장하는 동안에도 칸과 단추를 잠그지 않는다 — 잠그면 그 순간 누른 단추가 말없이 먹히지 않는다 */
+const TURN = inTurn();
+/** 누른 [사용]: 답이 올 때까지 누른 대로 보인다(과목 번호 → 켬 · 끔) */
+const FLIP = new Map<number, boolean>();
+/** 칸마다 내가 저장한 마지막 값과 그 횟수 · 기다리는 저장 수. 앞 저장이 끝나기 전에 같은 칸을 또 고치면, 뒤 저장은 앞 저장이 넣은 값에서 고친 것으로 보낸다(혼자인데 '다른 분이 먼저 바꿨습니다'가 되지 않게) */
+const MINE = new Map<string, { n: number; v: string }>(), WAIT = new Map<string, number>();
+const waiting = (key: string): boolean => (WAIT.get(key) ?? 0) > 0, mineN = (key: string): number => MINE.get(key)?.n ?? 0;
+const saved = (key: string, v: string): void => { MINE.set(key, { n: mineN(key) + 1, v }); };
+interface Fail { msg: string; what: string; raw?: string; again: () => Promise<void> }
+const FAILS = new Map<string, Fail>();
+const codesKey = (): string => `codes|${A.ws}|${SG.cKind}|${SG.cSubj}|${SG.cLevel}`, centerKey = (): string => `center|${A.ws}|${A.center}`;
+/** 센터를 바꾸면 화면에서 사라지는 글이 있는 칸(all = 작업공간을 바꾸거나 로그아웃하면 — 모두). 묻기는 leave.ts */
+const leftKeys = (all: boolean): string[] => (all ? [...FAILS.keys()] : [codesKey(), centerKey()]).filter((k) => FAILS.get(k)?.what);
+export const settingsLeft = (all = false): string[] => leftKeys(all).map((k) => FAILS.get(k)!.what);
+export function dropSettings(all = false): void { for (const k of leftKeys(all)) forget(k); SG.cText = null; SG.center = null; }
+const forget = (key: string): void => { if (FAILS.delete(key) && !FAILS.size && SG.st === "failed") SG.st = ""; };
+token.onChange(() => { // 앞 사람이 쓴 글이 뒷사람 이름으로 저장되지 않게
+  const l = settingsLeft(true); dropSettings(true); FAILS.clear();
+  if (l.length) toast(`로그인이 바뀌어 저장하지 못한 ${l.join(" · ")} 글을 버렸습니다.`, "bad");
+});
 export const staleSettings = (): void => { SG.stale = true; };
 const nowHm = () => new Date().toTimeString().slice(0, 5);
-export const settingsSave = (_app: App) => saveState(SG.st, { detail: SG.stMsg, retry: SG.st === "failed" && SG.retry ? SG.retry : undefined });
+export const settingsSave = (_app: App) => (FAILS.size && !TURN.busy
+  ? saveState("failed", { detail: [...FAILS.values()].map((f) => (f.what ? `${f.what}: ${f.msg}` : f.msg)).join("\n"), retry: () => void retryAll() })
+  : saveState(SG.st, { detail: SG.stMsg }));
+async function retryAll(): Promise<void> { for (const f of [...FAILS.values()]) await f.again(); }
 
 /** 센터의 기록 수. 늦게 온 앞 센터 응답은 버린다(새 센터 수를 덮지 않게, #161 두 번째 확인 검수 낮음 7) */
 async function loadCounts(app: App): Promise<void> {
@@ -43,18 +68,25 @@ async function loadCounts(app: App): Promise<void> {
   app.redraw();
 }
 
-/** del = 삭제: 서버가 막으면 저장할 것이 없으므로 '저장 안 됨'을 남기지 않는다 */
-async function run(app: App, fn: () => Promise<void>, del = false): Promise<void> {
-  if (SG.busy) return;
-  SG.busy = true; SG.st = "saving"; SG.stMsg = ""; SG.retry = null; app.redraw();
+/** 앞 저장이 끝난 뒤 보낸다. del = 삭제: 서버가 막으면 저장할 것이 없으므로 '저장 안 됨'을 남기지 않는다 */
+function run(app: App, fn: () => Promise<void>, del = false, cell: Cell = { key: "", what: "" }): Promise<void> {
+  WAIT.set(cell.key, (WAIT.get(cell.key) ?? 0) + 1);
+  const p = TURN.add(cell.what || cell.name || "과목", () => runNow(app, fn, del, cell)).finally(() => { WAIT.set(cell.key, WAIT.get(cell.key)! - 1); app.redraw(); });
+  app.redraw();
+  return p;
+}
+/** what = 글이 든 칸(떠나기 전에 묻는다) · name = 글이 아닌 일의 이름 */
+interface Cell { key: string; what: string; name?: string; raw?: string }
+async function runNow(app: App, fn: () => Promise<void>, del: boolean, cell: Cell): Promise<void> {
+  SG.st = "saving"; SG.stMsg = ""; FAILS.delete(""); FAILS.delete(cell.key); app.redraw();
   try {
     await fn();
     if (SG.st === "saving") { SG.st = "saved"; SG.stMsg = `자동 저장됨 ${nowHm()}`; }
   } catch (e) {
     if (del && refused(e)) SG.st = "";
-    else { SG.st = "failed"; SG.stMsg = errMsg(e); SG.retry = () => void run(app, fn, del); }
-    toast(errMsg(e), "bad");
-  } finally { SG.busy = false; app.redraw(); }
+    else { SG.st = "failed"; SG.stMsg = errMsg(e); FAILS.set(cell.key, { ...cell, msg: cell.name ? `${cell.name}: ${SG.stMsg}` : SG.stMsg, again: () => run(app, fn, del, cell) }); }
+    toast(cell.name ? `${cell.name}: ${errMsg(e)}` : errMsg(e), "bad");
+  } finally { app.redraw(); }
 }
 
 /** 누른 때의 센터 · 작업공간. 저장은 다시 보낼 때도 이것으로 보낸다 — 보낼 때 화면의 센터를 읽으면, 센터를 바꾼 뒤 누른 [저장 안 됨]이 바꾼 센터를 고친다(틀115) */
@@ -66,22 +98,29 @@ function putSubjects(list: Subject[], at: CtrAt): void {
   A.boot.subjects = [...A.boot.subjects.filter((s) => s.center_id !== at.center), ...list];
 }
 
-async function saveSubject(app: App, s: Subject, patch: Partial<Subject> & { delete?: boolean }): Promise<void> {
-  const at = here(app);
+/** 보낼 때의 과목(앞 저장이 순서 · 사용을 바꿨을 수 있다) */
+const subjectNow = (at: CtrAt, s: Subject): Subject => (A.ws === at.ws ? subjectsOf(at.center).find((x) => x.id === s.id) : undefined) ?? s;
+async function saveSubject(app: App, s: Subject, patch: { active?: boolean; delete?: boolean }): Promise<void> {
+  const at = here(app), flip = patch.active;
   if (patch.delete && !(await ask("과목 삭제", `${s.name} 과목을 삭제할까요? (기록이 없는 과목만 삭제됩니다)`, "삭제"))) return;
+  const key = flip === undefined ? "" : `active|${s.id}`;
+  if (flip !== undefined) FLIP.set(s.id, flip);
   await run(app, async () => {
-    const r = await api<{ subjects: Subject[] }>("naesinSubjectSave", { ws: at.ws, center_id: at.center, id: s.id, sort: patch.sort ?? s.sort, active: patch.active ?? s.active, delete: patch.delete === true });
+    const now = subjectNow(at, s);
+    const r = await api<{ subjects: Subject[] }>("naesinSubjectSave", { ws: at.ws, center_id: at.center, id: s.id, sort: now.sort, active: flip ?? now.active, delete: patch.delete === true });
     putSubjects(r.subjects, at);
     void loadCounts(app);
     if (patch.delete) toast("삭제했습니다.", "ok");
-  }, patch.delete === true);
+  }, patch.delete === true, { key, what: "", name: flip === undefined ? undefined : `${s.name} [사용]` });
+  if (!waiting(key)) { FLIP.delete(s.id); app.redraw(); }
 }
 
 async function moveSubject(app: App, list: Subject[], idx: number, dir: "up" | "down"): Promise<void> {
-  const s = list[idx], over = list[dir === "up" ? idx - 1 : idx + 1];
-  if (!s || !over) return;
-  const at = here(app);
+  const s = list[idx], at = here(app);
+  if (!s) return;
   await run(app, async () => {
+    const l = A.ws === at.ws ? subjectsOf(at.center) : list, i = l.findIndex((x) => x.id === s.id), over = i < 0 ? undefined : l[dir === "up" ? i - 1 : i + 1]; // 잇달아 누르면 앞 옮기기가 끝난 자리에서 한 칸
+    if (!over) return;
     try {
       const r = await api<{ subjects: Subject[]; changed: boolean }>("naesinSubjectMove", { ws: at.ws, center_id: at.center, id: s.id, dir, over: over.id });
       putSubjects(r.subjects, at);
@@ -99,7 +138,9 @@ async function moveSubject(app: App, list: Subject[], idx: number, dir: "up" | "
 
 async function addSubject(app: App): Promise<void> {
   const name = SG.newName.trim(), layout = SG.newLayout, at = here(app), subs = subjectsOf(at.center);
+  if (SG.adding) return; // 같은 과목을 두 번 만들지 않게(두 번 누름)
   if (!name) { toast("과목 이름을 입력하세요.", "bad"); return; }
+  SG.adding = true;
   await run(app, async () => {
     const sort = (subs.length + 1) * 10;
     const r = await api<{ subjects: Subject[] }>("naesinSubjectSave", { ws: at.ws, center_id: at.center, name, layout, sort, active: true });
@@ -116,49 +157,51 @@ async function addSubject(app: App): Promise<void> {
     }
     if (SG.newName.trim() === name) SG.newName = ""; // 저장하는 동안 다음 과목 이름을 쓰고 있으면 그 글은 남긴다(틀53)
     toast(`과목을 만들었습니다.${copied ? ` (${copied} 과목의 선택 목록을 복사, 단원 제외)` : ""}`, "ok");
-  });
+  }).finally(() => { SG.adding = false; app.redraw(); });
 }
 
 /** at = 쓴 때의 종류 · 과목 · 학교급(다시 보낼 때도 이 목록을 고친다) */
 async function saveCodes(app: App, raw: string, fromList: string[], force = false, at = { ws: app.ws, kind: SG.cKind, subject: SG.cSubj, level: SG.cLevel }): Promise<void> {
-  const still = () => at.kind === SG.cKind && at.subject === SG.cSubj && at.level === SG.cLevel, what = `${at.subject} ${at.level === "중" ? "중학교" : "고등학교"} ${KIND_LABEL[at.kind]}`;
+  const key = `codes|${at.ws}|${at.kind}|${at.subject}|${at.level}`, still = () => at.kind === SG.cKind && at.subject === SG.cSubj && at.level === SG.cLevel, what = `${at.subject} ${at.level === "중" ? "중학교" : "고등학교"} ${KIND_LABEL[at.kind]}`;
   const names = raw.split("\n").map((s) => s.trim()).filter(Boolean);
-  if (!force && names.join("\n") === fromList.join("\n")) { SG.cText = null; app.redraw(); return; }
+  const seen = mineN(key), done = () => { if (still() && SG.cText === raw) SG.cText = null; }; // 저장하는 동안 더 쓴 글은 남긴다
+  if (!force && !waiting(key) && names.join("\n") === fromList.join("\n")) { SG.cText = null; forget(key); app.redraw(); return; }
   await run(app, async () => {
     const body: Record<string, unknown> = { ...at, names };
-    if (!force) body.from = fromList;
+    if (!force) body.from = mineN(key) > seen ? MINE.get(key)!.v.split("\n").filter(Boolean) : fromList;
     const r = await api<{ codes: typeof A.codes; conflict?: boolean; names?: string[] }>("anaCodesSave", body);
     if (A.ws === at.ws) A.codes = r.codes;
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
-      if (still()) SG.cText = null;
+      done();
       void askConflict(`다른 분이 이 선택 목록(${what})을 먼저 바꿨습니다. 지금 저장된 목록을 그대로 두거나, 내가 적은 목록으로 바꿀 수 있습니다.`, { mine: "내 목록으로 바꾸기" })
         .then((mine) => { if (mine) void saveCodes(app, raw, r.names ?? [], true, at); else { SG.st = ""; app.redraw(); } });
       return;
     }
-    if (still()) SG.cText = null;
-  });
+    saved(key, (r.codes ?? []).filter((c) => c.kind === at.kind && c.subject === at.subject && c.level === at.level).map((c) => c.name).join("\n")); done(); // 서버가 다듬어 넣은 목록
+  }, false, { key, what: `선택 목록(${what})`, raw });
 }
 
 async function saveCenterName(app: App, raw: string, fromVal: string, force = false): Promise<void> {
-  const v = raw.trim();
-  if (!force && v === fromVal.trim()) { SG.center = null; app.redraw(); return; }
-  const c = centerOf(), at = here(app);
+  const v = raw.trim(), at = here(app), key = `center|${at.ws}|${at.center}`, seen = mineN(key), done = () => { if (SG.center === raw) SG.center = null; };
+  if (!force && !waiting(key) && v === fromVal.trim()) { SG.center = null; forget(key); app.redraw(); return; }
   await run(app, async () => {
     const body: Record<string, unknown> = { ws: at.ws, center_id: at.center, display_name: v };
-    if (!force) body.from = fromVal;
+    if (!force) body.from = mineN(key) > seen ? MINE.get(key)!.v : fromVal;
     const r = await api<{ display_name: string; conflict?: boolean }>("anaCenterSave", body);
+    const c = A.ws === at.ws ? A.boot?.centers.find((x) => x.id === at.center) : undefined; // 지금 목록에 적는다 — 쓴 때의 목록을 잡아 두면, 다시 보내는 사이 목록을 새로 받았을 때 옛 이름으로 돌아가 보였다
     if (c) c.display_name = r.display_name;
+    if (!r.conflict) saved(key, r.display_name);
     if (!same(at)) { if (r.conflict) toast(`[${at.name}] 학원 표시 이름을 다른 분이 먼저 바꿔 저장하지 않았습니다.`, "bad"); return; }
     if (r.conflict) {
       SG.st = "failed"; SG.stMsg = "다른 분이 먼저 바꿨습니다";
-      SG.center = null;
+      done();
       void askCell({ what: "학원 표시 이름", theirs: r.display_name, mine: v })
         .then((mine) => { if (mine) void saveCenterName(app, v, r.display_name, true); else { SG.st = ""; app.redraw(); } });
       return;
     }
-    SG.center = null;
-  });
+    done();
+  }, false, { key, what: `학원 표시 이름(${at.name})`, raw });
 }
 
 function subjectsCard(app: App): TemplateResult {
@@ -168,15 +211,15 @@ function subjectsCard(app: App): TemplateResult {
   return card("과목", html`${SG.countErr ? failHere(`기록 수를 세지 못했습니다: ${SG.countErr}`, () => { SG.countErr = ""; SG.stale = true; app.redraw(); }) : nothing}
     <div class="tbox"><table class="t" aria-label="과목 목록"><thead><tr><th>과목명</th><th>입력 형식</th><th>올리기</th><th>내리기</th><th>사용</th><th>기록</th><th>삭제</th></tr></thead>
       <tbody>${list.map((s, i) => html`<tr><td class="l"><b>${s.name}</b></td><td>${nw(s.layout === "english" ? "출처·유형형" : "단원·난이도형")}</td>
-        <td class="act"><button class="btn sm" ?disabled=${SG.busy || i === 0} aria-label=${`${s.name} 위로`} @click=${() => void moveSubject(app, list, i, "up")}>위로</button></td>
-        <td class="act"><button class="btn sm" ?disabled=${SG.busy || i === list.length - 1} aria-label=${`${s.name} 아래로`} @click=${() => void moveSubject(app, list, i, "down")}>아래로</button></td>
-        <td><label><input type="checkbox" .checked=${live(s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${s.active ? "사용" : "사용 안 함"}</label></td>
+        <td class="act"><button class="btn sm" ?disabled=${i === 0} aria-label=${`${s.name} 위로`} @click=${() => void moveSubject(app, list, i, "up")}>위로</button></td>
+        <td class="act"><button class="btn sm" ?disabled=${i === list.length - 1} aria-label=${`${s.name} 아래로`} @click=${() => void moveSubject(app, list, i, "down")}>아래로</button></td>
+        <td><label><input type="checkbox" .checked=${live(FLIP.get(s.id) ?? s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${FLIP.get(s.id) ?? s.active ? "사용" : "사용 안 함"}</label></td>
         <td class="note">${cnt(s.name) ?? (SG.countErr ? "?" : "…")}${cnt(s.name) === null ? "" : "건"}</td>
-        <td><button class="btn sm" ?disabled=${SG.busy || cnt(s.name) !== 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>삭제</button></td></tr>`)}</tbody></table></div>
+        <td><button class="btn sm" ?disabled=${cnt(s.name) !== 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>삭제</button></td></tr>`)}</tbody></table></div>
     <div class="an-tools" style="margin-top:10px"><input class="sel" style="width:220px" placeholder="새 과목 이름(예: 국어)" aria-label="새 과목 이름" .value=${live(SG.newName)} @input=${(e: Event) => { SG.newName = (e.target as HTMLInputElement).value; }}>
       <select class="sel" style="width:auto" aria-label="새 과목 입력 형식" @change=${(e: Event) => { SG.newLayout = (e.target as HTMLSelectElement).value; }}>
         <option value="basic" .selected=${live(SG.newLayout === "basic")}>단원·난이도형</option><option value="english" .selected=${live(SG.newLayout === "english")}>출처·유형형</option></select>
-      <button class="btn" ?disabled=${SG.busy} @click=${() => void addSubject(app)}>+ 과목 추가</button>
+      <button class="btn" ?disabled=${SG.adding} @click=${() => void addSubject(app)}>+ 과목 추가</button>
       ${qtip("이름·형식은 만든 뒤 바꿀 수 없습니다. 기록이 있는 과목은 삭제하지 못하고 사용만 끕니다.")}</div>`);
 }
 
@@ -185,17 +228,22 @@ function codesCard(app: App): TemplateResult {
   if (!subs.some((s) => s.name === SG.cSubj)) SG.cSubj = A.subject || subs[0]?.name || "";
   const curList = codesOf(SG.cKind, SG.cSubj, SG.cLevel);
   const cur = curList.join("\n");
-  const text = SG.cText ?? cur;
+  const text = SG.cText ?? FAILS.get(codesKey())?.raw ?? cur; // 옮긴 뒤에 끊긴 글도 돌아오면 그대로 보인다
   const wide = !accessOf(app, "analysis")?.center_ids;
-  const change = (patch: Partial<typeof SG>) => { Object.assign(SG, patch, { cText: null }); app.redraw(); };
+  // 과목 · 학교급 · 종류를 바꾸면 이 칸의 글이 사라진다: 저장되지 않은 글이 있으면 먼저 묻는다(센터 고르기와 같은 물음)
+  const change = async (patch: Partial<typeof SG>) => {
+    const key = codesKey(), f = FAILS.get(key);
+    if (f && !(await ask("다른 목록으로 옮길까요?", leftMsg([f.what]), "버리고 옮기기", "머무르기"))) { app.redraw(); return; }
+    forget(key); Object.assign(SG, patch, { cText: null }); app.redraw();
+  };
   return card("선택 목록", html`
     <div class="an-filters">
-      <label>과목<select class="sel" @change=${(e: Event) => change({ cSubj: (e.target as HTMLSelectElement).value })}>${subs.map((s) => html`<option .selected=${live(s.name === SG.cSubj)}>${s.name}</option>`)}</select></label>
-      <label>학교급<select class="sel" @change=${(e: Event) => change({ cLevel: (e.target as HTMLSelectElement).value })}>${["중", "고"].map((l) => html`<option value=${l} .selected=${live(l === SG.cLevel)}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
-      <label>종류<select class="sel" @change=${(e: Event) => change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} .selected=${live(k === SG.cKind)}>${KIND_LABEL[k]}</option>`)}</select></label>
+      <label>과목<select class="sel" @change=${(e: Event) => void change({ cSubj: (e.target as HTMLSelectElement).value })}>${subs.map((s) => html`<option .selected=${live(s.name === SG.cSubj)}>${s.name}</option>`)}</select></label>
+      <label>학교급<select class="sel" @change=${(e: Event) => void change({ cLevel: (e.target as HTMLSelectElement).value })}>${["중", "고"].map((l) => html`<option value=${l} .selected=${live(l === SG.cLevel)}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
+      <label>종류<select class="sel" @change=${(e: Event) => void change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} .selected=${live(k === SG.cKind)}>${KIND_LABEL[k]}</option>`)}</select></label>
     </div>
     ${wide ? nothing : html`<p class="note" style="margin:0 0 var(--sp-2)">보기만 ${qtip("선택 목록은 모든 센터가 같이 씁니다. 모든 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다.")}</p>`}
-    <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide || SG.busy} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--input-line);border-radius:8px" .value=${live(text)}
+    <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--input-line);border-radius:8px" .value=${live(text)}
       @input=${(e: Event) => { SG.cText = (e.target as HTMLTextAreaElement).value; }}
       @change=${(e: Event) => void saveCodes(app, (e.target as HTMLTextAreaElement).value, curList)}></textarea>
     ${SG.cKind === "unit" ? html`<div class="note" style="margin-top:6px">단원은 <b>[중2] 단원명 (22개정)</b> 형식으로 적습니다(칸을 벗어나면 자동 저장).</div>` : html`<div class="note" style="margin-top:6px">한 줄에 하나씩 적고 칸을 벗어나면 자동 저장됩니다.</div>`}
@@ -206,9 +254,9 @@ function codesCard(app: App): TemplateResult {
 function centerCard(app: App): TemplateResult {
   const c = centerOf();
   const cur = c?.display_name ?? "";
-  const v = SG.center ?? cur;
+  const v = SG.center ?? FAILS.get(centerKey())?.raw ?? cur;
   return card("학원(센터) 표시 이름", html`
-    <div class="an-tools" style="margin:0"><input class="sel" style="min-width:260px" aria-label="학원 표시 이름" placeholder=${c?.name ?? ""} ?disabled=${SG.busy} .value=${live(v)}
+    <div class="an-tools" style="margin:0"><input class="sel" style="min-width:260px" aria-label="학원 표시 이름" placeholder=${c?.name ?? ""} .value=${live(v)}
       @input=${(e: Event) => { SG.center = (e.target as HTMLInputElement).value; }}
       @change=${(e: Event) => void saveCenterName(app, (e.target as HTMLInputElement).value, cur)}>
       ${qtip(`칸을 벗어나면 자동 저장됩니다. 문항 리포트·출제 통계 이미지 머리말에 씁니다. 비우면 센터 이름(${c?.name ?? ""}).`)}</div>`);
@@ -218,7 +266,7 @@ export function settingsMain(app: App): TemplateResult {
   if (SG.countKey !== A.center || SG.stale) {
     const switched = SG.countKey !== A.center;
     SG.countKey = A.center; SG.stale = false;
-    if (switched) { SG.counts = null; SG.countErr = ""; SG.cText = null; SG.center = null; SG.st = ""; }
+    if (switched) { SG.counts = null; SG.countErr = ""; SG.cText = null; SG.center = null; SG.st = ""; for (const [k, f] of [...FAILS]) if (!f.what) FAILS.delete(k); }
     void loadCounts(app);
   }
   const scs = schoolsOf();

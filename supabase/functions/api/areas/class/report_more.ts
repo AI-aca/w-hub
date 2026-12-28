@@ -210,11 +210,11 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const rs = cutRows.filter((c) => c.aid === m.assessment_id) as unknown as { name: string; math: number | null; sci: number | null; total: number | null }[];
     if (rs.length) cut[m.no] = cutBySchool(rs);
   }
-  const noCut = !Object.values(cut).some((g) => Object.values(g).some((v) => v != null));
   // 지원 가능 표(사이트 11월 진단 꼴): 학교가 아니라 커트라인 줄(그룹) 하나씩 — 안전선 평균 = 학생이 본 회 가운데 그 줄이 있는 회의 값 평균(수학 + 과학, 둘 다 비면 총점)
   const gnames: string[] = [];
   for (const c of cutRows) if (!gnames.includes(c.name as string)) gnames.push(c.name as string);
   const cv = (c: Record<string, unknown>) => c.math != null || c.sci != null ? Number(c.math ?? 0) + Number(c.sci ?? 0) : c.total as number | null;
+  const noCut = !cutRows.some((c) => cv(c) != null); // 값이 있는 줄이 아예 없음(줄은 있는데 이름이 학교와 안 이어진 것은 cut 이 말함 — 틀128)
   const grpOfRow = (r: Row & { hope1: string; hope2: string }) => gnames.map((name) => {
     const hope = [r.hope1, r.hope2].map((h, i) => (h && schoolInRow(h, name) ? i + 1 : 0)).filter(Boolean);
     const xs = r.trend.map((t) => ({ t, c: cutRows.find((c) => c.aid === list[t.round - 1]?.assessment_id && c.name === name) })).filter((x) => x.c && cv(x.c) != null);

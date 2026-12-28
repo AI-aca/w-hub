@@ -5,6 +5,7 @@
 import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { markLong } from "../../shared/ui/lenguard";
 import { ask, toast } from "../../shared/ui/ui";
+import { josa } from "../../shared/core/josa";
 
 export type PasteCol = "name" | "school" | "grade" | "center";
 export interface PasteLine { name: string; school: string; grade: string; center: string; msg: string }
@@ -56,7 +57,7 @@ export async function pasteStudents<T extends PasteLine>(e: ClipboardEvent, o: {
   const last = Math.max(-1, ...puts.map((p) => p.i), ...bad.keys());
   while (lines.length <= last) lines.push(o.more());
   for (const p of puts) { lines[p.i][p.k] = p.v; lines[p.i].msg = ""; }
-  for (const [i, w] of bad) lines[i].msg = `${w.join(" · ")}은(는) 읽지 못해 넣지 않았습니다. 직접 골라 주세요.`;
+  for (const [i, w] of bad) lines[i].msg = `${josa(w.join(" · "), "은")} 읽지 못해 넣지 않았습니다. 직접 골라 주세요.`;
   // 넘긴 이름 · 학교: [등록]을 누르기 전에 바로 빨간 칸 · 줄 아래 까닭(720 검수)
   const long = puts.filter((p) => (p.k === "name" || p.k === "school") && [...p.v].length > MAX);
   for (const p of long) lines[p.i].msg = [lines[p.i].msg, `${KO[p.k]}${p.k === "name" ? "은" : "는"} ${MAX}자까지입니다(지금 ${[...p.v].length}자). 줄여야 등록됩니다.`].filter(Boolean).join(" ");
