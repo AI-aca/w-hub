@@ -27,6 +27,14 @@ async function over(p: Page, c: Locator, max: number, name: string): Promise<voi
   expect.soft((await c.inputValue()).length, `${name}: 붙여넣은 글이 다 남음`).toBe(max + 5);
   await expect.soft(p.locator("#toasts, dialog[open] .dlg-err").filter({ hasText: `${max.toLocaleString()}자까지입니다(지금 ${(max + 5).toLocaleString()}자)` }).first(), `${name}: 알림`).toBeVisible({ timeout: 5_000 });
 }
+/** 칸 바로 아래 까닭 글(실전특강 · 학생 여러 명과 같은 모양): 표의 칸은 그 줄 바로 밑 줄, 그 밖은 칸 곁 */
+const whyOf = (c: Locator) => c.locator("xpath=self::*[ancestor::td]/ancestor::tr[1]/following-sibling::tr[1] | self::*[not(ancestor::td)]/..").getByTestId("kept-why");
+/** 옆 칸에 겹치지 않고 칸 아래에 있는지 */
+async function below(c: Locator, why: Locator, name: string): Promise<void> {
+  if (!await why.count()) return; // 없으면 앞 확인이 이미 짐
+  const a = (await c.boundingBox())!, b = (await why.boundingBox())!;
+  expect.soft(b.y, `${name}: 까닭이 칸보다 아래`).toBeGreaterThanOrEqual(a.y + a.height - 1);
+}
 const settings = (): Promise<J> => apiCall(S.rq, "dailySettingsGet", {}, S.T, WS);
 
 test.beforeAll(async () => {
@@ -45,6 +53,9 @@ async function cell(page: Page, c: Locator, max: number, name: string, now: () =
   await c.blur();
   await expect.soft(state(page), `${name}: 머리에 저장 안 됨`).toContainText("저장 안 됨", { timeout: 5_000 });
   expect.soft((await c.inputValue()).length, `${name}: 칸을 떠나도 남음`).toBe(max + 5);
+  const why = whyOf(c);
+  await expect.soft(why, `${name}: 칸 아래 까닭`).toHaveText(`저장 안 됨 · ${max.toLocaleString()}자까지입니다(지금 ${(max + 5).toLocaleString()}자). 쓴 글은 칸에 그대로 있습니다.`, { timeout: 5_000 });
+  await below(c, why, name);
   await shot(page, `${name}_떠난뒤`);
   expect.soft(await now(), `${name}: 잘린 글이 저장되지 않음`).toBe(was);
   await page.locator(".side").getByRole("link", { name: "월별 보고" }).click();
@@ -56,6 +67,7 @@ async function cell(page: Page, c: Locator, max: number, name: string, now: () =
   if (await state(page).filter({ hasText: "저장 안 됨" }).count()) { await state(page).click(); await expect(c, "누르면 그 칸으로").toBeFocused(); }
   await put(page, c, less); await c.blur();
   await expect.poll(now, `${name}: 줄이면 저장`).toBe(less);
+  await expect(why, `${name}: 줄이면 까닭 글도 없어짐`).toHaveCount(0);
   await expect(state(page)).toHaveText("저장됨");
 }
 
@@ -80,6 +92,8 @@ test("틀104 새 비용 구분: 넘치면 새 줄에 글이 남고(다른 화면
   await c.blur();
   await expect.soft(state(page)).toContainText("저장 안 됨", { timeout: 5_000 });
   expect.soft(await list(), "잘린 이름으로 들어가지 않음").toEqual(was);
+  await expect.soft(whyOf(c), "칸 아래 까닭").toContainText("20자까지입니다(지금 25자)", { timeout: 5_000 });
+  await below(c, whyOf(c), "새 비용 구분"); await shot(page, "4_새비용구분_떠난뒤");
   await page.locator(".side").getByRole("link", { name: "월별 보고" }).click();
   await page.locator(".side").getByRole("link", { name: "일일보고 설정" }).click();
   await expect(c).toHaveValue(long(25));
@@ -96,11 +110,12 @@ test("틀104 학생수 보정 넣기 창의 까닭 200자: 거절돼도 창과 �
   await d.getByLabel("학생수 보정 날짜(그 날 끝)", { exact: true }).fill("2026-03-09");
   await expect(d.getByTestId("daily-base-now")).toContainText("지금 센 이 날 끝 학생수");
   await over(page, c, 200, "5_보정창까닭");
+  await expect.soft(d.getByTestId("kept-why"), "칸 아래 까닭").toContainText("까닭은 200자까지입니다(지금 205자)", { timeout: 5_000 });
   await go.click();
-  await expect.soft(page.locator("#toasts, dialog[open]").filter({ hasText: /까닭.*200자까지/ }).first(), "서버도 거절").toBeVisible({ timeout: 5_000 });
+  await expect.soft(page.locator("#toasts, dialog[open]").filter({ hasText: /까닭.*200자까지/ }).first(), "넣지 않음").toBeVisible({ timeout: 5_000 });
   const n = async () => (await settings()).baselines.length;
   expect.soft(await n(), "잘린 까닭으로 들어가지 않음").toBe(1);
-  if (await d.count()) { await expect(c).toHaveValue(long(205)); await put(page, c, "줄인 까닭"); await go.click(); await expect(d).toHaveCount(0); expect((await settings()).baselines.at(-1).memo).toBe("줄인 까닭"); }
+  if (await d.count()) { await expect(c).toHaveValue(long(205)); await put(page, c, "줄인 까닭"); await expect(d.getByTestId("kept-why")).toHaveCount(0); await go.click(); await expect(d).toHaveCount(0); expect((await settings()).baselines.at(-1).memo).toBe("줄인 까닭"); }
 });
 
 test("틀105 AI 지시문의 고친 까닭 200자: 넘치면 남고 서버가 거절, 줄이면 저장", async ({ page }) => {
