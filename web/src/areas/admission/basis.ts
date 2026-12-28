@@ -24,7 +24,7 @@ import { dgHead, dgStu } from "./dgframe";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { askNote } from "./owner";
 
-interface Card { title: string; quote: unknown[]; max?: number; score?: number; desc?: string }
+interface Card { title: string; range?: string; quote: unknown[]; max?: number; score?: number; desc?: string }
 interface BasisResp {
   list: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; no_terms?: string[]; created_at: string }[]; admin?: boolean;
   basis: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; no_terms?: string[]; owner_ask?: boolean; created_at: string; report: string; cards: Card[]; missing: string[]; recomputed: boolean } | null;
@@ -111,6 +111,7 @@ function card(c: Card, admin: boolean): TemplateResult {
   const head = (q: string) => q.includes("학기]") || q.includes("학년]");
   return html`<div class="bs-card"><h4>${c.title}<span class="sp"></span>${admin ? html`<span class="chip info">${nt(c.score)} / ${nt(c.max)} 점</span>` : nothing}</h4>
     ${admin && c.desc ? html`<div class="bs-desc">${c.desc}</div>` : nothing}
+    ${c.range ? html`<div class="bs-range">탐색 범위: ${c.range}</div>` : nothing}
     ${qs.length ? html`<ul>${qs.map((q, i) => (head(q) ? html`<li style="list-style:none;margin:8px 0 0 -18px;font-weight:700">${q}</li>
         ${i + 1 >= qs.length || head(qs[i + 1]) ? html`<li class="note" style="list-style:none;margin-left:-4px">- 기재 내용 없음 -</li>` : nothing}` : html`<li>${q}</li>`))}</ul>`
       : html`<span class="note">- 기재 내용 없음 -</span>`}</div>`;

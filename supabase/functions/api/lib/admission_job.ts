@@ -16,8 +16,10 @@ import { errLog } from "./errlog.ts";
 import { Fail, fail } from "./util.ts";
 import { log } from "./audit.ts";
 import { download, sha256Bytes } from "./storage.ts";
-import { type AiBlock, aiBlock, aiKey, geminiJson, geminiPdf, missingPrompts, type PromptKey, promptsOf, softBlock, stepDeadline } from "./admission_ai.ts";
-import { gateByStage, missingTermsOf, scoreByStage, type Stage, STAGES } from "./admission_score.ts";
+import { type AiBlock, aiBlock, aiKey, FO_AI, geminiJson, geminiPdf, missingPrompts, type PromptKey, promptsOf, softBlock, stepDeadline } from "./admission_ai.ts";
+import { gateByStage, missingTermsOf, scoreByStage, type Stage, STAGES, withinStage } from "./admission_score.ts";
+import { mergeExtract, stageNote } from "./admission_termtag.ts";
+import { makeSciReport } from "./admission_scireport.ts";
 import { adviceOf, advicePrep, advicePrompt, type Scores } from "./admission_advice.ts";
 import { AREA, isForeign, RECORD_BUCKET, RECORD_MAX, scoringOf } from "./admission_scope.ts";
 import { EX_KEYS, exExtract, exParse, exSave } from "./admission_exjob.ts";
@@ -198,7 +200,7 @@ async function runStep(c: Claim | null, end?: number): Promise<void> {
   try {
     let out: Record<string, unknown> = step === "parse" ? await parse(ws, t, job.created_by, until) : {};
     if (step === "extract" || step === "fo_score") out = await db((tx) => mustOwn(tx, t.record_file_id, true)).then(() => (step === "extract" ? extract : foScore)(ws, t, c.id, job.created_by, until));
-    if (step === "advice") out = await advise(ws, Number(r0.diagnosis_id), job.created_by, until, !!r0.only_advice);
+    if (step === "advice") { const [a, b] = await Promise.all([advise(ws, Number(r0.diagnosis_id), job.created_by, until, !!r0.only_advice), makeSciReport(ws, Number(r0.diagnosis_id), until, !!r0.only_advice)]); out = { ...a, ...b }; }
     const exId = Number((job.target as unknown as ExTarget).exemplar_file_id);
     if (step === "ex_parse") out = await exParse(ws, exId, job.created_by, until);
     if (step === "ex_extract") out = await exExtract(ws, exId, until);
@@ -214,7 +216,7 @@ async function runStep(c: Claim | null, end?: number): Promise<void> {
       if (next === "ex_save" && until - Date.now() > EX_CHAIN_MS) await runStep(await db((tx) => claimStep(tx, c.id)), until);
     } else if (r0.only_advice) {
       // 조언만 다시 만들기: 만들지 못했으면 실패로 알린다(이전 조언은 그대로 — 바꾸기는 만들었을 때만)
-      const ok = result.advice === "done", msg = ok ? "조언을 새로 만들었습니다." : String(result.advice_note ?? "조언을 만들지 못했습니다.");
+      const ok = result.advice === "done", msg = ok ? `조언을 새로 만들었습니다. ${String(result.report_note ?? "")}`.trim() : String(result.advice_note ?? "조언을 만들지 못했습니다.");
       await save((tx) => ok
         ? tx`update core.jobs set status = 'done', step = steps, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`
         : tx`update core.jobs set status = 'failed', error = ${msg}, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
@@ -223,7 +225,7 @@ async function runStep(c: Claim | null, end?: number): Promise<void> {
         : job.kind === "ex_extract" ? `사례 뽑기를 마쳤습니다: ${Number(result.added ?? 0)}건 저장${Number(result.skipped ?? 0) ? ` · ${Number(result.skipped)}건은 이미 있는 사례와 겹쳐 건너뜀` : ""}`
         : !t.diagnose ? "글자로 바꾸기를 마쳤습니다."
         : job.kind === "record_fo" ? `AI 자동 채점을 마쳤습니다: ${String(result.text ?? "")}${result.report_note ? ` (${String(result.report_note)})` : ""}`
-        : result.advice === "done" ? "진단을 마쳤습니다." : `진단을 마쳤습니다. ${String(result.advice_note ?? "")}`.trim();
+        : ["진단을 마쳤습니다.", result.advice === "done" ? "" : result.advice_note, result.report_note].filter(Boolean).join(" ");
       await save((tx) => tx`update core.jobs set status = 'done', step = steps, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
     }
   } catch (e) {
@@ -266,7 +268,7 @@ async function extract(ws: string, t: JobTarget, jobId: string, by: string, unti
     if (done) return { done };
     const [r] = await tx`select parsed_text from admission.record_files where id = ${t.record_file_id}`;
     if (!r?.parsed_text) fail("글자로 바꾼 생기부가 없습니다. 먼저 올려 주세요.");
-    const key = await aiKey(tx, "score"), p = await promptsOf(tx, ws, EXTRACT_KEYS);
+    const key = await aiKey(tx, "score"), p = await promptsOf(tx, ws, [...EXTRACT_KEYS, "guard"]);
     if (!key) fail("AI 키가 없습니다.");
     const miss = missingPrompts(p, EXTRACT_KEYS);
     if (miss.length) fail(`AI 지시문이 아직 없습니다(${miss.join(", ")}).`);
@@ -274,13 +276,10 @@ async function extract(ws: string, t: JobTarget, jobId: string, by: string, unti
   });
   if (prep.done) return { diagnosis_id: prep.done.id, total: prep.done.total, gate: prep.done.gate_status };
   const st = STAGES[t.stage];
-  // 진단 시점 안내(W-HUB 글): 원본도 지시문 뒤에 반영 학기를 붙였다. 문장은 W-HUB 가 새로 썼다(52번 4-4 D-4 '일부러 다름')
-  const note = `\n\n[진단 시점] 이 생기부는 "${st.label}" 시점까지 쓰였습니다(쓰인 학기: ${st.terms.join(", ")}). 아직 쓰이지 않은 학기는 비워 두십시오.`;
+  // 진단 시점 안내 + 기록 학기 표시(W-HUB 글, lib/admission_termtag.ts) · 영역 1·2·3 은 공통 지시문 뒤에 성적 위조·환각 금지 규칙을 붙인다(옛 과학고 원본 backend_logic.js 461~463줄)
   const doc = `\n\n[생활기록부 글자]\n${prep.text}`;
-  const results = await Promise.all((["area1", "area2", "area3", "gate"] as const).map((k) => geminiJson(prep.key!, `${prep.p!.common}\n\n${prep.p![k]}${note}${doc}`, until)));
-  const extracted: Record<string, unknown> = {};
-  for (const r of results) if (r.data && typeof r.data === "object" && !Array.isArray(r.data)) Object.assign(extracted, r.data);
-  delete extracted._think_scratchpad;
+  const results = await Promise.all((["area1", "area2", "area3", "gate"] as const).map((k) => geminiJson(prep.key!, `${prep.p!.common}\n\n${k !== "gate" && prep.p!.guard ? `${prep.p!.guard}\n\n` : ""}${prep.p![k]}${stageNote(st, k, t.stage === "ALL")}${doc}`, until, FO_AI)));
+  const extracted = mergeExtract(results.map((r) => r.data));
   const scores = { ...scoreByStage(extracted, t.stage, prep.scoring), gate: gateByStage(extracted, t.stage) };
   const id = await db(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext(${`adm-diag|${jobId}`}))`;
@@ -310,7 +309,7 @@ async function advise(ws: string, diagId: number, by: string, until: number, onl
     });
     if (!prep.key) return { advice: "failed", advice_note: `AI 키가 없어 조언을 만들지 못했습니다. ${kept}` };
     if (!prep.tpl) return { advice: "skipped", advice_note: only ? "조언 지시문이 아직 없어 조언을 만들지 못했습니다. 이전 조언은 그대로입니다." : "조언 지시문이 아직 없어 조언은 건너뛰었습니다." };
-    const a = advicePrep(prep.d.scores_json as Scores, prep.d.stage as Stage, prep.d.extracted_json, prep.pool);
+    const a = advicePrep(prep.d.scores_json as Scores, prep.d.stage as Stage, withinStage(prep.d.extracted_json, prep.d.stage as Stage), prep.pool);
     const prompt = advicePrompt(prep.tpl, a.payload);
     if (!prompt) return { advice: "skipped", advice_note: `조언 지시문이 새 형식({{PLAN}} 표지)이 아니어서 조언은 ${only ? "만들지 못했습니다. 이전 조언은 그대로입니다." : "건너뛰었습니다."}` };
     const { data } = await geminiJson(prep.key, prompt, until);

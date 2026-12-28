@@ -34,7 +34,7 @@ export default [
       const head = { id: d.id, engine: d.engine, stage: d.stage, total: d.total, ...missOf(want), owner_ask: await ownerAsk(tx, d.record_file_id), created_at: d.created_at };
       return { ok: true, list, admin, basis: d.engine === "sci"
         ? { ...head, ...sciBasis(d.extracted_json, d.report_md, d.total, admin), missing: [], recomputed: false }
-        : { ...head, ...recordBasis(d.extracted_json, d.scores_json, d.advice_json, d.stage, d.total, admin) } };
+        : { ...head, ...recordBasis(d.extracted_json, d.scores_json, d.advice_json, d.stage, d.total, admin, d.report_md ?? "") } };
     },
   }),
 ];
