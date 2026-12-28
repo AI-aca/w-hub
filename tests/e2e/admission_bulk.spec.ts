@@ -503,7 +503,8 @@ test("엑셀 백업 크기 한도(품질 2차): 크면 '학년도를 골라 나�
   expect(dl.suggestedFilename()).toMatch(/^입시_백업_\d{8}_2028학년도\.xlsx$/);
   const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path())));
   expect(sheets.map((s) => s.name)).toContain("생기부 파일");
-  expect(sheets[0].rows.slice(1).every((r) => r[3] === 2028 || r[3] === "2028"), "그 학년도 학생만").toBe(true);
+  const yearAt = (sheets[0].rows[0] as unknown[]).indexOf("입시 학년도");
+  expect(sheets[0].rows.slice(1).every((r) => String(r[yearAt]) === "2028"), "그 학년도 학생만").toBe(true);
   const [dl2] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "자소서 쪽 (약 11.9MB)" }).click()]);
   expect(dl2.suggestedFilename()).toMatch(/^입시_백업_\d{8}_2027학년도_자소서쪽\.xlsx$/);
   expect((await readXlsx(new Uint8Array(readFileSync(await dl2.path())))).map((s) => s.name)).not.toContain("생기부 파일");

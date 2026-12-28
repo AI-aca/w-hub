@@ -1,6 +1,6 @@
 // 실전특강 바뀐 내역(0020 class.change_log) — 남기기 · 담당 강사 범위 · 화면에 보일 한국어 이름을 이 한 곳에서.
 // 남기는 곳: 성적 칸(areas/weekly/actions.ts recordSave·recordsPaste), 시간표(areas/class/timetable.ts·cells.ts), 진도(plan.ts), 반편성(roster.ts),
-//   설정(setup.ts·cells.ts), 평가 기준·만점(weekly/actions.ts)·커트라인·지망·총평(weekly/report.ts), 되돌리기(areas/class/log.ts).
+//   설정(setup.ts·cells.ts), 평가 기준·만점(weekly/actions.ts)·커트라인·지망·총평(weekly/report.ts)·옮겨 온 횟수(weekly/carried.ts), 되돌리기(areas/class/log.ts).
 // 0020 이 아직 없는 DB 면 남기지 않고 지나간다(changeLogReady — 0019 paperLogReady 와 같은 방식). 그래서 서버 함수가 0020 보다 먼저 나가도
 //   지금 화면의 저장은 그대로 된다. 바뀐 내역 조회는 반 이동 내역(core.audit_log)만, 되돌리기는 503 not_ready.
 import type { Tx } from "./db.ts";
@@ -22,7 +22,7 @@ export async function changeLogReady(tx: Tx): Promise<boolean> {
 }
 
 export type Target = "record" | "slot" | "slot_cell" | "session" | "session_cell" | "week" | "curr" | "roster" | "course" | "term" | "subject" | "class"
-  | "rules" | "mock_max" | "cut" | "hope" | "report";
+  | "rules" | "mock_max" | "cut" | "hope" | "report" | "carried";
 export type Kind = "edit" | "paste" | "add" | "delete" | "undo" | "bulk" | "order";
 export interface Change {
   course_id: number; term_id?: number | null; target: Target; kind: Kind; field?: string;
@@ -92,7 +92,7 @@ export function mustOwn(ok: boolean): void {
 // ---- 한국어 이름(바뀐 내역 조회가 그대로 보여 준다) ----------------------------------------------------------------
 export const TARGET_KO: Record<Target, string> = {
   record: "성적", slot: "요일 틀", slot_cell: "요일 틀 칸", session: "날짜별 회차", session_cell: "회차 칸", week: "진도 주차", curr: "진도",
-  roster: "반편성", course: "과정", term: "학기", subject: "과목", class: "반", rules: "평가·경보 기준", mock_max: "회차별 만점", cut: "커트라인", hope: "지망", report: "리포트 총평",
+  roster: "반편성", course: "과정", term: "학기", subject: "과목", class: "반", rules: "평가·경보 기준", mock_max: "회차별 만점", cut: "커트라인", hope: "지망", report: "리포트 총평", carried: "옮겨 온 횟수",
 };
 export const KIND_KO: Record<Kind, string> = { edit: "고침", paste: "붙여넣기", add: "추가", delete: "삭제", undo: "되돌리기", bulk: "한꺼번에 만들기", order: "순서 바꿈" };
 const CELL_F = { subject_id: "과목", staff_id: "선생님", note: "메모", "": "칸" };
@@ -107,7 +107,7 @@ export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
   subject: { name: "이름", category: "구분", emoji: "이모지", sort: "순서", active: "목록에 보이기", "": "과목" },
   class: { name: "이름", short: "약어", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "담임", cap: "정원", rank_grp: "석차 묶음", "": "반" },
   rules: { "*": "평가·경보 기준" }, mock_max: { max_score: "만점" }, cut: Object.fromEntries(GROUPS.map((g, i) => [`g${i}`, g])),
-  hope: { hope1: "1지망", hope2: "2지망" }, report: { body: "총평" },
+  hope: { hope1: "1지망", hope2: "2지망" }, report: { body: "총평" }, carried: { abs: "결석", late: "지각", book: "교재 미지참", beh: "태도 지적" },
 };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 const RULE_KO: Record<string, string> = { att: "출석", book: "교재", beh: "태도", act: "발표", hw: "과제", test: "테스트", mock: "평가" };
