@@ -77,6 +77,7 @@ test("78 고른 기준일은 새로 고침 · 다른 학기에서 뒤로 · 보�
   const y = before(1), on = page.getByLabel("기준일", { exact: true }), kid = page.locator("main .content").getByText("가상학생12");
   const same = async (what: string) => { await expect(on, what).toHaveValue(y); await expect(kid.first(), what).toBeVisible(); };
   await open(page, `class/${S.term}/dash/${S.c1}`);
+  const list = page.locator("main .content");
   await expect(on).toHaveValue(today);
   await on.fill(y);
   await same("고른 뒤");
@@ -90,6 +91,9 @@ test("78 고른 기준일은 새로 고침 · 다른 학기에서 뒤로 · 보�
   await on.fill(y);
   await page.getByLabel("학기", { exact: true }).selectOption(String(S.past.id));
   await expect(on).toHaveValue(S.past.ends_on);
+  // 거기서도 날을 고르면(한 학기 것만 기억하던 때는 여기서 앞 학기의 날을 잊었다)
+  await on.fill(today);
+  await expect.poll(() => list.getByText("가상학생11").count()).toBeGreaterThan(0);
   await page.goBack();
   await expect(page.getByLabel("학기", { exact: true })).toHaveValue(String(S.term));
   await expect(seen()).toBeVisible({ timeout: 45_000 });
