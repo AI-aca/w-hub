@@ -82,15 +82,15 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
     <div class="kpis">${kpi(byCls ? `${M.cls} 두 시험 응시` : "두 시험 응시", `${st.N}명`)}${kpi(`${tA} 환산 총점 평균`, f1(st.avgA))}${kpi(`${tB} 환산 총점 평균`, f1(st.avgB))}${kpi(`합계 평균(만점 ${fmax(k.max)})`, f1(st.avgSum))}${kpi("오른 학생", `${st.up}명`)}${kpi("내린 학생", `${st.down}명`)}
       ${st.cuts.map((c) => kpi(`${c.name} 이상(두 시험 평균)`, `${c.over}명`))}</div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="시험 둘 합계">
-      <thead><tr><th rowspan="2" class="num">합계 석차</th><th rowspan="2">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
+      <thead><tr><th rowspan="2" class="num">합계 석차</th><th rowspan="2" class="stk">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
         <th class="grp" colspan="3">${tA} (앞)</th><th class="grp" colspan="3">${tB} (뒤)</th><th class="grp sum" colspan="2">합계</th>
         ${k.cuts.length ? html`<th class="grp" colspan=${k.cuts.length}>두 시험 평균 − 커트라인 평균</th>` : nothing}</tr>
         <tr class="r2">${[0, 1].map(() => html`<th class="num">수학 환산</th><th class="num">과학 환산</th><th class="num">환산 총점</th>`)}
           <th class="num sum">합계 <span class="note">(만점 ${fmax(k.max)})</span></th><th class="num">변화</th>${k.cuts.map((c) => html`<th class="num">${c.name} <span class="note">(커트라인 평균 ${f1(c.tot)})</span></th>`)}</tr>
-        ${st.N ? html`<tr class="r3" data-testid="pair-avg"><th colspan="4">${byCls ? M.cls : "전체"} 평균 (${st.N}명)</th>${[(r: PairRow) => r.am, (r: PairRow) => r.as, (r: PairRow) => r.a, (r: PairRow) => r.bm, (r: PairRow) => r.bs, (r: PairRow) => r.b, (r: PairRow) => r.sum].map((f) => html`<th class="num">${f1(mean(of.map(f)))}</th>`)}
+        ${st.N ? html`<tr class="r3" data-testid="pair-avg"><th></th><th class="stk">평균 (${st.N}명)</th><th colspan="2">${byCls ? M.cls : "전체"}</th>${[(r: PairRow) => r.am, (r: PairRow) => r.as, (r: PairRow) => r.a, (r: PairRow) => r.bm, (r: PairRow) => r.bs, (r: PairRow) => r.b, (r: PairRow) => r.sum].map((f) => html`<th class="num">${f1(mean(of.map(f)))}</th>`)}
           <th class="num">${signed((st.avgB ?? 0) - (st.avgA ?? 0))}</th>${st.cuts.map((c) => html`<th class="num">${signed((st.avgSum ?? 0) / 2 - c.tot)}</th>`)}</tr>` : nothing}</thead>
       <tbody>${rows.length ? rows.map((r) => { const t = sb.takers[r.ib]; return html`<tr class=${isPast(t) ? "past" : ""}>
-        <td class="num"><b>${r.rk}</b></td><td class="nw">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.grade || "-"}</td>
+        <td class="num"><b>${r.rk}</b></td><td class="nw stk">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.grade || "-"}</td>
         <td class="num">${f1(r.am)}</td><td class="num">${f1(r.as)}</td><td class="num">${f1(r.a)}</td><td class="num">${f1(r.bm)}</td><td class="num">${f1(r.bs)}</td><td class="num">${f1(r.b)}</td>
         <td class="num sum"><b>${f1(r.sum)}</b></td><td class="num">${signed(r.diff)}</td>${k.cuts.map((c) => html`<td class="num">${signed(r.avg - c.tot)}</td>`)}</tr>`; })
         : html`<tr><td colspan=${12 + k.cuts.length} class="empty">${k.N ? `고른 센터·학년${byCls ? "·반" : ""}에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]${byCls ? "·[전체 반]" : ""}을 고르세요.` : "두 시험을 모두 본 학생이 없습니다."}</td></tr>`}</tbody></table></div>

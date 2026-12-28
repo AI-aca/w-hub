@@ -54,7 +54,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
       <button class="btn sm" ?disabled=${classWait()} title=${classWait() ? "반을 받은 뒤에 내보낼 수 있습니다." : ""} @click=${xls}>엑셀로 내보내기</button></div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="종합성적">
       <thead>
-        <tr><th rowspan="3">번호</th><th rowspan="3">이름</th><th rowspan="3">센터</th><th rowspan="3">학년</th><th rowspan="3">반(지금)</th>
+        <tr><th rowspan="3">번호</th><th rowspan="3" class="stk">이름</th><th rowspan="3">센터</th><th rowspan="3">학년</th><th rowspan="3">반(지금)</th>
           <th class="grp click" colspan=${(R.foldM ? 1 : k.mA.length + 1) * 3} @click=${() => { R.foldM = !R.foldM; app.redraw(); }}>수학 ${R.foldM ? "▸" : "▾"}</th>
           <th class="grp click" colspan=${(R.foldS ? 1 : k.sA.length + 1) * 3} @click=${() => { R.foldS = !R.foldS; app.redraw(); }}>과학 ${R.foldS ? "▸" : "▾"}</th>
           <th class="grp" colspan="6">합계</th></tr>
@@ -62,7 +62,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
         <tr class="r3">${vis.map(() => html`<th class="num">점수</th><th class="num">석차</th><th class="num">백분위</th>`)}</tr>
       </thead>
       <tbody>${shownIdx.length ? shownIdx.map((i, n) => { const t = s.takers[i]; return html`<tr class=${isPast(t) ? "past" : ""}>
-        <td class="num">${n + 1}</td><td class="nw">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.grade || "-"}</td><td class="nw">${classText(t)}</td>
+        <td class="num">${n + 1}</td><td class="nw stk">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.grade || "-"}</td><td class="nw">${classText(t)}</td>
         ${vis.map(([key]) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "미응시") : "미응시"; return html`<td class="num ${sumCls(key)}">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? na}</td><td class="num note">${fp(c.pct[i], na)}</td>`; })}</tr>`; })
         : html`<tr><td colspan=${5 + vis.length * 3} class="empty">고른 센터·학년·반에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]·[전체 반]을 고르세요.</td></tr>`}
       </tbody></table></div>
@@ -97,12 +97,12 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
       ${sr ? html`<button class="btn sm" @click=${() => { R.sort = null; app.redraw(); }}>기준 석차로</button>` : nothing}
       <div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 내보내기</button></div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="순위별 정리">
-      <thead><tr><th rowspan="2" class="num">기준 석차</th><th rowspan="2" class="num">학년 석차</th><th rowspan="2">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
+      <thead><tr><th rowspan="2" class="num">기준 석차</th><th rowspan="2" class="num">학년 석차</th><th rowspan="2" class="stk">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
         <th class="grp" colspan="3">수학</th><th class="grp" colspan="3">과학</th><th class="grp" colspan="3">총점</th><th class="grp" colspan="3">환산 점수</th></tr>
         <tr class="r2">${["mt", "st", "tot", "conv"].map((key) => html`${sh(key, "v", "점수")}${sh(key, "rk", "석차")}${sh(key, "pct", "백분위")}`)}</tr></thead>
       <tbody>${idx.length ? idx.map((i) => html`<tr class=${isPast(s.takers[i]) ? "past" : ""}>
         <td class="num"><b>${col.rk[i]}</b></td><td class="num" title=${k.rows[i].grade ? `${k.rows[i].grade} ${gN(k.rows[i].grade)}명 중` : "학년 미입력"}>${gRk[i] ?? "-"}</td>
-        <td class="nw">${nameLink(app, s.takers[i])}</td><td class="nw">${s.takers[i].center || "-"}</td><td class="nw">${k.rows[i].grade || "-"}</td>
+        <td class="nw stk">${nameLink(app, s.takers[i])}</td><td class="nw">${s.takers[i].center || "-"}</td><td class="nw">${k.rows[i].grade || "-"}</td>
         ${c3("mt", i)}${c3("st", i)}${c3("tot", i)}${c3("conv", i)}</tr>`)
         : html`<tr><td colspan="17" class="empty">고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요.</td></tr>`}</tbody></table></div>
     <p class="note" style="margin:var(--sp-2) 0 0">미응시 학생은 빠집니다. 석차는 전체 기준, 학년 석차는 같은 학년(전 센터) 안에서 기준 항목으로 매긴 석차입니다. ${PCT_NOTE}</p></div>`;
