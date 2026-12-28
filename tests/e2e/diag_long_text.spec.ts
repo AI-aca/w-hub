@@ -105,10 +105,20 @@ async function enter(page: Page, code: string, name: string): Promise<Locator> {
   return page.getByLabel("4번 답");
 }
 const answers = async (name: string): Promise<string[]> =>
-  (await db`select s.answer from assess.item_scores s join assess.items i on i.id = s.item_id join assess.diag_sessions d on d.attempt_id = s.attempt_id where d.taker_name = ${name} and i.no in ('1', '4') order by i.no`).map((r) => String(r.answer ?? ""));
+  (await db`select s.answer from assess.item_scores s join assess.items i on i.id = s.item_id join assess.diag_sessions d on d.attempt_id = s.attempt_id where d.taker_name = ${name} and i.no in ('1', '3', '4') order by i.no`).map((r) => String(r.answer ?? ""));
 
 test("틀99 응시: 10,000자까지 그대로 들어가고, 넘기면 글이 남은 채 제출 · 그만두기가 막힘 → 새로 고쳐도 그대로 → 줄이면 제출", async ({ page }) => {
   const box = await enter(page, S.hand.code, "가상직접제출"), n = page.getByTestId("dx-count"), bar = page.locator(".dx-bar");
+  // 짧은 답 칸: 전에는 200자에서 말없이 잘렸다 — 한도는 서술형과 같은 10,000자(서버가 문항 종류를 가리지 않음)
+  await page.getByRole("button", { name: "3번", exact: true }).click();
+  const short = page.getByLabel("3번 답");
+  await put(page, short, long(230));
+  await shot(page, "15_응시_짧은답_230자");
+  expect.soft((await short.inputValue()).length, "짧은 답 230자가 다 들어감").toBe(230);
+  await put(page, short, long(MAX + 5));
+  await expect.soft(n, "짧은 답도 넘기면 바로 알림").toContainText("10,005자 — 10,000자까지입니다", { timeout: 5_000 });
+  await put(page, short, long(230));
+  await page.getByRole("button", { name: "4번", exact: true }).click();
   await put(page, box, long(MAX));
   await shot(page, "10_응시_만자");
   expect.soft((await box.inputValue()).length, "10,000자가 다 들어감").toBe(MAX);
@@ -118,7 +128,7 @@ test("틀99 응시: 10,000자까지 그대로 들어가고, 넘기면 글이 남
   await expect.soft(page.locator(".dx-save"), "다른 답은 저장되고 넘긴 문항을 알림").toContainText("4번 답은 10,000자까지입니다(지금 10,050자)", { timeout: 8_000 });
   await shot(page, "11_응시_넘김");
   expect.soft((await box.inputValue()).length, "넘긴 글이 다 남음").toBe(MAX + 50);
-  await expect.poll(async () => (await answers("가상직접제출")).map((a) => a.length), "1번 답도 서버에").toEqual([1, MAX]);
+  await expect.poll(async () => (await answers("가상직접제출")).map((a) => a.length), "1번 · 3번 답도 서버에").toEqual([1, 230, MAX]);
   await bar.getByRole("button", { name: "제출" }).click();
   await page.getByRole("dialog", { name: "제출할까요?" }).getByRole("button", { name: "제출" }).click();
   await expect(page.getByRole("dialog", { name: "제출할까요?" }).getByRole("alert")).toContainText("제출 안 됨 · 4번 답은 10,000자까지입니다(지금 10,050자)");
@@ -136,7 +146,7 @@ test("틀99 응시: 10,000자까지 그대로 들어가고, 넘기면 글이 남
   await page.getByRole("dialog", { name: "제출할까요?" }).getByRole("button", { name: "제출" }).click();
   await expect(page.getByRole("button", { name: "다음 응시자" })).toBeVisible();
   await expect(page.getByTestId("dx-cut")).toHaveCount(0);
-  expect(await answers("가상직접제출")).toEqual(["2", long(MAX)]);
+  expect(await answers("가상직접제출")).toEqual(["2", long(230), long(MAX)]);
 });
 
 test("틀99 시간이 끝난 자동 제출: 앞 10,000자까지 내고 문항마다 알림 · 전체 글 내려받기 · 채점 창에 표시", async ({ page }) => {
@@ -153,7 +163,7 @@ test("틀99 시간이 끝난 자동 제출: 앞 10,000자까지 내고 문항마
   const file = readFileSync(await (await got).path(), "utf8");
   expect(file, "쓴 글 전체").toContain(all);
   expect(file).toContain("앞부분만 제출된 답이 있어");
-  expect(await answers("가상시간제출")).toEqual(["2", all.slice(0, MAX)]);
+  expect(await answers("가상시간제출")).toEqual(["2", "", all.slice(0, MAX)]);
   // 선생님 채점 창
   await page.clock.resume();
   await openAs(page, url("grading"));
