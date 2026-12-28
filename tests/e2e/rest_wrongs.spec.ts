@@ -98,7 +98,7 @@ test("합격·링크: 앞 저장이 끝나기 전에 다음 합불을 골라도 
     const b = r.request().postDataJSON() as J;
     if (b.action !== "admPassSave") return r.continue();
     sent.push(b.key);
-    if (reject) return r.fulfill({ status: 409, json: { ok: false, error: "다른 분이 먼저 바꿨습니다.", code: "conflict" } });
+    if (reject) { await new Promise((f) => setTimeout(f, 1500)); return r.fulfill({ status: 409, json: { ok: false, error: "다른 분이 먼저 바꿨습니다.", code: "conflict" } }); }
     if (hold) { hold = false; await new Promise((f) => setTimeout(f, 1500)); }
     return r.continue();
   });

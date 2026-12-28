@@ -133,7 +133,7 @@ Deno.test({ name: "이름 · 번호가 같은 학생 둘: 현재 학교와 센�
   const id = ok200(await W(T.owner, "studentSave", { name: "가상면접영재", center_id: c.id, school_name: "가상둘째중" })).id as string;
   ok200(await W(T.owner, "studentTrackSave", { student_id: id, school_year: YR }));
   const g = await get("gifted");
-  eq((g.students as J[]).filter((s) => s.name === "가상면접영재").map((s) => s.who).sort(), [`가상둘째중 · ${c.name}`, `가상중학교 · ${c.name}`]);
+  eq((g.students as J[]).filter((s) => s.name === "가상면접영재").map((s) => s.who).sort(), [`가상둘째중 · ${c.name}`, `가상중 · ${c.name}`]);
   ok((g.students as J[]).filter((s) => s.name !== "가상면접영재").every((s) => !("who" in s)), "이름이 하나뿐이면 그대로");
   // 실제 면접일(4/10) 뒤 날짜에 넣어 '확인 필요' 글이 나오게 한다
   await sql`insert into admission.profiles (track_id, gifted_school) select id, '가상영재고' from people.student_tracks where student_id = ${id} and track = 'sci' on conflict (track_id) do update set gifted_school = '가상영재고'`;
