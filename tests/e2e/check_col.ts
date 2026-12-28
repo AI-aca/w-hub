@@ -2,6 +2,8 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 export async function checkCol(page: Page, tr: Locator, score: string | RegExp, chip: string): Promise<void> {
+  // 화면 폭을 바꾼 바로 뒤에는 표가 앞 폭 그대로다(CI 에서 1707 - 1280 = 427px 넘친 것으로 잼) — 새 폭에 맞춘 뒤(table_fit.ts 가 남기는 폭)에 잰다
+  await expect(async () => { expect(await page.locator(".content .tbox").first().evaluate((e) => (e as HTMLElement).dataset.fitW === String(e.clientWidth))).toBe(true); }).toPass({ timeout: 15_000 });
   const heads = (await page.locator(".content table.t thead th").allInnerTexts()).map((x) => x.replace(/[▲▼\s]+$/u, "").replace(/\s+/g, " ").trim());
   const p = heads.findIndex((h) => (typeof score === "string" ? h === score : score.test(h))), c = heads.indexOf("확인");
   expect.soft(p, `점수 칸이 있음: ${heads.join(" · ")}`).toBeGreaterThanOrEqual(0);
