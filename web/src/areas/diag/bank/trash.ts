@@ -74,7 +74,7 @@ export function recordsDialog(app: App, paper: { id: number; name: string }): vo
       ${n?.live ? html`<div class="fld full diag-err"><b>아직 쓰지 않았거나 시험 중인 코드 ${n.live}개는 폐기되어 다시 쓸 수 없습니다.</b></div>` : nothing}
       <div class="fld full note">성적표·통계·학급 평균에서도 빠집니다. 문항은 그대로이고, 이 시험지의 ‘되살리기’에서 응시 기록을 되돌릴 수 있습니다.</div>
       <label class="fld full"><span>확인하려면 시험지 이름을 그대로 적으세요</span>
-        <input data-testid="diag-records-name" maxlength="80" autocomplete="off" placeholder=${paper.name} .value=${live(typed)}
+        <input data-testid="diag-records-name" data-max="80" autocomplete="off" placeholder=${paper.name} .value=${live(typed)}
           @input=${(e: Event) => { typed = (e.target as HTMLInputElement).value; redraw(); }}></label>
       ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}
     </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>

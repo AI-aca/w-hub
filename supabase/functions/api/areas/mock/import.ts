@@ -62,11 +62,12 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   const center = normCenter(str(body.center, 40));
   const rawRows = (Array.isArray(body.rows) ? body.rows : []) as Record<string, unknown>[];
   if (rawRows.length > MAX_ROWS) fail(`학생 줄은 ${MAX_ROWS}줄까지입니다.`);
-  const errors: string[] = [], notes: string[] = [], bad: string[] = [];
+  const errors: string[] = [], notes: string[] = [], bad: string[] = [], far: string[] = [];
   const rows: Row[] = [];
   for (const x of rawRows) {
-    const name = String(x?.name ?? "").replace(/\s+/g, "").slice(0, 40);
+    const name = String(x?.name ?? "").replace(/\s+/g, "");
     if (!name) continue; // 이름 없는 줄은 버림(원본 parseTool·서버 examSave 와 같음)
+    if (name.length > 40) far.push(`${name.slice(0, 20)}…(${normCenter(x?.center)}, ${name.length}자)`);
     const r: Row = { name, center: normCenter(x?.center), m: [], s: [] };
     for (const s of SUBJ) {
       const arr = Array.isArray(x?.[s === "math" ? "m" : "s"]) ? x[s === "math" ? "m" : "s"] as unknown[] : [];
@@ -80,6 +81,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
     rows.push(r);
   }
   if (!rows.length) fail("이름이 있는 학생 줄이 없습니다.");
+  if (far.length) errors.push(`이름이 40자를 넘는 줄 ${far.length}개(자르지 않습니다 — 엑셀에서 이름을 고친 뒤 다시 고르세요): ${list(far)}`);
   if (bad.length) errors.push(`틀린 점수 칸 ${bad.length}개(만점 초과는 깎지 않습니다 — 엑셀을 고친 뒤 다시 고르세요): ${list(bad)}`);
   const seen = new Map<string, number>();
   for (const r of rows) seen.set(`${r.name}|${r.center}`, (seen.get(`${r.name}|${r.center}`) ?? 0) + 1);

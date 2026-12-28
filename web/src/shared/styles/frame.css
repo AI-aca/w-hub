@@ -292,7 +292,7 @@ a.lnk:hover{text-decoration:underline}
 button.qline{color:var(--ink);border-left:2px solid var(--info);border-radius:0;padding-left:var(--sp-2)}
 button.qline:hover{background:var(--tr-hover)}
 /* 표 묶음 줄(tr.sub-h — "○○중 14명")의 글: 표를 옆으로 밀어도 왼쪽에 붙어 남음(총괄 061139 E) */
-tr.sub-h .sub-t{position:sticky;left:var(--sp-2);display:inline-block}
+:is(tr.sub-h,tr.row-note) .sub-t{position:sticky;left:var(--sp-2);display:inline-block}
 /* 묶음 줄은 표 머리 바로 아래에 같이 붙는다 — 머리 밑으로 들어가다 글자 위쪽이 걸려 보이지 않고, 지금 보는 줄이 어느 학교인지 남는다 */
 table.g tbody tr.sub-h td{position:sticky;top:var(--row);z-index:1}
 main.main>.content:has(.gridwrap tr.sub-h){scroll-padding-top:calc(var(--row)*2)} /* 화살표 · Tab 으로 옮긴 칸이 붙은 머리 밑에 가리지 않게 */

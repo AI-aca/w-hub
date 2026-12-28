@@ -319,6 +319,11 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
     eq([r.status, String(r.json?.error ?? JSON.stringify(r)).includes(say)], [400, true], a);
   }
   eq(await wk(), w0, "주차가 늘지 않음");
+  // 과목 · 반 이름은 30자(DB 칸 한도): 만들 때도 몇 자까지인지 알림(전에는 31~60자가 서버 오류로 끝남)
+  for (const kind of ["subject", "class"]) {
+    const r = await W("adm", "classSetup", { kind, course_id: I.course, name: "가".repeat(31), category: "수학" });
+    eq([r.status, String(r.json.error).includes("이름은 30자까지")], [400, true], `${kind} 이름 31자`);
+  }
   eq(ok200(await W("ed", "reportTextSave", { term_id: I.term, student_id: I.가상다, k: 1, body: "편집 총평" })), { ok: true, saved: true });
   // 평가 기준 묶음
   const cur = ok200(await W("adm", "rulesGet", { course_id: I.course })).rules;
