@@ -68,7 +68,7 @@ export function orgMain(app: App): TemplateResult {
       <tbody>${rows}</tbody></table></div>` : html`<div class="note org-empty">${empty}</div>`}</div></div>`;
   return html`${head({ title: "센터·학교·선생님", chips: html`<span class="chip">${ws} 것만 보입니다</span>` })}
   <div class="content org-grid">
-    ${card("center", ["센터"], o.centers.map((c) => html`<tr><td>${c.name}${c.kind === "past" ? html` <span class="chip">과거 자료용</span>` : nothing}</td><td>${use(c.active)}</td>${edit("center", c)}</tr>`),
+    ${card("center", ["센터", "구분"], o.centers.map((c) => html`<tr><td>${c.name}</td><td>${c.kind === "past" ? html`<span class="chip">과거 자료용</span>` : "운영"}</td><td>${use(c.active)}</td>${edit("center", c)}</tr>`),
       "등록된 센터가 없습니다. [+ 추가]를 눌러 센터를 등록하세요.")}
     ${card("school", ["학교", "학교급", "센터"], o.schools.map((s) => html`<tr><td>${s.name}</td><td>${LEVEL_KO[s.level] ?? s.level}</td><td>${cn(s.center_id)}</td><td>${use(s.active)}</td>${edit("school", s)}</tr>`),
       "등록된 학교가 없습니다. [+ 추가]를 눌러 학교를 등록하면 학생 정보와 내신에서 고를 수 있습니다.")}
