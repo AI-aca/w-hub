@@ -214,8 +214,8 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
   const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
   if (!lines) return; // 한 칸짜리는 평소 입력처럼
   e.preventDefault();
+  const id = M.id; // 붙여넣은 때의 시험
   if (UI.pend) {
-    const id = M.id;
     await mySaves(() => UI.pend);
     if (M.id !== id) return; // 기다리는 사이 다른 시험으로 옮김
     rows = rows.map((t) => M.sheet?.takers.find((x) => x.id === t.id) ?? t);
@@ -240,13 +240,13 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
   if (over.length) {
     const who = [...new Set(over.map((c) => { const t = s.takers.find((x) => x.id === c.attempt_id); return t ? labelOf(t) : ""; }).filter(Boolean))];
     const list = who.slice(0, 5).join(", ") + (who.length > 5 ? ` 외 ${who.length - 5}명` : "");
-    if (!(await ask("이미 값이 있는 칸을 바꿉니다", `이미 값이 있는 ${over.length}칸이 바뀝니다 — ${list}. 계속할까요?`, "계속", "취소"))) return;
+    if (!(await ask("이미 값이 있는 칸을 바꿉니다", `이미 값이 있는 ${over.length}칸이 바뀝니다 — ${list}. 계속할까요?`, "계속", "취소")) || M.id !== id) return;
   }
   UI.pend++; app.redraw();
   try {
-    const r = await saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id: M.id, cells }));
-    M.sheet = r;
-    for (const c of cells) { const k = `${M.id}:${c.attempt_id}:${c.item_id}`; BAD.delete(k); ROUND.delete(k); touch(c.attempt_id); }
+    const r = await saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id, cells }));
+    if (M.id === id) M.sheet = r; // 답을 기다리는 사이 옮겼으면 옮긴 시험의 표를 덮지 않는다(틀116)
+    for (const c of cells) { const k = `${id}:${c.attempt_id}:${c.item_id}`; BAD.delete(k); ROUND.delete(k); touch(c.attempt_id); }
     UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
     const rd = cells.filter((c) => { const x = checkScore(c.value, Infinity); return x.ok && rounded(c.value, x.v); });
@@ -269,20 +269,24 @@ const cellsOf = (s: Sheet, t: Taker) => (["math", "sci"] as const).flatMap((sb) 
  *  확인한 뒤 지우기 직전에 다시 받아, 그사이 다른 분이 넣은 점수로 칸 수가 달라졌으면 지우지 않고 새 수로 다시 묻는다(저장 걷기, 총괄 승인 12-23) */
 export async function removeTaker(app: App, t: Taker): Promise<void> {
   if (TAKER_DEL.busy) return;
+  const id = M.id;
   let seen = cellsOf(M.sheet!, t), n = seen.length;
   const askDel = (was?: number) => ask("응시자 삭제", `${was == null ? "" : `${was === n ? "그사이 다른 분이 점수를 고쳤습니다. " : `그사이 다른 분이 점수를 고쳐 ${was}칸에서 ${n}칸이 되었습니다. `}`}${labelOf(t)} 학생을 이 시험 응시자에서 삭제합니다. 이 학생의 수학·과학 점수 ${n}칸도 함께 삭제됩니다(삭제한 점수는 [바뀐 내역]에 남습니다). 삭제할까요?`, "삭제");
-  if (!(await askDel())) return;
+  if (!(await askDel()) || M.id !== id) return;
   await TAKER_DEL.run(() => app.redraw(), async () => {
     try {
       for (;;) {
-        const s = await api<Sheet>("mockGet", { id: M.id }), now = s.takers.find((x) => x.id === t.id);
+        const s = await api<Sheet>("mockGet", { id }), now = s.takers.find((x) => x.id === t.id);
+        if (M.id !== id) return; // 기다리는 사이 다른 시험으로 옮김 — 지우지 않는다
         if (!now) { toast(`${labelOf(t)} 학생은 이미 응시자에서 삭제되어 있습니다.`); await loadSheet(app, M.id, true); return; }
         const was = n, sig = JSON.stringify(seen);
         seen = cellsOf(s, now); n = seen.length;
         if (JSON.stringify(seen) === sig) break;
         await loadSheet(app, M.id, true);
-        if (!(await askDel(was))) return;
+        if (!(await askDel(was)) || M.id !== id) return;
       }
-      M.sheet = await saving(app, () => api<Sheet>("mockTakerDelete", { id: M.id, attempt_id: t.id, seen })); toast("삭제했습니다.", "ok"); await loadList(app); } catch (e) { toast(errMsg(e), "bad"); if (e instanceof ApiError && e.code === "conflict") await loadSheet(app, M.id, true); }
+      const left = await saving(app, () => api<Sheet>("mockTakerDelete", { id, attempt_id: t.id, seen }));
+      if (M.id === id) M.sheet = left;
+      toast("삭제했습니다.", "ok"); await loadList(app); } catch (e) { toast(errMsg(e), "bad"); if (e instanceof ApiError && e.code === "conflict") await loadSheet(app, M.id, true); }
   });
 }

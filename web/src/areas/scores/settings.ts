@@ -110,7 +110,7 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
     <div class="mk-danger"><button class="btn bad" ?disabled=${SET_DEL.busy} @click=${async () => {
       if (SET_DEL.busy || !(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험을 목록에서 삭제합니다. 모든 화면에서 사라지고 실전특강 연결도 풀립니다. 응시자·점수 기록은 남지만, 화면에서 되살리는 기능은 없습니다. 삭제할까요?`, "삭제"))) return;
       await SET_DEL.run(() => app.redraw(), async () => {
-        try { await api("mockDelete", { id: e.id, ver: e.ver }); toast("시험을 삭제했습니다.", "ok"); SK.forget(`${e.id}:`); M.id = 0; M.sheet = null; await loadList(app); go(app.ws, "mock"); } catch (err) { toast(errMsg(err), "bad"); }
+        try { await api("mockDelete", { id: e.id, ver: e.ver }); toast("시험을 삭제했습니다.", "ok"); SK.forget(`${e.id}:`); const here = M.id === e.id; if (here) { M.id = 0; M.sheet = null; } await loadList(app); if (here) go(app.ws, "mock"); } catch (err) { toast(errMsg(err), "bad"); }
       });
     }}>시험 삭제</button></div>
   </div>`;
