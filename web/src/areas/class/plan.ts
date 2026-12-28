@@ -94,11 +94,11 @@ export function planMain(app: App, cat: Cat): TemplateResult {
     summary: [cat, v.mode === "subject" ? "과목별 보기" : "반별 보기", pickName].filter(Boolean).join(" · "),
     lead: viewTabs(app, "plan", "math"),
     body: cf(html`${html`<select class="sel" style=${SEL_W} aria-label="분야" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), (e.target as HTMLSelectElement).value); }}>
-        ${(["math", "science"] as const).map((k) => html`<option value=${k} ?selected=${(k === "math") === (cat === "수학")}>${k === "math" ? "수학" : "과학"}</option>`)}</select>`}
+        ${(["math", "science"] as const).map((k) => html`<option value=${k} .selected=${live((k === "math") === (cat === "수학"))}>${k === "math" ? "수학" : "과학"}</option>`)}</select>`}
       ${html`<select class="sel" style=${SEL_W} aria-label="보기" @change=${(e: Event) => { v.mode = (e.target as HTMLSelectElement).value as typeof v.mode; v.pick = 0; app.redraw(); }}>
-        ${(["subject", "class"] as const).map((m) => html`<option value=${m} ?selected=${v.mode === m}>${m === "subject" ? "과목별 보기" : "반별 보기"}</option>`)}</select>`}
+        ${(["subject", "class"] as const).map((m) => html`<option value=${m} .selected=${live(v.mode === m)}>${m === "subject" ? "과목별 보기" : "반별 보기"}</option>`)}</select>`}
       ${opts.length ? html`<select class="sel fit" style=${SEL_FIT} aria-label=${`보기 ${unit}`} @change=${(e: Event) => { v.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
-        ${opts.map((o) => html`<option value=${String(o.id)} ?selected=${o.id === v.pick}>${o.name}</option>`)}</select>` : html`<span class="note">고를 ${cat} ${unit}이 없습니다</span>`}`),
+        ${opts.map((o) => html`<option value=${String(o.id)} .selected=${live(o.id === v.pick)}>${o.name}</option>`)}</select>` : html`<span class="note">고를 ${cat} ${unit}이 없습니다</span>`}`),
   });
   // 담당 선생님은 맡은 반·과목 칸만(주간 기록과 같음): 남의 칸은 처음부터 잠그고 머리에 담당 선생님 이름을 보인다
   const mine = ed ? myCells(app) : null;
