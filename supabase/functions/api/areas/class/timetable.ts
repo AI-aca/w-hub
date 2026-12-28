@@ -5,6 +5,7 @@ import { log } from "../../lib/audit.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { hhmm, refsOf, sameVer, termOf, timesIn, ymdDate } from "../../lib/scope.ts";
+import { sameNames } from "../../lib/same_name.ts";
 import { fail, numIn, numMsg, str } from "../../lib/util.ts";
 import { seenVer } from "../../lib/seen.ts";
 /** 삭제할 줄을 그사이 다른 분이 고침(시각 · 반 칸 — 반 칸 저장도 줄의 판을 올린다) */
@@ -45,8 +46,9 @@ export async function termData(tx: Tx, termId: number) {
                               from class.curriculum c join class.weeks w on w.id = c.week_id where w.term_id = ${termId}`;
   const events = await tx`select id::int as id, on_date::text as on_date, title, status, note, important, ver from calendar.events
                           where term_id = ${termId} order by on_date, id`;
+  const [t] = await tx`select course_id::int as id from class.terms where id = ${termId}`;
   return {
-    ok: true,
+    ok: true, same: await sameNames(tx, t.id as number),
     slots: slots.map((s) => ({ ...s, cells: slotCells.filter((c) => c.slot_id === s.id) })),
     sessions: sessions.map((s) => ({ ...s, cells: sessCells.filter((c) => c.session_id === s.id) })),
     weeks, curriculum, events,
