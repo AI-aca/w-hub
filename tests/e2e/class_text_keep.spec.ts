@@ -6,6 +6,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { lastToast } from "./save_walk_kit";
+import { seedTermMock } from "./term_mock_seed";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -39,6 +40,8 @@ test("준비: 가상 과정 · 학기 · 반 · 학생 하나", async ({ request
   await call(request, "rosterAdd", { course_id: S.course, student_ids: [s.id] });
   const r = ((await call(request, "rosterList", { course_id: S.course })).rows as J[])[0];
   await call(request, "rosterSave", { course_id: S.course, student_id: s.id, ver: r.ver, class_id: S.cls });
+  // 리포트 1차 기간이 생기도록 모의고사 세 회
+  for (const [i, d] of ["2026-03-07", "2026-03-14", "2026-03-21"].entries()) await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2098, round: i + 1, date: d, mathMax: 40, sciMax: 30, rows: [{ student_id: s.id, m: 30, s: 20 }] });
 });
 
 test("(1) 안내 문구 틀: 없는 자리를 쓰면 보내지 않고 알림 · 쓴 글은 남음 → 고치면 저장 · 새로 고침", async ({ page, request }) => {
