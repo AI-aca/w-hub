@@ -3,10 +3,24 @@
 //   서버 anaRestore 는 입력 권한, base 0 · base_id 0 = '시험이 없는 것을 보고 누름'(그사이 다른 분이 만들었으면 conflict).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
-import { E, openEditor } from "./editor";
+import { E, openEditor, QK } from "./editor";
 import { keyArgs, loadList, loadMarks } from "./state";
+
+export async function deletePaper(app: App): Promise<void> {
+  if (!E.paper || E.busy) return;
+  if (!(await ask("시험 삭제", `이 시험의 문항 ${E.rows.filter((r) => r.id).length}개와 총평 · 메모를 모두 삭제할까요? 삭제한 뒤 이 화면의 [되살리기]로 되돌릴 수 있습니다(같은 시험을 새로 만들면 되돌릴 수 없습니다).`, "삭제"))) return;
+  if (E.busy) return; // 묻는 동안 다른 일이 시작됐으면 겹쳐 보내지 않는다
+  E.busy = true; app.redraw();
+  try {
+    const r = await api<{ conflict?: boolean }>("anaDelete", { ...keyArgs(), base: E.ver, base_id: E.paper.id });
+    if (r.conflict) { toast("다른 분이 먼저 고쳤습니다. 최신 내용을 불러옵니다.", "bad"); await openEditor(app, true); return; }
+    QK.forget(`${E.paper.id}:`); toast("삭제했습니다.", "ok");
+    void loadMarks(app, true); void loadList(app, true, false);
+    await openEditor(app);
+  } catch (e) { toast(errMsg(e), "bad"); } finally { E.busy = false; app.redraw(); }
+}
 
 async function restore(app: App): Promise<void> {
   if (E.busy || E.pend || E.paper) return;
