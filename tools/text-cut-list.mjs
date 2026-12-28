@@ -73,7 +73,6 @@ export const KEEP = [
   { file: "bank/papers.ts", has: "(복사본)`.slice(0, 80)", why: "저절로 붙이는 이름(이름 칸에 보이고 고칠 수 있음)" },
   { file: "class/log.ts", has: "events.slice(0, limit)", why: ROWS },
   { file: "class/plan.ts", has: `join(" / ").slice(0, 2000)`, why: LOG },
-  { file: "class/setup.ts", has: "str(body.emoji, 4)", why: "그림 글자 하나" },
   { file: "class/timetable.ts", has: "raw.slice(0, 40)", why: ROWS },
   { file: "daily/entries.ts", has: "모르는 칸입니다", why: LOG },
   { file: "daily/expenses.ts", has: "모르는 칸입니다", why: LOG },
@@ -153,10 +152,10 @@ export const TODO = [
   { no: "104", file: "web/src/areas/daily/settings.ts", has: "까닭(고른 것)", why: "일일보고 설정 — 기준값 까닭(고른 날 모두)" },
   { no: "104", file: "web/src/areas/daily/settings.ts", has: `maxlength="20"`, why: "일일보고 설정 — 비용 구분" },
   { no: "104", file: "web/src/areas/daily/settings.ts", has: `maxlength="1000"`, why: "일일보고 설정 — 유형 안내 글" },
-  // 이번에 새로 찾음(번호 없음)
-  { no: "새로 찾음", file: "web/src/shared/ui/ai_prompts.ts", has: "고친 까닭(선택)", why: "AI 지시문 창 — 고친 까닭(기출 분석 · 입시 · 온라인 진단)" },
-  { no: "새로 찾음", file: "api/areas/diag/prompts.ts", has: "str(b.note, 200)", why: "온라인 진단 AI 지시문 — 고친 까닭(서버. 기출 분석 · 입시 서버는 이미 거절)" },
-  { no: "새로 찾음", file: "api/areas/mock/import.ts", has: "slice(0, 40)", why: "모의고사 엑셀 가져오기 — 학생 이름(서버)" },
+  // 틀105 · 106
+  { no: "105", file: "web/src/shared/ui/ai_prompts.ts", has: "고친 까닭(선택)", why: "AI 지시문 창 — 고친 까닭(기출 분석 · 입시 · 온라인 진단)" },
+  { no: "105", file: "api/areas/diag/prompts.ts", has: "str(b.note, 200)", why: "온라인 진단 AI 지시문 — 고친 까닭(서버. 기출 분석 · 입시 서버는 이미 거절)" },
+  { no: "106", file: "api/areas/mock/import.ts", has: "slice(0, 40)", why: "모의고사 엑셀 가져오기 — 학생 이름(서버)" },
   // 틀102: 실전특강
   { no: C, file: "web/src/areas/class/followup.ts", has: `maxlength="500"`, why: `${CLASS}조치 기록 내용` },
   { no: C, file: "web/src/areas/class/mockskip.ts", has: "WHY_MAX", why: `${CLASS}모의고사 빼는 까닭` },
@@ -169,12 +168,4 @@ export const TODO = [
   { no: C, file: "web/src/areas/class/syllabus.ts", has: "maxlength", why: `${CLASS}강의 계획 칸 · 발송 메모` },
   { no: C, file: "web/src/areas/class/timetable.ts", has: "maxlength", why: `${CLASS}시간표 메모 · 휴강 사유` },
   { no: C, file: "web/src/shell/classmove.ts", has: "maxlength", why: `${CLASS}반 옮기기 · 휴회 메모` },
-  { no: C, file: "api/areas/class/board_notes.ts", has: "str(body.", why: `${CLASS}전달 · 요청의 제목 · 내용 · 답글(서버)` },
-  { no: C, file: "api/areas/class/plan.ts", has: "str(body.", why: `${CLASS}진도 내용 · 주차 이름 · 일정 제목 · 메모(서버)` },
-  { no: C, file: "api/areas/class/plan_grid.ts", has: "str(body.label, 30)", why: `${CLASS}주차 이름(서버)` },
-  { no: C, file: "api/areas/class/roster.ts", has: "str(body.", why: `${CLASS}반 명단의 메모 · 지난 반(서버)` },
-  { no: C, file: "api/areas/class/setup.ts", has: "str(body.", why: `${CLASS}과정 · 과목 · 반 이름 · 약어 · 석차 묶음(서버)` },
-  { no: C, file: "api/areas/class/timetable.ts", has: "str(", why: `${CLASS}시간표 메모 · 주차 이름(서버)` },
-  { no: C, file: "api/areas/weekly/exam.ts", has: "SKIP_WHY_MAX", why: `${CLASS}모의고사 빼는 까닭(서버)` },
-  { no: C, file: "api/areas/weekly/focus.ts", has: "str(body.body, 500)", why: `${CLASS}조치 기록 내용(서버)` },
 ];
