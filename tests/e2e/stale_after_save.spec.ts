@@ -28,7 +28,7 @@ const goto = (page: Page, hash: string) => page.evaluate((h) => { location.hash 
 const qs = () => `c=${S.cid}&y=${YEAR}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${S.school}&g=2&e=${encodeURIComponent("1-중간")}`;
 async function openInput(page: Page): Promise<void> {
   await openAs(page, "owner@test.kr", `/#/weiz/naesin/qinput?${qs()}`, 60_000);
-  await expect(page.locator('[data-gr="0"][data-f="content"]')).toHaveValue(/가상 문항/);
+  await expect(page.locator('[data-gr="1"][data-f="content"]')).toHaveValue("가상 문항 2"); // 1번은 앞 시험이 고친다
 }
 
 test("준비: 가상 학교 · 학생 · 모의고사 · 기출 문항", async ({ request }) => {
