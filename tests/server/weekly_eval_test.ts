@@ -5,7 +5,7 @@ import { deepStrictEqual } from "node:assert";
 import { evaluate, type ExamIn, type Rec, type Review, weeksOf } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import { type EPart, type EScore, examOf, examStats } from "../../supabase/functions/api/lib/exam_calc.ts";
 import { subjectsOn, trackOf } from "../../supabase/functions/api/lib/class_track.ts";
-import { actionPlan, hwLetter, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
+import { actionPlan, chartNote, hwLetter, type Stats, strengths, summaryText, vsAvg, vsCut } from "../../supabase/functions/api/lib/weekly_report.ts";
 import { FIELD_KO, valueKo } from "../../supabase/functions/api/lib/class_change.ts";
 import { fix1, sign1 } from "../../supabase/functions/api/lib/round1.ts";
 import { cause } from "../../supabase/functions/api/lib/weekly_focus.ts";
@@ -406,4 +406,23 @@ Deno.test("출결·교재는 수업마다 셈(원장님 결정 12-28): 주 1회 
   deepStrictEqual(run(["출석", "출석"], [true, true]), [100, 90], "교재 미지참도 수업마다");
   deepStrictEqual(run(["결석", "지각"], [true, false], { abs: 10, late: 4, book: 7 }), [86, 93], "학기 감점 값");
   deepStrictEqual(run(["결석", "결석", "결석", "지각"], [true, true, true, true], { abs: 40, late: 2, book: 30 }), [0, 0], "0 아래로 가지 않음");
+});
+
+Deno.test("리포트 견줌 글: 차이가 0.0 이면 '0.0점 높습니다'가 아니라 '같습니다'(총평 · 차트 아래 글 · 1지망 안전선 · 목표)", () => {
+  deepStrictEqual([[131.3, 131.3], [131.32, 131.3], [131.36, 131.34], [133.3, 131.3], [129.3, 131.3], [131.35, 131.3]].map(([x, y]) => vsAvg(x, y)), [
+    "반 평균 131.3점과 같습니다", "반 평균 131.3점과 같습니다", "반 평균 131.3점과 거의 같습니다", "반 평균 131.3점보다 2.0점 높습니다", "반 평균 131.3점보다 2.0점 낮습니다", "반 평균 131.3점보다 0.1점 높습니다"]);
+  type A = Parameters<typeof vsCut>[0];
+  const adm = (m: number | null) => ({ m, stu: 130 + (m ?? 0), cut: 130, pv: "근접" }) as unknown as NonNullable<A>;
+  deepStrictEqual([0, -0.02, 3, -3, null].map((m) => vsCut(adm(m), "가상고")), [
+    " 1지망 가상고의 합격 안전선(합격률 80% 이상)과 같습니다.", " 1지망 가상고의 합격 안전선(합격률 80% 이상) 바로 아래입니다.",
+    " 1지망 가상고의 합격 안전선(합격률 80% 이상)과의 차이는 +3.0점입니다.", " 1지망 가상고의 합격 안전선(합격률 80% 이상)과의 차이는 −3.0점입니다.", ""]);
+  // 총평 · 차트 아래 글 · 목표에 그대로 쓰임(1지망 = 안전선 표의 첫 학교)
+  const hope = "서울과학고", row = { name: "가상", trend: [{ round: 1, comp: 130, math: 65, sci: 65 }], sub: {}, mockMath: null, mockSci: null, agg: { test: null, hw: null, act: 0 }, note: 0, final: 80 } as unknown as Parameters<typeof summaryText>[0];
+  const st = { round: { 1: { comp: 130, math: 65, sci: 65 } }, sub: {}, mockMath: null, mockSci: null, test: null, hw: null, act: null, note: null } as unknown as Stats;
+  const say = (m: number) => summaryText(row, st, [adm(m)], 1, [], hope, [1]);
+  deepStrictEqual(say(0).split(". ").slice(0, 2), ["가상 학생은 리포트 1차 기간(모의고사 1회) 모의고사 종합 평균 130.0점(200점 만점)으로 반 평균 130.0점과 같습니다", "1지망(서울과학고)은 합격 안전선과 같아 '안전' 구간입니다"]);
+  deepStrictEqual(say(-0.02).split(". ")[1], "1지망(서울과학고)은 합격 안전선 바로 아래로 '근접' 구간입니다");
+  deepStrictEqual(chartNote(row, st, 1, null, "", [1]), "1회 모의고사 환산 총점은 130.0점이고, 기간 평균 130.0점은 반 평균 130.0점과 같습니다.");
+  const goal = (m: number) => actionPlan(row, st, [adm(m)], [], hope, () => "")[0].goal;
+  deepStrictEqual([goal(0), goal(2), goal(-0.02)], ["1지망 안전선 이상 유지", "1지망 안전선 대비 +2.0 이상 유지", "모의고사 종합 130.0 → 안전선 130.0 이상"]);
 });
