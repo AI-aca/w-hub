@@ -40,6 +40,10 @@ export interface CellQueue<Q extends Held> {
   get(key: string): Q | undefined;
   /** 이 칸의 가장 새 값(보내는 중·기다리는 중·보관 중). 새로 고친 값의 before 를 이어받는 데 쓴다 */
   current(key: string): Q | undefined;
+  /** 친 값을 보내지 않아도 되는가(칸 저장이 모두 이것 하나로 정한다 — 틀129). 보내는 중인 값이 있으면 화면 자료가 아니라 그 값과 견준다:
+   *  화면 자료는 답이 와야 바뀌므로, 2 → 4 를 보내는 사이 2 로 되돌려 친 것을 '바뀐 것 없음'으로 보면 되돌린 값이 말없이 사라지고 4 가 남는다.
+   *  shown = 화면 자료의 값과 같은가 · eq = 보내는 중인 글과 같은 값인가 · d = 쓰던 글 보관(보낼 것도 보내는 중인 것도 없으면 지운다) · wait = 아직 줄에 서지 못한 글(새 시험을 만드는 중) */
+  skip(key: string, shown: boolean, eq: (raw: string) => boolean, d: { drop(key: string): void }, wait?: string): boolean;
   /** 지금 로그인·작업공간(보관 칸에 묶을 값) */
   stamp(): { tok: string; ws: string };
   /** 한 칸 보내기(같은 칸은 차례로) */
@@ -163,6 +167,13 @@ export function cellQueue<Q extends Held>(o: {
     has: (k) => m.has(k),
     get: (k) => m.get(k),
     current: (k) => latest.get(k),
+    skip: (k, shown, eq, d, wait) => {
+      if (m.has(k)) return false; // 못 보내 보관 중인 칸은 늘 다시 보낸다
+      const going = latest.get(k)?.raw ?? wait;
+      if (going !== undefined) return eq(going);
+      if (shown) d.drop(k);
+      return shown;
+    },
     stamp: () => ({ tok: token.get(), ws: currentWs() }),
     send: (q) => queue(q, true),
     retryNow, clear, arm,
