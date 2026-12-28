@@ -2,6 +2,7 @@
 //   석차 묶음 = 설정 › 반 [고치기]의 '석차 묶음'(classes.rank_grp)이 같은 반끼리. 비면 그 반 혼자. 셈은 서버 evalResult view=group 그대로(화면에서 다시 셈하지 않음).
 // 주소: #/<ws>/class/<학기>/rank/<g~묶음 글 | 반 id>
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
@@ -87,7 +88,7 @@ export function rankMain(app: App, part?: string): TemplateResult {
   const d = R.key === key ? R.data : null;
   const cond = classCond(app, { summary: g.label, lead: evalTabs(app, "rank"), body: cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="석차 묶음"
     @change=${(e: Event) => go(app.ws, "class", String(S.termId), "rank", (e.target as HTMLSelectElement).value)}>
-    ${gs.map((x) => html`<option value=${x.key} ?selected=${x.key === g.key}>${x.label}</option>`)}</select>`, "석차 묶음") });
+    ${gs.map((x) => html`<option value=${x.key} .selected=${live(x.key === g.key)}>${x.label}</option>`)}</select>`, "석차 묶음") });
   const hd = head({ cond, title: "평가", actions: d?.rows.length && can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => exportRank(d, g)}>엑셀로 내보내기</button>` : undefined });
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;

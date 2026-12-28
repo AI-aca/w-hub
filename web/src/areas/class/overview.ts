@@ -5,6 +5,7 @@
 // 반·과목 글은 주간 기록을 볼 수 있는 분만 링크(없으면 글자만 — 3차 점검 C-7).
 // [업무 일정] 화면은 원장님 결정(2026-12-10)으로 없앴다(화면만 — 서버 함수 eventSave·DB 표·자료는 그대로 남김).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { href } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { type App, can } from "../../shell/app";
@@ -42,7 +43,7 @@ export function overviewMain(app: App): TemplateResult {
   const goIn = can(app, "scores_weekly", "viewer"); // 주간 기록을 볼 수 있을 때만 칸이 눌린다(없으면 글자만 — 3차 점검 C-7)
   const no = new Map(d.sessions.filter((s) => s.kind === "class").map((s, i) => [s.id, i + 1]));
   const nSel = cf(html`<select class="sel" aria-label="다가오는 수업 보기" @change=${(e: Event) => { OV.n = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
-    ${[[4, "다음 4회"], [8, "다음 8회"], [0, "남은 회차 전부"]].map(([v, l]) => html`<option value=${String(v)} ?selected=${OV.n === v}>${l}</option>`)}</select>`);
+    ${[[4, "다음 4회"], [8, "다음 8회"], [0, "남은 회차 전부"]].map(([v, l]) => html`<option value=${String(v)} .selected=${live(OV.n === v)}>${l}</option>`)}</select>`);
   const cols: Col<Session>[] = [
     { key: "date", label: "날짜", fit: true, value: (s) => s.on_date, cell: (s) => html`<span class="nw">${dlabel(s.on_date)}</span>` },
     { key: "no", label: "회차", num: true, value: (s) => no.get(s.id) ?? null },
@@ -98,9 +99,9 @@ export function calendarMain(app: App, want?: string): TemplateResult {
   const n = d.sessions.filter((s) => s.on_date.startsWith(ym) && s.kind === "class").length;
   const hol = d.sessions.filter((s) => s.on_date.startsWith(ym) && s.kind === "holiday").length;
   const vSel = cf(html`<select class="sel" aria-label="달력 보기" @change=${(e: Event) => { CV.view = (e.target as HTMLSelectElement).value as typeof CV.view; app.redraw(); }}>
-    <option value="cal" ?selected=${CV.view === "cal"}>달력</option><option value="mock" ?selected=${CV.view === "mock"}>${EV} 일정</option></select>`);
+    <option value="cal" .selected=${live(CV.view === "cal")}>달력</option><option value="mock" .selected=${live(CV.view === "mock")}>${EV} 일정</option></select>`);
   const sel = ms.length && CV.view === "cal" ? cf(html`<select class="sel" aria-label="달" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), "calendar", (e.target as HTMLSelectElement).value); }}>
-    ${ms.map((m) => html`<option value=${m} ?selected=${m === ym}>${ymLabel(m)}</option>`)}</select>`) : nothing;
+    ${ms.map((m) => html`<option value=${m} .selected=${live(m === ym)}>${ymLabel(m)}</option>`)}</select>`) : nothing;
   const cond = classCond(app, { summary: CV.view === "mock" ? `${EV} 일정` : ymLabel(ym), lead: viewTabs(app, "overview", "calendar"), body: html`${vSel}${sel}` });
   const hd = head({ cond, title: "수업 현황",
     actions: can(app, "class", "editor") ? html`<button class="btn" @click=${() => editEvent(app, null, ms.includes(ym) && today().slice(0, 7) !== ym ? `${ym}-01` : today())}>+ 일정 추가</button>` : undefined });

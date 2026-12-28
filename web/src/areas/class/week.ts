@@ -6,6 +6,7 @@
 //   한 주에 그 반 · 과목 수업이 둘 이상이면 이번 주 보기 조건 줄에 회차 고르기(날짜 · 요일)가 나오고 고른 회차를 주소에 둔다(주차 id.회차 id — 총괄 결정 12-22)
 //   옛 주소 input/<회차>/<반> 은 그 회차가 든 주의 이번 주 보기로, status 는 입력 현황으로 보낸다(view.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href, replaceHash, withQ } from "../../shared/core/route";
 import { downloadXlsx, type Sheet as XSheet } from "../../shared/core/xlsx";
@@ -128,7 +129,7 @@ function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateRe
   // 반을 바꾸면 같은 과목(그 반에 없으면 그 반의 첫 과목)
   const toCls = (c: number) => to({ cls: c, sub: st.cols.some((k) => k.class_id === c && k.subject_id === p.sub) ? p.sub : st.cols.find((k) => k.class_id === c)!.subject_id });
   const pickOne = (label: string, items: [number, string][], cur: number, on: (v: number) => void) => cf(html`<select class="sel fit" aria-label=${label} @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
-    ${items.map(([v, l]) => html`<option value=${String(v)} ?selected=${v === cur}>${l}</option>`)}</select>`, label);
+    ${items.map(([v, l]) => html`<option value=${String(v)} .selected=${live(v === cur)}>${l}</option>`)}</select>`, label);
   let first: TemplateResult, sum: string, short: string | undefined;
   if (p.view === "now") {
     const [wk] = weekSid(p.x);
@@ -136,21 +137,21 @@ function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateRe
     const lab = (k: Wk) => `${k.label}${k.from ? ` · ${mdw(k.from)}` : ""}`;
     // 주 고르기는 글자 폭대로(.fit — '2주차 · 11-14 (토)' 가 잘리지 않게, 총괄 12-22)
     first = cf(html`<select class="sel fit" aria-label="주" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
-        ${st.weeks.map((k) => html`<option value=${String(k.id)} ?selected=${k.id === w.id}>${lab(k)}</option>`)}</select>`, "주");
+        ${st.weeks.map((k) => html`<option value=${String(k.id)} .selected=${live(k.id === w.id)}>${lab(k)}</option>`)}</select>`, "주");
     // 회차 고르기: 이 주 이 반 · 과목 수업이 둘 이상일 때만(하나면 지금과 같음). 고른 회차의 기록을 보이고 넣는다
     const sh = W.sheet && W.sheet.week.id === wk && W.sheet.cell?.class_id === p.cls && W.sheet.cell?.subject_id === p.sub ? W.sheet : null;
     const ss = sh?.sessions ?? [];
     const sLab = (s: { on_date: string; start_t: string }) => `${mdw(s.on_date)}${s.start_t ? ` ${s.start_t}` : ""}`;
     if (sh?.cell && ss.length > 1) {
       first = html`${first}${cf(html`<select class="sel fit" aria-label="회차" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
-        ${ss.map((s) => html`<option value=${`${wk}.${s.session_id}`} ?selected=${s.session_id === sh.cell!.session_id}>${sLab(s)}</option>`)}</select>`, "회차")}`;
+        ${ss.map((s) => html`<option value=${`${wk}.${s.session_id}`} .selected=${live(s.session_id === sh.cell!.session_id)}>${sLab(s)}</option>`)}</select>`, "회차")}`;
     }
     const cur = sh?.cell && ss.length > 1 ? ` · ${sLab(sh.cell)}` : "";
     sum = `${lab(w)}${cur} · ${className(p.cls)} · ${subjName(p.sub)}`;
     short = `${w.label}${cur} · ${className(p.cls)} · ${subjName(p.sub)}`;
   } else {
     first = cf(html`<select class="sel" aria-label="항목" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
-      ${itemsOf(st.modes).map(([k, l]) => html`<option value=${k} ?selected=${k === p.x}>${l}</option>`)}</select>`, "항목");
+      ${itemsOf(st.modes).map(([k, l]) => html`<option value=${k} .selected=${live(k === p.x)}>${l}</option>`)}</select>`, "항목");
     sum = `${itemsOf(st.modes).find(([k]) => k === p.x)?.[1] ?? ""} · ${className(p.cls)} · ${subjName(p.sub)}`;
   }
   return classCond(app, { summary: sum, short, lead: vt, body: condRow(html`${first}

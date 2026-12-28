@@ -93,7 +93,7 @@ export function incidentsMain(app: App): TemplateResult {
   const pin = readQ("incidents");
   if (pin) { N.here = pin; N.roll = true; f.st = "open"; f.lv = "all"; f.cls = 0; } // 가리킨 글이 보이게(확인 전 · 거름 없음)
   const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => html`<select class="sel fit" style=${SEL_FIT} aria-label=${label}
-    @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`)}</select>`;
+    @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} .selected=${live(v === cur)}>${l}</option>`)}</select>`;
   const body = cf(html`${sel("상태", f.st, [["all", "모든 상태"], ["open", "확인 전"]], (v) => { f.st = v as typeof f.st; })}
     ${sel("중요도", f.lv, [["all", "모든 중요도"], ["urgent", "긴급만"]], (v) => { f.lv = v as typeof f.lv; })}
     ${sel("반", String(f.cls), [["0", "모든 반"], ...classes().map((c): [string, string] => [String(c.id), c.name])], (v) => { f.cls = Number(v); })}`);
@@ -179,7 +179,7 @@ export function requestsMain(app: App): TemplateResult {
   const f = N.req;
   const body = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="상태" @change=${(e: Event) => { f.st = (e.target as HTMLSelectElement).value as typeof f.st; app.redraw(); }}>
     ${([["all", "모든 상태"], ["todo", "처리 전(접수 · 검토 중)"], ["open", STATUS_KO.open], ["review", STATUS_KO.review], ["done", STATUS_KO.done]] as [string, string][])
-      .map(([v, l]) => html`<option value=${v} ?selected=${v === f.st}>${l}</option>`)}</select>`);
+      .map(([v, l]) => html`<option value=${v} .selected=${live(v === f.st)}>${l}</option>`)}</select>`);
   const summary = f.st === "all" ? "모든 상태" : f.st === "todo" ? "처리 전" : STATUS_KO[f.st];
   const hd = head({ cond: classCond(app, { summary, lead: viewTabs(app, "notes", "requests"), body }), title: "보고·요청",
     primary: ed ? html`<button class="btn pri" @click=${() => editRequest(app, null)}>+ 요청 쓰기</button>` : undefined });
