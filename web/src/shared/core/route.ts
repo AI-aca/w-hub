@@ -12,6 +12,8 @@ export function parseRoute(hash = location.hash): Route {
   const q = Object.fromEntries(new URLSearchParams(at < 0 ? "" : raw.slice(at + 1)));
   return { ws: p[0] ?? "", menu: p[1] ?? "home", parts: p.slice(2), q };
 }
+/** 두 주소의 작업공간이 다른가(작업공간을 바꾸면 못 보낸 칸을 비우는 화면이 떠나기 전에 묻는다) */
+export const otherWs = (old: string, now: string): boolean => { const a = parseRoute(old).ws, b = parseRoute(now).ws; return !!a && !!b && a !== b; };
 export const href = (ws: string, menu: string, ...parts: string[]) =>
   "#/" + [ws, menu, ...parts].map(encodeURIComponent).join("/");
 export const go = (ws: string, menu: string, ...parts: string[]) => { location.hash = href(ws, menu, ...parts); };

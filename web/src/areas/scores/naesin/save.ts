@@ -77,7 +77,7 @@ const RQ = cellQueue<Q>({
 export const held = () => RQ.size;
 /** 못 보내 보관 중인 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
 export const heldInv = (key: string) => (RQ.has(key) || NK.get(key) ? "true" : nothing);
-export const clearQueue = (why: string) => { BAD.clear(); CARRY.drop(); RQ.clear(why); };
+export const clearQueue = (why: string) => { CARRY.drop(); RQ.clear(why); }; // 틀린 점수(BAD)는 줄 번호로 남기므로 작업공간을 옮겼다 돌아와도 그대로 보인다
 function status(): void {
   if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`; }
   else if (UI.failed) {

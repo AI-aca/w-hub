@@ -132,9 +132,11 @@ const pathOf = (h: string) => h.split("?")[0];
 const hashOf = (url: string) => { const i = url.indexOf("#"); return i < 0 ? "" : url.slice(i); };
 /** 주소가 old → now 로 바뀔 때 닫히는 창: 가운데 창은 화면(경로)이 바뀔 때, 옆 창은 주소가 바뀌면 늘(그 옆 창이 keep 으로 '이 주소면 그대로'라 한 주소는 빼고) */
 const closing = (old: string, now: string) => OPEN.filter((x) => (x.sheet ? old !== now && !x.keep?.(now) : x.plain && pathOf(old) !== pathOf(now)));
-/** 화면 본문의 '고친 것'(창이 아닌 칸 — 예: 입시 설정의 AI 지시문). leaves(old, now) = 이 주소 바뀜에서 고친 것이 사라지는가 · discard = [버리고 옮기기] 때 상태를 버림 · msg = 물음 글 */
-export interface LeaveGuard { dirty: () => boolean; leaves: (old: string, now: string) => boolean; discard: () => void; msg: string }
+/** 화면 본문의 '고친 것'(창이 아닌 칸 — 예: 입시 설정의 AI 지시문). leaves(old, now) = 이 주소 바뀜에서 고친 것이 사라지는가 · discard = [버리고 옮기기] 때 상태를 버림 · msg = 물음 글.
+ *  discard · msg 의 now = 옮겨 갈 주소(로그아웃이면 없음 — 모두 사라짐): 그 옮김에서 사라지는 것만 적고 버린다 */
+export interface LeaveGuard { dirty: () => boolean; leaves: (old: string, now: string) => boolean; discard: (now?: string) => void; msg: string | ((now?: string) => string) }
 const GUARDS: LeaveGuard[] = [];
+const guardMsg = (gs: LeaveGuard[], now?: string): string | undefined => gs.map((g) => (typeof g.msg === "string" ? g.msg : g.msg(now))).join(" ") || undefined;
 /** 화면이 '떠날 때 묻기'를 한 곳(여기)에 맡긴다(#163 확인 검수 N4 — 화면마다 같은 hashchange 를 베끼지 않게) */
 export function guardLeave(g: LeaveGuard): void { GUARDS.push(g); }
 const DLG_MSG = "창에서 고친 내용이 저장되지 않았습니다. 옮기면 고친 내용이 없어집니다.";
@@ -145,9 +147,9 @@ const leaveAsk = (xs: Live[]): LeaveAsk | null => xs.map((x) => x.leave?.("move"
 /** 이 사이트를 떠날 때(로그아웃): 고친 것이 있으면 같은 물음. [버리고 옮기기]면 고친 것을 버리고 true */
 export async function askLeave(): Promise<boolean> {
   if (!leaveDirty()) return true;
-  const g = GUARDS.find((x) => x.dirty()), la = leaveAsk(OPEN);
-  if (!await ask("화면을 옮길까요?", la?.msg ?? g?.msg ?? DLG_MSG, la?.go ?? "버리고 옮기기", la?.stay ?? "머무르기")) return false;
-  for (const x of GUARDS) if (x.dirty()) x.discard();
+  const gs = GUARDS.filter((x) => x.dirty()), la = leaveAsk(OPEN);
+  if (!await ask("화면을 옮길까요?", la?.msg ?? guardMsg(gs) ?? DLG_MSG, la?.go ?? "버리고 옮기기", la?.stay ?? "머무르기")) return false;
+  for (const g of gs) g.discard();
   return true;
 }
 /** 주소를 바꾸지 않고(조건만 바꿔 적는 keepQ 등) 화면 안에서 old → now 로 옮기려 할 때: 그 바뀜으로 사라질 고친 것(guardLeave)이 있으면 같은 물음.
@@ -155,8 +157,8 @@ export async function askLeave(): Promise<boolean> {
 export async function askLeaveFor(old: string, now: string, title = "화면을 옮길까요?"): Promise<boolean> {
   const gs = GUARDS.filter((g) => g.dirty() && g.leaves(old, now));
   if (!gs.length) return true;
-  if (!await ask(title, gs[0].msg, "버리고 옮기기", "머무르기")) return false;
-  for (const g of gs) g.discard();
+  if (!await ask(title, guardMsg(gs, now)!, "버리고 옮기기", "머무르기")) return false;
+  for (const g of gs) g.discard(now);
   return true;
 }
 let leaving = false;
@@ -191,10 +193,10 @@ if (typeof window !== "undefined") {
     else { reverting = old; history.go(r); }
     if (leaving) return;
     leaving = true;
-    void ask("화면을 옮길까요?", la?.msg ?? gs[0]?.msg ?? DLG_MSG, la?.go ?? "버리고 옮기기", la?.stay ?? "머무르기").then((go) => {
+    void ask("화면을 옮길까요?", la?.msg ?? guardMsg(gs, now) ?? DLG_MSG, la?.go ?? "버리고 옮기기", la?.stay ?? "머무르기").then((go) => {
       leaving = false;
       if (!go) return;
-      for (const g of gs) g.discard();
+      for (const g of gs) g.discard(now);
       for (const x of closing(old, now).reverse()) x.close();
       if (at == null) location.hash = now; else if (r === 0) replaceHash(now); else history.go(-r);
     });

@@ -13,9 +13,9 @@ import { A, codesOf, subjectsOf } from "./state";
 import { AIS, loadReady, subjectOff } from "./ai_state";
 
 const C = { busy: false, subj: "", level: "중" as "중" | "고", key: "", notes: null as Record<string, string> | null, err: "",
-  /** 쓰는 중이거나 저장하지 못한 글(열쇠 = 과목|학교급|단원). 저장이 실패해도 칸에 남기고 [다시 저장]으로 다시 보낸다 — 전에는 옛 값으로 돌아가 쓴 글이 사라졌다 */
+  /** 쓰는 중이거나 저장하지 못한 글(열쇠 = 작업공간|과목|학교급|단원). 저장이 실패해도 칸에 남기고 [다시 저장]으로 다시 보낸다 — 전에는 옛 값으로 돌아가 쓴 글이 사라졌다 */
   draft: {} as Record<string, string>, failed: {} as Record<string, string> };
-const dk = (u: string) => `${C.subj}|${C.level}|${u}`;
+const dk = (u: string) => `${A.ws}|${C.subj}|${C.level}|${u}`;
 const wideOf = (app: App) => !accessOf(app, "analysis")?.center_ids;
 
 /** 켜고 끄기는 그 과목 하나만 보낸다(서버가 지금 저장된 목록에서 그 과목만 바꿈) — 목록을 통째로 보내면 그사이 다른 분이 켜고 끈 과목이 말없이 되돌아간다(저장 걷기 12-24) */
@@ -58,12 +58,12 @@ async function loadNotes(app: App): Promise<void> {
 }
 async function saveNote(app: App, name: string, note: string): Promise<void> {
   if (C.busy) return;
-  const k = dk(name);
+  const k = dk(name), at = C.key;
   if ((C.notes?.[name] ?? "") === note.trim()) { delete C.draft[k]; delete C.failed[k]; app.redraw(); return; }
   C.busy = true; app.redraw();
   try {
     const r = await api<{ note: string }>("anaUnitNoteSave", { subject: C.subj, level: C.level, name, note });
-    if (C.notes) C.notes[name] = r.note;
+    if (C.notes && C.key === at) C.notes[name] = r.note;
     if (C.draft[k] === note) delete C.draft[k];
     delete C.failed[k];
     toast("단원 설명을 저장했습니다.", "ok");

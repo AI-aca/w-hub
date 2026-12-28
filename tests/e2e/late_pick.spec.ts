@@ -162,6 +162,7 @@ test("내신 설정 선택 목록: 저장이 끊긴 뒤 과목을 바꾸고 [저
   const b = page.locator("button.savest").filter({ hasText: "저장 안 됨" });
   await expect(b).toBeVisible();
   await pick("과목").selectOption("과학");
+  await page.getByRole("dialog", { name: "다른 목록으로 옮길까요?" }).getByRole("button", { name: "머무르기" }).click(); // 저장되지 않은 글이 있으면 먼저 묻는다(틀119)
   await shot(page, "4_선택목록_과목바꿈");
   if (await b.count()) { await b.first().click(); await expect(page.getByText("저장 중…")).toHaveCount(0, { timeout: 30_000 }); await after(page); }
   await shot(page, "4_선택목록_다시보낸뒤");

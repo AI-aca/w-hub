@@ -6,7 +6,9 @@
 //   같은 칸은 한 번에 하나씩 보낸다: 앞 저장이 끝난 뒤 다음 저장(5초 다시 보내기 포함). 그사이 더 새 값을 넣었으면 옛 값은 보내지 않고,
 //   늦게 실패한 옛 값이 새 값 대신 다시 보관되지 않는다(검수 R-5). 앞 저장이 성공하면 그 값을 새 값의 '고치기 전 값(before)'으로 넘긴다.
 import { ApiError, token } from "../core/api";
+import { otherWs } from "../core/route";
 import { currentWs } from "../core/ws";
+import { guardLeave } from "./dialog";
 import { after, bandSaid, errMsg, every, leavingPage, loopAlive, toast } from "./ui";
 import { heldSave } from "./net";
 
@@ -70,17 +72,26 @@ export function cellQueue<Q extends Held>(o: {
   const lines = new Map<string, Promise<unknown>>(); // 칸마다 저장 줄
   let stop: null | (() => void) = null, last: Sent | null = null;
   addEventListener("beforeunload", (e) => { if (!leavingPage() && (m.size || latest.size || o.busy?.())) { e.preventDefault(); e.returnValue = ""; } });
-  const clear = (why: string) => {
+  const empty = (): number => {
     stop?.(); stop = null;
     latest.clear();
-    if (!m.size) return;
     const n = m.size;
+    if (!n) return 0;
     for (const q of m.values()) o.dropped(q);
     m.clear();
     for (const k of [...stuckSaid.keys()]) unsay(k);
     heldDone();
     o.cleared?.();
-    toast(`${why} 보내지 못한 ${o.what} 칸 ${n}개를 버렸습니다(저장되지 않음).`, "bad");
+    return n;
+  };
+  // 작업공간을 바꾸거나 로그아웃하면 못 보낸 칸이 사라지므로 옮기기 전에 묻는다(틀120 — 전에는 묻지 않고 버린 뒤 알리기만 했다). 다른 시험 · 화면으로 옮기는 것은 제 시험으로 마저 보내므로 묻지 않는다
+  guardLeave({ dirty: () => m.size > 0, leaves: otherWs, discard: () => void empty(), msg: () => {
+    const l = [...m.values()].map((q) => `${q.label} ${q.raw || "빈칸"}`);
+    return `보내지 못한 ${o.what} 칸이 ${l.length}개 있습니다: ${l.slice(0, 5).join(" · ")}${l.length > 5 ? ` 외 ${l.length - 5}개` : ""}. 옮기면 쓴 값이 없어집니다.`;
+  } });
+  const clear = (why: string) => {
+    const n = empty();
+    if (n) toast(`${why} 보내지 못한 ${o.what} 칸 ${n}개를 버렸습니다(저장되지 않음).`, "bad");
   };
   token.onChange(() => clear("로그인이 바뀌어"));
   const done = (q: Q) => { if (latest.get(q.key) === q) { latest.delete(q.key); if (m.delete(q.key)) unsay(q.key); } };

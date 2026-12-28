@@ -350,7 +350,9 @@ test("확인 검수 1·2: 보관 칸은 다른 시험으로 옮겨도 마저 보
   await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /저장 실패 1칸/);
   await page.getByRole("button", { name: "내 계정" }).click();
   await page.getByRole("button", { name: "로그아웃" }).click();
-  await expect(page.locator("#toasts")).toContainText("로그인이 바뀌어 보내지 못한 모의고사 칸 1개를 버렸습니다");
+  const ask = page.getByRole("dialog", { name: "화면을 옮길까요?" }); // 버리기 전에 묻는다(틀120)
+  await expect(ask).toContainText(/보내지 못한 모의고사 칸이 1개 있습니다: .*모의다 과학 2번 6/);
+  await ask.getByRole("button", { name: "버리고 옮기기" }).click();
   mode = "";
   await loginAs(page, "owner@test.kr", "원장");
   await page.waitForTimeout(7000); // 5초 다시 보내기가 돌았을 시간
