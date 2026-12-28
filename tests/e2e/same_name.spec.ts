@@ -180,12 +180,13 @@ test("학교 칸: 정렬 · 엑셀 · 긴 학교 이름 · 좁은 화면 카드"
   await page.screenshot({ path: "test-results/shots/same_name/9_좁은화면_카드.png" });
 });
 
-test("학교 칸: 관리 대상 · 반 명단 · 담임 목록 · 특이사항 — 긴 학교 이름 · 좁은 화면 카드", async ({ page }) => {
+test("학교 칸: 관리 대상 · 반 명단 · 담임 목록 · 특이사항 · 발송 기록 — 긴 학교 이름 · 좁은 화면 카드", async ({ page }) => {
   const main = page.locator("main"), LONG = "가상한빛대학교사범대학부속중";
   school(LONG);
   for (const [i, id] of (S.twin as string[]).entries()) await c(page, "incidentSave", { course_id: S.course, client_key: crypto.randomUUID(), on_date: "2026-12-01", kind: "기타", level: "normal", class_id: S.c1, student_id: id, body: `가상 특이사항 ${i + 1} 수업 뒤 상담을 했습니다.` });
   await open(page, `class/${S.term}/care/class/${S.c1}?f=all`);
-  const T: [string, string, string][] = [["관리대상", `care/class/${S.c1}?f=all`, "학생"], ["반명단", `dash/${S.c1}`, "이름"], ["담임목록", "roster/homeroom", "학생"], ["특이사항", "incidents", "학생"]];
+  const T: [string, string, string][] = [["관리대상", `care/class/${S.c1}?f=all`, "학생"], ["반명단", `dash/${S.c1}`, "이름"], ["담임목록", "roster/homeroom", "학생"], ["특이사항", "incidents", "학생"],
+    ["리포트발송기록", `reportsend/${S.c1}`, "학생"], ["안내장발송기록", `letter/sends/${S.c1}`, "학생"]];
   for (const [n, path, head] of T) {
     await page.goto(`/#/${S.wsA}/class/${S.term}/${path}`);
     const tb = main.locator("table").first(), rows = tb.locator("tbody tr", { hasText: "가상한이름" });
@@ -273,10 +274,10 @@ test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 �
   await see("5_리포트목록", main.locator(`tr[data-stu="${S.twin[1]}"]`), true);
   await expect.soft(main.locator(`tr[data-stu="${S.twin[0]}"]`), "첫째").toContainText("가상동명 (1)", SOFT);
   await page.goto(`/#/${S.wsA}/class/${S.term}/roster`);
-  await see("5_1_학생반편성", main.locator("tr", { hasText: "가상한이름" }));
+  await see("5_1_학생반편성", main.locator("tr", { hasText: "가상한이름" }), true);
   // 발송 기록: 표의 이름 · 보낸 날 칸은 갈리고, 학부모께 가는 안내 문구에는 이름만
   await page.goto(`/#/${S.wsA}/class/${S.term}/reportsend/${S.c1}`);
-  await see("5_2_발송기록", main.locator("tr", { hasText: "가상한이름" }));
+  await see("5_2_발송기록", main.locator("tr", { hasText: "가상한이름" }), true);
   for (const x of WANT) await expect.soft(page.getByLabel(`${x} 보낸 날`, { exact: true })).toHaveCount(1, SOFT);
   await expect.soft(main.locator(".snd-guide textarea").first()).toHaveValue(/가상/, SOFT);
   for (const t of await main.locator(".snd-guide textarea").evaluateAll((l) => l.map((e) => (e as HTMLTextAreaElement).value))) expect.soft(t, "안내 문구에는 구별 글이 없음").not.toMatch(/가상동명 \(|가상한이름 \(/);
