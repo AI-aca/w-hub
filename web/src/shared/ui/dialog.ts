@@ -8,7 +8,7 @@
 import { watchBelow } from "./dialog_below";
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { logo } from "../core/brand";
-import { parseRoute, replaceHash } from "../core/route";
+import { onlyHere, parseRoute, replaceHash } from "../core/route";
 import { type ErrRow, errRow } from "./dlgerr";
 import { leaveOk } from "./leave_wait";
 
@@ -175,12 +175,13 @@ if (typeof window !== "undefined") {
   // 화면(경로)을 옮기면 창을 닫는다(주소의 ? 뒤만 바뀌는 것은 같은 화면, 옆 창은 주소가 바뀌면 늘). 이 듣기는 화면(main.ts)보다 먼저 걸려 있다(모듈을 먼저 읽음).
   //   닫힐 창이나 화면 본문(guardLeave)에 고친 것이 있으면(뒤로 가기·주소 이동·링크) 화면을 옮기지 않고 기록을 되돌린 뒤 묻는다 — [머무르기]면 창과 고친 글이 그대로,
   //   [버리고 옮기기]면 고친 것을 버리고 그 주소로 간다. 새로 고침·탭 닫기는 브라우저 기본 물음(ui.ts 의 beforeunload 가 leaveDirty 를 본다)
+  let here = onlyHere(); // 되돌려 머무른 화면. 답을 기다리는 사이 묻지 않는 다른 화면으로 옮겼으면 끌고 가지 않는다
   addEventListener("hashchange", (e) => {
     // 되돌린 이동: 화면은 그대로 다시 그린다(main.ts — 그새 다른 화면이 먼저 그려졌어도 원래 화면으로, N3)
     if (reverting !== null) {
       const back = location.hash === reverting;
       reverting = null;
-      if (back) { cur = idxOf() ?? cur; return; }
+      if (back) { cur = idxOf() ?? cur; here = onlyHere(); return; }
     }
     const old = hashOf(e.oldURL), now = location.hash, at = idxOf();
     for (const x of OPEN) if (x.sheet && old !== now && x.keep?.(now) && (x.dirty() || x.leave?.("move"))) console.error("keep 으로 남는 옆 창에 고친 것·저장 중이 있습니다 — keep 은 고친 칸이 남지 않는 옆 창에만 씁니다");
@@ -190,15 +191,16 @@ if (typeof window !== "undefined") {
     e.stopImmediatePropagation();
     // 되돌리는 걸음: 링크로 새로 쌓인 칸이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로, 같은 칸을 바꿔 적었으면(replaceHash) 그 칸의 주소만 되돌림
     const r = at == null ? -1 : cur - at;
-    if (r === 0) history.replaceState(history.state, "", old);
+    if (r === 0) { history.replaceState(history.state, "", old); here = onlyHere(); }
     else { reverting = old; history.go(r); }
     if (leaving) return;
     leaving = true;
     void leaveOk(openChoice, gs, left, () => askMove(gs(), leaveAsk(closing(old, now)), now), now).then((go) => {
       leaving = false;
-      if (!go) return;
-      for (const x of closing(old, now).reverse()) x.close();
-      if (at == null) location.hash = now; else if (r === 0) replaceHash(now); else history.go(-r);
+      if (go) here(() => {
+        for (const x of closing(old, now).reverse()) x.close();
+        if (at == null) location.hash = now; else if (r === 0) replaceHash(now); else history.go(-r);
+      });
     });
   });
 }
