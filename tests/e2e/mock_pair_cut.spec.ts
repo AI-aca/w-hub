@@ -88,4 +88,9 @@ test("시험 둘 합계 › 반 고르기: 줄 · 응시 수 · 평균 · 오른
   await pick.selectOption(c2);
   await expect(tb.locator("tbody tr td:first-child"), "석차는 전체 기준 그대로").toHaveText(["3"]);
   await expect(card("가상 가컷 이상")).toHaveText("0명");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
+  expect(dl.suggestedFilename(), "엑셀 파일 이름에 고른 반").toContain(`_${c2}.xlsx`);
+  await pick.selectOption("");
+  await expect(tb.locator("tbody tr")).toHaveCount(3);
+  await expect(card("두 시험 응시")).toHaveText("3명");
 });

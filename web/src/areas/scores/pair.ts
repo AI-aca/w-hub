@@ -11,7 +11,7 @@ import { errMsg } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
-import { classReady, inClass } from "./class_pick";
+import { classReady, classWait, inClass } from "./class_pick";
 import { setQ } from "./cond";
 import { nameLink } from "./results";
 import { isPast, labelOf, M, qOf, type Sheet, shown, toCalc } from "./state";
@@ -74,10 +74,10 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
     const head: Cell[] = ["합계 석차", "이름", "센터", "학년", ...[tA, tB].flatMap((t) => [`${t} 수학 환산`, `${t} 과학 환산`, `${t} 환산 총점`]), `합계(만점 ${fmax(k.max)})`, "변화(뒤 − 앞)", ...k.cuts.map((c) => `${c.name} 두 시험 평균 − 커트라인 평균`)];
     const n = (v: number | null) => (v == null ? "-" : numFmt(v, "0.0"));
     const body = rows.map((r) => { const t = sb.takers[r.ib]; return [r.rk, labelOf(t), t.center, t.grade || "", n(r.am), n(r.as), n(r.a), n(r.bm), n(r.bs), n(r.b), n(r.sum), n(r.diff), ...k.cuts.map((c) => n(r.avg - c.tot))] as Cell[]; });
-    downloadXlsx(`${s.exam.school_year}학년도 ${tA}·${tB} 합계${M.center ? "_" + M.center : ""}${M.cls ? "_" + M.cls : ""}.xlsx`, [{ name: "시험 둘 합계", rows: [head, ...body], head: 1 }]);
+    downloadXlsx(`${s.exam.school_year}학년도 ${tA}·${tB} 합계${M.center ? "_" + M.center : ""}${byCls ? "_" + M.cls : ""}.xlsx`, [{ name: "시험 둘 합계", rows: [head, ...body], head: 1 }]);
   };
   return html`<div class="content">
-    <div class="pickbar"><span class="note">${tA} · ${sa.exam.title} + ${tB} · ${sb.exam.title} — 환산 점수 기준</span><div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 내보내기</button></div>
+    <div class="pickbar"><span class="note">${tA} · ${sa.exam.title} + ${tB} · ${sb.exam.title} — 환산 점수 기준</span><div class="sp"></div><button class="btn sm" ?disabled=${!!M.cls && classWait()} @click=${xls}>엑셀로 내보내기</button></div>
     <div class="kpis">${kpi(byCls ? `${M.cls} 두 시험 응시` : "두 시험 응시", `${st.N}명`)}${kpi(`${tA} 환산 총점 평균`, f1(st.avgA))}${kpi(`${tB} 환산 총점 평균`, f1(st.avgB))}${kpi(`합계 평균(만점 ${fmax(k.max)})`, f1(st.avgSum))}${kpi("오른 학생", `${st.up}명`)}${kpi("내린 학생", `${st.down}명`)}
       ${st.cuts.map((c) => kpi(`${c.name} 이상(두 시험 평균)`, `${c.over}명`))}</div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="시험 둘 합계">
@@ -92,7 +92,7 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
         <td class="num"><b>${r.rk}</b></td><td class="nw">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.grade || "-"}</td>
         <td class="num">${f1(r.am)}</td><td class="num">${f1(r.as)}</td><td class="num">${f1(r.a)}</td><td class="num">${f1(r.bm)}</td><td class="num">${f1(r.bs)}</td><td class="num">${f1(r.b)}</td>
         <td class="num sum"><b>${f1(r.sum)}</b></td><td class="num">${signed(r.diff)}</td>${k.cuts.map((c) => html`<td class="num">${signed(r.avg - c.tot)}</td>`)}</tr>`; })
-        : html`<tr><td colspan=${12 + k.cuts.length} class="empty">${k.N ? "고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요." : "두 시험을 모두 본 학생이 없습니다."}</td></tr>`}</tbody></table></div>
+        : html`<tr><td colspan=${12 + k.cuts.length} class="empty">${k.N ? `고른 센터·학년${byCls ? "·반" : ""}에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]${byCls ? "·[전체 반]" : ""}을 고르세요.` : "두 시험을 모두 본 학생이 없습니다."}</td></tr>`}</tbody></table></div>
     <p class="note" style="margin:var(--sp-2) 0 0">합계 석차는 두 시험을 모두 본 학생 전체(전 센터) 기준입니다.${byCls ? ` 평균과 학생 수는 ${M.cls}(지금 반) 학생의 것입니다.` : ""}${k.onlyA + k.onlyB ? ` 한 시험만 본 학생 ${k.onlyA + k.onlyB}명(${tA}만 ${k.onlyA}명 · ${tB}만 ${k.onlyB}명)은 합계에서 빠집니다.` : ""}
       ${k.cuts.length ? "커트라인은 두 시험 커트라인의 평균입니다." : "두 시험에 같은 이름의 커트라인이 없어 커트라인과 견주지 않았습니다."}${([[tA, k.onlyIn.a], [tB, k.onlyIn.b]] as [string, string[]][]).map(([t, l]) => (l.length ? ` ${t}에만 있는 커트라인(${l.join(", ")})은 뺐습니다.` : ""))}</p></div>`;
 }

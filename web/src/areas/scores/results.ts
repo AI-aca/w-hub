@@ -65,7 +65,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
         ${vis.map(([key]) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "미응시") : "미응시"; return html`<td class="num ${sumCls(key)}">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? na}</td><td class="num note">${fp(c.pct[i], na)}</td>`; })}</tr>`; })
         : html`<tr><td colspan=${5 + vis.length * 3} class="empty">고른 센터·학년·반에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]·[전체 반]을 고르세요.</td></tr>`}
       </tbody></table></div>
-    <p class="note" style="margin:var(--sp-2) 0 0">석차·백분위는 전체(전 센터) 기준이고, ${byCls ? `평균은 ${M.cls} 학생의 평균입니다. ` : "평균은 전체 평균입니다. 반을 고르면 그 반의 평균이 나옵니다. "}반은 지금 수강 중인 실전특강 반 기준입니다(시험 날의 반이 아님). 머리글의 [수학]·[과학]을 누르면 영역별 점수를 접거나 펼칩니다. ${PCT_NOTE}</p></div>`;
+    <p class="note" style="margin:var(--sp-2) 0 0">석차·백분위는 전체(전 센터) 기준입니다. ${byCls ? `평균은 ${M.cls} 학생의 평균입니다. ` : ""}반은 지금 수강 중인 실전특강 반 기준입니다(시험 날의 반이 아님). 머리글의 [수학]·[과학]을 누르면 영역별 점수를 접거나 펼칩니다. ${PCT_NOTE}</p></div>`;
 }
 
 const BY: Record<string, string> = { mt: "수학 석차", st: "과학 석차", tot: "총점(종합) 석차", conv: "환산 석차" };
