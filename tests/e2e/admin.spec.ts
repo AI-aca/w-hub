@@ -196,6 +196,7 @@ test("센터·학교·선생님 SV5: 선생님 이메일 겹침·이름 겹침�
   const d = page.getByRole("dialog", { name: "선생님 추가" });
   await d.getByLabel("이름 (40자까지)").fill("가상강사을");
   await d.getByLabel("연결할 계정 이메일(선택)").fill("adm-link@test.kr");
+  await expect(d.getByTestId("no-cell-note")).toContainText("이 학기 시간표에 맡은 칸이 하나도 없으면 맡은 반 제한 없이 모든 반을 고칠 수 있습니다.");
   await d.getByRole("button", { name: "저장" }).click();
   const err = d.getByTestId("form-error");
   await expect(err).toHaveText("이미 가상강사갑 선생님에 연결된 계정입니다.");

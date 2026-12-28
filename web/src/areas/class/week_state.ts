@@ -9,6 +9,7 @@ import { askCell } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { saving, track } from "./busy";
 import { isCode, NOT_MINE } from "./log";
+import { otherOk } from "./own_ask";
 import { dupName, S, termDirty, today } from "./state";
 
 export const AREA = "scores_weekly";
@@ -119,7 +120,9 @@ export const UI = { pend: 0, failed: false };
 export const hm = () => new Date().toTimeString().slice(0, 5);
 /** rec = 주간 기록 칸(recordSave), rev = 복습 테스트 칸(reviewSave — f = score | state). wk = 그 칸의 주(충돌 때 그 주 표를 받아 두 값을 보임, 모르면 알림만) */
 export interface Q extends Held { app: App; t: "rec" | "rev"; sid: number; cid: number; sub: number; st: string; f: string; no: number; wk?: number }
-export const qKey = (t: string, a: number, cid: number, st: string, f: string) => `${t}:${a}:${cid}:${st}:${f}`;
+export const qKey = (t: string, a: number | string, cid: number, st: string, f: string) => `${t}:${a}:${cid}:${st}:${f}`;
+/** 복습 테스트 칸의 자리: 학기 · 과목 · 차수(같은 반 · 같은 학생의 다른 학기 · 다른 과목 칸과 섞이지 않게 — 저장을 기다리는 값이 그쪽 표에 보이고 서로 덮던 것, 틀110) */
+export const revAt = (sub: number, no: number, term = S.termId): string => `${term}-${sub}-${no}`;
 export const recValue = (f: string, raw: string): unknown => (f === "book" ? raw === "true" : raw === "" ? null : f === "beh" || f === "act" || f === "test" ? Number(raw) : raw);
 export const RQ = cellQueue<Q>({
   what: "주간 기록",
@@ -132,7 +135,7 @@ export const RQ = cellQueue<Q>({
       D.saved(q.key, q.raw); keep(q.key, q.raw); weeklyDirty.n++;
       return r.value;
     }
-    const body: Record<string, unknown> = { term_id: S.termId, subject_id: q.sub, student_id: q.st, no: q.no, from: q.before, ...(q.sid ? { session_id: q.sid } : {}) };
+    const body: Record<string, unknown> = { term_id: q.exam, subject_id: q.sub, student_id: q.st, no: q.no, from: q.before, ...(q.sid ? { session_id: q.sid } : {}) };
     if (q.f === "score") body.score = q.raw === "" ? null : Number(q.raw); else body.state = q.raw;
     const r = await api<{ conflict?: boolean; score: number | null; state: string; ver: number }>("reviewSave", body);
     if (r.conflict) throw new ApiError("이 칸을 그사이 다른 분이 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.", "cell_conflict", 409);
@@ -166,16 +169,21 @@ export function status(): void {
   }
 }
 /** 저절로 다시 보내기(5초)가 끝나 줄이 비면 표를 새로 받는다(저장된 값으로 그리게 — 보관 글은 저장되면 지움) */
-export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | "fails" | "app">): Promise<void> {
-  const key = qKey(q.t, q.t === "rec" ? q.sid : q.no, q.cid, q.st, q.f);
+export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | "fails" | "app"> & { exam?: number }): Promise<void> {
+  const term = q.exam ?? S.termId; // 고친 때의 학기(묻기 · 앞 저장 · 연결을 기다리기 전에). 충돌 창에서 다시 보내는 것은 그 칸의 학기
+  const key = qKey(q.t, q.t === "rec" ? q.sid : revAt(q.sub, q.no, term), q.cid, q.st, q.f);
   // 방금 저장이 끝났는데 표가 아직 옛것이면 저장한 값이 '고치기 전 값'(빈 출결에 '출석'을 넣고 곧바로 '지각'으로 바꿀 때 내 저장과 부딪히지 않게)
   const mine = q.t === "rec" ? fresh(key) : undefined;
   // 쓰기 시작할 때 칸에 보이던 글(쓰는 동안 표를 새로 받아 다른 분 값이 실려 왔어도 내가 보고 고친 값을 보낸다)
   const seen = D.from(key);
   const was = seen !== undefined ? (q.t === "rec" ? recValue(q.f, seen) : { ...(q.before as object), score: seen === "" ? null : Number(seen) }) : mine === undefined ? q.before : recValue(q.f, mine);
   const before = RQ.current(key)?.before ?? was;
-  const item: Q = { ...q, key, app, before, ...RQ.stamp(), exam: S.termId, fails: 0 };
-  if (!RQ.has(key)) D.sending(key);
+  // 맡지 않은 반의 복습 칸이면 먼저 묻는다(항목 211). 묻는 동안 쓴 값은 칸에 남고, [취소]면 앞 값으로
+  const ok = q.t === "rev" ? otherOk(app, "scores_weekly", q.cid) : true, wait = ok !== true && !RQ.has(key);
+  if (wait) D.sending(key);
+  if (ok !== true && !await ok) { if (wait) D.drop(key, q.raw); app.redraw(); return; }
+  const item: Q = { ...q, key, app, before, ...RQ.stamp(), exam: term, fails: 0 };
+  if (!wait && !RQ.has(key)) D.sending(key);
   BLOCKED.delete(key);
   const first = RQ.size === 0;
   const sent = RQ.send(item);
@@ -198,7 +206,7 @@ const showVal = (q: Q, v: unknown): string =>
   q.f === "book" ? (v === true || v === "true" ? "미지참" : "지참") : v == null || v === "" || (["nt", "beh", "act"].includes(q.f) && String(v) === "0") ? "빈칸" : ["nt", "beh", "act"].includes(q.f) ? `${v}회` : String(v);
 /** 충돌 창: 내가 처음 본 뒤 다른 분이 이 칸을 바꿨다 → 덮지 않고 두 값을 보여 고르게 한다(옛 성적 입력 weekly.ts 와 같음 — PR #80 검수 R-1). 닫으면 '그대로 두기' */
 async function conflict(q: Q, here: boolean): Promise<void> {
-  const sh = here ? W.sheet : q.wk ? await api<Sheet>("weekSheet", { term_id: S.termId, class_id: q.cid, subject_id: q.sub, week_id: q.wk, session_id: q.sid }).catch(() => null) : null;
+  const sh = here ? W.sheet : q.wk ? await api<Sheet>("weekSheet", { term_id: q.exam, class_id: q.cid, subject_id: q.sub, week_id: q.wk, session_id: q.sid }).catch(() => null) : null;
   if (!sh) { toast(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`, "bad"); return; }
   const theirs = valOf(sh, q);
   const mine = showVal(q, q.raw), t = showVal(q, theirs);
@@ -207,7 +215,7 @@ async function conflict(q: Q, here: boolean): Promise<void> {
     const m = sh.review.find((x) => x.no === q.no)?.rows.find((x) => x.student_id === q.st);
     LOCAL.v.delete(q.key); // 고른 것은 창에서 본 다른 분 값 위에(전에 내가 저장한 값이 아니라)
     const before = q.t === "rec" ? theirs : { score: m?.score ?? null, state: m?.state ?? "응시" };
-    await send(q.app, { t: q.t, sid: q.sid, cid: q.cid, sub: q.sub, st: q.st, f: q.f, no: q.no, wk: q.wk, raw: q.raw, label: q.label, before });
+    await send(q.app, { t: q.t, sid: q.sid, cid: q.cid, sub: q.sub, st: q.st, f: q.f, no: q.no, wk: q.wk, raw: q.raw, label: q.label, before, exam: q.exam });
     return;
   }
   // 다른 칸이 아직 저장 안 됐으면 그 안내를 지우지 않는다(PR #80 고침 확인 검수 F-3). 내 값은 저장되지 않았으므로 저장 표시는 비우고 고른 결과는 알림으로
