@@ -285,8 +285,8 @@ function rename(f: ExFile): void {
   const v = { person: f.display_name, school: f.school_name, outcome: f.outcome, err: "" };
   const sv = { busy: false, kept: false }; // 저장 응답을 기다리는 동안(닫거나 옮기면 '저장은 끝까지 됩니다' — leave) 저장 단추를 막음
   openDialog("이름·학교 고치기", (close, redraw) => html`<div class="db"><div class="form">
-      <label class="fld"><span>합격자 이름 *</span><input aria-label="합격자 이름" .value=${v.person} @input=${(e: Event) => { v.person = (e.target as HTMLInputElement).value; }}></label>
-      <label class="fld"><span>학교</span><input aria-label="학교" placeholder="예: 가상중" .value=${v.school} @input=${(e: Event) => { v.school = (e.target as HTMLInputElement).value; }}></label>
+      <label class="fld"><span>합격자 이름 *</span><input aria-label="합격자 이름" data-max="200" .value=${v.person} @input=${(e: Event) => { v.person = (e.target as HTMLInputElement).value; }}></label>
+      <label class="fld"><span>학교</span><input aria-label="학교" data-max="40" placeholder="예: 가상중" .value=${v.school} @input=${(e: Event) => { v.school = (e.target as HTMLInputElement).value; }}></label>
       <label class="fld"><span>합격 구분 *</span><select aria-label="합격 구분 고치기" .value=${v.outcome} @change=${(e: Event) => { v.outcome = (e.target as HTMLSelectElement).value; }}>
         ${OUTCOMES.map((k) => html`<option value=${k} ?selected=${v.outcome === k}>${OUT_KO[k]}</option>`)}</select></label>
     </div>${v.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${v.err}</div>` : nothing}${moreNote(sv.kept)}

@@ -15,7 +15,13 @@ import { head } from "../../shell/layout";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "./sciwords";
 import { admWide, wideNote } from "./wide";
 
-const MAX = 18 * 1024 * 1024;
+const MAX = 18 * 1024 * 1024, NAME_MAX = 200;
+/** 올릴 수 없는 까닭("" = 올림). 이름이 길면 서버가 잘라 넣지 않고 거절하므로, 파일을 다 보낸 뒤가 아니라 고를 때 알린다(틀96) */
+const refuse = (f: File): string => {
+  const n = [...f.name.normalize("NFC").trim()].length;
+  return !/\.pdf$/i.test(f.name) ? "PDF 파일만 올릴 수 있습니다." : f.size > MAX ? "파일이 18MB를 넘습니다. 용량을 줄여 주세요."
+    : n > NAME_MAX ? `파일 이름은 ${NAME_MAX}자까지입니다(지금 ${n}자). 파일 이름을 줄인 뒤 다시 고르세요.` : "";
+};
 interface Mat { id: number; school_name: string; file_name: string; file_size: number; created_at: string; by_name: string }
 /** path = 저장소에 올린 위치(등록 응답을 못 받아도 남김 — 다시 보내면 새로 올리지 않고 같은 위치로 다시 등록, 항목 128 L11) */
 //  kind = 고를 때의 자료 종류. 올리는 동안 다른 탭으로 옮겨도 이 종류로 들어가고, 이 종류 탭에만 보인다(틀111)
@@ -120,7 +126,7 @@ function editDialog(app: App, m: Mat): void {
   const f = { name: m.file_name, school: m.school_name, err: "", kept: false };
   const sv = { busy: false }; // 저장 응답을 기다리는 동안(닫거나 옮기면 '저장은 끝까지 됩니다' — leave) 저장 단추를 막음
   openDialog("파일 고치기", (close, redraw, cancel) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
-    <label class="fld"><span>파일 이름</span><input aria-label="파일 이름" maxlength="200" .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label>
+    <label class="fld"><span>파일 이름</span><input aria-label="파일 이름" data-max="200" .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>학교(비우면 파일 이름에서 찾음)</span><select class="sel" aria-label="자료 학교" .value=${f.school} @change=${(e: Event) => { f.school = (e.target as HTMLSelectElement).value; }}>
       <option value="">(파일 이름에서)</option>${schoolOpts(f.school)}</select></label>
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}${moreNote(f.kept)}</div>
@@ -134,7 +140,7 @@ function editDialog(app: App, m: Mat): void {
 function uploadCard(app: App): TemplateResult {
   const pick = (fs: File[]) => {
     for (const file of fs) {
-      const bad = !/\.pdf$/i.test(file.name) ? "PDF 파일만 올릴 수 있습니다." : file.size > MAX ? "파일이 18MB를 넘습니다. 용량을 줄여 주세요." : "";
+      const bad = refuse(file);
       M.ups.push({ file, kind: M.kind, name: file.name, school: findSchool(file.name), state: bad ? "fail" : "", msg: bad });
     }
     app.redraw();
@@ -164,6 +170,8 @@ async function upload(app: App): Promise<void> {
   for (const u of list) {
     u.state = "up"; app.redraw();
     try {
+      const no = refuse(u.file);
+      if (no) throw new Error(no); // [다시 보내기]를 눌러도 같은 까닭이면 보내지 않음
       if (!u.path) {
         const p = await api<{ path: string; url: string }>("admMatUploadUrl", { ws, kind, size: u.file.size });
         await putFile(p.url, u.file);

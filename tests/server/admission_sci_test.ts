@@ -290,6 +290,15 @@ Deno.test({ name: "입학요강·기출: 올리기(비공개 저장소·서버�
   ok(decodeURIComponent(ok200(await W(T.ed, "admMatUrl", { id: a.id, download: true })).url).includes("download=2027 가상과고 입학요강.pdf"), "내려받기 이름 = 파일 이름");
   ok200(await W(T.ad, "admMatSave", { id: a.id, file_name: "2028 가상과고 요강", school: "" }));
   eq((await sql`select file_name, school_name from admission.materials where id = ${a.id}`)[0], { file_name: "2028 가상과고 요강.pdf", school_name: "" }, "'.pdf' 붙임");
+  eq((await W(T.ad, "admMatAdd", { kind: "guide", path: u.path, file_name: "가".repeat(197) + ".pdf" })).json.error, "파일 이름은 200자까지입니다(지금 201자). 줄여서 다시 저장해 주세요.", "올릴 때도");
+  // 틀96: 넘친 파일 이름 · 학교를 자르지 않고 거절(.pdf 를 붙이면 넘는 것도). 한도까지는 그대로
+  for (const [b, msg] of [[{ file_name: "가".repeat(197) + ".pdf" }, "파일 이름은 200자까지입니다(지금 201자). 줄여서 다시 저장해 주세요."], [{ file_name: "가".repeat(198) }, "파일 이름은 끝에 붙는 .pdf 까지 더해 200자까지입니다(지금 202자). 줄여서 다시 저장해 주세요."],
+    [{ file_name: "가상.pdf", school: "가".repeat(61) }, "학교 이름은 60자까지입니다(지금 61자). 줄여서 다시 저장해 주세요."]] as const) {
+    const r = await W(T.ad, "admMatSave", { id: a.id, school: "", ...b });
+    eq([r.status, r.json.error], [400, msg]);
+  }
+  ok200(await W(T.ad, "admMatSave", { id: a.id, file_name: "가".repeat(196), school: "나".repeat(60) }));
+  eq((await sql`select file_name, school_name from admission.materials where id = ${a.id}`)[0], { file_name: "가".repeat(196) + ".pdf", school_name: "나".repeat(60) }, "한도까지는 그대로");
   ok200(await W(T.ad, "admMatArchive", { id: a.id, archived: true }));
   eq(ok200(await W(T.vw, "admMatList", { kind: "guide" })).rows, []);
   eq(ok200(await W(T.ad, "admMatList", { kind: "guide", archived: true })).rows.map((r: J) => r.id), [a.id]);
