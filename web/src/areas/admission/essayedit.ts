@@ -189,7 +189,7 @@ async function lockToggle(app: App): Promise<void> {
   };
   openDialog("선생님 잠금", (close, redraw, cancel) => html`<div class="db"><p style="margin-top:0">잠그면 학생은 자소서를 읽기만 할 수 있고 저장·최종 제출을 할 수 없습니다(선생님은 고칠 수 있습니다).</p>
     <label class="note" for="ps-lock-note">학생에게 보일 메모(선택, 300자까지)</label>
-    <textarea ${grow()} id="ps-lock-note" class="ps-ta" maxlength="300" @input=${(e: Event) => { note = (e.target as HTMLTextAreaElement).value; }}></textarea>
+    <textarea ${grow()} id="ps-lock-note" class="ps-ta" data-max="300" @input=${(e: Event) => { note = (e.target as HTMLTextAreaElement).value; }}></textarea>
     ${err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${err}</div>` : nothing}</div>
     <div class="df"><button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${sv.busy} @click=${() => void go(close, redraw)}>${sv.busy ? "잠그는 중…" : "잠그기"}</button></div>`, { leave: savingLeave(() => sv.busy), onClose: () => { open = false; } });
 }

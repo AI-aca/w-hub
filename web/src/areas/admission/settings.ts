@@ -211,7 +211,7 @@ function scoringCard(app: App): TemplateResult {
       ${S.cuts.map((c, i) => html`<div class="cut-row">
         <input type="number" class="cut-min" aria-label=${`${i + 1}번째 구간 점수`} .value=${live(i === last ? "" : c.min)} ?disabled=${i === last || !wide} placeholder=${i === last ? "나머지" : ""}
           @input=${(e: Event) => { c.min = (e.target as HTMLInputElement).value; }}>
-        <input class="cut-lab" aria-label=${`${i + 1}번째 구간 문구`} maxlength="40" ?disabled=${!wide} .value=${live(c.label)} @input=${(e: Event) => { c.label = (e.target as HTMLInputElement).value; }}>
+        <input class="cut-lab" aria-label=${`${i + 1}번째 구간 문구`} data-max="40" ?disabled=${!wide} .value=${live(c.label)} @input=${(e: Event) => { c.label = (e.target as HTMLInputElement).value; }}>
         ${wide && S.cuts.length > 2 && i !== last ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 구간 삭제`} title="이 줄 삭제" @click=${() => void cutDel(app, i)}>삭제</button>` : nothing}
       </div>`)}
       ${wide && S.cuts.length < 10 ? html`<button class="btn sm" style="margin-top:4px;justify-self:start;align-self:flex-start;width:auto" @click=${() => { S.cuts.splice(last, 0, { min: "", label: "" }); app.redraw(); }}>+ 1줄</button>` : nothing}
@@ -318,7 +318,7 @@ function promptBody(app: App): TemplateResult {
       <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:var(--fs-s);line-height:1.6;font-family:inherit;min-height:calc(var(--fs-s) * 1.6 * 10 + var(--sp-dense) * 2 + 2px)" ?readonly=${old || S.pBusy || !wide} .value=${live(S.text)}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
-        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old || S.pBusy} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
+        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" data-max="200" style="flex:1;min-width:200px" ?disabled=${old || S.pBusy} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
         <button class="btn" ?disabled=${S.pBusy || old || p.current < 2} @click=${() => restore(app)}>이전 버전으로 되돌리기</button>
         <button class="btn pri" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
       </div>` : wideNote("AI 지시문")}
