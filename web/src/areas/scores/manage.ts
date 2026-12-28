@@ -21,6 +21,8 @@ interface Check {
   ok: boolean; exists?: boolean; exam_id?: number | null; ver?: number; revs?: { math: number; sci: number }; rows?: number; reg?: number; keep?: number;
   new_takers?: number; untouched?: number; blank_kept?: number; cells?: number; changes?: number; errors: string[]; notes: string[]; max_cells: number;
   centers?: { text: string; name: string; kind: string; n: number }[];
+  /** 0.1 단위로 맞추면서 값이 달라진 점수(틀108) */
+  rounded?: { name: string; center: string; subj: "math" | "sci"; no: string; raw: number; v: number }[];
 }
 interface Pend { file: string; p?: ToolExam; /** 숫자로 읽지 못했거나 빈칸으로 본 글(tool.ts readTool) */ odd?: OddCell[]; err?: string; subj: "both" | "math" | "sci"; center: string; check?: Check; checking?: boolean; done?: string }
 const P = { list: [] as Pend[], running: false };
@@ -76,7 +78,8 @@ async function run(app: App): Promise<void> {
   const over = ok.filter((x) => x.check!.exists);
   const miss = ok.flatMap((x) => lost(x).map((o) => ({ file: x.file, o })));
   const skip = P.list.filter((x) => x.p && !ready(x) && !x.done).length;
-  const msg = `${ok.length}개 파일을 가져옵니다(파일마다 전부 넣거나 전부 안 넣습니다).${over.length ? ` 이미 있는 ${over.map((x) => `${x.p!.year}학년도 ${x.p!.round}차`).join(", ")}는 점수를 덮어씁니다(바뀐 칸은 [바뀐 내역]에 남아 되돌릴 수 있음).` : ""}${skip ? ` 오류가 있는 ${skip}개 파일은 넣지 않습니다.` : ""}`;
+  const rn = ok.reduce((a, x) => a + (x.check!.rounded?.length ?? 0), 0);
+  const msg = `${ok.length}개 파일을 가져옵니다(파일마다 전부 넣거나 전부 안 넣습니다).${over.length ? ` 이미 있는 ${over.map((x) => `${x.p!.year}학년도 ${x.p!.round}차`).join(", ")}는 점수를 덮어씁니다(바뀐 칸은 [바뀐 내역]에 남아 되돌릴 수 있음).` : ""}${skip ? ` 오류가 있는 ${skip}개 파일은 넣지 않습니다.` : ""}${rn ? ` ${roundSum(rn)}가 있습니다(미리 보기에서 펼쳐 볼 수 있음).` : ""}`;
   if (!(await ask("가져오기 실행", miss.length ? html`<p style="margin-top:0">${msg}</p><p><b>${lostSum(miss.map((m) => m.o))}</b>(이미 점수가 있는 칸은 그 점수 그대로). 점수로 넣으려면 [취소]한 뒤 엑셀을 고쳐 다시 고르세요.</p>
     <div class="note" style="max-height:200px;overflow:auto">${miss.map((m) => html`<div>${ok.length > 1 ? `${m.file} · ` : ""}${oddText(m.o)}</div>`)}</div>` : msg, miss.length ? "그래도 가져오기" : "가져오기"))) return;
   P.running = true; app.redraw();
@@ -131,14 +134,23 @@ async function del(app: App, e: ExamRow): Promise<void> {
 
 function statusOf(x: Pend): TemplateResult {
   if (x.err) return html`<div class="err">${x.err}</div>`;
-  if (x.done) return html`<span class="chip ok">${x.done}</span>`;
+  if (x.done) return html`<span class="chip ok">${x.done}</span>${roundView(x)}`;
   const c = x.check;
   if (x.checking || !c) return html`<span class="note">확인 중…</span>`;
   return html`${c.exists === undefined ? nothing : c.exists ? html`<span class="chip warn">덮어쓰기</span>` : html`<span class="chip ok">새로 추가</span>`}
     ${c.cells != null ? html`<div class="ok2">넣을 칸 ${c.cells.toLocaleString()} / ${c.max_cells.toLocaleString()} · 바뀌는 칸 ${c.changes} · 명부 학생 ${c.reg}명${c.keep ? ` · 보존용 기록 ${c.keep}줄` : ""}${c.new_takers ? ` · 새 응시 줄 ${c.new_takers}` : ""}${c.blank_kept ? ` · 빈칸이라 기존 점수 그대로 ${c.blank_kept}칸` : ""}</div>` : nothing}
     ${c.notes.map((n) => html`<div class="ok2">${n}</div>`)}
     ${oddView(x)}
+    ${roundView(x)}
     ${c.errors.map((n) => html`<div class="err">✕ ${n}</div>`)}`;
+}
+
+/** 반올림한 점수: 수를 적고, 누르면 어느 학생 · 과목 · 문항인지(가져오기는 막지 않는다 — 말없이 바꾸지 않기) */
+const roundSum = (n: number): string => `소수 둘째 자리 아래를 반올림한 점수 ${n.toLocaleString()}개`;
+function roundView(x: Pend): TemplateResult | typeof nothing {
+  const a = x.check?.rounded ?? [];
+  return a.length ? html`<details class="ok2" data-testid="mock-rounded"><summary>${roundSum(a.length)}(점수는 소수 첫째 자리까지 저장합니다)</summary>
+    ${a.map((r) => html`<div>${r.name}(${r.center}) ${r.subj === "sci" ? "과학" : "수학"} ${r.no}번 ${r.raw} → ${r.v}</div>`)}</details>` : nothing;
 }
 
 /** 빈칸이 된 글: 읽지 못한 칸 · 이름 없는 줄은 하나씩, 안 봄으로 적은 글은 수만 */

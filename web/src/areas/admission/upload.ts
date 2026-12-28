@@ -11,7 +11,7 @@ import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, every, inBackground, leavingPage, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { admGo, admHref } from "../../shared/core/route";
+import { admGo, admHref, onlyHere } from "../../shared/core/route";
 import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, openStudent, type Row, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
 import { STAGES_A } from "./stagepick";
 import { aiWhy, blockOf } from "./ailock";
@@ -213,6 +213,7 @@ export const reupLink = (app: App, r: Row): TemplateResult =>
 /** 목록의 [진단하기](검수 Rv162 ②): 이 학생이 올린 생기부 가운데 아직 진단하지 않은 가장 최근 파일로 바로 진단을 시작하고 학생 화면으로 간다
  *  (학생 화면이 서버의 진행 중 작업 번호로 진행 상황을 이어 보여 줌). 글자로 바꾼 파일이 없으면 학생 화면에서 확인하게 안내 */
 export function diagLatest(app: App, sid: string): Promise<void> {
+  const here = onlyHere(); // 기다리는 사이 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
   return startOnce(app, async () => {
     try {
       const d = await api<StudentResp>("admStudent", { student_id: sid });
@@ -223,8 +224,10 @@ export function diagLatest(app: App, sid: string): Promise<void> {
         if (!r) return;
         toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : app.ws === "yonsei" ? "진단을 시작했습니다. 1~3분 걸립니다." : "진단을 시작했습니다.", "ok");
       } else toast(`진단할 수 있는 파일이 없습니다(글자로 바꾸지 못한 파일). 학생 화면에서 확인해 주세요.`, "bad");
-      D.id = ""; // 학생 화면을 새로 읽게(진행 중 작업을 이어 보임)
-      admGo(app.ws, sid);
+      here(() => {
+        D.id = ""; // 학생 화면을 새로 읽게(진행 중 작업을 이어 보임)
+        admGo(app.ws, sid);
+      });
     } catch (e) { toast(errMsg(e), "bad"); }
   });
 }
