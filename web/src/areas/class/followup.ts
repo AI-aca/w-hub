@@ -7,6 +7,7 @@ import { ask, busyFlag, errMsg, mdw, openDialog, savingLeave, toast } from "../.
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type App, can } from "../../shell/app";
 import { track } from "./busy";
+import { otherOk } from "./own_ask";
 import { S, subjName, today } from "./state";
 
 export interface Fu {
@@ -80,7 +81,7 @@ function openLogs(app: App, key: string, name: string, L: Fu[], after: () => voi
   } });
 }
 
-export interface FormOpt { student_id: string; name: string; subject_id: number | null; staff_id: string | null; from?: string; alert_key?: string | null; hint: string;
+export interface FormOpt { student_id: string; name: string; /** 그 줄의 반(맡지 않은 반이면 저장 전에 묻는다) */ class_id: number | null; subject_id: number | null; staff_id: string | null; from?: string; alert_key?: string | null; hint: string;
   /** 목록이 조치를 세는 기간(from 부터 to 전날까지 — 서버 inWin 과 같음)과 그 줄에 이미 보이는 기록 수. 날짜가 기간 밖이면 창에 한 줄로 알린다(막지 않음). 경보 줄은 기간과 상관없이 이어져 넘기지 않는다 */
   win?: { from: string; to: string; logs: number };
   /** 닫은 뒤 커서를 돌려줄 단추의 data-fu 값. 창이 열린 사이 표가 다시 그려지면(폭을 바꿔 표 ↔ 카드 등) 연 단추가 없어지므로 같은 줄의 새 단추를 찾는다 */
@@ -98,7 +99,7 @@ function outText(w: FormOpt["win"], d: string): string {
 const F = { key: "", on_date: "", kind: KINDS[0], staff_id: "", body: "" };
 /** 다시 보내기 열쇠(항목 128): 응답을 못 받아 [저장]을 다시 눌러도 같은 내용이면 같은 열쇠 — 서버가 두 번 남기지 않는다 */
 const KEYS = sendKeys();
-export function openFu(o: FormOpt, done: () => void): void {
+export function openFu(app: App, o: FormOpt, done: () => void): void {
   const key = `${o.student_id}:${o.subject_id}:${o.alert_key ?? ""}`;
   if (F.key !== key) { const t = today(); Object.assign(F, { key, on_date: o.from && t < o.from ? o.from : t, kind: KINDS[0], staff_id: o.staff_id ?? "", body: "" }); }
   const f = F;
@@ -109,6 +110,8 @@ export function openFu(o: FormOpt, done: () => void): void {
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
     if (!f.on_date || !f.body.trim()) { document.querySelector<HTMLInputElement>("dialog[open] .fu-body")?.focus(); toast("날짜와 내용을 넣어 주세요.", "bad"); return; }
+    const ok = otherOk(app, "scores_weekly", o.class_id);
+    if (ok !== true && (!await ok || st.busy)) return; // 묻는 사이 한 번 더 누른 저장은 하나로
     st.busy = true; redraw();
     try {
       const body = { term_id: S.termId, student_id: o.student_id, subject_id: o.subject_id, staff_id: f.staff_id || null,

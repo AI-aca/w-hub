@@ -275,7 +275,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
       <div><h4>${EV} 종합 추이 (200점)${partTag(r.trend.filter((t) => t.part).map((t) => t.round), r.trend)}</h4>${trendChart(r, st, { cut: cutPts })}</div>
       <div><h4>과목별 종합 점수</h4>${subjectBars(r, st, d.subjects)}</div>
     </div>
-    ${mockSkipTable(app, d, r)}
+    ${mockSkipTable(app, EVC.cls, d, r)}
     <h4>항목별 점수 <span class="note" style="font-weight:400">100점으로 바꾼 점수 · 태도 점수 = 100 − 태도 지적×${pt.beh} · ${actWord(d)} = ${byCount ? `발표 횟수×${pt.act}, 100까지` : "수업 참여 등급 평균"}</span></h4>
     <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>과목</th>${items.map(([, l, k]) => html`<th class="num" title=${HOW[k]}>${l} ${Math.round(Number(W[k] ?? 0) / wsum * 100)}%</th>`)}<th class="num">노트 미흡</th><th class="num">과목 종합</th><th class="num">반 평균 대비</th></tr></thead>
       <tbody>${subs.map((s) => { const c = r.comp[s.id], a = st.sub[s.id]; return html`<tr><td class="l">${s.name}</td>

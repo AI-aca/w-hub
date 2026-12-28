@@ -9,6 +9,7 @@ import { askCell } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { saving, track } from "./busy";
 import { isCode, NOT_MINE } from "./log";
+import { otherOk } from "./own_ask";
 import { dupName, S, termDirty, today } from "./state";
 
 export const AREA = "scores_weekly";
@@ -174,8 +175,12 @@ export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | 
   const seen = D.from(key);
   const was = seen !== undefined ? (q.t === "rec" ? recValue(q.f, seen) : { ...(q.before as object), score: seen === "" ? null : Number(seen) }) : mine === undefined ? q.before : recValue(q.f, mine);
   const before = RQ.current(key)?.before ?? was;
+  // 맡지 않은 반의 복습 칸이면 먼저 묻는다(항목 211). 묻는 동안 쓴 값은 칸에 남고, [취소]면 앞 값으로
+  const ok = q.t === "rev" ? otherOk(app, "scores_weekly", q.cid) : true, wait = ok !== true && !RQ.has(key);
+  if (wait) D.sending(key);
+  if (ok !== true && !await ok) { if (wait) D.drop(key, q.raw); app.redraw(); return; }
   const item: Q = { ...q, key, app, before, ...RQ.stamp(), exam: S.termId, fails: 0 };
-  if (!RQ.has(key)) D.sending(key);
+  if (!wait && !RQ.has(key)) D.sending(key);
   BLOCKED.delete(key);
   const first = RQ.size === 0;
   const sent = RQ.send(item);

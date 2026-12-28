@@ -126,10 +126,19 @@ export async function termCall(app: App, action: string, body: Record<string, un
 /** 담당 선생님 범위(서버 lib/class_change.ts teacherScope 와 같은 규칙 — 막는 것은 서버, 화면은 미리 잠그기만): 이 학기에 내가 맡은 '반:과목'.
  *  null = 제한 없음(실전특강 관리 이상 · 강사로 이어지지 않은 계정 · 이 학기에 맡은 칸이 없음) */
 export function myCells(app: App): Set<string> | null {
-  if (can(app, "class", "admin")) return null;
+  const cells = ownCells(app, "class");
+  return cells ? new Set(cells.filter((c) => c.subject_id != null).map((c) => `${c.class_id}:${c.subject_id}`)) : null;
+}
+/** 이 학기 시간표에 내 칸이 하나라도 있는 반(과목과 상관없음). null = 가리지 않음(myCells 와 같은 경우) */
+export function myClasses(app: App, area: "class" | "scores_weekly"): Set<number> | null {
+  const cells = ownCells(app, area);
+  return cells ? new Set(cells.map((c) => c.class_id)) : null;
+}
+function ownCells(app: App, area: "class" | "scores_weekly"): Cell[] | null {
+  if (can(app, area, "admin")) return null;
   const mail = app.me.user.email, ids = new Set((S.meta?.staff ?? []).filter((x) => x.email && x.email === mail).map((x) => x.id));
   const cells = termCells().filter((c) => c.staff_id && ids.has(c.staff_id));
-  return cells.length ? new Set(cells.filter((c) => c.subject_id != null).map((c) => `${c.class_id}:${c.subject_id}`)) : null;
+  return cells.length ? cells : null;
 }
 /** 이 학기의 수업 칸 모두(날짜별 회차 — 휴강 빼고 · 요일 틀) */
 const termCells = (): Cell[] => [...(S.term?.sessions ?? []).filter((x) => x.kind === "class").flatMap((x) => x.cells), ...(S.term?.slots ?? []).flatMap((x) => x.cells)];

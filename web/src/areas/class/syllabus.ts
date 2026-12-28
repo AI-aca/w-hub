@@ -25,6 +25,7 @@ import { viewTabs } from "./inner";
 import { mockDays } from "./tt_more";
 import { scheduleTable, timeTables } from "./letter_tables";
 import { copyBtn, fillGuide, guideBad, type GuideFill, loadPhones, phoneCell, phoneErr, phoneOk } from "./send_extra";
+import { otherOk } from "./own_ask";
 import { cellSave, heldInv, heldRaw, keptNote, saveView, sendingCell } from "./log";
 import "./letter.css";
 
@@ -69,9 +70,9 @@ const done = (s: Sub) => SYL.every(([f]) => s[f].trim() !== "");
 const seoulDay = (at: string): string => { const d = new Date(at); return Number.isNaN(d.getTime()) ? at.slice(0, 10) : kstDay(d); };
 
 /** 칸 하나 저장(공용 칸 길: 연결 끊김 보관 · 충돌 창 · 저장 표시). screen = 저장 표시를 보일 화면의 saveView 키(설정의 안내장 글 = setup, 시간표의 운영 원칙 = timetable, 수업 현황의 작년과 달라지는 점 = overview) */
-function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "overview"; key: string; label: string; before: string; value: string; call: (from: string) => Promise<{ conflict?: boolean; value: unknown; ver: number }>; set: (v: string) => void; /** 고르기 · 날짜 칸: 거절되면 앞 값으로(글 칸은 쓴 글을 남긴다 — 틀75) */ pick?: boolean; check?: (raw: string) => string }): void {
+function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "overview"; key: string; label: string; before: string; value: string; call: (from: string) => Promise<{ conflict?: boolean; value: unknown; ver: number }>; set: (v: string) => void; /** 고르기 · 날짜 칸: 거절되면 앞 값으로(글 칸은 쓴 글을 남긴다 — 틀75) */ pick?: boolean; check?: (raw: string) => string; /** 보내기 전에 물을 것(맡지 않은 반 — own_ask.ts) */ gate?: true | Promise<boolean> }): void {
   D.sending(o.key);
-  void cellSave({
+  gated(app, o.key, o.value, o.gate, () => void cellSave({
     app, screen: o.screen ?? "plan", key: o.key, label: o.label, raw: o.value, before: o.before,
     put: async (from) => {
       const r = await o.call(String(from ?? ""));
@@ -82,7 +83,12 @@ function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "over
     show: (v) => String(v ?? "") || "(빈칸)",
     set: (v) => o.set(String(v ?? "")),
     ok: () => D.saved(o.key, o.value), drop: (sent) => D.drop(o.key, sent), keep: !o.pick, check: o.check,
-  });
+  }));
+}
+/** 물을 것이 있으면 답을 듣고 저장한다. [취소]면 칸을 저장된 값으로 되돌린다 */
+function gated(app: App, key: string, raw: string, gate: true | Promise<boolean> | undefined, go1: () => void): void {
+  if (gate === undefined || gate === true) return go1();
+  void gate.then((y) => { if (y) return go1(); D.drop(key, raw); app.redraw(); });
 }
 /** 글 칸 하나(권장 글자 수 · 저장 중 표시) */
 function textCell(o: { key: string; label: string; saved: string; rec?: number; max: number; edit: boolean; bare?: boolean; save: (v: string, before: string) => void }): TemplateResult {
@@ -233,7 +239,8 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
     const cur = sendOf(sid);
     if (cur) Object.assign(cur, patch); else d.sends.push({ student_id: sid, k: o.k, sent_on: null, sent_by: "", note: "", guide: null, ver: 0, ...patch });
   };
-  const save = (sid: string, name: string, f: "sent_on" | "note", v: string, before: string) => saveCell(app, {
+  const gateOf = (sid: string) => otherOk(app, "class", rows.find((r) => r.student_id === sid)?.class_id); // 맡지 않은 반이면 넣기 전에 묻는다(항목 211)
+  const save = (sid: string, name: string, f: "sent_on" | "note", v: string, before: string) => saveCell(app, { gate: gateOf(sid),
     key: `send:${S.termId}:${o.kind}:${o.k}:${sid}:${f}`, pick: f === "sent_on", label: `${name} ${f === "sent_on" ? "보낸 날" : "메모"}`, before, value: v,
     call: async (from) => {
       const r = await api<{ conflict?: boolean; value: unknown; ver: number; sent_by?: string }>("sendSave", { term_id: S.termId, student_id: sid, kind: o.kind, k: o.k, field: f, value: v, from });
@@ -246,14 +253,14 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   const saveGuide = (sid: string, name: string, v: string | null, before: string | null, auto: string) => {
     const key = `send:${S.termId}:${o.kind}:${o.k}:${sid}:guide`, raw = v ?? auto, set = (x: unknown) => put(sid, { guide: x == null ? null : String(x) });
     D.sending(key);
-    void cellSave({ app, screen: "plan", key, label: `${name} 안내 문구`, raw, before,
+    gated(app, key, raw, gateOf(sid), () => void cellSave({ app, screen: "plan", key, label: `${name} 안내 문구`, raw, before,
       put: async (from) => {
         const r = await api<{ conflict?: boolean; value: string | null }>("sendSave", { term_id: S.termId, student_id: sid, kind: o.kind, k: o.k, field: "guide", value: v, from });
         if (r.conflict) return { conflict: r.value };
         set(r.value);
         return { value: r.value };
       },
-      show: (x) => (x == null ? `(자동 문구) ${auto}` : String(x) || "(빈칸)"), set, ok: () => D.saved(key, raw), drop: (sent) => D.drop(key, sent), keep: v !== null });
+      show: (x) => (x == null ? `(자동 문구) ${auto}` : String(x) || "(빈칸)"), set, ok: () => D.saved(key, raw), drop: (sent) => D.drop(key, sent), keep: v !== null }));
   };
   const sent = rows.filter((r) => sendOf(r.student_id)?.sent_on).length;
   void sent;
