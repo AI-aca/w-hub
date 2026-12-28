@@ -54,7 +54,7 @@ export const TOUCH = new Map<number, number>();
 export const touch = (aid: number) => TOUCH.set(aid, (TOUCH.get(aid) ?? 0) + 1);
 
 /** 내가 저장해서 오른 변경 번호는 내 화면에도 반영(하나만 올랐을 때만 — 그사이 다른 분 저장이 끼었으면 5초 확인이 다시 받는다) */
-function myRevs(s: Sheet, r?: Record<Subj, number>): void {
+function myRevs(s: Sheet, r?: Partial<Record<Subj, number>>): void {
   if (!r) return;
   for (const k of ["math", "sci"] as Subj[]) if (r[k] === s.exam.revs[k] + 1) s.exam.revs[k] = r[k];
 }
@@ -80,12 +80,12 @@ export const gradeKey = (t: Taker) => `${M.id}:${t.id}:grade`;
 /** 학년 칸에 보일 값: 보내는 중 · 보관 중이면 고른 값, 아니면 저장된 값 */
 export const gradeShown = (t: Taker): string => RQ.current(gradeKey(t))?.raw ?? t.grade;
 
-interface CellRes { ok: boolean; value: number | string | null; revs?: Record<Subj, number>; conflict?: boolean; by?: string; by_name?: string; at?: string }
+interface CellRes { ok: boolean; value: number | string | null; revs?: Partial<Record<Subj, number>>; conflict?: boolean; by?: string; by_name?: string; at?: string }
 /** 그사이 다른 분이 바꾼 칸: 저장되지 않았으므로 '저장됨'이 아니라 실패로 끝내고(검수 R-3) 충돌 창을 띄운다 */
 class Conflict extends ApiError { constructor(public res: CellRes) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
 /** iid = 문항 번호(0 = 학년). ver · tried 는 학년만: 처음 고칠 때 본 응시 줄 판 · 이번에 보내 본 값들(답만 끊긴 내 저장을 남의 고침과 가르려고) */
 interface Q extends Held { app: App; aid: number; iid: number; before: number | string | null; ver: number; tried: string[] }
-interface GradeRes { ver: number; grade: string; revs: Record<Subj, number> }
+interface GradeRes { ver: number; grade: string; revs?: Partial<Record<Subj, number>> }
 /** 학년 보내기. 서버(mockTakerSave)는 응시 줄 판(ver)만 보므로, 판이 다르다고 하면 지금 값을 받아 가른다:
  *  고른 값이 이미 들어 있음(답만 끊김) = 저장됨 · 고치기 전 값이거나 내가 앞서 보낸 값 = 새 판으로 다시 보냄 · 다른 값 = 다른 분이 고침 → 충돌 창 */
 async function putGrade(q: Q): Promise<string> {
@@ -96,7 +96,7 @@ async function putGrade(q: Q): Promise<string> {
       if (!(e instanceof ApiError && e.code === "conflict")) throw e;
       const s = await api<Sheet>("mockGet", { ws: q.ws, id: q.exam }), now = s.takers.find((x) => x.id === q.aid);
       if (!now) throw e;
-      if (now.grade === q.raw) return { ver: now.ver, grade: now.grade, revs: s.exam.revs };
+      if (now.grade === q.raw) return { ver: now.ver, grade: now.grade }; // 이때의 변경 번호에는 다른 분 것이 섞였을 수 있어 따라가지 않는다
       if (now.grade === q.before || q.tried.includes(now.grade)) return await send(now.ver);
       setGrade(q, now);
       throw new Conflict({ ok: false, value: now.grade });
