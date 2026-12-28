@@ -299,7 +299,7 @@ test("담당 선생님: 맡지 않은 반의 진도 칸은 처음부터 잠기�
   await expect(grid.locator("thead")).toContainText("B반담당 가상강사이");
   await expect(page.getByTestId("plan-own")).toContainText("담당하신 반·과목의 칸만 고칠 수 있습니다");
   await expect(page.getByRole("button", { name: /중요/ })).toHaveCount(0); // [중요] 단추는 뺌(원장님 12-27 항목 208)
-  // 화면을 연 뒤 원장이 A반 대수를 다른 선생님에게 맡김 → 서버가 막고 칸은 서버 값으로
+  // 화면을 연 뒤 원장이 A반 대수를 다른 선생님에게 맡김 → 서버가 막고, 쓴 글은 칸에 남음
   const own = page.getByLabel("2주 A반", { exact: true }), was = await own.inputValue();
   await expect(own).not.toHaveAttribute("readonly", "");
   const give = (staff: unknown) => { for (const t of ["slot", "session"]) sql(`update class.${t}_cells set staff_id = '${staff}' where class_id = ${S.A} and subject_id = ${S.alg}`); };
@@ -308,10 +308,16 @@ test("담당 선생님: 맡지 않은 반의 진도 칸은 처음부터 잠기�
   await own.fill("이제 남의 진도");
   await own.blur();
   await expect(page.locator(".toast.bad", { hasText: "담당하신 반·과목의 칸만 고칠 수 있습니다" })).toBeVisible();
-  await expect(own).toHaveValue(was);
+  // 거절돼도 쓴 글은 칸에 남고 까닭이 보임(틀80). 서버에는 들어가지 않음
+  await expect(own).toHaveValue("이제 남의 진도");
+  await expect(own).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByTestId("kept-why")).toContainText("담당하신 반·과목의 칸만 고칠 수 있습니다");
   give(S.t1);
   const extra = (await call(request, "classTerm", { term_id: S.term })).slots.find((x: J) => x.start_t === "20:00");
   sql(`delete from class.slots where id = ${extra.id}`);
+  await page.reload();
+  await expect(own, "서버에는 들어가지 않음").toHaveValue(was);
+  await expect(own).not.toHaveAttribute("readonly", "");
   const a = page.getByLabel("1주 A반");
   await a.fill("내 반 진도");
   await a.blur();
