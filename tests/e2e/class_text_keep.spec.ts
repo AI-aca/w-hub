@@ -147,9 +147,11 @@ test("(4) 진도 글: 1,000자를 넘겨 거절돼도 쓴 글이 남음 → 줄�
   await expect(box, "쓴 글이 남음").toHaveValue(over);
   await expect(box).toHaveAttribute("aria-invalid", "true");
   await expect(savest(page)).toHaveText("저장 안 됨");
-  const ok = `가상 진도${tail}`;
+  const ok = `가상 진도${tail}`, red = page.locator("#toasts .toast.bad:not(.out)").filter({ hasText: "1,000자까지" });
+  await expect(red).toHaveCount(1);
   await box.fill(ok); await box.press("Tab");
   await expect(savest(page)).toHaveText("저장됨", long);
+  await expect(red, "저장되면 앞의 빨간 알림도 접힘").toHaveCount(0);
   await expect(page.getByTestId("kept-why")).toHaveCount(0);
   await page.reload();
   await expect(box).toHaveValue(ok, long);
@@ -202,6 +204,7 @@ test("(6) 학생 · 반편성 메모: 남은 글자 수 · 500자를 넘기면 �
   const fit = "가".repeat(498) + "끝말";
   await box.fill(fit); await box.press("Tab");
   await expect(savest(page)).toHaveText("저장됨", long);
+  await expect(page.locator("#toasts .toast.bad:not(.out)").filter({ hasText: "500자까지" }), "저장되면 앞의 빨간 알림도 접힘").toHaveCount(0);
   expect(await note(), "500자는 끝까지 저장").toBe(fit);
   await page.reload();
   await expect(box).toHaveValue(fit, long);

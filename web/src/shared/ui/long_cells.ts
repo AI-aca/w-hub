@@ -4,7 +4,7 @@
 import { nothing, type TemplateResult } from "lit-html";
 import { ApiError } from "../core/api";
 import { keptTexts } from "./kept_text";
-import { toast } from "./ui";
+import { bandSaid, toast } from "./ui";
 
 const KT = keptTexts("long");
 /** 서버와 같은 셈(lib/util.ts strIn): 앞뒤 빈칸을 빼고 한글을 합친 글자 수 */
@@ -13,11 +13,13 @@ const len = (v: string): number => [...v.normalize("NFC").trim()].length;
 /** spec = 칸 → [서버와 같은 말머리("내용은"), 한도]. 창을 닫을 때 clear 를 부른다(onClose) — 남으면 새로 고칠 때 괜히 묻는다 */
 export function longCells<K extends string>(name: string, spec: Record<K, readonly [string, number]>) {
   const id = (k: K) => `${name}:${k}`;
+  let told = ""; // [저장] 때 알린 글 — 줄여서 맞추면 접는다
   return {
     /** 칸을 고칠 때마다: 한도를 넘거나 다시 맞으면 redraw */
     input(k: K, v: string, redraw: () => void): void {
       const [what, max] = spec[k], n = len(v), was = KT.take(id(k))?.why;
       if (n > max) KT.keep({ key: id(k), raw: v, label: what }, new ApiError(`${what} ${max.toLocaleString()}자까지입니다(지금 ${n.toLocaleString()}자).`, "bad", 400));
+      if (told && told !== `저장하지 않았습니다. ${KT.get(id(k))?.why}`) { bandSaid(told); told = ""; }
       if (was !== KT.get(id(k))?.why) redraw();
     },
     bad: (k: K): "true" | typeof nothing => (KT.get(id(k)) ? "true" : nothing),
@@ -26,7 +28,8 @@ export function longCells<K extends string>(name: string, spec: Record<K, readon
     stop(k?: K): boolean {
       const x = k ? KT.get(id(k)) : KT.list(`${name}:`)[0];
       if (!x) return false;
-      toast(`저장하지 않았습니다. ${x.why}`, "bad");
+      told = `저장하지 않았습니다. ${x.why}`;
+      toast(told, "bad");
       const at = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document;
       at.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return true;

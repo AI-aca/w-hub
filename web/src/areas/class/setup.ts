@@ -149,7 +149,7 @@ async function removeClass(app: App, cur: Record<string, unknown>, close: () => 
 
 type SetupLong = ReturnType<typeof setupLong>;
 /** 창의 글 칸 한도(서버 setup.ts · cells.ts 와 같음) */
-const setupLong = () => longCells("setup", { name: ["이름은", 60], short: ["약어는", 10], emoji: ["그림 글자는", 4], rank_grp: ["석차 묶음은", 20] });
+const setupLong = (kind: Kind) => longCells("setup", { name: ["이름은", kind === "class" || kind === "subject" ? 30 : 60], short: ["약어는", 10], emoji: ["그림 글자는", 4], rank_grp: ["석차 묶음은", 20] });
 /** 석차 묶음 고르기: 이 과정에 이미 있는 묶음에서 고르고, 새 이름은 '새 묶음 만들기'를 골랐을 때만 쓴다(오타로 다른 묶음이 되지 않게 — 총괄 12-25) */
 function rankPick(f: Record<string, unknown>, st: { newGrp: boolean }, L: SetupLong, redraw: () => void): TemplateResult {
   const cur = String(f.rank_grp ?? ""), gs = [...new Set([...classes(true).map((k) => k.rank_grp ?? ""), st.newGrp ? "" : cur].filter(Boolean))];
@@ -164,7 +164,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
   const f: Record<string, unknown> = { name: "", sort: 0, category: "수학", emoji: "", starts_on: "", ends_on: "", active: true, ...(kind === "class" ? { homeroom_staff_id: "", short: "", cap: 20, rank_grp: "" } : {}), ...(cur ?? {}) };
   const inp = (k: string, label: string, type = "text", redraw?: () => void, why = "") => html`<label class="fld"><span>${label}</span><input type=${type} .value=${String(f[k] ?? "")}
     aria-invalid=${why ? "true" : "false"} aria-describedby=${why ? "set-bad" : nothing} @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; redraw?.(); }}>${why ? html`<span class="note bad" id="set-bad" role="alert">${why}</span>` : nothing}</label>`;
-  const L = setupLong();
+  const L = setupLong(kind);
   /** 한도가 있는 글 칸 */
   const txt = (k: "name" | "short" | "emoji", label: string, redraw: () => void) => html`<label class="fld"><span>${label}</span><input type="text" .value=${live(String(f[k] ?? ""))} aria-invalid=${L.bad(k)}
     @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; L.input(k, String(f[k]), redraw); }}>${L.why(k)}</label>`;

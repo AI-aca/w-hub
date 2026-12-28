@@ -86,7 +86,7 @@ export default [
       const kind = str(body.kind, 10);
       const id = numOpt(body.id, "항목");
       const remove = body.remove === true;
-      const name = strIn(body.name, 60, "이름은");
+      const name = strIn(body.name, kind === "class" || kind === "subject" ? 30 : 60, "이름은"); // DB 칸 한도와 같게(과목 · 반 30자 — setupCell 도 같음)
       const sort = body.sort == null || body.sort === "" ? 0 : numMsg(body.sort, "순서가 올바르지 않습니다.", -1000000);
       if (sort > 1000000) fail("순서가 올바르지 않습니다."); // int 칸 넘침(500) 대신 400 — setupCell 과 같은 범위(검수 PR #90 중간-1)
       const active = body.active !== false;

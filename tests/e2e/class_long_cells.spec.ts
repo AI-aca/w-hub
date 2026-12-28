@@ -45,6 +45,7 @@ async function dialogCells(page: Page, at: Page | Locator, cells: Cell[], save: 
   await shot(page, name);
   for (const c of cells) { await paste(page, c.box, "가".repeat(c.max)); await expect(c.box).not.toHaveAttribute("aria-invalid", "true"); }
   await expect(why(at)).toHaveCount(0);
+  await expect(failShown(page).filter({ hasText: "저장하지 않았습니다" }), "줄이면 앞의 빨간 알림도 접힘").toHaveCount(0);
   await save();
   await expect.poll(() => sent.n, { message: `${name}: 줄이면 보냄`, ...long }).toBeGreaterThan(0);
 }
@@ -61,6 +62,7 @@ async function autoCell(page: Page, box: Locator, what: string, max: number, nam
   await expect(why(page)).toHaveCount(0, long);
   await expect(box).not.toHaveAttribute("aria-invalid", "true");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", long);
+  await expect(failShown(page).filter({ hasText: `${num(max)}자까지입니다` }), "저장되면 앞의 빨간 알림도 접힘").toHaveCount(0);
   return fit;
 }
 
@@ -144,11 +146,11 @@ test("시간표: 칸 메모 200자 · 회차 주차 30자와 메모 300자 · �
   await expect(d).toHaveCount(0, long);
 });
 
-test("설정: 과목 이름 60자와 그림 글자 4자 · 반 약어 10자와 석차 묶음 20자 · 리포트 기간 이름 30자", async ({ page }) => {
+test("설정: 과목 이름 30자와 그림 글자 4자 · 반 약어 10자와 석차 묶음 20자 · 리포트 기간 이름 30자", async ({ page }) => {
   await open(page, "setup");
   await page.locator("tr").filter({ hasText: "가상대수" }).getByRole("button", { name: /고치기/ }).click(long);
   let d = page.locator("dialog[open]").last();
-  await dialogCells(page, d, [{ box: d.locator("label", { hasText: "이름" }).locator("input"), what: "이름은", max: 60 }, { box: d.locator("label", { hasText: "이모지" }).locator("input"), what: "그림 글자는", max: 4 }],
+  await dialogCells(page, d, [{ box: d.locator("label", { hasText: "이름" }).locator("input"), what: "이름은", max: 30 }, { box: d.locator("label", { hasText: "이모지" }).locator("input"), what: "그림 글자는", max: 4 }],
     () => d.getByRole("button", { name: "저장" }).click(), "setupCell", "과목");
   await expect(page.locator("dialog[open]")).toHaveCount(0, long);
   await page.locator("tr").filter({ hasText: "가상긴글반" }).getByRole("button", { name: /고치기/ }).click(long);
