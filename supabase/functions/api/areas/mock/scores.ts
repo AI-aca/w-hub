@@ -58,7 +58,8 @@ async function put(tx: Tx, e: Exam, attId: number, itemId: number, before: numbe
   await tx`insert into assess.attempt_log (assessment_id, attempt_id, item_id, field, before, after, email)
            values (${e.id}, ${attId}, ${itemId}, ${field}, ${tx.json(before as never)}, ${tx.json(v as never)}, ${by})`;
 }
-/** 지금 과목 변경 번호(저장한 사람 화면이 자기 저장을 '다른 사람 입력'으로 알지 않게 돌려준다) */
+/** 지금 과목 변경 번호(저장한 사람 화면이 자기 저장을 '다른 사람 입력'으로 알지 않게 돌려준다). 저장의 답에는 그 저장이 올린 과목만 싣는다 —
+ *  다른 분이 올린 번호까지 주면 화면이 그것도 제 것으로 따라가 그분의 값을 받지 않는다 */
 async function revsOf(tx: Tx, examId: number) {
   const r = await tx`select key, rev from assess.sections where assessment_id = ${examId}`;
   const g = (k: string) => Number(r.find((x) => x.key === k)?.rev ?? 0);
@@ -81,7 +82,7 @@ export default [
       const before = await cur(tx, t.id, it.id); // 응시 줄을 잠근 뒤 읽음(위 attemptOf) — 같은 칸 동시 저장은 하나만 통과
       const from = body.from == null || body.from === "" ? null : Number(body.from);
       const v = (c as { v: number | null }).v;
-      if (same(before, v)) return { ok: true, value: v, revs: await revsOf(tx, e.id) }; // 이미 그 값(다시 보내기·같은 값 동시 저장)
+      if (same(before, v)) return { ok: true, value: v }; // 이미 그 값(다시 보내기·같은 값 동시 저장)
       // 서버 바탕 4 — S4: soft = true 면 충돌을 오류 대신 HTTP 200 { conflict: true, value(지금 값), by·by_name·at(누가·언제) } 로(내신 칸 저장과 같은 모양, 충돌 창용).
       //   soft 를 안 보내면 지금 화면 그대로 409 cell_conflict.
       if (!same(before, from) && body.soft === true) {
@@ -91,7 +92,7 @@ export default [
       }
       if (!same(before, from)) fail(`${t.label} ${it.no}번 칸을 그사이 다른 분이 ${before ?? "빈칸"}(으)로 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");
       await put(tx, e, t.id, it.id, before, v, me.email); await bump(tx, e.id, it.key, me.email);
-      return { ok: true, value: v, revs: await revsOf(tx, e.id) };
+      return { ok: true, value: v, revs: { [it.key]: (await revsOf(tx, e.id))[it.key] } };
     },
   }),
 
@@ -224,7 +225,7 @@ export default [
                            where id = ${t.id} returning ver`;
       await tx`insert into assess.attempt_log (assessment_id, attempt_id, field, after, email) values (${e.id}, ${t.id}, 'grade', ${tx.json(g as never)}, ${me.email})`;
       await bump(tx, e.id, "math", me.email);
-      return { ok: true, ver: r.ver, grade: g, revs: await revsOf(tx, e.id) };
+      return { ok: true, ver: r.ver, grade: g, revs: { math: (await revsOf(tx, e.id)).math } };
     },
   }),
 
