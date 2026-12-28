@@ -46,6 +46,7 @@ test("반 고치기: 서버 오류·끊김이면 실패 알림 · 창이 열린 
   await d.getByRole("button", { name: "저장" }).click();
   await expect(d).toHaveCount(0);
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  await expect(page.locator("#toasts .toast.bad:not(.out)"), "저장된 뒤에는 실패 알림이 남지 않음").toHaveCount(0);
   await page.reload();
   await expect(card(page).locator("tbody tr", { hasText: "가상걷기반" }).locator("td").nth(1)).toHaveText("걷1", { timeout: 15_000 });
 });
