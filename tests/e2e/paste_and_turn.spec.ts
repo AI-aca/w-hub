@@ -128,6 +128,7 @@ for (const ws of WS) test(`선택 목록을 고치고 바로 [사용]을 끄면 
 });
 
 test("저장이 느릴 때: [사용] 빠르게 두 번 · 두 과목 잇따라 · 같은 목록을 두 번 고침 · 단원 설명과 AI 대상 과목도 차례로 저장", async ({ page }) => {
+  await call("naesinSubjectSave", { center_id: S.c_weiz, name: "가상국어", layout: "basic", sort: 30 }); // 사용 중인 과목은 하나 이상이어야 하므로(서버 규칙) 둘을 꺼도 하나가 남게
   const list = await settings(page, "weiz"), sent = await slow(page, 1200, "naesinSubjectSave", "anaCodesSave", "anaCenterSave", "anaUnitNoteSave", "anaAiSubjectsSave");
   await use(page, "과학").click(); await use(page, "과학").click();
   await expect(use(page, "과학"), "누른 대로 보임").toBeChecked();
@@ -155,4 +156,27 @@ test("저장이 느릴 때: [사용] 빠르게 두 번 · 두 과목 잇따라 �
   await expect.poll(() => sent.filter((b) => b.action === "anaAiSubjectsSave").map((b) => [b.subject, b.on])).toEqual([["수학", !a0], ["과학", !b0]]);
   await page.waitForTimeout(2000);
   expect([await ai("수학").isChecked(), await ai("과학").isChecked()]).toEqual([!a0, !b0]);
+});
+
+test("기출 문항 입력: 30초 확인이 내 저장과 엇갈려도 '다른 분이 고친 내용' 글이 없음 · 정말 다른 곳에서 고치면 알리고 반영", async ({ page }) => {
+  await call("anaEnsure", key("weiz", 1, "기말"));
+  const at = key("weiz", 1, "기말"), SAID = "다른 분이 고친 내용을 반영했습니다", now = () => call("anaSheet", at);
+  const id = (await now()).paper.id;
+  await call("anaRowAdd", { id, values: { no: "1", content: "가상 처음", note: "" }, after_id: 0, client_key: "own-1" });
+  await openAs(page, OWNER, url("weiz", 1, "1-기말"), 60_000);
+  await expect(cell(page, 1)).toHaveValue("가상 처음", { timeout: 60_000 });
+  // 확인의 답(내 저장 앞의 판)을 붙잡아 두고, 그사이 내 저장을 끝낸 뒤 놓는다
+  let go = () => {}, held = 0; const gate = new Promise<void>((f) => { go = f; });
+  await page.route(API, async (r) => { if ((r.request().postDataJSON() as J)?.action !== "anaStamp" || held++) return r.fallback(); const res = await r.fetch(); await gate; return r.fulfill({ response: res }); });
+  await expect.poll(() => held, { timeout: 45_000 }).toBeGreaterThanOrEqual(1);
+  await cell(page, 1).fill("내가 고친 글"); await cell(page, 1).blur();
+  await expect.poll(async () => (await now()).questions[0].content).toBe("내가 고친 글");
+  await expect(page.getByText("저장 중…")).toHaveCount(0);
+  const again = page.waitForResponse((r) => (r.request().postDataJSON() as J)?.action === "anaSheet");
+  go(); await again; await page.waitForTimeout(2000);
+  await expect(toasts(page)).not.toContainText(SAID);
+  await expect(cell(page, 1)).toHaveValue("내가 고친 글");
+  await call("anaCell", { id, q_id: (await now()).questions[0].id, field: "note", value: "다른 곳에서 고침", from: "" });
+  await expect(cell(page, 1, "비고")).toHaveValue("다른 곳에서 고침", { timeout: 45_000 });
+  await expect(toasts(page)).toContainText(SAID);
 });

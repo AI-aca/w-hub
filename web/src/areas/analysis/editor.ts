@@ -48,7 +48,7 @@ export const E = {
 };
 let G = syncGuard();
 /** 줄을 바꾸는 저장(row_move.ts)도 같은 장치로 감싼다 */
-export const rowSaving = <T,>(app: App, fn: () => Promise<T>): Promise<T> => G.saving(fn, () => void openEditor(app, true));
+export const rowSaving = <T,>(app: App, fn: () => Promise<T>): Promise<T> => G.saving(fn, () => void openEditor(app, true, true));
 /** 화면이 연 시험. 고친 그 순간에 부른다(기다린 뒤에는 부르지 않음). onPaper = 그 시험을 아직 보고 있는가 */
 export const paperHere = (): PaperAt => ({ ...E.at!, id: E.paper?.id ?? 0 }), onPaper = (at: PaperAt): boolean => E.key === at.key;
 /** 칸 열쇠의 앞: 아직 만들지 않은 시험은 고른 값으로(모두 0 이면 새 시험끼리 쓰던 글이 섞인다 — 틀112) */
@@ -61,7 +61,7 @@ interface Q extends Held { app: App; qid: number; field: AnyField; before: strin
 const put = async (q: Q): Promise<unknown> => {
   const body: Record<string, unknown> = { ws: q.ws, id: q.exam, field: q.field, value: q.raw, from: q.before };
   if (q.qid) body.q_id = q.qid;
-  const r = await G.saving(() => api<CellRes>("anaCell", body), () => void openEditor(q.app, true));
+  const r = await G.saving(() => api<CellRes>("anaCell", body), () => void openEditor(q.app, true, true));
   if (r.conflict) throw new Conflict(r);
   D.saved(q.key, q.raw);
   if ((E.paper?.id ?? 0) === q.exam) {
@@ -202,7 +202,18 @@ export function applySheetRes(r: { layout?: string; level?: string; paper: Paper
   }
 }
 
-export async function openEditor(app: App, keep = false): Promise<void> {
+/** 받은 시험에 화면과 다른 것이 있는가 = 다른 분이 고친 것(내가 저장한 것은 이미 화면에 있다. 보내는 중이거나 보관한 내 칸은 빼고 본다).
+ *  판 번호만 보고 알리면, 30초 확인이 내 저장과 엇갈렸을 때 내 저장을 다른 분이 고쳤다고 알렸다 */
+function othersIn(r: { paper: PaperRow | null; questions: SheetQ[] }): boolean {
+  const held = (id: number, f: AnyField): boolean => { const k = cKey(id, f); return PQ.has(k) || !!PQ.current(k); };
+  const mine = E.rows.filter((x) => x.id);
+  if ((E.paper?.id ?? 0) !== (r.paper?.id ?? 0) || mine.map((x) => x.id).join() !== r.questions.map((x) => x.id).join()) return true;
+  return r.questions.some((q, i) => ROW_FIELDS.some((f) => String(q[f] ?? "") !== String(mine[i][f] ?? "") && !held(q.id, f)))
+    || (["author", "comment", "memo"] as const).some((f) => (r.paper?.[f] ?? "") !== (E.paper?.[f] ?? "") && !held(0, f));
+}
+
+/** tell = 다른 분이 고친 것이 있으면 알린다(30초 확인 · 내 저장이 끝난 뒤 미뤄 둔 받기) */
+export async function openEditor(app: App, keep = false, tell = false): Promise<void> {
   const key = keyStr();
   if (!key) return;
   const t = G.begin();
@@ -216,8 +227,10 @@ export async function openEditor(app: App, keep = false): Promise<void> {
     if (E.key !== key) return;
     const f = t.fresh(keep && !E.loading);
     if (f === "stale") return;
-    if (f === "later") { void openEditor(app, true); return; }
+    if (f === "later") { void openEditor(app, true, tell); return; }
+    const others = tell && othersIn(r);
     applySheetRes(r);
+    if (others && !asking()) toast("다른 분이 고친 내용을 반영했습니다.");
     E.backup = r.paper ? null : r.backup ?? null;
     E.loading = false; E.err = "";
     watchStamp(app, key);
@@ -238,8 +251,7 @@ function watchStamp(app: App, key: string): void {
     const r = await api<{ exists: boolean; id?: number; ver: number }>("anaStamp", keyArgs());
     if (E.key !== key) return false;
     if (r.ver === E.ver && (r.id ?? 0) === (E.paper?.id ?? 0)) return true;
-    await openEditor(app, true);
-    if (!asking()) toast("다른 분이 고친 내용을 반영했습니다.");
+    await openEditor(app, true, true);
     return true;
   });
 }
@@ -327,7 +339,7 @@ async function addRow(app: App, row: SheetQ, above: SheetQ[], paper: Promise<num
     if (at.tok !== token.get()) throw new Error("로그인이 바뀌어 새 줄을 저장하지 못했습니다.");
     const values: Record<string, string> = {};
     for (const f of ROW_FIELDS) values[f] = String(row[f] ?? "").trim();
-    const r = await G.saving(() => api<{ row: SheetQ; order: number[]; ver: number; prev_ver?: number; exists?: boolean }>("anaRowAdd", { ws: at.ws, id, values, after_id: afterOf(row, E.rows, above), client_key: row.ck }), () => void openEditor(app, true));
+    const r = await G.saving(() => api<{ row: SheetQ; order: number[]; ver: number; prev_ver?: number; exists?: boolean }>("anaRowAdd", { ws: at.ws, id, values, after_id: afterOf(row, E.rows, above), client_key: row.ck }), () => void openEditor(app, true, true));
     if (onPaper(at)) E.ver = myNextVer(E.ver, r.ver, r.prev_ver);
     madeAs(row, r.row.id); rowWhy.delete(row);
     const pos = E.rows.indexOf(row);
@@ -366,7 +378,7 @@ export async function deleteRow(app: App, idx: number, again = false): Promise<v
   if (!(await ask("줄 삭제", `${again ? "그사이 다른 분이 이 줄을 고쳤습니다. 지금 내용을 확인해 주세요. " : ""}${idx + 1}번째 줄(번호 ${row.no || "-"})을 삭제할까요? 삭제한 줄은 [바뀐 내역]에서 되살릴 수 있습니다.`, "삭제")) || !onPaper(at)) return; // 묻는 사이 다른 시험으로 옮김
   let clash = -1; const pid = E.paper!.id; E.pend++; app.redraw();
   try {
-    const r = await G.saving(() => api<CellRes>("anaRowDelete", { ws: at.ws, id: pid, q_id: row.id, from: Object.fromEntries(ROW_FIELDS.map((f) => [f, String(row[f] ?? "")])) }), () => void openEditor(app, true));
+    const r = await G.saving(() => api<CellRes>("anaRowDelete", { ws: at.ws, id: pid, q_id: row.id, from: Object.fromEntries(ROW_FIELDS.map((f) => [f, String(row[f] ?? "")])) }), () => void openEditor(app, true, true));
     if (!onPaper(at)) return void loadList(app, true, false);
     if (r.conflict && r.row) { clash = E.rows.findIndex((x) => x.id === row.id); if (clash >= 0) E.rows[clash] = { ...E.rows[clash], ...r.row }; return; }
     E.ver = myNextVer(E.ver, r.ver, r.prev_ver); QK.forget(`${pid}:${row.id}:`);
