@@ -558,6 +558,8 @@ test("낮음 8·중간 1 실전특강 설정: 과정을 바꾸면 앞 과정에�
   // 과정 둘로 옮기며 기준 읽기를 실패시킴: 앞 과정에서 고친 칸(37)·[저장]이 남지 않고 까닭 + [다시 시도]
   h.failAll.add("rulesGet");
   await go(page, `#/${N.wsA}/class/${t2}/rules`);
+  // 고친 채 저장하지 않았으니 옮기기 전에 묻는다(총괄 결정 12-29, 틀127) → 버리고 옮김
+  await page.getByRole("dialog", { name: "화면을 옮길까요?" }).getByRole("button", { name: "버리고 옮기기" }).click();
   await expect(here(page)).toContainText("가상 서버 오류", { timeout: 10_000 });
   await expect(save).toHaveCount(0);
   expect(await has37(), "앞 과정에서 고친 칸이 새 과정 화면에 남지 않음").toBe(false);
