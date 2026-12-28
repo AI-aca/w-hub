@@ -215,15 +215,16 @@ test("온라인 진단 설정(작업공간 B): 학년 빈 이름 · 학급 빈 �
 });
 
 // 머리말이 [문자 복사]에 따라오는지는 admission_yonsei.spec.ts '작업공간 B 문자 복사'가 본다
-test("지원·합격 설정(작업공간 B): 문자 머리말 41자 → 40자에서 막힘 · 저장 → 새로 고쳐도 남음", async ({ page }) => {
+test("지원·합격 설정(작업공간 B): 문자 머리말 41자 → 자르지 않고 알림 · 줄이면 저장 → 새로 고쳐도 남음", async ({ page }) => {
   await owner(page);
   await page.goto("/#/yonsei/apply/settings");
   const h = page.getByLabel("문자 머리말");
   await expect(h).toBeEnabled({ timeout: 30_000 });
   const orig = await h.inputValue();
   await h.fill("가".repeat(41));
-  await expect(h).toHaveValue("가".repeat(40));
-  note("문자 머리말 41자", "가×41", "칸에 남은 글자 40자");
+  await expect(page.locator("#toasts")).toContainText("문자 머리말: 40자까지입니다(지금 41자)");
+  await expect(h).toHaveValue("가".repeat(41));
+  note("문자 머리말 41자", "가×41", "칸에 41자가 남고 알림");
   await h.fill("가상 머리말");
   await page.getByRole("button", { name: "저장", exact: true }).first().click();
   note("문자 머리말 저장", "가상 머리말", await seen(page));

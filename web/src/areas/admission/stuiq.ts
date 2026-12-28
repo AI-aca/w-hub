@@ -127,7 +127,7 @@ function practice(): TemplateResult {
         <div class="iq-sec"><b>출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
         ${q.tailQuestions.length ? html`<div class="iq-sec"><b>꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${tailText(t)}</li>`)}</ul></div>` : nothing}
         <div class="iq-sec iq-ans"><b>내 답</b>
-          ${answerField(q.title, html`<textarea ${grow()} ${annotSync(segsOf([draft(q.title)], "", false)[0], layoutAnnots(draft(q.title), annotsOf(q.title)).shown)} class="ps-ta" maxlength="20000" aria-label="내 답" .value=${live(draft(q.title))}
+          ${answerField(q.title, html`<textarea ${grow()} ${annotSync(segsOf([draft(q.title)], "", false)[0], layoutAnnots(draft(q.title), annotsOf(q.title)).shown)} class="ps-ta" data-max="20000" aria-label="내 답" .value=${live(draft(q.title))}
             placeholder="해당 질문에 대한 면접 답을 쓰십시오… (질문 탭을 이동해도 내용은 임시 유지되지만, 반드시 [답 저장]을 눌러야 최종 서버에 저장됩니다.)"
             @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (v === orig(q.title)) delete Q.drafts[q.title]; else Q.drafts[q.title] = v; redraw(); }}></textarea>`)}</div>
       </div></div>

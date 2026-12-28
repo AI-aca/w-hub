@@ -10,7 +10,7 @@ import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { resendOf } from "../../lib/resend.ts";
-import { fail } from "../../lib/util.ts";
+import { fail, strIn } from "../../lib/util.ts";
 import { AREA } from "../../lib/admission_scope.ts";
 import { mustBeOpen } from "../../lib/admission_essaysave.ts";
 import { basisOf, type IqKind, type IqQuestion, kindOf, questionTitle } from "../../lib/admission_interview.ts";
@@ -62,7 +62,7 @@ export default [
       mustBeOpen(c, "선생님", "iq");
       const color = COLORS.includes(b.color as never) ? String(b.color) : fail("색을 고르세요.");
       if (b.memo != null && typeof b.memo !== "string") fail("메모의 모양이 맞지 않습니다.");
-      const memo = String(b.memo ?? "").slice(0, 2000);
+      const memo = strIn(b.memo, 2000, "메모는");
       if (b.id != null) {
         const id = idIn(b.id), ver = verIn(b.ver);
         const [r] = await tx`update admission.interview_annotations set color = ${color}, memo = ${memo}, ver = ver + 1, updated_by = ${me.email}, updated_at = now()

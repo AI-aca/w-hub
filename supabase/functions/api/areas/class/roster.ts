@@ -1,7 +1,7 @@
 // 수업: 수강생(과정 × 학생) — 반 배정, 반편성 점수(대수·기하·조합 → 총점 자동)
 // 수강 추가·반 이동·수강 빼기는 바뀐 내역을 남긴다(lib/class_log.ts — 학생 화면 '바뀐 내역'과 rosterHistory 가 읽음).
 import type { Tx } from "../../lib/db.ts";
-import { classNameOf, enrollHistory, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
+import { classNameOf, enrollHistory, enrollAddLogs, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, sameVer } from "../../lib/scope.ts";
 import { sameNames } from "../../lib/same_name.ts";
@@ -37,6 +37,9 @@ async function courseName(tx: Tx, id: number): Promise<string> {
   const [c] = await tx`select name from class.courses where id = ${id}`;
   return c ? String(c.name) : "";
 }
+
+/** [학생 넣기] 한 번에 넣는 수 */
+const ADD_MAX = 1000;
 
 async function roster(tx: Tx, courseId: number) {
   const rows = await tx`
@@ -185,18 +188,17 @@ export default [
     name: "rosterAdd", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const cid = await courseOf(tx, ws, body.course_id);
-      const ids = (Array.isArray(body.student_ids) ? body.student_ids : []).slice(0, 200).map((x) => uuidIn(x, "학생"));
+      // 한 번에 ADD_MAX 명까지. 넘은 학생은 말없이 버리지 않고 rest 로 알려 화면이 고른 표시를 남긴다(틀107)
+      const all = [...new Set((Array.isArray(body.student_ids) ? body.student_ids : []).map((x) => uuidIn(x, "학생")))], ids = all.slice(0, ADD_MAX);
       if (!ids.length) fail("학생을 고르세요.");
       await liveStudents(tx, ws, ids); // 이 작업공간 학생 + 보관한 학생은 막음(줄 잠금 — 보관과 차례를 정함)
       const added = await tx`insert into class.enrollments (course_id, student_id, updated_by)
                select ${cid}, unnest(${ids}::uuid[]), ${me.email} on conflict do nothing returning student_id::text as sid`;
       // 바뀐 내역: 실제로 들어간 학생마다 한 줄(이미 있던 학생은 남기지 않음). 과정 이름은 그때 이름
       const course = await courseName(tx, cid);
-      for (const a of added) {
-        await enrollLog(tx, me.email, ws, { what: "수강 추가", course_id: cid, course, student_id: a.sid as string, changes: { 과정: ["", course] } });
-      }
+      await enrollAddLogs(tx, me.email, ws, cid, course, added.map((a) => a.sid as string));
       await logChanges(tx, ws, me.email, added.map((a): Change => ({ course_id: cid, target: "roster", kind: "add", field: "", student_id: a.sid as string, before: null, after: course, label: course })));
-      return await roster(tx, cid);
+      return { ...(await roster(tx, cid)), added: added.length, rest: all.slice(ADD_MAX) };
     },
   }),
 

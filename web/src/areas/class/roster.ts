@@ -130,7 +130,7 @@ export function pasteNames(text: string): { name: string; no: number | null }[] 
  *  서버는 그대로(rosterCandidates 를 이름마다 하나씩 차례로 — 한꺼번에 쏟지 않음, 총괄 12-23). 명부에 없는 학생은 [학생 등록] 창으로 만들고, 만든 학생은 골라진 채 목록에 보인다 */
 function addDialog(app: App): void {
   const st = { q: "", rows: [] as Cand[], pick: new Set<string>(), busy: false,
-    paste: "", finding: false, done: 0, total: 0, miss: [] as string[], dup: [] as { name: string; n: number }[], dupIds: new Set<string>(), found: 0 };
+    paste: "", finding: false, done: 0, total: 0, miss: [] as string[], dup: [] as { name: string; n: number }[], dupIds: new Set<string>(), found: 0, left: "" };
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
   const search = async (redraw: () => void) => {
     try { st.rows = (await api<{ rows: Cand[] }>("rosterCandidates", { course_id: S.courseId, q: st.q })).rows; } catch (e) { toast(errMsg(e), "bad"); }
@@ -176,12 +176,20 @@ function addDialog(app: App): void {
     <div style="max-height:320px;overflow:auto">${st.rows.length ? st.rows.map((r) => html`<label class="item"><input type="checkbox" .checked=${st.pick.has(r.id)}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.pick.add(r.id); else st.pick.delete(r.id); redraw(); }}>
       ${withTag(r.name, noTag(r))}${st.dupIds.has(r.id) ? html` <span class="chip warn">같은 이름</span>` : nothing}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 위 [명부에 새 학생 등록]으로 넣으세요.</div>`}</div>
-  </div><div class="df"><span class="note">${st.pick.size}명 고름</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
+  </div><div class="df"><span class="note">${st.pick.size}명 고름</span>${st.left ? html`<span class="note bad" role="status" data-testid="add-left">${st.left}</span>` : nothing}<div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${!st.pick.size || st.busy || st.finding} @click=${async () => {
       st.busy = true; redraw();
       try {
-        setRoster(await saveOnce(app, "roster", () => api<Rosters>("rosterAdd", { course_id: S.courseId, student_ids: [...st.pick] })));
-        toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); app.redraw();
+        const r = await saveOnce(app, "roster", () => api<Rosters & { added?: number }>("rosterAdd", { course_id: S.courseId, student_ids: [...st.pick] }));
+        setRoster(r);
+        // 고른 수가 아니라 서버가 넣은 수로 말한다. 명단에 없는 학생(한 번에 넣는 수를 넘음)은 고른 표시를 남긴다(틀107)
+        const inn = new Set(r.rows.map((x) => x.student_id)), left = [...st.pick].filter((x) => !inn.has(x)), n = r.added ?? st.pick.size - left.length;
+        const had = st.pick.size - left.length - n, more = had > 0 ? ` ${had}명은 이미 들어 있었습니다.` : "";
+        st.busy = false; app.redraw();
+        if (!left.length) { toast(`${n}명을 넣었습니다.${more}`, "ok"); close(); return; }
+        st.pick = new Set(left); st.rows = st.rows.filter((x) => !inn.has(x.id));
+        st.left = `${n}명을 넣었습니다.${more} ${left.length}명은 아직 들어가지 않았습니다 — 고른 표시를 남겨 두었으니 [넣기]를 한 번 더 눌러 주세요.`;
+        toast(st.left, "warn"); redraw();
       } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
     }}>넣기</button></div>`, { leave: savingLeave(() => st.busy || st.finding), lock: () => st.busy });
   void search(d.redraw);
