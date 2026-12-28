@@ -439,12 +439,12 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
   await shot(page, "09_좁은화면_일괄");
 });
 
-test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연락처 빼고·기록 남김) → .xlsx 시트 10개", async ({ page }) => {
+test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연락처가 들어 있음·기록 남김) → .xlsx 시트 10개", async ({ page }) => {
   await open(page, "bk-ad@test.kr", "/#/weiz/apply/settings"); // 입시 전체 백업은 지원·합격 설정(항목 117)
   const btn = page.getByRole("button", { name: "엑셀로 내보내기" });
   await btn.click();
   const d = dlg(page, "엑셀로 내보내기");
-  await expect(d).toContainText("연락처는 넣지 않음");
+  await expect(d).toContainText("연락처(학생 · 학부모)가 들어 있는 파일입니다");
   await expect(d).toContainText("기록");
   await clean(page, "백업 확인 창");
   await shot(page, "q6_10_백업_확인");
@@ -452,7 +452,7 @@ test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연�
   expect(dl.suggestedFilename()).toMatch(/^입시_백업_\d{8}\.xlsx$/);
   const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path())));
   expect(sheets.map((s) => s.name)).toEqual(["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "모의면접 일정", "생기부 파일", "진단", "자소서 문항 설정"]);
-  expect(sheets[0].rows[0]).not.toContain("연락처");
+  expect(sheets[0].rows[0].slice(3, 5)).toEqual(["학생 연락처", "학부모 연락처"]);
   expect(sheets[0].rows.length, "학생 줄").toBeGreaterThan(1);
   // 칸 너비(공용 xlsx.ts): 가장 넓은 값에 맞춰 8 ~ 50. 압축하지 않는 zip 이라 첫 <cols> 가 첫 시트(학생) 것
   const raw = readFileSync(await dl.path()).toString("utf8");
@@ -466,7 +466,7 @@ test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연�
   expect(raw).toContain('<font><b/><sz val="11"/>');
   const w = new Map([...cols.matchAll(/<col min="(\d+)"[^>]*width="(\d+)"/g)].map((m) => [Number(m[1]), Number(m[2])]));
   expect(w.size, "학생 시트 칸마다 너비").toBe((sheets[0].rows[0] as unknown[]).length);
-  expect(w.get(8), "'영재학교 지원학교' 머리 글자가 잘리지 않음(한글 2 · 빈칸 1 + 여유 2)").toBeGreaterThanOrEqual(19);
+  expect(w.get(10), "'영재학교 지원학교' 머리 글자가 잘리지 않음(한글 2 · 빈칸 1 + 여유 2)").toBeGreaterThanOrEqual(19);
   expect(Math.min(...w.values())).toBeGreaterThanOrEqual(8);
   expect(Math.max(...w.values())).toBeLessThanOrEqual(50);
 });

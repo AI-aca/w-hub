@@ -445,7 +445,7 @@ Deno.test({ name: "영재학교 지원 학생 자소서(항목 116): 영재만 �
   const sheet = (n: string) => (b.sheets as J[]).find((x) => x.name === n)!.rows as unknown[][];
   ok(sheet("자소서").some((x) => x[0] === "가상자영" && x[2] === GIFT), "백업 자소서에 영재학교 글");
   ok(sheet("첨삭").some((x) => x[0] === "가상자영" && x[2] === GIFT), "백업 첨삭에 영재학교 첨삭");
-  ok(sheet("학생").some((x) => x[0] === "가상자영" && x[7] === GIFT && x[8] === SCH), "백업 학생 줄: 영재학교·과학고 지원학교 칸");
+  ok(sheet("학생").some((x) => x[0] === "가상자영" && x[9] === GIFT && x[10] === SCH), "백업 학생 줄: 영재학교·과학고 지원학교 칸");
   // 지금 지원학교가 아닌 학교 이름(검수 Tz4 낮음 1 — 화면을 열어 둔 사이 지원학교가 바뀜): 첫 학교로 바꿔 치지 않고 409 · 아무것도 바뀌지 않음
   const GONE = "지원학교가 바뀌었습니다. 다시 불러온 뒤 해 주세요.";
   const gone = (x: { status: number; json: J }, what: string) => eq([x.status, x.json.code, x.json.error], [409, "conflict", GONE], what);
