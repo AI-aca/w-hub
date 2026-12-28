@@ -32,7 +32,7 @@ async function hold(p: Page, action: string) {
 }
 
 /** 누른 뒤 기다리지 않고 학생 · 반편성으로 옮겨 메모를 쓰고, 쓰는 중에 답이 온다 → 그대로 있어야 함 */
-async function leaveAndType(p: Page, i: number, h: Awaited<ReturnType<typeof hold>>, said: RegExp, name: string) {
+async function leaveAndType(p: Page, i: number, h: Awaited<ReturnType<typeof hold>>, said: RegExp, name: string, then = "") {
   await h.done;
   await to(p, roster());
   const move = p.getByRole("dialog", { name: "화면을 옮길까요?" }).getByRole("button", { name: "옮기기" }), box = memo(p, i);
@@ -41,7 +41,10 @@ async function leaveAndType(p: Page, i: number, h: Awaited<ReturnType<typeof hol
   await expect(box).toBeVisible();
   await box.click(); await p.keyboard.type("앞에 쓴 글 ");
   await shot(p, `${name}_a_답이_오기_전`);
+  // 답 뒤에 목록을 다시 받는 일(then)은 그 답까지 기다린다 — 전에는 그 목록을 받은 뒤에 끌려갔다(느린 PC 에서 0.7초만 보면 놓침)
+  const more = then ? p.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes(`"action":"${then}"`), { timeout: 60_000 }) : null;
   h.free();
+  await more;
   await expect(p.locator("#toasts")).toContainText(said);
   await p.waitForTimeout(700); // 답 뒤에 이어지는 다시 받기 · 옮김까지
   await p.keyboard.type("뒤에 이어 쓴 글");
@@ -82,7 +85,7 @@ test("109 새 시험 만들기: 답을 기다리지 않고 옮겨 쓰던 메모�
   await page.getByRole("button", { name: "새 시험 만들기" }).click();
   const h = await hold(page, "mockCreate");
   await page.getByRole("dialog", { name: "새 시험 만들기" }).getByRole("button", { name: "만들기", exact: true }).click();
-  await leaveAndType(page, 0, h, /시험을 만들었습니다/, "109_1_새_시험");
+  await leaveAndType(page, 0, h, /시험을 만들었습니다/, "109_1_새_시험", "mockList");
 });
 
 test("109 시험 삭제: 답을 기다리지 않고 옮겨 쓰던 메모가 그대로", async ({ page }) => {
@@ -90,7 +93,7 @@ test("109 시험 삭제: 답을 기다리지 않고 옮겨 쓰던 메모가 그�
   const h = await hold(page, "mockDelete");
   await page.locator(".mk-danger").getByRole("button", { name: "시험 삭제" }).click();
   await page.getByRole("dialog", { name: "시험 삭제" }).getByRole("button", { name: "삭제", exact: true }).click();
-  await leaveAndType(page, 1, h, /시험을 삭제했습니다/, "109_2_시험_삭제");
+  await leaveAndType(page, 1, h, /시험을 삭제했습니다/, "109_2_시험_삭제", "mockList");
 });
 
 test("109 주차 한꺼번에 만들기: 답을 기다리지 않고 옮겨 쓰던 메모가 그대로", async ({ page }) => {
