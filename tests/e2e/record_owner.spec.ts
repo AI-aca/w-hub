@@ -210,6 +210,36 @@ test("작업공간 B: 같은 규칙", async ({ page }) => {
   await shot(page, "21_작업공간B");
 });
 
+/** 학생 화면의 지난 점수 표: 목록처럼 점수 칸에는 점수만, 표시는 옆 '확인' 칸에(없으면 '-'). want = 위 줄부터 '확인' 칸 글 */
+async function history(page: Page, card: string, want: string[], name: string) {
+  const root = page.getByLabel(card, { exact: true }), tr = root.locator("tbody tr");
+  await expect(tr).toHaveCount(want.length, { timeout: 30_000 });
+  for (const w of [1707, 1280]) {
+    await page.setViewportSize({ width: w, height: 897 });
+    if (!BEFORE) for (const [i, x] of want.entries()) await checkCol(page, tr.nth(i), "점수", x, root);
+    await root.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await shot(page, `${name}_${w}`);
+  }
+}
+
+test("학생 화면 진단 기록: 점수 칸에는 점수만 · 표시는 '확인' 칸에(작업공간 A)", async ({ page }) => {
+  // 생기부 파일과 이어지지 않은 지난 진단 하나 — 표시가 없는 줄
+  sql(`insert into admission.diagnoses (student_id, engine, stage, total, gate_status, extracted_json, scores_json, model, created_by, created_by_role, created_at)
+      select student_id, engine, stage, total - 12, gate_status, extracted_json, scores_json, model, created_by, created_by_role, created_at - interval '40 days' from admission.diagnoses where student_id = '${S[OLD]}'`);
+  await open(page, `/#/weiz/record/${S[OLD]}`);
+  await history(page, "진단 기록", ["확인 필요", "-"], "41_진단기록_A");
+});
+
+test("학생 화면 점수 기록: 점수 칸에는 점수만 · 표시는 '확인' 칸에(작업공간 B)", async ({ page, request }) => {
+  const [file] = (await call(request, "admStudent", { student_id: S[FO] }, "yonsei")).files as J[];
+  for (const [en, record_file_id] of [["A", null], ["B", null], ["A", file.id], ["B", file.id]]) {
+    const g = { "2-1": "A", "2-2": "A", "3-1": en };
+    await call(request, "admForeignSave", { student_id: S[FO], record_file_id, basis: { englishGrades: g, koreanGrades: { "3-1": "A" }, socialGrades: { "3-1": "A" }, attendance: {}, schoolViolence: "" } }, "yonsei");
+  }
+  await open(page, `/#/yonsei/record/${S[FO]}`);
+  await history(page, "점수 기록", ["확인 필요 주의", "확인 필요", "주의", "-"], "42_점수기록_B");
+});
+
 test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서도 멈춤 → 등록한 학교 이름이 보임 → 맞음 한 번에 풀림", async ({ page, request }) => {
   test.setTimeout(240_000);
   await open(page, "/#/weiz/record/bulk");
