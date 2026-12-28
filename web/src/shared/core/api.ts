@@ -32,6 +32,9 @@ export const setForbiddenHandler = (h: Handler) => { onForbidden = h; };
  *  저장이 하나라도 끝난 뒤에 부른 읽기는 그 전에 시작한 같은 읽기에 합치지 않는다 — 저장 전에 시작한 읽기의 답은 그 저장을 담지 못한다
  *  (예: 1지망·2지망을 잇달아 고르면 2지망 저장 뒤의 다시 읽기가 1지망 뒤에 시작한 읽기에 합쳐져 2지망이 빠진 판단을 받았다 — CI 4ac2f2d weekly_c 흔들림) */
 const inFlight = new Map<string, { p: Promise<unknown>; gen: number }>();
+/** 합치지 않는 요청: 파일을 올릴 자리를 묻는 것(admUploadUrl · admExUploadUrl · admMatUploadUrl · bankMediaUploadUrl …).
+ *  파일마다 새 자리를 받아야 하는데 보내는 내용은 크기뿐이라, 크기가 똑같은 두 파일을 함께 올리면 한 자리를 나눠 받아 한 파일이 저장되지 않는다(틀118) */
+const EACH = /UploadUrl$/;
 /** 끝난 저장(읽기 아닌 동작) 수 — 성공·실패 모두(실패해도 서버에서 일부 바뀌었을 수 있음) */
 let savesDone = 0;
 /** 끝난 저장 수 — 받아 둔 목록이 그 뒤로 낡았는지 보는 데 쓴다(shell/fresh.ts) */
@@ -39,7 +42,7 @@ export const saveCount = (): number => savesDone;
 
 export function api<T = Record<string, unknown>>(action: string, body: Record<string, unknown> = {}): Promise<T> {
   let key = "";
-  try { key = JSON.stringify([action, currentWs(), body]); } catch { /* 글로 못 바꾸는 값(파일 등)은 합치지 않는다 */ }
+  try { if (!EACH.test(action)) key = JSON.stringify([action, currentWs(), body]); } catch { /* 글로 못 바꾸는 값(파일 등)은 합치지 않는다 */ }
   const same = key ? inFlight.get(key) : undefined;
   // '저장이 끝난 뒤에는 합치지 않음'은 읽기에만 — 같은 내용의 저장 둘은 그사이 다른 저장이 끝났어도 합친다(#161 세 번째 확인 검수 L5: 입력 칸 Enter 처럼 누름으로 잡히지 않는 저장이 두 번 나가지 않게)
   if (same && (same.gen === savesDone || !isReadAction(action))) return same.p as Promise<T>;
