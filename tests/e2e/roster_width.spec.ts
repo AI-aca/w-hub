@@ -109,8 +109,8 @@ test("학생 넣기에서 일부만 들어감: 같은 알림은 한 번만 · 'N
   });
   await d.getByRole("button", { name: "넣기", exact: true }).click();
   await expect(d.getByTestId("add-left")).toContainText("2명을 넣었습니다. 1명은 아직 들어가지 않았습니다", long);
+  expect.soft(await page.getByText("1명은 아직 들어가지 않았습니다").count(), "같은 알림 수(뜨자마자 — 저절로 접히기를 기다리지 않음)").toBe(1);
   await shot(page, "학생넣기_일부만");
-  await expect(page.getByText("1명은 아직 들어가지 않았습니다"), "같은 알림 수").toHaveCount(1);
   const s = d.getByText("1명 고름", { exact: true });
   expect(await s.evaluate((el) => el.getClientRects().length === 1 && el.getBoundingClientRect().height < 30), "'1명 고름'이 한 줄").toBe(true);
 });
