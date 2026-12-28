@@ -26,6 +26,7 @@ async function walk(p: Page, c: Locator, max: number, was: string, server: () =>
   await expect(c, "쓴 글이 그대로").toHaveValue(over);
   await expect(c).toHaveAttribute("aria-invalid", "true");
   await expect(savest(p)).toHaveText("저장 안 됨");
+  await expect(p.locator(".head .hrow > .hsave .savest"), "저장 표시는 어느 화면이나 머리 줄에(요구 12)").toHaveText("저장 안 됨");
   expect(await server(), "서버는 잘라 넣지 않음").toBe(was);
   await c.scrollIntoViewIfNeeded(); await shot(p, name);
   if (other) { await other(); await expect(savest(p), "다른 칸이 저장돼도 남은 글이 있으면 '저장됨'이 아님").toHaveText("저장 안 됨"); await expect(c).toHaveValue(over); }
@@ -151,8 +152,39 @@ for (const ws of ["weiz", "yonsei"]) {
     await c.fill(long(2050)); await c.press("Tab");
     await expect(why(page)).toContainText("2번째 줄: 저장 안 됨"); await expect(why(page)).toContainText("2,000자까지입니다"); await expect(c).toHaveValue(long(2050));
     await expect(savest(page)).toHaveText("저장 안 됨"); await shot(page, `기출_새줄_${nm}`);
+    await expect(c, "새 줄도 넘친 칸은 빨간 칸").toHaveAttribute("aria-invalid", "true"); await expect(page.getByLabel("2번째 줄 비고")).not.toHaveAttribute("aria-invalid", "true");
     await c.fill("줄인 둘째 문항"); await c.press("Tab");
+    await expect(c).not.toHaveAttribute("aria-invalid", "true");
     await expect(savest(page)).toHaveText("저장됨"); await expect(why(page)).toHaveCount(0);
     expect((await g()).questions.map((q: J) => q.content)).toEqual([long(2000), "줄인 둘째 문항"]);
   });
 }
+
+// 요구 12: '저장 안 됨'이 내신 성적 입력 · 모의고사 설정은 머리에, 기출은 표 위에 있던 것 → 셋 모두 머리의 단추들 바로 앞, 같은 꼴
+const q12 = () => `c=${S.weiz.cid}&y=${YEAR}&s=${encodeURIComponent("수학")}`;
+const PLACES: [string, () => string, (p: Page) => Locator, number, string][] = [
+  ["내신_성적입력", () => `/#/weiz/naesin?${q12()}&e=${encodeURIComponent("1-중간")}`, (p) => p.getByLabel("가상긴글중 중2 가상하나 비고", { exact: true }), 500, "main table.g"],
+  ["모의고사_설정", () => `/#/weiz/mock/${S.mock}/settings`, (p) => p.getByLabel("메모", { exact: true }), 2000, "main .content .card"],
+  ["기출_문항입력", () => `/#/weiz/naesin/qinput?${q12()}&sc=${S.weiz.school}&l=${encodeURIComponent("중")}&g=2&e=${encodeURIComponent("1-중간")}`, (p) => p.getByLabel("1번째 줄 문항 내용"), 2000, "main table.qin"],
+];
+for (const [name, path, cell, max, body] of PLACES) test(`'저장 안 됨'의 자리와 꼴은 세 화면이 같고 표시가 떠도 머리 높이와 표 자리가 그대로: ${name}`, async ({ page }) => {
+  await openAs(page, OWNER, path(), 60_000);
+  const c = cell(page); await expect(c).toBeVisible();
+  const at = () => page.evaluate((sel) => ({ head: Math.round(document.querySelector("main .head")!.getBoundingClientRect().height), body: Math.round(document.querySelector(sel)!.getBoundingClientRect().top) }), body);
+  const top = () => page.evaluate(() => { for (const el of document.querySelectorAll("main, .content, .main")) el.scrollTop = 0; scrollTo(0, 0); });
+  const wide = [1707, 1366], was = new Map<number, unknown>();
+  for (const w of wide) { await page.setViewportSize({ width: w, height: 897 }); await page.waitForTimeout(400); was.set(w, await at()); }
+  await c.fill(long(max + 50)); await c.press("Tab"); await expect(why(page)).toBeVisible(); await expect(savest(page)).toHaveText("저장 안 됨");
+  for (const w of wide) {
+    await page.setViewportSize({ width: w, height: 897 }); await page.waitForTimeout(400); await top(); await shot(page, `자리_${name}_${w}`);
+    const now = await at(), m = await page.evaluate(() => {
+      const e = document.querySelector<HTMLElement>(".hsave .savest")!, r = e.getBoundingClientRect(), t = document.querySelector("main .head .title")!.getBoundingClientRect(), g = getComputedStyle(e);
+      const next = [...document.querySelectorAll<HTMLElement>("main .head button")].map((b) => b.getBoundingClientRect()).filter((b) => b.left > r.right && Math.abs(b.top + b.height / 2 - r.top - r.height / 2) < 8);
+      return { inHead: !!e.closest(".head .hrow"), line: Math.abs(r.top + r.height / 2 - t.top - t.height / 2) < 8, gap: next.length ? Math.round(Math.min(...next.map((b) => b.left)) - r.right) : -1,
+        look: [e.tagName, `${Math.round(r.height)}px`, g.color, g.backgroundColor, g.boxShadow, g.fontSize, g.fontWeight].join(" ") };
+    });
+    console.log("자리", name, w, JSON.stringify(was.get(w)), JSON.stringify(now), JSON.stringify(m));
+    expect.soft(m, `${name} ${w}: 머리 줄 · 제목과 같은 줄 · 단추들 바로 앞 · 같은 꼴`).toEqual({ inHead: true, line: true, gap: 12, look: "BUTTON 26px rgb(180, 35, 47) rgba(0, 0, 0, 0) rgb(180, 35, 47) 0px 0px 0px 1px inset 13px 600" });
+    expect.soft(now, `${name} ${w}: 표시가 떠도 밀리지 않음`).toEqual(was.get(w));
+  }
+});
