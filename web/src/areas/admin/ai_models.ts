@@ -4,24 +4,39 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { failHere } from "../../shared/ui/net";
+import { failHandled, failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
-import { ask, errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, clearToast, errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 
 interface Stat { calls: number; failed: number; moved: number; limit: number; busy: number; last_model: string; last_at: string }
 interface Feat { id: string; group: string; name: string; old: string[]; src: string; temp: number; models: string[]; no_temp: boolean; stat: Stat | null }
 interface Res { days: number; has_key: boolean; common: string[]; features: Feat[] }
 interface Edit { text: string; no_temp: boolean }
-const S = { names: undefined as string[] | null | undefined, d: null as Res | null, err: "", busy: "", e: {} as Record<string, Edit>, t: { sort: "", desc: false } as TableState };
+const S = { names: undefined as string[] | null | undefined, d: null as Res | null, err: "", busy: "", e: {} as Record<string, Edit>, hit: new Set<string>(), t: { sort: "", desc: false } as TableState };
 
 export function ensureAiModels(app: App): void { if (!S.d && !S.busy && !S.err) void load(app); }
 async function load(app: App): Promise<void> {
   S.busy = "load";
-  try { S.d = await api<Res>("aiModels"); S.err = ""; S.e = {}; } catch (e) { S.err = errMsg(e); }
+  try { S.d = await api<Res>("aiModels"); S.err = ""; S.e = {}; S.hit.clear(); } catch (e) { S.err = errMsg(e); }
   S.busy = "";
   app.redraw();
   if (S.d && S.names === undefined) void loadNames(app);
+}
+/** 저장하는 사이 다른 창이 먼저 바꿨을 때: 표만 새로 받고 내가 고친 칸(모델 · 온도 따로)은 남긴다. 내가 안 건드린 칸은 저쪽 값을 따른다(옛 값으로 되돌리지 않게).
+ *  같은 칸을 함께 고친 기능(hit)은 줄에 알리고 [그 값 쓰기]로 고르게 한다. 새로 못 받으면 친 것을 그대로 둔다 */
+async function reload(app: App, mine: Feat[]): Promise<void> {
+  const keep = mine.map((f) => ({ f, e: now(f) })), hit = new Set(S.hit);
+  await load(app);
+  if (S.err || !S.d) { S.err = ""; return; }
+  for (const { f, e } of keep) {
+    const n = S.d.features.find((x) => x.id === f.id);
+    if (!n) continue;
+    const text = splitModels(e.text).join("\n") !== f.models.join("\n"), temp = e.no_temp !== f.no_temp;
+    S.e[f.id] = { text: text ? e.text : n.models.join(", "), no_temp: temp ? e.no_temp : n.no_temp };
+    if ((text && n.models.join("\n") !== f.models.join("\n")) || (temp && n.no_temp !== f.no_temp)) hit.add(f.id);
+  }
+  S.hit = hit;
 }
 /** 지금 구글 목록(이름 옆 '오늘 목록에 없음'을 붙이는 데만 씀 — 못 받으면 표시 없이) */
 async function loadNames(app: App): Promise<void> {
@@ -38,12 +53,21 @@ export const splitModels = (t: string): string[] => t.split(/[\s,→>]+/).map((x
 const now = (f: Feat): Edit => S.e[f.id] ?? { text: f.models.join(", "), no_temp: f.no_temp };
 const changed = (f: Feat): boolean => { const e = now(f); return splitModels(e.text).join("\n") !== f.models.join("\n") || e.no_temp !== f.no_temp; };
 
+/** 저장 실패 알림은 늘 마지막 하나만: 새로 실패하면 앞 것을 바꾸고, 저장이 되면 닫는다 */
+let failed = "";
+function failSay(msg: string): void {
+  if (failed) clearToast(failed);
+  failed = msg;
+  if (msg) toast(msg, "bad");
+}
+
 async function save(app: App, anyway = false): Promise<void> {
   const list = (S.d?.features ?? []).filter(changed);
   if (S.busy || !list.length) return;
   S.busy = "save"; app.redraw();
   try {
     const r = await api<{ checked: boolean }>("aiModelsSave", { anyway, items: list.map((f) => ({ id: f.id, models: splitModels(now(f).text), no_temp: now(f).no_temp, from: { models: f.models, no_temp: f.no_temp } })) });
+    failSay("");
     toast(`AI 모델을 저장했습니다(${list.length}개 기능). 다음에 AI 를 부를 때부터 쓰입니다.${r.checked || anyway ? "" : " 구글 모델 목록을 받지 못해 이름이 맞는지는 확인하지 못했습니다."}`, "ok");
     await load(app);
   } catch (e) {
@@ -52,8 +76,11 @@ async function save(app: App, anyway = false): Promise<void> {
       if (await ask("목록에 없는 모델입니다", `${errMsg(e)} — 이 이름으로는 AI 가 답하지 않고 다음 모델로 넘어갑니다. 그래도 저장할까요?`, "그대로 저장")) await save(app, true);
       return;
     }
-    toast(errMsg(e), "bad");
-    if (e instanceof ApiError && e.code === "conflict") await load(app);
+    if (e instanceof ApiError && e.code === "conflict") {
+      failHandled("aiModelsSave"); // 아래 알림이 다음에 할 일까지 말한다 — 서버 글('다시 불러온 뒤 …')의 실패 띠를 함께 띄우지 않는다
+      await reload(app, list);
+      failSay("그사이 다른 창에서 모델이 바뀌어 아직 저장하지 않았습니다. 고친 값은 그대로 두었습니다. " + (S.hit.size ? "표시된 기능을 확인하고 [저장]을 다시 누르세요." : "[저장]을 다시 누르세요."));
+    } else failSay(errMsg(e));
   }
   S.busy = ""; app.redraw();
 }
@@ -68,7 +95,7 @@ function statCell(f: Feat): TemplateResult {
 }
 
 export function aiModelsCard(app: App): TemplateResult {
-  const d = S.d, off = S.busy === "save";
+  const d = S.d, off = !!S.busy; // 저장한 뒤 새로 받는 동안에도 막음(그사이 친 글이 새 값에 덮이지 않게)
   if (!d) return html`<div class="card" aria-label="AI 기능별 모델"><div class="ch"><h3>AI 기능별 모델</h3></div><div class="cb">
     ${S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div></div>`;
   const set = (f: Feat, p: Partial<Edit>) => { S.e[f.id] = { ...now(f), ...p }; app.redraw(); };
@@ -78,7 +105,8 @@ export function aiModelsCard(app: App): TemplateResult {
     { key: "name", label: "기능", left: true, value: (f) => f.name },
     { key: "models", label: "지금 모델(차례대로)", value: (f) => now(f).text, cell: (f) => html`<input class="aim-in" aria-label=${`${f.group} ${f.name} 모델 차례`}
       placeholder="공통 모델" maxlength="420" spellcheck="false" autocomplete="off" ?disabled=${off} .value=${live(now(f).text)}
-      @input=${(e: Event) => set(f, { text: (e.target as HTMLInputElement).value })}>${splitModels(now(f).text).some((m) => marksOf(m).length) ? html`<div class="note">${listOf(splitModels(now(f).text).filter((m) => marksOf(m).length))}</div>` : nothing}` },
+      @input=${(e: Event) => set(f, { text: (e.target as HTMLInputElement).value })}>${S.hit.has(f.id) && changed(f) ? html`<div class="note aim-hit" role="alert"><b class="aim-bad">그사이 바뀐 값:</b> ${f.models.length ? f.models.join(" → ") : "공통 모델"}${f.no_temp ? " · 온도 빼기" : ""}
+        <button type="button" class="btn sm" ?disabled=${off} @click=${() => { delete S.e[f.id]; S.hit.delete(f.id); app.redraw(); }}>그 값 쓰기</button> 저장하면 내가 고친 값으로 바뀝니다.</div>` : nothing}${splitModels(now(f).text).some((m) => marksOf(m).length) ? html`<div class="note">${listOf(splitModels(now(f).text).filter((m) => marksOf(m).length))}</div>` : nothing}` },
     { key: "old", label: "이전 사이트 모델", wrap: true, mid: true, value: (f) => f.old.join(" → "), cell: (f) => (f.old.length ? html`<span title=${`확인한 곳: ${f.src}`}>${listOf(f.old)}</span>` : html`<span class="note">이전 사이트에 없던 기능</span>`) },
     { key: "temp", label: "온도", value: (f) => f.temp, cell: (f) => html`<label class="aim-temp">${f.temp} <span class="aim-n"><input type="checkbox" aria-label=${`${f.group} ${f.name} 온도 보내지 않기`} ?disabled=${off} .checked=${live(now(f).no_temp)}
         @change=${(e: Event) => set(f, { no_temp: (e.target as HTMLInputElement).checked })}> 빼기</span></label>` },
@@ -91,7 +119,7 @@ export function aiModelsCard(app: App): TemplateResult {
       <div class="aim-tbl">${table(d.features, cols, S.t, { redraw: app.redraw, label: "AI 기능별 모델", empty: "기능이 없습니다." })}</div>
       <div class="aim-act">
         <button type="button" class="btn" ?disabled=${off} @click=${() => { for (const f of d.features) if (f.old.length) S.e[f.id] = { ...now(f), text: f.old.join(", ") }; app.redraw(); }}>이전 사이트 값으로 채우기</button>
-        <button type="button" class="btn" ?disabled=${off || !n} @click=${() => { S.e = {}; app.redraw(); }}>고친 것 되돌리기</button>
+        <button type="button" class="btn" ?disabled=${off || !n} @click=${() => { S.e = {}; S.hit.clear(); app.redraw(); }}>고친 것 되돌리기</button>
         <button type="button" class="btn pri" ?disabled=${off || !n} @click=${() => void save(app)}>${off ? "저장하는 중…" : "저장"}</button>
         <span class="note" role="status">${n ? `${n}개 기능을 고쳤습니다. 저장해야 바뀝니다.` : ""}</span>
       </div>

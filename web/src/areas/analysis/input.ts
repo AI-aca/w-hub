@@ -2,14 +2,15 @@
 // 제목 아래 시험 이름 되풀이 없음 · 총평은 자동 높이 글 칸(grow(), 손잡이 없음) · 줄 [위로](올리기 칸) · [아래로](내리기 칸) · [삭제](삭제 칸)는 공용 .btn.sm — 칸 하나에 단추 하나(총괄 msg_7f6aa2614db5 3)(총괄 공통 규칙 2 · 결정 msg_cf40a2eaba08 2).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { type CodeKind, EN_SOURCE_ALWAYS, FIELD_LABEL, fieldsOf, type QField, unitOptions } from "../../shared/core/paper_calc";
+import { type CodeKind, EN_SOURCE_ALWAYS, FIELD_LABEL, fieldsOf, PAPER_LIMIT, type QField, unitOptions } from "../../shared/core/paper_calc";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
 import { can, type App } from "../../shell/app";
 import { A, codesOf } from "./state";
 import { offKeys } from "./offlist";
-import { addBlankRows, cKey, commitBlank, D, deleteRow, E, heldInv, moveRowUp, openEditor, pasteCells, QK, rowWhy, savePaperField, saveQCell, type SheetQ } from "./editor";
+import { addBlankRows, cKey, commitBlank, D, deleteRow, E, heldInv, openEditor, pasteCells, QK, rowWhy, savePaperField, saveQCell, type SheetQ } from "./editor";
+import { moveRowUp } from "./row_move";
 
 const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
 // 칸 폭(항목 150 뒤속 12-22): 번호·형태·난이도와 올리기·내리기·삭제는 글에 맞게 줄이고, 남는 폭은 폭을 적지 않은 단원·문항 내용·비고가 나눠 갖는다.
@@ -67,7 +68,8 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
 function whyRow(row: SheetQ, i: number, span: number): TemplateResult | typeof nothing {
   const bad = row.id ? (["no", "content", "note"] as QField[]).filter((f) => QK.get(cKey(row.id, f))) : [], lost = row.id ? undefined : rowWhy.get(row);
   if (!bad.length && !lost) return nothing;
-  return html`<tr class="row-note bad"><td colspan=${span}>${lost ? html`<span role="alert" data-testid="kept-why">${i + 1}번째 줄: <b>저장 안 됨</b> · ${lost} 쓴 글은 줄에 그대로 있습니다.</span>` : bad.map((f) => html`<div>${i + 1}번째 줄 ${FIELD_LABEL[f]}: ${QK.why(cKey(row.id, f))}</div>`)}</td></tr>`;
+  const why = lost || bad.map((f) => QK.get(cKey(row.id, f))!.why).join(" "); // 어느 칸인지는 까닭 글에 있다("문항 내용은 2,000자까지 …")
+  return html`<tr class="row-note bad"><td colspan=${span}><span role="alert" data-testid="kept-why">${i + 1}번째 줄: <b>저장 안 됨</b> · ${why} 쓴 글은 ${lost ? "줄" : "칸"}에 그대로 있습니다.</span></td></tr>`;
 }
 
 export function inputMain(app: App): TemplateResult {
@@ -116,7 +118,8 @@ export function inputMain(app: App): TemplateResult {
 /** 총평 글자 수(항목 150 · 총괄 결정 12-22): 원장님 지시문 ④ 의 '350~600자' 윗선을 넘으면 글자 수만 눈에 띄게 — 자르거나 저장을 막지 않는다.
  *  지시문 글은 코드에 두지 않는 원칙(lib/exam_ai.ts)이라 이 숫자 하나만 둔다 */
 const SUM_SOFT = 600;
-const countText = (n: number) => `${n}자${n > SUM_SOFT ? ` · ${SUM_SOFT}자 넘음` : ""}`;
+/** 600 은 권장(알리기만), 10,000 은 한도(서버가 받지 않음). 한 번에 하나만 보인다 — 한도를 넘었는데 '600자 넘음'이라고 해 알림의 숫자와 어긋나던 것 */
+const countText = (n: number) => `${n.toLocaleString()}자${n > PAPER_LIMIT.comment ? ` · 한도 ${PAPER_LIMIT.comment.toLocaleString()}자 넘음` : n > SUM_SOFT ? ` · 권장 ${SUM_SOFT}자 넘음` : ""}`;
 /** 글은 자식 조각이 아니라 live 속성으로 — 쓰는 동안 sumCount 가 DOM 을 바로 고쳐도 lit 표시가 깨지지 않고, 200문항 표를 글자마다 다시 그리지 않는다 */
 function countTag(v: string): TemplateResult {
   const n = [...v].length;

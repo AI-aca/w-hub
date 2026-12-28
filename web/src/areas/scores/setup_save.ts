@@ -269,6 +269,10 @@ export async function moveRow(app: App, kind: "item" | "cutoff", id: number, dir
 }
 export async function delCutoff(app: App, c: Cutoff): Promise<void> {
   if (c.id == null || SET_DEL.busy) return;
+  const id = c.id, exam = M.id;
+  await mySaves(() => UI.pend); // 방금 고친 이름 · 점수가 저장된 뒤의 줄로 묻는다(옛 줄로 견주면 혼자인데 '다른 분이 고쳤습니다' — 틀89)
+  if (M.id !== exam || SET_DEL.busy) return;
+  c = M.sheet?.cutoffs.find((x) => x.id === id) ?? c;
   const text = (x: Cutoff) => `'${x.name}'(수학 ${x.math ?? "-"} · 과학 ${x.sci ?? "-"})`;
   if (!(await ask("커트라인 삭제", `커트라인 ${text(c)} 줄을 삭제합니다. 삭제할까요?`, "삭제"))) return;
   // 지우기 직전에 다시 받아, 그사이 다른 분이 고친 줄이면 지금 값으로 다시 묻는다. 받은 뒤 지우기까지의 짧은 틈은 본 값(from)을 같이 보내 서버가 막는다(저장 걷기 12-24)
