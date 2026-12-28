@@ -156,3 +156,33 @@ test("복습 점수 · 연결 끊김: 기다리는 점수가 다른 과목 · �
   w.off = false;
   await expect.poll(async () => [await revOf(page, S.spring, S.alg, KIDS[2]), await revOf(page, S.summer, S.alg, KIDS[2]), await revOf(page, S.spring, S.geo, KIDS[2])], "[봄 대수, 여름 대수, 봄 기하]").toEqual([77, null, null]);
 });
+
+test("못 보낸 알림: 옮긴 뒤 다시 보내기가 되면 접힘 · 다른 화면의 칸이 아직 못 갔으면 남음 · 서버 오류로 멈춘 칸의 알림은 그 칸이 저장되면 접힘", async ({ page }) => {
+  const held = page.locator("#toasts .toast.bad:not(.out)", { hasText: "연결되면 다시 보냅니다" }), stuck = page.locator("#toasts .toast.bad:not(.out)", { hasText: "서버 오류로 3번 실패해" });
+  await openAs(page, OWNER, `/${at(S.spring, "syllabus")}`, 60_000);
+  const plan = await wire(page, "syllabusSave"), rev = await wire(page, "reviewSave"); plan.off = rev.off = true;
+  await syl(page, "가상기하", "목표").fill("가상 알림 목표"); await syl(page, "가상기하", "목표").press("Tab");
+  await expect(held).toHaveCount(1);
+  await to(page, at(S.spring, `week/item/${S.cls}/${S.geo}/review`));
+  await review(page, KIDS[0]).fill("55"); await review(page, KIDS[0]).press("Tab");
+  await expect.poll(() => rev.n).toBeGreaterThan(0);
+  plan.off = false;
+  await expect.poll(async () => (await sylOf(page, S.geo, "goal"))[0]).toBe("가상 알림 목표");
+  await page.waitForTimeout(1500);
+  await expect(held, "복습 점수가 아직 못 감").toHaveCount(1);
+  await to(page, at(S.summer, "syllabus"));
+  rev.off = false;
+  await expect.poll(() => revOf(page, S.spring, S.geo, KIDS[0])).toBe(55);
+  await expect(held, "다 갔으면 접힘").toHaveCount(0);
+  await shot(page, "5_다시_보낸_뒤_알림_없음");
+  // 서버 오류 3번 → 멈춤 → [저장 안 됨]을 눌러 저장
+  let bad = true;
+  await page.route(API, async (r) => (bad && (r.request().postData() ?? "").includes('"action":"syllabusSave"') ? r.fulfill({ status: 500, contentType: "application/json", body: '{"ok":false,"error":"가상 서버 오류"}' }) : r.fallback()));
+  await syl(page, "가상기하", "목표").fill("가상 멈춤 목표"); await syl(page, "가상기하", "목표").press("Tab");
+  await expect(stuck).toHaveCount(1, { timeout: 40_000 });
+  await expect(held, "멈추면 '저절로 다시 보냅니다'는 접힘").toHaveCount(0);
+  bad = false;
+  await page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" }).click();
+  await expect.poll(async () => (await sylOf(page, S.geo, "goal"))[1]).toBe("가상 멈춤 목표");
+  await expect(stuck).toHaveCount(0);
+});

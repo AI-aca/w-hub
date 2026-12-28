@@ -41,6 +41,7 @@ async function resends(page: Page, o: { action: string; sel: Locator; name: stri
     f.off();
     await expect(savest(page), `${o.name} ${how}: 연결되면 저절로 저장`).toHaveText("저장됨", { timeout: 20_000 });
     expect(await o.saved(), `${o.name} ${how}: 서버에 저장됨`).toEqual(want);
+    await expect(bad(page), `${o.name} ${how}: 저장된 뒤에는 실패 알림이 남지 않음`).toHaveCount(0);
     await page.locator("#toasts").evaluate((e) => e.replaceChildren());
   }
 }

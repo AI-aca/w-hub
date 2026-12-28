@@ -1,5 +1,5 @@
-// 저장이 끝나기 전에 다른 시험 · 다른 작업공간으로 옮기면(틀116): 줄 서 있던 저장과 올리기가 누른 때의 자리로 끝까지 가고, 옮긴 자리의 표를 덮지 않는다.
-//   모의고사 성적 붙여넣기 · 응시자 넣기, 일일보고 설정(둘째 칸 · 충돌 · 끊김), 합격 사례 올리기. 앞 묶음(틀112~115)은 late_pick.spec.ts.
+// 저장이 끝나기 전에 다른 시험 · 다른 작업공간으로 옮기면(틀116): 줄 서 있던 저장과 뽑기가 누른 때의 자리로 끝까지 가고, 옮긴 자리의 표를 덮지 않는다.
+//   모의고사 성적 붙여넣기 · 응시자 넣기, 일일보고 설정(둘째 칸 · 충돌 · 끊김), 합격 사례 뽑기. 앞 묶음(틀112~115)은 late_pick.spec.ts.
 //   요청이나 답을 붙잡아 둔 채 옮기고 놓는다. 자료는 모두 지어낸 가상 자료. 사진은 SHOTS_DIR 아래 late_pick2/.
 import { execFileSync } from "node:child_process";
 import { expect as base, request as rqNew, test, type Locator, type Page } from "@playwright/test";
@@ -117,29 +117,28 @@ test("일일보고 설정: 옮긴 뒤에 저장이 끊기면 어느 작업공간
   expect(((await call("dailySettingsGet", {}, "yonsei")).settings as J).diag_fee).toBe(88000);
 });
 
-test("합격 사례 올리기: 올리는 사이 다른 작업공간으로 옮겨도 남은 파일까지 연 작업공간으로", async ({ page }) => {
-  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do nothing`); // 올리기 잠금을 푸는 가짜 값
+test("합격 사례 뽑기: 뽑는 사이 다른 작업공간으로 옮겨도 남은 파일까지 연 작업공간으로", async ({ page }) => {
+  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do nothing`); // 뽑기 잠금을 푸는 가짜 값
   sql(addPromptsSql("weiz", ["pdf", "common", "area1", "area2", "area3"]));
+  sql(`insert into admission.exemplar_files (workspace_id, outcome, display_name, school_name, storage_bucket, storage_path, file_size, parse_status, parsed_text, created_by)
+    select 'weiz', 'gifted_doc', n, '가상중', 'exemplars', '170000000000' || i || '_cccccccccccc.pdf', 1000, 'done', repeat('가상 생기부 글자 ', 40), '${OWNER}' from unnest(array['가상갑','가상을','가상병']) with ordinality as t(n, i)`);
   const sent: string[] = []; let n = 0, free = () => {}; const gate = new Promise<void>((ok) => { free = ok; });
-  await page.route("**/fake-put/**", async (r) => { await gate; await r.fulfill({ status: 200, body: "" }); });
   await page.route(API, async (r) => {
     const b = r.request().postDataJSON() as J, a = b.action as string;
-    if (["admExUploadUrl", "admExAdd", "admExJobGet"].includes(a)) sent.push(`${a}:${b.ws}`);
-    if (a === "admExUploadUrl") { n++; return r.fulfill({ json: { ok: true, path: `가상/${n}.pdf`, url: `${new URL(API).origin}/fake-put/${n}` } }); }
-    if (a === "admExAdd") return r.fulfill({ json: { ok: true, file_id: 9000 + n, job_id: "00000000-0000-4000-8000-000000000001" } });
-    if (a === "admExJobGet") return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "ex_parse", status: "done", step: 1, steps: 1, message: "", error: null, result: {} } } });
+    if (["admExExtractStart", "admExJobGet"].includes(a)) sent.push(`${a}:${b.ws}`);
+    if (a === "admExExtractStart") { n++; await gate; return r.fulfill({ json: { ok: true, job_id: `00000000-0000-4000-8000-00000000000${n}` } }); }
+    if (a === "admExJobGet") return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "ex_extract", status: "done", step: 2, steps: 2, message: "", error: null, result: { added: 0, skipped: 0 } } } });
     return r.fallback();
   });
   await openAs(page, OWNER, "/#/weiz/record/exemplars", 60_000);
-  const card = page.getByLabel("합격자 생기부 올리기"), pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상${" ".repeat(name.charCodeAt(2) % 50)}`) });
-  await card.getByLabel("합격자 생기부 PDF 여러 개").setInputFiles(["가상갑", "가상을", "가상병"].map((x) => pdf(`${x}.pdf`)));
-  await card.getByLabel("합격 구분").selectOption("gifted_doc");
-  await card.getByRole("button", { name: "올리기" }).click();
-  await page.getByRole("dialog", { name: "합격 사례 올리기" }).getByRole("button", { name: "확인" }).click();
-  await expect.poll(() => n, { message: "두 파일을 올리는 중", timeout: 40_000 }).toBe(2);
+  const card = page.getByLabel("뽑을 파일 고르기");
+  await expect(card.getByRole("checkbox", { name: / 고르기$/ }), "목록을 받음").toHaveCount(3, { timeout: 40_000 });
+  await card.getByRole("button", { name: "전체 고르기" }).click(); await card.getByRole("button", { name: "고른 3건 뽑기" }).click();
+  await page.getByRole("dialog", { name: "합격 사례 뽑기" }).getByRole("button", { name: "확인" }).click();
+  await expect.poll(() => n, { message: "두 파일을 뽑는 중", timeout: 40_000 }).toBe(2);
   await hash(page, "/yonsei/home"); await page.waitForTimeout(1000);
   free();
-  await expect.poll(() => sent.filter((x) => x.startsWith("admExAdd")).length, { timeout: 30_000 }).toBe(3);
+  await expect.poll(() => sent.filter((x) => x.startsWith("admExExtractStart")).length, { timeout: 30_000 }).toBe(3);
   await after(page); await shot(page, "5_합격사례_옮긴뒤");
   expect(sent.filter((x) => !x.endsWith(":weiz")), "모두 연 작업공간으로").toEqual([]);
 });

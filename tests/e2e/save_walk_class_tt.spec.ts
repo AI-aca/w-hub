@@ -105,6 +105,7 @@ test("반 칸: 서버 오류·끊김이면 창과 고른 과목이 남음 · 두
   }
   await sent(page, "slotCellSave", () => d.getByRole("button", { name: "저장" }).click());
   await expect(page.locator("table.tt tbody")).toContainText("가상대수");
+  await expect(page.locator("#toasts .toast.bad:not(.out)"), "저장된 뒤에는 실패 알림이 남지 않음").toHaveCount(0);
   await db.getByLabel("과목").selectOption({ label: "가상기하" });
   await db.getByRole("button", { name: "저장" }).click();
   const ask = b.getByTestId("class-conflict");

@@ -1,44 +1,39 @@
-// 크기가 똑같고 내용이 다른 PDF 두 개를 함께 올려도 저마다 제 자리를 받아 둘 다 저장된다(틀118).
-//   올릴 자리를 묻는 요청은 보내는 내용이 크기뿐이라, 크기가 같으면 '같은 요청 합치기'(shared/core/api.ts)에 걸려 한 자리를 나눠 받던 것.
-//   화면 → 이 PC 안의 진짜 서버 함수 → 가짜 저장소(메모리) · 가짜 AI(올린 파일 글자를 그대로 돌려줌). 자료는 모두 지어낸 가상 자료. 사진은 SHOTS_DIR 아래 same_size/.
-import { execFileSync } from "node:child_process";
-import { expect as base, test } from "@playwright/test";
-import { addPromptsSql } from "./ai_prompts";
-import { openAs, shooter } from "./daily_kit";
-import { resetDb } from "./fixtures";
-import { testDb } from "./test_db";
+// 같은 요청 합치기(shared/core/api.ts)의 규칙: 올릴 자리를 묻는 요청은 내용이 똑같아도 합치지 않는다(틀118), 읽기는 작업공간을 적어 보냈든 저절로 붙었든 하나로 합친다(틀116).
+//   크기가 똑같은 두 파일을 함께 올리면 한 자리를 나눠 받아 한 파일이 저장되지 않던 것. 그 일이 나던 화면(합격 사례 올리기 구역)은 뺐으므로 화면 대신 api.ts 를 그대로 묶어 브라우저에서 부른다.
+//   서버는 가짜 응답(요청마다 새 자리). 자료는 모두 지어낸 가상 자료.
+import { expect, test } from "@playwright/test";
+import { build } from "esbuild";
 
-const expect = base.configure({ timeout: 15_000 });
-test.describe.configure({ timeout: 120_000 });
-test.use({ viewport: { width: 1707, height: 897 } });
-const db = testDb(), shot = shooter("same_size");
-const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const text = (w: string) => `%PDF-1.4 가상합격${w} 가상크기중학교 ${`${w} 학생이 지어낸 실험을 했다. `.repeat(20)}`;
+const CORE = `${import.meta.dirname}/../../web/src/shared/core`, FAKE = "http://127.0.0.1:1/fake-api";
+type J = Record<string, unknown>;
 
-test.beforeAll(() => {
-  test.setTimeout(180_000);
-  resetDb();
-  sql("update core.workspace_areas set ready = true where area = 'admission'");
-  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do nothing`);
-  sql(addPromptsSql("weiz", ["pdf", "common", "area1", "area2", "area3"]));
-});
-test.afterAll(() => db.end());
-
-test("합격 사례: 크기가 똑같은 두 PDF 를 함께 올리면 서로 다른 자리에 둘 다 저장", async ({ page }) => {
-  const files = ["갑", "을"].map((w) => ({ name: `가상합격${w}.pdf`, mimeType: "application/pdf", buffer: Buffer.from(text(w)) }));
-  expect(files[0].buffer.length, "크기가 똑같은 두 파일").toBe(files[1].buffer.length);
-  await openAs(page, "owner@test.kr", "/#/weiz/record/exemplars", 60_000);
-  const card = page.getByLabel("합격자 생기부 올리기");
-  await card.getByLabel("합격자 생기부 PDF 여러 개").setInputFiles(files);
-  await card.getByLabel("합격 구분").selectOption("gifted_doc");
-  await card.getByRole("button", { name: "올리기" }).click();
-  await page.getByRole("dialog", { name: "합격 사례 올리기" }).getByRole("button", { name: "확인" }).click();
-  const end = page.getByRole("dialog", { name: "올리기 끝" });
-  await expect(end).toBeVisible({ timeout: 60_000 });
-  await shot(page, "1_올리기끝");
-  await expect.soft(end).toContainText("올리기가 모두 끝났습니다. (2건 완료)");
-  const rows = await db`select display_name as name, storage_path as path, parsed_text as body from admission.exemplar_files order by display_name`;
-  expect(rows.map((r) => r.name).sort()).toEqual(["가상합격갑", "가상합격을"]);
-  expect(new Set(rows.map((r) => r.path)).size, "서로 다른 자리").toBe(2);
-  for (const r of rows) expect(r.body, `${r.name}: 제 파일의 내용`).toContain(r.name);
+test("크기가 똑같은 두 파일의 올릴 자리는 따로 묻고, 같은 목록 읽기는 한 번만 보냄", async ({ page }) => {
+  const js = (await build({ stdin: { contents: 'export { api } from "./api"; export { setCurrentWs } from "./ws";', resolveDir: CORE, loader: "ts" }, bundle: true, write: false, format: "iife", globalName: "WAPI",
+    define: { "import.meta.env": JSON.stringify({ VITE_API_URL: FAKE }) }, loader: { ".css": "empty", ".svg": "empty", ".png": "empty" } })).outputFiles[0].text;
+  const sent: J[] = [];
+  await page.route(FAKE, async (r) => {
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers });
+    const n = sent.push(r.request().postDataJSON() as J);
+    await new Promise((ok) => setTimeout(ok, 300)); // 답을 기다리는 동안 둘째 요청이 나가게
+    return r.fulfill({ headers, json: { ok: true, path: `가상/${n}.pdf` } });
+  });
+  await page.route("http://127.0.0.1:1/", (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><html lang=ko><body><main></main></body></html>" }));
+  await page.goto("http://127.0.0.1:1/"); await page.addScriptTag({ content: js });
+  const run = (calls: [string, J][]) => page.evaluate(async (cs) => {
+    const w = (globalThis as unknown as { WAPI: { api: (a: string, b: object) => Promise<{ path: string }>; setCurrentWs: (x: string) => void } }).WAPI;
+    w.setCurrentWs("weiz");
+    return (await Promise.all(cs.map(([a, b]) => w.api(a, b)))).map((x) => x.path);
+  }, calls);
+  for (const a of ["admExUploadUrl", "admUploadUrl", "admMatUploadUrl", "bankMediaUploadUrl"]) {
+    sent.length = 0;
+    const got = await run([[a, { size: 1000 }], [a, { size: 1000 }]]);
+    expect(new Set(got).size, `${a}: 서로 다른 자리`).toBe(2); expect(sent.length).toBe(2);
+  }
+  sent.length = 0;
+  await run([["admList", { include_done: false }], ["admList", { ws: "weiz", include_done: false }]]);
+  expect(sent.length, "작업공간을 적은 것과 저절로 붙은 것은 같은 요청").toBe(1);
+  sent.length = 0;
+  await run([["admList", { include_done: false }], ["admList", { ws: "yonsei", include_done: false }]]);
+  expect(sent.length, "작업공간이 다르면 따로").toBe(2);
 });
