@@ -17,8 +17,7 @@ for (const [ws, nm] of [["weiz", "A"], ["yonsei", "B"]]) test(`선생님 이름�
   const why = page.locator("form", { has: c }).getByTestId("kept-why"); // 칸 바로 아래 까닭 글(실전특강 · 학생 여러 명과 같은 모양)
   await expect.soft(why, "칸 아래 까닭").toHaveText("저장 안 됨 · 선생님 이름은 40자까지입니다(지금 50자). 쓴 글은 칸에 그대로 있습니다.", { timeout: 5_000 });
   await add.click(); await page.waitForTimeout(1_500); await shot(page, `추가누름_${nm}`);
-  const bad = page.locator("#toasts .toast.bad:not(.out)");
-  await expect.soft(bad, "같은 일로 알림은 하나만").toHaveCount(1); await expect.soft(bad).toContainText("40자까지입니다(지금 50자)");
+  await expect.soft(page.locator("#toasts .toast.bad:not(.out)"), "빨간 알림은 하나만(붙여넣을 때 것과 누를 때 것이 겹치지 않음)").toHaveCount(1); await expect.soft(page.locator("#toasts .toast.bad:not(.out)")).toContainText("40자까지입니다(지금 50자)");
   await expect(rows, "잘린 이름으로 추가되지 않음").toHaveCount(0); await expect(c).toHaveValue(LONG);
   await c.click(); await page.keyboard.press("Control+a"); await page.keyboard.insertText("가상긴이름선생"); await expect(why, "줄이면 까닭 글도 없어짐").toHaveCount(0); await add.click();
   await expect(rows).toHaveCount(1); await expect(c).toHaveValue(""); await page.reload(); await expect(rows).toHaveCount(1);

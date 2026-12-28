@@ -6,6 +6,14 @@ import { toast } from "./ui";
 
 type Box = HTMLInputElement | HTMLTextAreaElement;
 const over = new WeakSet<Box>();
+const tell = (el: Box, max: number, n: number): void => toast(`${nameOf(el, "이 칸")}: ${max.toLocaleString()}자까지입니다(지금 ${n.toLocaleString()}자). 쓴 글은 그대로 있습니다. 줄여야 저장됩니다.`, "bad");
+/** 저장 단추에서: 넘긴 칸이면 보내지 않고 칠 때와 같은 알림을 다시 띄운다(같은 글이라 하나만 보인다 — 서버의 거절 글이 겹쳐 뜨던 것). 돌려줌 = 넘겼는지 */
+export function stillLong(el: Box | null): boolean {
+  const max = Number(el?.dataset.max), n = el ? [...el.value.trim()].length : 0;
+  if (!el || !(n > max)) return false;
+  tell(el, max, n); el.focus();
+  return true;
+}
 function check(e: Event): void {
   const el = e.target;
   if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) || !el.dataset.max) return;
@@ -14,7 +22,7 @@ function check(e: Event): void {
     if (over.has(el)) return; // 넘긴 채 이어 치는 동안 알림을 되풀이하지 않음
     over.add(el);
     el.setAttribute("aria-invalid", "true");
-    toast(`${nameOf(el, "이 칸")}: ${max.toLocaleString()}자까지입니다(지금 ${n.toLocaleString()}자). 쓴 글은 그대로 있습니다. 줄여야 저장됩니다.`, "bad");
+    tell(el, max, n);
   } else if (over.delete(el)) el.removeAttribute("aria-invalid");
 }
 /** 붙여넣기처럼 코드가 칸을 채운 뒤(input 이 오지 않음): root 안의 칸을 다시 재서 넘긴 칸만 빨갛게. 알림은 부른 쪽이 하나로 모아 띄운다. 줄을 지워 칸이 다른 줄의 것이 됐을 때도 부른다 */

@@ -30,9 +30,10 @@ interface CurrResp { ok: boolean; conflict?: boolean; ver: number; value: unknow
 
 /** 화면 자료의 그 칸에 값을 넣는다(없으면 줄을 만든다) */
 function put(w: number, s: number, c: number, patch: Partial<Curr>): void {
+  if (!S.term?.weeks.some((x) => x.id === w)) return; // 다른 학기로 옮긴 뒤 끝난 저장(자료를 아직 받는 중일 수도 있음)
   const cur = find(w, s, c);
   if (cur) Object.assign(cur, patch);
-  else S.term!.curriculum.push({ week_id: w, subject_id: s, class_id: c, content: "", important: false, ver: 0, updated_at: "", updated_by: "", ...patch });
+  else S.term.curriculum.push({ week_id: w, subject_id: s, class_id: c, content: "", important: false, ver: 0, updated_at: "", updated_by: "", ...patch });
 }
 
 /** 칸 하나 저장(진도 글). before = 그 칸을 고치기 전에 본 값. 중요 표시(important)는 화면에서 뺐다(원장님 12-27 항목 208) — DB 의 값은 그대로 둔다 */
@@ -48,7 +49,7 @@ function saveField(app: App, w: Week, s: number, c: number, name: string, value:
     },
     show: (v) => String(v ?? ""),
     set: (v) => put(w.id, s, c, { content: String(v ?? "") }),
-    ok: done.ok, drop: done.drop, keep: true, // 거절돼도 쓴 글을 남긴다(1,000자를 넘긴 글 등)
+    ok: done.ok, drop: done.drop, keep: true, again: (at) => { if (at.term === S.termId) void loadTerm(app, at.term); }, // 거절돼도 쓴 글을 남긴다(1,000자를 넘긴 글 등)
   });
 }
 /** 칸 글 저장(change): 저장이 끝나면 그 칸의 보관 글을 정리한다 */

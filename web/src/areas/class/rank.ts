@@ -8,7 +8,6 @@ import { go } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { downloadXlsx, numFmt } from "../../shared/core/xlsx";
 import { failHere } from "../../shared/ui/net";
-import { stuName } from "../../shared/ui/stuname";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -17,6 +16,7 @@ import { evalTabs } from "./care";
 import { classCond, condRow, evalOn, evalOnPick, onBody, setupGo, setupHref } from "./cond";
 import { f1 } from "./evaltext";
 import { classes, className, dupName, type Klass, metaDirty, S, today } from "./state";
+import { kidView } from "./kid_name";
 import { SEL_FIT } from "./syllabus";
 import { weeklyDirty } from "./week_state";
 
@@ -107,7 +107,7 @@ function table(app: App, d: Resp, g: Grp): TemplateResult {
     <div class="tbox"><table class="t" aria-label="합친 석차"><thead><tr>${cols.map((c) => html`<th class=${c.k === "name" ? "l sort" : c.fmt ? "num sort" : "sort"} @click=${() => by(c.k)}>${c.l}${R.sort === c.k ? html` <span class="sort-ar">${R.desc ? "▼" : "▲"}</span>` : nothing}</th>`)}</tr></thead>
     <tbody>${sorted(d, cols).map((r) => html`<tr data-sid=${r.student.student_id}>${cols.map((c) => {
       const v = c.v(r);
-      if (c.k === "name") return html`<td class="l"><b>${stuName(nameOf(r), toStudent ? stuHref(app.ws, "class", r.student.student_id) : null, { sheet: r.student.student_id })}</b></td>`;
+      if (c.k === "name") return html`<td class="l"><b>${kidView(r.student, toStudent ? stuHref(app.ws, "class", r.student.student_id) : null)}</b></td>`;
       if (c.k === "st") return html`<td><span class="chip ${r.paused ? "" : "ok"}">${v}</span></td>`;
       if (!c.fmt) return html`<td style="white-space:nowrap">${v}</td>`;
       const t = v == null ? "-" : c.fmt === "0" ? v : f1(v as number);

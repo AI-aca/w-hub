@@ -9,7 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { go, href, markQ, qChanged, replaceHash, withQ } from "../../shared/core/route";
+import { go, href, markQ, onlyHere, qChanged, replaceHash, withQ } from "../../shared/core/route";
 import { errMsg, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import { badNum } from "../../shared/ui/numguard";
 import { failHere } from "../../shared/ui/net";
@@ -176,10 +176,13 @@ function createDialog(app: App): void {
     <div class="df"><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${f.busy} @click=${async () => {
         f.busy = true; redraw();
+        const here = onlyHere();
         try {
           const r = await api<{ id: number }>("mockCreate", { school_year: f.year, round: f.round, title: f.title, copy_from: f.copy && prev ? prev.id : null });
-          close(); M.year = f.year; await loadList(app); toast("시험을 만들었습니다. 문항 구성을 입력하세요.", "ok");
-          go(app.ws, "mock", String(r.id), "settings");
+          close();
+          const moved = here(() => { M.year = f.year; go(app.ws, "mock", String(r.id), "settings"); }); // 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
+          toast(moved ? "시험을 만들었습니다. 문항 구성을 입력하세요." : `${f.year}학년도 ${f.round}차 시험을 만들었습니다. 문항 구성은 [모의고사 설정]에서 입력하세요.`, "ok");
+          await loadList(app);
         } catch (e) { f.err = errMsg(e); f.busy = false; redraw(); }
       }}>만들기</button></div>`; }, { leave: savingLeave(() => f.busy), lock: () => f.busy });
 }
