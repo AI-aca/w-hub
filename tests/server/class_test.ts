@@ -395,7 +395,10 @@ Deno.test({ name: "수업: 반 이름·약어 바꾸기(감사 기록)·묶인 �
   eq(p.short, "", "약어는 처음에 비어 있음");
   // 이름·약어 바꾸기: 같은 id 그대로, 기존 기록(반편성)에 새 이름이 바로 보임
   eq((await W(ed, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", short: "W1" })).status, 403, "입력 권한은 이름 못 바꿈");
-  eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", short: "W1 너무 긴 약어입니다", sort: p.sort })).status, 200);
+  eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", short: "W1 너무 긴 약어입니다", sort: p.sort })).status, 400, "약어가 10자를 넘으면 자르지 않고 거절");
+  const p1 = (await meta()).classes.find((c: J) => c.id === ids.P);
+  eq([p1.name, p1.short], [p.name, ""], "거절되면 이름·약어가 그대로");
+  eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", short: "W1 너무 긴 약어", sort: p.sort })).status, 200);
   const p2 = (await meta()).classes.find((c: J) => c.id === ids.P);
   eq([p2.name, p2.short], ["W1반", "W1 너무 긴 약어"], "약어는 10자까지");
   await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", short: "W1", sort: p.sort });

@@ -7,7 +7,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
-import { fail, numIn, str } from "../../lib/util.ts";
+import { fail, numIn, str, strIn } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { logChanges, teacherScope } from "../../lib/class_change.ts";
 import { kstToday } from "../../lib/week_score.ts";
@@ -80,7 +80,7 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}|수학`}))`;
       const [m] = await tx`select coalesce(max(no), 0) + 1 as n from class.weeks where term_id = ${t.id} and category = '수학'`;
-      const given = str(body.label, 30);
+      const given = strIn(body.label, 30, "주차 이름은");
       if (Number(m.n) > 200) fail("주차는 200개까지입니다.");
       const label = given || `${Number(m.n)}주차`;
       if ((await tx`select 1 from class.weeks where term_id = ${t.id} and category = '수학' and label = ${label}`).length) fail("같은 이름의 주차가 이미 있습니다.");

@@ -10,7 +10,7 @@ import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, screenNav, sideFolded } from "../../shell/layout";
 import { areaName, deniedMain, unknownScreen } from "../../shell/denied";
-import { areaOn, loadMeta, loadRoster, loadTerm, reset, S, terms } from "./state";
+import { areaOn, loadMeta, loadRoster, loadTerm, moves, reset, S, terms } from "./state";
 import { classCond, classTop, EVC, metaFail, pickTerm, setupHref } from "./cond";
 import { calendarMain, overviewMain } from "./overview";
 import { INNER, innerTabs } from "./inner";
@@ -115,7 +115,7 @@ export function classView(app: App): View {
       <div class="content"><div class="card"><div class="empty">평가·경보 기준은 과정과 학기가 있어야 정할 수 있습니다. [과정·반] 탭에서 과정과 학기를 먼저 만드세요.</div></div></div>` };
     return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app) : html`${head({ title: "실전특강", cond: classCond(app) })}<div class="content"><div class="empty">아직 과정·학기가 없습니다. 관리자에게 요청하세요.</div></div>` };
   }
-  if (S.termId !== term.id) { if (S.courseId !== term.course_id) EVC.cls = 0; S.termId = term.id; S.courseId = term.course_id; S.term = null; S.termErr = ""; } // 반은 과정마다 달라 과정이 바뀌면 고른 반을 비움
+  if (S.termId !== term.id) { if (S.courseId !== term.course_id) EVC.cls = 0; S.termId = term.id; S.courseId = term.course_id; S.term = null; S.termErr = ""; moves.n++; } // 반은 과정마다 달라 과정이 바뀌면 고른 반을 비움
   // 실패한 뒤에는 다시 부르지 않는다(그리기마다 요청·알림이 되풀이되던 것) — [다시 시도]가 termErr 를 비우면 다시 부른다
   if (!S.term && S.termLoading !== term.id && !S.termErr) void loadTerm(app, term.id);
   if (screen === "roster" && S.rosterCourse !== S.courseId) { S.roster = null; S.rosterErr = ""; void loadRoster(app, S.courseId); }

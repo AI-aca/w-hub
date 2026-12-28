@@ -11,7 +11,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { ask, errMsg, savingLeave, toast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
-import { href, withQ } from "../../shared/core/route";
+import { href, onlyHere, withQ } from "../../shared/core/route";
 import { A, loadMarks } from "./state";
 import { AIS, follow, type MetaCheck, tick } from "./ai_state";
 
@@ -73,6 +73,7 @@ async function run(app: App, fn: () => Promise<void>): Promise<void> {
 
 /** 열쇠를 시험지 값으로 → 조건 줄도 그 시험으로 */
 async function toSheet(app: App, dup = false): Promise<void> {
+  const here = onlyHere();
   await run(app, async () => {
     try { await api("anaAiMeta", { run_id: AIS.runId, choice: "sheet", dup_ok: dup }); } catch (e) {
       if (e instanceof ApiError && e.code === "duplicate") {
@@ -88,10 +89,10 @@ async function toSheet(app: App, dup = false): Promise<void> {
     if (r && !A.boot?.schools.some((s) => s.id === r.school_id)) await loadMarks(app, true);
     dlg?.close();
     toast("시험 정보를 시험지 값으로 바꿨습니다. 문항 분석을 시작합니다.", "ok");
-    if (r) {
+    if (r) here(() => { // 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
       AIS.key = "";
       location.hash = withQ(href(app.ws, "naesin", "qinput"), { c: r.center_id, y: r.school_year, s: r.subject, l: r.level, sc: r.school_id, g: r.grade, e: `${r.semester}-${r.period}` });
-    }
+    });
     follow(app, AIS.runId);
   });
 }

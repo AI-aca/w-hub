@@ -5,7 +5,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, datesIn, refsOf, ymdDate } from "../../lib/scope.ts";
-import { fail, numIn, numMsg, numOpt, str } from "../../lib/util.ts";
+import { fail, numIn, numMsg, numOpt, str, strIn } from "../../lib/util.ts";
 import { type Change, diffs, logChanges } from "../../lib/class_change.ts";
 import { noActiveStudents, SETUP_FIELDS, type SetupKind, setupSnap } from "../../lib/class_tt.ts";
 import logActions from "./log.ts";
@@ -86,7 +86,7 @@ export default [
       const kind = str(body.kind, 10);
       const id = numOpt(body.id, "항목");
       const remove = body.remove === true;
-      const name = str(body.name, 60);
+      const name = strIn(body.name, kind === "class" || kind === "subject" ? 30 : 60, "이름은"); // DB 칸 한도와 같게(과목 · 반 30자 — setupCell 도 같음)
       const sort = body.sort == null || body.sort === "" ? 0 : numMsg(body.sort, "순서가 올바르지 않습니다.", -1000000);
       if (sort > 1000000) fail("순서가 올바르지 않습니다."); // int 칸 넘침(500) 대신 400 — setupCell 과 같은 범위(검수 PR #90 중간-1)
       const active = body.active !== false;
@@ -130,18 +130,18 @@ export default [
           if (kind === "subject") {
             const cat = str(body.category, 4);
             if (!CATS.includes(cat)) fail("과목 구분은 수학·과학·기타 중 하나입니다.");
-            const emoji = str(body.emoji, 4);
+            const emoji = strIn(body.emoji, 4, "그림 글자는");
             if (id) await tx`update class.subjects set name = ${name}, category = ${cat}, emoji = ${emoji}, sort = ${sort}, active = ${active} where id = ${id}`;
             else made = (await tx`insert into class.subjects (course_id, name, category, emoji, sort) values (${cid}, ${name}, ${cat}, ${emoji}, ${sort}) returning id::int as id`)[0].id as number;
           } else {
             // 담임(집중관리 반별): 보낸 경우만 바꾼다. 같은 작업공간 강사만.
             const hr = "homeroom_staff_id" in body ? (await refsOf(tx, ws, cid, { staff_id: body.homeroom_staff_id })).staff_id : undefined;
             // 약어: 보낸 경우만 바꾼다(10자). 이름·약어가 바뀌면 바꾸기 전·뒤를 감사 기록에 남긴다.
-            const short = "short" in body ? str(body.short, 10) : undefined;
+            const short = "short" in body ? strIn(body.short, 10, "약어는") : undefined;
             // 정원(반편성의 n/정원 · 새학기 반 나누기 넘침 경고, 비면 없음)·합친 석차 묶음(같은 글의 반끼리 한 석차, 비면 반 혼자): 보낸 경우만 바꾼다
             const cap = "cap" in body ? numOpt(body.cap, "정원") : undefined;
             if (cap != null && cap > 200) fail("정원은 1~200 명입니다.");
-            const grp = "rank_grp" in body ? str(body.rank_grp, 20) : undefined;
+            const grp = "rank_grp" in body ? strIn(body.rank_grp, 20, "석차 묶음은") : undefined;
             let cls = id;
             if (id) {
               const [old] = await tx`select name, short, active from class.classes where id = ${id} for update`;

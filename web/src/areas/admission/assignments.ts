@@ -82,10 +82,10 @@ export function asgSettingsTab(app: App): TemplateResult {
     <span class="note">과제 ${A.rows.length}개 / ${A.data.max}개</span>
     ${A.rows.length ? A.rows.map((r, i) => html`<div class="card" style="box-shadow:none" aria-label=${`${i + 1}번째 공통과제`}><div class="cb" style="display:grid;gap:6px">
       <div style="display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap">
-        <label class="fld" style="flex:1;min-width:160px"><span>과제 이름</span><input maxlength="40" aria-label=${`${i + 1}번째 과제 이름`} placeholder="예: 공통과제 1" ?readonly=${A.busy || !wide} .value=${live(r.label)} @input=${(e: Event) => { r.label = (e.target as HTMLInputElement).value; set(); }}></label>
+        <label class="fld" style="flex:1;min-width:160px"><span>과제 이름</span><input data-max="40" aria-label=${`${i + 1}번째 과제 이름`} placeholder="예: 공통과제 1" ?readonly=${A.busy || !wide} .value=${live(r.label)} @input=${(e: Event) => { r.label = (e.target as HTMLInputElement).value; set(); }}></label>
         ${wide ? html`<button class="btn sm" aria-label=${`${i + 1}번째 과제 위로 옮기기`} ?disabled=${i === 0 || A.busy} @click=${() => { A.rows.splice(i - 1, 0, ...A.rows.splice(i, 1)); set(); }}>위로 옮기기</button>
         <button class="btn sm bad" aria-label=${`${i + 1}번째 과제 삭제`} ?disabled=${A.busy} @click=${() => { A.rows.splice(i, 1); set(); }}>삭제</button>` : nothing}</div>
-      <label class="fld"><span>과제 내용</span><textarea ${grow()} class="adm-ta adm-ta4" aria-label=${`${i + 1}번째 과제 내용`} maxlength=${A.data!.content_max} ?readonly=${A.busy || !wide} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea></label>
+      <label class="fld"><span>과제 내용</span><textarea ${grow()} class="adm-ta adm-ta4" aria-label=${`${i + 1}번째 과제 내용`} data-max=${A.data!.content_max} ?readonly=${A.busy || !wide} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea></label>
     </div></div>`) : html`<div class="empty">${A.year}학년도 입시 공통과제가 없습니다(학생 화면에는 '아직 없음'). 아래 [+ 과제 추가]를 누르세요.${oneYearAway(app, A.year) ?? nothing}</div>`}
     ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn" ?disabled=${A.busy || A.rows.length >= A.data.max} @click=${() => { A.rows.push({ label: `공통과제 ${A.rows.length + 1}`, content: "", was: "" }); set(); }}>+ 과제 추가</button>
@@ -168,7 +168,7 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, h: Home): TemplateRes
     ${P.data.items.map((x) => html`<div class="card noprint" aria-label=${x.label}><div class="cb" style="display:grid;gap:6px">
       <h3 style="font-size:var(--fs-l);margin:0">${x.label}${draftOf(x) !== x.answer ? html` <span class="chip info">고침</span>` : nothing}</h3>
       <div style="white-space:pre-wrap;line-height:1.6">${x.content}</div>
-      <textarea ${grow()} class="ps-ta" maxlength="20000" aria-label=${`${x.label} 내 답`} placeholder="이 과제에 대한 내 답을 쓰세요. [답 저장]을 눌러야 저장됩니다." .value=${live(draftOf(x))}
+      <textarea ${grow()} class="ps-ta" data-max="20000" aria-label=${`${x.label} 내 답`} placeholder="이 과제에 대한 내 답을 쓰세요. [답 저장]을 눌러야 저장됩니다." .value=${live(draftOf(x))}
         @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (v === x.answer) delete P.drafts[x.label]; else P.drafts[x.label] = v; redraw(); }}></textarea>
       <div class="note">${draftOf(x).length.toLocaleString()}자${x.updated_at ? ` · 마지막 저장 ${ymd(x.updated_at)}` : ""}</div></div></div>`)}`;
 }

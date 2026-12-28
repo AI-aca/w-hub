@@ -4,7 +4,10 @@
 //   이 도구가 넣은 줄(updated_by = BY)의 빈칸만 나중에 채운다(엑셀이 더 채워졌을 때 · 강사가 나중에 생겼을 때). 사람이 만들거나 고친 줄은 건드리지 않는다.
 // 학생: 이 과정의 수강생에서 이름으로 찾는다. 여럿이면 엑셀 반과 같은 반인 한 명, 그래도 정해지지 않으면 넣지 않고 까닭과 반 · 센터만 보인다. 학생 · 수강 등록을 만들지 않는다.
 //   이름은 맞아도 센터 글자가 다르거나, 지금 반이 엑셀 반과 다르거나, 그만두었거나 휴회인 학생이 있으면 전부 막는다(blocked). 옵션 mismatch: skip = 그 학생만 빼고 넣기, put = 그 학생도 넣기.
+//   센터 글자는 센터 이름의 앞이나 뒤와 같으면 같은 센터로 본다(뒤쪽으로 맞은 수와 짝은 미리 보기에). 한 글자이거나, 그 작업공간의 센터(과거 자료용도 셈) 둘 이상에 맞으면 다른 것으로 보고 막는다.
+//   엑셀에 센터 글자가 없어 견줄 수 없는 학생이 있어도 막는다. 옵션 no_center: skip · put(뜻은 위와 같음). 보관한 학생은 찾기에서 뺀다(수만 보인다).
 //   이름을 다듬으면(한글만) 같아지는 엑셀 줄이 둘 이상이어도 막는다(옵션으로 풀 수 없음 — 엑셀이나 명부를 고친다).
+// 옮겨 온 횟수: 화면은 이 횟수를 날짜 있는 기록에 더해 셈한다. 그 학기에 지각 · 결석 · 미지참 · 태도 지적이 날짜로 이미 들어 있는 학생이 있으면 두 번 셀 수 있어 막는다. 옵션 dated: skip = 그 학생의 횟수만 빼고 넣기, put = 그래도 넣기.
 // 기록 엑셀의 반: 이름이 바뀌었을 수 있어 그 반 학생들이 지금 등록된 반으로 정한다(다섯에 넷 이상이 같은 반일 때만, 두 반이 한 반으로 모이면 멈춤).
 // 강사: 강사 목록에서 이름으로 찾는다. 없으면 칸을 강사 없이 넣고 개수로 알린다. 옵션 add_staff 면 강사 줄만 만든다(계정에는 잇지 않는다 — 권한이 따라오므로 사람이 한다).
 // 되돌리기: 이 도구가 넣었고 그 뒤 사람이 고치지 않은 것만 뺀다. 넣은 사람 칸이 없는 표(요일 틀 · 주차 · 강사)와 담임은 실행 기록(core.migration_runs detail.report.made)의 번호로 찾는다.
@@ -19,10 +22,17 @@ const NM = (c: string) => `regexp_replace(${c}, '[^가-힣]', '', 'g')`;
 const ADD = `coalesce((${O}->>'add_staff')::boolean, false)`;
 /** 이름만 맞는 학생(센터 · 반 · 수강 상태가 다름): ''(막음) · skip(빼고 넣음) · put(넣음) */
 const MIS = `coalesce(${O}->>'mismatch', '')`;
+/** 엑셀에 센터 글자가 없어 견주지 못한 학생: ''(막음) · skip · put */
+const NOC = `coalesce(${O}->>'no_center', '')`;
+/** 날짜 있는 지각 · 결석 · 미지참 · 태도 지적이 이미 있는 학생의 옮겨 온 횟수: ''(막음) · skip · put */
+const DAT = `coalesce(${O}->>'dated', '')`;
+/** 센터 글자가 센터 이름의 앞이나 뒤와 같은가 */
+const AT = (name: string) => `(left(${name}, length(c.cen)) = c.cen or right(${name}, length(c.cen)) = c.cen)`;
 /** 이 도구의 지난 실행이 넣은 번호 목록(kind 마다) */
 const MADE = (kind: string) => `select e.v from core.migration_runs r, jsonb_array_elements(case when jsonb_typeof(r.detail->'report'->'made'->'${kind}') = 'array' then r.detail->'report'->'made'->'${kind}' else '[]'::jsonb end) as e(v)
   where r.detail->>'job' = '${JOB_ID}' and r.result = 'ok'`;
 
+const DATED = '그 학기에 날짜 있는 기록이 이미 있음';
 /** 줄마다 나누기(WITH 앞부분, 끝 이름 cls). act: new(넣음) · add(이 도구 줄의 빈칸 채움) · same(이미 있음) · keep(이미 있고 값이 다름 — 그대로 둠) · skip(넣을 수 없음, why). 미리 보기 · 넣기 · 대조가 같은 것을 쓴다 */
 const CLS = String.raw`
 co as (select c.id from class.courses c where c.workspace_id = '${WS}' and c.name = ${O}->>'course'),
@@ -30,19 +40,22 @@ ta as (select t.id from class.terms t join co on co.id = t.course_id where t.nam
 tb as (select t.id from class.terms t join co on co.id = t.course_id where t.name = ${O}->>'plan_term'),
 ppl as materialized (select x->>'k' as k, x->>'name' as nm, x->>'center' as cen, x->>'cls' as cls from _rows where t = 'person'),
 en as materialized (select st.id, ${NM("st.name")} as nm, e.class_id, e.homeroom_staff_id, e.updated_by, e.status, coalesce(ce.name, '') as cen
-  from class.enrollments e join co on co.id = e.course_id join people.students st on st.id = e.student_id and st.workspace_id = '${WS}' left join org.centers ce on ce.id = st.center_id),
+  from class.enrollments e join co on co.id = e.course_id join people.students st on st.id = e.student_id and st.workspace_id = '${WS}' left join org.centers ce on ce.id = st.center_id where st.status = 'active'),
+arc as materialized (select st.id, ${NM("st.name")} as nm from class.enrollments e join co on co.id = e.course_id join people.students st on st.id = e.student_id and st.workspace_id = '${WS}' where st.status <> 'active'),
+dat as materialized (select r.student_id, count(*) as n from class.records r join class.sessions s on s.id = r.session_id where s.term_id = (select id from ta) and (r.att in ('지각', '결석') or r.book or r.beh > 0) group by r.student_id),
 one as (select p.k, p.cls, count(*) as n, (array_agg(en.id))[1] as sid, (array_agg(en.class_id))[1] as cid from ppl p join en on en.nm = p.nm and p.nm <> '' group by p.k, p.cls),
 cma as materialized (select distinct on (cls) cls, cid, n, tot from (
     select cls, cid, count(distinct sid) as n, sum(count(distinct sid)) over (partition by cls) as tot from one where n = 1 and cid is not null and cls <> '' group by cls, cid) q order by cls, n desc, cid),
 two as (select p.k, (array_agg(en.id))[1] as sid from ppl p join one on one.k = p.k and one.n > 1 join en on en.nm = p.nm join cma on cma.cls = p.cls and cma.cid = en.class_id group by p.k having count(*) = 1),
 cand as materialized (select p.k, p.nm, p.cen, p.cls, case when one.n = 1 then one.sid else two.sid end as sid,
     case when one.n = 1 or two.sid is not null then null when one.n > 1 then '같은 이름 여럿'
-         when exists (select 1 from people.students s where s.workspace_id = '${WS}' and s.status = 'active' and ${NM("s.name")} = p.nm) then '명부에는 있으나 이 과정 수강생이 아님' else '명부에 없음' end as why
+         when exists (select 1 from people.students s where s.workspace_id = '${WS}' and s.status = 'active' and ${NM("s.name")} = p.nm) then '명부에는 있으나 이 과정 수강생이 아님' when exists (select 1 from arc where arc.nm = p.nm) then '보관한 학생' else '명부에 없음' end as why
   from ppl p left join one on one.k = p.k left join two on two.k = p.k),
-chk as materialized (select c.*, coalesce(c.cen <> '' and left(en.cen, length(c.cen)) <> c.cen, false) as f_cen, en.id is not null and cma.cid is not null and en.class_id is distinct from cma.cid as f_cls, coalesce(en.status <> 'active', false) as f_st
-  from cand c left join en on en.id = c.sid left join cma on cma.cls = c.cls),
-who as materialized (select k, nm, cen, cls, sid as cand, f_cen, f_cls, f_st, case when ${MIS} = 'put' or not (f_cen or f_cls or f_st) then sid end as sid,
-    coalesce(why, case when ${MIS} <> 'put' and (f_cen or f_cls or f_st) then concat_ws(' · ', case when f_cen then '센터 글자가 다름' end, case when f_cls then '지금 반이 엑셀 반과 다름' end, case when f_st then '그만두었거나 휴회' end) end) as why from chk),
+chk as materialized (select c.*, en.cen as site, case when en.id is null or c.cen = '' then null when length(c.cen) < 2 then '센터 글자가 한 글자' when not ${AT("en.cen")} then '센터 글자가 다름' when mc.n > 1 then '센터 글자가 여러 센터에 맞음' end as w_cen, coalesce(left(en.cen, length(c.cen)) <> c.cen, false) as tail, c.sid is not null and c.k like 's%' and c.cen = '' as f_nc, en.id is not null and cma.cid is not null and en.class_id is distinct from cma.cid as f_cls, coalesce(en.status <> 'active', false) as f_st
+  from cand c left join en on en.id = c.sid left join cma on cma.cls = c.cls
+    left join lateral (select count(*) as n from org.centers o where o.workspace_id = '${WS}' and ${AT("o.name")}) mc on c.cen <> '' and en.id is not null),
+who as materialized (select k, nm, cen, cls, sid as cand, site, w_cen, w_cen is not null as f_cen, tail and cen <> '' and w_cen is null as f_tail, f_nc, f_cls, f_st, case when (${MIS} = 'put' or not (w_cen is not null or f_cls or f_st)) and (${NOC} = 'put' or not f_nc) then sid end as sid,
+    coalesce(why, nullif(concat_ws(' · ', case when ${MIS} <> 'put' then nullif(concat_ws(' · ', w_cen, case when f_cls then '지금 반이 엑셀 반과 다름' end, case when f_st then '그만두었거나 휴회' end), '') end, case when f_nc and ${NOC} <> 'put' then '엑셀에 센터 글자가 없음' end), '')) as why from chk),
 dup as (select count(*) as n from ppl p where p.k like 's%' and p.nm <> '' and exists (select 1 from ppl q where q.k like 's%' and q.nm = p.nm and q.k <> p.k)),
 rul as materialized (select r.x, e.src, array_remove(array[case when e.weights is distinct from r.x->'weights' then '비중' end, case when e.cat_weights is distinct from r.x->'cat_weights' then '수학 · 과학 비중' end, case when e.hw_scale is distinct from r.x->'hw_scale' then '과제 등급 점수' end,
     case when e.note_penalty is distinct from (r.x->>'note_penalty')::numeric then '노트 감점' end, case when e.alert is distinct from r.x->'alert' then '경보' end, case when e.review_n is distinct from (r.x->>'review_n')::int then '복습 횟수' end,
@@ -66,6 +79,7 @@ seat as materialized (select w.week, w.cls, w.subject, cma.cid, sb.id as subject
       where s.term_id = (select id from ta) and s.kind = 'class' and s.week_label = w.week || '주차' order by s.on_date, s.start_t, s.id limit 1) as session_id
   from (select distinct x->>'week' as week, x->>'cls' as cls, x->>'subject' as subject from _rows where t = 'rec') w left join cma on cma.cls = w.cls left join sbj sb on sb.name = w.subject),
 mk as (select r.x, case when r.x->>'term' = 'plan' then (select id from tb) else (select id from ta) end as term_id,
+    (select min(a.date) from assess.assessments a where a.workspace_id = '${WS}' and a.kind = 'mock' and a.status = 'active' and a.school_year = (r.x->>'school_year')::int and a.round = (r.x->>'round')::int) as day,
     (select array_agg(a.id) from assess.assessments a where a.workspace_id = '${WS}' and a.kind = 'mock' and a.status = 'active'
         and a.school_year = (r.x->>'school_year')::int and a.round = (r.x->>'round')::int) as aids from _rows r where r.t = 'mock'),
 cls as (
@@ -84,8 +98,9 @@ cls as (
   left join class.review_scores e on e.term_id = (select id from ta) and e.subject_id = sb.id and e.student_id = who.sid and e.no = (r.x->>'no')::int where r.t = 'rev'
   union all -- 옮겨 온 횟수(날짜 없음)
   select 'cnt', r.x->>'i', (select id from ta), null, cma.cid, sb.id, who.sid, null, null,
-    case when who.sid is null then 'skip' when e.term_id is null then 'new' when (e.abs, e.late, e.book, e.beh) = ((r.x->>'abs')::int, (r.x->>'late')::int, (r.x->>'book')::int, (r.x->>'beh')::int) then 'same' else 'keep' end, who.why, r.x
-  from _rows r join who on who.k = r.x->>'p' left join cma on cma.cls = r.x->>'cls' left join sbj sb on sb.name = r.x->>'subject'
+    case when who.sid is null or (e.term_id is null and dat.n > 0 and ${DAT} = 'skip') then 'skip' when e.term_id is null then 'new' when (e.abs, e.late, e.book, e.beh) = ((r.x->>'abs')::int, (r.x->>'late')::int, (r.x->>'book')::int, (r.x->>'beh')::int) then 'same' else 'keep' end,
+    coalesce(who.why, case when e.term_id is null and dat.n > 0 and ${DAT} = 'skip' then '${DATED}' end), r.x
+  from _rows r join who on who.k = r.x->>'p' left join cma on cma.cls = r.x->>'cls' left join sbj sb on sb.name = r.x->>'subject' left join dat on dat.student_id = who.sid
   left join class.carried_counts e on e.term_id = (select id from ta) and e.subject_id = sb.id and e.student_id = who.sid where r.t = 'cnt'
   union all -- 기록 학기의 평가 규칙(엑셀 식). 과정 · 학기 어디든 규칙 줄이 하나라도 있으면 넣지 않는다
   select 'rule', r.x->>'i', (select id from ta), null, null, null, null, null, null,
@@ -140,6 +155,8 @@ const BLOCK = String.raw`jsonb_strip_nulls(jsonb_build_object(
   '다듬은 이름이 같은 엑셀 학생 줄', (select n from dup where n > 0),
   '새 학기 자료에서 같은 학생이 겹친 줄', (select sum(n) from (select count(*) as n from _rows r join who on who.k = r.x->>'p' where r.t in ('next', 'home') and who.cand is not null group by r.t, who.cand having count(*) > 1) q),
   '센터 글자가 다른 학생', (select nullif(count(distinct cand), 0) from who where f_cen and ${MIS} = ''),
+  '엑셀에 센터 글자가 없어 견주지 못한 학생', (select nullif(count(distinct cand), 0) from who where f_nc and ${NOC} = ''),
+  '옮겨 온 횟수를 넣을 학생 가운데 날짜 있는 기록이 이미 있는 학생', (select nullif(count(distinct z.student_id), 0) from cls z join dat on dat.student_id = z.student_id where z.t = 'cnt' and z.act = 'new' and ${DAT} = ''),
   '지금 반이 엑셀 반과 다른 학생', (select nullif(count(distinct cand), 0) from who where f_cls and ${MIS} = ''),
   '그만두었거나 휴회인 학생', (select nullif(count(distinct cand), 0) from who where f_st and ${MIS} = '')))`;
 
@@ -162,9 +179,13 @@ const MATCH = String.raw`jsonb_build_object(
   '못 찾은 학생', coalesce((select jsonb_agg(jsonb_build_object('반', cls, '센터', cen, '까닭', why) order by cls collate "C", cen collate "C", why collate "C") from (select distinct nm, cls, cen, why from who where sid is null) q), '[]'::jsonb),
   '사이트에만 있는 학생', (select count(*) from en where exists (select 1 from ppl) and not exists (select 1 from who where who.cand = en.id)),
   '센터 글자가 다른 학생', (select count(distinct cand) from who where f_cen),
+  '센터 글자가 한 글자이거나 여러 센터에 맞는 학생', (select count(distinct cand) from who where w_cen <> '센터 글자가 다름'),
+  '센터 글자가 이름의 뒤쪽으로 맞은 학생', coalesce((select jsonb_agg(jsonb_build_object('엑셀', cen, '사이트', site, '학생', n) order by cen collate "C", site collate "C") from (select cen, site, count(distinct cand) as n from who where f_tail group by cen, site) q), '[]'::jsonb),
   '지금 반이 엑셀 반과 다른 학생', (select count(distinct cand) from who where f_cls),
   '그만두었거나 휴회인 학생', (select count(distinct cand) from who where f_st),
-  '엑셀에 센터 글자가 없어 견주지 못한 학생', (select count(distinct cand) from who where k like 's%' and cen = ''),
+  '엑셀에 센터 글자가 없어 견주지 못한 학생', (select count(distinct cand) from who where f_nc),
+  '새 학기 자료에 센터가 없어 견주지 못한 학생', (select count(distinct cand) from who where k like 'n%' and cen = ''),
+  '보관한 학생이라 찾기에서 뺀 학생', (select count(distinct arc.id) from arc join ppl p on p.nm = arc.nm),
   '강사', (select jsonb_build_object('찾음', count(*) filter (where n = 1), '목록에 없음', count(*) filter (where n = 0), '여럿', count(*) filter (where n > 1)) from stf),
   '강사 없이 넣는 칸', (select count(*) from cel left join stf on stf.name = cel.staff where stf.id is null and not coalesce(stf.n = 0 and ${ADD}, false)))`;
 
@@ -183,7 +204,18 @@ const MOCKS = String.raw`(select case when count(*) = 0 then '{}'::jsonb else js
 const RULE = String.raw`coalesce((select jsonb_build_object('평가 규칙', case when src is null then '규칙 줄이 없어 넣음' when src like '다른 학기%' then src || ' 있어 넣지 않음 — 기록 학기는 기본 규칙으로 셈함'
     when cardinality(diff) = 0 then src || '이 있어 넣지 않음 — 넣으려던 값과 같음' else src || '이 있어 넣지 않음 — 넣으려던 값과 다름: ' || array_to_string(diff, ', ') end) from rul), '{}'::jsonb)`;
 
-const plan = `with ${CLS} select jsonb_build_object('blocked', ${BLOCK}, 'match', ${MATCH}) || ${RULE} || ${summary("cls")} || ${MOCKS} as p`;
+/** 옮겨 온 횟수를 새로 넣을(또는 dated=skip 이라 뺀) 학생 가운데 그 학기에 날짜 있는 지각 · 결석 · 미지참 · 태도 지적이 이미 있는 학생과 그 기록 줄 */
+const TWICE = String.raw`(select jsonb_build_object('두 번 셀 수 있는 학생', jsonb_build_object('학생', count(*), '날짜 있는 기록 줄', coalesce(sum(n), 0))) from dat
+  where student_id in (select student_id from cls where t = 'cnt' and (act = 'new' or why = '${DATED}')))`;
+/** 준 시행일과 모의고사 메뉴의 시행일 */
+const DAYS = String.raw`(select jsonb_build_object('준 날짜가 모의고사 메뉴와 다른 시험', coalesce(jsonb_agg((x->>'no') || '회: 준 날짜 ' || (x->>'on_date') || ' · 메뉴 ' || day order by x->>'term', (x->>'no')::int) filter (where day <> (x->>'on_date')::date), '[]'::jsonb),
+  '모의고사 메뉴에 날짜가 없는 시험', count(*) filter (where day is null)) from mk where cardinality(aids) = 1)`;
+/** 어디에 넣는가: 준 글이 아니라 DB 에서 찾은 과정 · 학기를 되읽는다(이미 있는 기록 수도 — 틀린 학기를 알아보게) */
+const TERM = (id: string) => `(select jsonb_build_object('이름', t.name, '기간', coalesce(t.starts_on::text, '?') || ' ~ ' || coalesce(t.ends_on::text, '?'), '회차', (select count(*) from class.sessions s where s.term_id = t.id),
+  '이미 있는 주간 기록 줄', (select count(*) from class.records r join class.sessions s on s.id = r.session_id where s.term_id = t.id)) from class.terms t where t.id = (select id from ${id}))`;
+const WHERE = `jsonb_build_object('DB', current_database(), '과정', (select c.name from class.courses c join co on co.id = c.id), '기록 학기', ${TERM("ta")}, '새 학기', ${TERM("tb")})`;
+
+const plan = `with ${CLS} select jsonb_build_object('어디에', ${WHERE}, 'blocked', ${BLOCK}, 'match', ${MATCH}) || ${TWICE} || ${DAYS} || ${RULE} || ${summary("cls")} || ${MOCKS} as p`;
 
 /** 이 도구가 만든 회차 · 요일 틀의 빈 강사 칸(강사가 나중에 생겼을 때 채움) */
 const load = String.raw`

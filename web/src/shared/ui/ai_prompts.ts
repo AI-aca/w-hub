@@ -75,7 +75,7 @@ function body(kit: AiPromptKit, row: AiPromptRow): TemplateResult {
     ${!one && !D.err ? html`<p class="note">불러오는 중…</p>` : nothing}
     <textarea ${grow()} class="aip-ta" aria-label="지시문 글" data-testid="ai-prompt-text" ?disabled=${lock} .value=${live(D.text)}
       @input=${(e: Event) => { D.text = (e.target as HTMLTextAreaElement).value; dlg?.redraw(); }}></textarea>
-    ${kit.note ? html`<label class="fld"><span>고친 까닭(선택)</span><input aria-label="고친 까닭(선택)" maxlength="200" placeholder="200자까지" ?disabled=${lock} .value=${live(D.note)}
+    ${kit.note ? html`<label class="fld"><span>고친 까닭(선택)</span><input aria-label="고친 까닭(선택)" data-max="200" placeholder="200자까지" ?disabled=${lock} .value=${live(D.note)}
       @input=${(e: Event) => { D.note = (e.target as HTMLInputElement).value; }}></label>` : nothing}
     ${old.length ? html`<div class="aip-row"><label class="cf"><span class="cf-l">이전 버전</span>
       <select class="sel" aria-label="되돌릴 버전" data-nodirty ?disabled=${lock} @change=${(e: Event) => { D.restore = Number((e.target as HTMLSelectElement).value); }}>

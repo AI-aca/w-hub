@@ -106,22 +106,25 @@ Deno.test({ name: "너무 긴 글 · 빈 칸 · 고를 수 없는 값: 막고 �
     "실제 면접일은 40자까지입니다.");
 }});
 
-Deno.test({ name: "막지 않고 잘라 저장하거나 날짜로 보지 않는 칸(지금 동작 — 바꾸기로 정하면 함께 바꿈)", ...opts, fn: async () => {
-  // 작업공간 B 입시 정보: 지원학교 60 · 담당 40 · 학급 20 — 오류 없이 앞부분만 저장
-  ok200(await B("admProfileSave", { track_id: K.B, ver: await trackVer("B"), target_school: "나".repeat(61), teacher_name: "다".repeat(41), class_group: "라".repeat(21) }));
+Deno.test({ name: "한도를 넘긴 글은 자르지 않고 거절 · 날짜로 보지 않는 칸(지금 동작 — 바꾸기로 정하면 함께 바꿈)", ...opts, fn: async () => {
+  // 입시 정보(작업공간 B: 지원학교 60 · 담당 40 · 학급 20, A: 수학 · 과학 담당 40)는 이제 자르지 않고 거절한다(긴 글 칸 훑기 둘째 12-28). 한도까지는 저장
+  const okB = { target_school: "나".repeat(60), teacher_name: "다".repeat(40), class_group: "라".repeat(20) };
+  for (const [k, ch, max, what] of [["target_school", "나", 60, "지원학교는"], ["teacher_name", "다", 40, "담당은"], ["class_group", "라", 20, "학급은"]] as const) {
+    refused("B", `입시 정보 ${what}`, `${max + 1}자`, await B("admProfileSave", { track_id: K.B, ver: await trackVer("B"), ...okB, [k]: ch.repeat(max + 1) }), 400, `${what} ${max}자까지입니다(지금 ${max + 1}자). 줄여서 다시 저장해 주세요.`);
+  }
+  ok200(await B("admProfileSave", { track_id: K.B, ver: await trackVer("B"), ...okB }));
   const [b] = await sql`select coalesce((select x.school_name from admission.targets x where x.track_id = ${K.B} order by x.sort, x.id limit 1), '') as t,
     teacher_name, class_group from admission.profiles where track_id = ${K.B}`;
-  eq([b.t.length, b.teacher_name.length, b.class_group.length], [60, 40, 20]);
-  ROWS.push(["B", "입시 정보(지원학교 · 담당 · 학급)", "61 · 41 · 21자", "200 — 오류 없이 60 · 40 · 20자로 잘라 저장"]);
-  // 작업공간 A 입시 정보: 수학·과학 담당 40
-  ok200(await A("admProfileSave", { track_id: K.A, ver: await trackVer("A"), math_teacher: "마".repeat(41), science_teacher: "바".repeat(41) }));
-  const [a] = await sql`select math_teacher, science_teacher from admission.profiles where track_id = ${K.A}`;
-  eq([a.math_teacher.length, a.science_teacher.length], [40, 40]);
-  ROWS.push(["A", "입시 정보(수학 · 과학 담당)", "41 · 41자", "200 — 오류 없이 40자로 잘라 저장"]);
-  // 자소서 첨삭 메모: 2,000 — 잘라 저장(화면 칸은 2,000자까지만 받음)
-  const n = ok200(await A("admAnnotSave", { track_id: K.A, school: SCH, label: Q1, quote: "탐구를", occurrence: 0, color: "green", memo: "사".repeat(2001) }));
+  eq([b.t.length, b.teacher_name.length, b.class_group.length], [60, 40, 20], "한도까지는 그대로");
+  for (const [k, ch, what] of [["math_teacher", "마", "수학 담당은"], ["science_teacher", "바", "과학 담당은"]] as const) {
+    refused("A", `입시 정보 ${what}`, "41자", await A("admProfileSave", { track_id: K.A, ver: await trackVer("A"), [k]: ch.repeat(41) }), 400, `${what} 40자까지입니다(지금 41자). 줄여서 다시 저장해 주세요.`);
+  }
+  // 자소서 첨삭 메모 2,000 · 잠금 메모 300: 자르지 않고 거절
+  const an0 = { track_id: K.A, school: SCH, label: Q1, quote: "탐구를", occurrence: 0, color: "green" };
+  refused("A", "자소서 첨삭 메모", "2,001자", await A("admAnnotSave", { ...an0, memo: "사".repeat(2001) }), 400, "메모는 2,000자까지입니다(지금 2,001자). 줄여서 다시 저장해 주세요.");
+  refused("A", "자소서 잠금 메모", "301자", await A("admEssayLock", { track_id: K.A, lock: true, note: "아".repeat(301) }), 400, "잠금 메모는 300자까지입니다(지금 301자). 줄여서 다시 저장해 주세요.");
+  const n = ok200(await A("admAnnotSave", { ...an0, memo: "사".repeat(2000) }));
   eq((await sql`select length(memo)::int as n from admission.annotations where id = ${n.id}`)[0].n, 2000);
-  ROWS.push(["A", "자소서 첨삭 메모", "2,001자", "200 — 2,000자로 잘라 저장(화면 칸은 2,000자까지만 받음)"]);
   // 모의면접 학교별 실제 면접일: 날짜인지 보지 않음(40자 안의 글이면 저장)
   ok200(await B("admMockSchoolSave", { school_year: YR, school_name: "가상틀린외고", actual_date: "아무 글", ver: 0 }));
   ROWS.push(["B", "모의면접 학교별 실제 면접일", "'아무 글'", "200 — 날짜인지 보지 않고 저장(화면은 날짜 칸)"]);
