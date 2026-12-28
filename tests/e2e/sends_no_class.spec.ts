@@ -47,7 +47,7 @@ test.afterEach(() => flip(true));
 
 test("25 '성적·실전특강' 보기만 있는 선생님: 학생 · 안내 문구가 보이고 칸은 잠김, 서버는 저장을 막음", async ({ page }) => {
   await open(page, sends(), TEACH);
-  await page.waitForTimeout(6000);
+  await sentOn(page).waitFor({ timeout: 20_000 }).catch(() => {}); // 고치기 전에는 끝까지 안 보임 — 사진은 그때 모습
   await shot(page, "1_성적권한만");
   await expect(sentOn(page)).toBeVisible();
   await expect(sentOn(page)).toBeDisabled();
@@ -67,7 +67,7 @@ for (const [who, email] of [["보기", ROLES[2].email], ["관리", ROLES[0].emai
     const all = await names();
     flip(false);
     await page.reload();
-    await page.waitForTimeout(6000);
+    await sentOn(page).waitFor({ timeout: 20_000 }).catch(() => {}); // 고치기 전에는 끝까지 안 보임 — 사진은 그때 모습
     await shot(page, `2_수업닫힘_${who}`);
     await expect(sentOn(page)).toBeVisible();
     expect(await names()).toEqual(all);
