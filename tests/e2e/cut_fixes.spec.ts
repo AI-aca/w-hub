@@ -246,15 +246,13 @@ test("모의고사 종합성적: 끝까지 내려도 표 머리 세 줄이 남�
   await expect(d.locator("tbody tr")).toHaveCount(2);
 });
 
-test("모의고사 종합성적 · 순위별 정리: 옆으로 끝까지 밀어도 이름 칸은 왼쪽 끝에 남고 덮이지 않음", async ({ page }) => {
+for (const [n, to] of [["종합성적", "total"], ["순위별 정리", "rank"]]) test(`모의고사 ${n}: 옆으로 끝까지 밀어도 이름 칸은 왼쪽 끝에 남고 덮이지 않음`, async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1707, height: 897 });
-  for (const [n, to] of [["종합성적", "total"], ["순위별 정리", "rank"]]) {
-    await open(page, `${A}/mock/${mock}/${to}`);
-    const g = page.locator("main .gridwrap", { has: page.getByRole("table", { name: n }) });
-    await expect.poll(() => g.locator("tbody tr").count(), { timeout: 30_000 }).toBeGreaterThan(100);
-    await namePinned(page, g, n, [1707, 1280], `cut_fixes/이름칸_${to}`);
-  }
+  await open(page, `${A}/mock/${mock}/${to}`);
+  const g = page.locator("main .gridwrap", { has: page.getByRole("table", { name: n }) });
+  await expect.poll(() => g.locator("tbody tr").count(), { timeout: 30_000 }).toBeGreaterThan(100);
+  await namePinned(page, g, n, [1707, 1280], `cut_fixes/이름칸_${to}`);
 });
 
 test("AI 분석 검수: 방향을 못 정한 쪽이 스무 장이어도 안내는 한 줄", async ({ page }) => {
