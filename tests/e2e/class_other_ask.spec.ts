@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type Browser, type Page } from "@
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { countSent, secondWindow } from "./save_walk_kit";
+import { SHEET_RULES } from "./sheet_rules";
 import { seedTermMock } from "./term_mock_seed";
 import { failShown } from "./toast_kit";
 
@@ -30,6 +31,7 @@ test("준비: 반 둘(가반 = 가상강사하나 · 나반 = 가상강사둘) �
   await call(request, "staffSave", { name: "가상강사둘" });
   await call(request, "classSetup", { kind: "course", name: "가상 맡은반 과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "rulesSave", { course_id: S.course, ...SHEET_RULES }); // 복습 점수를 넣는 셈 방식(새 과정 기본은 주간 테스트)
   await call(request, "classSetup", { kind: "term", course_id: S.course, name: "가상 맡은반 학기", starts_on: "2026-03-01", ends_on: "2026-06-30" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "가상대수", category: "수학" });
   for (const n of ["가반", "나반"]) await call(request, "classSetup", { kind: "class", course_id: S.course, name: n });
