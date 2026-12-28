@@ -169,16 +169,12 @@ test("입력: 학생 넣기 → 칸마다 자동 저장, 만점 초과 거절, �
   await cell("모의가", "수학", "1").fill("9"); await cell("모의가", "수학", "1").press("Enter");
   await expect(cell("모의나", "수학", "1")).toBeFocused(); // Enter = 아래 칸
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
-  // 만점 초과: 저장하지 않고 알림, 칸은 저장된 값(빈칸)으로
-  await cell("모의나", "수학", "1").fill("11"); await cell("모의나", "수학", "1").blur();
-  await expect(page.locator("#toasts")).toContainText("수학 1번: 만점(10) 초과. 저장하지 않았습니다.");
-  await expect(cell("모의나", "수학", "1")).toHaveValue("");
-  // 글자 · 음수도 까닭 글이 온전한 문장(틀88: "숫자가 아닙니다이라 …"로 깨지던 것)
-  for (const [v, why] of [["7점", "숫자가 아닙니다"], ["-1", "음수입니다"]]) {
+  // 만점 초과 · 글자 · 음수: 저장하지 않고 빨간 칸에 그대로, 까닭은 줄 아래(온전한 문장 — 틀88)
+  for (const [v, why] of [["11", "만점(10) 초과"], ["7점", "숫자가 아닙니다"], ["-1", "음수입니다"]]) {
     await cell("모의나", "수학", "1").fill(v); await cell("모의나", "수학", "1").blur();
-    await expect(page.locator("#toasts")).toContainText(`수학 1번: ${why}. 저장하지 않았습니다.`);
-    if (process.env.SHOTS_DIR && v === "7점") await page.screenshot({ path: `${process.env.SHOTS_DIR}/mock_bad_score.png` });
-    await expect(cell("모의나", "수학", "1")).toHaveValue("");
+    await expect(page.locator("tr.row-note.bad")).toContainText(`수학 1번 "${v}": ${why}(저장된 점수 빈칸)`);
+    await expect(cell("모의나", "수학", "1")).toHaveValue(v);
+    await expect(page.locator(".hsave .savest")).toHaveText("저장 안 됨");
   }
   // 엑셀 붙여넣기: 모의나 수학 1번부터 3줄 × 4칸
   await cell("모의나", "수학", "1").focus();

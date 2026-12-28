@@ -11,7 +11,7 @@ import type { Tx } from "../../lib/db.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { log } from "../../lib/audit.ts";
 import { resendOf } from "../../lib/resend.ts";
-import { fail, numIn, str } from "../../lib/util.ts";
+import { fail, numIn, str, strIn } from "../../lib/util.ts";
 import { AREA, centerIds, isForeign, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
 import { aiReady, softBlock } from "../../lib/admission_ai.ts";
 import { type EssayRow, essayCharMap, essayProgress, findSchoolConfig, teacherEditCounts } from "../../lib/admission_essay.ts";
@@ -175,7 +175,7 @@ export default [
       await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       mustBeOpen(c);
       const color = ["red", "green", "blue"].includes(String(b.color)) ? String(b.color) : fail("색을 고르세요.");
-      const memo = String(b.memo ?? "").slice(0, 2000);
+      const memo = strIn(b.memo, 2000, "메모는");
       if (b.id) {
         // 두 선생님이 같은 첨삭을 고치면 나중 것이 말없이 덮던 것을 막는다(총괄 msg_359c0fe7c4a9 — 예상질문 답 첨삭 iq_annots.ts 와 같은 409·같은 알림).
         //   표에 번호 칸이 없어 마지막 고친 때(updated_at, 마이크로초)를 번호로 쓴다 — 고칠 때마다 반드시 늘림(같은 때 두 번 고쳐도 다름)

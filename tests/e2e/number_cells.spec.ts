@@ -155,7 +155,12 @@ test("모의고사: 배점 · 커트라인 · 학년도 · 점수 칸 · '95점'
   await page.goto(`/#/${S.wsA}/mock/${S.mock}/input`);
   const sc = page.locator('.main input[data-gr="0"][data-gc="0"]'), v = await sc.inputValue();
   expect(v).not.toBe("");
-  await junk(page, sc, v); await page.reload(); await expect(sc).toHaveValue(v);
+  // 점수 칸은 되돌리지 않는다: 쓴 값이 빨간 칸에 남고 까닭이 줄 아래에, 저장된 값은 그대로(총괄 결정 12-28)
+  const n = w.length;
+  await sc.click(); await sc.press("End"); await page.keyboard.type("+"); await sc.press("Tab");
+  await expect(page.locator("tr.row-note.bad")).toContainText(`"${v}+": 숫자가 아닙니다(저장된 점수 ${v})`);
+  await expect(sc).toHaveValue(`${v}+`); expect(w.length).toBe(n);
+  await page.reload(); await expect(sc).toHaveValue(v);
 });
 
 test("내신: 우수자 기준 점수", async ({ page }) => {

@@ -111,7 +111,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "[+ 학생 넣기]를 누릅니다.", clip: "m-score-1", go: mock("input") },
       { text: "넣을 학생을 골라 아래 [N명 넣기]를 누릅니다. 없는 학생은 이름으로 찾습니다.", clip: "m-score-2", go: mock("input") },
       { text: "문항 칸에 점수를 쓰고 Enter 로 아래 칸에 갑니다. 칸을 떠나면 그 칸만 바로 저장됩니다.", clip: "m-score-3", go: mock("input") },
-      { text: "0점은 0, 안 본 문항은 빈칸입니다. 만점을 넘으면 칸이 빨갛고 저장하지 않습니다.", clip: "m-score-4", go: mock("input") },
+      { text: "0점은 0, 안 본 문항은 빈칸입니다. 만점을 넘으면 저장하지 않고 빨간 칸으로 남습니다.", clip: "m-score-4", go: mock("input") },
     ] },
     { id: "m-undo", title: "잘못 넣은 점수 되돌리기", need: { area: MOCK, role: "editor" }, steps: [
       { text: "머리 오른쪽 [바뀐 내역]을 누릅니다.", clip: "m-undo-1", go: mock("input") },

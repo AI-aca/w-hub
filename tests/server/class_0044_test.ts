@@ -661,4 +661,20 @@ Deno.test({ name: "해설 날(0045 review_on): 손으로 정함 · 안 보내면
   eq(await days(), [{ no: 1, date: "2027-07-24" }], "다른 모의고사로 바꾸면 앞 시험의 해설 날은 지움");
 }});
 
+Deno.test({ name: "학생 넣기: 250명도 모두 들어감 · 한 번에 넣는 수를 넘은 학생은 rest 로 알림(말없이 빠지지 않음) · 넣은 수 added(틀107)", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 많은과정" }));
+  const c = ok200(await W("owner", "classMeta")).courses.find((x: J) => x.name === "가상 많은과정").id;
+  const ids = (await sql`insert into people.students (workspace_id, name, school_name) select 'weiz', '가상많은' || g, '가상중' from generate_series(1, 1005) g returning id::text as id`).map((r) => r.id as string);
+  const inDb = async () => Number((await sql`select count(*) as n from class.enrollments where course_id = ${c}`)[0].n);
+  const a = ok200(await W("owner", "rosterAdd", { course_id: c, student_ids: ids.slice(0, 250) }));
+  eq([await inDb(), a.rows.length, a.added, a.rest], [250, 250, 250, []], "250명 모두");
+  const logs = await sql`select detail from core.audit_log where action = '수강생 추가' and detail->>'student_id' = ${ids[0]}`;
+  eq(logs.map((r) => r.detail), [{ what: "수강 추가", course_id: c, course: "가상 많은과정", student_id: ids[0], changes: { 과정: ["", "가상 많은과정"] } }], "바뀐 내역은 전처럼 학생마다 한 줄");
+  const b = ok200(await W("owner", "rosterAdd", { course_id: c, student_ids: ids }));
+  eq([await inDb(), b.added, b.rest], [1000, 750, ids.slice(1000)], "넘은 5명은 rest 로");
+  const d = ok200(await W("owner", "rosterAdd", { course_id: c, student_ids: b.rest }));
+  eq([await inDb(), d.added, d.rest], [1005, 5, []], "남은 학생을 다시 넣음");
+  eq(ok200(await W("owner", "rosterAdd", { course_id: c, student_ids: ids.slice(0, 3) })).added, 0, "이미 든 학생은 세지 않음");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

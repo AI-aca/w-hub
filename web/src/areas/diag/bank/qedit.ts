@@ -67,7 +67,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
   openDialog(q ? `${q.no}번 문항 고치기` : "새 문항", (close, redraw) => { redrawNow = redraw; const pv = () => { if (side === "preview") redraw(); }; // 미리 보기는 칸을 고칠 때마다 다시 그림
     return html`<div class="db">${sideButtons(side, (x) => { side = x; redraw(); })}<div class="bk-split ${side ? "on" : ""}"><div class="form diag-qform">
     <label class="fld"><span>영역</span>${sel(f.section, SECTIONS, (x) => { f.section = x; redraw(); }, "영역", (x) => `${SECTION_KO[x as keyof typeof SECTION_KO]} (${x})`)}</label>
-    <label class="fld"><span>세부영역</span><input maxlength="60" placeholder=${subsNow().length ? "고르거나 직접 쓰기" : "예: 시제"} list="diag-subs" data-testid="diag-q-sub"
+    <label class="fld"><span>세부영역</span><input data-max="60" placeholder=${subsNow().length ? "고르거나 직접 쓰기" : "예: 시제"} list="diag-subs" data-testid="diag-q-sub"
       .value=${live(f.sub_type)} @input=${(e: Event) => { f.sub_type = (e.target as HTMLInputElement).value; }}>
       <datalist id="diag-subs">${subsNow().map((x) => html`<option value=${x}></option>`)}</datalist>
       ${help && !subsNow().length ? html`<span class="note" data-testid="diag-q-sub-none">이 영역의 세부영역 목록이 비어 있습니다. 직접 쓰거나 온라인 진단 설정 › 세부영역·고유명사에서 넣어 주세요.</span>` : nothing}</label>
@@ -90,9 +90,9 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
       <div class="diag-row"><button type="button" class="btn sm" ?disabled=${f.choices.length >= 10} @click=${() => { f.choices.push(""); redraw(); }}>+ 1개 보기</button>
         <label class="diag-inline"><span>보기 번호</span>${sel(f.label_type, ["number", "alpha"], (x) => { f.label_type = x; redraw(); }, "보기 번호 모양", (x) => (x === "alpha" ? "A B C" : "1 2 3"))}</label>
         <span class="note">정답: ${f.answer ? f.answer.split(",").map((n) => label(Number(n), f.label_type)).join(", ") : "아직 없음"}</span></div></div>`
-    : html`<label class="fld full"><span>정답 낱말(쉼표로 여러 답, 괄호 안은 있어도 없어도 맞음)</span><input maxlength="2000" data-testid="diag-q-answer" placeholder="예: went, (has) gone"
+    : html`<label class="fld full"><span>정답 낱말(쉼표로 여러 답, 괄호 안은 있어도 없어도 맞음)</span><input data-max="2000" data-testid="diag-q-answer" placeholder="예: went, (has) gone"
         .value=${live(f.answer)} @input=${(e: Event) => { f.answer = (e.target as HTMLInputElement).value; }}></label>
-      <label class="fld full"><span>모범답안</span><textarea ${grow()} maxlength="10000" .value=${live(f.model_answer)} @input=${(e: Event) => { f.model_answer = (e.target as HTMLTextAreaElement).value; }}></textarea></label>`}
+      <label class="fld full"><span>모범답안</span><textarea ${grow()} data-max="10000" .value=${live(f.model_answer)} @input=${(e: Event) => { f.model_answer = (e.target as HTMLTextAreaElement).value; }}></textarea></label>`}
     ${aiPanel(app, paperId, f, ai, help?.ai ?? null, redraw)}
     ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}${moreNote(kept)}
   </div>${sidePanel(app, side, paperId, f, redraw)}</div></div><div class="df">

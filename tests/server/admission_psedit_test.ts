@@ -177,11 +177,14 @@ Deno.test({ name: "응답을 못 받은 내 앞 저장(항목 128 L8): 옛 base 
 Deno.test({ name: "잠금: 선생님 잠금이면 학생 저장·최종 제출 거부(lib 한 곳) · 선생님은 저장 됨 · 풀면 학생 저장 · 최종 제출 뒤 학생 거부 · 반려는 관리", ...opts, fn: async () => {
   const stu = (fn: (tx: J, c: J) => Promise<unknown>) => db(async (tx) => fn(tx, await L.essayCtx(tx, K.A, true)));
   const stuSave = (content: string) => stu((tx, c) => L.saveEssay(tx as never, c as never, { who: "학생", by: "", items: [{ school: SCH, label: Q1, content }], base: 999999999, force: false }));
-  let r = ok200(await W(T.ed, "admEssayLock", { track_id: K.A, lock: true, note: "가상 잠금 메모".padEnd(400, "가") }));
+  const over = await W(T.ed, "admEssayLock", { track_id: K.A, lock: true, note: "가상 잠금 메모".padEnd(400, "가") }); // 전에는 300자로 잘라 잠갔다(틀91)
+  eq([over.status, over.json.error], [400, "잠금 메모는 300자까지입니다(지금 400자). 줄여서 다시 저장해 주세요."], "넘친 메모는 자르지 않고 거절");
+  eq((await get()).profile.essay_teacher_lock, false, "거절되면 잠기지 않음");
+  let r = ok200(await W(T.ed, "admEssayLock", { track_id: K.A, lock: true, note: "가상 잠금 메모".padEnd(300, "가") }));
   eq([r.changed, r.locked], [true, true]);
   eq((await W(T.ed, "admEssayLock", { track_id: K.A, lock: true, note: "" })).json.changed, false, "이미 잠김");
   let g = await get();
-  eq([g.profile.essay_teacher_lock, g.profile.essay_lock_note.length], [true, 300], "메모 300자까지");
+  eq([g.profile.essay_teacher_lock, g.profile.essay_lock_note.length], [true, 300], "메모 300자는 그대로");
   eq((await list())["가상자가:2028"].locked, true, "목록 잠금 배지");
   const blocked = async (p: Promise<unknown>, code: string) => { try { await p; ok(false, "막혀야 함"); } catch (e) { eq([(e as J).status, (e as J).code], [423, code]); } };
   await blocked(stuSave("가상 학생 글"), "PS_TEACHER_LOCKED");
