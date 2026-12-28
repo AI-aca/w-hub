@@ -15,6 +15,16 @@ import { S, type Term, terms, today } from "./state";
  *  왼쪽 목록 주소에 붙여 화면을 옮겨도 이어진다(미리 훑기 ⑥) */
 export const EVC = { cls: 0 };
 
+/** 평가(반 명단 · 합친 석차)의 기준일 = 그날의 반으로 명단과 석차를 매긴다(짜임 글 6절). 처음 값은 오늘, 이미 끝난 학기는 그 학기의 끝나는 날 —
+ *  반을 옮기거나 새 학기 반을 적용한 뒤에도 지난 학기 명단이 그때 반으로 보이게. 고른 날은 학기를 바꾸면 처음 값으로 */
+const ON = { term: 0, on: "" };
+const onFirst = (): string => { const end = S.meta?.terms.find((t) => t.id === S.termId)?.ends_on, now = today(); return end && end < now ? end : now; };
+export const evalOn = (): string => (ON.term === S.termId && ON.on) || onFirst();
+/** 평가 읽기에 붙일 기준일(오늘이면 보내지 않음 — 서버 기본) */
+export const onBody = (): { on_date?: string } => { const on = evalOn(); return on === today() ? {} : { on_date: on }; };
+export const evalOnPick = (app: App): TemplateResult => cf(html`<input type="date" class="sel" aria-label="기준일" title="이 날의 반으로 명단과 석차를 봅니다" max=${today()} .value=${live(evalOn())}
+  @change=${(e: Event) => { const v = (e.target as HTMLInputElement).value; ON.term = S.termId; ON.on = v && v <= today() ? v : ""; app.redraw(); }}>`, "기준일");
+
 /** 조건 줄 고르기 여럿을 왼쪽에 붙여 한 묶음으로(내용 폭 · 좁으면 다음 줄로). frame.css 는 줄 바로 아래 칸(.cf)만 늘리므로 묶음 안 칸은 늘지 않는다(총괄 12-20 — 고르기 흩어짐) */
 export const condRow = (t: TemplateResult): TemplateResult => html`<div class="cond-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);min-width:0;flex:1 1 auto">${t}</div>`;
 
