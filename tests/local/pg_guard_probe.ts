@@ -3,7 +3,8 @@
 //   socket <호스트> <포트> = 호스트·포트는 이 PC 로 두고 접속 함수(socket)가 그 호스트로 붙게(호스트 확인을 비켜 가는 꼴, #169 확인 검수 N3)
 //   default <포트> [write] = 시험 파일 59개의 꼴 그대로 `Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:<포트>/postgres"` 로 붙어
 //     붙은 서버의 포트를 알린다(PROBE_PORT=…). write 면 그 DB 에 표 probe_wrote 를 만들고 한 줄 넣는다(#169 두 번째 확인 검수 새 1 — 표지 본 DB 와 쓰는 DB 가 어긋나는지)
-//   쓰는 법: deno run -A pg_guard_probe.ts url <주소> | host <호스트> <포트> | socket <호스트> <포트> | default <포트> [write]
+//   path <파이프 이름> [호스트] = 접속 길을 그 파이프로 준 설정(포트는 표지를 본 DB 의 것 그대로)
+//   쓰는 법: deno run -A pg_guard_probe.ts url <주소> | host <호스트> <포트> | socket <호스트> <포트> | path <이름> [호스트] | default <포트> [write]
 import net from "node:net";
 import postgres from "postgres";
 
@@ -22,5 +23,6 @@ if (kind === "default") {
 }
 const sql = kind === "url" ? postgres(a, { max: 1, connect_timeout: 3, onnotice: () => {} })
   : kind === "socket" ? postgres({ host: "localhost", port: 5433, socket: () => net.connect(Number(b), a), max: 1, connect_timeout: 3, onnotice: () => {} })
+  : kind === "path" ? postgres({ host: b ?? "localhost", port: Number(Deno.env.get("PGPORT")), path: a, max: 1, connect_timeout: 3, onnotice: () => {} } as Parameters<typeof postgres>[0])
   : postgres({ host: a, port: Number(b), max: 1, connect_timeout: 3, onnotice: () => {} });
 try { await sql`select 1`; console.log("PROBE_CONNECTED"); } catch (e) { console.log(`PROBE_FAILED: ${e instanceof Error ? e.message : e}`); } finally { await sql.end({ timeout: 1 }); }
