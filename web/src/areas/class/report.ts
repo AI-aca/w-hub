@@ -30,7 +30,7 @@ import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
-import { admTable, barsOf, goodNone, habitRow, hasK, kName, kpiBox, type KP, kRounds, kSeg, mockTable, NOV, novSheet, type Rep, type Resp } from "./report_paper";
+import { admTable, barsOf, goodNone, habitRow, hasK, kName, kpiBox, type KP, kRounds, kSeg, mockTable, noCutOf, NOV, novSheet, ourPick, type Rep, type Resp } from "./report_paper";
 import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
@@ -264,7 +264,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
   // 머리·꼬리 = 출력물 공용 틀(shared/ui/paper.ts): 출력물 로고 · 기관 이름 · 제목 · 한 줄 정보 / 만든 날 · 쪽 · 작업공간 이름
   const meta: PaperMeta = { ws: app.ws, org, title: "학습 성취 분석 리포트", info: `${course} · ${term} · 리포트 ${kn} (${EV} ${rl}회) · ${r.name}` };
   const page = (n: number, inner: TemplateResult) => paperSheet(meta, inner, { page: n, pages: 3, cls: "rp-page" });
-  const h = r.habit!;
+  const h = r.habit!, noCut = noCutOf(r, d.cut);
   return html`<div class="rp-sheet">
   ${page(1, html`
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
@@ -281,9 +281,9 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
   ${page(2, html`
     <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${rl}회 · 과목별 원점수 · 평균 · 상위 %</small></h3>
     ${mockTable(r.mock, undefined, r.mockGap)}
-    <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3개 회차 · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "-"}</small></h3>
-    ${admTable(r)}
-    <p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>
+    <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3개 회차${ourPick(r, noCut)}</small></h3>
+    ${admTable(r, noCut)}
+    ${r.rec ? html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>` : nothing}
     <h3 class="rp-h"><span class="dot">4</span>과목별 성취 <small>과목 종합점수 · 학생 / 반 평균</small></h3>
     <div class="rp-card fill">${frameBars(barsOf(r))}</div>
   `)}
