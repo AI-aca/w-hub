@@ -241,12 +241,15 @@ function watchStamp(app: App, key: string): void {
   });
 }
 
+const PFS = ["author", "comment", "memo"] as const, ENSURING = new Map<string, Promise<{ id: number; ver: number; created?: boolean }>>();
 /** 이 시험(at)의 번호. 아직 없으면 만든다. 만드는 사이 다른 시험으로 옮겼으면 화면에는 넣지 않는다 — 넣으면 옮긴 시험의 글이 이 번호로 저장된다(틀112) */
 export async function ensurePaper(app: App, at: PaperAt): Promise<number> {
   const id = at.id || (onPaper(at) ? E.paper?.id : 0);
   if (id) return id;
-  const r = await api<{ id: number; ver: number; created?: boolean }>("anaEnsure", { ws: at.ws, ...at.args }), here = onPaper(at);
-  if (here && !E.paper) E.paper = { id: r.id, author: E.author, comment: E.comment, memo: E.memo, ver: r.ver, updated_at: new Date().toISOString(), by_name: app.me.user.name || app.me.user.email };
+  const mk = `${at.ws}|${at.key}`, old = PFS.map((f) => cKey(0, f)), p = ENSURING.get(mk) ?? api<{ id: number; ver: number; created?: boolean }>("anaEnsure", { ws: at.ws, ...at.args }).finally(() => ENSURING.delete(mk));
+  ENSURING.set(mk, p); // 만들기는 하나로: 잇달아 고친 글이 친 차례대로 나간다
+  const r = await p, here = onPaper(at);
+  if (here && !E.paper) E.paper = { id: r.id, author: E.author, comment: E.comment, memo: E.memo, ver: r.ver, updated_at: new Date().toISOString(), by_name: app.me.user.name || app.me.user.email }; if (here) PFS.forEach((f, i) => D.move(old[i], cKey(0, f))); // 칸 열쇠가 시험 번호로 바뀐다: 쓰던 글이 빈칸이 되지 않게
   if (here && r.created) E.ver = r.ver; // 그사이 다른 분이 만든 시험이면 그분 문항을 아직 모름 — 판을 받지 않아 30초 확인이 새로 받는다
   void loadMarks(app, true);
   void loadList(app, true, false);
@@ -259,7 +262,7 @@ export async function saveQCell(app: App, qid: number, f: QField, raw: string, b
   const row = E.rows.find((x) => x.id === qid);
   if (!row || !E.paper?.id) return;
   const k = cKey(qid, f), v = raw.trim(), kept = QK.take(k);
-  if (before === undefined && v === (row[f] ?? "") && !PQ.has(k)) { D.drop(k); app.redraw(); return; }
+  if (before === undefined && PQ.skip(k, v === (row[f] ?? ""), (raw) => raw === v, D)) { app.redraw(); return; }
   const q: Q = { key: k, app, qid, field: f, label: `${row.no || "문항"} ${fieldLabel(f)}`, raw: v, before: PQ.current(k)?.before ?? before ?? kept?.before as string | undefined ?? D.from(k) ?? String(row[f] ?? ""), ...PQ.stamp(), exam: E.paper.id, fails: 0 };
   if (!PQ.has(k)) D.sending(k);
   E.pend++; app.redraw();
@@ -273,20 +276,22 @@ export async function saveQCell(app: App, qid: number, f: QField, raw: string, b
 /** 시험 칸(작성자·총평·비고) 자동 저장 */
 export async function savePaperField(app: App, f: PaperField, raw: string): Promise<void> {
   const v = raw.trim(), cur = E.paper?.[f] ?? "", k = cKey(0, f), from = QK.take(k)?.before as string | undefined ?? D.from(k) ?? cur; // from = 쓰기 시작할 때 보이던 글
-  if (v === cur && !PQ.has(k) && !unsent.has(k)) { D.drop(k); app.redraw(); return; }
+  if (!unsent.has(k) && PQ.skip(k, v === cur, (raw) => raw === v, D, MAKING.get(k))) { app.redraw(); return; }
   // 다시 그리기 전에 쓴 글을 '보내는 중'으로 붙잡는다(시험 만들기 anaEnsure 보다도 먼저) — 전에는 붙잡기 전에 그려 커서가 떠난 칸이
   //   빈 값으로 돌아갔고(잠깐 깜빡임), 새 시험 만들기가 실패하면 쓴 총평이 그대로 사라졌다(총괄 12-23 ④)
   const again = unsent.delete(k); // 앞서 실패해 이미 붙잡혀 있음
   if (!PQ.has(k) && !again) D.sending(k);
   await sendField(app, k, { f, v, from, at: paperHere(), st: PQ.stamp() });
 }
-/** 시험 칸 하나를 제 시험(u.at)으로 보낸다. 시험이 없으면 먼저 만든다 */
-async function sendField(app: App, k: string, u: Unsent): Promise<void> {
-  const { f, at } = u;
-  E.pend++; app.redraw();
+/** 시험 칸 하나를 제 시험(u.at)으로 보낸다. 시험이 없으면 먼저 만든다. MAKING = 만드는 중이라 아직 줄에 서지 못한 글(칸 → 가장 새 글) */
+const MAKING = new Map<string, string>();
+async function sendField(app: App, k0: string, u: Unsent): Promise<void> {
+  const { f, at } = u; let k = k0;
+  E.pend++; MAKING.set(k, u.v); app.redraw();
   let sent = false;
   try {
-    const id = await ensurePaper(app, at);
+    const id = await ensurePaper(app, at).finally(() => MAKING.delete(k0));
+    k = `${id}:0:${f}`; D.move(k0, k); // 번호를 받은 뒤의 열쇠로: 앞 열쇠로 보내면 그 칸이 보내는 중인 줄 모른다
     const q: Q = { key: k, app, qid: 0, field: f, label: fieldLabel(f), raw: u.v, before: PQ.current(k)?.before ?? u.from, ...u.st, exam: id, fails: 0 };
     sent = true;
     const s = u.st.ws === currentWs() ? await PQ.send(q) : (await put(q), "ok"); // 시험을 만드는 사이 작업공간을 옮겼으면 보관 줄에 세우지 않고 쓴 작업공간으로 바로 보낸다

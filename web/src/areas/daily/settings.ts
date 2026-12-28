@@ -135,30 +135,48 @@ export function baseDialog(app: App): void {
 }
 
 // ---- ② 일별 보고 입력 도움 ----
+/** 비용 구분 이름을 바꾸는 저장이 도는 동안: 그 줄이 지나온 이름들(names) · 가장 새로 친 이름(to) · 남은 저장 수(n). 목록은 답이 와야 바뀌므로 그 전에는 이것으로 견주고 그린다(틀129) */
+const REN: { first: string; names: Set<string>; to: string; n: number }[] = [];
+const renOf = (m: string) => REN.find((x) => x.names.has(m));
 function methodsBox(app: App, ms: string[]): TemplateResult {
+  /** 그 줄의 칸 이름: 저장이 도는 동안 목록의 이름이 바뀌어도 쓰던 글이 그 칸에 남게 처음 이름으로 */
+  const kOf = (m: string) => `m:${renOf(m)?.first ?? m}`;
+  /** 보낼 때의 목록에서 그 줄 찾기(앞에 보낸 이름 바꾸기가 끝나 이름이 달라져 있을 수 있다) */
+  const isRow = (x: string) => { const r = renOf(x); return (m: string) => m === x || !!r?.names.has(m); };
   /** 목록 고침은 이름으로 적어 두고 보낼 때의 목록에 얹는다(내 앞 저장을 덮지 않게 — PR #147 검수 낮음 2) */
-  const saveList = (op: (cur: string[]) => string[], dk: string) => void saveSetting(app, "expense_methods", (c) => op(c.expense_methods), dk);
+  const saveList = (op: (cur: string[]) => string[], dk: string) => saveSetting(app, "expense_methods", (c) => op(c.expense_methods), dk);
   const rename = (i: number, raw: string) => {
-    const t = raw.trim(), k = `m:${ms[i]}`; // 칸 이름은 줄 자리가 아니라 구분 이름으로 — 남은 글이 있는 채 순서를 바꿔도 다른 줄로 옮겨 가지 않게
+    const t = raw.trim(), k = kOf(ms[i]); // 칸 이름은 줄 자리가 아니라 구분 이름으로 — 남은 글이 있는 채 순서를 바꿔도 다른 줄로 옮겨 가지 않게
     if (tooLong(app, `set:${k}`, `비용 구분 ‘${ms[i]}’`, t, METH_MAX)) return;
     if (!t) { DV.delete(k); toast("이름을 비우려면 ‘빼기’를 누르세요.", "bad"); return app.redraw(); }
     if (ms.some((m, j) => j !== i && m === t)) { DV.delete(k); toast(`‘${t}’은(는) 이미 목록에 있습니다.`, "bad"); return app.redraw(); }
-    const old = ms[i];
-    if (t !== old) saveList((cur) => cur.map((m) => (m === old ? t : m)), k);
+    const old = ms[i], was = renOf(old);
+    if (t === (was?.to ?? old)) return; // 보내는 중이면 목록이 아니라 보내는 중인 이름과 견준다
+    const r = was ?? { first: old, names: new Set([old]), to: old, n: 0 };
+    if (!was) REN.push(r);
+    r.names.add(t); r.to = t; r.n++;
+    void saveList((cur) => cur.map((m) => (r.names.has(m) ? t : m)), k).finally(() => {
+      if (--r.n) return;
+      REN.splice(REN.indexOf(r), 1);
+      const left = DV.get(k); // 저장하는 동안 그 칸에 더 쓴 글은 새 이름의 칸으로 옮긴다
+      if (left !== undefined && r.to !== r.first && ST.data?.settings.expense_methods.includes(r.to)) { DV.delete(k); DV.set(`m:${r.to}`, left); }
+      app.redraw();
+    });
   };
   const move = (i: number, d: -1 | 1) => {
     const x = ms[i], y = ms[i + d];
-    saveList((cur) => { const a = [...cur], p = a.indexOf(x), q = a.indexOf(y); if (p >= 0 && q >= 0) [a[p], a[q]] = [a[q], a[p]]; return a; }, "m:move");
+    const px = isRow(x), py = isRow(y);
+    void saveList((cur) => { const a = [...cur], p = a.findIndex(px), q = a.findIndex(py); if (p >= 0 && q >= 0) [a[p], a[q]] = [a[q], a[p]]; return a; }, "m:move");
   };
   const remove = async (i: number) => {
-    if (await ask("비용 구분 빼기", `‘${ms[i]}’을(를) 비용 구분 목록에서 뺍니다. 이미 넣은 비용 줄의 구분은 그대로 남습니다(그 줄을 고칠 때도 그대로 고를 수 있음). 뺄까요?`, "빼기")) { const x = ms[i]; DV.delete(`m:${x}`); dropLong(`set:m:${x}`); saveList((cur) => cur.filter((m) => m !== x), "m:del"); }
+    if (await ask("비용 구분 빼기", `‘${ms[i]}’을(를) 비용 구분 목록에서 뺍니다. 이미 넣은 비용 줄의 구분은 그대로 남습니다(그 줄을 고칠 때도 그대로 고를 수 있음). 뺄까요?`, "빼기")) { const x = ms[i], px = isRow(x); DV.delete(kOf(x)); dropLong(`set:m:${x}`); void saveList((cur) => cur.filter((m) => !px(m)), "m:del"); }
   };
   const mv = (r: number) => (e: KeyboardEvent) => gridMove(e, 400 + r, 0);
   return html`<div class="daily-methw">${inputGrid({
     label: "비용 구분 목록", cls: "daily-g daily-meth",
     head: html`<tr><th>구분 이름</th><th>올리기</th><th>내리기</th><th>빼기</th></tr>`, // 칸 하나에 단추 하나(항목 117 짜임 글 25 · 총괄 msg_8d4680aa2bfc)
     body: html`
-    ${ms.map((m, i) => html`<tr><td class="inp"><input aria-label=${`비용 구분 ${i + 1}`} data-max=${METH_MAX} aria-invalid=${isLong(`set:m:${m}`)} data-gr=${400 + i} data-gc="0" @keydown=${mv(i)} .value=${val(`m:${m}`, m)} @input=${keep(`m:${m}`)}
+    ${ms.map((m, i) => html`<tr><td class="inp"><input aria-label=${`비용 구분 ${i + 1}`} data-max=${METH_MAX} aria-invalid=${isLong(`set:m:${m}`)} data-gr=${400 + i} data-gc="0" @keydown=${mv(i)} .value=${val(kOf(m), renOf(m)?.to ?? m)} @input=${keep(kOf(m))}
         @change=${(e: Event) => rename(i, (e.target as HTMLInputElement).value)}></td>
       <td class="act"><button class="btn sm" aria-label=${`${m} 위로`} ?disabled=${i === 0} @click=${() => move(i, -1)}>위로</button></td><td class="act"><button class="btn sm" aria-label=${`${m} 아래로`} ?disabled=${i === ms.length - 1} @click=${() => move(i, 1)}>아래로</button></td>
       <td class="act"><button class="btn sm bad" aria-label=${`${m} 빼기`} ?disabled=${ms.length < 2} title=${ms.length < 2 ? "하나는 있어야 합니다" : ""} @click=${() => void remove(i)}>빼기</button></td></tr>${whyRow(`set:m:${m}`, 4)}`)}
@@ -168,7 +186,7 @@ function methodsBox(app: App, ms: string[]): TemplateResult {
           if (tooLong(app, `set:new:${n.k}`, "새 비용 구분", t, METH_MAX) || !t) return;
           if (ms.includes(t)) { toast(`‘${t}’은(는) 이미 목록에 있습니다.`, "bad"); return; }
           NEWM.splice(NEWM.indexOf(n), 1);
-          saveList((cur) => (cur.includes(t) ? cur : [...cur, t]), "m:new");
+          void saveList((cur) => (cur.includes(t) ? cur : [...cur, t]), "m:new");
         }}></td><td class="act">-</td><td class="act">-</td><td class="act"><button class="btn sm bad" @click=${() => { tooLong(app, `set:new:${n.k}`, "", "", METH_MAX); NEWM.splice(NEWM.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>${whyRow(`set:new:${n.k}`, 4)}`)}`,
   })}</div>
     <button class="btn sm daily-addm" ?disabled=${ms.length + NEWM.length >= 20} @click=${() => { NEWM.push({ k: ++nk, t: "" }); app.redraw(); }}>+ 구분 추가</button>`;

@@ -148,12 +148,13 @@ export async function saveSetup(app: App, kind: Kind, row: number, field: string
     : (field === "max" || field === "math" || field === "sci" || field === "school_year" || field === "round") && raw.trim() !== "" && !Number.isFinite(Number(raw)) ? "숫자가 아닙니다"
     : kind === "exam" && field.startsWith("conv.") && !ratioOk(raw) ? "환산 비율은 1.2 나 2/3 처럼 0 보다 큰 수로 입력하세요(0 으로 나누기 · 0 · 음수 · 글자는 안 됨)" : "";
   if (bad) { SD.drop(key); toast(`${label}: ${bad}. 저장하지 않았습니다.`, "bad"); app.redraw(); return; }
-  if (txt(toValue(kind, field, raw)) === txt(before) && !RQ.has(key)) { SD.drop(key); app.redraw(); return; }
+  const now = txt(toValue(kind, field, raw)), going = RQ.current(key), last = going ? toValue(kind, field, going.raw) : before; // last = 보내는 중인 값이 있으면 그 값(없으면 화면 값)
+  if (RQ.skip(key, now === txt(before), () => now === txt(last), SD)) { app.redraw(); return; }
   // 이미 넣은 점수의 계산 값이 바뀌는 칸이면 먼저 묻는다(총괄 결정 12-23: 다시 세는 것은 그대로, 묻지 않고 바뀌는 것만 막음). 걸리는 학생이 없으면 묻지 않는다
-  const why = recalcWhy(kind, row, field, before, raw);
+  const why = recalcWhy(kind, row, field, last, raw);
   if (why && !(await ask(why.title, why.msg, "바꾸기"))) { SD.drop(key); app.redraw(); return; }
   if (field === "in_mock_total") M.sheet.exam.in_mock_total = raw === "1"; // 체크 칸은 보관 글이 없어 누른 값을 먼저 보인다(실패하면 다시 받아 되돌림)
-  await sendSetup({ key, app, kind, row, field, label, raw, before: RQ.current(key)?.before ?? from, ...RQ.stamp(), exam: M.id, fails: 0 });
+  await sendSetup({ key, app, kind, row, field, label, raw, before: RQ.current(key)?.before ?? (going && txt(cur(kind, row, field)) === txt(last) ? cur(kind, row, field) : from), ...RQ.stamp(), exam: M.id, fails: 0 });
 }
 async function sendSetup(q: Q): Promise<void> {
   const { key, app } = q;

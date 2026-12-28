@@ -108,7 +108,7 @@ export async function saveCell(app: App, aid: number, f: Field, raw: string): Pr
   const key = cellKey(aid, f), v = clean(f, raw), bad = f === "score" ? BAD.get(key) : undefined, kept = NK.take(key);
   if (bad) BAD.delete(key);
   CARRY.drop(key);
-  if (v === shown(r, f) && !RQ.has(key)) { D.drop(key); app.redraw(); return; }
+  if (RQ.skip(key, v === shown(r, f), (raw) => raw === v, D)) { app.redraw(); return; }
   await sendCell(cellQ(app, examId(), r, f, v, RQ.stamp(), bad, kept));
 }
 const clean = (f: Field, raw: string) => (f === "teacher_name" ? raw.replace(/\s+/g, "") : raw.trim());

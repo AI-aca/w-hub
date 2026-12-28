@@ -69,7 +69,7 @@ function openMoves(app: App, r: Enr, to?: number): void {
 /** 표의 반 고르기: 반으로 옮기는 것은 날짜 · 까닭을 묻는 창을 거친다(고른 반을 채워 연다 — 고르기 칸은 창에서 저장할 때까지 지금 반 그대로).
  *  미배정(반 비우기)과 반이 없던 학생의 첫 반(입반 — 까닭이 없음)은 칸 저장 그대로(반 이력에 오늘 한 줄 — 서버 rosterSave). 새 학생 여럿을 표에서 바로 반에 넣는 일을 창이 막지 않게 */
 function pickClass(app: App, r: Enr, v: string): void {
-  if (!v || r.class_id == null) { save(app, r, "class_id", v); return; }
+  if (!v || r.class_id == null || heldRaw(qk(r, "class_id")) === "") { save(app, r, "class_id", v); return; } // 미배정을 보내는 중에 다시 고름 = 첫 반과 같다(그 저장 뒤에 이어 보낸다)
   app.redraw(); // 고르기 칸을 지금 반으로 되돌려 둔다(창에서 옮기면 명단을 다시 읽어 바뀜)
   openMoves(app, r, Number(v));
 }
@@ -98,7 +98,7 @@ function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop
       return { value: x.value };
     },
     show: (v) => show(f, v), set: (v) => setVal(r, f, v),
-    ok: done?.ok, drop: done?.drop, keep: f === "note" || f === "prev_class", check: f === "note" ? noteBad : undefined,
+    pick: f === "class_id" || f === "homeroom_staff_id", ok: done?.ok, drop: done?.drop, keep: f === "note" || f === "prev_class", check: f === "note" ? noteBad : undefined,
     again: (at) => { if (at.course === S.rosterCourse) void loadRoster(app, at.course); },
   });
 }
