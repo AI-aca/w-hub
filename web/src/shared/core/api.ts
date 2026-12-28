@@ -42,7 +42,9 @@ export const saveCount = (): number => savesDone;
 
 export function api<T = Record<string, unknown>>(action: string, body: Record<string, unknown> = {}): Promise<T> {
   let key = "";
-  try { if (!EACH.test(action)) key = JSON.stringify([action, currentWs(), body]); } catch { /* 글로 못 바꾸는 값(파일 등)은 합치지 않는다 */ }
+  // 작업공간을 적어 보낸 것과 저절로 붙는 것은 같은 요청이다 — 다르게 보면 한 화면이 같은 목록을 두 번 받는다(틀116)
+  const { ws = currentWs(), ...rest } = body;
+  try { if (!EACH.test(action)) key = JSON.stringify([action, ws, rest]); } catch { /* 글로 못 바꾸는 값(파일 등)은 합치지 않는다 */ }
   const same = key ? inFlight.get(key) : undefined;
   // '저장이 끝난 뒤에는 합치지 않음'은 읽기에만 — 같은 내용의 저장 둘은 그사이 다른 저장이 끝났어도 합친다(#161 세 번째 확인 검수 L5: 입력 칸 Enter 처럼 누름으로 잡히지 않는 저장이 두 번 나가지 않게)
   if (same && (same.gen === savesDone || !isReadAction(action))) return same.p as Promise<T>;
