@@ -16,7 +16,7 @@ import { api, ApiError } from "../../shared/core/api";
 import type { SaveSt } from "../../shared/ui/save_state";
 import { ask, errMsg, toast, ymd } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
-import { otherWs } from "../../shared/core/route";
+import { leavesWs } from "../../shared/core/route";
 import { guardLeave } from "../../shared/ui/dialog";
 import { toBadCell, whyNote } from "../../shared/ui/kept_text";
 import { type App, wsName } from "../../shell/app";
@@ -77,7 +77,7 @@ export function resetSetup(ws: string): void { if (ST.ws !== ws) {
   ST.ws = ws; ST.data = null; ST.err = ""; ST.sv = ""; DV.clear(); failed.clear();
 } }
 const dropFailed = (): void => { DV.clear(); failed.clear(); ST.sv = ""; ST.svMsg = ""; };
-guardLeave({ dirty: () => failed.size > 0, leaves: otherWs, discard: dropFailed,
+guardLeave({ dirty: () => failed.size > 0, leaves: (old, now) => leavesWs(old, now, [ST.ws]), discard: dropFailed,
   msg: () => `저장하지 못한 일일보고 설정이 있습니다: ${[...failed.values()].map((x) => x.msg).join(" · ")}. 옮기면 쓴 글이 없어집니다.` });
 /** '저장 안 됨'을 누름: 남은 실패를 모두 다시 보낸다. 한도를 넘겨 남긴 글은 보내지 않고 그 칸으로 간다(그 줄이 이미 없어졌으면 표시를 지움) */
 export function setupRetry(): void {
