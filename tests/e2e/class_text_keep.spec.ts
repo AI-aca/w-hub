@@ -187,7 +187,7 @@ test("(5) 학생 리포트 총평 · 실행 계획: 거절돼도 쓴 글이 남�
 
 test("(6) 학생 · 반편성 메모: 남은 글자 수 · 500자를 넘기면 자르지 않고 보내지 않음 · 쓴 글이 남음 → 줄이면 저장", async ({ page, request }) => {
   await open(page, "roster");
-  const box = page.getByLabel("가상글일 메모", { exact: true }), cell = page.locator("td.ro-note").first(), f = await refuse(page, "rosterSave", false);
+  const box = page.getByLabel("가상글일 메모", { exact: true }), cell = page.locator("th.ro-left"), f = await refuse(page, "rosterSave", false);
   const note = async () => ((await call(request, "rosterList", { course_id: S.course })).rows as J[])[0].note;
   await expect(box).toBeVisible(long);
   await box.fill("가상 메모");
