@@ -30,7 +30,7 @@ import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
-import { admTable, goodNone, habitRow, hasK, kName, kpiBox, type KP, kRounds, kSeg, mockTable, noCutOf, NOV, novSheet, ourPick, type Rep, type Resp } from "./report_paper";
+import { admTable, barsOf, goodNone, habitRow, hasK, kName, kpiBox, type KP, kRounds, kSeg, mockTable, noCutOf, NOV, novSheet, ourPick, type Rep, type Resp } from "./report_paper";
 import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
@@ -285,7 +285,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
     ${admTable(r, noCut)}
     ${r.rec ? html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>` : nothing}
     <h3 class="rp-h"><span class="dot">4</span>과목별 성취 <small>과목 종합점수 · 학생 / 반 평균</small></h3>
-    <div class="rp-card fill">${frameBars(r.bars ?? [])}</div>
+    <div class="rp-card fill">${frameBars(barsOf(r))}</div>
   `)}
   ${page(3, html`
     <h3 class="rp-h"><span class="dot">5</span>학습 태도 · 과제</h3>
