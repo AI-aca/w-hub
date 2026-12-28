@@ -26,16 +26,16 @@ export function readNum(text: string): string | null {
 
 /** 알림에 쓸 칸 이름: aria-label, 없으면 칸을 감싼(또는 for 로 이어진) label 에서 칸 앞에 보이는 글.
  *  label 의 첫 자식을 그대로 읽지 않는다 — 화면 틀이 끼워 둔 표시 주석(<!--?lit$…-->)이 이름으로 나왔다. 작은 안내(.note · small)와 고르는 칸의 글은 이름이 아니라 뺀다 */
-function nameOf(el: Num): string {
+export function nameOf(el: HTMLInputElement | HTMLTextAreaElement, none = "숫자 칸"): string {
   const own = el.getAttribute("aria-label")?.trim(), lab = el.labels?.[0] ?? el.closest("label");
-  if (own || !lab) return own || "숫자 칸";
+  if (own || !lab) return own || none;
   let out = "";
   const w = document.createTreeWalker(lab, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode(); n && el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING; n = w.nextNode()) {
     const skip = n.parentElement?.closest("small, .note, select, textarea, button");
     if (!skip || skip === lab || !lab.contains(skip)) out += n.textContent ?? "";
   }
-  return out.replace(/\s+/g, " ").trim() || "숫자 칸";
+  return out.replace(/\s+/g, " ").trim() || none;
 }
 const kept = (v: string) => (v === "" ? "칸은 비어 있던 그대로입니다." : `있던 값(${v})은 그대로입니다.`);
 
