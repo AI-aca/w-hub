@@ -2,11 +2,21 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 export async function checkCol(page: Page, tr: Locator, score: string | RegExp, chip: string): Promise<void> {
-  const heads = (await page.locator(".content table.t thead th").allInnerTexts()).map((x) => x.replace(/[▲▼\s]+$/u, "").trim());
+  const heads = (await page.locator(".content table.t thead th").allInnerTexts()).map((x) => x.replace(/[▲▼\s]+$/u, "").replace(/\s+/g, " ").trim());
   const p = heads.findIndex((h) => (typeof score === "string" ? h === score : score.test(h))), c = heads.indexOf("확인");
   expect.soft(p, `점수 칸이 있음: ${heads.join(" · ")}`).toBeGreaterThanOrEqual(0);
   expect.soft(c, "'확인' 칸이 점수 바로 뒤에 있음").toBe(p + 1);
   await expect.soft(tr.locator("td").nth(p).locator(".chip"), "점수 칸에는 점수만").toHaveCount(0);
   if (c >= 0) await expect.soft(tr.locator("td").nth(c)).toHaveText(chip);
+  // 칸이 하나 늘어 좁아져도: 머리글은 두 줄까지, 반영 학기는 한 줄('1- / 2까지' 로 끊기지 않게)
+  const lines = (sel: string) => page.locator(sel).evaluateAll((es) => es.map((e) => {
+    const g = document.createRange(); g.selectNodeContents(e);
+    const tops: number[] = [];
+    for (const q of g.getClientRects()) if (q.width && !tops.some((t) => Math.abs(t - q.top) < 8)) tops.push(q.top);
+    return `${(e.textContent ?? "").replace(/\s+/g, " ").trim()} ${tops.length}줄`;
+  }));
+  expect.soft((await lines(".content table.t thead th")).filter((x) => !/ [012]줄$/.test(x)), "세 줄이 넘는 머리글").toEqual([]);
+  const t = heads.indexOf("반영 학기");
+  if (t >= 0) expect.soft((await lines(`.content table.t tbody td:nth-child(${t + 1})`)).filter((x) => !/ [01]줄$/.test(x)), "두 줄로 꺾인 반영 학기").toEqual([]);
   expect.soft(await page.locator(".content .tbox").first().evaluate((e) => e.scrollWidth - e.clientWidth), "표가 넘치지 않음").toBeLessThanOrEqual(1);
 }
