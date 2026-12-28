@@ -4,7 +4,7 @@
 //   - 두 명씩 차례로(원본 bulkPool 2). 한 명이 실패해도 나머지는 계속한다. 실패·중지된 것은 목록에 남아 다시 할 수 있다.
 //   - 서버 작업은 한 번 실행에 한 단계(52번 4-4 D-8): 이 화면의 진행 확인(3초마다)이 다음 단계를 연다.
 //     창을 닫으면 올리던 파일은 끊기고, 서버 작업은 지금 단계에서 쉰다. 이 화면(② 진단 목록)이나 그 학생 화면을 다시 열면 이어진다.
-//   - 이름·학교 확인(원본 '확인 필요')은 서버가 바꾼 글자 전체와 비교해 알려 준다(admRecordCheck — 글은 오지 않고 읽은 이름만). 막는 것은 이름이 없을 때만.
+//   - 이름·학교 확인(원본 '확인 필요')은 서버가 바꾼 글자 전체와 비교해 알려 준다(admRecordCheck — 글은 오지 않고 읽은 이름만). 이름이나 등록한 학교가 없으면 멈춤.
 // 권한: ① 올리기 = 입력(한 명 올리기와 같음, 52번 4-4 D-2) · ② 진단 = 관리. 원본은 둘 다 관리자.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -17,12 +17,13 @@ import type { App } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
 import { centerPick, head } from "../../shell/layout";
 import { deniedMain } from "../../shell/denied";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { type Job, L, label, type ListResp, type OwnerInfo, type RecordReady, type Row, sch, type Stage, STAGE_KO, TERM_UP } from "./state";
 import { aiWhy, blockOf } from "./ailock";
 import { STAGE_RANK, STAGES_A } from "./stagepick";
 import { matchFile } from "./bulkmatch";
 import { askShort } from "./termcheck";
-import { OWNER_OK, ownerNote, ownerOk } from "./owner";
+import { OWNER_OK, ownerNote, ownerOk, whyText } from "./owner";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
 
 const MAX = 18 * 1024 * 1024;
@@ -30,7 +31,7 @@ const RANK = STAGE_RANK;
 
 // ── ① 올리기 ─────────────────────────────────────────────
 type UpState = "wait" | "upl" | "par" | "done" | "fail" | "mis" | "skip";
-interface UpItem extends Timed { file: File; sid: string; hint: string; state: UpState; msg: string; path?: string; rfId?: number; stopped?: boolean; read?: string }
+interface UpItem extends Timed { file: File; sid: string; hint: string; state: UpState; msg: string; path?: string; rfId?: number; stopped?: boolean; own?: OwnerInfo }
 /** name = 등록 이름(파일명과 비교), shown = 화면 이름(동명이인 번호 포함) */
 interface Stu { id: string; name: string; shown: string; school: string; center: string; last: string }
 export const B = {
@@ -77,11 +78,14 @@ async function loadPending(): Promise<void> {
   for (const i of G.items) if (i.job_id && i.job_kind === "record_diag" && !G.st[i.record_file_id]) void resumeDiag(i);
 }
 
+/** 떠났다가 돌아왔는지(shell/fresh.ts) */
+const SEEN = newSeen();
 export function bulkMain(app: App): TemplateResult {
   // 열람 계정이 주소로 바로 들어온 경우: 왼쪽 목록에 없는 화면 — 까닭과 갈 곳(화면_기준 5-4). 올리기·진단 동작은 서버도 막는다
   if (!can(app, "admission", "editor")) {
     return deniedMain({ kind: "perm", msg: "생기부 일괄 올리기·진단은 입력 권한이 있는 선생님만 쓸 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws), label: "생기부 목록으로" } });
   }
+  if (cameBack(SEEN)) bulkForget(); // 학생 화면(다른 묶음의 화면)에서 [맞음] · 다시 올리기 · 진단을 하고 돌아오면 그대로 남던 앞 목록을 새로 받는다
   flow.redraw = app.redraw;
   wakeStopped();
   if (B.phase === "run" || G.phase === "run" || G.watching.size) ticker();
@@ -193,20 +197,21 @@ async function upOne(it: UpItem): Promise<void> {
       await parseAgain(it.rfId);
     }
     const ck = await api<{ ready: boolean; name_ok: boolean; school_ok: boolean; read_name?: string }>("admRecordCheck", { record_file_id: it.rfId });
-    tEnd(it); it.read = ck.read_name;
-    // 막는 것은 학생 이름이 글에 없을 때만(서버와 같은 규칙) — 학교는 표시만
-    if (!ck.name_ok) { it.state = "mis"; it.msg = `생기부에서 읽은 이름 ${ck.read_name || "못 읽음"} / 학생 이름 ${s0.name}`; addLog(B.logs, `${s.name} 확인 필요(파일은 보관됨): ${it.msg}`, "w"); return; }
-    it.state = "done"; it.msg = DIAG_WAIT + (ck.school_ok ? "" : " · 학교 확인: 등록한 학교 이름이 생기부에 없음"); addLog(B.logs, `${s.name} 올리기·글자로 바꾸기 완료`, "o");
+    tEnd(it);
+    // 막는 것은 학생 이름이나 등록한 학교가 글에 없을 때(서버와 같은 규칙, 원본 756~758줄)
+    it.own = { read_name: ck.read_name, check_why: [...(ck.name_ok ? [] : ["name"]), ...(ck.school_ok ? [] : ["school"])].join(",") };
+    if (it.own.check_why) { it.state = "mis"; it.msg = whyText(it.own, s0.name, s0.school); addLog(B.logs, `${s.name} 확인 필요(파일은 보관됨): ${it.msg}`, "w"); return; }
+    it.state = "done"; it.msg = DIAG_WAIT; addLog(B.logs, `${s.name} 올리기·글자로 바꾸기 완료`, "o");
   } catch (e) { it.state = "fail"; it.msg = errMsg(e); tEnd(it); addLog(B.logs, `${s.name} 실패: ${it.msg}`, "x"); }
 }
 /** ①의 [맞음, 그대로 사용]: 서버에 남겨야 진단할 수 있다(화면에만 두면 다시 열 때 사라짐) */
 async function upOwn(it: UpItem): Promise<void> {
-  if (!await ownerOk(it.rfId!, it.read, stu(it.sid)?.name ?? "")) return;
+  if (!await ownerOk(it.rfId!, it.msg)) return;
   it.state = "done"; it.msg = DIAG_WAIT; G.loaded = false; flow.redraw();
 }
 /** ②의 [맞음, 그대로 사용](화면을 다시 연 뒤에도, 다른 선생님도) */
 async function dgOwn(i: Pend): Promise<void> {
-  if (await ownerOk(i.record_file_id, i.read_name, i.name)) { G.loaded = false; const u = B.items.find((x) => x.rfId === i.record_file_id); if (u?.state === "mis") { u.state = "done"; u.msg = DIAG_WAIT; } }
+  if (await ownerOk(i.record_file_id, whyText(i, i.name, i.school_name))) { G.loaded = false; const u = B.items.find((x) => x.rfId === i.record_file_id); if (u?.state === "mis") { u.state = "done"; u.msg = DIAG_WAIT; } }
   flow.redraw();
 }
 /** 글자 바꾸기만 다시(이미 바뀌어 있으면 할 일 없음) */
@@ -265,7 +270,7 @@ function diagCard(app: App): TemplateResult {
         return html`<tr><td style="width:34px"><input type="checkbox" aria-label=${`${label(i)} 고르기`} .checked=${i.check !== "ask" && G.sel.has(i.record_file_id)} ?disabled=${i.check === "ask" || run || s?.state === "run" || s?.state === "done"}
             @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) G.sel.add(i.record_file_id); else G.sel.delete(i.record_file_id); flow.redraw(); }}></td>
           <td style="white-space:nowrap"><b>${label(i)}</b></td>${oneC ? nothing : html`<td style="white-space:nowrap">${stu(i.student_id)?.center || "-"}</td>`}<td style="white-space:nowrap">${sch(i.school_name) || "-"}</td><td style="white-space:nowrap">${TERM_UP[i.stage] ?? ""}</td>
-          <td data-wrap style="text-align:left;max-width:240px;overflow-wrap:anywhere">${i.file_name}${ownerNote(i, i.name)}</td><td class="note" style="white-space:nowrap">${ymd(i.uploaded_at)}</td>
+          <td data-wrap style="text-align:left;max-width:240px;overflow-wrap:anywhere">${i.file_name}${ownerNote(i, i.name, i.school_name)}</td><td class="note" style="white-space:nowrap">${ymd(i.uploaded_at)}</td>
           <td style="white-space:nowrap">${m ? sb(m[0], m[1], s?.state === "run" ? s.step : undefined) : i.check === "ask" ? sb("warn", "확인 필요") : sb("wait", "대기")}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td>
           <td style="font-size:var(--fs-s);white-space:nowrap">${s?.did ? html`<a href=${admHref(app.ws, i.student_id, "report", String(s.did), "parent")}>결과 열기</a>` : i.check === "ask" ? html`<button class="btn sm" ?disabled=${run} @click=${() => void dgOwn(i)}>${OWNER_OK}</button>` : s?.msg ?? ""}</td></tr>`;
       }) : html`<tr><td colspan=${oneC ? 9 : 10} class="empty" data-wrap>진단할 생기부가 없습니다. 위 1.에서 올리기·글자로 바꾸기가 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>

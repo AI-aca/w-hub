@@ -30,7 +30,7 @@ const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // ---- 가짜 AI(7-D, 지어낸 응답). 지시문 표지로 어느 호출인지 안다: <<FO_AREA>> = 근거 뽑기, <<FO_REPORT>> = 총평 ----
 const AI = { mode: "ok" as "ok" | "areaErr" | "reportErr", calls: [] as { kind: string; text: string }[] };
-const FO_TEXT = "가상 생기부 파싱 글자(가상외가 가상외나 가상외다 가상외과): 2학년·3학년 영어·국어·사회 성취도와 출결이 적힌 가상의 학교생활기록부입니다. ".repeat(4);
+const FO_TEXT = "가상 생기부 파싱 글자(가상중 가상외가 가상외나 가상외다 가상외과): 2학년·3학년 영어·국어·사회 성취도와 출결이 적힌 가상의 학교생활기록부입니다. ".repeat(4);
 // AI 가 보내는 근거(일부러 소문자·글자 숫자·모르는 값·쓸데없는 칸을 섞음 — 서버가 모양만 골라 계산해야 함)
 const FO_AI = { englishGrades: { "2-1": "a", "2-2": "B", "3-1": "A", "3-2": "P" }, koreanGrades: { "3-1": "b", "2-2": "A" }, socialGrades: { "3-1": "A", "2-1": "z" },
   attendance: { unexcusedAbsences: "2", unexcusedLates: 4, unexcusedEarlyLeaves: null, unexcusedResults: "가상" }, schoolViolence: "없음", totalScore: 160, area1: 999 };

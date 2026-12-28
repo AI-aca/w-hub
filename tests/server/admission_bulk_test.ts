@@ -131,7 +131,7 @@ Deno.test({ name: "일괄 올리기: via_bulk·'일괄 올리기' 기록, 이름
   const ca = ok200(await W(T.ed, "admRecordCheck", { record_file_id: F.A }));
   eq(ca, { ok: true, ready: true, name_ok: true, school_ok: true, has_school: true, read_name: "일괄가", check: "ok" }, "빈칸 빼고 비교(원본 nm), 학교는 '중학교' → '중'");
   eq(ok200(await W(T.ed, "admRecordCheck", { record_file_id: F.E })), { ok: true, ready: true, name_ok: true, school_ok: true, has_school: false, read_name: "", check: "ok" }, "학교 없는 학생은 학교 확인 통과");
-  eq(ok200(await W(T.ad, "admRecordCheck", { record_file_id: F.B })), { ok: true, ready: true, name_ok: true, school_ok: false, has_school: true, read_name: "", check: "ok" }, "다른 학교는 표시만(막지 않음)");
+  eq(ok200(await W(T.ad, "admRecordCheck", { record_file_id: F.B })), { ok: true, ready: true, name_ok: true, school_ok: false, has_school: true, read_name: "", check: "ask" }, "등록한 학교가 글에 없으면 확인 필요");
   eq((await W(T.sad, "admRecordCheck", { record_file_id: F.B })).status, 404, "소라만 맡은 관리는 다래 학생 파일 못 봄");
   const rows = await sql`select id::int as id, via_bulk from admission.record_files where student_id = any(${Object.values(S)}::uuid[]) order by id`;
   eq(rows.map((r) => r.via_bulk), [true, true, true]);
@@ -182,6 +182,9 @@ Deno.test({ name: "점수 구간 기준: 처음 값 → 잘못된 값 막음 →
 
 Deno.test({ name: "일괄 진단: 학생마다 따로 — 한 명이 실패해도 다른 학생 진단은 남고, 실패한 학생은 다시 진단 대상", ...opts, fn: async () => {
   eq((await pending(T.ad)).map((x: J) => x.name), ["일괄마", "일괄나"], "진단한 학생은 빠짐");
+  const hold = await W(T.ad, "admDiagStart", { record_file_id: F.B }); // 일괄나는 학교만 없음 → [맞음] 뒤에야 진단
+  eq([hold.status, hold.json.code], [409, "name_check"]);
+  ok200(await W(T.ad, "admRecordOwnerOk", { record_file_id: F.B }));
   AI.failFor = "가상하"; // 일괄마 생기부 글에만 있는 글자
   const [je, jb] = [ok200(await W(T.ad, "admDiagStart", { record_file_id: F.E })).job_id, ok200(await W(T.ad, "admDiagStart", { record_file_id: F.B })).job_id];
   // 화면처럼 두 작업의 진행 확인을 번갈아 부른다
@@ -280,15 +283,17 @@ Deno.test({ name: "이름 확인(틀49): 학생 이름이 글에 없으면 진�
   eq(await seen(), [true, true, true, true]);
   eq((await last(S.P)).id, dg.id, "진단은 목록에 그대로");
   eq((await W(T.ad, "admDiagStart", { record_file_id: p.record_file_id, redo: true })).json.code, "name_check");
-  // 등록 이름의 오타를 고치면 저절로 풀림
+  // 등록 이름의 오타를 고치면 이름은 풀리고 학교만 남음 → 등록 학교까지 고치면 저절로 풀림
   await sql`update people.students set name = '다하늘' where id = ${S.P}`;
+  eq([await seen(), (await file(S.P)).check, (await file(S.P)).check_why], [[true, true, true, true], "ask", "school"]);
+  await sql`update people.students set school_name = '나무중학교' where id = ${S.P}`;
   eq([await seen(), (await file(S.P)).check], [[false, false, false, false], ""]);
-  await sql`update people.students set name = '나서연' where id = ${S.P}`;
+  await sql`update people.students set name = '나서연', school_name = '가상중학교' where id = ${S.P}`;
   // [맞음, 그대로 사용]: 열람은 못 누름 · 둘이 동시에 눌러도 기록 한 줄 · 풀린 뒤 진단됨
   eq((await W(T.vw, "admRecordOwnerOk", { record_file_id: o.record_file_id })).status, 403);
   const rs = (await race(["admRecordOwnerOk"], { ok: 2, calls: same(2, () => W(T.ed, "admRecordOwnerOk", { record_file_id: o.record_file_id })) })).last.map((r) => r.json.already);
   eq(rs.sort(), [false, true]);
-  const logs = await sql`select email, detail from core.audit_log where action = '생기부 이름 확인(맞음, 그대로 사용)'`;
+  const logs = await sql`select email, detail from core.audit_log where action = '생기부 이름 확인(맞음, 그대로 사용)' and detail->>'student_id' = ${S.O}`;
   eq(logs.map((x) => [x.email, x.detail]), [["bed@test.kr", { student_id: S.O, record_file_id: o.record_file_id }]], "기록에 이름 없음");
   const f = await file(S.O);
   eq([f.check, f.check_by, f.read_name, !!f.check_at], ["yes", "일괄ed", "가빈준", true]);
@@ -297,6 +302,38 @@ Deno.test({ name: "이름 확인(틀49): 학생 이름이 글에 없으면 진�
   ok200(await W(T.ed, "admRecordOwnerOk", { record_file_id: p.record_file_id }));
   eq(await seen(), [false, false, false, false]);
   delete S.O; delete S.P;
+}});
+
+Deno.test({ name: "학교 확인: 이름은 있는데 등록 학교가 글에 없으면 막음(까닭에 학교 이름)·등록 학교가 비면 안 막음·학교를 고치면 저절로 풀림·[맞음]·있는 진단은 표시만", ...opts, fn: async () => {
+  const [{ center_id }] = await sql`select center_id::int as center_id from people.students where id = ${S.A}`;
+  const id = S.Q = ok200(await W(T.owner, "studentSave", { name: "라온유", center_id, school_name: "숲속중학교" })).id as string;
+  ok200(await W(T.owner, "studentTrackSave", { student_id: id, school_year: 2028 }));
+  const text = "학교생활기록부\n성명 라온유 성별 남\n가상중학교\n담임 다하늘";
+  const r = await bulkUpload(T.ed, id, text), rf = r.record_file_id;
+  const file = async () => ok200(await W(T.ad, "admStudent", { student_id: id })).files.find((x: J) => x.id === rf);
+  const school = (v: string) => sql`update people.students set school_name = ${v} where id = ${id}`;
+  eq([(await file()).check, (await file()).check_why], ["ask", "school"]);
+  const d = await W(T.ad, "admDiagStart", { record_file_id: rf });
+  eq([d.status, d.json.code, d.json.error.includes("학생 학교 숲속중 — 생기부 글에 없음"), d.json.error.includes("읽은 이름")], [409, "name_check", true, false]);
+  const [j] = await sql`select status, message, result from core.jobs where id = ${r.job_id}`;
+  eq([j.status, j.result.owner_ask, j.message.includes("학교가 생기부 글에 없음"), /라온유|숲속/.test(JSON.stringify(j))], ["done", true, true, false], "작업 줄에 이름 · 학교 값 없음");
+  // 등록 학교가 비어 있으면 학교로는 막지 않음 · 고치면 풀림(빈칸 무시, '중학교' → '중') · 되돌리면 다시 확인 필요
+  for (const [v, c] of [["", "ok"], ["가상 중학교", "ok"], ["가상중", "ok"], ["숲속중학교", "ask"]]) { await school(v); eq((await file()).check, c, `학교 '${v}'`); }
+  // 이 기능 앞에 'ok'로 남은 줄(그때 학교 없음을 적어 둠)과 확인 칸이 빈 줄도 지금 조건으로 · 있는 진단은 그대로 두고 표시만
+  const [dg] = await sql`insert into admission.diagnoses (student_id, record_file_id, stage, engine, total, scores_json) select ${id}, ${rf}, 'B', engine, total, scores_json from admission.diagnoses where record_file_id = ${F.A} limit 1 returning id::int as id`;
+  const mark = async () => { const x = ok200(await W(T.vw, "admList")).rows.find((y: J) => y.student_id === id).last; return [x.id, x.owner_ask === true]; };
+  for (const [c, w] of [["ok", "school"], ["", ""]]) {
+    await sql`update admission.record_files set owner_check = ${c}, owner_why = ${w} where id = ${rf}`;
+    eq([(await file()).check, await mark()], ["ask", [dg.id, true]], `앞 줄 '${c}'`);
+  }
+  ok200(await W(T.ed, "admRecordOwnerOk", { record_file_id: rf }));
+  eq([(await file()).check, (await file()).check_why, await mark()], ["yes", "school", [dg.id, false]]);
+  // 이름 · 학교가 둘 다 없어도 [맞음] 한 번에 풀림
+  const b = await bulkUpload(T.ed, id, "학교생활기록부 성명 다른이 가상중학교", "C");
+  eq((await W(T.ad, "admDiagStart", { record_file_id: b.record_file_id })).json.error.includes("학생 이름 라온유 · 학생 학교 숲속중학교 — 생기부 글에 없음"), true);
+  ok200(await W(T.ed, "admRecordOwnerOk", { record_file_id: b.record_file_id }));
+  eq((await waitJob(T.ad, ok200(await W(T.ad, "admDiagStart", { record_file_id: b.record_file_id })).job_id)).status, "done");
+  delete S.Q;
 }});
 
 Deno.test({ name: "AI 지시문: 보기·저장(새 버전)·덮어쓰기 막음·바뀐 것 없으면 막음·되돌리기(이력 그대로)·기록에 글 없음", ...opts, fn: async () => {

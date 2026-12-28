@@ -221,7 +221,7 @@ test("4 입시: 생기부 올리기(학기 고르기 없음) → 결과표 → �
   expect.soft(await up.getByLabel("반영 학기").count(), "외고·국제고는 학기 고르기 없음").toBe(0);
   expect.soft(await up.getByRole("button", { name: /진단하기/ }).count(), "편집 선생님에게 진단 단추 없음").toBe(0);
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), press(up.getByRole("button", { name: "PDF 고르기" }))]);
-  await fc.setFiles({ name: "가상비갑.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${WHO} ` + "가상 입시 갑 생기부 영어 세특·창체·행특 글. ".repeat(8)) });
+  await fc.setFiles({ name: "가상비갑.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${WHO} ${SCH} ` + "가상 입시 갑 생기부 영어 세특·창체·행특 글. ".repeat(8)) });
   await look(page, "생기부_올리기창");
   await press(up.getByRole("button", { name: "올리기", exact: true }));
   await expect(up).toHaveCount(0, { timeout: 60_000 });
