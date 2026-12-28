@@ -15,6 +15,7 @@ import { api, ApiError } from "../../shared/core/api";
 import type { SaveSt } from "../../shared/ui/save_state";
 import { ask, errMsg, toast, ymd } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
+import { toBadCell } from "../../shared/ui/kept_text";
 import type { App } from "../../shell/app";
 import { closedWhy, monthWhy } from "./period";
 import { addDays, type Counts, type DayResp } from "./state";
@@ -38,7 +39,7 @@ const typedOf = (ks: string[]) => new Map(ks.map((k) => [k, DV.get(k)]));
 const dropSent = (was: Map<string, string | undefined>): void => { for (const [k, v] of was) if (DV.get(k) === v) DV.delete(k); };
 let pend = 0;
 /** 끊김·서버 오류로 저장하지 못한 일(칸마다 하나 — 같은 칸을 다시 보내면 바뀜). 값 = 보인 글·다시 보내기 */
-const failed = new Map<string, { msg: string; again: () => void }>();
+const failed = new Map<string, { msg: string; again: () => void; long?: true }>();
 /** 내 저장 줄(앞 저장이 끝나야 다음을 보냄) */
 let chain: Promise<unknown> = Promise.resolve();
 addEventListener("beforeunload", (e) => { if (pend || failed.size) { e.preventDefault(); e.returnValue = ""; } });
@@ -65,8 +66,24 @@ export function syncClosed(ws: string, r: SetupResp | null): void {
   else if (!pend && !failed.size) ST.data = null;
 }
 export function resetSetup(ws: string): void { if (ST.ws !== ws) { ST.ws = ws; ST.data = null; ST.err = ""; ST.sv = ""; DV.clear(); failed.clear(); } }
-/** '저장 안 됨'을 누름: 남은 실패를 모두 다시 보낸다 */
-export const setupRetry = (): void => { const all = [...failed.values()]; failed.clear(); for (const f of all) f.again(); };
+/** '저장 안 됨'을 누름: 남은 실패를 모두 다시 보낸다. 한도를 넘겨 남긴 글은 보내지 않고 그 칸으로 간다(그 줄이 이미 없어졌으면 표시를 지움) */
+export function setupRetry(): void {
+  const all = [...failed];
+  if (all.some(([, f]) => f.long)) { if (document.querySelector('main [aria-invalid="true"]')) toBadCell(); else { for (const [k, f] of all) if (f.long) failed.delete(k); if (!pend) settle(""); } }
+  for (const [k, f] of all) if (!f.long) { failed.delete(k); f.again(); }
+}
+/** 글이 한도를 넘었는지(서버 textIn 과 같은 셈). 넘었으면 보내지 않고, 쓴 글을 칸에 남긴 채 '저장 안 됨'으로 둔다 —
+ *  보내면 거절되고 칸이 앞 글로 돌아가 쓴 글이 사라졌다(틀104). key = 그 칸을 보낼 때의 이름(send 의 key). 줄이면 저절로 풀린다 */
+export function tooLong(app: App, key: string, what: string, raw: string, max: number): boolean {
+  const n = [...raw.trim().normalize("NFC")].length, was = dropLong(key);
+  if (n > max) failed.set(key, { long: true, msg: `${what}: ${max.toLocaleString()}자까지입니다(지금 ${n.toLocaleString()}자)`, again: () => {} });
+  if ((was || n > max) && !pend) settle("");
+  if (was || n > max) app.redraw();
+  return n > max;
+}
+/** 한도를 넘겨 남겨 둔 칸인지(다시 그려도 빨간 칸) · 그 표시를 지움(글을 줄였거나 그 줄을 뺌) */
+export const isLong = (key: string): boolean => failed.get(key)?.long === true;
+export const dropLong = (key: string): boolean => isLong(key) && failed.delete(key);
 /** 머리 저장 표시: 보내는 중이면 '저장 중', 아니면 남은 실패가 있으면 '저장 안 됨'(무엇이 남았는지), 없으면 ok 에 따라 */
 function settle(ok: SaveSt): void {
   if (pend > 1) return;
@@ -191,7 +208,7 @@ export async function deleteBase(app: App, b: Base): Promise<void> {
     const r = await send(app, "기준값 삭제", `del:${b.id}`, () => api<SetupResp>("dailyBaselineDelete", { id: b.id, ver: current(b, ["day", "regular", "special", "separate", "memo"]).ver }), () => void go());
     if (typeof r === "string") return;
     if (r.conflict) toast("그사이 다른 분이 이 기준값을 바꿨습니다. 새 값을 불러왔으니 확인한 뒤 다시 하세요.", "bad");
-    else toast(`${ymd(b.day)} 학생수 보정을 삭제했습니다.`, "ok");
+    else { const k = `b:${b.id}:memo`; DV.delete(k); if (dropLong(`base:${b.id}:${k}`) && !pend) settle("saved"); toast(`${ymd(b.day)} 학생수 보정을 삭제했습니다.`, "ok"); app.redraw(); }
   };
   await go();
 }
