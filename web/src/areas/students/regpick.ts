@@ -1,14 +1,14 @@
 // [학생 등록] 창의 셋째 탭 '이미 있는 학생'(찾기 시험 A · B22): 입시 메뉴에서 연 창에서만. 학생 명단에 이미 있는 학생을 골라 입시 명단에 넣는다(새 학생을 만들지 않음).
 //   서버 길은 여러 명 등록과 같다(studentBulkSave 의 existing_id 줄 — 권한·센터 범위·보관 학생 거절·같은 학년도 등록 줄이 있으면 그대로 두기가 같음).
-//   입시 등록은 할 수 있을 때만(shell/studentreg.ts admRegOk) — 아니면 까닭을 보이고 단추를 막는다(여러 명 등록의 체크칸과 같은 규칙).
+//   입시 등록은 할 수 있을 때만(shell/studentreg.ts newRegOk — 입시 입력 권한만 있어도 맡은 센터 학생은 됨) — 아니면 까닭을 보이고 단추를 막는다(여러 명 등록의 체크칸과 같은 규칙).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { gradeOf } from "../../shared/core/grade";
 import { admYearAway, admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { errMsg, toast } from "../../shared/ui/ui";
-import { centersOf, type App } from "../../shell/app";
-import { ADM_REG_WHY, admRegOk, type StudentRegOpt } from "../../shell/studentreg";
+import { can, centersOf, type App } from "../../shell/app";
+import { NEW_REG_WHY, newRegOk, type StudentRegOpt } from "../../shell/studentreg";
 
 interface Stu { id: string; name: string; name_no: number; school_name: string; center_id: number | null; entry_year: number | null; status: string }
 type Res = { key: string; result: string; sci?: boolean; message?: string };
@@ -22,9 +22,12 @@ export const pickDirty = (P: PickState): boolean => !!(P.q.trim() || P.id);
 
 const SHOW = 30;
 
-async function load(P: PickState, redraw: () => void): Promise<void> {
+/** 입시 입력 권한이 있으면 입시 창에서 온 것으로 보냄: 서버가 입시에 넣을 수 있는 센터의 학생만 준다(학생 권한이 없어도 됨) */
+const viaOf = (app: App) => (can(app, "admission", "editor") ? { via: "admission" } : {});
+
+async function load(app: App, P: PickState, redraw: () => void): Promise<void> {
   try {
-    const d = await api<{ rows: Stu[] }>("studentList", {});
+    const d = await api<{ rows: Stu[] }>("studentList", viaOf(app));
     P.rows = d.rows.filter((s) => s.status === "active"); P.err = "";
   } catch (e) { P.err = errMsg(e); P.rows = []; }
   if (P.alive) redraw();
@@ -32,8 +35,8 @@ async function load(P: PickState, redraw: () => void): Promise<void> {
 
 /** body = 창 본문 · foot = 아래 줄([취소]·[입시 명단에 넣기]) */
 export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () => void, close: () => void, cancel: () => void): { body: TemplateResult; foot: TemplateResult } {
-  if (P.rows === null && !P.err) { P.err = " "; void load(P, redraw); } // 한 번만 부름(받는 동안 err = 빈칸 한 개)
-  const canReg = admRegOk(app), fo = app.ws === "yonsei";
+  if (P.rows === null && !P.err) { P.err = " "; void load(app, P, redraw); } // 한 번만 부름(받는 동안 err = 빈칸 한 개)
+  const canReg = newRegOk(app), fo = app.ws === "yonsei";
   const what = fo ? "외고·국제고" : "영재학교·과학고";
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "센터 없음";
   const text = (s: Stu) => `${s.name}${s.name_no ? ` (${s.name_no})` : ""}${s.school_name ? ` · ${s.school_name}` : ""} · ${cn(s.center_id)}`;
@@ -43,7 +46,7 @@ export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () =>
   const choose = (s: Stu) => () => { P.id = s.id; P.note = ""; if (!P.yearSet) P.year = admYearOf(s.entry_year); redraw(); };
   const body = html`<div class="card" aria-label="이미 있는 학생"><div class="cb">
     <p class="note" style="margin:0 0 10px">학생 명단에 이미 있는 학생을 골라 ${what} 입시 명단에 넣습니다. 새 학생을 만들지 않습니다.</p>
-    ${canReg ? nothing : html`<div class="callout al-in" role="status">${ADM_REG_WHY} 관리자에게 요청하세요.</div>`}
+    ${canReg ? nothing : html`<div class="callout al-in" role="status">${NEW_REG_WHY} 관리자에게 요청하세요.</div>`}
     <div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px">
       <input type="search" aria-label="학생 검색" placeholder="학생 이름·학교" style="flex:1 1 200px;min-width:0;margin:0" .value=${live(P.q)} @input=${(e: Event) => { P.q = (e.target as HTMLInputElement).value; redraw(); }}>
       <label style="display:flex;gap:6px;align-items:center;white-space:nowrap">입시 학년도
@@ -64,11 +67,11 @@ export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () =>
     const y = Number(P.year);
     P.busy = true; P.note = ""; redraw();
     try {
-      const d = await api<{ results: Res[] }>("studentBulkSave", { rows: [{ key: "0", existing_id: one.id, name: one.name }], sci: true, school_year: y, adm_work: r.work ?? "manage" });
+      const d = await api<{ results: Res[] }>("studentBulkSave", { ...viaOf(app), rows: [{ key: "0", existing_id: one.id, name: one.name }], sci: true, school_year: y, adm_work: r.work ?? "manage" });
       const x = d.results[0];
       if (x?.result === "existing" && x.sci) {
         toast(`${one.name} 학생을 ${y}학년도 ${what} 입시 명단에 넣었습니다.`, "ok", { away: !P.alive });
-        r.done?.(1, true);
+        r.done?.(1, true, [{ id: one.id, name: one.name, name_no: one.name_no, school_name: one.school_name, center_id: one.center_id, entry_year: one.entry_year ?? null }]);
         if (P.alive) close();
         return;
       }

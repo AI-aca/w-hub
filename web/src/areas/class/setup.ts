@@ -11,7 +11,7 @@ import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { badDates, classes, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
-import { letterTextsCard } from "./syllabus";
+import { guideTextsCard, letterTextsCard } from "./syllabus";
 import { innerTabs } from "./inner";
 import { sameSubj, subjKey } from "../../shared/core/subject_name";
 import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from "./log";
@@ -151,8 +151,8 @@ function rankPick(f: Record<string, unknown>, st: { newGrp: boolean }, redraw: (
   const cur = String(f.rank_grp ?? ""), gs = [...new Set([...classes(true).map((k) => k.rank_grp ?? ""), st.newGrp ? "" : cur].filter(Boolean))];
   return html`<label class="fld"><span>석차 묶음(같은 묶음의 반끼리 합친 석차)</span><select aria-label="석차 묶음" @change=${(e: Event) => {
       const v = (e.target as HTMLSelectElement).value; st.newGrp = v === "new"; f.rank_grp = v.startsWith("g~") ? v.slice(2) : ""; redraw(); }}>
-      <option value="" ?selected=${!st.newGrp && !cur}>없음(이 반만)</option>${gs.map((g) => html`<option value=${`g~${g}`} ?selected=${!st.newGrp && g === cur}>${g}</option>`)}
-      <option value="new" ?selected=${st.newGrp}>새 묶음 만들기</option></select></label>
+      <option value="" .selected=${live(!st.newGrp && !cur)}>없음(이 반만)</option>${gs.map((g) => html`<option value=${`g~${g}`} .selected=${live(!st.newGrp && g === cur)}>${g}</option>`)}
+      <option value="new" .selected=${live(st.newGrp)}>새 묶음 만들기</option></select></label>
     ${st.newGrp ? html`<label class="fld"><span>새 묶음 이름(20자)</span><input maxlength="20" .value=${live(cur)} @input=${(e: Event) => { f.rank_grp = (e.target as HTMLInputElement).value; }}></label>` : nothing}`;
 }
 
@@ -173,10 +173,10 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
   openDialog(`${KO[kind]} ${cur ? "고치기" : "추가"}`, (close, redraw) => html`<div class="db"><div class="form">
     ${inp("name", "이름")}${kind === "class" ? inp("short", "약어(선택, 10자 · 입력 현황 머리글·인원 막대)") : nothing}${inp("sort", "순서", "number")}
     ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
-      ${["수학", "과학", "기타"].map((c) => html`<option ?selected=${c === f.category}>${c}</option>`)}</select></label>${inp("emoji", "이모지(선택)")}` : nothing}
+      ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>${inp("emoji", "이모지(선택)")}` : nothing}
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date", redraw)}${inp("ends_on", "끝나는 날", "date", redraw, bad() ? "끝나는 날이 시작일보다 이릅니다." : "")}` : nothing}
     ${kind === "class" ? html`<label class="fld"><span>반 담임</span><select aria-label="반 담임" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; }}>
-      <option value="">미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} ?selected=${s.id === f.homeroom_staff_id}>${s.name}</option>`)}</select></label>
+      <option value="">미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} .selected=${live(s.id === f.homeroom_staff_id)}>${s.name}</option>`)}</select></label>
       ${inp("cap", "정원(비우면 없음 · 새 학기 반 나누기에서 씀)", "number")}${rankPick(f, st, redraw)}` : nothing}
     ${cur && kind !== "term" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.active !== false}
       @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>목록에 보이기</label>` : nothing}
@@ -272,6 +272,7 @@ export function setupMain(app: App): TemplateResult {
       <div class="cb">${m.staff.length ? m.staff.map((s) => html`<span class="chip" style="margin:0 6px 6px 0">${s.name}${s.subjects.length ? ` · ${s.subjects.join("·")}` : ""}${s.active ? "" : " (숨김)"}</span>`)
         : html`<div class="note">선생님은 원장님이 관리 › 센터·학교·선생님에서 넣습니다.</div>`}</div></div>
     ${letterTextsCard(app)}
+    ${guideTextsCard(app)}
     </div>
     ${S.termId ? nothing : html`<p class="note">과정과 학기를 만들면 시간표·진도 화면이 열립니다.</p>`}
   </div>`;

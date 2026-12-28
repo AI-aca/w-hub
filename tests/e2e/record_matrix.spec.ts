@@ -99,7 +99,7 @@ test("학생 다섯 종류 × 반영 학기 넷 = 20칸: 진단 → 결과표 3�
         for (const mode of ["parent", "teacher"]) {
           const r = await call(request, "admReport", { diagnosis_id: did, mode }, who);
           expect([r.diagnosis.stage, r.report.scores.currentTotal], `${at} ${mode} ${who}`).toEqual([st, WANT[st]]);
-          expect("no_terms" in r.diagnosis, `${at} ${mode}: 빠진 학기는 학부모용에 보내지 않음`).toBe(mode !== "parent");
+          expect("no_terms" in r.diagnosis, `${at} ${mode}: 빠진 학기는 세 보기 모두에 보냄`).toBe(true);
         }
         const adm = await call(request, "admReport", { diagnosis_id: did, mode: "admin" }, who).then((r) => r.report.scores.currentTotal, (e: Error) => e.message);
         if (who === OW) expect(adm, `${at} 관리자용`).toBe(WANT[st]);
@@ -164,13 +164,15 @@ test("면접 › 생기부 기반: 영재학교용은 2-2까지 · 과학고용�
   }
 });
 
-test("빠진 학기(진단 뒤): 3-1 성적이 없는 3-1까지 진단 → 이력 · 요약 · 점수 근거 · 선생님용 · 관리자용에 알리고 학부모용에는 없음", async ({ page }) => {
+test("빠진 학기(진단 뒤): 3-1 성적이 없는 3-1까지 진단 → 이력 · 요약 · 점수 근거 · 선생님용 · 관리자용 · 학부모용에 모두 알림", async ({ page }) => {
   test.setTimeout(240_000);
   const sid = S.sid["과학고만"];
-  const no31 = JSON.parse(JSON.stringify(HAND)) as J;
+  // 손으로 만든 자료(HAND)는 수학 · 과학이 한 과목씩 비어 있어(한 과목만 없어도 알림) 세 학기를 다 채운 것에서 3-1 만 뺀다
+  const full = { ...(JSON.parse(JSON.stringify(HAND)) as J), mathGrades: ["2-1 수학 A", "2-2 수학 A", "3-1 수학 A"], sciGrades: ["2-1 과학 A", "2-2 과학 A", "3-1 과학 A"] };
+  const no31 = { ...full } as J;
   for (const k of ["mathGrades", "sciGrades"]) no31[k] = (no31[k] as string[]).filter((t) => !t.includes("3-1"));
   no31.allGrades = ((no31.allGrades ?? []) as J[]).filter((g) => g.term !== "3-1");
-  expect([missingTermsOf(HAND, "ALL"), missingTermsOf(no31, "ALL")]).toEqual([[], ["3-1"]]);
+  expect([missingTermsOf(full, "ALL"), missingTermsOf(no31, "ALL")]).toEqual([[], ["3-1"]]);
   const s = { ...scoreByStage(no31, "ALL", DEFAULT_SCORING), gate: gateByStage(no31, "ALL") };
   sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, extracted_json, model, created_by, created_by_role)
        select '${sid}', max(id), 'ALL', ${s.currentTotal}, '${s.gate.status}', ${js(s)}, ${js(no31)}, 'test-model', '${OW}', 'owner' from admission.record_files where student_id = '${sid}' and stage = 'ALL'`);
@@ -181,10 +183,10 @@ test("빠진 학기(진단 뒤): 3-1 성적이 없는 3-1까지 진단 → 이�
   await hist(page).first().getByRole("link", { name: "결과표 · 점수 근거" }).click();
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".dg-ring .c b").first()).toHaveText(String(s.currentTotal), { timeout: SLOW });
-  await expect(rep, "학부모용에는 없음").not.toContainText("만점으로 셈했습니다");
+  await expect(rep.getByLabel("성적 누락 안내"), "학부모용 첫 쪽").toContainText("3-1 수학·과학 성적이 생기부에 없어 그 학기를 만점으로 셈한 점수입니다");
   for (const m of ["선생님용", "관리자용"]) {
     await rep.getByRole("tab", { name: m }).click();
-    await expect(rep.getByLabel("성적 누락 안내"), m).toHaveText("3-1 성적이 생기부 파일에 없어 그 학기는 만점으로 셈했습니다", { timeout: SLOW });
+    await expect(rep.getByLabel("성적 누락 안내"), m).toHaveText("3-1 수학·과학 성적이 생기부 파일에 없어 그 학기는 만점으로 셈했습니다", { timeout: SLOW });
   }
   await shot(page, "빠진학기_관리자용");
   await rep.getByRole("tab", { name: "점수 근거" }).click();

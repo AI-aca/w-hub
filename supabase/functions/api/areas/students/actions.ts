@@ -12,7 +12,8 @@ import { Fail, fail, str } from "../../lib/util.ts";
 import { phoneIn, schoolName } from "../../lib/contact.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 import { admInfoAllowed, admInfoForNew, admInfoOf } from "../../lib/admission_info.ts";
-import { admRegScope, mustRegCenter } from "../../lib/student_adm_reg.ts";
+import { type BulkResult, NEW_AREAS, newStudentAccess } from "../../lib/new_student.ts";
+import { admRegScope, mustRegCenter, newRegScope, regPickRows } from "../../lib/student_adm_reg.ts";
 import { enrollHistory, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { expireLinks, lockLink } from "../../lib/admission_link.ts";
 import { loadOne } from "../../lib/student_one.ts";
@@ -86,7 +87,7 @@ function clean(b: Record<string, unknown>, before: Record<string, unknown> | nul
 type Ctx = { tx: Tx; ws: string; access: AreaAccess; me: Parameters<typeof admRegScope>[1] };
 
 /** 새 학생 한 명(studentSave 의 새로 만들기 — 한 명 화면과 여러 명 등록이 같이 쓴다). 같은 학생이면 DUP 로 거절 */
-async function newStudent({ tx, ws, access, me }: Ctx, body: Record<string, unknown>): Promise<{ id: string; ver: number }> {
+async function newStudent({ tx, ws, access, me }: Ctx, body: Record<string, unknown>, from = ""): Promise<{ id: string; ver: number }> {
   const v = clean(body, null);
   // 학생 센터는 지금 운영 센터만(과거 자료용 센터 불가)
   await usableCenter(tx, ws, v.center_id, null);
@@ -95,7 +96,7 @@ async function newStudent({ tx, ws, access, me }: Ctx, body: Record<string, unkn
     if (await sameStudent(tx, ws, v, null)) fail(DUP);
     const [r] = await tx`insert into people.students ${tx({ ...v, workspace_id: ws, created_by: me.email, updated_by: me.email })}
                          returning id, ver`;
-    await log(tx, me.email, "학생 등록", { id: r.id, name: v.name }, ws, "students");
+    await log(tx, me.email, "학생 등록", { id: r.id, name: v.name, ...(from ? { from } : {}) }, ws, "students");
     return { id: String(r.id), ver: r.ver as number };
   } catch (e) {
     if ((e as { code?: string }).code === "23505") fail(DUP);
@@ -150,12 +151,6 @@ async function saveSciTrack({ tx, ws, access, me }: Ctx, studentId: string, body
 /** 등록 뒤 돌려줌: 작업공간 A = 구분 상세(tracks), B = 외고 입시 등록 줄(adm_regs) · links_closed = 끝냄으로 닫은 학생 링크 수(있을 때만, #220 검수 4) */
 const trackOut = async (tx: Tx, ws: string, id: string, linksClosed = 0) => ({ ok: true, tracks: await trackDetailOf(tx, ws, id), ...(isForeign(ws) ? { adm_regs: await admRegsOf(tx, ws, id) } : {}), ...(linksClosed ? { links_closed: linksClosed } : {}) });
 
-/** 여러 명 등록 한 줄의 결과(화면이 줄마다 쉬운 말로 보인다) */
-type BulkResult =
-  | { key: string; result: "saved" | "existing"; id: string; sci: boolean }
-  | { key: string; result: "no_name" }
-  | { key: string; result: "same"; same: { id: string; name: string; name_no: number; school_name: string; center_id: number | null }; next_no: number }
-  | { key: string; result: "failed"; message: string };
 export const BULK_MAX = 100;
 
 /** 명단(센터 범위)과 학생마다 { 연도: 그 해 구분 }. 학생 화면 명단(studentList)과 첫 화면(areas/core/home.ts)이 같이 쓴다.
@@ -172,9 +167,11 @@ export async function studentRows(tx: Tx, ws: string, cids: number[] | null, all
 
 export default [
   defineAction({
-    name: "studentList", who: { area: "students", need: "viewer" },
-    run: async ({ tx, ws, access, body }) => {
-      const { rows, ym } = await studentRows(tx, ws, access!.center_ids, body.include_archived === true);
+    name: "studentList", who: { area: ["students", "admission"], need: "viewer" },
+    run: async ({ tx, ws, body, me }) => {
+      if (body.via === "admission") return { ok: true, counts: null, rows: await regPickRows(tx, me, ws) }; // 입시 [+ 학생 등록] 창의 '이미 있는 학생'. 아래 명단은 전과 같이 학생 권한으로만
+      const access = await areaOpen(tx, me, ws, "students") ?? fail("이 작업을 할 권한이 없습니다.", 403, "forbidden");
+      const { rows, ym } = await studentRows(tx, ws, access.center_ids, body.include_archived === true);
       if (!usesTracks(ws)) return { ok: true, rows: rows.map((r) => ({ ...r, years: ym.get(String(r.id)) ?? {} })), counts: null };
       // 구분: 학생마다 지금 구분 목록(tracks)과 끝낸 영재학교·과학고 학년도(past_years). 건수는 보관하지 않은 학생만 센다.
       const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
@@ -267,8 +264,10 @@ export default [
    *  한 줄이 실패해도 나머지는 저장한다(줄마다 savepoint). 같은 학생으로 보이는 줄은 저장하지 않고 그 학생을 돌려준다 —
    *  화면이 사람에게 '이미 있는 학생으로'(existing_id: 새로 만들지 않고 입시 등록만) · '동명이인으로 새로'(동명 번호 next_no) · '빼기' 중에서 고르게 한다. */
   defineAction({
-    name: "studentBulkSave", who: { area: "students", need: "editor" },
-    run: async ({ tx, ws, access, body, me }) => {
+    name: "studentBulkSave", who: { area: NEW_AREAS, need: "editor" },
+    run: async ({ tx, ws, body, me }) => {
+      // via = 창을 연 다른 영역. 그 영역의 입력 권한만 있어도 새 학생을 만든다(lib/new_student.ts)
+      const { st, make, from } = await newStudentAccess(tx, me, ws, body.via);
       // 줄 모양이 아닌 것(글자·null)도 빼지 않고 '실패' 줄로 돌려준다 — 결과 개수 = 보낸 줄 수(검수 Tz4K 2-8 낮음)
       const rows = Array.isArray(body.rows) ? (body.rows as unknown[]) : [];
       if (!rows.length) fail("등록할 줄이 없습니다. 이름을 한 명 이상 입력하세요.");
@@ -281,7 +280,7 @@ export default [
         const y = Number(body.school_year);
         if (!Number.isInteger(y) || y < 2000 || y > 2100) fail("입시 학년도를 확인하세요(예: 2028).");
       }
-      const scope = sci ? await admRegScope(tx, me, ws, access!) : undefined; // 한 명 화면의 입시 등록(studentTrackSave)과 같은 권한
+      const scope = sci ? await newRegScope(tx, me, ws, st) : undefined; // 새 학생도 이미 있는 학생도 입시 입력만으로(맡은 센터 안)
       const isRow = (r: unknown): r is Record<string, unknown> => !!r && typeof r === "object" && !Array.isArray(r);
       const admAcc = rows.some((r) => isRow(r) && r.adm != null) ? await areaOpen(tx, me, ws, "admission", "editor") : null; // 입시 칸(row.adm: 지원학교·참고용, B 는 + 담당·학급 — 대조표 118·142)은 입시 영역 고치기(입력) 권한으로. 없으면 그 칸을 보낸 줄 전체가 까닭과 함께 실패
       // 같은 이름 잠금(sameStudent 와 같은 열쇠)을 줄을 돌기 전에 '정렬한 순서'로 모두 잡는다. 줄 순서대로 잡으면 두 사람이 같은 이름들을 반대 순서로 동시에 보낼 때 서로 물려(교착) 한쪽이 서버 오류가 났다(검수 Tz4K 2-2). 잡은 뒤 sameStudent 가 같은 잠금을 다시 잡아도 바로 통과한다.
@@ -304,10 +303,10 @@ export default [
           if (!str(r.name, 1000)) { out.push({ key, result: "no_name" }); continue; }
           try {
             out.push(await tx.savepoint(async (sp) => {
-              const c: Ctx = { tx: sp as unknown as Tx, ws, access: access!, me };
+              const c: Ctx = { tx: sp as unknown as Tx, ws, access: make, me };
               const info = admInfoOf(ws, r.adm), adm = info && admInfoAllowed(admAcc, sci); // 학생을 만들기 전에 거절(줄 전체 실패)
               const existing = str(r.existing_id, 40);
-              const id = existing ? String((await loadOne(c.tx, ws, existing, access!)).id) : (await newStudent(c, r)).id;
+              const id = existing ? String((await loadOne(c.tx, ws, existing, make)).id) : (await newStudent(c, r, from)).id;
               let reg = false;
               if (sci) {
                 // 이미 그 학년도 등록 줄이 있으면(관리 중·끝냄) 그대로 둔다 — 끝낸 등록을 다시 관리하려면 학생 화면에서

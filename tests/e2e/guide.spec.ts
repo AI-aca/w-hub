@@ -2,8 +2,8 @@
 //   늘(CI): ① 글의 단계 · 누르는 동작(guide_steps.ts) · 그림 파일 · 화면 지문(prints.json · looks.json, guide_look.ts)이 하나씩 맞고 그림은 700KB 이하
 //   ② 단계를 실제 화면에서 끝까지 눌러 봄(단추가 없어지면 실패, 글의 [ ] 이름을 동작이 안 쓰면 실패, 단계 끝 화면의 뼈대 · 글이 찍을 때와 다르면 '다시 찍어야 함'과 돌릴 명령 한 줄.
 //      자리 · 바탕색이 다르면 실패 대신 '다시 찍을 걸음' 목록만 — 기록과 CI 작업 요약에)
-//   ③ 창: 위 띠 단추(어느 폭이든 내 계정 단추 바로 앞)·왼쪽 맨 아래 줄에서 열림, 지금 메뉴가 먼저, 권한으로 거른 일, 메뉴에 맞춘 전체 사용법 예시,
-//      입시 메뉴는 옛 입시 안내 글, [그 화면으로 가기], 1440·390 폭, 움직임 줄이기(저절로 재생 안 함·첫 장면은 그려짐), 그림을 못 불러오면 알림.
+//   ③ 창: 위 띠 단추(어느 폭이든 내 계정 단추 바로 앞)·왼쪽 맨 아래 줄에서 열림, 두 갈래(따라 하기 · 규칙 · 셈 설명), 지금 메뉴가 먼저, 권한으로 거른 일, 메뉴에 맞춘 전체 사용법 예시,
+//      입시 메뉴의 규칙 글, [그 화면으로 가기], 1440·390 폭, 움직임 줄이기(저절로 재생 안 함·첫 장면은 그려짐), 그림을 못 불러오면 알림.
 //   GUIDE_CLIPS=1(npm run guide:clips): ②를 사람 빠르기로 돌리며 단계마다 영상(WebM)과 화면 뼈대 지문을 clips 폴더에 새로 찍는다(보이는 마우스 포함).
 import { appendFileSync, copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -37,7 +37,10 @@ const snap = async (page: Page, name: string) => { if (OUT) await page.screensho
 const guide = (page: Page) => page.locator("dialog[open][aria-label='사용 안내']");
 const topBtn = (page: Page) => page.locator("header.top").getByRole("button", { name: "사용 안내" });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const titles = (page: Page) => guide(page).getByRole("navigation", { name: "하려는 일" }).getByRole("button");
+// 왼쪽 목록 하나에 묶음 둘(고칠 것 17번): '이 메뉴 · ○○' 과 '전체 사용법'
+const tasksOf = (page: Page, group: string | RegExp) => guide(page).getByRole("navigation", { name: "하려는 일" }).getByRole("group", { name: group });
+const titles = (page: Page) => tasksOf(page, /^이 메뉴/).getByRole("button"), general = (page: Page) => tasksOf(page, "전체 사용법").getByRole("button");
+const tab = (page: Page, name: "따라 하기" | "규칙 · 셈 설명") => guide(page).getByRole("tab", { name, exact: true });
 
 /** 기록과(CI 면) 작업 요약에 같이 적는다 */
 function tell(lines: string[]): void {
@@ -159,15 +162,18 @@ async function open(page: Page, path: string, w = 1440, h = 900, who: { email: s
   await expect(page.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
 }
 
-test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저, 하려는 일·갈래 바꾸기, 그림 재생, 왼쪽 목록에는 두 번째 단추 없음", async ({ page }) => {
+test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저, 하려는 일 바꾸기, 그림 재생, 왼쪽 목록에는 두 번째 단추 없음", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   await open(page, `/#/${WS}/mock/${S.e2}/input`);
   await expect(page.locator(".head").getByRole("button", { name: "사용법 안내" }), "모의고사 옛 [사용법 안내]는 없앰").toHaveCount(0);
   await topBtn(page).click();
   const d = guide(page);
   await expect(d).toBeVisible();
-  await expect(d.getByRole("tab", { name: "이 메뉴 사용법 · 모의고사" })).toHaveAttribute("aria-selected", "true");
+  await expect(d.getByRole("tab")).toHaveText(["따라 하기", "규칙 · 셈 설명"]);
+  await expect(tab(page, "따라 하기")).toHaveAttribute("aria-selected", "true");
+  await expect(tasksOf(page, "이 메뉴 · 모의고사")).toBeVisible();
   await expect(titles(page)).toHaveText(BY_MENU.mock.tasks.map((t) => t.title));
+  await expect(d.locator(".gd-topic"), "걸음 아래에 긴 글이 이어 붙지 않음").toHaveCount(0);
   await titles(page).nth(1).click();
   const steps = d.locator(".gd-step");
   await expect(steps).toHaveCount(BY_MENU.mock.tasks[1].steps.length);
@@ -187,9 +193,10 @@ test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저,
   await expect.poll(() => v.evaluate((e: HTMLVideoElement) => e.readyState >= 2 && Math.abs(e.currentTime - 2.2) < 0.05)).toBe(true);
   await snap(page, "g01_사용안내_1440_이메뉴");
   if (OUT) await v.screenshot({ path: `${OUT}/g03_그림_한단계_${BY_MENU.mock.tasks[1].steps[0].clip}.png` });
-  await d.getByRole("tab", { name: "전체 사용법" }).click();
-  await expect(d.getByRole("tab", { name: "전체 사용법" })).toHaveAttribute("aria-selected", "true");
-  await expect(titles(page), "모의고사가 보이는 계정 = 모의고사 예시 한 벌").toHaveText(GENERAL_BY_MENU.mock.map((t) => t.title));
+  await expect(general(page), "모의고사가 보이는 계정 = 모의고사 예시 한 벌").toHaveText(GENERAL_BY_MENU.mock.map((t) => t.title));
+  await general(page).first().click();
+  await expect(d.locator(".gd-steps h3")).toHaveText(GENERAL_BY_MENU.mock[0].title);
+  await expect(d.getByRole("button", { name: GENERAL_BY_MENU.mock[0].title })).toHaveAttribute("aria-current", "true");
   await snap(page, "g02_사용안내_1440_전체");
   await page.keyboard.press("Escape");
   await expect(d).toHaveCount(0);
@@ -197,15 +204,15 @@ test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저,
   await expect(page.locator("aside.side").getByRole("button", { name: "사용 안내" })).toHaveCount(0);
 });
 
-// 검수 Cf164 H1(총괄 결정): 없앤 모의고사 옛 사용법 글 전체를 '이 메뉴 사용법 · 모의고사'의 하려는 일 아래에 그대로. 대조표 줄마다 글귀 하나 이상.
+// 검수 Cf164 H1(총괄 결정): 없앤 모의고사 옛 사용법 글 전체를 모의고사 '규칙 · 셈 설명'에(17번부터 주제 카드). 대조표 줄마다 글귀 하나 이상.
 const MOCK_OLD: [string, string[]][] = [
   ["시험 고르기(조건 줄, 조건이 화면을 옮겨도 이어짐)", ["학년도·시험(차수)·센터·학년을 고르고", "고른 조건은 화면을 옮겨도 그대로 이어집니다"]],
   ["새 시험 만들기 · 앞 차수 복사(입력)", ["[+ 새 시험 만들기]로 만들고", "앞 차수의 문항 구성·배점·환산 비율을 복사할 수 있습니다"]],
   ["모의고사 설정 전체", ["그 칸만 바로 저장됩니다(저장 단추 없음)", "[내 값으로 바꾸기]·[그대로 두기]를 묻습니다", "학년도·차수가 다른 시험과 겹치면 저장되지 않습니다", "점수가 있는 문항을 삭제하면 그 점수도 함께 삭제되므로"]],
   ["성적 입력: 학생 넣기·칸 저장·0점과 빈칸", ["[+ 학생 넣기]로 학생 명부의 학생을 응시자로 넣고", "0점은 0, 시험을 안 본 문항은 빈칸"]],
   ["성적 입력: 과목 고르기·여러 분 동시 입력·엑셀 붙여넣기", ["[수학만]·[과학만]·[전체]", "여러 분이 같이 넣어도 서로 덮어쓰지 않습니다", "만점을 넘거나 틀린 칸이 하나라도 있으면 아무것도 넣지 않고"]],
-  ["종합성적: 석차 전체 기준", ["석차·백분위는 늘 시험 전체(전 센터) 기준"]],
-  ["종합성적: 백분위·엑셀·이름 누르기", ["백분위는 석차 ÷ 응시자 수", "[엑셀로 내보내기]", "학생 이름을 누르면 학생 요약이 옆에 열립니다"]], // 이 한 줄만 바뀐 동작에 맞춤(#204 검수 7 총괄 결정)
+  ["종합성적: 석차 전체 기준", ["석차 늘 시험 전체(전 센터) 기준"]],
+  ["종합성적: 백분위·엑셀·이름 누르기", ["백분위 석차 ÷ 응시자 수", "[엑셀로 내보내기]", "학생 이름을 누르면 학생 요약이 옆에 열립니다"]], // 이 한 줄만 바뀐 동작에 맞춤(#204 검수 7 총괄 결정)
   ["성적표", ["기본값 = 자기 학년 평균 + 바로 윗학년 평균", "[일괄 PDF (ZIP)]·[일괄 이미지 (ZIP)]"]],
   ["성적 추이", ["고른 학년도의 모든 시험을 함께 봅니다", "[다시 불러오기]"]],
   ["시험 목록 열기", ["시험을 열거나"]],
@@ -215,31 +222,114 @@ const MOCK_OLD: [string, string[]][] = [
 ];
 const MOCK_OLD_H = ["시험 고르기·만들기", "모의고사 설정(입력)", "성적 입력(입력)", "종합성적·순위별 정리", "성적표", "성적 추이", "시험 목록·가져오기", "바뀐 내역", "과거 자료용 센터·보존용 기록"];
 
-test("모의고사 옛 사용법 글 아홉 절이 '이 메뉴 사용법' 하려는 일 아래에 그대로(열람 계정도 전부 — 옛 글은 권한으로 가린 절이 없었음) · 갈래는 ←→ 키로", async ({ page }) => {
+test("규칙 · 셈 설명(모의고사): 옛 사용법 글 아홉 절이 주제 카드로 그대로(열람 계정도 전부) · 갈래는 ←→ 키로 · 주제를 누르면 그 카드로", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   await open(page, `/#/${WS}/mock/${S.e2}/input`, 1280, 900, { email: USERS.viewer, name: USERS.viewer });
   await topBtn(page).click();
   const d = guide(page);
-  await expect(d.getByRole("tab", { name: "이 메뉴 사용법 · 모의고사" })).toHaveAttribute("aria-selected", "true");
-  const old = d.getByRole("region", { name: "모의고사 사용법 글" });
-  await expect(old).toBeVisible();
-  // 일(단계·그림)이 위, 옛 글이 아래
-  const order = await d.evaluate((el) => { const b = el.querySelector(".gd-body"), o = el.querySelector(".gd-old"); return !!b && !!o && !!(b.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING); });
-  expect(order, "하려는 일 아래에 옛 글").toBe(true);
-  await expect(old.locator(".mk-help h3")).toHaveText(MOCK_OLD_H);
+  await expect(tab(page, "따라 하기")).toHaveAttribute("aria-selected", "true");
+  await tab(page, "따라 하기").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tab(page, "규칙 · 셈 설명")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "규칙 · 셈 설명")).toBeFocused();
+  const old = d.getByRole("region", { name: "모의고사 규칙 · 셈 설명" }), list = d.getByRole("navigation", { name: "주제" }).getByRole("button");
+  await expect(old.locator(".gd-topic h3")).toHaveText(MOCK_OLD_H);
+  await expect(list, "왼쪽 주제 목록 = 카드").toHaveText(MOCK_OLD_H);
   const text = (await old.innerText()).replace(/\s+/g, " ");
   for (const [row, ps] of MOCK_OLD) for (const p of ps) expect.soft(text, `대조표 '${row}': ${p}`).toContain(p);
-  await old.scrollIntoViewIfNeeded();
-  await snap(page, "g12_모의고사_옛사용법글");
-  // 갈래: → 전체 사용법, ← 이 메뉴 사용법(초점도 따라감)
-  await d.getByRole("tab", { name: "이 메뉴 사용법 · 모의고사" }).focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(d.getByRole("tab", { name: "전체 사용법" })).toHaveAttribute("aria-selected", "true");
-  await expect(d.getByRole("tab", { name: "전체 사용법" })).toBeFocused();
-  await expect(d.locator(".gd-old"), "전체 사용법에는 옛 모의고사 글 없음").toHaveCount(0);
-  await page.keyboard.press("ArrowLeft");
-  await expect(d.getByRole("tab", { name: "이 메뉴 사용법 · 모의고사" })).toBeFocused();
-  await expect(old).toBeVisible();
+  await list.filter({ hasText: "성적 추이" }).click();
+  await expect(old.locator(".gd-topic").filter({ has: page.getByRole("heading", { name: "성적 추이" }) })).toBeInViewport();
+  await snap(page, "g12_모의고사_규칙");
+  await page.keyboard.press("Escape");
+  await topBtn(page).click();
+  await tab(page, "규칙 · 셈 설명").click();
+  await tab(page, "규칙 · 셈 설명").press("ArrowLeft");
+  await expect(tab(page, "따라 하기")).toBeFocused();
+  await expect(titles(page).first()).toBeVisible();
+});
+
+test("창 모양(1707x897 · 1280x800): 창 크기가 갈래 · 일을 바꿔도 같음 · 왼쪽 목록은 제자리, 오른쪽만 굴러감 · 메뉴마다 규칙 글 · 표", async ({ page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  test.setTimeout(240_000);
+  sql("update core.workspace_areas set ready = true"); // 두 작업공간 모든 영역(시험 DB 만, 끝에 resetDb)
+  await open(page, `/#/${WS}/home`, SCREEN.width, SCREEN.height);
+  const d = guide(page), pane = d.locator(".gd-pane"), nav = d.locator(".gd-tasks");
+  for (const [w, h] of [[SCREEN.width, SCREEN.height], [1280, 800]]) for (const [name, path, rules, table] of [
+    ["모의고사", `${WS}/mock/${S.e2}/input`, "모의고사", true], ["실전특강", `${WS}/class/${S.tA2}/dash`, "실전특강", true], ["내신", `${WS}/naesin/stats`, "내신", true],
+    ["자소서A", `${WS}/essay`, "입시", true], ["지원합격B", `${WSB}/apply`, "입시", true], ["일일보고", `${WSB}/daily/day?d=${DAY0}`, "일일보고", false],
+    ["홈", `${WS}/home`, "", false], ["학생", `${WS}/students`, "", false], ["관리", `${WS}/admin/users`, "", false],
+  ] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto(`/#/${path}`);
+    await expect(page.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
+    await topBtn(page).click();
+    await d.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
+    const size = async () => { const b = (await d.boundingBox())!; return [b.x, b.y, b.width, b.height].map(Math.round); };
+    const was = await size(), left = await nav.boundingBox();
+    expect(was[1] + was[3], "창이 화면 안").toBeLessThanOrEqual(h);
+    await pane.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+    expect(await nav.boundingBox(), `${name} ${w}: 굴려도 왼쪽 목록은 제자리`).toEqual(left);
+    await general(page).last().click();
+    expect(await pane.evaluate((e) => e.scrollTop), "다른 일은 맨 위부터").toBe(0);
+    expect(await size(), "일을 바꿔도 창 크기 같음").toEqual(was);
+    if (w === SCREEN.width) await snap(page, `w_${name}_1_따라하기_${w}`);
+    await tab(page, "규칙 · 셈 설명").click();
+    expect(await size(), "갈래를 바꿔도 창 크기 같음").toEqual(was);
+    if (!rules) { await expect(d.locator(".empty")).toContainText("규칙 · 셈 설명이 없습니다"); await page.keyboard.press("Escape"); continue; }
+    const box = d.getByRole("region", { name: `${rules} 규칙 · 셈 설명` }), topics = d.getByRole("navigation", { name: "주제" }).getByRole("button");
+    const n = await topics.count();
+    expect(n).toBeGreaterThan(2);
+    await expect(box.locator(".gd-topic")).toHaveCount(n);
+    if (table) expect(await box.locator(".gd-calc table").count(), `${name}: 셈 규칙은 표`).toBeGreaterThan(0);
+    await snap(page, `w_${name}_2_규칙_${w}`);
+    for (const i of [n - 1, 1]) {
+      await topics.nth(i).click();
+      await expect(box.locator(".gd-topic").nth(i).locator("h3"), `${name}: 주제 ${i + 1}`).toBeInViewport();
+      await expect(topics.nth(i)).toHaveAttribute("aria-current", "true");
+    }
+    expect(await pane.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), `${name} ${w}: 옆으로 넘치지 않음`).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(d).toHaveCount(0);
+  }
+  sql(`update core.workspace_areas set ready = false where area = 'admission'`);
+});
+
+test("갈래 단추는 어느 폭(1280 · 1024 · 768 · 390)에서도 눌리지 않고 둘 다 보이고 눌림(틀58)", async ({ page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  await open(page, `/#/${WS}/mock/${S.e2}/input`, 1280, 800);
+  const d = guide(page);
+  for (const [w, h] of [[1280, 800], [1024, 768], [768, 1024], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await topBtn(page).click();
+    await d.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
+    await snap(page, `t58_갈래_${w}`);
+    const row = (await d.getByRole("tablist").boundingBox())!;
+    for (const name of ["따라 하기", "규칙 · 셈 설명"]) {
+      const b = (await tab(page, name).boundingBox())!;
+      expect(b.height, `${w}: ${name} 높이`).toBeGreaterThanOrEqual(24);
+      expect(b.y >= row.y - 1 && b.y + b.height <= row.y + row.height + 1 && b.x + b.width <= w, `${w}: ${name} 이 줄 안에 다 보임`).toBe(true);
+    }
+    await tab(page, "규칙 · 셈 설명").click();
+    await expect(d.locator(".gd-topic").first()).toBeVisible();
+    await tab(page, "따라 하기").click();
+    await page.keyboard.press("Escape");
+    await expect(d).toHaveCount(0);
+  }
+});
+
+test("입시 › 사용 안내 화면(390 · 360): 긴 주제 이름과 셈 표가 본문을 옆으로 밀지 않음", async ({ page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  sql(`update core.workspace_areas set ready = true where area = 'admission'`); // 앞 시험이 끝에 꺼 둠 — 여기서도 끝에 끔
+  await open(page, `/#/${WS}/record/guide`, 390, 844);
+  await expect(page.locator(".content .gd-topic").first()).toBeVisible({ timeout: 15_000 });
+  for (const w of [390, 360]) {
+    await page.setViewportSize({ width: w, height: 844 });
+    const c = page.locator(".main .content");
+    expect(await c.evaluate((x) => x.scrollWidth - x.clientWidth), `${w}: 옆으로 넘침`).toBeLessThanOrEqual(1);
+    await page.locator(".gd-calc").first().scrollIntoViewIfNeeded();
+    await snap(page, `t58_입시안내_${w}`);
+  }
+  sql(`update core.workspace_areas set ready = false where area = 'admission'`);
 });
 
 // 메뉴마다 사용법이 다 생겨(홈·관리까지) 사용법 없는 자리 = 없는 주소(위 띠는 그대로 보임)
@@ -249,11 +339,9 @@ test("창: 사용법이 없는 화면(없는 주소)은 전체 사용법이 먼�
   await expect(page.getByText("주소가 잘못되었거나 없어진 화면입니다")).toBeVisible();
   await topBtn(page).click();
   const d = guide(page);
-  await expect(d.getByRole("tab", { name: "전체 사용법" })).toHaveAttribute("aria-selected", "true");
-  await d.getByRole("tab", { name: "이 메뉴 사용법" }).click();
   await expect(d.locator(".gd-none")).toContainText("이 메뉴의 사용법은 아직 없습니다");
-  await d.getByRole("tab", { name: "전체 사용법" }).click();
-  await d.getByRole("button", { name: GENERAL_BY_MENU.mock[1].title }).click();
+  await expect(general(page).first(), "전체 사용법 첫 일이 골라져 있음").toHaveAttribute("aria-current", "true");
+  await general(page).filter({ hasText: GENERAL_BY_MENU.mock[1].title }).click();
   await d.locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
   await expect(guide(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`#/${WS}/mock/\\d+/input`));
@@ -269,7 +357,7 @@ test("홈·관리 '이 메뉴 사용법': 하려는 일·단계·그림 · 관�
   // 원장: 홈
   await open(page, `/#/${WS}/home`);
   await topBtn(page).click();
-  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 홈" })).toHaveAttribute("aria-selected", "true");
+  await expect(tasksOf(page, "이 메뉴 · 홈")).toBeVisible();
   await eachTask(page, home);
   await titles(page).first().click();
   await snap(page, "g15_사용안내_홈_1440");
@@ -277,7 +365,7 @@ test("홈·관리 '이 메뉴 사용법': 하려는 일·단계·그림 · 관�
   // 원장: 관리 — 센터·학교·강사 일의 첫 단계에서 그 화면으로
   await goTo(page, `/#/${WS}/admin/users`);
   await topBtn(page).click();
-  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 관리" })).toHaveAttribute("aria-selected", "true");
+  await expect(tasksOf(page, "이 메뉴 · 관리")).toBeVisible();
   await eachTask(page, adm);
   await titles(page).filter({ hasText: adm[1].title }).click();
   await snap(page, "g16_사용안내_관리_1440");
@@ -294,10 +382,9 @@ test("홈·관리 '이 메뉴 사용법': 하려는 일·단계·그림 · 관�
   await goTo(p, `/#/${WS}/admin/users`);
   await expect(p.getByText("이 화면은 원장님 계정만 씁니다")).toBeVisible();
   await topBtn(p).click();
-  await expect(guide(p).getByRole("tab", { name: "전체 사용법" })).toHaveAttribute("aria-selected", "true");
-  await guide(p).getByRole("tab", { name: "이 메뉴 사용법 · 관리" }).click();
-  await expect(guide(p).locator(".gd-none")).toContainText("이 메뉴의 사용법은 아직 없습니다");
-  await expect(guide(p).getByRole("navigation", { name: "하려는 일" })).toHaveCount(0);
+  await expect(general(p).first()).toHaveAttribute("aria-current", "true");
+  await expect(tasksOf(p, "이 메뉴 · 관리").locator(".gd-none")).toContainText("이 메뉴의 사용법은 아직 없습니다");
+  await expect(titles(p)).toHaveCount(0);
   await p.context().close();
 });
 
@@ -312,8 +399,7 @@ test("권한으로 거름: 열람은 '시험 열기'와 보기 일(종합성적�
     await open(page, `/#/${WS}/mock/${S.e2}/input`, 1440, 900, { email, name: email });
     await topBtn(page).click();
     await expect(titles(page), `${role}: 이 메뉴 사용법`).toHaveText(mock.filter((t) => (menu as readonly string[]).includes(t.id)).map((t) => t.title));
-    await guide(page).getByRole("tab", { name: "전체 사용법" }).click();
-    await expect(titles(page), `${role}: 전체 사용법`).toHaveText(gen.filter((t) => (all as readonly string[]).includes(t.id)).map((t) => t.title));
+    await expect(general(page), `${role}: 전체 사용법`).toHaveText(gen.filter((t) => (all as readonly string[]).includes(t.id)).map((t) => t.title));
     if (role === "viewer") await snap(page, "g05_사용안내_열람계정_전체");
     await page.context().close();
   }
@@ -324,10 +410,10 @@ test("전체 사용법 예시는 켜진 메뉴에 맞춤: 모의고사가 없는
   await open(page, `/#/yonsei/home`);
   await expect(page.locator("header.top nav.menu").getByRole("link", { name: "모의고사", exact: true })).toHaveCount(0);
   await topBtn(page).click();
-  // 홈에도 사용법이 생겨 '이 메뉴 사용법 · 홈'이 먼저 열린다 — 전체 사용법 갈래로 옮겨 본다
-  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 홈" })).toHaveAttribute("aria-selected", "true");
-  await guide(page).getByRole("tab", { name: "전체 사용법" }).click();
-  await expect(titles(page)).toHaveText(GENERAL_BASE.map((t) => t.title));
+  // 홈에도 사용법이 생겨 '이 메뉴 · 홈' 묶음이 먼저다 — 전체 사용법 묶음의 첫 일을 누른다
+  await expect(tasksOf(page, "이 메뉴 · 홈")).toBeVisible();
+  await expect(general(page)).toHaveText(GENERAL_BASE.map((t) => t.title));
+  await general(page).first().click();
   await expect(guide(page).locator(".gd-step video")).toHaveCount(0);
   await expect(guide(page).locator(".gd-note")).toHaveText("이 일은 그림 없이 글로만 안내합니다.");
   await expect(guide(page).getByRole("link", { name: "그 화면으로 가기" })).toHaveCount(0);
@@ -350,7 +436,7 @@ test("실전특강 '이 메뉴 사용법': 하려는 일(과정·학기 고르�
   const cls = BY_MENU.class.tasks;
   await open(page, `/#/${WS}/class/${S.tA2}/roster`);
   await topBtn(page).click();
-  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 실전특강" })).toHaveAttribute("aria-selected", "true");
+  await expect(tasksOf(page, "이 메뉴 · 실전특강")).toBeVisible();
   await expect(titles(page)).toHaveText(cls.map((t) => t.title));
   for (const t of cls) {
     await titles(page).filter({ hasText: t.title }).click();
@@ -393,7 +479,7 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   // 내신(작업공간 A): 성적 통계에서 열어 우수자 명단으로 — 센터·학년도·시험이 그대로
   await open(page, `/#/${WS}/naesin/stats?${q}`);
   await topBtn(page).click();
-  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 내신" })).toHaveAttribute("aria-selected", "true");
+  await expect(tasksOf(page, "이 메뉴 · 내신")).toBeVisible();
   await eachTask(page, ns);
   await titles(page).filter({ hasText: ns[2].title }).click();
   await snap(page, "g13_사용안내_내신_1440");
@@ -413,7 +499,7 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   // 일일보고(작업공간 B): 일별 보고 3월 10일에서 주별 보고로 — 날짜 그대로
   await goTo(page, `/#/${WSB}/daily/day?d=${DAY0}`);
   await topBtn(page).click();
-  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 일일보고" })).toHaveAttribute("aria-selected", "true");
+  await expect(tasksOf(page, "이 메뉴 · 일일보고")).toBeVisible();
   await eachTask(page, dl);
   await titles(page).filter({ hasText: dl.find((t) => t.id === "d-view")!.title }).click();
   await snap(page, "g14_사용안내_일일보고_1440");
@@ -460,7 +546,7 @@ test("학생 '이 메뉴 사용법': 하려는 일 여섯(탭 읽기 · 등록 �
   sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area = 'admission'`); // 결과표 큰 창 일은 입시 권한(시험 DB 만, 끝에 끔)
   await open(page, `/#/${WS}/students`);
   await topBtn(page).click();
-  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 학생" })).toHaveAttribute("aria-selected", "true");
+  await expect(tasksOf(page, "이 메뉴 · 학생")).toBeVisible();
   await expect(titles(page)).toHaveText(st.map((t) => t.title));
   for (const t of st) {
     await titles(page).filter({ hasText: t.title }).click();
@@ -510,7 +596,7 @@ test("창(390): 위 띠는 동그라미 단추(44px) 하나로 한 줄, 창은 �
   await snap(page, "g04_사용안내_390");
 });
 
-test("홈·학생·기출 분석·입시 자소서: 위 띠 단추로 열림(1280·1024) · 입시는 '이 메뉴 사용법'에 옛 입시 안내 글 · 입시 왼쪽 아래는 '사용 안내' 한 줄", async ({ page }) => {
+test("홈·학생·기출 분석·입시 자소서: 위 띠 단추로 열림(1280·1024) · 입시는 '규칙 · 셈 설명'에 옛 입시 안내 글 · 입시 왼쪽 아래는 '사용 안내' 한 줄", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   test.setTimeout(120_000);
   sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}'`); // 기출 분석·입시 켜기(시험 DB 만, 끝에 resetDb)
@@ -524,11 +610,10 @@ test("홈·학생·기출 분석·입시 자소서: 위 띠 단추로 열림(128
       await topBtn(page).click();
       await expect(guide(page), `${w} ${name}`).toBeVisible();
       if (name === "입시 자소서") {
-        await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 자소서" })).toHaveAttribute("aria-selected", "true");
-        await expect(guide(page).locator(".gd-legacy")).toContainText("선생님 사용 안내");
-        // 머리 줄은 제목만 빼고 권한 범위 칩은 남김(검수 Cf164 L4)
-        await expect(guide(page).locator(".gd-legacy .head .title")).toBeHidden();
-        await expect(guide(page).locator(".gd-legacy .head .chip")).toHaveText("선생님 안내와 관리 안내");
+        await expect(tasksOf(page, "이 메뉴 · 자소서")).toBeVisible();
+        await tab(page, "규칙 · 셈 설명").click();
+        // 권한 범위는 맨 위 한 줄로 남김(검수 Cf164 L4)
+        await expect(guide(page).locator(".gd-rules > .gd-note")).toContainText("선생님 안내와 관리 안내");
         if (w === 1280) await snap(page, "g08_사용안내_입시_옛안내글");
       }
       await page.keyboard.press("Escape");
@@ -546,7 +631,7 @@ test("그림을 누르면 화면 가득 커짐: 눌린다는 이름이 보임 ·
   await open(page, `/#/${WS}/mock/${S.e2}/input`, SCREEN.width, SCREEN.height);
   await topBtn(page).click();
   const d = guide(page), big = d.locator(".gd-big");
-  await d.getByRole("tab", { name: "전체 사용법" }).click();
+  await general(page).first().click();
   const pic = d.getByRole("button", { name: "움직이는 그림 1 크게 보기", exact: true });
   await expect(pic.getByText("크게 보기"), "올려 보지 않아도 이름이 보임").toBeVisible();
   const small = pic.locator("video");

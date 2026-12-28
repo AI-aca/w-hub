@@ -7,7 +7,7 @@
 //   늦게 실패한 옛 값이 새 값 대신 다시 보관되지 않는다(검수 R-5). 앞 저장이 성공하면 그 값을 새 값의 '고치기 전 값(before)'으로 넘긴다.
 import { ApiError, token } from "../core/api";
 import { currentWs } from "../core/ws";
-import { errMsg, every, leavingPage, loopAlive, toast } from "./ui";
+import { after, errMsg, every, leavingPage, loopAlive, toast } from "./ui";
 import { heldSave } from "./net";
 
 /** before = 이 칸을 처음 고칠 때 본 값(서버가 그사이 남이 바꿨는지 보는 '고치기 전 값'). stuck = 서버 오류로 저절로 다시 보내기를 멈춘 칸 */
@@ -152,6 +152,11 @@ export interface SyncGuard {
   begin(): { fresh(keep: boolean): "use" | "stale" | "later" };
   /** 내 저장을 감싼다. 끝난 뒤 미뤄 둔 다시 받기가 있으면 reload 를 부른다 */
   saving<T>(fn: () => Promise<T>, reload: () => void): Promise<T>;
+}
+/** 붙여넣기 전에 부른다: 내 칸 저장의 답이 오는 중이면 끝날 때까지 기다린다. 기다리지 않으면 화면의 '고치기 전 값'이 옛 값이라,
+ *  서버가 내가 방금 고친 칸을 다른 분이 바꾼 칸으로 보고 붙여넣기 전체를 거절한다(틀67). 가는 저장이 없으면 바로 돌아온다 */
+export async function mySaves(pend: () => number): Promise<void> {
+  while (pend() > 0) await new Promise<void>((ok) => { after(50, ok); });
 }
 export function syncGuard(): SyncGuard {
   let loadSeq = 0, editSeq = 0, inflight = 0, again = false;

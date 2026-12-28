@@ -1,11 +1,10 @@
-// 내신 › 이름 칸: 명부에서 학생 고르기(원본 이름 자동완성 B-49·C-23 자리, D-03·D-04) · 명부에 없으면 새 학생 만들기(Q-08 ⑤).
+// 내신 › 이름 칸: 명부에서 학생 고르기(원본 이름 자동완성 B-49·C-23 자리, D-03·D-04) · 명부에 없으면 새 학생 만들기(내신 입력 권한만으로 — 원장님 결정 2026-12-28).
 // 원본은 같은 학교의 옛 성적 이름을 후보로 썼지만 W-HUB 는 명부가 기준: 같은 센터·같은 학교 학생이 먼저, 이름 뒤 번호는 명부 번호(X-04).
 // 늦게 온 찾기 응답은 버린다(찾기 번호). 목록은 마우스를 누를 때 고르게 해(mousedown) 칸에서 커서가 떠나기 전에 처리한다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../../shared/core/api";
 import { errMsg, openDialog, savingLeave } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
-import { accessOf, can } from "../../../shell/app";
 import { examId, N } from "./state";
 
 export interface Cand { id: string; name: string; name_no: number; center: string; center_id: number | null; school_name: string; entry_year: number | null; in_exam: string }
@@ -48,15 +47,12 @@ export function nameCell(app: App, o: { k: string; now: string; school: number; 
   const open = PK.target === o.k;
   const left = LEFT.get(o.k);
   const pick = (c: Cand) => { PK.target = ""; LEFT.delete(o.k); o.onPick({ id: c.id, label: lab(c), entry_year: c.entry_year, school_name: c.school_name }); };
-  // 새 학생 만들기(naesinStudentAdd): 학생 명부 입력 권한이 이 시험 센터까지 닿을 때만(서버 inCenters, 3차 점검 A-2)
-  const stIds = accessOf(app, "students")?.center_ids;
-  const stCan = can(app, "students", "editor") && (!stIds || stIds.includes(N.center));
   const items = PK.rows.length + (PK.q.trim() ? 1 : 0);
   const key = (e: KeyboardEvent) => {
     if (!open || !PK.q.trim()) { o.onKey?.(e); return; }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); PK.idx = Math.max(0, Math.min(items - 1, PK.idx + (e.key === "ArrowDown" ? 1 : -1))); app.redraw(); }
     // 찾는 중에 누른 Enter 는 기다린다: 보이는 목록은 앞 글자까지의 옛 답이라 고르면 다른 학생이 들어간다(틀66). 옛 목록만으로도 한 명이 확실하면 바로, 아니면 답이 왔을 때 한 명이면 고른다. 여럿이거나 없으면 목록을 보고 다시 누른다
-    else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (PK.wait) { const c = sure(); if (c) pick(c); else PK.go = () => { if (PK.target === o.k && PK.rows.length === 1) pick(PK.rows[0]); }; return; } if (PK.idx < PK.rows.length) pick(PK.rows[PK.idx]); else if (stCan) newStudent(app, o); }
+    else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (PK.wait) { const c = sure(); if (c) pick(c); else PK.go = () => { if (PK.target === o.k && PK.rows.length === 1) pick(PK.rows[0]); }; return; } if (PK.idx < PK.rows.length) pick(PK.rows[PK.idx]); else newStudent(app, o); }
     else if (e.key === "Escape") { PK.target = ""; app.redraw(); }
   };
   return html`<div>
@@ -70,9 +66,8 @@ export function nameCell(app: App, o: { k: string; now: string; school: number; 
           @mousedown=${(e: Event) => { e.preventDefault(); pick(c); }}>
         <b>${lab(c)}</b> <span class="note">· ${c.center || "센터 없음"}${c.school_name ? ` · ${c.school_name}` : ""}${c.in_exam ? ` · 이 시험에 있음(${c.in_exam})` : ""}</span></div>`)}
       ${!PK.rows.length ? html`<div class="note" style="padding:6px 10px">명부에 '${PK.q}' 학생이 없습니다.</div>` : nothing}
-      ${stCan ? html`<div role="option" aria-selected=${PK.idx === PK.rows.length} style=${`padding:6px 10px;cursor:pointer;font-size:var(--fs-s);border-top:1px solid var(--line);${PK.idx === PK.rows.length ? "background:var(--brand-soft)" : ""}`}
-          @mousedown=${(e: Event) => { e.preventDefault(); newStudent(app, o); }}>＋ 명부에 새 학생으로 만들기: <b>${PK.q}</b></div>`
-        : html`<div class="note" style="padding:6px 10px;border-top:1px solid var(--line)">명부에 없는 학생은 학생 명부 입력 권한이 있는 분께 등록을 요청하세요.</div>`}
+      <div role="option" aria-selected=${PK.idx === PK.rows.length} style=${`padding:6px 10px;cursor:pointer;font-size:var(--fs-s);border-top:1px solid var(--line);${PK.idx === PK.rows.length ? "background:var(--brand-soft)" : ""}`}
+          @mousedown=${(e: Event) => { e.preventDefault(); newStudent(app, o); }}>＋ 명부에 새 학생으로 만들기: <b>${PK.q}</b></div>
     </div>` : nothing}
     ${!open && left !== undefined ? html`<div class="note" role="alert" style="color:var(--bad);text-align:left">목록에서 골라 주세요</div>` : nothing}
   </div>`;

@@ -41,7 +41,7 @@ const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all
 interface PlanRow { student_id: string; line: number; title: string; academy: string; home: string; goal: string; ver: number }
 type PlanF = "title" | "academy" | "home" | "goal";
 const PLAN_F: [PlanF, string, number][] = [["title", "제목", 40], ["academy", "학원에서 할 일", 300], ["home", "가정에서 할 일", 300], ["goal", "목표", 120]];
-const E = { key: "", ok: false, plans: [] as PlanRow[], sends: [] as Send[], err: "", wait: Promise.resolve() };
+const E = { key: "", ok: false, guide: "", plans: [] as PlanRow[], sends: [] as Send[], err: "", wait: Promise.resolve() };
 function loadExtra(app: App, k: number): Promise<void> {
   if (E.key !== `${S.termId}:${k}`) { E.plans = []; E.sends = []; } // 앞 차수의 계획 · 보낸 날을 이 차수 것처럼 보이지 않게
   return E.wait = getExtra(app, k);
@@ -49,7 +49,7 @@ function loadExtra(app: App, k: number): Promise<void> {
 async function getExtra(app: App, k: number): Promise<void> {
   const key = `${S.termId}:${k}`;
   E.key = key; E.ok = false; E.err = "";
-  try { const x = await api<{ plans: PlanRow[]; sends: Send[] }>("reportExtra", { term_id: S.termId, k }); if (E.key === key) { E.plans = x.plans; E.sends = x.sends; E.ok = true; } }
+  try { const x = await api<{ plans: PlanRow[]; guide: string; sends: Send[] }>("reportExtra", { term_id: S.termId, k }); if (E.key === key) { E.plans = x.plans; E.sends = x.sends; E.guide = x.guide; E.ok = true; } }
   catch (e) { if (E.key === key) E.err = errMsg(e); }
   app.redraw();
 }
@@ -320,8 +320,8 @@ function kSelect(d: Resp, on: (k: KP) => void): TemplateResult | typeof nothing 
   if (!d.wins.length && !nov) return nothing;
   const cur = d.nov ? "nov" : String(d.k);
   return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="리포트 기간" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; on(v === "nov" ? NOV : Number(v)); }}>
-    ${nov ? html`<option value="nov" ?selected=${cur === "nov"}>${nov.name}</option>` : nothing}
-    ${d.wins.map((x) => html`<option value=${String(x.k)} ?selected=${String(x.k) === cur}>${`리포트 ${d.periods?.find((p) => p.no === x.k)?.name ?? `${x.k}차`} · ${kRounds(d, x.k)}회`}</option>`)}</select>`);
+    ${nov ? html`<option value="nov" .selected=${live(cur === "nov")}>${nov.name}</option>` : nothing}
+    ${d.wins.map((x) => html`<option value=${String(x.k)} .selected=${live(String(x.k) === cur)}>${`리포트 ${d.periods?.find((p) => p.no === x.k)?.name ?? `${x.k}차`} · ${kRounds(d, x.k)}회`}</option>`)}</select>`);
 }
 
 /** 학생 리포트 › 발송 기록(보기 탭): 반 · 차수마다 학생별 보낸 날 · 보낸 사람 · 메모(칸 하나씩 저장 — 안내장 발송 기록과 같은 표) */
@@ -344,7 +344,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   if (d && hasK(d) && E.err) return html`${hd}<div class="content">${failHere(E.err, () => { void loadExtra(app, d.k); app.redraw(); })}</div>`;
   if (!d || (hasK(d) && !extraOk(d.k))) return html`${hd}<div class="loading">불러오는 중…</div>`;
   if (!hasK(d)) return html`${hd}<div class="content">${noPeriod(app, d)}</div>`;
-  return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends })}</div>`;
+  return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends, guide: { tpl: E.guide, 리포트: kName(d), 범위: d.nov ? kName(d) : `모의 ${kRounds(d)}회` } })}</div>`;
 }
 
 /** 고치기 옆 창의 실행 계획(3줄 × 제목 · 학원 · 가정 · 목표). 칸을 옮기면 그 칸만 저장. 빈 칸은 종이에 자동 문안이 그대로 나간다 */
@@ -385,7 +385,7 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
 /** 반 고르기(조건 줄 — 보기 탭과 모양이 겹치지 않게 고르기) */
 function clsSelect(cur: number, on: (id: number) => void): TemplateResult {
   return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
-    ${classes().map((c) => html`<option value=${String(c.id)} ?selected=${c.id === cur}>${c.name}</option>`)}</select>`);
+    ${classes().map((c) => html`<option value=${String(c.id)} .selected=${live(c.id === cur)}>${c.name}</option>`)}</select>`);
 }
 
 /** 조건 줄 끝 작은 글: 보낸 학생 수(이 반 · 이 차수) */

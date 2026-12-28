@@ -6,7 +6,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { enrollLog, STATUS_KO } from "../../lib/class_log.ts";
-import { addMove, movesOf } from "../../lib/class_move.ts";
+import { addMove, movesOf, pausePeriods } from "../../lib/class_move.ts";
 import { classOn, type MoveRow } from "../../lib/class_on.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
@@ -19,7 +19,11 @@ type Plan = { student_id: string; class_id: number | null; paused: boolean; note
 async function nextOf(tx: Tx, ws: string, id: unknown) {
   const t = await termOf(tx, ws, id);
   const [x] = await tx`select starts_on::text as starts_on from class.terms where id = ${t.id}`;
-  return { ...t, starts_on: x.starts_on as string };
+  return { ...t, starts_on: x.starts_on as string }; // 시작일이 빈 학기는 null — 쓰기 전에 notNext 가 막는다
+}
+/** 다음 학기가 아니면(이번 학기보다 뒤에 시작하지 않음 · 시작일 없음) 쓰지 않는다 — 지난 학기의 반을 덮어쓰지 않게. from = 이번 학기 시작일 */
+function notNext(starts: string | null, from: string | null): void {
+  if (!starts || (from != null && starts <= from)) fail(`이번 학기보다 뒤에 시작하는 학기가 아닙니다(시작일 ${starts ?? "없음"}). 다음 학기를 먼저 만드세요.`, 400, "not_next");
 }
 async function plansOf(tx: Tx, termId: number): Promise<Plan[]> {
   return await tx`select student_id::text as student_id, class_id::int as class_id, paused, note, ver::int as ver, applied_at::text as applied_at, from_term_id::int as from_term_id
@@ -87,6 +91,8 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       const nt = await nextOf(tx, ws, body.next_term_id);
       if (nt.id === t.id) fail("다음 학기를 고르세요(이번 학기와 같습니다).");
+      const [cur] = await tx`select starts_on::text as starts_on from class.terms where id = ${t.id}`;
+      notNext(nt.starts_on, (cur?.starts_on as string | null) ?? null);
       if (!Array.isArray(body.rows) || !body.rows.length) return fail("저장할 줄이 없습니다.");
       if (body.rows.length > MAX_ROWS) fail(`한 번에 ${MAX_ROWS}명까지 저장합니다.`);
       await tx`select pg_advisory_xact_lock(hashtext(${`class-next|${nt.id}`}))`;
@@ -133,6 +139,9 @@ export default [
     name: "nextApply", who: { area: "class", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const nt = await nextOf(tx, ws, body.next_term_id);
+      // 예정을 넣을 때의 이번 학기(from_term_id) 가운데 가장 늦은 시작일과 견준다
+      const [src] = await tx`select max(t.starts_on)::text as starts_on from class.next_places p join class.terms t on t.id = p.from_term_id where p.term_id = ${nt.id}`;
+      notNext(nt.starts_on, (src?.starts_on as string | null) ?? null);
       if (kstToday() < nt.starts_on) fail(`다음 학기 시작일(${nt.starts_on})부터 적용할 수 있습니다. 그 전에는 예정만 고칠 수 있습니다.`, 400, "not_started");
       await tx`select pg_advisory_xact_lock(hashtext(${`class-next|${nt.id}`}))`;
       const P = await preview(tx, nt);
@@ -153,6 +162,11 @@ export default [
           const from = e.status === "left" ? e.class_id as number | null : classOn({ student_id: ch.student_id, class_id: e.class_id as number | null, status: String(e.status) }, ms, nt.starts_on);
           if (ch.to_class !== from && (ms.length || from != null)) {
             await addMove(tx, me.email, { course_id: nt.course_id, student_id: ch.student_id, on_date: nt.starts_on, from_class: from, to_class: ch.to_class, kind: from == null ? "입반" : "새학기", note: "새학기 반 나누기" });
+          }
+          // 휴회한 채 그만둔 학생이 다시 수강하면 열린 휴회도 닫는다(roster.ts rosterWrite 와 같게)
+          const open = e.status === "left" && st === "active" ? pausePeriods(ms).at(-1) : undefined;
+          if (open && !open.end) {
+            await addMove(tx, me.email, { course_id: nt.course_id, student_id: ch.student_id, on_date: open.start > nt.starts_on ? open.start : nt.starts_on, from_class: ch.to_class, to_class: ch.to_class, kind: "복귀", note: "다시 수강" });
           }
           await tx`update class.enrollments set class_id = ${ch.to_class}, status = ${st}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                    where course_id = ${nt.course_id} and student_id = ${ch.student_id}`;

@@ -4,6 +4,8 @@
 // 원본 함수는 tests/server/wadmission/ 에 손대지 않고 떼어 두었고 tests/server/admission_calc_test.ts 가 무작위 자료로 비교한다(차이 0).
 // 대조표: 52_6단계_입시과학고_원본대조표.md 5-2·5-3·5-4. 일부러 다른 곳은 아래 '일부러 다름' 주석과 52번 5-6.
 
+import { withoutLater } from "./admission_termtag.ts";
+
 export type Stage = "A" | "B" | "C" | "ALL";
 export type Cutoff = { min: number; label: string };
 export type Scoring = { target: number; cutoffs: Cutoff[] };
@@ -117,7 +119,7 @@ export function toSciShape(r: StageScore): { totalScore: number; scores: Record<
 export function withinStage(d0: unknown, stage: Stage): unknown {
   const st = STAGES[stage];
   if (stage === "ALL" || !st || !d0 || typeof d0 !== "object") return d0;
-  const d = { ...obj(d0) }, terms = st.terms, dr = obj(d.gradeDropsExtracted);
+  const d = { ...obj(withoutLater(d0, st)) }, terms = st.terms, dr = obj(d.gradeDropsExtracted);
   for (const k of ["mathGrades", "sciGrades"]) if (Array.isArray(d[k])) d[k] = keepByTerm(d[k], terms);
   if (d.gradeDropsExtracted) d.gradeDropsExtracted = Object.fromEntries(Object.entries(dr).map(([k, v]) => [k, Array.isArray(v) ? keepByTerm(v, terms) : v]));
   for (const k of ["mathSeteukExtracted", "sciSeteukExtracted", "mathRecommendExtracted", "sciRecommendExtracted", "infoRecommendExtracted"]) if (d[k]) d[k] = pickKeys(d[k], terms);
@@ -129,7 +131,7 @@ export function withinStage(d0: unknown, stage: Stage): unknown {
 export function scoreByStage(d0: unknown, stage: Stage, opts: Partial<Scoring> = {}): StageScore {
   const TARGET = opts.target ?? DEFAULT_SCORING.target, CUT = opts.cutoffs ?? CUTOFFS, st = STAGES[stage];
   if (!st) throw new Error("알 수 없는 단계: " + stage);
-  const d = obj(d0), terms = st.terms, years = st.years, all = stage === "ALL";
+  const d = obj(withoutLater(d0, st)), terms = st.terms, years = st.years, all = stage === "ALL";
   const remTerms = all ? 0 : SETEUK_TERMS.filter((t) => !terms.includes(t)).length;
   const remYears = all ? 0 : ALL_YEARS.filter((y) => !(years ?? []).includes(y)).length;
   const items: Item[] = [];
@@ -216,14 +218,17 @@ export function missingGradeTerms(d0: unknown): boolean {
   return ["2-1", "2-2", "3-1"].some((t) => !m.includes(t) || !s.includes(t));
 }
 
-/** 새 진단(engine 'record')에서 성적이 빠진 학기: 고른 반영 학기 안의 2-1·2-2·3-1 가운데 수학·과학 성취도가 하나도 없는 학기(그 학기는 감점이 없어 만점으로 셈).
- *  1학년은 성적을 내지 않는 학기가 있어 보지 않는다. 원본 과학고(missingGradeTerms)는 수학·과학 중 하나만 없어도 참 — 헛알림을 줄이려 일부러 다름(대조표 52 의 12-2) */
+/** 새 진단(engine 'record')에서 성적이 빠진 학기: 고른 반영 학기 안의 2-1·2-2·3-1 가운데 수학 · 과학 성취도가 없는 학기(그 학기는 감점이 없어 만점으로 셈).
+ *  1학년은 성적을 내지 않는 학기가 있어 보지 않는다. 옛 과학고 원본(backend_logic.js 641~646줄)처럼 수학·과학 가운데 하나만 없어도 알린다: 둘 다 없으면 "2-1", 하나만 없으면 "2-1 과학"(원장님 12-28) */
 export function missingTermsOf(d0: unknown, stage: Stage): string[] {
   const d = obj(d0), list = (a: unknown) => (Array.isArray(a) ? a : []);
   if (![d.mathGrades, d.sciGrades, d.allGrades].some(Array.isArray)) return []; // 뽑은 성적 자료가 없는 진단(옮겨 온 것 등)은 알 수 없음 — 알리지 않는다
-  const txt = [...list(d.mathGrades), ...list(d.sciGrades)].map(String);
-  const rows = list(d.allGrades).map(obj).filter((g) => /[A-E]/i.test(String(g.grade ?? "")) && MATHSCI.test(String(g.subject ?? ""))).map((g) => String(g.term ?? "").trim());
-  return GRADE_TERMS_MATH_SCI.filter((t) => STAGES[stage]?.terms.includes(t) && !txt.some((x) => x.includes(t)) && !rows.includes(t));
+  const rows = list(d.allGrades).map(obj).filter((g) => /[A-E]/i.test(String(g.grade ?? "")));
+  const has = (t: string, own: unknown, re: RegExp) => list(own).some((x) => String(x).includes(t)) || rows.some((g) => String(g.term ?? "").trim() === t && re.test(String(g.subject ?? "")));
+  return GRADE_TERMS_MATH_SCI.filter((t) => STAGES[stage]?.terms.includes(t)).flatMap((t) => {
+    const m = has(t, d.mathGrades, /수학/), s = has(t, d.sciGrades, /과학|물리|화학|생명|지구/);
+    return m && s ? [] : [m ? `${t} 과학` : s ? `${t} 수학` : t];
+  });
 }
 
 // ---- 내신(성취도) 관문 (원본 gateByStage) ----

@@ -7,17 +7,17 @@
 //   다 등록하면 창을 닫는다. 저장되지 않은 줄이 남으면 창은 열린 채 줄 아래 사유가 보인다. 쓴 줄이 있는 채 닫으면 먼저 묻는다(공용 창 규칙).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { openDialog } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
-import { studentReg, type StudentRegOpt } from "../../shell/studentreg";
+import { type App, can } from "../../shell/app";
+import { newRegOk, studentReg, type StudentRegOpt } from "../../shell/studentreg";
 import { bulkDirty, bulkForm, bulkNew } from "./bulkadd";
 import { pickDirty, pickForm, pickNew } from "./regpick";
 
 function openRegDialog(app: App, r: StudentRegOpt): void {
   let tab: "one" | "many" | "pick" = r.tab ?? "one";
-  const opt = { sci: r.sci, work: r.work, year: r.year, schools: r.schools };
+  const opt = { via: r.via, sci: r.sci, work: r.work, year: r.year, schools: r.schools };
   const st = { one: bulkNew(app, { ...opt, one: true }), many: bulkNew(app, opt) };
   // 입시 메뉴에서 연 창만: 셋째 탭 '이미 있는 학생'(입시 명단에 넣기 — regpick.ts)
-  const pk = r.sci ? pickNew() : null;
+  const pk = r.sci && (can(app, "students", "editor") || newRegOk(app)) ? pickNew() : null; // 입시 입력 권한만 있어도 맡은 센터 학생을 넣음(원장님 결정 12-28)
   // 창 안의 칸은 창만 다시 그린다(칸이 부르는 app.redraw 를 창 다시 그리기로 바꾼 사본)
   const sub = Object.create(app) as App;
   // 여러 명 탭은 줄이 많아 큰 창(창 크기는 열 때 정해지므로 탭을 바꾸면 class 만 바꿈)
@@ -27,7 +27,7 @@ function openRegDialog(app: App, r: StudentRegOpt): void {
     const pick = (t: "one" | "many" | "pick") => () => { if (tab === t) return; tab = t; size(); redraw(); };
     const F = st[tab === "pick" ? "one" : tab];
     const f = tab === "pick" && pk ? { ...pickForm(sub, pk, r, redraw, () => dlg.close(), () => dlg.cancel()), submit: () => undefined }
-      : bulkForm(sub, F, (n, sci, finished) => { r.done?.(n, sci); if (finished && F.alive) dlg.close(); else redraw(); }, () => dlg.cancel());
+      : bulkForm(sub, F, (n, sci, finished, made) => { r.done?.(n, sci, made); if (finished && F.alive) dlg.close(); else redraw(); }, () => dlg.cancel());
     // [한 명] 탭: 칸에서 Enter = [등록](글 입력 중 조합·여러 줄 메모·고르기 칸은 빼고)
     const enter = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;

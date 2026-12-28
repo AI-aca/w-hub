@@ -4,10 +4,45 @@
 //   원본 줄은 tests/server/wadmission/sci_more_original.js 에 손대지 않고 떼어 두었고 tests/server/admission_scibasis_test.ts 가 무작위 자료로 비교한다(차이 0).
 //   점수는 저장된 숫자가 아니라 근거 JSON 에 계산을 다시 돌려 만든다(원본과 같음 — 6-2 계산 모듈 scoreByStage 단계 '전체' = calculateRecordScore).
 //   역할: 관리 권한 = 원본 '관리자'(점수/배점·설명·소계), 그 밖(열람·입력) = 원본 '교사'(근거 문장만). 거르기는 서버가 한다(원본은 화면이 숨김 — 52번 4-10).
-import { GATE_BLANK_MSG, gateBlank, scoreByStage, type Stage, toSciShape, withinStage } from "./admission_score.ts";
+import { GATE_BLANK_MSG, gateBlank, scoreByStage, type Stage, STAGES, toSciShape, withinStage } from "./admission_score.ts";
+import { unknownTerms } from "./admission_termtag.ts";
 import { type Mode, pub } from "./admission_pub.ts";
 import { cleanReport } from "./admission_reporttext.ts";
 
+/** 30항목의 탐색 범위 글(옛 과학고 원본 generateScoreCardsData 의 range, backend_logic.js 1179~1242줄 — 앞의 그림 글자만 뺌).
+ *  원본은 화면에 보일 자리(script.js 3868줄, 관리자)까지 두고도 돌려줄 때 이 칸을 빠뜨려 보이지 않았다. 여기서는 모두에게 보인다(원장님 12-28) */
+export const SCI_RANGE: readonly string[] = [
+  "교과학습발달상황(성취도) 표 전체 (1, 2, 3학년 총 3개 학년)",
+  "교과학습발달상황(성취도) 표 전체 (1, 2, 3학년 총 3개 학년)",
+  "교과학습발달상황(성취도) 표 전체 (1, 2, 3학년 총 3개 학년)",
+  "창의적 체험활동 중 동아리활동 (1, 2, 3학년 총 3개 학년)",
+  "수상경력 표 전체 (1, 2, 3학년 총 3개 학년)",
+  "수상경력 표 전체 (1, 2, 3학년 총 3개 학년)",
+  "교과세특 및 창의적체험활동(1-1, 1-2, 2-1, 2-2 총 4개 학기), 행발(1, 2학년 총 2개 학년)",
+  "교과세특 및 창의적체험활동(1-1, 1-2, 2-1, 2-2 총 4개 학기), 행발(1, 2학년 총 2개 학년)",
+  "독서활동상황 표 전체 (1, 2, 3학년 총 3개 학년)",
+  "교과학습발달상황(세부능력 및 특기사항) 내 수학 교과 (1-1, 1-2, 2-1, 2-2 총 4개 학기)",
+  "교과학습발달상황(세부능력 및 특기사항) 내 과학 교과 (1-1, 1-2, 2-1, 2-2 총 4개 학기)",
+  "행동특성 및 종합의견 전체 (1, 2학년 총 2개 학년)",
+  "진로희망상황 표 전체 (1, 2, 3학년 총 3개 학년)",
+  "창의적 체험활동 중 진로 및 동아리활동 (1, 2, 3학년 총 3개 학년)",
+  "교과학습발달상황(세부능력 및 특기사항) 내 수학 교과 (1-1, 1-2, 2-1, 2-2 총 4개 학기)",
+  "교과학습발달상황(세부능력 및 특기사항) 내 과학 교과 (1-1, 1-2, 2-1, 2-2 총 4개 학기)",
+  "교과학습발달상황(세부능력 및 특기사항) 내 정보 및 기타 과목 (1-1, 1-2, 2-1, 2-2 총 4개 학기)",
+  "행동특성 및 종합의견 전체 (1, 2학년 총 2개 학년)",
+  "자유학기(1-1), 창체 및 교과세특(수학/과학 제외)(1-1, 1-2, 2-1, 2-2 총 4개 학기), 행발(1, 2학년 총 2개 학년)",
+  "자유학기(1-1), 창체 및 교과세특(수학/과학 제외)(1-1, 1-2, 2-1, 2-2 총 4개 학기), 행발(1, 2학년 총 2개 학년)",
+  "자유학기(1-1), 창체 및 교과세특(수학/과학 제외)(1-1, 1-2, 2-1, 2-2 총 4개 학기), 행발(1, 2학년 총 2개 학년)",
+  "자유학기(1-1), 창체 및 교과세특(수학/과학 제외)(1-1, 1-2, 2-1, 2-2 총 4개 학기), 행발(1, 2학년 총 2개 학년)",
+  "자유학기(1-1), 창체 및 교과세특(수학/과학 제외)(1-1, 1-2, 2-1, 2-2 총 4개 학기), 행발(1, 2학년 총 2개 학년)",
+  "출결상황 표 전체 (1, 2, 3학년 총 3개 학년)",
+  "독서활동상황 표 전체 (1, 2, 3학년 총 3개 학년)",
+  "창의적 체험활동 중 봉사활동 (1, 2학년 총 2개 학년)",
+  "창의적 체험활동 전체 (1, 2, 3학년 총 3개 학년)",
+  "창의적체험활동(1-1, 1-2, 2-1, 2-2 총 4개 학기), 행발(1, 2학년 총 2개 학년)",
+  "행동특성 및 종합의견 전체 (1, 2학년 총 2개 학년)",
+  "학교폭력 조치상황 및 생기부 전체 텍스트",
+];
 export interface SciCard { title: string; max: number; score: number; desc: string; quote: unknown[] }
 type O = Record<string, unknown>;
 const o = (v: unknown) => v as O;
@@ -131,16 +166,27 @@ export function sciBasis(extracted: unknown, report: string | null, total: numbe
   try { cards = sciCards(extracted, toSciShape(scoreByStage(extracted, "ALL")).scores); } catch { cards = []; } // 원본 getScoreDetailsBasis 처럼 이상한 자료면 빈 카드
   return {
     report: sciReport(report, cards, total),
-    cards: cards.map((c) => (admin ? c : { title: c.title, quote: c.quote.map((q) => sciQuote(q, false)) })),
+    cards: cardsFor(cards, admin),
   };
 }
+/** 보기에 맞춘 카드: 관리 = 점수/배점·설명·소계까지, 그 밖 = 제목·탐색 범위·근거 문장만 */
+const cardsFor = (cards: SciCard[], admin: boolean) =>
+  cards.map((c, i) => (admin ? { ...c, range: SCI_RANGE[i] } : { title: c.title, range: SCI_RANGE[i], quote: c.quote.map((q) => sciQuote(q, false)) }));
+
+/** 진단 결과표(학부모용·선생님용·관리자용)의 '산정 근거' 쪽: 항목마다 탐색 범위와 생기부 문장. 점수·배점·설명은 관리자용만. 뽑은 근거가 없으면 빈 목록 */
+export function paperBasis(extracted: unknown, scores0: unknown, stage: string, admin: boolean) {
+  if (!extracted || typeof extracted !== "object" || !Object.keys(extracted).length) return [];
+  try { return cardsFor(sciCards(withinStage(extracted, (STAGE_OK.has(stage) ? stage : "ALL") as Stage), storedScores(scores0) ?? {}), admin); } catch { return []; }
+}
+/** 3-1까지 진단에 붙이는 안내(옛 과학고 원본 backend_logic.js 650줄의 평가 기준 안내) */
+export const YEAR3_NOTE = "3학년의 창의적 체험활동 · 세부능력 및 특기사항 · 행동특성 및 종합의견은 원서를 내기 전에 모두 알 수 없어 반영하지 않은 점수입니다.";
 
 // ── 새 진단·옮겨 온 옛 생기부분석 결과(engine 'record')도 같은 '점수 근거' 모양으로(항목 116 고칠 것 2) ──────────────
 //   AI 를 새로 부르지 않는다: 저장된 항목별 추출(extracted_json)·점수(scores_json.items)·조언(advice_json)으로 채운다.
 //   점수: 진단할 때 저장한 항목 점수(scores_json.items 의 no → 현재 점수) — 그 진단의 반영 학기 기준 그대로.
 //         옛 생기부분석에서 옮긴 결과에 항목 점수가 없거나 모양이 다르면(빠진 칸) 저장된 추출에 같은 단계로 계산을 다시 돌린다(recomputed — 화면에 한 줄 알림).
 //   근거 문장: 옛 과학고와 같은 추출 칸 이름이라 sciCards 를 그대로 쓴다(빠진 칸은 '- 기재 내용 없음 -'). 반영 학기 밖의 기록은 점수를 셀 때처럼 뺀다(withinStage).
-//   종합 평가 글: 옛 과학고의 'AI 종합 평가 리포트'(영역별 강점·약점 글)는 새 진단이 만들지 않는다 → 영역 점수 + 진단 때 만든 조언 요약·감점 주의로 채우고, 그 까닭을 한 줄 둔다.
+//   종합 평가 글: 영역 점수 · 적합도 + 영역별 총평(report_md, lib/admission_scireport.ts) + 조언 요약 · 감점 주의. 총평이 없는 진단(예전 것 · 지시문 없음)은 조언 요약으로 채우고 그 까닭을 한 줄 둔다.
 //   역할: 관리 = 점수/배점·설명·소계, 그 밖 = 근거 문장만(sciBasis 와 같음). 조언 글은 보기마다 진단지와 같은 거르기(pub — 관리 admin, 그 밖 teacher).
 
 /** 저장된 scores_json.items → 옛 과학고 점수 열쇠(area1_item1 …). 30항목이 다 있고 숫자면 그것, 아니면 null(다시 계산) */
@@ -161,7 +207,7 @@ const STAGE_OK = new Set(["A", "B", "C", "ALL"]);
 /** 화면에 보낼 새 진단 점수 근거 한 건 */
 const FIN_GATE = { fail: "3학년 1학기까지 반영한 내신 기준으로는 서류 평가에서 불리한 상태입니다. 남은 학기가 없어 내신은 이대로 반영되니, 서류·면접 준비에 집중하세요.",
   warn: "3학년 1학기까지 반영한 내신에 B가 2개 있습니다. 남은 학기가 없어 내신은 이대로 반영됩니다.", pass: "3학년 1학기까지 반영한 내신 기준이 안정적입니다." } as const;
-export function recordBasis(extracted: unknown, scores0: unknown, advice0: unknown, stage: string, total: number | null, admin: boolean) {
+export function recordBasis(extracted: unknown, scores0: unknown, advice0: unknown, stage: string, total: number | null, admin: boolean, overall = "") {
   const st = (STAGE_OK.has(stage) ? stage : "ALL") as Stage;
   let saved = storedScores(scores0), recomputed = false;
   if (!saved) {
@@ -179,22 +225,26 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   const lines = [
     `**학업역량 (210점 만점)**: ${sum(0, 12)} 점`, `**진로적합성 (75점 만점)**: ${sum(12, 18)} 점`, `**인성 (115점 만점)**: ${sum(18, 30)} 점`,
     `**🔥 종합 생기부 평가 점수**: ${finTxt} / 400점 만점`,
+    ...(o(scores0 ?? {}).currentBand ? [`**지원학교 적합도**: ${o(scores0).currentBand}`] : []),
   ];
+  if (st === "ALL") lines.unshift(YEAR3_NOTE);
   const parts = [lines.join("\n\n")];
   // 3학년 1학기까지(ALL)는 남은 학기가 없다 — 저장된 관문 문장('남은 학기 전 과목 A 유지')대신 끝난 생기부 문장(진단지 report.ts 와 같은 말)
   const gm = gateBlank(gate) ? GATE_BLANK_MSG : st === "ALL" && typeof gate.status === "string" && gate.status in FIN_GATE ? FIN_GATE[gate.status as keyof typeof FIN_GATE] : gate.message;
   if (typeof gm === "string" && gm) parts.push(`**내신 관문**: ${pub(gm, mode)}`);
   const summary = adv ? pub(adv.summary, mode).trim() : "";
-  if (summary) parts.push(`**총평**\n\n${summary}`);
+  const whole = pub(overall, mode).trim(), lost = unknownTerms(extracted, STAGES[st]);
+  if (whole) parts.push(`**영역별 총평**\n\n${whole.replace(/\s*(\[종합 총평\])/, "\n\n$1")}`);
+  if (summary) parts.push(`**${whole ? "조언 요약" : "총평"}**\n\n${summary}`);
   const warns = adv && Array.isArray(adv.penaltyWarnings) ? (adv.penaltyWarnings as unknown[]).map((w) => pub(w, mode).trim()).filter(Boolean) : [];
   if (warns.length) parts.push(`**감점 주의**\n\n${warns.map((w) => `- ${w}`).join("\n")}`);
   return {
     report: parts.join("\n\n---\n\n"),
     // 옛 과학고 화면에 있었으나 새 진단 결과로 채울 수 없는 칸 — 한 줄(무엇이 없는지 + 어디서 하는지, 항목 170 · 총괄 msg_72c7e6cd6bf7).
     // 화면 글: 선생님이 모르는 옛 사이트 이름을 쓰지 않음(둘러보기 7)
-    missing: [summary ? "영역별 강점·약점 글이 없어 조언 요약으로 대신합니다."
-      : "영역별 강점·약점 글과 조언이 없습니다. [생기부 진단] 탭에서 조언을 만들면 나옵니다."],
+    missing: [...(whole ? [] : [summary ? "영역별 강점·약점 글이 없어 조언 요약으로 대신합니다."
+      : "영역별 강점·약점 글과 조언이 없습니다. [생기부 진단] 탭에서 조언을 만들면 나옵니다."]), ...(lost ? [`적힌 학기를 알 수 없는 기록 ${lost}건은 빼지 않고 점수에 넣었습니다.`] : [])],
     recomputed,
-    cards: cards.map((c) => (admin ? c : { title: c.title, quote: c.quote.map((q) => sciQuote(q, false)) })),
+    cards: cardsFor(cards, admin),
   };
 }

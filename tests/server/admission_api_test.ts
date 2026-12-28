@@ -197,7 +197,7 @@ Deno.test({ name: "진단(관리): 근거 뽑기 4번 → 6-2 채점과 같은 �
   eq([j.status, j.steps, j.result.advice, j.message], ["done", 2, "skipped", "진단을 마쳤습니다. 조언 지시문이 아직 없어 조언은 건너뛰었습니다."], "글자가 있으면 바꾸기를 건너뜀");
   eq(AI.calls.map((c) => c.kind).sort(), ["A1", "A2", "A3", "GATE"]);
   eq([AI.calls[0].cfg, AI.calls.every((c) => c.text.startsWith("공통 지시문") && c.text.includes("2학년 1학기까지 완료") && c.text.includes("가상 생기부 글자"))],
-    [{ temperature: 0, responseMimeType: "application/json", safety: false }, true]);
+    [{ temperature: 0, responseMimeType: "application/json", maxOutputTokens: 65536, safety: true }, true]);
   const want = { ...scoreByStage(FULL, "B", DEFAULT_SCORING), gate: gateByStage(FULL, "B") };
   const [d] = await sql`select id::int as id, total::float8 as total, gate_status, scores_json, extracted_json, advice_json, engine, stage, job_id::text as job_id from admission.diagnoses where student_id = ${S.A}`;
   eq([d.scores_json, d.extracted_json, d.total, d.gate_status, d.advice_json, d.engine, d.stage, d.job_id], [JSON.parse(JSON.stringify(want)), JSON.parse(JSON.stringify(FULL)), want.currentTotal, want.gate.status, null, "record", "B", j.id], "채점 = 6-2 계산");
@@ -605,7 +605,7 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 
   eq((await W(T.ed, "admBackup")).status, 403, "입력은 못 받음");
   eq((await W(T.vw, "admBackup")).status, 403, "열람은 못 받음");
   const b = ok200(await W(T.ad, "admBackup"));
-  eq(b.sheets.map((x: J) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "생기부 파일", "진단", "자소서 문항 설정"]);
+  eq(b.sheets.map((x: J) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "모의면접 일정", "생기부 파일", "진단", "자소서 문항 설정"]);
   ok((b.sheets as J[]).every((x) => x.head === 1), "시트마다 머리 줄 하나(화면 xlsx.ts 가 굵게 · 틀 고정)");
   const ia = (b.sheets as J[]).find((x) => x.name === "예상질문 첨삭")!.rows as unknown[][];
   eq(ia[0], ["학생", "입시 학년도", "종류", "질문 제목", "고른 글", "몇 번째", "색", "메모", "쓴 사람", "만든 시각"]);
@@ -630,6 +630,25 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 
   ok((logs[0].detail as J).sheets.includes("자소서:" + (es.length - 1)));
   ok((logs[0].detail as J).sheets.includes("예상질문 첨삭:" + (ia.length - 1)), "기록에 예상질문 첨삭 시트 줄 수");
   ok(!JSON.stringify(logs[0].detail).includes("가상 답 첨삭 메모"), "기록에 첨삭 글 없음");
+}});
+
+Deno.test({ name: "엑셀 백업: 이름 · 번호가 같은 학생이 둘이면 모든 시트의 이름에 학교와 센터를 붙여 가름 · 하나뿐인 학생은 이름 그대로", ...opts, fn: async () => {
+  const ids: string[] = [], [ct] = await sql`select id::int as id, name from org.centers where workspace_id = 'weiz' order by id limit 1`;
+  for (const school of ["가상첫중", "가상둘중"]) {
+    const id = ok200(await W(T.owner, "studentSave", { name: "가상쌍둥", center_id: ct.id, school_name: school })).id as string;
+    ok200(await W(T.owner, "studentTrackSave", { student_id: id, school_year: 2028 }));
+    await sql`insert into admission.essays (track_id, school_name, question_label, content, writer) select id, '가상과학고', '1번', ${`${school} 글`}, '학생' from people.student_tracks where student_id = ${id} and track = 'sci'`;
+    ids.push(id);
+  }
+  const b = ok200(await W(T.ad, "admBackup"));
+  const rows = (n: string) => ((b.sheets as J[]).find((x) => x.name === n)!.rows as unknown[][]);
+  const want = [`가상쌍둥 (가상둘중 · ${ct.name})`, `가상쌍둥 (가상첫중 · ${ct.name})`];
+  eq(rows("학생").map((r) => String(r[0])).filter((x) => x.startsWith("가상쌍둥")).sort(), want);
+  eq(rows("자소서").filter((r) => String(r[0]).startsWith("가상쌍둥")).map((r) => [r[0], r.includes(String(r[0]).includes("가상첫중") ? "가상첫중 글" : "가상둘중 글")]).sort(), want.map((x) => [x, true]), "글마다 제 학생");
+  ok(rows("학생").some((r) => r[0] === "가상사"), "하나뿐이면 이름 그대로");
+  await sql`delete from admission.essays where track_id in (select id from people.student_tracks where student_id = any(${ids}::uuid[]))`;
+  await sql`delete from people.student_tracks where student_id = any(${ids}::uuid[])`;
+  await sql`delete from people.students where id = any(${ids}::uuid[])`;
 }});
 
 // ── 품질 고치기 2차(검수 중간 2): 백업 크기 한도 — 넘으면 자르지 않고 학년도(그래도 크면 갈래)별로 나눠 받게 ──
@@ -667,7 +686,7 @@ Deno.test({ name: "엑셀 백업 크기 한도(품질 2차): 20MB 넘으면 글 
   eq((mine.slice(5) as string[]).join("").length, 4_200_000, "바꾼 글자 그대로(잘리지 않음)");
   eq(ok200(await W(T.ad, "admBackup", { school_year: 2025 })).too_big, true, "2025 는 한 학년도도 큼");
   const e = ok200(await W(T.ad, "admBackup", { school_year: 2025, part: "essay" }));
-  eq((e.sheets as J[]).map((x) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "자소서 문항 설정"], "자소서 쪽");
+  eq((e.sheets as J[]).map((x) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "모의면접 일정", "자소서 문항 설정"], "자소서 쪽");
   const qe = (e.sheets[1].rows as Cell[][]).filter((r) => r[0] === "가상큰둘");
   eq([qe.length, qe.every((r) => (r.slice(6) as string[]).join("").length === 100000)], [42, true], "자소서 42줄 모두 그대로");
   const r = ok200(await W(T.ad, "admBackup", { school_year: 2025, part: "record" }));

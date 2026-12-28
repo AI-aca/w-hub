@@ -272,6 +272,15 @@ Deno.test({ name: "검수 고치기(PR #54): 끊긴 글자 바꾸기는 파일�
   eq([pg.status, (await sql`select parse_status from admission.exemplar_files where id = ${pf.id}`)[0].parse_status], ["failed", "failed"]);
   const fl = ok200(await W(T.ad, "admExFiles")).files.find((x: J) => x.id === pf.id);
   eq([fl.parse_status, fl.job_id], ["failed", null], "화면은 [글자로 다시 바꾸기]를 보여 줌");
+  // 학생 생기부에서 고른 사례는 글이 학생 생기부 쪽에만 있다 — 글자 수가 0 으로 나오지 않는다
+  const [rs] = await sql`insert into people.students (workspace_id, name, school_name) values ('weiz', '가상글자수', '가상중') returning id`;
+  const [rf] = await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${rs.id}, 'B', ${`${rs.id}/n.pdf`}, '가상.pdf', '가상 생기부 글') returning id`;
+  const [lf] = await sql`insert into admission.exemplar_files (workspace_id, display_name, school_name, outcome, storage_path, record_file_id, parse_status, created_by)
+    values ('weiz', '가상글자수', '', 'sci_doc', ${`${rs.id}/n.pdf`}, ${rf.id}, 'done', 'xad@test.kr') returning id::int as id`;
+  eq(ok200(await W(T.ad, "admExFiles")).files.find((x: J) => x.id === lf.id).chars, 8);
+  await sql`delete from admission.exemplar_files where id = ${lf.id}`;
+  await sql`delete from admission.record_files where id = ${rf.id}`;
+  await sql`delete from people.students where id = ${rs.id}`;
   // 2) 추출 저장 단계가 두 번 끊김 → 실패, 후보 문장(cand)은 작업 줄에 남지 않음
   const ej = await stale("ex_extract", F.b, 1, 2, { plan: ["ex_extract", "ex_save"], exemplar_file_id: F.b, tries: 2, run: "x", cand: { rows: ["가상 후보 문장"] } });
   eq(ok200(await W(T.ad, "admExJobGet", { job_id: ej })).job.status, "failed");

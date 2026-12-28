@@ -4,7 +4,7 @@
 // 연결이 끊기면 쓴 값을 보관했다가 다시 보낸다(shared/ui/cell_queue — 내신 입력표와 같은 장치). 쓰던 글은 shared/ui/drafts.ts 가 지킨다.
 import { nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
-import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, mySaves, sayHeld } from "../../shared/ui/cell_queue";
 import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { checkScore } from "../../shared/core/mock_calc";
 import { drafts } from "../../shared/ui/drafts";
@@ -169,6 +169,12 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
   const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
   if (!lines) return; // 한 칸짜리는 평소 입력처럼
   e.preventDefault();
+  if (UI.pend) {
+    const id = M.id;
+    await mySaves(() => UI.pend);
+    if (M.id !== id) return; // 기다리는 사이 다른 시험으로 옮김
+    rows = rows.map((t) => M.sheet?.takers.find((x) => x.id === t.id) ?? t);
+  }
   const s = M.sheet;
   if (!s) return;
   // 칸마다 지금 화면 값(from)을 같이 보낸다: 그사이 다른 분이 바꾼 칸이 있으면 서버가 아무것도 넣지 않고 그 칸들을 알린다(칸 단위 저장과 같은 규칙)

@@ -21,6 +21,7 @@ import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { grow } from "../../shared/ui/textbox";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import { D, L, label, loadList, sch } from "./state";
@@ -61,20 +62,23 @@ guardLeave({
   discard: () => { B.dirty = false; B.form = null; },
   msg: "점수 넣기에 저장하지 않은 고침이 있습니다. 다른 학생으로 옮기면 고친 내용이 없어집니다.",
 });
+const SEEN = newSeen();
 const emptyForm = (src?: Input, report = "") => ({
   g: Object.fromEntries(SUBJ.map(([k]) => [k, { ...((src?.[k] as Grades | undefined) ?? {}) }])),
   att: Object.fromEntries(ATT.map(([k]) => [k, String(src?.attendance?.[k] ?? "")])),
   sv: src?.schoolViolence && src.schoolViolence !== "없음" ? src.schoolViolence : "", report,
 });
 
-async function load(app: App, sid: string, pick = 0): Promise<void> {
+async function load(app: App, sid: string, pick = 0, again = false): Promise<void> {
   const my = ++B.seq;
   B.sid = sid; B.pick = pick;
   try {
     const d = await api<Resp>("admForeignGet", { student_id: sid, ...(pick ? { diagnosis_id: pick } : {}) });
     if (my !== B.seq) return;
+    // 다시 열어 새로 받는 사이 칸을 고치기 시작했으면 받은 것을 쓰지 않는다 — 화면의 기록 번호가 그대로라야 저장할 때 '다른 점수 기록이 있습니다'를 묻는다
+    if (again && B.dirty) return;
     B.data = d; B.err = "";
-    if (!B.form) { B.form = emptyForm(B.data.basis?.input, B.data.basis?.report ?? ""); B.dirty = false; B.fresh = false; }
+    if (!B.form || again) { B.form = emptyForm(B.data.basis?.input, B.data.basis?.report ?? ""); B.dirty = false; B.fresh = false; }
   } catch (e) { if (my !== B.seq) return; B.err = errMsg(e); }
   app.redraw();
 }
@@ -91,7 +95,9 @@ export function foStudentMain(app: App, id: string, tabs: { key: string; label: 
 
 /** 작업공간 B [생기부] 본문(머리 없이) — 학생 한 명 화면(사이트에 하나)의 생기부 탭과 위 foStudentMain 이 같이 쓴다. D.data 를 받은 뒤 부른다 */
 export function foPart(app: App, id: string): StuPart {
+  const back = cameBack(SEEN, id); // 떠났다가 다시 열면 새로 받는다(다른 분이 새로 넣은 점수 대신 앞서 본 점수가 남아 있었다). 고치던 칸이 있으면 그대로 둔다
   if (B.sid !== id) { Object.assign(B, { sid: id, data: null, err: "", form: null, st: "", msg: "", doneJob: "", dirty: false, fresh: false }); void load(app, id); }
+  else if (back && B.data && !B.dirty && !B.busy) void load(app, id, 0, true);
   // AI 자동 채점이 끝나면 새 채점(가장 최근)을 읽는다. 채점 입력 칸은 고친 것이 없으면 AI 가 뽑은 값으로 바꾸고, 있으면 그대로 두고 알린다
   if (D.job?.kind === "record_fo" && D.job.status === "done" && B.doneJob !== D.job.id) {
     B.doneJob = D.job.id;

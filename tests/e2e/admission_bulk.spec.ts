@@ -92,8 +92,8 @@ test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드
   await page.goto("/#/weiz/record/settings");
   await expect(page.getByTestId("denied")).toContainText("‘생기부 설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다."); // 공용 권한 안내(6-C)
   await page.goto("/#/weiz/record/guide");
-  await expect(page.getByRole("heading", { name: "선생님 사용 안내" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "관리 사용 안내" })).toHaveCount(0);
+  await expect(page.locator(".gd-topic .note", { hasText: "선생님 사용 안내" }).first()).toBeVisible(); // 묶음 이름은 카드마다 오른쪽 위(고칠 것 17)
+  await expect(page.locator(".gd-topic .note", { hasText: "관리 사용 안내" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "올리기 안내" })).toHaveCount(0);
   await clean(page, "사용 안내(열람)");
   await shot(page, "07_사용안내_열람");
@@ -409,8 +409,8 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
 
 test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", async ({ page }) => {
   await open(page, "bk-ad@test.kr", "/#/weiz/record/guide");
-  await expect(page.getByRole("heading", { name: "선생님 사용 안내" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "관리 사용 안내" })).toBeVisible();
+  await expect(page.locator(".gd-topic .note", { hasText: "선생님 사용 안내" }).first()).toBeVisible(); // 묶음 이름은 카드마다 오른쪽 위(고칠 것 17)
+  await expect(page.locator(".gd-topic .note", { hasText: "관리 사용 안내" }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "2. 생기부 일괄 올리기·진단 (여러 명)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "3. 합격 사례 (왼쪽 합격 사례 화면 — 최종 합격으로 자동 등록)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "6. 설정 (메뉴마다 왼쪽 아래: 생기부 설정 · 자소서 설정 · 면접 설정 · 지원·합격 설정)" })).toBeVisible();
@@ -451,7 +451,7 @@ test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연�
   const [dl] = await Promise.all([page.waitForEvent("download"), d.getByRole("button", { name: "내려받기" }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^입시_백업_\d{8}\.xlsx$/);
   const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path())));
-  expect(sheets.map((s) => s.name)).toEqual(["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "생기부 파일", "진단", "자소서 문항 설정"]);
+  expect(sheets.map((s) => s.name)).toEqual(["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "모의면접 일정", "생기부 파일", "진단", "자소서 문항 설정"]);
   expect(sheets[0].rows[0]).not.toContain("연락처");
   expect(sheets[0].rows.length, "학생 줄").toBeGreaterThan(1);
   // 칸 너비(공용 xlsx.ts): 가장 넓은 값에 맞춰 8 ~ 50. 압축하지 않는 zip 이라 첫 <cols> 가 첫 시트(학생) 것
