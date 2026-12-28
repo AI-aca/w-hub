@@ -1,5 +1,6 @@
 // 재는 도구(ui_probe)의 규칙 시험: 손으로 짠 쪽에서 probe 를 돌려 잰 값을 본다(서버 · DB 없이).
 import { expect, test } from "@playwright/test";
+import { toMd } from "../../tools/ui-score-calc.mjs";
 import { uiProbe } from "./ui_probe";
 
 const bar = (label: string) => `<svg width="80" height="8"${label ? ` role="img" aria-label="${label}"` : ""}><rect width="40" height="8" fill="#888"/></svg>`;
@@ -71,4 +72,19 @@ test("표 칸 맞춤 · 빈 폭: 켜고 끄기 칸 + 글, 줄 묶음 안 최소 
   // 두 줄로 꺾인 머리 글은 칸의 맞춤 값(왼쪽)으로(줄 폭이 칸을 채워 가운데로 잡히던 것)
   const two = await probe(`<th style="text-align:left;width:90px">아주 긴 머리 글자 둘째 줄까지</th>`, [`<td style="text-align:left">가</td>`], "width:200px");
   expect(two.cols[1].thAlign).toBe("left");
+});
+
+test("못 여는 주소의 안내 카드가 열리면 잴 수 없음 — 없는 화면에 점수를 매기지 않음", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const probe = async (body: string) => {
+    await page.setContent(`<!doctype html><html><body style="margin:0;font:14px sans-serif"><main><div class="content">${body}</div></main></body></html>`);
+    return await page.evaluate(uiProbe) as { denied: { sel: string; text: string }[] };
+  };
+  const gone = await probe('<div class="card" role="alert" data-testid="denied" data-kind="missing"><p>그런 화면이 없습니다.</p></div>');
+  expect(gone.denied).toHaveLength(1);
+  expect(gone.denied[0].text).toContain("그런 화면이 없습니다");
+  expect((await probe('<div class="card"><p>보통 화면입니다.</p></div>')).denied).toHaveLength(0);
+  // 표의 총점 · 항목 칸도 비운다(숫자가 남으면 그 화면의 점수로 읽힌다)
+  const row = { name: "가상", w: 1707, kind: "", route: "", total: null, items: { A: 20, B: 15, C: 15, D: 15, E: 0, F: 15, T: 10 }, verdict: "잴 수 없음(못 여는 주소)", instant: [], unscored: [], violations: [], judge: {}, shot: "", fill: 0, side: null };
+  expect(toMd([row], [])).toContain("| 가상@1707 | - | - | - | - | - | - | - | - | 잴 수 없음(못 여는 주소) |");
 });

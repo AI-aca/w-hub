@@ -61,7 +61,7 @@ const res = Object.entries(raw).map(([k, p]) => scoreScreen(k.split("@")[0], p, 
 const cross = crossScreens(raw);
 writeFileSync(resolve(out, "score.json"), JSON.stringify({ meta, res, cross }, null, 1));
 writeFileSync(resolve(out, "score.md"), `> 판: ${out}\n> 때 ${meta.time} · 커밋 ${meta.commit} (${meta.branch}) · 작업 중 바뀐 파일 ${meta.dirty.length}개(지문 ${meta.dirtyDiffSha256.slice(0, 12)}) · 명령 \`${meta.command}\`\n\n${toMd(res, cross)}`);
-for (const r of res) console.log(`${r.name}@${r.w}\t${r.total}점\t${r.verdict}\t${r.instant.join(" / ")}`);
+for (const r of res) console.log(`${r.name}@${r.w}\t${r.total == null ? "-" : `${r.total}점`}\t${r.verdict}\t${r.instant.join(" / ")}`);
 if (cross.length) console.log(`화면끼리 견준 A 어긋남 ${cross.length}건`);
 console.log(`결과: ${resolve(out, "score.md")}`);
 process.exit(res.every((r) => r.verdict === "합격") ? 0 : 2);

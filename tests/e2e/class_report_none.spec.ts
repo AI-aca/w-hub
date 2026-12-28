@@ -59,6 +59,12 @@ for (const [who, cls, want] of [["noHw", "a", ["기록 없음 · 반 60.0"]], ["
     // 어느 칸도 빼기 기호만 덩그러니 남지 않는다(음수는 됨: '-5.0')
     if (who === "none") expect.soft(goal, "목표").toMatch(/목표 ?모의고사 종합 \d+\.\d점 이상 유지/);
     for (const x of [...td, ...box, goal]) expect.soft(x, "기호만 남은 칸").not.toMatch(/(^|\s)-(?=\s|점|회|$)/);
+    // 반에 혼자라 반 평균과 같음: '0.0점 높습니다'가 아니라 '같습니다'(총평 · 차트 아래 글)
+    if (who === "none") {
+      const p1 = v.locator(".rp-page").first();
+      for (const at of [".rp-sum p", ".rp-call"]) await expect.soft(p1.locator(at).first(), at).toHaveText(/반 평균 (\d+\.\d)점과 같습니다\./);
+      await expect.soft(p1).not.toContainText(/0\.0점 (높|낮)/);
+    }
     await page.evaluate(() => { const w = window as unknown as { __pt: number }; w.__pt = 0; window.print = () => { w.__pt++; }; });
     await v.getByRole("button", { name: "인쇄", exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: number }).__pt), { timeout: 30_000 }).toBe(1);
