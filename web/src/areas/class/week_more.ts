@@ -15,7 +15,7 @@ import { cf } from "../../shell/layout";
 import { classCond } from "./cond";
 import { track } from "./busy";
 import { saveErr } from "./log";
-import { className, classes, S, staffName, subjName } from "./state";
+import { className, classes, dupTag, S, staffName, subjName } from "./state";
 import { type PRead, readPaste } from "./week_paste";
 import { AREA, BLOCKED, BOX_SEL, D, fresh, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
 
@@ -27,7 +27,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
       ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "roster")}>학생 넣기</a></div>` : nothing}</div></div>`;
   }
   const toStudent = can(app, "students", "viewer");
-  const name = (r: GRow) => html`<td class="fx c" style="left:0">${stuName(r.student.name, toStudent ? stuHref(app.ws, "class", r.student.id) : null, { sheet: r.student.id })}${r.student.name_no > 1 ? html`<small class="note"> (${r.student.name_no})</small>` : nothing}</td>`;
+  const name = (r: GRow) => html`<td class="fx c" style="left:0">${stuName(r.student.name, toStudent ? stuHref(app.ws, "class", r.student.id) : null, { sheet: r.student.id })}${dupTag(r.student.id, r.student.name_no) ? html`<small class="note"> ${dupTag(r.student.id, r.student.name_no)}</small>` : nothing}</td>`;
   const scoreTd = (r: GRow) => html`<td class="c"><b>${r.score == null ? "-" : fix1(r.score).replace(/\.0$/, "")}</b></td>`;
   const off = html`<td class="c note">-</td>`;
   if (g.item === "review") {
@@ -170,10 +170,10 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
       const over = rows.filter((r) => { const now = nowOf(r.student_id); return now !== "" && now !== r.value && !(Number(now) === Number(r.value)); });
       if (p.unknown.length) W.pmsg = `이 주 이 반에서 찾지 못했거나 동명이인인 이름: ${p.unknown.join(", ")}. 아무것도 넣지 않았습니다.`;
       else if (!p.byName && n > list.length) W.pmsg = `줄 수(${n})가 학생 수(${list.length})보다 많습니다. 아무것도 넣지 않았습니다.`;
-      else if (bad.length) W.pmsg = `${bad.slice(0, 5).map((l) => `${l.no}번째 줄${l.stu ? ` ${l.stu.name}` : ""} ‘${l.value}’: ${l.bad}`).join(" / ")}${bad.length > 5 ? ` 외 ${bad.length - 5}줄` : ""}. 아무것도 넣지 않았습니다.`;
+      else if (bad.length) W.pmsg = `${bad.slice(0, 5).map((l) => `${l.no}번째 줄${l.stu ? ` ${who(list.find((r) => r.student.id === l.stu!.id)!.student)}` : ""} ‘${l.value}’: ${l.bad}`).join(" / ")}${bad.length > 5 ? ` 외 ${bad.length - 5}줄` : ""}. 아무것도 넣지 않았습니다.`;
       else if (!rows.length) W.pmsg = "읽을 수 있는 값이 없습니다. 한 줄에 값 하나, 또는 '이름 값' 형식으로 붙여넣어 주세요.";
       // 이미 값이 든 칸을 다른 값으로 바꾸게 되면 먼저 묻는다(모의고사 · 내신 붙여넣기와 같은 규칙 — 총괄 12-27)
-      else if (over.length && !(await ask("이미 값이 있는 칸을 바꿉니다", `이미 값이 있는 ${over.length}칸이 바뀝니다 — ${over.slice(0, 5).map((r) => list.find((x) => x.student.id === r.student_id)!.student.name).join(", ")}${over.length > 5 ? ` 외 ${over.length - 5}명` : ""}. 계속할까요?`, "계속", "취소"))) return;
+      else if (over.length && !(await ask("이미 값이 있는 칸을 바꿉니다", `이미 값이 있는 ${over.length}칸이 바뀝니다 — ${over.slice(0, 5).map((r) => who(list.find((x) => x.student.id === r.student_id)!.student)).join(", ")}${over.length > 5 ? ` 외 ${over.length - 5}명` : ""}. 계속할까요?`, "계속", "취소"))) return;
       else {
         try {
           const f = W.pf;

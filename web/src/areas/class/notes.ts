@@ -18,7 +18,7 @@ import { grow } from "../../shared/ui/textbox";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type App, can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { classes, className, loadRoster, S, today } from "./state";
+import { classes, className, dupName, loadRoster, S, today } from "./state";
 import { classCond } from "./cond";
 import { viewTabs } from "./inner";
 import { SEL_FIT } from "./syllabus";
@@ -30,6 +30,8 @@ export const REQUEST_KINDS = ["수업 자료", "운영", "물품", "기타"];
 export const LEVEL_KO: Record<string, string> = { normal: "일반", urgent: "긴급" };
 export const STATUS_KO: Record<string, string> = { open: "접수", review: "검토 중", done: "처리 완료" };
 
+/** 특이사항의 학생 이름(같은 이름이면 구별 글까지) */
+const incWho = (i: Inc): string => (i.student_id ? dupName({ student_id: i.student_id, name: i.student_name }) : i.student_name);
 interface Inc { id: number; on_date: string; kind: string; level: string; class_id: number | null; student_id: string | null; student_name: string; body: string;
   by: string; mine: boolean; checked_at: string | null; checked_name: string; ver: number }
 interface Req { id: number; on_date: string; kind: string; title: string; body: string; status: string; by: string; mine: boolean; ver: number; replies: number; last_reply: string | null }
@@ -111,7 +113,7 @@ export function incidentsMain(app: App): TemplateResult {
     { key: "kind", label: "분류", fit: true, value: (i) => i.kind, cell: (i) => html`<span class="nw">${i.kind}</span>` },
     { key: "level", label: "중요도", fit: true, value: (i) => LEVEL_KO[i.level] ?? i.level, cell: (i) => html`<span class=${i.level === "urgent" ? "chip bad" : "chip"}>${LEVEL_KO[i.level] ?? i.level}</span>` },
     { key: "cls", label: "반", fit: true, value: (i) => (i.class_id ? className(i.class_id) : "") || dash },
-    { key: "stu", label: "학생", fit: true, value: (i) => i.student_name || dash },
+    { key: "stu", label: "학생", fit: true, value: (i) => incWho(i) || dash },
     { key: "body", label: "내용", wrap: true, left: true, value: (i) => i.body },
     { key: "by", label: "쓴 사람", fit: true, value: (i) => i.by || dash },
     { key: "st", label: "상태", fit: true, value: (i) => (i.checked_at ? "확인함" : "확인 전"),
@@ -140,7 +142,7 @@ function editIncident(app: App, i: Inc | null): void {
   const key = clientKey();
   const sv = busyFlag();
   const base = rowBase(i, f, (id) => { const x = N.data?.incidents.find((y) => y.id === id); return x && ({ ...x, class_id: x.class_id ?? 0, student_id: x.student_id ?? "" } as Inc); });
-  const nowText = (x: Inc) => [x.on_date, x.kind, LEVEL_KO[x.level] ?? x.level, x.class_id ? className(x.class_id) : "", x.student_name, x.body, x.checked_at ? "(확인함)" : ""].filter(Boolean).join(" · ");
+  const nowText = (x: Inc) => [x.on_date, x.kind, LEVEL_KO[x.level] ?? x.level, x.class_id ? className(x.class_id) : "", incWho(x), x.body, x.checked_at ? "(확인함)" : ""].filter(Boolean).join(" · ");
   const h = openDialog(i ? "특이사항 고치기" : "특이사항 보고", (close, redraw) => {
     const studs = (S.roster ?? []).filter((r) => r.status !== "left" && (!f.class_id || r.class_id === f.class_id));
     const opt = (v: string, l: string, cur: string) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`;
@@ -151,7 +153,7 @@ function editIncident(app: App, i: Inc | null): void {
       <label class="fld"><span>반</span><select .value=${live(String(f.class_id))} @change=${(e: Event) => { f.class_id = Number((e.target as HTMLSelectElement).value); f.student_id = ""; redraw(); }}>
         ${opt("0", "반 전체 · 해당 없음", String(f.class_id))}${classes().map((c) => opt(String(c.id), c.name, String(f.class_id)))}</select></label>
       <label class="fld"><span>학생</span><select .value=${live(f.student_id)} @change=${(e: Event) => { f.student_id = (e.target as HTMLSelectElement).value; }}>
-        ${opt("", "해당 학생 없음", f.student_id)}${studs.map((r) => opt(r.student_id, r.name, f.student_id))}</select></label>
+        ${opt("", "해당 학생 없음", f.student_id)}${studs.map((r) => opt(r.student_id, dupName(r), f.student_id))}</select></label>
       <label class="fld full"><span>내용</span><textarea ${grow()} maxlength="2000" .value=${live(f.body)} @input=${(e: Event) => { f.body = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
     </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {

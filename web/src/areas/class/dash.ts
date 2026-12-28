@@ -22,7 +22,7 @@ import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { classes, S, today } from "./state";
+import { classes, dupName, S, today } from "./state";
 import { classCond, EVC, setupGo, termGo } from "./cond";
 import { actWord, type EvResp, type EvRow, f1, noRec, partTag, PT_DEF, pvClass, schoolLabel, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
@@ -52,7 +52,7 @@ async function load(app: App, key: string, classId: number): Promise<void> {
   const same = D.key === key;
   const my = ++D.seq;
   D.key = key; D.dirty = weeklyDirty.n; if (!same) D.data = null; D.err = "";
-  try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: classId }); if (D.seq !== my) return; D.data = d; }
+  try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: classId }); if (D.seq !== my) return; D.data = { ...d, rows: d.rows.map((r) => ({ ...r, name: dupName(r) })) }; }
   catch (e) { if (D.seq !== my) return; D.err = errMsg(e); }
   app.redraw();
 }

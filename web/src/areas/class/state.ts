@@ -20,7 +20,8 @@ export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; c
 /** 달력의 특별 일정(calendar.events — 옛 [업무 일정] 화면은 원장님 결정 2026-12-10 으로 없앴고, 같은 표를 달력의 날 표시로 씀: 총괄 항목 175) */
 export interface Ev { id: number; on_date: string; title: string; status: "todo" | "done"; note: string; important: boolean; ver: number }
 /** 학기 자료(서버 classTerm). events = 달력 특별 일정 */
-export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[]; events?: Ev[] }
+export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[]; events?: Ev[];
+  /** 과정에 같은 이름이 둘 이상인 학생의 구별 글(학생 번호 → '(학교)' · '(2)', 서버 lib/same_name.ts) */ same?: Record<string, string> }
 export interface Enr {
   student_id: string; class_id: number | null; scores: Record<string, number | null>; note: string; status: "active" | "paused" | "left"; ver: number;
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
@@ -35,11 +36,13 @@ export const S = {
   term: null as TermData | null, termLoading: 0, roster: null as Enr[] | null, rosterCourse: 0,
   // 읽기 실패: 알림만 띄우면 본문이 '불러오는 중…'에 남는다 — 그 자리에 까닭 + [다시 시도](failHere)를 그리도록 남긴다(#161, 누름 점검 중간 결과)
   termErr: "", rosterErr: "",
+  /** 같은 이름 구별 글(TermData.same — 명부를 받을 때도 새로) */
+  same: {} as Record<string, string>,
   busy: false,
 };
 
 export function reset(ws: string): void {
-  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, termErr: "", rosterErr: "" });
+  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, termErr: "", rosterErr: "", same: {} });
 }
 
 export async function loadMeta(app: App): Promise<void> {
@@ -68,18 +71,26 @@ export async function loadTerm(app: App, termId: number): Promise<void> {
 }
 export function setTerm(d: TermData): void {
   S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [] };
+  if (d.same) S.same = d.same;
   termDirty.n++;
 }
 /** 학기 자료(시간표 회차 · 칸 · 진도 주차)가 바뀐 횟수 — 그 자료로 만든 다른 화면 자료(주간 기록의 주 · 반 · 과목 목록)가 다시 받게 한다.
  *  진도에서 주차를 만든 뒤 주간 기록으로 가면 새로 고침 전까지 '주차가 없습니다'로 남던 것(걷기 시험 12-21) */
 export const termDirty = { n: 0 };
 
+/** 이름 뒤 구별 글: 같은 과정에 같은 이름이 있으면 '(학교)' · '(2)', 없으면 빈 글 */
+export const dupTag = (id: string, no?: number | null): string => S.same[id] ?? (Number(no) > 1 ? `(${no})` : "");
+/** 같은 이름의 학생을 가를 수 있게 한 이름. 실전특강 화면의 학생 이름은 이것으로 쓴다(학부모께 가는 종이는 이름만) */
+export const dupName = (x: { student_id: string; name: string; name_no?: number | null }): string => [x.name, dupTag(x.student_id, x.name_no)].filter(Boolean).join(" ");
+
+export interface Rosters { rows: Enr[]; same?: Record<string, string> }
+export function setRoster(d: Rosters): void { S.roster = d.rows; if (d.same) S.same = d.same; }
 // 응답 뒤 지금 과정과 견준다: 과정을 빨리 바꾸면 늦게 온 앞 과정 명단은 버린다(검수 Lq7 낮음 2)
 export async function loadRoster(app: App, courseId: number): Promise<void> {
   S.rosterCourse = courseId;
   try {
-    const rows = (await api<{ rows: Enr[] }>("rosterList", { course_id: courseId })).rows;
-    if (S.rosterCourse === courseId) { S.roster = rows; S.rosterErr = ""; }
+    const d = await api<Rosters>("rosterList", { course_id: courseId });
+    if (S.rosterCourse === courseId) { setRoster(d); S.rosterErr = ""; }
   } catch (e) { if (S.rosterCourse === courseId) S.rosterErr = errMsg(e); }
   app.redraw();
 }

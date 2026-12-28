@@ -4,6 +4,7 @@ import type { Tx } from "../../lib/db.ts";
 import { classNameOf, enrollHistory, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, sameVer } from "../../lib/scope.ts";
+import { sameNames } from "../../lib/same_name.ts";
 import { fail, numVal, str, uuidIn } from "../../lib/util.ts";
 import { liveStudents } from "../../lib/student_live.ts";
 import { NOT_READY_0044, ready0044, staffOf } from "../../lib/class_homeroom.ts";
@@ -43,7 +44,7 @@ async function roster(tx: Tx, courseId: number) {
            s.name, s.name_no, s.center_id::int as center_id, s.school_name, s.entry_year
     from class.enrollments e join people.students s on s.id = e.student_id
     where e.course_id = ${courseId} order by s.name, s.name_no`;
-  return { ok: true, rows };
+  return { ok: true, rows, same: await sameNames(tx, courseId) };
 }
 
 function scores(raw: unknown): Record<string, number | null> {
