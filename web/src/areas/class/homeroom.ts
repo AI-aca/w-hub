@@ -12,7 +12,8 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head, type Tab } from "../../shell/layout";
 import { classCond } from "./cond";
-import { classes, className, dupName, type Enr, loadRoster, S, staffName } from "./state";
+import { classes, className, loadRoster, S, staffName } from "./state";
+import { kidView } from "./kid_name";
 import { href } from "../../shared/core/route";
 
 interface HStaff { id: string; name: string; title: string; active: boolean; tt: string[] }
@@ -34,7 +35,6 @@ const RULES = [
 /** [담임 돌려 맡기]가 잠긴 까닭(모의고사 시험이 둘 없을 때) — 한 명씩 손으로 정하는 길도 같이 */
 const NO_PAIR = "모의고사 시험이 둘 있어야 돌려 맡길 수 있습니다 — 모의고사 › 시험 목록에서 만듭니다. 그 전에도 [반편성] 탭 줄의 담임 칸에서 한 명씩 정할 수 있습니다.";
 const exLabel = (e: HExam) => `${e.school_year} ${e.round}차 · ${e.title}`;
-const nameOf = (r: Enr) => dupName(r);
 
 async function load(app: App, key: string): Promise<void> {
   H.key = key; H.loading = true; H.err = "";
@@ -100,7 +100,7 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
     <div class="card"><div class="ch"><h3 data-hr-title>${title}</h3></div><div class="cb">
       ${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr><th class="c">합계 석차</th><th>학생</th><th class="c">센터</th><th class="c">반</th>
         <th class="c">1차</th><th class="c">2차</th><th class="c">합계${pair ? ` /${f1(pair.max).replace(/\.0$/, "")}` : ""}</th>${H.pick === "" ? html`<th class="c">담임</th>` : nothing}</tr></thead>
-        <tbody>${list.map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${nameOf(r)}</td><td class="c">${cn(r.center_id) || "-"}</td>
+        <tbody>${list.map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${kidView(r)}</td><td class="c">${cn(r.center_id) || "-"}</td>
           <td class="c">${className(r.class_id) || "미배정"}</td><td class="c num">${f1(s?.a)}</td><td class="c num">${f1(s?.b)}</td><td class="c num">${f1(s?.sum)}</td>${H.pick === "" ? html`<td class="c">${staffN(r.homeroom_staff_id) || "-"}</td>` : nothing}</tr>`; })}</tbody></table></div>`
         : html`<div class="empty">이 선생님이 맡은 학생이 없습니다.</div>`}
     </div></div>
@@ -164,7 +164,7 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
         <button type="button" class="btn sm" aria-label=${`${t.name} 아래로`} ?disabled=${i === order.length - 1} @click=${() => move(i, i + 1, redraw)}>아래로</button></li>`; })}</ol>
     ${st.prev ? html`<div style="margin-top:var(--sp-3)"><div class="note" data-preview-sum>미리 보기: ${per.map(([n, k]) => `${n} ${k}명`).join(" · ")} — 바뀌는 학생 ${st.prev.changed}명(이미 담임이 있던 학생 ${st.prev.overwrite}명)</div>
       <div class="tbox" style="max-height:280px;overflow:auto"><table class="t" aria-label="돌려 맡기 미리 보기"><thead><tr><th class="c">차례</th><th>학생</th><th class="c">반</th><th class="c">합계</th><th class="c">지금 담임</th><th class="c">새 담임</th></tr></thead>
-      <tbody>${st.prev.rows.map((r) => { const s = stu.get(r.student_id); return html`<tr><td class="c num">${r.order}</td><td>${s ? nameOf(s) : "-"}</td><td class="c">${className(s?.class_id ?? null) || "-"}</td>
+      <tbody>${st.prev.rows.map((r) => { const s = stu.get(r.student_id); return html`<tr><td class="c num">${r.order}</td><td>${s ? kidView(s) : "-"}</td><td class="c">${className(s?.class_id ?? null) || "-"}</td>
         <td class="c num">${f1(r.sum)}</td><td class="c">${nm(r.before) || "-"}</td><td class="c" style=${r.before !== r.staff_id ? "font-weight:700" : ""}>${nm(r.staff_id)}</td></tr>`; })}</tbody></table></div></div>` : nothing}
   </div><div class="df"><span class="note">${picked.length}명 고름</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn" ?disabled=${!picked.length || st.busy} @click=${() => preview(redraw)}>미리 보기</button>

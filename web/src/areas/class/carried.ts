@@ -33,8 +33,8 @@ function save(app: App, d: EvResp, r: EvRow, s: EvSubject, f: keyof Car, ko: str
   D.sending(key);
   void cellSave({
     app, screen: "dash", key, label, raw: String(v), before: Number(before || 0),
-    put: async (from) => {
-      const x = await api<{ value: number; conflict?: boolean }>("carriedSave", { term_id: S.termId, student_id: r.student_id, subject_id: s.id, field: f, value: v, from: Number(from ?? 0) });
+    put: async (from, at) => {
+      const x = await api<{ value: number; conflict?: boolean }>("carriedSave", { term_id: at.term, student_id: r.student_id, subject_id: s.id, field: f, value: v, from: Number(from ?? 0) });
       NOW.set(key, { d, v: x.value });
       weeklyDirty.n++; // 점수 · 석차를 다시 셈(충돌이어도 — 다른 분 값으로 다시 읽음)
       return x.conflict ? { conflict: x.value } : { value: x.value };
