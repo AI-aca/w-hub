@@ -53,7 +53,7 @@ export function ciqSettingsTab(app: App): TemplateResult {
       ${C.school !== ALL ? html`<label class="chk"><input type="checkbox" ?disabled=${!wide} .checked=${C.ex} @change=${(e: Event) => { C.ex = (e.target as HTMLInputElement).checked; set(); }}>이 학교는 '전체' 공통 질문 빼기</label>` : nothing}</div>
     ${C.qs.length ? C.qs.map((q, i) => html`<div style="display:flex;gap:6px;align-items:flex-start">
       <span class="note" style="min-width:28px;padding-top:8px">${i + 1}.</span>
-      <textarea ${grow()} class="adm-ta" style="flex:1;min-width:0" aria-label=${`${i + 1}번째 질문`} maxlength=${C.data!.chars} ?readonly=${!wide} .value=${live(q)} @input=${(e: Event) => { C.qs[i] = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
+      <textarea ${grow()} class="adm-ta" style="flex:1;min-width:0" aria-label=${`${i + 1}번째 질문`} data-max=${C.data!.chars} ?readonly=${!wide} .value=${live(q)} @input=${(e: Event) => { C.qs[i] = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
       ${wide ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 질문 삭제`} @click=${() => { C.qs.splice(i, 1); set(); }}>삭제</button>` : nothing}</div>`)
       : html`<div class="empty">${C.school === ALL ? "전체 공통" : C.school} 질문이 없습니다. 아래 [+ 1문항]으로 추가하세요.</div>`}
     ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
