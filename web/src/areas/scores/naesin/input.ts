@@ -16,7 +16,7 @@ import { orgGo } from "../../../shell/denied";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { scoreSummary } from "./summary";
-import { addRows, badScore, carryInput, carryLeave, cellKey, commitNew, D, type Field, heldInv, label, newRows, type NewRow, paste, removeRow, ROSTER, saveCell, shown } from "./save";
+import { addRows, badScore, carryInput, carryLeave, cellKey, commitNew, D, type Field, FIELD_KO, heldInv, label, newRows, type NewRow, NK, paste, removeRow, ROSTER, saveCell, shown, TEXT_F } from "./save";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
 
@@ -127,7 +127,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const rowT = (r: Row, hi: boolean, bRows: Row[]): TemplateResult => {
     const i = ri++, pi = li++, vcols = vcolsOf(hi);
     const inp = (f: Field, c: number, lab: string, extra = "", cls = "") => {
-      const k = cellKey(r.id, f), bad = f === "score" ? badScore(r) : undefined, saved = bad?.raw ?? shown(r, f);
+      const k = cellKey(r.id, f), bad = f === "score" ? badScore(r) : undefined, saved = bad?.raw ?? NK.raw(k, shown(r, f));
       return html`<td class="inp ${cls}" ?data-bad-score=${!!bad}><input data-f=${f} style=${extra} aria-label=${`${label(r)} ${lab}`} aria-invalid=${bad ? "true" : heldInv(k)} ?disabled=${!ed} data-gr=${i} data-gc=${c} inputmode=${f === "score" ? "decimal" : "text"}
         .value=${live(D.value(k, saved))} @input=${(e: Event) => { D.input(k)(e); carryInput(app, r, f, (e.target as HTMLInputElement).value); if (f === "score") app.redraw(); }} @blur=${() => { D.blur(k, saved)(); carryLeave(r.id, f); }}
         @change=${(e: Event) => saveCell(app, r.id, f, (e.target as HTMLInputElement).value)}
@@ -205,6 +205,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       put(`r${r.id}`, rowT(r, b.hi, b.rows));
       const w = rosterNote(r), bad = badScore(r);
       if (bad) put(`b${r.id}`, html`<tr class="row-note bad" role="alert"><td colspan=${span}><b>저장 안 됨</b> · ${r.name}${r.name_no || ""} 점수 "${bad.raw}": ${bad.why} 저장된 점수는 ${shown(r, "score") || "빈칸"} 그대로입니다.</td></tr>`);
+      for (const f of TEXT_F) { const k = cellKey(r.id, f); if (NK.get(k)) put(`k${f}${r.id}`, html`<tr class="row-note bad"><td colspan=${span}>${r.name}${r.name_no || ""} ${FIELD_KO[f]}: ${NK.why(k)}</td></tr>`); }
       if (w) put(`w${r.id}`, html`<tr class="row-note"><td colspan=${span}>${w}</td></tr>`);
     }
     if (b.news.length) {

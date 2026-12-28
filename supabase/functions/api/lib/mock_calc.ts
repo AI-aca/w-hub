@@ -171,6 +171,14 @@ export function checkScore(raw: unknown, max: number): { ok: true; v: Num } | { 
 export interface PairRow { key: string; ia: number; ib: number; a: Num; b: Num; am: Num; as: Num; bm: Num; bs: Num; sum: number; diff: number; avg: number; rk: number }
 export interface PairCalc { rows: PairRow[]; N: number; onlyA: number; onlyB: number; max: number; avgA: Num; avgB: Num; avgSum: Num; up: number; down: number; same: number;
   cuts: { name: string; tot: number; over: number }[]; onlyIn: { a: string[]; b: string[] } }
+/** 그 줄들만의 평균 · 오른/내린 학생 · 커트라인 이상 수(전체 또는 고른 반). 석차는 바뀌지 않는다 */
+export type PairStat = Pick<PairCalc, "N" | "avgA" | "avgB" | "avgSum" | "up" | "down" | "same" | "cuts">;
+export function pairStat(rows: PairRow[], cuts: { name: string; tot: number }[]): PairStat {
+  const n = (f: (r: PairRow) => boolean) => rows.filter(f).length;
+  return { N: rows.length, avgA: avg(rows.map((r) => r.a)), avgB: avg(rows.map((r) => r.b)), avgSum: avg(rows.map((r) => r.sum)),
+    up: n((r) => R9(r.diff) > 0), down: n((r) => R9(r.diff) < 0), same: n((r) => R9(r.diff) === 0),
+    cuts: cuts.map((c) => ({ name: c.name, tot: c.tot, over: n((r) => R9(r.avg) >= R9(c.tot)) })) };
+}
 export function pairCalc(a: Calc, b: Calc, ka: (string | null)[], kb: (string | null)[]): PairCalc {
   const ib = new Map<string, number>();
   kb.forEach((k, i) => { if (k && isNum(b.rows[i]?.conv)) ib.set(k, i); });
@@ -190,10 +198,7 @@ export function pairCalc(a: Calc, b: Calc, ka: (string | null)[], kb: (string | 
   const cuts = cutsB.flatMap((c) => { const x = cutsA.find((y) => y.name === c.name); return x ? [{ name: c.name, tot: ((x.tot as number) + (c.tot as number)) / 2 }] : []; });
   const lone = (from: Calc["cuts"], other: Calc["cuts"]) => from.filter((c) => !other.some((x) => x.name === c.name)).map((c) => c.name);
   return {
-    rows, N: rows.length, onlyA: [...seenA].filter((k) => !ib.has(k)).length, onlyB: [...ib.keys()].filter((k) => !seenA.has(k)).length, max: a.max.ct + b.max.ct,
-    avgA: avg(rows.map((r) => r.a)), avgB: avg(rows.map((r) => r.b)), avgSum: avg(rows.map((r) => r.sum)),
-    up: rows.filter((r) => R9(r.diff) > 0).length, down: rows.filter((r) => R9(r.diff) < 0).length, same: rows.filter((r) => R9(r.diff) === 0).length,
-    cuts: cuts.map((c) => ({ ...c, over: rows.filter((r) => R9(r.avg) >= R9(c.tot)).length })),
+    rows, ...pairStat(rows, cuts), onlyA: [...seenA].filter((k) => !ib.has(k)).length, onlyB: [...ib.keys()].filter((k) => !seenA.has(k)).length, max: a.max.ct + b.max.ct,
     onlyIn: { a: lone(cutsA, cutsB), b: lone(cutsB, cutsA) },
   };
 }

@@ -5,11 +5,11 @@
 // 잠금 순서: 시험 줄 → 응시 줄(번호 순) → 변경 번호(lib/naesin_rows.ts).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { fail, Fail, str } from "../../lib/util.ts";
+import { chars, fail, Fail, str } from "../../lib/util.ts";
 import { naesinExamOf } from "../../lib/naesin_scope.ts";
 import { applyCell } from "../../lib/naesin_cell.ts";
 import {
-  bump, cleanValue, cmpVal, type Field, FIELD_KO, gradeOf, isField, lockRow, logRow, type NRow, PASTE_FIELDS, rowCmp, rowsOf, sameRow, schoolOf, studentOf,
+  bump, cleanValue, cmpVal, type Field, FIELD_KO, gradeOf, isField, lockRow, logRow, type NRow, PASTE_FIELDS, rowCmp, rowsOf, sameRow, schoolOf, studentOf, TEXT_MAX,
 } from "../../lib/naesin_rows.ts";
 
 const AREA = "scores_naesin";
@@ -78,7 +78,7 @@ export default [
       const locked = await tx`select id::int as id from assess.attempts where assessment_id = ${e.id} and kind = 'naesin' and id = any(${ids}::bigint[]) order by id for update`;
       if (locked.length !== ids.length) fail("이 시험의 줄이 아닌 것이 있습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
       const rows = new Map((await rowsOf(tx, e.id, { ids })).map((r) => [r.id, r]));
-      const bad: string[] = [], clash: string[] = [], todo: { r: NRow; f: Field; before: unknown; v: string | number | null }[] = [];
+      const bad: string[] = [], long: string[] = [], clash: string[] = [], todo: { r: NRow; f: Field; before: unknown; v: string | number | null }[] = [];
       const seen = new Set<string>();
       for (const x of cells) {
         const r = rows.get(Number(x.attempt_id))!, f = String(x.field) as Field;
@@ -88,7 +88,11 @@ export default [
         seen.add(k);
         if (r.deleted) { clash.push(`${label(r)}(삭제된 줄)`); continue; }
         let v: string | number | null;
-        try { v = cleanValue(f, x.value); } catch (err) { if (err instanceof Fail) { bad.push(`${label(r)} ${FIELD_KO[f]}(${str(x.value, 10)})`); continue; } throw err; }
+        try { v = cleanValue(f, x.value); } catch (err) {
+          if (!(err instanceof Fail)) throw err;
+          if (TEXT_MAX[f]) long.push(`${label(r)} ${FIELD_KO[f]}(${chars(str(x.value, Infinity)).toLocaleString()}자 — ${TEXT_MAX[f]}자까지)`); else bad.push(`${label(r)} ${FIELD_KO[f]}(${str(x.value, 10)})`);
+          continue;
+        }
         const now = rowCmp(r, f);
         if (cmpVal(f, v) === now) continue;
         if (cmpVal(f, x.from == null || (f === "score" && String(x.from).trim() === "") ? null : x.from) !== now) { clash.push(`${label(r)} ${FIELD_KO[f]}(지금 ${now || "빈칸"})`); continue; }
@@ -96,6 +100,7 @@ export default [
       }
       const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? " …" : ""}`;
       if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${list(bad)}. 점수는 0~100(소수 첫째 자리까지), 상태는 정상·미응시·특강신청·휴회·기타입니다.`, 400, "bad_value");
+      if (long.length) fail(`글이 너무 긴 칸이 ${long.length}개 있어 아무것도 넣지 않았습니다: ${list(long)}. 줄여서 다시 붙여넣어 주세요.`, 400, "bad_value");
       if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${list(clash)}. 새 값을 확인한 뒤 다시 붙여넣어 주세요.`, 409, "cell_conflict");
       try {
         for (const f of PASTE_FIELDS) {

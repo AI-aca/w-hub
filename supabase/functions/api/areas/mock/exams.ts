@@ -8,7 +8,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { sameVer, ymdDate } from "../../lib/scope.ts";
-import { fail, numIn, str } from "../../lib/util.ts";
+import { fail, numIn, str, strIn } from "../../lib/util.ts";
 import { ITEM_NO, R9 } from "../../lib/mock_calc.ts";
 import { clearOldLink, DEF_AREAS, DEF_CUTS, examOf, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
 import { areasIn, convIn, dupRound, ensureSections, lockRound, MAX_CUTS, MAX_ITEMS, numOrNull, roundOf, setLog, yearOf } from "../../lib/mock_setup.ts";
@@ -25,7 +25,7 @@ export function itemsIn(raw: unknown, areas: string[], s: Subj): ItemIn[] {
   const list = Array.isArray(raw) ? raw : [];
   if (list.length > MAX_ITEMS) fail(`${SUBJ_KO[s]} 문항은 ${MAX_ITEMS}개까지입니다.`);
   return list.map((x: Record<string, unknown>, i) => {
-    const no = str(x?.no, 20);
+    const no = strIn(x?.no, 20, "문항번호는");
     if (!ITEM_NO.test(no)) fail(`${SUBJ_KO[s]} ${i + 1}번째 문항번호 '${no}' 는 1 또는 1-1 형식으로 입력하세요.`);
     const area = str(x?.area, 30);
     if (area && !areas.includes(area)) fail(`${SUBJ_KO[s]} 문항 ${no} 의 영역 '${area}' 이 영역 목록에 없습니다.`);
@@ -97,7 +97,7 @@ export default [
     name: "mockCreate", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const year = yearOf(body.school_year), round = roundOf(body.round);
-      const title = str(body.title, 100) || await defaultTitle(tx, ws);
+      const title = strIn(body.title, 100, "시험 이름은") || await defaultTitle(tx, ws);
       await lockRound(tx, ws, year, round);
       await dupRound(tx, ws, year, round);
       let config: Record<string, unknown> = { conv: { math: "1.2", sci: "2/3" }, memo: "", areas: DEF_AREAS };
@@ -147,7 +147,7 @@ export default [
       const cutsRaw = (Array.isArray(body.cutoffs) ? body.cutoffs : []) as Record<string, unknown>[];
       const cuts = cutsRaw.map((c) => {
         const math = numOrNull(c.math, "커트라인 수학"), sci = numOrNull(c.sci, "커트라인 과학");
-        return { name: str(c.name, 60), math, sci, total: math == null && sci == null ? null : (math ?? 0) + (sci ?? 0) };
+        return { name: strIn(c.name, 60, "커트라인 이름은"), math, sci, total: math == null && sci == null ? null : (math ?? 0) + (sci ?? 0) };
       }).filter((c) => c.name); // 이름 없는 줄은 버림(원본 서버 L78)
       if (cuts.length > MAX_CUTS) fail(`커트라인 줄은 ${MAX_CUTS}개까지입니다.`);
       await ensureSections(tx, e.id);
@@ -185,9 +185,9 @@ export default [
       for (const [i, c] of cuts.entries()) {
         await tx`insert into assess.cutoffs (assessment_id, name, math, sci, total, sort) values (${e.id}, ${c.name}, ${c.math}, ${c.sci}, ${c.total}, ${i})`;
       }
-      const config = { ...e.config, conv, areas, memo: str(body.memo, 2000) };
+      const config = { ...e.config, conv, areas, memo: strIn(body.memo, 2000, "메모는", String(e.config?.memo ?? "")) };
       await clearOldLink(tx, e.id);
-      await tx`update assess.assessments set school_year = ${year}, round = ${round}, title = ${str(body.title, 100)}, date = ${date},
+      await tx`update assess.assessments set school_year = ${year}, round = ${round}, title = ${strIn(body.title, 100, "시험 이름은", e.title)}, date = ${date},
                config = ${tx.json(config as never)}, in_mock_total = ${inTotal},
                ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${e.id}`;
       await log(tx, me.email, "모의 시험 설정", { id: e.id, school_year: year, round, changed, items: { math: items.math.length, sci: items.sci.length } }, ws, AREA);

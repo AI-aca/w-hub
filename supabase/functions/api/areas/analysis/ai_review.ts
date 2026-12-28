@@ -5,7 +5,7 @@
 //   지시문(ai.prompts area exam_analysis): 보기·저장 = 관리. 저장·되돌리기는 모든 센터에 같이 쓰이므로 센터 제한 없는 관리만(선택 목록과 같은 규칙).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, str, strIn } from "../../lib/util.ts";
 import { keptRows, lockKey, paperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
 import { PAPER_LIMIT } from "../../lib/paper_calc.ts";
 import { subjectIn } from "../../lib/naesin_scope.ts";
@@ -191,7 +191,7 @@ export default [
     name: "anaAiPromptSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       if (access!.center_ids) fail("지시문은 모든 센터가 같이 쓰므로 원장님이나 모든 센터를 맡은 관리 권한만 바꿀 수 있습니다.", 403, "forbidden");
-      const key = keyIn(b.key), base = Number(b.base ?? 0), note = str(b.note, 200);
+      const key = keyIn(b.key), base = Number(b.base ?? 0), note = strIn(b.note, 200, "고친 까닭은");
       await tx`select pg_advisory_xact_lock(hashtext(${`exam-prompt|${ws}|${key}`}))`;
       const [m] = await tx`select coalesce(max(version), 0)::int as v from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key}`;
       if (m.v !== base) fail("그사이 다른 분이 이 지시문을 고쳤습니다. 다시 열어 최신 글을 확인한 뒤 저장해 주세요.", 409, "conflict");

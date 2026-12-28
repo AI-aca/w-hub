@@ -1,5 +1,5 @@
 // 틀69: 앞 화면의 저장이 끝나기 전에 다음 화면을 열어도, 저장이 끝나면 새로 고치지 않아도 방금 넣은 값으로 바뀐다.
-//   길 셋: 문항 입력 → 문항 리포트 · 문항 입력 → 출제 통계 · 모의고사 성적 입력 → 학생 한 명의 모의고사 탭. 저장 요청만 서버에 3초 늦게 보낸다. 자료는 모두 지어낸 가상 자료.
+//   길 넷(넷째는 내신 성적 입력 → 홈, 틀74): 문항 입력 → 문항 리포트 · 문항 입력 → 출제 통계 · 모의고사 성적 입력 → 학생 한 명의 모의고사 탭. 저장 요청만 서버에 3초 늦게 보낸다. 자료는 모두 지어낸 가상 자료.
 import { execFileSync } from "node:child_process";
 import { expect as base, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
@@ -93,6 +93,22 @@ test("모의고사 성적 입력 → 학생 한 명의 모의고사 탭: 저장�
   await shot(page, "sa_3_student");
   await expect(line).toContainText("32.0");
   await expect(page.getByRole("tab", { name: /모의고사/ })).not.toContainText("28");
+});
+
+test("내신 성적 입력 → 홈: 저장이 늦게 끝나도 진행 판의 점수 입력 줄 수가 바뀜(틀74)", async ({ page, request }) => {
+  const school = ((await call(request, "naesinPick", { area: "scores_naesin" })).schools as J[])[0], cid = school.center_id as number;
+  const id = (await call(request, "naesinExamEnsure", { center_id: cid, school_year: YEAR, semester: 2, period: "기말", subject: "수학" })).id;
+  const st = (await call(request, "naesinStudentAdd", { center_id: cid, school_year: YEAR, school_id: school.id, grade_at: `${school.level}2`, name: "늦음나" })).student.id;
+  await call(request, "naesinRowAdd", { id, school_id: school.id, grade_at: `${school.level}2`, student_id: st, score: "" });
+  await openAs(page, "owner@test.kr", `/#/weiz/naesin?c=${cid}&y=${YEAR}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("2-기말")}`, 60_000);
+  const go = await hold(page, "naesinCell"), c = page.getByLabel(/늦음나 점수$/);
+  await c.fill("77"); await c.press("Tab");
+  await goto(page, "#/weiz/home");
+  const main = page.locator("main.main");
+  await expect(main, "저장 전에는 0줄").toContainText(/내신 점수 입력\s*0\s*\/\s*1줄/);
+  go();
+  await expect(main, "저장이 끝나면 새로 고치지 않아도 1줄").toContainText(/내신 점수 입력\s*1\s*\/\s*1줄/);
+  await shot(page, "sa_4_home");
 });
 
 test("끝: 켠 영역 다시 끄기", () => {
