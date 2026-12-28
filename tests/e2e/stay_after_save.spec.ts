@@ -94,8 +94,8 @@ test("109 시험 삭제: 답을 기다리지 않고 옮겨 쓰던 메모가 그�
 });
 
 test("109 주차 한꺼번에 만들기: 답을 기다리지 않고 옮겨 쓰던 메모가 그대로", async ({ page }) => {
-  await openAs(page, OWNER, `/#/weiz/class/${S.term}/timetable`, 60_000);
-  await page.getByRole("button", { name: "주차 한꺼번에 만들기" }).click();
+  await openAs(page, OWNER, `/#/weiz/class/${S.term}/summary`, 60_000);
+  await page.getByRole("button", { name: "주차 한꺼번에 만들기", exact: true }).click();
   const d = page.getByRole("dialog", { name: "주차 한꺼번에 만들기" });
   await d.getByLabel("주차 이름").fill("1주차");
   await d.getByLabel("토요일 날짜").fill("2026-03-07");
