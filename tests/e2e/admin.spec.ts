@@ -4,6 +4,7 @@
 //   변경 기록: 한국어 검색은 서버 한 번(terms) · 100건씩 [이전 기록 더 보기](before_id·with_actions:false) · 작업공간·기간 조건 · 계정 이메일·내용 글자는 .note 밖
 // 캡처: SHOTS_DIR 이 있으면 그 폴더에 1440px·390px 로 남긴다.
 import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
@@ -12,6 +13,7 @@ import { BY_MENU } from "../../web/src/shell/guide/content";
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
+const OWN = `${shots ?? `${import.meta.dirname}/../../test-results/shots`}/admin${process.env.BEFORE ? "/고치기전" : ""}`;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true }); };
 async function shot2(page: Page, name: string) {
   const vp = page.viewportSize();
@@ -46,6 +48,32 @@ test("준비: 원장 토큰 · 가상 계정(선생님·선생님 연결용·두
   await call(request, "userSave", { email: "adm-t@test.kr", name: "가상선생", status: "approved", memberships: [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
   await call(request, "userSave", { email: "adm-link@test.kr", name: "가상연결", status: "approved", memberships: [] });
   await call(request, "userSave", { email: "adm-own2@test.kr", name: "가상원장둘", status: "approved", is_owner: true, memberships: [] });
+});
+
+test("계정·권한: 이름 칸에는 이름만 · 원장 줄의 권한 칸은 '원장'(설명 = 모든 권한)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await as(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/admin/users");
+  const own = page.locator(".content table.t tbody tr").filter({ hasText: "adm-own2@test.kr" }), tea = page.locator(".content table.t tbody tr").filter({ hasText: "adm-t@test.kr" });
+  await expect(own).toHaveCount(1);
+  for (const w of [1707, 1280]) {
+    await page.setViewportSize({ width: w, height: 897 });
+    await page.waitForTimeout(500);
+    mkdirSync(OWN, { recursive: true });
+    await page.screenshot({ path: `${OWN}/계정권한_${w}.png` });
+    if (process.env.BEFORE) continue;
+    const heads = (await page.locator(".content table.t thead th").allInnerTexts()).map((x) => x.replace(/[▲▼\s]+$/u, "").trim());
+    const at = (k: RegExp) => heads.flatMap((h, i) => (k.test(h) ? [i] : []));
+    await expect(own.locator("td").nth(at(/^이름$/)[0]), "이름만").toHaveText("가상원장둘");
+    const perm = at(/ 권한$/);
+    expect(perm.length).toBeGreaterThan(0);
+    for (const i of perm) {
+      await expect(own.locator("td").nth(i)).toHaveText("원장");
+      await expect(own.locator("td").nth(i).getByTitle("원장 계정은 모든 권한이 있습니다")).toBeVisible();
+      await expect(tea.locator("td").nth(i), "원장이 아닌 줄은 그대로").not.toContainText("원장");
+    }
+    expect(await page.locator(".content .tbox").first().evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+  }
 });
 
 test("계정·권한: 주 단추는 머리 주 단추 자리 하나 · 표 위 안내 글 없음(사용 안내 a-users 로, 현행 메뉴 이름)", async ({ page }) => {

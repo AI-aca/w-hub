@@ -75,10 +75,10 @@ export function usersMain(app: App): TemplateResult {
   const cols: Col<User>[] = [
     { key: "status", label: "상태", value: (u) => ({ pending: 0, approved: 1, blocked: 2 })[u.status],
       cell: (u) => html`<span class="chip ${u.status === "pending" ? "warn" : u.status === "blocked" ? "bad" : "ok"}">${STATUS_KO[u.status]}</span>` },
-    { key: "name", label: "이름", left: true, value: (u) => u.name, cell: (u) => html`<b>${u.name || "(이름 없음)"}</b>${u.is_owner ? html` <span class="chip info">원장</span>` : nothing}` },
+    { key: "name", label: "이름", left: true, value: (u) => u.name, cell: (u) => html`<b>${u.name || "(이름 없음)"}</b>` },
     { key: "email", label: "이메일", left: true, value: (u) => u.email },
     ...(d?.workspaces ?? []).map((w): Col<User> => ({ key: `perm:${w.id}`, label: `${w.name} 권한`, value: (u) => u.memberships.filter((m) => m.workspace_id === w.id).length,
-      cell: (u) => u.is_owner ? "전체" : permCell(u, w.id) })),
+      cell: (u) => u.is_owner ? html`<span title="원장 계정은 모든 권한이 있습니다">원장</span>` : permCell(u, w.id) })), // 이름 칸에는 이름만, 역할은 권한 칸에(요구 32)
     { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => dtcell(u.last_seen) },
     // 줄 누르기 대신 끝 칸 [고치기](항목 117 짜임 글 26 승인 msg_cf40a2eaba08)
     { key: "edit", label: "고치기", act: true, value: () => null,
