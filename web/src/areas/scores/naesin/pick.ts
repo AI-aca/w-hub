@@ -11,7 +11,7 @@ import { examId, N } from "./state";
 export interface Cand { id: string; name: string; name_no: number; center: string; center_id: number | null; school_name: string; entry_year: number | null; in_exam: string }
 /** 고른 학생. school_name 은 명부의 학교(새로 만든 학생은 없음 — 줄의 학교로 만든다) */
 export interface Picked { id: string; label: string; entry_year: number | null; school_name?: string }
-const PK = { target: "", q: "", rows: [] as Cand[], idx: 0, seq: 0, wait: false, x: 0, y: 0, up: false, h: 300 };
+const PK = { target: "", q: "", rows: [] as Cand[], idx: 0, seq: 0, wait: false, got: "", go: null as null | (() => void), x: 0, y: 0, up: false, h: 300 };
 /** 쓰고 고르지 않은 채 떠난 이름 칸(칸 → 쓴 글). 글을 지우지 않고 남겨 "목록에서 골라 주세요"를 보인다(찾기 시험 A06 — 전엔 말없이 지워짐) */
 const LEFT = new Map<string, string>();
 /** 목록 자리: 표가 스크롤되는 상자(overflow) 밖으로 나와도 보이게 화면 기준(fixed)으로 칸 바로 아래.
@@ -24,15 +24,22 @@ const at = (el: HTMLElement) => {
 const lab = (c: { name: string; name_no: number }) => `${c.name}${c.name_no || ""}`;
 const unit = () => (examId() ? { id: examId() } : { center_id: N.center, school_year: N.year });
 
+/** 새 답을 기다리는 동안, 보이는 옛 목록(got 으로 찾은 것)만으로 지금 친 이름이 한 명인 것이 확실하면 그 학생. 목록이 30명(서버 한도)에서 잘렸거나 숫자(동명이인 번호)가 있으면 모름 */
+function sure(): Cand | null {
+  const q = PK.q.trim(), hit = PK.got && q.startsWith(PK.got) && PK.rows.length < 30 && !/\d/.test(q) ? PK.rows.filter((c) => c.name.startsWith(q)) : [];
+  return hit.length === 1 ? hit[0] : null;
+}
 async function search(app: App, school: number): Promise<void> {
   const seq = ++PK.seq, q = PK.q.trim();
+  PK.go = null;
   if (!q) { PK.rows = []; PK.wait = false; app.redraw(); return; }
   PK.wait = true;
   try {
     const r = await api<{ rows: Cand[] }>("naesinStudents", { ...unit(), q, school_id: school || "" });
     if (seq !== PK.seq) return;
-    PK.rows = r.rows; PK.idx = 0; PK.wait = false;
-  } catch { if (seq === PK.seq) { PK.rows = []; PK.wait = false; } }
+    PK.rows = r.rows; PK.got = q; PK.idx = 0; PK.wait = false;
+    const go = PK.go as null | (() => void); PK.go = null; go?.();
+  } catch { if (seq === PK.seq) { PK.rows = []; PK.wait = false; PK.go = null; } }
   app.redraw();
 }
 
@@ -48,8 +55,8 @@ export function nameCell(app: App, o: { k: string; now: string; school: number; 
   const key = (e: KeyboardEvent) => {
     if (!open || !PK.q.trim()) { o.onKey?.(e); return; }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); PK.idx = Math.max(0, Math.min(items - 1, PK.idx + (e.key === "ArrowDown" ? 1 : -1))); app.redraw(); }
-    // 찾는 중(후보가 아직 안 옴)에 누른 Enter 는 "새 학생 만들기"로 가지 않게 기다린다(후보가 오면 다시 누름)
-    else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (PK.wait && !PK.rows.length) return; if (PK.idx < PK.rows.length) pick(PK.rows[PK.idx]); else if (stCan) newStudent(app, o); }
+    // 찾는 중에 누른 Enter 는 기다린다: 보이는 목록은 앞 글자까지의 옛 답이라 고르면 다른 학생이 들어간다(틀66). 옛 목록만으로도 한 명이 확실하면 바로, 아니면 답이 왔을 때 한 명이면 고른다. 여럿이거나 없으면 목록을 보고 다시 누른다
+    else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (PK.wait) { const c = sure(); if (c) pick(c); else PK.go = () => { if (PK.target === o.k && PK.rows.length === 1) pick(PK.rows[0]); }; return; } if (PK.idx < PK.rows.length) pick(PK.rows[PK.idx]); else if (stCan) newStudent(app, o); }
     else if (e.key === "Escape") { PK.target = ""; app.redraw(); }
   };
   return html`<div>

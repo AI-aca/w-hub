@@ -18,6 +18,8 @@ export function yearScreen(o: { extra?: string[]; guard?: () => Promise<boolean>
 
 /** 한 학년도만 보는 화면의 학년도: 왼쪽에서 고른 값. '관리 중 전체'면 학생이 있는 가장 최근 학년도(없으면 다음 학년도) */
 export const oneYear = (): string => L.year || String(L.data?.years[0]?.school_year ?? gradeYear() + 1);
+/** 그 학년도가 정해졌는가: 주소에 해가 없으면 목록을 받아야 정해진다 — 그 전에 그리면 다른 해 것을 보이다 바뀐다(틀65). 목록을 못 받으면 그대로 연다 */
+export const oneYearReady = (): boolean => !!(L.year || L.data || L.err);
 /** 그 화면 조건 줄에 보일 글 */
 export const oneYearText = (): string => `관리 중 전체 — 가장 최근 ${oneYear()}학년도 입시를 봅니다`;
 

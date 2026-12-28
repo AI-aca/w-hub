@@ -2,7 +2,7 @@
 // 기본 정보 = mockExamCell · 문항 칸 = mockItemCell · 커트라인 칸 = mockCutoffCell. 줄 더하기·삭제·↑↓·표 붙여넣기는 한 번에 적용하는 일이라 따로 보낸다.
 // 그사이 다른 분이 같은 칸을 바꿨으면 서버가 쓰지 않고 알려 주고 충돌 창 [내 값으로 바꾸기][그대로 두기]. 지금처럼 거절하는 세 가지:
 //   배점을 줄여 넣은 점수가 넘침(넘는 점수 목록을 보이고 [만점으로 맞추고 저장] · [취소], 표 붙여넣기는 400 over_max) · 학년도·차수 겹침(409 conflict) · 점수가 있는 문항 삭제(409 has_scores → 확인 창 뒤 confirm).
-import { nothing } from "lit-html";
+import { html, nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { ITEM_NO, ratioOk } from "../../shared/core/mock_calc";
@@ -341,13 +341,13 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   if (!s) return;
   const fields = table === "item" ? ["no", "area", "max"] : ["name", "math", "sci"];
   const rows: { id?: number | null }[] = table === "item" ? s.items[sb] : s.cutoffs;
-  const cells: { table: string; row_id: number; field: string; value: unknown; from: unknown }[] = [], extra: Record<string, string>[] = [];
+  const cells: { table: string; row_id: number; field: string; value: unknown; from: unknown }[] = [], extra: Record<string, string>[] = [], over: string[] = []; // over = 표 오른쪽 밖이라 넣을 칸이 없는 글
   let kept = 0; // 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로)
   lines.forEach((vals, i) => {
     const row = rows[r0 + i], add: Record<string, string> = {};
     vals.forEach((v, j) => {
       const f = fields[c0 + j];
-      if (!f) return;
+      if (!f) { if (v.trim() !== "") over.push(`붙여넣은 글 ${i + 1}번째 줄 ‘${v.trim().length > 20 ? `${v.trim().slice(0, 20)}…` : v.trim()}’`); return; }
       if (row?.id != null && v.trim() === "" && txt(cur(table, row.id, f)) !== "") kept++;
       else if (row?.id != null) cells.push({ table, row_id: row.id, field: f, value: toValue(table, f, v), from: cur(table, row.id, f) ?? null });
       else add[f] = v.trim();
@@ -355,6 +355,9 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
     if (!row && Object.values(add).some((x) => x !== "")) extra.push(add); // 표 밖의 빈 줄은 새 줄로 만들지 않음
   });
   if (cells.length > 2000) { toast(`한 번에 붙여넣을 수 있는 칸은 2,000칸까지입니다(이번 ${cells.length}칸). 아무것도 넣지 않았습니다.`, "bad"); return; }
+  if (over.length && !(await ask("표 밖으로 넘친 칸이 있습니다", html`<p style="margin-top:0">붙여넣는 글 가운데 <b>${over.length}칸은 표 오른쪽 끝을 넘어 넣을 칸이 없습니다</b>. 그 칸은 빼고 나머지만 넣습니다. 자리가 한 칸 밀렸으면 [취소]하고 붙여넣을 칸을 다시 고르세요.</p>
+    <div class="note" style="max-height:200px;overflow:auto" data-testid="paste-over">${over.slice(0, 50).map((x) => html`<div>${x}</div>`)}${over.length > 50 ? html`<div>… 외 ${over.length - 50}칸</div>` : nothing}</div>`, "빼고 붙여넣기", "취소"))) return;
+  if (M.sheet?.exam.id !== s.exam.id) return; // 묻는 사이 다른 시험으로 옮겼으면 넣지 않음
   // 계산 값이 바뀌는 칸(커트라인 점수 · 문항 영역)이 붙여넣기로 바뀌면 한 번 묻는다(칸 하나 저장과 같은 규칙)
   const hits = cells.filter((c) => (table === "cutoff" ? (c.field === "math" || c.field === "sci") && txt(c.from) !== "" : c.field === "area") && txt(c.value) !== txt(c.from)).length, n = hits ? scored() : 0;
   if (n && !(await ask("붙여넣기로 계산 값 바꾸기", `붙여넣는 칸 중 ${hits}칸(${table === "cutoff" ? "커트라인 점수" : "문항 영역"})이 바뀌어, 이 시험에 점수가 들어간 학생 ${n}명의 ${table === "cutoff" ? "커트라인 백분위 · 커트라인 넘은 학생 수" : "영역 점수 · 영역 석차"}가 다시 계산됩니다. 붙여넣을까요?`, "붙여넣기"))) return;

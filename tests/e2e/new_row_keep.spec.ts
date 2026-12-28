@@ -16,7 +16,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 const S: J = {};
 const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
-const NAMES = ["이음가", "이음나", "이음다", "이음라", "이음마", "이음바", "이음사", "이음아", "이음자", "이음차", "이음카", "이음타"];
+const NAMES = ["이음가", "이음나", "이음다", "이음라", "이음마", "이음바", "이음사", "이음아", "이음자", "이음차", "이음카", "이음타", "이음파", "이음하", "이음하2"];
 const rowOf = async (rq: APIRequestContext, name: string) => ((await call(rq, "naesinExamGet", { id: S.exam })).rows as J[]).find((r) => r.name === name);
 const cell = (page: Page, name: string, f = "점수") => page.getByLabel(`이음중 중2 ${name} ${f}`, { exact: true });
 const savest = (page: Page) => page.locator(".hsave .savest");
@@ -214,6 +214,47 @@ test("내신 새 줄(답 600ms): 한글을 조합하는 중에 답이 와도 글
   await expect(cell(page, name, "비고")).toHaveValue("가상");
   await expect(savest(page)).toHaveText("저장됨", { timeout: 30_000 });
   expect((await rowOf(request, name))!.memo).toBe("가상");
+});
+
+// 틀66: 이름을 빨리 치고 Enter 를 누르면 앞 글자까지의 옛 목록에서 첫 학생(이음가)이 골라져, 그 학생 줄에 점수가 들어갈 수 있었다
+for (const [how, name, seen] of [["앞 글자 목록이 보일 때", "이음카", true], ["목록이 아직 하나도 없을 때", "이음파", false]] as const) {
+  test(`내신 새 줄: 이름 찾기 답이 늦어도(${how}) Enter 는 친 이름의 학생만 고름`, async ({ page, request }) => {
+    await openNaesin(page);
+    await addLines(page, 1);
+    await page.getByLabel("새 줄 학교").first().selectOption({ label: "이음중" }); await page.getByLabel("새 줄 학년").first().selectOption("2");
+    const before = (await call(request, "naesinExamGet", { id: S.exam })).rows as J[];
+    await page.route(API, async (r) => { // 이름을 다 친 뒤의 찾기 답만 1.5초 늦춤
+      const b = r.request().postData() ?? "";
+      if (!b.includes('"naesinStudents"') || !b.includes(`"${name}"`)) return r.fallback();
+      const x = await r.fetch(); await new Promise((ok) => setTimeout(ok, 1500)); await r.fulfill({ response: x });
+    });
+    const box = page.getByLabel("새 줄 이름").first(), first = page.getByRole("option", { name: /^이음가/ });
+    await box.click();
+    if (seen) { await type(page, name.slice(0, 2)); await expect(first).toBeVisible({ timeout: 30_000 }); await type(page, name.slice(2)); await shot(page, "nrk_pick_1_enter_before"); }
+    else await box.fill(name);
+    await page.keyboard.press("Enter");
+    await shot(page, `nrk_pick_2_${seen ? "list" : "nolist"}`);
+    await expect(cell(page, name)).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => at(page), "고른 뒤 커서가 점수 칸에").toMatch(new RegExp(`^(새 줄|이음중 중2 ${name}) 점수$`));
+    await type(page, "95");
+    await expect(cell(page, name)).toHaveValue("95");
+    await expect(savest(page)).toHaveText("저장됨", { timeout: 30_000 });
+    const rows = (await call(request, "naesinExamGet", { id: S.exam })).rows as J[], sc = (x: J[]) => Object.fromEntries(x.map((r) => [r.name, r.score]));
+    expect(sc(rows), "다른 학생은 그대로").toEqual({ ...sc(before), [name]: 95 });
+  });
+}
+test("내신 새 줄: 이름 찾기 답을 기다리는 동안 누른 Enter 는 동명이인이면 고르지 않고 목록을 보임 · 다시 Enter 면 표시된 학생", async ({ page, request }) => {
+  await openNaesin(page);
+  await addLines(page, 1);
+  await page.getByLabel("새 줄 학교").first().selectOption({ label: "이음중" }); await page.getByLabel("새 줄 학년").first().selectOption("2");
+  await slow(page, ["naesinStudents"], 600);
+  await page.getByLabel("새 줄 이름").first().fill("이음하");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("option", { name: /^이음하2/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel("새 줄 이름").first()).toHaveValue("이음하");
+  expect(await rowOf(request, "이음하"), "아직 넣지 않음").toBeUndefined();
+  await page.keyboard.press("Enter");
+  await expect(cell(page, "이음하")).toBeVisible({ timeout: 30_000 });
 });
 
 for (const ms of [150, 600]) {
