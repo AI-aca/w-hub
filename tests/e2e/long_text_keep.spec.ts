@@ -48,6 +48,12 @@ test.beforeAll(async () => {
     W.school = ((await c("naesinPick", { area: "analysis" })).schools as J[]).find((s) => s.name === "가상긴글중")!.id;
     W.exam = (await c("naesinExamEnsure", { center_id: ct.id, school_year: YEAR, semester: 1, period: "중간", subject: "수학" })).id;
     const st = (await c("naesinStudentAdd", { center_id: ct.id, school_year: YEAR, school_id: W.school, grade_at: "중2", name: "가상하나" })).student.id;
+    if (ws === "weiz") { // 상세 과목이 둘인 고등학생
+      sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${ct.id}, '가상긴글고', '고')`);
+      const hi = ((await c("naesinPick", { area: "scores_naesin" })).schools as J[]).find((s) => s.name === "가상긴글고")!.id, sid = (await c("naesinStudentAdd", { center_id: ct.id, school_year: YEAR, school_id: hi, grade_at: "고1", name: "가상두리" })).student.id;
+      W.hi = (await c("naesinExamEnsure", { center_id: ct.id, school_year: YEAR, semester: 1, period: "기말", subject: "수학" })).id;
+      for (const d of ["물리학", "화학"]) await c("naesinRowAdd", { id: W.hi, school_id: hi, grade_at: "고1", student_id: sid, detail_subject: d, score: "70" });
+    }
     await c("naesinRowAdd", { id: W.exam, school_id: W.school, grade_at: "중2", student_id: st, score: "80", memo: "처음 비고", teacher_name: "가상샘" });
     W.paper = (await c("anaEnsure", W.key = { school_id: W.school, school_year: YEAR, subject: "수학", grade: 2, semester: 1, period: "중간" })).id;
     await c("anaRowAdd", { id: W.paper, values: { no: "1", content: "처음 문항", note: "처음 문항 비고" }, client_key: `lt-${ws}` });
@@ -84,6 +90,19 @@ test("모의고사 설정: 남긴 글을 고쳐 보낼 때 그사이 다른 분�
   await expect(d).toContainText("다른 분 메모"); expect(await memo()).toBe("다른 분 메모");
   await d.getByRole("button", { name: /^내 값/ }).click();
   await expect.poll(memo).toBe("줄인 내 메모"); await expect(c).toHaveValue("줄인 내 메모"); await expect(savest(page)).toHaveText("저장됨");
+});
+
+test("내신 성적 입력: 상세 과목이 같은 학생의 다른 줄과 겹쳐 거절돼도 쓴 글이 남음 → 고치면 저장", async ({ page }) => {
+  await openAs(page, OWNER, `/#/weiz/naesin?c=${S.weiz.cid}&y=${YEAR}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-기말")}`, 60_000);
+  const c = page.getByLabel("가상긴글고 고1 가상두리 상세 과목", { exact: true }), of = async () => ((await call(page, "naesinExamGet", { id: S.weiz.hi })).rows as J[]).map((r) => r.detail_subject).sort();
+  await expect(c).toHaveCount(2);
+  const i = await c.nth(0).inputValue() === "화학" ? 0 : 1;
+  await c.nth(i).fill("물리학"); await c.nth(i).press("Tab");
+  await expect(why(page)).toContainText("줄이 이미 있습니다"); await expect(c.nth(i)).toHaveValue("물리학"); await expect(savest(page)).toHaveText("저장 안 됨");
+  expect(await of()).toEqual(["물리학", "화학"]);
+  await shot(page, "내신_상세과목_겹침");
+  await c.nth(i).fill("지구과학"); await c.nth(i).press("Tab");
+  await expect(savest(page)).toHaveText("저장됨"); await expect(why(page)).toHaveCount(0); expect(await of()).toEqual(["물리학", "지구과학"]);
 });
 
 for (const ws of ["weiz", "yonsei"]) {

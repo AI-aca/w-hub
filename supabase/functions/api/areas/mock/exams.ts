@@ -25,7 +25,7 @@ export function itemsIn(raw: unknown, areas: string[], s: Subj): ItemIn[] {
   const list = Array.isArray(raw) ? raw : [];
   if (list.length > MAX_ITEMS) fail(`${SUBJ_KO[s]} 문항은 ${MAX_ITEMS}개까지입니다.`);
   return list.map((x: Record<string, unknown>, i) => {
-    const no = str(x?.no, 20);
+    const no = strIn(x?.no, 20, "문항번호는");
     if (!ITEM_NO.test(no)) fail(`${SUBJ_KO[s]} ${i + 1}번째 문항번호 '${no}' 는 1 또는 1-1 형식으로 입력하세요.`);
     const area = str(x?.area, 30);
     if (area && !areas.includes(area)) fail(`${SUBJ_KO[s]} 문항 ${no} 의 영역 '${area}' 이 영역 목록에 없습니다.`);

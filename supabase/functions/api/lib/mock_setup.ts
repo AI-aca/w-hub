@@ -19,7 +19,7 @@ export const numOrNull = (v: unknown, what: string) => {
 };
 /** 환산 비율(C-05): 숫자·'.'·'/' 만, 0 보다 큰 유한한 수("1/0" 은 막음 — ratioOk). 저장은 글자 그대로 */
 export function convIn(v: unknown, what: string): string {
-  const s = str(v, 20);
+  const s = strIn(v, 20, "환산 비율은");
   if (!ratioOk(s)) fail(`${what} 환산 비율은 1.2 나 2/3 처럼 0 보다 큰 수로 입력하세요.`);
   return s;
 }
@@ -32,7 +32,7 @@ export function areasIn(raw: unknown, s: Subj): string[] {
 }
 /** 문항 칸 하나씩(통째 저장 itemsIn 과 같은 규칙) */
 export function itemNoIn(v: unknown, s: Subj): string {
-  const no = str(v, 20);
+  const no = strIn(v, 20, "문항번호는");
   if (!ITEM_NO.test(no)) fail(`${SUBJ_KO[s]} 문항번호 '${no}' 는 1 또는 1-1 형식으로 입력하세요.`);
   return no;
 }

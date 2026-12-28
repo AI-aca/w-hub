@@ -246,6 +246,8 @@ Deno.test({ name: "명부 찾기·새 학생: 범위·같은 센터 먼저, 새 
   eq([g[0].name, g[0].center, !!g[0].in_exam], ["가", "송도", true], "이 시험에 이미 있으면 표시");
   const nb = { id: E, name: "마", school_id: SC.소라중, grade_at: "중2" };
   eq(ok200(await W(T.ed, "naesinStudentAdd", { ...nb, name: "마내신" })).student.name, "마내신", "내신 입력 권한만으로 만듦(원장님 결정 2026-12-28)");
+  const ln = await W(T.ed, "naesinStudentAdd", { ...nb, name: "가".repeat(41) });
+  eq([ln.status, String(ln.json.error).startsWith("이름은 40자까지입니다(지금 41자)")], [400, true], "긴 이름을 잘라 다른 이름으로 만들지 않음");
   eq((await W(T.vw, "naesinStudentAdd", nb)).status, 403, "열람은 만들지 못함");
   eq((await W(T.sed, "naesinStudentAdd", { ...nb, id: E2, school_id: SC.다래중 })).status, 403, "소라만 맡았는데 다래 시험");
   const s = ok200(await W(T.edst, "naesinStudentAdd", nb)).student;

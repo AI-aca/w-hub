@@ -16,9 +16,9 @@ export const keptAny = (): boolean => ALL.size > 0;
 export function keptTexts(kind: string) {
   const id = (k: string) => `${kind}|${k}`;
   return {
-    /** 거절된 글이면(400) 남기고 true. 충돌(409) · 권한 · 없어진 줄은 남기지 않는다(따로 묻거나 새로 받는다) */
+    /** 거절된 글이면(400 · 같은 줄이 이미 있음 dup_row) 남기고 true. 충돌(409) · 권한 · 없어진 줄은 남기지 않는다(따로 묻거나 새로 받는다) */
     keep(q: { key: string; raw: string; label: string; before?: unknown }, e: unknown): boolean {
-      if (!(e instanceof ApiError) || e.status !== 400) return false;
+      if (!(e instanceof ApiError) || (e.status !== 400 && e.code !== "dup_row")) return false;
       ALL.set(id(q.key), { raw: q.raw, why: e.message, label: q.label, before: q.before });
       return true;
     },
