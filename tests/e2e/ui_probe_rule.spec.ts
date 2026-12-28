@@ -72,3 +72,15 @@ test("표 칸 맞춤 · 빈 폭: 켜고 끄기 칸 + 글, 줄 묶음 안 최소 
   const two = await probe(`<th style="text-align:left;width:90px">아주 긴 머리 글자 둘째 줄까지</th>`, [`<td style="text-align:left">가</td>`], "width:200px");
   expect(two.cols[1].thAlign).toBe("left");
 });
+
+test("못 여는 주소의 안내 카드가 열리면 잴 수 없음 — 없는 화면에 점수를 매기지 않음", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const probe = async (body: string) => {
+    await page.setContent(`<!doctype html><html><body style="margin:0;font:14px sans-serif"><main><div class="content">${body}</div></main></body></html>`);
+    return await page.evaluate(uiProbe) as { denied: { sel: string; text: string }[] };
+  };
+  const gone = await probe('<div class="card" role="alert" data-testid="denied" data-kind="missing"><p>그런 화면이 없습니다.</p></div>');
+  expect(gone.denied).toHaveLength(1);
+  expect(gone.denied[0].text).toContain("그런 화면이 없습니다");
+  expect((await probe('<div class="card"><p>보통 화면입니다.</p></div>')).denied).toHaveLength(0);
+});
