@@ -897,7 +897,8 @@ test("학생 공통과제 답 저장 중 서버 오류(500)·연결 끊김: 쓰�
 test("면접 목록에서 바로 열기(품질 E4): [답 확인]은 누른 칸의 종류(생기부 기반) 탭으로 · 공통과제 [답 보기]는 '공통과제 답'을 펼친 채", async ({ page }) => {
   await open(page, "ys-ed@test.kr", `/#/${WS}/interview`);
   await row(page, "가상외가").getByRole("link", { name: "답 확인" }).click();
-  await expect(page.locator(".head .tabs a.on")).toHaveText("면접");
+  await expect(page.locator(".head .tabs a.on"), "요약 글('질문 1개')이 붙기 전에도 뒤에도 같은 탭").toHaveAttribute("data-tab", "interview");
+  await expect(page.locator(".head .tabs a.on")).toHaveText(/^면접/);
   await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "자소서 기반이 아니라 누른 칸의 종류").toContainText("생기부 기반");
   await expect(page.getByLabel("공통과제 답").getByText("가상 학생 공통과제 답"), "그냥 열면 공통과제 답은 접힘").toBeHidden();
   await page.goto(`/#/${WS}/interview`);

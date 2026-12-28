@@ -406,9 +406,16 @@ Deno.test({ name: "붙여넣기 한 번에 저장: 질의 수가 학생 수와 �
   const before = (await W(owner, "weeklySheet", cell)).json;
   const bad = await W(owner, "recordsPaste", { ...cell, field: "test", rows: ids.map((student_id, i) => ({ student_id, value: i === 11 ? 101 : 70 })) });
   eq([bad.status, bad.json.error], [400, "위클리테스트는 100점까지입니다."]);
-  eq((await W(owner, "weeklySheet", cell)).json, before, "아무것도 들어가지 않음");
+  // 값은 학생 번호로 맞춰 견주고(줄 차례에 기대지 않음), 줄 차례는 따로 본다
+  const byId = (j: J) => ({ ...j, records: Object.fromEntries((j.records as J[]).map((r) => [r.student_id, r])) }), order = (j: J) => (j.records as J[]).map((r) => r.student_id as string);
+  const still = (await W(owner, "weeklySheet", cell)).json;
+  eq(still.records.length, before.records.length);
+  eq(byId(still), byId(before), "아무것도 들어가지 않음");
+  eq([order(before), order(still)], [[...order(before)].sort(), [...order(before)].sort()], "기록 줄은 늘 학생 번호 차례");
   const got = (await W(owner, "recordsPaste", { ...cell, field: "act", rows: ids.map((student_id) => ({ student_id, value: 3 })) })).json;
-  eq(got, (await W(owner, "weeklySheet", cell)).json, "답 = 그 칸의 표");
+  const shown = (await W(owner, "weeklySheet", cell)).json;
+  eq(got.records.length, shown.records.length);
+  eq(byId(got), byId(shown), "답 = 그 칸의 표");
   // 같은 순간: 붙여넣기 둘 + 칸 저장(보던 값이 다르면 409) — 멈추지 않고(교착 없음) 마지막 값은 붙여넣기 하나의 값으로 모두 같음
   await race(["recordsPaste", "recordSave"], { statuses: [200, 200, 409], calls: [
     () => W(owner, "recordsPaste", { ...cell, field: "nt", rows: ids.map((student_id) => ({ student_id, value: 1 })) }),

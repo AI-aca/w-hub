@@ -102,12 +102,12 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
       <select aria-label=${lab("구분")} ?disabled=${!ed || lockedPre} data-gr=${i} data-gc=${1} @keydown=${mv(1)}
         title=${typeTitle}
         @change=${(e: Event) => editEntry(app, r, typePatch(v, (e.target as HTMLSelectElement).value as Type, fee))}>
-        ${typeOpts.map(([t, l]) => html`<option value=${t} ?selected=${v.type === t} ?disabled=${optOff(t) && v.type !== t}>${l}</option>`)}</select>`}</td>
+        ${typeOpts.map(([t, l]) => html`<option value=${t} .selected=${live(v.type === t)} ?disabled=${optOff(t) && v.type !== t}>${l}</option>`)}</select>`}</td>
     <td class=${cellCls(`inp ${miss === "course" ? "need" : ""}`, r, "e")}>${v.type === "diag" ? html`<span class="note" title="진단은 유형을 고르지 않습니다">진단은 없음</span>` : html`
       <select aria-label=${lab("유형")} ?disabled=${!ed || fixed} title=${fixed ? chain : ""} data-gr=${i} data-gc=${2} @keydown=${mv(2)}
         @change=${(e: Event) => editEntry(app, r, { course: ((e.target as HTMLSelectElement).value || null) as Course | null })}>
-        <option value="" ?selected=${!v.course}>유형 고르기</option>
-        ${COURSE_OPTS.map(([c, l]) => html`<option value=${c} ?selected=${v.course === c}>${l}</option>`)}</select>`}</td>
+        <option value="" .selected=${live(!v.course)}>유형 고르기</option>
+        ${COURSE_OPTS.map(([c, l]) => html`<option value=${c} .selected=${live(v.course === c)}>${l}</option>`)}</select>`}</td>
     <td class=${cellCls(`inp l ${miss === "student_name" ? "need" : ""}`, r, "e")}><div class="name-wrap"><div>
       <input aria-label=${lab("학생")} ?disabled=${!ed} data-gr=${i} data-gc=${3} list="daily-stu" placeholder=${miss === "student_name" ? "학생 이름" : ""} .value=${ds.v} @blur=${ds.blur}
         @keydown=${mv(3)} @input=${(e: Event) => { ds.input(e); const q = (e.target as HTMLInputElement).value.trim(); if (ed && q && !q.includes("·")) void loadHelp(q, app.redraw); }}
@@ -116,7 +116,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
     ${txt("school_name", 4, "학교")}
     <td class=${cellCls("inp", r, "e")}><select aria-label=${lab("학년")} ?disabled=${!ed} data-gr=${i} data-gc=${5} @keydown=${mv(5)}
       @change=${(e: Event) => { const g = (e.target as HTMLSelectElement).value; editEntry(app, r, { grade: g ? Number(g) : null }); }}>
-      <option value="" ?selected=${v.grade == null}>-</option>${[1, 2, 3, 4, 5, 6].map((g) => html`<option value=${String(g)} ?selected=${v.grade === g}>${g}학년</option>`)}</select></td>
+      <option value="" .selected=${live(v.grade == null)}>-</option>${[1, 2, 3, 4, 5, 6].map((g) => html`<option value=${String(g)} .selected=${live(v.grade === g)}>${g}학년</option>`)}</select></td>
     ${txt("class_name", 6, "학급", nothing, "daily-cls")}
     <td class=${cellCls(`inp amt ${amountBad ? "need" : ""}`, r, "e")} title=${feeName(v.type)}>
       <input aria-label=${lab(feeName(v.type))} inputmode="numeric" list=${v.type === "diag" ? nothing : "daily-amt"} ?disabled=${!ed || v.type === "pre"} data-gr=${i} data-gc=${7}
@@ -163,7 +163,7 @@ function expRow(app: App, r: XRow, i: number, ed: boolean): TemplateResult {
   return html`<tr data-row=${r.key}>
     <td class=${cellCls("inp", r, "x")}><select aria-label=${`비용 ${i + 1}번째 줄 구분`} ?disabled=${!ed} data-gr=${g} data-gc=${1} @keydown=${mv(1)}
       @change=${(e: Event) => editExpense(app, r, { method: (e.target as HTMLSelectElement).value })}>
-      ${opts.map((m) => html`<option value=${m} ?selected=${v.method === m}>${m}</option>`)}</select></td>
+      ${opts.map((m) => html`<option value=${m} .selected=${live(v.method === m)}>${m}</option>`)}</select></td>
     <td class=${cellCls(`inp amt ${miss === "amount" || miss === "zero" ? "need" : ""}`, r, "x")}><input aria-label=${`비용 ${i + 1}번째 줄 금액`} inputmode="numeric" ?disabled=${!ed} data-gr=${g} data-gc=${2}
       placeholder=${v.amount == null ? "금액을 넣으세요" : ""} .value=${da.v} @input=${da.input} @blur=${da.blur} @keydown=${mv(2)}
       @change=${(e: Event) => { const el = e.target as HTMLInputElement, n = num(el.value); if (Number.isNaN(n)) { el.value = money(v.amount); toast("금액은 숫자(원 단위)로 넣으세요.", "bad"); return; } editExpense(app, r, { amount: n }); }}></td>

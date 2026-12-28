@@ -111,8 +111,8 @@ function cell(app: App, r: Run, q: Question, i: number, f: QField, ro: boolean):
     const opts = code === "unit" ? unitOptions(base, r.level, r.grade, r.school_year, "") : base;
     const out = !!v && !opts.includes(v);
     return html`<td class="inp sel3 l ${f === "unit" ? "ai-unit" : "ai-fit"} ${out ? "ai-out" : ""}"><select aria-label=${lab} ?disabled=${ro} title=${out ? "선택 목록에 없는 값입니다. 목록에서 고르세요." : v}
-      @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}><option value="" ?selected=${!v}></option>
-      ${out ? html`<option selected>${v}</option>` : nothing}${opts.map((o) => html`<option ?selected=${o === v}>${o}</option>`)}</select></td>`;
+      @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}><option value="" .selected=${live(!v)}></option>
+      ${out ? html`<option .selected=${live(true)}>${v}</option>` : nothing}${opts.map((o) => html`<option .selected=${live(o === v)}>${o}</option>`)}</select></td>`;
   }
   // 쓰는 중에도 초안 사본에 바로 적는다(앞 저장 뒤 다시 받기가 끝나 화면을 다시 그려도 live 가 쓰던 글을 되돌리지 않게) — 저장은 칸을 벗어날 때
   return html`<td class="inp ${f === "no" ? "q-no" : "l"}"><input aria-label=${lab} ?disabled=${ro} .value=${live(v)} @input=${(e: Event) => { q[f] = (e.target as HTMLInputElement).value; }}
@@ -183,7 +183,7 @@ function rotateCard(app: App, ed: boolean): TemplateResult {
         : u ? html`<img src=${u} alt=${`${p.seq}쪽`} style=${`transform:rotate(${d}deg)`} @error=${() => noPic(p.page_key)}>` : html`<span class="note">불러오는 중…</span>`}</div>
         <figcaption>${p.seq}쪽${p.rotate_cw === null ? html` <span class="chip bad">AI 가 방향을 정하지 못함</span>` : nothing}
         <select aria-label=${`${p.seq}쪽 돌릴 각도`} ?disabled=${!ed || busy} @change=${(e: Event) => { AIS.rotPick[p.page_key] = Number((e.target as HTMLSelectElement).value) as Deg; app.redraw(); }}>
-          ${DEGS.map((x) => html`<option value=${x} ?selected=${x === d}>${x ? `시계 방향 ${x}°` : "그대로"}</option>`)}</select></figcaption></figure>`; })}</div>
+          ${DEGS.map((x) => html`<option value=${x} .selected=${live(x === d)}>${x ? `시계 방향 ${x}°` : "그대로"}</option>`)}</select></figcaption></figure>`; })}</div>
     ${ed ? html`<div class="an-tools" style="margin-top:8px"><button class="btn pri" ?disabled=${busy} @click=${() => void rotateUp(app, id)}>${busy ? "돌린 그림 올리는 중…" : "이 방향으로 읽기"}</button></div>` : nothing}</div></div>`;
 }
 /** 범주 칸(일반/교과·신경향·융합 — AI 값이 처음 값, 확정 때 저장) */
@@ -191,7 +191,7 @@ function catCell(app: App, d: Draft, i: number, ro: boolean): TemplateResult {
   const v = d.cats?.[i] ?? "";
   return html`<td class="inp sel3 l ai-fit"><select aria-label=${`${i + 1}번째 줄 범주`} ?disabled=${ro} @change=${(e: Event) => {
     d.cats ??= d.questions.map(() => ""); d.cats[i] = (e.target as HTMLSelectElement).value; saveDraft(app); }}>
-    <option value="" ?selected=${!v}></option>${CATS.map((c) => html`<option ?selected=${c === v}>${c}</option>`)}</select></td>`;
+    <option value="" .selected=${live(!v)}></option>${CATS.map((c) => html`<option .selected=${live(c === v)}>${c}</option>`)}</select></td>`;
 }
 /** 줄 삭제: 한 번 묻는다(되돌리기 없음 — 검수 Rv267Km6). AI 문항 id 도 같이 뺀다 */
 async function delRow(app: App, d: Draft, i: number): Promise<void> {
