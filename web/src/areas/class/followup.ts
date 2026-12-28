@@ -9,7 +9,7 @@ import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type App, can } from "../../shell/app";
 import { track } from "./busy";
 import { otherOk } from "./own_ask";
-import { S, subjName, today } from "./state";
+import { hereAt, S, subjName, today } from "./state";
 
 export interface Fu {
   id: number; student_id: string; class_id: number | null; subject_id: number | null; staff_id: string | null; staff_name: string;
@@ -114,11 +114,11 @@ export function openFu(app: App, o: FormOpt, done: () => void): void {
     if (st.busy) return;
     if (!f.on_date || !f.body.trim()) { document.querySelector<HTMLInputElement>("dialog[open] .fu-body")?.focus(); toast("날짜와 내용을 넣어 주세요.", "bad"); return; }
     if (L.stop()) return;
-    const ok = otherOk(app, "scores_weekly", o.class_id);
+    const at = hereAt(), ok = otherOk(app, "scores_weekly", o.class_id);
     if (ok !== true && (!await ok || st.busy)) return; // 묻는 사이 한 번 더 누른 저장은 하나로
     st.busy = true; redraw();
     try {
-      const body = { term_id: S.termId, student_id: o.student_id, subject_id: o.subject_id, staff_id: f.staff_id || null,
+      const body = { term_id: at.term, student_id: o.student_id, subject_id: o.subject_id, staff_id: f.staff_id || null,
         on_date: f.on_date, kind: f.kind, body: f.body.trim(), alert_key: o.alert_key ?? null };
       const r = await track(api<{ id: number }>("followupSave", { ...body, client_key: KEYS.of(body) }));
       fresh = Number(r.id) || 0;

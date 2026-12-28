@@ -34,7 +34,7 @@ import { admTable, goodNone, hasK, kName, type KP, kpiCls, kRounds, kSeg, mockTa
 import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { E, extraLate, extraOk, extraReady, linesOf, loadExtra, type PlanF, planOf } from "./report_extra";
+import { E, extraAgain, extraLate, extraOk, extraReady, linesOf, loadExtra, type PlanF, planOf } from "./report_extra";
 
 
 const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false, seq: 0 };
@@ -218,8 +218,8 @@ function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
     const body = reset ? "" : text;
     void cellSave({
       app, screen: "report", key, label: `${r.name} 리포트 ${kn} 총평`, raw: body, before: r.summary.saved ? r.summary.text : "",
-      put: async (from) => {
-        const x = await api<{ saved: boolean; body?: string; conflict?: boolean }>("reportTextSave", { term_id: S.termId, student_id: r.student_id, k, body, from: from ?? "" });
+      put: async (from, at) => {
+        const x = await api<{ saved: boolean; body?: string; conflict?: boolean }>("reportTextSave", { term_id: at.term, student_id: r.student_id, k, body, from: from ?? "" });
         if (x.conflict) return { conflict: x.body ?? "" };
         weeklyDirty.n++; // 다시 불러와 '저장된 총평' 표시와 문안을 서버 값으로
         { const t = x.body ?? body; r.summary.text = t || r.summary.auto; r.summary.saved = !!t; redraw?.(); } // 옆 창은 연 때의 리포트를 쥐고 있어 바로 고쳐 다시 그림
@@ -329,7 +329,9 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
 function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, redraw: () => void): TemplateResult {
   const auto = r.plan; E.sheet = redraw;
   const val = (line: number, f: PlanF) => E.plans.find((p) => p.student_id === r.student_id && p.line === line)?.[f] ?? "";
+  const mine = `${S.termId}:${k}`; // 이 창을 연 학기 · 차수
   const put = (line: number, f: PlanF, v: string) => {
+    if (E.key !== mine) return; // 다른 학기 · 차수로 옮긴 뒤 끝난 저장이 그쪽 계획에 섞이지 않게
     const cur = E.plans.find((p) => p.student_id === r.student_id && p.line === line);
     if (cur) cur[f] = v; else E.plans.push({ student_id: r.student_id, line, title: "", academy: "", home: "", goal: "", ver: 0, [f]: v });
     E.plans = E.plans.filter((p) => p.title || p.academy || p.home || p.goal); E.sheet?.(); // 닫은 창의 저장이 늦게 끝나도 지금 열린 창에 보이게
@@ -338,8 +340,8 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
   const keyOf = (line: number, f: PlanF) => `rplan:${S.termId}:${r.student_id}:${k}:${line}:${f}`;
   const save = (line: number, f: PlanF, label: string, v: string, before: string) => void cellSave({
     app, screen: "report", key: keyOf(line, f), label: `${r.name} 실행 계획 ${line} ${label}`, raw: v, before,
-    put: async (from) => {
-      const x = await api<{ conflict?: boolean; value: unknown }>("reportPlanSave", { term_id: S.termId, student_id: r.student_id, k, line, field: f, value: v, from: String(from ?? "") });
+    put: async (from, at) => {
+      const x = await api<{ conflict?: boolean; value: unknown }>("reportPlanSave", { term_id: at.term, student_id: r.student_id, k, line, field: f, value: v, from: String(from ?? "") });
       if (x.conflict) return { conflict: x.value };
       put(line, f, String(x.value ?? "")); redraw(); app.redraw();
       return { value: x.value };
@@ -347,7 +349,7 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
     show: (x) => String(x ?? "") || "(빈칸)",
     set: (x) => { put(line, f, String(x ?? "")); redraw(); },
     ok: () => { T.done(keyOf(line, f), v); redraw(); },
-    keep: true, drop: () => { T.done(keyOf(line, f), v); redraw(); },
+    keep: true, drop: () => { T.done(keyOf(line, f), v); redraw(); }, again: (at) => extraAgain(app, at.term),
   }).then(redraw);
   const hd = html`<h3 style="margin:var(--sp-5) 0 var(--sp-2)">실행 계획</h3>`;
   if (!extraOk(k)) return html`${hd}${E.err ? failHere(E.err, () => { void extraReady(app, k).then(redraw); redraw(); }) : html`<div class="loading">불러오는 중…</div>`}`;

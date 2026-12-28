@@ -89,8 +89,8 @@ function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop
   const value = f === "class_id" ? (raw ? Number(raw) : null) : f === "homeroom_staff_id" ? (raw || null) : f === "status" || f === "note" || f === "prev_class" ? raw : raw.trim() === "" ? null : Number(raw);
   void cellSave({
     app, screen: "roster", key: qk(r, f), label: `${nameOf(r)} ${F_KO[f]}`, raw, before: valOf(r, f),
-    put: async (from) => {
-      const x = await api<RosterResp>("rosterSave", { course_id: S.courseId, student_id: r.student_id, field: f, value, from });
+    put: async (from, at) => {
+      const x = await api<RosterResp>("rosterSave", { course_id: at.course, student_id: r.student_id, field: f, value, from });
       r.ver = x.ver; r.scores = x.scores;
       if (x.conflict) return { conflict: x.value };
       setVal(r, f, x.value);
@@ -98,6 +98,7 @@ function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop
     },
     show: (v) => show(f, v), set: (v) => setVal(r, f, v),
     ok: done?.ok, drop: done?.drop, keep: f === "note" || f === "prev_class", check: f === "note" ? noteBad : undefined,
+    again: (at) => { if (at.course === S.rosterCourse) void loadRoster(app, at.course); },
   });
 }
 const keep = (r: Enr, f: F) => {

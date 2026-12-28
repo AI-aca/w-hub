@@ -109,6 +109,12 @@ function draw(): void {
   }
   queueMicrotask(draw);
 }
+/** 다른 화면을 그리기 바로 앞: 본문에서 쓰던 글 칸을 떠나게 해, 그 저장이 앞 화면의 것(과정 · 학기 · 시험)으로 나가게 한다(틀110).
+ *  뒤로 가기는 칸을 떠나지 않은 채 옮긴다 — 두면 칸이 지워지면서 저장이 불리는데 그때는 화면 값이 이미 새 과정이다 */
+function leaveCell(): void {
+  const el = document.activeElement;
+  if (el instanceof HTMLElement && el.closest("main") && el.matches("textarea, input:not([type=checkbox], [type=radio])")) el.blur();
+}
 function drawNow(): void {
   if (!app) return;
   const r = parseRoute();
@@ -142,6 +148,7 @@ function drawNow(): void {
   // 다른 화면으로 가면 쪽 굴림을 맨 위로: 좁은 화면은 main 전체가 굴러가고 main 은 화면을 바꿔도 그대로 남는다(항목 117 총괄 051252 고침 7). 조건(주소 뒤 값)만 바뀌면 그대로
   const moved = r.ws !== app.ws || r.menu !== app.route.menu || r.parts.join("/") !== app.route.parts.join("/");
   if (moved) countMove([r.ws, ...(one ? ["학생", r.parts[0]] : [r.menu, ...r.parts])].join("/")); // 받아 둔 목록을 다시 볼 때 낡았는지(shell/fresh.ts)
+  if (moved) leaveCell();
   app.ws = r.ws; app.route = r; setCurrentWs(r.ws);
   document.body.classList.toggle("yonsei", r.ws === "yonsei");
   applyIcon(r.ws);

@@ -18,7 +18,7 @@ import { saveErr } from "./log";
 import { className, classes, S, staffName, subjName } from "./state";
 import { kidView } from "./kid_name";
 import { type PRead, readPaste } from "./week_paste";
-import { AREA, BLOCKED, BOX_SEL, D, fresh, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
+import { AREA, BLOCKED, BOX_SEL, D, fresh, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
 
 // ---- 항목별 ----
 export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
@@ -39,7 +39,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
       body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${ns.map((no, j) => {
         if (!r.member[j]) return html`${off}${off}`;
         const v = r.values[j] as number | null, s = r.states?.[j] ?? "응시", before = { score: v, state: s };
-        const ks = qKey("rev", no, p.cls, r.student.id, "score"), kt = qKey("rev", no, p.cls, r.student.id, "state"), saved = savedVal(ks, v == null ? "" : String(v));
+        const ks = qKey("rev", revAt(p.sub, no), p.cls, r.student.id, "score"), kt = qKey("rev", revAt(p.sub, no), p.cls, r.student.id, "state"), saved = savedVal(ks, v == null ? "" : String(v));
         const dis = !ed || r.paused[j];
         return html`<td class="c"><input class="cin" type="number" min="0" max="100" step="0.1" inputmode="decimal" style=${numStyle(ks, dis)} ?disabled=${dis}
             .value=${live(held(ks) ? RQ.get(ks)!.raw : D.value(ks, saved))} @input=${D.input(ks)} @blur=${D.blur(ks, saved)} aria-label=${`${who(r.student)} 복습 ${no}차 점수`}

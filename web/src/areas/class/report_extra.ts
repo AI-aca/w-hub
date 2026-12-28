@@ -27,6 +27,8 @@ async function getExtra(app: App, k: number, again = false): Promise<void> {
 export const extraOk = (k: number) => E.ok && E.key === `${S.termId}:${k}`;
 /** 그릴 때마다: 저장이 다 끝났으면 늦은 답을 한 번 더 받는다(저장이 끝나면 화면이 다시 그려진다) */
 export const extraLate = (app: App, k: number): void => { if (extraOk(k) && E.late && !E.busy && !saving()) E.wait = getExtra(app, k, true); };
+/** 그 학기의 것을 보고 있으면 보이던 것을 둔 채 다시 받는다(학기를 옮긴 사이 끝난 저장 — log.ts again) */
+export const extraAgain = (app: App, term: number): void => { if (term === S.termId && E.key.startsWith(`${term}:`)) E.wait = getExtra(app, Number(E.key.split(":")[1]), true); };
 /** 계획 · 보낸 날이 올 때까지 기다린다(받는 중이면 그것을, 못 받았으면 다시). 고치기 창과 인쇄가 빈 계획으로 그려지지 않게(저장 걷기 12-23) */
 export async function extraReady(app: App, k: number): Promise<boolean> {
   if (!extraOk(k)) await (E.key === `${S.termId}:${k}` && !E.err ? E.wait : loadExtra(app, k));

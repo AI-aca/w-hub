@@ -41,6 +41,19 @@ export const S = {
   busy: false,
 };
 
+/** 칸을 고친 때의 과정 · 학기. 저장은 늘 이것으로 보낸다(틀110): 앞 저장이나 연결을 기다리는 사이 과정 · 학기를 바꾸면 S 는 이미 바꾼 쪽이라,
+ *  보내는 때에 S 를 읽으면 쓴 글이 바꾼 쪽에 저장되고 원래 쪽에서는 없어진다. n = 그때까지 학기를 옮긴 수(갔다가 돌아왔는지) */
+export interface At { course: number; term: number; n: number }
+export const moves = { n: 0 };
+/** 고친 그 순간(change · 단추)에 부른다. 기다린(await) 뒤나 put · call 안에서 부르지 않는다 — 저장소 검사 save-at-check 가 막는다 */
+export const hereAt = (): At => ({ course: S.courseId, term: S.termId, n: moves.n });
+/** 그 과정 · 학기를 지금 보고 있지 않으면 알림 · 충돌 창에 붙일 이름('가상 여름학기 · '), 보고 있으면 빈 글 */
+export const atName = (at: At): string => {
+  const c = at.course === S.courseId ? "" : S.meta?.courses.find((x) => x.id === at.course)?.name ?? "";
+  const t = at.term === S.termId ? "" : S.meta?.terms.find((x) => x.id === at.term)?.name ?? "";
+  return [c, t].filter(Boolean).map((x) => `${x} · `).join("");
+};
+
 export function reset(ws: string): void {
   Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, termErr: "", rosterErr: "", same: {} });
 }

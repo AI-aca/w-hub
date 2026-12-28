@@ -18,7 +18,8 @@ import { type App, can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
-import { areaOn, classes, className, dupName, type Enr, loadRoster, S } from "./state";
+import { areaOn, classes, className, dupName, type At, type Enr, hereAt, loadRoster, S } from "./state";
+import { extraAgain } from "./report_extra";
 import { kidView } from "./kid_name";
 import { classCond, setupGo } from "./cond";
 import { viewTabs } from "./inner";
@@ -70,21 +71,24 @@ const done = (s: Sub) => SYL.every(([f]) => s[f].trim() !== "");
 const seoulDay = (at: string): string => { const d = new Date(at); return Number.isNaN(d.getTime()) ? at.slice(0, 10) : kstDay(d); };
 
 /** 칸 하나 저장(공용 칸 길: 연결 끊김 보관 · 충돌 창 · 저장 표시). screen = 저장 표시를 보일 화면의 saveView 키(설정의 안내장 글 = setup, 시간표의 운영 원칙 = timetable, 수업 현황의 작년과 달라지는 점 = overview) */
-function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "overview"; key: string; label: string; before: string; value: string; call: (from: string) => Promise<{ conflict?: boolean; value: unknown; ver: number }>; set: (v: string) => void; /** 고르기 · 날짜 칸: 거절되면 앞 값으로(글 칸은 쓴 글을 남긴다 — 틀75) */ pick?: boolean; check?: (raw: string) => string; /** 보내기 전에 물을 것(맡지 않은 반 — own_ask.ts) */ gate?: true | Promise<boolean> }): void {
+function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "overview"; key: string; label: string; before: string; value: string; call: (from: string, at: At) => Promise<{ conflict?: boolean; value: unknown; ver: number }>; set: (v: string) => void; /** 고르기 · 날짜 칸: 거절되면 앞 값으로(글 칸은 쓴 글을 남긴다 — 틀75) */ pick?: boolean; check?: (raw: string) => string; /** 보내기 전에 물을 것(맡지 않은 반 — own_ask.ts) */ gate?: true | Promise<boolean> }): void {
+  const at = hereAt(); // 묻는 창(gate)을 기다리기 전에
   D.sending(o.key);
   gated(app, o.key, o.value, o.gate, () => void cellSave({
-    app, screen: o.screen ?? "plan", key: o.key, label: o.label, raw: o.value, before: o.before,
-    put: async (from) => {
-      const r = await o.call(String(from ?? ""));
+    app, at, screen: o.screen ?? "plan", key: o.key, label: o.label, raw: o.value, before: o.before,
+    put: async (from, at) => {
+      const r = await o.call(String(from ?? ""), at);
       if (r.conflict) return { conflict: r.value };
       o.set(String(r.value ?? ""));
       return { value: r.value };
     },
     show: (v) => String(v ?? "") || "(빈칸)",
     set: (v) => o.set(String(v ?? "")),
-    ok: () => D.saved(o.key, o.value), drop: (sent) => D.drop(o.key, sent), keep: !o.pick, check: o.check,
+    ok: () => D.saved(o.key, o.value), drop: (sent) => D.drop(o.key, sent), keep: !o.pick, check: o.check, again: (x) => again(app, x),
   }));
 }
+/** 학기를 옮긴 사이 끝난 저장(log.ts again): 이 과정을 보고 있으면 계획서 · 안내장 글과 발송 기록을 다시 받는다 */
+function again(app: App, at: At): void { if (at.course === S.courseId && Y.term === S.termId) void load(app); extraAgain(app, at.term); }
 /** 물을 것이 있으면 답을 듣고 저장한다. [취소]면 칸을 저장된 값으로 되돌린다 */
 function gated(app: App, key: string, raw: string, gate: true | Promise<boolean> | undefined, go1: () => void): void {
   if (gate === undefined || gate === true) return go1();
@@ -121,7 +125,7 @@ export function syllabusMain(app: App): TemplateResult {
     <div class="form">${SYL.map(([f, label, rec]) => textCell({
       key: `syl:${S.termId}:${s.id}:${f}`, label, saved: s[f], rec, edit: s.can,
       save: (v, before) => saveCell(app, { key: `syl:${S.termId}:${s.id}:${f}`, label: `${s.name} ${label}`, before, value: v,
-        call: (from) => api("syllabusSave", { term_id: S.termId, subject_id: s.id, field: f, value: v, from }), set: (x) => { s[f] = x; } }),
+        call: (from, at) => api("syllabusSave", { term_id: at.term, subject_id: s.id, field: f, value: v, from }), set: (x) => { s[f] = x; } }),
     }))}</div>
     <div class="note" style="margin-top:var(--sp-2)">${s.updated_at ? `저장 ${seoulDay(String(s.updated_at))} · ${s.updated_name || "-"}` : "아직 쓰지 않음"}</div>
   </section>`;
@@ -242,8 +246,8 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   const gateOf = (sid: string) => otherOk(app, "class", rows.find((r) => r.student_id === sid)?.class_id); // 맡지 않은 반이면 넣기 전에 묻는다(항목 211)
   const save = (sid: string, name: string, f: "sent_on" | "note", v: string, before: string) => saveCell(app, { gate: gateOf(sid),
     key: `send:${S.termId}:${o.kind}:${o.k}:${sid}:${f}`, pick: f === "sent_on", label: `${name} ${f === "sent_on" ? "보낸 날" : "메모"}`, before, value: v,
-    call: async (from) => {
-      const r = await api<{ conflict?: boolean; value: unknown; ver: number; sent_by?: string }>("sendSave", { term_id: S.termId, student_id: sid, kind: o.kind, k: o.k, field: f, value: v, from });
+    call: async (from, at) => {
+      const r = await api<{ conflict?: boolean; value: unknown; ver: number; sent_by?: string }>("sendSave", { term_id: at.term, student_id: sid, kind: o.kind, k: o.k, field: f, value: v, from });
       if (!r.conflict && f === "sent_on") put(sid, { sent_by: r.sent_by ?? "" });
       return r;
     },
@@ -252,15 +256,16 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   /** 안내 문구 저장. v null = 자동 문구로 되돌리기. from 도 null 이면 '자동이던 줄' — 그사이 다른 분이 고쳤으면 서버가 알려 묻는다 */
   const saveGuide = (sid: string, name: string, v: string | null, before: string | null, auto: string) => {
     const key = `send:${S.termId}:${o.kind}:${o.k}:${sid}:guide`, raw = v ?? auto, set = (x: unknown) => put(sid, { guide: x == null ? null : String(x) });
+    const at = hereAt();
     D.sending(key);
-    gated(app, key, raw, gateOf(sid), () => void cellSave({ app, screen: "plan", key, label: `${name} 안내 문구`, raw, before,
-      put: async (from) => {
-        const r = await api<{ conflict?: boolean; value: string | null }>("sendSave", { term_id: S.termId, student_id: sid, kind: o.kind, k: o.k, field: "guide", value: v, from });
+    gated(app, key, raw, gateOf(sid), () => void cellSave({ app, at, screen: "plan", key, label: `${name} 안내 문구`, raw, before,
+      put: async (from, at) => {
+        const r = await api<{ conflict?: boolean; value: string | null }>("sendSave", { term_id: at.term, student_id: sid, kind: o.kind, k: o.k, field: "guide", value: v, from });
         if (r.conflict) return { conflict: r.value };
         set(r.value);
         return { value: r.value };
       },
-      show: (x) => (x == null ? `(자동 문구) ${auto}` : String(x) || "(빈칸)"), set, ok: () => D.saved(key, raw), drop: (sent) => D.drop(key, sent), keep: v !== null }));
+      show: (x) => (x == null ? `(자동 문구) ${auto}` : String(x) || "(빈칸)"), set, ok: () => D.saved(key, raw), drop: (sent) => D.drop(key, sent), keep: v !== null, again: (x) => again(app, x) }));
   };
   const sent = rows.filter((r) => sendOf(r.student_id)?.sent_on).length;
   void sent;
@@ -297,7 +302,7 @@ export function courseTextCard(app: App, p: CoursePart, title: string, hint: str
   return html`<section class="card" data-testid=${`text-${p}`} style="margin-top:var(--sp-4)"><div class="ch"><h3>${title}</h3><span class="note">${hint}</span></div><div class="cb">
     ${d.admin ? html`<div class="form">${textCell({ key, label: title, saved: body, edit: true, bare: true,
       save: (v, before) => saveCell(app, { screen, key, label: title, before, value: v,
-        call: (from) => api("letterTextSave", { course_id: S.courseId, part: p, value: v, from }), set: (x) => { d.texts[p] = { body: x, ver: d.texts[p]?.ver ?? 0 }; } }) })}</div>`
+        call: (from, at) => api("letterTextSave", { course_id: at.course, part: p, value: v, from }), set: (x) => { d.texts[p] = { body: x, ver: d.texts[p]?.ver ?? 0 }; } }) })}</div>`
       : html`<p style="white-space:pre-wrap;margin:0">${body}</p>`}</div></section>`;
 }
 
@@ -310,7 +315,7 @@ export function letterTextsCard(app: App): TemplateResult {
     ${!d ? (Y.err ? failHere(Y.err, () => { Y.term = 0; Y.err = ""; void load(app); }) : html`<div class="loading">불러오는 중…</div>`) : html`<div class="form">
       ${(Object.keys(PART_KO) as Part[]).map((p) => textCell({ key: `letter:${S.courseId}:${p}`, label: PART_KO[p], saved: d.texts[p].body, edit: d.admin,
         save: (v, before) => saveCell(app, { screen: "setup", key: `letter:${S.courseId}:${p}`, label: `안내장 ${PART_KO[p]}`, before, value: v,
-          call: (from) => api("letterTextSave", { course_id: S.courseId, part: p, value: v, from }), set: (x) => { d.texts[p].body = x; } }) }))}
+          call: (from, at) => api("letterTextSave", { course_id: at.course, part: p, value: v, from }), set: (x) => { d.texts[p].body = x; } }) }))}
     </div><p class="note">비워 둔 칸은 인쇄한 안내장에 나오지 않습니다.</p>`}
   </div></div>`;
 }
@@ -322,7 +327,7 @@ export function guideTextsCard(app: App): TemplateResult | typeof nothing {
   const cell = (part: "course" | "term", label: string) => {
     const key = `guide:${part === "course" ? S.courseId : `t${S.termId}`}`;
     return textCell({ key, label, saved: d.guide[part], edit: d.admin, save: (v, before) => saveCell(app, { screen: "setup", key, check: guideBad, label: `안내 문구 ${label}`, before, value: v,
-      call: (from) => api("guideTextSave", { course_id: S.courseId, term_id: part === "term" ? S.termId : null, value: v, from }), set: (x) => { d.guide[part] = x; } }) });
+      call: (from, at) => api("guideTextSave", { course_id: at.course, term_id: part === "term" ? at.term : null, value: v, from }), set: (x) => { d.guide[part] = x; } }) });
   };
   return html`<div class="card" data-testid="guide-texts"><div class="ch"><h3>리포트 안내 문구 틀</h3><span class="note">학생 리포트 › 발송 기록의 안내 문구가 이 글로 채워집니다. 직접 고친 줄은 바뀌지 않습니다.</span></div><div class="cb">
     <div class="form">${cell("course", "과정 틀")}${cell("term", "이 학기만 따로(비우면 과정 틀)")}</div>
