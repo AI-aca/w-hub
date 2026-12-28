@@ -18,11 +18,20 @@
 /* 리포트 발송 기록(칸 일곱): 좁은 화면에서도 안내 문구까지 한 화면에 — 칸 여백을 줄이고, 그래도 넘치면 상자 안에서 옆으로 민다 */
 .snd-guide{min-width:220px}
 .snd-rep table.t :is(th,td){padding-left:var(--sp-2);padding-right:var(--sp-2)}
+.snd-guide textarea{width:0;min-width:100%} /* 글 칸의 처음 폭(스무 글자)이 칸을 넓히지 않게 */
 .snd-gh{width:40%}
+.snd-tel{display:flex;gap:var(--sp-2);align-items:center;justify-content:center;white-space:nowrap}
+.sel.snd-memo{width:120px}
 .snd-own{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-2)}
 @media screen and (max-width:1599px){
   .snd-guide{min-width:140px}
   .snd-rep>.tbox{overflow-x:auto;max-width:100%}
+}
+/* 1280 안팎: 글꼴이 넓은 컴퓨터(글자 폭이 약 1할 더 넓음)에서도 [문구 복사]까지 들어오게 연락처는 번호 아래에 [복사], 메모 · 안내 문구는 조금 좁게 */
+@media screen and (max-width:1399px){
+  .snd-tel{flex-direction:column;gap:var(--sp-1)}
+  .sel.snd-memo{width:88px}
+  .snd-guide{min-width:128px}
 }
 .snd-prev{margin-top:var(--sp-3);padding:var(--sp-3);background:var(--brand-tint);border-radius:var(--r-m)}
 .snd-prev p{margin:var(--sp-2) 0 0;white-space:pre-wrap}
