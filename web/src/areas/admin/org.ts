@@ -3,6 +3,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { stillLong } from "../../shared/ui/lenguard";
 import { failHere } from "../../shared/ui/net";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
@@ -47,7 +48,7 @@ async function quickStaff(app: App): Promise<void> {
   } catch (e) { toast(errMsg(e), "bad"); }
   Q.busy = false; app.redraw();
 }
-const quickRow = (app: App): TemplateResult => html`<form style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px" @submit=${(e: Event) => { e.preventDefault(); void quickStaff(app); }}>
+const quickRow = (app: App): TemplateResult => html`<form style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px" @submit=${(e: Event) => { e.preventDefault(); if (!stillLong((e.currentTarget as HTMLElement).querySelector("input"))) void quickStaff(app); }}>
     <input aria-label="추가할 선생님 이름" placeholder="선생님 이름" data-max="40" style="flex:0 1 220px;min-width:0;margin:0" ?readonly=${Q.busy} .value=${live(Q.name)} @input=${(e: Event) => { Q.name = (e.target as HTMLInputElement).value; }}>
     <button class="btn" type="submit" data-act="staff-quick" ?disabled=${Q.busy}>이름만으로 바로 추가</button></form>`;
 

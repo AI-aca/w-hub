@@ -185,6 +185,16 @@
 /* ---------- 3) 입력·통계·목록 화면 ---------- */
 .an-tools{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-2)}
 .an-tools .sp{flex:1}
+/* 문항 입력 머리(저장 표시 자리를 늘 비워 둠): 1599 아래에서는 단추 사이를 8px 로 — 12px 이면 글꼴이 넓을 때(리눅스 CI 1366) 단추가 둘째 줄로 꺾여 조건 줄이 132 → 180 으로 내려감. 표시와 첫 단추 사이는 다른 화면과 같은 12px */
+@media (min-width:768px) and (max-width:1599px){
+  .head:has(+.content.ana) .hrow:has(>.hsave):has(>.hacts){column-gap:var(--sp-2)}
+  .head:has(+.content.ana) .hrow:has(>.hacts)>.sp{margin-left:calc(var(--sp-2)*-1)}
+  .head:has(+.content.ana) .hrow:has(>.hacts)>.hsave{margin-right:var(--sp-1)}
+}
+@media (min-width:768px) and (max-width:1399px){ /* 1280 은 8px 이면 2px 이 모자람 */
+  .head:has(+.content.ana) .hrow:has(>.hsave):has(>.hacts){column-gap:var(--sp-dense)}
+  .head:has(+.content.ana) .hrow:has(>.hacts)>.hsave{margin-right:var(--sp-dense)}
+}
 .an-text{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--sp-3)}
 .an-text .full{grid-column:1 / -1}
 .an-up{font-size:var(--fs-m)} /* 엑셀로 올리기 미리보기 창 본문(upload.ts) */

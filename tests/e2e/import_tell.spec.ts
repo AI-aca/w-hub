@@ -123,6 +123,34 @@ test.describe("화면", () => {
     await expect(box).toContainText("넣음:");
   });
 
+  test("모의고사(틀108): 소수 둘째 자리 아래를 반올림한 점수를 수로 알리고 어느 학생 · 과목 · 문항인지 펼쳐 봄 — 가져오기는 막지 않음", async ({ page }) => {
+    const c = S.weiz.name as string;
+    // 끝자리만 다른 컴퓨터 소수(0.30000000000000004 · 4.000000000000001)는 반올림한 점수로 세지 않는다
+    const file = (one: number[], two: number[]) => Buffer.from(xlsxBytes(toolSheets({ year: 2029, round: 1, title: "가상 반올림", items: { math: [{ no: "1", area: "대수", max: 10 }, { no: "2", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] }, cutoffs: [],
+      rows: [{ name: "가상알림하나", center: c, m: one.slice(0, 2), s: one.slice(2) }, { name: "가상알림두리", center: c, m: two.slice(0, 2), s: two.slice(2) }], avg: { m: [7, 4], s: [4] } })));
+    await load(page, "/#/weiz/mock/0/manage");
+    const box = page.locator(".mk-imp"), near = page.getByTestId("mock-rounded"), d = page.getByRole("dialog", { name: "가져오기 실행" });
+    await page.getByLabel("가져올 엑셀 파일").setInputFiles({ name: "가상 소수.xlsx", mimeType: XLSX, buffer: file([7.25, 3.333333333333, 5.04], [6.5, 4.000000000000001, 0.1 + 0.2]) });
+    await expect(box).toContainText("명부 학생 2명");
+    await box.scrollIntoViewIfNeeded(); await shot(page, "모의_반올림");
+    await expect(near).toContainText("소수 둘째 자리 아래를 반올림한 점수 3개", { timeout: 5_000 });
+    await near.locator("summary").click(); await shot(page, "모의_반올림_펼침");
+    await expect(near.locator("div")).toHaveText([/^가상알림하나\(.+\) 수학 1번 7\.25 → 7\.3$/, /^가상알림하나\(.+\) 수학 2번 3\.333333333 → 3\.3$/, /^가상알림하나\(.+\) 과학 1번 5\.04 → 5$/]);
+    // 과목을 나누면 그 과목 것만
+    await box.getByLabel("과목", { exact: true }).selectOption("sci"); await expect(near).toContainText("반올림한 점수 1개");
+    await box.getByLabel("과목", { exact: true }).selectOption("both"); await expect(near).toContainText("반올림한 점수 3개");
+    await page.getByRole("button", { name: "가져오기 실행" }).click();
+    await expect(d).toContainText("소수 둘째 자리 아래를 반올림한 점수 3개"); await d.getByRole("button", { name: "가져오기", exact: true }).click();
+    await expect(box).toContainText("넣음:"); await expect(near, "넣은 뒤에도 남음").toContainText("반올림한 점수 3개");
+    const g = await apiCall(page.request, "mockGet", { id: ((await apiCall(page.request, "mockList", {}, S.T, "weiz")).rows as J[]).find((r) => r.school_year === 2029)!.id }, S.T, "weiz");
+    const of = (n: string) => { const t = (g.takers as J[]).find((x) => JSON.stringify(x).includes(n))!; return [...t.m, ...t.s]; };
+    expect([of("가상알림하나"), of("가상알림두리")], "보인 값 = 저장된 값").toEqual([[7.3, 3.3, 5], [6.5, 4, 0.3]]);
+    // 끝자리만 다른 값과 첫째 자리까지 적힌 값뿐이면 알림 없음
+    await page.getByRole("button", { name: "목록 비우기" }).click();
+    await page.getByLabel("가져올 엑셀 파일").setInputFiles({ name: "가상 한자리.xlsx", mimeType: XLSX, buffer: file([7.5, 5, 0.1 + 0.2], [6.5, 4.000000000000001, 4]) });
+    await expect(box).toContainText("덮어쓰기"); await expect(near).toHaveCount(0);
+  });
+
   for (const ws of ["yonsei", "weiz"]) test(`기출 엑셀 올리기(${ws === "weiz" ? "작업공간 A" : "작업공간 B"}): "2학년" 줄이 들어가고 · 빠지는 줄은 까닭과 함께 묻고 · 목록에 없는 값을 셈`, async ({ page }) => {
     await load(page, `/#/${ws}/naesin/qinput`);
     const ct = page.getByLabel("센터", { exact: true }); // 센터가 하나뿐인 작업공간에는 센터 고르기가 없음(없는 칸을 기다리면 시험이 멈춘다)

@@ -281,7 +281,7 @@ test("반 옮기기: 명단 반 고르기 → 같은 창(고른 반 · 오늘 ·
   await d.getByLabel("옮기기 메모").fill("가상 승급");
   await shot(page, "5옮기기_창");
   await d.getByRole("button", { name: "옮기기", exact: true }).click();
-  await expect(toasts(page)).toContainText(`${CLS[1]}(으)로 옮겼습니다.`);
+  await expect(toasts(page)).toContainText(`${CLS[1]}으로 옮겼습니다.`);
   await expect(d).toHaveCount(0);
   await expect(sel).toHaveValue(String(S.cls[1]));
   await shot(page, "5옮긴뒤_명단");

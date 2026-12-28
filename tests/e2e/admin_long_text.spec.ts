@@ -16,6 +16,7 @@ for (const [ws, nm] of [["weiz", "A"], ["yonsei", "B"]]) test(`선생님 이름�
   expect.soft((await c.inputValue()).length, "붙여넣은 이름이 다 남음").toBe(50);
   await expect.soft(page.locator("#toasts")).toContainText("40자까지입니다(지금 50자)", { timeout: 5_000 });
   await add.click(); await page.waitForTimeout(1_500); await shot(page, `추가누름_${nm}`);
+  await expect.soft(page.locator("#toasts .toast.bad:not(.out)"), "빨간 알림은 하나만(붙여넣을 때 것과 누를 때 것이 겹치지 않음)").toHaveCount(1);
   await expect(rows, "잘린 이름으로 추가되지 않음").toHaveCount(0); await expect(c).toHaveValue(LONG);
   await c.click(); await page.keyboard.press("Control+a"); await page.keyboard.insertText("가상긴이름선생"); await add.click();
   await expect(rows).toHaveCount(1); await expect(c).toHaveValue(""); await page.reload(); await expect(rows).toHaveCount(1);
