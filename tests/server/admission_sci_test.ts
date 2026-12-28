@@ -307,7 +307,7 @@ Deno.test({ name: "입학요강·기출: 올리기(비공개 저장소·서버�
   ok200(await W(T.ad, "admMatArchive", { id: a.id, archived: false }));
   eq([(await sql`select count(*)::int as n from admission.materials`)[0].n, store.files.has(`materials/${u.path}`)], [1, true], "아무것도 지우지 않음");
   const logs = await sql`select detail::text as d from core.audit_log where action like '입시 자료%'`;
-  eq([logs.length, logs.some((x) => /가상|입학요강/.test(x.d))], [4, false], "기록에 파일 이름 없음(번호만)");
+  eq([logs.length, logs.some((x) => /가상|입학요강/.test(x.d))], [5, false], "기록에 파일 이름 없음(번호만)");
 }});
 
 Deno.test({ name: "설정: 학교별 자소서 문항(학교 하나씩·세부 항목·덮어쓰기 막음·같은 학교×학년도 막음·항목명 겹침 막음·지우기) · 목록의 지원학교 고르기에 쓰임", ...opts, fn: async () => {
