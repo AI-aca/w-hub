@@ -10,7 +10,6 @@ import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { guardLeave } from "../../shared/ui/dialog";
 import { failHere } from "../../shared/ui/net";
-import { stuName } from "../../shared/ui/stuname";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
@@ -22,6 +21,7 @@ import { f1 } from "./evaltext";
 import { saveOnce, saveView } from "./log";
 import { rankGroups } from "./rank";
 import { classes, className, dupName, S, subjects, type Term } from "./state";
+import { kidView } from "./kid_name";
 import { SEL_FIT } from "./syllabus";
 import { BOX_SEL } from "./week_state";
 
@@ -42,6 +42,7 @@ guardLeave({
 });
 
 const nameOf = (r: Row) => dupName({ ...r.student, student_id: r.student.id });
+const kidOf = (r: Row, to?: string | null) => kidView({ ...r.student, student_id: r.student.id }, to);
 const saved = (r: Row): Plan => ({ cls: r.next_class, paused: r.next_paused });
 const planOf = (r: Row): Plan => N.edit.get(r.student.id) ?? saved(r);
 function setPlan(r: Row, p: Plan): void {
@@ -176,7 +177,7 @@ function table(app: App, d: Board, ed: boolean): TemplateResult {
     <tbody>${repeat(rows, (r) => r.student.id, (r) => {
       const p = planOf(r), id = r.student.id;
       return html`<tr data-sid=${id} draggable=${ed ? "true" : "false"} style=${ed ? "cursor:grab" : ""} @dragstart=${(e: DragEvent) => { e.dataTransfer?.setData("text/plain", id); }}>
-        ${grp ? html`<td style=${NW}>${grp(r)}</td>` : nothing}<td class="num"><b>${r.rank ?? "-"}</b></td><td class="l" style=${NW}><b>${stuName(nameOf(r), toStudent && stuSees(app, r.student.center_id) ? stuHref(app.ws, "class", id) : null, { sheet: id })}</b>${r.paused ? html` <span class="chip">휴회</span>` : nothing}</td>
+        ${grp ? html`<td style=${NW}>${grp(r)}</td>` : nothing}<td class="num"><b>${r.rank ?? "-"}</b></td><td class="l" style=${NW}><b>${kidOf(r, toStudent && stuSees(app, r.student.center_id) ? stuHref(app.ws, "class", id) : null)}</b>${r.paused ? html` <span class="chip">휴회</span>` : nothing}</td>
         <td><select class="sel" style=${`${BOX_SEL};min-width:96px${N.edit.has(id) ? ";border-color:var(--brand)" : ""}`} aria-label=${`${nameOf(r)} 배정 반`} ?disabled=${!ed || N.busy} .value=${live(p.cls == null ? "" : String(p.cls))}
           @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; setPlan(r, { ...p, cls: v ? Number(v) : null }); app.redraw(); }}>
           <option value="" ?selected=${p.cls == null}>미배정</option>${d.target.classes.map((k) => html`<option value=${String(k.id)} ?selected=${k.id === p.cls}>${k.name}</option>`)}</select></td>
@@ -195,7 +196,7 @@ function boxes(app: App, d: Board, ed: boolean): TemplateResult {
       @drop=${(e: DragEvent) => { e.preventDefault(); N.over = null; const r = ed && !N.busy ? d.rows.find((x) => x.student.id === e.dataTransfer?.getData("text/plain")) : undefined; if (r) setPlan(r, { ...planOf(r), cls: id || null }); app.redraw(); }}>
       <div class="ch"><b>${name}</b><span class="note" style=${over ? "color:var(--bad);font-weight:700" : ""}>${cnt}명${cap != null ? ` / 정원 ${cap}` : id ? " · 정원 없음" : ""}${over ? ` · ${cnt - cap!}명 넘음` : ""}</span></div>
       <div class="cb" style="display:flex;flex-wrap:wrap;gap:var(--sp-1)">${L.map((r) => html`<span class="chip" data-chip=${r.student.id} draggable=${ed ? "true" : "false"} style=${ed ? "cursor:grab" : ""}
-        @dragstart=${(e: DragEvent) => { e.dataTransfer?.setData("text/plain", r.student.id); }}>${nameOf(r)}${planOf(r).paused ? " · 휴회" : ""}</span>`)}
+        @dragstart=${(e: DragEvent) => { e.dataTransfer?.setData("text/plain", r.student.id); }}>${kidOf(r)}${planOf(r).paused ? " · 휴회" : ""}</span>`)}
         ${other > 0 ? html`<span class="note">이 명단에 없는 학생 ${other}명</span>` : nothing}${cnt ? nothing : html`<span class="note">${id && ed ? "여기로 끌어 놓으세요" : "없음"}</span>`}</div></div>`;
   };
   const none = d.rows.filter((r) => planOf(r).cls == null);

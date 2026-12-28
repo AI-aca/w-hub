@@ -109,6 +109,12 @@ function draw(): void {
   }
   queueMicrotask(draw);
 }
+/** 다른 화면을 그리기 바로 앞: 본문에서 쓰던 글 칸을 떠나게 해, 그 저장이 앞 화면의 것(과정 · 학기 · 시험)으로 나가게 한다(틀110).
+ *  뒤로 가기는 칸을 떠나지 않은 채 옮긴다 — 두면 칸이 지워지면서 저장이 불리는데 그때는 화면 값이 이미 새 과정이다 */
+function leaveCell(): void {
+  const el = document.activeElement;
+  if (el instanceof HTMLElement && el.closest("main") && el.matches("textarea, input:not([type=checkbox], [type=radio])")) el.blur();
+}
 function drawNow(): void {
   if (!app) return;
   const r = parseRoute();
@@ -142,6 +148,7 @@ function drawNow(): void {
   // 다른 화면으로 가면 쪽 굴림을 맨 위로: 좁은 화면은 main 전체가 굴러가고 main 은 화면을 바꿔도 그대로 남는다(항목 117 총괄 051252 고침 7). 조건(주소 뒤 값)만 바뀌면 그대로
   const moved = r.ws !== app.ws || r.menu !== app.route.menu || r.parts.join("/") !== app.route.parts.join("/");
   if (moved) countMove([r.ws, ...(one ? ["학생", r.parts[0]] : [r.menu, ...r.parts])].join("/")); // 받아 둔 목록을 다시 볼 때 낡았는지(shell/fresh.ts)
+  if (moved) leaveCell();
   app.ws = r.ws; app.route = r; setCurrentWs(r.ws);
   document.body.classList.toggle("yonsei", r.ws === "yonsei");
   applyIcon(r.ws);
@@ -248,6 +255,7 @@ function bootOther(open: () => Promise<void>): void {
 
 async function boot(): Promise<void> {
   initNet(); // 기다림·실패 표시(화면_기준 4-10) — 화면 그리기(hashchange)보다 먼저 듣게 맨 먼저
+  watchLengths(); // 글자 수 한도(data-max)를 넘긴 글을 자르지 않고 알린다(shared/ui/lenguard.ts) — 학생 링크 화면에도 걸리게 갈라지기 전에
   // 고정 PC 응시 화면(?diag=1): 로그인·위 띠 없이 응시만(설계 Dg8 3-3) · 학생 링크(?student= · ?id=) — 그 화면 코드만 받아 연다.
   //   주소 가름은 areas/diag/exam/boot.ts diagModeInUrl · areas/admission/studentpage.ts studentLinkInUrl 과 같은 규칙(그 파일을 불러오지 않고 가르려고 여기에 한 번 더 적음)
   const q = new URLSearchParams(location.search);
@@ -266,7 +274,6 @@ async function boot(): Promise<void> {
   document.addEventListener("click", sheetClick);
   watchGridFit(); // 본문 표 상자 높이를 창에 남은 높이로(shared/ui/fit.ts)
   watchStickHeads(); // 좁은 화면에서 쪽을 굴리면 표 머리 줄이 위에 따라옴(항목 117 총괄 051252 고침 8)
-  watchLengths(); // 글자 수 한도(data-max)를 넘긴 글을 자르지 않고 알린다(shared/ui/lenguard.ts)
   watchNumbers(); // 숫자 칸에 읽히지 않는 글(95+)을 넣으면 저장을 막고 있던 값으로(shared/ui/numguard.ts)
   watchMiniTip(); // 접은 왼쪽 목록 아이콘에 올리면 이름을 띄움(shell/minitip.ts)
   watchMore(); // 가로로 넘치는 줄의 '더 있음' 표시(탭 줄 밖 단추 묶음·표 상자도, 117 2절 표 25~28)

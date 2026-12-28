@@ -62,7 +62,7 @@ function writePane(d: Resp, it: Item, w: boolean): TemplateResult {
     ${parts ? q!.details.map((dt, i) => html`<div class="ps-part"><div class="ps-ph"><b>${dt.title || `세부 항목 ${i + 1}`}</b><span class="sp"></span>${counter(count(parts[i]), Number(dt.limit) || 0)}</div>
         ${annotField(parts[i], segs[i], shown, html`<textarea ${grow()} ${annotSync(segs[i], shown)} class="ps-ta ps-body" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!w || P.busy === "submit"} .value=${live(parts[i])}
           @input=${(e: Event) => { const a = [...parts]; a[i] = (e.target as HTMLTextAreaElement).value; set(a.join(SPLIT)); }}></textarea>`)}</div>`)
-      : annotField(t, segs[0], shown, html`<textarea ${grow()} ${annotSync(segs[0], shown)} class="ps-ta ps-body" aria-label="자소서 글" ?readonly=${!w || P.busy === "submit"} .value=${live(t)} @input=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}></textarea>`)}
+      : annotField(t, segs[0], shown, html`<textarea ${grow()} ${annotSync(segs[0], shown)} class="ps-ta ps-body" data-max="20000" aria-label="자소서 글" ?readonly=${!w || P.busy === "submit"} .value=${live(t)} @input=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}></textarea>`)}
     <div class="ps-row" style="margin-top:6px">${counter(count(t), lim, true)}<span class="note">${(curSchool()?.conf ?? d.conf)?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
       ${changed(it.key) && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 바뀜 (저장 불가)</span>` : changed(it.key) ? html`<span class="chip info">고침(저장 전)</span>` : nothing}</div>
   </div></div>`;
@@ -90,7 +90,7 @@ function side(d: Resp, it: Item): TemplateResult {
   const tabs = [["fb", "선생님 피드백"], ["check", "체크리스트"], ["annot", `첨삭 메모${an.length ? ` ${an.length}` : ""}`]] as const;
   return html`<div class="ps-side" ${fitDown()}>
     <div class="card" aria-label="학생 메모"><div class="ch"><h3>학생 메모 <span class="note">(기준일: ${d.profile.memo_at ? when(d.profile.memo_at) : "-"})</span></h3></div>
-      <div class="cb"><textarea ${grow()} class="ps-ta" maxlength="5000" aria-label="학생 메모 글" placeholder="메모를 입력하세요…" .value=${live(memo)}
+      <div class="cb"><textarea ${grow()} class="ps-ta" data-max="5000" aria-label="학생 메모 글" placeholder="메모를 입력하세요…" .value=${live(memo)}
         @input=${(e: Event) => { P.memo = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea>
         <div class="ps-row" style="margin:6px 0 0"><span class="sp"></span><button class="btn sm" ?disabled=${!!P.busy || P.memo === null || P.memo === d.profile.student_memo} @click=${() => saveMemo()}>${P.busy === "memo" ? "저장 중…" : "메모 저장"}</button></div></div></div>
     <div class="card"><div class="cb">

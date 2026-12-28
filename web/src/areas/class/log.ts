@@ -14,7 +14,7 @@ import { askCell } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { saving, track } from "./busy";
-import { S } from "./state";
+import { type At, atName, hereAt, moves, S } from "./state";
 
 // ---- ④ 오류 말 · 충돌 창 ----
 export const NOT_MINE = "담당하신 반·과목의 칸만 고칠 수 있습니다. 다른 반 칸은 그 반 담당 선생님이나 실전특강 관리 선생님께 요청하세요.";
@@ -33,14 +33,18 @@ export const conflictAsk = (what: string, theirs: string, mine: string): Promise
 /** 칸 하나. key = 화면:대상:칸(같은 칸은 차례로), label = 충돌 창·알림에 쓸 이름(예: '김하나 대수'), raw = 보낼 값 글, before = from */
 export interface CellJob extends Held {
   app: App;
+  /** 고친 때의 과정 · 학기(틀110). 주지 않으면 cellSave 를 부른 때 */
+  at: At;
   /** 저장 표시를 보일 화면 키(다른 화면으로 옮기면 '저장됨'은 지운다) */
   screen: string;
-  /** 서버에 보낸다(from = 고치기 전 값). 저장되면 { value: 서버가 저장한 값 }, 그사이 다른 분이 바꿨으면 { conflict: 지금 값 } */
-  put: (from: unknown) => Promise<{ value: unknown } | { conflict: unknown }>;
+  /** 서버에 보낸다(from = 고치기 전 값, at = 고친 때의 과정 · 학기 — 여기서 S.termId · S.courseId 를 읽지 않는다). 저장되면 { value: 서버가 저장한 값 }, 그사이 다른 분이 바꿨으면 { conflict: 지금 값 } */
+  put: (from: unknown, at: At) => Promise<{ value: unknown } | { conflict: unknown }>;
   /** 값 → 사람이 읽는 글(충돌 창). raw(글)도 받는다 */
   show: (v: unknown) => string;
   /** 화면 자료에 그 칸의 지금 값을 넣는다(충돌 때 다른 분 값으로) */
   set?: (v: unknown) => void;
+  /** 고친 뒤 학기를 옮긴 적이 있는 저장이 끝남: 돌아온 화면은 그사이 새로 받은 자료(저장 전 값)일 수 있으니, 그 자료를 보고 있으면 다시 받는다 */
+  again?: (at: At) => void;
   /** 저장 끝: 보관 글 정리(성공 · 더 새 값이 있어 건너뜀) */
   ok?: () => void;
   /** 버림(서버가 거절 · 충돌): 보관 글을 버려 칸이 서버 값으로 보이게. sent 가 오면 그 글일 때만(보내는 사이 더 쓴 글은 남김) */
@@ -73,7 +77,8 @@ const now = () => hm(new Date().toISOString());
 const Q = cellQueue<CellJob>({
   what: "실전특강",
   put: async (q) => {
-    const r = await q.put(q.before);
+    const r = await q.put(q.before, q.at);
+    if (q.at.n !== moves.n) q.again?.(q.at);
     if ("conflict" in r) throw new Conflict(r.conflict);
     q.ok?.();
     said(q.key);
@@ -111,14 +116,15 @@ async function retryNow(app: App): Promise<void> { await Q.retryNow(); status();
 async function conflict(q: CellJob, theirs: unknown): Promise<void> {
   q.set?.(theirs);
   q.app.redraw();
-  const mine = await conflictAsk(q.label, q.show(theirs), q.show(q.raw));
+  const mine = await conflictAsk(atName(q.at) + q.label, q.show(theirs), q.show(q.raw));
   if (mine) { await cellSave({ ...q, before: theirs }); return; }
-  if (Q.size) status(); else { UI.failed = false; UI.saved = ""; toast(`${q.label}: 다른 분 값을 그대로 두었습니다.`); }
+  if (Q.size) status(); else { UI.failed = false; UI.saved = ""; toast(`${atName(q.at)}${q.label}: 다른 분 값을 그대로 두었습니다.`); }
   q.app.redraw();
 }
 
 /** 칸 하나 저장(같은 칸은 차례로). before 는 이 칸에 보내는 중인 값이 있으면 그 값의 before 를 이어받는다(내 앞 저장이 성공하면 cellQueue 가 새 값으로 넘김) */
-export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" | "stuck">): Promise<void> {
+export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" | "stuck" | "at"> & { at?: At }): Promise<void> {
+  const at = j.at ?? hereAt();
   const old = KEPT.get(j.key), before = Q.current(j.key)?.before ?? (old ? old.before : j.before);
   const why = j.check?.(j.raw);
   if (why) {
@@ -131,7 +137,7 @@ export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" 
     return;
   }
   KEPT.delete(j.key);
-  const q: CellJob = { ...j, before, ...Q.stamp(), exam: S.courseId, fails: 0 };
+  const q: CellJob = { ...j, before, ...Q.stamp(), at, exam: at.course, fails: 0 };
   UI.pend++; UI.on = j.screen; j.app.redraw();
   try {
     const s = await track(Q.send(q));
@@ -145,6 +151,8 @@ export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" 
 }
 /** 저장하지 못한 칸의 값(못 보내 보관 중 · 거절됐지만 남긴 긴 글): 화면이 서버 값 대신 이것을 보인다 */
 export const heldRaw = (key: string): string | undefined => KEPT.get(key)?.raw ?? Q.get(key)?.raw;
+/** heldRaw 에 더해 지금 보내는 중인 값까지 — 닫으면 쓰던 글을 잊는 창의 칸이 쓴다. 저장 중에 닫았다 열면 앞 값이 보여, 그 뒤에 이어 쓴 글이 먼저 쓴 글을 말없이 덮었다(틀101) */
+export const liveRaw = (key: string): string | undefined => heldRaw(key) ?? Q.current(key)?.raw;
 /** 저장하지 못한 값이 있는 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
 export const heldInv = (key: string) => (KEPT.has(key) || Q.has(key) ? "true" : nothing);
 /** 거절된 글을 남긴 칸 아래의 '저장 안 됨' 글(까닭) */

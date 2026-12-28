@@ -13,7 +13,7 @@ import { log } from "../../lib/audit.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, strIn } from "../../lib/util.ts";
 import { admStudent, AREA, onlyForeignAdm } from "../../lib/admission_scope.ts";
 import { calculateRecordScore, foreignColumns, type ForeignRecord, generateScoreCardsData, scoreForeign, scoreText, SEMS, tieBlank } from "../../lib/admission_foreign.ts";
 import { cleanReport, type ReportOpt } from "../../lib/admission_reporttext.ts";
@@ -70,7 +70,7 @@ export default [
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyForeignAdm(ws);
       const s = await admStudent(tx, ws, access!, b.student_id, true);
-      const basis = basisIn(b.basis), report = str(b.report, 20000);
+      const basis = basisIn(b.basis), report = strIn(b.report, 20000, "총평은");
       let fileId: number | null = null;
       if (b.record_file_id != null && b.record_file_id !== "") {
         const n = Number(b.record_file_id);

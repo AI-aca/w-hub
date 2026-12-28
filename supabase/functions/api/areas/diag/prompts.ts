@@ -5,7 +5,7 @@
 //   W-HUB 는 코드에 지시문 글을 두지 않고(입시와 같은 규칙) 관리 권한이 여기서 넣는다. 감사 기록에는 글을 넣지 않는다(키·버전·글자 수만).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, strIn } from "../../lib/util.ts";
 import { aiReady } from "../../lib/admission_ai.ts";
 import { DIAG_PROMPT_AREA as AREA, DIAG_PROMPT_KEYS, DIAG_PROMPT_KO, type DiagPromptKey } from "../../lib/diag_ai.ts";
 import { DIAG } from "../../lib/diag_data.ts";
@@ -55,7 +55,7 @@ export default [
     // 저장: 새 버전 한 줄. base = 화면이 읽은 버전 — 그새 다른 분이 고쳤으면 막는다(덮어쓰지 않게)
     name: "diagPromptSave", who: { area: DIAG, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
-      const key = keyIn(b.key), content = String(b.content ?? ""), note = str(b.note, 200), base = Number(b.base ?? 0);
+      const key = keyIn(b.key), content = String(b.content ?? ""), note = strIn(b.note, 200, "고친 까닭은"), base = Number(b.base ?? 0);
       if (!content.trim()) fail("지시문 내용을 넣으세요.");
       if (content.length > MAX_PROMPT) fail("지시문은 100,000자까지입니다.");
       const need = DIAG_PROMPT_NEEDS[key];

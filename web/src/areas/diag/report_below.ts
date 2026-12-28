@@ -141,7 +141,7 @@ function comments(app: App, key: string, r: Rep): TemplateResult {
       const kk = k(c.kind, c.section), cur = commentOf(r, c.kind, c.section), v = R.edit.get(kk) ?? cur?.body ?? "", dirty = R.edit.has(kk) && v !== (cur?.body ?? "");
       const id = `${c.kind}${c.section ? `-${c.section}` : ""}`, sug = R.sug.get(kk), hist = R.hist.get(kk);
       return html`<div class="dr-edit"><span class="cf-l">${c.label}${cur?.source === "ai" ? html` <span class="chip">AI</span>` : nothing}</span>
-        <textarea ${grow()} class="ta-full" aria-label=${c.kind === "overall" ? c.label : `${c.label} 코멘트`} placeholder=${c.none ? "이 시험지에 문항이 없는 영역" : nothing} data-testid=${`diag-comment-${id}`} maxlength="10000" .value=${live(v)}
+        <textarea ${grow()} class="ta-full" aria-label=${c.kind === "overall" ? c.label : `${c.label} 코멘트`} placeholder=${c.none ? "이 시험지에 문항이 없는 영역" : nothing} data-testid=${`diag-comment-${id}`} data-max="10000" .value=${live(v)}
           @input=${(e: Event) => { R.edit.set(kk, (e.target as HTMLTextAreaElement).value); redrawViewer(); }}></textarea>
         <div class="dr-acts">${c.none && cur?.source === "ai" ? html`<span class="note" style="margin-right:auto">이 시험지에 문항이 없는 영역(AI 글은 인쇄하지 않음)</span>` : nothing}${c.kind !== "note" && !c.none ? html`<button class="lnk" data-testid=${`diag-comment-ai-${id}`} ?disabled=${R.busy || noAi} @click=${() => void ai(c.kind === "overall" ? "overall" : c.section)}>${R.aiing === kk ? "AI 가 만드는 중…" : "AI 로 다시 만들기"}</button>` : nothing}
           <button class="lnk" data-testid=${`diag-comment-hist-${id}`} aria-expanded=${R.hist.has(kk) ? "true" : "false"} @click=${() => void toggleHist(kk, c.kind, c.section)}>바뀐 내역</button>

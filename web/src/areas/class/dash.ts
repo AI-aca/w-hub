@@ -10,7 +10,6 @@
 //   주소의 반이 없거나 모양이 다르면(05 등) 바른 주소로 바꿔 적고, 명단에 없는 학생이면 학생을 빼고 알린다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
-import { stuName } from "../../shared/ui/stuname";
 import { focusPick } from "../../shared/core/class_focus";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -23,11 +22,12 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classes, dupName, S, today } from "./state";
+import { kidView } from "./kid_name";
 import { classCond, condRow, EVC, evalOn, evalOnPick, onBody, setupGo, termGo } from "./cond";
 import { actWord, type EvResp, type EvRow, f1, noRec, partTag, PT_DEF, pvClass, schoolLabel, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
-import { cellSave, classLogButton, heldInv, saveView } from "./log";
+import { cellSave, classLogButton, heldInv, liveRaw, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { carriedTable } from "./carried";
 import { mockHow, mockSkipTable } from "./mockskip";
@@ -126,8 +126,8 @@ function sheetSync(): void {
 function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: string): void {
   void cellSave({
     app, screen: "dash", key: `dash:hope:${S.termId}:${r.student_id}:${f}`, label: `${r.name} ${f === "hope1" ? "1지망" : "2지망"}`, raw: v, before: prev,
-    put: async (from) => {
-      const x = await api<{ value: string; conflict?: boolean }>("hopeSave", { term_id: S.termId, student_id: r.student_id, field: f, value: v, from: from ?? "" });
+    put: async (from, at) => {
+      const x = await api<{ value: string; conflict?: boolean }>("hopeSave", { term_id: at.term, student_id: r.student_id, field: f, value: v, from: from ?? "" });
       // 충돌(다른 분이 바꿈)도 다시 읽는다: 서버 값이 바뀌어 판단이 달라지고, 앞 저장 뒤에 나간 읽기(다른 분 값 전)가 늦게 와 충돌 창이 맞춘 값을
       //   덮지 않게 새 읽기를 세운다(요청 번호로 앞 읽기는 버려짐 — CI 6678a65 class_4b 흔들림: 충돌 뒤 1지망이 앞 값으로 돌아감)
       if (x.conflict) { weeklyDirty.n++; return { conflict: x.value }; }
@@ -186,7 +186,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   // 학생 이름 → 학생 요약 옆 창(data-sheet — 다른 메뉴 표와 같게, main.ts sheetClick. 학생 열람 권한이 있을 때만, 검수 6).
   //   줄을 누르면 여는 학생 상세 옆 창과 겹치지 않게 줄은 이름(링크) 누름을 받지 않는다. 학생 상세 옆 창(dialog) 안의 이름은 sheetClick 이 가로채지 않아 학생 화면으로 바로 간다
   const toStudent = can(app, "students", "viewer");
-  const link = (r: EvRow) => stuName(r.name, toStudent ? stuHref(app.ws, "class", r.student_id) : null, { sheet: r.student_id }); // 목록 학생 이름 한 꼴(stuName)
+  const link = (r: EvRow) => kidView(r, toStudent ? stuHref(app.ws, "class", r.student_id) : null); // 목록 학생 이름 한 꼴(kid_name.ts)
   SH.order = rows.map((r) => r.student_id);
   const base = href(app.ws, "class", String(S.termId), "dash", cls);
   // 옆 창 안에서 넘기기는 주소를 바꿔 적음(기록 칸을 늘리지 않음 — 20명을 넘겨도 [뒤로] 한 번)
@@ -223,8 +223,8 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
 
 /** 학교 고르기(영재학교 8곳). 입력 권한이 있을 때만 바꿀 수 있다. */
 function schoolSel(app: App, d: EvResp, r: EvRow, f: "hope1" | "hope2", ed: boolean): TemplateResult {
-  const cur = r[f];
-  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(`dash:hope:${S.termId}:${r.student_id}:${f}`)} ?disabled=${!ed} .value=${live(cur ?? "")}
+  const key = `dash:hope:${S.termId}:${r.student_id}:${f}`, cur = liveRaw(key) ?? r[f]; // 저장 중에 화면을 옮겼다 와도 고른 학교가 보이게(틀101)
+  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(key)} ?disabled=${!ed} .value=${live(cur ?? "")}
     @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = r[f] ?? ""; r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
     <option value="">고르지 않음</option>${d.groups.map((g) => html`<option value=${g} ?selected=${cur === g}>${schoolLabel(g)}</option>`)}</select>`;
 }

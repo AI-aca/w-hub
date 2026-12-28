@@ -55,9 +55,7 @@ async function sameStudent(tx: Tx, ws: string, v: Ident, except: string | null) 
 
 /** 이름: 안쪽 빈칸·탭·줄바꿈은 한 칸으로. 40자를 넘으면 말없이 자르지 않고 거절(검수 Tz4K 2-8 낮음) */
 function nameOf(v: unknown): string {
-  const s = str(normName(v), 1000);
-  if (s.length > 40) fail("이름은 40자까지 입력할 수 있습니다.");
-  return s;
+  return strIn(normName(v), 40, "이름은");
 }
 const centerOf = (v: unknown) => (v == null || v === "" ? null : Number(v));
 

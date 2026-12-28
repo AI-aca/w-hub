@@ -5,13 +5,13 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { josa } from "../../shared/core/josa";
-import { go, href, parseRoute, replaceHash } from "../../shared/core/route";
+import { go, href, onlyHere, parseRoute, replaceHash } from "../../shared/core/route";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { failHere } from "../../shared/ui/net";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { badDates, classes, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, terms } from "./state";
+import { badDates, classes, hereAt, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
 import { guideTextsCard, letterTextsCard } from "./syllabus";
 import { innerTabs } from "./inner";
@@ -107,6 +107,7 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
 
 /** sent = 서버 응답을 받은 때(성공·실패 모두). 창의 '저장 중'(바쁨)을 여기서 끈다 — 이어서 주소를 바꾸면(새 과정·지운 학기) 저장 중 물음이 뜨지 않게 */
 async function call(app: App, body: Record<string, unknown>, msg: string, close?: () => void, sent?: () => void): Promise<boolean> {
+  const here = onlyHere(); // 기다리는 사이 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
   try {
     const before = new Set((S.meta?.courses ?? []).map((c) => c.id));
     const r = await saveOnce(app, "setup", () => api<Meta & { result?: string }>("classSetup", { course_id: S.courseId, ...body }), body.remove === true);
@@ -117,10 +118,10 @@ async function call(app: App, body: Record<string, unknown>, msg: string, close?
     const made = body.kind === "course" && !body.id ? r.courses.find((c) => !before.has(c.id)) : undefined;
     // 화면은 주소 그대로: 설정 주소에서 만들면 설정, 화면 없는 주소(빈 자료의 #/<ws>/class)면 화면도 비워 첫 학기를 넣으면 전처럼 수업 현황으로
     const keep = parseRoute().parts[1];
-    if (made) go(app.ws, "class", `c${made.id}`, ...(keep ? [keep] : []));
+    if (made) here(() => go(app.ws, "class", `c${made.id}`, ...(keep ? [keep] : [])));
     else if (S.termId && !r.terms.some((t) => t.id === S.termId)) {
       const t = pickTerm(r.terms.filter((x) => x.course_id === S.courseId));
-      replaceHash(href(app.ws, "class", t ? String(t.id) : `c${S.courseId}`, "setup"));
+      here(() => replaceHash(href(app.ws, "class", t ? String(t.id) : `c${S.courseId}`, "setup")));
     }
     toast(r.result === "hidden" ? "쓰인 곳이 있어 목록에서 숨겼습니다." : msg, "ok");
     if (body.kind === "class") void loadUsage(app);
@@ -175,8 +176,9 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     if (st.busy) return;
     if (st.newGrp && !String(f.rank_grp ?? "").trim()) return void toast("새 묶음 이름을 쓰거나, 석차 묶음을 다시 고르세요.", "bad");
     if (L.stop()) return;
+    const at = hereAt();
     st.busy = true; redraw();
-    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }) : await call(app, { kind, ...f, course_id: kind === "course" ? undefined : S.courseId }, "저장했습니다.", close, () => { st.busy = false; });
+    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }) : await call(app, { kind, ...f, course_id: kind === "course" ? undefined : at.course }, "저장했습니다.", close, () => { st.busy = false; });
     st.busy = false;
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
   };

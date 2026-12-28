@@ -195,9 +195,9 @@ function formCard(app: App, id: string): TemplateResult {
       ${ATT.map(([k, ko]) => html`<label class="fld"><span>${ko}(회)</span><input type="number" min="0" max="365" aria-label=${ko} .value=${live(f.att[k])}
         @input=${(e: Event) => { f.att[k] = (e.target as HTMLInputElement).value; touch(); }}></label>`)}</div>
     <label class="fld" style="margin-top:10px"><span>학폭 등 특기사항(점수에는 넣지 않음, 없으면 비움)</span>
-      <textarea ${grow()} class="adm-ta" aria-label="학폭 등 특기사항" maxlength="2000" .value=${live(f.sv)} @input=${(e: Event) => { f.sv = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
+      <textarea ${grow()} class="adm-ta" aria-label="학폭 등 특기사항" data-max="2000" .value=${live(f.sv)} @input=${(e: Event) => { f.sv = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
     <label class="fld" style="margin-top:10px"><span>총평(선택)</span><div class="note">열람 권한 이상 모두 읽습니다. AI 진단이면 AI 가 쓴 총평입니다.</div>
-      <textarea ${grow()} class="adm-ta adm-ta4" aria-label="총평" maxlength="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
+      <textarea ${grow()} class="adm-ta adm-ta4" aria-label="총평" data-max="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
   </div></div>`;
 }
 

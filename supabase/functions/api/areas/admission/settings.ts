@@ -8,7 +8,7 @@
 // 지시문 글은 관리만 읽고 고친다(키·모델은 원장님이 서버 설정에 직접 넣는 core.settings, 화면에 보내지 않음). 감사 기록에는 지시문 글을 넣지 않는다(키·버전·글자 수만).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, str, strIn } from "../../lib/util.ts";
 import { admWideOnly, admWs, AREA, baseAtOpt, isForeign, onlyWeizAdm, sameAt, scoringOf } from "../../lib/admission_scope.ts";
 import { aiReady, FOREIGN_ONLY_KEYS, PROMPT_AREA, PROMPT_KEYS, type PromptKey, SCI_ONLY_KEYS } from "../../lib/admission_ai.ts";
 
@@ -115,7 +115,7 @@ export default [
     run: async ({ tx, ws, me, body: b, access }) => {
       admWs(ws);
       admWideOnly(access!, "AI 지시문");
-      const key = keyIn(b.key, ws), content = String(b.content ?? ""), note = str(b.note, 200), base = Number(b.base ?? 0);
+      const key = keyIn(b.key, ws), content = String(b.content ?? ""), note = strIn(b.note, 200, "고친 까닭은"), base = Number(b.base ?? 0);
       if (!content.trim()) fail("지시문 내용을 넣으세요.");
       if (content.length > MAX_PROMPT) fail("지시문은 100,000자까지입니다.");
       // 조언 지시문의 필수 자리: {{PAYLOAD}}(학생 점수·항목이 들어갈 곳). 없으면 AI 가 학생 자료 없이 조언을 쓰므로 저장을 막는다(원본 setPrompt 와 같음, PR #53 검수 낮음 1)

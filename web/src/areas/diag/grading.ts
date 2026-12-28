@@ -16,6 +16,7 @@ import { condBar, head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
 import { type AttemptRow, gradeChip, paperChip, pt, score, waiting } from "./common";
 import { diagRecent, diagYear, diagYears } from "./dates";
+import { ANSWER_MAX, answerLen } from "./exam/answers";
 
 type Row = AttemptRow & { pending: number; ai_failed: number };
 interface Item {
@@ -129,7 +130,7 @@ async function gradeDialog(app: App, id: number): Promise<void> {
       <div class="tbox"><table class="t wide"><thead><tr><th>번호</th><th>영역</th><th class="l">문항</th><th class="l">학생 답</th><th class="l">정답·모범답안</th><th>판정</th><th>점수</th></tr></thead>
       <tbody>${one.items.map((it) => html`<tr>
         <td>${it.no}</td><td>${SECTION_KO[it.section as keyof typeof SECTION_KO] ?? it.section}</td>
-        <td class="l">${it.title || "-"}</td><td class="l">${shown(it.answer)}</td>
+        <td class="l">${it.title || "-"}</td><td class="l">${shown(it.answer)}${answerLen(it.answer ?? "") >= ANSWER_MAX ? html`<div class="note" data-testid="diag-ans-full"><b>한도(${ANSWER_MAX.toLocaleString()}자)까지 찬 답</b> — 시간이 끝날 때 넘긴 글이 잘려 제출됐을 수 있습니다. 학생이 내려받은 답 파일이 있는지 확인하세요.</div>` : nothing}</td>
         <td class="l">${shown(it.key)}${it.model_answer ? html`<div class="note">모범답안: ${it.model_answer}</div>` : nothing}</td>
         <td>${it.ai_failed ? html`<span class="chip bad">AI 실패</span>` : it.ai_graded ? html`<span class="chip">AI</span>` : it.correct === true ? "맞음" : it.correct === false ? (partial(it) ? "부분 점수" : "틀림") : "-"}
           ${it.feedback ? html`<div class="note">${it.feedback}</div>` : nothing}</td>

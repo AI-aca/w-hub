@@ -13,7 +13,7 @@ import { can } from "../../shell/app";
 import { type EvResp, type EvRow, f1 } from "./evaltext";
 import { saveErr, saveOnce } from "./log";
 import { otherOk } from "./own_ask";
-import { S } from "./state";
+import { hereAt } from "./state";
 import { weeklyDirty } from "./week_state";
 
 /** 까닭 한 줄 최대 글자(서버 SKIP_WHY_MAX 와 같음) */
@@ -31,11 +31,11 @@ export function mockHow(mode: string | undefined): string {
 
 async function save(app: App, cls: number, r: EvRow, mockId: number, skip: boolean, reason: string): Promise<void> {
   if (K.busy || (skip && L.stop())) return;
-  const ok = otherOk(app, "scores_weekly", cls);
+  const at = hereAt(), ok = otherOk(app, "scores_weekly", cls);
   if (ok !== true && (!await ok || K.busy)) return;
   K.busy = true; app.redraw();
   try {
-    await saveOnce(app, "dash", () => api("mockSkipSave", { term_id: S.termId, mock_id: mockId, student_id: r.student_id, skip, ...(skip ? { reason } : {}) }), !skip);
+    await saveOnce(app, "dash", () => api("mockSkipSave", { term_id: at.term, mock_id: mockId, student_id: r.student_id, skip, ...(skip ? { reason } : {}) }), !skip);
     K.open = ""; K.why = "";
     weeklyDirty.n++; // 평가를 다시 읽어 모의 몫 · 최종 · 석차를 다시 셈
     toast(skip ? "그 회차를 이 학생 셈에서 뺐습니다." : "그 회차를 이 학생 셈에 다시 넣었습니다.", "ok");

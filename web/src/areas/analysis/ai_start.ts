@@ -11,7 +11,7 @@ import { api, ApiError, isDupUpload, putFile } from "../../shared/core/api";
 import { kstDay } from "../../shared/core/kst";
 import { thisSchoolYear } from "../../shared/core/naesin_calc";
 import { clientKey } from "../../shared/core/resend";
-import { href, withQ } from "../../shared/core/route";
+import { href, onlyHere, withQ } from "../../shared/core/route";
 import { filePick } from "../../shared/ui/file_pick";
 import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { errMsg, openChoice, savingLeave, toast } from "../../shared/ui/ui";
@@ -221,16 +221,20 @@ async function guard(app: App): Promise<"new" | "dup" | ""> {
   return "new";
 }
 /** 창을 닫고 조건 줄을 이 시험으로(문항 입력 화면이 그 시험을 연다) */
-function closeAndGo(app: App): void {
+function closeAndGo(app: App, here?: ReturnType<typeof onlyHere>): boolean {
   const s = schoolsOf().find((x) => x.id === SD.school);
   const q = { c: A.center, y: SD.year, s: SD.subject, l: s?.level ?? A.level, sc: SD.school, g: SD.grade, e: `${SD.sem}-${SD.period}` };
   const d = dlg; dlg = null; free(); d?.close();
-  location.hash = withQ(href(app.ws, "naesin", "qinput"), q);
+  const move = () => { location.hash = withQ(href(app.ws, "naesin", "qinput"), q); };
+  if (here) return here(move); // 올리는 사이 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
+  move();
+  return true;
 }
 
 interface StartRes { run_id: number; again: boolean; status: string; files: { seq: number; url: string }[]; pages: { page_key: string; thumb_url: string; image_url: string }[] }
 async function upload(app: App): Promise<void> {
   if (SD.busy) return;
+  const here = onlyHere();
   SD.busy = true; SD.msg = "같은 시험이 있는지 확인하는 중…"; redraw(app);
   try {
     const g = await guard(app);
@@ -255,8 +259,8 @@ async function upload(app: App): Promise<void> {
     }
     await api("anaAiUploaded", { run_id: r.run_id });
     SD.busy = false;
-    closeAndGo(app);
-    follow(app, r.run_id);
+    if (closeAndGo(app, here)) follow(app, r.run_id);
+    else if (!AIS.runId) AIS.key = ""; // 그 시험을 열면 진행 중 분석을 다시 찾아 보인다
     toast("시험지를 올렸습니다. AI 분석이 진행됩니다.", "ok");
   } catch (e) {
     if (e instanceof ApiError && e.code === "run_cancelled") changed(); // 취소된 분석은 잇지 않음 — 다음 [올리기]는 새로 시작(검수 Rv267Fn2)
