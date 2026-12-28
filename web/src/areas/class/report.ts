@@ -320,8 +320,8 @@ function kSelect(d: Resp, on: (k: KP) => void): TemplateResult | typeof nothing 
   if (!d.wins.length && !nov) return nothing;
   const cur = d.nov ? "nov" : String(d.k);
   return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="리포트 기간" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; on(v === "nov" ? NOV : Number(v)); }}>
-    ${nov ? html`<option value="nov" ?selected=${cur === "nov"}>${nov.name}</option>` : nothing}
-    ${d.wins.map((x) => html`<option value=${String(x.k)} ?selected=${String(x.k) === cur}>${`리포트 ${d.periods?.find((p) => p.no === x.k)?.name ?? `${x.k}차`} · ${kRounds(d, x.k)}회`}</option>`)}</select>`);
+    ${nov ? html`<option value="nov" .selected=${live(cur === "nov")}>${nov.name}</option>` : nothing}
+    ${d.wins.map((x) => html`<option value=${String(x.k)} .selected=${live(String(x.k) === cur)}>${`리포트 ${d.periods?.find((p) => p.no === x.k)?.name ?? `${x.k}차`} · ${kRounds(d, x.k)}회`}</option>`)}</select>`);
 }
 
 /** 학생 리포트 › 발송 기록(보기 탭): 반 · 차수마다 학생별 보낸 날 · 보낸 사람 · 메모(칸 하나씩 저장 — 안내장 발송 기록과 같은 표) */
@@ -385,7 +385,7 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
 /** 반 고르기(조건 줄 — 보기 탭과 모양이 겹치지 않게 고르기) */
 function clsSelect(cur: number, on: (id: number) => void): TemplateResult {
   return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
-    ${classes().map((c) => html`<option value=${String(c.id)} ?selected=${c.id === cur}>${c.name}</option>`)}</select>`);
+    ${classes().map((c) => html`<option value=${String(c.id)} .selected=${live(c.id === cur)}>${c.name}</option>`)}</select>`);
 }
 
 /** 조건 줄 끝 작은 글: 보낸 학생 수(이 반 · 이 차수) */

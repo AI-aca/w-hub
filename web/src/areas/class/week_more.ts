@@ -109,7 +109,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
 export function fillCond(app: App, p: Pick, vt: TemplateResult): TemplateResult {
   const to = (x: string) => go(app.ws, "class", String(S.termId), "week", "fill", String(p.cls), String(p.sub), x);
   return classCond(app, { summary: p.x === "mine" ? "내 칸만" : "모든 칸", lead: vt, body: cf(html`<select class="sel" aria-label="보는 칸" @change=${(e: Event) => to((e.target as HTMLSelectElement).value)}>
-    <option value="all" ?selected=${p.x !== "mine"}>모든 칸</option>${W.st?.me_staff ? html`<option value="mine" ?selected=${p.x === "mine"}>내 칸만</option>` : nothing}</select>`, "보는 칸") });
+    <option value="all" .selected=${live(p.x !== "mine")}>모든 칸</option>${W.st?.me_staff ? html`<option value="mine" .selected=${live(p.x === "mine")}>내 칸만</option>` : nothing}</select>`, "보는 칸") });
 }
 export function fillView(app: App, st: Status, p: Pick): TemplateResult {
   const live = new Set(classes().map((k) => k.id)); // 숨긴 반은 빼고(옛 입력 현황과 같음)
@@ -201,7 +201,7 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
       <div class="note" style="margin-bottom:var(--sp-2)">${sh.week.label}${(sh.sessions?.length ?? 0) > 1 ? ` ${mdw(sh.cell!.on_date)}` : ""} ${className(cls)} ${subjName(sh.cell!.subject_id)}에 들어갑니다. 값 열만 복사하면 표의 차례대로(휴회 학생 빼고), '이름 값' 두 열을 복사하면 이름으로 맞춰 넣습니다. 하나라도 틀린 값이 있으면 아무것도 넣지 않습니다.</div>
       <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-start">
         <select class="sel" style="width:auto" aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; W.pmsg = ""; redraw(); }}>
-          ${fields.map(([f, l]) => html`<option value=${f} ?selected=${f === W.pf}>${l}</option>`)}</select>
+          ${fields.map(([f, l]) => html`<option value=${f} .selected=${live(f === W.pf)}>${l}</option>`)}</select>
         <textarea ${grow()} class="cellta" style="flex:1;min-width:240px;border-color:var(--input-line)" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
           .value=${live(W.pt)} @input=${(e: Event) => { W.pt = (e.target as HTMLTextAreaElement).value; W.pmsg = ""; redraw(); }}></textarea>
       </div>

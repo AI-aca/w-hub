@@ -1,5 +1,6 @@
 // 조치(사후관리) 기록: 집중관리·과목 경보가 같이 쓰는 기록 줄·적기 창(openFu). 저장은 followupSave(참고사이트 followups 와 같은 항목).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, errMsg, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
@@ -128,10 +129,10 @@ export function openFu(o: FormOpt, done: () => void): void {
   };
   openDialog(`조치 기록 — ${o.name}`, (close, redraw, cancel) => { const out = outText(o.win, f.on_date); return html`<div class="db"><div class="form">
     <label class="fld"><span>날짜</span><input type="date" aria-describedby=${out ? "fu-out" : nothing} .value=${b0.on_date} @change=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; redraw(); }}></label>
-    <label class="fld"><span>조치 유형</span><select @change=${(e: Event) => { f.kind = (e.target as HTMLSelectElement).value; }}>${KINDS.map((k) => html`<option ?selected=${k === f.kind}>${k}</option>`)}</select></label>
+    <label class="fld"><span>조치 유형</span><select @change=${(e: Event) => { f.kind = (e.target as HTMLSelectElement).value; }}>${KINDS.map((k) => html`<option .selected=${live(k === f.kind)}>${k}</option>`)}</select></label>
     ${out ? html`<p class="note full" id="fu-out" role="status" style="margin:0;color:var(--warn)">${out}</p>` : nothing}
     <label class="fld full"><span>작성 선생님</span><select @change=${(e: Event) => { f.staff_id = (e.target as HTMLSelectElement).value; }}>
-      <option value="">선생님 고르기</option>${staff.map((s) => html`<option value=${s.id} ?selected=${s.id === f.staff_id}>${s.name}</option>`)}</select></label>
+      <option value="">선생님 고르기</option>${staff.map((s) => html`<option value=${s.id} .selected=${live(s.id === f.staff_id)}>${s.name}</option>`)}</select></label>
     <label class="fld full"><span>내용</span><input class="fu-body" maxlength="500" placeholder=${o.hint} .value=${f.body}
       @input=${(e: Event) => { f.body = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" && !e.isComposing) void save(close, redraw); }}></label>
   </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${cancel}>취소</button>

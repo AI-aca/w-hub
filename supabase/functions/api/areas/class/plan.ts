@@ -10,7 +10,8 @@ import type { Tx } from "../../lib/db.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { type Change, logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
-import { fillWeekIdTerm, termData } from "./timetable.ts";
+import { fillWeekIdTerm, renameWeek, termData } from "./timetable.ts";
+import { sessionLabel, sessionRow } from "../../lib/class_tt.ts";
 import { weekNoFor } from "../../lib/week_no.ts";
 
 /** currSave 의 본체(되돌리기 areas/class/log.ts 도 같은 길 — kind "undo"). access = 수업 영역 권한 */
@@ -86,11 +87,35 @@ export default [
       }
       const wid = rowId(body.id, "주차");
       const label = str(body.label, 30);
+      let renamed = 0; // 주차 이름을 따라 같이 바뀐 회차 수
       try {
         if (wid != null) {
+          // 학기 주차(수학 줄)의 이름을 고치면 그 이름의 회차도 같이 바꾼다 — 회차는 이름으로 주차에 붙어, 주차만 바꾸면 그 주 점수가 주간 기록에서 안 보였다.
+          //   잠그는 차례는 회차 저장(sessionSave)과 같게: 회차(번호 차례) → 주차 열쇠 → 주차 줄
+          const [p] = await tx`select label, category from class.weeks where id = ${wid} and term_id = ${t.id}`;
+          if (!p) fail("없는 주차입니다.", 404, "not_found");
+          const old = String(p.label), term = p.category === "수학" && !!old.trim() && old !== label;
+          const ss = term ? await tx`select id::int as id from class.sessions where term_id = ${t.id} and week_label = ${old} order by id for update` : [];
+          await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}|${p.category}`}))`;
           const [o] = await tx`select label from class.weeks where id = ${wid} and term_id = ${t.id} for update`;
+          if (o && o.label !== old) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
+          // 회차가 붙어 있는 것은 같은 이름 가운데 첫 줄(fillWeekId) — 같은 이름의 뒤 줄을 고칠 때는 회차를 옮기지 않는다
+          const mine = ss.length > 0 && !(await tx`select 1 from class.weeks where term_id = ${t.id} and category = '수학' and label = ${old} and id < ${wid} limit 1`).length;
+          if (mine) {
+            if (!label) fail("수업 회차가 있는 주차는 이름을 비울 수 없습니다.");
+            if ((await tx`select 1 from class.weeks where term_id = ${t.id} and category = '수학' and label = ${label} limit 1`).length) fail(`'${label}' 주차가 이미 있습니다. 다른 이름을 쓰세요.`);
+          }
           const [r] = await tx`update class.weeks set label = ${label} where id = ${wid} and term_id = ${t.id} returning id::int as id`;
           if (!r) fail("없는 주차입니다.", 404, "not_found");
+          if (mine) {
+            const ids = ss.map((s) => s.id as number);
+            await tx`update class.sessions set week_label = ${label}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = any(${ids}::bigint[])`;
+            const list: Change[] = [];
+            for (const s of ids) list.push({ course_id: t.course_id, term_id: t.id, target: "session", kind: "edit", session_id: s, field: "week_label", before: old, after: label, label: sessionLabel(await sessionRow(tx, s)) });
+            await logChanges(tx, ws, me.email, list);
+            await renameWeek(tx, ws, me.email, t, old, label, ["과학"]); // 시간표가 같은 이름으로 함께 만든 과학 주차
+            renamed = ids.length;
+          }
           if (o && o.label !== label) await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "edit", field: "label", ref_id: r.id, before: o.label, after: label, label: String(o.label) }]);
         } else {
           // 진도 주차 더하기(plan_grid.ts weekAdd) · 시간표 저장이 같은 이름의 진도 주차를 같이 만드는 것(timetable.ts ensureWeek)과 같은 잠금 — 다음 번호를 두 저장이 같이 잡지 않게
@@ -113,8 +138,8 @@ export default [
         throw e;
       }
       if (cat === "수학") await fillWeekIdTerm(tx, t.id); // 학기 주차 = 수학 줄(짜임 8-2): 같은 이름 수업을 이 주차에 붙인다
-      await log(tx, me.email, "진도 주차 저장", { term_id: t.id, category: cat, label }, ws, "class");
-      return await termData(tx, t.id);
+      await log(tx, me.email, "진도 주차 저장", { term_id: t.id, category: cat, label, ...(renamed ? { renamed } : {}) }, ws, "class");
+      return { ...(await termData(tx, t.id)), renamed };
     },
   }),
 

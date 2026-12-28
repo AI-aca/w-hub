@@ -3,6 +3,7 @@
 //   하는 일은 줄의 [기록 남기기] 하나(조치 기록 — followup.ts openFu). 서버는 그대로(focusData · alertsTerm — 숫자는 옛 두 화면과 같음).
 // 주소: #/<ws>/class/<학기>/care/<class|teacher>/<반 id | 강사 id | all>?k=<리포트 차수>&f=<open|done|all>. 옛 focus · alerts 주소는 view.ts 가 이리로 바꿔 적는다.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
 import { FOCUS_RULE } from "../../shared/core/class_focus";
@@ -162,15 +163,15 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const ST: [St, string][] = [["open", `처리할 것 ${s.open}`], ["done", `조치 완료 ${s.done}`], ["all", `전체 ${s.n}`]];
   const body = d ? html`
     ${cf(html`<select class="sel" aria-label="묶음" @change=${(e: Event) => to({ by: (e.target as HTMLSelectElement).value as By, pick: "all" })}>
-      ${([["class", "반별"], ["teacher", "선생님별"]] as [By, string][]).map(([v, l]) => html`<option value=${v} ?selected=${p.by === v}>${l}</option>`)}</select>`, "묶음")}
+      ${([["class", "반별"], ["teacher", "선생님별"]] as [By, string][]).map(([v, l]) => html`<option value=${v} .selected=${live(p.by === v)}>${l}</option>`)}</select>`, "묶음")}
     ${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label=${p.by === "class" ? "반" : "선생님"} @change=${(e: Event) => to({ pick: (e.target as HTMLSelectElement).value })}>
-      <option value="all" ?selected=${p.pick === "all"}>전체</option>
-      ${p.by === "class" ? classes().map((k) => html`<option value=${String(k.id)} ?selected=${p.pick === String(k.id)}>${k.name}</option>`)
-        : staffOf(d).map((id) => html`<option value=${id} ?selected=${p.pick === id}>${staffName(id) || "이름 없음"}</option>`)}</select>`, p.by === "class" ? "반" : "선생님")}
+      <option value="all" .selected=${live(p.pick === "all")}>전체</option>
+      ${p.by === "class" ? classes().map((k) => html`<option value=${String(k.id)} .selected=${live(p.pick === String(k.id))}>${k.name}</option>`)
+        : staffOf(d).map((id) => html`<option value=${id} .selected=${live(p.pick === id)}>${staffName(id) || "이름 없음"}</option>`)}</select>`, p.by === "class" ? "반" : "선생님")}
     ${cf(html`<select class="sel" aria-label="리포트 기간" @change=${(e: Event) => to({ k: Number((e.target as HTMLSelectElement).value) })}>
-      ${d.f.wins.map((w) => html`<option value=${String(w.k)} ?selected=${w.k === d.f.k}>${w.k ? `${w.k}차 리포트 후` : "지금까지"}</option>`)}</select>`, "리포트 기간")}
+      ${d.f.wins.map((w) => html`<option value=${String(w.k)} .selected=${live(w.k === d.f.k)}>${w.k ? `${w.k}차 리포트 후` : "지금까지"}</option>`)}</select>`, "리포트 기간")}
     ${cf(html`<select class="sel" aria-label="상태" @change=${(e: Event) => to({ f: (e.target as HTMLSelectElement).value as St })}>
-      ${ST.map(([v, l]) => html`<option value=${v} ?selected=${p.f === v}>${l}</option>`)}</select>`, "상태")}` : undefined;
+      ${ST.map(([v, l]) => html`<option value=${v} .selected=${live(p.f === v)}>${l}</option>`)}</select>`, "상태")}` : undefined;
   const cond = classCond(app, { summary: [p.by === "class" ? "반별" : "선생님별", title, win ? winLab(win) : ""].filter(Boolean).join(" · "), lead: evalTabs(app, "care"), body: body && condRow(body) }); // 고르기 넷을 왼쪽에 붙임(흩어지지 않게 — 총괄 12-20)
   const hd = head({ cond, title: "평가", actions: d ? html`<button class="btn" ?disabled=${!s.open} @click=${() => copy(summaryText(L, title, d.a.today))}>요약 복사</button>` : undefined });
   if (C.err) return html`${hd}<div class="content">${failHere(C.err, () => { C.key = ""; C.err = ""; app.redraw(); })}</div>`;
