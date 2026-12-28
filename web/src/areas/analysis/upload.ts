@@ -11,7 +11,7 @@ import { ask, errMsg, openChoice, savingLeave, toast } from "../../shared/ui/ui"
 import type { App } from "../../shell/app";
 import { A, codesOf, keyStr, loadList, loadMarks, schoolOf } from "./state";
 import { anyList } from "./offlist";
-import { applySheetRes, E, ensurePaper, openEditor, type PaperRow, type SheetQ } from "./editor";
+import { applySheetRes, E, ensurePaper, onPaper, openEditor, paperHere, type PaperRow, type SheetQ } from "./editor";
 
 // key = 미리 보기를 만든 시험(keyStr). 시험을 바꾸면 앞 시험의 미리 보기는 버린다 — 앞 시험 문항이 새 시험에 저장되지 않게(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
 export const UP = { open: false, name: "", info: "", err: "", plan: null as Extracted | null, key: "" };
@@ -74,15 +74,16 @@ async function applyAsk(app: App): Promise<void> {
 async function apply(app: App, force = false, p = UP.plan, key = UP.key): Promise<void> {
   if (!p || E.busy) return;
   if (key !== keyStr()) { toast("고른 시험이 바뀌어 올리지 않았습니다. 그 시험을 다시 고른 뒤 파일을 올려 주세요.", "bad"); return; }
+  const at = paperHere(), base = E.ver;
   E.busy = true; redraw(app);
   try {
-    const id = await ensurePaper(app);
-    const body: Record<string, unknown> = { id, base: E.ver, force };
+    const id = await ensurePaper(app, at);
+    const body: Record<string, unknown> = { ws: at.ws, id, base: at.id ? base : E.ver, force };
     if (p.qs.length) body.questions = toQuestions(E.layout, p.qs);
     if (p.comment) body.comment = p.comment;
     if (p.author) body.author = p.author;
     const r = await api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaUpload", body);
-    applySheetRes(r);
+    if (onPaper(at)) applySheetRes(r);
     E.busy = false; // 바쁨을 끈 뒤 닫는다(닫힌 뒤 연 단추로 커서가 돌아가게)
     shut();
     E.saved = `자동 저장됨 ${new Date().toTimeString().slice(0, 5)}`; E.failed = false;
