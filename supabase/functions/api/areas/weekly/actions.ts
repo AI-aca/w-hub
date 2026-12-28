@@ -80,9 +80,9 @@ async function sheet(tx: Tx, c: { session_id: number; class_id: number; course_i
                           join class.classes k on k.id = sc.class_id left join class.subjects sb on sb.id = sc.subject_id
                           left join org.staff f on f.id = sc.staff_id where s.id = ${c.session_id}`;
   const students = await tx`select e.student_id, s.name, s.name_no from class.enrollments e join people.students s on s.id = e.student_id
-                            where e.course_id = ${c.course_id} and e.class_id = ${c.class_id} and e.status = 'active' order by s.name, s.name_no`;
+                            where e.course_id = ${c.course_id} and e.class_id = ${c.class_id} and e.status = 'active' order by s.name, s.name_no, s.id`;
   const records = await tx`select student_id, att, book, beh, nt, hw, act, act_g, test::float as test, mock::float as mock, ver, updated_by
-                           from class.records where session_id = ${c.session_id} and class_id = ${c.class_id}`;
+                           from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} order by student_id`; // 차례를 정하지 않으면 읽을 때마다 줄 차례가 달라질 수 있다(저장이 되돌려진 뒤 시험이 흔들렸다)
   info.mock_max = info.mock ? await maxOf(tx, c.session_id, info.subject_id, c.course_id) : null;
   return { ok: true, info, students, records };
 }
