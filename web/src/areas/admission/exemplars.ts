@@ -18,7 +18,7 @@ import { moreNote, typedMore } from "../../shared/ui/typed_more";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
-import { type ExRow, openExEdit } from "./exedit";
+import { type ExRow, openExEdit } from "./exedit"; import { purgeCase } from "./purge";
 import { admWide, wideNote } from "./wide";
 import { type AiBlock, aiWhy, blockOf } from "./ailock";
 import { CAT_KO, CAT_NAME, CAT_TEXT, exDisplayName, exPerson, kindOf, OUT_KO, OUTCOMES } from "./exwords";
@@ -27,7 +27,7 @@ export interface ExFile {
   id: number; outcome: string; display_name: string; school_name: string; file_size: number; parse_status: "" | "parsing" | "done" | "failed"; status: string;
   created_at: string; chars: number; by_name: string; cases: number; job_id: string | null; job_kind: string | null;
   /** 추출을 끝까지 마친 적이 있음(저장 0건이어도 AI 요금은 들었음) */
-  extracted: boolean;
+  extracted: boolean; /** 원본을 완전히 삭제함 · 학생 생기부 파일을 같이 씀 */ purged?: boolean; shared?: boolean;
 }
 /** 이미 추출한 파일(사례가 있거나 추출을 마친 적이 있음) — 다시 하려면 요금 확인 창(PR #54 검수 낮음) */
 const didExtract = (f: ExFile) => f.cases > 0 || f.extracted;
@@ -235,7 +235,7 @@ function extractCard(): TemplateResult {
     ${logBox(X.logsX, "뽑기 로그", "뽑기 로그")}
   </div></div>`;
 }
-const parseNote = (f: ExFile) => (parseStuck(f) ? html`<br><span class="note" style="color:var(--bad)">글자로 바꾸기가 중간에 멈췄습니다 — ④에서 [글자로 다시 바꾸기]</span>`
+const parseNote = (f: ExFile) => (f.purged ? nothing : parseStuck(f) ? html`<br><span class="note" style="color:var(--bad)">글자로 바꾸기가 중간에 멈췄습니다 — ④에서 [글자로 다시 바꾸기]</span>`
   : f.parse_status === "parsing" ? html`<br><span class="note" style="color:var(--warn)">글자로 바꾸는 중…</span>`
   : f.parse_status === "failed" ? html`<br><span class="note" style="color:var(--bad)">글자로 바꾸기 실패 — ④에서 [글자로 다시 바꾸기]</span>`
   : f.parse_status === "done" && f.chars < 200 ? html`<br><span class="note" style="color:var(--bad)">바꾼 글자가 너무 짧음(200자 미만)</span>` : nothing);
@@ -347,8 +347,8 @@ function filesCard(wide: boolean): TemplateResult {
         <td class="l" data-wrap style="font-size:var(--fs-s)">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
         <td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td><td class="note">${f.cases}건</td>
         <td style="text-align:right;white-space:nowrap">
-          <button class="btn sm" @click=${() => openPdf(f)}>생기부 보기</button>
-          ${!wide ? nothing : f.status === "active" ? html`
+          ${f.purged ? html`<span class="note">원본 삭제됨</span>` : html`<button class="btn sm" @click=${() => openPdf(f)}>생기부 보기</button>`}${wide && !f.purged && !f.shared ? html` <button class="btn sm bad" ?disabled=${ROW.busy || !!f.job_id} aria-label=${`${nameOf(f)} 완전히 삭제`} @click=${() => purgeCase(f, nameOf(f), loadFiles, "목록 줄은 [숨긴 파일 보기]에")}>완전히 삭제</button>` : nothing}
+          ${!wide || f.purged ? nothing : f.status === "active" ? html`
             ${parseBad(f) ? html`<button class="btn sm" ?disabled=${!!f.job_id || !!parseOff() || ROW.busy} @click=${() => reparse(f)}>글자로 다시 바꾸기</button>` : nothing}
             ${canPick(f) ? html`<button class="btn sm" ?disabled=${X.xPhase === "run" || !!f.job_id || !!extractOff()} @click=${() => reextract(f)}>다시 뽑기</button>` : nothing}
             <button class="btn sm" @click=${() => rename(f)}>이름·학교 고치기</button>
