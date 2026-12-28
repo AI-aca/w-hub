@@ -71,7 +71,7 @@ async function pdfShots(page: Page, name: string): Promise<number> {
   await p.close();
   return n;
 }
-async function look(page: Page, path: string, name: string, tag: string, pages: number, more?: (print: Locator) => Promise<void>) {
+async function look(page: Page, path: string, name: string, tag: string, pages: number, more?: (print: Locator) => Promise<void>, first?: (view: Locator) => Promise<void>) {
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls}/${path}`, 60_000);
   await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name, exact: true }).click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });
@@ -86,6 +86,7 @@ async function look(page: Page, path: string, name: string, tag: string, pages: 
   expect.soft([zero(scr), over], "화면: 쪽마다 넘친 높이 0 · 꼬리와 겹치지 않음 · 잘림 표시 없음").toEqual([ok, 0]);
   const small = await v.locator(".rp-page :is(td, th, p, li)").evaluateAll((L) => Math.min(...L.filter((e) => (e as HTMLElement).innerText?.trim()).map((e) => parseFloat(getComputedStyle(e).fontSize))));
   expect.soft(small, "표 · 본문의 가장 작은 글자").toBeGreaterThanOrEqual(10);
+  await first?.(v); // 인쇄 모양으로 바꾸면 창이 숨으므로 먼저
   await page.evaluate(() => { window.print = () => {}; });
   await v.getByRole("button", { name: "인쇄", exact: true }).click();
   await page.emulateMedia({ media: "print" });
@@ -127,12 +128,13 @@ for (const [cut, head, line] of [["가상이름", /우리 판단 해당 학교 �
     }
     const read = async (root: Locator) => { const p2 = root.locator(".rp-page").nth(1), t = (x: string) => x.replace(/\s+/g, " ").trim();
       return { head: t(await p2.locator(".rp-h", { hasText: "지원 가능 영재학교" }).innerText()), lines: (await p2.locator("p.note").allInnerTexts()).map(t).filter((x) => /^(커트라인|해당 학교)/.test(x)), tables: await p2.locator("table", { hasText: "안전선 평균" }).count() }; };
+    let seen: unknown;
     await look(page, "nov", KID.rec, cut ? "11월진단_이어지는학교없음" : "11월진단_커트라인없음", 2, async (print) => {
       const got = await read(print);
       expect.soft(got.head, "인쇄 제목").toMatch(head);
       expect.soft([got.lines.length, got.tables], JSON.stringify(got)).toEqual([1, 0]);
       expect.soft(got.lines[0] ?? "", "인쇄 한 줄").toMatch(line);
-      expect.soft(await read(page.getByRole("dialog", { name: "학생 리포트" })), "화면 = 인쇄").toEqual(got);
-    });
+      expect.soft(seen, "화면 = 인쇄").toEqual(got);
+    }, async (view) => { seen = await read(view); });
   });
 }
