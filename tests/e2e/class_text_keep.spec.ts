@@ -179,6 +179,16 @@ test("(5) 학생 리포트 총평 · 실행 계획: 거절돼도 쓴 글이 남�
   await sum.fill("가상 총평 고친 글"); await sum.press("Tab");
   await goal.fill("가상 목표 고친 글"); await goal.press("Tab");
   await expect(why).toHaveCount(0, long);
+  // 3000자를 넘기면 보내지 않고 알리고, 줄여 저장하면 그 알림도 접힘(총괄 12-29)
+  const over = page.getByText("총평은 3000자까지 쓸 수 있습니다");
+  await sum.fill("가".repeat(3001)); await sum.press("Tab");
+  await expect(over.first()).toBeVisible(long);
+  await expect(sum, "쓴 글이 남음").toHaveValue("가".repeat(3001));
+  await sum.fill("가상 총평 고친 글 "); await sum.press("Tab");
+  await expect(savest(page)).toHaveText("저장됨", long);
+  await expect(over, "줄여 저장하면 알림이 접힘").toHaveCount(0);
+  await sum.fill("가상 총평 고친 글"); await sum.press("Tab");
+  await expect(savest(page)).toHaveText("저장됨", long);
   await page.reload();
   await edit();
   await expect(sum).toHaveValue("가상 총평 고친 글", long);
@@ -187,7 +197,7 @@ test("(5) 학생 리포트 총평 · 실행 계획: 거절돼도 쓴 글이 남�
 
 test("(6) 학생 · 반편성 메모: 남은 글자 수 · 500자를 넘기면 자르지 않고 보내지 않음 · 쓴 글이 남음 → 줄이면 저장", async ({ page, request }) => {
   await open(page, "roster");
-  const box = page.getByLabel("가상글일 메모", { exact: true }), cell = page.locator("td.ro-note").first(), f = await refuse(page, "rosterSave", false);
+  const box = page.getByLabel("가상글일 메모", { exact: true }), cell = page.locator("th.ro-left"), f = await refuse(page, "rosterSave", false);
   const note = async () => ((await call(request, "rosterList", { course_id: S.course })).rows as J[])[0].note;
   await expect(box).toBeVisible(long);
   await box.fill("가상 메모");
