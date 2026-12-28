@@ -348,7 +348,7 @@ test("사용 안내: 온라인 진단 '이 메뉴 사용법'이 위 띠 [사용 
   await openAs(page, "dr-de@test.kr", url("attempts", S.p.pid));
   await page.locator("header.top").getByRole("button", { name: "사용 안내" }).click();
   const d = page.locator("dialog[open][aria-label='사용 안내']");
-  await expect(d.getByRole("tab", { name: "이 메뉴 사용법 · 온라인 진단" })).toHaveAttribute("aria-selected", "true");
+  await expect(d.getByRole("group", { name: "이 메뉴 · 온라인 진단" })).toBeVisible();
   await expect(d.getByRole("navigation", { name: "하려는 일" })).toContainText("응시 기록 고치기·여럿 삭제·되살리기");
   await expect(d.getByRole("navigation", { name: "하려는 일" })).not.toContainText("시험지와 문항 만들기"); // 문제은행 편집 권한 없음
   await shot(page, "guide_diag");

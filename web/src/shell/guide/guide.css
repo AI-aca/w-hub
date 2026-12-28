@@ -16,10 +16,29 @@ button.item.gd-row{width:100%;border:0;background:transparent;font:inherit;text-
 /* 사용 안내 창만 큰 창보다 넓다: 그림을 1120px 로 보인다. 찍은 크기는 1707x897 이라 여기서는 줄어 보이고, 누르면 화면 가득 원래 크기로 보인다. 좁은 화면에서는 창 폭만큼 줄어든다 */
 @media (min-width:768px){dialog.dlg.size-l:has(.gd){width:min(var(--dlg-xl),94vw)}}
 .gd{display:flex;flex-direction:column;gap:var(--sp-3)}
-.gd .gd-tabs{width:fit-content;max-width:100%}
-.gd-body{display:grid;grid-template-columns:240px minmax(0,1fr);gap:var(--sp-5);align-items:start}
-.gd-tasks{display:flex;flex-direction:column;gap:var(--sp-hair);position:sticky;top:0}
+.gd .gd-tabs{flex:none;width:fit-content;max-width:100%} /* flex:none: 폭 1099 아래에서 .seg 가 옆으로 굴러가는 칸이 되면 세로 줄 안에서 4px 로 눌림(틀58) */
+/* 창 높이는 갈래 · 일을 바꿔도 같고, 왼쪽 목록은 제자리 · 오른쪽만 굴러간다(고칠 것 17번) */
+@media (min-width:768px){
+  dialog.dlg.size-l:has(.gd){height:90vh}
+  dialog.dlg .db.gd{overflow:hidden}
+  #gd-panel{flex:1 1 auto;min-height:0}
+  .gd-body{height:100%;grid-template-rows:minmax(0,1fr)}
+  .gd-tasks,.gd-pane{overflow:auto;overscroll-behavior:contain}
+}
+.gd-body{display:grid;grid-template-columns:240px minmax(0,1fr);gap:var(--sp-5)}
+.gd-tasks,.gd-tasks .gd-grp{display:flex;flex-direction:column;gap:var(--sp-hair)}
 .gd-tasks .grp{font-size:var(--fs-s);font-weight:700;color:var(--grp-ink);padding:0 var(--sp-2) var(--sp-1)}
+.gd-tasks .gd-grp+.gd-grp,.gd-tasks .gd-task+.grp{margin-top:var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line)}
+/* 규칙 · 셈 설명: 주제마다 카드(topics.ts) */
+.gd-topic{outline:none;margin-bottom:var(--sp-3)}
+.gd-topic .ch h3{margin:0;font-size:var(--fs-m);white-space:normal} /* 주제 이름은 길다 — 좁은 화면의 '카드 제목은 한 줄'(app.css .ch)이면 본문이 옆으로 밀린다 */
+.gd-topic .cb{display:flex;flex-direction:column;gap:var(--sp-3)}
+.gd-ul{margin:0;padding-left:var(--sp-5);line-height:1.7;font-size:var(--fs-m);color:var(--ink2)}
+.gd-ul li{margin:var(--sp-hair) 0}
+.gd-calc{overflow:auto}
+.gd-calc table.t :is(th,td){white-space:normal;text-align:left;vertical-align:top}
+.gd-calc table.t :is(th,td):first-child{width:16%}
+.gd-calc table.t :is(th,td):nth-child(3),.gd-calc table.t :is(th,td):nth-child(4){width:22%}
 .gd-task{display:block;width:100%;text-align:left;padding:var(--sp-2) var(--sp-3);border:0;border-radius:var(--r-m);background:transparent;color:var(--ink2);font:inherit;font-size:var(--fs-m);line-height:1.45;cursor:pointer}
 .gd-task:hover{background:var(--neutral-soft)}
 .gd-task.on{background:var(--brand-soft);color:var(--brand);font-weight:700;box-shadow:inset 3px 0 0 var(--gold)}
@@ -39,19 +58,9 @@ button.item.gd-row{width:100%;border:0;background:transparent;font:inherit;text-
 .gd-big{position:fixed;inset:0;z-index:var(--z-modal);display:grid;place-items:center;background:var(--brand-deep);cursor:zoom-out}
 .gd-big video{display:block;width:100vw;height:100vh;height:100dvh;object-fit:contain}
 .gd-big-acts{position:absolute;right:var(--sp-4);bottom:var(--sp-4);display:flex;gap:var(--sp-2);padding:var(--sp-2);border-radius:var(--r-pill);background:var(--brand-deep);cursor:default}
-.gd-none{padding:var(--sp-5)}
+.gd-tasks .gd-none{padding:0 var(--sp-2)}
 .gd-note{margin:0;color:var(--mute);font-size:var(--fs-s)}
-/* 입시 메뉴: 옛 입시 사용 안내 글. 머리 줄의 제목은 창 제목과 겹쳐 빼고, 권한 범위 칩만 본문 위에 남김(검수 Cf164 L4) */
-.gd-legacy>.head{padding:0 0 var(--sp-3);border:0;background:transparent}
-.gd-legacy>.head>:not(.hrow),.gd-legacy>.head .hrow>.title{display:none}
-.gd-legacy>.content{padding:0;overflow:visible}
-/* 모의고사 · 실전특강: 하려는 일 아래 사용법 글(areas/scores/guide_text.ts · areas/class/guide_text.ts, 모양은 옛 .mk-help 그대로) */
-.gd-old{border-top:1px solid var(--line);padding-top:var(--sp-3);max-width:720px}
-.gd-old>h3{margin:0;font-size:var(--fs-l)}
-.gd-old.adm{max-width:980px} /* 입시 안내 글은 카드 여러 장(옛 화면 폭 그대로) */
-.mk-help h3{margin:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-m)}
-.mk-help p,.mk-help li{font-size:var(--fs-m);line-height:1.7;color:var(--ink2);margin:var(--sp-hair) 0}
 @media (max-width:767px){
   .gd-body{grid-template-columns:minmax(0,1fr);gap:var(--sp-3)}
-  .gd-tasks{position:static}
+  .gd-calc table.t{min-width:560px} /* 좁은 화면에서는 표만 옆으로 */
 }
