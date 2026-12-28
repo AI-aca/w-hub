@@ -4,7 +4,7 @@
 import type { App } from "../../shell/app";
 import { foTarget, isFo } from "./fowords";
 import { yearOpen } from "./sciwords";
-import type { Row } from "./state";
+import { L, type Row } from "./state";
 import { isManage } from "./work";
 
 const key = (app: App) => `whub.admission.year.${app.me.user.email}.${app.ws}`;
@@ -30,3 +30,9 @@ export function saveYear(app: App, y: string): void {
 }
 /** 주소에 y 가 없을 때의 학년도 = 기억한 값, 없으면 지금 학년도 */
 export const defaultYear = (app: App, rows: Row[]): string => savedYear(app, rows) ?? autoYear(app, rows);
+let yearWs = ""; // 첫 학년도를 정한 작업공간
+/** 첫 학년도(그릴 때마다 맨 먼저): 주소의 y 가 있으면 목록을 받기 전부터 그 해, 없으면 목록이 온 뒤 defaultYear 를 작업공간마다 한 번(틀65) */
+export function firstYear(app: App, y: string | undefined): void {
+  if (y !== undefined ? L.data && yearWs === app.ws : !L.data || yearWs === app.ws) return;
+  yearWs = app.ws; L.year = y === undefined ? defaultYear(app, L.data!.rows) : y === "all" ? "" : y;
+}

@@ -5,13 +5,15 @@
 //   점수가 있는 문항 삭제(409 has_scores → 화면이 확인 창으로 물은 뒤 confirm: true 로 다시 보내면 삭제, 지워지는 점수는 바뀐 내역에 남김).
 // 바뀐 내역은 assess.attempt_log 에 한 줄씩(lib/mock_log.ts 가 한국어 이름으로 보여 줌). 원장님 관리 › 변경 기록(core.audit_log)은 칸마다 남기지 않는다(밀리지 않게).
 import { defineAction } from "../../lib/registry.ts";
+import { inCenters, ROLE_RANK } from "../../lib/perm.ts";
+import { mockOwn, notMine, ownArea } from "../../lib/mock_own.ts";
 import { ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, strIn } from "../../lib/util.ts";
 import { areasOf, clearOldLink, convOf, examOf, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
 import {
   areasIn, bumpExam, convIn, dupRound, examPart, itemAreaIn, itemMaxIn, itemNoIn, itemRows, lockRound, MAX_ITEMS, roundOf, sectionId, setLog, subjIn, writeSort, yearOf,
 } from "../../lib/mock_setup.ts";
-import { addAt, fromOf, isItemField, itemOut, itemWant, moveOrder, overMax, putItem, sameVal } from "../../lib/mock_setcell.ts";
+import { addAt, capCells, fromOf, isItemField, itemOut, itemWant, moveOrder, overCells, overMax, putItem, sameVal } from "../../lib/mock_setcell.ts";
 
 const AREA = "scores_mock";
 const EXAM_FIELDS = ["title", "date", "school_year", "round", "memo", "in_mock_total", "conv.math", "conv.sci", "areas.math", "areas.sci"] as const;
@@ -89,8 +91,10 @@ export default [
   defineAction({
     // 문항 칸 하나: body id · item_id · field(no·area·max) · value · from. 돌려줌: { value, item, ver } · { conflict: true, value, item, ver } ·
     //   문항이 없어짐 { conflict: true, deleted: true, item: null, ver }. 배점을 줄여 넘치는 점수가 생기면 400 over_max(그 칸만, 깎지 않음).
+    //   cap 을 보내면(화면): 넘치는 점수 목록 { over: [{ a, who, score }] } 을 돌려주고 쓰지 않는다. 그 목록을 cap 으로 다시 보내면(사람이 확인함) 그 점수를 새 배점으로 맞추고 함께 저장.
+    //   그사이 목록이 달라졌으면 쓰지 않고 새 목록을 다시 돌려준다. 고칠 수 없는 점수(다른 과목 · 담당 센터 밖 · 보존용 기록)가 있으면 맞추지 않는다.
     name: "mockItemCell", who: { area: AREA, need: "editor" },
-    run: async ({ tx, ws, body: b, me }) => {
+    run: async ({ tx, ws, body: b, me, access }) => {
       const iid = numIn(b.item_id, "문항 번호");
       if (!isItemField(b.field)) fail("문항 칸은 no·area·max 입니다.");
       const f = b.field as "no" | "area" | "max";
@@ -102,7 +106,18 @@ export default [
       const want = itemWant(f, b.value, s, areasOf(e, s), it);
       if (sameVal(f, want, it[f])) return { ok: true, value: it[f], item: itemOut(it), ver: e.ver };
       if (!sameVal(f, fromOf(f, b.from), it[f])) return { ok: true, conflict: true, value: it[f], item: itemOut(it), ver: e.ver };
-      if (f === "max") await overMax(tx, it, s, want as number);
+      if (f === "max" && Array.isArray(b.cap)) {
+        const max = want as number, over = await overCells(tx, it, max);
+        if (over.length) {
+          const sig = (l: { a?: unknown; score?: unknown }[]) => l.map((c) => `${c?.a}:${c?.score}`).sort().join();
+          if (sig(b.cap) !== sig(over)) return { ok: true, over: over.map(({ a, who, score }) => ({ a, who, score })), value: it.max, item: itemOut(it), ver: e.ver };
+          const own = await mockOwn(tx, ws, e.id, me, access!);
+          if (own && !ownArea(own, s, it.area)) notMine(own, `${it.no}번(${it.area || "영역 없음"}) 점수는`);
+          if (over.some((c) => !inCenters(access!, c.center_id))) fail("담당 센터가 아닌 학생의 점수가 있어 맞추지 않았습니다. 관리자에게 요청하세요.", 403, "forbidden");
+          if (over.some((c) => c.keep) && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("보존용 기록(다른 센터의 과거 응시자)의 점수가 있어 맞추지 않았습니다. 관리 권한이 있는 분에게 요청하세요.", 403, "forbidden");
+          await capCells(tx, e.id, it, over, max, me.email);
+        }
+      } else if (f === "max") await overMax(tx, it, s, want as number);
       const next = await putItem(tx, e.id, it, s, f, want, me.email);
       return { ok: true, value: want, item: itemOut(next), ver: await bumpExam(tx, e.id, me.email, [s]) };
     },
