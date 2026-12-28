@@ -6,7 +6,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numMsg } from "../../lib/util.ts";
 import { type Adm, admission, type Cut, cutBySchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
-import { evaluate, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
+import { type Carried, evaluate, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
 import { type EPart, type EScore, type ExamS, areasOf, examOf, examStats } from "../../lib/exam_calc.ts";
 import { type MockData, skipNotes, termMockData } from "../../lib/class_mock.ts";
 import { membersOf } from "../../lib/class_on.ts";
@@ -115,7 +115,7 @@ export type World = Awaited<ReturnType<typeof examWorld>>;
 
 /** 한 학기의 평가 바탕 자료를 한 번에 읽어 둔 것. 평가(evalData)·결과·집중관리·경보·첫 화면이 같은 자료로 센다(반마다 다시 읽지 않게). */
 export async function termPre(tx: Tx, t: { id: number; course_id: number }) {
-  const [world, sessions, records, reviews, cells, cut] = await Promise.all([examWorld(tx, t), tx`select id::int as id, on_date::text as on_date, start_t, week_label from class.sessions where term_id = ${t.id} and kind = 'class' order by on_date, start_t, id` as unknown as Promise<Session[]>, // sessionsOf 와 같은 순서
+  const [world, sessions, records, reviews, cells, cut, carried] = await Promise.all([examWorld(tx, t), tx`select id::int as id, on_date::text as on_date, start_t, week_label from class.sessions where term_id = ${t.id} and kind = 'class' order by on_date, start_t, id` as unknown as Promise<Session[]>, // sessionsOf 와 같은 순서
     // 기록은 학기 전체(수천 줄)라 줄을 배열로 받아 직접 객체로 만든다(드라이버가 줄마다 객체를 만드는 것보다 빠름 — 첫 화면 속도, 값은 같음)
     tx`select r.session_id::int, r.class_id::int, r.student_id, c.subject_id::int, c.session_id is not null,
                                   r.att, r.book, r.beh, r.nt, r.hw, r.act_g, r.act, r.test::float
@@ -133,8 +133,10 @@ export async function termPre(tx: Tx, t: { id: number; course_id: number }) {
     tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id, s.on_date::text as on_date
                          from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class'
                          order by c.session_id, c.class_id, c.subject_id, c.staff_id`, // 늘 같은 순서(경보 줄 순서가 흔들리지 않게)
-    cutOf(tx, t.id)]);
-  return { r: world.rules, subjects: world.subjects, sessions, students: world.enr, records, reviews, cells, cut, world };
+    cutOf(tx, t.id),
+    tx`select student_id::text as student_id, subject_id::int as subject_id, abs::int as abs, late::int as late, book::int as book, beh::int as beh
+                         from class.carried_counts where term_id = ${t.id} order by student_id, subject_id` as unknown as Promise<Carried[]>]);
+  return { r: world.rules, subjects: world.subjects, sessions, students: world.enr, records, reviews, cells, cut, carried, world };
 }
 export type TermPre = Awaited<ReturnType<typeof termPre>>;
 
@@ -154,6 +156,7 @@ export function evalOf(P: TermPre, students: readonly Record<string, unknown>[],
     subjects: W.subjects, sessions,
     students: students as unknown as { student_id: string; name: string; name_no: number }[],
     records: records as unknown as Rec[], reviews: reviews as unknown as Review[],
+    carried: P.carried, // 날짜가 없으므로 upto 와 상관없이 그 학기 전체에 더한다
     exam: { rounds: W.rounds.filter((x) => x.date <= upto).map((x) => x.round), of: W.ofEval, areasOf: W.areasEval },
     subjectsOf,
   });
