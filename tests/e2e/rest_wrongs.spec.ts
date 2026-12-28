@@ -89,6 +89,7 @@ test("학생 화면 내신: 점수를 아직 안 넣은 줄은 '-' · 상세 과
   await expect(card, "점수 자리에 '정상'이 나오지 않음").not.toContainText("정상");
   await expect(card).toContainText("2회");
   await expect(card).toContainText("점수 있는 시험 1회");
+  await expect(card.locator(".stu-trends"), "과목 줄도 시험 수로 셈").toContainText("평균 85 · 1회");
 });
 
 test("합격·링크: 앞 저장이 끝나기 전에 다음 합불을 골라도 둘 다 저장 · 앞 저장이 실패하면 뒤 값은 보내지 않고 알림", async ({ page }) => {
