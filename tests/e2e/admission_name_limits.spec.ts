@@ -34,6 +34,15 @@ async function over(page: Page, d: Locator, c: Locator, max: number, what: strin
 async function save(page: Page, d: Locator, c: Locator, text: string): Promise<void> {
   await c.fill(text); await d.getByRole("button", { name: "저장", exact: true }).click(); await expect(d).toHaveCount(0);
 }
+/** 긴 이름이 든 목록이 1280 · 1707 에서 상자 안(줄 단추까지 닿음) */
+async function inside(page: Page, card: Locator, name: string): Promise<void> {
+  for (const w of [1280, 1707]) {
+    await page.setViewportSize({ width: w, height: 897 });
+    await expect.poll(() => card.locator("table").last().evaluate((t) => Math.round(t.getBoundingClientRect().right - t.closest(".tbox")!.getBoundingClientRect().right)), `${name} ${w}: 표가 상자 안`).toBeLessThanOrEqual(1);
+    await card.locator("tbody tr").last().scrollIntoViewIfNeeded();
+    await shot(page, `${name}_${w}`);
+  }
+}
 
 for (const [ws, no] of [["weiz", "A"], ["yonsei", "B"]]) {
   test(`입학요강 파일 이름(작업공간 ${no}): 200자를 넘으면 자르지 않고 알리고, 줄이면 저장 · 새로 열어도 그대로`, async ({ page }) => {
@@ -46,6 +55,7 @@ for (const [ws, no] of [["weiz", "A"], ["yonsei", "B"]]) {
     expect(await now()).toBe(`${long(196)}.pdf`);
     await page.reload();
     await expect(page.locator("tbody tr").filter({ hasText: long(196) })).toHaveCount(1);
+    await inside(page, page.getByLabel("입학요강 목록"), `${no}_입학요강목록`);
   });
 
   test(`이름이 200자를 넘는 PDF 를 고르면(작업공간 ${no}) 보내지 않고 까닭을 그 줄에 적음`, async ({ page }) => {
@@ -74,5 +84,5 @@ test("합격 사례 이름 200자 · 학교 40자: 넘으면 자르지 않고 �
   expect(await now()).toEqual({ display_name: long(200), school_name: long(40) });
   // 목록의 이름은 이름 · 학교 · 합격 구분이 다 보임(전에는 합쳐 200자에서 잘려 학교와 구분이 사라짐)
   await expect(page.getByLabel("보관된 원본 PDF")).toContainText(`${long(200)} ${long(40)} 과학고 최종 합격`);
-  await shot(page, "A_합격사례목록");
+  await inside(page, page.getByLabel("보관된 원본 PDF"), "A_합격사례목록");
 });
