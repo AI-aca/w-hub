@@ -125,15 +125,15 @@ test("실행 계획 저장이 끝나기 전에 [고치기]를 다시 열어도(�
 });
 
 // 틀101: 보내는 중에 닫았다 열어 이어 쓰면 먼저 쓴 글이 말없이 사라졌다(다시 연 칸에 앞 값이 보여 그 뒤에 이어 씀)
-test("101 총평 · 실행 계획: 저장 중에 닫았다 열어(화면을 옮겼다 열어도) 이어 쓰면 먼저 쓴 글 뒤에 이어짐", async ({ page }) => {
-  await page.setViewportSize({ width: 1707, height: 897 });
-  await openAs(page, "owner@test.kr", url(`report/${S.cls}/1`), 45_000);
-  const sheet = page.getByRole("dialog", { name: new RegExp(`${ONE} 리포트 .* 고치기`) });
-  const edit = async () => { await page.getByRole("button", { name: `${ONE} 리포트 고치기`, exact: true }).click(); await expect(sheet.getByLabel("실행 계획 1 제목", { exact: true })).toBeVisible(); };
-  const shut = async () => { await sheet.getByRole("button", { name: "닫기" }).first().click(); await expect(sheet).toHaveCount(0); };
-  for (const [n, label, action, away] of [
-    ["101_1_계획", "실행 계획 2 학원에서 할 일", "reportPlanSave", false], ["101_2_계획_옮김", "실행 계획 3 가정에서 할 일", "reportPlanSave", true],
-    ["101_3_총평", "총평", "reportTextSave", false], ["101_4_총평_옮김", "총평", "reportTextSave", true]] as const) {
+for (const [n, label, action, away] of [
+  ["101_1_계획", "실행 계획 2 학원에서 할 일", "reportPlanSave", false], ["101_2_계획_옮김", "실행 계획 3 가정에서 할 일", "reportPlanSave", true],
+  ["101_3_총평", "총평", "reportTextSave", false], ["101_4_총평_옮김", "총평", "reportTextSave", true]] as const) {
+  test(`101 ${n}: 저장 중에 닫았다${away ? "(화면도 옮겼다)" : ""} 열어 이어 쓰면 먼저 쓴 글 뒤에 이어짐`, async ({ page }) => {
+    await page.setViewportSize({ width: 1707, height: 897 });
+    await openAs(page, "owner@test.kr", url(`report/${S.cls}/1`), 45_000);
+    const sheet = page.getByRole("dialog", { name: new RegExp(`${ONE} 리포트 .* 고치기`) });
+    const edit = async () => { await page.getByRole("button", { name: `${ONE} 리포트 고치기`, exact: true }).click(); await expect(sheet.getByLabel("실행 계획 1 제목", { exact: true })).toBeVisible(); };
+    const shut = async () => { await sheet.getByRole("button", { name: "닫기" }).first().click(); await expect(sheet).toHaveCount(0); };
     const box = sheet.getByLabel(label, { exact: true }), old = `가상 옛 글 ${n}`, mine = `가상 먼저 글 ${n}`;
     await edit();
     const was = page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes(`"action":"${action}"`));
@@ -161,8 +161,8 @@ test("101 총평 · 실행 계획: 저장 중에 닫았다 열어(화면을 옮�
     await page.reload(); await edit();
     await expect.soft(box, `${n} 새로 고쳐도 그대로`).toHaveValue(`${mine} 뒤에 더`, { timeout: 10_000 });
     await shut();
-  }
-});
+  });
+}
 
 test("101 학생 상세 1지망: 저장 중에 화면을 옮겼다 와도 고른 학교가 보임", async ({ page }) => {
   await page.setViewportSize({ width: 1707, height: 897 });
@@ -176,9 +176,11 @@ test("101 학생 상세 1지망: 저장 중에 화면을 옮겼다 와도 고른
   await page.locator("dialog.ev-sheet").getByRole("button", { name: "닫기" }).first().click();
   await move(page, `report/${S.cls}/1`);
   await expect(page.getByRole("button", { name: ONE, exact: true })).toBeVisible();
+  const again = page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes('"action":"evalClass"'));
   await move(page, `dash/${S.cls}`);
+  await again; // 돌아와 다시 받은 자료(서버의 앞 값)가 그려진 뒤에 본다
   await see();
-  await page.waitForTimeout(1500); // 다시 받은 자료(앞 값)까지 그려진 뒤
+  await page.waitForTimeout(800);
   await shot(page, "101_5_지망_다시_연_때");
   await expect.soft(sel, "보내는 중인 학교가 보임").toHaveValue(v!, { timeout: 3_000 });
   await h.free();
