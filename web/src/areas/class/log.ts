@@ -145,6 +145,8 @@ export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" 
 }
 /** 저장하지 못한 칸의 값(못 보내 보관 중 · 거절됐지만 남긴 긴 글): 화면이 서버 값 대신 이것을 보인다 */
 export const heldRaw = (key: string): string | undefined => KEPT.get(key)?.raw ?? Q.get(key)?.raw;
+/** heldRaw 에 더해 지금 보내는 중인 값까지 — 닫으면 쓰던 글을 잊는 창의 칸이 쓴다. 저장 중에 닫았다 열면 앞 값이 보여, 그 뒤에 이어 쓴 글이 먼저 쓴 글을 말없이 덮었다(틀101) */
+export const liveRaw = (key: string): string | undefined => heldRaw(key) ?? Q.current(key)?.raw;
 /** 저장하지 못한 값이 있는 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
 export const heldInv = (key: string) => (KEPT.has(key) || Q.has(key) ? "true" : nothing);
 /** 거절된 글을 남긴 칸 아래의 '저장 안 됨' 글(까닭) */
