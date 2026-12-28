@@ -23,13 +23,20 @@ async function load(app: App): Promise<void> {
   app.redraw();
   if (S.d && S.names === undefined) void loadNames(app);
 }
-/** 저장하는 사이 다른 창이 먼저 바꿨을 때: 표만 새로 받고 내가 고친 값은 남긴다. 겹친 기능(hit)은 줄에 알리고 [그 값 쓰기]로 고르게 한다 */
+/** 저장하는 사이 다른 창이 먼저 바꿨을 때: 표만 새로 받고 내가 고친 칸(모델 · 온도 따로)은 남긴다. 내가 안 건드린 칸은 저쪽 값을 따른다(옛 값으로 되돌리지 않게).
+ *  같은 칸을 함께 고친 기능(hit)은 줄에 알리고 [그 값 쓰기]로 고르게 한다. 새로 못 받으면 친 것을 그대로 둔다 */
 async function reload(app: App, mine: Feat[]): Promise<void> {
-  const keep = Object.fromEntries(mine.map((f) => [f.id, now(f)])), was = [...S.hit];
+  const keep = mine.map((f) => ({ f, e: now(f) })), hit = new Set(S.hit);
   await load(app);
-  if (S.err || !S.d) { S.err = ""; Object.assign(S.e, keep); return; }
-  S.e = keep; S.hit = new Set(was);
-  for (const f of mine) { const n = S.d.features.find((x) => x.id === f.id); if (n && (n.models.join("\n") !== f.models.join("\n") || n.no_temp !== f.no_temp)) S.hit.add(f.id); }
+  if (S.err || !S.d) { S.err = ""; return; }
+  for (const { f, e } of keep) {
+    const n = S.d.features.find((x) => x.id === f.id);
+    if (!n) continue;
+    const text = splitModels(e.text).join("\n") !== f.models.join("\n"), temp = e.no_temp !== f.no_temp;
+    S.e[f.id] = { text: text ? e.text : n.models.join(", "), no_temp: temp ? e.no_temp : n.no_temp };
+    if ((text && n.models.join("\n") !== f.models.join("\n")) || (temp && n.no_temp !== f.no_temp)) hit.add(f.id);
+  }
+  S.hit = hit;
 }
 /** 지금 구글 목록(이름 옆 '오늘 목록에 없음'을 붙이는 데만 씀 — 못 받으면 표시 없이) */
 async function loadNames(app: App): Promise<void> {
@@ -62,7 +69,7 @@ async function save(app: App, anyway = false): Promise<void> {
     }
     if (e instanceof ApiError && e.code === "conflict") {
       await reload(app, list);
-      toast("그사이 다른 창에서 모델이 바뀌어 아직 저장하지 않았습니다. 고친 값은 그대로 두었습니다. 표시된 기능을 확인하고 [저장]을 다시 누르세요.", "bad");
+      toast("그사이 다른 창에서 모델이 바뀌어 아직 저장하지 않았습니다. 고친 값은 그대로 두었습니다. " + (S.hit.size ? "표시된 기능을 확인하고 [저장]을 다시 누르세요." : "[저장]을 다시 누르세요."), "bad");
     } else toast(errMsg(e), "bad");
   }
   S.busy = ""; app.redraw();
@@ -78,7 +85,7 @@ function statCell(f: Feat): TemplateResult {
 }
 
 export function aiModelsCard(app: App): TemplateResult {
-  const d = S.d, off = S.busy === "save";
+  const d = S.d, off = !!S.busy; // 저장한 뒤 새로 받는 동안에도 막음(그사이 친 글이 새 값에 덮이지 않게)
   if (!d) return html`<div class="card" aria-label="AI 기능별 모델"><div class="ch"><h3>AI 기능별 모델</h3></div><div class="cb">
     ${S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div></div>`;
   const set = (f: Feat, p: Partial<Edit>) => { S.e[f.id] = { ...now(f), ...p }; app.redraw(); };

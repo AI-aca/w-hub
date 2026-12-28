@@ -49,6 +49,11 @@ test("둘째 창이 먼저 저장: 첫째가 친 세 칸은 남고 겹친 기능
   await expect(a.save).toHaveText("저장");
   await a.pdf.scrollIntoViewIfNeeded();
   await shot(page, "72_2_겹침_알림");
+  await page.setViewportSize({ width: 1280, height: 897 });
+  await a.pdf.scrollIntoViewIfNeeded();
+  await shot(page, "72_2_겹침_알림_1280");
+  expect.soft(await a.card.locator(".aim-tbl").evaluate((e) => e.scrollWidth - e.clientWidth), "1280 에서도 표가 카드 밖으로 넘치지 않음").toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1707, height: 897 });
   expect(await typed(), "친 값은 그대로").toEqual(["fake-fast", "fake-fast, fake-lite", "fake-fast"]);
   expect(await saved(), "아직 아무것도 저장하지 않음").toEqual(before);
   const hit = a.card.locator(".aim-hit");
@@ -77,4 +82,30 @@ test("둘째 창이 먼저 저장: 첫째가 친 세 칸은 남고 겹친 기능
   expect((await saved()).pdf).toContain("fake-fast");
   expect((await saved()).pdf).not.toContain("fake-lite");
   await p2.context().close();
+});
+
+test("서로 다른 칸을 고침: 둘째 창이 온도만 바꿔도 첫째가 친 모델은 남고, 다시 저장해도 둘째의 온도는 그대로", async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  const p2 = await (await browser.newContext()).newPage();
+  const a = await open(page), b = await open(p2);
+  const temp = (c: typeof a) => c.card.getByRole("checkbox", { name: /면접 예상질문 온도 보내지 않기/ }), iq = a.card.getByRole("textbox", { name: /면접 예상질문 모델 차례/ });
+  await iq.fill("fake-lite, fake-fast");
+  await temp(b).check();
+  await b.save.click();
+  await expect(p2.locator("#toasts")).toContainText("AI 모델을 저장했습니다(1개 기능)");
+  await p2.context().close();
+  await a.save.click();
+  await expect(page.locator("#toasts")).toContainText("그사이 다른 창에서");
+  await expect(iq, "친 모델은 그대로").toHaveValue("fake-lite, fake-fast");
+  await expect(temp(a), "안 건드린 온도는 둘째 창 값").toBeChecked();
+  await expect(a.card.locator(".aim-hit"), "같은 칸이 아니라 고를 것이 없음").toHaveCount(0);
+  for (const w of [1280, 1707]) {
+    await page.setViewportSize({ width: w, height: 897 });
+    expect(await a.card.locator(".aim-tbl").evaluate((e) => e.scrollWidth - e.clientWidth), "표가 카드 밖으로 넘치지 않음").toBeLessThanOrEqual(1);
+    await iq.scrollIntoViewIfNeeded();
+    await shot(page, `72_4_온도만_겹침_${w}`);
+  }
+  await a.save.click();
+  await expect(page.locator("#toasts")).toContainText("AI 모델을 저장했습니다(1개 기능)");
+  await expect.poll(async () => JSON.parse((await saved()).iq)).toEqual({ models: ["fake-lite", "fake-fast"], no_temp: true });
 });
