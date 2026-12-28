@@ -141,8 +141,10 @@ test("화면 점수표 측정", async ({ page, request }) => {
         page.once("dialog", onDlg);
         const label = (await del.innerText()).trim();
         await del.click();
+        // 서버에 먼저 물은 뒤 확인 창을 띄우는 화면(모의고사 설정의 문항 삭제)은 창이 늦게 뜬다: 0.4초만 보고 지나가면 '안 물음'으로 적히고 늦게 뜬 창이 뒤의 누르기를 모두 막는다
+        for (let i = 0; i < 50 && !how && !(await page.locator("dialog[open]").count()); i++) await page.waitForTimeout(200);
         await page.waitForTimeout(400);
-        if (await page.locator("dialog[open]").count()) { how = "확인 창"; await page.keyboard.press("Escape"); await page.waitForTimeout(200); }
+        if (await page.locator("dialog[open]").count()) { how = "확인 창"; await page.keyboard.press("Escape"); await expect(page.locator("dialog[open]")).toHaveCount(0); }
         page.off("dialog", onDlg);
         delAsk = { sel: label, asked: !!how, how };
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

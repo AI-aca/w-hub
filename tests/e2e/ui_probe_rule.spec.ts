@@ -1,5 +1,6 @@
 // 재는 도구(ui_probe)의 규칙 시험: 손으로 짠 쪽에서 probe 를 돌려 잰 값을 본다(서버 · DB 없이).
 import { expect, test } from "@playwright/test";
+import { toMd } from "../../tools/ui-score-calc.mjs";
 import { uiProbe } from "./ui_probe";
 
 const bar = (label: string) => `<svg width="80" height="8"${label ? ` role="img" aria-label="${label}"` : ""}><rect width="40" height="8" fill="#888"/></svg>`;
@@ -83,4 +84,7 @@ test("못 여는 주소의 안내 카드가 열리면 잴 수 없음 — 없는 
   expect(gone.denied).toHaveLength(1);
   expect(gone.denied[0].text).toContain("그런 화면이 없습니다");
   expect((await probe('<div class="card"><p>보통 화면입니다.</p></div>')).denied).toHaveLength(0);
+  // 표의 총점 · 항목 칸도 비운다(숫자가 남으면 그 화면의 점수로 읽힌다)
+  const row = { name: "가상", w: 1707, kind: "", route: "", total: null, items: { A: 20, B: 15, C: 15, D: 15, E: 0, F: 15, T: 10 }, verdict: "잴 수 없음(못 여는 주소)", instant: [], unscored: [], violations: [], judge: {}, shot: "", fill: 0, side: null };
+  expect(toMd([row], [])).toContain("| 가상@1707 | - | - | - | - | - | - | - | - | 잴 수 없음(못 여는 주소) |");
 });
