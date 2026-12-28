@@ -14,7 +14,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { evalTabs } from "./care";
-import { classCond, setupGo, setupHref } from "./cond";
+import { classCond, condRow, evalOn, evalOnPick, onBody, setupGo, setupHref } from "./cond";
 import { f1 } from "./evaltext";
 import { classes, className, type Klass, metaDirty, S, today } from "./state";
 import { SEL_FIT } from "./syllabus";
@@ -45,7 +45,7 @@ async function load(app: App, key: string, g: Grp): Promise<void> {
   if (R.key !== key) R.data = null;
   Object.assign(R, { key, dirty: ver(), err: "" });
   try {
-    const d = await api<Resp>("evalResult", { term_id: S.termId, view: "group", ...(g.grp ? { rank_grp: g.grp } : { class_id: g.classes[0].id }) });
+    const d = await api<Resp>("evalResult", { term_id: S.termId, view: "group", ...(g.grp ? { rank_grp: g.grp } : { class_id: g.classes[0].id }), ...onBody() });
     if (R.seq === my) R.data = d;
   } catch (e) { if (R.seq === my) R.err = errMsg(e); }
   if (R.seq === my) app.redraw();
@@ -83,12 +83,12 @@ export function rankMain(app: App, part?: string): TemplateResult {
   const want = part ? decodeURIComponent(part) : "";
   // 주소에 묶음이 없으면 둘 이상 합친 첫 묶음, 그것도 없으면 첫 반
   const g = gs.find((x) => x.key === want) ?? gs.find((x) => x.classes.length > 1) ?? gs[0];
-  const key = `${S.termId}:${g.key}`;
+  const key = `${S.termId}:${g.key}:${evalOn()}`;
   if (R.key !== key || R.dirty !== ver()) void load(app, key, g);
   const d = R.key === key ? R.data : null;
-  const cond = classCond(app, { summary: g.label, lead: evalTabs(app, "rank"), body: cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="석차 묶음"
+  const cond = classCond(app, { summary: g.label, lead: evalTabs(app, "rank"), body: condRow(html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="석차 묶음"
     @change=${(e: Event) => go(app.ws, "class", String(S.termId), "rank", (e.target as HTMLSelectElement).value)}>
-    ${gs.map((x) => html`<option value=${x.key} .selected=${live(x.key === g.key)}>${x.label}</option>`)}</select>`, "석차 묶음") });
+    ${gs.map((x) => html`<option value=${x.key} .selected=${live(x.key === g.key)}>${x.label}</option>`)}</select>`, "석차 묶음")}${evalOnPick(app)}`) });
   const hd = head({ cond, title: "평가", actions: d?.rows.length && can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => exportRank(d, g)}>엑셀로 내보내기</button>` : undefined });
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
