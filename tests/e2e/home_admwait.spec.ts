@@ -44,7 +44,7 @@ test("준비: 두 작업공간에 가상 입시 학생(A: 파일만 둘 · 파�
     const id = (await call(request, ws, "studentSave", { name: n, center_id: cid, school_name: "가상대기중학교" })).id;
     await call(request, ws, "studentTrackSave", { student_id: id, school_year: 2028 });
     if (withFile) sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
-      values ('${id}', 'C', '${id}/1_C_wait.pdf', '[생기부] 가상.pdf', 1000, '가상 생기부 글자 ${n}', now(), 'owner@test.kr', now())`);
+      values ('${id}', 'C', '${id}/1_C_wait.pdf', '[생기부] 가상.pdf', 1000, '가상 생기부 글자 ${n} 가상대기중', now(), 'owner@test.kr', now())`);
     if (n === "가상대기진") sql(`insert into admission.diagnoses (student_id, engine, stage, total, gate_status) values ('${id}', '${ws === "weiz" ? "record" : "foreign"}', 'C', 150, '${ws === "weiz" ? "pass" : ""}')`);
   }
 });

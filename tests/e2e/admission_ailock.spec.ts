@@ -59,8 +59,8 @@ test("준비: 입시 영역 켜기(시험 DB 만) · 가상 학생(작업공간 
   await call(request, "studentTrackSave", { student_id: S.F, school_year: 2028 }, "yonsei");
   // 글자로 바꾼(진단 전) 생기부 하나씩 — A 는 일괄 진단 목록에도 뜸
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
-       values ('${S.A}', 'B', '${S.A}/1_B_lock.pdf', '[생기부] 가상잠금갑.pdf', 512345, '가상잠금갑 ${TEXT}', now(), 'owner@test.kr'),
-              ('${S.F}', 'ALL', '${S.F}/1_ALL_lock.pdf', '[생기부] 가상잠금을.pdf', 512345, '가상잠금을 ${TEXT}', now(), 'owner@test.kr')`);
+       values ('${S.A}', 'B', '${S.A}/1_B_lock.pdf', '[생기부] 가상잠금갑.pdf', 512345, '가상잠금갑 가상중 ${TEXT}', now(), 'owner@test.kr'),
+              ('${S.F}', 'ALL', '${S.F}/1_ALL_lock.pdf', '[생기부] 가상잠금을.pdf', 512345, '가상잠금을 가상중 ${TEXT}', now(), 'owner@test.kr')`);
   await call(request, "admEssaySchoolSave", { school_name: SCH, school_year: null, include_spaces: true, questions: [{ label: Q1, content: "가상 문항", limit_chars: 100, details: [] }] });
   S.tA = ((await call(request, "admList")).rows as J[]).find((r) => r.student_id === S.A).track_id;
   await call(request, "admProfileSave", { track_id: S.tA, ver: 0, target_school: SCH });

@@ -80,7 +80,7 @@ export function recordPart(app: App, id: string): StuPart {
     save: workSave(), actions: hideBtn(app, id), // 보조 단추: 생기부 목록에서만 숨기기 ↔ 다시 보이기(항목 116 71번)
     body: html`
     <div class="card" style="margin-bottom:12px" aria-label="생기부 상태"><div class="ch">
-      <h2 style="margin:0;font-size:var(--fs-l)">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : ready?.check === "ask" ? "올린 생기부의 이름 확인이 필요합니다" : ready ? "올린 생기부가 있습니다 · 진단 전" : "아직 진단 기록이 없습니다"}</h2>
+      <h2 style="margin:0;font-size:var(--fs-l)">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : ready?.check === "ask" ? "올린 생기부의 이름 · 학교 확인이 필요합니다" : ready ? "올린 생기부가 있습니다 · 진단 전" : "아직 진단 기록이 없습니다"}</h2>
       ${!last && !can(app, "admission", "admin") ? html`<span class="note" data-act="diag-who">진단은 관리 권한 선생님이 합니다</span>` : nothing}<div class="sp"></div>
       ${ready && ready.check !== "ask" && can(app, "admission", "admin") && !jobBusy() ? html`<button class="btn sm pri" ?disabled=${!!diagOff} @click=${() => startDiag(app, ready, true)}>진단하기</button>` : nothing}
       ${can(app, "admission", "editor") && !jobBusy() ? html`<button class="btn sm" ?disabled=${!!upOff}
@@ -123,7 +123,7 @@ function infoCard(app: App, s: { id: string; name: string; school_name: string; 
 function filesCard(app: App, files: FileRow[]): TemplateResult {
   const rd = D.data?.ready, ai = D.data?.ai;
   return html`<div class="card" style="margin-bottom:12px" aria-label="올린 생기부"><div class="ch"><h3>올린 생기부</h3></div>
-    ${filesTable(app, files, { stage: true, name: D.data?.student.name ?? "", own: (f) => void ownFile(app, f), diag: (f) => void startDiag(app, f, true), reparse: (f) => void startDiag(app, f, false), hide: (f) => void hideFile(app, f),
+    ${filesTable(app, files, { stage: true, name: D.data?.student.name ?? "", school: D.data?.student.school_name ?? "", own: (f) => void ownFile(app, f), diag: (f) => void startDiag(app, f, true), reparse: (f) => void startDiag(app, f, false), hide: (f) => void hideFile(app, f),
       diagOff: !!blockOf(rd && [rd.diag], ai), upOff: !!blockOf(rd && [rd.parse], ai) })}</div>`;
 }
 

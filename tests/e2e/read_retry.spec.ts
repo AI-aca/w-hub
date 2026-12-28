@@ -22,8 +22,8 @@ test.beforeAll(async ({ request }) => {
   // 입시 학생 한 명(작업공간 A)에 가상 생기부 두 건 + 진단 한 번, 둘째 생기부는 숨김(숨긴 것 보기 카드가 보이게)
   const sid = N.ids[0] as string, ex = makeExtract(rng(117), true), sc = { ...scoreByStage(ex, "B", DEFAULT_SCORING), gate: gateByStage(ex, "B") };
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
-       values ('${sid}', 'B', '${sid}/1_B_rr01.pdf', '가상 생기부 1.pdf', 1000, '가상 생기부 글자 ' || (select name from people.students where id = '${sid}'), now(), 'owner@test.kr', now() - interval '2 days'),
-              ('${sid}', 'B', '${sid}/2_B_rr02.pdf', '가상 생기부 2.pdf', 1000, '가상 생기부 글자 ' || (select name from people.students where id = '${sid}'), now(), 'owner@test.kr', now() - interval '1 days')`);
+       values ('${sid}', 'B', '${sid}/1_B_rr01.pdf', '가상 생기부 1.pdf', 1000, '가상 생기부 글자 ' || (select name || ' ' || school_name from people.students where id = '${sid}'), now(), 'owner@test.kr', now() - interval '2 days'),
+              ('${sid}', 'B', '${sid}/2_B_rr02.pdf', '가상 생기부 2.pdf', 1000, '가상 생기부 글자 ' || (select name || ' ' || school_name from people.students where id = '${sid}'), now(), 'owner@test.kr', now() - interval '1 days')`);
   sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, extracted_json, scores_json, advice_json, model, created_by, created_by_role, created_at)
        select '${sid}', f.id, 'B', ${sc.currentTotal}, '${sc.gate.status}', '{}'::jsonb, '${JSON.stringify(sc).replace(/'/g, "''")}'::jsonb, '{"summary":"가상 종합 의견입니다."}'::jsonb,
               'test-model', 'owner@test.kr', 'admin', f.uploaded_at + interval '5 minutes' from admission.record_files f where f.storage_path = '${sid}/1_B_rr01.pdf'`);

@@ -56,7 +56,7 @@ const q = (n: number, sub: string) => ({ qNum: n, mainCategory: "가상 대분�
 /** 옛 과학고에서 옮긴(기준 '') 질문 · 새로 만들 영재학교용 질문 */
 const OLD = [q(1, "옛 과학고 하나"), q(2, "옛 과학고 둘")], NEW = [q(1, "영재 하나"), q(2, "영재 둘"), q(3, "영재 셋")];
 const title = (x: J) => I.questionTitle(x as never);
-const REC_C = "가상 2학년 2학기까지 생기부 글 가상기준영재 가상기준둘다", REC_ALL = "가상 3학년 1학기까지 생기부 글 가상기준영재 가상기준둘다";
+const REC_C = "가상 2학년 2학기까지 생기부 글 가상중 가상기준영재 가상기준둘다", REC_ALL = "가상 3학년 1학기까지 생기부 글 가상중 가상기준영재 가상기준둘다";
 const AI = { calls: [] as string[], reply: "" };
 const real = globalThis.fetch;
 globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {

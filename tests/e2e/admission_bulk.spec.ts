@@ -73,8 +73,8 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
     await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
   }
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at, via_bulk)
-       values ('${S.C}', 'B', '${S.C}/1_B_cccc.pdf', '[생기부] 가상다 가상중 2학년 1학기까지.pdf', 812345, '가상 생기부 글자 가상다', now(), 'bk-ed@test.kr', now() - interval '2 hours', true),
-              ('${S.D}', 'C', '${S.D}/2_C_dddd.pdf', '[생기부] 가상라 2학년 2학기까지.pdf', 912345, '가상 생기부 글자 가상라', now(), 'bk-ed@test.kr', now() - interval '1 hours', true)`);
+       values ('${S.C}', 'B', '${S.C}/1_B_cccc.pdf', '[생기부] 가상다 가상중 2학년 1학기까지.pdf', 812345, '가상 생기부 글자 가상다 가상중', now(), 'bk-ed@test.kr', now() - interval '2 hours', true),
+              ('${S.D}', 'C', '${S.D}/2_C_dddd.pdf', '[생기부] 가상라 2학년 2학기까지.pdf', 912345, '가상 생기부 글자 가상라 가상중', now(), 'bk-ed@test.kr', now() - interval '1 hours', true)`);
   const p = (await call(request, "admPending")).items as J[];
   S.rfC = p.find((x) => x.student_id === S.C).record_file_id; S.rfD = p.find((x) => x.student_id === S.D).record_file_id;
 });

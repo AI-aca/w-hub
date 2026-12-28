@@ -116,7 +116,7 @@ type Done = (saved: number, sci: boolean, finished: boolean, made: RegStudent[])
  *  body = 창 본문(.db 안), foot = 아래 줄(.df — [취소]·[등록], 줄이 늘어도 늘 보임 · 검수 7) */
 export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void): { body: TemplateResult; foot: TemplateResult; submit: () => void } {
   const cens = newCenters(app, F.via), oneCenter = centersOf(app).length <= 1, noCenter = cens.length === centersOf(app).length;
-  const canReg = newRegOk(app), canOld = !F.sci || can(app, "students", "editor"), fo = app.ws === "yonsei", admOk = admWs(app), admEd = admEdit(app);
+  const canReg = newRegOk(app), fo = app.ws === "yonsei", admOk = admWs(app), admEd = admEdit(app);
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "센터 없음";
   const redraw = () => app.redraw();
   const add = (n: number) => { for (let i = 0; i < n; i++) F.lines.push(line()); redraw(); };
@@ -204,9 +204,8 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
         ${l.msg && !F.one ? html`<div role="status" style="flex:1 1 100%;color:var(--bad);font-size:var(--fs-s)">${l.msg}</div>` : nothing}
         ${l.same ? html`<div style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:var(--fs-s)">
           <span>같은 학생으로 보입니다: <b>${sameText(l.same)}</b>. 어떻게 할까요?</span>
-          ${([["existing", "이미 있는 학생으로(새로 만들지 않음)"], ["new", `동명이인으로 새로(동명 번호 ${l.next_no})`], ["skip", "빼기"]] as const).filter(([v]) => v !== "existing" || canOld).map(([v, t]) => html`
+          ${([["existing", "이미 있는 학생으로(새로 만들지 않음)"], ["new", `동명이인으로 새로(동명 번호 ${l.next_no})`], ["skip", "빼기"]] as const).map(([v, t]) => html`
             <label style="display:flex;gap:4px;align-items:center"><input type="radio" name=${`same-${l.key}`} .checked=${live(l.choice === v)} @change=${() => { l.choice = v; redraw(); }}>${t}</label>`)}
-          ${canOld ? nothing : html`<span class="note">이 학생을 입시 명단에 넣는 일은 학생 입력 권한이 있는 분께 부탁하세요.</span>`}
         </div>` : nothing}
       </div>`)}
     </div>
