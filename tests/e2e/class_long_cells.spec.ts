@@ -169,7 +169,7 @@ test("설정: 과목 이름 30자와 그림 글자 4자 · 반 약어 10자와 �
   }, "reportPeriodSave", "기간이름");
 });
 
-test("반 · 휴회 창: 옮기기 메모 · 휴회 메모 300자 — 한 칸을 넘겨도 다른 저장은 막지 않음", async ({ page }) => {
+test("반 · 휴회 창: 휴회 메모 · 고칠 휴회 메모 300자 — 한 칸을 넘겨도 다른 저장은 막지 않음", async ({ page }) => {
   await open(page, "roster");
   await page.getByRole("button", { name: `반 · 휴회: ${NAME}` }).click(long);
   const d = dlg(page, "반 옮기기 · 휴회");
@@ -183,7 +183,7 @@ test("반 · 휴회 창: 옮기기 메모 · 휴회 메모 300자 — 한 칸을
   await paste(page, box, over(300));
   await expect(box).toHaveValue(over(300));
   await expect(why(d)).toContainText("메모는 300자까지입니다");
-  await d.getByTestId("pause-row").getByRole("button", { name: "취소" }).click();
+  await d.getByTestId("pause-edit").getByRole("button", { name: "취소" }).click();
   await expect(why(d), "취소하면 까닭도 없음").toHaveCount(0);
 });
 
@@ -197,7 +197,7 @@ test("이 회차 빼기 까닭 100자", async ({ page }) => {
 
 test("벗어나면 저장하는 칸: 수업 계획서 목표 140자 · 안내 문구 틀 800자 · 안내장 글 3,000자 · 지난 반 20자 · 발송 메모 200자 · 실행 계획 40 · 300 · 120자", async ({ page }) => {
   await open(page, "syllabus");
-  const goal = page.getByLabel(/가상대수.*목표|목표.*가상대수/).first();
+  const goal = page.getByLabel("목표", { exact: true });
   const g = await autoCell(page, goal, "목표는", 140, "계획서목표");
   await page.reload();
   await expect(goal, "새로 고쳐도 끝까지").toHaveValue(g, long);
