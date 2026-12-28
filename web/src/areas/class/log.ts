@@ -142,6 +142,9 @@ export const keptNote = (key: string): TemplateResult | typeof nothing => {
   const why = KEPT.get(key)?.why;
   return why ? html`<span class="note" style="display:block;white-space:normal;text-align:left;color:var(--bad)" data-testid="kept-why">저장 안 됨 · ${why}</span>` : nothing;
 };
+/** 이 열쇠로 시작하는 칸에 남긴 글이 있는가(창을 닫을 때 묻기) · 버리기(물음에서 버림) */
+export const keptIn = (...at: string[]): boolean => [...KEPT.keys()].some((k) => at.some((a) => k.startsWith(a)));
+export const dropKept = (...at: string[]): void => { for (const k of [...KEPT.keys()]) if (at.some((a) => k.startsWith(a))) KEPT.delete(k); };
 /** 그 칸을 보내는 중인가(보관 중인 칸은 빼고) — 칸에 '저장 중' 표시 */
 export const sendingCell = (key: string): boolean => !!Q.current(key) && !Q.has(key);
 

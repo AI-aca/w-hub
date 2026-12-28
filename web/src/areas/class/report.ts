@@ -21,7 +21,7 @@ import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { frameBars, trendFromSeries } from "./charts";
 import { actWord, carText, f1, partTag, sg, testWord } from "./evaltext";
-import { cellSave, classLogButton, heldInv, heldRaw, keptNote, saveView } from "./log";
+import { cellSave, classLogButton, heldInv, heldRaw, dropKept, keptIn, keptNote, saveView } from "./log";
 import { classes, mdText, S } from "./state";
 import { classCond, condRow, EVC, setupGo, termGo } from "./cond";
 import { weeklyDirty } from "./week_state";
@@ -235,7 +235,7 @@ function typing() {
 /** 총평 고치기(옆 창): 칸을 바꾸면 바로 저장(공용 칸 저장 줄 — from · 충돌 창 · 담당 강사 403 안내 · 저장 표시) */
 function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
   const key = `report:${S.termId}:${r.student_id}:${k}`;
-  const T = typing(); // 칸에 쓰는 중인 글(총평 · 실행 계획)
+  const T = typing(), mine = [key, `rplan:${S.termId}:${r.student_id}:${k}:`]; // 칸에 쓰는 중인 글(총평 · 실행 계획) · 이 창의 칸들
   // 총평 칸 저장. from = 보던 저장본(저장본이 없으면 "" — 자동 문안은 저장본이 아님). 빈 글 = 저장본을 지워 자동 문안으로
   const save = (text: string, reset = false, redraw?: () => void): boolean => {
     // 3000자 넘으면 보내지 않고 알림. 칸의 글은 그대로 두어 줄여서 다시 저장할 수 있게(서버도 거절)
@@ -265,7 +265,7 @@ function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
         <button class="btn sm" @click=${() => { T.forget(key); save("", true, redraw); }}>자동 문안 다시 넣기</button></div></div>
       <p class="note">리포트 1쪽 맨 위 총평 칸에 들어갑니다. 비우고 저장하면 자동 문안으로 돌아갑니다.</p>
       ${planEditor(app, r, k, T, redraw)}</div>`,
-    { subtitle: () => `${r.name} · 리포트 ${kn}`, dirty: T.dirty, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
+    { subtitle: () => `${r.name} · 리포트 ${kn}`, dirty: () => T.dirty() || keptIn(...mine), onClose: () => { dropKept(...mine); app.redraw(); }, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
   if (!extraOk(k)) void extraReady(app, k).then(h.redraw); // 창은 app.redraw 로 다시 그려지지 않는다 — 계획이 창보다 늦게 오면 적어 둔 칸이 빈칸으로 남았다
 }
 

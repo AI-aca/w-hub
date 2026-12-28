@@ -80,7 +80,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
       if (!r44 && (f === "prev_class" || f === "homeroom_staff_id")) fail(NOT_READY_0044, 503, "not_ready");
       const val = f === "class_id" ? (await refsOf(tx, ws, cid, { class_id: body.value })).class_id
         : f === "status" ? (body.value === "left" ? "left" : body.value === "active" ? (e.status === "paused" ? fail(PAUSE_MSG) : "active") : fail("수강 상태는 active·left 입니다."))
-        : f === "note" ? strIn(body.value, 500, "메모는", String(e.note ?? "")) : f === "prev_class" ? str(body.value, 20)
+        : f === "note" ? strIn(body.value, 500, "메모는", String(e.note ?? "")) : f === "prev_class" ? strIn(body.value, 20, "지난 반은", String(e.prev_class ?? ""))
         : f === "homeroom_staff_id" ? await staffOf(tx, ws, body.value) : scores({ [f]: body.value })[f];
       const sc = await teacherScope(tx, ws, me, access, { course_id: cid });
       if (sc) mustOwn(e.class_id != null && sc.classes.has(e.class_id) && (f !== "class_id" || (val != null && sc.classes.has(val as number))));

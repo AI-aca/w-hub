@@ -2,11 +2,11 @@
 //   (1) 리포트 안내 문구 틀에 없는 자리({학교})를 쓰면 보내지 않고, 어느 자리인지 알리고, 쓴 글은 칸에 남음 → 고치면 저장 · 새로 고치면 저장된 글
 //   (2) 서버가 거절한 글(다른 까닭)도 칸에 남고 '저장 안 됨' — 다른 칸을 저장해도 '저장됨'으로 바뀌지 않음 · 다시 고치면 저장
 //   (3) 날짜 칸은 지금처럼 거절되면 앞 값으로 돌아가고, 같은 줄의 메모 글은 남음
-//   (4)~(6) 진도 글 · 리포트 총평과 실행 계획 · 반편성 메모도 같음(메모는 500자를 넘기면 뒤가 말없이 잘리던 것도)
+//   (4)~(7) 진도 글 · 리포트 총평과 실행 계획 · 반편성 메모도 같음(메모는 500자를 넘기면 뒤가 말없이 잘리던 것도) · 주차 이름 · 붙여 넣기
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { lastToast } from "./save_walk_kit";
+import { lastToast, secondWindow } from "./save_walk_kit";
 import { seedTermMock } from "./term_mock_seed";
 import { API } from "./urls";
 
@@ -155,7 +155,7 @@ test("(4) 진도 글: 1,000자를 넘겨 거절돼도 쓴 글이 남음 → 줄�
   await expect(box).toHaveValue(ok, long);
 });
 
-test("(5) 학생 리포트 총평 · 실행 계획: 거절돼도 쓴 글이 남고, 창을 닫았다 열어도 그대로 → 다시 고치면 저장", async ({ page }) => {
+test("(5) 학생 리포트 총평 · 실행 계획: 거절돼도 쓴 글이 남고, 닫으려 하면 묻기 → 다시 고치면 저장", async ({ page }) => {
   await open(page, `report/${S.cls}/1`);
   const d = page.locator("dialog.sheet"), sum = d.getByLabel("총평", { exact: true }), goal = d.getByLabel("실행 계획 2 목표", { exact: true }), why = d.getByTestId("kept-why");
   const edit = () => page.getByRole("button", { name: "가상글일 리포트 고치기" }).click(long);
@@ -169,12 +169,11 @@ test("(5) 학생 리포트 총평 · 실행 계획: 거절돼도 쓴 글이 남�
   await expect(sum).toHaveValue("가상 총평 새 글");
   await expect(goal).toHaveValue("가상 목표 새 글");
   await d.getByRole("button", { name: "닫기" }).first().click();
-  await expect(d).toHaveCount(0);
+  const ask = page.getByRole("dialog", { name: "닫을까요?" });
+  await ask.getByRole("button", { name: "취소" }).click();
+  await expect(sum, "취소하면 그대로").toHaveValue("가상 총평 새 글");
   await expect(savest(page)).toHaveText("저장 안 됨");
   a.on = b.on = false;
-  await edit();
-  await expect(sum, "닫았다 열어도 남음").toHaveValue("가상 총평 새 글", long);
-  await expect(goal).toHaveValue("가상 목표 새 글");
   await sum.fill("가상 총평 고친 글"); await sum.press("Tab");
   await goal.fill("가상 목표 고친 글"); await goal.press("Tab");
   await expect(why).toHaveCount(0, long);
@@ -206,4 +205,42 @@ test("(6) 학생 · 반편성 메모: 남은 글자 수 · 500자를 넘기면 �
   expect(await note(), "500자는 끝까지 저장").toBe(fit);
   await page.reload();
   await expect(box).toHaveValue(fit, long);
+});
+
+test("(5-1) 총평을 쓰는 사이 성적 권한이 '열람'으로 줄면: 창이 닫히지 않고 쓴 글과 까닭이 남음(복사할 수 있게)", async ({ page, browser, request }) => {
+  const mem = (role: string) => ({ email: "keep@test.kr", name: "가상권한", status: "approved", memberships: [{ workspace_id: "weiz", area: "class", role: "viewer" }, { workspace_id: "weiz", area: "scores_weekly", role }] });
+  await token(request, "keep@test.kr", "가상권한");
+  await call(request, "userSave", mem("editor"));
+  const p = await secondWindow(browser, "keep@test.kr", `/#/weiz/class/${S.term}/report/${S.cls}/1`);
+  await p.getByRole("button", { name: "가상글일 리포트 고치기" }).click(long);
+  const d = p.locator("dialog.sheet"), sum = d.getByLabel("총평", { exact: true });
+  await expect(sum).toBeVisible(long);
+  await call(request, "userSave", mem("viewer"));
+  await sum.fill("가상 권한이 준 뒤의 총평"); await sum.press("Tab");
+  await expect(d.getByTestId("kept-why")).toContainText("저장 안 됨", long);
+  await p.waitForTimeout(8000); // 권한을 다시 읽고(403 뒤 3초) 화면을 맞출 시간
+  await expect(sum, "창과 글이 남음").toHaveValue("가상 권한이 준 뒤의 총평");
+  await p.context().close();
+  void page;
+});
+
+test("(7) 주차 이름: 30자를 넘기면 자르지 않고 알리고 쓴 이름이 남음 · 붙여 넣은 글이 잘리면 몇 자가 빠졌는지 알림", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page, "math");
+  await page.getByRole("button", { name: "+ 주차 추가" }).click(long);
+  const d = page.getByRole("dialog", { name: "주차 추가" }), box = d.getByLabel("주차 이름"), over = "가상 긴 주차 이름 ".repeat(5).trim();
+  await box.fill(over);
+  await d.getByRole("button", { name: "저장" }).click();
+  await expect(d).toContainText("주차 이름은 30자까지입니다", long);
+  await expect(box, "쓴 이름이 남음").toHaveValue(over);
+  await box.fill("가상2주"); await d.getByRole("button", { name: "저장" }).click();
+  await expect(d).toHaveCount(0, long);
+  // 글자 한도가 있는 칸에 붙여 넣기(발송 기록 메모 200자)
+  await page.goto(`/#/weiz/class/${S.term}/reportsend/${S.cls}/1`);
+  const memo = page.getByLabel("가상글일 메모");
+  await expect(memo).toBeVisible(long);
+  await page.evaluate((t) => navigator.clipboard.writeText(t), "가".repeat(207));
+  await memo.focus(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.press("ControlOrMeta+v");
+  await expect(lastToast(page)).toContainText("200자까지입니다. 붙여 넣은 글의 뒤 7자가 들어가지 않았습니다", long);
+  await expect(memo).toHaveValue("가".repeat(200));
 });

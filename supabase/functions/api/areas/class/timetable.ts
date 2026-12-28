@@ -5,7 +5,7 @@ import { log } from "../../lib/audit.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { hhmm, refsOf, sameVer, termOf, timesIn, ymdDate } from "../../lib/scope.ts";
-import { fail, numIn, numMsg, str } from "../../lib/util.ts";
+import { fail, numIn, numMsg, strIn } from "../../lib/util.ts";
 import { seenVer } from "../../lib/seen.ts";
 /** 삭제할 줄을 그사이 다른 분이 고침(시각 · 반 칸 — 반 칸 저장도 줄의 판을 올린다) */
 const DEL_STALE = "그사이 다른 분이 이 줄이나 반 칸을 고쳐 삭제하지 않았습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요.";
@@ -26,7 +26,7 @@ async function cellsOf(tx: Tx, ws: string, courseId: number, raw: unknown): Prom
     const r = await refsOf(tx, ws, courseId, c);
     if (r.class_id == null) fail("반이 없는 칸이 있습니다.");
     if (out.some((x) => x.class_id === r.class_id)) fail("같은 반이 두 번 들어갔습니다.");
-    out.push({ class_id: r.class_id!, subject_id: r.subject_id, staff_id: r.staff_id, note: str(c.note, 200) });
+    out.push({ class_id: r.class_id!, subject_id: r.subject_id, staff_id: r.staff_id, note: strIn(c.note, 200, "칸 메모는") });
   }
   return out;
 }
@@ -251,7 +251,7 @@ export default [
       const kind = body.kind === "holiday" ? "holiday" : "class";
       const v = {
         on_date: ymdDate(body.on_date), start_t: hhmm(body.start_t), end_t: hhmm(body.end_t), kind,
-        week_label: str(body.week_label, 30), note: str(body.note, 300), important: body.important === true, mock: kind === "class" && body.mock === true,
+        week_label: strIn(body.week_label, 30, "주차 이름은"), note: strIn(body.note, 300, "메모는"), important: body.important === true, mock: kind === "class" && body.mock === true,
         updated_by: me.email,
       };
       if (kind === "class") timesIn(v.start_t, v.end_t); // 휴강은 시각을 보이지 않아 보지 않음
@@ -348,7 +348,7 @@ export default [
       if (!slots.length) fail("먼저 시간표 요약에 시간대를 하나 이상 넣으세요.");
       const days = [...new Set(slots.map((s) => String(s.weekday)))];
       for (const d of days) if (!dates[d]) fail("모든 요일의 날짜를 고르세요.");
-      const label = str(body.week_label, 30), first: Record<string, string> = {};
+      const label = strIn(body.week_label, 30, "주차 이름은"), first: Record<string, string> = {};
       for (const d of days) {
         const on = ymdDate(dates[d]);
         if (new Date(on + "T00:00:00Z").getUTCDay() !== Number(d)) fail(`${on} 은(는) 요일이 맞지 않습니다.`);
