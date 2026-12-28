@@ -184,6 +184,10 @@ Deno.test({ name: "칸 저장: 만점 초과·음수·글자 거절, 0·소수, 
 Deno.test({ name: "붙여넣기: 하나라도 만점 초과면 아무것도 넣지 않고 목록으로 알림(Q-05)", ...opts, fn: async () => {
   const sh = ok200(await W(T.ed, "mockGet", { id: I.e })), 라 = taker(sh, "라").id;
   const cells = sh.items.sci.map((x: J, i: number) => ({ attempt_id: 라, item_id: x.id, value: i === 0 ? 8 : 11 }));
+  for (const [v, why] of [["7점", "숫자가 아닙니다"], [-1, "음수입니다"], [11, "만점(10) 초과"]]) { // 칸 하나의 거절 글도 온전한 문장(틀88)
+    const x = await W(T.ed, "mockCell", { id: I.e, attempt_id: 라, item_id: sh.items.sci[0].id, value: v, from: null });
+    eq([x.status, String(x.json.error).endsWith(`: ${why}. 저장하지 않았습니다.`)], [400, true], x.json.error);
+  }
   const r = await W(T.ed, "mockPaste", { id: I.e, cells });
   eq(r.status, 400);
   ok(r.json.error.includes("라 1-1번") && r.json.error.includes("만점(10) 초과"), r.json.error);

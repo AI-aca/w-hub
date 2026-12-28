@@ -124,18 +124,22 @@ export function openStudent(app: App, id: string): void {
 
 // 늦게 온 앞 학생 응답은 버린다(검수 Es150 — 예전에는 앞 학생 자료·오류가 지금 학생 화면을 덮어 '불러오는 중'에 머물 수 있었음)
 // again = 돌아와서 뒤에서 다시 받기: 못 받아도 보이던 자료를 오류 화면으로 바꾸지 않는다(못 받은 것은 본문 위 실패 띠가 알림)
+/** 학생 자료를 부른 차례 · 화면에 쓴 답의 차례: 먼저 부른 답이 늦게 와서 뒤에 부른 답(저장 뒤의 값)을 덮지 않게 */
+let askNo = 0, usedNo = 0;
 export async function loadStudent(app: App, id: string, again = false): Promise<void> {
   D.id = id;
+  const my = ++askNo;
   try {
     const d = await api<StudentResp>("admStudent", { student_id: id });
     // 지금 연 학생(D.id)·받은 학생(d.student.id)·지금 주소의 학생이 모두 같을 때만 쓴다(늦게 온 앞 학생 응답은 버림)
     if (D.id !== id || d.student.id !== id) return;
     if (!stillHere(id)) { D.id = ""; return; } // 주소가 다른 학생으로 옮겨 감: 버리고, 다시 이 학생을 열면 새로 받게
-    D.data = d; D.err = "";
+    if (my < usedNo) return;
+    usedNo = my; D.data = d; D.err = "";
     const first = D.data.diagnoses[0]?.id ?? 0;
     if (!D.data.diagnoses.some((d) => d.id === D.diag)) { D.diag = first; D.diagData = null; }
     if (D.diag && D.diagData?.id !== D.diag) void loadDiag(app, D.diag);
-  } catch (e) { if (D.id !== id) return; if (!stillHere(id)) { D.id = ""; return; } if (!again || !D.data) D.err = errMsg(e); }
+  } catch (e) { if (D.id !== id || my < usedNo) return; if (!stillHere(id)) { D.id = ""; return; } if (!again || !D.data) D.err = errMsg(e); }
   app.redraw();
 }
 

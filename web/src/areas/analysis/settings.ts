@@ -109,7 +109,7 @@ async function addSubject(app: App): Promise<void> {
       copied = from.name;
     }
     if (SG.newName.trim() === name) SG.newName = ""; // 저장하는 동안 다음 과목 이름을 쓰고 있으면 그 글은 남긴다(틀53)
-    toast(`과목을 만들었습니다.${copied ? ` (${copied} 의 선택 목록을 복사, 단원 제외)` : ""}`, "ok");
+    toast(`과목을 만들었습니다.${copied ? ` (${copied} 과목의 선택 목록을 복사, 단원 제외)` : ""}`, "ok");
   });
 }
 

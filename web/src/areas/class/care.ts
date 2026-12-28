@@ -8,7 +8,7 @@ import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
 import { FOCUS_RULE } from "../../shared/core/class_focus";
 import { api } from "../../shared/core/api";
-import { href, parseRoute } from "../../shared/core/route";
+import { href, parseRoute, withQ } from "../../shared/core/route";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
@@ -17,7 +17,7 @@ import { cf, head } from "../../shell/layout";
 import { f1, sg } from "./evaltext";
 import { type Fu, fuDirty, fuRefocus, md, openFu, recentLogs } from "./followup";
 import { classes, className, dupName, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
-import { condRow, classCond, EVC } from "./cond";
+import { condRow, classCond, EVC, onPicked } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { type Alert, isOpen, stChip } from "./alerts";
 import { EV } from "../../shared/core/class_words";
@@ -122,8 +122,9 @@ export const careHref = (app: App, by: By, pick: string, f: St = "open", k: numb
 
 /** 평가 보기 탭(반 명단 · 합친 석차 · 관리 대상) — 조건 줄 맨 앞(주간 기록 보기 탭과 같은 자리) */
 export function evalTabs(app: App, cur: "dash" | "rank" | "care"): TemplateResult {
-  const tabs: [string, string, string][] = [["dash", "반 명단", href(app.ws, "class", String(S.termId), "dash", ...(EVC.cls ? [String(EVC.cls)] : []))],
-    ["rank", "합친 석차", href(app.ws, "class", String(S.termId), "rank")], ["care", "관리 대상", href(app.ws, "class", String(S.termId), "care")]];
+  const on = onPicked(); // 고른 기준일을 옮긴 주소에도(옮기자마자 새로 고쳐도 그날)
+  const tabs: [string, string, string][] = [["dash", "반 명단", withQ(href(app.ws, "class", String(S.termId), "dash", ...(EVC.cls ? [String(EVC.cls)] : [])), { on })],
+    ["rank", "합친 석차", withQ(href(app.ws, "class", String(S.termId), "rank"), { on })], ["care", "관리 대상", href(app.ws, "class", String(S.termId), "care")]];
   return html`<div class="seg" role="tablist" aria-label="보기">${tabs.map(([k, l, h]) => html`<button role="tab" class=${k === cur ? "on" : ""} aria-selected=${k === cur ? "true" : "false"}
     data-view=${k} @click=${() => { if (k !== cur) location.hash = h; }}>${l}</button>`)}</div>`;
 }

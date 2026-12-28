@@ -77,7 +77,7 @@ export default [
       const own = await mockOwn(tx, ws, e.id, me, access!); // 실전특강 과목 선생님은 자기 과목 칸만(lib/mock_own.ts)
       if (own && !ownArea(own, it.key, it.area)) notMine(own, `${it.no}번(${it.area || "영역 없음"})은`);
       const c = checkScore(body.value, it.max);
-      if (!c.ok) fail(`${t.label} ${it.no}번: ${c.err}이라 저장하지 않았습니다.`, 400, "bad_score");
+      if (!c.ok) fail(`${t.label} ${it.no}번: ${c.err}. 저장하지 않았습니다.`, 400, "bad_score");
       const before = await cur(tx, t.id, it.id); // 응시 줄을 잠근 뒤 읽음(위 attemptOf) — 같은 칸 동시 저장은 하나만 통과
       const from = body.from == null || body.from === "" ? null : Number(body.from);
       const v = (c as { v: number | null }).v;

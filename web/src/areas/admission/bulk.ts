@@ -85,7 +85,7 @@ export function bulkMain(app: App): TemplateResult {
   if (!can(app, "admission", "editor")) {
     return deniedMain({ kind: "perm", msg: "생기부 일괄 올리기·진단은 입력 권한이 있는 선생님만 쓸 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws), label: "생기부 목록으로" } });
   }
-  if (cameBack(SEEN)) bulkForget(); // 학생 화면(다른 묶음의 화면)에서 [맞음] · 다시 올리기 · 진단을 하고 돌아오면 그대로 남던 앞 목록을 새로 받는다
+  if (cameBack(SEEN)) { bulkForget(); void recheck(); } // 학생 화면(다른 묶음의 화면)에서 [맞음] · 다시 올리기 · 진단을 하고 돌아오면 그대로 남던 앞 목록을 새로 받는다
   flow.redraw = app.redraw;
   wakeStopped();
   if (B.phase === "run" || G.phase === "run" || G.watching.size) ticker();
@@ -208,6 +208,15 @@ async function upOne(it: UpItem): Promise<void> {
 async function upOwn(it: UpItem): Promise<void> {
   if (!await ownerOk(it.rfId!, it.msg)) return;
   it.state = "done"; it.msg = DIAG_WAIT; G.loaded = false; flow.redraw();
+}
+/** 돌아왔을 때: ①에서 '확인 필요'인 줄만 서버에 다시 물어, 그사이 학생 화면에서 [맞음]을 눌렀거나 이름 · 학교를 고쳐 풀린 줄은 완료로. 못 물으면 줄을 그대로 둔다(단추가 남아 다시 누를 수 있음) */
+async function recheck(): Promise<void> {
+  await Promise.all(B.items.filter((it) => it.state === "mis" && it.rfId).map(async (it) => {
+    const ck = await api<{ name_ok: boolean; school_ok: boolean; check?: string }>("admRecordCheck", { record_file_id: it.rfId }).catch(() => null);
+    if (!ck || it.state !== "mis" || !(ck.check === "yes" || (ck.name_ok && ck.school_ok))) return;
+    it.state = "done"; it.msg = ck.check === "yes" ? "선생님 확인(맞음)" : "이름 · 학교가 맞음";
+  }));
+  flow.redraw();
 }
 /** ②의 [맞음, 그대로 사용](화면을 다시 연 뒤에도, 다른 선생님도) */
 async function dgOwn(i: Pend): Promise<void> {
