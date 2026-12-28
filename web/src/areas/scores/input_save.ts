@@ -169,7 +169,7 @@ export async function saveCell(app: App, aid: number, subj: Subj, idx: number, r
   BAD.delete(key); ROUND.delete(key);
   const c = checkScore(raw, it.max);
   if (!c.ok) { BAD.set(key, { raw, why: c.err, base: savedOf(t, subj, idx) }); D.drop(key); app.redraw(); return; }
-  if (c.v === before && !RQ.has(key)) { if (rounded(raw, c.v)) ROUND.set(key, { raw, v: c.v }); D.drop(key); app.redraw(); return; }
+  if (RQ.skip(key, c.v === before, (x) => { const y = checkScore(x, it.max); return y.ok && y.v === c.v; }, D)) { if (rounded(raw, c.v)) ROUND.set(key, { raw, v: c.v }); app.redraw(); return; }
   const q: Q = { key, app, aid: t.id, iid: it.id!, label: `${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번`, raw, before: (RQ.current(key)?.before as number | null | undefined) ?? (from === undefined ? before : from === "" ? null : Number(from)), ...RQ.stamp(), exam: M.id, fails: 0, ver: 0, tried: [] };
   await sendQ(q);
 }
