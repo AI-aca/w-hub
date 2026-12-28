@@ -166,11 +166,11 @@ function paperDialog(app: App, p: Paper | null): void {
     open();
   };
   openDialog(p ? (ed ? "시험지 고치기" : "시험지") : "새 시험지", (close, redraw) => html`<div class="db"><div class="form">
-    <label class="fld full"><span>시험지 이름</span><input data-testid="diag-paper-name" maxlength="80" ?disabled=${lock} .value=${live(f.name)}
+    <label class="fld full"><span>시험지 이름</span><input data-testid="diag-paper-name" data-max="80" ?disabled=${lock} .value=${live(f.name)}
       @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; redraw(); }}></label>
     <label class="fld"><span>구분${p && ed ? html` <span class="note">(만든 뒤에는 못 바꿈 — 복사할 때 고름)</span>` : nothing}</span><select class="sel" data-testid="diag-paper-class" ?disabled=${lock || !!at || sv.busy} .value=${live(f.classification)} @change=${(e: Event) => { f.classification = (e.target as HTMLSelectElement).value; }}>
       <option value="A" ?selected=${f.classification === "A"}>A</option><option value="B" ?selected=${f.classification === "B"}>B</option></select></label>
-    <label class="fld"><span>대상 학년</span><input maxlength="20" placeholder="예: 중2" ?disabled=${lock} .value=${live(f.target_grade)}
+    <label class="fld"><span>대상 학년</span><input data-max="20" placeholder="예: 중2" ?disabled=${lock} .value=${live(f.target_grade)}
       @input=${(e: Event) => { f.target_grade = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>제한 시간(분)</span><input type="number" min="0" max="600" inputmode="numeric" ?disabled=${lock} .value=${live(f.time_limit_min)}
       @input=${(e: Event) => { f.time_limit_min = (e.target as HTMLInputElement).value; }}></label>

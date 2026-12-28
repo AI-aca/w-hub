@@ -35,11 +35,11 @@ export function copyDialog(app: App, p: Paper, onDone: () => void = () => {}): v
       } catch (e) { err = errMsg(e); redraw(); }
     };
     return html`<div class="db"><div class="form" data-testid="diag-copy">
-      <label class="fld full"><span>새 시험지 이름</span><input data-testid="diag-copy-name" maxlength="80" .value=${live(f.name)}
+      <label class="fld full"><span>새 시험지 이름</span><input data-testid="diag-copy-name" data-max="80" .value=${live(f.name)}
         @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; redraw(); }}></label>
       <label class="fld"><span>구분</span><select class="sel" data-testid="diag-copy-class" .value=${live(f.classification)} @change=${(e: Event) => { f.classification = (e.target as HTMLSelectElement).value; }}>
         <option value="A" ?selected=${f.classification === "A"}>A</option><option value="B" ?selected=${f.classification === "B"}>B</option></select></label>
-      <label class="fld"><span>대상 학년</span><input maxlength="20" placeholder="예: 중2" .value=${live(f.target_grade)}
+      <label class="fld"><span>대상 학년</span><input data-max="20" placeholder="예: 중2" .value=${live(f.target_grade)}
         @input=${(e: Event) => { f.target_grade = (e.target as HTMLInputElement).value; }}></label>
       <label class="fld"><span>제한 시간(분)</span><input type="number" min="0" max="600" inputmode="numeric" .value=${live(f.time_limit_min)}
         @input=${(e: Event) => { f.time_limit_min = (e.target as HTMLInputElement).value; }}></label>
