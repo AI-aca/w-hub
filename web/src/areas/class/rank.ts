@@ -16,7 +16,7 @@ import { cf, head } from "../../shell/layout";
 import { evalTabs } from "./care";
 import { classCond, condRow, evalOn, evalOnPick, onBody, setupGo, setupHref } from "./cond";
 import { f1 } from "./evaltext";
-import { classes, className, type Klass, metaDirty, S, today } from "./state";
+import { classes, className, dupName, type Klass, metaDirty, S, today } from "./state";
 import { SEL_FIT } from "./syllabus";
 import { weeklyDirty } from "./week_state";
 
@@ -51,7 +51,7 @@ async function load(app: App, key: string, g: Grp): Promise<void> {
   if (R.seq === my) app.redraw();
 }
 
-const nameOf = (r: Row) => `${r.student.name}${r.student.name_no > 1 ? ` (${r.student.name_no})` : ""}`;
+const nameOf = (r: Row) => dupName(r.student);
 type Col = { k: string; l: string; v: (r: Row) => number | string | null; fmt?: string };
 /** 표와 엑셀이 같이 쓰는 칸(기록표 차례: 석차 · 이름 · 반 · 과목마다 점수와 석차 · 최종 · 과학 평균 · 상태) */
 const colsOf = (d: Resp): Col[] => [
