@@ -24,7 +24,7 @@ import { reportDialog, reportMain } from "./report";
 import { basisBody, basisMain } from "./basis"; import { askChip } from "./owner";
 import { recordDialog } from "./recdlg";
 import { bigView, closeTo, markOpen } from "./bigview";
-import { admRegOk, studentReg } from "../../shell/studentreg";
+import { newRegOk, studentReg } from "../../shell/studentreg";
 import { bulkForget, bulkMain } from "./bulk";
 import { openCiqTab, settingsMain } from "./settings";
 import { guideMain } from "./guide";
@@ -188,7 +188,7 @@ function side(app: App, sel: string): TemplateResult {
 onYearPick((app, y) => { saveYear(app, y); markQ("admission", qOf(true)); });
 const doneChk = (app: App) => html`<label class="chk adm-done"><input type="checkbox" .checked=${L.withDone}
       @change=${(e: Event) => { L.withDone = (e.target as HTMLInputElement).checked; L.data = null; markQ("admission", qOf(true)); void loadList(app); }}>끝낸 학생도 보기</label>`;
-const regBtn = (app: App, cls: string) => (can(app, "students", "editor") && studentReg.open ? html`<button class=${cls} @click=${() => studentReg.open?.(app, { sci: true,
+const regBtn = (app: App, cls: string) => ((can(app, "students", "editor") || newRegOk(app)) && studentReg.open ? html`<button class=${cls} @click=${() => studentReg.open?.(app, { via: can(app, "admission", "editor") ? "admission" : undefined, sci: true,
   work: isFo(app.ws) ? "manage" : addWork(), year: L.year, schools: L.data?.schools, done: () => { L.data = null; void loadList(app); } })}>+ 학생 등록</button>` : undefined);
 
 /** 조건 줄(머리 3줄째): 그 목록의 거름 2~3칸 + '거름 더 보기'(나머지 칸 — 접혀 있어도 고른 값은 걸리고 단추에 개수가 보임). 학년도·끝낸 학생은 왼쪽 위 칸 */
@@ -393,7 +393,7 @@ function listMain(app: App, only = ""): TemplateResult {
       ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}
       <div class="lst"><div class=${`card adm-list${iq ? ` iqc-${SL.iq || "both"}` : ""}`}>
         ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, rowCls: sci && !fo && L.kind === "sci" ? (r) => (giftedOnly(r) ? "faded" : "") : undefined, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
-          empty: all.length ? "조건에 맞는 학생이 없습니다." : slicedAway(() => base(false).length) || emptyYear(app) || (!admRegOk(app) ? "입시 학생이 없습니다. 입시 등록은 학생 입력 권한이 있는 선생님이 합니다." : `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.`) })}
+          empty: all.length ? "조건에 맞는 학생이 없습니다." : slicedAway(() => base(false).length) || emptyYear(app) || (!newRegOk(app) ? "입시 학생이 없습니다. 입시 등록은 입시 입력 권한이 있는 선생님이 합니다." : `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.`) })}
       </div></div>
     </div>${listDialog(app, sortRows(shown, cols, L.tbl))}`;
 }

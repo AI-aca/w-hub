@@ -464,6 +464,7 @@
   "button:닫기",
   "input:이름 검색",
   "button:검색",
+  "button:명부에 새 학생 등록",
   "button:0명 넣기"
  ],
  "g-dlg-2": [
@@ -528,6 +529,7 @@
   "button:닫기",
   "input:이름 검색",
   "button:검색",
+  "button:명부에 새 학생 등록",
   "input[checkbox]:모두 고르기",
   "input[checkbox]:",
   "button:1명 넣기"
@@ -594,6 +596,7 @@
   "button:닫기",
   "input:이름 검색",
   "button:검색",
+  "button:명부에 새 학생 등록",
   "input[checkbox]:모두 고르기",
   "input[checkbox]:",
   "button:1명 넣기"
@@ -896,6 +899,7 @@
   "button:닫기",
   "input:이름 검색",
   "button:검색",
+  "button:명부에 새 학생 등록",
   "button:0명 넣기"
  ],
  "m-score-2": [
@@ -3166,6 +3170,7 @@
   "button:닫기",
   "input[search]:학생 검색",
   "button:검색",
+  "button:명부에 새 학생 등록",
   "textarea:이름 붙여넣기",
   "button:명부에서 찾아 고르기",
   "input[checkbox]:＊",
@@ -4113,7 +4118,10 @@
   "h3:학부모 안내장 글",
   "textarea:운영 개요",
   "textarea:학생 관리 원칙",
-  "textarea:안내 사항"
+  "textarea:안내 사항",
+  "h3:리포트 안내 문구 틀",
+  "textarea:과정 틀",
+  "textarea:이 학기만 따로(비우면 과정 틀)"
  ],
  "c-set-2": [
   "a:W-HUB",
@@ -4182,7 +4190,10 @@
   "h3:학부모 안내장 글",
   "textarea:운영 개요",
   "textarea:학생 관리 원칙",
-  "textarea:안내 사항"
+  "textarea:안내 사항",
+  "h3:리포트 안내 문구 틀",
+  "textarea:과정 틀",
+  "textarea:이 학기만 따로(비우면 과정 틀)"
  ],
  "c-set-3": [
   "a:W-HUB",

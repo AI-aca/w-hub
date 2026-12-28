@@ -36,7 +36,9 @@ button.item.gd-row{width:100%;border:0;background:transparent;font:inherit;text-
 .gd-ul{margin:0;padding-left:var(--sp-5);line-height:1.7;font-size:var(--fs-m);color:var(--ink2)}
 .gd-ul li{margin:var(--sp-hair) 0}
 .gd-calc{overflow:auto}
-.gd-calc table.t :is(th,td){white-space:normal;text-align:left;vertical-align:top}
+.gd-calc table.t :is(th,td){white-space:normal;text-align:left;vertical-align:baseline}
+.gd-calc table.t th{padding-top:var(--sp-dense);padding-bottom:var(--sp-dense);line-height:1.45}
+.gd-calc table.t thead th{vertical-align:middle}
 .gd-calc table.t :is(th,td):first-child{width:16%}
 .gd-calc table.t :is(th,td):nth-child(3),.gd-calc table.t :is(th,td):nth-child(4){width:22%}
 .gd-task{display:block;width:100%;text-align:left;padding:var(--sp-2) var(--sp-3);border:0;border-radius:var(--r-m);background:transparent;color:var(--ink2);font:inherit;font-size:var(--fs-m);line-height:1.45;cursor:pointer}

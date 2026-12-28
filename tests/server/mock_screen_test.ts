@@ -732,6 +732,109 @@ Deno.test({ name: "과목 되돌리기: 시점 목록·미리 보기·다른 분
     calls: ["ed", "ed2"].map((u) => (sig: string) => back(u, sig)), check: async () => eq((await row("가"))![0], [5, null]) });
 }});
 
+// 그 뒤에 삭제한 문항 되살리기: 고른 시점의 점수(기록 번호가 남은 삭제)·삭제할 때의 점수(예전 삭제)·들어가는 자리와 번호·만점과 합계·바뀐 문항 설정은 고를 때만.
+Deno.test({ name: "과목 되돌리기 — 삭제한 문항: 점수·자리·번호 겹침·만점과 합계·문항 설정 고르기·예전 삭제 기록·응시자도 삭제·다시 되돌리기·권한", ...opts, fn: async () => {
+  const make = async (round: number) => {
+    const e = ok200(await W(T.adm, "mockCreate", { school_year: 2049, round, title: "문항 되살리기" })).id as number;
+    const m = (ok200(await W(T.adm, "mockItemAdd", { id: e, subject: "math", items: [1, 2, 3, 4].map((n) => ({ no: String(n), area: "대수", max: 10 })) })).items as J[]).map((x) => x.id as number);
+    ok200(await W(T.ed, "mockTakerAdd", { id: e, student_ids: [S.가, S.나] }));
+    const g0 = await get("adm", e), a = taker(g0, "가").id as number, b = taker(g0, "나").id as number;
+    const set = async (u: string, at: number, it: number, value: unknown, from: unknown) => ok200(await W(T[u], "mockCell", { id: e, attempt_id: at, item_id: it, value, from }));
+    for (const [i, it] of m.entries()) { await set("ed", a, it, i + 1, null); await set("ed", b, it, i + 5, null); }
+    const points = async () => ok200(await W(T.ed, "mockLog", { id: e, restore: "points", subj: "math" })).rows as J[];
+    const look = async (log_id: number, setup = false, u = "ed") => ok200(await W(T[u], "mockLog", { id: e, restore: "preview", subj: "math", log_id, setup }));
+    const go = async (log_id: number, setup = false, u = "ed") => ok200(await W(T[u], "mockRevert", { id: e, subj: "math", log_id, setup, sig: (await look(log_id, setup, u)).sig }));
+    /** 화면이 셈하는 바탕: 문항(번호:배점) · 학생 점수 · 만점 · 합계 */
+    const now = async () => {
+      const g = await get("adm", e), its = g.items.math as J[], sc = (n: string) => (taker(g, n)?.m ?? null) as (number | null)[] | null, add = (l: (number | null)[] | null) => l && l.reduce((x: number, y) => x + (y ?? 0), 0);
+      return { items: its.map((x) => `${x.no}:${x.max}`), 가: sc("가"), 나: sc("나"), full: its.reduce((x, y) => x + y.max, 0), sum: [add(sc("가")), add(sc("나"))] };
+    };
+    const del = async (it: number, u = "ed2") => ok200(await W(T[u], "mockItemDelete", { id: e, item_id: it, confirm: true }));
+    return { e, m, a, b, set, points, look, go, now, del };
+  };
+  const start = { items: ["1:10", "2:10", "3:10", "4:10"], 가: [1, 2, 3, 4], 나: [5, 6, 7, 8], full: 40, sum: [10, 26] };
+  // 1) 같은 사람이 점수를 고치고 곧바로 문항을 삭제해도 삭제 바로 앞으로 돌아갈 수 있고, 더 앞 시점이면 그 시점의 점수로
+  const x = await make(1), p0 = (await x.points())[0].id as number;
+  eq(await x.now(), start);
+  await x.set("ed2", x.a, x.m[1], 9, 2);
+  await x.del(x.m[1]); await x.del(x.m[2]);
+  const p1 = await x.points();
+  eq(p1.map((r) => [r.cells, r.items]), [[0, 2], [1, 0], [8, 0]], "문항 삭제는 점수 입력과 다른 줄, 삭제한 문항에 넣은 점수도 셈");
+  const l0 = await x.look(p0), l1 = await x.look(p1[1].id);
+  eq(l0.items.map((i: J) => [i.no, i.max, i.after, i.dup, i.exact, i.scores]), [["2", 10, "1", false, true, 2], ["3", 10, "2", false, true, 2]], "어느 번호로 어디에");
+  eq([l0.full, l0.total, l0.changes, l0.later], [[20, 40], 0, [], 0]);
+  eq((await x.now()).items, ["1:10", "4:10"], "미리 보기는 아무것도 바꾸지 않음");
+  ok(l0.sig !== l1.sig, "점수가 다르면 지문도 다름");
+  const r1 = await x.go(p1[1].id);
+  eq([r1.items, r1.changed, r1.setup], [2, 0, 0]);
+  eq(await x.now(), { ...start, 가: [1, 9, 3, 4], sum: [17, 26] }, "삭제 바로 앞: 고친 점수 그대로");
+  await x.go(p0);
+  eq(await x.now(), start, "되살린 문항도 더 앞 시점의 점수로(2번 문항이 두 번 생기지 않음)");
+  const p2 = await x.points();
+  ok(p2.some((r) => r.revived === 2), "되살린 것도 시점에 보임");
+  // 되살린 문항을 다시 삭제하고 처음 시점으로: 이어진 기록을 끝까지 따라감
+  const again = (await get("adm", x.e)).items.math[1].id as number;
+  await x.set("ed", x.b, again, 1, 6); await x.del(again);
+  await x.go(p0);
+  eq(await x.now(), start, "두 번 삭제한 문항도 그 시점 점수로");
+  // 삭제돼 있던 시점으로 가면 문항은 남고 점수만 빈칸
+  const lx = await x.look(p1[0].id);
+  eq([lx.later, lx.items.length], [2, 0]);
+  await x.go(p1[0].id);
+  eq((await x.now()).가, [1, null, null, 4]);
+  await x.go(p0);
+  eq(await x.now(), start);
+  const h = ok200(await W(T.adm, "mockLog", { id: x.e, v: 2, kind: "setup" })).rows as J[];
+  ok(h.some((r) => r.kind_ko === "문항 되살리기"), "바뀐 내역에 남음");
+
+  // 2) 번호가 겹치고 차례·배점이 바뀐 뒤: 어디에 어떤 번호로 들어가는지, 설정은 고를 때만
+  const y = await make(2), q0 = (await y.points())[0].id as number;
+  await y.del(y.m[1]);
+  const cellOf = (it: number, field: string, value: unknown, from: unknown) => W(T.ed2, "mockItemCell", { id: y.e, item_id: it, field, value, from });
+  ok200(await cellOf(y.m[2], "no", "2", "3")); ok200(await cellOf(y.m[3], "max", 20, 10));
+  ok200(await W(T.ed2, "mockItemMove", { id: y.e, item_id: y.m[3], dir: "up", over: y.m[2] }));
+  await y.set("ed2", y.a, y.m[3], 15, 4);
+  eq((await y.now()).items, ["1:10", "4:20", "2:10"]);
+  const s0 = await y.look(q0);
+  eq(s0.items.map((i: J) => [i.no, i.after, i.dup]), [["2", "1", true]], "지금 2번과 겹침을 알림");
+  eq(s0.changes.map((c: J) => [c.no, c.what, c.now, c.to]), [["2", "문항번호", "2", "3"], ["4", "배점", 20, 10], ["", "차례", "1, 2, 4, 2", "1, 2, 3, 4"]]);
+  eq(s0.full, [40, 50]);
+  const s1 = await y.look(q0, true);
+  eq([s1.items.map((i: J) => [i.no, i.after, i.dup]), s1.full, s1.kept], [[["2", "1", false]], [40, 40], []], "설정도 고르면 겹치지 않음");
+  eq(code(await W(T.ed, "mockRevert", { id: y.e, subj: "math", log_id: q0, setup: true, sig: s0.sig })), [409, "stale"], "본 것과 다른 고름은 되돌리지 않음");
+  await y.go(q0);
+  eq(await y.now(), { items: ["1:10", "2:10", "4:20", "2:10"], 가: [1, 2, 4, 3], 나: [5, 6, 8, 7], full: 50, sum: [10, 26] }, "설정은 지금 그대로, 점수는 그때로");
+  await y.go(q0, true);
+  eq(await y.now(), start, "설정까지 고르면 번호·배점·차례도 그때로");
+
+  // 3) 예전 삭제 기록(logs 없음)은 삭제할 때의 점수로. 그 뒤 처음 넣은 문항은 되살리지 않음
+  const z = await make(3), z0 = (await z.points())[0].id as number;
+  await z.set("ed2", z.a, z.m[1], 9, 2);
+  const nw = ok200(await W(T.ed2, "mockItemAdd", { id: z.e, subject: "math", items: [{ no: "9", area: "대수", max: 5 }] })).items[0].id as number;
+  await z.del(nw); await z.del(z.m[1]);
+  await sql`update assess.attempt_log set before = before - 'logs' where assessment_id = ${z.e} and field = 'item_delete'`;
+  const zl = await z.look(z0);
+  eq(zl.items.map((i: J) => [i.no, i.exact, i.scores]), [["2", false, 2]]);
+  await z.go(z0);
+  eq(await z.now(), { ...start, 가: [1, 9, 3, 4], sum: [17, 26] });
+
+  // 4) 문항과 응시자를 함께 삭제(두 차례 모두): 둘 다 돌아옴
+  for (const [round, first] of [[4, "item"], [5, "taker"]] as [number, string][]) {
+    const w = await make(round), w0 = (await w.points())[0].id as number;
+    const out = async () => ok200(await W(T.ed2, "mockTakerDelete", { id: w.e, attempt_id: w.b, ver: taker(await get("adm", w.e), "나").ver }));
+    if (first === "item") { await w.del(w.m[1]); await out(); } else { await out(); await w.del(w.m[1]); }
+    const r = await w.go(w0);
+    eq([r.items, r.back], [1, 1], first);
+    eq(await w.now(), start, `${first} 먼저 삭제`);
+  }
+
+  // 5) 열람 권한은 안 됨
+  eq((await W(T.vw, "mockLog", { id: x.e, restore: "preview", subj: "math", log_id: p0, setup: true })).status, 403);
+  // 둘이 같은 순간에: 문항이 두 번 생기지 않음
+  await race(["mockRevert"], { ok: 1, statuses: [200, 409], setup: async () => { await x.del((await get("adm", x.e)).items.math[0].id); return (await x.look(p0)).sig as string; },
+    calls: ["ed", "ed2"].map((u) => (sig: string) => W(T[u], "mockRevert", { id: x.e, subj: "math", log_id: p0, sig })), check: async () => eq(await x.now(), start) });
+}});
+
 // 동시 저장 시험 틀(race.ts)로 [모의고사] 저장 동작마다: 같은 줄·같은 칸을 같은 순간에 → 하나만 쓰고 다른 쪽은 충돌·없음, 500·멈춤 0, 남은 자료가 이긴 쪽과 맞음.
 // 새 시험(2046학년도)에서만 — 앞 시험들이 보는 2041학년도 자료는 건드리지 않는다. 회마다 잠금(시험 줄) 한 번이라 결과가 정해져 있다(확률에 기대지 않음).
 Deno.test({ name: "동시 저장(틀): 응시자 넣기·고치기·빼기·커트라인 줄·칸·문항 지우기·옮기기·표 붙여넣기·되돌리기·시험 삭제", ...opts, fn: async () => {

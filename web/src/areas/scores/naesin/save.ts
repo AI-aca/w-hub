@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, token } from "../../../shared/core/api";
 import { keptMsg, pasteCellsOf } from "../../../shared/core/paste_grid";
-import { cellQueue, type Held, sayHeld } from "../../../shared/ui/cell_queue";
+import { cellQueue, type Held, mySaves, sayHeld } from "../../../shared/ui/cell_queue";
 import { drafts } from "../../../shared/ui/drafts";
 import { calm, cursorIn, cursorTo, idleSave } from "../../../shared/ui/row_carry";
 import { saveState } from "../../../shared/ui/save_state";
@@ -279,6 +279,12 @@ export async function paste(app: App, e: ClipboardEvent, rows: Row[], r0: number
   const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
   if (!lines) return; // 한 칸짜리는 평소 입력처럼
   e.preventDefault();
+  if (UI.pend) {
+    const at = keyOf();
+    await mySaves(() => UI.pend);
+    if (keyOf() !== at) return; // 기다리는 사이 다른 시험으로 옮김
+    rows = rows.map((r) => N.sheet?.rows.find((x) => x.id === r.id) ?? r);
+  }
   const cells: { attempt_id: number; field: Field; value: string; from: string | number | null }[] = [];
   let skipped = 0, kept = 0; // kept = 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로 — 지우지 않음, 총괄 12-27)
   lines.forEach((vals, i) => vals.forEach((v, j) => {

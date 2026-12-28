@@ -9,7 +9,7 @@ import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { FIELD_LABEL, type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route";
-import { cellQueue, type Held, sayHeld, syncGuard } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, mySaves, sayHeld, syncGuard } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, clearToast, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
@@ -357,9 +357,9 @@ export async function moveRowUp(app: App, idx: number): Promise<void> {
 
 export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: QField[], c0: number): Promise<void> {
   const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? ""), pid = E.paper?.id;
-  if (!lines) return;
-  e.preventDefault();
+  if (!lines) return; else e.preventDefault();
   if (!pid) { toast("먼저 저장된 줄이 있어야 여러 칸을 붙여넣을 수 있습니다.", "bad"); return; }
+  await mySaves(() => E.pend); if (E.paper?.id !== pid) return; // 기다리는 사이 다른 시험으로 옮김
   const cells: { q_id: number; field: QField; value: string; from: string }[] = [];
   let skipped = 0, kept = 0; // kept = 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로 — 지우지 않음, 총괄 12-27)
   lines.forEach((vals, i) => vals.forEach((v, j) => {

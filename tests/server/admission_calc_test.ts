@@ -343,14 +343,15 @@ Deno.test("합불 미입력(알약 · 홈 할 일 · 첫 학년도 고르기): �
 });
 
 // ── 빠진 학기(대조표 52 의 12-2): 채점 뒤 = 저장된 성적으로(missingTermsOf) · 시작 전 = 생기부 글로(shortTerms) ──
-Deno.test("빠진 학기: 고른 반영 학기 안에서 수학·과학 성취도가 하나도 없는 2-1·2-2·3-1", () => {
-  const upTo22 = { mathGrades: ["2-1 수학 A", "2-2 수학 B"], sciGrades: ["2-1 과학 A"], allGrades: [] };
+Deno.test("빠진 학기: 고른 반영 학기 안에서 수학·과학 성취도가 없는 2-1·2-2·3-1(한 과목만 없으면 그 과목)", () => {
+  const upTo22 = { mathGrades: ["2-1 수학 A", "2-2 수학 B"], sciGrades: ["2-1 과학 A", "2-2 과학 A"], allGrades: [] };
   const T: [string, unknown, W.Stage, string[]][] = [
     ["1-2까지는 보지 않음", {}, "A", []],
     ["2-2까지 적힌 생기부 · 2-2까지", upTo22, "C", []],
     ["2-2까지 적힌 생기부 · 3-1까지", upTo22, "ALL", ["3-1"]],
-    ["수학만 있어도 빠진 것이 아님", { mathGrades: ["2-1 수학 A"] }, "B", []],
-    ["전 과목 줄에 수학이 있으면 빠진 것이 아님", { allGrades: [{ term: "2-1", subject: "수학", grade: "A" }] }, "B", []],
+    ["수학만 있으면 과학이 빠진 것", { mathGrades: ["2-1 수학 A"] }, "B", ["2-1 과학"]],
+    ["과학만 있으면 수학이 빠진 것", { sciGrades: ["2-1학기 A"] }, "B", ["2-1 수학"]],
+    ["전 과목 줄에 수학 · 물리가 있으면 빠진 것이 아님", { allGrades: [{ term: "2-1", subject: "수학", grade: "A" }, { term: "2-1", subject: "물리학", grade: "B" }] }, "B", []],
     ["전 과목 줄에 국어만 있으면 빠진 것", { allGrades: [{ term: "2-1", subject: "국어", grade: "A" }] }, "B", ["2-1"]],
     ["성적이 하나도 없음", { mathGrades: [], sciGrades: [], allGrades: [] }, "ALL", ["2-1", "2-2", "3-1"]],
     ["성적 자료가 없는 진단은 알 수 없음", null, "B", []],

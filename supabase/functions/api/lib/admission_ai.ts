@@ -26,13 +26,16 @@ import { errLog } from "./errlog.ts";
 
 export const PROMPT_AREA = "admission";
 /** ex_keep = 합격 사례 추출의 두 번째 거르기(6-6). 원본은 서버 코드에 박혀 있었다 — W-HUB 는 설정에서 넣는 지시문(없으면 거르지 않음, 52번 4-7) */
-export const PROMPT_KEYS = ["pdf", "common", "area1", "area2", "area3", "gate", "advice", "ex_keep", "essay_help", "essay_check", "iq_ps", "iq_record", "fo_report"] as const;
+export const PROMPT_KEYS = ["pdf", "common", "area1", "area2", "area3", "gate", "advice", "ex_keep", "essay_help", "essay_check", "iq_ps", "iq_record", "fo_report", "guard", "sci_report"] as const;
 export type PromptKey = typeof PROMPT_KEYS[number];
 /** 작업공간 B(외고·국제고)에만 있는 지시문(7-D: AI 자동 채점의 총평 — 원본은 코드에 박혀 있던 글) */
 export const FOREIGN_ONLY_KEYS: readonly PromptKey[] = ["fo_report"];
+/** 작업공간 A(영재학교·과학고)에만 있는 지시문: 성적 위조·환각 금지 규칙(영역 1·2·3 앞에 붙임) · 영역별 총평 — 옛 과학고 원본은 코드에 박혀 있던 글. 없어도 진단은 돈다 */
+export const SCI_ONLY_KEYS: readonly PromptKey[] = ["guard", "sci_report"];
 export const PROMPT_KO: Record<PromptKey, string> = {
   pdf: "PDF 글자 바꾸기", common: "공통", area1: "영역 1", area2: "영역 2", area3: "영역 3", gate: "내신 관문", advice: "조언", ex_keep: "합격 사례 거르기",
   essay_help: "자소서 AI 도움받기", essay_check: "자소서 체크리스트", iq_ps: "예상질문(자소서 기반)", iq_record: "예상질문(생기부 기반)", fo_report: "총평",
+  guard: "성적 위조·환각 금지", sci_report: "영역별 총평",
 };
 /** model = 첫 모델 · models = 부를 차례(첫 모델 포함, 둘 이상일 때만) */
 export interface AiKey {
@@ -198,7 +201,8 @@ export interface AiOpt { maxOut?: number; safetyOff?: boolean; cutJson?: boolean
 export const HELP_AI: AiOpt = { safetyOff: true };
 /** 합격 사례 거르기 = 원본 생기부분석 geminiParse(최대 출력 65,536 · 안전 필터 끔) */
 export const PARSE_AI: AiOpt = { maxOut: 65536, safetyOff: true };
-/** 작업공간 B AI 자동 채점(7-D) = 원본 외고 evaluateStudentRecord 두 호출(근거 뽑기·총평)과 같게: 최대 출력 65,536 · 안전 필터 끔 ·
+/** 작업공간 A 근거 뽑기·총평도 같은 설정이다(원본 옛 과학고 backend_logic.js 481~592줄: 최대 출력 65,536 · 안전 필터 끔 · 안 된 영역만 한 번 더).
+ *  작업공간 B AI 자동 채점(7-D) = 원본 외고 evaluateStudentRecord 두 호출(근거 뽑기·총평)과 같게: 최대 출력 65,536 · 안전 필터 끔 ·
  *  응답에서 JSON 부분만 읽기 · 실패하면 무엇이든 한 번 더(원본 494~561·579~626줄 — 같은 모델로 최대 2번) */
 export const FO_AI: AiOpt = { maxOut: 65536, safetyOff: true, cutJson: true, retryAll: true };
 

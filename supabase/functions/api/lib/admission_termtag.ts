@@ -1,0 +1,90 @@
+// 영재학교·과학고 입시 — 뽑은 근거의 '적힌 학기' 표시(itemTerms)로 고른 반영 학기 뒤의 기록을 뺀다. 순수 계산(DB·AI 없음).
+//   원본(옛 생기부분석 채점 · 옛 과학고 calculateRecordScore)은 수상 · 탐구 · 독서처럼 개수로 세는 항목의 학기를 몰라, '1-2까지'로 골라도 3-1까지 적힌 생기부면 뒤의 기록까지 세었다.
+//   근거 뽑기 AI 가 배열과 나란한 itemTerms(항목마다 학기, 배열과 같은 개수 · 같은 차례)와 attendanceByYear(학년별 출결)를 함께 적고, 빼는 일은 여기서 한다.
+//   표시가 없는 진단(예전 진단 · 옮겨 온 것)은 그대로 둔다 — 이미 저장한 점수와 근거가 어긋나지 않게. '3-1까지(ALL)'는 거르지 않으므로 표시를 청하지 않는다.
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? v as Obj : {});
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+interface StageSpan { label: string; terms: string[]; years: string[] | null }
+
+/** 표시를 청하는 배열: 학기 열쇠가 없어 글만 담기는 칸. '.' 은 묶음 안의 칸 */
+const NEG = "negativeCharacterExtracted";
+export const TERM_ARRAYS: Record<"area1" | "area2" | "area3", readonly string[]> = {
+  area1: ["mathSciClubsExtracted", "totalAwardsExtracted", "mathSciAwardsExtracted", "mathResearchExtracted", "sciResearchExtracted", "mathSciBooksExtracted"],
+  area2: ["careerGoalsExtracted", "interestMentionsExtracted"],
+  area3: ["groupProjectsExtracted", "logicDebatesExtracted", "helpSharingExtracted", "leadershipExtracted", "ruleComplianceExtracted", "generalBooksExtracted", "volunteerHoursExtracted",
+    "artsSportsExtracted", "leadershipRolesExtracted", ...["fatalArr", "highArr", "midArr", "lowArr"].map((k) => `${NEG}.${k}`)],
+};
+const ATT = ["unexcusedAbsences", "unexcusedLates", "unexcusedEarlyLeaves", "otherAbsences"] as const;
+
+/** 근거 뽑기 지시문 뒤에 붙이는 글(W-HUB 글). all = 3-1까지(거를 것이 없음) */
+export function stageNote(st: StageSpan, k: "area1" | "area2" | "area3" | "gate", all: boolean): string {
+  const terms = st.terms.join(", ");
+  if (all || k === "gate") return `\n\n[진단 시점] 이 생기부는 "${st.label}" 시점까지 쓰였습니다(쓰인 학기: ${terms}). 아직 쓰이지 않은 학기는 비워 두십시오.`;
+  const list = TERM_ARRAYS[k], sample = list.slice(0, 1).map((x) => `"${x}": ["1-1", "2"]`).join("");
+  return `\n\n[진단 시점] 점수에는 "${st.label}"까지의 기록만 씁니다(${terms}). 그 뒤에 적힌 기록을 빼는 일은 서버가 하므로, 글에 있는 기록은 위 기준대로 뽑고 언제 기록인지만 아래처럼 표시하십시오. 글에 없는 학기는 비워 두십시오.`
+    + `\n[기록 학기 표시] 위 JSON 에 "itemTerms" 칸을 하나 더 넣으십시오. 아래 배열마다 담은 항목과 같은 차례 · 같은 개수로, 그 기록이 적힌 학기를 적습니다. 학기를 알면 "2-1"처럼, 학년만 알면 "2"처럼, 모르면 ""로 적습니다.`
+    + ` 수상은 수상 날짜로 학기를 정합니다(3~8월 = 1학기, 9월~이듬해 2월 = 2학기). 이 표시 때문에 다른 칸의 내용이나 개수를 바꾸지 마십시오.`
+    + `\n표시할 배열: ${list.join(", ")}\n모양: "itemTerms": { ${sample} }`
+    + (k === "area3" ? `\n출결은 합계(attendanceExtracted)와 함께 학년별 숫자를 "attendanceByYear": { "1": { ${ATT.map((x) => `"${x}": 0`).join(", ")} }, "2": { … }, "3": { … } } 로도 적으십시오(생기부에 줄이 있는 학년만).` : "");
+}
+
+/** 영역마다 따로 온 답 합치기: itemTerms 는 덮어쓰지 않고 모은다 */
+export function mergeExtract(list: unknown[]): Obj {
+  const out: Obj = {}, terms: Obj = {};
+  for (const r of list) { const o = obj(r); Object.assign(terms, obj(o.itemTerms)); Object.assign(out, o); }
+  delete out.itemTerms; delete out._think_scratchpad;
+  if (Object.keys(terms).length) out.itemTerms = terms;
+  return out;
+}
+
+const get = (d: Obj, path: string): unknown => path.split(".").reduce<unknown>((v, k) => obj(v)[k], d);
+/** 표시 하나 → 학기("2-1")들과 학년("2")들. 모르는 모양이면 둘 다 빔 */
+function read(tag: unknown): { terms: string[]; years: string[] } {
+  const s = String(tag ?? ""), terms = [...s.matchAll(/([1-3])\s*(?:-|학년)\s*([12])(?!\d)/g)].map((m) => `${m[1]}-${m[2]}`);
+  return { terms, years: terms.length ? [] : [...s.matchAll(/(?<!\d)([1-3])(?!\d)/g)].map((m) => m[1]) };
+}
+/** 생기부가 고른 반영 학기를 지나 더 쓰였는지. 학년만 아는 2학년 기록을 '2-1까지'에 넣을지도 이것으로 가른다(2-1까지만 적힌 생기부면 그 기록은 모두 고른 학기 안의 것) */
+function past(d: Obj, st: StageSpan): boolean {
+  const late = (t: string) => !st.terms.includes(t), lateYear = (y: string) => !st.terms.some((t) => t.startsWith(y));
+  if (arr(d.allGrades).map(obj).some((g) => /[A-E]/i.test(String(g.grade ?? "")) && read(g.term).terms.some(late))) return true;
+  if ([...arr(d.mathGrades), ...arr(d.sciGrades)].some((g) => /[A-E]/.test(String(g)) && read(g).terms.some(late))) return true;
+  return Object.values(obj(d.itemTerms)).some((a) => arr(a).some((t) => { const r = read(t); return r.terms.some(late) || r.years.some(lateYear); }));
+}
+
+/** 고른 반영 학기(st) 뒤의 기록을 뺀 근거. 표시가 없거나 ALL(years = null)이면 받은 그대로 돌려준다.
+ *  학기를 모르거나 표시 개수가 배열과 다르면 빼지 않고 그대로 센다(unknownTerms 가 그 수를 알린다) */
+export function withoutLater(d0: unknown, st: StageSpan): unknown {
+  const d = obj(d0);
+  if (!st.years || (!d.itemTerms && !d.attendanceByYear)) return d0;
+  const years = [...st.years];
+  if (st.terms.includes("2-1") && !years.includes("2") && !past(d, st)) years.push("2");
+  const keep = (tag: unknown) => { const r = read(tag); return r.terms.length ? r.terms.some((t) => st.terms.includes(t)) : r.years.length ? r.years.some((y) => years.includes(y)) : true; };
+  const out: Obj = { ...d }, tags = obj(d.itemTerms), newTags: Obj = { ...tags };
+  for (const path of Object.values(TERM_ARRAYS).flat()) {
+    const a = get(d, path), t = tags[path] ?? get(tags, path);
+    if (!Array.isArray(a) || !Array.isArray(t) || a.length !== t.length) continue;
+    const on = a.map((_, i) => keep(t[i])), [top, sub] = path.split("."), left = a.filter((_, i) => on[i]);
+    out[top] = sub ? { ...obj(out[top]), [sub]: left } : left;
+    newTags[path] = t.filter((_, i) => on[i]);
+  }
+  if (d.itemTerms) out.itemTerms = newTags;
+  const all = Object.entries(obj(d.attendanceByYear)), by = all.filter(([y]) => years.includes(y));
+  if (all.length) {
+    out.attendanceByYear = Object.fromEntries(by);
+    out.attendanceExtracted = Object.fromEntries(ATT.map((k) => [k, by.reduce((s, [, v]) => s + (Number(obj(v)[k]) || 0), 0)]));
+  }
+  return out;
+}
+
+/** 반영 학기를 가리지 못하고 센 기록 수(표시가 비었거나 개수가 어긋난 배열). 표시를 청한 진단이고 생기부가 고른 학기를 지나 더 쓰였을 때만 — 아니면 0 */
+export function unknownTerms(d0: unknown, st: StageSpan): number {
+  const d = obj(d0), tags = obj(d.itemTerms);
+  if (!st.years || !d.itemTerms || !past(d, st)) return 0;
+  let n = 0;
+  for (const path of Object.values(TERM_ARRAYS).flat()) {
+    const a = arr(get(d, path)), t = arr(tags[path] ?? get(tags, path));
+    n += a.length !== t.length ? a.length : t.filter((x) => { const r = read(x); return !r.terms.length && !r.years.length; }).length;
+  }
+  return n;
+}

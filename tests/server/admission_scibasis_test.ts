@@ -9,6 +9,7 @@ import * as M0 from "./wadmission/sci_more_original.js";
 import * as C from "../../supabase/functions/api/lib/admission_scicards.ts";
 import { advicePrep } from "../../supabase/functions/api/lib/admission_advice.ts";
 import * as W from "../../supabase/functions/api/lib/admission_score.ts";
+import { mergeExtract, unknownTerms } from "../../supabase/functions/api/lib/admission_termtag.ts";
 import { makeExtract, rng } from "./wadmission/gen.ts";
 // deno-lint-ignore no-explicit-any
 const S: any = S0;
@@ -86,7 +87,7 @@ Deno.test({ name: "역할별로 보내는 것: 관리 = 점수/배점·설명·�
   const a = C.sciBasis(d, "**학업역량 (210점 만점)**: 1 점", 300, true), t = C.sciBasis(d, "**학업역량 (210점 만점)**: 1 점", 300, false);
   deepStrictEqual(a.cards.length, 30);
   ok("score" in a.cards[0] && "desc" in a.cards[0]);
-  deepStrictEqual(Object.keys(t.cards[0]).sort(), ["quote", "title"]);
+  deepStrictEqual(Object.keys(t.cards[0]).sort(), ["quote", "range", "title"]);
   ok((a.cards[9].quote as string[]).some((q) => /소계 \d+점/.test(q)) && !(t.cards[9].quote as string[]).some((q) => /소계/.test(q)));
   ok((a.cards[0].quote as string[]).some((q) => q.includes("(-25점)")) && !(t.cards[0].quote as string[]).some((q) => q.includes("(-25점)")));
   ok(/학업역량 \(210점 만점\)\*\*: \d+ 점/.test(a.report) && a.report === t.report, "보고서는 역할과 상관없이 같음");
@@ -94,6 +95,9 @@ Deno.test({ name: "역할별로 보내는 것: 관리 = 점수/배점·설명·�
 }});
 
 // 항목 116 고칠 것 2: 새 진단·옮겨 온 옛 생기부분석 결과(engine 'record')도 같은 '점수 근거' 모양(recordBasis). AI 는 부르지 않는다.
+/** 원본 카드에 없는 칸(탐색 범위)을 뺀 카드 — 나머지는 원본과 글자까지 같아야 함 */
+// deno-lint-ignore no-explicit-any
+const bare = (cards: any[]) => cards.map(({ range: _r, ...c }) => c);
 Deno.test({ name: "새 진단 점수 근거: 저장된 항목 점수로 30카드(다시 계산과 같음) · 점수가 없거나 모자라면 근거로 다시 계산 · 이상한 근거여도 던지지 않음", ...opts, fn: () => {
   const r = rng(116);
   for (let i = 0; i < CASES; i++) {
@@ -105,11 +109,11 @@ Deno.test({ name: "새 진단 점수 근거: 저장된 항목 점수로 30카드
     if (w0.threw) { const x = run(() => C.recordBasis(d, sc.v, null, st, null, true)); tally("recordBasis(이상한 근거)", !x.threw && x.v!.cards.length === 0); continue; }
     const want = w0.v!;
     const a = C.recordBasis(d, sc.v, null, st, sc.v!.currentTotal, true);
-    tally("recordBasis(저장 점수)", same(a.cards, want) && !a.recomputed);
+    tally("recordBasis(저장 점수)", same(bare(a.cards), want) && !a.recomputed);
     // 옮겨 온 옛 결과 모양: items 가 없거나(옛 이름 칸만) 30개가 안 됨 → 근거로 다시 계산
     const old = [{}, { total: 10, area1: 3 }, { items: (sc.v!.items as unknown[]).slice(0, 12) }, "글자", 7][i % 5];
     const b = C.recordBasis(d, old, null, st, null, true);
-    tally("recordBasis(옛 모양 → 다시 계산)", same(b.cards, want) && b.recomputed);
+    tally("recordBasis(옛 모양 → 다시 계산)", same(bare(b.cards), want) && b.recomputed);
   }
   for (const k of ["recordBasis(저장 점수)", "recordBasis(옛 모양 → 다시 계산)"]) report(k);
   ok((COUNT["recordBasis(이상한 근거)"]?.diff ?? 0) === 0, "이상한 근거에서 던짐");
@@ -138,7 +142,7 @@ Deno.test({ name: "새 진단 점수 근거: 역할 거르기(관리 = 점수·�
   const a = C.recordBasis(d, sc, adv, "ALL", 250, true), t = C.recordBasis(d, sc, adv, "ALL", 250, false);
   deepStrictEqual(a.cards.length, 30);
   ok("score" in a.cards[0] && "desc" in a.cards[0]);
-  deepStrictEqual(Object.keys(t.cards[0]).sort(), ["quote", "title"]);
+  deepStrictEqual(Object.keys(t.cards[0]).sort(), ["quote", "range", "title"]);
   ok(!(t.cards[0].quote as string[]).some((q) => q.includes("(-25점)")), "그 밖 역할에는 감점 숫자 없음");
   ok(a.report.includes("**🔥 종합 생기부 평가 점수**: 250 점") && a.report.includes("가상 종합 의견") && a.report.includes("- 가상 감점 주의"));
   ok(a.report.includes("3학년 1학기까지 반영한 내신") && !a.report.includes("남은 학기 전 과목"), "3-1까지: 끝난 생기부 문장");
@@ -148,6 +152,38 @@ Deno.test({ name: "새 진단 점수 근거: 역할 거르기(관리 = 점수·�
   deepStrictEqual(a.missing[0], "영역별 강점·약점 글이 없어 조언 요약으로 대신합니다.", "화면 글에 옛 사이트 이름 없음(둘러보기 7)");
   ok(a.missing.every((m: string) => !m.includes("옛")), "알림 줄에 '옛' 없음");
   deepStrictEqual(C.recordBasis(d, sc, null, "ALL", 250, true).missing, ["영역별 강점·약점 글과 조언이 없습니다. [생기부 진단] 탭에서 조언을 만들면 나옵니다."], "조언이 없어도 한 줄(항목 170)");
+  const w = C.recordBasis(d, sc, adv, "ALL", 250, false, "학업역량은 가상 감점입니다. [종합 총평] 가상 결론입니다.");
+  ok(w.report.includes("**영역별 총평**\n\n학업역량은 가상 감점입니다.\n\n[종합 총평] 가상 결론입니다.") && w.report.includes("**조언 요약**") && w.missing.length === 0, "영역별 총평이 있으면 알림 없음");
+  ok(w.report.includes("지원학교 적합도") && w.report.includes(C.YEAR3_NOTE), "적합도 · 3학년 미반영 안내");
+}});
+
+Deno.test({ name: "결과표 '산정 근거' 쪽: 30항목마다 탐색 범위 · 근거 문장. 점수 · 배점 · 채점 기준은 관리자용만", ...opts, fn: () => {
+  const d = { mathGrades: ["2-1 수학 B (-25점)"], mathSeteukExtracted: { "2-1": { deepArr: ["가상 깊은 탐구"] }, "2-2": { deepArr: ["가상 뒤 탐구"] } } }, sc = W.scoreByStage(d, "B");
+  const p = C.paperBasis(d, sc, "B", false), a = C.paperBasis(d, sc, "B", true);
+  deepStrictEqual([p.length, a.length, C.SCI_RANGE.length], [30, 30, 30]);
+  ok(p.every((c) => Object.keys(c).sort().join() === "quote,range,title") && !JSON.stringify(p).includes("소계") && !JSON.stringify(p).includes("(-25점)"), "점수 없음");
+  ok(a[9].range.startsWith("교과학습발달상황(세부능력 및 특기사항) 내 수학 교과") && "score" in a[9] && !JSON.stringify(p).includes("가상 뒤 탐구"), "고른 학기 뒤 문장 없음");
+  deepStrictEqual([C.paperBasis(null, null, "B", false), C.paperBasis({}, sc, "B", false)], [[], []]);
+}});
+
+Deno.test({ name: "적힌 학기 표시: 고른 학기 뒤의 수상 · 탐구 · 독서 · 봉사 · 출결 · 부정 표현은 점수에 들어가지 않고, 표시가 없는 진단은 그대로", ...opts, fn: () => {
+  const L = ["totalAwardsExtracted", "mathSciBooksExtracted", "helpSharingExtracted"], three = ["가상 하나", "가상 둘", "가상 셋"];
+  const base = { ...Object.fromEntries(L.map((k) => [k, three])), volunteerHoursExtracted: [30, 31], negativeCharacterExtracted: { lowArr: ["가상 부정"] },
+    attendanceExtracted: { unexcusedLates: 2 }, mathGrades: ["2-1학기 A", "2-2학기 A"], sciGrades: [] };
+  const tag = { ...base, itemTerms: { ...Object.fromEntries(L.map((k) => [k, ["1-1", "2-1", "2-2"]])), volunteerHoursExtracted: ["1", "2"], "negativeCharacterExtracted.lowArr": ["2-2"] },
+    attendanceByYear: { "1": { unexcusedLates: 0 }, "2": { unexcusedLates: 2 } } };
+  const of = (d: unknown, st: W.Stage) => { const s = W.scoreByStage(d, st).items; return [5, 9, 21, 24, 26, 30].map((n) => s.find((i) => i.no === n)!.current + 0); };
+  deepStrictEqual(of(base, "A"), [6, 6, 6, 10, 10, -3], "표시 없음 = 예전 셈 그대로");
+  deepStrictEqual([of(tag, "A"), of(tag, "B"), of(tag, "C"), of(tag, "ALL")], [[2, 2, 2, 20, 5, 0], [4, 4, 4, 20, 5, 0], [6, 6, 6, 10, 10, -3], [6, 6, 6, 10, 10, -3]]);
+  for (const st of ["A", "B", "C", "ALL"] as W.Stage[]) deepStrictEqual(W.scoreByStage(W.withinStage(tag, st), st), W.scoreByStage(tag, st), "두 번 걸러도 같음");
+  // 2-1까지만 적힌 생기부: 학년만 아는 2학년 기록도 고른 학기 안의 것
+  const only21 = { volunteerHoursExtracted: [30, 31], mathGrades: ["2-1학기 A"], itemTerms: { volunteerHoursExtracted: ["1학년", "2학년"] } };
+  deepStrictEqual([of(only21, "A")[4], of(only21, "B")[4]], [5, 10]);
+  // 개수가 어긋나거나 학기를 모르는 기록은 빼지 않고 수를 알린다(생기부가 고른 학기를 지나 더 쓰였을 때만)
+  const bad = { ...tag, itemTerms: { ...tag.itemTerms, totalAwardsExtracted: ["1-1"], mathSciBooksExtracted: ["1-1", "", "2-2"] } };
+  deepStrictEqual([of(bad, "A").slice(0, 2), unknownTerms(bad, W.STAGES.A), unknownTerms(tag, W.STAGES.A), unknownTerms(bad, W.STAGES.ALL)], [[6, 4], 4, 0, 0]);
+  ok(C.recordBasis(bad, W.scoreByStage(bad, "A"), null, "A", 1, false).missing.some((m) => m.includes("알 수 없는 기록 4건")));
+  deepStrictEqual(mergeExtract([{ a: 1, itemTerms: { x: ["1-1"] }, _think_scratchpad: "가상" }, null, { b: 2, itemTerms: { y: ["2"] } }]), { a: 1, b: 2, itemTerms: { x: ["1-1"], y: ["2"] } });
 }});
 
 Deno.test({ name: "반영할 성적이 한 과목도 없으면 관문을 '안정적'이라 하지 않음(셈은 원본대로 통과): 점수 근거 글 · 조언 AI 에 보내는 값. 한 과목이라도 있으면 그대로", ...opts, fn: () => {
