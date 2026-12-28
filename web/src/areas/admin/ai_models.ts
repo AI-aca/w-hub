@@ -13,15 +13,23 @@ interface Stat { calls: number; failed: number; moved: number; limit: number; bu
 interface Feat { id: string; group: string; name: string; old: string[]; src: string; temp: number; models: string[]; no_temp: boolean; stat: Stat | null }
 interface Res { days: number; has_key: boolean; common: string[]; features: Feat[] }
 interface Edit { text: string; no_temp: boolean }
-const S = { names: undefined as string[] | null | undefined, d: null as Res | null, err: "", busy: "", e: {} as Record<string, Edit>, t: { sort: "", desc: false } as TableState };
+const S = { names: undefined as string[] | null | undefined, d: null as Res | null, err: "", busy: "", e: {} as Record<string, Edit>, hit: new Set<string>(), t: { sort: "", desc: false } as TableState };
 
 export function ensureAiModels(app: App): void { if (!S.d && !S.busy && !S.err) void load(app); }
 async function load(app: App): Promise<void> {
   S.busy = "load";
-  try { S.d = await api<Res>("aiModels"); S.err = ""; S.e = {}; } catch (e) { S.err = errMsg(e); }
+  try { S.d = await api<Res>("aiModels"); S.err = ""; S.e = {}; S.hit.clear(); } catch (e) { S.err = errMsg(e); }
   S.busy = "";
   app.redraw();
   if (S.d && S.names === undefined) void loadNames(app);
+}
+/** 저장하는 사이 다른 창이 먼저 바꿨을 때: 표만 새로 받고 내가 고친 값은 남긴다. 겹친 기능(hit)은 줄에 알리고 [그 값 쓰기]로 고르게 한다 */
+async function reload(app: App, mine: Feat[]): Promise<void> {
+  const keep = Object.fromEntries(mine.map((f) => [f.id, now(f)])), was = [...S.hit];
+  await load(app);
+  if (S.err || !S.d) { S.err = ""; Object.assign(S.e, keep); return; }
+  S.e = keep; S.hit = new Set(was);
+  for (const f of mine) { const n = S.d.features.find((x) => x.id === f.id); if (n && (n.models.join("\n") !== f.models.join("\n") || n.no_temp !== f.no_temp)) S.hit.add(f.id); }
 }
 /** 지금 구글 목록(이름 옆 '오늘 목록에 없음'을 붙이는 데만 씀 — 못 받으면 표시 없이) */
 async function loadNames(app: App): Promise<void> {
@@ -52,8 +60,10 @@ async function save(app: App, anyway = false): Promise<void> {
       if (await ask("목록에 없는 모델입니다", `${errMsg(e)} — 이 이름으로는 AI 가 답하지 않고 다음 모델로 넘어갑니다. 그래도 저장할까요?`, "그대로 저장")) await save(app, true);
       return;
     }
-    toast(errMsg(e), "bad");
-    if (e instanceof ApiError && e.code === "conflict") await load(app);
+    if (e instanceof ApiError && e.code === "conflict") {
+      await reload(app, list);
+      toast("그사이 다른 창에서 모델이 바뀌어 아직 저장하지 않았습니다. 고친 값은 그대로 두었습니다. 표시된 기능을 확인하고 [저장]을 다시 누르세요.", "bad");
+    } else toast(errMsg(e), "bad");
   }
   S.busy = ""; app.redraw();
 }
@@ -78,7 +88,8 @@ export function aiModelsCard(app: App): TemplateResult {
     { key: "name", label: "기능", left: true, value: (f) => f.name },
     { key: "models", label: "지금 모델(차례대로)", value: (f) => now(f).text, cell: (f) => html`<input class="aim-in" aria-label=${`${f.group} ${f.name} 모델 차례`}
       placeholder="공통 모델" maxlength="420" spellcheck="false" autocomplete="off" ?disabled=${off} .value=${live(now(f).text)}
-      @input=${(e: Event) => set(f, { text: (e.target as HTMLInputElement).value })}>${splitModels(now(f).text).some((m) => marksOf(m).length) ? html`<div class="note">${listOf(splitModels(now(f).text).filter((m) => marksOf(m).length))}</div>` : nothing}` },
+      @input=${(e: Event) => set(f, { text: (e.target as HTMLInputElement).value })}>${S.hit.has(f.id) && changed(f) ? html`<div class="note aim-hit" role="alert"><b class="aim-bad">그사이 바뀐 값:</b> ${f.models.length ? f.models.join(" → ") : "공통 모델"}${f.no_temp ? " · 온도 빼기" : ""}
+        <button type="button" class="btn sm" ?disabled=${off} @click=${() => { delete S.e[f.id]; S.hit.delete(f.id); app.redraw(); }}>그 값 쓰기</button> 저장하면 내가 고친 값으로 바뀝니다.</div>` : nothing}${splitModels(now(f).text).some((m) => marksOf(m).length) ? html`<div class="note">${listOf(splitModels(now(f).text).filter((m) => marksOf(m).length))}</div>` : nothing}` },
     { key: "old", label: "이전 사이트 모델", wrap: true, mid: true, value: (f) => f.old.join(" → "), cell: (f) => (f.old.length ? html`<span title=${`확인한 곳: ${f.src}`}>${listOf(f.old)}</span>` : html`<span class="note">이전 사이트에 없던 기능</span>`) },
     { key: "temp", label: "온도", value: (f) => f.temp, cell: (f) => html`<label class="aim-temp">${f.temp} <span class="aim-n"><input type="checkbox" aria-label=${`${f.group} ${f.name} 온도 보내지 않기`} ?disabled=${off} .checked=${live(now(f).no_temp)}
         @change=${(e: Event) => set(f, { no_temp: (e.target as HTMLInputElement).checked })}> 빼기</span></label>` },
@@ -91,7 +102,7 @@ export function aiModelsCard(app: App): TemplateResult {
       <div class="aim-tbl">${table(d.features, cols, S.t, { redraw: app.redraw, label: "AI 기능별 모델", empty: "기능이 없습니다." })}</div>
       <div class="aim-act">
         <button type="button" class="btn" ?disabled=${off} @click=${() => { for (const f of d.features) if (f.old.length) S.e[f.id] = { ...now(f), text: f.old.join(", ") }; app.redraw(); }}>이전 사이트 값으로 채우기</button>
-        <button type="button" class="btn" ?disabled=${off || !n} @click=${() => { S.e = {}; app.redraw(); }}>고친 것 되돌리기</button>
+        <button type="button" class="btn" ?disabled=${off || !n} @click=${() => { S.e = {}; S.hit.clear(); app.redraw(); }}>고친 것 되돌리기</button>
         <button type="button" class="btn pri" ?disabled=${off || !n} @click=${() => void save(app)}>${off ? "저장하는 중…" : "저장"}</button>
         <span class="note" role="status">${n ? `${n}개 기능을 고쳤습니다. 저장해야 바뀝니다.` : ""}</span>
       </div>
