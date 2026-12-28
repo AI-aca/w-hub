@@ -8,7 +8,7 @@ import { usableCenter } from "../../lib/centers.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { admRegsOf, admTrackKo, TRACK_WS, countTracks, isTrack, trackDetailOf, trackList, tracksOf, usesAdmTrack, usesTracks, yearsOf } from "../../lib/student_tracks.ts";
 import { isForeign, trackOfWs } from "../../lib/admission_scope.ts";
-import { Fail, fail, str } from "../../lib/util.ts";
+import { Fail, fail, str, strIn } from "../../lib/util.ts";
 import { phoneIn, schoolName } from "../../lib/contact.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 import { admInfoAllowed, admInfoForNew, admInfoOf } from "../../lib/admission_info.ts";
@@ -55,9 +55,7 @@ async function sameStudent(tx: Tx, ws: string, v: Ident, except: string | null) 
 
 /** 이름: 안쪽 빈칸·탭·줄바꿈은 한 칸으로. 40자를 넘으면 말없이 자르지 않고 거절(검수 Tz4K 2-8 낮음) */
 function nameOf(v: unknown): string {
-  const s = str(normName(v), 1000);
-  if (s.length > 40) fail("이름은 40자까지 입력할 수 있습니다.");
-  return s;
+  return strIn(normName(v), 40, "이름은");
 }
 const centerOf = (v: unknown) => (v == null || v === "" ? null : Number(v));
 
@@ -73,14 +71,15 @@ function clean(b: Record<string, unknown>, before: Record<string, unknown> | nul
   if (ey != null && (!Number.isInteger(ey) || ey < 2000 || ey > 2100)) fail("입학년도가 올바르지 않습니다.");
   // 학교: 정리한 글자가 저장된 학교와 같으면(학교 칸을 바꾸지 않은 저장) 저장된 글자를 그대로 둔다.
   // 정리 전 글자로 저장된 학생('쌍중학교')이 연락처만 고쳐도 학교가 바뀐 것으로 보여, 이미 있는 '쌍중' 학생과 겹친다고 막히지 않게(검수 PR #38-2).
-  const sch = schoolName(str(b.school_name, 80)).slice(0, 40);
+  const sch = strIn(schoolName(str(b.school_name, Infinity)), 40, "학교는", before == null ? null : schoolName(before.school_name));
   const school = before != null && schoolName(before.school_name) === sch ? String(before.school_name ?? "") : sch;
   return {
     name, name_no: no,
     center_id: centerOf(b.center_id),
     school_name: school, entry_year: ey,
-    student_phone: phoneIn(str(b.student_phone, 30), before?.student_phone as string | undefined),
-    parent_phone: phoneIn(str(b.parent_phone, 30), before?.parent_phone as string | undefined), memo: str(b.memo, 2000),
+    student_phone: phoneIn(strIn(b.student_phone, 30, "학생 연락처는", before?.student_phone as string | undefined), before?.student_phone as string | undefined),
+    parent_phone: phoneIn(strIn(b.parent_phone, 30, "학부모 연락처는", before?.parent_phone as string | undefined), before?.parent_phone as string | undefined),
+    memo: strIn(b.memo, 2000, "메모는", before?.memo as string | undefined), // 넘으면 자르지 않고 거절
   };
 }
 

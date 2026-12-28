@@ -9,7 +9,7 @@ import { resendOf } from "../../lib/resend.ts";
 import { type AreaAccess, ROLE_RANK } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, sameVer, ymdDate } from "../../lib/scope.ts";
-import { fail, numIn, str, uuidIn } from "../../lib/util.ts";
+import { fail, numIn, str, uuidIn, strIn } from "../../lib/util.ts";
 import { seenVer } from "../../lib/seen.ts";
 
 export const INCIDENT_KINDS = ["학생 생활", "건강·안전", "수업 운영", "학부모 연락", "기타"] as const;
@@ -75,7 +75,7 @@ export default [
       const kind = pick(body.kind, INCIDENT_KINDS, "분류를 고르세요.");
       const level = pick(body.level ?? "normal", LEVELS, "중요도를 고르세요.");
       const on = ymdDate(body.on_date);
-      const text = str(body.body, 2000);
+      const text = strIn(body.body, 2000, "내용은");
       if (!text) fail("내용을 입력하세요.");
       const sid = body.student_id ? uuidIn(body.student_id, "학생") : null;
       if (body.id != null) {
@@ -123,9 +123,9 @@ export default [
     run: async ({ tx, ws, body, me }) => {
       const kind = pick(body.kind, REQUEST_KINDS, "분류를 고르세요.");
       const on = ymdDate(body.on_date);
-      const title = str(body.title, 80);
+      const title = strIn(body.title, 80, "제목은");
       if (!title) fail("제목을 입력하세요.");
-      const text = str(body.body ?? "", 2000);
+      const text = strIn(body.body, 2000, "내용은");
       if (body.id != null) {
         const r = await requestOf(tx, ws, body.id);
         if (r.created_by !== me.email) fail("직접 쓴 요청만 고칠 수 있습니다.", 403, "forbidden");
@@ -182,7 +182,7 @@ export default [
           await log(tx, me.email, "요청 상태", { id: r.id, from: r.status, to: st }, ws, "class");
         }
       }
-      const text = str(body.reply ?? "", 1000);
+      const text = strIn(body.reply, 1000, "답글은");
       if (text) {
         await tx`insert into class.request_replies (request_id, body, created_by) values (${r.id}, ${text}, ${me.email})`;
         await log(tx, me.email, "요청 답글", { id: r.id }, ws, "class");

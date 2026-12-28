@@ -7,7 +7,7 @@
 //   늦게 실패한 옛 값이 새 값 대신 다시 보관되지 않는다(검수 R-5). 앞 저장이 성공하면 그 값을 새 값의 '고치기 전 값(before)'으로 넘긴다.
 import { ApiError, token } from "../core/api";
 import { currentWs } from "../core/ws";
-import { after, errMsg, every, leavingPage, loopAlive, toast } from "./ui";
+import { after, bandSaid, errMsg, every, leavingPage, loopAlive, toast } from "./ui";
 import { heldSave } from "./net";
 
 /** before = 이 칸을 처음 고칠 때 본 값(서버가 그사이 남이 바꿨는지 보는 '고치기 전 값'). stuck = 서버 오류로 저절로 다시 보내기를 멈춘 칸 */
@@ -18,7 +18,14 @@ export const netDown = (e: unknown) => e instanceof ApiError && (e.code === "net
 export const serverErr = (e: unknown) => e instanceof ApiError && e.status >= 500;
 const MAX_5XX = 3;
 /** 못 보내 보관한 칸의 알림 글은 여기 하나(화면마다 다르게 적지 않는다). 보관했다가 저절로 다시 보내는 칸(send 가 "offline" → arm)에서만 부른다. again = [저장 안 됨]을 눌렀는데 또 못 보냄 */
-export const sayHeld = (again = false): void => toast(`${again ? "아직 " : ""}저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.`, "bad");
+export const sayHeld = (again = false): void => toast(heldText(again), "bad");
+const heldText = (again: boolean) => `${again ? "아직 " : ""}저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.`;
+/** 화면마다의 보관(칸 저장 줄 하나에 하나). 알림 글이 같으므로, 저절로 다시 보낼 칸이 어느 줄에도 없을 때만 그 알림을 접는다 — 다시 보내기가 됐는데 '저장하지 못했습니다'가 [닫기]를 누를 때까지 남지 않게 */
+const HELD = new Set<Map<string, Held>>();
+function heldDone(): void {
+  if ([...HELD].some((m) => [...m.values()].some((q) => !q.stuck))) return;
+  bandSaid(heldText(false)); bandSaid(heldText(true));
+}
 
 export interface CellQueue<Q extends Held> {
   /** 보관 중인 칸 수(멈춘 칸 포함) */
@@ -56,6 +63,9 @@ export function cellQueue<Q extends Held>(o: {
   cleared?: () => void;
 }): CellQueue<Q> {
   const m = new Map<string, Q>(); // 보관(못 보낸 칸)
+  HELD.add(m);
+  const stuckSaid = new Map<string, string>(); // 서버 오류로 멈춘 칸 → 그때 알린 글(그 칸이 끝나면 접는다)
+  const unsay = (key: string) => { const t = stuckSaid.get(key); stuckSaid.delete(key); if (t) bandSaid(t); heldDone(); };
   const latest = new Map<string, Q>(); // 칸마다 가장 새로 넣은 값(보내는 중·기다리는 중 포함)
   const lines = new Map<string, Promise<unknown>>(); // 칸마다 저장 줄
   let stop: null | (() => void) = null, last: Sent | null = null;
@@ -67,11 +77,13 @@ export function cellQueue<Q extends Held>(o: {
     const n = m.size;
     for (const q of m.values()) o.dropped(q);
     m.clear();
+    for (const k of [...stuckSaid.keys()]) unsay(k);
+    heldDone();
     o.cleared?.();
     toast(`${why} 보내지 못한 ${o.what} 칸 ${n}개를 버렸습니다(저장되지 않음).`, "bad");
   };
   token.onChange(() => clear("로그인이 바뀌어"));
-  const done = (q: Q) => { if (latest.get(q.key) === q) { latest.delete(q.key); m.delete(q.key); } };
+  const done = (q: Q) => { if (latest.get(q.key) === q) { latest.delete(q.key); if (m.delete(q.key)) unsay(q.key); } };
   const once = async (q: Q): Promise<Sent> => {
     if (latest.get(q.key) !== q) { o.skipped?.(q); return "skip"; }
     if (q.tok !== token.get() || q.ws !== currentWs()) { clear("로그인·작업공간이 바뀌어"); return "fail"; }
@@ -90,7 +102,9 @@ export function cellQueue<Q extends Held>(o: {
       if (netDown(e) || (serverErr(e) && ++q.fails < MAX_5XX)) { m.set(q.key, q); return (last = "offline"); }
       if (serverErr(e)) {
         q.stuck = true; m.set(q.key, q);
-        toast(`서버 오류로 ${MAX_5XX}번 실패해 아직 저장하지 못했습니다: ${q.label} ${q.raw || "빈칸"}. 값은 화면에 남겨 두었습니다. 잠시 뒤 다시 보내기 단추를 눌러 주세요.`, "bad");
+        unsay(q.key);
+        const t = `서버 오류로 ${MAX_5XX}번 실패해 아직 저장하지 못했습니다: ${q.label} ${q.raw || "빈칸"}. 값은 화면에 남겨 두었습니다. 잠시 뒤 다시 보내기 단추를 눌러 주세요.`;
+        stuckSaid.set(q.key, t); toast(t, "bad");
         return (last = "stuck");
       }
       done(q); o.dropped(q, e);

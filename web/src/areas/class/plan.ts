@@ -4,7 +4,9 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { josa } from "../../shared/core/josa";
 import { ask, busyFlag, openDialog, savingLeave } from "../../shared/ui/ui";
+import { longCells } from "../../shared/ui/long_cells";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -16,7 +18,7 @@ import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
 import { SEL_FIT, SEL_W } from "./syllabus";
 import { href } from "../../shared/core/route";
-import { cellSave, classLogButton, heldInv, heldRaw, saveOnce, saveView, sendingCell } from "./log";
+import { cellSave, classLogButton, heldInv, heldRaw, keptNote, saveOnce, saveView, sendingCell } from "./log";
 
 type Cat = "수학" | "과학";
 const V: Record<Cat, { mode: "subject" | "class"; pick: number }> = { 수학: { mode: "subject", pick: 0 }, 과학: { mode: "subject", pick: 0 } };
@@ -29,13 +31,14 @@ interface CurrResp { ok: boolean; conflict?: boolean; ver: number; value: unknow
 
 /** 화면 자료의 그 칸에 값을 넣는다(없으면 줄을 만든다) */
 function put(w: number, s: number, c: number, patch: Partial<Curr>): void {
+  if (!S.term?.weeks.some((x) => x.id === w)) return; // 다른 학기로 옮긴 뒤 끝난 저장(자료를 아직 받는 중일 수도 있음)
   const cur = find(w, s, c);
   if (cur) Object.assign(cur, patch);
-  else S.term!.curriculum.push({ week_id: w, subject_id: s, class_id: c, content: "", important: false, ver: 0, updated_at: "", updated_by: "", ...patch });
+  else S.term.curriculum.push({ week_id: w, subject_id: s, class_id: c, content: "", important: false, ver: 0, updated_at: "", updated_by: "", ...patch });
 }
 
 /** 칸 하나 저장(진도 글). before = 그 칸을 고치기 전에 본 값. 중요 표시(important)는 화면에서 뺐다(원장님 12-27 항목 208) — DB 의 값은 그대로 둔다 */
-function saveField(app: App, w: Week, s: number, c: number, name: string, value: string, before: string, done: { ok: () => void; drop: () => void }): void {
+function saveField(app: App, w: Week, s: number, c: number, name: string, value: string, before: string, done: { ok: () => void; drop: (sent?: string) => void }): void {
   void cellSave({
     app, screen: "plan", key: qk(w.id, s, c, "content"), label: `${w.label} ${name} 진도`,
     raw: value, before,
@@ -47,26 +50,26 @@ function saveField(app: App, w: Week, s: number, c: number, name: string, value:
     },
     show: (v) => String(v ?? ""),
     set: (v) => put(w.id, s, c, { content: String(v ?? "") }),
-    ok: done.ok, drop: done.drop,
+    ok: done.ok, drop: done.drop, keep: true, again: (at) => { if (at.term === S.termId) void loadTerm(app, at.term); }, // 거절돼도 쓴 글을 남긴다(1,000자를 넘긴 글 등)
   });
 }
 /** 칸 글 저장(change): 저장이 끝나면 그 칸의 보관 글을 정리한다 */
 function saveText(app: App, w: Week, s: number, c: number, name: string, el: HTMLTextAreaElement): void {
   const k = key(w.id, s, c), v = el.value;
   D.sending(k);
-  saveField(app, w, s, c, name, v, find(w.id, s, c)?.content ?? "", { ok: () => D.saved(k, v), drop: () => D.drop(k) });
+  saveField(app, w, s, c, name, v, find(w.id, s, c)?.content ?? "", { ok: () => D.saved(k, v), drop: (sent) => D.drop(k, sent) });
 }
 
 function editWeek(app: App, cat: Cat, w: Week | null): void {
   const f = { label: w?.label ?? "" };
   const call = (body: Record<string, unknown>, msg: string | ((r: Record<string, unknown>) => string), sent?: () => void) => termCall(app, "weekSave", body, msg, (fn) => saveOnce(app, "plan", fn, body.remove === true), sent);
-  const sv = busyFlag();
+  const sv = busyFlag(), L = longCells("week", { label: ["주차 이름은", 30] });
   openDialog(w ? "주차 이름 바꾸기" : "주차 추가", (close, redraw) => html`<div class="db"><div class="form">
-    <label class="fld full"><span>주차 이름</span><input placeholder="비우면 ‘N주차’" .value=${f.label} @input=${(e: Event) => { f.label = (e.target as HTMLInputElement).value; }}></label>
+    <label class="fld full"><span>주차 이름</span><input placeholder="비우면 ‘N주차’" aria-invalid=${L.bad("label")} .value=${f.label} @input=${(e: Event) => { f.label = (e.target as HTMLInputElement).value; L.input("label", f.label, redraw); }}>${L.why("label")}</label>
   </div></div><div class="df">
     ${w ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도${((n) => n ? ` ${n}칸을` : "를")(S.term!.curriculum.filter((x) => x.week_id === w.id && x.content.trim()).length)} 모두 삭제할까요? 삭제한 진도 글은 [바뀐 내역]의 주차 삭제 줄에 남습니다.`, "삭제") && await sv.run(redraw, (sent) => call({ category: cat, id: w.id, remove: true }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (await sv.run(redraw, (sent) => call({ category: cat, id: w?.id, label: f.label }, (r) => (Number(r.renamed) ? `저장했습니다. 이 주차의 회차 ${r.renamed}개도 '${f.label.trim()}'(으)로 바꿨습니다.` : "저장했습니다."), sent))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
+    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (L.stop()) return; if (await sv.run(redraw, (sent) => call({ category: cat, id: w?.id, label: f.label }, (r) => (Number(r.renamed) ? `저장했습니다. 이 주차의 회차 ${r.renamed}개도 ${josa(`'${f.label.trim()}'`, "으로")} 바꿨습니다.` : "저장했습니다."), sent))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 
 /** 글 칸 키보드: 글 안에서 위·아래 줄로 옮길 수 있으면 그쪽이 먼저, Shift+Enter 는 줄바꿈. 마지막 줄 Enter 는 칸을 벗어나 저장 */
@@ -112,7 +115,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
     return html`<td class="txt l ${busy ? "saving" : ""}" style=${mine && !can1 ? "background:var(--neutral-soft)" : nothing}>
       <textarea ${grow()} aria-label=${`${w.label} ${col.name}`} aria-invalid=${heldInv(qk(w.id, s, k, "content"))} ?readonly=${!can1} title=${ed && !can1 ? `담당 ${who(col.id)}` : nothing} data-gr=${r} data-gc=${ci} .value=${live(D.value(dk, saved))}
         @input=${D.input(dk)} @blur=${D.blur(dk, saved)} @keydown=${(e: KeyboardEvent) => move(e, r, ci)}
-        @change=${(e: Event) => saveText(app, w, s, k, col.name, e.target as HTMLTextAreaElement)}></textarea>
+        @change=${(e: Event) => saveText(app, w, s, k, col.name, e.target as HTMLTextAreaElement)}></textarea>${keptNote(qk(w.id, s, k, "content"))}
       </td>`;
   };
   const grid = !weeks.length || !cols.length || !v.pick

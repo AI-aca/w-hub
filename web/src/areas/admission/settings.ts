@@ -211,7 +211,7 @@ function scoringCard(app: App): TemplateResult {
       ${S.cuts.map((c, i) => html`<div class="cut-row">
         <input type="number" class="cut-min" aria-label=${`${i + 1}번째 구간 점수`} .value=${live(i === last ? "" : c.min)} ?disabled=${i === last || !wide} placeholder=${i === last ? "나머지" : ""}
           @input=${(e: Event) => { c.min = (e.target as HTMLInputElement).value; }}>
-        <input class="cut-lab" aria-label=${`${i + 1}번째 구간 문구`} maxlength="40" ?disabled=${!wide} .value=${live(c.label)} @input=${(e: Event) => { c.label = (e.target as HTMLInputElement).value; }}>
+        <input class="cut-lab" aria-label=${`${i + 1}번째 구간 문구`} data-max="40" ?disabled=${!wide} .value=${live(c.label)} @input=${(e: Event) => { c.label = (e.target as HTMLInputElement).value; }}>
         ${wide && S.cuts.length > 2 && i !== last ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 구간 삭제`} title="이 줄 삭제" @click=${() => void cutDel(app, i)}>삭제</button>` : nothing}
       </div>`)}
       ${wide && S.cuts.length < 10 ? html`<button class="btn sm" style="margin-top:4px;justify-self:start;align-self:flex-start;width:auto" @click=${() => { S.cuts.splice(last, 0, { min: "", label: "" }); app.redraw(); }}>+ 1줄</button>` : nothing}
@@ -318,7 +318,7 @@ function promptBody(app: App): TemplateResult {
       <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:var(--fs-s);line-height:1.6;font-family:inherit;min-height:calc(var(--fs-s) * 1.6 * 10 + var(--sp-dense) * 2 + 2px)" ?readonly=${old || S.pBusy || !wide} .value=${live(S.text)}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
-        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old || S.pBusy} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
+        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" data-max="200" style="flex:1;min-width:200px" ?disabled=${old || S.pBusy} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
         <button class="btn" ?disabled=${S.pBusy || old || p.current < 2} @click=${() => restore(app)}>이전 버전으로 되돌리기</button>
         <button class="btn pri" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
       </div>` : wideNote("AI 지시문")}
@@ -334,22 +334,22 @@ function promptBody(app: App): TemplateResult {
 }
 
 async function save(app: App): Promise<void> {
-  const p = S.p!;
+  const p = S.p!, key = S.key, text = S.text, note = S.note; // 누른 때의 지시문
   if (!await ask("지시문 저장", "이 지시문을 저장합니다. 이후 진단부터 적용됩니다.")) return;
   S.pBusy = true; svSet("saving"); app.redraw(); pDlg?.redraw();
   try {
-    const r = await api<{ version: number; plan_ok: boolean }>("admPromptSave", { key: S.key, content: S.text, note: S.note, base: p.current });
+    const r = await api<{ version: number; plan_ok: boolean }>("admPromptSave", { key, content: text, note, base: p.current });
     await refresh(app);
     S.pMsg = `저장했습니다(${r.version}번째 버전).` + (r.plan_ok ? "" : " 이 조언 지시문에는 학기별 계획 자리(위 안내의 두 번째 자리 표시)가 없어 조언은 건너뜁니다."); S.pOk = r.plan_ok; svSet("saved", "지시문을 저장했습니다.");
   } catch (e) { S.pMsg = errMsg(e); S.pOk = false; svSet("failed", S.pMsg); }
   S.pBusy = false; app.redraw(); pDlg?.redraw();
 }
 async function restore(app: App, version?: number): Promise<void> {
-  const p = S.p!, from = version ?? p.current - 1;
+  const p = S.p!, key = S.key, from = version ?? p.current - 1;
   if (!await ask("지시문 되돌리기", `${from}번째 버전의 글로 되돌립니다(새 ${p.current + 1}번째 버전으로 저장되고, 지금 글은 이전 버전에 남습니다). 이후 진단부터 적용됩니다.`, "되돌리기")) return;
   S.pBusy = true; svSet("saving"); app.redraw(); pDlg?.redraw();
   try {
-    const r = await api<{ version: number; from: number }>("admPromptRestore", { key: S.key, version: from, base: p.current });
+    const r = await api<{ version: number; from: number }>("admPromptRestore", { key, version: from, base: p.current });
     await refresh(app);
     S.pMsg = `이전 버전으로 되돌렸습니다(${r.from}번째 → ${r.version}번째 버전).`; S.pOk = true; svSet("saved", "지시문을 되돌렸습니다.");
   } catch (e) { S.pMsg = errMsg(e); S.pOk = false; svSet(refused(e) ? "" : "failed", S.pMsg); } // 막힌 되돌리기는 저장할 것이 없음(까닭은 창 안 글)

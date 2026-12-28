@@ -401,13 +401,14 @@ Deno.test({ name: "동시 저장: 같은 열쇠 쓰기 둘은 한 줄 · 고치�
   await race(["sendSave"], cellRace("sendSave", () => sql`delete from class.sends where term_id = ${I.t} and student_id = ${I.나}`,
     (v) => ({ term_id: I.t, student_id: I.나, kind: "letter", field: "note", value: v, from: "" }),
     async () => (await sql`select count(*)::int as n from class.sends where term_id = ${I.t} and student_id = ${I.나}`)[0].n));
+  // ne 는 P반만 맡은 강사라 P반 학생(가)으로 겨룬다(남의 반은 403 — class_screen_test)
   await race(["reportPlanSave"], { rounds: 6, ok: 2,
-    setup: () => sql`delete from class.report_plans where term_id = ${I.t} and student_id = ${I.나}`,
-    calls: [() => W("ne", "reportPlanSave", { term_id: I.t, student_id: I.나, k: 1, line: 2, field: "goal", value: "가상 하나", from: "" }),
-      () => W("owner", "reportPlanSave", { term_id: I.t, student_id: I.나, k: 1, line: 2, field: "goal", value: "가상 둘", from: "" })],
+    setup: () => sql`delete from class.report_plans where term_id = ${I.t} and student_id = ${I.가}`,
+    calls: [() => W("ne", "reportPlanSave", { term_id: I.t, student_id: I.가, k: 1, line: 2, field: "goal", value: "가상 하나", from: "" }),
+      () => W("owner", "reportPlanSave", { term_id: I.t, student_id: I.가, k: 1, line: 2, field: "goal", value: "가상 둘", from: "" })],
     check: async (rs: J[]) => {
       eq(rs.filter((r) => r.json.conflict === true).length, 1, "하나는 충돌");
-      eq((await sql`select count(*)::int as n from class.report_plans where term_id = ${I.t} and student_id = ${I.나}`)[0].n, 1, "줄은 하나");
+      eq((await sql`select count(*)::int as n from class.report_plans where term_id = ${I.t} and student_id = ${I.가}`)[0].n, 1, "줄은 하나");
     } });
   // 리포트 기간: 같은 앞 상태(from)로 둘이 다른 기간을 저장하면 하나만 들어가고 다른 하나는 충돌
   await race(["reportPeriodSave"], { rounds: 6, ok: 2,
@@ -658,6 +659,22 @@ Deno.test({ name: "해설 날(0045 review_on): 손으로 정함 · 안 보내면
   ok200(await save({ review_on: "2027-07-31" }));
   ok200(await save({ assessment_id: a2 }));
   eq(await days(), [{ no: 1, date: "2027-07-24" }], "다른 모의고사로 바꾸면 앞 시험의 해설 날은 지움");
+}});
+
+Deno.test({ name: "학생 넣기: 250명도 모두 들어감 · 한 번에 넣는 수를 넘은 학생은 rest 로 알림(말없이 빠지지 않음) · 넣은 수 added(틀107)", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 많은과정" }));
+  const c = ok200(await W("owner", "classMeta")).courses.find((x: J) => x.name === "가상 많은과정").id;
+  const ids = (await sql`insert into people.students (workspace_id, name, school_name) select 'weiz', '가상많은' || g, '가상중' from generate_series(1, 1005) g returning id::text as id`).map((r) => r.id as string);
+  const inDb = async () => Number((await sql`select count(*) as n from class.enrollments where course_id = ${c}`)[0].n);
+  const a = ok200(await W("owner", "rosterAdd", { course_id: c, student_ids: ids.slice(0, 250) }));
+  eq([await inDb(), a.rows.length, a.added, a.rest], [250, 250, 250, []], "250명 모두");
+  const logs = await sql`select detail from core.audit_log where action = '수강생 추가' and detail->>'student_id' = ${ids[0]}`;
+  eq(logs.map((r) => r.detail), [{ what: "수강 추가", course_id: c, course: "가상 많은과정", student_id: ids[0], changes: { 과정: ["", "가상 많은과정"] } }], "바뀐 내역은 전처럼 학생마다 한 줄");
+  const b = ok200(await W("owner", "rosterAdd", { course_id: c, student_ids: ids }));
+  eq([await inDb(), b.added, b.rest], [1000, 750, ids.slice(1000)], "넘은 5명은 rest 로");
+  const d = ok200(await W("owner", "rosterAdd", { course_id: c, student_ids: b.rest }));
+  eq([await inDb(), d.added, d.rest], [1005, 5, []], "남은 학생을 다시 넣음");
+  eq(ok200(await W("owner", "rosterAdd", { course_id: c, student_ids: ids.slice(0, 3) })).added, 0, "이미 든 학생은 세지 않음");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

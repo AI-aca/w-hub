@@ -324,17 +324,54 @@ Deno.test({ name: "수업: 수강생 추가·반 배정·총점 자동", ...opts
   eq((await W(vw, "rosterList", { course_id: ids.course })).json.rows[0].class_id, ids.Q);
 }});
 
-Deno.test({ name: "수업: 같은 이름 구별 글 — 학교가 다르면 학교, 같으면 센터, 그것도 같으면 둘째부터 번호 · 하나뿐인 이름은 없음 · 명부와 학기 자료가 같음", ...opts, fn: async () => {
+Deno.test({ name: "수업: 같은 이름 구별 글 — 학교가 다르면 학교, 같으면 센터, 그것도 같으면 첫째부터 번호 · 하나뿐인 이름은 없음 · 명부와 학기 자료가 같음", ...opts, fn: async () => {
   const { sameNameTags } = await import("../../supabase/functions/api/lib/same_name.ts");
   const n = (id: string, name: string, name_no = 0, school = "", center = "") => ({ id, name, name_no, school, center });
   eq(sameNameTags([n("a", "가"), n("b", "나", 1, "갑중"), n("c", "나", 2, "갑중"), n("d", "다", 0, "갑중"), n("e", "다"), n("f", "라", 0, "갑중", "센터 1"), n("g", "라", 0, "갑중", "센터 2"),
     n("h", "마", 0, "갑중"), n("i", "마", 2, "갑중"), n("j", "마", 0, "을중")]),
-  { c: "(2)", d: "(갑중)", e: "(학교 없음)", f: "(센터 1)", g: "(센터 2)", h: "(갑중)", i: "(갑중 · 2)", j: "(을중)" });
+  { b: "(1)", c: "(2)", d: "(갑중)", e: "(학교 없음)", f: "(센터 1)", g: "(센터 2)", h: "(갑중 · 1)", i: "(갑중 · 2)", j: "(을중)" });
+  // 명부 '동명이인으로 새로'는 0 · 1 로 저장한다 → 둘 다 '1'이 되지 않게 차례로. 번호까지 같은 둘(하나를 보관한 뒤 새로 등록)도 갈린다. 받은 차례는 상관없다
+  const old = (x: ReturnType<typeof n>) => ({ ...x, listed: false });
+  const twins = [n("a", "가", 1, "갑중"), n("b", "가", 0, "갑중"), n("d", "나", 0, "갑중"), n("c", "나", 0, "갑중")];
+  const got = { a: "(2)", b: "(1)", c: "(1)", d: "(2)" };
+  const sorted = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).sort());
+  eq(sorted(sameNameTags(twins)), got); eq(sorted(sameNameTags([...twins].reverse())), got, "명단 차례를 바꿔도 같은 번호");
+  eq(sameNameTags([n("a", "가", 2, "갑중"), n("b", "가", 3, "을중"), n("c", "나", 1)]), { a: "(갑중)", b: "(을중)" }, "학교로 갈리면 번호 없음 · 하나뿐이면 저장된 번호가 있어도 없음");
+  eq(sameNameTags([n("a", "가", 0, "갑중"), n("b", "가", 3, "갑중"), n("c", "가", 5, "갑중")]), { a: "(1)", b: "(2)", c: "(3)" }, "저장된 번호가 띄엄띄엄이어도 1 부터");
+  // 저장된 번호는 만든 길마다 다르다(학생 등록 0 · 1 · 2, 내신 이름 칸의 새 학생 0 · 2 · 3) — 보이는 번호는 같다
+  for (const nos of [[0, 1, 2], [0, 2, 3], [1, 2, 3]]) eq(sameNameTags(nos.map((no, i) => n("abc"[i], "가", no, "갑중"))), { a: "(1)", b: "(2)", c: "(3)" }, `저장된 번호 ${nos}`);
+  eq(sameNameTags([old(n("a", "가", 0, "갑중")), n("b", "가", 1, "갑중"), old(n("c", "가", 0, "을중"))]), { b: "(2)" }, "명단에 혼자여도 명부에 같은 학생이 있으면 같은 번호 · 학교는 명단 안에서만");
   const st: string[] = [];
   for (const school_name of ["가상갑중", "가상을중"]) st.push((await W(owner, "studentSave", { name: "가상구별", school_name })).json.id);
   const want = { [st[0]]: "(가상갑중)", [st[1]]: "(가상을중)" };
   eq((await W(ed, "rosterAdd", { course_id: ids.course, student_ids: st })).json.same, want);
   eq((await W(vw, "classTerm", { term_id: ids.term })).json.same, want);
+  // 이름 · 학교 · 센터가 모두 같은 둘(명부 번호 0 · 1): 과정에 둘째만 있어도 (2) · 엑셀 백업과 바뀐 내역도 같은 글 · 첫째가 그만둬도 번호 그대로
+  for (const name_no of [0, 1]) st.push((await W(owner, "studentSave", { name: "가상쌍둥", school_name: "가상갑중", name_no })).json.id);
+  eq((await W(ed, "rosterAdd", { course_id: ids.course, student_ids: [st[3]] })).json.same, { ...want, [st[3]]: "(2)" });
+  const both = { ...want, [st[2]]: "(1)", [st[3]]: "(2)" };
+  eq((await W(ed, "rosterAdd", { course_id: ids.course, student_ids: [st[2]] })).json.same, both);
+  const twin = (L: unknown[]) => L.filter((x) => String(x).startsWith("가상쌍둥")).sort();
+  const sheet = (await W(owner, "weeklyBackup", { term_id: ids.term })).json.sheets.find((x: J) => x.name === "학생").rows as unknown[][];
+  eq(twin(sheet.map((r) => r[0])), ["가상쌍둥 (1)", "가상쌍둥 (2)"], "엑셀 백업");
+  eq(twin((await W(owner, "classLog", { course_id: ids.course, screen: "roster" })).json.rows.map((x: J) => x.name)), ["가상쌍둥 (1)", "가상쌍둥 (2)"], "바뀐 내역");
+  const ver = (await W(ed, "rosterList", { course_id: ids.course })).json.rows.find((x: J) => x.student_id === st[2]).ver;
+  eq((await W(ed, "rosterSave", { course_id: ids.course, student_id: st[2], ver, status: "left" })).status, 200);
+  eq((await W(vw, "classTerm", { term_id: ids.term })).json.same, both, "그만둔 학생도 셈");
+  // 셋째(저장 2): 후보 목록에도 같은 차례로 센 번호가 실림. 과정에 없는 첫째 노릇의 학생을 보관해도 남은 학생의 번호는 그대로
+  st.push((await W(owner, "studentSave", { name: "가상쌍둥", school_name: "가상갑중", name_no: 2 })).json.id);
+  eq((await W(ed, "rosterCandidates", { course_id: ids.course, q: "가상쌍둥" })).json.rows.map((x: J) => [x.id, x.name_no, x.same_no]), [[st[4], 2, 3]], "후보의 번호");
+  await sql`delete from class.enrollments where student_id = ${st[2]}::uuid`;
+  await sql`update people.students set status = 'archived' where id = ${st[2]}::uuid`;
+  eq((await W(vw, "classTerm", { term_id: ids.term })).json.same, { ...want, [st[3]]: "(2)" }, "보관한 학생도 셈");
+  eq((await W(ed, "rosterCandidates", { course_id: ids.course, q: "가상쌍둥" })).json.rows.map((x: J) => x.same_no), [3], "보관 뒤 후보의 번호");
+  // 같은 학생 확인에서 합치면서 보관된 줄(확인 건의 decision.archived)은 실제로 한 사람이라 세지 않는다. 확인 건을 되돌리면(open) 다시 센다
+  const [mq] = await sql`insert into people.merge_queue (workspace_id, source, source_key, status, payload)
+    select workspace_id, 'mock', 'same_name_test', 'done', jsonb_build_object('decision', jsonb_build_object('kind', 'same', 'archived', id::text)) from people.students where id = ${st[2]}::uuid returning id`;
+  eq((await W(vw, "classTerm", { term_id: ids.term })).json.same, { ...want, [st[3]]: "(1)" }, "합쳐져 보관된 줄은 안 셈");
+  await sql`update people.merge_queue set status = 'open', payload = payload - 'decision' where id = ${mq.id}`;
+  eq((await W(vw, "classTerm", { term_id: ids.term })).json.same, { ...want, [st[3]]: "(2)" }, "되돌린 뒤");
+  await sql`delete from people.merge_queue where id = ${mq.id}`;
   await sql`delete from class.enrollments where student_id = any(${st}::uuid[])`;
 }});
 
@@ -395,7 +432,10 @@ Deno.test({ name: "수업: 반 이름·약어 바꾸기(감사 기록)·묶인 �
   eq(p.short, "", "약어는 처음에 비어 있음");
   // 이름·약어 바꾸기: 같은 id 그대로, 기존 기록(반편성)에 새 이름이 바로 보임
   eq((await W(ed, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", short: "W1" })).status, 403, "입력 권한은 이름 못 바꿈");
-  eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", short: "W1 너무 긴 약어입니다", sort: p.sort })).status, 200);
+  eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", short: "W1 너무 긴 약어입니다", sort: p.sort })).status, 400, "약어가 10자를 넘으면 자르지 않고 거절");
+  const p1 = (await meta()).classes.find((c: J) => c.id === ids.P);
+  eq([p1.name, p1.short], [p.name, ""], "거절되면 이름·약어가 그대로");
+  eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", short: "W1 너무 긴 약어", sort: p.sort })).status, 200);
   const p2 = (await meta()).classes.find((c: J) => c.id === ids.P);
   eq([p2.name, p2.short], ["W1반", "W1 너무 긴 약어"], "약어는 10자까지");
   await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", short: "W1", sort: p.sort });

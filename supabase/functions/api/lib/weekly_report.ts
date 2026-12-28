@@ -111,14 +111,26 @@ export function actionPlan(r: Row, st: Stats, adm: Adm[], subjects: Subject[], h
   }
   const g1 = schoolOf(hope1), h1 = g1 != null ? adm[g1] : null;
   if (out.length < 3 && h1 && h1.m != null && h1.m < 0) {
-    out.push({ t: `1지망 ${hope1} 안전선`, tag: "학원", a: `${EV} 과목별로 반 평균과 차이가 가장 큰 과목부터 보강하고, 매 회 오답노트 정리로 같은 유형을 두 번 틀리지 않도록 합니다.`, h: `${EV}가 끝날 때마다 안전선과의 차이를 함께 확인해 주세요.`, goal: `${EV} 종합 ${f1(h1.stu)} → 안전선 ${f1(h1.cut)} 이상 (차이 ${sg(h1.m)})` });
+    out.push({ t: `1지망 ${hope1} 안전선`, tag: "학원", a: `${EV} 과목별로 반 평균과 차이가 가장 큰 과목부터 보강하고, 매 회 오답노트 정리로 같은 유형을 두 번 틀리지 않도록 합니다.`, h: `${EV}가 끝날 때마다 안전선과의 차이를 함께 확인해 주세요.`, goal: `${EV} 종합 ${f1(h1.stu)} → 안전선 ${f1(h1.cut)} 이상${none0(h1.m) ? "" : ` (차이 ${sg(h1.m)})`}` });
   }
   if (!out.length) {
     const g = sw.good[0];
-    out.push({ t: "지금의 흐름 유지", tag: "학원", a: `${g ? g.s.replace(/\(.*\)/, "") + " 등 " : ""}현재 강점을 유지하면서, ${EV}마다 가장 낮았던 과목 하나를 골라 오답노트를 먼저 정리합니다.`, h: `${EV} 결과를 함께 보고 잘한 점을 먼저 짚어 주세요.`, goal: h1 && h1.m != null ? `1지망 안전선 대비 ${sg(h1.m)} 이상 유지` : o.keep ?? `최종 종합 ${f1(r.final)} 이상 유지` });
+    out.push({ t: "지금의 흐름 유지", tag: "학원", a: `${g ? g.s.replace(/\(.*\)/, "") + " 등 " : ""}현재 강점을 유지하면서, ${EV}마다 가장 낮았던 과목 하나를 골라 오답노트를 먼저 정리합니다.`, h: `${EV} 결과를 함께 보고 잘한 점을 먼저 짚어 주세요.`, goal: h1 && h1.m != null ? (none0(h1.m) ? "1지망 안전선 이상 유지" : `1지망 안전선 대비 ${sg(h1.m)} 이상 유지`) : o.keep ?? `최종 종합 ${f1(r.final)} 이상 유지` });
   }
   return out.slice(0, 3);
 }
+
+/* ───────── 견줌 글(총평 · 차트 아래 글 · 목표) ───────── */
+/** 화면에 0.0 으로 보이는 차이 */
+const none0 = (d: number) => f1(Math.abs(d)) === "0.0";
+/** '반 평균 131.3점보다 2.0점 높습니다' — 차이가 0.0 으로 보이면 '0.0점 높습니다'가 아니라 '반 평균 131.3점과 같습니다'(반올림한 두 값이 달라 보이면 '거의 같습니다') */
+export function vsAvg(x: number | null, y: number | null): string {
+  const d = (x ?? 0) - (y ?? 0); // 원본은 null 을 0 으로 계산
+  return none0(d) ? `반 평균 ${f1(y)}점과 ${f1(x) === f1(y) ? "" : "거의 "}같습니다` : `반 평균 ${f1(y)}점보다 ${f1(Math.abs(d))}점 ${d > 0 ? "높습니다" : "낮습니다"}`;
+}
+/** 차트 아래 글 끝의 1지망 안전선 한 줄(견줄 것이 없으면 빈 글) */
+export const vsCut = (h1: Adm | null, hope1: string): string => h1 == null || h1.m == null ? ""
+  : ` 1지망 ${hope1}의 합격 안전선(합격률 80% 이상)${none0(h1.m) ? (h1.m >= 0 ? "과 같습니다." : " 바로 아래입니다.") : `과의 차이는 ${sg(h1.m)}점입니다.`}`;
 
 /* ───────── 총평 자동 문안 (원본 summaryText) ───────── */
 /** R: 이 기간의 회차(리포트 기간 설정 — 없으면 3k-2~3k, 바꾸기 전과 같음) */
@@ -127,12 +139,11 @@ export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: 
   const rs = r.trend.filter((t) => RR.includes(t.round));
   const x = mean(rs.map((t) => t.comp)), y = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
   const sw = strengths(r, st, subjects, undefined, tw, byCount);
-  const diff = (x as number) - ((y ?? 0) as number); // 원본은 null 을 0 으로 계산
-  let s = `${r.name} 학생은 리포트 ${name ?? `${k}차`} 기간(${EV} ${roundsLabel(RR)}회) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 반 평균 ${f1(y)}점보다 ${f1(Math.abs(diff))}점 ${(x as number) >= (y ?? 0) ? "높습니다" : "낮습니다"}. `;
+  let s = `${r.name} 학생은 리포트 ${name ?? `${k}차`} 기간(${EV} ${roundsLabel(RR)}회) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 ${vsAvg(x, y)}. `;
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;
   if (sw.bad[0]) s += `${sw.bad[0].s} 부분은 보완이 필요합니다. `; else if (sw.good[0]) s += "뚜렷한 약점 없이 고르게 유지되고 있습니다. ";
   const h = hope1 && schoolOf(hope1) != null ? adm[schoolOf(hope1)!] : null;
-  if (h && h.m != null) s += h.m >= 0 ? `1지망(${hope1})은 합격 안전선보다 ${f1(Math.abs(h.m))}점 높아 '안전' 구간입니다. ` : `1지망(${hope1})은 합격 안전선까지 ${f1(Math.abs(h.m))}점 남아 '${h.pv}' 구간입니다. `;
+  if (h && h.m != null) s += none0(h.m) ? `1지망(${hope1})은 합격 안전선${h.m >= 0 ? "과 같아 '안전'" : ` 바로 아래로 '${h.pv}'`} 구간입니다. ` : h.m >= 0 ? `1지망(${hope1})은 합격 안전선보다 ${f1(Math.abs(h.m))}점 높아 '안전' 구간입니다. ` : `1지망(${hope1})은 합격 안전선까지 ${f1(Math.abs(h.m))}점 남아 '${h.pv}' 구간입니다. `;
   s += `다음 리포트까지 ${sw.bad[0] ? sw.bad[0].g : "지금의 흐름을 유지하는 것"}이 목표입니다.`;
   return s;
 }
@@ -356,6 +367,5 @@ export function chartNote(r: Row, st: Stats, k: number, h1: Adm | null, hope1: s
   const a = 3 * k - 2, b = 3 * k, RR = R ?? [a, a + 1, b];
   const rs = r.trend.filter((t) => RR.includes(t.round));
   const pm = mean(rs.map((t) => t.comp)), cAvg = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
-  const d = (pm as number) - ((cAvg ?? 0) as number);
-  return `${roundsLabel(RR)}회 ${EV} 환산 총점은 ${rs.map((t) => f1(t.comp)).join(" → ")}점이고, 기간 평균 ${f1(pm)}점은 반 평균 ${f1(cAvg)}점보다 ${f1(Math.abs(d))}점 ${(pm as number) >= (cAvg ?? 0) ? "높습니다" : "낮습니다"}.${h1 && h1.m != null ? ` 1지망 ${hope1}의 합격 안전선(합격률 80% 이상)과의 차이는 ${sg(h1.m)}점입니다.` : ""}`;
+  return `${roundsLabel(RR)}회 ${EV} 환산 총점은 ${rs.map((t) => f1(t.comp)).join(" → ")}점이고, 기간 평균 ${f1(pm)}점은 ${vsAvg(pm, cAvg)}.${vsCut(h1, hope1)}`;
 }

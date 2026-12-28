@@ -236,6 +236,15 @@ Deno.test({ name: "3번 성적 누락 표시: 칸이 다 있으면 없음 · 칸
   eq((await sql`select count(*)::int as n from admission.diagnoses where engine = 'foreign'`)[0].n, n0 + 1);
   const g3 = ok200(await Y(T.ad, "admForeignGet", { student_id: S.G1 }));
   eq([g3.basis.missing_terms, g3.list[0].ai, g3.list.some((x: J) => x.missing_terms)], [false, false, true], "손 채점은 표시 없음 · 이력의 지난 AI 줄 표시는 그대로");
+  // 이력 줄마다 '확인 필요'(그 줄이 읽은 생기부가 지금 확인 필요인지): 그 파일로 한 줄만 · 손 채점 줄과 다른 파일 줄은 아님
+  const asks = async (tk: string) => ok200(await Y(tk, "admForeignGet", { student_id: S.G1 })).list.filter((x: J) => x.owner_ask).map((x: J) => x.id);
+  const [was] = await sql`select parsed_text, owner_check, owner_why from admission.record_files where id = ${f}`;
+  const on = (await sql`select id::int as id from admission.diagnoses where record_file_id = ${f} and status = 'active' order by created_at desc, id desc`).map((x: J) => x.id);
+  const before = await asks(T.vw);
+  await sql`update admission.record_files set parsed_text = '학교생활기록부 성명 딴사람 가상 글', owner_check = '', owner_why = '' where id = ${f}`;
+  eq([before.some((x: number) => on.includes(x)), on.length > 0, (await asks(T.vw)).filter((x: number) => !before.includes(x))], [false, true, on]);
+  await sql`update admission.record_files set parsed_text = ${was.parsed_text}, owner_check = ${was.owner_check}, owner_why = ${was.owner_why} where id = ${f}`;
+  eq(await asks(T.vw), before, "되돌리면 앞과 같음");
   AI.queue = [];
 }});
 

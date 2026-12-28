@@ -83,23 +83,32 @@ let pendingSaves = 0;
 /** 남은 초안 저장이 다 끝나기를 기다린다(한글 파일·확정 전에) */
 export const draftSaved = (): Promise<unknown> => saveChain;
 /** 초안 자동 저장(차례대로). 다른 분이 먼저 고쳤으면 그 초안으로 바꾸고 알린다 */
-/** 마지막 초안 저장의 끝: bad = 못 보냄(고친 것은 화면에만 있음) · clash = 다른 분 초안으로 바뀜 */
-let draftEnd: "" | "bad" | "clash" = "";
-function saveDraft(app: App): void {
-  const id = AIS.runId;
+/** 초안마다: 마지막 저장의 끝(bad = 못 보냄, 고친 것은 화면에만 있음 · clash = 다른 분 초안으로 바뀜)과 서버 초안 번호. 화면이 아니라 초안에 묶는다 —
+ *  앞 저장을 기다리는 사이 다른 시험을 열면 AIS 는 그 시험의 것이라, 보낼 때 읽으면 둘째로 고친 글을 버리거나 옮긴 시험이 확정됐다(틀113 · 116) */
+const ends = new WeakMap<Draft, "" | "bad" | "clash">(), vers = new WeakMap<Draft, number>();
+const draftEnd = (d = AIS.draft) => (d && ends.get(d)) || "";
+/** 누른 때 보던 분석. name = 알림에 붙일 시험 이름 */
+interface RunAt { id: number; ws: string; draft: Draft | null; ver: number; name: string }
+const runHere = (app: App): RunAt => ({ id: AIS.runId, ws: app.ws, draft: AIS.draft, ver: AIS.draftVer, name: AIS.got ? title(AIS.got.run) : "" });
+/** 그 분석을 떠났으면 알림 앞에 시험 이름을 붙인다 */
+const away = (at: RunAt): string => (AIS.runId === at.id ? "" : `[${at.name}] `);
+function saveDraft(app: App, at = runHere(app)): void {
+  const { id, draft: d } = at;
+  if (!d) return;
+  if (AIS.draft === d) vers.set(d, AIS.draftVer);
   AIS.saving = true; pendingSaves++; app.redraw();
   saveChain = saveChain.then(async () => {
-    const d = AIS.draft;
-    if (!d || AIS.runId !== id) return;
+    if (draftEnd(d) === "clash") return; // 다른 분 초안으로 바뀐 뒤 — 옛 초안으로 덮지 않는다
     try {
-      const r = await api<{ draft_ver: number; conflict?: boolean; draft?: Draft }>("anaAiDraft", { run_id: id, draft_ver: AIS.draftVer, ...d });
-      draftEnd = r.conflict ? "clash" : "";
-      if (r.conflict) { AIS.draft = r.draft ? structuredClone(r.draft) : AIS.draft; toast("다른 분이 먼저 고친 초안을 불러왔습니다. 다시 확인해 주세요.", "bad"); }
-      AIS.draftVer = r.draft_ver;
+      const r = await api<{ draft_ver: number; conflict?: boolean; draft?: Draft }>("anaAiDraft", { ws: at.ws, run_id: id, draft_ver: vers.get(d), ...d });
+      ends.set(d, r.conflict ? "clash" : ""); vers.set(d, r.draft_ver);
+      if (r.conflict) toast(`${away(at)}다른 분이 먼저 고친 초안${AIS.draft === d ? "을 불러왔습니다. 다시 확인해 주세요." : "이 있어 고친 것을 저장하지 않았습니다. 그 시험을 열어 확인해 주세요."}`, "bad");
+      if (AIS.draft === d) { AIS.draftVer = r.draft_ver; if (r.conflict && r.draft) AIS.draft = structuredClone(r.draft); else ends.set(d, ""); }
       // 확인 거리(총평 낡음·문항 수 등)는 표에 따라 바뀜 — 검수 중에는 진행 확인이 쉬므로 저장 뒤 다시 받는다
+      if (AIS.runId !== id) return;
       const g = await api<GetRes>("anaAiGet", { run_id: id });
       if (AIS.runId === id && AIS.got) AIS.got = { ...AIS.got, checks: g.checks, ai: g.ai };
-    } catch (e) { if (AIS.runId === id) draftEnd = "bad"; toast(`초안을 저장하지 못했습니다: ${errMsg(e)}`, "bad"); }
+    } catch (e) { ends.set(d, "bad"); toast(`${away(at)}초안을 저장하지 못했습니다: ${errMsg(e)}`, "bad"); }
   }).finally(() => { if (--pendingSaves <= 0) { pendingSaves = 0; AIS.saving = false; } app.redraw(); });
 }
 
@@ -135,7 +144,7 @@ function review(app: App, r: Run, ed: boolean): TemplateResult {
   const noUnit = cols.includes("unit") ? unitGap(r.subject, r.level, r.grade, r.school_year) : "";
   const ro = !ed, j = AIS.got?.job, jobBusy = !!j && ["queued", "running"].includes(j.status);
   return html`<div class="card ai-card" role="region" aria-label="AI 분석 검수"><div class="ch"><h3>AI 분석 검수 · ${title(r)}</h3>
-    <span class="note">${AIS.saving ? "초안 저장 중…" : draftEnd === "bad" ? html`<span class="ai-warn" role="alert">저장 안 됨 <button class="btn sm" @click=${() => saveDraft(app)}>다시 저장</button></span>` : "고친 것은 초안으로 자동 저장됩니다 · 확정해야 문항 입력에 들어갑니다"}</span></div>
+    <span class="note">${AIS.saving ? "초안 저장 중…" : draftEnd() === "bad" ? html`<span class="ai-warn" role="alert">저장 안 됨 <button class="btn sm" @click=${() => saveDraft(app)}>다시 저장</button></span>` : "고친 것은 초안으로 자동 저장됩니다 · 확정해야 문항 입력에 들어갑니다"}</span></div>
     <div class="cb">
     ${unknown.length ? html`<p class="note">시험지에서 확인 못 한 정보: ${unknown.join(", ")}</p>` : nothing}
     ${noUnit ? html`<p class="ai-warn" role="alert" data-testid="ai-unit-empty">${noUnit}</p>` : nothing}
@@ -207,9 +216,10 @@ async function redo(app: App, w: "analyze" | "summary"): Promise<void> {
   const msg = w === "analyze" ? "문항 분석을 AI 로 다시 합니다. 지금 고친 초안은 새 초안으로 바뀝니다. AI 요금이 다시 듭니다."
     : "확정한 문항으로 총평을 AI 로 다시 씁니다. 총평 칸이 비었거나 AI 가 쓴 그대로일 때만 바꿉니다(직접 고친 총평은 그대로). AI 요금이 조금 듭니다.";
   if (AIS.acting || AIS.confirming) return;
+  const at = runHere(app);
   if (!(await ask(w === "analyze" ? "분석 다시" : "총평 다시", msg, "다시 하기"))) return;
   await saveChain;
-  if (AIS.acting || AIS.confirming) return;
+  if (AIS.acting || AIS.confirming || AIS.runId !== at.id) return; // 기다리는 사이 다른 시험으로 옮겼으면 그 시험의 분석을 다시 시작하지 않는다
   if (w === "analyze") AIS.draft = null;
   else AIS.sumWait = AIS.runId;
   await act(app, "anaAiRedo", { what: w }, "다시 시작했습니다.");
@@ -229,14 +239,23 @@ type ConfirmRes = { paper_id?: number; n?: number; conflict?: boolean; draft?: b
 async function confirmRun(app: App): Promise<void> {
   if (AIS.confirming || AIS.acting) return;
   AIS.confirming = true; app.redraw();
-  try { await confirmOnce(app, false); } finally { AIS.confirming = false; app.redraw(); }
+  try { await confirmOnce(app, false, { ...runHere(app), acks: [...AIS.acks] }); } finally { AIS.confirming = false; app.redraw(); }
 }
-async function confirmOnce(app: App, force: boolean): Promise<void> {
+/** at = [확정 저장]을 누른 때의 분석. 앞 저장을 기다리는 사이 다른 시험으로 옮겨도 이 분석을 확정한다(틀113) */
+async function confirmOnce(app: App, force: boolean, at: RunAt & { acks: string[] }): Promise<void> {
   await saveChain;
   // 못 보낸 고침이 있으면 먼저 보낸다. 서버는 제 초안을 확정하므로, 그냥 확정하면 화면에서 고친 것이 말없이 빠진다(저장 걷기 12-24)
-  if (draftEnd === "bad" && AIS.draft) { saveDraft(app); await saveChain; if (draftEnd) return; }
+  const d = at.draft;
+  if (draftEnd(d) === "bad") { saveDraft(app, at); await saveChain; }
+  if (draftEnd(d)) return;
   try {
-    const r = await api<ConfirmRes>("anaAiConfirm", { run_id: AIS.runId, draft_ver: AIS.draftVer, force, acks: [...AIS.acks] });
+    const ver = AIS.draft === d ? AIS.draftVer : (d && vers.get(d)) ?? at.ver; // 이 초안의 번호(옮겼으면 옮긴 시험의 것이 아니라)
+    const r = await api<ConfirmRes>("anaAiConfirm", { ws: at.ws, run_id: at.id, draft_ver: ver, force, acks: at.acks });
+    if (AIS.runId !== at.id) { // 이미 다른 시험을 보고 있다: 결과만 알리고 지금 화면은 그대로
+      if (r.need_ack || r.conflict) toast(`${away(at)}확정하지 못했습니다(${r.need_ack ? "확인할 것이 남음" : "다른 분이 먼저 고침"}). 그 시험을 열어 다시 확인해 주세요.`, "bad", { keep: true });
+      else { toast(`${away(at)}확정했습니다(문항 ${r.n ?? ""}개).`, "ok"); void loadList(app, true, false); void loadMarks(app, true); }
+      return;
+    }
     if (r.need_ack) {
       // 그사이 확인 거리가 바뀜(다른 분이 원문·표를 고침 등) — 새 목록을 받아 다시 확인받는다
       await reloadDraft(app);
@@ -252,17 +271,17 @@ async function confirmOnce(app: App, force: boolean): Promise<void> {
     if (r.conflict) {
       if (force) { toast("확정하지 못했습니다. 다시 시도해 주세요.", "bad"); return; }
       if (!(await ask("다른 분이 먼저 저장했습니다", `분석을 시작한 뒤 이 시험을 ${r.by ? `${r.by}님이 ` : ""}다른 길로 저장했습니다. 그래도 AI 분석 내용으로 바꿀까요? 지금 내용은 이전 버전으로 보관됩니다.`, "그래도 확정"))) return;
-      await confirmOnce(app, true);
+      if (AIS.runId === at.id) await confirmOnce(app, true, at);
       return;
     }
     // 확정한 분석은 ④ 총평 작업이 끝날 때까지 따라 본다(카드 '총평 쓰는 중' → 끝나면 onSummary 가 표를 다시 불러옴)
-    const id = AIS.runId;
+    const id = at.id;
     resetAi();
     await openEditor(app);
     void loadList(app, true, false); void loadMarks(app, true);
     follow(app, id); AIS.sumWait = id;
     toast(`확정했습니다(문항 ${r.n ?? ""}개). 확정한 문항으로 총평을 쓰고 있습니다.`, "ok");
-  } catch (e) { toast(errMsg(e), "bad"); }
+  } catch (e) { toast(`${away(at)}${errMsg(e)}`, "bad"); }
 }
 
 /** 문항 입력 화면 위 카드(따라 보는 분석이 있을 때만) */

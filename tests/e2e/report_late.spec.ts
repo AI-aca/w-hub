@@ -96,6 +96,101 @@ test("76 메모 저장이 끝나기 전에 [리포트]에 갔다 온 발송 기�
   await expect(memo(page)).toHaveValue("가상 전화함");
 });
 
+test("실행 계획 저장이 끝나기 전에 [고치기]를 다시 열어도(닫았다가 · 화면을 옮겼다가): 저장이 끝나면 쓴 글이 보임", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await openAs(page, "owner@test.kr", url(`report/${S.cls}/1`), 45_000);
+  const sheet = page.getByRole("dialog", { name: new RegExp(`${ONE} 리포트 .* 고치기`) });
+  const edit = async () => { await page.getByRole("button", { name: `${ONE} 리포트 고치기`, exact: true }).click(); await expect(sheet.getByLabel("실행 계획 1 제목", { exact: true })).toBeVisible(); };
+  const box = sheet.getByLabel("실행 계획 1 제목", { exact: true });
+  for (const [n, text, away] of [["91_닫았다_열기", "가상 첫 계획", false], ["92_옮겼다_열기", "가상 둘째 계획", true]] as const) {
+    await edit();
+    const h = await hold(page, "reportPlanSave");
+    await box.fill(text); await box.press("Tab");
+    await expect.poll(h.held).toBe(1);
+    await sheet.getByRole("button", { name: "닫기" }).first().click();
+    await expect(sheet).toHaveCount(0);
+    if (away) { await page.getByRole("tab", { name: "발송 기록", exact: true }).click(); await expect(memo(page)).toBeVisible(); await page.getByRole("tab", { name: "리포트", exact: true }).click(); }
+    await edit();
+    await expect.soft(box, "보내는 중인 내 글이 보임(앞 값이 아님)").toHaveValue(text, { timeout: 3_000 });
+    await h.free();
+    await expect(box).toHaveValue(text, { timeout: 10_000 }).catch(() => {});
+    await shot(page, n);
+    await expect.soft(box, "저장이 끝나면 쓴 글").toHaveValue(text);
+    await page.unrouteAll({ behavior: "wait" });
+    await page.reload();
+    await edit();
+    await expect(box, "새로 고쳐도 그대로").toHaveValue(text);
+    await sheet.getByRole("button", { name: "닫기" }).first().click();
+  }
+});
+
+// 틀101: 보내는 중에 닫았다 열어 이어 쓰면 먼저 쓴 글이 말없이 사라졌다(다시 연 칸에 앞 값이 보여 그 뒤에 이어 씀)
+for (const [n, label, action, away] of [
+  ["101_1_계획", "실행 계획 2 학원에서 할 일", "reportPlanSave", false], ["101_2_계획_옮김", "실행 계획 3 가정에서 할 일", "reportPlanSave", true],
+  ["101_3_총평", "총평", "reportTextSave", false], ["101_4_총평_옮김", "총평", "reportTextSave", true]] as const) {
+  test(`101 ${n}: 저장 중에 닫았다${away ? "(화면도 옮겼다)" : ""} 열어 이어 쓰면 먼저 쓴 글 뒤에 이어짐`, async ({ page }) => {
+    await page.setViewportSize({ width: 1707, height: 897 });
+    await openAs(page, "owner@test.kr", url(`report/${S.cls}/1`), 45_000);
+    const sheet = page.getByRole("dialog", { name: new RegExp(`${ONE} 리포트 .* 고치기`) });
+    const edit = async () => { await page.getByRole("button", { name: `${ONE} 리포트 고치기`, exact: true }).click(); await expect(sheet.getByLabel("실행 계획 1 제목", { exact: true })).toBeVisible(); };
+    const shut = async () => { await sheet.getByRole("button", { name: "닫기" }).first().click(); await expect(sheet).toHaveCount(0); };
+    const box = sheet.getByLabel(label, { exact: true }), old = `가상 옛 글 ${n}`, mine = `가상 먼저 글 ${n}`;
+    await edit();
+    const was = page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes(`"action":"${action}"`));
+    await box.fill(old); await box.press("Tab"); await was;
+    await shut(); await page.reload(); await edit();
+    await expect(box).toHaveValue(old);
+    const h = await hold(page, action);
+    await box.fill(mine); await box.press("Tab");
+    await expect.poll(h.held).toBe(1);
+    await shut();
+    if (away) { await page.getByRole("tab", { name: "발송 기록", exact: true }).click(); await expect(memo(page)).toBeVisible(); await page.getByRole("tab", { name: "리포트", exact: true }).click(); }
+    await edit();
+    await expect.soft(box, `${n} 다시 열 때 보내는 중인 글이 보임`).toHaveValue(mine, { timeout: 3_000 });
+    await box.scrollIntoViewIfNeeded();
+    await shot(page, `${n}_a_다시_연_때`);
+    await box.press("End"); await box.press("ControlOrMeta+End");
+    await box.pressSequentially(" 뒤에 더"); await box.press("Tab");
+    await h.free();
+    await expect(sheet.locator('[aria-invalid="true"]')).toHaveCount(0);
+    await page.waitForTimeout(1500);
+    await shot(page, `${n}_b_이어_쓴_뒤`);
+    await expect.soft(box, `${n} 먼저 쓴 글 뒤에 이어짐`).toHaveValue(`${mine} 뒤에 더`, { timeout: 5_000 });
+    await expect(page.getByTestId("class-conflict"), "내 글끼리는 겹침을 묻지 않음").toHaveCount(0);
+    await page.unrouteAll({ behavior: "wait" });
+    await page.reload(); await edit();
+    await expect.soft(box, `${n} 새로 고쳐도 그대로`).toHaveValue(`${mine} 뒤에 더`, { timeout: 10_000 });
+    await shut();
+  });
+}
+
+test("101 학생 상세 1지망: 저장 중에 화면을 옮겼다 와도 고른 학교가 보임", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await openAs(page, "owner@test.kr", url(`dash/${S.cls}`), 45_000);
+  const see = async () => { await page.getByRole("link", { name: `${ONE} 평가 상세 보기`, exact: true }).click(); await expect(sel).toBeVisible(); };
+  const sel = page.locator("dialog.ev-sheet").getByLabel("1지망", { exact: true });
+  await see();
+  const h = await hold(page, "hopeSave"), v = await sel.locator("option").nth(1).getAttribute("value");
+  await sel.selectOption(v!);
+  await expect.poll(h.held).toBe(1);
+  await page.locator("dialog.ev-sheet").getByRole("button", { name: "닫기" }).first().click();
+  await move(page, `report/${S.cls}/1`);
+  await expect(page.getByRole("button", { name: ONE, exact: true })).toBeVisible();
+  const again = page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes('"action":"evalClass"'));
+  await move(page, `dash/${S.cls}`);
+  await again; // 돌아와 다시 받은 자료(서버의 앞 값)가 그려진 뒤에 본다
+  await see();
+  await page.waitForTimeout(800);
+  await shot(page, "101_5_지망_다시_연_때");
+  await expect.soft(sel, "보내는 중인 학교가 보임").toHaveValue(v!, { timeout: 3_000 });
+  await h.free();
+  await expect(sel).toHaveValue(v!);
+  await page.reload();
+  await expect(sel.or(page.getByRole("link", { name: `${ONE} 평가 상세 보기`, exact: true })).first()).toBeVisible();
+  if (!(await sel.isVisible())) await see();
+  await expect(sel, "새로 고쳐도 그대로").toHaveValue(v!);
+});
+
 test("76 안내 문구 틀 저장이 끝나기 전에 연 발송 기록: 저장이 끝나면 새 틀로 채워짐", async ({ page }) => {
   await page.setViewportSize({ width: 1707, height: 897 });
   await openAs(page, "owner@test.kr", url("setup"), 45_000);

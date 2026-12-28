@@ -87,7 +87,7 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
     <div class="seg" role="radiogroup" aria-label="색">${(["red", "green", "blue"] as const).map((c) => html`<button role="radio" aria-checked=${color === c ? "true" : "false"}
       class=${color === c ? "on" : ""} @click=${() => { color = c; redraw(); }}><span class=${`ps-no ${c}`}></span> ${COLOR_KO[c]}</button>`)}</div>
     <label class="note" for="iq-annot-memo">메모(비워도 됩니다, 2,000자까지)</label>
-    <textarea ${grow()} id="iq-annot-memo" class="ps-ta" maxlength="2000" .value=${live(memo)} @input=${(e: Event) => { memo = (e.target as HTMLTextAreaElement).value; }}></textarea>
+    <textarea ${grow()} id="iq-annot-memo" class="ps-ta" data-max="2000" .value=${live(memo)} @input=${(e: Event) => { memo = (e.target as HTMLTextAreaElement).value; }}></textarea>
     ${err ? html`<div class="callout al-in" role="alert" style="margin-top:8px">${err}
       ${stale ? html`<div style="margin-top:6px"><button class="btn sm" @click=${async () => { close(); A.sel = null; await load(app, tid); }}>다시 불러오기</button></div>` : nothing}</div>` : nothing}${moreNote(kept)}</div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${busy || stale} @click=${() => go()}>${busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => busy) });

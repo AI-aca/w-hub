@@ -6,10 +6,12 @@
 //   틈이 있으면 ver 를 받지 않고 학기를 새로 받는다. 줄 고치기 창은 409 뒤 쓴 값을 두고 '다른 분이 먼저 고쳤습니다 · 지금 값'을 보인 뒤 다시 [저장]하면 새 줄의 ver · 칸으로 보낸다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { josa } from "../../shared/core/josa";
 import { sendKeys } from "../../shared/core/resend";
-import { go, href } from "../../shared/core/route";
+import { go, href, onlyHere } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { ask, busyFlag, errMsg, mdw, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { longCells } from "../../shared/ui/long_cells";
 import { badNum } from "../../shared/ui/numguard";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
@@ -17,6 +19,7 @@ import { cf, head } from "../../shell/layout";
 import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD, badTimes } from "./state";
 import { saveCell } from "./tt_cell";
 import { rowBase } from "./rowbase";
+import { clearOk, delWhat, moveOk } from "./own_ask";
 import { classCond, condRow, setupGo, termGo } from "./cond";
 import { looseLine, mockDays, mockMarks, reviewCell, summaryMore } from "./tt_more";
 import { missing, noSubject, todoLine, todoPick, unlinkedNote, weekCell } from "./tt_todo";
@@ -58,12 +61,12 @@ const cellBtn = (label: string, on: () => void, body: TemplateResult | string, p
   style="background:none;border:0;padding:0;margin:0;width:100%;min-height:var(--sp-5);font:inherit;color:var(--ink);cursor:pointer;text-align:center"><span style=${past ? "color:var(--mute)" : ""}>${body}</span></button>`;
 
 /** 칸 하나(반) 고치기 창: 과목·강사·메모. 저장 중에는 단추를 막는다(느린 인터넷에서 두 번 눌러 두 번 보내지 않게) */
-function editCell(title: string, cur: Cell | undefined, classId: number, onSave: (c: Cell | null) => Promise<boolean>): void {
+function editCell(app: App, title: string, cur: Cell | undefined, classId: number, onSave: (c: Cell | null) => Promise<boolean>): void {
   const f: Cell = { class_id: classId, subject_id: cur?.subject_id ?? null, staff_id: cur?.staff_id ?? null, note: cur?.note ?? "" };
   const staff = (S.meta?.staff ?? []).filter((x) => x.active || x.id === f.staff_id);
-  const st = { busy: false };
+  const st = { busy: false }, L = longCells("cell", { note: ["메모는", 200] });
   const run = async (c: Cell | null, close: () => void, redraw: () => void) => {
-    if (st.busy) return;
+    if (st.busy || (c && L.stop())) return;
     st.busy = true; redraw();
     const ok = await onSave(c);
     st.busy = false;
@@ -74,11 +77,11 @@ function editCell(title: string, cur: Cell | undefined, classId: number, onSave:
       <option value="">(비움)</option>${subjects().filter((s) => s.active || s.id === f.subject_id).map((s) => html`<option value=${String(s.id)} .selected=${live(s.id === f.subject_id)}>${s.emoji} ${s.name}</option>`)}</select></label>
     <label class="fld"><span>선생님</span><select @change=${(e: Event) => { f.staff_id = (e.target as HTMLSelectElement).value || null; }}>
       <option value="">(비움)</option>${staff.map((s) => html`<option value=${s.id} .selected=${live(s.id === f.staff_id)}>${s.name}${s.subjects.length ? ` (${s.subjects.join("·")})` : ""}</option>`)}</select></label>
-    <label class="fld full"><span>메모</span><input maxlength="200" .value=${f.note} @input=${(e: Event) => { f.note = (e.target as HTMLInputElement).value; }}></label>
+    <label class="fld full"><span>메모</span><input aria-invalid=${L.bad("note")} .value=${f.note} @input=${(e: Event) => { f.note = (e.target as HTMLInputElement).value; L.input("note", f.note, redraw); }}>${L.why("note")}</label>
   </div></div><div class="df">
-    <button class="btn bad" ?disabled=${st.busy} @click=${() => run(null, close, redraw)}>칸 비우기</button><div class="sp"></div>
+    <button class="btn bad" ?disabled=${st.busy} @click=${async () => { if (await clearOk(app, cur)) await run(null, close, redraw); }}>칸 비우기</button><div class="sp"></div>
     <button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${st.busy} @click=${() => run({ ...f }, close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
+    <button class="btn pri" ?disabled=${st.busy} @click=${() => run({ ...f }, close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy, onClose: L.clear });
 }
 
 /** 줄 삭제(시간대 · 회차): 창을 연 때 본 판을 보내, 그사이 다른 분이 시각이나 반 칸을 고쳤으면 서버가 지우지 않는다(409).
@@ -106,9 +109,11 @@ function editSlot(app: App, s: Slot | null): void {
     <label class="fld"><span>끝</span><input type="time" .value=${f.end_t} aria-invalid=${bad() ? "true" : "false"} aria-describedby=${bad() ? "tt-bad" : nothing} @input=${(e: Event) => { f.end_t = (e.target as HTMLInputElement).value; redraw(); }}>
       ${bad() ? html`<span class="note bad" id="tt-bad" role="alert">끝 시각은 시작 시각보다 늦어야 합니다.</span>` : nothing}</label>
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} 줄을 삭제할까요?`, "삭제")) await delRow(app, "slotDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} ${delWhat(app, (base.row() ?? s).cells)}`, "삭제")) await delRow(app, "slotDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => {
+      const r = base.row() ?? s, at = (x: { weekday: number; start_t: string; end_t: string }) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`;
+      if (r && !await moveOk(app, at(r), at(f), r.cells)) return;
       const b = { id: s?.id, ver: base.row()?.ver, ...f, ...(s ? {} : { cells: [] }) }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠 — 칸은 따로 저장)
       if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.", sent, told(redraw)))) { KEYS.done(b); close(); }
       else { base.settle(b.ver); redraw(); }
@@ -147,19 +152,21 @@ function batchCreate(app: App): void {
     const on = live.flatMap((p) => Object.values(p.dates)).sort(), skip = ps.flatMap((p) => p.skip).sort(), late = end ? live.filter((p) => Object.values(p.dates).some((d) => d > end)).length : 0;
     return html`<p class="note" data-testid="batch-plan">${live.length ? html`${live.length < f.weeks ? partOf(f.weeks, live.length, span(live.map((p) => p.label))) : html`<b>${live.length}주</b> 만듦: ${span(live.map((p) => p.label))}`} · ${mdw(on[0])}${on.length > 1 ? ` ~ ${mdw(on.at(-1)!)}` : ""}` : "모두 휴강 날이라 만들 주가 없습니다"}${skip.length ? ` · 휴강이라 건너뜀: ${skip.map(mdw).join(" · ")}` : ""}${late ? ` · 학기 끝(${mdw(end)})을 넘는 주 ${late}개가 들어 있습니다` : ""}</p>`;
   };
-  const sv = busyFlag();
+  const sv = busyFlag(), L = longCells("batch", { label: ["주차 이름은", 30] });
   openDialog("주차 한꺼번에 만들기", (close, redraw) => html`<div class="db">
     <p class="note" style="margin-top:0">시간표 › 요일 틀을 고른 날짜에 그대로 복사해 날짜별 회차에 회차를 만듭니다. 같은 이름의 주차가 진도에 없으면 같이 만듭니다(주간 기록에 바로 나옴).</p>
-    <div class="form"><label class="fld full"><span>주차 이름</span><input .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; redraw(); }}></label>
+    <div class="form"><label class="fld full"><span>주차 이름</span><input aria-invalid=${L.bad("label")} .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; L.input("label", f.week_label, redraw); redraw(); }}>${L.why("label")}</label>
     ${days.map((d) => html`<label class="fld"><span>${WD[d]}요일 날짜</span><input type="date" @input=${(e: Event) => { f.dates[String(d)] = (e.target as HTMLInputElement).value; redraw(); }}></label>`)}
     <label class="fld"><span>몇 주</span><input type="number" min="1" max=${WEEKS_MAX} step="1" value="1" @input=${(e: Event) => { if (badNum(e)) return; f.weeks = Number((e.target as HTMLInputElement).value); redraw(); }}></label>
   </div>${plan()}<p class="note">날짜는 첫 주 것만 고릅니다. 2 이상이면 다음 주부터 7일씩 뒤로, 주차 숫자도 하나씩 올려 만듭니다. 시간표에 휴강으로 적은 날은 건너뜁니다(그 주 수업이 모두 휴강이면 주차 숫자를 쓰지 않음).</p></div><div class="df"><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
       if (days.some((d) => !f.dates[String(d)])) { toast("모든 요일의 날짜를 고르세요.", "bad"); return; }
       if (!weeksOk()) { toast(`몇 주는 1~${WEEKS_MAX} 사이 정수로 넣어 주세요.`, "bad"); return; }
+      if (L.stop()) return;
+      const here = onlyHere(), term = String(S.termId);
       if (await sv.run(redraw, (sent) => call(app, "sessionsFromSlots", f, (r) => weekMsg(span((r.labels as string[] | undefined) ?? [f.week_label]), Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0), (r.skipped as string[] | undefined) ?? [],
-        r.labels && (r.labels as string[]).length < f.weeks ? partOf(f.weeks, (r.labels as string[]).length, span(r.labels as string[])) : ""), sent))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
-    }}>복사해 만들기</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
+        r.labels && (r.labels as string[]).length < f.weeks ? partOf(f.weeks, (r.labels as string[]).length, span(r.labels as string[])) : ""), sent))) { close(); here(() => go(app.ws, "class", term, "detail")); }
+    }}>복사해 만들기</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 
 /** 반 · 과목이 없으면 시간대 · 회차를 넣어도 칸(반 × 과목)이 없다 — [+ 시간대 추가] · [+ 회차 추가]를 흐리게 하고 본문은 설정으로 가는 길(총괄 12-23) */
@@ -195,31 +202,34 @@ export function summaryMain(app: App): TemplateResult {
       return html`<tr>
       <td class="fx c" style="left:0">${whenV}</td>
       ${cls.map((c) => { const cur = s.cells.find((x) => x.class_id === c.id); return html`<td class="c">${ed ? cellBtn(`${WD[s.weekday]} ${s.start_t} ${c.name} 칸 고치기`,
-        () => editCell(`${WD[s.weekday]} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "slot", s, c.id, `${WD[s.weekday]} ${s.start_t} ${c.name}`, n)), cellView(cur, 0, "넣기")) : cellView(cur)}</td>`; })}
+        () => editCell(app, `${WD[s.weekday]} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "slot", s, c.id, `${WD[s.weekday]} ${s.start_t} ${c.name}`, n)), cellView(cur, 0, "넣기")) : cellView(cur)}</td>`; })}
       ${ed ? html`<td class="act"><button class="btn sm" aria-label=${`${when} 시간대 고치기`} @click=${() => editSlot(app, s)}>고치기</button></td>` : nothing}
     </tr>`; })}</tbody></table></div>` : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : html`시간대가 없습니다. ${ed ? "‘+ 시간대 추가’로 요일·시간을 넣으세요." : ""}`}</div></div>`}
     ${ed ? html`<div class="note" style="margin-top:8px">칸을 누르면 과목·선생님을 고칩니다.</div>` : nothing}${summaryMore(app)}${courseTextCard(app, "tt_rules", "운영 원칙", "위클리테스트 · 결원 · 모의고사 점수 입력 담당 등 — 과정마다 한 칸", "timetable")}</div>`;
 }
 
+/** '3/7(토) 10:00~12:00' — 다른 분 칸이 든 회차의 날짜 · 시간이 바뀌는지 볼 때와 그 물음에 적는 글 */
+const whenOf = (x: { on_date: string; start_t: string; end_t: string }): string => `${dlabel(x.on_date)} ${x.start_t}~${x.end_t}`;
 function editSession(app: App, s: Session | null, kind: "class" | "holiday"): void {
   const f = { on_date: s?.on_date ?? "", start_t: s?.start_t ?? "", end_t: s?.end_t ?? "", week_label: s?.week_label ?? "", note: s?.note ?? "", important: s?.important ?? kind === "holiday", kind: s?.kind ?? kind, mock: s?.mock ?? false };
   const bad = () => f.kind === "class" && badTimes(f.start_t, f.end_t);
+  const L = longCells("session", { label: ["주차 이름은", 30], note: ["메모는", 300] });
   const sv = busyFlag(), base = rowBase(s, f, (id) => S.term?.sessions.find((x) => x.id === id));
   const nowOf = (x: Session) => `${dlabel(x.on_date)}${x.start_t ? ` ${x.start_t}~${x.end_t}` : ""}${x.week_label ? ` · ${x.week_label}` : ""}${x.note ? ` · ${x.note}` : ""}`;
   openDialog(s ? "회차 고치기" : kind === "holiday" ? "휴강 추가" : "회차 추가", (close, redraw) => html`<div class="db">${base.box(nowOf)}${unlinkedNote(s)}<div class="form">
     <label class="fld"><span>날짜</span><input type="date" .value=${f.on_date} @input=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; }}></label>
-    <label class="fld"><span>주차</span><input placeholder="예: 3주차" .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; }}></label>
+    <label class="fld"><span>주차</span><input placeholder="예: 3주차" aria-invalid=${L.bad("label")} .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; L.input("label", f.week_label, redraw); }}>${L.why("label")}</label>
     ${f.kind === "class" ? html`
       <label class="fld"><span>시작</span><input type="time" .value=${f.start_t} @input=${(e: Event) => { f.start_t = (e.target as HTMLInputElement).value; redraw(); }}></label>
       <label class="fld"><span>끝</span><input type="time" .value=${f.end_t} aria-invalid=${bad() ? "true" : "false"} aria-describedby=${bad() ? "tt-bad" : nothing} @input=${(e: Event) => { f.end_t = (e.target as HTMLInputElement).value; redraw(); }}>
         ${bad() ? html`<span class="note bad" id="tt-bad" role="alert">끝 시각은 시작 시각보다 늦어야 합니다.</span>` : nothing}</label>` : nothing}
-    <label class="fld full"><span>${f.kind === "holiday" ? "휴강 사유" : "메모"}</span><input maxlength="300" .value=${f.note} @input=${(e: Event) => { f.note = (e.target as HTMLInputElement).value; }}></label>
+    <label class="fld full"><span>${f.kind === "holiday" ? "휴강 사유" : "메모"}</span><input aria-invalid=${L.bad("note")} .value=${f.note} @input=${(e: Event) => { f.note = (e.target as HTMLInputElement).value; L.input("note", f.note, redraw); }}>${L.why("note")}</label>
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.important} @change=${(e: Event) => { f.important = (e.target as HTMLInputElement).checked; }}>중요 표시</label>
     ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>${EV} 회차(성적 입력에 ‘${EV} 원점수’ 칸이 생깁니다. ${wsName(app)} 모의고사는 모의고사에서 넣습니다)</label>` : nothing}
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} ${s.cells.length ? `줄과 반 칸 ${s.cells.length}개를` : "줄을"} 삭제할까요?${s.mock ? ` ${EV} 회차라 이 회차의 회차별 만점도 함께 삭제됩니다.` : ""} 성적이 들어간 회차는 삭제되지 않습니다. 삭제한 줄은 [바뀐 내역]에 남습니다.`, "삭제")) await delRow(app, "sessionDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} ${delWhat(app, (base.row() ?? s).cells)}${s.mock ? ` ${EV} 회차라 이 회차의 회차별 만점도 함께 삭제됩니다.` : ""} 성적이 들어간 회차는 삭제되지 않습니다. 삭제한 줄은 [바뀐 내역]에 남습니다.`, "삭제")) await delRow(app, "sessionDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => { const v = base.row()?.ver; if (await saveSession(app, s, f, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
+    <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => { if (L.stop()) return; const r = base.row() ?? s; if (r && !await moveOk(app, whenOf(r), whenOf(f), r.cells)) return; const v = base.row()?.ver; if (await saveSession(app, s, f, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 
 /** 회차 저장. 주차 이름을 바꿨고 같은 주차의 다른 회차가 있으면 같이 바꿀지 묻는다(평가는 주차 이름으로 한 주를 묶음 — 한 줄만 바뀌면 같은 주가 둘로 갈라짐). */
@@ -235,7 +245,7 @@ async function saveSession(app: App, s: Session | null, f: Record<string, unknow
   }
   const b = { id: s?.id, ver: row?.ver, ...f, ...(s ? {} : { cells: [] }), rename_week: rename }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠) · row = 바탕 줄(409 뒤에는 새로 받은 줄 — rowBase)
   const ok = !!await send((sent) => call(app, "sessionSave", s ? b : { ...b, client_key: KEYS.of(b) }, // 바쁨은 보내는 동안만(주차 이름 물음은 빼고)
-    rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 '${now || "(빈 이름)"}'(으)로 바꿨습니다.` : "저장했습니다.", sent, told));
+    rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 ${josa(`'${now || "(빈 이름)"}'`, "으로")} 바꿨습니다.` : "저장했습니다.", sent, told));
   if (ok) KEYS.done(b);
   return ok;
 }
@@ -245,7 +255,7 @@ function renameAsk(old: string, now: string, n: number): Promise<boolean | null>
   return new Promise((resolve) => {
     let done = false;
     const fin = (v: boolean | null, close: () => void) => { if (!done) { done = true; close(); resolve(v); } };
-    openChoice("주차 이름 바꾸기", (close) => html`<div class="db">주차 이름을 '${old}' → '${now || "(빈 이름)"}'(으)로 바꿉니다.<br>
+    openChoice("주차 이름 바꾸기", (close) => html`<div class="db">주차 이름을 '${old}' → ${josa(`'${now || "(빈 이름)"}'`, "으로")} 바꿉니다.<br>
       같은 '${old}' 주차의 다른 회차 <b>${n}개</b>도 같이 바꿀까요? 평가는 주차 이름으로 한 주를 묶으므로, 이 회차만 바꾸면 다른 주로 계산됩니다.</div>
       <div class="df"><button class="btn" @click=${() => fin(null, close)}>취소</button><div class="sp"></div>
       <button class="btn" @click=${() => fin(false, close)}>이 회차만</button>
@@ -292,7 +302,7 @@ export function detailMain(app: App): TemplateResult {
         ${s.kind === "holiday" ? html`<td colspan=${cls.length} class="holnote c">${s.note || "휴강"}</td>`
           : cls.map((c) => { const cur = s.cells.find((x) => x.class_id === c.id); const v0 = cellView(cur, nth.get(`${s.id}:${c.id}`), ed ? "넣기" : "-"), v = mis?.cls.has(c.id) ? html`${noSubject}${cur?.staff_id || cur?.note ? html` ${v0}` : nothing}` : v0;
             return html`<td class="c">${ed ? cellBtn(`${dlabel(s.on_date)} ${s.start_t} ${c.name} 칸 고치기`,
-              () => editCell(`${dlabel(s.on_date)} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "session", s, c.id, `${dlabel(s.on_date)} ${s.start_t} ${c.name}`, n)), v, s.on_date < today)
+              () => editCell(app, `${dlabel(s.on_date)} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "session", s, c.id, `${dlabel(s.on_date)} ${s.start_t} ${c.name}`, n)), v, s.on_date < today)
               : cur && score ? html`<a class="lnk" href=${href(app.ws, "class", String(S.termId), "week", "now", String(c.id), String(cur.subject_id ?? 0), `s${s.id}`)}>${v}</a>` : v}</td>`; })}
         <td class="c nw">${mk.on.get(s.id) ?? "-"}</td><td class="c nw">${reviewCell(app, mk, s.id)}</td>
         <td class="c">${kind}</td>

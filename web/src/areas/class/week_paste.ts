@@ -2,10 +2,11 @@
 //   정한 규칙(총괄 12-27): 가운데 · 맨 앞의 빈 줄은 그 자리 학생의 것 — 자리를 지키고 있던 값을 그대로 둔다(지우지 않음). 맨 끝의 빈 줄만 버린다.
 //   줄이 학생보다 많거나, 읽히지 않는 줄이 하나라도 있으면 아무것도 넣지 않는다(일부만 넣어 밀리지 않게).
 import { pasteRows } from "../../shared/core/paste_grid";
-import { readNum } from "../../shared/ui/numguard";
+import { readNum } from "../../shared/core/read_num";
 import type { Field } from "./week_state";
 
-export interface PStu { id: string; name: string }
+/** shown = 화면에 보이는 이름 글('이름 (2)' · '이름 (학교)' — state.ts dupName). 없으면 이름 */
+export interface PStu { id: string; name: string; shown?: string }
 export interface PLine { no: number; stu: PStu | null; /** 넣을 값. "" = 빈 줄(그대로 둠) */ value: string; /** 넣을 수 없는 까닭 */ bad: string }
 export interface PRead { lines: PLine[]; byName: boolean; /** 표에서 하나로 찾지 못한 이름 */ unknown: string[] }
 
@@ -25,15 +26,21 @@ function valueOf(f: Field, raw: string): { value: string; bad: string } {
 const cellsOf = (row: string[], f: Field): string[] => {
   if (row.length > 1) return row.map((c) => c.trim());
   const t = (row[0] ?? "").trim();
+  // '이름 (2) 85' · '이름 (학교) 85': 괄호까지가 이름이다 — 떼면 이름만 같은 다른 학생에게 들어간다
+  const m = /^([^\d,(][^,(]*\([^)]*\))[\s,]*(.*)$/.exec(t);
+  if (m) return [m[1].trim(), m[2].trim()].filter(Boolean);
   return t === "" || !valueOf(f, t).bad ? [t] : t.split(/[,\s]+/).filter(Boolean);
 };
+const shownOf = (s: PStu) => s.shown ?? s.name;
 const isName = (s: string) => s !== "" && readNum(s) == null;
 
-export function readPaste(text: string, list: PStu[], f: Field): PRead {
-  const raw = pasteRows(text), rows = raw.map((r) => cellsOf(r, f)), names = new Set(list.map((s) => s.name));
+/** off = 이 반이지만 넣는 줄이 없는 학생(휴회) — 이름이 같으면 누구 것인지 모르므로 이름만으로는 넣지 않는다 */
+export function readPaste(text: string, list: PStu[], f: Field, off: PStu[] = []): PRead {
+  const raw = pasteRows(text), rows = raw.map((r) => cellsOf(r, f)), names = new Set(list.flatMap((s) => [s.name, shownOf(s)]));
   const byName = rows.some((c) => (c.length > 1 && isName(c[0])) || (c.length === 1 && names.has(c[0])));
-  const count = new Map<string, number>(), unknown: string[] = [], seen = new Set<string>();
-  for (const s of list) count.set(s.name, (count.get(s.name) ?? 0) + 1);
+  const unknown: string[] = [], seen = new Set<string>();
+  // 화면에 보이는 이름 글과 똑같거나 이름만 같은 학생이 이 반에 꼭 한 명일 때만(화면 · 엑셀의 이름을 복사해 붙여넣는 길, 총괄 12-29)
+  const find = (nm: string): PStu | null => { const L = [...list, ...off].filter((s) => shownOf(s) === nm || s.name === nm); return L.length === 1 && list.includes(L[0]) ? L[0] : null; };
   const lines: PLine[] = [];
   rows.forEach((c, i) => {
     const blank = c.every((x) => x === "");
@@ -41,10 +48,11 @@ export function readPaste(text: string, list: PStu[], f: Field): PRead {
     if (blank) return; // 이름으로 맞출 때 빈 줄은 누구의 것도 아님
     const nm = c[0];
     if (!isName(nm)) { lines.push({ no: i + 1, stu: null, value: c[c.length - 1], bad: "이름이 없습니다" }); return; }
-    if (count.get(nm) !== 1) { unknown.push(nm); lines.push({ no: i + 1, stu: null, value: c.slice(1).join(" "), bad: `‘${nm}’ 학생을 하나로 찾지 못했습니다` }); return; }
-    const stu = list.find((s) => s.name === nm)!, v = c.length > 1 ? valueOf(f, c[c.length - 1]) : { value: "", bad: "" };
-    lines.push({ no: i + 1, stu, value: v.value, bad: seen.has(nm) ? "같은 이름이 두 번 있습니다" : v.bad });
-    seen.add(nm);
+    const stu = find(nm);
+    if (!stu) { unknown.push(nm); lines.push({ no: i + 1, stu: null, value: c.slice(1).join(" "), bad: `‘${nm}’ 학생을 하나로 찾지 못했습니다` }); return; }
+    const v = c.length > 1 ? valueOf(f, c[c.length - 1]) : { value: "", bad: "" };
+    lines.push({ no: i + 1, stu, value: v.value, bad: seen.has(stu.id) ? "같은 이름이 두 번 있습니다" : v.bad });
+    seen.add(stu.id);
   });
   return { lines, byName, unknown };
 }

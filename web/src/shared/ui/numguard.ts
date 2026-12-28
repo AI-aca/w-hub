@@ -4,6 +4,7 @@
 //   정말 비운 칸(빈 글이고 badInput 아님)은 그대로 지워진다.
 // 붙여넣기: 엑셀의 '95점' · ' 95 ' · '９５' 는 숫자로 읽어 넣고, 읽을 수 없으면 넣지 않고 알린다
 //   (브라우저는 숫자 아닌 글자만 골라 버려 '９５' 를 붙이면 있던 값만 지워지고, '9O5' 는 95 가 됐다).
+import { readNum } from "../core/read_num";
 import { toast } from "./ui";
 
 type Num = HTMLInputElement;
@@ -17,25 +18,18 @@ const numEl = (t: EventTarget | null): Num | null => (t instanceof HTMLInputElem
 export const badNum = (e: Event): boolean => (e.target as Num).validity.badInput;
 const isBad = (el: Num): boolean => el.validity.badInput || (cur?.el === el && cur.junk && el.value === "" && cur.base !== "");
 
-/** 붙여넣은 글 → 숫자 글(전각 · 앞뒤 빈칸 · 천 단위 쉼표 · 뒤에 붙은 단위를 떼고 읽음). 숫자로 읽을 수 없으면 null */
-export function readNum(text: string): string | null {
-  let s = text.normalize("NFKC").replace(/\u2212/g, "-").trim().replace(/\s*(점|회|번|차|분|시간|명|원|개|주|년|학년도)$/, "");
-  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
-  return /^-?(\d+(\.\d+)?|\.\d+)$/.test(s) ? s : null;
-}
-
 /** 알림에 쓸 칸 이름: aria-label, 없으면 칸을 감싼(또는 for 로 이어진) label 에서 칸 앞에 보이는 글.
  *  label 의 첫 자식을 그대로 읽지 않는다 — 화면 틀이 끼워 둔 표시 주석(<!--?lit$…-->)이 이름으로 나왔다. 작은 안내(.note · small)와 고르는 칸의 글은 이름이 아니라 뺀다 */
-function nameOf(el: Num): string {
+export function nameOf(el: HTMLInputElement | HTMLTextAreaElement, none = "숫자 칸"): string {
   const own = el.getAttribute("aria-label")?.trim(), lab = el.labels?.[0] ?? el.closest("label");
-  if (own || !lab) return own || "숫자 칸";
+  if (own || !lab) return own || none;
   let out = "";
   const w = document.createTreeWalker(lab, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode(); n && el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING; n = w.nextNode()) {
     const skip = n.parentElement?.closest("small, .note, select, textarea, button");
     if (!skip || skip === lab || !lab.contains(skip)) out += n.textContent ?? "";
   }
-  return out.replace(/\s+/g, " ").trim() || "숫자 칸";
+  return out.replace(/\s+/g, " ").trim() || none;
 }
 const kept = (v: string) => (v === "" ? "칸은 비어 있던 그대로입니다." : `있던 값(${v})은 그대로입니다.`);
 

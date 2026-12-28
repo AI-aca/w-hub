@@ -1,7 +1,7 @@
 // 모의고사 › 성적 입력(원본 L904~L1087): 학생 한 줄 × 문항 한 칸(공용 입력 표 틀 table.g). 칸을 바꾸면 그 칸만 바로 저장한다(input_save.ts).
 // 보기 갈래 수학만·과학만·전체는 머리 4줄 탭(주소 v). 조건 줄의 센터·학년·과거 자료 보기는 보이는 줄만 거른다(계산은 시험 전체).
 // 0점은 0, 미응시는 빈칸(빈칸은 평균·순위에서 빠짐). 자동 계산 열(영역 점수·과목 합계·총계)은 계산 파일(서버와 같은 파일)로 낸다.
-// 만점을 넘는 글은 쓰는 동안 칸이 빨갛게(td.inp.over) 보이고 저장하지 않는다. 저장 중인 칸은 td.inp.saving.
+// 만점을 넘는 글은 칸이 빨갛게(td.inp.over) 보이고 저장하지 않는다(칸을 떠나도 그대로, 까닭은 줄 아래). 저장 중인 칸은 td.inp.saving.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
@@ -16,7 +16,7 @@ import type { App } from "../../shell/app";
 import { accessOf, can, centersOf } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { calcOf, GRADES, isPast, type Item, labelOf, loadList, M, ownItem, qOf, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
-import { D, grade, gradeKey, gradeShown, heldInv, keyOf, paste, removeTaker, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
+import { badOf, D, grade, gradeKey, gradeShown, heldInv, keyOf, paste, removeTaker, roundOf, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
 import { mockHref } from "./cond";
 import { type RegStudent, studentReg, stuSees } from "../../shell/studentreg";
 import { stuName } from "../../shared/ui/stuname";
@@ -136,6 +136,13 @@ function ownLine(s: Sheet, subs: Subj[]): TemplateResult {
     ? " 이 시험에는 맡은 과목과 이름이 같은 영역이 없습니다. 관리자가 실전특강 설정에서 과목 이름을 모의고사 영역 이름과 맞추면 넣을 수 있습니다." : here ? "" : ` 내 칸은 [${SUBJ_KO[where[0]]}만] 탭에 있습니다.`}</div>`;
 }
 
+/** 줄 아래 한 줄 — 반올림해 저장한 칸 · 저장하지 않은 점수: 어느 칸 · 쓴 값 · 까닭 · 저장돼 있는 값 */
+function badNote(s: Sheet, t: Taker, cols: [Subj, number][], span: number): TemplateResult {
+  const bad = cols.flatMap(([sb, i]) => { const it = s.items[sb][i], b = badOf(t, it, sb, i); return b ? [{ at: `${SUBJ_KO[sb]} ${it.no}번`, ...b }] : []; });
+  const rd = cols.flatMap(([sb, i]) => { const it = s.items[sb][i], x = roundOf(t, it, sb, i); return x ? [`${SUBJ_KO[sb]} ${it.no}번 ${x.raw} 를 ${x.v} 로 저장했습니다`] : []; });
+  return html`${bad.length ? html`<tr class="row-note bad" role="alert"><td colspan=${span}><span class="sub-t"><b>저장 안 됨</b> · ${labelOf(t)} ${bad.map((b) => `${b.at} "${b.raw}": ${b.why}(저장된 점수 ${b.base || "빈칸"})`).join(" · ")}</span></td></tr>` : nothing}${rd.length ? html`<tr class="row-note" role="status"><td colspan=${span}><span class="sub-t"><b>반올림</b> · ${labelOf(t)} ${rd.join(" · ")}(소수 첫째 자리까지)</span></td></tr>` : nothing}`;
+}
+
 function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean, cols: [Subj, number][], rows: Taker[],
   areaCols: { sb: Subj; ai: number }[], aval: (sb: Subj, ai: number, ri: number) => number | null, both: boolean, del: boolean): TemplateResult {
   const k = calcOf(s);
@@ -150,14 +157,14 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
     ${cols.map(([sb, i], c) => cell(app, t, s.items[sb][i], sb, i, r, c, can2, ownItem(s, sb, s.items[sb][i]), rows, cols))}
     ${areaCols.map((a) => html`<td class=${a.ai < 0 ? "tot" : "sum"}>${f1(aval(a.sb, a.ai, ri))}</td>`)}${both ? html`<td class="tot">${f1(k.rows[ri].tot)}</td>` : nothing}
     ${del ? html`<td class="c">${can2 ? html`<button class="btn sm bad" ?disabled=${TAKER_DEL.busy} aria-label=${`${name} 응시자 삭제`} title="이 시험 응시자에서 삭제(점수도 삭제)" @click=${() => removeTaker(app, t)}>삭제</button>` : nothing}</td>` : nothing}
-  </tr>`;
+  </tr>${badNote(s, t, cols, 4 + cols.length + areaCols.length + (both ? 1 : 0) + (del ? 1 : 0))}`;
 }
 
 function cell(app: App, t: Taker, it: Item, sb: Subj, i: number, r: number, c: number, can2: boolean, mine: boolean, rows: Taker[], cols: [Subj, number][]): TemplateResult {
-  const key = keyOf(t, it), saved = str((sb === "math" ? t.m : t.s)[i]), v = D.value(key, saved);
+  const key = keyOf(t, it), bad = badOf(t, it, sb, i), saved = bad?.raw ?? str((sb === "math" ? t.m : t.s)[i]), v = D.value(key, saved);
   const cls = `inp${mine ? "" : " lock"}${overOf(v, it.max) ? " over" : ""}${SAVING.has(key) ? " saving" : ""}`;
   // live: 쓰는 동안의 빨강은 markOver 가 칸에 바로 붙인다 → 거절되어 앞 값으로 돌아오면 그 빨강도 지워지게 지금 class 와 견준다
-  return html`<td class=${live(cls)}><input inputmode="decimal" data-gr=${r} data-gc=${c} aria-label=${`${labelOf(t)} ${SUBJ_KO[sb]} ${it.no}번`} aria-invalid=${heldInv(key)} ?disabled=${!can2 || !mine}
+  return html`<td class=${live(cls)} ?data-bad-score=${!!bad}><input inputmode="decimal" data-gr=${r} data-gc=${c} aria-label=${`${labelOf(t)} ${SUBJ_KO[sb]} ${it.no}번`} aria-invalid=${bad ? "true" : heldInv(key)} ?disabled=${!can2 || !mine}
     .value=${live(v)} @input=${(e: Event) => { D.input(key)(e); markOver(it.max)(e); }} @blur=${D.blur(key, saved)}
     @change=${(e: Event) => saveCell(app, t.id, sb, i, (e.target as HTMLInputElement).value)}
     @keydown=${(e: KeyboardEvent) => gridMove(e, r, c)} @paste=${(e: ClipboardEvent) => paste(app, rows, cols, r, c, e)}></td>`;
@@ -169,11 +176,12 @@ const gradeHint = (c: Cand): string => { const g = gradeOf(c.entry_year, gradeYe
 const TK: Record<string, string> = { manage: "입시 관리", record: "생기부 진단만", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
 /** 학생 넣기: 기본 목록 = 영재학교·과학고 ∪ 실전특강 지금 학생, 이름으로 찾으면 명부 전체(지난 학년도 학생 포함) */
 function addDialog(app: App): void {
+  const id = M.id; // 창을 연 때의 시험
   // ferr = 목록 받기 실패(그 자리에 까닭 + [다시 시도]) · err = 넣기(저장) 실패(아래 줄). 같은 칸을 쓰면 받기 실패에 '넣을 학생이 없습니다'가 같이 보였다
   const st = { q: "", rows: null as Cand[] | null, seen: new Map<string, Cand>(), pick: new Set<string>(), err: "", ferr: "", busy: false, searched: false };
   const load = async (redraw: () => void) => {
     st.rows = null; st.ferr = ""; redraw();
-    try { const r = await api<{ rows: Cand[]; searched: boolean }>("mockStudents", { id: M.id, q: st.q }); st.rows = r.rows; st.searched = r.searched; for (const c of r.rows) st.seen.set(c.id, c); } catch (e) { st.ferr = errMsg(e); }
+    try { const r = await api<{ rows: Cand[]; searched: boolean }>("mockStudents", { id, q: st.q }); st.rows = r.rows; st.searched = r.searched; for (const c of r.rows) st.seen.set(c.id, c); } catch (e) { st.ferr = errMsg(e); }
     redraw();
   };
   /** [학생 등록] 창에서 만든 학생을 목록 맨 위에 골라 둔 채로 보인다 */
@@ -200,7 +208,7 @@ function addDialog(app: App): void {
     <div class="df"><button class="btn" @click=${close}>닫기</button>
       <button class="btn pri" ?disabled=${!st.pick.size || st.busy} @click=${async () => {
         st.busy = true; redraw();
-        try { M.sheet = await api<Sheet>("mockTakerAdd", { id: M.id, student_ids: [...st.pick], grades: Object.fromEntries([...st.pick].map((id) => [id, st.seen.has(id) ? gradeHint(st.seen.get(id)!) : ""])) }); toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); await loadList(app); }
+        try { const s = await api<Sheet>("mockTakerAdd", { id, student_ids: [...st.pick], grades: Object.fromEntries([...st.pick].map((x) => [x, st.seen.has(x) ? gradeHint(st.seen.get(x)!) : ""])) }); if (M.id === id) M.sheet = s; toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); await loadList(app); }
         catch (e) { st.err = errMsg(e); st.busy = false; redraw(); }
       }}>${st.pick.size}명 넣기</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
   void load(d.redraw);

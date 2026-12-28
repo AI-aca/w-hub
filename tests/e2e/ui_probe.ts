@@ -313,6 +313,8 @@ export function uiProbe(): ProbeOut {
   // 환경 알림(시험 환경 때문에 뜬 것 — AI 키 없음 등): 뜬 채로는 막힌 단추를 판정할 수 없음 → 잴 수 없음
   const env = [...document.querySelectorAll("main [data-ai-block], main [data-env], main .callout")].filter((el) => vis(el) && !inDialog(el) && (el.matches("[data-ai-block], [data-env]") || /키가 아직|서버 설정/.test(words(el))))
     .map((el) => ({ sel: sel(el), text: words(el) }));
+  // 못 여는 주소의 안내 카드(shell/denied.ts — 없는 주소 · 권한 없음 · 안 연 메뉴): 재려던 화면이 아니므로 잴 수 없음
+  const denied = [...document.querySelectorAll("main [data-testid=denied]")].filter((el) => vis(el) && !inDialog(el)).map((el) => ({ sel: sel(el), text: words(el) }));
   // 거름 묶음(B·A): 표·머리 제목 줄·창 밖의 고르기·찾기·켜고 끄기·거름 알약·탭이 머리/본문의 몇 덩이에 나뉘어 있나
   const fg = new Map<Element, string[]>();
   for (const el of document.querySelectorAll("main select, main input, main .qchips button, main button.qc, main [role=tab]")) {
@@ -396,5 +398,5 @@ export function uiProbe(): ProbeOut {
   const selWidths = [...selRows.values()].filter((ws) => ws.size > 1).map((ws) => [...ws]);
   // 보는 사람에 맞지 않는 말 · 찍은 화면에 남은 올림 · 초점 꼴 · 세로 잘림 · 위 띠 링크 자리는 ui_probe3.ts
   return { w: innerWidth, side, hasCenter: !!document.querySelector("main .head .hctr"), crumb, marks, sets, controls, nameless, looksPress, texts, hrefs, tables, pri, priOut, blanks, sizes, small, clipped, overflowX,
-    nums, env, filters, strips, sideOne, rowGaps, screenBlank, selWidths };
+    nums, env, denied, filters, strips, sideOne, rowGaps, screenBlank, selWidths };
 }

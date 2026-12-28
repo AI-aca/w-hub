@@ -44,7 +44,7 @@ export const recommendOf = (rows: AttemptRow[], grade: string, total: number | n
 /** 학년 칸: 등록 학년이 있으면 고르기, 없으면 글자 칸 */
 export function gradeField(o: { value: string; onPick: (v: string) => void; testid?: string; label?: string }): TemplateResult {
   const gs = classGrades(), lab = o.label ?? "학년";
-  if (!gs.length) return html`<label class="fld"><span>${lab}</span><input maxlength="10" placeholder="예: 중2" data-testid=${o.testid ?? nothing} .value=${live(o.value)}
+  if (!gs.length) return html`<label class="fld"><span>${lab}</span><input data-max="10" placeholder="예: 중2" data-testid=${o.testid ?? nothing} .value=${live(o.value)}
     @input=${(e: Event) => o.onPick((e.target as HTMLInputElement).value)}></label>`;
   const known = !o.value || gs.some((g) => normGrade(g) === normGrade(o.value));
   const cur = gs.find((g) => normGrade(g) === normGrade(o.value)) ?? o.value; // 고르기 칸 값(되돌린 값도 화면에 보이게 live — ?selected 만으로는 사용자가 고른 칸이 남음)
@@ -56,7 +56,7 @@ export function gradeField(o: { value: string; onPick: (v: string) => void; test
 /** 학급 칸: 그 학년의 등록 학급(미달반 표시). rec = 추천 학급(있으면 맨 위에 '추천: …') · 등록 학급이 없으면 글자 칸 */
 export function classField(o: { grade: string; value: string; rec?: string | null; onPick: (v: string) => void; testid?: string; label?: string }): TemplateResult {
   const lab = o.label ?? "학급";
-  if (!classGrades().length) return html`<label class="fld"><span>${lab}</span><input maxlength="40" data-testid=${o.testid ?? nothing} .value=${live(o.value)}
+  if (!classGrades().length) return html`<label class="fld"><span>${lab}</span><input data-max="40" data-testid=${o.testid ?? nothing} .value=${live(o.value)}
     @input=${(e: Event) => o.onPick((e.target as HTMLInputElement).value)}></label>`;
   const cs = classesOf(o.grade), known = !o.value || cs.some((c) => c.name === o.value);
   const first = !o.grade ? "학년을 먼저 고르세요" : cs.length ? (o.rec === undefined ? "학급 없음" : "점수를 넣으면 추천") : "이 학년에 등록한 학급이 없습니다";

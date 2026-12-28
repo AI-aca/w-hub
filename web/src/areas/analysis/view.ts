@@ -57,7 +57,7 @@ export function analysisView(app: App, want: string, cond: (tab: string) => Temp
 export const paperLevels = (): string[] => ["중", "고"].filter((l) => schoolsOf().some((s) => s.active && s.level === l));
 
 /** 조건 줄 고르기(shell/naesin.ts): 자동 저장이므로 바로 바꾼다 */
-export async function paperPick(app: App, fn: () => void): Promise<void> {
+export function paperPick(app: App, fn: () => void): void {
   fn(); savePick(); staleReport(); app.redraw();
 }
 
@@ -108,8 +108,8 @@ function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult)
     chips: tab === "input" && isPicked && !E.loading && !E.err ? html`<span class="chip">${savedCount}문항</span>`
       // 내신 설정: 어느 센터에 들어가는지 안내는 본문 위가 아니라 제목 옆 [설명](항목 117 총괄 판정 msg_d25bb3d6a1a7)
       : tab === "settings" && adm && A.boot!.centers.length > 1 && app.ws !== "yonsei" ? qtip(`과목·가져오기·학원 표시 이름은 제목 옆에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 모든 센터 공통입니다.`) : undefined,
-    // 문항 입력의 저장 표시는 머리가 아니라 표 위 줄 오른쪽(1366 에서 저장 표시가 뜨면 주된 단추가 둘째 줄로 꺾여 조건 줄이 48px 내려감 — 총괄 msg_8d4680aa2bfc)
-    save: tab === "settings" && adm ? settingsSave(app) : undefined,
+    // 저장 표시는 내신 성적 입력 · 모의고사와 같은 자리(머리 단추들 바로 앞 — 요구 12). 문항 입력은 표시가 없을 때도 그 자리를 비워 둔다: 표시가 뜨는 순간 단추가 밀리거나 둘째 줄로 꺾이지 않게(전에는 그 때문에 표 위 줄에 두었음 — msg_8d4680aa2bfc)
+    save: tab === "settings" && adm ? settingsSave(app) : inputOk && ed && !inReview() ? html`${paperSave(app)}` : undefined,
     // 문항 입력의 주된 일 = [시험지로 AI 분석](짜임 글 Zj4Wq8Rt2Kp6Ym3 4 — 승인 msg_cf40a2eaba08)
     primary: tab === "stats" ? statsPrimary(app) : tab === "report" && isPicked ? reportPrimary(app) : aiOn ? aiButton(app) : undefined,
     actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}${inputLog}`,
@@ -124,7 +124,7 @@ function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult)
   // AI 검수 중에는 아래 문항 표를 접고 한 줄만(어느 표를 고치는지 헷갈리지 않게 — 둘러보기 Wk150)
   // 한글 파일 [단원·난이도 표시]는 머리가 아니라 표 위 줄(짜임 글 4)
   const tags = inputOk && savedCount ? html`<label class="chk" title="켜면 한글 파일의 문항 번호 옆에 확정한 단원·난이도를 적습니다(학생용은 끈 채로)"><input type="checkbox" data-testid="ana-hwpx-tags" .checked=${live(HX.tags)} @change=${(e: Event) => { HX.tags = (e.target as HTMLInputElement).checked; }}>단원·난이도 표시</label>` : nothing;
-  const top = html`<div class="an-tools an-tags">${tags}<span class="sp"></span><span class="hsave">${paperSave(app)}</span></div>`;
+  const top = tags === nothing ? nothing : html`<div class="an-tools an-tags">${tags}</div>`;
   return body(tab === "report" ? reportMain(app) : inReview() ? html`${aiCard(app)}<p class="note an-folded">확정하면 여기로 들어갑니다.</p>` : html`${aiCard(app)}${aiNote}${top}${restoreBar(app)}${inputMain(app)}${delBtn}`);
 }
 
@@ -152,7 +152,7 @@ function aiButton(app: App): TemplateResult | undefined {
 }
 
 /** 기출 시험 목록 줄을 누르면 그 시험의 문항 입력으로(조건 줄 값도 그 시험으로 바뀜) */
-async function openFromList(app: App, p: PaperItem, to: OpenTo): Promise<void> {
-  await paperPick(app, () => { A.school = p.school_id; A.level = p.level; A.grade = p.grade; A.sem = p.semester; A.period = p.period; });
+function openFromList(app: App, p: PaperItem, to: OpenTo): void {
+  paperPick(app, () => { A.school = p.school_id; A.level = p.level; A.grade = p.grade; A.sem = p.semester; A.period = p.period; });
   location.hash = paperHref(app, to === "report" ? "qreport" : "qinput");
 }

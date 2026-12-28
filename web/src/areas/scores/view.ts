@@ -9,7 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { go, href, markQ, qChanged, replaceHash, withQ } from "../../shared/core/route";
+import { go, href, markQ, onlyHere, qChanged, replaceHash, withQ } from "../../shared/core/route";
 import { errMsg, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import { badNum } from "../../shared/ui/numguard";
 import { failHere } from "../../shared/ui/net";
@@ -120,7 +120,7 @@ export function mockView(app: App): View {
     main: html`${head({
       title: label, // 제목 = 화면 이름. 학년도·차수·시험 이름은 조건 줄이 보인다(화면_기준 3장 3번)
       // 모의고사 설정은 시험 하나의 설정 — 어느 시험인지 제목 옆에 늘(덧붙임 9-2)
-      chips: html`${tab === "settings" ? html`<span class="chip info" data-testid="setup-exam">${ex.school_year}학년도 ${ex.round}차 · ${ex.title}</span>` : nothing}${examChips && date ? html`<span class="chip">시행 ${ymd(date)}</span>` : nothing}${examChips && !inTotal ? html`<span class="chip warn">모의 종합 반영 안 함</span>` : nothing}
+      chips: html`${tab === "settings" ? html`<span class="chip info mk-name" data-testid="setup-exam" title=${`${ex.school_year}학년도 ${ex.round}차 · ${ex.title}`}>${ex.school_year}학년도 ${ex.round}차 · ${ex.title}</span>` : nothing}${examChips && date ? html`<span class="chip">시행 ${ymd(date)}</span>` : nothing}${examChips && !inTotal ? html`<span class="chip warn">모의 종합 반영 안 함</span>` : nothing}
         ${examChips && M.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${M.viewers.join(", ")}</span>` : nothing}`,
       primary: tab === "manage" ? makeBtn(app) : tab === "report" && s ? reportPrimary(app, s) : undefined,
       actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" ? makeBtn(app, "btn") ?? nothing : nothing}${tab === "input" && s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openRestore(app)}>점수 되돌리기</button>` : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? centerBtn(app, id) : nothing}`,
@@ -176,10 +176,13 @@ function createDialog(app: App): void {
     <div class="df"><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${f.busy} @click=${async () => {
         f.busy = true; redraw();
+        const here = onlyHere();
         try {
           const r = await api<{ id: number }>("mockCreate", { school_year: f.year, round: f.round, title: f.title, copy_from: f.copy && prev ? prev.id : null });
-          close(); M.year = f.year; await loadList(app); toast("시험을 만들었습니다. 문항 구성을 입력하세요.", "ok");
-          go(app.ws, "mock", String(r.id), "settings");
+          close();
+          const moved = here(() => { M.year = f.year; go(app.ws, "mock", String(r.id), "settings"); }); // 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
+          toast(moved ? "시험을 만들었습니다. 문항 구성을 입력하세요." : `${f.year}학년도 ${f.round}차 시험을 만들었습니다. 문항 구성은 [모의고사 설정]에서 입력하세요.`, "ok");
+          await loadList(app);
         } catch (e) { f.err = errMsg(e); f.busy = false; redraw(); }
       }}>만들기</button></div>`; }, { leave: savingLeave(() => f.busy), lock: () => f.busy });
 }
