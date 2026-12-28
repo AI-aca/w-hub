@@ -30,8 +30,8 @@ export function todoLine(app: App, n: number): TemplateResult {
     <a class="btn" href=${href(app.ws, "class", String(S.termId), "detail")}>모든 수업 보기</a></div>`;
 }
 const chip = (t: string) => html`<span class="chip bad">${t}</span>`;
-/** 주차 칸: 이름이 있어도 진도에 그 주차가 없으면(진도에서 지웠거나 이름을 바꿈) 이어지지 않는다 */
-export const weekCell = (s: Session, m: ReturnType<typeof missing>): TemplateResult => (m?.week ? html`${s.week_label ? html`${s.week_label} ` : nothing}${chip("주차 없음")}` : html`${s.week_label || "-"}`);
+/** 주차 칸: 한 칸에 하나만 — 이어졌으면 주차 이름, 아니면 '주차 없음'. 이름이 있어도 진도에 그 주차가 없으면(진도에서 지웠거나 이름을 바꿈) 이어지지 않는다. 그 이름은 마우스를 올린 설명과 [고치기] 창에 */
+export const weekCell = (s: Session, m: ReturnType<typeof missing>): TemplateResult => (m?.week ? html`<span title=${s.week_label ? `‘${s.week_label}’ 주차가 진도에 없음` : "주차 이름을 정하지 않음"}>${chip("주차 없음")}</span>` : html`${s.week_label || "-"}`);
 export const noSubject = chip("과목 없음");
 /** 회차 고치기 창: 이름은 있는데 이어지지 않은 까닭과 푸는 법 */
 export const unlinkedNote = (s: Session | null): TemplateResult | typeof nothing =>

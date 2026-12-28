@@ -96,17 +96,19 @@ export function asgSettingsTab(app: App): TemplateResult {
 }
 /** 저장(관리). 응답을 기다리는 동안은 칸·학년도·단추를 막는다(검수 L2 — 그사이 친 글이 저장 뒤 서버 값으로 덮여 사라지지 않게, 입시 설정 지시문과 같음) */
 async function saveSettings(app: App): Promise<void> {
+  const at = { ws: A.ws, year: A.year, sig: A.sig }, still = () => A.ws === at.ws && A.year === at.year; // 누른 때의 작업공간 · 학년도
   const renamed = A.rows.filter((r) => r.was && r.was !== r.label.trim()).map((r) => r.was);
   if (renamed.length && !await ask("과제 이름 바꾸기", `이름을 바꾼 과제가 있습니다(${renamed.join(", ")}). 학생 답은 과제 이름으로 이어지므로, 바꾼 과제에 학생이 쓴 답은 새 이름 과제에 보이지 않습니다(삭제되지는 않음). 저장할까요?`, "저장")) return;
   // [삭제]로 뺀 과제는 저장할 때 지워진다 — 학생 답은 남지만 보이지 않으므로 저장 전에 묻는다(지우기 훑기 12-23)
   const had = A.data?.sets.find((x) => String(x.school_year) === A.year)?.items.map((x) => x.label) ?? [];
   const dropped = had.filter((l) => !A.rows.some((r) => r.was === l));
   if (dropped.length && !await ask("과제 삭제", `삭제한 과제가 ${dropped.length}개 있습니다(${dropped.join(", ")}). 저장하면 과제가 삭제되고, 학생이 이 과제에 쓴 답은 삭제되지 않지만 학생 화면 · 면접에서 보이지 않습니다(같은 이름으로 다시 만들면 다시 보임). 저장할까요?`, "저장")) return;
+  if (!still()) return; // 묻는 사이 옮김
   A.busy = true; A.msg = ""; app.redraw();
   try {
-    const r = await api<{ sig: string }>("admAsgSave", { school_year: Number(A.year), sig: A.sig, items: A.rows.map((x) => ({ label: x.label, content: x.content })) });
-    A.msg = ""; A.bad = false; toast("공통과제를 저장했습니다.", "ok"); A.sig = r.sig;
-    await loadSettings(app, A.year);
+    const r = await api<{ sig: string }>("admAsgSave", { ws: at.ws, school_year: Number(at.year), sig: at.sig, items: A.rows.map((x) => ({ label: x.label, content: x.content })) });
+    toast("공통과제를 저장했습니다.", "ok");
+    if (still()) { A.msg = ""; A.bad = false; A.sig = r.sig; await loadSettings(app, at.year); }
   } catch (e) {
     A.bad = true;
     A.msg = e instanceof ApiError && e.status === 409 ? "다른 분이 이 학년도 공통과제를 먼저 고쳤습니다. 덮어쓰지 않았습니다. 고친 내용을 따로 적어 두고 [다시 불러오기]를 누른 뒤 다시 고쳐 주세요." : errMsg(e);

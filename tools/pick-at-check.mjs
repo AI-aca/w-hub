@@ -2,7 +2,7 @@
 // 저장이 '누른 때 보던 것'(시험 · 센터 · 과목 · 작업공간)으로 끝까지 가는지 보는 검사(틀112~116, 실전특강 밖). 화면 코드를 구문 나무로 읽는다.
 //   앞 저장 · 시험 만들기 · 물음을 기다린 뒤나 다시 보낼 때 화면의 것(A.center · M.id · AIS.runId …)을 읽으면, 그사이 옮긴 분의 글이 옮긴 쪽에 저장된다.
 //   실전특강 폴더(areas/class)는 save-at-check 가 본다.
-//   node tools/pick-at-check.mjs          검사     --self  표본으로 규칙이 걸리는지 · 통과하는지 확인     --all  아직 넣지 않은 폴더까지 보기만
+//   node tools/pick-at-check.mjs          검사     --self  표본으로 규칙이 걸리는지 · 통과하는지 확인     --all  화면 코드 전부(공용까지) 보기만
 // 막는 것
 //   wait   : 기다린(await · then) 뒤에 서버로 보낼 값에 지금 보는 것을 넣음 → 기다리기 전에 잡은 값(const at = …)을 쓴다
 //   again  : 다시 보낼 수 있는 함수(run · whole 에 넘긴 것, put · call)안에서 지금 보는 것을 서버로 보낼 값에 넣음
@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** 보는 곳(폴더 · 파일) */
-const DIRS = ["web/src/areas/analysis", "web/src/areas/scores/setup_save.ts"];
+const DIRS = ["web/src/areas"];
 const PARSER = join(ROOT, "node_modules/playwright/lib/transform/babelBundle.js"); // 이미 쓰는 Playwright 안의 해석기(새로 까는 것 없음)
 if (!existsSync(PARSER)) { console.error("pick-at-check: 해석기(playwright 안의 babelBundle.js)를 찾지 못했습니다. Playwright 판을 올렸으면 PARSER 자리를 고치세요."); process.exit(1); }
 const { babelParse, traverse } = createRequire(import.meta.url)(PARSER);

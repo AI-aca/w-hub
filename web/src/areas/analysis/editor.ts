@@ -170,7 +170,7 @@ async function onConflict(q: Q, r: CellRes): Promise<void> {
   q.app.redraw(); // 충돌 답의 판은 받지 않는다(내가 쓰지 않은 판 — 30초 확인이 새로 받음)
   clearToast("다른 분이 고친 내용을", true); // 창이 같은 일을 묻는다
   const a = await askCell({ what: q.label.replace(/^(\d+) /, "$1번 "), theirs, mine: q.raw, testid: "cell-conflict" }).finally(() => q.app.redraw()); // 머리의 저장 표시
-  if (a) {
+  if (a && (E.paper?.id ?? 0) === q.exam) {
     if (q.qid) await saveQCell(q.app, q.qid, q.field as QField, q.raw);
     else await savePaperField(q.app, q.field as PaperField, q.raw);
   }
