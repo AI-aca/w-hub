@@ -2,6 +2,7 @@
 import { type APIRequestContext, expect as baseExpect, test } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { namePinned } from "./pin_name";
 
 const expect = baseExpect.configure({ timeout: 20_000 }); // 첫 불러오기가 느린 컴퓨터
 const S: J = {};
@@ -69,13 +70,13 @@ test("시험 둘 합계 › 반 고르기: 줄 · 응시 수 · 평균 · 오른
   const tb = page.locator("table[aria-label=\"시험 둘 합계\"]"), avg = page.getByTestId("pair-avg"), pick = page.getByLabel("반(지금 반 기준)");
   const card = (t: string) => page.locator(".kpis .kpi").filter({ hasText: t }).locator(".v");
   // 전체: 앞 (100 + 160 + 100) ÷ 3 = 120, 뒤 (120 + 140 + 80) ÷ 3 = 113.3
-  await expect(avg.locator("th")).toHaveText(["전체 평균 (3명)", "63.3", "56.7", "120.0", "60.0", "53.3", "113.3", "233.3", "-6.7", "+6.7"]);
+  await expect(avg.locator("th")).toHaveText(["", "평균 (3명)", "전체", "63.3", "56.7", "120.0", "60.0", "53.3", "113.3", "233.3", "-6.7", "+6.7"]);
   await expect(pick).toBeEnabled();
   const [c1, c2] = (await pick.locator("option").allInnerTexts()).slice(1);
   await pick.selectOption(c1);
   // 첫 반 둘: 앞 (100 + 160) ÷ 2 = 130, 뒤 (120 + 140) ÷ 2 = 130, 두 시험 평균 130 − 커트라인 110 = +20
   await expect(tb.locator("tbody tr")).toHaveCount(2);
-  await expect(avg.locator("th")).toHaveText([`${c1} 평균 (2명)`, "70.0", "60.0", "130.0", "70.0", "60.0", "130.0", "260.0", "0.0", "+20.0"]);
+  await expect(avg.locator("th")).toHaveText(["", "평균 (2명)", c1, "70.0", "60.0", "130.0", "70.0", "60.0", "130.0", "260.0", "0.0", "+20.0"]);
   await expect(card(`${c1} 두 시험 응시`)).toHaveText("2명");
   await expect(card("오른 학생")).toHaveText("1명");
   await expect(card("내린 학생")).toHaveText("1명");
@@ -93,4 +94,5 @@ test("시험 둘 합계 › 반 고르기: 줄 · 응시 수 · 평균 · 오른
   await pick.selectOption("");
   await expect(tb.locator("tbody tr")).toHaveCount(3);
   await expect(card("두 시험 응시")).toHaveText("3명");
+  await namePinned(page, page.locator(".gridwrap", { has: tb }), "시험 둘 합계", [1707, 1280], "mock_pair_cut/이름칸_pair");
 });
