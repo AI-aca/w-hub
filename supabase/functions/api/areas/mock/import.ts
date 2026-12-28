@@ -78,7 +78,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
         const c = checkScore(arr[i], it.max);
         if (!c.ok) { bad.push(`${name}(${r.center}) ${SUBJ_KO[s]} ${it.no}번 ${str(arr[i], 10)}: ${(c as { err: string }).err}`); return null; }
         const v = (c as { v: Num }).v;
-        if (v != null && R9(Number(arr[i])) !== R9(v)) near.push({ name, center: r.center, subj: s, no: it.no, raw: Number(arr[i]), v });
+        if (v != null && R9(Number(arr[i])) !== R9(v)) near.push({ name, center: r.center, subj: s, no: it.no, raw: R9(Number(arr[i])), v });
         return v;
       });
     }
