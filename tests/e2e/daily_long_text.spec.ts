@@ -109,10 +109,16 @@ test("틀104 학생수 보정 넣기 창의 까닭 200자: 거절돼도 창과 �
   const d = page.getByRole("dialog", { name: "학생수 보정 넣기" }), c = d.getByLabel("까닭(고른 것)"), go = d.getByRole("button", { name: "넣기" });
   await d.getByLabel("학생수 보정 날짜(그 날 끝)", { exact: true }).fill("2026-03-09");
   await expect(d.getByTestId("daily-base-now")).toContainText("지금 센 이 날 끝 학생수");
-  await over(page, c, 200, "5_보정창까닭");
+  await put(page, c, long(205)); expect((await c.inputValue()).length, "붙여넣은 글이 다 남음").toBe(205);
   await expect.soft(d.getByTestId("kept-why"), "칸 아래 까닭").toContainText("까닭은 200자까지입니다(지금 205자)", { timeout: 5_000 });
-  await go.click();
-  await expect.soft(page.locator("#toasts, dialog[open]").filter({ hasText: /까닭.*200자까지/ }).first(), "넣지 않음").toBeVisible({ timeout: 5_000 });
+  const band = d.locator(".dlg-err");
+  await go.click(); await expect(c, "그 칸으로").toBeFocused();
+  await expect.soft(band, "까닭만 넘겼으면 칸 아래 글만(위 띠에 같은 말을 또 하지 않음)").toBeHidden(); await expect.soft(page.locator("#toasts .toast.bad:not(.out)")).toHaveCount(0);
+  await shot(page, "5_보정창까닭");
+  const reg = d.getByLabel("정규 학생수"), was = await reg.inputValue();
+  await reg.fill(""); await go.click();
+  await expect.soft(band, "칸이 여럿 틀리면 띠").toHaveText("넣지 않았습니다. 고칠 칸이 여럿입니다: 학생수 · 까닭", { timeout: 5_000 }); await shot(page, "5_보정창_여럿");
+  await reg.fill(was);
   const n = async () => (await settings()).baselines.length;
   expect.soft(await n(), "잘린 까닭으로 들어가지 않음").toBe(1);
   if (await d.count()) { await expect(c).toHaveValue(long(205)); await put(page, c, "줄인 까닭"); await expect(d.getByTestId("kept-why")).toHaveCount(0); await go.click(); await expect(d).toHaveCount(0); expect((await settings()).baselines.at(-1).memo).toBe("줄인 까닭"); }

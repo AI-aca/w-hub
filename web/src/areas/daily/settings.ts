@@ -106,8 +106,10 @@ export function baseDialog(app: App): void {
     const diff = f.now && total != null ? total - f.now.total : null;
     const submit = async () => {
       f.err = dup ? `${ymd(f.day)} 기준값이 이미 있습니다. 목록에서 그 줄을 고치세요.` : lock ? lock : !f.day ? "날짜를 넣으세요." : f.day > s.today ? "오늘보다 뒤 날은 넣을 수 없습니다." : !ok3 ? "정규·특강·별도 학생수를 0부터 9999까지 정수로 모두 넣으세요." : "";
+      // 까닭만 넘겼으면 칸 아래 글로 충분하다. 다른 칸도 틀렸을 때만 창 위 띠로 모아 알린다
+      if (f.err && L.bad("memo") === "true") toast(`넣지 않았습니다. 고칠 칸이 여럿입니다: ${!f.day || f.day > s.today ? "날짜" : "학생수"} · 까닭`, "bad");
       if (f.err) return redraw();
-      if (L.stop()) return;
+      if (L.stop("memo", true)) return;
       f.busy = true; redraw();
       const [regular, special, separate] = v as number[];
       try { if (await addBase(app, { day: f.day, regular, special, separate, memo: f.memo.trim() })) return close(); } finally { f.busy = false; }
@@ -119,7 +121,7 @@ export function baseDialog(app: App): void {
       <div class="form">
         <label class="fld full"><span>날짜(그 날 끝)</span><input type="date" aria-label=${`${first ? "시작 기준값" : "학생수 보정"} 날짜(그 날 끝)`} max=${s.today} .value=${live(f.day)} @change=${(e: Event) => { f.day = (e.target as HTMLInputElement).value; f.err = ""; void look(redraw); }}></label>
         ${C3.map(([k, l]) => html`<label class="fld"><span>${l}</span><input inputmode="numeric" aria-label=${`${l} 학생수`} .value=${live(f.n[k])} @input=${(e: Event) => { f.n[k] = (e.target as HTMLInputElement).value; redraw(); }}></label>`)}
-        <label class="fld"><span>까닭(고른 것)</span><input data-max=${MEMO_MAX} aria-invalid=${L.bad("memo")} placeholder=${first ? "예: 시작" : "예: 출석부로 다시 셈"} .value=${live(f.memo)} @input=${(e: Event) => { f.memo = (e.target as HTMLInputElement).value; L.input("memo", f.memo, redraw); }}>${L.why("memo")}</label>
+        <label class="fld"><span>까닭(고른 것)</span><input aria-invalid=${L.bad("memo")} placeholder=${first ? "예: 시작" : "예: 출석부로 다시 셈"} .value=${live(f.memo)} @input=${(e: Event) => { f.memo = (e.target as HTMLInputElement).value; L.input("memo", f.memo, redraw); }}>${L.why("memo")}</label>
       </div>
       ${first ? nothing : html`<div class="daily-sum" data-testid="daily-base-now">${f.now === undefined ? "이 날 끝 학생수를 세는 중…" : f.now === null ? "이 날은 시작 기준값보다 앞이라 지금 센 학생수가 없습니다."
         : html`지금 센 이 날 끝 학생수: <b>${countsKo(f.now)}</b>`}</div>
