@@ -111,7 +111,8 @@ T("엑셀 읽기: 주차 · 등급 · 복습 · 2차만 반영 · 날짜 없는 
   const { rows, summary } = readRecordSheets(await readXlsx(excel()));
   strictEqual(summary.sheets, 6);
   strictEqual(summary.students, 12);
-  deepStrictEqual(summary.no_date, { 결석: 12, 지각: 6, 미지참: 0, 저해: 18 });
+  deepStrictEqual([summary.no_date, summary.no_date_rows], [{ 결석: 12, 지각: 6, 미지참: 0, 저해: 18 }, 18]);
+  strictEqual(readRecordSheets(await readXlsx(excel((_c, s, name, r) => { if (name === "가상하나" && s === "대수") r.tot[0] = 1.5; }))).summary.odd, 1, "정수가 아닌 횟수는 넣지 않고 셈");
   deepStrictEqual(summary.dropped, [6, 0], "2차만 반영: 반마다 한 학생 × 세 과목");
   const skip2 = readRecordSheets(await readXlsx(excel((_c, _s, name, r) => { if (name === "가상두리") { r.r2 = 0; r.avg = r.r1; } if (name === "가상다솜") r.avg = ""; })));
   deepStrictEqual([skip2.summary.dropped, skip2.summary.avg_differs], [[9, 3], 0], "안 본 2차를 0 으로 적고 1차만 셈 → 2차 빼기, 평균 칸이 빔 → 1차 빼기");
@@ -148,6 +149,9 @@ T("미리 보기 · 시험 실행은 쓰지 않음 → 넣기 → 엑셀 전수 
   strictEqual(rev.length, 66);
   for (const v of rev) { const e = recOf([...NAMES.P, ...NAMES.Q].indexOf(v.name) % 6, SUBJ.indexOf(v.subject)); strictEqual(v.score, v.no === 1 ? e.r1 : e.r2); strictEqual(v.state, v.no === 1 && e.avg === e.r2 && e.r1 !== e.r2 ? "빼기" : "응시"); }
   deepStrictEqual((await sql`select no::int as no, on_date::text as d from class.term_mocks where term_id = ${ta} order by no`).map((m) => [m.no, m.d]), [[1, "2026-11-07"], [2, "2026-11-21"]]);
+  const cnt = await sql`select st.name, j.name as subject, v.abs, v.late, v.book, v.beh from class.carried_counts v join people.students st on st.id = v.student_id join class.subjects j on j.id = v.subject_id where v.term_id = ${ta}` as J[];
+  strictEqual(cnt.length, 18, "옮겨 온 횟수: 0 이 아닌 학생 × 과목만");
+  for (const v of cnt) deepStrictEqual([v.abs, v.late, v.book, v.beh], recOf([...NAMES.P, ...NAMES.Q].indexOf(v.name) % 6, SUBJ.indexOf(v.subject)).tot);
   // 새 학기: 회차 · 주차 이음 · 강사 · 휴강 · 예정 · 담임(지금 반은 그대로)
   const ss = await sql`select s.on_date::text as d, s.kind, s.week_label, s.week_id is not null as w, s.note, (select string_agg(k.name || ' ' || j.name || ' ' || coalesce(f.name, '-'), ', ' order by k.sort) from class.session_cells c
     join class.classes k on k.id = c.class_id join class.subjects j on j.id = c.subject_id left join org.staff f on f.id = c.staff_id where c.session_id = s.id) as cells from class.sessions s where s.term_id = ${tb} order by 1` as J[];
@@ -223,6 +227,7 @@ T("강사 줄 만들기(옵션, 계정에는 잇지 않음) · 되돌리기: 사
   strictEqual(await n("records", `updated_by = '${BY}'`), total, "시험 실행은 바뀌는 것 없음");
   deepStrictEqual(await undo(job, URL, true), dry);
   strictEqual(dry["뺀 것"]["주간 기록"], total);
+  strictEqual(dry["뺀 것"]["옮겨 온 횟수"], 18);
   deepStrictEqual([await n("records", "updated_by = 'teacher@example.com'"), await n("sessions", `term_id = ${tb}`), await n("syllabus", `term_id = ${tb}`), await n("term_mocks", `term_id = ${ta}`), await n("review_scores", `term_id = ${ta}`), await n("slots", `term_id = ${tb}`), await n("next_places", `term_id = ${tb}`)], [1, 1, 1, 0, 0, 0, 0]);
   strictEqual(await n("enrollments", `course_id = ${cid} and homeroom_staff_id is not null`), 0);
   strictEqual(await n("sessions", `term_id = ${ta}`), 24, "원래 있던 시간표는 그대로");

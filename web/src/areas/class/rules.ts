@@ -48,7 +48,7 @@ const R = { course: 0, forTerm: 0, at: 0, ownTerms: null as number[] | null, tmT
 const WL: [string, string][] = [["att", "출결"], ["book", "교재"], ["beh", "태도 점수"], ["act", "발표 점수"], ["hw", "과제"], ["test", "위클리테스트"], ["mock", EV]];
 const AL: [string, string, string][] = [["drop", `${EV} 반 평균 대비 위치 하락`, "점 이상"], ["gap", `${EV} 반 평균보다 낮음`, "점 이상"], ["rep", "연속 횟수", "회"], ["days", "대응 기한(수업일부터)", "일"]];
 /** 감점 · 가점 칸: [키, 틀린 칸 이름(서버 ruleKo 와 같음), 카드 이름표, 단위] */
-const PL: [string, string, string, string][] = [["abs", "결석", "결석 1주마다 뺌", "점"], ["late", "지각", "지각 1주마다 뺌", "점"], ["book", "교재", "교재 미지참 1주마다 뺌", "점"], ["beh", "태도 점수", "태도 지적 1회마다 뺌", "점"], ["act", "발표 점수", "발표 1회마다 더함", "점"]];
+const PL: [string, string, string, string][] = [["abs", "결석", "결석 1번마다 뺌", "점"], ["late", "지각", "지각 1번마다 뺌", "점"], ["book", "교재", "교재 미지참 1번마다 뺌", "점"], ["beh", "태도 점수", "태도 지적 1회마다 뺌", "점"], ["act", "발표 점수", "발표 1회마다 더함", "점"]];
 /** 학기에 이은 모의고사와 이을 수 있는 모의고사 목록 */
 async function loadTm(app: App): Promise<void> {
   const t = S.termId;

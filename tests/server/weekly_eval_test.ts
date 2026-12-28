@@ -36,10 +36,10 @@ Deno.test("주차 묶기: 같은 주차 이름 = 한 주", () => {
   deepStrictEqual([...weekOf.entries()], [[1, 1], [2, 1], [3, 2], [4, 2]]);
 });
 
-Deno.test("7절 계산(손 계산): 주 1회 출결·교재, 태도 = 지적 횟수, 과제·적극성 등급 평균, 복습 = 복습 테스트(빼기 회 제외), 모의 몫 세 과목 공통, 빈 항목 0", () => {
+Deno.test("7절 계산(손 계산): 출결·교재 = 수업마다, 태도 = 지적 횟수, 과제·적극성 등급 평균, 복습 = 복습 테스트(빼기 회 제외), 모의 몫 세 과목 공통, 빈 항목 0", () => {
   const out = evaluate({ ...base,
     records: [
-      R(1, "a", 1, { att: "지각", hw: "A", beh: 1, act_g: "A" }), R(2, "a", 1, { att: "결석", book: true, beh: 1, hw: "C" }), // 1주: 결석 1·미지참 1·지적 2회(횟수 × 3 — 총괄 결정 12-20, 옛 D3 '한 주 1회'를 바꿈)
+      R(1, "a", 1, { att: "지각", hw: "A", beh: 1, act_g: "A" }), R(2, "a", 1, { att: "결석", book: true, beh: 1, hw: "C" }), // 1주: 지각 1·결석 1(같은 주 두 수업을 따로 셈 — 원장님 결정 12-28)·미지참 1·지적 2회(횟수 × 3 — 총괄 결정 12-20, 옛 D3 '한 주 1회'를 바꿈)
       R(3, "a", 1, { att: "지각", act_g: "C" }), // 2주: 지각 1
     ],
     reviews: [V("a", 1, 1, 80), V("a", 1, 2, 50, "빼기"), V("b", 1, 1, 40, "빼기")],
@@ -48,8 +48,8 @@ Deno.test("7절 계산(손 계산): 주 1회 출결·교재, 태도 = 지적 횟
   });
   const a = out.rows.find((r) => r.student_id === "a")!;
   const c1 = a.comp[1];
-  deepStrictEqual([c1.attendance, c1.textbook, c1.attitude, c1.homework, c1.activity, c1.test, c1.mock], [93, 95, 94, 60, 60, 80, 75]);
-  near(a.sub[1], 93 * 0.05 + 95 * 0.05 + 94 * 0.1 + 60 * 0.15 + 60 * 0.05 + 80 * 0.25 + 75 * 0.35, "대수 종합 77.05");
+  deepStrictEqual([c1.attendance, c1.textbook, c1.attitude, c1.homework, c1.activity, c1.test, c1.mock], [91, 95, 94, 60, 60, 80, 75]);
+  near(a.sub[1], 91 * 0.05 + 95 * 0.05 + 94 * 0.1 + 60 * 0.15 + 60 * 0.05 + 80 * 0.25 + 75 * 0.35, "대수 종합 76.95");
   near(a.sub[2], 5 + 5 + 10 + 0 + 0 + 0 + 75 * 0.35, "기하 = 기록 없는 과목도 시간표 과목이면 빈 항목 0점(모의 몫은 같게)");
   near(a.math, (a.sub[1] + a.sub[2]) / 2, "수학 = 과목 종합 평균"); near(a.final, a.math!, "과학 없으면 수학 그대로");
   deepStrictEqual(a.trend.map((t) => [t.round, t.comp]), [[1, 150]], "빼기 회는 추이에 없음");
@@ -383,4 +383,27 @@ Deno.test("바뀐 내역: 등급 칸과 등급 과정의 비율은 수업 참여
   deepStrictEqual([FIELD_KO.record!.act_g, FIELD_KO.record!.act], ["수업 참여", "발표"]);
   const say = (act_mode: string) => valueKo("rules", "*", { weights: { act: 5, hw: 10 }, act_mode });
   deepStrictEqual([say("grade"), say("count")], ["수업 참여 5 · 과제 10 / 수학 60 : 과학 40", "발표 5 · 과제 10 / 수학 60 : 과학 40 / 발표 횟수로 셈"]);
+});
+
+Deno.test("출결·교재는 수업마다 셈(원장님 결정 12-28): 주 1회 · 주 2회 과목 × 결석 0·1·2 × 지각 섞임 × 학기마다 다른 감점", () => {
+  const run = (atts: (string | null)[], books: boolean[] = [], points?: Record<string, number>) => {
+    const out = evaluate({ ...base, rules: { ...base.rules, ...(points ? { points } : {}) }, reviews: [], exam: ex({}), subjectsOf: () => [1],
+      records: atts.map((att, i) => R(i + 1, "a", 1, { att, book: books[i] ? true : null })) });
+    const c = out.rows.find((r) => r.student_id === "a")!.comp[1];
+    return [c.attendance, c.textbook];
+  };
+  // 회차 1·2 = 1주차, 3·4 = 2주차. 주 1회 과목 = 1·3 만(가운데 칸은 기록 없음)
+  deepStrictEqual(run(["출석", null, "출석"]), [100, 100], "주 1회 · 결석 0");
+  deepStrictEqual(run(["결석", null, "출석"]), [95, 100], "주 1회 · 결석 1");
+  deepStrictEqual(run(["결석", null, "결석"]), [90, 100], "주 1회 · 두 주 결석 = 2번(전과 같음)");
+  deepStrictEqual(run(["결석", null, "지각"]), [93, 100], "주 1회 · 결석 1 지각 1");
+  deepStrictEqual(run(["출석", "출석"]), [100, 100], "주 2회 · 결석 0");
+  deepStrictEqual(run(["결석", "출석"]), [95, 100], "주 2회 · 결석 1");
+  deepStrictEqual(run(["결석", "결석"]), [90, 100], "주 2회 · 둘 다 결석 = 두 번");
+  deepStrictEqual(run(["지각", "결석"]), [93, 100], "주 2회 · 지각 + 결석 = 둘 다");
+  deepStrictEqual(run(["지각", "지각"]), [96, 100], "주 2회 · 둘 다 지각");
+  deepStrictEqual(run(["결석", "결석", "지각", "결석"]), [83, 100], "두 주 이어서");
+  deepStrictEqual(run(["출석", "출석"], [true, true]), [100, 90], "교재 미지참도 수업마다");
+  deepStrictEqual(run(["결석", "지각"], [true, false], { abs: 10, late: 4, book: 7 }), [86, 93], "학기 감점 값");
+  deepStrictEqual(run(["결석", "결석", "결석", "지각"], [true, true, true, true], { abs: 40, late: 2, book: 30 }), [0, 0], "0 아래로 가지 않음");
 });

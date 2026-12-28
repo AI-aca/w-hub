@@ -115,6 +115,8 @@ export default [
             att: r.agg.att, attAvg: st.att, hw: r.agg.hw, hwAvg: st.hw, hwL: hwLetter(r.agg.hw), act: r.agg.act, actAvg: st.act, test: r.agg.test, testAvg: st.test,
             ntM: r.ntM, ntMAvg: st.ntM, ntS: r.ntS, ntSAvg: st.ntS,
           },
+          // 옮겨 온 횟수가 있는 과목만(출결 · 교재 · 태도 점수에 이미 더해져 있음 — 따로 밝힌다)
+          ...((xs) => (xs.length ? { carried: xs } : {}))(d.subjects.flatMap((s) => { const c = r.comp[s.id]?.car; return c ? [{ name: s.name, ...c }] : []; })),
           care: fuSummary(r.student_id, k, wins, follows),
           plan: actionPlan(r, st, r.adm, d.subjects, r.hope1, tch, { tw, byCount, per }),
         });

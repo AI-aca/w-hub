@@ -4,7 +4,7 @@
 //      빈 과제 · 테스트 · 모의(등급이면 적극성도)는 빼고 남은 비율로 셈하고, 넣은 값이 하나도 없는 과목은 과목째 뺀다(발표 횟수는 비어도 0점).
 //   ② 엑셀 기록표 방식(sheetWay — 셈 방식 셋이 모두 avg · grade · review) = 원장님 기록표(화면 짜임 '실전특강' 7절, D1~D10): 빈 항목은 0점. 시험 대조 = tests/server/class_sheet_compare_test.ts.
 // 학생 × 과목마다 항목 점수를 내고 비율(평가 설정에서 바꿈)로 더한다.
-//   출결 = max(0, 100 − 5×결석 주 − 2×지각 주) · 교재 = max(0, 100 − 5×미지참 주) · 태도 = max(0, 100 − 3×지적 횟수)(총괄 결정 12-20 — 짜임 8-2 D3 '한 주 한 과목 1회'를 바꿈)
+//   출결 = max(0, 100 − 5×결석 수업 − 2×지각 수업) · 교재 = max(0, 100 − 5×미지참 수업) — 수업마다 셈(한 주에 같은 과목 수업이 둘이고 둘 다 결석이면 두 번. 원장님 결정 12-28) · 태도 = max(0, 100 − 3×지적 횟수)(총괄 결정 12-20 — 짜임 8-2 D3 '한 주 한 과목 1회'를 바꿈)
 //   과제 = 넣은 칸의 A5·B3·C1·D0 평균 × 20 · 적극성 = 넣은 칸의 A5·B3·C1 평균 × 20(D1) · 복습 = 그 과목 복습 테스트(class.review_scores, D2)
 //     — 세 항목 모두 lib/week_score.ts(주간 기록 화면과 같은 함수, 화면끼리 숫자가 같게).
 //   모의 = 시험 회차마다 환산(200) ÷ 2 의 평균을 세 과목에 같게(D4·D5)
@@ -16,7 +16,8 @@
 //   결석 5 · 지각 2 · 교재 5 · 태도 3 · 발표 5 는 기본값이고 과정 · 학기마다 바꿀 수 있다(points, 0048).
 //   노트 감점 = 설정값 × 노트 미흡 횟수(기록표에 없음 — 기본 2).
 // 최종 = 수학 과목 종합 평균(과학 과목 점수가 있으면 수학:과학 비율). 석차 = 같은 점수 같은 석차(D8).
-// 주(주차) = 같은 주차 이름의 수업들(비면 날짜) — 출결·교재·태도는 주마다 한 번만 센다. 경보(lib/weekly_alerts.ts)도 이 주를 쓴다.
+// 옮겨 온 횟수(class.carried_counts, 0052): 날짜를 모르는 지난 결석 · 지각 · 교재 미지참 · 태도 지적 — 위 횟수에 더해 셈한다(기록 엑셀의 출결 · 교재 · 태도 점수 식과 같음. 총괄 결정 12-28). 경보에는 넣지 않는다.
+// 주(주차) = 같은 주차 이름의 수업들(비면 날짜) — 노트 미흡의 주별 합과 경보(lib/weekly_alerts.ts)의 주에 쓴다. 출결·교재·태도는 주가 아니라 수업마다 센다.
 
 import { R9, rankAmong as rankOf } from "./round1.ts";
 import { gradeScore, hwScore, reviewScore } from "./week_score.ts";
@@ -26,7 +27,7 @@ export const RULES_DEF = {
   mock_default: {} as Record<string, number>, cat_weights: { 수학: 60, 과학: 40 }, weights: { att: 5, book: 5, beh: 5, hw: 10, act: 5, test: 20, mock: 50 },
   hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 2, points: { abs: 5, late: 2, book: 5, beh: 3, act: 5 }, review_n: 2, mock_mode: "subject", act_mode: "count", test_mode: "week", alert: { drop: 15, gap: 20, rep: 2, days: 7 },
 };
-/** 감점 · 가점(0048): 정하지 않은 칸은 고정값(RULES_DEF.points) — 결석 · 지각 · 교재 미지참 1주, 태도 지적 1회, 발표 1회 */
+/** 감점 · 가점(0048): 정하지 않은 칸은 고정값(RULES_DEF.points) — 결석 · 지각 · 교재 미지참은 수업 1번, 태도 지적 1회, 발표 1회 */
 export function pointsOf(p: unknown): Points {
   const o = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
   return Object.fromEntries(Object.entries(RULES_DEF.points).map(([k, d]) => [k, o[k] == null || o[k] === "" ? d : Number(o[k])])) as Points;
@@ -58,9 +59,13 @@ export interface Review { student_id: string; subject_id: number; no: number; sc
 export interface ExamIn { rounds: number[]; of: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number> } | "skip" | null;
   /** 환산이 없는 회(과학만 본 회)의 과목 칸 100점 — mock_mode subject 만 읽는다 */
   areasOf?: (round: number, studentId: string) => Record<string, number> | null }
+/** 옮겨 온 횟수 한 줄(학생 × 과목) */
+export interface Carried { student_id: string; subject_id: number; abs: number; late: number; book: number; beh: number }
 export interface Input {
   rules: Rules; subjects: Subject[]; sessions: Session[]; students: { student_id: string; name: string; name_no: number }[];
   records: Rec[]; reviews: Review[]; exam: ExamIn;
+  /** 옮겨 온 횟수(없으면 안 보냄) */
+  carried?: Carried[];
   /** 학생이 듣는 과목(그 학생이 있었던 반의 시간표 칸). 기록이 하나도 없어도 이 과목들은 0점 항목으로 계산한다(기록표의 과목 시트) */
   subjectsOf: (studentId: string) => number[];
 }
@@ -69,6 +74,8 @@ export interface Comp {
   attendance: number; textbook: number; attitude: number; activity: number | null; homework: number | null; test: number | null; mock: number | null;
   /** behN = 태도 지적 횟수(점수에서 되돌려 세지 않게 횟수 그대로 — 1회에 빼는 점수는 기준마다 다름) */
   nt: number; ded: number; total: number; actN: number; behN: number;
+  /** 옮겨 온 횟수(0 이 아닐 때만). 위 점수와 behN 에 이미 더해져 있다 */
+  car?: { abs: number; late: number; book: number; beh: number };
   /** 비율에서 뺀 항목(값이 없는 항목). 엑셀 기록표 방식에서는 늘 빈 목록 */
   off: string[];
 }
@@ -84,7 +91,7 @@ export interface Row {
   /** 모의 몫(100점 기준 회 평균, 세 과목 공통) */
   mock100: number;
   mockPart: number[];
-  /** 그 학기(upto 까지) 이 학생이 넣은 기록 수 = 주간 기록 줄(셈에 들어간 줄 — 출석만 넣은 줄도 셈) + 복습 테스트 칸 + 본 모의고사 회(빼기 회 제외). 0 = 기록 없음:
+  /** 그 학기(upto 까지) 이 학생이 넣은 기록 수 = 주간 기록 줄(셈에 들어간 줄 — 출석만 넣은 줄도 셈) + 복습 테스트 칸 + 옮겨 온 횟수 줄 + 본 모의고사 회(빼기 회 제외). 0 = 기록 없음:
    *  점수는 그대로 셈하지만 석차 · 반 통계(list · st)에서 빠지고 화면은 '기록 없음'(총괄 12-23 — 감점식이라 빈 학생이 20.0 으로 보이던 것) */
   nrec: number;
 }
@@ -116,8 +123,9 @@ export function weeksOf(sessions: Session[]): { weeks: Week[]; weekOf: Map<numbe
   return { weeks, weekOf };
 }
 
-interface Acc { attBy: Map<number, number>; bookBy: Set<number>; beh: number; nt: number; ntBy: Map<number, number>; act: string[]; hw: string[]; actCnt: number; tests: number[]; any: boolean }
-const newAcc = (): Acc => ({ attBy: new Map(), bookBy: new Set(), beh: 0, nt: 0, ntBy: new Map(), act: [], hw: [], actCnt: 0, tests: [], any: false });
+/** attBy · bookBy 의 열쇠 = 수업(session_id) */
+interface Acc { attBy: Map<number, number>; bookBy: Set<number>; beh: number; nt: number; ntBy: Map<number, number>; act: string[]; hw: string[]; actCnt: number; tests: number[]; car: Carried | null; any: boolean }
+const newAcc = (): Acc => ({ attBy: new Map(), bookBy: new Set(), beh: 0, nt: 0, ntBy: new Map(), act: [], hw: [], actCnt: 0, tests: [], car: null, any: false });
 
 export function evaluate(inp: Input) {
   const { rules, subjects } = inp;
@@ -138,14 +146,20 @@ export function evaluate(inp: Input) {
     recN.set(r.student_id, (recN.get(r.student_id) ?? 0) + 1);
     const n = weekOf.get(r.session_id)!, a = take(r.student_id, r.subject_id);
     if (r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null) a.any = true;
-    if (r.att != null) a.attBy.set(n, Math.max(a.attBy.get(n) ?? 0, r.att === "결석" ? 2 : r.att === "지각" ? 1 : 0));
-    if (r.book === true) a.bookBy.add(n);
+    if (r.att != null) a.attBy.set(r.session_id, Math.max(a.attBy.get(r.session_id) ?? 0, r.att === "결석" ? 2 : r.att === "지각" ? 1 : 0));
+    if (r.book === true) a.bookBy.add(r.session_id);
     if (r.beh != null && r.beh > 0) a.beh += Number(r.beh);
     if (r.nt != null && r.nt > 0) { a.nt += r.nt; a.ntBy.set(n, (a.ntBy.get(n) ?? 0) + r.nt); }
     if (r.act_g != null && ["A", "B", "C"].includes(r.act_g)) a.act.push(r.act_g);
     if (r.hw != null && ["A", "B", "C", "D"].includes(r.hw)) a.hw.push(r.hw);
     if (r.act != null && Number(r.act) > 0) a.actCnt += Number(r.act);
     if (r.test != null) a.tests.push(Number(r.test));
+  }
+  for (const x of inp.carried ?? []) {
+    if (!ids.has(x.student_id) || !subj.has(x.subject_id) || !(x.abs || x.late || x.book || x.beh)) continue;
+    const a = take(x.student_id, x.subject_id);
+    a.car = x; a.any = true;
+    recN.set(x.student_id, (recN.get(x.student_id) ?? 0) + 1);
   }
   const rev = new Map<string, Review[]>();
   for (const x of inp.reviews) if (ids.has(x.student_id) && subj.has(x.subject_id)) {
@@ -181,7 +195,8 @@ export function evaluate(inp: Input) {
     for (const sb of ordered) {
       if (!mine.has(sb.id)) continue;
       const a = acc.get(s.student_id)?.get(sb.id) ?? newAcc();
-      const abs = [...a.attBy.values()].filter((w) => w === 2).length, late = [...a.attBy.values()].filter((w) => w === 1).length;
+      const car = a.car, abs = [...a.attBy.values()].filter((w) => w === 2).length + (car?.abs ?? 0), late = [...a.attBy.values()].filter((w) => w === 1).length + (car?.late ?? 0);
+      const book = a.bookBy.size + (car?.book ?? 0), beh = a.beh + (car?.beh ?? 0);
       const rv = rev.get(`${s.student_id}|${sb.id}`) ?? [];
       const rvs = [...rv].sort((x, y) => x.no - y.no).map((x) => ({ score: x.score == null ? null : Number(x.score), state: x.state }));
       const rvAny = rvs.some((x) => x.state === "미응시" || (x.state !== "빼기" && x.score != null)), rvScore = reviewScore(rvs); // 모두 '빼기'·없음 = 0(기록표 '2차만 반영' =AF 빈칸 = 0)
@@ -189,10 +204,10 @@ export function evaluate(inp: Input) {
       const subMock = bySubj ? mean(nums(areaBy.map((x) => x[sb.name] ?? null))) : null;
       if (!sheet && !a.any && !(byWeek ? false : rvAny) && subMock == null) continue; // 이 과목에 넣은 값이 하나도 없음 — 과목째 뺌(옛 판과 같음)
       const c: Comp = {
-        attendance: Math.max(0, 100 - pt.abs * abs - pt.late * late), textbook: Math.max(0, 100 - pt.book * a.bookBy.size), attitude: Math.max(0, 100 - pt.beh * a.beh) /* 태도 지적은 횟수대로(원장님 확정 12-20 — 2회면 6점) */,
+        attendance: Math.max(0, 100 - pt.abs * abs - pt.late * late), textbook: Math.max(0, 100 - pt.book * book), attitude: Math.max(0, 100 - pt.beh * beh) /* 태도 지적은 횟수대로(원장님 확정 12-20 — 2회면 6점) */,
         homework: sheet || a.hw.length ? hwScore(a.hw, rules.hw_scale) : null, activity: byCount ? Math.min(100, pt.act * a.actCnt) : sheet || a.act.length ? gradeScore(a.act) : null, test: testV,
         mock: bySubj ? subMock : sheet || n ? r.mock100 : null,
-        nt: a.nt, ded: 0, total: 0, actN: byCount ? a.actCnt : a.act.length, behN: a.beh, off: [],
+        nt: a.nt, ded: 0, total: 0, actN: byCount ? a.actCnt : a.act.length, behN: beh, ...(car ? { car: { abs: car.abs, late: car.late, book: car.book, beh: car.beh } } : {}), off: [],
       };
       // 기록표 과목종합 = D×0.05 + F×0.05 + H×0.1 + S×0.15 + AD×0.05 + AG×0.25 + AJ×0.35 — 비율 합이 100 이고 뺀 항목이 없으면 같은 식·같은 차례
       let sw = 0, sv = 0;
