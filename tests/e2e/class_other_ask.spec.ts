@@ -41,12 +41,12 @@ test("준비: 반 둘(가반 = 가상강사하나 · 나반 = 가상강사둘) �
   const cells = [{ class_id: S.ga, subject_id: S.sub, staff_id: id("staff", "가상강사하나") }, { class_id: S.na, subject_id: S.sub, staff_id: id("staff", "가상강사둘") }];
   const t = await call(request, "sessionSave", { term_id: S.term, on_date: "2026-03-18", start_t: "10:00", end_t: "12:00", week_label: "1주", cells });
   const kids: J = {};
-  for (const [n, c] of [["가상학생하나", S.ga], ["가상학생둘", S.na]] as const) {
+  for (const [n, c, v] of [["가상학생하나", S.ga, 40], ["가상학생둘", S.na, 40], ["가상학생셋", S.na, 95]] as const) { // 셋: 5명 이하 반은 반 평균보다 낮은 학생만 관리 대상에 나와, 견줄 학생이 있어야 한다
     const s = await call(request, "studentSave", { name: n });
     await call(request, "rosterAdd", { course_id: S.course, student_ids: [s.id] });
     const r = ((await call(request, "rosterList", { course_id: S.course })).rows as J[]).find((x) => x.student_id === s.id)!;
     await call(request, "rosterSave", { course_id: S.course, student_id: s.id, ver: r.ver, class_id: c });
-    await call(request, "recordSave", { session_id: t.sessions[0].id, class_id: c, student_id: s.id, field: "test", value: 40 });
+    await call(request, "recordSave", { session_id: t.sessions[0].id, class_id: c, student_id: s.id, field: "test", value: v });
     kids[n] = s.id;
   }
   for (const [i, d] of ["2026-03-07", "2026-03-14", "2026-03-21"].entries()) await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2098, round: i + 1, date: d, mathMax: 40, sciMax: 30,
