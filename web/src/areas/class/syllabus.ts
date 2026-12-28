@@ -84,7 +84,7 @@ function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "over
     },
     show: (v) => String(v ?? "") || "(빈칸)",
     set: (v) => o.set(String(v ?? "")),
-    ok: () => D.saved(o.key, o.value), drop: (sent) => D.drop(o.key, sent), keep: !o.pick, check: o.check, again: (x) => again(app, x),
+    ok: () => D.saved(o.key, o.value), drop: (sent) => D.drop(o.key, sent), keep: !o.pick, pick: o.pick, check: o.check, again: (x) => again(app, x),
   }));
 }
 /** 학기를 옮긴 사이 끝난 저장(log.ts again): 이 과정을 보고 있으면 계획서 · 안내장 글과 발송 기록을 다시 받는다 */

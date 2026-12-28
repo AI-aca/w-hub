@@ -73,10 +73,15 @@ export const passSave = (): TemplateResult | typeof nothing => saveState(PS.st, 
  *  실패와 다시 보내기 사이에 다른 선생님이 같은 학생 합불을 바꿨으면 서버 ver 검사(409)가 잡아 남의 값을 덮지 않는다(PR #110 검수 중간) */
 export function savePass(app: App, r: Row, k: PassKey, v: string, baseVer?: number): Promise<void> {
   // 같은 학생의 앞 저장이 끝난 뒤 새 판 번호로 보낸다(1차 · 2차 · 최종을 이어 고르면 뒤의 값이 '다른 분이 먼저 바꿨습니다'로 거절됐다)
+  const at = `${r.track_id}|${k}`, pick = { v };
+  PICKED.set(at, pick);
   const job = send(app, r, k, v, baseVer, LINE.get(r.track_id));
   LINE.set(r.track_id, job);
-  return job.then(() => { if (LINE.get(r.track_id) === job) LINE.delete(r.track_id); });
+  return job.then(() => { if (LINE.get(r.track_id) === job) LINE.delete(r.track_id); if (PICKED.get(at) === pick) PICKED.delete(at); app.redraw(); });
 }
+/** 고른 값(줄 | 칸 → 값): 답이 올 때까지 고른 대로 보인다. 앞 값으로 돌아가 보이면 앞 값을 다시 고를 수 없다(틀129) */
+const PICKED = new Map<string, { v: string }>();
+export const picked = (r: Row, k: PassKey): string | undefined => PICKED.get(`${r.track_id}|${k}`)?.v;
 const LINE = new Map<number, Promise<boolean>>();
 async function send(app: App, r: Row, k: PassKey, v: string, chosenVer: number | undefined, before: Promise<boolean> | undefined): Promise<boolean> {
   PS.n++; PS.st = "saving"; PS.err = ""; PS.retry = null; app.redraw();
@@ -131,7 +136,7 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
   const o = other(kind), of = r[kindKeys(o)[2]];
   const side = k === fin && (of === "합" || of === "불") && !(o === "sci" && giftedPassed(r))
     ? html`<span class=${`chip mini ${PASS_CLS[of]}`} title=${`${KIND_KO[o]} 최종`}>${KIND_KO[o]} ${of}</span>` : nothing;
-  const v = locked(r, k) ? "불" : shown(r[k]);
+  const v = locked(r, k) ? "불" : picked(r, k) ?? shown(r[k]);
   // 그 구분의 지원학교가 없으면 고를 수 없음(지원하지 않은 학교의 합격이 합격 사례로 들어가지 않게, 총괄 12-25). 이미 든 값은 지우지 않고 보이고, 값이 없으면 '-'
   if (!schoolOf(r, kind)?.trim() && !(r[k] === "합" || v === "불")) return html`<div style=${PASS_W}><span class="note" title=${`${KIND_KO[kind]} 지원학교를 먼저 넣으세요`}>-</span> ${side}</div>`;
   if (!can(app, "admission", "editor") || !schoolOf(r, kind)?.trim()) return html`<div style=${PASS_W}><span class=${PASS_CLS[v] ?? "chip"}>${v}</span> ${side}</div>`;
