@@ -83,7 +83,7 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
   const rn = (m: number) => d.names?.[m] ?? `${m}회`;
   const meta: PaperMeta = { ws: app.ws, org: wsName(app), title: "학습 성취 분석 리포트", info: `${course} · ${term} · ${kn} (${sub}) · ${r.name}` };
   const page = (n: number, inner: TemplateResult) => paperSheet(meta, inner, { page: n, pages: 2, cls: "rp-page" });
-  const noCut = !!d.noCut || !r.rec; // 본 회에 커트라인이 하나도 없음
+  const noCut = !r.rec, off = !noCut && noSchoolOf(r, d.cut); // 본 회에 값이 있는 커트라인 줄이 하나도 없음 · 줄은 있는데 이어지는 영재학교가 없음(틀128)
   return html`<div class="rp-sheet">
   ${page(1, html`
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
@@ -100,9 +100,9 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
   ${page(2, html`<div class="rp-dense">
     <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${d.title ?? ""} · 과목별 원점수 · 평균 · 상위 %</small></h3>
     ${mockTable(r.mock, rn)}
-    <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>${d.title ?? ""} ${EV}${ourPick(r, noCut)}</small></h3>
-    ${grpTable(r, noCut)}
-    ${noCut ? nothing : html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>`}
+    <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>${d.title ?? ""} ${EV}${ourPick(off ? { ...r, rec: null } : r, noCut)}</small></h3>
+    ${off ? noSchoolLine(`고른 ${EV}`) : grpTable(r, noCut)}
+    ${noCut || off ? nothing : html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>`}
     <h3 class="rp-h"><span class="dot">4</span>새학기 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
     <div class="rp-plan">${plans.map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
       <div class="pd"><p><b>학원</b>${x.a}</p><p><b>가정</b>${x.h}</p></div><div class="pg"><span>목표</span>${x.goal}</div></div>`)}</div>
@@ -135,6 +135,10 @@ export function mockTable(ms: MockTable[], rn?: (m: number) => string, gap: { ro
 export const ourPick = (r: Rep, noCut: boolean): string => noCut ? "" : ` · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "해당 학교 없음"}`;
 /** 이 학생이 본 회 가운데 커트라인 줄이 있는 회가 하나도 없음(등록되지 않음) */
 export const noCutOf = (r: Rep, cut: Resp["cut"]): boolean => !r.chart.me.some((x) => cut?.[x.round] != null);
+/** 본 회에 커트라인 줄은 있는데 이름이 영재학교와 하나도 이어지지 않음 */
+const noSchoolOf = (r: Rep, cut: Resp["cut"]): boolean => !r.chart.me.some((x) => Object.values(cut?.[x.round] ?? {}).some((v) => v != null));
+/** 학기 리포트 · 11월 진단이 같이 쓰는 글 */
+const noSchoolLine = (where: string): TemplateResult => html`<p class="note">해당 학교 없음 — ${where} 커트라인 가운데 이름이 맞는 영재학교가 없습니다.</p>`;
 const noCutLine = (where: string): TemplateResult => html`<p class="note">커트라인 없음 — ${where}에 커트라인이 없어 지원 가능 판단을 하지 않았습니다.</p>`;
 /** 커트라인이 없는 학교 줄: 줄표 네 칸 대신 한 칸에 글 하나 */
 const cutNone = html`<td class="c" colspan="4"><span class="note">커트라인 없음</span></td>`;
@@ -142,7 +146,7 @@ const cutNone = html`<td class="c" colspan="4"><span class="note">커트라인 �
 export function admTable(r: Rep, noCut = false): TemplateResult {
   const rows = r.adm.filter((a) => a.cut != null || r.hopeG[0] === a.gi || r.hopeG[1] === a.gi);
   if (noCut) return noCutLine(`이 기간의 ${EV}`);
-  if (!r.rec) return html`<p class="note">해당 학교 없음 — 이 기간의 ${EV} 커트라인 가운데 이름이 맞는 영재학교가 없습니다.</p>`;
+  if (!r.rec) return noSchoolLine(`이 기간의 ${EV}`);
   return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>영재학교</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
     <tbody>${rows.map((a) => html`<tr><td><b>${schoolLabel(a.gname)}</b></td>${a.cut == null ? cutNone : html`<td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part)}</td>
       <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>

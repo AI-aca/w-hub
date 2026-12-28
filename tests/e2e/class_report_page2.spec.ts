@@ -116,3 +116,23 @@ test("11월 진단 두 쪽도 저마다 한 쪽에 들어감", async ({ page, re
   await call("reportPeriodSave", { term_id: S.term, periods: [{ no: 0, name: "11월 진단", ids: S.nov }], from: pv.saved ? (pv.periods as J[]).map((p) => ({ no: p.no, ver: p.ver })) : [] });
   await look(page, "nov", KID.rec, "11월진단", 2);
 });
+// 틀128: 커트라인 줄은 있는데 이름이 영재학교와 하나도 안 이어지면 '커트라인 없음'이 아니라 학기 리포트와 같은 '해당 학교 없음'
+for (const [cut, head, line] of [["가상이름", /우리 판단 해당 학교 없음$/, /^해당 학교 없음 — 고른 모의고사 커트라인 가운데 이름이 맞는 영재학교가 없습니다\.$/], [null, /모의고사$/, /^커트라인 없음 — 고른 모의고사에 커트라인이 없어 지원 가능 판단을 하지 않았습니다\.$/]] as [string | null, RegExp, RegExp][]) {
+  test(`11월 진단 2쪽: ${cut ? "커트라인 줄은 있으나 이어지는 학교가 없으면 '해당 학교 없음'" : "커트라인 줄이 아예 없으면 '커트라인 없음'"}(화면 · 인쇄)`, async ({ page, request }) => {
+    const owner = await token(request, "owner@test.kr", "원장"), call = (a: string, b: J = {}) => apiCall(request, a, b, owner, "weiz");
+    for (const id of S.nov as string[]) {
+      const g = await call("mockGet", { id }), e = g.exam;
+      await call("mockConfigSave", { id, ver: e.ver, revs: e.revs, school_year: e.school_year, round: e.round, title: e.title, date: e.date, conv: e.conv, memo: "", areas: e.areas, in_mock_total: true, class_session_id: null,
+        items: { math: g.items.math, sci: g.items.sci }, cutoffs: cut ? [{ name: cut, math: 90, sci: 60, grp: null }] : [] });
+    }
+    const read = async (root: Locator) => { const p2 = root.locator(".rp-page").nth(1), t = (x: string) => x.replace(/\s+/g, " ").trim();
+      return { head: t(await p2.locator(".rp-h", { hasText: "지원 가능 영재학교" }).innerText()), lines: (await p2.locator("p.note").allInnerTexts()).map(t).filter((x) => /^(커트라인|해당 학교)/.test(x)), tables: await p2.locator("table", { hasText: "안전선 평균" }).count() }; };
+    await look(page, "nov", KID.rec, cut ? "11월진단_이어지는학교없음" : "11월진단_커트라인없음", 2, async (print) => {
+      const got = await read(print);
+      expect.soft(got.head, "인쇄 제목").toMatch(head);
+      expect.soft([got.lines.length, got.tables], JSON.stringify(got)).toEqual([1, 0]);
+      expect.soft(got.lines[0] ?? "", "인쇄 한 줄").toMatch(line);
+      expect.soft(await read(page.getByRole("dialog", { name: "학생 리포트" })), "화면 = 인쇄").toEqual(got);
+    });
+  });
+}
