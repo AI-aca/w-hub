@@ -44,6 +44,8 @@ export function aiPanel(app: App, paperId: number, f: QForm, st: AiState, off: A
   };
   const r = st.res, s = (r?.suggest ?? {}) as Record<string, string & string[]>;
   const put = (fn: () => void) => () => { fn(); st.res = null; redraw(); };
+  /** 문항 분석은 넣을 것이 둘(난이도 · 세부영역)이라 하나를 넣어도 제안을 닫지 않는다(하나를 넣으면 닫혀 나머지를 넣을 수 없었다) */
+  const keep = (fn: () => void) => () => { fn(); redraw(); };
   const putChoices = async () => {
     if (f.choices.some((c) => richPlain(c)) && !await ask("보기 바꾸기", "지금 보기와 정답을 AI 가 만든 보기로 바꿀까요? 창에서 [저장]을 눌러야 저장됩니다.", "바꾸기")) return;
     const m = shuffle(s.answer, s.wrong);
@@ -57,9 +59,9 @@ export function aiPanel(app: App, paperId: number, f: QForm, st: AiState, off: A
     ${st.err ? html`<div class="diag-err" role="alert">${st.err}</div>` : nothing}
     ${r ? html`<div class="bk-ai-res" data-testid="diag-ai-result" aria-live="polite"><b>${KO[r.kind].replace(/ 제안$/, "")} 제안</b>
       ${r.kind === "q_analyze" ? html`<dl class="bk-dl">
-          ${s.difficulty ? html`<dt>난이도</dt><dd>${s.difficulty} <button type="button" class="btn sm" @click=${put(() => { f.difficulty = s.difficulty; })}>넣기</button></dd>` : nothing}
+          ${s.difficulty ? html`<dt>난이도</dt><dd>${s.difficulty} <button type="button" class="btn sm" ?disabled=${f.difficulty === s.difficulty} @click=${keep(() => { f.difficulty = s.difficulty; })}>${f.difficulty === s.difficulty ? "넣음" : "넣기"}</button></dd>` : nothing}
           ${s.sub_type ? html`<dt>세부영역</dt><dd>${s.sub_type}${(r.suggest.sub_type_known as boolean) ? nothing : html` <span class="note">(세부영역 목록에 없음)</span>`}
-            <button type="button" class="btn sm" @click=${put(() => { f.sub_type = s.sub_type; })}>넣기</button></dd>` : nothing}
+            <button type="button" class="btn sm" ?disabled=${f.sub_type === s.sub_type} @click=${keep(() => { f.sub_type = s.sub_type; })}>${f.sub_type === s.sub_type ? "넣음" : "넣기"}</button></dd>` : nothing}
           ${s.keywords ? html`<dt>키워드</dt><dd>${s.keywords}</dd>` : nothing}</dl>`
       : r.kind === "q_choices" ? html`<p class="note">정답: ${s.answer}</p><ul class="bk-ai-list">${s.wrong.map((w) => html`<li>${w}</li>`)}</ul>
           <button type="button" class="btn sm pri" data-testid="diag-ai-put" @click=${() => void putChoices()}>보기·정답 넣기(정답 자리는 섞음)</button>`

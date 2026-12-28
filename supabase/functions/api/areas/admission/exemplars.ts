@@ -134,12 +134,12 @@ export default [
       const status = b.archived === true ? "archived" : "active";
       const rows = await tx`
         select f.id::int as id, f.outcome, case when ${wide} then f.display_name else '' end as display_name, f.school_name, f.file_size::int as file_size, f.parse_status, f.status, f.created_at,
-               coalesce(length(f.parsed_text), 0)::int as chars, coalesce(u.name, '') as by_name,
+               coalesce(length(coalesce(f.parsed_text, r.parsed_text)), 0)::int as chars, coalesce(u.name, '') as by_name,
                (select count(*)::int from admission.exemplars e where e.file_id = f.id) as cases,
                exists (select 1 from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract' and d.status = 'done'
                        and d.target->>'exemplar_file_id' = f.id::text) as extracted,
                j.id as job_id, j.kind as job_kind
-        from admission.exemplar_files f left join core.users u on u.email = f.created_by
+        from admission.exemplar_files f left join core.users u on u.email = f.created_by left join admission.record_files r on r.id = f.record_file_id
         left join (select distinct on (x.target->>'exemplar_file_id') x.target->>'exemplar_file_id' as fid, x.id::text as id, x.kind from core.jobs x
                    where x.workspace_id = ${ws} and x.area = ${AREA} and x.kind in ('ex_parse', 'ex_extract') and x.status in ('queued', 'running')
                    order by x.target->>'exemplar_file_id', x.created_at desc) j on j.fid = f.id::text

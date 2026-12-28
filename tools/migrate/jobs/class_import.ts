@@ -40,7 +40,7 @@ cel as materialized (select r.x->>'i' as i, c.o, c.v->>'cls' as cls, c.v->>'subj
 cmb as materialized (select q.code, count(k.id) as n, min(k.id) as id from (select cls as code from cel union select x->>'cls' from _rows where t in ('curr', 'next')) q
   left join class.classes k on k.course_id = (select id from co) and k.active and (k.short = q.code or regexp_replace(btrim(k.name), '\s*반(\s*\(.*\))?$', '') = q.code) group by q.code),
 sbj as materialized (select q.name, coalesce(max(s.id) filter (where s.name = q.name), case when count(s.id) = 1 then max(s.id) end) as id
-  from (select subject as name from cel union select x->>'subject' from _rows where t in ('curr', 'syl', 'rec', 'rev')) q
+  from (select subject as name from cel union select x->>'subject' from _rows where t in ('curr', 'syl', 'rec', 'rev', 'cnt')) q
   left join class.subjects s on s.course_id = (select id from co) and s.active and left(s.name, length(q.name)) = q.name group by q.name),
 stf as materialized (select q.name, count(f.id) as n, case when count(f.id) = 1 then (array_agg(f.id))[1] end as id
   from (select staff as name from cel where staff <> '' union select x->>'staff' from _rows where t = 'home') q
@@ -66,6 +66,15 @@ cls as (
     case when who.sid is null then 'skip' when e.no is null then 'new' when e.score is not distinct from (r.x->>'score')::numeric and e.state = r.x->>'state' then 'same' else 'keep' end, who.why, r.x
   from _rows r join who on who.k = r.x->>'p' left join cma on cma.cls = r.x->>'cls' left join sbj sb on sb.name = r.x->>'subject'
   left join class.review_scores e on e.term_id = (select id from ta) and e.subject_id = sb.id and e.student_id = who.sid and e.no = (r.x->>'no')::int where r.t = 'rev'
+  union all -- 옮겨 온 횟수(날짜 없음)
+  select 'cnt', r.x->>'i', (select id from ta), null, cma.cid, sb.id, who.sid, null, null,
+    case when who.sid is null then 'skip' when e.term_id is null then 'new' when (e.abs, e.late, e.book, e.beh) = ((r.x->>'abs')::int, (r.x->>'late')::int, (r.x->>'book')::int, (r.x->>'beh')::int) then 'same' else 'keep' end, who.why, r.x
+  from _rows r join who on who.k = r.x->>'p' left join cma on cma.cls = r.x->>'cls' left join sbj sb on sb.name = r.x->>'subject'
+  left join class.carried_counts e on e.term_id = (select id from ta) and e.subject_id = sb.id and e.student_id = who.sid where r.t = 'cnt'
+  union all -- 기록 학기의 평가 규칙(엑셀 식). 과정 · 학기 어디든 규칙 줄이 하나라도 있으면 넣지 않는다
+  select 'rule', r.x->>'i', (select id from ta), null, null, null, null, null, null,
+    case when exists (select 1 from class.rules c where c.course_id = (select id from co)) or exists (select 1 from class.term_rules c join class.terms t on t.id = c.term_id where t.course_id = (select id from co)) then 'same' else 'new' end, null, r.x
+  from _rows r where r.t = 'rule'
   union all -- 학기 ↔ 모의고사(점수는 모의고사 메뉴 것)
   select 'mock', mk.x->>'i', mk.term_id, null, null, null, null, null, mk.aids[1],
     case when coalesce(cardinality(mk.aids), 0) <> 1 then 'skip' when a.id is not null and a.no = (mk.x->>'no')::int then 'same' when a.id is not null or b.id is not null then 'keep' else 'new' end,
@@ -106,14 +115,14 @@ cls as (
 /** 넣기를 막는 것(하나라도 있으면 아무것도 넣지 않음) */
 const BLOCK = String.raw`jsonb_strip_nulls(jsonb_build_object(
   '과정을 찾지 못함', case when (select count(*) from co) <> 1 then true end,
-  '기록 학기를 찾지 못함', case when exists (select 1 from _rows where t in ('rec', 'rev') or (t = 'mock' and coalesce(x->>'term', '') <> 'plan')) and not exists (select 1 from ta) then true end,
+  '기록 학기를 찾지 못함', case when exists (select 1 from _rows where t in ('rec', 'rev', 'cnt', 'rule') or (t = 'mock' and coalesce(x->>'term', '') <> 'plan')) and not exists (select 1 from ta) then true end,
   '새 학기를 찾지 못함', case when exists (select 1 from _rows where t in ('slot', 'sess', 'week', 'curr', 'syl', 'next', 'event') or (t = 'mock' and x->>'term' = 'plan')) and not exists (select 1 from tb) then true end,
-  '엑셀 반을 정하지 못함', (select jsonb_agg(q.cls order by q.cls) from (select distinct x->>'cls' as cls from _rows where t in ('rec', 'rev')) q left join cma on cma.cls = q.cls where cma.cid is null or cma.n * 5 < cma.tot * 4),
-  '엑셀의 두 반이 한 반으로 모임', (select jsonb_agg(s) from (select string_agg(cls, '·' order by cls) as s from cma where exists (select 1 from _rows r where r.t in ('rec', 'rev') and r.x->>'cls' = cma.cls) group by cid having count(*) > 1) q),
+  '엑셀 반을 정하지 못함', (select jsonb_agg(q.cls order by q.cls) from (select distinct x->>'cls' as cls from _rows where t in ('rec', 'rev', 'cnt')) q left join cma on cma.cls = q.cls where cma.cid is null or cma.n * 5 < cma.tot * 4),
+  '엑셀의 두 반이 한 반으로 모임', (select jsonb_agg(s) from (select string_agg(cls, '·' order by cls) as s from cma where exists (select 1 from _rows r where r.t in ('rec', 'rev', 'cnt') and r.x->>'cls' = cma.cls) group by cid having count(*) > 1) q),
   '새 학기 반을 정하지 못함', (select jsonb_agg(code order by code) from cmb where n <> 1),
   '과목을 정하지 못함', (select jsonb_agg(name order by name) from sbj where id is null)))`;
 
-const KO = `case t when 'rec' then '주간 기록' when 'rev' then '복습 테스트' when 'mock' then '모의고사 잇기' when 'slot' then '요일 틀' when 'week' then '주차' when 'sess' then '날짜별 회차' when 'curr' then '진도'
+const KO = `case t when 'rec' then '주간 기록' when 'rev' then '복습 테스트' when 'cnt' then '옮겨 온 횟수' when 'rule' then '기록 학기 평가 규칙' when 'mock' then '모의고사 잇기' when 'slot' then '요일 틀' when 'week' then '주차' when 'sess' then '날짜별 회차' when 'curr' then '진도'
   when 'syl' then '수업 계획서' when 'letter' then '과정 글' when 'next' then '새학기 예정' when 'home' then '담임' when 'event' then '달력' end`;
 const ACT = `case act when 'new' then '넣음' when 'add' then '빈칸 채움' when 'same' then '이미 있음' when 'keep' then '이미 있음(값이 다름 — 그대로 둠)' else '못 넣음' end`;
 /** 요약(미리 보기와 넣기가 같은 꼴). FROM: c = 나누기 결과 */
@@ -128,12 +137,24 @@ const MATCH = String.raw`jsonb_build_object(
   '반', coalesce((select jsonb_object_agg(cma.cls, k.name || ' (' || cma.n || '/' || cma.tot || '명)') from cma join class.classes k on k.id = cma.cid), '{}'::jsonb),
   '학생', (select jsonb_build_object('찾음', count(distinct sid), '못 찾음', count(distinct (nm, cls)) filter (where sid is null)) from who),
   '못 찾은 학생', coalesce((select jsonb_agg(jsonb_build_object('반', cls, '센터', cen, '까닭', why) order by cls collate "C", cen collate "C", why collate "C") from (select distinct nm, cls, cen, why from who where sid is null) q), '[]'::jsonb),
+  '사이트에만 있는 학생', (select count(*) from en where exists (select 1 from ppl) and not exists (select 1 from who where who.sid = en.id)),
   '센터 글자가 다른 학생', (select count(distinct who.sid) from who join en on en.id = who.sid where who.cen <> '' and en.cen not like who.cen || '%'),
   '지금 반이 엑셀 반과 다른 학생', (select count(distinct who.sid) from who join en on en.id = who.sid join cma on cma.cls = who.cls where en.class_id is distinct from cma.cid),
   '강사', (select jsonb_build_object('찾음', count(*) filter (where n = 1), '목록에 없음', count(*) filter (where n = 0), '여럿', count(*) filter (where n > 1)) from stf),
   '강사 없이 넣는 칸', (select count(*) from cel left join stf on stf.name = cel.staff where stf.id is null and not coalesce(stf.n = 0 and ${ADD}, false)))`;
 
-const plan = `with ${CLS} select jsonb_build_object('blocked', ${BLOCK}, 'match', ${MATCH}) || ${summary("cls")} as p`;
+/** 대조(class_check.ts)에 쓰는 짝: 엑셀 학생 줄 → 학생 번호, 과목 이름 → 과목 번호 */
+export const matchPlan = `with ${CLS} select jsonb_build_object('course', (select id from co), 'term', (select id from ta), 'who', (select coalesce(jsonb_agg(jsonb_build_object('k', k, 'sid', sid)), '[]'::jsonb) from who),
+  'subjects', (select coalesce(jsonb_object_agg(name, id), '{}'::jsonb) from sbj)) as p`;
+/** 못 이은 학생의 이름(사람이 볼 파일에만 쓴다 — 화면 · 실행 기록에 내지 않는다) */
+export const namesPlan = `with ${CLS} select jsonb_build_object('엑셀에만', (select coalesce(jsonb_agg(jsonb_build_object('이름', nm, '반', cls, '센터', cen, '까닭', why) order by cls, nm), '[]'::jsonb) from (select distinct nm, cls, cen, why from who where sid is null) q),
+  '사이트에만', (select coalesce(jsonb_agg(jsonb_build_object('이름', en.nm, '반', k.name, '센터', en.cen) order by k.name, en.nm), '[]'::jsonb) from en left join class.classes k on k.id = en.class_id where not exists (select 1 from who where who.sid = en.id))) as p`;
+
+/** 학기에 잇는 모의고사: 고른 기준(학년도 · 차수)과 수 — 0 도 적는다 */
+const MOCKS = String.raw`(select case when count(*) = 0 then '{}'::jsonb else jsonb_build_object('모의고사 잇기', jsonb_build_object('고른 시험', jsonb_agg((x->>'school_year') || '학년도 ' || (x->>'round') || '차 → ' || (x->>'no') || '회' order by x->>'term', (x->>'no')::int),
+  '잇는 시험', count(*) filter (where act = 'new'), '이미 이어짐', count(*) filter (where act = 'same'), '다르게 이어져 있어 그대로 둠', count(*) filter (where act = 'keep'), '찾지 못함', count(*) filter (where act = 'skip'))) end from cls where t = 'mock')`;
+
+const plan = `with ${CLS} select jsonb_build_object('blocked', ${BLOCK}, 'match', ${MATCH}) || ${summary("cls")} || ${MOCKS} as p`;
 
 /** 이 도구가 만든 회차 · 요일 틀의 빈 강사 칸(강사가 나중에 생겼을 때 채움) */
 const load = String.raw`
@@ -156,6 +177,10 @@ update class.records e set hw = coalesce(e.hw, c.x->>'hw'), act_g = coalesce(e.a
   from _cls c where c.t = 'rec' and c.act = 'add' and e.session_id = c.session_id and e.class_id = c.class_id and e.student_id = c.student_id and e.updated_by = '${BY}';
 insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id, updated_by)
   select term_id, subject_id, student_id, (x->>'no')::int, (x->>'score')::numeric, x->>'state', class_id, '${BY}' from _cls where t = 'rev' and act = 'new';
+insert into class.carried_counts (term_id, subject_id, student_id, abs, late, book, beh, updated_by)
+  select term_id, subject_id, student_id, (x->>'abs')::int, (x->>'late')::int, (x->>'book')::int, (x->>'beh')::int, '${BY}' from _cls where t = 'cnt' and act = 'new';
+insert into class.term_rules (term_id, weights, cat_weights, hw_scale, note_penalty, alert, review_n, mock_mode, act_mode, test_mode, updated_by)
+  select term_id, x->'weights', x->'cat_weights', x->'hw_scale', (x->>'note_penalty')::numeric, x->'alert', (x->>'review_n')::int, x->>'mock_mode', x->>'act_mode', x->>'test_mode', '${BY}' from _cls where t = 'rule' and act = 'new';
 insert into class.term_mocks (term_id, no, assessment_id, on_date, updated_by)
   select term_id, (x->>'no')::int, ref, (x->>'on_date')::date, '${BY}' from _cls where t = 'mock' and act = 'new';
 -- 2) 새 학기: 주차 → 요일 틀 → 회차(주차 이름으로 이음) → 진도
@@ -207,6 +232,8 @@ create temp table _staff on commit drop as select (v #>> '{}')::uuid as id from 
 create temp table _home on commit drop as select distinct (v->>0)::bigint as course_id, (v->>1)::uuid as student_id, (v->>2)::uuid as staff_id from (${MADE("homeroom")}) q;
 with d as (delete from class.records where updated_by = '${BY}' returning 1) insert into _n select '주간 기록', count(*) from d;
 with d as (delete from class.review_scores where updated_by = '${BY}' returning 1) insert into _n select '복습 테스트', count(*) from d;
+with d as (delete from class.carried_counts where updated_by = '${BY}' returning 1) insert into _n select '옮겨 온 횟수', count(*) from d;
+with d as (delete from class.term_rules where updated_by = '${BY}' returning 1) insert into _n select '기록 학기 평가 규칙', count(*) from d;
 with d as (delete from class.term_mocks m where m.updated_by = '${BY}' and not exists (select 1 from class.mock_skips s where s.mock_id = m.id) returning 1) insert into _n select '모의고사 잇기', count(*) from d;
 with d as (delete from class.curriculum where updated_by = '${BY}' returning 1) insert into _n select '진도', count(*) from d;
 with d as (delete from class.sessions s where s.updated_by = '${BY}' and not exists (select 1 from class.records r where r.session_id = s.id) and not exists (select 1 from class.review_scores r where r.session_id = s.id)
@@ -231,7 +258,7 @@ insert into core.audit_log (email, workspace_id, area, action, detail) select '$
 const job: Job = {
   id: JOB_ID, prodConfirm: true, plpgsql: true,
   source: "실전특강 기록 엑셀 · 새 학기 자료 파일",
-  target: "class.records · review_scores · term_mocks · slots · sessions · weeks · curriculum · syllabus · letter_texts · next_places · enrollments(담임) · calendar.events",
+  target: "class.records · review_scores · carried_counts · term_rules · term_mocks · slots · sessions · weeks · curriculum · syllabus · letter_texts · next_places · enrollments(담임) · calendar.events",
   extract: "", load, checkTarget, plan, report, undo,
 };
 export default job;

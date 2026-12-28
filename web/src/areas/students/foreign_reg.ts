@@ -19,6 +19,11 @@ import type { Student } from "./state";
 export interface ForeignReg { id: number; school_year: number; status: "active" | "done"; memo: string; ver: number; updated_at: string; updated_by: string; updated_by_name?: string }
 
 const KO = "외고·국제고 입시";
+/** 학생 요약 옆 창의 구분 표: 관리 중인 입시 등록(작업공간 B 에는 구분이 없어 등록한 학생도 '구분 없음'이라고 나왔다) */
+export const foreignChips = (regs: ForeignReg[]): TemplateResult => {
+  const on = regs.filter((g) => g.status === "active");
+  return on.length ? html`${on.map((g) => html`<span class="chip info">${KO} ${g.school_year}학년도</span>`)}` : html`<span class="chip">입시 등록 없음</span>`;
+};
 
 /** 입시 영역이 열렸는가(원장은 늘 — 학생 등록 창 bulkadd.ts admWs 와 같은 조건) */
 export const admOpen = (app: App): boolean => !!app.me.user.is_owner || app.me.areas.some((a) => a.workspace_id === app.ws && a.area === "admission" && a.ready);
@@ -107,7 +112,7 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
             <label class="fld"><span>지원학교</span><input aria-label="지원학교" maxlength="60" ?readonly=${f.busy} .value=${live(f.tgt)} @input=${txt("tgt")}></label>
             <label class="fld"><span>담당 선생님</span><input aria-label="담당 선생님" maxlength="40" ?readonly=${f.busy} .value=${live(f.tch)} @input=${txt("tch")}></label>
             <label class="fld"><span>학급</span><select class="sel" aria-label="학급" ?disabled=${f.busy} @change=${(e: Event) => { f.cls = (e.target as HTMLSelectElement).value; }}>
-              <option value="" ?selected=${!f.cls}>미정</option>${FO_CLASSES.map((c) => html`<option value=${c} ?selected=${f.cls === c}>${c}</option>`)}</select></label>
+              <option value="" .selected=${live(!f.cls)}>미정</option>${FO_CLASSES.map((c) => html`<option value=${c} .selected=${live(f.cls === c)}>${c}</option>`)}</select></label>
             <label style="display:flex;gap:6px;align-items:center;grid-column:1/-1"><input type="checkbox" aria-label="참고용 학생" ?disabled=${f.busy} .checked=${live(f.ref)}
               @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label></div>`
           : html`<span class="note">입시 정보(지원학교·담당 선생님·학급)는 지원·합격 표의 [고치기]에서 넣습니다(입시 입력 권한).</span>`}

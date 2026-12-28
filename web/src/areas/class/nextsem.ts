@@ -21,7 +21,7 @@ import { classCond, setupGo } from "./cond";
 import { f1 } from "./evaltext";
 import { saveOnce, saveView } from "./log";
 import { rankGroups } from "./rank";
-import { classes, className, S, subjects, type Term } from "./state";
+import { classes, className, dupName, S, subjects, type Term } from "./state";
 import { SEL_FIT } from "./syllabus";
 import { BOX_SEL } from "./week_state";
 
@@ -41,7 +41,7 @@ guardLeave({
   msg: "저장하지 않은 새 학기 반 배정이 있습니다. 옮기면 고친 내용이 없어집니다.",
 });
 
-const nameOf = (r: Row) => `${r.student.name}${r.student.name_no > 1 ? ` (${r.student.name_no})` : ""}`;
+const nameOf = (r: Row) => dupName({ ...r.student, student_id: r.student.id });
 const saved = (r: Row): Plan => ({ cls: r.next_class, paused: r.next_paused });
 const planOf = (r: Row): Plan => N.edit.get(r.student.id) ?? saved(r);
 function setPlan(r: Row, p: Plan): void {
@@ -57,11 +57,13 @@ function byGroup(d: Board): { rows: Row[]; name: ((r: Row) => string) | null } {
 /** 반 칸의 지금 인원 = 서버가 센 예정 인원 − 저장된 배정 + 화면의 배정(이 명단에 없는 학생의 예정도 그대로 셈) */
 const countOf = (d: Board, k: KBox): number => k.count + d.rows.reduce((n, r) => n + (planOf(r).cls === k.id ? 1 : 0) - (r.next_class === k.id ? 1 : 0), 0);
 
-/** 고를 수 있는 다음 학기(이번 학기 빼고 모든 과정) · 기본 = 이번 학기 뒤에 시작하는 가장 가까운 학기(같은 과정 먼저) */
+/** 이번 학기보다 뒤에 시작하는 학기인가. 아니면(지난 학기 · 시작일 없음) 저장도 적용도 하지 않는다 — 서버(next.ts notNext)와 같은 규칙 */
+const isLater = (t: Term, cur: Term): boolean => !!t.starts_on && t.starts_on > (cur.starts_on ?? "");
+/** 고를 수 있는 다음 학기(이번 학기 빼고 모든 과정) · 기본 = 이번 학기 뒤에 시작하는 가장 가까운 학기(같은 과정 먼저). 뒤에 시작하는 학기가 없으면 아무것도 고르지 않는다 */
 export function nextTerms(all: Term[], cur: Term): { list: Term[]; def: Term | undefined } {
   const list = all.filter((t) => t.id !== cur.id);
-  const later = list.filter((t) => t.starts_on && t.starts_on > (cur.starts_on ?? "")).sort((a, b) => a.starts_on!.localeCompare(b.starts_on!));
-  return { list, def: later.find((t) => t.course_id === cur.course_id) ?? later[0] ?? list[0] };
+  const later = list.filter((t) => isLater(t, cur)).sort((a, b) => a.starts_on!.localeCompare(b.starts_on!));
+  return { list, def: later.find((t) => t.course_id === cur.course_id) ?? later[0] };
 }
 
 async function load(app: App, key: string, next: number): Promise<void> {
@@ -137,28 +139,31 @@ export function nextMain(app: App, tabs: Tab[], part?: string): TemplateResult {
   const course = (id: number) => S.meta?.courses.find((c) => c.id === id)?.name ?? "";
   const lab = (t: Term) => (t.course_id === cur.course_id ? t.name : `${course(t.course_id)} · ${t.name}`);
   const lead = rosterViews(app, "next");
+  const termSel = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="다음 학기" @change=${(e: Event) => go(app.ws, "class", String(cur.id), "roster", "next", (e.target as HTMLSelectElement).value)}>
+    ${nt ? nothing : html`<option value="" .selected=${live(true)}>고르지 않음</option>`}${list.map((t) => html`<option value=${String(t.id)} .selected=${live(t.id === nt?.id)}>${lab(t)}</option>`)}</select>`, "다음 학기");
+  const okTerm = !!nt && isLater(nt, cur), admin = can(app, "class", "admin");
   if (!nt) {
-    return html`${head({ cond: classCond(app, { summary: "", lead }), title: "학생·반편성", tabs, tab: "roster" })}<div class="content"><div class="card"><div class="empty" data-testid="next-none">다음 학기가 아직 없습니다.${setupGo(app, "다음 학기")}</div></div></div>`;
+    return html`${head({ cond: classCond(app, { summary: "다음 학기 없음", lead, body: list.length ? termSel : undefined }), title: "학생·반편성", tabs, tab: "roster",
+      primary: admin ? html`<button class="btn" disabled>적용하기</button>` : undefined })}<div class="content"><div class="card"><div class="empty" data-testid="next-none">이번 학기보다 뒤에 시작하는 학기가 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div></div></div>`;
   }
   const key = `${cur.id}:${nt.id}`;
   if (N.key !== key) void load(app, key, nt.id);
-  const d = N.key === key ? N.data : null, ed = can(app, "class", "admin"), n = N.edit.size;
-  const cond = classCond(app, { summary: `다음 학기 ${lab(nt)}`, lead, body: cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="다음 학기" .value=${live(String(nt.id))}
-    @change=${(e: Event) => go(app.ws, "class", String(cur.id), "roster", "next", (e.target as HTMLSelectElement).value)}>
-    ${list.map((t) => html`<option value=${String(t.id)} ?selected=${t.id === nt.id}>${lab(t)}</option>`)}</select>`, "다음 학기") });
+  const d = N.key === key ? N.data : null, ed = admin && okTerm, n = N.edit.size;
+  const cond = classCond(app, { summary: `다음 학기 ${lab(nt)}`, lead, body: termSel });
   const hd = head({ cond, title: "학생·반편성", tabs, tab: "roster", save: saveView(app, "roster"),
     // 하는 차례대로 [저장] → [적용하기], 둘의 뜻은 단추 바로 옆 한 줄(총괄 12-25)
     actions: ed && d ? html`<span class="note" data-testid="next-how">저장 = 예정만 적음 · 적용하기 = 다음 학기 시작일부터 등록</span>` : undefined,
     primary: ed && d ? html`<button class="btn pri" ?disabled=${!n || N.busy} @click=${() => void save(app, key, nt.id)}>${N.busy ? "저장 중…" : n ? `저장 (${n}명)` : "저장"}</button>
-      <button class="btn" ?disabled=${n > 0 || N.busy} title=${n ? "고친 배정을 먼저 저장하세요" : ""} @click=${() => void applyDialog(app, key, nt)}>적용하기</button>` : undefined });
+      <button class="btn" ?disabled=${n > 0 || N.busy} title=${n ? "고친 배정을 먼저 저장하세요" : ""} @click=${() => void applyDialog(app, key, nt)}>적용하기</button>` : admin && d ? html`<button class="btn" disabled>적용하기</button>` : undefined });
   if (N.err && !d) return html`${hd}<div class="content">${failHere(N.err, () => { N.key = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const ks = d.target.classes;
   return html`${hd}<div class="content">
+    ${okTerm ? nothing : html`<div class="callout al-in" role="alert" data-testid="next-past" style="margin-bottom:var(--sp-3)">${nt.starts_on ? `이 학기는 ${nt.starts_on}에 시작해 이번 학기보다 뒤가 아닙니다.` : "이 학기는 시작일이 없습니다."} 반 배정을 저장하거나 적용할 수 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div>`}
     ${N.late ? html`<div class="callout al-in" role="alert" data-testid="next-late" style="margin-bottom:var(--sp-3)">${N.late}</div>` : nothing}
     ${!ks.length ? html`<div class="callout" role="status" style="margin-bottom:var(--sp-3)">다음 학기 과정에 반이 없습니다.${setupGo(app, "반")}</div>` : nothing}
     ${d.rows.length ? html`<div class="two" style="align-items:start">${table(app, d, ed)}${boxes(app, d, ed)}</div>` : html`<div class="card"><div class="empty">반에 있는 수강생이 없습니다. [지금 반]에서 학생을 먼저 넣으세요.</div></div>`}
-    <p class="note" style="margin-top:var(--sp-2)">${ed ? "이름 줄을 오른쪽 반 칸으로 끌어 놓거나 [배정 반]에서 고릅니다. 정원을 넘어도 저장은 됩니다." : "보기 전용입니다. 배정은 수업 관리 권한이 있는 분이 합니다."}
+    <p class="note" style="margin-top:var(--sp-2)">${ed ? "이름 줄을 오른쪽 반 칸으로 끌어 놓거나 [배정 반]에서 고릅니다. 정원을 넘어도 저장은 됩니다." : admin ? "보기 전용입니다. 이번 학기보다 뒤에 시작하는 학기에만 배정합니다." : "보기 전용입니다. 배정은 수업 관리 권한이 있는 분이 합니다."}
       석차는 이번 학기 합친 석차입니다(석차 묶음이 다르면 묶음마다 따로 매깁니다).</p></div>`;
 }
 

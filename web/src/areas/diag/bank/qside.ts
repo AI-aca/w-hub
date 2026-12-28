@@ -6,8 +6,9 @@ import { live } from "lit-html/directives/live.js";
 import { grow } from "../../../shared/ui/textbox";
 import { rich } from "../../../shared/ui/rich";
 import { toast } from "../../../shared/ui/ui";
+import type { App } from "../../../shell/app";
 import type { QForm } from "./qai";
-import { S } from "./state";
+import { needUrls, S } from "./state";
 
 export type Side = "" | "preview" | "source";
 const SOURCE = new Map<number, string>();
@@ -22,7 +23,7 @@ export function sideButtons(side: Side, set: (s: Side) => void): TemplateResult 
 }
 
 /** 옆 칸 */
-export function sidePanel(side: Side, paperId: number, f: QForm, redraw: () => void): TemplateResult | typeof nothing {
+export function sidePanel(app: App, side: Side, paperId: number, f: QForm & { image_media_id: number | null }, redraw: () => void): TemplateResult | typeof nothing {
   if (!side) return nothing;
   if (side === "source") {
     const t = SOURCE.get(paperId) ?? "";
@@ -35,11 +36,19 @@ export function sidePanel(side: Side, paperId: number, f: QForm, redraw: () => v
   }
   const b = f.bundle_id ? S.parts?.bundles.find((x) => x.id === f.bundle_id) : undefined;
   const picked = new Set(f.answer.split(",").map((x) => x.trim()));
+  // 문항 · 묶음에 붙인 그림도 응시 화면(exam/paper.ts)과 같은 자리에(그림 문항인데 미리 보기에 그림이 없었다). 보기 주소는 그림 칸과 같이 쓴다
+  const img = (id: number | null | undefined, alt: string) => {
+    if (!id) return nothing;
+    const url = S.urls.get(id);
+    if (!url) void needUrls(app, [id], redraw);
+    return url ? html`<img class="bk-pv-img" src=${url} alt=${alt}>` : html`<span class="note">그림 불러오는 중…</span>`;
+  };
   return html`<aside class="bk-side-panel bk-preview" aria-label="학생 화면 미리 보기" data-testid="diag-preview">
     <span class="note">학생 화면 미리 보기(정답 표시는 선생님만 보임)</span>
-    ${b ? html`<div class="bk-pv-pass">${b.title ? html`<b>${rich(b.title)}</b>` : nothing}${b.body_html ? html`<div class="bk-pv-text">${rich(b.body_html)}</div>` : nothing}</div>` : nothing}
+    ${b ? html`<div class="bk-pv-pass">${b.title ? html`<b>${rich(b.title)}</b>` : nothing}${b.body_html ? html`<div class="bk-pv-text">${rich(b.body_html)}</div>` : nothing}${img(b.image_media_id, "묶음 그림")}</div>` : nothing}
     ${f.passage_html ? html`<div class="bk-pv-pass"><div class="bk-pv-text">${rich(f.passage_html)}</div></div>` : nothing}
     <p class="bk-pv-ask">${rich(f.title_html)}</p>
+    ${img(f.image_media_id, "문항 그림")}
     ${f.qtype === "객관형" ? html`<ol class="bk-pv-choices">${f.choices.map((c, i) => html`<li><span class="bk-pv-mark">${mark(f.label_type, i)}</span><span>${rich(c)}</span>
       ${picked.has(String(i + 1)) ? html`<span class="chip ok">정답</span>` : nothing}</li>`)}</ol>`
     : html`<div class="bk-pv-blank">${f.section === "Writing" ? "학생이 여기에 글을 씁니다." : "학생이 여기에 답을 씁니다."}</div>`}

@@ -28,7 +28,7 @@ import { KIND_KO } from "./essayschools";
 
 interface Day { id: number; school_year: number; day_date: string; category: string; start_time: string; end_time: string; slot_minutes: number; breaks: string[]; interviewers: string[]; ver: number; times: string[] }
 interface Slot { id: number; day_id: number; slot_time: string; interviewer: string; student_id: string; round: number; ver: number }
-interface Stu { id: string; name: string; name_no: number; hidden: boolean; target_school: string; other_center?: boolean; /** 작업공간 A: 영재학교 · 과학고 지원학교가 둘 다 없음(두 탭 모두에 나옴) */ undecided?: boolean }
+interface Stu { id: string; name: string; name_no: number; hidden: boolean; target_school: string; /** 이름 · 번호가 같은 학생이 또 있을 때만: 현재 학교 · 센터 */ who?: string; other_center?: boolean; /** 작업공간 A: 영재학교 · 과학고 지원학교가 둘 다 없음(두 탭 모두에 나옴) */ undecided?: boolean }
 interface Resp { school_year: number; /** 서버가 돌려준 구분: 'gifted' 영재학교 · '' 과학고(작업공간 B 는 늘 '') */ kind: "" | "gifted"; days: Day[]; slots: Slot[]; students: Stu[]; schools: { school_name: string; actual_date: string; ver: number }[]; school_names: string[]; warnings: string[]; warn_cells: number[] }
 
 // loadingYear = 불러오는 중인 학년도("" = 없음) · seq = 요청 번호(학년도를 바꾸면 앞 요청을 기다리지 않고, 늦게 온 앞 응답은 버림 — 검수 Es150 과 같은 꼴)
@@ -62,6 +62,8 @@ async function load(app: App): Promise<void> {
   M.loadingYear = ""; app.redraw();
 }
 /** 저장 하나(칸·날짜·면접일): 서버가 답한 뒤에만 '저장됨'. 409 면 남의 값을 덮지 않고 새로 불러와 알린다. del = 삭제(막히면 저장할 것이 없으므로 '저장 안 됨'을 남기지 않음) */
+/** 지금 저장 중인 칸과 고른 학생(칸이 저장된 값에 묶여 있어, 끝날 때까지 고른 값을 보이게) */
+const SENT = { at: "", v: "" };
 async function run(app: App, fn: () => Promise<unknown>, ok: string, del = false): Promise<boolean> {
   M.busy = true; M.st = "saving"; M.msg = ""; app.redraw();
   try { await fn(); M.st = "saved"; M.msg = ok; return true; } catch (e) {
@@ -73,7 +75,7 @@ async function run(app: App, fn: () => Promise<unknown>, ok: string, del = false
 
 /** 센터가 정해진 계정은 다른 센터 학생이 든 칸을 비우거나 바꾸거나 함께 지울 수 없다(서버 mock_iv.ts 와 같은 글) */
 const OTHER_CENTER = "다른 센터 학생이 든 칸은 그 센터 담당 선생님만 바꿀 수 있습니다.";
-const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.other_center ? "(다른 센터 학생)" : `${label(s)}${s.hidden ? " (숨김)" : ""}`);
+const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.other_center ? "(다른 센터 학생)" : `${label(s)}${s.who ? ` (${s.who})` : ""}${s.hidden ? " (숨김)" : ""}`);
 
 export function mockMain(app: App): TemplateResult {
   if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답으로 가기" : "생기부 기반 질문으로 가기" } });
@@ -153,6 +155,7 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
   const cell = (t: string, who: string) => {
     if (x.breaks.includes(t)) return html`<td><span class="chip">휴식</span></td>`;
     const s = slotAt(t, who), cur = s ? byId.get(s.student_id) : undefined;
+    const at = `${x.id}|${t}|${who}`, on = SENT.at === at ? SENT.v : s?.student_id ?? ""; // 저장이 오가는 동안은 고른 학생
     const opts = cur && !pick.includes(cur) ? [cur, ...pick] : pick;
     const lab = (o: Stu) => `${stuName(o)}${o.undecided ? " · 학교 미정" : o.target_school ? ` · ${o.target_school}` : ""}`;
     const shown = s ? (cur ? lab(cur) : stuName(undefined)) : "빈 칸";
@@ -161,10 +164,11 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
     return html`<td style=${s && warn.has(s.id) ? "outline:2px solid var(--warn);outline-offset:-2px" : ""}>
       <span style="position:relative;display:inline-block;white-space:nowrap" title=${locked ? OTHER_CENTER : nothing}>
       <select class="sel" style="width:260px;text-align:center;text-align-last:center" title=${shown} aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 학생`} aria-description=${locked ? OTHER_CENTER : nothing} ?disabled=${M.busy || locked}
-        @change=${(e: Event) => void run(app, () => api("admMockSlotSave", { day_id: x.id, slot_time: t, interviewer: who, slot_id: s?.id ?? "", ver: s?.ver ?? 0, student_id: (e.target as HTMLSelectElement).value }), "칸을 저장했습니다.")}>
-        <option value="" ?selected=${!s}>빈 칸</option>
-        ${opts.map((o) => html`<option value=${o.id} ?selected=${s?.student_id === o.id}>${lab(o)}</option>`)}
-        ${s && !cur ? html`<option value=${s.student_id} selected>${stuName(undefined)}</option>` : nothing}</select>
+        @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; SENT.at = at; SENT.v = v; // 다시 그리기 전에 읽는다(그리면 칸이 저장된 값으로 돌아감)
+          void run(app, () => api("admMockSlotSave", { day_id: x.id, slot_time: t, interviewer: who, slot_id: s?.id ?? "", ver: s?.ver ?? 0, student_id: v }), "칸을 저장했습니다.").finally(() => { SENT.at = ""; app.redraw(); }); }}>
+        <option value="" .selected=${live(!on)}>빈 칸</option>
+        ${opts.map((o) => html`<option value=${o.id} .selected=${live(on === o.id)}>${lab(o)}</option>`)}
+        ${s && !cur ? html`<option value=${s.student_id} .selected=${live(on === s.student_id)}>${stuName(undefined)}</option>` : nothing}</select>
       ${s ? html`<span class=${s.round === 2 ? "chip info" : "chip"} style="position:absolute;left:calc(100% + 4px);top:50%;transform:translateY(-50%)">${s.round}차</span>` : nothing}</span>
       ${locked ? html`<div class="note" style="max-width:260px;white-space:normal">${OTHER_CENTER}</div>` : nothing}</td>`;
   };

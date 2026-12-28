@@ -307,7 +307,7 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
   await clean(page, "생기부 목록");
   await shot(page, "생기부_목록");
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), press(row(page, who).getByRole("button", { name: "생기부 올리기" }))]);
-  await fc.setFiles({ name: "가상에이.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상 에이 생기부 ${who}`) });
+  await fc.setFiles({ name: "가상에이.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상 에이 생기부 ${who} ${SCH}`) });
   const up = page.getByRole("dialog", { name: `${who} 생기부 올리기` });
   await pick(up.getByLabel("반영 학기"), "ALL");
   // 편집 선생님: [올리기]만(진단은 관리 권한 — upload.ts). [올리고 진단하기]는 보이지 않아야 함

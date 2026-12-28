@@ -108,7 +108,7 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
 
   // 2. 생기부 올리기(반영 학기 3-1) → 진단(가짜 AI)
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), press(row(page, A.name).getByRole("button", { name: "생기부 올리기" }))]);
-  await fc.setFiles({ name: "가상걸음.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상 걸음 생기부 ${A.name}`) });
+  await fc.setFiles({ name: "가상걸음.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 가상 걸음 생기부 ${A.name} ${A.school}`) });
   const up = page.getByRole("dialog", { name: `${A.name} 생기부 올리기` });
   await pick(up.getByLabel("반영 학기"), "ALL");
   await shot(page, "A_생기부올리기창");
@@ -222,7 +222,7 @@ test("작업공간 B: 학생 고르기 → 생기부 올리기·진단 → 자�
   const up = page.getByRole("dialog", { name: `${B.name} 생기부 올리기` });
   await expect(up).toBeVisible();
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), press(up.getByRole("button", { name: "PDF 고르기" }))]);
-  await fc.setFiles({ name: "가상걸음B.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${B.name} ` + "가상 걸음 B 생기부 세특·창체·행특 글. ".repeat(8)) }); // 진단은 바꾼 글자가 100자 이상이어야 함(FO_MIN_TEXT)
+  await fc.setFiles({ name: "가상걸음B.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${B.name} ${B.school} ` + "가상 걸음 B 생기부 세특·창체·행특 글. ".repeat(8)) }); // 진단은 바꾼 글자가 100자 이상이어야 함(FO_MIN_TEXT)
   await shot(page, "B_생기부올리기창");
   await press(up.getByRole("button", { name: "올리기", exact: true }));
   await expect(up).toHaveCount(0, { timeout: 30_000 });

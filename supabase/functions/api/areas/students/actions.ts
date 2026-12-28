@@ -13,7 +13,7 @@ import { phoneIn, schoolName } from "../../lib/contact.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 import { admInfoAllowed, admInfoForNew, admInfoOf } from "../../lib/admission_info.ts";
 import { type BulkResult, NEW_AREAS, newStudentAccess } from "../../lib/new_student.ts";
-import { admRegScope, mustRegCenter, newRegScope } from "../../lib/student_adm_reg.ts";
+import { admRegScope, mustRegCenter, newRegScope, regPickRows } from "../../lib/student_adm_reg.ts";
 import { enrollHistory, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { expireLinks, lockLink } from "../../lib/admission_link.ts";
 import { loadOne } from "../../lib/student_one.ts";
@@ -167,9 +167,11 @@ export async function studentRows(tx: Tx, ws: string, cids: number[] | null, all
 
 export default [
   defineAction({
-    name: "studentList", who: { area: "students", need: "viewer" },
-    run: async ({ tx, ws, access, body }) => {
-      const { rows, ym } = await studentRows(tx, ws, access!.center_ids, body.include_archived === true);
+    name: "studentList", who: { area: ["students", "admission"], need: "viewer" },
+    run: async ({ tx, ws, body, me }) => {
+      if (body.via === "admission") return { ok: true, counts: null, rows: await regPickRows(tx, me, ws) }; // 입시 [+ 학생 등록] 창의 '이미 있는 학생'. 아래 명단은 전과 같이 학생 권한으로만
+      const access = await areaOpen(tx, me, ws, "students") ?? fail("이 작업을 할 권한이 없습니다.", 403, "forbidden");
+      const { rows, ym } = await studentRows(tx, ws, access.center_ids, body.include_archived === true);
       if (!usesTracks(ws)) return { ok: true, rows: rows.map((r) => ({ ...r, years: ym.get(String(r.id)) ?? {} })), counts: null };
       // 구분: 학생마다 지금 구분 목록(tracks)과 끝낸 영재학교·과학고 학년도(past_years). 건수는 보관하지 않은 학생만 센다.
       const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
@@ -278,7 +280,7 @@ export default [
         const y = Number(body.school_year);
         if (!Number.isInteger(y) || y < 2000 || y > 2100) fail("입시 학년도를 확인하세요(예: 2028).");
       }
-      const scope = sci ? await newRegScope(tx, me, ws, st) : undefined; // 새 학생은 입시 입력만으로, 이미 있는 학생은 아래에서 학생 입력도 봄
+      const scope = sci ? await newRegScope(tx, me, ws, st) : undefined; // 새 학생도 이미 있는 학생도 입시 입력만으로(맡은 센터 안)
       const isRow = (r: unknown): r is Record<string, unknown> => !!r && typeof r === "object" && !Array.isArray(r);
       const admAcc = rows.some((r) => isRow(r) && r.adm != null) ? await areaOpen(tx, me, ws, "admission", "editor") : null; // 입시 칸(row.adm: 지원학교·참고용, B 는 + 담당·학급 — 대조표 118·142)은 입시 영역 고치기(입력) 권한으로. 없으면 그 칸을 보낸 줄 전체가 까닭과 함께 실패
       // 같은 이름 잠금(sameStudent 와 같은 열쇠)을 줄을 돌기 전에 '정렬한 순서'로 모두 잡는다. 줄 순서대로 잡으면 두 사람이 같은 이름들을 반대 순서로 동시에 보낼 때 서로 물려(교착) 한쪽이 서버 오류가 났다(검수 Tz4K 2-2). 잡은 뒤 sameStudent 가 같은 잠금을 다시 잡아도 바로 통과한다.
@@ -304,8 +306,7 @@ export default [
               const c: Ctx = { tx: sp as unknown as Tx, ws, access: make, me };
               const info = admInfoOf(ws, r.adm), adm = info && admInfoAllowed(admAcc, sci); // 학생을 만들기 전에 거절(줄 전체 실패)
               const existing = str(r.existing_id, 40);
-              if (existing && sci && !st) fail("이미 명부에 있는 학생을 입시에 등록하려면 학생 입력 권한이 필요합니다. 관리자에게 요청하세요.", 403, "forbidden");
-              const id = existing ? String((await loadOne(c.tx, ws, existing, sci ? st! : make)).id) : (await newStudent(c, r, from)).id;
+              const id = existing ? String((await loadOne(c.tx, ws, existing, make)).id) : (await newStudent(c, r, from)).id;
               let reg = false;
               if (sci) {
                 // 이미 그 학년도 등록 줄이 있으면(관리 중·끝냄) 그대로 둔다 — 끝낸 등록을 다시 관리하려면 학생 화면에서

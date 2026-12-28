@@ -73,8 +73,8 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
     await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
   }
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at, via_bulk)
-       values ('${S.C}', 'B', '${S.C}/1_B_cccc.pdf', '[생기부] 가상다 가상중 2학년 1학기까지.pdf', 812345, '가상 생기부 글자 가상다', now(), 'bk-ed@test.kr', now() - interval '2 hours', true),
-              ('${S.D}', 'C', '${S.D}/2_C_dddd.pdf', '[생기부] 가상라 2학년 2학기까지.pdf', 912345, '가상 생기부 글자 가상라', now(), 'bk-ed@test.kr', now() - interval '1 hours', true)`);
+       values ('${S.C}', 'B', '${S.C}/1_B_cccc.pdf', '[생기부] 가상다 가상중 2학년 1학기까지.pdf', 812345, '가상 생기부 글자 가상다 가상중', now(), 'bk-ed@test.kr', now() - interval '2 hours', true),
+              ('${S.D}', 'C', '${S.D}/2_C_dddd.pdf', '[생기부] 가상라 2학년 2학기까지.pdf', 912345, '가상 생기부 글자 가상라 가상중', now(), 'bk-ed@test.kr', now() - interval '1 hours', true)`);
   const p = (await call(request, "admPending")).items as J[];
   S.rfC = p.find((x) => x.student_id === S.C).record_file_id; S.rfD = p.find((x) => x.student_id === S.D).record_file_id;
 });
@@ -451,7 +451,7 @@ test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연�
   const [dl] = await Promise.all([page.waitForEvent("download"), d.getByRole("button", { name: "내려받기" }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^입시_백업_\d{8}\.xlsx$/);
   const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path())));
-  expect(sheets.map((s) => s.name)).toEqual(["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "생기부 파일", "진단", "자소서 문항 설정"]);
+  expect(sheets.map((s) => s.name)).toEqual(["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "모의면접 일정", "생기부 파일", "진단", "자소서 문항 설정"]);
   expect(sheets[0].rows[0]).not.toContain("연락처");
   expect(sheets[0].rows.length, "학생 줄").toBeGreaterThan(1);
   // 칸 너비(공용 xlsx.ts): 가장 넓은 값에 맞춰 8 ~ 50. 압축하지 않는 zip 이라 첫 <cols> 가 첫 시트(학생) 것

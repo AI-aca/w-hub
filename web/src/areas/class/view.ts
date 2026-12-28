@@ -10,7 +10,7 @@ import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, screenNav, sideFolded } from "../../shell/layout";
 import { areaName, deniedMain, unknownScreen } from "../../shell/denied";
-import { loadMeta, loadRoster, loadTerm, reset, S, terms } from "./state";
+import { areaOn, loadMeta, loadRoster, loadTerm, reset, S, terms } from "./state";
 import { classCond, classTop, EVC, metaFail, pickTerm, setupHref } from "./cond";
 import { calendarMain, overviewMain } from "./overview";
 import { INNER, innerTabs } from "./inner";
@@ -47,10 +47,10 @@ const SCREENS: { key: string; label: string; group: string; icon: string; area: 
   { key: "setup", label: "실전특강 설정", group: "", icon: "gear", area: "class", need: "admin", inner: "settings" },
 ];
 const NEED_KO: Record<Need, string> = { viewer: "보기", editor: "입력", admin: "관리" };
-const innerOk = (app: App, g: keyof typeof INNER) => INNER[g].filter((t) => can(app, t.area, t.need));
+const innerOk = (app: App, g: keyof typeof INNER) => INNER[g].filter((t) => areaOn(app, t.area, t.need));
 /** 볼 수 있는 화면 목록(안쪽 탭 묶음은 볼 수 있는 첫 탭을 주소 키로) */
 const screensFor = (app: App) => SCREENS.flatMap((s) => {
-  if (!s.inner) return can(app, s.area, s.need) ? [s] : [];
+  if (!s.inner) return areaOn(app, s.area, s.need) ? [s] : [];
   const ok = innerOk(app, s.inner);
   return ok.length ? [{ ...s, key: ok[0].key }] : [];
 });
@@ -61,7 +61,7 @@ const navKey = (app: App, screen0: string): string => {
   return screen;
 };
 /** 이 사람이 열 수 있는 주소 키(왼쪽 화면 + 안쪽 탭 전부) */
-const openable = (app: App): string[] => [...SCREENS.filter((s) => !s.inner && can(app, s.area, s.need)).map((s) => s.key), ...(can(app, "class", "viewer") ? ["science"] : []),
+const openable = (app: App): string[] => [...SCREENS.filter((s) => !s.inner && areaOn(app, s.area, s.need)).map((s) => s.key), ...(areaOn(app, "class") ? ["science"] : []),
   ...(Object.keys(INNER) as (keyof typeof INNER)[]).flatMap((g) => innerOk(app, g).map((t) => t.key))];
 
 export function classView(app: App): View {
@@ -126,7 +126,9 @@ export function classView(app: App): View {
     const back = first ? { href: href(app.ws, "class", String(term.id), first.key), label: `‘${first.label}’ 화면으로 가기` } : { href: href(app.ws, "home"), label: "홈으로 가기" };
     // 없는 화면 판정·안내는 모든 메뉴가 shell/denied.ts unknownScreen 하나로(미리 훑기 ②)
     const allKeys = [...SCREENS.filter((s) => !s.inner).map((s) => s.key), ...Object.values(INNER).flat().map((t) => t.key)];
-    main = deny === "perm" && known
+    main = deny === "perm" && known && can(app, known.area, known.need)
+      ? deniedMain({ kind: "soon", msg: `‘${areaName(app, known.area) ?? "수업"}’ 영역이 닫혀 있어 ‘${known.label}’ 화면을 열 수 없습니다. 원장님이 관리의 [영역 열기·닫기]에서 열 수 있습니다.`, go: back })
+      : deny === "perm" && known
       ? deniedMain({ kind: "perm", msg: `‘${known.label}’ 화면은 ‘${areaName(app, known.area) ?? (known.area === "class" ? "수업" : "성적·실전특강")}’ ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`, go: back })
       : unknownScreen("실전특강", want, allKeys, back) ?? html``;
     return { side: sideNav(app, ""), main };

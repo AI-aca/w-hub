@@ -24,11 +24,11 @@ import { type Field, lockStudents, putRecord, recVal } from "../../lib/weekly_ce
 import { rosterWrite } from "./roster.ts";
 import { currWrite } from "./plan.ts";
 
-const SW: Target[] = ["record", "rules", "mock_max", "cut", "hope", "report"];
+const SW: Target[] = ["record", "rules", "mock_max", "cut", "hope", "report", "carried"];
 const SCREEN: Record<string, Target[]> = {
   input: ["record"], timetable: ["slot", "slot_cell", "session", "session_cell"], plan: ["week", "curr"], roster: ["roster"],
-  setup: ["course", "term", "subject", "class"], rules: ["rules", "mock_max", "cut"], dash: ["cut", "hope"], report: ["report"],
-  student: ["record", "roster", "hope", "report"],
+  setup: ["course", "term", "subject", "class"], rules: ["rules", "mock_max", "cut"], dash: ["cut", "hope", "carried"], report: ["report"],
+  student: ["record", "roster", "hope", "report", "carried"],
 };
 const ALL = Object.keys(TARGET_KO) as Target[];
 /** 모의고사 빼기 · 다시 넣기(core.audit_log — 빼기 줄은 change_log 대상이 아니라 migration 없이 변경 기록에서 읽는다, 총괄 결정 12-22): 이 화면들과 화면을 안 고른 조회에서. 보기만 */

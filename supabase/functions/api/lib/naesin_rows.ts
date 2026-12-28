@@ -2,7 +2,7 @@
 // 원본(53번 C-11~C-13, 서버 resultAdd·resultCell·resultDelete·resultUndo)과 같은 일을 하되 입력자는 로그인 계정(D-02), 학생은 명부(D-03).
 // 잠금 순서(모든 쓰기 같음, 4-B 검수 15-9 #3): 시험 줄(for no key update) → 응시 줄(for update) → 변경 번호(assessments.rev, 같은 시험 줄).
 import type { Tx } from "./db.ts";
-import { fail, str } from "./util.ts";
+import { fail, str, strIn } from "./util.ts";
 import { GRADES, scoreBad, STATUSES } from "./naesin_calc.ts";
 
 /** 0014 칸(assess.attempts.deleted_at)이 있는지. 서버가 0014 보다 먼저 나가도 지금 화면(학생 탭·학교 저장)이 멈추지 않게 확인한다.
@@ -25,7 +25,9 @@ export const FIELD_KO: Record<Field, string> = {
 export const isField = (v: unknown): v is Field => (FIELDS as readonly string[]).includes(String(v));
 /** 붙여넣기로 바꿀 수 있는 칸(학교·학년·이름은 명부·학교 목록에서 골라야 해서 빼고, 줄 추가도 하지 않는다) */
 export const PASTE_FIELDS: Field[] = ["score", "status", "detail_subject", "achievement", "rank_grade", "teacher_name", "memo"];
-const TEXT_MAX: Partial<Record<Field, number>> = { detail_subject: 20, achievement: 10, rank_grade: 10, teacher_name: 40, memo: 500 };
+/** 글 칸 한도(DB 표의 한도와 같음). 넘으면 자르지 않고 거절한다 — 비고 560자가 알림 없이 500자로 잘려 저장되던 것(틀84) */
+export const TEXT_MAX: Partial<Record<Field, number>> = { detail_subject: 20, achievement: 10, rank_grade: 10, teacher_name: 40, memo: 500 };
+const TEXT_WHAT: Partial<Record<Field, string>> = { detail_subject: "상세 과목은", achievement: "성취도는", rank_grade: "등급은", teacher_name: "담당자는", memo: "비고는" };
 
 export interface NRow {
   id: number; school_id: number; school_name: string; level: string; grade_at: string; student_id: string | null; name: string; name_no: number;
@@ -101,8 +103,8 @@ export function cleanValue(f: Field, v: unknown): string | number | null {
     if (!(STATUSES as readonly string[]).includes(s)) fail("상태는 정상·미응시·특강신청·휴회·기타 중에서 고르세요.");
     return s;
   }
-  if (f === "teacher_name") return str(v, 200).replace(/\s+/g, "").slice(0, TEXT_MAX.teacher_name); // 원본: 담당자·이름·학교는 공백을 지움
-  return str(v, TEXT_MAX[f] ?? 40);
+  const t = f === "teacher_name" ? str(v, Infinity).replace(/\s+/g, "") : v; // 원본: 담당자·이름·학교는 공백을 지움
+  return strIn(t, TEXT_MAX[f] ?? 40, TEXT_WHAT[f] ?? "이 칸은");
 }
 
 export interface School { id: number; name: string; level: string }

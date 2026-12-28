@@ -1,0 +1,112 @@
+// 실전특강 › 학생 리포트: 저장이 끝나기 전에 화면을 열거나 옮겨도, 저장이 끝나면 새 값이 보인다(보기 창 틀73 · 발송 기록 틀76). 자료는 모두 가상.
+//   사진은 확인 앞에서 찍는다 — 같은 시험을 고치기 전 코드로 돌리면 고치기 전 모습이 남는다.
+import { expect as baseExpect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { apiCall, type J, openAs, token } from "./daily_kit";
+import { resetDb } from "./fixtures";
+import { seedTermMock } from "./term_mock_seed";
+import { API } from "./urls";
+
+const expect = baseExpect.configure({ timeout: 45_000 });
+const S: J = {};
+const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
+const url = (scr: string) => `/#/weiz/class/${S.term}/${scr}`;
+const ONE = "가상걷기일";
+
+test.beforeEach(({ page }) => { test.setTimeout(300_000); page.setDefaultTimeout(45_000); });
+test.beforeAll(async ({ request }) => {
+  test.setTimeout(240_000);
+  resetDb();
+  S.owner = await token(request, "owner@test.kr", "원장");
+  await call(request, "classSetup", { kind: "course", name: "가상 늦은 저장" });
+  S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "[시험] 늦은 저장", starts_on: "2026-03-01", ends_on: "2026-06-30" });
+  await call(request, "classSetup", { kind: "class", course_id: S.course, name: "가상평가반" });
+  await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "가상대수", category: "수학" });
+  const m = await call(request, "classMeta");
+  S.term = m.terms[0].id; S.cls = m.classes[0].id; S.sub = m.subjects[0].id;
+  const id: J = {};
+  for (const n of [ONE, "가상걷기이"]) {
+    id[n] = (await call(request, "studentSave", { name: n })).id;
+    await call(request, "rosterAdd", { course_id: S.course, student_ids: [id[n]] });
+    const r = ((await call(request, "rosterList", { course_id: S.course })).rows as J[]).find((x) => x.student_id === id[n])!;
+    await call(request, "rosterSave", { course_id: S.course, student_id: id[n], ver: r.ver, class_id: S.cls });
+  }
+  for (const [i, d] of ["2026-03-07", "2026-03-14", "2026-03-21"].entries()) await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2098, round: i + 1, date: d, mathMax: 40, sciMax: 30,
+    rows: [{ student_id: id[ONE], m: 36, s: 27 }, { student_id: id["가상걷기이"], m: 18, s: 12 }] });
+  const t = await call(request, "sessionSave", { term_id: S.term, on_date: "2026-03-18", start_t: "10:00", end_t: "12:00", week_label: "가상 2주", cells: [{ class_id: S.cls, subject_id: S.sub, staff_id: null, note: "" }] });
+  const s = (t.sessions as J[]).find((x) => x.on_date === "2026-03-18")!;
+  S.week = ((await call(request, "classTerm", { term_id: S.term })).weeks as J[]).find((w) => w.label === "가상 2주")!.id;
+  for (const [n, v] of [[ONE, 90], ["가상걷기이", 40]] as const) await call(request, "recordSave", { session_id: s.id, class_id: S.cls, student_id: id[n], field: "test", value: v });
+});
+
+const shot = async (page: Page, n: string) => {
+  for (const w of [1280, 1707]) {
+    await page.setViewportSize({ width: w, height: 897 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `test-results/shots/report_late/${n}_${w}.png` });
+  }
+};
+/** 그 저장을 서버에 가기 전에 붙잡아 둔다(놓기 전에 읽은 자료에는 앞 값). held = 붙잡은 수 · free() = 놓고 답이 올 때까지 */
+async function hold(page: Page, action: string): Promise<{ held: () => number; free: () => Promise<void> }> {
+  let go = () => {}, n = 0;
+  const gate = new Promise<void>((ok) => { go = ok; }), is = (d: string | null) => (d ?? "").includes(`"action":"${action}"`);
+  await page.route(API, async (r) => { if (is(r.request().postData())) { n++; await gate; } await r.fallback(); });
+  return { held: () => n, free: async () => { const done = page.waitForResponse((r) => r.url() === API && is(r.request().postData())); go(); await done; } };
+}
+/** 새로 고치지 않고 주소만 옮김 */
+const move = (page: Page, scr: string) => page.evaluate((h) => { location.hash = h; }, url(scr).slice(2));
+const memo = (page: Page) => page.getByLabel(`${ONE} 메모`, { exact: true });
+
+test("73 점수 저장이 끝나기 전에 연 리포트 보기 창: 저장이 끝나면 창을 닫지 않아도 새 점수", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await openAs(page, "owner@test.kr", url(`week/now/${S.cls}/${S.sub}/${S.week}`), 45_000);
+  const cell = page.locator(`main [data-f="test"][aria-label^="${ONE} "]`).first();
+  await expect(cell).toHaveValue("90");
+  const h = await hold(page, "recordSave");
+  await cell.fill("50"); await cell.press("Tab");
+  await expect.poll(h.held).toBe(1);
+  await move(page, `report/${S.cls}/1`);
+  await page.getByRole("button", { name: ONE, exact: true }).click();
+  const v = page.getByRole("dialog", { name: "학생 리포트" }), habit = v.locator(".pv-pages table.rp-t", { hasText: "출결 점수" });
+  await expect(habit).toContainText("90.0");
+  await h.free();
+  await expect(habit).toContainText("50.0", { timeout: 10_000 }).catch(() => {}); // 고치기 전에는 끝까지 앞 점수 — 사진은 그때 모습
+  await habit.scrollIntoViewIfNeeded();
+  await shot(page, "73_저장끝난뒤_보기창");
+  await expect(habit).toContainText("50.0");
+  await expect(habit).not.toContainText("90.0");
+});
+
+test("76 메모 저장이 끝나기 전에 [리포트]에 갔다 온 발송 기록: 저장이 끝나면 쓴 메모가 보임", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await openAs(page, "owner@test.kr", url(`reportsend/${S.cls}/1`), 45_000);
+  const h = await hold(page, "sendSave");
+  await memo(page).fill("가상 전화함"); await memo(page).press("Tab");
+  await expect.poll(h.held).toBe(1);
+  await page.getByRole("tab", { name: "리포트", exact: true }).click();
+  await expect(page.getByRole("button", { name: ONE, exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "발송 기록", exact: true }).click();
+  await expect(memo(page)).toBeVisible();
+  await expect(page.locator(".loading")).toHaveCount(0);
+  await h.free();
+  await expect(memo(page)).toHaveValue("가상 전화함", { timeout: 10_000 }).catch(() => {});
+  await shot(page, "76_1_메모");
+  await expect(memo(page)).toHaveValue("가상 전화함");
+  await page.reload();
+  await expect(memo(page)).toHaveValue("가상 전화함");
+});
+
+test("76 안내 문구 틀 저장이 끝나기 전에 연 발송 기록: 저장이 끝나면 새 틀로 채워짐", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await openAs(page, "owner@test.kr", url("setup"), 45_000);
+  const h = await hold(page, "guideTextSave"), box = page.getByTestId("guide-texts").getByLabel("과정 틀", { exact: true });
+  await box.fill("가상 새 틀 {이름}"); await box.press("Tab");
+  await expect.poll(h.held).toBe(1);
+  await move(page, `reportsend/${S.cls}/1`);
+  const guide = page.getByLabel(`${ONE} 안내 문구`, { exact: true });
+  await expect(guide).toHaveValue(/^안녕하세요/);
+  await h.free();
+  await expect(guide).toHaveValue(`가상 새 틀 ${ONE}`, { timeout: 10_000 }).catch(() => {});
+  await shot(page, "76_2_안내틀");
+  await expect(guide).toHaveValue(`가상 새 틀 ${ONE}`);
+});

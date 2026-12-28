@@ -22,13 +22,14 @@ import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { classes, S, today } from "./state";
-import { classCond, EVC, setupGo, termGo } from "./cond";
+import { classes, dupName, S, today } from "./state";
+import { classCond, condRow, EVC, evalOn, evalOnPick, onBody, setupGo, termGo } from "./cond";
 import { actWord, type EvResp, type EvRow, f1, noRec, partTag, PT_DEF, pvClass, schoolLabel, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, saveView } from "./log";
 import { mockFromScores } from "./mockread";
+import { carriedTable } from "./carried";
 import { mockHow, mockSkipTable } from "./mockskip";
 import { EV } from "../../shared/core/class_words";
 import { MOCK_MEAN } from "../../shared/core/mock_mean";
@@ -52,7 +53,7 @@ async function load(app: App, key: string, classId: number): Promise<void> {
   const same = D.key === key;
   const my = ++D.seq;
   D.key = key; D.dirty = weeklyDirty.n; if (!same) D.data = null; D.err = "";
-  try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: classId }); if (D.seq !== my) return; D.data = d; }
+  try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: classId, ...onBody() }); if (D.seq !== my) return; D.data = { ...d, rows: d.rows.map((r) => ({ ...r, name: dupName(r) })) }; }
   catch (e) { if (D.seq !== my) return; D.err = errMsg(e); }
   app.redraw();
 }
@@ -62,7 +63,7 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   const k = cls.find((c) => c.id === Number(cPart)) ?? cls.find((c) => c.id === EVC.cls) ?? cls[0];
   if (!k) return html`${head({ cond: classCond(app), title: "평가" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   EVC.cls = k.id;
-  const key = `${S.termId}:${k.id}`;
+  const key = `${S.termId}:${k.id}:${evalOn()}`;
   if (cameBack(SEEN) || D.key !== key || D.dirty !== weeklyDirty.n) void load(app, key, k.id);
   const to = (c: number, s = "") => go(app.ws, "class", String(S.termId), "dash", String(c), ...(s ? [s] : []));
   const base = href(app.ws, "class", String(S.termId), "dash", String(k.id));
@@ -77,8 +78,8 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
     else if (d && !D.err && sPart && !found) { replaceHash(base); toast("이 반 평가 명단에 없는 학생입니다(성적이 아직 없으면 보이지 않습니다).", "bad"); }
     sheetSync();
   });
-  return html`${head({ cond: classCond(app, { summary: k.name, lead: evalTabs(app, "dash"), body: cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => to(Number((e.target as HTMLSelectElement).value))}>
-    ${cls.map((c) => html`<option value=${String(c.id)} .selected=${live(c.id === k.id)}>${c.name}</option>`)}</select>`, "반") }), title: "평가", save: saveView(app, "dash"),
+  return html`${head({ cond: classCond(app, { summary: k.name, lead: evalTabs(app, "dash"), body: condRow(html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => to(Number((e.target as HTMLSelectElement).value))}>
+    ${cls.map((c) => html`<option value=${String(c.id)} .selected=${live(c.id === k.id)}>${c.name}</option>`)}</select>`, "반")}${evalOnPick(app)}`) }), title: "평가", save: saveView(app, "dash"),
     // 엑셀로 내보내기(옛 평가 대시보드 단추 — 총괄 항목 175): 이 반 명단(화면 정렬 차례 그대로). 학생 이름 · 점수가 든 파일이라 주간 기록 백업과 같게 관리 권한만
     actions: html`${d && can(app, "scores_weekly", "admin") && d.rows.some((r) => r.final != null) ? html`<button class="btn" @click=${() => exportDash(d, k.name)}>엑셀로 내보내기</button>` : nothing}${classLogButton(app, "dash", reload)}` })}
   <div class="content">${D.err ? failHere(D.err, reload) : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, k.name, SH.sid, (s, el) => { SH.pushed = true; SH.from = el ?? null; to(k.id, s); }, subj, () => app.redraw(), String(k.id), reload)}</div>`;
@@ -280,6 +281,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
       <tbody>${subs.map((s) => { const c = r.comp[s.id], a = st.sub[s.id]; return html`<tr><td class="l">${s.name}</td>
         ${items.map(([f]) => { const v = c[f] as number | null; return html`<td class="num" style=${v != null && v < 60 ? "color:var(--bad)" : ""}>${f1(v)}</td>`; })}
         <td class="num">${c.nt ? html`<b style="color:var(--warn)">${c.nt}회 (−${f1(c.ded)})</b>` : "0"}</td><td class="num"><b>${f1(c.total)}</b></td><td class="num">${a != null ? sg(c.total - a) : ""}</td></tr>`; })}</tbody></table></div>
+    ${carriedTable(app, d, r)}
     <h4>노트정리 미흡 (주차별)</h4>
     <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>구분</th>${weeks.map((w) => html`<th class="c">${w.label}</th>`)}<th class="c">합계</th></tr></thead>
       <tbody>${([["수학 오답노트", r.ntBy.m, r.ntM], ["과학 이론노트", r.ntBy.s, r.ntS]] as [string, Record<string, number>, number][]).map(([l, o, t]) => html`<tr><td class="l"><b>${l}</b></td>

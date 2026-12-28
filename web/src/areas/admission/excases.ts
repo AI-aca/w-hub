@@ -73,7 +73,7 @@ function watch(app: App): void {
 const who = (r: { name: string; name_no: number | null }) => (r.name ? label({ name: r.name, name_no: r.name_no ?? 0 }) : "");
 /** 등록 전 줄의 상태(원장님 12-22 13번): 쓸 생기부가 있으면 채우기 대상, 파일은 있는데 글이 짧으면 다시 올리기, 파일이 없을 때만 생기부 없음.
  *  has_file 은 서버가 새로 주는 값 — 서버 함수가 바뀌기 전(값 없음)에는 옛 글 그대로 */
-const waitState = (w: CWait) => (w.has_record ? "채우기 대상" : w.name_ask ? "생기부 이름 확인 필요" : w.has_file ? "생기부 글이 짧음(다시 올리기)" : "생기부 없음");
+const waitState = (w: CWait) => (w.has_record ? "채우기 대상" : w.name_ask ? "생기부 이름 · 학교 확인 필요" : w.has_file ? "생기부 글이 짧음(다시 올리기)" : "생기부 없음");
 function stateOf(f: CFile): string {
   if (f.status !== "active") return f.source === "auto" ? "보관(합격 취소)" : "숨김";
   if (f.job_id) return f.job_kind === "ex_parse" ? "글자로 바꾸는 중" : "뽑는 중";
@@ -154,7 +154,7 @@ export function exCasesMain(app: App): TemplateResult {
   const setChip = (k: string) => { C.chip = k; app.redraw(); };
   const cond = d ? condBar(app, { summary: [`등록 방식 ${C.src ? SRC_KO[C.src] : "전체"}`, q ? `검색: ${q}` : "", chips.find((c) => c.key === C.chip)?.label ?? ""].filter(Boolean).join(" · "), center: centerPick({ name: "전체 센터" }),
     first: cf(html`<select class="sel" aria-label="등록 방식" @change=${(e: Event) => { C.src = (e.target as HTMLSelectElement).value as "" | Src; app.redraw(); }}>
-      <option value="" ?selected=${!C.src}>전체</option>${(["legacy", "auto", "manual"] as Src[]).filter((s) => s !== "manual" || n("manual")).map((s) => html`<option value=${s} ?selected=${C.src === s}>${SRC_KO[s]}</option>`)}</select>`, "등록 방식"),
+      <option value="" .selected=${live(!C.src)}>전체</option>${(["legacy", "auto", "manual"] as Src[]).filter((s) => s !== "manual" || n("manual")).map((s) => html`<option value=${s} .selected=${live(C.src === s)}>${SRC_KO[s]}</option>`)}</select>`, "등록 방식"),
     body: html`${cf(html`<input class="sel" type="search" aria-label="학생 검색" placeholder="학생 이름 검색" .value=${live(C.q)} @input=${(e: Event) => { C.q = (e.target as HTMLInputElement).value; app.redraw(); }}>`)}${qchips(base, chips, C.chip, setChip)}` }) : undefined;
   const body = C.err ? failHere(C.err, () => { C.err = ""; void load(app); }) : !d ? html`<div class="loading" role="status">불러오는 중…</div>` : html`
     ${aiWhy(app, off, "AI 키가 아직 없어 문장 뽑기를 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}

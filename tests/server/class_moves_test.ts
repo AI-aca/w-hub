@@ -356,4 +356,21 @@ Deno.test({ name: "같이 쓰기: 담임 돌려 맡기 적용 둘이 같은 순�
   });
 }});
 
+Deno.test({ name: "휴회 → 그만둠 → 다시 수강: 열린 휴회가 오늘 복귀로 닫혀 날짜로 보는 화면도 수강 중(휴회가 없던 학생은 줄을 남기지 않음)", ...opts, fn: async () => {
+  const st = async (name: string) => { const id = ok200(await W("owner", "studentSave", { name })).id as string; ok200(await W("owner", "rosterAdd", { course_id: I.course, student_ids: [id] })); return id; };
+  const put = async (sid: string, value: string) => ok200(await W("owner", "rosterSave", { course_id: I.course, student_id: sid, field: "status", value }));
+  const a = await st("가상다시"), b = await st("가상그냥");
+  ok200(await pause("owner", a, { on_date: today, paused: true }));
+  eq((await enr(a)).status, "paused");
+  for (const s of [a, b]) { await put(s, "left"); await put(s, "active"); }
+  eq((await enr(a)).status, "active");
+  eq((await moves(a)).map((m) => [m[0], m[3]]), [[today, "휴회"], [today, "복귀"]]);
+  eq(await moves(b), []);
+  const h = ok200(await W("owner", "classHistory", { course_id: I.course, student_id: a }));
+  eq([h.status, h.periods.map((p: J) => p.end)], ["active", [today]]);
+  // 한 번 더 그만두고 다시 수강해도 줄이 더 쌓이지 않음
+  await put(a, "left"); await put(a, "active");
+  eq((await moves(a)).length, 2);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

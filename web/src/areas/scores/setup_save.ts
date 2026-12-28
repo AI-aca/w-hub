@@ -10,6 +10,7 @@ import { sendKeys } from "../../shared/core/resend";
 import { cellQueue, type Held, mySaves, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { calm, cursorIn, cursorTo, idleSave } from "../../shared/ui/row_carry";
+import { keptAny, keptDetail, keptTexts, toBadCell } from "../../shared/ui/kept_text";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -17,6 +18,9 @@ import { askCell } from "../../shared/ui/conflict";
 import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 
 export const SD = drafts();
+/** 서버가 받지 않은 글(시험 이름 · 메모 · 영역 이름 · 커트라인 이름) */
+export const SK = keptTexts("mock");
+const isText = (field: string) => field === "title" || field === "memo" || field === "name" || field.startsWith("areas.");
 const UI = { pend: 0, saved: "", failed: false };
 const hm = () => new Date().toTimeString().slice(0, 5);
 /** 저장 중인 칸(td.inp.saving) */
@@ -107,7 +111,7 @@ const RQ = cellQueue<Q>({
     SD.saved(q.key, q.raw);
     return r.value;
   },
-  dropped: (q) => { SD.drop(q.key); if (q.field === "in_mock_total" && M.id === q.exam) void loadSheet(q.app, M.id, true); },
+  dropped: (q, e) => { SD.drop(q.key, isText(q.field) && SK.keep(q, e) ? q.raw : undefined); if (q.field === "in_mock_total" && M.id === q.exam) void loadSheet(q.app, M.id, true); },
   skipped: (q) => SD.saved(q.key, q.raw),
   quiet: (e) => e instanceof SetConflict || e instanceof OverMax,
   failed: async (q, e) => {
@@ -115,26 +119,30 @@ const RQ = cellQueue<Q>({
     if (e instanceof OverMax) { if (M.id === q.exam) void overAsk(q, e.over); else toast(`${q.label}: ${e.message}`, "bad"); return; }
     if (e instanceof ApiError && e.status === 404 && M.id === q.exam) await loadSheet(q.app, M.id, true);
   },
-  busy: () => busy() || CARRY.waiting,
+  busy: () => busy() || CARRY.waiting || keptAny(),
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });
 /** 못 보내 보관 중인 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
-export const heldInv = (key: string) => (RQ.has(key) ? "true" : nothing);
+export const heldInv = (key: string) => (RQ.has(key) || SK.get(key) ? "true" : nothing);
 export const clearSetupQueue = (why: string): void => { CARRY.drop(); RQ.clear(why); };
 function status(): void {
   if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
   else if (UI.failed) { if (RQ.last === "ok") { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; } else UI.saved = "⚠ 저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요"; }
 }
 /** 머리 오른쪽 저장 표시(공용 부품 하나) */
-export const setupSave = (app: App) => saveState(UI.pend || CARRY.waiting ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
+export function setupSave(app: App) {
+  const kept = UI.pend || CARRY.waiting || RQ.size ? [] : SK.list(`${M.id}:`);
+  if (kept.length) return saveState("failed", { detail: keptDetail(kept), retry: toBadCell });
+  return saveState(UI.pend || CARRY.waiting ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
   { detail: UI.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined });
+}
 const ok = () => { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false; };
 
 /** 칸 하나 저장(change·고르기). 화면 검사(번호 꼴·숫자)에 걸리면 보내지 않고 알린다 */
 export async function saveSetup(app: App, kind: Kind, row: number, field: string, raw: string, label: string): Promise<void> {
   if (!M.sheet) return;
-  const key = sKey(kind, row, field), before = cur(kind, row, field), seen = SD.from(key); // seen = 쓰기 시작할 때 보이던 글
-  const from = seen === undefined || seen === txt(before) ? before : toValue(kind, field, seen);
+  const key = sKey(kind, row, field), before = cur(kind, row, field), kept = SK.take(key), seen = SD.from(key); // seen = 쓰기 시작할 때 보이던 글
+  const from = kept ? kept.before : seen === undefined || seen === txt(before) ? before : toValue(kind, field, seen);
   CARRY.drop(key);
   const bad = kind === "item" && field === "no" && !ITEM_NO.test(raw.trim()) ? "문항번호는 1 또는 1-1 꼴입니다"
     : (field === "max" || field === "math" || field === "sci" || field === "school_year" || field === "round") && raw.trim() !== "" && !Number.isFinite(Number(raw)) ? "숫자가 아닙니다"
@@ -274,7 +282,7 @@ export async function delCutoff(app: App, c: Cutoff): Promise<void> {
         const from = { name: now.name, math: now.math, sci: now.sci };
         const r = await whole(app, () => api<{ conflict?: boolean }>("mockCutoffDelete", { id: M.id, cutoff_id: c.id, from }), "");
         if (r?.conflict) continue; // 그 틈에 바뀜 → 다시 받아 지금 값으로 묻는다
-        if (r) toast("삭제했습니다.", "ok");
+        if (r) { SK.forget(sKey("cutoff", c.id!, "")); toast("삭제했습니다.", "ok"); }
         return;
       }
       const old = was;

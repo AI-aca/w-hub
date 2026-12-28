@@ -3,6 +3,7 @@
 //   [가져오기 실행]은 오류 없는 줄만 하나씩 mockImport 로 넣는다. 한 파일 = 전부 넣거나 전부 안 넣기. 5,000칸이 넘으면 과목·센터로 나눠 넣는다.
 // 내보내기: 시험 한 장을 같은 양식 엑셀로(다시 가져오면 같은 시험). 원본에는 없던 기능.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { downloadXlsx } from "../../shared/core/xlsx";
 import { readXlsx } from "../../shared/core/xlsx_read";
@@ -176,9 +177,9 @@ export function manageMain(app: App): TemplateResult {
           <td>${x.p.config.math.items.length}문항</td><td>${x.p.config.sci.items.length}문항</td><td>${x.p.students.length}명</td><td>${x.p.config.cutoffs.length}줄</td>
           <td style="white-space:nowrap">
             <select class="sel" style="width:auto" aria-label="과목" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.subj = (e.target as HTMLSelectElement).value as Pend["subj"]; void check(app, x); }}>
-              ${[["both", "두 과목"], ["math", "수학만"], ["sci", "과학만"]].map(([v, l]) => html`<option value=${v} ?selected=${x.subj === v}>${l}</option>`)}</select>
+              ${[["both", "두 과목"], ["math", "수학만"], ["sci", "과학만"]].map(([v, l]) => html`<option value=${v} .selected=${live(x.subj === v)}>${l}</option>`)}</select>
             <select class="sel" style="width:auto" aria-label="센터" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.center = (e.target as HTMLSelectElement).value; void check(app, x); }}>
-              <option value="">전체 센터</option>${centersOf(x.p).map(([c, name]) => html`<option value=${c} ?selected=${x.center === c}>${name}</option>`)}</select></td>
+              <option value="">전체 센터</option>${centersOf(x.p).map(([c, name]) => html`<option value=${c} .selected=${live(x.center === c)}>${name}</option>`)}</select></td>
           <td>${statusOf(x)}</td></tr>` : html`<tr><td>${x.file}</td><td colspan="8">${statusOf(x)}</td></tr>`)}
       </tbody></table></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">

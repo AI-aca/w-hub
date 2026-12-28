@@ -148,7 +148,7 @@ function body(app: App): TemplateResult {
         <button class="btn pri" ?disabled=${SD.busy} @click=${() => void upload(app)}>맞습니다, 올리기</button></div>`;
   }
   const sel = (label: string, cur: string | number, opts: [string | number, string][], set: (v: string) => void) => html`<label>${label}<select class="sel" aria-label=${label}
-    ?disabled=${SD.busy} @change=${(e: Event) => { set((e.target as HTMLSelectElement).value); changed(); redraw(app); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${String(v) === String(cur)}>${l}</option>`)}</select></label>`;
+    ?disabled=${SD.busy} @change=${(e: Event) => { set((e.target as HTMLSelectElement).value); changed(); redraw(app); }}>${opts.map(([v, l]) => html`<option value=${v} .selected=${live(String(v) === String(cur))}>${l}</option>`)}</select></label>`;
   const schools = schoolsOf().filter((s) => s.active || s.id === SD.school);
   const blk = modeBlock(SD.mode);
   // 분석까지(기본 형식 — 단원 칸 있음)인데 이 시험 학년·개정 단원 목록이 비면 시작 전에 알림(결함 4 — 막지는 않음. 알림 줄 role=alert 는 하나만 두려고 status)

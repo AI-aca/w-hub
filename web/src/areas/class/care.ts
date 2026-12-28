@@ -16,7 +16,7 @@ import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { f1, sg } from "./evaltext";
 import { type Fu, fuDirty, fuRefocus, md, openFu, recentLogs } from "./followup";
-import { classes, className, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
+import { classes, className, dupName, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
 import { condRow, classCond, EVC } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { type Alert, isOpen, stChip } from "./alerts";
@@ -55,7 +55,9 @@ async function load(app: App, key: string, k: number | null): Promise<void> {
   try {
     const [f, a] = await Promise.all([api<FResp>("focusData", { term_id: S.termId, k }), api<AResp>("alertsTerm", { term_id: S.termId })]);
     if (C.seq !== my) return;
-    C.f = f; C.a = a;
+    const nm = <T extends { student_id: string; name: string }>(L: T[]): T[] => L.map((r) => ({ ...r, name: dupName(r) })); // 받은 응답은 고치지 않고 복사(api.ts)
+    C.f = { ...f, classes: f.classes.map((c) => ({ ...c, focus: nm(c.focus), subjects: c.subjects.map((s) => ({ ...s, items: nm(s.items) })) })) };
+    C.a = { ...a, alerts: nm(a.alerts) };
   } catch (e) { if (C.seq === my) C.err = errMsg(e); } finally { if (C.busy === key && C.seq === my) C.busy = ""; }
   app.redraw();
   fuRefocus(); // 조치 기록 저장 뒤 다시 그린 표에서 커서를 저장한 줄 단추로

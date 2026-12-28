@@ -71,5 +71,9 @@ export function tabLine(app: App, sum: TabSummary | undefined, key: TabKey): Tab
   const t = mine.find(res);
   if (!t) return none("기록 없음");
   const fin = t.result_1st === "불" ? "불" : t.result_final;
-  return ok(fin ? `최종 ${fin}` : t.result_1st ? `서류 ${t.result_1st}` : t.target && t.target !== UNSET ? t.target : "결과 있음");
+  if (fin || t.result_1st) return ok(fin ? `최종 ${fin}` : `서류 ${t.result_1st}`);
+  if (t.target && t.target !== UNSET) return ok(t.target);
+  // 영재학교만 넣은 학생: 합불이 있으면 합불, 없으면 학교 이름(합불이 하나도 없는데 '결과 있음'이라고 나왔다)
+  const g = t.gifted_1st === "불" || t.gifted_2nd === "불" ? "불" : t.gifted_final;
+  return ok(g === "합" || g === "불" ? `영재학교 최종 ${g}` : t.gifted_2nd === "합" ? "영재학교 2차 합" : t.gifted_1st === "합" ? "영재학교 1차 합" : t.gifted_school || "결과 있음");
 }

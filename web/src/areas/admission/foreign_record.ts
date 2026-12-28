@@ -29,7 +29,7 @@ export function foRecordCard(app: App, sid: string): TemplateResult {
     <div class="cb">
       ${aiWhy(app, why, "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}
       ${D.up.open ? uploadCard(app, sid) : nothing}
-      <div style="margin-top:8px">${filesTable(app, d.files, { stage: false, name: d.student.name, own: (f) => void ownFile(app, f), diag: (f) => void aiScore(app, f), reparse: (f) => void reparse(app, f), diagOff: !!diagOff, upOff: !!upOff })}</div>
+      <div style="margin-top:8px">${filesTable(app, d.files, { stage: false, name: d.student.name, school: d.student.school_name, own: (f) => void ownFile(app, f), diag: (f) => void aiScore(app, f), reparse: (f) => void reparse(app, f), diagOff: !!diagOff, upOff: !!upOff })}</div>
     </div></div>`;
 }
 

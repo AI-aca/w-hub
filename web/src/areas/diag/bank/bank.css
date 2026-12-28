@@ -29,6 +29,7 @@
 .bk-pv-pass{padding:var(--sp-2) var(--sp-3);border-left:3px solid var(--brand-line);background:var(--panel)}
 .bk-pv-text,.bk-pv-ask{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;margin:0}
 .bk-pv-ask{font-weight:600}
+.bk-pv-img{display:block;max-width:100%;margin-top:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m)}
 .bk-pv-choices{display:flex;flex-direction:column;gap:var(--sp-1);margin:0;padding:0;list-style:none}
 .bk-pv-choices li{display:flex;align-items:baseline;gap:var(--sp-2);padding:var(--sp-1) var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel)}
 .bk-pv-mark{font-weight:700}
