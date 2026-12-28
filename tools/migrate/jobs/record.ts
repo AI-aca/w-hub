@@ -32,6 +32,7 @@
 // 개인정보: 자료는 매개변수로만(lib.ts). 미리 보기·확인 목록·결과에는 개수와 옛 번호만 — 이름·학교·글 없음.
 import type { Job } from "../lib.ts";
 import { CAT_NAME } from "../../../supabase/functions/api/lib/admission_exwords.ts";
+import { PURGED } from "../purged.ts";
 import { ADV_MD_DB, ADV_REPORT, CLS, CU_SUMMARY, FILL_REPORT, FILL_SCHOOL, FP, KEEP_STUDENTS, MATCH_PLAN, matchSql, MD, ROWS, SAVE_STATE, STATE, UNDO_DIAGS, UNDO_FILL, UNDO_STATE,
   UNDO_STATE_PRE, UNDO_STATE_REPORT, SCI_EMPTY, WS }
   from "./admission_common.ts";
@@ -136,16 +137,17 @@ const ADV_LAST = String.raw`(select detail->'report'->'diag_advice_md5' from cor
  */
 const CU = (st: string) => {
   const inSt = (c: string) => String.raw`${c} in (select okey from ${st} where act in ('new', 'link', 'link_alias'))`;
-  const row = (t: string, key: string, sfp: string, o: { has: string; cfp: string; unt?: string; base?: string }, from: string) =>
-    String.raw`select '${t}'::text as t, q.x->>'id' as id, ${key} as k, null::text as f, ${sfp} as sfp, ${CLS({ ...o, sfp, pfp: STATE("record", key) })} as cls,
+  // lk = W-HUB 줄의 열쇠: 지문이 없거나 '원본 삭제됨' 줄이 남아 있어도 화면에서 완전히 삭제한 것이면 'gone_whub'(다시 넣지 않음, 수는 미리 보기 purged)
+  const row = (t: string, key: string, sfp: string, o: { has: string; cfp: string; unt?: string; base?: string; lk?: string }, from: string) =>
+    String.raw`select '${t}'::text as t, q.x->>'id' as id, ${key} as k, null::text as f, ${sfp} as sfp, ${CLS(o.lk ? { ...o, sfp, has: `(${o.has} and not ${PURGED(o.lk)})`, pfp: `coalesce(${STATE("record", key)}, case when ${PURGED(o.lk)} then 'purged' end)` } : { ...o, sfp, pfp: STATE("record", key) })} as cls,
       null::bigint as w from ${from}`;
   const k = (t: keyof typeof CU_KEY) => `'${CU_KEY[t]}' || (q.x->>'id')`;
-  const file = row("file", k("file"), `md5(${L_FILE("q.x")})`, { has: "r.id is not null", cfp: `md5(${L_FILE(WJ.file)})`, unt: "r.sha256 = '' and r.status = 'active'" },
+  const file = row("file", k("file"), `md5(${L_FILE("q.x")})`, { has: "r.id is not null", cfp: `md5(${L_FILE(WJ.file)})`, unt: "r.sha256 = '' and r.status = 'active'", lk: `'${REF.file}' || (q.x->>'id')` },
     `${ROWS("file")} q left join admission.record_files r on r.legacy_key = '${REF.file}' || (q.x->>'id') where ${inSt("q.x->>'sid'")}`);
   const diag = row("diag", k("diag"), `md5(${L_DIAG("q.x")})`, {
     has: "g.id is not null", cfp: `md5(${L_DIAG(WJ.diag)})`, unt: "g.status = 'active'", base: `coalesce((${ADV_LAST})->>g.legacy_key = ${ADV_MD_DB("g.advice_json")}, false)`,
   }, `${ROWS("diag")} q left join admission.diagnoses g on g.legacy_key = '${REF.diag}' || (q.x->>'id') where ${inSt("q.x->>'sid'")}`);
-  const xfile = row("xfile", k("xfile"), `md5(${L_XFILE("q.x")})`, { has: "f.id is not null", cfp: `md5(${L_XFILE(WJ.xfile)})`, unt: "f.sha256 = '' and f.status = 'active'", base: "false" },
+  const xfile = row("xfile", k("xfile"), `md5(${L_XFILE("q.x")})`, { has: "f.id is not null", cfp: `md5(${L_XFILE(WJ.xfile)})`, unt: "f.sha256 = '' and f.status = 'active'", base: "false", lk: `'${REF.xfile}' || (q.x->>'id')` },
     `${ROWS("xfile")} q left join admission.exemplar_files f on f.legacy_key = '${REF.xfile}' || (q.x->>'id')`);
   const ex = row("ex", k("ex"), `md5(${L_EX("q.x")})`, { has: "e.id is not null", cfp: `md5(${L_EX(WJ.ex)})`, unt: "e.ver = 1 and e.updated_at = e.created_at" },
     `${ROWS("ex")} q left join admission.exemplars e on e.legacy_key = '${REF.ex}' || (q.x->>'id')`);
@@ -298,17 +300,20 @@ select jsonb_build_object(
   'fp_xfile', (select ${FP(L_XFILE("j"), "j->>'id'")} from wx), 'fp_ex', (select ${FP(L_EX("j"), "j->>'id'")} from we),
   'fp_prompt', (select ${FP(L_PROMPT("j"), "(j->>'key') || (j->>'t')")} from wp))`;
 
+/** W-HUB 화면에서 완전히 삭제해 다시 넣지 않는 원본 수(purged.ts) */
+const PURGED_N = String.raw`jsonb_build_object('files', (select count(*) from ${ROWS("file")} q where ${PURGED(`'${REF.file}' || (q.x->>'id')`)}), 'exemplar_files', (select count(*) from ${ROWS("xfile")} q where ${PURGED(`'${REF.xfile}' || (q.x->>'id')`)}))`;
+
 /** 미리 보기(쓰지 않음): 학생 맞추기 결과·넣을/이미 있는 줄 수·확인 필요 목록(옛 번호·까닭·같은 이름 수만) */
 const plan = String.raw`with st as (${MATCH}), cu as (${CU("st")}),
 ok as (select okey from st where act in ('new', 'link', 'link_alias')),
 f as (select x from ${ROWS("file")} q), g as (select x from ${ROWS("diag")} q), xf as (select x from ${ROWS("xfile")} q), ex as (select x from ${ROWS("ex")} q),
 pk as (select distinct x->>'key' as key from _in, jsonb_array_elements(d->'rows') as e(x) where x->>'t' in ('prompt', 'backup'))
 select jsonb_build_object(
-  'catchup', ${CU_SUMMARY("cu")}, 'old_gone', ${OLD_GONE}, 'pdf_changed', (select count(*) from (${PDF_CHANGED("cu")}) z), 'pdf_changed_words', ${"'" + PDF_WORDS + "'"},
+  'catchup', ${CU_SUMMARY("cu")}, 'purged', ${PURGED_N}, 'old_gone', ${OLD_GONE}, 'pdf_changed', (select count(*) from (${PDF_CHANGED("cu")}) z), 'pdf_changed_words', ${"'" + PDF_WORDS + "'"},
   'students', (select jsonb_object_agg(act, n) from (select act, count(*) as n from st group by 1) q),
   'years_from_whub', (select count(*) from st s where (select ${YEAR_WHUB.replace(/x->>'id'/g, "s.x->>'id'")}) is not null),
   'years_given', (select count(*) from jsonb_object_keys(coalesce((select d->'opts'->'years' from _in), '{}'))),
-  'files', jsonb_build_object('add', (select count(*) from f where x->>'sid' in (select okey from ok) and not exists (select 1 from admission.record_files r where r.legacy_key = '${REF.file}' || (x->>'id'))),
+  'files', jsonb_build_object('add', (select count(*) from f where x->>'sid' in (select okey from ok) and not exists (select 1 from admission.record_files r where r.legacy_key = '${REF.file}' || (x->>'id')) and not ${PURGED(`'${REF.file}' || (x->>'id')`)}),
     'already', (select count(*) from f where exists (select 1 from admission.record_files r where r.legacy_key = '${REF.file}' || (x->>'id'))),
     'skip_student', (select count(*) from f where x->>'sid' not in (select okey from ok)), 'no_text', (select count(*) from f where x->>'text' is null),
     'no_path', (select count(*) from f where x->>'path' is null), 'bytes', (select coalesce(sum((x->>'size')::bigint), 0) from f where x->>'sid' in (select okey from ok))),
@@ -316,7 +321,7 @@ select jsonb_build_object(
     'already', (select count(*) from g where exists (select 1 from admission.diagnoses r where r.legacy_key = '${REF.diag}' || (x->>'id'))),
     'skip_student', (select count(*) from g where x->>'sid' not in (select okey from ok)),
     'stages', (select jsonb_object_agg(s, n) from (select x->>'stage' as s, count(*) as n from g group by 1) q)),
-  'exemplar_files', jsonb_build_object('add', (select count(*) from xf where not exists (select 1 from admission.exemplar_files r where r.legacy_key = '${REF.xfile}' || (x->>'id'))),
+  'exemplar_files', jsonb_build_object('add', (select count(*) from xf where not exists (select 1 from admission.exemplar_files r where r.legacy_key = '${REF.xfile}' || (x->>'id')) and not ${PURGED(`'${REF.xfile}' || (x->>'id')`)}),
     'already', (select count(*) from xf where exists (select 1 from admission.exemplar_files r where r.legacy_key = '${REF.xfile}' || (x->>'id'))),
     'bytes', (select coalesce(sum((x->>'size')::bigint), 0) from xf)),
   'exemplars', jsonb_build_object('add', (select count(*) from ex where not exists (select 1 from admission.exemplars r where r.legacy_key = '${REF.ex}' || (x->>'id'))),
