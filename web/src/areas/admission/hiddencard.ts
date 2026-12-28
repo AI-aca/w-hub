@@ -7,6 +7,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { purgeRecord } from "./purge";
 import { D, type DiagRow, type FileRow, L, loadList, loadStudent, STAGE_KO, TERM_UP } from "./state";
+import { josa } from "../../shared/core/josa";
 
 // ── 숨기기(원본 삭제 대신, 관리만). 숨긴 것은 '숨긴 생기부·진단' 카드에서 다시 보이게 할 수 있다 ──
 const H = { sid: "", open: false, data: null as null | { files: { id: number; stage: string; file_name: string; uploaded_at: string; diagnosed: number; /** 원본을 완전히 삭제함(진단이 있어 줄만 남음) */ purged?: boolean }[];
@@ -14,7 +15,7 @@ const H = { sid: "", open: false, data: null as null | { files: { id: number; st
 
 export async function hideFile(app: App, f: FileRow): Promise<void> {
   const more = f.diagnosed ? ` 이 파일로 만든 진단 ${f.diagnosed}건은 진단 기록에 그대로 남습니다.` : "";
-  if (!await ask("이 파일 숨기기", `[${f.file_name}]을(를) 숨길까요? 올린 생기부 목록에서 빠지고, 원본 보기·바꾼 글자 보기·다시 진단·예상질문 만들기에 쓰이지 않습니다.${more} 삭제하지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 파일 숨기기")) return;
+  if (!await ask("이 파일 숨기기", `${josa(`[${f.file_name}]`, "을")} 숨길까요? 올린 생기부 목록에서 빠지고, 원본 보기·바꾼 글자 보기·다시 진단·예상질문 만들기에 쓰이지 않습니다.${more} 삭제하지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 파일 숨기기")) return;
   await setHidden(app, "admRecordHide", { record_file_id: f.id }, true, "생기부 파일");
 }
 export async function hideDiag(app: App, a: DiagRow): Promise<void> {
@@ -29,7 +30,7 @@ export async function hideDiag(app: App, a: DiagRow): Promise<void> {
 async function setHidden(app: App, action: string, body: Record<string, unknown>, hidden: boolean, what = ""): Promise<void> {
   try {
     await api(action, { ...body, hidden });
-    toast(hidden ? `${what ? `${what}을(를) ` : ""}숨겼습니다.` : "다시 보이게 했습니다.", "ok");
+    toast(hidden ? `${what ? `${josa(what, "을")} ` : ""}숨겼습니다.` : "다시 보이게 했습니다.", "ok");
     if (D.diag && body.diagnosis_id === D.diag) D.diag = 0;
     if (L.data) void loadList(app); // 왼쪽·학생 목록의 '지금 진단' 점수·관문·파일 수를 새로
   } catch (e) { toast(errMsg(e), "bad"); }

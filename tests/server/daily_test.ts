@@ -347,7 +347,7 @@ Deno.test({ name: "구분 바꾸기(PR #133 검수 낮음 1): 진단↔그 밖�
   const dg = await add("ed", "2025-06-02", row("diag", null, "가상학생50"));
   deepStrictEqual(dg.amount, 20000);
   const e1 = bad(await W("ed", "dailyEntrySave", { id: dg.id, ver: dg.ver, values: { type: "new", course: "regular" } }), 400, "진단 → 신규, 금액 없음");
-  ok(/진단에서 신규\(으\)로 바꿀 때는 금액도 함께 넣으세요/.test(e1.error), e1.error);
+  ok(/진단에서 신규로 바꿀 때는 금액도 함께 넣으세요/.test(e1.error), e1.error);
   deepStrictEqual(bad(await W("ed", "dailyEntrySave", { id: dg.id, ver: dg.ver, values: { type: "pause", course: "special" } }), 400, "진단 → 휴원").error.includes("휴원"), true);
   deepStrictEqual({ ...(await sql`select kind, amount, ver from daily.entries where id = ${dg.id}`)[0] }, { kind: "diag", amount: 20000, ver: dg.ver }, "거절하면 그대로");
   const nw = ok200(await W("ed", "dailyEntrySave", { id: dg.id, ver: dg.ver, values: { type: "new", course: "regular", amount: 300000 } })).row;

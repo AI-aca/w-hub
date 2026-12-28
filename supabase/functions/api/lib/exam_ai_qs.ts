@@ -11,6 +11,7 @@
 //   분석 대조: ③ 결과가 입력 문항마다 하나인지(빠짐 · 겹침 · 목록에 없는 문항)를 id(없으면 번호)로 맞춘다.
 import type { DocBlock } from "./hwpx/source.ts";
 import { cleanNo } from "./hwpx/tidy.ts";
+import { josa } from "./josa.ts";
 
 export type Box = [number, number, number, number];
 /** 그림 위치: [위, 왼쪽, 아래, 오른쪽] 0~1000, 넓이·높이 5 이상(0.5%) */
@@ -139,7 +140,7 @@ export function readChecks(t0: unknown): { number: string; reason: string; revie
     if (bad) out.push({ number: n, reason: `정해진 종류(text·choices·box·table·figure)가 아닌 블록 ${bad}개 — 한글 파일에서 빠짐` });
   }
   if (NOT_EXAM.includes(kind.trim()) && (arr(t.questions).length || arr(t.shared).length)) {
-    out.push({ number: "", reason: `쪽 종류를 '${kind.trim()}'(으)로 읽어 이 쪽의 문항 ${arr(t.questions).length}개·공통 자료 ${arr(t.shared).length}개를 시험 문항에서 뺐습니다. 시험 문항이 맞으면 쪽 종류를 고쳐 주세요` });
+    out.push({ number: "", reason: `쪽 종류를 ${josa(`'${kind.trim()}'`, "으로")} 읽어 이 쪽의 문항 ${arr(t.questions).length}개·공통 자료 ${arr(t.shared).length}개를 시험 문항에서 뺐습니다. 시험 문항이 맞으면 쪽 종류를 고쳐 주세요` });
   }
   for (const q0 of arr(t.questions)) {
     const q = (q0 ?? {}) as Record<string, unknown>;

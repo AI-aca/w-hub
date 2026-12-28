@@ -7,6 +7,7 @@ import { cleanRich } from "./rich_text.ts";
 import { areaOpen } from "./area_open.ts";
 import type { Me } from "./auth.ts";
 import { lockPaper } from "./diag_locks.ts";
+import { josa } from "./josa.ts";
 
 export { lockPaper };
 
@@ -23,20 +24,20 @@ export function textIn(v: unknown, max: number, what: string, oneLine = false): 
   let s = str(v, Infinity).normalize("NFC");
   if (oneLine) s = s.replace(/[ \t\r\n]*[\t\r\n][ \t\r\n]*/g, " ");
   const n = chars(s);
-  if (n > max) fail(`${what}은(는) ${max.toLocaleString()}자까지입니다(지금 ${n.toLocaleString()}자).`);
+  if (n > max) fail(`${josa(what, "은")} ${max.toLocaleString()}자까지입니다(지금 ${n.toLocaleString()}자).`);
   return s;
 }
 /** 서식 글 칸(질문·지문·보기·묶음): 허용한 태그만 남긴 뒤(lib/rich_text.ts) 한도를 잰다 */
 export const richIn = (v: unknown, max: number, what: string): string => textIn(cleanRich(str(v, Infinity).normalize("NFC")), max, what);
 export const oneOf = <T extends string>(v: unknown, list: readonly T[], what: string): T => {
   const s = String(v ?? "");
-  if (!(list as readonly string[]).includes(s)) fail(`${what}을(를) 목록에서 고르세요.`);
+  if (!(list as readonly string[]).includes(s)) fail(`${josa(what, "을")} 목록에서 고르세요.`);
   return s as T;
 };
 /** 0.5 단위 수(배점) */
 export function halfIn(v: unknown, what: string, max: number): number {
   const n = typeof v === "number" ? v : typeof v === "string" && /^\s*\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN;
-  if (!Number.isFinite(n) || n < 0 || n > max || Math.round(n * 2) !== n * 2) fail(`${what}은(는) 0부터 ${max}까지 0.5 단위로 넣으세요.`);
+  if (!Number.isFinite(n) || n < 0 || n > max || Math.round(n * 2) !== n * 2) fail(`${josa(what, "은")} 0부터 ${max}까지 0.5 단위로 넣으세요.`);
   return n;
 }
 export const verIn = (v: unknown): number => numIn(v, "고친 차례", 1);
@@ -76,7 +77,7 @@ export async function mediaIn(tx: Tx, ws: string, v: unknown, kind: "image" | "a
   if (v == null || v === "") return null;
   const id = numIn(v, what);
   const [m] = await tx`select kind from bank.media where id = ${id} and workspace_id = ${ws}`;
-  if (!m) fail(`${what}이(가) 없는 파일입니다. 다시 올려 주세요.`, 404, "not_found");
+  if (!m) fail(`${josa(what, "이")} 없는 파일입니다. 다시 올려 주세요.`, 404, "not_found");
   if (m.kind !== kind) fail(`${what}에는 ${kind === "image" ? "그림" : "소리"} 파일만 넣을 수 있습니다.`);
   return id;
 }

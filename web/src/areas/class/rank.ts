@@ -15,8 +15,8 @@ import { cf, head } from "../../shell/layout";
 import { evalTabs } from "./care";
 import { classCond, condRow, evalOn, evalOnPick, onBody, setupGo, setupHref } from "./cond";
 import { f1 } from "./evaltext";
-import { classes, className, dupName, type Klass, metaDirty, S, today } from "./state";
-import { kidView } from "./kid_name";
+import { classes, className, type Klass, metaDirty, S, today } from "./state";
+import { kidCol, restTag, schoolTd } from "./kid_name";
 import { SEL_FIT } from "./syllabus";
 import { weeklyDirty } from "./week_state";
 
@@ -51,11 +51,11 @@ async function load(app: App, key: string, g: Grp): Promise<void> {
   if (R.seq === my) app.redraw();
 }
 
-const nameOf = (r: Row) => dupName(r.student);
+const nameOf = (r: Row) => [r.student.name, restTag(r.student.student_id)].filter(Boolean).join(" "); // 학교는 옆 칸에
 type Col = { k: string; l: string; v: (r: Row) => number | string | null; fmt?: string };
-/** 표와 엑셀이 같이 쓰는 칸(기록표 차례: 석차 · 이름 · 반 · 과목마다 점수와 석차 · 최종 · 과학 평균 · 상태) */
+/** 표와 엑셀이 같이 쓰는 칸(기록표 차례: 석차 · 이름 · 학교 · 반 · 과목마다 점수와 석차 · 최종 · 과학 평균 · 상태) */
 const colsOf = (d: Resp): Col[] => [
-  { k: "rank", l: "석차", v: (r) => r.rank, fmt: "0" }, { k: "name", l: "이름", v: nameOf }, { k: "cls", l: "반", v: (r) => className(r.class_id) },
+  { k: "rank", l: "석차", v: (r) => r.rank, fmt: "0" }, { k: "name", l: "이름", v: nameOf }, { k: "sch", l: "학교", v: (r) => S.schools[r.student.student_id] ?? null }, { k: "cls", l: "반", v: (r) => className(r.class_id) },
   ...d.subjects.flatMap((s): Col[] => [{ k: `s${s.id}`, l: s.name, v: (r) => r.sub[s.id]?.total ?? null, fmt: "0.0" }, { k: `r${s.id}`, l: `${s.name} 석차`, v: (r) => r.sub[s.id]?.rank ?? null, fmt: "0" }]),
   { k: "final", l: "최종", v: (r) => r.final, fmt: "0.0" }, { k: "sci", l: "과학 평균(100)", v: (r) => r.sci100, fmt: "0.0" }, { k: "st", l: "상태", v: (r) => (r.paused ? "휴회" : "수강 중") },
 ];
@@ -102,12 +102,13 @@ export function rankMain(app: App, part?: string): TemplateResult {
 
 function table(app: App, d: Resp, g: Grp): TemplateResult {
   const cols = colsOf(d), toStudent = can(app, "students", "viewer");
-  const by = (k: string) => { R.desc = R.sort === k ? !R.desc : !["rank", "name", "cls", "st"].includes(k) && !k.startsWith("r"); R.sort = k; app.redraw(); };
+  const by = (k: string) => { R.desc = R.sort === k ? !R.desc : !["rank", "name", "sch", "cls", "st"].includes(k) && !k.startsWith("r"); R.sort = k; app.redraw(); };
   return html`<div class="card"><div class="ch"><b>합친 석차</b><span class="note">${g.classes.map((k) => k.name).join(" · ")} · ${d.rows.length}명 · 머리글을 누르면 정렬</span></div>
     <div class="tbox"><table class="t" aria-label="합친 석차"><thead><tr>${cols.map((c) => html`<th class=${c.k === "name" ? "l sort" : c.fmt ? "num sort" : "sort"} @click=${() => by(c.k)}>${c.l}${R.sort === c.k ? html` <span class="sort-ar">${R.desc ? "▼" : "▲"}</span>` : nothing}</th>`)}</tr></thead>
     <tbody>${sorted(d, cols).map((r) => html`<tr data-sid=${r.student.student_id}>${cols.map((c) => {
       const v = c.v(r);
-      if (c.k === "name") return html`<td class="l"><b>${kidView(r.student, toStudent ? stuHref(app.ws, "class", r.student.student_id) : null)}</b></td>`;
+      if (c.k === "name") return html`<td class="l"><b>${kidCol(r.student, toStudent ? stuHref(app.ws, "class", r.student.student_id) : null)}</b></td>`;
+      if (c.k === "sch") return schoolTd(r.student.student_id);
       if (c.k === "st") return html`<td><span class="chip ${r.paused ? "" : "ok"}">${v}</span></td>`;
       if (!c.fmt) return html`<td style="white-space:nowrap">${v}</td>`;
       const t = v == null ? "-" : c.fmt === "0" ? v : f1(v as number);

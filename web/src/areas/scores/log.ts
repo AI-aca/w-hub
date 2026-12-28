@@ -8,6 +8,7 @@ import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { M, syncSheet } from "./state";
+import { josa } from "../../shared/core/josa";
 
 interface Row {
   id: number; at: string; email: string; by_name?: string; kind: string; group: string; group_ko: string; kind_ko: string; field_ko: string;
@@ -76,7 +77,7 @@ export function openMockLog(app: App, seen: number): void {
       return { rows, more: next != null, pick: String(id) };
     },
     onUndo: async (row, send) => {
-      if (!(await ask("칸 되돌리기", `${row.target} ${row.field}을(를) ${row.diff.split(" → ").reverse().join(" → ")}(으)로 되돌릴까요?`, "되돌리기"))) return false;
+      if (!(await ask("칸 되돌리기", `${row.target} ${josa(row.field, "을")} ${josa(row.diff.split(" → ").reverse().join(" → "), "으로")} 되돌릴까요?`, "되돌리기"))) return false;
       try {
         await send(() => api("mockRevert", { id, log_id: row.id }));
         toast("되돌렸습니다.", "ok");

@@ -8,6 +8,7 @@ import { sameVer } from "./scope.ts";
 import { fail, str, strIn } from "./util.ts";
 import { AREA, centerIds, isForeign, trackOfWs } from "./admission_scope.ts";
 import { restatusForTarget, UNASSIGNED } from "./admission_essaysave.ts";
+import { josa } from "./josa.ts";
 
 export interface TrackRow { id: number; student_id: string; school_year: number; status: string; ver: number; student_status: string; center_id: number | null }
 
@@ -106,7 +107,7 @@ export function admInfoOf(ws: string, adm: unknown): Record<string, unknown> | n
     if (k === "is_reference") { if (typeof v !== "boolean") fail("참고용 학생은 켜기·끄기로만 보낼 수 있습니다."); continue; }
     const [ko, max] = ADM_TEXT[k];
     if (typeof v !== "string") fail(`${ko} 칸에 글자가 아닌 값이 왔습니다.`);
-    if (str(v, Infinity).length > max) fail(`${ko}은(는) ${max}자까지입니다. 줄여서 다시 등록하세요.`);
+    if (str(v, Infinity).length > max) fail(`${josa(ko, "은")} ${max}자까지입니다. 줄여서 다시 등록하세요.`);
   }
   return Object.entries(pick).some(([k, v]) => (k === "is_reference" ? v === true : str(v, 1000) !== "")) ? pick : null;
 }

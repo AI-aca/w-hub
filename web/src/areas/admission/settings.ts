@@ -29,6 +29,7 @@ import { isFo } from "./fowords";
 import { hiddenReset, hiddenStudentsCard } from "./diaghidden";
 import { admWide, wideNote } from "./wide";
 import { kstStamp } from "../../shared/core/kst";
+import { josa } from "../../shared/core/josa";
 
 interface Cut { min: number | null; label: string }
 interface PromptRow { key: string; name: string; version: number; created_at: string | null; chars: number; by_name: string }
@@ -109,7 +110,7 @@ async function backup(app: App, pick?: { school_year: number; part?: Part }): Pr
       const tail = pick ? `_${pick.school_year}학년도${pick.part ? `_${PART_KO[pick.part].replace(" ", "")}` : ""}` : "";
       const name = `입시_백업_${kstStamp()}${tail}.xlsx`;
       downloadXlsx(name, d.sheets ?? []);
-      toast(`${name} 을(를) 내려받습니다.`, "ok");
+      toast(`${josa(name, "을")} 내려받습니다.`, "ok");
     }
   } catch (e) { toast(errMsg(e), "bad"); }
   B.busy = ""; app.redraw();
