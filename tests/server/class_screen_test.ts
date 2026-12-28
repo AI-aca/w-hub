@@ -306,6 +306,19 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   eq(ok200(await W("t1", "reportTextSave", { ...rp, body: "고친 총평", from: "" })), { ok: true, saved: true, body: "고친 총평" });
   eq(ok200(await W("t1", "reportTextSave", { ...rp, body: "다시", from: "" })), { ok: true, conflict: true, body: "고친 총평", saved: true });
   eq(code(await W("t1", "reportTextSave", { term_id: I.term, student_id: I.가상다, k: 1, body: "x", from: "" })), [403, "not_mine"]);
+  // 실행 계획도 총평과 같은 확인: 맡은 반 학생만(총괄 결정 12-28)
+  const pl = { term_id: I.term, k: 1, line: 1, field: "title", value: "가상 계획", from: "" };
+  eq(ok200(await W("t1", "reportPlanSave", { ...pl, student_id: I.가상가 })).value, "가상 계획");
+  eq(code(await W("t1", "reportPlanSave", { ...pl, student_id: I.가상다 })), [403, "not_mine"]);
+  eq(ok200(await W("ed", "reportPlanSave", { ...pl, student_id: I.가상다 })).value, "가상 계획", "강사 연결 없는 편집은 전과 같음");
+  // 글자 한도를 넘으면 뒤를 말없이 자르지 않고 거절(틀79~81 · 86): 새 줄이 생기지 않음
+  const wk = async () => (ok200(await W("ed", "classTerm", { term_id: I.term })).weeks as J[]).length, w0 = await wk();
+  for (const [a, x, say] of [["weekSave", { category: "수학", label: "가".repeat(31) }, "주차 이름은 30자까지"], ["weekAdd", { label: "가".repeat(31) }, "주차 이름은 30자까지"],
+    ["followupSave", { student_id: I.가상가, on_date: "2026-03-05", kind: "학생 상담", body: "가".repeat(501) }, "내용은 500자까지"]] as [string, J, string][]) {
+    const r = await W("ed", a, { term_id: I.term, ...x });
+    eq([r.status, String(r.json?.error ?? JSON.stringify(r)).includes(say)], [400, true], a);
+  }
+  eq(await wk(), w0, "주차가 늘지 않음");
   eq(ok200(await W("ed", "reportTextSave", { term_id: I.term, student_id: I.가상다, k: 1, body: "편집 총평" })), { ok: true, saved: true });
   // 평가 기준 묶음
   const cur = ok200(await W("adm", "rulesGet", { course_id: I.course })).rules;
@@ -1000,6 +1013,42 @@ Deno.test({ name: "동시 저장(틀): 시간표 틀 칸·설정 칸·지망·�
       ok([200, 404].includes(cell.status), `칸 저장 ${cell.status}`);
       eq((await sql`select count(*)::int as n from class.slots where id = ${sid}`)[0].n, 0, "시간대 지워짐");
     } });
+}});
+
+Deno.test({ name: "시간표 줄 전체 저장(slotSave · sessionSave): 담당 강사는 자기 칸만 — 남의 칸 · 빈 칸 · 새 줄에 자기 이름을 넣어 맡은 반을 늘리지 못함 · 막히면 자료 그대로 · 자기 칸 · 칸 없는 저장 · 관리 · 원장 · 강사 연결 없는 편집은 됨", ...opts, fn: async () => {
+  const a = { class_id: I.A, subject_id: I.alg, staff_id: I.S1, note: "" }, b = { class_id: I.B, subject_id: I.phy, staff_id: I.S2, note: "가상 남의 메모" };
+  const have = new Set((await term()).slots.map((x: J) => x.id)), had = new Set((await term()).sessions.map((x: J) => x.id));
+  const at = { slotSave: { weekday: 5, start_t: "07:00", end_t: "07:50" }, sessionSave: { on_date: "2025-07-25", start_t: "07:00", end_t: "07:50", week_label: "가상 줄 저장 주" } } as Record<string, J>;
+  const list = async (k: string) => (await term())[k === "slotSave" ? "slots" : "sessions"] as J[];
+  const cellsBy = (x: J) => [...x.cells].map((c: J) => ({ class_id: c.class_id, subject_id: c.subject_id, staff_id: c.staff_id, note: c.note })).sort((p: J, q: J) => p.class_id - q.class_id);
+  for (const k of ["slotSave", "sessionSave"]) {
+    const old = k === "slotSave" ? have : had;
+    ok200(await W("owner", k, { term_id: I.term, ...at[k], cells: [a, b] }));
+    const id = (await list(k)).find((x) => !old.has(x.id))!.id;
+    const now = async () => (await list(k)).find((x) => x.id === id)!;
+    const put = async (u: string, cells: J[] | undefined, x: J = {}) => await W(u, k, { term_id: I.term, id, ver: (await now()).ver, ...at[k], ...(cells ? { cells } : {}), ...x });
+    const was = JSON.stringify(await list(k));
+    const no: [string, J[]][] = [
+      ["남의 칸에 자기 이름", [a, { ...b, staff_id: I.S1 }]], ["남의 칸 과목", [a, { ...b, subject_id: I.alg }]], ["남의 칸 메모", [a, { ...b, note: "가상 바꿈" }]],
+      ["남의 칸 비우기(빼고 보냄)", [a]], ["남의 칸 선생님 비움", [a, { ...b, staff_id: null }]], ["자기 칸을 남에게", [{ ...a, staff_id: I.S2 }, b]], ["모두 비우기", []],
+    ];
+    for (const [w, cells] of no) eq(code(await put("t1", cells)), [403, "not_mine"], `${k} ${w}`);
+    eq(code(await W("t1", k, { term_id: I.term, ...at[k], cells: [{ ...b, staff_id: I.S1 }] })), [403, "not_mine"], `${k} 새 줄에 자기 이름`);
+    if (k === "sessionSave") eq(code(await put("t1", undefined, { kind: "holiday" })), [403, "not_mine"], "휴강으로 바꾸면 남의 칸도 비워짐");
+    eq(JSON.stringify(await list(k)), was, `${k} 막히면 자료가 그대로`);
+    // 자기 칸만 바꾸기 · 칸을 안 보내는 저장(화면이 보내는 꼴) · 칸 없는 새 줄은 됨
+    ok200(await put("t1", [{ ...a, note: "가상 내 메모" }, b]));
+    eq(cellsBy(await now()), [{ ...a, note: "가상 내 메모" }, b].sort((p, q) => p.class_id - q.class_id));
+    ok200(await put("t1", undefined));
+    ok200(await put("t1", [b]));
+    eq(cellsBy(await now()), [b], "자기 칸은 비울 수 있음(칸 저장과 같음)");
+    // 없던 칸을 자기 이름으로 새로 만들기도 막음
+    eq(code(await put("t1", [a, b])), [403, "not_mine"], `${k} 빈 칸에 자기 이름`);
+    ok200(await W("t1", k, { term_id: I.term, ...at[k], start_t: "06:00", end_t: "06:50", cells: [] }));
+    // 관리 · 원장 · 강사 연결 없는 편집은 전처럼
+    for (const u of ["adm", "owner", "ed"]) { ok200(await put(u, [{ ...a, staff_id: I.S2 }, { ...b, staff_id: I.S1 }])); ok200(await put(u, [a, b])); }
+    for (const x of await list(k)) if (!old.has(x.id)) ok200(await W("owner", k === "slotSave" ? "slotDelete" : "sessionDelete", { term_id: I.term, id: x.id, ver: x.ver }));
+  }
 }});
 
 Deno.test({ name: "동시 저장(틀): 성적 붙여넣기↔칸 저장 · 사후관리 지우기 두 번", ...opts, fn: async () => {

@@ -255,13 +255,13 @@ function fields(app: App, f: Partial<Student>, o: FieldOpt): TemplateResult {
         ${GRADES.map(([v, t]) => html`<option value=${v} .selected=${live(gk === v)}>${t}</option>`)}<option value="x" .selected=${live(gk === "x")}>그 밖(입학 연도 직접)</option></select></label>
       ${gk === "x" ? html`<label class="fld"><span>중1 입학 연도</span><input name="entry_year" type="number" min="2000" max="2100" .value=${live(f.entry_year == null ? "" : String(f.entry_year))} ?disabled=${ro} ?readonly=${busy} @input=${set("entry_year")}></label>` : nothing}`;
   return html`<form class="form" @keydown=${enter} @submit=${(e: Event) => { e.preventDefault(); o.submit?.(); }}>
-      <label class="fld"><span>이름</span><input name="name" required maxlength="40" .value=${live(String(f.name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("name")}></label>
+      <label class="fld"><span>이름</span><input name="name" required data-max="40" .value=${live(String(f.name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("name")}></label>
       <label class="fld"><span>동명 번호 <small class="note">같은 이름이 있을 때만</small></span><input name="name_no" type="number" min="0" max="99" .value=${live(String(f.name_no ?? 0))} ?disabled=${ro} ?readonly=${busy} @input=${set("name_no")}></label>
       ${center}
-      <label class="fld"><span>학교</span><input name="school_name" maxlength="40" .value=${live(String(f.school_name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("school_name")}></label>
+      <label class="fld"><span>학교</span><input name="school_name" data-max="40" .value=${live(String(f.school_name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("school_name")}></label>
       ${grade}
-      <label class="fld"><span>학생 연락처</span><input name="student_phone" type="tel" placeholder="010-0000-0000" maxlength="30" .value=${live(String(f.student_phone ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("student_phone")}></label>
-      <label class="fld"><span>학부모 연락처</span><input name="parent_phone" type="tel" placeholder="010-0000-0000" maxlength="30" .value=${live(String(f.parent_phone ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("parent_phone")}></label>
-      <label class="fld full"><span>메모</span><textarea ${grow()} name="memo" maxlength="2000" .value=${live(String(f.memo ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("memo")}></textarea></label>
+      <label class="fld"><span>학생 연락처</span><input name="student_phone" type="tel" placeholder="010-0000-0000" data-max="30" .value=${live(String(f.student_phone ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("student_phone")}></label>
+      <label class="fld"><span>학부모 연락처</span><input name="parent_phone" type="tel" placeholder="010-0000-0000" data-max="30" .value=${live(String(f.parent_phone ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("parent_phone")}></label>
+      <label class="fld full"><span>메모</span><textarea ${grow()} name="memo" data-max="2000" .value=${live(String(f.memo ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("memo")}></textarea></label>
     </form>`;
 }

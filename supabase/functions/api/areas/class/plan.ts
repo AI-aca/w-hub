@@ -39,7 +39,7 @@ export async function currWrite(tx: Tx, ws: string, me: Me, access: AreaAccess |
     content = f === "content" ? val as string : was.content;
     important = f === "important" ? val as boolean : was.important;
   } else {
-    content = str(body.content, 1000);
+    content = strIn(body.content, 1000, "진도는", was.content);
     important = body.important === true;
   }
   let ver: number;
@@ -86,7 +86,7 @@ export default [
         return await termData(tx, t.id);
       }
       const wid = rowId(body.id, "주차");
-      const label = str(body.label, 30);
+      const label = strIn(body.label, 30, "주차 이름은");
       let renamed = 0; // 주차 이름을 따라 같이 바뀐 회차 수
       try {
         if (wid != null) {
@@ -165,8 +165,8 @@ export default [
       }
       const eid = rowId(body.id, "일정");
       const v = {
-        on_date: ymdDate(body.on_date), title: str(body.title, 500), status: body.status === "done" ? "done" : "todo",
-        note: str(body.note, 500), important: body.important === true, updated_by: me.email,
+        on_date: ymdDate(body.on_date), title: strIn(body.title, 500, "일정 제목은"), status: body.status === "done" ? "done" : "todo",
+        note: strIn(body.note, 500, "일정 메모는"), important: body.important === true, updated_by: me.email,
       };
       if (eid != null) {
         const [e] = await tx`select ver from calendar.events where id = ${eid} and term_id = ${t.id} for update`; // 같은 ver 두 창 동시 저장: 잠금 없으면 둘 다 통과해 앞 것이 덮임

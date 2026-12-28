@@ -16,6 +16,7 @@ import { initNet, quietly, savesLive } from "./shared/ui/net";
 import { watchStickHeads } from "./shared/ui/stickhead";
 import { watchGridFit } from "./shared/ui/fit";
 import { watchNumbers } from "./shared/ui/numguard";
+import { watchLengths } from "./shared/ui/lenguard";
 import { watchMiniTip } from "./shell/minitip";
 import type { App } from "./shell/app";
 import { can, seenCenters } from "./shell/app";
@@ -265,6 +266,7 @@ async function boot(): Promise<void> {
   document.addEventListener("click", sheetClick);
   watchGridFit(); // 본문 표 상자 높이를 창에 남은 높이로(shared/ui/fit.ts)
   watchStickHeads(); // 좁은 화면에서 쪽을 굴리면 표 머리 줄이 위에 따라옴(항목 117 총괄 051252 고침 8)
+  watchLengths(); // 글자 수 한도(data-max)를 넘긴 글을 자르지 않고 알린다(shared/ui/lenguard.ts)
   watchNumbers(); // 숫자 칸에 읽히지 않는 글(95+)을 넣으면 저장을 막고 있던 값으로(shared/ui/numguard.ts)
   watchMiniTip(); // 접은 왼쪽 목록 아이콘에 올리면 이름을 띄움(shell/minitip.ts)
   watchMore(); // 가로로 넘치는 줄의 '더 있음' 표시(탭 줄 밖 단추 묶음·표 상자도, 117 2절 표 25~28)
