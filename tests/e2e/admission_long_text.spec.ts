@@ -1,6 +1,6 @@
 // 입시의 긴 글: 한도를 넘긴 글을 칸이나 서버가 말없이 자르지 않는다(긴 글 칸 훑기 둘째).
-//   선생님: 자소서 첨삭 메모 · 예상질문 답 첨삭 메모(2,000) · 잠금 메모(300) · 작업공간 B 생기부 총평(20,000)
-//   학생 링크: 학생 메모(5,000) · 자소서 글(20,000) · 예상질문 답(20,000) — 넘치면 다 남고 알림 → 줄이면 저장 → 새로 열어도 그대로. 저장하는 동안 이어 쓴 글 · 연결이 끊긴 뒤에도 남음.
+//   선생님: 자소서 첨삭 메모 · 예상질문 답 첨삭 메모(2,000) · 잠금 메모(300) · 작업공간 B 생기부 총평(20,000) · 특기사항(2,000) · 모의면접 면접관 · 구간 문구(40)
+//   학생 링크: 학생 메모(5,000) · 자소서 글(20,000) · 예상질문 답 · 작업공간 B 공통과제 답(20,000) — 넘치면 다 남고 알림 → 줄이면 저장 → 새로 열어도 그대로. 저장하는 동안 이어 쓴 글 · 연결이 끊긴 뒤에도 남음.
 //   글은 사람이 붙여넣는 길(insertText)로. 자료는 모두 지어낸 가상 자료. 사진은 SHOTS_DIR 아래 admission_long/.
 import { execFileSync } from "node:child_process";
 import { expect as base, request as rqNew, test, type Locator, type Page } from "@playwright/test";
@@ -54,6 +54,8 @@ test.beforeAll(async () => {
   await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.t_weiz}, 'ps', ${T1}, ${ANS})`;
   await c("admIqAnnotSave", { track_id: S.t_weiz, kind: "ps", question_title: T1, quote: "지어낸 문장", occurrence: 0, color: "green", memo: "처음 답 첨삭 메모" });
   S.link = (await c("admLink", { track_id: S.t_weiz })).token;
+  await apiCall(rq, "admAsgSave", { school_year: 2028, sig: "", items: [{ label: "공통과제 1", content: "가상 과제 하나" }] }, S.T, "yonsei");
+  S.linkB = (await apiCall(rq, "admLink", { track_id: S.t_yonsei }, S.T, "yonsei")).token;
   await rq.dispose();
 });
 
@@ -90,6 +92,50 @@ test("작업공간 B 생기부 점수: 총평 20,000자", async ({ page }) => {
   await over(page, c, 20_000, "B총평");
   if ((await c.inputValue()).length > 20_000) { await save.click(); await expect(page.locator("main, #toasts").filter({ hasText: "총평은 20,000자까지입니다" }).first()).toBeVisible(); await expect(c).toHaveValue(long(20_050)); }
   expect((await db`select count(*)::int as n from admission.diagnoses where student_id = ${S.yonsei}`)[0].n, "잘린 총평으로 저장되지 않음").toBe(0);
+});
+
+test("작업공간 B 생기부 점수: 학폭 등 특기사항 2,000자", async ({ page }) => {
+  await openAs(page, OWNER, `/#/yonsei/record/${S.yonsei}`, 60_000);
+  const c = page.getByRole("textbox", { name: "학폭 등 특기사항" }), save = page.getByRole("button", { name: "점수 저장" });
+  await over(page, c, 2000, "B특기사항");
+  if ((await c.inputValue()).length > 2000) { await save.click(); await expect(page.locator("main, #toasts").filter({ hasText: "학폭 특기사항은 2,000자까지입니다" }).first()).toBeVisible(); await expect(c).toHaveValue(long(2050)); }
+  expect((await db`select count(*)::int as n from admission.diagnoses where student_id = ${S.yonsei}`)[0].n, "잘린 글로 저장되지 않음").toBe(0);
+});
+
+test("모의면접 날짜 추가: 면접관 이름을 이어 붙여 400자를 넘겨도 뒤쪽 이름이 잘리지 않고 모두 저장", async ({ page }) => {
+  await openAs(page, OWNER, "/#/yonsei/interview/mock", 60_000);
+  await page.locator(".head").getByRole("button", { name: "+ 날짜 추가" }).click();
+  const d = page.getByRole("dialog", { name: "모의면접 날짜 추가" }), who = Array.from({ length: 16 }, (_, i) => `가상 면접관 ${i + 1}번 ${"긴이름".repeat(6)}`), all = who.join(", "), bad = `${all}${"가".repeat(30)}`;
+  expect(all.length).toBeGreaterThan(420);
+  await d.getByLabel("날짜", { exact: true }).fill("2028-10-05"); await d.getByLabel("시작", { exact: true }).fill("09:00"); await d.getByLabel("끝", { exact: true }).fill("10:00");
+  const c = d.getByLabel("면접관"), save = d.getByRole("button", { name: "저장", exact: true });
+  await put(page, c, bad); await shot(page, "면접관");
+  expect.soft((await c.inputValue()).length, "붙여넣은 이름이 다 남음").toBe(bad.length);
+  // 한 이름이 40자를 넘으면 서버가 거절하고 쓴 글은 남는다
+  if ((await c.inputValue()) === bad) { await save.click(); await expect(d).toContainText("면접관 이름은 1~40자로 넣으세요"); await expect(c).toHaveValue(bad); }
+  await put(page, c, all); await save.click(); await expect(d).toHaveCount(0);
+  expect((await db`select interviewers from admission.mock_interview_days where workspace_id = 'yonsei'`)[0].interviewers).toEqual(who);
+});
+
+test("생기부 설정: 구간 문구 40자", async ({ page }) => {
+  await openAs(page, OWNER, "/#/weiz/record/settings", 60_000);
+  const card = page.getByLabel("목표 점수와 구간 기준"), c = card.getByLabel("1번째 구간 문구"), save = card.getByRole("button", { name: "저장", exact: true }), told = (t: string) => page.locator("main, #toasts").filter({ hasText: t }).first();
+  await over(page, c, 40, "설정_구간문구");
+  if ((await c.inputValue()).length > 40) { await save.click(); await expect(told("문구는 40자까지입니다")).toBeVisible(); await expect(c).toHaveValue(long(90)); }
+  await put(page, c, long(40)); await save.click(); await expect(told("저장했습니다")).toBeVisible();
+  await page.reload(); await expect(c).toHaveValue(long(40));
+});
+
+test("작업공간 B 학생 링크: 공통과제 답 20,000자", async ({ page }) => {
+  await prepare(page); await page.goto(`/?student=${encodeURIComponent(S.linkB)}`); await expect(page.locator(".loading")).toHaveCount(0);
+  const go = async () => { await nav(page, "과제 및 예상질문 연습").click(); await page.getByLabel("내 과제 및 예상질문 연습").getByRole("button", { name: "연습하기" }).first().click(); };
+  await go();
+  const c = page.getByLabel("공통과제 1 내 답"), save = page.getByRole("button", { name: "답 저장" }), now = async () => (await db`select answer from admission.assignment_answers where track_id = ${S.t_yonsei}`)[0]?.answer;
+  await over(page, c, 20_000, "B학생공통과제");
+  if ((await c.inputValue()).length > 20_000) { await save.click(); await expect(page.locator("body")).toContainText("답이 너무 깁니다(20,000자까지)"); await expect(c).toHaveValue(long(20_050)); }
+  expect(await now(), "거절되면 저장 안 됨").toBeUndefined();
+  await put(page, c, long(20_000)); await save.click(); await expect.poll(now).toBe(long(20_000));
+  await page.reload(); await go(); await expect(c).toHaveValue(long(20_000));
 });
 
 test("학생 링크: 학생 메모 5,000 · 자소서 글 20,000 · 예상질문 답 20,000 — 넘치면 남고 알림, 거절돼도 남음 → 줄이면 저장 · 새로 열어도 그대로", async ({ page }) => {
