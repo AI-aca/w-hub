@@ -11,7 +11,7 @@ import homeroom from "./homeroom.ts"; // 담임 탭 액션(항목 175) — handl
 import { type Change, logChanges, mustOwn, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
-import { addMove, movesOf } from "../../lib/class_move.ts";
+import { addMove, movesOf, pausePeriods } from "../../lib/class_move.ts";
 import { fixesOf, type MoveRow } from "../../lib/class_on.ts";
 import { kstToday } from "../../lib/week_score.ts";
 
@@ -114,6 +114,13 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
       if (ms.length || e.class_id != null) {
         await addMove(tx, me.email, { course_id: cid, student_id: sid, on_date: kstToday(), from_class: e.class_id, to_class: v.class_id,
           kind: e.class_id == null ? "입반" : "기타", note: kind === "undo" ? "되돌리기" : "반편성 표에서 바꿈" });
+      }
+    }
+    // 휴회한 채 그만둔 학생을 다시 수강하면 열린 휴회도 오늘 복귀로 닫는다 — 안 닫으면 반편성은 '수강 중', 날짜로 보는 화면(주간 기록 · 석차)은 '휴회'로 갈린다
+    if (e.status === "left" && v.status === "active") {
+      const open = pausePeriods(await movesOf(tx, cid, sid)).at(-1);
+      if (open && !open.end) {
+        await addMove(tx, me.email, { course_id: cid, student_id: sid, on_date: kstToday(), from_class: v.class_id, to_class: v.class_id, kind: "복귀", note: "다시 수강" });
       }
     }
     // 바뀐 내역: 누가·언제·어느 과정에서·무엇을 무엇에서 무엇으로(반은 그때 이름). 바뀐 것이 없어도 한 줄 남긴다(전과 같음 — 실전특강 '처음 알려진 해'가 읽음)

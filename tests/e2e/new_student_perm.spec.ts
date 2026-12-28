@@ -72,7 +72,7 @@ test("입시 입력만: [+ 학생 등록]으로 새 학생을 입시 명단까�
   // 앞 사진 끝
   await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
   await expect(reg(page).getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeChecked();
-  await expect(reg(page).getByRole("tab", { name: "이미 있는 학생" })).toHaveCount(0);
+  await expect(reg(page).getByRole("tab", { name: "이미 있는 학생" })).toBeVisible(); // 원장님 결정 12-28: 입시 입력 권한만 있어도 맡은 센터 학생은 넣음
   await shot(page, "nsp_2_admission_dialog");
   await register(page, "넣기나");
   await expect(page.locator("#toasts")).toContainText("1명을 등록했습니다.");
@@ -81,6 +81,37 @@ test("입시 입력만: [+ 학생 등록]으로 새 학생을 입시 명단까�
   await page.reload();
   await expect(line).toBeVisible();
   expect((await found(request, "넣기나")).length).toBe(1);
+});
+
+test("입시 입력만: 이미 명부에 있는 학생을 골라 입시 명단에 · 맡은 센터 학생만 보임 · 같은 이름을 새로 쓰면 이미 있는 학생으로 고를 수 있음", async ({ page, request }) => {
+  const cs = ((await call(request, "me")).centers as J[]).filter((c) => c.workspace_id === "weiz"), other = cs.find((c) => c.id !== S.cid)!.id;
+  for (const [name, c] of [["있던가", S.cid], ["있던나", S.cid], ["있던먼", other]] as [string, number][]) await call(request, "studentSave", { name, school_name: "가상넣중", center_id: c, entry_year: YEAR - 1 });
+  await openAs(page, "np-adm@test.kr", "/#/weiz/record?y=", 60_000);
+  await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
+  await expect(reg(page).getByLabel("1번째 줄 이름")).toBeVisible();
+  await shot(page, "exs_1_window");
+  // 앞 사진 끝(이미 있는 학생)
+  await reg(page).getByRole("tab", { name: "이미 있는 학생" }).click();
+  await reg(page).getByLabel("학생 검색").fill("있던");
+  await expect(reg(page).getByRole("radio", { name: /있던가/ })).toBeVisible();
+  await expect(reg(page).getByRole("radio", { name: /있던먼/ }), "맡지 않은 센터 학생은 보이지 않음").toHaveCount(0);
+  await reg(page).getByRole("radio", { name: /있던가/ }).check();
+  await shot(page, "exs_2_pick");
+  await reg(page).locator('[data-act="reg-pick-save"]').click();
+  await expect(reg(page)).toHaveCount(0);
+  const line = (n: string) => page.locator("main table.t tbody tr", { hasText: n });
+  await expect(line("있던가")).toBeVisible();
+  await shot(page, "exs_3_list");
+  // 같은 이름을 새 학생으로 쓰면 묻고, '이미 있는 학생으로'를 고르면 새로 만들지 않고 명단에 넣음
+  await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
+  await register(page, "있던나");
+  await expect(reg(page)).toContainText("같은 학생으로 보입니다");
+  await reg(page).getByRole("radio", { name: /이미 있는 학생으로/ }).check();
+  await shot(page, "exs_4_same");
+  await reg(page).getByRole("button", { name: "등록", exact: true }).click();
+  await expect(line("있던나")).toBeVisible();
+  await page.reload();
+  for (const n of ["있던가", "있던나"]) { await expect(line(n)).toBeVisible(); expect((await found(request, n)).length, `${n} 은 한 명 그대로`).toBe(1); }
 });
 
 test("모의고사 입력만: [학생 넣기] 창에서 등록하면 그 창에 골라진 채로 돌아와 바로 응시자로 넣음", async ({ page, request }) => {

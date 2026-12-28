@@ -81,7 +81,7 @@ Deno.test({ name: "원자료: 그 센터·과목의 삭제 안 된 줄만, 회�
     [year, 1, "중간", "소라고", 1, "결과다", 0, 95.5], [year, 1, "중간", "소라중", 3, "결과가", 0, 90], [year, 1, "중간", "소라중", 3, "결과나", 0, 70], [year, 1, "중간", "가람중", 1, "보존", 2, 60],
     [year, 1, "기말", "소라중", 3, "결과가", 0, 100],
   ]);
-  eq(Object.keys(all[0]).sort(), ["achievement", "grade", "level", "memo", "name", "name_no", "period", "rank_grade", "school_id", "school_name", "school_year", "score", "semester", "status", "student_id", "teacher_name"].sort());
+  eq(Object.keys(all[0]).sort(), ["achievement", "detail_subject", "grade", "level", "memo", "name", "name_no", "period", "rank_grade", "school_id", "school_name", "school_year", "score", "semester", "status", "student_id", "teacher_name"].sort());
   const keep = all.find((r) => r.name === "보존")!;
   eq([keep.student_id, keep.level, keep.school_id], [null, "중", SC.가람중]);
   const y = ok200(await Q(T.vw, { center_id: C["weiz:송도"], subject: "수학", school_year: year })).rows as QRow[];
