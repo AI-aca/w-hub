@@ -71,11 +71,24 @@ export const passSave = (): TemplateResult | typeof nothing => saveState(PS.st, 
 
 /** baseVer = 사람이 값을 고를 때 화면에 있던 줄의 ver. [저장 안 됨]으로 다시 보낼 때도 이 값을 그대로 보낸다 —
  *  실패와 다시 보내기 사이에 다른 선생님이 같은 학생 합불을 바꿨으면 서버 ver 검사(409)가 잡아 남의 값을 덮지 않는다(PR #110 검수 중간) */
-export async function savePass(app: App, r: Row, k: PassKey, v: string, baseVer: number = r.ver): Promise<void> {
+export function savePass(app: App, r: Row, k: PassKey, v: string, baseVer?: number): Promise<void> {
+  // 같은 학생의 앞 저장이 끝난 뒤 새 판 번호로 보낸다(1차 · 2차 · 최종을 이어 고르면 뒤의 값이 '다른 분이 먼저 바꿨습니다'로 거절됐다)
+  const job = send(app, r, k, v, baseVer, LINE.get(r.track_id));
+  LINE.set(r.track_id, job);
+  return job.then(() => { if (LINE.get(r.track_id) === job) LINE.delete(r.track_id); });
+}
+const LINE = new Map<number, Promise<boolean>>();
+async function send(app: App, r: Row, k: PassKey, v: string, chosenVer: number | undefined, before: Promise<boolean> | undefined): Promise<boolean> {
   PS.n++; PS.st = "saving"; PS.err = ""; PS.retry = null; app.redraw();
+  if (before && !(await before)) { // 앞 값이 저장되지 않아 목록을 다시 불러오는 중 — 뒤의 값도 보내지 않고 알린다(까닭은 앞 저장이 이미 알림)
+    PS.n--; toast(`${label(r)} 학생의 앞 합불이 저장되지 않아 '${PASS_KO[k]}'도 저장하지 않았습니다. 확인한 뒤 다시 골라 주세요.`, "bad"); app.redraw();
+    return false;
+  }
+  const baseVer = chosenVer ?? r.ver;
+  let done = false;
   try {
     const p = await api<Pick<Row, "ver" | PassKey>>("admPassSave", { track_id: r.track_id, key: k, value: v, ver: baseVer });
-    Object.assign(r, p);
+    Object.assign(r, p); done = true;
     // 같이 보낸 다른 칸이 그사이 실패했으면 '저장 안 됨'을 그대로 둔다
     PS.n--; if (!PS.n && (PS.st as SaveSt) !== "failed") PS.st = "saved";
   } catch (e) {
@@ -94,6 +107,7 @@ export async function savePass(app: App, r: Row, k: PassKey, v: string, baseVer:
     L.data = null; void loadList(app);
   }
   app.redraw();
+  return done;
 }
 /** 합불 칸 너비(두 구분에서 같게 — 구분을 바꿔도 표가 출렁이지 않게). 칸 이름 '영재학교 1차'보다 넓고, '과학고 지원 안 함' 알림이 칸 안에서 두 줄로 들어간다(6-A) */
 const PASS_W = "width:112px;margin-inline:auto"; // 칸 가운데(머리와 같은 맞춤 — 요구 30)
