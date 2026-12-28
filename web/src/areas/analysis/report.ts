@@ -1,7 +1,7 @@
 // 분석 › 문항 리포트(원본 V-05, renderReport L1636~L1745, C-17·C-22·B-29~B-31): 저장된 시험 하나의 요약·도넛 3·문항 표·총평.
 // 수치는 paper_calc.reportView(원본과 대조), 그림은 paper_view(원본 태그 그대로). 이미지(PNG)·PDF 는 흰/검은 배경을 물어 저장(작성자는 저장 그림에서 뺌).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api } from "../../shared/core/api";
+import { api, saveCount } from "../../shared/core/api";
 import { type Question, reportFileBase, reportView } from "../../shared/core/paper_calc";
 import { askTheme } from "../../shared/ui/image_save";
 import { openAnalysisPushModal, PUSH_AREA, pushNo, type PushOutcome } from "../../shared/ui/homepage_push";
@@ -28,14 +28,18 @@ const R = { key: "", loading: false, err: "", paper: null as Paper | null, qs: [
 export const staleReport = (): void => { R.key = ""; };
 
 const SEEN = newSeen();
-async function load(app: App, key: string): Promise<void> {
-  Object.assign(R, { key, loading: true, err: "", paper: null, qs: [], sc: null });
+let readAt = 0, seq = 0;
+/** again = 읽기 시작한 뒤에 끝난 저장이 있어 한 번 더 읽음(문항 입력의 저장이 끝나기 전에 열면 옛 문항이 그대로 남았다 — 틀69). 보이던 것은 두고 바꾼다 */
+async function load(app: App, key: string, again = false): Promise<void> {
+  const my = ++seq;
+  readAt = saveCount();
+  if (!again) Object.assign(R, { key, loading: true, err: "", paper: null, qs: [], sc: null });
   try {
     const [r, sc] = await Promise.all([api<{ layout: string; level: string; paper: Paper | null; questions: Question[] }>("anaGet", keyArgs()),
       api<Scores>("anaScores", keyArgs()).catch(() => null)]);
-    if (R.key !== key) return;
+    if (my !== seq || R.key !== key) return;
     Object.assign(R, { paper: r.paper, qs: r.questions, layout: r.layout, level: r.level, loading: false, sc });
-  } catch (e) { if (R.key === key) Object.assign(R, { loading: false, err: errMsg(e) }); }
+  } catch (e) { if (my === seq && R.key === key && !again) Object.assign(R, { loading: false, err: errMsg(e) }); }
   app.redraw();
 }
 
@@ -87,6 +91,7 @@ export const reportActions = (app: App): TemplateResult | typeof nothing => (rea
 export function reportMain(app: App): TemplateResult {
   const key = keyStr();
   if (cameBack(SEEN) || R.key !== key) void load(app, key);
+  else if (!R.loading && !R.err && readAt !== saveCount()) void load(app, key, true);
   if (R.err) return failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); });
   if (R.loading || R.key !== key) return html`<div class="loading">불러오는 중…</div>`;
   const off = offCount(R.layout, R.level, R.qs); // 분포에 목록 밖 값이 섞여 나감을 화면에서만 알림(종이 · 그림에는 없음)
