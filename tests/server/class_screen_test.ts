@@ -306,6 +306,19 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   eq(ok200(await W("t1", "reportTextSave", { ...rp, body: "고친 총평", from: "" })), { ok: true, saved: true, body: "고친 총평" });
   eq(ok200(await W("t1", "reportTextSave", { ...rp, body: "다시", from: "" })), { ok: true, conflict: true, body: "고친 총평", saved: true });
   eq(code(await W("t1", "reportTextSave", { term_id: I.term, student_id: I.가상다, k: 1, body: "x", from: "" })), [403, "not_mine"]);
+  // 실행 계획도 총평과 같은 확인: 맡은 반 학생만(총괄 결정 12-28)
+  const pl = { term_id: I.term, k: 1, line: 1, field: "title", value: "가상 계획", from: "" };
+  eq(ok200(await W("t1", "reportPlanSave", { ...pl, student_id: I.가상가 })).value, "가상 계획");
+  eq(code(await W("t1", "reportPlanSave", { ...pl, student_id: I.가상다 })), [403, "not_mine"]);
+  eq(ok200(await W("ed", "reportPlanSave", { ...pl, student_id: I.가상다 })).value, "가상 계획", "강사 연결 없는 편집은 전과 같음");
+  // 글자 한도를 넘으면 뒤를 말없이 자르지 않고 거절(틀79~81 · 86): 새 줄이 생기지 않음
+  const wk = async () => (ok200(await W("ed", "classTerm", { term_id: I.term })).weeks as J[]).length, w0 = await wk();
+  for (const [a, x, say] of [["weekSave", { category: "수학", label: "가".repeat(31) }, "주차 이름은 30자까지"], ["weekAdd", { label: "가".repeat(31) }, "주차 이름은 30자까지"],
+    ["followupSave", { student_id: I.가상가, on_date: "2026-03-05", kind: "학생 상담", body: "가".repeat(501) }, "내용은 500자까지"]] as [string, J, string][]) {
+    const r = await W("ed", a, { term_id: I.term, ...x });
+    eq([r.status, String(r.json?.error ?? JSON.stringify(r)).includes(say)], [400, true], a);
+  }
+  eq(await wk(), w0, "주차가 늘지 않음");
   eq(ok200(await W("ed", "reportTextSave", { term_id: I.term, student_id: I.가상다, k: 1, body: "편집 총평" })), { ok: true, saved: true });
   // 평가 기준 묶음
   const cur = ok200(await W("adm", "rulesGet", { course_id: I.course })).rules;

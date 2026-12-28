@@ -1,0 +1,4 @@
+/* 학생 · 반편성 메모 칸: 쓰는 동안만 칸 위에 남은 글자 수(roster.ts noteLeft). 줄 높이가 바뀌지 않게 겹쳐 보인다 */
+.ro-note{position:relative}
+.ro-note[data-left]::after{content:attr(data-left);position:absolute;right:var(--sp-2);bottom:100%;z-index:var(--z-sticky);padding:0 var(--sp-2);border:1px solid var(--line);border-radius:var(--r-s);background:var(--panel);color:var(--ink2);font-size:var(--fs-s);white-space:nowrap;pointer-events:none}
+.ro-note[data-over][data-left]::after{border-color:var(--bad-line);background:var(--bad-soft);color:var(--bad)}
