@@ -41,7 +41,7 @@ export default [
         select x.school_year, x.semester, x.period, a.school_id::int as school_id, coalesce(sc.name, a.school_name_at) as school_name,
                coalesce(sc.level, left(a.grade_at, 1)) as level, right(a.grade_at, 1)::int as grade,
                a.student_id::text as student_id, coalesce(s.name, a.taker_name, '') as name, coalesce(s.name_no, a.taker_no, 0)::int as name_no,
-               a.score::float8 as score, a.status, a.teacher_name, a.achievement, a.rank_grade, a.memo
+               a.score::float8 as score, a.status, a.teacher_name, a.achievement, a.rank_grade, a.memo, a.detail_subject
         from assess.assessments x join assess.attempts a on a.assessment_id = x.id and a.kind = 'naesin' and a.deleted_at is null
              left join org.schools sc on sc.id = a.school_id left join people.students s on s.id = a.student_id
         where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = ${cid} and x.subject = ${subj.name}
