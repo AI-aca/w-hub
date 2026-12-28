@@ -22,10 +22,10 @@ export default [
     run: async ({ tx, ws, body: b, access }) => {
       onlyWeizAdm(ws);
       const { rec, student } = await recordOf(tx, ws, access!, b.record_file_id);
-      const [t] = await tx`select f.parsed_text as text, f.owner_check from admission.record_files f where f.id = ${rec.id}`;
+      const [t] = await tx`select f.parsed_text as text, f.owner_check, coalesce(o.name, '') as check_by from admission.record_files f left join core.users o on o.email = f.owner_by and f.owner_by <> '' where f.id = ${rec.id}`;
       if (t?.text == null) return { ok: true, ready: false, name_ok: false, school_ok: false, has_school: !!student.school_name };
       const o = ownerOf(t.text, student);
-      return { ok: true, ready: true, name_ok: o.name_ok, school_ok: o.school_ok, has_school: !!student.school_name, read_name: o.read, check: t.owner_check };
+      return { ok: true, ready: true, name_ok: o.name_ok, school_ok: o.school_ok, has_school: !!student.school_name, read_name: o.read, check: t.owner_check, ...(t.owner_check === "yes" ? { check_by: t.check_by } : {}) };
     },
   }),
 
