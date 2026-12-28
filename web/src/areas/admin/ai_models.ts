@@ -4,9 +4,9 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { failHere } from "../../shared/ui/net";
+import { failHandled, failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
-import { ask, errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, clearToast, errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 
 interface Stat { calls: number; failed: number; moved: number; limit: number; busy: number; last_model: string; last_at: string }
@@ -53,12 +53,21 @@ export const splitModels = (t: string): string[] => t.split(/[\s,→>]+/).map((x
 const now = (f: Feat): Edit => S.e[f.id] ?? { text: f.models.join(", "), no_temp: f.no_temp };
 const changed = (f: Feat): boolean => { const e = now(f); return splitModels(e.text).join("\n") !== f.models.join("\n") || e.no_temp !== f.no_temp; };
 
+/** 저장 실패 알림은 늘 마지막 하나만: 새로 실패하면 앞 것을 바꾸고, 저장이 되면 닫는다 */
+let failed = "";
+function failSay(msg: string): void {
+  if (failed) clearToast(failed);
+  failed = msg;
+  if (msg) toast(msg, "bad");
+}
+
 async function save(app: App, anyway = false): Promise<void> {
   const list = (S.d?.features ?? []).filter(changed);
   if (S.busy || !list.length) return;
   S.busy = "save"; app.redraw();
   try {
     const r = await api<{ checked: boolean }>("aiModelsSave", { anyway, items: list.map((f) => ({ id: f.id, models: splitModels(now(f).text), no_temp: now(f).no_temp, from: { models: f.models, no_temp: f.no_temp } })) });
+    failSay("");
     toast(`AI 모델을 저장했습니다(${list.length}개 기능). 다음에 AI 를 부를 때부터 쓰입니다.${r.checked || anyway ? "" : " 구글 모델 목록을 받지 못해 이름이 맞는지는 확인하지 못했습니다."}`, "ok");
     await load(app);
   } catch (e) {
@@ -68,9 +77,10 @@ async function save(app: App, anyway = false): Promise<void> {
       return;
     }
     if (e instanceof ApiError && e.code === "conflict") {
+      failHandled("aiModelsSave"); // 아래 알림이 다음에 할 일까지 말한다 — 서버 글('다시 불러온 뒤 …')의 실패 띠를 함께 띄우지 않는다
       await reload(app, list);
-      toast("그사이 다른 창에서 모델이 바뀌어 아직 저장하지 않았습니다. 고친 값은 그대로 두었습니다. " + (S.hit.size ? "표시된 기능을 확인하고 [저장]을 다시 누르세요." : "[저장]을 다시 누르세요."), "bad");
-    } else toast(errMsg(e), "bad");
+      failSay("그사이 다른 창에서 모델이 바뀌어 아직 저장하지 않았습니다. 고친 값은 그대로 두었습니다. " + (S.hit.size ? "표시된 기능을 확인하고 [저장]을 다시 누르세요." : "[저장]을 다시 누르세요."));
+    } else failSay(errMsg(e));
   }
   S.busy = ""; app.redraw();
 }
