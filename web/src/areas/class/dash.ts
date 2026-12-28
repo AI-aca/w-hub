@@ -124,6 +124,8 @@ function sheetSync(): void {
 /** 지망 칸 하나(1지망·2지망). from = 고치기 전 학교 이름(없으면 ""). 그사이 다른 분이 바꿨으면 서버가 쓰지 않고 지금 값을 줌 → 충돌 창.
  *  저장되면 판단(1지망 안전선·지원 가능)을 다시 계산하도록 대시보드를 다시 읽는다. 서버가 막으면(담당 강사의 남의 반 학생 등) 칸을 고치기 전 값으로 */
 function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: string): void {
+  // 저장을 기다리는 사이 명단을 새로 받았으면 r 은 옛 줄이다 — 지금 줄에도 넣는다(다시 보내기가 된 뒤 새 명단이 올 때까지 앞 학교가 보이던 것)
+  const tid = S.termId, put = (x: string) => { r[f] = x; const cur = D.key.startsWith(`${tid}:`) ? D.data?.rows.find((y) => y.student_id === r.student_id) : undefined; if (cur) cur[f] = x; };
   void cellSave({
     app, screen: "dash", key: `dash:hope:${S.termId}:${r.student_id}:${f}`, label: `${r.name} ${f === "hope1" ? "1지망" : "2지망"}`, raw: v, before: prev,
     put: async (from, at) => {
@@ -132,9 +134,10 @@ function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: str
       //   덮지 않게 새 읽기를 세운다(요청 번호로 앞 읽기는 버려짐 — CI 6678a65 class_4b 흔들림: 충돌 뒤 1지망이 앞 값으로 돌아감)
       if (x.conflict) { weeklyDirty.n++; return { conflict: x.value }; }
       weeklyDirty.n++; // 판단을 다시 계산해 표·숫자 칸에 반영
+      put(x.value ?? "");
       return { value: x.value };
     },
-    show: (x) => (x ? String(x) : "고르지 않음"), set: (x) => { r[f] = String(x ?? ""); },
+    show: (x) => (x ? String(x) : "고르지 않음"), set: (x) => put(String(x ?? "")),
     drop: () => { r[f] = prev; app.redraw(); },
   });
 }
