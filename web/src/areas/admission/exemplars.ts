@@ -245,7 +245,7 @@ function filesCard(wide: boolean): TemplateResult {
     <div class="tbox"><table class="t many mat-t ex-files" style="font-size:var(--fs-m)"><thead><tr><th>파일명</th><th>구분</th><th>크기</th><th>올린 날</th><th>사례</th><th>생기부<br>보기</th>
         ${act ? html`<th>다시 뽑기 ·<br>바꾸기</th><th>이름·학교<br>고치기</th>` : nothing}${wide ? html`<th>${X.showHidden ? "다시 보이기" : "숨기기"}</th><th>완전히 삭제</th>` : nothing}</tr></thead>
       <tbody>${list.length ? list.map((f) => html`<tr>
-        <td class="l" data-wrap style="font-size:var(--fs-s);min-width:200px;overflow-wrap:anywhere">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
+        <td class="l" data-wrap style="font-size:var(--fs-s);min-width:150px;overflow-wrap:anywhere">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
         <td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td><td class="note">${f.cases}건</td>
         <td class="fit">${f.purged ? html`<span class="note">원본 삭제됨</span>` : html`<button class="btn sm" aria-label=${`${nameOf(f)} 생기부 보기`} @click=${() => openPdf(f)}>보기</button>`}</td>
         ${act ? html`<td class="fit">${!f.purged && canPick(f) ? html`<button class="btn sm" aria-label=${`${nameOf(f)} 다시 뽑기`} ?disabled=${X.xPhase === "run" || !!f.job_id || !!extractOff()} @click=${() => reextract(f)}>다시 뽑기</button>`
