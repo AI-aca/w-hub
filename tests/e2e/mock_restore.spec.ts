@@ -154,6 +154,7 @@ test("삭제한 문항 되살리기: 어디에 몇 번으로 들어가는지 보
     await page.goto(`/#/weiz/mock/${e}/total`);
     const row = page.locator("main tbody tr", { hasText: "가상하나" }).first();
     await expect(row).toBeVisible(LOAD);
+    await expect(page.locator("main tbody").getByText("…", { exact: true })).toHaveCount(0, LOAD); // 반 칸은 표보다 늦게 채워진다
     const rows = await page.locator("main tbody tr", { hasText: "가상" }).allInnerTexts();
     await page.goto(`/#/weiz/mock/${e}/settings`);
     const line = page.getByText(/환산 만점: 수학/).first();
