@@ -4,6 +4,7 @@
 //   이 도구가 넣은 줄(updated_by = BY)의 빈칸만 나중에 채운다(엑셀이 더 채워졌을 때 · 강사가 나중에 생겼을 때). 사람이 만들거나 고친 줄은 건드리지 않는다.
 // 학생: 이 과정의 수강생에서 이름으로 찾는다. 여럿이면 엑셀 반과 같은 반인 한 명, 그래도 정해지지 않으면 넣지 않고 까닭과 반 · 센터만 보인다. 학생 · 수강 등록을 만들지 않는다.
 //   이름은 맞아도 센터 글자가 다르거나, 지금 반이 엑셀 반과 다르거나, 그만두었거나 휴회인 학생이 있으면 전부 막는다(blocked). 옵션 mismatch: skip = 그 학생만 빼고 넣기, put = 그 학생도 넣기.
+//   센터 글자는 센터 이름의 앞이나 뒤와 같으면 같은 센터로 본다(뒤쪽으로 맞은 수와 짝은 미리 보기에). 한 글자이거나, 그 작업공간의 센터(과거 자료용도 셈) 둘 이상에 맞으면 다른 것으로 보고 막는다.
 //   엑셀에 센터 글자가 없어 견줄 수 없는 학생이 있어도 막는다. 옵션 no_center: skip · put(뜻은 위와 같음). 보관한 학생은 찾기에서 뺀다(수만 보인다).
 //   이름을 다듬으면(한글만) 같아지는 엑셀 줄이 둘 이상이어도 막는다(옵션으로 풀 수 없음 — 엑셀이나 명부를 고친다).
 // 옮겨 온 횟수: 화면은 이 횟수를 날짜 있는 기록에 더해 셈한다. 그 학기에 지각 · 결석 · 미지참 · 태도 지적이 날짜로 이미 들어 있는 학생이 있으면 두 번 셀 수 있어 막는다. 옵션 dated: skip = 그 학생의 횟수만 빼고 넣기, put = 그래도 넣기.
@@ -25,6 +26,8 @@ const MIS = `coalesce(${O}->>'mismatch', '')`;
 const NOC = `coalesce(${O}->>'no_center', '')`;
 /** 날짜 있는 지각 · 결석 · 미지참 · 태도 지적이 이미 있는 학생의 옮겨 온 횟수: ''(막음) · skip · put */
 const DAT = `coalesce(${O}->>'dated', '')`;
+/** 센터 글자가 센터 이름의 앞이나 뒤와 같은가 */
+const AT = (name: string) => `(left(${name}, length(c.cen)) = c.cen or right(${name}, length(c.cen)) = c.cen)`;
 /** 이 도구의 지난 실행이 넣은 번호 목록(kind 마다) */
 const MADE = (kind: string) => `select e.v from core.migration_runs r, jsonb_array_elements(case when jsonb_typeof(r.detail->'report'->'made'->'${kind}') = 'array' then r.detail->'report'->'made'->'${kind}' else '[]'::jsonb end) as e(v)
   where r.detail->>'job' = '${JOB_ID}' and r.result = 'ok'`;
@@ -48,10 +51,11 @@ cand as materialized (select p.k, p.nm, p.cen, p.cls, case when one.n = 1 then o
     case when one.n = 1 or two.sid is not null then null when one.n > 1 then '같은 이름 여럿'
          when exists (select 1 from people.students s where s.workspace_id = '${WS}' and s.status = 'active' and ${NM("s.name")} = p.nm) then '명부에는 있으나 이 과정 수강생이 아님' when exists (select 1 from arc where arc.nm = p.nm) then '보관한 학생' else '명부에 없음' end as why
   from ppl p left join one on one.k = p.k left join two on two.k = p.k),
-chk as materialized (select c.*, coalesce(c.cen <> '' and left(en.cen, length(c.cen)) <> c.cen, false) as f_cen, c.sid is not null and c.k like 's%' and c.cen = '' as f_nc, en.id is not null and cma.cid is not null and en.class_id is distinct from cma.cid as f_cls, coalesce(en.status <> 'active', false) as f_st
-  from cand c left join en on en.id = c.sid left join cma on cma.cls = c.cls),
-who as materialized (select k, nm, cen, cls, sid as cand, f_cen, f_nc, f_cls, f_st, case when (${MIS} = 'put' or not (f_cen or f_cls or f_st)) and (${NOC} = 'put' or not f_nc) then sid end as sid,
-    coalesce(why, nullif(concat_ws(' · ', case when ${MIS} <> 'put' then nullif(concat_ws(' · ', case when f_cen then '센터 글자가 다름' end, case when f_cls then '지금 반이 엑셀 반과 다름' end, case when f_st then '그만두었거나 휴회' end), '') end, case when f_nc and ${NOC} <> 'put' then '엑셀에 센터 글자가 없음' end), '')) as why from chk),
+chk as materialized (select c.*, en.cen as site, case when en.id is null or c.cen = '' then null when length(c.cen) < 2 then '센터 글자가 한 글자' when not ${AT("en.cen")} then '센터 글자가 다름' when mc.n > 1 then '센터 글자가 여러 센터에 맞음' end as w_cen, coalesce(left(en.cen, length(c.cen)) <> c.cen, false) as tail, c.sid is not null and c.k like 's%' and c.cen = '' as f_nc, en.id is not null and cma.cid is not null and en.class_id is distinct from cma.cid as f_cls, coalesce(en.status <> 'active', false) as f_st
+  from cand c left join en on en.id = c.sid left join cma on cma.cls = c.cls
+    left join lateral (select count(*) as n from org.centers o where o.workspace_id = '${WS}' and ${AT("o.name")}) mc on c.cen <> '' and en.id is not null),
+who as materialized (select k, nm, cen, cls, sid as cand, site, w_cen, w_cen is not null as f_cen, tail and cen <> '' and w_cen is null as f_tail, f_nc, f_cls, f_st, case when (${MIS} = 'put' or not (w_cen is not null or f_cls or f_st)) and (${NOC} = 'put' or not f_nc) then sid end as sid,
+    coalesce(why, nullif(concat_ws(' · ', case when ${MIS} <> 'put' then nullif(concat_ws(' · ', w_cen, case when f_cls then '지금 반이 엑셀 반과 다름' end, case when f_st then '그만두었거나 휴회' end), '') end, case when f_nc and ${NOC} <> 'put' then '엑셀에 센터 글자가 없음' end), '')) as why from chk),
 dup as (select count(*) as n from ppl p where p.k like 's%' and p.nm <> '' and exists (select 1 from ppl q where q.k like 's%' and q.nm = p.nm and q.k <> p.k)),
 rul as materialized (select r.x, e.src, array_remove(array[case when e.weights is distinct from r.x->'weights' then '비중' end, case when e.cat_weights is distinct from r.x->'cat_weights' then '수학 · 과학 비중' end, case when e.hw_scale is distinct from r.x->'hw_scale' then '과제 등급 점수' end,
     case when e.note_penalty is distinct from (r.x->>'note_penalty')::numeric then '노트 감점' end, case when e.alert is distinct from r.x->'alert' then '경보' end, case when e.review_n is distinct from (r.x->>'review_n')::int then '복습 횟수' end,
@@ -175,6 +179,8 @@ const MATCH = String.raw`jsonb_build_object(
   '못 찾은 학생', coalesce((select jsonb_agg(jsonb_build_object('반', cls, '센터', cen, '까닭', why) order by cls collate "C", cen collate "C", why collate "C") from (select distinct nm, cls, cen, why from who where sid is null) q), '[]'::jsonb),
   '사이트에만 있는 학생', (select count(*) from en where exists (select 1 from ppl) and not exists (select 1 from who where who.cand = en.id)),
   '센터 글자가 다른 학생', (select count(distinct cand) from who where f_cen),
+  '센터 글자가 한 글자이거나 여러 센터에 맞는 학생', (select count(distinct cand) from who where w_cen <> '센터 글자가 다름'),
+  '센터 글자가 이름의 뒤쪽으로 맞은 학생', coalesce((select jsonb_agg(jsonb_build_object('엑셀', cen, '사이트', site, '학생', n) order by cen collate "C", site collate "C") from (select cen, site, count(distinct cand) as n from who where f_tail group by cen, site) q), '[]'::jsonb),
   '지금 반이 엑셀 반과 다른 학생', (select count(distinct cand) from who where f_cls),
   '그만두었거나 휴회인 학생', (select count(distinct cand) from who where f_st),
   '엑셀에 센터 글자가 없어 견주지 못한 학생', (select count(distinct cand) from who where f_nc),
