@@ -59,14 +59,14 @@ function saveText(app: App, w: Week, s: number, c: number, name: string, el: HTM
 
 function editWeek(app: App, cat: Cat, w: Week | null): void {
   const f = { label: w?.label ?? "" };
-  const call = (body: Record<string, unknown>, msg: string, sent?: () => void) => termCall(app, "weekSave", body, msg, (fn) => saveOnce(app, "plan", fn, body.remove === true), sent);
+  const call = (body: Record<string, unknown>, msg: string | ((r: Record<string, unknown>) => string), sent?: () => void) => termCall(app, "weekSave", body, msg, (fn) => saveOnce(app, "plan", fn, body.remove === true), sent);
   const sv = busyFlag();
   openDialog(w ? "주차 이름 바꾸기" : "주차 추가", (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld full"><span>주차 이름</span><input placeholder="비우면 ‘N주차’" .value=${f.label} @input=${(e: Event) => { f.label = (e.target as HTMLInputElement).value; }}></label>
   </div></div><div class="df">
     ${w ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도${((n) => n ? ` ${n}칸을` : "를")(S.term!.curriculum.filter((x) => x.week_id === w.id && x.content.trim()).length)} 모두 삭제할까요? 삭제한 진도 글은 [바뀐 내역]의 주차 삭제 줄에 남습니다.`, "삭제") && await sv.run(redraw, (sent) => call({ category: cat, id: w.id, remove: true }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (await sv.run(redraw, (sent) => call({ category: cat, id: w?.id, label: f.label }, "저장했습니다.", sent))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
+    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (await sv.run(redraw, (sent) => call({ category: cat, id: w?.id, label: f.label }, (r) => (Number(r.renamed) ? `저장했습니다. 이 주차의 회차 ${r.renamed}개도 '${f.label.trim()}'(으)로 바꿨습니다.` : "저장했습니다."), sent))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
 
 /** 글 칸 키보드: 글 안에서 위·아래 줄로 옮길 수 있으면 그쪽이 먼저, Shift+Enter 는 줄바꿈. 마지막 줄 Enter 는 칸을 벗어나 저장 */
@@ -94,11 +94,11 @@ export function planMain(app: App, cat: Cat): TemplateResult {
     summary: [cat, v.mode === "subject" ? "과목별 보기" : "반별 보기", pickName].filter(Boolean).join(" · "),
     lead: viewTabs(app, "plan", "math"),
     body: cf(html`${html`<select class="sel" style=${SEL_W} aria-label="분야" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), (e.target as HTMLSelectElement).value); }}>
-        ${(["math", "science"] as const).map((k) => html`<option value=${k} ?selected=${(k === "math") === (cat === "수학")}>${k === "math" ? "수학" : "과학"}</option>`)}</select>`}
+        ${(["math", "science"] as const).map((k) => html`<option value=${k} .selected=${live((k === "math") === (cat === "수학"))}>${k === "math" ? "수학" : "과학"}</option>`)}</select>`}
       ${html`<select class="sel" style=${SEL_W} aria-label="보기" @change=${(e: Event) => { v.mode = (e.target as HTMLSelectElement).value as typeof v.mode; v.pick = 0; app.redraw(); }}>
-        ${(["subject", "class"] as const).map((m) => html`<option value=${m} ?selected=${v.mode === m}>${m === "subject" ? "과목별 보기" : "반별 보기"}</option>`)}</select>`}
+        ${(["subject", "class"] as const).map((m) => html`<option value=${m} .selected=${live(v.mode === m)}>${m === "subject" ? "과목별 보기" : "반별 보기"}</option>`)}</select>`}
       ${opts.length ? html`<select class="sel fit" style=${SEL_FIT} aria-label=${`보기 ${unit}`} @change=${(e: Event) => { v.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
-        ${opts.map((o) => html`<option value=${String(o.id)} ?selected=${o.id === v.pick}>${o.name}</option>`)}</select>` : html`<span class="note">고를 ${cat} ${unit}이 없습니다</span>`}`),
+        ${opts.map((o) => html`<option value=${String(o.id)} .selected=${live(o.id === v.pick)}>${o.name}</option>`)}</select>` : html`<span class="note">고를 ${cat} ${unit}이 없습니다</span>`}`),
   });
   // 담당 선생님은 맡은 반·과목 칸만(주간 기록과 같음): 남의 칸은 처음부터 잠그고 머리에 담당 선생님 이름을 보인다
   const mine = ed ? myCells(app) : null;

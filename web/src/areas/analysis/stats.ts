@@ -1,6 +1,6 @@
 // 기출 분석 › 출제 통계(V-06, 조건은 위 공용 조건 줄 한 곳) · 기출 시험 목록(V-07, 공용 table.t, 범위는 조건 줄 A.listScope).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api } from "../../shared/core/api";
+import { api, saveCount } from "../../shared/core/api";
 import { LEVEL_NAME, type StatsArgs, statsCharts, statsFileBase, statsImageView, type StatsResult } from "../../shared/core/paper_calc";
 import { askTheme } from "../../shared/ui/image_save";
 import { kpiGrid } from "../../shared/ui/kpi";
@@ -16,7 +16,7 @@ import { statsChart, statsImage } from "./paper_view";
 import { savePaperPng } from "./paper_export";
 import { cameBack, newSeen } from "../../shell/fresh";
 
-const ST = { key: "", f: null as null | StatsArgs, r: null as StatsResult | null, err: "", seq: 0, busy: false };
+const ST = { key: "", f: null as null | StatsArgs, r: null as StatsResult | null, err: "", seq: 0, busy: false, at: 0 };
 
 /** 다시 열면 새로 센다(그사이 넣은 문항) */
 const SEEN = newSeen();
@@ -27,17 +27,19 @@ function ensure(app: App): StatsArgs {
     ST.key = key;
     ST.f = { year: A.year, level: lv, school_id: A.school || null, grade: A.grade || null, semester: A.sem || null, term: A.period || null };
     void load(app);
-  }
+  } else if (ST.r && ST.at !== saveCount()) void load(app, true);
   return ST.f;
 }
-async function load(app: App): Promise<void> {
+/** again = 읽기 시작한 뒤에 끝난 저장이 있어 한 번 더 읽음(문항 입력의 저장이 끝나기 전에 열면 옛 수가 그대로 남았다 — 틀69). 보이던 것은 두고 바꾼다 */
+async function load(app: App, again = false): Promise<void> {
   const my = ++ST.seq, f = ST.f!;
-  ST.r = null; ST.err = "";
+  ST.at = saveCount();
+  if (!again) { ST.r = null; ST.err = ""; }
   try {
     const r = await api<StatsResult>("anaStats", { center_id: A.center, subject: A.subject, school_year: f.year, level: f.level, school_id: f.school_id ?? "",
       grade: f.grade ?? "", semester: f.semester ?? "", term: f.term ?? "" });
     if (my === ST.seq) ST.r = r;
-  } catch (e) { if (my === ST.seq) ST.err = errMsg(e); }
+  } catch (e) { if (my === ST.seq && !again) ST.err = errMsg(e); }
   app.redraw();
 }
 

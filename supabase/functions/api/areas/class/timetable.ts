@@ -76,6 +76,17 @@ export async function ensureWeek(tx: Tx, ws: string, email: string, t: { id: num
   await logChanges(tx, ws, email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "add", field: "", ref_id: x.id, before: null, after: { category: cat, no, label }, label }]);
   if (cat === "수학") await fillWeekIdTerm(tx, t.id); // 이 이름을 이미 쓰던 회차(앞서 만든 회차 포함)도 새 주차에 붙인다
 }
+/** 회차의 주차 이름이 old → now 로 모두 바뀐 뒤: 진도 주차도 새로 만들지 않고 이름만 바꾼다(진도 글이 그대로 붙어 있고 빈 주차가 남지 않게).
+ *  이미 now 라는 주차가 있으면 그 주차로 옮긴 것이라 그대로 둔다. 과학 주차는 수학 주차(학기 주차)를 따라간다 */
+export async function renameWeek(tx: Tx, ws: string, email: string, t: { id: number; course_id: number }, old: string, now: string, cats: ("수학" | "과학")[] = ["수학", "과학"]) {
+  for (const cat of cats) {
+    await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}|${cat}`}))`;
+    if ((await tx`select 1 from class.weeks where term_id = ${t.id} and category = ${cat} and label = ${now} limit 1`).length) return;
+    const [x] = await tx`update class.weeks set label = ${now}
+                         where id = (select id from class.weeks where term_id = ${t.id} and category = ${cat} and label = ${old} order by id limit 1) returning id::int as id`;
+    if (x) await logChanges(tx, ws, email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "edit", field: "label", ref_id: x.id as number, before: old, after: now, label: old }]);
+  }
+}
 /** 학기의 모든 수업 줄 주차를 다시 맞춘다(진도 수학 주차를 더하거나 이름을 바꾼 뒤 — areas/class/plan.ts weekSave). 지운 주차는 FK on delete set null 이 비운다. */
 export async function fillWeekIdTerm(tx: Tx, termId: number) {
   await tx`update class.sessions s set week_id = (select w.id from class.weeks w where w.term_id = s.term_id and w.category = '수학' and w.label = s.week_label and s.week_label <> '' order by w.id limit 1)
@@ -283,6 +294,10 @@ export default [
         [{ id }] = await tx`insert into class.sessions ${tx({ ...v, term_id: t.id })} returning id::int as id`;
         await rs.keep(id!);
       }
+      // 옛 이름을 쓰는 회차가 하나도 안 남으면 주차 이름을 고친 것 — 진도 주차도 이름만 바꾼다. 남아 있으면('이 회차만') 다른 주로 옮긴 것
+      const was0 = String(was?.week_label ?? "");
+      if (was0.trim() && v.week_label && was0 !== v.week_label
+        && !(await tx`select 1 from class.sessions where term_id = ${t.id} and week_label = ${was0} limit 1`).length) await renameWeek(tx, ws, me.email, t, was0, v.week_label);
       await ensureWeek(tx, ws, me.email, t, v.week_label); // 이 주차가 진도에 없으면 같이 만든다(새 회차 · 이름 바꾸기 모두)
       await fillWeekId(tx, [id!, ...others]);
       for (const c of cells) {
