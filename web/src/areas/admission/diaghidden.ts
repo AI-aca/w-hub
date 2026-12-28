@@ -9,10 +9,10 @@ import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
 import { soleCenter } from "../../shared/ui/table";
 import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
-import { D, L, label, type Reg } from "./state";
+import { D, L, label, type Reg, sch } from "./state";
 import { stuDrop } from "../../shell/stuslot";
 
-interface HRow { track_id: number; student_id: string; name: string; name_no: number; center_id: number | null; school_year: number; track_status: string; student_status: string; ver: number; hidden_at: string }
+interface HRow { track_id: number; student_id: string; name: string; name_no: number; center_id: number | null; school_name: string; school_year: number; track_status: string; student_status: string; ver: number; hidden_at: string }
 const H = { ws: "", rows: null as HRow[] | null, err: "", busy: 0, seq: 0, loading: false };
 /** 생기부 설정을 새로 열 때마다 다시 읽게(다른 화면에서 숨긴 학생이 바로 보이게) — settings.ts 가 갈래를 바꿀 때 부름 */
 export function hiddenReset(): void { Object.assign(H, { rows: null, err: "", busy: 0, loading: false }); H.seq++; }
@@ -57,8 +57,8 @@ export function hiddenStudentsCard(app: App): TemplateResult {
       // 없으면 빈 머리 줄 표 대신 한 줄(총괄 msg_a4987f725cdb (마))
       : !H.rows.length ? html`<p class="note" role="status" style="margin:0">숨긴 학생이 없습니다.</p>`
       : html`<div class="tbox"><table class="t" aria-label="숨긴 학생 목록">
-        <thead><tr><th>학생</th>${soleCenter() ? nothing : html`<th>센터</th>`}<th>입시 학년도</th><th>숨긴 때</th><th>다시 보이기</th></tr></thead><tbody>
-        ${H.rows.map((r) => html`<tr><td class="l"><b>${label(r)}</b>${st(r)}</td>${soleCenter() ? nothing : html`<td>${cn(r.center_id)}</td>`}<td>${r.school_year}</td><td>${dtcell(r.hidden_at)}</td>
+        <thead><tr><th>학생</th>${soleCenter() ? nothing : html`<th>센터</th>`}<th>학교</th><th>입시 학년도</th><th>숨긴 때</th><th>다시 보이기</th></tr></thead><tbody>
+        ${H.rows.map((r) => html`<tr><td class="l"><b>${label(r)}</b>${st(r)}</td>${soleCenter() ? nothing : html`<td>${cn(r.center_id)}</td>`}<td>${sch(r.school_name)}</td><td>${r.school_year}</td><td>${dtcell(r.hidden_at)}</td>
           <td><button class="btn sm" ?disabled=${!!H.busy} aria-label=${`${label(r)} 다시 보이기`} @click=${() => void show(app, r)}>${H.busy === r.track_id ? "바꾸는 중…" : "다시 보이기"}</button></td></tr>`)}
       </tbody></table></div>`}
   </div></div>`;

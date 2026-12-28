@@ -104,7 +104,7 @@ export default [
       // 학생: 그 학년도 입시 등록 학생(끝낸 등록·보관 학생 = 숨김, E-18) + 이 구분 칸에 든 학생. 맡은 센터 밖 학생은 이름을 보내지 않는다
       //   작업공간 A 는 탭의 학교를 지원한 학생 + 학교 미정 학생(영재학교·과학고 둘 다 없음)만
       //   칸에 든 학생은 등록 학년도를 바꿨어도 넣는다(숨김으로) — '(알 수 없는 학생)'으로 보이지 않게(검수 L-1)
-      const stu = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id,
+      const stu = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id, s.school_name, coalesce((select c.name from org.centers c where c.id = s.center_id), '') as center,
           (s.status <> 'active' or not coalesce(bool_or(t.status = 'active'), false)) as hidden,
           coalesce((select x.school_name from admission.targets x join people.student_tracks tt on tt.id = x.track_id
             where tt.student_id = s.id and tt.track = ${track} order by (tt.school_year = ${year}) desc, tt.id desc, x.sort, x.id limit 1), '') as target_school,
@@ -123,8 +123,12 @@ export default [
         : { ...s, target_school: kind === "gifted" ? s.gifted_school : s.target_school, undecided: !s.gifted_school && !s.target_school };
       const stuIn = stu.map(pick).filter((s) => isForeign(ws) || inSlot.has(s.id as string) || (s.reg && (s.undecided || s.target_school)));
       const see = (c: number | null) => ids === null || (c !== null && ids.includes(c));
+      // 이름 · 동명 번호가 같은 학생이 둘이면 고르는 칸과 '확인 필요' 글에서 가릴 수 없었다 — 그때만 현재 학교 · 센터를 붙인다
+      const seenIn = stuIn.filter((s) => see(s.center_id as number | null)), key = (s: Record<string, unknown>) => `${s.name}|${s.name_no}`;
+      const twin = (s: Record<string, unknown>) => seenIn.filter((o) => key(o) === key(s)).length > 1;
+      const whoOf = (s: Record<string, unknown>) => (twin(s) ? [s.school_name, s.center].filter(Boolean).join(" · ") : "");
       const students = stuIn.map((s) => see(s.center_id as number | null)
-        ? { id: s.id, name: s.name, name_no: s.name_no, hidden: s.hidden, target_school: s.target_school, ...(isForeign(ws) ? {} : { undecided: s.undecided }) }
+        ? { id: s.id, name: s.name, name_no: s.name_no, hidden: s.hidden, target_school: s.target_school, ...(whoOf(s) ? { who: whoOf(s) } : {}), ...(isForeign(ws) ? {} : { undecided: s.undecided }) }
         : { id: s.id, name: "", name_no: 0, hidden: s.hidden, target_school: "", other_center: true });
       const by = new Map(students.map((s) => [s.id as string, s]));
       const all = await tx`select school_name, actual_date, ver from admission.mock_interview_schools where workspace_id = ${ws} and school_year = ${year} order by school_name`;
@@ -140,7 +144,7 @@ export default [
         return all.filter((r) => mine.has(r.school_name as string) || !other.has(r.school_name as string));
       })();
       const w = computeWarnings(days as unknown as MockDay[], slots as unknown as MockSlot[],
-        (id) => { const s = by.get(id); return s && s.name ? { name: s.hidden ? `${s.name} (숨김)` : String(s.name), target_school: String(s.target_school) } : null; }, (sc) => actual.get(sc) ?? "");
+        (id) => { const s = by.get(id); return s && s.name ? { name: `${s.name}${"who" in s && s.who ? ` (${s.who})` : ""}${s.hidden ? " (숨김)" : ""}`, target_school: String(s.target_school) } : null; }, (sc) => actual.get(sc) ?? "");
       const targets = [...new Set(students.map((s) => s.target_school).filter(Boolean))].sort();
       return {
         ok: true, school_year: year, kind,

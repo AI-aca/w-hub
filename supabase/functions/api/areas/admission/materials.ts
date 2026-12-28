@@ -7,8 +7,9 @@ import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
-import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
+import { download, ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { admWideOnly, admWs, AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { pdfHeadOk } from "../../lib/exam_ai_store.ts";
 import { UNASSIGNED } from "../../lib/admission_essaysave.ts";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind } from "../../lib/admission_sci.ts";
 import { MAT_BUCKET, MAT_PATH_RE, matPath, registerMaterial } from "../../lib/admission_mat.ts";
@@ -92,6 +93,8 @@ export default [
       const size = await fileSize(MAT_BUCKET.id, p.path);
       if (size == null) fail("올린 파일을 찾지 못했습니다. 다시 올려 주세요.", 404, "not_found");
       if (size! > MAT_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
+      // 내용이 정말 PDF 인지(이름만 .pdf 인 파일이 '완료'로 들어가 학생 화면 목록에 나오고 열리지 않았다)
+      if (!pdfHeadOk(await download(MAT_BUCKET.id, p.path, MAT_BUCKET.maxBytes))) fail("올린 파일이 PDF가 아닙니다. PDF 파일을 다시 올려 주세요.");
       return { ok: true, ...(await registerMaterial(ws, me.email, { ...p, size: size! })) };
     },
   }),

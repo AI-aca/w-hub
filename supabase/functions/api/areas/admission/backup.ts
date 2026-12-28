@@ -47,8 +47,12 @@ export default [
       if (part !== null && !(part in BACKUP_PARTS)) fail("나눠 받을 갈래를 고르세요.");
       // 이 계정이 볼 수 있는 입시 등록 줄(학생 × 입시 학년도). 학년도를 고르면 그 학년도만
       await tx`create temp table _bk on commit drop as
-        select t.id as tid, t.school_year, t.status as track_status, s.id as sid, s.name, s.name_no, s.school_name, s.status as student_status, coalesce(c.name, '') as center
+        select t.id as tid, t.school_year, t.status as track_status, s.id as sid,
+          -- 이름 · 동명 번호가 같은 학생이 또 있으면 이름에 학교 · 센터를 붙인다(이름만 있는 시트에서 두 학생의 줄을 가를 수 없었다)
+          case when tw.y then s.name || case when s.name_no > 0 then s.name_no::text else '' end || ' (' || concat_ws(' · ', nullif(s.school_name, ''), c.name) || ')' else s.name end as name,
+          case when tw.y then 0 else s.name_no end as name_no, s.school_name, s.status as student_status, coalesce(c.name, '') as center
         from people.student_tracks t join people.students s on s.id = t.student_id left join org.centers c on c.id = s.center_id
+          cross join lateral (select exists (select 1 from people.students o where o.workspace_id = s.workspace_id and o.name = s.name and o.name_no = s.name_no and o.id <> s.id) as y) tw
         where s.workspace_id = ${ws} and t.track = ${track} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))`;
       // 크기 재기(글은 읽지 않음): 학년도마다 자소서 쪽 · 생기부 쪽. 생기부 파일·진단은 학생에 붙으므로 두 학년도에 등록된 학생은 두 학년도 모두에 들어간다
       const size = await tx`select b.school_year,
