@@ -65,7 +65,7 @@ test("넣기: 새로 고쳐도 그대로 · 점수가 다시 셈됨 · 이어 �
   await expect(d.locator("tr", { hasText: "가상대수" }).first()).toContainText("78.0", long);
   await shot(page, "2_넣은_뒤");
   await put(page, "결석", "1.5");
-  await expect(page.locator(".toast").last()).toContainText("저장하지 않았습니다");
+  await expect(page.getByRole("alert").filter({ hasText: "저장하지 않았습니다" }).first()).toBeVisible(long);
   await expect(cell(page, "결석")).toHaveValue("2");
   // 서버 오류: 저장됐다고 하지 않고 쓴 값이 남는다 → 다시 보내면 들어간다
   const f = await failAction(page, "carriedSave", "500");
