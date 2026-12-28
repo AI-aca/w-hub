@@ -114,6 +114,8 @@ const maxAt = (rows: Row[], s = ""): string => rows.reduce((m, r) => (r.updated_
 export async function loadSheet(app: App, keep = false): Promise<void> {
   const key = keyOf();
   const t = G.begin();
+  // 같은 범위에서 다른 시험으로 옮김: 보던 시험은 화면의 줄로 세었으므로, 고친 점수 · 상태가 든 기록 점을 새로 받는다(학교 옆 점수 수가 옛 수로 돌아가지 않게)
+  if (N.sheet && N.sheetKey !== key && N.marksKey === `${N.center}|${N.year}|${N.subject}`) void loadMarks(app, true);
   if (!keep || N.sheetKey !== key) { N.sheetKey = key; N.sheet = null; N.loading = key; }
   try {
     const r = await api<Sheet>("naesinExamGet", { center_id: N.center, school_year: N.year, semester: N.sem, period: N.period, subject: N.subject });

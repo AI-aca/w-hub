@@ -21,7 +21,7 @@ export default [
   defineAction({
     // body: area('scores_naesin' 기본 | 'analysis') · center_id · school_year · subject(셋 다 있을 때만 기록 표시를 준다).
     //   돌려줌: centers · subjects · schools · years(naesinBoot 와 같은 모양) + marks(셋이 없으면 null):
-    //     marks.scores = [{ semester, period, school_id, grade_at, rows, scored }] — 내신 시험(센터·학년도·학기·시험·과목)의 삭제 안 된 줄을 학교·학년별로 센 것.
+    //     marks.scores = [{ semester, period, school_id, grade_at, rows, scored }] — 내신 시험(센터·학년도·학기·시험·과목)의 삭제 안 된 줄을 학교·학년별로 센 것(scored = 점수가 있고 상태가 정상인 줄, naesin_calc isValid 와 같음).
     //     marks.papers = [{ id, semester, period, school_id, grade, n, has_comment }] — 문항 분석 시험(학교·학년별 하나). n = 문항 수.
     //     어느 쪽이든 그 영역을 볼 수 없으면 null.
     name: "naesinPick", who: { area: BOTH, need: "viewer" },
@@ -47,7 +47,8 @@ export default [
       // 다른 영역은 그 영역 화면의 조회와 같은 두 검사(권한 + 열림, lib/area_open.ts) + 센터 범위
       const see = async (a: string) => { const x = a === area ? acc : await areaOpen(tx, me, ws, a, "viewer"); return !!x && inCenters(x, cid); };
       const scores = (await see("scores_naesin")) && (await naesinReady(tx))
-        ? await tx`select x.semester, x.period, a.school_id::int as school_id, a.grade_at, count(*)::int as rows, count(a.score)::int as scored
+        ? await tx`select x.semester, x.period, a.school_id::int as school_id, a.grade_at, count(*)::int as rows,
+                          count(a.score) filter (where coalesce(nullif(a.status, ''), '정상') = '정상')::int as scored
                    from assess.assessments x join assess.attempts a on a.assessment_id = x.id and a.kind = 'naesin' and a.deleted_at is null
                    where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = ${cid} and x.school_year = ${year} and x.subject = ${subj.name}
                    group by x.semester, x.period, a.school_id, a.grade_at order by x.semester, (x.period = '기말'), a.school_id, a.grade_at`
