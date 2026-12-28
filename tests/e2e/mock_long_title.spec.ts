@@ -40,14 +40,13 @@ for (const w of [1707, 1280]) test(`긴 모의고사 이름 ${w}: 이름표 · �
   const b = await box(); expect.soft({ cut: b.cut, chipRow: b.chipRow, logRow: b.logRow }).toEqual({ cut: false, chipRow: true, logRow: true });
 });
 
-/** 고르기 칸의 글이 … 로 줄었나: 줄임표를 껐을 때와 그림이 다르면 줄어든 것 */
-async function cutSel(sel: Locator): Promise<boolean> {
-  const now = await sel.screenshot();
-  await sel.evaluate((e: HTMLElement) => e.style.setProperty("text-overflow", "clip", "important"));
-  const off = await sel.screenshot();
-  await sel.evaluate((e: HTMLElement) => e.style.removeProperty("text-overflow"));
-  return !now.equals(off);
-}
+/** 고르기 칸의 글이 … 로 줄었나: 보이는 글의 폭이 글 자리보다 넓으면 줄어든 것 */
+const cutSel = (sel: Locator): Promise<boolean> => sel.evaluate((e: HTMLSelectElement) => {
+  const c = getComputedStyle(e), t = document.createElement("span"), px = (v: string) => Number.parseFloat(v) || 0;
+  t.style.cssText = "position:absolute;visibility:hidden;white-space:pre"; t.style.font = c.font; t.style.letterSpacing = c.letterSpacing; t.textContent = e.selectedOptions[0].text;
+  document.body.append(t); const need = t.getBoundingClientRect().width; t.remove();
+  return need > e.getBoundingClientRect().width - px(c.paddingLeft) - px(c.paddingRight) - px(c.borderLeftWidth) - px(c.borderRightWidth) + 0.1;
+});
 for (const w of [1707, 1280]) test(`시험 고르기 칸 ${w}: 짧은 이름은 응시 인원까지 다 보이고 긴 이름만 …`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: 897 });
   const sel = page.getByLabel("시험", { exact: true });
