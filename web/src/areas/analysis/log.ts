@@ -6,7 +6,7 @@ import { ask, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { A, loadList, loadMarks, schoolOf } from "./state";
-import { applySheetRes, E, type PaperRow, type SheetQ } from "./editor";
+import { applySheetRes, E, onPaper, paperHere, type PaperRow, type SheetQ } from "./editor";
 
 interface AnaLogRow {
   id: number; at: string; email: string; by_name: string; kind: string; q_id: number | null;
@@ -40,7 +40,7 @@ function fmtDiff(l: AnaLogRow): string {
 }
 
 export function openPaperLog(app: App): void {
-  const id = E.paper?.id ?? 0;
+  const at = paperHere(), id = at.id;
   if (!id) { toast("이 시험에 저장된 문항이 없어 바뀐 내역도 없습니다."); return; }
   const ed = can(app, "analysis", "editor");
   const sub = `${schoolOf()?.name ?? ""} ${A.grade}학년 ${A.sem}학기 ${A.period} · ${A.subject}`;
@@ -68,8 +68,8 @@ export function openPaperLog(app: App): void {
       const what = row.undoLabel ?? "되돌리기";
       if (!(await ask(what, `${row.target} — 이 내역을 ${what === "되살리기" ? "되살릴" : "되돌릴"}까요?`, what))) return false;
       try {
-        const r = await send(() => api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaUndo", { id, log_id: row.id }));
-        applySheetRes(r);
+        const r = await send(() => api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaUndo", { ws: at.ws, id, log_id: row.id }));
+        if (onPaper(at)) applySheetRes(r);
         void loadMarks(app, true);
         void loadList(app, true, false);
         toast(`${what === "되살리기" ? "되살렸" : "되돌렸"}습니다.`, "ok");

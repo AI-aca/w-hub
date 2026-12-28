@@ -152,6 +152,7 @@ test("학생 링크: 학생 메모 5,000 · 자소서 글 20,000 · 예상질문
   await over(page, ta, 20_000, "학생자소서");
   const last = async () => (await db`select content from admission.essays where track_id = ${S.t_weiz} order by id desc limit 1`)[0].content as string;
   await put(page, ta, long(20_050)); await save.click(); await expect(page.locator("#toasts")).toContainText("2만 자까지"); await expect(page.locator(".ps-top")).toContainText("저장 안 됨"); await expect(ta).toHaveValue(long(20_050)); expect(await last()).toBe(TXT);
+  await expect(page.locator(".ps-cnt.over").last(), "저장되지 않는 글에 '저장은 됩니다'라고 하지 않음").toContainText("2만 자를 넘어 저장되지 않습니다"); await expect(page.locator(".ps-main")).not.toContainText("저장은 됩니다");
   await shot(page, "학생자소서_거절");
   // 저장하는 동안 이어서 치기: 이어 쓴 글이 남고, 다시 저장하면 들어감
   await page.route(API, async (r) => { if (!(r.request().postData() ?? "").includes("stuEssaySave")) return r.fallback(); const x = await r.fetch(); await new Promise((ok) => setTimeout(ok, 1200)); await r.fulfill({ response: x }); });
