@@ -34,13 +34,15 @@ async function looseCenters(tx: Tx, ws: string, text: string): Promise<CenterRow
 }
 
 interface Row { name: string; center: string; m: Num[]; s: Num[] }
+/** 0.1 단위로 맞추면서 값이 달라진 점수 칸(틀108 — 막지 않고 미리 보기에서 알린다) */
+interface Rounded { name: string; center: string; subj: Subj; no: string; raw: number; v: number }
 interface CenterHit { text: string; id: number; name: string; kind: string; n: number }
 interface Target { row: Row; center_id: number; student_id: string | null; taker: string }
 interface Plan {
   year: number; round: number; title: string; exists: boolean; examId: number; ver: number; revs: Record<Subj, number>;
   items: Record<Subj, ItemIn[]>; setItems: Subj[]; cutoffs: { name: string; math: Num; sci: Num }[]; subj: Subj[]; center: string;
   targets: Target[]; centers: CenterHit[]; cells: number; changes: { t: Target; s: Subj; i: number; before: Num; after: Num }[];
-  keepN: number; regN: number; newTakers: number; untouched: number; blankKept: number; errors: string[]; notes: string[];
+  keepN: number; regN: number; newTakers: number; untouched: number; blankKept: number; errors: string[]; notes: string[]; rounded: Rounded[];
 }
 const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? ` … (모두 ${a.length}건)` : ""}`;
 const same = (a: Num, b: Num) => (a == null || b == null ? a === b : R9(a) === R9(b));
@@ -63,7 +65,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   const rawRows = (Array.isArray(body.rows) ? body.rows : []) as Record<string, unknown>[];
   if (rawRows.length > MAX_ROWS) fail(`학생 줄은 ${MAX_ROWS}줄까지입니다.`);
   const errors: string[] = [], notes: string[] = [], bad: string[] = [], far: string[] = [];
-  const rows: Row[] = [];
+  const rows: Row[] = [], near: Rounded[] = [];
   for (const x of rawRows) {
     const name = String(x?.name ?? "").replace(/\s+/g, "");
     if (!name) continue; // 이름 없는 줄은 버림(원본 parseTool·서버 examSave 와 같음)
@@ -75,7 +77,9 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
       r[s === "math" ? "m" : "s"] = items[s].map((it, i) => {
         const c = checkScore(arr[i], it.max);
         if (!c.ok) { bad.push(`${name}(${r.center}) ${SUBJ_KO[s]} ${it.no}번 ${str(arr[i], 10)}: ${(c as { err: string }).err}`); return null; }
-        return (c as { v: Num }).v;
+        const v = (c as { v: Num }).v;
+        if (v != null && R9(Number(arr[i])) !== R9(v)) near.push({ name, center: r.center, subj: s, no: it.no, raw: Number(arr[i]), v });
+        return v;
       });
     }
     rows.push(r);
@@ -176,14 +180,15 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   const keepN = targets.filter((t) => !t.student_id).length;
   if (keepN) notes.push(`과거 자료용 센터 줄 ${keepN}줄은 성적 보존용 기록으로 넣습니다(학생 명부·구분에는 넣지 않음).`);
   return { year, round, title, exists: !!e, examId, ver, revs, items, setItems, cutoffs, subj, center, targets, centers, cells, changes,
-    keepN, regN: targets.length - keepN, newTakers, untouched, blankKept, errors, notes };
+    keepN, regN: targets.length - keepN, newTakers, untouched, blankKept, errors, notes,
+    rounded: near.filter((x) => subj.includes(x.subj) && (!center || x.center === center)) };
 }
 
 const summary = (p: Plan) => ({
   ok: true, school_year: p.year, round: p.round, title: p.title, exists: p.exists, exam_id: p.examId || null, ver: p.ver, revs: p.revs,
   subj: p.subj, center: p.center, rows: p.targets.length, reg: p.regN, keep: p.keepN, new_takers: p.newTakers, untouched: p.untouched, blank_kept: p.blankKept,
   cells: p.cells, changes: p.changes.length, centers: p.centers.map((c) => ({ text: c.text, name: c.name, kind: c.kind, n: c.n })),
-  errors: p.errors, notes: p.notes, max_cells: MAX_CELLS,
+  errors: p.errors, notes: p.notes, rounded: p.rounded, max_cells: MAX_CELLS,
 });
 
 export default [
