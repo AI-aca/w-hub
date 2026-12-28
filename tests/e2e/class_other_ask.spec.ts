@@ -6,6 +6,7 @@ import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { countSent, secondWindow } from "./save_walk_kit";
 import { seedTermMock } from "./term_mock_seed";
+import { failShown } from "./toast_kit";
 
 test.describe.configure({ mode: "serial", timeout: 180_000 });
 test.beforeAll(resetDb);
@@ -141,4 +142,52 @@ test("묻지 않는 계정: 시간표 이름이 없는 편집 계정 · 원장",
   await free.context().close();
   await openAs(page, "owner@test.kr", url(`week/item/${S.na}/${S.sub}/review`));
   await type(page, 62);
+});
+
+test("시간표: 요일 틀 줄 삭제 물음에 없어지는 반 칸 수 · 다른 분 칸 수 · 자기 칸을 비우기 전에 한 번 물음([취소]면 그대로)", async ({ browser, page, request }) => {
+  const staff = (await call(request, "classMeta")).staff as J[], me = staff.find((x) => x.name === "가상강사하나")!.id, other = staff.find((x) => x.name === "가상강사둘")!.id;
+  const two = [{ class_id: S.ga, subject_id: S.sub, staff_id: me }, { class_id: S.na, subject_id: S.sub, staff_id: other }];
+  await call(request, "slotSave", { term_id: S.term, weekday: 6, start_t: "10:00", end_t: "12:00", cells: two });
+  await call(request, "slotSave", { term_id: S.term, weekday: 6, start_t: "14:00", end_t: "16:00", cells: [] });
+  const cells = async () => ((await call(request, "classTerm", { term_id: S.term })).slots as J[]).find((x) => x.start_t === "10:00")!.cells.length;
+  const p = await secondWindow(browser, TEACHER, url("summary")), n = countSent(p, "slotCellSave");
+  const question = async (q: Page, at: string, title: string) => {
+    await q.getByRole("button", { name: new RegExp(`${at}.* (시간대|회차) 고치기$`) }).click(long);
+    await q.getByRole("dialog", { name: /고치기$/ }).getByRole("button", { name: "삭제", exact: true }).click(long);
+    return q.getByRole("dialog", { name: title });
+  };
+  const shut = async (q: Page, d: ReturnType<Page["locator"]>) => { await d.getByRole("button", { name: "취소" }).click(); await q.getByRole("dialog", { name: /고치기$/ }).getByRole("button", { name: "취소" }).click(); await expect(q.getByRole("dialog")).toHaveCount(0); };
+  let d = await question(p, "10:00~12:00", "시간대 삭제");
+  await expect(d).toContainText("토 10:00~12:00 줄과 반 칸 2개를 삭제할까요? 다른 분 칸 1개가 들어 있습니다.", long);
+  await shot(p, "5_요일틀_삭제");
+  await shut(p, d);
+  d = await question(p, "14:00~16:00", "시간대 삭제");
+  await expect(d, "빈 줄은 칸 이야기 없음").toContainText("토 14:00~16:00 줄을 삭제할까요?", long);
+  await expect(d).not.toContainText("다른 분 칸");
+  await shut(p, d);
+  // 자기 칸 비우기: 먼저 물음 → [취소]면 보내지 않고 창 그대로 → [비우기]면 비움 → 다시 넣기는 서버가 막음(물음에 적은 그대로)
+  const cell = p.getByRole("button", { name: "토 10:00 가반 칸 고치기" }), edit = p.getByRole("dialog", { name: "토 10:00 · 가반" }), sure = p.getByRole("dialog", { name: "내 칸 비우기" });
+  await cell.click(); await edit.getByRole("button", { name: "칸 비우기" }).click();
+  await expect(sure).toContainText("비우면 다시 넣을 때 관리 선생님께 요청해야 합니다.", long);
+  await shot(p, "6_내_칸_비우기");
+  await sure.getByRole("button", { name: "취소" }).click();
+  await expect(edit).toBeVisible();
+  expect([n.n, await cells()], "취소면 보내지 않음").toEqual([0, 2]);
+  await edit.getByRole("button", { name: "칸 비우기" }).click();
+  await sure.getByRole("button", { name: "비우기", exact: true }).click(long);
+  await expect(edit).toHaveCount(0, long);
+  expect(await cells()).toBe(1);
+  await cell.click(); await edit.getByLabel("선생님").selectOption({ label: "가상강사하나" }); await edit.getByRole("button", { name: "저장" }).click();
+  await expect(failShown(p)).toContainText("담당하신 반·과목의 칸만 고칠 수 있습니다.", long);
+  await p.context().close();
+  // 원장: 이어진 선생님 이름이 없으니 칸 수만 · 비우기도 묻지 않고 바로
+  await openAs(page, "owner@test.kr", url("summary"));
+  d = await question(page, "10:00~12:00", "시간대 삭제");
+  await expect(d).toContainText("줄과 반 칸 1개를 삭제할까요?", long);
+  await expect(d).not.toContainText("다른 분 칸");
+  await shut(page, d);
+  await page.getByRole("button", { name: "토 10:00 나반 칸 고치기" }).click();
+  await page.getByRole("dialog", { name: "토 10:00 · 나반" }).getByRole("button", { name: "칸 비우기" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0, long);
+  expect(await cells()).toBe(0);
 });

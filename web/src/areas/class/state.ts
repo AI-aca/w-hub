@@ -134,9 +134,12 @@ export function myClasses(app: App, area: "class" | "scores_weekly"): Set<number
   const cells = ownCells(app, area);
   return cells ? new Set(cells.map((c) => c.class_id)) : null;
 }
-function ownCells(app: App, area: "class" | "scores_weekly"): Cell[] | null {
+/** 내 계정이 이어진 선생님 이름(없으면 빈 묶음) */
+export const myStaff = (app: App): Set<string> => new Set((S.meta?.staff ?? []).filter((x) => x.email && x.email === app.me.user.email).map((x) => x.id));
+/** 이 학기에 내가 맡은 칸. null = 가리지 않음(관리 권한 · 이어진 선생님이 없음 · 맡은 칸이 없음 — 서버 teacherScope 와 같음) */
+export function ownCells(app: App, area: "class" | "scores_weekly"): Cell[] | null {
   if (can(app, area, "admin")) return null;
-  const mail = app.me.user.email, ids = new Set((S.meta?.staff ?? []).filter((x) => x.email && x.email === mail).map((x) => x.id));
+  const ids = myStaff(app);
   const cells = termCells().filter((c) => c.staff_id && ids.has(c.staff_id));
   return cells.length ? cells : null;
 }
