@@ -179,7 +179,7 @@ test("⑤ 쪽마다 학년이 다르게 읽힘: 어느 값인지 정하지 못�
   await expect(mm).toBeVisible({ timeout: 60_000 });
   await expect(mm).toContainText("2학년 / 3학년");
   await expect(mm).not.toContainText("학년학년");
-  await expect(mm.getByTestId("meta-split")).toContainText("시험지의 학년이(가) 쪽마다 다르게 읽혀");
+  await expect(mm.getByTestId("meta-split")).toContainText("시험지의 학년이 쪽마다 다르게 읽혀");
   await expect(mm.getByRole("button", { name: "시험지 정보로 바꾸기" })).toBeDisabled();
   await shot(page, "br_05_쪽마다다름");
   await mm.getByRole("button", { name: "시험지 정보 고치고 다시 비교" }).click();

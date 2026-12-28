@@ -14,6 +14,7 @@ import { fail, strIn } from "./util.ts";
 import { log } from "./audit.ts";
 import { AREA, FOREIGN_WS } from "./admission_scope.ts";
 import { type EssayRow, essayStatus, finalSubmitCheck, findSchoolConfig, nextEssayStatus, SPLIT_MARK, studentEssayBlock } from "./admission_essay.ts";
+import { josa } from "./josa.ts";
 
 export type Who = "학생" | "선생님";
 export interface Detail { title: string; limit: number | null }
@@ -54,8 +55,8 @@ const UNDECIDED_WHAT: Record<UndecidedBlock, string> = { submit: "최종 제출"
 export function blockUndecided(ctx: EssayCtx, what: UndecidedBlock, who: Who = "선생님"): void {
   if (!ctx.undecided) return;
   fail(who === "학생"
-    ? `지원학교가 아직 정해지지 않아 ${UNDECIDED_WHAT[what]}을(를) 할 수 없습니다. 지금은 지원학교 미정 기본 문항으로 자소서 작성·저장만 할 수 있습니다.`
-    : `지원학교가 정해지지 않은 학생은 ${UNDECIDED_WHAT[what]}을(를) 할 수 없습니다. 학생 목록의 [입시 정보]에서 지원학교를 먼저 정해 주세요.`, 409, "target_unset");
+    ? `지원학교가 아직 정해지지 않아 ${josa(UNDECIDED_WHAT[what], "을")} 할 수 없습니다. 지금은 지원학교 미정 기본 문항으로 자소서 작성·저장만 할 수 있습니다.`
+    : `지원학교가 정해지지 않은 학생은 ${josa(UNDECIDED_WHAT[what], "을")} 할 수 없습니다. 학생 목록의 [입시 정보]에서 지원학교를 먼저 정해 주세요.`, 409, "target_unset");
 }
 /** 작업공간 B 학생의 지원학교 칸 → 글 꼬리표(빈 값 = '지원학교 미정'). 작업공간 A는 그대로 */
 export const effTarget = (ws: string, target: string): string => (ws === FOREIGN_WS && (!target.trim() || target.trim() === UNASSIGNED) ? UNASSIGNED : target);

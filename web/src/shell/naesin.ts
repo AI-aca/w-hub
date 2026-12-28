@@ -9,6 +9,7 @@ import { live } from "lit-html/directives/live.js";
 import { href, markQ, PAPER_KEYS, qChanged, withQ } from "../shared/core/route";
 import { isValid, thisSchoolYear } from "../shared/core/naesin_calc";
 import { paperMark, scoreMark } from "../shared/core/naesin_pick";
+import { askLeaveFor } from "../shared/ui/dialog";
 import type { App, View } from "./app";
 import { can } from "./app";
 import { cf, centerPick, condBar, head, screenNav } from "./layout";
@@ -191,8 +192,20 @@ function nav(app: App, scoreOn: boolean, paperOn: boolean, on: string, q: Q): Te
   ], { bottom: paper.filter((s) => s.key === "settings").map((s) => item(toPaper[s.key], s.label)), label: "내신 화면" });
 }
 
-/** 고른 뒤: 두 묶음 상태를 같이 바꾸고 주소에 적은 다음 다시 그린다. 기출 분석에서는 저장 안 된 문항 입력이 있으면 먼저 묻는다(B-28) */
+/** 고르면 될 기출 분석 주소: 한 번 바꿔 보고 되돌린다(옮기면 사라질 글이 있는지 묻는 데 쓴다) */
+function peek(app: App, fn: () => void): string {
+  const n = { ...N }, a = { ...A };
+  fn();
+  const now = withQ(href(app.ws, "naesin"), qOf(true));
+  Object.assign(N, n); Object.assign(A, a);
+  return now;
+}
+/** 고르기: 저장되지 않은 글(기출 문항 입력 · 내신 설정)이 이 고르기로 사라지면 먼저 묻는다(analysis/leave.ts · 틀119 · 120). [머무르기]면 고르기를 되돌린다 */
 function pick(app: App, paper: boolean, fn: () => void, exam = false): void {
+  void askLeaveFor(location.hash, peek(app, fn), "화면을 옮길까요?").then((ok) => { if (ok) picked(app, paper, fn, exam); else app.redraw(); });
+}
+/** 고른 뒤: 두 묶음 상태를 같이 바꾸고 주소에 적은 다음 다시 그린다 */
+function picked(app: App, paper: boolean, fn: () => void, exam: boolean): void {
   // 첫 화면 시험 고르기(덧붙임 9-8): 사람이 시험을 고르면 그 뒤로는 저절로 고르지 않는다. 센터·과목·학년도 등을 바꾸면 아직 시험을 고른 적이 없을 때만 그 범위에서 다시 고른다
   if (exam) { N.auto = false; N.userExam = true; handAt = app.route.parts[0] || "input"; moved = null; } else if (!N.userExam) { N.auto = true; N.triedYears = []; }
   const done = () => { markQ("naesin", qOf(paper, app.route.parts[0] ?? "")); keepQ(paper); };

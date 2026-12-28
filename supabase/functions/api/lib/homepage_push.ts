@@ -10,6 +10,7 @@ import { errLog } from "./errlog.ts";
 import { Fail, fail, numMsg, sha256, strIn } from "./util.ts";
 import { cleanUnit, countBy, diffRank, type CodeKind, type Question, reportView } from "./paper_calc.ts";
 import { type HonorListRow, honorListOrder, honorListScore, round2 } from "./naesin_calc.ts";
+import { josa } from "./josa.ts";
 
 export const CENTER_CODES = ["songdo", "cheongna", "baegot", "gimpo", "sanbon"] as const;
 export type CenterCode = typeof CENTER_CODES[number];
@@ -183,7 +184,7 @@ export async function buildHonorsListPayload(h: HonorsListInput): Promise<Honors
   const groups = gs.map((g) => {
     const o = (g && typeof g === "object" ? g : {}) as Record<string, unknown>;
     if (typeof o.label !== "string" || !(LIST_LABELS as readonly string[]).includes(o.label)) listFail("명단 묶음 이름은 중1·중2·중3·고등만 됩니다.");
-    if (seen.has(o.label as string)) listFail(`명단 묶음 ${o.label}이(가) 두 번 들어 있습니다.`);
+    if (seen.has(o.label as string)) listFail(`명단 묶음 ${josa(o.label as string, "이")} 두 번 들어 있습니다.`);
     seen.add(o.label as string);
     const rs = Array.isArray(o.rows) ? o.rows as unknown[] : [];
     if (!rs.length || rs.length > LIST_GROUP_MAX) listFail(`${o.label} 명단은 1~${LIST_GROUP_MAX}명이어야 합니다(지금 ${rs.length}명).`);
