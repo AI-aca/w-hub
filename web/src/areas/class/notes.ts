@@ -117,7 +117,7 @@ export function incidentsMain(app: App): TemplateResult {
     { key: "cls", label: "반", fit: true, value: (i) => (i.class_id ? className(i.class_id) : "") || dash },
     { key: "stu", label: "학생", fit: true, value: (i) => incWho(i) || dash,
       cell: (i) => (i.student_id ? kidCol({ student_id: i.student_id, name: i.student_name }) : i.student_name) || dash },
-    { key: "sch", label: "학교", fit: true, value: (i) => (i.student_id && S.schools[i.student_id]) || null, cell: (i) => (i.student_id ? schoolText(i.student_id) : dash) },
+    { key: "sch", label: "학교", fit: true, value: (i) => (i.student_id && S.schools[i.student_id]) || null, cell: (i) => (i.student_id ? html`<span data-school>${schoolText(i.student_id)}</span>` : dash) },
     { key: "body", label: "내용", wrap: true, left: true, value: (i) => i.body },
     { key: "by", label: "쓴 사람", fit: true, value: (i) => i.by || dash },
     { key: "st", label: "상태", fit: true, value: (i) => (i.checked_at ? "확인함" : "확인 전"),

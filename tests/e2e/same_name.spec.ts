@@ -199,7 +199,7 @@ test("학교 칸: 관리 대상 · 반 명단 · 담임 목록 · 특이사항 �
       await rows.first().scrollIntoViewIfNeeded();
       await page.screenshot({ path: `test-results/shots/same_name/10_긴학교_${n}_${width}.png` });
       if (process.env.BEFORE) continue;
-      expect.soft(m.school, `${n} ${width}: 학교는 두 줄까지`).toBeLessThanOrEqual(2);
+      expect.soft([1, 2], `${n} ${width}: 학교는 한 줄이나 두 줄`).toContain(m.school); // 학교 칸을 못 찾으면(−∞) 틀림
       expect.soft(m.short, `${n} ${width}: 짧은 학교 이름은 한 줄`).toEqual([]);
       expect.soft(m.cut, `${n} ${width}: 칸 밖으로 나간 글`).toEqual([]);
       expect.soft(m.over, `${n} ${width}: 표가 상자 안`).toBeLessThanOrEqual(1);
