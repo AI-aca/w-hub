@@ -1085,7 +1085,8 @@ Deno.test({ name: "동시 저장(틀): 반 순서 ↔ 회차 저장(반 25개, �
 }});
 
 Deno.test({ name: "맡은 반 확인은 요청 모양과 상관없이: from · field 없이 불러도 담당 강사는 맡은 반만(지망 · 총평 · 실행 계획 · 진도 · 반편성) · 막히면 자료 그대로 · 관리 · 원장 · 강사 연결 없는 편집은 됨", ...opts, fn: async () => {
-  // t1 = A반 대수만 맡은 강사, 가상가 = A반, 가상다 = B반
+  // t1 = A반 대수만 맡은 강사, 가상가 = A반, 가상다 = B반. 반편성은 과정의 모든 학기에서 맡은 반을 보므로, 앞 시험이 2차 학기 B반에 넣은 t1 칸을 비운다
+  for (const k of ["slot_cells", "session_cells"]) await sql`update ${sql("class." + k)} set staff_id = null where class_id = ${I.B} and staff_id = ${I.S1}`;
   const wk = ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", label: "맡은 반 확인" })).id ??
     (await sql`select id::int as id from class.weeks where term_id = ${I.term} and label = '맡은 반 확인'`)[0].id;
   const row = async (sid: string) => ok200(await W("owner", "rosterList", { course_id: I.course })).rows.find((x: J) => x.student_id === sid);
