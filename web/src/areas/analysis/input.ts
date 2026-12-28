@@ -27,6 +27,7 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
   const saved = QK.raw(k, String(row[f] ?? ""));
   const val = k ? D.value(k, saved) : saved;
   const lab = `${rIdx + 1}번째 줄 ${FIELD_LABEL[f]}`;
+  const inv = k ? heldInv(k) : rowWhy.get(row)?.startsWith(FIELD_LABEL[f]) ? "true" : nothing; // 새 줄은 까닭 글이 말하는 칸("문항 내용은 2,000자까지 …")을 빨갛게 — 이미 있는 줄과 같게
   const move = (e: KeyboardEvent) => gridMove(e, rIdx, cIdx, { onEndEnter: onEnd });
   const commit = (v: string) => {
     if (row.id) void saveQCell(app, row.id, f, v);
@@ -43,19 +44,19 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
         return o;
       })();
     const out = val === saved && off.has(`${rIdx}:${f}`); // 목록에 없는 값 = AI 분석 검수와 같은 빨간 칸(틀56)
-    return html`<td class="inp sel3 l${code === "unit" ? " unit" : ""}${out ? " ai-out" : ""}"><select aria-label=${lab} aria-invalid=${heldInv(k)} title=${out ? `선택 목록에 없는 값입니다: ${val}` : code === "unit" && val ? val : nothing} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+    return html`<td class="inp sel3 l${code === "unit" ? " unit" : ""}${out ? " ai-out" : ""}"><select aria-label=${lab} aria-invalid=${inv} title=${out ? `선택 목록에 없는 값입니다: ${val}` : code === "unit" && val ? val : nothing} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
       @keydown=${move} @input=${k ? D.input(k) : null} @change=${(e: Event) => commit((e.target as HTMLSelectElement).value)}>
       <option value="" .selected=${live(!val)}></option>${opts.map((o) => html`<option .selected=${live(o === val)}>${o}</option>`)}</select></td>`;
   }
   // 문항 내용·비고: 글 칸(손잡이 없이 글 길이만큼 — 화면_기준 4-2). 칸을 떠나 있으면 한 줄만, 들어가면 글 전체(analysis.css .qin td.txt)
-  if (TEXT_F.has(f)) return html`<td class="inp l txt t-${f}"><textarea data-f=${f} ${grow()} aria-label=${lab} aria-invalid=${heldInv(k)} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+  if (TEXT_F.has(f)) return html`<td class="inp l txt t-${f}"><textarea data-f=${f} ${grow()} aria-label=${lab} aria-invalid=${inv} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
     .value=${live(val)}
     @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (k) D.input(k)(e); else row[f] = v; }}
     @blur=${k ? D.blur(k, saved) : null}
     @change=${(e: Event) => commit((e.target as HTMLTextAreaElement).value)}
     @keydown=${move}
     @paste=${!ro && row.id ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></textarea></td>`;
-  return html`<td class="inp ${f === "no" ? "q-no" : "l"}"><input data-f=${f} aria-label=${lab} aria-invalid=${heldInv(k)} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+  return html`<td class="inp ${f === "no" ? "q-no" : "l"}"><input data-f=${f} aria-label=${lab} aria-invalid=${inv} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
     .value=${live(val)}
     @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (k) D.input(k)(e); else row[f] = v; }}
     @blur=${k ? D.blur(k, saved) : null}
