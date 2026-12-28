@@ -324,6 +324,20 @@ Deno.test({ name: "수업: 수강생 추가·반 배정·총점 자동", ...opts
   eq((await W(vw, "rosterList", { course_id: ids.course })).json.rows[0].class_id, ids.Q);
 }});
 
+Deno.test({ name: "수업: 같은 이름 구별 글 — 학교가 다르면 학교, 같으면 센터, 그것도 같으면 둘째부터 번호 · 하나뿐인 이름은 없음 · 명부와 학기 자료가 같음", ...opts, fn: async () => {
+  const { sameNameTags } = await import("../../supabase/functions/api/lib/same_name.ts");
+  const n = (id: string, name: string, name_no = 0, school = "", center = "") => ({ id, name, name_no, school, center });
+  eq(sameNameTags([n("a", "가"), n("b", "나", 1, "갑중"), n("c", "나", 2, "갑중"), n("d", "다", 0, "갑중"), n("e", "다"), n("f", "라", 0, "갑중", "센터 1"), n("g", "라", 0, "갑중", "센터 2"),
+    n("h", "마", 0, "갑중"), n("i", "마", 2, "갑중"), n("j", "마", 0, "을중")]),
+  { c: "(2)", d: "(갑중)", e: "(학교 없음)", f: "(센터 1)", g: "(센터 2)", h: "(갑중)", i: "(갑중 · 2)", j: "(을중)" });
+  const st: string[] = [];
+  for (const school_name of ["가상갑중", "가상을중"]) st.push((await W(owner, "studentSave", { name: "가상구별", school_name })).json.id);
+  const want = { [st[0]]: "(가상갑중)", [st[1]]: "(가상을중)" };
+  eq((await W(ed, "rosterAdd", { course_id: ids.course, student_ids: st })).json.same, want);
+  eq((await W(vw, "classTerm", { term_id: ids.term })).json.same, want);
+  await sql`delete from class.enrollments where student_id = any(${st}::uuid[])`;
+}});
+
 Deno.test({ name: "수업: 과목·반 지우기 — 쓰인 곳이 있으면 숨기기, 수강 중 학생이 있는 반은 막기", ...opts, fn: async () => {
   // Q반에는 수강 중인 학생(홍길동)이 있다 → 지우기·숨기기(목록에 보이기 끄기) 모두 거절, 반은 그대로
   const rm = await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.Q, remove: true });
