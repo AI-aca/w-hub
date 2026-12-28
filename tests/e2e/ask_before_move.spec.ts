@@ -173,3 +173,41 @@ test("못 보내 보관한 칸이 있는 채 작업공간을 바꾸려 하면 �
   await page.waitForTimeout(6000); // 5초 다시 보내기가 돌았을 시간
   expect(await saved()).toBe("고친 문항");
 });
+
+test("단원 설명: 한 작업공간에서 저장하지 못한 글은 다른 작업공간의 같은 이름 단원 칸에 보이지 않고, 돌아오면 그대로 있어 다시 저장됨", async ({ page }) => {
+  const unit = "[중2] 가상 단원 (22개정)", other = "다른 작업공간 설명";
+  await call("naesinSubjectSave", { center_id: S.c_yonsei, name: "수학", layout: "basic", sort: 20 }, "yonsei");
+  for (const ws of ["weiz", "yonsei"]) await call("anaCodesSave", { kind: "unit", subject: "수학", level: "중", names: [unit] }, ws);
+  await call("anaUnitNoteSave", { subject: "수학", level: "중", name: unit, note: other }, "yonsei");
+  await openAs(page, OWNER, `/#/weiz/naesin/qsettings?c=${S.c_weiz}`, 60_000);
+  const c = page.getByLabel(`${unit} 설명`), subj = page.getByLabel("단원 설명 과목"), again = page.getByRole("button", { name: "다시 저장" });
+  await subj.selectOption("수학"); await expect(c).toBeEnabled();
+  const cut = await cutting(page, "anaUnitNoteSave");
+  await write(c, "못 보낸 설명"); await expect(again).toBeVisible();
+  await hash(page, "/yonsei/naesin/qsettings"); await expect(page).toHaveURL(/#\/yonsei\//); await settled(page);
+  await subj.selectOption("수학"); await expect(c).toBeEnabled();
+  await expect(c, "그 작업공간의 글").toHaveValue(other); await expect(again).toHaveCount(0);
+  await hash(page, `/weiz/naesin/qsettings?c=${S.c_weiz}`); await settled(page); await subj.selectOption("수학");
+  await expect(c, "돌아오면 쓴 글이 그대로").toHaveValue("못 보낸 설명");
+  cut.on = false;
+  await again.click(); await expect(again).toHaveCount(0);
+  await expect.poll(async () => (await call("anaUnitNotes", { subject: "수학", level: "중" })).notes[unit]).toBe("못 보낸 설명");
+  expect((await call("anaUnitNotes", { subject: "수학", level: "중" }, "yonsei")).notes[unit]).toBe(other);
+});
+
+test("내신 성적의 틀린 점수(빨간 칸): 작업공간을 옮겼다 돌아와도 쓴 값과 까닭이 남고, 고치면 저장됨", async ({ page }) => {
+  const st = (await call("naesinStudentAdd", { center_id: S.c_weiz, school_year: year, school_id: S.sc_weiz, grade_at: "중2", name: "물음가" })).student.id;
+  const key = { center_id: S.c_weiz, school_year: year, semester: 1, period: "중간", subject: "수학" }, id = (await call("naesinExamEnsure", key)).id;
+  await call("naesinRowAdd", { id, school_id: S.sc_weiz, grade_at: "중2", student_id: st, score: "88" });
+  const url = `/weiz/naesin/input?c=${S.c_weiz}&y=${year}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`;
+  await openAs(page, OWNER, `/#${url}`, 60_000);
+  const c = page.getByLabel("가상물음중 중2 물음가 점수"), saved = async () => Number((await call("naesinExamGet", key)).rows[0].score);
+  await expect(c).toHaveValue("88");
+  await write(c, "880"); await expect(c).toHaveAttribute("aria-invalid", "true");
+  await hash(page, "/yonsei/naesin/input"); await expect(page).toHaveURL(/#\/yonsei\//); await settled(page);
+  await hash(page, url); await settled(page);
+  await expect(c, "쓴 값이 그대로").toHaveValue("880"); await expect(c).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("tr.row-note.bad")).toContainText("저장 안 됨");
+  expect(await saved(), "저장된 점수는 그대로").toBe(88);
+  await write(c, "90"); await expect.poll(saved).toBe(90); await expect(c).not.toHaveAttribute("aria-invalid", "true");
+});
