@@ -176,11 +176,12 @@ const gradeHint = (c: Cand): string => { const g = gradeOf(c.entry_year, gradeYe
 const TK: Record<string, string> = { manage: "입시 관리", record: "생기부 진단만", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
 /** 학생 넣기: 기본 목록 = 영재학교·과학고 ∪ 실전특강 지금 학생, 이름으로 찾으면 명부 전체(지난 학년도 학생 포함) */
 function addDialog(app: App): void {
+  const id = M.id; // 창을 연 때의 시험
   // ferr = 목록 받기 실패(그 자리에 까닭 + [다시 시도]) · err = 넣기(저장) 실패(아래 줄). 같은 칸을 쓰면 받기 실패에 '넣을 학생이 없습니다'가 같이 보였다
   const st = { q: "", rows: null as Cand[] | null, seen: new Map<string, Cand>(), pick: new Set<string>(), err: "", ferr: "", busy: false, searched: false };
   const load = async (redraw: () => void) => {
     st.rows = null; st.ferr = ""; redraw();
-    try { const r = await api<{ rows: Cand[]; searched: boolean }>("mockStudents", { id: M.id, q: st.q }); st.rows = r.rows; st.searched = r.searched; for (const c of r.rows) st.seen.set(c.id, c); } catch (e) { st.ferr = errMsg(e); }
+    try { const r = await api<{ rows: Cand[]; searched: boolean }>("mockStudents", { id, q: st.q }); st.rows = r.rows; st.searched = r.searched; for (const c of r.rows) st.seen.set(c.id, c); } catch (e) { st.ferr = errMsg(e); }
     redraw();
   };
   /** [학생 등록] 창에서 만든 학생을 목록 맨 위에 골라 둔 채로 보인다 */
@@ -207,7 +208,7 @@ function addDialog(app: App): void {
     <div class="df"><button class="btn" @click=${close}>닫기</button>
       <button class="btn pri" ?disabled=${!st.pick.size || st.busy} @click=${async () => {
         st.busy = true; redraw();
-        try { M.sheet = await api<Sheet>("mockTakerAdd", { id: M.id, student_ids: [...st.pick], grades: Object.fromEntries([...st.pick].map((id) => [id, st.seen.has(id) ? gradeHint(st.seen.get(id)!) : ""])) }); toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); await loadList(app); }
+        try { const s = await api<Sheet>("mockTakerAdd", { id, student_ids: [...st.pick], grades: Object.fromEntries([...st.pick].map((x) => [x, st.seen.has(x) ? gradeHint(st.seen.get(x)!) : ""])) }); if (M.id === id) M.sheet = s; toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); await loadList(app); }
         catch (e) { st.err = errMsg(e); st.busy = false; redraw(); }
       }}>${st.pick.size}명 넣기</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
   void load(d.redraw);

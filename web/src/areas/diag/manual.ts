@@ -160,7 +160,7 @@ async function keepSave(app: App, f: Form): Promise<void> {
     if (!r) return;
     if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
     toast("저장했습니다.", "ok");
-    setF(blank());
+    if (C.f === f) setF(blank()); // 그사이 다른 기록을 불러왔으면 그 칸을 비우지 않는다
     void loadRows(app);
   } catch (e) { C.err = errMsg(e); }
   app.redraw();

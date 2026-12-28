@@ -52,16 +52,15 @@ export const X = {
 const OFF_TEXT = "AI 키가 아직 없어 올리기·뽑기를 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.";
 const parseOff = () => blockOf(X.ready && [X.ready.parse]), extractOff = () => blockOf(X.ready && [X.ready.extract]);
 /** 까닭 줄의 링크·권한을 보려고 그리는 화면의 app 을 둔다(카드 함수들이 app 을 받지 않음) */
-let A: App | null = null;
-let tick: (() => void) | null = null;
-const busy = () => X.upPhase === "run" || X.xPhase === "run" || X.watching.size > 0;
+let A: App | null = null, W = ""; // W = 이 화면을 연 작업공간. 올리기 · 뽑기가 도는 몇 분 사이 다른 작업공간으로 옮겨도 남은 파일은 연 곳으로 보낸다(틀116)
+let tick: (() => void) | null = null; const busy = () => X.upPhase === "run" || X.xPhase === "run" || X.watching.size > 0;
 addEventListener("beforeunload", (e) => { if ((X.upPhase === "run" || X.xPhase === "run") && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 function ticker(): void {
   if (loopAlive(tick)) return;
   tick = every(1000, () => { if (busy()) { flow.redraw(); return true; } tick = null; return false; });
 }
 async function loadFiles(): Promise<void> {
-  const [a, h] = await Promise.all([api<{ files: ExFile[]; ready?: typeof X.ready }>("admExFiles"), X.showHidden ? api<{ files: ExFile[] }>("admExFiles", { archived: true }) : Promise.resolve({ files: [] as ExFile[] })]);
+  const [a, h] = await Promise.all([api<{ files: ExFile[]; ready?: typeof X.ready }>("admExFiles", { ws: W }), X.showHidden ? api<{ files: ExFile[] }>("admExFiles", { ws: W, archived: true }) : Promise.resolve({ files: [] as ExFile[] })]);
   X.files = a.files; X.hidden = h.files; X.ready = a.ready; X.loaded = true; X.loadErr = ""; // 받았으면 앞 실패 글을 지움(#161 두 번째 확인 검수 낮음 4)
   // 창을 닫았다 다시 연 경우: 끝나지 않은 작업(글자로 바꾸기·추출)은 이 화면이 이어서 돌린다(진행 확인이 다음 단계를 연다)
   for (const f of X.files) if (f.job_id && !X.watching.has(f.id) && !X.st[f.id] && !X.up.some((u) => u.fileId === f.id && (u.state === "par" || u.state === "upl"))) void resume(f);
@@ -72,14 +71,14 @@ let savedSeq = 0;
 async function loadSaved(append = false): Promise<void> {
   const my = ++savedSeq;
   const r = await api<{ rows: ExRow[]; more: boolean; total: number; counts: Record<string, number> }>("admExList",
-    { category: X.f.cat, outcome: X.f.out, q: X.f.q, offset: append ? X.rows.length : 0 });
+    { ws: W, category: X.f.cat, outcome: X.f.out, q: X.f.q, offset: append ? X.rows.length : 0 });
   if (my !== savedSeq) return; // 뒤에 보낸 요청이 있음 → 이 응답은 옛 조건의 것(PR #80 고침 확인 검수 5절 흔들림 원인)
   X.rows = append ? [...X.rows, ...r.rows] : r.rows; X.more = r.more; X.total = r.total; X.counts = r.counts; X.sLoaded = true; X.sErr = "";
   flow.redraw();
 }
 const reloadAll = () => Promise.all([loadFiles().catch((e) => { X.loadErr = errMsg(e); }), loadSaved().catch((e) => { X.sErr = errMsg(e); })]);
 export function exemplarsMain(app: App): TemplateResult {
-  flow.redraw = app.redraw; A = app;
+  flow.redraw = app.redraw; A = app; W = app.ws;
   wakeStopped();
   if (busy()) ticker();
   if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
@@ -160,17 +159,17 @@ async function upOne(u: UpIt, tag: string): Promise<void> {
     addLog(X.logsU, `${tag} 올리는 중`);
     const r = await retry(async () => {
       if (!u.path) {
-        const p = await api<{ path: string; url: string }>("admExUploadUrl", { size: u.file.size });
+        const p = await api<{ path: string; url: string }>("admExUploadUrl", { ws: W, size: u.file.size });
         await putFile(p.url, u.file);
         u.path = p.path;
       }
-      return await api<{ file_id: number; job_id: string | null; again?: boolean }>("admExAdd", { path: u.path, outcome: X.outcome, person: u.person, school: "" });
+      return await api<{ file_id: number; job_id: string | null; again?: boolean }>("admExAdd", { ws: W, path: u.path, outcome: X.outcome, person: u.person, school: "" });
     }, tag + " 올리기", X.logsU);
     u.fileId = r.file_id; u.state = "par"; flow.redraw();
     addLog(X.logsU, r.again ? `${tag} 이미 올린 파일 → 이어서 진행` : `${tag} 원본 PDF 저장 완료 · 글자로 바꾸기 시작 (몇 분 걸릴 수 있습니다)`);
     void loadFiles().catch(() => {});
     if (r.job_id) {
-      const j = await waitJob(r.job_id, () => {}, "admExJobGet");
+      const j = await waitJob(r.job_id, () => {}, "admExJobGet", W);
       if (j.status !== "done") throw new Error(j.error || j.message || "글자로 바꾸지 못했습니다.");
     }
     await loadFiles();
@@ -250,7 +249,7 @@ async function exOne(f: ExFile): Promise<void> {
   try {
     addLog(X.logsX, `${tag} 예시 문장·명칭 뽑기 시작 (몇 분 걸릴 수 있습니다)`);
     let r: { job_id: string; running?: boolean };
-    try { r = await retry(() => api<{ job_id: string; running?: boolean }>("admExExtractStart", { file_id: f.id, ...(didExtract(f) ? { redo: true } : {}) }), tag + " 뽑기", X.logsX); } catch (e) {
+    try { r = await retry(() => api<{ job_id: string; running?: boolean }>("admExExtractStart", { ws: W, file_id: f.id, ...(didExtract(f) ? { redo: true } : {}) }), tag + " 뽑기", X.logsX); } catch (e) {
       if (!(e instanceof ApiError && e.code === "already_extracted")) throw e;
       tEnd(X.st[f.id]!); X.sel.delete(f.id); S({ state: "done", msg: "이미 뽑음" }); addLog(X.logsX, `${tag} 이미 뽑은 파일이라 다시 하지 않았습니다`, "w");
       return;
@@ -261,7 +260,7 @@ async function exOne(f: ExFile): Promise<void> {
 }
 async function follow(f: ExFile, jobId: string): Promise<void> {
   const tag = nameOf(f);
-  const j = await waitJob(jobId, () => {}, "admExJobGet");
+  const j = await waitJob(jobId, () => {}, "admExJobGet", W);
   tEnd(X.st[f.id] ?? {});
   if (j.status !== "done") throw new Error(j.error || j.message || "뽑기에 실패했습니다.");
   const added = Number(j.result?.added ?? 0), skipped = Number(j.result?.skipped ?? 0);
@@ -282,7 +281,7 @@ async function resume(f: ExFile): Promise<void> {
   if (f.job_kind === "ex_extract") { X.st[f.id] = { state: "ext", t0: Date.now(), dur: 0 }; addLog(X.logsX, `${nameOf(f)} 쉬고 있던 뽑기를 이어서 돌립니다`); }
   try {
     if (f.job_kind === "ex_extract") await follow(f, f.job_id!);
-    else await waitJob(f.job_id!, () => {}, "admExJobGet");
+    else await waitJob(f.job_id!, () => {}, "admExJobGet", W);
   } catch (e) { if (X.st[f.id]) { tEnd(X.st[f.id]); X.st[f.id].state = "fail"; X.st[f.id].msg = errMsg(e); } addLog(X.logsX, `${nameOf(f)} 실패: ${errMsg(e)}`, "x"); }
   X.watching.delete(f.id);
   await loadFiles().catch(() => {});
@@ -333,7 +332,7 @@ function savedCard(wide: boolean): TemplateResult {
 const openEx = (x: ExRow) => openExEdit(x, X, () => loadSaved());
 async function del(x: ExRow): Promise<void> {
   if (ROW.busy || !await ask("사례 삭제", "이 사례를 삭제할까요? 삭제하면 되돌릴 수 없습니다.", "삭제")) return;
-  try { await ROW.run(() => flow.redraw(), async () => { await api("admExDelete", { id: x.id }); toast("삭제했습니다.", "ok"); await Promise.all([loadSaved(), loadFiles()]); }); } catch (e) { toast(errMsg(e), "bad"); }
+  try { await ROW.run(() => flow.redraw(), async () => { await api("admExDelete", { ws: W, id: x.id }); toast("삭제했습니다.", "ok"); await Promise.all([loadSaved(), loadFiles()]); }); } catch (e) { toast(errMsg(e), "bad"); }
 }
 // ── ④ 보관된 원본 PDF ─────────────────────────────────────────────
 function filesCard(wide: boolean): TemplateResult {
@@ -372,16 +371,16 @@ async function reextract(f: ExFile): Promise<void> {
 const ROW = busyFlag(); // 줄 단추(삭제·숨기기·다시 보이기·글자로 다시 바꾸기): 응답·목록 다시 읽기 동안 다시 누르지 못하게(?disabled=${ROW.busy})
 async function reparse(f: ExFile): Promise<void> {
   try {
-    const r = await ROW.run(() => flow.redraw(), async () => { const s = await api<{ job_id: string }>("admExParseStart", { file_id: f.id }); await loadFiles(); return s; });
+    const r = await ROW.run(() => flow.redraw(), async () => { const s = await api<{ job_id: string }>("admExParseStart", { ws: W, file_id: f.id }); await loadFiles(); return s; });
     if (!r) return; toast("글자로 바꾸기를 다시 시작했습니다.", "ok");
-    const j = await waitJob(r.job_id, () => {}, "admExJobGet");
+    const j = await waitJob(r.job_id, () => {}, "admExJobGet", W);
     toast(j.status === "done" ? "글자로 바꾸기를 마쳤습니다." : j.error || j.message, j.status === "done" ? "ok" : "bad");
     await loadFiles();
   } catch (e) { toast(errMsg(e), "bad"); }
 }
 async function hide(f: ExFile, on: boolean): Promise<void> {
   if (ROW.busy || (on && !await ask("파일 숨기기", `${nameOf(f)} 파일을 목록에서 숨길까요? 원본 PDF와 바꾼 글자는 삭제하지 않으며, '숨긴 파일 보기'에서 다시 보이게 할 수 있습니다. 이 파일에서 저장한 사례 ${f.cases}건은 그대로 남습니다.`, "숨기기"))) return;
-  try { await ROW.run(() => flow.redraw(), async () => { await api("admExFileArchive", { file_id: f.id, archived: on }); await loadFiles(); }); } catch (e) { toast(errMsg(e), "bad"); }
+  try { await ROW.run(() => flow.redraw(), async () => { await api("admExFileArchive", { ws: W, file_id: f.id, archived: on }); await loadFiles(); }); } catch (e) { toast(errMsg(e), "bad"); }
 }
 function rename(f: ExFile): void {
   const v = { person: f.display_name, school: f.school_name, outcome: f.outcome, err: "" };
@@ -394,6 +393,6 @@ function rename(f: ExFile): void {
     </div>${v.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${v.err}</div>` : nothing}${moreNote(sv.kept)}
     <p class="note" style="margin:8px 0 0">합격 구분을 바꾸면 이 파일에서 저장한 사례의 구분도 같이 바뀝니다.</p></div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
-      const more = typedMore(() => v); sv.busy = true; sv.kept = false; redraw(); try { await api("admExFileSave", { file_id: f.id, ...v }); sv.kept = more(); if (!sv.kept) close(); else { X.sv = ""; X.svMsg = ""; } toast("고쳤습니다.", "ok"); await reloadAll(); } catch (e) { v.err = errMsg(e); } finally { sv.busy = false; redraw(); }
+      const more = typedMore(() => v); sv.busy = true; sv.kept = false; redraw(); try { await api("admExFileSave", { ws: W, file_id: f.id, ...v }); sv.kept = more(); if (!sv.kept) close(); else { X.sv = ""; X.svMsg = ""; } toast("고쳤습니다.", "ok"); await reloadAll(); } catch (e) { v.err = errMsg(e); } finally { sv.busy = false; redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
