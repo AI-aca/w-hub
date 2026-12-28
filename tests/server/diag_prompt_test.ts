@@ -56,6 +56,7 @@ Deno.test({ name: "③ 저장 · 이력 · 옛 버전 · 되돌리기 · 감사 
   eq(no(await save({ content: "  ", base: 0 }), 400).error, "지시문 내용을 넣으세요.");
   ok(no(await save({ content: "가상 채점 지시(답 모양 없음)", base: 0 }), 400).error.includes("score"), "답 모양 이름 없음");
   ok(no(await W("da", "diagPromptSave", { key: "section", content: "가상 comment 하나", base: 0 }), 400).error.includes("comments"), "영역별은 comments");
+  ok(no(await save({ content: "가상 첫째 {\"score\": 0}", note: "가".repeat(201), base: 0 }), 400).error.includes("고친 까닭은 200자까지"), "틀105: 넘친 까닭을 자르지 않음");
   eq(ok200(await save({ content: "가상 첫째 {\"score\": 0}", note: "가상 처음", base: 0 })).version, 1);
   eq(no(await save({ content: "가상 옛 base {\"score\": 0}", base: 0 }), 409).code, "conflict");
   eq(no(await save({ content: "가상 첫째 {\"score\": 0}", base: 1 }), 400).error, "바뀐 내용이 없습니다.");
