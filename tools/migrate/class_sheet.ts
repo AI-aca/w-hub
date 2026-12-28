@@ -1,11 +1,12 @@
 // 실전특강 넣기: 원본 파일 읽기(순수 계산 — DB 에 닿지 않는다). class_import.ts 가 부른다.
-//   ① 기록 엑셀(반 × 과목 시트) → 과제 · 적극성(주차마다) · 복습 1 · 2차
+//   ① 기록 엑셀(반 × 과목 시트) → 과제 · 적극성(주차마다) · 복습 1 · 2차 · 날짜 없는 횟수
 //   ② 새 학기 자료 JSON(아래 PlanFile) → 요일 틀 · 날짜별 회차 · 진도 · 수업 계획서 · 과정 글 · 새학기 예정 · 담임 · 달력 · 모의고사 잇기
 // 이름은 파일에만 있고 코드에는 없다. 읽지 못한 것은 지어내지 않고 멈추거나(머리글이 다름) 개수로 알린다.
 //
 // 엑셀 시트 짜임(시트 이름 '<반>반 <과목>', 머리글 두 줄, 셋째 줄부터 학생, 끝에 '평균' 줄):
-//   학생명 · 결석횟수 · 지각횟수 · 미지참 횟수 · 저해사례횟수(날짜 없는 합계 — 넣을 칸이 없어 개수만 센다) ·
-//   과제n (w주차) A~D · 적극성n (w주차) A~C · 복습1 · 복습2 · 복습TEST 평균. 셈한 점수 · 석차 · 모의고사 점수는 읽지 않는다.
+//   학생명 · 결석횟수 · 지각횟수 · 미지참 횟수 · 저해사례횟수(날짜 없는 합계 → 옮겨 온 횟수 class.carried_counts, 원장님 12-28) ·
+//   과제n (w주차) A~D · 적극성n (w주차) A~C · 복습1 · 복습2 · 복습TEST 평균. 모의고사 점수는 넣지 않는다.
+//   셈한 점수(출결 · 교재 · 태도 · 과제 · 적극성 · 복습 · 모의 · 종합)는 넣은 뒤 대조(class_check.ts)에만 쓴다(totals).
 import type { ReadSheet } from "../../web/src/shared/core/xlsx_read.ts";
 
 export type Row = { t: string } & Record<string, unknown>;
@@ -28,20 +29,32 @@ export interface PlanFile {
 /** 이름 견주기 꼴: 한글만(붙은 번호 · 괄호 속 영문 · 빈칸은 뺌). SQL 쪽 NM 과 같은 규칙 */
 export const nm = (v: unknown): string => String(v ?? "").replace(/[^가-힣]/g, "");
 const txt = (v: unknown): string => String(v ?? "").trim();
-const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** 실제로 있는 날짜(02-31 같은 날은 아님). 여기서 거르지 않으면 미리 보기는 지나가고 넣을 때 실패한다 */
+const isDay = (v: unknown): boolean => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? "")); return !!m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toISOString().slice(0, 10) === m[0]; };
+const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export interface SheetSummary {
   sheets: number; students: number; hw: number; act: number; review: number[]; /** 평균에서 뺀 회(1차 · 2차) */ dropped: number[];
-  /** 날짜가 없어 넣지 못한 합계(회) */ no_date: Record<string, number>;
+  /** dropped 가운데 평균 칸이 비어 있어 1차를 뺀 줄(1차만 있음) */ avg_blank: number;
+  /** 날짜 없는 횟수의 합(회)과 그 줄 수(0 이 아닌 학생 × 과목) — 옮겨 온 횟수로 넣는다 */ no_date: Record<string, number>; no_date_rows: number;
+  /** 평균 칸이 그 줄의 칸 값으로 셈한 것과 다른 줄(손으로 친 평균) — 값은 맞추지 않고 세기만 한다 */ typed: Record<string, number>;
   /** 알 수 없는 글자라 넣지 않은 칸 */ odd: number;
   /** 평균 칸이 1차 · 2차 어느 셈과도 다른 줄(손으로 적은 숫자) */ avg_differs: number;
 }
 
+/** 엑셀의 셈한 점수 칸(줄바꿈 · 빈칸 뺀 머리글) ↔ 서버 평가의 항목 이름 */
+export const PARTS = {
+  출결: { head: "출결점수", comp: "attendance" }, 교재: { head: "교재점수", comp: "textbook" }, 태도: { head: "수업태도점수", comp: "attitude" }, 과제: { head: "과제환산점수", comp: "homework" },
+  적극성: { head: "적극성환산점수", comp: "activity" }, 복습: { head: "복습TEST평균", comp: "test" }, 모의: { head: "모의고사평균", comp: "mock" },
+} as const;
+/** 학생 × 과목의 셈한 점수(대조용 — 넣지 않는다). p = person 줄의 k */
+export interface Total { p: string; cls: string; subject: string; total: number; parts: Record<string, number> }
+
 const SHEET = /^(\S+)반\s+(\S+)$/;
-/** 기록 엑셀 → 줄(person · rec · rev). centers = 학생 이름(견주기 꼴) → 센터 글자(석차원본 시트) */
-export function readRecordSheets(sheets: ReadSheet[]): { rows: Row[]; summary: SheetSummary } {
-  const sum: SheetSummary = { sheets: 0, students: 0, hw: 0, act: 0, review: [0, 0], dropped: [0, 0], no_date: { 결석: 0, 지각: 0, 미지참: 0, 저해: 0 }, odd: 0, avg_differs: 0 };
-  const centers = centersOf(sheets), people = new Map<string, string>(), rows: Row[] = [];
+/** 기록 엑셀 → 줄(person · rec · rev · cnt). centers = 학생 이름(견주기 꼴) → 센터 글자(석차원본 시트) */
+export function readRecordSheets(sheets: ReadSheet[]): { rows: Row[]; summary: SheetSummary; totals: Total[] } {
+  const sum: SheetSummary = { sheets: 0, students: 0, hw: 0, act: 0, review: [0, 0], dropped: [0, 0], avg_blank: 0, no_date: { 결석: 0, 지각: 0, 미지참: 0, 저해: 0 }, no_date_rows: 0, typed: { 과제: 0, 적극성: 0, 복습: 0 }, odd: 0, avg_differs: 0 };
+  const centers = centersOf(sheets), people = new Map<string, string>(), rows: Row[] = [], totals: Total[] = [];
   for (const s of sheets) {
     const m = SHEET.exec(s.name.trim());
     if (!m || m[2] === "종합") continue;
@@ -49,9 +62,9 @@ export function readRecordSheets(sheets: ReadSheet[]): { rows: Row[]; summary: S
     const heads = (s.rows[1] ?? []).map((c) => txt(c).replace(/\s+/g, ""));
     const at = (h: string) => heads.findIndex((x) => x === h);
     const weeks = (w: string) => heads.flatMap((h, j) => { const k = new RegExp(`^${w}\\d+\\((\\d+)주차\\)$`).exec(h); return k ? [{ j, week: Number(k[1]) }] : []; });
-    const hw = weeks("과제"), act = weeks("적극성"), r1 = at("복습1"), r2 = at("복습2"), avg = r2 + 1;
+    const hw = weeks("과제"), act = weeks("적극성"), r1 = at("복습1"), r2 = at("복습2"), avg = r2 + 1, calc = Object.entries(PARTS).map(([k, v]) => [k, at(v.head)] as const), top = (s.rows[0] ?? []).map((c) => txt(c).replace(/\s+/g, "")), all = top.indexOf(`${subject}종합점수`); // 종합점수 머리글만 첫 줄에 있다
     const tot = { 결석: at("결석횟수"), 지각: at("지각횟수"), 미지참: at("미지참횟수"), 저해: at("저해사례횟수") };
-    if (txt(s.rows[0]?.[0]) !== "학생명" || !hw.length || hw.length !== act.length || r1 < 0 || r2 !== r1 + 1 || Object.values(tot).some((j) => j < 0)) {
+    if (txt(s.rows[0]?.[0]) !== "학생명" || !hw.length || hw.length !== act.length || r1 < 0 || r2 !== r1 + 1 || all < 0 || calc.some(([, j]) => j < 0) || Object.values(tot).some((j) => j < 0)) {
       throw new Error(`시트 '${cls}반 ${subject}' 의 머리글이 아는 꼴과 다릅니다. 아무것도 하지 않았습니다.`);
     }
     sum.sheets++;
@@ -64,23 +77,34 @@ export function readRecordSheets(sheets: ReadSheet[]): { rows: Row[]; summary: S
       seen.add(name);
       const pk = `${cls}|${name}`;
       if (!people.has(pk)) { people.set(pk, `s${people.size + 1}`); rows.push({ t: "person", k: people.get(pk), name: nm(name), center: centers.get(nm(name)) ?? "", cls }); }
-      const p = people.get(pk);
-      for (const [k, j] of Object.entries(tot)) sum.no_date[k] += Number(r[j]) || 0;
+      const p = people.get(pk)!, val = (j: number) => { const v = j < 0 ? "" : r[j]; return v === "" || v == null || !Number.isFinite(Number(v)) ? 0 : Number(v); };
+      totals.push({ p, cls, subject, total: val(all), parts: Object.fromEntries(calc.map(([k, j]) => [k, val(j)])) });
+      const got: Record<"과제" | "적극성", string[]> = { 과제: [], 적극성: [] };
+      // 날짜 없는 횟수: 0~200 의 정수만(아니면 넣지 않고 '읽지 못한 칸'으로 센다)
+      const cnt = Object.fromEntries(Object.entries(tot).map(([k, j]) => { const v = txt(r[j]), n = v === "" ? 0 : Number(v); if (!Number.isInteger(n) || n < 0 || n > 200) { sum.odd++; return [k, 0]; } sum.no_date[k] += n; return [k, n]; }));
+      if (Object.values(cnt).some((n) => n > 0)) { sum.no_date_rows++; rows.push({ t: "cnt", p, cls, subject, abs: cnt["결석"], late: cnt["지각"], book: cnt["미지참"], beh: cnt["저해"] }); }
       const grade = (j: number, ok: RegExp) => { const v = txt(r[j]).toUpperCase(); if (v && !ok.test(v)) { sum.odd++; return null; } return v || null; };
       for (const h of hw) {
         const a = act.find((x) => x.week === h.week);
         const g = grade(h.j, /^[A-D]$/), v = a ? grade(a.j, /^[A-C]$/) : null;
-        if (g) sum.hw++;
-        if (v) sum.act++;
+        if (g) { sum.hw++; got.과제.push(g); }
+        if (v) { sum.act++; got.적극성.push(v); }
         if (g || v) rows.push({ t: "rec", p, cls, subject, week: h.week, hw: g, act: v });
       }
-      const num = (j: number) => { const v = r[j]; return v === "" || v == null || !Number.isFinite(Number(v)) ? null : Number(v); };
-      const a = num(r1), b = num(r2), v = num(avg), near = (x: number | null, y: number | null) => x === y || (x != null && y != null && Math.abs(x - y) < 0.01);
+      const PT: Record<string, number> = { A: 100, B: 60, C: 20, D: 0 };
+      for (const k of ["과제", "적극성"] as const) {
+        const j = at(PARTS[k].head), mean = got[k].length ? got[k].reduce((x, g) => x + PT[g], 0) / got[k].length : 0;
+        if (j >= 0 && Math.abs(val(j) - mean) > 0.01) sum.typed[k]++;
+      }
+      // 빈칸만 있는 칸은 빈 것(0점이 아님), 숫자가 아닌 글자는 넣지 않고 센다. 평균 칸이 글자면 비었다고 보지 않는다(NaN — 어느 회도 빼지 않음)
+      const num = (j: number, text: null | number = null) => { const v = txt(r[j]); if (v === "") return null; if (Number.isFinite(Number(v))) return Number(v); sum.odd++; return text; };
+      const a = num(r1), b = num(r2), v = num(avg, NaN), near = (x: number | null, y: number | null) => x === y || (x != null && y != null && Math.abs(x - y) < 0.01);
       // 평균 칸이 한 회 점수와만 같으면 다른 회를 뺀 것(기록표 식이 AVERAGE 말고 '2차만' · MAX(둘 중 높은 것)인 학생) → 뺀 회를 빼기로. 2차가 비었는데 평균도 비었으면 1차를 뺀 것. 둘의 평균과 같으면 그대로
       const mean = a != null && b != null ? (a + b) / 2 : a ?? b, one = !near(v, mean);
       const drop = [a != null && one && near(v, b), b != null && one && near(v, a)];
-      if (one && !drop[0] && !drop[1]) sum.avg_differs++;
+      if (one && !drop[0] && !drop[1]) { sum.avg_differs++; sum.typed.복습++; }
       drop.forEach((d, i) => { if (d) sum.dropped[i]++; });
+      if (drop[0] && v == null) sum.avg_blank++;
       [a, b].forEach((x, i) => {
         if (x == null) return;
         if (x < 0 || x > 100) { sum.odd++; return; }
@@ -91,7 +115,7 @@ export function readRecordSheets(sheets: ReadSheet[]): { rows: Row[]; summary: S
   }
   if (!sum.sheets) throw new Error("'<반>반 <과목>' 시트가 없습니다. 실전특강 기록 엑셀인지 확인하세요. 아무것도 하지 않았습니다.");
   sum.students = people.size;
-  return { rows, summary: sum };
+  return { rows, summary: sum, totals };
 }
 
 /** 이름 · 센터 칸이 함께 있는 시트(석차원본)에서 센터 글자. 한 이름에 센터가 둘이면 비운다 */
@@ -106,7 +130,7 @@ function centersOf(sheets: ReadSheet[]): Map<string, string> {
 export function mocksOpt(v: string): MockLink[] {
   return v.split(",").map((x) => {
     const m = /^(\d{1,2}):(\d{4})-(\d{1,2}):(\d{4}-\d{2}-\d{2})$/.exec(x.trim());
-    if (!m || !DAY.test(m[4])) throw new Error("--record-mocks 는 회:학년도-차수:날짜 모양이어야 합니다(예: 1:2028-1:2026-11-07).");
+    if (!m || !isDay(m[4])) throw new Error("--record-mocks 는 회:학년도-차수:날짜 모양이고 실제로 있는 날짜여야 합니다(예: 1:2028-1:2026-11-07).");
     return { no: Number(m[1]), school_year: Number(m[2]), round: Number(m[3]), on_date: m[4] };
   });
 }
@@ -125,7 +149,7 @@ export function readPlan(f: PlanFile): Row[] {
   const weekNos = new Set<number>();
   (f.sessions ?? []).forEach((x, i) => {
     const off = x.kind === "holiday";
-    if (!DAY.test(x.date) || (!off && (!HM.test(x.start ?? "") || !HM.test(x.end ?? "") || !Number.isInteger(x.week)))) throw bad("회차", i);
+    if (!isDay(x.date) || (!off && (!HM.test(x.start ?? "") || !HM.test(x.end ?? "") || !Number.isInteger(x.week)))) throw bad("회차", i);
     if (!off) weekNos.add(x.week!);
     rows.push({ t: "sess", date: x.date, start: off ? "" : x.start, end: off ? "" : x.end, kind: off ? "holiday" : "class", label: off ? "" : `${x.week}주차`, note: txt(x.note), cells: off ? [] : cells(x.cells, "회차", i) });
   });
@@ -153,8 +177,8 @@ export function readPlan(f: PlanFile): Row[] {
   };
   (f.next ?? []).forEach((x, i) => { if (!txt(x.to)) throw bad("새학기 반", i); rows.push({ t: "next", p: person(x, "새학기 반", i), cls: txt(x.to) }); });
   (f.homeroom ?? []).forEach((x, i) => { if (!nm(x.staff)) throw bad("담임", i); rows.push({ t: "home", p: person(x, "담임", i), staff: nm(x.staff) }); });
-  (f.events ?? []).forEach((x, i) => { if (!DAY.test(x.date) || !txt(x.title)) throw bad("달력", i); rows.push({ t: "event", date: x.date, title: txt(x.title), note: txt(x.note) }); });
-  for (const m of f.mocks ?? []) rows.push({ t: "mock", term: "plan", ...m });
+  (f.events ?? []).forEach((x, i) => { if (!isDay(x.date) || !txt(x.title)) throw bad("달력", i); rows.push({ t: "event", date: x.date, title: txt(x.title), note: txt(x.note) }); });
+  (f.mocks ?? []).forEach((m, i) => { if (![m.no, m.school_year, m.round].every(Number.isInteger) || m.no < 1 || m.no > 99 || !isDay(m.on_date)) throw bad("모의고사 잇기", i); rows.push({ t: "mock", term: "plan", ...m }); });
   return rows;
 }
 

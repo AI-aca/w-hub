@@ -314,7 +314,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
   sql(addPromptsSql(WS, PROMPTS_B)); // AI 잠금을 푸는 지어낸 지시문(끝에 지움)
   // 진단 최소(100자, 서버 FO_MIN_TEXT)를 넘는 길이 — 짧으면 [진단] 대신 까닭이 보인다(admission_shorttext.spec.ts)
-  const TXT = "가상 바꾼 글자(가상외다): 2학년 영어 A, 3학년 1학기 국어 B 가 적힌 가상의 생활기록부 글자입니다. 가상 세특·창체·행특 문장이 여러 줄 이어지는 가상의 생활기록부 본문입니다. 가상 끝 줄.";
+  const TXT = "가상 바꾼 글자(가상외다 가상중): 2학년 영어 A, 3학년 1학기 국어 B 가 적힌 가상의 생활기록부 글자입니다. 가상 세특·창체·행특 문장이 여러 줄 이어지는 가상의 생활기록부 본문입니다. 가상 끝 줄.";
   const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
     values (${S.F3}, 'ALL', ${S.F3 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외다 가상중 전 학기.pdf', 123456, ${TXT}, now(), 'ys-ed@test.kr') returning id::int as id`;
   try {
@@ -416,7 +416,7 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
     await expect(up).toHaveCount(0);
     // 글자로 바꾼 가상 파일 하나를 넣고 목록을 새로 → [진단하기] · [생기부 원본] 링크(다시 올리기는 학생 화면 [생기부] 탭에만)
     const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
-      values (${S.F2}, 'ALL', ${S.F2 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외나 목록 단추.pdf', 1234, ${"가상외나 바꾼 글자 ".repeat(15)}, now(), 'ys-ad@test.kr') returning id::int as id`;
+      values (${S.F2}, 'ALL', ${S.F2 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외나 목록 단추.pdf', 1234, ${"가상외나 가상중 바꾼 글자 ".repeat(15)}, now(), 'ys-ad@test.kr') returning id::int as id`;
     const started: string[] = [];
     const pdf = `${WEB}/__fake_pdf/fo.pdf`;
     // 가상 2쪽 PDF. 틀 안 보이기를 막는 머리·내려받기 머리를 붙여도(브라우저 PDF 보기 <object> 는 대체 글만 보이던 경우) 창 안에 그려져야 한다(#169 일 2)
@@ -897,7 +897,8 @@ test("학생 공통과제 답 저장 중 서버 오류(500)·연결 끊김: 쓰�
 test("면접 목록에서 바로 열기(품질 E4): [답 확인]은 누른 칸의 종류(생기부 기반) 탭으로 · 공통과제 [답 보기]는 '공통과제 답'을 펼친 채", async ({ page }) => {
   await open(page, "ys-ed@test.kr", `/#/${WS}/interview`);
   await row(page, "가상외가").getByRole("link", { name: "답 확인" }).click();
-  await expect(page.locator(".head .tabs a.on")).toHaveText("면접");
+  await expect(page.locator(".head .tabs a.on"), "요약 글('질문 1개')이 붙기 전에도 뒤에도 같은 탭").toHaveAttribute("data-tab", "interview");
+  await expect(page.locator(".head .tabs a.on")).toHaveText(/^면접/);
   await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "자소서 기반이 아니라 누른 칸의 종류").toContainText("생기부 기반");
   await expect(page.getByLabel("공통과제 답").getByText("가상 학생 공통과제 답"), "그냥 열면 공통과제 답은 접힘").toBeHidden();
   await page.goto(`/#/${WS}/interview`);

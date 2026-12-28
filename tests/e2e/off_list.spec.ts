@@ -135,14 +135,18 @@ for (const [ws, nm] of WS) test(`기출 엑셀 올리기(작업공간 ${nm}): �
   await expect(page.locator("td.ai-out")).toHaveCount(1);
 });
 
-test("새 과목 추가(틀53): 저장하는 동안 칸이 잠겨 이어 친 글이 섞이거나 사라지지 않고, 끝나면 다음 과목을 바로 넣음", async ({ page }) => {
+test("새 과목 추가(틀53): 저장하는 동안 쓴 다음 과목 이름이 남고, 바로 이어서 추가 · 이어 쓰지 않으면 칸이 비워짐", async ({ page }) => {
   await load(page, "/#/weiz/naesin/qsettings");
-  const box = page.getByLabel("새 과목 이름"), subj = async () => ((await call(page.request, "naesinPick", { area: "analysis" }, "weiz")).subjects as J[]).map((x) => x.name);
+  const box = page.getByLabel("새 과목 이름"), add = page.getByRole("button", { name: "+ 과목 추가" }), subj = async () => ((await call(page.request, "naesinPick", { area: "analysis" }, "weiz")).subjects as J[]).map((x) => x.name);
   await box.fill("가상국어");
   await page.route("**/api", async (r) => { if (r.request().postData()?.includes("naesinSubjectSave")) await new Promise((z) => setTimeout(z, 1500)); await r.continue(); });
-  await page.getByRole("button", { name: "+ 과목 추가" }).click();
-  await expect(box).toHaveJSProperty("readOnly", true);
-  await box.focus(); await page.keyboard.type("가상사회"); await expect(box).toHaveValue("가상국어"); // 잠긴 칸이라 이어 친 글이 붙지 않음
-  await expect(box).toHaveValue("", { timeout: 15_000 }); await expect(box).toHaveJSProperty("readOnly", false);
-  expect(await subj()).toContain("가상국어");
+  await add.click(); await expect(add).toBeDisabled();
+  await box.fill(""); await box.pressSequentially("가상사회", { delay: 60 });
+  await expect(add).toBeEnabled({ timeout: 15_000 }); await expect(box, "이어 쓴 이름이 남음").toHaveValue("가상사회");
+  await shot(page, "과목_이어쓰기");
+  await add.click(); await expect(box).toHaveValue("", { timeout: 15_000 });
+  await expect.poll(subj).toEqual(expect.arrayContaining(["가상국어", "가상사회"]));
+  // 20자를 넘긴 이름은 자르지 않고 알리고 남긴다
+  await box.fill("가상과목가상과목가상과목가상과목가상과목가상과목"); await add.click();
+  await expect(page.locator("#toasts")).toContainText("과목 이름은 20자까지입니다"); await expect(box).toHaveValue("가상과목가상과목가상과목가상과목가상과목가상과목");
 });

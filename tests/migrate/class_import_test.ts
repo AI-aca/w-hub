@@ -8,8 +8,10 @@ import postgres from "postgres";
 import { type Sheet, xlsxBytes } from "../../web/src/shared/core/xlsx.ts";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read.ts";
 import { mocksOpt, type PlanFile, readPlan, readRecordSheets, type Row, toExtract } from "../../tools/migrate/class_sheet.ts";
-import { shown } from "../../tools/migrate/class_import.ts";
-import job, { BY } from "../../tools/migrate/jobs/class_import.ts";
+import { check, defaultRuleDiff } from "../../tools/migrate/class_check.ts";
+import { EXCEL_RULE, glance, namesOk, shown } from "../../tools/migrate/class_import.ts";
+import job, { BY, namesPlan } from "../../tools/migrate/jobs/class_import.ts";
+import { whubTmp, whubTmpBase } from "../../tools/tmp.mjs";
 import { assertLiveOk, load, preview, undo } from "../../tools/migrate/run.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -18,12 +20,14 @@ const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
 type J = any;
 type V = string | number;
 const COURSE = "가상 넣기 과정", TA = "[1차] 가상", TB = "[2차] 가상", SUBJ = ["대수", "기하", "조합"];
-const opts = { course: COURSE, record_term: TA, plan_term: TB, add_staff: false };
+const opts = { course: COURSE, record_term: TA, plan_term: TB, add_staff: false, mismatch: undefined as string | undefined };
 
 /** 가상 엑셀: 반마다 학생 여섯, 4~7주차, 5주차 기하는 빔 */
 const NAMES: Record<string, string[]> = { P: ["가상하나", "가상두리", "가상세찬", "가상네온", "가상다솜", "가상여름"], Q: ["나라하나", "나라두리", "나라세찬", "나라네온", "나라다솜", "나라여름"] };
 const WEEKS = [4, 5, 6, 7];
-interface Rec { hw: V[]; act: V[]; r1: V; r2: V; avg: V; tot: V[] }
+/** 모의고사 평균(엑셀에만 있는 값) */
+const MOCK = 70;
+interface Rec { typed?: { hw: number }; hw: V[]; act: V[]; r1: V; r2: V; avg: V; tot: V[] }
 const hwOf = (i: number, s: number, w: number) => "ABCD"[(i + s + w) % 4], actOf = (i: number, s: number, w: number) => "ABC"[(i * 2 + s + w) % 3];
 function recOf(i: number, s: number): Rec {
   const off = (w: number) => (s === 1 && w === 5) || (i === 3 && w === 6);
@@ -34,18 +38,21 @@ function recOf(i: number, s: number): Rec {
 function excel(change?: (cls: string, subject: string, name: string, r: Rec) => void, names = NAMES): Uint8Array {
   const sheets: Sheet[] = [{ name: "안내", rows: [["가상 기록"]] }];
   for (const cls of Object.keys(names)) for (const [s, subject] of SUBJ.entries()) {
-    const head = ["", "결석횟수", "지각횟수", "출결점수", "미지참\n횟수", "교재점수", "저해사례횟수", "수업태도\n점수", ...WEEKS.map((w, k) => `과제${k + 1}\n(${w}주차)`), "과제평균", ...WEEKS.map((w, k) => `적극성${k + 1}\n(${w}주차)`), "적극성평균", "복습1", "복습2", "복습TEST\n평균", `${subject} 종합점수`];
-    const rows: V[][] = [["학생명", "출결"], head];
+    const head = ["", "결석횟수", "지각횟수", "출결점수", "미지참\n횟수", "교재점수", "저해사례횟수", "수업태도\n점수", ...WEEKS.map((w, k) => `과제${k + 1}\n(${w}주차)`), "과제평균", ...WEEKS.map((w, k) => `적극성${k + 1}\n(${w}주차)`), "적극성평균", "복습1", "복습2", "복습TEST\n평균", "과제환산점수", "적극성환산점수", "모의고사\n평균", ""];
+    const rows: V[][] = [[...head.map((_, j) => (j === 0 ? "학생명" : j === 1 ? "출결" : "")).slice(0, -1), `${subject} 종합점수`], head]; // 종합점수 머리글만 첫 줄
     names[cls].forEach((name, i) => {
       const r = recOf(i, s);
       change?.(cls, subject, name, r);
-      rows.push([name, r.tot[0], r.tot[1], 100, r.tot[2], 100, r.tot[3], 100, ...r.hw, 3, ...r.act, 3, r.r1, r.r2, r.avg, 70]);
+      // 셈한 점수: 기록 엑셀의 식 그대로(빈 항목 0점, 결석 −5 · 지각 −2 · 미지참 −5 · 저해 −3)
+      const T = r.tot.map(Number), P = { A: 100, B: 60, C: 20, D: 0 } as Record<string, number>, avg = (vs: V[]) => { const g = vs.filter((v) => v !== "").map((v) => P[v]); return g.length ? g.reduce((a, b) => a + b, 0) / g.length : 0; };
+      const s7 = [100 - T[0] * 5 - T[1] * 2, 100 - T[2] * 5, 100 - T[3] * 3, r.typed?.hw ?? avg(r.hw), avg(r.act), Number(r.avg || 0), MOCK];
+      rows.push([name, T[0], T[1], s7[0], T[2], s7[1], T[3], s7[2], ...r.hw, 3, ...r.act, 3, r.r1, r.r2, r.avg, s7[3], s7[4], s7[6], s7.reduce((a, v, k) => a + v * [5, 5, 10, 15, 5, 25, 35][k], 0) / 100]);
     });
     rows.push(["평균", 0, 0, 100]);
     sheets.push({ name: `${cls}반 ${subject}`, rows });
   }
   sheets.push({ name: "P반 종합", rows: [["P반"], ["학생명", "종합"]] });
-  sheets.push({ name: "석차원본", rows: [["이름", "반", "센터"], ...Object.entries(names).flatMap(([c, ns]) => ns.map((n) => [n, `${c}반`, "센터1"]))] });
+  sheets.push({ name: "석차원본", rows: [["이름", "반", "센터"], ...Object.entries(names).flatMap(([c, ns]) => ns.map((n) => [n, `${c}반`, "넣기시험센터1"]))] });
   return xlsxBytes(sheets);
 }
 
@@ -59,7 +66,7 @@ const PLAN: PlanFile = {
   curriculum: [{ no: 1, category: "과학", subject: "생명", class: "W1", content: "가상 단원 1" }],
   syllabus: [{ subject: "대수", goal: "목표", content: "내용", diff: "다른 점", summary: "요약" }],
   letters: [{ part: "tt_rules", body: "가상 원칙" }],
-  next: [{ name: "가상하나", cls: "P", center: "센터1", to: "W2" }, { name: "나라두리", cls: "Q", center: "센터1", to: "W1" }],
+  next: [{ name: "가상하나", cls: "P", center: "넣기시험센터1", to: "W2" }, { name: "나라두리", cls: "Q", center: "넣기시험센터1", to: "W1" }],
   homeroom: [{ name: "가상하나", cls: "P", staff: "강사가온" }, { name: "나라두리", cls: "Q", staff: "강사없음" }],
   events: [{ date: "2027-03-27", title: "가상 특강" }],
   mocks: [{ no: 1, school_year: 2098, round: 1, on_date: "2027-01-09" }],
@@ -69,9 +76,10 @@ let cid = 0, ta = 0, tb = 0;
 const ids = new Map<string, string>();
 async function clean() {
   await sql`delete from class.courses where workspace_id = 'weiz' and name = ${COURSE}`;
-  await sql`delete from people.students where created_by = 'test:class_import'`;
-  await sql`delete from org.staff where workspace_id = 'weiz' and name in ('강사가온', '강사없음')`;
   await sql`delete from assess.assessments where workspace_id = 'weiz' and school_year = 2099`;
+  await sql`delete from people.students where created_by = 'test:class_import'`;
+  await sql`delete from org.centers where workspace_id = 'weiz' and name like '넣기시험센터%'`;
+  await sql`delete from org.staff where workspace_id = 'weiz' and name in ('강사가온', '강사없음')`;
   await sql`delete from core.migration_runs where detail->>'job' = 'class_import'`;
 }
 /** 실제와 같은 틀: 반 이름은 P · Q 에서 W1반 · W2반으로 바뀌어 있고, 주마다 반 × 과목 한 칸 */
@@ -84,8 +92,9 @@ async function seed() {
   for (const [i, n] of ["W1반", "W2반"].entries()) cls.push((await sql`insert into class.classes (course_id, name, sort) values (${cid}, ${n}, ${i}) returning id`)[0].id);
   for (const [i, [n, c]] of [["대수", "수학"], ["기하", "수학"], ["조합", "수학"], ["물리", "과학"], ["생명과학", "과학"]].entries()) sub.push((await sql`insert into class.subjects (course_id, name, category, sort) values (${cid}, ${n}, ${c}, ${i}) returning id`)[0].id);
   await sql`insert into org.staff (workspace_id, name) values ('weiz', '강사가온')`;
+  const [ce] = await sql`insert into org.centers (workspace_id, name) values ('weiz', '넣기시험센터1점') returning id`; // 엑셀에는 앞 글자만 적혀 있다
   for (const [i, c] of ["P", "Q"].entries()) for (const n of NAMES[c]) {
-    const [s] = await sql`insert into people.students (workspace_id, name, created_by) values ('weiz', ${n}, 'test:class_import') returning id`;
+    const [s] = await sql`insert into people.students (workspace_id, name, center_id, created_by) values ('weiz', ${n}, ${ce.id}, 'test:class_import') returning id`;
     ids.set(n, s.id);
     await sql`insert into class.enrollments (course_id, student_id, class_id) values (${cid}, ${s.id}, ${cls[i]})`;
   }
@@ -102,7 +111,21 @@ const go = async (x: Uint8Array | null, plan: PlanFile | null, o: Partial<typeof
 const look = async (x: Uint8Array | null, plan: PlanFile | null, o: Partial<typeof opts> = {}): Promise<J> => await preview(job, URL, toExtract(await rowsOf(x, plan)), { ...opts, ...o });
 const n = async (t: string, where = "true") => Number((await sql.unsafe(`select count(*) as n from class.${t} where ${where}`))[0].n);
 const recs = async () => (await sql`select st.name, j.name as subject, s.week_label, r.hw, r.act_g, r.att, r.updated_by from class.records r join class.sessions s on s.id = r.session_id
-  join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id join class.subjects j on j.id = c.subject_id join people.students st on st.id = r.student_id where s.term_id = ${ta}`) as J[];
+  join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id join class.subjects j on j.id = c.subject_id join people.students st on st.id = r.student_id where s.term_id = ${ta} order by r.session_id, r.class_id, r.student_id`) as J[];
+/** 두 모의고사에 모든 학생의 점수: 수학 70/100 · 과학 84/120 */
+async function seedScores() {
+  for (const a of await sql`select id::int as id from assess.assessments where workspace_id = 'weiz' and kind = 'mock' and school_year = 2099`) {
+    const item: number[] = [];
+    for (const [k, [key, name, area, max]] of ([["math", "수학", "대수", 100], ["sci", "과학", "물리", 120]] as const).entries()) {
+      const [q] = await sql`insert into assess.sections (assessment_id, key, name, sort) values (${a.id}, ${key}, ${name}, ${k}) returning id::int as id`;
+      item.push((await sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${a.id}, ${q.id}, '1', ${area}, ${max}, ${k}) returning id::int as id`)[0].id);
+    }
+    for (const s of new Set(ids.values())) {
+      const [t] = await sql`insert into assess.attempts (assessment_id, student_id) values (${a.id}, ${s}) returning id::int as id`;
+      await sql`insert into assess.item_scores (attempt_id, item_id, score, updated_by) values (${t.id}, ${item[0]}, 70, ''), (${t.id}, ${item[1]}, 84, '')`;
+    }
+  }
+}
 /** 넣을 것이 모두 0 인가 */
 const nothing = (r: J) => Object.values(r.counts as Record<string, Record<string, number>>).every((c) => !c["넣음"] && !c["빈칸 채움"]);
 const T = (name: string, fn: () => Promise<void>) => Deno.test({ name, sanitizeResources: false, sanitizeOps: false, fn });
@@ -111,7 +134,8 @@ T("엑셀 읽기: 주차 · 등급 · 복습 · 2차만 반영 · 날짜 없는 
   const { rows, summary } = readRecordSheets(await readXlsx(excel()));
   strictEqual(summary.sheets, 6);
   strictEqual(summary.students, 12);
-  deepStrictEqual(summary.no_date, { 결석: 12, 지각: 6, 미지참: 0, 저해: 18 });
+  deepStrictEqual([summary.no_date, summary.no_date_rows], [{ 결석: 12, 지각: 6, 미지참: 0, 저해: 18 }, 18]);
+  strictEqual(readRecordSheets(await readXlsx(excel((_c, s, name, r) => { if (name === "가상하나" && s === "대수") r.tot[0] = 1.5; }))).summary.odd, 1, "정수가 아닌 횟수는 넣지 않고 셈");
   deepStrictEqual(summary.dropped, [6, 0], "2차만 반영: 반마다 한 학생 × 세 과목");
   const skip2 = readRecordSheets(await readXlsx(excel((_c, _s, name, r) => { if (name === "가상두리") { r.r2 = 0; r.avg = r.r1; } if (name === "가상다솜") r.avg = ""; })));
   deepStrictEqual([skip2.summary.dropped, skip2.summary.avg_differs], [[9, 3], 0], "안 본 2차를 0 으로 적고 1차만 셈 → 2차 빼기, 평균 칸이 빔 → 1차 빼기");
@@ -148,6 +172,9 @@ T("미리 보기 · 시험 실행은 쓰지 않음 → 넣기 → 엑셀 전수 
   strictEqual(rev.length, 66);
   for (const v of rev) { const e = recOf([...NAMES.P, ...NAMES.Q].indexOf(v.name) % 6, SUBJ.indexOf(v.subject)); strictEqual(v.score, v.no === 1 ? e.r1 : e.r2); strictEqual(v.state, v.no === 1 && e.avg === e.r2 && e.r1 !== e.r2 ? "빼기" : "응시"); }
   deepStrictEqual((await sql`select no::int as no, on_date::text as d from class.term_mocks where term_id = ${ta} order by no`).map((m) => [m.no, m.d]), [[1, "2026-11-07"], [2, "2026-11-21"]]);
+  const cnt = await sql`select st.name, j.name as subject, v.abs, v.late, v.book, v.beh from class.carried_counts v join people.students st on st.id = v.student_id join class.subjects j on j.id = v.subject_id where v.term_id = ${ta}` as J[];
+  strictEqual(cnt.length, 18, "옮겨 온 횟수: 0 이 아닌 학생 × 과목만");
+  for (const v of cnt) deepStrictEqual([v.abs, v.late, v.book, v.beh], recOf([...NAMES.P, ...NAMES.Q].indexOf(v.name) % 6, SUBJ.indexOf(v.subject)).tot);
   // 새 학기: 회차 · 주차 이음 · 강사 · 휴강 · 예정 · 담임(지금 반은 그대로)
   const ss = await sql`select s.on_date::text as d, s.kind, s.week_label, s.week_id is not null as w, s.note, (select string_agg(k.name || ' ' || j.name || ' ' || coalesce(f.name, '-'), ', ' order by k.sort) from class.session_cells c
     join class.classes k on k.id = c.class_id join class.subjects j on j.id = c.subject_id left join org.staff f on f.id = c.staff_id where c.session_id = s.id) as cells from class.sessions s where s.term_id = ${tb} order by 1` as J[];
@@ -197,7 +224,7 @@ T("정할 수 없는 학생은 넣지 않고 까닭으로, 정할 수 없는 반
   const r = await go(excel(), null);
   strictEqual(Number((await sql`select count(*) as n from class.records where student_id = ${other}`)[0].n), 0);
   ok(Number((await sql`select count(*) as n from class.records where student_id = ${ids.get("가상두리")!}`)[0].n) > 0);
-  deepStrictEqual(r.match["못 찾은 학생"], [{ 반: "P", 센터: "센터1", 까닭: "같은 이름 여럿" }, { 반: "P", 센터: "센터1", 까닭: "명부에는 있으나 이 과정 수강생이 아님" }]);
+  deepStrictEqual(r.match["못 찾은 학생"], [{ 반: "P", 센터: "넣기시험센터1", 까닭: "같은 이름 여럿" }, { 반: "P", 센터: "넣기시험센터1", 까닭: "명부에는 있으나 이 과정 수강생이 아님" }]);
   await undo(job, URL, true);
   // 반이 갈리면(다섯에 넷이 안 됨) 멈춤 · 모르는 과목 · 모르는 새 반 · 없는 학기
   await sql`update class.enrollments set class_id = (select id from class.classes where course_id = ${cid} and name = 'W2반') where course_id = ${cid} and student_id in ${sql(["가상하나", "가상다솜"].map((x) => ids.get(x)!))}`;
@@ -205,6 +232,113 @@ T("정할 수 없는 학생은 넣지 않고 까닭으로, 정할 수 없는 반
   await rejects(() => go(null, { sessions: [{ date: "2027-01-09", start: "10:00", end: "11:00", week: 1, cells: [{ class: "W9", subject: "없는과목" }] }] }), /새 학기 반을 정하지 못함/);
   ok((await look(null, { events: [{ date: "2027-01-09", title: "가상" }] }, { plan_term: "없는 학기" })).blocked["새 학기를 찾지 못함"]);
   strictEqual(await n("records", `updated_by = '${BY}'`), 0);
+});
+
+T("규칙 넣기(옵션) · 못 이음 두 쪽 · 대조: 엑셀 종합점수 = 서버 셈, 손으로 친 평균은 맞추지 않고 셈 · 쓰지 않음", async () => {
+  await seed();
+  // 엑셀에만 있는 학생 하나(수강 등록 없음) · 사이트에만 있는 학생 하나 · 한 줄은 과제 평균을, 한 줄은 복습 평균을 손으로 침
+  await sql`delete from class.enrollments where course_id = ${cid} and student_id = ${ids.get("가상네온")!}`;
+  const [extra] = await sql`insert into people.students (workspace_id, name, created_by) values ('weiz', '다라추가', 'test:class_import') returning id`;
+  await sql`insert into class.enrollments (course_id, student_id, class_id) select ${cid}, ${extra.id}, id from class.classes where course_id = ${cid} and name = 'W1반'`;
+  const x = excel((_c, s, name, r) => { if (name === "나라하나" && s === "대수") r.typed = { hw: 99 }; if (name === "나라두리" && s === "기하") r.avg = 88; });
+  const S = readRecordSheets(await readXlsx(x));
+  deepStrictEqual(S.summary.typed, { 과제: 1, 적극성: 0, 복습: 1 });
+  strictEqual(S.totals.length, 36);
+  const D = toExtract([...S.rows, ...mocksOpt("1:2099-1:2026-11-07").map((m) => ({ t: "mock", term: "record", ...m })), EXCEL_RULE]);
+  const p = await preview(job, URL, D, opts) as J, dump = async () => JSON.stringify([await sql`select * from class.records order by session_id, student_id`, await sql`select * from class.term_rules`, await sql`select * from class.carried_counts order by 1, 2, 3`]);
+  deepStrictEqual([p.counts["기록 학기 평가 규칙"], p.match["학생"], p.match["사이트에만 있는 학생"]], [{ 넣음: 1 }, { 찾음: 11, "못 찾음": 1 }, 1]);
+  strictEqual(await n("term_rules"), 0, "미리 보기는 쓰지 않음");
+  const names = await preview({ ...job, plan: namesPlan }, URL, D, opts) as J;
+  deepStrictEqual([names["엑셀에만"].map((v: J) => v.이름), names["사이트에만"].map((v: J) => v.이름)], [["가상네온"], ["다라추가"]]);
+  const before = await check(URL, D, opts, S.totals) as J;
+  strictEqual(before["모의 몫만 엑셀 값으로 바꾸면"].같음 < 33, true, "넣기 전에는 다름");
+  await load(job, URL, D, { apply: true, runBy: "test", opts });
+  const was = await dump(), c = await check(URL, D, opts, S.totals) as J;
+  strictEqual(await dump(), was, "대조는 쓰지 않음");
+  deepStrictEqual(c["과목 종합점수(학생 × 과목)"], { 견준_줄: 33, 같음: 0, 다름: 33, 못_이은_학생의_줄: 3 }, "모의 점수를 넣지 않았으므로 모의 몫만큼 다름");
+  deepStrictEqual(c["모의 몫만 엑셀 값으로 바꾸면"], { 같음: 31, 다름: 2, 다른_까닭: { 과제: 1, 복습: 1 }, 다른_반_과목: { "Q반 대수": 1, "Q반 기하": 1 } });
+  deepStrictEqual([c["항목마다"].출결, c["항목마다"].태도, c["항목마다"].과제, c["평가 규칙 줄"].이_학기], [{ 같음: 33, 다름: 0 }, { 같음: 33, 다름: 0 }, { 같음: 32, 다름: 1 }, 1]);
+  deepStrictEqual(defaultRuleDiff(), [], "새 사이트 기본 규칙 = 지금 사이트 식");
+  strictEqual(defaultRuleDiff({ weights: { mock: 40, test: 20, hw: 10, att: 5, book: 5, beh: 5, act: 5 }, note_penalty: 2, cat_weights: { 수학: 60, 과학: 40 } }).length, 1);
+  ok(!JSON.stringify([p, c]).match(/가상|나라|다라/), "결과 글에 이름이 없음");
+  // 모의고사: 모의고사 메뉴의 시험을 잇기만 해도 그 점수가 모의 몫으로 들어와 엑셀 종합점수와 견줄 수 있다(수학 70/100 → 84 · 과학 84/120 → 56, 합 140 ÷ 2 = 70)
+  await seedScores();
+  const E = toExtract([...S.rows, ...mocksOpt("1:2099-1:2026-11-07,2:2099-2:2026-11-21,3:2099-9:2026-12-05").map((m) => ({ t: "mock", term: "record", ...m })), EXCEL_RULE]);
+  deepStrictEqual((await preview(job, URL, E, opts) as J)["모의고사 잇기"], { "고른 시험": ["2099학년도 1차 → 1회", "2099학년도 2차 → 2회", "2099학년도 9차 → 3회"], "잇는 시험": 1, "이미 이어짐": 1, "다르게 이어져 있어 그대로 둠": 0, "찾지 못함": 1 });
+  await load(job, URL, E, { apply: true, runBy: "test", opts });
+  const m = await check(URL, E, opts, S.totals) as J;
+  deepStrictEqual([m["이은 모의고사"], m["항목마다"].모의], [{ 시험: 2, 점수_있는_시험: 2 }, { 같음: 33, 다름: 0 }]);
+  deepStrictEqual(m["과목 종합점수(학생 × 과목)"], { 견준_줄: 33, 같음: 31, 다름: 2, 못_이은_학생의_줄: 3 }, "잇고 나면 손으로 친 두 줄만 다름");
+  // 다시 넣어도 0줄 · 되돌리면 규칙도 빠짐 · 규칙 줄이 이미 있으면 넣지 않음
+  ok(nothing((await load(job, URL, D, { apply: true, runBy: "test", opts }) as J).report));
+  await undo(job, URL, true);
+  strictEqual(await n("term_rules", `term_id = ${ta}`), 0);
+  await sql`insert into class.rules (course_id, updated_by) values (${cid}, 'teacher@example.com')`;
+  const rule = async () => { const v = await preview(job, URL, D, opts) as J; return [v.counts["기록 학기 평가 규칙"], v["평가 규칙"]]; };
+  deepStrictEqual(await rule(), [{ "이미 있음": 1 }, "과정 규칙 줄이 있어 넣지 않음 — 넣으려던 값과 같음"]);
+  await sql`update class.rules set weights = weights || '{"mock": 50}', note_penalty = 2 where course_id = ${cid}`;
+  deepStrictEqual(await rule(), [{ "이미 있음(값이 다름 — 그대로 둠)": 1 }, "과정 규칙 줄이 있어 넣지 않음 — 넣으려던 값과 다름: 비중, 노트 감점"], "과정 규칙이 있으면 넣지 않고 다른 칸을 알림");
+  await load(job, URL, D, { apply: true, runBy: "test", opts });
+  strictEqual(await n("term_rules", `term_id = ${ta}`), 0);
+  await sql`delete from class.rules where course_id = ${cid}`;
+  await load(job, URL, D, { apply: true, runBy: "test", opts });
+  deepStrictEqual(await rule(), [{ "이미 있음": 1 }, "이 학기 규칙 줄이 있어 넣지 않음 — 넣으려던 값과 같음"]);
+  await sql`update class.term_rules set points = '{"abs": 7}' where term_id = ${ta}`;
+  strictEqual((await rule())[1], "이 학기 규칙 줄이 있어 넣지 않음 — 넣으려던 값과 다름: 감점 · 가점");
+  await sql`update class.term_rules set term_id = ${tb} where term_id = ${ta}`;
+  strictEqual((await rule())[1], "다른 학기의 규칙 줄만 있어 넣지 않음 — 기록 학기는 기본 규칙으로 셈함");
+});
+
+T("이름만 맞는 학생(센터 · 반 · 수강 상태가 다름)은 막고, 골라야만 빼거나 넣음 · 다듬어 같아지는 이름은 늘 막음", async () => {
+  await seed();
+  const [c2] = await sql`insert into org.centers (workspace_id, name) values ('weiz', '넣기시험센터2') returning id`;
+  await sql`update people.students set center_id = ${c2.id} where id = ${ids.get("가상하나")!}`;
+  await sql`update class.enrollments set class_id = (select id from class.classes where course_id = ${cid} and name = 'W2반') where course_id = ${cid} and student_id = ${ids.get("가상두리")!}`;
+  await sql`update class.enrollments set status = 'left' where course_id = ${cid} and student_id = ${ids.get("가상세찬")!}`;
+  await sql`update class.enrollments set status = 'paused' where course_id = ${cid} and student_id = ${ids.get("나라하나")!}`;
+  const MIS = ["가상하나", "가상두리", "가상세찬", "나라하나"], count = async (names: string[]) => Number((await sql`select count(*) as n from class.records where student_id in ${sql(names.map((x) => ids.get(x)!))}`)[0].n);
+  const x = excel(), S = readRecordSheets(await readXlsx(x)), p = await look(x, null);
+  deepStrictEqual(p.blocked, { "센터 글자가 다른 학생": 1, "지금 반이 엑셀 반과 다른 학생": 1, "그만두었거나 휴회인 학생": 2 });
+  deepStrictEqual(p.match["엑셀 학생"], { 줄: 12, 찾음: 8, "못 찾음": 4 });
+  strictEqual(p.match["사이트에만 있는 학생"], 0);
+  deepStrictEqual(p.match["못 찾은 학생"].map((v: J) => `${v.반} ${v.까닭}`), ["P 그만두었거나 휴회", "P 센터 글자가 다름", "P 지금 반이 엑셀 반과 다름", "Q 그만두었거나 휴회"]);
+  const g = glance(p, S.summary, S.rows);
+  deepStrictEqual([g["막힌 까닭 수(0 이어야 함)"], g["엑셀 학생 수"], g["평균에서 뺀 복습(dropped)"], g["새 학기 자료의 담임 줄(homeroom)"]], [3, "12 = 찾음 8 + 못 찾음 4 (맞음)", "1차 6(평균 칸이 빈 줄 0) · 2차 0", 0]);
+  ok(!JSON.stringify([p, g]).match(/가상하나|가상두리|가상세찬|나라하나/), "이름은 나오지 않음");
+  await rejects(() => go(x, null), /센터 글자가 다른 학생/);
+  strictEqual(await n("records", `updated_by = '${BY}'`), 0, "막히면 아무것도 넣지 않음");
+  const skip = await look(x, null, { mismatch: "skip" });
+  deepStrictEqual([skip.blocked, skip.match["센터 글자가 다른 학생"]], [{}, 1], "빼고 넣어도 수는 보임");
+  await go(x, null, { mismatch: "skip" });
+  strictEqual(await count(MIS), 0);
+  ok(await count(["가상다솜"]) > 0);
+  await go(x, null, { mismatch: "put" });
+  for (const name of MIS) ok(await count([name]) > 0, "고르면 넣음");
+  await undo(job, URL, true);
+  // 다듬으면 같아지는 이름: 엑셀 두 줄이 한 학생으로 모이지 않게 막음(put 이어도)
+  const same = await look(excel(undefined, { P: [...NAMES.P.slice(0, 5), "가상다솜2"], Q: NAMES.Q }), null, { mismatch: "put" });
+  deepStrictEqual(same.blocked, { "다듬은 이름이 같은 엑셀 학생 줄": 2 });
+  strictEqual(glance(same, null, [])["엑셀 학생 수"], "12 = 찾음 11 + 못 찾음 0 (맞지 않음)");
+  const next = [{ name: "나라두리1", cls: "Q", to: "W1" }, { name: "나라두리2", cls: "Q", to: "W2" }];
+  deepStrictEqual((await look(null, { next })).blocked, { "새 학기 자료에서 같은 학생이 겹친 줄": 2 });
+});
+
+T("빈칸만 있는 점수 칸 · 글자 점수 · 없는 날짜 · 이름 파일 자리", async () => {
+  const one = async (r2: V, avg: V | null) => { const { rows, summary: s } = readRecordSheets(await readXlsx(excel((_c, sub, name, r) => { if (name === "가상하나" && sub === "대수") { r.r2 = r2; r.avg = avg ?? r.r1; } }))), k = rows.find((r) => r.t === "person" && r.name === "가상하나")!.k;
+    return [rows.filter((r) => r.t === "rev" && r.p === k && r.subject === "대수").map((r) => r.state), s.odd, s.dropped[0] - 6, s.avg_blank]; };
+  deepStrictEqual(await one("  ", null), [["응시"], 0, 0, 0], "빈칸은 0점이 아니라 빈 것");
+  deepStrictEqual(await one("미응시", null), [["응시"], 1, 0, 0], "글자는 넣지 않고 셈");
+  deepStrictEqual(await one("", " "), [["빼기"], 0, 1, 1], "평균이 비었고 1차만 있음 → 1차 빼기(따로 셈)");
+  deepStrictEqual(await one("", "확인"), [["응시"], 1, 0, 0], "평균 칸이 글자면 빼지 않음");
+  throws(() => mocksOpt("1:2099-1:2026-02-31"), /있는 날짜/);
+  throws(() => readPlan({ sessions: [{ date: "2027-02-31", kind: "holiday" }] }), /회차 1번째/);
+  throws(() => readPlan({ events: [{ date: "2027-02-29", title: "가상" }] }), /달력 1번째/);
+  throws(() => readPlan({ mocks: [{ no: 1, school_year: 2099, round: 1, on_date: "2027-04-31" }] }), /모의고사 잇기 1번째/);
+  strictEqual(readPlan({ events: [{ date: "2028-02-29", title: "가상" }] }).length, 1);
+  const dir = whubTmp("names"), away = whubTmp("away");
+  try {
+    deepStrictEqual([namesOk(`${dir}/n.json`), namesOk(`${away}/n.json`, dir), namesOk(`${dir}/../n.json`), namesOk(`${dir}/../../n.json`), namesOk(`${whubTmpBase()}/whub-none-here/n.json`)], [true, false, false, false, false]);
+  } finally { Deno.removeSync(dir); Deno.removeSync(away); }
 });
 
 T("강사 줄 만들기(옵션, 계정에는 잇지 않음) · 되돌리기: 사람이 고친 것은 남김 · 실서버 막기", async () => {
@@ -223,6 +357,7 @@ T("강사 줄 만들기(옵션, 계정에는 잇지 않음) · 되돌리기: 사
   strictEqual(await n("records", `updated_by = '${BY}'`), total, "시험 실행은 바뀌는 것 없음");
   deepStrictEqual(await undo(job, URL, true), dry);
   strictEqual(dry["뺀 것"]["주간 기록"], total);
+  strictEqual(dry["뺀 것"]["옮겨 온 횟수"], 18);
   deepStrictEqual([await n("records", "updated_by = 'teacher@example.com'"), await n("sessions", `term_id = ${tb}`), await n("syllabus", `term_id = ${tb}`), await n("term_mocks", `term_id = ${ta}`), await n("review_scores", `term_id = ${ta}`), await n("slots", `term_id = ${tb}`), await n("next_places", `term_id = ${tb}`)], [1, 1, 1, 0, 0, 0, 0]);
   strictEqual(await n("enrollments", `course_id = ${cid} and homeroom_staff_id is not null`), 0);
   strictEqual(await n("sessions", `term_id = ${ta}`), 24, "원래 있던 시간표는 그대로");

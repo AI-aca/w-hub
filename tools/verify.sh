@@ -87,6 +87,8 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q class_review_test.ts)
 bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q class_carried_test.ts)
+bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q class_term_rules_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q class_moves_test.ts)
@@ -141,7 +143,7 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q exam_ai_more_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && "${DENO[@]}" test -A -q admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_exauto_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts admission_work_test.ts admission_iqbasis_test.ts admission_wide_test.ts admission_access_test.ts admission_stagecalc_test.ts admission_badinput_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_exauto_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts admission_work_test.ts admission_iqbasis_test.ts admission_left_test.ts admission_reginfo_test.ts admission_wide_test.ts admission_access_test.ts admission_stagecalc_test.ts admission_badinput_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q admission_yonsei_test.ts admission_yonsei_ops_test.ts admission_yonsei_ai_test.ts admission_mock_gifted_test.ts)
 bash tests/local/db_reset.sh
@@ -176,6 +178,8 @@ bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q scope_sweep_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q scope_ids_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q live_check_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q hwpx_engine_test.ts hwpx_ref_test.ts hwpx_source_test.ts hwpx_tidy_test.ts exam_ai_look_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q diag_exam_rules_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q rich_text_test.ts diag_parse_test.ts diag_dates_test.ts)
@@ -203,6 +207,12 @@ bash tests/local/db_reset.sh
 (cd tests/migrate && "${DENO[@]}" test -A -q ysie_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/migrate && "${DENO[@]}" test -A -q ysie_prompts_test.ts)
+(cd tools/migrate && "${DENO[@]}" check daily.ts daily_compare.ts)
+bash tests/local/db_reset.sh
+(cd tests/migrate && "${DENO[@]}" test -A -q daily_sheet_test.ts daily_test.ts)
+(cd tools/migrate && "${DENO[@]}" check class_import.ts)
+bash tests/local/db_reset.sh
+(cd tests/migrate && "${DENO[@]}" test -A -q class_import_test.ts)
 (cd tools/migrate && "${DENO[@]}" check diag.ts diag_media_cli.ts record_files_copy.ts)
 bash tests/local/db_reset.sh
 (cd tests/migrate && "${DENO[@]}" test -A -q diag_test.ts diag_db_test.ts)

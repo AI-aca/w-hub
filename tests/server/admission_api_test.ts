@@ -75,7 +75,7 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   AI.calls.push({ kind, key: new Headers(init?.headers).get("x-goog-api-key"), cfg: { ...body.generationConfig, safety: !!body.safetySettings }, text });
   if (AI.gate) await AI.gate;
   if (AI.mode === "err" || (AI.mode === "adviceErr" && kind === "advice")) return new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 });
-  const out = kind === "pdf" ? "가상 생기부 글자: 1학년 1학기 수학 A · 가상가 가상나 가상다 가상라 가상마 가상바 가상사 가상아"
+  const out = kind === "pdf" ? "가상 생기부 글자: 1학년 1학기 수학 A · 가상가 가상나 가상다 가상라 가상마 가상바 가상사 가상아 가상중"
     : kind === "advice" ? JSON.stringify({ summary: "가상 요약", itemAdvice: [], plan: [{ id: 1, what: "가상 할 일", how: "가상 방법" }], finalChecks: ["가상 점검"], penaltyWarnings: ["가상 주의"] })
     : JSON.stringify(part({ A1: 0, A2: 1, A3: 2, GATE: 3 }[kind as "A1"] ?? 0));
   return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: out }] } }] }));
@@ -157,7 +157,7 @@ Deno.test({ name: "올리기(입력): 비공개 저장소 → 크기 확인 → 
   eq([store.buckets.get("records"), u.path.startsWith(`${S.A}/`), u.path.endsWith("_B_" + u.path.split("_B_")[1])], [{ public: false, limit: 30 * 1024 * 1024, mime: ["application/pdf"] }, true, true], "비공개 저장소의 제한을 30MB·PDF 로 맞춤");
   const a = ok200(add);
   const j = await waitJob(T.vw, a.job_id);
-  eq([j.status, j.kind, j.steps, j.step, j.message, j.result.chars], ["done", "record_parse", 1, 1, "글자로 바꾸기를 마쳤습니다.", "가상 생기부 글자: 1학년 1학기 수학 A · 가상가 가상나 가상다 가상라 가상마 가상바 가상사 가상아".length]);
+  eq([j.status, j.kind, j.steps, j.step, j.message, j.result.chars], ["done", "record_parse", 1, 1, "글자로 바꾸기를 마쳤습니다.", "가상 생기부 글자: 1학년 1학기 수학 A · 가상가 가상나 가상다 가상라 가상마 가상바 가상사 가상아 가상중".length]);
   eq([AI.calls.length, AI.calls[0].kind, AI.calls[0].key, AI.calls[0].cfg], [1, "pdf", "test-key", { temperature: 0, maxOutputTokens: 65536, safety: true }], "PDF 는 서버가 저장소에서 직접 읽어 보냄");
   const [f] = await sql`select file_name, file_size, sha256, parsed_text, uploaded_by, stage from admission.record_files where id = ${a.record_file_id}`;
   eq([f.file_name, Number(f.file_size), f.sha256.length, f.parsed_text.startsWith("가상 생기부"), f.uploaded_by, f.stage], ["[생기부] 가상가 가상중 2학년 1학기까지.pdf", new TextEncoder().encode("%PDF-1.4 가상 생기부").length, 64, true, "jed@test.kr", "B"]);
@@ -458,7 +458,7 @@ Deno.test({ name: "숨기기(품질 1차): 관리만 · 지금 진단은 남은 
   const sid = ok200(await W(T.owner, "studentSave", { name: "가상바", center_id: C["weiz:송도"], school_name: "가상중학교" })).id as string;
   ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
   const file = async (stage: string, ago: string) => (await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text, uploaded_at)
-    values (${sid}, ${stage}, ${`${sid}/q6${stage}.pdf`}, ${`가상 ${stage}.pdf`}, '가상 바꾼 글 가상바 가상아', now() - ${ago}::interval) returning id::int as id`)[0].id as number;
+    values (${sid}, ${stage}, ${`${sid}/q6${stage}.pdf`}, ${`가상 ${stage}.pdf`}, '가상 바꾼 글 가상바 가상아 가상중', now() - ${ago}::interval) returning id::int as id`)[0].id as number;
   const diag = async (s: string, f: number | null, stage: string, total: number, ago: string) => (await sql`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, scores_json, created_at)
     values (${s}, ${f}, 'record', ${stage}, ${total}, '{}', now() - ${ago}::interval) returning id::int as id`)[0].id as number;
   const f1 = await file("A", "3 days"), f2 = await file("B", "1 day");
@@ -538,7 +538,7 @@ Deno.test({ name: "숨기기 ↔ 작업 시작 동시(품질 2차): 다시 진�
   await race(["admRecordHide", "admDiagStart"], {
     rounds: N, ok: 1,
     setup: async (i) => (await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text)
-      values (${sid}, 'B', ${`${sid}/race${i}.pdf`}, ${`가상 경합 ${i}.pdf`}, '가상 바꾼 글 가상바 가상아') returning id::int as id`)[0].id as number,
+      values (${sid}, 'B', ${`${sid}/race${i}.pdf`}, ${`가상 경합 ${i}.pdf`}, '가상 바꾼 글 가상바 가상아 가상중') returning id::int as id`)[0].id as number,
     calls: [(fid) => W(T.ad, "admRecordHide", { record_file_id: fid, hidden: true }), (fid) => W(T.ad, "admDiagStart", { record_file_id: fid, redo: true })],
     check: async ([hd, st], fid) => {
       const [ff] = await sql`select status from admission.record_files where id = ${fid}`;
@@ -557,7 +557,7 @@ Deno.test({ name: "숨기기 ↔ 작업 시작 동시(품질 2차): 다시 진�
   // 모든 판에서 숨기기가 먼저 이길 수도 있다(어느 쪽이 이기는지는 운 — CI 에서 스무 판 모두 숨기기가 이겨 여기서 떨어진 일). 그때는 겨루지 않고 진단 하나를 끝까지 돌려 쓴다
   if (!real) {
     [fd] = await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text)
-      values (${sid}, 'B', ${`${sid}/race-real.pdf`}, '가상 경합 뒤.pdf', '가상 바꾼 글 가상바 가상아') returning id::int as id`;
+      values (${sid}, 'B', ${`${sid}/race-real.pdf`}, '가상 경합 뒤.pdf', '가상 바꾼 글 가상바 가상아 가상중') returning id::int as id`;
     ok200(await W(T.ad, "admDiagStart", { record_file_id: fd.id, redo: true }));
     await settle();
     real = await pickReal();
@@ -591,7 +591,7 @@ Deno.test({ name: "숨기기 ↔ 작업 시작 동시(품질 2차): 다시 진�
 }});
 
 // ── 품질 고치기 1차: 입시 엑셀 백업(옛 과학고 '데이터베이스 전체 백업 (CSV)') ──
-Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 센터 범위 · 긴 글은 옆 칸으로 이어 씀 · 내려받은 기록", ...opts, fn: async () => {
+Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 학생 시트에만 연락처(원장님 12-28) · 센터 범위 · 긴 글은 옆 칸으로 이어 씀 · 내려받은 기록", ...opts, fn: async () => {
   const sid = ok200(await W(T.owner, "studentSave", { name: "가상사", center_id: C["weiz:송도"], school_name: "가상중학교", student_phone: "010-0000-1111", parent_phone: "010-0000-2222" })).id as string;
   ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
   await sql`update people.students set student_phone = '010-0000-1111', parent_phone = '010-0000-2222' where id = ${sid}`;
@@ -611,11 +611,11 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 
   eq(ia[0], ["학생", "입시 학년도", "종류", "질문 제목", "고른 글", "몇 번째", "색", "메모", "쓴 사람", "만든 시각"]);
   eq(ia.filter((r) => r[0] === "가상사").map((r) => r.slice(0, 9)), [["가상사", 2028, "생기부(과학고용)", IQT, "가상 고른 답", 1, "green", "가상 답 첨삭 메모", "jed@test.kr"]],
     "예상질문 답 첨삭 한 줄(종류는 쉬운 말)");
-  const all = JSON.stringify(b.sheets);
-  ok(!all.includes("010-0000"), "연락처 없음");
-  ok(!/연락|전화/.test(JSON.stringify(b.sheets.map((x: J) => x.rows[0]))), "연락처 칸 없음");
   const stu = b.sheets[0].rows as unknown[][];
-  eq(stu[0].slice(6, 18), ["참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 선생님", "영재학교 1차", "영재학교 2차", "영재학교 최종", "과학고 1차", "과학고 2차", "과학고 최종"],
+  eq(stu[0].slice(0, 6), ["학생", "센터", "학교", "학생 연락처", "학부모 연락처", "입시 학년도"]);
+  eq(stu.find((r) => r[0] === "가상사")!.slice(3, 5), ["010-0000-1111", "010-0000-2222"], "학생 정보에 있는 값 그대로");
+  ok(!JSON.stringify(b.sheets.slice(1)).includes("010-0000") && !/연락|전화/.test(JSON.stringify((b.sheets as J[]).slice(1).map((x) => x.rows[0]))), "다른 시트에는 연락처 없음");
+  eq(stu[0].slice(8, 20), ["참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 선생님", "영재학교 1차", "영재학교 2차", "영재학교 최종", "과학고 1차", "과학고 2차", "과학고 최종"],
     "영재학교 지원 칸 4개(0017) — 영재학교가 과학고 앞");
   ok(stu.some((r) => r[0] === "가상사") && stu.some((r) => r[0] === "가상나"), "전체 관리는 모든 센터");
   const es = b.sheets[1].rows as string[][];
@@ -651,6 +651,26 @@ Deno.test({ name: "엑셀 백업: 이름 · 번호가 같은 학생이 둘이면
   await sql`delete from people.students where id = any(${ids}::uuid[])`;
 }});
 
+Deno.test({ name: "엑셀 백업 학생 시트의 연락처(원장님 12-28): 두 작업공간 · 빈 값 · 한쪽만 · 0 으로 시작하는 번호 글자 그대로 · 맡은 센터만 · 기록에는 번호 없음", ...opts, fn: async () => {
+  const P: [string, string, string][] = [["가상번호둘", "01000003333", "010-0000-4444"], ["가상번호빈", "", ""], ["가상번호학생", "010-0000-5555", ""], ["가상번호부모", "", "0320006666"]];
+  const [far] = await sql`select center_id::int as id from people.students where name = '가상나'`; // T.sad 가 맡지 않은 센터
+  for (const [ws, cid, tk] of [["weiz", far.id, T.ad], ["yonsei", C[Object.keys(C).find((k) => k.startsWith("yonsei:"))!], T.owner]] as const) {
+    for (const [name, a, b] of P) {
+      const id = ok200(await W(T.owner, "studentSave", { name, center_id: cid, school_name: "가상중학교" }, ws)).id;
+      ok200(await W(T.owner, "studentTrackSave", { student_id: id, school_year: 2028 }, ws));
+      await sql`update people.students set student_phone = ${a}, parent_phone = ${b} where id = ${id}`;
+    }
+    const b = ok200(await W(tk, "admBackup", {}, ws)), rows = b.sheets[0].rows as unknown[][], at = rows[0].indexOf("학생 연락처");
+    eq(rows[0].slice(at, at + 2), ["학생 연락처", "학부모 연락처"], ws);
+    for (const [name, x, y] of P) eq(rows.find((r) => r[0] === name)!.slice(at, at + 2), [x, y], `${ws} ${name}(글자 칸 — 앞 0 그대로)`);
+    const [l] = await sql`select detail from core.audit_log where action = '입시 엑셀 백업' and workspace_id = ${ws} order by id desc limit 1`;
+    ok(!/0000|0006666/.test(JSON.stringify(l.detail)), "기록에 번호 없음");
+  }
+  eq((await W(T.ed, "admBackup")).status, 403, "입력은 못 받음");
+  eq((await W(T.vw, "admBackup")).status, 403, "열람은 못 받음");
+  ok(!JSON.stringify(ok200(await W(T.sad, "admBackup")).sheets[0]).includes("가상번호"), "다른 센터 학생의 연락처는 가지 않음");
+}});
+
 // ── 품질 고치기 2차(검수 중간 2): 백업 크기 한도 — 넘으면 자르지 않고 학년도(그래도 크면 갈래)별로 나눠 받게 ──
 Deno.test({ name: "엑셀 백업 크기 한도(품질 2차): 20MB 넘으면 글 없이 학년도별 크기만 · 학년도·갈래를 골라 나눠 받음 · 글은 자르지 않음 · 기록에 크기", ...opts, fn: async () => {
   const mk = async (name: string, year: number) => {
@@ -680,7 +700,7 @@ Deno.test({ name: "엑셀 백업 크기 한도(품질 2차): 20MB 넘으면 글 
   const a = ok200(await W(T.ad, "admBackup", { school_year: 2026 }));
   clearInterval(tick);
   console.log(`12.6MB 학년도 받기: 메모리 늘어난 최대 ${Math.round((peak - rss0) / 1048576)}MB · 응답 ${Math.round(JSON.stringify(a).length / 1048576)}M 글자`);
-  ok(!a.too_big && (a.sheets[0].rows as unknown[][]).slice(1).every((r) => r[3] === 2026), "2026 학년도 학생만");
+  ok(!a.too_big && (a.sheets[0].rows as unknown[][]).slice(1).every((r) => r[5] === 2026), "2026 학년도 학생만");
   const fr = (a.sheets as J[]).find((x) => x.name === "생기부 파일")!.rows as Cell[][];
   const mine = fr.find((r) => r[0] === "가상큰하나")!;
   eq((mine.slice(5) as string[]).join("").length, 4_200_000, "바꾼 글자 그대로(잘리지 않음)");

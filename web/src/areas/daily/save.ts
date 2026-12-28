@@ -13,7 +13,7 @@ import { ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
 import { askConflict } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import {
-  COURSE_KO, curE, curX, D, entryMissing, type EntryOut, type EntryVals, type ERow, expMissing, type ExpOut, type ExpVals, guard, loadDay, stuckE, stuckX, todayKst, TYPE_KO, valsOf, waitingE, waitingX, type XRow,
+  COURSE_KO, curE, curX, D, type EntryOut, type EntryVals, type ERow, type ExpOut, type ExpVals, guard, loadDay, overPart, sendable, stuckE, stuckX, todayKst, TYPE_KO, valsOf, waitingE, waitingX, type XRow,
 } from "./state";
 import { mko, monthLeft, openBefore } from "./period";
 import { type SetupResp, syncClosed } from "./setup";
@@ -74,7 +74,8 @@ function edit(r: ERow | XRow, patch: Vals): void {
 }
 /** 보낼 칸(내 고침)을 지금 값으로 묶는다. 보낸 뒤 서버가 받은 칸은 un 에서 뺀다(그사이 더 고친 칸은 남김) */
 async function put(j: Job): Promise<unknown> {
-  const r = j.row, sent = { ...r.un } as Record<string, unknown>;
+  const r = j.row, sent = sendable(r, !isE(j));
+  if (!Object.keys(sent).length) return 1; // 차례를 기다리는 사이 한도를 넘었거나 칸이 비었음(글은 칸에 남고 그 줄 아래 까닭) · 앞 저장이 이미 다 넣었음
   const day = r.day, isNew = r.id == null;
   const seen = r.whole ? null : seenOf(r);
   const upd = { id: r.id, ver: r.whole ? FIRST_VER : r.ver, values: sent, ...(seen ? { from: seen } : {}) };
@@ -84,7 +85,7 @@ async function put(j: Job): Promise<unknown> {
     ? await api<{ row: EntryOut; conflict?: boolean; again?: boolean }>("dailyEntrySave", r.id == null ? { day, values: { ...j.row.srv, ...sent }, ...ck } : upd)
     : await api<{ row: ExpOut; conflict?: boolean; again?: boolean }>("dailyExpenseSave", r.id == null ? { day, values: { ...(r as XRow).srv, ...sent }, ...ck } : upd),
   () => void loadDay(j.app));
-  if (res.conflict) throw new Conflict(res.row, { ...r.un }, seen); // 내 고침을 들고 간다(공용 줄이 거절 칸을 버린 뒤 충돌 창이 되살림)
+  if (res.conflict) throw new Conflict(res.row, { ...sent }, seen); // 내 고침을 들고 간다(공용 줄이 거절 칸을 버린 뒤 충돌 창이 되살림)
   r.id = res.row.id; r.ver = res.row.ver; r.whole = !!res.again;
   if (isE(j)) { (r as ERow).srv = valsOf(res.row as EntryOut); (r as ERow).meta = res.row as EntryOut; }
   else { const x = res.row as ExpOut; (r as XRow).srv = { method: x.method, amount: x.amount, note: x.note }; }
@@ -104,7 +105,7 @@ const Q = cellQueue<Job>({
   what: "일일보고",
   line: true,
   put,
-  dropped: (j) => { if (j.row.id != null) j.row.un = {}; }, // 서버가 거절: 서버 값으로 되돌려 보인다(새 줄은 고쳐 다시 넣게 남김)
+  dropped: (j) => { if (j.row.id != null) j.row.un = overPart(j.row, !isE(j)); }, // 서버가 거절: 서버 값으로 되돌려 보인다(새 줄은 고쳐 다시 넣게, 한도를 넘어 보내지 않은 글은 그대로 남김)
   failed: async (j, e) => { if (e instanceof Conflict) { asking.add(j); await conflict(j, e); } },
   quiet: (e) => e instanceof Conflict,
   busy: () => guard.inflight > 0 || D.rows.some(waitingE) || D.exps.some(waitingX), // 칸이 비어 기다리는 줄도 창 닫기 전에 묻는다
@@ -124,7 +125,7 @@ async function conflict(j: Job, c: Conflict): Promise<void> {
   const r = j.row, theirs = c.now;
   r.un = { ...c.mine, ...r.un } as typeof r.un;
   if (!theirs || theirs.deleted) { r.un = {}; toast("그사이 다른 분이 이 줄을 삭제했습니다. 화면을 다시 불러왔습니다.", "bad"); await loadDay(j.app); return; }
-  const mine = r.un as Record<string, unknown>;
+  const long = overPart(r, !isE(j)), mine = Object.fromEntries(Object.entries(r.un).filter(([f]) => !(f in long))); // 한도를 넘어 보내지 않은 글은 묻지 않고 남긴다
   const now = theirs as unknown as Record<string, unknown>;
   const label = isE(j) ? (theirs as EntryOut).student_name : (theirs as ExpOut).method;
   const moved = (f: string) => !c.seen || c.seen[f] !== now[f]; // 내가 본 뒤 다른 분이 바꾼 칸
@@ -133,12 +134,12 @@ async function conflict(j: Job, c: Conflict): Promise<void> {
   const only = !Object.keys(mine).some(moved), byType = "amount" in mine || "course" in mine;
   if (c.seen) for (const f of Object.keys(r.srv)) if (moved(f) && !(f in mine) && (only || (f === "type" && byType))) diffs.push([F_KO[f] ?? f, showVal(f, now[f]), "바꾸지 않음"]);
   r.ver = theirs.ver; r.whole = false;
-  r.old = Object.fromEntries(Object.keys(mine).map((f) => [f, now[f]])) as typeof r.old; // 창에서 본 값이 이제 '보던 값'
+  r.old = { ...Object.fromEntries(Object.keys(long).map((f) => [f, ((r.old ?? {}) as Vals)[f]])), ...Object.fromEntries(Object.keys(mine).map((f) => [f, now[f]])) } as typeof r.old; // 창에서 본 값이 이제 '보던 값'
   if (isE(j)) { (r as ERow).srv = valsOf(theirs as EntryOut); (r as ERow).meta = theirs as EntryOut; }
   else { const x = theirs as ExpOut; (r as XRow).srv = { method: x.method, amount: x.amount, note: x.note }; }
   j.app.redraw();
   if (await conflictAsk(label, diffs)) { send(j.app, r, j.kind); return; }
-  r.un = {};
+  r.un = long;
   UI.failed = false; UI.saved = "";
   toast(`${label}: 다른 분 값을 그대로 두었습니다.`);
   status(); void loadDay(j.app);
@@ -174,11 +175,11 @@ export function unsavedHere(): number {
 export function saveView(app: App): ReturnType<typeof saveState> | ReturnType<typeof html> {
   const wait = D.rows.filter(stuckE).length + D.exps.filter(stuckX).length;
   const st = UI.pend ? "saving" : Q.size || UI.failed || wait ? "failed" : UI.saved ? "saved" : "";
-  const detail = st === "saving" ? "" : Q.size || UI.failed ? UI.saved : wait ? `칸이 비었거나 0원이라 아직 저장하지 않은 줄 ${wait}개 — 그 날 그 줄 아래 안내를 보세요` : UI.saved;
+  const detail = st === "saving" ? "" : Q.size || UI.failed ? UI.saved : wait ? `칸이 비었거나 0원이거나 한도를 넘어 아직 저장하지 않은 줄 ${wait}개 — 그 날 그 줄 아래 안내를 보세요` : UI.saved;
   // 아직 한 번도 저장하지 못한 새 줄(칸을 넣다 만 줄)이 있으면 '저장됨'으로 두지 않는다(항목 117 총괄 msg_841188919ae7) — 경고색, 누르면 그 줄로
   const fresh = [...D.rows.filter((r) => r.id == null && r.day === D.day && waitingE(r)), ...D.exps.filter((r) => r.id == null && r.day === D.day && waitingX(r))];
   const s = fresh.length && st !== "saving" && st !== "failed"
-    ? html`<span role="status" aria-live="polite"><button class="savest warn" data-testid="daily-unsaved" title="칸이 비었거나 0원이라 아직 저장하지 않은 새 줄 — 눌러서 그 줄로 가기" @click=${() => goRow(fresh[0].key)}>저장 안 된 줄 ${fresh.length}개</button></span>`
+    ? html`<span role="status" aria-live="polite"><button class="savest warn" data-testid="daily-unsaved" title="칸이 비었거나 0원이거나 한도를 넘어 아직 저장하지 않은 새 줄 — 눌러서 그 줄로 가기" @click=${() => goRow(fresh[0].key)}>저장 안 된 줄 ${fresh.length}개</button></span>`
     : saveState(st, { detail, retry: Q.size ? () => void retryNow(app) : undefined });
   return st && UI.pastDay ? html`${s}<span class="note daily-past" role="note">이 날 뒤의 학생수가 함께 바뀝니다</span>` : s;
 }
@@ -331,12 +332,11 @@ async function closeAsk(app: App, m: string): Promise<boolean> {
 /** 칸 하나를 고침: 내 고침(un)에 넣고, 보낼 수 있으면 보낸다. patch = 같이 바뀌어야 하는 칸까지(구분 → 유형·금액) */
 export function editEntry(app: App, r: ERow, patch: Partial<EntryVals>): void {
   edit(r, patch);
-  if (r.id == null && entryMissing(curE(r))) { app.redraw(); return; } // 새 줄: 학생 이름·유형이 차면 넣는다
-  if (r.id != null && entryMissing(curE(r))) { app.redraw(); return; } // 진단 → 신규 등: 유형을 고르면 구분과 함께 보낸다
+  if (!Object.keys(sendable(r, false)).length) { app.redraw(); return; } // 새 줄: 학생 이름·유형이 차면 넣는다 · 진단 → 신규 등: 유형을 고르면 구분과 함께 보낸다 · 한도를 넘은 칸뿐이면 까닭만 보인다
   send(app, r, "e");
 }
 export function editExpense(app: App, r: XRow, patch: Partial<ExpVals>): void {
   edit(r, patch);
-  if (expMissing(curX(r))) { app.redraw(); return; } // 까닭은 그 줄 아래(rows.ts daily-wait-x)
+  if (!Object.keys(sendable(r, true)).length) { app.redraw(); return; } // 까닭은 그 줄 아래(rows.ts daily-wait-x)
   send(app, r, "x");
 }

@@ -8,7 +8,7 @@ import { stuHref } from "../../shared/core/sturoute";
 import { stuName } from "../../shared/ui/stuname";
 import { FOCUS_RULE } from "../../shared/core/class_focus";
 import { api } from "../../shared/core/api";
-import { href, parseRoute } from "../../shared/core/route";
+import { href, parseRoute, withQ } from "../../shared/core/route";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
@@ -16,8 +16,8 @@ import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { f1, sg } from "./evaltext";
 import { type Fu, fuDirty, fuRefocus, md, openFu, recentLogs } from "./followup";
-import { classes, className, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
-import { condRow, classCond, EVC } from "./cond";
+import { classes, className, dupName, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
+import { condRow, classCond, EVC, onPicked } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { type Alert, isOpen, stChip } from "./alerts";
 import { EV } from "../../shared/core/class_words";
@@ -55,7 +55,9 @@ async function load(app: App, key: string, k: number | null): Promise<void> {
   try {
     const [f, a] = await Promise.all([api<FResp>("focusData", { term_id: S.termId, k }), api<AResp>("alertsTerm", { term_id: S.termId })]);
     if (C.seq !== my) return;
-    C.f = f; C.a = a;
+    const nm = <T extends { student_id: string; name: string }>(L: T[]): T[] => L.map((r) => ({ ...r, name: dupName(r) })); // 받은 응답은 고치지 않고 복사(api.ts)
+    C.f = { ...f, classes: f.classes.map((c) => ({ ...c, focus: nm(c.focus), subjects: c.subjects.map((s) => ({ ...s, items: nm(s.items) })) })) };
+    C.a = { ...a, alerts: nm(a.alerts) };
   } catch (e) { if (C.seq === my) C.err = errMsg(e); } finally { if (C.busy === key && C.seq === my) C.busy = ""; }
   app.redraw();
   fuRefocus(); // 조치 기록 저장 뒤 다시 그린 표에서 커서를 저장한 줄 단추로
@@ -120,8 +122,9 @@ export const careHref = (app: App, by: By, pick: string, f: St = "open", k: numb
 
 /** 평가 보기 탭(반 명단 · 합친 석차 · 관리 대상) — 조건 줄 맨 앞(주간 기록 보기 탭과 같은 자리) */
 export function evalTabs(app: App, cur: "dash" | "rank" | "care"): TemplateResult {
-  const tabs: [string, string, string][] = [["dash", "반 명단", href(app.ws, "class", String(S.termId), "dash", ...(EVC.cls ? [String(EVC.cls)] : []))],
-    ["rank", "합친 석차", href(app.ws, "class", String(S.termId), "rank")], ["care", "관리 대상", href(app.ws, "class", String(S.termId), "care")]];
+  const on = onPicked(); // 고른 기준일을 옮긴 주소에도(옮기자마자 새로 고쳐도 그날)
+  const tabs: [string, string, string][] = [["dash", "반 명단", withQ(href(app.ws, "class", String(S.termId), "dash", ...(EVC.cls ? [String(EVC.cls)] : [])), { on })],
+    ["rank", "합친 석차", withQ(href(app.ws, "class", String(S.termId), "rank"), { on })], ["care", "관리 대상", href(app.ws, "class", String(S.termId), "care")]];
   return html`<div class="seg" role="tablist" aria-label="보기">${tabs.map(([k, l, h]) => html`<button role="tab" class=${k === cur ? "on" : ""} aria-selected=${k === cur ? "true" : "false"}
     data-view=${k} @click=${() => { if (k !== cur) location.hash = h; }}>${l}</button>`)}</div>`;
 }

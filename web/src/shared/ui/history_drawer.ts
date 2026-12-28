@@ -1,6 +1,7 @@
 // 공용 [바뀐 내역] 옆 창(docs/화면_기준.md 5-1): 성적 입력·문항 입력·모의고사가 같은 모양으로 쓴다.
 // 누가·언제·무엇을 무엇에서 무엇으로 + 한 건 되돌리기. 고를 것(filters: 예 점수·응시자·모의고사 설정)과 쪽 넘기기([더 보기])는 쓰는 화면만 넘긴다.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { openSheet, savingLeave } from "./dialog";
 import { dtcell, errMsg } from "./ui";
 
@@ -37,7 +38,7 @@ export function openHistoryDrawer(o: {
   const st = { loading: true, busy: false, err: "", rows: [] as HistoryRow[], more: false, filter: o.filters?.[0]?.key ?? "", moreBusy: false, saving: false };
   const body = (): TemplateResult => {
     const pick = o.pick ? html`<select class="sel" aria-label=${o.pick.label} style="margin-bottom:10px;max-width:100%" @change=${(e: Event) => { o.pick!.value = (e.target as HTMLSelectElement).value; o.pick!.on(o.pick!.value); void reload(); }}>
-      ${o.pick.options.map(([v, l]) => html`<option value=${v} ?selected=${v === o.pick!.value}>${l}</option>`)}</select>` : nothing;
+      ${o.pick.options.map(([v, l]) => html`<option value=${v} .selected=${live(v === o.pick!.value)}>${l}</option>`)}</select>` : nothing;
     const seg = o.filters?.length ? html`<div class="seg hd-filter" role="group" aria-label="바뀐 내역 거르기" style="margin-bottom:10px;width:fit-content;max-width:100%;flex-wrap:wrap">${o.filters.map((f) =>
       html`<button class=${st.filter === f.key ? "on" : ""} aria-pressed=${st.filter === f.key ? "true" : "false"} @click=${() => { if (st.filter !== f.key) { st.filter = f.key; void reload(); } }}>${f.label}</button>`)}</div>` : nothing;
     const filters = html`${pick}${seg}`;

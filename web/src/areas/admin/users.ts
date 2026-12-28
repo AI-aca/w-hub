@@ -1,6 +1,7 @@
 // 관리 › 계정·권한: 계정 목록 · 계정 추가/편집 창(영역 권한 · 마지막 승인 원장 보호 SV6 · 동시 수정 [다시 불러오기])
 import { PUSH_AREA } from "../../shared/ui/homepage_push";
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { areaRank, MENUS } from "../../shared/core/menu";
 import { href } from "../../shared/core/route";
@@ -203,7 +204,7 @@ function editUser(app: App, u: User | null): void {
         <label class="fld"><span>이름 (60자까지)</span><input data-f="name" aria-invalid=${err?.field === "name" ? "true" : "false"} style=${err?.field === "name" ? BAD : ""}
           .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "name")}</label>
         <label class="fld"><span>상태</span><select aria-label="상태" @change=${(e: Event) => { f.status = (e.target as HTMLSelectElement).value as User["status"]; redraw(); }}>
-          ${(["approved", "pending", "blocked"] as const).map((s) => html`<option value=${s} ?selected=${f.status === s}>${STATUS_KO[s]}</option>`)}</select>${wait ? html`<small class="note">지금은 승인 대기 — 저장해야 바뀝니다</small>` : nothing}</label>
+          ${(["approved", "pending", "blocked"] as const).map((s) => html`<option value=${s} .selected=${live(f.status === s)}>${STATUS_KO[s]}</option>`)}</select>${wait ? html`<small class="note">지금은 승인 대기 — 저장해야 바뀝니다</small>` : nothing}</label>
         <label class="fld"><span>원장 권한</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" aria-label="원장 권한" .checked=${f.is_owner}
           @change=${(e: Event) => { f.is_owner = (e.target as HTMLInputElement).checked; redraw(); }}>모든 영역·관리 메뉴</span></label>
       </div>

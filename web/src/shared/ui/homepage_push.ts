@@ -87,7 +87,7 @@ export function openHonorsListPushModal(info: HonorsListInfo, send: (a: HonorsLi
       <p class="note" style="margin:6px 0 0">이름은 가려서(예: 김O현) 보냅니다. 실제 이름 보기를 켜 두었어도 보내는 명단은 가린 이름입니다. 보낼 때 서버가 성적 자료에서 명단을 다시 만듭니다.</p>
       ${over ? html`<p role="alert" style="margin:8px 0 0;color:var(--bad)">${over}</p>` : nothing}
       <label style="display:block;margin:12px 0 0"><span style="display:block;margin-bottom:4px;font-weight:600">설명(선택 입력, 300자까지)</span>
-      <input type="text" maxlength="300" style="width:100%" .value=${caption} placeholder="예: 2026학년도 1학기 중간고사 수학 우수자"
+      <input type="text" style="width:100%" .value=${caption} placeholder="예: 2026학년도 1학기 중간고사 수학 우수자"
         @input=${(e: Event) => { caption = (e.target as HTMLInputElement).value; }}></label>
       <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input type="checkbox" .checked=${consent}
         @change=${(e: Event) => { consent = (e.target as HTMLInputElement).checked; redraw(); }}>

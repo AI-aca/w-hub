@@ -4,7 +4,7 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { rosterReady } from "../../lib/new_student.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, str, strIn } from "../../lib/util.ts";
 import { naesinCenter, naesinExamOf, yearIn } from "../../lib/naesin_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
@@ -55,7 +55,7 @@ export default [
       await rosterReady(tx, me, ws); // 학생 명부 영역이 닫혀 있으면(원장 아님) 막는다(3차 점검 C-3)
       const sc = await schoolOf(tx, e.center_id, b.school_id);
       const g = gradeOf(b.grade_at, sc);
-      const [name, no0] = splitName(str(b.name, 40));
+      const [name, no0] = splitName(strIn(b.name, 40, "이름은"));
       const no = b.name_no == null || b.name_no === "" ? no0 : Number(b.name_no);
       if (!name) fail("이름을 입력하세요.");
       if (!Number.isInteger(no) || no < 0 || no > 99) fail("동명이인 번호는 0~99 입니다.");

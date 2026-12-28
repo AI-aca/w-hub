@@ -108,7 +108,8 @@ async function addSubject(app: App): Promise<void> {
       await reloadCodes(app);
       copied = from.name;
     }
-    SG.newName = ""; toast(`과목을 만들었습니다.${copied ? ` (${copied} 의 선택 목록을 복사, 단원 제외)` : ""}`, "ok");
+    if (SG.newName.trim() === name) SG.newName = ""; // 저장하는 동안 다음 과목 이름을 쓰고 있으면 그 글은 남긴다(틀53)
+    toast(`과목을 만들었습니다.${copied ? ` (${copied} 과목의 선택 목록을 복사, 단원 제외)` : ""}`, "ok");
   });
 }
 
@@ -163,9 +164,9 @@ function subjectsCard(app: App): TemplateResult {
         <td><label><input type="checkbox" .checked=${live(s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${s.active ? "사용" : "사용 안 함"}</label></td>
         <td class="note">${cnt(s.name) ?? (SG.countErr ? "?" : "…")}${cnt(s.name) === null ? "" : "건"}</td>
         <td><button class="btn sm" ?disabled=${SG.busy || cnt(s.name) !== 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>삭제</button></td></tr>`)}</tbody></table></div>
-    <div class="an-tools" style="margin-top:10px"><input class="sel" style="width:220px" placeholder="새 과목 이름(예: 국어)" aria-label="새 과목 이름" maxlength="20" ?readonly=${SG.busy} .value=${live(SG.newName)} @input=${(e: Event) => { SG.newName = (e.target as HTMLInputElement).value; }}>
+    <div class="an-tools" style="margin-top:10px"><input class="sel" style="width:220px" placeholder="새 과목 이름(예: 국어)" aria-label="새 과목 이름" .value=${live(SG.newName)} @input=${(e: Event) => { SG.newName = (e.target as HTMLInputElement).value; }}>
       <select class="sel" style="width:auto" aria-label="새 과목 입력 형식" @change=${(e: Event) => { SG.newLayout = (e.target as HTMLSelectElement).value; }}>
-        <option value="basic" ?selected=${SG.newLayout === "basic"}>단원·난이도형</option><option value="english" ?selected=${SG.newLayout === "english"}>출처·유형형</option></select>
+        <option value="basic" .selected=${live(SG.newLayout === "basic")}>단원·난이도형</option><option value="english" .selected=${live(SG.newLayout === "english")}>출처·유형형</option></select>
       <button class="btn" ?disabled=${SG.busy} @click=${() => void addSubject(app)}>+ 과목 추가</button>
       ${qtip("이름·형식은 만든 뒤 바꿀 수 없습니다. 기록이 있는 과목은 삭제하지 못하고 사용만 끕니다.")}</div>`);
 }
@@ -180,9 +181,9 @@ function codesCard(app: App): TemplateResult {
   const change = (patch: Partial<typeof SG>) => { Object.assign(SG, patch, { cText: null }); app.redraw(); };
   return card("선택 목록", html`
     <div class="an-filters">
-      <label>과목<select class="sel" @change=${(e: Event) => change({ cSubj: (e.target as HTMLSelectElement).value })}>${subs.map((s) => html`<option ?selected=${s.name === SG.cSubj}>${s.name}</option>`)}</select></label>
-      <label>학교급<select class="sel" @change=${(e: Event) => change({ cLevel: (e.target as HTMLSelectElement).value })}>${["중", "고"].map((l) => html`<option value=${l} ?selected=${l === SG.cLevel}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
-      <label>종류<select class="sel" @change=${(e: Event) => change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} ?selected=${k === SG.cKind}>${KIND_LABEL[k]}</option>`)}</select></label>
+      <label>과목<select class="sel" @change=${(e: Event) => change({ cSubj: (e.target as HTMLSelectElement).value })}>${subs.map((s) => html`<option .selected=${live(s.name === SG.cSubj)}>${s.name}</option>`)}</select></label>
+      <label>학교급<select class="sel" @change=${(e: Event) => change({ cLevel: (e.target as HTMLSelectElement).value })}>${["중", "고"].map((l) => html`<option value=${l} .selected=${live(l === SG.cLevel)}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
+      <label>종류<select class="sel" @change=${(e: Event) => change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} .selected=${live(k === SG.cKind)}>${KIND_LABEL[k]}</option>`)}</select></label>
     </div>
     ${wide ? nothing : html`<p class="note" style="margin:0 0 var(--sp-2)">보기만 ${qtip("선택 목록은 모든 센터가 같이 씁니다. 모든 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다.")}</p>`}
     <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide || SG.busy} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--input-line);border-radius:8px" .value=${live(text)}
@@ -198,7 +199,7 @@ function centerCard(app: App): TemplateResult {
   const cur = c?.display_name ?? "";
   const v = SG.center ?? cur;
   return card("학원(센터) 표시 이름", html`
-    <div class="an-tools" style="margin:0"><input class="sel" style="min-width:260px" maxlength="60" aria-label="학원 표시 이름" placeholder=${c?.name ?? ""} ?disabled=${SG.busy} .value=${live(v)}
+    <div class="an-tools" style="margin:0"><input class="sel" style="min-width:260px" aria-label="학원 표시 이름" placeholder=${c?.name ?? ""} ?disabled=${SG.busy} .value=${live(v)}
       @input=${(e: Event) => { SG.center = (e.target as HTMLInputElement).value; }}
       @change=${(e: Event) => void saveCenterName(app, (e.target as HTMLInputElement).value, cur)}>
       ${qtip(`칸을 벗어나면 자동 저장됩니다. 문항 리포트·출제 통계 이미지 머리말에 씁니다. 비우면 센터 이름(${c?.name ?? ""}).`)}</div>`);

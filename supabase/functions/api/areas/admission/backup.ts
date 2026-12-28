@@ -2,7 +2,7 @@
 // 원본(옛 과학고 저장소 eb11e38): 관리자 화면의 [백업] → 표 9종(students·personal_statements·teacher_feedbacks·ai_feedback_history·ps_annotations·
 //   interview_practice·parsed_records·record_basis·settings)을 CSV 로 내려받음(연락처 포함·누구나).
 // W-HUB: 다른 영역의 엑셀 백업(수업 weeklyBackup)과 같은 장치 — 서버는 시트 자료만 주고 파일(.xlsx)은 화면이 공용 web/src/shared/core/xlsx.ts 로 만든다.
-//   관리 권한만, 연락처는 넣지 않는다(56번 2-1 4 와 같음). 맡은 센터가 정해진 계정은 그 센터 학생만.
+//   관리 권한만. 학생 시트에 학생 · 학부모 연락처를 [학생] 정보에 있는 값 그대로 넣는다(원본처럼 — 원장님 12-28, 전에는 뺐음. 수업 백업은 지금처럼 뺌). 맡은 센터가 정해진 계정은 그 센터 학생만.
 //   자소서·피드백·학생 답 글이 들어가므로 내려받은 사람·시각·시트별 줄 수를 감사 기록에 남긴다(글은 기록에 넣지 않음).
 //   엑셀 칸 하나는 32,767자까지라 긴 글은 자르지 않고 옆 칸으로 이어 쓴다('내용 (이어서 2)' …).
 //   비밀값(AI 키)·학생 링크 값은 넣지 않는다.
@@ -50,7 +50,8 @@ export default [
         select t.id as tid, t.school_year, t.status as track_status, s.id as sid,
           -- 이름 · 동명 번호가 같은 학생이 또 있으면 이름에 학교 · 센터를 붙인다(이름만 있는 시트에서 두 학생의 줄을 가를 수 없었다)
           case when tw.y then s.name || case when s.name_no > 0 then s.name_no::text else '' end || ' (' || concat_ws(' · ', nullif(s.school_name, ''), c.name) || ')' else s.name end as name,
-          case when tw.y then 0 else s.name_no end as name_no, s.school_name, s.status as student_status, coalesce(c.name, '') as center
+          case when tw.y then 0 else s.name_no end as name_no, s.school_name, s.status as student_status, coalesce(c.name, '') as center,
+          coalesce(s.student_phone, '') as student_phone, coalesce(s.parent_phone, '') as parent_phone
         from people.student_tracks t join people.students s on s.id = t.student_id left join org.centers c on c.id = s.center_id
           cross join lateral (select exists (select 1 from people.students o where o.workspace_id = s.workspace_id and o.name = s.name and o.name_no = s.name_no and o.id <> s.id) as y) tw
         where s.workspace_id = ${ws} and t.track = ${track} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))`;
@@ -133,11 +134,11 @@ export default [
       const iqKo = (r: { kind: string; basis: string }) => (splitBasis(ws, r.kind as IqKind) || (r.kind === "ps" && r.basis === "gifted") ? setKo(ws, r.kind as IqKind, r.basis as IqBasis) : KIND[r.kind] ?? r.kind);
       const all = [
         // 작업공간 B 는 그 화면의 칸으로(과학고 · 영재학교 이름의 빈 칸이 나오고 학급이 없었다). 합불은 서류 · 최종 두 칸
-        fo ? sheetOf("학생", ["학생", "학교", "학급", "입시 학년도", "입시 관리", "학생 상태", "참고용", "지원학교", "담당 선생님", "서류 전형", "최종 합격", "자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],
-          stu.map((r) => [who(r), r.school_name, r.cls, r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "사용 중" : "보관", yn(r.ref), r.targets,
-            r.teacher, r.r1, r.rf, r.essay_status, yn(r.lock), r.note, r.smemo])) : sheetOf("학생", ["학생", "센터", "학교", "입시 학년도", "입시 관리", "학생 상태", "참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 선생님",
+        fo ? sheetOf("학생", ["학생", "학교", "학생 연락처", "학부모 연락처", "학급", "입시 학년도", "입시 관리", "학생 상태", "참고용", "지원학교", "담당 선생님", "서류 전형", "최종 합격", "자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],
+          stu.map((r) => [who(r), r.school_name, String(r.student_phone), String(r.parent_phone), r.cls, r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "사용 중" : "보관", yn(r.ref), r.targets,
+            r.teacher, r.r1, r.rf, r.essay_status, yn(r.lock), r.note, r.smemo])) : sheetOf("학생", ["학생", "센터", "학교", "학생 연락처", "학부모 연락처", "입시 학년도", "입시 관리", "학생 상태", "참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 선생님",
           "영재학교 1차", "영재학교 2차", "영재학교 최종", "과학고 1차", "과학고 2차", "과학고 최종", "자소서 상태", "영재학교 자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],
-          stu.map((r) => [who(r), r.center, r.school_name, r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "사용 중" : "보관", yn(r.ref), r.gs, r.targets,
+          stu.map((r) => [who(r), r.center, r.school_name, String(r.student_phone), String(r.parent_phone), r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "사용 중" : "보관", yn(r.ref), r.gs, r.targets,
             r.math, r.sci, r.teacher, r.g1, r.g2, r.gf, r.r1, r.r2, r.rf, r.essay_status, r.gs ? r.gifted_essay_status : "", yn(r.lock), r.note, r.smemo])),
         sheetOf("자소서", ["학생", "입시 학년도", "학교", "문항", "쓴 사람", "저장 시각", "내용"],
           essays.map((r) => [who(r), r.school_year, r.school_name, r.question_label, r.writer, r.at, r.content])),
@@ -157,7 +158,8 @@ export default [
           sheetOf("공통과제", ["입시 학년도", "과제", "내용"], tasks.map((r) => [r.school_year, r.label, r.content]))] : []),
         sheetOf("생기부 파일", ["학생", "반영 학기", "파일 이름", "업로드한 시각", "숨김", "바꾼 글자"],
           files.map((r) => [who(r), r.stage, r.file_name, r.at, r.status === "archived" ? "숨김" : "", r.text])),
-        sheetOf("진단", ["학생", "반영 학기", "종류", "점수", "내신 관문", "빠진 학기 있음", "숨김", "진단 시각", "옛 과학고 보고서", "근거(JSON)"],
+        // 작업공간 B 의 그 글은 선생님이 쓴 총평(메모 report_md)이다
+        sheetOf("진단", ["학생", "반영 학기", "종류", "점수", "내신 관문", "빠진 학기 있음", "숨김", "진단 시각", fo ? "총평" : "옛 과학고 보고서", "근거(JSON)"],
           diags.map((r) => [who(r), r.stage, r.engine === "sci" ? "옛 과학고 채점" : r.engine === "foreign" ? "외고 160점 채점" : "생기부 진단", r.total, r.gate_status, yn(r.missing_terms), r.status === "archived" ? "숨김" : "", r.at, r.report, r.ex])),
         sheetOf("자소서 문항 설정", ["학교", "학년도", "띄어쓰기 포함", "문항", "문항 내용", "글자 제한", "세부 항목"],
           qs.map((r) => [r.school_name, r.school_year ?? "기본", r.include_spaces ? "예" : "아니오", r.label, r.content, r.limit_chars, r.details])),

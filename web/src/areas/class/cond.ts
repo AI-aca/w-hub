@@ -3,17 +3,49 @@
 //   고른 학기는 주소의 <학기 id> 로 남아 화면을 옮겨도 이어진다(#/<작업공간>/class/<학기 id>/<화면>). 과정은 학기에서 정해진다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { go, href, parseRoute } from "../../shared/core/route";
+import { go, href, keepQ, parseRoute } from "../../shared/core/route";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { failHere } from "../../shared/ui/net";
-import { toast } from "../../shared/ui/ui";
+import { mdw, toast } from "../../shared/ui/ui";
 import { cf, condBar, sideFolded } from "../../shell/layout";
 import { S, type Term, terms, today } from "./state";
 
 /** 평가 화면(평가 대시보드·실전특강 성적표·학생 리포트)이 같이 쓰는 고른 반(0 = 전체·안 고름). 주소의 반 칸이 먼저고,
  *  왼쪽 목록 주소에 붙여 화면을 옮겨도 이어진다(미리 훑기 ⑥) */
 export const EVC = { cls: 0 };
+
+/** 평가(반 명단 · 합친 석차)의 기준일 = 그날의 반으로 명단과 석차를 매긴다(짜임 글 6절). 처음 값은 오늘, 이미 끝난 학기는 그 학기의 끝나는 날 —
+ *  반을 옮기거나 새 학기 반을 적용한 뒤에도 지난 학기 명단이 그때 반으로 보이게. 고른 날은 학기를 바꾸면 처음 값으로.
+ *  고른 날은 주소(?on=)에도 적는다 — 새로 고치거나 다른 학기에 갔다가 뒤로 와도 그날 그대로(말없이 오늘로 돌아가던 것, 틀78) */
+const ON = { term: 0, on: "" };
+const onFirst = (): string => { const end = S.meta?.terms.find((t) => t.id === S.termId)?.ends_on, now = today(); return end && end < now ? end : now; };
+/** 지금 주소가 이 학기의 반 명단 · 합친 석차인가(주소는 막 옮겼는데 앞 화면을 그리는 틈에는 남의 주소를 읽거나 적지 않게) */
+const onRoute = () => { const r = parseRoute(); return r.menu === "class" && r.parts[0] === String(S.termId) && (r.parts[1] === "dash" || r.parts[1] === "rank") ? r : null; };
+const okOn = (v: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= today();
+export const evalOn = (): string => {
+  const q = onRoute()?.q.on ?? "";
+  if (okOn(q)) { ON.term = S.termId; ON.on = q; } // 주소에 적힌 날이 먼저
+  return (ON.term === S.termId && ON.on) || onFirst();
+};
+/** 평가 읽기에 붙일 기준일(오늘이면 보내지 않음 — 서버 기본) */
+export const onBody = (): { on_date?: string } => { const on = evalOn(); return on === today() ? {} : { on_date: on }; };
+/** 이 학기에 고른 날(안 골랐으면 "") — 보기 탭 주소에도 붙인다 */
+export const onPicked = (): string => (ON.term === S.termId ? ON.on : "");
+function pickOn(app: App, v: string): void {
+  // 오늘 뒤의 날은 그날 반을 아직 모른다: 보던 날을 그대로 두고 까닭을 알린다
+  if (v && !okOn(v)) { toast(`기준일은 오늘까지만 고를 수 있습니다. ${mdw(evalOn())} 기준 그대로 둡니다.`, "bad"); app.redraw(); return; }
+  ON.term = S.termId; ON.on = v;
+  if (onRoute()) keepQ({ on: v });
+  app.redraw();
+}
+export const evalOnPick = (app: App): TemplateResult => {
+  // 반 · 보기 탭을 옮기면 주소에 날이 없다: 고른 날이 이어지는 동안 새 주소에도 적어 둔다
+  const r = onRoute(), on = onPicked();
+  if (r && (r.q.on ?? "") !== on) keepQ({ ...r.q, on });
+  return cf(html`<input type="date" class="sel" aria-label="기준일" title="이 날의 반으로 명단과 석차를 봅니다" max=${today()} .value=${live(evalOn())}
+  @change=${(e: Event) => pickOn(app, (e.target as HTMLInputElement).value)}>`, "기준일");
+};
 
 /** 조건 줄 고르기 여럿을 왼쪽에 붙여 한 묶음으로(내용 폭 · 좁으면 다음 줄로). frame.css 는 줄 바로 아래 칸(.cf)만 늘리므로 묶음 안 칸은 늘지 않는다(총괄 12-20 — 고르기 흩어짐) */
 export const condRow = (t: TemplateResult): TemplateResult => html`<div class="cond-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);min-width:0;flex:1 1 auto">${t}</div>`;

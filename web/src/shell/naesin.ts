@@ -247,7 +247,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   const lvlSel = lvls.length > 1 ? cf(sel("학교급", (v) => pick(app, paper, both((s) => {
     s.level = v;
     if (v && s.school && allSchools.find((x) => x.id === s.school)?.level !== v) s.school = 0;
-  })), html`${paper && tab === "stats" ? nothing : html`<option value="" ?selected=${!curLvl}>전체 학교급</option>`}${lvls.map((l) => html`<option value=${l} ?selected=${(paper && tab === "stats" ? statsLevel() : curLvl) === l}>${LEVEL[l]}</option>`)}`), "학교급", true) : nothing;
+  })), html`${paper && tab === "stats" ? nothing : html`<option value="" .selected=${live(!curLvl)}>전체 학교급</option>`}${lvls.map((l) => html`<option value=${l} .selected=${live((paper && tab === "stats" ? statsLevel() : curLvl) === l)}>${LEVEL[l]}</option>`)}`), "학교급", true) : nothing;
   // 리포트가 있는(문항이 들어간) 시험: naesinPick 의 기록(papers.n). 이 센터 · 학년도 · 과목 것을 받은 뒤에만 표시한다(받는 중 · 권한 없음이면 표시 없음)
   const reps = paper && A.marks?.papers && A.marksAt === `${A.center}|${A.year}|${A.subject}` ? A.marks.papers.filter((p) => p.n > 0) : null;
   const repGroups = <T>(xs: T[], has: (x: T) => boolean, name: string, opt: (x: T, cls: string) => TemplateResult): TemplateResult => {
@@ -290,7 +290,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     ...SLOTS.map(([s, p]) => { const m = mark(s, p); return [`${s}-${p}`, `${s}학기 ${p}${!paper && tab === "stats" && m ? ` · ${m}` : ""}`, m, repExam(s, p)] as [string, string, string?, boolean?]; }),
   ];
   const scopeSel = paper && tab === "list" ? cf(sel("범위", (v) => { A.listScope = v as typeof A.listScope; app.redraw(); }, html`
-    ${([["school", "고른 학교·학년"], ["school_all", "고른 학교 전체 학년"], ["all", "센터 전체 학교"]] as const).map(([v, l]) => html`<option value=${v} ?disabled=${!A.school && v !== "all"} ?selected=${(A.school ? A.listScope : "all") === v}>${l}</option>`)}`, "sel fit")) : nothing; // fit = 글자 폭대로(고정 152px 에서 '고른 학교 전체 학년'이 7px 잘리던 것). 학교를 고르기 전에는 목록이 센터 전체(stats.ts listView) — 보이는 범위와 같게
+    ${([["school", "고른 학교·학년"], ["school_all", "고른 학교 전체 학년"], ["all", "센터 전체 학교"]] as const).map(([v, l]) => html`<option value=${v} ?disabled=${!A.school && v !== "all"} .selected=${live((A.school ? A.listScope : "all") === v)}>${l}</option>`)}`, "sel fit")) : nothing; // fit = 글자 폭대로(고정 152px 에서 '고른 학교 전체 학년'이 7px 잘리던 것). 학교를 고르기 전에는 목록이 센터 전체(stats.ts listView) — 보이는 범위와 같게
   const scName = S.school ? allSchools.find((s) => s.id === S.school)?.name : paper && tab === "stats" ? statsAll : curLvl ? `${LEVEL[curLvl]} 전체` : allowAll ? "전체 학교" : "";
   const summary = [noYear ? "모든 학년도" : `${S.year}학년도`, S.subject, centerWide ? "" : scName, centerWide ? "" : S.grade ? `${S.grade}학년` : allowAll ? "전체 학년" : "", noExam && !paper ? "모든 회차" : ""].filter(Boolean).join(" · ");
   // 접힌 요약에는 시험 탭(lead — 좁은 화면에서도 늘 보임)에 없는 조건만. 시험은 탭이 없을 때(noExam)만 적는다(총괄 12-19 P5 — 390 에서 같은 시험이 두 번 · 두 줄. 모의고사 scores/cond.ts 와 같음)
@@ -300,14 +300,14 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     const [s, p] = v.split("-"); pick(app, paper, both((x) => { x.sem = Number(s); x.period = p; }), true);
   }))}${reps?.length ? html`<span class="note rep-key" data-testid="rep-key" title="점이 있는 시험은 리포트가 있습니다"><i class="dot" aria-hidden="true"></i>= 리포트</span>` : nothing}`;
   // 범위 칸(센터 → 학년도)은 늘 맨 앞(공용 틀 condBar first)
-  const first = html`${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`), "학년도", true)}`;
+  const first = html`${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} .selected=${live(y === S.year)}>${y}학년도</option>`)}`), "학년도", true)}`;
   // 학년을 아직 안 골랐으면(성적 입력 · 출제 통계의 '전체 학년'에서 넘어옴) 빈 줄을 보인다 — 없으면 브라우저가 첫 학년을 고른 것처럼 보여,
   //   고른 줄 알고 "고르세요"에 막히거나 목록이 "기록이 없습니다"로 비었다(내신 걷기 12-25)
   const gradeHead: [string, string][] = allowAll ? grades : S.grade ? [] : [["0", tab === "list" ? "전체 학년" : "학년을 고르세요"]];
   const gradeOpt = ([v, l]: [string, string], cls: string) => html`<option class=${cls} value=${v} .selected=${live(v === String(S.grade))}>${l}</option>`;
   // 과목 · 학교가 없으면 칸만 빼고 안내는 본문 상자 한 곳(denied.ts naesinNeed) — 조건 줄에는 고르는 것만
   return condBar(app, { summary, lead, leadLast: true, first: noYear ? undefined : first, center, body: html`
-    ${subs.length ? cf(sel("과목", (v) => pick(app, paper, both((s) => { s.subject = v; })), html`${subs.map((x) => html`<option value=${x.name} ?selected=${x.name === S.subject}>${x.name}</option>`)}`), "과목", true) : nothing}
+    ${subs.length ? cf(sel("과목", (v) => pick(app, paper, both((s) => { s.subject = v; })), html`${subs.map((x) => html`<option value=${x.name} .selected=${live(x.name === S.subject)}>${x.name}</option>`)}`), "과목", true) : nothing}
     ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
     ${allSchools.length ? cf(schoolSel, "학교", true) : nothing}
     ${cf(sel("학년", (v) => pick(app, paper, both((s) => { s.grade = Number(v); })), html`${gradeHead.filter(([v]) => v === "0").map((g) => gradeOpt(g, ""))}${repGroups(grades.filter(([v]) => v !== "0"), ([v]) => reps!.some((p) => inSchool(p.school_id) && p.grade === Number(v)), "", gradeOpt)}`), "학년", true)}`}

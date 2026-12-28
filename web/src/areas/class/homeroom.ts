@@ -12,7 +12,7 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head, type Tab } from "../../shell/layout";
 import { classCond } from "./cond";
-import { classes, className, type Enr, loadRoster, S, staffName } from "./state";
+import { classes, className, dupName, type Enr, loadRoster, S, staffName } from "./state";
 import { href } from "../../shared/core/route";
 
 interface HStaff { id: string; name: string; title: string; active: boolean; tt: string[] }
@@ -34,7 +34,7 @@ const RULES = [
 /** [담임 돌려 맡기]가 잠긴 까닭(모의고사 시험이 둘 없을 때) — 한 명씩 손으로 정하는 길도 같이 */
 const NO_PAIR = "모의고사 시험이 둘 있어야 돌려 맡길 수 있습니다 — 모의고사 › 시험 목록에서 만듭니다. 그 전에도 [반편성] 탭 줄의 담임 칸에서 한 명씩 정할 수 있습니다.";
 const exLabel = (e: HExam) => `${e.school_year} ${e.round}차 · ${e.title}`;
-const nameOf = (r: Enr) => `${r.name}${r.name_no ? ` (${r.name_no})` : ""}`;
+const nameOf = (r: Enr) => dupName(r);
 
 async function load(app: App, key: string): Promise<void> {
   H.key = key; H.loading = true; H.err = "";
