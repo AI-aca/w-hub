@@ -177,10 +177,10 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   const T = S[3].term;
   await ownerAt(page, T, "setup");
   const card = page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) });
-  const rows = card.locator("tbody tr"); // 반 표: 반 · 짧은 이름 · 쓰임 · 담임 · 고치기 · 올리기 · 내리기
+  const rows = card.locator("tbody tr"); // 반 표: 반 · 짧은 이름 · 쓰임(학생 · 시간표 · 진도 · 성적 칸) · 담임 · 고치기 · 올리기 · 내리기
   await expect(rows).toHaveCount(3);
-  await expect(rows.first()).toContainText("학생 2 ·");
-  await expect(rows.first()).toContainText("시간표 9 ·"); // 요약 1 + 상세 8
+  await expect(rows.first().locator("[data-use=학생]")).toHaveText("2");
+  await expect(rows.first().locator("[data-use=시간표]")).toHaveText("9"); // 요약 1 + 상세 8
   await shot(page, "69_반설정_목록");
   // 이름·약어 바꾸기
   await card.getByRole("button", { name: "W1반 고치기" }).click();

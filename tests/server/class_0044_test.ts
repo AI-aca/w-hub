@@ -330,6 +330,17 @@ Deno.test({ name: "리포트 기간: 이어지지 않는 기간(1·3회) · 11�
   ok(ga.good.some((t: string) => t.includes("11월 1차") && t.includes("11월 2차")), "흐름 글은 회차 이름으로");
   eq(nv.students.map((s: J) => s.has), [true, true, true]);
 
+  // 틀128: 커트라인 줄이 아예 없음 / 줄은 있는데 이름이 영재학교와 안 이어짐 — 둘을 가를 수 있게 보낸다
+  const cutOf = async (): Promise<J[]> => { const z = ok200(await W("nv", "reportData", { term_id: I.t, class_id: I.P, k: 0 })), y = z.reports.find((x: J) => x.student_id === I.가); return [z.noCut, Object.keys(z.cut), Object.values(z.cut[1] ?? {}).some((c) => c != null), y.grp.map((x: J) => [x.name, x.cut])]; };
+  await sql`update assess.cutoffs set name = '가상이름' where assessment_id = ${n1}`;
+  eq(await cutOf(), [false, ["1"], false, [["가상이름", 130]]], "줄은 있으나 이어지는 학교 없음");
+  await sql`update assess.cutoffs set name = '서울, 경기, KSA', math = null, sci = null, total = null where assessment_id = ${n1}`;
+  eq((await cutOf())[0], true, "줄은 있어도 값이 비면 커트라인 없음");
+  await sql`update assess.cutoffs set math = 80, sci = 50 where assessment_id = ${n1}`;
+  const [keep] = await sql`update assess.cutoffs set assessment_id = ${tm[3]} where assessment_id = ${n1} returning id`;
+  eq(await cutOf(), [true, [], false, []], "커트라인 줄이 아예 없음");
+  await sql`update assess.cutoffs set assessment_id = ${n1} where id = ${keep.id}`;
+
   // 11월 총평 저장(k 0) · 기간을 바꿔도 손으로 고친 총평은 그대로
   ok200(await W("ne", "reportTextSave", { term_id: I.t, student_id: I.가, k: 0, body: "가상 11월 총평" }));
   v = ok200(await W("owner", "reportPeriodSave", { term_id: I.t, from: v.periods.map((p: J) => ({ no: p.no, ver: p.ver })), periods: [P[0], { no: 1, name: "가을 1차", ids: [tm[0], tm[1], tm[2]] }] }));
