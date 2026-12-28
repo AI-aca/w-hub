@@ -353,8 +353,7 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   const id = M.id, ws = app.ws; // 붙여넣은 때의 시험: 앞 저장을 기다리는 사이 옮겨도 넘친 줄이 옮긴 시험에 들어가지 않게 끝까지 이것으로 보낸다(틀114)
   await mySaves(() => UI.pend);
   if (M.id !== id) return; // 기다리는 사이 다른 시험으로 옮김
-  const s = M.sheet;
-  if (!s) return;
+  const s = M.sheet; if (!s) return;
   const fields = table === "item" ? ["no", "area", "max"] : ["name", "math", "sci"];
   const rows: { id?: number | null }[] = table === "item" ? s.items[sb] : s.cutoffs;
   const cells: { table: string; row_id: number; field: string; value: unknown; from: unknown }[] = [], extra: Record<string, string>[] = [], over: string[] = []; // over = 표 오른쪽 밖이라 넣을 칸이 없는 글
