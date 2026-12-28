@@ -75,9 +75,9 @@ let cid = 0, ta = 0, tb = 0;
 const ids = new Map<string, string>();
 async function clean() {
   await sql`delete from class.courses where workspace_id = 'weiz' and name = ${COURSE}`;
+  await sql`delete from assess.assessments where workspace_id = 'weiz' and school_year = 2099`;
   await sql`delete from people.students where created_by = 'test:class_import'`;
   await sql`delete from org.staff where workspace_id = 'weiz' and name in ('강사가온', '강사없음')`;
-  await sql`delete from assess.assessments where workspace_id = 'weiz' and school_year = 2099`;
   await sql`delete from core.migration_runs where detail->>'job' = 'class_import'`;
 }
 /** 실제와 같은 틀: 반 이름은 P · Q 에서 W1반 · W2반으로 바뀌어 있고, 주마다 반 × 과목 한 칸 */
@@ -109,6 +109,20 @@ const look = async (x: Uint8Array | null, plan: PlanFile | null, o: Partial<type
 const n = async (t: string, where = "true") => Number((await sql.unsafe(`select count(*) as n from class.${t} where ${where}`))[0].n);
 const recs = async () => (await sql`select st.name, j.name as subject, s.week_label, r.hw, r.act_g, r.att, r.updated_by from class.records r join class.sessions s on s.id = r.session_id
   join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id join class.subjects j on j.id = c.subject_id join people.students st on st.id = r.student_id where s.term_id = ${ta}`) as J[];
+/** 두 모의고사에 모든 학생의 점수: 수학 70/100 · 과학 84/120 */
+async function seedScores() {
+  for (const a of await sql`select id::int as id from assess.assessments where workspace_id = 'weiz' and kind = 'mock' and school_year = 2099`) {
+    const item: number[] = [];
+    for (const [k, [key, name, area, max]] of ([["math", "수학", "대수", 100], ["sci", "과학", "물리", 120]] as const).entries()) {
+      const [q] = await sql`insert into assess.sections (assessment_id, key, name, sort) values (${a.id}, ${key}, ${name}, ${k}) returning id::int as id`;
+      item.push((await sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${a.id}, ${q.id}, '1', ${area}, ${max}, ${k}) returning id::int as id`)[0].id);
+    }
+    for (const s of new Set(ids.values())) {
+      const [t] = await sql`insert into assess.attempts (assessment_id, student_id) values (${a.id}, ${s}) returning id::int as id`;
+      await sql`insert into assess.item_scores (attempt_id, item_id, score, updated_by) values (${t.id}, ${item[0]}, 70, ''), (${t.id}, ${item[1]}, 84, '')`;
+    }
+  }
+}
 /** 넣을 것이 모두 0 인가 */
 const nothing = (r: J) => Object.values(r.counts as Record<string, Record<string, number>>).every((c) => !c["넣음"] && !c["빈칸 채움"]);
 const T = (name: string, fn: () => Promise<void>) => Deno.test({ name, sanitizeResources: false, sanitizeOps: false, fn });
@@ -244,6 +258,14 @@ T("규칙 넣기(옵션) · 못 이음 두 쪽 · 대조: 엑셀 종합점수 = 
   deepStrictEqual(defaultRuleDiff(), [], "새 사이트 기본 규칙 = 지금 사이트 식");
   strictEqual(defaultRuleDiff({ weights: { mock: 40, test: 20, hw: 10, att: 5, book: 5, beh: 5, act: 5 }, note_penalty: 2, cat_weights: { 수학: 60, 과학: 40 } }).length, 1);
   ok(!JSON.stringify([p, c]).match(/가상|나라|다라/), "결과 글에 이름이 없음");
+  // 모의고사: 모의고사 메뉴의 시험을 잇기만 해도 그 점수가 모의 몫으로 들어와 엑셀 종합점수와 견줄 수 있다(수학 70/100 → 84 · 과학 84/120 → 56, 합 140 ÷ 2 = 70)
+  await seedScores();
+  const E = toExtract([...S.rows, ...mocksOpt("1:2099-1:2026-11-07,2:2099-2:2026-11-21,3:2099-9:2026-12-05").map((m) => ({ t: "mock", term: "record", ...m })), EXCEL_RULE]);
+  deepStrictEqual((await preview(job, URL, E, opts) as J)["모의고사 잇기"], { "고른 시험": ["2099학년도 1차 → 1회", "2099학년도 2차 → 2회", "2099학년도 9차 → 3회"], "잇는 시험": 1, "이미 이어짐": 1, "다르게 이어져 있어 그대로 둠": 0, "찾지 못함": 1 });
+  await load(job, URL, E, { apply: true, runBy: "test", opts });
+  const m = await check(URL, E, opts, S.totals) as J;
+  deepStrictEqual([m["이은 모의고사"], m["항목마다"].모의], [{ 시험: 2, 점수_있는_시험: 2 }, { 같음: 33, 다름: 0 }]);
+  deepStrictEqual(m["과목 종합점수(학생 × 과목)"], { 견준_줄: 33, 같음: 31, 다름: 2, 못_이은_학생의_줄: 3 }, "잇고 나면 손으로 친 두 줄만 다름");
   // 다시 넣어도 0줄 · 되돌리면 규칙도 빠짐 · 규칙 줄이 이미 있으면 넣지 않음
   ok(nothing((await load(job, URL, D, { apply: true, runBy: "test", opts }) as J).report));
   await undo(job, URL, true);

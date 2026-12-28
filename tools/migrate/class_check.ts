@@ -1,7 +1,7 @@
 // 실전특강 기록 넣기의 대조(읽기만): 엑셀 과목 종합점수 ↔ 서버가 지금 DB 로 셈한 과목 종합점수를 학생 × 과목으로 견준다. class_import.ts 의 check 가 부른다.
 //   셈은 화면과 같은 서버 함수(termPre · evalOf)를 그대로 쓴다. 트랜잭션은 자료를 읽기 전에 읽기 전용으로 바꾸고 끝나면 되돌린다.
 //   결과는 개수 · 반 · 과목 · 칸 이름뿐이다(학생 이름 · 점수 없음).
-//   모의고사는 이 도구가 넣지 않으므로 두 가지로 견준다: '지금 그대로' 와 '모의 몫만 엑셀 값으로 바꾼 것'.
+//   모의고사 점수는 이 도구가 넣지 않는다(모의고사 메뉴 것을 --record-mocks 로 잇기만). 그래서 두 가지로 견준다: '지금 그대로'(이은 시험의 점수까지) 와 '모의 몫만 엑셀 값으로 바꾼 것'.
 import { evalOf, termPre } from "../../supabase/functions/api/areas/weekly/dashboard.ts";
 import { type Comp, RULES_DEF } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
@@ -52,6 +52,7 @@ export async function check(target: Target, data: ExtractResult, opts: Record<st
       "과목 종합점수(학생 × 과목)": { 견준_줄: lines, 같음: same, 다름: lines - same, 못_이은_학생의_줄: none },
       "모의 몫만 엑셀 값으로 바꾸면": { 같음: sameMock, 다름: lines - sameMock, 다른_까닭: why, 다른_반_과목: by },
       "항목마다": part,
+      "이은 모의고사": { 시험: P.world.rounds.length, 점수_있는_시험: P.world.rounds.filter((x) => x.has).length },
       "평가 규칙 줄": { 과정: own.course, 이_학기: own.term, 셈_방식: [r.mock_mode, r.act_mode, r.test_mode].join(" · ") },
       "새 사이트 기본 규칙 ↔ 지금 사이트 식": defaultRuleDiff().length ? defaultRuleDiff() : "같음",
     };

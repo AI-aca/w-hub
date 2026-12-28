@@ -150,7 +150,11 @@ export const matchPlan = `with ${CLS} select jsonb_build_object('course', (selec
 export const namesPlan = `with ${CLS} select jsonb_build_object('엑셀에만', (select coalesce(jsonb_agg(jsonb_build_object('이름', nm, '반', cls, '센터', cen, '까닭', why) order by cls, nm), '[]'::jsonb) from (select distinct nm, cls, cen, why from who where sid is null) q),
   '사이트에만', (select coalesce(jsonb_agg(jsonb_build_object('이름', en.nm, '반', k.name, '센터', en.cen) order by k.name, en.nm), '[]'::jsonb) from en left join class.classes k on k.id = en.class_id where not exists (select 1 from who where who.sid = en.id))) as p`;
 
-const plan = `with ${CLS} select jsonb_build_object('blocked', ${BLOCK}, 'match', ${MATCH}) || ${summary("cls")} as p`;
+/** 학기에 잇는 모의고사: 고른 기준(학년도 · 차수)과 수 — 0 도 적는다 */
+const MOCKS = String.raw`(select case when count(*) = 0 then '{}'::jsonb else jsonb_build_object('모의고사 잇기', jsonb_build_object('고른 시험', jsonb_agg((x->>'school_year') || '학년도 ' || (x->>'round') || '차 → ' || (x->>'no') || '회' order by x->>'term', (x->>'no')::int),
+  '잇는 시험', count(*) filter (where act = 'new'), '이미 이어짐', count(*) filter (where act = 'same'), '다르게 이어져 있어 그대로 둠', count(*) filter (where act = 'keep'), '찾지 못함', count(*) filter (where act = 'skip'))) end from cls where t = 'mock')`;
+
+const plan = `with ${CLS} select jsonb_build_object('blocked', ${BLOCK}, 'match', ${MATCH}) || ${summary("cls")} || ${MOCKS} as p`;
 
 /** 이 도구가 만든 회차 · 요일 틀의 빈 강사 칸(강사가 나중에 생겼을 때 채움) */
 const load = String.raw`
