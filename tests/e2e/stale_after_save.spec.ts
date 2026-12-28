@@ -47,6 +47,7 @@ test("준비: 가상 학교 · 학생 · 모의고사 · 기출 문항", async (
   const t = (await call(request, "mockGet", { id: S.mock })).takers[0];
   await call(request, "mockCell", { id: S.mock, attempt_id: t.id, item_id: S.item, value: 28, from: null });
   S.paper = (await call(request, "anaEnsure", { school_id: S.school, school_year: YEAR, subject: "수학", grade: 2, semester: 1, period: "중간" })).id;
+  await call(request, "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: ["상", "중", "하"] });
   for (const n of [1, 2]) await call(request, "anaRowAdd", { id: S.paper, values: { no: String(n), content: `가상 문항 ${n}`, difficulty: "하" }, client_key: `sa-${n}` });
 });
 
