@@ -31,6 +31,7 @@ import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
 import { noPic } from "./nopic";
 import { askChip, askNote } from "./owner";
+import { josa } from "../../shared/core/josa";
 
 interface Card { key: string; range: string; title: string; quote: string[]; max?: number; desc?: string; score?: number }
 interface Hist { id: number; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; created_at: string; by_name: string; text: string; ai?: boolean; owner_ask?: boolean }
@@ -213,7 +214,7 @@ async function save(app: App, id: string): Promise<void> {
     const seen = B.data?.list[0]?.id ?? 0, now = await api<Resp>("admForeignGet", { student_id: id });
     const top = now.list[0];
     if (gone()) { toast("다른 학생으로 옮겨 앞 학생의 점수는 저장하지 않았습니다.", "bad"); return; }
-    if ((top?.id ?? 0) !== seen && !(await ask("다른 점수 기록이 있습니다", `이 화면을 연 뒤 ${top?.by_name || "다른 분"}이(가) 새로 점수를 넣었습니다(${top?.text ?? ""}). 내 입력으로 새 점수를 저장할까요? [취소]를 누르면 내 입력은 칸에 그대로 남습니다.`, "내 입력으로 저장"))) {
+    if ((top?.id ?? 0) !== seen && !(await ask("다른 점수 기록이 있습니다", `이 화면을 연 뒤 ${josa(top?.by_name || "다른 분", "이")} 새로 점수를 넣었습니다(${top?.text ?? ""}). 내 입력으로 새 점수를 저장할까요? [취소]를 누르면 내 입력은 칸에 그대로 남습니다.`, "내 입력으로 저장"))) {
       if (!gone()) B.st = "";
       return;
     }

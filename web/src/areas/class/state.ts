@@ -22,7 +22,8 @@ export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; c
 export interface Ev { id: number; on_date: string; title: string; status: "todo" | "done"; note: string; important: boolean; ver: number }
 /** 학기 자료(서버 classTerm). events = 달력 특별 일정 */
 export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[]; events?: Ev[];
-  /** 과정에 같은 이름이 둘 이상인 학생의 구별 글(학생 번호 → '(학교)' · '(2)', 서버 lib/same_name.ts) */ same?: Record<string, string> }
+  /** 과정에 같은 이름이 둘 이상인 학생의 구별 글(학생 번호 → '(학교)' · '(2)', 서버 lib/same_name.ts) */ same?: Record<string, string>;
+  /** 학생 번호 → 학교 이름(표의 '학교' 칸, 서버 lib/school_names.ts) */ schools?: Record<string, string> }
 export interface Enr {
   student_id: string; class_id: number | null; scores: Record<string, number | null>; note: string; status: "active" | "paused" | "left"; ver: number;
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
@@ -38,7 +39,7 @@ export const S = {
   // 읽기 실패: 알림만 띄우면 본문이 '불러오는 중…'에 남는다 — 그 자리에 까닭 + [다시 시도](failHere)를 그리도록 남긴다(#161, 누름 점검 중간 결과)
   termErr: "", rosterErr: "",
   /** 같은 이름 구별 글(TermData.same — 명부를 받을 때도 새로) */
-  same: {} as Record<string, string>,
+  same: {} as Record<string, string>, schools: {} as Record<string, string>,
   busy: false,
 };
 
@@ -56,7 +57,7 @@ export const atName = (at: At): string => {
 };
 
 export function reset(ws: string): void {
-  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, termErr: "", rosterErr: "", same: {} });
+  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, termErr: "", rosterErr: "", same: {}, schools: {} });
 }
 
 export async function loadMeta(app: App): Promise<void> {
@@ -86,6 +87,7 @@ export async function loadTerm(app: App, termId: number): Promise<void> {
 export function setTerm(d: TermData): void {
   S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [] };
   if (d.same) S.same = d.same;
+  if (d.schools) S.schools = d.schools;
   termDirty.n++;
 }
 /** 학기 자료(시간표 회차 · 칸 · 진도 주차)가 바뀐 횟수 — 그 자료로 만든 다른 화면 자료(주간 기록의 주 · 반 · 과목 목록)가 다시 받게 한다.
@@ -97,8 +99,8 @@ export const dupTag = (id: string): string => S.same[id] ?? "";
 /** 같은 이름의 학생을 가를 수 있게 한 이름. 실전특강 화면의 학생 이름은 이것으로 쓴다(학부모께 가는 종이는 이름만) */
 export const dupName = (x: { student_id: string; name: string }): string => tagName(S.same, x.student_id, x.name);
 
-export interface Rosters { rows: Enr[]; same?: Record<string, string> }
-export function setRoster(d: Rosters): void { S.roster = d.rows; if (d.same) S.same = d.same; }
+export interface Rosters { rows: Enr[]; same?: Record<string, string>; schools?: Record<string, string> }
+export function setRoster(d: Rosters): void { S.roster = d.rows; if (d.same) S.same = d.same; if (d.schools) S.schools = d.schools; }
 /** 볼 권한이 있고 그 영역이 이 작업공간에서 열려 있는가(관리 › 영역 열기·닫기 — 내신 shell/naesin.ts · 위 메뉴 shell/layout.ts 와 같게, 원장도) */
 export const areaOn = (app: App, area: string, need: "viewer" | "editor" | "admin" = "viewer"): boolean =>
   can(app, area, need) && app.me.areas.some((a) => a.workspace_id === app.ws && a.area === area && a.ready);

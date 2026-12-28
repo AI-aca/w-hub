@@ -20,6 +20,7 @@ import { toBadCell, whyNote } from "../../shared/ui/kept_text";
 import { type App, wsName } from "../../shell/app";
 import { closedWhy, monthWhy } from "./period";
 import { addDays, type Counts, type DayResp } from "./state";
+import { josa } from "../../shared/core/josa";
 
 export interface Base { id: number; day: string; regular: number; special: number; separate: number; total: number; memo: string; ver: number; updated_at: string; updated_by_name: string; first: boolean }
 export interface Closed { month: string; closed_at: string; closed_by_name: string }
@@ -122,7 +123,7 @@ function send(app: App, ws: string, what: string, key: string, fn: (d: SetupResp
       else failed.set(key, { msg: `${what}: ${errMsg(e)}`, again });
       settle("");
       const off = app.ws !== ws; // 다른 작업공간으로 옮긴 뒤: 어느 화면의 것인지, 쓴 값이 어디 남아 있는지
-      toast(`${off ? `[${wsName(app, ws)} 일일보고 설정] ` : ""}${rejected ? errMsg(e) : `${what}을(를) 저장하지 못했습니다. ${off ? "쓴 값은 그 화면에 남아 있습니다. 돌아가" : "연결을 확인하고"} 머리의 ‘저장 안 됨’을 누르세요.`}`, "bad", { keep: off });
+      toast(`${off ? `[${wsName(app, ws)} 일일보고 설정] ` : ""}${rejected ? errMsg(e) : `${josa(what, "을")} 저장하지 못했습니다. ${off ? "쓴 값은 그 화면에 남아 있습니다. 돌아가" : "연결을 확인하고"} 머리의 ‘저장 안 됨’을 누르세요.`}`, "bad", { keep: off });
       return rejected ? "rejected" : "failed";
     } finally { pend--; app.redraw(); }
   };
@@ -132,7 +133,7 @@ function send(app: App, ws: string, what: string, key: string, fn: (d: SetupResp
 }
 
 /** 옮긴 뒤에 온 실패 · 겹침: 지금 화면에는 그 칸이 없으므로 어느 작업공간의 무엇인지 알린다 */
-const away = (app: App, ws: string, what: string, why: string) => toast(`[${wsName(app, ws)} 일일보고 설정] ${what}을(를) 저장하지 못했습니다: ${why} 그 작업공간에서 확인한 뒤 다시 고쳐 주세요.`, "bad", { keep: true });
+const away = (app: App, ws: string, what: string, why: string) => toast(`[${wsName(app, ws)} 일일보고 설정] ${josa(what, "을")} 저장하지 못했습니다: ${why} 그 작업공간에서 확인한 뒤 다시 고쳐 주세요.`, "bad", { keep: true });
 const TAKEN = "그사이 다른 분이 먼저 바꿨습니다.";
 
 const showSet = (k: SetKey, v: unknown): string => k === "diag_fee" ? `${Number(v).toLocaleString()}원` : k === "expense_methods" ? (v as string[]).join(" · ") : String(v || "(비어 있음)");

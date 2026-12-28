@@ -20,11 +20,12 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { AREA, checksOf, curKey, jobOpen, keyBody, layoutOf, needState, newJob, newReadJob, OPEN_RUN, pagesOf, pdfGapsOf, runById, runOf, type RunRow } from "../../lib/exam_ai_run.ts";
 import { beginOrient, beginRead, type Claim, claimStep, judgeRun, startStep } from "../../lib/exam_ai_job.ts";
 import { runStuck } from "../../lib/exam_ai_stuck.ts";
+import { josa } from "../../lib/josa.ts";
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
 const int = (v: unknown, lo: number, hi: number, what: string): number => {
   const n = Number(v);
-  if (typeof v === "boolean" || v === "" || v == null || !Number.isInteger(n) || n < lo || n > hi) fail(`${what}이(가) 올바르지 않습니다.`);
+  if (typeof v === "boolean" || v === "" || v == null || !Number.isInteger(n) || n < lo || n > hi) fail(`${josa(what, "이")} 올바르지 않습니다.`);
   return n;
 };
 /** 30분 넘게 올리는 중으로 멈춘 분석을 정리할 때 남기는 글 — 같은 시험을 다른 분이 새로 시작하거나 다시 확인할 때 정리되므로 그 사실을 함께 알린다(검수 Rv286 좋은 7) */
@@ -280,7 +281,7 @@ export default [
         const c = await judgeRun(tx, ws, r);
         // 시험지에서 읽었던 칸(쪽마다 다름 포함)을 비워 '확인 못 함'으로 만들면 고른 값으로 넘어간다 — 시험지 정보 우선을 비켜 가지 않게 막는다(검수 Rv304 중간 2)
         const blank = before ? Object.entries(c.fields).filter(([k, x]) => x.state === "unknown" && before[k as keyof typeof before]?.state !== "unknown").map(([k]) => META_KO[k as keyof typeof META_KO]) : [];
-        if (blank.length) fail(`시험지에서 읽은 ${blank.join("·")}을(를) 비울 수 없습니다. 시험지에 인쇄된 값을 적어 주세요.`, 409, "meta_blank");
+        if (blank.length) fail(`시험지에서 읽은 ${josa(blank.join("·"), "을")} 비울 수 없습니다. 시험지에 인쇄된 값을 적어 주세요.`, 409, "meta_blank");
         await log(tx, me.email, "문항 분석 AI 시험 정보 다시 판정", { run_id: r.id, mismatch: c.mismatch }, ws, AREA);
         if (c.mismatch) return { run_id: r.id, mismatch: true, meta_check: c, claim: null };
         if (r.mode === "hwpx") return { run_id: r.id, mismatch: false, meta_check: c, claim: null };
@@ -292,7 +293,7 @@ export default [
       if (!check?.mismatch) fail("바꿀 시험 정보가 없습니다.", 409, "bad_state");
       if (check!.blocked) {
         const split = Object.entries(check!.fields).filter(([, x]) => x.reason === "split").map(([k]) => META_KO[k as keyof typeof META_KO]);
-        if (split.length) fail(`시험지의 ${split.join("·")}이(가) 쪽마다 다르게 읽혀 어느 값인지 정하지 못했습니다. 원문의 시험 정보를 시험지에 인쇄된 값으로 고친 뒤 다시 판정해 주세요.`, 409, "meta_split");
+        if (split.length) fail(`시험지의 ${josa(split.join("·"), "이")} 쪽마다 다르게 읽혀 어느 값인지 정하지 못했습니다. 원문의 시험 정보를 시험지에 인쇄된 값으로 고친 뒤 다시 판정해 주세요.`, 409, "meta_split");
         fail(`시험지의 학교(${check!.fields.school.text || "읽은 이름"})가 학교 명부에 없습니다. 잘못 읽었으면 원문의 시험 정보를 고친 뒤 다시 판정하고, 맞으면 원장님이 학교를 명부에 넣은 뒤 다시 판정해 주세요.`, 409, "not_in_roster");
       }
       const k = await paperKey(tx, ws, access!, sheetKey(curKey(r), check!), true);

@@ -5,7 +5,7 @@ import { actionName, actionNames, AI_CALL, areaDetail, areaNamed, log } from "..
 import { defineAction } from "../../lib/registry.ts";
 import { schoolCenter, usableCenter } from "../../lib/centers.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
-import { email as cleanEmail, fail, sha256, str, strIn } from "../../lib/util.ts";
+import { email as cleanEmail, eun, fail, sha256, str, strIn } from "../../lib/util.ts";
 import { boolOpt, centerStamp, escLike, optPosInt, posInt, schoolStamp, sortInt, staffStamp, stampOpt, strOpt, termsOpt, uuidIn, ymdOpt } from "../../lib/admin_check.ts";
 import { phoneIn } from "../../lib/contact.ts";
 import { idsNamed, namesIn } from "../../lib/log_names.ts";
@@ -234,7 +234,7 @@ export default [
       } catch (e) {
         // 0021: 이름·옛 이름(aliases)이 다른 센터와 겹치면 centers_alias_clash, 옛 이름이 30개를 넘으면 centers_aliases_check
         const c = (e as { constraint_name?: string; detail?: string }).constraint_name;
-        if (c === "centers_alias_clash") fail(`'${name}' 은(는) 다른 센터(${(e as { detail?: string }).detail ?? ""})의 이름이나 옛 이름으로 쓰이고 있습니다. 한 글자는 한 센터만 가리켜야 합니다.`);
+        if (c === "centers_alias_clash") fail(`${eun(`'${name}'`)} 다른 센터(${(e as { detail?: string }).detail ?? ""})의 이름이나 옛 이름으로 쓰이고 있습니다. 한 글자는 한 센터만 가리켜야 합니다.`);
         if (c === "centers_aliases_check") fail("이 센터의 옛 이름이 너무 많습니다(30개까지). 관리자에게 옛 이름 정리를 요청하세요.");
         dup(e, "같은 이름의 센터가 이미 있습니다.");
       }

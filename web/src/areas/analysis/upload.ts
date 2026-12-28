@@ -12,6 +12,7 @@ import type { App } from "../../shell/app";
 import { A, codesOf, keyStr, loadList, loadMarks, schoolOf } from "./state";
 import { anyList } from "./offlist";
 import { applySheetRes, E, ensurePaper, onPaper, openEditor, paperHere, type PaperRow, type SheetQ } from "./editor";
+import { josa } from "../../shared/core/josa";
 
 // key = 미리 보기를 만든 시험(keyStr). 시험을 바꾸면 앞 시험의 미리 보기는 버린다 — 앞 시험 문항이 새 시험에 저장되지 않게(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
 export const UP = { open: false, name: "", info: "", err: "", plan: null as Extracted | null, key: "" };
@@ -55,7 +56,7 @@ const skipText = (x: SkipRow): string => `${x.sheet} ${x.row}줄 — ${x.why}`;
 function oddOf(p: Extracted): string[] {
   const qs = toQuestions(E.layout, p.qs);
   return [...offList(E.layout, E.level, A.year, A.grade, qs, (k) => codesOf(k, A.subject, E.level), anyList).map((x) => `${p.rows[x.i]}줄 ${FIELD_LABEL[x.field]} ‘${x.value}’`),
-    ...p.qs.flatMap((o, i) => (o.difficulty && qs[i].difficulty !== o.difficulty ? [`${p.rows[i]}줄 난이도 ‘${o.difficulty}’ → ‘${qs[i].difficulty}’(으)로 바꿔 넣음`] : []))];
+    ...p.qs.flatMap((o, i) => (o.difficulty && qs[i].difficulty !== o.difficulty ? [`${p.rows[i]}줄 난이도 ‘${o.difficulty}’ → ${josa(`‘${qs[i].difficulty}’`, "으로")} 바꿔 넣음`] : []))];
 }
 /** 다섯 개까지 보이고 나머지는 접어 둔다 */
 const some = (a: string[]): TemplateResult => html`${a.slice(0, 5).map((t) => html`<div>${t}</div>`)}${a.length > 5 ? html`<details><summary>나머지 ${a.length - 5}개</summary>${a.slice(5).map((t) => html`<div>${t}</div>`)}</details>` : nothing}`;

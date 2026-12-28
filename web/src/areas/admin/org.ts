@@ -10,6 +10,7 @@ import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { BAD, changedBox, fieldMsg, type FormErr, formErr, showChanged, showErr, topMsg } from "./form";
+import { josa } from "../../shared/core/josa";
 import "./admin.css";
 
 // stamp: 목록을 받은 때의 지문(서버 orgList). 저장할 때 돌려보내 그사이 다른 창이 바꿨으면 서버가 409 conflict 로 거절한다(SV2).
@@ -109,7 +110,7 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
     const list: (OrgCenter | OrgSchool | OrgStaff)[] = S.org?.[LIST[kind]] ?? [];
     const fresh = cur ? list.find((x) => x.id === cur.id) : null;
     close();
-    if (cur && !fresh) { toast(`이 ${KO[kind]}은(는) 그사이 삭제되었습니다. 명부를 다시 불러왔습니다.`, "bad"); return; }
+    if (cur && !fresh) { toast(`이 ${josa(KO[kind], "은")} 그사이 삭제되었습니다. 명부를 다시 불러왔습니다.`, "bad"); return; }
     if (fresh) editOrg(app, kind, fresh);
   };
   // 연 때의 값: 고친 채 [취소]·Esc·바깥 누르기로 닫으면 한 번 묻는다(공용 창 dirty)

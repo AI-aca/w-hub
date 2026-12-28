@@ -2,6 +2,7 @@
 // 원본 내신 사이트 index.html(2385805)의 문항 분석 계산을 그대로 옮긴 것. 원본 함수는 tests/server/wnaesin/paper_original.js 에 손대지 않고 떼어 두었고,
 // tests/e2e/paper_compare.spec.ts 가 무작위 자료로 둘을 비교한다(차이 0). 대조표 번호: 53번 §3 C-14~C-20·C-25·C-26, §3-1.
 // 이 파일은 아무것도 가져오지 않는다(서버·화면·시험 어디서나 그대로 돌아가게).
+import { josa } from "./josa.ts";
 
 export const QF = ["no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note"] as const;
 export type QField = typeof QF[number];
@@ -152,16 +153,16 @@ export function extractExam(sheets: Sheet[], c: ExamCtx): Extracted {
     if (o.school && c.schoolName && o.school !== c.schoolName) return `다른 학교(${o.school})`;
     if (o.grade) {
       const g = parseGrade(o.grade);
-      if (!g) return `학년 ‘${o.grade}’을(를) 읽지 못함`;
+      if (!g) return `학년 ${josa(`‘${o.grade}’`, "을")} 읽지 못함`;
       if (g.grade !== c.grade || (g.level && c.level && g.level !== c.level)) return `다른 학년(${o.grade})`;
     }
     if (o.term) {
       const t = normTerm(o.term);
-      if (t !== c.period) return t ? `다른 시험(${o.term})` : `중간/기말 ‘${o.term}’을(를) 읽지 못함`;
+      if (t !== c.period) return t ? `다른 시험(${o.term})` : `중간/기말 ${josa(`‘${o.term}’`, "을")} 읽지 못함`;
     }
     if (o.semtext) {
       const p = parseSem(o.semtext);
-      if (p ? p.semester !== c.sem || p.year !== c.year : !new RegExp(`${c.sem}\\s*학기`).test(o.semtext)) return p || /[12]\s*학기/.test(o.semtext) ? `다른 학기(${o.semtext})` : `학기 ‘${o.semtext}’을(를) 읽지 못함`;
+      if (p ? p.semester !== c.sem || p.year !== c.year : !new RegExp(`${c.sem}\\s*학기`).test(o.semtext)) return p || /[12]\s*학기/.test(o.semtext) ? `다른 학기(${o.semtext})` : `학기 ${josa(`‘${o.semtext}’`, "을")} 읽지 못함`;
     }
     return "";
   };

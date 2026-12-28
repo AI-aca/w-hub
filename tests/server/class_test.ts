@@ -346,6 +346,11 @@ Deno.test({ name: "수업: 같은 이름 구별 글 — 학교가 다르면 학�
   const want = { [st[0]]: "(가상갑중)", [st[1]]: "(가상을중)" };
   eq((await W(ed, "rosterAdd", { course_id: ids.course, student_ids: st })).json.same, want);
   eq((await W(vw, "classTerm", { term_id: ids.term })).json.same, want);
+  // 표의 '학교' 칸: 학기 자료와 명부가 같은 학교를 보냄 · 학교가 빈 학생은 싣지 않음
+  const bare = (await W(owner, "studentSave", { name: "가상학교빈", school_name: "" })).json.id;
+  await W(ed, "rosterAdd", { course_id: ids.course, student_ids: [bare] });
+  for (const x of [(await W(vw, "classTerm", { term_id: ids.term })).json.schools, (await W(vw, "rosterList", { course_id: ids.course })).json.schools]) eq([x[st[0]], x[st[1]], bare in x], ["가상갑중", "가상을중", false]);
+  await sql`delete from class.enrollments where student_id = ${bare}::uuid`;
   // 이름 · 학교 · 센터가 모두 같은 둘(명부 번호 0 · 1): 과정에 둘째만 있어도 (2) · 엑셀 백업과 바뀐 내역도 같은 글 · 첫째가 그만둬도 번호 그대로
   for (const name_no of [0, 1]) st.push((await W(owner, "studentSave", { name: "가상쌍둥", school_name: "가상갑중", name_no })).json.id);
   eq((await W(ed, "rosterAdd", { course_id: ids.course, student_ids: [st[3]] })).json.same, { ...want, [st[3]]: "(2)" });

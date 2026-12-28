@@ -21,6 +21,7 @@ import { classCond, condRow } from "./cond";
 import { classLogButton } from "./log";
 import { className, S, staffName, subjName } from "./state";
 import { AREA, firstCol, gridKey, type Item, itemsOf, loadGrid, loadSheet, loadStatus, nowWeek, type Pick, refresh, RQ, sheetKey, status, type Status, statusKey, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, type Wk } from "./week_state";
+import { weekOrder } from "./kid_name";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
 import { nowView } from "./week_now";
 
@@ -79,16 +80,16 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   if (view === "item") {
     if (W.gkey !== gridKey(cls, sub, x as Item)) void loadGrid(app, cls, sub, x as Item);
     const g = W.gkey === gridKey(cls, sub, x as Item) ? W.grid : null;
-    return shell(W.gerr ? retryCard(W.gerr, () => loadGrid(app, cls, sub, x as Item)) : !g ? html`<div class="loading">불러오는 중…</div>` : itemView(app, g, p),
+    return shell(W.gerr ? retryCard(W.gerr, () => loadGrid(app, cls, sub, x as Item)) : !g ? html`<div class="loading">불러오는 중…</div>` : itemView(app, { ...g, rows: weekOrder(g.rows) }, p),
       { cond, actions: logBtn(app, null, cls) });
   }
   const [wk, sid] = weekSid(x);
   if (W.key !== sheetKey(cls, sub, wk, sid)) void loadSheet(app, cls, sub, wk, false, sid);
   const sh = W.key === sheetKey(cls, sub, wk, sid) ? W.sheet : null;
   const ed = !!sh?.can_edit;
-  return shell(W.err ? retryCard(W.err, () => loadSheet(app, cls, sub, wk, false, sid)) : !sh ? html`<div class="loading">불러오는 중…</div>` : nowView(app, sh, p),
+  return shell(W.err ? retryCard(W.err, () => loadSheet(app, cls, sub, wk, false, sid)) : !sh ? html`<div class="loading">불러오는 중…</div>` : nowView(app, { ...sh, rows: weekOrder(sh.rows) }, p),
     { cond,
-      actions: html`${ed && sh?.cell && sh.rows.length ? html`<button class="btn" @click=${() => pasteDialog(app, sh, cls)}>엑셀에서 붙여넣기</button>` : nothing}${logBtn(app, sh?.cell?.session_id ?? null, cls)}` });
+      actions: html`${ed && sh?.cell && sh.rows.length ? html`<button class="btn" @click=${() => pasteDialog(app, { ...sh, rows: weekOrder(sh.rows) }, cls)}>엑셀에서 붙여넣기</button>` : nothing}${logBtn(app, sh?.cell?.session_id ?? null, cls)}` });
 }
 
 /** 엑셀 백업(관리 권한만, 옛 입력 현황 화면에서 옮김 — 결정 4): 서버가 시트 자료를 주면 브라우저에서 .xlsx 로 만들어 내려받는다(연락처는 안 들어감). */

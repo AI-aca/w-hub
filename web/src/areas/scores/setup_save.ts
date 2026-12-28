@@ -16,6 +16,7 @@ import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { askCell } from "../../shared/ui/conflict";
 import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
+import { josa } from "../../shared/core/josa";
 
 export const SD = drafts();
 /** 서버가 받지 않은 글(시험 이름 · 메모 · 영역 이름 · 커트라인 이름) */
@@ -174,25 +175,24 @@ function scored(sb?: Subj, i?: number): number {
 const shownVal = (v: unknown) => (txt(v) === "" ? "빈칸" : txt(v));
 /** 저장하면 이미 넣은 점수의 계산 값(환산 · 석차 · 백분위 · 영역 점수 · 커트라인 비교)이 바뀌는 칸인가 → 확인 창 글. 걸리는 학생이 0 이면 null */
 export function recalcWhy(kind: Kind, row: number, field: string, before: unknown, raw: string): { title: string; msg: string } | null {
-  const s = M.sheet;
-  if (!s) return null;
+  const s = M.sheet; if (!s) return null;
   const ch = `${shownVal(before)} → ${shownVal(toValue(kind, field, raw))}`;
   if (kind === "exam" && field.startsWith("conv.")) {
     const n = scored();
-    return n ? { title: "환산 비율 바꾸기", msg: `${EXAM_KO[field]}을 ${ch}(으)로 바꾸면 이 시험에 이미 점수가 들어간 학생 ${n}명의 환산 점수와 석차 · 백분위가 새 비율로 다시 계산됩니다(종합성적 · 순위별 정리 · 성적표 · 두 시험 합계 · 성적 추이). 넣은 점수는 그대로입니다. 바꿀까요?` } : null;
+    return n ? { title: "환산 비율 바꾸기", msg: `${EXAM_KO[field]}을 ${josa(ch, "으로")} 바꾸면 이 시험에 이미 점수가 들어간 학생 ${n}명의 환산 점수와 석차 · 백분위가 새 비율로 다시 계산됩니다(종합성적 · 순위별 정리 · 성적표 · 두 시험 합계 · 성적 추이). 넣은 점수는 그대로입니다. 바꿀까요?` } : null;
   }
   if (kind === "exam" && field.startsWith("areas.")) {
     const n = scored();
-    return n ? { title: "영역 바꾸기", msg: `${EXAM_KO[field]}을 ${ch}(으)로 바꾸면 이미 점수가 들어간 학생 ${n}명의 영역 점수 · 영역 석차가 다시 계산됩니다. 목록에서 빠진 영역의 문항은 과목 합계 · 환산에서도 빠집니다. 바꿀까요?` } : null;
+    return n ? { title: "영역 바꾸기", msg: `${EXAM_KO[field]}을 ${josa(ch, "으로")} 바꾸면 이미 점수가 들어간 학생 ${n}명의 영역 점수 · 영역 석차가 다시 계산됩니다. 목록에서 빠진 영역의 문항은 과목 합계 · 환산에서도 빠집니다. 바꿀까요?` } : null;
   }
   if (kind === "item" && field === "area") {
     const f = itemOf(row), n = f ? scored(f.sb, f.i) : 0;
-    return n && f ? { title: "문항 영역 바꾸기", msg: `${SUBJ_KO[f.sb]} ${f.item.no}번 문항의 영역을 ${ch}(으)로 바꾸면 이 문항에 점수가 있는 학생 ${n}명의 영역 점수 · 영역 석차가 다시 계산됩니다. 바꿀까요?` } : null;
+    return n && f ? { title: "문항 영역 바꾸기", msg: `${SUBJ_KO[f.sb]} ${f.item.no}번 문항의 영역을 ${josa(ch, "으로")} 바꾸면 이 문항에 점수가 있는 학생 ${n}명의 영역 점수 · 영역 석차가 다시 계산됩니다. 바꿀까요?` } : null;
   }
   // 커트라인: 값이 있던 칸을 바꾸거나 비울 때만(처음 넣는 칸은 새 기준이 생길 뿐 바뀌는 값이 없음)
   if (kind === "cutoff" && (field === "math" || field === "sci") && txt(before) !== "") {
     const c = s.cutoffs.find((x) => x.id === row), n = scored();
-    return n && c ? { title: "커트라인 바꾸기", msg: `'${c.name}' 커트라인의 ${FIELD_KO[field]}을 ${ch}(으)로 바꾸면 이 시험에 점수가 들어간 학생 ${n}명 기준의 이 커트라인 백분위와, 두 시험 합계 · 성적표에 보이는 커트라인 넘은 학생 수가 바뀝니다. 바꿀까요?` } : null;
+    return n && c ? { title: "커트라인 바꾸기", msg: `'${c.name}' 커트라인의 ${FIELD_KO[field]}을 ${josa(ch, "으로")} 바꾸면 이 시험에 점수가 들어간 학생 ${n}명 기준의 이 커트라인 백분위와, 두 시험 합계 · 성적표에 보이는 커트라인 넘은 학생 수가 바뀝니다. 바꿀까요?` } : null;
   }
   return null;
 }
@@ -293,7 +293,7 @@ export async function delCutoff(app: App, c: Cutoff): Promise<void> {
       const old = was;
       was = text(now);
       await loadSheet(app, M.id, true);
-      if (!(await ask("커트라인 삭제", `그사이 다른 분이 ${old} 줄을 ${was}(으)로 고쳤습니다. 이 줄을 삭제할까요?`, "삭제"))) return;
+      if (!(await ask("커트라인 삭제", `그사이 다른 분이 ${old} 줄을 ${josa(was, "으로")} 고쳤습니다. 이 줄을 삭제할까요?`, "삭제"))) return;
     }
   });
 }

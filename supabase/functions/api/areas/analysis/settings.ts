@@ -9,6 +9,7 @@ import { CODE_KINDS, type CodeKind, PAPER_LIMIT, type Question, statsOf } from "
 import { baseIn, lockKey, moved, type PaperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import { writePaper } from "./papers.ts";
+import { josa } from "../../lib/josa.ts";
 
 const AREA = "analysis";
 const LEVELS = ["중", "고"];
@@ -140,7 +141,7 @@ export default [
       const blocked: { at: number; by: string; saved_at: string | null }[] = [];
       for (const [i, raw] of groups.entries()) {
         const name = names[i], s = known.get(name)!;
-        if (s.level !== "중" && s.level !== "고") fail(`${name} 은(는) 중·고등학교가 아닙니다.`);
+        if (s.level !== "중" && s.level !== "고") fail(`${josa(name, "은")} 중·고등학교가 아닙니다.`);
         const grade = Number(raw.grade);
         if (![1, 2, 3].includes(grade)) fail("학년은 1~3 입니다.");
         const k: PaperKey = { school_id: s.id, school: name, center_id: cid, level: s.level as "중" | "고", year: yearIn(raw.year), subject: subj.name, layout: subj.layout,
