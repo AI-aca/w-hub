@@ -70,7 +70,7 @@ async function tmDo(app: App, action: "termMockSave" | "termMockDelete", body: R
     weeklyDirty.n++;
     toast(done, "ok");
     R.pick = 0;
-  } catch (e) { toast(errMsg(e), "bad"); } finally { R.tmBusy = false; PR.term = 0; await loadTm(app); }
+  } catch (e) { toast(errMsg(e), "bad"); } finally { R.tmBusy = false; await Promise.all([loadTm(app), loadPeriods(app)]); }
 }
 
 /** 과정의 기준을 받는다. 받기 전·못 받았을 때 앞 과정의 고치는 칸(form)이 남아 새 과정으로 저장되지 않게 둘 다 비운다(#161 두 번째 확인 검수 중간 1).
@@ -118,8 +118,8 @@ function scopeCard(app: App, ad: boolean): TemplateResult {
       if (edited() && !(await ask("고친 것 버리기", "저장하지 않은 고친 값이 있습니다. 버리고 옮길까요?", "버리고 옮기기"))) { el.value = String(was); return; }
       clearSaveState("rules"); const p = reloadRules(app, to), back = () => document.querySelector<HTMLElement>('.main select[aria-label="기준을 쓸 곳"]')?.focus(); // 다시 그려져도 커서는 고른 칸으로
       back(); await p; if (R.at === to && (document.activeElement === document.body || !document.activeElement)) back();
-    }}><option value="0" ?selected=${R.at === 0}>과정 공통(따로 정하지 않은 학기)</option>
-      ${terms.map((t) => html`<option value=${String(t.id)} ?selected=${R.at === t.id}>${t.name} · ${own.includes(t.id) ? "따로 정함" : "과정 공통 따름"}</option>`)}</select></label>
+    }}><option value="0" .selected=${live(R.at === 0)}>과정 공통(따로 정하지 않은 학기)</option>
+      ${terms.map((t) => html`<option value=${String(t.id)} .selected=${live(R.at === t.id)}>${t.name} · ${own.includes(t.id) ? "따로 정함" : "과정 공통 따름"}</option>`)}</select></label>
     ${ad && has ? html`<button class="btn" ?disabled=${R.saving} @click=${() => void clearTermRules(app)}>과정 공통으로 되돌리기</button>` : nothing}
     <p class="note" style="margin:0;flex:1 1 100%" data-testid="rules-at-why">${R.at === 0
       ? own.length ? `따로 정한 학기(${own.map(termName).filter(Boolean).join(" · ")})는 아래 기준을 바꿔도 그대로입니다.` : "모든 학기가 아래 기준을 씁니다. 학기를 고르면 그 학기만의 기준을 정할 수 있습니다."
@@ -247,7 +247,7 @@ export function rulesMain(app: App): TemplateResult {
 /** 셈 방식(짜임 글 4-8): 과정 공통 또는 학기마다 고른다. 맨 위 것이 기본(구성 정리 방식, 항목 186), 셋을 모두 아래 것으로 두면 엑셀 기록표 방식(빈 항목 0점). 위 [저장]으로 다른 기준과 한 번에 적용 */
 function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
   const sel = (k: "mock_mode" | "act_mode" | "test_mode", label: string, opts: [string, string][]) => html`<label style=${COL}><span style="white-space:nowrap">${label}</span><select class="sel" style="width:100%;max-width:none" ?disabled=${!ad} aria-label=${label}
-    @change=${(e: Event) => { f[k] = (e.target as HTMLSelectElement).value; app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${f[k] === v}>${l}</option>`)}</select></label>`;
+    @change=${(e: Event) => { f[k] = (e.target as HTMLSelectElement).value; app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} .selected=${live(f[k] === v)}>${l}</option>`)}</select></label>`;
   return html`<div class="card"><div class="ch"><b>셈 방식</b><span class="note">${R.at ? "이 학기만" : "과정 공통"}</span></div><div class="cb rl">
     ${sel("mock_mode", `${EV} 몫`, [["subject", "과목마다(그 과목 원점수 ÷ 만점)"], ["avg", "회 환산 평균(모든 과목 같은 값)"]])}
     ${sel("act_mode", actWord(f), [["count", `발표 1회 +${f.points?.act ?? PT_DEF.act}점(100까지)`], ["grade", "등급 평균"]])}
@@ -279,7 +279,7 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
             if (r.has && !(await ask("석차 기준 바꾸기", `${r.no}회(${r.name})의 석차 기준을 '${ko(r.rank_basis)}' → '${ko(v)}'(으)로 바꾸면 이 학기 평가 · 리포트에서 이 회의 석차 · 백분위가 다시 계산됩니다. 모의고사 점수는 그대로입니다. 바꿀까요?`, "바꾸기"))) { el.value = r.rank_basis; return; }
             await tmDo(app, "termMockSave", { id: r.id, ver: r.ver, assessment_id: r.assessment_id, on_date: r.own_date ?? "", rank_basis: v }, "석차 기준을 바꿨습니다.");
           }}>
-          <option value="course" ?selected=${r.rank_basis === "course"}>특강 수강생</option><option value="all" ?selected=${r.rank_basis === "all"}>응시자 전체</option></select>`
+          <option value="course" .selected=${live(r.rank_basis === "course")}>특강 수강생</option><option value="all" .selected=${live(r.rank_basis === "all")}>응시자 전체</option></select>`
           : r.rank_basis === "all" ? "응시자 전체" : "특강 수강생"}</td>
         <td>${r.has ? "있음" : html`<span class="note">아직 없음</span>`}</td>
         ${ad ? html`<td><button class="btn sm" ?disabled=${R.tmBusy} @click=${async () => {
@@ -289,7 +289,7 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
       : html`<div class="empty">이 학기에 이은 모의고사가 없습니다.${ad ? " 아래에서 모의고사를 골라 이으세요." : ""}</div>`}
     ${ad ? html`<div class="rl" style="margin-top:var(--sp-3)">
       <label><span style="white-space:nowrap">이을 모의고사</span><select class="sel" aria-label="이을 모의고사" ?disabled=${R.tmBusy} @change=${(e: Event) => { R.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
-        <option value="0" ?selected=${!pick}>고르세요</option>${opts.map((m) => html`<option value=${String(m.id)} ?selected=${m.id === R.pick}>${mlabel(m.school_year, m.round, m.title)}${m.date ? ` (${dlabel(m.date)})` : " (날짜 없음)"} · 응시 ${m.takers}명</option>`)}</select></label>
+        <option value="0" .selected=${live(!pick)}>고르세요</option>${opts.map((m) => html`<option value=${String(m.id)} .selected=${live(m.id === R.pick)}>${mlabel(m.school_year, m.round, m.title)}${m.date ? ` (${dlabel(m.date)})` : " (날짜 없음)"} · 응시 ${m.takers}명</option>`)}</select></label>
       ${pick ? html`<span data-testid="tm-date" style="align-self:center">시험 날 ${pick.date ? html`<b>${dlabel(pick.date)}</b>` : html`<b>없음</b> <span class="note bad">${can(app, "scores_mock", "editor") ? html`<a href=${href(app.ws, "mock", String(pick.id), "settings")}>모의고사 설정</a>에서 시행일을 먼저 넣어 주세요` : "시행일을 넣어 달라고 관리자에게 요청하세요"}</span>`}</span>` : nothing}
       <button class="btn" ?disabled=${!pick || R.tmBusy || needDate}
         @click=${async () => {

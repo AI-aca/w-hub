@@ -95,7 +95,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
       <label class="fld full"><span>모범답안</span><textarea ${grow()} maxlength="10000" .value=${live(f.model_answer)} @input=${(e: Event) => { f.model_answer = (e.target as HTMLTextAreaElement).value; }}></textarea></label>`}
     ${aiPanel(app, paperId, f, ai, help?.ai ?? null, redraw)}
     ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}${moreNote(kept)}
-  </div>${sidePanel(side, paperId, f, redraw)}</div></div><div class="df">
+  </div>${sidePanel(app, side, paperId, f, redraw)}</div></div><div class="df">
     ${q ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => {
       if (await ask("문항 삭제", `${q.no}번 문항을 삭제할까요? 뒤 문항의 번호가 하나씩 당겨집니다. 문항 관리 머리의 ‘되살리기’에서 같은 자리로 되돌릴 수 있습니다.`, "삭제")) await send(redraw, close, "bankQuestionDelete", { ...at }, "문항을 삭제했습니다.");
     }}>삭제</button>` : nothing}

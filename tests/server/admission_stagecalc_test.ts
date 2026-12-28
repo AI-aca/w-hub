@@ -27,11 +27,13 @@ const jwks = serveJwks(JWKS_PORT);
 
 // 가짜 AI: 영역 1·2·3·관문 지시문마다 근거를 넷으로 나눠 돌려준다(합치면 HAND). 조언은 지어낸 문장
 const keys = Object.keys(HAND), part = (i: number) => Object.fromEntries(keys.filter((_, k) => k % 4 === i).map((k) => [k, (HAND as Record<string, unknown>)[k]]));
+let HOOK: ((text: string, body: J) => Response | null) | null = null;
 const real = globalThis.fetch;
 globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   const url = String(u);
   if (!url.startsWith("https://generativelanguage.googleapis.com/")) return real(u, init);
   const body = JSON.parse(String(init?.body)), text = (body.contents[0].parts as { text?: string }[]).map((p) => p.text ?? "").join("");
+  if (HOOK) { const r = HOOK(text, body); if (r) return r; }
   const kind = text.match(/<<(A1|A2|A3|GATE)>>/)?.[1] ?? (text.startsWith("ADVICE") ? "advice" : "?");
   const out = kind === "advice"
     ? JSON.stringify({ summary: "가상 요약", itemAdvice: [], plan: [{ id: 1, what: "가상 할 일", how: "가상 방법" }], finalChecks: ["가상 점검"], penaltyWarnings: ["가상 주의"] })
@@ -134,6 +136,54 @@ for (const st of STAGES) {
 Deno.test({ name: "손 계산 · 서버 값 표 출력", ...opts, fn: () => {
   console.log(["[반영 학기별 점수]", "| 반영 학기 | 손 계산(영역 1·2·3 = 총점) | 결과 요약 | 학부모용 총점 | 선생님용 총점 | 관리자용 총점 | 점수 근거 카드 영역 합 |", "|---|---|---|---|---|---|---|", ...rows].join("\n"));
   eq(rows.length, 4);
+}});
+
+Deno.test({ name: "되살린 채점(옛 과학고 원본): 환각 금지 규칙 · 최대 출력 · 안전 필터 끔 · 안 된 영역만 다시 · 고른 학기 뒤 기록 빼기 · 영역별 총평 · 산정 근거", ...opts, fn: async () => {
+  for (const [k, v] of [["guard", "<<GUARD>> 가상 규칙"], ["sci_report", "<<REPORT>> 가상 총평 지시"]]) await sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', ${k}, 1, ${v})`;
+  const seen: { k: string; text: string; body: J }[] = [], say = (o: unknown) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: typeof o === "string" ? o : JSON.stringify(o) }] } }] }));
+  const got = { ...HAND, totalAwardsExtracted: ["가상상 하나", "가상상 둘", "가상상 뒤"], mathGrades: ["2-1학기 A", "2-2학기 A"], sciGrades: ["2-2학기 A"],
+    allGrades: [{ term: "1-2", subject: "국어", grade: "A" }, { term: "2-1", subject: "수학", grade: "A" }, { term: "2-2", subject: "수학", grade: "A" }, { term: "2-2", subject: "과학", grade: "A" }] } as J;
+  HOOK = (text, body) => {
+    const k = text.match(/<<(A1|A2|A3|GATE|REPORT)>>/)?.[1] ?? "advice", nth = seen.filter((x) => x.k === k).length;
+    seen.push({ k, text, body });
+    if (k === "advice") return null;
+    if (k === "REPORT") return nth ? say({ overallReport: "학업역량 영역에서는 가상 감점입니다. (+3점) [종합 총평] 가상 결론입니다." }) : new Response("{}", { status: 500 });
+    if (k === "A2" && !nth) return say("{ 깨진 답");
+    return say(k === "A1" ? { ...got, itemTerms: { totalAwardsExtracted: ["1-1", "2-1", "2-2"] } } : k === "GATE" ? { allGrades: got.allGrades } : {});
+  };
+  const run = async (st: Stage) => { const j = await waitJob(ok200(await W("ad", "admDiagStart", { record_file_id: S[st], redo: true })).job_id); eq([j.status, j.message], ["done", "진단을 마쳤습니다."], JSON.stringify(j)); return j.result.diagnosis_id as number; };
+  const id = await run("B");
+  eq(["A1", "A2", "A3", "GATE", "REPORT", "advice"].map((k) => seen.filter((x) => x.k === k).length), [1, 2, 1, 1, 2, 1], "안 된 영역(A2)과 총평만 한 번 더");
+  for (const x of seen.filter((y) => y.k !== "advice")) {
+    eq([x.body.generationConfig.maxOutputTokens, x.body.generationConfig.temperature, x.body.safetySettings.length, x.body.safetySettings[0].threshold], [65536, 0, 4, "BLOCK_NONE"], x.k);
+    eq(x.text.includes("<<GUARD>>"), /^A/.test(x.k), `규칙은 영역 1·2·3 에만: ${x.k}`);
+  }
+  ok(seen.find((x) => x.k === "A1")!.text.indexOf("공통 지시문") < seen.find((x) => x.k === "A1")!.text.indexOf("<<GUARD>>"), "공통 지시문 뒤");
+  const rep = seen.find((x) => x.k === "REPORT")!.text;
+  ok(rep.startsWith("공통 지시문") && rep.includes("가상상 둘") && !rep.includes("가상상 뒤") && !rep.includes("itemTerms") && !rep.includes("allGrades") && !rep.includes("가상 생기부 글자"), "총평에는 고른 학기 안의 근거만 · 생기부 글은 보내지 않음");
+  const [d] = await sql`select total::float8 as total, missing_terms, extracted_json->'totalAwardsExtracted' as a, scores_json->'items' as items from admission.diagnoses where id = ${id}`;
+  eq([(d.items as J[]).find((i) => i.no === 5)!.current, d.a.length, d.missing_terms], [4, 3, true], "수상 둘만 셈 · 뽑은 것은 그대로 저장");
+  for (const mode of ["parent", "teacher", "admin"]) {
+    const r = ok200(await W(mode === "admin" ? "ad" : "vw", "admReport", { diagnosis_id: id, mode })), c = r.report.basis[4];
+    eq([r.diagnosis.no_terms, r.report.basis.length, c.quote, "score" in c, "desc" in c], [["2-1 과학"], 30, ["가상상 하나", "가상상 둘"], mode === "admin", mode === "admin"], mode);
+    ok(c.range === "수상경력 표 전체 (1, 2, 3학년 총 3개 학년)" && r.report.overall.includes("[종합 총평]"), mode);
+    eq(r.report.overall.includes("(+3점)"), mode === "admin", "학부모용 · 선생님용 총평에는 점수 표시 없음");
+  }
+  const b = ok200(await W("vw", "admSciBasis", { student_id: S.sid, diagnosis_id: id })).basis;
+  ok(b.report.includes("영역별 총평") && b.cards[4].range && !("score" in b.cards[4]) && b.missing.length === 1 && b.missing[0].startsWith("적힌 학기를 알 수 없는 기록"), JSON.stringify(b.missing));
+  ok(!seen.find((x) => x.k === "A1")!.text.includes("쓰였습니다") && seen.find((x) => x.k === "A3")!.text.includes("attendanceByYear"), "학기 표시를 청함");
+  seen.length = 0; await run("ALL");
+  ok(!seen.find((x) => x.k === "A1")!.text.includes("itemTerms"), "3-1까지는 거를 것이 없어 표시를 청하지 않음");
+  // 총평이 두 번 다 안 되어도 진단 · 조언은 남고 까닭을 알린다
+  const before = HOOK; HOOK = (t, x) => (t.includes("<<REPORT>>") ? new Response("{}", { status: 500 }) : before!(t, x));
+  const j = await waitJob(ok200(await W("ad", "admDiagStart", { record_file_id: S.C, redo: true })).job_id);
+  ok(j.status === "done" && j.message.includes("영역별 총평은 만들지 못했습니다"), j.message);
+  // 조언 다시 만들기로 총평을 채운다
+  HOOK = before; seen.length = 0; seen.push({ k: "REPORT", text: "", body: {} });
+  const k = await waitJob(ok200(await W("ad", "admAdviceRedo", { diagnosis_id: j.result.diagnosis_id })).job_id);
+  const [z] = await sql`select report_md from admission.diagnoses where id = ${j.result.diagnosis_id}`;
+  ok(k.status === "done" && String(z.report_md).includes("[종합 총평]"), k.message);
+  HOOK = null;
 }});
 
 Deno.test({ name: "정리: 이 파일이 만든 진단·생기부 줄·지시문·키 지우기 · 영역 다시 끄기 · 연결 닫기", ...opts, fn: async () => {

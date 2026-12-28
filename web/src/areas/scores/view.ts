@@ -27,6 +27,7 @@ import { rankMain, totalMain } from "./results";
 import { settingsMain } from "./settings";
 import { clearSetupQueue, setupSave } from "./setup_save";
 import { openMockLog } from "./log";
+import { openRestore } from "./restore";
 import { reportActions, reportCond, reportMain, reportPrimary } from "./report";
 import { trendCond, trendMain, trendTabs } from "./trend";
 import { manageMain } from "./manage";
@@ -122,7 +123,7 @@ export function mockView(app: App): View {
       chips: html`${tab === "settings" ? html`<span class="chip info" data-testid="setup-exam">${ex.school_year}학년도 ${ex.round}차 · ${ex.title}</span>` : nothing}${examChips && date ? html`<span class="chip">시행 ${ymd(date)}</span>` : nothing}${examChips && !inTotal ? html`<span class="chip warn">모의 종합 반영 안 함</span>` : nothing}
         ${examChips && M.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${M.viewers.join(", ")}</span>` : nothing}`,
       primary: tab === "manage" ? makeBtn(app) : tab === "report" && s ? reportPrimary(app, s) : undefined,
-      actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" ? makeBtn(app, "btn") ?? nothing : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? centerBtn(app, id) : nothing}`,
+      actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" ? makeBtn(app, "btn") ?? nothing : nothing}${tab === "input" && s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openRestore(app)}>점수 되돌리기</button>` : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? centerBtn(app, id) : nothing}`,
       save: tab === "input" && s ? mockSave(app) : tab === "settings" && s ? setupSave(app) : undefined,
       cond, tabs: tt?.tabs, tab: tt?.on, tabEnd: tab === "total" && M.pair && s ? pairCond(app, s) : undefined,
     })}${tab !== "manage" && tab !== "trend" ? convBanner(s?.exam) : nothing}${body}`,

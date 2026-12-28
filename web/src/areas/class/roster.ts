@@ -28,7 +28,7 @@ import { classCond } from "./cond";
 import { BOX_SEL } from "./week_state";
 import { SEL_FIT } from "./syllabus";
 import { cellSave, classLogButton, heldInv, heldRaw, saveOnce, saveView, sendingCell } from "./log";
-import { stuSees } from "../../shell/studentreg";
+import { type RegStudent, studentReg, stuSees } from "../../shell/studentreg";
 import { openMoveDialog } from "../../shell/classmove";
 
 const ST_KO: Record<string, string> = { active: "수강 중", paused: "휴회", left: "그만둠" };
@@ -114,7 +114,7 @@ export function pasteNames(text: string): { name: string; no: number | null }[] 
 }
 
 /** 학생 추가 창: 찾기(이름 · 학교) + 이름 붙여넣기(여러 줄 → 명부에서 이름마다 차례로 찾아 한 명이면 체크 · 둘 이상이면 고르게 · 없으면 '없음').
- *  서버는 그대로(rosterCandidates 를 이름마다 하나씩 차례로 — 한꺼번에 쏟지 않음, 총괄 12-23). 새 학생은 만들지 않는다 */
+ *  서버는 그대로(rosterCandidates 를 이름마다 하나씩 차례로 — 한꺼번에 쏟지 않음, 총괄 12-23). 명부에 없는 학생은 [학생 등록] 창으로 만들고, 만든 학생은 골라진 채 목록에 보인다 */
 function addDialog(app: App): void {
   const st = { q: "", rows: [] as Cand[], pick: new Set<string>(), busy: false,
     paste: "", finding: false, done: 0, total: 0, miss: [] as string[], dup: [] as { name: string; n: number }[], dupIds: new Set<string>(), found: 0 };
@@ -145,9 +145,15 @@ function addDialog(app: App): void {
     } catch (e) { toast(errMsg(e), "bad"); }
     st.finding = false; redraw();
   };
+  const made = (L: RegStudent[]) => {
+    for (const x of L) st.pick.add(x.id);
+    st.rows = [...L, ...st.rows.filter((r) => !L.some((x) => x.id === r.id))];
+    d.redraw();
+  };
+  const reg = () => studentReg.open?.(app, { via: "class", done: (_n, _s, L) => made(L) });
   const d = openDialog("학생 넣기", (close, redraw) => html`<div class="db">
     <div class="bar"><input class="sel" type="search" placeholder="이름·학교" aria-label="학생 검색" .value=${st.q} @input=${(e: Event) => { st.q = (e.target as HTMLInputElement).value; }}
-      @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void search(redraw); }}><button class="btn" ?disabled=${st.finding} @click=${() => search(redraw)}>검색</button></div>
+      @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void search(redraw); }}><button class="btn" ?disabled=${st.finding} @click=${() => search(redraw)}>검색</button><button class="btn" ?disabled=${st.finding} @click=${reg}>명부에 새 학생 등록</button></div>
     <label class="fld"><span>이름 붙여넣기 — 한 줄에 한 명(엑셀 이름 열 그대로 · 같은 이름은 '이름 (2)')</span>
       <textarea ${grow()} rows="3" style="width:100%" aria-label="이름 붙여넣기" .value=${live(st.paste)} @input=${(e: Event) => { st.paste = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea></label>
     <div class="bar"><button class="btn" ?disabled=${!st.paste.trim() || st.finding} @click=${() => findPasted(redraw)}>${st.finding ? `찾는 중 ${st.done} / ${st.total}` : "명부에서 찾아 고르기"}</button>
@@ -156,7 +162,7 @@ function addDialog(app: App): void {
     ${st.miss.length && !st.finding ? html`<p class="note bad" data-testid="paste-miss" style="margin:4px 0">없음(명부에 없거나 이미 이 과정에 있음): ${st.miss.join(", ")}</p>` : nothing}
     <div style="max-height:320px;overflow:auto">${st.rows.length ? st.rows.map((r) => html`<label class="item"><input type="checkbox" .checked=${st.pick.has(r.id)}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.pick.add(r.id); else st.pick.delete(r.id); redraw(); }}>
-      ${r.name}${r.name_no ? ` (${r.name_no})` : ""}${st.dupIds.has(r.id) ? html` <span class="chip warn">같은 이름</span>` : nothing}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 ${can(app, "students", "editor") ? html`<a href=${href(app.ws, "students", "new", "many")}>학생 여러 명 등록</a>(엑셀 붙여넣기)에서` : "학생 메뉴에서"} 먼저 등록하세요.</div>`}</div>
+      ${r.name}${r.name_no ? ` (${r.name_no})` : ""}${st.dupIds.has(r.id) ? html` <span class="chip warn">같은 이름</span>` : nothing}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 위 [명부에 새 학생 등록]으로 넣으세요.</div>`}</div>
   </div><div class="df"><span class="note">${st.pick.size}명 고름</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${!st.pick.size || st.busy || st.finding} @click=${async () => {
       st.busy = true; redraw();
@@ -207,10 +213,10 @@ export function rosterMain(app: App): TemplateResult {
     lead: rosterViews(app, "now"),
     summary: [V.cls === "all" ? "모든 반" : V.cls === "none" ? "미배정" : className(Number(V.cls)), V.center ? cn(V.center) : "", V.q ? `'${V.q}' 검색` : "", V.showLeft ? "그만둔 학생 포함" : ""].filter(Boolean).join(" · "),
     body: html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => set({ cls: (e.target as HTMLSelectElement).value })}>
-      <option value="all" ?selected=${V.cls === "all"}>전체</option>${cls0.map((c) => html`<option value=${String(c.id)} ?selected=${V.cls === String(c.id)}>${c.name}</option>`)}
-      <option value="none" ?selected=${V.cls === "none"}>미배정</option></select>`, "반")}
+      <option value="all" .selected=${live(V.cls === "all")}>전체</option>${cls0.map((c) => html`<option value=${String(c.id)} .selected=${live(V.cls === String(c.id))}>${c.name}</option>`)}
+      <option value="none" .selected=${live(V.cls === "none")}>미배정</option></select>`, "반")}
       ${cens.length > 1 ? cf(html`<select class="sel" aria-label="센터" @change=${(e: Event) => set({ center: Number((e.target as HTMLSelectElement).value) })}>
-      <option value="0" ?selected=${!V.center}>전체</option>${cens.map((id) => html`<option value=${String(id)} ?selected=${V.center === id}>${cn(id) || "센터 없음"}</option>`)}</select>`, "센터") : nothing}
+      <option value="0" .selected=${live(!V.center)}>전체</option>${cens.map((id) => html`<option value=${String(id)} .selected=${live(V.center === id)}>${cn(id) || "센터 없음"}</option>`)}</select>`, "센터") : nothing}
       ${cf(html`<input class="sel" style="width:200px" type="search" placeholder="이름·학교" aria-label="명단에서 검색" .value=${live(V.q)} @input=${(e: Event) => set({ q: (e.target as HTMLInputElement).value })}>`, "검색")}
       ${cf(html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${V.showLeft} @change=${(e: Event) => set({ showLeft: (e.target as HTMLInputElement).checked })}>그만둔 학생도 보기</label>`)}`,
   });

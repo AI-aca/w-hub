@@ -18,6 +18,7 @@ import { studentSheet } from "../../shell/studentreg";
 import { centerName, type Detail, label } from "./state";
 import { tabLine, type TabKey } from "./tabline";
 import { trackChips } from "./tracks";
+import { foreignChips } from "./foreign_reg";
 
 /** 탭 이름(학생 화면 탭과 같은 말) */
 const LABEL: Record<TabKey, string> = { info: "학생 정보", mock: "모의고사", naesin: "내신", diag: "온라인 진단", class: "실전특강", record: "생기부", essay: "자소서", interview: "면접", apply: "지원·합격" };
@@ -50,7 +51,7 @@ async function openSummary(app: App, id: string, to: string, at: string): Promis
   // 학생 화면과 같은 규칙: 위 띠에 없는 메뉴·볼 수 없는 묶음(summary null)의 탭은 빼고, 기록이 없으면 흐리게
   const rows = ORDER.filter((k) => k !== "info" && menus.has(STU_TAB_MENU[k])).map((k) => ({ k, t: tabLine(app, d.summary, k) })).filter((x) => !x.t.hidden);
   openSheet(label(s), () => html`<div class="db stu-sum" data-testid="stu-sheet">
-      <div class="stu-sum-chips">${trackChips({ tracks: d.tracks?.list ?? s.tracks, status: s.status }, true)}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}</div>
+      <div class="stu-sum-chips">${d.adm_regs ? foreignChips(d.adm_regs) : trackChips({ tracks: d.tracks?.list ?? s.tracks, status: s.status }, true)}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}</div>
       ${rows.length ? html`<dl class="stu-sum-tabs" aria-label="일마다 지금 상태">${rows.map(({ k, t }) => html`<div class=${t.dim ? "dim" : ""}>
         <dt><a href=${stuTabHref(app.ws, s.id, k)}>${LABEL[k]}</a></dt><dd>${t.line || "—"}</dd></div>`)}</dl>` : nothing}
     </div>

@@ -2,12 +2,14 @@
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
+import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
 import { testPort } from "../local/ports.mjs";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8096);
-Deno.env.set("SUPABASE_DB_URL", Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres");
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
 Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
 Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
@@ -15,6 +17,7 @@ Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
 const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
@@ -57,6 +60,17 @@ Deno.test({ name: "수업: 시간표 요약 → 주차 일괄 생성 → 상세 
   d = (await W(ed, "slotSave", { term_id: ids.term, weekday: 0, start_t: "15:00", end_t: "18:00", cells })).json;
   eq(d.slots.map((s: J) => s.weekday), [6, 0], "토 다음 일");
   eq((await W(ed, "slotSave", { term_id: ids.term, weekday: 6, start_t: "25:00", cells })).status, 400, "시간 형식");
+  // 끝 시각이 시작보다 이르거나 같으면 막음(시간대 · 회차 · 이미 뒤바뀐 시간대에서 회차 만들기). 휴강은 시각을 보지 않음
+  for (const end_t of ["18:00", "19:00"]) {
+    const x = await W(ed, "slotSave", { term_id: ids.term, weekday: 5, start_t: "19:00", end_t, cells });
+    eq([x.status, x.json.code], [400, "bad_order"], `시간대 19:00~${end_t}`);
+    const y = await W(ed, "sessionSave", { term_id: ids.term, on_date: "2026-08-21", start_t: "19:00", end_t, cells });
+    eq([y.status, y.json.code], [400, "bad_order"], `회차 19:00~${end_t}`);
+  }
+  await sql`update class.slots set start_t = '19:00', end_t = '18:00' where term_id = ${ids.term} and weekday = 0`;
+  eq((await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: "1주차", dates: { 6: "2026-08-22", 0: "2026-08-23" } })).json.code, "bad_order", "뒤바뀐 시간대는 회차로 퍼지지 않음");
+  eq((await sql`select count(*)::int as n from class.sessions where term_id = ${ids.term}`)[0].n, 0, "하나도 만들지 않음");
+  await sql`update class.slots set start_t = '15:00', end_t = '18:00' where term_id = ${ids.term} and weekday = 0`;
   eq((await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: "1주차", dates: { 6: "2026-08-22" } })).status, 400, "요일 날짜 모두 필요");
   eq((await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: "1주차", dates: { 6: "2026-08-23", 0: "2026-08-23" } })).status, 400, "요일 불일치");
   const r = (await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: "1주차", dates: { 6: "2026-08-22", 0: "2026-08-23" } })).json;
@@ -205,6 +219,50 @@ Deno.test({ name: "수업: 주차 이름 바꾸기 — '같이 바꾸기'면 같
   d = (await W(ed, "sessionSave", body(sat3, "", true))).json;
   const sat4 = d.sessions.find((s: J) => s.id === sat.id);
   eq((await W(ed, "sessionSave", body(sat4, "셋째주", true))).json.renamed, 0, "빈 이름(날짜로 묶음)은 묶음이 아니라 다른 빈 이름 회차는 바꾸지 않음");
+}});
+
+Deno.test({ name: "수업: 주차 이름 고치기 — 진도에서 고치면 회차가, 회차에서 모두 고치면 진도 주차가 따라가 점수 · 진도 글이 안 떨어짐", ...opts, fn: async () => {
+  const TT = ids.term;
+  const mk = async (on: string, label: string) => { const d = (await W(ed, "sessionSave", { term_id: TT, on_date: on, start_t: "06:00", end_t: "07:00", week_label: label, cells: [] })).json; return d.sessions.find((s: J) => s.on_date === on && s.start_t === "06:00"); };
+  const get = async () => (await W(ed, "classTerm", { term_id: TT })).json;
+  const wk = (d: J, label: string) => d.weeks.filter((w: J) => w.label === label).map((w: J) => [w.id, w.category]);
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1, onnotice: () => {} });
+  const linked = async (id: number) => (await db`select week_id::int as w from class.sessions where id = ${id}`)[0].w;
+  const a = await mk("2026-10-05", "이름가"), b = await mk("2026-10-06", "이름가");
+  await W(ed, "weekSave", { term_id: TT, category: "과학", label: "이름가" });
+  let d = await get();
+  const [[mw], [sw]] = [d.weeks.filter((w: J) => w.label === "이름가" && w.category === "수학"), d.weeks.filter((w: J) => w.label === "이름가" && w.category === "과학")];
+  // 진도에서 고침 → 회차 둘 · 과학 주차도 같은 이름, 붙어 있는 주차는 그대로
+  let r = await W(ed, "weekSave", { term_id: TT, category: "수학", id: mw.id, label: "이름나" });
+  eq([r.status, r.json.renamed], [200, 2]);
+  d = await get();
+  eq([wk(d, "이름가"), wk(d, "이름나").sort()], [[], [[mw.id, "수학"], [sw.id, "과학"]].sort()]);
+  eq(d.sessions.filter((s: J) => [a.id, b.id].includes(s.id)).map((s: J) => [s.week_label, s.ver]), [["이름나", a.ver + 1], ["이름나", b.ver + 1]]);
+  eq([await linked(a.id), await linked(b.id)], [mw.id, mw.id]);
+  // 이미 있는 이름 · 빈 이름으로는 못 고침(두 주가 섞이거나 떨어짐) — 아무것도 안 바뀜
+  await W(ed, "weekSave", { term_id: TT, category: "수학", label: "이름다" });
+  for (const label of ["이름다", ""]) eq((await W(ed, "weekSave", { term_id: TT, category: "수학", id: mw.id, label })).status, 400);
+  eq(wk(await get(), "이름나").length, 2);
+  // 회차에서 '같이 바꾸기' → 새 주차를 만들지 않고 그 주차 이름만
+  const cur = async (id: number) => (await get()).sessions.find((s: J) => s.id === id);
+  const save = async (id: number, label: string, rename: boolean) => { const s = await cur(id); r = await W(ed, "sessionSave", { term_id: TT, id, ver: s.ver, on_date: s.on_date, start_t: s.start_t, end_t: s.end_t, week_label: label, rename_week: rename }); eq(r.status, 200, JSON.stringify(r.json)); };
+  await save(a.id, "이름라", true);
+  d = await get();
+  eq([wk(d, "이름나"), wk(d, "이름라").sort()], [[], [[mw.id, "수학"], [sw.id, "과학"]].sort()]);
+  eq([await linked(a.id), await linked(b.id)], [mw.id, mw.id]);
+  // '이 회차만' → 남은 회차가 있으니 옛 주차는 그대로, 새 이름은 새 주차
+  await save(a.id, "이름마", false);
+  d = await get();
+  eq([wk(d, "이름라").length, wk(d, "이름마").map((x: J) => x[1])], [2, ["수학"]]);
+  eq(await linked(b.id), mw.id);
+  // 이미 있는 주차로 옮김 → 옛 주차는 이름을 바꾸지 않고 남김
+  await save(b.id, "이름마", false);
+  d = await get();
+  eq([wk(d, "이름라").length, wk(d, "이름마").length, await linked(b.id) === await linked(a.id)], [2, 1, true]);
+  // 치움
+  await db.end();
+  for (const s of [a, b]) await W(ed, "sessionDelete", { term_id: TT, id: s.id });
+  for (const w of (await get()).weeks.filter((x: J) => x.label.startsWith("이름"))) await W(ed, "weekSave", { term_id: TT, category: w.category, id: w.id, remove: true });
 }});
 
 Deno.test({ name: "수업: 같은 주의 두 회차를 두 분이 동시에 '같이 바꾸기' — 교착(서버 오류) 없이 하나는 저장, 하나는 '먼저 고침'(20번)", ...opts, fn: async () => {
@@ -396,4 +454,4 @@ Deno.test({ name: "수업: 주차 일괄 생성 여러 주(1~20) — 한 주씩 
   eq([old.created, old.existed, old.skipped], [1, 1, []]);
 }});
 
-Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });
+Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

@@ -24,7 +24,7 @@ import { reportDialog, reportMain } from "./report";
 import { basisBody, basisMain } from "./basis"; import { askChip } from "./owner";
 import { recordDialog } from "./recdlg";
 import { bigView, closeTo, markOpen } from "./bigview";
-import { admRegOk, studentReg } from "../../shell/studentreg";
+import { newRegOk, studentReg } from "../../shell/studentreg";
 import { bulkForget, bulkMain } from "./bulk";
 import { openCiqTab, settingsMain } from "./settings";
 import { guideMain } from "./guide";
@@ -49,7 +49,7 @@ import { asgMain } from "./assignments";
 import { CLASSES, foTarget, isFo } from "./fowords";
 import { ciqViewDialog } from "./common_iq";
 import { isManage, noFile, waiting, WORK_KO } from "./work"; import { listAway, otherYears } from "./emptyyear";
-import { autoYear, defaultYear, openCount, saveYear } from "./yearpick";
+import { autoYear, defaultYear, firstYear, openCount, saveYear } from "./yearpick";
 import { onYearPick, yearScreen, yearSel } from "./yearsel";
 import { diagMainBtn, reupLink } from "./upload";
 import { aiWhy } from "./ailock";
@@ -64,10 +64,10 @@ export function admissionView(app: App): View {
   // 입시는 작업공간 A(영재학교·과학고)와 B(외고·국제고, 7단계)만 — 그 밖은 공용 안내(까닭 + 갈 곳, 화면_기준 5-4)
   if (app.ws !== "weiz" && app.ws !== "yonsei") return { main: deniedMain({ kind: "soon", msg: "이 작업공간에는 입시 화면이 없습니다.", go: { href: href(app.ws, "home"), label: "홈으로 가기" } }) };
   // 작업공간을 바꾸면 앞 작업공간 목록 요청은 버리고(번호 올림) 바로 새로 부른다
-  if (L.ws !== app.ws) Object.assign(L, { ws: app.ws, data: null, err: "", year: "", center: "", q: "", gate: "", stage: "", school: "", cls: "", work: "", loading: false, seq: L.seq + 1 });
+  if (L.ws !== app.ws) { forgetQ("admission"); Object.assign(L, { ws: app.ws, data: null, err: "", year: "", center: "", q: "", gate: "", stage: "", school: "", cls: "", work: "", loading: false, seq: L.seq + 1 }); } // 두 작업공간 주소의 조건 글이 같아도 다시 읽게
   if (!L.data && !L.loading && !L.err) void loadList(app);
-  // 첫 학년도 = 기억한 값 또는 지금 학년도(검수 Rv162 ⑤). 작업공간마다 한 번 — 끝낸 학생 보기로 다시 받아도 고른 값은 그대로
-  if (L.data && yearWs !== app.ws) { yearWs = app.ws; L.year = defaultYear(app, L.data.rows); }
+  // 첫 학년도 = 주소의 y, 없으면 기억한 값 또는 지금 학년도(검수 Rv162 ⑤). 작업공간마다 한 번 — 끝낸 학생 보기로 다시 받아도 고른 값은 그대로. 주소의 y 는 목록을 받기 전부터 쓴다(틀65)
+  firstYear(app, app.route.q.y);
   // 주소는 입시 네 메뉴(생기부·자소서·면접·지원·합격, shared/core/admroute.ts) — 이 화면 코드는 안쪽 꼴(예전 한 메뉴 시절의 세부 주소)로 고른다
   const p = isAdmMenu(app.route.menu) ? admInner(app.route.menu, app.route.parts) : app.route.parts;
   const sel = p[0] ?? "";
@@ -97,13 +97,14 @@ export function admissionView(app: App): View {
     return { side: admNav(app, sel, L.data && chipsInSide() ? sideChips(filtered(false), chipsOf(filtered(false)), setChip(app)) : undefined), main: listMain(app, listLabel(app, sel)) };
   }
   if (!sel) page0 = "";
+  // 작업공간 A 모의면접 일정의 학교 탭(?kind=)은 목록 조건이 아니라 이 화면 것 — 주소를 다시 적을 때 지우지 않는다(mock_iv.ts)
+  const pageQ: Record<string, string> = sel === "mock" && !isFo(app.ws) && app.route.q.kind ? { kind: app.route.q.kind } : {};
+  // 주소 조건은 화면을 그리기 전에 읽는다 — 아래 화면(모의면접 일정 · 공통과제)이 앞 학년도로 그려지면 쓴 글이 다음 그림에서 버려진다(틀65)
+  if (L.data) { applyQ(app, app.route.q); markQ("admission", { ...qOf(), ...pageQ }); }
   const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "exemplars" ? exemplarsMain(app) : sel === "cases" ? exCasesMain(app) : sel === "reclog" ? recLogMain(app) : sel === "mock" ? mockMain(app) : sel === "assign" ? asgMain(app) : sel === "materials" ? materialsMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;
   // 일괄·합격 사례·입학요강·기출·설정·사용 안내는 학생 거르기와 상관없어 왼쪽 칸을 두지 않는다(PR #55 검수 알림)
   // 자소서 편집창·뷰어도 왼쪽 칸 없이 넓게(다른 학생을 눌러 고친 글을 두고 떠나지 않게)
   const essay = !page && (p[1] === "essay" || p[1] === "interview");
-  // 작업공간 A 모의면접 일정의 학교 탭(?kind=)은 목록 조건이 아니라 이 화면 것 — 주소를 다시 적을 때 지우지 않는다(mock_iv.ts)
-  const pageQ: Record<string, string> = sel === "mock" && !isFo(app.ws) && app.route.q.kind ? { kind: app.route.q.kind } : {};
-  if (L.data) { applyQ(app, app.route.q); markQ("admission", { ...qOf(), ...pageQ }); }
   // 자소서·예상질문 주소의 등록 번호가 없거나 숫자가 아니면 서버를 부르지 않고 없는 화면 안내(NaN 이면 400 요청이 끝없이 되풀이됨 — 마지막 검수 낮음-3)
   //   진단 결과표(report)의 진단 번호·점수 근거(basis)의 결과 번호도 같다(basis 는 번호 없이 = 가장 최근). 모르는 세부 이름도 같은 안내(화면_기준 5-4)
   // 학생 번호 꼴이 틀린 주소(학생을 고르지 않음 · 잘못 적음 — 총괄 msg_632c4e36a0c8 (3)): 서버에 묻지 않고 '학생을 찾을 수 없습니다' + [목록으로](다시 시도는 같은 결과라 두지 않음)
@@ -122,7 +123,6 @@ export function admissionView(app: App): View {
 /** 지금 연 목록 화면(왼쪽 [생기부]·[자소서]·[면접] = record·essays·interviews) — 일 기준 목록은 그 일을 하는 학생만. '' = 목록 아님(옛 전체 목록 주소는 route.ts legacyRoute 가 생기부 목록으로 넘겨 '' 로 목록을 그리는 길은 없음 — PR #195 검수 9) */
 let page0 = "";
 const mine: Record<string, { gate: string; stage: string; work: string; school: string }> = {}; // 목록마다 따로 기억하는 거름 값(위 ① 설명)
-let yearWs = ""; // 첫 학년도를 정한 작업공간
 /** 이 목록에 나오는 줄인지(작업공간 A 학생 구분, 0025 · 항목 116 · 생기부 목록에서 숨긴 줄은 생기부 목록에서만 빠짐 0030):
  *  [자소서]·[면접] 목록과 합격·링크·자소서·면접 표 보기 = 입시 관리 학생만(생기부 진단만 학생은 그 일을 하지 않음).
  *  [생기부] 목록 = 입시 등록 학생 모두(생기부는 모두의 것) − 생기부 목록에서 숨긴 줄. 진단 보기(diag)는 생기부 목록에서만 쓰인다(옛 전체 목록 주소도 생기부 목록으로 감) */
@@ -188,7 +188,7 @@ function side(app: App, sel: string): TemplateResult {
 onYearPick((app, y) => { saveYear(app, y); markQ("admission", qOf(true)); });
 const doneChk = (app: App) => html`<label class="chk adm-done"><input type="checkbox" .checked=${L.withDone}
       @change=${(e: Event) => { L.withDone = (e.target as HTMLInputElement).checked; L.data = null; markQ("admission", qOf(true)); void loadList(app); }}>끝낸 학생도 보기</label>`;
-const regBtn = (app: App, cls: string) => (can(app, "students", "editor") && studentReg.open ? html`<button class=${cls} @click=${() => studentReg.open?.(app, { sci: true,
+const regBtn = (app: App, cls: string) => ((can(app, "students", "editor") || newRegOk(app)) && studentReg.open ? html`<button class=${cls} @click=${() => studentReg.open?.(app, { via: can(app, "admission", "editor") ? "admission" : undefined, sci: true,
   work: isFo(app.ws) ? "manage" : addWork(), year: L.year, schools: L.data?.schools, done: () => { L.data = null; void loadList(app); } })}>+ 학생 등록</button>` : undefined);
 
 /** 조건 줄(머리 3줄째): 그 목록의 거름 2~3칸 + '거름 더 보기'(나머지 칸 — 접혀 있어도 고른 값은 걸리고 단추에 개수가 보임). 학년도·끝낸 학생은 왼쪽 위 칸 */
@@ -393,7 +393,7 @@ function listMain(app: App, only = ""): TemplateResult {
       ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}
       <div class="lst"><div class=${`card adm-list${iq ? ` iqc-${SL.iq || "both"}` : ""}`}>
         ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, rowCls: sci && !fo && L.kind === "sci" ? (r) => (giftedOnly(r) ? "faded" : "") : undefined, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
-          empty: all.length ? "조건에 맞는 학생이 없습니다." : slicedAway(() => base(false).length) || emptyYear(app) || (!admRegOk(app) ? "입시 학생이 없습니다. 입시 등록은 학생 입력 권한이 있는 선생님이 합니다." : `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.`) })}
+          empty: all.length ? "조건에 맞는 학생이 없습니다." : slicedAway(() => base(false).length) || emptyYear(app) || (!newRegOk(app) ? "입시 학생이 없습니다. 입시 등록은 입시 입력 권한이 있는 선생님이 합니다." : `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.`) })}
       </div></div>
     </div>${listDialog(app, sortRows(shown, cols, L.tbl))}`;
 }

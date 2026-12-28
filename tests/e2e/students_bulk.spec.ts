@@ -133,7 +133,7 @@ test("학생 입력 + 입시 보기: 학생만 저장(입시 등록 켜기는 �
   await page.getByRole("button", { name: "+ 학생 등록" }).click();
   await page.getByRole("dialog", { name: "학생 등록" }).getByRole("tab", { name: "여러 명" }).click();
   await expect(form(page).getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeDisabled();
-  await expect(form(page)).toContainText("입시 등록은 학생 관리 권한, 또는 학생 입력과 입시 입력 권한이 함께 있어야 합니다.");
+  await expect(form(page)).toContainText("입시 등록까지 하려면 입시 입력 권한이 필요합니다.");
   await row(page, 1, "이름").fill("벌크라");
   await form(page).getByLabel("기본 센터").selectOption({ index: 2 }); // 기본 센터는 비어 있어 골라야 넣음(0 고르세요 · 1 센터 없음 · 2 첫 센터)
   await regBtn(page).click();

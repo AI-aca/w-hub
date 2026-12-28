@@ -19,12 +19,13 @@ import { api } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { ADM_REG_WHY, admRegOk } from "../../shell/studentreg";
-import { accessOf, can, centersOf, myCenters } from "../../shell/app";
+import { NEW_REG_WHY, newCenters, newRegOk, type RegStudent } from "../../shell/studentreg";
+import { accessOf, can, centersOf } from "../../shell/app";
 import { gradeYear } from "../../shared/core/grade";
 import { grow } from "../../shared/ui/textbox";
 import { admYearAway, admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { FO_CLASSES } from "../../shared/core/adm_fields";
+import { pasteStudents } from "./bulkpaste";
 
 /** 학년 고르기(빈칸 = 모름). 값 = 올해 기준 학년 */
 export const GRADES = [["", "학년 모름"], ["p5", "초5"], ["p6", "초6"], ["m1", "중1"], ["m2", "중2"], ["m3", "중3"]] as const;
@@ -82,16 +83,16 @@ const fresh = (F: { one: boolean; center: string }): Line[] => (F.one ? [{ ...li
 const blank = (l: Line) => !l.name.trim() && !l.school.trim() && !l.grade;
 
 /** 등록 칸 한 벌(창의 탭마다 하나 — 탭을 오가도 쓴 줄이 남음, #199 검수 1). alive = 그 창이 열려 있음(닫힌 뒤 온 응답은 그 창에 쓰지 않음, 검수 6) */
-export interface BulkState { one: boolean; lines: Line[]; center: string; sci: boolean; year: string; year0: string; /** 창을 연 입시 명단이 보던 학년도("" = 없음) */ view: string; yearSet: boolean; work: "manage" | "record"; busy: boolean; note: string; alive: boolean; schools: string[] }
-/** 입시 화면에서 열 때(항목 117): 입시 등록을 켜 두고(등록할 수 있을 때 — admRegOk) 그 메뉴의 구분·학년도를 미리 고름 */
-export interface BulkOpt { one?: boolean; sci?: boolean; work?: "manage" | "record"; year?: string; schools?: string[] }
+export interface BulkState { /** 창을 연 다른 영역(없으면 학생 화면) */ via?: string; one: boolean; lines: Line[]; center: string; sci: boolean; year: string; year0: string; /** 창을 연 입시 명단이 보던 학년도("" = 없음) */ view: string; yearSet: boolean; work: "manage" | "record"; busy: boolean; note: string; alive: boolean; schools: string[] }
+/** 입시 화면에서 열 때(항목 117): 입시 등록을 켜 두고(등록할 수 있을 때 — newRegOk) 그 메뉴의 구분·학년도를 미리 고름 */
+export interface BulkOpt { via?: string; one?: boolean; sci?: boolean; work?: "manage" | "record"; year?: string; schools?: string[] }
 /** 새 칸 한 벌 — 원본처럼 처음 3줄(한 명 탭은 1줄) */
 export function bulkNew(app: App, o: BulkOpt = {}): BulkState {
-  const cens = myCenters(app, "students"), first = String(cens[0]?.id ?? "");
+  const cens = newCenters(app, o.via), first = String(cens[0]?.id ?? "");
   // [여러 명] 탭의 기본 센터는 비워 두고 고르게 한다(첫 센터가 미리 골라져 있어 센터를 안 보고 넣으면 그 센터로 들어가던 것 — 학생 걷기 12-23). 센터가 하나뿐인 계정은 그 센터
   const center = o.one || cens.length === 1 ? first : "";
-  return { one: !!o.one, lines: fresh({ one: !!o.one, center: first }), center,
-    sci: !!o.sci && admWs(app) && admRegOk(app), year: admYearOf(null), year0: admYearOf(null), view: o.year ?? "", yearSet: false, // 보던 명단의 학년도를 처음 값으로 쓰지 않음 — 넣는 화면에 따라 학년도가 달라지던 것(찾기 시험 여섯째 3절)
+  return { via: o.via, one: !!o.one, lines: fresh({ one: !!o.one, center: first }), center,
+    sci: !!o.sci && admWs(app) && newRegOk(app), year: admYearOf(null), year0: admYearOf(null), view: o.year ?? "", yearSet: false, // 보던 명단의 학년도를 처음 값으로 쓰지 않음 — 넣는 화면에 따라 학년도가 달라지던 것(찾기 시험 여섯째 3절)
     work: app.ws === "yonsei" ? "manage" : o.work ?? (app.route.q.w === "record" ? "record" : "manage"), busy: false, note: "", alive: true, schools: o.schools ?? [] };
 }
 /** 학년(또는 중1 입학 연도)을 고르면 입시 학년도도 그 학년에 맞춘다(중3 = 다음 학년도, 총괄 12-25). 학년도를 사람이 고친 뒤에는 그대로.
@@ -110,11 +111,12 @@ function yearNotes(F: BulkState): TemplateResult {
 /** 쓴 것이 있는가(닫기 물음 — 두 탭 어느 쪽이든). 입시 칸은 입시 등록을 켜 칸이 보일 때만 센다(검수 7) */
 export const bulkDirty = (F: BulkState): boolean => F.lines.some((l) => !blank(l) || !!(l.sp.trim() || l.pp.trim() || l.entry.trim() || l.memo.trim()) || (F.one && F.sci && admFilled(l)));
 
+type Done = (saved: number, sci: boolean, finished: boolean, made: RegStudent[]) => void;
 /** done: 한 명이라도 저장한 뒤(명단 새로 불러오기는 부르는 쪽) — 저장한 사람 수·입시 등록 여부·표가 다 비었는지(다 비면 창을 닫음).
  *  body = 창 본문(.db 안), foot = 아래 줄(.df — [취소]·[등록], 줄이 늘어도 늘 보임 · 검수 7) */
-export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: boolean, finished: boolean) => void, cancel: () => void): { body: TemplateResult; foot: TemplateResult; submit: () => void } {
-  const cens = myCenters(app, "students"), oneCenter = centersOf(app).length <= 1, noCenter = cens.length === centersOf(app).length;
-  const canReg = admRegOk(app), fo = app.ws === "yonsei", admOk = admWs(app), admEd = admEdit(app);
+export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void): { body: TemplateResult; foot: TemplateResult; submit: () => void } {
+  const cens = newCenters(app, F.via), oneCenter = centersOf(app).length <= 1, noCenter = cens.length === centersOf(app).length;
+  const canReg = newRegOk(app), canOld = !F.sci || can(app, "students", "editor"), fo = app.ws === "yonsei", admOk = admWs(app), admEd = admEdit(app);
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "센터 없음";
   const redraw = () => app.redraw();
   const add = (n: number) => { for (let i = 0; i < n; i++) F.lines.push(line()); redraw(); };
@@ -150,24 +152,28 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
           <datalist id="reg-adm-schools">${F.schools.map((s) => html`<option value=${s}></option>`)}</datalist>${ref}`}
     </div>`;
   };
+  /** 읽지 못한 칸 알림(붙여넣기)은 사람이 고르면 지운다. 돌려줌 = 지웠는지 */
+  const clearMsg = (l: Line) => { const had = !!l.msg && !l.same; if (had) l.msg = ""; return had; };
   const txt2 = (l: Line, k: "tgt" | "gif" | "tch" | "cls") => (e: Event) => { l[k] = (e.target as HTMLInputElement | HTMLSelectElement).value; if (l.admBad === k) { l.admBad = ""; l.admErr = ""; } };
+  // 엑셀 표 붙여넣기(bulkpaste.ts): 붙여넣은 칸부터 줄마다 나눠 넣음. 저장 중에는 막음
+  const paste = (i: number) => (e: ClipboardEvent) => { if (F.busy) { e.preventDefault(); return; } void pasteStudents(e, { lines: () => F.lines, at: i, one: F.one, centers: cens, sole: oneCenter, more: line, after: () => { followGrade(F); redraw(); } }); };
   // 줄의 센터 칸. [한 명] 탭은 이것 하나(이름 '센터', 빈 값 = 센터 없음 — 전체 센터 권한일 때만), [여러 명] 탭은 빈 값 = 기본 센터. 보이는 값 = 보내는 값(option 마다 ?selected)
-  const ctrSel = (l: Line, lab: string, st = "flex:0 1 130px;margin:0;min-width:0") => html`<select class="sel" aria-label=${lab} style=${st} .value=${live(l.center)} @change=${(e: Event) => { l.center = (e.target as HTMLSelectElement).value; if (F.sci) redraw(); }}>
+  const ctrSel = (l: Line, lab: string, st = "flex:0 1 130px;margin:0;min-width:0") => html`<select class="sel" data-pc="center" aria-label=${lab} style=${st} .value=${live(l.center)} @change=${(e: Event) => { l.center = (e.target as HTMLSelectElement).value; if (F.sci || clearMsg(l)) redraw(); }}>
       ${F.one ? (noCenter ? html`<option value="" ?selected=${!l.center}>(센터 없음)</option>` : nothing) : html`<option value="" ?selected=${!l.center}>기본 센터</option>`}
       ${cens.map((c) => html`<option value=${String(c.id)} ?selected=${l.center === String(c.id)}>${c.name}</option>`)}</select>`;
-  const gradeSel = (l: Line, i: number, st = "flex:0 1 110px;margin:0") => html`<select class="sel" aria-label=${`${i + 1}번째 줄 학년`} style=${st} .value=${live(l.grade)} @change=${(e: Event) => { l.grade = (e.target as HTMLSelectElement).value; followGrade(F); if (F.one || F.sci) redraw(); }}>
-          ${GRADES.map(([v, t]) => html`<option value=${v}>${t}</option>`)}</select>`;
+  const gradeSel = (l: Line, i: number, st = "flex:0 1 110px;margin:0") => html`<select class="sel" data-pc="grade" aria-label=${`${i + 1}번째 줄 학년`} style=${st} .value=${live(l.grade)} @change=${(e: Event) => { l.grade = (e.target as HTMLSelectElement).value; followGrade(F); if (clearMsg(l) || F.one || F.sci) redraw(); }}>
+          ${GRADES.map(([v, t]) => html`<option value=${v} ?selected=${l.grade === v}>${t}</option>`)}</select>`;
   // [한 명] 탭의 꼭 쓸 칸: 아래 칸들(연락처·입학 연도·메모)처럼 칸마다 위에 이름(이름·학교만 흐린 글이던 것, 맨 위 빈 구분선 없음 — 항목 117 S3). 칸 이름(aria-label)은 [여러 명] 탭과 같음
   const oneCore = (l: Line, i: number) => html`<div style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3)">
-      <label class="fld"><span>이름 *</span><input aria-label=${`${i + 1}번째 줄 이름`} maxlength="40" .value=${live(l.name)} @input=${fld(l, "name")}></label>
-      <label class="fld"><span>학교</span><input aria-label=${`${i + 1}번째 줄 학교`} maxlength="40" .value=${live(l.school)} @input=${fld(l, "school")}></label>
+      <label class="fld"><span>이름 *</span><input data-pc="name" aria-label=${`${i + 1}번째 줄 이름`} maxlength="40" .value=${live(l.name)} @input=${fld(l, "name")}></label>
+      <label class="fld"><span>학교</span><input data-pc="school" aria-label=${`${i + 1}번째 줄 학교`} maxlength="40" .value=${live(l.school)} @input=${fld(l, "school")}></label>
       <label class="fld"><span>학년</span>${gradeSel(l, i, "margin:0")}</label>
       ${oneCenter ? nothing : html`<label class="fld"><span>센터</span>${ctrSel(l, "센터", "margin:0;min-width:0")}</label>`}
     </div>`;
   const sameText = (s: Same) => `${s.name}${s.name_no ? ` (${s.name_no})` : ""}${s.school_name ? ` · ${s.school_name}` : ""} · ${cn(s.center_id)}`;
   const submit = () => void send(app, F, done);
   const body = html`<div class="card" aria-label="여러 명 등록"><div class="cb">
-    ${F.one ? nothing : html`<p class="note" style="margin:0 0 10px">${oneCenter ? "이름만 꼭 넣으면 됩니다." : "기본 센터와 줄마다 이름은 꼭 넣습니다."} 빈 줄은 건너뜁니다.</p>`}
+    ${F.one ? nothing : html`<p class="note" style="margin:0 0 10px">${oneCenter ? "이름만 꼭 넣으면 됩니다." : "기본 센터와 줄마다 이름은 꼭 넣습니다."} 빈 줄은 건너뜁니다. 엑셀 표(이름 · 학교 · 학년${oneCenter ? "" : " · 센터"} 차례)를 복사해 첫 이름 칸에 붙여넣으면 줄마다 나뉘어 들어갑니다.</p>`}
     ${F.one && !oneCenter ? nothing : html`<div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:10px">
       ${oneCenter ? html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">센터</b>
         <input aria-label="센터" style="max-width:200px;margin:0" .value=${live(cn(F.center ? Number(F.center) : null))} disabled></label>` : F.one ? nothing : html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">기본 센터 *</b>
@@ -184,12 +190,12 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
           ${admYearSel({ value: F.year, style: "width:auto", onChange: (v) => { F.year = v; F.yearSet = true; redraw(); } })}</label>
           ${fo ? nothing : html`<label style="display:flex;gap:6px;align-items:center;white-space:nowrap">입시 구분<select class="sel" aria-label="입시 구분" style="margin:0" .value=${live(F.work)} @change=${(e: Event) => { F.work = (e.target as HTMLSelectElement).value as "manage" | "record"; redraw(); }}>
             <option value="manage">입시 관리(생기부 + 자소서·면접·합불·링크)</option><option value="record">생기부 진단만</option></select></label>`}` : nothing}
-        ${canReg ? nothing : html`<span class="note">${ADM_REG_WHY}</span>`}
+        ${canReg ? nothing : html`<span class="note">${NEW_REG_WHY}</span>`}
       </div>${F.sci ? yearNotes(F) : nothing}` : nothing}
     <div role="table" aria-label="등록할 학생" style="display:flex;flex-direction:column;gap:6px">
-      ${F.lines.map((l, i) => html`<div role="row" style=${`display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0${F.one ? "" : ";border-top:1px solid var(--line)"}`}>
-        ${F.one ? oneCore(l, i) : html`<input aria-label=${`${i + 1}번째 줄 이름`} placeholder="이름 *" maxlength="40" style="flex:1 1 120px;min-width:0" .value=${live(l.name)} @input=${fld(l, "name")}>
-        <input aria-label=${`${i + 1}번째 줄 학교`} placeholder="학교" maxlength="40" style="flex:1 1 140px;min-width:0" .value=${live(l.school)} @input=${fld(l, "school")}>
+      ${F.lines.map((l, i) => html`<div role="row" @paste=${paste(i)} style=${`display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0${F.one ? "" : ";border-top:1px solid var(--line)"}`}>
+        ${F.one ? oneCore(l, i) : html`<input data-pc="name" aria-label=${`${i + 1}번째 줄 이름`} placeholder="이름 *" maxlength="40" style="flex:1 1 120px;min-width:0" .value=${live(l.name)} @input=${fld(l, "name")}>
+        <input data-pc="school" aria-label=${`${i + 1}번째 줄 학교`} placeholder="학교" maxlength="40" style="flex:1 1 140px;min-width:0" .value=${live(l.school)} @input=${fld(l, "school")}>
         ${gradeSel(l, i)}
         ${oneCenter ? nothing : ctrSel(l, `${i + 1}번째 줄 센터`)}`}
         ${F.one ? nothing : html`<button class="btn sm" type="button" aria-label=${`${i + 1}번째 줄 삭제`} title="이 줄 삭제" @click=${() => del(l)}>✕</button>`}
@@ -198,8 +204,9 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
         ${l.msg && !F.one ? html`<div role="status" style="flex:1 1 100%;color:var(--bad);font-size:var(--fs-s)">${l.msg}</div>` : nothing}
         ${l.same ? html`<div style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:var(--fs-s)">
           <span>같은 학생으로 보입니다: <b>${sameText(l.same)}</b>. 어떻게 할까요?</span>
-          ${([["existing", "이미 있는 학생으로(새로 만들지 않음)"], ["new", `동명이인으로 새로(동명 번호 ${l.next_no})`], ["skip", "빼기"]] as const).map(([v, t]) => html`
+          ${([["existing", "이미 있는 학생으로(새로 만들지 않음)"], ["new", `동명이인으로 새로(동명 번호 ${l.next_no})`], ["skip", "빼기"]] as const).filter(([v]) => v !== "existing" || canOld).map(([v, t]) => html`
             <label style="display:flex;gap:4px;align-items:center"><input type="radio" name=${`same-${l.key}`} .checked=${live(l.choice === v)} @change=${() => { l.choice = v; redraw(); }}>${t}</label>`)}
+          ${canOld ? nothing : html`<span class="note">이 학생을 입시 명단에 넣는 일은 학생 입력 권한이 있는 분께 부탁하세요.</span>`}
         </div>` : nothing}
       </div>`)}
     </div>
@@ -213,7 +220,7 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
   return { body, foot, submit };
 }
 
-async function send(app: App, F: BulkState, done: (saved: number, sci: boolean, finished: boolean) => void): Promise<void> {
+async function send(app: App, F: BulkState, done: Done): Promise<void> {
   if (F.busy) return;
   F.note = "";
   const sendL = F.lines.filter((l) => !blank(l) && l.choice !== "skip");
@@ -239,15 +246,21 @@ async function send(app: App, F: BulkState, done: (saved: number, sci: boolean, 
   const sci = F.sci, ws = app.ws;
   F.busy = true; app.redraw();
   try {
-    const r = await api<{ results: Result[] }>("studentBulkSave", { rows, sci, ...(sci ? { school_year: y, adm_work: F.work } : {}) });
+    const r = await api<{ results: Result[] }>("studentBulkSave", { rows, sci, ...(F.via ? { via: F.via } : {}), ...(sci ? { school_year: y, adm_work: F.work } : {}) });
     const by = new Map(r.results.map((x) => [x.key, x]));
     let saved = 0, lastId = "";
+    const made: RegStudent[] = [];
     const skipped = F.lines.filter((l) => l.choice === "skip").length;
     F.lines = F.lines.filter((l) => {
       if (l.choice === "skip") return false;
       const x = by.get(l.key);
       if (!x) return !blank(l);
-      if (x.result === "saved" || x.result === "existing") { saved++; lastId = x.id ?? ""; return false; }
+      if (x.result === "saved" || x.result === "existing") {
+        saved++; lastId = x.id ?? "";
+        const w = rows.find((rw) => rw.key === l.key)!;
+        made.push(x.result === "existing" && l.same ? { ...l.same, entry_year: null } : { id: lastId, name: w.name, name_no: l.choice === "new" ? l.next_no : 0, school_name: w.school_name, center_id: w.center_id, entry_year: w.entry_year });
+        return false;
+      }
       l.same = x.result === "same" ? x.same ?? null : null;
       l.next_no = x.next_no ?? 0;
       l.choice = "";
@@ -259,14 +272,14 @@ async function send(app: App, F: BulkState, done: (saved: number, sci: boolean, 
     const left = F.lines.length;
     if (!left) {
       // 한 명 등록 뒤에는 목록에 남고(보던 자리) 알림에 [학생 화면 열기](검수 8). 창이 이미 닫혔으면 알림만(창 쪽 자리를 쓰지 않음)
-      const open = F.one && saved === 1 && lastId ? { label: "학생 화면 열기", run: () => { location.hash = href(ws, "students", lastId); } } : undefined;
+      const open = F.one && saved === 1 && lastId && can(app, "students", "viewer") && (!F.via || F.via === "admission") ? { label: "학생 화면 열기", run: () => { location.hash = href(ws, "students", lastId); } } : undefined;
       toast(`${saved}명을 등록했습니다.${sci ? ` (입시 ${y}학년도 등록까지)` : ""}${skipped ? ` 뺀 줄 ${skipped}개는 등록하지 않았습니다.` : ""}`, "ok", { away: !F.alive, keep: skipped > 0, ...(open ? { act: open } : {}) }); // 뺀 줄이 있으면 [닫기]까지 남김
       F.lines = fresh(F);
-      done(saved, sci, true);
+      done(saved, sci, true, made);
     } else {
       F.note = F.one && F.lines[0]?.msg ? F.lines[0].msg : saved ? `${saved}명을 등록했습니다. 표에 남은 ${left}줄은 등록되지 않았습니다(줄 아래 사유 확인).` : `등록한 학생이 없습니다. 표에 남은 ${left}줄의 줄 아래 사유를 확인하세요.`;
       if (!F.alive) toast(F.note, saved ? "" : "bad", { away: true });
-      if (saved) done(saved, sci, false);
+      if (saved) done(saved, sci, false, made);
     }
   } catch (e) { F.note = errMsg(e); if (!F.alive) toast(`학생 등록: ${F.note}`, "bad", { away: true }); }
   F.busy = false; app.redraw();

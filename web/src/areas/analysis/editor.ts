@@ -9,13 +9,13 @@ import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { FIELD_LABEL, type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route";
-import { cellQueue, type Held, sayHeld, syncGuard } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, mySaves, sayHeld, syncGuard } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, clearToast, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
 import { askCell, asking } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
-import { keyArgs, keyStr, loadList, loadMarks, myNextVer } from "./state";
+import { askOff } from "./offlist"; import { keyArgs, keyStr, loadList, loadMarks, myNextVer } from "./state";
 
 const onPaperInput = (): boolean => { const r = parseRoute(); return r.menu === "naesin" && (r.parts[0] ?? "qinput") === "qinput"; };
 const nowHm = () => new Date().toTimeString().slice(0, 5);
@@ -356,10 +356,10 @@ export async function moveRowUp(app: App, idx: number): Promise<void> {
 }
 
 export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: QField[], c0: number): Promise<void> {
-  const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
-  if (!lines) return;
-  e.preventDefault();
-  if (!E.paper?.id) { toast("먼저 저장된 줄이 있어야 여러 칸을 붙여넣을 수 있습니다.", "bad"); return; }
+  const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? ""), pid = E.paper?.id;
+  if (!lines) return; else e.preventDefault();
+  if (!pid) { toast("먼저 저장된 줄이 있어야 여러 칸을 붙여넣을 수 있습니다.", "bad"); return; }
+  await mySaves(() => E.pend); if (E.paper?.id !== pid) return; // 기다리는 사이 다른 시험으로 옮김
   const cells: { q_id: number; field: QField; value: string; from: string }[] = [];
   let skipped = 0, kept = 0; // kept = 붙여넣은 글이 빈칸인데 값이 있는 칸(있던 값 그대로 — 지우지 않음, 총괄 12-27)
   lines.forEach((vals, i) => vals.forEach((v, j) => {
@@ -368,11 +368,11 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
     if (v.trim() === "" && String(r[f] ?? "") !== "") { kept++; return; }
     cells.push({ q_id: r.id, field: f, value: v.trim(), from: String(r[f] ?? "") });
   }));
-  if (!cells.length) { if (kept) toast(keptMsg(kept)); return; }
-  if (cells.length > 2000) { toast(`한 번에 붙여넣을 수 있는 칸은 2,000칸까지입니다(이번 ${cells.length}칸).`, "bad"); return; }
+  if (!cells.length) { if (kept) toast(keptMsg(kept)); return; } else if (cells.length > 2000) { toast(`한 번에 붙여넣을 수 있는 칸은 2,000칸까지입니다(이번 ${cells.length}칸).`, "bad"); return; }
+  if (!(await askOff(E.layout, E.level, cells.map((c) => ({ ...c, row: E.rows.findIndex((r) => r.id === c.q_id) })))) || E.paper?.id !== pid) return;
   E.pend++; app.redraw();
   try {
-    const r = await G.saving(() => api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number; changed: number }>("anaCells", { id: E.paper!.id, cells, why: "paste" }), () => void openEditor(app, true));
+    const r = await G.saving(() => api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number; changed: number }>("anaCells", { id: pid, cells, why: "paste" }), () => void openEditor(app, true));
     applySheetRes(r);
     E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok");

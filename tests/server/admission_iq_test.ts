@@ -419,7 +419,8 @@ Deno.test({ name: "채점 근거(P-3): 옛 과학고 결과를 원본 화면처�
   eq([a.admin, v.admin, a.list.length, a.basis.total, a.basis.missing_terms, a.basis.cards.length], [true, false, 1, 301, true, 30]);
   eq(a.basis.cards[0].score, 25, "점수는 근거 JSON 에 계산을 다시 돌려 만듦(B 한 번 = -15)");
   ok(a.basis.cards[9].quote.some((q: string) => /소계 \d+점/.test(q)));
-  eq(Object.keys(v.basis.cards[0]).sort(), ["quote", "title"], "열람은 점수·배점·설명을 받지 않음");
+  eq(Object.keys(v.basis.cards[0]).sort(), ["quote", "range", "title"], "열람은 점수·배점·설명을 받지 않음(탐색 범위 글은 누구나)");
+  ok(!v.basis.cards.some((c: J) => !c.range || /점|배점/.test(c.range)), "탐색 범위 글에 점수·배점 없음");
   ok(!v.basis.cards[9].quote.some((q: string) => /소계/.test(q)));
   ok(!/SYSTEM_DATA|가상 관리자 전용|999/.test(a.basis.report) && /\*\*학업역량 \(210점 만점\)\*\*: \d+ 점/.test(a.basis.report));
   eq(ok200(await W(T.ad, "admSciBasis", { student_id: S.B })).basis, null, "옛 결과가 없는 학생");

@@ -183,9 +183,9 @@ Deno.test({ name: "입력 현황(weekStatus): 주차 × 반·과목 n/m · 내 �
   eq([m.me_staff, m.cols.length, m.cells.every((c: J) => c.class_id === I.A)], [I.staff, 1, true]);
 }});
 
-Deno.test({ name: "주차 이름을 바꾸면 수업이 떨어지고, 되돌리면 다시 붙음", ...opts, fn: async () => {
+Deno.test({ name: "주차 이름을 바꿔도 수업이 그 주차에 붙어 있음(틀21), 되돌려도 그대로", ...opts, fn: async () => {
   ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", id: I.w3, label: "3주" }));
-  eq((await sheet("viewer", I.A, I.w3)).cell, null);
+  eq((await sheet("viewer", I.A, I.w3)).cell.session_id, I.s3);
   ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", id: I.w3, label: "3주차" }));
   eq((await sheet("viewer", I.A, I.w3)).cell.session_id, I.s3);
 }});

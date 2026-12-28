@@ -74,6 +74,10 @@ export function setTerm(d: TermData): void {
  *  진도에서 주차를 만든 뒤 주간 기록으로 가면 새로 고침 전까지 '주차가 없습니다'로 남던 것(걷기 시험 12-21) */
 export const termDirty = { n: 0 };
 
+/** 볼 권한이 있고 그 영역이 이 작업공간에서 열려 있는가(관리 › 영역 열기·닫기 — 내신 shell/naesin.ts · 위 메뉴 shell/layout.ts 와 같게, 원장도) */
+export const areaOn = (app: App, area: string, need: "viewer" | "editor" | "admin" = "viewer"): boolean =>
+  can(app, area, need) && app.me.areas.some((a) => a.workspace_id === app.ws && a.area === area && a.ready);
+
 // 응답 뒤 지금 과정과 견준다: 과정을 빨리 바꾸면 늦게 온 앞 과정 명단은 버린다(검수 Lq7 낮음 2)
 export async function loadRoster(app: App, courseId: number): Promise<void> {
   S.rosterCourse = courseId;
@@ -159,3 +163,7 @@ export function dlabel(d: string): string {
 }
 /** 오늘(한국 날짜 — 서버 홈 카드와 같은 날을 셈, shared/core/kst) */
 export const today = (): string => kstDay();
+
+/** 뒤바뀐 시각 · 날짜(서버 lib/scope.ts timesIn · datesIn 과 같은 규칙): 시각은 끝이 시작보다 늦어야 하고, 날짜는 끝이 시작보다 이르지 않아야 한다. 하나라도 비면 보지 않음 */
+export const badTimes = (start: string, end: string): boolean => !!start && !!end && end <= start;
+export const badDates = (start: string | null | undefined, end: string | null | undefined): boolean => !!start && !!end && end < start;
