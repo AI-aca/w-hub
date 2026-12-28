@@ -6,7 +6,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { enrollLog, STATUS_KO } from "../../lib/class_log.ts";
-import { addMove, movesOf } from "../../lib/class_move.ts";
+import { addMove, movesOf, pausePeriods } from "../../lib/class_move.ts";
 import { classOn, type MoveRow } from "../../lib/class_on.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
@@ -162,6 +162,11 @@ export default [
           const from = e.status === "left" ? e.class_id as number | null : classOn({ student_id: ch.student_id, class_id: e.class_id as number | null, status: String(e.status) }, ms, nt.starts_on);
           if (ch.to_class !== from && (ms.length || from != null)) {
             await addMove(tx, me.email, { course_id: nt.course_id, student_id: ch.student_id, on_date: nt.starts_on, from_class: from, to_class: ch.to_class, kind: from == null ? "입반" : "새학기", note: "새학기 반 나누기" });
+          }
+          // 휴회한 채 그만둔 학생이 다시 수강하면 열린 휴회도 닫는다(roster.ts rosterWrite 와 같게)
+          const open = e.status === "left" && st === "active" ? pausePeriods(ms).at(-1) : undefined;
+          if (open && !open.end) {
+            await addMove(tx, me.email, { course_id: nt.course_id, student_id: ch.student_id, on_date: open.start > nt.starts_on ? open.start : nt.starts_on, from_class: ch.to_class, to_class: ch.to_class, kind: "복귀", note: "다시 수강" });
           }
           await tx`update class.enrollments set class_id = ${ch.to_class}, status = ${st}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                    where course_id = ${nt.course_id} and student_id = ${ch.student_id}`;
