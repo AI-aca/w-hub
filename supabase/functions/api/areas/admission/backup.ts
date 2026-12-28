@@ -81,7 +81,7 @@ export default [
       const E = part !== "record", R = part !== "essay";
       const who = (r: Record<string, unknown>) => (Number(r.name_no) ? `${r.name}${r.name_no}` : String(r.name));
       const stu = await tx`select b.*, coalesce(p.is_reference, false) as ref, coalesce(p.math_teacher, '') as math, coalesce(p.science_teacher, '') as sci,
-          coalesce(p.teacher_name, '') as teacher, coalesce(p.result_1st, '') as r1, coalesce(p.result_2nd, '') as r2, coalesce(p.result_final, '') as rf,
+          coalesce(p.teacher_name, '') as teacher, coalesce(p.class_group, '') as cls, coalesce(p.result_1st, '') as r1, coalesce(p.result_2nd, '') as r2, coalesce(p.result_final, '') as rf,
           coalesce(p.gifted_school, '') as gs, coalesce(p.gifted_1st, '') as g1, coalesce(p.gifted_2nd, '') as g2, coalesce(p.gifted_final, '') as gf,
           coalesce(p.essay_status, '') as essay_status, coalesce(p.gifted_essay_status, '') as gifted_essay_status, coalesce(p.student_memo, '') as smemo, coalesce(p.essay_teacher_lock, false) as lock, coalesce(p.essay_lock_note, '') as note,
           coalesce((select string_agg(x.school_name, ', ' order by x.sort, x.id) from admission.targets x where x.track_id = b.tid), '') as targets
@@ -104,6 +104,14 @@ export default [
       // 외고·국제고 공통과제 답(7단계, 0023): 등록 줄(학생 × 입시 학년도)에 붙음. 작업공간 A에는 없음
       const asg = !E || !fo ? [] : await tx`select b.name, b.name_no, b.school_year, a.label, to_char(a.updated_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at, a.answer
         from admission.assignment_answers a join ${BK} b on b.tid = a.track_id order by b.name, b.name_no, b.school_year, a.label`;
+      // 모의면접 일정은 학생에 붙는다(그 학년도 등록을 바꾼 학생의 칸도 남도록) — 이 계정이 볼 수 있는 학생 것만
+      const mocks = !E ? [] : await tx`select s.name, s.name_no, d.school_year, d.kind, to_char(d.day_date, 'YYYY-MM-DD') as day, d.category, m.slot_time, m.interviewer, m.round
+        from admission.mock_interview_slots m join admission.mock_interview_days d on d.id = m.day_id join (select distinct sid, name, name_no from _bk) s on s.sid = m.student_id
+        where m.workspace_id = ${ws} and (${year === null} or d.school_year = ${year ?? 0}) order by d.day_date, m.slot_time, m.interviewer, m.id`;
+      const cqs = !E || !fo ? [] : await tx`select school_year, school_name, question from admission.common_interview_questions
+        where workspace_id = ${ws} and (${year === null} or school_year = ${year ?? 0}) order by school_year desc, school_name, sort_order, id`;
+      const tasks = !E || !fo ? [] : await tx`select school_year, label, content from admission.assignments
+        where workspace_id = ${ws} and (${year === null} or school_year = ${year ?? 0}) order by school_year desc, sort, id`;
       // 생기부 파일·진단은 학생에 붙는다(등록 줄이 아님) — 이 계정이 볼 수 있는 입시 학생 것만
       const files = !R ? [] : await tx`select s.name, s.name_no, f.stage, f.file_name, to_char(f.uploaded_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at, f.status, coalesce(f.parsed_text, '') as text
         from admission.record_files f join (select distinct sid, name, name_no from ${BK}) s on s.sid = f.student_id order by s.name, s.name_no, f.uploaded_at, f.id`;
@@ -120,7 +128,10 @@ export default [
       //   자소서 기반은 영재학교용 묶음만 '자소서(영재학교용)'(두 학교 학생의 과학고용 묶음은 '자소서' — 학생마다 학교를 다시 읽지 않음)
       const iqKo = (r: { kind: string; basis: string }) => (splitBasis(ws, r.kind as IqKind) || (r.kind === "ps" && r.basis === "gifted") ? setKo(ws, r.kind as IqKind, r.basis as IqBasis) : KIND[r.kind] ?? r.kind);
       const all = [
-        sheetOf("학생", ["학생", "센터", "학교", "입시 학년도", "입시 관리", "학생 상태", "참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 선생님",
+        // 작업공간 B 는 그 화면의 칸으로(과학고 · 영재학교 이름의 빈 칸이 나오고 학급이 없었다). 합불은 서류 · 최종 두 칸
+        fo ? sheetOf("학생", ["학생", "학교", "학급", "입시 학년도", "입시 관리", "학생 상태", "참고용", "지원학교", "담당 선생님", "서류 전형", "최종 합격", "자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],
+          stu.map((r) => [who(r), r.school_name, r.cls, r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "사용 중" : "보관", yn(r.ref), r.targets,
+            r.teacher, r.r1, r.rf, r.essay_status, yn(r.lock), r.note, r.smemo])) : sheetOf("학생", ["학생", "센터", "학교", "입시 학년도", "입시 관리", "학생 상태", "참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 선생님",
           "영재학교 1차", "영재학교 2차", "영재학교 최종", "과학고 1차", "과학고 2차", "과학고 최종", "자소서 상태", "영재학교 자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],
           stu.map((r) => [who(r), r.center, r.school_name, r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "사용 중" : "보관", yn(r.ref), r.gs, r.targets,
             r.math, r.sci, r.teacher, r.g1, r.g2, r.gf, r.r1, r.r2, r.rf, r.essay_status, r.gs ? r.gifted_essay_status : "", yn(r.lock), r.note, r.smemo])),
@@ -136,6 +147,10 @@ export default [
         sheetOf("예상질문 첨삭", ["학생", "입시 학년도", "종류", "질문 제목", "고른 글", "몇 번째", "색", "메모", "쓴 사람", "만든 시각"],
           ians.map((r) => [who(r), r.school_year, iqKo(r as never), r.question_title, r.quote, r.occurrence, r.color, r.memo, r.created_by, r.at])),
         ...(fo ? [sheetOf("공통과제 답", ["학생", "입시 학년도", "과제", "고친 시각", "답"], asg.map((r) => [who(r), r.school_year, r.label, r.at, r.answer]))] : []),
+        sheetOf("모의면접 일정", ["학생", "입시 학년도", ...(fo ? [] : ["학교 구분"]), "날짜", "구분", "시각", "면접관", "차수"],
+          mocks.map((r) => [who(r), r.school_year, ...(fo ? [] : [r.kind === "gifted" ? "영재학교" : "과학고"]), r.day, r.category, r.slot_time, r.interviewer, `${r.round}차`])),
+        ...(fo ? [sheetOf("공통면접질문", ["입시 학년도", "지원학교", "질문"], cqs.map((r) => [r.school_year, r.school_name, r.question])),
+          sheetOf("공통과제", ["입시 학년도", "과제", "내용"], tasks.map((r) => [r.school_year, r.label, r.content]))] : []),
         sheetOf("생기부 파일", ["학생", "반영 학기", "파일 이름", "업로드한 시각", "숨김", "바꾼 글자"],
           files.map((r) => [who(r), r.stage, r.file_name, r.at, r.status === "archived" ? "숨김" : "", r.text])),
         sheetOf("진단", ["학생", "반영 학기", "종류", "점수", "내신 관문", "빠진 학기 있음", "숨김", "진단 시각", "옛 과학고 보고서", "근거(JSON)"],
@@ -144,7 +159,7 @@ export default [
           qs.map((r) => [r.school_name, r.school_year ?? "기본", r.include_spaces ? "예" : "아니오", r.label, r.content, r.limit_chars, r.details])),
       ];
       // 갈래를 고르면 그 갈래 시트만(학생·자소서 문항 설정 시트는 늘 넣음)
-      const ESSAY = ["자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "공통과제 답"], RECORD = ["생기부 파일", "진단"];
+      const ESSAY = ["자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "공통과제 답", "모의면접 일정", "공통면접질문", "공통과제"], RECORD = ["생기부 파일", "진단"];
       const sheets = all.filter((x) => (E || !ESSAY.includes(x.name)) && (R || !RECORD.includes(x.name)));
       // 기록: 누가·언제·무엇(학년도·갈래·시트별 줄 수·글 크기). 글은 넣지 않는다. 실서버에서 크기를 보려고 mb 를 남긴다(검수 중간 2)
       await log(tx, me.email, "입시 엑셀 백업", { sheets: sheets.map((x) => `${x.name}:${x.rows.length - 1}`), school_year: year, part, mb: MB(chosen) }, ws, AREA);
