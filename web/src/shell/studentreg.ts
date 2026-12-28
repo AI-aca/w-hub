@@ -30,11 +30,11 @@ export const newCenters = (app: App, via?: string): Center[] => {
   return centersOf(app).filter((c) => areas.some((a) => { const ids = accessOf(app, a)?.center_ids; return !ids || ids.includes(c.id); }));
 };
 const admOpen = (app: App) => app.me.areas.some((a) => a.workspace_id === app.ws && a.area === "admission" && a.ready);
-/** 새 학생을 만들면서 입시에도 등록할 수 있는가: 학생 관리, 또는 입시 입력(서버 newRegScope) */
+/** 입시 [+ 학생 등록] 창에서 입시에 등록할 수 있는가(새 학생 · 이미 있는 학생): 학생 관리, 또는 입시 입력(서버 newRegScope) */
 export const newRegOk = (app: App): boolean => can(app, "students", "admin") || (can(app, "admission", "editor") && admOpen(app));
 export const NEW_REG_WHY = "입시 등록까지 하려면 입시 입력 권한이 필요합니다.";
 
-/** 이미 있는 학생의 입시 등록을 할 수 있는가(서버 lib/student_adm_reg.ts 와 같은 판정): 학생 관리, 또는 학생 입력 + 입시 입력. cid 를 주면 그 센터 학생을(입시 권한의 센터 범위) */
+/** 학생 화면에서 입시 등록을 할 수 있는가(서버 lib/student_adm_reg.ts 와 같은 판정): 학생 관리, 또는 학생 입력 + 입시 입력. cid 를 주면 그 센터 학생을(입시 권한의 센터 범위) */
 export function admRegOk(app: App, cid?: number | null): boolean {
   if (can(app, "students", "admin")) return true;
   if (!can(app, "students", "editor") || !can(app, "admission", "editor") || !admOpen(app)) return false;
@@ -43,7 +43,7 @@ export function admRegOk(app: App, cid?: number | null): boolean {
 }
 export const ADM_REG_WHY = "입시 등록은 학생 관리 권한, 또는 학생 입력과 입시 입력 권한이 함께 있어야 합니다.";
 /** 학생 화면의 입시 등록 카드 아래 글: 등록 · 끝냄을 다 할 수 있으면 빈 글 */
-export const admRegNote = (admin: boolean, reg: boolean): string => (admin ? "" : reg ? "입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다." : `${ADM_REG_WHY} 입시에서 맡은 센터 학생만 등록할 수 있습니다.`);
+export const admRegNote = (admin: boolean, reg: boolean): string => (admin ? "" : reg ? "입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다." : `${ADM_REG_WHY} 입시에서 맡은 센터 학생만 등록할 수 있습니다. 입시 입력 권한만 있으면 입시 메뉴의 [+ 학생 등록] › '이미 있는 학생'에서 넣습니다.`);
 
 /** [학생 정보 고치기] 창을 다른 화면에서 열 때.
  *  closed = 창이 닫힌 뒤(저장이든 취소든 — 부른 화면이 새 값으로 다시 그림)
