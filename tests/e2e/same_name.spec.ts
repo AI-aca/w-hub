@@ -55,6 +55,7 @@ const shot = async (page: Page, n: string) => {
   for (const w of [1280, 1707]) {
     await page.setViewportSize({ width: w, height: 897 });
     await page.waitForTimeout(400);
+    await expect(page.locator(".loading, main.main[aria-busy=true], main.main[data-net], .net-bar")).toHaveCount(0, { timeout: 30_000 }); // 다 그린 뒤 찍음
     await page.screenshot({ path: `test-results/shots/same_name/${n}_${w}.png` });
   }
 };
@@ -112,7 +113,7 @@ test("학교 칸: 정렬 · 엑셀 · 긴 학교 이름 · 좁은 화면 카드"
     expect(x.startsWith(seen[i].replace(/ \(.*$/, "")), `${i + 1}째 줄 ${x} = ${seen[i]}`).toBe(true);
     if (x.startsWith("가상한이름")) expect(x).toContain(sc[i]);
   }
-  await dlg(page).getByRole("button", { name: "닫기" }).click();
+  await dlg(page).getByRole("button", { name: "닫기" }).last().click();
   const drop = page.getByRole("button", { name: /버리|닫기|나가기/ });
   if (await page.locator("dialog[open]").count()) await drop.last().click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
