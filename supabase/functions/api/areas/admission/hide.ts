@@ -12,6 +12,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { admStudent, AREA } from "../../lib/admission_scope.ts";
 import { lockStudentJobs } from "../../lib/admission_job.ts";
+import { notPurging } from "../../lib/admission_purge.ts";
 
 const idOf = (v: unknown, what: string) => {
   const n = Number(v);
@@ -59,6 +60,7 @@ export default [
       if (f.purged) fail("원본을 완전히 삭제한 파일이라 다시 보이게 할 수 없습니다. 이 파일로 만든 진단만 남아 있습니다.", 409, "purged");
       const to = b.hidden === true ? "archived" : "active";
       if (f.status === to) return { ok: true, unchanged: true };
+      if (to === "active") await notPurging(tx, "record", n);
       // 진단 작업은 target, 생기부 기반 예상질문 작업은 result 의 src_record_file_id 에 파일 번호가 있다
       const [j] = await tx`select 1 from core.jobs where workspace_id = ${ws} and area = ${AREA} and status in ('queued', 'running')
         and (target->>'record_file_id' = ${String(f.id)} or result->>'src_record_file_id' = ${String(f.id)}) limit 1`;

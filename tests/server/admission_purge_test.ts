@@ -1,7 +1,7 @@
 // 입시 [완전히 삭제] 서버 시험(원장님 12-28 — areas/admission/purge.ts): 생기부 원본 · 합격 사례 원본 · 입학요강/기출.
 //   ① 권한: 열람 · 입력 403 · 다른 센터 관리 404(생기부) / 403(모두가 같이 쓰는 자료) · 다른 작업공간 404 ② 저장소 파일과 바꾼 글자가 삭제되고 진단 · 저장한 사례는 남음
 //   ③ 저장소가 실패하면 숨긴 채 남고 다시 누르면 끝까지 · 저장소만 삭제되고 줄이 남은 경우도 다시 누르면 끝까지 ④ 삭제한 뒤 다른 화면(목록 · 결과표 · 예상질문 · 백업 · 학생 링크)
-//   ⑤ 변경 기록 한 줄(누가 · 파일 이름 · 학생) ⑥ 같은 순간 두 번 · 진단 시작과 겹침
+//   ⑤ 변경 기록(시작 · 끝, 누가 · 무엇) ⑥ 같은 순간 두 번 · 다시 보이기 · 진단 시작과 겹침 ⑧~⑫ 검토에서 나온 것: 기록 · 지운 개수 · 사례 다시 이음 · 걸음 사이 되살림
 // 자료는 모두 지어낸 가상 자료. 로컬 Postgres(db_reset 후) + 가짜 저장소. AI 는 부르지 않는다.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
@@ -191,6 +191,100 @@ Deno.test({ name: "⑥ 작업공간 B 의 생기부 · 입학요강도 같음", 
   const f = await rec(S["외"], "가상지움외", { stage: "ALL" }), m = await mat("yonsei");
   ok200(await W(T.yad, "admRecordPurge", { record_file_id: f.id }, "yonsei")); ok200(await W(T.yad, "admMatPurge", { id: m.id }, "yonsei"));
   ok(!store.files.has(f.key) && !store.files.has(m.key));
+}});
+
+const logs = async (key: string, id: number) => (await sql`select action, detail from core.audit_log where detail->>${key} = ${String(id)} and action like '%완전히 삭제%' order by id`) as unknown as { action: string; detail: J }[];
+/** 저장소 삭제 바로 앞에 f 를 끼운다(숨기기 걸음과 마지막 삭제 사이) */
+async function between<X>(f: () => Promise<void>, g: () => Promise<X>): Promise<X> {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (u: string | URL | Request, i?: RequestInit) => { if (i?.method === "DELETE") await f(); return await real(u, i); }) as typeof fetch;
+  try { return await g(); } finally { globalThis.fetch = real; }
+}
+
+Deno.test({ name: "⑧ 시작 기록은 숨기기와 같은 거래 · 옛 열쇠가 남음 · 사례 기록에는 이름 없음 · 이미 끝난 줄은 기록 없이 같은 답 · 미리 세기는 아무것도 바꾸지 않음", ...opts, fn: async () => {
+  const f = await rec(S["갑"], "가상지움갑", { diag: true }), x = await exFile({ cases: 1 }), m = await mat();
+  await sql`update admission.record_files set legacy_key = ${`가상옛:${f.id}`}, owner_read = '가상다른학생', src_name = '가상다른학생.pdf' where id = ${f.id}`;
+  await sql`update admission.diagnoses set status = 'archived' where id = ${f.diag!}`;
+  const dry = ok200(await W(T.ad, "admRecordPurge", { record_file_id: f.id, dry: true }));
+  eq([dry.diagnoses, dry.ex_files, dry.ex_cases], [1, 0, 0], "숨긴 진단도 셈");
+  eq([(await sql`select status from admission.record_files where id = ${f.id}`)[0].status, (await logs("record_file_id", f.id)).length, store.files.has(f.key)], ["active", 0, true], "세기만");
+  await storeDown(() => W(T.ad, "admRecordPurge", { record_file_id: f.id }));
+  const one = await logs("record_file_id", f.id);
+  eq(one.map((l) => [l.action, l.detail.legacy_key]), [["생기부 원본 완전히 삭제 시작", `가상옛:${f.id}`]], "저장소가 실패해도 시작 기록은 남음");
+  for (const [a, b] of [["admRecordPurge", { record_file_id: f.id }], ["admExFilePurge", { file_id: x.id }], ["admMatPurge", { id: m.id }]] as [string, J][]) ok200(await W(T.ad, a, b));
+  eq((await sql`select owner_read, src_name from admission.record_files where id = ${f.id}`)[0], { owner_read: "", src_name: "" }, "파일에서 읽은 이름을 비움");
+  const xl = await logs("file_id", x.id);
+  eq(xl.map((l) => l.action), ["합격 사례 원본 완전히 삭제 시작", "합격 사례 원본 완전히 삭제"]);
+  ok(!JSON.stringify(xl).includes("가상합격"), "사례 기록에 이름 없음");
+  eq((await logs("id", m.id)).map((l) => l.action), ["입시 자료 완전히 삭제 시작", "입시 자료 완전히 삭제"]);
+  const n0 = (await logs("record_file_id", f.id)).length;
+  ok200(await W(T.ad, "admRecordPurge", { record_file_id: f.id })); ok200(await W(T.ad, "admExFilePurge", { file_id: x.id }));
+  eq([(await logs("record_file_id", f.id)).length, (await logs("file_id", x.id)).length], [n0, 2], "이미 끝난 줄: 기록이 늘지 않음");
+}});
+
+Deno.test({ name: "⑨ 저장소가 0개를 지웠다고 답하면 실패로 알림(줄은 숨긴 채) · 다시 누르면 줄을 정리 · 파일이 남아 있으면 몇 번이든 실패", ...opts, fn: async () => {
+  const f = await rec(S["갑"], "가상지움갑"), x = await exFile(), m = await mat();
+  for (const [a, b, key] of [["admRecordPurge", { record_file_id: f.id }, f.key], ["admExFilePurge", { file_id: x.id }, x.key], ["admMatPurge", { id: m.id }, m.key]] as [string, J, string][]) {
+    store.files.delete(key);
+    eq(code(await W(T.ad, a, b)), [502, "purge_missing"], a);
+    ok200(await W(T.ad, a, b));
+  }
+  const g = await rec(S["갑"], "가상지움갑"), real = globalThis.fetch;
+  globalThis.fetch = ((u: string | URL | Request, i?: RequestInit) => (i?.method === "DELETE" ? Promise.resolve(new Response("[]")) : real(u, i))) as typeof fetch;
+  try { for (let i = 0; i < 2; i++) eq(code(await W(T.ad, "admRecordPurge", { record_file_id: g.id })), [502, "purge_file"], `파일이 남음 ${i + 1}번째`); } finally { globalThis.fetch = real; }
+  eq((await sql`select status from admission.record_files where id = ${g.id}`)[0].status, "archived");
+}});
+
+Deno.test({ name: "⑩ 합격 사례로 등록된 생기부: 센터 제한 관리는 막힘 · 삭제하면 문장은 남고, 다른 생기부가 있으면 곧바로 · 없으면 새로 올릴 때 같은 줄로 다시 이어짐", ...opts, fn: async () => {
+  const sid = String(ok200(await W(T.owner, "studentSave", { name: "가상지움병", center_id: OTHER, school_name: "가상중학교" })).id);
+  const t = Number(ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 })).id ?? (await sql`select id::int as id from people.student_tracks where student_id = ${sid}`)[0].id);
+  const { exAutoForStudent } = await import("../../supabase/functions/api/lib/admission_exauto.ts");
+  const auto = () => sql.begin((tx) => exAutoForStudent(tx as never, "weiz", sid, "owner@test.kr"));
+  const a = await rec(sid, "가상지움병", { stage: "ALL" });
+  await sql`insert into admission.profiles (track_id, result_final) values (${t}, '합') on conflict (track_id) do update set result_final = '합'`;
+  await auto();
+  const row = async () => (await sql`select id::int as id, status, record_file_id::int as rec, storage_path as path, parse_status from admission.exemplar_files where track_id = ${t}`)[0];
+  const x = await row();
+  eq(x.rec, a.id, "자동 등록");
+  await sql`insert into admission.exemplars (workspace_id, file_id, category, kind, outcome, content) values ('weiz', ${x.id}, 'math_inquiry', 'text', 'sci_final', '가상 이어질 사례')`;
+  for (const dry of [true, false]) eq((await W(T.far, "admRecordPurge", { record_file_id: a.id, dry })).status, 403, "학생은 자기 센터여도 모두가 쓰는 사례라 막힘");
+  ok(store.files.has(a.key));
+  const dry = ok200(await W(T.ad, "admRecordPurge", { record_file_id: a.id, dry: true }));
+  eq([dry.ex_files, dry.ex_cases], [1, 1]);
+  const b = await rec(sid, "가상지움병", { stage: "ALL" });
+  ok200(await W(T.ad, "admRecordPurge", { record_file_id: a.id }));
+  let y = await row();
+  eq([y.id, y.rec, y.status, y.parse_status, `records/${y.path}`], [x.id, b.id, "active", "done", b.key], "이미 올린 바른 생기부로 곧바로");
+  ok200(await W(T.ad, "admRecordPurge", { record_file_id: b.id }));
+  y = await row();
+  eq([y.id, y.rec, y.path], [x.id, null, `purged/${x.id}`], "쓸 생기부가 없으면 원본 삭제됨");
+  const c = await rec(sid, "가상지움병", { stage: "ALL" });
+  await auto(); // 새로 올린 파일이 글자로 바뀐 뒤 서버가 부르는 그 길
+  y = await row();
+  eq([y.id, y.rec], [x.id, c.id], "새로 올리면 다시 이어짐");
+  eq((await sql`select count(*)::int as n from admission.exemplars where file_id = ${x.id}`)[0].n, 1, "저장한 문장 그대로");
+}});
+
+Deno.test({ name: "⑪ 숨기기 걸음과 마지막 삭제 사이에 다른 관리자가 다시 보이기 · 진단 시작: 막히고 삭제가 끝까지", ...opts, fn: async () => {
+  const f = await rec(S["갑"], "가상지움갑"), x = await exFile({ cases: 1 }), m = await mat(), got: unknown[] = [];
+  await between(async () => { got.push(code(await W(T.owner, "admRecordHide", { record_file_id: f.id, hidden: false })), (await W(T.owner, "admDiagStart", { record_file_id: f.id })).status); }, async () => ok200(await W(T.ad, "admRecordPurge", { record_file_id: f.id })));
+  await between(async () => { got.push(code(await W(T.owner, "admExFileArchive", { file_id: x.id, archived: false }))); }, async () => ok200(await W(T.ad, "admExFilePurge", { file_id: x.id })));
+  await between(async () => { got.push(code(await W(T.owner, "admMatArchive", { id: m.id, archived: false }))); }, async () => ok200(await W(T.ad, "admMatPurge", { id: m.id })));
+  eq(got, [[409, "purging"], 404, [409, "purging"], [409, "purging"]]);
+  eq((await sql`select 1 from admission.record_files where id = ${f.id}`).length, 0);
+  ok(!store.files.has(f.key) && !store.files.has(x.key) && !store.files.has(m.key));
+}});
+
+Deno.test({ name: "⑫ 삭제와 다시 보이기가 같은 순간: 삭제는 늘 끝나고 보이는 채 원본 없는 줄이 남지 않음", ...opts, fn: async () => {
+  await race(["admRecordPurge", "admRecordHide"], { rounds: 6, setup: async () => { const f = await rec(S["갑"], "가상지움갑", { diag: true }); await sql`update admission.record_files set status = 'archived' where id = ${f.id}`; return f; },
+    calls: [(f) => W(T.ad, "admRecordPurge", { record_file_id: f.id }), (f) => W(T.owner, "admRecordHide", { record_file_id: f.id, hidden: false })],
+    check: async (rs, f) => { eq(rs[0].status, 200); ok([200, 409].includes(rs[1].status), String(rs[1].status)); eq((await sql`select status, storage_path from admission.record_files where id = ${f.id}`)[0], { status: "archived", storage_path: null }); } });
+  await race(["admExFilePurge", "admExFileArchive"], { rounds: 6, setup: async () => { const f = await exFile({ cases: 1 }); await sql`update admission.exemplar_files set status = 'archived' where id = ${f.id}`; return f; },
+    calls: [(f) => W(T.ad, "admExFilePurge", { file_id: f.id }), (f) => W(T.owner, "admExFileArchive", { file_id: f.id, archived: false })],
+    check: async (rs, f) => { eq(rs[0].status, 200); ok([200, 409].includes(rs[1].status), String(rs[1].status)); eq((await sql`select status, storage_path from admission.exemplar_files where id = ${f.id}`)[0], { status: "archived", storage_path: `purged/${f.id}` }); } });
+  await race(["admMatPurge", "admMatArchive"], { rounds: 6, setup: async () => { const f = await mat(); await sql`update admission.materials set status = 'archived' where id = ${f.id}`; return f; },
+    calls: [(f) => W(T.ad, "admMatPurge", { id: f.id }), (f) => W(T.owner, "admMatArchive", { id: f.id, archived: false })],
+    check: async (rs, f) => { eq(rs[0].status, 200); ok([200, 404, 409].includes(rs[1].status), String(rs[1].status)); eq((await sql`select 1 from admission.materials where id = ${f.id}`).length, 0); } });
 }});
 
 Deno.test({ name: "⑦ 같은 순간 두 번 · 진단 시작과 겹침: 서버 오류 없이 한쪽으로 끝남", ...opts, fn: async () => {

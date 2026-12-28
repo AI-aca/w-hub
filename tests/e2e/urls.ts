@@ -19,4 +19,6 @@ export const WEB_PORT = port("E2E_WEB_PORT", 5199);
 export const WEB = `http://127.0.0.1:${WEB_PORT}`;
 // 시험 서버 포트도 E2E_API_PORT · E2E_SIGN_PORT 로 바꿀 수 있다(tests/local/serve.ts 와 같은 값).
 export const API = `http://127.0.0.1:${port("E2E_API_PORT", 8000)}/api`;
+// 시험 서버의 가짜 파일 저장소(tests/server/fake_storage.ts) — 화면 시험이 파일을 미리 넣어 둘 때
+export const STORE = `http://127.0.0.1:${port("E2E_STORE_PORT", 8100)}/storage/v1`;
 export const SIGN = `http://127.0.0.1:${port("E2E_SIGN_PORT", 8099)}/sign`;

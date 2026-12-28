@@ -113,7 +113,7 @@ async function archive(app: App, m: Mat): Promise<void> {
   });
 }
 function purge(app: App, m: Mat): void {
-  purgeDialog({ file: m.file_name, gone: "저장소의 파일, 이 목록의 줄(학생 링크의 입학요강 목록에서도 사라집니다)", keep: "없음", action: "admMatPurge", body: { id: m.id }, after: () => load(app) });
+  purgeDialog({ file: m.file_name, words: { gone: "저장소의 파일, 이 목록의 줄(학생 링크의 입학요강 목록에서도 사라집니다)", keep: "없음" }, action: "admMatPurge", body: { id: m.id }, after: () => load(app) });
 }
 function editDialog(app: App, m: Mat): void {
   const f = { name: m.file_name, school: m.school_name, err: "", kept: false };

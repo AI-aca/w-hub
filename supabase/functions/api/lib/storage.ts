@@ -94,12 +94,13 @@ export async function sha256Bytes(b: Uint8Array<ArrayBuffer>): Promise<string> {
   return Array.from(new Uint8Array(h), (x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-/** 파일을 아주 삭제한다. 이미 없는 파일이면 그대로 지나간다(여러 번 불러도 같은 결과). 못 삭제하면 멈춘다 */
-export async function removeFile(bucket: string, path: string): Promise<void> {
+/** 파일을 아주 삭제한다. 돌려줌 = 저장소가 정말 삭제했다고 답한 파일 수(위치가 안 맞거나 이미 없으면 0 — 저장소는 이때도 성공으로 답한다). 못 삭제하면 멈춘다 */
+export async function removeFile(bucket: string, path: string): Promise<number> {
   const { url, key } = env();
   const r = await fetch(`${url}/storage/v1/object/${encodeURIComponent(bucket)}`, {
     method: "DELETE", headers: { ...auth(key), "content-type": "application/json" }, body: JSON.stringify({ prefixes: [path] }),
   });
-  await r.body?.cancel();
-  if (!r.ok) fail(`저장소에서 파일을 삭제하지 못했습니다(${r.status}).`, 502, "storage_failed");
+  const gone = await r.json().catch(() => null) as unknown;
+  if (!r.ok || !Array.isArray(gone)) fail(`저장소에서 파일을 삭제하지 못했습니다(${r.status}).`, 502, "storage_failed");
+  return (gone as unknown[]).length;
 }

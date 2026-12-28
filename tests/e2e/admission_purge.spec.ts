@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
-import { API, SIGN, WEB } from "./urls";
+import { API, SIGN, STORE, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
 const expect = baseExpect.configure({ timeout: 30_000 });
@@ -33,6 +33,14 @@ async function open(page: Page, path: string, who = ["owner@test.kr", "원장"])
   await loginAs(page, who[0], who[1]);
   await page.goto(path);
   await expect(page.locator(".loading")).toHaveCount(0);
+}
+/** 시험 서버의 가짜 저장소에 파일을 진짜로 넣는다(없는 파일을 삭제하면 서버가 실패로 알리므로) */
+async function put(bucket: string, path: string): Promise<void> {
+  const FAKE_KEY = "fake-service-key"; // tests/server/fake_storage.ts 의 가짜 열쇠
+  const h = { authorization: `Bearer ${FAKE_KEY}`, apikey: FAKE_KEY }, enc = path.split("/").map(encodeURIComponent).join("/");
+  const u = (await (await fetch(`${STORE}/object/upload/sign/${bucket}/${enc}`, { method: "POST", headers: h })).json()) as { url: string };
+  const r = await fetch(`${STORE}${u.url}`, { method: "PUT", body: new Uint8Array([1]) });
+  if (!r.ok && r.status !== 409) throw new Error(`가짜 저장소 ${path}: ${r.status}`);
 }
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 /** 확인 창: 처음 커서는 취소 → 취소면 그대로 → 다시 열어 삭제 */
@@ -77,6 +85,9 @@ test.beforeAll(async ({ request }) => {
   sql(`insert into admission.exemplars (workspace_id, file_id, category, kind, outcome, content) select 'weiz', id, 'math_inquiry', 'text', 'sci_final', '가상 사례 문장' from admission.exemplar_files where display_name = '가상합격하나'`);
   sql(`insert into admission.materials (workspace_id, kind, school_name, file_name, storage_bucket, storage_path, file_size) values
     ('weiz', 'guide', '가상고', '2027 가상고 요강.pdf', 'materials', 'guide/a.pdf', 1000), ('weiz', 'guide', '가상고', '2028 가상고 요강.pdf', 'materials', 'guide/b.pdf', 1000)`);
+  for (const n of [A, B]) for (const f of ["wrong", "diag", "case"]) await put("records", `${S[n]}/${f}.pdf`);
+  for (const f of ["가상합격하나", "가상합격둘"]) await put("exemplars", `${f}.pdf`);
+  await put("materials", "guide/a.pdf");
   await login(ED, "가상입력");
   await call("userSave", { email: ED, status: "approved", memberships: ["weiz", "yonsei"].map((w) => ({ workspace_id: w, area: "admission", role: "editor", center_ids: null })) });
 });
@@ -114,6 +125,35 @@ test("진단한 파일: 진단은 남고 숨긴 것 카드에 '원본 삭제됨'
   await expect(hid.locator("tbody tr")).toContainText("원본 삭제됨");
   await expect(hid.getByRole("button", { name: /다시 보이기|완전히 삭제/ })).toHaveCount(0);
   await shot(page, "15_숨긴것카드", hid);
+});
+
+test("합격 사례로 등록된 생기부 · 숨긴 진단만 있는 파일: 확인 창이 서버가 센 대로 무엇이 남는지 적음", async ({ page }) => {
+  test.skip(BEFORE);
+  sql(`with r as (insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at) values ('${S[A]}', 'ALL', '${S[A]}/case.pdf', '사례로 쓰는 파일.pdf', 1000, '${TEXT(A)}', now()) returning id, student_id, storage_bucket, storage_path),
+    d as (insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, status) select student_id, id, 'ALL', 200, 'pass', '{"currentTotal":200}', 'archived' from r),
+    x as (insert into admission.exemplar_files (workspace_id, source, track_id, record_file_id, outcome, storage_bucket, storage_path, parse_status) select 'weiz', 'auto', t.id, r.id, 'sci_final', r.storage_bucket, r.storage_path, 'done' from r join people.student_tracks t on t.student_id = r.student_id and t.track = 'sci' returning id)
+    insert into admission.exemplars (workspace_id, file_id, category, kind, outcome, content) select 'weiz', id, 'math_inquiry', 'text', 'sci_final', '가상 자동 사례 ' || g from x, generate_series(1, 2) g`);
+  await open(page, `/#/weiz/record/${S[A]}`);
+  const row = page.getByLabel("올린 생기부", { exact: true }).first().locator("tbody tr").filter({ hasText: "사례로 쓰는 파일.pdf" });
+  await purge(page, async () => { await row.locator('[data-act="record-file-manage"]').click(); await dlg(page, "파일 관리").locator('[data-act="record-purge"]').click(); }, ["진단 1건(숨긴 진단도 셈)", "저장한 사례 2건도 남습니다", "합격 사례가 다시 이어집니다"], "16_합격사례로쓰는파일_확인창");
+  await expect(row).toHaveCount(0);
+  await page.goto("/#/weiz/record/cases");
+  await expect(page.locator(".content tbody tr").filter({ hasText: A }).first()).toContainText("원본 삭제됨");
+});
+
+test("저장소에 파일이 없으면: 삭제하지 못했다고 알리고, 다시 누르면 목록 줄까지 정리", async ({ page }) => {
+  test.skip(BEFORE);
+  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at) values ('${S[A]}', 'B', '${S[A]}/none.pdf', '저장소에 없는 파일.pdf', 1000, '${TEXT(A)}', now())`);
+  await open(page, `/#/weiz/record/${S[A]}`);
+  const row = page.getByLabel("올린 생기부", { exact: true }).first().locator("tbody tr").filter({ hasText: "저장소에 없는 파일.pdf" }), d = dlg(page, "완전히 삭제");
+  await row.locator('[data-act="record-file-manage"]').click();
+  await dlg(page, "파일 관리").locator('[data-act="record-purge"]').click();
+  await d.locator('[data-act="purge-go"]').click();
+  await expect(d.getByRole("alert")).toContainText("저장소에서 이 파일을 찾지 못해");
+  await shot(page, "17_저장소에_없음");
+  await d.locator('[data-act="purge-go"]').click();
+  await expect(page.locator(".toast").last()).toContainText("완전히 삭제했습니다");
+  await expect(d).toHaveCount(0);
 });
 
 test("합격 사례: 저장한 사례가 있으면 줄이 '원본 삭제됨'으로 · 없으면 줄까지", async ({ page }) => {

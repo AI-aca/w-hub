@@ -14,6 +14,7 @@ import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../li
 import { admWideOnly, AREA, centerIds, onlyWeizAdm, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { exAutoSync } from "../../lib/admission_exauto.ts";
 import { askCol } from "../../lib/admission_owner.ts";
+import { notPurging } from "../../lib/admission_purge.ts";
 import { claimStep, type Claim, exBlock, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
 import { softBlock } from "../../lib/admission_ai.ts";
 import { EX_DOC_MIN, EXEMPLAR_BUCKET, isPurged } from "../../lib/admission_exemplar.ts";
@@ -60,7 +61,7 @@ const fillTracks = (tx: Tx, ws: string) => tx`
   select t.id::int as id, ${usable(tx)} as ok
   from people.student_tracks t join people.students s on s.id = t.student_id join admission.profiles p on p.track_id = t.id
   where s.workspace_id = ${ws} and t.track = 'sci' and (p.gifted_final = '합' or p.result_final = '합')
-    and not exists (select 1 from admission.exemplar_files x where x.track_id = t.id and x.source = 'auto')
+    and not exists (select 1 from admission.exemplar_files x where x.track_id = t.id and x.source = 'auto' and not (x.storage_path like 'purged/%'))
   order by t.id limit 1000`;
 
 export default [
@@ -238,6 +239,7 @@ export default [
       admWideOnly(access!, "합격 사례");
       const f = await fileOf(tx, ws, b.file_id), archived = b.archived !== false;
       await tx`update admission.exemplar_files set status = ${archived ? "archived" : "active"} where id = ${f.id}`;
+      if (!archived) await notPurging(tx, "ex", Number(f.id)); // 줄을 잡은 뒤에 봐야 같은 순간의 완전히 삭제가 보임
       await log(tx, me.email, archived ? "합격 사례 파일 숨기기" : "합격 사례 파일 다시 보이기", { file_id: f.id }, ws, AREA);
       return { ok: true };
     },
