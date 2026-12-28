@@ -9,24 +9,36 @@ import { api } from "../../shared/core/api";
 import { card } from "../../shared/ui/card";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { accessOf, type App } from "../../shell/app";
+import { inTurn } from "./in_turn";
 import { A, codesOf, subjectsOf } from "./state";
 import { AIS, loadReady, subjectOff } from "./ai_state";
 
-const C = { busy: false, subj: "", level: "중" as "중" | "고", key: "", notes: null as Record<string, string> | null, err: "",
-  /** 쓰는 중이거나 저장하지 못한 글(열쇠 = 과목|학교급|단원). 저장이 실패해도 칸에 남기고 [다시 저장]으로 다시 보낸다 — 전에는 옛 값으로 돌아가 쓴 글이 사라졌다 */
+/** 두 카드의 저장은 누른 차례대로 하나씩 — 저장하는 동안 칸을 잠그거나 다음 저장을 버리지 않는다(틀122) */
+const TURN = inTurn(), WAIT = new Map<string, number>();
+const send = (app: App, key: string, what: string, fn: () => Promise<void>): Promise<void> => {
+  WAIT.set(key, (WAIT.get(key) ?? 0) + 1); app.redraw();
+  return TURN.add(what, fn).finally(() => { const n = WAIT.get(key)! - 1; if (n) WAIT.set(key, n); else { WAIT.delete(key); FLIP.delete(key); } app.redraw(); });
+};
+/** 누른 AI 대상 과목: 답이 올 때까지 누른 대로 보인다(작업공간|과목 → 켬 · 끔) */
+const FLIP = new Map<string, boolean>();
+const C = { subj: "", level: "중" as "중" | "고", key: "", notes: null as Record<string, string> | null, err: "",
+  /** 쓰는 중이거나 저장하지 못한 글(열쇠 = 작업공간|과목|학교급|단원). 저장이 실패해도 칸에 남기고 [다시 저장]으로 다시 보낸다 — 전에는 옛 값으로 돌아가 쓴 글이 사라졌다 */
   draft: {} as Record<string, string>, failed: {} as Record<string, string> };
-const dk = (u: string) => `${C.subj}|${C.level}|${u}`;
+const dk = (u: string) => `${A.ws}|${C.subj}|${C.level}|${u}`;
 const wideOf = (app: App) => !accessOf(app, "analysis")?.center_ids;
 
 /** 켜고 끄기는 그 과목 하나만 보낸다(서버가 지금 저장된 목록에서 그 과목만 바꿈) — 목록을 통째로 보내면 그사이 다른 분이 켜고 끈 과목이 말없이 되돌아간다(저장 걷기 12-24) */
-async function saveSubjects(app: App, body: Record<string, unknown>): Promise<void> {
-  if (C.busy) return;
-  C.busy = true; app.redraw();
+function saveSubjects(app: App, body: { subject?: string; on?: boolean; all?: string[]; reset?: boolean }): Promise<void> {
+  const ws = A.ws, k = `${ws}|${body.subject ?? ""}`;
+  if (body.subject) FLIP.set(k, body.on === true); else FLIP.clear();
+  return send(app, k, "AI 분석 대상 과목", () => sendSubjects(body, ws));
+}
+async function sendSubjects(body: Record<string, unknown>, ws: string): Promise<void> {
   try {
-    const r = await api<{ subjects: string[]; set: boolean; base: string[] }>("anaAiSubjectsSave", body);
-    if (AIS.ready) Object.assign(AIS.ready, { subjects: r.subjects, set: r.set, base: r.base });
+    const r = await api<{ subjects: string[]; set: boolean; base: string[] }>("anaAiSubjectsSave", { ws, ...body });
+    if (AIS.ready && A.ws === ws) Object.assign(AIS.ready, { subjects: r.subjects, set: r.set, base: r.base });
     toast("AI 대상 과목을 저장했습니다.", "ok");
-  } catch (e) { toast(errMsg(e), "bad"); } finally { C.busy = false; app.redraw(); }
+  } catch (e) { toast(errMsg(e), "bad"); }
 }
 
 export function aiSubjectsCard(app: App): TemplateResult {
@@ -35,14 +47,14 @@ export function aiSubjectsCard(app: App): TemplateResult {
   const r = AIS.ready, wide = wideOf(app);
   const all = () => [...new Set([...subjectsOf().map((s) => s.name), ...(AIS.ready?.subjects ?? []), ...(AIS.ready?.base ?? [])])].map((name) => ({ name }));
   const subs = all();
-  const on = (name: string) => !subjectOff(name);
+  const on = (name: string) => FLIP.get(`${A.ws}|${name}`) ?? !subjectOff(name);
   const flip = (name: string, v: boolean) => void saveSubjects(app, { subject: name, on: v, all: all().map((s) => s.name) });
   const now = r ? (r.subjects.length ? r.subjects.join("·") : "모든 과목") : "…";
   return card("AI 분석 대상 과목", html`
     <p class="note" style="margin:0 0 8px">지금: ${now}${r && !r.set ? " (기본값)" : ""} · 대상이 아닌 과목은 [시험지로 AI 분석]을 끄고 까닭을 보입니다.</p>
     <div class="an-filters">${subs.map((s) => html`<label class="chk"><input type="checkbox" aria-label=${`${s.name} AI 분석 대상`} .checked=${live(!!r && on(s.name))}
-      ?disabled=${!wide || !r || C.busy} @change=${(e: Event) => flip(s.name, (e.target as HTMLInputElement).checked)}> ${s.name}</label>`)}</div>
-    ${wide && r?.set ? html`<div class="an-tools" style="margin-top:8px"><button class="btn sm" ?disabled=${C.busy} @click=${() => void saveSubjects(app, { reset: true })}>기본값으로(${r.base.length ? r.base.join("·") : "모든 과목"})</button></div>` : nothing}
+      ?disabled=${!wide || !r} @change=${(e: Event) => flip(s.name, (e.target as HTMLInputElement).checked)}> ${s.name}</label>`)}</div>
+    ${wide && r?.set ? html`<div class="an-tools" style="margin-top:8px"><button class="btn sm" @click=${() => void saveSubjects(app, { reset: true })}>기본값으로(${r.base.length ? r.base.join("·") : "모든 과목"})</button></div>` : nothing}
     ${wide ? nothing : html`<div class="note">모든 센터가 같이 씁니다. 모든 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다(보기만).</div>`}`,
   "작업공간마다");
 }
@@ -56,18 +68,19 @@ async function loadNotes(app: App): Promise<void> {
   } catch (e) { if (C.key === key) C.err = errMsg(e); }
   app.redraw();
 }
-async function saveNote(app: App, name: string, note: string): Promise<void> {
-  if (C.busy) return;
-  const k = dk(name);
-  if ((C.notes?.[name] ?? "") === note.trim()) { delete C.draft[k]; delete C.failed[k]; app.redraw(); return; }
-  C.busy = true; app.redraw();
+function saveNote(app: App, name: string, note: string): Promise<void> {
+  const k = dk(name), at = { ws: A.ws, subject: C.subj, level: C.level, key: C.key };
+  if (!WAIT.get(k) && (C.notes?.[name] ?? "") === note.trim()) { delete C.draft[k]; delete C.failed[k]; app.redraw(); return Promise.resolve(); }
+  return send(app, k, `${name} 설명`, () => sendNote(name, note, k, at));
+}
+async function sendNote(name: string, note: string, k: string, at: { ws: string; subject: string; level: string; key: string }): Promise<void> {
   try {
-    const r = await api<{ note: string }>("anaUnitNoteSave", { subject: C.subj, level: C.level, name, note });
-    if (C.notes) C.notes[name] = r.note;
+    const r = await api<{ note: string }>("anaUnitNoteSave", { ws: at.ws, subject: at.subject, level: at.level, name, note });
+    if (C.notes && C.key === at.key) C.notes[name] = r.note;
     if (C.draft[k] === note) delete C.draft[k];
     delete C.failed[k];
     toast("단원 설명을 저장했습니다.", "ok");
-  } catch (e) { C.draft[k] = note; C.failed[k] = errMsg(e); toast(`${name} 설명을 저장하지 못했습니다. 쓴 글은 칸에 남겨 두었습니다. [다시 저장]을 눌러 주세요.`, "bad"); } finally { C.busy = false; app.redraw(); }
+  } catch (e) { C.draft[k] ??= note; C.failed[k] = errMsg(e); toast(`${name} 설명을 저장하지 못했습니다. 쓴 글은 칸에 남겨 두었습니다. [다시 저장]을 눌러 주세요.`, "bad"); }
 }
 
 export function unitNotesCard(app: App): TemplateResult {
@@ -84,10 +97,10 @@ export function unitNotesCard(app: App): TemplateResult {
     </div>
     ${C.err ? html`<p class="ai-warn" role="alert">${C.err}</p>` : nothing}
     ${!units.length ? html`<p class="note">이 과목·학교급의 단원 목록이 비어 있습니다. 위 [선택 목록]에서 단원을 먼저 적어 주세요.</p>` : html`<div class="tbox"><table class="t" aria-label="단원 설명"><thead><tr><th style="width:1%;white-space:nowrap">단원</th><th class="w">설명(AI 가 단원을 고를 때 참고)</th></tr></thead>
-      <tbody>${units.map((u) => html`<tr><td class="l" style="white-space:nowrap">${u}</td><td data-wrap><input class="sel" style="width:100%" aria-label=${`${u} 설명`} ?disabled=${!wide || C.busy || !C.notes}
+      <tbody>${units.map((u) => html`<tr><td class="l" style="white-space:nowrap">${u}</td><td data-wrap><input class="sel" style="width:100%" aria-label=${`${u} 설명`} ?disabled=${!wide || !C.notes}
         .value=${live(C.draft[dk(u)] ?? C.notes?.[u] ?? "")} aria-invalid=${C.failed[dk(u)] ? "true" : "false"}
         @input=${(e: Event) => { C.draft[dk(u)] = (e.target as HTMLInputElement).value; }} @change=${(e: Event) => void saveNote(app, u, (e.target as HTMLInputElement).value)}>
-        ${C.failed[dk(u)] ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:4px">저장하지 못했습니다(${C.failed[dk(u)]}). <button class="btn sm" ?disabled=${C.busy} @click=${() => void saveNote(app, u, C.draft[dk(u)] ?? "")}>다시 저장</button></div>` : nothing}</td></tr>`)}</tbody></table></div>`}
+        ${C.failed[dk(u)] ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:4px">저장하지 못했습니다(${C.failed[dk(u)]}). <button class="btn sm" @click=${() => void saveNote(app, u, C.draft[dk(u)] ?? "")}>다시 저장</button></div>` : nothing}</td></tr>`)}</tbody></table></div>`}
     <div class="note" style="margin-top:6px">비워 두면 설명 없이 단원 이름만 보냅니다. 칸을 벗어나면 자동 저장됩니다.</div>`,
   "모든 센터 공통");
 }

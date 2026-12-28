@@ -4,13 +4,15 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { thisSchoolYear } from "../../shared/core/naesin_calc";
 import { pickYear } from "../../shared/core/year_pick";
-import { href, withQ } from "../../shared/core/route";
+import { href, onlyHere, withQ } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { naesinNeed } from "../../shell/denied";
 import { paperHref } from "./blank";
 import { A, activeSubjects, centerName, keyStr, layoutOf, loadBoot, loadList, loadMarks, type PaperItem, picked, resetA, savePick, schoolOf, schoolsOf, shownSchools } from "./state";
+import "./leave"; // 저장되지 않은 글이 있으면 옮기기 전에 묻기
+import { askLeaveFor } from "../../shared/ui/dialog";
 import { clearPaperQueue, E, ensureStamp, openEditor, paperSave } from "./editor";
 import { openPaperLog } from "./log";
 import { inputMain } from "./input";
@@ -152,7 +154,12 @@ function aiButton(app: App): TemplateResult | undefined {
 }
 
 /** 기출 시험 목록 줄을 누르면 그 시험의 문항 입력으로(조건 줄 값도 그 시험으로 바뀜) */
-function openFromList(app: App, p: PaperItem, to: OpenTo): void {
-  paperPick(app, () => { A.school = p.school_id; A.level = p.level; A.grade = p.grade; A.sem = p.semester; A.period = p.period; });
-  location.hash = paperHref(app, to === "report" ? "qreport" : "qinput");
+async function openFromList(app: App, p: PaperItem, to: OpenTo): Promise<void> {
+  const url = paperHref(app, to === "report" ? "qreport" : "qinput", { sc: p.school_id, l: p.level, g: p.grade, e: `${p.semester}-${p.period}` });
+  const here = onlyHere();
+  if (!(await askLeaveFor(location.hash, url, "다른 시험으로 옮길까요?"))) return;
+  here(() => {
+    paperPick(app, () => { A.school = p.school_id; A.level = p.level; A.grade = p.grade; A.sem = p.semester; A.period = p.period; });
+    location.hash = url;
+  });
 }

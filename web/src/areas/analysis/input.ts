@@ -9,7 +9,8 @@ import { qtip } from "../../shared/ui/qtip";
 import { can, type App } from "../../shell/app";
 import { A, codesOf } from "./state";
 import { offKeys } from "./offlist";
-import { addBlankRows, cKey, commitBlank, D, deleteRow, E, heldInv, openEditor, pasteCells, QK, rowWhy, savePaperField, saveQCell, type SheetQ } from "./editor";
+import { addBlankRows, cKey, commitBlank, D, deleteRow, E, heldInv, openEditor, QK, rowWhy, savePaperField, saveQCell, type SheetQ } from "./editor";
+import { pasteCells } from "./paste_cells";
 import { moveRowUp } from "./row_move";
 
 const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
@@ -55,14 +56,14 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
     @blur=${k ? D.blur(k, saved) : null}
     @change=${(e: Event) => commit((e.target as HTMLTextAreaElement).value)}
     @keydown=${move}
-    @paste=${!ro && row.id ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></textarea></td>`;
+    @paste=${!ro ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></textarea></td>`;
   return html`<td class="inp ${f === "no" ? "q-no" : "l"}"><input data-f=${f} aria-label=${lab} aria-invalid=${inv} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
     .value=${live(val)}
     @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (k) D.input(k)(e); else row[f] = v; }}
     @blur=${k ? D.blur(k, saved) : null}
     @change=${(e: Event) => commit((e.target as HTMLInputElement).value)}
     @keydown=${move}
-    @paste=${!ro && row.id ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></td>`;
+    @paste=${!ro ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></td>`;
 }
 
 /** 저장하지 않은 글이 있는 줄 아래에 까닭 한 줄(칸이 좁아 칸 안에는 못 적음). 새 줄은 줄째로 넣지 못한 까닭 */
