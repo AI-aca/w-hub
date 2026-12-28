@@ -19,6 +19,7 @@
 .snd-guide{min-width:220px}
 .snd-rep table.t :is(th,td){padding-left:var(--sp-2);padding-right:var(--sp-2)}
 .snd-guide textarea{width:0;min-width:100%} /* 글 칸의 처음 폭(스무 글자)이 칸을 넓히지 않게 */
+.snd-text{white-space:pre-wrap;color:var(--ink2)} /* 못 고치는 분께 보이는 안내 문구 글 */
 .snd-gh{width:40%}
 .snd-tel{display:flex;gap:var(--sp-2);align-items:center;justify-content:center;white-space:nowrap}
 .sel.snd-memo{width:120px}
