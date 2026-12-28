@@ -85,11 +85,11 @@ function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "over
   });
 }
 /** 글 칸 하나(권장 글자 수 · 저장 중 표시) */
-function textCell(o: { key: string; label: string; saved: string; rec?: number; max: number; edit: boolean; bare?: boolean; save: (v: string, before: string) => void }): TemplateResult {
+function textCell(o: { key: string; label: string; saved: string; rec?: number; edit: boolean; bare?: boolean; save: (v: string, before: string) => void }): TemplateResult {
   const shown = D.value(o.key, heldRaw(o.key) ?? o.saved);
   const n = [...shown].length;
   return html`<label class="fld full ${sendingCell(o.key) ? "saving" : ""}">${o.bare ? nothing : html`<span>${o.label}</span>`}
-    <textarea ${grow()} maxlength=${o.max} aria-label=${o.label} aria-invalid=${heldInv(o.key)} ?readonly=${!o.edit} .value=${live(shown)} @input=${D.input(o.key)} @blur=${D.blur(o.key, o.saved)}
+    <textarea ${grow()} aria-label=${o.label} aria-invalid=${heldInv(o.key)} ?readonly=${!o.edit} .value=${live(shown)} @input=${D.input(o.key)} @blur=${D.blur(o.key, o.saved)}
       @change=${(e: Event) => o.save((e.target as HTMLTextAreaElement).value, o.saved)}></textarea>
     ${o.rec ? html`<span class="note" style=${n > o.rec ? "color:var(--warn-ink)" : ""}>${`${n} / 권장 ${o.rec}자`}</span>` : nothing}
     ${keptNote(o.key)}</label>`;
@@ -113,7 +113,7 @@ export function syllabusMain(app: App): TemplateResult {
       <h3 style="margin:0">${s.name}</h3><span class="note">${s.teachers.length ? s.teachers.join(", ") : "선생님 미정"}</span>
       <div class="sp" style="flex:1"></div><span class="chip" style=${done(s) ? "background:var(--ok-soft);color:var(--ok)" : "background:var(--warn-soft);color:var(--warn)"}>${done(s) ? "작성 완료" : "작성 중"}</span></div>
     <div class="form">${SYL.map(([f, label, rec]) => textCell({
-      key: `syl:${S.termId}:${s.id}:${f}`, label, saved: s[f], rec, max: rec * 2, edit: s.can,
+      key: `syl:${S.termId}:${s.id}:${f}`, label, saved: s[f], rec, edit: s.can,
       save: (v, before) => saveCell(app, { key: `syl:${S.termId}:${s.id}:${f}`, label: `${s.name} ${label}`, before, value: v,
         call: (from) => api("syllabusSave", { term_id: S.termId, subject_id: s.id, field: f, value: v, from }), set: (x) => { s[f] = x; } }),
     }))}</div>
@@ -267,9 +267,9 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
           <td class=${sendingCell(kd) ? "c saving" : "c"}>${!ed ? on || "-" : html`<input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} aria-invalid=${heldInv(kd)} .value=${live(heldRaw(kd) ?? on)}
             @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}>`}</td>
           <td>${s?.sent_by || "-"}</td>
-          <td data-wrap=${ed || note ? "" : "mid"} class=${sendingCell(kn) ? "l saving" : ed || note ? "l" : "c"}>${!ed ? note || "-" : html`<input class=${rep ? "sel snd-memo" : "sel"} style=${rep ? nothing : "width:100%;max-width:none;min-width:200px"} maxlength="200" aria-label=${`${r.name} 메모`} aria-invalid=${heldInv(kn)} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
-            @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}>`}</td>
-          ${rep ? html`<td data-wrap class="l"><div class="snd-guide">${!ed ? html`<div class="snd-text">${guide}</div>` : textCell({ key: kg, label: `${r.name} 안내 문구`, saved: guide, max: 1000, edit: ed, bare: true, save: (v) => saveGuide(r.student_id, r.name, v, own, auto) })}
+          <td data-wrap=${ed || note ? "" : "mid"} class=${sendingCell(kn) ? "l saving" : ed || note ? "l" : "c"}>${!ed ? note || "-" : html`<input class=${rep ? "sel snd-memo" : "sel"} style=${rep ? nothing : "width:100%;max-width:none;min-width:200px"} aria-label=${`${r.name} 메모`} aria-invalid=${heldInv(kn)} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
+            @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}>${keptNote(kn)}`}</td>
+          ${rep ? html`<td data-wrap class="l"><div class="snd-guide">${!ed ? html`<div class="snd-text">${guide}</div>` : textCell({ key: kg, label: `${r.name} 안내 문구`, saved: guide, edit: ed, bare: true, save: (v) => saveGuide(r.student_id, r.name, v, own, auto) })}
             ${own === null ? nothing : html`<div class="snd-own"><span class="chip">직접 고침</span>${!ed ? nothing : html`<button class="btn sm" type="button" aria-label=${`${r.name} 자동 문구로 되돌리기`} @click=${async () => {
               if (await ask("자동 문구로 되돌리기", `${r.name} 학생의 직접 고친 글을 없애고 자동 문구로 바꿉니다.`, "되돌리기")) saveGuide(r.student_id, r.name, null, sendOf(r.student_id)?.guide ?? null, auto);
             }}>자동 문구로 되돌리기</button>`}</div>`}</div></td>
@@ -288,7 +288,7 @@ export function courseTextCard(app: App, p: CoursePart, title: string, hint: str
   if (!d.admin && !body) return nothing;
   const key = `course:${S.courseId}:${p}`;
   return html`<section class="card" data-testid=${`text-${p}`} style="margin-top:var(--sp-4)"><div class="ch"><h3>${title}</h3><span class="note">${hint}</span></div><div class="cb">
-    ${d.admin ? html`<div class="form">${textCell({ key, label: title, saved: body, max: 3000, edit: true, bare: true,
+    ${d.admin ? html`<div class="form">${textCell({ key, label: title, saved: body, edit: true, bare: true,
       save: (v, before) => saveCell(app, { screen, key, label: title, before, value: v,
         call: (from) => api("letterTextSave", { course_id: S.courseId, part: p, value: v, from }), set: (x) => { d.texts[p] = { body: x, ver: d.texts[p]?.ver ?? 0 }; } }) })}</div>`
       : html`<p style="white-space:pre-wrap;margin:0">${body}</p>`}</div></section>`;
@@ -301,7 +301,7 @@ export function letterTextsCard(app: App): TemplateResult {
   const d = Y.term === S.termId ? Y.data : null;
   return html`<div class="card"><div class="ch"><h3>학부모 안내장 글</h3></div><div class="cb">
     ${!d ? (Y.err ? failHere(Y.err, () => { Y.term = 0; Y.err = ""; void load(app); }) : html`<div class="loading">불러오는 중…</div>`) : html`<div class="form">
-      ${(Object.keys(PART_KO) as Part[]).map((p) => textCell({ key: `letter:${S.courseId}:${p}`, label: PART_KO[p], saved: d.texts[p].body, max: 3000, edit: d.admin,
+      ${(Object.keys(PART_KO) as Part[]).map((p) => textCell({ key: `letter:${S.courseId}:${p}`, label: PART_KO[p], saved: d.texts[p].body, edit: d.admin,
         save: (v, before) => saveCell(app, { screen: "setup", key: `letter:${S.courseId}:${p}`, label: `안내장 ${PART_KO[p]}`, before, value: v,
           call: (from) => api("letterTextSave", { course_id: S.courseId, part: p, value: v, from }), set: (x) => { d.texts[p].body = x; } }) }))}
     </div><p class="note">비워 둔 칸은 인쇄한 안내장에 나오지 않습니다.</p>`}
@@ -314,7 +314,7 @@ export function guideTextsCard(app: App): TemplateResult | typeof nothing {
   if (!d) return nothing;
   const cell = (part: "course" | "term", label: string) => {
     const key = `guide:${part === "course" ? S.courseId : `t${S.termId}`}`;
-    return textCell({ key, label, saved: d.guide[part], max: 800, edit: d.admin, save: (v, before) => saveCell(app, { screen: "setup", key, check: guideBad, label: `안내 문구 ${label}`, before, value: v,
+    return textCell({ key, label, saved: d.guide[part], edit: d.admin, save: (v, before) => saveCell(app, { screen: "setup", key, check: guideBad, label: `안내 문구 ${label}`, before, value: v,
       call: (from) => api("guideTextSave", { course_id: S.courseId, term_id: part === "term" ? S.termId : null, value: v, from }), set: (x) => { d.guide[part] = x; } }) });
   };
   return html`<div class="card" data-testid="guide-texts"><div class="ch"><h3>리포트 안내 문구 틀</h3><span class="note">학생 리포트 › 발송 기록의 안내 문구가 이 글로 채워집니다. 직접 고친 줄은 바뀌지 않습니다.</span></div><div class="cb">

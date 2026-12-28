@@ -96,7 +96,7 @@ function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop
       return { value: x.value };
     },
     show: (v) => show(f, v), set: (v) => setVal(r, f, v),
-    ok: done?.ok, drop: done?.drop, keep: f === "note", check: f === "note" ? noteBad : undefined,
+    ok: done?.ok, drop: done?.drop, keep: f === "note" || f === "prev_class", check: f === "note" ? noteBad : undefined,
   });
 }
 const keep = (r: Enr, f: F) => {
@@ -269,8 +269,8 @@ export function rosterMain(app: App): TemplateResult {
     <td class="c ${busy(r, "class_id")}"><select class="sel" style=${`${BOX_SEL};min-width:96px`} aria-label=${`${nameOf(r)} 반`} aria-invalid=${heldInv(qk(r, "class_id"))} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
       @change=${(e: Event) => pickClass(app, r, (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>
-    <td class="c ${busy(r, "prev_class")}"><input class="cin" style="width:72px" maxlength="20" placeholder="-" aria-label=${`${nameOf(r)} 지난 반`} aria-invalid=${heldInv(qk(r, "prev_class"))} ?readonly=${!ed} data-gr=${i} data-gc=${1} .value=${live(pv.v)} @input=${pv.input} @blur=${pv.blur}
-      @keydown=${(e: KeyboardEvent) => gridMove(e, i, 1)} @change=${(e: Event) => saveText(app, r, "prev_class", (e.target as HTMLInputElement).value)}></td>
+    <td class="c ${busy(r, "prev_class")}"><input class="cin" style="width:72px" placeholder="-" aria-label=${`${nameOf(r)} 지난 반`} aria-invalid=${heldInv(qk(r, "prev_class"))} ?readonly=${!ed} data-gr=${i} data-gc=${1} .value=${live(pv.v)} @input=${pv.input} @blur=${pv.blur}
+      @keydown=${(e: KeyboardEvent) => gridMove(e, i, 1)} @change=${(e: Event) => saveText(app, r, "prev_class", (e.target as HTMLInputElement).value)}>${keptNote(qk(r, "prev_class"))}</td>
     ${SC.map(([k], j) => num(r, i, k, j + 2))}<td class="tot" style="text-align:center">${r.scores.total == null ? "-" : nt(r.scores.total)}</td>
     <td class="c ${busy(r, "homeroom_staff_id")}"><select class="sel" style=${`${BOX_SEL};min-width:96px`} aria-label=${`${nameOf(r)} 담임`} aria-invalid=${heldInv(qk(r, "homeroom_staff_id"))} ?disabled=${!ed} .value=${live(hm)} data-gr=${i} data-gc=${5}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 5)} @change=${(e: Event) => save(app, r, "homeroom_staff_id", (e.target as HTMLSelectElement).value)}>

@@ -4,6 +4,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, errMsg, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { longCells } from "../../shared/ui/long_cells";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type App, can } from "../../shell/app";
 import { track } from "./busy";
@@ -104,11 +105,14 @@ export function openFu(o: FormOpt, done: () => void): void {
   const f = F;
   const staff = (S.meta?.staff ?? []).filter((s) => s.active || s.id === o.staff_id);
   const st = { busy: false };
+  const L = longCells("followup", { body: ["내용은", 500] });
+  L.input("body", f.body, () => {}); // 앞서 쓰다 남긴 글
   const b0 = { ...F }; // 연 때의 값 — 이것과 달라야 고친 것
   const dirty = () => F.key === key && (f.on_date !== b0.on_date || f.kind !== b0.kind || f.staff_id !== b0.staff_id || f.body !== b0.body);
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
     if (!f.on_date || !f.body.trim()) { document.querySelector<HTMLInputElement>("dialog[open] .fu-body")?.focus(); toast("날짜와 내용을 넣어 주세요.", "bad"); return; }
+    if (L.stop()) return;
     st.busy = true; redraw();
     try {
       const body = { term_id: S.termId, student_id: o.student_id, subject_id: o.subject_id, staff_id: f.staff_id || null,
@@ -133,11 +137,12 @@ export function openFu(o: FormOpt, done: () => void): void {
     ${out ? html`<p class="note full" id="fu-out" role="status" style="margin:0;color:var(--warn)">${out}</p>` : nothing}
     <label class="fld full"><span>작성 선생님</span><select @change=${(e: Event) => { f.staff_id = (e.target as HTMLSelectElement).value; }}>
       <option value="">선생님 고르기</option>${staff.map((s) => html`<option value=${s.id} .selected=${live(s.id === f.staff_id)}>${s.name}</option>`)}</select></label>
-    <label class="fld full"><span>내용</span><input class="fu-body" maxlength="500" placeholder=${o.hint} .value=${f.body}
-      @input=${(e: Event) => { f.body = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" && !e.isComposing) void save(close, redraw); }}></label>
+    <label class="fld full"><span>내용</span><input class="fu-body" aria-invalid=${L.bad("body")} placeholder=${o.hint} .value=${f.body}
+      @input=${(e: Event) => { f.body = (e.target as HTMLInputElement).value; L.input("body", f.body, redraw); }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" && !e.isComposing) void save(close, redraw); }}>${L.why("body")}</label>
   </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${cancel}>취소</button>
     <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`; },
   { dirty, leave: savingLeave(() => st.busy), lock: () => st.busy, onClose: () => {
+    L.clear();
     if (!st.busy && dirty()) F.key = ""; // 고친 채 닫힘 = [버리고 닫기]를 고른 것
     // 연 단추가 다시 그려져 없어졌으면 같은 줄의 새 단추로(창은 연 단추가 화면에 있을 때만 커서를 돌려준다)
     if (o.back) document.querySelector<HTMLElement>(`[data-fu="${CSS.escape(o.back)}"]`)?.focus({ preventScroll: true });
