@@ -68,7 +68,7 @@ export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () =>
       const x = d.results[0];
       if (x?.result === "existing" && x.sci) {
         toast(`${one.name} 학생을 ${y}학년도 ${what} 입시 명단에 넣었습니다.`, "ok", { away: !P.alive });
-        r.done?.(1, true);
+        r.done?.(1, true, [{ id: one.id, name: one.name, name_no: one.name_no, school_name: one.school_name, center_id: one.center_id, entry_year: one.entry_year ?? null }]);
         if (P.alive) close();
         return;
       }

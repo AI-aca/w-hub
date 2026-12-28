@@ -13,12 +13,12 @@ import { gridMove, viewOnlyLine } from "../../shared/ui/grid";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { accessOf, can } from "../../shell/app";
+import { accessOf, can, centersOf } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { calcOf, GRADES, isPast, type Item, labelOf, loadList, M, ownItem, qOf, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
 import { D, grade, gradeKey, gradeShown, heldInv, keyOf, paste, removeTaker, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
 import { mockHref } from "./cond";
-import { stuSees } from "../../shell/studentreg";
+import { type RegStudent, studentReg, stuSees } from "../../shell/studentreg";
 import { stuName } from "../../shared/ui/stuname";
 import { gradeOf, gradeYear } from "../../shared/core/grade";
 
@@ -176,10 +176,18 @@ function addDialog(app: App): void {
     try { const r = await api<{ rows: Cand[]; searched: boolean }>("mockStudents", { id: M.id, q: st.q }); st.rows = r.rows; st.searched = r.searched; for (const c of r.rows) st.seen.set(c.id, c); } catch (e) { st.ferr = errMsg(e); }
     redraw();
   };
+  /** [학생 등록] 창에서 만든 학생을 목록 맨 위에 골라 둔 채로 보인다 */
+  const made = (L: RegStudent[]) => {
+    const add = L.map((x): Cand => ({ id: x.id, name: x.name, name_no: x.name_no, center: centersOf(app).find((c) => c.id === x.center_id)?.name ?? "", tracks: [], entry_year: x.entry_year }));
+    for (const c of add) { st.seen.set(c.id, c); st.pick.add(c.id); }
+    st.rows = [...add, ...(st.rows ?? []).filter((r) => !add.some((c) => c.id === r.id))];
+    d.redraw();
+  };
   const d = openDialog("학생 넣기", (close, redraw) => html`<div class="db">
       <div style="display:flex;gap:8px"><input class="sel" data-nodirty aria-label="이름 검색" placeholder="이름으로 검색(명부 전체)" .value=${st.q}
         @input=${(e: Event) => { st.q = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void load(redraw); }}>
-        <button class="btn" @click=${() => load(redraw)}>검색</button></div>
+        <button class="btn" @click=${() => load(redraw)}>검색</button>
+        ${studentReg.open ? html`<button class="btn" @click=${() => studentReg.open?.(app, { via: "scores_mock", done: (_n, _s, L) => made(L) })}>명부에 새 학생 등록</button>` : nothing}</div>
       <p class="note">${st.searched ? "찾은 학생(명부 전체)" : "기본 목록: 영재학교·과학고·실전특강 지금 학생"} · 이미 넣은 학생은 빠져 있습니다.</p>
       ${st.ferr ? failHere(st.ferr, () => void load(redraw)) : !st.rows ? html`<div class="loading">불러오는 중…</div>` : !st.rows.length ? html`<div class="empty" style="padding:20px">넣을 학생이 없습니다. 이름을 쓰고 [검색]을 누르세요.</div>` : html`
         <label class="note" style="display:flex;gap:6px;margin-bottom:6px"><input type="checkbox" .checked=${st.pick.size === st.rows.length}
