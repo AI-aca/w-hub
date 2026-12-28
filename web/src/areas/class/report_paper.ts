@@ -24,7 +24,7 @@ export interface Rep {
   /** 11월 진단: 안 본 회차 이름 · 알림 한 줄(학기 리포트에는 없음) */
   miss?: string[]; missNote?: string;
   bars?: { name: string; v: number; avg: number | null }[];
-  habit?: { att: number | null; attAvg: number | null; hw: number | null; hwAvg: number | null; hwL: string; act: number; actAvg: number | null; test: number | null; testAvg: number | null; ntM: number; ntMAvg: number | null; ntS: number; ntSAvg: number | null };
+  habit?: { att: number | null; attAvg: number | null; hw: number | null; hwAvg: number | null; hwL: string; act: number | null; actAvg: number | null; test: number | null; testAvg: number | null; ntM: number | null; ntMAvg: number | null; ntS: number | null; ntSAvg: number | null };
   /** 옮겨 온 횟수가 있는 과목(날짜 없음 — 출결 · 교재 · 태도 점수에 들어 있음) */
   carried?: ({ name: string } & Car)[];
   care?: string | null; plan: Plan[]; hopeG: [number | null, number | null];
@@ -34,6 +34,8 @@ export interface Rep {
 export interface Win { k: number; upto: string; from: string; to: string; label: string }
 export interface Period { no: number; name: string; ids: number[]; rounds: number[]; ver: number }
 export interface Resp {
+  /** 회차 → 학교 번호 → 커트라인(회차 열쇠가 있으면 그 회에 커트라인 줄이 있음) */
+  cut?: Record<number, Record<number, number | null>>;
   wins: Win[]; k: number; win: Win | null; students: { student_id: string; name: string; /** 구별 글이 붙지 않은 이름(화면이 받을 때 채움) */ plain: string; has: boolean }[]; reports: Rep[]; groups: string[]; schools: [string, number][]; mockCount: number;
   /** 리포트 기간(0044 — 저장본이 없으면 3회씩 기본, saved false) */
   periods?: Period[]; saved?: boolean;
@@ -69,8 +71,8 @@ const habitTd = (v: string | null, avg: number | null, o: { more?: string; unit?
   return html`<td>${v ?? NO_REC}${note ? html` <span class="note">${note}</span>` : nothing}</td>`;
 };
 export const habitRow = (h: NonNullable<Rep["habit"]>): TemplateResult => {
-  const n = (v: number | null) => (v == null ? null : f1(v));
-  return html`<tr>${habitTd(n(h.att), h.attAvg)}${habitTd(h.hw == null ? null : h.hwL, h.hwAvg, { more: `${f1(h.hw)}점` })}${habitTd(n(h.act), h.actAvg)}${habitTd(n(h.test), h.testAvg)}${habitTd(`${h.ntM}회`, h.ntMAvg, { unit: "회" })}${habitTd(`${h.ntS}회`, h.ntSAvg, { unit: "회" })}</tr>`;
+  const n = (v: number | null) => (v == null ? null : f1(v)), nt = (v: number | null) => (v == null ? null : `${v}회`);
+  return html`<tr>${habitTd(n(h.att), h.attAvg)}${habitTd(h.hw == null ? null : h.hwL, h.hwAvg, { more: `${f1(h.hw)}점` })}${habitTd(n(h.act), h.actAvg)}${habitTd(n(h.test), h.testAvg)}${habitTd(nt(h.ntM), h.ntMAvg, { unit: "회" })}${habitTd(nt(h.ntS), h.ntSAvg, { unit: "회" })}</tr>`;
 };
 
 /** 11월 진단 두 쪽(사이트 11월 진단 구성): 1쪽 총평 · KPI(환산 · 수학 · 과학 · 합계) · ① ${EV} 흐름 · 강점/보완, 2쪽 ② 성적표 · ③ 지원 가능 영재학교 · ④ 새학기 실행 계획 */
@@ -81,6 +83,7 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
   const rn = (m: number) => d.names?.[m] ?? `${m}회`;
   const meta: PaperMeta = { ws: app.ws, org: wsName(app), title: "학습 성취 분석 리포트", info: `${course} · ${term} · ${kn} (${sub}) · ${r.name}` };
   const page = (n: number, inner: TemplateResult) => paperSheet(meta, inner, { page: n, pages: 2, cls: "rp-page" });
+  const noCut = !!d.noCut || !r.rec; // 본 회에 커트라인이 하나도 없음
   return html`<div class="rp-sheet">
   ${page(1, html`
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
@@ -97,9 +100,9 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
   ${page(2, html`<div class="rp-dense">
     <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${d.title ?? ""} · 과목별 원점수 · 평균 · 상위 %</small></h3>
     ${mockTable(r.mock, rn)}
-    <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>${d.title ?? ""} ${EV} · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "-"}</small></h3>
-    ${grpTable(r, !!d.noCut)}
-    ${d.noCut ? nothing : html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>`}
+    <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>${d.title ?? ""} ${EV}${ourPick(r, noCut)}</small></h3>
+    ${grpTable(r, noCut)}
+    ${noCut ? nothing : html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>`}
     <h3 class="rp-h"><span class="dot">4</span>새학기 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
     <div class="rp-plan">${plans.map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
       <div class="pd"><p><b>학원</b>${x.a}</p><p><b>가정</b>${x.h}</p></div><div class="pg"><span>목표</span>${x.goal}</div></div>`)}</div>
@@ -128,24 +131,32 @@ export function mockTable(ms: MockTable[], rn?: (m: number) => string, gap: { ro
       <tr class="sumr cv"><td><b>환산 총점</b></td>${cols.map(({ m }) => m ? mockCell(m.conv, true, true) : nothing)}</tr></tbody></table></div>
     <p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·상위 %는 그 회차를 본 학생 모두 기준(상위 % = 석차 ÷ 본 학생 수, 작을수록 잘함) · 합계·만점은 그 학생의 반이 그 회차에 본 과목만(반마다 과목이 다르면 상위 %는 만점 대비 백분율로)${ms.some((m) => m.miss) ? html` · <b>일부 과목</b>: 그 회차에 안 본 과목(${ms.filter((m) => m.miss).map((m) => `${rn ? RN(m.round) : `${m.round}회`} ${m.miss!.join("·")}`).join(", ")})은 빼고 본 과목만으로 합계·환산 총점을 냈습니다` : nothing}</p>`;
 }
+/** 제목 옆 '우리 판단': 커트라인이 없어 판단하지 않았으면 적지 않고(아래 한 줄이 말함), 커트라인은 있는데 맞는 학교가 없으면 '해당 학교 없음' — 줄표로 두지 않는다(총괄 12-29) */
+export const ourPick = (r: Rep, noCut: boolean): string => noCut ? "" : ` · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "해당 학교 없음"}`;
+/** 이 학생이 본 회 가운데 커트라인 줄이 있는 회가 하나도 없음(등록되지 않음) */
+export const noCutOf = (r: Rep, cut: Resp["cut"]): boolean => !r.chart.me.some((x) => cut?.[x.round] != null);
+const noCutLine = (where: string): TemplateResult => html`<p class="note">커트라인 없음 — ${where}에 커트라인이 없어 지원 가능 판단을 하지 않았습니다.</p>`;
+/** 커트라인이 없는 학교 줄: 줄표 네 칸 대신 한 칸에 글 하나 */
+const cutNone = html`<td class="c" colspan="4"><span class="note">커트라인 없음</span></td>`;
 /** 종이 한 쪽에 맞게: 그 기간에 커트라인이 있는 학교 + 1·2지망 학교만(학교 8곳 모두 커트라인이 없으면 한 줄 안내) */
 export function admTable(r: Rep, noCut = false): TemplateResult {
   const rows = r.adm.filter((a) => a.cut != null || r.hopeG[0] === a.gi || r.hopeG[1] === a.gi);
-  if (noCut || !rows.length) return html`<p class="note">커트라인 없음 — 이 기간의 ${EV}에 커트라인이 없어 지원 가능 판단을 하지 않았습니다.</p>`;
+  if (noCut) return noCutLine(`이 기간의 ${EV}`);
+  if (!r.rec) return html`<p class="note">해당 학교 없음 — 이 기간의 ${EV} 커트라인 가운데 이름이 맞는 영재학교가 없습니다.</p>`;
   return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>영재학교</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
-    <tbody>${rows.map((a) => html`<tr><td><b>${schoolLabel(a.gname)}</b></td><td class="num">${a.cut == null ? html`<span class="note">커트라인 없음</span>` : f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part)}</td>
+    <tbody>${rows.map((a) => html`<tr><td><b>${schoolLabel(a.gname)}</b></td>${a.cut == null ? cutNone : html`<td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part)}</td>
       <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
-      <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>
+      <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>`}
       <td style="white-space:nowrap">${r.hopeG[0] === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${r.hopeG[1] === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
 }
 
 /** 11월 진단 지원 가능 표(사이트 꼴): 커트라인 줄(그룹) 하나씩. 줄이 하나도 없으면 '커트라인 없음' 한 줄 */
 function grpTable(r: Rep, noCut: boolean): TemplateResult {
   const rows = r.grp ?? [];
-  if (noCut || !rows.length) return html`<p class="note">커트라인 없음 — 고른 ${EV}에 커트라인 줄이 없어 지원 가능 판단을 하지 않았습니다.</p>`;
+  if (noCut || !rows.length) return noCutLine(`고른 ${EV}`);
   return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>커트라인 그룹</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
-    <tbody>${rows.map((a) => html`<tr><td><b>${a.name}</b></td><td class="num">${a.cut == null ? html`<span class="note">커트라인 없음</span>` : f1(a.cut)}</td><td class="num">${f1(a.stu)}</td>
+    <tbody>${rows.map((a) => html`<tr><td><b>${a.name}</b></td>${a.cut == null ? cutNone : html`<td class="num">${f1(a.cut)}</td><td class="num">${f1(a.stu)}</td>
       <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
-      <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>
+      <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>`}
       <td style="white-space:nowrap">${a.hope.includes(1) ? html`<span class="chip info">1지망</span>` : nothing} ${a.hope.includes(2) ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
 }
