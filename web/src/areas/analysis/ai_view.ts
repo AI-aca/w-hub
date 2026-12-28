@@ -87,6 +87,9 @@ export const draftSaved = (): Promise<unknown> => saveChain;
  *  앞 저장을 기다리는 사이 다른 시험을 열면 AIS 는 그 시험의 것이라, 보낼 때 읽으면 둘째로 고친 글을 버리거나 옮긴 시험이 확정됐다(틀113 · 116) */
 const ends = new WeakMap<Draft, "" | "bad" | "clash">(), vers = new WeakMap<Draft, number>();
 const draftEnd = (d = AIS.draft) => (d && ends.get(d)) || "";
+/** 못 보낸 초안(다시 보내는 중이면 빼고): 다른 시험을 열면 사라지므로 leave.ts 가 먼저 묻는다(틀120) */
+export const draftLeft = (): string[] => (draftEnd() === "bad" && !AIS.saving && AIS.got ? [`${title(AIS.got.run)} AI 분석 검수 초안`] : []);
+export const dropDraft = (): void => { if (AIS.draft) ends.delete(AIS.draft); };
 /** 누른 때 보던 분석. name = 알림에 붙일 시험 이름 */
 interface RunAt { id: number; ws: string; draft: Draft | null; ver: number; name: string }
 const runHere = (app: App): RunAt => ({ id: AIS.runId, ws: app.ws, draft: AIS.draft, ver: AIS.draftVer, name: AIS.got ? title(AIS.got.run) : "" });

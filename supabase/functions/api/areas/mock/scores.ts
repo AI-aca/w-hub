@@ -18,6 +18,7 @@ import { logOpts, logPage, OLD_FIELDS, UNDO_FIELDS, undoWhy } from "../../lib/mo
 import { mockOwn, notMine, ownArea, ownPart } from "../../lib/mock_own.ts";
 import syncActions from "./sync.ts";
 import { restorePoints, restorePreview, restoreTo } from "../../lib/mock_restore.ts";
+import { josa } from "../../lib/josa.ts";
 
 const AREA = "scores_mock";
 const isAdmin = (a: AreaAccess) => ROLE_RANK[a.role] >= ROLE_RANK.admin;
@@ -89,7 +90,7 @@ export default [
                              where l.attempt_id = ${t.id} and l.item_id = ${it.id} order by l.at desc, l.id desc limit 1`;
         return { ok: true, conflict: true, value: before, by: w?.email ?? "", by_name: w?.name ?? "", at: w?.at ?? null, revs: await revsOf(tx, e.id) };
       }
-      if (!same(before, from)) fail(`${t.label} ${it.no}번 칸을 그사이 다른 분이 ${before ?? "빈칸"}(으)로 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");
+      if (!same(before, from)) fail(`${t.label} ${it.no}번 칸을 그사이 다른 분이 ${josa(String(before ?? "빈칸"), "으로")} 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");
       await put(tx, e, t.id, it.id, before, v, me.email); await bump(tx, e.id, it.key, me.email);
       return { ok: true, value: v, revs: await revsOf(tx, e.id) };
     },

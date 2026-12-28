@@ -10,9 +10,10 @@ import { aiSubjectOk, aiSubjects } from "../../lib/exam_ai_cfg.ts";
 import { runDocs } from "../../lib/exam_ai_hx.ts";
 import { AREA, runOf } from "../../lib/exam_ai_run.ts";
 import { directPage, viewUrl } from "../../lib/exam_ai_store.ts";
+import { josa } from "../../lib/josa.ts";
 
 const levelIn = (v: unknown): "중" | "고" => (v === "중" || v === "고" ? v : fail("학교급은 중 또는 고 입니다."));
-const wideOnly = (centerIds: unknown, what: string) => { if (centerIds) fail(`${what}은(는) 모든 센터가 같이 쓰므로 원장님이나 모든 센터를 맡은 관리 권한만 바꿀 수 있습니다.`, 403, "forbidden"); };
+const wideOnly = (centerIds: unknown, what: string) => { if (centerIds) fail(`${josa(what, "은")} 모든 센터가 같이 쓰므로 원장님이나 모든 센터를 맡은 관리 권한만 바꿀 수 있습니다.`, 403, "forbidden"); };
 
 export default [
   defineAction({

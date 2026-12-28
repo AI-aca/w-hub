@@ -14,6 +14,7 @@ import { can, type App } from "../../shell/app";
 import { href, onlyHere, withQ } from "../../shared/core/route";
 import { A, loadMarks } from "./state";
 import { AIS, follow, type MetaCheck, tick } from "./ai_state";
+import { josa } from "../../shared/core/josa";
 
 export const META_KO: Record<string, string> = { school: "학교", year: "학년도", grade: "학년", semester: "학기", period: "시험", subject: "과목" };
 const FIELDS = ["school", "year", "grade", "semester", "period", "subject"];
@@ -50,7 +51,7 @@ function body(app: App): TemplateResult {
     <p><b>시험지 정보가 우선입니다.</b> 고른 시험 정보와 시험지에 인쇄된 정보가 다릅니다.</p>
     ${metaTable(c)}
     ${c.fields.school?.reason === "not_in_roster" ? html`<p class="note ai-warn">시험지의 학교가 학교 명부에 없습니다. 맞는 학교면 관리 › [센터·학교·선생님]에서 먼저 넣고, [시험지 정보 고치고 다시 비교]를 누르세요.</p>` : nothing}
-    ${split.length ? html`<p class="note ai-warn" data-testid="meta-split">시험지의 ${split.join("·")}이(가) 쪽마다 다르게 읽혀 어느 값인지 정하지 못했습니다. 시험지를 보고 [시험지 정보 고치고 다시 비교]에 인쇄된 값을 적어 주세요.</p>` : nothing}
+    ${split.length ? html`<p class="note ai-warn" data-testid="meta-split">시험지의 ${josa(split.join("·"), "이")} 쪽마다 다르게 읽혀 어느 값인지 정하지 못했습니다. 시험지를 보고 [시험지 정보 고치고 다시 비교]에 인쇄된 값을 적어 주세요.</p>` : nothing}
     ${M.edit ? editRows : nothing}</div>
     <div class="df"><button class="btn" ?disabled=${M.busy} @click=${() => void cancelRun(app)}>취소</button>
       ${M.edit ? html`<button class="btn pri" ?disabled=${M.busy} @click=${() => void recheck(app)}>고친 정보로 다시 비교</button>`
