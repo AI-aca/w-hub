@@ -198,3 +198,29 @@ test("권한: 수업 입력 · 성적 열람은 보기만 · 성적 열람이 �
   await expect(b.getByTestId("denied")).toBeVisible(LOAD);
   await b.close();
 });
+
+test("뒤에 시작하는 학기가 없으면 아무것도 고르지 않고 적용은 꺼짐 · 지난 학기를 직접 골라도 저장 · 적용 못 함 · 있으면 전처럼", async ({ page, request }) => {
+  // 가장 늦게 시작하는 '가상 다음학기'에서 보면 나머지는 모두 앞 학기다
+  await enter(page, "owner@test.kr", "원장", `class/${S.t2}/roster/next`);
+  const sel = page.getByLabel("다음 학기", { exact: true }), apply = page.getByRole("button", { name: "적용하기" });
+  await expect(page.getByTestId("next-none")).toContainText("다음 학기를 먼저 만드세요", LOAD);
+  await expect(sel.locator("option:checked")).toHaveText("고르지 않음");
+  await expect(apply).toBeDisabled();
+  await shot(page, 10, "다음학기_없음");
+  await sel.selectOption(String(S.t1));
+  await expect(page.getByTestId("next-past")).toContainText(plus(-40), LOAD);
+  await expect(apply).toBeDisabled();
+  await expect(page.getByRole("button", { name: /^저장/ })).toHaveCount(0);
+  await expect(pick(page, 0)).toBeDisabled();
+  await shot(page, 11, "지난학기_직접_고름");
+  await page.goBack();
+  await expect(page.getByTestId("next-none")).toBeVisible(LOAD);
+  await expect(sel.locator("option:checked")).toHaveText("고르지 않음");
+  const res = await (await request.post(API, { headers: { origin: WEB }, data: { action: "nextPlace", token: S.owner, ws: "weiz", term_id: S.t2, next_term_id: S.t1, from: "x", rows: [{ student_id: S.ids[0], class_id: S.k1 }] } })).json();
+  expect(res.code).toBe("not_next");
+  await page.goto(`/#/weiz/class/${S.t1}/roster/next`);
+  await expect(sel).toHaveValue(String(S.t2), LOAD);
+  await expect(apply).toBeEnabled(LOAD);
+  await expect(page.getByTestId("next-past")).toHaveCount(0);
+  await shot(page, 12, "다음학기_있음");
+});
