@@ -15,6 +15,12 @@ export type GuideFill = Record<"이름" | "반" | "리포트" | "범위", string
 export const fillGuide = (tpl: string, v: GuideFill): string =>
   tpl.replace(/\{(이름|반|리포트|범위)\}/g, (_, k: keyof GuideFill) => v[k]).split("\n").map((l) => l.replace(/ {2,}/g, " ").trim()).join("\n");
 
+/** 보내기 전 확인: 틀에 없는 자리({학교} 같은 것)가 있으면 까닭 글(서버 guideSlots 와 같은 판정) */
+export function guideBad(tpl: string): string {
+  const ok = ["이름", "반", "리포트", "범위"], bad = [...new Set([...tpl.matchAll(/\{([^{}\n]*)\}/g)].filter((m) => !ok.includes(m[1])).map((m) => m[0]))];
+  return bad.length ? `${bad.join(" · ")} 자리는 없습니다. 넣을 수 있는 자리는 ${ok.map((x) => `{${x}}`).join(" · ")} 입니다.` : "";
+}
+
 export const phoneOk = (app: App): boolean => can(app, "students", "viewer");
 
 export function loadPhones(app: App, src: unknown, roster: Kid[]): void {
