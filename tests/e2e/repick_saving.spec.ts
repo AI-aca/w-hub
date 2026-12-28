@@ -37,10 +37,10 @@ test.beforeAll(async () => {
   const m = await call("classMeta");
   S.term = m.terms[0].id; S.ga = m.classes[0].id; S.na = m.classes[1].id;
   S.t = Object.fromEntries((m.staff as J[]).map((x) => [x.name, x.id]));
-  for (const n of ["가상수강갑", "가상수강을", "가상새내갑", "가상새내을"]) {
+  for (const n of ["가상수강갑", "가상수강을", "가상새내갑", "가상새내을", "가상창갑", "가상창을"]) {
     const s = S[n] = (await call("studentSave", { name: n })).id;
     await call("rosterAdd", { course_id: S.course, student_ids: [s] });
-    if (n.startsWith("가상새내")) continue; // 아직 반이 없는 학생
+    if (n.startsWith("가상새내") || n === "가상창을") continue; // 아직 반이 없는 학생
     await call("rosterSave", { course_id: S.course, student_id: s, field: "class_id", value: S.ga });
     await call("rosterSave", { course_id: S.course, student_id: s, field: "homeroom_staff_id", value: S.t["가상강사갑"] });
   }
@@ -67,16 +67,45 @@ for (const [ms, how] of SPEEDS) {
     await expect(c).toHaveValue("대기", OPEN);
   });
 
-  test(`실전특강 반편성: 담임 · 첫 반을 골랐다가 되돌림 · 미배정으로 했다가 되돌림 — ${how}`, async ({ page }) => {
+  /** 반편성 표를 열고 그 칸을 본다 */
+  const roster = async (page: Page, lab: string) => {
     await openAs(page, OWNER, `/#/weiz/class/${S.term}/roster`, 60_000);
-    const home = page.getByLabel(`가상수강${end} 담임`), cls = page.getByLabel(`가상수강${end} 반`, { exact: true }), first = page.getByLabel(`가상새내${end} 반`, { exact: true });
-    await expect(home).toBeVisible(OPEN);
-    const h = await slow(page, ["rosterSave"], ms);
-    await retype(page, home, S.t["가상강사을"], S.t["가상강사갑"], h);
-    h.n = 0; await retype(page, first, String(S.ga), "", h);
-    h.n = 0; await retype(page, cls, "", String(S.ga), h);
-    expect([(await kid(`가상수강${end}`)).homeroom_staff_id, (await kid(`가상수강${end}`)).class_id, (await kid(`가상새내${end}`)).class_id]).toEqual([S.t["가상강사갑"], S.ga, null]);
-    await again(page); await expect(home).toHaveValue(S.t["가상강사갑"], OPEN); await expect(cls).toHaveValue(String(S.ga)); await expect(first).toHaveValue("");
+    const c = page.getByLabel(lab, { exact: true });
+    await expect(c).toBeVisible(OPEN);
+    return { c, h: await slow(page, ["rosterSave"], ms) };
+  };
+  const dlg = (page: Page) => page.getByRole("dialog", { name: "반 옮기기 · 휴회" });
+
+  test(`실전특강 반편성 담임: 다른 분을 골랐다가 되돌림 — ${how}`, async ({ page }) => {
+    const { c, h } = await roster(page, `가상수강${end} 담임`);
+    await retype(page, c, S.t["가상강사을"], S.t["가상강사갑"], h);
+    expect((await kid(`가상수강${end}`)).homeroom_staff_id).toBe(S.t["가상강사갑"]);
+    await again(page); await expect(c).toHaveValue(S.t["가상강사갑"], OPEN);
+  });
+
+  test(`실전특강 반편성 반: 가반 → 미배정 → 가반 — ${how}`, async ({ page }) => {
+    const { c, h } = await roster(page, `가상수강${end} 반`);
+    await retype(page, c, "", String(S.ga), h);
+    expect(h.bodies.map((b) => b.value)).toEqual([null, S.ga]);
+    expect((await kid(`가상수강${end}`)).class_id).toBe(S.ga);
+    await again(page); await expect(c).toHaveValue(String(S.ga), OPEN);
+  });
+
+  test(`실전특강 반편성 반: 미배정 → 가반 → 미배정 — ${how}`, async ({ page }) => {
+    const { c, h } = await roster(page, `가상새내${end} 반`);
+    await retype(page, c, String(S.ga), "", h);
+    expect((await kid(`가상새내${end}`)).class_id).toBe(null);
+    await again(page); await expect(c).toHaveValue("", OPEN);
+  });
+
+  if (ms) for (const [n, what] of [["가상창갑", "미배정"], ["가상창을", "첫 반"]]) test(`실전특강 반편성 반: ${what}을 저장하는 사이 다른 반을 고르면 옮기기 창을 거침`, async ({ page }) => {
+    const first = what === "첫 반" ? String(S.ga) : "", { c, h } = await roster(page, `${n} 반`);
+    await c.selectOption(first); await expect(c).toHaveValue(first);
+    await c.selectOption(String(S.na));
+    await expect(dlg(page).getByTestId("move-now-class")).toHaveText(first ? "가반" : "반 없음");
+    await expect(dlg(page).getByLabel("옮길 반")).toHaveValue(String(S.na));
+    expect(h.n, "창에서 저장하기 전에는 다른 반을 보내지 않음").toBe(1);
+    expect((await kid(n)).class_id).toBe(first ? S.ga : null);
   });
 
   test(`실전특강 발송 기록: 보낸 날을 바꿨다가 되돌림 — ${how}`, async ({ page }) => {
