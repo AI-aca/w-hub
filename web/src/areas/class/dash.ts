@@ -27,7 +27,7 @@ import { classCond, condRow, EVC, evalOn, evalOnPick, onBody, setupGo, termGo } 
 import { actWord, type EvResp, type EvRow, f1, noRec, partTag, PT_DEF, pvClass, schoolLabel, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
-import { cellSave, classLogButton, heldInv, saveView } from "./log";
+import { cellSave, classLogButton, heldInv, liveRaw, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { carriedTable } from "./carried";
 import { mockHow, mockSkipTable } from "./mockskip";
@@ -223,8 +223,8 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
 
 /** 학교 고르기(영재학교 8곳). 입력 권한이 있을 때만 바꿀 수 있다. */
 function schoolSel(app: App, d: EvResp, r: EvRow, f: "hope1" | "hope2", ed: boolean): TemplateResult {
-  const cur = r[f];
-  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(`dash:hope:${S.termId}:${r.student_id}:${f}`)} ?disabled=${!ed} .value=${live(cur ?? "")}
+  const key = `dash:hope:${S.termId}:${r.student_id}:${f}`, cur = liveRaw(key) ?? r[f]; // 저장 중에 화면을 옮겼다 와도 고른 학교가 보이게(틀101)
+  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(key)} ?disabled=${!ed} .value=${live(cur ?? "")}
     @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = r[f] ?? ""; r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
     <option value="">고르지 않음</option>${d.groups.map((g) => html`<option value=${g} ?selected=${cur === g}>${schoolLabel(g)}</option>`)}</select>`;
 }
