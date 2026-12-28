@@ -16,7 +16,7 @@ import { areaOpen } from "../../lib/area_open.ts";
 import { inCenters } from "../../lib/perm.ts";
 import { loadOne } from "../../lib/student_one.ts";
 import { ADM_WS_SET, AREA as ADM_AREA, isForeign, trackOfWs } from "../../lib/admission_scope.ts";
-import { str } from "../../lib/util.ts";
+import { str, uuidIn } from "../../lib/util.ts";
 import { diagRowsOf } from "../../lib/diag_student.ts";
 import { mockScoresFor } from "../mock/report.ts";
 import { naesinRowsOfStudent } from "../naesin/results.ts";
@@ -46,6 +46,17 @@ const termPick = (tx: Tx) => tx`(select t.id from class.terms t where t.course_i
            t.starts_on desc nulls last, t.sort desc, t.id desc limit 1)`;
 
 export default [
+  /** 여러 학생의 학부모 연락처(리포트 발송 기록 표). 읽기만. 학생 화면(studentGet)과 같은 규칙: 학생 영역 열람 + 담당 센터 — 담당 밖 · 없는 학생은 줄을 주지 않는다 */
+  defineAction({
+    name: "studentPhones", who: { area: "students", need: "viewer" },
+    run: async ({ tx, ws, body, access }) => {
+      const ids = (Array.isArray(body.ids) ? body.ids : []).slice(0, 2000).map((x) => uuidIn(x, "학생"));
+      const rows = await tx`select id::text as id, center_id::int as center_id, coalesce(parent_phone, '') as parent_phone from people.students
+                            where workspace_id = ${ws} and id = any(${ids}::uuid[]) order by id`;
+      return { ok: true, rows: rows.filter((s) => inCenters(access!, s.center_id as number | null)).map((s) => ({ id: s.id, parent_phone: s.parent_phone })) };
+    },
+  }),
+
   /** [모의고사]·[내신]·[온라인 진단] 탭: 모의고사(시험마다 수학 계·과학 계·총점·환산·석차/응시자, 최근 30개) + 내신(줄마다 점수·성취도·석차 등급) + 이은 진단 응시 */
   defineAction({
     name: "studentScores", who: { area: "students", need: "viewer" },

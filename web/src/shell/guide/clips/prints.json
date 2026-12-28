@@ -4118,7 +4118,10 @@
   "h3:학부모 안내장 글",
   "textarea:운영 개요",
   "textarea:학생 관리 원칙",
-  "textarea:안내 사항"
+  "textarea:안내 사항",
+  "h3:리포트 안내 문구 틀",
+  "textarea:과정 틀",
+  "textarea:이 학기만 따로(비우면 과정 틀)"
  ],
  "c-set-2": [
   "a:W-HUB",
@@ -4187,7 +4190,10 @@
   "h3:학부모 안내장 글",
   "textarea:운영 개요",
   "textarea:학생 관리 원칙",
-  "textarea:안내 사항"
+  "textarea:안내 사항",
+  "h3:리포트 안내 문구 틀",
+  "textarea:과정 틀",
+  "textarea:이 학기만 따로(비우면 과정 틀)"
  ],
  "c-set-3": [
   "a:W-HUB",
