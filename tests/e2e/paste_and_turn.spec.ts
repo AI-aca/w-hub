@@ -50,9 +50,9 @@ test.afterAll(() => S.rq?.dispose());
 for (const ws of WS) test(`빈 시험의 첫 줄에 세 줄 × 두 칸: 줄과 칸으로 나뉘어 저장(작업공간 ${ws === "weiz" ? "A" : "B"})`, async ({ page }) => {
   await openAs(page, OWNER, url(ws, 1), 60_000);
   await paste(page, cell(page, 1), SIX);
-  await page.waitForTimeout(500); await cell(page, 1).blur(); await page.waitForTimeout(3000); await expect(page.getByText("저장 중…")).toHaveCount(0);
+  await expect(toasts(page)).toContainText("6칸을 붙여넣어 저장했습니다(새 줄 3개)."); // 알림은 2.5초 뒤 사라지므로 붙인 바로 뒤에 본다
   await shot(page, `1_빈시험_첫줄_${ws}`);
-  await expect(toasts(page)).toContainText("6칸을 붙여넣어 저장했습니다(새 줄 3개).");
+  await cell(page, 1).blur(); await page.waitForTimeout(3000); await expect(page.getByText("저장 중…")).toHaveCount(0);
   for (const [i, n] of [[1, "하나"], [2, "둘"], [3, "셋"]] as const) { await expect(cell(page, i)).toHaveValue(`가상 문항 ${n}`); await expect(cell(page, i, "비고")).toHaveValue(`비고 ${n}`); }
   const want = [["1", "가상 문항 하나", "비고 하나"], ["2", "가상 문항 둘", "비고 둘"], ["3", "가상 문항 셋", "비고 셋"]];
   await expect.poll(() => rows(ws, 1)).toEqual(want);
