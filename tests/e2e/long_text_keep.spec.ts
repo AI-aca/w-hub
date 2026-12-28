@@ -136,6 +136,15 @@ for (const ws of ["weiz", "yonsei"]) {
     await walk(page, page.getByLabel("1번째 줄 문항 내용"), 2000, "처음 문항", async () => (await g()).questions[0].content, `기출_문항내용_${nm}`);
     await walk(page, page.getByLabel("1번째 줄 비고"), 2000, "처음 문항 비고", async () => (await g()).questions[0].note, `기출_문항비고_${nm}`);
     await walk(page, page.getByLabel("문항 분석 총평"), 10_000, "처음 총평", async () => (await g()).paper.comment, `기출_총평_${nm}`);
+    // 줄 번호는 한 번만 · 낱말에 맞는 조사 · 글자 수는 알림과 같은 한도로(쉼표)
+    const q1 = page.getByLabel("1번째 줄 문항 내용"), cm = page.getByLabel("문항 분석 총평"), cnt = page.getByTestId("sum-count");
+    await q1.fill(long(2050)); await q1.press("Tab");
+    await expect(why(page)).toHaveText("1번째 줄: 저장 안 됨 · 문항 내용은 2,000자까지입니다(지금 2,050자). 쓴 글은 칸에 그대로 있습니다."); await shot(page, `기출_줄번호한번_${nm}`);
+    await q1.fill(long(2000)); await q1.press("Tab"); await expect(why(page)).toHaveCount(0);
+    await cm.fill(long(10_050)); await cm.press("Tab");
+    await expect(why(page)).toHaveText("저장 안 됨 · 총평은 10,000자까지입니다(지금 10,050자). 쓴 글은 칸에 그대로 있습니다."); await expect(cnt).toHaveText("10,050자 · 한도 10,000자 넘음");
+    await cm.scrollIntoViewIfNeeded(); await shot(page, `기출_총평한도_${nm}`);
+    await cm.fill(long(700)); await cm.press("Tab"); await expect(cnt).toHaveText("700자 · 권장 600자 넘음"); await expect(why(page)).toHaveCount(0);
     // 새 줄: 줄째로 넣지 못해도 쓴 글이 남고, 줄이면 들어감
     await page.getByRole("button", { name: "+ 1문항" }).click();
     const c = page.getByLabel("2번째 줄 문항 내용");

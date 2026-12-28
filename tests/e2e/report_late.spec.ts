@@ -96,6 +96,34 @@ test("76 메모 저장이 끝나기 전에 [리포트]에 갔다 온 발송 기�
   await expect(memo(page)).toHaveValue("가상 전화함");
 });
 
+test("실행 계획 저장이 끝나기 전에 [고치기]를 다시 열어도(닫았다가 · 화면을 옮겼다가): 저장이 끝나면 쓴 글이 보임", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await openAs(page, "owner@test.kr", url(`report/${S.cls}/1`), 45_000);
+  const sheet = page.getByRole("dialog", { name: new RegExp(`${ONE} 리포트 .* 고치기`) });
+  const edit = async () => { await page.getByRole("button", { name: `${ONE} 리포트 고치기`, exact: true }).click(); await expect(sheet.getByLabel("실행 계획 1 제목", { exact: true })).toBeVisible(); };
+  const box = sheet.getByLabel("실행 계획 1 제목", { exact: true });
+  for (const [n, text, away] of [["91_닫았다_열기", "가상 첫 계획", false], ["92_옮겼다_열기", "가상 둘째 계획", true]] as const) {
+    await edit();
+    const was = await box.inputValue(), h = await hold(page, "reportPlanSave");
+    await box.fill(text); await box.press("Tab");
+    await expect.poll(h.held).toBe(1);
+    await sheet.getByRole("button", { name: "닫기" }).first().click();
+    await expect(sheet).toHaveCount(0);
+    if (away) { await page.getByRole("tab", { name: "발송 기록", exact: true }).click(); await expect(memo(page)).toBeVisible(); await page.getByRole("tab", { name: "리포트", exact: true }).click(); }
+    await edit();
+    await expect(box, "아직 저장 전이라 앞 값").toHaveValue(was);
+    await h.free();
+    await expect(box).toHaveValue(text, { timeout: 10_000 }).catch(() => {});
+    await shot(page, n);
+    await expect.soft(box, "저장이 끝나면 쓴 글").toHaveValue(text);
+    await page.unrouteAll({ behavior: "wait" });
+    await page.reload();
+    await edit();
+    await expect(box, "새로 고쳐도 그대로").toHaveValue(text);
+    await sheet.getByRole("button", { name: "닫기" }).first().click();
+  }
+});
+
 test("76 안내 문구 틀 저장이 끝나기 전에 연 발송 기록: 저장이 끝나면 새 틀로 채워짐", async ({ page }) => {
   await page.setViewportSize({ width: 1707, height: 897 });
   await openAs(page, "owner@test.kr", url("setup"), 45_000);

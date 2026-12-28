@@ -336,7 +336,12 @@ test("학생 리포트: 담당 강사가 맡지 않은 반 학생 총평은 서�
   await ta.fill("남의 반 총평");
   await ta.press("Tab");
   await expect(failShown(page).filter({ hasText: "담당하신 반·과목의 칸만 고칠 수 있습니다" })).toHaveCount(1);
-  await expect(ta).not.toHaveValue("남의 반 총평"); // 거절되면 칸도 서버 값으로(검수 M-2, live)
+  await expect(ta, "거절돼도 쓴 글이 남음(틀80)").toHaveValue("남의 반 총평");
+  await expect(page.locator("dialog.sheet").getByTestId("kept-why")).toContainText("담당하신 반·과목의 칸만 고칠 수 있습니다");
+  await page.reload();
+  await page.locator(".rp-list tbody tr", { hasText: "가상나일" }).getByRole("button", { name: /리포트 고치기$/ }).click();
+  await expect(ta, "서버에는 들어가지 않음").toBeVisible();
+  await expect(ta).not.toHaveValue("남의 반 총평");
 });
 
 test("학생 리포트 출력물 머리: 출력물 로고가 있으면 그림, 없으면 글자 W(덧붙임 8-3) · 고른 학생 인쇄는 학생마다 3쪽", async ({ page, request }) => {

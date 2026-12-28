@@ -4,14 +4,14 @@
 //   빈 줄은 화면에만 두고 처음 값을 넣을 때 anaRowAdd, 칸을 비워 서버가 지우면(removed) 그 자리에 빈 줄을 남긴다.
 import { nothing } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
-import { afterOf, dropNew, inLine, isDropped, madeAs } from "./add_line";
+import { afterOf, dropNew, inLine, isDropped, madeAs, rowNow } from "./add_line";
 import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { FIELD_LABEL, type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route";
 import { cellQueue, type Held, mySaves, sayHeld, syncGuard } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
-import { keptAny, keptDetail, keptTexts, toBadCell } from "../../shared/ui/kept_text";
+import { keptAny, keptDetail, keptTexts, noRow, toBadCell } from "../../shared/ui/kept_text";
 import { saveState } from "../../shared/ui/save_state";
 import { ask, clearToast, errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
 import { askCell, asking } from "../../shared/ui/conflict";
@@ -48,6 +48,8 @@ export const E = {
   busy: false, pend: 0, saved: "", failed: false, stop: null as null | (() => void),
 };
 let G = syncGuard();
+/** 줄을 바꾸는 저장(row_move.ts)도 같은 장치로 감싼다 */
+export const rowSaving = <T,>(app: App, fn: () => Promise<T>): Promise<T> => G.saving(fn, () => void openEditor(app, true));
 export const cKey = (qid: number | 0, f: AnyField) => `${E.paper?.id ?? 0}:${qid}:${f}`;
 interface CellRes { row?: SheetQ | null; paper?: PaperRow | null; ver?: number; prev_ver?: number; conflict?: boolean; deleted?: boolean; removed?: boolean }
 class Conflict extends ApiError { constructor(public res: CellRes) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
@@ -72,7 +74,7 @@ const PQ = cellQueue<Q>({
       }
       if (r.row && q.qid) {
         const idx = E.rows.findIndex((x) => x.id === q.qid);
-        if (idx >= 0) E.rows[idx] = { ...E.rows[idx], ...r.row };
+        if (idx >= 0) E.rows[idx] = { ...E.rows[idx], [q.field]: r.row[q.field as QField] }; // 이 칸만: 한 줄의 두 칸을 잇달아 고쳐 답이 뒤바뀌어 와도 옆 칸이 옛 글로 돌아가지 않게(다른 분이 고친 칸은 판 번호를 보고 새로 받음)
         return String(r.row[q.field as QField] ?? "");
       }
       if (r.paper && isPaperField(q.field)) {
@@ -317,7 +319,7 @@ async function addRow(app: App, row: SheetQ, above: SheetQ[], paper: Promise<num
     if (!rest.length) { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; }
     void loadMarks(app, true); void loadList(app, true, false);
     if (pos >= 0) for (const f of rest) void saveQCell(app, r.row.id, f, String(row[f] ?? ""), String(r.row[f] ?? ""));
-  } catch (e) { rowWhy.set(row, errMsg(e)); toast(errMsg(e), "bad"); E.failed = true; } finally { adding.delete(row); E.pend--; syncStatus(); app.redraw(); }
+  } catch (e) { rowWhy.set(row, noRow(errMsg(e))); toast(errMsg(e), "bad"); E.failed = true; } finally { adding.delete(row); E.pend--; syncStatus(); app.redraw(); }
 }
 
 export function addBlankRows(n: number): void {
@@ -331,8 +333,11 @@ export function addBlankRows(n: number): void {
 
 /** 줄 삭제: 화면이 본 칸 값을 같이 보내, 그사이 다른 분이 고친 줄이면 서버가 지우지 않는다 → 지금 글을 보이고 다시 묻는다(again) */
 export async function deleteRow(app: App, idx: number, again = false): Promise<void> {
-  const row = E.rows[idx];
-  if (!row || E.busy) return;
+  const row0 = E.rows[idx];
+  if (!row0 || E.busy) return;
+  await mySaves(() => E.pend); // 방금 쓴 칸 · 넣는 중인 새 줄이 끝난 뒤의 줄로 묻고 지운다(옛 글을 보내면 혼자인데 '다른 분이 고쳤습니다'가 된다 — 틀89)
+  const row = rowNow(row0, E.rows); if (!row || E.busy) return;
+  idx = E.rows.indexOf(row);
   if (!row.id) { dropNew(row); E.rows.splice(idx, 1); app.redraw(); return; }
   if (!(await ask("줄 삭제", `${again ? "그사이 다른 분이 이 줄을 고쳤습니다. 지금 내용을 확인해 주세요. " : ""}${idx + 1}번째 줄(번호 ${row.no || "-"})을 삭제할까요? 삭제한 줄은 [바뀐 내역]에서 되살릴 수 있습니다.`, "삭제"))) return;
   let clash = -1; E.pend++; app.redraw();
@@ -345,22 +350,6 @@ export async function deleteRow(app: App, idx: number, again = false): Promise<v
     void loadMarks(app, true); void loadList(app, true, false);
     toast("삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.", "ok");
   } catch (e) { toast(errMsg(e), "bad"); } finally { E.pend--; app.redraw(); if (clash >= 0) void deleteRow(app, clash, true); }
-}
-
-export async function moveRowUp(app: App, idx: number): Promise<void> {
-  if (idx <= 0 || E.busy) return;
-  const cur = E.rows[idx], prev = E.rows[idx - 1];
-  if (!cur.id || !prev.id) { [E.rows[idx - 1], E.rows[idx]] = [cur, prev]; app.redraw(); return; }
-  E.pend++; app.redraw();
-  try {
-    const r = await G.saving(() => api<{ order: number[]; ver: number; prev_ver?: number }>("anaRowMove", { id: E.paper!.id, q_id: cur.id, dir: "up", over: prev.id }), () => void openEditor(app, true));
-    E.ver = myNextVer(E.ver, r.ver, r.prev_ver);
-    [E.rows[idx - 1], E.rows[idx]] = [cur, prev];
-    E.saved = `자동 저장됨 ${nowHm()}`;
-  } catch (e) {
-    toast(errMsg(e), "bad");
-    if (e instanceof ApiError && e.code === "order_changed") await openEditor(app, true);
-  } finally { E.pend--; app.redraw(); }
 }
 
 export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: QField[], c0: number): Promise<void> {

@@ -27,7 +27,8 @@ import { classes, className, type Enr, loadRoster, type Rosters, S, setRoster, s
 import { classCond } from "./cond";
 import { BOX_SEL } from "./week_state";
 import { SEL_FIT } from "./syllabus";
-import { cellSave, classLogButton, heldInv, heldRaw, saveOnce, saveView, sendingCell } from "./log";
+import { cellSave, classLogButton, heldInv, heldRaw, keptNote, saveOnce, saveView, sendingCell } from "./log";
+import "./roster.css";
 import { type RegStudent, studentReg, stuSees } from "../../shell/studentreg";
 import { openMoveDialog } from "../../shell/classmove";
 
@@ -71,8 +72,19 @@ function pickClass(app: App, r: Enr, v: string): void {
   openMoves(app, r, Number(v));
 }
 
+const NOTE_MAX = 500; // 서버 rosterSave 와 같게
+const noteLen = (v: string) => [...v.normalize("NFC").trim()].length;
+const noteBad = (v: string) => (noteLen(v) > NOTE_MAX ? `메모는 ${NOTE_MAX}자까지입니다(지금 ${noteLen(v)}자).` : "");
+/** 메모를 쓰는 동안 칸 위에 남은 글자 수를 보인다(붙여 넣은 글이 말없이 잘리지 않게 maxlength 를 쓰지 않는다) */
+const noteLeft = (e: Event, on = true) => {
+  const el = e.target as HTMLInputElement, td = el.closest("td")!, left = NOTE_MAX - noteLen(el.value);
+  if (!on || el.readOnly) { delete td.dataset.left; return; }
+  td.dataset.left = left < 0 ? `${-left}자 넘음 / ${NOTE_MAX}자` : `남은 글자 ${left} / ${NOTE_MAX}자`;
+  if (left < 0) td.dataset.over = "1"; else delete td.dataset.over;
+};
+
 /** 칸 하나 저장. 글 칸(점수·메모)은 raw = 쓴 글, 보낼 값은 숫자·null 로 */
-function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop: () => void }): void {
+function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop: (sent?: string) => void }): void {
   const value = f === "class_id" ? (raw ? Number(raw) : null) : f === "homeroom_staff_id" ? (raw || null) : f === "status" || f === "note" || f === "prev_class" ? raw : raw.trim() === "" ? null : Number(raw);
   void cellSave({
     app, screen: "roster", key: qk(r, f), label: `${nameOf(r)} ${F_KO[f]}`, raw, before: valOf(r, f),
@@ -84,7 +96,7 @@ function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop
       return { value: x.value };
     },
     show: (v) => show(f, v), set: (v) => setVal(r, f, v),
-    ok: done?.ok, drop: done?.drop,
+    ok: done?.ok, drop: done?.drop, keep: f === "note", check: f === "note" ? noteBad : undefined,
   });
 }
 const keep = (r: Enr, f: F) => {
@@ -95,7 +107,7 @@ const keep = (r: Enr, f: F) => {
 const saveText = (app: App, r: Enr, f: F, v: string) => {
   const k = dk(r, f);
   D.sending(k);
-  save(app, r, f, v, { ok: () => D.saved(k, v), drop: () => D.drop(k) });
+  save(app, r, f, v, { ok: () => D.saved(k, v), drop: (sent) => D.drop(k, sent) });
 };
 
 type Cand = { id: string; name: string; name_no: number; center_id: number | null; school_name: string };
@@ -255,8 +267,8 @@ export function rosterMain(app: App): TemplateResult {
     <td class="c ${busy(r, "homeroom_staff_id")}"><select class="sel" style=${`${BOX_SEL};min-width:96px`} aria-label=${`${nameOf(r)} 담임`} aria-invalid=${heldInv(qk(r, "homeroom_staff_id"))} ?disabled=${!ed} .value=${live(hm)} data-gr=${i} data-gc=${5}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 5)} @change=${(e: Event) => save(app, r, "homeroom_staff_id", (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!hm}>없음</option>${staff.filter((t) => t.active || t.id === hm).map((t) => html`<option value=${t.id} ?selected=${t.id === hm}>${t.name}</option>`)}</select></td>
-    <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} aria-invalid=${heldInv(qk(r, "note"))} ?readonly=${!ed} data-gr=${i} data-gc=${6} .value=${live(n.v)} @input=${n.input} @blur=${n.blur}
-      @keydown=${(e: KeyboardEvent) => gridMove(e, i, 6)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}></td>
+    <td class="c ro-note ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} aria-invalid=${heldInv(qk(r, "note"))} ?readonly=${!ed} data-gr=${i} data-gc=${6} .value=${live(n.v)} @focus=${noteLeft} @input=${(e: Event) => { n.input(e); noteLeft(e); }} @blur=${(e: Event) => { n.blur(); noteLeft(e, false); }}
+      @keydown=${(e: KeyboardEvent) => gridMove(e, i, 6)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}>${keptNote(qk(r, "note"))}</td>
     <td class="c"><span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span></td>
     ${ed ? html`<td class="c">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`반 · 휴회: ${nameOf(r)}`} @click=${() => openMoves(app, r)}>반 · 휴회</button>` : "-"}</td><td class="c">${r.status === "left"
       ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 다시 수강`} @click=${() => save(app, r, "status", "active")}>다시 수강</button>`
