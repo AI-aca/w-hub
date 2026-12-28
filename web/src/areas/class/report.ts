@@ -21,7 +21,7 @@ import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { frameBars, trendFromSeries } from "./charts";
 import { actWord, carText, f1, partTag, sg, testWord } from "./evaltext";
-import { cellSave, classLogButton, heldInv, heldRaw, dropKept, keptIn, keptNote, saveView } from "./log";
+import { cellSave, classLogButton, heldInv, dropKept, keptIn, keptNote, liveRaw, saveView } from "./log";
 import { classes, dupName, mdText, S } from "./state";
 import { kidView } from "./kid_name";
 import { classCond, condRow, EVC, setupGo, termGo } from "./cond";
@@ -48,8 +48,10 @@ async function load(app: App, key: string, classId: number, k: KP): Promise<void
   R.key = key; R.dirty = weeklyDirty.n; if (!same) R.data = null; R.err = "";
   try { const d = await api<Resp>("reportData", { term_id: S.termId, class_id: classId, k: k === NOV ? 0 : k || null }); if (my === R.seq) R.data = { ...d, students: d.students.map((s) => ({ ...s, name: dupName(s), plain: s.name })) }; }
   catch (e) { if (my === R.seq) R.err = errMsg(e); }
-  app.redraw();
+  app.redraw(); OPEN?.fresh();
 }
+/** 열린 [고치기] 옆 창의 총평: 앞 창(닫은 창)의 저장이 늦게 끝나도 지금 열린 창이 쥔 리포트를 고친다. fresh = 리포트를 새로 받으면 쓰는 중이 아닌 총평만 새 값으로 */
+let OPEN: { key: string; r: Rep; fresh: () => void } | null = null;
 
 /** 보기 창 ↔ 주소(?o=<학생>): 연 학생 · 이 화면에서 열었는지(닫을 때 뒤로 가기) · 닫은 뒤 돌아갈 줄 · 인쇄용으로 고른 학생 */
 const V = { open: "", pushed: false, after: "", pick: new Set<string>(), pickKey: "" };
@@ -195,12 +197,13 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
 function typing() {
   const T = new Map<string, string>(), un = new Map<string, string>();
   const forget = (key: string) => { T.delete(key); un.delete(key); };
+  const shown = (key: string, saved: string) => liveRaw(key) ?? saved;
   return {
-    forget,
+    forget, has: (key: string): boolean => T.has(key),
     /** empty = 못 보낸 값이 빈 글일 때 보일 글(총평은 비우면 자동 문안) */
-    value: (key: string, saved: string, empty = ""): string => T.get(key) ?? ((heldRaw(key) ?? saved) || empty),
-    input: (key: string, saved: string) => (e: Event) => { const v = (e.target as HTMLTextAreaElement).value; T.set(key, v); un.set(key, saved); },
-    blur: (key: string, saved: string) => () => { if (T.get(key) === saved) forget(key); },
+    value: (key: string, saved: string, empty = ""): string => T.get(key) ?? (shown(key, saved) || empty),
+    input: (key: string, saved: string) => (e: Event) => { const v = (e.target as HTMLTextAreaElement).value; T.set(key, v); un.set(key, shown(key, saved)); },
+    blur: (key: string, saved: string) => () => { if (T.get(key) === shown(key, saved)) forget(key); },
     sent: (key: string) => { un.delete(key); },
     done: (key: string, v: string) => { if (T.get(key) === v) T.delete(key); },
     dirty: (): boolean => [...un].some(([key, saved]) => T.get(key) !== saved),
@@ -211,8 +214,11 @@ function typing() {
 function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
   const key = `report:${S.termId}:${r.student_id}:${k}`;
   const T = typing(), mine = [key, `rplan:${S.termId}:${r.student_id}:${k}:`]; // 칸에 쓰는 중인 글(총평 · 실행 계획) · 이 창의 칸들
+  /** 저장된 총평을 이 창과 지금 열린 창에 넣는다(닫은 창의 저장이 늦게 끝날 수 있다) */
+  const put = (t: string) => { for (const x of new Set([r, ...(OPEN?.key === key ? [OPEN.r] : [])])) { x.summary.text = t || x.summary.auto; x.summary.saved = !!t; } };
   // 총평 칸 저장. from = 보던 저장본(저장본이 없으면 "" — 자동 문안은 저장본이 아님). 빈 글 = 저장본을 지워 자동 문안으로
-  const save = (text: string, reset = false, redraw?: () => void): boolean => {
+  const save = (text: string, reset = false): boolean => {
+    const redraw = () => E.sheet?.();
     // 3000자 넘으면 보내지 않고 알림. 칸의 글은 그대로 두어 줄여서 다시 저장할 수 있게(서버도 거절)
     if (!reset && text.trim().length > 3000) { toast(`총평은 3000자까지 쓸 수 있습니다. 지금 ${text.trim().length}자입니다. 줄여 주세요.`, "bad"); return false; }
     const body = reset ? "" : text;
@@ -222,26 +228,31 @@ function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
         const x = await api<{ saved: boolean; body?: string; conflict?: boolean }>("reportTextSave", { term_id: at.term, student_id: r.student_id, k, body, from: from ?? "" });
         if (x.conflict) return { conflict: x.body ?? "" };
         weeklyDirty.n++; // 다시 불러와 '저장된 총평' 표시와 문안을 서버 값으로
-        { const t = x.body ?? body; r.summary.text = t || r.summary.auto; r.summary.saved = !!t; redraw?.(); } // 옆 창은 연 때의 리포트를 쥐고 있어 바로 고쳐 다시 그림
+        put(x.body ?? body); redraw(); // 옆 창은 연 때의 리포트를 쥐고 있어 바로 고쳐 다시 그림
         if (reset) toast("자동 문안으로 되돌렸습니다.", "ok");
         return { value: x.body ?? body };
       },
       show: (v) => { const t = String(v ?? ""); return !t ? "자동 문안" : t.length > 60 ? `${t.slice(0, 60)}…` : t; },
-      set: (v) => { const t = String(v ?? ""); r.summary.text = t || r.summary.auto; r.summary.saved = !!t; redraw?.(); },
-      ok: () => { T.done(key, body); redraw?.(); },
-      keep: !reset, drop: () => { T.done(key, body); weeklyDirty.n++; app.redraw(); redraw?.(); }, // 서버가 막음(담당 강사의 남의 반 학생 등) → 서버 값으로 다시 읽음. 쓴 글은 칸에 남긴다(log.ts keep)
-    }).then(() => redraw?.()); // 보관 중이면 창의 칸에도 빨간 바깥선(옆 창은 app.redraw 로 다시 그려지지 않음)
+      set: (v) => { put(String(v ?? "")); redraw(); },
+      ok: () => { T.done(key, body); redraw(); },
+      keep: !reset, drop: () => { T.done(key, body); weeklyDirty.n++; app.redraw(); redraw(); }, // 서버가 막음(담당 강사의 남의 반 학생 등) → 서버 값으로 다시 읽음. 쓴 글은 칸에 남긴다(log.ts keep)
+    }).then(redraw); // 보관 중이면 창의 칸에도 빨간 바깥선(옆 창은 app.redraw 로 다시 그려지지 않음)
     return true;
   };
   const who = R.data?.students.find((s) => s.student_id === r.student_id)?.name ?? r.name; // 창 제목은 같은 이름을 가른 이름으로(종이의 이름은 그대로)
   const h = openSheet(`${who} 리포트 ${kn} 고치기`, (_close, redraw) => html`<div class="db"><div class="rp-sum">
       <textarea ${grow()} aria-label="총평" aria-invalid=${heldInv(key)} .value=${live(T.value(key, r.summary.text, r.summary.auto))} @input=${T.input(key, r.summary.text)} @blur=${T.blur(key, r.summary.text)}
-        @change=${(e: Event) => { if (save((e.target as HTMLTextAreaElement).value, false, redraw)) T.sent(key); }}></textarea>${keptNote(key)}
+        @change=${(e: Event) => { if (save((e.target as HTMLTextAreaElement).value)) T.sent(key); }}></textarea>${keptNote(key)}
       <div class="rp-tools"><span class="note">${r.summary.saved ? "저장된 총평 · 고치면 바로 저장" : "자동 문안 · 고치면 바로 저장"}</span>
-        <button class="btn sm" @click=${() => { T.forget(key); save("", true, redraw); }}>자동 문안 다시 넣기</button></div></div>
+        <button class="btn sm" @click=${() => { T.forget(key); save("", true); }}>자동 문안 다시 넣기</button></div></div>
       <p class="note">리포트 1쪽 맨 위 총평 칸에 들어갑니다. 비우고 저장하면 자동 문안으로 돌아갑니다.</p>
       ${planEditor(app, r, k, T, redraw)}</div>`,
     { subtitle: () => `${who} · 리포트 ${kn}`, dirty: () => T.dirty() || keptIn(...mine), onClose: () => { dropKept(...mine); app.redraw(); }, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
+  E.sheet = h.redraw;
+  OPEN = { key, r, fresh: () => {
+    const n = R.data?.k === k && key === `report:${S.termId}:${r.student_id}:${k}` ? R.data.reports.find((x) => x.student_id === r.student_id) : undefined;
+    if (n && !T.has(key) && liveRaw(key) === undefined) { r.summary = { ...n.summary }; h.redraw(); }
+  } };
   if (!extraOk(k)) void extraReady(app, k).then(h.redraw); // 창은 app.redraw 로 다시 그려지지 않는다 — 계획이 창보다 늦게 오면 적어 둔 칸이 빈칸으로 남았다
 }
 
@@ -327,7 +338,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
 
 /** 고치기 옆 창의 실행 계획(3줄 × 제목 · 학원 · 가정 · 목표). 칸을 옮기면 그 칸만 저장. 빈 칸은 종이에 자동 문안이 그대로 나간다 */
 function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, redraw: () => void): TemplateResult {
-  const auto = r.plan; E.sheet = redraw;
+  const auto = r.plan;
   const val = (line: number, f: PlanF) => E.plans.find((p) => p.student_id === r.student_id && p.line === line)?.[f] ?? "";
   const mine = `${S.termId}:${k}`; // 이 창을 연 학기 · 차수
   const put = (line: number, f: PlanF, v: string) => {
@@ -343,14 +354,14 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
     put: async (from, at) => {
       const x = await api<{ conflict?: boolean; value: unknown }>("reportPlanSave", { term_id: at.term, student_id: r.student_id, k, line, field: f, value: v, from: String(from ?? "") });
       if (x.conflict) return { conflict: x.value };
-      put(line, f, String(x.value ?? "")); redraw(); app.redraw();
+      put(line, f, String(x.value ?? "")); app.redraw();
       return { value: x.value };
     },
     show: (x) => String(x ?? "") || "(빈칸)",
-    set: (x) => { put(line, f, String(x ?? "")); redraw(); },
-    ok: () => { T.done(keyOf(line, f), v); redraw(); },
-    keep: true, drop: () => { T.done(keyOf(line, f), v); redraw(); }, again: (at) => extraAgain(app, at.term),
-  }).then(redraw);
+    set: (x) => put(line, f, String(x ?? "")),
+    ok: () => { T.done(keyOf(line, f), v); E.sheet?.(); },
+    keep: true, drop: () => { T.done(keyOf(line, f), v); E.sheet?.(); }, again: (at) => extraAgain(app, at.term),
+  }).then(() => E.sheet?.()); // 닫은 창의 저장이어도 지금 열린 창을 다시 그림
   const hd = html`<h3 style="margin:var(--sp-5) 0 var(--sp-2)">실행 계획</h3>`;
   if (!extraOk(k)) return html`${hd}${E.err ? failHere(E.err, () => { void extraReady(app, k).then(redraw); redraw(); }) : html`<div class="loading">불러오는 중…</div>`}`;
   return html`${hd}
