@@ -8,15 +8,21 @@ export async function namePinned(page: Page, box: Locator, what: string, widths:
     await expect(page.locator(".loading, main.main[aria-busy=true], .net-bar")).toHaveCount(0, { timeout: 30_000 });
     await page.waitForTimeout(500);
     await page.screenshot({ path: `test-results/shots/${shot}_${w}_처음.png` });
-    const natural = await box.evaluate((b) => { const o = b.scrollWidth - b.clientWidth > 40; if (!o) (b as HTMLElement).style.maxWidth = `${Math.round(b.querySelector("table")!.offsetWidth / 2)}px`; return o; });
+    const spare = () => box.evaluate((b) => b.scrollWidth - b.clientWidth), natural = (await spare()) > 40;
+    // 상자를 좁히면 표도 그 폭에 다시 맞춰 줄므로(table_fit.ts) 밀 것이 생길 때까지 더 좁힌다
+    if (!natural) for (const part of [0.5, 0.35, 0.25]) {
+      await box.evaluate((b, k) => { const e = b as HTMLElement; e.style.overflowX = "auto"; e.style.maxWidth = ""; e.style.maxWidth = `${Math.round(e.clientWidth * k)}px`; }, part);
+      await page.waitForTimeout(700);
+      if ((await spare()) > 40) break;
+    }
     await box.evaluate((b) => { b.scrollLeft = b.scrollWidth; b.scrollTop = b.scrollHeight; });
     await page.waitForTimeout(500);
     await page.screenshot({ path: `test-results/shots/${shot}_${w}_밀고내림.png` });
     const m = await box.evaluate((b) => {
       const B = b.getBoundingClientRect(), L = B.left + b.clientLeft, T = B.top + b.clientTop, t = b.querySelector("table")!;
       const th = [...t.tHead!.rows[0].cells].find((x) => x.innerText.trim() === "이름")!, i = th.cellIndex;
-      /** 그 칸의 네 귀 안쪽과 가운데에 실제로 보이는 것이 그 칸인가 */
-      const top = (c: Element) => { const r = c.getBoundingClientRect(); return [[r.left + 3, r.top + 3], [r.right - 3, r.top + 3], [r.left + r.width / 2, r.top + r.height / 2], [r.left + 3, r.bottom - 3]].every(([x, y]) => c.contains(document.elementFromPoint(x, y))); };
+      /** 그 칸의 귀 안쪽(상자의 둥근 모서리를 피해 8px)과 가운데에 실제로 보이는 것이 그 칸인가. */
+      const top = (c: Element) => { const r = c.getBoundingClientRect(); return [[r.left + 8, r.top + 8], [r.right - 8, r.top + 8], [r.left + r.width / 2, r.top + r.height / 2], [r.left + 8, r.bottom - 8]].every(([x, y]) => c.contains(document.elementFromPoint(x, y))); };
       const head = th.getBoundingClientRect(), foot = T + b.clientHeight, view = innerHeight, headEnd = t.tHead!.getBoundingClientRect().bottom;
       const row = [...t.tBodies[0].rows].filter((r) => { const q = r.getBoundingClientRect(); return q.top >= Math.max(head.bottom, headEnd) && q.bottom <= Math.min(foot, view); }).map((r) => r.cells[i]);
       return { moved: b.scrollLeft, head: Math.round(head.left - L), headTop: Math.round(head.top - T), headSeen: top(th), rows: row.length, off: row.map((c) => Math.round(c.getBoundingClientRect().left - L)).filter((x) => Math.abs(x) > 1), hid: row.filter((c) => !top(c)).map((c) => c.innerText.trim()), clear: row.filter((c) => { const g = getComputedStyle(c).backgroundColor; return g === "transparent" || /, 0(\.\d+)?\)$/.test(g); }).length };
@@ -29,6 +35,6 @@ export async function namePinned(page: Page, box: Locator, what: string, widths:
     expect.soft(m.off, `${what} ${w}: 이름 칸이 왼쪽 끝`).toEqual([]);
     expect.soft(m.hid, `${what} ${w}: 덮인 이름`).toEqual([]);
     expect.soft(m.clear, `${what} ${w}: 밑의 글이 비치는 이름 칸`).toBe(0);
-    await box.evaluate((b) => { (b as HTMLElement).style.maxWidth = ""; b.scrollLeft = 0; b.scrollTop = 0; });
+    await box.evaluate((b) => { (b as HTMLElement).style.maxWidth = ""; (b as HTMLElement).style.overflowX = ""; b.scrollLeft = 0; b.scrollTop = 0; });
   }
 }
