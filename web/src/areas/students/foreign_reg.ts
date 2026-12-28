@@ -19,6 +19,11 @@ import type { Student } from "./state";
 export interface ForeignReg { id: number; school_year: number; status: "active" | "done"; memo: string; ver: number; updated_at: string; updated_by: string; updated_by_name?: string }
 
 const KO = "외고·국제고 입시";
+/** 학생 요약 옆 창의 구분 표: 관리 중인 입시 등록(작업공간 B 에는 구분이 없어 등록한 학생도 '구분 없음'이라고 나왔다) */
+export const foreignChips = (regs: ForeignReg[]): TemplateResult => {
+  const on = regs.filter((g) => g.status === "active");
+  return on.length ? html`${on.map((g) => html`<span class="chip info">${KO} ${g.school_year}학년도</span>`)}` : html`<span class="chip">입시 등록 없음</span>`;
+};
 
 /** 입시 영역이 열렸는가(원장은 늘 — 학생 등록 창 bulkadd.ts admWs 와 같은 조건) */
 export const admOpen = (app: App): boolean => !!app.me.user.is_owner || app.me.areas.some((a) => a.workspace_id === app.ws && a.area === "admission" && a.ready);

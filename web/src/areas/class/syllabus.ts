@@ -95,7 +95,7 @@ function textCell(o: { key: string; label: string; saved: string; rec?: number; 
 // ── 수업 계획서 ──────────────────────────────────────────────────────────────
 export function syllabusMain(app: App): TemplateResult {
   const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => html`<select class="sel" style=${SEL_W} aria-label=${label}
-    @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`)}</select>`;
+    @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} .selected=${live(v === cur)}>${l}</option>`)}</select>`;
   const body = cf(html`${sel("분야", YF.cat, [["", "모든 분야"], ["수학", "수학"], ["과학", "과학"]], (v) => { YF.cat = v; })}
     ${sel("상태", YF.st, [["all", "모든 상태"], ["wip", "작성 중만"]], (v) => { YF.st = v as typeof YF.st; })}
     <span class="note" style="margin-left:auto">${Y.data ? `작성 완료 ${Y.data.subjects.filter(done).length} / ${Y.data.subjects.length}과목` : ""}</span>`);
@@ -140,12 +140,12 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
   const kids = letterKids();
   if (L.to && !kids.some((r) => r.student_id === L.to)) L.to = "";
   const pick = L.view === "letter" ? cf(html`<select class="sel fit" aria-label="받는 분" @change=${(e: Event) => { L.to = (e.target as HTMLSelectElement).value; app.redraw(); }}>
-      <option value="" ?selected=${!L.to}>${L.cls ? className(L.cls) : "모든 반"} 공용(이름 없음)</option>${kids.map((r) => html`<option value=${r.student_id} ?selected=${r.student_id === L.to}>${kidName(r)}</option>`)}</select>`, "받는 분") : nothing;
+      <option value="" .selected=${live(!L.to)}>${L.cls ? className(L.cls) : "모든 반"} 공용(이름 없음)</option>${kids.map((r) => html`<option value=${r.student_id} .selected=${live(r.student_id === L.to)}>${kidName(r)}</option>`)}</select>`, "받는 분") : nothing;
   if (S.rosterCourse !== S.courseId) void loadRoster(app, S.courseId);
   const body = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => { L.cls = Number((e.target as HTMLSelectElement).value); to(); }}>
-      <option value="0" ?selected=${!L.cls}>통합(모든 반)</option>${cls.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === L.cls}>${c.name}</option>`)}</select>
+      <option value="0" .selected=${live(!L.cls)}>통합(모든 반)</option>${cls.map((c) => html`<option value=${String(c.id)} .selected=${live(c.id === L.cls)}>${c.name}</option>`)}</select>
     <select class="sel fit" style=${SEL_FIT} aria-label="보기" @change=${(e: Event) => { L.view = (e.target as HTMLSelectElement).value as typeof L.view; to(); }}>
-      <option value="letter" ?selected=${L.view === "letter"}>안내장 내용 보기</option><option value="sends" ?selected=${L.view === "sends"}>안내장 발송 기록</option></select>
+      <option value="letter" .selected=${live(L.view === "letter")}>안내장 내용 보기</option><option value="sends" .selected=${live(L.view === "sends")}>안내장 발송 기록</option></select>
     ${pick}
     ${L.view === "sends" && Y.data && S.roster ? html`<span class="note" style="margin-left:auto">${`보낸 학생 ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls) && Y.data!.sends.some((x) => x.student_id === r.student_id && x.sent_on)).length} / ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls)).length}명`}</span>` : nothing}`);
   const hd = head({ cond: classCond(app, { summary: `${L.cls ? className(L.cls) : "통합"} · ${L.view === "letter" ? "안내장 내용 보기" : "안내장 발송 기록"}`, lead: viewTabs(app, "plan", "letter"), body }),

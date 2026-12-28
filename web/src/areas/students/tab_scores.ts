@@ -48,7 +48,10 @@ const toInput = (app: App, r: NaesinRow) => withQ(href(app.ws, "naesin", "input"
   c: r.center_id, y: r.school_year, s: r.subject, l: r.level, sc: r.school_id ?? "", g: r.grade, e: `${r.semester}-${r.period}`,
 });
 const toTrend = (app: App, r: NaesinRow) => withQ(href(app.ws, "naesin", "student"), { c: r.center_id, y: r.school_year, s: r.subject, st: S.detailId });
-const scoreText = (r: NaesinRow) => (r.score != null && (r.status || "정상") === "정상" ? f1(r.score) : r.status || "-");
+const scoreText = (r: NaesinRow) => (r.score != null && (r.status || "정상") === "정상" ? f1(r.score) : r.status && r.status !== "정상" ? r.status : "-"); // 점수를 아직 안 넣은 '정상' 줄은 '-'(점수 자리에 '정상'이라고 나왔다)
+/** 시험 수: 고등은 한 시험에 상세 과목마다 줄이 있어 줄 수가 시험 수보다 많다 */
+const exams = (rows: NaesinRow[]) => new Set(rows.map((r) => r.exam_id)).size;
+const scored = (rows: NaesinRow[]) => exams(rows.filter((r) => r.score != null && (r.status || "정상") === "정상"));
 
 function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult {
   const rows = n.rows;
@@ -61,13 +64,14 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
   const trend = subjects.map((sj) => {
     const mine = rows.filter((r) => r.subject === sj).sort((a, b) => ord(a) - ord(b));
     const st = stat(mine);
-    return html`<li><b>${sj}</b> <span class="note">평균 ${num(st.avg)} · ${st.n}회</span><br>
-      ${mine.map((r, i) => html`${i ? " → " : ""}<span class="nw">${examShort(r.school_year, r.semester, r.period)} ${scoreText(r)}</span>`)}
+    return html`<li><b>${sj}</b> <span class="note">평균 ${num(st.avg)} · ${scored(mine)}회</span><br>
+      ${mine.map((r, i) => html`${i ? " → " : ""}<span class="nw">${examShort(r.school_year, r.semester, r.period)}${r.detail_subject ? ` ${r.detail_subject}` : ""} ${scoreText(r)}</span>`)}
       <a class="lnk stu-trend" href=${toTrend(app, mine[mine.length - 1])}>학생별 추이</a></li>`;
   });
   const cols: Col<NaesinRow>[] = [
     { key: "exam", label: "시험", left: true, value: ord, cell: (r) => html`<a class="lnk" href=${toInput(app, r)}>${nw(examShort(r.school_year, r.semester, r.period))}</a>` },
     { key: "subject", label: "과목", value: (r) => r.subject },
+    ...(rows.some((r) => r.detail_subject) ? [{ key: "detail", label: "상세 과목", value: (r: NaesinRow) => r.detail_subject || null }] : []),
     { key: "center", label: "센터", center: true, value: (r) => r.center },
     { key: "school", label: "학교", left: true, value: (r) => r.school_name, cell: (r) => nw(r.school_name) },
     { key: "grade", label: "학년", value: (r) => `${r.level}${r.grade}`, cell: (r) => nw(`${r.level}${r.grade}`) },
@@ -77,10 +81,10 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
   ];
   return html`<div class="card" data-testid="stu-naesin"><div class="ch"><h3>내신</h3></div><div class="cb">
     ${kpiGrid([
-      { k: "기록한 시험", v: `${all.all}회`, s: all.n !== all.all ? `점수 있는 시험 ${all.n}회` : undefined },
+      { k: "기록한 시험", v: `${exams(rows)}회`, s: all.n !== all.all ? `점수 있는 시험 ${scored(rows)}회` : undefined },
       { k: "평균 점수", v: num(all.avg) },
       { k: "최고 점수", v: num(all.max) },
-      { k: "최근 시험", v: scoreText(last), s: dt(`${examShort(last.school_year, last.semester, last.period)} · ${last.subject}`) },
+      { k: "최근 시험", v: scoreText(last), s: dt(`${examShort(last.school_year, last.semester, last.period)} · ${last.subject}${last.detail_subject ? ` ${last.detail_subject}` : ""}`) },
     ])}
     <ul class="stu-trends">${trend}</ul>
     ${table(rows, cols, T.naesin, { redraw: app.redraw })}

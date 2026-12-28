@@ -140,6 +140,20 @@ Deno.test({ name: "nextPlace: from 충돌 · 겹침·남의 반·수강생 아�
   eq(n.warnings.length, 1);
 }});
 
+Deno.test({ name: "지난 학기 · 시작일 없는 학기에는 저장도 적용도 하지 않음(예정이 이미 있어도)", ...opts, fn: async () => {
+  for (const [name, s, e] of [["지난 학기", "2026-03-01", "2026-06-30"], ["날짜 없는 학기", null, null]] as [string, string | null, string | null][]) {
+    const [t] = await sql`insert into class.terms (course_id, name, sort, starts_on, ends_on) values (${I.B}, ${name}, 90, ${s}, ${e}) returning id::int as id`;
+    const r = await place([{ student_id: I.가, class_id: I.W1 }], { next_term_id: t.id });
+    eq([r.status, r.json.code], [400, "not_next"], `${name} 저장`);
+    // 앞 판에서 저장된 예정이 남아 있어도 적용하지 않음
+    await sql`insert into class.next_places (term_id, student_id, class_id, from_term_id, updated_by) values (${t.id}, ${I.가}, ${I.W1}, ${I.t1}, 'test')`;
+    const before = await sql`select * from class.enrollments order by 1, 2`, a = await W("owner", "nextApply", { next_term_id: t.id });
+    eq([a.status, a.json.code], [400, "not_next"], `${name} 적용`);
+    eq(JSON.stringify(await sql`select * from class.enrollments order by 1, 2`), JSON.stringify(before), "수강 등록은 그대로");
+    await sql`delete from class.terms where id = ${t.id}`;
+  }
+}});
+
 Deno.test({ name: "nextPreview · nextApply: 시작일 전 거절 · 등록·휴회 · 두 번 적용해도 같음 · 같은 과정 다음 학기는 새학기 줄 · 시작 뒤 옮긴 학생은 건너뜀", ...opts, fn: async () => {
   const p = ok200(await W("cv", "nextPreview", { next_term_id: I.tB }));
   eq([p.can_apply, p.summary], [true, { made: 4, moved: 0, paused: 1, same: 0, skipped: 0 }]);

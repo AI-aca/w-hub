@@ -20,7 +20,7 @@ export async function naesinRowsOfStudent(tx: Tx, ws: string, access: AreaAccess
     select x.id::int as exam_id, x.center_id::int as center_id, coalesce(c.name, '') as center, x.subject,
            x.school_year, x.semester, x.period, a.school_id::int as school_id, coalesce(sc.name, a.school_name_at) as school_name,
            coalesce(sc.level, left(a.grade_at, 1)) as level, right(a.grade_at, 1)::int as grade,
-           a.score::float8 as score, a.status, a.teacher_name, a.achievement, a.rank_grade, a.memo
+           a.score::float8 as score, a.status, a.teacher_name, a.achievement, a.rank_grade, a.memo, a.detail_subject
     from assess.assessments x join assess.attempts a on a.assessment_id = x.id and a.kind = 'naesin' and a.deleted_at is null
          left join org.schools sc on sc.id = a.school_id left join org.centers c on c.id = x.center_id
     where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and a.student_id = ${studentId}

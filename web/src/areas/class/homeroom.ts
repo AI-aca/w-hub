@@ -57,7 +57,7 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   const setEx = (k: "ea" | "eb", v: string) => { const o = k === "ea" ? "eb" : "ea"; if (Number(v) === H[o]) H[o] = H[k]; H[k] = Number(v); app.redraw(); };
   // 폭은 가장 긴 시험 이름대로(원장님 12-24 — 152px 고정이라 이름이 잘렸다). 한 줄에 안 들어가면 다음 줄로
   const exSel = (k: "ea" | "eb", label: string) => cf(html`<select class="sel fit" style="width:auto;max-width:100%" aria-label=${label} @change=${(e: Event) => setEx(k, (e.target as HTMLSelectElement).value)}>
-    ${exams.map((x) => html`<option value=${String(x.id)} ?selected=${H[k] === x.id}>${exLabel(x)}</option>`)}</select>`, label);
+    ${exams.map((x) => html`<option value=${String(x.id)} .selected=${live(H[k] === x.id)}>${exLabel(x)}</option>`)}</select>`, label);
   const pair = mock?.pair ?? null;
   const cond = classCond(app, {
     summary: pair ? `${pair.a.round}차 + ${pair.b.round}차 합계` : "담임",
