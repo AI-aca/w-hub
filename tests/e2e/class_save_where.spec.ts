@@ -115,7 +115,7 @@ test("계획서 · 정말로 다른 분이 봄학기 칸을 먼저 바꿈: 창�
   w.off = false;
   await expect(clash(page)).toContainText("가상 봄학기 · 가상대수");
   await shot(page, "3_먼저_바뀐_칸");
-  await clash(page).getByRole("button", { name: /^내 값/ }).click();
+  await page.getByRole("button", { name: /^내 값/ }).click();
   await expect.poll(() => sylOf(page, S.alg, "content"), "[봄, 여름]").toEqual(["가상 내 내용", ""]);
 });
 
