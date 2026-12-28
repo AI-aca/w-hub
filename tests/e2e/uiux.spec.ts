@@ -385,10 +385,13 @@ test("기본 규격: 카드 줄 · 표 정렬 · 줄 단추 · 머리·조건 �
 const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 // 폭을 바꾼 뒤: 두 그림 차례 + 표 상자 맞춤(table_fit.ts — 크기 감시가 다음 그림 차례에 돈다)이 지금 폭으로 끝날 때까지. 맞춘 폭 표(data-fit-w)가 있는 상자만 본다.
 //   두 그림 차례만 기다리면 맞춤 전에 재는 회차가 있다(uiux 453: 54 분석 설정 · 25 실전특강 설정, 관리자 1280 표 카드 밖 143 · 150px — 바로 뒤 사진에서는 카드 안)
+//   맞춤은 늘 끝나지만 느린 컴퓨터에서는 5초를 넘길 때가 있다(12-28 되풀이: 화면을 40배 느리게 하면 5.2초 뒤에 맞춰짐). 그래서 30초까지 기다리고, 5초를 넘기면 걸린 시간을 기록에 남긴다. 30초 뒤에도 다르면 화면 흠이다
 const fitted = async (page: Page, where: string) => {
   await frames(page);
   const off = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".tbox[data-fit-w]")].filter((b) => b.dataset.fitW !== String(b.clientWidth)).map((b) => `${b.querySelector("table")?.getAttribute("aria-label") ?? b.className}: 맞춘 폭 ${b.dataset.fitW} · 지금 폭 ${b.clientWidth}`));
-  await expect.poll(off, { message: `${where}: 표 상자가 지금 폭으로 맞춰지지 않음`, timeout: 5000 }).toEqual([]);
+  const t0 = Date.now();
+  await expect.poll(off, { message: `${where}: 표 상자가 지금 폭으로 맞춰지지 않음`, timeout: 30_000 }).toEqual([]);
+  if (Date.now() - t0 > 5000) console.log(`표 폭 맞춤이 늦음: ${where} ${Date.now() - t0}ms`);
 };
 
 for (const role of ROLES) {
