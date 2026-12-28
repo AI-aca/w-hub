@@ -37,6 +37,8 @@ test("준비: 영역 켜기 · 입력 권한 하나만 있는 선생님 넷 · �
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${S.cid}, '가상넣중', '중')`);
   await call(request, "naesinExamEnsure", { center_id: S.cid, school_year: YEAR, semester: 1, period: "중간", subject: "수학" });
   S.mock = (await call(request, "mockCreate", { school_year: 2051, round: 1, title: "가상 넣기 1차" })).id;
+  const [area] = (await call(request, "mockGet", { id: S.mock })).exam.areas.math;
+  S.item = (await call(request, "mockItemAdd", { id: S.mock, subject: "math", items: [{ no: "1", area, max: 10 }] })).items[0].id;
   await call(request, "classSetup", { kind: "course", name: "가상 넣기과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;
   await call(request, "classSetup", { kind: "term", course_id: S.course, name: "가상 넣기학기", starts_on: "2026-12-01", ends_on: "2027-02-28" });
@@ -145,6 +147,8 @@ test("원장: 네 길로 넣은 학생이 학생 명단과 학생 한 명 화면
   await page.goto("/#/weiz/naesin/stats");
   await page.getByLabel("센터").selectOption({ value: String(S.cid) });
   await expect(page.locator(".main .card", { hasText: "학교·학년별" }).locator("tbody tr", { hasText: "가상넣중" })).toContainText("100");
+  const taker = ((await call(request, "mockGet", { id: S.mock })).takers as J[]).find((t) => t.name === "넣기다")!;
+  await call(request, "mockCell", { id: S.mock, attempt_id: taker.id, item_id: S.item, value: 7, from: null });
   await page.goto(`/#/weiz/mock/${S.mock}/total`);
   await expect(page.getByRole("table", { name: "종합성적" }).locator("tbody tr", { hasText: "넣기다" })).toHaveCount(1);
   await shot(page, "nsp_6_mock_total");
