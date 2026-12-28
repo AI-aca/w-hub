@@ -133,6 +133,12 @@ test("학교 칸: 정렬 · 엑셀 · 긴 학교 이름 · 좁은 화면 카드"
   for (const [n, path] of P) {
     await page.goto(`/#/${S.wsA}/class/${S.term}/${path}`);
     await expect(main.locator("[data-school]", { hasText: "가상한빛" })).toHaveCount(1);
+    // 이름이 같은 줄은 어느 화면에서나 학교 → 센터 차례(합친 석차는 석차 차례라 뺌)
+    if (n !== "합친석차") {
+      expect.soft(await main.locator("tbody tr", { hasText: "가상한이름" }).locator("[data-school]").allInnerTexts(), `${n}: 같은 이름 차례`).toEqual(["가상갑중", "가상한빛대학교사범대학부속중"]);
+      const pair = await main.locator("tbody tr", { hasText: "가상센터쌍" }).allInnerTexts(), cs = [...S.cen].sort((p: string, q: string) => p.localeCompare(q, "ko"));
+      expect.soft(pair.map((x) => cs.findIndex((y) => x.includes(`(${y})`))), `${n}: 센터만 다른 두 줄 차례`).toEqual([0, 1]);
+    }
     for (const width of [1280, 1707]) {
       await page.setViewportSize({ width, height: 897 });
       await page.waitForTimeout(500);

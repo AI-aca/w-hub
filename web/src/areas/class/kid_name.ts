@@ -32,11 +32,12 @@ export const schoolTd = (id: string, cls = ""): TemplateResult => {
 };
 /** 학생 · 학교 머리글을 눌러 바꾸는 줄 차례(처음 = 이름 차례) */
 export interface KidSort { by: "name" | "school"; desc: boolean }
-/** 학교가 빈 학생은 어느 쪽이든 아래 */
+/** 학교가 빈 학생은 어느 쪽이든 아래. 이름이 같으면 학교 → 센터 · 번호 차례로 늘 같게(화면마다 · 다시 받을 때마다 두 줄이 서로 바뀌지 않게) */
 export function kidOrder<T>(v: KidSort, at: (r: T) => { id: string; name: string }): (a: T, b: T) => number {
   return (p, q) => {
     const a = at(p), b = at(q), x = S.schools[a.id] ?? "", y = S.schools[b.id] ?? "", n = a.name.localeCompare(b.name, "ko"), d = v.desc ? -1 : 1;
-    return v.by === "name" ? d * n : !x || !y ? Number(!x) - Number(!y) || n : d * x.localeCompare(y, "ko") || n;
+    const blank = Number(!x) - Number(!y), s = x.localeCompare(y, "ko"), t = dupTag(a.id).localeCompare(dupTag(b.id), "ko", { numeric: true });
+    return v.by === "name" ? d * n || blank || s || t : blank || d * s || n || t;
   };
 }
 export const kidTh = (v: KidSort, by: KidSort["by"], redraw: () => void, fx = false): TemplateResult =>
