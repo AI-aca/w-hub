@@ -8,6 +8,7 @@ import type { AreaAccess } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { naesinCenter, naesinCenters, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
+import { sameNamesOf } from "../../lib/same_name.ts";
 
 /** 학생 한 명의 내신 줄(학생 한 명 화면 [성적] 탭, areas/students/records.ts). naesinQuery 와 같은 칸·같은 조건(삭제 안 된 줄, 쓰는 시험)에
  *  센터 범위만 naesinCenters(그 계정이 내신 화면에서 고를 수 있는 센터)로. 내신 화면으로 건너갈 값(exam_id·center_id·subject·school_year)을 같이 준다.
@@ -47,7 +48,9 @@ export default [
         where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = ${cid} and x.subject = ${subj.name}
           and (${year === null} or x.school_year = ${year ?? 0})
         order by x.school_year, x.semester, (x.period = '기말'), sc.sort, school_name, a.grade_at, name, name_no, a.id`;
-      return { ok: true, rows };
+      // tag = 같은 이름 구별 글(이 줄들의 학생을 명단으로 놓고). 명부 밖 보존용 줄에는 싣지 않는다(화면이 옛 이름 글자 그대로 보인다)
+      const tags = await sameNamesOf(tx, [...new Set(rows.flatMap((r) => (r.student_id ? [r.student_id as string] : [])))]);
+      return { ok: true, rows: rows.map((r) => (r.student_id ? { ...r, tag: tags[r.student_id] ?? "" } : r)) };
     },
   }),
 ];

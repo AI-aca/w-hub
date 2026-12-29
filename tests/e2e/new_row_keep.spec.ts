@@ -243,18 +243,20 @@ for (const [how, name, seen] of [["앞 글자 목록이 보일 때", "이음카"
     expect(sc(rows), "다른 학생은 그대로").toEqual({ ...sc(before), [name]: 95 });
   });
 }
-test("내신 새 줄: 이름 찾기 답을 기다리는 동안 누른 Enter 는 동명이인이면 고르지 않고 목록을 보임 · 다시 Enter 면 표시된 학생", async ({ page, request }) => {
+test("내신 새 줄: 이름 찾기 답을 기다리는 동안 누른 Enter 는 동명이인이면 고르지 않고 목록을 보임 · 다시 Enter 여도 넣지 않음 · 화살표로 고르면 그 학생", async ({ page, request }) => {
   await openNaesin(page);
   await addLines(page, 1);
   await page.getByLabel("새 줄 학교").first().selectOption({ label: "이음중" }); await page.getByLabel("새 줄 학년").first().selectOption("2");
   await slow(page, ["naesinStudents"], 600);
   await page.getByLabel("새 줄 이름").first().fill("이음하");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("option", { name: /^이음하2/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("option", { name: /^이음하 \(2\)/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByLabel("새 줄 이름").first()).toHaveValue("이음하");
   expect(await rowOf(request, "이음하"), "아직 넣지 않음").toBeUndefined();
-  await page.keyboard.press("Enter");
-  await expect(cell(page, "이음하")).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("Enter"); await page.waitForTimeout(800);
+  expect(await rowOf(request, "이음하"), "같은 이름이 여럿이면 다시 Enter 여도 넣지 않음").toBeUndefined();
+  await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter");
+  await expect(cell(page, "이음하 (1)")).toBeVisible({ timeout: 30_000 });
 });
 
 for (const ms of [150, 600]) {
