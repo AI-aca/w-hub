@@ -107,7 +107,8 @@ for (const [ws, tag] of [["weiz", "A"], ["yonsei", "B"]]) test(`작업공간 ${t
   await expect(bar(page)).toContainText("이 시험 2명");
   await shot(page, `후_3_미응시휴회뺌_${tag}`);
   // 빈 줄을 미응시로 바꾸면 바로 줄고, 새로 고친 표와 홈에서도 빠짐
-  await page.getByLabel("가상빈줄중 중2 가상빈병 상태", { exact: true }).selectOption("미응시");
+  const st = page.getByLabel("가상빈줄중 중2 가상빈병 상태", { exact: true });
+  await st.focus(); await st.selectOption("미응시"); // 보기는 칸에 들어갈 때 채워짐(lazy_opts)
   await expect(bar(page)).toContainText("이 시험 1명");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await page.reload();
