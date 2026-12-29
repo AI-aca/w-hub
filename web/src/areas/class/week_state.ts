@@ -240,7 +240,7 @@ export const BOX_SEL = "height:calc(var(--ctl) - 4px);width:auto;min-width:76px;
 export const ATT_NONE = "출석(안 넣음)";
 export const ATT_OPTS: [string, string][] = [["", ATT_NONE], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]];
 /** 안 넣은 출결은 흐린 글로 */
-export const attStyle = (f: Field, cur: string) => (f === "att" && !cur ? ";color:var(--mute)" : "");
+export const attStyle = (f: Field, cur: string) => (f === "att" && !cur ? ";color:var(--mute);font-size:var(--fs-s)" : "");
 export const mark = (key: string) => (tipOf(key) ? `outline:2px solid var(--${held(key) ? "bad" : "warn"});outline-offset:-2px` : "");
 /** 숫자 칸(input.cin 상자): 꺼지면(휴회 · 보기 전용) 상자를 지우고 옅은 글로 — 틀이 꺼진 고르기를 글처럼 보이게 하는 것(app.css select:disabled)과 같은 뜻 */
 export const numStyle = (key: string, off: boolean) => mark(key) || (off ? "border-color:transparent;background:transparent;color:var(--ink2)" : "");
