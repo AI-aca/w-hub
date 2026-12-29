@@ -125,7 +125,7 @@ test("이어서 하기 › 실전특강 · 모의고사: 진도 · 조치 · 시
   await expect(body(page).filter({ hasText: "가상 보충 40분" }).first()).toContainText("가상학생11");
   await shots(page, "2_누른화면_관리대상");
   const plan = async (cat: string) => {
-    await expect(h1(page)).toHaveText("진도·안내장");
+    await expect(h1(page)).toHaveText("진도·계획");
     await expect(page.getByRole("table", { name: `${cat} 진도 표` })).toBeVisible();
   };
   for (const [act, d, cat] of [["진도 저장", { subject_id: S.math }, "수학"], ["진도 저장", { subject_id: S.sci }, "과학"], ["진도 주차 저장", { category: "과학" }, "과학"]] as [string, J, string][]) {

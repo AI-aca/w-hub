@@ -303,8 +303,8 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible(LOAD);
   done("② 시작: [실전특강](고른 과정 · 학기 그대로)");
 
-  // 12. 진도: [진도·안내장] → 진도(수학) — 여러 주 수업 한꺼번에 만들기가 만든 1~3주차 줄 · 반 칸에 진도 글 → 물리로 바꿔 한 칸
-  await press(side(page, "진도·안내장"));
+  // 12. 진도: [진도·계획] → 진도(수학) — 여러 주 수업 한꺼번에 만들기가 만든 1~3주차 줄 · 반 칸에 진도 글 → 물리로 바꿔 한 칸
+  await press(side(page, "진도·계획"));
   for (const w of ["1주차", "2주차", "3주차"]) await expect(page.getByLabel(`${w} ${CLS[0]}`)).toBeVisible(LOAD);
   await type(page.getByLabel(`1주차 ${CLS[0]}`), "가상 대수 1단원 다항식");
   await typeTab(page.getByLabel(`1주차 ${CLS[1]}`), "가상 대수 1단원 다항식(B)");
