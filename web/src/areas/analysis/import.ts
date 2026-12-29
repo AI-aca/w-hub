@@ -120,5 +120,5 @@ export function importBox(app: App): TemplateResult {
     ${IM.plan && IM.added.length ? html`<div class="callout al-in" style="margin-top:8px" data-testid="im-added"><div><b>${addedText(app)}</b> — 잘못 적은 값이면 파일을 고쳐 다시 고르세요<div class="note" style="max-height:200px;overflow:auto">${IM.added.map((t) => html`<div>${t}</div>`)}</div></div></div>` : nothing}
     ${IM.blocked.length ? html`<div class="note" style="margin-top:8px"><b>그사이 다른 분이 고쳐 가져오지 않은 시험</b> — 지금 내용을 확인한 뒤 가져오려면 [미리 보기]부터 다시 하세요</div>
       ${IM.blocked.map((x) => html`<div><span class="chip warn">안 가져옴</span> ${x}</div>`)}` : nothing}`,
-    `구글시트에서 내려받은 엑셀(.xlsx)·CSV 파일 여러 개 → ${josa(centerName(), "으로")} 들어갑니다`);
+    `엑셀(.xlsx)·CSV 파일 여러 개 → ${josa(centerName(), "으로")} 들어갑니다`);
 }
