@@ -762,8 +762,8 @@ export const TASKS: Task[] = [
       await point(p, p.locator(".head").getByLabel(ui("c-rep-1", 1), { exact: true }).first());
     },
     "c-rep-2": async (p) => {
-      await click(p, p.locator(".main button.pv-open").first());
-      const next = dlg(p).getByRole("button", { name: ui("c-rep-2", 0), exact: true });
+      await click(p, p.locator(".main button.pv-open").filter({ hasText: ui("c-rep-2", 0) }).first());
+      const next = dlg(p).getByRole("button", { name: ui("c-rep-2", 1), exact: true });
       await expect(next).toBeEnabled(LOAD); await click(p, next);
     },
     "c-rep-3": async (p) => {

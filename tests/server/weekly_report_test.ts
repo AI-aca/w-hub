@@ -37,14 +37,14 @@ const near = (a: number, b: number, m: string) => eq(Math.abs(a - b) < 1e-9, tru
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1, onnotice: () => {} });
 let mockNo = 0;
 /** 가상 모의고사 한 회(모의고사 영역 꼴: 대수 40 한 문항 · 물리 30 한 문항)를 만들어 학기에 잇는다(관리 권한). 돌려줌 { id(학기 회차), aid, math, sci } — math·sci = 문항 번호 */
-async function mkRound(term: number, on_date: string): Promise<J> {
+async function mkRound(term: number, on_date: string, no?: number): Promise<J> {
   const [{ id: aid }] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
     values ('weiz', 'mock', 2092, ${++mockNo}, ${`가상 모의 ${mockNo}`}, ${on_date}, ${sql.json({ conv: { math: "3", sci: "8/3" }, areas: { math: ["대수"], sci: ["물리"] } })}) returning id::int as id`;
   const [{ id: m }] = await sql`insert into assess.sections (assessment_id, key, name, sort) values (${aid}, 'math', '수학', 0) returning id::int as id`;
   const [{ id: c }] = await sql`insert into assess.sections (assessment_id, key, name, sort) values (${aid}, 'sci', '과학', 1) returning id::int as id`;
   const [{ id: math }] = await sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${aid}, ${m}, '1', '대수', 40, 0) returning id::int as id`;
   const [{ id: sci }] = await sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${aid}, ${c}, '1', '물리', 30, 1) returning id::int as id`;
-  const r = await W(mgr, "termMockSave", { term_id: term, assessment_id: aid });
+  const r = await W(mgr, "termMockSave", { term_id: term, assessment_id: aid, ...(no ? { no } : {}) });
   eq(r.status, 200, JSON.stringify(r.json));
   return { id: r.json.id, aid, math, sci };
 }
@@ -220,6 +220,10 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
 Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지난 기간 사후관리 한 줄", ...opts, fn: async () => {
   await W(owner, "classSetup", { kind: "term", course_id: I.course, name: "2차", starts_on: "2027-01-01", ends_on: "2027-06-30" });
   const t2 = (await W(owner, "classMeta")).json.terms.find((t: J) => t.name === "2차").id;
+  // 2차 평가는 같은 학년도 1회부터 모은다(0052) — 차수 셈만 보려고 1차 때 본 시험은 잠깐 뺀다(끝에 되돌림)
+  const first = (await W(viewer, "evalRounds", { term_id: t2 })).json.rounds.map((x: J) => x.assessment_id);
+  eq(first.length, 3, "2차 = 1차 때 본 시험부터");
+  await sql`update class.course_mocks set included = false where course_id = ${I.course} and assessment_id = any(${first}::bigint[])`;
   const e = (await W(viewer, "reportData", { term_id: t2, class_id: I.A })).json;
   eq([e.wins, e.reports, e.mockCount], [[], [], 0], "모의 회차가 없으면 차수 없음");
   eq((await W(viewer, "mockSheet", { term_id: t2 })).json.rounds, []);
@@ -227,7 +231,7 @@ Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지�
   const sats = ["2027-01-02", "2027-01-09", "2027-01-16", "2027-01-23", "2027-01-30", "2027-02-06"];
   for (const [i, d] of sats.entries()) {
     await W(owner, "sessionSave", { term_id: t2, on_date: d, start_t: "10:00", end_t: "12:00", week_label: `${i + 1}주`, cells: [{ class_id: I.A, subject_id: I.mathSub, staff_id: I.sMath }] });
-    const x = await mkRound(t2, d);
+    const x = await mkRound(t2, d, i + 1);
     await score(t2, x.math, I["가학생"], 30 + i); await score(t2, x.sci, I["가학생"], 20);
   }
   const fu = (on_date: string, kind: string) => W(tch, "followupSave", { term_id: t2, student_id: I["가학생"], subject_id: I.mathSub, staff_id: I.sMath, on_date, kind, body: "기록" });
@@ -241,6 +245,7 @@ Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지�
   eq(ga.summary.text.startsWith("가학생 학생은 리포트 2차 기간(모의고사 4~6회)"), true);
   const d1 = (await W(viewer, "reportData", { term_id: t2, class_id: I.A, k: 1 })).json;
   eq(d1.reports.find((x: J) => x.student_id === I["가학생"]).care, null);
+  await sql`update class.course_mocks set included = true where course_id = ${I.course} and assessment_id = any(${first}::bigint[])`;
 }});
 
 Deno.test({ name: "모의고사 성적표: 회차·반 거르기, 석차", ...opts, fn: async () => {
