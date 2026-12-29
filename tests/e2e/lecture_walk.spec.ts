@@ -622,7 +622,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await expect(list.locator("tbody tr")).toHaveCount(3, LOAD);
   await shot(page, "23_리포트_목록", true);
   writeFileSync(`${OUT}/report_list.txt`, await list.innerText());
-  await press(list.locator("tbody tr", { hasText: "가상특강일" }).getByRole("button", { name: "가상특강일", exact: true }));
+  await press(list.locator("tbody tr", { hasText: "가상특강일" }).getByRole("button", { name: "가상특강일 리포트 보기", exact: true }));
   const pv = page.locator("dialog.pv");
   await expect(pv.locator(".namebox")).toHaveText("가상특강일", LOAD);
   await page.waitForTimeout(800);

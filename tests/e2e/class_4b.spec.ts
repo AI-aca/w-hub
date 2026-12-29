@@ -298,7 +298,7 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   await expect(page.locator(".head .btn.pri")).toBeDisabled();
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
   const row = page.locator(".rp-list tbody tr", { hasText: "가상가이" });
-  await row.getByRole("button", { name: "가상가이", exact: true }).click();
+  await row.getByRole("button", { name: "가상가이 리포트 보기", exact: true }).click();
   const dlg = page.locator("dialog.pv");
   await expect(dlg.locator(".namebox")).toHaveText("가상가이");
   await expect(dlg.locator(".rp-page")).toHaveCount(3);
@@ -483,7 +483,7 @@ test("인쇄물 점검 · 소수 꼬리: 학생 리포트 모의고사 표 칸 �
   });
   await owner(page, `report/${S.A}/1`);
   const row = page.locator(".rp-list tbody tr", { hasText: "가상가이" });
-  await row.getByRole("button", { name: "가상가이", exact: true }).click();
+  await row.getByRole("button", { name: "가상가이 리포트 보기", exact: true }).click();
   const pages = page.locator("dialog.pv .rp-page");
   await expect(pages).toHaveCount(3);
   expect(hit, "응답에 모의고사 원점수 칸이 있음").toBeGreaterThan(0);

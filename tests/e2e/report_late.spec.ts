@@ -66,7 +66,7 @@ test("73 점수 저장이 끝나기 전에 연 리포트 보기 창: 저장이 �
   await cell.fill("50"); await cell.press("Tab");
   await expect.poll(h.held).toBe(1);
   await move(page, `report/${S.cls}/1`);
-  await page.getByRole("button", { name: ONE, exact: true }).click();
+  await page.getByRole("button", { name: `${ONE} 리포트 보기`, exact: true }).click();
   const v = page.getByRole("dialog", { name: "학생 리포트" }), habit = v.locator(".pv-pages table.rp-t", { hasText: "출결 점수" });
   await expect(habit).toContainText("90.0");
   await h.free();
@@ -84,7 +84,7 @@ test("76 메모 저장이 끝나기 전에 [리포트]에 갔다 온 발송 기�
   await memo(page).fill("가상 전화함"); await memo(page).press("Tab");
   await expect.poll(h.held).toBe(1);
   await page.getByRole("tab", { name: "리포트", exact: true }).click();
-  await expect(page.getByRole("button", { name: ONE, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: `${ONE} 리포트 보기`, exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "발송 기록", exact: true }).click();
   await expect(memo(page)).toBeVisible();
   await expect(page.locator(".loading")).toHaveCount(0);
@@ -175,7 +175,7 @@ test("101 학생 상세 1지망: 저장 중에 화면을 옮겼다 와도 고른
   await expect.poll(h.held).toBe(1);
   await page.locator("dialog.ev-sheet").getByRole("button", { name: "닫기" }).first().click();
   await move(page, `report/${S.cls}/1`);
-  await expect(page.getByRole("button", { name: ONE, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: `${ONE} 리포트 보기`, exact: true })).toBeVisible();
   const again = page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes('"action":"evalClass"'));
   await move(page, `dash/${S.cls}`);
   await again; // 돌아와 다시 받은 자료(서버의 앞 값)가 그려진 뒤에 본다

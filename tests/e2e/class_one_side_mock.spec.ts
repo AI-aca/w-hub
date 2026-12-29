@@ -109,7 +109,7 @@ for (const [mode, ko] of [["subject", "과목마다"], ["avg", "회 환산 평�
     await expect(make.or(list).first()).toBeVisible();
     if (await make.count()) { await make.click(); await page.locator("dialog[open] .btn.pri").click(); await expect(page.locator("dialog[open]")).toHaveCount(0); }
     for (const [nm, conv, off, m, s] of WANT) {
-      await list.getByRole("button", { name: nm, exact: true }).click();
+      await list.getByRole("button", { name: `${nm} 리포트 보기`, exact: true }).click();
       const d = page.locator("dialog[open]").last(), kpi = (l: string) => d.locator(".rp-kpi > *").filter({ hasText: l }).first();
       await expect(d).toContainText(nm);
       await expect(kpi("모의고사 환산 총점").locator("b")).toHaveText(conv.toFixed(1));
