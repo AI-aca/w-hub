@@ -2,7 +2,7 @@
 //   9  학부모 안내장: 받는 분(학생 이름) 고르기 · [인쇄·PDF](공용 또는 받는 분 한 장) · [반 전체 인쇄](학생마다 한 장)
 //   10 평가 › 반 명단: [엑셀로 내보내기](관리 권한, 화면 정렬 차례의 이 반 명단)
 // 인쇄는 브라우저 인쇄 창을 열지 않게 window.print 를 바꿔 끼워, 인쇄 직전에 붙은 종이(#paper-print)의 글을 받아 본다.
-// 파일마다 DB 를 비우고(resetDb) 스스로 과정 · 학기 · 과목 · 반 · 요일 틀 · 학생 · 회차 · 기록을 만든다.
+// 파일마다 DB 를 비우고(resetDb) 스스로 과정 · 학기 · 과목 · 반 · 요일별 시간표 · 학생 · 회차 · 기록을 만든다.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
@@ -36,7 +36,7 @@ async function owner(page: Page, path: string) {
 }
 const printed = (page: Page) => page.evaluate(() => (window as unknown as { __pp: { text: string; pages: number }[] }).__pp);
 
-test("준비: 과정 · 학기 · 과목 · 반 둘 · 요일 틀 · 학생 셋 · 회차 하나 · 기록", async ({ request }) => {
+test("준비: 과정 · 학기 · 과목 · 반 둘 · 요일별 시간표 · 학생 셋 · 회차 하나 · 기록", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr");
   await call(request, "classSetup", { kind: "course", name: "가상 빠진것과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;

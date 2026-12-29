@@ -62,7 +62,7 @@ async function press(page: Page, did: string, shot = ""): Promise<void> {
   await row.click();
 }
 /** 화면에 보이는 이름이 기록 이름과 다른 것(lib/action_names.ts) */
-const SHOWN: Record<string, string> = { "업무 일정 저장": "일정 저장", "주차 일괄 생성": "주차 한꺼번에 만들기" };
+const SHOWN: Record<string, string> = { "업무 일정 저장": "일정 저장", "주차 일괄 생성": "여러 주 수업 한꺼번에 만들기" };
 const h1 = (page: Page) => page.locator(".main h1").first();
 const tab = (page: Page, name: string): Locator => page.locator(".main").getByRole("tab", { name, exact: true });
 const body = (page: Page) => page.locator(".main table tbody tr");
@@ -136,10 +136,10 @@ test("이어서 하기 › 실전특강 · 모의고사: 진도 · 조치 · 시
   await shots(page, "2_누른화면_진도_과학");
   for (const [area, act, d, title, t] of [
     ["class", "업무 일정 저장", { on_date: S.sesDay }, "수업 현황", "달력"],
-    ["class", "시간표 요약 저장", {}, "시간표", "요일 틀"],
-    ["class", "시간표 상세 저장", { session_id: S.ses, on_date: S.sesDay }, "시간표", "날짜별 회차"],
-    ["class", "휴강 저장", { session_id: S.ses, on_date: S.sesDay }, "시간표", "날짜별 회차"],
-    ["class", "주차 일괄 생성", {}, "시간표", "날짜별 회차"],
+    ["class", "시간표 요약 저장", {}, "시간표", "요일별 시간표"],
+    ["class", "시간표 상세 저장", { session_id: S.ses, on_date: S.sesDay }, "시간표", "날짜별 수업"],
+    ["class", "휴강 저장", { session_id: S.ses, on_date: S.sesDay }, "시간표", "날짜별 수업"],
+    ["class", "주차 일괄 생성", {}, "시간표", "날짜별 수업"],
     ["scores_weekly", "리포트 총평 저장", { k: 1 }, "학생 리포트", "리포트"],
     ["scores_weekly", "지망 학교 저장", {}, "평가", "반 명단"],
   ] as [string, string, J, string, string][]) {

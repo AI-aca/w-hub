@@ -102,7 +102,7 @@ test("시간표: 반 칸은 칸 저장(학기 전체를 다시 받지 않음 —
   await expect.poll(() => terms(n0), { message: "충돌 뒤 학기 다시 받기 한 번" }).toBe(1);
   expect(got.slice(n0).find((b) => b.action === "slotCellSave")).toMatchObject({ field: "note", value: "보강 안내", from: "" });
 
-  await page.getByRole("tab", { name: "날짜별 회차" }).click();
+  await page.getByRole("tab", { name: "날짜별 수업" }).click();
   await page.locator("table.tt tbody tr").first().locator("td").nth(3).click();
   const n1 = got.length;
   await dlg(page).getByLabel("선생님").selectOption({ label: "가상강사이" });

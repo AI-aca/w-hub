@@ -63,9 +63,9 @@ export function overviewMain(app: App): TemplateResult {
       <div class="kpi"><div class="k">지난 수업</div><div class="v">${done}번</div><div class="s">전체 ${total}번</div></div>
       <div class="kpi"><div class="k">남은 휴강</div><div class="v">${holidays.length ? `${holidays.length}일` : "없음"}</div>${holidays[0] ? html`<div class="s">${nw(dlabel(holidays[0].on_date))} ${holidays[0].note}</div>` : nothing}</div>
     </div>
-    <div class="card"><div class="ch"><h3>다가오는 수업</h3><div class="sp"></div><a class="lnk" href=${link("detail")}>시간표 날짜별 회차 보기</a></div>
+    <div class="card"><div class="ch"><h3>다가오는 수업</h3><div class="sp"></div><a class="lnk" href=${link("detail")}>시간표 날짜별 수업 보기</a></div>
       ${next.length ? table(next, cols, ST, { redraw: () => app.redraw(), narrow: ["date"] })
-        : html`<div class="empty">예정된 수업이 없습니다.${can(app, "class", "editor") ? html` 수업 날짜는 시간표 › ${termGo(app, "detail", "날짜별 회차")}에서 넣습니다.` : ""}</div>`}
+        : html`<div class="empty">예정된 수업이 없습니다.${can(app, "class", "editor") ? html` 수업 날짜는 시간표 › ${termGo(app, "detail", "날짜별 수업")}에서 넣습니다.` : ""}</div>`}
     </div>
     ${planCard(app, mockDays(app))}
     ${courseTextCard(app, "plan_diff", "작년과 달라지는 점", "특강 기간 · 시간표 · 모의고사 운영 등 — 학기가 바뀌어도 그대로 남습니다", "overview")}
@@ -105,7 +105,7 @@ export function calendarMain(app: App, want?: string): TemplateResult {
   const hd = head({ cond, title: "수업 현황",
     actions: can(app, "class", "editor") ? html`<button class="btn" @click=${() => editEvent(app, null, ms.includes(ym) && today().slice(0, 7) !== ym ? `${ym}-01` : today())}>+ 일정 추가</button>` : undefined });
   if (mock) return html`${hd}<div class="content">${mockList(md)}</div>`;
-  if (!ms.length) return html`${hd}<div class="content"><div class="card"><div class="empty">이 학기에 회차가 없습니다.${can(app, "class", "editor") ? html` 시간표 › ${termGo(app, "detail", "날짜별 회차")}에서 넣습니다.` : ""}</div></div></div>`;
+  if (!ms.length) return html`${hd}<div class="content"><div class="card"><div class="empty">이 학기에 회차가 없습니다.${can(app, "class", "editor") ? html` 시간표 › ${termGo(app, "detail", "날짜별 수업")}에서 넣습니다.` : ""}</div></div></div>`;
   // 한 회차의 칸 속(달력 칸 · 좁은 화면 목록이 같이 씀)
   const one = (s: Session): TemplateResult => s.kind === "holiday"
     ? html`<div class="cal-s" data-kind="holiday"><span class="chip">휴강</span>${s.note ? html` <span class="note">${s.note}</span>` : nothing}</div>`

@@ -132,8 +132,8 @@ test("시간표: 칸 메모 200자 · 회차 주차 30자와 메모 300자 · �
   await dialogCells(page, d, [{ box: d.getByPlaceholder("예: 3주차"), what: "주차 이름은", max: 30 }, { box: d.locator("label", { hasText: "휴강 사유" }).locator("input"), what: "메모는", max: 300 }],
     () => d.getByRole("button", { name: "저장" }).click(), "sessionSave", "회차");
   await expect(d).toHaveCount(0, long);
-  await page.getByRole("button", { name: "주차 한꺼번에 만들기", exact: true }).click(long);
-  d = dlg(page, "주차 한꺼번에 만들기");
+  await page.getByRole("button", { name: "여러 주 수업 한꺼번에 만들기", exact: true }).click(long);
+  d = dlg(page, "여러 주 수업 한꺼번에 만들기");
   await d.locator("input[type=date]").fill("2026-05-09");
   await dialogCells(page, d, [{ box: d.locator("label", { hasText: "주차 이름" }).locator("input"), what: "주차 이름은", max: 30 }], () => d.getByRole("button", { name: "복사해 만들기" }).click(), "sessionsFromSlots", "한꺼번에");
   await expect(d).toHaveCount(0, long);

@@ -1,7 +1,7 @@
 // 항목 175 묶음 C 화면 시험(가짜 자료, 실제 학생 · 선생님 아님): 옛 실전특강 사이트에서 빠졌던 수업 현황 둘
 //   5 요약의 '학기 계획'(기간 · 수업 회차 · 휴강 · 모의고사 · 과목마다 누적 시간 · 준비 현황) · '작년과 달라지는 점' 글 칸(0044 plan_diff)
 //   6 달력: 특별 일정(추가 · 그날 칸에 제목 · 고치기 · 삭제) · 모의고사 날 칩 · '모의고사 일정' 보기(회차 · 날짜 · 그날 수업 · 해설 · 남은 날)
-// 파일마다 DB 를 비우고(resetDb) 스스로 과정 · 학기 · 과목 · 반 · 강사 · 요일 틀 · 회차 · 휴강 · 학생 · 모의고사(날짜만)를 만든다.
+// 파일마다 DB 를 비우고(resetDb) 스스로 과정 · 학기 · 과목 · 반 · 강사 · 요일별 시간표 · 회차 · 휴강 · 학생 · 모의고사(날짜만)를 만든다.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";

@@ -1,5 +1,5 @@
 // 표가 제 상자(카드) 밖으로 나가지 않음(원장님 12-27 — 시간표 › 선생님별 한눈표). 회차 4 · 30 · 60 × 반 1 · 4 · 8, 폭 1707 · 1280.
-//   칸이 많아 다 들어가지 않으면 상자 안에서 옆으로 넘기고 첫 칸(반 · 날짜)은 붙어 있다. 같은 흠이 있던 수업 현황 · 시간표 요일 틀도 반 8개로 잰다.
+//   칸이 많아 다 들어가지 않으면 상자 안에서 옆으로 넘기고 첫 칸(반 · 날짜)은 붙어 있다. 같은 흠이 있던 수업 현황 · 시간표 요일별 시간표도 반 8개로 잰다.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { OWNER, seedBase, type J, sql, token, call } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -64,7 +64,7 @@ test("선생님별 한눈표: 회차 4 · 30 · 60 × 반 1 · 4 · 8 이 상자
   const all: string[] = [];
   for (const c of CLS) for (const s of SES) {
     await page.goto(`/#/${S.ws}/class/${term(c, s)}/byteacher`);
-    const t = page.getByRole("table", { name: "선생님 한눈표" });
+    const t = page.getByRole("table", { name: "날짜별로 맡은 과목" });
     await expect(t.locator("thead th")).toHaveCount(s + 1); await expect(t.locator("tbody tr")).toHaveCount(c);
     for (const w of [1707, 1280]) {
       await page.setViewportSize({ width: w, height: 897 }); await page.waitForTimeout(400);
@@ -85,7 +85,7 @@ test("선생님별 한눈표: 회차 4 · 30 · 60 × 반 1 · 4 · 8 이 상자
   expect(all).toEqual([]);
 });
 
-test("반 8개: 수업 현황 · 요일 틀 · 날짜별 회차 · 진도 · 평가(과목 8개) 표도 상자 안 · 숫자는 꺾이지 않음(1707 · 1280)", async ({ page }) => {
+test("반 8개: 수업 현황 · 요일별 시간표 · 날짜별 수업 · 진도 · 평가(과목 8개) 표도 상자 안 · 숫자는 꺾이지 않음(1707 · 1280)", async ({ page }) => {
   await login(page);
   const all: string[] = [];
   for (const k of ["overview", "summary", "detail", "math", "dash"]) {

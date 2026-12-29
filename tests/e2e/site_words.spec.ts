@@ -123,10 +123,10 @@ test("빈 자리 글이 가리키는 화면 이름 = 그 메뉴의 실제 왼쪽
   // 내신: [성적 입력] · [문항 입력] · 왼쪽 아래 [내신 설정]
   await page.goto(`/#/${WS}/naesin`);
   await side("성적 입력"); await side("문항 입력"); await side("내신 설정");
-  // 실전특강: 시간표 › [날짜별 회차]
+  // 실전특강: 시간표 › [날짜별 수업]
   await page.goto(`/#/${WS}/class/${I.term}/summary`);
   await side("시간표");
-  await expect(page.locator(".main").getByText("날짜별 회차", { exact: true }).first()).toBeVisible();
+  await expect(page.locator(".main").getByText("날짜별 수업", { exact: true }).first()).toBeVisible();
   // 관리 › [센터·학교·강사]
   await page.goto(`/#/${WS}/admin/users`);
   await side("센터·학교·선생님");

@@ -48,7 +48,7 @@ test("원장: 수업 설정 — 과정·학기·과목·반", async ({ page }) =
   await shot(page, "11_수업_설정");
 });
 
-test("시간표 요약 → 주차 한꺼번에 만들기 → 상세", async ({ page }) => {
+test("시간표 요약 → 여러 주 수업 한꺼번에 만들기 → 상세", async ({ page }) => {
   await owner(page);
   await side(page).getByRole("link", { name: "시간표" }).click();
   await page.getByRole("button", { name: "+ 시간대 추가" }).click();
@@ -63,7 +63,7 @@ test("시간표 요약 → 주차 한꺼번에 만들기 → 상세", async ({ p
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("table.tt tbody")).toContainText("대수");
   await shot(page, "12_시간표_요약");
-  await page.getByRole("button", { name: "주차 한꺼번에 만들기" }).click();
+  await page.getByRole("button", { name: "여러 주 수업 한꺼번에 만들기" }).click();
   await dlg(page).getByLabel("토요일 날짜").fill("2026-08-22");
   await dlg(page).getByRole("button", { name: "복사해 만들기" }).click();
   await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
@@ -214,9 +214,9 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
     await apiCall(page, "rosterSave", { course_id: course, student_id: s.id, ver: 1, class_id: pClass });
   }
   await side(page).getByRole("link", { name: "시간표" }).click();
-  await page.getByRole("tab", { name: "날짜별 회차" }).click();
-  await page.locator("table.tt tbody tr").first().getByRole("button", { name: /회차 고치기$/ }).click(); // 줄 끝 [고치기]
-  await dlg(page).getByLabel(/모의고사 회차/).check();
+  await page.getByRole("tab", { name: "날짜별 수업" }).click();
+  await page.locator("table.tt tbody tr").first().getByRole("button", { name: /날짜·시간 고치기$/ }).click(); // 줄 끝 [고치기]
+  await dlg(page).getByLabel(/모의고사 보는 날/).check();
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("table.tt tbody tr").first()).toContainText("모의고사");
 
@@ -319,7 +319,7 @@ test("왼쪽 화면 목록 접기·펼치기(기억됨)", async ({ page }) => {
   await expect.poll(async () => (await page.locator("aside.side").boundingBox())?.width).toBeLessThan(70);
   await shot(page, "19_메뉴_접힘");
   await side(page).getByRole("link", { name: "시간표" }).click();
-  await page.getByRole("tab", { name: "날짜별 회차" }).click();
+  await page.getByRole("tab", { name: "날짜별 수업" }).click();
   await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
   await page.getByRole("button", { name: "화면 목록 펼치기" }).click();
   await expect(page.locator("aside.side.mini")).toHaveCount(0);
@@ -337,7 +337,7 @@ test("좁은 화면(1100px 아래): 왼쪽이 저절로 접히고, 펼치면 본
   await expect(page.getByLabel("과정")).toBeVisible();
   expect(await page.locator("main.main").evaluate((m) => m.getBoundingClientRect().width), "펼쳐도 본문 넓이는 줄지 않음").toBeGreaterThanOrEqual(mainW);
   await side(page).getByRole("link", { name: "시간표" }).click();
-  await page.getByRole("tab", { name: "날짜별 회차" }).click();
+  await page.getByRole("tab", { name: "날짜별 수업" }).click();
   await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
   // 넓은 화면으로 돌아오면 사용자가 고른 넓은 화면 상태(펼침)로

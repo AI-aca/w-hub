@@ -1,4 +1,4 @@
-// 실전특강 왼쪽 화면 하나 안의 안쪽 탭(docs/화면_기준.md 1-2): 시간표 [요일 틀 | 날짜별 회차] · 진도 [수학 | 과학] · 평가 [반 명단 | 합친 석차 | 관리 대상] · 실전특강 설정 [과정·반 | 평가·경보 기준].
+// 실전특강 왼쪽 화면 하나 안의 안쪽 탭(docs/화면_기준.md 1-2): 시간표 [요일별 시간표 | 날짜별 수업] · 진도 [수학 | 과학] · 평가 [반 명단 | 합친 석차 | 관리 대상] · 실전특강 설정 [과정·반 | 평가·경보 기준].
 // 안쪽 탭마다 주소 키(옛 화면 키 그대로 — 옛 주소가 깨지지 않게)와 권한이 있다. 권한이 있는 탭만 보인다.
 import { href } from "../../shared/core/route";
 import type { App } from "../../shell/app";
@@ -11,8 +11,8 @@ export interface Inner { key: string; label: string; area: string; need: Need }
 export const INNER: Record<"overview" | "timetable" | "plan" | "eval" | "settings" | "notes" | "report", Inner[]> = {
   // 수업 현황(짜임 승인 12-20): 요약 · 달력(한 달 칸 — 회차 · 반마다 과목 · 휴강)
   overview: [{ key: "overview", label: "요약", area: "class", need: "viewer" }, { key: "calendar", label: "달력", area: "class", need: "viewer" }],
-  // 시간표: 요일 틀 · 날짜별 회차 · 강사별(짜임 승인 12-20 — 강사 하나의 회차마다 수업 · 반 × 회차 한눈표)
-  timetable: [{ key: "summary", label: "요일 틀", area: "class", need: "viewer" }, { key: "detail", label: "날짜별 회차", area: "class", need: "viewer" },
+  // 시간표: 요일별 시간표 · 날짜별 수업 · 강사별(짜임 승인 12-20 — 강사 하나의 회차마다 수업 · 반 × 회차 한눈표)
+  timetable: [{ key: "summary", label: "요일별 시간표", area: "class", need: "viewer" }, { key: "detail", label: "날짜별 수업", area: "class", need: "viewer" },
     { key: "byteacher", label: "선생님별", area: "class", need: "viewer" }],
   // 진도·계획(0044 짜임 승인 12-20): 진도(분야 수학 · 과학은 조건 줄 고르기 — 주소 math · science 그대로) · 수업 계획서 · 학부모 안내장
   plan: [{ key: "math", label: "진도", area: "class", need: "viewer" }, { key: "syllabus", label: "수업 계획서", area: "class", need: "viewer" },

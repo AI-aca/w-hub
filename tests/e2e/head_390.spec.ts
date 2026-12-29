@@ -99,14 +99,14 @@ test("390: 화면마다 머리 200px 이하 · 보조 단추는 한 줄(감추�
   expect(ro, "ResizeObserver loop 경고 없음").toEqual([]);
 });
 
-test("390: 시간표 날짜별 회차 · 실전특강 주간 기록 — 머리 높이, 줄 끝 단추를 밀어서 누름, 키보드 초점이 가면 그 단추가 보이게 밀림", async ({ page }) => {
+test("390: 시간표 날짜별 수업 · 실전특강 주간 기록 — 머리 높이, 줄 끝 단추를 밀어서 누름, 키보드 초점이 가면 그 단추가 보이게 밀림", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const ro = await roLoop(page);
   await prepare(page);
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.name);
-  for (const [name, path] of [["시간표 날짜별 회차", "detail"], ["실전특강 주간 기록", "week"]] as const) {
+  for (const [name, path] of [["시간표 날짜별 수업", "detail"], ["실전특강 주간 기록", "week"]] as const) {
     await ready(page, `/#/${WS}/class/${S.tA2}/${path}`);
     const m = await measure(page);
     expect(m.core, `${name}: 머리 높이`).toBeLessThanOrEqual(MAX);

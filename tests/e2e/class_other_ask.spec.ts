@@ -147,7 +147,7 @@ test("묻지 않는 계정: 시간표 이름이 없는 편집 계정 · 원장",
   await type(page, 62);
 });
 
-test("시간표: 요일 틀 줄 삭제 물음에 없어지는 반 칸 수 · 다른 분 칸 수 · 자기 칸을 비우기 전에 한 번 물음([취소]면 그대로)", async ({ browser, page, request }) => {
+test("시간표: 요일별 시간표 줄 삭제 물음에 없어지는 반 칸 수 · 다른 분 칸 수 · 자기 칸을 비우기 전에 한 번 물음([취소]면 그대로)", async ({ browser, page, request }) => {
   const staff = (await call(request, "classMeta")).staff as J[], me = staff.find((x) => x.name === "가상강사하나")!.id, other = staff.find((x) => x.name === "가상강사둘")!.id;
   const two = [{ class_id: S.ga, subject_id: S.sub, staff_id: me }, { class_id: S.na, subject_id: S.sub, staff_id: other }];
   await call(request, "slotSave", { term_id: S.term, weekday: 6, start_t: "10:00", end_t: "12:00", cells: two });

@@ -1,7 +1,7 @@
 // 저장 걷기 — 실전특강 시간표: 시간대 추가·고치기·삭제(slotSave · slotDelete) · 반 칸(slotCellSave) · 회차 추가(sessionSave).
 //   동작마다: 넣기 → 새로 고침 → 그대로 · 두 창(늦은 쪽은 덮지 않고 안내) · 서버 오류·끊김 때 거짓 '저장했습니다' 없음 + 쓴 것 남음
 //   · 서버는 넣었는데 답이 끊긴 뒤 다시 눌러도 두 번 들어가지 않음.
-//   이미 다른 시험이 보는 것: [저장] 두 번 = 요청 하나 · 저장 중 닫기 물음(class — saveChecks) · 주차 한꺼번에 만들기 다시 누름(class_moves 등).
+//   이미 다른 시험이 보는 것: [저장] 두 번 = 요청 하나 · 저장 중 닫기 물음(class — saveChecks) · 여러 주 수업 한꺼번에 만들기 다시 누름(class_moves 등).
 //   자료는 모두 지어낸 가상 자료.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
@@ -62,7 +62,7 @@ test("시간대 추가: 서버 오류·끊김이면 창과 쓴 시각이 남고 
 test("시간대 고치기: 두 창 — 늦게 저장한 창은 덮지 않고 창 안에 '다른 분이 먼저 고쳤습니다 · 지금 값' · 쓴 칸은 남고 손대지 않은 칸은 지금 값 → 다시 저장하면 둘 다 살아 있음", async ({ page, browser, request }) => {
   await openAs(page, "owner@test.kr", url("summary"));
   const b = await secondWindow(browser, "owner@test.kr", url("summary"));
-  const edit = (p: Page) => p.getByRole("button", { name: /^토요일 10:00~12:00.* 시간대 고치기$/ });
+  const edit = (p: Page) => p.getByRole("button", { name: /^토요일 10:00~12:00.* 시간 고치기$/ });
   await edit(page).click();
   await edit(b).click();
   await dlg(page, "시간대 고치기").getByLabel("끝").fill("12:30");
@@ -132,7 +132,7 @@ test("두 창: 다른 창이 시간대 시각을 바꾼 뒤 이 창에서 반 �
   await expect(d).toHaveCount(0);
   // 화면이 다른 창 시각을 받아 옴(판에 틈 → 학기 새로 받기)
   await expect(page.locator("table.tt tbody"), "다른 창 시각을 받아 옴").toContainText("토요일 08:00~12:30", { timeout: 15_000 });
-  await page.getByRole("button", { name: /^토요일 .* 시간대 고치기$/ }).click();
+  await page.getByRole("button", { name: /^토요일 .* 시간 고치기$/ }).click();
   const e = dlg(page, "시간대 고치기");
   await e.getByLabel("끝").fill("13:00");
   await sent(page, "slotSave", () => e.getByRole("button", { name: "저장" }).click());
@@ -187,7 +187,7 @@ test("다른 창 고침을 다시 받는 사이에 다른 줄의 칸을 저장�
 
 test("시간대 삭제: 서버 오류·끊김이면 그대로 · 거짓 '삭제했습니다' 없음 → 삭제 · 새로 고쳐도 없음", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("summary"));
-  const edit = page.getByRole("button", { name: /^일요일 14:00~16:00.* 시간대 고치기$/ });
+  const edit = page.getByRole("button", { name: /^일요일 14:00~16:00.* 시간 고치기$/ });
   await edit.click();
   const d = dlg(page, "시간대 고치기");
   for (const how of ["500", "cut"] as const) {
@@ -208,7 +208,7 @@ test("시간대 삭제: 서버 오류·끊김이면 그대로 · 거짓 '삭제�
   await expect(page.locator("table.tt tbody"), "새로 고쳐도 없음").not.toContainText("일요일 14:00");
 });
 
-for (const [scr, key, action, cellAction, name, edit] of [["summary", "slots", "slotDelete", "slotCellSave", "시간대", /^금요일 18:00~19:00.* 시간대 고치기$/], ["detail", "sessions", "sessionDelete", "sessionCellSave", "회차", /^2026-05-01.*회차 고치기$/]] as const) {
+for (const [scr, key, action, cellAction, name, edit] of [["summary", "slots", "slotDelete", "slotCellSave", "시간대", /^금요일 18:00~19:00.* 시간 고치기$/], ["detail", "sessions", "sessionDelete", "sessionCellSave", "회차", /^2026-05-01.*날짜·시간 고치기$/]] as const) {
   test(`${name} 삭제: 두 창 — 창을 연 사이 다른 창이 반 칸을 채웠으면 지우지 않고 알림 하나 · 새 칸이 보임 → 다시 누르면 삭제 · 새로 고쳐도 없음`, async ({ page, browser, request }) => {
     if (scr === "summary") await call(request, "slotSave", { term_id: S.term, weekday: 5, start_t: "18:00", end_t: "19:00", cells: [] });
     else await call(request, "sessionSave", { term_id: S.term, on_date: "2026-05-01", start_t: "18:00", end_t: "19:00", week_label: "", cells: [] });
@@ -238,13 +238,13 @@ for (const [scr, key, action, cellAction, name, edit] of [["summary", "slots", "
     await del();
     await expect.poll(n, { message: "본 뒤 다시 누르면 지움" }).toBe(0);
     await page.reload();
-    await expect(page.getByRole("button", { name: /^토요일 .* 시간대 고치기$/ }).or(page.getByRole("button", { name: "+ 회차 추가" })).first()).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByRole("button", { name: /^토요일 .* 시간 고치기$/ }).or(page.getByRole("button", { name: "+ 회차 추가" })).first()).toBeVisible({ timeout: 45_000 });
     await expect(page.getByRole("button", { name: edit }), "새로 고쳐도 없음").toHaveCount(0);
     await b.context().close();
   });
 }
 
-test("회차 추가(날짜별 회차): 답이 끊긴 뒤 다시 눌러도 회차 하나 · 새로 고쳐도 그대로", async ({ page, request }) => {
+test("회차 추가(날짜별 수업): 답이 끊긴 뒤 다시 눌러도 회차 하나 · 새로 고쳐도 그대로", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("detail"));
   await page.getByRole("button", { name: "+ 회차 추가" }).click();
   const d = dlg(page, "회차 추가");

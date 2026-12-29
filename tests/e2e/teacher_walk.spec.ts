@@ -1,7 +1,7 @@
 // 선생님 일 차례 걷기(PC 1707, 총괄 지시 12-23) — 앞 걷기(lecture_walk · click_audit_fix 10 · home_admtodo · home_admwait)가 안 걸은 곳만:
 //   1 홈: 할 일 수 = 닿은 목록 수(작업공간 A · B, 원장 · 센터 하나만 맡은 선생님), 줄을 누르면 그 자리, 일을 끝내면 수가 줄어듦
 //     (실전특강 미입력 → 출결 넣기 · 과목 경보 → 조치 기록 · 합불 미입력 → 최종 합불 넣기)
-//   2 실전특강 › 시간표(요일 틀 · 날짜별 회차) · 진도·계획 · 수업 현황 달력: 넣기 → 고치기 → 지우기, 새로 고친 뒤 그대로, 학기 · 과정을 바꿨을 때
+//   2 실전특강 › 시간표(요일별 시간표 · 날짜별 수업) · 진도·계획 · 수업 현황 달력: 넣기 → 고치기 → 지우기, 새로 고친 뒤 그대로, 학기 · 과정을 바꿨을 때
 //   3 주간 기록: 출결 · 과제 · 태도(100 − 지적 × 3) · 발표(횟수 × 5) · 테스트(넣은 칸 평균)를 넣고 평가 › 학생 상세 항목별 점수 = 손 계산
 //   4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → 선생님 화면에 답 · 상태, 홈 할 일과 맞는지
 // 준비(다른 메뉴의 일)는 서버 기능으로: 누름 점검 보통 자료(click_audit_seed) + 셈 방식이 다른 걷기 과정 하나 + 센터 하나만 맡은 선생님.
@@ -247,9 +247,9 @@ test("2 실전특강 › 시간표 · 진도·계획 · 수업 현황: 넣기 �
   await login(page, OWNER);
   await page.goto(`/#/${S.wsA}/class`);
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible(LOAD);
-  // 2a. 요일 틀: 수요일 19:00~21:00 시간대 넣기 → 가1반 칸 대수 · 가상수학 → 새로 고침 → 시간대 끝 21:30 으로 고치기 → 새로 고침 → 지우기
+  // 2a. 요일별 시간표: 수요일 19:00~21:00 시간대 넣기 → 가1반 칸 대수 · 가상수학 → 새로 고침 → 시간대 끝 21:30 으로 고치기 → 새로 고침 → 지우기
   await press(side(page, "시간표"));
-  await press(tab(page, "요일 틀"));
+  await press(tab(page, "요일별 시간표"));
   await press(page.getByRole("button", { name: "+ 시간대 추가" }));
   await pick(dlg(page).getByLabel("요일"), { label: "수요일" });
   await type(dlg(page).getByLabel("시작"), "19:00");
@@ -264,7 +264,7 @@ test("2 실전특강 › 시간표 · 진도·계획 · 수업 현황: 넣기 �
   await page.reload();
   const wed = page.locator("table.tt tbody tr").filter({ hasText: "19:00" });
   await expect(wed).toContainText("대수", LOAD);
-  await press(page.getByRole("button", { name: /수 19:00.* 시간대 고치기|19:00.*시간대 고치기/ }).first());
+  await press(page.getByRole("button", { name: /수 19:00.* 시간 고치기|19:00.*시간 고치기/ }).first());
   await type(dlg(page).getByLabel("끝"), "21:30");
   await press(dlg(page).getByRole("button", { name: "저장" }));
   await noDlg(page);
@@ -272,17 +272,17 @@ test("2 실전특강 › 시간표 · 진도·계획 · 수업 현황: 넣기 �
   await expect(page.locator("table.tt tbody tr").filter({ hasText: "19:00~21:30" })).toHaveCount(1, LOAD);
   await expect(page.locator("table.tt tbody tr").filter({ hasText: "19:00~21:30" })).toContainText("대수");
   await shot(page, "06_요일틀_수요일_고침");
-  await press(page.getByRole("button", { name: /19:00.*시간대 고치기/ }).first());
+  await press(page.getByRole("button", { name: /19:00.*시간 고치기/ }).first());
   await press(dlg(page).getByRole("button", { name: "삭제", exact: true }));
   await confirmDel(page);
   await noDlg(page);
   await page.reload();
   await expect(page.locator("table.tt tbody tr").filter({ hasText: "19:00" })).toHaveCount(0, LOAD);
-  done("2a. 요일 틀: 시간대 넣기 → 칸 고치기 → 시간 고치기 → 지우기(새로 고침마다)", "넣은 값 · 고친 값 남음 · 지운 줄 없음");
+  done("2a. 요일별 시간표: 시간대 넣기 → 칸 고치기 → 시간 고치기 → 지우기(새로 고침마다)", "넣은 값 · 고친 값 남음 · 지운 줄 없음");
 
-  // 2b. 날짜별 회차: 사흘 뒤 19:00~21:00 회차 넣기 → 18:00 으로 고치기 → 새로 고침 → 지우기
+  // 2b. 날짜별 수업: 사흘 뒤 19:00~21:00 회차 넣기 → 18:00 으로 고치기 → 새로 고침 → 지우기
   const d3 = addDays(kstDay(), 3), md = d3.slice(5);
-  await press(tab(page, "날짜별 회차"));
+  await press(tab(page, "날짜별 수업"));
   await press(page.getByRole("button", { name: "+ 회차 추가" }));
   await type(dlg(page).getByLabel("날짜"), d3);
   await type(dlg(page).getByLabel("주차"), "가상 보강주");
@@ -292,20 +292,20 @@ test("2 실전특강 › 시간표 · 진도·계획 · 수업 현황: 넣기 �
   await noDlg(page);
   const rowD = () => page.locator("table.tt tbody tr").filter({ hasText: md }).filter({ hasText: "가상 보강주" });
   await expect(rowD()).toHaveCount(1, LOAD);
-  await press(rowD().getByRole("button", { name: /회차 고치기$/ }));
+  await press(rowD().getByRole("button", { name: /날짜·시간 고치기$/ }));
   await type(dlg(page).getByLabel("시작"), "18:00");
   await press(dlg(page).getByRole("button", { name: "저장" }));
   await noDlg(page);
   await page.reload();
   await expect(rowD()).toContainText("18:00", LOAD);
   await shot(page, "07_날짜별회차_보강_고침");
-  await press(rowD().getByRole("button", { name: /회차 고치기$/ }));
+  await press(rowD().getByRole("button", { name: /날짜·시간 고치기$/ }));
   await press(dlg(page).getByRole("button", { name: "삭제", exact: true }));
   await confirmDel(page);
   await noDlg(page);
   await page.reload();
   await expect(page.locator("table.tt tbody tr").filter({ hasText: "가상 보강주" })).toHaveCount(0, LOAD);
-  done("2b. 날짜별 회차: 넣기 → 시작 고치기 → 지우기(새로 고침마다)", "고친 시작 남음 · 지운 줄 없음");
+  done("2b. 날짜별 수업: 넣기 → 시작 고치기 → 지우기(새로 고침마다)", "고친 시작 남음 · 지운 줄 없음");
 
   // 2c. 진도·계획: 주차 넣기 → 가1반 진도 글 → 새로 고침 → 글 고치기 → 주차 이름 바꾸기 → 주차 지우기
   await press(side(page, "진도·계획"));
@@ -368,10 +368,10 @@ test("2 실전특강 › 시간표 · 진도·계획 · 수업 현황: 넣기 �
   await expect(ev()).toHaveCount(0, LOAD);
   done("2d. 수업 현황 달력: 일정 넣기 → 제목 고치기 → 지우기(새로 고침마다)", "고친 제목 남음 · 지운 일정 없음");
 
-  // 2e. 학기 · 과정 바꾸기: 지난 학기로 → 날짜별 회차가 그 학기 것 → 과정을 셈과정으로 → 그 과정 학기 · 반 → 다시 처음 과정
+  // 2e. 학기 · 과정 바꾸기: 지난 학기로 → 날짜별 수업가 그 학기 것 → 과정을 셈과정으로 → 그 과정 학기 · 반 → 다시 처음 과정
   const pickC = page.getByRole("group", { name: "실전특강 고르기" });
   await press(side(page, "시간표"));
-  await press(tab(page, "날짜별 회차"));
+  await press(tab(page, "날짜별 수업"));
   await expect(page.locator("table.tt tbody tr").filter({ hasText: "5주" }).first()).toBeVisible(LOAD); // 이번 학기 표가 다 그려진 뒤 센다
   await idle(page);
   const nowRows = await page.locator("table.tt tbody tr").count();

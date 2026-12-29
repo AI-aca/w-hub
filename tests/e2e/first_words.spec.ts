@@ -44,7 +44,7 @@ test("학생 리포트 목록: 이름은 학생 요약, [리포트 보기]가 �
   await expect(page).toHaveURL(/\/report\/.*[0-9a-f-]{36}/);
 });
 
-test("시간표 날짜별 회차 · 모의고사 일정: 모의고사 1회 · [1회 해설 날 바꾸기]", async ({ page }) => {
+test("시간표 날짜별 수업 · 모의고사 일정: 모의고사 1회 · [1회 해설 날 바꾸기]", async ({ page }) => {
   await open(page, "detail");
   await expect(page.locator("table.tt")).toBeVisible();
   await page.getByLabel("지난 회차 숨기기").uncheck();

@@ -1,4 +1,4 @@
-// 실전특강 걷기에서 나온 것 고치기(총괄 묶음 나, 2026-12-25): 주차 한꺼번에 만들기 '몇 주' · 시험 1 · 2회 학기의 [지금까지로 리포트 만들기] · 최종 종합 아래 셈한 날 ·
+// 실전특강 걷기에서 나온 것 고치기(총괄 묶음 나, 2026-12-25): 여러 주 수업 한꺼번에 만들기 '몇 주' · 시험 1 · 2회 학기의 [지금까지로 리포트 만들기] · 최종 종합 아래 셈한 날 ·
 // 이번 주에 수업이 없을 때의 말(마지막 수업 주 · 밀린 입력) · 셈 방식을 바꿀 때 안 보이게 되는 칸 · 시험 날은 모의고사 시행일 하나만 · 과목 이름과 영역 이름이 다를 때 알림.
 // 자료는 모두 가상(날짜는 돌리는 날에 맞춰 만듦). 사진은 SHOTS_DIR 아래 lecture_flow_b/(왼쪽 위에 번호).
 import { mkdirSync } from "node:fs";
@@ -94,9 +94,9 @@ test("준비: 이번 주에 수업이 없는 학기 · 과목 대수 · 생물 �
   S.nodate = (await call(request, "mockCreate", { school_year: 2026, round: 3, title: "가상 시행일 없는 모의" })).id;
 });
 
-test("시간표 [주차 한꺼번에 만들기]: 몇 주 = 5 → 미리 보기 · 휴강 건너뜀 · 다음 번호로 이어 만듦", async ({ page }) => {
+test("시간표 [여러 주 수업 한꺼번에 만들기]: 몇 주 = 5 → 미리 보기 · 휴강 건너뜀 · 다음 번호로 이어 만듦", async ({ page }) => {
   await enter(page, "owner@test.kr", "원장", `class/${S.term}/summary`);
-  await page.getByRole("button", { name: "주차 한꺼번에 만들기" }).click();
+  await page.getByRole("button", { name: "여러 주 수업 한꺼번에 만들기" }).click();
   await dlg(page).getByLabel("토요일 날짜").fill(day(1, 5));
   await dlg(page).getByLabel("일요일 날짜").fill(day(1, 6));
   const plan = dlg(page).getByTestId("batch-plan");

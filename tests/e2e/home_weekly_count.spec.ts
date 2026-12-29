@@ -117,12 +117,12 @@ test("정할 것이 남은 수업 · 숨긴 반: 미입력에 안 셈 → 홈 �
   await expect(g.locator("li a").nth(1)).toContainText("주차 없음");
   await shot(page, "home_weekly_todo_1707");
   expect(await countGrid(page, W3)).toBe(h.n);
-  await expect(page.getByTestId("no-week")).toContainText("정할 것이 남은 수업 2개(주차 없음 1 · 과목 없음 1)");
+  await expect(page.getByTestId("no-week")).toContainText("과목이나 주차가 비어 있는 수업 2개(주차 없음 1 · 과목 없음 1)");
 
   // 주차 없는 수업: 홈 줄 → 시간표(정할 것만 · 그 줄 표시) → [고치기]에서 주차 이름
   await homeAt(page, AT);
   await g.locator("li a").filter({ hasText: "주차 없음" }).click();
-  await expect(page.getByTestId("tt-todo")).toContainText("정할 것이 남은 수업 2개만 보입니다", { timeout: 20_000 });
+  await expect(page.getByTestId("tt-todo")).toContainText("과목이나 주차가 비어 있는 수업 2개만 보입니다", { timeout: 20_000 });
   const rows = page.locator("table.tt tbody tr"), here = page.locator("table.tt tbody tr.here");
   await expect(rows).toHaveCount(2);
   await expect(here).toHaveCount(1);
@@ -130,7 +130,7 @@ test("정할 것이 남은 수업 · 숨긴 반: 미입력에 안 셈 → 홈 �
   await expect(here.locator(".chip")).toHaveText(["주차 없음"]);
   await expect(rows.filter({ hasText: "12-18" }).locator(".chip")).toHaveText(["과목 없음"]);
   await shot(page, "timetable_todo_1707");
-  await here.getByRole("button", { name: /회차 고치기$/ }).click();
+  await here.getByRole("button", { name: /날짜·시간 고치기$/ }).click();
   const dlg = page.getByRole("dialog", { name: "회차 고치기" });
   await dlg.getByLabel("주차", { exact: true }).fill("3-1주차");
   await dlg.getByRole("button", { name: "저장", exact: true }).click();

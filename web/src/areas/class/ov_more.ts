@@ -39,7 +39,7 @@ export function planCard(app: App, days: MockDay[]): TemplateResult {
   const row = (k: string, v: TemplateResult | string) => html`<tr><th scope="row">${k}</th><td data-wrap>${v}</td></tr>`;
   const day = (d: string) => html`<span class="nw">${dlabel(d)}</span>`; // 줄이 바뀌어도 날짜 가운데에서는 꺾이지 않게
   // 값이 없으면 "아직 없음"과 넣는 자리(고칠 수 있는 분에게만 가는 길)
-  const none = html`<span class="note">아직 없음${can(app, "class", "editor") ? html` — 시간표 › ${termGo(app, "detail", "날짜별 회차")}에서 넣습니다.` : ""}</span>`;
+  const none = html`<span class="note">아직 없음${can(app, "class", "editor") ? html` — 시간표 › ${termGo(app, "detail", "날짜별 수업")}에서 넣습니다.` : ""}</span>`;
   return html`<section class="card" data-testid="ov-plan" style="margin-top:var(--sp-4)"><div class="ch"><h3>이번 학기 한눈에</h3><span class="note">시간표와 학생 수로 자동 계산</span></div>
     <div class="cb"><div class="tbox"><table class="t kvt" aria-label="이번 학기 한눈에"><tbody>
       ${row("기간", cls.length ? html`${day(cls[0].on_date)} ~ ${day(cls[cls.length - 1].on_date)}` : none)}
@@ -74,7 +74,7 @@ export function editEvent(app: App, e: Ev | null, date = ""): void {
     <label class="fld"><span>제목</span><input aria-invalid=${L.bad("title")} aria-label="일정 제목" placeholder="예: 자소서특강 · 캠프 · 휴원" .value=${live(f.title)} @input=${(ev: Event) => { f.title = (ev.target as HTMLInputElement).value; L.input("title", f.title, redraw); }}>${L.why("title")}</label>
     <label class="fld full"><span>메모</span><input aria-invalid=${L.bad("note")} aria-label="일정 메모" .value=${live(f.note)} @input=${(ev: Event) => { f.note = (ev.target as HTMLInputElement).value; L.input("note", f.note, redraw); }}>${L.why("note")}</label>
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${live(f.important)} @change=${(ev: Event) => { f.important = (ev.target as HTMLInputElement).checked; }}>달력에 ‘중요’ 딱지 붙이기</label>
-  </div><p class="note">달력의 그날 칸에 제목이 붙고, 학부모 안내장 일정 표에도 제목이 나갑니다(메모는 나가지 않습니다). 휴강은 시간표 › 날짜별 회차의 [+ 휴강 추가]로 넣습니다.</p></div><div class="df">
+  </div><p class="note">달력의 그날 칸에 제목이 붙고, 학부모 안내장 일정 표에도 제목이 나갑니다(메모는 나가지 않습니다). 휴강은 시간표 › 날짜별 수업의 [+ 휴강 추가]로 넣습니다.</p></div><div class="df">
     ${e ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("일정 삭제", `${dlabel(e.on_date)} ‘${e.title}’ 일정을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => termCall(app, "eventSave", { id: e.id, remove: true }, "삭제했습니다.", undefined, sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
@@ -104,5 +104,5 @@ export function mockList(days: MockDay[]): TemplateResult {
         <td class="c">${same.length ? `${same[0].week_label || "수업"} · ${[...new Set(same.flatMap((s) => s.cells.map((c) => subjName(c.subject_id)).filter(Boolean)))].join(", ")}` : "수업 없음"}</td>
         <td class="c nw">${rv ? `${dlabel(rv.on_date)}${rv.week_label ? ` · ${rv.week_label}` : ""}` : d.review_on ? `${dlabel(d.review_on)} · 수업 없음` : "-"}</td>
         <td class="num">${g > 0 ? `${g}일 뒤` : g === 0 ? "오늘" : "지남"}</td></tr>`;
-    })}</tbody></table></div><p class="note" style="margin:var(--sp-2) var(--sp-4)">해설 수업 날 = ${EV} 날 뒤 첫 수업(손으로 정한 회차는 그 날짜 — 시간표 › 날짜별 회차에서 고칩니다).</p></div>`;
+    })}</tbody></table></div><p class="note" style="margin:var(--sp-2) var(--sp-4)">해설 수업 날 = ${EV} 날 뒤 첫 수업(손으로 정한 회차는 그 날짜 — 시간표 › 날짜별 수업에서 고칩니다).</p></div>`;
 }
