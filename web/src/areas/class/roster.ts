@@ -24,14 +24,14 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classes, className, dupName, type Enr, loadRoster, type Rosters, S, setRoster, staffName } from "./state";
-import { kidView, withTag } from "./kid_name";
+import { kidCol, kidView, withTag } from "./kid_name";
 import { classCond } from "./cond";
 import { BOX_SEL } from "./week_state";
 import { SEL_FIT } from "./syllabus";
 import { cellSave, classLogButton, heldInv, heldRaw, keptNote, saveOnce, saveView, sendingCell } from "./log";
 import "./roster.css";
 import { type RegStudent, studentReg, stuSees } from "../../shell/studentreg";
-import { openMoveDialog } from "../../shell/classmove";
+import { classOk, openMoveDialog } from "../../shell/classmove";
 
 const ST_KO: Record<string, string> = { active: "수강 중", paused: "휴회", left: "그만둠" };
 const SC = [["alg", "대수"], ["geo", "기하"], ["com", "조합"]] as const;
@@ -73,7 +73,14 @@ function pickClass(app: App, r: Enr, v: string): void {
   // 저장하는 중이면 화면 자료(답이 와야 바뀜)가 아니라 보내는 중인 값을 지금 반으로 본다(틀129): 미배정을 보내는 사이 앞 반을 다시 고르면 되돌리기라 바로 이어 저장하고,
   //   다른 반은 창을 거친다. 첫 반을 보내는 사이 다른 반을 고른 것도 반 → 반이라 창을 거친다
   const k = qk(r, "class_id"), was = String(r.class_id ?? ""), busy = sendingCell(k), n = ++picks;
-  if (!v || v === was || (!was && !busy)) { save(app, r, "class_id", v); return; }
+  if (!v || v === was || (!was && !busy)) {
+    const ok = !v || v === was || classOk(S.own, Number(v), className(Number(v)), nameOf(r));
+    if (ok === true) { save(app, r, "class_id", v); return; }
+    app.redraw(); // 맡지 않은 반: 답할 때까지 고르기 칸은 미배정 그대로
+    const c = S.courseId;
+    void ok.then((y) => { if (y && n === picks && c === S.courseId) save(app, r, "class_id", v); });
+    return;
+  }
   app.redraw(); // 고르기 칸을 지금 반으로 되돌려 둔다(창에서 옮기면 명단을 다시 읽어 바뀜)
   if (!busy) { openMoves(app, r, Number(v)); return; }
   const at = S.courseId; // 창은 열 때 서버의 지금 반을 읽으므로 가던 저장이 끝난 뒤에 연다. 그사이 다시 골랐거나 과정을 옮겼으면 열지 않는다
@@ -280,7 +287,7 @@ export function rosterMain(app: App): TemplateResult {
     @change=${(e: Event) => saveText(app, r, f, (e.target as HTMLInputElement).value)}></td>`; };
   const staff = (S.meta?.staff ?? []);
   const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"), pv = keep(r, "prev_class"); const hm = heldRaw(qk(r, "homeroom_staff_id")) ?? (r.homeroom_staff_id ?? ""); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
-    <td class="fx c" style="left:0">${kidView(r, toStudent && stuSees(app, r.center_id) ? stuHref(app.ws, "class", r.student_id) : null)}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c ro-sch">${r.school_name || "-"}</td><td class="c">${gradeOf(r.entry_year) || "-"}</td>
+    <td class="fx c" style="left:0">${kidCol(r, toStudent && stuSees(app, r.center_id) ? stuHref(app.ws, "class", r.student_id) : null)}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c ro-sch" data-school>${r.school_name || "-"}</td><td class="c">${gradeOf(r.entry_year) || "-"}</td>
     <td class="c ${busy(r, "class_id")}"><select class="sel" style=${BOX_SEL} aria-label=${`${nameOf(r)} 반`} aria-invalid=${heldInv(qk(r, "class_id"))} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
       @change=${(e: Event) => pickClass(app, r, (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>

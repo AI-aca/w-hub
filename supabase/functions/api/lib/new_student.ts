@@ -34,5 +34,5 @@ export async function newStudentAccess(tx: Tx, me: Me, ws: string, via: unknown)
 export type BulkResult =
   | { key: string; result: "saved" | "existing"; id: string; sci: boolean }
   | { key: string; result: "no_name" }
-  | { key: string; result: "same"; same: { id: string; name: string; name_no: number; school_name: string; center_id: number | null }; next_no: number }
+  | { key: string; result: "same"; same: { id: string; name: string; name_no: number; same_tag: string; school_name: string; center_id: number | null }; next_no: number }
   | { key: string; result: "failed"; message: string };

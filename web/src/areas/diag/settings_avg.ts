@@ -89,7 +89,7 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
   const undo = (cls: string, cur: Vals) => { const x = C.note.get(cls); if (!x) return; C.edit ??= new Map(); C.edit.set(cls, { ...cur, total: x.old }); C.note.delete(cls); app.redraw(); };
   const tnote = (cls: string, cur: Vals) => { const x = C.note.get(cls); return x ? html`<small class="diag-tnote" role="status" data-testid="diag-avg-tnote">Total 을 영역 합 ${josa(x.sum || "빈 칸", "으로")} 바꿨습니다
     <button class="btn sm" data-testid="diag-avg-tundo" @click=${() => undo(cls, cur)}>되돌리기</button></small>` : nothing; };
-  const th = (k: K | "class", l: string) => html`<th class=${k === "class" ? "l sort" : "sort"} data-testid=${`diag-avg-sort-${k}`} @click=${() => { sortBy(k, rows); app.redraw(); }}>${l}${C.sort === k ? html` <span class="sort-ar">${C.desc ? "▼" : "▲"}</span>` : nothing}</th>`;
+  const th = (k: K | "class", l: string) => html`<th class=${k === "class" ? "l sort" : "sort"} data-testid=${`diag-avg-sort-${k}`} @click=${() => { sortBy(k, rows); app.redraw(); }}>${l}${C.sort === k ? html`<span class="sort-ar"> ${C.desc ? "▼" : "▲"}</span>` : nothing}</th>`;
   const real = (cls: string, k: K) => { const x = d.real[`${C.grade}|${cls}`]; return html`<span class="diag-real">실제 ${x ? Number(x[k]).toFixed(1) : "-"}</span>`; };
   const fillReal = () => {
     let n = 0;

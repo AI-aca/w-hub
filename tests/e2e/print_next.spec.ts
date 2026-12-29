@@ -27,7 +27,7 @@ test("학생 리포트 보기 창: [인쇄] → 인쇄 창 닫힘 → 바로 [�
   await page.setViewportSize({ width: 1707, height: 960 });
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}`);
+  await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}/1`);
   await idle(page);
   await page.getByRole("table", { name: "학생 리포트 목록" }).locator(".pv-open").first().click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });

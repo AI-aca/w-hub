@@ -22,6 +22,7 @@ import type { App } from "../../shell/app";
 import { NEW_REG_WHY, newCenters, newRegOk, type RegStudent } from "../../shell/studentreg";
 import { accessOf, can, centersOf } from "../../shell/app";
 import { gradeYear } from "../../shared/core/grade";
+import { shownName } from "../../shared/core/same_name";
 import { grow } from "../../shared/ui/textbox";
 import { admYearAway, admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { FO_CLASSES } from "../../shared/core/adm_fields";
@@ -39,7 +40,7 @@ export function entryOf(g: Grade | string, year: number): number | null {
   return m[1] === "m" ? year - n + 1 : year + 7 - n;
 }
 
-interface Same { id: string; name: string; name_no: number; school_name: string; center_id: number | null }
+interface Same { id: string; name: string; name_no: number; same_tag?: string; school_name: string; center_id: number | null }
 interface Line {
   key: string; name: string; school: string; grade: Grade | string; center: string;
   /** 한 명 탭에만 있는 칸(옛 한 명 등록 화면의 칸 — 연락처 둘·중1 입학 연도 직접·메모). entry 가 비면 학년으로 셈 */
@@ -171,7 +172,7 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
       <label class="fld"><span>학년</span>${gradeSel(l, i, "margin:0")}</label>
       ${oneCenter ? nothing : html`<label class="fld"><span>센터</span>${ctrSel(l, "센터", "margin:0;min-width:0")}</label>`}
     </div>`;
-  const sameText = (s: Same) => `${s.name}${s.name_no ? ` (${s.name_no})` : ""}${s.school_name ? ` · ${s.school_name}` : ""} · ${cn(s.center_id)}`;
+  const sameText = (s: Same) => `${shownName(s)}${s.school_name ? ` · ${s.school_name}` : ""} · ${cn(s.center_id)}`;
   const submit = () => void send(app, F, done);
   const body = html`<div class="card" aria-label="여러 명 등록"><div class="cb">
     ${F.one ? nothing : html`<p class="note" style="margin:0 0 10px">${oneCenter ? "이름만 꼭 넣으면 됩니다." : "기본 센터와 줄마다 이름은 꼭 넣습니다."} 빈 줄은 건너뜁니다. 엑셀 표(이름 · 학교 · 학년${oneCenter ? "" : " · 센터"} 차례)를 복사해 첫 이름 칸에 붙여넣으면 줄마다 나뉘어 들어갑니다.</p>`}

@@ -4,13 +4,13 @@
 // 시험 = 모의고사(원장님 확정 2026-12-19): 가상 모의고사를 모의고사 영역의 꼴(계산 파일 입력 MockExam — 문항 · 과목 칸 대수 40 · 기하 30 · 조합 30 /
 // 물리 · 화학 · 생명과학 · 지구과학 각 30, 환산 1.2 · 2/3)으로 만들어 W-HUB 가 실제로 쓰는 길(lib/class_mock.ts mockParts → examStats)로 센다.
 // 기록표의 모의 수학 칸 = 모의고사 수학 계(대수 + 기하 + 조합, 다 비면 빈칸), 과학 칸 넷 = 모의고사 과학 과목 칸.
-// 학생은 이름 없는 가상 학생 300명(반 4개 · 묶음 2개), 빈 칸·빼기(2차만 반영)·미응시(수학 빈 회)·과학 빈 회를 섞는다. 기록표 파일 자체는 저장소에 없다.
+// 학생은 이름 없는 가상 학생 300명(반 4개 · 묶음 2개), 빈 칸·빼기(2차만 반영)·미응시(다 빈 회)·수학만 빈 회·과학 빈 회를 섞는다. 기록표 파일 자체는 저장소에 없다.
 //
 // 기록표 산식(과목 시트 하나, 대수·기하·조합 같은 모양):
 //   D 출결 = MAX(0,100-5*B결석-2*C지각) · F 교재 = MAX(0,100-5*E미지참) · H 태도 = MAX(0,100-3*G저해) — G = 지적 횟수 합(총괄 결정 12-20, 옛 D3 '한 주 한 과목 1회'를 바꿈)
 //   R 과제 = (A×5+B×3+C×1)/COUNTA(과제1~9) → S = R×20, 하나도 없으면 0 · AC 적극성 = (A×5+B×3+C×1)/COUNTA(적극성1~9) → AD = AC×20, 없으면 0
 //   AG 복습 = IFERROR(AVERAGE(복습1:복습2),0) · '2차만 반영' 학생은 AG = 복습2(빈칸이면 0)
-//   AJ 모의 = 회마다 (수학/100×120 + 과학합/120×80), 수학이 빈 회는 빼고(과학 빈칸 = 0) → (1회+2회)/2/본 회 수, 하나도 없으면 0 — 세 과목 시트 같은 값
+//   AJ 모의 = 회마다 (수학/100×120 + 과학합/120×80), 안 본 과목은 0점(원장님 결정 12-29 — 기록표는 과학 빈칸 = 0, 수학이 빈 회는 뺐음: 수학 빈칸만 기록표와 일부러 다름), 다 빈 회는 빼고 → (1회+2회)/2/본 회 수, 하나도 없으면 0 — 세 과목 시트 같은 값
 //   AK 과목종합 = D*0.05+F*0.05+H*0.1+S*0.15+AD*0.05+AG*0.25+AJ*0.35
 //   종합 시트 최종 = AVERAGE(대수 AK, 기하 AK, 조합 AK) · 반내석차·통합석차 = RANK(내림차순, 같은 값 같은 석차)
 import "../local/guard_first.ts"; // 맨 앞: 가져오는 서버 코드가 DB 에 닿는 모듈을 끌어와도 시험 DB 지킴이를 거침
@@ -49,8 +49,10 @@ function sheetSubject(x: Stu["sub"][number], AJ: number): number {
   const AG = x.only2 ? (x.rv2 ?? 0) : IFERROR(() => AVERAGE([x.rv1, x.rv2]), 0);
   return D * 0.05 + F * 0.05 + H * 0.1 + S * 0.15 + AD * 0.05 + AG * 0.25 + AJ * 0.35;
 }
+/** 한 회 환산: 한 과목도 안 봤으면 null, 안 본 과목은 0점 */
+const convOf = (r: Stu["mock"][number]): number | null => r.m == null && r.s.every((v) => v == null) ? null : (r.m ?? 0) / 100 * 120 + r.s.reduce<number>((a, v) => a + (v ?? 0), 0) / 120 * 80;
 function sheetMock(s: Stu): number {
-  const conv = s.mock.map((r) => r.m == null ? null : r.m / 100 * 120 + r.s.reduce<number>((a, v) => a + (v ?? 0), 0) / 120 * 80);
+  const conv = s.mock.map(convOf);
   const n = conv.filter((v) => v != null).length;
   return IFERROR(() => { if (!n) throw new Error("#DIV/0!"); return ((conv[0] ?? 0) + (conv[1] ?? 0)) / 2 / n; }, 0);
 }
@@ -156,7 +158,7 @@ for (const seed of [20261218, 7, 99]) {
     }
     // 모의 환산석차: 회마다 환산(200) 석차와 1차+2차 합계 석차(기록표 '모의고사환산석차' — 값은 넣은 값이라 같은 산식으로 만든 기대값과 대조)
     for (const r of [0, 1]) {
-      const conv = stus.map((s) => s.mock[r].m == null ? null : s.mock[r].m! / 100 * 120 + s.mock[r].s.reduce<number>((a, v) => a + (v ?? 0), 0) / 120 * 80);
+      const conv = stus.map((s) => convOf(s.mock[r]));
       const vals = conv.filter((v): v is number => v != null);
       stus.forEach((s, i) => {
         const o = X.S[r].by[s.id];
@@ -166,9 +168,9 @@ for (const seed of [20261218, 7, 99]) {
     }
     // 섞인 경우가 실제로 들어 있는지(시험이 빈 자료로 통과하지 않게)
     const has = (f: (s: Stu) => boolean) => stus.some(f);
-    deepStrictEqual([has((s) => s.mock.some((m) => m.m == null)), has((s) => s.mock.some((m) => m.m != null && m.s.every((v) => v == null))),
+    deepStrictEqual([has((s) => s.mock.some((m) => m.m == null && m.s.some((v) => v != null))), has((s) => s.mock.some((m) => m.m != null && m.s.every((v) => v == null))),
       has((s) => s.sub.some((x) => x.only2)), has((s) => s.sub.some((x) => x.rv1 == null && x.rv2 == null)), has((s) => s.sub.some((x) => x.hw.every((h) => h === "") || x.act.every((h) => h === ""))) || true,
-      has((s) => s.mock.every((m) => m.m == null))], [true, true, true, true, true, true]);
+      has((s) => s.mock.some((m) => m.m == null && m.s.every((v) => v == null)))], [true, true, true, true, true, true]);
     deepStrictEqual(cells, 900);
     deepStrictEqual(sameRank >= 24, true, "동점 학생이 들어 있음");
   });

@@ -7,6 +7,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { gradeOf } from "../../web/src/shared/core/grade";
 
 test.describe.configure({ mode: "serial" });
@@ -117,6 +118,15 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await expect(pv.locator("tbody tr").first()).toContainText("가상가1");
   await expect(pv.locator("tbody tr").first().locator("td").last()).toHaveText("가상강사을");
   await expect(pv.locator("tbody tr").last()).toContainText("가상다2"); // 2차 점수 없음 → 맨 뒤
+  expect((await pv.locator("thead th").allTextContents()).slice(0, 4), "미리 보기: 학교는 이름 바로 옆 칸").toEqual(["차례", "학생", "학교", "반"]);
+  for (const width of [1280, 1707]) {
+    const vp = page.viewportSize()!;
+    await page.setViewportSize({ width, height: 897 });
+    expect(await pv.evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth), `미리 보기 ${width}: 표가 상자 안`).toBeLessThanOrEqual(1);
+    await pv.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/shots/class_homeroom/돌려맡기_미리보기_${width}.png` });
+    await page.setViewportSize(vp);
+  }
   await expect(d.locator("[data-preview-sum]")).toContainText("이미 담임이 있던 학생 1명");
   await d.getByRole("button", { name: "적용" }).click();
   const confirm = page.locator("dialog[open]").last();
@@ -131,7 +141,7 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   const t = page.getByRole("table", { name: "담임 학생 목록" });
   await expect(t.locator("tbody tr")).toHaveCount(4);
   await expect(t.locator("tbody tr").first()).toContainText("가상가1");
-  expect((await t.locator("thead th").allTextContents()).slice(0, 4), "학생 표 앞 칸 차례: 이름 → 센터 → 반(요구 1)").toEqual(["합계 석차", "학생", "센터", "반"]);
+  expect((await t.locator("thead th").allTextContents()).slice(0, 5), "학생 표 앞 칸 차례: 이름 → 학교 → 센터 → 반(요구 1 · 학교는 이름 바로 옆 칸)").toEqual(["합계 석차", "학생", "학교", "센터", "반"]);
   // 적용 뒤에도 반편성 줄에서 한 명씩
   await page.getByRole("tab", { name: "반편성" }).click();
   const row = page.getByRole("table", { name: "학생·반편성 표" }).locator("tbody tr", { hasText: "가상다2" });
@@ -139,6 +149,27 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await expect.poll(async () => (await homeOf(request))["가상다2"]).toBe(S.t["가상강사병"]);
   await page.getByRole("tab", { name: "학생별 담임" }).click();
   await expect(tch.getByRole("button", { name: /^가상강사병T/ })).toContainText("1");
+});
+
+// 담임 기록의 '이전'(선생님 번호)을 반 번호로 읽어 [바뀐 내역]이 "서버 오류"만 내던 것(12-29) — 앞 시험의 돌려 맡기 · 한 명씩 바꾸기 뒤에 이어 본다
+test("바뀐 내역: 담임을 바꾸고 비운 뒤에도 열림 · 선생님 이름으로 앞 → 뒤 · 되돌리기", async ({ page, request }) => {
+  await owner(page, `/#/weiz/class/${S.term}/roster`);
+  const row = page.getByRole("table", { name: "학생·반편성 표" }).locator("tbody tr", { hasText: "가상다2" });
+  await row.getByLabel("가상다2 담임").selectOption({ label: "가상강사갑" });
+  await expect.poll(async () => (await homeOf(request))["가상다2"]).toBe(S.t["가상강사갑"]);
+  await row.getByLabel("가상다2 담임").selectOption("");
+  await expect.poll(async () => (await homeOf(request))["가상다2"]).toBeNull();
+  await page.getByRole("button", { name: "바뀐 내역" }).click();
+  const log = page.locator("dialog.drawer"), top = log.locator("tbody tr").first();
+  await page.waitForTimeout(1500); // 사진은 확인 앞에서(고치기 전 코드로 돌리면 고치기 전 모습)
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await page.screenshot({ path: `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/class_homeroom/바뀐내역_담임.png` });
+  await expect(top).toContainText("가상강사갑 → 빈칸");
+  await expect(log.locator("tbody tr").nth(1)).toContainText("가상강사병 → 가상강사갑");
+  await expect(log).not.toContainText("서버 오류");
+  await top.getByRole("button", { name: "되돌리기" }).click();
+  await page.locator("dialog[open]", { hasText: "이 내역을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
+  await expect.poll(async () => (await homeOf(request))["가상다2"], "비운 담임이 되돌아옴").toBe(S.t["가상강사갑"]);
 });
 
 test("관리 › 기관 선생님: 직함 · 영역 · 지메일 · 연락처 · 비고 칸 · 편집 창 직함", async ({ page }) => {
@@ -172,15 +203,15 @@ test("반편성 승급 · 유급 후보: 받은 총점에 소수 꼬리가 있�
   await page.unroute(API);
 });
 
-// 11월 진단 학생 리포트 인쇄: 학기에 잇지 않은 가상 모의고사 둘(준비의 11월 두 회)을 리포트 기간 0(11월 진단)으로 저장 → 반 전체 인쇄를 A4 로 점검
+// 11월 진단 학생 리포트 인쇄: 학기에 잇지 않은 가상 모의고사 둘(준비의 11월 두 회)으로 모의고사만 리포트를 만들고 → 반 전체 인쇄를 A4 로 점검
 test("인쇄물 점검: 11월 진단 학생 리포트 반 전체 인쇄(A4 미리보기)", async ({ page, request }) => {
   test.setTimeout(240_000);
   const pv = await call(request, "reportPeriods", { term_id: S.term });
   const ids = (pv.choices as J[]).map((x) => x.id);
   expect(ids.length, "학기에 잇지 않은 가상 모의고사 둘").toBe(2);
-  const saved = await call(request, "reportPeriodSave", { term_id: S.term, periods: [{ no: 0, name: "11월 진단", ids }], from: pv.saved ? (pv.periods as J[]).map((p) => ({ no: p.no, ver: p.ver })) : [] });
-  expect(saved.conflict ?? false).toBe(false);
-  await owner(page, `/#/weiz/class/${S.term}/report/${S.cls[0]}/nov`);
+  await call(request, "setupCell", { kind: "course", id: S.course, field: "school_year", value: 2096, from: null }); // 학년도를 정해야 그 학년도 모의고사를 고를 수 있음
+  const no = await seedReport((a, b) => call(request, a, b), S.term, { name: "11월 진단", only: ids });
+  await owner(page, `/#/weiz/class/${S.term}/report/${S.cls[0]}/${no}`);
   const all = page.getByRole("button", { name: "반 전체 인쇄" });
   await expect(all).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => { window.print = () => {}; });

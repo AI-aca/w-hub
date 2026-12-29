@@ -65,3 +65,5 @@ export async function sameNumbers(tx: Tx, ids: string[]): Promise<Record<string,
 
 /** 이름 뒤에 구별 글을 붙인 이름(엑셀 · 바뀐 내역처럼 서버가 이름을 만드는 곳). 화면(web shared/core/same_name.ts)과 같은 꼴 */
 export const tagged = (tags: Record<string, string>, id: unknown, name: unknown): string => [String(name ?? ""), tags[String(id)] ?? ""].filter(Boolean).join(" ");
+/** 학생 번호 목록이 곧 명단일 때(모의고사 응시자 · 내신 시험의 줄) */
+export const sameNamesOf = async (tx: Tx, ids: string[]): Promise<Record<string, string>> => sameNameTags(await namesakes(tx, ids));

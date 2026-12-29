@@ -8,7 +8,7 @@ import { ask, errMsg, toast } from "../../shared/ui/ui";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { centersOf } from "../../shell/app";
-import { label, type Row, sch } from "./state";
+import { label, type Row, sch, shownIn } from "./state";
 import { BASIS_KO, IQ_KO, type IqBasis, type IqKind, openKind, sameTab } from "./iqstate";
 import type { QChip } from "../../shared/ui/qchips";
 import { accessOf, can } from "../../shell/app";
@@ -120,9 +120,9 @@ function cell(app: App, r: Row, k: IqKind, part: "q" | "a"): TemplateResult {
 }
 
 export function iqCols(app: App): Col<Row>[] {
-  const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
+  const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
   return [
-    { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
+    { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${shownIn(r, { school: r.school_name, center: app.ws === "yonsei" ? undefined : cn(r.center_id) })}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
     // 작업공간 B(외고·국제고)는 센터 1곳 — 센터 칸 없음(학급·담당·공통과제 칸은 foreign_list.ts foIqCols 가 더함)
     ...(app.ws === "yonsei" ? [] : [{ key: "c", label: "센터", center: true, value: (r: Row) => cn(r.center_id) }]),
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name) },

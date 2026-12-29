@@ -9,7 +9,7 @@ export interface Car { abs: number; late: number; book: number; beh: number }
 export const CAR_KO: [keyof Car, string][] = [["abs", "결석"], ["late", "지각"], ["book", "교재 미지참"], ["beh", "태도 지적"]];
 /** '결석 2 · 지각 1'(0 은 뺌) */
 export const carText = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k] ?? 0) > 0).map(([k, l]) => `${l} ${c[k]}`).join(" · ");
-/** part: 그 회차에 결석한 과목 이름(있으면 본 과목만으로 낸 값 — '일부 과목') */
+/** part: 그 회차에 안 본 과목 이름(0점으로 센 값 — '일부 과목') */
 export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
 /** 커트라인 판단(그룹마다): 학생 최근 실전특강 평가 3회 평균 − 그룹 안전선 평균 */
 export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[] }
@@ -27,7 +27,7 @@ export interface EvRow {
   /** 그 학기 주간 기록 줄 수(서버 lib/weekly_eval.ts). 0 = 기록 없음 — 석차 · 반 통계에서 빠짐. 옛 서버(칸 없음)는 기록 있음으로 본다 */
   nrec?: number;
 }
-/** 주간 기록이 하나도 없는 학생: 점수(감점식이라 빈 학생도 20.0 이 나옴) 대신 '기록 없음', 석차 '—'(총괄 12-23) */
+/** 주간 기록이 하나도 없는 학생: 점수(감점식이라 빈 학생도 20.0 이 나옴) 대신 '기록 없음', 석차 '-'(총괄 12-23) */
 export const noRec = (r: EvRow): boolean => r.nrec === 0;
 export interface EvStats {
   n: number; sub: Record<string, number | null>; math: number | null; sci: number | null; final: number | null; mockMath: number | null; mockSci: number | null;
@@ -65,11 +65,11 @@ export const testWord = (r: { test_mode?: string }): string => r.test_mode === "
 /** 발표 항목 이름: 등급으로 세는 과정만 '수업 참여 점수'(주간 기록 입력 칸 이름과 같음). 값이 없는 옛 응답은 기본 셈 이름 */
 export const actWord = (r: { act_mode?: string }): string => r.act_mode === "grade" ? "수업 참여 점수" : "발표 점수";
 
-/** '일부 과목' 표(검수 M-2): 그 값에 결석 과목이 있어 본 과목만으로 낸 회차가 섞였을 때. 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */
+/** '일부 과목' 표(검수 M-2): 그 값에 안 본 과목을 0점으로 센 회차가 섞였을 때. 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */
 export function partTag(rounds: number[] | null | undefined, trend?: Trend[]): TemplateResult | typeof nothing {
   if (!rounds || !rounds.length) return nothing;
   const t = rounds.map((m) => { const x = trend?.find((y) => y.round === m); return `${m}회${x?.part ? `(${x.part.join("·")} 안 봄)` : ""}`; }).join(", ");
-  return html` <span class="chip warn" title=${`${t} — 안 본 과목을 빼고 본 과목만으로 계산한 회차가 들어 있습니다`}>일부 과목</span>`;
+  return html` <span class="chip warn" title=${`${t} — 안 본 과목을 0점으로 계산한 회차가 들어 있습니다`}>일부 과목</span>`;
 }
 
 /** 판단 글자(안전·근접·소신·도전) → 칩 색 */

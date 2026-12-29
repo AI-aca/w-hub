@@ -1,5 +1,5 @@
 // 모의고사 두 회를 실전특강 종합 점수의 '모의고사 몫'까지 선생님이 하는 일 차례로 화면에서 걷는다(PC 1707) — 손 계산 대조.
-//   앞 걷기(모의고사 메뉴 · 실전특강 걷기)가 안 걸은 곳만: 모의고사 [순위별 정리] · 종합성적 [시험 둘 합계] →
+//   앞 걷기(모의고사 메뉴 · 실전특강 걷기)가 안 걸은 곳만: 모의고사 [순위별 정리] · 종합성적 [두 시험 합산 · 비교] →
 //   [실전특강 설정 › 평가·경보 기준] 학기에 두 회 잇기 → [평가] 반 명단(과목 종합 · 최종 · 최근 모의 평균(3회)) · 학생 상세 항목별 점수(모의고사 몫) →
 //   셈 방식 '모의고사 몫 = 과목마다'로 바꿔 저장 → 같은 화면 값.
 //   준비(다른 메뉴의 일 — 모의고사 만들기 · 점수 넣기는 앞 걷기가 화면으로 봄)만 서버 기능으로: 과정 · 학기 · 과목 둘 · 반 · 수업 두 칸 · 학생 셋 · 모의고사 두 회(학기에는 잇지 않음).
@@ -122,7 +122,7 @@ test("준비(다른 메뉴의 일): 과정 · 학기 · 과목 둘 · 반 · 수
   }
 });
 
-test("모의고사 순위별 정리 · 시험 둘 합계 → 실전특강 학기에 잇기 → 평가(모의고사 몫) → 셈 방식 과목마다", async ({ page }) => {
+test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특강 학기에 잇기 → 평가(모의고사 몫) → 셈 방식 과목마다", async ({ page, request }) => {
   test.setTimeout(300_000);
   await prepare(page);
   await page.setViewportSize({ width: 1707, height: 960 });
@@ -144,61 +144,49 @@ test("모의고사 순위별 정리 · 시험 둘 합계 → 실전특강 학기
   await expect.poll(names, { message: "수학 석차 차례" }).toEqual(order((r) => r[1][0]));
   done("1. 모의고사 순위별 정리(1회: 환산 석차 → 수학 석차)", "-", `환산 1위 ${c0[2]}(${f1(comp(STU[1][1]))}) · 수학 1위 가상몫갑(40)`);
 
-  // 2. 종합성적 → 머리 탭 [시험 둘 합계](2회 고름 — 견줄 시험 = 1회): 두 시험을 다 본 학생만(갑 · 병) · 합계 · 변화 · 합계 석차
+  // 2. 종합성적 → 머리 탭 [두 시험 합산 · 비교](2회 고름 — 견줄 시험 = 1회): 두 시험을 다 본 학생만(갑 · 병) · 합계 · 변화 · 합계 석차
   await page.goto(`/#/weiz/mock/${S.mock[1]}/total`);
   await idle(page);
-  await press(page.locator(".head").getByRole("tab", { name: "시험 둘 합계" }));
-  const pr = page.getByRole("table", { name: "시험 둘 합계" }).locator("tbody tr");
+  await press(page.locator(".head").getByRole("tab", { name: "두 시험 합산 · 비교" }));
+  const pr = page.getByRole("table", { name: "두 시험 합산 · 비교" }).locator("tbody tr");
   await expect(pr).toHaveCount(2);
   const both = STU.filter((r) => r[2]).map((r) => ({ nm: r[0], a: comp(r[1]), b: comp(r[2]!) })).sort((x, y) => (y.a + y.b) - (x.a + x.b));
   for (const [i, x] of both.entries()) {
     const c = await cells(pr.nth(i));
     // 합계 석차 · 이름 · … · 1회 환산 총점(6) · 2회 환산 총점(9) · 합계(10) · 변화(11)
     const num = (t: string) => Number(t.replace(/[−–]/g, "-").replace(/[+\s]/g, "")); // 모의고사 화면은 소수 한 자리(160.0) · 변화는 +/− 붙음
-    expect([c[0], c[1], num(c[6]), num(c[9]), num(c[10]), num(c[11])], `${x.nm} 시험 둘 합계 · 변화`).toEqual([String(i + 1), x.nm, x.a, x.b, x.a + x.b, x.b - x.a]);
+    expect([c[0], c[1], num(c[6]), num(c[9]), num(c[10]), num(c[11])], `${x.nm} 두 시험 합산 · 비교 · 변화`).toEqual([String(i + 1), x.nm, x.a, x.b, x.a + x.b, x.b - x.a]);
   }
   await expect(page.locator(".main")).toContainText("1차만 1명"); // 을은 1회만 봄
   const kp = async () => (await page.locator(".main .kpis").innerText()).replace(/\s+/g, "");
   const avgA = both.reduce((t, x) => t + x.a, 0) / both.length, avgB = both.reduce((t, x) => t + x.b, 0) / both.length;
   expect(await kp(), "위 숫자 = 손 계산").toContain(`두시험응시${both.length}명1차환산총점평균${avgA.toFixed(1)}2차환산총점평균${avgB.toFixed(1)}합계평균(만점400)${(avgA + avgB).toFixed(1)}오른학생1명내린학생1명`);
   await shot(page, "모의_시험둘합계");
-  done("2. 종합성적 [시험 둘 합계](2회 + 1회)", "-", `두 시험 본 ${both.length}명: ${both.map((x) => `${x.nm} ${f1(x.a)}+${f1(x.b)}=${f1(x.a + x.b)}`).join(" · ")} · 1회만 본 1명(가상몫을)은 뺌`);
+  done("2. 종합성적 [두 시험 합산 · 비교](2회 + 1회)", "-", `두 시험 본 ${both.length}명: ${both.map((x) => `${x.nm} ${f1(x.a)}+${f1(x.b)}=${f1(x.a + x.b)}`).join(" · ")} · 1회만 본 1명(가상몫을)은 뺌`);
 
-  // 3. 실전특강 설정 › 평가·경보 기준: 이을 모의고사 고르기 → [학기에 잇기] × 2
+  // 3. 실전특강 설정 › 평가·경보 기준: 과정의 학년도를 정하면 두 회가 저절로 들어가 있음 → 빼고 다시 넣기(점수가 있어 묻는다)
+  await call(request, "setupCell", { kind: "course", id: S.course, field: "school_year", value: 2026, from: null });
   await page.goto("/");
   await press(page.locator(".top .menu").getByRole("link", { name: "실전특강", exact: true }));
   await idle(page);
   await press(side(page, "실전특강 화면", "실전특강 설정"));
   await press(page.getByRole("tab", { name: "평가·경보 기준" }).or(page.getByRole("link", { name: "평가·경보 기준", exact: true })).first());
-  const tbl = page.getByRole("table", { name: "학기 모의고사 표" });
-  // 잇기 뒤 이어 부르는 읽기(집중관리 · 경보)를 붙잡아 둔 채 둘째 [학기에 잇기]를 누른다 — 그 단추가 바쁨(aria-busy)이어도 누름이 서버에 가야 한다
-  //   (전에는 net.ts 가 이어받은 읽기에도 다시 누름 막기를 걸어 둘째 누름이 말없이 버려졌다 — 12-22 이 걷기에서 찾음)
-  let hold = false, free!: () => void;
-  const gate = new Promise<void>((ok) => { free = ok; });
-  await page.route(API, async (r: Route) => {
-    const a = String((JSON.parse(r.request().postData() ?? "{}") as J).action ?? "");
-    if (hold && (a === "focusData" || a === "alertsTerm")) await gate;
-    await r.fallback();
-  });
-  let asked = false;
+  const tbl = page.getByRole("table", { name: "평가에 넣는 모의고사 표" });
   for (const [k, t] of MOCK.entries()) {
-    const mk = page.getByLabel("이을 모의고사");
-    await expect(mk).toBeEnabled();
-    await pick(mk, (await mk.locator("option", { hasText: t }).getAttribute("value"))!);
-    const btn = page.getByRole("button", { name: "학기에 잇기" });
-    // 앞 잇기가 확인 창을 거쳤으면 그 뒤 읽기는 창의 [잇기] 누름에 묶인다(net.ts '확인 창의 [확인]') — 이 단추는 바쁘지 않다
-    if (k && !asked) await expect(btn, "앞 잇기 뒤 읽기가 도는 중(바쁜 모양)").toHaveAttribute("aria-busy", "true");
-    const sent = page.waitForRequest((q) => (q.postData() ?? "").includes("\"termMockSave\"") && (q.postData() ?? "").includes(`"assessment_id":${S.mock[k]}`), { timeout: 10_000 });
-    hold = true;
-    await press(btn);
-    asked = await okIfAsked(page, "학기에 잇기", "잇기"); // 응시가 있는 모의고사를 이으면 묻는다(12-23)
-    await sent;
-    if (k) { hold = false; free(); }
-    await expect(tbl).toContainText(t);
+    const tick = tbl.locator("tbody tr").filter({ hasText: t }).getByRole("checkbox");
+    await expect(tick).toBeChecked();
+    for (const [act, title, ok] of [["termMockDelete", "평가 · 리포트에서 뺄까요?", "빼기"], ["termMockSave", "평가 · 리포트에 넣을까요?", "넣기"]]) {
+      const sent = page.waitForRequest((q) => (q.postData() ?? "").includes(`"${act}"`) && (q.postData() ?? "").includes(`"assessment_id":${S.mock[k]}`), { timeout: 10_000 });
+      await press(tick);
+      await press(page.getByRole("dialog", { name: title }).getByRole("button", { name: ok, exact: true }));
+      await sent;
+      await expect(tick).toBeEnabled();
+    }
+    await expect(tick).toBeChecked();
   }
-  await expect(page.getByRole("table", { name: "학기 모의고사 표" }).locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByRole("table", { name: "평가에 넣는 모의고사 표" }).locator("tbody tr")).toHaveCount(2);
   await shot(page, "설정_학기모의고사_둘");
-  done("3. 학기에 모의고사 두 회 잇기", "-", "모의고사에 날짜가 있어 시험 날은 넣지 않음");
+  done("3. 평가에 넣는 모의고사 둘 빼고 다시 넣기", "-", "모의고사에 날짜가 있어 시험 날은 넣지 않음");
 
   // 4. 평가 › 반 명단: 대수 · 물리 · 최종 · 최근 모의 평균(3회) = 손 계산(엑셀 방식 = 회 환산 평균)
   const ev = page.locator("table.ev");

@@ -7,6 +7,7 @@ import { apiCall, type J, openAs, token } from "./daily_kit";
 import { expectBad, resetDb } from "./fixtures";
 import { failAction, lastToast, lostReply, noFalseSaved, secondWindow, sent, shot, shotNames } from "./save_walk_kit";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -42,6 +43,7 @@ test("준비: 가상 과정·학기·반·과목 · 학생 둘 · 학기 모의�
   const t = await call(request, "sessionSave", { term_id: S.term, on_date: "2026-03-18", start_t: "10:00", end_t: "12:00", week_label: "가상 2주", cells: [{ class_id: S.cls, subject_id: m.subjects[0].id, staff_id: null, note: "" }] });
   const sid = (t.sessions as J[]).find((x) => x.on_date === "2026-03-18")!.id;
   for (const [n, v] of [["가상걷기일", 90], ["가상걷기이", 40]] as const) await call(request, "recordSave", { session_id: sid, class_id: S.cls, student_id: S.stu[n], field: "test", value: v });
+  await seedReport((a, b) => call(request, a, b), S.term);
 });
 
 test("진도 주차: 추가 답이 끊긴 뒤 다시 눌러도 하나 · 삭제는 묻고 서버 오류면 남음 → 삭제 · 새로 고쳐도 없음", async ({ page, request }) => {
@@ -67,7 +69,7 @@ test("진도 주차: 추가 답이 끊긴 뒤 다시 눌러도 하나 · 삭제�
   await page.waitForTimeout(1000);
   expect((await weeks()).filter((l) => l === "가상주차"), "다시 눌러도 하나").toHaveLength(1);
   await page.reload();
-  const edit = page.getByRole("button", { name: "가상주차 고치기" });
+  const edit = page.getByRole("button", { name: "가상주차 이름 바꾸기 · 삭제" });
   await expect(edit, "새로 고쳐도 그대로").toBeVisible({ timeout: 45_000 });
   await edit.click();
   const e = dlg(page, "주차 이름 바꾸기"), ask = dlg(page, "주차 삭제");
@@ -86,7 +88,7 @@ test("진도 주차: 추가 답이 끊긴 뒤 다시 눌러도 하나 · 삭제�
   await expect(lastToast(page)).toContainText("삭제했습니다");
   await page.reload();
   await expect(page.getByRole("button", { name: "+ 주차 추가" })).toBeVisible({ timeout: 45_000 });
-  await expect(page.getByRole("button", { name: "가상주차 고치기" }), "새로 고쳐도 없음").toHaveCount(0);
+  await expect(page.getByRole("button", { name: "가상주차 이름 바꾸기 · 삭제" }), "새로 고쳐도 없음").toHaveCount(0);
 });
 
 test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 고쳐도 그대로 → 삭제는 묻고 서버 오류면 남음 · 다른 창이 먼저 지운 줄은 안내하고 화면에서도 빠짐", async ({ page, browser, request }) => {
@@ -276,13 +278,13 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const path = url(`reportsend/${S.cls}/1`), clip = () => page.evaluate(() => navigator.clipboard.readText()), row = (p: Page, n: string) => p.locator("table.t tbody tr", { hasText: n });
   await openAs(page, "owner@test.kr", path);
-  await expect(page.locator("table.t thead th")).toHaveText(["학생", "반", "학부모 연락처", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
-  await expect(row(page, "가상걷기일").locator("td").nth(2)).toContainText("010-0000-1234", { timeout: 30_000 });
-  await expect(row(page, "가상걷기이").locator("td").nth(2)).toHaveText("-");
+  await expect(page.locator("table.t thead th")).toHaveText(["학생", "학교", "반", "학부모 연락처", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
+  await expect(row(page, "가상걷기일").locator("td").nth(3)).toContainText("010-0000-1234", { timeout: 30_000 });
+  await expect(row(page, "가상걷기이").locator("td").nth(3)).toHaveText("-");
   await page.getByRole("button", { name: "가상걷기일 학부모 연락처 복사" }).click();
   await expect.poll(clip).toBe("010-0000-1234");
   const g = page.getByLabel("가상걷기일 안내 문구", { exact: true }), text = "가상 안내 첫 줄\n둘째 줄";
-  await expect(g, "학생에 맞춰 저절로 채워짐").toHaveValue(/가상걷기일 학생 학부모님[\s\S]*1차 학습 리포트[\s\S]*모의 1~3회/);
+  await expect(g, "학생에 맞춰 저절로 채워짐").toHaveValue(/가상걷기일 학생 학부모님[\s\S]*1차 학습 리포트[\s\S]*가상 2주/);
   const auto = await g.inputValue(), back = page.getByRole("button", { name: "가상걷기일 자동 문구로 되돌리기" });
   expect(auto, "자리가 남지 않음").not.toMatch(/[{}]/);
   await expect(back, "자동인 줄에는 되돌리기가 없음").toHaveCount(0);
@@ -320,7 +322,7 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   // 학생 영역이 없는 분: 연락처 칸이 없고 부르지도 않음
   await call(request, "userSave", { email: "nophone@test.kr", name: "가상연락처없음", status: "approved", memberships: ["class", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "editor" })) });
   const b = await secondWindow(browser, "nophone@test.kr", path);
-  await expect(b.locator("table.t thead th")).toHaveText(["학생", "반", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
+  await expect(b.locator("table.t thead th")).toHaveText(["학생", "학교", "반", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
   await expect(b.locator("body")).not.toContainText("010-0000-1234");
   await b.context().close();
 });
@@ -345,32 +347,35 @@ test("다시 열면 새로 받음(12-27): 다른 메뉴에 있는 동안 다른 
   }
 });
 
-test("학기 모의고사 풀기: 묻기 · 서버 오류·끊김이면 남음 · 두 창 — 다른 창이 바꾼 회차는 풀지 않고 안내 → 풀기 · 새로 고쳐도 없음(점수는 남음)", async ({ page, request }) => {
+test("모의고사 평가에서 빼기: 묻기 · 서버 오류·끊김이면 남음 · 두 창 — 다른 창이 바꾼 회차는 빼지 않고 안내 → 빼기 · 새로 고쳐도 없음(점수는 남음)", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("rules"));
-  const tb = page.getByRole("table", { name: "학기 모의고사 표" }), row = tb.locator("tbody tr").last();
+  const tb = page.getByRole("table", { name: "평가에 넣는 모의고사 표" }), row = tb.locator("tbody tr").last(), tick = row.getByRole("checkbox");
   await expect(tb.locator("tbody tr")).toHaveCount(3, { timeout: 30_000 });
-  const ask = dlg(page, "학기에서 풀까요?"), off = async () => { await row.getByRole("button", { name: "풀기" }).click(); await ask.getByRole("button", { name: "풀기" }).click(); };
+  const ask = dlg(page, "평가 · 리포트에서 뺄까요?"), off = async () => { await tick.click(); await ask.getByRole("button", { name: "빼기" }).click(); };
   const rounds = async () => (await call(request, "evalRounds", { term_id: S.term })).rounds as J[];
-  await row.getByRole("button", { name: "풀기" }).click();
+  await tick.click();
   await ask.getByRole("button", { name: "취소" }).click();
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "termMockDelete", how);
     await off();
     await expect.poll(() => f.hit.length).toBeGreaterThan(0);
     f.off();
-    await noFalseSaved(page, /풀었습니다/);
-    await expect(tb.locator("tbody tr"), `${how}: 남음`).toHaveCount(3, { timeout: 15_000 });
+    await noFalseSaved(page, /리포트에서 뺐습니다/);
+    await expect(tick, `${how}: 남음`).toBeEnabled({ timeout: 15_000 });
+    await expect(tick, `${how}: 남음`).toBeChecked();
   }
   // 다른 창이 석차 기준을 바꿈 → 이 창의 풀기는 거절 · 표를 새로 받음
   const r = (await rounds()).find((x) => x.no === 3)!;
   await call(request, "termMockSave", { term_id: S.term, id: r.id, ver: r.ver, assessment_id: r.assessment_id, on_date: r.own_date ?? "", rank_basis: "all" });
   await sent(page, "termMockDelete", off);
-  await noFalseSaved(page, /풀었습니다/);
-  await expect(row.getByLabel("3회 석차 기준"), "다른 창이 바꾼 기준을 받아 옴").toHaveValue("all", { timeout: 15_000 });
+  await noFalseSaved(page, /리포트에서 뺐습니다/);
+  await expect(row.getByLabel(/3회 석차 기준$/), "다른 창이 바꾼 기준을 받아 옴").toHaveValue("all", { timeout: 15_000 });
   expect(await rounds()).toHaveLength(3);
   await sent(page, "termMockDelete", off);
-  await expect(tb.locator("tbody tr")).toHaveCount(2, { timeout: 15_000 });
+  await expect(tick).not.toBeChecked({ timeout: 15_000 });
   await page.reload();
-  await expect(tb.locator("tbody tr"), "새로 고쳐도 없음").toHaveCount(2, { timeout: 45_000 });
+  await expect(tb.locator("tbody tr"), "목록에는 남고").toHaveCount(3, { timeout: 45_000 });
+  await expect(tick, "새로 고쳐도 체크가 꺼져 있음").not.toBeChecked();
+  expect((await rounds()).map((x) => x.no)).toEqual([1, 2]);
   expect((await call(request, "mockGet", { id: r.assessment_id })).takers, "모의고사 점수는 남음").toHaveLength(2);
 });

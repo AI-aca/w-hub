@@ -7,8 +7,8 @@ import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { mySaves } from "../../shared/ui/cell_queue";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { isMade, rowNow } from "./add_line";
-import { applySheetRes, E, ensurePaper, hasContent, makeBlank, nextNo, onPaper, openEditor, type PaperRow, paperHere, pushNew, rowSaving, saveQCell, type SheetQ } from "./editor";
+import { isMade, rowNow, rowsWait } from "./add_line";
+import { applySheetRes, cKey, D, E, ensurePaper, hasContent, makeBlank, nextNo, onPaper, openEditor, type PaperRow, paperHere, pasteHold, pushNew, rowSaving, saveQCell, type SheetQ } from "./editor";
 import { askOff } from "./offlist";
 
 type Sheet = { paper: PaperRow | null; questions: SheetQ[]; ver: number; changed: number };
@@ -50,9 +50,13 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
   if (news.length && total > PAPER_LIMIT.questions) { toast(`문항은 ${PAPER_LIMIT.questions}개까지입니다(붙여넣으면 ${total}개). 아무것도 넣지 않았습니다.`, "bad"); return; }
   if (!(await askOff(E.layout, E.level, look)) || !onPaper(at)) return;
   let res: Sheet | null = null;
+  const put = new Map(cells.map((c) => [cKey(c.q_id, c.field), c]));
   if (cells.length) {
     E.pend++; app.redraw();
-    try { res = await rowSaving(app, () => api<Sheet>("anaCells", { ws: at.ws, id: at.id, cells, why: "paste" })); } catch (err) {
+    try {
+      res = await pasteHold(() => rowsWait(() => rowSaving(app, () => api<Sheet>("anaCells", { ws: at.ws, id: at.id, cells, why: "paste" }))),
+        (k, x) => { const c = put.get(k), q = c && x.questions.find((y) => y.id === c.q_id); return q && String(q[c!.field] ?? ""); });
+    } catch (err) {
       toast(errMsg(err), "bad");
       if (err instanceof ApiError && err.code === "cell_conflict" && onPaper(at)) await openEditor(app, true);
       return;
@@ -67,7 +71,7 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
     else { Object.assign(row, n.set); add.push(row); }
   }
   if (here) {
-    if (res) { applySheetRes(res); keepPlace(order); E.saved = `자동 저장됨 ${new Date().toTimeString().slice(0, 5)}`; E.failed = false; }
+    if (res) { applySheetRes(res); for (const k of put.keys()) D.mine(k); keepPlace(order); E.saved = `자동 저장됨 ${new Date().toTimeString().slice(0, 5)}`; E.failed = false; }
     app.redraw();
   }
   const send = add.filter(hasContent), only = add.length - send.length, paper = send.length ? ensurePaper(app, at) : Promise.resolve(0);

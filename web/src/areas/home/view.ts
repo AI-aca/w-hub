@@ -1,5 +1,5 @@
 // 홈(첫 화면, 항목 117 공용 틀의 대시보드): 서버 조회 하나(homeData, docs/홈화면_조회.md)로 한 화면에 '어떻게 되어 가는가'와 '지금 무엇을 할까'를 읽힌다.
-//   ① 진행 판 줄 — 진행 판 · 수 하나 판(할 일이 아닌 숫자 카드) · 재원 학생, 칸 수 고정 ② 지금 할 일 — 묶음마다 처음 5줄(칸 높이를 맞춰 상자에 빈 곳이 생기면 8줄까지) + 모두 보기, 묶음 수에 맞춘 격자(빈 칸 없이)
+//   ① 진행 판 줄 — 진행 판 · 수 하나 판(할 일이 아닌 숫자 카드) · 기록 학생, 칸 수 고정 ② 지금 할 일 — 묶음마다 처음 5줄(칸 높이를 맞춰 상자에 빈 곳이 생기면 8줄까지) + 모두 보기, 묶음 수에 맞춘 격자(빈 칸 없이)
 //   ③ 이어서 하기(최근 내가 고친 것, 오른쪽 좁은 칸 — 할 일 칸 높이에 들어가는 만큼).
 //   짜임(항목 117 총괄 12-19 홈 짜임 결정): 진행 판 한 줄 → 본문 = 왼쪽 할 일 묶음 세 칸 + 오른쪽 '이어서 하기' 칸. 1707 한 화면에 다섯 묶음이 다 보이게(줄 높이를 줄임).
 // 어느 카드·할 일을 보일지는 서버가 권한·열림으로 정해 준다(화면은 고르지 않는다). 보이는 차례는 갈 곳 메뉴의 위 띠 차례(menu.ts 한 곳 — 뼈대 확정 1절),
@@ -19,7 +19,7 @@ interface Card { key: string; label: string; value: number; unit: string; note: 
 interface Item { text: string; sub: string; go: Go }
 interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true; word?: string } // word = 서버가 정한 묶음 앞 말 · view = 보기 권한뿐(서버가 가름 — H3)
 interface Recent { what: string; head?: string; sub?: string; did: string; at: string; go: Go }
-interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; basis?: string; parts?: { name: string; n: number }[]; go: Go }
+interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; basis?: string; parts?: { name: string; n: number }[]; go: Go; open?: true } // open = 누르면 go 로 가는 판(내신 점수 안 넣은 줄 — 원장님 12-29)
 interface HomeData { ws: string; today: string; cards: Card[]; progress?: Prog[]; roster?: { n: number; parts: { name: string; n: number }[] } | null; todos: Todo[]; recent: Recent[] }
 
 // seq = 마지막으로 보낸 요청 번호. 늦게 온 옛 응답(작업공간을 바꿨거나 다시 들어온 뒤)이 새 것을 덮지 않게 번호가 같을 때만 받는다.
@@ -88,7 +88,7 @@ function load(app: App): void {
 /** 홈에 다시 들어올 때마다 새로 받는다(다른 화면에서 고친 숫자가 바로 보이게, main.ts). 보낸 요청의 응답은 버린다 */
 export const resetHome = (): void => { Object.assign(H, { ws: "", data: null, err: "", busy: "", seq: H.seq + 1 }); Object.assign(R, { fit: null, open: false }); AI_OPEN.clear(); };
 /** 제목 옆 센터 표시(다른 화면과 같은 자리 — 항목 117 16번): 볼 수 있는 센터가 여럿이면 전체/센터 고르기, 하나면 이름만. 작업공간 B(센터 하나)도 이름만 — 문서의 "작업공간 B 센터 고르기를 두지 않는다"(계획서 349 · tasks 5 · 7 · 8)는 고르기 이야기라 이름만 꼴은 둠(총괄 결정 msg_4cb28463b030 다) */
-/** 제목 옆에 보이는 센터 이름(한 센터 계정 · 센터를 고른 때) — 재원 학생 상자가 같은 이름을 다시 찍지 않게(같은 글 두 번 없음, 072532 의심 4) */
+/** 제목 옆에 보이는 센터 이름(한 센터 계정 · 센터를 고른 때) — 기록 학생 상자가 같은 이름을 다시 찍지 않게(같은 글 두 번 없음, 072532 의심 4) */
 let ctrShown = "";
 function homeCenter(app: App): TemplateResult | undefined {
   ctrShown = "";
@@ -109,18 +109,18 @@ const goRank = (g: Go): number => menuRank(g.menu === "admission" ? String(g.par
 const byMenu = <T,>(xs: T[], go: (x: T) => Go): T[] => [...xs].sort((a, b) => goRank(go(a)) - goRank(go(b)));
 
 /** 할 일을 센 카드(승인 대기·실전특강 미입력·과목 경보·집중관리·진단 전) — 같은 수가 왼쪽 할 일 묶음에 있으므로 판으로 그리지 않는다(한 정보는 한 번만).
- *  나머지 카드(모의고사 응시 · 기출 · 일일보고 등 — 진행 판 · 재원 학생에 이미 있는 것 빼고)는 따로 현황 상자를 두지 않고 진행 판 줄에 같은 꼴의 판으로(총괄 결정 msg_b381a217f346
+ *  나머지 카드(모의고사 응시 · 기출 · 일일보고 등 — 진행 판 · 기록 학생에 이미 있는 것 빼고)는 따로 현황 상자를 두지 않고 진행 판 줄에 같은 꼴의 판으로(총괄 결정 msg_b381a217f346
  *  — 홈의 짜임은 계정에 따라 달라지지 않는다). 수 하나 판 = 이름표 · 큰 수 · 덧글(막대 없음 — 막대는 진행에만) */
 const TODO_CARD = new Set(["pending", "weekly_missing", "weekly_alerts", "weekly_focus", "admission"]);
 const cardPanels = (all: Card[], skip: string[]): Card[] => byMenu(all.filter((c) => !TODO_CARD.has(c.key) && !skip.includes(c.key)), (c) => c.go);
 
-/** 재원 학생 상자(남색 — 요구 37번, 총괄 12-19 H8): 재원 학생 수는 이 한 곳. 센터별 수는 '센터 이름 · n명' 글 줄(막대 없음 — 진행 막대는 진행에만, 총괄 051252 결정 2).
+/** 기록 학생 상자(남색 — 요구 37번, 총괄 12-19 H8): 기록 학생 수는 이 한 곳. 센터별 수는 '센터 이름 · n명' 글 줄(막대 없음 — 진행 막대는 진행에만, 총괄 051252 결정 2).
  *  누르는 것이 아니다(학생 메뉴는 위 띠) */
 function rosterBox(r: NonNullable<HomeData["roster"]>): TemplateResult {
   const parts = r.parts.filter((x) => x.n > 0);
-  return html`<div class="pg roster" data-key="students"><span class="pg-k">재원 학생</span>
+  return html`<div class="pg roster" data-key="students"><span class="pg-k">기록 학생</span>
     <span class="pg-v"><b>${r.n.toLocaleString()}</b><small>명</small></span>
-    <span class="pg-s pg-ctr">${parts.length > 1 ? parts.map((x) => html`<span><span data-proper>${x.name}</span> · ${x.n.toLocaleString()}명</span>`) : parts[0] ? (parts[0].name === ctrShown ? nothing : html`<span data-proper>${parts[0].name}</span>`) : "재원 학생 없음"}</span></div>`; // 센터가 둘 이상일 때만 센터마다 "이름 · n명", 하나면 이름만 — 제목 옆에 같은 센터 이름이 보이면 그것도 뺌(상자의 큰 수가 그 센터의 수 — 같은 수 두 번 없음, 총괄 결정 msg_3977030b586d). 센터 이름 = 자료의 고유 이름 표시 data-proper(점수표가 수로 읽지 않음 — msg_71a114c81294)
+    <span class="pg-s pg-ctr">${parts.length > 1 ? parts.map((x) => html`<span><span data-proper>${x.name}</span> · ${x.n.toLocaleString()}명</span>`) : parts[0] ? (parts[0].name === ctrShown ? nothing : html`<span data-proper>${parts[0].name}</span>`) : "기록 학생 없음"}</span></div>`; // 센터가 둘 이상일 때만 센터마다 "이름 · n명", 하나면 이름만 — 제목 옆에 같은 센터 이름이 보이면 그것도 뺌(상자의 큰 수가 그 센터의 수 — 같은 수 두 번 없음, 총괄 결정 msg_3977030b586d). 센터 이름 = 자료의 고유 이름 표시 data-proper(점수표가 수로 읽지 않음 — msg_71a114c81294)
 }
 
 /** 갈 곳이 둘인 판(일일보고): 위 = 오늘 보고 적기(일별) · 아래 = 마감(월별). 판 전체를 누르게 두면 '마감 전' 글을 눌러도 일별이 열려, 누르는 곳 둘을 줄로 갈라 각각 가는 화면 이름을 적는다(찾기 시험 아홉째) */
@@ -129,7 +129,7 @@ const twoCard = (app: App, c: Card, sub: Go): TemplateResult => html`<div class=
     <a class="pg-sub" data-go="note" href=${goHref(app.ws, sub, H.center)}><span>${dt(c.note)}</span><em>월별 보고 ›</em></a></div>`;
 
 /** 진행 판(할 일 위 한 줄, 서버 progress): 큰 수(끝낸 것) / 전체 + 가는 진행 막대 하나 + 덧글. 판은 누르는 것이 아니다 —
- *  그 화면으로 가는 길은 아래 할 일 묶음의 '모두 보기' 하나(같은 곳으로 가는 것을 두 번 두지 않음, 항목 117 B) */
+ *  그 화면으로 가는 길은 아래 할 일 묶음의 '모두 보기' 하나(같은 곳으로 가는 것을 두 번 두지 않음, 항목 117 B). 할 일 묶음이 없는 내신 점수만 누르면 점수 안 넣은 줄로(open — 원장님 12-29) */
 function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeData["roster"]): TemplateResult | typeof nothing {
   if (!ps?.length && !cards.length && !roster) return nothing;
   ps ??= [];
@@ -138,13 +138,13 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
   const bar = (p: Prog) => (p.total !== null
     ? html`<span class="pg-bar" role="img" aria-label=${`${pct(p.done, p.total)}%`}><i style=${`width:${pct(p.done, p.total)}%`}></i></span>`
     : nothing);
-  // 판이 같은 꼴(총괄 12-19 H4): 전체가 있으면 다 끝나도 '/ 전체 · %'. 두 칸 짜임이면 판 셋 + 재원 학생 상자 = 아래 할 일 세 칸 + 이어서 하기 칸과 같은 세로 금(H1)
-  // 칸 수(판 + 재원 학생) → 12칸 바탕 눈금 위 짜임(home.css .hm-prog.nN — 총괄 결정 msg_8957def742e7 · msg_be2c5afd2fa6): 6 = 3열 2줄 · 5 = 첫 줄 셋 + 둘째 줄 둘 · 4 = 4열 · 3 = 3열 · 2 = 2열 · 1 = 한 줄 전체
+  // 판이 같은 꼴(총괄 12-19 H4): 전체가 있으면 다 끝나도 '/ 전체 · %'. 두 칸 짜임이면 판 셋 + 기록 학생 상자 = 아래 할 일 세 칸 + 이어서 하기 칸과 같은 세로 금(H1)
+  // 칸 수(판 + 기록 학생) → 12칸 바탕 눈금 위 짜임(home.css .hm-prog.nN — 총괄 결정 msg_8957def742e7 · msg_be2c5afd2fa6): 6 = 3열 2줄 · 5 = 첫 줄 셋 + 둘째 줄 둘 · 4 = 4열 · 3 = 3열 · 2 = 2열 · 1 = 한 줄 전체
   const n = ps.length + cards.length + (roster ? 1 : 0);
-  return html`<section class="hm-prog n${Math.min(n, 6)} ${roster ? "has-roster" : ""}" aria-label="진행">${ps.map((p) => html`<div class="pg" data-key=${p.key}>
-    <span class="pg-k">${p.label}</span>
+  const one = (p: Prog) => html`<span class="pg-k">${p.label}</span>
     <span class="pg-v"><b>${p.done.toLocaleString()}</b>${p.total !== null && p.total > 0 ? html`<small>/ ${p.total.toLocaleString()}${p.unit}</small><em>${pct(p.done, p.total)}%</em>` : html`<small>${p.unit}</small>`}</span>
-    ${bar(p)}<span class="pg-s">${dt(p.note)}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}</div>`)}${cards.map((c) => c.note_go ? twoCard(app, c, c.note_go) : html`<a class="pg pg-one" data-key=${c.key} href=${goHref(app.ws, c.go, H.center)}>
+    ${bar(p)}<span class="pg-s">${dt(p.note)}${p.open ? html` <em class="lnk">모아 보기 ›</em>` : nothing}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}`;
+  return html`<section class="hm-prog n${Math.min(n, 6)} ${roster ? "has-roster" : ""}" aria-label="진행">${ps.map((p) => p.open ? html`<a class="pg" data-key=${p.key} href=${goHref(app.ws, p.go, H.center)}>${one(p)}</a>` : html`<div class="pg" data-key=${p.key}>${one(p)}</div>`)}${cards.map((c) => c.note_go ? twoCard(app, c, c.note_go) : html`<a class="pg pg-one" data-key=${c.key} href=${goHref(app.ws, c.go, H.center)}>
     <span class="pg-k">${c.label}</span><span class="pg-v"><b>${c.value.toLocaleString()}</b><small>${c.unit}</small></span><span class="pg-s">${dt(c.note)}</span>${c.basis ? html`<span class="pg-b" data-opt>${c.basis}</span>` : nothing}</a>`)}${roster ? rosterBox(roster) : nothing}</section>`;
 }
 

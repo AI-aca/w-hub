@@ -111,7 +111,7 @@ async function planAligned(page: Page, what: string): Promise<void> {
   await expect(t).toBeVisible();
   const r = await t.evaluate((el) => {
     const box = (c: Element) => { const b = c.getBoundingClientRect(); return [b.left, b.width]; };
-    const th = [...el.querySelectorAll("thead tr:last-child > th")].map(box); // 머리 한 줄(주차 · 반 이름 · 고치기)
+    const th = [...el.querySelectorAll("thead tr:last-child > th")].map(box); // 머리 한 줄(주차 · 반 이름)
     const td = [...el.querySelectorAll("tbody tr:first-child > td")].map(box);
     const hb = el.querySelector("thead")!.getBoundingClientRect().bottom, bt = el.querySelector("tbody tr")!.getBoundingClientRect().top;
     return { disp: getComputedStyle(el).display, head: getComputedStyle(el.querySelector("thead")!).display, th, td, gap: bt - hb };
@@ -396,9 +396,9 @@ test("평가 › 반 명단: 석차·학생 상세·그래프", async ({ page })
   const lee = (100 * 5 + 100 * 5 + 100 * 10 + 0 * 15 + 0 * 5 + 92 * 30 + ((86 / 100) * 120 + (90 / 120) * 80) / 2 * 30) / 100;
   expect([kim.toFixed(1), lee.toFixed(1)], "손으로 셈: 8580/100 · 7208/100").toEqual(["85.8", "72.1"]);
   await expect(rows.first()).toContainText("김하나");
-  // 칸 차례: 석차 · 이름 · 종합 · 집중관리 · 대수
-  await expect(rows.first().locator("td").nth(4)).toHaveText(kim.toFixed(1));
-  await expect(rows.nth(1).locator("td").nth(4)).toHaveText(lee.toFixed(1));
+  // 칸 차례: 석차 · 이름 · 학교 · 평가 상세 · 관리 대상 · 대수
+  await expect(rows.first().locator("td").nth(5)).toHaveText(kim.toFixed(1));
+  await expect(rows.nth(1).locator("td").nth(5)).toHaveText(lee.toFixed(1));
   await rows.nth(1).locator('[data-act="detail"]').click(); // 학생 상세 = 평가 상세 칸의 [보기](줄 누르기 없음 — 짜임 승인 12-20)
   const sheet = page.locator("dialog.ev-sheet");
   await expect(sheet.locator(".dh .note")).toContainText("이두리");
@@ -571,7 +571,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await cond.getByRole("tab", { name: "관리 대상" }).click();
   await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
   await expect(cond.getByLabel("묶음", { exact: true })).toHaveValue("class"); // 강사로 연결되지 않은 원장 = 반별
-  await expect(cond.getByLabel("리포트 기간", { exact: true }).locator("option:checked")).toHaveText("지금까지");
+  await expect(cond.getByLabel("볼 때", { exact: true }).locator("option:checked")).toHaveText("지금까지");
   await cond.getByLabel("반", { exact: true }).selectOption({ label: "P반(Photon)" });
   await cond.getByLabel("상태", { exact: true }).selectOption("all"); // 조치한 줄도 보이게(처리할 것만 보면 기록한 줄은 빠짐)
   const low = page.locator('table.fu tbody tr[data-kind="low5"]');

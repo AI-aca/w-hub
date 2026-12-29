@@ -11,6 +11,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail } from "../../lib/util.ts";
 import { calc } from "../../lib/mock_calc.ts";
 import { type Exam, examOf, loadSheets, sheetsOut, toCalc } from "../../lib/mock_data.ts";
+import { sameNamesOf } from "../../lib/same_name.ts";
 import { yearOf } from "./exams.ts";
 
 const AREA = "scores_mock";
@@ -34,7 +35,8 @@ export default [
                          where e.student_id = s.id and e.status = 'active' and co.active and co.workspace_id = ${ws}), '{}') as classes
         from people.students s left join org.centers c on c.id = s.center_id
         where s.workspace_id = ${ws} and s.id = any(${sids}::uuid[]) order by s.name, s.name_no` : [];
-      return { ok: true, school_year: year, exams: exams.map((x) => ({ exam: x.exam, items: x.items, cutoffs: x.cutoffs, takers: x.takers })), students };
+      const tags = await sameNamesOf(tx, sids); // 이 학년도 시험들의 응시자를 한 명단으로
+      return { ok: true, school_year: year, exams: exams.map((x) => ({ exam: x.exam, items: x.items, cutoffs: x.cutoffs, takers: x.takers })), students: students.map((s) => ({ ...s, tag: tags[s.id as string] ?? "" })) };
     },
   }),
 

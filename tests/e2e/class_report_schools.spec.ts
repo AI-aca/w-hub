@@ -4,6 +4,7 @@ import { SCHOOL_NAMES } from "../../supabase/functions/api/lib/weekly_admit";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 test.describe.configure({ mode: "serial", timeout: 240_000 });
@@ -34,6 +35,8 @@ test("준비: 1지망이 다른 학생 여덟 · 모의고사 세 회", async ({
   for (const [i, date] of ["2026-03-07", "2026-03-14", "2026-03-21"].entries()) await seedTermMock(call, { term_id: S.term, school_year: 2098, round: i + 1, date, mathMax: 40, sciMax: 30,
     rows: ids.map((student_id) => ({ student_id, m: 30, s: 21 })), cutoffs: i < 2 ? A : B }); // 환산 90 + 56 = 146
   for (const [i, id] of ids.entries()) await call("hopeSave", { term_id: S.term, student_id: id, field: "hope1", value: SCHOOL_NAMES[i], from: "" });
+  await call("sessionSave", { term_id: S.term, on_date: "2026-03-04", start_t: "18:00", end_t: "20:00", week_label: "1주차", cells: [{ class_id: S.cls, subject_id: m.subjects[0].id, staff_id: null, note: "" }] });
+  await seedReport(call, S.term);
 });
 
 test("1지망 여덟 학교: 저마다 맞는 커트라인 줄의 안전선 평균 · 차이 · 판단이 나오고 '커트라인 없음'이 없음", async ({ page }) => {

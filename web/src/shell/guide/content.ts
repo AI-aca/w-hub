@@ -126,7 +126,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     ] },
     { id: "m-report", title: "성적표 보기·인쇄", need: { area: MOCK, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [성적표]를 누릅니다. 성적표에 넣을 평균은 '성적표 평균' 줄에서 고르고, [기본값]을 켜 두면 학년 인원에 맞춰 저절로 고릅니다.", clip: "m-rep-1", go: mock("report") },
-      { text: "학생 줄의 [보기]를 누르면 성적표가 인쇄되는 모양 그대로 큰 창에 뜹니다. [다음 학생 ▶]으로 다음 학생을 봅니다.", clip: "m-rep-2", go: mock("report") },
+      { text: "학생 줄의 [보기]를 누르면 성적표가 인쇄되는 모양 그대로 큰 창에 뜹니다. [다음 학생 ▶]으로 다음 학생을 봅니다. 표의 칸 머리를 누르면 그 칸 차례로 놓이고, 창에서 넘기는 차례도 같아집니다.", clip: "m-rep-2", go: mock("report") },
       { text: "창 머리의 [인쇄]·[PDF로 저장]으로 인쇄하거나 파일로 받습니다. ✕·Esc 로 닫으면 목록의 그 줄로 돌아옵니다.", clip: "m-rep-3", go: mock("report") },
       { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄]를 누릅니다. [일괄 PDF (ZIP)]은 목록 전체를 한 번에 받습니다. 시험을 보지 않은 학생도 목록과 일괄 파일에 '미응시'로 들어갑니다 — 빼려면 볼 학생만 골라 인쇄합니다.", clip: "m-rep-4", go: mock("report") },
     ] },
@@ -169,7 +169,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "c-plan", title: "진도 적기", need: { area: CLASS, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [진도·계획]을 누르면 [진도]가 열립니다. 조건 줄에서 [과목별 보기]·[반별 보기]로 표 모양을 고릅니다.", clip: "c-plan-1", go: cls("math") },
       { text: "[+ 주차 추가]를 누르고 [주차 이름]을 쓴 뒤 [저장]을 누릅니다. 비우면 'N주차'가 됩니다.", clip: "c-plan-2", go: cls("math") },
-      { text: "표 칸에 진도를 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. 주차 이름은 줄 끝 '고치기'에서 바꾸거나 삭제합니다.", clip: "c-plan-3", go: cls("math") },
+      { text: "표 칸에 진도를 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. 맨 왼쪽 주차 이름을 누르면 이름을 바꾸거나 삭제합니다.", clip: "c-plan-3", go: cls("math") },
     ] },
     { id: "c-roster", title: "수강생 넣기·반 정하기", need: { area: CLASS, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [학생·반편성]을 누르면 이 과정의 수강생과 반·반편성 점수가 나옵니다.", clip: "c-ros-1", go: cls("roster") },
@@ -189,7 +189,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [성적표]에서 학생 줄의 [보기]를 누르면 인쇄되는 모양 그대로 큰 창이 뜹니다. 창에서 [인쇄]합니다.", clip: "c-sht-3", go: mock("report") },
     ] },
     { id: "c-report", title: "학생 리포트 보기·인쇄", need: { area: WEEKLY, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [학생 리포트]를 누르고 반과 [리포트 기간]을 고릅니다. 리포트 1차 = 실전특강 평가 1~3회입니다.", clip: "c-rep-1", go: cls("report") },
+      { text: "왼쪽 목록의 [학생 리포트]를 누르면 만든 리포트 목록이 나옵니다. 볼 리포트를 누르고 반을 고릅니다. 새로 만들 때는 [리포트 만들기]로 기간과 모의고사, 누구 것을 만들지 고릅니다(관리 권한).", clip: "c-rep-1", go: cls("report") },
       { text: "학생 이름을 누르면 리포트가 큰 창으로 열립니다. [다음 학생 ▶]으로 다음 학생을 봅니다.", clip: "c-rep-2", go: cls("report") },
       { text: "창 머리의 [인쇄]·[PDF로 저장]으로 인쇄하거나 파일로 받습니다. ✕·Esc 로 닫으면 목록으로 돌아옵니다.", clip: "c-rep-3", go: cls("report") },
       { text: "총평은 줄의 [고치기]로 옆 창을 열어 씁니다. 칸을 떠나면 바로 저장됩니다(입력 권한).", clip: "c-rep-4", go: cls("report") },
@@ -301,7 +301,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
   // 홈(항목 117 ②): 할 일 카드·줄에서 그 일로 가기 + 보기 권한뿐인 분의 '현황(보기만)'. 카드·할 일은 서버가 권한으로 골라 준다
   home: { name: "홈", tasks: [
     { id: "h-todo", title: "할 일 카드에서 바로 일하러 가기", steps: [
-      { text: "위 띠의 [홈]을 누르면 맨 위 숫자 판(내신 점수 입력·재원 학생 등)과 그 아래 '지금 바로 할 일'이 나옵니다. 내 권한으로 할 수 있는 일만 보입니다.", clip: "h-todo-1", go: to("home") },
+      { text: "위 띠의 [홈]을 누르면 맨 위 숫자 판(내신 점수 입력·기록 학생 등)과 그 아래 '지금 바로 할 일'이 나옵니다. 점수 안 넣은 학생이 있으면 '내신 점수 입력'을 눌러 그 줄만 모아 봅니다. 내 권한으로 할 수 있는 일만 보입니다.", clip: "h-todo-1", go: to("home") },
       { text: "'지금 바로 할 일' 묶음의 줄을 누르면 그 학생 · 그 일을 하는 화면으로 바로 갑니다.", clip: "h-todo-2", go: to("home") },
       { text: "묶음 머리의 수는 그 묶음의 전체 건수입니다. 줄이 많으면 묶음 아래 '모두 보기'로 그 묶음 전체 화면에 갑니다.", clip: "h-todo-3", go: to("home") },
       { text: "오른쪽 '이어서 하기'에는 최근 30일 동안 내가 고친 것이 나옵니다. 누르면 그 화면에서 이어 합니다.", clip: "h-todo-4", go: to("home") },

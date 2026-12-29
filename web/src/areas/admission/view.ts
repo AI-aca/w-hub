@@ -17,7 +17,7 @@ import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import { type App, can, centersOf, myCenters, type View } from "../../shell/app";
 import { cf, centerPick, condBar, head } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
-import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, staleList, TERM_UP } from "./state";
+import { GATE_CLS, GATE_KO, L, label, loadList, namedAs, type Row, sch, shownIn, staleList, TERM_UP } from "./state";
 import { noStudentView } from "./loading";
 import { offerList, studentMain } from "./stupart"; // stupart = 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문·왼쪽 명단을 자리(shell/stuslot.ts)에 건다
 import { reportDialog, reportMain } from "./report";
@@ -128,7 +128,7 @@ const mine: Record<string, { gate: string; stage: string; work: string; school: 
  *  [생기부] 목록 = 입시 등록 학생 모두(생기부는 모두의 것) − 생기부 목록에서 숨긴 줄. 진단 보기(diag)는 생기부 목록에서만 쓰인다(옛 전체 목록 주소도 생기부 목록으로 감) */
 const inWork = (r: Row, slice = true) => (L.view !== "diag" ? isManage(r) : !r.diag_hidden) && (page0 !== "record" || !L.work || (L.work === "manage") === isManage(r)) // 생기부 목록은 숨긴 줄 빼고(0030 · 71번)
   && (!slice || !slicing() || inSlice(r)); // 작업공간 A 자소서·면접 목록은 그 학교 구분 학생 + 학교 미정 학생(항목 170). slice=false = 다른 학교 구분까지(빈 목록 안내의 수)
-const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
+const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
 /** 끝나지 않은 작업 표시(재검수 낮음 3): 진단 중 / 진단 대기(창이 닫혀 다음 단계에서 쉬는 중 — 학생 화면을 열면 이어짐) */
 const jobChip = (r: Row) => (r.job === "running" ? html`<span class="chip info">진단 중</span>`
   : r.job === "queued" ? html`<span class="chip warn" title="이 학생 화면을 열면 이어집니다">진단 대기</span>` : nothing);
@@ -147,7 +147,7 @@ const emptyYear = (app: App) => listAway(app, (slice) => (L.data?.rows ?? []).fi
 function filtered(gate = true): Row[] {
   const q = L.q.trim();
   return base().filter((r) => (!L.school || (L.school === "-" ? !schoolFor(r) : schoolFor(r) === L.school))
-    && (!q || (r.name + r.school_name + sch(r.school_name)).includes(q))
+    && (!q || (r.name + r.school_name + sch(r.school_name)).includes(q) || namedAs(q, r))
     && (!L.cls || (L.cls === "-" ? !r.class_group : r.class_group === L.cls))
     && (!L.sid || r.student_id === L.sid)
     && (L.view !== "diag" || !gate || !L.gate || (L.gate === "none" ? waiting(r) : L.gate === "nofile" ? noFile(r) : r.last?.gate === L.gate))
@@ -297,7 +297,7 @@ const openA = (e: Event) => { stop(e); markOpen(); };
 function diagCols(app: App, target: number): Col<Row>[] {
   const ed = can(app, "admission", "editor"), D = html`<span class="note">-</span>`;
   return [
-    { key: "n", label: "학생", left: true, value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${isManage(r) ? nothing : html` <span class="chip" title="자소서·면접·합불·학생 링크는 하지 않음">${WORK_KO.record}</span>`}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
+    { key: "n", label: "학생", left: true, value: (r) => label(r), cell: (r) => html`<b>${shownIn(r, { school: r.school_name, center: cn(app, r.center_id) })}</b>${isManage(r) ? nothing : html` <span class="chip" title="자소서·면접·합불·학생 링크는 하지 않음">${WORK_KO.record}</span>`}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
     // 진단 결과표는 학생 이름 바로 뒤(가장 많이 누르는 칸 — 원장님 결정 12-22 6번)
     { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? html`<a class="lnk" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>결과표 · 점수 근거</a>` : D) },
     { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) }, { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },

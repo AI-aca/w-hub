@@ -139,7 +139,9 @@ export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: 
   const rs = r.trend.filter((t) => RR.includes(t.round));
   const x = mean(rs.map((t) => t.comp)), y = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
   const sw = strengths(r, st, subjects, undefined, tw, byCount);
-  let s = `${r.name} 학생은 리포트 ${name ?? `${k}차`} 기간(${EV} ${roundsLabel(RR)}회) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 ${vsAvg(x, y)}. `;
+  const nm = name ?? `${k}차`, lead = nm.includes("리포트") ? nm : `리포트 ${nm}`; // '3번째 리포트'처럼 이름에 이미 있으면 겹쳐 쓰지 않는다
+  let s = rs.length ? `${r.name} 학생은 ${lead} 기간(${EV} ${roundsLabel(RR)}회) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 ${vsAvg(x, y)}. `
+    : `${r.name} 학생은 ${lead} 기간 최종 종합점수 ${f1(r.final)}점(100점 만점)으로 ${vsAvg(r.final, st.final)}. `; // 이 기간에 넣은 모의고사가 없거나 안 봄(고른 범위의 리포트)
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;
   if (sw.bad[0]) s += `${sw.bad[0].s} 부분은 보완이 필요합니다. `; else if (sw.good[0]) s += "뚜렷한 약점 없이 고르게 유지되고 있습니다. ";
   const h = hope1 && schoolOf(hope1) != null ? adm[schoolOf(hope1)!] : null;
@@ -167,8 +169,12 @@ export interface MockSum {
   miss?: number[]; part?: { m: boolean; s: boolean };
   /** 결석이 아닌데 점수가 빈 과목 번호('입력 전', 검수 M-1) — 있으면 그 갈래 합계와 총점·환산·석차를 채워질 때까지 내지 않는다 */
   wait?: number[];
+  /** 안 봐서 0점으로 센 과목 번호(시험 계산 exam_calc.ts, 원장님 결정 12-29). 과목 칸(o[번호])은 비어 있다 — 엑셀 백업에서 안 본 것과 0점을 가를 수 있게. 셈에는 markOf 로 읽는다 */
+  zero?: number[];
   [subjectId: number]: number;
 }
+/** 셈에 쓰는 과목 점수: 안 봐서 0점으로 센 과목은 0, 아직 넣기 전이면 undefined */
+export const markOf = (o: MockSum, key: number): number | undefined => o[key] ?? (o.zero?.includes(key) ? 0 : undefined);
 export interface MockStat { avg: number | null; vals: number[] }
 export interface MockS {
   max: Record<number, number | null>; mx: number | null; sx: number | null; by: Record<string, MockSum>;
@@ -331,11 +337,11 @@ export function mockTable(r: Row, a: number, b: number, subjects: Subject[], byR
     const S = byRound(m), o = S.by[r.student_id] ?? {} as MockSum;
     const cell = (v: number | undefined, mx: number | null, st: MockStat): MockCell => v == null ? { v: null, max: mx, avg: null, pct: null } : { v, max: mx, avg: st.avg, pct: pctOf(st.vals, v) };
     // 합계 칸: 만점은 이 학생의 반이 본 과목 합, 상위 %는 반마다 과목이 다르면 백분율로(sumPct)
-    const sumCell = (k: "ms" | "ss" | "tot", mx: number | null, st: MockStat): MockCell => o[k] == null ? { v: null, max: mx, avg: null, pct: null } : { v: o[k]!, max: mx, avg: partOf(o, k) ? null : st.avg, pct: sumPct(S, o, k) };
+    const sumCell = (k: "ms" | "ss" | "tot", mx: number | null, st: MockStat): MockCell => o[k] == null ? { v: null, max: mx, avg: null, pct: null } : { v: o[k]!, max: mx, avg: partOf(o, k) && !o.zero ? null : st.avg, pct: sumPct(S, o, k) };
     const rows: MockTable["rows"] = [
-      ...math.map((s) => ({ label: s.name, sum: false, c: cell(o[s.id], S.max[s.id] ?? null, S.sub[s.id]) })),
+      ...math.map((s) => ({ label: s.name, sum: false, c: cell(markOf(o, s.id), S.max[s.id] ?? null, S.sub[s.id]) })),
       { label: "수학 합계", sum: true, c: sumCell("ms", o.mx ?? S.mx, S.ms) },
-      ...sci.map((s) => ({ label: s.name, sum: false, c: cell(o[s.id], S.max[s.id] ?? null, S.sub[s.id]) })),
+      ...sci.map((s) => ({ label: s.name, sum: false, c: cell(markOf(o, s.id), S.max[s.id] ?? null, S.sub[s.id]) })),
       { label: "과학 합계", sum: true, c: sumCell("ss", o.sx ?? S.sx, S.ss) },
       { label: "총점", sum: true, c: sumCell("tot", o.tx != null ? o.tx : (o.mx ?? S.mx) != null && (o.sx ?? S.sx) != null ? (o.mx ?? S.mx)! + (o.sx ?? S.sx)! : null, S.tot) },
     ];
@@ -367,5 +373,6 @@ export function chartNote(r: Row, st: Stats, k: number, h1: Adm | null, hope1: s
   const a = 3 * k - 2, b = 3 * k, RR = R ?? [a, a + 1, b];
   const rs = r.trend.filter((t) => RR.includes(t.round));
   const pm = mean(rs.map((t) => t.comp)), cAvg = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
+  if (!rs.length) return RR.length ? `이 기간의 ${EV}(${roundsLabel(RR)}회) 점수가 없습니다.` : `이 리포트에는 ${EV}를 넣지 않았습니다.`;
   return `${roundsLabel(RR)}회 ${EV} 환산 총점은 ${rs.map((t) => f1(t.comp)).join(" → ")}점이고, 기간 평균 ${f1(pm)}점은 ${vsAvg(pm, cAvg)}.${vsCut(h1, hope1)}`;
 }

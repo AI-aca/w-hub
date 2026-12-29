@@ -15,7 +15,7 @@ import { type App, centersOf } from "../../shell/app";
 import { FIRST_YEAR, inYear, type Pick, savedPick, type Track, type TrackDetail, tracksIn, type TrackRow, type YearPick } from "./tracks";
 import type { ForeignReg } from "./foreign_reg";
 
-export interface Row extends TrackRow { id: string; name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null; status: string; updated_at: string }
+export interface Row extends TrackRow { id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string; entry_year: number | null; status: string; updated_at: string }
 /** updated_by_name: 고친 사람 이름(서버가 줌). 없으면 이메일 */
 export interface Student extends Row { student_phone: string; parent_phone: string; memo: string; ver: number; created_at: string; created_by: string; updated_by: string; updated_by_name?: string }
 /** 바뀐 내역 한 줄. area = students(학생 정보) / class(실전특강 수강 — detail.course 에 그때 과정 이름) */
@@ -83,8 +83,8 @@ export interface Scores { mock: { exams: MockExam[]; rows: MockRow[] } | null; n
 export interface Weekly {
   eval: { final: number | null; rank: number | null; n: number; avg: number | null; math: number | null; sci: number | null; mock_recent: number | null; weak: number | null; weak_name: string } | null;
   focus: { k: number; label: string; in_focus: boolean } | null;
-  report_ks: { k: number; label: string }[];
-  reports: { term_id: number; term: string; k: number; updated_at: string }[];
+  report_ks: { term_id: number; class_id: number; k: number; label: string }[];
+  reports: { term_id: number; term: string; k: number; name: string; updated_at: string }[];
 }
 export interface Course {
   course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string; status: "active" | "paused" | "left"; now: boolean;
@@ -135,8 +135,8 @@ export async function loadList(app: App): Promise<void> {
 }
 
 /** 고친 칸(기준 = 마지막으로 서버에서 받은 값). 글자로 견준다(칸의 값은 글자, 서버 값은 숫자일 수 있음) */
-/** 센터 이름(모르는 센터 = "—") — 학생 목록·학생 화면·학생 요약 옆 창이 같이 쓴다(#204 검수 11) */
-export const centerName = (app: App, id: number | null): string => centersOf(app).find((c) => c.id === id)?.name ?? "—";
+/** 센터 이름(모르는 센터 = "-") — 학생 목록·학생 화면·학생 요약 옆 창이 같이 쓴다(#204 검수 11) */
+export const centerName = (app: App, id: number | null): string => centersOf(app).find((c) => c.id === id)?.name ?? "-";
 export const same = (a: unknown, b: unknown): boolean => String(a ?? "") === String(b ?? "");
 export function changed(form: Partial<Student> | null, base: Student | null | undefined): Col[] {
   if (!form || !base) return [];
@@ -230,4 +230,4 @@ export const toOne = (app: App, id: string, ...more: string[]) => withQ(href(app
 /** 학생 한 명 화면의 탭 주소(켜진 탭의 메뉴 — shared/core/sturoute.ts). 학생 목록 조건(?y=…)은 붙여 둔다(새로 고쳐도 왼쪽 명단·구분 머리가 같게).
  *  다른 메뉴 주소에는 표시 sl=1 을 더한다 — 그 주소의 y·k 가 그 메뉴 목록의 조건(예: 입시 목록의 y = 입시 학년도)이 아니라 학생 목록 조건임을 학생 화면이 알게(#193 검수 3) */
 export const toTab = (app: App, id: string, tab: StuTab, ...more: string[]) => withQ(stuTabHref(app.ws, id, tab, ...more), tab === "info" ? qOf() : { ...qOf(), sl: 1 });
-export const label = (r: { name: string; name_no: number }) => r.name + (r.name_no ? ` (${r.name_no})` : "");
+export { shownIn, shownName as label } from "../../shared/core/same_name";
