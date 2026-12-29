@@ -106,8 +106,11 @@ test("종합성적: 반 칸 · 반 고르기(지금 반) · 석차는 전체 기
   expect(await rows(page)).toEqual(want(["가상반고을", "가상반고정"]));
   // 응시 수 · 평균은 이반의 것: 환산 을 36×3+24×8/3 = 172, 정 20×3+15×8/3 = 100 → 136(전체 평균은 132.8), 대수 (36+20)÷2 = 28
   await expect(page.getByTestId("cls-avg")).toHaveText(`${K2} 응시 2명 · 환산 총점 평균 136.0 (만점 200)`);
-  await expect(table(page).locator("thead")).toContainText("반 평균 136.0");
-  await expect(table(page).locator("thead")).toContainText("반 평균 28.0");
+  const avg = table(page).locator("thead tr.av th");
+  await expect(avg.first()).toHaveText("평균");
+  await expect(avg.nth(4), "평균 줄의 반 칸 = 고른 반").toHaveText(K2);
+  await expect(avg.filter({ hasText: /^136\.0$/ })).toHaveCount(1);
+  await expect(avg.filter({ hasText: /^28\.0$/ }).first()).toBeVisible();
   await shot(page, "02_반고름");
   // 3. 엑셀: 보이는 줄만, 반 칸 · 파일 이름에 반
   const x = await excel(page);
