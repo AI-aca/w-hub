@@ -7,7 +7,7 @@ import { deepStrictEqual, ok, rejects, strictEqual, throws } from "node:assert";
 import postgres from "postgres";
 import { type Sheet, xlsxBytes } from "../../web/src/shared/core/xlsx.ts";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read.ts";
-import { mocksOpt, type PlanFile, readPlan, readRecordSheets, type Row, toExtract } from "../../tools/migrate/class_sheet.ts";
+import { mocksOpt, type PlanFile, readPlan, readRecordSheets, type Row, tnm, toExtract } from "../../tools/migrate/class_sheet.ts";
 import { check, defaultRuleDiff } from "../../tools/migrate/class_check.ts";
 import { EXCEL_RULE, glance, namesOk, placeOf, prepare, shown } from "../../tools/migrate/class_import.ts";
 import job, { BY, namesPlan } from "../../tools/migrate/jobs/class_import.ts";
@@ -456,6 +456,39 @@ T("빈칸만 있는 점수 칸 · 글자 점수 · 없는 날짜 · 이름 파�
   try {
     deepStrictEqual([namesOk(`${dir}/n.json`), namesOk(`${away}/n.json`, dir), namesOk(`${dir}/../n.json`), namesOk(`${dir}/../../n.json`), namesOk(`${whubTmpBase()}/whub-none-here/n.json`)], [true, false, false, false, false]);
   } finally { Deno.removeSync(dir); Deno.removeSync(away); }
+});
+
+T("강사 이름 견주기: T · 직함 · 띄어쓰기를 떼고 찾음 · 비슷한 이름이 있으면 만들지 않고 전부 막음 · 새 줄은 이름 · 과목만", async () => {
+  deepStrictEqual(["가온솔T", "가온솔 선생님", "가온솔 팀장님", " 가 온 솔 부원장", "가온솔(국어)", "가님", "나원장"].map(tnm), ["가온솔", "가온솔", "가온솔", "가온솔", "가온솔국어", "가님", "나원장"]);
+  await seed();
+  const plan = (...staff: string[]): PlanFile => ({ slots: [{ weekday: 6, start: "10:00", end: "11:30", cells: staff.map((s, i) => ({ class: `W${i + 1}`, subject: ["대수", "생명"][i], staff: s })) }] });
+  const names = async () => (await sql`select name, email, center_id, subjects, active, phone, memo from org.staff where workspace_id = 'weiz' and name like any(${["가온솔%", "다온%", "강사가온"]}) order by name`).map((r) => ({ ...r }));
+  const set = async (...ns: [string, boolean][]) => { await sql`delete from org.staff where workspace_id = 'weiz' and name like any(${["%온솔%", "%온슬%", "%온들%", "%온빛%"]})`; for (const [n, a] of ns) await sql`insert into org.staff (workspace_id, name, active) values ('weiz', ${n}, ${a})`; };
+  const W = "강사 목록의 사람과 헷갈리는 선생님", add = { add_staff: true };
+  // 같은 사람: 목록의 이름에 T · 직함이 붙어 있어도 새로 만들지 않는다
+  for (const n of ["가온솔T", "가온솔 팀장", "가온솔 선생님"]) {
+    await set([n, true]);
+    const p = await look(null, plan("가온솔", "다온빛T"), add);
+    deepStrictEqual([p.blocked, p.match["강사"]], [{}, { 찾음: 1, "목록에 없음": 1, 여럿: 0, 모두: 2, "새로 만듦": 1, "목록의 사람과 헷갈림": 0 }], n);
+  }
+  // 헷갈림: 한 이름이 다른 이름에 들어 있음 · 한 글자만 다름 · 그만둔 줄 · 같은 이름 여럿 → 전부 막음(add_staff 가 아니면 만들지 않으므로 막지 않음)
+  for (const [why, ns] of [["들어 있음", [["온솔", true]]], ["성이 붙음", [["국어 가온솔", true]]], ["한 글자 다름", [["가온슬", true]]], ["그만둔 줄", [["가온솔", false]]], ["여럿", [["가온솔T", true], ["가온솔 강사", true]]]] as [string, [string, boolean][]][]) {
+    await set(...ns);
+    const p = await look(null, plan("가온솔", "다온빛"), add), before = await names();
+    deepStrictEqual([p.blocked[W], p.match["강사"]["목록의 사람과 헷갈림"], p.match["강사"]["새로 만듦"]], [1, 1, 1], why);
+    ok(!JSON.stringify(p).match(/가온|다온/), "결과 글에 이름이 없음");
+    await rejects(go(null, plan("가온솔", "다온빛"), add), /헷갈리는 선생님/, why);
+    deepStrictEqual([await names(), await n("slots", `term_id = ${tb}`)], [before, 0], "아무것도 넣지 않음");
+    strictEqual((await look(null, plan("가온솔", "다온빛"))).blocked[W], undefined);
+  }
+  // 다른 사람: 두 글자 이상 다르면 새로 만든다. 새 줄은 이름 · 과목만(센터 · 계정 · 전화 없음)
+  await set(["가온들메", true]);
+  const r = await go(null, plan("가온솔", "다온빛 선생님"), add);
+  deepStrictEqual([r.match["강사"]["새로 만듦"], r.made.staff.length, r.match["강사 없이 넣는 칸"]], [2, 2, 0]);
+  deepStrictEqual((await names()).filter((x) => x.name !== "강사가온" && x.name !== "가온들메"), [["가온솔", "대수"], ["다온빛", "생명과학"]].map(([name, s]) => ({ name, email: null, center_id: null, subjects: [s], active: true, phone: "", memo: "" })));
+  ok(nothing(await go(null, plan("가온솔", "다온빛 선생님"), add)));
+  strictEqual((await names()).length, 3, "다시 돌려도 더 만들지 않음");
+  await set();
 });
 
 T("강사 줄 만들기(옵션, 계정에는 잇지 않음) · 되돌리기: 사람이 고친 것은 남김 · 실서버 막기", async () => {
