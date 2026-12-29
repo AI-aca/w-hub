@@ -18,6 +18,7 @@ import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { buildWorld, type World } from "./class_world.ts";
+import { fill0052 } from "./fill_0052.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
@@ -106,6 +107,10 @@ Deno.test({ name: "준비: 가상 자료(과정 2 · 반 8 · 학생 160 · 회�
   const emails = Array.from({ length: 6 }, (_, i) => `gold_t${i + 1}@test.kr`);
   for (const e of emails) await login(e);
   w = await buildWorld(sql, emails);
+  // 옛 꼴로 넣은 회차 · 빼기를 실제 DB 에서처럼 0052 이 옮긴다 — 아래 기준값은 옮기기 전 코드로 만든 것이라, 통과하면 옮긴 뒤에도 평가 · 석차 · 관리 대상 · 리포트가 한 줄도 달라지지 않은 것
+  await fill0052(sql);
+  const [mv] = await sql`select (select count(*)::int from class.course_mocks where included) as on, (select count(*)::int from class.term_mocks) as was, (select count(*)::int from class.course_mock_skips) as skips, (select count(*)::int from class.mock_skips) as skips0`;
+  eq([mv.on, mv.skips, mv.on > 0, mv.skips > 0], [mv.was, mv.skips0, true, true], "모두 옮김");
   for (const [i, e] of emails.entries()) {
     eq((await call({ action: "userSave", token: T.owner, email: e, status: "approved", memberships: [
       { workspace_id: "weiz", area: "scores_weekly", role: "editor" }, { workspace_id: "weiz", area: "class", role: "editor" }] })).status, 200);
@@ -124,7 +129,7 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
   const [tP, tQ] = w.terms, [cP, cQ] = w.courses;
   const out: [string, string, string, J, ((j: J) => unknown)?][] = [
     // 반 줄에 정원 cap · 석차 묶음 rank_grp 를 더함(0040·실전특강 반편성) — 옛 칸만 비교
-    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, ...x }: J) => x) })], // 강사 직함(0044, 항목 175)은 더한 칸
+    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, courses: j.courses.map(({ school_year: _y, ...c }: J) => c), classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, ...x }: J) => x) })], // 강사 직함(0044, 항목 175)은 더한 칸
     ["classTerm P", "owner", "classTerm", { term_id: tP }, noSame(cP)],
     ["classTerm Q", "owner", "classTerm", { term_id: tQ }, noSame(cQ)],
     ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],

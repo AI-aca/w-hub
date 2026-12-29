@@ -198,16 +198,16 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await expect(page.locator("table.tt tbody tr").first()).toContainText("대수");
   done("6. 요일 틀(시간대 둘 · 칸 넷)", "남음");
 
-  // 7. 학기 모의고사 잇기: [실전특강 설정] → [평가·경보 기준] → 이을 모의고사 → [학기에 잇기]. 시험 날은 모의고사의 시행일 하나만 쓰고 여기서는 보기만(12-25 — 시행일은 준비에서 넣음: 2주차 토요일)
+  // 7. 평가에 넣는 모의고사: [실전특강 설정] → [평가·경보 기준]. 시험 날은 모의고사의 시행일 하나만 쓰고 여기서는 보기만(12-25 — 시행일은 준비에서 넣음: 2주차 토요일)
   await press(side(page, "실전특강 설정"));
   await press(page.getByRole("tab", { name: "평가·경보 기준" }).or(page.getByRole("link", { name: "평가·경보 기준", exact: true })).first());
-  const mk = page.getByLabel("평가에 넣을 모의고사");
-  await pick(mk, (await mk.locator("option", { hasText: "가상 걷기 모의" }).getAttribute("value"))!);
-  await expect(page.getByTestId("tm-date")).toContainText("2026-11-14");
-  await press(page.getByRole("button", { name: "평가에 넣기" }));
-  if (await okIfAsked(page, "평가에 넣기", "넣기")) clicks++; // 응시가 있는 모의고사를 이으면 묻는다(12-23)
-  await expect(page.getByRole("table", { name: "이 학기 평가에 넣는 모의고사 표" })).toContainText("1회", LOAD);
-  done("7. 학기 모의고사 잇기", "-");
+  // 과정의 학년도를 정하면 그 학년도 시험이 저절로 들어가므로 여기서는 보기만 한다
+  await call(request, "setupCell", { kind: "course", id: S.course, field: "school_year", value: 2026, from: null });
+  await page.reload();
+  const tm = page.getByRole("table", { name: "평가에 넣는 모의고사 표" }).locator("tbody tr").filter({ hasText: "가상 걷기 모의" });
+  await expect(tm).toContainText("2026-11-14", LOAD);
+  await expect(tm.getByLabel("2026학년도 1회 평가 · 리포트에 넣기")).toBeChecked();
+  done("7. 평가에 넣는 모의고사 확인", "-");
 
   // 8. 주차 한꺼번에 만들기: [시간표] → [주차 한꺼번에 만들기] 한 번, 몇 주 = 3(1주차 11-07 · 2주차 11-14 · 3주차 11-21) → 날짜별 회차
   await press(side(page, "시간표"));

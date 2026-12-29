@@ -113,7 +113,7 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   // 커트라인은 모의고사 설정에서 넣고 실전특강은 읽기만(짜임 글 3절 · 4-2). 실전특강 설정에는 커트라인 입력 칸이 없다
   await ownerAt(page, "rules");
   await expect(page.getByRole("heading", { name: "실전특강 설정" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "이 학기 평가에 넣는 모의고사 표" }).locator("tbody tr")).toHaveCount(6);
+  await expect(page.getByRole("table", { name: "평가에 넣는 모의고사 표" }).locator("tbody tr")).toHaveCount(6);
   await expect(page.getByLabel(/커트라인$/)).toHaveCount(0);
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
   await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();

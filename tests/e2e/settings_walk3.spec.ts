@@ -182,10 +182,10 @@ test("평가·경보 기준 › 리포트 기간: 칸 · 고치기 · 빈 이름
       } else note("리포트 기간 이름 바꿔 저장", "가상 1기", `확인 창 없음 · ${await seen(page)}`);
     }
   } else note("리포트에 넣는 모의고사 고치기", "-", "고치기 단추 없음(기간 없음 또는 권한)");
-  const un = page.getByRole("button", { name: "평가에서 빼기", exact: true }).first();
+  const un = page.getByLabel(/평가 · 리포트에 넣기$/).first();
   if (await un.isVisible().catch(() => false)) {
     await un.click();
-    const q = page.getByRole("dialog", { name: "이 학기 평가에서 뺄까요?" });
+    const q = page.getByRole("dialog", { name: "평가 · 리포트에서 뺄까요?" });
     await expect(q).toBeVisible();
     note("학기에서 풀기", "첫 회", `확인 창: ${(await q.innerText()).replace(/\s+/g, " ").slice(0, 240)}`);
     await page.waitForTimeout(500); await shot(page, "04c_학기에서풀기_확인창");
