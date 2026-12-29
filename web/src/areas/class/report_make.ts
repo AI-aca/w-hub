@@ -47,7 +47,9 @@ export const setsErr = (app: App): TemplateResult | null => (L.err ? failHere(L.
 export const setAt = (app: App, no: number): RSet | undefined => setsOf(app)?.sets.find((s) => s.term_id === S.termId && s.no === no);
 
 /** 넣은 모의고사 글: '1회 · 2회'(과정 학년도가 아니면 학년도도) */
-const mocksText = (d: SetsResp, ids: number[]): string => d.mocks.filter((m) => ids.includes(m.id)).map((m) => `${m.year !== d.year ? `${m.year}학년도 ` : ""}${m.round}회`).join(" · ") || "없음";
+const mocksText = (d: SetsResp, ids: number[]): string => d.mocks.filter((m) => ids.includes(m.id)).map((m, i, L) => `${m.year !== (i ? L[i - 1].year : d.year) ? `${m.year}학년도 ` : ""}${m.round}회`).join(" · ") || "없음";
+/** 목록의 범위 글: 여러 학기의 리포트가 섞여 보이므로 한 학기 안의 범위에도 학기 이름을 붙인다 */
+const listRange = (s: RSet): string => s.mocks_only || s.from_term_id !== s.term_id ? rangeText(s) : `${s.term} ${s.label}`;
 export const rangeText = (s: Pick<RSet, "mocks_only" | "label">): string => (s.mocks_only ? "모의고사만" : s.label);
 const whoText = (d: SetsResp, s: RSet): string => s.target === "all" ? "전체" : s.target === "class" ? s.class_ids.map((id) => d.classes.find((c) => c.id === id)?.name ?? "").filter(Boolean).join(" · ")
   : `${s.who.slice(0, 3).join(" · ")}${s.who.length > 3 ? ` 외 ${s.who.length - 3}명` : ""}`;
@@ -62,7 +64,7 @@ export function reportListMain(app: App): TemplateResult {
     : !d.sets.length && !d.old.length ? html`<div class="card"><div class="empty" data-testid="rp-none"><b>아직 만든 리포트가 없습니다.</b>
       <p>${ad ? "[리포트 만들기]에서 어느 주부터 어느 주까지의 기록으로 낼지, 어느 모의고사를 넣을지, 누구 것을 만들지 고릅니다. 만들어도 학부모에게 나가는 것은 없습니다." : "리포트는 관리 권한이 있는 선생님이 만듭니다. 필요하면 실전특강 관리 선생님께 요청하세요."}</p></div></div>`
     : html`<div class="card"><div class="tbox"><table class="t" aria-label="만든 리포트 목록"><thead><tr><th>리포트 이름</th><th>수업 기록 범위</th><th>넣은 ${EV}</th><th>누구 것</th><th>학생</th><th>만든 날</th><th>만든 사람</th>${ad ? html`<th>관리</th>` : nothing}</tr></thead>
-      <tbody>${d.sets.map((s) => html`<tr><td>${s.classes.length ? html`<a class="lnk" href=${openOf(app, s)}>${s.name}</a>` : s.name}</td><td>${rangeText(s)}</td><td>${mocksText(d, s.mock_ids)}</td><td>${whoText(d, s)}</td><td>${s.n}명</td>
+      <tbody>${d.sets.map((s) => html`<tr><td>${s.classes.length ? html`<a class="lnk" href=${openOf(app, s)}>${s.name}</a>` : s.name}</td><td>${listRange(s)}</td><td>${mocksText(d, s.mock_ids)}</td><td>${whoText(d, s)}</td><td>${s.n}명</td>
         <td class="nw">${nw(dlabel(s.made_on))}</td><td>${s.by_name || "-"}</td>${ad ? more(s) : nothing}</tr>`)}
       ${d.old.map((o) => html`<tr><td><a class="lnk" href=${href(app.ws, "class", String(S.termId), "report", String(d.classes[0].id), o.no ? String(o.no) : "nov")}>${o.name}</a></td><td>${o.no ? "전에 정한 묶음" : "모의고사만"}</td><td>${mocksText(d, o.mock_ids)}</td><td>전체</td><td>-</td><td>-</td><td>-</td>${ad ? html`<td>-</td>` : nothing}</tr>`)}</tbody></table></div></div>`)}</div>`;
 }
