@@ -6,21 +6,20 @@ import { namePinned } from "./pin_name";
 
 const expect = baseExpect.configure({ timeout: 20_000 }); // 첫 불러오기가 느린 컴퓨터
 const S: J = {};
-const YEAR = 2031;
 // 만점 100 · 환산 비율 1 이라 환산 총점 = 수학 + 과학. 학생마다 [수학, 과학]
 const EX: { cuts: [string, number, number][]; v: [number, number][] }[] = [
   { cuts: [["가상 가컷", 50, 50], ["가상 앞컷", 10, 10]], v: [[60, 40], [80, 80], [50, 50]] },
   { cuts: [["가상 가컷", 60, 60], ["가상 뒤컷", 20, 20]], v: [[70, 50], [70, 70], [40, 40]] },
 ];
 
-async function exam(rq: APIRequestContext, owner: string, round: number): Promise<number> {
+async function exam(rq: APIRequestContext, owner: string, round: number, YEAR = 2031, sciToo = true): Promise<number> {
   const id = (await call(rq, owner, "mockCreate", { school_year: YEAR, round, title: `가상 모의고사 ${round}` }, S.wsA)).id;
   let g = await call(rq, owner, "mockGet", { id }, S.wsA);
   const { cuts, v } = EX[round - 1], one = (area: string) => [{ id: null, no: "1", area, max: 100 }];
   g = await call(rq, owner, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: YEAR, round, title: g.exam.title, date: "", conv: { math: "1", sci: "1" }, memo: "",
-    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: one("대수"), sci: one("물리") }, cutoffs: cuts.map(([name, math, sci]) => ({ name, math, sci, grp: null })) }, S.wsA);
+    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: one("대수"), sci: sciToo ? one("물리") : [] }, cutoffs: cuts.map(([name, math, sci]) => ({ name, math, sci, grp: null })) }, S.wsA);
   g = await call(rq, owner, "mockTakerAdd", { id, student_ids: S.who }, S.wsA);
-  const cells = (g.takers as J[]).flatMap((t) => (["math", "sci"] as const).map((s, i) => ({ attempt_id: t.id, item_id: g.items[s][0].id, value: v[S.who.indexOf(t.student_id)][i], from: null })));
+  const cells = (g.takers as J[]).flatMap((t) => (["math", "sci"] as const).slice(0, sciToo ? 2 : 1).map((s, i) => ({ attempt_id: t.id, item_id: g.items[s][0].id, value: v[S.who.indexOf(t.student_id)][i], from: null })));
   await call(rq, owner, "mockPaste", { id, cells }, S.wsA);
   return id;
 }
@@ -29,7 +28,7 @@ test.beforeAll(async ({ request }) => {
   test.setTimeout(240_000);
   resetDb();
   const { owner, me } = await seedBase(request);
-  Object.assign(S, await seedNormal(request, owner, me));
+  Object.assign(S, await seedNormal(request, owner, me), { owner });
   S.who = [S.ids[0], S.ids[1], S.ids[3]]; // 앞 둘은 첫 반, 셋째는 둘째 반
   S.e1 = await exam(request, owner, 1);
   S.e2 = await exam(request, owner, 2);
@@ -96,4 +95,20 @@ test("두 시험 합산 · 비교 › 반 고르기: 줄 · 응시 수 · 평균
   await expect(tb.locator("tbody tr")).toHaveCount(3);
   await expect(card("두 시험 응시")).toHaveText("3명");
   await namePinned(page, page.locator(".gridwrap", { has: tb }), "두 시험 합산 · 비교", [1707, 1280], "mock_pair_cut/이름칸_pair");
+});
+
+test("두 시험 합산 · 비교: 한 시험이 과학을 보지 않으면 그 시험의 과학 만점 · 평균은 '-'", async ({ page, request }) => {
+  test.setTimeout(150_000);
+  await exam(request, S.owner, 1, 2032, false);
+  const id = await exam(request, S.owner, 2, 2032);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, OWNER.email, OWNER.email);
+  await page.goto(`/#/${S.wsA}/mock/${id}/total?w=sum`);
+  const row = async (t: string) => (await page.getByTestId(t).locator("th").allInnerTexts()).map((x) => x.trim());
+  await expect(page.getByTestId("pair-avg")).toBeVisible();
+  await page.screenshot({ path: "test-results/shots/mock_pair_nosci_1707.png" });
+  expect((await row("pair-max")).slice(4, 11)).toEqual(["100", "-", "100", "100", "100", "200", "300"]);
+  expect((await row("pair-avg")).slice(3, 6)).toEqual(["63.3", "-", "63.3"]);
 });
