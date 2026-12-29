@@ -70,10 +70,10 @@ test("22 날짜별 회차에서 주차 이름을 고침(같이 바꾸기): 빈 �
   await expect(page.locator(".toast").last()).toContainText("저장했습니다");
   await page.goto(`/#/${S.wsA}/class/${S.term}/math`);
   await page.reload();
-  await expect(page.getByRole("button", { name: "3주 특별 고치기", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "3주 특별 이름 바꾸기 · 삭제", exact: true })).toBeVisible();
   await shot(page, "22_진도");
   await expect(page.getByRole("button", { name: "3주 이름 바꾸기 · 삭제", exact: true })).toHaveCount(0);
-  await expect(page.locator("tr", { has: page.getByRole("button", { name: "3주 특별 고치기", exact: true }) }).getByLabel(/가1반/).first()).toHaveValue("가상 진도 글");
+  await expect(page.locator("tr", { has: page.getByRole("button", { name: "3주 특별 이름 바꾸기 · 삭제", exact: true }) }).getByLabel(/가1반/).first()).toHaveValue("가상 진도 글");
   await page.goto(`/#/${S.wsA}/class/${S.term}/week`);
   const opts = page.locator(".head .cond").getByLabel("주", { exact: true }).locator("option");
   await expect(opts.filter({ hasText: "3주" }).first()).toBeAttached();
@@ -89,7 +89,7 @@ test("22 날짜별 회차에서 주차 이름을 고침(같이 바꾸기): 빈 �
   await page.goto(`/#/${S.wsA}/class/${S.term}/math`);
   await page.reload();
   await expect(page.getByRole("button", { name: "3주 이름 바꾸기 · 삭제", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "3주 특별 고치기", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "3주 특별 이름 바꾸기 · 삭제", exact: true })).toHaveCount(0);
   await expect(page.locator("tr", { has: page.getByRole("button", { name: "3주 이름 바꾸기 · 삭제", exact: true }) }).getByLabel(/가1반/).first()).toHaveValue("가상 진도 글");
   await shot(page, "22_되돌린뒤_진도");
   const left = (await c(page, "classTerm", { term_id: S.term })).weeks.filter((x: J) => x.label.startsWith("3주")).map((x: J) => [x.label, x.category]).sort();
