@@ -147,18 +147,18 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   const cid = (await call(request, "classMeta")).classes.filter((x: J) => x.course_id === S.course).map((x: J) => x.id);
   const kpi = (i: number) => page.locator(`.kpi[data-cls="${cid[i]}"]`);
   await expect(kpi(0).locator("[data-promo=up]")).toHaveCount(0);
-  await expect(kpi(0).locator("[data-promo=down]")).toHaveText(["↓ 유급 가상특강삼 총점 60", "↓ 유급 가상특강이 총점 70"]);
+  await expect(kpi(0).locator("[data-promo=down]")).toHaveText(["가상특강삼 합계 60", "가상특강이 합계 70"]);
   await expect(kpi(1).locator("[data-promo=down]")).toHaveCount(0);
-  await expect(kpi(1).locator("[data-promo=up]")).toHaveText(["↑ 승급 가상특강사 총점 84", "↑ 승급 가상특강오 총점 45"]);
+  await expect(kpi(1).locator("[data-promo=up]")).toHaveText(["가상특강사 합계 84", "가상특강오 합계 45"]);
   await shot(page, "04_반편성_후보", true);
   done("4. 반편성(반 · 점수 18칸 · 지난 반 · 담임)", "남음(반 · 점수 · 합 · 지난 반)", "승급/유급 후보 = 손 계산");
 
   // 5. 담임 돌려 맡기: [담임] 탭 → [담임 돌려 맡기] → 선생님 둘 맡기 → [미리보기] → [적용] → 덮어쓰기 확인
-  await press(page.getByRole("tab", { name: "학생별 담임" }));
-  await press(page.getByRole("button", { name: "담임 돌려 맡기" }));
+  await press(page.getByRole("tab", { name: "담임", exact: true }));
+  await press(page.getByRole("button", { name: "담임 차례로 나눠 주기" }));
   for (const t of [T1, T2]) { const c = dlg(page).getByLabel(`${t} 맡기`); if (!(await c.isChecked())) { clicks++; await c.check(); } }
   await press(dlg(page).getByRole("button", { name: "미리 보기" }));
-  const pv = dlg(page).getByRole("table", { name: "돌려 맡기 미리 보기" });
+  const pv = dlg(page).getByRole("table", { name: "나눠 주기 미리 보기" });
   await expect(pv.locator("tbody tr")).toHaveCount(6);
   const preview = await pv.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent?.trim()).join(" | ")));
   writeFileSync(`${OUT}/homeroom_preview.json`, JSON.stringify(preview, null, 1));
@@ -170,7 +170,7 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   const homes = (await call(request, "rosterList", { course_id: S.course })).rows.map((r: J) => r.homeroom_staff_id);
   expect(homes.filter(Boolean)).toHaveLength(6);
   await page.reload();
-  await expect(page.getByRole("group", { name: "선생님 고르기" })).toContainText("6", LOAD);
+  await expect(page.getByLabel("담임 고르기", { exact: true })).toContainText("6", LOAD);
   await shot(page, "06_담임_적용뒤");
   done("5. 담임 돌려 맡기 → 미리보기 → 적용", "남음(6명 모두 담임)", `미리보기 ${preview.length}줄`);
 

@@ -73,11 +73,11 @@ async function start(page: Page) {
 async function roster(page: Page) {
   await page.goto(`/#/weiz/class/${S.term}/roster`);
   await idle(page);
-  await expect(page.getByRole("button", { name: `반 · 휴회: ${JEONG}` })).toBeVisible();
+  await expect(page.getByRole("button", { name: `반 옮기기·쉬기: ${JEONG}` })).toBeVisible();
 }
 /** 명단 줄의 [반 · 휴회] → 창 → [휴회 · 복귀] 탭 */
 async function pauseTab(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: `반 · 휴회: ${JEONG}` }).click();
+  await page.getByRole("button", { name: `반 옮기기·쉬기: ${JEONG}` }).click();
   const d = dlg(page);
   await expect(d.getByTestId("move-now")).toBeVisible();
   await d.getByRole("tab", { name: "휴회 · 복귀" }).click();
@@ -244,7 +244,7 @@ test("휴회 중(복귀 날 비움) → 명단에 남고 칩 '휴회' → 학생
   await expect(d.getByTestId("pause-back")).toBeVisible();
   await d.locator(".df").getByRole("button", { name: "닫기" }).click();
   // 명단: 휴회 학생도 줄에 남고 상태 칩 = 휴회
-  const row = page.locator("tr").filter({ has: page.getByRole("button", { name: `반 · 휴회: ${JEONG}` }) });
+  const row = page.locator("tr").filter({ has: page.getByRole("button", { name: `반 옮기기·쉬기: ${JEONG}` }) });
   await expect(row.locator(".chip[data-st]")).toHaveText("휴회");
   await shot(page, "4휴회중_명단");
   // 학생 한 명 › [실전특강] 탭: 칩 휴회 · [반 · 휴회] → 같은 창 → 복귀 날 4-08 [복귀]
@@ -252,7 +252,7 @@ test("휴회 중(복귀 날 비움) → 명단에 남고 칩 '휴회' → 학생
   await idle(page);
   const card = page.getByTestId("stu-course").filter({ hasText: COURSE });
   await expect(card.locator(".chip.warn")).toHaveText("휴회");
-  await card.getByRole("button", { name: "반 · 휴회" }).click();
+  await card.getByRole("button", { name: "반 옮기기·쉬기" }).click();
   const d2 = dlg(page);
   await d2.getByRole("tab", { name: "휴회 · 복귀" }).click();
   await d2.getByTestId("pause-back").getByLabel("복귀 날").fill("2026-04-08");
@@ -290,7 +290,7 @@ test("반 옮기기: 명단 반 고르기 → 같은 창(고른 반 · 오늘 ·
   await idle(page);
   const card = page.getByTestId("stu-course").filter({ hasText: COURSE });
   await expect(card).toContainText(`반: ${CLS[1]}`);
-  await card.getByRole("button", { name: "반 · 휴회" }).click();
+  await card.getByRole("button", { name: "반 옮기기·쉬기" }).click();
   const d2 = dlg(page);
   await expect(d2.getByTestId("move-now-class")).toHaveText(CLS[1]);
   await d2.locator("summary").click();

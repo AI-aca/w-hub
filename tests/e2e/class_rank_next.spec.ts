@@ -46,7 +46,7 @@ const plus = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 864e
 const dlg = (page: Page) => page.locator("dialog[open]").last();
 const NAMES = ["가상학생가", "가상학생나", "가상학생다", "가상학생라", "가상학생마", "가상학생바"];
 const row = (page: Page, i: number) => page.locator(`table[aria-label="새 학기 반 나누기 명단"] tr[data-sid="${S.ids[i]}"]`);
-const pick = (page: Page, i: number) => row(page, i).getByLabel(`${NAMES[i]} 배정 반`);
+const pick = (page: Page, i: number) => row(page, i).getByLabel(`${NAMES[i]} 새 학기 반`);
 const box = (page: Page, name: string) => page.locator("[data-next-cls]").filter({ has: page.locator("b", { hasText: name }) });
 const plans = async (rq: APIRequestContext, next: number): Promise<J[]> => (await call(rq, "classBoard", { term_id: S.t1, view: "next", next_term_id: next })).rows;
 
@@ -118,32 +118,32 @@ test("석차 묶음이 없으면 반마다 · 설정에서 석차 묶음과 정�
 
 test("새 학기 반 나누기: 고르기 · 끌어 놓기 · 정원 넘침 빨강 · 저장 · 시작일 전에는 적용 잠금 · 고친 채 옮기면 물음", async ({ page, request }) => {
   await enter(page, "owner@test.kr", "원장", `class/${S.t1}/roster`);
-  await page.getByRole("tab", { name: "새 학기 반 나누기" }).click();
+  await page.getByRole("tab", { name: "새 학기 반" }).click();
   await expect(row(page, 0)).toBeVisible(LOAD);
   await expect(page.getByLabel("다음 학기", { exact: true })).toHaveValue(String(S.t2)); // 같은 과정의 다음 학기가 기본
   // 석차 묶음이 둘(가묶음 · 가3반)이라 묶음 차례로 모이고 묶음 칸이 보인다
   expect(await page.locator('table[aria-label="새 학기 반 나누기 명단"] tbody tr').evaluateAll((trs) => trs.map((tr) => [...(tr as HTMLTableRowElement).cells].slice(0, 2).map((c) => c.textContent!.trim()))))
     .toEqual([["가묶음", "1"], ["가묶음", "1"], ["가묶음", "3"], ["가묶음", "4"], ["가3반", "1"], ["가3반", "2"]]);
   const btns = await page.locator(".head .hrow button").allTextContents();
-  expect(btns.map((t) => t.trim()).filter((t) => /^(저장|적용하기)$/.test(t))).toEqual(["저장", "적용하기"]);
-  await expect(page.getByTestId("next-how")).toHaveText("저장 = 예정만 적음 · 적용하기 = 다음 학기 시작일부터 등록");
+  expect(btns.map((t) => t.trim()).filter((t) => /^(임시 저장|새 학기에 넣기)$/.test(t))).toEqual(["임시 저장", "새 학기에 넣기"]);
+  await expect(page.getByTestId("next-how")).toHaveText("임시 저장한 반은 [새 학기에 넣기]를 눌러야 다음 학기 명단에 들어갑니다(다음 학기 시작일부터)");
   await shot(page, 4, "새학기_처음");
   await pick(page, 1).selectOption({ label: "가1반" });
   await row(page, 2).locator("td").first().dragTo(box(page, "가1반"));
   await expect(pick(page, 2)).toHaveValue(String(S.k1));
   await expect(box(page, "가1반")).toHaveAttribute("data-over", "1");
   await expect(box(page, "가1반")).toContainText("2명 / 정원 1 · 1명 넘음");
-  await row(page, 5).getByLabel(`${NAMES[5]} 휴회로 시작`).check();
-  await expect(page.getByRole("button", { name: "적용하기" })).toBeDisabled();
+  await row(page, 5).getByLabel(`${NAMES[5]} 쉬면서 시작`).check();
+  await expect(page.getByRole("button", { name: "새 학기에 넣기" })).toBeDisabled();
   await shot(page, 5, "새학기_정원넘침_저장전");
   await page.getByRole("tab", { name: "지금 반" }).click(); // 고친 채 옮기기 → 물음 → 머무르기
   await expect(dlg(page)).toContainText("저장하지 않은 새 학기 반 배정");
   await dlg(page).getByRole("button", { name: "머무르기" }).click();
-  await page.getByRole("button", { name: "저장 (3명)" }).click();
-  await expect(page.getByRole("button", { name: "저장", exact: true })).toBeDisabled(LOAD);
+  await page.getByRole("button", { name: "임시 저장 (3명)" }).click();
+  await expect(page.getByRole("button", { name: "임시 저장", exact: true })).toBeDisabled(LOAD);
   const by = new Map((await plans(request, S.t2)).map((r) => [r.student.id, [r.next_class, r.next_paused]]));
   expect(S.ids.map((id: string) => by.get(id))).toEqual([[null, false], [S.k1, false], [S.k1, false], [null, false], [null, false], [null, true]]);
-  await page.getByRole("button", { name: "적용하기" }).click();
+  await page.getByRole("button", { name: "새 학기에 넣기" }).click();
   await expect(dlg(page).getByTestId("next-wait")).toContainText(plus(30));
   await expect(dlg(page).getByRole("button", { name: "적용", exact: true })).toBeDisabled();
   await shot(page, 6, "적용창_시작일전");
@@ -154,14 +154,14 @@ test("다른 분이 먼저 저장하면 내 고침은 남고 누구인지 알림
   await pick(page, 3).selectOption({ label: "가2반" }, LOAD);
   const b = await call(request, "classBoard", { term_id: S.t1, view: "next", next_term_id: S.t2 });
   await call(request, "nextPlace", { term_id: S.t1, next_term_id: S.t2, from: b.from, rows: [{ student_id: S.ids[3], class_id: S.k3 }, { student_id: S.ids[4], class_id: S.k3 }] });
-  await page.getByRole("button", { name: "저장 (1명)" }).click();
+  await page.getByRole("button", { name: "임시 저장 (1명)" }).click();
   await expect(page.getByTestId("next-late")).toContainText(`${NAMES[3]}(다른 분: 가3반)`, LOAD);
   await expect(pick(page, 3)).toHaveValue(String(S.k2));
   await expect(pick(page, 4)).toHaveValue(String(S.k3));
   await shot(page, 7, "다른분이_먼저저장");
-  await page.getByRole("button", { name: "저장 (1명)" }).click();
+  await page.getByRole("button", { name: "임시 저장 (1명)" }).click();
   await expect(page.getByTestId("next-late")).toHaveCount(0, LOAD);
-  await expect(page.getByRole("button", { name: "저장", exact: true })).toBeDisabled(LOAD);
+  await expect(page.getByRole("button", { name: "임시 저장", exact: true })).toBeDisabled(LOAD);
   const by = new Map((await plans(request, S.t2)).map((r) => [r.student.id, r.next_class]));
   expect([by.get(S.ids[3]), by.get(S.ids[4])]).toEqual([S.k2, S.k3]);
 });
@@ -170,16 +170,16 @@ test("다른 과정의 이미 시작한 학기: 적용하면 수강 등록이 �
   await enter(page, "owner@test.kr", "원장", `class/${S.t1}/roster/next/${S.t2}`);
   await page.getByLabel("다음 학기", { exact: true }).selectOption({ label: "가상 심화과정 · 가상 심화학기" }, LOAD);
   await pick(page, 1).selectOption({ label: "심화1반" }, LOAD);
-  await page.getByRole("button", { name: "저장 (1명)" }).click();
-  await expect(page.getByRole("button", { name: "저장", exact: true })).toBeDisabled(LOAD);
-  await page.getByRole("button", { name: "적용하기" }).click();
+  await page.getByRole("button", { name: "임시 저장 (1명)" }).click();
+  await expect(page.getByRole("button", { name: "임시 저장", exact: true })).toBeDisabled(LOAD);
+  await page.getByRole("button", { name: "새 학기에 넣기" }).click();
   await expect(dlg(page).getByTestId("next-sum")).toContainText("새로 등록 1명", LOAD);
   await shot(page, 8, "적용창_바뀌는학생");
   await dlg(page).getByRole("button", { name: "적용", exact: true }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   const rows = (await call(request, "rosterList", { course_id: S.c2 })).rows;
   expect(rows.map((r: J) => [r.student_id, r.class_id, r.status])).toEqual([[S.ids[1], S.kx, "active"]]);
-  await page.getByRole("button", { name: "적용하기" }).click();
+  await page.getByRole("button", { name: "새 학기에 넣기" }).click();
   await expect(dlg(page)).toContainText("바뀌는 학생이 없습니다", LOAD);
 });
 
@@ -187,13 +187,13 @@ test("권한: 수업 입력 · 성적 열람은 보기만 · 성적 열람이 �
   const a = await browser.newPage();
   await enter(a, "rn1@test.kr", "가상보기샘", `class/${S.t1}/roster/next/${S.t2}`);
   await expect(pick(a, 0)).toBeDisabled(LOAD);
-  await expect(a.getByRole("button", { name: "적용하기" })).toHaveCount(0);
+  await expect(a.getByRole("button", { name: "새 학기에 넣기" })).toHaveCount(0);
   await expect(a.locator("main")).toContainText("보기 전용입니다");
   await a.close();
   const b = await browser.newPage();
   await enter(b, "rn2@test.kr", "가상수업샘", `class/${S.t1}/roster`);
   await expect(b.locator('[aria-label="학생·반편성 표"]')).toBeVisible(LOAD);
-  await expect(b.getByRole("tab", { name: "새 학기 반 나누기" })).toHaveCount(0);
+  await expect(b.getByRole("tab", { name: "새 학기 반" })).toHaveCount(0);
   await b.goto(`/#/weiz/class/${S.t1}/roster/next`);
   await expect(b.getByTestId("denied")).toBeVisible(LOAD);
   await b.close();
@@ -202,7 +202,7 @@ test("권한: 수업 입력 · 성적 열람은 보기만 · 성적 열람이 �
 test("뒤에 시작하는 학기가 없으면 아무것도 고르지 않고 적용은 꺼짐 · 지난 학기를 직접 골라도 저장 · 적용 못 함 · 있으면 전처럼", async ({ page, request }) => {
   // 가장 늦게 시작하는 '가상 다음학기'에서 보면 나머지는 모두 앞 학기다
   await enter(page, "owner@test.kr", "원장", `class/${S.t2}/roster/next`);
-  const sel = page.getByLabel("다음 학기", { exact: true }), apply = page.getByRole("button", { name: "적용하기" });
+  const sel = page.getByLabel("다음 학기", { exact: true }), apply = page.getByRole("button", { name: "새 학기에 넣기" });
   await expect(page.getByTestId("next-none")).toContainText("다음 학기를 먼저 만드세요", LOAD);
   await expect(sel.locator("option:checked")).toHaveText("고르지 않음");
   await expect(apply).toBeDisabled();
@@ -210,7 +210,7 @@ test("뒤에 시작하는 학기가 없으면 아무것도 고르지 않고 적�
   await sel.selectOption(String(S.t1));
   await expect(page.getByTestId("next-past")).toContainText(plus(-40), LOAD);
   await expect(apply).toBeDisabled();
-  await expect(page.getByRole("button", { name: /^저장/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^임시 저장/ })).toHaveCount(0);
   await expect(pick(page, 0)).toBeDisabled();
   await shot(page, 11, "지난학기_직접_고름");
   await page.goBack();

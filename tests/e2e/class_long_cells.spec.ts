@@ -171,7 +171,7 @@ test("설정: 과목 이름 30자와 그림 글자 4자 · 반 약어 10자와 �
 
 test("반 · 휴회 창: 휴회 메모 · 고칠 휴회 메모 300자 — 한 칸을 넘겨도 다른 저장은 막지 않음", async ({ page }) => {
   await open(page, "roster");
-  await page.getByRole("button", { name: `반 · 휴회: ${NAME}` }).click(long);
+  await page.getByRole("button", { name: `반 옮기기·쉬기: ${NAME}` }).click(long);
   const d = dlg(page, "반 옮기기 · 휴회");
   await d.getByRole("tab", { name: "휴회 · 복귀" }).click();
   await d.getByLabel("휴회 시작 날").fill("2026-03-25");
