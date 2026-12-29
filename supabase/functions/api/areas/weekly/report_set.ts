@@ -1,7 +1,7 @@
 // 학생 리포트 만들기(원장님 12-29 "어디부터 어디까지의 기록으로 나갈지와 모의고사 반영될 내용을 선택" · "학생별, 반별, 전체를 만들수 있게", 0052 class.report_sets).
 // 목록 · 만들기 · 범위 고치기 · 삭제와 그 리포트의 자료(setData — reportData 가 부름). 범위와 학생 = lib/report_range.ts, 글과 표 = lib/report_calc.ts, 모의고사만 = report_more.ts novData.
-// 번호(no)는 총평 · 실행 계획 · 발송 기록의 k 와 같다. 지운 번호는 다시 쓰지 않는다(발송 기록이 남아 있을 수 있음 — 학기마다 마지막으로 내준 번호 class.terms.report_last_no, 0054).
-// 학생 명단과 반은 만들 때 정해 저장한다(student_ids · class_on, 0054). 나중에 반을 옮기거나 그만둬도, 새 학생이 들어와도 그 리포트의 사람은 그대로다. 범위나 대상을 바꿔 저장하면 다시 뽑는다.
+// 번호(no)는 총평 · 실행 계획 · 발송 기록의 k 와 같다. 지운 번호는 다시 쓰지 않는다(발송 기록이 남아 있을 수 있음 — 학기마다 마지막으로 내준 번호 class.terms.report_last_no, 0053).
+// 학생 명단과 반은 만들 때 정해 저장한다(student_ids · class_on, 0053). 나중에 반을 옮기거나 그만둬도, 새 학생이 들어와도 그 리포트의 사람은 그대로다. 범위나 대상을 바꿔 저장하면 다시 뽑는다.
 import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { log } from "../../lib/audit.ts";

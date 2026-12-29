@@ -12,7 +12,7 @@ import { fail } from "./util.ts";
 
 export interface RSet {
   term_id: number; no: number; name: string; mocks_only: boolean; from_term_id: number | null; from_on: string | null; to_on: string | null; mock_ids: number[];
-  target: "all" | "class" | "student"; class_ids: number[]; student_ids: string[]; /** 명단(student_ids)과 반을 정한 날(0054). 없으면 대상 · 끝 주로 본다 */ class_on: string | null; ver: number;
+  target: "all" | "class" | "student"; class_ids: number[]; student_ids: string[]; /** 명단(student_ids)과 반을 정한 날(0053). 없으면 대상 · 끝 주로 본다 */ class_on: string | null; ver: number;
 }
 export interface TermWeeks { id: number; name: string; starts_on: string | null; ends_on: string | null; weeks: { label: string; from: string; to: string; /** 기록이 있음 */ rec: boolean }[] }
 

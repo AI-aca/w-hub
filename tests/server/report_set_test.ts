@@ -237,8 +237,8 @@ Deno.test({ name: "범위 고치기: 끝 학기가 바뀌면 총평 · 실행 �
   await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no: n2, ver: 1 }));
 }});
 
-Deno.test({ name: "0054 처음 값 = 그 학기에 있는 가장 큰 번호 · 다시 실행해도 같음 · 더 큰 값은 줄지 않음", ...opts, fn: async () => {
-  const run = async () => { await sql.unsafe(await Deno.readTextFile(new URL("../../supabase/migrations/0054_report_roster.sql", import.meta.url))); return (await sql`select report_last_no::int as n from class.terms where id = ${I.t1}`)[0].n; };
+Deno.test({ name: "0053 처음 값 = 그 학기에 있는 가장 큰 번호 · 다시 실행해도 같음 · 더 큰 값은 줄지 않음", ...opts, fn: async () => {
+  const run = async () => { await sql.unsafe(await Deno.readTextFile(new URL("../../supabase/migrations/0053_report_roster.sql", import.meta.url))); return (await sql`select report_last_no::int as n from class.terms where id = ${I.t1}`)[0].n; };
   const [{ n: last }] = await sql`select report_last_no::int as n from class.terms where id = ${I.t1}`;
   eq(await run(), last, "내준 번호가 줄지 않음");
   await sql`insert into class.sends (term_id, student_id, kind, k, note, updated_by) values (${I.t1}, ${kid(1)}, 'report', 41, '가상', '')`;
