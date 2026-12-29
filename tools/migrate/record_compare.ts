@@ -11,6 +11,7 @@
 //   학년도: 이미 이어진 학생은 W-HUB 등록 줄 학년도(jobs/record.ts YEAR_WHUB 와 같은 규칙), 아니면 --years 표.
 // 사용: deno run -A tools/migrate/record_compare.ts --source=cli:<옛 ref> --target=cli:<W-HUB ref> --years=<파일>   (또는 SOURCE_DB_URL·TARGET_DB_URL)
 import { deepStrictEqual } from "node:assert";
+import { purgedKeys } from "./purged.ts";
 import postgres from "postgres";
 import { gateByStage, normalizeScoring, scoreByStage, type Stage } from "../../supabase/functions/api/lib/admission_score.ts";
 import { parseExtract, sha256 } from "./lib.ts";
@@ -88,6 +89,7 @@ export async function compareRecord(sql: postgres.Sql | postgres.TransactionSql,
   }
   const migrated = (okey: string) => al.has(okey);
 
+  const gonePurged = await purgedKeys(sql);
   // ② 생기부 파일
   const wf = new Map((await sql`select legacy_key, id::int as id, student_id::text as sid, stage, storage_bucket, storage_path, file_name, file_size::int as size,
     parsed_text, via_bulk, status from admission.record_files where legacy_key like ${REF.file + "%"}` as unknown as J[]).map((r) => [r.legacy_key, r]));
@@ -96,6 +98,7 @@ export async function compareRecord(sql: postgres.Sql | postgres.TransactionSql,
     if (!migrated(f.sid)) { note("확인 필요 학생의 생기부 파일(넣지 않음)"); continue; }
     res.files++;
     const where = `옛 파일 ${String(f.id).slice(0, 8)}`, w = wf.get(REF.file + f.id);
+    if (gonePurged.has(REF.file + f.id)) { if (w) fileIdOf.set(f.id, w.id); note("W-HUB 에서 완전히 삭제한 파일(다시 넣지 않음)"); continue; }
     if (!w) { bad(where, "생기부 파일 없음"); continue; }
     fileIdOf.set(f.id, w.id);
     // 부딪힘 줄도 어느 학생에 붙었는지는 견주고 값만 건너뜀(검수 #73 7번)
@@ -149,6 +152,7 @@ export async function compareRecord(sql: postgres.Sql | postgres.TransactionSql,
   for (const f of of("xfile")) {
     res.xfiles++;
     const where = `옛 사례 파일 ${String(f.id).slice(0, 8)}`, w = wx.get(REF.xfile + f.id);
+    if (gonePurged.has(REF.xfile + f.id)) { if (w) xIdOf.set(f.id, w.id); note("W-HUB 에서 완전히 삭제한 파일(다시 넣지 않음)"); continue; }
     if (!w) { bad(where, "사례 원본 없음"); continue; }
     xIdOf.set(f.id, w.id);
     if (isHeld("xfile:" + f.id)) continue;
