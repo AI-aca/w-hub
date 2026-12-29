@@ -4,6 +4,7 @@
 //   진단 이력·진행 표시는 이미 학생 화면에 있어 옮기지 않는다. 센터 제한이면 맡은 센터 학생 줄만(서버가 거름).
 //   틀(항목 117 · 화면 점수표): 화면 종류 '보기 전용 목록'(주된 단추 없음 — 총괄 msg_fc97057afaa7 1) · 센터는 제목 옆 centerPick(생기부 진단 목록과 같은 부품, 같은 결정 3) ·
 //   거름은 조건 줄(condBar) 한 곳 · 표는 공용 표(좁은 폭 차례) · 칸 하나에 정보 하나(때 = 날짜·시각 한 덩이, 파일 이름·실패 까닭은 따로 칸).
+import { namedAs } from "../../shared/core/same_name";
 import { html, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -14,10 +15,10 @@ import { type Col, table, type TableState } from "../../shared/ui/table";
 import { deniedMain } from "../../shell/denied";
 import { type App, can, centersOf, myCenters } from "../../shell/app";
 import { centerPick, cf, condBar, head } from "../../shell/layout";
-import { label, TERM_UP } from "./state";
+import { shownIn, TERM_UP } from "./state";
 import { fillNarrow } from "./narrowfill";
 
-interface LRow { at: string; what: string; label: string; status: string; error: string; student_id: string | null; name: string | null; name_no: number | null; file_name: string; center_id: number | null; stage: string | null; by_name: string }
+interface LRow { at: string; what: string; label: string; status: string; error: string; student_id: string | null; name: string | null; name_no: number | null; same_tag?: string; file_name: string; center_id: number | null; stage: string | null; by_name: string }
 const DAYS = [7, 30, 90, 365];
 const G = { ws: "", rows: null as LRow[] | null, more: false, err: "", loading: false, seq: 0, days: 30, failed: false, q: "", center: "", tbl: { sort: "", desc: false } as TableState };
 
@@ -44,7 +45,7 @@ function cols(app: App, rows: LRow[]): Col<LRow>[] {
   return [
     { key: "at", label: "때", value: (r) => r.at, cell: (r) => html`<span class="nw">${ymdhm(r.at)}</span>` },
     { key: "n", label: "학생", left: true, value: (r) => r.name ?? "",
-      cell: (r) => (r.student_id && r.name ? label({ name: r.name, name_no: r.name_no ?? 0 }) : dash) }, // 이름은 글(줄을 누르면 학생 화면 — 생기부 진단 · 합격 사례 목록과 같은 꼴, 총괄 msg_6534f48c2746 6)
+      cell: (r) => (r.student_id && r.name ? shownIn({ ...r, name: r.name }, { center: centersOf(app).find((c) => c.id === r.center_id)?.name ?? "" }) : dash) }, // 이름은 글(줄을 누르면 학생 화면 — 생기부 진단 · 합격 사례 목록과 같은 꼴, 총괄 msg_6534f48c2746 6)
     // 센터 · 반영 학기: 어느 센터 · 어느 학기 생기부의 기록인지(총괄 msg_6bcb07c4214f — 기록을 읽는 사람이 찾는 값만 더함)
     { key: "c", label: "센터", center: true, value: (r) => (r.center_id == null ? "" : centersOf(app).find((c) => c.id === r.center_id)?.name ?? ""), cell: (r) => centersOf(app).find((c) => c.id === r.center_id)?.name || dash },
     { key: "t", label: "반영 학기", value: (r) => r.stage ?? "", cell: (r) => (r.stage && r.stage in TERM_UP ? TERM_UP[r.stage as keyof typeof TERM_UP] : dash) },
@@ -63,7 +64,7 @@ export function recLogMain(app: App): TemplateResult {
   if (G.ws !== app.ws) { Object.assign(G, { ws: app.ws, rows: null, err: "", loading: false, center: "" }); G.seq++; }
   if ((!G.rows || away) && !G.err && !G.loading) void load(app);
   const q = G.q.trim();
-  const rows = (G.rows ?? []).filter((r) => !q || (r.name ?? "").includes(q));
+  const rows = (G.rows ?? []).filter((r) => !q || (r.name ?? "").includes(q) || namedAs(q, r));
   // 센터(제목 옆): 여럿 보면 '전체'와 센터를 골라 서버가 거름, 하나면 이름만 — 생기부 진단 목록과 같은 부품
   const cens = myCenters(app, "admission");
   const center = cens.length > 1

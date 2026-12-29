@@ -4,7 +4,7 @@
 //   원본 줄은 tests/server/wadmission/sci_more_original.js 에 손대지 않고 떼어 두었고 tests/server/admission_scibasis_test.ts 가 무작위 자료로 비교한다(차이 0).
 //   점수는 저장된 숫자가 아니라 근거 JSON 에 계산을 다시 돌려 만든다(원본과 같음 — 6-2 계산 모듈 scoreByStage 단계 '전체' = calculateRecordScore).
 //   역할: 관리 권한 = 원본 '관리자'(점수/배점·설명·소계), 그 밖(열람·입력) = 원본 '교사'(근거 문장만). 거르기는 서버가 한다(원본은 화면이 숨김 — 52번 4-10).
-import { GATE_BLANK_MSG, gateBlank, scoreByStage, type Stage, STAGES, toSciShape, withinStage } from "./admission_score.ts";
+import { AREA_MAX, GATE_BLANK_MSG, gateBlank, scoreByStage, type Stage, STAGES, toSciShape, withinStage } from "./admission_score.ts";
 import { unknownTerms } from "./admission_termtag.ts";
 import { type Mode, pub } from "./admission_pub.ts";
 import { cleanReport } from "./admission_reporttext.ts";
@@ -138,11 +138,14 @@ export function sciCards(d: unknown, scores: Record<string, number>): SciCard[] 
   return specs.map(([key, title, max, desc, quote]) => ({ title, max, score: scores[key] !== undefined ? scores[key] : 0, desc, quote: quote() }));
 }
 
+/** 30개 항목 점수 → 영역 1 · 2 · 3 합. [점수 근거]의 종합 평가 글과 결과 요약의 영역 막대가 이 셈 하나를 쓴다 */
+const areaSums = (cards: { score: number }[]): number[] =>
+  [[0, 12], [12, 18], [18, 30]].map(([a, b]) => cards.slice(a, b).reduce((n, c) => n + c.score, 0));
+
 /** 원본 openScoreDetailsModal 의 보고서 다듬기: SYSTEM_DATA 뒤 지우기 → 영역·합계 점수를 카드 점수로 바꿔 끼우기 → ADMIN_ONLY 구역 지우기(누구에게나).
  *  지우기 두 식은 작업공간 B 와 같은 함수(lib/admission_reporttext.ts cleanReport, 기본값 = 원본 그대로) */
 export function sciReport(report: string | null | undefined, cards: { score: number }[], total: number | null | undefined): string {
-  const sum = (a: number, b: number) => { let s = 0; for (let i = a; i < b; i++) if (cards[i]) s += cards[i].score; return s; };
-  const a1 = sum(0, 12), a2 = sum(12, 18), a3 = sum(18, 30), fin = total || (a1 + a2 + a3) || 0;
+  const [a1, a2, a3] = areaSums(cards), fin = total || (a1 + a2 + a3) || 0;
   return cleanReport(report || "진단 결과표가 아직 없습니다.", {
     between: (r) => r
       .replace(/\*\*학업역량.*\*\*.*점/g, "**학업역량 (210점 만점)**: " + a1 + " 점")
@@ -160,10 +163,21 @@ export function sciQuote(q: unknown, admin: boolean): unknown {
   return s;
 }
 
+/** 옮겨 온 채점 결과의 30개 항목 카드: 저장된 근거로 계산을 다시 돌린 점수. 이상한 자료면 빈 카드(원본 getScoreDetailsBasis 처럼) */
+function sciScored(extracted: unknown): SciCard[] {
+  try { return sciCards(extracted, toSciShape(scoreByStage(extracted, "ALL")).scores); } catch { return []; }
+}
+/** 옮겨 온 채점 결과의 영역별 점수(결과 요약의 막대) = [점수 근거] 화면 항목 점수의 합. 저장된 근거가 없거나 계산할 수 없으면 null.
+ *  합이 저장된 총점과 다를 수 있다 — 총점은 저장된 값을 그대로 두고 화면이 다르다고 알린다 */
+export function sciAreas(extracted: unknown): { areaCurrent: number[]; areaMax: number[] } | null {
+  if (!extracted || typeof extracted !== "object" || !Object.keys(extracted).length) return null;
+  const cards = sciScored(extracted), areaCurrent = areaSums(cards);
+  return cards.length === 30 && areaCurrent.every(Number.isFinite) ? { areaCurrent, areaMax: AREA_MAX.slice() } : null;
+}
+
 /** 화면에 보낼 점수 근거 한 건. 관리 = 점수/배점·설명·소계까지, 그 밖 = 제목과 근거 문장만(점수·배점·설명은 보내지 않음) */
 export function sciBasis(extracted: unknown, report: string | null, total: number | null, admin: boolean) {
-  let cards: SciCard[] = [];
-  try { cards = sciCards(extracted, toSciShape(scoreByStage(extracted, "ALL")).scores); } catch { cards = []; } // 원본 getScoreDetailsBasis 처럼 이상한 자료면 빈 카드
+  const cards = sciScored(extracted);
   return {
     report: sciReport(report, cards, total),
     cards: cardsFor(cards, admin),

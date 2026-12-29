@@ -5,12 +5,13 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { gradeOf } from "../../shared/core/grade";
+import { namedAs, shownName } from "../../shared/core/same_name";
 import { admYearAway, admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { can, centersOf, type App } from "../../shell/app";
 import { NEW_REG_WHY, newRegOk, type StudentRegOpt } from "../../shell/studentreg";
 
-interface Stu { id: string; name: string; name_no: number; school_name: string; center_id: number | null; entry_year: number | null; status: string }
+interface Stu { id: string; name: string; name_no: number; same_tag?: string; school_name: string; center_id: number | null; entry_year: number | null; status: string }
 type Res = { key: string; result: string; sci?: boolean; message?: string };
 
 /** 입시 학년도는 학생 학년으로 정한다(중3 = 다음 학년도 — 학생 화면 [입시 등록]과 같은 admYearOf). 보던 명단의 학년도(r.year)를 쓰지 않는다:
@@ -39,9 +40,9 @@ export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () =>
   const canReg = newRegOk(app), fo = app.ws === "yonsei";
   const what = fo ? "외고·국제고" : "영재학교·과학고";
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "센터 없음";
-  const text = (s: Stu) => `${s.name}${s.name_no ? ` (${s.name_no})` : ""}${s.school_name ? ` · ${s.school_name}` : ""} · ${cn(s.center_id)}`;
+  const text = (s: Stu) => `${shownName(s)}${s.school_name ? ` · ${s.school_name}` : ""} · ${cn(s.center_id)}`;
   const q = P.q.trim();
-  const hits = (P.rows ?? []).filter((s) => !q || (s.name + s.school_name).includes(q));
+  const hits = (P.rows ?? []).filter((s) => !q || (s.name + s.school_name).includes(q) || namedAs(q, s));
   const one = (P.rows ?? []).find((s) => s.id === P.id);
   const choose = (s: Stu) => () => { P.id = s.id; P.note = ""; if (!P.yearSet) P.year = admYearOf(s.entry_year); redraw(); };
   const body = html`<div class="card" aria-label="이미 있는 학생"><div class="cb">
