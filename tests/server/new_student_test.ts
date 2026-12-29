@@ -154,7 +154,7 @@ Deno.test({ name: "이미 있는 학생을 입시 명단에: 입시 입력 권�
     eq(l.status, sees ? 200 : 403, `${k} 명단`); seen.push(sees ? "됨" : "안 됨");
     if (sees) {
       eq([...new Set((l.json.rows as J[]).map((x) => x.center_id))], [k === "far" ? C.B : C.A], k);
-      eq(Object.keys(l.json.rows[0]).sort(), ["center_id", "entry_year", "id", "name", "name_no", "school_name", "status"]);
+      eq(Object.keys(l.json.rows[0]).sort(), ["center_id", "entry_year", "id", "name", "name_no", "same_tag", "school_name", "status"]);
     }
     if (k !== "far") { eq(okd(await put(k, far)), false, `${k} 다른 센터`); eq((await tracks(far)).length, 0); }
   }
