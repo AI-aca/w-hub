@@ -70,10 +70,12 @@ export const sayTo = (t: unknown, mode: Mode, admin: boolean): string => pub(adm
 //   여기서는 '점' 없이 적은 점수(25/40 · (+3) · (-15) · 15 감점 · 3 가점 · 15 포인트 · 배점 40)가 든 문장도 뺀다.
 const LOOSE = /\d\s*\/\s*\d|[(（[]\s*[-−–+＋]\s*\d+(?:\.\d+)?\s*[)）\]]|\d\s*(?:감점|가점|포인트)/;
 const scored = (s: string): boolean => { BARE.lastIndex = 0; return hasPoint(s) || LOOSE.test(s) || BARE.test(s); };
-/** 점수가 든 문장(마침표 · 물음표 · 느낌표 · 줄바꿈까지)을 뺀 글. 목록 기호와 '[종합 총평]' 같은 머리말은 뒤에 남은 글이 있을 때만 둔다 */
+/** 괄호로 덧붙인 '(최대 +3점)'은 그것만 떼고(떼도 말이 이어진다), 그래도 점수가 든 문장(마침표 · 물음표 · 느낌표 · 줄바꿈까지)을 뺀 글. 목록 기호와 '[종합 총평]' 같은 머리말은 뒤에 남은 글이 있을 때만 둔다 */
 export function dropPoints(t: unknown): string {
-  return String(t ?? "").split("\n").flatMap((line) => {
-    if (!scored(line)) return [line];
+  return String(t ?? "").split("\n").flatMap((line0) => {
+    if (!scored(line0)) return [line0];
+    const line = line0.replace(/\s*[(（[]\s*(?:최대\s*)?[+＋]\s*\d+(?:\.\d+)?\s*점\s*[)）\]]/g, "");
+    if (!scored(line)) return /[\p{L}\p{N}]/u.test(line) ? [line] : [];
     const head = line.match(/^\s*(?:(?:[-*•>]|\d+[.)])\s+)?/)![0];
     const parts = line.slice(head.length).split(/(?<=[.?!][)"”’]?)\s+|(?=\[[^\]\d]+\])|(?<=\[[^\]\d]+\])\s*/).filter(Boolean);
     const label = (s: string | undefined) => s === undefined || /^\[[^\]\d]+\]$/.test(s);
