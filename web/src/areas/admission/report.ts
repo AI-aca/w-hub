@@ -50,7 +50,7 @@ interface Rep {
   penalty: Record<"24" | "30", boolean>; overall: string;
 }
 interface Resp {
-  student: { id: string; name: string; name_no: number; center_id: number | null; center?: string; school_name: string };
+  student: { id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; center?: string; school_name: string };
   diagnosis: { id: number; stage: Stage; created_at: string; record_file_id: number | null; has_file: boolean; has_advice: boolean; owner_ask?: boolean; no_terms?: string[] };
   report: Rep;
 }

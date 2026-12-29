@@ -17,7 +17,7 @@ import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import { type App, can, centersOf, myCenters, type View } from "../../shell/app";
 import { cf, centerPick, condBar, head } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
-import { canBasis, GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, staleList, TERM_UP } from "./state";
+import { canBasis, GATE_CLS, GATE_KO, L, label, loadList, namedAs, type Row, sch, shownIn, staleList, TERM_UP } from "./state";
 import { noStudentView } from "./loading";
 import { offerList, studentMain } from "./stupart"; // stupart = 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문·왼쪽 명단을 자리(shell/stuslot.ts)에 건다
 import { reportDialog, reportMain } from "./report";
@@ -147,7 +147,7 @@ const emptyYear = (app: App) => listAway(app, (slice) => (L.data?.rows ?? []).fi
 function filtered(gate = true): Row[] {
   const q = L.q.trim();
   return base().filter((r) => (!L.school || (L.school === "-" ? !schoolFor(r) : schoolFor(r) === L.school))
-    && (!q || (r.name + r.school_name + sch(r.school_name)).includes(q))
+    && (!q || (r.name + r.school_name + sch(r.school_name)).includes(q) || namedAs(q, r))
     && (!L.cls || (L.cls === "-" ? !r.class_group : r.class_group === L.cls))
     && (!L.sid || r.student_id === L.sid)
     && (L.view !== "diag" || !gate || !L.gate || (L.gate === "none" ? waiting(r) : L.gate === "nofile" ? noFile(r) : r.last?.gate === L.gate))
@@ -297,7 +297,7 @@ const openA = (e: Event) => { stop(e); markOpen(); };
 function diagCols(app: App, target: number): Col<Row>[] {
   const ed = can(app, "admission", "editor"), D = html`<span class="note">-</span>`;
   return [
-    { key: "n", label: "학생", left: true, value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${isManage(r) ? nothing : html` <span class="chip" title="자소서·면접·합불·학생 링크는 하지 않음">${WORK_KO.record}</span>`}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
+    { key: "n", label: "학생", left: true, value: (r) => label(r), cell: (r) => html`<b>${shownIn(r, { school: r.school_name, center: cn(app, r.center_id) })}</b>${isManage(r) ? nothing : html` <span class="chip" title="자소서·면접·합불·학생 링크는 하지 않음">${WORK_KO.record}</span>`}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
     // 진단 결과표는 학생 이름 바로 뒤(가장 많이 누르는 칸 — 원장님 결정 12-22 6번)
     { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? html`<a class="lnk" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>${canBasis(app) ? "결과표 · 점수 근거" : "결과표 보기"}</a>` : D) },
     { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) }, { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },

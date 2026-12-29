@@ -13,6 +13,7 @@ import { type Claim, newAdviceJob, startStep } from "../../lib/admission_job.ts"
 import { type Mode, MODES, reportOf, xClean } from "../../lib/admission_report.ts";
 import { inPool } from "../../lib/admission_exauto.ts";
 import { ownerAsk } from "../../lib/admission_owner.ts";
+import { withSame } from "../../lib/same_tag.ts";
 
 /** 합격자 근거 창에 보내는 사례 수 상한(분류 하나). 원본은 저장된 사례를 모두 받아 무작위 7개를 골랐다 */
 const POOL_MAX = 500;
@@ -38,7 +39,7 @@ export default [
       await log(tx, me.email, "생기부 진단 결과표 보기", { student_id: d.student_id, diagnosis_id: d.id, mode }, ws, AREA);
       return {
         ok: true,
-        student: { id: s.id, name: s.name, name_no: s.name_no, center_id: s.center_id, center: (cn?.name as string | undefined) ?? "", school_name: s.school_name },
+        student: { id: s.id, name: s.name, name_no: s.name_no, same_tag: (await withSame(tx, [{ id: s.id }], "id"))[0].same_tag, center_id: s.center_id, center: (cn?.name as string | undefined) ?? "", school_name: s.school_name },
         diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json, owner_ask: await ownerAsk(tx, d.record_file_id),
           // 성적이 빠진 학기(만점으로 셈한 학기)는 학부모용에도 알린다(원장님 12-28 — 옛 과학고 원본 보고서 머리의 누락 경고)
           no_terms: missingTermsOf(d.extracted_json, d.stage as Stage) },

@@ -22,7 +22,7 @@ export const GATE_BLANK = "반영할 과목 성취도를 찾지 못해 내신 �
 
 export interface Last { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; owner_ask?: boolean }
 export interface Row {
-  track_id: number; student_id: string; name: string; name_no: number; center_id: number | null; school_name: string;
+  track_id: number; student_id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string;
   school_year: number; track_status: "active" | "done"; student_status: string; files: number; last: Last | null;
   /** 작업공간 B: [진단하기]가 고를 파일의 바꾼 글자가 진단 최소(100자)보다 짧음 — 단추 대신 까닭 */
   short_text?: boolean;
@@ -61,7 +61,7 @@ export const canBasis = (app: App): boolean => can(app, "admission", "admin");
 /** 성적이 빠진 학기 알림 글(진단 이력 · 결과 요약 · 점수 근거가 같은 말) */
 export const noTermText = (ts: string[]): string => `${noTermList(ts)} 성적이 생기부에 없어 그 학기를 만점으로 본 점수입니다. 그 학기까지 적힌 생기부인지 확인하고, 아니면 반영 학기를 낮추거나 새 생기부를 올려 다시 진단하세요.`;
 export interface StudentResp {
-  student: { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string };
+  student: { id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string; memo: string; status: string };
   regs: Reg[]; work?: Record<number, WorkCounts>;
   files: FileRow[]; diagnoses: DiagRow[]; hidden: number; job_id: string | null; target: number; ai: boolean; ready?: RecordReady;
 }
@@ -165,4 +165,4 @@ export async function loadDiag(app: App, id: number): Promise<void> {
 
 /** 학교 표시: 끝의 '중학교' → '중'(원본 sch). 화면 상태와 떨어진 순수 함수 파일에 두고 여기서 다시 내보낸다(원본 대조 시험이 Node 에서 읽게) */
 export { sch } from "./bulkmatch";
-export const label = (r: { name: string; name_no: number }) => r.name + (r.name_no ? ` (${r.name_no})` : "");
+export { namedAs, shownIn, shownName as label } from "../../shared/core/same_name";
