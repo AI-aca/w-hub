@@ -16,7 +16,9 @@ import { AREA as EXAM } from "./exam_ai_run.ts";
 import { runStuck } from "./exam_ai_stuck.ts";
 import { AI_JOB, AI_KO } from "./admission_essayai.ts";
 import { IQ_JOB, type IqBasis, setKo } from "./admission_interview.ts";
-import { type Go, label } from "./home_recent.ts";
+import { type Go } from "./home_recent.ts";
+import { tagged } from "./same_name.ts";
+import { tagsFor } from "./same_tag.ts";
 
 export interface AiFail { text: string; sub: string; go: Go; at: Date; can: boolean }
 interface Job {
@@ -67,7 +69,7 @@ async function admissionFails(tx: Tx, ws: string, acc: AreaAccess): Promise<AiFa
     where s.workspace_id = ${ws} and t.track = ${trackOfWs(ws)} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
       and (s.id::text = any(${uniq(open.map((b) => b.student))}::text[]) or t.id::text = any(${uniq(open.map((b) => b.track))}::text[]))
     order by t.school_year desc, t.id desc`;
-  const done = await doneTracks(tx, ws, tracks.map((t) => t.id as number));
+  const done = await doneTracks(tx, ws, tracks.map((t) => t.id as number)), tags = await tagsFor(tx, tracks, "student");
   // 생기부는 학생의 일: 관리 중인 등록 가운데 가장 큰 입시 학년도 줄로 본다(홈 '진단 전'·생기부 목록과 같은 줄)
   const ofStudent = (sid: string) => tracks.find((t) => t.student === sid && t.status === "active");
   const files = new Map((await tx`select f.id::text as id, f.status, f.parsed_text is not null as text from admission.record_files f where f.id::text = any(${uniq(open.map((b) => b.file))}::text[])`)
@@ -94,16 +96,16 @@ async function admissionFails(tx: Tx, ws: string, acc: AreaAccess): Promise<AiFa
       if (advice && !diags.some((d) => d.id === b.diag && d.status === "active")) continue;
       // 그 뒤에 같은 생기부·같은 반영 학기의 진단이 저장됨(손으로 넣은 채점 포함) → 할 일이 아님
       if (!b.advice && diags.some((d) => d.student === b.student && d.status === "active" && d.created_at > b.at && (d.file === b.file || d.stage === b.stage))) continue;
-      add(advice ? "생기부 조언" : b.kind === "record_parse" ? "생기부 글자로 바꾸기" : b.kind === "record_fo" ? "생기부 자동 채점" : "생기부 진단", label(t.name, t.name_no),
+      add(advice ? "생기부 조언" : b.kind === "record_parse" ? "생기부 글자로 바꾸기" : b.kind === "record_fo" ? "생기부 자동 채점" : "생기부 진단", tagged(tags, t.student, t.name),
         { menu: "admission", screen: "student", params: { student_id: b.student } }, b.kind === "record_parse" ? "editor" : "admin");
     } else if (b.track) {
       const t = tracks.find((x) => x.key === b.track);
       if (!t || !t.manage || done.has(t.id as number)) continue;
       const go = (page: string): Go => ({ menu: "admission", screen: "student", params: { student_id: String(t.student), page, track_id: t.id as number } });
-      if (ESSAY.includes(b.kind)) add(`자소서 ${AI_KO[b.kind === AI_JOB.help ? "help" : "checklist"]}`, `${label(t.name, t.name_no)} ${b.label}`.trim(), go("essay"), "editor");
+      if (ESSAY.includes(b.kind)) add(`자소서 ${AI_KO[b.kind === AI_JOB.help ? "help" : "checklist"]}`, `${tagged(tags, t.student, t.name)} ${b.label}`.trim(), go("essay"), "editor");
       else if (IQ.includes(b.kind)) {
         const kind = b.kind === IQ_JOB.ps ? "ps" : "record", basis: IqBasis = b.basis === "gifted" ? "gifted" : "";
-        add(`면접 예상질문 ${b.split ? setKo(ws, kind, basis, true) : setKo(ws, kind, basis)}`, label(t.name, t.name_no), go("interview"), "admin");
+        add(`면접 예상질문 ${b.split ? setKo(ws, kind, basis, true) : setKo(ws, kind, basis)}`, tagged(tags, t.student, t.name), go("interview"), "admin");
       }
     }
   }
