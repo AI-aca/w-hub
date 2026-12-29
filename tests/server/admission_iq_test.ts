@@ -441,17 +441,19 @@ Deno.test({ name: "채점 근거(P-3): 옛 과학고 결과를 원본 화면처�
 
 Deno.test({ name: "글 속 점수 글자: 입시 관리가 아닌 계정의 [점수 근거] · 결과표 두 가지 · 진단 보기 · 학생 화면 응답에 '숫자+점'은 예외(영역 세 줄 · 총점) 말고 0개 · 관리는 그대로(원장님 12-29)", ...opts, fn: async () => {
   const FORMS = ["출결 (성실성: +3점, 태도: -2점) / 5점", "수학 성취도: 25점 / 40점", "- **독서활동**: 3점", "소계: 3점", "40점 만점에 25점", "수학 B -15점", "지각 (−10점 × 2회)", "동아리 [+3점]",
-    "25/40점", "배점 40점, 남은 점수 4점", "수학에서 15점을 잃었습니다.", "**수학 25점**", "가상 (최대 +3점) 활동"];
+    "25/40점", "배점 40점, 남은 점수 4점", "수학에서 15점을 잃었습니다.", "**수학 25점**", "가상 (최대 +3점) 활동",
+    '> "[2-1학기] 소계 3점 (깊은 탐구: +3점)"', '> "수학 B (-15점)", "국어 B (-10점)"'];
   const txt = "가상 머리 글\n" + FORMS.join("\n") + "\n가상 끝 글", one = FORMS.join(" · ");
+  const BAD = ["총점은 310점으로 목표 320점에 10점이 모자랍니다.", "남은 점수가 4점뿐이라 어렵습니다.", "수학은 25/40 입니다.", "독서로 (+3) 오릅니다."].join(" "), AI = "가상 앞 문장. " + BAD + " 가상 뒤 문장.";
   const old = "# 가상 채점\n**학업역량 (210점 만점)**: 999 점\n**진로적합성 (75점 만점)**: 999 점\n**인성 (115점 만점)**: 999 점\n**🔥 종합 생기부 평가 점수**: 999 점 / 400점 만점\n" + txt;
   const ex = { mathGrades: ["2-1 수학 B (-15점)", "2-2 수학 C (-25점)"], mathSeteukExtracted: { "2-1": { deepArr: ["가상 깊은 탐구 (+3점)"], basicArr: ["가상 기본 25점 / 40점"], negativeArr: ["가상 아쉬움 -2점"] } }, careerGoalsExtracted: ["가상 과학자 5점"] };
   const sc = scoreByStage(ex, "B"), gate = { ...gateByStage(ex, "B"), message: "가상 관문 " + one, reasons: ["수학 B (-15점)"] };
-  const adv = { summary: txt, itemAdvice: [{ no: 1, title: "수학 성취도", advice: one, examples: ["가상 사례 (+3점)"] }], finalChecks: [one], penaltyWarnings: [one],
-    roadmap: [{ what: "가상 할 일 " + one, how: one, why: "남은 점수 4점 · " + one, term: "2-2" }] };
+  const adv = { summary: txt + "\n" + AI, itemAdvice: [{ no: 1, title: "수학 성취도", advice: AI + " " + one, examples: ["가상 사례 (+3점)"] }], finalChecks: [one], penaltyWarnings: [one],
+    roadmap: [{ what: "가상 할 일 " + one, how: AI, why: AI, term: "2-2" }] };
   const ids: J = {};
   for (const [k, engine, st, rep, s, a] of [["sci", "sci", "ALL", old, null, null], ["rec", "record", "B", txt, { ...sc, gate }, adv]] as [string, string, string, string, unknown, unknown][]) {
     ids[k] = (await sql`insert into admission.diagnoses (student_id, engine, stage, total, extracted_json, report_md, scores_json, advice_json)
-      values (${S.A}, ${engine}, ${st}, 201, ${sql.json(ex as never)}, ${rep}, ${s ? sql.json(s as never) : null}, ${a ? sql.json(a as never) : null}) returning id::int as id`)[0].id;
+      values (${S.A}, ${engine}, ${st}, 201, ${sql.json(ex as never)}, ${rep}, ${sql.json((s ?? {}) as never)}, ${a ? sql.json(a as never) : null}) returning id::int as id`)[0].id;
   }
   const count = (v: unknown) => (JSON.stringify(v).match(/\d\s*점/g) ?? []).length;
   try {
@@ -468,10 +470,14 @@ Deno.test({ name: "글 속 점수 글자: 입시 관리가 아닌 계정의 [점
       r.basis.basis.report = r.basis.basis.report.split("\n").filter((l: string) => !own.includes(l)).join("\n");
       for (const [k, v] of Object.entries(r)) eq(count(v), 0, `${k}: ${JSON.stringify(v).match(/.{0,60}\d\s*점.{0,30}/)?.[0]}`);
       ok(/가상 머리 글/.test(r.basis.basis.report) && /가상 끝 글/.test(r.basis.basis.report) && /독서활동/.test(r.basis.basis.report), r.basis.basis.report);
-      ok(JSON.stringify(r.basis.basis.cards).includes("가상 깊은 탐구") && r.teacher.report.roadmap.tasks[0].why.includes("성실성"), "글은 남고 점수만 빠짐");
+      ok(JSON.stringify(r.basis.basis.cards).includes("가상 깊은 탐구") && r.teacher.report.roadmap.tasks[0].what.startsWith("가상 할 일"), "글은 남고 점수만 빠짐");
+      const g = r.teacher.report, want = "가상 앞 문장. 가상 뒤 문장.";
+      eq([g.roadmap.tasks[0].why, g.roadmap.tasks[0].how, r.parent.report.roadmap.tasks[0].how], [want, want, want], "AI 글은 점수가 든 문장째 빠짐");
+      ok([g.advice.summary, g.advice.items[0].advice, r.rec.diagnosis.summary].every((x: string) => x.includes(want)), "총평 · 조언도");
     }
     const a = await res(T.ad);
-    for (const k of ["basis", "parent", "teacher", "rec"] as const) ok(count(a[k]) > 0, "관리에게는 지금처럼: " + k);
+    for (const k of ["basis", "teacher", "rec"] as const) ok(count(a[k]) > 0, "관리에게는 지금처럼: " + k);
+    eq(count(a.parent), 0, "학부모용은 관리가 열어도(종이로 나감)");
   } finally { await sql`delete from admission.diagnoses where id in ${sql([ids.sci, ids.rec].filter(Boolean))}`; }
 }});
 

@@ -2,7 +2,7 @@
 // 원본: 생기부분석 extract·advise(다시 진단)·jobStatus·getAnalysis. 진단지 2종(학부모용·선생님용)·조언 다시 만들기는 6-4(report.ts).
 // 권한: 진단 = 관리(원본 관리자), PDF 다시 읽기만 = 입력(올리기와 같음), 진행 보기·결과 요약 = 열람.
 // 결과 요약은 진단지 1쪽에 보이는 값(총점·남은 학기 최대·목표·구간·영역별·내신 관문)만 돌려준다. 30항목 점수·배점은 관리자용 진단지(6-4, P-1)에서.
-// 총평(AI 문장)은 선생님용 규칙으로 거른다(점수 글자를 모두 지움, lib/admission_pub.ts sayTo). 학생 화면은 열람·입력·관리가 같이 보므로 관리도 같다(그대로는 관리자용 진단지에서).
+// 총평(AI 문장)은 선생님용 규칙으로 거른다(점수가 든 문장을 뺌, lib/admission_pub.ts sayAi). 학생 화면은 열람·입력·관리가 같이 보므로 관리도 같다(그대로는 관리자용 진단지에서).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
@@ -12,7 +12,7 @@ import { sciAreas } from "../../lib/admission_scicards.ts";
 import { admStudent, AREA, isForeign, recordOf } from "../../lib/admission_scope.ts";
 import { claimStep, type Claim, newJob, startStep } from "../../lib/admission_job.ts";
 import { shortTerms } from "../../lib/admission_terms.ts";
-import { noPoints, sayTo } from "../../lib/admission_pub.ts";
+import { noPoints, sayAi } from "../../lib/admission_pub.ts";
 import { ownerAsk } from "../../lib/admission_owner.ts";
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? v as Record<string, unknown> : {});
@@ -87,7 +87,7 @@ export default [
         ok: true,
         diagnosis: {
           id: d.id, record_file_id: d.record_file_id, engine: d.engine, stage: d.stage, stage_label: STAGES[d.stage as Stage]?.label ?? "", total: d.total,
-          created_at: d.created_at, has_advice: d.has_advice, owner_ask: await ownerAsk(tx, d.record_file_id), summary: sayTo(d.summary, "teacher", admin), no_terms: d.engine === "record" ? missingTermsOf(d.grades, d.stage as Stage) : [],
+          created_at: d.created_at, has_advice: d.has_advice, owner_ask: await ownerAsk(tx, d.record_file_id), summary: sayAi(d.summary, "teacher", admin), no_terms: d.engine === "record" ? missingTermsOf(d.grades, d.stage as Stage) : [],
           // 옮겨 온 채점 결과는 영역 점수를 저장하지 않았다 → [점수 근거]와 같은 계산으로(lib/admission_scicards.ts sciAreas)
           scores: { ...(d.engine === "sci" ? sciAreas(d.basis) : null), ...pick(s, ["currentTotal", "bestCaseTotal", "targetScore", "gapToTarget", "reachableTarget", "currentBand", "bestCaseBand", "areaCurrent", "areaMax"]) },
           gate: Object.keys(g).length ? pick(g, ["status", "message", "counted", "bCount", "cCount", "mathSciB", "belowA", "reasons"]) : null,

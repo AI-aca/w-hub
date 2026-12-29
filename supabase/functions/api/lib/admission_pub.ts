@@ -49,12 +49,14 @@ function cleanLine(line: string): string {
   each(/([(（[])\s*[,·/:：=→]\s*/g, "$1");
   each(/\s*[,·/:：=→]+\s*([)）\]])/g, "$1");
   each(/\*\*\s*\*\*/g, "");
-  each(/\s*[:：]\s*(\*\*)?\s*(?=[,;|)）\]]|$)/g, "$1");
+  each(/["“”'‘’][\s,·:：]*["“”'‘’](?![\p{L}\p{N}])/gu, ""); // 점수만 든 따옴표
+  each(/\s*[:：]\s*(\*\*)?\s*(?=[,;|)）\]"”’]|$)/g, "$1");
+  each(/\s*[:：]\s*(?=[—–])/g, " ");
   each(/([,·/])\s*(?=[,·/])/g, "");
   each(/\s*[:：]\s*(?=[(（[])/g, " ");
   each(/\|\s*\|/g, "| - |"); // 표의 빈칸은 칸을 남긴다
   each(/^(\s*(?:[-*•]\s+|\d+\.\s+)?)[,;/:：=→]\s*/g, "$1");
-  s = s.replace(/\s*[,/=→:：]\s*$/g, "").replace(/(\S)[ \t]{2,}/g, "$1 ").replace(/([(（[])\s+/g, "$1").replace(/\s+([,.)）\]])/g, "$1").replace(/([,.])\s*\.(?=\s|$)/g, ".").trimEnd();
+  s = s.replace(/\s*[,/=→:：]\s*$/g, "").replace(/(\S)[ \t]{2,}/g, "$1 ").replace(/([(（[])\s+/g, "$1").replace(/\s+([,.)）\]])/g, "$1").replace(/(\S)[ \t]+(["”’])(?=[\s,.]|$)/g, "$1$2").replace(/([,.])\s*\.(?=\s|$)/g, ".").trimEnd();
   return /^\s/.test(line) ? s : s.trimStart();
 }
 /** 글에서 '숫자 + 점'을 모두 지운다. 지우고 나니 빈 줄(목록 기호 · 문장부호만)이 된 줄은 뺀다 */
@@ -63,3 +65,23 @@ export function noPoints(t: unknown): string {
 }
 /** 저장된 글을 내보내는 단 하나의 길: 입시 관리 권한(admin) = 원본 거르기(pub)만, 그 밖 = 점수 글자를 모두 지우고 pub */
 export const sayTo = (t: unknown, mode: Mode, admin: boolean): string => pub(admin ? t : noPoints(t), mode);
+
+// AI 가 쓴 글(총평 · 조언 · 실행 계획 · 왜)은 글자만 지우면 말이 깨진다('목표 320점에 10점이 모자랍니다' → '목표 모자랍니다') → 점수가 든 문장을 통째로 뺀다.
+//   여기서는 '점' 없이 적은 점수(25/40 · (+3) · (-15) · 15 감점 · 3 가점 · 15 포인트 · 배점 40)가 든 문장도 뺀다.
+const LOOSE = /\d\s*\/\s*\d|[(（[]\s*[-−–+＋]\s*\d+(?:\.\d+)?\s*[)）\]]|\d\s*(?:감점|가점|포인트)/;
+const scored = (s: string): boolean => { BARE.lastIndex = 0; return hasPoint(s) || LOOSE.test(s) || BARE.test(s); };
+/** 점수가 든 문장(마침표 · 물음표 · 느낌표 · 줄바꿈까지)을 뺀 글. 목록 기호와 '[종합 총평]' 같은 머리말은 뒤에 남은 글이 있을 때만 둔다 */
+export function dropPoints(t: unknown): string {
+  return String(t ?? "").split("\n").flatMap((line) => {
+    if (!scored(line)) return [line];
+    const head = line.match(/^\s*(?:(?:[-*•>]|\d+[.)])\s+)?/)![0];
+    const parts = line.slice(head.length).split(/(?<=[.?!][)"”’]?)\s+|(?=\[[^\]\d]+\])|(?<=\[[^\]\d]+\])\s*/).filter(Boolean);
+    const label = (s: string | undefined) => s === undefined || /^\[[^\]\d]+\]$/.test(s);
+    const keep = parts.filter((s) => !scored(s)).filter((s, i, a) => !(label(s) && label(a[i + 1])));
+    return keep.length ? [head + keep.join(" ")] : [];
+  }).join("\n");
+}
+/** AI 가 쓴 글이 나가는 길: 입시 관리 권한(admin) = 원본 거르기만, 그 밖 = 점수가 든 문장을 빼고 pub */
+export const sayAi = (t: unknown, mode: Mode, admin: boolean): string => pub(admin ? t : dropPoints(t), mode);
+/** 할 일 이름처럼 문장이 아닌 짧은 글: 통째로 빼면 이름 없는 할 일이 남으므로, 다 빠지면 점수 글자만 지운 이름을 쓴다 */
+export const aiName = (t: unknown): string => dropPoints(t) || dropPoints(noPoints(t));
