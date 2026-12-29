@@ -5,7 +5,6 @@
 import { gridFitted } from "../shared/ui/fit";
 import { after } from "../shared/ui/ui";
 
-const ROWS = 60;
 const wide = typeof matchMedia === "function" ? matchMedia("(min-width:768px)") : null;
 const wide1600 = typeof matchMedia === "function" ? matchMedia("(min-width:1600px)") : null;
 
@@ -65,7 +64,7 @@ function fit(box: HTMLElement): void {
     const rows = [...t.rows].filter((r) => r.cells.length === n);
     for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
     t.classList.remove("fit-wrap", "fit-tight", "fit-lnk", "fit-any");
-    if (t.querySelector("td[data-wrap]")) continue;
+    if (t.querySelector("td[data-wrap]") || (t.classList.contains("steady") && getComputedStyle(t).tableLayout === "fixed")) continue; // .steady = 칸 몫을 정해 둔 표(table.ts Col.w)
     const over = t.getBoundingClientRect().width > box.clientWidth + 1;
     if (!wide?.matches && over) continue;
     // 칸이 많아 표가 상자보다 넓으면(넓은 화면에서 본문 밖으로 나감 — CI 화면 흠 '표_카드밖') 칸 양옆 여백을 24 → 12px 로 줄여 상자 안에 넣는다
@@ -89,11 +88,18 @@ function fit(box: HTMLElement): void {
       if (t.getBoundingClientRect().width > box.clientWidth + 1 && getComputedStyle(box).overflowX === "visible") { t.classList.remove("fit-any"); box.classList.add("fit-roll"); }
       continue;
     } // 꺾는 표는 남는 폭이 없음(나누면 여백이 늘어 더 꺾임)
-    const body = rows.filter((r) => r.parentElement?.tagName === "TBODY").slice(0, ROWS);
+    // 모든 줄에서 잰다 — 앞 60줄만 재던 때는 정렬을 바꿔 앞 60줄이 달라질 때마다 칸 폭이 달라졌다(원장님 12-29). 같은 칸의 같은 글은 폭도 같으므로 한 번만(긴 표도 빠르게)
+    const body = rows.filter((r) => r.parentElement?.tagName === "TBODY");
     const lo: number[] = [], hi: number[] = [];
     for (let i = 0; i < n; i++) {
       let l = Infinity, r = -Infinity;
-      for (const row of body) { const s = textSpan(row.cells[i]); if (s) { l = Math.min(l, s[0]); r = Math.max(r, s[1]); } }
+      const seen = new Set<string>();
+      for (const row of body) {
+        const x = row.cells[i].textContent!.trim();
+        if (x && seen.has(x)) continue;
+        seen.add(x);
+        const s = textSpan(row.cells[i]); if (s) { l = Math.min(l, s[0]); r = Math.max(r, s[1]); }
+      }
       lo.push(l); hi.push(r);
     }
     // 지금 칸 글자 사이 간격(본문 글자 기준 — 화면 점수표와 같은 잼). 자리 k = 0 은 표 왼쪽 끝, 1..n-1 은 칸 k-1 과 k 사이, n 은 표 오른쪽 끝.

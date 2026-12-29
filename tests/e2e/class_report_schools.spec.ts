@@ -40,7 +40,7 @@ test("1지망 여덟 학교: 저마다 맞는 커트라인 줄의 안전선 평�
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls}/1`, 60_000);
   const list = page.getByRole("table", { name: "학생 리포트 목록" }), v = page.getByRole("dialog", { name: "학생 리포트" });
   for (const [i, school] of SCHOOL_NAMES.entries()) {
-    await list.getByRole("button", { name: kid(i), exact: true }).click();
+    await list.getByRole("button", { name: `${kid(i)} 리포트 보기`, exact: true }).click();
     await expect(v.locator(".namebox").first()).toHaveText(kid(i));
     const rows = v.locator(".rp-page").nth(1).locator("table", { hasText: "안전선 평균" }).locator("tbody tr");
     await rows.first().scrollIntoViewIfNeeded();

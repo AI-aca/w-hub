@@ -192,7 +192,7 @@ const toMockRead = async (page: Page) => {
 };
 /** 학생 리포트 2쪽 실전특강 평가 성적표 머리: 결석 과목이 있는 학생(박학생13)으로 바꿔 '회차 · 날짜' + '일부 과목' 칩을 화면 안으로(검수 낮음) */
 const toRepMock = async (page: Page) => {
-  const pick = page.locator(".rp-list").getByRole("button", { name: "박학생13", exact: true }); // 학생은 목록 → 보기 창(덧붙임 8)
+  const pick = page.locator(".rp-list").getByRole("button", { name: "박학생13 리포트 보기", exact: true }); // 학생은 목록 → 보기 창(덧붙임 8)
   if (!(await pick.count())) return;
   await pick.click();
   const t = page.locator("dialog.pv table.rk").first();

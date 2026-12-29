@@ -173,7 +173,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await expect(page.getByRole("heading", { name: "학생 리포트" })).toBeVisible();
   const dlg = page.locator("dialog.pv");
   const openStu = async (name: string) => {
-    await page.locator(".rp-list tbody tr", { hasText: name }).getByRole("button", { name, exact: true }).click();
+    await page.locator(".rp-list tbody tr", { hasText: name }).getByRole("button", { name: `${name} 리포트 보기`, exact: true }).click();
     await expect(dlg.locator(".namebox")).toHaveText(name);
     await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
   };
