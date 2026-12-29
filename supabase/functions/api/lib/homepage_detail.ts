@@ -36,7 +36,7 @@ const some = (xs: string[]) => `${xs.slice(0, 10).join(", ")}${xs.length > 10 ? 
 function checkNos(nos: string[]): void {
   const blank = nos.flatMap((n, i) => (n.trim() ? [] : [`${i + 1}번째 줄`]));
   if (blank.length) fail(`문항 번호가 비어 있어 보내지 않았습니다(${some(blank)}). 번호를 적어 저장한 뒤 다시 보내 주세요.`, 400, "question_no_blank");
-  const long = nos.flatMap((n, i) => (n.length > NO_MAX ? [`${i + 1}번째 줄 '${[...n].slice(0, NO_MAX).join("")}…'`] : []));
+  const long = nos.flatMap((n, i) => (n.length > NO_MAX ? [`${i + 1}번째 줄`] : []));
   if (long.length) fail(`문항 번호가 ${NO_MAX}자를 넘어 보내지 않았습니다(${some(long)}). 번호를 ${NO_MAX}자까지로 줄여 저장한 뒤 다시 보내 주세요.`, 400, "question_no_long");
   const at = new Map<string, number[]>();
   nos.forEach((n, i) => { const k = n.trim().replace(/\s*번$/, ""); at.set(k, [...(at.get(k) ?? []), i + 1]); });
