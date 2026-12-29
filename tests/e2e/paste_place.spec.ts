@@ -227,7 +227,7 @@ test("내신 성적 입력: 점수 먼저 치고 이름 고르기 · 고치기 �
   await expect(page.locator(".main")).toContainText("74");
   // 통계: (91 + 80 + 74) / 3 = 81.7 · 홈: 점수 넣은 줄
   expect(await textOf(page, `${S.wsA}/naesin/stats?c=${S.cA}&y=${year}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`)).toContain("가상중 2 3 81.7");
-  expect(await textOf(page, `${S.wsA}/home`)).toContain("내신 점수 입력 4 / 4줄");
+  expect(await textOf(page, `${S.wsA}/home`)).toContain("내신 점수 입력 4 / 4과목");
 });
 
 test("기출 문항 입력표: 가운데 빈칸은 있던 글 그대로 · 칸 안 줄바꿈이 있어도 아래로 밀리지 않음", async ({ page }) => {
