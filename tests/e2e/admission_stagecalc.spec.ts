@@ -80,8 +80,8 @@ test("반영 학기 넷 × 진단 결과표 2종 · 점수 근거 탭: 화면의
       expect(tot, `${TERM[st]} ${ko} 전체 합계 막대`).toBe(TOTAL[st]);
       // 남은 학기 최대 도달(bestCase) · 그때 지원 구간 · 영역 막대의 '남은 학기에 최대 +N점' = 손 계산(3-1 은 '최종 반영 점수' · '남은 학기 없음')
       const hs = page.locator(".dg-hs > div");
-      await expect(hs.filter({ hasText: st === "ALL" ? "최종 반영 점수" : "남은 학기 최대 도달" }).locator("b"), `${TERM[st]} ${ko} 남은 학기 최대`).toHaveText(`${BEST[st]}점`);
-      await expect(hs.filter({ hasText: "최대 도달 시 지원 구간" }).locator("b")).toHaveText(BEST_BAND[st]);
+      await expect(hs.filter({ hasText: st === "ALL" ? "최종 반영 점수" : "남은 학기를 다 채우면" }).locator("b"), `${TERM[st]} ${ko} 남은 학기 최대`).toHaveText(`${BEST[st]}점`);
+      await expect(hs.filter({ hasText: st === "ALL" ? /^지원 구간/ : "다 채웠을 때 지원 구간" }).locator("b")).toHaveText(BEST_BAND[st]);
       // 숫자 아래 한 줄(원장님 12-22 17번 — 학부모용·선생님용 모두, 남은 학기가 없는 3-1 은 없음)
       await expect(page.getByTestId("dg-best-note")).toHaveText(st === "ALL" ? [] : ["활동 개수를 늘렸을 때"]);
       const rem = (await page.locator(".dg-ar:not(.tot) .dg-arf span:nth-child(2)").allTextContents()).slice(0, 3);

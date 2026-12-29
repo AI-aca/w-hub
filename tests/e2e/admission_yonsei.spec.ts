@@ -112,7 +112,7 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await open(page, "ys-ed@test.kr");
   await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
   await expect(page.getByLabel("센터", { exact: true }), "작업공간 B 는 센터 거르기 없음").toHaveCount(0);
-  await expect(page.getByLabel("내신 관문")).toHaveCount(0);
+  await expect(page.getByLabel("내신으로 지원")).toHaveCount(0);
   await expect(page.getByRole("tablist", { name: "학교 구분" }), "영재학교·과학고 구분 없음").toHaveCount(0);
   await expect(page.locator(".top .mgrp").getByRole("link")).toHaveText(["생기부", "자소서", "면접", "지원·합격"]);
   await expect(page.getByLabel("학급별 인원")).toContainText("A반 1명");

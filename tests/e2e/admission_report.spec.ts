@@ -66,7 +66,11 @@ const PAGE_TEXT = (roots: Element[]) => roots.map((root) => {
   return out;
 });
 /** 일부러 다름(화면 이름 통일 12-25): 종이 제목 · 쪽 꼬리 · 사례 부족 줄의 "뽑으면" · 총평 제목(항목 172: 종합 의견 → 총평) 네 글만 새 이름 — 나머지는 원본과 글자까지 같아야 함 */
-const newNames = (pages: string[][]) => pages.map((p) => p.map((t) => t === "생활기록부 진단 리포트" ? "생기부 진단 결과표" : t === "생활기록부 진단 · 가상가" ? "생기부 진단 · 가상가" : /^[④⑤] 종합 의견$/.test(t) ? t.replace("종합 의견", "총평") : t.replace("합격 사례를 더 추출하면", "합격 사례를 더 뽑으면")));
+/** 원장님이 사진으로 고르신 결과표 말(12-29) — 원본 글 → 새 글. 새 글이 빈 것은 그 조각이 없어짐 */
+const PICKED: [string, string][] = [["① 내신(성취도) 관문", "① 내신으로 지원할 수 있나"], ["② 생기부 총점", "② 생기부 점수"], ["내신 관문 통과 후 평가", ""], ["내신 기준에서 위기 단계입니다.", "지금 내신으로는 지원이 어렵습니다."],
+  ["주의 (B 2개)", "아슬아슬 (B 2개)"], ["현재 통과", "지금 가능"], ["남은 학기 최대 도달", "남은 학기를 다 채우면"], ["최대 도달 시 지원 구간", "다 채웠을 때 지원 구간"]];
+const picked = (t: string) => PICKED.reduce((x, [a, b]) => x.replace(a, b), t === "위기" ? "어려움" : t).trim();
+const newNames = (pages: string[][]) => pages.map((p) => p.map(picked).filter(Boolean).map((t) => t === "생활기록부 진단 리포트" ? "생기부 진단 결과표" : t === "생활기록부 진단 · 가상가" ? "생기부 진단 · 가상가" : /^[④⑤] 종합 의견$/.test(t) ? t.replace("종합 의견", "총평") : t.replace("합격 사례를 더 추출하면", "합격 사례를 더 뽑으면")));
 /** W-HUB 화면 쪽 글자 vs 원본 HTML 쪽 글자 */
 async function compare(page: Page, d: J, mode: string) {
   const html: string = await O.viewResultHtml({ student_id: "x", stage: d.stage, scores_json: d.scores, advice_json: d.advice }, { name: "가상가", school: "가상중학교", center_name: "송도" }, mode);

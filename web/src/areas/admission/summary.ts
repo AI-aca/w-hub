@@ -6,12 +6,11 @@ import { pct0 } from "../../shared/core/round1";
 import { ymdhm } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
-import { D, GATE_BLANK, GATE_CLS, gateOf, loadDiag, noTermText, STAGE_KO } from "./state";
+import { D, GATE_BLANK, GATE_CLS, GATE_HEAD, gateOf, loadDiag, noTermText, STAGE_KO } from "./state";
 import { reportLinks } from "./student";
 import { askNote } from "./owner";
 
 const AREA_KO = ["영역 1 · 학업역량", "영역 2 · 진로적합성", "영역 3 · 인성"];
-const GATE_HEAD = { fail: "위기", warn: "주의 (B 2개)", pass: "현재 통과", blank: "성적 없음" } as const;
 /** 진단에 그 값이 없을 때(점수 칸이 빈 옛 자료) — '-' · '목표 -점' 대신 말로(총괄 msg_6534f48c2746 3) */
 const NONE = html`<span class="note">기록 없음</span>`;
 
@@ -39,17 +38,17 @@ export function summaryCard(app: App): TemplateResult {
     <div class="cb">
       ${d.owner_ask ? askNote() : nothing}
       ${d.no_terms?.length ? html`<div class="callout al-in" role="note" aria-label="성적 누락 안내">${noTermText(d.no_terms)}</div>` : nothing}
-      ${g && gs ? html`<h4 style="margin:0 0 6px">① 내신(성취도) 관문 <span class="note">※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</span></h4>
+      ${g && gs ? html`<h4 style="margin:0 0 6px">① 내신으로 지원할 수 있나 <span class="note">※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</span></h4>
         <div class="callout" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:14px">
           <span class=${GATE_CLS[gs]}>${GATE_HEAD[gs]}</span>
-          <div style="margin-top:6px">${gs === "blank" ? GATE_BLANK : gs === "fail" ? "내신 기준에서 위기 단계입니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
+          <div style="margin-top:6px">${gs === "blank" ? GATE_BLANK : gs === "fail" ? "지금 내신으로는 지원이 어렵습니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
           <div class="note" style="margin-top:4px">반영 과목 ${g.counted}개${gs === "blank" ? nothing : html` · B 이하 과목: ${g.belowA?.length ? g.belowA.join(", ") : "없음 (전 과목 A)"}`}</div></div>` : nothing}
-      <h4 style="margin:0 0 6px">② 생기부 총점 <span class="note">내신 관문 통과 후 평가</span></h4>
+      <h4 style="margin:0 0 6px">② 생기부 점수</h4>
       <div class="kpis" style="margin:6px 0 14px">
         ${box("현재 점수", `${nt(cur)} / 400점`)}
         ${box(`목표 ${target == null ? "점수" : `${nt(target)}점`}까지 (3-1학기 생기부 기준)`, gap == null ? NONE : gap > 0 ? `${nt(gap)}점 부족` : "달성")}
-        ${box("남은 학기 최대 도달", best == null ? NONE : `${nt(best)}점`)}
-        ${box("최대 도달 시 지원 구간", s.bestCaseBand ?? NONE)}
+        ${box("남은 학기를 다 채우면", best == null ? NONE : `${nt(best)}점`)}
+        ${box("다 채웠을 때 지원 구간", s.bestCaseBand ?? NONE)}
       </div>
       <h4 style="margin:0 0 6px">③ 영역별 현황</h4>
       ${ac.map((c, i) => bar(AREA_KO[i] ?? `영역 ${i + 1}`, c, am[i] ?? 0, null))}

@@ -240,7 +240,7 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   const parts = [lines.join("\n\n")];
   // 3학년 1학기까지(ALL)는 남은 학기가 없다 — 저장된 관문 문장('남은 학기 전 과목 A 유지')대신 끝난 생기부 문장(진단지 report.ts 와 같은 말)
   const gm = gateBlank(gate) ? GATE_BLANK_MSG : st === "ALL" && typeof gate.status === "string" && gate.status in FIN_GATE ? FIN_GATE[gate.status as keyof typeof FIN_GATE] : gate.message;
-  if (typeof gm === "string" && gm) parts.push(`**내신 관문**: ${pub(gm, mode)}`);
+  if (typeof gm === "string" && gm) parts.push(`**내신으로 지원할 수 있나**: ${pub(gm, mode)}`);
   const summary = adv ? pub(adv.summary, mode).trim() : "";
   const whole = pub(overall, mode).trim(), lost = unknownTerms(extracted, STAGES[st]);
   if (whole) parts.push(`**영역별 총평**\n\n${whole.replace(/\s*(\[종합 총평\])/, "\n\n$1")}`);

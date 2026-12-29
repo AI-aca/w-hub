@@ -200,7 +200,7 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
   const wk = (L.data?.rows ?? []).filter((r) => (!L.year || String(r.school_year) === L.year) && (!L.center || String(r.center_id ?? "") === L.center));
   const wn = (m: boolean) => new Set(wk.filter((r) => isManage(r) === m).map((r) => r.student_id)).size;
   const sum = L.sum = [L.chip ? chipLabel : "", cens.find((c) => String(c.id) === L.center)?.name ?? "", L.school === "-" ? "지원학교 미정" : L.school, L.sid ? `학생: ${(() => { const r = L.data?.rows.find((x) => x.student_id === L.sid); return r ? label(r) : "한 명"; })()}` : "",
-    L.q.trim() ? `검색: ${L.q.trim()}` : "", !diag ? "" : L.gate === "none" ? "진단 전" : L.gate === "nofile" ? "생기부 없음" : L.gate ? "내신 관문 거름" : "", diag && L.stage ? "반영 학기 거름" : "", L.cls ? (L.cls === "-" ? "학급 미정" : L.cls) : "",
+    L.q.trim() ? `검색: ${L.q.trim()}` : "", !diag ? "" : L.gate === "none" ? "진단 전" : L.gate === "nofile" ? "생기부 없음" : L.gate ? `내신 ${GATE_KO[L.gate as keyof typeof GATE_KO] ?? ""}` : "", diag && L.stage ? "반영 학기 거름" : "", L.cls ? (L.cls === "-" ? "학급 미정" : L.cls) : "",
     !fo && diag && L.work ? WORK_KO[L.work] : "", L.withDone ? "끝낸 학생 포함" : ""].filter(Boolean).join(" · ") || "전체 학생"; // 접은 요약(좁은 화면)은 늘 고른 값(총괄 판정 msg_61bd3f17c784 3 — 내신 목록과 같은 모양)
   const search = cf(html`<input class="sel adm-q" type="search" placeholder="학생 이름·학교 검색" aria-label="학생 검색" .value=${L.q} @input=${(e: Event) => { L.q = (e.target as HTMLInputElement).value; markQ("admission", qOf(true)); app.redraw(); }}>`);
   // 센터는 거름 줄이 아니라 화면 제목 옆(centerPick): 여럿 보면 '전체'와 센터를 눌러 바꿈, 하나면 이름만. 작업공간 B 는 두지 않음
@@ -222,8 +222,8 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
       <option value="" ?selected=${!L.work}>전체</option>
       <option value="manage" ?selected=${L.work === "manage"}>${WORK_KO.manage} ${wn(true)}</option>
       <option value="record" ?selected=${L.work === "record"}>${WORK_KO.record} ${wn(false)}</option></select>`, "구분")],
-    ...(chipsInSide() ? [] : [[!!L.gate, cf(html`<select class="sel" aria-label="내신 관문" .value=${L.gate} @change=${set("gate")}>
-      <option value="">전체</option><option value="pass">통과</option><option value="warn">주의</option><option value="fail">위기</option>${L.gate === "blank" || L.data?.rows.some((r) => r.last?.gate === "blank") ? html`<option value="blank">성적 없음</option>` : nothing}<option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`, "내신 관문")] as [boolean, TemplateResult]]), // 왼쪽 거름 상자와 같은 조건이라 상자가 보이면 두지 않음
+    ...(chipsInSide() ? [] : [[!!L.gate, cf(html`<select class="sel" aria-label="내신으로 지원" .value=${L.gate} @change=${set("gate")}>
+      <option value="">전체</option><option value="pass">${GATE_KO.pass}</option><option value="warn">${GATE_KO.warn}</option><option value="fail">${GATE_KO.fail}</option>${L.gate === "blank" || L.data?.rows.some((r) => r.last?.gate === "blank") ? html`<option value="blank">성적 없음</option>` : nothing}<option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`, "내신으로 지원")] as [boolean, TemplateResult]]), // 왼쪽 거름 상자와 같은 조건이라 상자가 보이면 두지 않음
   ] : [];
   const on = more.filter(([a]) => a).length;
   // 작업공간 B 생기부 목록: 진단 상태(홈 '진단 전 입시 학생'에서 오면 ?g=none 으로 걸린 채) — 작업공간 A 는 '거름 더 보기'의 내신 관문 칸
@@ -266,8 +266,8 @@ function chipsOf(rows: Row[]): QChip<Row>[] {
     { key: "done", label: "진단 끝", test: (r) => !!r.last },
     { key: "wait", label: "진단 전", test: waiting, title: "생기부 파일을 올렸는데 아직 진단하지 않은 학생(최종 결과가 정해진 학생은 뺌)" },
     ...midChips(rows),
-    { key: "warn", label: "내신 주의", test: (r) => r.last?.gate === "warn", tone: "warn" },
-    { key: "fail", label: "내신 위기", test: (r) => r.last?.gate === "fail", tone: "bad" },
+    { key: "warn", label: `내신 ${GATE_KO.warn}`, test: (r) => r.last?.gate === "warn", tone: "warn" },
+    { key: "fail", label: `내신 ${GATE_KO.fail}`, test: (r) => r.last?.gate === "fail", tone: "bad" },
     ...(rows.some(noFile) ? [{ key: "nofile", label: "생기부 없음", test: noFile, title: "올린 생기부 파일이 없는 학생" }] : []),
   ];
 }
@@ -307,7 +307,7 @@ function diagCols(app: App, target: number): Col<Row>[] {
     { key: "p", label: `점수 (목표 ${target})`, num: true, keep: true, value: (r) => r.last?.total ?? null,
       cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${nt(r.last.total)}</b>` : D) },
     { key: "ck", label: "확인", value: (r) => (r.last?.owner_ask ? 1 : null), cell: (r) => (r.last?.owner_ask ? askChip() : D) }, // 점수 칸에는 점수만 — 한 칸에 한 종류(요구 32)
-    { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ blank: -1, fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
+    { key: "g", label: "내신으로 지원", value: (r) => (r.last?.gate ? ({ blank: -1, fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
       cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : D) },
     { key: "up", label: "생기부 올리기", act: true, value: (r) => r.files, cell: (r) => (!r.files && ed && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : r.files && !r.last && ed && r.track_status === "active" ? reupLink(app, r) : D) },
     ...(can(app, "admission", "admin") ? [{ key: "r", label: "진단하기", act: true, value: () => "", cell: (r: Row) => (r.files && !r.last && r.track_status === "active" ? diagMainBtn(app, r) as TemplateResult : D) }] : []), // 진단은 관리 권한만 — 아니면 칸을 두지 않음(총괄 결정 12-24)

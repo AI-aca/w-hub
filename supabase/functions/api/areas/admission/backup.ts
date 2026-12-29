@@ -159,7 +159,7 @@ export default [
         sheetOf("생기부 파일", ["학생", "반영 학기", "파일 이름", "업로드한 시각", "숨김", "바꾼 글자"],
           files.map((r) => [who(r), r.stage, r.file_name, r.at, r.status === "archived" ? "숨김" : "", r.text])),
         // 작업공간 B 의 그 글은 선생님이 쓴 총평(메모 report_md)이다
-        sheetOf("진단", ["학생", "반영 학기", "종류", "점수", "내신 관문", "빠진 학기 있음", "숨김", "진단 시각", fo ? "총평" : "옛 과학고 보고서", "근거(JSON)"],
+        sheetOf("진단", ["학생", "반영 학기", "종류", "점수", "내신으로 지원", "빠진 학기 있음", "숨김", "진단 시각", fo ? "총평" : "옛 과학고 보고서", "근거(JSON)"],
           diags.map((r) => [who(r), r.stage, r.engine === "sci" ? "옛 과학고 채점" : r.engine === "foreign" ? "외고 160점 채점" : "생기부 진단", r.total, r.gate_status, yn(r.missing_terms), r.status === "archived" ? "숨김" : "", r.at, r.report, r.ex])),
         sheetOf("자소서 문항 설정", ["학교", "학년도", "띄어쓰기 포함", "문항", "문항 내용", "글자 제한", "세부 항목"],
           qs.map((r) => [r.school_name, r.school_year ?? "기본", r.include_spaces ? "예" : "아니오", r.label, r.content, r.limit_chars, r.details])),
