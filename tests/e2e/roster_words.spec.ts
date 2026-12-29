@@ -61,7 +61,7 @@ test("담임: 선생님은 고르기 칸으로 · 표 머리에 만점 · [담�
 
 test("새 학기 반: 탭 · [임시 저장] → [새 학기에 넣기]", async ({ page, request }) => {
   const course = (await call(request, S.owner, "classMeta", {}, S.wsA)).terms.find((t: J) => t.id === S.term).course_id;
-  await call(request, S.owner, "termSave", { course_id: course, name: "가상 다음 학기", starts_on: "2027-09-01", ends_on: "2027-12-31" }, S.wsA);
+  await call(request, S.owner, "classSetup", { kind: "term", course_id: course, name: "가상 다음 학기", starts_on: "2027-09-01", ends_on: "2027-12-31" }, S.wsA);
   await open(page, "roster/next");
   await expect(page.locator(".head .cond").getByRole("tab", { name: "새 학기 반" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: "임시 저장", exact: true })).toBeVisible();
