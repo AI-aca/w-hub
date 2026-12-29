@@ -31,7 +31,7 @@ import { mockScoreMain } from "./mockscore";
 type Need = "viewer" | "editor" | "admin";
 /** 왼쪽 화면 목록(10개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
 const SCREENS: { key: string; label: string; group: string; icon: string; area: string; need: Need; inner?: keyof typeof INNER }[] = [
-  // 짜임 글 2절(총괄 답 12-20): 묶음 셋 — 수업 · 성적 · 운영, 맨 아래 실전특강 설정. 보고·요청은 화면을 만들 때 운영 묶음에 넣는다
+  // 짜임 글 2절(총괄 답 12-20): 묶음 셋 — 수업 · 성적 · 운영, 맨 아래 실전특강 설정. 특이사항·요청은 화면을 만들 때 운영 묶음에 넣는다
   { key: "overview", label: "수업 현황", group: "수업", icon: "dashboard", area: "class", need: "viewer", inner: "overview" },
   { key: "summary", label: "시간표", group: "수업", icon: "calendar", area: "class", need: "viewer", inner: "timetable" },
   { key: "math", label: "진도·계획", group: "수업", icon: "sigma", area: "class", need: "viewer", inner: "plan" },
@@ -43,7 +43,7 @@ const SCREENS: { key: string; label: string; group: string; icon: string; area: 
   { key: "dash", label: "평가", group: "성적", icon: "trend", area: "scores_weekly", need: "viewer", inner: "eval" },
   { key: "report", label: "학생 리포트", group: "성적", icon: "doc", area: "scores_weekly", need: "viewer", inner: "report" },
   { key: "roster", label: "학생·반편성", group: "운영", icon: "users", area: "class", need: "viewer" },
-  { key: "incidents", label: "보고·요청", group: "운영", icon: "bell", area: "class", need: "viewer", inner: "notes" },
+  { key: "incidents", label: "특이사항·요청", group: "운영", icon: "bell", area: "class", need: "viewer", inner: "notes" },
   { key: "setup", label: "실전특강 설정", group: "", icon: "gear", area: "class", need: "admin", inner: "settings" },
 ];
 const NEED_KO: Record<Need, string> = { viewer: "보기", editor: "입력", admin: "관리" };
