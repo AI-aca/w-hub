@@ -10,6 +10,7 @@
 //   옮긴 학년도 = 성공한 옮기기 실행 기록(core.migration_runs)의 --school-years 를 모두 합친 것.
 // 사용: deno run -A tools/migrate/ysie_compare.ts --source=cli:<옛 ref> --target=cli:<W-HUB ref>   (또는 SOURCE_DB_URL·TARGET_DB_URL)
 import { deepStrictEqual } from "node:assert";
+import { purgedKeys } from "./purged.ts";
 import postgres from "postgres";
 import { sha256 } from "./lib.ts";
 import type { ExtractResult } from "./lib.ts";
@@ -160,11 +161,13 @@ export async function compareYsie(sql: postgres.Sql | postgres.TransactionSql, d
     }
   }
   // ⑤ 생기부 파일(옮긴 학생마다 한 줄 — 옛 PDF 위치 또는 글자가 있을 때) · 채점 결과(다시 계산)
+  const gonePurged = await purgedKeys(sql);
   const recs = await byKey("record_files", REF.rec, ", x.student_id::text as sid, x.file_size::float8 as size"), diags = await byKey("diagnoses", REF.basis, ", x.student_id::text as sid");
   for (const s of of("student")) {
     const f = recs.get(REF.rec + s.id), sid = sidOf.get(s.id), w = `생기부 ${String(s.id).slice(0, 8)}`;
     if (!tidOf.has(s.id)) continue;
     const p = of("parsed").filter((x) => okOf(x.link) === String(s.id)).sort((a, b) => (ms(b.at) ?? 0) - (ms(a.at) ?? 0) || (b.id > a.id ? 1 : -1))[0];
+    if (gonePurged.has(REF.rec + s.id)) { note("W-HUB 에서 완전히 삭제한 파일(다시 넣지 않음)"); continue; }
     if (!f) { if (s.rpath || p?.content != null) bad(w, "생기부 파일 줄 없음"); continue; }
     res.record_files++;
     chk(w, "생기부 파일", [f.sid, f.storage_path, f.file_name, f.size], [sid, s.rpath ? `${sid}/legacy-ysie-${s.id}.pdf` : null, s.rpath ? String(s.rpath).replace(/^.*\//, "") : "", Number(s.rsize ?? 0)]);
@@ -188,6 +191,7 @@ export async function compareYsie(sql: postgres.Sql | postgres.TransactionSql, d
     from admission.materials where legacy_key like ${REF.mat + "%"}`).map((r) => [r.legacy_key as string, r]));
   for (const o of of("obj").filter((x) => x.bucket === OLD_MAT_BUCKET)) {
     const x = mats.get(REF.mat + o.id), w = `입학요강 ${String(o.id).slice(0, 8)}`;
+    if (gonePurged.has(REF.mat + o.id)) { note("W-HUB 에서 완전히 삭제한 파일(다시 넣지 않음)"); continue; }
     if (!x) { gone(!o.folder && o.pdf && o.kind === "guide" && clen(o.dname) <= 200, w, "입학요강", "옛 목록에 안 보임·종류·길이"); continue; }
     res.materials++;
     chk(w, "입학요강 칸", [x.workspace_id, x.kind, x.school_name, x.file_name, x.size, x.storage_bucket, x.storage_path],

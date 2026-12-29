@@ -122,7 +122,7 @@ export const careHref = (app: App, by: By, pick: string, f: St = "open", k: numb
 
 /** 평가 보기 탭(반 명단 · 합친 석차 · 관리 대상) — 조건 줄 맨 앞(주간 기록 보기 탭과 같은 자리) */
 export function evalTabs(app: App, cur: "dash" | "rank" | "care"): TemplateResult {
-  const on = onPicked(); // 고른 기준일을 옮긴 주소에도(옮기자마자 새로 고쳐도 그날)
+  const on = onPicked(); // 고른 명단 기준일을 옮긴 주소에도(옮기자마자 새로 고쳐도 그날)
   const tabs: [string, string, string][] = [["dash", "반 명단", withQ(href(app.ws, "class", String(S.termId), "dash", ...(EVC.cls ? [String(EVC.cls)] : [])), { on })],
     ["rank", "합친 석차", withQ(href(app.ws, "class", String(S.termId), "rank"), { on })], ["care", "관리 대상", href(app.ws, "class", String(S.termId), "care")]];
   return html`<div class="seg" role="tablist" aria-label="보기">${tabs.map(([k, l, h]) => html`<button role="tab" class=${k === cur ? "on" : ""} aria-selected=${k === cur ? "true" : "false"}

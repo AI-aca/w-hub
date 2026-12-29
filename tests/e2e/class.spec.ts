@@ -111,7 +111,7 @@ async function planAligned(page: Page, what: string): Promise<void> {
   await expect(t).toBeVisible();
   const r = await t.evaluate((el) => {
     const box = (c: Element) => { const b = c.getBoundingClientRect(); return [b.left, b.width]; };
-    const th = [...el.querySelectorAll("thead tr:last-child > th")].map(box); // 머리 한 줄(주차 · 반 이름 · 고치기)
+    const th = [...el.querySelectorAll("thead tr:last-child > th")].map(box); // 머리 한 줄(주차 · 반 이름)
     const td = [...el.querySelectorAll("tbody tr:first-child > td")].map(box);
     const hb = el.querySelector("thead")!.getBoundingClientRect().bottom, bt = el.querySelector("tbody tr")!.getBoundingClientRect().top;
     return { disp: getComputedStyle(el).display, head: getComputedStyle(el.querySelector("thead")!).display, th, td, gap: bt - hb };

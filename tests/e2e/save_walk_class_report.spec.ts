@@ -67,7 +67,7 @@ test("진도 주차: 추가 답이 끊긴 뒤 다시 눌러도 하나 · 삭제�
   await page.waitForTimeout(1000);
   expect((await weeks()).filter((l) => l === "가상주차"), "다시 눌러도 하나").toHaveLength(1);
   await page.reload();
-  const edit = page.getByRole("button", { name: "가상주차 고치기" });
+  const edit = page.getByRole("button", { name: "가상주차 이름 바꾸기 · 삭제" });
   await expect(edit, "새로 고쳐도 그대로").toBeVisible({ timeout: 45_000 });
   await edit.click();
   const e = dlg(page, "주차 이름 바꾸기"), ask = dlg(page, "주차 삭제");
@@ -86,7 +86,7 @@ test("진도 주차: 추가 답이 끊긴 뒤 다시 눌러도 하나 · 삭제�
   await expect(lastToast(page)).toContainText("삭제했습니다");
   await page.reload();
   await expect(page.getByRole("button", { name: "+ 주차 추가" })).toBeVisible({ timeout: 45_000 });
-  await expect(page.getByRole("button", { name: "가상주차 고치기" }), "새로 고쳐도 없음").toHaveCount(0);
+  await expect(page.getByRole("button", { name: "가상주차 이름 바꾸기 · 삭제" }), "새로 고쳐도 없음").toHaveCount(0);
 });
 
 test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 고쳐도 그대로 → 삭제는 묻고 서버 오류면 남음 · 다른 창이 먼저 지운 줄은 안내하고 화면에서도 빠짐", async ({ page, browser, request }) => {
