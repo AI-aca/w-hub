@@ -9,7 +9,7 @@ import * as O0 from "./wadmission/report_original.js";
 import { makeExtract, rng } from "./wadmission/gen.ts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage, type Stage } from "../../supabase/functions/api/lib/admission_score.ts";
 import { adviceOf, advicePrep, type Scores } from "../../supabase/functions/api/lib/admission_advice.ts";
-import { noPoints } from "../../supabase/functions/api/lib/admission_pub.ts";
+import { aiName, dropPoints, noPoints } from "../../supabase/functions/api/lib/admission_pub.ts";
 import { exList, type Mode, MODES, pub, reportOf, xClean } from "../../supabase/functions/api/lib/admission_report.ts";
 import "./admission_cutover_compare_test.ts"; // 6-13 전환 준비: 옛·새 진단지 나란히 대조(CI 가 이 파일을 부르므로 함께 돈다)
 // deno-lint-ignore no-explicit-any
@@ -61,8 +61,9 @@ function makeDiag(r: () => number) {
   if (r() < 0.1) advice = null;
   return { stage, scores, advice };
 }
-/** 글마다 점수 글자를 지운 같은 모양 */
-const bare = (v: unknown): unknown => typeof v === "string" ? noPoints(v) : Array.isArray(v) ? v.map(bare) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, bare(x)])) : v;
+/** 글마다 점수를 뺀 같은 모양 */
+const bare = (v: unknown, key = ""): unknown => typeof v === "string" ? (key === "examples" ? noPoints(v) : ["what", "actions"].includes(key) ? aiName(v) : dropPoints(v)) : Array.isArray(v) ? v.map((x) => bare(x, key))
+  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, bare(x, k)])) : v;
 const esc = (s: string) => O.esc(s);
 const count = (h: string, cls: string) => h.split(`class="${cls}`).length - 1;
 
@@ -73,7 +74,7 @@ Deno.test(`진단지 값이 원본 화면 HTML 과 맞는다(가상 진단 ${CAS
     const d = makeDiag(r);
     for (const mode of MODES) {
       const h: string = await O.viewResultHtml({ student_id: "x", stage: d.stage, scores_json: d.scores, advice_json: mode === "parent" ? bare(d.advice) : d.advice }, { name: "가상학생", school: "가상중학교", center_name: "송도" }, mode);
-      const rep = reportOf(d.scores, d.advice, mode, { admin: true }); // 관리 계정의 선생님용 = 원본 거르기 그대로. 학부모용은 누가 열어도 점수 글자를 먼저 지운다
+      const rep = reportOf(d.scores, d.advice, mode, { admin: true }); // 관리 계정의 선생님용 = 원본 거르기 그대로. 학부모용은 누가 열어도 점수가 든 문장을 먼저 뺀다
       // 글자는 원본 esc 로 바꿔 찾는다. pre·post = 둘레 태그(그대로)
       const has = (t: string, what: string, pre = "", post = "") => ok(h.includes(pre + esc(t) + post), `${mode} ${what}: ${JSON.stringify(t)}`);
       if (rep.gate?.sum) has(rep.gate.sum, "관문 요약");
@@ -135,4 +136,18 @@ Deno.test("점수 글자 지우기(noPoints): 실제 글의 꼴마다 · 점수�
     ['> "[2-1학기] 소계 3점 (깊은 탐구: +3점)"', '> "[2-1학기] (깊은 탐구)"'], ['> "수학 B (-15점)", "국어 B (-10점)"', '> "수학 B", "국어 B"'], ['가\n> "소계 3점"\n나', "가\n나"], ["> “세특: 25점 / 40점”", "> “세특”"],
   ]) eq(noPoints(t), want, t);
   for (const t of ["- 항목 3 점검하기", "[2-1학기] 가상 탐구", "  들여 쓴  글 :", "독서 5권 (3월 5일)", "", "2. 점검 사항"]) eq(noPoints(t), t, "그대로");
+});
+
+Deno.test("AI 가 쓴 글(dropPoints): 점수가 든 문장은 통째로 빠지고 남은 문장은 그대로 — 글자만 지우면 말이 깨지는 꼴 · '점' 없는 꼴", () => {
+  const A = "가상 탐구가 좋습니다.", Z = "가상 독서를 이어 가세요.";
+  for (const bad of ["총점은 310점으로 목표 320점에 10점이 모자랍니다.", "남은 점수가 4점뿐이라 먼저 채우기 어렵습니다.", "수학 성취도는 25/40 입니다.", "독서를 더하면 (+3) 오릅니다.", "수학 B (-15) 때문입니다.",
+    "출결에서 15 감점 되었습니다.", "봉사는 3 가점 입니다.", "모두 15 포인트 입니다.", "평균은 3.5점입니다."]) {
+    eq(dropPoints(A + " " + bad + " " + Z), A + " " + Z, bad);
+    eq(dropPoints(bad), "", bad);
+    eq(dropPoints("1. " + bad + "\n2. " + Z), "2. " + Z, bad);
+  }
+  eq(dropPoints(A + " 25점입니다. [종합 총평] 3점이 남았습니다. " + Z), A + " [종합 총평] " + Z, "머리말은 뒤에 글이 있으면 남음");
+  eq(dropPoints(A + " [종합 총평] 3점이 남았습니다."), A, "뒤가 비면 머리말도 뺌");
+  for (const t of [A + "  " + Z, "[2-1학기] 독서 5권 (3월 5일)", ""]) eq(dropPoints(t), t, "점수가 없으면 그대로");
+  eq([aiName("독서 2권 (+4점)"), aiName("가상 할 일")], ["독서 2권", "가상 할 일"], "할 일 이름은 비우지 않음");
 });

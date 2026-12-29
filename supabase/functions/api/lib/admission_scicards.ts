@@ -6,7 +6,7 @@
 //   역할: 관리 권한 = 원본 '관리자'(점수/배점·탐색 범위·설명·소계), 그 밖(열람·입력) = 원본 '교사'(근거 문장만). 거르기는 서버가 한다(원본은 화면이 숨김 — 52번 4-10).
 import { AREA_MAX, GATE_BLANK_MSG, gateBlank, scoreByStage, type Stage, STAGES, toSciShape, withinStage } from "./admission_score.ts";
 import { unknownTerms } from "./admission_termtag.ts";
-import { type Mode, noPoints, sayTo } from "./admission_pub.ts";
+import { type Mode, noPoints, sayAi, sayTo } from "./admission_pub.ts";
 import { cleanReport } from "./admission_reporttext.ts";
 
 /** 30항목의 탐색 범위 글(옛 과학고 원본 generateScoreCardsData 의 range, backend_logic.js 1179~1242줄 — 앞의 그림 글자만 뺌).
@@ -254,11 +254,11 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   // 3학년 1학기까지(ALL)는 남은 학기가 없다 — 저장된 관문 문장('남은 학기 전 과목 A 유지')대신 끝난 생기부 문장(진단지 report.ts 와 같은 말)
   const gm = gateBlank(gate) ? GATE_BLANK_MSG : st === "ALL" && typeof gate.status === "string" && gate.status in FIN_GATE ? FIN_GATE[gate.status as keyof typeof FIN_GATE] : gate.message;
   if (typeof gm === "string" && gm) parts.push(`**내신 관문**: ${sayTo(gm, mode, admin)}`);
-  const summary = adv ? sayTo(adv.summary, mode, admin).trim() : "";
-  const whole = sayTo(overall, mode, admin).trim(), lost = unknownTerms(extracted, STAGES[st]);
+  const summary = adv ? sayAi(adv.summary, mode, admin).trim() : "";
+  const whole = sayAi(overall, mode, admin).trim(), lost = unknownTerms(extracted, STAGES[st]);
   if (whole) parts.push(`**영역별 총평**\n\n${whole.replace(/\s*(\[종합 총평\])/, "\n\n$1")}`);
   if (summary) parts.push(`**${whole ? "조언 요약" : "총평"}**\n\n${summary}`);
-  const warns = adv && Array.isArray(adv.penaltyWarnings) ? (adv.penaltyWarnings as unknown[]).map((w) => sayTo(w, mode, admin).trim()).filter(Boolean) : [];
+  const warns = adv && Array.isArray(adv.penaltyWarnings) ? (adv.penaltyWarnings as unknown[]).map((w) => sayAi(w, mode, admin).trim()).filter(Boolean) : [];
   if (warns.length) parts.push(`**감점 주의**\n\n${warns.map((w) => `- ${w}`).join("\n")}`);
   // 없앤 관리자용 진단지에만 있던 것(원장님 12-29): 항목마다 남은 학기에 더 얻을 수 있는 점수 · 사례 부족 분류
   const left = new Map((Array.isArray(o(scores0 ?? {}).items) ? o(scores0).items as unknown[] : []).map((x) => [Number(o(x).no), Number(o(x).remaining) || 0]));

@@ -28,7 +28,7 @@ const EX = {
 const SCI_REPORT = ["# 가상 학생 종합 평가", "가상 총평입니다. (+3점)", "**🔥 종합 생기부 평가 점수**: 1 점 / 400점 만점", "", "**학업역량 (210점 만점)**: 1 점", "- **수학 성취도**: 25점 / 40점 — 2-1 성적이 낮습니다.",
   "- 세특 우수성 (깊은 탐구: +3점, 아쉬운 내용: -2점) / 5점", "- 소계: 3점", "", "**진로적합성 (75점 만점)**: 1 점", "- 과학 탐구 활동: 10점 / 15점", "- 40점 만점에 25점", "", "**인성 (115점 만점)**: 1 점",
   "- 미인정 지각 (−10점 × 2회)", "- 봉사 활동 꾸준함 [+3점]", "- 국어 B로 10점을 잃었습니다.", "", '> "[2-1학기] 소계 3점 (가상 깊은 탐구: +3점)"'].join("\n");
-const ADV = { summary: "가상 요약입니다.", itemAdvice: [{ no: 9, title: "수/과학 독서활동", advice: "가상 도서 조언입니다. 독서 2권을 더하면 (최대 +4점) 채울 수 있습니다.", examples: [] }], roadmap: [{ what: "가상 독서 기록 남기기", term: "2-2", how: "가상 방법입니다. (독서: +2점, 탐구: +2점)", why: "수/과학 독서활동 25/40점, 남은 점수 4점으로 가장 먼저 채울 항목입니다." }], finalChecks: ["가상 점검입니다."] };
+const ADV = { summary: "가상 요약입니다.", itemAdvice: [{ no: 9, title: "수/과학 독서활동", advice: "가상 도서 조언입니다. 독서 2권을 더하면 (최대 +4점) 채울 수 있습니다.", examples: [] }], roadmap: [{ what: "가상 독서 기록 남기기", term: "2-2", how: "가상 방법입니다. (독서: +2점, 탐구: +2점)", why: "수/과학 독서활동 25/40점, 남은 점수 4점입니다. 가장 먼저 채울 항목입니다." }], finalChecks: ["가상 점검입니다."] };
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -192,10 +192,10 @@ for (const k of ["rec", "sci", "no"]) {
       await p2.getByRole("dialog").getByRole("tab", { name: "선생님용" }).click();
       await expect(p2.getByRole("dialog").locator(".dg-warn").first()).toContainText("선생님용 보기");
       await shot(p2, `열람_${ko}_결과표창`);
-      if (k === "rec") for (const [name, t] of [["총평", "수학에서 점수를 잃었습니다."], ["실행계획", "가장 먼저 채울 항목입니다."]]) {
+      if (k === "rec") for (const [name, t] of [["총평", "가상 결론입니다."], ["실행계획", "가장 먼저 채울 항목입니다."]]) {
         const at = p2.getByRole("dialog").locator(".dg").getByText(t).last();
         await at.scrollIntoViewIfNeeded(); await expect(at).toBeVisible();
-        await expect(at, name).not.toContainText(/25\/40점|남은 점수 4점|15점/);
+        await expect(at, name).not.toContainText(/25\/40점|남은 점수|수학에서|수학 성취도/); // AI 가 쓴 글은 점수가 든 문장째 빠진다
         await shot(p2, `열람_선생님용결과표_${name}`);
       }
     }
