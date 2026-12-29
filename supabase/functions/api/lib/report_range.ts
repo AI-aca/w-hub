@@ -46,10 +46,10 @@ export function dayOf(s: Pick<RSet, "mocks_only" | "to_on">, term: { starts_on: 
 export async function setOf(tx: Tx, termId: number, no: number): Promise<RSet | null> {
   return (await setsOf(tx, [termId])).find((s) => s.no === no) ?? null;
 }
-export type SetRow = RSet & { created_at: string; by_name: string };
+export type SetRow = RSet & { made_on: string; by_name: string };
 export async function setsOf(tx: Tx, termIds: number[]): Promise<SetRow[]> {
   const rows = await tx`select s.term_id::int as term_id, s.no::int as no, s.name, s.mocks_only, s.from_term_id::int as from_term_id, s.from_on::text as from_on, s.to_on::text as to_on, s.mock_ids::bigint[] as mock_ids,
-      s.target, s.class_ids::bigint[] as class_ids, s.student_ids::text[] as student_ids, s.ver::int as ver, to_char(s.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as created_at, coalesce(u.name, '') as by_name
+      s.target, s.class_ids::bigint[] as class_ids, s.student_ids::text[] as student_ids, s.ver::int as ver, to_char(s.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as made_on, coalesce(u.name, '') as by_name
     from class.report_sets s left join core.users u on u.email = s.created_by where s.term_id = any(${termIds}::bigint[]) order by s.created_at desc, s.term_id, s.no desc`;
   return rows.map((r) => ({ ...r, mock_ids: ((r.mock_ids ?? []) as unknown[]).map(Number), class_ids: ((r.class_ids ?? []) as unknown[]).map(Number), student_ids: (r.student_ids ?? []) as string[] })) as unknown as SetRow[];
 }

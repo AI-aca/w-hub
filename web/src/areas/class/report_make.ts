@@ -21,7 +21,7 @@ interface Pt { term_id: number; on: string }
 type Target = "all" | "class" | "student";
 export interface RSet {
   term_id: number; no: number; name: string; mocks_only: boolean; from_term_id: number | null; from_on: string | null; to_on: string | null; mock_ids: number[]; target: Target; class_ids: number[]; student_ids: string[];
-  ver: number; term: string; label: string; edited: number; n: number; who: string[]; classes: { id: number; name: string; n: number }[]; created_at: string; by_name: string;
+  ver: number; term: string; label: string; edited: number; n: number; who: string[]; classes: { id: number; name: string; n: number }[]; made_on: string; by_name: string;
 }
 interface Week { label: string; from: string; to: string; rec: boolean }
 interface MockC { id: number; year: number; round: number; name: string; date: string | null; on: boolean; has: boolean }
@@ -63,7 +63,7 @@ export function reportListMain(app: App): TemplateResult {
       <p>${ad ? "[리포트 만들기]에서 어느 주부터 어느 주까지의 기록으로 낼지, 어느 모의고사를 넣을지, 누구 것을 만들지 고릅니다. 만들어도 학부모에게 나가는 것은 없습니다." : "리포트는 관리 권한이 있는 선생님이 만듭니다. 필요하면 실전특강 관리 선생님께 요청하세요."}</p></div></div>`
     : html`<div class="card"><div class="tbox"><table class="t" aria-label="만든 리포트 목록"><thead><tr><th>리포트 이름</th><th>수업 기록 범위</th><th>넣은 ${EV}</th><th>누구 것</th><th>학생</th><th>만든 날</th><th>만든 사람</th>${ad ? html`<th>관리</th>` : nothing}</tr></thead>
       <tbody>${d.sets.map((s) => html`<tr><td>${s.classes.length ? html`<a class="lnk" href=${openOf(app, s)}>${s.name}</a>` : s.name}</td><td>${rangeText(s)}</td><td>${mocksText(d, s.mock_ids)}</td><td>${whoText(d, s)}</td><td>${s.n}명</td>
-        <td class="nw">${nw(dlabel(s.created_at.slice(0, 10)))}</td><td>${s.by_name || "-"}</td>${ad ? more(s) : nothing}</tr>`)}
+        <td class="nw">${nw(dlabel(s.made_on))}</td><td>${s.by_name || "-"}</td>${ad ? more(s) : nothing}</tr>`)}
       ${d.old.map((o) => html`<tr><td><a class="lnk" href=${href(app.ws, "class", String(S.termId), "report", String(d.classes[0].id), o.no ? String(o.no) : "nov")}>${o.name}</a></td><td>${o.no ? "전에 정한 묶음" : "모의고사만"}</td><td>${mocksText(d, o.mock_ids)}</td><td>전체</td><td>-</td><td>-</td><td>-</td>${ad ? html`<td>-</td>` : nothing}</tr>`)}</tbody></table></div></div>`)}</div>`;
 }
 
