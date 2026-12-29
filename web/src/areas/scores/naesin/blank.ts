@@ -29,7 +29,7 @@ export function blankOnly(rows: Row[]): Row[] {
 async function load(app: App, key: string): Promise<void> {
   B.key = key; B.err = "";
   try {
-    const r = await api<NaesinPickRes>("naesinPick", { area: "scores_naesin", blank_year: N.year, blank_center: Number(B.on) || 0 });
+    const r = await api<NaesinPickRes>("naesinPick", { area: "scores_naesin", blank_year: N.year, ...(Number(B.on) ? { blank_center: Number(B.on) } : {}) });
     if (B.key === key) B.data = r.blank ?? null;
   } catch (e) { if (B.key === key) B.err = errMsg(e); }
   app.redraw();
