@@ -167,7 +167,7 @@ for (const k of ["rec", "sci", "no"]) {
     await shot(p2, `열람_${ko}_주소로점수근거`);
     if (!sci) for (const p of [page, p2]) {
       await p.goto(`${home}/report/${did}/admin`);
-      await expect(p).toHaveURL(new RegExp(`/report/${did}/teacher$`));
+      await expect(p).toHaveURL(new RegExp(`/report/${did}/teacher(\\?|$)`));
       await expect(p.locator(".dg-warn")).toContainText("선생님용 보기");
       await expect(p.getByRole("tab", { name: "관리자용" })).toHaveCount(0);
       await expect(p.getByRole("button", { name: "조언 다시 만들기" }), "조언 다시 만들기는 관리만").toHaveCount(p === page ? 1 : 0);
