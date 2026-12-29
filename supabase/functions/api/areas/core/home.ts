@@ -68,16 +68,16 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
   //   맡은 칸(assign) · 조치 기록(follows)은 여기서 한 번만 읽어 경보(alertsCalc) · 집중관리(focusLight)에 넘긴다(각자 다시 읽던 2번 — 같은 거래 · 같은 질의라 값이 같다)
   const [assign, staffId, pre, clsRows, stRows, weeks, follows] = await Promise.all([assignOf(tx, t.id), meStaff(tx, ws, me.email), termPre(tx, t),
     tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`, fillRows(tx, t), termWeeks(tx, t.id), followsOf(tx, t.id)]);
-  // 미입력 줄의 주 = 주간 기록 주 고르기와 같은 글('5주 · 12-26 (토)' — 주차 이름 · 그 주 첫 수업 날, web class/week.ts lab).
-  //   그 주에 같은 반 · 과목 수업이 둘 이상이면 주 고르기 옆 회차 고르기처럼 회차 날짜 · 시작을 붙인다(sLab)
+  // 미입력 줄의 주 = 주간 기록 주 고르기와 같은 글('5주 · 12-26 (토)' — 주차 이름 · 그 반 · 과목의 수업 날, web class/week.ts lab).
+  //   그 주에 같은 반 · 과목 수업이 둘 이상이면 주 고르기 옆 회차 고르기처럼 시작 시각을 붙인다(sLab)
   const wkOf = new Map(weeks.map((w) => [w.id, w]));
   const perWeek = new Map<string, number>();
   for (const r of stRows) { const k = `${r.week_id}|${r.class_id}|${r.subject_id}`; perWeek.set(k, (perWeek.get(k) ?? 0) + 1); }
   const weekText = (r: (typeof stRows)[number]) => {
     const w = r.week_id != null ? wkOf.get(r.week_id) : undefined;
-    const lab = w ? `${w.label}${w.from ? ` · ${mdw(w.from)}` : ""}` : [r.week_label, mdw(r.on_date)].filter(Boolean).join(" · ");
+    const lab = [w ? w.label : r.week_label, mdw(r.on_date)].filter(Boolean).join(" · "); // 날 = 그 반 · 과목의 그 수업 날(주간 기록 주 고르기와 같은 날 — 모든 반을 합친 그 주 첫날이 아님)
     const many = w && (perWeek.get(`${r.week_id}|${r.class_id}|${r.subject_id}`) ?? 0) > 1;
-    return many ? `${lab} · ${mdw(r.on_date)}${r.start_t ? ` ${r.start_t}` : ""}` : lab;
+    return many && r.start_t ? `${lab} ${r.start_t}` : lab;
   };
   const mineA = mineOf(assign, staffId);
   const mine = me.is_owner || ROLE_RANK[acc.role] >= ROLE_RANK.admin ? null : mineA;
