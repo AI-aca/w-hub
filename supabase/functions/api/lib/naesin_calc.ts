@@ -133,7 +133,7 @@ export const thisSchoolYear = (now = new Date()): number => Number(new Intl.Date
 export interface QRow extends ScoreRow {
   school_year: number; semester: number; period: string; school_id: number; school_name: string; level: string; grade: number;
   student_id: string | null; name: string; name_no: number; teacher_name: string; achievement: string; rank_grade: string; memo: string;
-  detail_subject?: string;
+  detail_subject?: string; /** 명부 학생의 같은 이름 구별 글(lib/same_name.ts, 없으면 빈 글). 명부 밖 줄에는 없음 */ tag?: string;
 }
 /** 사이드바에서 고른 것(시험·학교·학년·학교급). school = 학교 번호(0 = 전체), grade 0 = 전체, level '' = 전체 */
 export interface QPick { sem: number; period: string; school: number; grade: number; level: string }
@@ -190,10 +190,12 @@ export function schoolTrend(all: QRow[], f: { school: number; schoolName: string
 /** 한 사람 키. 명부 학생은 학생 번호(학교가 바뀌거나 중→고로 올라가도 한 사람 — 원본은 학교+이름+번호+입학기준연도, '일부러 다름' 53번 17절).
  *  명부 밖 보존용 줄만 원본처럼 학교+이름+번호+입학기준연도(학년도 − 학년) */
 export const personKey = (r: QRow): string => r.student_id ?? `${r.school_id}|${r.name}|${r.name_no}|${r.school_year - r.grade}`;
-export interface Person { key: string; name: string; school: string; school_id: number; entry: number; grade: number }
+/** 줄의 이름 글: 명부 학생은 이름 + 구별 글, 명부 밖 보존용 줄은 옛 이름 글자(이름 + 번호) */
+export const rowName = (r: QRow): string => (r.tag === undefined ? nameDisp(r.name, r.name_no) : [r.name, r.tag].filter(Boolean).join(" "));
+export interface Person { key: string; name: string; /** 이름 찾기용(core/name_find.ts) */ who: { name: string; name_no: number; tag: string }; school: string; school_id: number; entry: number; grade: number }
 /** 사람 목록(처음 나온 순서, 학교·학년은 그 사람의 마지막 줄). grade = (고른 학년도) − 입학기준연도 */
 export const peopleOf = (all: QRow[], year: number): Person[] =>
-  [...new Map(all.map((r) => [personKey(r), r])).values()].map((r) => ({ key: personKey(r), name: nameDisp(r.name, r.name_no), school: r.school_name, school_id: r.school_id, entry: r.school_year - r.grade, grade: year - (r.school_year - r.grade) }));
+  [...new Map(all.map((r) => [personKey(r), r])).values()].map((r) => ({ key: personKey(r), name: rowName(r), who: { name: r.name, name_no: Number(r.name_no) || 0, tag: r.tag ?? "" }, school: r.school_name, school_id: r.school_id, entry: r.school_year - r.grade, grade: year - (r.school_year - r.grade) }));
 /** 사이드바 학교·학년으로 좁힌 사람(학교 → 이름 순) */
 export const inSchoolOf = (people: Person[], school: number, grade: number): Person[] =>
   people.filter((p) => (!school || p.school_id === school) && (!grade || p.grade === grade)).sort((a, b) => a.school.localeCompare(b.school) || a.name.localeCompare(b.name));

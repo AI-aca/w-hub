@@ -16,7 +16,7 @@ import { cf, head } from "../../shell/layout";
 import { f1, sg } from "./evaltext";
 import { type Fu, fuDirty, fuRefocus, md, openFu, recentLogs } from "./followup";
 import { classes, className, dupName, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
-import { kidView } from "./kid_name";
+import { kidCol, schoolLead, schoolTd } from "./kid_name";
 import { condRow, classCond, EVC, onPicked } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { type Alert, isOpen, stChip } from "./alerts";
@@ -122,7 +122,7 @@ export const careHref = (app: App, by: By, pick: string, f: St = "open", k: numb
 
 /** 평가 보기 탭(반 명단 · 합친 석차 · 관리 대상) — 조건 줄 맨 앞(주간 기록 보기 탭과 같은 자리) */
 export function evalTabs(app: App, cur: "dash" | "rank" | "care"): TemplateResult {
-  const on = onPicked(); // 고른 기준일을 옮긴 주소에도(옮기자마자 새로 고쳐도 그날)
+  const on = onPicked(); // 고른 명단 기준일을 옮긴 주소에도(옮기자마자 새로 고쳐도 그날)
   const tabs: [string, string, string][] = [["dash", "반 명단", withQ(href(app.ws, "class", String(S.termId), "dash", ...(EVC.cls ? [String(EVC.cls)] : [])), { on })],
     ["rank", "합친 석차", withQ(href(app.ws, "class", String(S.termId), "rank"), { on })], ["care", "관리 대상", href(app.ws, "class", String(S.termId), "care")]];
   return html`<div class="seg" role="tablist" aria-label="보기">${tabs.map(([k, l, h]) => html`<button role="tab" class=${k === cur ? "on" : ""} aria-selected=${k === cur ? "true" : "false"}
@@ -200,7 +200,7 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
   if (!L.length) return html`<div class="card"><div class="empty">해당하는 학생이 없습니다.</div></div>`;
   const ed = can(app, "scores_weekly", "editor");
   const toStudent = can(app, "students", "viewer");
-  const name = (r: Row) => kidView(r, toStudent ? stuHref(app.ws, "class", r.student_id) : null);
+  const name = (r: Row) => kidCol(r, toStudent ? stuHref(app.ws, "class", r.student_id) : null);
   const kind = (r: Row) => html`<span class="chip ${r.kind === "alert" ? "warn" : ""}">${KIND[r.kind]}</span>`;
   const gap = (r: Row) => r.score == null || r.avg == null ? "-" : sg(r.score - r.avg);
   // 까닭 칸 글: 점수가 있는 줄(반 하위)은 "… · 62.0점 · 반 평균 −12.0"까지(점수 · 반 평균 대비 칸을 따로 두지 않음 — 경보 줄은 둘 다 비어 있었음, 총괄 결정 12-21)
@@ -210,19 +210,17 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
     alert_key: r.fu.alert_key ?? null, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 상담 15분 등)" }, after)}>기록 남기기</button>` : "-";
   if (phone()) {
     return html`<div role="list" aria-label="관리 대상">${L.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st} style="margin-bottom:var(--sp-3)">
-      <div class="ch"><b>${name(r)}</b> <span class="note">${className(r.class_id)}${r.subject_id ? ` · ${subjName(r.subject_id)}` : ""}</span> ${kind(r)}</div>
+      <div class="ch"><b>${name(r)}</b> <span class="note">${schoolLead(r.student_id)}${className(r.class_id)}${r.subject_id ? ` · ${subjName(r.subject_id)}` : ""}</span> ${kind(r)}</div>
       <div class="cb"><div>${r.date === "-" ? "" : `${r.date} · `}${r.why}</div><div style="margin:var(--sp-2) 0">${r.chip}${r.score == null ? "" : html` <span class="note">점수 ${f1(r.score)} (${gap(r)})</span>`}</div>
         ${recentLogs(app, fuKey(r), r.name, r.logs, after)}<div style="margin-top:var(--sp-2)">${btn(r)}</div></div></div>`)}</div>`;
   }
-  // 줄의 모든 칸을 세로 가운데로(다른 실전특강 표와 같게 — 글 가운데와 [기록 남기기] 단추 가운데가 같은 높이). 공용 table.t.fu td 의 위 맞춤은 다른 화면 것이라 여기서만 덮음
-  const MID = "vertical-align:middle";
-  return html`<div class="card tbox"><table class="t fu" aria-label="관리 대상"><thead><tr><th class="c">학생</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th>
+  return html`<div class="card tbox"><table class="t fu" aria-label="관리 대상"><thead><tr><th class="c">학생</th><th>학교</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th>
     <th class="c">상태</th><th>최근 기록</th><th class="c">기록 남기기</th></tr></thead>
     <tbody>${L.map((r) => html`<tr data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st}>
-      <td class="l" style="white-space:nowrap;${MID}"><b>${name(r)}</b></td><td style="white-space:nowrap;${MID}">${className(r.class_id)}</td>
-      <td style="white-space:nowrap;${MID}">${r.subject_id ? subjName(r.subject_id) : "-"}</td>
-      <td style=${MID}>${kind(r)}</td><td class="l" style=${MID}>${whyText(r)}</td><td style="white-space:nowrap;${MID}">${r.date}</td><td class="c" style=${MID}>${r.chip}</td>
-      <td style=${MID}>${recentLogs(app, fuKey(r), r.name, r.logs, after)}</td><td class="c" style=${MID}>${btn(r)}</td></tr>`)}</tbody></table></div>`;
+      <td class="l" style="white-space:nowrap"><b>${name(r)}</b></td>${schoolTd(r.student_id)}<td style="white-space:nowrap">${className(r.class_id)}</td>
+      <td style="white-space:nowrap">${r.subject_id ? subjName(r.subject_id) : "-"}</td>
+      <td>${kind(r)}</td><td class="l">${whyText(r)}</td><td style="white-space:nowrap">${r.date}</td><td class="c">${r.chip}</td>
+      <td>${recentLogs(app, fuKey(r), r.name, r.logs, after)}</td><td class="c">${btn(r)}</td></tr>`)}</tbody></table></div>`;
 }
 
 /** 강사별 · 전체: 강사별 대응 현황 · 과목·반별 경보 수(접힌 칸 둘, 나란히 — 총괄 답 12-20). 강사 이름 = 그 강사로 거름 */

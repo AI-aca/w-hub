@@ -4,6 +4,7 @@
 import type { Tx } from "./db.ts";
 import { eun, fail, str, strIn } from "./util.ts";
 import { GRADES, scoreBad, STATUSES } from "./naesin_calc.ts";
+import { sameNamesOf, tagged } from "./same_name.ts";
 
 /** 0014 칸(assess.attempts.deleted_at)이 있는지. 서버가 0014 보다 먼저 나가도 지금 화면(학생 탭·학교 저장)이 멈추지 않게 확인한다.
  *  있다는 답만 기억한다(0014 를 나중에 실행하면 다음 요청부터 바로 씀). */
@@ -51,6 +52,16 @@ export async function rowsOf(tx: Tx, examId: number, opt: { ids?: number[]; sinc
       and (${since === null} or a.updated_at > nullif(${since ?? ""}::text, '')::timestamptz - interval '30 seconds')
     order by sc.sort, school_name, a.grade_at, name, name_no, a.id` as unknown as NRow[];
 }
+
+/** 이 시험에 보이는 학생(삭제 안 된 줄의 명부 학생)의 같은 이름 구별 글(학생 번호 → 글, lib/same_name.ts). 화면에는 same 으로 준다 —
+ *  줄이 늘거나 줄면 바뀌지 않은 줄의 글도 달라지므로 줄마다가 아니라 시험 전체의 것을 준다. more = 함께 보이는 다른 학생(이름 찾기 후보 · 삭제한 줄) */
+export async function tagsOf(tx: Tx, examId: number, more: (string | null)[] = []): Promise<Record<string, string>> {
+  const ids = (await tx`select distinct student_id::text as id from assess.attempts where assessment_id = ${examId} and kind = 'naesin' and deleted_at is null and student_id is not null`).map((r) => r.id as string);
+  return await sameNamesOf(tx, [...new Set([...ids, ...more.filter((x): x is string => !!x)])]);
+}
+/** 알림 글에 적는 이름(화면 표와 같은 구별 글). 명부 밖 보존용 줄은 옛 이름 글자 그대로 */
+export const nameIn = (tags: Record<string, string>, r: Pick<NRow, "student_id" | "name" | "name_no">): string => (r.student_id ? tagged(tags, r.student_id, r.name) : `${r.name}${r.name_no || ""}`);
+export const labelIn = (tags: Record<string, string>, r: NRow): string => `${r.school_name} ${r.grade_at} ${nameIn(tags, r)}`;
 
 /** 응시 줄 하나를 잠그고 읽는다(같은 줄 동시 저장은 차례로 — 나중 요청은 앞 요청이 쓴 값을 보고 충돌을 판단) */
 export async function lockRow(tx: Tx, examId: number, id: unknown): Promise<NRow> {

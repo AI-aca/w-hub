@@ -9,7 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href, withQ } from "../../../shared/core/route";
 import { stuHref } from "../../../shared/core/sturoute";
-import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorListPreview, isValid, maskName, nameDisp, type QRow } from "../../../shared/core/naesin_calc";
+import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorListPreview, isValid, maskName, type QRow, rowName } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
 import { duo } from "../../../shared/ui/duo";
 import { openHonorsListPushModal, PUSH_AREA, pushNo, type PushOutcome } from "../../../shared/ui/homepage_push";
@@ -120,7 +120,7 @@ export function honorMain(app: App, why?: TemplateResult): TemplateResult {
   const { shown, canPush, subjOk, pushWhy } = pushState(app);
   const nameCell = (r: QRow) => {
     if (!real) return maskName(r.name);
-    const t = nameDisp(r.name, r.name_no);
+    const t = rowName(r);
     return stuName(t, r.student_id && stuSees(app, N.center) ? stuHref(app.ws, "naesin", r.student_id) : "", { sheet: r.student_id ?? undefined });
   };
   // [만점만] 하나만(총괄 판정 — 기준 점수 칸과 같은 정보를 두 번 보이지 않음): 누르면 기준이 만점, 켜진 채 다시 누르면 90점 이상
