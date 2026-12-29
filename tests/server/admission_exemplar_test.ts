@@ -232,6 +232,18 @@ Deno.test({ name: "파일: 이름·학교·구분 고치기(구분은 사례에�
   ok200(await W(T.ad, "admExFileSave", { file_id: F.b, person: "가상 둘:째", school: "새가상중학교", outcome: "gifted_doc" }));
   eq((await sql`select display_name, school_name, outcome from admission.exemplar_files where id = ${F.b}`)[0], { display_name: "가상 둘째", school_name: "새가상중", outcome: "gifted_doc" });
   eq((await W(T.ad, "admExFileSave", { file_id: F.b, person: " ", outcome: "gifted_doc" })).json.error, "합격자 이름을 넣으세요.");
+  // 틀96: 넘친 이름 · 학교를 자르지 않고 몇 자까지인지 알리며 거절. 한도까지는 그대로 저장
+  const was = (await sql`select display_name, school_name, outcome from admission.exemplar_files where id = ${F.b}`)[0];
+  for (const [over, msg] of [[{ person: "가".repeat(201), school: "가상중" }, "합격자 이름은 200자까지입니다(지금 201자). 줄여서 다시 저장해 주세요."], [{ person: "가상", school: "가".repeat(41) }, "학교 이름은 40자까지입니다(지금 41자). 줄여서 다시 저장해 주세요."]] as const) {
+    const r = await W(T.ad, "admExFileSave", { file_id: F.b, ...over, outcome: "sci_doc" });
+    eq([r.status, r.json.error], [400, msg]);
+    const n = await W(T.ad, "admExAdd", { path: "1700000000000_0123456789ab.pdf", ...over, outcome: "sci_doc" });
+    eq([n.status, n.json.error], [400, msg], "올릴 때도");
+  }
+  eq((await sql`select display_name, school_name, outcome from admission.exemplar_files where id = ${F.b}`)[0], was, "거절하면 하나도 바뀌지 않음");
+  ok200(await W(T.ad, "admExFileSave", { file_id: F.b, person: "가".repeat(200), school: "나".repeat(40), outcome: "gifted_doc" }));
+  eq((await sql`select display_name, school_name from admission.exemplar_files where id = ${F.b}`)[0], { display_name: "가".repeat(200), school_name: "나".repeat(40) }, "한도까지는 그대로");
+  ok200(await W(T.ad, "admExFileSave", { file_id: F.b, person: "가상 둘째", school: "새가상중학교", outcome: "gifted_doc" }));
   ok200(await W(T.ad, "admExFileSave", { file_id: F.a, person: "[생기부] 가상합격", school: "가상중", outcome: "sci_final" }));
   eq([...new Set((await sql`select outcome from admission.exemplars where file_id = ${F.a}`).map((r) => r.outcome))], ["sci_final"], "구분을 바꾸면 사례도");
   const u = ok200(await W(T.ad, "admExFileUrl", { file_id: F.a }));
