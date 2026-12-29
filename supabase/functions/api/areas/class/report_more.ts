@@ -25,6 +25,7 @@ import { actionPlan, f1, mockTable, type Stats, strengths, vsAvg, vsCut } from "
 import { kstToday } from "../../lib/week_score.ts";
 import { EV } from "../../lib/class_words.ts";
 import { examWorld } from "../weekly/dashboard.ts";
+import { mustReport } from "../../lib/report_range.ts";
 
 /** 리포트 기간 설정 화면 자료: 기간(저장본, 없으면 3회씩 기본 — saved false) · 학기 회차 · 11월 진단에 고를 수 있는 시험 */
 async function periodsView(tx: Tx, ws: string, termId: number) {
@@ -57,6 +58,7 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       if (!(await periodsReady(tx))) fail("리포트에 넣는 모의고사를 저장할 곳이 아직 준비되지 않았습니다.");
       if (!Array.isArray(body.periods) || body.periods.length > 10) fail("리포트 목록이 올바르지 않습니다.");
+      await tx`select pg_advisory_xact_lock(hashtext(${`report-sets|${t.course_id}`}))`; // 새 리포트 번호와 부딪치지 않게(weekly/report_set.ts 와 같은 자물쇠)
       await tx`select pg_advisory_xact_lock(hashtext(${`report-periods|${t.id}`}))`;
       const cur = await tx`select no::int as no, name, mock_ids::bigint[] as ids, ver::int as ver from class.report_periods where term_id = ${t.id} order by no`;
       const key = (a: { no: unknown; ver: unknown }[]) => a.map((x) => `${Number(x.no)}:${Number(x.ver)}`).sort().join(",");
@@ -82,6 +84,9 @@ export default [
         return { no, name, ids: ids.sort((a, b) => a - b) };
       });
       const had = new Map(cur.map((x) => [x.no as number, x]));
+      // 옛 화면이 새로 넣는 번호가 [리포트 만들기]에서 이미 내준 번호면 새 리포트에 가려진다 — 쓰지 않고 알린다
+      const [{ last }] = await tx`select report_last_no::int as last from class.terms where id = ${t.id}`;
+      if (next.some((p) => p.no > 0 && p.no <= last && !had.has(p.no))) fail("리포트는 이제 학생 리포트의 [리포트 만들기]에서 만듭니다. 화면을 새로 고친 뒤 다시 해 주세요.");
       for (const x of cur) if (!next.some((p) => p.no === x.no)) await tx`delete from class.report_periods where term_id = ${t.id} and no = ${x.no}`;
       for (const p of next) {
         const h = had.get(p.no);
@@ -125,6 +130,7 @@ export default [
       if (sc) mustOwn(e.class_id != null && sc.classes.has(e.class_id));
       const f = String(body.field ?? "") as PlanField;
       if (!(f in PLAN_FIELDS)) fail("제목 · 학원 · 가정 · 목표 칸만 고칠 수 있습니다.");
+      await mustReport(tx, t.id, k);
       await tx`select pg_advisory_xact_lock(hashtext(${`class-plan|${t.id}|${sid}|${k}|${line}`}))`;
       const [cur] = await tx`select title, academy, home, goal, ver from class.report_plans where term_id = ${t.id} and student_id = ${sid} and k = ${k} and line = ${line}`;
       const now = cur ? String(cur[f]) : "";
@@ -180,7 +186,7 @@ const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 
 /** 11월 진단 리포트 자료(반 하나). ids = 기간 0 의 시험 번호 */
 export async function novData(tx: Tx, ws: string, t: { id: number; course_id: number }, classId: number, ids: number[],
-  tch: (sub: number) => string, saved: Map<string, string>, o?: { /** 반을 보는 날 */ on: string; /** 시험 번호 → 이 회차를 뺀 학생 */ skip: Map<number, Set<string>> }) {
+  tch: (sub: number) => string, saved: Map<string, string>, o?: { /** 반을 보는 날 */ on: string; /** 시험 번호 → 이 회차를 뺀 학생 */ skip: Map<number, Set<string>>; /** 만들 때 정한 명단 */ keep?: Set<string> }) {
   const [term] = await tx`select starts_on::text as starts_on from class.terms where id = ${t.id}`;
   const on = o?.on ?? (term?.starts_on as string | null) ?? kstToday();
   const rows = ids.length
@@ -196,7 +202,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     date: (x.date as string | null) ?? null, mock_date: (x.date as string | null) ?? null, on_date: null, rank_basis: "course", ver: x.ver as number,
   }));
   const mocks: MockData = (await mocksLoad(tx, list)).map((x) => ({ ...x, skip: o?.skip.get(x.m.assessment_id) ?? new Set<string>() }));
-  const W = await examWorld(tx, t, mocks);
+  const W = await examWorld(tx, t, mocks, o?.keep);
   const R = list.map((x) => x.no), nameOf = (m: number) => names[m - 1] ?? `${m}회`;
   const head = { names: Object.fromEntries(R.map((m) => [m, nameOf(m)])), rounds: R, title: novTitle(names) };
   if (!R.length) return { ...head, reports: [], students: [], cut: {}, noCut: true, on };

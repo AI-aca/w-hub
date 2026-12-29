@@ -13,7 +13,7 @@ import { pctOf, sumPct } from "../../lib/weekly_report.ts";
 import { round1 } from "../../lib/round1.ts";
 import { reportsOf, tchOf } from "../../lib/report_calc.ts";
 import reportSets, { setData } from "./report_set.ts";
-import { setOf } from "../../lib/report_range.ts";
+import { mustReport, setOf } from "../../lib/report_range.ts";
 import { cutOf, evalData, examWorld, termPre } from "./dashboard.ts";
 import { followsOf } from "./focus.ts";
 import { EV } from "../../lib/class_words.ts";
@@ -90,6 +90,7 @@ export default [
       const cell = "from" in body;
       const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
       if (sc) mustOwn(en.class_id != null && sc.classes.has(en.class_id));
+      await mustReport(tx, t.id, k);
       await tx`select pg_advisory_xact_lock(hashtext(${`weekly-report|${t.id}|${sid}|${k}`}))`;
       const [had] = await tx`select body from class.reports where term_id = ${t.id} and student_id = ${sid} and k = ${k}`;
       const cur = had ? String(had.body) : "";
