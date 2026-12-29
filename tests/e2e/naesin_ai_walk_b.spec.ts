@@ -1,5 +1,5 @@
 // 항목 150 걷기 B(1707, 총괄 지시 12-22): 작업공간 B(영어)에서 [시험지 사진·PDF 올려 분석]을 원장님 말씀 차례로 끝까지 — A 의 naesin_ai_walk150 과 같은 방법.
-//   영어에만 있는 것: 칸(번호 · 형태 · 출처 · 유형 · 난이도 · 문항 내용 · 비고 — 단원 없음), 공통 지문(지문 하나에 문항 둘), 듣기 문항(출처 '듣기').
+//   영어에만 있는 것: 칸(번호 · 형태 · 출처 · 유형 · 난이도 · 세부 내용 — 단원 없음), 공통 지문(지문 하나에 문항 둘), 듣기 문항(출처 '듣기').
 //   볼 곳: 검수 표 · 확정 뒤 문항 입력 표 · 총평 · 한글 내려받기(.hwpx 에 공통 지문 · 듣기 문항 글) · 문항 리포트([홈페이지로 보내기]는 작업공간 A 만).
 //   가짜 AI(tests/local/fake_ai.ts 표지 — <<EX_PAGES>> 로 쪽마다 원문, <<EX_ANALYZE>>{…} 로 문항 칸) · 가짜 저장소. 자료는 모두 가상. 사진은 SHOTS_DIR 이 있을 때만.
 import { execFileSync } from "node:child_process";
@@ -192,7 +192,7 @@ test("걷기 B(영어): 메뉴 → 문항 입력 → 시작 창 · 수학은 대
     await expect(table.getByLabel(`${i + 1}번째 줄 출처`)).toHaveValue(q.source);
     await expect(table.getByLabel(`${i + 1}번째 줄 유형`)).toHaveValue(q.qtype);
     await expect(table.getByLabel(`${i + 1}번째 줄 난이도`)).toHaveValue(q.difficulty);
-    await expect(table.getByLabel(`${i + 1}번째 줄 비고`)).toHaveValue(q.note);
+    await expect(table.getByLabel(`${i + 1}번째 줄 세부 내용`)).toHaveValue(q.content);
   }
   await expect(page.getByLabel("총평 작성자", { exact: true })).not.toHaveValue("");
   const sheet = await call(page.request, "anaSheet", { school_id: S.sc2, school_year: year, subject: "영어", grade: 2, semester: 1, period: "기말" });
@@ -313,7 +313,7 @@ test("고등 영어(변형 유무) · JPG 두 장: 시작 창 → 맞습니까 �
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.", { timeout: 60_000 });
   for (const [i, q] of Object.values(ANALYZE_H).entries()) {
     await expect(table.getByLabel(`${i + 1}번째 줄 변형 유무`)).toHaveValue(q.variant);
-    await expect(table.getByLabel(`${i + 1}번째 줄 비고`)).toHaveValue(q.note);
+    await expect(table.getByLabel(`${i + 1}번째 줄 세부 내용`)).toHaveValue(q.content);
   }
   await shot(page, "wb_22_고등_확정뒤_표");
   // 한글 파일: 공통 지문 · 두 문항 원문(JPG 쪽에서 읽은 것)

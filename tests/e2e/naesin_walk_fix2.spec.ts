@@ -62,7 +62,7 @@ for (const [w, h] of [[1280, 720], [1707, 897]]) {
     });
     const a = await look();
     expect(a, JSON.stringify(a)).toMatchObject({ n: 3, inside: true, order: true, line: true, fit: true, top: [true, true, true] });
-    // 머리 글: 붙은 세 칸의 올리기 · 내리기 · 삭제가 맨 위에 보이고, 문항 내용 머리는 붙은 칸에 가리지 않음
+    // 머리 글: 붙은 세 칸의 올리기 · 내리기 · 삭제가 맨 위에 보이고, 세부 내용 머리는 붙은 칸에 가리지 않음
     const heads = await box.evaluate((b) => {
       const word = (e: Element) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
       const acts = [...b.querySelectorAll("th.acth")], seen = (e: Element) => { const q = word(e); return e.contains(document.elementFromPoint((q.left + q.right) / 2, (q.top + q.bottom) / 2)); };
@@ -73,9 +73,9 @@ for (const [w, h] of [[1280, 720], [1707, 897]]) {
     await page.addStyleTag({ content: "table.qin td.act .btn.sm{letter-spacing:2px}" }); // CI 처럼 글이 넓을 때
     expect((await look()).fit, "글꼴이 넓어도 단추가 칸 안").toBe(true);
     if (w === 1280) {
-      await box.evaluate((b) => { b.scrollLeft = 9999; }); // 끝까지 밀어도 비고 칸을 덮지 않음
+      await box.evaluate((b) => { b.scrollLeft = 9999; }); // 끝까지 밀어도 세부 내용 칸을 덮지 않음
       expect(await look()).toMatchObject({ inside: true, order: true });
-      const gap = await box.evaluate((b) => { const q = (s: string) => b.querySelector(`tbody tr:nth-child(2) ${s}`)!.getBoundingClientRect(); return q("td.act").left - q("td.t-note").right; });
+      const gap = await box.evaluate((b) => { const q = (s: string) => b.querySelector(`tbody tr:nth-child(2) ${s}`)!.getBoundingClientRect(); return q("td.act").left - q("td.t-content").right; });
       expect(gap).toBeGreaterThanOrEqual(-1);
       await box.evaluate((b) => { b.scrollLeft = 0; });
       await page.getByRole("button", { name: "2번째 줄 위로", exact: true }).click();

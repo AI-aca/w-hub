@@ -161,7 +161,7 @@ test("못 보내 보관한 칸이 있는 채 작업공간을 바꾸려 하면 �
   const cut = await cutting(page, "anaCell");
   await write(c, "고친 문항"); await expect(unsaved(page)).toBeVisible();
   await hash(page, "/yonsei/home");
-  await expect(asked(page)).toContainText("보내지 못한 문항 입력 칸이 1개 있습니다: 1 문항 내용 고친 문항");
+  await expect(asked(page)).toContainText("보내지 못한 문항 입력 칸이 1개 있습니다: 1 세부 내용 고친 문항");
   await shot(page, "3_작업공간바꾸기_물음");
   await stay(page); await expect(c).toHaveValue("고친 문항");
   cut.on = false;
