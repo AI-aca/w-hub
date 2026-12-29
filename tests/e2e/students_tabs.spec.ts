@@ -691,7 +691,7 @@ test("작업공간 B 보관 창: 자소서 링크 닫힘 문구도 나옴(7-B, �
   expect(j.ok).not.toBe(false);
   await open(page, "owner@test.kr", `/#/${wsB}/students/${j.id}`);
   await expect(page.getByRole("heading", { name: "B탭가" })).toBeVisible();
-  await page.locator(".head").getByRole("button", { name: "보관", exact: true }).click();
+  await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   const d = page.getByTestId("stu-archive");
   await expect(d).toContainText("명단에서만 빠집니다");
   await expect(d).toContainText("열려 있는 학생 자소서 링크는 닫힙니다");
@@ -701,7 +701,7 @@ test("작업공간 B 보관 창: 자소서 링크 닫힘 문구도 나옴(7-B, �
 test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'를 고르면 반에서도 뺌", async ({ page, request }) => {
   await open(page, "owner@test.kr", one(I.탭가));
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
-  await page.locator(".head").getByRole("button", { name: "보관", exact: true }).click();
+  await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   const d = page.getByTestId("stu-archive");
   await expect(d).toContainText("실전특강 반 1곳에 수강 중입니다");
   await expect(d).toContainText("가상 실전특강반 · A2반");
@@ -714,35 +714,35 @@ test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'
   // 열린 자소서 링크 1개 → 보관 알림에 막은 링크 수(서버 links_closed)
   const tr = (await call(request, "admEssayList")).rows.find((r: J) => r.name === "탭가").track_id;
   await call(request, "admLink", { track_id: tr });
-  await page.getByRole("dialog").getByRole("button", { name: "보관", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   await expect(page.locator(".toast.ok")).toContainText("학생 자소서 링크 1개를 닫았습니다");
   await expect(page.locator(".toast.ok")).toContainText("실전특강 반 1곳에서 뺐습니다");
-  await expect(page.locator(".head")).toContainText("보관됨");
+  await expect(page.locator(".head")).toContainText("명단에서 뺌");
   const e = (await call(request, "rosterList", { course_id: I.course })).rows.find((r: J) => r.student_id === I.탭가);
   expect(e.status).toBe("left");
   // 바뀐 내역: 학생 보관 + 실전특강 수강 빼기
   await page.goto(one(I.탭가, "history"));
   await expect(hist(page).locator("tbody tr", { hasText: "수강 빼기" })).toContainText("실전특강 · 가상 실전특강반");
-  await expect(hist(page).locator("tbody tr", { hasText: "학생 보관" })).toBeVisible();
+  await expect(hist(page).locator("tbody tr", { hasText: "학생을 명단에서 빼기" })).toBeVisible();
   // 반이 없는 학생: 함께 빼기 고르기 없음, 반은 건드리지 않음(빼지 않음을 고른 것과 같음)
   await page.goto(one(I.탭나));
-  await page.locator(".head").getByRole("button", { name: "보관", exact: true }).click();
+  await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   await expect(page.getByTestId("stu-archive")).not.toContainText("실전특강 반");
   await expect(page.getByLabel("수강 중인 실전특강 반에서도 함께 빼기")).toHaveCount(0);
-  await page.getByRole("dialog").getByRole("button", { name: "보관", exact: true }).click();
-  await expect(page.locator(".head")).toContainText("보관됨");
+  await page.getByRole("dialog").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
+  await expect(page.locator(".head")).toContainText("명단에서 뺌");
   // 반에 있지만 함께 빼기를 고르지 않음 → 반에 그대로
   await page.goto(one(I.탭다));
-  await page.locator(".head").getByRole("button", { name: "보관", exact: true }).click();
+  await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   await expect(page.getByTestId("stu-archive")).toContainText("반에는 그대로 남습니다");
-  await page.getByRole("dialog").getByRole("button", { name: "보관", exact: true }).click();
-  await expect(page.locator(".head")).toContainText("보관됨");
+  await page.getByRole("dialog").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
+  await expect(page.locator(".head")).toContainText("명단에서 뺌");
   expect((await call(request, "rosterList", { course_id: I.course })).rows.find((r: J) => r.student_id === I.탭다).status).toBe("active");
   // #193 왼쪽 명단(보관 포함): 보관한 학생은 이름 뒤 흐린 '보관' 한 마디(칩 아님)
   await page.goto(`${one(I.탭다)}?ar=1&y=all`);
   await page.reload();
   const it = page.locator(".side nav.s2 a.item", { hasText: "탭가" }); // 탭가도 위에서 보관함(명단 조건에 남는 학생)
-  await expect(it.locator(".stu-arch")).toHaveText("보관");
+  await expect(it.locator(".stu-arch")).toHaveText("명단에서 뺌");
   await expect(it.locator(".chip")).toHaveCount(0);
 });
 

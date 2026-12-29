@@ -190,7 +190,7 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   await closeRp(page);
   // 일괄 PDF: 다래 8명 → ZIP 안 PDF 8개
   await page.getByLabel("센터", { exact: true }).selectOption("청라");
-  await page.getByRole("button", { name: "일괄 PDF (ZIP)" }).click();
+  await page.getByRole("button", { name: "모두 PDF로 받기" }).click();
   await expect(page.locator("dialog")).toContainText("청라 학생 8명의 성적표 PDF");
   const [zd] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.locator("dialog").getByRole("button", { name: "만들기" }).click()]);
   expect(zd.suggestedFilename()).toBe("2028학년도 1차 성적표_청라_8명.zip");
@@ -202,7 +202,7 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   await expect(page.locator("#toasts")).toContainText("8명 성적표를 내려받았습니다");
   // 만드는 중에 닫으면 '만들기를 멈출까요?'(항목 117 leave 꼭 받기 — 총괄 결정): [계속 만들기]면 그대로 · [멈추고 닫기]면 멈추고 내려받지 않음
   await page.getByLabel("센터", { exact: true }).selectOption("");
-  await page.getByRole("button", { name: "일괄 PDF (ZIP)" }).click();
+  await page.getByRole("button", { name: "모두 PDF로 받기" }).click();
   let got = 0;
   page.on("download", () => { got++; });
   await page.locator("dialog").getByRole("button", { name: "만들기" }).click();

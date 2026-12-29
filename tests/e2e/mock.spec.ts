@@ -377,7 +377,7 @@ test("종합성적·순위별 정리: 계산 파일 결과, 백분위 설명, �
   await expect(tb).not.toContainText("보존용");
   // 모의라: 수학 10+10+5+5 = 30 → 수학 계 1등
   await expect(tb.locator("tr", { hasText: "모의라" })).toContainText("30.0");
-  await expect(page.locator(".main")).toContainText("백분위는 석차 ÷ 응시자 수");
+  await expect(page.locator(".main")).toContainText("상위 %(백분위)는 석차 ÷ 응시자 수");
   await page.getByRole("button", { name: "구간별 환산 평균" }).click(); // 표 위 카드에서 창으로(총괄 12-25)
   await expect(page.locator("dialog[open]", { hasText: "백분위 구간별 환산 점수 평균" }).locator("tbody tr")).toHaveCount(2);
   await page.keyboard.press("Escape");

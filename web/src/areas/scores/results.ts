@@ -20,7 +20,7 @@ import { convNa } from "./conv_bad";
 import { otherExam } from "./cond";
 
 const R = { foldM: false, foldS: false, by: "conv", sort: null as null | { key: string; f: "v" | "rk" | "pct"; asc: boolean } };
-const PCT_NOTE = "백분위는 석차 ÷ 응시자 수입니다(작을수록 상위, 예: 3.0% = 상위 3%).";
+const PCT_NOTE = "상위 %(백분위)는 석차 ÷ 응시자 수입니다(예: 3.0% = 상위 3%, 작을수록 잘한 것).";
 const gradeTag = () => (M.grade ? "_" + (M.grade === "none" ? "학년미입력" : M.grade) : "");
 /** 학생 이름: 명부 학생이면 학생 요약 옆 창를 여는 링크(보존용 기록·센터 밖 학생은 글자만) */
 export const nameLink = (app: App, t: Taker): TemplateResult | string => stuName(labelOf(t), t.student_id && stuSees(app, t.center_id) ? stuHref(app.ws, "mock", t.student_id) : "", { sheet: t.student_id ?? undefined });
@@ -59,7 +59,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
           <th class="grp click" colspan=${(R.foldS ? 1 : k.sA.length + 1) * 3} @click=${() => { R.foldS = !R.foldS; app.redraw(); }}>과학 ${R.foldS ? "▸" : "▾"}</th>
           <th class="grp" colspan="6">합계</th></tr>
         <tr class="r2">${vis.map(([key, l, mx]) => html`<th colspan="3" class="grp ${sumCls(key)}">${l} <span class="note">(만점 ${fmax(mx)} · ${byCls ? "반 " : ""}평균 ${f1(avgOf(key))})</span></th>`)}</tr>
-        <tr class="r3">${vis.map(() => html`<th class="num">점수</th><th class="num">석차</th><th class="num">백분위</th>`)}</tr>
+        <tr class="r3">${vis.map(() => html`<th class="num">점수</th><th class="num">석차</th><th class="num">상위 %</th>`)}</tr>
       </thead>
       <tbody>${shownIdx.length ? shownIdx.map((i, n) => { const t = s.takers[i]; return html`<tr class=${isPast(t) ? "past" : ""}>
         <td class="num">${n + 1}</td><td class="nw stk">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.grade || "-"}</td><td class="nw">${classText(t)}</td>
@@ -69,7 +69,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
     <p class="note" style="margin:var(--sp-2) 0 0">석차·백분위는 전체(전 센터) 기준입니다. ${byCls ? `평균은 ${M.cls} 학생의 평균입니다. ` : ""}반은 지금 수강 중인 실전특강 반 기준입니다(시험 날의 반이 아님). 머리글의 [수학]·[과학]을 누르면 영역별 점수를 접거나 펼칩니다. ${PCT_NOTE}</p></div>`;
 }
 
-const BY: Record<string, string> = { mt: "수학 석차", st: "과학 석차", tot: "총점(종합) 석차", conv: "환산 석차" };
+const BY: Record<string, string> = { mt: "수학 석차", st: "과학 석차", tot: "총점 석차", conv: "환산 석차" };
 export function rankMain(app: App, s: Sheet): TemplateResult {
   const k = calcOf(s);
   if (!k.N) return noTakers(app, s, "rank");
@@ -99,7 +99,7 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="순위별 정리">
       <thead><tr><th rowspan="2" class="num">기준 석차</th><th rowspan="2" class="num">학년 석차</th><th rowspan="2" class="stk">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
         <th class="grp" colspan="3">수학</th><th class="grp" colspan="3">과학</th><th class="grp" colspan="3">총점</th><th class="grp" colspan="3">환산 점수</th></tr>
-        <tr class="r2">${["mt", "st", "tot", "conv"].map((key) => html`${sh(key, "v", "점수")}${sh(key, "rk", "석차")}${sh(key, "pct", "백분위")}`)}</tr></thead>
+        <tr class="r2">${["mt", "st", "tot", "conv"].map((key) => html`${sh(key, "v", "점수")}${sh(key, "rk", "석차")}${sh(key, "pct", "상위 %")}`)}</tr></thead>
       <tbody>${idx.length ? idx.map((i) => html`<tr class=${isPast(s.takers[i]) ? "past" : ""}>
         <td class="num"><b>${col.rk[i]}</b></td><td class="num" title=${k.rows[i].grade ? `${k.rows[i].grade} ${gN(k.rows[i].grade)}명 중` : "학년 미입력"}>${gRk[i] ?? "-"}</td>
         <td class="nw stk">${nameLink(app, s.takers[i])}</td><td class="nw">${s.takers[i].center || "-"}</td><td class="nw">${k.rows[i].grade || "-"}</td>

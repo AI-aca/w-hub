@@ -25,7 +25,7 @@ type P = Opt & { i: number };
  *  다른 화면에 갔다 와도 그대로, 새로 고치면 처음 차례(가나다순) */
 type SortKey = "name" | "center" | "grade" | "conv" | "pct" | "tot";
 const SORT: { key: SortKey; asc: boolean } = { key: "name", asc: true };
-const HEADS: [SortKey, string][] = [["name", "학생"], ["center", "센터"], ["grade", "학년"], ["conv", "환산 총점"], ["pct", "환산 백분위"], ["tot", "종합 점수"]];
+const HEADS: [SortKey, string][] = [["name", "학생"], ["center", "센터"], ["grade", "학년"], ["conv", "환산 총점"], ["pct", "환산 상위 %"], ["tot", "총점"]];
 const isScore = (k: SortKey) => k === "conv" || k === "tot";
 function sortVal(s: Sheet, i: number): string | number | null {
   const k = calcOf(s);
@@ -87,8 +87,8 @@ export function reportActions(app: App, s: Sheet): TemplateResult | typeof nothi
   if (!k.N) return nothing;
   const { list } = people(s), ex = toCalc(s), ids = list.map((p) => p.i);
   return html`${RP.busy ? html`<span class="note" role="status">만드는 중…</span>` : nothing}
-    <button class="btn" title=${`고른 센터·학년 학생 ${list.length}명 PDF를 ZIP으로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "pdf")}>일괄 PDF (ZIP)</button>
-    <button class="btn" title=${`문자·카톡 전송용: 고른 센터·학년 학생 ${list.length}명마다 JPG 2장(1쪽·2쪽)을 ZIP으로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "img")}>일괄 이미지 (ZIP)</button>`;
+    <button class="btn" title=${`고른 센터·학년 학생 ${list.length}명 모두의 PDF를 압축 파일(ZIP) 하나로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "pdf")}>모두 PDF로 받기</button>
+    <button class="btn" title=${`문자·카톡 전송용: 고른 센터·학년 학생 ${list.length}명 모두, 한 명마다 JPG 2장(1쪽·2쪽)을 압축 파일(ZIP) 하나로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "img")}>모두 이미지로 받기</button>`;
 }
 
 /** 한 학생 성적표 2쪽(보기 창·인쇄 공용) */

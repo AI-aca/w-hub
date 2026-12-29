@@ -153,8 +153,8 @@ test("4: 점수가 없는 막대는 '-' — 하나도 없는 학생은 셋 다, 
 test("3: 일괄 PDF — 점수가 하나도 없는 학생은 빼고 이름을 미리 보여 줌, 모두 없으면 내려받지 않음", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, `${S.e2}/report?c=${encodeURIComponent("센터 2")}`);
-  await page.getByRole("button", { name: "일괄 PDF (ZIP)" }).click();
-  const dlg = page.getByRole("dialog", { name: "일괄 PDF (ZIP)" });
+  await page.getByRole("button", { name: "모두 PDF로 받기" }).click();
+  const dlg = page.getByRole("dialog", { name: "모두 PDF로 받기" });
   await expect(dlg).toBeVisible();
   await page.waitForTimeout(400); // 여는 움직임(사진용)
   await shot(page, "3_일괄_PDF");
@@ -167,7 +167,7 @@ test("3: 일괄 PDF — 점수가 하나도 없는 학생은 빼고 이름을 �
   // 중3 = 점수 없는 13 하나뿐
   await page.goto(`/#/weiz/mock/${S.e2}/report?g=${encodeURIComponent("중3")}`);
   await expect(page.locator(".mk-rp-list tbody tr")).toHaveCount(1);
-  await page.getByRole("button", { name: "일괄 이미지 (ZIP)" }).click();
+  await page.getByRole("button", { name: "모두 이미지로 받기" }).click();
   await expect(page.getByText("점수가 없어 뺀 학생 1명: 가상인원13")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

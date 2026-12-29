@@ -92,7 +92,7 @@ export function trendTabs(app: App): { tabs: Tab[]; on: string } {
 }
 
 /** 그래프 카드 제목: '환산 점수 점수 추이'처럼 낱말이 겹치지 않게 — 환산 점수 추이 · 환산 석차 추이 · 환산 백분위 추이 · 총점 추이(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
-const chartTitle = (l: string, t: string): string => { const g = l.replace(/ 점수$/, ""); return t === "점수" ? (g === "총점" ? "총점 추이" : `${g} 점수 추이`) : `${g} ${t} 추이`; };
+const chartTitle = (l: string, t: string): string => { const g = l.replace(/ 점수$/, ""); return t === "점수" ? (g === "총점" ? "총점 추이" : `${g} 점수 추이`) : `${g} ${t === "백분위" ? "상위 %" : t} 추이`; };
 
 /** 회차가 셋보다 적으면 그래프 자리에 안내 한 줄(내신 추이와 같은 규칙 · 같은 글) */
 const few = (n: number): TemplateResult => html`<p class="note" data-testid="mk-few">${trendFew(n)}</p>`;

@@ -29,7 +29,7 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
   const r = k.rows[i];
   const mA = k.mA, sA = k.sA;
   const val = (key: string) => k.cols[key].v[i], pct = (key: string) => fp(k.cols[key].pct[i], key === "conv" ? convNa(ex.config, "미응시") : "미응시");
-  const head = html`<tr><th rowspan="2" style="width:74px">구분</th><th colspan=${String(mA.length + 1)} data-sum>수학</th><th colspan=${String(sA.length + 1)} data-sum>과학</th><th rowspan="2">종합</th></tr>
+  const head = html`<tr><th rowspan="2" style="width:74px">구분</th><th colspan=${String(mA.length + 1)} data-sum>수학</th><th colspan=${String(sA.length + 1)} data-sum>과학</th><th rowspan="2">총점</th></tr>
     <tr>${mA.map((a) => html`<th>${a}</th>`)}<th data-sum>수학 계</th>${sA.map((a) => html`<th>${a}</th>`)}<th data-sum>과학 계</th></tr>`;
   // data-sum = 합계 칸 표시(모양만 — 수학 계 · 과학 계 · 종합, 환산 표는 환산 총점)
   const sums = new Set([mA.length, mA.length + 1 + sA.length]);
@@ -41,7 +41,7 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
   const pcts = allKeys.map(pct);
   // 값이 하나도 없는 커트라인 줄(새 시험의 이름만 있는 기본 줄 등)은 성적표에 싣지 않는다 — 설정 화면에는 그대로(총괄 결정 12-22 판단 5)
   const cutRows = k.cuts.filter((x) => x.tot != null).map((x) => html`<tr><th class="rh" rowspan="2">${x.name}</th><th class="rh">점수</th><td>${f1(x.math)}</td><td>${f1(x.sci)}</td><td data-sum>${f1(x.tot)}</td></tr>
-     <tr><th class="rh">백분위</th><td>${fp(x.pm)}</td><td>${fp(x.ps)}</td><td data-sum>${fp(x.pt)}</td></tr>`);
+     <tr><th class="rh">상위 %</th><td>${fp(x.pm)}</td><td>${fp(x.ps)}</td><td data-sum>${fp(x.pt)}</td></tr>`);
   const kpi = (label: string, v: string, unit: string, cls = "") => html`<div class="kp ${cls}"><div class="k">${label}</div><div class="v">${v}${unit ? html`<small>${unit}</small>` : nothing}</div></div>`;
   const foot = (n: number) => html`<div class="foot"><span><b>${w.org}</b> · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · ${n}/2</span></div>`;
   return html`<div class="mrp" data-p="1">
@@ -50,20 +50,20 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
    <div class="who">
      <div class="id"><div class="k">학생명</div><div class="v">${w.name}</div><div class="c">${w.center} 센터</div></div>
      ${kpi("환산 총점", f1(val("conv")), "/ " + fmax(k.max.ct), "hl")}
-     ${kpi("환산 백분위", pct("conv"), "")}
-     ${kpi("종합 점수", f1(val("tot")), "/ " + fmax(k.max.tot))}
+     ${kpi("환산 상위 %", pct("conv"), "")}
+     ${kpi("총점", f1(val("tot")), "/ " + fmax(k.max.tot))}
      ${verdictPic(verdict(k, i, AVS))}
    </div>
    <div class="sec">성취도 점수 <span>영역별 원점수</span></div>
-   <div class="tbox"><table><thead>${head}</thead><tbody>${line("만점", maxes)}${AVS.map((a) => line(a.label, [...a.A.m, a.A.mt, ...a.A.s, a.A.st, a.A.tot].map(f1)))}${line("개인 점수", mine, "me")}${line("백분위", pcts)}</tbody></table></div>
-   <div class="note">▷ 수학 점수는 ${mA.join(", ")}, 과학 점수는 ${sA.join(", ")} 각 영역 점수를 합한 점수입니다. 종합 점수는 수학·과학 점수의 합이며, 1개 과목만 응시한 경우 응시 과목 점수만 나타납니다.</div>
+   <div class="tbox"><table><thead>${head}</thead><tbody>${line("만점", maxes)}${AVS.map((a) => line(a.label, [...a.A.m, a.A.mt, ...a.A.s, a.A.st, a.A.tot].map(f1)))}${line("개인 점수", mine, "me")}${line("상위 %", pcts)}</tbody></table></div>
+   <div class="note">▷ 수학 점수는 ${mA.join(", ")}, 과학 점수는 ${sA.join(", ")} 각 영역 점수를 합한 점수입니다. 총점은 수학·과학 점수의 합이며, 1개 과목만 응시한 경우 응시 과목 점수만 나타납니다.</div>
    <div class="two">
      <div><div class="sec">환산 점수</div>
        <div class="tbox"><table><thead><tr><th>구분</th><th>수학 환산</th><th>과학 환산</th><th>환산 총점</th></tr></thead><tbody>
        ${line("만점", [fmax(k.max.cm), fmax(k.max.cs), fmax(k.max.ct)])}
        ${AVS.map((a) => line(a.label, [f1(a.A.cm), f1(a.A.cs), f1(a.A.ct)]))}
        ${line("개인 점수", [f1(r.cm), f1(r.cs), f1(val("conv"))], "me")}
-       ${line("백분위", [pct("mt"), pct("st"), pct("conv")])}</tbody></table></div>
+       ${line("상위 %", [pct("mt"), pct("st"), pct("conv")])}</tbody></table></div>
        <div class="note">▷ 환산 점수는 수학과 과학의 비율을 조정한 점수입니다.</div></div>
      <div><div class="sec">학교별 합격 커트라인 <span>예상 · 환산 점수 기준</span></div>
        <div class="tbox"><table><thead><tr><th colspan="2">구분</th><th>수학 환산</th><th>과학 환산</th><th>환산 총점</th></tr></thead><tbody>${cutRows.length ? cutRows : html`<tr><td colspan="5">-</td></tr>`}</tbody></table></div>

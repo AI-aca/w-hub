@@ -41,7 +41,7 @@ test("실서버와 같은 모양(54명 모두 실전특강): 처음 화면은 '�
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/students");
   await expect(pick(page)).toHaveValue("all");
-  await expect(pick(page).locator("option:checked")).toHaveText("전체 54");
+  await expect(pick(page).locator("option:checked")).toHaveText("모든 구분 · 54명");
   await expect(what(page)).toContainText("전체 54명");
   await expect(pick(page).locator("option[value=special]")).toHaveText("실전특강 54");
   await expect(rows(page)).toHaveCount(54);
@@ -64,10 +64,10 @@ test("연도·구분: 처음에는 전체 연도, 올해·지난 해·연도 없
   await page.goto("/#/weiz/students");
   // 처음: 전체 연도(실전 54 + 영과만 + 지난학생 + 새학생), 구분은 전체. 올해는 고를 때
   await expect(yearSel(page)).toHaveValue("all");
-  await expect(yearSel(page).locator("option:checked")).toHaveText("전체 57");
+  await expect(yearSel(page).locator("option:checked")).toHaveText("모든 연도 · 57명");
   await expect(pick(page)).toHaveValue("all");
   await expect(what(page)).toContainText("전체 연도 · 전체 57명");
-  await expect(yearSel(page).locator(`option[value="${Y}"]`)).toHaveText(`${Y}년(올해) 55`);
+  await expect(yearSel(page).locator(`option[value="${Y}"]`)).toHaveText(`${Y}년(올해) · 55명`);
   await yearSel(page).selectOption(String(Y));
   await expect(what(page)).toContainText(`${Y}년 · 전체 55명`);
   await expect(page.locator(".cond")).not.toContainText("학년도"); // 조건 줄에는 '학년도'가 없다(한 화면 한 뜻)
@@ -253,7 +253,7 @@ test("해가 바뀐 직후(2027-01-01 · 2027-03-02 처럼): 처음은 전체 �
   await page.goto("/#/weiz/students");
   await expect(yearSel(page)).toHaveValue("all");
   await expect(page.getByRole("status").filter({ hasText: "자료가 아직 없어" })).toHaveCount(0);
-  await expect(yearSel(page).locator(`option[value="${Y + 5}"]`)).toHaveText(`${Y + 5}년(올해) 0`);
+  await expect(yearSel(page).locator(`option[value="${Y + 5}"]`)).toHaveText(`${Y + 5}년(올해) · 0명`);
   await expect(rows(page).first()).toBeVisible();
   await shot(page, "49_학생_새해_전체연도");
 });

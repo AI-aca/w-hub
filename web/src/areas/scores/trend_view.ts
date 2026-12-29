@@ -20,7 +20,7 @@ const cell = (r: TRow, g: string) => { const c = r.k.cols[g]; return c.v[r.i] ==
 export function trendTable(rows: TRow[]): TemplateResult {
   return html`<div class="gridwrap tbox" style="margin-bottom:16px"><table class="t mk-tr" aria-label="학생 성적 추이"><thead>
       <tr><th rowspan="2">차수</th>${TG.map(([, l]) => html`<th colspan="3" class="grp">${l}</th>`)}</tr>
-      <tr class="r2">${TG.map(() => html`<th class="num">점수</th><th class="num">석차</th><th class="num">백분위</th>`)}</tr></thead>
+      <tr class="r2">${TG.map(() => html`<th class="num">점수</th><th class="num">석차</th><th class="num">상위 %</th>`)}</tr></thead>
       <tbody>${rows.length ? rows.map((r) => html`<tr><td class="l"><b>${r.round}차</b></td>${TG.map(([g]) => cell(r, g))}</tr>`) : html`<tr><td colspan="13" class="empty">응시 기록이 없습니다.</td></tr>`}</tbody></table></div>`;
 }
 

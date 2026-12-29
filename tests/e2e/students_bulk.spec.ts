@@ -159,7 +159,7 @@ test("학생 입력 + 입시 입력(관리 아님): 입시 메뉴의 [+ 학생 �
   await page.locator(".content table.t tbody").getByText("벌크선생").first().click();
   await expect(page.getByRole("button", { name: "다른 학년도 입시 등록" })).toBeVisible();
   await expect(page.getByRole("button", { name: "끝냄", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "보관", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "명단에서 빼기", exact: true })).toHaveCount(0);
   await expect(page.locator("main")).toContainText("입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다.");
 });
 

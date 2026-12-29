@@ -92,7 +92,7 @@ test("준비: 영역 켜기(시험 DB 만)·가상 학생 5명(내신만 · 내�
 test("[학생] 메뉴: '입시 관리'·'생기부 진단만' 구분 · 내신만 학생은 입시 구분 없음 · 머리·입시 탭", async ({ page }) => {
   await open(page, "/#/weiz/students");
   const pick = page.getByRole("combobox", { name: "구분", exact: true });
-  await expect(pick.locator("option[value=manage]")).toHaveText("입시 관리 3");
+  await expect(pick.locator("option[value=manage]")).toHaveText("입시 관리 · 3명");
   await expect(pick.locator("option[value=record]")).toHaveText("생기부 진단만 1");
   await pick.selectOption("record");
   await expect(page.locator(".main table")).toContainText("가상생기부만");
