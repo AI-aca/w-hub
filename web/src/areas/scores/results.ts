@@ -88,7 +88,7 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
       return (sr.asc ? x - y : y - x) || base.get(a)! - base.get(b)!; });
   }
   const sh = (key: string, f: "v" | "rk" | "pct", label: string) => html`<th class="num click" aria-sort=${sr && sr.key === key && sr.f === f ? (sr.asc ? "ascending" : "descending") : "none"}
-    @click=${() => { R.sort = sr && sr.key === key && sr.f === f ? { ...sr, asc: !sr.asc } : { key, f, asc: f !== "v" }; app.redraw(); }}>${label}${sr && sr.key === key && sr.f === f ? (sr.asc ? " ▲" : " ▼") : ""}</th>`;
+    @click=${() => { R.sort = sr && sr.key === key && sr.f === f ? { ...sr, asc: !sr.asc } : { key, f, asc: f !== "v" }; app.redraw(); }}>${label}${sr && sr.key === key && sr.f === f ? html`<span class="sort-ar"> ${sr.asc ? "▲" : "▼"}</span>` : ""}</th>`;
   const c3 = (key: string, i: number) => html`<td class="num">${f1(k.cols[key].v[i])}</td><td class="num note">${k.cols[key].rk[i] ?? "-"}</td><td class="num note">${fp(k.cols[key].pct[i])}</td>`;
   const xls = () => downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 ${BY[R.by]}${M.center ? "_" + M.center : ""}${gradeTag()}.xlsx`, [{ name: "석차", rows: [
     ["기준 석차", "학년 석차", "이름", "센터", "학년", "수학", "수학 석차", "수학 백분위", "과학", "과학 석차", "과학 백분위", "총점", "총점 석차", "총점 백분위", "환산", "환산 석차", "환산 백분위"],
