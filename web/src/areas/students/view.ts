@@ -89,12 +89,12 @@ export function studentsView(app: App): View {
     ? centerPick({ name: "", value: S.center, options: [["", cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"], ...cens.map((c): [string, string] => [String(c.id), c.name])],
       onPick: (v) => { S.center = v; redraw(); } })
     : centerPick({ name: cens[0]?.name ?? "" });
-  const cond = condBar(app, { center, summary: [searching ? `검색: ${S.q.trim()}` : yearLabel(S.year), S.tracked && !searching ? pickLabel(pick) : "", oneCenter ? "" : cens.find((c) => String(c.id) === S.center)?.name ?? "", S.archived ? "보관 포함" : ""].filter(Boolean).join(" · "), body: html`
+  const cond = condBar(app, { center, summary: [searching ? `검색: ${S.q.trim()}` : yearLabel(S.year), S.tracked && !searching ? pickLabel(pick) : "", oneCenter ? "" : cens.find((c) => String(c.id) === S.center)?.name ?? "", S.archived ? "명단에서 뺀 학생 포함" : ""].filter(Boolean).join(" · "), body: html`
     ${cf(yearSelect(S.year, countYears(S.rows.filter(byCenter), S.archived), (y) => { S.year = y; S.yearNote = ""; redraw(); }, S.loaded || (S.err ? "fail" : false)))}
     ${S.tracked ? cf(pickSelect(pick, pc, (p) => { S.pick = p; savePick(app.me.user.email, app.ws, p); redraw(); })) : nothing}
     ${cf(html`<input class="sel" type="search" placeholder="이름·학교 검색(전체에서)" aria-label="학생 검색" .value=${S.q} @input=${(e: Event) => { S.q = (e.target as HTMLInputElement).value; redraw(); }}>`)}
     ${cf(html`<label class="chk"><input type="checkbox" .checked=${S.archived}
-        @change=${(e: Event) => { S.archived = (e.target as HTMLInputElement).checked; markQ("students", qOf()); void loadList(app); }}>보관한 학생도 보기</label>`)}
+        @change=${(e: Event) => { S.archived = (e.target as HTMLInputElement).checked; markQ("students", qOf()); void loadList(app); }}>명단에서 뺀 학생도 보기</label>`)}
     ${S.yearNote ? html`<span class="note" role="status">${S.yearNote}</span>` : nothing}` });
   // 한 학생을 열었으면 왼쪽 = 처음 연 목록(sideOne)
   const side = sel && sel !== "new" ? sideOne(app, sel, list.map((r) => ({ id: r.id, name: label(r), note: r.school_name || cn(r.center_id), archived: r.status === "archived" })), grp, emptyMsg) : undefined;
@@ -136,7 +136,7 @@ function sideOne(app: App, sel: string, own: StuItem[], grp: string, empty: stri
   const cur = meta && !items.some((r) => r.id === sel) ? [...meta.all!, ...meta, ...own].find((r) => r.id === sel) : undefined;
   const back = stuBack(app); // 입시 화면(자소서·면접) 머리와 같은 곳에서(stutabs.ts)
   const f = S.find.trim();
-  const row = (r: StuItem) => html`<a class="item stu ${r.id === sel ? "on" : ""}" href=${toTab(app, r.id, tab)} aria-current=${r.id === sel ? "page" : "false"}>${r.name}${r.archived ? html` <span class="note stu-arch">보관</span>` : nothing}${r.note ? html`<small>${r.note}</small>` : nothing}</a>`;
+  const row = (r: StuItem) => html`<a class="item stu ${r.id === sel ? "on" : ""}" href=${toTab(app, r.id, tab)} aria-current=${r.id === sel ? "page" : "false"}>${r.name}${r.archived ? html` <span class="note stu-arch">명단에서 뺌</span>` : nothing}${r.note ? html`<small>${r.note}</small>` : nothing}</a>`;
   const near = f ? items.filter((r) => r.name.includes(f) || (r.note ?? "").includes(f)) : items;
   return html`
     <div class="s1"><a class="btn wide" href=${back.href}>${back.label}</a>
@@ -173,7 +173,7 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
     { key: "entry", label: "중1 입학", value: (r) => r.entry_year, num: true },
     ...(S.tracked ? [{ key: "tracks", label: "구분", value: (r: Row) => (r.tracks ?? []).join(","), cell: (r: Row) => html`${trackChips(r, true)}` } as Col<Row>] : []),
     ...(searching ? [{ key: "last", label: "최근 연도", value: (r: Row) => lastYear(r) || null, cell: (r: Row) => (lastYear(r) ? nw(`${lastYear(r)}년`) : "-") } as Col<Row>] : []),
-    ...(S.archived ? [{ key: "status", label: "상태", value: (r: Row) => (r.status === "archived" ? "보관" : "재원"), cell: (r: Row) => (r.status === "archived" ? html`<span class="chip">보관</span>` : "재원") } as Col<Row>] : []),
+    ...(S.archived ? [{ key: "status", label: "상태", value: (r: Row) => (r.status === "archived" ? "명단에서 뺌" : "재원"), cell: (r: Row) => (r.status === "archived" ? html`<span class="chip">명단에서 뺌</span>` : "재원") } as Col<Row>] : []),
     { key: "upd", label: "마지막 수정", value: (r) => r.updated_at, cell: (r) => nw(ymd(r.updated_at)) },
   ];
   return html`${head({ title: "학생", chips: html`<span class="chip info" data-testid="stu-what">${what}</span>`, cond,

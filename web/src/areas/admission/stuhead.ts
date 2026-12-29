@@ -12,7 +12,7 @@ export function stuHead(app: App, sid: string, school: string): { facts: Templat
   const h = stuSlot.head?.(app, sid), facts = h?.facts ?? sch(school);
   const back = h?.back ?? { href: admList(app), label: `← ${MENUS.find((m) => m.key === app.route.menu)?.name ?? ""} 목록` };
   return {
-    facts: html`${facts ? html`<span class="hfacts" data-testid="stu-facts">${facts}</span>` : nothing}${h?.archived ? html`<span class="chip warn">보관됨</span>` : nothing}`,
+    facts: html`${facts ? html`<span class="hfacts" data-testid="stu-facts">${facts}</span>` : nothing}${h?.archived ? html`<span class="chip warn">명단에서 뺌</span>` : nothing}`,
     back: html`<a class="btn" href=${back.href}>${back.label}</a>`,
   };
 }

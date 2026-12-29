@@ -31,7 +31,7 @@ const KEY: Record<string, string> = {
   from_term: "앞 학기 번호", made: "만든 수", moved: "옮긴 수", paused: "휴회 수", line: "줄", renamed: "이름 바꿈", existed: "이미 있던 수", filled: "채운 수", weeks: "주차 수",
   pre_id: "가등록 번호", batch: "묶음 번호", section: "영역", only: "고른 것만", dir: "방향", adm_work: "입시 구분", left_classes: "빠진 반", assessment: "시험 번호", assessment_id: "시험 번호",
   mock_id: "시험 번호", was: "바꾸기 전", review_on: "복습 날짜", review_was: "바꾸기 전 복습 날짜", cutlines: "커트라인", skips: "뺀 학생", skip: "뺌", reason: "까닭", student: "학생", via: "바꾼 곳",
-  queue: "확인 번호", queues: "확인 번호", source: "자료", with_queue: "함께 확인한 번호", to2: "바꾼 뒤(둘째)", archived: "보관", kept: "그대로 둔 수", row_ids: "줄 번호", slot: "자리",
+  queue: "확인 번호", queues: "확인 번호", source: "자료", with_queue: "함께 확인한 번호", to2: "바꾼 뒤(둘째)", archived: "명단에서 뺌", kept: "그대로 둔 수", row_ids: "줄 번호", slot: "자리",
 };
 /** 'field' · 'fields'(고친 칸)의 값 = 칸의 영어 이름 → 화면의 칸 이름. 여기 없으면 위 KEY, 거기도 없으면 '기타 항목' */
 const FIELD: Record<string, string> = {

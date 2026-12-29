@@ -28,7 +28,7 @@ const inOrder = (ts: Track[]): Track[] => [...ts].sort((a, b) => TRACKS_SHOWN.in
 /** 영재학교·과학고 입시 등록(구분 카드의 줄 이름) */
 export const SCI_KO = "영재학교·과학고 입시";
 /** 보관한 학생의 입시 등록 칸(#220 검수 5 — 서버도 보관한 학생의 새 등록·다시 관리는 받지 않음) */
-export const ARCHIVED_NOTE = "보관한 학생입니다. 보관을 풀면 입시에 등록할 수 있습니다.";
+export const ARCHIVED_NOTE = "명단에서 뺀 학생입니다. 명단에 다시 넣으면 입시에 등록할 수 있습니다.";
 /** [끝냄] 확인 창 글(#220 검수 4 — 두 작업공간 같음) */
 export const endAsk = (y: number): string => `입시 ${y}학년도 관리를 끝낼까요? 끝내면 입시 목록에서 빠집니다(삭제하지 않음 — 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봄). 관리 중인 다른 학년도가 없으면 이 학생의 학생 링크가 닫힙니다.`;
 /** 끝낸 뒤 알림에 붙이는 닫은 학생 링크 수(0 이면 말하지 않음) */
@@ -82,9 +82,9 @@ export const pickLabel = (p: Pick): string => (p === "all" ? "전체" : p === "n
 
 export function pickSelect(p: Pick, counts: Record<Pick, number>, onPick: (p: Pick) => void): TemplateResult {
   return html`<select class="sel" aria-label="구분" title="구분" .value=${p} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value as Pick)}>
-      <option value="all" ?selected=${p === "all"}>전체 ${counts.all}</option>
-      ${TRACKS_SHOWN.map((t) => html`<option value=${t} ?selected=${p === t}>${TRACK_KO[t]} ${counts[t]}</option>`)}
-      <option value="none" ?selected=${p === "none"}>구분 없음 ${counts.none}</option>
+      <option value="all" ?selected=${p === "all"}>모든 구분 · ${counts.all}명</option>
+      ${TRACKS_SHOWN.map((t) => html`<option value=${t} ?selected=${p === t}>${TRACK_KO[t]} · ${counts[t]}명</option>`)}
+      <option value="none" ?selected=${p === "none"}>구분 없음 · ${counts.none}명</option>
     </select>`;
 }
 
@@ -272,10 +272,10 @@ export function yearSelect(y: YearPick, c: ReturnType<typeof countYears>, onPick
   const ys = [...new Set([...Object.keys(c.by), now])].sort().reverse();
   // 연도 = 그 해 수업·성적·입시 관리 자료가 있는 학생(설명은 마우스를 올리면 보임 — 조건 줄은 이름 없이 한 줄)
   return html`<select class="sel" aria-label="연도" title="연도: 그 해 수업·성적·입시 관리 자료가 있는 학생" .value=${y} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value)}>
-      ${ys.map((k) => html`<option value=${k} ?selected=${y === k}>${k}년${k === now ? "(올해)" : ""} ${n(c.by[k])}</option>`)}
+      ${ys.map((k) => html`<option value=${k} ?selected=${y === k}>${k}년${k === now ? "(올해)" : ""} · ${n(c.by[k])}명</option>`)}
       <optgroup label="찾을 때만">
-        <option value="none" ?selected=${y === "none"}>연도 없음 ${n(c.none)}</option>
-        <option value="all" ?selected=${y === "all"}>전체 ${n(c.all)}</option>
+        <option value="none" ?selected=${y === "none"}>연도 없음 · ${n(c.none)}명</option>
+        <option value="all" ?selected=${y === "all"}>모든 연도 · ${n(c.all)}명</option>
       </optgroup>
     </select>`;
 }

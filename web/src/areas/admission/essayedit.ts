@@ -95,7 +95,7 @@ function callouts(app: App, open: boolean): TemplateResult {
     ? line(html`${two ? `${cs?.name} 자소서는 학생이 최종 제출해` : "학생이 최종 제출해"} 학생은 더 고칠 수 없습니다.${can(app, "admission", "admin")
       ? html` <button class="btn sm" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy || !open} @click=${() => unlockFinal(app)}>${two ? `${cs?.name ?? ""} ` : ""}최종 제출 반려</button>` : nothing}`)
     : p.essay_teacher_lock ? line(html`선생님 잠금 — 학생은 읽기만 합니다.${p.essay_lock_note ? html` <span style="white-space:pre-wrap">메모: ${p.essay_lock_note}</span>` : nothing}`)
-    : !open ? line("입시 관리를 끝냈거나 보관한 학생이라 볼 수만 있습니다.")
+    : !open ? line("입시 관리를 끝냈거나 명단에서 뺀 학생이라 볼 수만 있습니다.")
     : !can(app, "admission", "editor") ? line("열람 권한이라 볼 수만 있습니다(고치려면 관리자에게 입력 권한 요청).", "essay-viewer")
     : nothing;
   return html`${why}${d.target === UNASSIGNED ? line("지원학교 미정 — 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문은 지원학교를 정한 뒤 됩니다(지원·합격 › 합격·링크 표의 [고치기]).") : nothing}`;
