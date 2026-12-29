@@ -1,6 +1,6 @@
 // 모의고사 성적 입력의 '내 과목 칸'(원장님 12-25: "과목 선생님이 넣어요" — 총괄 결정 12-25 묶음 가).
-//   실전특강 학기에 이은 시험(class.term_mocks)에서, 그 학기에 담당 과목이 있는 선생님은 자기 과목 영역 칸만 고치고 응시자를 삭제하지 않는다.
-//   그대로 두는 계정(null): 원장 · 모의고사 관리 · 실전특강 관리 · 담당 과목이 없는 입력 권한 · 실전특강에 잇지 않은 시험.
+//   실전특강 과정과 학년도가 같은 시험(class.course_year)에서, 그 과정의 학기에 담당 과목이 있는 선생님은 자기 과목 영역 칸만 고치고 응시자를 삭제하지 않는다.
+//   그대로 두는 계정(null): 원장 · 모의고사 관리 · 실전특강 관리 · 담당 과목이 없는 입력 권한 · 학년도가 같은 실전특강 과정이 없는 시험.
 //   과목 ↔ 영역은 이름으로 잇는다(새 DB 칸 없음): 과목 '물리' = 과학의 영역 '물리'. 과목 이름이 '수학' · '과학'이면 그 분야 전부.
 //   이름이 맞는 영역이 하나도 없으면 고칠 칸이 없다(모르는 채로 남의 칸을 열어 두지 않는다) — 화면이 그 까닭을 알린다.
 import type { Tx } from "./db.ts";
@@ -21,7 +21,11 @@ export const ownArea = (own: OwnSubj[], key: Subj, area: string): boolean =>
 /** 이 계정이 이 시험에서 맡은 과목. null = 제한 없음(위 '그대로 두는 계정') */
 export async function mockOwn(tx: Tx, ws: string, examId: number, me: Me, access: AreaAccess): Promise<OwnSubj[] | null> {
   if (me.is_owner || ROLE_RANK[access.role] !== ROLE_RANK.editor) return null; // 열람은 어차피 고칠 수 없음
-  const terms = await tx`select m.term_id::int as id from class.term_mocks m where m.assessment_id = ${examId}`;
+  // 그 학년도 과정의 모든 학기(평가에 넣지 않은 시험도 — 총괄 결정 12-29) + 전에 이 시험을 넣어 둔 학기
+  const terms = await tx`select t.id::int as id from class.terms t join class.courses c on c.id = t.course_id
+                         join assess.assessments a on a.id = ${examId} and a.workspace_id = c.workspace_id and a.kind = 'mock'
+                         where class.course_year(c.id) = a.school_year or exists (select 1 from class.term_mocks m where m.term_id = t.id and m.assessment_id = a.id)
+                            or exists (select 1 from class.course_mocks x where x.course_id = c.id and x.assessment_id = a.id)`;
   if (!terms.length) return null;
   if ((await tx`select 1 from core.memberships where email = ${me.email} and workspace_id = ${ws} and area = 'class' and role = 'admin'`).length) return null;
   const sc = await teacherScope(tx, ws, me, access, { term_ids: terms.map((t) => t.id as number) });

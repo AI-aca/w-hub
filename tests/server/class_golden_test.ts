@@ -18,6 +18,7 @@ import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { buildWorld, type World } from "./class_world.ts";
+import { fill0052 } from "./fill_0052.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
@@ -104,6 +105,10 @@ Deno.test({ name: "준비: 가상 자료(과정 2 · 반 8 · 학생 160 · 회�
   const emails = Array.from({ length: 6 }, (_, i) => `gold_t${i + 1}@test.kr`);
   for (const e of emails) await login(e);
   w = await buildWorld(sql, emails);
+  // 옛 꼴로 넣은 회차 · 빼기를 실제 DB 에서처럼 0052 이 옮긴다 — 아래 기준값은 옮기기 전 코드로 만든 것이라, 통과하면 옮긴 뒤에도 평가 · 석차 · 관리 대상 · 리포트가 한 줄도 달라지지 않은 것
+  await fill0052(sql);
+  const [mv] = await sql`select (select count(*)::int from class.course_mocks where included) as on, (select count(*)::int from class.term_mocks) as was, (select count(*)::int from class.course_mock_skips) as skips, (select count(*)::int from class.mock_skips) as skips0`;
+  eq([mv.on, mv.skips, mv.on > 0, mv.skips > 0], [mv.was, mv.skips0, true, true], "모두 옮김");
   for (const [i, e] of emails.entries()) {
     eq((await call({ action: "userSave", token: T.owner, email: e, status: "approved", memberships: [
       { workspace_id: "weiz", area: "scores_weekly", role: "editor" }, { workspace_id: "weiz", area: "class", role: "editor" }] })).status, 200);
@@ -122,14 +127,14 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
   const [tP, tQ] = w.terms, [cP, cQ] = w.courses;
   const out: [string, string, string, J, ((j: J) => unknown)?][] = [
     // 반 줄에 정원 cap · 석차 묶음 rank_grp 를 더함(0040·실전특강 반편성) — 옛 칸만 비교
-    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, ...x }: J) => x) })], // 강사 직함(0044, 항목 175)은 더한 칸
+    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, courses: j.courses.map(({ school_year: _y, ...c }: J) => c), classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, ...x }: J) => x) })], // 강사 직함(0044, 항목 175)은 더한 칸
     ["classTerm P", "owner", "classTerm", { term_id: tP }, noSame(cP)],
     ["classTerm Q", "owner", "classTerm", { term_id: tQ }, noSame(cQ)],
     ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
     ["weeklyStatus Q", "t1", "weeklyStatus", { term_id: tQ }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
     ["rulesGet P", "owner", "rulesGet", { course_id: cP }, ({ used: _u, own_terms: _o, ...j }: J) => { const { own: _w, points: _p, ...rules } = j.rules; return { ...j, rules }; }], // 걸리는 학기 · 학생 수 used(바꾸기 확인 창) · 학기마다 따로 정했는지 own · own_terms(0047) · 감점 가점 points(0048)는 더한 칸
     ["mockMaxList P", "owner", "mockMaxList", { term_id: tP }],
-    ["rosterList P", "owner", "rosterList", { course_id: cP }, (j) => ({ ...noSame(cP)(j), rows: j.rows.map(({ prev_class: _p, homeroom_staff_id: _h, ...r }: J) => r) })], // 지난 반 · 담임(0044, 항목 175)은 더한 칸
+    ["rosterList P", "owner", "rosterList", { course_id: cP }, (j) => { const { own, ...x } = noSame(cP)(j) as J; eq(own, null); return { ...x, rows: j.rows.map(({ prev_class: _p, homeroom_staff_id: _h, ...r }: J) => r) }; }], // 지난 반 · 담임(0044, 항목 175) · 맡은 반(own, 원장은 null)은 더한 칸
     ["alertsTerm P 원장", "owner", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 강사", "t2", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 칸", "t1", "alertsTerm", { term_id: tP, session_id: w.sessions[0][6], class_id: w.classes[0][1] }],
@@ -147,7 +152,7 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
       out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c, on_date: "2026-12-19" }, oldEval]); // 기준일을 정해 둠(없으면 오늘 — 입시 일꾼 보고 12-20). 이 가지의 기준값은 응답 on_date 를 뺀 것이라 빼기도 둠
       for (const k of [1, 2, 3]) out.push([`reportData ${ti}-${c}-${k}`, "owner", "reportData", { term_id: t, class_id: c, k }, oldWords]);
     }
-    out.push([`evalRounds ${ti}`, "owner", "evalRounds", { term_id: t }, (j) => ({ ...j, rounds: j.rounds.map(({ cuts: _c, skips: _s, ...r }: J) => r) })]); // 풀기 확인 창의 수 cuts · skips 는 더한 칸
+    out.push([`evalRounds ${ti}`, "owner", "evalRounds", { term_id: t }, ({ year: _y, year_mocks: _m, ...j }) => ({ ...j, rounds: j.rounds.map(({ cuts: _c, skips: _s, ...r }: J) => r) })]); // 과정 학년도 목록 year · year_mocks(12-29) · 빼기 확인 창의 수 cuts · skips 는 더한 칸
     for (const v of ["group", "mock"]) out.push([`evalResult ${ti} ${v}`, "owner", "evalResult", { term_id: t, view: v, class_id: w.classes[ti][0], rank_grp: "", on_date: ti ? "2025-05-01" : "2025-07-01" }]);
     out.push([`evalResult ${ti} class`, "owner", "evalResult", { term_id: t, view: "class", class_id: w.classes[ti][1], on_date: ti ? "2025-05-01" : "2025-07-01" }, (j) => ({ ...j, side: { ...j.side, alerts_open: null } })]);
     for (let rd = 1; rd <= (ti ? 2 : 10); rd++) {
