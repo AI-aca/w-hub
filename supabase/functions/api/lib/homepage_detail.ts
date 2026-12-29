@@ -29,11 +29,15 @@ export function namedRows(rows: QuestionRow[], names: string[]): string[] {
   const hit = (t: string) => list.some((x) => [...x].length > 2 ? t.replace(/\s+/g, "").includes(x) : t.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(x)));
   return rows.flatMap((r, i) => (r.note && hit(r.note) ? [r.no || `${i + 1}번째 줄`] : []));
 }
+/** 받는 쪽은 번호를 12자까지만 받는다(넘으면 글 전체를 400 으로 거절) */
+const NO_MAX = 12;
 export function detailOf(qs: Question[], names: string[]): { type_dist: { label: string; count: number; ratio: number }[]; questions: QuestionRow[] } {
   const questions = qs.map((q) => {
     const note = publicNote(q);
     return { no: q.no, difficulty: q.difficulty, form: q.form, type: q.qtype, unit: cleanUnit(q.unit), ...(note ? { note } : {}) };
   });
+  const at = questions.flatMap((q, i) => (q.no.length > NO_MAX ? [`${i + 1}번째 줄 '${[...q.no].slice(0, NO_MAX).join("")}…'`] : []));
+  if (at.length) fail(`문항 번호가 ${NO_MAX}자를 넘어 보내지 않았습니다(${at.slice(0, 10).join(", ")}${at.length > 10 ? ` 밖 ${at.length - 10}개` : ""}). 번호를 ${NO_MAX}자까지로 줄여 저장한 뒤 다시 보내 주세요.`, 400, "question_no_long");
   const bad = namedRows(questions, names);
   if (bad.length) fail(`세부 내용에 학생 이름과 같은 글자가 있어 보내지 않았습니다(문항 ${bad.slice(0, 10).join(", ")}${bad.length > 10 ? ` 밖 ${bad.length - 10}개` : ""}). 그 글자를 고친 뒤 다시 보내 주세요.`, 400, "student_name");
   return { type_dist: countBy(qs, "qtype").filter(([k]) => k !== "(미입력)").sort((x, y) => y[1] - x[1]).map(([label, count]) => ({ label, count, ratio: r1(count * 100 / qs.length) })), questions };

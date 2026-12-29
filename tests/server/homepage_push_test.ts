@@ -172,8 +172,17 @@ Deno.test({ name: "③-2 문항별 표(켰을 때만): 끄면 두 칸이 없고,
     code(await W("ad", "anaPushHomepage", k), 400, "student_name", "그 센터 학생 이름");
     ok200(await save("가상다른솔 이야기"));
     ok200(await W("ad", "anaPushHomepage", k));
+    // 번호 12자까지는 보내고, 넘으면 어느 줄인지 알리고 막음(받는 쪽이 글 전체를 거절하므로)
+    const nos = (no: string) => W("ad", "anaSave", { ...k, comment: "가상 총평", questions: [q("1"), q(no)] });
+    ok200(await nos("서술형 가상 1-2번".padEnd(13, "가")));
+    const long = await W("ad", "anaPushHomepage", k);
+    code(long, 400, "question_no_long", "13자");
+    ok(/2번째 줄/.test(long.json.error) && !/1번째 줄/.test(long.json.error), long.json.error);
+    eq(fake.received.length, n0 + 3, "보내지 않음");
+    ok200(await nos("서술형 1-2번".padEnd(12, "가")));
+    ok200(await W("ad", "anaPushHomepage", k));
   } finally { Deno.env.delete("WHUB_HOMEPAGE_QUESTION_DETAIL"); await sql`delete from exam_analysis.papers where period = '기말' and comment = '가상 총평'`; }
-  eq(fake.received.length, n0 + 3);
+  eq(fake.received.length, n0 + 4);
 }});
 
 Deno.test({ name: "④ 설정 없음 503(비밀값·주소 안 보임) · 센터 짝 없음 400", ...opts, fn: async () => {
