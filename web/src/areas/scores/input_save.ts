@@ -169,7 +169,7 @@ export async function saveCell(app: App, aid: number, subj: Subj, idx: number, r
   BAD.delete(key); ROUND.delete(key);
   const c = checkScore(raw, it.max);
   if (!c.ok) { BAD.set(key, { raw, why: c.err, base: savedOf(t, subj, idx) }); D.drop(key); app.redraw(); return; }
-  if (c.v === before && !RQ.has(key)) { if (rounded(raw, c.v)) ROUND.set(key, { raw, v: c.v }); D.drop(key); app.redraw(); return; }
+  if (RQ.skip(key, c.v === before, (x) => { const y = checkScore(x, it.max); return y.ok && y.v === c.v; }, D)) { if (rounded(raw, c.v)) ROUND.set(key, { raw, v: c.v }); app.redraw(); return; }
   const q: Q = { key, app, aid: t.id, iid: it.id!, label: `${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번`, raw, before: (RQ.current(key)?.before as number | null | undefined) ?? (from === undefined ? before : from === "" ? null : Number(from)), ...RQ.stamp(), exam: M.id, fails: 0, ver: 0, tried: [] };
   await sendQ(q);
 }
@@ -245,9 +245,15 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
   }
   UI.pend++; app.redraw();
   try {
-    const r = await saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id, cells }), true);
+    const at = new Map(cells.map((c) => [`${id}:${c.attempt_id}:${c.item_id}`, c])), bads = new Map([...at.keys()].map((k) => [k, BAD.get(k)]));
+    const r = await RQ.hold(() => saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id, cells }), true),
+      (k, x) => { const c = at.get(k); return c && valOf(x, c.attempt_id, c.item_id!); }); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
     if (M.id === id) M.sheet = r; // 답을 기다리는 사이 옮겼으면 옮긴 시험의 표를 덮지 않는다(틀116)
-    for (const c of cells) { const k = `${id}:${c.attempt_id}:${c.item_id}`; BAD.delete(k); ROUND.delete(k); touch(c.attempt_id); }
+    for (const [k, c] of at) {
+      const b = BAD.get(k); // 붙여넣는 동안 친 틀린 점수는 남긴다
+      if (b && b !== bads.get(k)) b.base = String(valOf(r, c.attempt_id, c.item_id!) ?? ""); else BAD.delete(k);
+      ROUND.delete(k); D.mine(k); touch(c.attempt_id);
+    }
     UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
     const rd = cells.filter((c) => { const x = checkScore(c.value, Infinity); return x.ok && rounded(c.value, x.v); });

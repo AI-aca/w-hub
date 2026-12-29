@@ -98,3 +98,58 @@ test("25 원래 되던 길: 원장이 보낸 날 · 메모를 넣으면 새로 �
   await expect(sentOn(page)).toHaveValue("2026-12-20");
   await expect(page.getByLabel("가상학생11 메모", { exact: true })).toHaveValue("가상 메모");
 });
+
+test("133 리포트 뒤 반을 옮긴 학생도 그 리포트의 발송 기록에 남음: 조건 줄의 수 = 표의 줄 수", async ({ page }) => {
+  const q = (action: string, body: J = {}) => call(page.request, S.owner, action, body, S.wsA);
+  const main = page.locator("main"), rows = main.locator("table.t.wide tbody tr"), note = page.locator(".head .cond").getByText(/^보낸 학생 \d+ \/ \d+명$/);
+  const one = async (name: string) => (await q("rosterList", { course_id: S.course })).rows.find((x: J) => x.name === name);
+  const move = async (name: string, to: number, kind: string) => { const r = await one(name); await q("classMove", { course_id: S.course, student_id: r.student_id, to_class: to, kind, note: "", from_ver: r.ver }); };
+  const c2 = (await q("classMeta")).classes[1].id;
+  const same = async (what: string) => {
+    await expect(note).toBeVisible();
+    const m = (await note.innerText()).match(/(\d+) \/ (\d+)명/)!, n = await rows.count();
+    const sent = await rows.locator("input[type=date]").evaluateAll((l) => l.filter((x) => (x as HTMLInputElement).value).length);
+    expect.soft([Number(m[1]), Number(m[2])], `${what}: 조건 줄의 수 = 표의 [보낸 줄, 줄]`).toEqual([sent, n]);
+  };
+  await open(page, sends());
+  await expect(row(page)).toBeVisible();
+  const before = await rows.locator("td:first-child").allInnerTexts();
+  await same("옮기기 전");
+  await q("sendSave", { term_id: S.term, student_id: (await one("가상학생12")).student_id, kind: "report", k: 1, field: "sent_on", value: "2026-12-21", from: "" });
+  // 가1반 학생 하나는 가2반으로, 가2반 학생 하나는 가1반으로(오늘 — 리포트 기간이 끝난 뒤)
+  await move("가상학생12", c2, "하락");
+  await move("가상학생21", S.c1, "승급");
+  try {
+    await page.reload();
+    await expect(row(page)).toBeVisible();
+    await shot(page, "4_반옮긴뒤_가1반");
+    await same("가1반");
+    const got = rows.filter({ hasText: "가상학생12" });
+    await expect.soft(got, "옮긴 학생이 줄에 남음").toHaveCount(1, { timeout: 3_000 });
+    await expect.soft(rows.filter({ hasText: "가상학생21" }), "뒤에 온 학생은 넣지 않음").toHaveCount(0, { timeout: 3_000 });
+    if (process.env.BEFORE) return;
+    expect(await rows.locator("td:first-child").allInnerTexts(), "옮기기 전과 같은 학생").toEqual(before);
+    await expect(got.locator("[data-now-class]")).toHaveText("지금 가2반");
+    await expect(main.locator("[data-now-class]"), "옮기지 않은 학생에게는 없음").toHaveCount(1);
+    await expect(page.getByLabel("가상학생12 보낸 날", { exact: true })).toHaveValue("2026-12-21");
+    await expect(got.locator("textarea"), "안내 문구는 리포트를 낸 반").toHaveValue(/가1반/);
+    // 옮긴 학생 줄에서도 저장됨 · 새로 고쳐도 그대로
+    await page.getByLabel("가상학생12 메모", { exact: true }).fill("가상 옮긴 뒤 메모");
+    await page.getByLabel("가상학생12 메모", { exact: true }).press("Tab");
+    await expect.poll(async () => (await q("reportExtra", { term_id: S.term, k: 1 })).sends.map((x: J) => x.note)).toContain("가상 옮긴 뒤 메모");
+    await page.reload();
+    await expect(page.getByLabel("가상학생12 메모", { exact: true })).toHaveValue("가상 옮긴 뒤 메모");
+    // 새 반의 이 리포트에는 나오지 않고, 그 반도 수와 줄이 같음
+    await page.goto(`/#/${S.wsA}/class/${S.term}/reportsend/${c2}`);
+    await expect(rows.filter({ hasText: "가상학생21" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: "가상학생12" })).toHaveCount(0);
+    await same("가2반");
+    // 안내장 발송 기록은 지금 반 학생(수도 같은 학생으로 셈)
+    await page.goto(`/#/${S.wsA}/class/${S.term}/letter/sends/${S.c1}`);
+    await expect(rows.filter({ hasText: "가상학생21" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: "가상학생12" })).toHaveCount(0);
+    await same("안내장 가1반");
+  } finally {
+    for (const [n, to] of [["가상학생12", S.c1], ["가상학생21", c2]] as const) await move(n, to, "바로잡음");
+  }
+});
