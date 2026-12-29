@@ -93,7 +93,7 @@ test.afterEach(() => { school("가상을중"); sql("delete from class.incidents 
 
 test("학교 칸: 정렬 · 엑셀 · 긴 학교 이름 · 좁은 화면 카드", async ({ page }) => {
   const main = page.locator("main"), w = (await c(page, "classTerm", { term_id: S.term })).weeks.find((x: J) => x.label === "1주" && x.category === "수학");
-  const P: [string, string][] = [["주간기록", `week/now/${S.c1}/${S.alg}/${w.id}`], ["항목별", `week/item/${S.c1}/${S.alg}/att`], ["합친석차", `rank/${S.c1}`], ["리포트목록", `report/${S.c1}`]];
+  const P: [string, string][] = [["주간기록", `week/now/${S.c1}/${S.alg}/${w.id}`], ["항목별", `week/item/${S.c1}/${S.alg}/att`], ["합친석차", `rank/${S.c1}`], ["리포트목록", `report/${S.c1}/1`]];
   await open(page, `class/${S.term}/rank/${S.c1}`);
   const schools = async () => (await main.locator("tbody [data-school]").allInnerTexts()).map((x) => x.trim());
   // 정렬: 학교 이름 차례 · 한 번 더 누르면 거꾸로 · 학교가 빈 학생은 늘 아래
@@ -270,7 +270,7 @@ test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 �
   await see("3_반명단", main.getByText(/^가상한이름/), true);
   await page.goto(`/#/${S.wsA}/class/${S.term}/care/class/${S.c1}`);
   await see("4_관리대상", main.locator(`tr[data-sid="${S.twin[1]}"]`), true);
-  await page.goto(`/#/${S.wsA}/class/${S.term}/report/${S.c1}`);
+  await page.goto(`/#/${S.wsA}/class/${S.term}/report/${S.c1}/1`);
   await see("5_리포트목록", main.locator(`tr[data-stu="${S.twin[1]}"]`), true);
   await expect.soft(main.locator(`tr[data-stu="${S.twin[0]}"]`), "첫째").toContainText("가상동명 (1)", SOFT);
   await page.goto(`/#/${S.wsA}/class/${S.term}/roster`);

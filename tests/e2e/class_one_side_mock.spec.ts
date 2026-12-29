@@ -7,6 +7,7 @@ import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { SHEET_RULES } from "./sheet_rules";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 test.describe.configure({ mode: "serial" });
@@ -53,6 +54,7 @@ test("준비(다른 메뉴의 일): 과정 · 학기 · 과목 둘 · 반 · 수
   }
   await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2026, round: 1, date: "2026-03-07", mathMax: 100, sciMax: 100, title: "가상 모의 1회",
     rows: STU.map(([n, [m, s]]) => ({ student_id: S.stu[n], m, s })) }).then((x) => { S.aid = x.aid; });
+  await seedReport((a, b) => call(request, a, b), S.term, { rounds: [1] });
 });
 
 const idle = (page: Page) => expect(page.locator(".loading")).toHaveCount(0, { timeout: 60_000 });
@@ -103,11 +105,10 @@ for (const [mode, ko] of [["subject", "과목마다"], ["avg", "회 환산 평�
       await page.keyboard.press("Escape");
       await expect(page.locator("dialog[open]")).toHaveCount(0);
     }
-    await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}`);
+    await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}/1`);
     await idle(page);
-    const make = page.locator(".main").getByRole("button", { name: "지금까지로 리포트 만들기" }), list = page.locator(".rp-list");
-    await expect(make.or(list).first()).toBeVisible();
-    if (await make.count()) { await make.click(); await page.locator("dialog[open] .btn.pri").click(); await expect(page.locator("dialog[open]")).toHaveCount(0); }
+    const list = page.locator(".rp-list");
+    await expect(list).toBeVisible();
     for (const [nm, conv, off, m, s] of WANT) {
       await list.getByRole("button", { name: nm, exact: true }).click();
       const d = page.locator("dialog[open]").last(), kpi = (l: string) => d.locator(".rp-kpi > *").filter({ hasText: l }).first();
