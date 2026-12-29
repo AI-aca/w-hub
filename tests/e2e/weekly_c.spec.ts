@@ -113,7 +113,7 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   // 커트라인은 모의고사 설정에서 넣고 실전특강은 읽기만(짜임 글 3절 · 4-2). 실전특강 설정에는 커트라인 입력 칸이 없다
   await ownerAt(page, "rules");
   await expect(page.getByRole("heading", { name: "실전특강 설정" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "학기 모의고사 표" }).locator("tbody tr")).toHaveCount(6);
+  await expect(page.getByRole("table", { name: "평가에 넣는 모의고사 표" }).locator("tbody tr")).toHaveCount(6);
   await expect(page.getByLabel(/커트라인$/)).toHaveCount(0);
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
   await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
@@ -247,7 +247,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
   await expect(page.locator("dialog.sheet")).toHaveCount(0);
   // 2차: 지난 기간 사후관리 한 줄(박서연 = 보충수업 1회, 학부모 상담 1회)
-  await page.locator(".head .cond").getByLabel("리포트 기간", { exact: true }).selectOption({ index: 1 }); // 2차(0044 — 차수는 조건 줄 고르기)
+  await page.locator(".head .cond").getByLabel("몇 차 리포트", { exact: true }).selectOption({ index: 1 }); // 2차(0044 — 차수는 조건 줄 고르기)
   await openStu("박서연");
   await expect(dlg.locator(".rp-care")).toContainText("지난 리포트 이후(03-21 (토) ~ 04-11 (토)) 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
   await expect(dlg.locator("svg[aria-label='모의고사 종합 추이(200점)']")).toBeVisible();
