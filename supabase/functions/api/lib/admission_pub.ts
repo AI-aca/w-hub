@@ -78,10 +78,16 @@ export const sayTo = (t: unknown, mode: Mode, admin: boolean): string => pub(adm
 
 // AI 가 쓴 글(총평 · 조언 · 실행 계획 · 왜)은 글자만 지우면 말이 깨진다('목표 320점에 10점이 모자랍니다' → '목표 모자랍니다') → 점수가 든 문장을 통째로 뺀다.
 //   여기서는 '점' 없이 적은 점수(25/40 · (+3) · (-15) · 15 감점 · 3 가점 · 15 포인트 · 배점 40)가 든 문장도 뺀다.
-const LOOSE = /\d\s*\/\s*\d|[(（[]\s*[-−–+＋]\s*\d+(?:\.\d+)?\s*[)）\]]|\d\s*(?:감점|가점|포인트)/;
+/** 숫자 뒤에 오면 점수가 아닌 세는 말 · 날짜 말. '개선' · '주요' · '일부'처럼 다른 낱말의 첫 글자는 아니어야 한다(뒤는 빈칸 · 문장부호 · 토씨) */
+const UNIT = "(?:분기|학기|학년|확률|과목|가지|시간|권|쪽|회|명|개|번|일|월|주|년|건|편|%)(?!\\s?때)(?=(?:을|를|이|가|은|는|의|로|으로|에|에서|에는|까지|부터|마다|만|도|과|와|씩|정도|이상|이하|째|간|말|초|안|내|전|후|입니다|이다|이며|이고|이라|인)?(?:[^가-힣]|$))";
+const LOOSE = new RegExp("\\d\\s*/\\s*\\d+(?!\\d)(?!\\s?(?:" + UNIT + "|까지))|[(（[]\\s*[-−–+＋]\\s*\\d+(?:\\.\\d+)?\\s*[)）\\]]|\\d\\s*(?:감점|가점|포인트)");
+/** 점수 낱말과 숫자가 한 문장에 있으면 점수를 말하는 문장('점수가 25이고' · '40 만점에 25' · '최대 40'). 학기(2-1) · 세는 말이 붙은 숫자(3권 · 4번)는 점수가 아니다 */
+const WORD = /점수|배점|만점|총점|소계|가점|감점|가산|득점|최대\s*[-−–+＋]?\s*\d/;
+const COUNTED = new RegExp("(?<![\\d.])[1-3]-[12](?![\\d.])(?:학기)?|\\d+(?:\\s*[~∼/·,.-]\\s*\\d+)*" + UNIT, "g");
+const worded = (s: string): boolean => { const x = plain(s).replace(COUNTED, ""); return WORD.test(x) && /\d/.test(x); };
 /** 괄호로 덧붙인 점수 하나 */
-const PLUS = /^\s*[(（[]\s*(?:최대\s*)?[+＋]\s*\d+(?:\.\d+)?\s*점\s*[)）\]]$/;
-const scored = (s: string): boolean => [POINT, LOOSE, BARE].some((re) => finds(re, s));
+const PLUS = /^\s*[(（[]\s*(?:(?:최대\s*)?[+＋]\s*\d+(?:\.\d+)?\s*점|최대\s*[+＋]\s*\d+(?:\.\d+)?)\s*[)）\]]$/;
+const scored = (s: string): boolean => [POINT, LOOSE, BARE].some((re) => finds(re, s)) || worded(s);
 /** 괄호로 덧붙인 '(최대 +3점)'은 그것만 떼고(떼도 말이 이어진다), 그래도 점수가 든 문장(마침표 · 물음표 · 느낌표 · 줄바꿈까지)을 뺀 글. 목록 기호와 '[종합 총평]' 같은 머리말은 뒤에 남은 글이 있을 때만 둔다 */
 export function dropPoints(t: unknown): string {
   return String(t ?? "").split("\n").flatMap((line0) => {
@@ -100,4 +106,6 @@ export function dropPoints(t: unknown): string {
 /** AI 가 쓴 글이 나가는 길: 입시 관리 권한(admin) = 원본 거르기만, 그 밖 = 점수가 든 문장을 빼고 pub */
 export const sayAi = (t: unknown, mode: Mode, admin: boolean): string => pub(admin ? t : dropPoints(t), mode);
 /** 할 일 이름처럼 문장이 아닌 짧은 글: 통째로 빼면 이름 없는 할 일이 남으므로, 다 빠지면 점수 글자만 지운 이름을 쓴다 */
-export const aiName = (t: unknown): string => dropPoints(t) || dropPoints(noPoints(t));
+const aiName = (t: unknown): string => dropPoints(t) || dropPoints(noPoints(t));
+/** 할 일 이름이 나가는 길(입시 관리가 아닌 계정 · 학부모용). 걸러서 빈 글이 되면 그 목록의 차례로 '할 일 n' */
+export const aiTask = (t: unknown, mode: Mode, n: number): string => pub(aiName(t), mode) || (String(t ?? "").trim() ? `할 일 ${n}` : "");
