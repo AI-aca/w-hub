@@ -221,7 +221,7 @@ main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tbody tr:la
 /* 칸 몫을 정해 둔 표(.steady — table.ts Col.w, 학생 목록): 보이는 줄이 바뀌어도 칸 폭이 그대로(원장님 12-29 '정렬할 때마다 표 너비가 달라지는데요'). 몫이 없는 칸이 남는 폭을 받고, 긴 글은 꺾인다 */
 @media (min-width:1100px){
   main table.t.steady:not(.rp-t):not(.rp-page table){table-layout:fixed}
-  main table.t.steady:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:var(--w,auto);padding-left:var(--sp-4);padding-right:var(--sp-4)}
+  main table.t.steady:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:var(--w,auto) !important;padding-left:var(--sp-4);padding-right:var(--sp-4)}
   main table.t.steady:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) td{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
   main table.t.steady:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none}
 }

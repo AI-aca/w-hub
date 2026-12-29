@@ -16,9 +16,9 @@ test.beforeAll(async ({ request }) => {
     // 학교가 빈 학생 70명과 긴 이름 · 긴 학교 몇 명 — 정렬에 따라 앞 60줄의 글 길이가 크게 달라진다
     sql(`insert into people.students (workspace_id, name, center_id, school_name, entry_year)
       select '${w}', case when g % 40 = 0 then '가상긴이름학생' || g else '가상' || g end, (array[${c}]::int[])[1 + g % ${c.length}],
-        case when g <= 70 then null when g % 9 = 0 then '가상국제고등학교부설중학교' else '가상중' end, ${YEAR - 1} from generate_series(1, 300) g;`);
+        case when g <= 70 then '' when g % 9 = 0 then '가상국제고등학교부설중학교' else '가상중' end, ${YEAR - 1} from generate_series(1, 300) g;`);
   }
-  sql(`insert into people.student_tracks (student_id, track, school_year, status) select id, 'sci', ${YEAR + 2}, 'active' from people.students where workspace_id = '${S.A}' and entry_year = ${YEAR - 1} and (school_name is not null or name like '%0'); analyze`);
+  sql(`insert into people.student_tracks (student_id, track, school_year, status) select id, 'sci', ${YEAR + 2}, 'active' from people.students where workspace_id = '${S.A}' and entry_year = ${YEAR - 1} and (school_name <> '' or name like '%0'); analyze`);
 });
 const widths = (page: Page): Promise<number[]> => page.evaluate(async () => {
   for (let i = 0; i < 4; i++) await new Promise((ok) => requestAnimationFrame(ok)); // 폭 맞춤(table_fit.ts)은 그린 다음 그림 차례에
@@ -55,6 +55,7 @@ for (const w of [1707, 1280]) for (const k of ["A", "B"]) {
     const keep = async (): Promise<number[]> => { const h = (await heads(page).allInnerTexts()).map((x) => x.replace(/[▲▼\s]/g, "")), x = await widths(page); return ["이름", "센터", "중1입학", "마지막수정"].map((n) => x[h.indexOf(n)]); };
     const box = page.getByLabel("학생 검색"), base = await keep();
     for (const q of ["가상긴", "가상1", "가상12"]) { await box.fill(q); expect(await keep(), `${where} 검색 ${q}`).toEqual(base); }
+    await box.fill("없는이름"); expect(await keep(), `${where} 검색 결과 없음`).toEqual(base);
     await box.fill("");
     expect(await widths(page), `${where} 검색을 지움`).toEqual(first);
     if (k === "A") {

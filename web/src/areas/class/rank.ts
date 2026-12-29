@@ -104,7 +104,7 @@ function table(app: App, d: Resp, g: Grp): TemplateResult {
   const cols = colsOf(d), toStudent = can(app, "students", "viewer");
   const by = (k: string) => { R.desc = R.sort === k ? !R.desc : !["rank", "name", "sch", "cls", "st"].includes(k) && !k.startsWith("r"); R.sort = k; app.redraw(); };
   return html`<div class="card"><div class="ch"><b>합친 석차</b><span class="note">${g.classes.map((k) => k.name).join(" · ")} · ${d.rows.length}명 · 머리글을 누르면 정렬</span></div>
-    <div class="tbox"><table class="t" aria-label="합친 석차"><thead><tr>${cols.map((c) => html`<th class=${c.k === "name" ? "l sort" : c.fmt ? "num sort" : "sort"} @click=${() => by(c.k)}>${c.l}${R.sort === c.k ? html`<span class="sort-ar"> ${R.desc ? "▼" : "▲"}</span>` : nothing}</th>`)}</tr></thead>
+    <div class="tbox"><table class="t" aria-label="합친 석차"><thead><tr>${cols.map((c) => html`<th class=${c.k === "name" ? "l sort" : c.fmt ? "num sort" : "sort"} @click=${() => by(c.k)}>${c.l}${R.sort === c.k ? html` <span class="sort-ar">${R.desc ? "▼" : "▲"}</span>` : nothing}</th>`)}</tr></thead>
     <tbody>${sorted(d, cols).map((r) => html`<tr data-sid=${r.student.student_id}>${cols.map((c) => {
       const v = c.v(r);
       if (c.k === "name") return html`<td class="l"><b>${kidCol(r.student, toStudent ? stuHref(app.ws, "class", r.student.student_id) : null)}</b></td>`;
