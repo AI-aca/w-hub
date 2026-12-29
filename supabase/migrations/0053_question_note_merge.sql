@@ -10,7 +10,7 @@
 --   update exam_analysis.paper_questions q set content = case when q.content = m.after then m.before else left(q.content, length(q.content) - length(m.note) - 1) end
 --     from last m where m.q_id = q.id and m.after <> m.before and (q.content = m.after or (m.before <> '' and right(q.content, length(m.note) + 1) = E'\n' || m.note));
 --   남은 줄 세기: select count(*) from exam_analysis.question_note_moves m join exam_analysis.paper_questions q on q.id = m.q_id where m.after <> m.before and strpos(q.content, m.note) > 0;
---   다 확인한 뒤: drop table if exists exam_analysis.question_note_moves;
+--   이 표는 지우지 않는다: 홈페이지로 보내기(문항별 표)가 세부 내용에서 옛 비고(내부 메모)를 뗄 때 읽는다(areas/analysis/homepage.ts).
 
 set lock_timeout = '5s';
 
@@ -26,7 +26,7 @@ create table if not exists exam_analysis.question_note_moves (
 );
 create index if not exists question_note_moves_q on exam_analysis.question_note_moves (q_id);
 
--- 권한: 서버 함수도 읽고 쓰지 않는다(되돌릴 때 사람이 보는 표)
+-- 권한: 화면에서 바로 읽을 수 없다. 서버 함수는 홈페이지로 보낼 때 읽기만 한다
 alter table exam_analysis.question_note_moves enable row level security;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'anon') then

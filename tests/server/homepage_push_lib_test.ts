@@ -7,7 +7,7 @@ import {
   assertNoPii, buildAnalysisPayload, buildHonorsListPayload, type HomepageConfig, loadHomepageConfig, postToHomepage, PushFail,
   resolveCenterCode, round2, safeHttpUrl, signHomepageRequest, writePushAudit,
 } from "../../supabase/functions/api/lib/homepage_push.ts";
-import { publicNote } from "../../supabase/functions/api/lib/homepage_detail.ts";
+import { dropMoved, publicNote } from "../../supabase/functions/api/lib/homepage_detail.ts";
 import { type HonorGroup, honorGroups, honorListPreview, honorListRows, maskName } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
@@ -93,6 +93,25 @@ Deno.test("문항별 표: 비고를 뗀 세부 내용 · 학생 이름이 있으
   }
   for (const [t, name] of [["평가온도 계산", "가온"], ["가상 글", "가람솔"], ["가 나", "가"]]) assertEquals((await send(t, [name])).analysis.questions!.length, 1);
   assertEquals((await failOfAsync(send("문의 010-1111-2222", []))).code, "pii_detected");
+});
+
+Deno.test("문항별 표: 세부 내용으로 옮긴 옛 비고(0053)는 고친 뒤에도 나가지 않음", () => {
+  const mv = [{ q_id: 1, before: "가상 글", note: "내부 메모" }, { q_id: 2, before: "", note: "메모만" }];
+  const f = (id: number, content: string, note = "") => dropMoved({ id, content, note }, mv);
+  assertEquals(f(1, "가상 글\n내부 메모", "내부 메모"), "가상 글", "옮긴 그대로");
+  assertEquals(f(1, "고친 글\n내부 메모"), "고친 글", "앞쪽만 고침");
+  assertEquals(f(1, "가상 글\n내부 메모 더 적음"), "가상 글", "비고 쪽을 고침");
+  assertEquals(f(1, "가상 글"), "가상 글", "비고 쪽을 지움");
+  assertEquals(f(1, "모두 새로 적음"), "", "가를 수 없으면 보내지 않음");
+  assertEquals([f(2, "메모만"), f(2, "메모만 고침"), f(9, "메모만")], ["", "", ""], "비고만 있던 줄");
+  assertEquals([f(9, "고친 글\n내부 메모"), f(9, "가상 글")], ["고친 글", "가상 글"], "줄 번호가 새로 매겨져도 뗌 · 옮긴 적 없는 줄은 그대로");
+});
+Deno.test("유형 분포는 문항별 표에서 센 것과 같음(유형을 안 적은 문항은 뺌)", async () => {
+  const qs = ["일반/교과", "융합", "", "일반/교과", "신경향", "융합", "일반/교과"].map((qtype, i) => q({ no: String(i + 1), qtype }));
+  const { type_dist, questions } = (await buildAnalysisPayload({ ...analysisIn(), questions: qs, detail: { names: [] } })).analysis;
+  const n: Record<string, number> = {};
+  for (const x of questions!) if (x.type) n[x.type] = (n[x.type] ?? 0) + 1;
+  assertEquals(Object.fromEntries(type_dist!.map((x) => [x.label, x.count])), n);
 });
 
 Deno.test("② 센터 코드: 번호 · 이름 · 옛 이름 · 괄호 꼴 · 못 찾으면 400", () => {

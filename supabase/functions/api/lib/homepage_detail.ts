@@ -11,6 +11,18 @@ export function publicNote(q: Pick<Question, "content" | "note">): string {
   if (!n) return c;
   return c === n ? "" : c.endsWith(`\n${n}`) ? c.slice(0, -n.length).trim() : c;
 }
+/** 0053 이 비고를 세부 내용 뒤로 옮긴 기록 한 줄(exam_analysis.question_note_moves) */
+export interface NoteMove { q_id: number; before: string; note: string }
+/** 옮겨 붙은 옛 비고를 뗀 세부 내용. 같은 시험의 옮긴 기록 모두와 견준다(엑셀 · 전체 저장은 줄 번호가 새로 매겨지므로).
+ *  붙은 뒤 비고 쪽만 고친 줄은 앞의 옛 세부 내용까지만, 어디까지가 비고인지 가를 수 없게 고친 줄은 세부 내용을 보내지 않는다(내부 메모가 나가는 것보다 빠지는 쪽) */
+export function dropMoved(q: { id: number; content: string; note: string }, moves: NoteMove[]): string {
+  const c = publicNote(q);
+  if (!c) return "";
+  for (const m of moves) { const x = publicNote({ content: c, note: m.note }); if (x !== c) return x; }
+  const own = moves.filter((m) => m.q_id === q.id).at(-1);
+  if (!own || c === own.before.trim()) return c;
+  return own.before.trim() && c.startsWith(`${own.before.trim()}\n`) ? own.before.trim() : "";
+}
 /** 세부 내용에 학생 이름이 들어 있는 문항 번호. 두 글자 이름은 낱말 첫머리일 때만(다른 낱말 속 두 글자까지 걸리지 않게) */
 export function namedRows(rows: QuestionRow[], names: string[]): string[] {
   const list = [...new Set(names.map((x) => x.replace(/\s+/g, "")).filter((x) => [...x].length >= 2))];
