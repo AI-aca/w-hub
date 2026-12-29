@@ -94,8 +94,7 @@ function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult)
   // [엑셀 올리기] · [한글 내려받기]는 짝으로 줄인 이름(긴 이름은 title): 1366 머리 한 줄에 들게 — CI 리눅스 글꼴에서 꺾여 조건 줄이 48px 내려갔다(항목 117 총괄 msg_a953abe0f29f)
   const inputActions = inputOk ? html`
     ${ed ? uploadButton(app, "엑셀 올리기", E.busy, "엑셀 올리기 — 엑셀 파일의 문항을 이 시험에 올립니다") : nothing}
-    ${savedCount ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void downloadHwpx(app)} title="한글 내려받기 — 시험지 한글 파일(.hwpx)을 만들어 내려받습니다">한글 내려받기</button>` : nothing}
-    ${ed ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void spellCheck(app)}>존칭·오타 검사</button>` : nothing}` : nothing;
+    ${savedCount ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void downloadHwpx(app)} title="한글 내려받기 — 시험지 한글 파일(.hwpx)을 만들어 내려받습니다">한글 내려받기</button>` : nothing}` : nothing;
   // [시험 삭제]는 자주 쓰는 단추와 떨어뜨려 문항 표 아래 따로(둘러보기 Wk150 — 권한·지우기 전 확인은 그대로)
   const delBtn = tab === "input" && isPicked && !E.loading && !E.err && adm && E.paper
     ? html`<div class="an-danger"><button class="btn bad" ?disabled=${E.busy} @click=${() => void deletePaper(app)}>시험 삭제</button></div>` : nothing;
@@ -126,7 +125,9 @@ function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult)
   // AI 검수 중에는 아래 문항 표를 접고 한 줄만(어느 표를 고치는지 헷갈리지 않게 — 둘러보기 Wk150)
   // 한글 파일 [단원·난이도 표시]는 머리가 아니라 표 위 줄(짜임 글 4)
   const tags = inputOk && savedCount ? html`<label class="chk" title="켜면 한글 파일의 문항 번호 옆에 확정한 단원·난이도를 적습니다(학생용은 끈 채로)"><input type="checkbox" data-testid="ana-hwpx-tags" .checked=${live(HX.tags)} @change=${(e: Event) => { HX.tags = (e.target as HTMLInputElement).checked; }}>단원·난이도 표시</label>` : nothing;
-  const top = tags === nothing ? nothing : html`<div class="an-tools an-tags">${tags}</div>`;
+  // [존칭·오타 검사]도 표 위 줄: 주된 단추 이름이 길어진 뒤(원장님 12-29) 1366 에서 머리가 두 줄로 꺾여 조건 줄이 48px 내려갔다
+  const spell = inputOk && ed ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void spellCheck(app)}>존칭·오타 검사</button>` : nothing;
+  const top = tags === nothing && spell === nothing ? nothing : html`<div class="an-tools an-tags">${tags}${spell}</div>`;
   return body(tab === "report" ? reportMain(app) : inReview() ? html`${aiCard(app)}<p class="note an-folded">확정하면 여기로 들어갑니다.</p>` : html`${aiCard(app)}${aiNote}${top}${restoreBar(app)}${inputMain(app)}${delBtn}`);
 }
 
