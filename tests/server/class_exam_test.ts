@@ -264,7 +264,7 @@ Deno.test({ name: "모의고사 점수 목록(year · year_mocks): 그 학년도
   const key = (x: J) => [x.assessment_id, x.name, x.on_date ?? "", x.takers, x.has];
   const byId = (a: J[][]) => a.sort((x, y) => Number(x[0]) - Number(y[0]));
   eq(byId(now.list.filter((x) => x.no == null).map(key)), byId([...was.list.filter((x) => x.no == null).map(key), [m8, "가상 모의 8회", "2026-12-05", 1, true], [m9, "가상 모의 9회", "", 1, false]]), "넣지 않은 시험: 점수가 하나라도 있어야 있음");
-  eq(now.list.filter((x) => x.no != null).map((x) => [x.assessment_id, x.no, x.on_date, x.has]), now.rounds.map((x) => [x.assessment_id, x.no, x.on_date, x.has]), "넣은 시험은 학기 회차 값 그대로");
+  eq(byId(now.list.filter((x) => x.no != null).map((x) => [x.assessment_id, x.no, x.on_date, x.has])), byId(now.rounds.map((x) => [x.assessment_id, x.no, x.on_date, x.has])), "넣은 시험은 학기 회차 값 그대로");
   eq(next.list.map((x) => [x.assessment_id, x.no]), now.list.map((x) => [x.assessment_id, null]), "다른 학기: 같은 목록, 평가에 넣은 것은 없음");
   eq([now.list.some((x) => x.assessment_id === other), now.list.every((x) => x.school_year === 2091)], [false, true], "다른 학년도는 빠짐");
   eq([(await at(I.term)).rounds, (await W("viewer", "evalClass", { term_id: I.term, class_id: I.A })).json], [was.rounds, ev.json], "목록만 — 회차 · 평가 셈은 그대로");
