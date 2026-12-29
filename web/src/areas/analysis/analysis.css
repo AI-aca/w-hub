@@ -18,7 +18,7 @@
 :is(.rs,.ana-paper) .d3{background:var(--p3b);color:var(--p3f)}:is(.rs,.ana-paper) .d4{background:var(--p4b);color:var(--p4f)}
 
 /* ---------- 1) 종이 ---------- */
-.ana-paper{--rule:var(--p-line);font-family:"WhubNotoKR","Noto Sans KR","Malgun Gothic",sans-serif;font-size:var(--p-fs-2);letter-spacing:-0.05px}
+.ana-paper{--rule:var(--p-line);font-family:"WhubNotoKR","Noto Sans KR","Malgun Gothic",sans-serif;font-size:var(--p-fs-2);letter-spacing:-0.05px;text-rendering:geometricPrecision} /* 글자 폭을 화면 배율과 상관없이 같게 — 보기(1배)와 저장 그림(2배)의 글자 자리가 어긋나지 않게 */
 .ana-paper.shot{border-color:transparent;box-shadow:none}
 .ana-paper *{box-sizing:border-box}
 .ana-paper .paper-b{gap:0}
