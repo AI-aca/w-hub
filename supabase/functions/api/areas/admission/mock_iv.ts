@@ -27,6 +27,7 @@ import { liveStudents } from "../../lib/student_live.ts";
 import { mustManage } from "../../lib/admission_work.ts";
 import { autoRound, computeWarnings, type MockDay, type MockSlot, slotTimes, toMin } from "../../lib/admission_foreign.ts";
 import { josa } from "../../lib/josa.ts";
+import { tagsFor } from "../../lib/same_tag.ts";
 
 type Kind = "" | "gifted";
 /** 탭 구분: 빈 값·'sci' = 과학고(작업공간 B 는 이것 하나), 'gifted' = 영재학교(작업공간 A 만) */
@@ -126,10 +127,11 @@ export default [
       const see = (c: number | null) => ids === null || (c !== null && ids.includes(c));
       // 이름 · 동명 번호가 같은 학생이 둘이면 고르는 칸과 '확인 필요' 글에서 가릴 수 없었다 — 그때만 현재 학교 · 센터를 붙인다
       const seenIn = stuIn.filter((s) => see(s.center_id as number | null)), key = (s: Record<string, unknown>) => `${s.name}|${s.name_no}`;
+      const tags = await tagsFor(tx, seenIn, "id"); // 화면은 이 글을 쓴다. 아래 who 는 옛 화면이 쓰던 것(서버를 먼저 배포하는 동안)
       const twin = (s: Record<string, unknown>) => seenIn.filter((o) => key(o) === key(s)).length > 1;
       const whoOf = (s: Record<string, unknown>) => (twin(s) ? [s.school_name, s.center].filter(Boolean).join(" · ") : "");
       const students = stuIn.map((s) => see(s.center_id as number | null)
-        ? { id: s.id, name: s.name, name_no: s.name_no, hidden: s.hidden, target_school: s.target_school, ...(whoOf(s) ? { who: whoOf(s) } : {}), ...(isForeign(ws) ? {} : { undecided: s.undecided }) }
+        ? { id: s.id, name: s.name, name_no: s.name_no, same_tag: tags[s.id as string] ?? "", hidden: s.hidden, target_school: s.target_school, ...(whoOf(s) ? { who: whoOf(s) } : {}), ...(isForeign(ws) ? {} : { undecided: s.undecided }) }
         : { id: s.id, name: "", name_no: 0, hidden: s.hidden, target_school: "", other_center: true });
       const by = new Map(students.map((s) => [s.id as string, s]));
       const all = await tx`select school_name, actual_date, ver from admission.mock_interview_schools where workspace_id = ${ws} and school_year = ${year} order by school_name`;
