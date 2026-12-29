@@ -23,7 +23,7 @@ async function call(body: J): Promise<{ status: number; json: J }> {
   const res = await handle(new Request("http://x/api", { method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body) }));
   return { status: res.status, json: await res.json() };
 }
-const login = async (email: string) => (await call({ action: "login", credential: await googleToken({ email, name: email }) })).json.token as string;
+const login = async (email: string) => { const r = await call({ action: "login", credential: await googleToken({ email, name: email }) }); assert(r.json.token, `login ${email}: ${r.status} ${JSON.stringify(r.json)}`); return r.json.token as string; };
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const T: Record<string, string> = {}, I: Record<string, number> = {};
 let w: World;
