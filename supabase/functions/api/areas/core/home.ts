@@ -15,6 +15,7 @@ import { menuAreas } from "../../lib/area_open.ts";
 import { fail, str } from "../../lib/util.ts";
 import { naesinCenters } from "../../lib/naesin_scope.ts";
 import { thisSchoolYear } from "../../lib/naesin_calc.ts";
+import { type NaesinCount, naesinCount } from "../../lib/naesin_blank.ts";
 import { pickYear } from "../../lib/year_pick.ts";
 import { type Go, recent } from "../../lib/home_recent.ts";
 import { board, classTodo, type Term, weeklyTerm } from "../../lib/home_board.ts";
@@ -42,7 +43,7 @@ interface Todo { key: string; title: string; total: number; items: Item[]; more:
 /** 진행 판 덧글의 '남은 n': 시작 전(0)이면 '아직 없음', 다 끝나면 '모두 끝' — 큰 수 '0 / n' 과 같은 수를 두 번 쓰지 않게(항목 117 B) */
 const left = (done: number, total: number, unit: string, none: string) => (total <= 0 ? "" : done <= 0 ? none : done >= total ? "모두 끝" : `남은 ${total - done}${unit}`);
 /** basis = 덧글 가운데 할 일 묶음과 세는 것이 다른 까닭만(좁은 화면은 덧글 대신 이것만 보임 — 총괄 051252 결정 나)) */
-interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; basis?: string; parts?: { name: string; n: number }[]; go: Go }
+interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; basis?: string; parts?: { name: string; n: number }[]; go: Go; open?: true } // open = 누르면 go 로 가는 판(내신 점수 — 원장님 12-29: 점수 안 넣은 줄을 바로 보게)
 
 const AREAS = ["scores_weekly", "scores_mock", "scores_naesin", "analysis", "students", "admission", "class", "daily", "scores_diag"];
 // 할 일 묶음 줄: 화면은 처음 5줄, 칸 높이를 맞춰 상자에 줄 높이 넘는 빈 곳이 생기면 8줄까지 채움(총괄 051252 새1 — 빈 곳이 있는데 줄을 숨기지 않게)
@@ -179,21 +180,15 @@ async function activeSubjects(tx: Tx, ws: string, ids: number[]): Promise<Map<nu
 }
 
 /** 내신: 학년도 = 화면 기본값(web scores/naesin/view.ts · lib/year_pick.ts: 올해 자료가 있으면 올해, 없으면 가장 최근 해). 숫자 = 볼 수 있는 센터 모두의 시험 목록 응시 줄 합(화면 시험 칸 옆 'n명'의 합), 사용 중인 과목 시험만 */
-function naesinCard(c: Awaited<ReturnType<typeof naesinCount>>): Card {
+function naesinCard(c: NaesinCount): Card {
   return { key: "naesin", label: "내신 성적 입력", value: c.n, unit: "건", note: `${c.year}학년도 · 점수 넣은 줄 ${c.scored}건`,
     go: { menu: "naesin", screen: "input", params: { school_year: c.year } } };
 }
-/** 내신 카드·진행 판이 같이 쓰는 셈: 화면 기본 학년도의 응시 줄 수(n)와 점수 넣은 줄 수(scored). 사용 중인 과목 시험만.
- *  화면 시험 목록(naesinExams)의 rows·scored 합과 같은 조건을 한 번의 집계로(센터마다 따로 묻지 않음 — 홈 0.5초) */
-async function naesinCount(tx: Tx, ws: string, ids: number[]) {
-  const year = pickYear(thisSchoolYear(), await naesinYears(tx, ws, ids));
-  const [r] = await tx`select count(a.id)::int as n, count(a.id) filter (where a.score is not null)::int as scored
-    from assess.assessments x
-    left join assess.attempts a on a.assessment_id = x.id and a.kind = 'naesin' and a.deleted_at is null
-    where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = any(${ids}::bigint[]) and x.school_year = ${year}
-      and exists (select 1 from exam_analysis.subjects s where s.workspace_id = ${ws} and s.active and s.center_id = x.center_id and s.name = x.subject)`;
-  return { year, n: Number(r?.n ?? 0), scored: Number(r?.scored ?? 0) };
-}
+/** 내신 카드·진행 판이 같이 쓰는 셈(lib/naesin_blank.ts): 화면 기본 학년도의 것 */
+const naesinOf = async (tx: Tx, ws: string, ids: number[]) => await naesinCount(tx, ws, ids, pickYear(thisSchoolYear(), await naesinYears(tx, ws, ids)));
+/** 내신 판을 누르면: 점수 빈 줄이 가장 많은 시험의 성적 입력을 빈 줄만 보이게(blank = 홈에서 고른 센터, 0 = 볼 수 있는 센터 모두 — 표 위 띠가 같은 범위의 나머지 시험을 보인다). 빈 줄이 없으면 전처럼 성적 입력 첫 화면 */
+const naesinGo = (c: NaesinCount, center: number): Go => { const x = c.exams[0];
+  return { menu: "naesin", screen: "input", params: x ? { center_id: x.center_id, school_year: c.year, subject: x.subject, exam: `${x.semester}-${x.period}`, blank: center } : { school_year: c.year } }; };
 
 /** 재원 학생(진행 판): 볼 수 있는 센터마다 재원(status active) 학생 수 — 학생 화면과 같은 범위(studentsCard 와 같은 조건) */
 async function studentsByCenter(tx: Tx, ws: string, acc: AreaAccess): Promise<Prog> {
@@ -319,7 +314,7 @@ export default [
         A.admission ? admission(tx, ws, A.admission) : null,
         me.is_owner ? tx`select name, created_at from core.users where status = 'pending' order by created_at, name` : [],
         A.students ? studentsByCenter(tx, ws, A.students) : null,
-        A.scores_naesin ? naesinCount(tx, ws, nIds) : null, // 내신 카드·진행 판이 같이 씀(한 번만 셈)
+        A.scores_naesin ? naesinOf(tx, ws, nIds) : null, // 내신 카드·진행 판이 같이 씀(한 번만 셈)
         boardAdmin ? board(tx, ws, today) : null,
         aiFails(tx, ws, A, aIds),
         classEd && term ? classTodo(tx, term) : null,
@@ -342,8 +337,8 @@ export default [
       const progress: Prog[] = [];
       if (nc) {
         const c = nc;
-        progress.push({ key: "naesin", label: "내신 점수 입력", done: c.scored, total: c.n, unit: "줄", note: [`${c.year}학년도`, left(c.scored, c.n, "줄", "아직 넣은 점수 없음")].filter(Boolean).join(" · "),
-          go: { menu: "naesin", screen: "input", params: { school_year: c.year } } });
+        progress.push({ key: "naesin", label: "내신 점수 입력", done: c.need - c.blank, total: c.need, unit: "과목", open: !!c.exams.length || undefined,
+          note: [`${c.year}학년도`, c.exams.length ? `점수 안 넣은 학생 ${c.kids}명 · ${c.blank}과목` : c.need ? "모두 끝" : ""].filter(Boolean).join(" · "), go: naesinGo(c, cid) });
       }
       // 판과 할 일의 수가 다르게 읽히던 것(총괄 12-19 H5): 판 '남은'은 생기부 파일이 없는 학생도 세고 할 일 '진단 전'은 파일을 올린 학생만 — 덧글에 '생기부 없는 학생 포함'(수는 적지 않음 — 다른 판의 수와 같은 수로 겹쳐 읽히지 않게).
       //   실전특강 판은 이번 주 수업 칸 전체(시작 전 포함), 할 일 '미입력'은 시작한 수업 — 덧글에 '시작 전 수업 포함'
