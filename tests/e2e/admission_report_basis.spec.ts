@@ -27,7 +27,7 @@ const EX = {
 /** 옮겨 온 채점의 종합 평가 글(가상) — 항목 점수가 실제로 적히던 꼴들을 섞었다. 권한이 없으면 점수만 빠지고 글은 찌꺼기 없이 읽혀야 한다 */
 const SCI_REPORT = ["# 가상 학생 종합 평가", "가상 총평입니다. (+3점)", "**🔥 종합 생기부 평가 점수**: 1 점 / 400점 만점", "", "**학업역량 (210점 만점)**: 1 점", "- **수학 성취도**: 25점 / 40점 — 2-1 성적이 낮습니다.",
   "- 세특 우수성 (깊은 탐구: +3점, 아쉬운 내용: -2점) / 5점", "- 소계: 3점", "", "**진로적합성 (75점 만점)**: 1 점", "- 과학 탐구 활동: 10점 / 15점", "- 40점 만점에 25점", "", "**인성 (115점 만점)**: 1 점",
-  "- 미인정 지각 (−10점 × 2회)", "- 봉사 활동 [+3점] 이 꾸준합니다.", "- 국어 B로 10점을 잃었습니다."].join("\n");
+  "- 미인정 지각 (−10점 × 2회)", "- 봉사 활동 꾸준함 [+3점]", "- 국어 B로 10점을 잃었습니다.", "", '> "[2-1학기] 소계 3점 (가상 깊은 탐구: +3점)"'].join("\n");
 const ADV = { summary: "가상 요약입니다.", itemAdvice: [{ no: 9, title: "수/과학 독서활동", advice: "가상 도서 조언입니다. 독서 2권을 더하면 (최대 +4점) 채울 수 있습니다.", examples: [] }], roadmap: [{ what: "가상 독서 기록 남기기", term: "2-2", how: "가상 방법입니다. (독서: +2점, 탐구: +2점)", why: "수/과학 독서활동 25/40점, 남은 점수 4점으로 가장 먼저 채울 항목입니다." }], finalChecks: ["가상 점검입니다."] };
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
@@ -177,7 +177,7 @@ for (const k of ["rec", "sci", "no"]) {
         await expect(box.locator(".bs-card").filter({ hasText: "기재 내용 없음" }).first()).toBeAttached();
         await expect(box.locator(".bs-card .chip, .bs-range, .bs-desc, .bs-rem")).toHaveCount(0);
         for (const t of ["소계", "-10점", "+3점", "탐색 범위", "사례 부족"]) await expect(box, `${at}에 '${t}'`).not.toContainText(t);
-        const rest = (await box.getByLabel("종합 평가", { exact: true }).innerText()).split("\n").filter((l) => !/^\s*(학업역량|진로적합성|인성|🔥 종합 생기부 평가 점수)/.test(l)).join("\n");
+        const rest = (await box.getByLabel("종합 평가", { exact: true }).innerText()).split("\n").filter((l) => !/^\s*(학업역량|진로적합성|인성|(🔥 )?종합 생기부 평가 점수)/.test(l)).join("\n");
         expect(rest, "영역 세 줄 · 총점 말고는 점수 글자가 없음").not.toMatch(/\d\s*점/);
         for (const t of ["세특 우수성 (깊은 탐구, 아쉬운 내용)", "미인정 지각", "국어 B로 점수를 잃었습니다."]) expect(rest, "글은 남음").toContain(t);
         await shot(p2, `열람_옮겨온채점_점수근거_${at === "큰 창" ? "창" : "화면"}_종합평가`);

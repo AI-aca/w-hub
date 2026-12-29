@@ -61,6 +61,8 @@ function makeDiag(r: () => number) {
   if (r() < 0.1) advice = null;
   return { stage, scores, advice };
 }
+/** 글마다 점수 글자를 지운 같은 모양 */
+const bare = (v: unknown): unknown => typeof v === "string" ? noPoints(v) : Array.isArray(v) ? v.map(bare) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, bare(x)])) : v;
 const esc = (s: string) => O.esc(s);
 const count = (h: string, cls: string) => h.split(`class="${cls}`).length - 1;
 
@@ -70,8 +72,8 @@ Deno.test(`진단지 값이 원본 화면 HTML 과 맞는다(가상 진단 ${CAS
   for (let c = 0; c < CASES; c++) {
     const d = makeDiag(r);
     for (const mode of MODES) {
-      const h: string = await O.viewResultHtml({ student_id: "x", stage: d.stage, scores_json: d.scores, advice_json: d.advice }, { name: "가상학생", school: "가상중학교", center_name: "송도" }, mode);
-      const rep = reportOf(d.scores, d.advice, mode, { admin: true }); // 관리 계정 = 원본 거르기 그대로
+      const h: string = await O.viewResultHtml({ student_id: "x", stage: d.stage, scores_json: d.scores, advice_json: mode === "parent" ? bare(d.advice) : d.advice }, { name: "가상학생", school: "가상중학교", center_name: "송도" }, mode);
+      const rep = reportOf(d.scores, d.advice, mode, { admin: true }); // 관리 계정의 선생님용 = 원본 거르기 그대로. 학부모용은 누가 열어도 점수 글자를 먼저 지운다
       // 글자는 원본 esc 로 바꿔 찾는다. pre·post = 둘레 태그(그대로)
       const has = (t: string, what: string, pre = "", post = "") => ok(h.includes(pre + esc(t) + post), `${mode} ${what}: ${JSON.stringify(t)}`);
       if (rep.gate?.sum) has(rep.gate.sum, "관문 요약");
@@ -129,7 +131,8 @@ Deno.test("점수 글자 지우기(noPoints): 실제 글의 꼴마다 · 점수�
     ["가상 앞\n소계: 3점\n가상 뒤", "가상 앞\n가상 뒤"], ["수학 40점 만점에 25점, 보완 필요", "수학, 보완 필요"], ["수학 B등급 -15점", "수학 B등급"], ["미인정 지각 (−10점 × 2회)", "미인정 지각"],
     ["동아리 [+3점]", "동아리"], ["배점 40점, 남은 점수 4점", ""], ["수학에서 15점을 잃었습니다.", "수학에서 점수를 잃었습니다."], ["현재 점수는 25점이며, 보완이 필요합니다.", "보완이 필요합니다."],
     ["(15점 감점)", "(감점)"], ["수학 (25/40점) 보완", "수학 보완"], ["**수학: 25점**", "**수학**"], ["* **세특 (상: +2점, 하: -1점)**: 12점 / 15점", "* **세특 (상, 하)**"],
-    ["1. 수학 성취도 : -15점 (2-1 수학 B)", "1. 수학 성취도 (2-1 수학 B)"], ["| 수학 | 25점 | 좋음 |", "| 수학 | - | 좋음 |"], ["소계: 3", ""], ["수학 **25**점", "수학"],
+    ["1. 수학 성취도 : -15점 (2-1 수학 B)", "1. 수학 성취도 (2-1 수학 B)"], ["| 수학 | 25점 | 좋음 |", "| 수학 | - | 좋음 |"], ["소계: 3", ""], ["수학 **25**점", "수학"], ["- **수학 성취도**: 25점 / 40점 — 2-1 성적", "- **수학 성취도** — 2-1 성적"],
+    ['> "[2-1학기] 소계 3점 (깊은 탐구: +3점)"', '> "[2-1학기] (깊은 탐구)"'], ['> "수학 B (-15점)", "국어 B (-10점)"', '> "수학 B", "국어 B"'], ['가\n> "소계 3점"\n나', "가\n나"], ["> “세특: 25점 / 40점”", "> “세특”"],
   ]) eq(noPoints(t), want, t);
   for (const t of ["- 항목 3 점검하기", "[2-1학기] 가상 탐구", "  들여 쓴  글 :", "독서 5권 (3월 5일)", "", "2. 점검 사항"]) eq(noPoints(t), t, "그대로");
 });
