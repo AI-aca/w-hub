@@ -8,7 +8,7 @@ import { errMsg, ymdhm } from "../../shared/ui/ui";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
-import { label, type Row } from "./state";
+import { label, type Row, shownIn } from "./state";
 import { STATUS_CLS } from "./essayedit";
 import { foTarget, isFo } from "./fowords";
 import { KIND_KO, statusKo } from "./essayschools";
@@ -64,7 +64,7 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
   // 작업공간 B(외고·국제고, 7단계): 센터 칸 없음(센터 1곳) · 학급 칸 · 지원학교 미정은 빨간 '미지정'(자소서는 '지원학교 미정' 기본 문항으로 씀)
   const fo = isFo(app.ws);
   return [
-    { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
+    { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${shownIn(r, { school: r.school_name, center: fo ? undefined : cn(r.center_id) })}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
     ...(fo ? [{ key: "cg", label: "학급", value: (r: Row) => r.class_group || "~", cell: classCell }] : []),
     // 센터는 학생 이름 바로 뒤(사이트 전체 기준 — 총괄 msg_880f9b7b7a47, 실제 차례는 view.ts lean())
     ...(fo ? [] : [{ key: "c", label: "센터", center: true, value: (r: Row) => cn(r.center_id) }]),

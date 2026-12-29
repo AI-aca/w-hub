@@ -11,6 +11,7 @@ import { sameVer } from "../../lib/scope.ts";
 import { fail } from "../../lib/util.ts";
 import { admWs, AREA, centerIds, trackOfWs } from "../../lib/admission_scope.ts";
 import { saveProfile, trackOf } from "./sci.ts";
+import { withSame } from "../../lib/same_tag.ts";
 
 export default [
   defineAction({
@@ -57,7 +58,7 @@ export default [
         from admission.profiles p join people.student_tracks t on t.id = p.track_id join people.students s on s.id = t.student_id
         where p.diag_hidden_at is not null and s.workspace_id = ${ws} and t.track = ${trackOfWs(ws)} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
         order by p.diag_hidden_at desc, t.id desc`;
-      return { ok: true, rows };
+      return { ok: true, rows: await withSame(tx, rows) };
     },
   }),
 ];
