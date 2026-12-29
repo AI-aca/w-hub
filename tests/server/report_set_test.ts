@@ -124,7 +124,7 @@ Deno.test({ name: "학기를 넘는 범위: 1차 2주차 ~ 2차 1주차 = 손셈
   eq([Math.round(w2.bars.find((x: J) => x.name === "대수").v * 1e6) / 1e6, w2.carried, w2.notes], [(73 + 95 + 94 + 0) / 4, [{ name: "대수", abs: 3, late: 0, book: 0, beh: 0 }], ["물리 수업은 1차에만 있어 그 기록으로 계산했습니다."]]);
 }});
 
-Deno.test({ name: "대상: 반 · 학생만 골라도 반 평균 · 석차는 반 전체 · 같은 이름과 범위에 같은 학생이 두 번 들지 않음(다시 만들기 = 합침)", ...opts, fn: async () => {
+Deno.test({ name: "대상: 반 · 학생만 골라도 반 평균 · 석차는 반 전체 · 같은 이름과 범위에 같은 학생이 두 번 들지 않음(합치기)", ...opts, fn: async () => {
   const base = { term_id: I.t2, name: "가상 대상", mocks_only: false, ...range("2026-10-03", "t2", "2026-10-10", "t2"), mock_ids: [I.m2] };
   const a = await ok(W("mgr", "reportSetSave", { ...base, target: "student", class_ids: [], student_ids: [kid(1)] })), no = a.made.no as number;
   eq([a.sets[0].n, a.sets[0].who, a.sets[0].classes.map((c: J) => c.n)], [1, ["가상리포트1"], [1]]);
@@ -132,10 +132,10 @@ Deno.test({ name: "대상: 반 · 학생만 골라도 반 평균 · 석차는 �
   eq([d.students.map((x: J) => x.student_id), r.n], [[kid(1)], 2], "한 명만 싣고 반 인원은 2명");
   eq((await rep(no, "B")).d.reports, []);
   const b = await ok(W("mgr", "reportSetSave", { ...base, target: "class", class_ids: [I.A], student_ids: [] }));
-  eq([b.dup, b.sets], [{ no, term_id: I.t2, n: 1, total: 2 }, undefined], "묻기만 하고 쓰지 않음");
+  eq([b.dup, b.sets], [{ again: false, total: 2, in: 1, rest: 1, merged: 2, sets: [{ no, ver: 1, n: 1, both: 1, mocks: false, classes: ["가상 A반"] }] }, undefined], "묻기만 하고 쓰지 않음");
   const c = await ok(W("mgr", "reportSetSave", { ...base, mock_ids: [I.m1, I.m2], target: "class", class_ids: [I.B], student_ids: [] }));
   eq(c.made.no !== no, true, "겹치는 학생이 없으면 따로");
-  const m = await ok(W("mgr", "reportSetSave", { ...base, mock_ids: [I.m1, I.m2], target: "class", class_ids: [I.A], student_ids: [], remake: true }));
+  const m = await ok(W("mgr", "reportSetSave", { ...base, mock_ids: [I.m1, I.m2], target: "class", class_ids: [I.A], student_ids: [], how: "merge", seen: [{ no, ver: 1 }] }));
   const s = m.sets.find((x: J) => x.no === no);
   eq([m.made.no, s.target, [...s.student_ids].sort(), s.mock_ids], [no, "student", [kid(1), kid(2)], [I.m1, I.m2]]);
   // 한도 · 권한 · 틀린 값
@@ -144,6 +144,54 @@ Deno.test({ name: "대상: 반 · 학생만 골라도 반 평균 · 석차는 �
   for (const [bad, why] of [[{ name: " " }, "이름"], [{ target: "class", class_ids: [w.classes[0][0]] }, "다른 과정 반"], [{ target: "student", student_ids: [w.students[0]] }, "다른 과정 학생"], [{ target: "class", class_ids: [] }, "반 없음"],
     [range("2026-10-10", "t2", "2026-10-03", "t2"), "거꾸로"], [{ from: { term_id: w.terms[0], on: "2025-03-01" } }, "다른 과정 학기"], [{ mocks_only: true, mock_ids: [] }, "모의 없음"], [{ mock_ids: [999999] }, "없는 시험"]] as [J, string][])
     eq((await W("mgr", "reportSetSave", { ...base, ...all, ...bad })).status, 400, why);
+}});
+
+Deno.test({ name: "검수 4 · 5: 가반 것 · 나반 것이 따로 있을 때 전체로 만들면 둘 다 보여 주고, 합치면 하나 · 따로면 겹치지 않는 학생만 · 그사이 고친 리포트는 덮지 않고 다시 물음", ...opts, fn: async () => {
+  const base = { term_id: I.t2, name: "가상 겹침", mocks_only: false, ...range("2026-10-03", "t2", "2026-10-10", "t2"), mock_ids: [I.m1] };
+  const mk = async (x: J) => await ok(W("mgr", "reportSetSave", { ...base, ...x })), L = async () => ((await ok(W("viewer", "reportSets", { term_id: I.t2 }))).sets as J[]).filter((x) => x.name === base.name).sort((x, y) => x.no - y.no);
+  const one = (await mk({ target: "student", class_ids: [], student_ids: [kid(1)] })).made.no, two = (await mk({ target: "class", class_ids: [I.B], student_ids: [] })).made.no;
+  await ok(W("mgr", "reportPlanSave", { term_id: I.t2, student_id: kid(3), k: two, line: 1, field: "title", value: "가상 나반 계획", from: "" }));
+  await ok(W("mgr", "reportTextSave", { term_id: I.t2, student_id: kid(3), k: two, body: "가상 나반 총평", from: "" }));
+  const q = (await mk({ ...all, mock_ids: [I.m2] })).dup;
+  eq([q.total, q.in, q.rest, q.merged, q.sets.map((s: J) => [s.no, s.n, s.both, s.mocks, s.classes])], [3, 2, 1, 3, [[one, 1, 1, true, ["가상 A반"]], [two, 1, 1, true, ["가상 B반"]]]], "겹치는 것 모두 · 실제 사람 수");
+  // 묻는 사이 다른 분이 나반 것의 모의고사를 고침 → 쓰지 않고 다시 물음
+  const was = q.sets.map((s: J) => ({ no: s.no, ver: s.ver })), s2 = (await L())[1];
+  await ok(W("mgr", "reportSetSave", { ...base, term_id: I.t2, no: two, ver: s2.ver, mock_ids: [I.m1, I.m2], target: "class", class_ids: [I.B], student_ids: [] }));
+  for (const how of ["merge", "apart"]) { const r = await mk({ ...all, mock_ids: [I.m2], how, seen: was }); eq([r.made, r.dup.again, r.dup.sets[1].ver], [undefined, true, 2], how); }
+  eq((await L()).map((s) => s.mock_ids), [[I.m1], [I.m1, I.m2]], "고친 모의고사가 그대로");
+  // 따로: 겹치지 않는 학생 2 만 새로
+  const now = [{ no: one, ver: 1 }, { no: two, ver: 2 }], ap = (await mk({ ...all, mock_ids: [I.m2], how: "apart", seen: now })).made.no;
+  eq((await L()).map((s) => [s.no, s.student_ids]), [[one, [kid(1)]], [two, [kid(3)]], [ap, [kid(2)]]]);
+  // 합치기: 셋이 하나로 · 고친 글이 따라옴
+  const r = await mk({ ...all, mock_ids: [I.m2], how: "merge", seen: [...now, { no: ap, ver: 1 }] }), s = (await L());
+  eq([r.made.no, s.length, s[0].target, s[0].n, s[0].mock_ids, s[0].edited], [one, 1, "all", 3, [I.m2], 1]);
+  eq([(await rep(one, "B")).r.summary.text, (await ok(W("viewer", "reportExtra", { term_id: I.t2, k: one }))).plans.map((p: J) => p.title)], ["가상 나반 총평", ["가상 나반 계획"]]);
+}});
+
+Deno.test({ name: "검수 1: 만든 뒤 반을 옮기거나 그만두거나 새로 들어와도 그 리포트의 학생 · 반은 그대로(모의고사만 · 수업 범위) · 대상을 바꿔 저장하면 다시 뽑음", ...opts, fn: async () => {
+  await sql`insert into people.students (id, workspace_id, name, name_no, center_id) select ${kid(9)}, 'weiz', '가상리포트9', 0, center_id from people.students where id = ${kid(1)}`;
+  const x = { term_id: I.t2, target: "class", class_ids: [I.A], student_ids: [] }, wk = range("2026-10-03", "t2", "2026-10-10", "t2");
+  const a = (await ok(W("mgr", "reportSetSave", { ...x, name: "가상 명단 모의", mocks_only: true, mock_ids: [I.m1] }))).made.no, b = (await ok(W("mgr", "reportSetSave", { ...x, name: "가상 명단 수업", mocks_only: false, ...wk, mock_ids: [] }))).made.no;
+  const who = async (no: number) => await Promise.all(["A", "B"].map(async (c) => (await rep(no, c)).d.students.map((s: J) => s.student_id).sort()));
+  const was = [await who(a), await who(b), JSON.stringify((await rep(b)).r)];
+  eq(was.slice(0, 2), [[[kid(1), kid(2)], []], [[kid(1), kid(2)], []]]);
+  // 학생 2 는 그만둠, 학생 3(B반)이 A반으로, 학생 9 가 새로 A반에(모두 반 이력 없이 지금 반이 바뀐 꼴 — 가장 나쁜 경우)
+  await sql`update class.enrollments set status = 'left' where course_id = ${I.x} and student_id = ${kid(2)}`;
+  await sql`update class.enrollments set class_id = ${I.A} where course_id = ${I.x} and student_id = ${kid(3)}`;
+  await sql`insert into class.enrollments (course_id, student_id, class_id, status) values (${I.x}, ${kid(9)}, ${I.A}, 'active')`;
+  eq([await who(a), await who(b)], was.slice(0, 2), "사람이 그대로");
+  const set = async (n: string) => ((await ok(W("viewer", "reportSets", { term_id: I.t2 }))).sets as J[]).find((s) => s.name === n)!;
+  eq([(await set("가상 명단 모의")).n, (await set("가상 명단 수업")).n], [2, 2]);
+  // 이름만 고치면 명단 그대로 · 대상을 바꾸면 지금 사람으로
+  const s0 = await set("가상 명단 수업");
+  await ok(W("mgr", "reportSetSave", { ...x, term_id: I.t2, no: b, ver: s0.ver, name: "가상 명단 새 이름", mocks_only: false, ...wk, mock_ids: [I.m2] }));
+  eq((await set("가상 명단 새 이름")).student_ids, [kid(1), kid(2)]);
+  await ok(W("mgr", "reportSetSave", { ...x, ...all, term_id: I.t2, no: b, ver: s0.ver + 1, name: "가상 명단 새 이름", mocks_only: false, ...wk, mock_ids: [I.m2] }));
+  eq((await set("가상 명단 새 이름")).student_ids, [kid(1), kid(3), kid(9)]);
+  await sql`update class.enrollments set status = 'active' where course_id = ${I.x} and student_id = ${kid(2)}`;
+  await sql`update class.enrollments set class_id = ${I.B} where course_id = ${I.x} and student_id = ${kid(3)}`;
+  await sql`delete from class.enrollments where course_id = ${I.x} and student_id = ${kid(9)}`;
+  eq(JSON.stringify((await rep(a)).d.students.map((s: J) => s.student_id)), JSON.stringify([kid(1), kid(2)]));
 }});
 
 Deno.test({ name: "모의고사만(수업 기록 없이): 학기 평가에 든 시험도 고를 수 있음 · 뺀 회는 까닭을 가름", ...opts, fn: async () => {
@@ -171,6 +219,31 @@ Deno.test({ name: "범위 고치기: 끝 학기가 바뀌면 총평 · 실행 �
   eq(x.sets.some((z: J) => z.name === "가상 9월만"), false);
   eq((await sql`select count(*)::int as n from class.reports where term_id = ${I.t1} and k = ${no}`)[0].n, 0);
   eq((await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver }))).gone, true);
+  // 검수 2: 지운 리포트 · 없는 번호에는 총평도 실행 계획도 저장되지 않고 까닭을 알림
+  for (const k of [no, 777, 0]) {
+    const R = [await W("tch", "reportTextSave", { term_id: I.t1, student_id: kid(1), k, body: "가상 늦은 총평", from: "" }), await W("tch", "reportPlanSave", { term_id: I.t1, student_id: kid(1), k, line: 1, field: "goal", value: "가상 늦은 계획", from: "" })];
+    eq(R.map((z) => [z.status, String(z.json.error).startsWith("이 리포트는 지워졌거나 바뀌었습니다.")]), [[400, true], [400, true]], `번호 ${k}`);
+  }
+  eq((await sql`select (select count(*) from class.reports where term_id = ${I.t1})::int as a, (select count(*) from class.report_plans where term_id = ${I.t1})::int as b`)[0], { a: 0, b: 0 });
+  // 검수 3: 가장 큰 번호를 지우고 새로 만들어도 지운 번호를 다시 쓰지 않음
+  const mk = async () => (await ok(W("mgr", "reportSetSave", { ...base, term_id: I.t1, name: "가상 번호" }))).made.no as number, n1 = await mk();
+  eq(n1 > no, true, "앞에서 지운 번호보다 큼");
+  await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no: n1, ver: 1 }));
+  const n2 = await mk();
+  eq(n2, n1 + 1);
+  // 작은 것: 옛 화면의 '리포트 기간 저장'은 이미 내준 번호에 새로 쓰지 않음
+  const p = await W("owner", "reportPeriodSave", { term_id: I.t1, from: [], periods: [{ no: n2, name: "가상 옛 기간", ids: [I.m1] }] });
+  eq([p.status, String(p.json.error).includes("[리포트 만들기]")], [400, true], JSON.stringify(p.json));
+  await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no: n2, ver: 1 }));
+}});
+
+Deno.test({ name: "0053 처음 값 = 그 학기에 있는 가장 큰 번호 · 다시 실행해도 같음 · 더 큰 값은 줄지 않음", ...opts, fn: async () => {
+  const run = async () => { await sql.unsafe(await Deno.readTextFile(new URL("../../supabase/migrations/0053_report_roster.sql", import.meta.url))); return (await sql`select report_last_no::int as n from class.terms where id = ${I.t1}`)[0].n; };
+  const [{ n: last }] = await sql`select report_last_no::int as n from class.terms where id = ${I.t1}`;
+  eq(await run(), last, "내준 번호가 줄지 않음");
+  await sql`insert into class.sends (term_id, student_id, kind, k, note, updated_by) values (${I.t1}, ${kid(1)}, 'report', 41, '가상', '')`;
+  eq([await run(), await run()], [41, 41], "보낸 기록의 번호까지");
+  await sql`delete from class.sends where term_id = ${I.t1} and k = 41`;
 }});
 
 Deno.test({ name: "동시: 같은 리포트를 둘이 만들면 하나만 · 같은 판을 둘이 고치거나 고치며 삭제하면 하나만 됨", ...opts, fn: async () => {
@@ -178,6 +251,10 @@ Deno.test({ name: "동시: 같은 리포트를 둘이 만들면 하나만 · 같
   const mine = async (name: string) => ((await ok(W("viewer", "reportSets", { term_id: I.t2 }))).sets as J[]).filter((x) => x.name === name);
   await race(["reportSetSave"], { rounds: 6, ok: 2, calls: [0, 1].map(() => (i: number) => W("mgr", "reportSetSave", { ...base, name: `가상 동시 ${i}` })), setup: (i) => Promise.resolve(i),
     check: async (rs, i) => { eq([rs.filter((r) => r.json.made).length, rs.filter((r) => r.json.dup).length, (await mine(`가상 동시 ${i}`)).length], [1, 1, 1]); } });
+  // 총평 저장과 삭제가 겹치면: 저장이 거절되거나, 저장된 뒤 함께 지워짐 — 지운 리포트에 글이 남지 않음
+  const T2 = async (i: number) => (await ok(W("mgr", "reportSetSave", { ...base, name: `가상 지움 ${i}` }))).made.no as number;
+  await race(["reportTextSave", "reportSetDelete"], { rounds: 6, setup: T2, calls: [(no: number) => W("tch", "reportTextSave", { term_id: I.t2, student_id: kid(1), k: no, body: "가상 겹친 총평", from: "" }), (no: number) => W("mgr", "reportSetDelete", { term_id: I.t2, no, ver: 1, sure: true })],
+    check: async (_r, no) => { eq((await sql`select count(*)::int as n from class.reports where term_id = ${I.t2} and k = ${no}`)[0].n, 0); } });
   await race(["reportSetSave", "reportSetDelete"], { rounds: 6, ok: 2, setup: async (i) => (await mine(`가상 동시 ${i}`))[0],
     calls: [(s: J) => W("mgr", "reportSetSave", { ...base, name: s.name, mock_ids: [I.m1], no: s.no, ver: s.ver }), (s: J) => W("mgr", "reportSetDelete", { term_id: I.t2, no: s.no, ver: s.ver, sure: true })],
     check: async ([a, b], s) => { const L = await mine(s.name); eq([!!a.json.made, !!b.json.conflict, L.length], a.json.made ? [true, true, 1] : [false, false, 0]); if (L[0]) eq(L[0].mock_ids, [I.m1]); } });

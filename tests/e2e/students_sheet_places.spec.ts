@@ -4,7 +4,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { call, type J, OWNER, ROLES, seedBase, seedNormal } from "./click_audit_seed";
-import { seedReport } from "./report_seed";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -17,7 +16,7 @@ test("준비: 보통 가상 자료 + 작업공간 B 일일보고 줄 하나(명�
   const { owner, me } = await seedBase(request);
   Object.assign(D, await seedNormal(request, owner, me));
   D.owner = owner;
-  D.rep = await seedReport((a, b) => call(request, owner, a, b, D.wsA), D.term);
+  D.rep = (await call(request, owner, "reportSets", { term_id: D.term }, D.wsA)).sets[0].no; // seedNormal 이 만든 1차
   D.cls = (await call(request, owner, "classMeta", {}, D.wsA)).classes[0].id;
   await call(request, owner, "dailyEntrySave", { day: DAY, values: { type: "new", course: "regular", student_name: "가상B학생1", student_id: D.idsB[0], amount: 300000 } }, D.wsB);
 });

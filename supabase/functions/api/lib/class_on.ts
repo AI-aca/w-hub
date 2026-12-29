@@ -54,6 +54,9 @@ export function joinedOn(moves: MoveRow[], classId: number, date: string): MoveR
   return last && last.to_class === classId && last.from_class != null && last.from_class !== classId && last.kind !== "입반" ? last : null;
 }
 
+/** 그만둔 학생을 그만두기 전처럼 본다(만든 리포트의 명단에 든 학생 — 다시 인쇄해도 사람이 달라지지 않게) */
+export const stay = (e: Enr): Enr => (e.status === "left" ? { ...e, status: "active" } : e);
+
 export interface Member { e: Enr; moves: MoveRow[] }
 /** 과정의 수강생(그만둠 포함) + 반 이력. 학생 번호 → 묶음 */
 export async function membersOf(tx: Tx, courseId: number): Promise<Map<string, Member>> {

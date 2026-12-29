@@ -6,12 +6,13 @@ import type { Tx } from "./db.ts";
 import { type MockData, mocksLoad, type TermMock } from "./class_mock.ts";
 import { type Session, weeksOf } from "./weekly_eval.ts";
 import { kstToday } from "./week_score.ts";
-import { membersOf } from "./class_on.ts";
+import { classOn, membersOf, stay } from "./class_on.ts";
 import { trackOf } from "./class_track.ts";
+import { fail } from "./util.ts";
 
 export interface RSet {
   term_id: number; no: number; name: string; mocks_only: boolean; from_term_id: number | null; from_on: string | null; to_on: string | null; mock_ids: number[];
-  target: "all" | "class" | "student"; class_ids: number[]; student_ids: string[]; ver: number;
+  target: "all" | "class" | "student"; class_ids: number[]; student_ids: string[]; /** 명단(student_ids)과 반을 정한 날(0053). 없으면 대상 · 끝 주로 본다 */ class_on: string | null; ver: number;
 }
 export interface TermWeeks { id: number; name: string; starts_on: string | null; ends_on: string | null; weeks: { label: string; from: string; to: string; /** 기록이 있음 */ rec: boolean }[] }
 
@@ -36,8 +37,9 @@ export function rangeLabel(terms: TermWeeks[], s: Pick<RSet, "term_id" | "from_t
   return a.w === b.w ? a.w : `${a.w} ~ ${b.w}`;
 }
 
-/** 리포트의 반을 보는 날: 끝 주(아직 안 왔으면 오늘). 모의고사만이면 오늘(학기 밖이면 학기 첫날 · 끝 날) */
-export function dayOf(s: Pick<RSet, "mocks_only" | "to_on">, term: { starts_on: string | null; ends_on: string | null }): string {
+/** 리포트의 반을 보는 날: 만들 때 정한 날(class_on). 아직 정하지 않았으면 끝 주(아직 안 왔으면 오늘). 모의고사만이면 오늘(학기 밖이면 학기 첫날 · 끝 날) */
+export function dayOf(s: Pick<RSet, "mocks_only" | "to_on"> & { class_on?: string | null }, term: { starts_on: string | null; ends_on: string | null }): string {
+  if (s.class_on) return s.class_on;
   const today = kstToday();
   if (!s.mocks_only && s.to_on) return s.to_on < today ? s.to_on : today;
   return term.starts_on && today < term.starts_on ? term.starts_on : term.ends_on && term.ends_on < today ? term.ends_on : today;
@@ -49,18 +51,20 @@ export async function setOf(tx: Tx, termId: number, no: number): Promise<RSet | 
 export type SetRow = RSet & { made_on: string; by_name: string };
 export async function setsOf(tx: Tx, termIds: number[]): Promise<SetRow[]> {
   const rows = await tx`select s.term_id::int as term_id, s.no::int as no, s.name, s.mocks_only, s.from_term_id::int as from_term_id, s.from_on::text as from_on, s.to_on::text as to_on, s.mock_ids::bigint[] as mock_ids,
-      s.target, s.class_ids::bigint[] as class_ids, s.student_ids::text[] as student_ids, s.ver::int as ver, to_char(s.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as made_on, coalesce(u.name, '') as by_name
+      s.target, s.class_ids::bigint[] as class_ids, s.student_ids::text[] as student_ids, s.class_on::text as class_on, s.ver::int as ver, to_char(s.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as made_on, coalesce(u.name, '') as by_name
     from class.report_sets s left join core.users u on u.email = s.created_by where s.term_id = any(${termIds}::bigint[]) order by s.created_at desc, s.term_id, s.no desc`;
   return rows.map((r) => ({ ...r, mock_ids: ((r.mock_ids ?? []) as unknown[]).map(Number), class_ids: ((r.class_ids ?? []) as unknown[]).map(Number), student_ids: (r.student_ids ?? []) as string[] })) as unknown as SetRow[];
 }
-/** 이 리포트를 받는 학생인가(cls = 보는 날의 반) */
-export const inTarget = (s: RSet, sid: string, cls: number | null): boolean => cls != null && (s.target === "all" || (s.target === "class" ? s.class_ids.includes(cls) : s.student_ids.includes(sid)));
+/** 이 리포트를 받는 학생인가(cls = 보는 날의 반). 만들 때 정한 명단이 있으면 대상이 전체 · 반이어도 그 명단만 */
+export const inTarget = (s: RSet, sid: string, cls: number | null): boolean => cls != null && (s.class_on ? s.student_ids.includes(sid) : s.target === "all" || (s.target === "class" ? s.class_ids.includes(cls) : s.student_ids.includes(sid)));
 
-/** 리포트를 받는 학생과 그 날의 반(수강 중 · 휴회) */
+/** 리포트를 받는 학생과 그 날의 반. on = 그 날 수강 중 · 휴회인 학생 모두(만들 때 고르는 자리), of = 만든 리포트 하나의 학생(만든 뒤 그만둔 학생도 남는다) */
 export async function kidsOf(tx: Tx, courseId: number) {
   const mem = await membersOf(tx, courseId), tr = trackOf(mem);
   const on = [...mem].filter(([, m]) => m.e.status === "active" || m.e.status === "paused").map(([sid]) => sid);
-  return (day: string) => on.map((sid) => ({ sid, cls: tr.classOn(sid, day) }));
+  const at = (day: string) => on.map((sid) => ({ sid, cls: tr.classOn(sid, day) }));
+  const was = (sid: string, day: string) => { const m = mem.get(sid); return m ? classOn(stay(m.e), m.moves, day) : null; };
+  return { on: at, of: (s: RSet, day: string) => (s.class_on ? s.student_ids.map((sid) => ({ sid, cls: was(sid, day) })) : at(day)).filter((x) => inTarget(s, x.sid, x.cls)) };
 }
 
 /** 고른 모의고사의 칸 · 점수 · 빼기. 회차 번호 = 끝 학기 평가의 번호 → 학년도 회차 번호(겹치면 뒤 번호로) */
@@ -80,4 +84,10 @@ export async function pickedMocks(tx: Tx, ws: string, t: { id: number; course_id
   const loaded = await mocksLoad(tx, list);
   const skips = ids.length ? await tx`select assessment_id::int as aid, student_id::text as sid from class.course_mock_skips where course_id = ${t.course_id} and assessment_id = any(${ids}::bigint[])` : [];
   return loaded.map((x) => ({ ...x, skip: new Set(skips.filter((s) => s.aid === x.m.assessment_id).map((s) => s.sid as string)) }));
+}
+
+/** 이 번호의 리포트(만든 리포트 · 전에 저장한 기간)가 있는지 보고 그 줄을 잡아 둔다. 없으면 총평 · 실행 계획을 저장하지 않는다(지운 리포트에 글이 남지 않게) */
+export async function mustReport(tx: Tx, termId: number, no: number): Promise<void> {
+  if ((await tx`select 1 from class.report_sets where term_id = ${termId} and no = ${no} for share`).length) return;
+  if (!(await tx`select 1 from class.report_periods where term_id = ${termId} and no = ${no} for share`).length) fail("이 리포트는 지워졌거나 바뀌었습니다. 저장하지 않았습니다. 쓴 글은 칸에 그대로 있으니 복사해 두세요.");
 }

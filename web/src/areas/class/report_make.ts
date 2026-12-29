@@ -8,7 +8,7 @@ import { EV } from "../../shared/core/class_words";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { longCells } from "../../shared/ui/long_cells";
 import { failHere } from "../../shared/ui/net";
-import { ask, errMsg, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, errMsg, nw, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -82,6 +82,27 @@ async function remove(app: App, s: RSet): Promise<void> {
   setsAgain(); app.redraw();
 }
 
+/** 이름 · 범위가 같은 리포트에 이미 든 학생이 있을 때 서버가 알려 주는 것(겹치는 리포트 모두) */
+interface Dup { again: boolean; total: number; in: number; rest: number; merged: number; sets: { no: number; ver: number; n: number; both: number; mocks: boolean; classes: string[] }[] }
+type How = "merge" | "apart";
+/** 겹치는 리포트를 모두 보이고 묻는다: 합치기 · 겹치지 않는 학생만 따로 · 취소(null) */
+function askDup(name: string, x: Dup): Promise<How | null> {
+  return new Promise((done) => {
+    let how: How | null = null;
+    const swap = x.sets.reduce((a, s) => a + (s.mocks ? s.n : 0), 0), one = x.sets.length === 1;
+    openChoice("이미 만든 리포트가 있습니다", (close) => {
+      const pick = (v: How) => () => { how = v; close(); };
+      return html`<div class="db">${x.again ? html`<p class="note bad" role="alert">그사이 리포트가 바뀌어 다시 확인합니다. 아직 저장하지 않았습니다.</p>` : nothing}
+        <p>이름과 범위가 같은 리포트에 고른 학생 ${x.total}명 가운데 <b>${x.in}명</b>이 이미 있습니다.</p>
+        <div class="tbox"><table class="t" aria-label="겹치는 리포트"><thead><tr><th>리포트</th><th>반</th><th>학생</th><th>겹치는 학생</th><th>넣은 ${EV}</th></tr></thead>
+          <tbody>${x.sets.map((s) => html`<tr><td>${name} <span class="note">${s.no}번</span></td><td>${s.classes.join(" · ") || "-"}</td><td>${s.n}명</td><td>${s.both}명</td><td>${s.mocks ? "이번에 고른 것과 다름" : "같음"}</td></tr>`)}</tbody></table></div>
+        <p><b>합치기</b>: ${one ? "그 리포트에" : `리포트 ${x.sets.length}개를 하나로`} 합쳐 학생 ${x.merged}명이 됩니다. ${swap ? `이미 있던 학생 ${swap}명의 ${EV}가 이번에 고른 것으로 바뀝니다. ` : ""}고쳐 둔 총평 · 실행 계획과 보낸 날 기록은 그대로 남습니다.</p>
+        ${x.rest ? html`<p><b>따로 만들기</b>: 이미 있는 리포트는 그대로 두고, 겹치지 않는 학생 ${x.rest}명만 새 리포트로 만듭니다.</p>` : nothing}</div>
+      <div class="df"><button class="btn" @click=${close}>취소</button>${x.rest ? html`<button class="btn" @click=${pick("apart")}>${x.rest}명만 따로 만들기</button>` : nothing}<button class="btn pri" @click=${pick("merge")}>합치기</button></div>`;
+    }, { onClose: () => done(how), leave: null });
+  });
+}
+
 const NAME = longCells("repset", { name: ["리포트 이름은", 30] });
 /** [리포트 만들기] · [범위 고치기] 창 */
 export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
@@ -90,25 +111,26 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
   const f = {
     name: s?.name ?? d.next.name, only: s?.mocks_only ?? !W.length,
     a: at(s && !s.mocks_only ? { term_id: s.from_term_id, on: s.from_on } : d.next.range?.from), b: at(s && !s.mocks_only ? { term_id: s.term_id, on: s.to_on } : d.next.range?.to),
-    mocks: new Set(s?.mock_ids ?? []), touched: !!s, target: s?.target ?? "all" as Target, cls: new Set(s?.class_ids ?? []), kids: new Set(s?.student_ids ?? []), kc: 0, q: "",
+    mocks: new Set(s?.mock_ids ?? []), touched: !!s, target: s?.target ?? "all" as Target, cls: new Set(s?.class_ids ?? []), kids: new Set(s?.target === "student" ? s.student_ids : []), kc: 0, q: "",
   };
   let busy = false, err = "";
   // 처음 고른 모의고사 = 범위 안에 본 시험 가운데 평가에 넣은 것. 손으로 바꾼 뒤에는 범위를 옮겨도 그대로 둔다
   const auto = () => { if (f.touched) return; const lo = W[f.a]?.from ?? "", hi = W[f.b + 1]?.from ?? "9999"; f.mocks = new Set(d.mocks.filter((m) => m.on && (f.only ? m.has : m.date && m.date >= lo && m.date < hi)).map((m) => m.id)); };
   auto();
   openDialog(s ? "리포트 범위 고치기" : "리포트 만들기", (close, redraw) => {
-    const save = async (remake = false): Promise<void> => {
+    const save = async (again?: { how: How; seen: { no: number; ver: number }[] }): Promise<void> => {
       if (busy || NAME.stop()) return;
       busy = true; err = ""; redraw();
       const here = onlyHere();
       try {
-        const x = await api<{ dup?: { n: number; total: number }; conflict?: boolean; gone?: boolean; made?: { term_id: number; no: number }; sets?: RSet[] }>("reportSetSave", {
+        const x = await api<{ dup?: Dup; conflict?: boolean; gone?: boolean; made?: { term_id: number; no: number }; sets?: RSet[] }>("reportSetSave", {
           term_id: s?.term_id ?? S.termId, ...(s ? { no: s.no, ver: s.ver } : {}), name: f.name, mocks_only: f.only, from: W[f.a] ? { term_id: W[f.a].term_id, on: W[f.a].from } : null, to: W[f.b] ? { term_id: W[f.b].term_id, on: W[f.b].to } : null,
-          mock_ids: [...f.mocks], target: f.target, class_ids: [...f.cls], student_ids: [...f.kids], remake });
+          mock_ids: [...f.mocks], target: f.target, class_ids: [...f.cls], student_ids: [...f.kids], ...again });
         busy = false;
         if (x.dup) {
           redraw();
-          if (await ask("다시 만들까요?", `이름과 범위가 같은 리포트에 ${x.dup.n === x.dup.total ? `고른 학생 ${x.dup.n}명이` : `고른 학생 ${x.dup.total}명 가운데 ${x.dup.n}명이`} 이미 있습니다. 다시 만들면 그 리포트에 합치고, 넣을 모의고사는 이번에 고른 것으로 바뀝니다. 고쳐 둔 총평은 그대로 남습니다.`, "다시 만들기")) await save(true);
+          const how = await askDup(f.name.trim(), x.dup);
+          if (how) await save({ how, seen: x.dup.sets.map(({ no, ver }) => ({ no, ver })) });
           return;
         }
         setsAgain(); weeklyDirty.n++; close();
@@ -139,6 +161,7 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
             <input type="search" aria-label="학생 이름 검색" placeholder="이름 검색" .value=${live(f.q)} @input=${(e: Event) => { f.q = (e.target as HTMLInputElement).value; redraw(); }}></div>
           <div class="picks kids">${kids.map((k) => html`<label class="ck"><input type="checkbox" .checked=${live(f.kids.has(k.id))} @change=${flip(f.kids, k.id)}> <span>${k.name} <small class="note">${cn(k.class_id)}</small></span></label>`)}${kids.length ? nothing : html`<p class="note">찾는 학생이 없습니다.</p>`}</div>` : nothing}
         ${f.target === "all" ? nothing : html`<p class="note">반 평균과 석차는 늘 반 전체로 냅니다.</p>`}</fieldset>
+      ${s ? html`<p class="note">이름이나 모의고사만 고치면 만든 때의 학생 명단이 그대로입니다. 범위나 누구 것을 바꾸면 학생 명단을 새로 정합니다.</p>` : nothing}
       ${s?.edited ? html`<p class="note">손으로 고친 총평 · 실행 계획이 있는 학생 ${s.edited}명의 글은 그대로 남습니다. 범위에 맞는지 다시 읽어 주세요.</p>` : nothing}
       ${err ? html`<div class="callout al-in" role="alert">${err}</div>` : nothing}</div>
       <div class="df"><button class="btn" ?disabled=${busy} @click=${close}>취소</button><button class="btn pri" ?disabled=${busy || back || !n || !f.name.trim() || (f.only && !f.mocks.size)} @click=${() => void save()}>${busy ? "저장하는 중…" : s ? "저장" : "만들기"}</button></div>`;

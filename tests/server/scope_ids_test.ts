@@ -9,6 +9,7 @@
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual as eq, ok } from "node:assert";
 import { type J, no, ok200, opts, world } from "./diag_world.ts";
+import { asReport } from "./as_report.ts";
 
 const { sql, call, T, W, login, accounts, paper, begin } = await world(8115, 8116);
 const api = new URL("../../supabase/functions/api/", import.meta.url);
@@ -203,7 +204,7 @@ Deno.test({ name: "③ 다른 과정: 학기는 과정 1, 반 · 학생은 과�
   eq(await wrote(m0), [], "막힌 요청 뒤 쓴 줄");
   // 대조
   ok(JSON.stringify(ok200(await O("evalClass", { term_id: I.T1, class_id: I.K1 }))).includes(I.S1), "evalClass: 과정 1 학생이 나옴");
-  for (const [act, body] of writes) ok200(await O(act, body(I.S1)), act);
+  await asReport(sql, I.T1, [0, 1], async () => { for (const [act, body] of writes) ok200(await O(act, body(I.S1)), act); });
 }});
 
 Deno.test({ name: "④ 보기 선언 동작이 실제로 쓰는지: 모든 영역 보기 계정이 제 자료 번호로 보기 동작 전부(+ 로그인만 동작) → 보는 사람 표시 말고 쓴 줄 0", ...opts, fn: async () => {

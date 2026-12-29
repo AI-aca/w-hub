@@ -9,7 +9,7 @@ import { type Adm, admission, type Cut, cutBySchool, recommend, SCHOOL_NAMES, SC
 import { type Carried, evaluate, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
 import { type EPart, type EScore, type ExamS, areasOf, examOf, examStats } from "../../lib/exam_calc.ts";
 import { type MockData, skipNotes, termMockData } from "../../lib/class_mock.ts";
-import { membersOf } from "../../lib/class_on.ts";
+import { membersOf, stay } from "../../lib/class_on.ts";
 import { type SubCell, subjectsOn, trackOf } from "../../lib/class_track.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
 import { rules } from "./actions.ts";
@@ -46,7 +46,8 @@ export const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
  *  학생의 '그 회차 반' = 시험 날(모의고사 날짜, 비면 학기 칸 날짜)의 반(반 이력). 회차 석차는 반과 무관(rank_basis 기준 인원 안에서).
  *  빼기(class.course_mock_skips) = 그 회를 그 학생 셈에서 뺌. */
 /** mocks: 회차 자료를 따로 줄 때(11월 진단 — 학기에 잇지 않은 시험). 없으면 학기 회차(termMockData) */
-export async function examWorld(tx: Tx, t: { id: number; course_id: number }, given?: MockData) {
+export async function examWorld(tx: Tx, t: { id: number; course_id: number }, given?: MockData, /** 그만뒀어도 넣을 학생(만든 리포트의 명단) */ keep?: Set<string>) {
+  const kept = [...(keep ?? [])];
   // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓여 결과는 같고, 왕복 기다림만 준다 — 첫 화면 속도)
   const [r, subjects, classes, enr, mem, mocks] = await Promise.all([
     rules(tx, t.course_id, t.id),
@@ -54,11 +55,12 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }, gi
     tx`select id::int as id, name, sort, rank_grp, cap from class.classes where course_id = ${t.course_id} order by sort, name, id`,
     tx`select e.student_id, s.name, s.name_no, e.class_id::int as class_id, k.name as class_name, e.hope1, e.hope2, e.status
                        from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
-                       where e.course_id = ${t.course_id} and e.status in ('active', 'paused') order by k.sort nulls last, s.name, s.name_no`,
+                       where e.course_id = ${t.course_id} and (e.status in ('active', 'paused') or e.student_id = any(${kept}::uuid[])) order by k.sort nulls last, s.name, s.name_no`,
     membersOf(tx, t.course_id),
     given ?? termMockData(tx, t.id),
   ]);
   const cw = { m: Number(r.cat_weights?.["수학"] ?? 60), s: Number(r.cat_weights?.["과학"] ?? 40) };
+  for (const sid of kept) { const m = mem.get(sid); if (m) mem.set(sid, { ...m, e: stay(m.e) }); }
   const track = trackOf(mem);
   // 특강 학생 = 이 과정에 수강 등록이 있는 학생(그만둔 학생 포함 — 그 회차에 수강생이었을 수 있다)
   const course = new Set(mem.keys());
@@ -142,8 +144,8 @@ export async function termRows(tx: Tx, termId: number) {
 }
 
 /** 한 학기의 평가 바탕 자료를 한 번에 읽어 둔 것. 평가(evalData)·결과·집중관리·경보·첫 화면이 같은 자료로 센다(반마다 다시 읽지 않게). */
-export async function termPre(tx: Tx, t: { id: number; course_id: number }, given?: MockData) {
-  const [world, rows, cut] = await Promise.all([examWorld(tx, t, given), termRows(tx, t.id), cutOf(tx, t.id, given)]);
+export async function termPre(tx: Tx, t: { id: number; course_id: number }, given?: MockData, keep?: Set<string>) {
+  const [world, rows, cut] = await Promise.all([examWorld(tx, t, given, keep), termRows(tx, t.id), cutOf(tx, t.id, given)]);
   return { r: world.rules, subjects: world.subjects, students: world.enr, cut, world, ...rows } as { r: World["rules"]; subjects: Subject[]; students: World["enr"]; cut: Cut; world: World;
     /** 고른 범위의 자료(weekly/report_range.ts): 넣은 시험을 날짜로 다시 거르지 않는다 */ picked?: boolean } & Awaited<ReturnType<typeof termRows>>;
 }
