@@ -105,9 +105,9 @@ test("내신 성적 입력 → 홈: 저장이 늦게 끝나도 진행 판의 점
   await c.fill("77"); await c.press("Tab");
   await goto(page, "#/weiz/home");
   const main = page.locator("main.main");
-  await expect(main, "저장 전에는 0줄").toContainText(/내신 점수 입력\s*0\s*\/\s*1줄/);
+  await expect(main, "저장 전에는 0줄").toContainText(/내신 점수 입력\s*0\s*\/\s*1과목/);
   go();
-  await expect(main, "저장이 끝나면 새로 고치지 않아도 1줄").toContainText(/내신 점수 입력\s*1\s*\/\s*1줄/);
+  await expect(main, "저장이 끝나면 새로 고치지 않아도 1줄").toContainText(/내신 점수 입력\s*1\s*\/\s*1과목/);
   await shot(page, "sa_4_home");
 });
 

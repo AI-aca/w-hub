@@ -19,7 +19,7 @@ interface Card { key: string; label: string; value: number; unit: string; note: 
 interface Item { text: string; sub: string; go: Go }
 interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true; word?: string } // word = 서버가 정한 묶음 앞 말 · view = 보기 권한뿐(서버가 가름 — H3)
 interface Recent { what: string; head?: string; sub?: string; did: string; at: string; go: Go }
-interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; basis?: string; parts?: { name: string; n: number }[]; go: Go }
+interface Prog { key: string; label: string; done: number; total: number | null; unit: string; note: string; basis?: string; parts?: { name: string; n: number }[]; go: Go; open?: true } // open = 누르면 go 로 가는 판(내신 점수 안 넣은 줄 — 원장님 12-29)
 interface HomeData { ws: string; today: string; cards: Card[]; progress?: Prog[]; roster?: { n: number; parts: { name: string; n: number }[] } | null; todos: Todo[]; recent: Recent[] }
 
 // seq = 마지막으로 보낸 요청 번호. 늦게 온 옛 응답(작업공간을 바꿨거나 다시 들어온 뒤)이 새 것을 덮지 않게 번호가 같을 때만 받는다.
@@ -129,7 +129,7 @@ const twoCard = (app: App, c: Card, sub: Go): TemplateResult => html`<div class=
     <a class="pg-sub" data-go="note" href=${goHref(app.ws, sub, H.center)}><span>${dt(c.note)}</span><em>월별 보고 ›</em></a></div>`;
 
 /** 진행 판(할 일 위 한 줄, 서버 progress): 큰 수(끝낸 것) / 전체 + 가는 진행 막대 하나 + 덧글. 판은 누르는 것이 아니다 —
- *  그 화면으로 가는 길은 아래 할 일 묶음의 '모두 보기' 하나(같은 곳으로 가는 것을 두 번 두지 않음, 항목 117 B) */
+ *  그 화면으로 가는 길은 아래 할 일 묶음의 '모두 보기' 하나(같은 곳으로 가는 것을 두 번 두지 않음, 항목 117 B). 할 일 묶음이 없는 내신 점수만 누르면 점수 안 넣은 줄로(open — 원장님 12-29) */
 function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeData["roster"]): TemplateResult | typeof nothing {
   if (!ps?.length && !cards.length && !roster) return nothing;
   ps ??= [];
@@ -141,10 +141,10 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
   // 판이 같은 꼴(총괄 12-19 H4): 전체가 있으면 다 끝나도 '/ 전체 · %'. 두 칸 짜임이면 판 셋 + 기록 학생 상자 = 아래 할 일 세 칸 + 이어서 하기 칸과 같은 세로 금(H1)
   // 칸 수(판 + 기록 학생) → 12칸 바탕 눈금 위 짜임(home.css .hm-prog.nN — 총괄 결정 msg_8957def742e7 · msg_be2c5afd2fa6): 6 = 3열 2줄 · 5 = 첫 줄 셋 + 둘째 줄 둘 · 4 = 4열 · 3 = 3열 · 2 = 2열 · 1 = 한 줄 전체
   const n = ps.length + cards.length + (roster ? 1 : 0);
-  return html`<section class="hm-prog n${Math.min(n, 6)} ${roster ? "has-roster" : ""}" aria-label="진행">${ps.map((p) => html`<div class="pg" data-key=${p.key}>
-    <span class="pg-k">${p.label}</span>
+  const one = (p: Prog) => html`<span class="pg-k">${p.label}</span>
     <span class="pg-v"><b>${p.done.toLocaleString()}</b>${p.total !== null && p.total > 0 ? html`<small>/ ${p.total.toLocaleString()}${p.unit}</small><em>${pct(p.done, p.total)}%</em>` : html`<small>${p.unit}</small>`}</span>
-    ${bar(p)}<span class="pg-s">${dt(p.note)}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}</div>`)}${cards.map((c) => c.note_go ? twoCard(app, c, c.note_go) : html`<a class="pg pg-one" data-key=${c.key} href=${goHref(app.ws, c.go, H.center)}>
+    ${bar(p)}<span class="pg-s">${dt(p.note)}${p.open ? html` <em class="lnk">모아 보기 ›</em>` : nothing}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}`;
+  return html`<section class="hm-prog n${Math.min(n, 6)} ${roster ? "has-roster" : ""}" aria-label="진행">${ps.map((p) => p.open ? html`<a class="pg" data-key=${p.key} href=${goHref(app.ws, p.go, H.center)}>${one(p)}</a>` : html`<div class="pg" data-key=${p.key}>${one(p)}</div>`)}${cards.map((c) => c.note_go ? twoCard(app, c, c.note_go) : html`<a class="pg pg-one" data-key=${c.key} href=${goHref(app.ws, c.go, H.center)}>
     <span class="pg-k">${c.label}</span><span class="pg-v"><b>${c.value.toLocaleString()}</b><small>${c.unit}</small></span><span class="pg-s">${dt(c.note)}</span>${c.basis ? html`<span class="pg-b" data-opt>${c.basis}</span>` : nothing}</a>`)}${roster ? rosterBox(roster) : nothing}</section>`;
 }
 
