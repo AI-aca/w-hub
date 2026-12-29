@@ -27,7 +27,7 @@ test("[바뀐 내역]은 단추 줄 맨 왼쪽 · [+ 일정 추가]는 주 단�
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.name);
   const bad: string[] = [];
-  for (const [path, name] of [["week", "주간기록"], ["dash", "평가"], ["report", "리포트"], ["detail", "시간표"], ["plan", "진도"], ["roster", "반편성"], ["setup", "과정반"]]) {
+  for (const [path, name] of [["week", "주간기록"], ["dash", "평가"], ["report", "리포트"], ["detail", "시간표"], ["math", "진도"], ["roster", "반편성"], ["setup", "과정반"]]) {
     await go(page, path);
     const btn = page.locator(".head").getByRole("button", { name: "바뀐 내역", exact: true });
     await expect(btn).toBeVisible();
