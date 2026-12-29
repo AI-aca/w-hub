@@ -9,7 +9,7 @@
 import { ITEM_CATS } from "./admission_plan.ts";
 
 export { pub } from "./admission_pub.ts";
-import { type Mode as PubMode, aiName, dropPoints, noPoints, pub as say, sayAi } from "./admission_pub.ts";
+import { type Mode as PubMode, aiTask, dropPoints, noPoints, pub as say, sayAi } from "./admission_pub.ts";
 export type Mode = Exclude<PubMode, "admin">;
 export const MODES: Mode[] = ["parent", "teacher"];
 type Obj = Record<string, unknown>;
@@ -50,7 +50,7 @@ export type Act = string | { what: string; why?: string; how: string };
 export function reportOf(scores0: unknown, advice0: unknown, mode: Mode, more: { overall?: unknown; admin?: boolean } = {}) {
   const s = obj(scores0), adv = advice0 && typeof advice0 === "object" ? obj(advice0) : null, g0 = s.gate ? obj(s.gate) : null;
   const par = mode === "parent", raw = !!more.admin && !par, T = (t: unknown) => sayAi(t, mode, raw), // 저장된 글은 모두 이 길로만 나간다
-    H = (t: unknown) => say(raw ? t : aiName(t), mode); // 할 일 이름
+    H = (t: unknown, i: number) => (raw ? say(t, mode) : aiTask(t, mode, i + 1)); // 할 일 이름
   const items = arr(s.items).map(obj);
   const itm = (no: number) => items.find((y) => num(y.no) === no);
   const remOf = (i: number) => items.filter((x) => num(x.area) === i + 1).reduce((t, x) => t + num(x.remaining), 0);
@@ -79,13 +79,13 @@ export function reportOf(scores0: unknown, advice0: unknown, mode: Mode, more: {
   // 실행 계획: 새 형식(학기 구분 없는 우선순위 목록) = 첫 줄에 what 이 있고 actions 가 없음
   const terms = adv ? arr(adv.roadmap).map(obj) : [];
   const newRm = terms.length > 0 && terms[0].actions === undefined && terms[0].what !== undefined;
-  const act = (t: unknown): Act => {
-    if (typeof t === "string") return H(t);
+  const act = (t: unknown, i: number): Act => {
+    if (typeof t === "string") return H(t, i);
     const o = obj(t), why = !par && o.why && T(o.why).trim() ? T(o.why) : "";
-    return { what: H(o.what), how: o.how ? T(o.how) : "", ...(why ? { why } : {}) };
+    return { what: H(o.what, i), how: o.how ? T(o.how) : "", ...(why ? { why } : {}) };
   };
   const roadmap = newRm
-    ? { kind: "new" as const, tasks: terms.map((t) => ({ what: H(t.what), term: str(t.term), how: t.how ? T(t.how) : "", why: !par && t.why ? (raw ? str(t.why) : dropPoints(t.why)) : "" })), finalChecks: arr(adv!.finalChecks).map(T) }
+    ? { kind: "new" as const, tasks: terms.map((t, i) => ({ what: H(t.what, i), term: str(t.term), how: t.how ? T(t.how) : "", why: !par && t.why ? (raw ? str(t.why) : dropPoints(t.why)) : "" })), finalChecks: arr(adv!.finalChecks).map(T) }
     : terms.length
     ? { kind: "old" as const, terms: terms.map((r) => ({ term: str(r.term), focus: r.focus ? T(r.focus) : "", actions: arr(r.actions).map(act), checks: arr(r.checks).map(T) })) }
     : { kind: "none" as const };

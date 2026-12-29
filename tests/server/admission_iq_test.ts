@@ -441,10 +441,10 @@ Deno.test({ name: "채점 근거(P-3): 옛 과학고 결과를 원본 화면처�
 
 Deno.test({ name: "글 속 점수 글자: 입시 관리가 아닌 계정의 [점수 근거] · 결과표 두 가지 · 진단 보기 · 학생 화면 응답에 '숫자+점'은 예외(영역 세 줄 · 총점) 말고 0개 · 관리는 그대로(원장님 12-29)", ...opts, fn: async () => {
   const FORMS = ["출결 (성실성: +3점, 태도: -2점) / 5점", "수학 성취도: 25점 / 40점", "- **독서활동**: 3점", "소계: 3점", "40점 만점에 25점", "수학 B -15점", "지각 (−10점 × 2회)", "동아리 [+3점]",
-    "25/40점", "배점 40점, 남은 점수 4점", "수학에서 15점을 잃었습니다.", "**수학 25점**", "가상 (최대 +3점) 활동",
+    "25/40점", "배점 40점, 남은 점수 4점", "수학에서 15점을 잃었습니다.", "**수학 25점**", "가상 (최대 +3점) 활동", "총점 **310**점으로 충분", "수학 (**+3**점) 보완",
     '> "[2-1학기] 소계 3점 (깊은 탐구: +3점)"', '> "수학 B (-15점)", "국어 B (-10점)"'];
   const txt = "가상 머리 글\n" + FORMS.join("\n") + "\n가상 끝 글", one = FORMS.join(" · ");
-  const BAD = ["총점은 310점으로 목표 320점에 10점이 모자랍니다.", "남은 점수가 4점뿐이라 어렵습니다.", "수학은 25/40 입니다.", "독서로 (+3) 오릅니다."].join(" "), AI = "가상 앞 문장. " + BAD + " 가상 뒤 문장.";
+  const BAD = ["총점은 310점으로 목표 320점에 10점이 모자랍니다.", "남은 점수가 4점뿐이라 어렵습니다.", "수학은 25/40 입니다.", "독서로 (+3) 오릅니다.", "수학은 **25**점입니다.", "총점 **310**점으로 충분합니다."].join(" "), AI = "가상 앞 문장. " + BAD + " 가상 뒤 문장.";
   const old = "# 가상 채점\n**학업역량 (210점 만점)**: 999 점\n**진로적합성 (75점 만점)**: 999 점\n**인성 (115점 만점)**: 999 점\n**🔥 종합 생기부 평가 점수**: 999 점 / 400점 만점\n" + txt;
   const ex = { mathGrades: ["2-1 수학 B (-15점)", "2-2 수학 C (-25점)"], mathSeteukExtracted: { "2-1": { deepArr: ["가상 깊은 탐구 (+3점)"], basicArr: ["가상 기본 25점 / 40점"], negativeArr: ["가상 아쉬움 -2점"] } }, careerGoalsExtracted: ["가상 과학자 5점"] };
   const sc = scoreByStage(ex, "B"), gate = { ...gateByStage(ex, "B"), message: "가상 관문 " + one, reasons: ["수학 B (-15점)"] };
@@ -455,7 +455,7 @@ Deno.test({ name: "글 속 점수 글자: 입시 관리가 아닌 계정의 [점
     ids[k] = (await sql`insert into admission.diagnoses (student_id, engine, stage, total, extracted_json, report_md, scores_json, advice_json)
       values (${S.A}, ${engine}, ${st}, 201, ${sql.json(ex as never)}, ${rep}, ${sql.json((s ?? {}) as never)}, ${a ? sql.json(a as never) : null}) returning id::int as id`)[0].id;
   }
-  const count = (v: unknown) => (JSON.stringify(v).match(/\d\s*점/g) ?? []).length;
+  const count = (v: unknown) => (JSON.stringify(v).replace(/[*_`~]/g, "").match(/\d\s*점/g) ?? []).length;
   try {
     const res = async (t: string) => ({
       basis: ok200(await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: ids.sci })),
