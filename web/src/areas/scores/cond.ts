@@ -3,6 +3,7 @@
 // 를 같이 쓰고, 고른 값은 주소(?c=&g=&p=&s=)에 남아 화면을 옮겨도 다시 고르지 않는다. 성적 추이는 학년도 전체를 보므로 시험 고르기를 숨긴다.
 // 모의고사 설정은 시험 하나의 설정이라 시험 · 학년도만(시험 고르기가 첫 칸, 덧붙임 9-2), 시험 목록은 모든 학년도를 보므로 조건 줄이 없다.
 // 이 줄은 '보이는 줄'만 거른다 — 석차·백분위·평균·성적표 기본 평균 계산은 늘 시험 전체(state.ts calcOf).
+import { type Findable, isNamed } from "../../shared/core/name_find";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { href, markQ, withQ } from "../../shared/core/route";
@@ -46,7 +47,7 @@ export function otherExam(app: App, id: number, tab: string): TemplateResult | t
 }
 
 /** 학생 고르기(성적 추이 조건 줄 끝): 이름 검색(전체 센터) · 학생 · [앞 학생][다음 학생](글자 단추 — 짜임 글 11). find 를 주면(성적표) 이름 찾기만 두고 찾은 학생을 넘긴다(보기 창) */
-export interface Opt { key: string; label: string; center: string }
+export interface Opt { key: string; label: string; center: string; who: Findable }
 /** ready = 학생 목록을 받았는가 — 받기 전에는 '학생 없음' 대신 '…', 받지 못했으면(fail) '받지 못함'(#161) */
 export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id: string; ready?: boolean | "fail"; find?: (hit: Opt) => void }): TemplateResult {
   const goTo = (key: string) => setQ(app, () => { M.stu = key; });
@@ -57,7 +58,8 @@ export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id:
   const search = (e: Event) => {
     const inp = e.target as HTMLInputElement, q = inp.value.trim();
     if (!q) return;
-    const hit = o.all.filter((x) => x.label === q || x.label.split(" (")[0] === q);
+    const hit = o.all.filter((x) => x.label === q);
+    if (!hit.length) hit.push(...o.all.filter((x) => isNamed(q, x.who))); // 새 꼴 '이름 (2)' · 옛 꼴 '이름2' · 이름만. 여럿이면 고르지 않는다
     if (hit.length === 1 && o.find) { inp.value = ""; o.find(hit[0]); }
     else if (hit.length === 1) { inp.value = ""; setQ(app, () => { if (M.center && M.center !== hit[0].center) M.center = hit[0].center; M.grade = ""; M.stu = hit[0].key; }); }
     else if (hit.length > 1) toast(`${q} 학생이 ${hit.length}명입니다. 목록에서 센터까지 골라 주세요.`);

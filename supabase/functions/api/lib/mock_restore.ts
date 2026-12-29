@@ -12,7 +12,8 @@ import { log } from "./audit.ts";
 import { type AreaAccess, inCenters, ROLE_RANK } from "./perm.ts";
 import { fail, numIn, sha256 } from "./util.ts";
 import { checkScore, R9 } from "./mock_calc.ts";
-import { bump, type Exam, examOf, type Subj } from "./mock_data.ts";
+import { bump, type Exam, examOf, examTags, type Subj } from "./mock_data.ts";
+import { tagged } from "./same_name.ts";
 import { UNDO_FIELDS } from "./mock_log.ts";
 import { mockOwn, ownArea } from "./mock_own.ts";
 import { type Change, type ItemPlan, itemPlan, putItems, type Slot, slotScores } from "./mock_restore_items.ts";
@@ -41,8 +42,9 @@ async function planOf(tx: Tx, ws: string, e: Exam, key: Subj, pivot: number, me:
     ...await tx`select i.id::int as id, i.no, i.area, i.max::float as max, s.key from assess.items i join assess.sections s on s.id = i.section_id where i.assessment_id = ${e.id} and s.key <> ${key} order by i.sort, i.id`];
   const itemBy = new Map(items.map((i) => [i.id as number, i]));
   const atts = await tx`select x.id::int as id, x.student_id::text as sid, x.center_id::int as center_id,
-                               coalesce(s.name || case when s.name_no > 0 then s.name_no::text else '' end, '보존용 기록') as who
+                               s.name
                         from assess.attempts x left join people.students s on s.id = x.student_id where x.assessment_id = ${e.id} order by x.id`;
+  const tags = await examTags(tx, e.id), whoOf = (t: Record<string, unknown>): string => (t.sid ? tagged(tags, t.sid, t.name) : "보존용 기록");
   const attBy = new Map(atts.map((t) => [t.id as number, t])), attOf = new Map(atts.filter((t) => t.sid).map((t) => [t.sid as string, t.id as number]));
   // 칸마다: 고른 기록 뒤 첫 기록의 '이전' 값(그때 값)
   const first = await tx`select distinct on (l.attempt_id, l.item_id) l.attempt_id::int as a, l.item_id::int as i, l.before from assess.attempt_log l
@@ -76,11 +78,11 @@ async function planOf(tx: Tx, ws: string, e: Exam, key: Subj, pivot: number, me:
       for (const it of items) if (it.key === key) want.set(`${live}:${it.id}`, old.get(it.id as number) ?? null);
       continue;
     }
-    const [s] = await tx`select s.name || case when s.name_no > 0 then s.name_no::text else '' end as name, s.center_id::int as center_id, coalesce(c.name, '') as center
+    const [s] = await tx`select s.name, s.center_id::int as center_id, coalesce(c.name, '') as center
                          from people.students s left join org.centers c on c.id = s.center_id where s.id = ${sid}::uuid and s.workspace_id = ${ws} and s.status = 'active'`;
     if (!s) { gone++; continue; }
     if (own || !inCenters(access, s.center_id as number | null)) { locked++; continue; }
-    back.push({ sid, name: s.name, center_id: s.center_id, center: s.center, grade: v.grade ? String(v.grade) : null, scores: sc.filter((x) => itemBy.has(x.i) && checkScore(x.v, itemBy.get(x.i)!.max as number).ok) });
+    back.push({ sid, name: tagged(await examTags(tx, e.id, [sid]), sid, s.name), center_id: s.center_id, center: s.center, grade: v.grade ? String(v.grade) : null, scores: sc.filter((x) => itemBy.has(x.i) && checkScore(x.v, itemBy.get(x.i)!.max as number).ok) });
   }
   const aids = [...new Set([...want.keys()].map((k) => Number(k.split(":")[0])))];
   const now = new Map((await tx`select attempt_id::int as a, item_id::int as i, score::float as v from assess.item_scores where attempt_id = any(${aids}) and score is not null`).map((r) => [`${r.a}:${r.i}`, r.v as number]));
@@ -92,9 +94,9 @@ async function planOf(tx: Tx, ws: string, e: Exam, key: Subj, pivot: number, me:
     const [a, i] = k.split(":").map(Number), t = attBy.get(a), it = itemBy.get(i)!, n = now.get(k) ?? null;
     if (!t || sameNum(n, to)) continue;
     if (!inCenters(access, t.center_id as number | null) || (!t.sid && !adm) || (own && !ownArea(own, key, it.area as string))) { locked++; continue; }
-    if (!checkScore(to, it.max as number).ok) { over.push(`${t.who} ${it.no}번(${to}점, 지금 배점 ${it.max}점)`); continue; }
+    if (!checkScore(to, it.max as number).ok) { over.push(`${whoOf(t)} ${it.no}번(${to}점, 지금 배점 ${it.max}점)`); continue; }
     const w = last.get(k);
-    cells.push({ a, i, who: t.who, no: it.no, now: n, to, by_name: w?.name ?? "", email: w?.email ?? "", other: !!w && w.email !== me.email });
+    cells.push({ a, i, who: whoOf(t), no: it.no, now: n, to, by_name: w?.name ?? "", email: w?.email ?? "", other: !!w && w.email !== me.email });
   }
   const kept: string[] = [], down = setup ? ip.changes.filter((c) => c.f === "max" && c.id > 0 && Number(c.to) < Number(c.now)) : [];
   if (down.length) { // 배점을 줄이면 되돌린 뒤에도 넘는 점수가 남는 문항은 배점을 그대로 둔다(점수를 깎지 않음)

@@ -2,6 +2,7 @@
 // 계산은 하지 않는다 — 결과는 shared/core/mock_calc(서버와 같은 파일)로 그때그때 낸다.
 // 조건 줄의 센터·학년·과거 자료 보기는 '보이는 줄'만 거른다. 석차·백분위·평균·성적표 기본 평균은 늘 시험 전체(전 센터·과거 자료·보존용 기록 포함)로 계산한다(calcOf).
 // 다른 분 입력 반영: 5초 확인(mockRev)에서 변경 번호가 바뀌면 바뀐 응시 줄만 받는다(mockChanged — 내신 naesinChanged 와 같은 방식).
+import { withTag } from "../../shared/core/same_name";
 import { api, token } from "../../shared/core/api";
 import { calc, type Calc, type MockExam, type Num } from "../../shared/core/mock_calc";
 import { errMsg, every } from "../../shared/ui/ui";
@@ -17,7 +18,7 @@ export interface ExamRow { id: number; school_year: number; round: number; title
 export interface Item { id: number | null; no: string; area: string; max: number }
 export interface Cutoff { id?: number; name: string; math: Num; sci: Num; total?: Num }
 export interface Taker {
-  id: number; student_id: string | null; taker_name: string; name: string; name_no: number; center_id: number | null; center: string;
+  id: number; student_id: string | null; taker_name: string; name: string; name_no: number; /** 같은 이름 구별 글 '(…)'(서버 lib/same_name.ts), 없으면 빈 글 */ tag?: string; center_id: number | null; center: string;
   center_kind: string; grade: string; ver: number; keep: boolean; m: Num[]; s: Num[];
 }
 export interface Exam {
@@ -31,7 +32,7 @@ export interface Sheet { exam: Exam; items: Record<Subj, Item[]>; cutoffs: Cutof
 export const ownItem = (s: Sheet, sb: Subj, it: Item): boolean =>
   !s.own || s.own.some((o) => o.key === sb && (subjKey(o.name) === SUBJ_KO[sb] || sameSubj(it.area, o.name)));
 /** mockChanged 응답: 처음·전체(full) = 시험 한 장, 아니면 바뀐 줄만 */
-interface Changed extends Partial<Sheet> { full: boolean; at: string; ver?: number; revs?: Record<Subj, number>; removed?: number[]; exam?: Exam }
+interface Changed extends Partial<Sheet> { full: boolean; at: string; ver?: number; revs?: Record<Subj, number>; removed?: number[]; /** 응시자 모두의 구별 글(바뀐 줄이 있을 때) */ same?: Record<string, string> | null; exam?: Exam }
 
 export const M = {
   ws: "", list: null as ExamRow[] | null, err: "", year: 0,
@@ -150,7 +151,8 @@ export async function syncSheet(app: App, id: number, tell = false): Promise<voi
   if (r.full) M.sheet = sheetOf(r);
   else {
     const gone = new Set(r.removed ?? []), got = new Map((r.takers ?? []).map((x) => [x.id, x]));
-    const takers = s.takers.filter((x) => !gone.has(x.id) && !got.has(x.id)).concat([...got.values()]).sort((a, b) => a.id - b.id);
+    const takers = s.takers.filter((x) => !gone.has(x.id) && !got.has(x.id)).concat([...got.values()]).sort((a, b) => a.id - b.id)
+      .map((x) => { const tag = r.same?.[x.student_id ?? ""] ?? ""; return !r.same || tag === (x.tag ?? "") ? x : { ...x, tag }; }); // 응시자가 늘거나 줄면 다른 줄의 구별 글도 바뀐다
     M.sheet = r.exam ? { exam: r.exam, items: r.items ?? s.items, cutoffs: r.cutoffs ?? s.cutoffs, takers, own: r.own } : { ...s, exam: { ...s.exam, revs: r.revs ?? s.exam.revs }, takers, own: r.own };
   }
   M.at = r.at;
@@ -208,6 +210,13 @@ const memo = new WeakMap<Sheet, Calc>();
 /** 계산은 늘 시험 전체 응시 줄로(조건 줄로 거르지 않음) */
 export function calcOf(s: Sheet): Calc { let k = memo.get(s); if (!k) { k = calc(toCalc(s)); memo.set(s, k); } return k; }
 export const dropCalc = (s: Sheet) => memo.delete(s);
+/** 설정 표 붙여넣기의 답을 화면 자료에 얹는다(줄은 번호로 찾음 — 그사이 더하거나 지운 줄은 이어서 받는 시험 한 장이 맞춘다) */
+export function layPasted(x: Pick<Sheet, "items" | "cutoffs">): void {
+  const s = M.sheet;
+  if (!s) return;
+  for (const [mine, got] of [[s.items.math, x.items.math], [s.items.sci, x.items.sci], [s.cutoffs, x.cutoffs]] as { id?: number | null }[][][]) for (const y of mine) Object.assign(y, got.find((z) => z.id === y.id));
+  dropCalc(s);
+}
 
 export const isPast = (t: Taker): boolean => t.keep || t.center_kind === "past";
 /** 보존용 기록·과거 자료용 센터 줄은 '과거 자료 보기'를 켤 때만 보인다(계산에는 늘 들어간다, INV-04) */
@@ -216,7 +225,7 @@ export const visible = (t: Taker): boolean => M.showPast || !isPast(t);
 export const gradeOk = (g: string): boolean => !M.grade || (M.grade === "none" ? !g : g === M.grade);
 /** 화면에 보일 줄: 과거 자료 보기 · 센터 · 학년(조건 줄). 계산 입력은 거르지 않는다 */
 export const shown = (t: Taker): boolean => visible(t) && (!M.center || t.center === M.center) && gradeOk(t.grade);
-export const labelOf = (t: Taker): string => t.keep ? (t.name || "보존용 기록") : t.name + (t.name_no > 0 ? String(t.name_no) : "");
+export const labelOf = (t: Taker): string => t.keep ? (t.name || "보존용 기록") : withTag(t.name, t.tag);
 /** 학생 고르기 값(주소 s): 명부 학생은 학생 번호(성적 추이와 같은 값), 보존용 기록은 't응시 줄 번호' */
 export const stuKey = (t: Taker): string => t.student_id ?? `t${t.id}`;
 /** 숫자 칸의 글 → 보낼 값. 숫자로 읽히지 않는 글('95점')은 글 그대로 보내 서버가 거절하게 한다(NaN 은 보낼 때 null 이 되어 있던 값이 지워졌다) */

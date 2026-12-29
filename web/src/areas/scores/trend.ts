@@ -4,6 +4,7 @@
 //   반·센터(원본에 없음): 그 반(지금 실전특강 반 배정)·센터(그 시험 응시 때 센터, 지금 운영 센터만) 학생만으로 다시 계산한 평균의 시험별 흐름.
 //   조건 줄의 센터·학년·과거 자료 보기는 학생 목록과 보이는 반·센터 칸만 거른다(석차·백분위·평균은 그 시험 전체 기준).
 // 다른 분이 새로 입력하면 '다른 분이 새로 입력한 점수가 있습니다 [다시 불러오기]'(원본 B-46, 자동으로 다시 그리지 않음 — 10초마다 시험 목록만 가볍게 확인).
+import { withTag } from "../../shared/core/same_name";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -20,7 +21,7 @@ import { type ExamRow, gradeOk, M, qOf, type Sheet, toCalc } from "./state";
 import { avgPick, groupAvg, lineIdx, lineSvg, type TExam, TG, trendChart, trendRows, trendTable } from "./trend_view";
 import "./report.css";
 
-interface Stu { id: string; name: string; name_no: number; center_id: number | null; center: string; center_kind: string; classes: string[] }
+interface Stu { id: string; name: string; name_no: number; tag?: string; center_id: number | null; center: string; center_kind: string; classes: string[] }
 const T = {
   year: 0, loading: false, data: null as TExam[] | null, sheets: [] as Sheet[], students: [] as Stu[], grade: new Map<string, string>(), err: "", stamp: "", fresh: false,
   stop: null as null | (() => void), metric: "conv",
@@ -30,8 +31,9 @@ const onlyMine = (rows: ExamRow[], year: number, was: string, me: string): boole
   const had = new Set(was.split("|")), now = rows.filter((e) => e.school_year === year);
   return now.length === had.size && now.every((e) => had.has(stampOf([e], year)) || e.updated_by === me);
 };
-const stampOf = (rows: ExamRow[], year: number) => rows.filter((e) => e.school_year === year).map((e) => `${e.id}:${e.updated_at}:${e.takers}`).join("|");
-const nameOf = (p: Stu) => p.name + (p.name_no > 0 ? String(p.name_no) : "");
+/** 그 학년도 시험들의 마지막 고친 때와 응시자 수. 기준은 점수와 같은 답에서 꺼낸다 — 따로 받으면 그 사이에 끝난 다른 분의 저장이 기준에만 들어가 안내가 나오지 않았다(틀131) */
+const stampOf = (rows: Pick<ExamRow, "id" | "school_year" | "updated_at" | "takers">[], year: number) => rows.filter((e) => e.school_year === year).map((e) => `${e.id}:${e.updated_at}:${e.takers}`).join("|");
+const nameOf = (p: Stu) => withTag(p.name, p.tag);
 
 /** keep: 화면을 비우지 않고 다시 받는다(다른 메뉴에 다녀왔을 때·다시 불러오기) */
 async function load(app: App, year: number, keep = false): Promise<void> {
@@ -40,7 +42,7 @@ async function load(app: App, year: number, keep = false): Promise<void> {
   try {
     const r = await api<{ exams: Sheet[]; students: Stu[] }>("mockTrend", { school_year: year });
     if (T.year !== year) return;
-    T.sheets = r.exams; T.students = r.students;
+    T.sheets = r.exams; T.students = r.students; T.stamp = stampOf(r.exams.map((s) => ({ ...s.exam, takers: s.takers.length })), year);
     T.data = r.exams.filter((s) => s.takers.length).map((s) => {
       const ex = toCalc(s), k = calc(ex), idx = new Map<string, number>();
       s.takers.forEach((t, i) => { if (t.student_id) idx.set(t.student_id, i); });
@@ -49,7 +51,6 @@ async function load(app: App, year: number, keep = false): Promise<void> {
     // 학생의 학년 = 가장 늦은 차수 시험에 적힌 학년(조건 줄 학년 거르기용)
     T.grade = new Map();
     for (const s of [...r.exams].sort((a, b) => a.exam.round - b.exam.round)) for (const t of s.takers) if (t.student_id) T.grade.set(t.student_id, t.grade);
-    T.stamp = stampOf((await api<{ rows: ExamRow[] }>("mockList")).rows, year);
   } catch (e) { if (T.year === year) { T.err = errMsg(e); T.data = []; } }
   if (T.year !== year) return;
   T.loading = false;
@@ -72,7 +73,7 @@ function watch(app: App, year: number): void { // 로그아웃 때 멈춤은 sha
 const seen = (p: Stu) => M.showPast || p.center_kind !== "past";
 /** 학생 목록: all = 이름 찾기(전체 센터), list = 조건 줄 센터·학년 안 */
 function people(): { all: Opt[]; list: Opt[] } {
-  const opt = (p: Stu) => ({ key: p.id, label: `${nameOf(p)} (${p.center || "센터 없음"})`, center: p.center });
+  const opt = (p: Stu) => ({ key: p.id, label: `${nameOf(p)} (${p.center || "센터 없음"})`, center: p.center, who: { name: p.name, name_no: p.name_no, tag: p.tag ?? "" } });
   const all = T.students.filter(seen).map(opt).sort((a, b) => a.label.localeCompare(b.label, "ko"));
   return { all, list: all.filter((o) => (!M.center || o.center === M.center) && gradeOk(T.grade.get(o.key) ?? "")) };
 }
