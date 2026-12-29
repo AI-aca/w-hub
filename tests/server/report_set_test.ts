@@ -2,7 +2,7 @@
 //   1) 한 학기에서 첫 주 ~ 3회 시험 주, 모의고사 1~3회를 고르면 지금 1차 리포트와 숫자 · 글이 모두 같다(class_world.ts 학생 80명)
 //   2) 학기를 넘는 범위 · 옮겨 온 횟수 · 한 학기에만 있는 과목은 손으로 셈한 값과 견준다
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
-import { deepStrictEqual } from "node:assert";
+import { deepStrictEqual, ok as assert } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { buildWorld, type World } from "./class_world.ts";

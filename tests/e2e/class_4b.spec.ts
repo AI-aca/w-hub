@@ -294,7 +294,8 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   await owner(page, `report/${S.A}/1`);
   await expect(page.getByRole("heading", { name: "학생 리포트" })).toBeVisible();
   const cond = page.locator(".cond");
-  await expect(cond.getByLabel("리포트", { exact: true }).locator("option:checked")).toHaveText(/^1차 · /); // 만든 리포트는 조건 줄 고르기
+  await expect(page.locator(".head .hfacts")).toHaveText(/^리포트 1차 · /); // 어느 리포트인지는 제목 옆(고르는 곳은 만든 리포트 목록)
+  await expect(cond.getByRole("link", { name: "만든 리포트 목록" })).toBeVisible();
   await expect(cond.getByLabel("학생")).toHaveCount(0); // 학생은 목록에서 고른다
   await expect(page.locator(".head .btn.pri")).toHaveText("고른 학생 인쇄");
   await expect(page.locator(".head .btn.pri")).toBeDisabled();
