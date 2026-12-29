@@ -337,8 +337,8 @@ export default [
       const progress: Prog[] = [];
       if (nc) {
         const c = nc;
-        progress.push({ key: "naesin", label: "내신 점수 입력", done: c.scored, total: c.n, unit: "과목", open: !!c.exams.length || undefined,
-          note: [`${c.year}학년도`, c.exams.length ? `점수 안 넣은 학생 ${c.kids}명 · ${c.n - c.scored}과목` : c.n ? "모두 끝" : ""].filter(Boolean).join(" · "), go: naesinGo(c, cid) });
+        progress.push({ key: "naesin", label: "내신 점수 입력", done: c.need - c.blank, total: c.need, unit: "과목", open: !!c.exams.length || undefined,
+          note: [`${c.year}학년도`, c.exams.length ? `점수 안 넣은 학생 ${c.kids}명 · ${c.blank}과목` : c.need ? "모두 끝" : ""].filter(Boolean).join(" · "), go: naesinGo(c, cid) });
       }
       // 판과 할 일의 수가 다르게 읽히던 것(총괄 12-19 H5): 판 '남은'은 생기부 파일이 없는 학생도 세고 할 일 '진단 전'은 파일을 올린 학생만 — 덧글에 '생기부 없는 학생 포함'(수는 적지 않음 — 다른 판의 수와 같은 수로 겹쳐 읽히지 않게).
       //   실전특강 판은 이번 주 수업 칸 전체(시작 전 포함), 할 일 '미입력'은 시작한 수업 — 덧글에 '시작 전 수업 포함'

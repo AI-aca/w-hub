@@ -249,7 +249,7 @@ test("홈: 재원 학생 수 · 진행 판 수와 비율 — 다 끝났을 때�
     done = a; total = b;
     await page.reload();
     await expect(nae.locator("b")).toHaveText(String(a));
-    if (want) { await expect(nae.locator("small")).toHaveText(`/ ${b}줄`); await expect(nae.locator("em"), `${a}/${b}`).toHaveText(want); }
+    if (want) { await expect(nae.locator("small")).toHaveText(`/ ${b}과목`); await expect(nae.locator("em"), `${a}/${b}`).toHaveText(want); }
     else await expect(nae.locator("em"), "전체 0").toHaveCount(0);
   }
   expect((await call(request, "homeData")).roster.n).toBe(S.before + 6);

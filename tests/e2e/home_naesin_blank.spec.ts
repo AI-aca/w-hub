@@ -82,8 +82,43 @@ for (const [ws, tag] of [["weiz", "A"], ["yonsei", "B"]]) test(`작업공간 ${t
   await expect(card(page)).toContainText("점수 안 넣은 학생 3명 · 5과목", LOAD);
 });
 
+for (const [ws, tag] of [["weiz", "A"], ["yonsei", "B"]]) test(`작업공간 ${tag}: 미응시 · 휴회로 표시한 줄은 홈 · 표 · 나머지 시험 어디에도 세지 않음`, async ({ page, request }) => {
+  test.setTimeout(180_000);
+  // 앞 시험 뒤: 빈 줄 5(수학 1학기 빈을 · 빈병, 과학 1학기 빈갑 · 빈을, 수학 2학기 빈갑). 거기에 미응시 줄(수학 1학기)과 휴회 줄(다른 빈 줄이 없는 과학 2학기)을 더함
+  const call = (a: string, b: J = {}) => apiCall(request, a, b, T.o, ws);
+  const cid = ((await call("me")).centers as J[]).find((c) => c.workspace_id === ws)!.id, sc = ((await call("naesinPick", { area: "scores_naesin" })).schools as J[]).find((s) => s.name === "가상빈줄중")!.id;
+  const who = (await call("naesinStudentAdd", { center_id: cid, school_year: YEAR, school_id: sc, grade_at: "중2", name: "가상쉼무" })).student.id;
+  for (const [subject, semester, status] of [["수학", 1, "미응시"], ["과학", 2, "휴회"]] as const) {
+    const id = (await call("naesinExamEnsure", { center_id: cid, school_year: YEAR, semester, period: "중간", subject })).id;
+    await call("naesinRowAdd", { id, school_id: sc, grade_at: "중2", student_id: who, score: "", status });
+  }
+  await openAs(page, OWNER, `/#/${ws}/home`, 90_000);
+  await expect(card(page)).toContainText("점수 안 넣은 학생 3명 · 5과목", LOAD);
+  await expect(card(page)).toContainText(/5\s*\/\s*10과목/);
+  await card(page).click();
+  await expect(bar(page)).toContainText("전체 학생 3명 · 5과목", LOAD);
+  await expect(bar(page)).toContainText("이 밖에 2개 시험에 빈 줄이 있습니다");
+  await expect(bar(page)).not.toContainText("과학 2학기");
+  // 미응시 줄이 섞인 시험: 표에도 없음
+  const math = bar(page).locator("a.btn[href*=\"b=\"]", { hasText: "수학 1학기 중간" });
+  await expect(math).toHaveText("수학 1학기 중간 · 2명");
+  await math.click();
+  await expect.poll(() => names(page), LOAD).toEqual(["가상빈병", "가상빈을"]);
+  await expect(bar(page)).toContainText("이 시험 2명");
+  await shot(page, `후_3_미응시휴회뺌_${tag}`);
+  // 빈 줄을 미응시로 바꾸면 바로 줄고, 새로 고친 표와 홈에서도 빠짐
+  await page.getByLabel("가상빈줄중 중2 가상빈병 상태", { exact: true }).selectOption("미응시");
+  await expect(bar(page)).toContainText("이 시험 1명");
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
+  await page.reload();
+  await expect.poll(() => names(page), LOAD).toEqual(["가상빈을"]);
+  await page.goto(`/#/${ws}/home`);
+  await expect(card(page)).toContainText("점수 안 넣은 학생 2명 · 4과목", LOAD);
+  await expect(card(page)).toContainText(/5\s*\/\s*9과목/);
+});
+
 test("빈 줄이 없으면 '모두 끝'이고 누르는 판이 아님", async ({ page }) => {
-  sql("update assess.attempts set score = 70 where kind = 'naesin' and score is null");
+  sql("update assess.attempts set score = 70 where kind = 'naesin' and score is null and status = '정상'");
   await openAs(page, OWNER, "/#/weiz/home", 90_000);
   await expect(card(page)).toContainText("모두 끝", LOAD);
   expect(await card(page).evaluate((e) => e.tagName)).toBe("DIV");

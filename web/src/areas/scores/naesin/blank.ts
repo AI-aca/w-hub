@@ -17,11 +17,13 @@ const B = { on: "", key: "", data: null as BlankCount | null, err: "", all: fals
 export function applyBlankQ(q: Record<string, string>): void { B.on = q.b ?? ""; B.key = ""; B.all = false; B.sheet = ""; }
 export const blankQ = (): Record<string, string> => (B.on ? { b: B.on } : {});
 
+/** 점수를 넣어야 하는데 빈 줄(미응시 · 휴회로 표시한 줄은 넣을 점수가 없어 뺌 — 서버 lib/naesin_blank.ts 와 같은 조건) */
+export const noScore = (r: Row): boolean => r.score === null && r.status !== "미응시" && r.status !== "휴회";
 /** 점수가 빈 줄 + 열어 둔 동안 채운 줄 */
 export function blankOnly(rows: Row[]): Row[] {
   if (!B.on) return rows;
   if (B.sheet !== keyOf()) { B.sheet = keyOf(); B.seen = new Set(); }
-  for (const r of rows) if (r.score === null) B.seen.add(r.id);
+  for (const r of rows) if (noScore(r)) B.seen.add(r.id);
   return rows.filter((r) => B.seen.has(r.id));
 }
 
@@ -46,7 +48,7 @@ export function blankBar(app: App, left: number): TemplateResult | typeof nothin
   const all = withQ(href(app.ws, "naesin", "input"), { c: N.center, y: N.year, s: N.subject, e: slot });
   return html`<div class="card" data-testid="naesin-blank" style="margin-bottom:var(--sp-3)"><div class="cb" style="display:grid;gap:var(--sp-2)">
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)"><b>점수 안 넣은 줄만 보는 중</b>
-      <span class="note">이 시험 ${left}명${d ? ` · ${d.year}학년도 전체 학생 ${d.kids}명 · ${d.n - d.scored}과목` : ""}</span><span class="sp"></span><a class="btn sm" href=${all}>모든 줄 보기</a></div>
+      <span class="note">이 시험 ${left}명${d ? ` · ${d.year}학년도 전체 학생 ${d.kids}명 · ${d.blank}과목` : ""}</span><span class="sp"></span><a class="btn sm" href=${all}>모든 줄 보기</a></div>
     ${B.err ? failHere(B.err, () => { B.key = ""; app.redraw(); }) : !rest.length ? nothing : html`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)">
       <span class="note">이 밖에 ${rest.length}개 시험에 빈 줄이 있습니다</span>
       ${(B.all ? rest : rest.slice(0, FEW)).map((x) => html`<a class="btn sm" href=${withQ(href(app.ws, "naesin", "input"), { c: x.center_id, y: d!.year, s: x.subject, e: `${x.semester}-${x.period}`, b: B.on })}>${many ? `${x.center} ` : ""}${x.subject} ${x.semester}학기 ${x.period} · ${x.n}명</a>`)}
