@@ -32,7 +32,7 @@ table.t.mkr td,table.t.mkr th,table.t.mk-tr td,table.t.mk-tr th{white-space:nowr
 /* 숫자 칸도 가운데(화면_기준 4-3 — 표 공용 규칙 table.t, 자릿수는 tabular-nums 로 맞음) */
 table.t.mkr td.sum{background:var(--brand-tint)}
 table.t.mkr tr.past td{color:var(--mute);background:var(--neutral-soft)}
-/* 옆으로 밀어도 어느 학생 줄인지 알게 이름 칸만 왼쪽 끝에 붙인다(종합성적 · 순위별 정리 · 시험 둘 합계 — 총괄 12-29). 그 앞 번호 · 석차 칸은 밀면 이름 칸 밑으로 들어감. 1px 더 왼쪽 = 칸 폭이 소수점일 때 밑의 글이 왼쪽 틈으로 비치지 않게 */
+/* 옆으로 밀어도 어느 학생 줄인지 알게 이름 칸만 왼쪽 끝에 붙인다(종합성적 · 순위별 정리 · 두 시험 합산 · 비교 — 총괄 12-29). 그 앞 번호 · 석차 칸은 밀면 이름 칸 밑으로 들어감. 1px 더 왼쪽 = 칸 폭이 소수점일 때 밑의 글이 왼쪽 틈으로 비치지 않게 */
 table.t.mkr :is(th,td).stk{left:-1px;box-shadow:inset -1px 0 0 var(--line)}
 table.t.mkr td.stk{position:sticky;z-index:1}
 table.t.mkr tr:not(.past) td.stk{background:var(--panel)}
