@@ -8,7 +8,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { naesinCenter, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
-import { PAPER_LIMIT, type Question } from "../../lib/paper_calc.ts";
+import { foldNote, PAPER_LIMIT, type Question } from "../../lib/paper_calc.ts";
 import { band, type Band, BANDS, isValid, type ScoreRow, stat } from "../../lib/naesin_calc.ts";
 import {
   backupInfo, backupOf, baseIn, type BackupData, keyText, lockKey, moved, type PaperKey, paperKey, paperOf, type PaperRow, putBackup, questionsIn, questionsOf, sameQs, textIn,
@@ -137,7 +137,7 @@ export default [
       const bk = await backupOf(tx, ws, k);
       if (!bk) fail("이전 버전이 없습니다.", 404, "not_found");
       const d = bk!.data;
-      const c = { author: String(d.author ?? ""), comment: String(d.comment ?? ""), memo: String(d.memo ?? ""), questions: (d.questions || []) as Question[] };
+      const c = { author: String(d.author ?? ""), comment: String(d.comment ?? ""), memo: String(d.memo ?? ""), questions: ((d.questions || []) as Question[]).map(foldNote) }; // 0052 전 저장본의 비고는 세부 내용으로
       if (p) await putBackup(tx, ws, k, await dataOf(tx, p), me.email);
       else await tx`delete from exam_analysis.paper_backups where id = ${bk!.id}`;
       const ver = await writePaper(tx, ws, k, p, c, me.email, "restore");

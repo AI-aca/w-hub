@@ -5,7 +5,7 @@ import { AIS } from "./ai_state";
 
 /** AI 응답 칸 이름 → 화면 이름 */
 const FIELD_KO: Record<string, string> = {
-  question_format: "형태", form: "형태", difficulty: "난이도", category: "범주", unit: "단원", content: "문항 내용", number: "번호", note: "비고",
+  question_format: "형태", form: "형태", difficulty: "난이도", category: "범주", unit: "단원", content: "세부 내용", number: "번호", note: "메모",
   difficulty_reason: "난이도 까닭", source: "출처", qtype: "유형", variant: "변형 유무", questions: "문항 목록", shared: "공통 자료 목록", review: "확인 요청 목록",
 };
 const field = (k: string) => FIELD_KO[k] ?? "칸";
@@ -45,7 +45,7 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^id '[^']*' 은 보낸 문항에 없음$/, () => "읽은 시험지 문항 가운데 어느 것인지 이어지지 않음"],
   [/^id 가 없음$/, () => "어느 문항의 결과인지 표시가 없음"],
   [/^문항 결과가 객체가 아님$/, () => "문항 결과를 읽지 못함"],
-  [/^content 가 비었거나 글자가 아님$/, () => "문항 내용이 비었거나 읽지 못함"],
+  [/^content 가 비었거나 글자가 아님$/, () => "세부 내용이 비었거나 읽지 못함"],
   [/^unit '(.*)' 은 보낸 단원 목록에 없음$/, (m) => `단원 '${m[1]}' 은 단원 목록에 없음`],
   [/^uncertain 이 참·거짓이 아님$/, () => "확인 필요 표시를 읽지 못함"],
   [/^subject_check 값 '(.*)' 은 match·mismatch·unknown 이 아님$/, () => "AI 가 과목 확인 결과를 정해진 꼴로 주지 않음"],

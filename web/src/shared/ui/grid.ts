@@ -18,7 +18,7 @@ export function gridMove(e: KeyboardEvent, r: number, c: number, opts?: { onEndE
   }
   if (k === "ArrowLeft" || k === "ArrowRight") {
     const t = e.target;
-    if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) { // 표의 글 칸(textarea — 문항 입력 표 문항 내용·비고)도 입력 칸처럼
+    if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) { // 표의 글 칸(textarea — 문항 입력 표 세부 내용)도 입력 칸처럼
       const s = t.selectionStart ?? 0, end = t.selectionEnd ?? 0;
       if (k === "ArrowLeft" && (s > 0 || end > 0)) return;
       if (k === "ArrowRight" && (s < t.value.length || end < t.value.length)) return;

@@ -31,7 +31,7 @@ export const makeBlank = (no = "", base?: Partial<Question>): SheetQ => ({
 });
 export const hasContent = (q: Question): boolean => !!(q.form || q.source || q.qtype || q.unit || q.difficulty || q.variant || q.content || q.note);
 export const D = drafts();
-/** 서버가 받지 않은 글(문항 내용 · 비고 · 번호 · 총평 · 작성자 — 한도를 넘음) */
+/** 서버가 받지 않은 글(세부 내용 · 번호 · 총평 · 작성자 — 한도를 넘음) */
 export const QK = keptTexts("paper");
 /** 넣지 못한 새 줄의 까닭(글은 줄에 그대로 있음) */
 export const rowWhy = new WeakMap<SheetQ, string>();
@@ -101,7 +101,7 @@ export const clearPaperQueue = (why: string) => { dropUnsent(why); PQ.clear(why)
 /** 보관 중인 칸 수 · 그 칸인가(시험을 만들지 못해 남은 칸도 — aria-invalid, 빨간 바깥선은 frame.css '틀린 칸') */
 export const paperHeld = () => PQ.size, heldInv = (key: string) => (PQ.has(key) || unsent.has(key) || QK.get(key) ? "true" : nothing);
 
-const ROW_FIELDS = ["no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note"] as QField[];
+const ROW_FIELDS = ["no", "form", "source", "qtype", "unit", "difficulty", "variant", "content"] as QField[];
 /** 넣는 중인 새 줄(같은 줄은 한 번에 하나만 anaRowAdd — 그사이 더 쓴 칸은 끝난 뒤 고침으로 잇는다) */
 const adding = new WeakSet<SheetQ>();
 /** 한 번이라도 서버에 넣으려 했던 새 줄 — 아직 쓰는 중이라 보내지 않은 줄은 '저장 안 된 새 줄'로 세지 않는다(#168 확인 검수 N6) */
@@ -185,7 +185,7 @@ export function applySheetRes(r: { layout?: string; level?: string; paper: Paper
   const keepBlank = E.rows.filter((x) => !x.id && hasContent(x));
   const saved = r.questions.map((q) => {
     const copy: SheetQ = { ...q };
-    for (const f of ["no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note"] as QField[]) {
+    for (const f of ["no", "form", "source", "qtype", "unit", "difficulty", "variant", "content"] as QField[]) {
       const k = cKey(q.id, f);
       if (PQ.has(k) || PQ.current(k)) copy[f] = PQ.current(k)!.raw;
     }

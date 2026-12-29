@@ -4,7 +4,7 @@ import type { Tx } from "./db.ts";
 import { type AreaAccess, inCenters } from "./perm.ts";
 import { eun, fail } from "./util.ts";
 import { periodIn, semIn, subjectIn, yearIn } from "./naesin_scope.ts";
-import { PAPER_LIMIT, QF, type Question, tagUnit } from "./paper_calc.ts";
+import { foldNote, PAPER_LIMIT, QF, type Question, tagUnit } from "./paper_calc.ts";
 import { josa } from "./josa.ts";
 
 export interface PaperKey {
@@ -63,8 +63,9 @@ export const baseIn = (v: unknown): number | null => (v == null || v === "" ? nu
 export const moved = (p: PaperRow | null, base: number | null, baseId: number | null) =>
   base !== null && ((p?.ver ?? 0) !== base || (baseId !== null && (p?.id ?? 0) !== baseId));
 
+/** 문항(차례대로). 비고는 세부 내용으로 합쳐(0052) 늘 빈 값 */
 export const questionsOf = async (tx: Tx, paperId: number): Promise<Question[]> =>
-  (await tx`select no, form, source, qtype, unit, difficulty, variant, content, note from exam_analysis.paper_questions
+  (await tx`select no, form, source, qtype, unit, difficulty, variant, content, '' as note from exam_analysis.paper_questions
             where paper_id = ${paperId} order by seq`) as unknown as Question[];
 
 export interface BackupData { author: string; comment: string; memo: string; questions: Question[]; saved_at: string; saved_by: string }
@@ -102,7 +103,8 @@ function cleanRows(v: unknown, year: number, grade: number): Question[] {
   if (!Array.isArray(v)) fail("문항 목록이 올바르지 않습니다.");
   return (v as unknown[]).map((raw, i) => {
     const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    const q = Object.fromEntries(QF.map((f) => [f, textIn(o[f], LIM[f], `${i + 1}번째 줄 ${f === "content" ? "문항 내용" : f === "note" ? "비고" : f}`)])) as Question;
+    const q = foldNote(Object.fromEntries(QF.map((f) => [f, textIn(o[f], LIM[f], `${i + 1}번째 줄 ${f === "content" ? "세부 내용" : f === "note" ? "비고" : f}`)])) as Question); // 비고가 오면(엑셀 · 새로 고치지 않은 화면) 세부 내용 뒤에
+    if (q.note) fail(`${i + 1}번째 줄은 비고를 세부 내용에 합치면 ${LIM.content.toLocaleString()}자를 넘습니다. 글을 줄여 주세요.`);
     q.unit = tagUnit(q.unit, year, grade);
     if (q.unit.length > LIM.unit) fail(`${i + 1}번째 줄 단원은 ${LIM.unit}자까지입니다.`);
     return q;

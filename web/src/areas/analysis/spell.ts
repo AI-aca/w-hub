@@ -22,7 +22,7 @@ export async function spellCheck(app: App): Promise<void> {
   const at = paperHere(); // 검사한 시험(고친 것은 이 시험에 저장)
   const savedRows = E.rows.filter((r) => r.id > 0);
   const targets: SpellTarget[] = spellTargets(savedRows, fieldsOf(E.layout, E.level), E.comment, E.memo, spellOk);
-  if (!targets.length) { toast("검사할 문항 내용·총평·비고가 없거나 이미 확인했습니다."); return; }
+  if (!targets.length) { toast("검사할 세부 내용·총평·비고가 없거나 이미 확인했습니다."); return; }
   E.busy = true; app.redraw();
   // 이 검사가 켠 E.busy 만 한 번 푼다(두 번 풀어 그사이 다른 작업이 켠 잠금까지 풀지 않게).
   let released = false;
@@ -81,7 +81,7 @@ export async function spellCheck(app: App): Promise<void> {
     const left = st.fixes.filter((f) => !f.choice).length;
     const btns = html`<div class="df"><button class="btn" ?disabled=${st.applying} @click=${() => doneClose(close)}>닫기</button>
       ${st.phase === "list" ? html`<button class="btn pri" ?disabled=${st.applying} @click=${() => { st.fixes.forEach((f) => { f.choice = "fix"; }); void applyAll(close); }}>모두 고치기</button>` : nothing}</div>`;
-    if (st.phase === "wait") return html`<div class="db">존칭·오타를 검사 중입니다… (문항 내용·총평·비고 ${targets.length}칸 · 총평은 존칭도 검사)</div>${btns}`;
+    if (st.phase === "wait") return html`<div class="db">존칭·오타를 검사 중입니다… (세부 내용·총평·비고 ${targets.length}칸 · 총평은 존칭도 검사)</div>${btns}`;
     if (st.phase === "err") return html`<div class="db"><b>존칭·오타 검사를 하지 못했습니다</b><br>${st.err}</div>${btns}`;
     return html`<div class="db" style="max-width:640px">
       <p>고칠 곳이 <b>${st.fixes.length}곳</b> 있습니다 (존칭 <b>${honorN()}곳</b> · 오타 <b>${st.fixes.length - honorN()}곳</b>). 항목마다 <b>[고치기]</b> 또는 <b>[그대로 두기]</b>를 누르세요. 모두 고르면 바로 반영됩니다.</p>

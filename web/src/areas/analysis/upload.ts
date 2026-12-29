@@ -119,7 +119,7 @@ function uploadBody(app: App): TemplateResult {
   const sc = schoolOf()?.name ?? "", p = UP.plan, odd = p?.qs.length ? oddOf(p) : [];
   return html`<div class="db an-up">
     <div><b>엑셀(.xlsx) 또는 CSV 파일</b>로 지금 시험(${sc} ${A.grade}학년 ${A.sem}학기 ${A.period})의 문항을 한꺼번에 올립니다.<br>
-      반드시 <b>${reqNames().join(" · ")}</b> 열이 있어야 합니다.${E.layout === "english" ? " 문항 내용·비고 열은 있으면 함께 들어갑니다(없어도 됨)." : " 비고 열은 있으면 함께 들어갑니다."}
+      반드시 <b>${reqNames().join(" · ")}</b> 열이 있어야 합니다.${E.layout === "english" ? " 세부 내용 열은 있으면 함께 들어갑니다(없어도 됨). 비고 열이 있으면 세부 내용 뒤에 붙입니다." : " 비고 열이 있으면 세부 내용 뒤에 붙입니다."}
       총평·작성자는 열로 있거나 표 아래 '총평'·'작성자' 행으로 있으면 함께 들어갑니다.<br>
       <span class="note">적용하면 바로 저장되며, 올리기 전 내용은 [바뀐 내역]에서 되돌릴 수 있습니다.</span></div>
     <div style="margin-top:8px;white-space:pre-line">${UP.info}${UP.err ? html`<span class="err">${UP.err}</span>` : nothing}

@@ -27,6 +27,7 @@ interface Cell { q_id: number | null; field: QField | PaperField; value: unknown
 function cellIn(x: Record<string, unknown>): Cell {
   const q = qIdIn(x.q_id);
   if (q === null ? !isPaperField(x.field) : !isQField(x.field)) fail(q === null ? "시험 칸은 작성자·총평·비고입니다." : "고칠 수 없는 칸입니다.");
+  if (q !== null && x.field === "note") fail("비고 칸은 세부 내용으로 합쳤습니다. 화면을 새로 고친 뒤 세부 내용에 적어 주세요.", 400, "old_screen");
   return { q_id: q, field: x.field as QField | PaperField, value: x.value, from: x.from };
 }
 const fromText = (v: unknown) => (v == null ? "" : String(v));
@@ -150,7 +151,7 @@ export default [
       const removed = touched.filter((id) => blankRow(next.get(id)!));
       for (const id of touched) {
         if (removed.includes(id)) continue;
-        await tx`update exam_analysis.paper_questions set ${tx(next.get(id)! as unknown as Record<string, string>, ...QF)} where id = ${id}`;
+        await tx`update exam_analysis.paper_questions set ${tx(next.get(id)! as unknown as Record<string, string>, ...QF.filter((f) => f !== "note"))} where id = ${id}`;
       }
       if (removed.length) await tx`delete from exam_analysis.paper_questions where id = any(${removed}::bigint[])`;
       for (const t of todo) {
@@ -180,7 +181,8 @@ export default [
       }
       const vals = (b.values && typeof b.values === "object" && !Array.isArray(b.values) ? b.values : {}) as Record<string, unknown>;
       const where = `${rows.length + 1}번째 줄`;
-      const q = Object.fromEntries(QF.map((f) => [f, qValue(f, vals[f], k, where)])) as Question;
+      const q = pickQ(Object.fromEntries(QF.map((f) => [f, qValue(f, vals[f], k, where)])) as Question);
+      if (q.note) fail(`${where}은 비고를 세부 내용에 합치면 ${PAPER_LIMIT.content.toLocaleString()}자를 넘습니다. 글을 줄여 주세요.`); // 새로 고치지 않은 화면이 보낸 비고
       if (blankRow(q)) fail("빈 줄은 저장하지 않습니다. 번호 말고 칸 하나 이상에 값을 넣어 주세요.", 400, "empty_row");
       if (rows.length >= PAPER_LIMIT.questions) fail(`문항은 ${PAPER_LIMIT.questions}개까지입니다.`, 400, "too_many");
       let at = rows.length, moved = false;
@@ -213,7 +215,7 @@ export default [
       const now = rows.find((r) => r.id === qid)!, from = b.from as Record<string, unknown> | null | undefined;
       if (from != null) {
         if (typeof from !== "object" || Array.isArray(from)) fail("화면이 본 줄이 올바르지 않습니다.");
-        if (QF.some((f) => f in from && fromText(from[f]) !== now[f])) return { ok: true, conflict: true, row: now, ver: p.ver, prev_ver: p.ver };
+        if (QF.some((f) => f !== "note" && f in from && fromText(from[f]) !== now[f])) return { ok: true, conflict: true, row: now, ver: p.ver, prev_ver: p.ver };
       }
       await tx`delete from exam_analysis.paper_questions where id = ${qid}`;
       await logCell(tx, ws, me.email, { paper_id: p.id, q_id: qid, field: "", kind: "delete", before: s, after: null, label: rowLabel(rows, qid) });

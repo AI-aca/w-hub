@@ -15,7 +15,7 @@ type Sheet = { paper: PaperRow | null; questions: SheetQ[]; ver: number; changed
 /** 한글 · 워드 · 웹에서 복사한 여러 줄 글(표가 아님)을 글 칸에 붙이는 것 — 줄로 나누지 않고 평소 붙여넣기처럼 그 칸에 */
 const plainText = (dt: DataTransfer | null, lines: string[][], f: QField): boolean => {
   const h = dt?.getData("text/html") ?? "";
-  return (f === "content" || f === "note") && !!h && !/<t(able|r|d)\b/i.test(h) && lines.every((l) => l.length === 1);
+  return f === "content" && !!h && !/<t(able|r|d)\b/i.test(h) && lines.every((l) => l.length === 1);
 };
 
 export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: QField[], c0: number): Promise<void> {

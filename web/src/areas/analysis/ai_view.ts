@@ -29,7 +29,7 @@ const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source"
 const COL_W: Record<QField, string> = {
   no: "width:72px", form: "width:118px", source: "width:118px", qtype: "width:118px",
   // 단원 칸은 긴 이름('[중3] 다항식의 곱셈과 인수분해 (15개정)')이 잘리지 않게 넓힘(항목 150 실제 AI 확인 12-22)
-  unit: "width:330px", difficulty: "width:96px", variant: "width:96px", content: "min-width:240px", note: "min-width:120px",
+  unit: "width:330px", difficulty: "width:96px", variant: "width:96px", content: "min-width:240px", note: "",
 };
 const blankQ = (): Question => ({ no: "", form: "", source: "", qtype: "", unit: "", difficulty: "", variant: "", content: "", note: "" });
 
