@@ -141,7 +141,7 @@ test("30 · 63 영역 열기·닫기: 위 띠 메뉴 가운데 · 단추 칸 머
 test("30 · 31 · 63 평가 › 학생 상세 옆 창 · 바뀐 내역 옆 창", async ({ page }) => {
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/dash/${S.cls}`);
   await idle(page);
-  await page.getByRole("link", { name: "가상갑 평가 상세 보기" }).click();
+  await page.getByRole("link", { name: "가상갑 성적 자세히" }).click();
   const d = page.getByRole("dialog", { name: "학생 상세" });
   const adm = d.locator("table.t").filter({ has: page.locator("th", { hasText: "영재학교" }) }), mk = d.getByRole("table", { name: "가상갑 모의고사 회차" });
   await expect(mk).toBeVisible();

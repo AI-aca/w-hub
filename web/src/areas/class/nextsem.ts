@@ -165,15 +165,15 @@ export function nextMain(app: App, tabs: Tab[], part?: string): TemplateResult {
     ${!ks.length ? html`<div class="callout" role="status" style="margin-bottom:var(--sp-3)">다음 학기 과정에 반이 없습니다.${setupGo(app, "반")}</div>` : nothing}
     ${d.rows.length ? html`<div class="two" style="align-items:start">${table(app, d, ed)}${boxes(app, d, ed)}</div>` : html`<div class="card"><div class="empty">반에 있는 수강생이 없습니다. [지금 반]에서 학생을 먼저 넣으세요.</div></div>`}
     <p class="note" style="margin-top:var(--sp-2)">${ed ? "이름 줄을 오른쪽 반 칸으로 끌어 놓거나 [배정 반]에서 고릅니다. 정원을 넘어도 저장은 됩니다." : admin ? "보기 전용입니다. 이번 학기보다 뒤에 시작하는 학기에만 배정합니다." : "보기 전용입니다. 배정은 수업 관리 권한이 있는 분이 합니다."}
-      석차는 이번 학기 합친 석차입니다(석차 묶음이 다르면 묶음마다 따로 매깁니다).</p></div>`;
+      석차는 이번 학기 석차입니다(같이 석차 낼 반을 정했으면 그 반끼리 한 석차입니다).</p></div>`;
 }
 
 function table(app: App, d: Board, ed: boolean): TemplateResult {
   const subs = subjects().filter((s) => d.rows.some((r) => r.sub[s.id] != null)), toStudent = can(app, "students", "viewer");
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
   const NW = "white-space:nowrap", { rows, name: grp } = byGroup(d);
-  return html`<div class="card"><div class="ch"><b>이번 학기 명단</b><span class="note">${d.rows.length}명 · ${grp ? "석차 묶음마다 석차순" : "합친 석차순"}</span></div>
-    <div class="tbox"><table class="t" aria-label="새 학기 반 나누기 명단"><thead><tr>${grp ? html`<th>석차 묶음</th>` : nothing}<th class="num">석차</th><th class="l">학생</th><th>배정 반</th><th>휴회로 시작</th><th>지금 반</th>${subs.map((s) => html`<th class="num">${s.name}</th>`)}<th class="num">과학(100)</th><th class="num">최종</th><th>센터</th></tr></thead>
+  return html`<div class="card"><div class="ch"><b>이번 학기 명단</b><span class="note">${d.rows.length}명 · ${grp ? "같이 석차 낼 반마다 석차순" : "석차순"}</span></div>
+    <div class="tbox"><table class="t" aria-label="새 학기 반 나누기 명단"><thead><tr>${grp ? html`<th>같이 석차 낼 반</th>` : nothing}<th class="num">석차</th><th class="l">학생</th><th>배정 반</th><th>휴회로 시작</th><th>지금 반</th>${subs.map((s) => html`<th class="num">${s.name}</th>`)}<th class="num">과학(100)</th><th class="num">최종</th><th>센터</th></tr></thead>
     <tbody>${repeat(rows, (r) => r.student.id, (r) => {
       const p = planOf(r), id = r.student.id;
       return html`<tr data-sid=${id} draggable=${ed ? "true" : "false"} style=${ed ? "cursor:grab" : ""} @dragstart=${(e: DragEvent) => { e.dataTransfer?.setData("text/plain", id); }}>

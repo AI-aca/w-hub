@@ -20,7 +20,7 @@ function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
   const report = (k: number, termId = t) => (termId && c.class_id ? withQ(href(app.ws, "class", termId, "report", String(c.class_id), String(k)), { o: SS.tabs.id }) : ""); // o = 그 학생 리포트를 연 채
   return html`
     ${ev ? kpiGrid([
-      { k: "최종 점수", v: n1(ev.final), s: `수학 ${n1(ev.math)} · 과학 ${n1(ev.sci)} · ${MOCK_MEAN} ${n1(ev.mock_recent)}` },
+      { k: "총점", v: n1(ev.final), s: `수학 평균 ${n1(ev.math)} · 과학 평균 ${n1(ev.sci)} · ${MOCK_MEAN} ${n1(ev.mock_recent)}` },
       { k: "반 석차", v: ev.rank == null ? "-" : `${ev.rank} / ${ev.n}`, s: `평가 학생 ${ev.n}명` },
       { k: "반 평균", v: n1(ev.avg) },
       { k: "약한 과목", v: ev.weak_name || "-", bad: !!ev.weak_name },

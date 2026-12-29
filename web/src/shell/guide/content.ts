@@ -155,10 +155,10 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "출결·과제는 고르고, 횟수 칸은 쓰고 Enter 로 아래 칸에 갑니다. 칸을 바꾸면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨').", clip: "c-input-3", go: cls("week") },
       { text: "엑셀 표는 머리의 [엑셀에서 붙여넣기]로 한 번에 넣습니다.", clip: "c-input-4", go: cls("week") },
     ] },
-    { id: "c-dash", title: "평가 › 반 명단에서 학생 보기", need: { area: WEEKLY, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [평가]를 누르면 [반 명단]이 열립니다. 조건 줄의 [반] 칸으로 반을 고릅니다.", clip: "c-dash-1", go: cls("dash") },
-      { text: "'반 명단' 표의 머리(예: [석차])를 누르면 그 순서로 정렬됩니다. 한 번 더 누르면 거꾸로입니다.", clip: "c-dash-2", go: cls("dash") },
-      { text: "'평가 상세' 칸의 [보기]를 누르면 '학생 상세' 옆 창에 그 학생의 강점·보완과 그래프가 나옵니다. 옆 창의 [다음 학생]으로 표 차례대로 넘겨 봅니다(앞 학생 단추도 있습니다).", clip: "c-dash-3", go: cls("dash") },
+    { id: "c-dash", title: "평가 › 반별 성적에서 학생 보기", need: { area: WEEKLY, role: "viewer" }, steps: [
+      { text: "왼쪽 목록의 [평가]를 누르면 [반별 성적]이 열립니다. 조건 줄의 [반] 칸으로 반을 고릅니다.", clip: "c-dash-1", go: cls("dash") },
+      { text: "'반별 성적' 표의 머리(예: [석차])를 누르면 그 순서로 정렬됩니다. 한 번 더 누르면 거꾸로입니다.", clip: "c-dash-2", go: cls("dash") },
+      { text: "[성적 자세히]를 누르면 '학생 상세' 옆 창에 그 학생의 강점·보완과 그래프가 나옵니다. 옆 창의 [다음 학생]으로 표 차례대로 넘겨 봅니다(앞 학생 단추도 있습니다).", clip: "c-dash-3", go: cls("dash") },
     ] },
     { id: "c-time", title: "시간표 만들기", need: { area: CLASS, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [시간표]를 누릅니다. 요일별 시간표가 비어 있으면 [여러 주 수업 한꺼번에 만들기]가 잠겨 있고 표 자리 맨 위에 까닭이 적힙니다.", clip: "c-time-1", go: cls("summary") },
@@ -197,7 +197,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     ] },
     { id: "c-focus", title: "관리 대상 보기(하위 학생 · 경보)", need: { area: WEEKLY, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [평가]를 누르고 조건 줄 맨 앞의 [관리 대상]을 누르면 반별 종합점수 하위 학생과 경보가 한 표에 나옵니다.", clip: "c-foc-1", go: cls("care") },
-      { text: "조치를 했으면 그 줄의 [기록 남기기]를 누릅니다(입력 권한).", clip: "c-foc-2", go: cls("care") },
+      { text: "조치를 했으면 그 줄의 [조치 기록 쓰기]를 누릅니다(입력 권한).", clip: "c-foc-2", go: cls("care") },
       { text: "창에서 [내용]을 쓰고 [저장]을 누르면 '최근 기록' 칸에 나옵니다.", clip: "c-foc-3", go: cls("care") },
       { text: "경보는 점수를 저장할 때마다 회차별로 계산됩니다. 조건 줄의 [묶음] 칸에서 반별·선생님별을, [상태] 칸에서 처리할 것·조치함을 고릅니다.", clip: "c-foc-4", go: cls("care") },
     ] },

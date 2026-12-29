@@ -91,10 +91,10 @@ async function checkEval(page: Page, ps: Per[], tag: string) {
   await expect(ev.locator("tbody tr")).toHaveCount(2);
   const hd = (await ev.locator("thead th").allInnerTexts()).map((t) => t.replace(/[▲▼]/g, "").trim());
   for (const [nm, sc] of STU) {
-    const got = Number((await ev.locator("tbody tr").filter({ hasText: nm }).locator("td").allInnerTexts())[hd.indexOf("최종")]);
+    const got = Number((await ev.locator("tbody tr").filter({ hasText: nm }).locator("td").allInnerTexts())[hd.indexOf("총점")]);
     expect(Math.abs(got - finalOf(sc)) <= 0.05 + 1e-9, `${tag} ${nm} 최종 ${got} / 손 ${f1(finalOf(sc))}`).toBe(true);
   }
-  await page.getByRole("link", { name: `${JEONG} 평가 상세 보기` }).click();
+  await page.getByRole("link", { name: `${JEONG} 성적 자세히` }).click();
   const sh = page.locator(".sheet, [role=dialog]").filter({ hasText: "항목별 점수" }).last();
   const tbl = sh.getByRole("table", { name: `${JEONG} 모의고사 회차` });
   for (const m of [1, 2, 3, 6]) await expect(tbl.locator(`tr[data-round="${m}"]`)).toContainText("넣음");

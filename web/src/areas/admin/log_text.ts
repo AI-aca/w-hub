@@ -35,7 +35,7 @@ const KEY: Record<string, string> = {
 };
 /** 'field' · 'fields'(고친 칸)의 값 = 칸의 영어 이름 → 화면의 칸 이름. 여기 없으면 위 KEY, 거기도 없으면 '기타 항목' */
 const FIELD: Record<string, string> = {
-  homeroom_staff_id: "반 담임", staff_id: "담당 선생님", sort: "차례", starts_on: "시작 날짜", ends_on: "끝 날짜", emoji: "이모지", cap: "정원", rank_grp: "석차 묶음", active: "목록에 보이기", category: "과목 구분",
+  homeroom_staff_id: "반 담임", staff_id: "담당 선생님", sort: "차례", starts_on: "시작 날짜", ends_on: "끝 날짜", emoji: "이모지", cap: "정원", rank_grp: "같이 석차 낼 반", active: "목록에 보이기", category: "과목 구분",
   goal: "목표", content: "내용", diff: "정규 수업과 다른 점", summary: "학부모 안내장에 나갈 한 줄", sent_on: "보낸 날", academy: "학원에서 할 일", home: "가정에서 할 일",
   type: "구분", student_name: "학생", student_id: "명부 잇기", school_name: "학교", class_name: "학급", amount: "금액", method: "구분", pre_closed: "오지 않음", regular: "정규", special: "특강", separate: "별도",
   diag_fee: "진단비 기본 금액", expense_methods: "비용 구분 목록", type_help: "유형 안내 글", proper_nouns: "고유 명사", sub_types: "세부 유형",

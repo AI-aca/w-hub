@@ -187,7 +187,7 @@ test("맞는 영역이 없는 과목 선생님의 점수 입력 화면", async (
 test("과목 하위 3: 세 명 반에서도 그 과목 반 평균보다 낮은 학생만", async ({ page }) => {
   await enter(page, "owner@test.kr", "원장", `class/${S.term}/care`);
   const cond = page.locator(".head .cond");
-  await cond.getByLabel("묶음", { exact: true }).selectOption("teacher", LOAD);
+  await cond.getByLabel("모아 보기", { exact: true }).selectOption("teacher", LOAD);
   await cond.getByLabel("선생님", { exact: true }).selectOption({ label: "가상대수샘" });
   const low = page.locator('table.fu tbody tr[data-kind="low3"]');
   await expect(low, "가 90 · 나 70 · 다 50 — 예전에는 셋 다").toHaveCount(1, LOAD);

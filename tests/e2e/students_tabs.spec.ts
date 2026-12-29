@@ -292,7 +292,7 @@ test("실전특강 평가 요약(최종·등수·평균·약한 과목·집중�
   await loginAs(page, "owner@test.kr");
   await page.goto(one(I.탭가, "class"));
   const c = page.getByTestId("stu-course");
-  await expect(c.locator(".kpi", { hasText: "최종 점수" })).toContainText("82.4");
+  await expect(c.locator(".kpi", { hasText: "총점" })).toContainText("82.4");
   await expect(c.locator(".kpi", { hasText: "반 석차" })).toContainText("3 / 12");
   await expect(c.locator(".kpi", { hasText: "반 평균" })).toContainText("75.1");
   await expect(c.locator(".kpi", { hasText: "약한 과목" })).toContainText("기하");

@@ -33,7 +33,7 @@ const KEYS: Record<string, (u: J) => number> = { 학생: (u) => u.students, 그�
 async function check(page: Page, cols: string[], usage: J[]): Promise<void> {
   const t = page.getByRole("table", { name: "반 목록" });
   await expect(t.locator("tbody tr")).toHaveCount(3);
-  await expect(t.locator("thead tr").first().locator("th")).toHaveText(["반", "짧은 이름", "쓰임", "반 담임", "정원", "석차 묶음", "고치기", "올리기", "내리기"]);
+  await expect(t.locator("thead tr").first().locator("th")).toHaveText(["반", "짧은 이름", "쓰임", "반 담임", "정원", "같이 석차 낼 반", "고치기", "올리기", "내리기"]);
   await expect(t.locator("thead tr").nth(1).locator("th")).toHaveText(cols);
   for (const [i, id] of (S.cls as number[]).entries()) {
     const u = usage.find((x) => x.id === id)!;

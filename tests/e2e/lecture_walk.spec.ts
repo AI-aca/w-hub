@@ -566,11 +566,11 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
       const td = await ev.locator("tbody tr").filter({ hasText: n }).locator("td").allInnerTexts();
       // 넣은 기록이 하나도 없는 학생(주간 기록 · 복습 · 모의고사 모두 없음 — 가상특강육) = 최종 '기록 없음' · 석차 '—'(총괄 12-23, 점수 셈은 그대로라 손 계산 비교는 하지 않음)
       if (!REC[n] && !MOCK[n]) {
-        expect([td[at("최종")].trim(), td[at("석차")].trim()], `${n} 기록 없음`).toEqual(["기록 없음", "—"]);
+        expect([td[at("총점")].trim(), td[at("석차")].trim()], `${n} 기록 없음`).toEqual(["기록 없음", "—"]);
         cmp.push(`${n}: 기록 없음`);
         continue;
       }
-      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("최종")]), mock: td[at("최근 모의 평균(3회)")].trim() === "-" ? 0 : Number(td[at("최근 모의 평균(3회)")]) }; // 응시 안 함 = '-'(모의 몫 0)
+      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("총점")]), mock: td[at("최근 모의고사 평균(200점)")].trim() === "-" ? 0 : Number(td[at("최근 모의고사 평균(200점)")]) }; // 응시 안 함 = '-'(모의 몫 0)
       const want = { alg: H[n].alg, phy: H[n].phy, final: H[n].final, mock: H[n].mock * 2 };
       cmp.push(`${n}: 대수 ${got.alg}/${want.alg.toFixed(3)} · 물리 ${got.phy}/${want.phy.toFixed(3)} · 최종 ${got.final}/${want.final.toFixed(3)} · 환산 ${got.mock}/${want.mock.toFixed(3)}`);
       expect([near(got.alg, want.alg), near(got.phy, want.phy), near(got.final, want.final), near(got.mock, want.mock)], cmp[cmp.length - 1]).toEqual([true, true, true, true]);
@@ -590,7 +590,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   const sh = (await readXlsx(new Uint8Array(readFileSync(file))))[0];
   const hd = sh.rows[0].map(String);
   const col = (h: string) => hd.indexOf(h);
-  const xl = Object.fromEntries(sh.rows.slice(1).map((r) => [String(r[col("이름")]), { final: Number(r[col("최종")]), alg: Number(r[col("대수")]), phy: Number(r[col("물리")]) }]));
+  const xl = Object.fromEntries(sh.rows.slice(1).map((r) => [String(r[col("이름")]), { final: Number(r[col("총점")]), alg: Number(r[col("대수")]), phy: Number(r[col("물리")]) }]));
   writeFileSync(`${OUT}/eval_xlsx.json`, JSON.stringify({ head: hd, rows: sh.rows.slice(1) }, null, 1));
   for (const [n] of STU.filter(([, k]) => k === 0)) expect([near(xl[n].final, H[n].final), near(xl[n].alg, H[n].alg), near(xl[n].phy, H[n].phy)], `${n} ${JSON.stringify(xl[n])}`).toEqual([true, true, true]);
   done("20. 평가 엑셀로 내보내기(A반)", "-", "파일 안 대수 · 물리 · 최종 = 손 계산");

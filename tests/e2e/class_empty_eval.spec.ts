@@ -176,10 +176,10 @@ test("3 평가: 기록 없는 학생은 '기록 없음' · 석차 — · 성적 
   }
   await expect(tr("가상붙갑").locator("td").first()).toHaveText(/^[12]$/);
   // 기록 없는 학생은 어느 정렬이든 맨 아래
-  await page.locator("table.ev thead th", { hasText: "최종" }).click();
+  await page.locator("table.ev thead th", { hasText: "총점" }).click();
   await expect(page.locator("table.ev tbody tr").nth(3)).toContainText("기록 없음");
   await expect(page.locator("table.ev tbody tr").nth(1)).not.toContainText("기록 없음");
-  await page.locator("table.ev thead th", { hasText: "최종" }).click();
+  await page.locator("table.ev thead th", { hasText: "총점" }).click();
   await expect(page.locator("table.ev tbody tr").nth(1)).not.toContainText("기록 없음");
   await expect(page.locator("table.ev tbody tr").nth(4)).toContainText("기록 없음");
   await expect(page.locator("main")).not.toContainText(/NaN|undefined/);

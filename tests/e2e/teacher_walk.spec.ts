@@ -165,7 +165,7 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
   const stN1 = await missCount();
   done("1a. 홈 실전특강 미입력 → 그 칸(주 글 같음) → 출석만 넣기 → 홈 · 입력 현황 줄어듦", "-", `홈 ${m0.n} = 입력 현황 ${stN} · 누른 줄 '${firstText}' · 주 고르기 '${wkPick}' · ${nAtt}명 출석 · 뒤 홈 ${m1.n} · 입력 현황 ${stN1}`);
 
-  // 1b. 처리할 과목 경보: 홈 수 = 관리 대상 처리할 줄 → 줄의 [기록 남기기] → 저장 → 홈 하나 줄어듦
+  // 1b. 처리할 과목 경보: 홈 수 = 관리 대상 처리할 줄 → 줄의 [조치 기록 쓰기] → 저장 → 홈 하나 줄어듦
   const a0 = await todo(page, A, "weekly_alerts");
   if (!a0.n) STALL.push("보통 자료에 처리할 과목 경보가 없어 1b 를 걷지 못함");
   else {
@@ -173,7 +173,7 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
     const open = page.locator('main table.fu > tbody > tr[data-kind="alert"]:is([data-st="over"],[data-st="wait"],[data-st="pend"])');
     await expect(page.locator("main table.fu").first()).toBeVisible(LOAD);
     await expect(open).toHaveCount(a0.n);
-    await press(open.first().getByRole("button", { name: "기록 남기기" }));
+    await press(open.first().getByRole("button", { name: "조치 기록 쓰기" }));
     const fu = dlg(page);
     await pick(fu.locator("select").nth(1), { label: "가상수학" });
     await type(fu.locator("input.fu-body"), "가상: 오답 보충 30분");
@@ -182,7 +182,7 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
     await expect(open).toHaveCount(a0.n - 1, LOAD);
     const a1 = await todo(page, A, "weekly_alerts");
     expect(a1.n, "조치 기록 뒤 경보").toBe(a0.n - 1);
-    done("1b. 홈 과목 경보 → 관리 대상 → 기록 남기기 → 홈 수 줄어듦", "-", `${a0.n} → ${a1.n}`);
+    done("1b. 홈 과목 경보 → 관리 대상 → 조치 기록 쓰기 → 홈 수 줄어듦", "-", `${a0.n} → ${a1.n}`);
   }
 
   // 1c. 합불 미입력(입시): 원장(모든 센터) · 센터 하나만 맡은 선생님 — 홈 수 = 지원·합격 목록 '합불 미입력' 줄
@@ -458,14 +458,14 @@ test("3 주간 기록 → 평가 학생 상세 항목별 점수 = 손 계산(출
   const near = (a: number, b: number) => Math.abs(a - b) <= 0.05 + 1e-9;
   for (const nm of Object.keys(REC)) {
     const H = hand(nm, S.rules);
-    await press(page.getByRole("link", { name: `${nm} 평가 상세 보기` }));
+    await press(page.getByRole("link", { name: `${nm} 성적 자세히` }));
     const sh = page.locator(".sheet, [role=dialog]").filter({ hasText: "항목별 점수" }).last();
     await expect(sh).toBeVisible(LOAD);
-    const t = sh.locator("table", { has: page.locator("th", { hasText: "과목 종합" }) });
+    const t = sh.locator("table", { has: page.locator("th", { hasText: "과목 점수" }) });
     const hd = (await t.locator("thead th").allInnerTexts()).map((x) => x.trim());
     const td = (await t.locator("tbody tr").filter({ hasText: "가상대수" }).locator("td").allInnerTexts()).map((x) => x.trim());
     const col = (p: string) => { const i = hd.findIndex((h) => h.startsWith(p)); return i < 0 ? NaN : Number(td[i].replace(/[^0-9.\-]/g, "")); };
-    const got = { att: col("출결"), beh: col("태도"), hw: col("과제"), act: col("발표") || col("적극성"), test: col("테스트"), total: col("과목 종합") };
+    const got = { att: col("출결"), beh: col("태도"), hw: col("과제"), act: col("발표") || col("적극성"), test: col("테스트"), total: col("과목 점수") };
     out.push(`${nm} 출결 ${got.att}/${H.att} · 태도 ${got.beh}/${H.beh} · 과제 ${got.hw}/${H.hw} · 발표 ${got.act}/${H.act} · 테스트 ${got.test}/${H.test} · 종합 ${got.total}/${H.total.toFixed(1)}`);
     if (nm === "가상셈가") await shot(page, "12_평가_학생상세_가상셈가");
     expect.soft([near(got.att, H.att), near(got.beh, H.beh), near(got.hw, H.hw), near(got.act, H.act), near(got.test, H.test), near(got.total, H.total)], out.at(-1)).toEqual([true, true, true, true, true, true]);

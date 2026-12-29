@@ -143,9 +143,9 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   await expect(sheet.locator(".dh .note")).toContainText("강나래"); // 상세가 바뀐 뒤에 고른다
   await page.getByLabel("1지망").selectOption({ label: "경기과학고" });
   await expect(rows.filter({ hasText: "강나래" }).locator("td").last().locator(".chip")).toHaveText("안전");
-  await expect(page.locator(".kpi", { hasText: "1지망 안전선 통과" })).toContainText("1명");
+  await expect(page.locator(".kpi", { hasText: "1지망 합격선을 넘은 학생" })).toContainText("1명");
   await expect(page.locator("table.t", { hasText: "영재학교" }).first()).toBeVisible();
-  await expect(page.locator("table.t", { hasText: "영재학교" }).first()).toContainText("커트라인 없음"); // 줄이 없는 학교
+  await expect(page.locator("table.t", { hasText: "영재학교" }).first()).toContainText("합격선 없음"); // 줄이 없는 학교
   await page.locator(".content").evaluate((el) => { el.scrollTop = 0; });
   await shot(page, "31_커트라인_1지망_판단");
   // 새로고침해도 남아 있음(DB 저장) — 주소에 학생이 있어 같은 옆 창(강나래)이 다시 열림
@@ -274,7 +274,7 @@ test("성적 보기 권한만(모의고사 권한 없음): 모의고사 바로�
   await expect(sheet.locator(".mini4")).toBeVisible(); // '없음' 은 옆 창이 열린 뒤 그 창 안에서 잰다(닫힌 채 재면 늘 통과)
   await expect(sheet.getByLabel("1지망")).toBeDisabled();
   await expect(sheet.getByLabel(/커트라인$/)).toHaveCount(0);
-  await expect(sheet.getByText("커트라인은 합격 안전선")).toBeVisible(); // 바로가기가 붙는 설명 줄은 있고
+  await expect(sheet.getByText("합격선은 합격률이 80% 이상인 점수")).toBeVisible(); // 바로가기가 붙는 설명 줄은 있고
   await expect(sheet.getByRole("link", { name: "모의고사 설정·종합성적" })).toHaveCount(0); // 바로가기만 없음
 });
 
@@ -288,7 +288,7 @@ test("입력 권한 선생님: 지망은 고치고 커트라인은 못 고침", 
   await page.locator("table.ev tbody tr").filter({ hasText: "최민서" }).locator('[data-act="detail"]').click();
   const sheet = page.locator("dialog.ev-sheet");
   await expect(sheet.getByLabel("1지망")).toBeEnabled();
-  await expect(sheet.getByText("커트라인은 합격 안전선")).toBeVisible();
+  await expect(sheet.getByText("합격선은 합격률이 80% 이상인 점수")).toBeVisible();
   await expect(sheet.getByRole("link", { name: "커트라인 입력(설정)" }), "옛 설정 바로가기는 없음(옆 창 안에서 잼)").toHaveCount(0);
 });
 

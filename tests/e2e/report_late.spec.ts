@@ -167,7 +167,7 @@ for (const [n, label, action, away] of [
 test("101 학생 상세 1지망: 저장 중에 화면을 옮겼다 와도 고른 학교가 보임", async ({ page }) => {
   await page.setViewportSize({ width: 1707, height: 897 });
   await openAs(page, "owner@test.kr", url(`dash/${S.cls}`), 45_000);
-  const see = async () => { await page.getByRole("link", { name: `${ONE} 평가 상세 보기`, exact: true }).click(); await expect(sel).toBeVisible(); };
+  const see = async () => { await page.getByRole("link", { name: `${ONE} 성적 자세히`, exact: true }).click(); await expect(sel).toBeVisible(); };
   const sel = page.locator("dialog.ev-sheet").getByLabel("1지망", { exact: true });
   await see();
   const h = await hold(page, "hopeSave"), v = await sel.locator("option").nth(1).getAttribute("value");
@@ -186,7 +186,7 @@ test("101 학생 상세 1지망: 저장 중에 화면을 옮겼다 와도 고른
   await h.free();
   await expect(sel).toHaveValue(v!);
   await page.reload();
-  await expect(sel.or(page.getByRole("link", { name: `${ONE} 평가 상세 보기`, exact: true })).first()).toBeVisible();
+  await expect(sel.or(page.getByRole("link", { name: `${ONE} 성적 자세히`, exact: true })).first()).toBeVisible();
   if (!(await sel.isVisible())) await see();
   await expect(sel, "새로 고쳐도 그대로").toHaveValue(v!);
 });

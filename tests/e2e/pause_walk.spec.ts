@@ -120,7 +120,7 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
   const ev = page.locator("table.ev");
   await expect(ev.locator("tbody tr")).toHaveCount(3);
   const detail = async (nm: string) => {
-    await page.getByRole("link", { name: `${nm} 평가 상세 보기` }).click();
+    await page.getByRole("link", { name: `${nm} 성적 자세히` }).click();
     const sh = page.locator(".sheet, [role=dialog]").filter({ hasText: "항목별 점수" }).last();
     await expect(sh.locator(".dh")).toContainText(nm);
     return sh;
@@ -133,7 +133,7 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
   } else {
     const hd = (await ev.locator("thead th").allInnerTexts()).map((t) => t.replace(/[▲▼]/g, "").trim());
     for (const [nm, sc] of STU) {
-      const got = Number((await ev.locator("tbody tr").filter({ hasText: nm }).locator("td").allInnerTexts())[hd.indexOf("최종")]);
+      const got = Number((await ev.locator("tbody tr").filter({ hasText: nm }).locator("td").allInnerTexts())[hd.indexOf("총점")]);
       expect(Math.abs(got - finalOf(sc, 6)) <= 0.05 + 1e-9, `${nm} 최종 ${got} / 손 ${f1(finalOf(sc, 6))}(휴회 · 결시 회 뺌)`).toBe(true);
     }
     for (const m of [1, 2, 3, 6]) await expect(tbl.locator(`tr[data-round="${m}"]`)).toContainText("넣음");

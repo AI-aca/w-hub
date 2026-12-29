@@ -63,7 +63,7 @@ export const kpiCls = (v: number | null, c: number | null) => v == null || c == 
 /** 기록이 없을 때 글(학부모께 가는 종이 — '- -점 · 반 -' 처럼 기호만 겹치지 않게, 총괄 12-29) */
 const NO_REC = "기록 없음";
 /** 숫자 칸(첫 쪽): 값 · 반 평균과의 차이 · 반 평균. avgName = 반 평균 이름 */
-export const kpiBox = (x: Rep["kpi"][number], avgName: string): TemplateResult => html`<span>${x.l}${partTag(x.part)}</span><b class=${x.v == null ? "none" : ""}>${x.v == null ? NO_REC : f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>${avgName} ${x.c == null ? "없음" : f1(x.c)}</small>`;
+export const kpiBox = (x: Rep["kpi"][number], avgName: string): TemplateResult => html`<span>${x.l}${partTag(x.part, undefined, "일부 과목")}</span><b class=${x.v == null ? "none" : ""}>${x.v == null ? NO_REC : f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>${avgName} ${x.c == null ? "없음" : f1(x.c)}</small>`;
 /** '학습 태도 · 과제' 표의 칸: 값(글) + '반 n'. 기록이 없으면 '기록 없음', 반 평균이 없으면 반은 빼고 */
 const habitTd = (v: string | null, avg: number | null, o: { more?: string; unit?: string } = {}): TemplateResult => {
   const cls = avg == null ? "" : `반 ${f1(avg)}${o.unit ?? ""}`;
@@ -148,7 +148,7 @@ export function admTable(r: Rep, noCut = false): TemplateResult {
   if (noCut) return noCutLine(`이 기간의 ${EV}`);
   if (!r.rec) return noSchoolLine(`이 기간의 ${EV}`);
   return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>영재학교</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
-    <tbody>${rows.map((a) => html`<tr><td><b>${schoolLabel(a.gname)}</b></td>${a.cut == null ? cutNone : html`<td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part)}</td>
+    <tbody>${rows.map((a) => html`<tr><td><b>${schoolLabel(a.gname)}</b></td>${a.cut == null ? cutNone : html`<td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part, undefined, "일부 과목")}</td>
       <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>`}
       <td style="white-space:nowrap">${r.hopeG[0] === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${r.hopeG[1] === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;

@@ -131,7 +131,7 @@ export default [
       else if (field === "starts_on" || field === "ends_on") val = body.value == null || body.value === "" ? null : ymdDate(body.value);
       // 정원(비우면 없음) · 석차 묶음: classSetup 과 같은 범위(전에는 담임 갈래로 넘어가 '강사' 오류 — 화면이 생기며 찾음 12-25)
       else if (field === "cap") { val = numOpt(body.value, "정원"); if (((val as number | null) ?? 0) > 200) fail("정원은 1~200 명입니다."); }
-      else if (field === "rank_grp") val = strIn(body.value, 20, "석차 묶음은", String(row.rank_grp ?? "")).trim();
+      else if (field === "rank_grp") val = strIn(body.value, 20, "같이 석차 낼 반 이름은", String(row.rank_grp ?? "")).trim();
       else val = (await refsOf(tx, ws, cid, { staff_id: body.value })).staff_id; // 담임
       if (same(cur, val)) return { ok: true, row, value: cur };
       if ("from" in body && !same(cur, body.from)) return { ok: true, conflict: true, value: cur, row };

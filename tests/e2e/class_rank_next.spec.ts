@@ -81,16 +81,16 @@ test("준비: 반 셋에 가상 학생 여섯(둘은 같은 점수) · 다음 �
 test("석차 묶음이 없으면 반마다 · 설정에서 석차 묶음과 정원을 넣으면 두 반이 한 석차로", async ({ page, request }) => {
   await enter(page, "owner@test.kr", "원장", `class/${S.t1}/rank`);
   await expect(page.getByTestId("rank-none")).toBeVisible(LOAD);
-  await expect(page.locator('table[aria-label="합친 석차"] tbody tr')).toHaveCount(2);
+  await expect(page.locator('table[aria-label="가1반 석차"] tbody tr')).toHaveCount(2);
   await shot(page, 1, "합친석차_묶음없음");
   await page.goto(`/#/weiz/class/${S.t1}/setup`);
   for (const [name, cap] of [["가1반", "1"], ["가2반", ""]]) {
     await page.locator("tr").filter({ hasText: name }).getByRole("button", { name: /고치기/ }).click();
     await dlg(page).getByLabel(/^정원/).fill(cap);
-    const g = dlg(page).getByLabel("석차 묶음", { exact: true });
-    if (name === "가1반") { // 처음에는 묶음이 없어 '새 묶음 만들기'로 이름을 쓰고, 둘째 반은 있는 묶음에서 고른다(다시 쓰지 않음)
-      await expect(g.locator("option")).toHaveText(["없음(이 반만)", "새 묶음 만들기"]);
-      await g.selectOption({ label: "새 묶음 만들기" });
+    const g = dlg(page).getByLabel("같이 석차 낼 반", { exact: true });
+    if (name === "가1반") { // 처음에는 묶음이 없어 '새로 만들기'로 이름을 쓰고, 둘째 반은 있는 묶음에서 고른다(다시 쓰지 않음)
+      await expect(g.locator("option")).toHaveText(["없음(이 반만)", "새로 만들기"]);
+      await g.selectOption({ label: "새로 만들기" });
       await dlg(page).getByLabel("새 묶음 이름").fill("가묶음");
       await shot(page, 2, "반고치기_새묶음");
     } else {
@@ -104,7 +104,7 @@ test("석차 묶음이 없으면 반마다 · 설정에서 석차 묶음과 정�
   const k = (await call(request, "classMeta")).classes;
   expect(["가1반", "가2반", "가3반"].map((n) => { const x = k.find((y: J) => y.name === n); return [x.cap, x.rank_grp]; })).toEqual([[1, "가묶음"], [null, "가묶음"], [20, ""]]);
   await page.goto(`/#/weiz/class/${S.t1}/rank`);
-  const T = page.locator('table[aria-label="합친 석차"] tbody tr');
+  const T = page.locator('table[aria-label="여러 반 석차"] tbody tr');
   await expect(T).toHaveCount(4, LOAD);
   await expect(page.getByTestId("rank-none")).toHaveCount(0);
   const want = (await call(request, "evalResult", { term_id: S.t1, view: "group", rank_grp: "가묶음" })).rows;
@@ -112,7 +112,7 @@ test("석차 묶음이 없으면 반마다 · 설정에서 석차 묶음과 정�
   const cells = await T.evaluateAll((trs) => trs.map((tr) => [...(tr as HTMLTableRowElement).cells].map((c) => c.textContent!.trim())));
   expect(cells.map((c) => [c[0], c[1], c[6]])).toEqual(want.map((r: J) => [String(r.rank), r.student.name, r.final.toFixed(1)]));
   await shot(page, 3, "합친석차_두반");
-  await page.getByLabel("석차 묶음").selectOption({ label: "가3반 (이 반만)" });
+  await page.getByLabel("같이 석차 낼 반").selectOption({ label: "가3반 (이 반만)" });
   await expect(T).toHaveCount(2, LOAD);
 });
 

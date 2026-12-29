@@ -388,11 +388,11 @@ test("평가 › 관리 대상(옛 집중관리·과목 경보)·실전특강 �
   await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
   const cond = page.locator(".head .cond");
   await expect(cond.getByRole("tab", { name: "관리 대상" })).toHaveAttribute("aria-selected", "true");
-  await expect(cond.getByLabel("리포트 기간", { exact: true }).locator("option", { hasText: /1차 리포트 후/ })).toHaveCount(1);
+  await expect(cond.getByLabel("리포트 기간", { exact: true }).locator("option", { hasText: /1차 시험 기간 뒤/ })).toHaveCount(1);
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
   await expect(page.locator("table.fu").first().locator("a[data-sheet]").first()).toHaveAttribute("href", /\/class\/[0-9a-f-]{36}$/); // 학생 한 명 화면의 [실전특강] 탭(차례 4-2)
   await expect(cond.getByLabel("반", { exact: true }).locator("option", { hasText: "가반" })).toHaveCount(1);
-  await cond.getByLabel("묶음", { exact: true }).selectOption("teacher");
+  await cond.getByLabel("모아 보기", { exact: true }).selectOption("teacher");
   await expect(page).toHaveURL(/\/care\/teacher\/all\?/);
   await expect(cond.getByLabel("선생님", { exact: true })).toBeVisible();
   await expect(page.locator(".content .seg[aria-label='교사']")).toHaveCount(0);

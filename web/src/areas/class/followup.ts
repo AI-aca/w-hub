@@ -40,7 +40,7 @@ const DEL = busyFlag();
 /** 새것부터(날짜 → 넣은 차례). 서버는 오래된 것부터 준다(경보의 '첫 조치'를 그 차례로 셈) */
 const newest = (L: Fu[]): Fu[] => [...L].sort((a, b) => b.on_date.localeCompare(a.on_date) || b.id - a.id);
 
-/** 관리 대상 '최근 기록' 칸: 가장 최근 기록 한 건(날짜 · 종류 · 글 두 줄까지)과 [기록 n건 보기] 하나 — 칸 안에 누를 것은 하나만(원장님 12-28). 전체 글 · 쓴 사람 · 삭제는 창(openLogs) */
+/** 관리 대상 '최근 조치 기록' 칸: 가장 최근 기록 한 건(날짜 · 종류 · 글 두 줄까지)과 [기록 n건 보기] 하나 — 칸 안에 누를 것은 하나만(원장님 12-28). 전체 글 · 쓴 사람 · 삭제는 창(openLogs) */
 export function recentLogs(app: App, key: string, name: string, L: Fu[], after: () => void): TemplateResult {
   if (!L.length) return html`<span class="note">기록 없음</span>`;
   const f = newest(L)[0];

@@ -94,7 +94,7 @@ test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 
   const follows = async () => ((await call(request, "focusData", { term_id: S.term, k: null })).follows as J[]).map((f) => f.body);
   await openAs(page, "owner@test.kr", care);
   const low = (p: Page) => p.locator('table.fu tbody tr[data-kind="low5"]');
-  await low(page).first().getByRole("button", { name: "기록 남기기" }).click();
+  await low(page).first().getByRole("button", { name: "조치 기록 쓰기" }).click();
   const d = page.getByRole("dialog", { name: /^조치 기록/ }), save = d.getByRole("button", { name: "저장", exact: true });
   await d.getByLabel("날짜").fill("2026-04-01"); // 이 차수 기간 안(기간 밖 날짜는 이 목록에 안 나옴)
   await d.getByLabel("내용").fill("가상 전화 상담");
@@ -148,7 +148,7 @@ test("조치 기록 날짜가 고른 기간 밖: 저장 전에 그 자리에 한
   shotNames();
   await openAs(page, "owner@test.kr", `${url("care")}?f=all`);
   const row = page.locator('table.fu tbody tr[data-kind="low5"]').first();
-  await row.getByRole("button", { name: "기록 남기기" }).click();
+  await row.getByRole("button", { name: "조치 기록 쓰기" }).click();
   const d = page.getByRole("dialog", { name: /^조치 기록/ }), day = d.getByLabel("날짜"), note = d.locator("#fu-out");
   const OUT = "이 기록은 고른 기간(03-21 (토) ~ 06-30 (화)) 밖이라 이 목록에는 안 보이고 ‘조치 전’으로 남습니다.";
   await day.fill("2026-04-01");

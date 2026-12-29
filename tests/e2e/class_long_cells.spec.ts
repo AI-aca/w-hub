@@ -113,7 +113,7 @@ test("보고 · 요청: 특이사항 2,000자 · 요청 제목 80자와 내용 2
 
 test("조치 기록 500자 · 닫으면 까닭도 지워짐", async ({ page }) => {
   await open(page, "care?f=all");
-  await page.locator('table.fu tbody tr[data-kind="low5"]').first().getByRole("button", { name: "기록 남기기" }).click(long);
+  await page.locator('table.fu tbody tr[data-kind="low5"]').first().getByRole("button", { name: "조치 기록 쓰기" }).click(long);
   const d = dlg(page, /^조치 기록/);
   await dialogCells(page, d, [{ box: d.locator(".fu-body"), what: "내용은", max: 500 }], () => d.getByRole("button", { name: "저장", exact: true }).click(), "followupSave", "조치기록");
   await expect(d).toHaveCount(0, long);
@@ -155,7 +155,7 @@ test("설정: 과목 이름 30자와 그림 글자 4자 · 반 약어 10자와 �
   await expect(page.locator("dialog[open]")).toHaveCount(0, long);
   await page.locator("tr").filter({ hasText: "가상긴글반" }).getByRole("button", { name: /고치기/ }).click(long);
   d = page.locator("dialog[open]").last();
-  await d.getByLabel("석차 묶음", { exact: true }).selectOption({ label: "새 묶음 만들기" });
+  await d.getByLabel("같이 석차 낼 반", { exact: true }).selectOption({ label: "새로 만들기" });
   await dialogCells(page, d, [{ box: d.locator("label", { hasText: "약어" }).locator("input"), what: "약어는", max: 10 }, { box: d.locator("label", { hasText: "새 묶음 이름" }).locator("input"), what: "석차 묶음은", max: 20 }],
     () => d.getByRole("button", { name: "저장" }).click(), "setupCell", "반");
   await expect(page.locator("dialog[open]")).toHaveCount(0, long);
@@ -187,9 +187,9 @@ test("반 · 휴회 창: 휴회 메모 · 고칠 휴회 메모 300자 — 한 �
   await expect(why(d), "취소하면 까닭도 없음").toHaveCount(0);
 });
 
-test("이 회차 빼기 까닭 100자", async ({ page }) => {
+test("계산에서 빼기 까닭 100자", async ({ page }) => {
   await open(page, `dash/${S.cls}`);
-  await page.getByRole("link", { name: `${NAME} 평가 상세 보기` }).click(long);
+  await page.getByRole("link", { name: `${NAME} 성적 자세히` }).click(long);
   const sh = page.locator(".sheet, [role=dialog]").filter({ hasText: "항목별 점수" }).last();
   await sh.getByRole("button", { name: "1회 빼기" }).click(long);
   await dialogCells(page, sh, [{ box: sh.getByLabel("1회 빼는 까닭"), what: "까닭은", max: 100 }], () => sh.getByRole("button", { name: "빼기 저장" }).click(), "mockSkipSave", "빼는까닭");

@@ -141,7 +141,7 @@ export default [
             // 정원(반편성의 n/정원 · 새학기 반 나누기 넘침 경고, 비면 없음)·합친 석차 묶음(같은 글의 반끼리 한 석차, 비면 반 혼자): 보낸 경우만 바꾼다
             const cap = "cap" in body ? numOpt(body.cap, "정원") : undefined;
             if (cap != null && cap > 200) fail("정원은 1~200 명입니다.");
-            const grp = "rank_grp" in body ? strIn(body.rank_grp, 20, "석차 묶음은") : undefined;
+            const grp = "rank_grp" in body ? strIn(body.rank_grp, 20, "같이 석차 낼 반 이름은") : undefined;
             let cls = id;
             if (id) {
               const [old] = await tx`select name, short, active from class.classes where id = ${id} for update`;
