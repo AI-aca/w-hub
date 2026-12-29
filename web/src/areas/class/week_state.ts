@@ -261,6 +261,25 @@ export function weekWord(w: Wk): string {
   if (w.from <= d && d <= w.to || monday(w.from) <= d && d <= addDays(monday(w.to || w.from), 6)) return "이번 주";
   return w.from > d ? "첫 수업 주" : "마지막 수업 주";
 }
+const cellOf = (st: Status, w: Wk, cls: number, sub: number) => st.cells.find((c) => c.week_id === w.id && c.class_id === cls && c.subject_id === sub);
+/** 그 주 그 반 · 과목의 수업 날(이른 날부터, 없으면 빈 줄). 그 주의 첫 수업과 주차 이름이 같은 회차로 찾는다 — 주의 날짜 범위(from ~ to)는 모든 반 · 과목을 합친 것이라 다른 날이 섞인다 */
+export function lessonDays(st: Status, w: Wk, cls: number, sub: number): string[] {
+  const ss = S.term?.sessions ?? [], first = ss.find((s) => s.id === cellOf(st, w, cls, sub)?.session_id);
+  if (!first) return [];
+  return [...new Set(ss.filter((s) => s.kind === "class" && s.week_label === first.week_label && s.cells.some((c) => c.class_id === cls && c.subject_id === sub)).map((s) => s.on_date))].sort();
+}
+/** 그 주 그 반 · 과목에 넣은 기록이 있는가 */
+export const hasRec = (st: Status, w: Wk, cls: number, sub: number): boolean => (cellOf(st, w, cls, sub)?.done ?? 0) > 0;
+/** 주소에 주가 없을 때(왼쪽 메뉴로 처음 들어올 때) 열 주(총괄 결정 12-29): 이번 주(달력 월~일)에 이 반 · 과목 수업이 있으면 그 주(둘이면 오늘 · 오늘 앞의 가장 늦은 수업) →
+ *  이 반 · 과목에 기록이 있는 가장 최근 주 → 없으면 지금 주(nowWeek) */
+export function openWeek(st: Status, cls: number, sub: number): Wk | undefined {
+  const d = today(), a = monday(d), b = addDays(a, 6);
+  const L = st.weeks.map((w) => ({ w, days: lessonDays(st, w, cls, sub) })).filter((x) => x.days.length);
+  const now = L.flatMap((x) => x.days.filter((k) => k >= a && k <= b).map((k) => ({ w: x.w, k }))).sort((x, y) => x.k.localeCompare(y.k));
+  return (now.filter((x) => x.k <= d).at(-1) ?? now[0])?.w
+    ?? L.filter((x) => hasRec(st, x.w, cls, sub)).sort((x, y) => x.days[0].localeCompare(y.days[0])).at(-1)?.w
+    ?? nowWeek(st.weeks);
+}
 /** 처음 들어오면: 내가 맡은 반·과목(강사로 이어진 계정) → 첫 반·과목 */
 export function firstCol(st: Status): { class_id: number; subject_id: number } | undefined {
   return st.cols.find((c) => st.me_staff && c.staff_id === st.me_staff) ?? st.cols[0];

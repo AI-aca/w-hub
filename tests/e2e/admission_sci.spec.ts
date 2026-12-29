@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
-import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
@@ -56,6 +56,8 @@ const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
 // 누른 뒤 주소가 그 목록으로 바뀐 것을 먼저 본다 — 앞 목록 표가 남은 동안 줄을 재면 앞 목록으로 통과할 수 있음(admission_work 120 과 같은 꼴, 총괄 msg_e50430880eb0)
 const sciView = async (page: Page) => { await page.locator(".top").getByRole("link", { name: "지원·합격", exact: true }).click(); await expect(page).toHaveURL(/#\/weiz\/apply(\?.*)?$/); };
+/** 그 줄의 '다른 구분의 최종' 칸(영재학교 탭 = '과학고 최종', 과학고 탭 = '영재학교 최종') */
+const otherFin = async (page: Page, r: Locator) => r.locator("td").nth((await page.locator(".content table.t thead th").allInnerTexts()).findIndex((t) => /^(영재학교|과학고) 최종/.test(t)));
 /** 학교 구분(영재학교 | 과학고) 고르기 — 지금 보는 구분이 늘 보임 */
 const kind = async (page: Page, k: "영재학교" | "과학고") => {
   await page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: k }).click();
@@ -99,11 +101,11 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: "과학고" }), "지금 보는 구분 = 켜진 탭(따로 칩 없음)").toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".kindbar .chip")).toHaveCount(0);
   await expect(page.locator("[data-ai-block]"), "합격·링크는 AI 를 쓰지 않아 AI 키 띠 없음").toHaveCount(0);
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "과학고 지원학교", "과학고 1차", "2차", "최종", "링크 복사", "문자 복사", "입시 정보 고치기"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "과학고 지원학교", "과학고 1차", "2차", "최종", "영재학교 최종", "링크 복사", "문자 복사", "입시 정보 고치기"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
   // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로
   const yr = page.locator(".cond").getByLabel("입시 학년도", { exact: true });
   await yr.selectOption("");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "입시 학년도", "과학고 지원학교", "과학고 1차", "2차", "최종", "링크 복사", "문자 복사", "입시 정보 고치기"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "입시 학년도", "과학고 지원학교", "과학고 1차", "2차", "최종", "영재학교 최종", "링크 복사", "문자 복사", "입시 정보 고치기"]);
   await yr.selectOption("2028");
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 항목 117) — 합격·링크에는 진단 숫자 대신 합격 숫자(PR #55 검수 낮음 3)
   await expect(page.locator(".kpis")).toHaveCount(0);
@@ -115,10 +117,10 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(a.getByLabel("가상과갑 과학고 2차 합불")).toBeDisabled();
   await expect(a.getByLabel("가상과갑 과학고 최종 합불")).toHaveValue("불");
   await expect(page).toHaveURL(/#\/weiz\/apply(\?.*)?$/); // 고르기는 학생 화면으로 넘어가지 않음
-  // 영재학교로 바꾸면 같은 자리가 영재학교 칸 · 최종 옆에 과학고 최종(불)이 작게 보임
+  // 영재학교로 바꾸면 같은 자리가 영재학교 칸 · 그 오른쪽 '과학고 최종' 칸에 불(원장님 12-29: 최종 칸에 붙여 '- 과학고 불'로 보이지 않게)
   await kind(page, "영재학교");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "영재학교 지원학교", "영재학교 1차", "2차", "최종", "링크 복사", "문자 복사", "입시 정보 고치기"]);
-  await expect(a.locator(".chip.mini")).toHaveText("과학고 불");
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "영재학교 지원학교", "영재학교 1차", "2차", "최종", "과학고 최종", "링크 복사", "문자 복사", "입시 정보 고치기"]);
+  await expect(await otherFin(page, a)).toHaveText("불");
   // 영재학교 지원학교가 없으면 영재학교 합불은 고르는 칸 대신 '-'(까닭은 마우스 글) — 지원학교를 넣으면 고를 수 있음
   await expect(a.locator("select")).toHaveCount(0);
   await expect(a.getByTitle("영재학교 지원학교를 먼저 넣으세요")).toHaveText(["-", "-", "-"]);
@@ -152,7 +154,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(a.getByLabel("가상과갑 과학고 칸에 값이 남아 있습니다: 1차 불 · 2차 불 · 최종 불")).toBeVisible();
   await expect(a.getByText("남은 값: 1차 불 · 2차 불 · 최종 불"), "마우스 없이도 남은 값이 글로 보임").toBeVisible();
   await expect(a.getByText("영재학교 합격 — 과학고 지원 안 함")).toHaveCount(1);
-  await expect(a.locator(".chip.mini"), "과학고 지원 안 함이라 최종 아래 작은 표시 없음").toHaveCount(0);
+  await expect(await otherFin(page, a), "과학고 탭의 영재학교 최종 칸").toHaveText("합");
   await expect(kv(page, "과학고 최종 합격")).toHaveText("0");
   await expect.poll(async () => (await db`select result_1st, result_2nd, result_final from admission.profiles where track_id = ${S.tA}`)[0]).toEqual({ result_1st: "불", result_2nd: "불", result_final: "불" });
   await clean(page, "합격·링크(과학고, 영재학교 합격)");
@@ -165,7 +167,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await a.getByLabel("가상과갑 과학고 1차 합불").selectOption("합");
   await expect(a.getByLabel("가상과갑 과학고 2차 합불")).toBeEnabled();
   await expect(a.getByLabel("가상과갑 과학고 2차 합불")).toHaveValue("대기");
-  await expect(a.locator(".chip.mini"), "최종 옆에 영재학교 최종(불)").toHaveText("영재학교 불");
+  await expect(await otherFin(page, a), "과학고 탭의 영재학교 최종 칸").toHaveText("불");
   await expect.poll(async () => (await db`select result_1st, result_2nd, result_final from admission.profiles where track_id = ${S.tA}`)[0]).toEqual({ result_1st: "합", result_2nd: "대기", result_final: "대기" });
   // 링크·문자
   await a.getByRole("button", { name: "가상과갑 링크 복사" }).click();
@@ -235,7 +237,7 @@ test("넓은 화면·좁은 화면: 구분을 바꿔도 칸 너비가 같음 · 
     await kind(page, "영재학교");
     expect(await widths(), "구분을 바꿔도 칸 너비 같음").toEqual(sci);
     expect(await oneLine()).toBe(true);
-    await expect(b.locator(".chip.mini"), "영재학교 합격 학생은 과학고 최종 표시 없음").toHaveCount(0);
+    await expect(await otherFin(page, b), "영재학교 합격 학생은 과학고 최종을 보이지 않음").toHaveText("-");
     await shot(page, "10_넓은화면_영재학교");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator(".content table.t").scrollIntoViewIfNeeded();
@@ -255,7 +257,7 @@ test("열람: 합불은 보기만 · 링크·문자·관리 칸 없음", async (
   await open(page, "sci-vw@test.kr");
   await sciView(page);
   await kind(page, "과학고"); // 처음 탭은 영재학교(앞 시험이 영재학교 지원학교를 넣음 — 원장님 12-22 11번)
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "과학고 지원학교", "과학고 1차", "2차", "최종"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "과학고 지원학교", "과학고 1차", "2차", "최종", "영재학교 최종"]);
   await expect(row(page, "가상과갑").locator("select")).toHaveCount(0);
   await expect(row(page, "가상과갑")).toContainText("합");
   await expect(tabs(page)).toHaveText(["합격·링크", "입학요강·기출"]); // 위 띠 [지원·합격] 왼쪽(항목 117)

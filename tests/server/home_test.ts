@@ -1172,7 +1172,7 @@ Deno.test({ name: "답하지 않은 보고·요청(총괄 판단 1): 답할 권�
 Deno.test({ name: "실전특강 미입력 줄의 주 = 주간 기록 주 고르기 글('주차 · MM-DD (요일)', 총괄 판단 3)", ...opts, fn: async () => {
   const t = todoOf(await home("owner"), "weekly_missing");
   ok(t.items.length > 0, "미입력 줄이 있어야 뜻이 있다");
-  for (const it of t.items as J[]) ok(/ · \d{2}-\d{2} \([일월화수목금토]\)( · \d{2}-\d{2} \([일월화수목금토]\)( \d{2}:\d{2})?)?$/.test(it.sub) && !/\(\d{4}-\d{2}-\d{2}\)/.test(it.sub), `주 글 꼴: ${it.sub}`);
+  for (const it of t.items as J[]) ok(/ · \d{2}-\d{2} \([일월화수목금토]\)( \d{2}:\d{2})?$/.test(it.sub) && !/\(\d{4}-\d{2}-\d{2}\)/.test(it.sub), `주 글 꼴: ${it.sub}`);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
