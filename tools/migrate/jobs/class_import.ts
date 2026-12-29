@@ -5,7 +5,7 @@
 // 학생: 이 과정의 수강생에서 이름으로 찾는다. 여럿이면 엑셀 반과 같은 반인 한 명, 그래도 정해지지 않으면 넣지 않고 까닭과 반 · 센터만 보인다. 학생 · 수강 등록을 만들지 않는다.
 //   이름은 맞아도 센터 글자가 다르거나, 지금 반이 엑셀 반과 다르거나, 그만두었거나 휴회인 학생이 있으면 전부 막는다(blocked). 옵션 mismatch: skip = 그 학생만 빼고 넣기, put = 그 학생도 넣기.
 //   센터 글자는 센터 이름의 앞이나 뒤와 같으면 같은 센터로 본다(뒤쪽으로 맞은 수와 짝은 미리 보기에). 한 글자이거나, 그 작업공간의 센터(과거 자료용도 셈) 둘 이상에 맞으면 다른 것으로 보고 막는다.
-//   엑셀에 센터 글자가 없어 견줄 수 없는 학생이 있어도 막는다. 옵션 no_center: skip · put(뜻은 위와 같음). 보관한 학생은 찾기에서 뺀다(수만 보인다).
+//   엑셀이나 새 학기 자료(다음 반 · 담임)에 센터 글자가 없어 견줄 수 없는 학생이 있어도 막는다. 새 학기 자료에 지금 반이 비어 있어도 '지금 반이 다른 학생'으로 막는다. 옵션 no_center: skip · put(뜻은 위와 같음). 보관한 학생은 찾기에서 뺀다(수만 보인다).
 //   이름을 다듬으면(한글만) 같아지는 엑셀 줄이 둘 이상이어도 막는다(옵션으로 풀 수 없음 — 엑셀이나 명부를 고친다).
 // 옮겨 온 횟수: 화면은 이 횟수를 날짜 있는 기록에 더해 셈한다. 그 학기에 지각 · 결석 · 미지참 · 태도 지적이 날짜로 이미 들어 있는 학생이 있으면 두 번 셀 수 있어 막는다. 옵션 dated: skip = 그 학생의 횟수만 빼고 넣기, put = 그래도 넣기.
 // 기록 엑셀의 반: 이름이 바뀌었을 수 있어 그 반 학생들이 지금 등록된 반으로 정한다(다섯에 넷 이상이 같은 반일 때만, 두 반이 한 반으로 모이면 멈춤).
@@ -55,7 +55,7 @@ cand as materialized (select p.k, p.nm, p.cen, p.cls, case when one.n = 1 then o
     case when one.n = 1 or two.sid is not null then null when one.n > 1 then '같은 이름 여럿'
          when exists (select 1 from people.students s where s.workspace_id = '${WS}' and s.status = 'active' and ${NM("s.name")} = p.nm) then '명부에는 있으나 이 과정 수강생이 아님' when exists (select 1 from arc where arc.nm = p.nm) then '보관한 학생' else '명부에 없음' end as why
   from ppl p left join one on one.k = p.k left join two on two.k = p.k),
-chk as materialized (select c.*, en.cen as site, case when en.id is null or c.cen = '' then null when length(c.cen) < 2 then '센터 글자가 한 글자' when not ${AT("en.cen")} then '센터 글자가 다름' when mc.n > 1 then '센터 글자가 여러 센터에 맞음' end as w_cen, coalesce(left(en.cen, length(c.cen)) <> c.cen, false) as tail, c.sid is not null and c.k like 's%' and c.cen = '' as f_nc, en.id is not null and cma.cid is not null and en.class_id is distinct from cma.cid as f_cls, coalesce(en.status <> 'active', false) as f_st
+chk as materialized (select c.*, en.cen as site, case when en.id is null or c.cen = '' then null when length(c.cen) < 2 then '센터 글자가 한 글자' when not ${AT("en.cen")} then '센터 글자가 다름' when mc.n > 1 then '센터 글자가 여러 센터에 맞음' end as w_cen, coalesce(left(en.cen, length(c.cen)) <> c.cen, false) as tail, c.sid is not null and c.cen = '' as f_nc, en.id is not null and ((cma.cid is not null and en.class_id is distinct from cma.cid) or (c.k like 'n%' and cma.cid is null)) as f_cls, coalesce(en.status <> 'active', false) as f_st
   from cand c left join en on en.id = c.sid left join cma on cma.cls = c.cls
     left join lateral (select count(*) as n from org.centers o where o.workspace_id = '${WS}' and ${AT("o.name")}) mc on c.cen <> '' and en.id is not null),
 who as materialized (select k, nm, cen, cls, sid as cand, site, w_cen, w_cen is not null as f_cen, tail and cen <> '' and w_cen is null as f_tail, f_nc, f_cls, f_st, case when (${MIS} = 'put' or not (w_cen is not null or f_cls or f_st)) and (${NOC} = 'put' or not f_nc) then sid end as sid,
@@ -155,7 +155,7 @@ const BLOCK = String.raw`jsonb_strip_nulls(jsonb_build_object(
   '과정을 찾지 못함', case when (select count(*) from co) <> 1 then true end,
   '기록 학기를 찾지 못함', case when exists (select 1 from _rows where t in ('rec', 'rev', 'cnt', 'rule') or (t = 'mock' and coalesce(x->>'term', '') <> 'plan')) and not exists (select 1 from ta) then true end,
   '새 학기를 찾지 못함', case when exists (select 1 from _rows where t in ('slot', 'sess', 'week', 'curr', 'syl', 'next', 'event') or (t = 'mock' and x->>'term' = 'plan')) and not exists (select 1 from tb) then true end,
-  '엑셀 반을 정하지 못함', (select jsonb_agg(q.cls order by q.cls) from (select distinct x->>'cls' as cls from _rows where t in ('rec', 'rev', 'cnt')) q left join cma on cma.cls = q.cls where cma.cid is null or cma.n * 5 < cma.tot * 4),
+  '엑셀 반을 정하지 못함', (select jsonb_agg(q.cls order by q.cls) from (select distinct x->>'cls' as cls from _rows where t in ('rec', 'rev', 'cnt') union select cls from ppl where k like 'n%' and cls <> '' and exists (select 1 from one where one.cls = ppl.cls and one.n = 1)) q left join cma on cma.cls = q.cls where cma.cid is null or cma.n * 5 < cma.tot * 4),
   '엑셀의 두 반이 한 반으로 모임', (select jsonb_agg(s) from (select string_agg(cls, '·' order by cls) as s from cma where exists (select 1 from _rows r where r.t in ('rec', 'rev', 'cnt') and r.x->>'cls' = cma.cls) group by cid having count(*) > 1) q),
   '새 학기 반을 정하지 못함', (select jsonb_agg(code order by code) from cmb where n <> 1),
   '과목을 정하지 못함', (select jsonb_agg(name order by name) from sbj where id is null),

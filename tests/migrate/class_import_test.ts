@@ -67,7 +67,7 @@ const PLAN: PlanFile = {
   syllabus: [{ subject: "대수", goal: "목표", content: "내용", diff: "다른 점", summary: "요약" }],
   letters: [{ part: "tt_rules", body: "가상 원칙" }],
   next: [{ name: "가상하나", cls: "P", center: "넣기시험센터1", to: "W2" }, { name: "나라두리", cls: "Q", center: "넣기시험센터1", to: "W1" }],
-  homeroom: [{ name: "가상하나", cls: "P", staff: "강사가온" }, { name: "나라두리", cls: "Q", staff: "강사없음" }],
+  homeroom: [{ name: "가상하나", cls: "P", center: "넣기시험센터1", staff: "강사가온" }, { name: "나라두리", cls: "Q", center: "넣기시험센터1", staff: "강사없음" }],
   events: [{ date: "2027-03-27", title: "가상 특강" }],
   mocks: [{ no: 1, school_year: 2098, round: 1, on_date: "2027-01-09" }],
 };
@@ -319,7 +319,7 @@ T("이름만 맞는 학생(센터 · 반 · 수강 상태가 다름)은 막고, 
   const same = await look(excel(undefined, { P: [...NAMES.P.slice(0, 5), "가상다솜2"], Q: NAMES.Q }), null, { mismatch: "put" });
   deepStrictEqual(same.blocked, { "다듬은 이름이 같은 엑셀 학생 줄": 2 });
   strictEqual(glance(same, null, [])["엑셀 학생 수"], "12 = 찾음 11 + 못 찾음 0 (맞지 않음)");
-  const next = [{ name: "나라두리1", cls: "Q", to: "W1" }, { name: "나라두리2", cls: "Q", to: "W2" }];
+  const next = [{ name: "나라두리1", cls: "Q", center: "넣기시험센터1", to: "W1" }, { name: "나라두리2", cls: "Q", center: "넣기시험센터1", to: "W2" }];
   deepStrictEqual((await look(null, { next })).blocked, { "새 학기 자료에서 같은 학생이 겹친 줄": 2 });
 });
 
@@ -473,6 +473,31 @@ T("주차마다 칸 수 대조: 넣은 뒤 다른 곳 없음 · 못 이은 학�
   deepStrictEqual([...(await see())["수가 다른 곳"]].sort(), ["P반(W1반) 기하 7주차", "P반(W1반) 대수 7주차", "P반(W1반) 조합 7주차"]);
   strictEqual((await recs()).length, before.length);
   ok(!JSON.stringify(await see()).match(/가상|나라/), "결과 글에 이름이 없음");
+});
+
+T("다음 반 · 담임만 넣기: 이름 · 센터 · 지금 반이 모두 맞는 학생만 · 센터나 지금 반이 비면 막고, 골라야만 그 학생을 빼고 넣음", async () => {
+  await seed();
+  type P = { name: string; cls: string; center: string };
+  const all: P[] = Object.entries(NAMES).flatMap(([cls, ns]) => ns.map((name) => ({ name, cls, center: "넣기시험센터1" })));
+  const plan = (L: P[]): PlanFile => ({ next: L.map((x) => ({ ...x, to: "W2" })), homeroom: L.map((x) => ({ ...x, staff: "강사가온" })) });
+  const edit = (name: string, x: Partial<P>) => plan(all.map((p) => (p.name === name ? { ...p, ...x } : p)));
+  const put = async () => (await sql`select st.name, np.class_id is not null as nx, e.homeroom_staff_id is not null as hm from class.enrollments e join people.students st on st.id = e.student_id
+    left join class.next_places np on np.student_id = e.student_id and np.term_id = ${tb} where e.course_id = ${cid} and (np.student_id is not null or e.homeroom_staff_id is not null) order by 1`) as J[];
+  deepStrictEqual((await look(null, plan(all))).blocked, {});
+  for (const [why, p, block] of [
+    ["센터가 빔", edit("가상세찬", { center: "" }), { "엑셀에 센터 글자가 없어 견주지 못한 학생": 1 }], ["센터가 다름", edit("가상세찬", { center: "다른센터" }), { "센터 글자가 다른 학생": 1 }],
+    ["지금 반이 빔", edit("가상세찬", { cls: "" }), { "지금 반이 엑셀 반과 다른 학생": 1 }], ["지금 반이 다름", edit("가상세찬", { cls: "Q" }), { "지금 반이 엑셀 반과 다른 학생": 1 }]] as [string, PlanFile, J][]) {
+    deepStrictEqual((await look(null, p)).blocked, block, why);
+    await rejects(go(null, p), /아무것도 넣지 않았습니다/, why);
+    strictEqual((await put()).length, 0, why);
+  }
+  const before = await sql`select student_id, class_id, status from class.enrollments where course_id = ${cid} order by 1`;
+  const r = await go(null, edit("가상세찬", { center: "" }), { mismatch: "skip", no_center: "skip" });
+  deepStrictEqual([r.counts["새학기 예정"], r.counts["담임"]], [{ 넣음: 11, "못 넣음": 1 }, { 넣음: 11, "못 넣음": 1 }]);
+  const got = await put();
+  ok(got.length === 11 && got.every((x) => x.nx && x.hm) && !got.some((x) => x.name === "가상세찬"), "견주지 못한 학생만 빠짐");
+  deepStrictEqual([...await sql`select student_id, class_id, status from class.enrollments where course_id = ${cid} order by 1`], [...before], "지금 반 · 수강 상태는 그대로");
+  ok(nothing(await go(null, edit("가상세찬", { center: "" }), { mismatch: "skip", no_center: "skip" })));
 });
 
 T("강사 이름 견주기: T · 직함 · 띄어쓰기를 떼고 찾음 · 비슷한 이름이 있으면 만들지 않고 전부 막음 · 새 줄은 이름 · 과목만", async () => {
