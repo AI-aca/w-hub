@@ -213,7 +213,7 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
   eq((await save(tch, "가".repeat(3000))).json.saved, true);
   eq((await save(tch, "")).json.saved, false);
   eq((await W(viewer, "reportData", { term_id: I.term, class_id: I.A, k: 1 })).json.reports.find((x: J) => x.student_id === I["가학생"]).summary.saved, false, "자동 문안으로 돌아감");
-  eq((await W(tch, "reportTextSave", { term_id: I.term, student_id: I["가학생"], k: 10, body: "x" })).status, 400);
+  eq((await W(tch, "reportTextSave", { term_id: I.term, student_id: I["가학생"], k: 10000, body: "x" })).status, 400);
   eq((await W(tch, "reportData", { term_id: I.term, class_id: 999999, k: 1 })).status, 400);
 }});
 
