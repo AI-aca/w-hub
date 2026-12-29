@@ -7,7 +7,7 @@ import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { mySaves } from "../../shared/ui/cell_queue";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { isMade, rowNow } from "./add_line";
+import { isMade, rowNow, rowsWait } from "./add_line";
 import { applySheetRes, cKey, D, E, ensurePaper, hasContent, makeBlank, nextNo, onPaper, openEditor, type PaperRow, paperHere, pasteHold, pushNew, rowSaving, saveQCell, type SheetQ } from "./editor";
 import { askOff } from "./offlist";
 
@@ -54,7 +54,7 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
   if (cells.length) {
     E.pend++; app.redraw();
     try {
-      res = await pasteHold(() => rowSaving(app, () => api<Sheet>("anaCells", { ws: at.ws, id: at.id, cells, why: "paste" })),
+      res = await pasteHold(() => rowsWait(() => rowSaving(app, () => api<Sheet>("anaCells", { ws: at.ws, id: at.id, cells, why: "paste" }))),
         (k, x) => { const c = put.get(k), q = c && x.questions.find((y) => y.id === c.q_id); return q && String(q[c!.field] ?? ""); });
     } catch (err) {
       toast(errMsg(err), "bad");

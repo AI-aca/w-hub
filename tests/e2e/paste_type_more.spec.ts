@@ -106,3 +106,23 @@ for (const c of [CASES[0], CASES[2]]) {
     for (const [i, v] of [theirs, c.typed, was[2]].entries()) await expect(c.cell(page, i + 1)).toHaveValue(v);
   });
 }
+
+for (const [where, how] of [["ask", "요청이 4초 늦음"], ["answer", "답이 4초 늦음"]] as const) {
+  test(`기출 문항 표: 붙여넣는 동안 아직 저장되지 않은 새 줄에 쓴 글도 화면과 서버에 남음 — ${how}`, async ({ page, request }) => {
+    const id = (await call(request, "anaEnsure", { ...anaKey(where === "ask" ? 1 : 2), semester: 2 })).id, body = { ...anaKey(where === "ask" ? 1 : 2), semester: 2 };
+    for (const n of [1, 2]) await call(request, "anaRowAdd", { id, values: { no: String(n), content: `가상 문항 ${n}`, note: `앞 글 ${n}` }, client_key: `ptm-new-${where}-${n}` });
+    const cell = (i: number) => page.getByLabel(`${i}번째 줄 비고`), want = ["붙인 하나", "붙인 둘", "새 줄에 쓴 글"];
+    await openAs(page, OWNER, anaUrl(where === "ask" ? 1 : 2).replace(/e=.*/, `e=${encodeURIComponent("2-중간")}`), 60_000);
+    await expect(cell(2)).toHaveValue("앞 글 2", OPEN);
+    await page.getByRole("button", { name: "+ 1문항" }).click(); await expect(cell(3)).toBeVisible();
+    const h = await late(page, "anaCells", where);
+    await paste(page, cell(1), "붙인 하나\n붙인 둘\n");
+    await expect.poll(() => h.on).toBe(true);
+    await cell(3).fill("새 줄에 쓴 글"); await cell(3).press("Tab");
+    expect(h.done, "아직 붙여넣는 중에 씀").toBe(false);
+    await expect(page.locator("#toasts")).toContainText("2칸을 붙여넣어 저장했습니다");
+    await expect.poll(async () => ((await call(request, "anaSheet", body)).questions as J[]).map((q) => q.note)).toEqual(want);
+    await expect(page.locator(".savest").first()).toHaveText("저장됨");
+    for (const i of [1, 2, 3]) await expect(cell(i), "새로 고치지 않아도 보임").toHaveValue(want[i - 1], { timeout: 5_000 });
+  });
+}
