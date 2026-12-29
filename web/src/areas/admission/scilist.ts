@@ -116,17 +116,19 @@ async function send(app: App, r: Row, k: PassKey, v: string, chosenVer: number |
 }
 /** 합불 칸 너비(두 구분에서 같게 — 구분을 바꿔도 표가 출렁이지 않게). 칸 이름 '영재학교 1차'보다 넓고, '과학고 지원 안 함' 알림이 칸 안에서 두 줄로 들어간다(6-A) */
 const PASS_W = "width:var(--pass-w,112px);margin-inline:auto"; // 칸 가운데(머리와 같은 맞춤 — 요구 30)
+/** 1차 칸: 머리에 구분 이름이 붙어(영재학교 1차) 좁은 폭에서는 머리가 칸을 밀어 구분마다 너비가 달라졌다 — 머리보다 넓게 따로 */
+const PASS_W1 = "width:var(--pass-w1,112px);margin-inline:auto";
 /** 꺾이지 않는 글(학년도·센터·학생·현재 학교) */
 const one = (t: TemplateResult | string) => html`<span style="white-space:nowrap">${t}</span>`;
 function passCell(app: App, r: Row, k: PassKey): TemplateResult {
-  const kind = kindOf(k), [first] = kindKeys(kind);
+  const kind = kindOf(k), [first] = kindKeys(kind), W = k === first ? PASS_W1 : PASS_W;
   if (skipped(r, k)) {
     // 영재학교 최종 합격 → 과학고 지원 안 함: 1차 자리에 줄마다 한 번만. 글은 칸 안에서 줄을 바꿔 칸 밖(2차·최종 자리)으로 넘치지 않는다(6-A, 화면_기준 4-3·5-5).
     //   사람이 넣어 둔 과학고 값(합·불)이 있으면 지우지 않고 한 번만 알린다('대기'는 아직 정하지 않은 값이라 알리지 않음)
-    if (k !== first) return html`<div style=${PASS_W}><span class="note" aria-hidden="true">-</span></div>`;
+    if (k !== first) return html`<div style=${W}><span class="note" aria-hidden="true">-</span></div>`;
     const kept = kindKeys(kind).filter((x) => r[x] === "합" || r[x] === "불");
     const what = kept.map((x) => `${PASS_KO[x].replace(/^과학고 | 합불$/g, "")} ${r[x]}`).join(" · ");
-    return html`<div style="${PASS_W};white-space:normal;word-break:keep-all;display:grid;gap:4px;justify-items:start"><span class="chip info wrap" style="border-radius:8px">${SCI_SKIPPED}</span>${kept.length
+    return html`<div style="${W};white-space:normal;word-break:keep-all;display:grid;gap:4px;justify-items:start"><span class="chip info wrap" style="border-radius:8px">${SCI_SKIPPED}</span>${kept.length
       // 남은 값은 글로 바로 보인다(마우스를 올리지 않아도 — 휴대폰·키보드, 검수 낮음 12-09)
       ? html`<span class="chip warn wrap" style="border-radius:8px" aria-label=${`${label(r)} 과학고 칸에 값이 남아 있습니다: ${what}`}>과학고 칸에 값이 남아 있습니다</span>
         <span class="note" aria-hidden="true">남은 값: ${what}</span>`
@@ -134,10 +136,10 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
   }
   const v = locked(r, k) ? "불" : picked(r, k) ?? shown(r[k]);
   // 그 구분의 지원학교가 없으면 고를 수 없음(지원하지 않은 학교의 합격이 합격 사례로 들어가지 않게, 총괄 12-25). 이미 든 값은 지우지 않고 보이고, 값이 없으면 '-'
-  if (!schoolOf(r, kind)?.trim() && !(r[k] === "합" || v === "불")) return html`<div style=${PASS_W}><span class="note" title=${`${KIND_KO[kind]} 지원학교를 먼저 넣으세요`}>-</span></div>`;
-  if (!can(app, "admission", "editor") || !schoolOf(r, kind)?.trim()) return html`<div style=${PASS_W}><span class=${PASS_CLS[v] ?? "chip"}>${v}</span></div>`;
+  if (!schoolOf(r, kind)?.trim() && !(r[k] === "합" || v === "불")) return html`<div style=${W}><span class="note" title=${`${KIND_KO[kind]} 지원학교를 먼저 넣으세요`}>-</span></div>`;
+  if (!can(app, "admission", "editor") || !schoolOf(r, kind)?.trim()) return html`<div style=${W}><span class=${PASS_CLS[v] ?? "chip"}>${v}</span></div>`;
   // 값(.selected)으로 맞춘다: 사람이 한 번 고른 칸은 'selected' 속성 바뀜을 따르지 않아, 학교 구분 탭을 오가면 앞 탭의 값이 남아 보였다(2차 '불'이 '합'으로 — 입시 걷기 12-25)
-  return html`<div style=${PASS_W}><select class="sel pass" style="text-align-last:center" aria-label=${`${label(r)} ${PASS_KO[k]}`} ?disabled=${locked(r, k)} @click=${stop}
+  return html`<div style=${W}><select class="sel pass" style="text-align-last:center" aria-label=${`${label(r)} ${PASS_KO[k]}`} ?disabled=${locked(r, k)} @click=${stop}
     @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
     ${["대기", "합", "불"].map((o) => html`<option value=${o} .selected=${live(v === o)}>${o}</option>`)}</select></div>`;
 }
