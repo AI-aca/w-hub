@@ -245,9 +245,15 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
   }
   UI.pend++; app.redraw();
   try {
-    const r = await saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id, cells }), true);
+    const at = new Map(cells.map((c) => [`${id}:${c.attempt_id}:${c.item_id}`, c])), bads = new Map([...at.keys()].map((k) => [k, BAD.get(k)]));
+    const r = await RQ.hold(() => saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id, cells }), true),
+      (k, x) => { const c = at.get(k); return c && valOf(x, c.attempt_id, c.item_id!); }); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
     if (M.id === id) M.sheet = r; // 답을 기다리는 사이 옮겼으면 옮긴 시험의 표를 덮지 않는다(틀116)
-    for (const c of cells) { const k = `${id}:${c.attempt_id}:${c.item_id}`; BAD.delete(k); ROUND.delete(k); touch(c.attempt_id); }
+    for (const [k, c] of at) {
+      const b = BAD.get(k); // 붙여넣는 동안 친 틀린 점수는 남긴다
+      if (b && b !== bads.get(k)) b.base = String(valOf(r, c.attempt_id, c.item_id!) ?? ""); else BAD.delete(k);
+      ROUND.delete(k); D.mine(k); touch(c.attempt_id);
+    }
     UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
     const rd = cells.filter((c) => { const x = checkScore(c.value, Infinity); return x.ok && rounded(c.value, x.v); });
