@@ -12,6 +12,7 @@
 //   자소서는 옛 줄마다 마지막 판(열쇠 '<옛 번호>' 또는 '<옛 번호>@<차례>' 가운데 번호가 가장 큰 줄)을 견준다. 입시 칸은 칸마다(부딪힘인 칸만 빼고).
 // 사용: deno run -A tools/migrate/sci_compare.ts --source=cli:<옛 ref> --target=cli:<W-HUB ref>   (또는 SOURCE_DB_URL·TARGET_DB_URL)
 import { deepStrictEqual } from "node:assert";
+import { purgedKeys } from "./purged.ts";
 import postgres from "postgres";
 import { scoreByStage, toSciShape } from "../../supabase/functions/api/lib/admission_score.ts";
 import { sha256 } from "./lib.ts";
@@ -232,6 +233,7 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
   }
 
   // ⑤ 생기부 파일·옛 채점 결과
+  const gonePurged = await purgedKeys(sql);
   for (const s of of("student")) {
     const sid = sidOf.get(s.id);
     if (!sid) continue;
@@ -239,6 +241,7 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
     // 옮기기와 같이: 만든 시각이 가장 늦은 것(같으면 번호가 큰 것)
     const parsed = of("parsed").filter((p) => okOf(p.link) === s.id)
       .sort((a, b) => (ms(b.at) ?? -Infinity) - (ms(a.at) ?? -Infinity) || (String(a.id) < String(b.id) ? 1 : -1))[0];
+    if (gonePurged.has(REF.rec + s.id)) { note("W-HUB 에서 완전히 삭제한 파일(다시 넣지 않음)"); continue; }
     if (!f) { if (s.rpath || parsed) bad(`학생 ${String(s.id).slice(0, 8)}`, "생기부 파일 줄 없음"); continue; }
     res.record_files++;
     chk(`학생 ${String(s.id).slice(0, 8)}`, "생기부 파일 학생", f.sid, sid);
@@ -283,6 +286,7 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
     .map((r) => [r.legacy_key as string, r]));
   for (const o of of("obj").filter((x) => x.bucket === "sci_school_materials")) {
     const x = mats.get(REF.mat + o.id);
+    if (gonePurged.has(REF.mat + o.id)) { note("W-HUB 에서 완전히 삭제한 파일(다시 넣지 않음)"); continue; }
     if (!x) { if (o.pdf && o.kind) bad(`파일 ${o.id.slice(0, 8)}`, "입학요강·기출 파일 없음"); else note("옮기지 않는 파일(PDF 아님·종류 모름)"); continue; }
     res.materials++; chk(`파일 ${o.id.slice(0, 8)}`, "입학요강·기출 칸", [x.kind, x.school_name, x.file_name, x.size, x.storage_path], [o.kind, o.school, o.dname, Number(o.size), `legacy-sci-${o.id}.pdf`]);
   }
