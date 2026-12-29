@@ -74,6 +74,7 @@ export const fitDown = directive(FitDown);
 // ---- 본문 표 상자(.gridwrap) 높이: 창에 남은 높이로(사이트 전체 훑기 12-23 — 표 상자도 굴러가고 본문도 굴러가 두 번 내려야 끝이 보였다) ----
 // 예전 묶음은 CSS 한 값(calc(100vh - 260px))이라 표 위 줄(고르기 · 안내 · 탭)이 그보다 많으면 본문이 같이 굴렀다. 화면에 숫자를 박지 않고 잰다:
 //   본문에 표 상자가 하나 = 그 상자의 최대 높이 = 본문 보이는 높이 − 상자 위치 − 상자 아래 줄 − 본문 아래 여백(본문은 굴러가지 않음).
+//     그 높이에 표가 다 들어가지 않으면 본문 아래 여백도 GAP 만 남기고 내준다 — 몇 px 모자라 상자를 묶고 줄 경계까지 줄이면, 맨 아래가 두 줄만큼 비어 있는데 마지막 학생 줄이 상자 안에 숨었다(틀134).
 //   남는 높이가 MIN 보다 작거나 표 상자가 여럿 = 상자 높이를 묶지 않음(본문째 하나로 굴림 — 긴 화면이 본문째 굴러가는 것은 괜찮다).
 //   창(모달) 안 표 · 767px 아래(좁은 화면은 이미 묶지 않음, frame.css)는 건드리지 않는다. 상자 · 본문의 굴린 자리는 그대로 둔다.
 function fitGrids(): void {
@@ -94,10 +95,14 @@ function fitGrids(): void {
   }
   const pad = parseFloat(getComputedStyle(c).paddingBottom) || 0;
   const h = Math.floor(c.clientHeight - top - (last - bottom) - pad);
-  g.style.maxHeight = h >= MIN ? `${h}px` : "none";
+  const over = h >= MIN && gr.height > h, toast = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--toast-room")) || 0; // 알림이 떠 있는 자리는 내주지 않는다(맨 아래 단추를 가림)
+  g.style.maxHeight = h >= MIN ? `${over ? h + Math.max(0, Math.floor(pad - toast - GAP)) : h}px` : "none";
   g.scrollTop = keep; c.scrollTop = keepC;
   rowEdge(g, keep);
+  const used = over ? Math.ceil(g.getBoundingClientRect().height) - h : 0;
+  if (used > 0) c.style.setProperty("--row-pad", `${-used}px`); // 내준 만큼 여백을 줄여 본문은 여전히 굴러가지 않게(지우는 곳은 row_stop.ts rowsOff)
 }
+const GAP = 12; // 표에 내주고도 남겨 둘 본문 아래 여백
 const CUT = 96; // 줄 경계에 맞추느라 이보다 많이 줄이지는 않는다(글이 여러 줄인 큰 줄은 그대로 둠)
 /** 상자 맨 아래에서 표 줄이 반만 잘려 보이지 않게, 정한 최대 높이를 줄 경계까지 줄인다(맨 위로 굴렸을 때 기준). 높이를 묶지 않은 상자 · 표가 다 들어가는 상자는 그대로 */
 function rowEdge(g: HTMLElement, keep: number): void {

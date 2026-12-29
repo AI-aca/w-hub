@@ -18,11 +18,13 @@ const has = (f: OwnerInfo, k: string) => (f.check_why ?? "").split(",").includes
 /** 무엇이 없는지: 이름이면 두 이름 나란히 · 학교면 등록한 학교 이름 · 둘 다면 두 줄 */
 const whyLines = (f: OwnerInfo, name: string, school: string): TemplateResult =>
   html`${has(f, "name") ? names(f, name) : nothing}${has(f, "name") && has(f, "school") ? html`<br>` : nothing}${has(f, "school") ? html`학생 학교 <b class="own-x">${school}</b> — 생기부 글에 없음` : nothing}`;
+/** [맞음]을 누른 뒤의 글(한 명 화면 · 일괄 화면이 같이 씀): 누른 사람의 이름 */
+export const okText = (by?: string): string => `${by || "선생님"} 확인(맞음)`;
 /** 파일 이름 아래 줄: 원래 파일 이름 · 확인 필요(무엇이 없는지) · 맞다고 한 사람. school = 등록한 학교 이름 */
 export function ownerNote(f: OwnerInfo, name: string, school: string): TemplateResult {
   return html`${f.src_name ? html`<div class="note">올린 파일: ${f.src_name}</div>` : nothing}
     ${f.check === "ask" ? html`<div class="own-ask"><span class="chip warn">확인 필요</span> ${whyLines(f, name, school)}</div>`
-      : f.check === "yes" ? html`<div class="note">${whyLines(f, name, school)}${f.check_why ? " → " : nothing}${f.check_by || "선생님"} 확인(맞음)${f.check_at ? ` ${ymd(f.check_at)}` : ""}</div>` : nothing}`;
+      : f.check === "yes" ? html`<div class="note">${whyLines(f, name, school)}${f.check_why ? " → " : nothing}${okText(f.check_by)}${f.check_at ? ` ${ymd(f.check_at)}` : ""}</div>` : nothing}`;
 }
 /** 까닭을 글로(일괄 올리기의 줄 · 묻는 창) */
 export const whyText = (f: OwnerInfo, name: string, school: string): string =>

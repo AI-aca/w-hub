@@ -14,6 +14,7 @@ import interview from "./interview.ts";
 import scibasis from "./scibasis.ts";
 import studentpage from "./studentpage.ts";
 import hide from "./hide.ts";
+import purge from "./purge.ts";
 import backup from "./backup.ts";
 import foreign from "./foreign.ts";
 import assignments from "./assignments.ts";
@@ -23,5 +24,5 @@ import diagHide from "./diaghide.ts";
 import contacts from "./contacts.ts";
 import recLog from "./reclog.ts";
 
-export default [...students, ...records, ...diagnose, ...report, ...bulk, ...settings, ...exemplars, ...sci, ...materials, ...sciset, ...essay, ...interview, ...scibasis, ...studentpage, ...hide, ...backup,
+export default [...students, ...records, ...diagnose, ...report, ...bulk, ...settings, ...exemplars, ...sci, ...materials, ...sciset, ...essay, ...interview, ...scibasis, ...studentpage, ...hide, ...purge, ...backup,
   ...foreign, ...assignments, ...commonIq, ...mockIv, ...diagHide, ...contacts, ...recLog];

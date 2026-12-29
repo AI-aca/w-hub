@@ -304,7 +304,7 @@ function writesOf(src) {
 }
 // "아직 없음" 기준선의 상한(이중 잠금). race_map.json 의 기준선만 올려 새 저장 동작을 '아직 없음'으로 넣는 길을 막는다.
 // 줄이기만 한다: 기준선을 낮추면 이 숫자도 같이 낮춘다.
-const RACE_BASELINE_MAX = 24;
+const RACE_BASELINE_MAX = 22;
 const RACE_RULE = {
   id: "write-race",
   why: "두 사람이 같은 순간에 저장하면 자료가 어긋나는 실수가 검수에서 되풀이해 나왔다(PR #91·#92). 저장 동작마다 동시 시험을 붙여 기계가 매번 잡게 한다.",
