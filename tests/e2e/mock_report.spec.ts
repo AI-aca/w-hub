@@ -321,17 +321,17 @@ test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균(머리 
 /** 화면 state.ts toCalc 와 같은 모양(시험 한 장 → 계산 입력) */
 const toCalc = (g: J) => ({ config: { math: { areas: g.exam.areas.math, items: g.items.math }, sci: { areas: g.exam.areas.sci, items: g.items.sci }, conv: g.exam.conv,
   cutoffs: g.cutoffs.map((c: J) => ({ name: c.name, math: c.math, sci: c.sci })) }, students: g.takers.map((t: J) => ({ name: `#${t.id}`, center: t.center, grade: t.grade, m: t.m, s: t.s })) });
-// 시험 둘 합계(종합성적 머리 탭, 총괄 결정 msg_401469450000): 견줄 시험 기본 = 바로 앞 차수 · 합계 석차·합계·변화·컷 대비가 계산 파일(pairCalc)과 같음 · 센터를 골라도 석차는 그대로
-test("종합성적 › 시험 둘 합계: 1차 + 2차 합계 석차 · 변화 · 컷 대비가 계산 파일과 같음 · 한 시험만 본 학생·보존용 기록은 빠짐 + 캡처", async ({ page, request }) => {
+// 두 시험 합산 · 비교(종합성적 머리 탭, 총괄 결정 msg_401469450000): 견줄 시험 기본 = 바로 앞 차수 · 합계 석차·합계·변화·컷 대비가 계산 파일(pairCalc)과 같음 · 센터를 골라도 석차는 그대로
+test("종합성적 › 두 시험 합산 · 비교: 1차 + 2차 합계 석차 · 변화 · 컷 대비가 계산 파일과 같음 · 한 시험만 본 학생·보존용 기록은 빠짐 + 캡처", async ({ page, request }) => {
   test.setTimeout(90_000);
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "rp-vw@test.kr", "열람선생");
   await page.goto(`/#/weiz/mock/${S.e2}/total`);
   await expect(page.locator("table[aria-label=\"종합성적\"]")).toBeVisible();
-  await page.getByRole("tab", { name: "시험 둘 합계", exact: true }).click();
+  await page.getByRole("tab", { name: "두 시험 합산 · 비교", exact: true }).click();
   await expect(page).toHaveURL(/[?&]w=sum/);
-  const tb = page.locator("table[aria-label=\"시험 둘 합계\"]");
+  const tb = page.locator("table[aria-label=\"두 시험 합산 · 비교\"]");
   await expect(tb).toBeVisible();
   await expect(page.getByLabel("견줄 시험", { exact: true })).toHaveValue(String(S.e1)); // 바로 앞 차수
   const tr = await call(request, S.owner, "mockTrend", { school_year: 2028 });
@@ -374,14 +374,14 @@ test("종합성적 › 시험 둘 합계: 1차 + 2차 합계 석차 · 변화 ·
 });
 
 // 원장 계정 1707 · 1440 · 390 사진(총괄 msg_51e70bd50811 · 390 은 msg_4d54a2e12db3): 견줄 시험은 탭 줄 오른쪽 끝(390 은 탭 아래 줄), 숫자 카드 값은 한 줄(넓은 폭)
-test("종합성적 › 시험 둘 합계: 원장 1707 · 1440 · 390 — 견줄 시험은 탭 줄 오른쪽 끝 · 숫자 카드 값 한 줄 + 캡처", async ({ page }) => {
+test("종합성적 › 두 시험 합산 · 비교: 원장 1707 · 1440 · 390 — 견줄 시험은 탭 줄 오른쪽 끝 · 숫자 카드 값 한 줄 + 캡처", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   for (const w of [1707, 1440, 390]) {
     await page.setViewportSize({ width: w, height: w < 768 ? 844 : 1000 });
     await page.goto(`/#/weiz/mock/${S.e2}/total?w=sum`);
-    await expect(page.locator("table[aria-label=\"시험 둘 합계\"]")).toBeVisible();
+    await expect(page.locator("table[aria-label=\"두 시험 합산 · 비교\"]")).toBeVisible();
     await expect(page.locator(".head .tabend").getByLabel("견줄 시험", { exact: true })).toBeVisible();
     if (w >= 768) for (const v of await page.locator(".kpis .kpi .v").all()) expect((await v.boundingBox())!.height, `숫자 카드 값 한 줄(${w})`).toBeLessThan(60);
     await shot(page, `56b_모의_시험둘합계_원장_${w}`);
