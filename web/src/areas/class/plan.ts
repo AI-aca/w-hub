@@ -131,7 +131,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
       body: html`${weeks.map((w, r) => html`<tr><td class="fx" style="left:0;text-align:center">${ed ? html`<button class="lnk" style="white-space:normal" title="이름 바꾸기 · 삭제" aria-label=${`${w.label} 이름 바꾸기 · 삭제`} @click=${() => editWeek(app, cat, w)}>${w.label}</button>` : html`<b>${w.label}</b>`}</td>
         ${cols.map((c, ci) => cell(w, r, ci, c))}</tr>`)}`,
     });
-  return html`${head({ cond, title: "진도·안내장",
+  return html`${head({ cond, title: "진도·계획",
     save: saveView(app, "plan", ed),
     // 과목 · 반이 없어 본문이 안내뿐이면 주차를 넣어도 칸이 없다 — 단추를 흐리게(총괄 12-23)
     primary: ed ? html`<button class="btn pri" ?disabled=${!cols.length || !opts.length} title=${!cols.length || !opts.length ? `${cat} 과목 · 반을 먼저 넣으세요` : ""} @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined,
