@@ -236,7 +236,7 @@ test("홈: 재원 학생 수 · 진행 판 수와 비율 — 다 끝났을 때�
   await login(page);
   const box = page.locator(".hm-prog .pg.roster .pg-v b"), nae = page.locator('.hm-prog .pg[data-key="naesin"] .pg-v');
   await expect(box).toHaveText(String(S.before + 6)); // 씨앗 + 넣은 6명
-  await expect(nae).toHaveText(/^5\s*\/ 6줄\s*83%$/); // 점수를 넣은 5줄 ÷ 응시 6줄 = 83.3
+  await expect(nae).toHaveText(/^5\s*\/ 6과목\s*83%$/); // 점수를 넣은 5줄 ÷ 응시 6줄 = 83.3
   // 비율 경계: 진짜 응답의 내신 판 수만 바꿔 화면 글자를 본다
   let done = 0, total = 0;
   await page.route((u) => u.href === API, async (r) => {
