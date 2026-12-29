@@ -198,9 +198,9 @@ const MATCH = String.raw`jsonb_build_object(
   '강사 목록', (select jsonb_build_object('사람', count(*), '센터가 정해진 사람', count(*) filter (where f.center_id is not null), '계정에 이어진 사람', count(*) filter (where f.email is not null), '과목이 적힌 사람', count(*) filter (where cardinality(f.subjects) > 0)) from org.staff f where f.workspace_id = '${WS}' and f.active),
   '강사 없이 넣는 칸', (select count(*) from cel left join stf on stf.name = cel.staff where stf.id is null and not coalesce(stf.n = 0 and ${ADD}, false)))`;
 
-/** 대조(class_check.ts)에 쓰는 짝: 엑셀 학생 줄 → 학생 번호, 과목 이름 → 과목 번호 */
+/** 대조(class_check.ts)에 쓰는 짝: 엑셀 학생 줄 → 학생 번호, 과목 이름 → 과목 번호, 엑셀 반 → 사이트 반 */
 export const matchPlan = `with ${CLS} select jsonb_build_object('course', (select id from co), 'term', (select id from ta), 'who', (select coalesce(jsonb_agg(jsonb_build_object('k', k, 'sid', sid)), '[]'::jsonb) from who),
-  'subjects', (select coalesce(jsonb_object_agg(name, id), '{}'::jsonb) from sbj)) as p`;
+  'subjects', (select coalesce(jsonb_object_agg(name, id), '{}'::jsonb) from sbj), 'classes', (select coalesce(jsonb_object_agg(cma.cls, jsonb_build_object('id', k.id, 'name', k.name)), '{}'::jsonb) from cma join class.classes k on k.id = cma.cid)) as p`;
 /** 못 이은 학생의 이름(사람이 볼 파일에만 쓴다 — 화면 · 실행 기록에 내지 않는다) */
 export const namesPlan = `with ${CLS} select jsonb_build_object('엑셀에만', (select coalesce(jsonb_agg(jsonb_build_object('이름', nm, '반', cls, '센터', cen, '까닭', why) order by cls, nm), '[]'::jsonb) from (select distinct nm, cls, cen, why from who where sid is null) q),
   '헷갈리는 선생님', (select coalesce(jsonb_agg(jsonb_build_object('자료', stf.name, '목록', (select jsonb_agg(e.raw order by e.raw) from ste e where left(e.nm, 1) = left(stf.name, 1) or strpos(e.nm, stf.name) > 0 or strpos(stf.name, e.nm) > 0 or right(e.nm, 2) = right(stf.name, 2))) order by stf.name), '[]'::jsonb) from stf where sim),

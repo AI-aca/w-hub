@@ -8,7 +8,7 @@ import postgres from "postgres";
 import { type Sheet, xlsxBytes } from "../../web/src/shared/core/xlsx.ts";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read.ts";
 import { mocksOpt, type PlanFile, readPlan, readRecordSheets, type Row, tnm, toExtract } from "../../tools/migrate/class_sheet.ts";
-import { check, defaultRuleDiff } from "../../tools/migrate/class_check.ts";
+import { cells, check, defaultRuleDiff } from "../../tools/migrate/class_check.ts";
 import { EXCEL_RULE, glance, namesOk, placeOf, prepare, shown } from "../../tools/migrate/class_import.ts";
 import job, { BY, namesPlan } from "../../tools/migrate/jobs/class_import.ts";
 import { whubTmp, whubTmpBase } from "../../tools/tmp.mjs";
@@ -456,6 +456,23 @@ T("빈칸만 있는 점수 칸 · 글자 점수 · 없는 날짜 · 이름 파�
   try {
     deepStrictEqual([namesOk(`${dir}/n.json`), namesOk(`${away}/n.json`, dir), namesOk(`${dir}/../n.json`), namesOk(`${dir}/../../n.json`), namesOk(`${whubTmpBase()}/whub-none-here/n.json`)], [true, false, false, false, false]);
   } finally { Deno.removeSync(dir); Deno.removeSync(away); }
+});
+
+T("주차마다 칸 수 대조: 넣은 뒤 다른 곳 없음 · 못 이은 학생은 따로 · 사이트에서 지우거나 더하면 그 주차만 다름 · 쓰지 않음", async () => {
+  await seed();
+  await sql`update people.students set name = '다른이름하나' where id = ${ids.get("가상여름")!}`; // 이을 수 없는 학생
+  const x = excel(), D = toExtract(await rowsOf(x, null)), see = async () => await cells(URL, D, opts) as J;
+  await go(x, null);
+  const r = await see(), P = r["반 · 과목 · 주차마다"]["P반(W1반) 대수"];
+  strictEqual(r["수가 다른 곳"], "없음");
+  strictEqual(P["4주차"], "엑셀 과제 6(못 이은 학생 1) · 적극성 6(못 이은 학생 1) | 사이트 5줄: 과제 5 · 적극성 5 · 출결 0");
+  strictEqual(P["1주차"], "엑셀 과제 0 · 적극성 0 | 사이트 0줄: 과제 0 · 적극성 0 · 출결 0");
+  strictEqual(P["복습 1"], "엑셀 6(못 이은 학생 1) | 사이트 5");
+  const before = await recs();
+  await sql`update class.records r set hw = null from class.sessions s where s.id = r.session_id and s.term_id = ${ta} and s.week_label = '7주차' and r.student_id = ${ids.get("가상하나")!}`;
+  deepStrictEqual([...(await see())["수가 다른 곳"]].sort(), ["P반(W1반) 기하 7주차", "P반(W1반) 대수 7주차", "P반(W1반) 조합 7주차"]);
+  strictEqual((await recs()).length, before.length);
+  ok(!JSON.stringify(await see()).match(/가상|나라/), "결과 글에 이름이 없음");
 });
 
 T("강사 이름 견주기: T · 직함 · 띄어쓰기를 떼고 찾음 · 비슷한 이름이 있으면 만들지 않고 전부 막음 · 새 줄은 이름 · 과목만", async () => {

@@ -4,6 +4,7 @@
 //   $D run  …같은 옵션…                      넣어 보고 대조한 뒤 되돌림(시험 실행)
 //   $D run  …같은 옵션… --apply              실제로 넣기(실서버면 --confirm-prod=<ref> --approval="<승인 근거>" 도)
 //   $D check …같은 옵션…                    넣은 뒤 대조(읽기만): 엑셀 과목 종합점수 ↔ 서버 셈, 같은 수 · 다른 수
+//   $D cells …같은 옵션…                    엑셀 반 × 과목 탭의 주차마다 채워진 칸 수 ↔ 사이트 기록 줄 수를 나란히(읽기만, 수만)
 //   $D undo [--apply]                        이 도구가 넣었고 그 뒤 사람이 고치지 않은 것만 빼기(기본은 시험 실행)
 // --excel(지난 기록) 과 --plan(새 학기 자료) 은 하나만 주어도 된다. 자료 모양은 class_sheet.ts 머리말 · PlanFile.
 // --add-staff: 강사 목록에 없는 선생님의 강사 줄을 만든다(이름 · 과목만, 계정에는 잇지 않음). 없으면 강사 없이 넣고 개수로 알린다.
@@ -21,7 +22,7 @@ import { readXlsx } from "../../web/src/shared/core/xlsx_read.ts";
 import { RULES_DEF } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import { whubTmpBase } from "../tmp.mjs";
 import { mocksOpt, type PlanFile, readPlan, readRecordSheets, type Row, type SheetSummary, toExtract } from "./class_sheet.ts";
-import { check } from "./class_check.ts";
+import { cells, check } from "./class_check.ts";
 import job, { namesPlan } from "./jobs/class_import.ts";
 import { approvalOf, assertLiveOk, explain, load, preview, resolveTarget, timeoutOpt, undo } from "./run.ts";
 
@@ -93,7 +94,7 @@ async function main(args: string[]) {
   const [cmd] = args.filter((a) => !a.startsWith("--"));
   const apply = args.includes("--apply"), tmin = timeoutOpt(args);
   const tRaw = argVal(args, "target") ?? Deno.env.get("TARGET_DB_URL");
-  if (!["plan", "run", "check", "undo"].includes(cmd ?? "")) { console.log("사용법은 파일 맨 위 주석을 보세요."); Deno.exit(1); }
+  if (!["plan", "run", "check", "cells", "undo"].includes(cmd ?? "")) { console.log("사용법은 파일 맨 위 주석을 보세요."); Deno.exit(1); }
   if (!tRaw) throw new Error("--target 또는 환경 변수 TARGET_DB_URL 이 필요합니다.");
   if (apply) assertLiveOk(job, tRaw, args); // 접속하기 전에
   if (cmd === "undo") {
@@ -106,6 +107,11 @@ async function main(args: string[]) {
   if (summary) console.log("엑셀 요약:", JSON.stringify(summary, null, 1));
   const t = await resolveTarget(tRaw);
   if (cmd === "check") { console.log("대조(읽기만):", JSON.stringify(await check(t, data, opts, totals, tmin), null, 1)); return; }
+  if (cmd === "cells") {
+    if (!summary) throw new Error("--excel=<기록 엑셀> 이 필요합니다.");
+    console.log("주차마다 칸 수(읽기만):", JSON.stringify(await cells(t, data, opts, tmin), null, 1));
+    return;
+  }
   if (cmd === "plan") {
     const p = await preview(job, t, data, opts, undefined, tmin) as { blocked?: Record<string, unknown>; 어디에?: unknown };
     console.log("넣는 곳:", placeOf(tRaw), JSON.stringify(p["어디에"], null, 1));
