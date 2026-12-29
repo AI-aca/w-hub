@@ -26,7 +26,7 @@ export default [
           jsonb_build_object('mathGrades', extracted_json->'mathGrades', 'sciGrades', extracted_json->'sciGrades', 'allGrades', extracted_json->'allGrades') as grades from admission.diagnoses
         where student_id = ${s.id} and engine in ('sci', 'record') and status = 'active' order by created_at desc, id desc`;
       // 새 진단은 저장된 성적으로 그때그때 가린다(알림이 생기기 전 진단도 보이게). 옛 과학고 채점은 옮겨 온 표시 그대로
-      const all = rows.map(({ grades, ...x }) => { const no_terms = x.engine === "record" ? missingTermsOf(grades, x.stage) : []; return { ...x, id: x.id as number, no_terms, missing_terms: x.engine === "record" ? no_terms.length > 0 : x.missing_terms === true }; });
+      const all = rows.map(({ grades, ...x }) => { const no_terms = x.engine === "record" ? missingTermsOf(grades, x.stage) : []; return { ...x, id: x.id as number, engine: x.engine as string, no_terms, missing_terms: x.engine === "record" ? no_terms.length > 0 : x.missing_terms === true }; });
       const list = admin ? all : all.filter((x) => x.engine === "sci");
       if (!all.length) return { ok: true, list: [], basis: null };
       if (!list.length || (!admin && all.some((x) => x.id === Number(b.diagnosis_id) && x.engine !== "sci"))) fail("이 진단의 점수 근거는 입시 관리 권한이 있어야 볼 수 있습니다.", 403, "forbidden");
