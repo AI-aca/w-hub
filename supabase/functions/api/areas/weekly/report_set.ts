@@ -221,7 +221,7 @@ export default [
         await tx`update class.report_sets set ${tx({ ...row, no, updated_by: me.email })}, ver = ver + 1, updated_at = now() where term_id = ${cur.term_id} and no = ${cur.no}`;
         if (cur.term_id !== end) for (const tb of ["reports", "report_plans", "sends"]) await tx`update ${tx(`class.${tb}`)} set term_id = ${end}, k = ${no} where term_id = ${cur.term_id} and k = ${cur.no} ${tb === "sends" ? tx`and kind = 'report'` : tx``}`;
       }
-      await log(tx, me.email, cur ? "학생 리포트 범위 고치기" : "학생 리포트 만들기", { term_id: end, no, name, from: row.from_on, to: row.to_on, mocks_only: only, mocks: mock_ids.length, target, students: mine.size }, ws, "scores_weekly");
+      await log(tx, me.email, cur ? "학생 리포트 범위 고치기" : "학생 리포트 만들기", { term_id: end, no, name, from: row.from_on, to: row.to_on, mocks_only: only, mocks: mock_ids.length, target: { all: "전체", class: "반", student: "학생" }[target], students: mine.size }, ws, "scores_weekly");
       return { ok: true, made: { term_id: end, no }, ...(await listOf(tx, ws, t)) };
     },
   }),
