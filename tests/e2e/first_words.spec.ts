@@ -61,7 +61,7 @@ test("시간표 날짜별 수업 · 모의고사 일정: 모의고사 1회 · [1
 });
 
 test("학생별 담임: 앞 시험 · 뒤 시험", async ({ page }) => {
-  await open(page, "homeroom");
+  await open(page, "roster/homeroom");
   await expect(page.getByRole("table", { name: "담임 학생 목록" })).toBeVisible();
   await shot(page, "4_학생별담임");
   for (const n of ["앞 시험", "뒤 시험"]) { await expect(page.getByLabel(n, { exact: true })).toBeVisible(); await expect(page.getByRole("columnheader", { name: n, exact: true })).toBeVisible(); }
@@ -69,7 +69,8 @@ test("학생별 담임: 앞 시험 · 뒤 시험", async ({ page }) => {
 
 test("주간 기록: 빈 출결은 흐린 '출석(안 넣음)' · 저장되는 값은 그대로 빈 값 · 수업이 없는 주는 회색 '수업 없음'", async ({ page }) => {
   await open(page, `week/now/${S.cls}/${S.sub}`);
-  await page.locator(".head .cond").getByLabel("주", { exact: true }).selectOption({ index: 3 });
+  const week = page.locator(".head .cond").getByLabel("주", { exact: true }); // 5주 = 아직 아무것도 안 넣은 주
+  await week.selectOption(await week.locator("option").filter({ hasText: /^5주/ }).first().getAttribute("value") ?? "");
   const att = page.locator(".main table select[aria-label$=' 출결']").first();
   await expect(att).toBeVisible();
   await shot(page, "5_주간입력_출결");
@@ -103,7 +104,7 @@ test("관리 대상: 조치 전 · 조치함 · 왼쪽 메뉴 [평가] 옆 할 �
   await expect(page.locator('table.fu tbody tr[data-kind="alert"] .chip').filter({ hasText: /^조치 전 · (\d+일 (남음|지남)|오늘까지)$/ }).first()).toBeVisible();
   await expect(page.locator(".main")).not.toContainText(/미조치|대응 대기|기한 경과|조치 완료|늦은 조치/);
   await rows.first().locator('[data-act="fu"]').click();
-  await page.locator("dialog[open] textarea").first().fill("가상 상담 15분");
+  await page.locator("dialog[open] .fu-body").fill("가상 상담 15분");
   await page.locator("dialog[open]").getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.locator("table.fu tbody .chip").filter({ hasText: /^(늦게 )?조치함/ }).first()).toBeVisible();
   await shot(page, "9_관리대상_조치한뒤");

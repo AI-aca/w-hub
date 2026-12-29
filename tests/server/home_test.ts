@@ -231,7 +231,7 @@ Deno.test({ name: "숫자마다 그 화면 조회가 주는 값과 같음(실전
     const h = await home(u), s = await screenWeekly(u);
     eq([card(h, "weekly_missing").value, card(h, "weekly_alerts").value, card(h, "weekly_focus").value], [s.none, s.open, s.fn], `${u} 실전특강 숫자`);
     ok(card(h, "weekly_missing").note.includes(`일부만 ${s.part}`), `${u} 일부만`);
-    ok(card(h, "weekly_focus").note.includes(`미조치 ${s.fp}`), `${u} 미조치`);
+    ok(card(h, "weekly_focus").note.includes(`조치 전 ${s.fp}`), `${u} 조치 전`);
     eq(s.mine, u === "tw", `${u} 내 담당 여부`);
     eq(card(h, "weekly_alerts").go.params.view, s.badge ? "teacher" : "all", `${u} 과목 경보 카드가 여는 보기(누름 점검 #10)`);
     eq(card(h, "weekly_focus").go.params.view, s.mine ? "teacher" : "class", `${u} 집중관리 카드가 여는 보기(같은 꼴 2)`);
