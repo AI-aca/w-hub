@@ -40,7 +40,7 @@ export function otherYears(app: App, rows: Row[], mark: () => void): TemplateRes
   if (!by.size) return nothing;
   // 글 사이에 묻혀 못 본 사람이 있어(여섯째 B22) 안내 상자로 · 누구인지 눌러 보기 전에 알게 이름 셋까지
   const who = (s: Map<string, string>) => `${[...s.values()].slice(0, 3).join(" · ")}${s.size > 3 ? ` 외 ${s.size - 3}명` : ""}`;
-  return html`<div class="callout al-in" role="status" data-testid="other-years" style="margin-bottom:12px"><b>${L.year}학년도에 없는 학생이 다른 학년도에 있습니다</b>
+  return html`<div class="note" role="status" data-testid="other-years" style="margin-bottom:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>다른 해에 지원하는 학생은 따로 있습니다</span>
     ${[...by].sort((a, b) => b[0] - a[0]).map(([y, s]) => html`<button class="btn" title=${who(s)} @click=${async () => { if (await setYear(app, String(y))) { Object.assign(L, { school: "", cls: "", chip: "", sid: "", gate: "", stage: "" }); mark(); app.redraw(); } }}>${y}학년도 · ${s.size}명 보기</button><span>${who(s)}</span>`)}</div>`;
 }
 /** 한 학년도만 보는 화면(센터로 거르지 않음): 그 해에 입시 관리 학생이 없으면 같은 안내. 학생을 등록하기 전에 다음 해 것을 미리 만드는 화면이라 그 화면의 글(만드는 법)은 그대로 두고 아래에 붙인다 */

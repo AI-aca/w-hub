@@ -15,7 +15,7 @@ const H = { sid: "", open: false, data: null as null | { files: { id: number; st
 
 export async function hideFile(app: App, f: FileRow): Promise<void> {
   const more = f.diagnosed ? ` 이 파일로 만든 진단 ${f.diagnosed}건은 진단 기록에 그대로 남습니다.` : "";
-  if (!await ask("이 파일 숨기기", `${josa(`[${f.file_name}]`, "을")} 숨길까요? 올린 생기부 목록에서 빠지고, 원본 보기·바꾼 글자 보기·다시 진단·예상질문 만들기에 쓰이지 않습니다.${more} 삭제하지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 파일 숨기기")) return;
+  if (!await ask("이 파일 숨기기", `${josa(`[${f.file_name}]`, "을")} 숨길까요? 올린 생기부 목록에서 빠지고, 원본 보기·읽은 글 보기·다시 진단·예상질문 만들기에 쓰이지 않습니다.${more} 삭제하지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 파일 숨기기")) return;
   await setHidden(app, "admRecordHide", { record_file_id: f.id }, true, "생기부 파일");
 }
 export async function hideDiag(app: App, a: DiagRow): Promise<void> {

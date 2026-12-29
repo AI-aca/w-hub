@@ -1,7 +1,7 @@
 // 합격 사례(6-6) 작업 단계 — 생기부 진단 작업(admission_job.ts)과 같은 틀(core.jobs, 한 번 실행에 한 단계)로 돈다.
-//   원본(생기부분석 서버 v33, 읽기만 함): exemplarUploadUrl → exemplarParse(글자로 바꾸기, 뒤에서) → exemplarSchool(AI 로 학교 이름) →
+//   원본(생기부분석 서버 v33, 읽기만 함): exemplarUploadUrl → exemplarParse(PDF 읽기, 뒤에서) → exemplarSchool(AI 로 학교 이름) →
 //   exemplarExtract(근거 뽑기 AI 3번 + 두 번째 거르기 AI 1번) → 화면이 addExemplars 로 **사람이 고르지 않고 바로 저장**.
-//   W-HUB: ① ex_parse = 글자로 바꾸기 + 학교 이름은 글자에서 찾음(AI 안 부름, 52번 4-7 X-3)
+//   W-HUB: ① ex_parse = PDF 읽기 + 학교 이름은 글자에서 찾음(AI 안 부름, 52번 4-7 X-3)
 //          ② ex_extract = 근거 뽑기(진단과 같은 지시문 common·area1~3, 반영 학기 = 영재학교 2학년 2학기까지 · 과학고 3학년 1학기까지 — exStageOf) → 후보 정리(admission_exemplar.ts exItemsOf)
 //          ③ ex_save = 두 번째 거르기(지시문 ex_keep 이 있을 때만) → 이미 저장된 사례와 겹치지 않는 것만 바로 저장(원본처럼 사람이 고르지 않음)
 //   AI·저장소를 기다리는 동안 DB 연결을 잡지 않는다. 기록·오류 글에 사례 문장·합격자 이름을 넣지 않는다(개수·번호만).
@@ -31,10 +31,10 @@ export async function exParse(ws: string, fileId: number, by: string, until: num
   try {
     const prep = await db(async (tx) => {
       const [r] = await tx`select storage_bucket, storage_path from admission.exemplar_files where id = ${fileId} and workspace_id = ${ws}`;
-      if (!r?.storage_path) fail("원본 PDF가 없어 글자로 바꿀 수 없습니다.");
+      if (!r?.storage_path) fail("원본 PDF가 없어 읽을 수 없습니다.");
       const key = await aiKey(tx, "ex_pdf"), p = await promptsOf(tx, ws, ["pdf"]);
       if (!key) fail("AI 키가 없습니다.");
-      if (!p.pdf) fail("AI 지시문이 아직 없습니다(PDF 글자 바꾸기).");
+      if (!p.pdf) fail("AI 지시문이 아직 없습니다(PDF 읽기).");
       return { bucket: String(r.storage_bucket), path: String(r.storage_path), key: key!, prompt: p.pdf! };
     });
     const buf = await download(prep.bucket, prep.path, EXEMPLAR_BUCKET.maxBytes);
@@ -63,7 +63,7 @@ export async function exExtract(ws: string, fileId: number, until: number): Prom
     const [r] = await tx`select coalesce(f.parsed_text, rf.parsed_text) as parsed_text, f.outcome from admission.exemplar_files f
       left join admission.record_files rf on rf.id = f.record_file_id where f.id = ${fileId} and f.workspace_id = ${ws}`;
     const text = String(r?.parsed_text ?? "");
-    if (text.trim().length < EX_DOC_MIN) fail("바꾼 글자가 너무 짧아(200자 미만) 사례를 뽑을 수 없습니다. 원본 PDF를 확인해 주세요.");
+    if (text.trim().length < EX_DOC_MIN) fail("읽은 글이 너무 짧아(200자 미만) 사례를 뽑을 수 없습니다. 원본 PDF를 확인해 주세요.");
     const key = await aiKey(tx, "ex_score"), p = await promptsOf(tx, ws, EX_KEYS);
     if (!key) fail("AI 키가 없습니다.");
     const miss = missingPrompts(p, EX_KEYS);

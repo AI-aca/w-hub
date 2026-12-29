@@ -17,7 +17,7 @@ import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
-import { canBasis, GATE_BLANK, gateOf, type Job, label, noTermList, sch, type Stage, TERM_UP } from "./state";
+import { canBasis, GATE_BLANK, gateOf, type Job, label, noTermList, sch, type Stage, TERM_PAPER } from "./state";
 import { askNote } from "./owner"; import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
@@ -74,7 +74,7 @@ export function reportDialog(app: App, did0: string, mode0: string, o: { modeHre
   const s = d.student, a = d.diagnosis, par = mode === "parent", name = label(s), fname = fileName(s, a.stage, mode);
   const tab = (m: Mode) => html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${o.modeHref(m)} @click=${swapTo(o.modeHref(m))}>${MODE_KO[m]}</a>`;
   return {
-    title: html`${name} 진단 결과표 <span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>`,
+    title: html`${name} 진단 결과표 <span class="chip">반영 학기 ${TERM_PAPER[a.stage]}</span>`,
     tabs: html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}
       ${canBasis(app) ? html`<a role="tab" aria-selected="false" href=${o.basisHref} @click=${swapTo(o.basisHref)}>점수 근거</a>` : nothing}</div>`,
     actions: html`${par ? html`<button class="btn sm" @click=${() => printIt(fname)}>인쇄</button>
@@ -114,7 +114,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   const fname = fileName(s, a.stage, mode);
   const isAdmin = can(app, "admission", "admin");
   const tab = (m: Mode) => html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${admHref(app.ws, sid, "report", String(a.id), m)}>${MODE_KO[m]}</a>`;
-  return html`${head({ crumb: admCrumb(app), title: html`${name} 진단 결과표`, chips: html`<span class="chip info">${MODE_KO[mode]}</span><span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>` })}
+  return html`${head({ crumb: admCrumb(app), title: html`${name} 진단 결과표`, chips: html`<span class="chip info">${MODE_KO[mode]}</span><span class="chip">반영 학기 ${TERM_PAPER[a.stage]}</span>` })}
   <div class="content"><div class="dg-wrap">
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
       ${a.has_file && a.record_file_id ? html`<button class="btn" @click=${() => openOriginal(a.record_file_id!)}>원본 생기부 PDF 열기</button>` : nothing}
@@ -212,7 +212,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
 
   return html`
     ${page(html`
-      ${dgStu(w.name, [[sch(w.school) || "학교 미입력"], [w.center], [`반영 학기 ${TERM_UP[w.stage]}`, true]])}${missBox(w.no_terms)}
+      ${dgStu(w.name, [[sch(w.school) || "학교 미입력"], [w.center], [`반영 학기 ${TERM_PAPER[w.stage]}`, true]])}${missBox(w.no_terms)}
       ${g ? html`<div class="dg-sec t0">① 내신(성취도) 관문 <small>※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</small></div>` : nothing}
       ${gateHtml}
       <div class="dg-sec">② 생기부 총점 <small>내신 관문 통과 후 평가</small></div>

@@ -1,7 +1,7 @@
 // 7-B 화면 시험: 작업공간 B(외고·국제고) 입시 — 목록(센터 거르기 없음·학급 거르기·반별 인원)·표 보기 4개·합불 2칸(서류 전형·최종 합격)
 //   ·지원학교 미정 4가지 막음(최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문)·160점 근거 카드 4장(열람 = 근거 문장만, 관리 = 점수/배점)
 //   ·입시 설정의 공통과제·공통면접질문·모의면접 일정·입학요강·학생 링크 메뉴 4개(공통과제 답 저장·답 첨삭 읽기)·학생 한 명 [입시] 탭.
-//   ·7-D [생기부 진단]의 생기부 PDF 카드: 업로드(학기 없이)·원본 보기(10분 주소 새 창)·바꾼 글자 보기(관리)·AI 자동 채점(관리, 작업·저장소는 가짜 응답).
+//   ·7-D [생기부 진단]의 생기부 PDF 카드: 업로드(학기 없이)·원본 보기(10분 주소 새 창)·읽은 글 보기(관리)·AI 자동 채점(관리, 작업·저장소는 가짜 응답).
 // 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·하늘외고). 입시 영역은 이 시험 DB 에서만 켠다. AI 는 부르지 않는다(막힘만 확인).
 // 화면마다 1440·1280·390·360 너비에서 화면 기준 검사(가로 넘침·표 꺾임 포함) 0건. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_yonsei/.
 import { execFileSync } from "node:child_process";
@@ -308,23 +308,23 @@ test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/
   await p2.close();
 });
 
-test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 글자 보기·AI 자동 채점 → 점수·이력·채점 입력 새로 읽음 (작업·저장소는 가짜 응답)", async ({ page, browser }) => {
+test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 읽은 글 보기·AI 자동 채점 → 점수·이력·채점 입력 새로 읽음 (작업·저장소는 가짜 응답)", async ({ page, browser }) => {
   test.setTimeout(120_000); // 네 너비 검사 두 번 + 작업 진행 확인(3초 주기)
-  // AI 키(시험 DB 만, 끝에 지움)와 글자로 바꾼 가상 생기부 한 줄(학생 가상외다)
+  // AI 키(시험 DB 만, 끝에 지움)와 읽은 가상 생기부 한 줄(학생 가상외다)
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
   sql(addPromptsSql(WS, PROMPTS_B)); // AI 잠금을 푸는 지어낸 지시문(끝에 지움)
   // 진단 최소(100자, 서버 FO_MIN_TEXT)를 넘는 길이 — 짧으면 [진단] 대신 까닭이 보인다(admission_shorttext.spec.ts)
-  const TXT = "가상 바꾼 글자(가상외다 가상중): 2학년 영어 A, 3학년 1학기 국어 B 가 적힌 가상의 생활기록부 글자입니다. 가상 세특·창체·행특 문장이 여러 줄 이어지는 가상의 생활기록부 본문입니다. 가상 끝 줄.";
+  const TXT = "가상 읽은 글(가상외다 가상중): 2학년 영어 A, 3학년 1학기 국어 B 가 적힌 가상의 생활기록부 글자입니다. 가상 세특·창체·행특 문장이 여러 줄 이어지는 가상의 생활기록부 본문입니다. 가상 끝 줄.";
   const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
     values (${S.F3}, 'ALL', ${S.F3 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외다 가상중 전 학기.pdf', 123456, ${TXT}, now(), 'ys-ed@test.kr') returning id::int as id`;
   try {
-    // ── 입력: 업로드 · 원본 보기 (바꾼 글자 보기·AI 채점 단추 없음)
+    // ── 입력: 업로드 · 원본 보기 (읽은 글 보기·AI 채점 단추 없음)
     const seen: string[] = [];
     await open(page, "ys-ed@test.kr", `/#/${WS}/record/${S.F3}`);
     const card = page.getByLabel("생기부 PDF");
     await expect(card).toContainText("[생기부] 가상외다 가상중 전 학기.pdf");
     await expect(card.getByRole("button", { name: "진단", exact: true })).toHaveCount(0);
-    await expect(card.getByRole("button", { name: "바꾼 글자 보기" })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "읽은 글 보기" })).toHaveCount(0);
     await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`${r.request().method()} ${r.request().headers()["content-type"] ?? ""}`.trim()); return r.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.4 가상" }); });
     await page.route(API, async (r: Route) => {
       const b = r.request().postDataJSON() as J;
@@ -333,7 +333,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
       if (b.action === "admRecordUrl") { seen.push(`view ${b.record_file_id}`); return r.fulfill({ json: { ok: true, url: `${WEB}/__fake_store/view.pdf`, seconds: 600, file_name: "가상.pdf" } }); }
       if (b.action === "admJobGet") {
         const now = new Date().toISOString();
-        return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "record_parse", status: "done", step: 1, steps: 1, message: "글자로 바꾸기를 마쳤습니다.", error: null, result: { record_file_id: 999 }, created_at: now, started_at: now, finished_at: now, now } } });
+        return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "record_parse", status: "done", step: 1, steps: 1, message: "PDF 읽기를 마쳤습니다.", error: null, result: { record_file_id: 999 }, created_at: now, started_at: now, finished_at: now, now } } });
       }
       return r.continue();
     });
@@ -346,20 +346,20 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
     await expect(page.locator(".content .btn.pri"), "주 단추는 화면에 1개 이하").toHaveCount(0);
     await widths(page, "생기부 올리기(입력)", "26_생기부PDF_업로드");
     await box.getByRole("button", { name: "올리기", exact: true }).click();
-    await expect(page.getByLabel("작업 진행")).toContainText("글자로 바꾸기를 마쳤습니다.");
+    await expect(page.getByLabel("작업 진행")).toContainText("PDF 읽기를 마쳤습니다.");
     expect(seen).toEqual(["url ALL false", "PUT application/pdf", `add ${S.F3}/9_ALL_test.pdf`]);
     const [pop] = await Promise.all([page.waitForEvent("popup"), page.getByLabel("생기부 PDF").getByRole("button", { name: "원본 보기" }).click()]);
     await expect.poll(() => pop.url()).toContain("/__fake_store/view.pdf");
     expect(seen).toContain(`view ${f.id}`);
     await pop.close();
 
-    // ── 관리: 바꾼 글자 보기(진짜 서버) · AI 자동 채점(작업은 가짜 — 끝날 때 채점 한 줄을 넣고 '끝남'을 돌려줌)
+    // ── 관리: 읽은 글 보기(진짜 서버) · AI 자동 채점(작업은 가짜 — 끝날 때 채점 한 줄을 넣고 '끝남'을 돌려줌)
     const p2 = await browser.newPage();
     await open(p2, "ys-ad@test.kr", `/#/${WS}/record/${S.F3}`);
     const c2 = p2.getByLabel("생기부 PDF");
-    await c2.getByRole("button", { name: "바꾼 글자 보기" }).click();
+    await c2.getByRole("button", { name: "읽은 글 보기" }).click();
     const d = p2.getByRole("dialog");
-    await expect(d).toContainText("바꾼 글자 — [생기부] 가상외다 가상중 전 학기.pdf");
+    await expect(d).toContainText("읽은 글 — [생기부] 가상외다 가상중 전 학기.pdf");
     await expect(d).toContainText(TXT);
     await p2.keyboard.press("Escape");
     await expect(p2.getByLabel("지금 점수")).toContainText("아직 점수 기록이 없습니다");
@@ -414,9 +414,9 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
     await expect(up.getByLabel("반영 학기"), "작업공간 B 는 학기 고르기 없음").toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(up).toHaveCount(0);
-    // 글자로 바꾼 가상 파일 하나를 넣고 목록을 새로 → [진단하기] · [생기부 원본] 링크(다시 올리기는 학생 화면 [생기부] 탭에만)
+    // 읽은 가상 파일 하나를 넣고 목록을 새로 → [진단하기] · [생기부 원본] 링크(다시 올리기는 학생 화면 [생기부] 탭에만)
     const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
-      values (${S.F2}, 'ALL', ${S.F2 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외나 목록 단추.pdf', 1234, ${"가상외나 가상중 바꾼 글자 ".repeat(15)}, now(), 'ys-ad@test.kr') returning id::int as id`;
+      values (${S.F2}, 'ALL', ${S.F2 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외나 목록 단추.pdf', 1234, ${"가상외나 가상중 읽은 글 ".repeat(15)}, now(), 'ys-ad@test.kr') returning id::int as id`;
     const started: string[] = [];
     const pdf = `${WEB}/__fake_pdf/fo.pdf`;
     // 가상 2쪽 PDF. 틀 안 보이기를 막는 머리·내려받기 머리를 붙여도(브라우저 PDF 보기 <object> 는 대체 글만 보이던 경우) 창 안에 그려져야 한다(#169 일 2)

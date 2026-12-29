@@ -135,7 +135,7 @@ test("관리: 만들 기준 고르기 · 그 기준 생기부가 없으면 무�
   await expect(page.getByText("아직 만든 생기부(영재학교용) 기반 예상질문이 없습니다")).toBeVisible();
   // 과학고용 = 3학년 1학기까지 생기부가 없어 무엇이 없는지 안내 · 단추 꺼짐
   await tabs.getByRole("tab", { name: /과학고용/ }).click();
-  await expect(page.getByRole("status").filter({ hasText: "글자로 바꾼 '3학년 1학기까지' 생기부가 없습니다" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "읽어 둔 '3학년 1학기까지' 생기부가 없습니다" })).toBeVisible();
   await expect(page.getByRole("button", { name: "질문 만들기", exact: true })).toBeDisabled();
   await clean(page, "관리 기준 고르기");
   await shot(page, "03_관리_과학고용_생기부없음");

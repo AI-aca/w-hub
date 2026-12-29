@@ -1,4 +1,4 @@
-// 입시 › 학생 한 명 — 올린 생기부 한 줄의 보기 단추(원본 PDF 10분 주소 · 글자로 바꾼 원문)와 작업 진행 여부.
+// 입시 › 학생 한 명 — 올린 생기부 한 줄의 보기 단추(원본 PDF 10분 주소 · 읽은 글)와 작업 진행 여부.
 //   작업공간 A [생기부 진단](student.ts)과 작업공간 B [생기부 채점](foreign_record.ts)이 같이 쓴다(7-D 에서 student.ts 에서 떼어 냄).
 import { html } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -6,7 +6,7 @@ import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { D, type FileRow } from "./state";
 
-/** AI 작업(진단·글자로 바꾸기·다시 시작)을 시작하는 요청이 오가는 중인지. 응답 전에는 D.job 이 아직 없어 jobBusy 만으로는 두 번 누름을 못 막는다 */
+/** AI 작업(진단·PDF 읽기·다시 시작)을 시작하는 요청이 오가는 중인지. 응답 전에는 D.job 이 아직 없어 jobBusy 만으로는 두 번 누름을 못 막는다 */
 let STARTING = false;
 export const aiStarting = (): boolean => STARTING;
 /** AI 작업 시작을 한 번만: 이미 시작하는 중이면 보내지 않고, 끝나면(성공·실패 모두) 풀고 다시 그린다. 확인 창(ask)도 fn 안에서 묻는다 */
@@ -27,10 +27,10 @@ export async function openOriginal(f: FileRow): Promise<void> {
   } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
 }
 
-/** 글자로 바꾼 생기부 보기(관리) — 작업공간 A·B 같은 이름 [바꾼 글자 보기] · 창 제목 '바꾼 글자 — 파일 이름'(품질 E2: 옛 외고 이름 '파싱 원문'은 쓰지 않음) */
+/** 읽어 둔 생기부 보기(관리) — 작업공간 A·B 같은 이름 [읽은 글 보기] · 창 제목 '읽은 글 — 파일 이름'(품질 E2: 옛 외고 이름 '파싱 원문'은 쓰지 않음) */
 export async function showText(f: FileRow): Promise<void> {
   try {
     const r = await api<{ text: string; file_name: string }>("admRecordText", { record_file_id: f.id });
-    openDialog(`바꾼 글자 — ${r.file_name}`, () => html`<div class="db"><pre style="white-space:pre-wrap;font-size:var(--fs-s);line-height:1.5;font-family:inherit;max-height:70vh;overflow:auto;margin:0">${r.text}</pre></div>`, { leave: null });
+    openDialog(`읽은 글 — ${r.file_name}`, () => html`<div class="db"><pre style="white-space:pre-wrap;font-size:var(--fs-s);line-height:1.5;font-family:inherit;max-height:70vh;overflow:auto;margin:0">${r.text}</pre></div>`, { leave: null });
   } catch (e) { toast(errMsg(e), "bad"); }
 }

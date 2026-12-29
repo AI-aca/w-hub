@@ -71,7 +71,7 @@ export function recordPart(app: App, id: string): StuPart {
   const last = d.diagnoses[0];
   // 진단 없이 올린 생기부만 있으면 주된 단추 = [진단하기](그 파일로 바로), 다시 올리기는 보조(검수 Rv162 ② — 목록 줄과 같은 나눔)
   const ready = last ? undefined : d.files.filter((f) => f.has_text && !f.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
-  // 잠금 = 서버 판정(ready: 글자로 바꾸기 · 진단). 옛 서버는 ai 만(지금처럼) — ailock.ts
+  // 잠금 = 서버 판정(ready: PDF 읽기 · 진단). 옛 서버는 ai 만(지금처럼) — ailock.ts
   const rd = d.ready, upOff = blockOf(rd && [rd.parse], d.ai), diagOff = blockOf(rd && [rd.diag], d.ai), why = blockOf(rd && [rd.parse, rd.diag], d.ai);
   return {
     chips: html`${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>${r.school_year}학년도 입시${r.status === "done" ? " · 끝냄" : ""}</span>`)}
@@ -142,20 +142,20 @@ export function reportLinks(app: App, sid: string, a: { id: number; engine: stri
 function reportLink(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
   if (a.engine === "sci" && canBasis(app)) return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "b", sid, a.id)} @click=${openBig}>점수 근거 보기</a>`;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
-  return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "r", sid, a.id, "parent")} @click=${openBig}>${canBasis(app) ? "결과표 · 점수 근거" : "결과표 보기"}</a>`;
+  return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "r", sid, a.id, "parent")} @click=${openBig}>결과표 보기</a>`;
 }
 
 function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
   const admin = can(app, "admission", "admin");
   return html`<div class="card" style="margin-bottom:12px" aria-label="진단 기록"><div class="ch"><h3>진단 기록</h3></div>
-    <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr><th>진단일</th><th>반영 학기</th><th>점수</th><th>확인</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
+    <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr><th>진단일</th><th>반영 학기</th><th>점수</th><th>확인</th><th>앞 진단과 점수 차</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
     ${list.length ? list.map((a, i) => {
       const prev = list[i + 1];
       const dv = prev && a.total != null && prev.total != null ? Math.round((a.total - prev.total) * 10) / 10 : null;
       // 진단일 = 아래 결과 요약 열기(글 링크 — 예전의 '줄 누르기'를 드러냄). 고른 줄은 칠해 둔다
       return html`<tr class=${a.id === D.diag ? "on" : ""}>
         <td><button class="lnk" data-act="diag-summary" aria-pressed=${a.id === D.diag ? "true" : "false"} aria-label=${`${ymdhm(a.created_at)} 진단 요약 보기`} @click=${() => loadDiag(app, a.id)}>${dtcell(a.created_at)}</button></td>
-        <td><span class="chip">${TERM_UP[a.stage]}</span>${a.no_terms?.length ? html` <span class="chip warn" title=${noTermText(a.no_terms)}>${a.no_terms.join(" · ")} 성적 없음</span>` : a.missing_terms ? html` <span class="chip warn" title="성적이 빠진 학기를 만점으로 본 점수입니다">빠진 학기 있음</span>` : nothing}${a.engine === "sci" ? html` <span class="chip" title="옮겨 온 채점 결과">옮겨 옴</span>` : nothing}</td>
+        <td><span class="chip">${TERM_UP[a.stage]}</span>${a.no_terms?.length ? html` <span class="chip warn" title=${noTermText(a.no_terms)}>${a.no_terms.join(" · ")} 성적 없음</span>` : a.missing_terms ? html` <span class="chip warn" title="성적이 빠진 학기를 만점으로 본 점수입니다">성적 없는 학기 있음(만점으로 침)</span>` : nothing}${a.engine === "sci" ? html` <span class="chip" title="옮겨 온 채점 결과">옮겨 옴</span>` : nothing}</td>
         <td><b>${a.total ?? ""}점</b></td>
         <td>${a.owner_ask ? askChip() : html`<span class="note">-</span>`}</td>
         <td>${dv === null ? html`<span class="note">-</span>` : html`<b style=${dv >= 0 ? "color:var(--ok)" : "color:var(--bad)"}>${dv >= 0 ? "+" : ""}${dv}점</b>`}</td>

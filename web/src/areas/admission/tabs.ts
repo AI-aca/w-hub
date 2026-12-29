@@ -42,8 +42,8 @@ function groups(app: App, menu: AdmMenu): { title: string; items: Item[] }[] {
   // 지원·합격은 묶음 하나(상자 하나에 두 줄 — 항목 117 점검 21: 제목 없는 한 줄 상자 둘을 합침)
   if (menu === "apply") return [{ title: "지원·합격", items: [{ key: "apply", label: "합격·링크", icon: "target" }, { key: "materials", label: fo ? "입학요강" : "입학요강·기출", icon: "doc" }] }];
   // 묶음(총괄 결정 12-19): '진단'(생기부 진단 · 일괄 올리기·진단) · '사례·기록'(항목 169 뒤 합격 사례 · 올리기·진단 기록 — 묶음 이름이 줄 '합격 사례'를 되풀이하지 않게, 총괄 msg_fc97057afaa7 2). 위 띠 이름('생기부')과 겹치지 않게
-  return [{ title: "진단", items: [{ key: "record", label: "생기부 진단", icon: "doc" }, { key: "bulk", label: "생기부 일괄 올리기·진단", icon: "tasks", show: !fo && ed }] },
-    { title: "사례·기록", items: [{ key: "cases", label: "합격 사례", icon: "flask", show: !fo && adm }, { key: "reclog", label: "올리기·진단 기록", icon: "list", show: !fo && ed }] }];
+  return [{ title: "진단", items: [{ key: "record", label: "생기부 진단", icon: "doc" }, { key: "bulk", label: "여러 명 한 번에", icon: "tasks", show: !fo && ed }] },
+    { title: "사례·기록", items: [{ key: "cases", label: "합격 사례", icon: "flask", show: !fo && adm }, { key: "reclog", label: "지난 작업 보기", icon: "list", show: !fo && ed }] }];
 }
 
 /** 왼쪽 = 지금 켜진 입시 메뉴의 화면 목록(on = 지금 화면의 안쪽 꼴 이름). extra = 줄 묶음 아래 거름 상자(생기부 진단만 — chipside.ts) */

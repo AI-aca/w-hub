@@ -180,7 +180,7 @@ Deno.test({ name: "합격이 빠지면 보관(진단 묶음에서 빠짐) → �
   eq((await sql`select count(*)::int as n from admission.exemplar_files where source = 'auto' and track_id = ${K.P1}`)[0].n, 1, "트랙마다 하나");
 }});
 
-Deno.test({ name: "생기부 없이 합격 → 목록 '생기부 없음' · 생기부를 올려 글자로 바뀌면 그때 등록(영재학교 = 2학년 2학기까지)", ...opts, fn: async () => {
+Deno.test({ name: "생기부 없이 합격 → 목록 '생기부 없음' · 생기부를 올려 PDF를 다 읽으면 그때 등록(영재학교 = 2학년 2학기까지)", ...opts, fn: async () => {
   await pass("P3", "gifted_1st", "합");
   await pass("P3", "gifted_2nd", "합");
   eq((await pass("P3", "gifted_final", "합")).exemplar, "no_record");
@@ -288,10 +288,10 @@ Deno.test({ name: "채우기 두 번이 같은 순간에 와도 트랙마다 자
   });
 }});
 
-Deno.test({ name: "올리기·진단 기록: 올림·글자로 바꾸기·합격 사례 뽑기 줄 · 실패만 거르기 · 기간 확인", ...opts, fn: async () => {
+Deno.test({ name: "올리기·진단 기록: 올림·PDF 읽기·합격 사례 뽑기 줄 · 실패만 거르기 · 기간 확인", ...opts, fn: async () => {
   const r = ok200(await W(T.ed, "admRecLog", { days: 30 }));
   const mine = r.rows.filter((x: J) => x.student_id === S.P3);
-  eq(mine.map((x: J) => x.label).sort(), ["글자로 바꾸기", "올림"]);
+  eq(mine.map((x: J) => x.label).sort(), ["PDF 읽기", "올림"]);
   eq(r.rows.some((x: J) => x.label === "합격 사례 뽑기"), true, "센터 제한 없는 입력은 합격 사례 뽑기 줄도");
   eq(r.rows.some((x: J) => x.student_id === S.P1), true, "SQL 로 넣은 생기부(옛 것 아님)도 올림 줄");
   const bad = ok200(await W(T.ed, "admRecLog", { days: 30, failed: true })).rows as J[];

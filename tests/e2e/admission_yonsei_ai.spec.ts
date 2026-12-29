@@ -57,7 +57,7 @@ async function aiRow(rq: APIRequestContext, sid: string, e21: string, fid?: numb
   return id;
 }
 
-test("준비: 입시 영역 켜기(시험 DB 만)·계정(작업공간 B 열람·관리)·가상 학생 2명·AI 키·글자로 바꾼 가상 생기부", async ({ request }) => {
+test("준비: 입시 영역 켜기(시험 DB 만)·계정(작업공간 B 열람·관리)·가상 학생 2명·AI 키·읽은 가상 생기부", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id = 'yonsei'`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
   sql(addPromptsSql(WS, PROMPTS_B)); // AI 잠금을 푸는 지어낸 지시문

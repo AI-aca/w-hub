@@ -12,7 +12,7 @@ import { can, type App } from "../../shell/app";
 import { admSchoolNone, admSchoolText } from "../../shared/ui/adm_school";
 import type { AdmResp, AdmTrack } from "./state";
 
-const STAGE_KO: Record<string, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "3학년 1학기까지(생기부 전체)" };
+const STAGE_KO: Record<string, string> = { A: "중1 2학기까지", B: "중2 1학기까지", C: "중2 2학기까지", ALL: "중3 1학기까지(생기부 전체)" };
 const GATE: Record<string, [string, string]> = { pass: ["통과", "ok"], warn: ["주의", "warn"], fail: ["위기", "bad"], blank: ["성적 없음", "warn"] };
 const RES_CLS: Record<string, string> = { 합: "ok", 불: "bad", 대기: "warn" };
 // 예상질문 묶음 열쇠(서버 admIqList): 작업공간 A 생기부 기반은 기준마다(record_gifted = 영재학교용, record = 과학고용 — 항목 116 (나))

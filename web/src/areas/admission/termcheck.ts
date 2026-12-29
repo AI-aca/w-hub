@@ -30,9 +30,9 @@ export function askShort(terms: string[], stage: Stage | "", who: string[] = [])
       return html`<div class="db">
         ${many ? html`<p style="margin:0 0 8px">고른 반영 학기의 내용이 생기부 글에 보이지 않는 학생이 ${who.length}명 있습니다.</p><ul style="margin:0 0 8px;padding-left:20px">${who.map((x) => html`<li>${x}</li>`)}</ul>`
           : html`<p style="margin:0 0 8px">반영 학기를 <b>${stage ? TERM_UP[stage] : ""}</b>로 골랐는데, 이 생기부 글에 <b>${terms.join(" · ")}</b> 내용이 보이지 않습니다.</p>`}
-        <p class="note" style="margin:0">그대로 진행하면 성적이 없는 학기는 만점으로 셈합니다.</p></div>
+        <p class="note" style="margin:0">성적이 없는 학기는 만점으로 셈하므로 점수가 실제보다 높게 나옵니다.</p></div>
       <div class="df"><button class="btn" @click=${() => end("pick")}>${many ? "이 학생들은 빼기" : "반영 학기 다시 고르기"}</button>
-        <button class="btn pri" @click=${() => end("go")}>그대로 진행</button></div>`;
+        <button class="btn pri" @click=${() => end("go")}>없는 학기는 만점으로 치고 진단하기</button></div>`;
     }, { size: "s", leave: null, onClose: () => resolve(v) });
   });
 }

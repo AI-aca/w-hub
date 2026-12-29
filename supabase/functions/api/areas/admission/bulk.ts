@@ -3,8 +3,8 @@
 // 흐름은 한 명 올리기·진단(6-3)과 같은 동작을 학생마다 부른다: admUploadUrl → 저장소 → admRecordAdd(bulk) · admDiagStart · admJobGet(한 번 실행에 한 단계).
 //   그래서 학생마다 작업이 따로 돌고, 한 명이 실패해도 나머지는 계속된다(화면이 두 명씩 차례로 부름, 원본 bulkPool 2).
 // 이 파일에 새로 둔 것:
-//   admRecordCheck — 바꾼 글자 앞부분에 등록한 이름·학교가 있는지(원본은 화면이 getParsed 로 글자를 받아 비교했다).
-//                    W-HUB 는 서버가 비교하고 '있음/없음'만 돌려준다(바꾼 글자는 관리만 보므로 입력 권한에게 글자를 보내지 않음).
+//   admRecordCheck — 읽은 글 앞부분에 등록한 이름·학교가 있는지(원본은 화면이 getParsed 로 글자를 받아 비교했다).
+//                    W-HUB 는 서버가 비교하고 '있음/없음'만 돌려준다(읽은 글은 관리만 보므로 입력 권한에게 글자를 보내지 않음).
 //   admRecordOwnerOk — [맞음, 그대로 사용]: 확인 필요를 푼다(판정 · 막기는 lib/admission_owner.ts, 작업공간 B 도 같이 씀).
 //   admPending     — 글자로 바꿨고 아직 진단하지 않은 생기부(원본 listPendingRecords). 끝나지 않은 작업이 있으면 함께 보낸다(창을 닫았다 열어도 이어 보기).
 import { defineAction } from "../../lib/registry.ts";
@@ -18,7 +18,7 @@ import { withSame } from "../../lib/same_tag.ts";
 
 export default [
   defineAction({
-    // 올린 생기부의 바꾼 글자 전체(빈칸 뺌)에 등록한 이름·학교가 있는지(원본 bulkOne 은 앞 3,000자). 글자는 돌려주지 않는다
+    // 올린 생기부의 읽은 글 전체(빈칸 뺌)에 등록한 이름·학교가 있는지(원본 bulkOne 은 앞 3,000자). 글자는 돌려주지 않는다
     name: "admRecordCheck", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }) => {
       onlyWeizAdm(ws);
@@ -64,7 +64,7 @@ export default [
     name: "admRecordOwnerOk", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const { rec } = await recordOf(tx, ws, access!, b.record_file_id);
-      if (!rec.has_text) fail("아직 글자로 바꾸지 않은 파일입니다. 글자로 바꾼 뒤 확인해 주세요.");
+      if (!rec.has_text) fail("아직 읽지 않은 PDF입니다. 다 읽은 뒤 확인해 주세요.");
       const [f] = await tx`select ${ownerCols(tx)} from admission.record_files f join people.students s on s.id = f.student_id where f.id = ${rec.id} for update of f`;
       const o = ownerNow(f as unknown as OwnerRow);
       if (o.check !== "ask") return { already: true, claims: [] };

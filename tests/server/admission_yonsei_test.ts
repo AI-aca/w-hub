@@ -277,7 +277,7 @@ async function waitJob(tk: string, id: string): Promise<J> {
 const PDF = new TextEncoder().encode("%PDF-1.4 가상 외고 생기부");
 const FO: Record<string, number> = {};
 
-Deno.test({ name: "7-D 올리기: AI 키·지시문 없으면 올리기 전에 멈춤 · 열람 403 · 입력은 올림(학기 없이 생기부 전체) → 글자로 바꾸기", ...opts, fn: async () => {
+Deno.test({ name: "7-D 올리기: AI 키·지시문 없으면 올리기 전에 멈춤 · 열람 403 · 입력은 올림(학기 없이 생기부 전체) → PDF 읽기", ...opts, fn: async () => {
   const pre = { student_id: S.F2, stage: "Z", size: PDF.length };
   eq((await Y(T.yvw, "admUploadUrl", pre)).status, 403, "열람은 못 올림");
   eq((await Y(T.yed, "admUploadUrl", pre)).json.code, "ai_off", "AI 키 없음");

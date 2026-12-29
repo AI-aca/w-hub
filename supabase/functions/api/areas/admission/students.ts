@@ -33,7 +33,7 @@ export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone
                d.id as diag_id, d.stage as diag_stage, d.total::float8 as diag_total, d.gate_status as diag_gate, d.created_at as diag_at, d.engine as diag_engine, d.tb_string as diag_tb, d.alert as diag_alert,
                coalesce((select ${askCol(tx)} from admission.record_files f where f.id = d.record_file_id), false) as diag_ask, -- 그 진단이 읽은 생기부에 학생 이름이나 학교가 없음(표시만)
                j.status as job,
-               -- 작업공간 B: [진단하기]가 고를 파일(진단 안 한 가장 최근 글자 파일)의 바꾼 글자가 진단 최소보다 짧은가 — 화면은 단추 대신 까닭(서버 막이는 그대로)
+               -- 작업공간 B: [진단하기]가 고를 파일(진단 안 한 가장 최근 글자 파일)의 읽은 글이 진단 최소보다 짧은가 — 화면은 단추 대신 까닭(서버 막이는 그대로)
                case when ${isForeign(ws)} then coalesce((select length(btrim(f.parsed_text, E' \t\r\n')) < ${FO_MIN_TEXT} from admission.record_files f
                  where f.student_id = s.id and f.status = 'active' and f.parsed_text is not null
                    and not exists (select 1 from admission.diagnoses x where x.record_file_id = f.id and x.status = 'active')

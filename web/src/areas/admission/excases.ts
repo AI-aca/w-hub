@@ -80,10 +80,10 @@ const waitState = (w: CWait) => (w.has_record ? "채우기 대상" : w.name_ask 
 function stateOf(f: CFile): string {
   if (f.purged) return `원본 삭제됨 · 문장 ${f.cases}개`;
   if (f.status !== "active") return f.source === "auto" ? "보관(합격 취소)" : "숨김";
-  if (f.job_id) return f.job_kind === "ex_parse" ? "글자로 바꾸는 중" : "뽑는 중";
+  if (f.job_id) return f.job_kind === "ex_parse" ? "PDF 읽는 중" : "뽑는 중";
   if (f.failed) return "뽑기 실패";
   if (f.cases > 0 || f.extracted) return `문장 ${f.cases}개`;
-  if (f.parse_status !== "done") return "글자로 바꾸기 전";
+  if (f.parse_status !== "done") return "PDF 읽기 전";
   return "뽑기 대기";
 }
 

@@ -256,7 +256,7 @@ test("빠진 학기(시작 전): 고른 학기보다 PDF 의 학기가 모자라
   await expect(hist(page), "다시 올린 진단이 따로 남음").toHaveCount(n + 1, { timeout: 90_000 });
   await expect(hist(page).first()).toContainText("2-2까지");
 
-  // 이미 올려 둔 파일: 서버가 글자로 바꾼 글을 보고 알림 → 다시 고르기 = 다시 올리기 창 · 그대로 진행 = 진단
+  // 이미 올려 둔 파일: 서버가 읽은 글을 보고 알림 → 다시 고르기 = 다시 올리기 창 · 그대로 진행 = 진단
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text, parsed_at, uploaded_by) values ('${sid}', 'ALL', '${sid}/mx_short.pdf', '가상표 모자람.pdf', '[1학년] 가상 [2학년] 가상 ' || (select name || ' ' || school_name from people.students where id = '${sid}'), now(), '${OW}')`);
   await page.reload();
   const line = page.getByLabel("올린 생기부").locator("tbody tr").filter({ hasText: "가상표 모자람.pdf" });

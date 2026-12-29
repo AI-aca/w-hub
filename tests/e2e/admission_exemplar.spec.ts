@@ -260,7 +260,7 @@ test("② 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   await expect(files.locator("tbody tr").filter({ hasText: "가상을 새가상중 영재학교 최종 합격" })).toHaveCount(1);
   // 숨기기 → 숨긴 파일 보기 → 다시 보이기 (지우지 않음)
   await files.locator("tbody tr").filter({ hasText: "가상먼저" }).getByRole("button", { name: "숨기기" }).click();
-  await expect(dlg(page, "파일 숨기기")).toContainText("원본 PDF와 바꾼 글자는 삭제하지 않으며");
+  await expect(dlg(page, "파일 숨기기")).toContainText("원본 PDF와 읽은 글은 삭제하지 않으며");
   await dlg(page, "파일 숨기기").getByRole("button", { name: "숨기기" }).click();
   await expect(files).toContainText("보관 중 2개");
   await files.getByText("숨긴 파일 보기").click();
@@ -304,15 +304,15 @@ test("② 고치기 충돌(409, 6-C): 그새 다른 선생님이 고쳤으면 �
   await expect(saved.getByRole("alert")).toHaveCount(0);
 });
 
-test("③ 글자 바꾸기가 중간에 멈춘 파일(작업 없이 '변환 중'): 멈췄다고 알리고 [글자로 다시 바꾸기]를 보여 줌(PR #54 검수)", async ({ page }) => {
+test("③ 글자 바꾸기가 중간에 멈춘 파일(작업 없이 '변환 중'): 멈췄다고 알리고 [PDF 다시 읽기]를 보여 줌(PR #54 검수)", async ({ page }) => {
   const [r] = await db`insert into admission.exemplar_files (workspace_id, outcome, display_name, school_name, storage_bucket, storage_path, file_size, parse_status, created_by)
     values ('weiz', 'sci_doc', '가상멈춤', '', 'exemplars', '1700000000009_cccccccccccc.pdf', 1000, 'parsing', 'ex-ad@test.kr') returning id::int as id`;
   try {
     await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
     const row = page.getByLabel("보관된 원본 PDF").locator("tbody tr").filter({ hasText: "가상멈춤" });
-    await expect(row).toContainText("글자로 바꾸기가 중간에 멈췄습니다");
-    await expect(row).not.toContainText("글자로 바꾸는 중");
-    await expect(row.getByRole("button", { name: "글자로 다시 바꾸기" })).toBeEnabled();
+    await expect(row).toContainText("PDF 읽기가 중간에 멈췄습니다");
+    await expect(row).not.toContainText("PDF 읽는 중");
+    await expect(row.getByRole("button", { name: "PDF 다시 읽기" })).toBeEnabled();
   } finally { await db`delete from admission.exemplar_files where id = ${r.id}`; }
 });
 

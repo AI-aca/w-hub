@@ -156,7 +156,7 @@ export default [
           mocks.map((r) => [who(r), r.school_year, ...(fo ? [] : [r.kind === "gifted" ? "영재학교" : "과학고"]), r.day, r.category, r.slot_time, r.interviewer, `${r.round}차`])),
         ...(fo ? [sheetOf("공통면접질문", ["입시 학년도", "지원학교", "질문"], cqs.map((r) => [r.school_year, r.school_name, r.question])),
           sheetOf("공통과제", ["입시 학년도", "과제", "내용"], tasks.map((r) => [r.school_year, r.label, r.content]))] : []),
-        sheetOf("생기부 파일", ["학생", "반영 학기", "파일 이름", "업로드한 시각", "숨김", "바꾼 글자"],
+        sheetOf("생기부 파일", ["학생", "반영 학기", "파일 이름", "업로드한 시각", "숨김", "읽은 글"],
           files.map((r) => [who(r), r.stage, r.file_name, r.at, r.status === "archived" ? "숨김" : "", r.text])),
         // 작업공간 B 의 그 글은 선생님이 쓴 총평(메모 report_md)이다
         sheetOf("진단", ["학생", "반영 학기", "종류", "점수", "내신 관문", "빠진 학기 있음", "숨김", "진단 시각", fo ? "총평" : "옛 과학고 보고서", "근거(JSON)"],

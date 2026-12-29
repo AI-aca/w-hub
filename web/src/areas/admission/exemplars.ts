@@ -2,9 +2,9 @@
 // 원본: 생기부분석 화면(7f88baf index.html 925~1190) viewEx — ① 추출할 파일 고르기 → ② 저장된 합격 사례 → ③ 보관된 원본 PDF.
 //   원본의 '합격자 생기부 올리기' 구역은 뺐다(원장님 12-19 '합격 사례는 앞으로 안 올려요' — 최종 합격이 들어가면 그 학생 생기부가 자동으로 등록된다). 올리기 서버 동작은 남아 있으나 부르는 화면은 없다.
 //   문구·순서·상태 이름은 원본을 따른다(다르게 한 곳은 52번 4-7 X).
-// 서버 동작(areas/admission/exemplars.ts): admExParseStart(옛 손 올림 파일을 글자로 다시 바꾸기) · admExExtractStart(뽑기 → 걸러서 바로 저장) · admExJobGet(진행 확인).
+// 서버 동작(areas/admission/exemplars.ts): admExParseStart(옛 손 올림 파일을 PDF 다시 읽기) · admExExtractStart(뽑기 → 걸러서 바로 저장) · admExJobGet(진행 확인).
 //   - 원본처럼 추출한 문장은 사람이 고르지 않고 바로 저장된다. 원본 안내('저장 전에 꼭 확인')는 실제 동작에 맞게 '저장된 뒤 ②에서 확인'으로 고쳤다(X-1).
-//   - 학교 이름은 서버가 바꾼 글자에서 찾아 넣고, 못 찾으면 원본처럼 그 자리에서 묻지 않고 ③의 [이름·학교 고치기]로 넣는다(X-3).
+//   - 학교 이름은 서버가 읽은 글에서 찾아 넣고, 못 찾으면 원본처럼 그 자리에서 묻지 않고 ③의 [이름·학교 고치기]로 넣는다(X-3).
 //   - 합격자 이름은 목록(DB 칸)에만 보인다. 저장소 파일 이름·원본 보기 주소에는 들어가지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
@@ -29,7 +29,7 @@ export interface ExFile {
 }
 /** 이미 추출한 파일(사례가 있거나 추출을 마친 적이 있음) — 다시 하려면 요금 확인 창(PR #54 검수 낮음) */
 const didExtract = (f: ExFile) => f.cases > 0 || f.extracted;
-/** 글자로 바꾸는 중인데 돌고 있는 작업이 없음 = 서버가 끊겨 멈춘 것(PR #54 검수 중간) → 실패로 보고 [글자로 다시 바꾸기] */
+/** PDF 읽는 중인데 돌고 있는 작업이 없음 = 서버가 끊겨 멈춘 것(PR #54 검수 중간) → 실패로 보고 [PDF 다시 읽기] */
 const parseStuck = (f: ExFile) => f.parse_status === "parsing" && !f.job_id;
 const parseBad = (f: ExFile) => f.parse_status === "failed" || parseStuck(f);
 const nameOf = (f: ExFile) => exDisplayName(f.display_name, f.school_name, f.outcome);
@@ -41,10 +41,10 @@ export const X = {
   sel: new Set<number>(), st: {} as Record<number, XSt>, logsX: [] as LogLine[], xPhase: "idle" as "idle" | "run" | "end", stopX: false, stoppingX: false, showAll: false,
   watching: new Set<number>(), f: { cat: "sci_research", out: "", q: "" }, rows: [] as ExRow[], more: false, total: 0, counts: {} as Record<string, number>, sLoaded: false, sErr: "",
   edit: 0, editCat: "", editText: "", editErr: "", newIds: new Set<number>(), sv: "" as SaveSt, svMsg: "", clash: "",
-  /** AI 작업 판정(admExFiles 응답 ready — ailock.ts): parse = 글자로 다시 바꾸기 · extract = 추출. 받기 전·옛 서버는 undefined = 잠그지 않음 */
+  /** AI 작업 판정(admExFiles 응답 ready — ailock.ts): parse = PDF 다시 읽기 · extract = 추출. 받기 전·옛 서버는 undefined = 잠그지 않음 */
   ready: undefined as { parse: AiBlock | null; extract: AiBlock | null } | undefined,
 };
-const OFF_TEXT = "AI 키가 아직 없어 글자로 바꾸기·뽑기를 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.";
+const OFF_TEXT = "AI 키가 아직 없어 PDF 읽기·뽑기를 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.";
 const parseOff = () => blockOf(X.ready && [X.ready.parse]), extractOff = () => blockOf(X.ready && [X.ready.extract]);
 /** 까닭 줄의 링크·권한을 보려고 그리는 화면의 app 을 둔다(카드 함수들이 app 을 받지 않음) */
 let A: App | null = null, W = ""; // W = 이 화면을 연 작업공간. 뽑기가 도는 몇 분 사이 다른 작업공간으로 옮겨도 남은 파일은 연 곳으로 보낸다(틀116)
@@ -57,7 +57,7 @@ function ticker(): void {
 async function loadFiles(): Promise<void> {
   const [a, h] = await Promise.all([api<{ files: ExFile[]; ready?: typeof X.ready }>("admExFiles", { ws: W }), X.showHidden ? api<{ files: ExFile[] }>("admExFiles", { ws: W, archived: true }) : Promise.resolve({ files: [] as ExFile[] })]);
   X.files = a.files; X.hidden = h.files; X.ready = a.ready; X.loaded = true; X.loadErr = ""; // 받았으면 앞 실패 글을 지움(#161 두 번째 확인 검수 낮음 4)
-  // 창을 닫았다 다시 연 경우: 끝나지 않은 작업(글자로 바꾸기·추출)은 이 화면이 이어서 돌린다(진행 확인이 다음 단계를 연다)
+  // 창을 닫았다 다시 연 경우: 끝나지 않은 작업(PDF 읽기·추출)은 이 화면이 이어서 돌린다(진행 확인이 다음 단계를 연다)
   for (const f of X.files) if (f.job_id && !X.watching.has(f.id) && !X.st[f.id]) void resume(f);
   flow.redraw();
 }
@@ -118,7 +118,7 @@ function extractCard(): TemplateResult {
     <div class="tbox" style="margin-top:10px"><table class="t" style="font-size:var(--fs-m)"><thead><tr><th>고르기</th><th>파일명</th><th>구분</th><th>올린 날</th><th>상태</th><th>경과</th></tr></thead>
       <tbody>${rows.length ? rows.map((f) => {
         const s = X.st[f.id], m = s ? PS[s.state] : null;
-        const stc = m ? sb(m[0], m[1], s?.state === "ext" ? m[2] : s?.msg) : f.job_id ? sb("run", "진행 중", f.job_kind === "ex_parse" ? "글자로 바꾸기" : "뽑기") : didExtract(f) ? sb("done", "완료", `사례 ${f.cases}건`) : sb("wait", "대기");
+        const stc = m ? sb(m[0], m[1], s?.state === "ext" ? m[2] : s?.msg) : f.job_id ? sb("run", "진행 중", f.job_kind === "ex_parse" ? "PDF 읽기" : "뽑기") : didExtract(f) ? sb("done", "완료", `사례 ${f.cases}건`) : sb("wait", "대기");
         return html`<tr><td style="width:34px"><input type="checkbox" aria-label=${`${nameOf(f)} 고르기`} .checked=${X.sel.has(f.id)} ?disabled=${run || !canPick(f) || s?.state === "ext" || !!f.job_id}
             @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) X.sel.add(f.id); else X.sel.delete(f.id); flow.redraw(); }}></td>
           <td data-wrap style="font-size:var(--fs-s);min-width:200px;overflow-wrap:anywhere">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td>
@@ -132,10 +132,10 @@ function extractCard(): TemplateResult {
     ${logBox(X.logsX, "뽑기 로그", "뽑기 로그")}
   </div></div>`;
 }
-const parseNote = (f: ExFile) => (f.purged ? nothing : parseStuck(f) ? html`<br><span class="note" style="color:var(--bad)">글자로 바꾸기가 중간에 멈췄습니다 — ③에서 [다시 바꾸기]</span>`
-  : f.parse_status === "parsing" ? html`<br><span class="note" style="color:var(--warn)">글자로 바꾸는 중…</span>`
-  : f.parse_status === "failed" ? html`<br><span class="note" style="color:var(--bad)">글자로 바꾸기 실패 — ③에서 [다시 바꾸기]</span>`
-  : f.parse_status === "done" && f.chars < 200 ? html`<br><span class="note" style="color:var(--bad)">바꾼 글자가 너무 짧음(200자 미만)</span>` : nothing);
+const parseNote = (f: ExFile) => (f.purged ? nothing : parseStuck(f) ? html`<br><span class="note" style="color:var(--bad)">PDF 읽기가 중간에 멈췄습니다 — ③에서 [다시 읽기]</span>`
+  : f.parse_status === "parsing" ? html`<br><span class="note" style="color:var(--warn)">PDF 읽는 중…</span>`
+  : f.parse_status === "failed" ? html`<br><span class="note" style="color:var(--bad)">PDF 읽기 실패 — ③에서 [다시 읽기]</span>`
+  : f.parse_status === "done" && f.chars < 200 ? html`<br><span class="note" style="color:var(--bad)">읽은 글이 너무 짧음(200자 미만)</span>` : nothing);
 function xInfo() {
   const n = (id: string) => nameOf(X.files.find((f) => f.id === Number(id)) ?? { display_name: id, school_name: "", outcome: "" } as ExFile);
   const e = Object.entries(X.st);
@@ -235,7 +235,7 @@ async function del(x: ExRow): Promise<void> {
 // ── ③ 보관된 원본 PDF ─────────────────────────────────────────────
 function filesCard(wide: boolean): TemplateResult {
   const list = X.showHidden ? X.hidden : X.files, n = X.files.length, size = X.files.reduce((a, f) => a + (f.file_size || 0), 0);
-  // 단추마다 제 칸(요구 63 · 30). 다시 뽑기(글자로 바꾸기를 마친 파일)와 다시 바꾸기(실패한 파일)는 한 파일에 같이 뜨지 않아 한 칸을 같이 쓴다
+  // 단추마다 제 칸(요구 63 · 30). 다시 뽑기(PDF 읽기를 마친 파일)와 다시 바꾸기(실패한 파일)는 한 파일에 같이 뜨지 않아 한 칸을 같이 쓴다
   const act = wide && !X.showHidden, NO = html`<span class="note">-</span>`;
   return html`<div class="card" aria-label="보관된 원본 PDF"><div class="cb">
     <h2 style="font-size:var(--fs-l);margin:0 0 4px">③ 보관된 원본 PDF</h2>
@@ -249,11 +249,11 @@ function filesCard(wide: boolean): TemplateResult {
         <td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td><td class="note">${f.cases}건</td>
         <td class="fit">${f.purged ? html`<span class="note">원본 삭제됨</span>` : html`<button class="btn sm" aria-label=${`${nameOf(f)} 생기부 보기`} @click=${() => openPdf(f)}>보기</button>`}</td>
         ${act ? html`<td class="fit">${!f.purged && canPick(f) ? html`<button class="btn sm" aria-label=${`${nameOf(f)} 다시 뽑기`} ?disabled=${X.xPhase === "run" || !!f.job_id || !!extractOff()} @click=${() => reextract(f)}>다시 뽑기</button>`
-          : !f.purged && parseBad(f) ? html`<button class="btn sm" aria-label=${`${nameOf(f)} 글자로 다시 바꾸기`} ?disabled=${!!f.job_id || !!parseOff() || ROW.busy} @click=${() => reparse(f)}>다시 바꾸기</button>` : NO}</td>
+          : !f.purged && parseBad(f) ? html`<button class="btn sm" aria-label=${`${nameOf(f)} PDF 다시 읽기`} ?disabled=${!!f.job_id || !!parseOff() || ROW.busy} @click=${() => reparse(f)}>다시 바꾸기</button>` : NO}</td>
           <td class="fit">${f.purged ? NO : html`<button class="btn sm" aria-label=${`${nameOf(f)} 이름·학교 고치기`} @click=${() => rename(f)}>고치기</button>`}</td>` : nothing}
         ${wide ? html`<td class="fit">${f.purged ? NO : html`<button class="btn sm" aria-label=${`${nameOf(f)} ${f.status === "active" ? "숨기기" : "다시 보이기"}`} ?disabled=${ROW.busy} @click=${() => hide(f, f.status === "active")}>${f.status === "active" ? "숨기기" : "다시 보이기"}</button>`}</td>
           <td class="fit">${f.purged || f.shared ? NO : html`<button class="btn sm bad" ?disabled=${ROW.busy || !!f.job_id} aria-label=${`${nameOf(f)} 완전히 삭제`} @click=${() => purgeCase(f, nameOf(f), loadFiles, "목록 줄은 [숨긴 파일 보기]에")}>완전히 삭제</button>`}</td>` : nothing}</tr>`) : html`<tr><td colspan=${6 + (act ? 2 : 0) + (wide ? 2 : 0)} class="note">${!X.loaded ? (X.loadErr ? "파일 목록을 받지 못했습니다(위 ①의 [다시 시도])" : "불러오는 중…") : X.showHidden ? "숨긴 파일이 없습니다." : "보관 중인 파일이 없습니다."}</td></tr>`}</tbody></table></div>
-    <p class="note" style="margin:8px 0 0">[숨기기]는 원본 PDF와 바꾼 글자를 삭제하지 않고 목록에서만 뺍니다. 이 파일에서 저장한 사례는 그대로 남아 계속 쓰입니다.</p>
+    <p class="note" style="margin:8px 0 0">[숨기기]는 원본 PDF와 읽은 글을 삭제하지 않고 목록에서만 뺍니다. 이 파일에서 저장한 사례는 그대로 남아 계속 쓰입니다.</p>
   </div></div>`;
 }
 /** 원본 PDF: 서버가 10분짜리 주소를 만들면 새 창으로(창은 누르는 순간 먼저 열어 막힘을 피한다) */
@@ -268,18 +268,18 @@ async function reextract(f: ExFile): Promise<void> {
   if (didExtract(f) && !await ask("다시 뽑기", `이 파일은 이미 뽑았습니다(저장된 사례 ${f.cases}건). 다시 뽑으면 AI 요금이 한 번 더 들고, 이미 있는 사례와 겹치는 문장은 저장하지 않습니다. 다시 뽑을까요?`, "다시 뽑기")) return;
   await extractStart([f]);
 }
-const ROW = busyFlag(); // 줄 단추(삭제·숨기기·다시 보이기·글자로 다시 바꾸기): 응답·목록 다시 읽기 동안 다시 누르지 못하게(?disabled=${ROW.busy})
+const ROW = busyFlag(); // 줄 단추(삭제·숨기기·다시 보이기·PDF 다시 읽기): 응답·목록 다시 읽기 동안 다시 누르지 못하게(?disabled=${ROW.busy})
 async function reparse(f: ExFile): Promise<void> {
   try {
     const r = await ROW.run(() => flow.redraw(), async () => { const s = await api<{ job_id: string }>("admExParseStart", { ws: W, file_id: f.id }); await loadFiles(); return s; });
-    if (!r) return; toast("글자로 바꾸기를 다시 시작했습니다.", "ok");
+    if (!r) return; toast("PDF 읽기를 다시 시작했습니다.", "ok");
     const j = await waitJob(r.job_id, () => {}, "admExJobGet", W);
-    toast(j.status === "done" ? "글자로 바꾸기를 마쳤습니다." : j.error || j.message, j.status === "done" ? "ok" : "bad");
+    toast(j.status === "done" ? "PDF 읽기를 마쳤습니다." : j.error || j.message, j.status === "done" ? "ok" : "bad");
     await loadFiles();
   } catch (e) { toast(errMsg(e), "bad"); }
 }
 async function hide(f: ExFile, on: boolean): Promise<void> {
-  if (ROW.busy || (on && !await ask("파일 숨기기", `${nameOf(f)} 파일을 목록에서 숨길까요? 원본 PDF와 바꾼 글자는 삭제하지 않으며, '숨긴 파일 보기'에서 다시 보이게 할 수 있습니다. 이 파일에서 저장한 사례 ${f.cases}건은 그대로 남습니다.`, "숨기기"))) return;
+  if (ROW.busy || (on && !await ask("파일 숨기기", `${nameOf(f)} 파일을 목록에서 숨길까요? 원본 PDF와 읽은 글은 삭제하지 않으며, '숨긴 파일 보기'에서 다시 보이게 할 수 있습니다. 이 파일에서 저장한 사례 ${f.cases}건은 그대로 남습니다.`, "숨기기"))) return;
   try { await ROW.run(() => flow.redraw(), async () => { await api("admExFileArchive", { ws: W, file_id: f.id, archived: on }); await loadFiles(); }); } catch (e) { toast(errMsg(e), "bad"); }
 }
 function rename(f: ExFile): void {

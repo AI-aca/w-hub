@@ -1,7 +1,7 @@
 // 입시 › 학생 한 명 › [생기부 진단] 탭(작업공간 B, 외고·국제고)의 '생기부 PDF' 카드. 7단계 PR 7-D.
 //   원본(옛 외고 사이트 bb17e28): 생활기록부 목록의 [생기부 보기](10분 서명 주소)·[업로드] · 관리자 [AI 채점](파싱 → evaluateStudentRecord) · 파싱 원문.
-//   W-HUB: 올리기 = 입력 이상(작업공간 A 와 같은 흐름 upload.ts, 학기 고르기 없음) → 서버가 글자로 바꾸기까지.
-//     표는 작업공간 A 와 같은 꼴(recfiles.ts): 파일 이름 = 원본 보기 글 링크(열람 이상, 10분 주소 새 창) · 바꾼 글자 '보기'·[진단] = 관리 · [관리] 창 = 글자로 다시 바꾸기.
+//   W-HUB: 올리기 = 입력 이상(작업공간 A 와 같은 흐름 upload.ts, 학기 고르기 없음) → 서버가 PDF 읽기까지.
+//     표는 작업공간 A 와 같은 꼴(recfiles.ts): 파일 이름 = 원본 보기 글 링크(열람 이상, 10분 주소 새 창) · 읽은 글 '보기'·[진단] = 관리 · [관리] 창 = PDF 다시 읽기.
 //     AI 자동 채점은 서버 작업 한 단계(admDiagStart → 진행은 jobCard): AI 가 뽑은 성적·출결로 서버가 160점을 계산해 채점 이력에 새 줄로 남긴다.
 //     같은 파일을 다시 채점하면 AI 요금이 한 번 더 들어 확인 창을 거친다(서버도 redo 없이는 막음).
 //   주 단추(.btn.pri)는 머리의 [채점 저장] 하나 — 여기 단추는 모두 보통 단추.
@@ -22,7 +22,7 @@ export function foRecordCard(app: App, sid: string): TemplateResult {
   if (!d || d.student.id !== sid) return html`${nothing}`;
   if (d.job_id && D.job?.id !== d.job_id) watchJob(app, d.job_id); // 끝나지 않은 작업(창을 닫아 쉬는 중 포함)은 이어서 보여 줌
   const editor = can(app, "admission", "editor"), busy = jobBusy();
-  // 잠금 = 서버 판정(ready: 글자로 바꾸기 · 자동 채점). 옛 서버는 ai 만(지금처럼) — ailock.ts
+  // 잠금 = 서버 판정(ready: PDF 읽기 · 자동 채점). 옛 서버는 ai 만(지금처럼) — ailock.ts
   const rd = d.ready, upOff = blockOf(rd && [rd.parse], d.ai), diagOff = blockOf(rd && [rd.diag], d.ai), why = blockOf(rd && [rd.parse, rd.diag], d.ai);
   return html`${D.job ? jobCard(app) : nothing}<div class="card" style="margin-bottom:12px" aria-label="생기부 PDF"><div class="ch"><h3>생기부 PDF</h3><div class="sp"></div>
       ${editor && !D.up.open && !busy ? html`<button class="btn sm" ?disabled=${!!upOff}
@@ -54,7 +54,7 @@ function reparse(app: App, f: FileRow): Promise<void> {
   return startOnce(app, async () => {
     try {
       const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: f.id, diagnose: false });
-      toast("글자로 바꾸기를 시작했습니다.", "ok");
+      toast("PDF 읽기를 시작했습니다.", "ok");
       watchJob(app, r.job_id);
     } catch (e) { toast(errMsg(e), "bad"); }
   });

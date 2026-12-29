@@ -128,7 +128,7 @@ test("6. 합격 사례: 등록해 둔 파일(진짜 서버 · 가짜 저장소·
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  // 화면의 올리기 구역은 뺐다(원장님 12-19) — 손으로 올렸던 파일은 서버 동작으로 만든다: 자리 받기 → 가짜 저장소에 올리기 → 등록 → 글자로 바꾸기가 끝날 때까지
+  // 화면의 올리기 구역은 뺐다(원장님 12-19) — 손으로 올렸던 파일은 서버 동작으로 만든다: 자리 받기 → 가짜 저장소에 올리기 → 등록 → PDF 읽기가 끝날 때까지
   const T = await page.evaluate(() => localStorage.getItem("whub_token")), call = async (action: string, body: J): Promise<J> => {
     const j = await (await request.post(API, { headers: { origin: WEB }, data: { action, token: T, ws: "weiz", ...body } })).json() as J;
     if (j.ok === false) throw new Error(`${action}: ${String(j.error)}`);

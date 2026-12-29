@@ -67,7 +67,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
     await call(request, "userSave", { email: e, status: "approved", memberships: [m(r), { workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
     await token(request, e, n);
   }
-  // 가상가·가상나(올리기 대상) · 가상다·가상라(이미 글자로 바꾼 생기부 → 진단 대상)
+  // 가상가·가상나(올리기 대상) · 가상다·가상라(이미 읽어 둔 생기부 → 진단 대상)
   for (const [k, n, sc] of [["A", "가상가", "가상중학교"], ["B", "가상나", "나무중학교"], ["C", "가상다", "가상중학교"], ["D", "가상라", ""]]) {
     S[k] = (await call(request, "studentSave", { name: n, center_id: S.song, school_name: sc })).id;
     await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
@@ -105,7 +105,7 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
   await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "올리기·진단 기록"]); // 입력: 합격 사례(관리)는 없음, 올리기·진단 기록은 있음(항목 169)
   await expect(page.getByRole("heading", { name: "2. 올린 생기부 진단(관리)" }), "진단은 관리만").toHaveCount(0);
   await expect(page.locator(".content")).toContainText("진단은 관리 권한 선생님이 합니다.");
-  await expect(page.getByRole("heading", { name: "1. 생기부 올리기(글자로 바꾸기까지)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "1. 생기부 올리기(PDF 읽기까지)" })).toBeVisible();
   await expect(page.getByLabel("올리기 진행 로그"), "로그 줄이 없으면 로그 칸도 없음").toHaveCount(0);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`PUT ${r.request().url().split("/").pop()}`); return r.fulfill({ status: 200, body: "{}" }); });
   await page.route(API, async (r: Route) => {
@@ -113,7 +113,7 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
     const who = b.student_id === S.A ? "A" : b.student_id === S.B ? "B" : "?";
     if (b.action === "admUploadUrl") { seen.push(`url ${who} ${b.stage} ${b.diagnose}`); return r.fulfill({ json: { ok: true, path: `${b.student_id}/9_${b.stage}_x.pdf`, url: `${WEB}/__fake_store/${who}` } }); }
     if (b.action === "admRecordAdd") { seen.push(`add ${who} bulk=${b.bulk}`); return r.fulfill({ json: { ok: true, record_file_id: who === "A" ? 901 : 902, job_id: `00000000-0000-4000-8000-00000000090${who === "A" ? 1 : 2}` } }); }
-    if (b.action === "admJobGet") return r.fulfill({ json: { ok: true, job: job(b.job_id, "done", { message: "글자로 바꾸기를 마쳤습니다." }) } });
+    if (b.action === "admJobGet") return r.fulfill({ json: { ok: true, job: job(b.job_id, "done", { message: "PDF 읽기를 마쳤습니다." }) } });
     if (b.action === "admRecordCheck") {
       seen.push(`check ${b.record_file_id}`);
       return r.fulfill({ json: { ok: true, ready: true, name_ok: b.record_file_id === 901, school_ok: true, has_school: true, read_name: "가상너" } });
@@ -150,7 +150,7 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
   await expect(rows.nth(1)).toContainText("확인 필요");
   await expect(rows.nth(1)).toContainText("생기부에서 읽은 이름 가상너 / 학생 이름 가상나");
   await expect(rows.nth(2)).toContainText("건너뜀");
-  await expect(page.getByLabel("올리기 진행 로그")).toContainText("가상가 올리기·글자로 바꾸기 완료");
+  await expect(page.getByLabel("올리기 진행 로그")).toContainText("가상가 올리기·PDF 읽기 완료");
   await clean(page, "일괄 업로드 끝");
   await shot(page, "02_일괄업로드_확인필요", true);
   await rows.nth(1).getByRole("button", { name: "맞음, 그대로 사용" }).click();
@@ -281,7 +281,7 @@ test("일괄 올리기 중지 · 실패·중지된 것 다시 올리기(입력)"
       const n = 910 + adds.length;
       return r.fulfill({ json: { ok: true, record_file_id: n, job_id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}` } });
     }
-    if (b.action === "admJobGet") return r.fulfill({ json: { ok: true, job: release ? job(b.job_id, "done", { message: "글자로 바꾸기를 마쳤습니다." }) : job(b.job_id, "running", { message: "글자로 바꾸는 중" }) } });
+    if (b.action === "admJobGet") return r.fulfill({ json: { ok: true, job: release ? job(b.job_id, "done", { message: "PDF 읽기를 마쳤습니다." }) : job(b.job_id, "running", { message: "PDF 읽는 중" }) } });
     if (b.action === "admRecordCheck") return r.fulfill({ json: { ok: true, ready: true, name_ok: true, school_ok: true, has_school: true } });
     return r.continue();
   });

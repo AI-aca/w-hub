@@ -11,7 +11,7 @@ const wide = typeof matchMedia === "function" ? matchMedia("(min-width:1100px)")
 export const chipsInSide = (): boolean => L.view === "diag" && L.ws === "weiz" && !!wide?.matches && !sideFolded();
 /** 있을 때만 나오는 줄: 진단 중(끝나지 않은 작업이 있는 학생이 있을 때) · 내신 통과(상자가 '거름 더 보기'의 내신 관문을 대신할 때) · 성적 없음(그런 진단이 있을 때) */
 export const midChips = (rows: Row[]): QChip<Row>[] => [
-  ...(rows.some((r) => r.job) || L.chip === "job" ? [{ key: "job", label: "진단 중", test: (r: Row) => !!r.job, title: "진단이 돌고 있거나 이어지기를 기다리는 학생" }] : []),
+  ...(rows.some((r) => r.job) || L.chip === "job" ? [{ key: "job", label: "진단 중 · 멈춤", test: (r: Row) => !!r.job, title: "진단이 돌고 있거나, 하다가 창이 닫혀 멈춘 학생" }] : []),
   ...(chipsInSide() || L.chip === "pass" ? [{ key: "pass", label: "내신 통과", test: (r: Row) => r.last?.gate === "pass" }] : []),
   ...(rows.some((r) => r.last?.gate === "blank") || L.chip === "blank" ? [{ key: "blank", label: "성적 없음", test: (r: Row) => r.last?.gate === "blank", tone: "warn", title: "진단한 생기부에서 반영할 과목 성취도를 찾지 못한 학생" } as QChip<Row>] : []),
 ];
