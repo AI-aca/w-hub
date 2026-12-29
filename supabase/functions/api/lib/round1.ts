@@ -13,5 +13,8 @@ export const pct1 = (part: number, whole: number): number => (whole > 0 ? round1
 /** 부호를 붙인 차이('+1.2' · '−0.5'). 0.0 으로 보이는 차이는 빼기로 적지 않는다 */
 export const sign1 = (v: number | null | undefined): string =>
   (v == null || Number.isNaN(v) ? "" : (v >= 0 || round1(-v) === 0 ? "+" : "−") + fix1(Math.abs(v)));
+/** 안전선과의 차이 글. 0.0 으로 반올림되지만 딱 같지는 않으면 부호 대신 말로 적는다 — "+0.0" 옆에 판단 "근접"이 놓여 어긋나 보이지 않게(틀139). 딱 같으면 '0.0' */
+export const lineGap = (m: number | null | undefined): string =>
+  (m == null || Number.isNaN(m) ? "-" : R9(m) === 0 ? "0.0" : round1(Math.abs(m)) === 0 ? (m > 0 ? "0.1 미만 넘음" : "0.1 미만 모자람") : sign1(m));
 /** 같은 점수 같은 석차(1,1,3): 1 + 나보다 높은 점수 수. 셈 차례가 달라 끝자리만 다른 같은 점수는 같은 석차 */
 export const rankAmong = (vals: number[], v: number): number => { const x = R9(v); return 1 + vals.filter((y) => R9(y) > x).length; };
