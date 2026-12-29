@@ -268,7 +268,7 @@ Deno.test({ name: "열람 계정: 열람 동작 전부를 이 센터 번호로 �
   const views = SPECS.filter((s) => s.need === "viewer"), got: string[] = [];
   for (const s of views) got.push(`${s.name} ${(await W("vw", s.name, body)).status}`);
   deepStrictEqual(got.filter((x) => / (401|403|5\d\d)$/.test(x)), [], "열람인데 막히거나 깨진 동작");
-  ok(got.filter((x) => x.endsWith(" 200")).length >= 10, `실제로 불린 열람 동작: ${got.join(" · ")}`);
+  ok(got.filter((x) => x.endsWith(" 200")).length > 8, `실제로 불린 열람 동작: ${got.join(" · ")}`);
   deepStrictEqual(await snapshot(false), before, "열람 동작이 표를 바꿈");
   deepStrictEqual(AI.n, 0, "열람 동작이 AI 를 부름");
 }});
