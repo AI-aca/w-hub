@@ -42,7 +42,7 @@ test("실서버와 같은 모양(54명 모두 실전특강): 처음 화면은 '�
   await page.goto("/#/weiz/students");
   await expect(pick(page)).toHaveValue("all");
   await expect(pick(page).locator("option:checked")).toHaveText("모든 구분 · 54명");
-  await expect(what(page)).toContainText("전체 54명");
+  await expect(what(page)).toContainText("모든 구분 54명");
   await expect(pick(page).locator("option[value=special]")).toHaveText("실전특강 54");
   await expect(rows(page)).toHaveCount(54);
   await expect(rows(page).first()).toContainText("실전");
@@ -62,14 +62,14 @@ test("연도·구분: 처음에는 전체 연도, 올해·지난 해·연도 없
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
   await page.goto("/#/weiz/students");
-  // 처음: 전체 연도(실전 54 + 영과만 + 지난학생 + 새학생), 구분은 전체. 올해는 고를 때
+  // 처음: 모든 연도(실전 54 + 영과만 + 지난학생 + 새학생), 구분은 전체. 올해는 고를 때
   await expect(yearSel(page)).toHaveValue("all");
   await expect(yearSel(page).locator("option:checked")).toHaveText("모든 연도 · 57명");
   await expect(pick(page)).toHaveValue("all");
-  await expect(what(page)).toContainText("전체 연도 · 전체 57명");
+  await expect(what(page)).toContainText("모든 연도 · 모든 구분 57명");
   await expect(yearSel(page).locator(`option[value="${Y}"]`)).toHaveText(`${Y}년(올해) · 55명`);
   await yearSel(page).selectOption(String(Y));
-  await expect(what(page)).toContainText(`${Y}년 · 전체 55명`);
+  await expect(what(page)).toContainText(`${Y}년 · 모든 구분 55명`);
   await expect(page.locator(".cond")).not.toContainText("학년도"); // 조건 줄에는 '학년도'가 없다(한 화면 한 뜻)
   await pick(page).selectOption("special");
   await expect(what(page)).toContainText("실전특강 54명");
@@ -120,7 +120,7 @@ test("연도·구분: 처음에는 전체 연도, 올해·지난 해·연도 없
   await shot(page, "44_학생_연도없음");
   await yearSel(page).selectOption("all");
   await pick(page).selectOption("all");
-  await expect(what(page)).toContainText("전체 연도 · 전체 57명");
+  await expect(what(page)).toContainText("모든 연도 · 모든 구분 57명");
   await shot(page, "44_학생_전체연도");
   // 검색은 연도·구분과 상관없이 전체에서, 가장 최근 해를 'N년'으로 함께 표시
   await yearSel(page).selectOption(String(Y));
@@ -161,7 +161,7 @@ test("고른 구분은 다시 열어도 기억(전체·구분 없음 포함), �
   await loginAs(page, "vw@test.kr");
   await page.goto("/#/weiz/students");
   await expect(pick(page)).toHaveValue("all"); // 기억한 구분이 없으면 전체
-  await expect(what(page)).toContainText("전체 연도 · 전체 57명");
+  await expect(what(page)).toContainText("모든 연도 · 모든 구분 57명");
   await yearSel(page).selectOption(String(Y));
   await pick(page).selectOption("manage");
   await expect(what(page)).toContainText("입시 관리 2명");
@@ -171,7 +171,7 @@ test("고른 구분은 다시 열어도 기억(전체·구분 없음 포함), �
   await expect(what(page)).toContainText("실전특강 54명");
   // '전체'도 기억한다(총괄 결정 12-23). 새로 고침은 주소 조건 그대로(화면_기준 3-0)
   await pick(page).selectOption("all");
-  await expect(what(page)).toContainText("전체 연도 · 전체 57명"); // 연도는 기억하지 않는다(새로 열면 전체 연도)
+  await expect(what(page)).toContainText("모든 연도 · 모든 구분 57명"); // 연도는 기억하지 않는다(새로 열면 전체 연도)
   await page.reload();
   await expect(pick(page)).toHaveValue("all");
   await page.goto("about:blank"); await page.goto("/#/weiz/students"); // 조건 없는 주소로 새로 열기

@@ -64,8 +64,8 @@ test("학생 목록: 최근 연도는 검색 중에만, 상태는 [명단에서 
   const Y = expect.stringMatching(/^\d{4}년$/);
   await press("최근 연도"); expect(await col(t, "최근 연도")).toEqual([Y, Y, "-"]);
   await press("최근 연도"); expect(await col(t, "최근 연도")).toEqual(["-", Y, Y]);
-  await press("상태"); expect(await col(t, "상태")).toEqual(["명단에서 뺌", "재원", "재원"]);
-  await press("상태"); expect(await col(t, "상태")).toEqual(["재원", "재원", "명단에서 뺌"]);
+  await press("상태"); expect(await col(t, "상태")).toEqual(["명단에 있음", "명단에 있음", "명단에서 뺌"]);
+  await press("상태"); expect(await col(t, "상태")).toEqual(["명단에서 뺌", "명단에 있음", "명단에 있음"]);
   expect((await col(t, "이름"))[2]).toBe("가상칸둘");
   await search.fill("");
   await expect(t.locator("thead")).not.toContainText("최근 연도");

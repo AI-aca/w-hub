@@ -78,7 +78,7 @@ export function countPicks(rows: TrackRow[], withArchived = false): Record<Pick,
   return c;
 }
 
-export const pickLabel = (p: Pick): string => (p === "all" ? "전체" : p === "none" ? "구분 없음" : TRACK_KO[p]);
+export const pickLabel = (p: Pick): string => (p === "all" ? "모든 구분" : p === "none" ? "구분 없음" : TRACK_KO[p]);
 
 export function pickSelect(p: Pick, counts: Record<Pick, number>, onPick: (p: Pick) => void): TemplateResult {
   return html`<select class="sel" aria-label="구분" title="구분" .value=${p} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value as Pick)}>
@@ -233,7 +233,7 @@ export function yearsCard(years: Record<string, Track[]>): TemplateResult {
 export type YearPick = string;
 /** 올해 = 한국 시간 1월 기준(57번 5절 4) */
 export const thisYear = (): string => String(kstYear()); // 한국 연도(shared/core/kst)
-export const yearLabel = (y: YearPick): string => (y === "all" ? "전체 연도" : y === "none" ? "연도 없음" : `${y}년`);
+export const yearLabel = (y: YearPick): string => (y === "all" ? "모든 연도" : y === "none" ? "연도 없음" : `${y}년`);
 export const inYear = (r: TrackRow, y: YearPick): boolean => {
   const ks = Object.keys(r.years ?? {});
   return y === "all" ? true : y === "none" ? ks.length === 0 : ks.includes(y);

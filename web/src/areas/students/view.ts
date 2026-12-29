@@ -80,8 +80,8 @@ export function studentsView(app: App): View {
   const pc = countPicks(inYearRows(S.rows.filter(byCenter)), S.archived);
   const emptyMsg = !S.rows.length ? (can(app, "students", "editor") ? "명단에 학생이 없습니다. 오른쪽 위 [+ 학생 등록]으로 넣으세요." : "명단에 학생이 없습니다. 학생은 입력 권한이 있는 선생님이 넣습니다.")
     : S.tracked && pick !== "all" && pc.all > 0
-    ? `'${yearLabel(S.year)}' 명단에 '${pickLabel(pick)}' 학생이 없습니다. 위 구분을 ${josa(`'${pc.all === pc.none ? "구분 없음" : "전체"}'`, "으로")} 바꾸면 ${pc.all}명이 보입니다.`
-    : S.tracked && pick === "naesin" ? "이 연도에 내신 성적이 있는 학생이 없습니다. 다른 연도를 고르거나 검색하세요." : "이 연도에는 학생이 없습니다. 다른 연도·'전체'를 고르거나 검색하세요.";
+    ? `'${yearLabel(S.year)}' 명단에 '${pickLabel(pick)}' 학생이 없습니다. 위 구분을 ${josa(`'${pc.all === pc.none ? "구분 없음" : "모든 구분"}'`, "으로")} 바꾸면 ${pc.all}명이 보입니다.`
+    : S.tracked && pick === "naesin" ? "이 연도에 내신 성적이 있는 학생이 없습니다. 다른 연도를 고르거나 검색하세요." : "이 연도에는 학생이 없습니다. 다른 연도나 '모든 연도'를 고르거나 검색하세요.";
   // 명단을 받기 전에는 수를 그리지 않는다(전에는 '년 학생 0명'·'2026년(올해) 0'이 불러오는 동안 보였다 — 누름 점검 중간 결과, #161)
   const grp = !S.loaded ? (S.err ? "학생 명단을 받지 못했습니다" : "학생 …") : searching ? `검색 결과 ${list.length}명 (연도·구분과 상관없이)` : !S.tracked ? `${yearLabel(S.year)} 학생 ${list.length}명` : `${yearLabel(S.year)} · ${pickLabel(pick)} ${list.length}명`;
   const redraw = () => { markQ("students", qOf()); app.redraw(); };
@@ -161,7 +161,7 @@ function moreLine(app: App, pick: Pick, pc: Record<Pick, number>): TemplateResul
   const ks: Pick[] = [...TRACKS_SHOWN.filter((t) => t !== pick && pc[t] > 0), ...(pc.none > 0 && pick !== "none" ? ["none" as Pick] : [])];
   return html`<div class="qchips stu-more" style="margin-top:var(--sp-3)" role="group" aria-label="다른 구분" data-testid="stu-more"><span class="qc-note">다른 구분에 ${rest}명이 더 있습니다</span>
     ${ks.map((k) => html`<button type="button" class="qc" @click=${() => go(k)}>${pickLabel(k)}<b>${pc[k]}</b></button>`)}
-    <button type="button" class="qc" @click=${() => go("all")}>전체<b>${pc.all}</b></button></div>`;
+    <button type="button" class="qc" @click=${() => go("all")}>모든 구분<b>${pc.all}</b></button></div>`;
 }
 
 function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond: TemplateResult, what: string, empty: string, more: TemplateResult | typeof nothing = nothing): TemplateResult {
@@ -176,7 +176,7 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
     { key: "entry", label: "중1 입학", w: wEntry, value: (r) => r.entry_year, num: true },
     ...(S.tracked ? [{ key: "tracks", label: "구분", value: (r: Row) => (r.tracks ?? []).join(","), cell: (r: Row) => html`${trackChips(r, true)}` } as Col<Row>] : []),
     ...(searching ? [{ key: "last", label: "최근 연도", w: 8, value: (r: Row) => lastYear(r) || null, cell: (r: Row) => (lastYear(r) ? nw(`${lastYear(r)}년`) : "-") } as Col<Row>] : []),
-    ...(S.archived ? [{ key: "status", label: "상태", w: 9, value: (r: Row) => (r.status === "archived" ? "명단에서 뺌" : "재원"), cell: (r: Row) => (r.status === "archived" ? html`<span class="chip">명단에서 뺌</span>` : "재원") } as Col<Row>] : []),
+    ...(S.archived ? [{ key: "status", label: "상태", w: 9, value: (r: Row) => (r.status === "archived" ? "명단에서 뺌" : "명단에 있음"), cell: (r: Row) => (r.status === "archived" ? html`<span class="chip">명단에서 뺌</span>` : "재원") } as Col<Row>] : []),
     { key: "upd", label: "마지막 수정", w: wUpd, value: (r) => r.updated_at, cell: (r) => nw(ymd(r.updated_at)) },
   ];
   return html`${head({ title: "학생", chips: html`<span class="chip info" data-testid="stu-what">${what}</span>`, cond,
