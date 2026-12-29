@@ -119,7 +119,7 @@ test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
     const past = page.locator("table.tt tr.past .sj").first();
     expect(await past.evaluate((e) => getComputedStyle(e).color)).toBe(await page.locator("table.tt tr.past td").first().evaluate((e) => getComputedStyle(e).color));
   }
-  await at(page, `${T}/math`, "진도·안내장"); await shot(page, "05_진도_수학");
+  await at(page, `${T}/math`, "진도·계획"); await shot(page, "05_진도_수학");
   await at(page, `${T}/input`, "주간 기록"); await shot(page, "07_성적_입력"); // 옛 성적 입력 주소 = 주간 기록
   await at(page, `${T}/dash`, "평가");
   await expect(page.locator(".kpis .kpi")).toHaveCount(5);

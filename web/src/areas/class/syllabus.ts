@@ -115,7 +115,7 @@ export function syllabusMain(app: App): TemplateResult {
     ${sel("상태", YF.st, [["all", "모든 상태"], ["wip", "덜 쓴 과목만"]], (v) => { YF.st = v as typeof YF.st; })}
     <span class="note" style="margin-left:auto">${Y.data ? `네 칸을 다 쓴 과목 ${Y.data.subjects.filter(done).length} / ${Y.data.subjects.length}` : ""}</span>`);
   const hd = head({ cond: classCond(app, { summary: [YF.cat || "모든 과목", YF.st === "wip" ? "덜 쓴 과목만" : ""].filter(Boolean).join(" · "), lead: planTabs(app, "syllabus"), body }),
-    title: "진도·안내장", save: saveView(app, "plan", !!Y.data?.subjects.some((s) => s.can)) });
+    title: "진도·계획", save: saveView(app, "plan", !!Y.data?.subjects.some((s) => s.can)) });
   const wait = ready(app, hd);
   if (wait) return wait;
   const d = Y.data!;
@@ -162,7 +162,7 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
     ${pick}
     ${L.view === "sends" && Y.data && S.roster ? html`<span class="note" style="margin-left:auto">${`보낸 학생 ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls) && Y.data!.sends.some((x) => x.student_id === r.student_id && x.sent_on)).length} / ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls)).length}명`}</span>` : nothing}`);
   const hd = head({ cond: classCond(app, { summary: L.cls ? className(L.cls) : "모든 반", lead: planTabs(app, L.view, L.cls), body }),
-    title: "진도·안내장", save: saveView(app, "plan", L.view === "sends" && can(app, "class", "editor")),
+    title: "진도·계획", save: saveView(app, "plan", L.view === "sends" && can(app, "class", "editor")),
     // 인쇄 · PDF(옛 'PDF 저장' · '3개 반 공용 PDF' · 학생별 PDF): 브라우저 인쇄 창 — 대상에서 'PDF로 저장'
     primary: L.view === "letter" && Y.data && S.term ? html`<button class="btn pri" @click=${() => void printLetters(app, [kids.find((r) => r.student_id === L.to) ?? null])}>인쇄·PDF</button>` : undefined,
     actions: L.view === "letter" && Y.data && S.term && kids.length ? html`<button class="btn" @click=${() => void printLetters(app, kids)}>${L.cls ? "반 전체" : "모든 학생"} 인쇄 (${kids.length}명)</button>` : undefined });
