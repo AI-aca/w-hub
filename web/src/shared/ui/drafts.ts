@@ -32,6 +32,8 @@ export interface Drafts {
   drop(key: string, sent?: string): void;
   /** 다른 칸(새 줄)에 쓰던 글을 이 칸으로 이어받는다. el = 커서가 옮겨 간 칸(없으면 곧바로 sending 을 불러야 지켜진다) */
   hold(key: string, value: string, el?: Field): void;
+  /** 이 칸의 저장된 값을 내가 바꿈(붙여넣기): 치던 글의 '고치기 전 값'을 다음에 그릴 때의 값으로 — 아니면 내 붙여넣기를 다른 분이 바꾼 것으로 알린다(틀130) */
+  mine(key: string): void;
   /** 칸 열쇠가 바뀜(새 시험이 번호를 받음): 쓰던 글 · 보내는 중 표시를 새 열쇠로 옮긴다. 없으면 아무 일도 하지 않는다 */
   move(from: string, to: string): void;
 }
@@ -74,6 +76,7 @@ export function drafts(): Drafts {
     saved(key, sent) { settle(key); if (m.get(key) === sent) forget(key); renew(key); },
     drop(key, sent) { settle(key); if (sent === undefined || m.get(key)?.trim() === sent.trim()) { forget(key); renew(key); } },
     hold(key, value, el) { m.set(key, value); if (el) els.set(key, el); },
+    mine: renew,
     move(from, to) { if (from !== to) for (const x of [m, els, base, drawn, pending] as Map<string, unknown>[]) if (x.has(from)) { x.set(to, x.get(from)); x.delete(from); } },
   };
 }
