@@ -24,7 +24,11 @@ const EX = {
   mathGrades: ["2-1 수학 A", "2-2 수학 A", "3-1 수학 A"], sciGrades: ["2-1 과학 A", "2-2 과학 A", "3-1 과학 A"], gradeDropsExtracted: { korEng: ["2-1 국어 B"] },
   mathResearchExtracted: [Q[0]], sciResearchExtracted: [Q[1]], groupProjectsExtracted: [Q[2]], mathSeteukExtracted: { "2-1": { deepArr: ["가상문장 깊은 탐구"], basicArr: [], negativeArr: [] } },
 };
-const ADV = { summary: "가상 요약입니다.", itemAdvice: [{ no: 9, title: "수/과학 독서활동", advice: "가상 도서 조언입니다.", examples: [] }], roadmap: [{ what: "가상 독서 기록 남기기", term: "2-2", how: "가상 방법입니다.", why: "" }], finalChecks: ["가상 점검입니다."] };
+/** 옮겨 온 채점의 종합 평가 글(가상) — 항목 점수가 실제로 적히던 꼴들을 섞었다. 권한이 없으면 점수만 빠지고 글은 찌꺼기 없이 읽혀야 한다 */
+const SCI_REPORT = ["# 가상 학생 종합 평가", "가상 총평입니다. (+3점)", "**🔥 종합 생기부 평가 점수**: 1 점 / 400점 만점", "", "**학업역량 (210점 만점)**: 1 점", "- **수학 성취도**: 25점 / 40점 — 2-1 성적이 낮습니다.",
+  "- 세특 우수성 (깊은 탐구: +3점, 아쉬운 내용: -2점) / 5점", "- 소계: 3점", "", "**진로적합성 (75점 만점)**: 1 점", "- 과학 탐구 활동: 10점 / 15점", "- 40점 만점에 25점", "", "**인성 (115점 만점)**: 1 점",
+  "- 미인정 지각 (−10점 × 2회)", "- 봉사 활동 [+3점] 이 꾸준합니다.", "- 국어 B로 10점을 잃었습니다."].join("\n");
+const ADV = { summary: "가상 요약입니다.", itemAdvice: [{ no: 9, title: "수/과학 독서활동", advice: "가상 도서 조언입니다. 독서 2권을 더하면 (최대 +4점) 채울 수 있습니다.", examples: [] }], roadmap: [{ what: "가상 독서 기록 남기기", term: "2-2", how: "가상 방법입니다. (독서: +2점, 탐구: +2점)", why: "수/과학 독서활동 25/40점, 남은 점수 4점으로 가장 먼저 채울 항목입니다." }], finalChecks: ["가상 점검입니다."] };
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -67,7 +71,7 @@ test("준비: 두 계정(관리 · 열람) · 가상 진단 셋(새 진단 2-1�
     const adv = { ...ADV, exampleShortage: [{ category: "clubs", label: "가상 분류", have: 1, need: 3 }] };
     const [d] = await db`insert into admission.diagnoses (student_id, engine, stage, total, gate_status, extracted_json, scores_json, advice_json, report_md)
       values (${sid}, ${engine}, ${rec ? "B" : "ALL"}, ${sc.currentTotal}, ${gate.status}, ${db.json(ex)}, ${db.json((rec ? { ...sc, gate } : {}) as never)}, ${rec ? db.json(adv) : null},
-        ${"학업역량은 가상 총평입니다. (+3점) [종합 총평] 가상 결론입니다."}) returning id::int as id`;
+        ${rec ? "학업역량은 가상 총평입니다. (+3점) 수학에서 15점을 잃었습니다. 수학 성취도(25/40점)를 먼저 챙기세요. [종합 총평] 가상 결론입니다." : SCI_REPORT}) returning id::int as id`;
     S[k] = { sid, did: d.id, name };
   }
 });
@@ -173,6 +177,9 @@ for (const k of ["rec", "sci", "no"]) {
         await expect(box.locator(".bs-card").filter({ hasText: "기재 내용 없음" }).first()).toBeAttached();
         await expect(box.locator(".bs-card .chip, .bs-range, .bs-desc, .bs-rem")).toHaveCount(0);
         for (const t of ["소계", "-10점", "+3점", "탐색 범위", "사례 부족"]) await expect(box, `${at}에 '${t}'`).not.toContainText(t);
+        const rest = (await box.getByLabel("종합 평가", { exact: true }).innerText()).split("\n").filter((l) => !/^\s*(학업역량|진로적합성|인성|🔥 종합 생기부 평가 점수)/.test(l)).join("\n");
+        expect(rest, "영역 세 줄 · 총점 말고는 점수 글자가 없음").not.toMatch(/\d\s*점/);
+        for (const t of ["세특 우수성 (깊은 탐구, 아쉬운 내용)", "미인정 지각", "국어 B로 점수를 잃었습니다."]) expect(rest, "글은 남음").toContain(t);
         await shot(p2, `열람_옮겨온채점_점수근거_${at === "큰 창" ? "창" : "화면"}_종합평가`);
         await box.locator(".bs-card").filter({ hasText: "10. 수학 세특" }).scrollIntoViewIfNeeded();
         await shot(p2, `열람_옮겨온채점_점수근거_${at === "큰 창" ? "창" : "화면"}_카드`);
@@ -185,6 +192,12 @@ for (const k of ["rec", "sci", "no"]) {
       await p2.getByRole("dialog").getByRole("tab", { name: "선생님용" }).click();
       await expect(p2.getByRole("dialog").locator(".dg-warn").first()).toContainText("선생님용 보기");
       await shot(p2, `열람_${ko}_결과표창`);
+      if (k === "rec") for (const [name, t] of [["총평", "수학에서 점수를 잃었습니다."], ["실행계획", "가장 먼저 채울 항목입니다."]]) {
+        const at = p2.getByRole("dialog").locator(".dg").getByText(t).last();
+        await at.scrollIntoViewIfNeeded(); await expect(at).toBeVisible();
+        await expect(at, name).not.toContainText(/25\/40점|남은 점수 4점|15점/);
+        await shot(p2, `열람_선생님용결과표_${name}`);
+      }
     }
     // 주소로 직접: 점수 근거(화면 · 큰 창)는 안내만, 관리자용(화면 · 큰 창)은 선생님용으로
     if (!sci) for (const to of [`${home}/basis/${did}`, `${home}?v=b.${sid}.${did}`]) {
