@@ -9,6 +9,7 @@ import * as O0 from "./wadmission/report_original.js";
 import { makeExtract, rng } from "./wadmission/gen.ts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage, type Stage } from "../../supabase/functions/api/lib/admission_score.ts";
 import { adviceOf, advicePrep, type Scores } from "../../supabase/functions/api/lib/admission_advice.ts";
+import { noPoints } from "../../supabase/functions/api/lib/admission_pub.ts";
 import { exList, type Mode, MODES, pub, reportOf, xClean } from "../../supabase/functions/api/lib/admission_report.ts";
 import "./admission_cutover_compare_test.ts"; // 6-13 전환 준비: 옛·새 진단지 나란히 대조(CI 가 이 파일을 부르므로 함께 돈다)
 // deno-lint-ignore no-explicit-any
@@ -70,7 +71,7 @@ Deno.test(`진단지 값이 원본 화면 HTML 과 맞는다(가상 진단 ${CAS
     const d = makeDiag(r);
     for (const mode of MODES) {
       const h: string = await O.viewResultHtml({ student_id: "x", stage: d.stage, scores_json: d.scores, advice_json: d.advice }, { name: "가상학생", school: "가상중학교", center_name: "송도" }, mode);
-      const rep = reportOf(d.scores, d.advice, mode);
+      const rep = reportOf(d.scores, d.advice, mode, { admin: true }); // 관리 계정 = 원본 거르기 그대로
       // 글자는 원본 esc 로 바꿔 찾는다. pre·post = 둘레 태그(그대로)
       const has = (t: string, what: string, pre = "", post = "") => ok(h.includes(pre + esc(t) + post), `${mode} ${what}: ${JSON.stringify(t)}`);
       if (rep.gate?.sum) has(rep.gate.sum, "관문 요약");
@@ -106,6 +107,10 @@ Deno.test(`진단지 값이 원본 화면 HTML 과 맞는다(가상 진단 ${CAS
           ok(h.includes(`data-no="${i.no}"`) && (i.xp === h.includes(`xp" data-no="${i.no}"`)), "합격자 근거 창 연결 항목");
         }
       }
+      // 그 밖의 계정: 같은 모양에서 '숫자+점'만 빠진다
+      const low = reportOf(d.scores, d.advice, mode), raw = JSON.stringify(low);
+      ok(!/\d\s*점/.test(raw), raw.match(/.{0,40}\d\s*점.{0,20}/)?.[0]);
+      eq([low.scores, low.items, low.advice?.items.length, low.roadmap.kind], [rep.scores, rep.items, rep.advice?.items.length, rep.roadmap.kind], "점수 칸 · 상자 수는 그대로");
       n++;
     }
   }
@@ -115,4 +120,16 @@ Deno.test(`진단지 값이 원본 화면 HTML 과 맞는다(가상 진단 ${CAS
 Deno.test("AI 문장 거르기(pub): 보기마다 원본 규칙", () => {
   const t = "가상 활동 (최대 +3점) 하기 (연결 항목 4·5번)";
   eq(([...MODES, "admin"] as const).map((m) => pub(t, m)), ["가상 활동 하기", "가상 활동 하기 (연결 항목 4·5번)", t]);
+});
+
+// 원장님 12-29: 항목 점수 · 배점은 입시 관리 권한만 — 저장된 글에서 '숫자 + 점'을 모두 지우고 찌꺼기 없이 읽히는지
+Deno.test("점수 글자 지우기(noPoints): 실제 글의 꼴마다 · 점수가 없는 줄은 글자 그대로", () => {
+  for (const [t, want] of [
+    ["출결 (성실성: +3점, 태도: -2점) / 5점", "출결 (성실성, 태도)"], ["수학 성취도: 25점 / 40점", "수학 성취도"], ["- **독서활동**: 3점", "- **독서활동**"],
+    ["가상 앞\n소계: 3점\n가상 뒤", "가상 앞\n가상 뒤"], ["수학 40점 만점에 25점, 보완 필요", "수학, 보완 필요"], ["수학 B등급 -15점", "수학 B등급"], ["미인정 지각 (−10점 × 2회)", "미인정 지각"],
+    ["동아리 [+3점]", "동아리"], ["배점 40점, 남은 점수 4점", ""], ["수학에서 15점을 잃었습니다.", "수학에서 점수를 잃었습니다."], ["현재 점수는 25점이며, 보완이 필요합니다.", "보완이 필요합니다."],
+    ["(15점 감점)", "(감점)"], ["수학 (25/40점) 보완", "수학 보완"], ["**수학: 25점**", "**수학**"], ["* **세특 (상: +2점, 하: -1점)**: 12점 / 15점", "* **세특 (상, 하)**"],
+    ["1. 수학 성취도 : -15점 (2-1 수학 B)", "1. 수학 성취도 (2-1 수학 B)"], ["| 수학 | 25점 | 좋음 |", "| 수학 | - | 좋음 |"], ["소계: 3", ""], ["수학 **25**점", "수학"],
+  ]) eq(noPoints(t), want, t);
+  for (const t of ["- 항목 3 점검하기", "[2-1학기] 가상 탐구", "  들여 쓴  글 :", "독서 5권 (3월 5일)", "", "2. 점검 사항"]) eq(noPoints(t), t, "그대로");
 });

@@ -5,6 +5,7 @@
 // 합격자 근거 창의 사례(원본 listExemplars — 강사에게도 열림) = 열람 이상. 조언 다시 만들기(원본 D) = 관리.
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
+import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail } from "../../lib/util.ts";
 import { missingTermsOf, type Stage } from "../../lib/admission_score.ts";
 import { ITEM_CATS } from "../../lib/admission_plan.ts";
@@ -43,7 +44,7 @@ export default [
         diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json, owner_ask: await ownerAsk(tx, d.record_file_id),
           // 성적이 빠진 학기(만점으로 셈한 학기)는 학부모용에도 알린다(원장님 12-28 — 옛 과학고 원본 보고서 머리의 누락 경고)
           no_terms: missingTermsOf(d.extracted_json, d.stage as Stage) },
-        report: reportOf(d.scores_json, d.advice_json, mode, { overall: d.report_md }),
+        report: reportOf(d.scores_json, d.advice_json, mode, { overall: d.report_md, admin: ROLE_RANK[access!.role] >= ROLE_RANK.admin }),
       };
     },
   }),
