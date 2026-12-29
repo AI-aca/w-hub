@@ -7,7 +7,8 @@ import type { Tx } from "./db.ts";
 import { pointsOf, RULES_DEF } from "./weekly_eval.ts";
 import type { Me } from "./auth.ts";
 import { type AreaAccess, ROLE_RANK } from "./perm.ts";
-import { STATUS_KO } from "./class_log.ts";
+import { classNameOf, STATUS_KO } from "./class_log.ts";
+import { josa } from "./josa.ts";
 import { EV } from "./class_words.ts";
 import { GROUPS } from "./weekly_admit.ts";
 import { fail } from "./util.ts";
@@ -90,10 +91,21 @@ export function mustOwn(ok: boolean): void {
 }
 /** 이 학생을 고칠 수 있는가: 맡은 반 학생 + 아직 반이 없는(미배정) 학생 — 미배정은 남의 반 학생이 아니다(자기가 넣은 학생을 자기 반에 넣고, 잘못 넣었으면 스스로 뺄 수 있게) */
 export const ownKid = (sc: TeacherScope, now: number | null): boolean => now == null || sc.classes.has(now);
-/** 학생을 이 반으로 넣을 수 있는가: 맡은 반으로만. 미배정 학생을 맡지 않은 반에 넣으려 하면 까닭이 다르므로 글 · 코드가 따로(화면이 서버 글을 그대로 보인다) */
-export function mustOwnTo(sc: TeacherScope, now: number | null, to: number | null): void {
-  if (now == null && to != null && !sc.classes.has(to)) fail("맡지 않은 반에는 학생을 넣을 수 없습니다. 그 반 담당 선생님이나 실전특강 관리 선생님께 요청하세요.", 403, "not_my_class");
-  mustOwn(to == null ? now == null : sc.classes.has(to));
+/** 반을 옮길 때의 ownKid: 다른 선생님 반의 학생이면 막고, 지금 어느 반이라 안 되는지 · 누구에게 부탁할지 알린다(총괄 결정 12-29) */
+export async function mustOwnMove(tx: Tx, sc: TeacherScope, now: number | null): Promise<void> {
+  if (ownKid(sc, now)) return;
+  const c = await classNameOf(tx, now);
+  fail(`${josa(c, "은")} 선생님이 맡은 반이 아니어서 이 학생을 옮길 수 없습니다. ${c} 담당 선생님이나 실전특강 관리 선생님께 요청하세요.`, 403, "not_mine");
+}
+/** 고칠 수 있는 학생을 이 반으로 넣을 수 있는가: 어느 반이든 된다 — 맡지 않은 반이면 화면이 넣기 전에 알리고 묻는다(원장님 결정 12-29, 맡은 반은 ownClasses).
+ *  맡은 반 학생을 미배정으로 비우는 것만 막는다(전과 같음) */
+export function mustOwnTo(now: number | null, to: number | null): void {
+  mustOwn(to != null || now == null);
+}
+/** 화면이 '맡지 않은 반입니다'를 물을 때 보는 맡은 반 번호(그 과정의 모든 학기 — 반편성 저장과 같은 범위). null = 묻지 않음(원장 · 관리 · 맡은 칸이 없는 계정) */
+export async function ownClasses(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, cid: number): Promise<number[] | null> {
+  const sc = await teacherScope(tx, ws, me, acc, { course_id: cid });
+  return sc ? [...sc.classes] : null;
 }
 
 // ---- 한국어 이름(바뀐 내역 조회가 그대로 보여 준다) ----------------------------------------------------------------
