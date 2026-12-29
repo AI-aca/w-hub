@@ -21,7 +21,7 @@ const exam = () => `c=1&y=${S.year}&s=${encodeURIComponent("수학")}&l=${encode
 test("준비: 가상 학생 · 모의고사 · 내신 문항 · 일일보고 · 온라인 진단", async ({ request }) => {
   test.setTimeout(240_000);
   const b = await seedBase(request);
-  await seedNormal(request, b.owner, b.me);
+  S.term = (await seedNormal(request, b.owner, b.me)).term;
   S.year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
   S.exam = (await apiCall(request, "mockList", {}, b.owner, A)).rows.find((x: J) => x.title === "가상 모의고사").id;
   for (const n of [1, 2, 3]) await apiCall(request, "dailyEntrySave", { day: DAY, values: { type: "new", course: "regular", student_name: `가상학생0${n}`, amount: 300000 } }, b.owner, B);
@@ -98,7 +98,7 @@ async function look(page: Page, name: string): Promise<void> {
 }
 const paperBtn = (page: Page) => page.getByRole("button", { name: "보기·인쇄" }).first().click();
 
-test("학생 리포트", async ({ page }) => { await kind(page, "학생리포트", `/#/${A}/class/report`, (p) => p.locator(".rp-list button.pv-open").first().click()); });
+test("학생 리포트", async ({ page }) => { await kind(page, "학생리포트", `/#/${A}/class/${S.term}/report`, (p) => p.locator(".rp-list button.pv-open").first().click()); });
 test("모의고사 성적표", async ({ page }) => { await kind(page, "모의고사성적표", `/#/${A}/mock/${S.exam}/report`, (p) => p.locator(".mk-rp-list button.pv-open").first().click()); });
 test("문항 리포트", async ({ page }) => { await kind(page, "문항리포트", `/#/${A}/naesin/qreport?${exam()}`, paperBtn); });
 test("출제 통계", async ({ page }) => { await kind(page, "출제통계", `/#/${A}/naesin/qstats?${exam()}`, paperBtn); });

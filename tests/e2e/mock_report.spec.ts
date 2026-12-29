@@ -658,7 +658,8 @@ test("로고 크기 상한: 아주 넓은 것(40:1)·아주 높은 것(1:40)·�
   const head = async () => page.evaluate(() => {
     const p = document.querySelector("dialog.pv .mrp")!.getBoundingClientRect(), t = document.querySelector("dialog.pv .mrp .hd .tt")!.getBoundingClientRect();
     const i = document.querySelector("dialog.pv .mrp .hd img, dialog.pv .mrp .hd .wmark")!.getBoundingClientRect();
-    return { iw: Math.round(i.width), ih: Math.round(i.height), title_in: t.right <= p.right + 0.5 && t.left >= p.left - 0.5 && t.width > 100 };
+    const z = Number(document.querySelector<HTMLElement>("dialog.pv .pv-pages")!.style.getPropertyValue("zoom")) || 1; // 보기 창은 종이를 키워 보인다 — 상한은 종이(A4) 크기로 잰다
+    return { iw: Math.round(i.width / z), ih: Math.round(i.height / z), title_in: t.right <= p.right + 0.5 && t.left >= p.left - 0.5 && t.width > 100 };
   });
   for (const [name, w, h] of [["넓은", 2000, 50], ["높은", 40, 1600], ["없음", 0, 0]] as const) {
     if (w) await call(request, S.owner, "brandSave", { slot: "doc", data: fakeLogo(w, h) });
