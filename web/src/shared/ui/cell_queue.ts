@@ -40,10 +40,18 @@ export interface CellQueue<Q extends Held> {
   get(key: string): Q | undefined;
   /** 이 칸의 가장 새 값(보내는 중·기다리는 중·보관 중). 새로 고친 값의 before 를 이어받는 데 쓴다 */
   current(key: string): Q | undefined;
+  /** 친 값을 보내지 않아도 되는가(칸 저장이 모두 이것 하나로 정한다 — 틀129). 보내는 중인 값이 있으면 화면 자료가 아니라 그 값과 견준다:
+   *  화면 자료는 답이 와야 바뀌므로, 2 → 4 를 보내는 사이 2 로 되돌려 친 것을 '바뀐 것 없음'으로 보면 되돌린 값이 말없이 사라지고 4 가 남는다.
+   *  shown = 화면 자료의 값과 같은가 · eq = 보내는 중인 글과 같은 값인가 · d = 쓰던 글 보관(보낼 것도 보내는 중인 것도 없으면 지운다) · wait = 아직 줄에 서지 못한 글(새 시험을 만드는 중) */
+  skip(key: string, shown: boolean, eq: (raw: string) => boolean, d: { drop(key: string): void }, wait?: string): boolean;
   /** 지금 로그인·작업공간(보관 칸에 묶을 값) */
   stamp(): { tok: string; ws: string };
   /** 한 칸 보내기(같은 칸은 차례로) */
   send(q: Q): Promise<Sent>;
+  /** 붙여넣기처럼 여러 칸을 한 번에 넣는 저장(fn)이 도는 동안 친 칸을 세워 두었다가, 끝난 뒤에 보낸다(틀130). 같이 보내면 친 칸이 먼저 들어가
+   *  서버가 붙여넣기 전체를 '다른 분이 바꾼 칸'으로 거절하거나, 붙여넣은 값을 다른 분의 값으로 본다. fn 이 되면 세워 둔 칸의 '고치기 전 값'은 방금 넣은 값이다:
+   *  mine = 넣은 칸이면 저장된 값, 넣지 않은 칸이면 undefined(그 칸은 칠 때 본 값 그대로 — 정말 다른 분이 바꿨으면 묻는다). fn 이 안 되면 모두 칠 때 본 값 그대로 */
+  hold<T>(fn: () => Promise<T>, mine: (key: string, r: T) => unknown): Promise<T>;
   /** 사람이 누른 [다시 보내기]: 멈춘 칸까지 모두 차례로 다시 보냄(연결이 아직 안 되면 거기서 멈춤) */
   retryNow(): Promise<void>;
   /** 5초마다 다시 보내기를 켬(이미 켜져 있으면 그대로). 멈춘 칸은 저절로 보내지 않는다 */
@@ -70,6 +78,8 @@ export function cellQueue<Q extends Held>(o: {
   const unsay = (key: string) => { const t = stuckSaid.get(key); stuckSaid.delete(key); if (t) bandSaid(t); heldDone(); };
   const latest = new Map<string, Q>(); // 칸마다 가장 새로 넣은 값(보내는 중·기다리는 중 포함)
   const lines = new Map<string, Promise<unknown>>(); // 칸마다 저장 줄
+  let gate: Promise<void> | null = null; // 여러 칸 저장이 도는 중(hold)
+  const late = new Set<Q>(); // 그동안 친 칸
   let stop: null | (() => void) = null, last: Sent | null = null;
   addEventListener("beforeunload", (e) => { if (!leavingPage() && (m.size || latest.size || o.busy?.())) { e.preventDefault(); e.returnValue = ""; } });
   const empty = (): number => {
@@ -96,6 +106,7 @@ export function cellQueue<Q extends Held>(o: {
   token.onChange(() => clear("로그인이 바뀌어"));
   const done = (q: Q) => { if (latest.get(q.key) === q) { latest.delete(q.key); if (m.delete(q.key)) unsay(q.key); } };
   const once = async (q: Q): Promise<Sent> => {
+    while (gate) await gate;
     if (latest.get(q.key) !== q) { o.skipped?.(q); return "skip"; }
     if (q.tok !== token.get() || q.ws !== currentWs()) { clear("로그인·작업공간이 바뀌어"); return "fail"; }
     try {
@@ -127,6 +138,7 @@ export function cellQueue<Q extends Held>(o: {
   };
   /** 같은 칸 줄에 세운다. fresh = 새로 넣은 값(가장 새 값으로 표시). 다시 보내기는 가장 새 값일 때만 */
   const queue = (q: Q, fresh: boolean): Promise<Sent> => {
+    if (fresh && gate) late.add(q);
     if (fresh) latest.set(q.key, q);
     else if (latest.get(q.key) !== q) { if (!latest.has(q.key)) latest.set(q.key, q); else return Promise.resolve("skip"); }
     const p = (lines.get(q.key) ?? Promise.resolve()).then(() => once(q), () => once(q));
@@ -163,8 +175,25 @@ export function cellQueue<Q extends Held>(o: {
     has: (k) => m.has(k),
     get: (k) => m.get(k),
     current: (k) => latest.get(k),
+    skip: (k, shown, eq, d, wait) => {
+      if (m.has(k) || gate) return false; // 못 보내 보관 중인 칸은 늘 다시 보낸다. 붙여넣는 중이면 화면 자료가 곧 바뀌므로 견주지 않고 보낸다
+      const going = latest.get(k)?.raw ?? wait;
+      if (going !== undefined) return eq(going);
+      if (shown) d.drop(k);
+      return shown;
+    },
     stamp: () => ({ tok: token.get(), ws: currentWs() }),
     send: (q) => queue(q, true),
+    hold: async (fn, mine) => {
+      while (gate) await gate;
+      let open = () => {};
+      gate = new Promise<void>((ok) => { open = ok; });
+      try {
+        const r = await fn();
+        for (const q of late) { const v = mine(q.key, r); if (v !== undefined) q.before = v; }
+        return r;
+      } finally { late.clear(); gate = null; open(); }
+    },
     retryNow, clear, arm,
   };
 }

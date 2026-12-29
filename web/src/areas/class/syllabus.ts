@@ -84,7 +84,7 @@ function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "over
     },
     show: (v) => String(v ?? "") || "(빈칸)",
     set: (v) => o.set(String(v ?? "")),
-    ok: () => D.saved(o.key, o.value), drop: (sent) => D.drop(o.key, sent), keep: !o.pick, check: o.check, again: (x) => again(app, x),
+    ok: () => D.saved(o.key, o.value), drop: (sent) => D.drop(o.key, sent), keep: !o.pick, pick: o.pick, check: o.check, again: (x) => again(app, x),
   }));
 }
 /** 학기를 옮긴 사이 끝난 저장(log.ts again): 이 과정을 보고 있으면 계획서 · 안내장 글과 발송 기록을 다시 받는다 */
@@ -231,11 +231,16 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   const own = !o.kids || areaOn(app, "class");
   if (own && S.rosterCourse !== S.courseId) { S.roster = null; S.rosterErr = ""; void loadRoster(app, S.courseId); }
   if (own && !S.roster) return S.rosterErr ? failHere(S.rosterErr, () => { S.rosterErr = ""; void loadRoster(app, S.courseId); app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`;
-  const all = own ? S.roster! : o.kids!;
   // name = 화면에 보이는 이름(같은 이름은 구별 글까지, 틀24) · plain = 학부모께 가는 안내 문구에 넣는 이름만
-  const rows: { student_id: string; class_id: number | null; name: string; plain: string }[] = own
+  // 리포트는 '그 리포트에 든 학생'(reportData — 그 기간 끝 날의 반)의 기록이라 지금 반으로 고르지 않는다: 그 뒤 반을 옮긴 학생도 줄에 남고, 그 뒤 새로 온 학생은 넣지 않는다(조건 줄 '보낸 학생 n / m명'과 같은 학생, 틀133)
+  const rows: { student_id: string; class_id: number | null; name: string; plain: string }[] = !o.kids
     ? S.roster!.filter((r) => r.status !== "left" && (!o.cls || r.class_id === o.cls)).map((r) => ({ student_id: r.student_id, class_id: r.class_id, name: dupName(r), plain: r.name }))
-    : o.kids!.map((r) => ({ ...r, class_id: o.cls }));
+    : o.kids.map((r) => ({ ...r, class_id: o.cls }));
+  /** 그 뒤 반을 옮긴 학생의 지금 반(명부를 볼 수 없는 분에게는 없음) */
+  const nowIn = (r: { student_id: string; class_id: number | null }) => {
+    const e = o.kids && own ? S.roster!.find((x) => x.student_id === r.student_id) : undefined;
+    return e && e.class_id !== r.class_id ? html`<br><small class="note" data-now-class>지금 ${className(e.class_id) || "미배정"}</small>` : nothing;
+  };
   const sendOf = (sid: string) => d.sends.find((s) => s.student_id === sid);
   const stuOk = can(app, "students", "viewer"); // 학생 이름 = 목록 학생 이름 한 꼴(kid_name.ts, 다른 표와 같게)
   const put = (sid: string, patch: Partial<Send>) => {
@@ -269,12 +274,12 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   const sent = rows.filter((r) => sendOf(r.student_id)?.sent_on).length;
   void sent;
   const rep = o.kind === "report", tel = rep && phoneOk(app);
-  if (tel) loadPhones(app, o.sends, all);
+  if (tel) loadPhones(app, o.sends, o.kids ?? S.roster!);
   return html`${tel ? phoneErr(app) : nothing}${ed || !rows.length ? nothing : can(app, "class", "editor") ? html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 8px"><b>보기 전용입니다.</b> '수업' 영역이 닫혀 있어 지금은 고칠 수 없습니다.</div>` : viewOnlyLine("발송 기록은 '수업'")}${rows.length ? html`<div class=${rep ? "card snd-rep" : "card"}><div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>반</th>${tel ? html`<th>학부모 연락처</th>` : nothing}<th>보낸 날</th><th>보낸 사람</th><th>메모</th>${rep ? html`<th class="snd-gh">안내 문구</th><th>문구 복사</th>` : nothing}</tr></thead><tbody>
       ${rows.map((r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "", own = s?.guide ?? null, auto = o.guide ? fillGuide(o.guide.tpl, { ...o.guide, 이름: r.plain, 반: className(r.class_id) || "" }) : "", guide = own ?? auto;
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`, kg = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:guide`;
-        return html`<tr><td class="l">${kidView(r, stuOk ? stuHref(app.ws, "class", r.student_id) : null)}</td><td>${className(r.class_id) || "-"}</td>${tel ? phoneCell(r) : nothing}
+        return html`<tr><td class="l">${kidView(r, stuOk ? stuHref(app.ws, "class", r.student_id) : null)}</td><td>${className(r.class_id) || "-"}${nowIn(r)}</td>${tel ? phoneCell(r) : nothing}
           <td class=${sendingCell(kd) ? "c saving" : "c"}>${!ed ? on || "-" : html`<input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} aria-invalid=${heldInv(kd)} .value=${live(heldRaw(kd) ?? on)}
             @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}>`}</td>
           <td>${s?.sent_by || "-"}</td>

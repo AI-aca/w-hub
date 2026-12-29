@@ -4,8 +4,9 @@
 //   빈 줄은 화면에만 두고 처음 값을 넣을 때 anaRowAdd, 칸을 비워 서버가 지우면(removed) 그 자리에 빈 줄을 남긴다.
 import { nothing } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
+import { ensureOnce, fieldLabel, isPaperField, isText, type AnyField, type PaperField, PFS } from "./paper_field";
 import { afterOf, dropNew, inLine, isDropped, madeAs, rowNow } from "./add_line";
-import { FIELD_LABEL, type QField, type Question } from "../../shared/core/paper_calc";
+import { type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route"; import { currentWs } from "../../shared/core/ws";
 import { cellQueue, type Held, mySaves, sayHeld, syncGuard } from "../../shared/ui/cell_queue";
@@ -21,11 +22,6 @@ const onPaperInput = (): boolean => { const r = parseRoute(); return r.menu === 
 const nowHm = () => new Date().toTimeString().slice(0, 5);
 export interface PaperRow { id: number; author: string; comment: string; memo: string; ver: number; updated_at: string; by_name: string }
 export interface SheetQ extends Question { id: number; seq?: number; ck?: string }
-export type PaperField = "author" | "comment" | "memo";
-export type AnyField = QField | PaperField;
-const PAPER_KO: Record<PaperField, string> = { author: "총평 작성자", comment: "문항 분석 총평", memo: "비고" };
-const fieldLabel = (f: AnyField) => (f in PAPER_KO ? PAPER_KO[f as PaperField] : FIELD_LABEL[f as QField]);
-const isPaperField = (f: AnyField): f is PaperField => f === "author" || f === "comment" || f === "memo";
 
 // ck = 새 줄의 보낸 화면 열쇠(서버 anaRowAdd 가 "같은 분·같은 시험지·하루 안"에 같은 열쇠면 앞서 넣은 줄을 돌려줌 — 다시 보내기 막기).
 // 무작위여야 한다: 전에는 b1·b2… 를 화면을 열 때마다 1부터 다시 세어, 새로 고침한 뒤 넣은 새 줄이 어제 넣은 줄로 바뀌고 쓴 글이 사라졌다(항목 128)
@@ -37,7 +33,6 @@ export const hasContent = (q: Question): boolean => !!(q.form || q.source || q.q
 export const D = drafts();
 /** 서버가 받지 않은 글(문항 내용 · 비고 · 번호 · 총평 · 작성자 — 한도를 넘음) */
 export const QK = keptTexts("paper");
-const isText = (f: AnyField) => isPaperField(f) || f === "content" || f === "note" || f === "no";
 /** 넣지 못한 새 줄의 까닭(글은 줄에 그대로 있음) */
 export const rowWhy = new WeakMap<SheetQ, string>();
 export const E = {
@@ -260,8 +255,10 @@ function watchStamp(app: App, key: string): void {
 export async function ensurePaper(app: App, at: PaperAt): Promise<number> {
   const id = at.id || (onPaper(at) ? E.paper?.id : 0);
   if (id) return id;
-  const r = await api<{ id: number; ver: number; created?: boolean }>("anaEnsure", { ws: at.ws, ...at.args }), here = onPaper(at);
+  const old = PFS.map((f) => cKey(0, f));
+  const r = await ensureOnce(at), here = onPaper(at);
   if (here && !E.paper) E.paper = { id: r.id, author: E.author, comment: E.comment, memo: E.memo, ver: r.ver, updated_at: new Date().toISOString(), by_name: app.me.user.name || app.me.user.email };
+  if (here) PFS.forEach((f, i) => D.move(old[i], cKey(0, f))); // 칸 열쇠가 시험 번호로 바뀐다: 쓰던 글이 빈칸이 되지 않게
   if (here && r.created) E.ver = r.ver; // 그사이 다른 분이 만든 시험이면 그분 문항을 아직 모름 — 판을 받지 않아 30초 확인이 새로 받는다
   void loadMarks(app, true);
   void loadList(app, true, false);
@@ -274,7 +271,7 @@ export async function saveQCell(app: App, qid: number, f: QField, raw: string, b
   const row = E.rows.find((x) => x.id === qid);
   if (!row || !E.paper?.id) return;
   const k = cKey(qid, f), v = raw.trim(), kept = QK.take(k);
-  if (before === undefined && v === (row[f] ?? "") && !PQ.has(k)) { D.drop(k); app.redraw(); return; }
+  if (before === undefined && PQ.skip(k, v === (row[f] ?? ""), (raw) => raw === v, D)) { app.redraw(); return; }
   const q: Q = { key: k, app, qid, field: f, label: `${row.no || "문항"} ${fieldLabel(f)}`, raw: v, before: PQ.current(k)?.before ?? before ?? kept?.before as string | undefined ?? D.from(k) ?? String(row[f] ?? ""), ...PQ.stamp(), exam: E.paper.id, fails: 0 };
   if (!PQ.has(k)) D.sending(k);
   E.pend++; app.redraw();
@@ -288,20 +285,22 @@ export async function saveQCell(app: App, qid: number, f: QField, raw: string, b
 /** 시험 칸(작성자·총평·비고) 자동 저장 */
 export async function savePaperField(app: App, f: PaperField, raw: string): Promise<void> {
   const v = raw.trim(), cur = E.paper?.[f] ?? "", k = cKey(0, f), from = QK.take(k)?.before as string | undefined ?? D.from(k) ?? cur; // from = 쓰기 시작할 때 보이던 글
-  if (v === cur && !PQ.has(k) && !unsent.has(k)) { D.drop(k); app.redraw(); return; }
+  if (!unsent.has(k) && PQ.skip(k, v === cur, (raw) => raw === v, D, MAKING.get(k))) { app.redraw(); return; }
   // 다시 그리기 전에 쓴 글을 '보내는 중'으로 붙잡는다(시험 만들기 anaEnsure 보다도 먼저) — 전에는 붙잡기 전에 그려 커서가 떠난 칸이
   //   빈 값으로 돌아갔고(잠깐 깜빡임), 새 시험 만들기가 실패하면 쓴 총평이 그대로 사라졌다(총괄 12-23 ④)
   const again = unsent.delete(k); // 앞서 실패해 이미 붙잡혀 있음
   if (!PQ.has(k) && !again) D.sending(k);
   await sendField(app, k, { f, v, from, at: paperHere(), st: PQ.stamp() });
 }
-/** 시험 칸 하나를 제 시험(u.at)으로 보낸다. 시험이 없으면 먼저 만든다 */
-async function sendField(app: App, k: string, u: Unsent): Promise<void> {
-  const { f, at } = u;
-  E.pend++; app.redraw();
+/** 시험 칸 하나를 제 시험(u.at)으로 보낸다. 시험이 없으면 먼저 만든다. MAKING = 만드는 중이라 아직 줄에 서지 못한 글(칸 → 가장 새 글) */
+const MAKING = new Map<string, string>();
+async function sendField(app: App, k0: string, u: Unsent): Promise<void> {
+  const { f, at } = u; let k = k0;
+  E.pend++; MAKING.set(k, u.v); app.redraw();
   let sent = false;
   try {
-    const id = await ensurePaper(app, at);
+    const id = await ensurePaper(app, at).finally(() => MAKING.delete(k0));
+    k = `${id}:0:${f}`; D.move(k0, k); // 번호를 받은 뒤의 열쇠로: 앞 열쇠로 보내면 그 칸이 보내는 중인 줄 모른다
     const q: Q = { key: k, app, qid: 0, field: f, label: fieldLabel(f), raw: u.v, before: PQ.current(k)?.before ?? u.from, ...u.st, exam: id, fails: 0 };
     sent = true;
     const s = u.st.ws === currentWs() ? await PQ.send(q) : (await put(q), "ok"); // 시험을 만드는 사이 작업공간을 옮겼으면 보관 줄에 세우지 않고 쓴 작업공간으로 바로 보낸다

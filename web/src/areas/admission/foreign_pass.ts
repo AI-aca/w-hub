@@ -14,7 +14,7 @@ import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { L, label, loadList, type Row, sch, shownIn } from "./state";
-import { copy, copyLink, copySms, editStudentBtn, hideNote, linkOf, noLink, savePass, untilNote } from "./scilist";
+import { copy, copyLink, copySms, editStudentBtn, hideNote, linkOf, noLink, picked, savePass, untilNote } from "./scilist";
 import { CLASSES, foTarget } from "./fowords";
 import { classCell, targetCell } from "./foreign_list";
 import { josa } from "../../shared/core/josa";
@@ -29,7 +29,7 @@ const locked = (r: Row, k: Key) => k === "result_final" && (r.result_1st === "�
 const shown = (r: Row, k: Key) => (locked(r, k) ? "불" : r[k] || "대기");
 
 function passCell(app: App, r: Row, k: Key): TemplateResult {
-  const v = shown(r, k);
+  const v = locked(r, k) ? "불" : picked(r, k) ?? shown(r, k);
   if (!can(app, "admission", "editor")) return html`<span class=${CLS[v] ?? "chip"}>${v}</span>`;
   return html`<select class="sel pass" style="width:96px;margin-inline:auto;text-align-last:center" aria-label=${`${label(r)} ${KO[k]} 합불`} ?disabled=${locked(r, k)} @click=${stop}
     @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
