@@ -15,6 +15,7 @@ import { ctxOf } from "./essay.ts";
 import annots, { iqAnnots } from "./iq_annots.ts";
 import { mustManage } from "../../lib/admission_work.ts";
 import { doneTracks } from "../../lib/admission_done.ts";
+import { withSame } from "../../lib/same_tag.ts";
 
 /** 면접 답 확인 대기(항목 117 뼈대 5, 총괄 결정 1 · #179 검수 중간 1·2): 묶음(kind·basis)마다 학생의 마지막 답(지금 질문에 달린, 빈 답 빼고) 뒤에
  *  그 묶음에 남긴 선생님 첨삭(interview_annotations)이 없으면 그 묶음은 대기. 한 묶음이라도 대기면 그 등록 줄은 대기. 시각 비교는 SQL 안에서.
@@ -80,7 +81,7 @@ export default [
         order by created_at desc`;
       const keys = [IQ_JOB.ps, IQ_JOB.record] as const;
       return {
-        ok: true, student: s, track_id: c.track_id, school_year: c.school_year, track_status: c.track_status, student_status: c.student_status, target: c.target,
+        ok: true, student: (await withSame(tx, [s], "id"))[0], track_id: c.track_id, school_year: c.school_year, track_status: c.track_status, student_status: c.student_status, target: c.target,
         essay_status: c.profile.essay_status,
         sets: sets.map((x) => ({ ...x, questions: (Array.isArray(x.questions) ? x.questions as IqQuestion[] : []).map((q) => ({ ...q, title: questionTitle(q) })) })),
         answers, annotations: await iqAnnots(tx, c.track_id), jobs, ready: { ...await iqReady(tx, c, await basisOf(tx, c, "record", undefined)), ps: (await iqReady(tx, c, "")).ps }, bases: await iqBases(tx, c),
