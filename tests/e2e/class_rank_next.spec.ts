@@ -91,11 +91,11 @@ test("석차 묶음이 없으면 반마다 · 설정에서 석차 묶음과 정�
     if (name === "가1반") { // 처음에는 묶음이 없어 '새로 만들기'로 이름을 쓰고, 둘째 반은 있는 묶음에서 고른다(다시 쓰지 않음)
       await expect(g.locator("option")).toHaveText(["없음(이 반만)", "새로 만들기"]);
       await g.selectOption({ label: "새로 만들기" });
-      await dlg(page).getByLabel("새 묶음 이름").fill("가묶음");
+      await dlg(page).getByLabel("새 이름").fill("가묶음");
       await shot(page, 2, "반고치기_새묶음");
     } else {
       await g.selectOption({ label: "가묶음" });
-      await expect(dlg(page).getByLabel("새 묶음 이름")).toHaveCount(0);
+      await expect(dlg(page).getByLabel("새 이름")).toHaveCount(0);
       await shot(page, 9, "반고치기_있는묶음_고르기");
     }
     await dlg(page).getByRole("button", { name: "저장", exact: true }).click();
