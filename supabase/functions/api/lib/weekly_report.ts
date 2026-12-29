@@ -139,7 +139,9 @@ export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: 
   const rs = r.trend.filter((t) => RR.includes(t.round));
   const x = mean(rs.map((t) => t.comp)), y = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
   const sw = strengths(r, st, subjects, undefined, tw, byCount);
-  let s = `${r.name} 학생은 리포트 ${name ?? `${k}차`} 기간(${EV} ${roundsLabel(RR)}회) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 ${vsAvg(x, y)}. `;
+  const nm = name ?? `${k}차`, lead = nm.includes("리포트") ? nm : `리포트 ${nm}`; // '3번째 리포트'처럼 이름에 이미 있으면 겹쳐 쓰지 않는다
+  let s = rs.length ? `${r.name} 학생은 ${lead} 기간(${EV} ${roundsLabel(RR)}회) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 ${vsAvg(x, y)}. `
+    : `${r.name} 학생은 ${lead} 기간 최종 종합점수 ${f1(r.final)}점(100점 만점)으로 ${vsAvg(r.final, st.final)}. `; // 이 기간에 넣은 모의고사가 없거나 안 봄(고른 범위의 리포트)
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;
   if (sw.bad[0]) s += `${sw.bad[0].s} 부분은 보완이 필요합니다. `; else if (sw.good[0]) s += "뚜렷한 약점 없이 고르게 유지되고 있습니다. ";
   const h = hope1 && schoolOf(hope1) != null ? adm[schoolOf(hope1)!] : null;
@@ -371,5 +373,6 @@ export function chartNote(r: Row, st: Stats, k: number, h1: Adm | null, hope1: s
   const a = 3 * k - 2, b = 3 * k, RR = R ?? [a, a + 1, b];
   const rs = r.trend.filter((t) => RR.includes(t.round));
   const pm = mean(rs.map((t) => t.comp)), cAvg = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
+  if (!rs.length) return RR.length ? `이 기간의 ${EV}(${roundsLabel(RR)}회) 점수가 없습니다.` : `이 리포트에는 ${EV}를 넣지 않았습니다.`;
   return `${roundsLabel(RR)}회 ${EV} 환산 총점은 ${rs.map((t) => f1(t.comp)).join(" → ")}점이고, 기간 평균 ${f1(pm)}점은 ${vsAvg(pm, cAvg)}.${vsCut(h1, hope1)}`;
 }

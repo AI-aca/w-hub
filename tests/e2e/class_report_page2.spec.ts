@@ -4,6 +4,7 @@ import { expect as baseExpect, test, type Locator, type Page } from "@playwright
 import { SCHOOL_NAMES } from "../../supabase/functions/api/lib/weekly_admit";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { seedReport } from "./report_seed";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 test.describe.configure({ mode: "serial", timeout: 240_000 });
@@ -46,6 +47,7 @@ test("준비: 과목 일곱 · 모의고사 세 회(여덟 학교 커트라인) 
     const ses = x.find((y) => y.on_date === day && y.start_t.startsWith(String(h).padStart(2, "0")))!;
     for (const [field, value] of [["att", "출석"], ["hw", "B"]]) await call("recordSave", { session_id: ses.id, class_id: S.cls, student_id: ids[0], field, value });
   }
+  await seedReport(call, S.term);
 });
 
 /** 쪽마다: 넘친 높이(종이 · 본문 칸) · 본문 끝과 꼬리 사이. 잘림 표시와 같은 셈(shared/ui/paper.ts markOver) */
@@ -113,9 +115,7 @@ for (const [who, name] of Object.entries(KID)) {
 }
 test("11월 진단 두 쪽도 저마다 한 쪽에 들어감", async ({ page, request }) => {
   const owner = await token(request, "owner@test.kr", "원장"), call = (a: string, b: J = {}) => apiCall(request, a, b, owner, "weiz");
-  const pv = await call("reportPeriods", { term_id: S.term });
-  await call("reportPeriodSave", { term_id: S.term, periods: [{ no: 0, name: "11월 진단", ids: S.nov }], from: pv.saved ? (pv.periods as J[]).map((p) => ({ no: p.no, ver: p.ver })) : [] });
-  await look(page, "nov", KID.rec, "11월진단", 2);
+  await look(page, String(await seedReport(call, S.term, { name: "11월 진단", only: S.nov })), KID.rec, "11월진단", 2);
 });
 // 틀128: 커트라인 줄은 있는데 이름이 영재학교와 하나도 안 이어지면 '커트라인 없음'이 아니라 학기 리포트와 같은 '해당 학교 없음'
 for (const [cut, head, line] of [["가상이름", /우리 판단 해당 학교 없음$/, /^해당 학교 없음 — 고른 모의고사 커트라인 가운데 이름이 맞는 영재학교가 없습니다\.$/], [null, /모의고사$/, /^커트라인 없음 — 고른 모의고사에 커트라인이 없어 지원 가능 판단을 하지 않았습니다\.$/]] as [string | null, RegExp, RegExp][]) {

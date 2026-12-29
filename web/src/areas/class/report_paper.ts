@@ -27,6 +27,8 @@ export interface Rep {
   habit?: { att: number | null; attAvg: number | null; hw: number | null; hwAvg: number | null; hwL: string; act: number | null; actAvg: number | null; test: number | null; testAvg: number | null; ntM: number | null; ntMAvg: number | null; ntS: number | null; ntSAvg: number | null };
   /** 옮겨 온 횟수가 있는 과목(날짜 없음 — 출결 · 교재 · 태도 점수에 들어 있음) */
   carried?: ({ name: string } & Car)[];
+  /** 고른 범위의 리포트: 넣지 않은 기록 · 한 학기에만 있는 과목 알림 */
+  notes?: string[];
   care?: string | null; plan: Plan[]; hopeG: [number | null, number | null];
   /** 11월 진단: 커트라인 줄(그룹)마다 안전선 평균 · 학생 평균 · 차이 · 판단 · 지망(1 · 2) */
   grp?: { name: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; hope: number[] }[];
@@ -37,11 +39,13 @@ export interface Resp {
   /** 회차 → 학교 번호 → 커트라인(회차 열쇠가 있으면 그 회에 커트라인 줄이 있음) */
   cut?: Record<number, Record<number, number | null>>;
   wins: Win[]; k: number; win: Win | null; students: { student_id: string; name: string; /** 구별 글이 붙지 않은 이름(화면이 받을 때 채움) */ plain: string; has: boolean }[]; reports: Rep[]; groups: string[]; schools: [string, number][]; mockCount: number;
-  /** 리포트 기간(0044 — 저장본이 없으면 3회씩 기본, saved false) */
+  /** 이 리포트에 넣은 모의고사(이름 · 회차) */
   periods?: Period[]; saved?: boolean;
   /** 발표(count · grade) · 테스트(week · review) 셈 방식 — '학습 태도' 표 머리 이름 */
   act_mode?: string; test_mode?: string;
   /** 11월 진단(k 0): 회차 이름 · 묶음 이름('11월 1·2차') · 커트라인 줄이 하나도 없음 */
+  /** 고른 범위로 만든 리포트(0052) */
+  set?: { no: number; name: string; mocks_only: boolean; label: string };
   nov?: boolean; names?: Record<number, string>; title?: string; noCut?: boolean;
 }
 /** 차수 조각(주소): 'nov' = 11월 진단, 숫자 = 그 기간, 없음 = 첫 기간 */
@@ -50,8 +54,10 @@ export const NOV: KP = "nov";
 export const kSeg = (k: KP) => k === NOV ? ["nov"] : k ? [String(k)] : [];
 /** 지금 보는 리포트가 기간을 가졌는지(11월 진단 또는 1차 이상) */
 export const hasK = (d: Resp) => !!d.nov || d.k > 0;
-/** 기간 이름: 11월 진단 · 저장한 이름 · 없으면 'n차' */
-export const kName = (d: Resp) => d.periods?.find((p) => p.no === (d.nov ? 0 : d.k))?.name ?? (d.nov ? "11월 진단" : `${d.k}차`);
+/** 기간 이름: 11월 진단 · 만들 때 넣은 이름 */
+/** 종이 · 화면에 쓰는 리포트 이름: '3번째 리포트'처럼 이미 들어 있으면 '리포트'를 겹쳐 쓰지 않는다(서버 weekly_report.ts 와 같음) */
+export const repName = (n: string) => (n.includes("리포트") ? n : `리포트 ${n}`);
+export const kName = (d: Resp) => d.periods?.find((p) => p.no === d.k)?.name ?? (d.nov ? "11월 진단" : `${d.k}차`);
 /** 회차 글: 이어지면 'a~b', 아니면 'a·b·c'(서버 roundsLabel 과 같음) */
 export const rlOf = (R: number[]) => { const s = [...R].sort((a, b) => a - b); return s.length > 1 && s.every((v, i) => !i || v === s[i - 1] + 1) ? `${s[0]}~${s[s.length - 1]}` : s.join("·"); };
 export const kRounds = (d: Resp, k = d.k) => rlOf(d.periods?.find((p) => p.no === k)?.rounds ?? [3 * k - 2, 3 * k - 1, 3 * k]);
@@ -79,7 +85,7 @@ export const habitRow = (h: NonNullable<Rep["habit"]>): TemplateResult => {
 export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]): TemplateResult {
   const term = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
   const course = S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
-  const kn = kName(d), sub = `새학기 전 ${d.title ?? ""} ${EV}`;
+  const kn = kName(d), sub = `${d.set ? "" : "새학기 전 "}${d.title ?? ""} ${EV}`;
   const rn = (m: number) => d.names?.[m] ?? `${m}회`;
   const meta: PaperMeta = { ws: app.ws, org: wsName(app), title: "학습 성취 분석 리포트", info: `${course} · ${term} · ${kn} (${sub}) · ${r.name}` };
   const page = (n: number, inner: TemplateResult) => paperSheet(meta, inner, { page: n, pages: 2, cls: "rp-page" });
@@ -103,7 +109,7 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>${d.title ?? ""} ${EV}${ourPick(off ? { ...r, rec: null } : r, noCut)}</small></h3>
     ${off ? noSchoolLine(`고른 ${EV}`) : grpTable(r, noCut)}
     ${noCut || off ? nothing : html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>`}
-    <h3 class="rp-h"><span class="dot">4</span>새학기 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
+    <h3 class="rp-h"><span class="dot">4</span>${d.set ? "다음 리포트까지" : "새학기"} 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
     <div class="rp-plan">${plans.map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
       <div class="pd"><p><b>학원</b>${x.a}</p><p><b>가정</b>${x.h}</p></div><div class="pg"><span>목표</span>${x.goal}</div></div>`)}</div>
   </div>`)}</div>`;

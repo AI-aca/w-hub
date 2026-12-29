@@ -17,7 +17,7 @@ import { guideTexts } from "../../lib/send_guide.ts";
 import { sendsOf } from "./syllabus.ts";
 import type { Tx } from "../../lib/db.ts";
 import { type MockData, mocksLoad, type TermMock, termMocks } from "../../lib/class_mock.ts";
-import { periodsReady, termPeriods } from "../../lib/report_periods.ts";
+import { K_MAX, periodsReady, termPeriods } from "../../lib/report_periods.ts";
 import { termUsed } from "../../lib/weekly_rules_used.ts";
 import { type Adm, admission, type Cut, cutBySchool, gapOf, pvOf, SCHOOL_NAMES, SCHOOLS, schoolInRow, schoolOf } from "../../lib/weekly_admit.ts";
 import { mean, type Row, type Trend } from "../../lib/weekly_eval.ts";
@@ -117,7 +117,7 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       const sid = uuidIn(body.student_id, "학생");
       const k = numIn(body.k, "차수", 0), line = numIn(body.line, "줄");
-      if (k < 0 || k > 9) fail("차수가 올바르지 않습니다.");
+      if (k < 0 || k > K_MAX) fail("리포트 번호가 올바르지 않습니다.");
       if (line < 1 || line > 3) fail("실행 계획은 3줄까지입니다.");
       const [e] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!e) fail("이 과정의 학생이 아닙니다.");
@@ -180,14 +180,13 @@ const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 
 /** 11월 진단 리포트 자료(반 하나). ids = 기간 0 의 시험 번호 */
 export async function novData(tx: Tx, ws: string, t: { id: number; course_id: number }, classId: number, ids: number[],
-  tch: (sub: number) => string, saved: Map<string, string>) {
+  tch: (sub: number) => string, saved: Map<string, string>, o?: { /** 반을 보는 날 */ on: string; /** 시험 번호 → 이 회차를 뺀 학생 */ skip: Map<number, Set<string>> }) {
   const [term] = await tx`select starts_on::text as starts_on from class.terms where id = ${t.id}`;
-  const on = (term?.starts_on as string | null) ?? kstToday();
+  const on = o?.on ?? (term?.starts_on as string | null) ?? kstToday();
   const rows = ids.length
     ? await tx`select a.id::int as id, a.title, a.date::text as date, a.school_year::int as school_year, a.round::int as round, a.ver::int as ver
                from assess.assessments a
                where a.id = any(${ids}::bigint[]) and a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
-                 and not exists (select 1 from class.term_rounds m where m.term_id = ${t.id} and m.assessment_id = a.id)
                order by a.date nulls last, a.id`
     : [];
   const names = novNames(rows as unknown as { date: string | null; title: string }[]);
@@ -196,7 +195,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     id: 900000 + i, no: i + 1, assessment_id: x.id as number, title: x.title as string, school_year: x.school_year as number, round: x.round as number,
     date: (x.date as string | null) ?? null, mock_date: (x.date as string | null) ?? null, on_date: null, rank_basis: "course", ver: x.ver as number,
   }));
-  const mocks: MockData = (await mocksLoad(tx, list)).map((x) => ({ ...x, skip: new Set<string>() }));
+  const mocks: MockData = (await mocksLoad(tx, list)).map((x) => ({ ...x, skip: o?.skip.get(x.m.assessment_id) ?? new Set<string>() }));
   const W = await examWorld(tx, t, mocks);
   const R = list.map((x) => x.no), nameOf = (m: number) => names[m - 1] ?? `${m}회`;
   const head = { names: Object.fromEntries(R.map((m) => [m, nameOf(m)])), rounds: R, title: novTitle(names) };
@@ -263,7 +262,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
   for (const r of took) {
     const pm = (f: "comp" | "math" | "sci") => mean(nums(r.trend.map((x) => x[f])));
     const pc = (f: "comp" | "math" | "sci") => mean(nums(r.trend.map((x) => st.round[x.round] ? st.round[x.round][f] : null)));
-    const miss = R.filter((m) => !r.trend.some((x) => x.round === m)).map(nameOf);
+    const none = R.filter((m) => !r.trend.some((x) => x.round === m)), off = none.filter((m) => mocks[m - 1].skip.has(r.student_id)).map(nameOf), un = none.map(nameOf).filter((x) => !off.includes(x)), miss = none.map(nameOf);
     const part = r.trend.filter((x) => x.part).map((x) => x.round);
     const sum = miss.length ? null : r.trend.reduce((p, x) => p + x.comp, 0);
     const g1 = schoolOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null;
@@ -271,7 +270,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const sw = strengths(r, st, [], nameOf);
     const x = pm("comp"), y = pc("comp");
     const plan = actionPlan(r, st, r.adm, [], r.hope1, tch, { rn: nameOf, keep: `${EV} 종합 ${f1(x)}점 이상 유지` });
-    const auto = novSummary(r.name, head.title, x, y, sw);
+    const auto = novSummary(r.name, head.title, x, y, sw, !!o);
     reports.push({
       student_id: r.student_id, name: r.name, n: took.length, hope1: r.hope1, hope2: r.hope2,
       summary: { text: saved.get(r.student_id) ?? auto, auto, saved: saved.has(r.student_id) },
@@ -279,7 +278,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
         { l: `${EV} 환산 총점 (200)`, v: x, c: y, part }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math"), part },
         { l: `${EV} 과학 (100 환산)`, v: pm("sci"), c: pc("sci"), part }, { l: sumLabel, v: sum, c: clsSum, sum: true },
       ],
-      miss, missNote: miss.length ? `${miss.join(" · ")} ${EV}를 보지 않아 평균은 본 회차만으로 냈고, 합계는 비워 두었습니다.` : "",
+      miss, missNote: miss.length ? `${[un.length ? `${un.join(" · ")} ${EV}를 보지 않아` : "", off.length ? `${off.join(" · ")} ${EV}는 이 학생 셈에서 빼 두어` : ""].filter(Boolean).join(", ")} 평균은 본 회차만으로 냈고, 합계는 비워 두었습니다.` : "",
       chart: {
         rounds: R, from: R[0], to: R[R.length - 1], me: r.trend.map((t) => ({ round: t.round, comp: t.comp })),
         avg: R.filter((m) => st.round[m]).map((m) => ({ round: m, comp: st.round[m].comp })),
@@ -299,11 +298,11 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
 }
 
 /** 총평 자동 문안(사이트 11월 진단 글 꼴) */
-function novSummary(name: string, title: string, x: number | null, y: number | null, sw: { good: { s: string }[]; bad: { s: string; g?: string }[] }) {
-  let s = `${name} 학생은 새학기 전 ${title} ${EV}에서 ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 ${vsAvg(x, y)}. `;
+function novSummary(name: string, title: string, x: number | null, y: number | null, sw: { good: { s: string }[]; bad: { s: string; g?: string }[] }, made = false) {
+  let s = `${name} 학생은 ${made ? "" : "새학기 전 "}${title} ${EV}에서 ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 ${vsAvg(x, y)}. `;
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;
   if (sw.bad[0]) s += `${sw.bad[0].s} 부분은 보완이 필요합니다. `; else if (sw.good[0]) s += "뚜렷한 약점 없이 고르게 유지되고 있습니다. ";
-  s += `새학기 첫 리포트까지 ${sw.bad[0]?.g ?? "지금의 흐름을 유지하는 것"}이 목표입니다.`;
+  s += `${made ? "다음" : "새학기 첫"} 리포트까지 ${sw.bad[0]?.g ?? "지금의 흐름을 유지하는 것"}이 목표입니다.`;
   return s;
 }
 

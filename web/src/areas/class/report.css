@@ -44,3 +44,12 @@
 .rp-lg i{width:12px;height:12px;border-radius:0;background:var(--p-full);box-shadow:inset 0 0 0 1px var(--p-line)}
 .rp-lg i.me{background:var(--p-me);box-shadow:none}
 .rp-lg i.av{background:var(--p-avg-grp);box-shadow:none}
+/* [리포트 만들기] 창(report_make.ts): 고르는 것 넷을 제목 · 줄로 나눈다 */
+.rp-make{display:flex;flex-direction:column;gap:var(--sp-4)}
+.rp-make fieldset{min-width:0;margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:var(--sp-2)}
+.rp-make legend{padding:0;margin-bottom:var(--sp-2);font-size:var(--fs-s);font-weight:600;color:var(--ink2)}
+.rp-make .row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-4)}
+.rp-make .ck{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:32px;cursor:pointer}
+.rp-make .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--sp-1) var(--sp-4)}
+.rp-make .picks.kids{max-height:240px;overflow:auto;padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m)}
+.rp-make p{margin:0}
