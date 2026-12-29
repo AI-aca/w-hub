@@ -223,7 +223,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
   await dlg.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(dlg).toHaveCount(0);
-  // 총평 고치기(옆 창) → 저장 → 다시 열어도 유지 → 자동 문안으로 되돌리기
+  // 총평 고치기(옆 창) → 저장 → 다시 열어도 유지 → 처음 글로 되돌리기
   const edit = () => page.locator(".rp-list tbody tr", { hasText: "강나래" }).getByRole("button", { name: /리포트 고치기$/ }).click();
   await edit();
   const ta = page.locator("dialog.sheet .rp-sum textarea");
@@ -234,7 +234,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await page.reload();
   await edit();
   await expect(ta).toHaveValue("직접 쓴 총평입니다.");
-  await page.locator("dialog.sheet").getByRole("button", { name: "자동 문안 다시 넣기" }).click();
+  await page.locator("dialog.sheet").getByRole("button", { name: "처음 글로 되돌리기" }).click();
   await expect(ta).toHaveValue(/강나래 학생은 리포트 1차 기간/);
   // 3000자 넘는 총평은 몰래 자르지 않고 알림, 칸의 글은 그대로(검수 L-2)
   const long = "가".repeat(3001);
@@ -242,7 +242,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await ta.press("Tab");
   await expect(page.locator("dialog.sheet .dlg-err", { hasText: "총평은 3000자까지" })).toBeVisible();
   await expect(ta).toHaveValue(long);
-  await expect(page.locator("dialog.sheet .rp-tools")).toContainText("자동 문안");
+  await expect(page.locator("dialog.sheet .rp-tools")).toContainText("처음 글");
   await page.keyboard.press("Escape"); // 저장 못 한 글이 칸에 남아 있으니 닫기 전에 묻는다(창 부품 4-6)
   await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
   await expect(page.locator("dialog.sheet")).toHaveCount(0);

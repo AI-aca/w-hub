@@ -69,7 +69,7 @@ test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님
   const to = page.locator(".head .cond").getByLabel("받는 분", { exact: true });
   await expect(to).toBeVisible(LOAD);
   await expect(to.locator("option")).toHaveCount(3, LOAD); // 수강생은 화면 뒤에 받아 옴
-  expect((await to.locator("option").allTextContents()).map((x) => x.trim())).toEqual(["가상가반 공용(이름 없음)", "가상두리", "가상하나"]);
+  expect((await to.locator("option").allTextContents()).map((x) => x.trim())).toEqual(["이름 없이 한 장", "가상두리", "가상하나"]);
   await expect(page.getByTestId("letter-to")).toHaveCount(0);
   await to.selectOption(S.kid["가상하나"]);
   await expect(page.getByTestId("letter-to")).toHaveText("가상하나 학생 학부모님께 — 가상가반에 배정되었습니다.");
@@ -80,7 +80,7 @@ test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님
   expect(p.pages).toBe(1);
   expect(p.text).toContain("가상하나 학생 학부모님께");
   expect(p.text).not.toContain("설정에서 넣기"); // 화면 링크는 종이에 없음
-  // 공용(이름 없음)
+  // 이름 없이 한 장
   await to.selectOption("");
   await page.getByRole("button", { name: "인쇄·PDF", exact: true }).click();
   await page.getByRole("dialog", { name: "빈 칸이 있는 안내장" }).getByRole("button", { name: "그대로 인쇄" }).click(); // 손글 셋 · 과목 요약을 넣지 않은 자료
@@ -100,9 +100,9 @@ test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님
   // 반을 바꾸면 그 반 학생만
   await page.locator(".head .cond").getByLabel("반", { exact: true }).selectOption(String(S.B));
   await expect(to).toContainText("가상세찬", LOAD);
-  expect((await to.locator("option").allTextContents()).map((x) => x.trim())).toEqual(["가상나반 공용(이름 없음)", "가상세찬"]);
+  expect((await to.locator("option").allTextContents()).map((x) => x.trim())).toEqual(["이름 없이 한 장", "가상세찬"]);
   // 발송 기록 보기에는 받는 분 고르기 · 인쇄 단추가 없음
-  await page.locator(".head .cond select[aria-label=\"보기\"]").selectOption("sends");
+  await page.getByRole("tab", { name: "안내장 발송 기록" }).click();
   await expect(page.locator(".head .cond").getByLabel("받는 분", { exact: true })).toHaveCount(0, LOAD);
   await expect(page.getByRole("button", { name: "인쇄·PDF", exact: true })).toHaveCount(0);
 });

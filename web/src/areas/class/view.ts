@@ -34,7 +34,7 @@ const SCREENS: { key: string; label: string; group: string; icon: string; area: 
   // 짜임 글 2절(총괄 답 12-20): 묶음 셋 — 수업 · 성적 · 운영, 맨 아래 실전특강 설정. 보고·요청은 화면을 만들 때 운영 묶음에 넣는다
   { key: "overview", label: "수업 현황", group: "수업", icon: "dashboard", area: "class", need: "viewer", inner: "overview" },
   { key: "summary", label: "시간표", group: "수업", icon: "calendar", area: "class", need: "viewer", inner: "timetable" },
-  { key: "math", label: "진도·계획", group: "수업", icon: "sigma", area: "class", need: "viewer", inner: "plan" },
+  { key: "math", label: "진도·안내장", group: "수업", icon: "sigma", area: "class", need: "viewer", inner: "plan" },
   // 주간 기록(짜임 문서 1절): 옛 성적 입력 · 입력 현황을 합친 화면(보기 이번 주 · 항목별 · 입력 현황). 옛 주소 input · status 는 classView 가 이리로 보낸다
   { key: "week", label: "주간 기록", group: "성적", icon: "pencil", area: "scores_weekly", need: "viewer" },
   // 모의고사 점수(총괄 결정 12-25): 이 학기에 이은 시험 목록과 모의고사 › 성적 입력으로 가는 길만(새 입력 화면이 아님)

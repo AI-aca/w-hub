@@ -303,13 +303,14 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible(LOAD);
   done("② 시작: [실전특강](고른 과정 · 학기 그대로)");
 
-  // 12. 진도: [진도·계획] → 진도(수학) — 여러 주 수업 한꺼번에 만들기가 만든 1~3주차 줄 · 반 칸에 진도 글 → 분야 과학으로 바꿔 한 칸
-  await press(side(page, "진도·계획"));
+  // 12. 진도: [진도·안내장] → 진도(수학) — 여러 주 수업 한꺼번에 만들기가 만든 1~3주차 줄 · 반 칸에 진도 글 → 물리로 바꿔 한 칸
+  await press(side(page, "진도·안내장"));
   for (const w of ["1주차", "2주차", "3주차"]) await expect(page.getByLabel(`${w} ${CLS[0]}`)).toBeVisible(LOAD);
   await type(page.getByLabel(`1주차 ${CLS[0]}`), "가상 대수 1단원 다항식");
   await typeTab(page.getByLabel(`1주차 ${CLS[1]}`), "가상 대수 1단원 다항식(B)");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
-  await pick(page.getByLabel("분야", { exact: true }), "science");
+  const subSel = page.getByLabel("보기 과목", { exact: true }), subOf = async (n: string) => await subSel.locator("option").filter({ hasText: n }).first().getAttribute("value") ?? "";
+  await pick(subSel, await subOf("물리"));
   // PR 351(총괄 결정 12-22): 여러 주 수업 한꺼번에 만들기가 과학 진도 주차도 같은 이름으로 만든다(전에는 빈 표 → 손으로 [+ 주차 추가])
   for (const w of ["1주차", "2주차", "3주차"]) await expect(page.getByLabel(`${w} ${CLS[0]}`)).toBeVisible(LOAD);
   await expect(page.getByText("주차가 없습니다.")).toHaveCount(0);
@@ -318,23 +319,23 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await page.reload();
   await expect(page.getByLabel(`1주차 ${CLS[0]}`)).toHaveValue("가상 물리 1단원 운동", LOAD);
-  await pick(page.getByLabel("분야", { exact: true }), "math");
+  await pick(subSel, await subOf("대수"));
   await expect(page.getByLabel(`1주차 ${CLS[0]}`)).toHaveValue("가상 대수 1단원 다항식", LOAD);
   await expect(page.getByLabel(`1주차 ${CLS[1]}`)).toHaveValue("가상 대수 1단원 다항식(B)");
   await shot(page, "12_진도_수학");
   done("12. 진도(수학 두 칸 · 과학 한 칸)", "남음(세 칸)", "수학 · 과학 1~3주차 줄 모두 여러 주 수업 한꺼번에 만들기가 만들어 둠(PR 351)");
 
-  // 13. 수업 계획서: 보기 탭 [수업 계획서] → 대수 카드 글 칸 넷 → '작성 완료' 칩
+  // 13. 수업 계획서: 보기 탭 [수업 계획서] → 대수 카드 글 칸 넷 → '다 씀' 칩
   await press(page.getByRole("tab", { name: "수업 계획서" }));
   const syl = page.getByRole("region", { name: "대수 수업 계획서" }).or(page.locator('section[aria-label="대수 수업 계획서"]')).first();
   await expect(syl).toBeVisible(LOAD);
-  const SYLV: [string, string][] = [["목표", "가상 목표: 다항식 계산을 정확히"], ["내용", "가상 내용: 1~3주 다항식 · 인수분해"], ["정규 수업과 다른 점", "가상: 심화 문제 위주"], ["안내장 요약", "가상 요약: 다항식 심화"]];
+  const SYLV: [string, string][] = [["목표", "가상 목표: 다항식 계산을 정확히"], ["내용", "가상 내용: 1~3주 다항식 · 인수분해"], ["정규 수업과 다른 점", "가상: 심화 문제 위주"], ["학부모 안내장에 나갈 한 줄", "가상 요약: 다항식 심화"]];
   for (const [k, v] of SYLV) await typeTab(syl.getByLabel(k, { exact: true }), v);
-  await expect(syl.locator(".chip")).toHaveText("작성 완료", LOAD);
+  await expect(syl.locator(".chip")).toHaveText("다 씀", LOAD);
   await page.reload();
   for (const [k, v] of SYLV) await expect(page.locator('section[aria-label="대수 수업 계획서"]').getByLabel(k, { exact: true })).toHaveValue(v, LOAD);
   await shot(page, "13_수업계획서");
-  done("13. 수업 계획서(대수 글 칸 넷)", "남음(넷 · 작성 완료)");
+  done("13. 수업 계획서(대수 글 칸 넷)", "남음(넷 · 다 씀)");
 
   // 14. 학부모 안내장: 보기 탭 [학부모 안내장] → '(아직 넣지 않음) 설정에서 넣기' → 설정 손글 셋 → 돌아와 받는 분 · 인쇄
   await press(page.getByRole("tab", { name: "학부모 안내장" }));
@@ -372,8 +373,8 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   expect([p2.pages, ...STU.filter(([, k]) => k === 0).map(([n]) => p2.text.includes(`${n} 학생 학부모님께`)), p2.text.includes(STU[3][0])]).toEqual([3, true, true, true, false]);
   done("14. 학부모 안내장(손글 셋 · 받는 분 · 한 장 인쇄 · 반 전체 인쇄)", "남음(손글 셋)", `인쇄 종이 수 = 1장 · A반 3명 3장. 설정 머리 저장 표시: ${st14}`);
 
-  // 15. 발송 기록: 보기 [발송 기록] → 한 학생 보낸 날 · 메모 → 새로 고침
-  await pick(page.locator(".head .cond select[aria-label=\"보기\"]"), "sends");
+  // 15. 발송 기록: 탭 [안내장 발송 기록] → 한 학생 보낸 날 · 메모 → 새로 고침
+  await press(page.getByRole("tab", { name: "안내장 발송 기록" }));
   await typeTab(page.getByLabel(`${STU[0][0]} 보낸 날`), "2026-11-02");
   await typeTab(page.getByLabel(`${STU[0][0]} 메모`), "가상 문자 보냄");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);

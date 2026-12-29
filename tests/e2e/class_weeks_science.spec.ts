@@ -56,7 +56,8 @@ test("[여러 주 수업 한꺼번에 만들기] 두 주 → 진도 수학 · �
   }
   await page.goto(`/#/weiz/class/${S.term}/math`);
   for (const w of ["1주차", "2주차"]) await expect(page.getByLabel(`${w} 가상주차A반`)).toBeVisible(LOAD);
-  await page.getByLabel("분야", { exact: true }).selectOption("science");
+  const sub = page.getByLabel("보기 과목", { exact: true });
+  await sub.selectOption(await sub.locator("option").filter({ hasText: "물리" }).first().getAttribute("value") ?? ""); // 과목별 보기는 수학 · 과학 과목이 한 고르기에
   await expect(page.getByText("주차가 없습니다.")).toHaveCount(0);
   for (const w of ["1주차", "2주차"]) await expect(page.getByLabel(`${w} 가상주차B반`)).toBeVisible(LOAD);
   // 과학 칸에 바로 진도를 쓸 수 있다(새로 고쳐도 남음)

@@ -14,7 +14,7 @@ export const INNER: Record<"overview" | "timetable" | "plan" | "eval" | "setting
   // 시간표: 요일별 시간표 · 날짜별 수업 · 강사별(짜임 승인 12-20 — 강사 하나의 회차마다 수업 · 반 × 회차 한눈표)
   timetable: [{ key: "summary", label: "요일별 시간표", area: "class", need: "viewer" }, { key: "detail", label: "날짜별 수업", area: "class", need: "viewer" },
     { key: "byteacher", label: "선생님별", area: "class", need: "viewer" }],
-  // 진도·계획(0044 짜임 승인 12-20): 진도(분야 수학 · 과학은 조건 줄 고르기 — 주소 math · science 그대로) · 수업 계획서 · 학부모 안내장
+  // 진도·안내장(0044 짜임 승인 12-20): 진도(수학 · 과학 과목을 한 고르기에서 — 주소 math · science 그대로) · 수업 계획서 · 학부모 안내장
   plan: [{ key: "math", label: "진도", area: "class", need: "viewer" }, { key: "syllabus", label: "수업 계획서", area: "class", need: "viewer" },
     { key: "letter", label: "학부모 안내장", area: "class", need: "viewer" }],
   // 평가(짜임 글 2절 5번): 반 명단(옛 평가 대시보드) · 합친 석차(rank.ts, 12-25) · 관리 대상(옛 집중관리 · 과목 경보를 한 표로). 보기 탭은 조건 줄 맨 앞(care.ts evalTabs)
@@ -28,6 +28,9 @@ export const INNER: Record<"overview" | "timetable" | "plan" | "eval" | "setting
 /** 이 사람이 볼 수 있는 안쪽 탭(화면 머리 3줄째) */
 export const innerTabs = (app: App, g: keyof typeof INNER): Tab[] =>
   INNER[g].filter((t) => areaOn(app, t.area, t.need)).map((t) => ({ key: t.key, label: t.label, href: href(app.ws, "class", String(S.termId), t.key) }));
+/** 진도·안내장의 탭: 안내장 발송 기록은 학부모 안내장의 다른 보기(주소 letter/sends/<반>)라 맨 뒤에 붙인다 — 학생 리포트 [리포트 | 발송 기록]과 같은 꼴 */
+export const planTabs = (app: App, cur: string, cls = 0): TemplateResult => viewTabs(app, "plan", cur,
+  innerTabs(app, "plan").some((t) => t.key === "letter") ? [{ key: "sends", label: "안내장 발송 기록", href: href(app.ws, "class", String(S.termId), "letter", "sends", String(cls)) }] : []);
 /** more = 화면 안의 다른 보기를 같은 줄에 탭으로(수업 현황 › 모의고사 일정). 보기 탭(조건 줄 맨 앞 — care.ts evalTabs 와 같은 꼴). 볼 수 있는 탭만 */
 export function viewTabs(app: App, g: keyof typeof INNER, cur: string, more: Tab[] = []): TemplateResult {
   return html`<div class="seg" role="tablist" aria-label="보기">${[...innerTabs(app, g), ...more].map((t) => html`<button role="tab" class=${t.key === cur ? "on" : ""}

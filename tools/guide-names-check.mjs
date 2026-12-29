@@ -51,7 +51,7 @@ function check(files, made = MADE) {
 }
 
 if (process.argv.includes("--self")) {
-  const UI = [["web/src/areas/class/view.ts", 'const S = [{ label: "평가" }, { label: "진도·계획" }];'],
+  const UI = [["web/src/areas/class/view.ts", 'const S = [{ label: "평가" }, { label: "진도·안내장" }];'],
     ["web/src/areas/class/plan.ts", 'html`<button>진도</button><button>+ ${n}줄</button><button>${n}명 넣기</button><button>다음 학생 ▶</button>` // <button>옛 이름</button>']];
   const made = { "← 가상 목록": ["web/src/areas/class/plan.ts", "명 넣기"] };
   const cases = [["왼쪽 목록의 [평가]를 누르고 [진도]를 누릅니다.", 0], ["[+ 1줄]을 누르고 [N명 넣기]를 누릅니다. [다음 학생]으로 넘깁니다. [← 가상 목록]", 0], ["[${x}]를 누릅니다.", 0],

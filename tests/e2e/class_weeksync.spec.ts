@@ -94,9 +94,9 @@ test("(가) 날짜별 수업 화면에서 다음 주를 [여러 주 수업 한�
 
 test("(나) 학부모 안내장: 보기 · 반이 주소에 남음 — 발송 기록 · 한 반을 보다 새로 고쳐도 그대로 · 보낸 날은 저장되어 남음", async ({ page }) => {
   await owner(page, "letter");
-  const view = page.locator(".cond select[aria-label=\"보기\"]");
-  await expect(view).toHaveValue("letter", LOAD);
-  await view.selectOption("sends");
+  const view = page.locator('.cond [role="tab"][aria-selected="true"]');
+  await expect(view).toHaveText("학부모 안내장", LOAD);
+  await page.getByRole("tab", { name: "안내장 발송 기록" }).click();
   await expect.poll(() => hash(page), LOAD).toBe(`#/weiz/class/${S.term}/letter/sends/0`);
   await page.locator(".cond select[aria-label=\"반\"]").selectOption(String(S.A));
   await expect.poll(() => hash(page), LOAD).toBe(`#/weiz/class/${S.term}/letter/sends/${S.A}`);
@@ -106,7 +106,7 @@ test("(나) 학부모 안내장: 보기 · 반이 주소에 남음 — 발송 �
   await page.getByLabel("가상하나 메모", { exact: true }).click(); // 칸을 벗어나면 저장
   await expect.poll(async () => ((await call(page.request, "syllabusList", { term_id: S.term })).sends as J[]).map((x) => x.sent_on), LOAD).toEqual(["2026-12-21"]);
   await page.reload();
-  await expect(view).toHaveValue("sends", LOAD);
+  await expect(view).toHaveText("안내장 발송 기록", LOAD);
   await expect(page.locator(".cond select[aria-label=\"반\"]")).toHaveValue(String(S.A));
   await expect(page.getByLabel("가상하나 보낸 날", { exact: true })).toHaveValue("2026-12-21", LOAD);
   await expect(page.getByLabel("가상두리 보낸 날", { exact: true })).toHaveValue("");

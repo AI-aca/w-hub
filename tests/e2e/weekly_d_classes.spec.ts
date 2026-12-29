@@ -115,7 +115,7 @@ for (const n of [3, 5]) {
     await shot(page, `60_반${n}개_시간표요약`);
     await ownerAt(page, T, "detail"); await heading("시간표");
     await expect(page.locator("table.tt thead th")).toHaveCount(n + 6); // 주차 · 날짜 · 시간 · 반들 · 모의고사(시험 · 해설) · 구분 · 고치기
-    await ownerAt(page, T, "math"); await heading("진도·계획");
+    await ownerAt(page, T, "math"); await heading("진도·안내장");
     await expect(page.getByLabel(`1주 W${n}반`)).toHaveValue(`진도 ${S[n].cls[n - 1]}`);
     await shot(page, `61_반${n}개_진도`);
     // 옛 성적 입력 · 입력 현황 = 주간 기록(옛 주소는 같은 보기로)

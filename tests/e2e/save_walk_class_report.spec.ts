@@ -283,7 +283,7 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   await expect.poll(clip).toBe("010-0000-1234");
   const g = page.getByLabel("가상걷기일 안내 문구", { exact: true }), text = "가상 안내 첫 줄\n둘째 줄";
   await expect(g, "학생에 맞춰 저절로 채워짐").toHaveValue(/가상걷기일 학생 학부모님[\s\S]*1차 학습 리포트[\s\S]*모의 1~3회/);
-  const auto = await g.inputValue(), back = page.getByRole("button", { name: "가상걷기일 자동 문구로 되돌리기" });
+  const auto = await g.inputValue(), back = page.getByRole("button", { name: "가상걷기일 처음 글로 되돌리기" });
   expect(auto, "자리가 남지 않음").not.toMatch(/[{}]/);
   await expect(back, "자동인 줄에는 되돌리기가 없음").toHaveCount(0);
   await g.fill(text); await sent(page, "sendSave", () => g.blur());
@@ -291,7 +291,7 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   await expect.poll(async () => (await clip()).replace(/\r/g, "")).toBe(text);
   await page.reload();
   await expect(g, "새로 고쳐도 그대로").toHaveValue(text, { timeout: 45_000 });
-  await expect(row(page, "가상걷기일")).toContainText("직접 고침");
+  await expect(row(page, "가상걷기일")).toContainText("고친 글");
   // 저장이 끝나기 전에 이어 친 글도 남음
   await page.route((u) => u.pathname.endsWith("/api"), async (r) => { if (r.request().postData()?.includes("sendSave")) await page.waitForTimeout(700); await r.fallback(); });
   await g.fill("가상 첫 글"); await g.blur(); await g.fill("가상 이어 친 글"); await sent(page, "sendSave", () => g.blur());
