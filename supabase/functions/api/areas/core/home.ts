@@ -17,7 +17,7 @@ import { naesinCenters } from "../../lib/naesin_scope.ts";
 import { thisSchoolYear } from "../../lib/naesin_calc.ts";
 import { type NaesinCount, naesinCount } from "../../lib/naesin_blank.ts";
 import { pickYear } from "../../lib/year_pick.ts";
-import { type Go, label, recent } from "../../lib/home_recent.ts";
+import { type Go, recent } from "../../lib/home_recent.ts";
 import { board, classTodo, type Term, weeklyTerm } from "../../lib/home_board.ts";
 import { aiFails } from "../../lib/home_aifail.ts";
 import { begun, fillRows, onGrid } from "../../lib/week_fill.ts";
@@ -32,6 +32,7 @@ import { ADM_WS_SET, isForeign } from "../../lib/admission_scope.ts";
 import { essayReviewWait, essaySchools, overallStatus, UNASSIGNED } from "../../lib/admission_essaysave.ts";
 import { passOpen, type PassRow, resultDone } from "../../lib/admission_sci.ts";
 import { iqReviewWait } from "../admission/interview.ts";
+import { nameShown } from "../../lib/same_tag.ts";
 
 export type { Go };
 /** value null + defer = 이 카드 숫자는 따로 받는다(실전특강 세 칸 — homeWeekly). 자리·이름·단위는 그대로 */
@@ -239,7 +240,8 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const fo = isForeign(ws);
   const all = await admRows(tx, ws, acc.center_ids, false, null);
   const work = oneEach(all.filter((r) => r.work_manage !== false));
-  const item = (r: AdmRow, what: string, go: Go): Item => ({ text: label(r.name, r.name_no), sub: `입시 ${r.school_year}학년도 · ${what}`, go });
+  const named: [Item, AdmRow][] = []; // 보이는 줄(이름 글은 맨 끝에 한 번)
+  const item = (r: AdmRow, what: string, go: Go): Item => { const x = { text: r.name, sub: `입시 ${r.school_year}학년도 · ${what}`, go }; named.push([x, r]); return x; };
   // 처음 줄들(MAX_ITEMS) = 목록 화면과 같은 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로 — 같은 자리는 admRows 차례 그대로, #179 검수 낮음 4)
   const listOrder = (rs: AdmRow[]) => [...rs].sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference));
   const group = (rs: AdmRow[], what: string, go: (r: AdmRow) => Go) => ({ n: rs.length, items: listOrder(rs).slice(0, MAX_ITEMS).map((r) => item(r, what, go(r))) });
@@ -263,13 +265,15 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   //   생기부 목록에서 숨긴 줄(0030 · 항목 116 71번)은 생기부 목록처럼 빼고 센다(관리 중 N명도 생기부 목록과 같은 수)
   const diag = oneEach(all.filter((r) => !r.diag_hidden_at));
   const rest = diag.filter((r) => !r.diag_id), none = rest.filter((r) => !over(r) && (fo || r.files > 0));
-  return {
+  const out = {
     n: none.length, noFile: !fo && rest.some((r) => !r.files), over: rest.some(over), all: diag.length, done: diag.filter((r) => !!r.diag_id).length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
     // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기·합불 미입력·진단 전은 목록 칩도 참고용을 세므로 그대로
     essay: group(live.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
     iq: group(live.filter((r) => ans.has(r.track_id)), "면접 답 확인 대기", stu("interview")),
     pass: group(work.filter((r) => passOpen(r, tgt(r), fo)), "최종 합불 미입력", stu("apply")),
   };
+  await nameShown(tx, named, all); // 입시 목록과 같은 명단에서 가른 글
+  return out;
 }
 /** 입시 할 일 세 묶음 → 홈 할 일(0명이면 묶음 없음). 제목 앞 = 위 띠 메뉴 이름. more = 그 목록 + 같은 조건의 칩(주소 값 f — web home/go.ts) */
 const ADM_TODO = [
