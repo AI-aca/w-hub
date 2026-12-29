@@ -41,8 +41,8 @@ test("원장: 수업 설정 — 과정·학기·과목·반", async ({ page }) =
   await add(page, "학기", { "이름": "[1차] 26년 8~12월" });
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
   await side(page).getByRole("link", { name: "실전특강 설정", exact: true }).click();
-  await add(page, "과목", { "이름": "대수", "이모지(선택)": "🧮" }, "수학");
-  await add(page, "과목", { "이름": "물리", "이모지(선택)": "🍎" }, "과학");
+  await add(page, "과목", { "이름": "대수", "이모지(선택)": "��" }, "수학");
+  await add(page, "과목", { "이름": "물리", "이모지(선택)": "��" }, "과학");
   await add(page, "반", { "이름": "P반(Photon)" });
   await add(page, "반", { "이름": "Q반(Quantum)" });
   await shot(page, "11_수업_설정");
@@ -59,7 +59,7 @@ test("시간표 요약 → 여러 주 수업 한꺼번에 만들기 → 상세",
   const slotBtn = () => page.getByRole("button", { name: "+ 시간대 추가" });
   await saveChecks(page, { name: "시간대 추가", open: () => slotBtn().click(), opener: slotBtn, save: () => dlg(page).getByRole("button", { name: "저장" }), action: "slotSave" });
   await page.locator("table.tt tbody tr").first().locator("td").nth(1).click();
-  await dlg(page).getByLabel("과목").selectOption({ label: "🧮 대수" });
+  await dlg(page).getByLabel("과목").selectOption({ label: "�� 대수" });
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("table.tt tbody")).toContainText("대수");
   await shot(page, "12_시간표_요약");
@@ -571,7 +571,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await cond.getByRole("tab", { name: "관리 대상" }).click();
   await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
   await expect(cond.getByLabel("모아 보기", { exact: true })).toHaveValue("class"); // 강사로 연결되지 않은 원장 = 반별
-  await expect(cond.getByLabel("리포트 기간", { exact: true }).locator("option:checked")).toHaveText("지금까지");
+  await expect(cond.getByLabel("몇 차 리포트", { exact: true }).locator("option:checked")).toHaveText("지금까지");
   await cond.getByLabel("반", { exact: true }).selectOption({ label: "P반(Photon)" });
   await cond.getByLabel("상태", { exact: true }).selectOption("all"); // 조치한 줄도 보이게(처리할 것만 보면 기록한 줄은 빠짐)
   const low = page.locator('table.fu tbody tr[data-kind="low5"]');

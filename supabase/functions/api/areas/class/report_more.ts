@@ -55,8 +55,8 @@ export default [
     name: "reportPeriodSave", who: { area: "scores_weekly", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      if (!(await periodsReady(tx))) fail("리포트 기간을 저장할 곳이 아직 준비되지 않았습니다.");
-      if (!Array.isArray(body.periods) || body.periods.length > 10) fail("리포트 기간 목록이 올바르지 않습니다.");
+      if (!(await periodsReady(tx))) fail("리포트에 넣는 모의고사를 저장할 곳이 아직 준비되지 않았습니다.");
+      if (!Array.isArray(body.periods) || body.periods.length > 10) fail("리포트 목록이 올바르지 않습니다.");
       await tx`select pg_advisory_xact_lock(hashtext(${`report-periods|${t.id}`}))`;
       const cur = await tx`select no::int as no, name, mock_ids::bigint[] as ids, ver::int as ver from class.report_periods where term_id = ${t.id} order by no`;
       const key = (a: { no: unknown; ver: unknown }[]) => a.map((x) => `${Number(x.no)}:${Number(x.ver)}`).sort().join(",");
@@ -66,17 +66,17 @@ export default [
       const novIds = new Set((await novChoices(tx, ws, t.id)).map((x) => x.id as number));
       const seenNo = new Set<number>(), seenId = new Set<number>();
       const next = (body.periods as Record<string, unknown>[]).map((p) => {
-        const no = numIn(p.no, "기간 번호", 0);
-        if (!Number.isInteger(no) || no < 0 || no > 9) fail("기간 번호가 올바르지 않습니다.");
-        if (seenNo.has(no)) fail("같은 기간 번호가 두 번 있습니다.");
+        const no = numIn(p.no, "리포트 번호", 0);
+        if (!Number.isInteger(no) || no < 0 || no > 9) fail("리포트 번호가 올바르지 않습니다.");
+        if (seenNo.has(no)) fail("같은 리포트 번호가 두 번 있습니다.");
         seenNo.add(no);
-        const name = strIn(p.name, 30, "기간 이름은", "").trim();
-        if (!name) fail("기간 이름을 넣어 주세요.");
+        const name = strIn(p.name, 30, "리포트 이름은", "").trim();
+        if (!name) fail("리포트 이름을 넣어 주세요.");
         if (!Array.isArray(p.ids) || !p.ids.length) fail(`${name}: 모의고사를 하나 이상 고르세요.`);
         const ids = [...new Set((p.ids as unknown[]).map((v) => numIn(v, "모의고사")))];
         for (const id of ids) {
-          if (no === 0 ? !novIds.has(id) : !termIds.has(id)) fail(no === 0 ? `${name}: 학기에 잇지 않은 모의고사만 고를 수 있습니다.` : `${name}: 이 학기에 이은 모의고사만 고를 수 있습니다.`);
-          if (seenId.has(id)) fail("한 모의고사는 한 기간에만 넣을 수 있습니다.");
+          if (no === 0 ? !novIds.has(id) : !termIds.has(id)) fail(no === 0 ? `${name}: 이 학기 평가에 넣지 않은 모의고사만 고를 수 있습니다.` : `${name}: 이 학기 평가에 넣은 모의고사만 고를 수 있습니다.`);
+          if (seenId.has(id)) fail("한 모의고사는 한 리포트에만 넣을 수 있습니다.");
           seenId.add(id);
         }
         return { no, name, ids: ids.sort((a, b) => a - b) };
@@ -155,7 +155,7 @@ export async function novChoices(tx: Tx, ws: string, termId: number) {
                          exists (select 1 from assess.cutoffs c where c.assessment_id = a.id) as has_cut
                   from assess.assessments a
                   where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
-                    and not exists (select 1 from class.term_mocks m where m.term_id = ${termId} and m.assessment_id = a.id)
+                    and not exists (select 1 from class.term_rounds m where m.term_id = ${termId} and m.assessment_id = a.id)
                   order by a.date nulls last, a.school_year, a.round, a.id`;
 }
 
@@ -187,7 +187,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     ? await tx`select a.id::int as id, a.title, a.date::text as date, a.school_year::int as school_year, a.round::int as round, a.ver::int as ver
                from assess.assessments a
                where a.id = any(${ids}::bigint[]) and a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
-                 and not exists (select 1 from class.term_mocks m where m.term_id = ${t.id} and m.assessment_id = a.id)
+                 and not exists (select 1 from class.term_rounds m where m.term_id = ${t.id} and m.assessment_id = a.id)
                order by a.date nulls last, a.id`
     : [];
   const names = novNames(rows as unknown as { date: string | null; title: string }[]);
