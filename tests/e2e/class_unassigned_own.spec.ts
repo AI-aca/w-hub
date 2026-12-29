@@ -205,7 +205,8 @@ test("시간표: 담당 선생님이 빈칸에 넣으려 하면 막고 누가 �
   await cell("가반").click(long);
   await dlg.getByLabel("메모").fill("가상 메모");
   await dlg.getByRole("button", { name: "저장", exact: true }).click();
-  await expect(alert.filter({ hasText: "맡은 반 · 과목의 칸만 넣을 수 있습니다. 이 칸은 관리 권한이 넣습니다. 실전특강 관리 선생님께 요청하세요." }).first()).toBeVisible(long);
+  await expect(alert.filter({ hasText: "담당하신 반·과목의 칸만 고칠 수 있습니다. 이 칸은 관리 권한이 넣습니다. 실전특강 관리 선생님께 요청하세요." }).first()).toBeVisible(long);
+  await expect(alert.filter({ hasText: "칸만" }), "같은 까닭을 두 군데에 띄우지 않음").toHaveCount(1, long);
   await expect(dlg.getByLabel("메모")).toHaveValue("가상 메모");
   await shot(page, "8_empty_cell_blocked");
   await page.reload();
