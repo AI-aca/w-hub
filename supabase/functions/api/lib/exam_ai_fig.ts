@@ -88,7 +88,7 @@ export async function buildQmap(tx: Tx, runId: number, paperId: number): Promise
 /** 내려받을 때: 확정 q_map + 지금 문항 → 줄 번호(id)마다 그림 · (v3) 원문 본문(docs). 쪽 그림이 없는 쪽(스캔 PDF)은 pdf_no 에 쪽 번호(주소는 PDF 원본).
  *  잇기는 내용 지문(그대로인 줄 하나) → 오타 고침 규칙. 잇지 못한 줄은 본문(docs)도 주지 않는다(화면이 저장된 문항 내용으로 만듦) */
 export async function figuresNow(tx: Tx, runId: number, qm: Qmap, paperId: number, isPdf: (path: string) => boolean) {
-  // 0052 가 옛 비고를 세부 내용 뒤에 붙인 줄은 붙이기 전 글로 견준다(확정 때 지문은 붙이기 전 글의 것)
+  // 0053 가 옛 비고를 세부 내용 뒤에 붙인 줄은 붙이기 전 글로 견준다(확정 때 지문은 붙이기 전 글의 것)
   const rows = (await tx`select id::int as id, no, content, note from exam_analysis.paper_questions where paper_id = ${paperId} order by seq`)
     .map((r) => ({ ...r, content: r.note && String(r.content).endsWith(`\n${r.note}`) ? String(r.content).slice(0, -String(r.note).length - 1) : r.content })) as Record<string, unknown>[];
   const byFp = new Map<string, number[]>(), byId = new Map<number, { no: string; content: string; fp: string }>();

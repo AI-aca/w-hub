@@ -137,7 +137,7 @@ export default [
       const bk = await backupOf(tx, ws, k);
       if (!bk) fail("이전 버전이 없습니다.", 404, "not_found");
       const d = bk!.data;
-      const c = { author: String(d.author ?? ""), comment: String(d.comment ?? ""), memo: String(d.memo ?? ""), questions: ((d.questions || []) as Question[]).map(foldNote) }; // 0052 전 저장본의 비고는 세부 내용으로
+      const c = { author: String(d.author ?? ""), comment: String(d.comment ?? ""), memo: String(d.memo ?? ""), questions: ((d.questions || []) as Question[]).map(foldNote) }; // 0053 전 저장본의 비고는 세부 내용으로
       if (p) await putBackup(tx, ws, k, await dataOf(tx, p), me.email);
       else await tx`delete from exam_analysis.paper_backups where id = ${bk!.id}`;
       const ver = await writePaper(tx, ws, k, p, c, me.email, "restore");

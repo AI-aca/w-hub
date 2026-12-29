@@ -21,7 +21,7 @@ export const PAPER_SLOTS: [number, "중간" | "기말"][] = [[1, "중간"], [1, 
 export const PAPER_LIMIT = { questions: 200, content: 2000, comment: 10000, memo: 2000, author: 40 };
 
 /** 문항 비고를 세부 내용으로(원장님 12-29, 대조표 53 '일부러 다름'): 비고만 있으면 그대로, 둘 다 있고 다르면 세부 내용 뒤에 줄을 바꿔 붙임, 같거나 이미 붙어 있으면 그대로.
- *  엑셀 · 옛 기록 · 옛 화면이 보낸 비고를 받을 때 쓴다. supabase/migrations/0052 의 SQL 과 같은 규칙 */
+ *  엑셀 · 옛 기록 · 옛 화면이 보낸 비고를 받을 때 쓴다. supabase/migrations/0053 의 SQL 과 같은 규칙 */
 export const withNote = (content: string, note: string): string =>
   !note.trim() || content === note || content.endsWith(`\n${note}`) ? content : content.trim() ? `${content}\n${note}` : note;
 /** 합친 글이 한도(2,000자)를 넘으면 합치지 않고 비고에 그대로 둔다(글을 잃지 않게 — 저장할 때는 lib/paper_scope.ts cleanRows 가 알리고 멈춘다) */

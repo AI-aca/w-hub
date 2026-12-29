@@ -1,4 +1,4 @@
--- W-HUB 0052: 기출 문항의 '비고'를 '세부 내용'으로 옮긴다(원장님 12-29).
+-- W-HUB 0053: 기출 문항의 '비고'를 '세부 내용'으로 옮긴다(원장님 12-29).
 --   exam_analysis.paper_questions.content 뒤에 note 를 줄을 바꿔 붙인다. 세부 내용이 비어 있으면 비고 글 그대로, 둘이 같거나 이미 끝에 붙어 있으면 세부 내용은 그대로.
 --   합친 글이 2,000자(content 칸의 한도)를 넘는 줄은 옮기지 않는다 — 몇 줄인지 알림(notice)으로 낸다.
 --   note 값은 지우지 않는다. 옮긴 줄마다 옮기기 전 세부 내용 · 비고 · 옮긴 뒤 글을 exam_analysis.question_note_moves 에 남긴다: before_len 다음부터가 옛 비고.
@@ -54,5 +54,5 @@ begin
   update exam_analysis.papers p set ver = ver + 1 where p.id in (select paper_id from _note_move where after <> before);
   select count(*) into moved from _note_move;
   drop table _note_move;
-  raise notice '0052: 비고를 세부 내용으로 옮긴 줄 %, 2,000자를 넘어 옮기지 않은 줄 %', moved, over;
+  raise notice '0053: 비고를 세부 내용으로 옮긴 줄 %, 2,000자를 넘어 옮기지 않은 줄 %', moved, over;
 end $$;
