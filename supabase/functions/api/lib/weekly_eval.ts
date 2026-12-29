@@ -57,7 +57,7 @@ export interface Rec {
 export interface Review { student_id: string; subject_id: number; no: number; score: number | null; state: string }
 /** 시험 회차의 학생 값(lib/exam_calc.ts examOf): 'skip' = 빼기 회, null = 안 본 회 */
 export interface ExamIn { rounds: number[]; of: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number> } | "skip" | null;
-  /** 환산이 없는 회(과학만 본 회)의 과목 칸 100점 — mock_mode subject 만 읽는다 */
+  /** 환산이 없는 회(수학을 아무도 넣기 전)의 과목 칸 100점 — mock_mode subject 만 읽는다 */
   areasOf?: (round: number, studentId: string) => Record<string, number> | null }
 /** 옮겨 온 횟수 한 줄(학생 × 과목) */
 export interface Carried { student_id: string; subject_id: number; abs: number; late: number; book: number; beh: number }

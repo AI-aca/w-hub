@@ -5,7 +5,7 @@
 import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, numOpt, str } from "../../lib/util.ts";
-import { examOf, loadSheet, sheetOut } from "../../lib/mock_data.ts";
+import { examOf, examTags, loadSheet, sheetOut } from "../../lib/mock_data.ts";
 import { cutRows, examPart, itemRows } from "../../lib/mock_setup.ts";
 import { ownPart } from "../../lib/mock_own.ts";
 import { itemOut } from "../../lib/mock_setcell.ts";
@@ -17,7 +17,7 @@ const WHOLE = ["item_add", "item_delete", "item_move", "config_save", "exam_impo
 export default [
   defineAction({
     // body id · since(앞 응답의 at, 빼면 처음 받기 = 시험 한 장 전체) · ver(화면이 가진 시험 ver, 다르면 설정도 줌).
-    // 돌려줌: 처음·전체 = mockGet 과 같은 시험 한 장 + { full: true, at } · 바뀐 줄만 = { full: false, at, ver, revs, takers(바뀐 응시 줄, mockGet 의 takers 모양), removed(없어진 응시 줄 번호),
+    // 돌려줌: 처음·전체 = mockGet 과 같은 시험 한 장 + { full: true, at } · 바뀐 줄만 = { full: false, at, ver, revs, takers(바뀐 응시 줄, mockGet 의 takers 모양), removed(없어진 응시 줄 번호), same(바뀐 줄이 있을 때: 응시자 모두의 같은 이름 구별 글, 학생 번호 → 글),
     //   exam·items·cutoffs(ver 가 다를 때만, 아니면 null) }. 화면은 받은 at 을 다음 since 로 쓴다.
     name: "mockChanged", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, me, access }) => {
@@ -37,13 +37,14 @@ export default [
       if (orphan || logs.some((l) => WHOLE.includes(l.field))) return await whole();
       const ids = [...new Set([...logs.map((l) => l.attempt_id as number | null).filter((x): x is number => x != null), ...removedIds])];
       const sh = ids.length ? await loadSheet(tx, e.id, ids) : null;
+      const tags = ids.length ? await examTags(tx, e.id) : null; // 응시자가 늘거나 줄면 바뀌지 않은 줄의 구별 글도 달라진다 → 시험 전체의 것을 준다
       const takers = sh ? sh.takers.map((t) => ({
-        ...t, name: t.keep && !seeKeep ? "" : t.name, taker_name: seeKeep ? t.taker_name : "", m: sh.scores.get(t.id)!.math, s: sh.scores.get(t.id)!.sci,
+        ...t, name: t.keep && !seeKeep ? "" : t.name, taker_name: seeKeep ? t.taker_name : "", tag: tags?.[t.student_id ?? ""] ?? "", m: sh.scores.get(t.id)!.math, s: sh.scores.get(t.id)!.sci,
       })) : [];
       const setup = ver === e.ver ? null : { exam, items: { math: (await itemRows(tx, e.id, "math")).map(itemOut), sci: (await itemRows(tx, e.id, "sci")).map(itemOut) }, cutoffs: await cutRows(tx, e.id) };
       return {
         ...(await ownPart(tx, ws, e.id, me, access!)), // 과목 선생님이 맡은 과목(lib/mock_own.ts)
-        ok: true, full: false, at, ver: e.ver, revs: exam.revs, takers, removed: ids.filter((id) => !takers.some((t) => t.id === id)),
+        ok: true, full: false, at, ver: e.ver, revs: exam.revs, takers, same: tags, removed: ids.filter((id) => !takers.some((t) => t.id === id)),
         exam: setup?.exam ?? null, items: setup?.items ?? null, cutoffs: setup?.cutoffs ?? null,
       };
     },
