@@ -9,7 +9,7 @@ import * as O0 from "./wadmission/report_original.js";
 import { makeExtract, rng } from "./wadmission/gen.ts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage, type Stage } from "../../supabase/functions/api/lib/admission_score.ts";
 import { adviceOf, advicePrep, type Scores } from "../../supabase/functions/api/lib/admission_advice.ts";
-import { aiName, dropPoints, noPoints } from "../../supabase/functions/api/lib/admission_pub.ts";
+import { aiName, dropPoints, hasPoint, noPoints, sayAi, sayTo } from "../../supabase/functions/api/lib/admission_pub.ts";
 import { exList, type Mode, MODES, pub, reportOf, xClean } from "../../supabase/functions/api/lib/admission_report.ts";
 import "./admission_cutover_compare_test.ts"; // 6-13 전환 준비: 옛·새 진단지 나란히 대조(CI 가 이 파일을 부르므로 함께 돈다)
 // deno-lint-ignore no-explicit-any
@@ -141,7 +141,7 @@ Deno.test("점수 글자 지우기(noPoints): 실제 글의 꼴마다 · 점수�
 Deno.test("AI 가 쓴 글(dropPoints): 점수가 든 문장은 통째로 빠지고 남은 문장은 그대로 — 글자만 지우면 말이 깨지는 꼴 · '점' 없는 꼴", () => {
   const A = "가상 탐구가 좋습니다.", Z = "가상 독서를 이어 가세요.";
   for (const bad of ["총점은 310점으로 목표 320점에 10점이 모자랍니다.", "남은 점수가 4점뿐이라 먼저 채우기 어렵습니다.", "수학 성취도는 25/40 입니다.", "독서를 더하면 (+3) 오릅니다.", "수학 B (-15) 때문입니다.",
-    "출결에서 15 감점 되었습니다.", "봉사는 3 가점 입니다.", "모두 15 포인트 입니다.", "평균은 3.5점입니다."]) {
+    "출결에서 15 감점 되었습니다.", "추가로 +3점을 얻으려면 독서가 필요합니다.", "봉사는 3 가점 입니다.", "모두 15 포인트 입니다.", "평균은 3.5점입니다."]) {
     eq(dropPoints(A + " " + bad + " " + Z), A + " " + Z, bad);
     eq(dropPoints(bad), "", bad);
     eq(dropPoints("1. " + bad + "\n2. " + Z), "2. " + Z, bad);
@@ -149,5 +149,25 @@ Deno.test("AI 가 쓴 글(dropPoints): 점수가 든 문장은 통째로 빠지�
   eq(dropPoints(A + " 25점입니다. [종합 총평] 3점이 남았습니다. " + Z), A + " [종합 총평] " + Z, "머리말은 뒤에 글이 있으면 남음");
   eq(dropPoints(A + " [종합 총평] 3점이 남았습니다."), A, "뒤가 비면 머리말도 뺌");
   for (const t of [A + "  " + Z, "[2-1학기] 독서 5권 (3월 5일)", ""]) eq(dropPoints(t), t, "점수가 없으면 그대로");
+  eq(dropPoints("가상 활동 (최대 +3점) 하기. 수학은 25점입니다. " + Z), "가상 활동 하기. " + Z, "덧붙인 괄호는 그것만 떼고 문장은 남김");
   eq([aiName("독서 2권 (+4점)"), aiName("가상 할 일")], ["독서 2권", "가상 할 일"], "할 일 이름은 비우지 않음");
+});
+
+Deno.test("꾸밈 표시가 낀 점수: 문장째 빼는 길(dropPoints) · 글자만 지우는 길(noPoints) · 할 일 이름 모두에서 새지 않음", () => {
+  const A = "가상 탐구가 좋습니다.", Z = "가상 **독서**를 이어 가세요.";
+  const nums = ["**25**점", "__25__점", "*25*점", "_25_점", "~~25~~점", "`25`점", "***25***점", "25**점**", "25 **점**", "**25** 점", "**25**/**40**점", "2**5**점", "<b>25</b>점", "２５점", "25\u200B점", "**-**15점"];
+  for (const n of nums) {
+    ok(hasPoint(n), n);
+    for (const t of ["수학은 " + n + "입니다.", "총점 " + n + "으로 충분합니다.", n + " 더 얻습니다.", "수학 (" + n + ") 때문입니다."]) {
+      eq(dropPoints(A + " " + t + " " + Z), A + " " + Z, t);
+      for (const mode of MODES) ok(!hasPoint(sayAi(A + " " + t, mode, false)) && !hasPoint(sayTo(A + " " + t, mode, false)), t);
+    }
+    for (const t of ["- **수학 성취도**: " + n + " / 40점", "> \"[2-1학기] 소계 " + n + "\"", "수학 " + n]) ok(!/\d/.test(noPoints(t).replace("2-1", "")), t + " → " + noPoints(t));
+    ok(!hasPoint(aiName("독서 2권 (" + n + ")")) && aiName("독서 2권 (" + n + ")").startsWith("독서 2권"), n);
+  }
+  for (const t of ["수학 (**+3**점) 보완", "수학 **(+3점)** 보완", "수학 (**최대 +3점**) 보완"]) eq(dropPoints(t), "수학 보완", t);
+  for (const t of ["수학은 **25**/**40** 입니다.", "출결 **15** 감점 입니다.", "독서로 (**+3**) 오릅니다.", "배점 **40** 가운데 낮습니다."]) eq(dropPoints(A + " " + t), A, t);
+  eq([noPoints("**가상 하나** **가상 둘** 3점"), dropPoints("**가상 하나** **가상 둘** (+3점)")], ["**가상 하나** **가상 둘**", "**가상 하나** **가상 둘**"], "나란한 굵은 말은 그대로");
+  eq(dropPoints("**수학은 25점입니다. 가상 뒤 문장**"), "가상 뒤 문장", "짝이 깨진 꾸밈은 벗김");
+  for (const t of [Z, "_가상_ 활동 `가` **3-1학기** 준비", "* 항목 **3** 점검하기"]) eq([dropPoints(t), noPoints(t)], [t, t], "점수가 없으면 꾸밈도 그대로");
 });
