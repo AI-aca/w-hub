@@ -19,7 +19,7 @@ import { can, centersOf } from "../../shell/app";
 import { studentEdit } from "../../shell/studentreg";
 import { stuSlot } from "../../shell/stuslot";
 import { awayWhy } from "./student";
-import { L, label, loadList, type Row, sch } from "./state";
+import { L, label, loadList, type Row, sch, shownIn } from "./state";
 import { essayLink, giftedOpen, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
 
 type PassKey = typeof PASS_KEYS[number];
@@ -183,7 +183,7 @@ export function sciCols(app: App): Col<Row>[] {
   const [k1, k2, kf] = kindKeys(L.kind), ko = KIND_KO[L.kind];
   return [
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),
-      cell: (r) => one(html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
+      cell: (r) => one(html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${shownIn(r, { school: r.school_name, center: cn(app, r.center_id) })}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
     { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) || "-", cell: (r) => one(cn(app, r.center_id) || "-") },
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
