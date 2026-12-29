@@ -5,12 +5,14 @@
 // 학생: 이 과정의 수강생에서 이름으로 찾는다. 여럿이면 엑셀 반과 같은 반인 한 명, 그래도 정해지지 않으면 넣지 않고 까닭과 반 · 센터만 보인다. 학생 · 수강 등록을 만들지 않는다.
 //   이름은 맞아도 센터 글자가 다르거나, 지금 반이 엑셀 반과 다르거나, 그만두었거나 휴회인 학생이 있으면 전부 막는다(blocked). 옵션 mismatch: skip = 그 학생만 빼고 넣기, put = 그 학생도 넣기.
 //   센터 글자는 센터 이름의 앞이나 뒤와 같으면 같은 센터로 본다(뒤쪽으로 맞은 수와 짝은 미리 보기에). 한 글자이거나, 그 작업공간의 센터(과거 자료용도 셈) 둘 이상에 맞으면 다른 것으로 보고 막는다.
-//   엑셀에 센터 글자가 없어 견줄 수 없는 학생이 있어도 막는다. 옵션 no_center: skip · put(뜻은 위와 같음). 보관한 학생은 찾기에서 뺀다(수만 보인다).
+//   엑셀이나 새 학기 자료(다음 반 · 담임)에 센터 글자가 없어 견줄 수 없는 학생이 있어도 막는다. 새 학기 자료에 지금 반이 비어 있어도 '지금 반이 다른 학생'으로 막는다. 옵션 no_center: skip · put(뜻은 위와 같음). 보관한 학생은 찾기에서 뺀다(수만 보인다).
 //   이름을 다듬으면(한글만) 같아지는 엑셀 줄이 둘 이상이어도 막는다(옵션으로 풀 수 없음 — 엑셀이나 명부를 고친다).
 // 옮겨 온 횟수: 화면은 이 횟수를 날짜 있는 기록에 더해 셈한다. 그 학기에 지각 · 결석 · 미지참 · 태도 지적이 날짜로 이미 들어 있는 학생이 있으면 두 번 셀 수 있어 막는다. 옵션 dated: skip = 그 학생의 횟수만 빼고 넣기, put = 그래도 넣기.
 // 기록 엑셀의 반: 이름이 바뀌었을 수 있어 그 반 학생들이 지금 등록된 반으로 정한다(다섯에 넷 이상이 같은 반일 때만, 두 반이 한 반으로 모이면 멈춤).
-// 강사: 강사 목록에서 이름으로 찾는다. 없으면 칸을 강사 없이 넣고 개수로 알린다. 옵션 add_staff 면 강사 줄만 만든다(계정에는 잇지 않는다 — 권한이 따라오므로 사람이 한다).
+// 강사: 강사 목록에서 이름으로 찾는다(한글만 · 뒤의 직함은 떼고 견줌). 없으면 칸을 강사 없이 넣고 개수로 알린다. 옵션 add_staff 면 강사 줄만 만든다(계정에는 잇지 않는다 — 권한이 따라오므로 사람이 한다).
+//   만들기 전에 목록에 비슷한 사람(한 이름이 다른 이름에 들어 있음 · 한 글자만 다름 · 그만둔 줄에 같은 이름 · 같은 이름 여럿)이 있으면 같은 사람을 두 번 만들 수 있어 전부 막는다(목록에서 이름을 바로잡거나 그 선생님을 먼저 넣는다).
 // 되돌리기: 이 도구가 넣었고 그 뒤 사람이 고치지 않은 것만 뺀다. 넣은 사람 칸이 없는 표(요일 틀 · 주차 · 강사)와 담임은 실행 기록(core.migration_runs detail.report.made)의 번호로 찾는다.
+import { TITLES } from "../class_sheet.ts";
 import type { Job } from "../lib.ts";
 
 export const JOB_ID = "class_import";
@@ -18,6 +20,8 @@ export const BY = "migrate:class_import";
 const WS = "weiz";
 const O = `(select d->'opts' from _in)`;
 const NM = (c: string) => `regexp_replace(${c}, '[^가-힣]', '', 'g')`;
+/** 선생님 이름 견주기 꼴(class_sheet.ts tnm 과 같음) */
+const TNM = (c: string) => `regexp_replace(${NM(c)}, '^(.{2,}?)(${TITLES})+$', '\\1')`;
 /** 강사 목록에 없는 선생님의 강사 줄을 만드는가 */
 const ADD = `coalesce((${O}->>'add_staff')::boolean, false)`;
 /** 이름만 맞는 학생(센터 · 반 · 수강 상태가 다름): ''(막음) · skip(빼고 넣음) · put(넣음) */
@@ -51,7 +55,7 @@ cand as materialized (select p.k, p.nm, p.cen, p.cls, case when one.n = 1 then o
     case when one.n = 1 or two.sid is not null then null when one.n > 1 then '같은 이름 여럿'
          when exists (select 1 from people.students s where s.workspace_id = '${WS}' and s.status = 'active' and ${NM("s.name")} = p.nm) then '명부에는 있으나 이 과정 수강생이 아님' when exists (select 1 from arc where arc.nm = p.nm) then '보관한 학생' else '명부에 없음' end as why
   from ppl p left join one on one.k = p.k left join two on two.k = p.k),
-chk as materialized (select c.*, en.cen as site, case when en.id is null or c.cen = '' then null when length(c.cen) < 2 then '센터 글자가 한 글자' when not ${AT("en.cen")} then '센터 글자가 다름' when mc.n > 1 then '센터 글자가 여러 센터에 맞음' end as w_cen, coalesce(left(en.cen, length(c.cen)) <> c.cen, false) as tail, c.sid is not null and c.k like 's%' and c.cen = '' as f_nc, en.id is not null and cma.cid is not null and en.class_id is distinct from cma.cid as f_cls, coalesce(en.status <> 'active', false) as f_st
+chk as materialized (select c.*, en.cen as site, case when en.id is null or c.cen = '' then null when length(c.cen) < 2 then '센터 글자가 한 글자' when not ${AT("en.cen")} then '센터 글자가 다름' when mc.n > 1 then '센터 글자가 여러 센터에 맞음' end as w_cen, coalesce(left(en.cen, length(c.cen)) <> c.cen, false) as tail, c.sid is not null and c.cen = '' as f_nc, en.id is not null and ((cma.cid is not null and en.class_id is distinct from cma.cid) or (c.k like 'n%' and cma.cid is null)) as f_cls, coalesce(en.status <> 'active', false) as f_st
   from cand c left join en on en.id = c.sid left join cma on cma.cls = c.cls
     left join lateral (select count(*) as n from org.centers o where o.workspace_id = '${WS}' and ${AT("o.name")}) mc on c.cen <> '' and en.id is not null),
 who as materialized (select k, nm, cen, cls, sid as cand, site, w_cen, w_cen is not null as f_cen, tail and cen <> '' and w_cen is null as f_tail, f_nc, f_cls, f_st, case when (${MIS} = 'put' or not (w_cen is not null or f_cls or f_st)) and (${NOC} = 'put' or not f_nc) then sid end as sid,
@@ -71,9 +75,12 @@ cmb as materialized (select q.code, count(k.id) as n, min(k.id) as id from (sele
 sbj as materialized (select q.name, coalesce(max(s.id) filter (where s.name = q.name), case when count(s.id) = 1 then max(s.id) end) as id
   from (select subject as name from cel union select x->>'subject' from _rows where t in ('curr', 'syl', 'rec', 'rev', 'cnt')) q
   left join class.subjects s on s.course_id = (select id from co) and s.active and left(s.name, length(q.name)) = q.name group by q.name),
-stf as materialized (select q.name, count(f.id) as n, case when count(f.id) = 1 then (array_agg(f.id))[1] end as id
+ste as materialized (select f.id, f.name as raw, ${TNM("f.name")} as nm, f.active from org.staff f where f.workspace_id = '${WS}'),
+stf as materialized (select q.name, count(f.id) as n, case when count(f.id) = 1 then (array_agg(f.id))[1] end as id,
+    count(f.id) > 1 or (count(f.id) = 0 and exists (select 1 from ste e where e.nm = q.name or (length(e.nm) > 1 and (strpos(e.nm, q.name) > 0 or strpos(q.name, e.nm) > 0))
+      or (length(e.nm) > 2 and length(e.nm) = length(q.name) and (select count(*) from generate_series(1, length(q.name)) i where substr(e.nm, i, 1) <> substr(q.name, i, 1)) = 1))) as sim
   from (select staff as name from cel where staff <> '' union select x->>'staff' from _rows where t = 'home') q
-  left join org.staff f on f.workspace_id = '${WS}' and f.active and ${NM("f.name")} = q.name group by q.name),
+  left join ste f on f.active and f.nm = q.name group by q.name),
 seat as materialized (select w.week, w.cls, w.subject, cma.cid, sb.id as subject_id,
     (select s.id from class.sessions s join class.session_cells c on c.session_id = s.id and c.class_id = cma.cid and c.subject_id = sb.id
       where s.term_id = (select id from ta) and s.kind = 'class' and s.week_label = w.week || '주차' order by s.on_date, s.start_t, s.id limit 1) as session_id
@@ -148,12 +155,13 @@ const BLOCK = String.raw`jsonb_strip_nulls(jsonb_build_object(
   '과정을 찾지 못함', case when (select count(*) from co) <> 1 then true end,
   '기록 학기를 찾지 못함', case when exists (select 1 from _rows where t in ('rec', 'rev', 'cnt', 'rule') or (t = 'mock' and coalesce(x->>'term', '') <> 'plan')) and not exists (select 1 from ta) then true end,
   '새 학기를 찾지 못함', case when exists (select 1 from _rows where t in ('slot', 'sess', 'week', 'curr', 'syl', 'next', 'event') or (t = 'mock' and x->>'term' = 'plan')) and not exists (select 1 from tb) then true end,
-  '엑셀 반을 정하지 못함', (select jsonb_agg(q.cls order by q.cls) from (select distinct x->>'cls' as cls from _rows where t in ('rec', 'rev', 'cnt')) q left join cma on cma.cls = q.cls where cma.cid is null or cma.n * 5 < cma.tot * 4),
+  '엑셀 반을 정하지 못함', (select jsonb_agg(q.cls order by q.cls) from (select distinct x->>'cls' as cls from _rows where t in ('rec', 'rev', 'cnt') union select cls from ppl where k like 'n%' and cls <> '' and exists (select 1 from one where one.cls = ppl.cls and one.n = 1)) q left join cma on cma.cls = q.cls where cma.cid is null or cma.n * 5 < cma.tot * 4),
   '엑셀의 두 반이 한 반으로 모임', (select jsonb_agg(s) from (select string_agg(cls, '·' order by cls) as s from cma where exists (select 1 from _rows r where r.t in ('rec', 'rev', 'cnt') and r.x->>'cls' = cma.cls) group by cid having count(*) > 1) q),
   '새 학기 반을 정하지 못함', (select jsonb_agg(code order by code) from cmb where n <> 1),
   '과목을 정하지 못함', (select jsonb_agg(name order by name) from sbj where id is null),
   '다듬은 이름이 같은 엑셀 학생 줄', (select n from dup where n > 0),
   '새 학기 자료에서 같은 학생이 겹친 줄', (select sum(n) from (select count(*) as n from _rows r join who on who.k = r.x->>'p' where r.t in ('next', 'home') and who.cand is not null group by r.t, who.cand having count(*) > 1) q),
+  '강사 목록의 사람과 헷갈리는 선생님', (select nullif(count(*), 0) from stf where sim and ${ADD}),
   '센터 글자가 다른 학생', (select nullif(count(distinct cand), 0) from who where f_cen and ${MIS} = ''),
   '엑셀에 센터 글자가 없어 견주지 못한 학생', (select nullif(count(distinct cand), 0) from who where f_nc and ${NOC} = ''),
   '옮겨 온 횟수를 넣을 학생 가운데 날짜 있는 기록이 이미 있는 학생', (select nullif(count(distinct z.student_id), 0) from cls z join dat on dat.student_id = z.student_id where z.t = 'cnt' and z.act = 'new' and ${DAT} = ''),
@@ -186,14 +194,16 @@ const MATCH = String.raw`jsonb_build_object(
   '엑셀에 센터 글자가 없어 견주지 못한 학생', (select count(distinct cand) from who where f_nc),
   '새 학기 자료에 센터가 없어 견주지 못한 학생', (select count(distinct cand) from who where k like 'n%' and cen = ''),
   '보관한 학생이라 찾기에서 뺀 학생', (select count(distinct arc.id) from arc join ppl p on p.nm = arc.nm),
-  '강사', (select jsonb_build_object('찾음', count(*) filter (where n = 1), '목록에 없음', count(*) filter (where n = 0), '여럿', count(*) filter (where n > 1)) from stf),
+  '강사', (select jsonb_build_object('찾음', count(*) filter (where n = 1), '목록에 없음', count(*) filter (where n = 0), '여럿', count(*) filter (where n > 1), '모두', count(*), '새로 만듦', count(*) filter (where n = 0 and not sim and ${ADD}), '목록의 사람과 헷갈림', count(*) filter (where sim)) from stf),
+  '강사 목록', (select jsonb_build_object('사람', count(*), '센터가 정해진 사람', count(*) filter (where f.center_id is not null), '계정에 이어진 사람', count(*) filter (where f.email is not null), '과목이 적힌 사람', count(*) filter (where cardinality(f.subjects) > 0)) from org.staff f where f.workspace_id = '${WS}' and f.active),
   '강사 없이 넣는 칸', (select count(*) from cel left join stf on stf.name = cel.staff where stf.id is null and not coalesce(stf.n = 0 and ${ADD}, false)))`;
 
-/** 대조(class_check.ts)에 쓰는 짝: 엑셀 학생 줄 → 학생 번호, 과목 이름 → 과목 번호 */
+/** 대조(class_check.ts)에 쓰는 짝: 엑셀 학생 줄 → 학생 번호, 과목 이름 → 과목 번호, 엑셀 반 → 사이트 반 */
 export const matchPlan = `with ${CLS} select jsonb_build_object('course', (select id from co), 'term', (select id from ta), 'who', (select coalesce(jsonb_agg(jsonb_build_object('k', k, 'sid', sid)), '[]'::jsonb) from who),
-  'subjects', (select coalesce(jsonb_object_agg(name, id), '{}'::jsonb) from sbj)) as p`;
+  'subjects', (select coalesce(jsonb_object_agg(name, id), '{}'::jsonb) from sbj), 'classes', (select coalesce(jsonb_object_agg(cma.cls, jsonb_build_object('id', k.id, 'name', k.name)), '{}'::jsonb) from cma join class.classes k on k.id = cma.cid)) as p`;
 /** 못 이은 학생의 이름(사람이 볼 파일에만 쓴다 — 화면 · 실행 기록에 내지 않는다) */
 export const namesPlan = `with ${CLS} select jsonb_build_object('엑셀에만', (select coalesce(jsonb_agg(jsonb_build_object('이름', nm, '반', cls, '센터', cen, '까닭', why) order by cls, nm), '[]'::jsonb) from (select distinct nm, cls, cen, why from who where sid is null) q),
+  '헷갈리는 선생님', (select coalesce(jsonb_agg(jsonb_build_object('자료', stf.name, '목록', (select jsonb_agg(e.raw order by e.raw) from ste e where left(e.nm, 1) = left(stf.name, 1) or strpos(e.nm, stf.name) > 0 or strpos(stf.name, e.nm) > 0 or right(e.nm, 2) = right(stf.name, 2))) order by stf.name), '[]'::jsonb) from stf where sim),
   '사이트에만', (select coalesce(jsonb_agg(jsonb_build_object('이름', en.nm, '반', k.name, '센터', en.cen) order by k.name, en.nm), '[]'::jsonb) from en left join class.classes k on k.id = en.class_id where not exists (select 1 from who where who.cand = en.id))) as p`;
 
 /** 학기에 잇는 모의고사: 고른 기준(학년도 · 차수)과 수 — 0 도 적는다 */
@@ -222,12 +232,12 @@ const load = String.raw`
 create temp table _made(kind text, v jsonb) on commit drop;
 with ${CLS} select ${BLOCK} into v_rec;
 if to_jsonb(v_rec)->'jsonb_strip_nulls' <> '{}'::jsonb then raise exception '넣을 수 없습니다: %. 아무것도 넣지 않았습니다.', to_jsonb(v_rec)->'jsonb_strip_nulls'; end if;
+create temp table _match on commit drop as with ${CLS} select ${MATCH} as m;
 if ${ADD} then
   with ${CLS}, a as (insert into org.staff (workspace_id, name, subjects)
     select '${WS}', stf.name, coalesce((select array_agg(distinct s.name) from cel join sbj on sbj.name = cel.subject join class.subjects s on s.id = sbj.id where cel.staff = stf.name), '{}') from stf where stf.n = 0 returning id)
   insert into _made select 'staff', to_jsonb(id) from a;
 end if;
-create temp table _match on commit drop as with ${CLS} select ${MATCH} as m;
 create temp table _cls on commit drop as with ${CLS} select * from cls;
 create temp table _cel on commit drop as with ${CLS} select cel.i, cel.o, cmb.id as class_id, sbj.id as subject_id, stf.id as staff_id, cel.note
   from cel join cmb on cmb.code = cel.cls join sbj on sbj.name = cel.subject left join stf on stf.name = cel.staff;

@@ -7,8 +7,8 @@ import { deepStrictEqual, ok, rejects, strictEqual, throws } from "node:assert";
 import postgres from "postgres";
 import { type Sheet, xlsxBytes } from "../../web/src/shared/core/xlsx.ts";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read.ts";
-import { mocksOpt, type PlanFile, readPlan, readRecordSheets, type Row, toExtract } from "../../tools/migrate/class_sheet.ts";
-import { check, defaultRuleDiff } from "../../tools/migrate/class_check.ts";
+import { mocksOpt, type PlanFile, readPlan, readRecordSheets, type Row, tnm, toExtract } from "../../tools/migrate/class_sheet.ts";
+import { cells, check, defaultRuleDiff } from "../../tools/migrate/class_check.ts";
 import { EXCEL_RULE, glance, namesOk, placeOf, prepare, shown } from "../../tools/migrate/class_import.ts";
 import job, { BY, namesPlan } from "../../tools/migrate/jobs/class_import.ts";
 import { whubTmp, whubTmpBase } from "../../tools/tmp.mjs";
@@ -67,7 +67,7 @@ const PLAN: PlanFile = {
   syllabus: [{ subject: "대수", goal: "목표", content: "내용", diff: "다른 점", summary: "요약" }],
   letters: [{ part: "tt_rules", body: "가상 원칙" }],
   next: [{ name: "가상하나", cls: "P", center: "넣기시험센터1", to: "W2" }, { name: "나라두리", cls: "Q", center: "넣기시험센터1", to: "W1" }],
-  homeroom: [{ name: "가상하나", cls: "P", staff: "강사가온" }, { name: "나라두리", cls: "Q", staff: "강사없음" }],
+  homeroom: [{ name: "가상하나", cls: "P", center: "넣기시험센터1", staff: "강사가온" }, { name: "나라두리", cls: "Q", center: "넣기시험센터1", staff: "강사없음" }],
   events: [{ date: "2027-03-27", title: "가상 특강" }],
   mocks: [{ no: 1, school_year: 2098, round: 1, on_date: "2027-01-09" }],
 };
@@ -319,7 +319,7 @@ T("이름만 맞는 학생(센터 · 반 · 수강 상태가 다름)은 막고, 
   const same = await look(excel(undefined, { P: [...NAMES.P.slice(0, 5), "가상다솜2"], Q: NAMES.Q }), null, { mismatch: "put" });
   deepStrictEqual(same.blocked, { "다듬은 이름이 같은 엑셀 학생 줄": 2 });
   strictEqual(glance(same, null, [])["엑셀 학생 수"], "12 = 찾음 11 + 못 찾음 0 (맞지 않음)");
-  const next = [{ name: "나라두리1", cls: "Q", to: "W1" }, { name: "나라두리2", cls: "Q", to: "W2" }];
+  const next = [{ name: "나라두리1", cls: "Q", center: "넣기시험센터1", to: "W1" }, { name: "나라두리2", cls: "Q", center: "넣기시험센터1", to: "W2" }];
   deepStrictEqual((await look(null, { next })).blocked, { "새 학기 자료에서 같은 학생이 겹친 줄": 2 });
 });
 
@@ -456,6 +456,81 @@ T("빈칸만 있는 점수 칸 · 글자 점수 · 없는 날짜 · 이름 파�
   try {
     deepStrictEqual([namesOk(`${dir}/n.json`), namesOk(`${away}/n.json`, dir), namesOk(`${dir}/../n.json`), namesOk(`${dir}/../../n.json`), namesOk(`${whubTmpBase()}/whub-none-here/n.json`)], [true, false, false, false, false]);
   } finally { Deno.removeSync(dir); Deno.removeSync(away); }
+});
+
+T("주차마다 칸 수 대조: 넣은 뒤 다른 곳 없음 · 못 이은 학생은 따로 · 사이트에서 지우거나 더하면 그 주차만 다름 · 쓰지 않음", async () => {
+  await seed();
+  await sql`update people.students set name = '다른이름하나' where id = ${ids.get("가상여름")!}`; // 이을 수 없는 학생
+  const x = excel(), D = toExtract(await rowsOf(x, null)), see = async () => await cells(URL, D, opts) as J;
+  await go(x, null);
+  const r = await see(), P = r["반 · 과목 · 주차마다"]["P반(W1반) 대수"];
+  strictEqual(r["수가 다른 곳"], "없음");
+  strictEqual(P["4주차"], "엑셀 과제 6(못 이은 학생 1) · 적극성 6(못 이은 학생 1) | 사이트 5줄: 과제 5 · 적극성 5 · 출결 0");
+  strictEqual(P["1주차"], "엑셀 과제 0 · 적극성 0 | 사이트 0줄: 과제 0 · 적극성 0 · 출결 0");
+  strictEqual(P["복습 1"], "엑셀 6(못 이은 학생 1) | 사이트 5");
+  const before = await recs();
+  await sql`update class.records r set hw = null from class.sessions s where s.id = r.session_id and s.term_id = ${ta} and s.week_label = '7주차' and r.student_id = ${ids.get("가상하나")!}`;
+  deepStrictEqual([...(await see())["수가 다른 곳"]].sort(), ["P반(W1반) 기하 7주차", "P반(W1반) 대수 7주차", "P반(W1반) 조합 7주차"]);
+  strictEqual((await recs()).length, before.length);
+  ok(!JSON.stringify(await see()).match(/가상|나라/), "결과 글에 이름이 없음");
+});
+
+T("다음 반 · 담임만 넣기: 이름 · 센터 · 지금 반이 모두 맞는 학생만 · 센터나 지금 반이 비면 막고, 골라야만 그 학생을 빼고 넣음", async () => {
+  await seed();
+  type P = { name: string; cls: string; center: string };
+  const all: P[] = Object.entries(NAMES).flatMap(([cls, ns]) => ns.map((name) => ({ name, cls, center: "넣기시험센터1" })));
+  const plan = (L: P[]): PlanFile => ({ next: L.map((x) => ({ ...x, to: "W2" })), homeroom: L.map((x) => ({ ...x, staff: "강사가온" })) });
+  const edit = (name: string, x: Partial<P>) => plan(all.map((p) => (p.name === name ? { ...p, ...x } : p)));
+  const put = async () => (await sql`select st.name, np.class_id is not null as nx, e.homeroom_staff_id is not null as hm from class.enrollments e join people.students st on st.id = e.student_id
+    left join class.next_places np on np.student_id = e.student_id and np.term_id = ${tb} where e.course_id = ${cid} and (np.student_id is not null or e.homeroom_staff_id is not null) order by 1`) as J[];
+  deepStrictEqual((await look(null, plan(all))).blocked, {});
+  for (const [why, p, block] of [
+    ["센터가 빔", edit("가상세찬", { center: "" }), { "엑셀에 센터 글자가 없어 견주지 못한 학생": 1 }], ["센터가 다름", edit("가상세찬", { center: "다른센터" }), { "센터 글자가 다른 학생": 1 }],
+    ["지금 반이 빔", edit("가상세찬", { cls: "" }), { "지금 반이 엑셀 반과 다른 학생": 1 }], ["지금 반이 다름", edit("가상세찬", { cls: "Q" }), { "지금 반이 엑셀 반과 다른 학생": 1 }]] as [string, PlanFile, J][]) {
+    deepStrictEqual((await look(null, p)).blocked, block, why);
+    await rejects(go(null, p), /아무것도 넣지 않았습니다/, why);
+    strictEqual((await put()).length, 0, why);
+  }
+  const before = await sql`select student_id, class_id, status from class.enrollments where course_id = ${cid} order by 1`;
+  const r = await go(null, edit("가상세찬", { center: "" }), { mismatch: "skip", no_center: "skip" });
+  deepStrictEqual([r.counts["새학기 예정"], r.counts["담임"]], [{ 넣음: 11, "못 넣음": 1 }, { 넣음: 11, "못 넣음": 1 }]);
+  const got = await put();
+  ok(got.length === 11 && got.every((x) => x.nx && x.hm) && !got.some((x) => x.name === "가상세찬"), "견주지 못한 학생만 빠짐");
+  deepStrictEqual([...await sql`select student_id, class_id, status from class.enrollments where course_id = ${cid} order by 1`], [...before], "지금 반 · 수강 상태는 그대로");
+  ok(nothing(await go(null, edit("가상세찬", { center: "" }), { mismatch: "skip", no_center: "skip" })));
+});
+
+T("강사 이름 견주기: T · 직함 · 띄어쓰기를 떼고 찾음 · 비슷한 이름이 있으면 만들지 않고 전부 막음 · 새 줄은 이름 · 과목만", async () => {
+  deepStrictEqual(["가온솔T", "가온솔 선생님", "가온솔 팀장님", " 가 온 솔 부원장", "가온솔(국어)", "가님", "나원장"].map(tnm), ["가온솔", "가온솔", "가온솔", "가온솔", "가온솔국어", "가님", "나원장"]);
+  await seed();
+  const plan = (...staff: string[]): PlanFile => ({ slots: [{ weekday: 6, start: "10:00", end: "11:30", cells: staff.map((s, i) => ({ class: `W${i + 1}`, subject: ["대수", "생명"][i], staff: s })) }] });
+  const names = async () => (await sql`select name, email, center_id, subjects, active, phone, memo from org.staff where workspace_id = 'weiz' and name like any(${["가온솔%", "다온%", "강사가온"]}) order by name`).map((r) => ({ ...r }));
+  const set = async (...ns: [string, boolean][]) => { await sql`delete from org.staff where workspace_id = 'weiz' and name like any(${["%온솔%", "%온슬%", "%온들%", "%온빛%"]})`; for (const [n, a] of ns) await sql`insert into org.staff (workspace_id, name, active) values ('weiz', ${n}, ${a})`; };
+  const W = "강사 목록의 사람과 헷갈리는 선생님", add = { add_staff: true };
+  // 같은 사람: 목록의 이름에 T · 직함이 붙어 있어도 새로 만들지 않는다
+  for (const n of ["가온솔T", "가온솔 팀장", "가온솔 선생님"]) {
+    await set([n, true]);
+    const p = await look(null, plan("가온솔", "다온빛T"), add);
+    deepStrictEqual([p.blocked, p.match["강사"]], [{}, { 찾음: 1, "목록에 없음": 1, 여럿: 0, 모두: 2, "새로 만듦": 1, "목록의 사람과 헷갈림": 0 }], n);
+  }
+  // 헷갈림: 한 이름이 다른 이름에 들어 있음 · 한 글자만 다름 · 그만둔 줄 · 같은 이름 여럿 → 전부 막음(add_staff 가 아니면 만들지 않으므로 막지 않음)
+  for (const [why, ns] of [["들어 있음", [["온솔", true]]], ["성이 붙음", [["국어 가온솔", true]]], ["한 글자 다름", [["가온슬", true]]], ["그만둔 줄", [["가온솔", false]]], ["여럿", [["가온솔T", true], ["가온솔 강사", true]]]] as [string, [string, boolean][]][]) {
+    await set(...ns);
+    const p = await look(null, plan("가온솔", "다온빛"), add), before = await names();
+    deepStrictEqual([p.blocked[W], p.match["강사"]["목록의 사람과 헷갈림"], p.match["강사"]["새로 만듦"]], [1, 1, 1], why);
+    ok(!JSON.stringify(p).match(/가온|다온/), "결과 글에 이름이 없음");
+    await rejects(go(null, plan("가온솔", "다온빛"), add), /헷갈리는 선생님/, why);
+    deepStrictEqual([await names(), await n("slots", `term_id = ${tb}`)], [before, 0], "아무것도 넣지 않음");
+    strictEqual((await look(null, plan("가온솔", "다온빛"))).blocked[W], undefined);
+  }
+  // 다른 사람: 두 글자 이상 다르면 새로 만든다. 새 줄은 이름 · 과목만(센터 · 계정 · 전화 없음)
+  await set(["가온들메", true]);
+  const r = await go(null, plan("가온솔", "다온빛 선생님"), add);
+  deepStrictEqual([r.match["강사"]["새로 만듦"], r.made.staff.length, r.match["강사 없이 넣는 칸"]], [2, 2, 0]);
+  deepStrictEqual((await names()).filter((x) => x.name !== "강사가온" && x.name !== "가온들메"), [["가온솔", "대수"], ["다온빛", "생명과학"]].map(([name, s]) => ({ name, email: null, center_id: null, subjects: [s], active: true, phone: "", memo: "" })));
+  ok(nothing(await go(null, plan("가온솔", "다온빛 선생님"), add)));
+  strictEqual((await names()).length, 3, "다시 돌려도 더 만들지 않음");
+  await set();
 });
 
 T("강사 줄 만들기(옵션, 계정에는 잇지 않음) · 되돌리기: 사람이 고친 것은 남김 · 실서버 막기", async () => {

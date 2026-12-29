@@ -150,13 +150,13 @@ test("준비(다른 메뉴의 일): 센터 하나(달빛)만 맡은 편집 선�
   Object.assign(S, { course, term, cls });
 });
 
-test("1 홈 → 학생 목록: 재원 학생 = 목록 줄 = 달빛 셋 · 물빛 학생 없음", async ({ page }) => {
+test("1 홈 → 학생 목록: 기록 학생 = 목록 줄 = 달빛 셋 · 물빛 학생 없음", async ({ page }) => {
   test.setTimeout(300_000);
   await teacher(page);
   await clean(page, "홈");
   await shot(page, "홈_선생님");
   const roster = await homeKey(page, '.pg[data-key="students"]');
-  const rN = num(roster, /재원 학생\s*([\d,]+)/);
+  const rN = num(roster, /기록 학생\s*([\d,]+)/);
   await press(top(page, "학생"));
   await idle(page);
   await expect(row(page, MINE[0])).toHaveCount(1);
@@ -164,7 +164,7 @@ test("1 홈 → 학생 목록: 재원 학생 = 목록 줄 = 달빛 셋 · 물빛
   await clean(page, "학생 목록");
   await shot(page, "학생목록_선생님");
   done("1. 홈 → 학생 목록", "-", `홈 재원 ${rN} · 목록 ${stu.length}줄 · 홈 글 ${roster.slice(0, 60)}`);
-  expect.soft(rN, "홈 재원 학생 = 학생 목록 줄").toBe(stu.length);
+  expect.soft(rN, "홈 기록 학생 = 학생 목록 줄").toBe(stu.length);
   expect.soft(stu.length, "달빛 셋").toBe(MINE.length);
 });
 
