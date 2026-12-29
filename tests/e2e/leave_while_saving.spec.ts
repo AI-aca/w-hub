@@ -1,7 +1,7 @@
 // 실전특강의 [저장] 단추 있는 카드에서 저장을 보낸 뒤 답이 오기 전에 화면을 옮길 때(리포트 기간 · 새 학기 반 배정 · 평가·경보 기준):
 //   묻지 않고 답을 기다린다 → 저장되면 그대로 옮김 · 거절 · 끊김이면 머무르고 고친 값과 까닭이 남음 · 15초가 넘으면 그때 묻는다.
 //   전에는 저장이 되고 있는데 '저장하지 않은 …이 있습니다'라고 물었고, 평가·경보 기준은 고친 채 옮겨도 묻지 않았다. 자료는 모두 가상.
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, settled, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { shot, shotNames } from "./save_walk_kit";
@@ -20,6 +20,8 @@ const card = (page: Page) => page.locator("[data-card=report-periods]");
 const name1 = (page: Page) => card(page).getByLabel("1번째 기간 이름");
 const day = (n: number) => new Date(Date.now() + 9 * 3600_000 + n * 864e5).toISOString().slice(0, 10);
 const leave = (page: Page) => page.getByLabel("실전특강 화면").getByRole("link", { name: "시간표" }).first().click();
+/** 옮긴 화면이 뜬 뒤에 새로 고친다: 주소를 바꾸자마자 새로 고치면 브라우저가 가끔 앞 주소를 연다(저장과 상관없음 — 10번 중 2번, 뜬 뒤에는 10번 중 0번) */
+const openThen = async (page: Page, seen: Locator) => { await expect(seen).toBeVisible(LOAD); await page.reload(); };
 const gone = (page: Page) => expect(page).toHaveURL(/\/class\/\d+\/(summary|detail)/, LOAD);
 
 /** action 의 답을 붙잡아 둔다. free("ok" 그대로 보냄 · "500" 거절 · "cut" 끊음) */
@@ -79,7 +81,7 @@ test("리포트 기간: 보내는 중에 옮기면 묻지 않고 기다렸다가
   await gone(page);
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   expect(await saved1(request)).toBe("가상 기간 하나");
-  await page.goto(url("rules")); await page.reload();
+  await page.goto(url("rules")); await openThen(page, card(page));
   await expect(card(page)).toContainText("가상 기간 하나", LOAD);
 });
 
@@ -145,7 +147,7 @@ test("새 학기 반 배정: 보내는 중에 옮기면 기다렸다가 옮김 �
   await expect(box(page, WAIT)).toBeVisible();
   h.free("ok");
   await gone(page);
-  await page.goto(url(`roster/next/${S.next}`)); await page.reload();
+  await page.goto(url(`roster/next/${S.next}`)); await openThen(page, pick);
   await expect(pick).toHaveValue(String(S.cls[1]), LOAD);
 });
 
@@ -167,7 +169,7 @@ test("평가·경보 기준: 고친 채 옮기면 물음 · 보내는 중이면 
   await page.getByLabel("학기", { exact: true }).selectOption(String(S.next)); // 같은 과정의 다른 학기: 고친 값이 남아 묻지 않음
   await expect(page).toHaveURL(new RegExp(`class/${S.next}/rules`));
   await expect(q).toHaveCount(0);
-  await expect(cell).toHaveValue(v);
+  await expect(cell).toHaveValue(v, LOAD);
   await page.getByLabel("학기", { exact: true }).selectOption(String(S.term));
   const bad = await hold(page, "rulesSave");
   await send(bad); await leave(page);
@@ -175,14 +177,14 @@ test("평가·경보 기준: 고친 채 옮기면 물음 · 보내는 중이면 
   bad.free("cut");
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   await expect(page).toHaveURL(/\/rules/);
-  await expect(cell).toHaveValue(v);
+  await expect(cell).toHaveValue(v, LOAD);
   await page.unroute(API);
   const h = await hold(page, "rulesSave");
   await send(h); await leave(page);
   await expect(box(page, WAIT)).toBeVisible();
   h.free("ok");
   await gone(page);
-  await page.goto(url("rules")); await page.reload();
+  await page.goto(url("rules")); await openThen(page, cell);
   await expect(cell).toHaveValue(v, LOAD);
   await leave(page); await gone(page);
   await expect(q).toHaveCount(0);
