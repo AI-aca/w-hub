@@ -77,3 +77,13 @@ export function latexText(v: string): string {
   if (!v || !v.includes("$")) return v;
   return v.replace(/\$\$([^$]+)\$\$|\$([^$]+)\$/g, (_m, a: string | undefined, b: string | undefined) => mathText((a ?? b ?? "").trim()));
 }
+
+/** '~입니다 · ~합니다 · ~요'로 끝나지 않는 문장들(원장님 12-29 — 기출 분석 글의 말투). 끝의 문장 부호 · 괄호 설명은 떼고 본다.
+ *  headings = 제목 줄이 있는 글(총평): 문장 부호 없이 '~다 · ~함 · ~임 · ~음 · ~됨'으로도 끝나지 않는 줄은 제목으로 보고 세지 않는다 */
+export function plainEnds(text: string, headings = false): string[] {
+  return String(text ?? "").split(/\n+|(?<=[가-힣)\]"'][.!?])\s+/).map((s) => s.trim()).filter((s) => {
+    const t = s.replace(/[\s.!?…"'”’]+$/, "").replace(/\s*[([][^()[\]]*[)\]]$/, "").replace(/[\s.!?…"'”’]+$/, "");
+    if (!/[가-힣]/.test(t) || /(니다|니까|요)$/.test(t)) return false;
+    return !headings || /[.!?]$/.test(s) || /[다함임음됨]$/.test(t);
+  });
+}

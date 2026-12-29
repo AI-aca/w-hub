@@ -35,6 +35,7 @@ export interface Checks {
   /** 확정 전에 하나씩 확인해야 하는 것(서버 checksOf todo — anaAiConfirm acks) */ todo?: { key: string; text: string }[];
   /** 원문 점검 전체 수(read 는 화면용으로 줄인 것 — 넘치면 '외 n개') */ read_total?: number;
   /** ③ 응답 점검(허용 값이 아님 등 — 서버가 비우고 받은 칸) */ an_checks?: { id: string; number: string; reason: string }[];
+  /** 세부 내용이 '~입니다 · ~합니다'로 끝나지 않은 문항 번호 */ tone?: string[];
   /** ③ 이 본 시험 범위 단원 · 표지의 시험 범위 글 */ scope_units?: string[]; cover_scope_text?: string;
 }
 /** up_stalled = 올리기가 멈춤(서버 시각으로 판정 — 총괄 결정 12) */
