@@ -85,7 +85,7 @@ test("학기를 넘는 범위(1차 3주차 ~ 2차 2주차) · 전체: 범위 안
   expect((await sets(request)).map((s) => [s.name, s.label, s.n, s.target])).toEqual([["봄 리포트", "1차 3주차 ~ 2차 2주차", 4, "all"]]);
 });
 
-test("한 학기 · 반 → 학생(이름 검색) → 같은 이름과 범위면 묻고 합침", async ({ page, request }) => {
+test("한 학기 · 반 → 학생(이름 검색) → 같은 이름과 범위의 리포트가 둘이면 둘 다 보이고 물은 뒤 합침", async ({ page, request }) => {
   test.setTimeout(240_000);
   await open(page, `${S.t1}/report`);
   const make = async (fill: (d: ReturnType<typeof dlg>) => Promise<void>) => { await page.getByRole("button", { name: "리포트 만들기" }).click(); const d = dlg(page); await d.getByLabel("리포트 이름").fill("1차 리포트"); await d.getByLabel("끝 주").selectOption({ index: 2 }); await d.getByLabel("시작 주").selectOption({ index: 0 }); await fill(d); await d.getByRole("button", { name: "만들기", exact: true }).click(); };
@@ -104,12 +104,19 @@ test("한 학기 · 반 → 학생(이름 검색) → 같은 이름과 범위면
   await v.getByRole("button", { name: "닫기", exact: true }).click();
   await page.goto(`/#/weiz/class/${S.t1}/report`);
   await expect(row(page, "1차 리포트")).toContainText(KIDS[1], LOAD);
-  await make(async (d) => { await d.getByLabel("반", { exact: true }).check(); await d.getByRole("checkbox", { name: /가상가반/ }).check(); });
-  const q = page.getByRole("dialog", { name: "다시 만들까요?" });
-  await expect(q).toContainText("고른 학생 2명 가운데 1명이 이미 있습니다", LOAD);
-  await q.getByRole("button", { name: "다시 만들기" }).click();
+  // 다른 분이 나반 것도 같은 이름 · 같은 범위로 만들어 둠 → 전체로 만들면 둘 다 보여 줌
+  const one = (await sets(request)).find((s) => s.name === "1차 리포트")!;
+  await call(request, "reportSetSave", { term_id: S.t1, name: one.name, mocks_only: false, from: { term_id: one.from_term_id, on: one.from_on }, to: { term_id: one.term_id, on: one.to_on }, mock_ids: one.mock_ids.slice(0, 1), target: "class", class_ids: [S.b], student_ids: [] });
+  await make(async (d) => { await d.getByLabel("전체", { exact: true }).check(); });
+  const q = page.getByRole("dialog", { name: "이미 만든 리포트가 있습니다" });
+  await expect(q).toContainText("고른 학생 4명 가운데 3명이 이미 있습니다", LOAD);
+  await expect(q.getByRole("table", { name: "겹치는 리포트" }).locator("tbody tr")).toHaveText([/가상가반\s*1명\s*1명\s*같음/, /가상나반\s*2명\s*2명\s*이번에 고른 것과 다름/]);
+  await expect(q).toContainText("리포트 2개를 하나로 합쳐 학생 4명이 됩니다. 이미 있던 학생 2명의 모의고사가 이번에 고른 것으로 바뀝니다.");
+  await expect(q.getByRole("button", { name: "1명만 따로 만들기" })).toBeVisible();
+  await shot(page, "5_겹칠_때_묻는_창");
+  await q.getByRole("button", { name: "합치기", exact: true }).click();
   await expect(kids(page)).toHaveCount(2, LOAD);
-  expect((await sets(request)).filter((s) => s.name === "1차 리포트").map((s) => [s.n, s.target]), "둘로 늘지 않고 합쳐짐").toEqual([[2, "student"]]);
+  expect((await sets(request)).filter((s) => s.name === "1차 리포트").map((s) => [s.n, s.target]), "둘로 늘지 않고 합쳐짐").toEqual([[4, "all"]]);
 });
 
 test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으면 학생 수를 묻고 삭제 · 보기 권한에는 만들기 · 고치기 · 삭제가 없음", async ({ page, request, browser }) => {
@@ -141,4 +148,21 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   expect((await sets(request)).map((s) => s.name)).toEqual(["1차 리포트"]);
   await page.goto(`/#/weiz/class/${S.t2}/report/${S.a}/1`);
   await expect(page.getByTestId("rp-gone"), "삭제한 리포트의 주소").toBeVisible(LOAD);
+});
+
+test("총평을 쓰는 사이 그 리포트가 삭제되면: 저장하지 않고 까닭을 알리며 쓴 글은 칸에 그대로", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  const [s] = await sets(request);
+  await open(page, `${s.term_id}/report/${S.a}/${s.no}`);
+  await page.getByRole("button", { name: `${KIDS[0]} 리포트 고치기`, exact: true }).click(LOAD);
+  const sheet = page.getByRole("dialog", { name: new RegExp(`${KIDS[0]} 리포트 .* 고치기`) }), body = sheet.getByLabel("총평", { exact: true }), goal = sheet.getByLabel("실행 계획 1 목표", { exact: true });
+  await expect(body).toBeVisible(LOAD);
+  await call(request, "reportSetDelete", { term_id: s.term_id, no: s.no, ver: s.ver, sure: true });
+  for (const [box, text] of [[body, "가상으로 길게 쓴 총평"], [goal, "가상 목표"]] as const) {
+    await box.fill(text); await box.press("Tab");
+    await expect(page.getByText("이 리포트는 지워졌거나 바뀌었습니다.").first()).toBeVisible(LOAD);
+    await expect(box).toHaveValue(text);
+  }
+  await shot(page, "6_지워진_리포트에_쓴_글");
+  expect(((await call(request, "reportExtra", { term_id: s.term_id, k: s.no })).plans as J[]).length).toBe(0);
 });
