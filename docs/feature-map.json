@@ -685,7 +685,7 @@
   {
    "action": "rosterSave",
    "area": "class",
-   "does": "수강생 반·반편성 점수(총점 자동)·메모·지난 반·담임(0044, 항목 175 — 0044 없는 DB 면 503 not_ready). 새 칸 길(field·value·from — 줄 ver 안 봄, 200 conflict, 담당 강사는 맡은 반만), 옛 줄+ver 길 그대로. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
+   "does": "수강생 반·반편성 점수(총점 자동)·메모·지난 반·담임(0044, 항목 175 — 0044 없는 DB 면 503 not_ready). 새 칸 길(field·value·from — 줄 ver 안 봄, 200 conflict, 담당 강사는 맡은 반 · 미배정 학생만 — 넣을 반은 어느 반이든, 맡지 않은 반이면 화면이 먼저 알림), 옛 줄+ver 길 그대로. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
    "from": [
     "2028win upsert(학생)",
     "2028win 총점 자동 계산"

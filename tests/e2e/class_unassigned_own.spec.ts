@@ -154,10 +154,29 @@ test("다른 선생님 반의 학생을 데려오기는 막고 까닭을 알림 
   await pickOf(page, "가상남의반").selectOption({ label: "가반" });
   await dlg.getByRole("radio", { name: "기타" }).check(long);
   await dlg.locator(".df .btn.pri").click();
-  await expect(page.getByRole("alert").filter({ hasText: "담당하신 반·과목의 칸만 고칠 수 있습니다." }).first()).toBeVisible(long);
+  await expect(page.getByRole("alert").filter({ hasText: "나반은 선생님이 맡은 반이 아니어서 이 학생을 옮길 수 없습니다. 나반 담당 선생님이나 실전특강 관리 선생님께 요청하세요." }).first()).toBeVisible(long);
   await expect(asked(page)).toHaveCount(0);
   await shot(page, "6_take_blocked");
   expect(await classAt("가상남의반")).toBe(S.na);
+  await page.reload();
+  await expect(pickOf(page, "가상남의반")).toHaveValue(String(S.na), long);
+
+  // [바로잡기]: 원장이 나반에서 가반으로 옮긴 학생을 담당 선생님이 맡지 않은 나반으로 바로잡을 때는 확인 창에 알림 글이 들어간다
+  const h = await S.call("classHistory", { course_id: S.course, student_id: S.kid["가상남의반"] });
+  await S.call("classMove", { course_id: S.course, student_id: S.kid["가상남의반"], to_class: S.ga, kind: "기타", from_ver: h.ver });
+  await page.reload();
+  await expect(pickOf(page, "가상남의반")).toHaveValue(String(S.ga), long);
+  await page.getByRole("button", { name: "반 · 휴회: 가상남의반" }).click();
+  await dlg.getByRole("button", { name: "바로잡기" }).click(long);
+  const fix = page.getByRole("dialog", { name: "반 이동 바로잡기" });
+  await expect(fix).toContainText("나반은 선생님이 맡은 반이 아닙니다.", long);
+  await expect(fix).toContainText("나반 → 가반");
+  await shot(page, "7_fix_ask");
+  await fix.getByRole("button", { name: "취소", exact: true }).click();
+  expect(await classAt("가상남의반")).toBe(S.ga);
+  await dlg.getByRole("button", { name: "바로잡기" }).click();
+  await fix.getByRole("button", { name: "바로잡기", exact: true }).click();
+  await expect.poll(() => classAt("가상남의반"), long).toBe(S.na);
   await page.reload();
   await expect(pickOf(page, "가상남의반")).toHaveValue(String(S.na), long);
 

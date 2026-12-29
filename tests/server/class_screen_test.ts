@@ -1229,7 +1229,8 @@ Deno.test({ name: "맡지 않은 반에 넣기 · 옮기기(담당 강사, 원�
   eq(code(await cell("t1", e, "class_id", null, I.A)), [403, "not_mine"]);
   eq(code(await cell("t1", I.가상다, "class_id", I.A, I.B)), [403, "not_mine"], "다른 반 학생을 내 반으로");
   eq(code(await cell("t1", I.가상다, "status", "left", "active")), [403, "not_mine"], "다른 반 학생 그만둠");
-  eq(code(await move("t1", I.가상다, I.A)), [403, "not_mine"]);
+  const no = await move("t1", I.가상다, I.A);
+  eq([no.status, no.json.error], [403, "B반은 선생님이 맡은 반이 아니어서 이 학생을 옮길 수 없습니다. B반 담당 선생님이나 실전특강 관리 선생님께 요청하세요."], "막힌 까닭 · 누구에게 부탁할지");
   // 관리 · 강사 연결 없는 편집: 미배정 학생을 어느 반에나, 다른 반으로도
   for (const u of ["adm", "ed"]) {
     const k = await add(`가상미배정${u}`);

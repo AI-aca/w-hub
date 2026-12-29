@@ -6,7 +6,7 @@ import type { Tx } from "../../lib/db.ts";
 import { classNameOf, enrollLog } from "../../lib/class_log.ts";
 import { addMove, type MoveKind, movesOf, moveDateOk, pausePeriods } from "../../lib/class_move.ts";
 import { fixesOf } from "../../lib/class_on.ts";
-import { mustOwn, mustOwnTo, ownClasses, ownKid, teacherScope } from "../../lib/class_change.ts";
+import { mustOwn, mustOwnMove, mustOwnTo, ownClasses, teacherScope } from "../../lib/class_change.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, ymdDate } from "../../lib/scope.ts";
 import { kstToday } from "../../lib/week_score.ts";
@@ -57,7 +57,7 @@ export default [
       const sc = await teacherScope(tx, ws, me, access, { course_id: b.cid });
       if (sc) { // 표의 반 칸(rosterSave)과 같은 규칙 + 자기가 다른 반으로 잘못 옮긴 것은 스스로 바로잡는다
         const mine = fixes != null && (await tx`select 1 from class.class_moves where id = ${fixes} and updated_by = ${me.email}`).length > 0;
-        mustOwn(mine || ownKid(sc, b.cur.class_id));
+        if (!mine) await mustOwnMove(tx, sc, b.cur.class_id);
         mustOwnTo(b.cur.class_id, to);
       }
       const [k] = await tx`select active from class.classes where id = ${to}`;

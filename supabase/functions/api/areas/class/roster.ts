@@ -10,7 +10,7 @@ import { fail, numVal, str, strIn, uuidIn } from "../../lib/util.ts";
 import { liveStudents } from "../../lib/student_live.ts";
 import { NOT_READY_0044, ready0044, staffOf } from "../../lib/class_homeroom.ts";
 import homeroom from "./homeroom.ts"; // 담임 탭 액션(항목 175) — handler.ts 를 바꾸지 않고 이 목록에 붙인다
-import { type Change, logChanges, mustOwn, mustOwnTo, ownClasses, ownKid, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
+import { type Change, logChanges, mustOwn, mustOwnMove, mustOwnTo, ownClasses, ownKid, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { addMove, movesOf, pausePeriods } from "../../lib/class_move.ts";
@@ -81,7 +81,8 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
       prev_class: String(e.prev_class ?? ""), homeroom_staff_id: (e.homeroom_staff_id ?? null) as string | null } as Record<string, unknown>;
     // 담당 강사는 맡은 반 학생과 미배정 학생만 고친다. 넣을 반은 어느 반이든(두 길 모두, mustOwnTo). 되돌리기는 undoWhy 가 이미 판정했다(자기가 다른 반에 넣은 학생도 되돌림)
     const sc = kind === "undo" ? null : await teacherScope(tx, ws, me, access, { course_id: cid });
-    if (sc) mustOwn(ownKid(sc, e.class_id));
+    if (sc && cellMode && body.field === "class_id") await mustOwnMove(tx, sc, e.class_id);
+    else if (sc) mustOwn(ownKid(sc, e.class_id));
     if (cellMode) {
       const f = str(body.field, 20);
       if (!ROSTER_FIELDS.includes(f)) fail("반·수강 상태·반편성 점수·메모·지난 반·담임 칸만 고칠 수 있습니다.");
