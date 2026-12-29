@@ -94,7 +94,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   const ed = !!sh?.can_edit;
   return shell(W.err ? retryCard(W.err, () => loadSheet(app, cls, sub, wk, false, sid)) : !sh ? html`<div class="loading">불러오는 중…</div>` : nowView(app, { ...sh, rows: weekOrder(sh.rows) }, p),
     { cond,
-      actions: html`${ed && sh?.cell && sh.rows.length ? html`<button class="btn" @click=${() => pasteDialog(app, { ...sh, rows: weekOrder(sh.rows) }, cls)}>엑셀에서 붙여넣기</button>` : nothing}${logBtn(app, sh?.cell?.session_id ?? null, cls)}` });
+      actions: html`${logBtn(app, sh?.cell?.session_id ?? null, cls)}${ed && sh?.cell && sh.rows.length ? html`<button class="btn" @click=${() => pasteDialog(app, { ...sh, rows: weekOrder(sh.rows) }, cls)}>엑셀에서 붙여넣기</button>` : nothing}` });
 }
 
 /** 엑셀 백업(관리 권한만, 옛 입력 현황 화면에서 옮김 — 결정 4): 서버가 시트 자료를 주면 브라우저에서 .xlsx 로 만들어 내려받는다(연락처는 안 들어감). */

@@ -265,7 +265,7 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
         toast("되돌렸습니다.", "ok");
       } catch (e) {
         if (isCode(e, "not_latest")) toast("그 칸을 그 뒤에 다시 고친 기록이 있어 되돌리지 않았습니다. 가장 최근 기록부터 되돌려 주세요. 목록과 화면을 다시 불러왔습니다.", "bad");
-        else if (isCode(e, "cell_conflict")) toast("그 칸의 지금 값이 이 기록의 '바뀐 뒤' 값과 달라(그사이 다른 분이 바꿈) 되돌리지 않았습니다. 목록과 화면을 다시 불러왔습니다.", "bad");
+        else if (isCode(e, "cell_conflict")) toast("그 뒤에 다른 분이 다시 고쳐서 되돌리지 않았습니다. 목록과 화면을 다시 불러왔습니다.", "bad");
         else { toast(saveErr(e), "bad"); return false; }
       }
       await after();

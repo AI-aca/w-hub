@@ -103,7 +103,7 @@ export function calendarMain(app: App, want?: string): TemplateResult {
     ${ms.map((m) => html`<option value=${m} .selected=${live(m === ym)}>${ymLabel(m)}</option>`)}</select>`) : nothing;
   const cond = classCond(app, { summary: mock ? `${EV} 일정` : ymLabel(ym), lead: ovTabs(app, mock ? "mock" : "calendar"), body: mock ? undefined : html`${sel}` });
   const hd = head({ cond, title: "수업 현황",
-    actions: can(app, "class", "editor") ? html`<button class="btn" @click=${() => editEvent(app, null, ms.includes(ym) && today().slice(0, 7) !== ym ? `${ym}-01` : today())}>+ 일정 추가</button>` : undefined });
+    primary: can(app, "class", "editor") ? html`<button class="btn pri" @click=${() => editEvent(app, null, ms.includes(ym) && today().slice(0, 7) !== ym ? `${ym}-01` : today())}>+ 일정 추가</button>` : undefined });
   if (mock) return html`${hd}<div class="content">${mockList(md)}</div>`;
   if (!ms.length) return html`${hd}<div class="content"><div class="card"><div class="empty">이 학기에 회차가 없습니다.${can(app, "class", "editor") ? html` 시간표 › ${termGo(app, "detail", "날짜별 수업")}에서 넣습니다.` : ""}</div></div></div>`;
   // 한 회차의 칸 속(달력 칸 · 좁은 화면 목록이 같이 씀)
