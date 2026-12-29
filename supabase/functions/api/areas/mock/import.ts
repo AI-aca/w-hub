@@ -2,7 +2,7 @@
 // 화면이 엑셀(기존 성적입력 툴 양식)을 읽어 학년도·차수·문항·커트라인·학생 줄을 보내면, 서버가 미리보기(mockImportCheck)와 실행(mockImport)을 같은 규칙으로 한다.
 // 규칙(칸 저장·붙여넣기와 같음): 만점 초과·음수·숫자 아님은 하나라도 있으면 아무것도 넣지 않고 목록(Q-05) · 한 번에 5,000칸까지 · 전부 넣거나 전부 안 넣기(트랜잭션 하나) ·
 //   미리보기 뒤 그사이 다른 분이 이 시험을 바꿨으면 거절(충돌) · 바뀐 칸마다 칸 기록(attempt_log 'import', 되돌리기 가능).
-// 학생: 지금 운영 센터 줄 = 명부 학생(이름+번호+센터가 하나로 맞아야 함, 없거나 여럿이면 아무것도 넣지 않음), 과거 자료용 센터 줄 = 성적 보존용 기록(작업 카드 2-4).
+// 학생: 파일에 학생 번호 칸이 있으면 그 번호의 학생(이름이 다르면 넣지 않음). 없으면 지금 운영 센터 줄 = 명부 학생(이름+저장된 번호+센터가 하나로 맞아야 함, 없거나 여럿이면 아무것도 넣지 않음 · 괄호 숫자는 거절), 과거 자료용 센터 줄 = 성적 보존용 기록(작업 카드 2-4).
 // 원본과 일부러 다른 곳(51번 16절): 만점 초과를 깎지 않고 거절 · 이미 있는 시험은 점수만 넣고 시험 설정(이름·환산 비율·커트라인·문항)은 바꾸지 않음 ·
 //   파일에 없는 응시자는 지우지 않음 · 과목·센터로 나눠 넣기(5,000칸 한도).
 import type { Tx } from "../../lib/db.ts";
@@ -15,6 +15,8 @@ import { areasOf, bump, DEF_AREAS, examOf, type Item, loadSheet, prevGrades, SUB
 import { dupRound, ensureSections, type ItemIn, itemsIn, lockRound, numOrNull, roundOf, saveItems, sameItems, yearOf } from "./exams.ts";
 import { setLog } from "../../lib/mock_setup.ts";
 import { liveStudents } from "../../lib/student_live.ts";
+import { type Findable, isNamed, splitTag } from "../../lib/name_find.ts";
+import { sameNamesOf } from "../../lib/same_name.ts";
 
 const AREA = "scores_mock";
 /** 한 번에 넣는 칸 = 고른 학생 줄 × 고른 과목 문항 수. 붙여넣기와 같은 한도 */
@@ -33,9 +35,20 @@ async function looseCenters(tx: Tx, ws: string, text: string): Promise<CenterRow
   return (cur.length ? cur : hit) as unknown as CenterRow[];
 }
 
-interface Row { name: string; center: string; m: Num[]; s: Num[] }
+/** sid = 파일의 '학생 번호' 칸(W-HUB 에서 내보낸 엑셀에만 있음, 없으면 빈 글) */
+interface Row { name: string; center: string; sid: string; m: Num[]; s: Num[] }
 /** 0.1 단위로 맞추면서 값이 달라진 점수 칸(틀108 — 막지 않고 미리 보기에서 알린다) */
 interface Rounded { name: string; center: string; subj: Subj; no: string; raw: number; v: number }
+interface Known extends Findable { id: string; status: string; center_id: number | null }
+/** 파일의 학생 번호 → 명부 학생. 구별 글은 파일 전체 · 한 명씩 보는 명단 어느 쪽으로 적혀 있어도 알아보게 이름이 같은 학생 모두를 놓고 만든다 */
+async function byNumber(tx: Tx, ws: string, sids: string[]): Promise<Map<string, Known>> {
+  const ids = [...new Set(sids)].filter((x) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x));
+  if (!ids.length) return new Map();
+  const all = await tx`select s.id::text as id, s.name, s.name_no::int as name_no, s.status, s.center_id::int as center_id from people.students s
+                       where s.workspace_id = ${ws} and s.name in (select name from people.students where workspace_id = ${ws} and id = any(${ids}::uuid[]))`;
+  const tags = await sameNamesOf(tx, all.map((s) => s.id as string));
+  return new Map(all.filter((s) => ids.includes(s.id as string)).map((s) => [s.id as string, { ...s, tag: tags[s.id as string] ?? "" } as unknown as Known]));
+}
 interface CenterHit { text: string; id: number; name: string; kind: string; n: number }
 interface Target { row: Row; center_id: number; student_id: string | null; taker: string }
 interface Plan {
@@ -69,8 +82,8 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   for (const x of rawRows) {
     const name = String(x?.name ?? "").replace(/\s+/g, "");
     if (!name) continue; // 이름 없는 줄은 버림(원본 parseTool·서버 examSave 와 같음)
-    if (name.length > 40) far.push(`${name.slice(0, 20)}…(${normCenter(x?.center)}, ${name.length}자)`);
-    const r: Row = { name, center: normCenter(x?.center), m: [], s: [] };
+    if ((x?.sid ? splitTag(name).base : name).length > 40) far.push(`${name.slice(0, 20)}…(${normCenter(x?.center)}, ${name.length}자)`);
+    const r: Row = { name, center: normCenter(x?.center), sid: String(x?.sid ?? "").trim().toLowerCase(), m: [], s: [] };
     for (const s of SUBJ) {
       const arr = Array.isArray(x?.[s === "math" ? "m" : "s"]) ? x[s === "math" ? "m" : "s"] as unknown[] : [];
       if (arr.length > items[s].length) fail(`${name} 줄의 ${SUBJ_KO[s]} 점수 칸 수(${arr.length})가 문항 수(${items[s].length})보다 많습니다.`);
@@ -88,7 +101,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   if (far.length) errors.push(`이름이 40자를 넘는 줄 ${far.length}개(자르지 않습니다 — 엑셀에서 이름을 고친 뒤 다시 고르세요): ${list(far)}`);
   if (bad.length) errors.push(`틀린 점수 칸 ${bad.length}개(만점 초과는 깎지 않습니다 — 엑셀을 고친 뒤 다시 고르세요): ${list(bad)}`);
   const seen = new Map<string, number>();
-  for (const r of rows) seen.set(`${r.name}|${r.center}`, (seen.get(`${r.name}|${r.center}`) ?? 0) + 1);
+  for (const r of rows) if (!r.sid) seen.set(`${r.name}|${r.center}`, (seen.get(`${r.name}|${r.center}`) ?? 0) + 1); // 학생 번호가 있는 줄은 아래에서 학생으로 견준다
   const dup = [...seen].filter(([, n]) => n > 1).map(([k]) => k.replace("|", "·"));
   if (dup.length) errors.push(`같은 이름·센터 줄이 두 번 넘게 있습니다: ${list(dup)}`);
   const sel = rows.filter((r) => !center || r.center === center);
@@ -113,11 +126,20 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
                                       from people.students where workspace_id = ${ws} and status = 'active' and center_id = any(${cur.map((c) => c.id)})` : [];
   const byKey = new Map<string, string[]>();
   for (const s of studs) { const k = `${s.center_id}|${String(s.label).replace(/\s+/g, "")}`; byKey.set(k, [...(byKey.get(k) ?? []), s.id as string]); }
-  const targets: Target[] = [], none: string[] = [], many: string[] = [];
+  const targets: Target[] = [], none: string[] = [], many: string[] = [], order: string[] = [], wrong: string[] = [];
+  const who = await byNumber(tx, ws, sel.map((r) => r.sid));
   for (const r of sel) {
     const c = centers.find((x) => x.text === r.center);
     if (!c) continue;
+    if (r.sid) {
+      const s = who.get(r.sid), why = !s ? "그 학생 번호의 학생이 명부에 없습니다" : s.status !== "active" ? "보관한 학생입니다"
+        : !inCenters(access, s.center_id) ? "담당 센터의 학생이 아닙니다" : !isNamed(r.name, s) ? `그 학생 번호는 ${s.name}${s.tag ? ` ${s.tag}` : ""} 학생입니다` : "";
+      if (why) wrong.push(`${r.name}(${c.name}): ${why}`);
+      else targets.push({ row: r, center_id: c.id, student_id: s!.id, taker: "" });
+      continue;
+    }
     if (c.kind !== "current") { targets.push({ row: r, center_id: c.id, student_id: null, taker: r.name }); continue; }
+    if (/\((?:[^()]*·)?\d+\)$/.test(r.name)) { order.push(`${r.name}(${c.name})`); continue; }
     const ids = byKey.get(`${c.id}|${r.name}`) ?? [];
     if (ids.length === 1) targets.push({ row: r, center_id: c.id, student_id: ids[0], taker: "" });
     else (ids.length ? many : none).push(`${r.name}(${c.name})`);
@@ -128,6 +150,8 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   for (const t of targets) seenT.set(tk(t), [...(seenT.get(tk(t)) ?? []), t]);
   const twice = [...seenT.values()].filter((a) => a.length > 1).map((a) => `${a[0].row.name}(${a.map((t) => t.row.center).join("·")})`);
   if (twice.length) errors.push(`같은 학생이 두 줄 넘게 있습니다(센터 표기만 다른 경우 포함): ${list(twice)}`);
+  if (wrong.length) errors.push(`학생 번호와 이름이 맞지 않는 줄 ${wrong.length}개(학생 번호 칸은 고치지 마세요 — W-HUB 에서 다시 내보낸 엑셀로 해 주세요): ${list(wrong)}`);
+  if (order.length) errors.push(`괄호 숫자가 붙은 이름은 학생 번호 칸이 있어야 넣을 수 있습니다(괄호 숫자는 같은 이름 학생 사이의 차례라 이름만으로는 누구인지 정하지 않습니다). W-HUB 에서 내보낸 엑셀을 그대로 쓰세요. ${order.length}줄: ${list(order)}`);
   if (none.length) errors.push(`명부에 없는 학생 ${none.length}명 — 학생 탭에서 먼저 등록하세요(동명이인은 이름 뒤 번호): ${list(none)}`);
   if (many.length) errors.push(`명부에 같은 이름·센터 학생이 여럿이라 정할 수 없는 줄 ${many.length}개: ${list(many)}`);
 
