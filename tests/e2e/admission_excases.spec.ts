@@ -52,7 +52,7 @@ async function open(page: Page, email: string, path: string) {
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
 const tabs = (page: Page) => page.locator("nav[aria-label='입시 화면'] a");
-const ADM = ["생기부 진단", "생기부 일괄 올리기·진단", "합격 사례", "올리기·진단 기록", "생기부 설정"];
+const ADM = ["생기부 진단", "여러 명 한 번에", "합격 사례", "지난 작업 보기", "생기부 설정"];
 
 test("준비: 입시 영역 켜기(시험 DB 만, AI 키 없음)·계정(입력·관리)·초기 사례 하나·가상 학생 셋 · 합격은 시험 서버로(자동 등록)", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
@@ -86,7 +86,7 @@ test("준비: 입시 영역 켜기(시험 DB 만, AI 키 없음)·계정(입력�
 
 test("입력: 왼쪽 목록에 합격 사례 없음 · 올리기·진단 기록 있음 · 합격 사례 주소는 막힘", async ({ page }) => {
   await open(page, "cs-ed@test.kr", "/#/weiz/record/cases");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "올리기·진단 기록"]);
+  await expect(tabs(page)).toHaveText(["생기부 진단", "여러 명 한 번에", "지난 작업 보기"]);
   await expect(page.getByTestId("denied")).toContainText("‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
 });
 
@@ -230,8 +230,8 @@ test("[이미 합격한 학생 채우기]: 몇 명인지 먼저 묻고 등록 �
 
 test("올리기·진단 기록(입력): 올린 생기부 줄 · 학생 이름 찾기 · 실패만 · 기간", async ({ page }) => {
   await open(page, "cs-ed@test.kr", "/#/weiz/record/reclog");
-  await expect(tabs(page).filter({ hasText: "올리기·진단 기록" })).toHaveClass(/on/);
-  const t = page.getByRole("table", { name: "올리기·진단 기록" });
+  await expect(tabs(page).filter({ hasText: "지난 작업 보기" })).toHaveClass(/on/);
+  const t = page.getByRole("table", { name: "지난 작업 보기" });
   await expect(t.getByRole("row", { name: /가상합격가/ })).toContainText("올림");
   // 학생 이름은 글(링크 아님) — 줄을 누르면 그 학생 화면(생기부 진단 · 합격 사례 목록과 같은 꼴, 항목 169)
   await expect(t.getByRole("link", { name: "가상합격가" })).toHaveCount(0);
@@ -242,7 +242,7 @@ test("올리기·진단 기록(입력): 올린 생기부 줄 · 학생 이름 �
   await page.getByLabel("학생 이름 검색").fill("가상합격다");
   await expect(t.locator("tbody tr")).toHaveCount(1);
   await page.getByLabel("학생 이름 검색").fill("");
-  await widths(page, "올리기·진단 기록", "03_올리기진단기록");
+  await widths(page, "지난 작업 보기", "03_올리기진단기록");
   await page.getByLabel("실패만").check();
   await expect(t).toContainText("이 기간에 실패한 기록이 없습니다.");
   await page.getByLabel("기간").selectOption("7");
@@ -259,7 +259,7 @@ test("올리기·진단 기록(센터 하나만 맡은 입력): 그 센터 학�
   await token(request, e, "센터입력");
   await call(request, "userSave", { email: e, status: "approved", memberships: [{ workspace_id: "weiz", area: "admission", role: "editor", center_ids: [cens[0]] }] });
   await open(page, e, "/#/weiz/record/reclog");
-  const t = page.getByRole("table", { name: "올리기·진단 기록" });
+  const t = page.getByRole("table", { name: "지난 작업 보기" });
   await expect(t.getByRole("row", { name: /가상합격가/ })).toContainText("올림");
   await expect(t.getByRole("row", { name: /가상합격다/ }), "다른 센터 학생 줄은 안 보임").toHaveCount(0);
   await widths(page, "올리기·진단 기록(센터 제한)", "04_올리기진단기록_센터제한");

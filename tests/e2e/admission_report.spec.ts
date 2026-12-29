@@ -323,7 +323,7 @@ test("학생 화면의 진단 결과표 단추(점수 근거는 관리만) · �
        ${q({ student_id: S.B, record_file_id: 0, stage: "B", diagnose: true })}, 'queued', 1, 2, '③ 조언 단계 대기', ${q({ plan: ["extract", "advice"] })})`);
   await open(page, "rp-vw@test.kr", "/#/weiz/record");
   const row = page.locator(".content table tr", { hasText: "가상나" });
-  await expect(row.getByText("진단 대기")).toBeVisible();
+  await expect(row.getByText("진단하다 멈춤")).toBeVisible();
   await expect(page.locator(".content")).toContainText("'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.");
   await clean(page, "목록 진단 대기");
   await shot(page, "12_목록_진단대기", false);
@@ -369,7 +369,7 @@ test("학생 화면의 진단 결과표 단추(점수 근거는 관리만) · �
 
 test("관리: 결과표 창의 점수 근거 탭 · Esc 로 닫으면 연 링크로 · 받기가 멈춤", async ({ page }) => {
   await open(page, "rp-ad@test.kr", `/#/weiz/record/${S.A}`);
-  await page.getByLabel("진단 기록").getByRole("link", { name: "결과표 · 점수 근거" }).first().click();
+  await page.getByLabel("진단 기록").getByRole("link", { name: "결과표 보기" }).first().click();
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab")).toHaveText(["학부모용", "선생님용", "점수 근거"]);
   // 점수 근거 탭 → 같은 겹침 안 점수 근거, 뒤로 가기 = 닫기
   await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "점수 근거" }).click();
@@ -384,12 +384,12 @@ test("관리: 결과표 창의 점수 근거 탭 · Esc 로 닫으면 연 링크
   await expect(page.locator("dialog.bv")).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}(\\?(?!.*v=).*)?$`));
   // 연 링크로 커서: 다시 열고 선생님용 탭 → Esc
-  await page.getByLabel("진단 기록").getByRole("link", { name: "결과표 · 점수 근거" }).first().click();
+  await page.getByLabel("진단 기록").getByRole("link", { name: "결과표 보기" }).first().click();
   await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "선생님용" }).click();
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg-warn")).toContainText("선생님용 보기");
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.bv")).toHaveCount(0);
-  await expect(page.getByLabel("진단 기록").getByRole("link", { name: "결과표 · 점수 근거" }).first()).toBeFocused();
+  await expect(page.getByLabel("진단 기록").getByRole("link", { name: "결과표 보기" }).first()).toBeFocused();
   // 점수 근거 화면 주소에 점수 근거 겹침(?v=b.…)을 붙여 바로 들어와도 받기가 멈춤 — 본문과 겹침이 상태를 따로 둠(#204 검수 3: 예전엔 admSciBasis 를 끝없이 부름)
   let n = 0;
   page.on("request", (rq) => { try { if (rq.url() === API && rq.postDataJSON()?.action === "admSciBasis") n++; } catch { /* JSON 아닌 요청 */ } });

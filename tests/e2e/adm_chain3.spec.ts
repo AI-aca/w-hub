@@ -86,8 +86,8 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await expect(rows.nth(1)).toContainText("확인 필요");
   await shot(page, "5_업로드_확인필요");
   await expect(rows.nth(1)).toContainText(`생기부에서 읽은 이름 가상다른이 / 학생 이름 ${B}`);
-  await rows.nth(1).getByRole("button", { name: "맞음, 그대로 사용" }).click();
-  await dlg(page, "이 학생의 생기부가 맞나요?").getByRole("button", { name: "맞음, 그대로 사용" }).click();
+  await rows.nth(1).getByRole("button", { name: "이 학생 것이 맞음" }).click();
+  await dlg(page, "이 학생의 생기부가 맞나요?").getByRole("button", { name: "이 학생 것이 맞음" }).click();
   await expect(rows.nth(1)).toContainText("진단 대기");
 
   await page.reload();
@@ -102,7 +102,7 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await expect(short).toContainText("학생이 2명 있습니다", { timeout: 60_000 });
   await expect(short).toContainText(`${A}`);
   await shot(page, "5_일괄진단_학기확인");
-  await short.getByRole("button", { name: "그대로 진행" }).click();
+  await short.getByRole("button", { name: "없는 학기는 만점으로 치고 진단하기" }).click();
   const fin = dlg(page, "진단 끝");
   await expect(fin).toContainText("진단이 모두 끝났습니다. (2명 완료)", { timeout: 150_000 });
   await expect(page.getByLabel("진단 진행 로그")).toContainText(`${A} 완료 (${WANT}점)`);

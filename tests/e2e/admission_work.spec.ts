@@ -123,7 +123,7 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 진단만은 �
   await expect(t).toContainText("가상생기부만");
   await expect(t).not.toContainText("가상내신만");
   await expect(t.locator("tr", { hasText: "가상생기부만" })).toContainText("생기부 진단만");
-  await page.getByRole("button", { name: "거름 더 보기" }).click(); // 구분 거름은 '거름 더 보기' 안(설계 2-2 한 단계 뒤, 항목 117)
+  await page.getByRole("button", { name: "조건 더 고르기" }).click(); // 구분 거름은 '조건 더 고르기' 안(설계 2-2 한 단계 뒤, 항목 117)
   await page.getByRole("combobox", { name: "학생 구분" }).selectOption("record");
   await expect(t).not.toContainText("가상입시관리");
   await page.getByRole("combobox", { name: "학생 구분" }).selectOption("");
@@ -203,7 +203,7 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·선생님용)
   await expect(hist).toContainText("3-1까지");
   // 결과표 칸 = 글 링크 하나(항목 170) → 창 맨 위 탭으로 종류를 고름
   for (const [m, name] of [["parent", "학부모용"], ["teacher", "선생님용"]]) {
-    await hist.getByRole("link", { name: "결과표 · 점수 근거" }).first().click();
+    await hist.getByRole("link", { name: "결과표 보기" }).first().click();
     const rep = page.getByRole("dialog", { name: "진단 결과표" }); // 학생 화면 쪽은 큰 겹침(항목 117 뼈대 9절 6번)
     if (m !== "parent") await rep.getByRole("tab", { name }).click();
     await expect(rep).toContainText("반영 학기 3-1까지");
@@ -216,7 +216,7 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·선생님용)
     await page.goBack(); // 뒤로 가기 = 겹침 닫기
     await expect(rep).toHaveCount(0);
   }
-  await hist.getByRole("link", { name: "결과표 · 점수 근거" }).first().click();
+  await hist.getByRole("link", { name: "결과표 보기" }).first().click();
   await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "점수 근거" }).click();
   const bz = page.getByRole("dialog", { name: "점수 근거" }); // 뒤 학생 화면의 결과 요약과 섞이지 않게 창 안만
   await expect(bz).toBeVisible();
@@ -289,7 +289,7 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   await expect(t.locator("tr", { hasText: "가상내신관리" })).toContainText("생기부 없음");
   // 통계 상자 대신 숫자 칩(항목 117): 진단 전 0 · 생기부 없음 1(따로)
   const chips = page.getByRole("group", { name: "빠른 거름" });
-  await expect(chips.getByRole("button", { name: /^진단 전/ })).toHaveText("진단 전0");
+  await expect(chips.getByRole("button", { name: /^진단할 학생/ })).toHaveText("진단할 학생0");
   await expect(chips.getByRole("button", { name: /^생기부 없음/ })).toHaveText("생기부 없음1");
   await chips.getByRole("button", { name: /^생기부 없음/ }).click();
   await expect(t).toContainText("가상내신관리");

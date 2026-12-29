@@ -120,7 +120,7 @@ for (const x of KIDS) {
       await expect(hist(page).nth(i)).toContainText(`${WANT[st]}점`);
     }
     await shot(page, `${x.k}_이력`);
-    await hist(page).first().getByRole("link", { name: "결과표 · 점수 근거" }).click();
+    await hist(page).first().getByRole("link", { name: "결과표 보기" }).click();
     const rep = page.getByRole("dialog", { name: "진단 결과표" });
     for (const m of ["학부모용", "선생님용"]) {
       await rep.getByRole("tab", { name: m }).click();
@@ -178,7 +178,7 @@ test("빠진 학기(진단 뒤): 3-1 성적이 없는 3-1까지 진단 → 이�
   await expect(hist(page).first()).toContainText("3-1 성적 없음", { timeout: SLOW });
   await expect(page.getByLabel("성적 누락 안내").first()).toContainText("3-1 수학·과학 성적이 생기부에 없어");
   await shot(page, "빠진학기_이력");
-  await hist(page).first().getByRole("link", { name: "결과표 · 점수 근거" }).click();
+  await hist(page).first().getByRole("link", { name: "결과표 보기" }).click();
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".dg-ring .c b").first()).toHaveText(String(s.currentTotal), { timeout: SLOW });
   await expect(rep.getByLabel("성적 누락 안내"), "학부모용 첫 쪽").toContainText("3-1 수학·과학 성적이 생기부에 없어 그 학기를 만점으로 셈한 점수입니다");
@@ -207,7 +207,7 @@ test("성적이 한 과목도 없는 진단: 결과 요약 · 결과표 두 가�
   await expect(sum).toContainText("반영 과목 0개");
   await expect(sum).not.toContainText(no);
   await shot(page, "성적없음_요약");
-  await hist(page).first().getByRole("link", { name: "결과표 · 점수 근거" }).click();
+  await hist(page).first().getByRole("link", { name: "결과표 보기" }).click();
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   for (const m of ["학부모용", "선생님용"]) {
     await rep.getByRole("tab", { name: m }).click();
@@ -267,7 +267,7 @@ test("빠진 학기(시작 전): 고른 학기보다 PDF 의 학기가 모자라
   await up.getByRole("button", { name: "닫기" }).click();
   await expect(hist(page)).toHaveCount(n + 1);
   await line.getByRole("button", { name: "진단", exact: true }).click();
-  await askBox.getByRole("button", { name: "그대로 진행" }).click();
+  await askBox.getByRole("button", { name: "없는 학기는 만점으로 치고 진단하기" }).click();
   await expect(hist(page), "막지 않음").toHaveCount(n + 2, { timeout: 90_000 });
   await expect(hist(page).first()).toContainText("3-1까지");
 });

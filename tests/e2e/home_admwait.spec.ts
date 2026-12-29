@@ -93,7 +93,7 @@ for (const ws of ["weiz", "yonsei"]) {
     await go("생기부");
     await expect(rows(page)).toHaveCount(4);
     // A = 반영 학기 '2-2까지'(진단한 한 명) · B = 진단 상태 '진단 전'(셋)
-    if (ws === "weiz") { // 반영 학기는 '거름 더 보기' 안(항목 117 — 접혀 있어도 고른 값은 걸림)
+    if (ws === "weiz") { // 반영 학기는 '조건 더 고르기' 안(항목 117 — 접혀 있어도 고른 값은 걸림)
       const more = page.locator(".cond button.adm-more");
       if ((await more.getAttribute("aria-expanded")) === "false") await more.click();
       await page.locator(".cond").getByLabel("반영 학기").selectOption("C");
@@ -200,7 +200,7 @@ test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·합격·링크
   await expect.poll(async () => (await ths()).slice(1, 4)).toEqual(["진단 결과표", "센터", "학교"]); // 결과표는 넓은 화면에서도 학생 바로 뒤(원장님 12-22 6번)
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(async () => (await ths()).slice(0, 4)).toEqual(["학생", "생기부 올리기", "진단하기", "진단 결과표"]);
-  await expect(rows(page).filter({ hasText: "가상대기진" }).locator("td").nth(3).getByRole("link", { name: "결과표 · 점수 근거" })).toBeVisible();
+  await expect(rows(page).filter({ hasText: "가상대기진" }).locator("td").nth(3).getByRole("link", { name: "결과표 보기" })).toBeVisible();
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: `${OUT}/좁은폭차례_생기부_390.png` });
   await page.goto("/#/yonsei/apply");
@@ -240,7 +240,7 @@ test("작업공간 B 모의면접 일정·공통과제: 조건 줄 입시 학년
   await yr.selectOption(far);
   await expect(page.locator(".content")).toContainText(`${far}학년도 모의면접 날짜가 없습니다`);
   await yr.selectOption("");
-  await expect(one).toHaveText("관리 중 전체 — 가장 최근 2028학년도 입시를 봅니다");
+  await expect(one).toHaveText("입시가 안 끝난 학생 모두 — 가장 최근 2028학년도 입시를 봅니다");
   await yr.selectOption("2028");
   await page.goto("/#/yonsei/interview/assign");
   const asg = page.locator("main").getByLabel("공통과제", { exact: true }); // 왼쪽 목록 줄도 같은 이름표(aria-label)라 본문 안에서

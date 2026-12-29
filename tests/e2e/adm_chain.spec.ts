@@ -35,7 +35,7 @@ async function call(rq: APIRequestContext, action: string, body: J = {}, tk = St
   return j;
 }
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
-/** 생기부 목록 그 학생 줄의 점수 칸('점수 (목표 N)' 열) — 줄 전체의 부분 일치가 아니라 그 칸 글자만 본다(PR #195 검수 11) */
+/** 생기부 목록 그 학생 줄의 점수 칸('생기부 점수 (400점 만점 · 목표 N)' 열) — 줄 전체의 부분 일치가 아니라 그 칸 글자만 본다(PR #195 검수 11) */
 const scoreCell = async (page: Page, name: string) => {
   const hs = await page.locator(".content table.t thead th").allTextContents();
   const i = hs.findIndex((h) => h.trim().startsWith("점수"));
@@ -99,7 +99,7 @@ for (const [i, run] of RUNS.entries()) {
     expect(kinds.filter((k) => k !== "advice").sort(), "가짜 AI 를 실제로 거침(PDF 1 · 근거 넷)").toEqual(["A1", "A2", "A3", "GATE", "pdf"]);
     await shot(page, `${i + 1}_${run.stage}_목록`);
 
-    await row(page, NAME).getByRole("link", { name: "결과표 · 점수 근거" }).click();
+    await row(page, NAME).getByRole("link", { name: "결과표 보기" }).click();
     const rep = page.getByRole("dialog", { name: "진단 결과표" });
     await expect(rep.locator(".bv-t")).toContainText(NAME);
     await expect(rep.locator(".dg-ring .c b").first(), "학부모용 점수(점수 링)").toHaveText(String(want));

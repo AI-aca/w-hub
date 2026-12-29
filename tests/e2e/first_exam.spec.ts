@@ -153,7 +153,7 @@ for (const w of [1707, 1280]) test(`지원·합격 명단: 다른 학년도에�
   await expect(yr).toHaveValue(String(y + 1));
   await expect(page.getByRole("cell", { name, exact: true })).toBeVisible();
   await expect(bar.getByRole("button", { name: `${y}학년도 · ` })).toBeVisible();
-  await yr.selectOption(""); // 관리 중 전체에서는 모두 보이므로 없음
+  await yr.selectOption(""); // 입시가 안 끝난 학생 모두에서는 모두 보이므로 없음
   await expect(page.getByRole("cell", { name, exact: true })).toBeVisible();
   await expect(bar).toHaveCount(0);
 });

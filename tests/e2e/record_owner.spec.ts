@@ -59,7 +59,7 @@ async function confirm(page: Page, row: Locator, name: string) {
   const ask = dlg(page, "이 학생의 생기부가 맞나요?");
   await expect(ask).toContainText(NOSCH);
   await shot(page, name);
-  await ask.getByRole("button", { name: "맞음, 그대로 사용" }).click();
+  await ask.getByRole("button", { name: "이 학생 것이 맞음" }).click();
   await expect(row).toContainText("확인(맞음)", { timeout: 30_000 });
 }
 const files = (page: Page) => page.getByLabel("올린 생기부");
@@ -141,7 +141,7 @@ test("한 명 올리기: 다른 이름의 생기부는 진단하지 않고 멈�
   const ask = dlg(page, "이 학생의 생기부가 맞나요?");
   await expect(ask).toContainText(`생기부에서 읽은 이름 ${WRONG} / 학생 이름 ${ME}`);
   await shot(page, "05_맞음_묻기");
-  await ask.getByRole("button", { name: "맞음, 그대로 사용" }).click();
+  await ask.getByRole("button", { name: "이 학생 것이 맞음" }).click();
   await expect(row).toContainText("원장 확인(맞음)", { timeout: 30_000 });
   await shot(page, "06_맞음_뒤");
   await row.locator('[data-act="record-diag"]').click();
@@ -149,7 +149,7 @@ test("한 명 올리기: 다른 이름의 생기부는 진단하지 않고 멈�
   await expect(page.locator('[data-act="owner-ask"]')).toHaveCount(0);
   await page.goto("/#/weiz/record");
   await idle(page);
-  await page.locator(".content table.t tbody tr").filter({ hasText: ME }).getByRole("link", { name: "결과표 · 점수 근거" }).click();
+  await page.locator(".content table.t tbody tr").filter({ hasText: ME }).getByRole("link", { name: "결과표 보기" }).click();
   const rep = dlg(page, "진단 결과표");
   await expect(rep.locator(".dg-ring .c b").first()).toHaveText(WANT, { timeout: 30_000 });
   await expect(rep.getByRole("note", { name: "생기부 이름 확인" })).toHaveCount(0);
@@ -168,7 +168,7 @@ test("이미 진단된 파일: 점수 · 결과는 그대로, 목록 · 학생 �
   if (!BEFORE) await checkCol(page, row, /^점수/, "확인 필요");
   await shot(page, "11_목록_1280");
   await page.setViewportSize({ width: 1707, height: 897 });
-  await row.getByRole("link", { name: "결과표 · 점수 근거" }).click();
+  await row.getByRole("link", { name: "결과표 보기" }).click();
   const rep = dlg(page, "진단 결과표"), note = page.getByRole("note", { name: "생기부 이름 확인" });
   await expect(rep.locator(".dg-ring .c b").first(), "점수는 그대로").toHaveText(WANT, { timeout: 30_000 });
   if (!BEFORE) await expect(rep.locator('[aria-label="생기부 이름 확인"]')).toBeVisible();
@@ -276,7 +276,7 @@ test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서�
   await idle(page);
   await expect(br).toHaveCount(1, { timeout: 30_000 });
   await expect(up).toContainText("확인 필요");
-  await expect(up.getByRole("button", { name: "맞음, 그대로 사용" })).toBeVisible();
+  await expect(up.getByRole("button", { name: "이 학생 것이 맞음" })).toBeVisible();
   // 다시 열 때 부른 자료의 답을 [맞음] 뒤까지 늦춤: 늦게 온 앞 답이 '확인 필요'로 되돌리지 않는다
   let go = () => {}, held = 0;
   const gate = new Promise<void>((ok) => { go = ok; });
@@ -304,7 +304,7 @@ test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서�
   // 위 올리기 표의 줄도 풀려 있음(단추 없음, 세는 글도 맞음)
   await expect(up).toContainText("원장 확인(맞음)");
   await expect(up).toContainText("완료");
-  await expect(up.getByRole("button", { name: "맞음, 그대로 사용" })).toHaveCount(0);
+  await expect(up.getByRole("button", { name: "이 학생 것이 맞음" })).toHaveCount(0);
   await expect(card).toContainText("확인 필요 0");
   // [맞음] 뒤에 등록 학교를 글에 있는 학교로 고치면 '글에 없음'이라고 적지 않는다(틀77). 글에 없는 학교면 그 이름으로 그대로 적는다
   for (const [school, n] of [["가상중", "37_학교_고친뒤"], ["바람중", "38_없는학교로_고친뒤"]] as const) {

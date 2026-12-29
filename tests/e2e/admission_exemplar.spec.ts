@@ -112,7 +112,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(입�
 
 test("권한: 입력은 합격 사례 탭이 없고 주소로 와도 막힘", async ({ page }) => {
   await open(page, "ex-ed@test.kr", "/#/weiz/record/exemplars");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "올리기·진단 기록"]);
+  await expect(tabs(page)).toHaveText(["생기부 진단", "여러 명 한 번에", "지난 작업 보기"]);
   await expect(page.getByTestId("denied")).toContainText("‘합격 사례 관리’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다."); // 공용 권한 안내(6-C)
 });
 
@@ -121,7 +121,7 @@ test("손으로 올리는 구역이 없음(원장님 12-19): 제목 '합격 사�
   await addFile("가상을", "gifted_doc", "", "1700000000002_bbbbbbbbbbb2.pdf"); // 학교를 못 찾은 파일(③에서 넣는다)
   await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
   // 왼쪽 목록의 '합격 사례'는 보기 전용 화면(항목 169). 이 화면은 주소 · 결과표 · 홈 할 일에서 열린다
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "합격 사례", "올리기·진단 기록", "생기부 설정"]);
+  await expect(tabs(page)).toHaveText(["생기부 진단", "여러 명 한 번에", "합격 사례", "지난 작업 보기", "생기부 설정"]);
   await page.setViewportSize({ width: 1707, height: 897 });
   await expect(page.getByLabel("뽑을 파일 고르기").getByRole("checkbox", { name: /가상갑.* 고르기/ })).toBeVisible();
   await shot(page, "01_올리기_없음");

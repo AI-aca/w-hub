@@ -139,7 +139,7 @@ for (const k of ["rec", "sci", "no"]) {
     // 관리: 진단 기록의 링크 → 창의 탭
     await open(page, AD, home);
     const link = (p: Page) => p.getByLabel("진단 기록").locator('[data-act="diag-report"]');
-    await expect(link(page)).toHaveText(sci ? "점수 근거 보기" : "결과표 · 점수 근거");
+    await expect(link(page)).toHaveText(sci ? "점수 근거 보기" : "결과표 보기");
     await link(page).click();
     await expect(page.getByRole("dialog").getByRole("tab")).toHaveText(sci ? ["점수 근거"] : ["학부모용", "선생님용", "점수 근거"]);
     if (!sci) await page.getByRole("dialog").getByRole("tab", { name: "점수 근거" }).click();
