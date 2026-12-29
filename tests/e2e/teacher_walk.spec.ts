@@ -3,7 +3,7 @@
 //     (실전특강 미입력 → 출결 넣기 · 과목 경보 → 조치 기록 · 합불 미입력 → 최종 합불 넣기)
 //   2 실전특강 › 시간표(요일별 시간표 · 날짜별 수업) · 진도·계획 · 수업 현황 달력: 넣기 → 고치기 → 지우기, 새로 고친 뒤 그대로, 학기 · 과정을 바꿨을 때
 //   3 주간 기록: 출결 · 과제 · 태도(100 − 지적 × 3) · 발표(횟수 × 5) · 테스트(넣은 칸 평균)를 넣고 평가 › 학생 상세 항목별 점수 = 손 계산
-//   4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → 선생님 화면에 답 · 상태, 홈 할 일과 맞는지
+//   4 특이사항·요청: 선생님이 올림 → 원장이 답하고 끝냄 → 선생님 화면에 답 · 상태, 홈 할 일과 맞는지
 // 준비(다른 메뉴의 일)는 서버 기능으로: 누름 점검 보통 자료(click_audit_seed) + 셈 방식이 다른 걷기 과정 하나 + 센터 하나만 맡은 선생님.
 // 자료는 모두 가상(가명). 사진은 SHOTS_DIR 아래 teacher_walk/ — 작업공간 · 씨앗 센터 이름은 칠해서 가림.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -475,7 +475,7 @@ test("3 주간 기록 → 평가 학생 상세 항목별 점수 = 손 계산(출
   done("3b. 평가 학생 상세 항목별 점수 = 손 계산", "-", out.join(" | "));
 });
 
-test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → 선생님 화면 · 홈 할 일", async ({ page, browser }) => {
+test("4 특이사항·요청: 선생님이 올림 → 원장이 답하고 끝냄 → 선생님 화면 · 홈 할 일", async ({ page, browser }) => {
   test.setTimeout(400_000);
   const A = S.wsA;
   // 4a. 선생님(입력 권한): 요청·건의 쓰기
@@ -484,7 +484,7 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
   try {
     await login(tp, ED);
     await tp.goto(`/#/${A}/class`);
-    await press(side(tp, "보고·요청"));
+    await press(side(tp, "특이사항·요청"));
     await press(tab(tp, "요청·건의"));
     await press(tp.getByRole("button", { name: "+ 요청 쓰기" }));
     const rqd = tp.getByRole("dialog", { name: "요청·건의 쓰기" });
@@ -497,7 +497,7 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
     const st0 = (await trow(tp).innerText()).replace(/\s+/g, " ");
     done("4a. 선생님: 요청·건의 쓰기", "-", st0);
 
-    // 4b. 원장 홈(총괄 판단 1): '답하지 않은 보고·요청' 수 = 보고·요청 화면의 처리 전 요청 + 확인 전 특이사항. 선생님(편집) 홈에는 없음
+    // 4b. 원장 홈(총괄 판단 1): '답하지 않은 특이사항·요청' 수 = 특이사항·요청 화면의 처리 전 요청 + 확인 전 특이사항. 선생님(편집) 홈에는 없음
     await login(page, OWNER);
     const b0 = await todo(page, A, "board");
     expect(b0.n, "새 요청이 원장 홈 할 일에").toBeGreaterThan(0);
@@ -512,7 +512,7 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
     const listN = (await kpi("요청·건의", "처리 전")) + (await kpi("특이사항", "확인 전"));
     expect(listN, "홈 수 = 처리 전 요청 + 확인 전 특이사항").toBe(b0.n);
     expect((await todo(tp, A, "board")).n, "올린 선생님(편집) 홈에는 '답하지 않은' 묶음 없음").toBe(0);
-    done("4b. 원장 홈 '답하지 않은 보고·요청' 수 = 화면 처리 전 + 확인 전 · 선생님 홈엔 없음", "-", `홈 ${b0.n} = 화면 ${listN}`);
+    done("4b. 원장 홈 '답하지 않은 특이사항·요청' 수 = 화면 처리 전 + 확인 전 · 선생님 홈엔 없음", "-", `홈 ${b0.n} = 화면 ${listN}`);
 
     // 4c. 원장: 홈 줄을 누르면 그 요청 옆 창 → 답글 → 처리 완료(끝내기) → 홈 하나 줄어듦
     await page.goto(`/#/${A}/home`);
@@ -540,7 +540,7 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
     done("4c. 원장: 홈 줄 → 그 요청 → 답글 → 처리 완료 → 홈 줄어듦", "남음", `상태 고르기: ${opts.join(" · ")} · 홈 ${b0.n} → ${b1.n}`);
 
     // 4d. 선생님: 새로 고치면 처리 완료 · 답글이 보임
-    await tp.goto(`/#/${A}/class`); await press(side(tp, "보고·요청")); await press(tab(tp, "요청·건의")); // 선생님 화면을 다시 엶(위에서 홈을 봄)
+    await tp.goto(`/#/${A}/class`); await press(side(tp, "특이사항·요청")); await press(tab(tp, "요청·건의")); // 선생님 화면을 다시 엶(위에서 홈을 봄)
     await expect(trow(tp)).toContainText("처리 완료", LOAD);
     await press(tp.getByRole("link", { name: "가상 요청: 3주차 보강 교실" }));
     await expect(dlg(tp)).toContainText("가상 답: 302호를 씁니다", LOAD);
@@ -549,7 +549,7 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
   } finally { await ctx.close(); }
 });
 
-test("5 홈 '답하지 않은 보고·요청'의 특이사항 줄: 누르면 확인 전으로 거른 표에서 그 줄 표시 → [확인] → 홈 줄어듦", async ({ page, request }) => {
+test("5 홈 '답하지 않은 특이사항·요청'의 특이사항 줄: 누르면 확인 전으로 거른 표에서 그 줄 표시 → [확인] → 홈 줄어듦", async ({ page, request }) => {
   test.setTimeout(300_000);
   const A = S.wsA;
   // 선생님(입력 권한)이 특이사항 하나를 남김(다른 메뉴의 일 — 서버 기능으로). 긴급 · 가1반
