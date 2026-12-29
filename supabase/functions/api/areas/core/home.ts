@@ -16,7 +16,7 @@ import { fail, str } from "../../lib/util.ts";
 import { naesinCenters } from "../../lib/naesin_scope.ts";
 import { thisSchoolYear } from "../../lib/naesin_calc.ts";
 import { pickYear } from "../../lib/year_pick.ts";
-import { type Go, label, recent } from "../../lib/home_recent.ts";
+import { type Go, recent } from "../../lib/home_recent.ts";
 import { board, classTodo, type Term, weeklyTerm } from "../../lib/home_board.ts";
 import { aiFails } from "../../lib/home_aifail.ts";
 import { begun, fillRows, onGrid } from "../../lib/week_fill.ts";
@@ -31,6 +31,7 @@ import { ADM_WS_SET, isForeign } from "../../lib/admission_scope.ts";
 import { essayReviewWait, essaySchools, overallStatus, UNASSIGNED } from "../../lib/admission_essaysave.ts";
 import { passOpen, type PassRow, resultDone } from "../../lib/admission_sci.ts";
 import { iqReviewWait } from "../admission/interview.ts";
+import { nameShown } from "../../lib/same_tag.ts";
 
 export type { Go };
 /** value null + defer = 이 카드 숫자는 따로 받는다(실전특강 세 칸 — homeWeekly). 자리·이름·단위는 그대로 */
@@ -50,8 +51,6 @@ const MAX_AI = 50;
 const MAX_ITEMS = 8, MAX_CARDS = 4, MAX_RECENT = 12;
 /** 할 일 묶음으로 옮겨 그리는 카드(화면 view.ts TODO_CARD 와 같음) — 4장 자르기 셈에서 뺌 */
 const TODO_CARDS = new Set(["pending", "weekly_missing", "weekly_alerts", "weekly_focus", "admission"]);
-/** 처리할 경보 한 줄의 말 — 평가 › 관리 대상의 상태와 같은 글(web areas/class/alerts.ts stText) */
-const alertLeft = (left: number | null): string => `조치 전 · ${(left ?? 0) > 0 ? `${left}일 남음` : left === 0 ? "오늘까지" : `${-(left ?? 0)}일 지남`}`;
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const WDAY = ["일", "월", "화", "수", "목", "금", "토"];
 /** 'YYYY-MM-DD' → '12-26 (토)' — web shared/ui/ui.ts mdw 와 같은 꼴(주간 기록 주 고르기 '5주 · 12-26 (토)') */
@@ -122,7 +121,7 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
       text: `${cls.get(r.class_id) ?? ""} ${sub.get(r.subject_id!) ?? ""}`.trim(), sub: `${t.course} · ${weekText(r)}`,
       go: { menu: "class", screen: "input", params: { ...P, session_id: r.session_id, class_id: r.class_id } } })) },
     alerts: { n: al.length, over: al.filter((a) => a.st === "over").length, items: al.slice(0, MAX_ITEMS).map((a): Item => ({
-      text: `${a.name} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · ${alertLeft(a.left)}`,
+      text: `${a.name} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · 조치 전 · ${(a.left ?? 0) > 0 ? `${a.left}일 남음` : a.left === 0 ? "오늘까지" : `${-(a.left ?? 0)}일 지남`}`,
       go: { menu: "class", screen: "alerts", params: { ...AV, s: a.student_id } } })) }, // s = 그 학생 줄만
     focus: { n: fo.length, pend: pend.length, items: pend.slice(0, MAX_ITEMS).map((x): Item => ({
       text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 조치 전`, go: { menu: "class", screen: "focus", params: { ...FV, s: x.student_id } } })) },
@@ -246,7 +245,8 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const fo = isForeign(ws);
   const all = await admRows(tx, ws, acc.center_ids, false, null);
   const work = oneEach(all.filter((r) => r.work_manage !== false));
-  const item = (r: AdmRow, what: string, go: Go): Item => ({ text: label(r.name, r.name_no), sub: `입시 ${r.school_year}학년도 · ${what}`, go });
+  const named: [Item, AdmRow][] = []; // 보이는 줄(이름 글은 맨 끝에 한 번)
+  const item = (r: AdmRow, what: string, go: Go): Item => { const x = { text: r.name, sub: `입시 ${r.school_year}학년도 · ${what}`, go }; named.push([x, r]); return x; };
   // 처음 줄들(MAX_ITEMS) = 목록 화면과 같은 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로 — 같은 자리는 admRows 차례 그대로, #179 검수 낮음 4)
   const listOrder = (rs: AdmRow[]) => [...rs].sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference));
   const group = (rs: AdmRow[], what: string, go: (r: AdmRow) => Go) => ({ n: rs.length, items: listOrder(rs).slice(0, MAX_ITEMS).map((r) => item(r, what, go(r))) });
@@ -270,13 +270,15 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   //   생기부 목록에서 숨긴 줄(0030 · 항목 116 71번)은 생기부 목록처럼 빼고 센다(관리 중 N명도 생기부 목록과 같은 수)
   const diag = oneEach(all.filter((r) => !r.diag_hidden_at));
   const rest = diag.filter((r) => !r.diag_id), none = rest.filter((r) => !over(r) && (fo || r.files > 0));
-  return {
+  const out = {
     n: none.length, noFile: !fo && rest.some((r) => !r.files), over: rest.some(over), all: diag.length, done: diag.filter((r) => !!r.diag_id).length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
     // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기·합불 미입력·진단 전은 목록 칩도 참고용을 세므로 그대로
     essay: group(live.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
     iq: group(live.filter((r) => ans.has(r.track_id)), "면접 답 확인 대기", stu("interview")),
     pass: group(work.filter((r) => passOpen(r, tgt(r), fo)), "최종 합불 미입력", stu("apply")),
   };
+  await nameShown(tx, named, all); // 입시 목록과 같은 명단에서 가른 글
+  return out;
 }
 /** 입시 할 일 세 묶음 → 홈 할 일(0명이면 묶음 없음). 제목 앞 = 위 띠 메뉴 이름. more = 그 목록 + 같은 조건의 칩(주소 값 f — web home/go.ts) */
 const ADM_TODO = [

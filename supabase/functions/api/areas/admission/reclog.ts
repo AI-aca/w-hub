@@ -7,6 +7,7 @@
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { AREA, centerIds, onlyWeizAdm } from "../../lib/admission_scope.ts";
+import { withSame } from "../../lib/same_tag.ts";
 
 const DAYS = [7, 30, 90, 365] as const;
 const KIND_KO: Record<string, string> = {
@@ -45,7 +46,7 @@ export default [
         from (select * from up union all select * from jb) x left join core.users u on u.email = x.by_email
         where (${!failed} or x.status = 'failed')
         order by x.at desc limit ${ROWS + 1}`;
-      const out = rows.slice(0, ROWS).map((r) => ({ ...r, label: r.label || KIND_KO[r.what as string] || String(r.what) }));
+      const all = await withSame(tx, rows), out = all.slice(0, ROWS).map((r) => ({ ...r, label: r.label || KIND_KO[r.what as string] || String(r.what) }));
       return { ok: true, rows: out, more: rows.length > ROWS, days };
     },
   }),
