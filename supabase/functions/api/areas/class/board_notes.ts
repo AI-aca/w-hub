@@ -1,4 +1,4 @@
-// 실전특강 › 운영 › 보고·요청(총괄 짜임 승인 12-20, migration 0044): 특이사항(class.incidents) · 요청·건의(class.requests + 답글 class.request_replies).
+// 실전특강 › 운영 › 특이사항·요청(총괄 짜임 승인 12-20, migration 0044): 특이사항(class.incidents) · 요청·건의(class.requests + 답글 class.request_replies).
 // 권한: 수업(class) 영역 — viewer 보기, editor 쓰기(특이사항 · 요청 쓰기, 자기가 쓴 것 고치기), admin 확인 · 상태 바꾸기 · 답글(원장 포함).
 // 값 꼴: 분류(kind)는 한글(class.followups.kind 와 같게), 정도 · 상태는 영문 코드(level normal · urgent, status open · review · done). 화면 이름은 화면 한 곳(web areas/class/notes.ts).
 // 사람 = 계정 이름으로 돌려준다(이메일은 보내지 않음). mine = 이 사람이 쓴 것(고치기 단추 판정).
