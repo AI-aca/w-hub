@@ -184,8 +184,7 @@ Deno.test({ name: "③ mockTakerAdd 한 번에 넣기: 줄 차례 · 바뀐 내�
   const rows = await sql`select id::int as id, student_id::text as sid, center_id::int as center_id, grade_at, created_by, updated_by from assess.attempts
                          where assessment_id = ${id} and student_id::text = any(${added}) order by id`;
   const fresh = rows.map((r) => r.sid as string); // 넣은 차례 = 응시 줄 번호 차례
-  // 학생 읽기는 차례를 정하지 않는다(DB 가 주는 차례 — 자료 통계에 따라 달라짐). 그래서 차례는 따로 읽어 견주지 않고, 넣은 학생이 맞는지와 응답 · 바뀐 내역이 응시 줄 차례를 따르는지만 본다
-  eq([...fresh].sort(), [...added].sort(), "새 학생마다 응시 줄 하나(이미 있는 가 는 건너뜀)");
+  eq(fresh, added, "응시 줄 번호 차례 = 화면이 보낸 학생 차례(이미 있는 가 는 건너뜀)");
   eq(sh.takers.filter((x: J) => fresh.includes(x.student_id)).map((x: J) => x.student_id), fresh, "응답 성적표 줄 차례도 같음");
   eq(rows.map((r) => r.grade_at), fresh.map((s) => (s === S.마 ? "중2" : null)), "학년 = 화면이 보낸 학년(없으면 빈칸)");
   eq(new Set(rows.map((r) => `${r.created_by}|${r.updated_by}`)), new Set(["owner@test.kr|owner@test.kr"]));
