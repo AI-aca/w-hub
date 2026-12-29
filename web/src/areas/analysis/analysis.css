@@ -60,6 +60,7 @@
 .ana-paper .rp-q td.nw{white-space:normal;word-break:keep-all} /* 칸 너비 상한(colW)을 넘는 긴 난이도·형태·유형은 잘리지 않고 줄을 바꾼다(원본은 잘림 — 일부러 다름, 출력물 둘러보기 12-17) */
 .ana-paper .rp-q td.no{font-weight:700;color:var(--ink);width:1%;min-width:22px;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}
 .ana-paper .rp-q th.no{text-align:center}
+.ana-paper .rp-q td.c,.rs-q td.c{white-space:pre-line} /* 붙은 옛 비고는 새 줄에(0053) */
 .ana-paper .rp-q td.u{color:var(--ink2);font-size:9.5px;word-break:keep-all}
 .ana-paper .pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:9px;font-weight:700;white-space:normal;line-height:1.5;border:0}
 .ana-paper .rp-comment{margin-top:14px;padding:12px 14px 12px var(--sp-3);background:var(--p-note-bg);border-radius:10px}
