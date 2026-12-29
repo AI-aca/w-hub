@@ -4,6 +4,7 @@
 //   다시 받기(load)는 서버 줄로 바꾸되 같은 줄(id)의 객체를 그대로 써서 내 고침(un)·화면 칸 자리를 잃지 않는다.
 // 숫자(학생수·합계)는 화면에서 셈하지 않는다 — 서버가 준 report 를 그대로 보인다(lib/daily_calc.ts 하나만 셈).
 import { api } from "../../shared/core/api";
+import { shownIn } from "../../shared/core/same_name";
 import { syncGuard } from "../../shared/ui/cell_queue";
 import { errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -131,7 +132,7 @@ const keepX = (r: XRow): boolean => Object.keys(r.un).length > 0;
 /** 수강료가 들어가야 하는 구분인데 비어 있음(저장은 되지만 눈에 띄게) */
 export const feeMissing = (v: EntryVals): boolean => ["new", "re", "quit", "pause", "in", "out"].includes(v.type) && v.amount == null;
 
-export interface Help { students: { id: string; name: string; name_no: number; school_name: string; entry_year: number | null }[];
+export interface Help { students: { id: string; name: string; name_no: number; same_tag?: string; school_name: string; entry_year: number | null }[];
   past: { student_name: string; school_name: string; grade: number | null; class_name: string; last_day: string }[]; classes: { class_name: string }[]; amounts: number[] }
 
 export const D = {
@@ -214,5 +215,5 @@ export async function loadHelp(q: string, redraw?: () => void): Promise<void> {
     redraw?.();
   } catch { /* 후보가 없어도 입력은 된다 */ }
 }
-/** 명부 후보를 고른 글자: '이름 · 명부 · 학교' (같은 이름이 둘이면 이름 뒤 번호) */
-export const rosterLabel = (s: Help["students"][number]): string => `${s.name}${s.name_no ? `(${s.name_no})` : ""} · 명부 · ${s.school_name || "학교 없음"}`;
+/** 명부 후보를 고른 글자: '이름 · 명부 · 학교' — 고르는 목록에만 새 이름 글(센터 · 번호. 학교는 뒤에 보임). 저장되는 글은 rows.ts studentPatch 의 옛 꼴 그대로 */
+export const rosterLabel = (s: Help["students"][number]): string => `${shownIn(s, { school: s.school_name })} · 명부 · ${s.school_name || "학교 없음"}`;
