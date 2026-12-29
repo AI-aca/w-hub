@@ -9,7 +9,7 @@ import * as O0 from "./wadmission/report_original.js";
 import { makeExtract, rng } from "./wadmission/gen.ts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage, type Stage } from "../../supabase/functions/api/lib/admission_score.ts";
 import { adviceOf, advicePrep, type Scores } from "../../supabase/functions/api/lib/admission_advice.ts";
-import { aiName, dropPoints, hasPoint, noPoints, sayAi, sayTo } from "../../supabase/functions/api/lib/admission_pub.ts";
+import { aiTask, dropPoints, hasPoint, noPoints, sayAi, sayTo } from "../../supabase/functions/api/lib/admission_pub.ts";
 import { exList, type Mode, MODES, pub, reportOf, xClean } from "../../supabase/functions/api/lib/admission_report.ts";
 import "./admission_cutover_compare_test.ts"; // 6-13 전환 준비: 옛·새 진단지 나란히 대조(CI 가 이 파일을 부르므로 함께 돈다)
 // deno-lint-ignore no-explicit-any
@@ -62,8 +62,8 @@ function makeDiag(r: () => number) {
   return { stage, scores, advice };
 }
 /** 글마다 점수를 뺀 같은 모양 */
-const bare = (v: unknown, key = ""): unknown => typeof v === "string" ? (key === "examples" ? noPoints(v) : ["what", "actions"].includes(key) ? aiName(v) : dropPoints(v)) : Array.isArray(v) ? v.map((x) => bare(x, key))
-  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, bare(x, k)])) : v;
+const bare = (v: unknown, key = "", n = 1): unknown => typeof v === "string" ? (key === "examples" ? noPoints(v) : ["what", "actions"].includes(key) ? aiTask(v, "parent", n) : dropPoints(v)) : Array.isArray(v) ? v.map((x, i) => bare(x, key, i + 1))
+  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, bare(x, k, n)])) : v;
 const esc = (s: string) => O.esc(s);
 const count = (h: string, cls: string) => h.split(`class="${cls}`).length - 1;
 
@@ -150,7 +150,7 @@ Deno.test("AI 가 쓴 글(dropPoints): 점수가 든 문장은 통째로 빠지�
   eq(dropPoints(A + " [종합 총평] 3점이 남았습니다."), A, "뒤가 비면 머리말도 뺌");
   for (const t of [A + "  " + Z, "[2-1학기] 독서 5권 (3월 5일)", ""]) eq(dropPoints(t), t, "점수가 없으면 그대로");
   eq(dropPoints("가상 활동 (최대 +3점) 하기. 수학은 25점입니다. " + Z), "가상 활동 하기. " + Z, "덧붙인 괄호는 그것만 떼고 문장은 남김");
-  eq([aiName("독서 2권 (+4점)"), aiName("가상 할 일")], ["독서 2권", "가상 할 일"], "할 일 이름은 비우지 않음");
+  eq([aiTask("독서 2권 (+4점)", "teacher", 1), aiTask("가상 할 일", "teacher", 1)], ["독서 2권", "가상 할 일"], "할 일 이름은 비우지 않음");
 });
 
 Deno.test("꾸밈 표시가 낀 점수: 문장째 빼는 길(dropPoints) · 글자만 지우는 길(noPoints) · 할 일 이름 모두에서 새지 않음", () => {
@@ -163,11 +163,28 @@ Deno.test("꾸밈 표시가 낀 점수: 문장째 빼는 길(dropPoints) · 글�
       for (const mode of MODES) ok(!hasPoint(sayAi(A + " " + t, mode, false)) && !hasPoint(sayTo(A + " " + t, mode, false)), t);
     }
     for (const t of ["- **수학 성취도**: " + n + " / 40점", "> \"[2-1학기] 소계 " + n + "\"", "수학 " + n]) ok(!/\d/.test(noPoints(t).replace("2-1", "")), t + " → " + noPoints(t));
-    ok(!hasPoint(aiName("독서 2권 (" + n + ")")) && aiName("독서 2권 (" + n + ")").startsWith("독서 2권"), n);
+    ok(!hasPoint(aiTask("독서 2권 (" + n + ")", "teacher", 1)) && aiTask("독서 2권 (" + n + ")", "teacher", 1).startsWith("독서 2권"), n);
   }
   for (const t of ["수학 (**+3**점) 보완", "수학 **(+3점)** 보완", "수학 (**최대 +3점**) 보완"]) eq(dropPoints(t), "수학 보완", t);
   for (const t of ["수학은 **25**/**40** 입니다.", "출결 **15** 감점 입니다.", "독서로 (**+3**) 오릅니다.", "배점 **40** 가운데 낮습니다."]) eq(dropPoints(A + " " + t), A, t);
   eq([noPoints("**가상 하나** **가상 둘** 3점"), dropPoints("**가상 하나** **가상 둘** (+3점)")], ["**가상 하나** **가상 둘**", "**가상 하나** **가상 둘**"], "나란한 굵은 말은 그대로");
   eq(dropPoints("**수학은 25점입니다. 가상 뒤 문장**"), "가상 뒤 문장", "짝이 깨진 꾸밈은 벗김");
   for (const t of [Z, "_가상_ 활동 `가` **3-1학기** 준비", "* 항목 **3** 점검하기"]) eq([dropPoints(t), noPoints(t)], [t, t], "점수가 없으면 꾸밈도 그대로");
+});
+
+Deno.test("AI 글: 점수 낱말 + 맨 숫자면 문장째 뺌 · 세는 숫자 · 날짜 · 분수 · 학기는 남김 · 빈 할 일 이름은 '할 일 n'", () => {
+  const A = "가상 탐구가 좋습니다.";
+  for (const t of ["점수가 25이고 배점은 40입니다", "현재 25, 최대 40", "+3 가산", "40 만점에 25", "최대치 40 가운데 25", "수학은 25/40까지 왔습니다", "수학은 25/40 입니다", "수학은 3/5점입니다", "총점은 310 입니다.", "총점이 310으로 모자랍니다.",
+    "배점이 40이나 됩니다.", "점수 25 개선이 필요합니다.", "수학은 25/40 개선이 필요합니다.", "감점은 -15", "점수를 25에서 40으로 올리세요", "점수 25, 독서 3권", "2점 척도입니다."]) {
+    eq(dropPoints(A + " " + t), A, t); eq(dropPoints(t), "", t);
+  }
+  eq(dropPoints("가상 독서 (최대 +3) 하기"), "가상 독서 하기", "괄호만 뗌");
+  for (const t of ["1등급을 유지하면 점수가 오릅니다.", "2학년 때 감점 요인이 있었습니다.", "3단계로 나누어 점수를 확인하세요.", "3개월 동안 점수 변화를 적으세요.", "2차 시험에서 만점을 받았습니다.", "50자 이상 적으면 가산 요소가 됩니다.",
+    "세특 3줄에 감점 표현이 있습니다.", "B등급이 2개라 감점이 있습니다.", "감점 요인은 미인정 지각 2회입니다.", "최대 3권까지 읽으세요.", "3/4분기 탐구를 이어 가세요.", "1/2 확률", "독서 2/3권", "3/15 까지 내세요.", "3/15까지 내세요.", "1/2 크기로 줄이세요.",
+    "5/6 단계를 견주세요.", "4/5 지점에서 쟀습니다.", "2-2학기에 감점 요인을 줄이세요.", "점수를 올리려면 독서 2~3권이 필요합니다.", "점수가 고르게 높습니다."]) {
+    eq(dropPoints(t), t, t); eq(dropPoints(A + " " + t), A + " " + t, t);
+  }
+  eq([aiTask("+3 가산", "teacher", 2), aiTask("항목 4번", "parent", 3), aiTask("", "teacher", 1), aiTask("독서 2권 (+4점)", "parent", 1)], ["할 일 2", "할 일 3", "", "독서 2권"]);
+  const rep = reportOf({}, { summary: "", itemAdvice: [], roadmap: [{ what: "가상 할 일" }, { what: "배점 40" }] }, "teacher").roadmap;
+  eq(rep.kind === "new" && rep.tasks.map((x) => x.what), ["가상 할 일", "할 일 2"]);
 });
