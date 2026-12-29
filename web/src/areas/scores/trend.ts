@@ -30,7 +30,8 @@ const onlyMine = (rows: ExamRow[], year: number, was: string, me: string): boole
   const had = new Set(was.split("|")), now = rows.filter((e) => e.school_year === year);
   return now.length === had.size && now.every((e) => had.has(stampOf([e], year)) || e.updated_by === me);
 };
-const stampOf = (rows: ExamRow[], year: number) => rows.filter((e) => e.school_year === year).map((e) => `${e.id}:${e.updated_at}:${e.takers}`).join("|");
+/** 그 학년도 시험들의 마지막 고친 때와 응시자 수. 기준은 점수와 같은 답에서 꺼낸다 — 따로 받으면 그 사이에 끝난 다른 분의 저장이 기준에만 들어가 안내가 나오지 않았다(틀131) */
+const stampOf = (rows: Pick<ExamRow, "id" | "school_year" | "updated_at" | "takers">[], year: number) => rows.filter((e) => e.school_year === year).map((e) => `${e.id}:${e.updated_at}:${e.takers}`).join("|");
 const nameOf = (p: Stu) => p.name + (p.name_no > 0 ? String(p.name_no) : "");
 
 /** keep: 화면을 비우지 않고 다시 받는다(다른 메뉴에 다녀왔을 때·다시 불러오기) */
@@ -40,7 +41,7 @@ async function load(app: App, year: number, keep = false): Promise<void> {
   try {
     const r = await api<{ exams: Sheet[]; students: Stu[] }>("mockTrend", { school_year: year });
     if (T.year !== year) return;
-    T.sheets = r.exams; T.students = r.students;
+    T.sheets = r.exams; T.students = r.students; T.stamp = stampOf(r.exams.map((s) => ({ ...s.exam, takers: s.takers.length })), year);
     T.data = r.exams.filter((s) => s.takers.length).map((s) => {
       const ex = toCalc(s), k = calc(ex), idx = new Map<string, number>();
       s.takers.forEach((t, i) => { if (t.student_id) idx.set(t.student_id, i); });
@@ -49,7 +50,6 @@ async function load(app: App, year: number, keep = false): Promise<void> {
     // 학생의 학년 = 가장 늦은 차수 시험에 적힌 학년(조건 줄 학년 거르기용)
     T.grade = new Map();
     for (const s of [...r.exams].sort((a, b) => a.exam.round - b.exam.round)) for (const t of s.takers) if (t.student_id) T.grade.set(t.student_id, t.grade);
-    T.stamp = stampOf((await api<{ rows: ExamRow[] }>("mockList")).rows, year);
   } catch (e) { if (T.year === year) { T.err = errMsg(e); T.data = []; } }
   if (T.year !== year) return;
   T.loading = false;

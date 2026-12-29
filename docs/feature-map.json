@@ -1996,6 +1996,30 @@
    ]
   },
   {
+   "action": "admRecordPurge",
+   "area": "admission",
+   "does": "생기부 원본 완전히 삭제(관리 · 저장소 파일과 바꾼 글자. 진단이 있으면 진단은 남음, 원장님 12-28)",
+   "from": [
+    "생기부 진단 deleteOriginal"
+   ]
+  },
+  {
+   "action": "admExFilePurge",
+   "area": "admission",
+   "does": "합격 사례 원본 완전히 삭제(센터 제한 없는 관리. 저장한 사례는 남음, 원장님 12-28)",
+   "from": [
+    "생기부 진단 deleteExemplarFile"
+   ]
+  },
+  {
+   "action": "admMatPurge",
+   "area": "admission",
+   "does": "입학요강·기출 파일 완전히 삭제(센터 제한 없는 관리, 원장님 12-28)",
+   "from": [
+    "2027 과학고 deleteGeneralPdf"
+   ]
+  },
+  {
    "action": "admHiddenList",
    "area": "admission",
    "does": "학생 한 명의 숨긴 생기부·진단 목록(관리)",

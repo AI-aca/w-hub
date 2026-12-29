@@ -3,16 +3,21 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 /** 표가 그 폭에서 저절로 넘치지 않으면 상자를 좁혀(표 폭의 절반) 옆으로 밀리게 한 뒤 본다. shot = 사진 이름(밀기 전 모습 · 민 모습) */
 export async function namePinned(page: Page, box: Locator, what: string, widths: number[], shot: string): Promise<void> {
+  // 표 폭 맞춤(table_fit.ts)이 지금 상자 폭으로 끝난 뒤에 잰다 — 창 폭을 바꾼 바로 뒤에는 앞 폭의 여백 · 옆 굴림이 남아 있다
+  const fitted = () => expect.poll(() => box.evaluate((b) => (b as HTMLElement).dataset.fitW === String(b.clientWidth)), { message: `${what}: 표 폭 맞춤이 끝남`, timeout: 15_000 }).toBe(true);
   for (const w of widths) {
+    await box.evaluate((b) => { const e = b as HTMLElement; e.style.removeProperty("max-width"); e.style.removeProperty("overflow"); }); // 앞 폭에서 좁힌 것을 지움
     await page.setViewportSize({ width: w, height: 897 });
     await expect(page.locator(".loading, main.main[aria-busy=true], .net-bar")).toHaveCount(0, { timeout: 30_000 });
     await page.waitForTimeout(500);
+    await fitted();
     await page.screenshot({ path: `test-results/shots/${shot}_${w}_처음.png` });
     const spare = () => box.evaluate((b) => b.scrollWidth - b.clientWidth), natural = (await spare()) > 40;
     // 상자를 좁히면 표도 그 폭에 다시 맞춰 줄므로(table_fit.ts) 밀 것이 생길 때까지 더 좁힌다
     if (!natural) for (const part of [0.5, 0.35, 0.25]) {
       await box.evaluate((b, k) => { const e = b as HTMLElement; e.style.overflowX = "auto"; e.style.maxWidth = ""; e.style.maxWidth = `${Math.round(e.clientWidth * k)}px`; }, part);
       await page.waitForTimeout(700);
+      await fitted();
       if ((await spare()) > 40) break;
     }
     await box.evaluate((b) => { b.scrollLeft = b.scrollWidth; b.scrollTop = b.scrollHeight; });
