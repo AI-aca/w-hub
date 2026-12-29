@@ -143,7 +143,7 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
   const n = ps.length + cards.length + (roster ? 1 : 0);
   const one = (p: Prog) => html`<span class="pg-k">${p.label}</span>
     <span class="pg-v"><b>${p.done.toLocaleString()}</b>${p.total !== null && p.total > 0 ? html`<small>/ ${p.total.toLocaleString()}${p.unit}</small><em>${pct(p.done, p.total)}%</em>` : html`<small>${p.unit}</small>`}</span>
-    ${bar(p)}<span class="pg-s">${dt(p.note)}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}`;
+    ${bar(p)}<span class="pg-s">${dt(p.note)}${p.open ? html` <em class="lnk">모아 보기 ›</em>` : nothing}</span>${p.basis ? html`<span class="pg-b" data-opt>${p.basis}</span>` : nothing}`;
   return html`<section class="hm-prog n${Math.min(n, 6)} ${roster ? "has-roster" : ""}" aria-label="진행">${ps.map((p) => p.open ? html`<a class="pg" data-key=${p.key} href=${goHref(app.ws, p.go, H.center)}>${one(p)}</a>` : html`<div class="pg" data-key=${p.key}>${one(p)}</div>`)}${cards.map((c) => c.note_go ? twoCard(app, c, c.note_go) : html`<a class="pg pg-one" data-key=${c.key} href=${goHref(app.ws, c.go, H.center)}>
     <span class="pg-k">${c.label}</span><span class="pg-v"><b>${c.value.toLocaleString()}</b><small>${c.unit}</small></span><span class="pg-s">${dt(c.note)}</span>${c.basis ? html`<span class="pg-b" data-opt>${c.basis}</span>` : nothing}</a>`)}${roster ? rosterBox(roster) : nothing}</section>`;
 }
