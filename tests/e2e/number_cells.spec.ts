@@ -264,7 +264,9 @@ test("알림의 칸 이름: 실전특강 설정 · 시간표 · 센터 · 학교
   await page.evaluate(() => document.querySelector("#zz")?.remove());
   await go(page, `${S.wsA}/class/${S.term}/setup`);
   const add = page.getByRole("button", { name: "+ 추가", exact: true });
-  for (let i = 0, n = await add.count(); i < n; i++) { await add.nth(i).click(); await names(page, `수업 설정 추가 창 ${i + 1}`, box(page)); await shut(page); }
+  const own = page.getByRole("button", { name: /^\+ (과정|학기|과목|반) 추가$/ });
+  await expect(own).toHaveCount(4);
+  for (let i = 0; i < 4; i++) { await own.nth(i).click(); await names(page, `수업 설정 추가 창 ${i + 1}`, box(page)); await shut(page); }
   await go(page, `${S.wsA}/admin/org`);
   for (const i of [0, 1]) { await add.nth(i).click(); await names(page, `관리 추가 창 ${i + 1}`, box(page)); await shut(page); }
 });

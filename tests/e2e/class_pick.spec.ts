@@ -257,12 +257,12 @@ test("학기 없는 과정: 고르면 그 과정의 설정(주소 c<과정>) · 
   await expect.poll(() => hash(page)).toBe(`#/weiz/class/c${S.cC}/setup`);
   await expect(page.getByRole("heading", { name: "실전특강 설정", exact: true })).toBeVisible();
   await expect(course(page)).toHaveValue(String(S.cC));
-  await expect(card("학기")).toContainText("이 과정에 아직 학기가 없습니다. [+ 추가]로 첫 학기를 넣으세요.");
+  await expect(card("학기")).toContainText("이 과정에 아직 학기가 없습니다. [+ 학기 추가]로 첫 학기를 넣으세요.");
   await noDeadLinks(page, "학기 없는 과정");
   await page.reload();
   await expect(course(page), "새로 고침해도 같은 과정").toHaveValue(String(S.cC));
   // 설정에서 새 과정 → 그 과정이 골라진 채 첫 학기 안내
-  await card("과정").getByRole("button", { name: "+ 추가" }).click();
+  await card("과정").getByRole("button", { name: "+ 과정 추가" }).click();
   await dlg.getByLabel("이름").fill("가상 과정 정");
   await dlg.getByRole("button", { name: "저장", exact: true }).click();
   await expect(dlg).toHaveCount(0);
@@ -271,7 +271,7 @@ test("학기 없는 과정: 고르면 그 과정의 설정(주소 c<과정>) · 
   await expect.poll(() => hash(page)).toBe(`#/weiz/class/c${cD}/setup`);
   await expect(card("학기")).toContainText("이 과정에 아직 학기가 없습니다.");
   // 첫 학기 → 그 학기의 설정 → 시간표
-  await card("학기").getByRole("button", { name: "+ 추가" }).click();
+  await card("학기").getByRole("button", { name: "+ 학기 추가" }).click();
   await dlg.getByLabel("이름").fill("[1차] 가상 정");
   await dlg.getByLabel("시작일").fill("2025-03-01");
   await dlg.getByLabel("끝나는 날").fill("2025-06-30");

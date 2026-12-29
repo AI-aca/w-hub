@@ -57,7 +57,7 @@ const side = (page: Page, name: string) => page.getByRole("navigation", { name: 
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).or(page.locator(".tabs a, .itabs a, nav a").filter({ hasText: new RegExp(`^${name}$`) })).first();
 const card = (page: Page, h: string) => page.locator(".card", { has: page.getByRole("heading", { name: h, exact: true }) });
 async function addIn(page: Page, h: string, fill: Record<string, string>, sel: Record<string, string | { label: string }> = {}) {
-  await press(card(page, h).getByRole("button", { name: "+ 추가" }));
+  await press(card(page, h).getByRole("button", { name: `+ ${h} 추가` }));
   for (const [k, v] of Object.entries(fill)) await type(dlg(page).getByLabel(k, { exact: true }), v);
   for (const [k, v] of Object.entries(sel)) await pick(dlg(page).getByLabel(k), v);
   await press(dlg(page).getByRole("button", { name: "저장" }));

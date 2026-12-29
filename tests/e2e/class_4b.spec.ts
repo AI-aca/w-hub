@@ -425,8 +425,8 @@ test("4-A 검수 낮음: 반 0개 → 기준 탭 → 반 추가 → 돌아와도
   const cut = page.locator(".card:not([data-card=report-periods])", { hasText: "학기 모의고사" }) // 리포트 기간 카드 글에도 "학기 모의고사"가 있음(0044);
   await expect(cut).toContainText("이 학기에 이은 모의고사가 없습니다");
   await page.getByRole("tab", { name: "과정·반" }).click();
-  await page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
-  await dlg(page).getByLabel("이름").fill("빈과정반");
+  await page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) }).getByRole("button", { name: "+ 반 추가" }).click();
+  await dlg(page).getByLabel("이름", { exact: true }).fill("빈과정반");
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(dlg(page)).toHaveCount(0);
   await page.getByRole("tab", { name: "평가·경보 기준" }).click();

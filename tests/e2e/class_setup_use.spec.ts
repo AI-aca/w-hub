@@ -29,12 +29,13 @@ test("준비: 반 셋 · 학생 셋 · 수업과 기록 하나", async ({ reques
 const usageNow = async (rq: APIRequestContext): Promise<J[]> => (await apiCall(rq, "classUsage", { course_id: S.course }, await token(rq, "owner@test.kr", "원장"), "weiz")).usage as J[];
 
 const KEYS: Record<string, (u: J) => number> = { 학생: (u) => u.students, 그만둔: (u) => u.left, 시간표: (u) => u.slots + u.sessions, 진도: (u) => u.curriculum, 성적: (u) => u.records, 조치: (u) => u.followups };
+const HEAD: Record<string, string> = { 학생: "학생(명)", 그만둔: "그만둔 학생(명)", 시간표: "시간표(칸)", 진도: "진도(칸)", 성적: "성적(건)", 조치: "조치(건)" };
 /** 머리 두 줄 · 칸마다 숫자 하나(서버가 준 수 그대로) · 가운데 · 표가 상자를 넘지 않음 */
 async function check(page: Page, cols: string[], usage: J[]): Promise<void> {
   const t = page.getByRole("table", { name: "반 목록" });
   await expect(t.locator("tbody tr")).toHaveCount(3);
-  await expect(t.locator("thead tr").first().locator("th")).toHaveText(["반", "짧은 이름", "쓰임", "반 담임", "정원", "같이 석차 낼 반", "고치기", "올리기", "내리기"]);
-  await expect(t.locator("thead tr").nth(1).locator("th")).toHaveText(cols);
+  await expect(t.locator("thead tr").first().locator("th")).toHaveText(["반", "짧은 이름", "딸린 기록", "반 담임", "정원", "같이 석차 낼 반", "고치기", "순서"]);
+  await expect(t.locator("thead tr").nth(1).locator("th")).toHaveText(cols.map((c) => HEAD[c]));
   for (const [i, id] of (S.cls as number[]).entries()) {
     const u = usage.find((x) => x.id === id)!;
     await expect(t.locator("tbody tr").nth(i).locator("[data-use]")).toHaveText(cols.map((c) => String(KEYS[c](u))));
@@ -44,7 +45,7 @@ async function check(page: Page, cols: string[], usage: J[]): Promise<void> {
     return { over: box.scrollWidth - box.clientWidth, page: document.documentElement.scrollWidth - innerWidth, align: [...new Set([...tr.querySelectorAll("[data-use]")].map((x) => getComputedStyle(x).textAlign))],
       off: Math.max(...[...tr.querySelectorAll("[data-use]")].map((x, i) => Math.abs(mid(x) - mid(h2[i])))), cells: tr.children.length, left: Math.round(box.getBoundingClientRect().right - tr.lastElementChild!.getBoundingClientRect().right) <= 2 };
   });
-  expect(g, "넘침 없음 · 가운데 정렬 · 머리와 칸이 같은 자리 · 오른쪽이 비지 않고 카드 폭을 채움").toEqual({ over: 0, page: 0, align: ["center"], off: 0, cells: 8 + cols.length, left: true });
+  expect(g, "넘침 없음 · 가운데 정렬 · 머리와 칸이 같은 자리 · 오른쪽이 비지 않고 카드 폭을 채움").toEqual({ over: 0, page: 0, align: ["center"], off: 0, cells: 7 + cols.length, left: true });
 }
 async function open(page: Page, w: number, h: number): Promise<void> {
   await page.setViewportSize({ width: w, height: h });

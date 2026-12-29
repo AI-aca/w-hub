@@ -150,13 +150,13 @@ test("설정: 과목 이름 30자와 그림 글자 4자 · 반 약어 10자와 �
   await open(page, "setup");
   await page.locator("tr").filter({ hasText: "가상대수" }).getByRole("button", { name: /고치기/ }).click(long);
   let d = page.locator("dialog[open]").last();
-  await dialogCells(page, d, [{ box: d.locator("label", { hasText: "이름" }).locator("input"), what: "이름은", max: 30 }, { box: d.locator("label", { hasText: "이모지" }).locator("input"), what: "그림 글자는", max: 4 }],
+  await dialogCells(page, d, [{ box: d.locator("label", { hasText: /^이름/ }).locator("input"), what: "이름은", max: 30 }, { box: d.locator("label", { hasText: "과목 앞 그림 글자" }).locator("input"), what: "과목 앞 그림 글자는", max: 4 }],
     () => d.getByRole("button", { name: "저장" }).click(), "setupCell", "과목");
   await expect(page.locator("dialog[open]")).toHaveCount(0, long);
   await page.locator("tr").filter({ hasText: "가상긴글반" }).getByRole("button", { name: /고치기/ }).click(long);
   d = page.locator("dialog[open]").last();
   await d.getByLabel("같이 석차 낼 반", { exact: true }).selectOption({ label: "새로 만들기" });
-  await dialogCells(page, d, [{ box: d.locator("label", { hasText: "약어" }).locator("input"), what: "약어는", max: 10 }, { box: d.locator("label", { hasText: "새 묶음 이름" }).locator("input"), what: "석차 묶음은", max: 20 }],
+  await dialogCells(page, d, [{ box: d.locator("label", { hasText: "짧은 이름" }).locator("input"), what: "짧은 이름은", max: 10 }, { box: d.locator("label", { hasText: "새 묶음 이름" }).locator("input"), what: "석차 묶음은", max: 20 }],
     () => d.getByRole("button", { name: "저장" }).click(), "setupCell", "반");
   await expect(page.locator("dialog[open]")).toHaveCount(0, long);
   await go(page, "rules");

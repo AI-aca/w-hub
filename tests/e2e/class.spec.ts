@@ -22,8 +22,8 @@ async function owner(page: Page) {
   await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "실전특강" }).click();
 }
 async function add(page: Page, card: string, fill: Record<string, string>, select?: string) {
-  await page.locator(".card", { has: page.getByRole("heading", { name: card, exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
-  for (const [label, v] of Object.entries(fill)) await dlg(page).getByLabel(label).fill(v);
+  await page.locator(".card", { has: page.getByRole("heading", { name: card, exact: true }) }).getByRole("button", { name: `+ ${card} 추가` }).click();
+  for (const [label, v] of Object.entries(fill)) await dlg(page).getByLabel(label, { exact: true }).fill(v);
   if (select) await dlg(page).getByLabel("구분").selectOption(select);
   await dlg(page).getByRole("button", { name: "저장" }).click();
   // 안 닫히면 그때 떠 있던 알림을 실패 내용에 남긴다(느린 서버에서 한 번 원인 모르게 안 닫힌 적이 있어서)
@@ -41,8 +41,8 @@ test("원장: 수업 설정 — 과정·학기·과목·반", async ({ page }) =
   await add(page, "학기", { "이름": "[1차] 26년 8~12월" });
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
   await side(page).getByRole("link", { name: "실전특강 설정", exact: true }).click();
-  await add(page, "과목", { "이름": "대수", "이모지(선택)": "🧮" }, "수학");
-  await add(page, "과목", { "이름": "물리", "이모지(선택)": "🍎" }, "과학");
+  await add(page, "과목", { "이름": "대수", "과목 앞 그림 글자(선택 · 진도와 시간표에 같이 보임)": "🧮" }, "수학");
+  await add(page, "과목", { "이름": "물리", "과목 앞 그림 글자(선택 · 진도와 시간표에 같이 보임)": "🍎" }, "과학");
   await add(page, "반", { "이름": "P반(Photon)" });
   await add(page, "반", { "이름": "Q반(Quantum)" });
   await shot(page, "11_수업_설정");

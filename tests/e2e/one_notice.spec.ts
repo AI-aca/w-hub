@@ -46,7 +46,7 @@ test("학기 고치기 › 삭제가 막힘: 창 안 빨간 줄 하나 · 오른
 
 test("서버가 거절한 저장(500): 창 안 빨간 줄 하나 — 알림 · 실패 띠 없음", async ({ page }) => {
   await openAs(page, "owner@test.kr", setup());
-  await card(page, "과정").getByRole("button", { name: "+ 추가" }).click();
+  await card(page, "과정").getByRole("button", { name: "+ 과정 추가" }).click();
   await page.locator("dialog[open]").getByLabel("이름").fill("가상 거절 과정");
   const f = await failAction(page, "classSetup", "500");
   await sent(page, "classSetup", () => page.locator("dialog[open]").getByRole("button", { name: "저장", exact: true }).click());
@@ -59,7 +59,7 @@ test("서버가 거절한 저장(500): 창 안 빨간 줄 하나 — 알림 · �
 
 test("저장이 끊김: 저장됐는지 모른다는 실패 띠 하나 — 창 안 오류 줄 · 알림은 거둠 · 쓴 것 남음", async ({ page }) => {
   await openAs(page, "owner@test.kr", setup());
-  await card(page, "과정").getByRole("button", { name: "+ 추가" }).click();
+  await card(page, "과정").getByRole("button", { name: "+ 과정 추가" }).click();
   const d = page.locator("dialog[open]");
   await d.getByLabel("이름").fill("가상 끊긴 과정");
   const f = await failAction(page, "classSetup", "cut");
@@ -74,7 +74,7 @@ test("저장이 끊김: 저장됐는지 모른다는 실패 띠 하나 — 창 �
 
 test("아무 데도 안 보이는 일은 없음: 창이 곧바로 닫히면 알림으로 · 확인 창 위에서는 알림으로 · 한꺼번에 난 두 실패는 두 줄", async ({ page }) => {
   await openAs(page, "owner@test.kr", setup());
-  const add = card(page, "과정").getByRole("button", { name: "+ 추가" });
+  const add = card(page, "과정").getByRole("button", { name: "+ 과정 추가" });
   await add.click();
   await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => { u.toast("가상 실패 하나", "bad"); u.toast("가상 실패 둘", "bad"); }));
   await expect(row(page)).toHaveText("가상 실패 하나\n가상 실패 둘", { useInnerText: true });
@@ -102,7 +102,7 @@ test("아무 데도 안 보이는 일은 없음: 창이 곧바로 닫히면 알�
 
 test("칸을 치는 중에 온 실패는 다음 글자에 곧바로 지워지지 않음(3초쯤 뒤 지움)", async ({ page }) => {
   await openAs(page, "owner@test.kr", setup());
-  await card(page, "과정").getByRole("button", { name: "+ 추가" }).click();
+  await card(page, "과정").getByRole("button", { name: "+ 과정 추가" }).click();
   const n = page.locator("dialog[open]").getByLabel("이름");
   await n.fill("가");
   await bad(page, "가상 자동 저장 실패");
@@ -125,7 +125,7 @@ test("화면 본문: 같은 글을 이미 보이는 본문 알림이 있으면 �
 test("성공 알림은 겹쳐 쌓지 않음: 8초 넘게 걸린 저장이 끝나면 화면의 '저장했습니다' 하나만 · 단추가 있는 성공 알림은 남음", async ({ page }) => {
   await openAs(page, "owner@test.kr", setup());
   await page.route(API, async (r) => { if ((r.request().postData() ?? "").includes('"action":"classSetup"')) await new Promise((f) => setTimeout(f, 9_500)); await r.continue(); });
-  await card(page, "과정").getByRole("button", { name: "+ 추가" }).click();
+  await card(page, "과정").getByRole("button", { name: "+ 과정 추가" }).click();
   const d = page.locator("dialog[open]");
   await d.getByLabel("이름").fill("가상 늦은 과정");
   await d.getByRole("button", { name: "저장", exact: true }).click();

@@ -211,7 +211,7 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   await owner(page, "setup");
   const card = page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) });
   await card.getByRole("button", { name: "A반 고치기" }).click();
-  await dlg(page).getByLabel(/약어/).fill("A");
+  await dlg(page).getByLabel(/짧은 이름/).fill("A");
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(dlg(page)).toHaveCount(0);
   await expect(card.locator("tbody tr", { hasText: "A반" }).locator("td").nth(1)).toHaveText("A"); // 짧은 이름 칸

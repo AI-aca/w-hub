@@ -123,8 +123,8 @@ export default [
       const max = kind === "course" || kind === "term" ? 60 : 30;
       let val: unknown;
       if (field === "name") { val = strIn(body.value, max, "이름은", String(row.name)); if (!val) fail("이름을 입력하세요."); }
-      else if (field === "short") val = strIn(body.value, 10, "약어는", String(row.short ?? ""));
-      else if (field === "emoji") val = strIn(body.value, 4, "이모지는", String(row.emoji ?? ""));
+      else if (field === "short") val = strIn(body.value, 10, "짧은 이름은", String(row.short ?? ""));
+      else if (field === "emoji") val = strIn(body.value, 4, "과목 앞 그림 글자는", String(row.emoji ?? ""));
       else if (field === "category") { val = String(body.value ?? ""); if (!CATS.includes(val as string)) fail("과목 구분은 수학·과학·기타 중 하나입니다."); }
       else if (field === "sort") { val = numIn(body.value, "순서", -1000000); if ((val as number) > 1000000) fail("순서가 올바르지 않습니다."); } // int 칸 넘침 500 대신 400(검수 중간-1)
       else if (field === "active") { if (typeof body.value !== "boolean") fail("목록에 보이기는 참·거짓입니다."); val = body.value; }

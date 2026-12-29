@@ -25,7 +25,7 @@ const MENUS = [
 async function classTerm(page: Page) {
   const dlg = page.locator("dialog[open]");
   for (const [card, name] of [["과정", "2028 가상반"], ["학기", "[1차] 가상 학기"]]) {
-    await page.locator(".card", { has: page.getByRole("heading", { name: card, exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
+    await page.locator(".card", { has: page.getByRole("heading", { name: card, exact: true }) }).getByRole("button", { name: `+ ${card} 추가` }).click();
     await dlg.getByLabel("이름").fill(name);
     await dlg.getByRole("button", { name: "저장" }).click();
     await expect(dlg).toHaveCount(0, { timeout: 10_000 });
