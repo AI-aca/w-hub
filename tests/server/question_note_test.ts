@@ -34,7 +34,7 @@ const W = (u: string, action: string, b: J = {}) => call({ action, token: T[u], 
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
 
 const T: Record<string, string> = {}, S: J = {};
-const k = (o: J = {}) => ({ school_id: S.sc, school_year: 2026, subject: "수학", grade: 2, semester: 1, period: "중간", ...o });
+const k = (o: J = {}) => ({ school_id: S.sc, school_year: 2026, subject: "가상비고과목", grade: 2, semester: 1, period: "중간", ...o });
 const MIG = await Deno.readTextFile(new URL("../../supabase/migrations/0053_question_note_merge.sql", import.meta.url));
 /** 되돌리기 SQL = 파일 주석 안의 with last … ; 그대로(적힌 글이 정말 도는지) */
 const BACK = MIG.split("\n").filter((l) => l.startsWith("--   ")).map((l) => l.slice(5)).join("\n").match(/with last as [\s\S]*?;/)![0];
@@ -45,15 +45,15 @@ const put = async (paper: number, rows: [string, string][]) => {
   for (const [i, [content, note]] of rows.entries()) await sql`insert into exam_analysis.paper_questions (paper_id, seq, no, form, content, note) values (${paper}, ${i + 1}, ${String(i + 1)}, '객관식', ${content}, ${note})`;
 };
 const now = async (paper: number) => (await sql`select content, note from exam_analysis.paper_questions where paper_id = ${paper} order by seq`).map((r) => [r.content, r.note]);
-const big = "가".repeat(1500);
-const ROWS: [string, string][] = [["세부", "메모"], ["", "비고만"], ["같은 글", "같은 글"], ["메모 없음", ""], [big, big], ["이미\n붙음", "붙음"], ["빈칸 비고", "  "], ["두 줄\n세부", "두 줄\n비고"]];
+const big = "가".repeat(1500), big2 = "나".repeat(1500); // 합치면 2,000자를 넘음(서로 다른 글)
+const ROWS: [string, string][] = [["세부", "메모"], ["", "비고만"], ["같은 글", "같은 글"], ["메모 없음", ""], [big, big2], ["이미\n붙음", "붙음"], ["빈칸 비고", "  "], ["두 줄\n세부", "두 줄\n비고"]];
 const DONE = ["세부\n메모", "비고만", "같은 글", "메모 없음", big, "이미\n붙음", "빈칸 비고", "두 줄\n세부\n두 줄\n비고"];
 
 Deno.test({ name: "준비: 과목 · 학교 · 시험 하나", ...opts, fn: async () => {
   T.o = await login("owner@test.kr");
   const c = (await call({ action: "me", token: T.o })).json.centers.find((x: J) => x.workspace_id === "weiz");
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('analysis', 'scores_naesin')`;
-  ok200(await W("o", "naesinSubjectSave", { center_id: c.id, name: "수학", layout: "basic", sort: 10 }));
+  ok200(await W("o", "naesinSubjectSave", { center_id: c.id, name: "가상비고과목", layout: "basic", sort: 10 }));
   S.sc = (await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${c.id}, '가상비고중', '중') returning id::int as id`)[0].id;
   S.p = ok200(await W("o", "anaEnsure", k())).id;
 }});
@@ -101,7 +101,7 @@ Deno.test({ name: "옮긴 뒤의 문항 입력: 비고는 빈 값으로 옴 · �
   await run(MIG);
   eq((await now(S.p))[0][0], "세부 고침\n메모", "고친 뒤 다시 실행해도 붙지 않음");
   const v = ok200(await W("o", "anaSheet", k())).ver;
-  const over = await W("o", "anaUpload", { id: S.p, base: v, questions: [{ no: "1", form: "객관식", content: big, note: big }] });
+  const over = await W("o", "anaUpload", { id: S.p, base: v, questions: [{ no: "1", form: "객관식", content: big, note: big2 }] });
   eq(over.status, 400); ok(String(over.json.error).includes("2,000자"), over.json.error);
   ok200(await W("o", "anaUpload", { id: S.p, base: v, questions: [{ no: "1", form: "객관식", content: "올린 세부", note: "올린 비고" }, { no: "2", form: "객관식", note: "비고만" }] }));
   eq(await now(S.p), [["올린 세부\n올린 비고", ""], ["비고만", ""]]);

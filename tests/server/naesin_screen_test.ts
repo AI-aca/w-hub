@@ -460,7 +460,7 @@ Deno.test({ name: "검수 중간-2: 줄이 생긴(되살아난) 기록은 그 �
   ok200(await W("ae", "anaUndo", { id: pid, log_id: (await last()).id }));
   const back = await last();
   eq([back.kind, back.before, back.q_id], ["undo", null, a.id], "되살림 기록(줄 생김)");
-  ok200(await W("ae2", "anaCell", { id: pid, q_id: a.id, field: "content", value: "되살린 뒤 적음", from: a.content ?? "" }));
+  ok200(await W("ae2", "anaCell", { id: pid, q_id: a.id, field: "content", value: "되살린 뒤 적음", from: "다른선생님이적은중요한해설" }));
   eq(code(await W("ae", "anaUndo", { id: pid, log_id: back.id })), [409, "not_latest"], "되살린 뒤 칸 고침");
   // 줄 삭제 → 그 줄을 지운 뒤 다른 줄 자리 옮김 → 삭제 되돌리기는 됨(지운 줄 내용 그대로, 위 줄 다음)
   const c = ok200(await W("ae", "anaRowAdd", { id: pid, values: { no: "3", form: "객관식" } })).row;
