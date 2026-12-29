@@ -14,6 +14,7 @@ import { AREA, centerIds, onlyWeizAdm, recordOf } from "../../lib/admission_scop
 import { type Claim, startStep } from "../../lib/admission_job.ts";
 import { exAutoForStudent } from "../../lib/admission_exauto.ts";
 import { ownerCols, ownerNow, ownerOf, ownerOut, type OwnerRow } from "../../lib/admission_owner.ts";
+import { withSame } from "../../lib/same_tag.ts";
 
 export default [
   defineAction({
@@ -54,7 +55,7 @@ export default [
           and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
         order by f.uploaded_at, f.id
         limit 500`;
-      return { ok: true, items: rows.map((r) => ownerOut(r as unknown as OwnerRow)) };
+      return { ok: true, items: (await withSame(tx, rows)).map((r) => ownerOut(r as unknown as OwnerRow)) };
     },
   }),
 

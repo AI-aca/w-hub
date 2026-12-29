@@ -18,7 +18,7 @@ import { can, centersOf, myCenters } from "../../shell/app";
 import { centerPick, head } from "../../shell/layout";
 import { deniedMain } from "../../shell/denied";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { type Job, L, label, type ListResp, type OwnerInfo, type RecordReady, type Row, sch, type Stage, STAGE_KO, TERM_UP } from "./state";
+import { type Job, L, label, type ListResp, type OwnerInfo, type RecordReady, type Row, sch, shownIn, type Stage, STAGE_KO, TERM_UP } from "./state";
 import { aiWhy, blockOf } from "./ailock";
 import { STAGE_RANK, STAGES_A } from "./stagepick";
 import { matchFile } from "./bulkmatch";
@@ -43,7 +43,7 @@ export const B = {
 const OFF_TEXT = "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.";
 const upBlock = () => blockOf(B.ready && [B.ready.parse], B.ai), diagBlock = () => blockOf(B.ready && [B.ready.diag], B.ai);
 // ── ② 진단 ─────────────────────────────────────────────
-interface Pend extends OwnerInfo { record_file_id: number; student_id: string; name: string; name_no: number; school_name: string; stage: Stage; file_name: string; uploaded_at: string; job_id: string | null; job_status: string | null; job_kind: string | null }
+interface Pend extends OwnerInfo { record_file_id: number; student_id: string; name: string; name_no: number; same_tag?: string; school_name: string; stage: Stage; file_name: string; uploaded_at: string; job_id: string | null; job_status: string | null; job_kind: string | null }
 type DgState = "wait" | "run" | "done" | "fail" | "skip";
 interface DgSt extends Timed { state: DgState; step?: string; msg?: string; did?: number; stopped?: boolean }
 export const G = {
@@ -281,7 +281,7 @@ function diagCard(app: App): TemplateResult {
         const s = G.st[i.record_file_id], m = s ? SST[s.state] : null;
         return html`<tr><td style="width:34px"><input type="checkbox" aria-label=${`${label(i)} 고르기`} .checked=${i.check !== "ask" && G.sel.has(i.record_file_id)} ?disabled=${i.check === "ask" || run || s?.state === "run" || s?.state === "done"}
             @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) G.sel.add(i.record_file_id); else G.sel.delete(i.record_file_id); flow.redraw(); }}></td>
-          <td style="white-space:nowrap"><b>${label(i)}</b></td>${oneC ? nothing : html`<td style="white-space:nowrap">${stu(i.student_id)?.center || "-"}</td>`}<td style="white-space:nowrap">${sch(i.school_name) || "-"}</td><td style="white-space:nowrap">${TERM_UP[i.stage] ?? ""}</td>
+          <td style="white-space:nowrap"><b>${shownIn(i, { school: i.school_name, center: oneC ? undefined : stu(i.student_id)?.center })}</b></td>${oneC ? nothing : html`<td style="white-space:nowrap">${stu(i.student_id)?.center || "-"}</td>`}<td style="white-space:nowrap">${sch(i.school_name) || "-"}</td><td style="white-space:nowrap">${TERM_UP[i.stage] ?? ""}</td>
           <td data-wrap style="text-align:left;max-width:240px;overflow-wrap:anywhere">${i.file_name}${ownerNote(i, i.name, i.school_name)}</td><td class="note" style="white-space:nowrap">${ymd(i.uploaded_at)}</td>
           <td style="white-space:nowrap">${m ? sb(m[0], m[1], s?.state === "run" ? s.step : undefined) : i.check === "ask" ? sb("warn", "확인 필요") : sb("wait", "대기")}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td>
           <td style="font-size:var(--fs-s);white-space:nowrap">${s?.did ? html`<a href=${admHref(app.ws, i.student_id, "report", String(s.did), "parent")}>결과 열기</a>` : i.check === "ask" ? html`<button class="btn sm" ?disabled=${run} @click=${() => void dgOwn(i)}>${OWNER_OK}</button>` : s?.msg ?? ""}</td></tr>`;

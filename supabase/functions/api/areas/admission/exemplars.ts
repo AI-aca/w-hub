@@ -20,6 +20,7 @@ import { softBlock } from "../../lib/admission_ai.ts";
 import { EX_DOC_MIN, EXEMPLAR_BUCKET, isPurged } from "../../lib/admission_exemplar.ts";
 import { CAT_KO, EX_MAX, EX_MIN, exNorm, kindOf, OUTCOMES, schShort } from "../../lib/admission_exwords.ts";
 import { josa } from "../../lib/josa.ts";
+import { withSame } from "../../lib/same_tag.ts";
 
 const PAGE = 150;
 const idIn = (v: unknown, what: string): number => {
@@ -324,6 +325,7 @@ export default [
         select f.id::int as id, case when f.source = 'auto' then 'auto' when f.legacy_key is not null then 'legacy' else f.source end as source,
                f.outcome, f.status, f.school_name, f.created_at, f.parse_status, t.school_year, f.storage_path like 'purged/%' as purged, f.record_file_id is not null as shared,
                case when ${wide} then coalesce(nullif(f.display_name, ''), s.name, '') else '' end as name, case when ${wide} then s.name_no end as name_no,
+               case when ${wide} and coalesce(nullif(f.display_name, ''), s.name) = s.name then s.id::text end as student_id, -- 손으로 적은 이름에는 구별 글을 붙이지 않는다
                coalesce(length(coalesce(f.parsed_text, r.parsed_text)), 0)::int as chars,
                (select count(*)::int from admission.exemplars e where e.file_id = f.id) as cases,
                exists (select 1 from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract' and d.status = 'done'
@@ -344,7 +346,7 @@ export default [
       //   has_file = 올린 생기부 파일은 있음(글이 짧아도) — 화면이 '생기부 글이 짧음(다시 올리기)'과 '생기부 없음'을 나눈다(원장님 12-22 13번)
       const waiting = await tx`
         select t.id::int as track_id, t.school_year, case when p.gifted_final = '합' then 'gifted_final' else 'sci_final' end as outcome,
-               case when ${wide} then s.name else '' end as name, case when ${wide} then s.name_no end as name_no,
+               case when ${wide} then s.name else '' end as name, case when ${wide} then s.name_no end as name_no, case when ${wide} then s.id::text end as student_id,
                ${usable(tx)} as has_record, ${usable(tx, true)} as name_ask,
                exists (select 1 from admission.record_files r where r.student_id = t.student_id and r.status = 'active' and r.storage_path is not null) as has_file
         from people.student_tracks t join people.students s on s.id = t.student_id join admission.profiles p on p.track_id = t.id
@@ -353,7 +355,8 @@ export default [
         order by t.school_year desc, s.name, s.name_no limit 500`;
       // fill = [이미 합격한 학생 채우기]로 지금 등록될 학생 수(센터 제한 없는 관리만 — 채우기 자체가 그렇다). 0 이면 화면이 단추를 그리지 않는다(총괄 msg_fc97057afaa7 1)
       const fill = wide ? (await fillTracks(tx, ws)).filter((r) => r.ok).length : 0;
-      return { ok: true, files, waiting, wide, fill, ready: { extract: await softBlock(exBlock(tx, ws, "ex_extract")) } };
+      const both = await withSame(tx, [...files, ...waiting] as Record<string, unknown>[]);
+      return { ok: true, files: both.slice(0, files.length), waiting: both.slice(files.length), wide, fill, ready: { extract: await softBlock(exBlock(tx, ws, "ex_extract")) } };
     },
   }),
 
