@@ -24,7 +24,7 @@ export interface Annot { id: number; school_name: string; question_label: string
 export interface AiRes { id: number; kind: "help" | "checklist"; school_name: string; question_label: string; body: string; created_at: string }
 export interface Profile { essay_status: string; essay_teacher_lock: boolean; essay_lock_note: string; essay_locked_at: string | null; student_memo: string }
 export interface EssayResp {
-  student: { id: string; name: string; name_no: number; school_name: string; center_id: number | null };
+  student: { id: string; name: string; name_no: number; same_tag?: string; school_name: string; center_id: number | null };
   track_id: number; school_year: number; track_status: string; student_status: string; target: string; conf: Conf | null; profile: Profile;
   /** 자소서를 쓰는 학교(과학고 지원학교 → 영재학교 지원학교, 항목 116). target·conf = 첫 학교 */
   schools?: School<Conf>[];

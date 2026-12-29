@@ -123,8 +123,32 @@ Deno.test({ name: "바뀐 내역 · 틀린 칸 알림 · 5초 확인: 적힌 기
   eq(over.over?.map((o: J) => o.who), ["쌍학교 (가상나중)"]);
 }});
 
+Deno.test({ name: "학생 목록 · 입시 목록 · 변경 기록 · 홈: 모의고사와 같은 글(same_tag) · 저장된 번호는 그대로", ...opts, fn: async () => {
+  await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('students', 'admission')`;
+  const live = TWINS.filter((t) => !t.status), want = Object.fromEntries(live.map((t) => [S[t.key], nowOf(t, names)])), mine = new Set(Object.values(S));
+  const shown = (rows: J[], k = "id") => Object.fromEntries(rows.filter((r) => mine.has(r[k])).map((r) => { ok(typeof r.same_tag === "string", "칸은 늘 있음(없으면 화면이 옛 꼴로 보임)"); return [r[k], [r.name, r.same_tag].filter(Boolean).join(" ")]; }));
+  const all = ok200(await W(T.owner, "studentList")).rows;
+  eq(shown(all), want, "학생 목록");
+  eq(all.find((r: J) => r.id === S.b2).name_no, 2, "저장된 동명 번호는 바꾸지 않음");
+  eq(shown(ok200(await W(T.owner, "studentList", { include_archived: true })).rows)[S.d0], "쌍보관 (1)");
+  const pick = shown(ok200(await W(T.owner, "studentList", { via: "admission" })).rows);
+  eq([pick[S.a0], pick[S.a1], pick[S.e0], pick[S.h0]], ["쌍영일 (1)", "쌍영일 (2)", "쌍학교", "홀로가상"], "학교 · 센터가 옆에 보이는 고르기에는 번호만");
+  for (const id of Object.keys(want)) await sql`insert into people.student_tracks (student_id, track, school_year) values (${id}, 'sci', ${Y})`;
+  eq(shown(ok200(await W(T.owner, "admList")).rows, "student_id"), want, "입시 목록");
+  const one = async (k: string) => { const s = ok200(await W(T.owner, "admStudent", { student_id: S[k] })).student; return [s.name, s.same_tag].filter(Boolean).join(" "); };
+  eq([await one("a0"), await one("c1"), await one("e0"), await one("h0")], ["쌍영일 (1)", "셋영일이 (2)", "쌍학교", "홀로가상"], "한 명만 보이면 학교를 붙이지 않음");
+  // 변경 기록: 적힌 번호를 지금의 이름으로 · 보이는 이름 · 옛 꼴로 찾기
+  const { idsNamed, namesIn } = await import("../../supabase/functions/api/lib/log_names.ts"), tx = sql as unknown as Parameters<typeof idsNamed>[0];
+  eq(await namesIn(tx, [{ detail: { a: S.a0, b: S.e0, c: S.e1 } }]), { [S.a0]: want[S.a0], [S.e0]: want[S.e0], [S.e1]: want[S.e1] });
+  eq([await idsNamed(tx, "쌍영일 (2)"), await idsNamed(tx, "쌍영일1"), await idsNamed(tx, "쌍영일 (9)"), (await idsNamed(tx, "쌍영일")).sort()], [[S.a1], [S.a1], [], [S.a0, S.a1].sort()]);
+  // 홈 '최근 작업': 방금 고친 학생의 이름
+  ok200(await W(T.owner, "studentSave", { ...ok200(await W(T.owner, "studentGet", { id: S.a1 })).student, memo: "가상 메모" }));
+  ok(JSON.stringify(ok200(await W(T.owner, "homeData"))).includes("쌍영일 (2)"), "홈 최근 작업");
+}});
+
 Deno.test({ name: "뒷정리: 이 시험이 만든 가상 시험 · 학생을 지움", ...opts, fn: async () => {
   await sql`delete from assess.attempts where assessment_id in (select id from assess.assessments where workspace_id = 'weiz' and school_year = ${Y})`;
   await sql`update assess.assessments set status = 'deleted' where workspace_id = 'weiz' and school_year = ${Y}`;
+  await sql`delete from people.students where id = any(${Object.values(S)}::uuid[])`;
   await sql.end(); await jwks.shutdown();
 }});

@@ -20,6 +20,7 @@ import { loadOne } from "../../lib/student_one.ts";
 import records from "./records.ts";
 import { studentHistory } from "../../lib/student_history.ts";
 import { tabSummary } from "../../lib/student_summary.ts";
+import { withNumber, withSame } from "../../lib/same_tag.ts";
 
 const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
 const KO: Record<string, string> = {
@@ -170,7 +171,8 @@ export default [
     run: async ({ tx, ws, body, me }) => {
       if (body.via === "admission") return { ok: true, counts: null, rows: await regPickRows(tx, me, ws) }; // 입시 [+ 학생 등록] 창의 '이미 있는 학생'. 아래 명단은 전과 같이 학생 권한으로만
       const access = await areaOpen(tx, me, ws, "students") ?? fail("이 작업을 할 권한이 없습니다.", 403, "forbidden");
-      const { rows, ym } = await studentRows(tx, ws, access.center_ids, body.include_archived === true);
+      const { rows: rows0, ym } = await studentRows(tx, ws, access.center_ids, body.include_archived === true);
+      const rows = await withSame(tx, rows0, "id");
       if (!usesTracks(ws)) return { ok: true, rows: rows.map((r) => ({ ...r, years: ym.get(String(r.id)) ?? {} })), counts: null };
       // 구분: 학생마다 지금 구분 목록(tracks)과 끝낸 영재학교·과학고 학년도(past_years). 건수는 보관하지 않은 학생만 센다.
       const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
@@ -327,7 +329,7 @@ export default [
             let next = 1;
             while (used.has(next) && next < 99) next++;
             if (!s) { out.push({ key, result: "failed", message: DUP }); continue; }
-            out.push({ key, result: "same", same: { id: s.id, name: s.name, name_no: s.name_no, school_name: s.school_name, center_id: s.center_id }, next_no: next });
+            out.push({ key, result: "same", same: { id: s.id, name: s.name, name_no: s.name_no, same_tag: (await withNumber(tx, [{ id: s.id }]))[0].same_tag, school_name: s.school_name, center_id: s.center_id }, next_no: next });
           }
         }
       } catch (e) {
