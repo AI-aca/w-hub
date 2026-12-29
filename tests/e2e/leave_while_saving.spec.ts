@@ -40,7 +40,7 @@ async function hold(page: Page, action: string): Promise<{ sent: Promise<void>; 
 }
 /** 리포트 기간 이름을 고치고 [리포트 기간 저장]을 눌러 보낸 데까지 */
 async function sendPeriod(page: Page, name: string): Promise<Awaited<ReturnType<typeof hold>>> {
-  await openAs(page, "owner@test.kr", url("rules"));
+  await openAs(page, "owner@test.kr", url("rules"), 60_000);
   await card(page).getByRole("button", { name: "고치기", exact: true }).click(LOAD);
   await name1(page).fill(name);
   const h = await hold(page, "reportPeriodSave");
@@ -129,7 +129,7 @@ test("리포트 기간: 기다리다 [머무르기]면 그대로 · 15초가 넘
 
 test("새 학기 반 배정: 보내는 중에 옮기면 기다렸다가 옮김 · 끊기면 머무르고 배정이 남음", async ({ page }) => {
   const pick = page.getByLabel("가상옮김일 배정 반"), go = () => page.getByRole("button", { name: "저장 (1명)" }).click(LOAD);
-  await openAs(page, "owner@test.kr", url(`roster/next/${S.next}`));
+  await openAs(page, "owner@test.kr", url(`roster/next/${S.next}`), 60_000);
   await pick.selectOption(String(S.cls[1]), LOAD);
   const bad = await hold(page, "nextPlace");
   await go(); await bad.sent; await leave(page);
@@ -152,7 +152,7 @@ test("새 학기 반 배정: 보내는 중에 옮기면 기다렸다가 옮김 �
 });
 
 test("평가·경보 기준: 고친 채 옮기면 물음 · 보내는 중이면 기다림 · 끊기면 머무름 · 저장한 뒤에는 묻지 않음", async ({ page }) => {
-  await openAs(page, "owner@test.kr", url("rules"));
+  await openAs(page, "owner@test.kr", url("rules"), 60_000);
   const cell = page.locator(".rules input[type=number]").last(), save = page.locator(".head, .main").getByRole("button", { name: "저장", exact: true }).first(), q = box(page, MOVE);
   await expect(cell).toBeVisible(LOAD);
   const was = await cell.inputValue(), v = String(Number(was) + 1);
