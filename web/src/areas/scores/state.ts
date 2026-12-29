@@ -47,7 +47,7 @@ export const M = {
   open: false,
   /** 한 화면 안의 갈래(4줄 탭, 주소 v·m): 성적 입력 수학만·과학만·전체 · 성적 추이 학생·반·센터 */
   view: "math" as Subj | "all", mode: "stu" as "stu" | "class" | "center",
-  /** 종합성적의 보기(주소 w=sum · b=견줄 시험 id): 이 시험 | 시험 둘 합계(pair.ts) */
+  /** 종합성적의 보기(주소 w=sum · b=견줄 시험 id): 이 시험 | 두 시험 합산 · 비교(pair.ts) */
   pair: false, pairId: 0,
   /** 종합성적에서 고른 반(주소 k, 지금 수강 중인 반 — class_pick.ts). 빈 값 = 전체 */
   cls: "",
