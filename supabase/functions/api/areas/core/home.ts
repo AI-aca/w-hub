@@ -51,8 +51,6 @@ const MAX_AI = 50;
 const MAX_ITEMS = 8, MAX_CARDS = 4, MAX_RECENT = 12;
 /** 할 일 묶음으로 옮겨 그리는 카드(화면 view.ts TODO_CARD 와 같음) — 4장 자르기 셈에서 뺌 */
 const TODO_CARDS = new Set(["pending", "weekly_missing", "weekly_alerts", "weekly_focus", "admission"]);
-/** 처리할 경보 한 줄의 말 — 평가 › 관리 대상의 상태와 같은 글(web areas/class/alerts.ts stText) */
-const alertLeft = (left: number | null): string => `조치 전 · ${(left ?? 0) > 0 ? `${left}일 남음` : left === 0 ? "오늘까지" : `${-(left ?? 0)}일 지남`}`;
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const WDAY = ["일", "월", "화", "수", "목", "금", "토"];
 /** 'YYYY-MM-DD' → '12-26 (토)' — web shared/ui/ui.ts mdw 와 같은 꼴(주간 기록 주 고르기 '5주 · 12-26 (토)') */
@@ -123,7 +121,7 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
       text: `${cls.get(r.class_id) ?? ""} ${sub.get(r.subject_id!) ?? ""}`.trim(), sub: `${t.course} · ${weekText(r)}`,
       go: { menu: "class", screen: "input", params: { ...P, session_id: r.session_id, class_id: r.class_id } } })) },
     alerts: { n: al.length, over: al.filter((a) => a.st === "over").length, items: al.slice(0, MAX_ITEMS).map((a): Item => ({
-      text: `${a.name} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · ${alertLeft(a.left)}`,
+      text: `${a.name} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · 조치 전 · ${(a.left ?? 0) > 0 ? `${a.left}일 남음` : a.left === 0 ? "오늘까지" : `${-(a.left ?? 0)}일 지남`}`,
       go: { menu: "class", screen: "alerts", params: { ...AV, s: a.student_id } } })) }, // s = 그 학생 줄만
     focus: { n: fo.length, pend: pend.length, items: pend.slice(0, MAX_ITEMS).map((x): Item => ({
       text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 조치 전`, go: { menu: "class", screen: "focus", params: { ...FV, s: x.student_id } } })) },
