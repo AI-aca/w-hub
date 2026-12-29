@@ -18,10 +18,11 @@ export const PUSH_TIMEOUT_MS = 15_000;
 const SUBJECTS: Record<string, string> = { 수학: "math", 과학: "science" };
 const PERIODS: Record<string, string> = { 중간: "mid", 기말: "final" };
 
-export interface HomepageConfig { url: string; secret: string; centerMap: Record<string, CenterCode>; timeoutMs?: number }
+/** detail = 기출 분석에 유형 분포 · 문항별 표(type_dist · questions)도 보냄. 받는 쪽이 받을 준비가 됐다고 알리기 전에는 켜지 않는다 — 꺼져 있으면 보내는 글자가 예전과 같다 */
+export interface HomepageConfig { url: string; secret: string; centerMap: Record<string, CenterCode>; timeoutMs?: number; detail?: boolean }
 const NOT_SET = "홈페이지 전송 설정이 되어 있지 않습니다. 관리자에게 설정을 요청하세요.";
 
-/** 배포 변수 셋을 읽는다. 하나라도 비었거나 모양이 틀리면 503 not_configured(값은 글에 넣지 않음) */
+/** 배포 변수 셋(+ 켜고 끄는 WHUB_HOMEPAGE_QUESTION_DETAIL — 글자 on 일 때만 켜짐, 없으면 꺼짐)을 읽는다. 하나라도 비었거나 모양이 틀리면 503 not_configured(값은 글에 넣지 않음) */
 export function loadHomepageConfig(env: (k: string) => string | undefined = (k) => Deno.env.get(k)): HomepageConfig {
   const url = (env("WHUB_HOMEPAGE_INGEST_URL") ?? "").trim(), secret = env("WHUB_HOMEPAGE_INGEST_SECRET") ?? "", raw = env("WHUB_HOMEPAGE_CENTER_MAP") ?? "";
   if (!url || !secret.trim() || !raw.trim()) fail(NOT_SET, 503, "not_configured");
@@ -36,7 +37,7 @@ export function loadHomepageConfig(env: (k: string) => string | undefined = (k) 
     if (!(CENTER_CODES as readonly unknown[]).includes(v)) fail(NOT_SET, 503, "not_configured");
     centerMap[k.replace(/\s+/g, "")] = v as CenterCode;
   }
-  return { url, secret, centerMap };
+  return { url, secret, centerMap, ...((env("WHUB_HOMEPAGE_QUESTION_DETAIL") ?? "").trim() === "on" ? { detail: true } : {}) };
 }
 
 /** 보내기 설정이 갖춰졌는지만(값은 주지 않음) — 화면이 누르기 전에 단추를 잠그고 까닭을 보인다 */
@@ -83,6 +84,8 @@ export function assertNoPii(payload: unknown): void {
 
 // ---- 보낼 글 조립 ----
 type Common = { center_id: CenterCode; school_name: string; grade: string; year: number; semester: string; exam_name: string; subject: string };
+/** 문항 리포트의 문항별 표 한 줄: 번호 · 난이도 · 형태 · 유형 · 단원 · 세부 내용(빈 값은 빈 글, 세부 내용이 없으면 note 칸을 뺌) */
+export interface QuestionRow { no: string; difficulty: string; form: string; type: string; unit: string; note?: string }
 export interface AnalysisPayload extends Common {
   kind: "exam_analysis"; idempotency_key: string; title: string; summary: string;
   analysis: {
@@ -90,6 +93,7 @@ export interface AnalysisPayload extends Common {
     unit_weights: { unit: string; weight: number; note: string }[]; // 받는 쪽 규격: weight 필수(0~100 숫자)
     form_dist: { form: string; count: number; ratio: number }[];
     difficulty_dist: { level: string; count: number; ratio: number }[];
+    type_dist?: { label: string; count: number; ratio: number }[]; questions?: QuestionRow[]; // detail 을 켰을 때만
   };
 }
 export const LIST_LABELS = ["중1", "중2", "중3", "고등"] as const;
@@ -121,6 +125,29 @@ export interface AnalysisInput {
   ws: string; centerCode: CenterCode;
   paper: { id: number; ver: number; school_year: number; subject: string; grade: number; semester: number; period: string; comment: string | null };
   school: { name: string; level: string }; layout: string; questions: Question[]; codes: (kind: CodeKind) => string[];
+  /** 있으면 유형 분포 · 문항별 표도 보냄(설정이 켜졌을 때만). names = 그 센터 학생 이름 — 세부 내용에 있으면 보내지 않음 */
+  detail?: { names: string[] };
+}
+/** 홈페이지로 나갈 세부 내용: 비고(내부 메모)는 나가지 않는다. 비고를 세부 내용 뒤에 붙인 줄은 붙은 글을 떼고 옛 세부 내용만 */
+export function publicNote(q: Pick<Question, "content" | "note">): string {
+  const c = String(q.content ?? "").trim(), n = String(q.note ?? "").trim();
+  if (!n) return c;
+  return c === n ? "" : c.endsWith(`\n${n}`) ? c.slice(0, -n.length).trim() : c;
+}
+/** 세부 내용에 학생 이름이 들어 있는 문항 번호. 두 글자 이름은 낱말 첫머리일 때만(다른 낱말 속 두 글자까지 걸리지 않게) */
+export function namedRows(rows: QuestionRow[], names: string[]): string[] {
+  const list = [...new Set(names.map((x) => x.replace(/\s+/g, "")).filter((x) => [...x].length >= 2))];
+  const hit = (t: string) => list.some((x) => [...x].length > 2 ? t.replace(/\s+/g, "").includes(x) : t.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(x)));
+  return rows.flatMap((r, i) => (r.note && hit(r.note) ? [r.no || `${i + 1}번째 줄`] : []));
+}
+function detailOf(qs: Question[], names: string[]): { type_dist: { label: string; count: number; ratio: number }[]; questions: QuestionRow[] } {
+  const questions = qs.map((q) => {
+    const note = publicNote(q);
+    return { no: q.no, difficulty: q.difficulty, form: q.form, type: q.qtype, unit: cleanUnit(q.unit), ...(note ? { note } : {}) };
+  });
+  const bad = namedRows(questions, names);
+  if (bad.length) fail(`세부 내용에 학생 이름과 같은 글자가 있어 보내지 않았습니다(문항 ${bad.slice(0, 10).join(", ")}${bad.length > 10 ? ` 밖 ${bad.length - 10}개` : ""}). 그 글자를 고친 뒤 다시 보내 주세요.`, 400, "student_name");
+  return { type_dist: countBy(qs, "qtype").filter(([k]) => k !== "(미입력)").sort((x, y) => y[1] - x[1]).map(([label, count]) => ({ label, count, ratio: r1(count * 100 / qs.length) })), questions };
 }
 /** 기출 분석 → 보낼 글. 허용 칸만 새로 조립(메모·작성자·문항 비고·문항 원문은 넣지 않음) */
 export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPayload> {
@@ -145,6 +172,7 @@ export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPa
       form_dist: countBy(qs, "form").filter(([k]) => k !== "(미입력)").sort((x, y) => y[1] - x[1]).map(([form, count]) => ({ form, count, ratio: r1(count * 100 / n) })),
       difficulty_dist: countBy(qs, "difficulty").filter(([k]) => k !== "(미입력)").sort((x, y) => diffRank(x[0], rv.dOrder) - diffRank(y[0], rv.dOrder))
         .map(([level, count]) => ({ level, count, ratio: r1(count * 100 / n) })),
+      ...(a.detail ? detailOf(qs, a.detail.names) : {}),
     },
   };
   assertNoPii(body); // 멱등 키를 붙이기 전에(검수 M-3)
