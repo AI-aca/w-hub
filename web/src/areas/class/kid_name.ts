@@ -41,7 +41,7 @@ export function kidOrder<T>(v: KidSort, at: (r: T) => { id: string; name: string
   };
 }
 export const kidTh = (v: KidSort, by: KidSort["by"], redraw: () => void, fx = false): TemplateResult =>
-  html`<th class=${fx ? "sort fx" : "sort"} style=${fx ? "left:0" : ""} @click=${() => { v.desc = v.by === by && !v.desc; v.by = by; redraw(); }}>${by === "name" ? "학생" : "학교"}${v.by === by ? html` <span class="sort-ar">${v.desc ? "▼" : "▲"}</span>` : nothing}</th>`;
+  html`<th class=${fx ? "sort fx" : "sort"} style=${fx ? "left:0" : ""} @click=${() => { v.desc = v.by === by && !v.desc; v.by = by; redraw(); }}>${by === "name" ? "학생" : "학교"}${v.by === by ? html`<span class="sort-ar"> ${v.desc ? "▼" : "▲"}</span>` : nothing}</th>`;
 /** 주간 기록의 줄 차례(주간 입력 · 항목별 · 붙여넣기가 같이 씀 — 붙여넣기는 보이는 차례대로 들어가야 한다) */
 export const WEEK_SORT: KidSort = { by: "name", desc: false };
 export const weekOrder = <T extends { student: { id: string; name: string } }>(rows: T[]): T[] => [...rows].sort(kidOrder(WEEK_SORT, (r) => r.student));
