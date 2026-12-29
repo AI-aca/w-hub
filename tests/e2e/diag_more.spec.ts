@@ -213,10 +213,10 @@ test("수동 입력: [넣기] 답이 오기 전에 친 다음 학생 이름 · �
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("짧은 창(특이사항 보고): 저장하는 동안 칸이 잠기고, 실패하면 풀려 쓴 글이 남음", async ({ page }) => {
+test("짧은 창(특이사항 쓰기): 저장하는 동안 칸이 잠기고, 실패하면 풀려 쓴 글이 남음", async ({ page }) => {
   await openAs(page, OWNER, `/#/weiz/class/${S.term}/incidents`);
-  await page.getByRole("button", { name: "+ 보고 쓰기" }).click();
-  const box = dlg(page, "특이사항 보고"), body = box.locator(".db"), text = box.getByLabel("내용", { exact: true }), go = box.getByRole("button", { name: "보고 쓰기" });
+  await page.getByRole("button", { name: "+ 특이사항 쓰기" }).click();
+  const box = dlg(page, "특이사항 쓰기"), body = box.locator(".db"), text = box.getByLabel("내용", { exact: true }), go = box.getByRole("button", { name: "특이사항 쓰기" });
   await text.fill("가상 특이사항 글");
   let fail = true;
   await page.route(API, async (r) => {

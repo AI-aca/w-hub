@@ -43,7 +43,7 @@ const cut = (page: Page) => page.evaluate(() => {
   return { rolls: g.scrollHeight > g.clientHeight + 2, off: Math.round(off), wide: g.scrollWidth - g.clientWidth };
 });
 
-for (const [name, to] of [["시간표 날짜별 수업", "detail"], ["평가 반 명단", "dash"], ["보고·요청 특이사항", "incidents"], ["학생·반편성", "roster"]]) {
+for (const [name, to] of [["시간표 날짜별 수업", "detail"], ["평가 반 명단", "dash"], ["특이사항·요청 특이사항", "incidents"], ["학생·반편성", "roster"]]) {
   test(`고르기 칸 '반'에 긴 반 이름이 다 보인다: ${name}`, async ({ page }) => {
     await open(page, `class/${S.term}/${to}`);
     const s = page.locator("main.main .cond select", { has: page.locator("option", { hasText: LONG }) }).first();
