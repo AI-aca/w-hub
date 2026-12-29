@@ -368,8 +368,8 @@ export default [
         const g = adm?.[t.part];
         if (g?.n) todos.push({ key: t.key, title: t.title, total: g.n, items: g.items, more: { menu: "admission", screen: "list", params: { page: t.page, f: t.f } } });
       }
-      // 보고·요청은 답할 권한이 있는 계정에만 세므로 늘 할 일(보기만 없음)
-      if (bd) todos.push({ key: "board", title: "답하지 않은 보고·요청", total: bd.n, items: bd.items, more: bd.more });
+      // 특이사항·요청은 답할 권한이 있는 계정에만 세므로 늘 할 일(보기만 없음)
+      if (bd) todos.push({ key: "board", title: "답하지 않은 특이사항·요청", total: bd.n, items: bd.items, more: bd.more });
       // 실패한 AI 작업(lib/home_aifail.ts): 줄마다 다시 돌리는 권한이 달라(진단·예상질문 관리, 자소서·분석 입력) 할 수 있는 줄은 할 일, 아니면 현황(보기만)으로 나눠 준다
       for (const mine of [true, false]) {
         const rows = ai.filter((x) => x.can === mine);
