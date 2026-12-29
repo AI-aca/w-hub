@@ -6,8 +6,6 @@
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { paperKey, paperOf, questionsOf } from "../../lib/paper_scope.ts";
-import { dropMoved, type NoteMove } from "../../lib/homepage_detail.ts";
-import type { Tx } from "../../lib/db.ts";
 import type { CodeKind } from "../../lib/paper_calc.ts";
 import {
   type AnalysisPayload, buildAnalysisPayload, type HomepageConfig, loadHomepageConfig, pushAndAudit, resolveCenterCode,
@@ -16,14 +14,6 @@ import {
 const AREA = "analysis"; // 보낸 기록(core.audit_log)에 적는 영역
 const PUSH_AREA = "homepage_push"; // 보내기만 따로 주는 권한 줄(0046)
 const HOMEPAGE_WS = "weiz"; // 홈페이지 센터는 작업공간 A 에만 있다
-
-/** 문항별 표에 실을 문항: 0053 으로 옮겨 붙은 옛 비고(내부 메모)를 뗀 것. questionsOf 는 비고를 늘 빈 글로 주므로 비고 칸과 옮긴 기록을 따로 읽는다 */
-async function publicQuestions(tx: Tx, paperId: number) {
-  const qs = await questionsOf(tx, paperId);
-  const raw = await tx`select id::int as id, content, note from exam_analysis.paper_questions where paper_id = ${paperId} order by seq` as unknown as { id: number; content: string; note: string }[];
-  const moves = await tx`select q_id::int as q_id, before, note from exam_analysis.question_note_moves where paper_id = ${paperId} order by id` as unknown as NoteMove[];
-  return qs.map((q, i) => ({ ...q, content: dropMoved(raw[i], moves) }));
-}
 
 interface Prep { cfg: HomepageConfig; payload: AnalysisPayload; centerId: number }
 
@@ -46,7 +36,7 @@ export default [
       // 문항별 표를 보내도록 켰을 때만: 세부 내용에 그 센터 학생 이름이 있으면 보내지 않는다(끝낸 학생 · 지난 학생도)
       const names = cfg.detail ? (await tx`select distinct name from people.students where workspace_id = ${ws} and center_id = ${k.center_id}`).map((x) => x.name as string) : [];
       const payload = await buildAnalysisPayload({
-        ws, centerCode, layout: k.layout, school: { name: k.school, level: k.level }, questions: cfg.detail ? await publicQuestions(tx, p!.id) : await questionsOf(tx, p!.id),
+        ws, centerCode, layout: k.layout, school: { name: k.school, level: k.level }, questions: await questionsOf(tx, p!.id),
         paper: { id: p!.id, ver: p!.ver, school_year: k.year, subject: k.subject, grade: k.grade, semester: k.semester, period: k.period, comment: p!.comment },
         codes: (kind: CodeKind) => codes.filter((x) => x.kind === kind).map((x) => x.name as string),
         ...(cfg.detail ? { detail: { names } } : {}),

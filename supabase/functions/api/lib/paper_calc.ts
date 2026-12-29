@@ -20,10 +20,16 @@ export const PAPER_SLOTS: [number, "중간" | "기말"][] = [[1, "중간"], [1, 
 /** 원본 서버 한도(§3-1): 문항 200개, 내용·비고 2,000자, 총평 10,000자, 비고(메모) 2,000자 */
 export const PAPER_LIMIT = { questions: 200, content: 2000, comment: 10000, memo: 2000, author: 40 };
 
-/** 문항 비고를 세부 내용으로(원장님 12-29, 대조표 53 '일부러 다름'): 비고만 있으면 그대로, 둘 다 있고 다르면 세부 내용 뒤에 줄을 바꿔 붙임, 같거나 이미 붙어 있으면 그대로.
- *  엑셀 · 옛 기록 · 옛 화면이 보낸 비고를 받을 때 쓴다. supabase/migrations/0053 의 SQL 과 같은 규칙 */
-export const withNote = (content: string, note: string): string =>
-  !note.trim() || content === note || content.endsWith(`\n${note}`) ? content : content.trim() ? `${content}\n${note}` : note;
+/** 문항의 옛 비고를 세부 내용 아래 줄로(원장님 12-29, 대조표 53 '일부러 다름'): '[메모] 비고 글'을 새 줄로 붙임(세부 내용이 비면 그 한 줄, 이미 그 줄로 끝나면 그대로).
+ *  비고가 배점뿐이면('3' · '3점' · '(4.5점)') 붙이지 않는다. 엑셀 · 옛 기록 · 옛 화면이 보낸 비고를 받을 때 쓴다. supabase/migrations/0054 의 SQL 과 같은 규칙 */
+export const MEMO = "[메모]";
+export const POINTS_ONLY = /^[([]?\s*[0-9]+(\.[0-9]+)?\s*점?\s*[)\]]?$/;
+export const withNote = (content: string, note: string): string => {
+  const m = `${MEMO} ${note}`;
+  return !note.trim() || POINTS_ONLY.test(note.trim()) || content === m || content.endsWith(`\n${m}`) ? content : content.trim() ? `${content}\n${m}` : m;
+};
+/** 홈페이지 · 리포트 · 인쇄 · 저장 그림 · 한글 파일 · AI 에 나가는 세부 내용: '[메모]' 앞까지(그 뒤는 내부 메모). 글의 표시만 본다 — 선생님이 표시를 지우면 세부 내용으로 본다 */
+export const publicContent = (content: string): string => content.split(/[[［]\s*메모\s*[\]］]/)[0].trim();
 /** 합친 글이 한도(2,000자)를 넘으면 합치지 않고 비고에 그대로 둔다(글을 잃지 않게 — 저장할 때는 lib/paper_scope.ts cleanRows 가 알리고 멈춘다) */
 export const foldNote = <T extends { content?: string; note?: string }>(q: T): T => {
   if (!q.note) return q;

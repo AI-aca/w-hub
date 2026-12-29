@@ -13,6 +13,7 @@
 //     있으면 파일을 만든 뒤 내려받기 전에 창으로 보여 주고 [그래도 내려받기]를 눌렀을 때만 내려받는다. 없으면 바로 내려받는다.
 //   한글 변환 전용(총괄 결정 1 — downloadRunHwpx): 확정한 시험 없이 검수 중인 분석의 원문(anaAiHwpx — 같은 모양의 docs·그림 위치)으로 같은 작성기를 쓴다.
 //     줄은 원문 문항 차례(numbers), 단원·난이도 표시는 없다(분석 전).
+import { publicContent } from "../../shared/core/paper_calc";
 import { html } from "lit-html";
 import { api } from "../../shared/core/api";
 import type { HwpxBlock, HwpxIssue, HwpxQuestion, QDoc } from "../../shared/core/hwpx";
@@ -127,7 +128,7 @@ async function build(rows: Row[], figs: Figs, o: { year: number; name: string; e
     const { buildExamHwpxReport, sourceQuestion } = await import("../../shared/core/hwpx");
     const { name, english } = o;
     const tagOf = (r: Row) => (english ? [r.qtype, r.difficulty ? `난이도 ${r.difficulty}` : ""] : [r.unit.replace(/^\[[^\]]*\]\s*/, "").replace(/\s*\([^)]*\)$/, ""), r.difficulty ? `난이도 ${r.difficulty}` : ""]).filter(Boolean).join(" · ");
-    const plainQ = (r: Row): HwpxQuestion => ({ number: r.no, form: r.form, tag: tagOf(r), blocks: [{ type: "text", text: r.content || "(세부 내용 없음)" }, ...(figs.blocks.get(r.id) ?? [])] });
+    const plainQ = (r: Row): HwpxQuestion => ({ number: r.no, form: r.form, tag: tagOf(r), blocks: [{ type: "text", text: publicContent(r.content) || "(세부 내용 없음)" }, ...(figs.blocks.get(r.id) ?? [])] });
     const srcQ = (r: Row): HwpxQuestion => {
       const d = figs.docs.get(r.id);
       return d ? { ...sourceQuestion(d, { number: r.no, tag: tagOf(r) }, (f) => figs.cut.get(f) ?? null), form: r.form } : plainQ(r);

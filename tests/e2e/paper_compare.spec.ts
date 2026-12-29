@@ -7,7 +7,7 @@
 //   ③ 엑셀 업로드: 제목 줄 찾기·필수 열·지금 시험 행만·표 아래 총평/작성자(extractExam) · CSV/TSV 나누기 · 학기 글자 · 적용 때 난이도 보정
 //   ④ 일괄 가져오기: 파일 구분(classify)·묶기(buildImport: 시험·문항·총평·건너뛴 행·새 학교)
 //   ⑤ 문항 입력: 새 줄(addRows) · 단원 목록(unitOptions) · 필수 열(upRequired) · 입력 칸(layout) · 존칭·오타 대상(spellTargets)·앞뒤 글자(spCtx)
-//   일부러 다름(원장님 12-29, 대조표 53): 비고 칸을 없애고 세부 내용 뒤에 붙임 — 원본 결과의 비고를 같은 규칙으로 붙인 뒤 견준다(fold). 칸 이름 '문항 내용' → '세부 내용', 입력 칸 · 존칭·오타 대상에서 비고를 뺌
+//   일부러 다름(원장님 12-29, 대조표 53): 비고 칸을 없애고 세부 내용 아래에 '[메모] 비고' 줄로 붙임(배점뿐인 비고는 붙이지 않음) — 원본 결과의 비고를 같은 규칙으로 붙인 뒤 견준다(fold). 칸 이름 '문항 내용' → '세부 내용', 입력 칸 · 존칭·오타 대상에서 비고를 뺌
 // 씨앗(seed)은 SEEDS, 건수는 PAPER_CMP_CASES(기본 씨앗당 120 → 세 씨앗 360 자료).
 import { expect, test } from "@playwright/test";
 import * as O0 from "../server/wnaesin/paper_original.js";
@@ -20,7 +20,7 @@ const O: any = O0;
 // deno-lint-ignore no-explicit-any
 type J = any;
 /** 일부러 다름: 비고를 세부 내용 뒤에(비면 그대로, 같거나 이미 붙었으면 그대로) */
-const fold = (q: J): J => { const c = q.content ?? "", n = q.note ?? ""; return { ...q, note: "", content: !n.trim() || c === n || c.endsWith(`\n${n}`) ? c : c.trim() ? `${c}\n${n}` : n }; };
+const fold = (q: J): J => { const c = q.content ?? "", n = q.note ?? "", m = `[메모] ${n}`; return { ...q, note: "", content: !n.trim() || /^[([]?\s*\d+(\.\d+)?\s*점?\s*[)\]]?$/.test(n.trim()) || c === m || c.endsWith(`\n${m}`) ? c : c.trim() ? `${c}\n${m}` : m }; };
 const SEEDS = [20261204, 5150, 42];
 const CASES = Number(process.env.PAPER_CMP_CASES ?? 120);
 function rng(seed: number) { // mulberry32

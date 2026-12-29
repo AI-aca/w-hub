@@ -278,12 +278,12 @@ Deno.test({ name: "Rv286 ①⑤: 분석 중에 원문을 고치면 낡음(stale)
   const g2 = await wait(id, ["review"]);
   ok(g2.checks.stale, "분석 중에 고친 원문 → 낡음");
   ok(g2.checks.todo.some((t: J) => kind(t.key) === "stale"), JSON.stringify(g2.checks.todo));
-  // 비고 칸이 있던 화면이 보낸 초안: 비고는 세부 내용 뒤에 붙음(12-29). 0053 전에 저장된 초안(비고가 따로 있음)은 분석 다시 뒤에도 사람이 쓴 비고를 잃지 않음
+  // 비고 칸이 있던 화면이 보낸 초안: 비고는 세부 내용 아래 '[메모]' 줄로 붙음(12-29). 0054 전에 저장된 초안(비고가 따로 있음)은 분석 다시 뒤에도 사람이 쓴 비고를 잃지 않음
   const mine = g2.run.draft.questions.map((q: J, i: number) => (i === 0 ? { ...q, note: "가상 사람 비고" } : q));
   const dv = ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: g2.run.draft_ver, questions: mine, ids: g2.run.draft.ids, cats: g2.run.draft.cats, comment: "", author: "" })).draft_ver;
   g2.run.draft_ver = dv;
   const dq = ok200(await W("ed", "anaAiGet", { run_id: id })).run.draft.questions[0];
-  eq([dq.content, dq.note], [`${mine[0].content}\n가상 사람 비고`, ""], "초안의 비고는 세부 내용으로");
+  eq([dq.content, dq.note], [`${mine[0].content}\n[메모] 가상 사람 비고`, ""], "초안의 비고는 세부 내용으로");
   await sql`update exam_analysis.ai_runs set draft = jsonb_set(draft, '{questions,0}', ${sql.json(mine[0])}) where id = ${id}`; // 옛 초안 모양
   // ⑤ 분석 다시 하는 동안 확정 막음(④ 총평은 확정 뒤라 검수 중 [총평 다시]는 409)
   code(await W("ed", "anaAiRedo", { run_id: id, what: "summary" }), 409, "bad_state");
@@ -293,7 +293,7 @@ Deno.test({ name: "Rv286 ①⑤: 분석 중에 원문을 고치면 낡음(stale)
   code(cf, 409, "bad_state"); // 분석 다시 = 상태 analyzing(검수가 아님)
   open(); AI.gate = null; AI.gateKind = "";
   const g3 = await wait(id, ["review"]);
-  ok(g3.run.draft.questions[0].content.endsWith("\n가상 사람 비고") && g3.run.draft.questions[0].note === "", `분석 다시: 옛 초안에 사람이 쓴 비고는 세부 내용 뒤에: ${JSON.stringify(g3.run.draft.questions[0])}`);
+  ok(g3.run.draft.questions[0].content.endsWith("\n[메모] 가상 사람 비고") && g3.run.draft.questions[0].note === "", `분석 다시: 옛 초안에 사람이 쓴 비고는 세부 내용 뒤에: ${JSON.stringify(g3.run.draft.questions[0])}`);
   await cancel(id);
 }});
 

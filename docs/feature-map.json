@@ -1533,7 +1533,7 @@
   {
    "action": "anaCell",
    "area": "analysis",
-   "does": "문항 입력 칸 하나 자동 저장(입력): 문항 칸 또는 시험 칸(작성자·총평·비고). 문항의 비고 칸은 없앰(12-29, migration 0053_question_note_merge.sql — 세부 내용 뒤에 붙임). from(보던 값)이 지금 값과 다르면 쓰지 않고 conflict + 지금 값(성적 입력 naesinCell 과 같은 약속). 빈 줄이 되면 지움. 바뀐 내역은 exam_analysis.paper_log(0019), 관리 › 변경 기록에는 사람·시험·날짜마다 한 줄. 문서 docs/내신화면_서버.md",
+   "does": "문항 입력 칸 하나 자동 저장(입력): 문항 칸 또는 시험 칸(작성자·총평·비고). 문항의 비고 칸은 없앰(12-29, migration 0054_question_note_merge.sql — 세부 내용 아래 '[메모]' 줄로 붙임). from(보던 값)이 지금 값과 다르면 쓰지 않고 conflict + 지금 값(성적 입력 naesinCell 과 같은 약속). 빈 줄이 되면 지움. 바뀐 내역은 exam_analysis.paper_log(0019), 관리 › 변경 기록에는 사람·시험·날짜마다 한 줄. 문서 docs/내신화면_서버.md",
    "from": [
     "내신 examSave(S-19) 칸 단위(대체)"
    ]

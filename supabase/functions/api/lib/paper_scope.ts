@@ -63,7 +63,7 @@ export const baseIn = (v: unknown): number | null => (v == null || v === "" ? nu
 export const moved = (p: PaperRow | null, base: number | null, baseId: number | null) =>
   base !== null && ((p?.ver ?? 0) !== base || (baseId !== null && (p?.id ?? 0) !== baseId));
 
-/** 문항(차례대로). 비고는 세부 내용으로 합쳐(0053) 늘 빈 값 */
+/** 문항(차례대로). 비고는 세부 내용으로 합쳐(0054) 늘 빈 값 */
 export const questionsOf = async (tx: Tx, paperId: number): Promise<Question[]> =>
   (await tx`select no, form, source, qtype, unit, difficulty, variant, content, '' as note from exam_analysis.paper_questions
             where paper_id = ${paperId} order by seq`) as unknown as Question[];

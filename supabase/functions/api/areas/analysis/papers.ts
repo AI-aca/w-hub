@@ -37,11 +37,11 @@ const dataOf = async (tx: Tx, p: PaperRow): Promise<BackupData> =>
 async function writeQs(tx: Tx, id: number, qs: Question[]) {
   // 범주(0037 category — AI 확정이 쓰는 칸, 수동 입력 칸이 아님)는 통째로 다시 쓸 때 번호·내용이 같은 줄에 이어 둔다(총괄 결정 6).
   //   일부러: 손으로 다시 저장(anaSave)해도 범주가 지워지지 않게 하려는 것. AI 확정은 이 뒤에 초안 범주로 덮어쓰되, AI 가 모름(빈 값)이라 한 줄은 덮지 않아 옛 범주가 남는다(검수 Rv286 2차 8)
-  const kept = await tx`select no, content, category from exam_analysis.paper_questions where paper_id = ${id} and category <> ''`;
-  const cat = new Map(kept.map((r) => [`${r.no}\u0000${r.content}`, r.category as string]));
+  const kept = await tx`select no, content, category, note from exam_analysis.paper_questions where paper_id = ${id} and (category <> '' or note <> '')`; // note = 옛 비고 원본(0054 를 되돌릴 때 씀, 화면에는 나가지 않음)
+  const cat = new Map(kept.map((r) => [`${r.no}\u0000${r.content}`, r]));
   await tx`delete from exam_analysis.paper_questions where paper_id = ${id}`;
   if (!qs.length) return;
-  const rows = qs.map((q, i) => ({ paper_id: id, seq: i + 1, ...q, category: cat.get(`${q.no}\u0000${q.content}`) ?? "" }));
+  const rows = qs.map((q, i) => ({ paper_id: id, seq: i + 1, ...q, note: cat.get(`${q.no}\u0000${q.content}`)?.note ?? q.note, category: cat.get(`${q.no}\u0000${q.content}`)?.category ?? "" }));
   await tx`insert into exam_analysis.paper_questions ${tx(rows, "paper_id", "seq", "no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note", "category")}`;
 }
 
@@ -137,7 +137,7 @@ export default [
       const bk = await backupOf(tx, ws, k);
       if (!bk) fail("이전 버전이 없습니다.", 404, "not_found");
       const d = bk!.data;
-      const c = { author: String(d.author ?? ""), comment: String(d.comment ?? ""), memo: String(d.memo ?? ""), questions: ((d.questions || []) as Question[]).map(foldNote) }; // 0053 전 저장본의 비고는 세부 내용으로
+      const c = { author: String(d.author ?? ""), comment: String(d.comment ?? ""), memo: String(d.memo ?? ""), questions: ((d.questions || []) as Question[]).map(foldNote) }; // 0054 전 저장본의 비고는 세부 내용으로
       if (p) await putBackup(tx, ws, k, await dataOf(tx, p), me.email);
       else await tx`delete from exam_analysis.paper_backups where id = ${bk!.id}`;
       const ver = await writePaper(tx, ws, k, p, c, me.email, "restore");

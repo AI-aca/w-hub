@@ -151,13 +151,13 @@ Deno.test({ name: "③ 개인정보: 총평·설명의 전화번호·이메일�
   eq(fake.received.length, n0);
 }});
 
-Deno.test({ name: "③-2 문항별 표(켰을 때만): 끄면 두 칸이 없고, 켜면 유형 분포 · 문항 줄이 나가고 세부 내용으로 옮긴 옛 비고(0053)는 안 나감, 그 센터 학생 이름이 세부 내용에 있으면 막음", ...opts, fn: async () => {
+Deno.test({ name: "③-2 문항별 표(켰을 때만): 끄면 두 칸이 없고, 켜면 유형 분포 · 문항 줄이 나가고 세부 내용으로 옮긴 옛 비고(0054)는 안 나감, 그 센터 학생 이름이 세부 내용에 있으면 막음", ...opts, fn: async () => {
   const n0 = fake.received.length, k = key({ period: "기말" }), save = (content: string) => W("ad", "anaSave", { ...k, comment: "가상 총평", questions: [q("1", { content, note: "", qtype: "계산" }), q("2", { qtype: "", note: "" })] });
   ok200(await save("가상 세부 글"));
-  // 옛 화면에서 적은 비고가 0053 으로 옮겨 붙은 줄
+  // 옛 화면에서 적은 비고가 0054 로 옮겨 붙은 줄
   await sql`update exam_analysis.paper_questions set note = '내부 비고 비밀' where content = '가상 세부 글'`;
-  await sql.unsafe(Deno.readTextFileSync(new URL("../../supabase/migrations/0053_question_note_merge.sql", import.meta.url))).simple();
-  eq((await sql`select content from exam_analysis.paper_questions where note = '내부 비고 비밀'`)[0].content, "가상 세부 글\n내부 비고 비밀", "옮겨 붙음");
+  await sql.unsafe(Deno.readTextFileSync(new URL("../../supabase/migrations/0054_question_note_merge.sql", import.meta.url))).simple();
+  eq((await sql`select content from exam_analysis.paper_questions where note = '내부 비고 비밀'`)[0].content, "가상 세부 글\n[메모] 내부 비고 비밀", "옮겨 붙음");
   ok200(await W("ad", "anaPushHomepage", k));
   ok(!("type_dist" in (fake.received[n0].body as J).analysis) && !("questions" in (fake.received[n0].body as J).analysis), "기본은 꺼짐");
   Deno.env.set("WHUB_HOMEPAGE_QUESTION_DETAIL", "on");

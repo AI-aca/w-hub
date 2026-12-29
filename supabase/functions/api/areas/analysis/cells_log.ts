@@ -3,7 +3,7 @@
 // 권한: 바뀐 내역 = 열람, 되돌리기 = 입력. 센터 범위는 학교의 센터(lib/paper_cells.ts paperById).
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
-import { PAPER_LIMIT, type QField, type Question } from "../../lib/paper_calc.ts";
+import { PAPER_LIMIT, POINTS_ONLY, type QField, type Question } from "../../lib/paper_calc.ts";
 import type { Tx } from "../../lib/db.ts";
 import {
   blankRow, bumpPaper, type CellLog, idIn, isPaperField, isQField, logCell, type PaperField, logSel, paperById, pickQ, qRows, type RowSnap, snapOf, WHOLE_KINDS, writeOrder,
@@ -59,16 +59,23 @@ export default [
         const o = (v ?? {}) as { questions?: unknown[]; comment?: string; author?: string };
         return { n: (o.questions ?? []).length, comment_chars: String(o.comment ?? "").length, author: String(o.author ?? "") };
       };
+      // 옛 비고 칸의 배점뿐인 글('3점')은 응답에 싣지 않는다(원장님 12-29). 앞뒤가 모두 그런 글 · 빈 글이면 그 기록 줄도 뺌. 줄 통째 기록은 비고를 '[메모]' 줄로 합친 모양으로
+      const noPts = (v: unknown) => (POINTS_ONLY.test(String(v ?? "").trim()) ? "" : v ?? null);
+      const cellOf = (f: unknown, v: unknown) => {
+        const o = v as { q?: Partial<Question> } | null;
+        return f === "note" ? noPts(v) : o && typeof o === "object" && o.q ? { ...o, q: pickQ(o.q) } : v ?? null;
+      };
+      const show = rows.filter((r) => r.field !== "note" || !!noPts(r.before) || !!noPts(r.after));
       return {
         ok: true,
-        rows: rows.map((r) => {
+        rows: show.map((r) => {
           const d = r as Record<string, unknown>;
           if (r.action !== "") { // 옛 통째 저장: 번호는 음수(새 기록 번호와 겹치지 않게, 되돌리기 없음)
             return { id: -r.id, at: r.at, email: r.email, by_name: r.by_name, kind: r.action === OLD_ACTIONS[0] ? "save" : "restore", q_id: null, field: "", label: "통째 저장(옛 방식)", before: null, after: null, undoable: false };
           }
           const whole = d.field === "*", fixed = (WHOLE_KINDS as readonly string[]).includes(String(d.kind)); // 통째 바뀜: 이전·이후가 이미 수(문항 수·총평 글자 수·작성자)
           return { id: r.id, at: r.at, email: r.email, by_name: r.by_name, kind: d.kind, q_id: d.q_id ?? null, field: d.field, label: d.label === "직전 저장본 되돌리기" ? "이전 버전 되돌리기" : d.label ?? "", // 기록에 저장된 옛 이름은 그대로 두고 보일 때만 새 이름
-            before: fixed ? d.before ?? null : whole ? sum(d.before) : d.before ?? null, after: fixed ? d.after ?? null : whole ? sum(d.after) : d.after ?? null, undoable: !fixed };
+            before: fixed ? d.before ?? null : whole ? sum(d.before) : cellOf(d.field, d.before), after: fixed ? d.after ?? null : whole ? sum(d.after) : cellOf(d.field, d.after), undoable: !fixed };
         }),
       };
     },

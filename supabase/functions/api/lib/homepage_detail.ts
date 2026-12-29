@@ -1,28 +1,10 @@
 // 홈페이지로 보내기(항목 99)에 더하는 유형 분포 · 문항별 표(원장님 12-29). 설정 WHUB_HOMEPAGE_QUESTION_DETAIL 이 on 일 때만 쓴다(기본 꺼짐 — homepage_push.ts loadHomepageConfig).
 import { fail } from "./util.ts";
-import { cleanUnit, countBy, type Question } from "./paper_calc.ts";
+import { cleanUnit, countBy, publicContent, type Question } from "./paper_calc.ts";
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 /** 문항 리포트의 문항별 표 한 줄: 번호 · 난이도 · 형태 · 유형 · 단원 · 세부 내용(빈 값은 빈 글, 세부 내용이 없으면 note 칸을 뺌) */
 export interface QuestionRow { no: string; difficulty: string; form: string; type: string; unit: string; note?: string }
-/** 홈페이지로 나갈 세부 내용: 비고(내부 메모)는 나가지 않는다. 비고를 세부 내용 뒤에 붙인 줄은 붙은 글을 떼고 옛 세부 내용만 */
-export function publicNote(q: Pick<Question, "content" | "note">): string {
-  const c = String(q.content ?? "").trim(), n = String(q.note ?? "").trim();
-  if (!n) return c;
-  return c === n ? "" : c.endsWith(`\n${n}`) ? c.slice(0, -n.length).trim() : c;
-}
-/** 0053 이 비고를 세부 내용 뒤로 옮긴 기록 한 줄(exam_analysis.question_note_moves) */
-export interface NoteMove { q_id: number; before: string; note: string }
-/** 옮겨 붙은 옛 비고를 뗀 세부 내용. 같은 시험의 옮긴 기록 모두와 견준다(엑셀 · 전체 저장은 줄 번호가 새로 매겨지므로).
- *  붙은 뒤 비고 쪽만 고친 줄은 앞의 옛 세부 내용까지만, 어디까지가 비고인지 가를 수 없게 고친 줄은 세부 내용을 보내지 않는다(내부 메모가 나가는 것보다 빠지는 쪽) */
-export function dropMoved(q: { id: number; content: string; note: string }, moves: NoteMove[]): string {
-  const c = publicNote(q);
-  if (!c) return "";
-  for (const m of moves) { const x = publicNote({ content: c, note: m.note }); if (x !== c) return x; }
-  const own = moves.filter((m) => m.q_id === q.id).at(-1);
-  if (!own || c === own.before.trim()) return c;
-  return own.before.trim() && c.startsWith(`${own.before.trim()}\n`) ? own.before.trim() : "";
-}
 /** 세부 내용에 학생 이름이 들어 있는 문항 번호. 두 글자 이름은 낱말 첫머리일 때만(다른 낱말 속 두 글자까지 걸리지 않게) */
 export function namedRows(rows: QuestionRow[], names: string[]): string[] {
   const list = [...new Set(names.map((x) => x.replace(/\s+/g, "")).filter((x) => [...x].length >= 2))];
@@ -51,7 +33,7 @@ function checkNos(nos: string[]): void {
 }
 export function detailOf(qs: Question[], names: string[]): { type_dist: { label: string; count: number; ratio: number }[]; questions: QuestionRow[] } {
   const questions = qs.map((q) => {
-    const note = publicNote(q);
+    const note = publicContent(q.content); // '[메모]' 뒤(내부 메모)는 나가지 않는다
     return { no: sendNo(q.no), difficulty: q.difficulty, form: q.form, type: q.qtype, unit: cleanUnit(q.unit), ...(note ? { note } : {}) };
   });
   checkNos(questions.map((q) => q.no));

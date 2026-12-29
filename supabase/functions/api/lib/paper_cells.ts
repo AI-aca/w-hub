@@ -60,7 +60,7 @@ export async function paperById(tx: Tx, ws: string, access: AreaAccess, v: unkno
   return { key, paper: row as unknown as SheetPaper };
 }
 
-/** 시험의 문항 줄(순서대로, 번호 포함). 비고(note)는 세부 내용으로 합쳐(0053) 화면 · 기록에는 늘 빈 값으로 준다 — 표에 남은 옛 값은 건드리지 않는다 */
+/** 시험의 문항 줄(순서대로, 번호 포함). 비고(note)는 세부 내용으로 합쳐(0054) 화면 · 기록에는 늘 빈 값으로 준다 — 표에 남은 옛 값은 건드리지 않는다 */
 export const qRows = async (tx: Tx, paperId: number): Promise<QRow[]> =>
   (await tx`select id::int as id, seq, no, form, source, qtype, unit, difficulty, variant, content, '' as note
             from exam_analysis.paper_questions where paper_id = ${paperId} order by seq`) as unknown as QRow[];
@@ -101,7 +101,7 @@ export function rowLabel(rows: QRow[], id: number, q?: Partial<Question>): strin
 
 /** 줄 순서를 다시 쓴다: 지금 줄을 모두 지우고 주어진 순서로 같은 번호(id)를 지켜 다시 넣는다(seq 1부터).
  *  seq 는 1~200 · 시험 안에서 겹치지 않음이라 자리 바꾸기를 update 로 하면 중간에 겹친다 — 200줄까지라 지우고 다시 넣는다.
- *  id 가 없는 줄(새 줄)은 새 번호를 받는다. 남아 있던 옛 비고 값(note)은 같은 번호의 줄에 그대로 둔다(0053 를 되돌릴 때 쓰는 값). 돌려줌 = 새 줄 번호(넣은 순서대로) */
+ *  id 가 없는 줄(새 줄)은 새 번호를 받는다. 남아 있던 옛 비고 값(note)은 같은 번호의 줄에 그대로 둔다(0054 를 되돌릴 때 쓰는 값). 돌려줌 = 새 줄 번호(넣은 순서대로) */
 export async function writeOrder(tx: Tx, paperId: number, list: { id?: number; q: Question }[]): Promise<number[]> {
   if (list.length > PAPER_LIMIT.questions) fail(`문항은 ${PAPER_LIMIT.questions}개까지입니다(지금 ${list.length}개).`, 400, "too_many");
   const notes = new Map((await tx`select id::int as id, note from exam_analysis.paper_questions where paper_id = ${paperId} and note <> ''`).map((r) => [r.id as number, r.note as string]));

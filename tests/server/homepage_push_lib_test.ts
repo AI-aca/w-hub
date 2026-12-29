@@ -7,11 +7,11 @@ import {
   assertNoPii, buildAnalysisPayload, buildHonorsListPayload, type HomepageConfig, loadHomepageConfig, postToHomepage, PushFail,
   resolveCenterCode, round2, safeHttpUrl, signHomepageRequest, writePushAudit,
 } from "../../supabase/functions/api/lib/homepage_push.ts";
-import { detailOf, dropMoved, publicNote } from "../../supabase/functions/api/lib/homepage_detail.ts";
+import { detailOf } from "../../supabase/functions/api/lib/homepage_detail.ts";
 import { type HonorGroup, honorGroups, honorListPreview, honorListRows, maskName } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
-import { blankQ, type Question } from "../../supabase/functions/api/lib/paper_calc.ts";
+import { foldNote, publicContent, withNote, blankQ, type Question } from "../../supabase/functions/api/lib/paper_calc.ts";
 import { serveHomepage } from "./fake_homepage.ts";
 
 import { testPort } from "../local/ports.mjs";
@@ -75,7 +75,7 @@ Deno.test("문항별 표 · 유형 분포: 꺼짐이 기본이고 그때 보내�
   assertEquals(cfg("on").detail, true);
   const off = await buildAnalysisPayload(analysisIn());
   assertEquals(JSON.stringify(off), OFF);
-  const on = await buildAnalysisPayload({ ...analysisIn(), questions: [q({ ...QS[0], qtype: "일반/교과", content: "가상 세부 내용\n내부 비고 A" }), q({ ...QS[1], qtype: "융합", content: "내부 비고 B" }), q({ ...QS[2], qtype: "일반/교과" }), QS[3]], detail: { names: [] } });
+  const on = await buildAnalysisPayload({ ...analysisIn(), questions: [q({ ...QS[0], qtype: "일반/교과", content: "가상 세부 내용\n[메모] 내부 비고 A" }), q({ ...QS[1], qtype: "융합", content: "[메모] 내부 비고 B" }), q({ ...QS[2], qtype: "일반/교과" }), QS[3]], detail: { names: [] } });
   const { type_dist, questions, ...rest } = on.analysis;
   assertEquals(rest, off.analysis, "다른 칸은 그대로");
   assertEquals(type_dist, [{ label: "일반/교과", count: 2, ratio: 50 }, { label: "융합", count: 1, ratio: 25 }]);
@@ -85,7 +85,7 @@ Deno.test("문항별 표 · 유형 분포: 꺼짐이 기본이고 그때 보내�
   assert(!JSON.stringify(on).includes("내부 비고"), "비고는 나가지 않음");
 });
 Deno.test("문항별 표: 비고를 뗀 세부 내용 · 학생 이름이 있으면 보내지 않음(이름은 안내에 적지 않음)", async () => {
-  for (const [c, n, w] of [["가상 글", "", "가상 글"], ["가상 글\n메모", "메모", "가상 글"], ["메모", "메모", ""], ["가상 글", "메모", "가상 글"], ["가상 글 메모", "메모", "가상 글 메모"]]) assertEquals(publicNote({ content: c, note: n }), w);
+  for (const [c, w] of [["가상 글", "가상 글"], ["가상 글\n[메모] 메모", "가상 글"], ["[메모] 메모", ""], ["가상 글\n[메모] 첫 줄\n둘째 줄", "가상 글"], ["가상 글 [메모] 줄이 붙음", "가상 글"], ["가상 글\n［ 메모 ］ 메모", "가상 글"], ["가상 글\n표시를 지운 메모", "가상 글\n표시를 지운 메모"]]) assertEquals(publicContent(c), w, c);
   const send = (content: string, names: string[]) => buildAnalysisPayload({ ...analysisIn(), questions: [q({ no: "7", content })], detail: { names } });
   for (const [t, name] of [["가람솔 학생이 틀린 문항", "가람솔"], ["가람 솔 이 틀림", "가람솔"], ["(가온)이 물어봄", "가온"]]) {
     const e = await failOfAsync(send(t, [name]));
@@ -95,16 +95,11 @@ Deno.test("문항별 표: 비고를 뗀 세부 내용 · 학생 이름이 있으
   assertEquals((await failOfAsync(send("문의 010-1111-2222", []))).code, "pii_detected");
 });
 
-Deno.test("문항별 표: 세부 내용으로 옮긴 옛 비고(0053)는 고친 뒤에도 나가지 않음", () => {
-  const mv = [{ q_id: 1, before: "가상 글", note: "내부 메모" }, { q_id: 2, before: "", note: "메모만" }];
-  const f = (id: number, content: string, note = "") => dropMoved({ id, content, note }, mv);
-  assertEquals(f(1, "가상 글\n내부 메모", "내부 메모"), "가상 글", "옮긴 그대로");
-  assertEquals(f(1, "고친 글\n내부 메모"), "고친 글", "앞쪽만 고침");
-  assertEquals(f(1, "가상 글\n내부 메모 더 적음"), "가상 글", "비고 쪽을 고침");
-  assertEquals(f(1, "가상 글"), "가상 글", "비고 쪽을 지움");
-  assertEquals(f(1, "모두 새로 적음"), "", "가를 수 없으면 보내지 않음");
-  assertEquals([f(2, "메모만"), f(2, "메모만 고침"), f(9, "메모만")], ["", "", ""], "비고만 있던 줄");
-  assertEquals([f(9, "고친 글\n내부 메모"), f(9, "가상 글")], ["고친 글", "가상 글"], "줄 번호가 새로 매겨져도 뗌 · 옮긴 적 없는 줄은 그대로");
+Deno.test("비고 → 세부 내용: '[메모]' 줄로 붙임 · 두 번 붙지 않음 · 배점뿐인 비고는 버림 · 붙인 글은 나가지 않음", () => {
+  for (const [c, n, w] of [["세부", "비고", "세부\n[메모] 비고"], ["", "비고", "[메모] 비고"], ["비고", "비고", "비고\n[메모] 비고"], ["세부\n[메모] 비고", "비고", "세부\n[메모] 비고"], ["세부", " ", "세부"], ["세부", "3점 · 가상 단원", "세부\n[메모] 3점 · 가상 단원"]]) {
+    assertEquals(withNote(c, n), w); assertEquals(publicContent(withNote(c, n)), publicContent(c));
+  }
+  for (const n of ["3", "3점", " 4.5 점 ", "(3점)", "[4.5점]", "( 3 )"]) assertEquals([withNote("세부", n), withNote("", n), foldNote({ content: "세부", note: n })], ["세부", "", { content: "세부", note: "" }], n);
 });
 Deno.test("유형 분포는 문항별 표에서 센 것과 같음(유형을 안 적은 문항은 뺌)", async () => {
   const qs = ["일반/교과", "융합", "", "일반/교과", "신경향", "융합", "일반/교과"].map((qtype, i) => q({ no: String(i + 1), qtype }));
