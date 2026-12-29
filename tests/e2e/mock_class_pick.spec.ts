@@ -124,7 +124,7 @@ test("종합성적: 반 칸 · 반 고르기(지금 반) · 석차는 전체 기
   await pick(page).selectOption("");
   await expect(table(page).locator("tbody tr")).toHaveCount(5);
   await expect(page.getByTestId("cls-avg")).toHaveCount(0);
-  await expect(table(page).locator("thead")).toContainText("· 평균 132.8");
+  await expect(table(page).locator("thead tr.av")).toContainText("132.8");
   // 5. 반을 받지 못하면 점수 표는 그대로, 반 칸에 '받지 못함' · [반 다시 받기]로 다시
   await page.route(API, (r) => (r.request().postDataJSON() as J | null)?.action === "mockTrend" ? r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 오류" }) }) : r.continue());
   await page.reload();
