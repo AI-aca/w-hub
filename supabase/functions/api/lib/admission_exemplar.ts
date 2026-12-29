@@ -6,6 +6,9 @@ import { EX_MAX, EX_MIN, exNorm, kindOf } from "./admission_exwords.ts";
 
 /** 합격 사례 원본 PDF 저장소(비공개, 18MB·PDF). 파일 위치는 서버가 '시각_난수.pdf' 로 만든다(합격자 이름이 위치에 들어가지 않게) */
 export const EXEMPLAR_BUCKET = { id: "exemplars", maxBytes: 18 * 1024 * 1024, mime: ["application/pdf"] };
+/** 원본을 완전히 삭제한 파일(저장한 사례가 있어 줄만 남음 — areas/admission/purge.ts)의 저장소 위치 칸 */
+export const purgedPath = (id: number): string => `purged/${id}`;
+export const isPurged = (path: unknown): boolean => String(path ?? "").startsWith("purged/");
 /** 추출에 쓰는 글자 최소 길이(원본 '파싱된 내용이 너무 짧습니다.' 200자) */
 export const EX_DOC_MIN = 200;
 

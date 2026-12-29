@@ -23,7 +23,7 @@ import { aiWhy, blockOf } from "./ailock";
 import { STAGE_RANK, STAGES_A } from "./stagepick";
 import { matchFile } from "./bulkmatch";
 import { askShort } from "./termcheck";
-import { OWNER_OK, ownerNote, ownerOk, whyText } from "./owner";
+import { okText, OWNER_OK, ownerNote, ownerOk, whyText } from "./owner";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
 
 const MAX = 18 * 1024 * 1024;
@@ -215,9 +215,9 @@ async function upOwn(it: UpItem): Promise<void> {
 /** 돌아왔을 때: ①에서 '확인 필요'인 줄만 서버에 다시 물어, 그사이 학생 화면에서 [맞음]을 눌렀거나 이름 · 학교를 고쳐 풀린 줄은 완료로. 못 물으면 줄을 그대로 둔다(단추가 남아 다시 누를 수 있음) */
 async function recheck(): Promise<void> {
   await Promise.all(B.items.filter((it) => it.state === "mis" && it.rfId).map(async (it) => {
-    const ck = await api<{ name_ok: boolean; school_ok: boolean; check?: string }>("admRecordCheck", { ws: W, record_file_id: it.rfId }).catch(() => null);
+    const ck = await api<{ name_ok: boolean; school_ok: boolean; check?: string; check_by?: string }>("admRecordCheck", { ws: W, record_file_id: it.rfId }).catch(() => null);
     if (!ck || it.state !== "mis" || !(ck.check === "yes" || (ck.name_ok && ck.school_ok))) return;
-    it.state = "done"; it.msg = ck.check === "yes" ? "선생님 확인(맞음)" : "이름 · 학교가 맞음";
+    it.state = "done"; it.msg = ck.check === "yes" ? okText(ck.check_by) : "이름 · 학교가 맞음";
   }));
   flow.redraw();
 }
