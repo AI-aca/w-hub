@@ -132,13 +132,13 @@ test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이�
   await expect(page.getByRole("row", { name: /wait5b@test\.kr/ })).toBeVisible();
 });
 
-test("선생님 홈: 내 담당 할 일 · 재원 학생은 남색 상자 · 학생 카드의 갈 곳 → 학생 명단 연도 그대로 · 내 권한은 영역마다", async ({ page, request }) => {
+test("선생님 홈: 내 담당 할 일 · 기록 학생은 남색 상자 · 학생 카드의 갈 곳 → 학생 명단 연도 그대로 · 내 권한은 영역마다", async ({ page, request }) => {
   await login(page, TEACHER, "가상강사오");
-  // 학생 수는 진행이 아니라 재원 학생 상자 · 할 일을 센 카드는 할 일 묶음으로(항목 117 — 같은 정보 한 곳). 현황 카드로 남는 것이 없음
+  // 학생 수는 진행이 아니라 기록 학생 상자 · 할 일을 센 카드는 할 일 묶음으로(항목 117 — 같은 정보 한 곳). 현황 카드로 남는 것이 없음
   await expect(page.locator(".home .kpis")).toHaveCount(0); // 현황 상자 없음 — 남는 카드는 진행 판 줄의 판으로(총괄 결정 msg_b381a217f346)
   await expect(page.locator(".hm-prog .pg", { hasText: /승인 대기 계정|실전특강 성적 미입력|처리할 경보|관리 대상 학생|진단 전 입시 학생/ })).toHaveCount(0);
-  await expect(page.locator(".hm-prog .pg.roster")).toContainText("재원 학생"); // 재원 학생 수는 남색 상자 한 곳(총괄 12-19 H8 — 인사말 줄 덧글에서 옮김)
-  await expect(page.locator(".head .hm-day")).not.toContainText("재원 학생");
+  await expect(page.locator(".hm-prog .pg.roster")).toContainText("기록 학생"); // 기록 학생 수는 남색 상자 한 곳(총괄 12-19 H8 — 인사말 줄 덧글에서 옮김)
+  await expect(page.locator(".head .hm-day")).not.toContainText("기록 학생");
   const tt = await token(request, TEACHER, "가상강사오");
   const home = await (await request.post(API, { headers: { origin: WEB }, data: { action: "homeData", token: tt, ws: "weiz" } })).json();
   // 서버 카드 차례·내용은 그대로(학생 카드 · 실전특강 카드 '내 담당')
@@ -173,14 +173,14 @@ test("선생님 홈: 내 담당 할 일 · 재원 학생은 남색 상자 · 학
   await expect(page).toHaveURL(/[?&]y=none/);
 });
 
-test("작업공간 B 홈: 실전특강·모의고사·입시 없음 · 진행 판은 내신 · 재원 학생은 남색 상자 하나 · 현황 카드는 진행 판·할 일에 없는 것만", async ({ page }) => {
+test("작업공간 B 홈: 실전특강·모의고사·입시 없음 · 진행 판은 내신 · 기록 학생은 남색 상자 하나 · 현황 카드는 진행 판·할 일에 없는 것만", async ({ page }) => {
   await login(page, "owner@test.kr", "원장", "/#/yonsei/home");
-  // 항목 117 총괄 12-19 H8: 재원 학생 수는 남색 상자 한 곳(제목 줄 덧글에는 없음)
-  await expect(page.locator(".hm-prog .pg.roster")).toContainText("재원 학생");
-  await expect(page.locator(".head .hm-day")).not.toContainText("재원 학생");
+  // 항목 117 총괄 12-19 H8: 기록 학생 수는 남색 상자 한 곳(제목 줄 덧글에는 없음)
+  await expect(page.locator(".hm-prog .pg.roster")).toContainText("기록 학생");
+  await expect(page.locator(".head .hm-day")).not.toContainText("기록 학생");
   const progs = await page.locator(".hm-prog .pg:not(.roster)").evaluateAll((ps) => ps.map((p) => p.getAttribute("data-key") ?? ""));
   for (const k of progs) expect(["naesin"], "작업공간 B 진행 판 = 내신만(생기부 진단·실전특강 없음)").toContain(k);
-  // 현황 카드: 진행 판(내신 점수 입력)·재원 학생·할 일(승인 대기)에 이미 있는 수는 없음(같은 정보 한 곳 — 항목 117 B)
+  // 현황 카드: 진행 판(내신 점수 입력)·기록 학생·할 일(승인 대기)에 이미 있는 수는 없음(같은 정보 한 곳 — 항목 117 B)
   const labels = await page.locator(".hm-prog .pg-one .pg-k").allInnerTexts(); // 현황 카드 = 진행 판 줄의 수 하나 판(총괄 결정 msg_b381a217f346)
   expect(labels.length).toBeLessThanOrEqual(4);
   for (const l of labels) expect(["기출 분석", "오늘 일일보고"], l).toContain(l);
