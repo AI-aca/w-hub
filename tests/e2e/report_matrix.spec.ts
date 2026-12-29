@@ -88,8 +88,8 @@ async function kpis(v: Locator): Promise<[string, string][]> {
   const b = await v.locator(".rp-kpi > div > b").allInnerTexts(), c = await v.locator(".rp-kpi > div > small").allInnerTexts();
   return b.map((x, i) => [x.trim(), c[i].trim().split(" ").at(-1)!]);
 }
-/** 인쇄: 종이 3쪽 · PDF 3쪽 · 어느 쪽도 종이 밖으로 넘치지 않음(글이 잘리지 않음) */
-async function printOk(page: Page, v: Locator, name: string) {
+/** 인쇄: 종이 · PDF 모두 n쪽(모의고사 네 회까지 3쪽, 다섯 회부터 성적표를 이은 4쪽) · 어느 쪽도 종이 밖으로 넘치지 않음(글이 잘리지 않음) */
+async function printOk(page: Page, v: Locator, name: string, n = 3) {
   await page.evaluate(() => { const w = window as unknown as { __pt: number }; w.__pt = 0; window.print = () => { w.__pt++; }; });
   await v.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: number }).__pt)).toBe(1);
@@ -101,7 +101,7 @@ async function printOk(page: Page, v: Locator, name: string) {
   const pdf = (await page.pdf({ format: "A4", preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page[^s]/g)?.length ?? 0;
   await page.emulateMedia({ media: "screen" });
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
-  expect({ pages: over.length, pdf, over: over.flat() }, `${name}: 종이 3쪽 · 넘침 없음`).toEqual({ pages: 3, pdf: 3, over: [] });
+  expect({ pages: over.length, pdf, over: over.flat() }, `${name}: 종이 ${n}쪽 · 넘침 없음`).toEqual({ pages: n, pdf: n, over: [] });
 }
 
 test.beforeAll(() => { resetDb(); });
@@ -247,11 +247,11 @@ test("리포트를 고르지 않고 열면 만든 리포트 목록(나중에 만
   await expect(made.locator("tbody tr")).toHaveText([/^\s*2차/, /^\s*1차/]);
   await shot(page, "만든_리포트_목록");
   await made.getByRole("link", { name: "2차", exact: true }).click();
-  await expect(page.getByLabel("리포트", { exact: true })).toHaveValue("2");
+  await expect(page.locator(".hfacts")).toContainText("리포트 2차");
 });
 
 for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
-  test(`리포트 화면 · 인쇄: ${cls} ${k}차 — 학생마다 열림 · 숫자 넷 · 흐름 점 · 태도 · 과제 칸 · 종이 3쪽(넘침 없음)`, async ({ page }) => {
+  test(`리포트 화면 · 인쇄: ${cls} ${k}차 — 학생마다 열림 · 숫자 넷 · 흐름 점 · 태도 · 과제 칸 · 종이 ${k === 1 ? 3 : 4}쪽(넘침 없음)`, async ({ page }) => {
     test.setTimeout(240_000);
     await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls[cls]}/${k}`, 60_000);
     const list = page.getByRole("table", { name: "학생 리포트 목록" }), L = inClass(cls, k);
@@ -271,10 +271,10 @@ for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
       const dots = (await v.getByRole("img", { name: "모의고사 종합 추이(200점)" }).locator("title").allTextContents()).filter((t) => t.startsWith(`${s.n} `));
       expect.soft(dots, `${s.n} 흐름`).toEqual(s.mock.slice(0, 3 * k).flatMap((x, i) => x ? [`${s.n} ${i + 1}회 ${f1(comp(x))}점`] : []));
       // 학습 태도 · 과제: 출결 점수 · 발표 점수 = 과목마다 낸 점수의 평균(횟수가 아님)
-      const h = hand(s, k), td = (await v.locator(".rp-page").nth(2).locator("table").first().locator("tbody td").allInnerTexts()).map((x) => x.trim().split(/\s/)[0]);
+      const h = hand(s, k), td = (await v.locator(".rp-page").last().locator("table").first().locator("tbody td").allInnerTexts()).map((x) => x.trim().split(/\s/)[0]);
       expect.soft([td[0], td[2]], `${s.n} 출결 · 발표 점수`).toEqual([f1(mean(Object.values(h.sub).map((c: J) => c.att))), f1(mean(Object.values(h.sub).map((c: J) => c.act)))]);
-      await printOk(page, v, s.n);
-      if (s.n === "가상표옮김" || s.n === "가상표일부") { await v.locator(".rp-page").nth(2).scrollIntoViewIfNeeded(); await shot(page, `보기_${s.n}_${k}차`); }
+      await printOk(page, v, s.n, k === 1 ? 3 : 4);
+      if (s.n === "가상표옮김" || s.n === "가상표일부") { await v.locator(".rp-page").last().scrollIntoViewIfNeeded(); await shot(page, `보기_${s.n}_${k}차`); }
       await page.keyboard.press("Escape");
       await expect(v).toHaveCount(0);
     }

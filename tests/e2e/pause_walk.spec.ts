@@ -159,7 +159,7 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
   await expect(v.locator(".rp-id .namebox")).toHaveText("가상휴회정");
   await expect(v.locator(".rp-kpi")).toBeVisible();
   await shot(page, "리포트_정_2차_그래프");
-  await v.locator(".rp-t.rk").scrollIntoViewIfNeeded();
+  await v.locator(".rp-t.rk").first().scrollIntoViewIfNeeded();
   await shot(page, "리포트_정_2차_성적표");
   if (TAG === "전") return;
   const [pm, pc] = k2(STU[2][1]);
