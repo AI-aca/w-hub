@@ -1,4 +1,4 @@
-// 첫 화면(homeData, areas/core/home.ts)의 '답하지 않은 보고·요청' 할 일과 과정의 기본 학기 — home.ts 가 400줄을 넘지 않게 따로 둔다(같은 규칙 그대로 옮김).
+// 첫 화면(homeData, areas/core/home.ts)의 '답하지 않은 특이사항·요청' 할 일과 과정의 기본 학기 — home.ts 가 400줄을 넘지 않게 따로 둔다(같은 규칙 그대로 옮김).
 import type { Tx } from "./db.ts";
 import type { Go } from "./home_recent.ts";
 import { pendingSessions } from "./week_fill.ts";
@@ -40,7 +40,7 @@ export async function classTodo(tx: Tx, t: Term) {
   };
 }
 
-/** 실전특강 › 운영 › 보고·요청: 답할 권한(원장 · 실전특강 관리 — areas/class/board_notes.ts isAdmin)이 있는 계정의 '답하지 않은 보고·요청'.
+/** 실전특강 › 운영 › 특이사항·요청: 답할 권한(원장 · 실전특강 관리 — areas/class/board_notes.ts isAdmin)이 있는 계정의 '답하지 않은 특이사항·요청'.
  *  = 확인 전 특이사항 + 끝나지 않은(답 기다림 · 보는 중) 요청 — 그 화면 위 '확인 전' · '끝나지 않음' 숫자와 같은 줄(작업공간의 모든 과정).
  *  확인([확인])하거나 끝남으로 바꾸면 빠진다. 줄 = 그 글(요청은 옆 창이 열린 채, 특이사항은 '확인 전'으로 거른 표에서 그 줄). 최근 날짜부터 */
 export async function board(tx: Tx, ws: string, today: string) {
