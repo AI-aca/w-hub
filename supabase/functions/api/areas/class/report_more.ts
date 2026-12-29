@@ -155,7 +155,7 @@ export async function novChoices(tx: Tx, ws: string, termId: number) {
                          exists (select 1 from assess.cutoffs c where c.assessment_id = a.id) as has_cut
                   from assess.assessments a
                   where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
-                    and not exists (select 1 from class.term_mocks m where m.term_id = ${termId} and m.assessment_id = a.id)
+                    and not exists (select 1 from class.term_rounds m where m.term_id = ${termId} and m.assessment_id = a.id)
                   order by a.date nulls last, a.school_year, a.round, a.id`;
 }
 
@@ -187,7 +187,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     ? await tx`select a.id::int as id, a.title, a.date::text as date, a.school_year::int as school_year, a.round::int as round, a.ver::int as ver
                from assess.assessments a
                where a.id = any(${ids}::bigint[]) and a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
-                 and not exists (select 1 from class.term_mocks m where m.term_id = ${t.id} and m.assessment_id = a.id)
+                 and not exists (select 1 from class.term_rounds m where m.term_id = ${t.id} and m.assessment_id = a.id)
                order by a.date nulls last, a.id`
     : [];
   const names = novNames(rows as unknown as { date: string | null; title: string }[]);
