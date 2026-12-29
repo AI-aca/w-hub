@@ -147,7 +147,7 @@ test("주차 이름이 같은 수업이 멀리 떨어져 있어도(학기 끝에
   await expect(now).toHaveCount(1, LOAD);
   await shot(page, 6, "1주차가_둘_떨어져_있을_때_입력_현황");
   await expect.soft(now).toContainText("6주차");
-  // 옛 주소의 회차 번호(3주차 대수)로 열어도 그 회차의 주
-  await page.goto(`/#/weiz/class/${S.term}/input/${S.id["대수3"]}`);
+  // 옛 주소(회차 번호 · 반)로 열어도 그 회차의 주
+  await page.goto(`/#/weiz/class/${S.term}/input/${S.id["대수3"]}/${S.a}`);
   await expect.soft(picked(page)).toHaveText(new RegExp("^3주차 "), LOAD);
 });
