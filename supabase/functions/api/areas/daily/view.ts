@@ -5,6 +5,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { type AreaAccess, ROLE_RANK } from "../../lib/perm.ts";
+import { withSame } from "../../lib/same_tag.ts";
 import { fail, numIn, numOpt } from "../../lib/util.ts";
 import { monthOf, type Report, weekday, weekOf } from "../../lib/daily_calc.ts";
 import {
@@ -128,8 +129,8 @@ export default [
     name: "dailyHelp", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body }) => {
       const q = textIn(body.q ?? "", 20, "찾을 이름").trim(), cq = textIn(body.class_q ?? "", 20, "찾을 학급").trim();
-      const students = q ? await tx`select id::text as id, name, name_no, school_name, entry_year from people.students
-                                    where workspace_id = ${ws} and status = 'active' and name like ${likeOf(q)} order by name, name_no limit 10` : [];
+      const students = q ? await withSame(tx, await tx`select id::text as id, name, name_no, school_name, entry_year from people.students
+                                    where workspace_id = ${ws} and status = 'active' and name like ${likeOf(q)} order by name, name_no limit 10`, "id") : [];
       const past = q ? await tx`select student_name, school_name, grade, class_name, max(day)::text as last_day, count(*)::int as n from daily.entries
                                 where workspace_id = ${ws} and deleted_at is null and student_name like ${likeOf(q)}
                                 group by 1, 2, 3, 4 order by last_day desc, n desc limit 10` : [];

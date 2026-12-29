@@ -3,6 +3,7 @@
 //   이 화면 = 사례 파일(초기 · 자동, 옛 손 올림) + 최종 합격인데 아직 사례가 없는 학생. 올리기 단추는 없다(옛 '합격 사례 올리기' 화면은 왼쪽 목록에서 뺌).
 //   단추: [원본 보기](창 안 PDF — shared/ui/pdf_view) · [뽑기 시작](뽑기 대기 줄, AI 요금 — 확인 창) · [이미 합격한 학생 채우기](몇 명인지 먼저 보임, 뽑기는 하지 않음).
 //   이름은 센터 제한 없는 관리만 본다(센터 제한이면 서버가 빈 값 → '가림'). 뽑기는 서버가 저장까지 스스로 끝낸다. 끊겨 남은 작업은 이 화면의 진행 확인(admExJobGet, 3초마다)이나 다음 진단이 이어 돌린다. 실패하면 까닭과 [다시 하기].
+import { namedAs } from "../../shared/core/same_name";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
@@ -26,10 +27,10 @@ export { recLogMain } from "./reclog";
 type Src = "legacy" | "manual" | "auto";
 interface CFile {
   id: number; source: Src; outcome: string; status: string; school_name: string; created_at: string; parse_status: string;
-  school_year: number | null; name: string; name_no: number | null; chars: number; cases: number; extracted: boolean; /** 마지막 뽑기가 실패한 까닭(서버 함수 배포 전이면 없음) */ failed?: string | null; job_id: string | null; job_kind: string | null;
+  school_year: number | null; name: string; name_no: number | null; same_tag?: string; chars: number; cases: number; extracted: boolean; /** 마지막 뽑기가 실패한 까닭(서버 함수 배포 전이면 없음) */ failed?: string | null; job_id: string | null; job_kind: string | null;
   /** 원본을 완전히 삭제함(저장한 사례만 남음) · 학생 생기부 파일을 같이 씀(자동 등록) */ purged?: boolean; shared?: boolean;
 }
-interface CWait { track_id: number; school_year: number; outcome: string; name: string; name_no: number | null; has_record: boolean; has_file?: boolean; name_ask?: boolean }
+interface CWait { track_id: number; school_year: number; outcome: string; name: string; name_no: number | null; same_tag?: string; has_record: boolean; has_file?: boolean; name_ask?: boolean }
 type Row = CFile & { wait?: CWait };
 interface CData { files: CFile[]; waiting: CWait[]; wide: boolean; fill: number; ready: { extract: AiBlock | null } }
 
@@ -72,7 +73,7 @@ function watch(app: App): void {
   });
 }
 
-const who = (r: { name: string; name_no: number | null }) => (r.name ? label({ name: r.name, name_no: r.name_no ?? 0 }) : "");
+const who = (r: { name: string; name_no: number | null; same_tag?: string }) => (r.name ? label(r) : "");
 /** 등록 전 줄의 상태(원장님 12-22 13번): 쓸 생기부가 있으면 채우기 대상, 파일은 있는데 글이 짧으면 다시 올리기, 파일이 없을 때만 생기부 없음.
  *  has_file 은 서버가 새로 주는 값 — 서버 함수가 바뀌기 전(값 없음)에는 옛 글 그대로 */
 const waitState = (w: CWait) => (w.has_record ? "채우기 대상" : w.name_ask ? "생기부 이름 · 학교 확인 필요" : w.has_file ? "생기부 글이 짧음(다시 올리기)" : "생기부 없음");
@@ -134,9 +135,9 @@ export function exCasesMain(app: App): TemplateResult {
   const off = d?.ready.extract ?? null;
   // 최종 합격인데 자동 사례가 아직 없는 학생은 같은 표의 '등록 전' 줄(등록 방식 = 자동, 상태 = 채우기 대상 / 생기부 없음 — 등록·원본·뽑기 칸 없음). 표 둘로 나누면 칸이 적은 표가 넓은 화면에서 비어 보여 하나로(화면 점수표 F)
   const pend: Row[] = (d?.waiting ?? []).map((w) => ({ id: -w.track_id, source: "auto", outcome: w.outcome, status: "active", school_name: "", created_at: "", parse_status: "", school_year: w.school_year,
-    name: w.name, name_no: w.name_no, chars: 0, cases: 0, extracted: false, job_id: null, job_kind: null, wait: w }));
+    name: w.name, name_no: w.name_no, same_tag: w.same_tag, chars: 0, cases: 0, extracted: false, job_id: null, job_kind: null, wait: w }));
   const q = C.q.trim();
-  const base: Row[] = [...pend, ...(d?.files ?? [])].filter((f) => (!C.src || f.source === C.src) && (!q || (f.name ?? "").includes(q)));
+  const base: Row[] = [...pend, ...(d?.files ?? [])].filter((f) => (!C.src || f.source === C.src) && (!q || (f.name ?? "").includes(q) || namedAs(q, f)));
   // 빠른 거름 칩(생기부 진단 목록과 같은 부품 qchips — 할 일 있는 줄의 수가 거르기 전에도 보임). [뽑기 시작] 칸은 '뽑기 대기' 칩을 켰을 때만(진단 목록의 할 일 칸과 같은 꼴 — 총괄 msg_95f2e9822d59 (1))
   const chips: QChip<Row>[] = [
     { key: "wait", label: "등록 전", test: (f) => !!f.wait },
