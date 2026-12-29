@@ -59,7 +59,7 @@ export function orgMain(app: App): TemplateResult {
   const o = S.org;
   const ws = app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "";
   if (!o) return html`${head({ title: "센터·학교·선생님" })}${S.err ? html`<div class="content">${failHere(S.err, () => { S.ws = ""; S.err = ""; app.redraw(); })}</div>` : html`<div class="loading">불러오는 중…</div>`}`;
-  const cn = (id: number | null) => o.centers.find((c) => c.id === id)?.name ?? "—";
+  const cn = (id: number | null) => o.centers.find((c) => c.id === id)?.name ?? "-";
   const use = (a: boolean) => a ? "사용" : html`<span class="chip">사용 안 함</span>`;
   // 명부 셋은 표(항목 117 짜임 글 27 승인 msg_cf40a2eaba08): 줄 누르기 대신 끝 칸 [고치기]. 칸 = 이름 · 그 명부의 구분 · 사용 · 고치기
   const edit = (kind: OrgKind, r: OrgCenter | OrgSchool | OrgStaff) => html`<td><button class="btn sm" aria-label=${`${r.name} 고치기`} @click=${() => editOrg(app, kind, r)}>고치기</button></td>`;

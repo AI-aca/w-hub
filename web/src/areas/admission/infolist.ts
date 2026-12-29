@@ -57,7 +57,7 @@ const phone = (r: Row, k: "parent_phone" | "student_phone") => {
 
 /** [연락처·담당] 표의 칸. 작업공간 B(외고·국제고, 문서 54 92줄 TABLE_COLUMNS.info): 센터 칸 없음(센터 1곳) · 학급 · 지원학교 1칸 · 담당자 1칸 */
 export function infoCols(app: App): Col<Row>[] {
-  const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
+  const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
   const txt = (v: string) => (v ? v : dash);
   const fo = isFo(app.ws), contact: Col<Row>[] = [
     { key: "pp", label: "학부모 연락처", value: (r) => INFO.data?.get(r.track_id)?.parent_phone || null, cell: (r) => phone(r, "parent_phone") },
