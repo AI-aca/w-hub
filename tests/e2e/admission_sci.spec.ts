@@ -105,7 +105,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로
   const yr = page.locator(".cond").getByLabel("입시 학년도", { exact: true });
   await yr.selectOption("");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "입시 학년도", "과학고 지원학교", "과학고 1차", "2차", "최종", "링크 복사", "문자 복사", "입시 정보 고치기"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "입시 학년도", "과학고 지원학교", "과학고 1차", "2차", "최종", "영재학교 최종", "링크 복사", "문자 복사", "입시 정보 고치기"]);
   await yr.selectOption("2028");
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 항목 117) — 합격·링크에는 진단 숫자 대신 합격 숫자(PR #55 검수 낮음 3)
   await expect(page.locator(".kpis")).toHaveCount(0);
