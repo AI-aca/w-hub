@@ -9,7 +9,7 @@ import { requireArea } from "../../lib/perm.ts";
 import { fail, str, strIn } from "../../lib/util.ts";
 import { examName } from "../../lib/naesin_calc.ts";
 import { naesinAdminScope, naesinCenter, naesinCenters, naesinExamOf, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
-import { rowsOf } from "../../lib/naesin_rows.ts"; // 한 시험의 응시 줄(삭제 안 된 것) — 입력(5-B)과 같은 모양
+import { rowsOf, tagsOf } from "../../lib/naesin_rows.ts"; // 한 시험의 응시 줄(삭제 안 된 것) — 입력(5-B)과 같은 모양
 import results from "./results.ts"; // 성적 결과 원자료(5-C) — handler.ts 를 고치지 않으려고 이 파일이 같이 내보낸다
 import pick from "./pick.ts"; // 조건 줄 한 번 조회·과목 순서(새 [내신] 메뉴 화면용, 서버 바탕 3) — 같은 까닭으로 이 파일이 같이 내보낸다
 import homepage from "./homepage.ts"; // 우수자 명단 → 홈페이지로 보내기(항목 99) — 같은 까닭으로 이 파일이 같이 내보낸다
@@ -84,7 +84,7 @@ export default [
       }
       if (id == null) return { ok: true, exam: null, rows: [] };
       const exam = await naesinExamOf(tx, ws, access!, id);
-      return { ok: true, exam: { ...exam, title: examName(exam.school_year, exam.semester, exam.period) + " " + exam.subject }, rows: await rowsOf(tx, id) };
+      return { ok: true, exam: { ...exam, title: examName(exam.school_year, exam.semester, exam.period) + " " + exam.subject }, rows: await rowsOf(tx, id), same: await tagsOf(tx, id) };
     },
   }),
 

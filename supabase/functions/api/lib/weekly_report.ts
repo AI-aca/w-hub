@@ -167,8 +167,12 @@ export interface MockSum {
   miss?: number[]; part?: { m: boolean; s: boolean };
   /** 결석이 아닌데 점수가 빈 과목 번호('입력 전', 검수 M-1) — 있으면 그 갈래 합계와 총점·환산·석차를 채워질 때까지 내지 않는다 */
   wait?: number[];
+  /** 안 봐서 0점으로 센 과목 번호(시험 계산 exam_calc.ts, 원장님 결정 12-29). 과목 칸(o[번호])은 비어 있다 — 엑셀 백업에서 안 본 것과 0점을 가를 수 있게. 셈에는 markOf 로 읽는다 */
+  zero?: number[];
   [subjectId: number]: number;
 }
+/** 셈에 쓰는 과목 점수: 안 봐서 0점으로 센 과목은 0, 아직 넣기 전이면 undefined */
+export const markOf = (o: MockSum, key: number): number | undefined => o[key] ?? (o.zero?.includes(key) ? 0 : undefined);
 export interface MockStat { avg: number | null; vals: number[] }
 export interface MockS {
   max: Record<number, number | null>; mx: number | null; sx: number | null; by: Record<string, MockSum>;
@@ -331,11 +335,11 @@ export function mockTable(r: Row, a: number, b: number, subjects: Subject[], byR
     const S = byRound(m), o = S.by[r.student_id] ?? {} as MockSum;
     const cell = (v: number | undefined, mx: number | null, st: MockStat): MockCell => v == null ? { v: null, max: mx, avg: null, pct: null } : { v, max: mx, avg: st.avg, pct: pctOf(st.vals, v) };
     // 합계 칸: 만점은 이 학생의 반이 본 과목 합, 상위 %는 반마다 과목이 다르면 백분율로(sumPct)
-    const sumCell = (k: "ms" | "ss" | "tot", mx: number | null, st: MockStat): MockCell => o[k] == null ? { v: null, max: mx, avg: null, pct: null } : { v: o[k]!, max: mx, avg: partOf(o, k) ? null : st.avg, pct: sumPct(S, o, k) };
+    const sumCell = (k: "ms" | "ss" | "tot", mx: number | null, st: MockStat): MockCell => o[k] == null ? { v: null, max: mx, avg: null, pct: null } : { v: o[k]!, max: mx, avg: partOf(o, k) && !o.zero ? null : st.avg, pct: sumPct(S, o, k) };
     const rows: MockTable["rows"] = [
-      ...math.map((s) => ({ label: s.name, sum: false, c: cell(o[s.id], S.max[s.id] ?? null, S.sub[s.id]) })),
+      ...math.map((s) => ({ label: s.name, sum: false, c: cell(markOf(o, s.id), S.max[s.id] ?? null, S.sub[s.id]) })),
       { label: "수학 합계", sum: true, c: sumCell("ms", o.mx ?? S.mx, S.ms) },
-      ...sci.map((s) => ({ label: s.name, sum: false, c: cell(o[s.id], S.max[s.id] ?? null, S.sub[s.id]) })),
+      ...sci.map((s) => ({ label: s.name, sum: false, c: cell(markOf(o, s.id), S.max[s.id] ?? null, S.sub[s.id]) })),
       { label: "과학 합계", sum: true, c: sumCell("ss", o.sx ?? S.sx, S.ss) },
       { label: "총점", sum: true, c: sumCell("tot", o.tx != null ? o.tx : (o.mx ?? S.mx) != null && (o.sx ?? S.sx) != null ? (o.mx ?? S.mx)! + (o.sx ?? S.sx)! : null, S.tot) },
     ];

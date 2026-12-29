@@ -6,7 +6,8 @@ import type { Tx } from "./db.ts";
 import { fail, numIn, numOpt } from "./util.ts";
 import { type AreaAccess, inCenters, ROLE_RANK } from "./perm.ts";
 import { checkScore } from "./mock_calc.ts";
-import { SUBJ_KO, type Subj } from "./mock_data.ts";
+import { examTags, SUBJ_KO, type Subj } from "./mock_data.ts";
+import { tagged } from "./same_name.ts";
 import { type OwnSubj, ownArea } from "./mock_own.ts";
 import { CUT_FIELD_KO, type CutField, ITEM_FIELD_KO, type ItemField } from "./mock_setcell.ts";
 import { sameNum } from "./mock_setup.ts";
@@ -57,7 +58,7 @@ const cutText = (x: J) => `수학 ${x.math ?? "빈칸"} · 과학 ${x.sci ?? "�
 
 interface Raw {
   id: number; attempt_id: number | null; item_id: number | null; field: string; before: unknown; after: unknown; at: string; email: string; by_name: string;
-  live: boolean; keep: boolean | null; center_id: number | null; s_name: string | null; i_no: string | null; i_key: string | null; i_area: string | null; i_max: number | null; now_v: number | null; gone: unknown; center_now: string | null;
+  live: boolean; keep: boolean | null; center_id: number | null; s_name: string | null; sid: string | null; i_no: string | null; i_key: string | null; i_area: string | null; i_max: number | null; now_v: number | null; gone: unknown; center_now: string | null;
 }
 /** 한 줄 → 화면 모양 */
 function rowOut(r: Raw, adm: boolean, a: AreaAccess, own: OwnSubj[] | null) {
@@ -121,7 +122,7 @@ export async function logPage(tx: Tx, examId: number, a: AreaAccess, o: LogOpts,
   const rows = await tx`
     select l.id::int as id, l.attempt_id::int as attempt_id, l.item_id::int as item_id, l.field, l.before, l.after, l.at, l.email, coalesce(u.name, '') as by_name,
            (t.id is not null) as live, case when t.id is null then null else t.student_id is null end as keep, t.center_id::int as center_id,
-           st.name || case when st.name_no > 0 then st.name_no::text else '' end as s_name,
+           st.name as s_name, k.sid::text as sid,
            i.no as i_no, sec.key as i_key, i.area as i_area, i.max::float as i_max, sc.score::float as now_v, g.before as gone, cn.name as center_now
     from assess.attempt_log l
       left join assess.assessments ex on ex.id = l.assessment_id
@@ -144,5 +145,6 @@ export async function logPage(tx: Tx, examId: number, a: AreaAccess, o: LogOpts,
     order by l.id desc limit ${o.limit + 1}` as unknown as Raw[];
   const adm = ROLE_RANK[a.role] >= ROLE_RANK.admin;
   const more = rows.length > o.limit, page = rows.slice(0, o.limit);
+  if (page.some((r) => r.s_name)) { const tags = await examTags(tx, examId, page.map((r) => r.sid)); for (const r of page) if (r.s_name) r.s_name = tagged(tags, r.sid, r.s_name); } // 적힌 때의 글이 아니라 학생 번호로 지금 이름을 만든다
   return { rows: page.map((r) => rowOut(r, adm, a, own)), next_before_id: more ? page[page.length - 1].id : null };
 }

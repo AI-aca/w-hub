@@ -104,7 +104,7 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }, gi
     if (o == null) { const x = roundOf(no); if (x?.date && track.pausedOn(sid, x.date)) return "skip" as const; }
     return o;
   };
-  /** 그 회 과목 칸 100점(환산이 없는 회도 — 과학만 본 회의 과학 점수가 그 과목에 들게, 항목 186) */
+  /** 그 회 과목 칸 100점(환산이 없는 회도 — 수학을 아무도 넣기 전인 회의 과학 점수가 그 과목에 들게, 항목 186) */
   const areasEval = (no: number, sid: string) => areasOf(statsOf(no), sid, evalName);
   /** 그 회 환산 만점(수학 · 과학) — 모의고사 만점 × 환산 비율 */
   const convMax = (no: number) => { const S = statsOf(no), c = convOf.get(no) ?? { km: 1.2, ks: 2 / 3 }; return { m: (S.mx ?? 0) * c.km, s: (S.sx ?? 0) * c.ks }; };

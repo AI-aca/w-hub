@@ -39,7 +39,7 @@ async function call(rq: APIRequestContext, tk: string, action: string, body: J =
   return j;
 }
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-const labelOf = (t: J) => t.name + (t.name_no > 0 ? String(t.name_no) : "");
+const labelOf = (t: J) => [t.name, t.tag].filter(Boolean).join(" ");
 /** 서버 시험 한 장 → 원본 함수가 받는 시험(이름 = 화면에 보이는 이름) */
 const origExam = (g: J) => ({ year: g.exam.school_year, round: g.exam.round,
   config: { title: g.exam.title, math: { areas: g.exam.areas.math, items: g.items.math }, sci: { areas: g.exam.areas.sci, items: g.items.sci }, conv: g.exam.conv, cutoffs: g.cutoffs.map((c: J) => ({ name: c.name, math: c.math, sci: c.sci })) },

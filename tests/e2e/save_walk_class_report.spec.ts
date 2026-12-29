@@ -67,7 +67,7 @@ test("진도 주차: 추가 답이 끊긴 뒤 다시 눌러도 하나 · 삭제�
   await page.waitForTimeout(1000);
   expect((await weeks()).filter((l) => l === "가상주차"), "다시 눌러도 하나").toHaveLength(1);
   await page.reload();
-  const edit = page.getByRole("button", { name: "가상주차 고치기" });
+  const edit = page.getByRole("button", { name: "가상주차 이름 바꾸기 · 삭제" });
   await expect(edit, "새로 고쳐도 그대로").toBeVisible({ timeout: 45_000 });
   await edit.click();
   const e = dlg(page, "주차 이름 바꾸기"), ask = dlg(page, "주차 삭제");
@@ -86,7 +86,7 @@ test("진도 주차: 추가 답이 끊긴 뒤 다시 눌러도 하나 · 삭제�
   await expect(lastToast(page)).toContainText("삭제했습니다");
   await page.reload();
   await expect(page.getByRole("button", { name: "+ 주차 추가" })).toBeVisible({ timeout: 45_000 });
-  await expect(page.getByRole("button", { name: "가상주차 고치기" }), "새로 고쳐도 없음").toHaveCount(0);
+  await expect(page.getByRole("button", { name: "가상주차 이름 바꾸기 · 삭제" }), "새로 고쳐도 없음").toHaveCount(0);
 });
 
 test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 고쳐도 그대로 → 삭제는 묻고 서버 오류면 남음 · 다른 창이 먼저 지운 줄은 안내하고 화면에서도 빠짐", async ({ page, browser, request }) => {
@@ -276,9 +276,9 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const path = url(`reportsend/${S.cls}/1`), clip = () => page.evaluate(() => navigator.clipboard.readText()), row = (p: Page, n: string) => p.locator("table.t tbody tr", { hasText: n });
   await openAs(page, "owner@test.kr", path);
-  await expect(page.locator("table.t thead th")).toHaveText(["학생", "반", "학부모 연락처", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
-  await expect(row(page, "가상걷기일").locator("td").nth(2)).toContainText("010-0000-1234", { timeout: 30_000 });
-  await expect(row(page, "가상걷기이").locator("td").nth(2)).toHaveText("-");
+  await expect(page.locator("table.t thead th")).toHaveText(["학생", "학교", "반", "학부모 연락처", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
+  await expect(row(page, "가상걷기일").locator("td").nth(3)).toContainText("010-0000-1234", { timeout: 30_000 });
+  await expect(row(page, "가상걷기이").locator("td").nth(3)).toHaveText("-");
   await page.getByRole("button", { name: "가상걷기일 학부모 연락처 복사" }).click();
   await expect.poll(clip).toBe("010-0000-1234");
   const g = page.getByLabel("가상걷기일 안내 문구", { exact: true }), text = "가상 안내 첫 줄\n둘째 줄";
@@ -320,7 +320,7 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   // 학생 영역이 없는 분: 연락처 칸이 없고 부르지도 않음
   await call(request, "userSave", { email: "nophone@test.kr", name: "가상연락처없음", status: "approved", memberships: ["class", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "editor" })) });
   const b = await secondWindow(browser, "nophone@test.kr", path);
-  await expect(b.locator("table.t thead th")).toHaveText(["학생", "반", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
+  await expect(b.locator("table.t thead th")).toHaveText(["학생", "학교", "반", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
   await expect(b.locator("body")).not.toContainText("010-0000-1234");
   await b.context().close();
 });
