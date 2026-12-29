@@ -219,3 +219,5 @@ export const shown = (t: Taker): boolean => visible(t) && (!M.center || t.center
 export const labelOf = (t: Taker): string => t.keep ? (t.name || "보존용 기록") : t.name + (t.name_no > 0 ? String(t.name_no) : "");
 /** 학생 고르기 값(주소 s): 명부 학생은 학생 번호(성적 추이와 같은 값), 보존용 기록은 't응시 줄 번호' */
 export const stuKey = (t: Taker): string => t.student_id ?? `t${t.id}`;
+/** 숫자 칸의 글 → 보낼 값. 숫자로 읽히지 않는 글('95점')은 글 그대로 보내 서버가 거절하게 한다(NaN 은 보낼 때 null 이 되어 있던 값이 지워졌다) */
+export const numIn = (raw: string): number | string | null => { const t = raw.trim(), n = Number(t); return t === "" ? null : Number.isFinite(n) ? n : t; };
