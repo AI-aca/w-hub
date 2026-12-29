@@ -201,12 +201,12 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   // 7. 학기 모의고사 잇기: [실전특강 설정] → [평가·경보 기준] → 이을 모의고사 → [학기에 잇기]. 시험 날은 모의고사의 시행일 하나만 쓰고 여기서는 보기만(12-25 — 시행일은 준비에서 넣음: 2주차 토요일)
   await press(side(page, "실전특강 설정"));
   await press(page.getByRole("tab", { name: "평가·경보 기준" }).or(page.getByRole("link", { name: "평가·경보 기준", exact: true })).first());
-  const mk = page.getByLabel("이을 모의고사");
+  const mk = page.getByLabel("평가에 넣을 모의고사");
   await pick(mk, (await mk.locator("option", { hasText: "가상 걷기 모의" }).getAttribute("value"))!);
   await expect(page.getByTestId("tm-date")).toContainText("2026-11-14");
-  await press(page.getByRole("button", { name: "학기에 잇기" }));
-  if (await okIfAsked(page, "학기에 잇기", "잇기")) clicks++; // 응시가 있는 모의고사를 이으면 묻는다(12-23)
-  await expect(page.getByRole("table", { name: "학기 모의고사 표" })).toContainText("1회", LOAD);
+  await press(page.getByRole("button", { name: "평가에 넣기" }));
+  if (await okIfAsked(page, "평가에 넣기", "넣기")) clicks++; // 응시가 있는 모의고사를 이으면 묻는다(12-23)
+  await expect(page.getByRole("table", { name: "이 학기 평가에 넣는 모의고사 표" })).toContainText("1회", LOAD);
   done("7. 학기 모의고사 잇기", "-");
 
   // 8. 주차 한꺼번에 만들기: [시간표] → [주차 한꺼번에 만들기] 한 번, 몇 주 = 3(1주차 11-07 · 2주차 11-14 · 3주차 11-21) → 날짜별 회차
@@ -607,11 +607,11 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   const rp = page.locator('[data-card="report-periods"]');
   await expect(rp).toBeVisible(LOAD);
   await press(rp.getByRole("button", { name: "고치기", exact: true }));
-  await press(rp.getByRole("button", { name: "기간 추가", exact: true }));
+  await press(rp.getByRole("button", { name: "리포트 추가", exact: true }));
   await press(rp.getByRole("checkbox", { name: /^1차 1회/ }));
-  await press(rp.getByRole("button", { name: "리포트 기간 저장", exact: true }));
-  if (await okIfAsked(page, "리포트 기간 바꾸기", "바꾸기")) clicks++; // 기록이 있는 학기면 묻는다(12-23)
-  await expect(rp.getByRole("list", { name: "리포트 기간" })).toContainText("1회", LOAD);
+  await press(rp.getByRole("button", { name: "고른 대로 저장", exact: true }));
+  if (await okIfAsked(page, "리포트에 넣는 모의고사 바꾸기", "바꾸기")) clicks++; // 기록이 있는 학기면 묻는다(12-23)
+  await expect(rp.getByRole("list", { name: "리포트에 넣는 모의고사" })).toContainText("1회", LOAD);
   done("22. 리포트 기간 1차 = 1회(설정)", "-", "모의고사 3회 전에는 손으로 정해야 리포트가 열림");
 
   // 23. 학생 리포트: A반 · 1차 → 목록 → 가상특강일 보기 창

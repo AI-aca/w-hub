@@ -133,10 +133,12 @@ test("이번 주에 수업이 없으면: 입력 현황은 '마지막 수업 주'
 
 test("학생 리포트: 시험 2회 → [지금까지로 리포트 만들기] → 목록 · 최종 종합 아래 '까지'", async ({ page, request }) => {
   await enter(page, "owner@test.kr", "원장", `class/${S.term}/report/${S.cls}`);
-  await expect(page.locator(".content")).toContainText("아직 리포트 기간이 없습니다", LOAD);
+  await expect(page.locator(".content")).toContainText("아직 리포트가 없습니다", LOAD);
+  await expect(page.getByTestId("rp-none")).toContainText("지금 2회입니다. 학생 리포트는 모의고사 3회마다 한 번 자동으로 만들어집니다(1차 리포트 = 1~3회).");
+  await expect(page.getByTestId("rp-none")).toContainText("한 학기에 한 번만 누르면, 이 학기 모든 반 학생의 1차 리포트가 지금까지 본 모의고사로 만들어집니다. 눌러도 학부모에게 나가는 것은 없습니다.");
   await shot(page, 5, "리포트_빈_자리");
   await page.getByRole("button", { name: "지금까지로 리포트 만들기" }).click();
-  await expect(dlg(page)).toContainText(`지금까지 본 1회(${md(day(-4, 5))}) · 2회(${md(day(-3, 5))})로 '1차' 리포트를 만듭니다. 이 뒤로는 이 학기 리포트가 3회씩 저절로 묶이지 않습니다.`);
+  await expect(dlg(page)).toContainText(`이 학기 모든 반 학생의 1차 리포트를 지금까지 본 모의고사 1회(${md(day(-4, 5))}) · 2회(${md(day(-3, 5))})로 만듭니다. 한 번만 누르면 되고, 학부모에게 나가는 것은 없습니다. 만든 뒤에는 3회마다 자동으로 만들어지지 않습니다.`);
   await shot(page, 6, "리포트_만들기_물음");
   await dlg(page).getByRole("button", { name: "만들기", exact: true }).click();
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
@@ -150,7 +152,7 @@ test("학생 리포트: 시험 2회 → [지금까지로 리포트 만들기] �
 
 test("평가·경보 기준: 셈 방식을 바꿔 저장하면 안 보이게 되는 칸 한 줄 · 시험 날은 모의고사 시행일을 보여 주기만", async ({ page }) => {
   await enter(page, "owner@test.kr", "원장", `class/${S.term}/rules`);
-  const mk = page.getByLabel("이을 모의고사"), link = page.getByRole("button", { name: "학기에 잇기" });
+  const mk = page.getByLabel("평가에 넣을 모의고사"), link = page.getByRole("button", { name: "평가에 넣기" });
   await mk.selectOption(String(S.nodate), LOAD);
   await mk.scrollIntoViewIfNeeded();
   await expect(page.getByLabel("시험 날")).toHaveCount(0);

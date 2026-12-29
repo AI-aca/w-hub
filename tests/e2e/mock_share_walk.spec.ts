@@ -170,7 +170,7 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
   await idle(page);
   await press(side(page, "실전특강 화면", "실전특강 설정"));
   await press(page.getByRole("tab", { name: "평가·경보 기준" }).or(page.getByRole("link", { name: "평가·경보 기준", exact: true })).first());
-  const tbl = page.getByRole("table", { name: "학기 모의고사 표" });
+  const tbl = page.getByRole("table", { name: "이 학기 평가에 넣는 모의고사 표" });
   // 잇기 뒤 이어 부르는 읽기(집중관리 · 경보)를 붙잡아 둔 채 둘째 [학기에 잇기]를 누른다 — 그 단추가 바쁨(aria-busy)이어도 누름이 서버에 가야 한다
   //   (전에는 net.ts 가 이어받은 읽기에도 다시 누름 막기를 걸어 둘째 누름이 말없이 버려졌다 — 12-22 이 걷기에서 찾음)
   let hold = false, free!: () => void;
@@ -182,21 +182,21 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
   });
   let asked = false;
   for (const [k, t] of MOCK.entries()) {
-    const mk = page.getByLabel("이을 모의고사");
+    const mk = page.getByLabel("평가에 넣을 모의고사");
     await expect(mk).toBeEnabled();
     await pick(mk, (await mk.locator("option", { hasText: t }).getAttribute("value"))!);
-    const btn = page.getByRole("button", { name: "학기에 잇기" });
+    const btn = page.getByRole("button", { name: "평가에 넣기" });
     // 앞 잇기가 확인 창을 거쳤으면 그 뒤 읽기는 창의 [잇기] 누름에 묶인다(net.ts '확인 창의 [확인]') — 이 단추는 바쁘지 않다
     if (k && !asked) await expect(btn, "앞 잇기 뒤 읽기가 도는 중(바쁜 모양)").toHaveAttribute("aria-busy", "true");
     const sent = page.waitForRequest((q) => (q.postData() ?? "").includes("\"termMockSave\"") && (q.postData() ?? "").includes(`"assessment_id":${S.mock[k]}`), { timeout: 10_000 });
     hold = true;
     await press(btn);
-    asked = await okIfAsked(page, "학기에 잇기", "잇기"); // 응시가 있는 모의고사를 이으면 묻는다(12-23)
+    asked = await okIfAsked(page, "평가에 넣기", "넣기"); // 응시가 있는 모의고사를 이으면 묻는다(12-23)
     await sent;
     if (k) { hold = false; free(); }
     await expect(tbl).toContainText(t);
   }
-  await expect(page.getByRole("table", { name: "학기 모의고사 표" }).locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByRole("table", { name: "이 학기 평가에 넣는 모의고사 표" }).locator("tbody tr")).toHaveCount(2);
   await shot(page, "설정_학기모의고사_둘");
   done("3. 학기에 모의고사 두 회 잇기", "-", "모의고사에 날짜가 있어 시험 날은 넣지 않음");
 

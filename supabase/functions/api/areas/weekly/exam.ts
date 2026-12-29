@@ -13,6 +13,7 @@ import { evalData, examWorld, groupRank, termPre, type World } from "./dashboard
 import { alertsCalc, focusTop } from "./focus.ts";
 import { isOpen } from "../../lib/weekly_alerts.ts";
 import { SKIP_ACTION, SKIP_WHY_MAX } from "../../lib/class_mock.ts";
+import { courseYear, yearMocks } from "../../lib/class_year.ts";
 
 const BASIS = ["course", "all"];
 
@@ -79,7 +80,7 @@ async function mockOptions(tx: Tx, ws: string) {
 }
 
 export default [
-  /** 시험 회차 목록(A7 rounds) + 이을 수 있는 모의고사 + 새 회차 기본 번호 */
+  /** 시험 회차 목록(A7 rounds) + 평가에 넣을 수 있는 모의고사 + 새 회차 기본 번호 + 과정의 학년도(year) · 그 학년도 모의고사 전부(year_mocks — 실전특강 › 모의고사 점수 목록, 학기와 상관없음) */
   defineAction({
     name: "evalRounds", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body }) => {
@@ -90,7 +91,8 @@ export default [
           (select count(*)::int from class.mock_skips k where k.mock_id = m.id) as skips from class.term_mocks m where m.term_id = ${t.id}`;
       const bound = new Map(cs.map((x) => [x.id as number, x]));
       const rounds = roundList(W).map((r) => ({ ...r, cuts: Number(bound.get(r.id as number)?.cuts ?? 0), skips: Number(bound.get(r.id as number)?.skips ?? 0) }));
-      return { ok: true, rounds, mocks: await mockOptions(tx, ws), next: { no: (rounds.at(-1)?.no ?? 0) + 1 } };
+      const year = await courseYear(tx, t.course_id);
+      return { ok: true, rounds, mocks: await mockOptions(tx, ws), next: { no: (rounds.at(-1)?.no ?? 0) + 1 }, year, year_mocks: await yearMocks(tx, ws, year, rounds) };
     },
   }),
 
@@ -128,7 +130,7 @@ export default [
       // 같은 학기 회차 번호 정하기는 차례로(다음 번호 두 개가 같은 번호를 받지 않게)
       await tx`select pg_advisory_xact_lock(hashtext(${`term-mock|${t.id}`}))`;
       const dup = await tx`select id::int as id from class.term_mocks where term_id = ${t.id} and assessment_id = ${aid}`;
-      if (dup.length && dup[0].id !== id) fail("이 모의고사는 이 학기에 이미 이어져 있습니다.");
+      if (dup.length && dup[0].id !== id) fail("이미 이 학기 평가에 넣은 모의고사입니다.");
       if (id == null) {
         const [mx] = await tx`select coalesce(max(no), 0)::int as n from class.term_mocks where term_id = ${t.id}`;
         const no = body.no == null || body.no === "" ? (mx.n as number) + 1 : numIn(body.no, "회차 번호");
