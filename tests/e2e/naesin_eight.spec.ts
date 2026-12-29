@@ -56,7 +56,8 @@ test("준비: 두 작업공간에 가상 학교 8곳 · 과학 시험 네 번 ·
 
 /** 선 하나의 표시: 선 모양 + 점의 꼴(크기 · 자리는 빼고 요소와 채움만). 색은 넣지 않는다 — 색만으로 가르면 안 되므로 */
 const looks = (card: Locator) => card.evaluate((el) => {
-  const kind = (m: Element) => `${m.tagName}/${m.tagName === "path" ? (m.getAttribute("d") ?? "").replace(/[-\d.,\s]+/g, "") + (/L[\d.]+,([\d.]+)/.exec(m.getAttribute("d") ?? "")![1] > /M[\d.]+,([\d.]+)/.exec(m.getAttribute("d") ?? "")![1] ? "↓" : "↑") : ""}/${(m as SVGElement).style.fill.includes("paper") ? "빈" : "찬"}`;
+  const y = (d: string, c: string) => Number(new RegExp(`${c}[\\d.]+,([\\d.]+)`).exec(d)![1]);
+  const kind = (m: Element) => { const d = m.getAttribute("d") ?? ""; return `${m.tagName}/${d && d.replace(/[-\d.,\s]+/g, "") + (y(d, "L") > y(d, "M") ? "↓" : "↑")}/${(m as SVGElement).style.fill.includes("paper") ? "빈" : "찬"}`; };
   const key = [...el.querySelectorAll(".nr-legend li")].map((li) => ({ name: li.textContent!.trim(), dash: li.querySelector("line")!.getAttribute("stroke-dasharray"), mark: kind(li.querySelector("svg")!.lastElementChild!) }));
   const draw = [...el.querySelectorAll('.nr-line > svg > path[fill="none"]')].map((p) => ({ name: p.nextElementSibling!.querySelector("title")!.textContent!.replace(/ \S+ \S+: .*$/, "").trim(), dash: p.getAttribute("stroke-dasharray"), mark: kind(p.nextElementSibling!) }));
   return { key, draw };
