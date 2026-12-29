@@ -28,8 +28,8 @@ interface RotResp { rows: RotRow[]; changed: number; overwrite: number; a: HExam
 const H = { key: "", loading: false, err: "", data: null as HList | null, ea: 0, eb: 0, pick: "" };
 const RULES = [
   "① 맡을 선생님과 차례는 아래에서 고릅니다(처음 = 이 과정 시간표에 칸이 있는 선생님, 이름순). 끌거나 [위로]·[아래로]로 차례를 바꿉니다.",
-  "② 고른 모의고사 두 시험(앞 = 1차 · 뒤 = 2차)의 환산 총점 합계가 높은 학생부터 차례를 매깁니다. 한 시험이라도 점수가 없는 학생은 맨 뒤에 이름순입니다.",
-  "③ 합계가 같으면 2차 점수가 높은 학생이 먼저, 그래도 같으면 이름순입니다.",
+  "② 고른 모의고사 두 시험(앞 시험 · 뒤 시험)의 환산 총점 합계가 높은 학생부터 차례를 매깁니다. 한 시험이라도 점수가 없는 학생은 맨 뒤에 이름순입니다.",
+  "③ 합계가 같으면 뒤 시험 점수가 높은 학생이 먼저, 그래도 같으면 이름순입니다.",
   "④ 차례대로 선생님 1 → 2 → … → 마지막 → 다시 1 처럼 한 명씩 돌려 맡깁니다. 적용한 뒤에도 반편성 줄의 담임 칸에서 한 명씩 바꿀 수 있습니다.",
 ];
 /** [담임 돌려 맡기]가 잠긴 까닭(모의고사 시험이 둘 없을 때) — 한 명씩 손으로 정하는 길도 같이 */
@@ -61,7 +61,7 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   const pair = mock?.pair ?? null;
   const cond = classCond(app, {
     summary: pair ? `${pair.a.round}차 + ${pair.b.round}차 합계` : "담임",
-    body: exams.length > 1 ? html`${exSel("ea", "1차 시험")}${exSel("eb", "2차 시험")}` : undefined,
+    body: exams.length > 1 ? html`${exSel("ea", "앞 시험")}${exSel("eb", "뒤 시험")}` : undefined,
   });
   const why = d?.rotate_why ?? "";
   const ed = can(app, "class", "editor");
@@ -99,7 +99,7 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
       ${teachers.map((x) => btn(x.id, `${x.name}T`, cnt(x.id)))}${none ? btn("none", "담임 없음", none) : nothing}</div>
     <div class="card"><div class="ch"><h3 data-hr-title>${title}</h3></div><div class="cb">
       ${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr><th class="c">합계 석차</th><th>학생</th><th class="c">학교</th><th class="c">센터</th><th class="c">반</th>
-        <th class="c">1차</th><th class="c">2차</th><th class="c">합계${pair ? ` /${f1(pair.max).replace(/\.0$/, "")}` : ""}</th>${H.pick === "" ? html`<th class="c">담임</th>` : nothing}</tr></thead>
+        <th class="c">앞 시험</th><th class="c">뒤 시험</th><th class="c">합계${pair ? ` /${f1(pair.max).replace(/\.0$/, "")}` : ""}</th>${H.pick === "" ? html`<th class="c">담임</th>` : nothing}</tr></thead>
         <tbody>${list.map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${kidCol(r)}</td>${schoolTd(r.student_id, "c")}<td class="c">${cn(r.center_id) || "-"}</td>
           <td class="c">${className(r.class_id) || "미배정"}</td><td class="c num">${f1(s?.a)}</td><td class="c num">${f1(s?.b)}</td><td class="c num">${f1(s?.sum)}</td>${H.pick === "" ? html`<td class="c">${staffN(r.homeroom_staff_id) || "-"}</td>` : nothing}</tr>`; })}</tbody></table></div>`
         : html`<div class="empty">이 선생님이 맡은 학생이 없습니다.</div>`}
@@ -152,7 +152,7 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
     const per = st.prev ? picked.map((id) => [nm(id), st.prev!.rows.filter((r) => r.staff_id === id).length] as const) : [];
     return html`<div class="db">
     <div class="note" data-rules style="display:grid;gap:var(--sp-1);margin-bottom:var(--sp-3)">${RULES.map((x) => html`<div>${x}</div>`)}</div>
-    <div class="note" style="margin-bottom:var(--sp-2)">1차 = ${exLabel(pair.a)} · 2차 = ${exLabel(pair.b)} (조건 줄에서 바꿉니다)</div>
+    <div class="note" style="margin-bottom:var(--sp-2)">앞 시험 = ${exLabel(pair.a)} · 뒤 시험 = ${exLabel(pair.b)} (조건 줄에서 바꿉니다)</div>
     <ol aria-label="맡을 선생님 차례" style="list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-1)">${order.map((id, i) => { const t = d.staff.find((x) => x.id === id)!; return html`
       <li draggable="true" data-staff=${id} style="display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-1) var(--sp-2);border:1px solid var(--line);border-radius:var(--r-s);cursor:grab"
         @dragstart=${() => { st.drag = i; }} @dragover=${(e: DragEvent) => e.preventDefault()} @drop=${(e: DragEvent) => { e.preventDefault(); move(st.drag, i, redraw); st.drag = -1; }}>

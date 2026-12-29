@@ -190,7 +190,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     ] },
     { id: "c-report", title: "학생 리포트 보기·인쇄", need: { area: WEEKLY, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [학생 리포트]를 누르고 반과 [리포트 기간]을 고릅니다. 리포트 1차 = 실전특강 평가 1~3회입니다.", clip: "c-rep-1", go: cls("report") },
-      { text: "학생 이름을 누르면 리포트가 큰 창으로 열립니다. [다음 학생 ▶]으로 다음 학생을 봅니다.", clip: "c-rep-2", go: cls("report") },
+      { text: "그 학생 줄의 [리포트 보기]를 누르면 리포트가 큰 창으로 열립니다. [다음 학생 ▶]으로 다음 학생을 봅니다.", clip: "c-rep-2", go: cls("report") },
       { text: "창 머리의 [인쇄]·[PDF로 저장]으로 인쇄하거나 파일로 받습니다. ✕·Esc 로 닫으면 목록으로 돌아옵니다.", clip: "c-rep-3", go: cls("report") },
       { text: "총평은 줄의 [고치기]로 옆 창을 열어 씁니다. 칸을 떠나면 바로 저장됩니다(입력 권한).", clip: "c-rep-4", go: cls("report") },
       { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄], 반 전체는 [반 전체 인쇄]를 누릅니다.", clip: "c-rep-5", go: cls("report") },
@@ -199,7 +199,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [평가]를 누르고 조건 줄 맨 앞의 [관리 대상]을 누르면 반별 종합점수 하위 학생과 경보가 한 표에 나옵니다.", clip: "c-foc-1", go: cls("care") },
       { text: "조치를 했으면 그 줄의 [기록 남기기]를 누릅니다(입력 권한).", clip: "c-foc-2", go: cls("care") },
       { text: "창에서 [내용]을 쓰고 [저장]을 누르면 '최근 기록' 칸에 나옵니다.", clip: "c-foc-3", go: cls("care") },
-      { text: "경보는 점수를 저장할 때마다 회차별로 계산됩니다. 조건 줄의 [묶음] 칸에서 반별·선생님별을, [상태] 칸에서 처리할 것·조치 완료를 고릅니다.", clip: "c-foc-4", go: cls("care") },
+      { text: "경보는 점수를 저장할 때마다 회차별로 계산됩니다. 조건 줄의 [묶음] 칸에서 반별·선생님별을, [상태] 칸에서 처리할 것·조치함을 고릅니다.", clip: "c-foc-4", go: cls("care") },
     ] },
     { id: "c-set", title: "과정·반과 평가 기준 정하기", need: { area: CLASS, role: "admin" }, steps: [
       { text: "왼쪽 목록 맨 아래 [실전특강 설정]을 누르면 [과정·반]이 열립니다.", clip: "c-set-1", go: cls("setup") },

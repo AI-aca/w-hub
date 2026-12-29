@@ -13,9 +13,9 @@ import { can } from "../../shell/app";
 import { NOT_MINE } from "./log";
 import { className, S, staffName, subjName } from "./state";
 import { kidCol, kidTh, schoolOf, schoolTd, WEEK_SORT } from "./kid_name";
-import { AREA, badOf, BOX_SEL, D, type Field, held, hwLine, KO, mark, numStyle, type Pick, qKey, revAt, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, W, who } from "./week_state";
+import { AREA, ATT_NONE, ATT_OPTS, attStyle, badOf, BOX_SEL, D, type Field, held, hwLine, KO, mark, numStyle, type Pick, qKey, revAt, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, W, who } from "./week_state";
 
-const ATT_HINT = "빈 출결(-)은 출석으로 셉니다";
+const ATT_HINT = `‘${ATT_NONE}’은 아직 넣지 않은 칸이고 출석으로 셉니다`;
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
 
 export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
@@ -46,7 +46,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const dis = (r: Row) => !ed || r.paused;
   // 칸 하나의 넣는 것(표 칸 · 카드 줄이 같이 씀)
   const sel = (r: Row, ri: number, ci: number, f: Field, opts: [string, string][], cur: string) => html`<select class="sel" .value=${live(cur)} ?disabled=${dis(r)}
-    style=${card ? mark(k(r.student.id, f)) : `${BOX_SEL};${mark(k(r.student.id, f))}`} aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f))} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci}
+    style=${`${card ? "" : `${BOX_SEL};`}${mark(k(r.student.id, f))}${attStyle(f, cur)}`} aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f))} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci}
     @keydown=${mv(ri, ci)} @change=${(e: Event) => save(r, f, (e.target as HTMLSelectElement).value)}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${cur === v}>${l}</option>`)}</select>`;
   const chk = (r: Row, ri: number, ci: number, f: "book", on: boolean) => html`<input type="checkbox" .checked=${live(on)} ?disabled=${dis(r)} style=${mark(k(r.student.id, f))}
     aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f))} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)}
@@ -93,7 +93,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const cells = (r: Row, ri: number): [string, TemplateResult, boolean][] => {
     const id = r.student.id;
     return [
-      ["출결", sel(r, ri, 0, "att", [["", "-"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]], shown(k(id, "att"), r.att ?? "")), false],
+      ["출결", sel(r, ri, 0, "att", ATT_OPTS, shown(k(id, "att"), r.att ?? "")), false],
       // 카드(좁은 화면)는 칸마다 '이름 + 고르기' 한 모양이라 체크 칸 대신 고르기(— · 미지참 / — · 지적)
       card ? ["교재 미지참", sel(r, ri, 1, "book", [["", "-"], ["true", "미지참"]], shown(k(id, "book"), r.book === true ? "true" : "") === "true" ? "true" : ""), false]
         : ["교재 미지참", chk(r, ri, 1, "book", shown(k(id, "book"), r.book === true) === "true"), true],
@@ -122,7 +122,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   ${inputGrid({
     label: `${className(cls)} ${subjName(p.sub)} 주간 기록 표`, cls: "wk full",
     // 칸 폭을 고르게(공용 틀 목록 표와 같은 규칙 — 남는 폭을 칸마다 나눔, 학생 이름 칸은 한 몫 육 반 · 학교 칸은 한 몫 삼 반 — 1280 에서 옆으로 밀리지 않는 폭)
-    cols: html`${Array.from({ length: ncol }, (_, i) => html`<col style=${`width:${(i ? i === 1 ? 135 : 100 : 165) / (ncol + 1)}%`}>`)}`, style: `min-width:${(ncol + 1) * 96}px;table-layout:fixed`,
+    cols: html`${Array.from({ length: ncol }, (_, i) => html`<col style=${`width:${([165, 135, 140][i] ?? 100) / (ncol + 1.4)}%`}>`)}`, style: `min-width:${Math.round((ncol + 1.4) * 93)}px;table-layout:fixed`,
     head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}
       ${cells(sh.rows[0], 0).map(([l]) => html`<th style="padding:0 var(--sp-1);white-space:normal" title=${l === "출결" ? ATT_HINT : ""}>${l}</th>`)}${moved ? html`<th>비고</th>` : nothing}</tr>`,
     body: html`${sh.rows.map((r, ri) => html`<tr class=${r.att === "결석" ? "abs" : ""}>

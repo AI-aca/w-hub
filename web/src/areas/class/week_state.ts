@@ -236,6 +236,11 @@ export const badOf = (key: string) => (tipOf(key) ? "true" : "false");
 const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 머리 오른쪽 [저장 안 됨])";
 /** 표 안 고르기 칸: 숫자 칸(input.cin)과 같은 상자(테두리 · 높이) — 총괄 판정 12-20 */
 export const BOX_SEL = "height:calc(var(--ctl) - 4px);width:auto;min-width:76px;border:1px solid var(--input-line);border-radius:var(--r-m);background-color:var(--panel);padding:0 var(--sp-6) 0 var(--sp-2)";
+/** 안 넣은 출결 칸의 글: 셈에서는 출석이라 다른 칸의 '-'(셈에서 뺌)와 가른다. 저장되는 값은 그대로 빈 값 */
+export const ATT_NONE = "출석(안 넣음)";
+export const ATT_OPTS: [string, string][] = [["", ATT_NONE], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]];
+/** 안 넣은 출결은 흐린 글로 */
+export const attStyle = (f: Field, cur: string) => (f === "att" && !cur ? ";color:var(--mute)" : "");
 export const mark = (key: string) => (tipOf(key) ? `outline:2px solid var(--${held(key) ? "bad" : "warn"});outline-offset:-2px` : "");
 /** 숫자 칸(input.cin 상자): 꺼지면(휴회 · 보기 전용) 상자를 지우고 옅은 글로 — 틀이 꺼진 고르기를 글처럼 보이게 하는 것(app.css select:disabled)과 같은 뜻 */
 export const numStyle = (key: string, off: boolean) => mark(key) || (off ? "border-color:transparent;background:transparent;color:var(--ink2)" : "");
