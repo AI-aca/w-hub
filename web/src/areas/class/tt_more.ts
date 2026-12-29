@@ -149,10 +149,9 @@ function reviewDialog(app: App, no: number): void {
       if (busy) return;
       busy = true; err = ""; redraw();
       try {
-        // 다른 칸(시험 날 · 석차 기준)은 지금 값 그대로 보낸다
-        const r = (await api<{ rounds: { id: number; no: number; ver: number; assessment_id: number; own_date: string | null; rank_basis: string }[] }>("evalRounds", { term_id: term })).rounds.find((x) => x.no === no);
-        if (!r) throw new Error("이 회차가 학기에서 풀렸습니다. 화면을 다시 불러오세요.");
-        await api("termMockSave", { term_id: term, id: r.id, ver: r.ver, no, assessment_id: r.assessment_id, on_date: r.own_date ?? "", rank_basis: r.rank_basis, review_on: to });
+        const r = (await api<{ rounds: { id: number; no: number; ver: number; assessment_id: number }[] }>("evalRounds", { term_id: term })).rounds.find((x) => x.no === no);
+        if (!r) throw new Error("이 회차가 이 학기 평가에서 빠졌습니다. 화면을 다시 불러오세요.");
+        await api("termMockSave", { term_id: term, id: r.id, ver: r.ver, assessment_id: r.assessment_id, review_on: to });
         MD.key = ""; toast(to ? "해설 날을 바꿨습니다." : "해설 날을 다음 수업 날로 되돌렸습니다.", "ok"); close(); app.redraw();
       } catch (e) { err = errMsg(e); busy = false; redraw(); }
     };
