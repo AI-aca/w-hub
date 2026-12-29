@@ -1,4 +1,4 @@
-// 종합성적 › 시험 둘 합계의 컷 대비 = 학생의 두 시험 평균 − 두 시험 커트라인의 평균(지금 실전특강 사이트의 셈, 총괄 결정 12-28). 손으로 셈한 값과 화면 값을 견준다. 자료는 모두 가상.
+// 종합성적 › 두 시험 합산 · 비교의 컷 대비 = 학생의 두 시험 평균 − 두 시험 커트라인의 평균(지금 실전특강 사이트의 셈, 총괄 결정 12-28). 손으로 셈한 값과 화면 값을 견준다. 자료는 모두 가상.
 import { type APIRequestContext, expect as baseExpect, test } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -35,14 +35,14 @@ test.beforeAll(async ({ request }) => {
   S.e2 = await exam(request, owner, 2);
 });
 
-test("시험 둘 합계: 커트라인이 시험마다 다르면 두 커트라인의 평균과 견줌 · 한 시험에만 있는 커트라인은 빼고 이름을 알림", async ({ page }) => {
+test("두 시험 합산 · 비교: 커트라인이 시험마다 다르면 두 커트라인의 평균과 견줌 · 한 시험에만 있는 커트라인은 빼고 이름을 알림", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1707, height: 897 });
   await prepare(page);
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.email);
   await page.goto(`/#/${S.wsA}/mock/${S.e2}/total?w=sum`);
-  const tb = page.locator("table[aria-label=\"시험 둘 합계\"]");
+  const tb = page.locator("table[aria-label=\"두 시험 합산 · 비교\"]");
   await expect(tb.locator("tbody tr")).toHaveCount(3);
   for (const w of [1707, 1280]) {
     await page.setViewportSize({ width: w, height: 897 });
@@ -60,14 +60,14 @@ test("시험 둘 합계: 커트라인이 시험마다 다르면 두 커트라인
   await expect(note).toContainText("2차에만 있는 커트라인(가상 뒤컷)은 뺐습니다.");
 });
 
-test("시험 둘 합계 › 반 고르기: 줄 · 응시 수 · 평균 · 오른/내린 학생 · 커트라인 이상 수가 그 반의 것 · 석차는 전체 그대로", async ({ page }) => {
+test("두 시험 합산 · 비교 › 반 고르기: 줄 · 응시 수 · 평균 · 오른/내린 학생 · 커트라인 이상 수가 그 반의 것 · 석차는 전체 그대로", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1707, height: 897 });
   await prepare(page);
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.email);
   await page.goto(`/#/${S.wsA}/mock/${S.e2}/total?w=sum`);
-  const tb = page.locator("table[aria-label=\"시험 둘 합계\"]"), avg = page.getByTestId("pair-avg"), pick = page.getByLabel("반(지금 반 기준)");
+  const tb = page.locator("table[aria-label=\"두 시험 합산 · 비교\"]"), avg = page.getByTestId("pair-avg"), pick = page.getByLabel("반(지금 반 기준)");
   const card = (t: string) => page.locator(".kpis .kpi").filter({ hasText: t }).locator(".v");
   // 전체: 앞 (100 + 160 + 100) ÷ 3 = 120, 뒤 (120 + 140 + 80) ÷ 3 = 113.3
   await expect(avg.locator("th")).toHaveText(["", "평균 (3명)", "전체", "63.3", "56.7", "120.0", "60.0", "53.3", "113.3", "233.3", "-6.7", "+6.7"]);
@@ -94,5 +94,5 @@ test("시험 둘 합계 › 반 고르기: 줄 · 응시 수 · 평균 · 오른
   await pick.selectOption("");
   await expect(tb.locator("tbody tr")).toHaveCount(3);
   await expect(card("두 시험 응시")).toHaveText("3명");
-  await namePinned(page, page.locator(".gridwrap", { has: tb }), "시험 둘 합계", [1707, 1280], "mock_pair_cut/이름칸_pair");
+  await namePinned(page, page.locator(".gridwrap", { has: tb }), "두 시험 합산 · 비교", [1707, 1280], "mock_pair_cut/이름칸_pair");
 });
