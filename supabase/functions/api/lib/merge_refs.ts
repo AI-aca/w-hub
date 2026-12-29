@@ -25,6 +25,7 @@ export const STUDENT_REFS: readonly { t: string; c: string; ko: string; log?: tr
   { t: "class.carried_counts", c: "student_id", ko: "옮겨 온 횟수" },
   { t: "class.next_places", c: "student_id", ko: "다음 학기 반" },
   { t: "class.report_plans", c: "student_id", ko: "실행 계획" },
+  { t: "class.report_sets", c: "student_ids", ko: "학생별 리포트" },
   { t: "class.sends", c: "student_id", ko: "발송 기록" },
   { t: "class.incidents", c: "student_id", ko: "특이사항" },
   { t: "class.change_log", c: "student_id", ko: "수업 변경 기록", log: true },
@@ -52,6 +53,7 @@ export async function attached(tx: Tx, sid: string): Promise<string[]> {
       ('class.carried_counts', (select count(*) from class.carried_counts where student_id = ${sid}::uuid)),
       ('class.next_places', (select count(*) from class.next_places where student_id = ${sid}::uuid)),
       ('class.report_plans', (select count(*) from class.report_plans where student_id = ${sid}::uuid)),
+      ('class.report_sets', (select count(*) from class.report_sets where ${sid}::uuid = any(student_ids))),
       ('class.sends', (select count(*) from class.sends where student_id = ${sid}::uuid)),
       ('class.incidents', (select count(*) from class.incidents where student_id = ${sid}::uuid))
     ) v(k, n)`;
