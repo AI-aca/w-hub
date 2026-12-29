@@ -104,7 +104,8 @@ Deno.test({ name: "칸 저장: from 충돌이면 쓰지 않고 지금 값, 같�
   eq([s1.row.score, s1.rev], [90, r0 + 1]);
   const c = ok200(await cell(T.ed2, "score", "95", 87));
   eq([c.conflict, c.row.score, await revOf()], [true, 90, r0 + 1], "남이 그사이 바꿈 → 쓰지 않음(덮지 않음)");
-  eq(ok200(await cell(T.ed2, "score", "90", 87)).conflict, undefined, "이미 그 값이면 성공(다시 보내기)");
+  const again = ok200(await cell(T.ed2, "score", "90", 87));
+  eq([again.conflict, again.row.score, "rev" in again], [undefined, 90, false], "이미 그 값이면 성공(다시 보내기) · 올린 것이 없으면 변경 번호를 주지 않음");
   eq(await revOf(), r0 + 1, "같은 값은 변경 번호 그대로");
   eq((await cell(T.ed, "score", "99.95", 90)).status, 400, "소수 두 자리");
   eq((await cell(T.ed, "score", "1e2", 90)).status, 400, "지수");

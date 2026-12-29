@@ -88,6 +88,13 @@ export const NOT_MINE = "담당하신 반·과목의 칸만 고칠 수 있습니
 export function mustOwn(ok: boolean): void {
   if (!ok) fail(NOT_MINE, 403, "not_mine");
 }
+/** 이 학생을 고칠 수 있는가: 맡은 반 학생 + 아직 반이 없는(미배정) 학생 — 미배정은 남의 반 학생이 아니다(자기가 넣은 학생을 자기 반에 넣고, 잘못 넣었으면 스스로 뺄 수 있게) */
+export const ownKid = (sc: TeacherScope, now: number | null): boolean => now == null || sc.classes.has(now);
+/** 학생을 이 반으로 넣을 수 있는가: 맡은 반으로만. 미배정 학생을 맡지 않은 반에 넣으려 하면 까닭이 다르므로 글 · 코드가 따로(화면이 서버 글을 그대로 보인다) */
+export function mustOwnTo(sc: TeacherScope, now: number | null, to: number | null): void {
+  if (now == null && to != null && !sc.classes.has(to)) fail("맡지 않은 반에는 학생을 넣을 수 없습니다. 그 반 담당 선생님이나 실전특강 관리 선생님께 요청하세요.", 403, "not_my_class");
+  mustOwn(to == null ? now == null : sc.classes.has(to));
+}
 
 // ---- 한국어 이름(바뀐 내역 조회가 그대로 보여 준다) ----------------------------------------------------------------
 export const TARGET_KO: Record<Target, string> = {
