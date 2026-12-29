@@ -220,7 +220,7 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
 Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지난 기간 사후관리 한 줄", ...opts, fn: async () => {
   await W(owner, "classSetup", { kind: "term", course_id: I.course, name: "2차", starts_on: "2027-01-01", ends_on: "2027-06-30" });
   const t2 = (await W(owner, "classMeta")).json.terms.find((t: J) => t.name === "2차").id;
-  // 2차 평가는 같은 학년도 1회부터 모은다(0053) — 차수 셈만 보려고 1차 때 본 시험은 잠깐 뺀다(끝에 되돌림)
+  // 2차 평가는 같은 학년도 1회부터 모은다(0052) — 차수 셈만 보려고 1차 때 본 시험은 잠깐 뺀다(끝에 되돌림)
   const first = (await W(viewer, "evalRounds", { term_id: t2 })).json.rounds.map((x: J) => x.assessment_id);
   eq(first.length, 3, "2차 = 1차 때 본 시험부터");
   await sql`update class.course_mocks set included = false where course_id = ${I.course} and assessment_id = any(${first}::bigint[])`;

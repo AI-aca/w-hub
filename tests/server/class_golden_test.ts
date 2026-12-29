@@ -18,7 +18,7 @@ import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { buildWorld, type World } from "./class_world.ts";
-import { fill0053 } from "./fill_0053.ts";
+import { fill0052 } from "./fill_0052.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
@@ -105,8 +105,8 @@ Deno.test({ name: "준비: 가상 자료(과정 2 · 반 8 · 학생 160 · 회�
   const emails = Array.from({ length: 6 }, (_, i) => `gold_t${i + 1}@test.kr`);
   for (const e of emails) await login(e);
   w = await buildWorld(sql, emails);
-  // 옛 꼴로 넣은 회차 · 빼기를 실제 DB 에서처럼 0053 이 옮긴다 — 아래 기준값은 옮기기 전 코드로 만든 것이라, 통과하면 옮긴 뒤에도 평가 · 석차 · 관리 대상 · 리포트가 한 줄도 달라지지 않은 것
-  await fill0053(sql);
+  // 옛 꼴로 넣은 회차 · 빼기를 실제 DB 에서처럼 0052 이 옮긴다 — 아래 기준값은 옮기기 전 코드로 만든 것이라, 통과하면 옮긴 뒤에도 평가 · 석차 · 관리 대상 · 리포트가 한 줄도 달라지지 않은 것
+  await fill0052(sql);
   const [mv] = await sql`select (select count(*)::int from class.course_mocks where included) as on, (select count(*)::int from class.term_mocks) as was, (select count(*)::int from class.course_mock_skips) as skips, (select count(*)::int from class.mock_skips) as skips0`;
   eq([mv.on, mv.skips, mv.on > 0, mv.skips > 0], [mv.was, mv.skips0, true, true], "모두 옮김");
   for (const [i, e] of emails.entries()) {

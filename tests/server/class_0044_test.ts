@@ -634,7 +634,7 @@ Deno.test({ name: "한 주 두 회차(총괄 결정 12-22): 이번 주는 고른
 }});
 
 Deno.test({ name: "모의고사 날짜(termMockDays, 항목 175): 수업 열람 계정도 읽음 · 시행일 → 없으면 회차에 적은 날 · 둘 다 없으면 뺌 · 점수 없음", ...opts, fn: async () => {
-  // 과정을 따로 둔다: 같은 과정이면 앞 학기에 본 시험도 이 학기에 들어감(0053 — 1회부터 누적)
+  // 과정을 따로 둔다: 같은 과정이면 앞 학기에 본 시험도 이 학기에 들어감(0052 — 1회부터 누적)
   ok200(await W("owner", "classSetup", { kind: "course", name: "가상 모의날과정" }));
   I.mc = ok200(await W("owner", "classMeta")).courses.find((x: J) => x.name === "가상 모의날과정").id;
   ok200(await W("owner", "classSetup", { kind: "term", course_id: I.mc, name: "가상 모의날학기", starts_on: "2027-05-01", ends_on: "2027-06-30" }));
