@@ -155,7 +155,7 @@ for (const k of ["rec", "sci", "no"]) {
       await expect(p2.getByRole("dialog").getByRole("tab")).toHaveText(["학부모용", "선생님용"]);
       if (k === "no") await expect(p2.getByRole("dialog").getByLabel("성적 누락 안내")).toContainText("2-1");
       await p2.getByRole("dialog").getByRole("tab", { name: "선생님용" }).click();
-      await expect(p2.getByRole("dialog").locator(".dg-warn")).toContainText("선생님용 보기");
+      await expect(p2.getByRole("dialog").locator(".dg-warn").first()).toContainText("선생님용 보기");
       await shot(p2, `열람_${ko}_결과표창`);
     }
     // 주소로 직접: 점수 근거(화면 · 큰 창)는 안내만, 관리자용(화면 · 큰 창)은 선생님용으로
@@ -168,11 +168,11 @@ for (const k of ["rec", "sci", "no"]) {
     if (!sci) for (const p of [page, p2]) {
       await p.goto(`${home}/report/${did}/admin`);
       await expect(p).toHaveURL(new RegExp(`/report/${did}/teacher(\\?|$)`));
-      await expect(p.locator(".dg-warn")).toContainText("선생님용 보기");
+      await expect(p.locator(".dg-warn").first()).toContainText("선생님용 보기");
       await expect(p.getByRole("tab", { name: "관리자용" })).toHaveCount(0);
       await expect(p.getByRole("button", { name: "조언 다시 만들기" }), "조언 다시 만들기는 관리만").toHaveCount(p === page ? 1 : 0);
       await p.goto(`${home}?v=r.${sid}.${did}.admin`);
-      await expect(p.getByRole("dialog", { name: "진단 결과표" }).locator(".dg-warn")).toContainText("선생님용 보기");
+      await expect(p.getByRole("dialog", { name: "진단 결과표" }).locator(".dg-warn").first()).toContainText("선생님용 보기");
     }
     expect(asked.includes("admSciBasis"), "권한이 없는 화면은 점수 근거를 청하지 않음").toBe(false);
     await p2.close();
