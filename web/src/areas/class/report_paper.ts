@@ -133,7 +133,7 @@ const PER = 4;
 export function mockPages(ms: MockTable[], rn?: (m: number) => string, gap: Gap[] = []): { first: TemplateResult; more: TemplateResult[]; next: string } {
   const at = [...ms, ...gap].map((x) => x.round).sort((a, b) => a - b), n = ms.length ? Math.ceil(at.length / PER) : 1;
   const T = Array.from({ length: n }, (_, i) => mockTable(ms, rn, gap, i));
-  const more = Array.from({ length: Math.ceil((n - 1) / 2) }, (_, i) => html`<div class="rp-dense"><h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>앞쪽에서 이어짐</small></h3>${T.slice(1 + i * 2, 3 + i * 2)}</div>`);
+  const more = Array.from({ length: Math.ceil((n - 1) / 2) }, (_, i) => html`<div class="rp-dense rp-cont"><h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>앞쪽에서 이어짐</small></h3>${T.slice(1 + i * 2, 3 + i * 2)}</div>`);
   return { first: T[0], more, next: n > 1 ? ` · ${rn ? rn(at[PER]) : `${at[PER]}회`}부터 다음 쪽` : "" };
 }
 function mockTable(ms: MockTable[], rn: ((m: number) => string) | undefined, gap: Gap[], part: number): TemplateResult {
