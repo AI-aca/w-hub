@@ -24,6 +24,7 @@ const roster = (p: Page, who = TEACHER) => openAs(p, who, `/#/weiz/class/${S.ter
 
 test.afterAll(async () => { await S.http?.dispose(); });
 test.beforeAll(async () => {
+  test.setTimeout(240_000); // 준비는 서버 저장이 스무 번 넘어 느린 PC 에서 30초를 넘는다
   resetDb();
   const request = S.http = await http.newContext(); // 시험마다 서버의 지금 반을 물으므로 준비부터 끝까지 하나로
   const owner = await token(request, "owner@test.kr", "원장");
@@ -194,6 +195,26 @@ test("다른 선생님 반의 학생을 데려오기는 막고 까닭을 알림 
   await expect(page.locator(".main")).toContainText("보기 전용입니다. 배정은 수업 관리 권한이 있는 분이 합니다.", long);
   await expect(page.getByLabel("가상내반 배정 반", { exact: true })).toBeDisabled();
   await expect(page.locator(".main").getByRole("button", { name: /^(저장|적용하기)$/ })).toHaveCount(0);
+});
+
+test("시간표: 담당 선생님이 빈칸에 넣으려 하면 막고 누가 넣는지 알림 · 창과 넣던 값은 그대로 · 다른 선생님 칸은 전과 같은 글", async ({ page }) => {
+  const m = await S.call("classMeta"), staff = (n: string) => (m.staff as J[]).find((x) => x.name === n)!.id;
+  await S.call("slotSave", { term_id: S.term, weekday: 3, start_t: "10:00", end_t: "12:00", cells: [{ class_id: S.na, subject_id: m.subjects[0].id, staff_id: staff("가상강사둘") }] });
+  await openAs(page, TEACHER, `/#/weiz/class/${S.term}/summary`, 60_000);
+  const cell = (k: string) => page.getByRole("button", { name: `수 10:00 ${k} 칸 고치기` }), dlg = page.getByRole("dialog", { name: /^수 10:00 · / }), alert = page.getByRole("alert");
+  await cell("가반").click(long);
+  await dlg.getByLabel("메모").fill("가상 메모");
+  await dlg.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(alert.filter({ hasText: "맡은 반 · 과목의 칸만 넣을 수 있습니다. 이 칸은 관리 권한이 넣습니다. 실전특강 관리 선생님께 요청하세요." }).first()).toBeVisible(long);
+  await expect(dlg.getByLabel("메모")).toHaveValue("가상 메모");
+  await shot(page, "8_empty_cell_blocked");
+  await page.reload();
+  await cell("나반").click(long);
+  await dlg.getByLabel("메모").fill("가상 메모");
+  await dlg.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(alert.filter({ hasText: "담당하신 반·과목의 칸만 고칠 수 있습니다. 다른 반 칸은 그 반 담당 선생님이나 실전특강 관리 선생님께 요청하세요." }).first()).toBeVisible(long);
+  const slots = (await S.call("classTerm", { term_id: S.term })).slots as J[];
+  expect(slots.flatMap((s) => (s.cells as J[]).map((c) => [c.class_id, c.note ?? ""]))).toEqual([[S.na, ""]]);
 });
 
 test("관리 계정은 전처럼 묻지 않음: 새 학생 넣기 · 반 옮기기", async ({ page }) => {
