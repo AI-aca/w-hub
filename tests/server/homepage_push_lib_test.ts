@@ -4,9 +4,10 @@
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual as assertEquals, ok as assert, rejects as assertRejects, throws as assertThrows } from "node:assert";
 import {
-  assertNoPii, buildAnalysisPayload, buildHonorsListPayload, publicNote, type HomepageConfig, loadHomepageConfig, postToHomepage, PushFail,
+  assertNoPii, buildAnalysisPayload, buildHonorsListPayload, type HomepageConfig, loadHomepageConfig, postToHomepage, PushFail,
   resolveCenterCode, round2, safeHttpUrl, signHomepageRequest, writePushAudit,
 } from "../../supabase/functions/api/lib/homepage_push.ts";
+import { publicNote } from "../../supabase/functions/api/lib/homepage_detail.ts";
 import { type HonorGroup, honorGroups, honorListPreview, honorListRows, maskName } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";

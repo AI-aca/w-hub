@@ -11,6 +11,7 @@ import { Fail, fail, numMsg, sha256, strIn } from "./util.ts";
 import { cleanUnit, countBy, diffRank, type CodeKind, type Question, reportView } from "./paper_calc.ts";
 import { type HonorListRow, honorListOrder, honorListScore, round2 } from "./naesin_calc.ts";
 import { josa } from "./josa.ts";
+import { detailOf, type QuestionRow } from "./homepage_detail.ts";
 
 export const CENTER_CODES = ["songdo", "cheongna", "baegot", "gimpo", "sanbon"] as const;
 export type CenterCode = typeof CENTER_CODES[number];
@@ -84,8 +85,6 @@ export function assertNoPii(payload: unknown): void {
 
 // ---- 보낼 글 조립 ----
 type Common = { center_id: CenterCode; school_name: string; grade: string; year: number; semester: string; exam_name: string; subject: string };
-/** 문항 리포트의 문항별 표 한 줄: 번호 · 난이도 · 형태 · 유형 · 단원 · 세부 내용(빈 값은 빈 글, 세부 내용이 없으면 note 칸을 뺌) */
-export interface QuestionRow { no: string; difficulty: string; form: string; type: string; unit: string; note?: string }
 export interface AnalysisPayload extends Common {
   kind: "exam_analysis"; idempotency_key: string; title: string; summary: string;
   analysis: {
@@ -127,27 +126,6 @@ export interface AnalysisInput {
   school: { name: string; level: string }; layout: string; questions: Question[]; codes: (kind: CodeKind) => string[];
   /** 있으면 유형 분포 · 문항별 표도 보냄(설정이 켜졌을 때만). names = 그 센터 학생 이름 — 세부 내용에 있으면 보내지 않음 */
   detail?: { names: string[] };
-}
-/** 홈페이지로 나갈 세부 내용: 비고(내부 메모)는 나가지 않는다. 비고를 세부 내용 뒤에 붙인 줄은 붙은 글을 떼고 옛 세부 내용만 */
-export function publicNote(q: Pick<Question, "content" | "note">): string {
-  const c = String(q.content ?? "").trim(), n = String(q.note ?? "").trim();
-  if (!n) return c;
-  return c === n ? "" : c.endsWith(`\n${n}`) ? c.slice(0, -n.length).trim() : c;
-}
-/** 세부 내용에 학생 이름이 들어 있는 문항 번호. 두 글자 이름은 낱말 첫머리일 때만(다른 낱말 속 두 글자까지 걸리지 않게) */
-export function namedRows(rows: QuestionRow[], names: string[]): string[] {
-  const list = [...new Set(names.map((x) => x.replace(/\s+/g, "")).filter((x) => [...x].length >= 2))];
-  const hit = (t: string) => list.some((x) => [...x].length > 2 ? t.replace(/\s+/g, "").includes(x) : t.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(x)));
-  return rows.flatMap((r, i) => (r.note && hit(r.note) ? [r.no || `${i + 1}번째 줄`] : []));
-}
-function detailOf(qs: Question[], names: string[]): { type_dist: { label: string; count: number; ratio: number }[]; questions: QuestionRow[] } {
-  const questions = qs.map((q) => {
-    const note = publicNote(q);
-    return { no: q.no, difficulty: q.difficulty, form: q.form, type: q.qtype, unit: cleanUnit(q.unit), ...(note ? { note } : {}) };
-  });
-  const bad = namedRows(questions, names);
-  if (bad.length) fail(`세부 내용에 학생 이름과 같은 글자가 있어 보내지 않았습니다(문항 ${bad.slice(0, 10).join(", ")}${bad.length > 10 ? ` 밖 ${bad.length - 10}개` : ""}). 그 글자를 고친 뒤 다시 보내 주세요.`, 400, "student_name");
-  return { type_dist: countBy(qs, "qtype").filter(([k]) => k !== "(미입력)").sort((x, y) => y[1] - x[1]).map(([label, count]) => ({ label, count, ratio: r1(count * 100 / qs.length) })), questions };
 }
 /** 기출 분석 → 보낼 글. 허용 칸만 새로 조립(메모·작성자·문항 비고·문항 원문은 넣지 않음) */
 export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPayload> {
