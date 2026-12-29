@@ -127,7 +127,7 @@ export function classView(app: App): View {
     // 없는 화면 판정·안내는 모든 메뉴가 shell/denied.ts unknownScreen 하나로(미리 훑기 ②)
     const allKeys = [...SCREENS.filter((s) => !s.inner).map((s) => s.key), ...Object.values(INNER).flat().map((t) => t.key)];
     main = deny === "perm" && known && can(app, known.area, known.need)
-      ? deniedMain({ kind: "soon", msg: `‘${areaName(app, known.area) ?? "수업"}’ 영역이 닫혀 있어 ‘${known.label}’ 화면을 열 수 없습니다. 원장님이 관리의 [영역 열기·닫기]에서 열 수 있습니다.`, go: back })
+      ? deniedMain({ kind: "soon", msg: `‘${areaName(app, known.area) ?? "수업"}’ 영역이 꺼져 있어 ‘${known.label}’ 화면을 열 수 없습니다. 원장님이 관리의 [메뉴 켜기·끄기]에서 켤 수 있습니다.`, go: back })
       : deny === "perm" && known
       ? deniedMain({ kind: "perm", msg: `‘${known.label}’ 화면은 ‘${areaName(app, known.area) ?? (known.area === "class" ? "수업" : "성적·실전특강")}’ ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`, go: back })
       : unknownScreen("실전특강", want, allKeys, back) ?? html``;
