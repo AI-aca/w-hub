@@ -16,6 +16,7 @@ import { cf, centerPick, condBar, head, screenNav } from "./layout";
 import { unknownScreen } from "./denied";
 import { NAESIN_SCREENS, naesinView } from "../areas/scores/naesin/view";
 import { keyOf as nKeyOf, loadMarks as loadNMarks, N, savePick as saveN, schoolsOf as nSchools, subjectsOf as nSubjects } from "../areas/scores/naesin/state";
+import { applyBlankQ, blankQ } from "../areas/scores/naesin/blank";
 import { applyHonorQ, honorExam, honorQ } from "../areas/scores/naesin/honor";
 import { applyStudentQ, fewWhy, manyTakers, qRows, studentQ, takersOf } from "../areas/scores/naesin/results";
 import { analysisView, PAPER_SCREENS, paperPick } from "../areas/analysis/view";
@@ -49,7 +50,7 @@ type Q = Record<string, string | number>;
 const qOf = (paper: boolean, screen = ""): Q => {
   const q: Q = paper
     ? { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: A.sem ? `${A.sem}-${A.period}` : "" }
-    : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}`, ...(screen === "honor" ? honorQ(N.ws, N.center) : screen === "student" ? studentQ() : {}), // 우수자 명단만: 기준 점수·거른 학교 · 학생별 추이만: 고른 학생
+    : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}`, ...(screen === "honor" ? honorQ(N.ws, N.center) : screen === "student" ? studentQ() : screen === "input" ? blankQ() : {}), // 우수자 명단만: 기준 점수·거른 학교 · 학생별 추이만: 고른 학생
       ...(SEE.has(screen) && (OWN.has(screen) ? handAt === screen : handAt) ? { h: 1 } : {}) }; // h = 사람이 고른 시험(주소를 받은 분에게도 · 새로 고쳐도 그 시험 그대로)
   for (const f of hiddenOf(paper, tabOf(paper, screen))) delete q[Q_KEY[f]];
   return q;
@@ -170,7 +171,7 @@ export function naesinMenu(app: App): View {
     else { pend.n = true; N.marksKey = ""; }
     pend.paper = paper;
   }
-  if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false, want); applyHonorQ(app.route.q, app.ws, N.center); if (want === "student") applyStudentQ(app.route.q); pend.n = false; }
+  if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false, want); applyHonorQ(app.route.q, app.ws, N.center); if (want === "student") applyStudentQ(app.route.q); applyBlankQ(want === "input" ? app.route.q : {}); pend.n = false; }
   if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true, want); pend.a = false; }
   if (paper ? !!A.boot && A.ws === app.ws : !!N.boot && N.ws === app.ws) seeExam(app, paper, paper ? paperKey ?? "input" : want);
   const why = moved?.why ? html`<p class="note" role="status" data-testid="exam-why" style="margin:0 0 12px">${moved.why}</p>` : undefined;
