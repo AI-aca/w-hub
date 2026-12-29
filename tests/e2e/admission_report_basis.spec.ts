@@ -1,4 +1,5 @@
-// 진단 결과표(학부모용 · 선생님용 · 관리자용)에는 산정 근거 쪽이 없다(원장님 12-29) — 화면 · PDF · 서버 응답 모두. 30개 항목의 탐색 범위 · 생기부 문장은 [점수 근거] 탭에서만 본다.
+// 진단 결과표(학부모용 · 선생님용)에는 산정 근거 쪽이 없다(원장님 12-29) — 화면 · PDF · 서버 응답 모두. 30개 항목의 탐색 범위 · 생기부 문장은 [점수 근거]에서만 본다.
+// 관리자용 결과표는 없고, 점수 근거는 입시 관리 권한만(원장님 12-29) — 두 계정(관리 · 열람) × 자료 셋(새 진단 · 옮겨 온 채점 · 성적 없는 학기)으로 탭 · 옛 주소 · 서버를 본다.
 // 자료는 모두 지어낸 가상 자료. 입시 영역은 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR 아래 report_basis/.
 import { mkdirSync, readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -29,33 +30,53 @@ async function token(rq: APIRequestContext, email: string, name = email): Promis
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
   return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
 }
+async function raw(rq: APIRequestContext, action: string, body: J = {}, tk = S.owner): Promise<J> {
+  const r = await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws: "weiz", ...body } });
+  return { status: r.status(), j: await r.json() };
+}
 async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
-  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws: "weiz", ...body } })).json();
+  const { j } = await raw(rq, action, body);
   if (j.ok === false) throw new Error(`${action}: ${j.error}`);
   return j;
 }
+const AD = "bs-ad@test.kr", VW = "bs-vw@test.kr";
+async function open(page: Page, email: string, path: string) {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, email);
+  await page.goto(path);
+  await expect(page.locator(".loading")).toHaveCount(0);
+}
 
-test("준비: 근거가 저장된 가상 진단 하나(2-1까지)", async ({ request }) => {
+test("준비: 두 계정(관리 · 열람) · 가상 진단 셋(새 진단 2-1까지 · 옮겨 온 채점 · 성적 없는 학기가 있는 진단)", async ({ request }) => {
   await db`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`;
   S.owner = await token(request, "owner@test.kr", "원장");
   const cid = (await call(request, "me")).centers.find((c: J) => c.workspace_id === "weiz").id;
-  S.sid = (await call(request, "studentSave", { name: "가상근거", center_id: cid, school_name: "가상중학교" })).id;
-  await call(request, "studentTrackSave", { student_id: S.sid, school_year: 2028 });
-  const sc = scoreByStage(EX, "B"), gate = gateByStage(EX, "B");
-  const [d] = await db`insert into admission.diagnoses (student_id, engine, stage, total, gate_status, extracted_json, scores_json, advice_json, report_md)
-    values (${S.sid}, 'record', 'B', ${sc.currentTotal}, ${gate.status}, ${db.json(EX)}, ${db.json({ ...sc, gate } as never)}, ${db.json(ADV)}, ${"학업역량은 가상 총평입니다. [종합 총평] 가상 결론입니다."}) returning id::int as id`;
-  S.did = d.id;
+  for (const [e, role] of [[AD, "admin"], [VW, "viewer"]]) {
+    await token(request, e);
+    await call(request, "userSave", { email: e, status: "approved", memberships: [{ workspace_id: "weiz", area: "admission", role, center_ids: null }, { workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
+    S[e] = await token(request, e);
+  }
+  const no = { ...EX, allGrades: EX.allGrades.filter((g) => g.term !== "2-1"), mathGrades: EX.mathGrades.slice(1), sciGrades: EX.sciGrades.slice(1) };
+  for (const [k, name, ex, engine] of [["rec", "가상근거", EX, "record"], ["sci", "가상옮김", EX, "sci"], ["no", "가상빈학기", no, "record"]] as [string, string, J, string][]) {
+    const sid = (await call(request, "studentSave", { name, center_id: cid, school_name: "가상중학교" })).id;
+    await call(request, "studentTrackSave", { student_id: sid, school_year: 2028 });
+    const sc = scoreByStage(ex, "B"), gate = gateByStage(ex, "B"), rec = engine === "record";
+    const adv = { ...ADV, exampleShortage: [{ category: "clubs", label: "가상 분류", have: 1, need: 3 }] };
+    const [d] = await db`insert into admission.diagnoses (student_id, engine, stage, total, gate_status, extracted_json, scores_json, advice_json, report_md)
+      values (${sid}, ${engine}, ${rec ? "B" : "ALL"}, ${sc.currentTotal}, ${gate.status}, ${db.json(ex)}, ${db.json((rec ? { ...sc, gate } : {}) as never)}, ${rec ? db.json(adv) : null},
+        ${"학업역량은 가상 총평입니다. (+3점) [종합 총평] 가상 결론입니다."}) returning id::int as id`;
+    S[k] = { sid, did: d.id, name };
+  }
 });
 
-for (const [mode, ko, last] of [["parent", "학부모용", "⑤"], ["teacher", "선생님용", "⑥"], ["admin", "관리자용", "⑥"]]) {
+for (const [mode, ko, last] of [["parent", "학부모용", "⑤"], ["teacher", "선생님용", "⑥"]]) {
   test(`${ko} 결과표: 마지막 쪽은 실행 계획 · 산정 근거 쪽과 생기부 문장이 없음${mode === "parent" ? " · PDF 쪽 수 = 화면 쪽 수" : ""}`, async ({ page }) => {
-    await page.setViewportSize({ width: 1707, height: 897 });
-    await prepare(page);
-    await page.goto("/");
-    await loginAs(page, "owner@test.kr", "원장");
-    await page.goto(`/#/weiz/record/${S.sid}/report/${S.did}/${mode}`);
+    await open(page, AD, `/#/weiz/record/${S.rec.sid}/report/${S.rec.did}/${mode}`);
     const pages = page.locator(".dg .dg-page");
     await expect(pages.first()).toBeVisible();
+    if (mode === "teacher") { await page.evaluate(() => document.fonts.ready); await pages.nth(1).scrollIntoViewIfNeeded(); await shot(page, "선생님용_항목쪽"); }
     await pages.last().scrollIntoViewIfNeeded();
     await shot(page, `${ko}_마지막쪽`);
     const n = await pages.count();
@@ -69,26 +90,90 @@ for (const [mode, ko, last] of [["parent", "학부모용", "⑤"], ["teacher", "
     } else console.log(`${ko}: 화면 ${n}쪽`);
     expect(n, "쪽 수").toBe(mode === "parent" ? 3 : 4);
     await expect(pages.last().locator(".dg-sec").first()).toContainText(`${last} 남은 학기 실행 계획`);
-    await expect(page.locator(".dg")).not.toContainText("산정 근거");
+    for (const t of ["산정 근거", "사례 부족", "+3점"]) await expect(page.locator(".dg")).not.toContainText(t);
     await expect(page.locator(".dg"), "그대로 두는 것").toContainText("영역별 총평");
-    const r = JSON.stringify(await call(page.request, "admReport", { diagnosis_id: S.did, mode }));
-    for (const q of [...Q, "탐색 범위", "교과학습발달상황"]) expect(r.includes(q), `응답에 '${q}'`).toBe(false);
+    const r = JSON.stringify(await call(page.request, "admReport", { diagnosis_id: S.rec.did, mode }));
+    for (const q of [...Q, "탐색 범위", "교과학습발달상황", '"current"', '"max"', "사례 부족", "가상 분류"]) expect(r.includes(q), `응답에 '${q}'`).toBe(false);
   });
 }
 
-test("[점수 근거]: 영역 셋으로 나눈 30개 항목마다 탐색 범위 · 생기부 문장, 관리 권한은 점수 · 배점 · 채점 기준까지", async ({ page }) => {
-  await page.setViewportSize({ width: 1707, height: 897 });
-  await prepare(page);
-  await page.goto("/");
-  await loginAs(page, "owner@test.kr", "원장");
-  await page.goto(`/#/weiz/record/${S.sid}/basis/${S.did}`);
+test("[점수 근거](관리): 영역 셋으로 나눈 30개 항목마다 탐색 범위 · 생기부 문장 · 점수 · 배점 · 채점 기준 · 남은 점수, 끝에 사례 부족 분류", async ({ page }) => {
+  await open(page, AD, `/#/weiz/record/${S.rec.sid}/basis/${S.rec.did}`);
   const cards = page.locator(".bs-card");
   await expect(cards).toHaveCount(30);
-  await cards.first().scrollIntoViewIfNeeded();
-  await shot(page, "점수근거");
   await expect(page.locator(".bs-area")).toHaveText(["영역 1 · 학업역량", "영역 2 · 진로적합성", "영역 3 · 인성"]);
   await expect(cards.locator(".bs-range")).toHaveCount(30);
   await expect(cards.locator(".bs-desc")).toHaveCount(30);
   await expect(cards.locator(".chip.info")).toHaveCount(30);
+  const left = scoreByStage(EX, "B").items.filter((i) => i.remaining > 0);
+  await expect(cards.locator(".bs-rem")).toHaveText(left.map((i) => `남은 학기 최대 +${i.remaining}점`));
+  await expect(page.getByLabel("사례 부족 분류")).toHaveText("사례 부족 분류: 가상 분류 1/3건 — 합격 사례를 더 뽑으면 채워집니다.");
   for (const q of Q) await expect(cards.filter({ hasText: q })).toHaveCount(1);
+  await page.getByLabel("사례 부족 분류").scrollIntoViewIfNeeded();
+  await shot(page, "관리_점수근거_종합평가");
+  await cards.first().scrollIntoViewIfNeeded();
+  await shot(page, "관리_점수근거_항목");
 });
+
+for (const k of ["rec", "sci", "no"]) {
+  const ko = ({ rec: "새 진단", sci: "옮겨 온 채점", no: "성적 없는 학기가 있는 진단" } as J)[k], sci = k === "sci";
+  test(`${ko}: 관리는 점수 근거가 열리고, 권한이 없으면 탭 · 링크 · 주소 · 서버 어디로도 안 나옴 · 관리자용은 누구에게도 없음`, async ({ page, browser, request }) => {
+    const { sid, did } = S[k], home = `/#/weiz/record/${sid}`;
+    // 서버에 직접
+    const ask = { student_id: sid, diagnosis_id: did };
+    const no = await raw(request, "admSciBasis", ask, S[VW]);
+    expect([no.status, no.j.ok, no.j.basis, no.j.list], "권한이 없으면 거절").toEqual([403, false, undefined, undefined]);
+    for (const q of Q) expect(JSON.stringify(no.j).includes(q)).toBe(false);
+    expect((await raw(request, "admSciBasis", ask, S[AD])).j.basis.cards.length).toBe(30);
+    for (const e of [AD, VW]) expect((await raw(request, "admReport", { diagnosis_id: did, mode: "admin" }, S[e])).status, `관리자용 ${e}`).toBe(410);
+    // 관리: 진단 기록의 링크 → 창의 탭
+    await open(page, AD, home);
+    const link = (p: Page) => p.getByLabel("진단 기록").locator('[data-act="diag-report"]');
+    await expect(link(page)).toHaveText(sci ? "점수 근거 보기" : "결과표 · 점수 근거");
+    await link(page).click();
+    await expect(page.getByRole("dialog").getByRole("tab")).toHaveText(sci ? ["점수 근거"] : ["학부모용", "선생님용", "점수 근거"]);
+    if (!sci) await page.getByRole("dialog").getByRole("tab", { name: "점수 근거" }).click();
+    await expect(page.getByRole("dialog", { name: "점수 근거" }).locator(".bs-card")).toHaveCount(30);
+    if (k === "no") await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("성적 누락 안내")).toContainText("2-1");
+    await shot(page, `관리_${ko}`);
+    // 열람
+    const p2 = await browser.newPage(), asked: string[] = [];
+    p2.on("request", (r) => { try { if (r.url() === API) asked.push(r.postDataJSON()?.action); } catch { /* JSON 아닌 요청 */ } });
+    await open(p2, VW, "/#/weiz/record");
+    await expect(p2.locator(".content table.t tbody tr").filter({ hasText: S[k].name })).toBeVisible();
+    await expect(p2.locator(".content"), "목록").not.toContainText("점수 근거");
+    await p2.goto(home);
+    await expect(p2.getByLabel("진단 기록").locator("tbody tr")).toHaveCount(1);
+    await expect(p2.locator(".content"), "학생 화면").not.toContainText("점수 근거");
+    await expect(p2.getByLabel("진단 기록"), "볼 수 없는 까닭을 여는 말로 두지 않음").not.toContainText("관리자용");
+    await shot(p2, `열람_${ko}_학생화면`);
+    if (sci) await expect(link(p2)).toHaveCount(0);
+    else {
+      await expect(link(p2)).toHaveText("결과표 보기");
+      await link(p2).click();
+      await expect(p2.getByRole("dialog").getByRole("tab")).toHaveText(["학부모용", "선생님용"]);
+      if (k === "no") await expect(p2.getByRole("dialog").getByLabel("성적 누락 안내")).toContainText("2-1");
+      await p2.getByRole("dialog").getByRole("tab", { name: "선생님용" }).click();
+      await expect(p2.getByRole("dialog").locator(".dg-warn")).toContainText("선생님용 보기");
+      await shot(p2, `열람_${ko}_결과표창`);
+    }
+    // 주소로 직접: 점수 근거(화면 · 큰 창)는 안내만, 관리자용(화면 · 큰 창)은 선생님용으로
+    for (const to of [`${home}/basis/${did}`, `${home}?v=b.${sid}.${did}`]) {
+      await p2.goto(to);
+      await expect(p2.getByText("점수 근거는 입시 관리 권한이 있어야 볼 수 있습니다", { exact: false }).last()).toBeVisible();
+      await expect(p2.locator(".bs-card")).toHaveCount(0);
+    }
+    await shot(p2, `열람_${ko}_주소로점수근거`);
+    if (!sci) for (const p of [page, p2]) {
+      await p.goto(`${home}/report/${did}/admin`);
+      await expect(p).toHaveURL(new RegExp(`/report/${did}/teacher$`));
+      await expect(p.locator(".dg-warn")).toContainText("선생님용 보기");
+      await expect(p.getByRole("tab", { name: "관리자용" })).toHaveCount(0);
+      await expect(p.getByRole("button", { name: "조언 다시 만들기" }), "조언 다시 만들기는 관리만").toHaveCount(p === page ? 1 : 0);
+      await p.goto(`${home}?v=r.${sid}.${did}.admin`);
+      await expect(p.getByRole("dialog", { name: "진단 결과표" }).locator(".dg-warn")).toContainText("선생님용 보기");
+    }
+    expect(asked.includes("admSciBasis"), "권한이 없는 화면은 점수 근거를 청하지 않음").toBe(false);
+    await p2.close();
+  });
+}

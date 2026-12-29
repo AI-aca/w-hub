@@ -97,7 +97,7 @@ Deno.test({ name: "역할별로 보내는 것: 관리 = 점수/배점·설명·�
 // 항목 116 고칠 것 2: 새 진단·옮겨 온 옛 생기부분석 결과(engine 'record')도 같은 '점수 근거' 모양(recordBasis). AI 는 부르지 않는다.
 /** 원본 카드에 없는 칸(탐색 범위)을 뺀 카드 — 나머지는 원본과 글자까지 같아야 함 */
 // deno-lint-ignore no-explicit-any
-const bare = (cards: any[]) => cards.map(({ range: _r, ...c }) => c);
+const bare = (cards: any[]) => cards.map(({ range: _r, remaining: _l, ...c }) => c);
 Deno.test({ name: "새 진단 점수 근거: 저장된 항목 점수로 30카드(다시 계산과 같음) · 점수가 없거나 모자라면 근거로 다시 계산 · 이상한 근거여도 던지지 않음", ...opts, fn: () => {
   const r = rng(116);
   for (let i = 0; i < CASES; i++) {
@@ -148,6 +148,12 @@ Deno.test({ name: "새 진단 점수 근거: 역할 거르기(관리 = 점수·�
   ok(a.report.includes("3학년 1학기까지 반영한 내신") && !a.report.includes("남은 학기 전 과목"), "3-1까지: 끝난 생기부 문장");
   const b = C.recordBasis(d, { ...W.scoreByStage(d, "B"), gate: W.gateByStage(d, "B") }, adv, "B", 250, true);
   ok(b.report.includes("남은 학기"), "2-1까지: 저장된 관문 문장 그대로");
+  // 없앤 관리자용 결과표에만 있던 것(원장님 12-29): 남은 학기에 더 얻을 수 있는 점수 · 사례 부족 분류 — 관리만
+  const sb = { ...W.scoreByStage(d, "B"), gate: W.gateByStage(d, "B") }, short = { ...adv, exampleShortage: [{ label: "가상 분류", have: 1, need: 3 }] };
+  const bs = C.recordBasis(d, sb, short, "B", 250, true), bt = C.recordBasis(d, sb, short, "B", 250, false), left = (c: object) => (c as { remaining?: number }).remaining ?? 0;
+  deepStrictEqual(bs.cards.map(left), sb.items.map((i) => Math.max(0, i.remaining)), "남은 점수 = 저장 값");
+  ok(bs.cards.some((c) => left(c) > 0) && !a.cards.some((c) => left(c) > 0), "3-1까지는 남은 점수 없음");
+  deepStrictEqual([bs.shortage, bt.shortage, bt.cards.some((c) => left(c) > 0)], [["가상 분류 1/3건"], [], false]);
   deepStrictEqual(a.missing.length, 1, "조언이 있으면 강점·약점 글 한 줄만");
   deepStrictEqual(a.missing[0], "영역별 강점·약점 글이 없어 조언 요약으로 대신합니다.", "화면 글에 옛 사이트 이름 없음(둘러보기 7)");
   ok(a.missing.every((m: string) => !m.includes("옛")), "알림 줄에 '옛' 없음");

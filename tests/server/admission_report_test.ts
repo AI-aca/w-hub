@@ -2,7 +2,7 @@
 //   ① 거르기 함수 exList·xClean 은 원본과 결과가 같다(무작위 글자, '+N점'·'항목 N번'·날짜·학교 이름 섞음).
 //   ② 무작위 가상 진단(6-2 무작위 근거 → 채점·관문 → 조언 합치기, AI 문장에 '(최대 +3점)'·'(연결 항목 4·5번)' 등을 섞음)마다 세 보기에서:
 //      W-HUB 가 보내는 글자(요약·조언·오른쪽 표시·사례 칩·할 일·점검·관문 요약·30항목 %)가 원본 HTML 에 그대로 있고, 상자 수(조언·할 일·칸)가 같다.
-//   ③ 보기 규칙(P-1·D-12): 학부모용에는 30항목 값이 없고, 선생님용 30항목에는 점수·배점 숫자가 없고, 사례 부족 분류는 관리자용만.
+//   ③ 보기 규칙(P-1·D-12): 학부모용에는 30항목 값이 없고, 선생님용 30항목에는 점수·배점 숫자가 없고, 사례 부족 분류 줄은 없다(관리자용을 없앰 — [점수 근거]로 옮김, admission_scibasis_test).
 //   화면 전체 글자 대조는 화면 시험(tests/e2e/admission_report.spec.ts)이 한다. 자료는 모두 지어낸 가상 자료.
 import { deepStrictEqual, ok } from "node:assert";
 import * as O0 from "./wadmission/report_original.js";
@@ -63,7 +63,7 @@ function makeDiag(r: () => number) {
 const esc = (s: string) => O.esc(s);
 const count = (h: string, cls: string) => h.split(`class="${cls}`).length - 1;
 
-Deno.test(`진단지 값이 원본 화면 HTML 과 맞는다(가상 진단 ${CASES}건 × 세 보기)`, async () => {
+Deno.test(`진단지 값이 원본 화면 HTML 과 맞는다(가상 진단 ${CASES}건 × 두 보기)`, async () => {
   const r = rng(20261207);
   let n = 0;
   for (let c = 0; c < CASES; c++) {
@@ -81,8 +81,7 @@ Deno.test(`진단지 값이 원본 화면 HTML 과 맞는다(가상 진단 ${CAS
           has(x.advice, "조언"); if (x.right) has(x.right, "오른쪽", '<span class="w">', "</span>"); for (const e of x.examples) has(e, "사례 칩", "<span>", "</span>");
           has((x.no != null ? x.no + ". " : "") + x.title, "조언 제목", "<b>", "</b>");
         }
-        if (mode === "admin") for (const s of rep.advice.shortage) has(s, "사례 부족");
-        else ok(!h.includes("사례 부족 분류"), "사례 부족은 관리자용만");
+        ok(!("shortage" in rep.advice), "사례 부족 분류는 결과표 값에 없음");
       } else ok(h.includes("조언을 만들지 못했습니다."));
       const rm = rep.roadmap;
       if (rm.kind === "new") {
@@ -101,21 +100,19 @@ Deno.test(`진단지 값이 원본 화면 HTML 과 맞는다(가상 진단 ${CAS
       else {
         eq(count(h, "cell "), rep.items!.length, "30항목 칸 수");
         for (const i of rep.items!) {
-          if (mode === "teacher") {
-            eq(["current" in i, "max" in i], [false, false], "선생님용에는 점수·배점 숫자를 보내지 않음(P-1)");
-            if (i.pct != null) has(i.pct.toFixed(1), "칸 %", `data-no="${i.no}"><div class="ct">${i.no}. ${esc(i.title)}</div><div class="cv"><b>`, "</b><span>%</span>");
-            else has(i.status === "penalized" ? "감점 발생" : "감점 없음", "칸 감점형", `data-no="${i.no}"><div class="ct">${i.no}. ${esc(i.title)}</div><div class="cv"><b style="font-size:16px">`, "</b>");
-          } else has(String(i.current), "칸 점수", `data-no="${i.no}"><div class="ct">${i.no}. ${esc(i.title)}</div><div class="cv"><b>`, `</b><span>${i.no === 30 ? "점 (감점)" : "/ " + i.max + "점"}</span>`);
+          eq(["current" in i, "max" in i], [false, false], "선생님용에는 점수·배점 숫자를 보내지 않음(P-1)");
+          if (i.pct != null) has(i.pct.toFixed(1), "칸 %", `data-no="${i.no}"><div class="ct">${i.no}. ${esc(i.title)}</div><div class="cv"><b>`, "</b><span>%</span>");
+          else has(i.status === "penalized" ? "감점 발생" : "감점 없음", "칸 감점형", `data-no="${i.no}"><div class="ct">${i.no}. ${esc(i.title)}</div><div class="cv"><b style="font-size:16px">`, "</b>");
           ok(h.includes(`data-no="${i.no}"`) && (i.xp === h.includes(`xp" data-no="${i.no}"`)), "합격자 근거 창 연결 항목");
         }
       }
       n++;
     }
   }
-  ok(n === CASES * 3);
+  ok(n === CASES * 2);
 });
 
 Deno.test("AI 문장 거르기(pub): 보기마다 원본 규칙", () => {
   const t = "가상 활동 (최대 +3점) 하기 (연결 항목 4·5번)";
-  eq(MODES.map((m: Mode) => pub(t, m)), ["가상 활동 하기", "가상 활동 하기 (연결 항목 4·5번)", t]);
+  eq(([...MODES, "admin"] as const).map((m) => pub(t, m)), ["가상 활동 하기", "가상 활동 하기 (연결 항목 4·5번)", t]);
 });

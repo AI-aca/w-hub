@@ -233,13 +233,17 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   if (summary) parts.push(`**${whole ? "조언 요약" : "총평"}**\n\n${summary}`);
   const warns = adv && Array.isArray(adv.penaltyWarnings) ? (adv.penaltyWarnings as unknown[]).map((w) => pub(w, mode).trim()).filter(Boolean) : [];
   if (warns.length) parts.push(`**감점 주의**\n\n${warns.map((w) => `- ${w}`).join("\n")}`);
+  // 없앤 관리자용 진단지에만 있던 것(원장님 12-29): 항목마다 남은 학기에 더 얻을 수 있는 점수 · 사례 부족 분류
+  const left = new Map((Array.isArray(o(scores0 ?? {}).items) ? o(scores0).items as unknown[] : []).map((x) => [Number(o(x).no), Number(o(x).remaining) || 0]));
+  const shortage = adv && admin && Array.isArray(adv.exampleShortage) ? (adv.exampleShortage as unknown[]).map((x) => `${o(x).label ?? ""} ${Number(o(x).have) || 0}/${Number(o(x).need) || 0}건`) : [];
   return {
+    shortage,
     report: parts.join("\n\n---\n\n"),
     // 옛 과학고 화면에 있었으나 새 진단 결과로 채울 수 없는 칸 — 한 줄(무엇이 없는지 + 어디서 하는지, 항목 170 · 총괄 msg_72c7e6cd6bf7).
     // 화면 글: 선생님이 모르는 옛 사이트 이름을 쓰지 않음(둘러보기 7)
     missing: [...(whole ? [] : [summary ? "영역별 강점·약점 글이 없어 조언 요약으로 대신합니다."
       : "영역별 강점·약점 글과 조언이 없습니다. [생기부 진단] 탭에서 조언을 만들면 나옵니다."]), ...(lost ? [`적힌 학기를 알 수 없는 기록 ${lost}건은 빼지 않고 점수에 넣었습니다.`] : [])],
     recomputed,
-    cards: cardsFor(cards, admin),
+    cards: cardsFor(cards, admin).map((c, i) => (admin && st !== "ALL" && (left.get(i + 1) ?? 0) > 0 ? { ...c, remaining: left.get(i + 1)! } : c)),
   };
 }

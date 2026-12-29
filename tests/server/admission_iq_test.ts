@@ -115,7 +115,7 @@ Deno.test({ name: "권한: 열람은 보기만 · 만들기·초기화는 관리
   const sedRows = (ok200(await W(T.sed, "admIqList")).rows as J[]).map((r) => r.track_id);
   eq([sedRows.includes(K.A), sedRows.includes(K.B)], [true, false], "소라만 맡으면 다래 학생은 목록에 없음");
   for (const a of ["admIqGet", "admIqAiJob"]) eq((await W(T.sed, a, { track_id: K.B, job_id: "x" })).status, 404, `다른 센터 ${a}`);
-  eq((await W(T.sed, "admSciBasis", { student_id: S.B })).status, 404, "다른 센터 채점 근거");
+  eq((await W(T.sed, "admSciBasis", { student_id: S.B })).status, 403, "입력 권한은 채점 근거를 못 봄");
   // 작업공간 B(7-A-2 부터 입시 열림): 작업공간 A 등록 줄은 없음(404) · 과학고 채점 근거는 B 에 없는 기능(404) · 목록은 B 것만
   for (const a of ["admIqGet", "admSciBasis"]) eq((await W(T.owner, a, { track_id: K.A, student_id: S.A }, "yonsei")).status, 404, `작업공간 B ${a}`);
   eq((ok200(await W(T.owner, "admIqList", {}, "yonsei")).rows as J[]).some((r) => r.track_id === K.A), false, "작업공간 B 목록에 A 학생 없음");
@@ -414,14 +414,13 @@ Deno.test({ name: "끝낸·보관 학생: 만들기·초기화·학생 답 저�
   } finally { await sql`update people.student_tracks set status = 'active' where id = ${K.A}`; }
 }});
 
-Deno.test({ name: "채점 근거(P-3): 옛 과학고 결과를 원본 화면처럼 · 관리 = 점수·설명·소계 · 그 밖 = 근거 문장만 · 보고서 다듬기 · 없으면 빈 화면", ...opts, fn: async () => {
-  const a = ok200(await W(T.ad, "admSciBasis", { student_id: S.A })), v = ok200(await W(T.vw, "admSciBasis", { student_id: S.A }));
-  eq([a.admin, v.admin, a.list.length, a.basis.total, a.basis.missing_terms, a.basis.cards.length], [true, false, 1, 301, true, 30]);
+Deno.test({ name: "채점 근거(P-3): 옛 과학고 결과를 원본 화면처럼 · 관리 = 점수·설명·소계 · 그 밖 = 서버가 거절 · 보고서 다듬기 · 없으면 빈 화면", ...opts, fn: async () => {
+  const a = ok200(await W(T.ad, "admSciBasis", { student_id: S.A }));
+  for (const t of [T.vw, T.ed]) { const v = await W(t, "admSciBasis", { student_id: S.A }); eq([v.status, v.json.basis, v.json.list], [403, undefined, undefined], "관리 권한이 없으면 아무 값도 주지 않음"); }
+  eq([a.list.length, a.basis.total, a.basis.missing_terms, a.basis.cards.length], [1, 301, true, 30]);
   eq(a.basis.cards[0].score, 25, "점수는 근거 JSON 에 계산을 다시 돌려 만듦(B 한 번 = -15)");
   ok(a.basis.cards[9].quote.some((q: string) => /소계 \d+점/.test(q)));
-  eq(Object.keys(v.basis.cards[0]).sort(), ["quote", "range", "title"], "열람은 점수·배점·설명을 받지 않음(탐색 범위 글은 누구나)");
-  ok(!v.basis.cards.some((c: J) => !c.range || /점|배점/.test(c.range)), "탐색 범위 글에 점수·배점 없음");
-  ok(!v.basis.cards[9].quote.some((q: string) => /소계/.test(q)));
+  ok(!a.basis.cards.some((c: J) => !c.range || /점|배점/.test(c.range)), "탐색 범위 글에 점수·배점 없음");
   ok(!/SYSTEM_DATA|가상 관리자 전용|999/.test(a.basis.report) && /\*\*학업역량 \(210점 만점\)\*\*: \d+ 점/.test(a.basis.report));
   eq(ok200(await W(T.ad, "admSciBasis", { student_id: S.B })).basis, null, "옛 결과가 없는 학생");
   eq((await W(T.ad, "admSciBasis", { student_id: S.A, diagnosis_id: 999999999 })).status, 404);
