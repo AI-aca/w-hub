@@ -13,6 +13,7 @@ import { fail, numIn, numOpt } from "../../lib/util.ts";
 import { naesinAdminScope, naesinCenter, naesinCenters, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { homepageReady } from "../../lib/homepage_push.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
+import { type NaesinCount, naesinCount } from "../../lib/naesin_blank.ts";
 import { naesinYears } from "./exams.ts";
 
 const BOTH = ["scores_naesin", "analysis"];
@@ -24,6 +25,7 @@ export default [
     //     marks.scores = [{ semester, period, school_id, grade_at, rows, scored }] — 내신 시험(센터·학년도·학기·시험·과목)의 삭제 안 된 줄을 학교·학년별로 센 것(scored = 점수가 있고 상태가 정상인 줄, naesin_calc isValid 와 같음).
     //     marks.papers = [{ id, semester, period, school_id, grade, n, has_comment }] — 문항 분석 시험(학교·학년별 하나). n = 문항 수.
     //     어느 쪽이든 그 영역을 볼 수 없으면 null.
+    //   blank_year(성적 영역만, 빼도 됨) · blank_center(빼면 볼 수 있는 센터 모두): 점수 빈 줄이 있는 시험 목록 blank(홈 내신 판과 같은 셈 — lib/naesin_blank.ts).
     name: "naesinPick", who: { area: BOTH, need: "viewer" },
     run: async ({ tx, ws, me, body: b }) => {
       const area = b.area == null || b.area === "" ? "scores_naesin" : String(b.area);
@@ -39,8 +41,12 @@ export default [
                                 from exam_analysis.subjects where center_id = any(${ids}) order by center_id, sort, name`;
       const schools = await tx`select id::int as id, center_id::int as center_id, name, level, sort, active
                                from org.schools where workspace_id = ${ws} and center_id = any(${ids}) and level in ('중', '고') order by center_id, level, sort, name`;
-      const out = { ok: true, centers, subjects, schools, years: await naesinYears(tx, ws, ids), push_ready: homepageReady(), marks: null as null | { scores: unknown; papers: unknown } };
+      const out = { ok: true, centers, subjects, schools, years: await naesinYears(tx, ws, ids), push_ready: homepageReady(), marks: null as null | { scores: unknown; papers: unknown }, blank: undefined as NaesinCount | undefined };
       const none = (v: unknown) => v == null || v === "";
+      if (!none(b.blank_year) && area === "scores_naesin" && (await naesinReady(tx))) {
+        const at = numOpt(b.blank_center, "센터 번호");
+        out.blank = await naesinCount(tx, ws, at ? [await naesinCenter(tx, ws, acc!, at)] : ids, yearIn(b.blank_year));
+      }
       if (none(b.center_id) || none(b.school_year) || none(b.subject)) return out;
       numIn(b.center_id, "센터 번호"); numIn(b.school_year, "학년도"); // 번호 칸(검수 낮음-3) — 범위 검사는 아래 naesinCenter·yearIn
       const cid = await naesinCenter(tx, ws, acc!, b.center_id), year = yearIn(b.school_year), subj = await subjectIn(tx, cid, b.subject);
