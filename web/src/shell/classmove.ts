@@ -15,11 +15,21 @@ interface Period { id: number; start: string; end: string | null; note: string }
 interface List {
   course: string; ver: number; class_id: number | null; status: string;
   classes: { id: number; name: string; active: boolean }[]; moves: Move[]; fixes: [number, number][]; periods: Period[];
+  /** 담당 선생님의 맡은 반 — null 이면 묻지 않음 */ own?: number[] | null;
 }
 interface Conflict { conflict?: boolean }
 
 const KINDS = ["승급", "하락", "기타"] as const;
 const PAUSE = new Set(["휴회", "복귀"]);
+
+/** 맡지 않은 반이면 '나반은 선생님이 맡은 반이 아닙니다.', 아니면 빈 글 */
+export const notMine = (own: number[] | null | undefined, id: number | null, name: string): string =>
+  own && id != null && !own.includes(id) ? `${josa(name, "은")} 선생님이 맡은 반이 아닙니다.` : "";
+/** 맡지 않은 반에 학생을 넣기 전에 한 번 알린다(원장님 결정 12-29: 막지 않고 알림). 맡은 반 · 가리지 않는 계정이면 바로 true */
+export function classOk(own: number[] | null | undefined, id: number, name: string, kid: string): true | Promise<boolean> {
+  const w = notMine(own, id, name);
+  return w ? ask("맡지 않은 반입니다", `${w} ${kid} 학생을 ${name}에 넣을까요?`, "넣기") : true;
+}
 
 /** 창을 연다. to = 옮길 반을 미리 고름(반편성 표의 반 고르기). onDone = 저장한 뒤 바깥 화면 다시 읽기 */
 export function openMoveDialog(o: { course_id: number; student_id: string; name: string; to?: number | null; tab?: "move" | "pause"; onDone: () => void }): void {
@@ -85,7 +95,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     </div>
     ${fx ? html`<p class="note" style="margin:10px 0 0">바로 앞 반 이동(${fx.on_date} ${cname(fx.from_class)} → ${cname(fx.to_class)})이 잘못이었으면
       <button class="lnk" ?disabled=${busy} @click=${async () => {
-        if (await ask("반 이동 바로잡기", `${fx.on_date} ${cname(fx.from_class)} → ${cname(fx.to_class)} 이동을 없던 것으로 하고 ${josa(cname(fx.from_class), "으로")} 되돌릴까요? 두 줄 모두 셈에서 빠지고 기록에는 남습니다.`, "바로잡기")) {
+        if (await ask("반 이동 바로잡기", `${notMine(l.own, fx.from_class, cname(fx.from_class))} ${fx.on_date} ${cname(fx.from_class)} → ${cname(fx.to_class)} 이동을 없던 것으로 하고 ${josa(cname(fx.from_class), "으로")} 되돌릴까요? 두 줄 모두 셈에서 빠지고 기록에는 남습니다.`.trim(), "바로잡기")) {
           await send("classMove", { kind: "바로잡음", on_date: today() }, "바로잡았습니다.");
         }
       }}>바로잡기</button></p>` : nothing}`;
@@ -96,6 +106,8 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     if (!mv.date) return void toast("옮긴 날을 넣으세요.", "bad");
     if (L.class_id != null && !mv.kind) return void toast("까닭(승급 · 하락 · 기타)을 고르세요.", "bad");
     if (LG.stop("move")) return;
+    // 맡지 않은 반이면 먼저 묻는다(취소하면 창은 쓴 채로 남음). 다른 선생님 반의 학생은 어차피 서버가 막으므로 묻지 않는다
+    if (!notMine(L.own, L.class_id, "") && !(await classOk(L.own, Number(mv.to), cname(Number(mv.to)), o.name))) return;
     if (await send("classMove", { to_class: Number(mv.to), on_date: mv.date, kind: mv.kind || "기타", note: mv.note.trim() }, `${josa(cname(Number(mv.to)), "으로")} 옮겼습니다.`)) close();
   };
 
