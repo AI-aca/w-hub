@@ -1160,7 +1160,7 @@ Deno.test({ name: "맡은 반 확인은 요청 모양과 상관없이: from · f
   ok200(await W("t1", "currSave", await curr(I.alg, I.A)));
   ok200(await W("t1", "rosterSave", await line(I.가상가, { note: "가상 맡은 반" })));
   // 관리 · 원장 · 강사 연결 없는 편집은 어느 반이든 전처럼
-  for (const u of ["adm", "owner", "ed"]) for (const [a, b] of no) ok200(await W(u, a, await b()));
+  await asReport(sql, I.term, [2], async () => { for (const u of ["adm", "owner", "ed"]) for (const [a, b] of no) ok200(await W(u, a, await b())); });
 }});
 
 Deno.test({ name: "맡지 않은 반에 넣기 · 옮기기(담당 강사, 원장님 결정 12-29): 칸 · 줄 · 옮기기 창 모두 됨 · 누가 했는지 남음 · 자기가 한 것은 되돌리기 · 바로잡기 됨 · 다른 반 학생 데려오기와 새 학기 반 나누기는 전처럼 막힘", ...opts, fn: async () => {
