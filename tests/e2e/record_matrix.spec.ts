@@ -192,18 +192,18 @@ test("빠진 학기(진단 뒤): 3-1 성적이 없는 3-1까지 진단 → 이�
   await shot(page, "빠진학기_점수근거");
 });
 
-test("성적이 한 과목도 없는 진단: 결과 요약 · 결과표 두 가지 · 점수 근거 · 목록(칸 · 빠른 거름) · 학생 화면이 '성적 없음' — '현재 통과 · 전 과목 A' 아님", async ({ page }) => {
+test("성적이 한 과목도 없는 진단: 결과 요약 · 결과표 두 가지 · 점수 근거 · 목록(칸 · 빠른 거름) · 학생 화면이 '성적 없음' — '지금 가능 · 전 과목 A' 아님", async ({ page }) => {
   test.setTimeout(240_000);
   const x = KIDS[3], sid = S.sid[x.k], none = { ...(JSON.parse(JSON.stringify(HAND)) as J), mathGrades: [], sciGrades: [], allGrades: [] };
   const s = { ...scoreByStage(none, "C", DEFAULT_SCORING), gate: gateByStage(none, "C") };
   expect([s.gate.status, s.gate.counted], "셈과 저장 값은 원본 그대로").toEqual(["pass", 0]);
   sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, extracted_json, model, created_by, created_by_role)
        select '${sid}', max(id), 'C', ${s.currentTotal}, 'pass', ${js(s)}, ${js(none)}, 'test-model', '${OW}', 'owner' from admission.record_files where student_id = '${sid}'`);
-  const no = /현재 통과|전 과목 A\)|안정적/;
+  const no = /지금 가능|전 과목 A\)|안정적/;
   await openAs(page, OW, rec(sid), SLOW);
   await expect(hist(page).first(), "진단 이력").toContainText("성적 없음", { timeout: SLOW });
   const sum = page.locator("[aria-label='결과 요약']");
-  await expect(sum).toContainText("내신 관문을 판단하지 않았습니다");
+  await expect(sum).toContainText("내신으로 지원할 수 있는지 판단하지 않았습니다");
   await expect(sum).toContainText("반영 과목 0개");
   await expect(sum).not.toContainText(no);
   await shot(page, "성적없음_요약");
@@ -216,7 +216,7 @@ test("성적이 한 과목도 없는 진단: 결과 요약 · 결과표 두 가�
     if (m === "학부모용") await shot(page, "성적없음_결과표");
   }
   await rep.getByRole("tab", { name: "점수 근거" }).click();
-  await expect(page.getByRole("dialog", { name: "점수 근거" })).toContainText("내신 관문을 판단하지 않았습니다", { timeout: SLOW });
+  await expect(page.getByRole("dialog", { name: "점수 근거" })).toContainText("내신으로 지원할 수 있는지 판단하지 않았습니다", { timeout: SLOW });
   await page.goto("/#/weiz/record");
   const row = page.locator(".content tbody tr").filter({ hasText: x.name });
   await expect(row).toContainText("성적 없음", { timeout: SLOW });

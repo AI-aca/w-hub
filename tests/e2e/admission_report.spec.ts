@@ -66,7 +66,11 @@ const PAGE_TEXT = (roots: Element[]) => roots.map((root) => {
   return out;
 });
 /** 일부러 다름(화면 이름 통일 12-25): 종이 제목 · 쪽 꼬리 · 사례 부족 줄의 "뽑으면" · 총평 제목(항목 172: 종합 의견 → 총평) 네 글만 새 이름 — 나머지는 원본과 글자까지 같아야 함 */
-const newNames = (pages: string[][]) => pages.map((p) => p.map((t) => t === "생활기록부 진단 리포트" ? "생기부 진단 결과표" : t === "생활기록부 진단 · 가상가" ? "생기부 진단 · 가상가" : /^[④⑤] 종합 의견$/.test(t) ? t.replace("종합 의견", "총평") : t.replace("합격 사례를 더 추출하면", "합격 사례를 더 뽑으면")));
+/** 원장님이 사진으로 고르신 결과표 말(12-29) — 원본 글 → 새 글. 새 글이 빈 것은 그 조각이 없어짐 */
+const PICKED: [string, string][] = [["① 내신(성취도) 관문", "① 내신으로 지원할 수 있나"], ["② 생기부 총점", "② 생기부 점수"], ["내신 관문 통과 후 평가", ""], ["내신 기준에서 위기 단계입니다.", "지금 내신으로는 지원이 어렵습니다."],
+  ["주의 (B 2개)", "아슬아슬 (B 2개)"], ["현재 통과", "지금 가능"], ["남은 학기 최대 도달", "남은 학기를 다 채우면"], ["최대 도달 시 지원 구간", "다 채웠을 때 지원 구간"]];
+const picked = (t: string) => PICKED.reduce((x, [a, b]) => x.replace(a, b), t === "위기" ? "어려움" : t).trim();
+const newNames = (pages: string[][]) => pages.map((p) => p.map(picked).filter(Boolean).map((t) => t === "생활기록부 진단 리포트" ? "생기부 진단 결과표" : t === "생활기록부 진단 · 가상가" ? "생기부 진단 · 가상가" : /^[④⑤] 종합 의견$/.test(t) ? t.replace("종합 의견", "총평") : t.replace("합격 사례를 더 추출하면", "합격 사례를 더 뽑으면")));
 /** W-HUB 화면 쪽 글자 vs 원본 HTML 쪽 글자 */
 async function compare(page: Page, d: J, mode: string) {
   const html: string = await O.viewResultHtml({ student_id: "x", stage: d.stage, scores_json: d.scores, advice_json: d.advice }, { name: "가상가", school: "가상중학교", center_name: "송도" }, mode);
@@ -140,7 +144,7 @@ for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teach
     const c = await compare(page, S.d1, mode);
     expect(c.w.length, "쪽 수").toBe(c.o.length);
     for (let i = 0; i < c.o.length; i++) expect(c.w[i], `${mode} ${i + 1}쪽 글자`).toEqual(newNames(c.o)[i]);
-    expect(c.wBan, "위 띠·인쇄 안내(원본의 '교사용'은 원장님 결정으로 '선생님용' — 일부러 다름)").toEqual((c.oBan as string[]).map((t) => t.replaceAll("교사용", "선생님용")));
+    expect(c.wBan, "위 띠·인쇄 안내(원본의 '교사용'은 원장님 결정으로 '선생님용', 관리자용은 없앰 — 일부러 다름)").toEqual((c.oBan as string[]).map((t) => t.replaceAll("교사용·관리자용", "선생님용").replaceAll("교사용", "선생님용")));
     // 글자만 같고 자리가 틀린 것(예: 공용 class 와 겹쳐 제목이 화면 위에 붙음)을 잡는다: 제목·상자가 모두 자기 쪽 안에 보임
     const out = await page.evaluate(() => [...document.querySelectorAll(".dg .dg-page :is(.dg-sec,.dg-gate,.dg-hero,.dg-sub,.dg-adv,.dg-ac)")].filter((e) => {
       const r = e.getBoundingClientRect(), p = e.closest(".dg-page")!.getBoundingClientRect(), st = getComputedStyle(e);
@@ -167,7 +171,7 @@ test("교사(열람): 관리자용 탭 없음·옛 주소는 선생님용으로�
   await expect(page.getByRole("tab", { name: "학부모용" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "관리자용" })).toHaveCount(0);
   await page.goto(rep(S.id1, "admin"));
-  await expect(page).toHaveURL(new RegExp(`/report/${S.id1}/teacher$`));
+  await expect(page).toHaveURL(new RegExp(`/report/${S.id1}/teacher(\\?|$)`));
   await expect(page.locator(".dg-warn")).toContainText("선생님용 보기");
   // 인쇄 모양: 선생님용은 진단 결과표 대신 안내 한 줄
   await page.goto(rep(S.id1, "teacher"));

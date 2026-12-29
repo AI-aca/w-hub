@@ -10,7 +10,7 @@ import { dtcell, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { canBasis, D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, label, loadDiag, loadStudent, noTermText, openStudent, sch, TERM_UP } from "./state";
+import { canBasis, seesBasis, D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, label, loadDiag, loadStudent, noTermText, openStudent, sch, TERM_UP } from "./state";
 import { workCtl, workSave } from "./work";
 import { jobCard, openUploadDialog, ownFile, startDiag, watchJob } from "./upload";
 import { summaryCard } from "./summary";
@@ -127,20 +127,20 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
 }
 
 /** 진단 결과표 열기 단추(학부모용·선생님용) + 관리 권한은 [점수 근거](30개 항목 카드 — 새 진단·옮겨 온 결과도, 항목 116 고칠 것 2).
- *  옛 과학고 채점 결과는 진단 결과표 대신 [점수 근거]만(6-10, 52번 P-3) */
+ *  옛 과학고 채점 결과는 진단 결과표 대신 [점수 근거]만(6-10, 52번 P-3) — 관리가 아니어도 열고, 점수 · 배점만 빠진다(원장님 12-29) */
 export function reportLinks(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
   // 화면을 옮기지 않고 큰 겹침으로 연다(입시 목록과 같은 bigView — stubig.ts). 새 탭으로 열면 같은 겹침이 뜬 학생 화면
-  const basis = !canBasis(app) ? nothing : html`<a class="btn sm" href=${bigHref(app, "b", sid, a.id)} @click=${openBig}>점수 근거</a>`;
-  if (a.engine === "sci") return basis === nothing ? html`<span class="note">옮겨 온 채점은 결과표가 없습니다</span>` : html`${basis}`;
+  const basis = !seesBasis(app, a.engine) ? nothing : html`<a class="btn sm" href=${bigHref(app, "b", sid, a.id)} @click=${openBig}>점수 근거</a>`;
+  if (a.engine === "sci") return html`${basis}`;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
   const go = (m: string, t: string) => html`<a class="btn sm" href=${bigHref(app, "r", sid, a.id, m)} @click=${openBig}>${t}</a>`;
   return html`<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${go("parent", "학부모용")}${go("teacher", "선생님용")}${basis}</span>`;
 }
 
 /** 진단 이력 '결과표' 칸: 글 링크 하나(목록과 같음 · 처음 보는 선생님이 점수 근거도 여기 있음을 알게 둘을 적음, 단추를 늘리지 않음 — 학부모용 · 선생님용 · 점수 근거는 결과표 창 맨 위 탭에서 고름).
- *  옛 과학고 채점 결과(sci)는 결과표가 없어 점수 근거 창으로. 점수 근거는 관리 권한만이라 그 밖은 결과표만(sci 는 열 것이 없음) */
+ *  옛 과학고 채점 결과(sci)는 결과표가 없어 점수 근거 창으로. 결과표가 있는 진단의 점수 근거는 관리 권한만이라 그 밖은 결과표만 */
 function reportLink(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
-  if (a.engine === "sci" && canBasis(app)) return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "b", sid, a.id)} @click=${openBig}>점수 근거 보기</a>`;
+  if (a.engine === "sci") return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "b", sid, a.id)} @click=${openBig}>점수 근거 보기</a>`;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
   return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "r", sid, a.id, "parent")} @click=${openBig}>결과표 보기</a>`;
 }
@@ -148,7 +148,7 @@ function reportLink(app: App, sid: string, a: { id: number; engine: string }): T
 function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
   const admin = can(app, "admission", "admin");
   return html`<div class="card" style="margin-bottom:12px" aria-label="진단 기록"><div class="ch"><h3>진단 기록</h3></div>
-    <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr><th>진단일</th><th>반영 학기</th><th>점수</th><th>확인</th><th>앞 진단과 점수 차</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
+    <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr><th>진단일</th><th>반영 학기</th><th>점수</th><th>확인</th><th>앞 진단과 점수 차</th><th>내신으로 지원</th><th>조언</th><th>진단한 사람</th><th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
     ${list.length ? list.map((a, i) => {
       const prev = list[i + 1];
       const dv = prev && a.total != null && prev.total != null ? Math.round((a.total - prev.total) * 10) / 10 : null;

@@ -3,14 +3,14 @@
 //   · renderScoreBasisCards 의 역할별 근거 문장 거르기(script.js L3836~L3842)를 W-HUB 로 옮긴 것.
 //   원본 줄은 tests/server/wadmission/sci_more_original.js 에 손대지 않고 떼어 두었고 tests/server/admission_scibasis_test.ts 가 무작위 자료로 비교한다(차이 0).
 //   점수는 저장된 숫자가 아니라 근거 JSON 에 계산을 다시 돌려 만든다(원본과 같음 — 6-2 계산 모듈 scoreByStage 단계 '전체' = calculateRecordScore).
-//   역할: 관리 권한 = 원본 '관리자'(점수/배점·설명·소계), 그 밖(열람·입력) = 원본 '교사'(근거 문장만). 거르기는 서버가 한다(원본은 화면이 숨김 — 52번 4-10).
+//   역할: 관리 권한 = 원본 '관리자'(점수/배점·탐색 범위·설명·소계), 그 밖(열람·입력) = 원본 '교사'(근거 문장만). 거르기는 서버가 한다(원본은 화면이 숨김 — 52번 4-10).
 import { AREA_MAX, GATE_BLANK_MSG, gateBlank, scoreByStage, type Stage, STAGES, toSciShape, withinStage } from "./admission_score.ts";
 import { unknownTerms } from "./admission_termtag.ts";
 import { type Mode, pub } from "./admission_pub.ts";
 import { cleanReport } from "./admission_reporttext.ts";
 
 /** 30항목의 탐색 범위 글(옛 과학고 원본 generateScoreCardsData 의 range, backend_logic.js 1179~1242줄 — 앞의 그림 글자만 뺌).
- *  원본은 화면에 보일 자리(script.js 3868줄, 관리자)까지 두고도 돌려줄 때 이 칸을 빠뜨려 보이지 않았다. 여기서는 모두에게 보인다(원장님 12-28) */
+ *  원본은 화면에 보일 자리(script.js 3868줄, 관리자)까지 두고도 돌려줄 때 이 칸을 빠뜨려 보이지 않았다. 여기서는 원본이 뜻한 대로 관리에게만 보인다(원장님 12-29 "옛 사이트처럼") */
 export const SCI_RANGE: readonly string[] = [
   "교과학습발달상황(성취도) 표 전체 (1, 2, 3학년 총 3개 학년)",
   "교과학습발달상황(성취도) 표 전체 (1, 2, 3학년 총 3개 학년)",
@@ -175,17 +175,20 @@ export function sciAreas(extracted: unknown): { areaCurrent: number[]; areaMax: 
   return cards.length === 30 && areaCurrent.every(Number.isFinite) ? { areaCurrent, areaMax: AREA_MAX.slice() } : null;
 }
 
-/** 화면에 보낼 점수 근거 한 건. 관리 = 점수/배점·설명·소계까지, 그 밖 = 제목과 근거 문장만(점수·배점·설명은 보내지 않음) */
+/** 화면에 보낼 점수 근거 한 건. 관리 = 점수/배점·탐색 범위·설명·소계까지, 그 밖 = 종합 평가 글과 카드의 제목 · 근거 문장만(원장님 12-29 "옛 사이트처럼").
+ *  그 밖의 종합 평가 글은 원본 식에 더해 깨진 관리자 구역도 지우고(strict) '(+3점)' 같은 항목 점수 글자를 뗀다(결과표의 영역별 총평과 같은 거르기) */
 export function sciBasis(extracted: unknown, report: string | null, total: number | null, admin: boolean) {
   const cards = sciScored(extracted);
   return {
-    report: sciReport(report, cards, total),
+    report: admin ? sciReport(report, cards, total) : pub(cleanReport(sciReport(report, cards, total), { strict: true }), "teacher"),
     cards: cardsFor(cards, admin),
   };
 }
-/** 보기에 맞춘 카드: 관리 = 점수/배점·설명·소계까지, 그 밖 = 제목·탐색 범위·근거 문장만 */
+/** 원본 거르기(sciQuote)에 남는 점수 글자: 0 보다 작은 소계 · -25점 아닌 감점 표시. 점수는 관리만 본다는 원칙대로 더 지운다(일부러 다름, 대조표 52) */
+const noPoint = (q: unknown): string => String(sciQuote(q, false)).replace(/소계\s*[-−]\s*\d+(\.\d+)?점/g, "").replace(/\(\s*[-−+＋]\s*\d+(\.\d+)?\s*점\s*\)/g, "").trim();
+/** 보기에 맞춘 카드: 관리 = 점수/배점·탐색 범위·설명·소계까지, 그 밖 = 제목·근거 문장만 */
 const cardsFor = (cards: SciCard[], admin: boolean) =>
-  cards.map((c, i) => (admin ? { ...c, range: SCI_RANGE[i] } : { title: c.title, range: SCI_RANGE[i], quote: c.quote.map((q) => sciQuote(q, false)) }));
+  cards.map((c, i) => (admin ? { ...c, range: SCI_RANGE[i] } : { title: c.title, quote: c.quote.map(noPoint) }));
 
 /** 3-1까지 진단에 붙이는 안내(옛 과학고 원본 backend_logic.js 650줄의 평가 기준 안내) */
 export const YEAR3_NOTE = "3학년의 창의적 체험활동 · 세부능력 및 특기사항 · 행동특성 및 종합의견은 원서를 내기 전에 모두 알 수 없어 반영하지 않은 점수입니다.";
@@ -240,7 +243,7 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   const parts = [lines.join("\n\n")];
   // 3학년 1학기까지(ALL)는 남은 학기가 없다 — 저장된 관문 문장('남은 학기 전 과목 A 유지')대신 끝난 생기부 문장(진단지 report.ts 와 같은 말)
   const gm = gateBlank(gate) ? GATE_BLANK_MSG : st === "ALL" && typeof gate.status === "string" && gate.status in FIN_GATE ? FIN_GATE[gate.status as keyof typeof FIN_GATE] : gate.message;
-  if (typeof gm === "string" && gm) parts.push(`**내신 관문**: ${pub(gm, mode)}`);
+  if (typeof gm === "string" && gm) parts.push(`**내신으로 지원할 수 있나**: ${pub(gm, mode)}`);
   const summary = adv ? pub(adv.summary, mode).trim() : "";
   const whole = pub(overall, mode).trim(), lost = unknownTerms(extracted, STAGES[st]);
   if (whole) parts.push(`**영역별 총평**\n\n${whole.replace(/\s*(\[종합 총평\])/, "\n\n$1")}`);

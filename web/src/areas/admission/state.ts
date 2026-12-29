@@ -17,11 +17,13 @@ export const STAGE_KO: Record<Stage, string> = { A: "중1 2학기까지", B: "�
 export const TERM_UP: Record<Stage, string> = { A: "중1 2학기까지", B: "중2 1학기까지", C: "중2 2학기까지", ALL: "중3 1학기까지" };
 /** 진단 결과표(종이 · 원본 글자 대조)만 쓰는 이름 — 학부모에게 나가는 글은 원장님이 정하신 뒤 바꾼다 */
 export const TERM_PAPER: Record<Stage, string> = { A: "1-2까지", B: "2-1까지", C: "2-2까지", ALL: "3-1까지" };
-export const GATE_KO: Record<Exclude<Gate, "">, string> = { pass: "통과", warn: "주의", fail: "위기", blank: "성적 없음" };
+export const GATE_KO: Record<Exclude<Gate, "">, string> = { pass: "지금 가능", warn: "아슬아슬", fail: "어려움", blank: "성적 없음" };
+/** 결과표 · 결과 요약 첫 상자의 큰 글(저장된 값 pass · warn · fail 은 그대로 — 보이는 글만, 원장님 12-29) */
+export const GATE_HEAD = { pass: "지금 가능", warn: "아슬아슬 (B 2개)", fail: "어려움", blank: "성적 없음" } as const;
 export const GATE_CLS: Record<Exclude<Gate, "">, string> = { pass: "chip ok", warn: "chip warn", fail: "chip bad", blank: "chip warn" };
 /** 반영할 성적이 한 과목도 없는 관문은 통과가 아니라 '성적 없음'(원본과 일부러 다름, 대조표 52 의 12-3). 서버 글과 같은 말 */
 export const gateOf = (g: { status: Exclude<Gate, "">; counted: number }): Exclude<Gate, ""> => (g.status === "pass" && !g.counted ? "blank" : g.status);
-export const GATE_BLANK = "반영할 과목 성취도를 찾지 못해 내신 관문을 판단하지 않았습니다. 생기부에 성적이 있는지 확인해 주세요.";
+export const GATE_BLANK = "반영할 과목 성취도를 찾지 못해 내신으로 지원할 수 있는지 판단하지 않았습니다. 생기부에 성적이 있는지 확인해 주세요.";
 
 export interface Last { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; owner_ask?: boolean }
 export interface Row {
@@ -58,8 +60,16 @@ export interface DiagRow { id: number; stage: Stage; total: number | null; gate:
   /** 고른 반영 학기인데 생기부에 수학·과학 성적이 없는 학기(그 학기는 만점으로 셈) */ no_terms?: string[] }
 /** 빠진 학기 이름: "2-1" = 둘 다 없음, "2-1 과학" = 한 과목만 없음(서버 missingTermsOf) */
 export const noTermList = (ts: string[]): string => ts.map((t) => (/[가-힣]/.test(t) ? t : `${t} 수학·과학`)).join(" · ");
-/** [점수 근거]를 볼 수 있는 계정인가: 입시 관리 권한만(원장님 12-29). 서버(admSciBasis)도 같은 권한을 본다 */
+/** 점수 · 배점까지 든 [점수 근거]를 볼 수 있는 계정인가: 입시 관리 권한만(원장님 12-29). 서버(admSciBasis)도 같은 권한을 본다 */
 export const canBasis = (app: App): boolean => can(app, "admission", "admin");
+/** 이 진단의 [점수 근거]를 열 수 있는가: 관리는 모두, 그 밖은 옮겨 온 채점(sci)만 — 점수 · 배점은 서버가 빼고 준다(원장님 12-29 "옛 사이트처럼") */
+export const seesBasis = (app: App, engine: string): boolean => canBasis(app) || engine === "sci";
+/** 주소로 온 점수 근거(id 0 = 가장 최근)를 열 수 있는가. 학생 자료를 아직 받지 못해 모르면 null */
+export function basisOk(app: App, sid: string, id: number): boolean | null {
+  if (canBasis(app)) return true;
+  const ds = D.data?.student.id === sid ? D.data.diagnoses : null;
+  return ds ? ds.some((d) => d.engine === "sci" && (!id || d.id === id)) : null;
+}
 
 /** 성적이 빠진 학기 알림 글(진단 이력 · 결과 요약 · 점수 근거가 같은 말) */
 export const noTermText = (ts: string[]): string => `${noTermList(ts)} 성적이 생기부에 없어 그 학기를 만점으로 본 점수입니다. 그 학기까지 적힌 생기부인지 확인하고, 아니면 반영 학기를 낮추거나 새 생기부를 올려 다시 진단하세요.`;
