@@ -38,7 +38,7 @@ const shot = async (page: Page, n: string) => {
 };
 const aside = (page: Page) => page.locator("aside");
 
-const CLASS = ["수업 현황", "시간표", "진도·계획", "학생·반편성", "보고·요청"];
+const CLASS = ["수업 현황", "시간표", "진도·계획", "학생·반편성", "특이사항·요청"];
 const WHO = [["보기", ROLES[2].email], ["관리", ROLES[0].email], ["원장", OWNER.email]] as const;
 const flip = (on: boolean) => sql(`update core.workspace_areas set ready = ${on} where workspace_id = '${S.wsA}' and area = 'class'`);
 /** 서버를 바로 불렀을 때(반편성 명부) */

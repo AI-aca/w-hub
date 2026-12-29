@@ -1115,7 +1115,7 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
   eq(keys(await home("nae")), ["naesin"], "내신만 = 내신 진행만");
 }});
 
-Deno.test({ name: "답하지 않은 보고·요청(총괄 판단 1): 답할 권한(원장 · 실전특강 관리)에만 · 수 = 보고·요청 화면의 확인 전 + 처리 전 · 줄은 그 글 · 확인 · 처리 완료면 줄어듦", ...opts, fn: async () => {
+Deno.test({ name: "답하지 않은 특이사항·요청(총괄 판단 1): 답할 권한(원장 · 실전특강 관리)에만 · 수 = 특이사항·요청 화면의 확인 전 + 처리 전 · 줄은 그 글 · 확인 · 처리 완료면 줄어듦", ...opts, fn: async () => {
   await login("cla@test.kr", "수업관리");
   ok200(await call({ action: "userSave", token: T.owner, email: "cla@test.kr", status: "approved", memberships: [m("class", "admin")] }));
   T.cla = await login("cla@test.kr", "수업관리");
@@ -1131,13 +1131,13 @@ Deno.test({ name: "답하지 않은 보고·요청(총괄 판단 1): 답할 권�
   const n0 = await list();
   for (const u of ["owner", "cla"]) {
     const t = todoOf(await home(u), "board");
-    eq(t.total, n0, `${u}: 홈 수 = 보고·요청 화면 확인 전 + 처리 전`);
+    eq(t.total, n0, `${u}: 홈 수 = 특이사항·요청 화면 확인 전 + 처리 전`);
     eq(t.view, undefined, `${u}: 할 일(보기만 아님)`);
     const it = (t.items as J[]).find((x) => x.go.params.id === r2);
     ok(it && it.text === "가상 요청 둘" && it.go.screen === "requests" && it.sub.includes("요청 · 답 기다림"), `${u}: 요청 줄 = 그 글 ${JSON.stringify(it)}`);
     const ii = (t.items as J[]).find((x) => x.go.params.id === i1);
     ok(ii && ii.go.screen === "incidents" && ii.text === "특이사항 · 기타 · 긴급", `${u}: 특이사항 줄 = 그 글 ${JSON.stringify(ii)}`);
-    ok(t.more.params.term_id && ["todo", "open"].includes(t.more.params.st), "모두 보기 = 그 학기 보고·요청(거른 채)");
+    ok(t.more.params.term_id && ["todo", "open"].includes(t.more.params.st), "모두 보기 = 그 학기 특이사항·요청(거른 채)");
   }
   for (const u of ["cadm", "tw", "nae"]) eq(todoOf(await home(u), "board").total, -1, `${u}: 답할 권한이 없으면 묶음 없음`);
   // 답글만(상태 그대로)은 그대로 · 처리 완료 · 확인이면 하나씩 줄어듦

@@ -1,4 +1,4 @@
-// 실전특강 › 운영 › 보고·요청(총괄 짜임 승인 12-20, 서버 areas/class/board_notes.ts · migration 0044). 보기 탭 특이사항 · 요청·건의(조건 줄 맨 앞).
+// 실전특강 › 운영 › 특이사항·요청(총괄 짜임 승인 12-20, 서버 areas/class/board_notes.ts · migration 0044). 보기 탭 특이사항 · 요청·건의(조건 줄 맨 앞).
 //   특이사항: 강사가 수업 중 생긴 일을 남기고, 부원장(수업 admin)이 [확인]. 칸 = 날짜 · 분류 · 중요도 · 반 · 학생 · 내용 · 쓴 사람 · 상태 · 확인 · 고치기.
 //     확인 칸 [확인] 은 admin 에게만(그 밖 -), 고치기 칸 [고치기] 는 쓴 사람에게만(그 밖 -) — 한 칸에 단추 한 종류(총괄 12-20 고침 가).
 //   요청·건의: 강사가 필요한 것을 남기고, 부원장이 상태(답 기다림 · 보는 중 · 끝남)를 바꾸고 답글. 제목 글 링크 → 옆 창(내용 · 답글).
@@ -45,7 +45,7 @@ const N = { course: 0, data: null as Resp | null, err: "", loading: 0,
   /** 주소 ?id= 로 가리킨 특이사항(그 줄을 표시하고 한 번 그 줄까지 굴림) */
   here: 0, roll: false };
 const REQ_ST = new Set(["all", "todo", "open", "review", "done"]);
-/** 주소 조건(홈 '답하지 않은 보고·요청' — web home/go.ts): ?st= 거름, ?id= 그 글. 읽은 뒤 id 는 주소에서 뺀다(새로 고쳐도 창이 다시 열리지 않게) */
+/** 주소 조건(홈 '답하지 않은 특이사항·요청' — web home/go.ts): ?st= 거름, ?id= 그 글. 읽은 뒤 id 는 주소에서 뺀다(새로 고쳐도 창이 다시 열리지 않게) */
 function readQ(key: "incidents" | "requests"): number {
   const q = parseRoute().q;
   if (!qChanged(`class-${key}`, q)) return 0;
@@ -71,11 +71,11 @@ async function load(app: App): Promise<void> {
 /** 창을 연 채 409 를 만났을 때: 목록만 새로 받는다(못 받으면 그대로 — 다시 [저장]하면 서버가 또 막음) */
 const fresh = async (app: App, e: unknown): Promise<void> => { if (e instanceof ApiError && e.code === "conflict") await load(app); };
 const reload = (app: App) => { N.course = 0; return load(app); };
-/** 보고·요청을 떠났다가(홈 · 다른 화면) 다시 오면 보이는 목록을 둔 채 새로 받는다 — 그사이 다른 분이 답하거나 상태를 바꿨을 수 있다
+/** 특이사항·요청을 떠났다가(홈 · 다른 화면) 다시 오면 보이는 목록을 둔 채 새로 받는다 — 그사이 다른 분이 답하거나 상태를 바꿨을 수 있다
  *  (걷기 12-23: 선생님이 홈에 다녀와도 원장이 끝낸 요청이 '답 기다림'으로 남았다. 새로 고쳐야 바뀌었음) */
 let away = false;
 addEventListener("hashchange", () => { const r = parseRoute(); if (r.menu !== "class" || (r.parts[1] !== "incidents" && r.parts[1] !== "requests")) away = true; });
-/** 왼쪽 '보고·요청' 줄 숫자: admin 에게 확인 전 특이사항 수(받아 둔 것이 있을 때만) */
+/** 왼쪽 '특이사항·요청' 줄 숫자: admin 에게 확인 전 특이사항 수(받아 둔 것이 있을 때만) */
 export function notesBadge(): string {
   if (!N.data?.admin || N.course !== S.courseId) return "";
   const n = N.data.incidents.filter((i) => !i.checked_at).length;
@@ -102,8 +102,8 @@ export function incidentsMain(app: App): TemplateResult {
     ${sel("중요도", f.lv, [["all", "모든 중요도"], ["urgent", "긴급만"]], (v) => { f.lv = v as typeof f.lv; })}
     ${sel("반", String(f.cls), [["0", "모든 반"], ...classes().map((c): [string, string] => [String(c.id), c.name])], (v) => { f.cls = Number(v); })}`);
   const summary = [f.st === "open" ? "확인 전" : "", f.lv === "urgent" ? "긴급" : "", f.cls ? className(f.cls) : ""].filter(Boolean).join(" · ") || "모든 기록";
-  const hd = head({ cond: classCond(app, { summary, lead: viewTabs(app, "notes", "incidents"), body }), title: "보고·요청",
-    primary: ed ? html`<button class="btn pri" @click=${() => editIncident(app, null)}>+ 보고 쓰기</button>` : undefined });
+  const hd = head({ cond: classCond(app, { summary, lead: viewTabs(app, "notes", "incidents"), body }), title: "특이사항·요청",
+    primary: ed ? html`<button class="btn pri" @click=${() => editIncident(app, null)}>+ 특이사항 쓰기</button>` : undefined });
   const wait = ready(app, hd);
   if (wait) return wait;
   const d = N.data!;
@@ -131,7 +131,7 @@ export function incidentsMain(app: App): TemplateResult {
   return html`${hd}<div class="content">
     <div class="kpis"><div class="kpi"><div class="k">확인 전</div><div class="v">${open}건</div></div><div class="kpi"><div class="k">확인 전 긴급</div><div class="v">${urgent}건</div></div></div>
     ${rows.length ? html`<div class="card">${table(rows, cols, IST, { redraw: () => app.redraw(), narrow: ["date", "body"], wide: true, rowCls: (i) => (i.id === N.here ? "here" : "") })}</div>` // 표는 둥근 흰 카드 안(실전특강 표 한 꼴)
-      : html`<div class="card"><div class="empty">${d.incidents.length ? "조건에 맞는 기록이 없습니다." : `특이사항이 없습니다.${ed ? " ‘+ 보고 쓰기’로 남깁니다." : ""}`}</div></div>`}
+      : html`<div class="card"><div class="empty">${d.incidents.length ? "조건에 맞는 기록이 없습니다." : `특이사항이 없습니다.${ed ? " ‘+ 특이사항 쓰기’로 남깁니다." : ""}`}</div></div>`}
   </div>`;
 }
 
@@ -148,7 +148,7 @@ function editIncident(app: App, i: Inc | null): void {
   const base = rowBase(i, f, (id) => { const x = N.data?.incidents.find((y) => y.id === id); return x && ({ ...x, class_id: x.class_id ?? 0, student_id: x.student_id ?? "" } as Inc); });
   const L = longCells("incident", { body: ["내용은", 2000] });
   const nowText = (x: Inc) => [x.on_date, x.kind, LEVEL_KO[x.level] ?? x.level, x.class_id ? className(x.class_id) : "", incWho(x), x.body, x.checked_at ? "(확인함)" : ""].filter(Boolean).join(" · ");
-  const h = openDialog(i ? "특이사항 고치기" : "특이사항 보고", (close, redraw) => {
+  const h = openDialog(i ? "특이사항 고치기" : "특이사항 쓰기", (close, redraw) => {
     const studs = (S.roster ?? []).filter((r) => r.status !== "left" && (!f.class_id || r.class_id === f.class_id));
     const opt = (v: string, l: string, cur: string) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`;
     return html`<div class="db">${base.box(nowText)}<div class="form">
@@ -172,8 +172,8 @@ function editIncident(app: App, i: Inc | null): void {
           } catch (e) { err = e; told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
         }) || (base.settle(ver) && base.same()); // 답만 끊긴 내 저장이 이미 들어가 있으면 저장된 것
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
-        if (ok) { close(); toast(i ? "고쳤습니다." : "보고했습니다.", "ok"); await reload(app); }
-      }}>${i ? "저장" : "보고 쓰기"}</button></div>`;
+        if (ok) { close(); toast(i ? "고쳤습니다." : "특이사항을 올렸습니다.", "ok"); await reload(app); }
+      }}>${i ? "저장" : "특이사항 쓰기"}</button></div>`;
   }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
   // 창은 app.redraw 로 다시 그려지지 않는다 — 명부가 창을 연 뒤에 오면 학생 칸이 '해당 학생 없음' 하나로 남았다(걷기 12-22)
   if (need) void loadRoster(app, S.courseId).then(h.redraw);
@@ -189,7 +189,7 @@ export function requestsMain(app: App): TemplateResult {
     ${([["all", "모든 상태"], ["todo", "끝나지 않은 요청"], ["open", STATUS_KO.open], ["review", STATUS_KO.review], ["done", STATUS_KO.done]] as [string, string][])
       .map(([v, l]) => html`<option value=${v} .selected=${live(v === f.st)}>${l}</option>`)}</select>`);
   const summary = f.st === "all" ? "모든 상태" : f.st === "todo" ? "끝나지 않은 요청" : STATUS_KO[f.st];
-  const hd = head({ cond: classCond(app, { summary, lead: viewTabs(app, "notes", "requests"), body }), title: "보고·요청",
+  const hd = head({ cond: classCond(app, { summary, lead: viewTabs(app, "notes", "requests"), body }), title: "특이사항·요청",
     primary: ed ? html`<button class="btn pri" @click=${() => editRequest(app, null)}>+ 요청 쓰기</button>` : undefined });
   const wait = ready(app, hd);
   if (wait) return wait;
