@@ -23,7 +23,8 @@ async function call(body: J): Promise<{ status: number; json: J }> {
   const res = await handle(new Request("http://x/api", { method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body) }));
   return { status: res.status, json: await res.json() };
 }
-const login = async (email: string) => { const r = await call({ action: "login", credential: await googleToken({ email, name: email }) }); assert(r.json.token, `login ${email}: ${r.status} ${JSON.stringify(r.json)}`); return r.json.token as string; };
+/** wait = 아직 승인 전인 계정(로그인 표가 없는 것이 맞음) */
+const login = async (email: string, wait = false) => { const r = await call({ action: "login", credential: await googleToken({ email, name: email }) }); assert(wait || r.json.token, `login ${email}: ${r.status} ${JSON.stringify(r.json)}`); return r.json.token as string; };
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const T: Record<string, string> = {}, I: Record<string, number> = {};
 let w: World;
@@ -35,12 +36,12 @@ const kid = (n: number) => `00000000-0000-4000-a000-${String(n).padStart(12, "0"
 Deno.test({ name: "준비: 가상 자료 · 계정", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   const emails = Array.from({ length: 6 }, (_, i) => `gold_t${i + 1}@test.kr`);
-  for (const e of emails) await login(e);
+  for (const e of emails) await login(e, true);
   w = await buildWorld(sql, emails);
   await fill0052(sql);
   for (const [who, role] of [["mgr", "admin"], ["tch", "editor"], ["viewer", "viewer"]]) {
     const email = `set_${who}@test.kr`;
-    await login(email);
+    await login(email, true);
     await ok(call({ action: "userSave", token: T.owner, email, status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role }, { workspace_id: "weiz", area: "class", role: who === "mgr" ? "admin" : "viewer" }] }));
     T[who] = await login(email);
   }

@@ -117,6 +117,7 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await call(request, "reportTextSave", { term_id: S.t2, student_id: S.stu[0], k: 1, body: "가상 총평", from: "" });
   await open(page, `${S.t2}/report`);
   await expect(list(page).locator("tbody tr"), "어느 학기에서 봐도 과정의 리포트 모두").toHaveCount(2);
+  await expect(row(page, "1차 리포트"), "한 학기 안의 범위에도 학기 이름").toContainText("1차 1주차 ~ 3주차");
   await shot(page, "2_만든_리포트_목록");
   await page.getByRole("button", { name: "봄 리포트 범위 고치기" }).click();
   const d = page.getByRole("dialog", { name: "리포트 범위 고치기" });

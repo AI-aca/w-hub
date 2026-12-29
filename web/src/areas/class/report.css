@@ -5,6 +5,7 @@
 .rp-page table.rk :is(th,td){padding-left:var(--sp-1);padding-right:var(--sp-1)}
 .rp-page .rp-dense p.note{margin:var(--sp-hair) 0;line-height:1.25}
 .rp-page .rp-dense .rp-plan .pl .pd p{line-height:1.45}
+.rp-page .rp-cont{display:flex;flex-direction:column;gap:var(--sp-3)} /* 다음 쪽에 이어진 성적표: 제목 · 표 사이 */
 /* 학기 리포트 2쪽(성적표 · 지원 가능 영재학교 · 과목별 성취 — 끝 그림이 있는 쪽): 과목 일곱 · 여덟 학교면 표만 22줄이라 줄을 촘촘히. 46px 줄에서는 296px 넘쳐 그림이 통째로 잘렸다(12-29) */
 .rp-page:has(.rp-card.fill) table.t :is(th,td){height:24px;padding-top:0;padding-bottom:0;line-height:1.25}
 .rp-page:has(.rp-card.fill) table.t .chip{padding-top:0;padding-bottom:0;line-height:1.45}

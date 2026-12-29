@@ -88,7 +88,7 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
   const kn = kName(d), sub = `${d.set ? "" : "새학기 전 "}${d.title ?? ""} ${EV}`;
   const rn = (m: number) => d.names?.[m] ?? `${m}회`;
   const meta: PaperMeta = { ws: app.ws, org: wsName(app), title: "학습 성취 분석 리포트", info: `${course} · ${term} · ${kn} (${sub}) · ${r.name}` };
-  const page = (n: number, inner: TemplateResult) => paperSheet(meta, inner, { page: n, pages: 2, cls: "rp-page" });
+  const MT = mockPages(r.mock, rn), page = (n: number, inner: TemplateResult) => paperSheet(meta, inner, { page: n, pages: 2 + MT.more.length, cls: "rp-page" });
   const noCut = !r.rec, off = !noCut && noSchoolOf(r, d.cut); // 본 회에 값이 있는 커트라인 줄이 하나도 없음 · 줄은 있는데 이어지는 영재학교가 없음(틀128)
   return html`<div class="rp-sheet">
   ${page(1, html`
@@ -104,15 +104,16 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
       <div class="rp-box b"><b>보완할 점</b><ul>${r.bad.length ? r.bad.map((x) => html`<li>${x}</li>`) : html`<li>반 평균보다 크게 낮은 항목 없음</li>`}</ul></div></div>
   `)}
   ${page(2, html`<div class="rp-dense">
-    <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${d.title ?? ""} · 과목별 원점수 · 평균 · 상위 %</small></h3>
-    ${mockTable(r.mock, rn)}
+    <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${d.title ?? ""} · 과목별 원점수 · 평균 · 상위 %${MT.next}</small></h3>
+    ${MT.first}
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>${d.title ?? ""} ${EV}${ourPick(off ? { ...r, rec: null } : r, noCut)}</small></h3>
     ${off ? noSchoolLine(`고른 ${EV}`) : grpTable(r, noCut)}
     ${noCut || off ? nothing : html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>`}
     <h3 class="rp-h"><span class="dot">4</span>${d.set ? "다음 리포트까지" : "새학기"} 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
     <div class="rp-plan">${plans.map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
       <div class="pd"><p><b>학원</b>${x.a}</p><p><b>가정</b>${x.h}</p></div><div class="pg"><span>목표</span>${x.goal}</div></div>`)}</div>
-  </div>`)}</div>`;
+  </div>`)}
+  ${MT.more.map((x, i) => page(3 + i, x))}</div>`;
 }
 
 /** 과목별 성취 막대: 같은 쪽 성적표의 과목 차례로(성적표에 없는 과목은 뒤에, 설정의 차례 그대로) */
@@ -125,17 +126,27 @@ export function mockCell(c: MockCell, sum: boolean, conv = false): TemplateResul
   return html`<td class="num ${sum ? "b" : ""}" style=${conv ? "color:var(--accent)" : ""}>${conv ? f1(c.v) : nt(c.v)}<small>${c.max != null ? `/${c.max}` : ""}</small></td><td class="num">${f1(c.avg)}</td><td class="num pc">${c.pct == null ? "-" : `${nt(c.pct)}%`}</td>`;
 }
 /** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회'). gap: 이 학생이 빈 회(결시 · 휴회 · 뺌) — 회 차례대로 그 칸에 글자로 적는다 */
-export function mockTable(ms: MockTable[], rn?: (m: number) => string, gap: { round: number; date: string; t: string }[] = []): TemplateResult {
+type Gap = { round: number; date: string; t: string };
+/** 한 표에 넣는 회 수: 종이 폭에 회마다 세 칸씩 네 회까지 들어간다(다섯 회면 20px, 여섯 회면 156px 잘렸음 — 12-29 측정) */
+const PER = 4;
+/** 성적표 나누기: first = 제 쪽에 두는 표, more = 다음 쪽(들)에 이어지는 표(한 쪽에 둘까지), next = 제목 옆에 적는 '5회부터 다음 쪽' */
+export function mockPages(ms: MockTable[], rn?: (m: number) => string, gap: Gap[] = []): { first: TemplateResult; more: TemplateResult[]; next: string } {
+  const at = [...ms, ...gap].map((x) => x.round).sort((a, b) => a - b), n = ms.length ? Math.ceil(at.length / PER) : 1;
+  const T = Array.from({ length: n }, (_, i) => mockTable(ms, rn, gap, i));
+  const more = Array.from({ length: Math.ceil((n - 1) / 2) }, (_, i) => html`<div class="rp-dense rp-cont"><h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>앞쪽에서 이어짐</small></h3>${T.slice(1 + i * 2, 3 + i * 2)}</div>`);
+  return { first: T[0], more, next: n > 1 ? ` · ${rn ? rn(at[PER]) : `${at[PER]}회`}부터 다음 쪽` : "" };
+}
+function mockTable(ms: MockTable[], rn: ((m: number) => string) | undefined, gap: Gap[], part: number): TemplateResult {
   const RN = rn ?? ((m: number) => `${m}회`);
   if (!ms.length) return html`<p class="note">이 기간에는 원점수가 입력된 ${EV}가 없습니다.</p>`;
   const rows = ms[0].rows;
-  const cols: { round: number; m?: MockTable; g?: { round: number; date: string; t: string } }[] =
-    [...ms.map((m) => ({ round: m.round, m })), ...gap.map((g) => ({ round: g.round, g }))].sort((a, b) => a.round - b.round);
+  const cols: { round: number; m?: MockTable; g?: Gap }[] =
+    [...ms.map((m) => ({ round: m.round, m })), ...gap.map((g) => ({ round: g.round, g }))].sort((a, b) => a.round - b.round).slice(part * PER, (part + 1) * PER);
   return html`<div class="tbox"><table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${cols.map(({ m, g }) => g ? html`<th colspan="3" class="c"><span class="nw">${RN(g.round)}</span> · <span class="nw">${mdText(g.date)}</span></th>` : html`<th colspan="3" class="c"><span class="nw">${RN(m!.round)}</span> · <span class="nw">${mdText(m!.date)}</span>${m!.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m!.miss.join("·")} — 0점으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
     <tr>${cols.map(({ g }) => g ? html`<th class="c" colspan="3">-</th>` : html`<th class="num">원점수</th><th class="num">평균</th><th class="num">상위 %</th>`)}</tr></thead>
     <tbody>${rows.map((row, i) => html`<tr class=${row.sum ? "sumr" : ""}><td>${row.sum ? html`<b>${row.label}</b>` : row.label}</td>${cols.map(({ m, g }) => g ? (i ? nothing : html`<td class="c rp-gap" colspan="3" rowspan=${rows.length + 1}><b>${g.t}</b><div class="note">점수 없음 · 셈에서 뺌</div></td>`) : mockCell(m!.rows[i].c, row.sum))}</tr>`)}
       <tr class="sumr cv"><td><b>환산 총점</b></td>${cols.map(({ m }) => m ? mockCell(m.conv, true, true) : nothing)}</tr></tbody></table></div>
-    <p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·상위 %는 그 회차를 본 학생 모두 기준(상위 % = 석차 ÷ 본 학생 수, 작을수록 잘함) · 합계·만점은 그 학생의 반이 그 회차에 본 과목만(반마다 과목이 다르면 상위 %는 만점 대비 백분율로)${ms.some((m) => m.miss) ? html` · <b>일부 과목</b>: 그 회차에 안 본 과목(${ms.filter((m) => m.miss).map((m) => `${rn ? RN(m.round) : `${m.round}회`} ${m.miss!.join("·")}`).join(", ")})은 0점으로 셈했습니다` : nothing}</p>`;
+    ${part ? nothing : html`<p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·상위 %는 그 회차를 본 학생 모두 기준(상위 % = 석차 ÷ 본 학생 수, 작을수록 잘함) · 합계·만점은 그 학생의 반이 그 회차에 본 과목만(반마다 과목이 다르면 상위 %는 만점 대비 백분율로)${ms.some((m) => m.miss) ? html` · <b>일부 과목</b>: 그 회차에 안 본 과목(${ms.filter((m) => m.miss).map((m) => `${rn ? RN(m.round) : `${m.round}회`} ${m.miss!.join("·")}`).join(", ")})은 0점으로 셈했습니다` : nothing}</p>`}`;
 }
 /** 제목 옆 '우리 판단': 커트라인이 없어 판단하지 않았으면 적지 않고(아래 한 줄이 말함), 커트라인은 있는데 맞는 학교가 없으면 '해당 학교 없음' — 줄표로 두지 않는다(총괄 12-29) */
 export const ourPick = (r: Rep, noCut: boolean): string => noCut ? "" : ` · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "해당 학교 없음"}`;
