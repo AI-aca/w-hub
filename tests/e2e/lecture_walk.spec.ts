@@ -384,7 +384,7 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   done("15. 안내장 발송 기록", "남음(보낸 날 · 메모)");
 });
 
-// ③ 기록 ~ 리포트: A반 대수 주간 기록(한 주 두 회차 · 엑셀 붙여넣기) → 평가 반 명단 · 관리 대상 · 엑셀 → 학생 리포트 → 보고 · 요청.
+// ③ 기록 ~ 리포트: A반 대수 주간 기록(한 주 두 회차 · 엑셀 붙여넣기) → 평가 반 명단 · 관리 대상 · 엑셀 → 학생 리포트 → 특이사항 · 요청.
 // 손 계산(아래 hand): 항목 점수 = 새 과정 기본 방식(구성 정리 문서, 항목 186: 출결 100−5×결석 수업−2×지각 수업 · 교재 100−5×미지참 수업 · 태도 100−3×지적 횟수 · 과제 A100 B60 C20 D0 평균
 //   · 적극성 발표 1회 5점, 최대 100 · 테스트 = 넣은 위클리테스트 평균) · 모의 몫 = 그 과목 원점수 ÷ 만점 × 100 · 과목 종합 = 비율 합 − 노트 미흡 1회 2점(빈 과제 · 테스트 · 모의는 빼고 남은 비율로) · 최종 = 수학 60 : 과학 40.
 type Rec = { att?: string; book?: boolean; beh?: number; hw?: string; act?: number; test?: number; nt?: number };
@@ -426,7 +426,7 @@ function hand(name: string, W: Record<string, number>, CW: Record<string, number
 }
 const f1 = (v: number) => v.toFixed(1);
 
-test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => {
+test("③ 주간 기록 ~ 특이사항 · 요청(1707)", async ({ page, request }) => {
   test.setTimeout(900_000);
   // 다른 메뉴의 일(모의고사 메뉴): 걷기 모의 문항 넷 · 응시 다섯 · 점수
   const meta = await call(request, "classMeta");
@@ -631,28 +631,28 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await expect(pv).toHaveCount(0, LOAD);
   done("23. 학생 리포트(A반 1차 목록 · 보기 창)");
 
-  // 24. 보고 · 요청: 특이사항 [+ 보고 쓰기] → 요청·건의 [+ 요청 쓰기] → 열어 상태 · 답글
-  await press(side(page, "보고·요청"));
-  await press(page.getByRole("button", { name: "+ 보고 쓰기" }));
-  const inc = page.getByRole("dialog", { name: "특이사항 보고" });
+  // 24. 특이사항 · 요청: 특이사항 [+ 특이사항 쓰기] → 요청·건의 [+ 요청 쓰기] → 열어 상태 · 답글
+  await press(side(page, "특이사항·요청"));
+  await press(page.getByRole("button", { name: "+ 특이사항 쓰기" }));
+  const inc = page.getByRole("dialog", { name: "특이사항 쓰기" });
   await pick(inc.getByRole("combobox", { name: "반", exact: true }), { label: CLS[0] });
   // 찾은 것(막힘): 창을 연 뒤 반 학생 명부가 늦게 오면 창이 다시 그려지지 않아 학생 칸이 '해당 학생 없음' 하나뿐 — 반을 다시 골라야 나온다(고침은 따로 PR)
   const stu = inc.getByRole("combobox", { name: "학생", exact: true });
   if (!(await stu.locator("option", { hasText: "가상특강삼" }).count())) {
-    STALL.push("특이사항 보고: 반을 고른 뒤 학생 칸이 비어 있음(명부 늦게 옴) — 반을 다시 골라 이어 감");
+    STALL.push("특이사항 쓰기: 반을 고른 뒤 학생 칸이 비어 있음(명부 늦게 옴) — 반을 다시 골라 이어 감");
     await page.waitForTimeout(1_500);
     await pick(inc.getByRole("combobox", { name: "반", exact: true }), { value: "0" });
     await pick(inc.getByRole("combobox", { name: "반", exact: true }), { label: CLS[0] });
   }
   await pick(stu, { label: "가상특강삼" });
   await type(inc.getByLabel("내용", { exact: true }), "가상: 2주차 두 회차 모두 결석 — 보충 안내");
-  await press(inc.getByRole("button", { name: "보고 쓰기" }));
+  await press(inc.getByRole("button", { name: "특이사항 쓰기" }));
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   await expect(page.locator(".content table")).toContainText("2주차 두 회차 모두 결석", LOAD);
   await page.reload();
   await expect(page.locator(".content table")).toContainText("2주차 두 회차 모두 결석", LOAD);
   await shot(page, "24_특이사항");
-  done("24a. 특이사항 보고(A반 · 학생)", "남음");
+  done("24a. 특이사항 쓰기(A반 · 학생)", "남음");
   await press(tab(page, "요청·건의"));
   await press(page.getByRole("button", { name: "+ 요청 쓰기" }));
   const rqd = page.getByRole("dialog", { name: "요청·건의 쓰기" });
