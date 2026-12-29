@@ -52,7 +52,7 @@ test("23 평가 기준일: 반을 옮긴 뒤에도 끝난 학기는 그때 반, 
   await expect(list.getByText("가상학생11").first()).toBeVisible();
   await shot(page, "23_지난학기_반명단");
   await expect(list.getByText("가상학생12").first()).toBeVisible();
-  const on = page.getByLabel("기준일", { exact: true });
+  const on = page.getByLabel("명단 기준일", { exact: true });
   await expect(on).toHaveValue(S.past.ends_on);
   await page.goto(`/#/${S.wsA}/class/${S.past.id}/rank/${S.c1}`);
   await expect(page.locator("main tr", { hasText: "가상학생11" })).toBeVisible();
@@ -74,7 +74,7 @@ test("23 평가 기준일: 반을 옮긴 뒤에도 끝난 학기는 그때 반, 
 
 test("78 고른 기준일은 새로 고침 · 다른 학기에서 뒤로 · 보기 탭을 옮겨도 그대로, 오늘 뒤의 날은 알리고 그대로 둠", async ({ page }) => {
   // 앞 시험이 가상학생12 를 오늘 옮겨 두었다: 어제 = 옛 반, 오늘 = 새 반
-  const y = before(1), on = page.getByLabel("기준일", { exact: true }), kid = page.locator("main .content").getByText("가상학생12");
+  const y = before(1), on = page.getByLabel("명단 기준일", { exact: true }), kid = page.locator("main .content").getByText("가상학생12");
   const same = async (what: string) => { await expect(on, what).toHaveValue(y); await expect(kid.first(), what).toBeVisible(); };
   await open(page, `class/${S.term}/dash/${S.c1}`);
   const list = page.locator("main .content");
@@ -112,7 +112,7 @@ test("78 고른 기준일은 새로 고침 · 다른 학기에서 뒤로 · 보�
   await on.fill(before(-1));
   await page.waitForTimeout(600); // 알림이 다 뜬 뒤
   await page.screenshot({ path: "test-results/shots/eval_on_date/78_4_오늘뒤의날.png" });
-  await expect.soft(page.getByText("기준일은 오늘까지만 고를 수 있습니다"), "까닭").toBeVisible();
+  await expect.soft(page.getByText("명단 기준일은 오늘까지만 고를 수 있습니다"), "까닭").toBeVisible();
   await expect.soft(on, "보던 날 그대로").toHaveValue(y);
   // 비우면 오늘로, 새로 고쳐도 오늘
   await on.fill("");

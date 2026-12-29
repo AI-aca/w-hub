@@ -40,10 +40,10 @@ const dlg = (page: Page) => page.locator("dialog[open]").last();
 
 test("21 진도에서 주차 이름을 고침: 그 주 회차가 따라가 주간 기록에 점수가 그대로 보임", async ({ page }) => {
   await open(page, `class/${S.term}/math`);
-  await page.getByRole("button", { name: "2주 고치기", exact: true }).click();
+  await page.getByRole("button", { name: "2주 이름 바꾸기 · 삭제", exact: true }).click();
   await dlg(page).getByLabel("주차 이름").fill("2주 보강");
   await dlg(page).getByRole("button", { name: "저장", exact: true }).click();
-  await expect(page.getByRole("button", { name: "2주 보강 고치기", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "2주 보강 이름 바꾸기 · 삭제", exact: true })).toBeVisible();
   const w = (await c(page, "classTerm", { term_id: S.term })).weeks.find((x: J) => x.label === "2주 보강" && x.category === "수학");
   await page.goto(`/#/${S.wsA}/class/${S.term}/week/now/${S.c1}/${S.alg}/${w.id}`);
   await page.reload();
@@ -72,7 +72,7 @@ test("22 날짜별 회차에서 주차 이름을 고침(같이 바꾸기): 빈 �
   await page.reload();
   await expect(page.getByRole("button", { name: "3주 특별 고치기", exact: true })).toBeVisible();
   await shot(page, "22_진도");
-  await expect(page.getByRole("button", { name: "3주 고치기", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "3주 이름 바꾸기 · 삭제", exact: true })).toHaveCount(0);
   await expect(page.locator("tr", { has: page.getByRole("button", { name: "3주 특별 고치기", exact: true }) }).getByLabel(/가1반/).first()).toHaveValue("가상 진도 글");
   await page.goto(`/#/${S.wsA}/class/${S.term}/week`);
   const opts = page.locator(".head .cond").getByLabel("주", { exact: true }).locator("option");
@@ -88,9 +88,9 @@ test("22 날짜별 회차에서 주차 이름을 고침(같이 바꾸기): 빈 �
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.goto(`/#/${S.wsA}/class/${S.term}/math`);
   await page.reload();
-  await expect(page.getByRole("button", { name: "3주 고치기", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "3주 이름 바꾸기 · 삭제", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "3주 특별 고치기", exact: true })).toHaveCount(0);
-  await expect(page.locator("tr", { has: page.getByRole("button", { name: "3주 고치기", exact: true }) }).getByLabel(/가1반/).first()).toHaveValue("가상 진도 글");
+  await expect(page.locator("tr", { has: page.getByRole("button", { name: "3주 이름 바꾸기 · 삭제", exact: true }) }).getByLabel(/가1반/).first()).toHaveValue("가상 진도 글");
   await shot(page, "22_되돌린뒤_진도");
   const left = (await c(page, "classTerm", { term_id: S.term })).weeks.filter((x: J) => x.label.startsWith("3주")).map((x: J) => [x.label, x.category]).sort();
   expect(left).toEqual([["3주", "수학"]]);
