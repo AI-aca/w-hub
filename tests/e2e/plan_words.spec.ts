@@ -1,4 +1,4 @@
-// 실전특강 낱말 · 표시 고침: 진도·안내장 묶음(총괄 결정 2026-12-29).
+// 실전특강 낱말 · 표시 고침: 진도·계획 묶음(총괄 결정 2026-12-29).
 //   메뉴 이름 · 네 과목을 한 고르기에 · 안 씀/쓰는 중/다 씀 · 16자 씀 · 안내장 발송 기록 탭 · 이름 없이 한 장 · 모든 학생 인쇄. 자료는 모두 가상. 사진은 확인 앞에서 찍는다.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
@@ -26,11 +26,11 @@ async function open(page: Page, path: string): Promise<void> {
 }
 const shot = async (page: Page, n: string) => { await page.waitForTimeout(500); await page.screenshot({ path: `test-results/shots/plan_words/${n}.png` }); };
 
-test("진도: 메뉴 진도·안내장 · 과목별 보기는 네 과목을 한 고르기에서 · 반별 보기에만 수학/과학", async ({ page }) => {
+test("진도: 메뉴 진도·계획 · 과목별 보기는 네 과목을 한 고르기에서 · 반별 보기에만 수학/과학", async ({ page }) => {
   await open(page, "math");
   await shot(page, "1_진도_과목별");
-  await expect(page.locator(".side").getByRole("link", { name: "진도·안내장" })).toBeVisible();
-  await expect(page.locator(".main h1")).toHaveText("진도·안내장");
+  await expect(page.locator(".side").getByRole("link", { name: "진도·계획" })).toBeVisible();
+  await expect(page.locator(".main h1")).toHaveText("진도·계획");
   const sub = page.getByLabel("보기 과목", { exact: true });
   await expect(page.getByLabel("수학/과학", { exact: true })).toHaveCount(0);
   const names = (await sub.locator("option").allTextContents()).map((x) => x.trim());
