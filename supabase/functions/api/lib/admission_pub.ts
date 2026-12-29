@@ -21,11 +21,21 @@ const POINT = new RegExp("(?:" + NUM + "\\s*[/~∼–-]\\s*)?" + NUM + "(?:점|\
 /** '점' 없이 적은 점수: '소계: 3' · '배점 40' · '점수 25/40'(뒤가 개 · 번 · 학기 같은 단위면 아님) */
 const BARE = new RegExp("((?:소계|배점|점수|득점|총점|감점|가점)\\s*[:：]?\\s*)" + NUM + "(?:\\s*/\\s*\\d+(?:\\.\\d+)?)?(?![\\d.,]*\\s*(?:\\d|개|번|회|학|명|건|년|월|일|시|차|등|%|가지|과목|단계|위|권|점))", "g");
 const M = "\uE010"; // 지운 자리(글에 없는 글자)
+/** 꾸밈 표시(굵게 · 기울임 · 취소선 · 코드 · 태그)와 안 보이는 글자를 벗기고 전각 숫자를 보통 숫자로 — 점수 꼴을 찾는 곳은 모두 이것을 거친다('**25**점' · '25_점_') */
+const plain = (t: string): string => t.replace(/<\/?[a-zA-Z][^<>]*>|[*_`~\u200B-\u200D\u2060\uFEFF]+/g, "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+const finds = (re: RegExp, t: string): boolean => { const x = plain(t); re.lastIndex = 0; return re.test(x); };
 /** 점수 글자가 있는 글인가(시험 · 점검에서도 씀) */
-export const hasPoint = (t: string): boolean => { POINT.lastIndex = 0; return POINT.test(t); };
+export const hasPoint = (t: string): boolean => finds(POINT, t);
 
+/** 줄 하나에서 점수 글자를 지운다. 꾸밈 표시가 점수 사이에 끼어 있으면(숫자마다 따로 굵게 쓴 25 / 40점) 꾸밈을 벗기고 지운다(목록 기호는 둠) */
 function cleanLine(line: string): string {
-  let s = line.replace(/\*\*\s*([-−+＋]?\s*\d[\d,.]*)\s*\*\*\s*점/g, "$1점").replace(/(\d)\*\*\s*점/g, "$1점**").replace(POINT, M).replace(BARE, "$1" + M);
+  const found = (t: string) => (t.match(POINT) ?? []).join("|").replace(/\s/g, "");
+  if (found(line) === found(plain(line))) return cleanRaw(line);
+  const head = line.match(/^\s*(?:[-*•>]\s+)*/)![0];
+  return cleanRaw(head + plain(line.slice(head.length)));
+}
+function cleanRaw(line: string): string {
+  let s = line.replace(POINT, M).replace(BARE, "$1" + M);
   if (!s.includes(M)) return line;
   const each = (re: RegExp, to: string) => { for (let was = ""; was !== s;) { was = s; s = s.replace(re, to); } };
   each(/\uE010\s*만점\s*(?:에서|에|의|중|기준)?\s*(?=\uE010)/g, "");
@@ -48,7 +58,7 @@ function cleanLine(line: string): string {
   each(/[(（[]\s*[,·/:：=×→~\s]*[)）\]]/g, "");
   each(/([(（[])\s*[,·/:：=→]\s*/g, "$1");
   each(/\s*[,·/:：=→]+\s*([)）\]])/g, "$1");
-  each(/\*\*\s*\*\*/g, "");
+  each(/\*\*\*\*/g, "");
   each(/["“”'‘’][\s,·:：]*["“”'‘’](?![\p{L}\p{N}])/gu, ""); // 점수만 든 따옴표
   each(/\s*[:：]\s*(\*\*)?\s*(?=[,;|)）\]"”’]|$)/g, "$1");
   each(/\s*[:：]\s*(?=[—–])/g, " ");
@@ -69,18 +79,22 @@ export const sayTo = (t: unknown, mode: Mode, admin: boolean): string => pub(adm
 // AI 가 쓴 글(총평 · 조언 · 실행 계획 · 왜)은 글자만 지우면 말이 깨진다('목표 320점에 10점이 모자랍니다' → '목표 모자랍니다') → 점수가 든 문장을 통째로 뺀다.
 //   여기서는 '점' 없이 적은 점수(25/40 · (+3) · (-15) · 15 감점 · 3 가점 · 15 포인트 · 배점 40)가 든 문장도 뺀다.
 const LOOSE = /\d\s*\/\s*\d|[(（[]\s*[-−–+＋]\s*\d+(?:\.\d+)?\s*[)）\]]|\d\s*(?:감점|가점|포인트)/;
-const scored = (s: string): boolean => { BARE.lastIndex = 0; return hasPoint(s) || LOOSE.test(s) || BARE.test(s); };
+/** 괄호로 덧붙인 점수 하나 */
+const PLUS = /^\s*[(（[]\s*(?:최대\s*)?[+＋]\s*\d+(?:\.\d+)?\s*점\s*[)）\]]$/;
+const scored = (s: string): boolean => [POINT, LOOSE, BARE].some((re) => finds(re, s));
 /** 괄호로 덧붙인 '(최대 +3점)'은 그것만 떼고(떼도 말이 이어진다), 그래도 점수가 든 문장(마침표 · 물음표 · 느낌표 · 줄바꿈까지)을 뺀 글. 목록 기호와 '[종합 총평]' 같은 머리말은 뒤에 남은 글이 있을 때만 둔다 */
 export function dropPoints(t: unknown): string {
   return String(t ?? "").split("\n").flatMap((line0) => {
     if (!scored(line0)) return [line0];
-    const line = line0.replace(/\s*[(（[]\s*(?:최대\s*)?[+＋]\s*\d+(?:\.\d+)?\s*점\s*[)）\]]/g, "");
+    const line = [/\s*(\*\*|__|~~|\*|_|`)[(（[][^()（）[\]]*[)）\]]\1/g, /\s*[(（[][^()（）[\]]*[)）\]]/g].reduce((x, re) => x.replace(re, (y) => (PLUS.test(plain(y)) ? "" : y)), line0);
     if (!scored(line)) return /[\p{L}\p{N}]/u.test(line) ? [line] : [];
     const head = line.match(/^\s*(?:(?:[-*•>]|\d+[.)])\s+)?/)![0];
-    const parts = line.slice(head.length).split(/(?<=[.?!][)"”’]?)\s+|(?=\[[^\]\d]+\])|(?<=\[[^\]\d]+\])\s*/).filter(Boolean);
+    const parts = line.slice(head.length).split(/(?<=[.?!][)"”’]?[*_`~]*)\s+|(?=\[[^\]\d]+\])|(?<=\[[^\]\d]+\])\s*/).filter(Boolean);
     const label = (s: string | undefined) => s === undefined || /^\[[^\]\d]+\]$/.test(s);
     const keep = parts.filter((s) => !scored(s)).filter((s, i, a) => !(label(s) && label(a[i + 1])));
-    return keep.length ? [head + keep.join(" ")] : [];
+    let out = keep.join(" ");
+    for (const m of ["**", "__", "~~", "`"]) if (out.split(m).length % 2 === 0) out = out.replaceAll(m, ""); // 여닫는 짝이 빠진 문장에 있었으면 꾸밈만 벗김
+    return out ? [head + out] : [];
   }).join("\n");
 }
 /** AI 가 쓴 글이 나가는 길: 입시 관리 권한(admin) = 원본 거르기만, 그 밖 = 점수가 든 문장을 빼고 pub */
