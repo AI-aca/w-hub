@@ -397,7 +397,7 @@ test("평가 › 관리 대상(옛 집중관리·과목 경보)·실전특강 �
   await expect(cond.getByLabel("선생님", { exact: true })).toBeVisible();
   await expect(page.locator(".content .seg[aria-label='교사']")).toHaveCount(0);
   await expect(page.locator(".head").getByRole("button", { name: "요약 복사" })).toBeVisible();
-  await expect(page.locator(".content")).not.toContainText("��");
+  await expect(page.locator(".content")).not.toContainText("🔔");
 
   // 옛 집중관리 · 과목 경보 주소(즐겨찾기 · 홈 카드)는 관리 대상의 같은 묶음으로
   await page.goto(`/#/weiz/class/${S.term}/alerts/class`);

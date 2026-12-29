@@ -41,8 +41,8 @@ test("원장: 수업 설정 — 과정·학기·과목·반", async ({ page }) =
   await add(page, "학기", { "이름": "[1차] 26년 8~12월" });
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
   await side(page).getByRole("link", { name: "실전특강 설정", exact: true }).click();
-  await add(page, "과목", { "이름": "대수", "이모지(선택)": "��" }, "수학");
-  await add(page, "과목", { "이름": "물리", "이모지(선택)": "��" }, "과학");
+  await add(page, "과목", { "이름": "대수", "이모지(선택)": "🧮" }, "수학");
+  await add(page, "과목", { "이름": "물리", "이모지(선택)": "🍎" }, "과학");
   await add(page, "반", { "이름": "P반(Photon)" });
   await add(page, "반", { "이름": "Q반(Quantum)" });
   await shot(page, "11_수업_설정");
@@ -59,7 +59,7 @@ test("시간표 요약 → 여러 주 수업 한꺼번에 만들기 → 상세",
   const slotBtn = () => page.getByRole("button", { name: "+ 시간대 추가" });
   await saveChecks(page, { name: "시간대 추가", open: () => slotBtn().click(), opener: slotBtn, save: () => dlg(page).getByRole("button", { name: "저장" }), action: "slotSave" });
   await page.locator("table.tt tbody tr").first().locator("td").nth(1).click();
-  await dlg(page).getByLabel("과목").selectOption({ label: "�� 대수" });
+  await dlg(page).getByLabel("과목").selectOption({ label: "🧮 대수" });
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("table.tt tbody")).toContainText("대수");
   await shot(page, "12_시간표_요약");
