@@ -32,6 +32,12 @@ table.t.mkr td,table.t.mkr th,table.t.mk-tr td,table.t.mk-tr th{white-space:nowr
 /* 숫자 칸도 가운데(화면_기준 4-3 — 표 공용 규칙 table.t, 자릿수는 tabular-nums 로 맞음) */
 table.t.mkr td.sum{background:var(--brand-tint)}
 table.t.mkr tr.past td{color:var(--mute);background:var(--neutral-soft)}
+/* 옆으로 밀어도 어느 학생 줄인지 알게 이름 칸만 왼쪽 끝에 붙인다(종합성적 · 순위별 정리 · 시험 둘 합계 — 총괄 12-29). 그 앞 번호 · 석차 칸은 밀면 이름 칸 밑으로 들어감. 1px 더 왼쪽 = 칸 폭이 소수점일 때 밑의 글이 왼쪽 틈으로 비치지 않게 */
+table.t.mkr :is(th,td).stk{left:-1px;box-shadow:inset -1px 0 0 var(--line)}
+table.t.mkr td.stk{position:sticky;z-index:1}
+table.t.mkr tr:not(.past) td.stk{background:var(--panel)}
+table.t.mkr thead th.stk{z-index:3}
+@media (max-width:767px){.tbox>table.t.mkr:not(.rp-t) tbody td:first-child:not(.stk){position:static;box-shadow:none} .tbox>table.t.mkr:not(.rp-t) thead th:first-child:not(.stk){left:auto;z-index:auto;box-shadow:none}} /* 첫 칸(번호 · 석차)까지 붙으면 이름 칸과 겹침 */
 table.t.mk-tr .big{font-weight:700}
 /* 성적 추이 표: 머리가 두 줄(묶음 칸)이라 공용 물 채우기(shell/table_fit.ts)가 칸 수를 못 맞춰 남는 폭이 끝 칸 하나에 몰렸다.
    1400 이상에서는 표 폭에 칸을 고르게 편다(항목 117 총괄 판정 msg_d25bb3d6a1a7). 칸 양옆 여백은 8px — 13칸에서 글자가 잘리지 않게 */

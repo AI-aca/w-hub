@@ -51,6 +51,8 @@ export interface CellJob extends Held {
   drop?: (sent?: string) => void;
   /** 긴 글 칸: 서버가 거절해도 쓴 글을 칸에 남긴다(틀75). 숫자 · 고르기 · 날짜 칸은 쓰지 않는다 = 거절되면 앞 값으로 */
   keep?: boolean;
+  /** 고르기 · 날짜 칸: 저장하는 동안에도 고른 값을 보인다(heldRaw). 앞 값으로 돌아가 보이면 앞 값을 다시 고를 수 없다(틀129) */
+  pick?: boolean;
   /** 보내기 전 확인: 틀린 까닭을 주면 보내지 않고 쓴 글을 칸에 남긴다 */
   check?: (raw: string) => string;
 }
@@ -138,9 +140,11 @@ export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" 
   }
   KEPT.delete(j.key);
   const q: CellJob = { ...j, before, ...Q.stamp(), at, exam: at.course, fails: 0 };
-  UI.pend++; UI.on = j.screen; j.app.redraw();
+  UI.pend++; UI.on = j.screen;
+  const sent = track(Q.send(q)); // 줄에 세운 뒤 그린다: 먼저 그리면 앞 저장을 기다리는 동안 고르기 칸에 앞에 고른 값이 보인다(틀129)
+  j.app.redraw();
   try {
-    const s = await track(Q.send(q));
+    const s = await sent;
     if (s === "ok") { UI.saved = `저장됨 ${now()}`; UI.failed = false; }
     else if (s === "fail") { if (asking.has(q)) UI.saved = ""; else UI.failed = true; }
     else if (s === "offline") {
@@ -150,7 +154,7 @@ export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" 
   } finally { UI.pend--; status(); j.app.redraw(); }
 }
 /** 저장하지 못한 칸의 값(못 보내 보관 중 · 거절됐지만 남긴 긴 글): 화면이 서버 값 대신 이것을 보인다 */
-export const heldRaw = (key: string): string | undefined => KEPT.get(key)?.raw ?? Q.get(key)?.raw;
+export const heldRaw = (key: string): string | undefined => KEPT.get(key)?.raw ?? Q.get(key)?.raw ?? (Q.current(key)?.pick ? Q.current(key)!.raw : undefined);
 /** heldRaw 에 더해 지금 보내는 중인 값까지 — 닫으면 쓰던 글을 잊는 창의 칸이 쓴다. 저장 중에 닫았다 열면 앞 값이 보여, 그 뒤에 이어 쓴 글이 먼저 쓴 글을 말없이 덮었다(틀101) */
 export const liveRaw = (key: string): string | undefined => heldRaw(key) ?? Q.current(key)?.raw;
 /** 저장하지 못한 값이 있는 칸인가(그 칸의 aria-invalid — 빨간 바깥선은 frame.css '틀린 칸') */
