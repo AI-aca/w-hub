@@ -127,7 +127,7 @@ test("7 (D2) 리포트 기간 = '리포트 n차'(고르기 이름 '리포트 기
   await open(page, `/#/${WS}/class/${S.tA2}/report`);
   await calm(page);
   // 0044: 차수는 조건 줄 고르기(이름 = aria-label '리포트 기간', 보기 탭과 모양을 나눔 — 총괄 판정)
-  const g = page.locator(".head .cond").getByLabel("리포트 기간", { exact: true });
+  const g = page.locator(".head .cond").getByLabel("몇 차 리포트", { exact: true });
   await expect(g.locator("option").first()).toHaveText(/^리포트 1차 · /);
 });
 

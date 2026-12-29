@@ -240,7 +240,7 @@ test("기간을 고르지 않고 열면 점수가 들어온 가장 최근 기간
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls[K1]}`, 60_000);
   await expect(page.getByRole("table", { name: "학생 리포트 목록" }).locator("tbody tr").first()).toBeVisible();
   await shot(page, "처음_연_기간");
-  await expect(page.getByLabel("리포트 기간")).toHaveValue("2");
+  await expect(page.getByLabel("몇 차 리포트")).toHaveValue("2");
 });
 
 for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
@@ -279,8 +279,8 @@ test("학기 첫 주: 모의고사 한 회뿐(주간 기록은 아직 없음) �
   const s = STU[0], sid = S.stu[s.n];
   const m = await seedTermMock((a, b) => call(request, a, b), { term_id: S.term2, school_year: 2027, round: 1, date: "2026-09-05", mathMax: 40, sciMax: 30, title: "가상 첫 주 모의", rows: [{ student_id: sid, m: 30, s: 18 }] });
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term2}/report/${S.cls[K1]}`, 60_000);
-  await expect(page.locator(".content")).toContainText("아직 리포트 기간이 없습니다");
-  await expect(page.locator(".content")).toContainText("(지금 1회)");
+  await expect(page.locator(".content")).toContainText("아직 리포트가 없습니다");
+  await expect(page.locator(".content")).toContainText("지금 1회입니다");
   await shot(page, "첫주_기간없음");
   await call(request, "reportPeriodSave", { term_id: S.term2, from: [], periods: [{ no: 1, name: "첫 주", ids: [m.aid] }] });
   await page.reload();

@@ -226,11 +226,11 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   await expect(page.locator(".content")).not.toContainText("다음 단계");
   // 학기 모의고사: 고르고 [학기에 잇기] → 표에 1회. 커트라인 입력 칸은 없음(모의고사 설정에서 넣음 — 짜임 글 4-2)
   await expect(page.locator("table.cutt")).toHaveCount(0);
-  const tmTable = page.getByRole("table", { name: "학기 모의고사 표" });
-  await page.getByLabel("이을 모의고사").selectOption(String(S.mockA));
+  const tmTable = page.getByRole("table", { name: "이 학기 평가에 넣는 모의고사 표" });
+  await page.getByLabel("평가에 넣을 모의고사").selectOption(String(S.mockA));
   const tmRes = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "termMockSave");
-  await page.getByRole("button", { name: "학기에 잇기" }).click();
-  await okIfAsked(page, "학기에 잇기", "잇기");
+  await page.getByRole("button", { name: "평가에 넣기" }).click();
+  await okIfAsked(page, "평가에 넣기", "넣기");
   await tmRes;
   expect(got.find((b) => b.action === "termMockSave")).toMatchObject({ assessment_id: S.mockA });
   await expect(tmTable.locator("tbody tr")).toHaveCount(1);
