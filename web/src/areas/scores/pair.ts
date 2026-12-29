@@ -1,4 +1,4 @@
-// 모의고사 › 종합성적의 '시험 둘 합계' 보기(옛 11월 모의고사 1·2차 합계 — 짜임 글 Mk2Sum7Rv4Nq9Xw.md, 총괄 결정 msg_401469450000).
+// 모의고사 › 종합성적의 '두 시험 합산 · 비교' 보기(옛 11월 모의고사 1·2차 합계 — 짜임 글 Mk2Sum7Rv4Nq9Xw.md, 총괄 결정 msg_401469450000).
 //   같은 학년도 시험 둘(고른 시험 + 견줄 시험, 앞뒤는 차수 차례)을 명부 학생 번호로 이어 환산 점수만 본다: 합계 · 합계 석차 · 변화(뒤 − 앞) · 컷마다 '두 시험 평균 − 두 시험 커트라인 평균'(한 시험에만 있는 컷은 뺌).
 //   계산은 서버와 같은 계산 파일(mock_calc pairCalc). 자료는 성적 추이와 같은 mockTrend(학년도 시험 전체)를 한 번 받아 쓴다(서버를 바꾸지 않음).
 //   석차는 두 시험을 다 본 학생 전체 기준이고, 조건 줄의 센터 · 학년 · 과거 자료 보기는 보이는 줄만 거른다(종합성적과 같음). 반을 고르면 카드와 평균 줄도 그 반의 것. 보존용 기록(명부 학생 아님)은 잇지 못해 뺀다.
@@ -29,10 +29,10 @@ export function partnerOf(s: Sheet): number {
   return (near(o.filter((e) => e.takers > 0)) ?? near(o))?.id ?? 0;
 }
 
-/** 머리 4줄 탭: 이 시험 · 시험 둘 합계(성적 입력의 수학만·과학만·전체와 같은 자리) */
+/** 머리 4줄 탭: 이 시험 · 두 시험 합산 · 비교(성적 입력의 수학만·과학만·전체와 같은 자리) */
 export function pairTabs(app: App, id: number): { tabs: Tab[]; on: string } {
   const to = (sum: boolean) => withQ(href(app.ws, "mock", String(id), "total"), { ...qOf(), w: sum ? "sum" : "", b: sum && M.pairId ? M.pairId : "" });
-  return { on: M.pair ? "sum" : "one", tabs: [{ key: "one", label: "이 시험", href: to(false) }, { key: "sum", label: "시험 둘 합계", href: to(true) }] };
+  return { on: M.pair ? "sum" : "one", tabs: [{ key: "one", label: "이 시험", href: to(false) }, { key: "sum", label: "두 시험 합산 · 비교", href: to(true) }] };
 }
 /** 탭 줄 오른쪽 끝: 견줄 시험 고르기(합계 보기일 때만 — 조건 줄 고르기 다섯이 한 줄에 못 들어가 글이 잘리던 것, 총괄 msg_51e70bd50811) */
 export function pairCond(app: App, s: Sheet): TemplateResult {
@@ -58,7 +58,7 @@ const signed = (v: number) => (v > 0 ? "+" : "") + f1(v);
 
 export function pairMain(app: App, s: Sheet): TemplateResult {
   const bid = partnerOf(s);
-  if (!bid) return html`<div class="content"><div class="card"><div class="empty">같은 학년도에 시험이 하나뿐입니다. 시험 둘 합계는 같은 학년도의 시험 둘을 견줍니다.</div></div></div>`;
+  if (!bid) return html`<div class="content"><div class="card"><div class="empty">같은 학년도에 시험이 하나뿐입니다. 두 시험 합산 · 비교는 같은 학년도의 두 시험을 봅니다.</div></div></div>`;
   // 고른 시험이 바뀌거나(다른 분 입력 포함) 견줄 시험이 바뀌면 다시 받는다
   const key = `${s.exam.school_year}:${s.exam.id}:${s.exam.ver}:${s.exam.revs.math}:${s.exam.revs.sci}:${bid}`;
   if (P.key !== key && !P.loading) { void load(app, key, s.exam.school_year); }
@@ -75,13 +75,13 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
     const head: Cell[] = ["합계 석차", "이름", "센터", "학년", ...[tA, tB].flatMap((t) => [`${t} 수학 환산`, `${t} 과학 환산`, `${t} 환산 총점`]), `합계(만점 ${fmax(k.max)})`, "변화(뒤 − 앞)", ...k.cuts.map((c) => `${c.name} 두 시험 평균 − 커트라인 평균`)];
     const n = (v: number | null) => (v == null ? "-" : numFmt(v, "0.0"));
     const body = rows.map((r) => { const t = sb.takers[r.ib]; return [r.rk, labelOf(t), t.center, t.grade || "", n(r.am), n(r.as), n(r.a), n(r.bm), n(r.bs), n(r.b), n(r.sum), n(r.diff), ...k.cuts.map((c) => n(r.avg - c.tot))] as Cell[]; });
-    downloadXlsx(`${s.exam.school_year}학년도 ${tA}·${tB} 합계${M.center ? "_" + M.center : ""}${byCls ? "_" + M.cls : ""}.xlsx`, [{ name: "시험 둘 합계", rows: [head, ...body], head: 1 }]);
+    downloadXlsx(`${s.exam.school_year}학년도 ${tA}·${tB} 두 시험 합산 · 비교${M.center ? "_" + M.center : ""}${byCls ? "_" + M.cls : ""}.xlsx`, [{ name: "두 시험 합산 · 비교", rows: [head, ...body], head: 1 }]);
   };
   return html`<div class="content">
     <div class="pickbar"><span class="note">${tA} · ${sa.exam.title} + ${tB} · ${sb.exam.title} — 환산 점수 기준</span><div class="sp"></div><button class="btn sm" ?disabled=${!!M.cls && classWait()} @click=${xls}>엑셀로 내보내기</button></div>
     <div class="kpis">${kpi(byCls ? `${M.cls} 두 시험 응시` : "두 시험 응시", `${st.N}명`)}${kpi(`${tA} 환산 총점 평균`, f1(st.avgA))}${kpi(`${tB} 환산 총점 평균`, f1(st.avgB))}${kpi(`합계 평균(만점 ${fmax(k.max)})`, f1(st.avgSum))}${kpi("오른 학생", `${st.up}명`)}${kpi("내린 학생", `${st.down}명`)}
       ${st.cuts.map((c) => kpi(`${c.name} 이상(두 시험 평균)`, `${c.over}명`))}</div>
-    <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="시험 둘 합계">
+    <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="두 시험 합산 · 비교">
       <thead><tr><th rowspan="2" class="num">합계 석차</th><th rowspan="2" class="stk">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
         <th class="grp" colspan="3">${tA} (앞)</th><th class="grp" colspan="3">${tB} (뒤)</th><th class="grp sum" colspan="2">합계</th>
         ${k.cuts.length ? html`<th class="grp" colspan=${k.cuts.length}>두 시험 평균 − 커트라인 평균</th>` : nothing}</tr>
