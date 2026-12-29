@@ -11,6 +11,7 @@ import { MORE, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
 import { S } from "./state";
 import { weeklyDirty } from "./week_state";
+import { novWord } from "./report_paper";
 
 // ── 리포트 기간(0044) ──────────────────────────────────────────────
 interface Period { no: number; name: string; ids: number[]; rounds: number[]; ver: number }
@@ -98,13 +99,13 @@ export function periodCard(app: App, ad: boolean): TemplateResult {
     <div style="flex:none;min-width:120px;font-weight:700">${name}</div><div style="flex:1 1 280px;min-width:0">${inner}</div></div>`;
   if (!PR.draft) {
     const list = [...d.periods].sort(order);
-    return wrap(html`${list.length ? html`<div role="list" aria-label="리포트 기간">${list.map((p) => html`<div role="listitem">${line(p.no, d.saved ? p.name : html`<span class="note">${p.name}</span>`,
+    return wrap(html`${list.length ? html`<div role="list" aria-label="리포트 기간">${list.map((p) => html`<div role="listitem">${line(p.no, d.saved ? novWord(p.name) : html`<span class="note">${p.name}</span>`,
         d.saved ? view(p) : html`<span class="note">${view(p)} (3회씩 자동)</span>`)}</div>`)}</div>`
       : html`<div class="empty">아직 리포트 기간이 없습니다. 학기 모의고사가 3회 이상이면 3회씩 자동으로 묶습니다.</div>`}
       ${ad ? html`<div class="rl" style="margin-top:var(--sp-3)"><button class="btn" ?disabled=${PR.busy}
         @click=${() => { start(d); app.redraw(); }}>고치기</button>
         ${d.saved ? html`<button class="btn" ?disabled=${PR.busy} @click=${async () => {
-          if (!await ask("3회씩으로 되돌릴까요?", `저장한 리포트 기간을 모두 삭제하고 3회씩 자동으로 묶습니다. 11월 진단도 빠집니다. ${periodsHit(d) || "손으로 고친 총평 · 실행 계획은 남습니다."}`, "되돌리기")) return;
+          if (!await ask("3회씩으로 되돌릴까요?", `저장한 리포트 기간을 모두 삭제하고 3회씩 자동으로 묶습니다. 11월 모의고사 리포트도 빠집니다. ${periodsHit(d) || "손으로 고친 총평 · 실행 계획은 남습니다."}`, "되돌리기")) return;
           await savePeriods(app, [], "3회씩으로 되돌렸습니다.", true);
         }}>3회씩으로 되돌리기</button>` : nothing}</div>` : nothing}`,
       `${termName} · ${d.saved ? "저장한 기간" : "저장한 기간 없음 — 3회씩 자동"}${ad ? "" : " · 보기 전용(관리 권한이 바꿈)"}`);
@@ -119,16 +120,16 @@ export function periodCard(app: App, ad: boolean): TemplateResult {
   const bad = dr.find((p) => !p.name.trim()) ? "기간 이름을 넣어 주세요." : dr.find((p) => !p.ids.length) ? "기간마다 모의고사를 하나 이상 고르세요." : "";
   const rows = [...dr].sort(order);
   return wrap(html`${PR.cut ? html`<p class="note bad" role="status" data-testid="rp-cut" style="margin:0">${PR.cut}</p>` : nothing}<div role="list" aria-label="리포트 기간 고치기">${rows.map((p) => html`<div role="listitem">${line(p.no, html`<span style="display:inline-flex;gap:var(--sp-2);align-items:center">
-      <input class="sel" style="width:150px" aria-invalid=${NAMES.bad(String(p.no))} aria-label=${`${p.no === 0 ? "11월 진단" : `${p.no}번째 기간`} 이름`} .value=${live(p.name)}
+      <input class="sel" style="width:150px" aria-invalid=${NAMES.bad(String(p.no))} aria-label=${`${p.no === 0 ? "11월 모의고사 리포트" : `${p.no}번째 기간`} 이름`} .value=${live(p.name)}
         @input=${(e: Event) => { p.name = (e.target as HTMLInputElement).value; NAMES.input(String(p.no), p.name, () => {}); app.redraw(); }}>
       <button class="btn sm" ?disabled=${PR.busy} aria-label=${`${p.name || "기간"} 빼기`} @click=${() => { PR.draft = dr.filter((x) => x !== p); NAMES.input(String(p.no), "", () => {}); app.redraw(); }}>빼기</button></span>`,
       html`${NAMES.why(String(p.no))}${p.no === 0
-        ? (d.choices.length ? d.choices.map((c) => box(p, c.id, `${c.title}${c.date ? ` (${mdw(c.date)})` : " (날짜 없음)"} · 응시 ${c.takers}명${c.has_cut ? "" : " · 커트라인 없음"}`))
-          : html`<span class="note">학기에 잇지 않은 모의고사가 없습니다.</span>`)
+        ? html`<div class="note">11월 모의고사 리포트 · 이름은 종이에 찍힙니다</div>${d.choices.length ? d.choices.map((c) => box(p, c.id, `${c.title}${c.date ? ` (${mdw(c.date)})` : " (날짜 없음)"} · 응시 ${c.takers}명${c.has_cut ? "" : " · 커트라인 없음"}`))
+          : html`<span class="note">학기에 잇지 않은 모의고사가 없습니다.</span>`}`
         : d.rounds.map((r) => box(p, r.assessment_id, `${r.round}회 · ${r.date ? mdw(r.date) : "날짜 없음"}`))}`)}</div>`)}</div>
     <div class="rl" style="margin-top:var(--sp-3)">
       <button class="btn" ?disabled=${PR.busy || !nextNo()} @click=${() => { const n = nextNo(); dr.push({ no: n, name: `${n}차`, ids: [] }); app.redraw(); }}>기간 추가</button>
-      ${dr.some((p) => p.no === 0) ? nothing : html`<button class="btn" ?disabled=${PR.busy} @click=${() => { dr.push({ no: 0, name: "11월 진단", ids: [] }); app.redraw(); }}>11월 진단 추가</button>`}
+      ${dr.some((p) => p.no === 0) ? nothing : html`<button class="btn" ?disabled=${PR.busy} @click=${() => { dr.push({ no: 0, name: "11월 진단", ids: [] }); app.redraw(); }}>11월 모의고사 리포트 추가</button>`}
       <span style="flex:1"></span>
       ${bad ? html`<span class="note bad" id="rp-why">${bad}</span>` : nothing}
       <button class="btn" ?disabled=${PR.busy} @click=${() => { stop(); app.redraw(); }}>고친 것 버리기</button>

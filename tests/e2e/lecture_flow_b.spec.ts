@@ -135,7 +135,7 @@ test("학생 리포트: 시험 2회 → [지금까지로 리포트 만들기] �
   await enter(page, "owner@test.kr", "원장", `class/${S.term}/report/${S.cls}`);
   await expect(page.locator(".content")).toContainText("아직 리포트 기간이 없습니다", LOAD);
   await shot(page, 5, "리포트_빈_자리");
-  await page.getByRole("button", { name: "지금까지로 리포트 만들기" }).click();
+  await page.getByRole("button", { name: "지금까지 본 시험으로 리포트 만들기" }).click();
   await expect(dlg(page)).toContainText(`지금까지 본 1회(${md(day(-4, 5))}) · 2회(${md(day(-3, 5))})로 '1차' 리포트를 만듭니다. 이 뒤로는 이 학기 리포트가 3회씩 저절로 묶이지 않습니다.`);
   await shot(page, 6, "리포트_만들기_물음");
   await dlg(page).getByRole("button", { name: "만들기", exact: true }).click();

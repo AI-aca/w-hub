@@ -75,9 +75,9 @@ test("학부모 안내장: 발송 기록은 탭 · 모든 반 · 이름 없이 �
   const all = page.getByRole("button", { name: /^모든 학생 인쇄 \(\d+명\)$/ }), one = page.getByRole("button", { name: "인쇄·PDF", exact: true });
   await expect(one).toHaveClass(/pri/);
   expect((await one.boundingBox())!.x, "[모든 학생 인쇄]가 그 왼쪽").toBeGreaterThan((await all.boundingBox())!.x);
-  await page.getByRole("tab", { name: "안내장 발송 기록" }).click();
+  await page.getByRole("tab", { name: "안내장 보낸 날 적기" }).click();
   await expect(page).toHaveURL(/letter\/sends\/0$/);
-  await expect(page.getByRole("tab", { name: "안내장 발송 기록" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "안내장 보낸 날 적기" })).toHaveAttribute("aria-selected", "true");
   await shot(page, "6_안내장_발송기록");
   await page.getByRole("tab", { name: "학부모 안내장", exact: true }).click();
   await expect(one).toBeVisible();

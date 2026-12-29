@@ -209,7 +209,7 @@ test("벗어나면 저장하는 칸: 수업 계획서 목표 140자 · 안내 �
   await go(page, `reportsend/${S.cls}/1`);
   await autoCell(page, page.getByLabel(`${NAME} 메모`, { exact: true }), "메모는", 200, "발송메모");
   await go(page, `report/${S.cls}/1`);
-  await page.getByRole("button", { name: `${NAME} 리포트 고치기` }).click(long);
+  await page.getByRole("button", { name: `${NAME} 총평·계획 쓰기` }).click(long);
   const d = page.locator("dialog.sheet");
   for (const [f, w, max] of [["제목", "제목은", 40], ["학원에서 할 일", "학원에서 할 일은", 300], ["가정에서 할 일", "가정에서 할 일은", 300], ["목표", "목표는", 120]] as const) {
     await autoCell(page, d.getByLabel(`실행 계획 1 ${f}`, { exact: true }), w, max, f === "목표" ? "실행계획" : "");

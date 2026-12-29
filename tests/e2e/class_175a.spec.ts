@@ -102,7 +102,7 @@ test("9 학부모 안내장: 받는 분을 고르면 '○○ 학생 학부모님
   await expect(to).toContainText("가상세찬", LOAD);
   expect((await to.locator("option").allTextContents()).map((x) => x.trim())).toEqual(["이름 없이 한 장", "가상세찬"]);
   // 발송 기록 보기에는 받는 분 고르기 · 인쇄 단추가 없음
-  await page.getByRole("tab", { name: "안내장 발송 기록" }).click();
+  await page.getByRole("tab", { name: "안내장 보낸 날 적기" }).click();
   await expect(page.locator(".head .cond").getByLabel("받는 분", { exact: true })).toHaveCount(0, LOAD);
   await expect(page.getByRole("button", { name: "인쇄·PDF", exact: true })).toHaveCount(0);
 });

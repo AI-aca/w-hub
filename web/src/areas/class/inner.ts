@@ -21,7 +21,7 @@ export const INNER: Record<"overview" | "timetable" | "plan" | "eval" | "setting
   eval: [{ key: "dash", label: "반별 성적", area: "scores_weekly", need: "viewer" }, { key: "rank", label: "여러 반 석차", area: "scores_weekly", need: "viewer" }, { key: "care", label: "관리 대상", area: "scores_weekly", need: "viewer" }],
   settings: [{ key: "setup", label: "과정·반", area: "class", need: "admin" }, { key: "rules", label: "평가·경보 기준", area: "scores_weekly", need: "admin" }],
   // 학생 리포트(0044 (가)): 리포트 · 발송 기록
-  report: [{ key: "report", label: "리포트", area: "scores_weekly", need: "viewer" }, { key: "reportsend", label: "발송 기록", area: "scores_weekly", need: "viewer" }],
+  report: [{ key: "report", label: "리포트", area: "scores_weekly", need: "viewer" }, { key: "reportsend", label: "보낸 날 적기", area: "scores_weekly", need: "viewer" }],
   // 보고·요청(0044 짜임 승인 12-20): 특이사항 · 요청·건의
   notes: [{ key: "incidents", label: "특이사항", area: "class", need: "viewer" }, { key: "requests", label: "요청·건의", area: "class", need: "viewer" }],
 };
@@ -30,7 +30,7 @@ export const innerTabs = (app: App, g: keyof typeof INNER): Tab[] =>
   INNER[g].filter((t) => areaOn(app, t.area, t.need)).map((t) => ({ key: t.key, label: t.label, href: href(app.ws, "class", String(S.termId), t.key) }));
 /** 진도·안내장의 탭: 안내장 발송 기록은 학부모 안내장의 다른 보기(주소 letter/sends/<반>)라 맨 뒤에 붙인다 — 학생 리포트 [리포트 | 발송 기록]과 같은 꼴 */
 export const planTabs = (app: App, cur: string, cls = 0): TemplateResult => viewTabs(app, "plan", cur,
-  innerTabs(app, "plan").some((t) => t.key === "letter") ? [{ key: "sends", label: "안내장 발송 기록", href: href(app.ws, "class", String(S.termId), "letter", "sends", String(cls)) }] : []);
+  innerTabs(app, "plan").some((t) => t.key === "letter") ? [{ key: "sends", label: "안내장 보낸 날 적기", href: href(app.ws, "class", String(S.termId), "letter", "sends", String(cls)) }] : []);
 /** more = 화면 안의 다른 보기를 같은 줄에 탭으로(수업 현황 › 모의고사 일정). 보기 탭(조건 줄 맨 앞 — care.ts evalTabs 와 같은 꼴). 볼 수 있는 탭만 */
 export function viewTabs(app: App, g: keyof typeof INNER, cur: string, more: Tab[] = []): TemplateResult {
   return html`<div class="seg" role="tablist" aria-label="보기">${[...innerTabs(app, g), ...more].map((t) => html`<button role="tab" class=${t.key === cur ? "on" : ""}

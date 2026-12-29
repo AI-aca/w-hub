@@ -374,7 +374,7 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   done("14. 학부모 안내장(손글 셋 · 받는 분 · 한 장 인쇄 · 반 전체 인쇄)", "남음(손글 셋)", `인쇄 종이 수 = 1장 · A반 3명 3장. 설정 머리 저장 표시: ${st14}`);
 
   // 15. 발송 기록: 탭 [안내장 발송 기록] → 한 학생 보낸 날 · 메모 → 새로 고침
-  await press(page.getByRole("tab", { name: "안내장 발송 기록" }));
+  await press(page.getByRole("tab", { name: "안내장 보낸 날 적기" }));
   await typeTab(page.getByLabel(`${STU[0][0]} 보낸 날`), "2026-11-02");
   await typeTab(page.getByLabel(`${STU[0][0]} 메모`), "가상 문자 보냄");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);

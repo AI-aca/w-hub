@@ -85,7 +85,7 @@ test("76 메모 저장이 끝나기 전에 [리포트]에 갔다 온 발송 기�
   await expect.poll(h.held).toBe(1);
   await page.getByRole("tab", { name: "리포트", exact: true }).click();
   await expect(page.getByRole("button", { name: ONE, exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "발송 기록", exact: true }).click();
+  await page.getByRole("tab", { name: "보낸 날 적기", exact: true }).click();
   await expect(memo(page)).toBeVisible();
   await expect(page.locator(".loading")).toHaveCount(0);
   await h.free();
@@ -99,8 +99,8 @@ test("76 메모 저장이 끝나기 전에 [리포트]에 갔다 온 발송 기�
 test("실행 계획 저장이 끝나기 전에 [고치기]를 다시 열어도(닫았다가 · 화면을 옮겼다가): 저장이 끝나면 쓴 글이 보임", async ({ page }) => {
   await page.setViewportSize({ width: 1707, height: 897 });
   await openAs(page, "owner@test.kr", url(`report/${S.cls}/1`), 45_000);
-  const sheet = page.getByRole("dialog", { name: new RegExp(`${ONE} 리포트 .* 고치기`) });
-  const edit = async () => { await page.getByRole("button", { name: `${ONE} 리포트 고치기`, exact: true }).click(); await expect(sheet.getByLabel("실행 계획 1 제목", { exact: true })).toBeVisible(); };
+  const sheet = page.getByRole("dialog", { name: new RegExp(`${ONE} 리포트 .* 총평·계획 쓰기`) });
+  const edit = async () => { await page.getByRole("button", { name: `${ONE} 총평·계획 쓰기`, exact: true }).click(); await expect(sheet.getByLabel("실행 계획 1 제목", { exact: true })).toBeVisible(); };
   const box = sheet.getByLabel("실행 계획 1 제목", { exact: true });
   for (const [n, text, away] of [["91_닫았다_열기", "가상 첫 계획", false], ["92_옮겼다_열기", "가상 둘째 계획", true]] as const) {
     await edit();
@@ -109,7 +109,7 @@ test("실행 계획 저장이 끝나기 전에 [고치기]를 다시 열어도(�
     await expect.poll(h.held).toBe(1);
     await sheet.getByRole("button", { name: "닫기" }).first().click();
     await expect(sheet).toHaveCount(0);
-    if (away) { await page.getByRole("tab", { name: "발송 기록", exact: true }).click(); await expect(memo(page)).toBeVisible(); await page.getByRole("tab", { name: "리포트", exact: true }).click(); }
+    if (away) { await page.getByRole("tab", { name: "보낸 날 적기", exact: true }).click(); await expect(memo(page)).toBeVisible(); await page.getByRole("tab", { name: "리포트", exact: true }).click(); }
     await edit();
     await expect.soft(box, "보내는 중인 내 글이 보임(앞 값이 아님)").toHaveValue(text, { timeout: 3_000 });
     await h.free();
@@ -131,8 +131,8 @@ for (const [n, label, action, away] of [
   test(`101 ${n}: 저장 중에 닫았다${away ? "(화면도 옮겼다)" : ""} 열어 이어 쓰면 먼저 쓴 글 뒤에 이어짐`, async ({ page }) => {
     await page.setViewportSize({ width: 1707, height: 897 });
     await openAs(page, "owner@test.kr", url(`report/${S.cls}/1`), 45_000);
-    const sheet = page.getByRole("dialog", { name: new RegExp(`${ONE} 리포트 .* 고치기`) });
-    const edit = async () => { await page.getByRole("button", { name: `${ONE} 리포트 고치기`, exact: true }).click(); await expect(sheet.getByLabel("실행 계획 1 제목", { exact: true })).toBeVisible(); };
+    const sheet = page.getByRole("dialog", { name: new RegExp(`${ONE} 리포트 .* 총평·계획 쓰기`) });
+    const edit = async () => { await page.getByRole("button", { name: `${ONE} 총평·계획 쓰기`, exact: true }).click(); await expect(sheet.getByLabel("실행 계획 1 제목", { exact: true })).toBeVisible(); };
     const shut = async () => { await sheet.getByRole("button", { name: "닫기" }).first().click(); await expect(sheet).toHaveCount(0); };
     const box = sheet.getByLabel(label, { exact: true }), old = `가상 옛 글 ${n}`, mine = `가상 먼저 글 ${n}`;
     await edit();
@@ -144,7 +144,7 @@ for (const [n, label, action, away] of [
     await box.fill(mine); await box.press("Tab");
     await expect.poll(h.held).toBe(1);
     await shut();
-    if (away) { await page.getByRole("tab", { name: "발송 기록", exact: true }).click(); await expect(memo(page)).toBeVisible(); await page.getByRole("tab", { name: "리포트", exact: true }).click(); }
+    if (away) { await page.getByRole("tab", { name: "보낸 날 적기", exact: true }).click(); await expect(memo(page)).toBeVisible(); await page.getByRole("tab", { name: "리포트", exact: true }).click(); }
     await edit();
     await expect.soft(box, `${n} 다시 열 때 보내는 중인 글이 보임`).toHaveValue(mine, { timeout: 3_000 });
     await box.scrollIntoViewIfNeeded();

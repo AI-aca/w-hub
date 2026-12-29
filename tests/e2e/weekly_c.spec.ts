@@ -224,7 +224,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await dlg.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(dlg).toHaveCount(0);
   // 총평 고치기(옆 창) → 저장 → 다시 열어도 유지 → 처음 글로 되돌리기
-  const edit = () => page.locator(".rp-list tbody tr", { hasText: "강나래" }).getByRole("button", { name: /리포트 고치기$/ }).click();
+  const edit = () => page.locator(".rp-list tbody tr", { hasText: "강나래" }).getByRole("button", { name: /총평·계획 쓰기$/ }).click();
   await edit();
   const ta = page.locator("dialog.sheet .rp-sum textarea");
   await expect(ta).toHaveValue(/강나래 학생은 리포트 1차 기간/);

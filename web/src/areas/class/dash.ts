@@ -208,7 +208,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   return html`<div class="kpis k5">
     <div class="kpi"><div class="k">${cname} 인원</div><div class="v">${d.rows.length}<small>명</small></div><div class="s">성적 기록 ${list.length}명</div></div>
     <div class="kpi"><div class="k">총점 평균</div><div class="v">${f1(st.final)}</div><div class="s">수학 ${cw["수학"] ?? 60}% + 과학 ${cw["과학"] ?? 40}%</div></div>
-    <div class="kpi"><div class="k">${MOCK_MEAN}</div><div class="v">${f1(st.mockRecent)}</div><div class="s">저마다 최근 3번까지 · 수학·과학 같은 비율${nPart ? ` · 안 본 과목 있는 학생 ${nPart}명` : ""}</div></div>
+    <div class="kpi"><div class="k">${MOCK_MEAN}</div><div class="v">${f1(st.mockRecent)}</div><div class="s">수학 ${cw["수학"] ?? 60}% + 과학 ${cw["과학"] ?? 40}% · 저마다 최근 3번까지${nPart ? ` · 안 본 과목 있는 학생 ${nPart}명` : ""}</div></div>
     <div class="kpi"><div class="k">1지망 합격선을 넘은 학생</div><div class="v">${pass}<small>명</small></div><div class="s">10점 안쪽으로 모자란 학생 ${near}명</div></div>
     <div class="kpi"><div class="k">노트 미흡(학생 한 명당)</div><div class="v">${f1(st.note)}<small>번</small></div><div class="s">오답노트 ${f1(st.ntM)}번 · 이론노트 ${f1(st.ntS)}번</div></div>
   </div>

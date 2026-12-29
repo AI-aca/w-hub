@@ -105,7 +105,7 @@ for (const [mode, ko] of [["subject", "과목마다"], ["avg", "회 환산 평�
     }
     await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}`);
     await idle(page);
-    const make = page.locator(".main").getByRole("button", { name: "지금까지로 리포트 만들기" }), list = page.locator(".rp-list");
+    const make = page.locator(".main").getByRole("button", { name: "지금까지 본 시험으로 리포트 만들기" }), list = page.locator(".rp-list");
     await expect(make.or(list).first()).toBeVisible();
     if (await make.count()) { await make.click(); await page.locator("dialog[open] .btn.pri").click(); await expect(page.locator("dialog[open]")).toHaveCount(0); }
     for (const [nm, conv, off, m, s] of WANT) {

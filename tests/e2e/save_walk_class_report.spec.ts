@@ -168,7 +168,7 @@ test("조치 기록 날짜가 고른 기간 밖: 저장 전에 그 자리에 한
 });
 
 const editRep = async (page: Page, n: string): Promise<ReturnType<Page["locator"]>> => {
-  await page.locator(".rp-list tbody tr", { hasText: n }).getByRole("button", { name: /리포트 고치기$/ }).click({ timeout: 45_000 });
+  await page.locator(".rp-list tbody tr", { hasText: n }).getByRole("button", { name: /총평·계획 쓰기$/ }).click({ timeout: 45_000 });
   return page.locator("dialog.sheet");
 };
 
@@ -279,7 +279,7 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   await expect(page.locator("table.t thead th")).toHaveText(["학생", "학교", "반", "학부모 연락처", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
   await expect(row(page, "가상걷기일").locator("td").nth(3)).toContainText("010-0000-1234", { timeout: 30_000 });
   await expect(row(page, "가상걷기이").locator("td").nth(3)).toHaveText("-");
-  await page.getByRole("button", { name: "가상걷기일 학부모 연락처 복사" }).click();
+  await page.getByRole("button", { name: "가상걷기일 학부모 연락처 번호 복사" }).click();
   await expect.poll(clip).toBe("010-0000-1234");
   const g = page.getByLabel("가상걷기일 안내 문구", { exact: true }), text = "가상 안내 첫 줄\n둘째 줄";
   await expect(g, "학생에 맞춰 저절로 채워짐").toHaveValue(/가상걷기일 학생 학부모님[\s\S]*1차 학습 리포트[\s\S]*모의 1~3회/);
@@ -287,7 +287,7 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   expect(auto, "자리가 남지 않음").not.toMatch(/[{}]/);
   await expect(back, "자동인 줄에는 되돌리기가 없음").toHaveCount(0);
   await g.fill(text); await sent(page, "sendSave", () => g.blur());
-  await page.getByRole("button", { name: "가상걷기일 안내 문구 복사" }).click();
+  await page.getByRole("button", { name: "가상걷기일 안내 문구 글 복사" }).click();
   await expect.poll(async () => (await clip()).replace(/\r/g, "")).toBe(text);
   await page.reload();
   await expect(g, "새로 고쳐도 그대로").toHaveValue(text, { timeout: 45_000 });
@@ -306,7 +306,7 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   await call(request, "guideTextSave", { course_id: S.course, term_id: S.term, value: "", from: "가상 새 틀 {이름}" });
   // 빈 글도 직접 고친 글 · 되돌리면 다시 자동
   await sent(page, "sendSave", async () => { await g.fill(""); await g.blur(); });
-  await expect(page.getByRole("button", { name: "가상걷기일 안내 문구 복사" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "가상걷기일 안내 문구 글 복사" })).toBeDisabled();
   await page.reload();
   await expect(g, "비운 글이 자동으로 돌아오지 않음").toHaveValue("", { timeout: 45_000 });
   await page.screenshot({ path: "test-results/shots/reportsend_guide_own.png" });

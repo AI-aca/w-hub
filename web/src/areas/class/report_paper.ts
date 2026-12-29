@@ -52,6 +52,9 @@ export const kSeg = (k: KP) => k === NOV ? ["nov"] : k ? [String(k)] : [];
 export const hasK = (d: Resp) => !!d.nov || d.k > 0;
 /** 기간 이름: 11월 진단 · 저장한 이름 · 없으면 'n차' */
 export const kName = (d: Resp) => d.periods?.find((p) => p.no === (d.nov ? 0 : d.k))?.name ?? (d.nov ? "11월 진단" : `${d.k}차`);
+/** 화면에서 부르는 이름: 11월 모의고사로 내는 리포트는 온라인 진단으로 읽히지 않게(저장된 이름 · 종이의 글은 그대로) */
+export const novWord = (name: string): string => (name === "11월 진단" ? `11월 ${EV} 리포트` : name);
+export const kTitle = (d: Resp): string => (d.nov ? novWord(kName(d)) : `리포트 ${kName(d)}`);
 /** 회차 글: 이어지면 'a~b', 아니면 'a·b·c'(서버 roundsLabel 과 같음) */
 export const rlOf = (R: number[]) => { const s = [...R].sort((a, b) => a - b); return s.length > 1 && s.every((v, i) => !i || v === s[i - 1] + 1) ? `${s[0]}~${s[s.length - 1]}` : s.join("·"); };
 export const kRounds = (d: Resp, k = d.k) => rlOf(d.periods?.find((p) => p.no === k)?.rounds ?? [3 * k - 2, 3 * k - 1, 3 * k]);

@@ -307,7 +307,7 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   await expect(dlg.locator(".paper-f span").last()).toHaveText(S.ws);
   await expect(dlg.locator(".rp-sum textarea")).toHaveCount(0); // 보기 창은 읽기·인쇄만
   await expect(page).toHaveURL(new RegExp(`report/${S.A}/1\\?o=${S.stu["가상가이"]}$`));
-  await dlg.getByRole("button", { name: "고치러 가기" }).click();
+  await dlg.getByRole("button", { name: "총평·계획 쓰기" }).click();
   await expect(page.locator("dialog.pv")).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`report/${S.A}/1$`));
   // 총평: 다른 분이 먼저 저장 → 충돌 창 → 내 값으로 바꾸기
@@ -324,14 +324,14 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   expect(sent[0]).toMatchObject({ body: "내 총평", from: "" });
   expect(sent[1]).toMatchObject({ body: "내 총평", from: "다른 분 총평" });
   await page.reload();
-  await page.locator(".rp-list tbody tr", { hasText: "가상가이" }).getByRole("button", { name: /리포트 고치기$/ }).click(); // 칸 이름 = 고치기(0044 — 총평 · 실행 계획 옆 창 하나)
+  await page.locator(".rp-list tbody tr", { hasText: "가상가이" }).getByRole("button", { name: /총평·계획 쓰기$/ }).click(); // 칸 이름 = 고치기(0044 — 총평 · 실행 계획 옆 창 하나)
   await expect(page.locator("dialog.sheet .rp-sum textarea")).toHaveValue("내 총평");
   await expect(page.locator("dialog.sheet .rp-tools")).toContainText("저장된 총평");
 });
 
 test("학생 리포트: 담당 강사가 맡지 않은 반 학생 총평은 서버가 막고(403) 쉬운 말로", async ({ page }) => {
   await as(page, T1, "가상강사일", `report/${S.B}/1`);
-  await page.locator(".rp-list tbody tr", { hasText: "가상나일" }).getByRole("button", { name: /리포트 고치기$/ }).click(); // 칸 이름 = 고치기(0044 — 총평 · 실행 계획 옆 창 하나)
+  await page.locator(".rp-list tbody tr", { hasText: "가상나일" }).getByRole("button", { name: /총평·계획 쓰기$/ }).click(); // 칸 이름 = 고치기(0044 — 총평 · 실행 계획 옆 창 하나)
   const ta = page.locator("dialog.sheet .rp-sum textarea");
   await ta.fill("남의 반 총평");
   await ta.press("Tab");
@@ -339,7 +339,7 @@ test("학생 리포트: 담당 강사가 맡지 않은 반 학생 총평은 서�
   await expect(ta, "거절돼도 쓴 글이 남음(틀80)").toHaveValue("남의 반 총평");
   await expect(page.locator("dialog.sheet").getByTestId("kept-why")).toContainText("담당하신 반·과목의 칸만 고칠 수 있습니다");
   await page.reload();
-  await page.locator(".rp-list tbody tr", { hasText: "가상나일" }).getByRole("button", { name: /리포트 고치기$/ }).click();
+  await page.locator(".rp-list tbody tr", { hasText: "가상나일" }).getByRole("button", { name: /총평·계획 쓰기$/ }).click();
   await expect(ta, "서버에는 들어가지 않음").toBeVisible();
   await expect(ta).not.toHaveValue("남의 반 총평");
 });

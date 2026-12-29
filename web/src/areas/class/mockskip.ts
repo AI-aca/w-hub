@@ -48,8 +48,8 @@ export function mockSkipTable(app: App, cls: number, d: EvResp, r: EvRow): Templ
   if (!d.rounds.length) return nothing;
   const ed = can(app, "scores_weekly", "editor");
   const skips = d.skips ?? [];
-  return html`<h4>평가에 넣는 ${EV} 회차 <span class="note" style="font-weight:400">뺀 시험은 이 학생의 점수와 석차 계산에 넣지 않습니다. 안 본 시험과 쉬는 동안의 시험도 넣지 않습니다</span></h4>
-    <div class="tbox" style="overflow:auto"><table class="t" aria-label=${`${r.name} ${EV} 회차`}><thead><tr><th class="c">회</th><th>${EV}</th><th class="num">환산 (200)</th><th>점수 계산에</th>${ed ? html`<th>빼기 · 다시 넣기</th>` : nothing}</tr></thead>
+  return html`<h4>평가에 넣는 ${EV} 회차 <span class="note" style="font-weight:400">뺀 시험은 이 학생의 점수와 석차 계산에 넣지 않습니다. 안 본 시험과 쉬는 동안의 시험도 넣지 않습니다. 바꾼 점수 = 수학 ${d.cat_weights?.["수학"] ?? 60}% + 과학 ${d.cat_weights?.["과학"] ?? 40}%</span></h4>
+    <div class="tbox" style="overflow:auto"><table class="t" aria-label=${`${r.name} ${EV} 회차`}><thead><tr><th class="c">회</th><th>${EV}</th><th class="num">바꾼 점수(200점)</th><th>점수 계산에</th>${ed ? html`<th>빼기 · 다시 넣기</th>` : nothing}</tr></thead>
       <tbody>${d.rounds.map((x) => {
         const sk = skips.find((s) => s.mock_id === x.id && s.student_id === r.student_id);
         const t = r.trend.find((y) => y.round === x.round);

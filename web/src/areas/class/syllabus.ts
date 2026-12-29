@@ -239,7 +239,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   /** 그 뒤 반을 옮긴 학생의 지금 반(명부를 볼 수 없는 분에게는 없음) */
   const nowIn = (r: { student_id: string; class_id: number | null }) => {
     const e = o.kids && own ? S.roster!.find((x) => x.student_id === r.student_id) : undefined;
-    return e && e.class_id !== r.class_id ? html`<br><small class="note" data-now-class>지금 ${className(e.class_id) || "미배정"}</small>` : nothing;
+    return e && e.class_id !== r.class_id ? html`<br><small class="note" data-now-class>(지금은 ${className(e.class_id) || "미배정"})</small>` : nothing;
   };
   const sendOf = (sid: string) => d.sends.find((s) => s.student_id === sid);
   const stuOk = can(app, "students", "viewer"); // 학생 이름 = 목록 학생 이름 한 꼴(kid_name.ts, 다른 표와 같게)
@@ -275,7 +275,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   void sent;
   const rep = o.kind === "report", tel = rep && phoneOk(app);
   if (tel) loadPhones(app, o.sends, o.kids ?? S.roster!);
-  return html`${tel ? phoneErr(app) : nothing}${ed || !rows.length ? nothing : can(app, "class", "editor") ? html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 8px"><b>보기 전용입니다.</b> '수업' 영역이 닫혀 있어 지금은 고칠 수 없습니다.</div>` : viewOnlyLine("발송 기록은 '수업'")}${rows.length ? html`<div class=${rep ? "card snd-rep" : "card"}><div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>학교</th><th>반</th>${tel ? html`<th>학부모 연락처</th>` : nothing}<th>보낸 날</th><th>보낸 사람</th><th>메모</th>${rep ? html`<th class="snd-gh">안내 문구</th><th>문구 복사</th>` : nothing}</tr></thead><tbody>
+  return html`${tel ? phoneErr(app) : nothing}${ed || !rows.length ? nothing : can(app, "class", "editor") ? html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 8px"><b>보기 전용입니다.</b> '수업' 영역이 닫혀 있어 지금은 고칠 수 없습니다.</div>` : viewOnlyLine("보낸 날은 '수업'")}${rows.length ? html`<div class=${rep ? "card snd-rep" : "card"}><div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>학교</th><th>반</th>${tel ? html`<th>학부모 연락처</th>` : nothing}<th>보낸 날</th><th>보낸 사람</th><th>메모</th>${rep ? html`<th class="snd-gh">안내 문구</th><th>글 복사</th>` : nothing}</tr></thead><tbody>
       ${rows.map((r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "", own = s?.guide ?? null, auto = o.guide ? fillGuide(o.guide.tpl, { ...o.guide, 이름: r.plain, 반: className(r.class_id) || "" }) : "", guide = own ?? auto;
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`, kg = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:guide`;
@@ -289,7 +289,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
             ${own === null ? nothing : html`<div class="snd-own"><span class="chip">고친 글</span>${!ed ? nothing : html`<button class="btn sm" type="button" aria-label=${`${r.name} 처음 글로 되돌리기`} @click=${async () => {
               if (await ask("처음 글로 되돌리기", `${r.name} 학생의 고친 글을 없애고 처음 글로 바꿉니다.`, "되돌리기")) saveGuide(r.student_id, r.name, null, sendOf(r.student_id)?.guide ?? null, auto);
             }}>처음 글로 되돌리기</button>`}</div>`}</div></td>
-          <td>${copyBtn(() => D.value(kg, heldRaw(kg) ?? guide), `${r.name} 안내 문구 복사`, "안내 문구를 복사했습니다.")}</td>` : nothing}</tr>`;
+          <td>${copyBtn(() => D.value(kg, heldRaw(kg) ?? guide), `${r.name} 안내 문구 글 복사`, "안내 문구를 복사했습니다.", "글 복사")}</td>` : nothing}</tr>`;
       })}</tbody></table></div></div>` : html`<div class="card"><div class="empty">학생이 없습니다.</div></div>`}`;
 }
 
@@ -333,7 +333,7 @@ export function guideTextsCard(app: App): TemplateResult | typeof nothing {
     return textCell({ key, label, saved: d.guide[part], edit: d.admin, save: (v, before) => saveCell(app, { screen: "setup", key, check: guideBad, label: `안내 문구 ${label}`, before, value: v,
       call: (from, at) => api("guideTextSave", { course_id: at.course, term_id: part === "term" ? at.term : null, value: v, from }), set: (x) => { d.guide[part] = x; } }) });
   };
-  return html`<div class="card" data-testid="guide-texts"><div class="ch"><h3>리포트 안내 문구 틀</h3><span class="note">학생 리포트 › 발송 기록의 안내 문구가 이 글로 채워집니다. 고친 글은 바뀌지 않습니다.</span></div><div class="cb">
+  return html`<div class="card" data-testid="guide-texts"><div class="ch"><h3>리포트 안내 문구 틀</h3><span class="note">학생 리포트 › 보낸 날 적기의 안내 문구가 이 글로 채워집니다. 고친 글은 바뀌지 않습니다.</span></div><div class="cb">
     <div class="form">${cell("course", "과정 틀")}${cell("term", "이 학기만 따로(비우면 과정 틀)")}</div>
     <p class="note">{이름} 자리에는 그 학생 이름이 들어갑니다. {반} 은 반 이름, {리포트} 는 몇 차 리포트인지, {범위} 는 모의고사 회차입니다. 과정 틀을 비우면 처음 글로 돌아갑니다.</p>
     <div class="snd-prev" aria-label="안내 문구 보기"><b>이렇게 보입니다</b><p>${fillGuide(d.guide.term || d.guide.course, { 이름: "홍길동", 반: "A반", 리포트: "3차", 범위: "모의 7~9회" })}</p></div>
