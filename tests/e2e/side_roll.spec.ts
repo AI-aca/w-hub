@@ -35,7 +35,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await S.rq?.dispose(); });
 
 /** 창 높이: 순위별 정리는 표 위가 짧아 더 낮은 창에서만 높이가 풀린다 */
-const TABLES = [["시험 둘 합계", "total?w=sum", 760], ["종합성적", "total", 760], ["순위별 정리", "rank", 560]] as const;
+const TABLES = [["두 시험 합산 · 비교", "total?w=sum", 760], ["종합성적", "total", 760], ["순위별 정리", "rank", 560]] as const;
 const boxOf = (page: Page, name: string) => page.locator(".gridwrap", { has: page.locator(`table[aria-label="${name}"]`) });
 /** 끝까지 밀어 마지막 칸의 오른쪽 끝이 상자 안에 오는가. 다 들어가는 표는 옆 굴림이 꺼져 있어야 한다(켜져 있으면 본문을 내릴 때 머리가 위에 붙지 않는다) */
 async function reach(page: Page, name: string, what: string): Promise<string> {

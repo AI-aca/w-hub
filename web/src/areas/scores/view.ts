@@ -1,6 +1,6 @@
 // 모의고사(위 메뉴, 영역 scores_mock): 왼쪽 = 화면 목록 [입력] 2 · [성적 보기] 4 + 아래 칸 '모의고사 설정'(화면_기준 1-2), 조건 줄 = cond.ts, 본문 = 고른 화면.
 // 주소: #/weiz/mock/<시험 id>/<화면>?c=센터&g=학년&p=1&s=학생
-//   화면 = input(성적 입력) · total(종합성적 — 머리 탭 이 시험 | 시험 둘 합계(pair.ts, 주소 w=sum · b=견줄 시험)) · rank(순위별 정리) · report(성적표) · trend(성적 추이, 학년도 전체) ·
+//   화면 = input(성적 입력) · total(종합성적 — 머리 탭 이 시험 | 두 시험 합산 · 비교(pair.ts, 주소 w=sum · b=견줄 시험)) · rank(순위별 정리) · report(성적표) · trend(성적 추이, 학년도 전체) ·
 //          manage(시험 목록 — 엑셀 가져오기·내보내기 포함, 가져오기는 관리) · settings(모의고사 설정, 입력)
 //   [바뀐 내역]은 왼쪽 화면이 아니라 성적 입력·모의고사 설정 머리의 보조 단추 → 공용 옆 창(내신과 같은 자리, 총괄 결정 1).
 //   옛 주소 …/log 는 성적 입력을 열고 바뀐 내역 옆 창을 띄운다(입력 권한). 옛 주소 #/weiz/scores/… 는 shared/core/route.ts legacyRoute 가 옮긴다.
@@ -109,7 +109,7 @@ export function mockView(app: App): View {
     : tab === "total" ? (M.pair ? pairMain(app, s) : totalMain(app, s)) : tab === "rank" ? rankMain(app, s) : tab === "report" ? reportMain(app, s) : tab === "settings" ? settingsMain(app, s) : inputMain(app, s);
   const label = TABS.find((t) => t.key === tab)!.label;
   const rc = tab === "report" && s ? reportCond(app, s) : null, tc = tab === "trend" ? trendCond(app) : null;
-  const byCls = tab === "total" && s ? (ensureClasses(app, s), classPick(app, s)) : undefined; // 반 고르기는 종합성적('이 시험' · '시험 둘 합계')에만
+  const byCls = tab === "total" && s ? (ensureClasses(app, s), classPick(app, s)) : undefined; // 반 고르기는 종합성적('이 시험' · '두 시험 합산 · 비교')에만
   const cond = tab === "manage" ? undefined : tab === "trend" ? mockCond(app, { tab, id, centers: tc!.centers, extra: tc!.extra, stuLabel: tc!.label })
     : mockCond(app, { tab, id, centers, past, extra: byCls ?? rc?.extra, stuLabel: byCls ? M.cls : rc?.label });
   const tt: { tabs: Tab[]; on: string } | undefined = tab === "input" && s ? inputTabs(app) : tab === "trend" ? trendTabs(app) : tab === "total" && s ? pairTabs(app, id) : undefined;
