@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { expect as baseExpect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
-import { statsChart } from "../../web/src/areas/analysis/paper_view";
+import { donutT } from "../../web/src/areas/analysis/paper_view";
 import { scoreOf } from "../../web/src/areas/diag/stats_calc";
 import { HAND } from "../server/wadmission/stage_hand";
 import { apiCall, type J, openAs, shooter } from "./daily_kit";
@@ -141,9 +141,15 @@ test("온라인 진단 학생 통계의 점수 = 총점의 평균: (12+4+7+11)/4
   expect([scoreOf(t(12, 4, 7, 11)), scoreOf(t(12, 4, 11)), scoreOf(t(7)), scoreOf([])]).toEqual([8.5, 9, 7, 0]);
 });
 
-test("출제 통계 비율: 23 / 80 = 28.75% → 28.8% · 조각을 더하면 전체 문항 수 · 글자 합은 반올림 때문에 100.0 에서 0.1 쯤 다를 수 있음", () => {
-  const pcts = (data: [string, number][], total: number) => [...ser(statsChart("doughnut", data, total)).matchAll(/<small>([\d.]+)%<\/small>/g)].map((m) => m[1]);
-  expect(pcts([["상", 23], ["중", 41], ["(미입력)", 16]], 80)).toEqual(["28.8", "51.3", "20.0"]); // 합 100.1
-  expect(pcts([["상", 1], ["중", 1], ["하", 1]], 3)).toEqual(["33.3", "33.3", "33.3"]); // 합 99.9
-  expect(pcts([["상", 5]], 5)).toEqual(["100.0"]);
+test("출제 통계 비율(문항 리포트와 같은 원형 그래프): 23 / 80 = 28.75% → 29% · 적지 않은 문항은 빼고 나누며 그때만 기준 한 줄 · 글자 합은 반올림 때문에 100 에서 1 쯤 다를 수 있음", () => {
+  const draw = (entries: [string, number][], total: number) => ser(donutT({ label: "난이도 분포", entries } as Parameters<typeof donutT>[0], [], total));
+  const pcts = (h: string) => [...h.matchAll(/<small>(\d+)%<\/small>/g)].map((m) => m[1]);
+  const all = draw([["상", 23], ["중", 41], ["하", 16]], 80);
+  expect(pcts(all)).toEqual(["29", "51", "20"]);
+  expect(all).not.toContain("문항 기준");
+  const some = draw([["상", 23], ["중", 41]], 80); // 23 / 64 = 35.9 · 41 / 64 = 64.1
+  expect(pcts(some)).toEqual(["36", "64"]);
+  expect(some.replace(/<!--[^>]*-->/g, "")).toContain("적은 64문항 기준(전체 80문항)");
+  expect(pcts(draw([["상", 1], ["중", 1], ["하", 1]], 3))).toEqual(["33", "33", "33"]); // 합 99
+  expect(pcts(draw([["상", 5]], 5))).toEqual(["100"]);
 });
