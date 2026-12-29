@@ -70,6 +70,13 @@ async function cols(page: Page, name: string): Promise<void> {
   const tb = page.locator("main table").first();
   await expect(tb.locator("thead th", { hasText: /^학교/ }), `${name}: 학교 칸 하나`).toHaveCount(1);
   const got = await tb.locator("tbody tr", { hasText: /가상(동명|한이름|센터쌍)/ }).evaluateAll((l) => l.map((x) => { const td = x.querySelector("[data-school]")!; return [[...x.children].find((y) => /가상(동명|한이름|센터쌍)/.test(y.textContent!))!.textContent!, td.textContent!].map((y) => y.replace(/\s+/g, " ").trim()).join(" / "); }).sort());
+  // 관리 대상은 한 학생이 까닭마다 여러 줄이고 하위 다섯 명만 나오므로(가1반은 여섯 쌍 가운데 일부) 같은 줄은 하나로 치고, 나온 것이 모두 맞는지 봄
+  if (name.includes("관리대상")) {
+    const all = ["가상동명 (1) / -", "가상동명 (2) / -", "가상한이름 / 가상갑중", "가상한이름 / 가상을중", ...S.cen.map((x: string) => `가상센터쌍 (${x}) / 가상병중`)];
+    expect.soft(got.filter((x) => !all.includes(x)), `${name}: 이름 칸에 학교가 없음`).toEqual([]);
+    for (const x of all.slice(0, 4)) expect.soft(got, name).toContain(x);
+    return;
+  }
   expect.soft(got, name).toEqual(["가상동명 (1) / -", "가상동명 (2) / -", "가상한이름 / 가상갑중", "가상한이름 / 가상을중", ...S.cen.map((x: string) => `가상센터쌍 (${x}) / 가상병중`)].sort());
 }
 /** 줄 수(글이 몇 줄로 꺾였나) · 상자 밖으로 나간 폭 */
@@ -80,8 +87,9 @@ const fit = (page: Page) => page.locator("main table").first().evaluate((t) => {
 });
 
 /** 가상한이름 둘째의 학교를 바꾼다. 시험마다 처음 학교로 되돌린다 — 긴 이름이 남으면 다음 시험의 첫 번이 늘 틀렸다(다시 돌 때만 자료를 새로 넣어 통과) */
-const school = (n: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `update people.students set school_name = '${n}' where id = '${S.twin[3]}'`], { stdio: "inherit" });
-test.afterEach(() => school("가상을중"));
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+const school = (n: string) => sql(`update people.students set school_name = '${n}' where id = '${S.twin[3]}'`);
+test.afterEach(() => { school("가상을중"); sql("delete from class.incidents where body like '가상 특이사항 _ 수업 뒤%'"); }); // 학교 칸 시험이 넣은 특이사항도 지움
 
 test("학교 칸: 정렬 · 엑셀 · 긴 학교 이름 · 좁은 화면 카드", async ({ page }) => {
   const main = page.locator("main"), w = (await c(page, "classTerm", { term_id: S.term })).weeks.find((x: J) => x.label === "1주" && x.category === "수학");
@@ -172,6 +180,69 @@ test("학교 칸: 정렬 · 엑셀 · 긴 학교 이름 · 좁은 화면 카드"
   await page.screenshot({ path: "test-results/shots/same_name/9_좁은화면_카드.png" });
 });
 
+test("학교 칸: 관리 대상 · 반 명단 · 담임 목록 · 특이사항 · 발송 기록 — 긴 학교 이름 · 좁은 화면 카드", async ({ page }) => {
+  const main = page.locator("main"), LONG = "가상한빛대학교사범대학부속중";
+  school(LONG);
+  for (const [i, id] of (S.twin as string[]).entries()) await c(page, "incidentSave", { course_id: S.course, client_key: crypto.randomUUID(), on_date: "2026-12-01", kind: "기타", level: "normal", class_id: S.c1, student_id: id, body: `가상 특이사항 ${i + 1} 수업 뒤 상담을 했습니다.` });
+  await open(page, `class/${S.term}/care/class/${S.c1}?f=all`);
+  const T: [string, string, string][] = [["관리대상", `care/class/${S.c1}?f=all`, "학생"], ["반명단", `dash/${S.c1}`, "이름"], ["담임목록", "roster/homeroom", "학생"], ["특이사항", "incidents", "학생"],
+    ["리포트발송기록", `reportsend/${S.c1}`, "학생"], ["안내장발송기록", `letter/sends/${S.c1}`, "학생"]];
+  for (const [n, path, head] of T) {
+    await page.goto(`/#/${S.wsA}/class/${S.term}/${path}`);
+    const tb = main.locator("table").first(), rows = tb.locator("tbody tr", { hasText: "가상한이름" });
+    await expect(rows.first()).toBeVisible();
+    for (const width of [1280, 1707]) {
+      await page.setViewportSize({ width, height: 897 });
+      await page.waitForTimeout(400);
+      const w = await tb.locator("thead th").evaluateAll((l) => l.map((x) => `${x.textContent!.trim()} ${Math.round(x.getBoundingClientRect().width)}`)), m = await fit(page);
+      console.log("칸 폭", n, width, w.join(" · "), JSON.stringify(m));
+      await rows.first().scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/shots/same_name/10_긴학교_${n}_${width}.png` });
+      if (process.env.BEFORE) continue;
+      expect.soft([1, 2], `${n} ${width}: 학교는 한 줄이나 두 줄`).toContain(m.school); // 학교 칸을 못 찾으면(−∞) 틀림
+      expect.soft(m.short, `${n} ${width}: 짧은 학교 이름은 한 줄`).toEqual([]);
+      expect.soft(m.cut, `${n} ${width}: 칸 밖으로 나간 글`).toEqual([]);
+      expect.soft(m.over, `${n} ${width}: 표가 상자 안`).toBeLessThanOrEqual(1);
+    }
+    // 이름 칸에는 이름만, 학교는 바로 오른쪽 칸
+    const hd = (await tb.locator("thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim()), i = hd.indexOf(head);
+    expect.soft(hd[i + 1], `${n}: 이름 바로 옆이 학교 칸`).toBe("학교");
+    const got = await rows.evaluateAll((l, k) => l.map((x) => [x.children[k], x.children[k + 1]].map((y) => y.textContent!.replace(/\s+/g, " ").trim()).join(" / ")), i);
+    expect.soft([...new Set(got)].sort(), n).toEqual(["가상한이름 / 가상갑중", `가상한이름 / ${LONG}`].sort());
+    expect.soft(await tb.locator("tbody tr", { hasText: "가상동명" }).evaluateAll((l, k) => [...new Set(l.map((x) => x.children[k].textContent!.replace(/\s+/g, " ").trim()))].sort(), i), `${n}: 학교까지 같으면 번호`).toEqual(["가상동명 (1)", "가상동명 (2)"]);
+  }
+  // 반 명단: 학교 차례 정렬(빈 학교는 늘 아래) · 엑셀에도 학교 칸
+  await page.goto(`/#/${S.wsA}/class/${S.term}/dash/${S.c1}`);
+  const ev = main.locator("table.ev");
+  await expect(ev.locator("tbody tr", { hasText: "가상한이름" })).toHaveCount(2);
+  for (const desc of [false, true]) {
+    await ev.locator("thead th", { hasText: /^학교/ }).click(SOFT);
+    await expect(ev.locator("thead th", { hasText: /^학교/ })).toContainText(desc ? "▼" : "▲");
+    const L = await ev.locator("tbody tr").evaluateAll((l) => l.filter((x) => !x.textContent!.includes("기록 없음")).map((x) => x.querySelector("[data-school]")!.textContent!.trim())), full = L.filter((x) => x !== "-");
+    expect(L).toEqual([...[...full].sort((x, y) => (desc ? -1 : 1) * x.localeCompare(y, "ko")), ...L.filter((x) => x === "-")]);
+  }
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
+  const xl = (await readXlsx(new Uint8Array(readFileSync(await dl.path()))))[0].rows as unknown[][];
+  expect(xl[0].slice(0, 3)).toEqual(["석차", "이름", "학교"]);
+  expect(xl.slice(1).filter((x) => x[1] === "가상한이름").map((x) => x[2]).sort()).toEqual(["가상갑중", LONG].sort());
+  // 읽어 주는 이름(기록 창 제목)은 학교까지
+  await page.goto(`/#/${S.wsA}/class/${S.term}/${T[0][1]}`);
+  await main.locator(`tr[data-sid="${S.twin[3]}"]`).first().getByRole("button", { name: "기록 남기기" }).click();
+  await expect(dlg(page)).toHaveAttribute("aria-label", `조치 기록 — 가상한이름 (${LONG})`);
+  await dlg(page).getByRole("button", { name: "취소" }).click();
+  // 좁은 화면 카드(관리 대상 · 반 명단): 이름 옆에 학교
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [n, path] of T.slice(0, 2)) {
+    await page.goto(`/#/${S.wsA}/class/${S.term}/${path}`);
+    const card = main.locator(`[role=listitem][data-sid="${S.twin[3]}"]`).first();
+    await expect(card.locator(".ch .note").first()).toContainText(LONG);
+    await expect(card.locator(".ch b")).toHaveText(/가상한이름$/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), n).toBeLessThanOrEqual(0);
+    await card.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/shots/same_name/11_좁은화면_${n}.png` });
+  }
+});
+
 test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 대상 · 리포트 목록 · 발송 기록 · 보고 쓰기에서 학교나 번호로 갈림", async ({ page }) => {
   const main = page.locator("main");
   let LOOK = "";
@@ -184,7 +255,7 @@ test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 �
     // 구별 글의 꼴은 화면마다 하나(주간 기록과 같게): 이름 링크 밖 · 작은 회색 보통 글
     if (process.env.BEFORE) return;
     const tags = await box.locator("[data-name-tag]:visible").evaluateAll((l) => l.map((x) => { const v = getComputedStyle(x); return { t: x.textContent!.trim(), look: `${v.color} ${v.fontWeight} ${v.fontSize}`, link: !!x.closest("a") }; }));
-    for (const t of ["(1)", "(2)", ...(col ? S.cen.map((x: string) => `(${x})`) : ["(가상갑중)", "(가상을중)"])]) expect.soft(tags.map((x) => x.t), `${name}: 구별 글 ${t}`).toContain(t);
+    for (const t of ["(1)", "(2)", ...(col ? (name.includes("관리대상") ? [] : S.cen.map((x: string) => `(${x})`)) : ["(가상갑중)", "(가상을중)"])]) expect.soft(tags.map((x) => x.t), `${name}: 구별 글 ${t}`).toContain(t);
     LOOK ||= tags[0]?.look ?? "";
     expect.soft(tags.filter((x) => x.link || x.look !== LOOK), `${name}: 주간 기록과 같은 꼴(${LOOK})`).toEqual([]);
   };
@@ -196,17 +267,17 @@ test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 �
   await page.goto(`/#/${S.wsA}/class/${S.term}/rank/${S.c1}`);
   await see("2_합친석차", main.locator("tr", { hasText: "가상한이름" }), true);
   await page.goto(`/#/${S.wsA}/class/${S.term}/dash/${S.c1}`);
-  await see("3_반명단", main.getByText(/^가상한이름/));
+  await see("3_반명단", main.getByText(/^가상한이름/), true);
   await page.goto(`/#/${S.wsA}/class/${S.term}/care/class/${S.c1}`);
-  await see("4_관리대상", main.locator(`tr[data-sid="${S.twin[1]}"]`));
+  await see("4_관리대상", main.locator(`tr[data-sid="${S.twin[1]}"]`), true);
   await page.goto(`/#/${S.wsA}/class/${S.term}/report/${S.c1}`);
   await see("5_리포트목록", main.locator(`tr[data-stu="${S.twin[1]}"]`), true);
   await expect.soft(main.locator(`tr[data-stu="${S.twin[0]}"]`), "첫째").toContainText("가상동명 (1)", SOFT);
   await page.goto(`/#/${S.wsA}/class/${S.term}/roster`);
-  await see("5_1_학생반편성", main.locator("tr", { hasText: "가상한이름" }));
+  await see("5_1_학생반편성", main.locator("tr", { hasText: "가상한이름" }), true);
   // 발송 기록: 표의 이름 · 보낸 날 칸은 갈리고, 학부모께 가는 안내 문구에는 이름만
   await page.goto(`/#/${S.wsA}/class/${S.term}/reportsend/${S.c1}`);
-  await see("5_2_발송기록", main.locator("tr", { hasText: "가상한이름" }));
+  await see("5_2_발송기록", main.locator("tr", { hasText: "가상한이름" }), true);
   for (const x of WANT) await expect.soft(page.getByLabel(`${x} 보낸 날`, { exact: true })).toHaveCount(1, SOFT);
   await expect.soft(main.locator(".snd-guide textarea").first()).toHaveValue(/가상/, SOFT);
   for (const t of await main.locator(".snd-guide textarea").evaluateAll((l) => l.map((e) => (e as HTMLTextAreaElement).value))) expect.soft(t, "안내 문구에는 구별 글이 없음").not.toMatch(/가상동명 \(|가상한이름 \(/);
@@ -223,6 +294,6 @@ test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 �
   await page.reload();
   await expect(main.locator("tr", { hasText: "가상한이름" })).toBeVisible();
   await shot(page, "7_특이사항");
-  await expect(main.locator("tr", { hasText: WANT[2] })).toBeVisible();
-  await expect(main.locator("[data-name-tag]")).toHaveText(["(가상을중)"]);
+  await expect(main.locator("tr", { hasText: "가상한이름" })).toContainText("가상을중");
+  if (!process.env.BEFORE) await expect(main.locator("[data-name-tag]", { hasText: "가상" }), "이름 칸에 학교가 없음").toHaveCount(0);
 });

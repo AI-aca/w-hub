@@ -186,7 +186,7 @@ export function sciCols(app: App): Col<Row>[] {
   return [
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),
       cell: (r) => one(html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
-    { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) || "—", cell: (r) => one(cn(app, r.center_id) || "—") },
+    { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) || "-", cell: (r) => one(cn(app, r.center_id) || "-") },
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
     // 지원학교 칸도 너비 고정(칸 이름 '영재학교 지원학교'·'과학고 지원학교'가 달라도 같은 너비, 긴 이름은 칸 안에서 줄바꿈)

@@ -138,12 +138,4 @@ export const KEEP = [
 ];
 
 export const TODO = [
-  // 틀96: PR 705 가 합쳐진 뒤
-  { no: "96", file: "web/src/areas/admission/materials.ts", has: `maxlength="200"`, why: "입학요강 · 기출 — 파일 이름 칸" },
-  { no: "96", file: "api/areas/admission/materials.ts", has: "str(v, 200)", why: "입학요강 · 기출 — 파일 이름(서버)" },
-  { no: "96", file: "api/areas/admission/materials.ts", has: "n.slice(0, 196)", why: "입학요강 · 기출 — 파일 이름에 .pdf 붙이기(서버)" },
-  { no: "96", file: "api/areas/admission/materials.ts", has: "str(v, 60)", why: "입학요강 · 기출 — 학교(서버)" },
-  { no: "96", file: "api/areas/admission/exemplars.ts", has: "slice(0, 200)", why: "합격 사례 — 합격자 이름(서버)" },
-  { no: "96", file: "lib/admission_exwords.ts", has: "slice(0, 40)", why: "합격 사례 — 학교(서버)" },
-  { no: "96", file: "lib/admission_exwords.ts", has: "slice(0, 200)", why: "합격 사례 — 보관 이름(서버)" },
 ];

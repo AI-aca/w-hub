@@ -320,14 +320,14 @@ test("2 실전특강 › 시간표 · 진도·계획 · 수업 현황: 넣기 �
   await expect(pc()).toHaveValue("가상 진도: 다항식 나눗셈", LOAD);
   await typeTab(pc(), "가상 진도: 다항식 나눗셈 · 나머지 정리");
   await saved(page);
-  await press(page.getByRole("button", { name: "가상 걷기주 고치기" }));
+  await press(page.getByRole("button", { name: "가상 걷기주 이름 바꾸기 · 삭제" }));
   await type(dlg(page).locator("input").first(), "가상 걷기주2");
   await press(dlg(page).getByRole("button", { name: "저장" }));
   await noDlg(page);
   await page.reload();
   await expect(page.getByLabel("가상 걷기주2 가1반", { exact: true })).toHaveValue("가상 진도: 다항식 나눗셈 · 나머지 정리", LOAD);
   await shot(page, "08_진도_주차_고침");
-  await press(page.getByRole("button", { name: "가상 걷기주2 고치기" }));
+  await press(page.getByRole("button", { name: "가상 걷기주2 이름 바꾸기 · 삭제" }));
   await press(dlg(page).getByRole("button", { name: "삭제", exact: true }));
   await confirmDel(page);
   await noDlg(page);

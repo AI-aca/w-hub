@@ -1,0 +1,82 @@
+// 모의고사: 이름이 같은 학생을 화면마다 같은 글로 가르고(첫째도 '(1)'), 내보낸 엑셀을 그대로 다시 올리면 점수가 제 학생에게 간다. 이름 찾기는 새 꼴 · 옛 꼴 · 이름만 모두 알아듣고, 여럿이면 고르지 않는다.
+//   자료는 모두 지어낸 가상 자료. 사진은 SHOTS_DIR 아래 mock_same_name/.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
+import { readXlsx } from "../../web/src/shared/core/xlsx_read";
+import { xlsxBytes } from "../../web/src/shared/core/xlsx";
+import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
+import { resetDb } from "./fixtures";
+
+const expect = base.configure({ timeout: 25_000 });
+test.describe.configure({ mode: "serial", timeout: 120_000 });
+test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 20_000 });
+const S: J = {}, shot = shooter("mock_same_name"), ED = "sn-adm@test.kr";
+const call = (a: string, b: J = {}, tk = S.owner): Promise<J> => apiCall(S.rq, a, b, tk, "weiz");
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+const shown = ["쌍둥이 (1)", "쌍둥이 (2)", "쌍둥이 (3)", "학교쌍 (가상가중)", "학교쌍 (가상나중)", "홀로가상"];
+
+test.beforeAll(async () => {
+  test.setTimeout(120_000);
+  resetDb();
+  sql("update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'scores_mock'");
+  S.rq = await rqNew.newContext();
+  S.owner = await token(S.rq, "owner@test.kr", "원장");
+  await token(S.rq, ED); await call("userSave", { email: ED, name: "가상다샘", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_mock", role: "admin" }] });
+  const center_id = ((await call("me")).centers as J[]).find((c) => c.workspace_id === "weiz")!.id;
+  S.ids = [];
+  for (const [name, name_no, school_name] of [["쌍둥이", 0, "가상가중"], ["쌍둥이", 1, "가상가중"], ["쌍둥이", 2, "가상가중"], ["학교쌍", 0, "가상가중"], ["학교쌍", 1, "가상나중"], ["홀로가상", 0, "가상가중"]] as const) {
+    S.ids.push((await call("studentSave", { name, name_no, school_name, center_id })).id);
+  }
+  S.e = (await call("mockCreate", { school_year: 2026, round: 1, title: "가상 쌍둥 모의" })).id;
+  const g = await call("mockGet", { id: S.e });
+  await call("mockItemAdd", { id: S.e, subject: "math", items: [{ no: "1", area: g.exam.areas.math[0], max: 10 }] });
+  const t = await call("mockTakerAdd", { id: S.e, student_ids: S.ids });
+  for (const [i, id] of (S.ids as string[]).entries()) await call("mockCell", { id: S.e, attempt_id: t.takers.find((x: J) => x.student_id === id).id, item_id: t.items.math[0].id, value: i + 1, from: null });
+});
+test.afterAll(() => S.rq?.dispose());
+
+test("성적 입력 표: 첫째도 (1), 학교가 다르면 학교 · 바뀐 내역도 같은 글", async ({ page }) => {
+  await openAs(page, ED, `/#/weiz/mock/${S.e}/input`, 60_000);
+  for (const [i, n] of shown.entries()) await expect(page.getByLabel(`${n} 수학 1번`)).toHaveValue(String(i + 1), { timeout: 60_000 });
+  await shot(page, "1_성적입력");
+  await page.getByRole("button", { name: "바뀐 내역" }).click();
+  const d = page.getByRole("dialog"); for (const n of shown) await expect(d).toContainText(n);
+});
+
+/** 시험 목록에서 엑셀을 고르고 미리 보기까지 */
+async function pick(page: Page, bytes: Uint8Array, name: string): Promise<void> {
+  await page.getByLabel("가져올 엑셀 파일").setInputFiles({ name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(bytes) });
+}
+test("내보낸 엑셀: 맨 오른쪽이 학생 번호 칸 · 그대로 다시 올리면 제 학생에게 · 번호와 이름이 어긋나거나 번호 없는 괄호 숫자면 까닭과 함께 막음", async ({ page }) => {
+  await openAs(page, ED, "/#/weiz/mock/0/manage", 60_000);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "입력 양식 내보내기" }).first().click()]);
+  const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path()))), A = sheets[0].rows as unknown[][], head = A[1].findIndex((x) => x === "학생 번호(고치지 마세요)");
+  expect(head).toBe(Math.max(...A.map((r) => r.length)) - 1);
+  expect(A.slice(6).map((r) => [r[1], r[head]]).sort()).toEqual(shown.map((n, i) => [n, S.ids[i]]).sort());
+  const made = (round: number, fix: (rows: unknown[][]) => void) => {
+    const s = structuredClone(sheets) as { name: string; rows: unknown[][] }[];
+    for (const x of s) { x.name = x.name.replace("1차", `${round}차`); x.rows = x.rows.map((r) => r.map((v) => (typeof v === "string" ? v.replace("1차", `${round}차`) : v))); }
+    fix(s[0].rows); return xlsxBytes(s as Parameters<typeof xlsxBytes>[0]);
+  };
+  await pick(page, await made(2, () => {}), "가상 2차.xlsx");
+  await page.getByRole("button", { name: "가져오기 실행" }).click();
+  await page.locator("dialog").getByRole("button", { name: "가져오기" }).click();
+  await expect(page.locator("#toasts")).toContainText("1개 파일을 가져왔습니다");
+  const e2 = ((await call("mockList")).rows as J[]).find((e) => e.round === 2)!, g = await call("mockGet", { id: e2.id });
+  expect(Object.fromEntries((g.takers as J[]).map((t) => [t.student_id, t.m[0]]))).toEqual(Object.fromEntries((S.ids as string[]).map((id, i) => [id, i + 1])));
+  await pick(page, await made(3, (rows) => { const r = rows.find((x) => x[1] === "쌍둥이 (1)")!; r[1] = "쌍둥이 (2)"; const q = rows.find((x) => x[1] === "쌍둥이 (3)")!; q[head] = ""; }), "가상 3차.xlsx");
+  const main = page.locator(".main");
+  await expect(main).toContainText("그 학생 번호는 쌍둥이 (1) 학생입니다"); await expect(main).toContainText("괄호 숫자가 붙은 이름은 학생 번호 칸이 있어야");
+  await page.getByText("그 학생 번호는 쌍둥이 (1) 학생입니다").scrollIntoViewIfNeeded(); await shot(page, "2_가져오기_막힘");
+});
+
+test("성적 추이의 이름 찾기: 새 꼴 · 옛 꼴로 한 명 · 여럿이면 고르지 않고 알림", async ({ page }) => {
+  await openAs(page, ED, `/#/weiz/mock/${S.e}/trend`, 60_000);
+  const box = page.getByLabel("학생 이름 검색"), now = page.getByLabel("학생", { exact: true });
+  const go = async (q: string) => { await box.fill(q); await box.press("Enter"); await box.blur(); };
+  await go("쌍둥이 (2)"); await expect(now).toHaveValue(S.ids[1]);
+  await go("쌍둥이2"); await expect(now).toHaveValue(S.ids[2]); // 옛 꼴 = 저장된 번호 2 = 셋째
+  await go("학교쌍(가상나중)"); await expect(now).toHaveValue(S.ids[4]);
+  await go("쌍둥이"); await expect(page.locator("#toasts")).toContainText("쌍둥이 학생이 3명입니다"); await expect(now).toHaveValue(S.ids[4]);
+});

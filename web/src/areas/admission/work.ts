@@ -12,7 +12,7 @@ import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { D, L, label, loadList, loadStudent, openStudent, type Reg, type Row, type WorkCounts } from "./state";
+import { D, L, label, loadList, loadStudent, openStudent, type Reg, regSaved, type Row, type WorkCounts } from "./state";
 import { foTarget } from "./fowords";
 import { resultDone } from "./sciwords";
 import { admCrumb } from "./crumb";
@@ -77,7 +77,7 @@ async function save(app: App, sid: string, reg: Reg, on: boolean, here: string):
   W.busy = true; W.st = "saving"; W.err = ""; W.retry = null; W.want = { id: reg.id, on }; app.redraw();
   try {
     const r = await api<{ ver: number; work_manage: boolean; counts?: WorkCounts }>("admProfileSave", { track_id: reg.id, ver: reg.ver ?? 0, work_manage: on });
-    Object.assign(reg, { ver: r.ver, work_manage: r.work_manage });
+    Object.assign(reg, { ver: r.ver, work_manage: r.work_manage }); regSaved(app, sid, [{ id: reg.id, ver: r.ver, work_manage: r.work_manage }]);
     if (r.counts && D.data) D.data.work = { ...D.data.work, [reg.id]: r.counts };
     // 목록의 같은 줄도 바로 바꾼다(입시 칸 번호도 같이 — 합불·입시 정보 고치기가 같은 번호를 씀)
     for (const x of L.data?.rows ?? []) if (x.track_id === reg.id) { x.work_manage = r.work_manage; x.ver = r.ver; }

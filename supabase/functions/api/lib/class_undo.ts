@@ -68,8 +68,12 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
   const enr = new Map((ros.length ? await tx`select e.course_id::int as c, e.student_id::text as st, e.class_id::int as class_id, e.status, e.scores, e.note,
       ${(await ready0044(tx)) ? tx`e.prev_class, e.homeroom_staff_id::text as homeroom_staff_id` : tx`''::text as prev_class, null::text as homeroom_staff_id`}
       from class.enrollments e join unnest(${rc}::bigint[], ${rs}::uuid[]) as u(c, st) on e.course_id = u.c and e.student_id = u.st` : []).map((r) => [`${r.c}:${r.st}`, r]));
-  const ids = [...new Set([...ros, ...cur].flatMap((l) => [l.class_id, (l.before as { id?: unknown } | null)?.id]).filter((x) => x != null).map(Number))];
+  // 기록의 '이전' {id, name} 은 반 칸이면 반 번호, 담임 칸이면 선생님 번호(글자) — 칸마다 제 표에서만 찾는다(담임 번호를 반 번호로 읽어 목록이 통째로 안 열리던 것, 12-29)
+  const backId = (l: ULog) => (l.before as { id?: unknown } | null)?.id ?? null;
+  const ids = [...new Set([...[...ros, ...cur].map((l) => l.class_id), ...ros.filter((l) => l.field === "class_id").map(backId)].filter((x) => x != null).map(Number).filter(Number.isSafeInteger))];
   const classes = new Map((ids.length ? await tx`select id::int as id, course_id::int as course_id, active from class.classes where id = any(${ids}::bigint[])` : []).map((r) => [r.id as number, r]));
+  const hids = [...new Set(ros.filter((l) => l.field === "homeroom_staff_id").map(backId).filter((x) => x != null).map(String))];
+  const staff = new Set((hids.length ? await tx`select id::text as id from org.staff where workspace_id = ${ws} and id::text = any(${hids}::text[])` : []).map((r) => r.id as string));
   // 진도: 주차(학기) · 지금 칸 값 · 과목
   const wk = [...new Set(cur.map((l) => Number(l.ref_id)))];
   const weeks = new Map((wk.length ? await tx`select id::int as id, term_id::int as term_id from class.weeks where id = any(${wk}::bigint[])` : []).map((r) => [r.id as number, r]));
@@ -114,10 +118,11 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
         prev_class: e.prev_class ?? "", homeroom_staff_id: e.homeroom_staff_id ?? null };
       if (!(f in now)) return W(400, "not_undoable", "이 기록은 보기만 합니다.");
       if (!same(now[f], l.after)) return CONFLICT;
-      const back = f === "class_id" ? ((l.before as { id?: unknown } | null)?.id ?? null) : l.before;
+      const back = f === "class_id" || f === "homeroom_staff_id" ? backId(l) : l.before;
       const next = { ...now, [f]: back };
       const nk = next.class_id == null ? null : Number(next.class_id);
       if (f === "class_id" && nk != null && classes.get(nk)?.course_id !== l.course_id) return W(400, "bad_request", "이 과정의 반이 아닙니다.");
+      if (f === "homeroom_staff_id" && back != null && !staff.has(String(back))) return W(400, "bad_request", "이 작업공간의 선생님이 아닙니다."); // 그사이 지워진 선생님(rosterWrite 와 같은 규칙)
       const sc = await scope("cls", { course_id: l.course_id });
       if (sc && !(ownKid(sc, e.class_id as number | null) && (f !== "class_id" || (nk != null && sc.classes.has(nk))))) return MINE;
       // 숨긴 반: 새로 배정하거나 그 반에서 '수강 중'으로 되돌리지 못함(rosterWrite 와 같은 규칙)
