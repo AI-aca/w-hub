@@ -30,7 +30,6 @@ const go = async (page: Page, path: string) => {
 const shot = async (page: Page, n: string) => { await page.waitForTimeout(500); await page.screenshot({ path: `test-results/shots/roster_words/${n}.png` }); };
 const wide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const TABS = ["지금 반", "담임", "새 학기 반"];
-const wide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 test("지금 반: 탭 한 줄 · 반편성 시험 평균 · 옮길 후보 · 합계 · 학생 담임 · 아직 안 넣은 칸은 빈칸", async ({ page }) => {
   await open(page, "roster");
