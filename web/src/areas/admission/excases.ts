@@ -6,7 +6,7 @@
 import { namedAs } from "../../shared/core/same_name";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { admHref, parseRoute } from "../../shared/core/route";
 import { ask, errMsg, every, loopAlive, openDialog, toast, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
@@ -20,6 +20,7 @@ import { type AiBlock, aiWhy } from "./ailock";
 import { OUT_KO } from "./exwords";
 import { label } from "./state";
 import { fillNarrow } from "./narrowfill";
+import { purgeCase } from "./purge";
 export { exemplarsMain } from "./exemplars"; // 옛 합격 사례 올리기(주소만 남음) · 올리기·진단 기록 — 화면 고르기(view.ts)가 한 줄로 가져가게
 export { recLogMain } from "./reclog";
 
@@ -27,6 +28,7 @@ type Src = "legacy" | "manual" | "auto";
 interface CFile {
   id: number; source: Src; outcome: string; status: string; school_name: string; created_at: string; parse_status: string;
   school_year: number | null; name: string; name_no: number | null; same_tag?: string; chars: number; cases: number; extracted: boolean; /** 마지막 뽑기가 실패한 까닭(서버 함수 배포 전이면 없음) */ failed?: string | null; job_id: string | null; job_kind: string | null;
+  /** 원본을 완전히 삭제함(저장한 사례만 남음) · 학생 생기부 파일을 같이 씀(자동 등록) */ purged?: boolean; shared?: boolean;
 }
 interface CWait { track_id: number; school_year: number; outcome: string; name: string; name_no: number | null; same_tag?: string; has_record: boolean; has_file?: boolean; name_ask?: boolean }
 type Row = CFile & { wait?: CWait };
@@ -76,6 +78,7 @@ const who = (r: { name: string; name_no: number | null; same_tag?: string }) => 
  *  has_file 은 서버가 새로 주는 값 — 서버 함수가 바뀌기 전(값 없음)에는 옛 글 그대로 */
 const waitState = (w: CWait) => (w.has_record ? "채우기 대상" : w.name_ask ? "생기부 이름 · 학교 확인 필요" : w.has_file ? "생기부 글이 짧음(다시 올리기)" : "생기부 없음");
 function stateOf(f: CFile): string {
+  if (f.purged) return `원본 삭제됨 · 문장 ${f.cases}개`;
   if (f.status !== "active") return f.source === "auto" ? "보관(합격 취소)" : "숨김";
   if (f.job_id) return f.job_kind === "ex_parse" ? "글자로 바꾸는 중" : "뽑는 중";
   if (f.failed) return "뽑기 실패";
@@ -84,13 +87,19 @@ function stateOf(f: CFile): string {
   return "뽑기 대기";
 }
 
-async function openOriginal(f: CFile): Promise<void> {
+async function openOriginal(app: App, f: CFile): Promise<void> {
+  // 원본 창의 [완전히 삭제](센터 제한 없는 관리만). 자동 사례는 학생 생기부 파일을 같이 쓰므로 학생 화면에서 삭제한다
+  const purge = C.data?.wide && !f.shared ? () => purgeCase(f, [who(f), f.school_name, OUT_KO[f.outcome]].filter(Boolean).join(" · "), () => load(app)) : null;
   try {
     const r = await api<{ url: string }>("admExFileUrl", { file_id: f.id });
     const t = `합격 사례 원본 — ${OUT_KO[f.outcome] ?? ""}`;
-    openDialog(t, () => html`<div class="db">${pdfView(r.url, "합격 사례 원본")}</div>`,
-      { size: "l", leave: null, tools: () => html`<a class="btn sm" href=${r.url} target="_blank" rel="noopener">새 창으로 열기</a>` });
-  } catch (e) { toast(errMsg(e), "bad"); }
+    const h = openDialog(t, () => html`<div class="db">${pdfView(r.url, "합격 사례 원본")}</div>`,
+      { size: "l", leave: null, tools: () => html`${purge ? html`<button class="btn sm bad" data-act="case-purge" @click=${() => { h.close(); purge(); }}>완전히 삭제</button>` : nothing}<a class="btn sm" href=${r.url} target="_blank" rel="noopener">새 창으로 열기</a>` });
+  } catch (e) {
+    // 삭제하다 멈춰 파일만 없어진 숨긴 줄: 이어서 삭제할 수 있게 창을 바로 연다
+    if (purge && f.status !== "active" && e instanceof ApiError && e.code === "not_found") return purge();
+    toast(errMsg(e), "bad");
+  }
 }
 async function extract(app: App, f: CFile): Promise<void> {
   if (C.busy || !await ask("뽑기 시작", "이 사례 생기부에서 예시 문장·명칭을 AI 로 뽑아 바로 저장합니다(AI 요금이 듭니다). 이미 있는 사례와 겹치는 문장은 저장하지 않습니다. 시작할까요?", "뽑기 시작")) return;
@@ -148,7 +157,7 @@ export function exCasesMain(app: App): TemplateResult {
     { key: "st", label: "상태", value: (f) => (f.wait ? waitState(f.wait) : stateOf(f)), cell: (f) => (f.wait ? waitState(f.wait) : f.failed && stateOf(f) === "뽑기 실패" ? html`<div style="display:grid;gap:4px;justify-items:center"><span><span class="chip bad">뽑기 실패</span>${d?.wide
       ? html` <button class="btn sm" aria-label=${`${who(f)} 뽑기 다시 하기`} ?disabled=${!!C.busy || !!off} @click=${() => void extract(app, f)}>${C.busy === f.id ? "시작하는 중…" : "다시 하기"}</button>` : nothing}</span><span class="note">${f.failed}</span></div>` : stateOf(f)) },
     { key: "at", label: "등록한 날", fit: true, value: (f) => f.created_at, cell: (f) => (f.wait ? dash() : html`<span class="nw">${ymd(f.created_at)}</span>`) },
-    { key: "orig", label: "원본", act: true, value: () => null, cell: (f) => (f.wait ? dash() : html`<button class="lnk adm-lnk" @click=${() => void openOriginal(f)}>원본 보기</button>`) },
+    { key: "orig", label: "원본", act: true, value: () => null, cell: (f) => (f.wait ? dash() : f.purged ? dash("원본 삭제됨") : html`<button class="lnk adm-lnk" @click=${() => void openOriginal(app, f)}>원본 보기</button>`) },
     ...(exOn ? [{ key: "ex", label: "사례 뽑기" /* 칸 이름 = 하는 일('할 일' 금지, 총괄 msg_c873b931c9db 3) */, act: true, value: () => null, cell: (f: Row) => (!f.wait && stateOf(f) === "뽑기 대기"
       ? html`<button class="btn sm" ?disabled=${!!C.busy || !!off} @click=${() => void extract(app, f)}>${C.busy === f.id ? "시작하는 중…" : "뽑기 시작"}</button>` : dash()) } as Col<Row>] : []),
   ];

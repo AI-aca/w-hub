@@ -14,9 +14,10 @@ import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../li
 import { admWideOnly, AREA, centerIds, onlyWeizAdm, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { exAutoSync } from "../../lib/admission_exauto.ts";
 import { askCol } from "../../lib/admission_owner.ts";
+import { notPurging } from "../../lib/admission_purge.ts";
 import { claimStep, type Claim, exBlock, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
 import { softBlock } from "../../lib/admission_ai.ts";
-import { EX_DOC_MIN, EXEMPLAR_BUCKET } from "../../lib/admission_exemplar.ts";
+import { EX_DOC_MIN, EXEMPLAR_BUCKET, isPurged } from "../../lib/admission_exemplar.ts";
 import { CAT_KO, EX_MAX, EX_MIN, exNorm, kindOf, OUTCOMES, schShort } from "../../lib/admission_exwords.ts";
 import { josa } from "../../lib/josa.ts";
 import { withSame } from "../../lib/same_tag.ts";
@@ -51,6 +52,8 @@ async function fileOf(tx: Tx, ws: string, id: unknown) {
   if (!f) fail("없는 합격 사례 파일입니다.", 404, "not_found");
   return f;
 }
+/** 원본을 완전히 삭제한 파일이면 멈춘다(보기 · 글자로 바꾸기 · 뽑기) */
+const notPurged = (f: { storage_path?: unknown }): void => { if (isPurged(f.storage_path)) fail("원본을 완전히 삭제한 파일입니다. 저장한 사례만 남아 있습니다.", 404, "purged"); };
 
 /** 이미 합격한 학생 채우기 대상(항목 169): 최종 합격인데 자동 사례가 없는 트랙 — ok = 쓸 생기부(PDF·글자)가 있음. 채우기(admExAutoFill)와 보기(admExView 의 fill 수)가 같은 줄을 센다 */
 /** 사례로 쓸 생기부가 있는지(바깥 조회문의 t = 트랙 · s = 학생). ask = 이름 확인이 필요한 것만 세기(lib/admission_owner.ts — 쓰지 않는다) */
@@ -60,7 +63,7 @@ const fillTracks = (tx: Tx, ws: string) => tx`
   select t.id::int as id, ${usable(tx)} as ok
   from people.student_tracks t join people.students s on s.id = t.student_id join admission.profiles p on p.track_id = t.id
   where s.workspace_id = ${ws} and t.track = 'sci' and (p.gifted_final = '합' or p.result_final = '합')
-    and not exists (select 1 from admission.exemplar_files x where x.track_id = t.id and x.source = 'auto')
+    and not exists (select 1 from admission.exemplar_files x where x.track_id = t.id and x.source = 'auto' and not (x.storage_path like 'purged/%'))
   order by t.id limit 1000`;
 
 export default [
@@ -136,6 +139,7 @@ export default [
       const status = b.archived === true ? "archived" : "active";
       const rows = await tx`
         select f.id::int as id, f.outcome, case when ${wide} then f.display_name else '' end as display_name, f.school_name, f.file_size::int as file_size, f.parse_status, f.status, f.created_at,
+               f.storage_path like 'purged/%' as purged, f.record_file_id is not null as shared,
                coalesce(length(coalesce(f.parsed_text, r.parsed_text)), 0)::int as chars, coalesce(u.name, '') as by_name,
                (select count(*)::int from admission.exemplars e where e.file_id = f.id) as cases,
                exists (select 1 from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract' and d.status = 'done'
@@ -175,6 +179,7 @@ export default [
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       admWideOnly(access!, "합격 사례");
       const f = await fileOf(tx, ws, b.file_id);
+      notPurged(f);
       if (f.status !== "active") fail("숨긴 파일입니다. 다시 보이게 한 뒤 해 주세요.");
       if (f.chars >= EX_DOC_MIN && f.parse_status === "done") fail("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", 409, "already_text");
       await tx`update admission.exemplar_files set parse_status = 'parsing' where id = ${f.id}`;
@@ -191,6 +196,7 @@ export default [
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       admWideOnly(access!, "합격 사례");
       const f = await fileOf(tx, ws, b.file_id);
+      notPurged(f);
       if (f.status !== "active") fail("숨긴 파일입니다. 다시 보이게 한 뒤 해 주세요.");
       if (f.parse_status !== "done") fail("아직 글자로 바꾸지 않은 파일입니다. 바꾸기가 끝난 뒤 다시 해 주세요.", 409, "not_ready");
       if (f.chars < EX_DOC_MIN) fail("바꾼 글자가 너무 짧아(200자 미만) 사례를 뽑을 수 없습니다. 원본 PDF를 확인해 주세요.");
@@ -217,6 +223,7 @@ export default [
       const ids = centerIds(access!);
       if (ids && f.source === "auto" && !(await tx`select 1 from admission.exemplar_files x join people.student_tracks t on t.id = x.track_id join people.students s on s.id = t.student_id
           where x.id = ${f.id} and s.center_id = any(${ids}::int[])`).length) fail("맡은 센터 학생의 생기부가 아닙니다.", 403, "forbidden");
+      notPurged(f);
       await log(tx, me.email, "합격 사례 원본 보기", { file_id: f.id }, ws, AREA);
       return { bucket: f.storage_bucket, path: f.storage_path };
     },
@@ -234,6 +241,7 @@ export default [
       admWideOnly(access!, "합격 사례");
       const f = await fileOf(tx, ws, b.file_id), archived = b.archived !== false;
       await tx`update admission.exemplar_files set status = ${archived ? "archived" : "active"} where id = ${f.id}`;
+      if (!archived) await notPurging(tx, "ex", Number(f.id)); // 줄을 잡은 뒤에 봐야 같은 순간의 완전히 삭제가 보임
       await log(tx, me.email, archived ? "합격 사례 파일 숨기기" : "합격 사례 파일 다시 보이기", { file_id: f.id }, ws, AREA);
       return { ok: true };
     },
@@ -314,7 +322,7 @@ export default [
       const files = await tx`
         -- 어디서: 옛 사이트에서 옮긴 줄은 legacy_key 로도 가린다(0039 뒤에 옮기기 도구가 다시 넣은 줄은 source 가 기본값 manual 이라)
         select f.id::int as id, case when f.source = 'auto' then 'auto' when f.legacy_key is not null then 'legacy' else f.source end as source,
-               f.outcome, f.status, f.school_name, f.created_at, f.parse_status, t.school_year,
+               f.outcome, f.status, f.school_name, f.created_at, f.parse_status, t.school_year, f.storage_path like 'purged/%' as purged, f.record_file_id is not null as shared,
                case when ${wide} then coalesce(nullif(f.display_name, ''), s.name, '') else '' end as name, case when ${wide} then s.name_no end as name_no,
                case when ${wide} and coalesce(nullif(f.display_name, ''), s.name) = s.name then s.id::text end as student_id, -- 손으로 적은 이름에는 구별 글을 붙이지 않는다
                coalesce(length(coalesce(f.parsed_text, r.parsed_text)), 0)::int as chars,

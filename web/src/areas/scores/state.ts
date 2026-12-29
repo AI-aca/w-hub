@@ -210,6 +210,13 @@ const memo = new WeakMap<Sheet, Calc>();
 /** 계산은 늘 시험 전체 응시 줄로(조건 줄로 거르지 않음) */
 export function calcOf(s: Sheet): Calc { let k = memo.get(s); if (!k) { k = calc(toCalc(s)); memo.set(s, k); } return k; }
 export const dropCalc = (s: Sheet) => memo.delete(s);
+/** 설정 표 붙여넣기의 답을 화면 자료에 얹는다(줄은 번호로 찾음 — 그사이 더하거나 지운 줄은 이어서 받는 시험 한 장이 맞춘다) */
+export function layPasted(x: Pick<Sheet, "items" | "cutoffs">): void {
+  const s = M.sheet;
+  if (!s) return;
+  for (const [mine, got] of [[s.items.math, x.items.math], [s.items.sci, x.items.sci], [s.cutoffs, x.cutoffs]] as { id?: number | null }[][][]) for (const y of mine) Object.assign(y, got.find((z) => z.id === y.id));
+  dropCalc(s);
+}
 
 export const isPast = (t: Taker): boolean => t.keep || t.center_kind === "past";
 /** 보존용 기록·과거 자료용 센터 줄은 '과거 자료 보기'를 켤 때만 보인다(계산에는 늘 들어간다, INV-04) */

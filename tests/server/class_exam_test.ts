@@ -116,10 +116,11 @@ Deno.test({ name: "회차 잇기: 관리 권한만 · 다음 번호 · 날짜 �
   eq(await mockPrint(), before, "모의고사 영역 자료는 그대로");
 }});
 
-Deno.test({ name: "회차 표 · 셈: 기록표 식(수학 빈칸 = 안 본 회 · 과학 빈칸 = 0) · 같은 점수 같은 석차 · 시험 날의 반 · 특강 밖 응시자", ...opts, fn: async () => {
+Deno.test({ name: "회차 표 · 셈: 안 본 과목 = 0점(수학도 — 원장님 12-29) · 같은 점수 같은 석차 · 시험 날의 반 · 특강 밖 응시자", ...opts, fn: async () => {
   const s1 = await sheet(1);
   near(rowOf(s1, I.가).conv, 116, "가 116"); near(rowOf(s1, I.나).conv, 116, "나 116"); near(rowOf(s1, I.라).conv, 140, "라 140");
-  eq([rowOf(s1, I.라).rank, rowOf(s1, I.가).rank, rowOf(s1, I.나).rank, rowOf(s1, I.다).conv, rowOf(s1, I.다).rank, s1.cnt], [1, 2, 2, null, null, 3]);
+  eq([rowOf(s1, I.라).rank, rowOf(s1, I.가).rank, rowOf(s1, I.나).rank, rowOf(s1, I.다).rank, s1.cnt], [1, 2, 2, 4, 4]);
+  near(rowOf(s1, I.다).conv, 40, "다 = 물리 30만: 수학 0 + 30/60 × 80");
   eq([rowOf(s1, I.밖).out, rowOf(s1, I.밖).rank, rowOf(s1, I.라).class_id, rowOf(s1, I.가).state, rowOf(s1, I.다).state], [true, null, I.B, "응시", "응시"], "수강 밖은 석차 밖, 라는 그 날 B반");
   eq((await sheet(1, I.B)).rows.map((r: J) => r.student.student_id), [I.라], "반 거름 = 시험 날의 반");
   const s2 = await sheet(2);
@@ -128,7 +129,7 @@ Deno.test({ name: "회차 표 · 셈: 기록표 식(수학 빈칸 = 안 본 회 
   // 평가 모의 몫(기록표 AJ = 본 회 환산 합 ÷ 2 ÷ 본 회 수): 가 = (116 + 120) / 2 / 2 = 59, 라 = (140 + 88) / 2 / 2 = 57, 나 = 116 / 2 / 1 = 58
   const ev = ok200(await W("viewer", "evalClass", { term_id: I.term, class_id: I.A }));
   const m100 = (sid: string) => ev.rows.find((r: J) => r.student_id === sid).mock100;
-  near(m100(I.가), 59, "가 모의 몫"); near(m100(I.라), 57, "라 모의 몫"); near(m100(I.나), 58, "나 모의 몫");
+  near(m100(I.가), 59, "가 모의 몫"); near(m100(I.라), 57, "라 모의 몫"); near(m100(I.나), 58, "나 모의 몫"); near(m100(I.다), 20, "다 = 40 / 2, 안 본 2회는 뺌");
 }});
 
 Deno.test({ name: "빼기: 입력 권한 · 수강생만 · 그 회를 그 학생 셈에서 뺌 · 끄면 되돌아옴 · 모의고사 영역은 그대로", ...opts, fn: async () => {
@@ -141,7 +142,7 @@ Deno.test({ name: "빼기: 입력 권한 · 수강생만 · 그 회를 그 학�
   await sql`insert into core.audit_log (email, workspace_id, area, action, detail) values (${"owner@test.kr"}, ${"weiz"}, ${"scores_weekly"}, ${"모의고사 빼기"}, ${sql.json({ term: I.term, round: 1, skip: true })}), (${"owner@test.kr"}, ${"weiz"}, ${"scores_weekly"}, ${"모의고사 빼기"}, ${sql.json("옛 모양")})`;
   ok200(await W("tch", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: true, reason: `  시험 날 결석(가상)${"ㄱ".repeat(89)}  ` }));
   let s1 = await sheet(1);
-  eq([rowOf(s1, I.가).state, rowOf(s1, I.가).rank, rowOf(s1, I.나).rank, s1.cnt, (await rounds())[0].skipped], ["빼기", null, 2, 2, 1]);
+  eq([rowOf(s1, I.가).state, rowOf(s1, I.가).rank, rowOf(s1, I.나).rank, s1.cnt, (await rounds())[0].skipped], ["빼기", null, 2, 3, 1], "남은 셋 = 라 · 나 · 다(과학만)");
   const ev = ok200(await W("viewer", "evalClass", { term_id: I.term, class_id: I.A }));
   near(ev.rows.find((r: J) => r.student_id === I.가).mock100, 60, "가 = 2회만(120 / 2 / 1)");
   // 평가 자료의 빼기 · 까닭(앞뒤 빈칸 지움 · 100자 그대로) · 뺀 분 · 바뀐 내역(학생 · 회 · 까닭)
@@ -154,7 +155,7 @@ Deno.test({ name: "빼기: 입력 권한 · 수강생만 · 그 회를 그 학�
   ok(k.some((x) => x.student_id == null && x.field_ko === "까닭 없음" && x.label === "1회"), "옛 모양 기록은 학생 · 까닭 없이");
   ok200(await W("tch", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: false }));
   s1 = await sheet(1);
-  eq([rowOf(s1, I.가).state, rowOf(s1, I.가).rank, s1.cnt], ["응시", 2, 3]);
+  eq([rowOf(s1, I.가).state, rowOf(s1, I.가).rank, s1.cnt], ["응시", 2, 4]);
   eq(await mockPrint(), before, "모의고사 영역 자료는 그대로(응시 줄 상태도)");
 }});
 
@@ -163,7 +164,7 @@ Deno.test({ name: "결과 · 석차 기준 응시자 전체 · 회차 번호 바
   eq((await W("mgr", "termMockSave", { term_id: I.term, id: I.r1, ver: x.ver + 9, assessment_id: I.m1 })).status, 409, "낡은 ver");
   ok200(await W("mgr", "termMockSave", { term_id: I.term, id: I.r1, ver: x.ver, assessment_id: I.m1, rank_basis: "all" }));
   const s1 = await sheet(1);
-  eq([rowOf(s1, I.밖).rank, rowOf(s1, I.라).rank, s1.cnt], [1, 2, 4], "응시자 전체 → 밖도 석차");
+  eq([rowOf(s1, I.밖).rank, rowOf(s1, I.라).rank, s1.cnt], [1, 2, 5], "응시자 전체 → 밖도 석차");
   const mk = ok200(await W("viewer", "evalResult", { term_id: I.term, view: "mock", on_date: "2026-12-01" }));
   eq(mk.rounds.map((r: J) => r.no), [1, 2]);
   eq(mk.rows[0].student.student_id, I.가, "합계 석차 1 = 가(116 + 120 = 236)");
