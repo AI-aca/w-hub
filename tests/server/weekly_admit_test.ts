@@ -3,6 +3,7 @@
 import { deepStrictEqual } from "node:assert";
 import { admission, cutBySchool, gapOf, grpOf, GROUPS, isSchool, pvOf, recommend, schoolInRow, SCHOOL_NAMES, SCHOOL_WORDS, SCHOOLS, schoolOf } from "../../supabase/functions/api/lib/weekly_admit.ts";
 import { fuSummary, mockStats, mockTable, pctOf, roundSubjects, sg, sumPct } from "../../supabase/functions/api/lib/weekly_report.ts";
+import { fix1, lineGap } from "../../supabase/functions/api/lib/round1.ts";
 import type { Row, Subject } from "../../supabase/functions/api/lib/weekly_eval.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
@@ -23,6 +24,15 @@ Deno.test("판단 경계: 손셈으로 딱 0 · −10 · −20 은 소수 계산
     }
   }
   eq([gapOf(100, 100), gapOf(90.00000000000001, 100), gapOf(89.9, 100) < -10], [0, -10, true]);
+});
+Deno.test("안전선과의 차이 글: 0.0 으로 보이는 차이는 같음 · 모자람 · 넘음을 말로 적어 판단과 어긋나 보이지 않음(틀139)", () => {
+  // 세 회 모두 환산 160점(수학 85 × 1.2 + 과학 72.5 × 0.8). 커트라인 = 160 − 차이
+  const trend = [1, 2, 3].map((round) => ({ round, math: 85, sci: 72.5, comp: 85 * 1.2 + 72.5 * 0.8 }));
+  for (const [off, pv, text] of [[0, "안전", "0.0"], [-0.03, "근접", "0.1 미만 모자람"], [0.03, "안전", "0.1 미만 넘음"], [-0.2, "근접", "−0.2"]] as [number, string, string][]) {
+    const cut = Object.fromEntries([1, 2, 3].map((n) => [n, { 0: Number((160 - off).toFixed(2)) }])), a = admission(trend, cut, ["가상"])[0];
+    eq([fix1(a.stu), a.pv, lineGap(a.m)], ["160.0", pv, text], `차이 ${off}`);
+  }
+  eq([lineGap(null), lineGap(0.049), lineGap(0.05), lineGap(-0.05), lineGap(-0.049), lineGap(12.34)], ["-", "0.1 미만 넘음", "+0.1", "−0.1", "0.1 미만 모자람", "+12.3"]);
 });
 Deno.test("판단 구간: 0 이상 안전, −10 이상 근접, −20 이상 소신, 그 아래 도전(경계 포함)", () => {
   eq([0, 12, -0.1, -10, -10.1, -20, -20.1, -300].map(pvOf), ["안전", "안전", "근접", "근접", "소신", "소신", "도전", "도전"]);

@@ -57,3 +57,22 @@ test("1지망 여덟 학교: 저마다 맞는 커트라인 줄의 안전선 평�
     await expect(v).toHaveCount(0);
   }
 });
+
+test("안전선과의 차이가 0.0 으로 보일 때: 같음 0.0 · 모자람 '0.1 미만 모자람' · 넘음 '0.1 미만 넘음' · 0.2 모자람 −0.2 — 판단과 어긋나 보이지 않고 종이를 넘지 않음(틀139)", async ({ page, request }) => {
+  const owner = await token(request, "owner@test.kr", "원장"), call = (a: string, b: J = {}) => apiCall(request, a, b, owner, "weiz");
+  const id = ((await call("rosterList", { course_id: (await call("classMeta")).courses[0].id })).rows as J[]).find((r) => r.name === kid(0))!.student_id;
+  // 네 줄의 안전선 = 146 − 차이(같음 · −0.03 · +0.03 · −0.2). 마지막 회 하나만 넣은 리포트
+  const { no } = await seedTermMock(call, { term_id: S.term, school_year: 2098, round: 4, date: "2026-03-28", mathMax: 40, sciMax: 30, rows: [{ student_id: id, m: 30, s: 21 }],
+    cutoffs: [line("서울, 경기, KSA", 146), line("인천, 대구, 대전", 146.03), line("광주", 145.97), line(SJ, 146.2)] });
+  const rep = await seedReport(call, S.term, { name: "차이", rounds: [no!] });
+  await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls}/${rep}`, 60_000);
+  await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: kid(0), exact: true }).click();
+  const p2 = page.getByRole("dialog", { name: "학생 리포트" }).locator(".rp-page").nth(1), tb = p2.locator("table", { hasText: "안전선 평균" });
+  await tb.locator("tbody tr").first().scrollIntoViewIfNeeded();
+  await shot(page, "안전선_차이_네_경우");
+  const cells = await tb.locator("tbody tr").evaluateAll((L) => L.map((r) => [...r.querySelectorAll("td")].slice(1, 5).map((x) => (x.textContent ?? "").trim())));
+  const [zero, less, more, two] = [["146.0", "146.0", "0.0", "안전"], ["146.0", "146.0", "0.1 미만 모자람", "근접"], ["146.0", "146.0", "0.1 미만 넘음", "안전"], ["146.2", "146.0", "−0.2", "근접"]];
+  expect(cells).toEqual([zero, zero, zero, less, less, less, two, more]);
+  expect(await tb.evaluate((t) => { const b = t.closest(".tbox")!; return b.scrollWidth - b.clientWidth; }), "표가 옆으로 넘치지 않음").toBeLessThanOrEqual(0);
+  expect(await tb.locator("tbody td:nth-child(4)").evaluateAll((L) => L.map((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getClientRects().length; })), "차이는 한 줄").toEqual(Array(8).fill(1));
+});
