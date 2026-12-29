@@ -44,8 +44,9 @@ export function grpCard(g: { grp: MGrp; items: MItem[] }, o: GrpOpt): TemplateRe
   const cols: Col<MItem>[] = [
     { key: "pick", label: "고르기", head: all, value: (r) => (o.picked(r) ? 0 : 1), cell: (r) => html`<input type="checkbox" class="mq-ck" data-pick=${r.id} aria-label=${`${nm(r.name, r.no)} 고르기`}
       .checked=${live(o.picked(r))} ?disabled=${o.busy} @change=${(e: Event) => { o.pick(r, (e.target as HTMLInputElement).checked); o.redraw(); }}>` },
-    { key: "name", label: "이름", left: true, value: (r) => r.name, cell: (r) => html`<a class="lnk" href=${o.one(r)}>${nm(r.name, r.no)}</a> <span class="note nw">${gradeKo(r.entry)}</span>` },
+    { key: "name", label: "이름", left: true, value: (r) => r.name, cell: (r) => html`<a class="lnk" href=${o.one(r)}>${nm(r.name, r.no)}</a>` },
     { key: "school", label: "학교", left: true, value: (r) => r.school, cell: (r) => html`${r.schools.join(" · ") || "—"}` },
+    { key: "grade", label: "학년", value: (r) => (r.entry == null ? null : -r.entry), cell: (r) => html`<span class="nw">${gradeKo(r.entry)}</span>` }, // 낮은 학년부터
     { key: "years", label: "기록 기간", value: (r) => r.last_year ?? 0, cell: (r) => html`<span class="nw">${span(r.first_year, r.last_year)}</span>` },
     { key: "other", label: "견준 상대", left: true, value: (r) => r.cands.length, cell: (r) => html`${r.cands.slice(0, 2).map(other)}${r.cands.length > 2 ? html`<div class="note">외 ${r.cands.length - 2}</div>` : nothing}${r.cands.length ? nothing : "—"}` },
     { key: "what", label: "확정하면", value: what, cell: (r) => html`<span class="nw">${what(r)}</span>` },
@@ -56,6 +57,6 @@ export function grpCard(g: { grp: MGrp; items: MItem[] }, o: GrpOpt): TemplateRe
     <div class="cb">
       <p class="note mq-lead">${t.why} ${g.grp === "slip" ? "미리 고르지 않았습니다. 맞는 건만 체크해 주세요. 새 학생의 학년은 늦은 기록을 따르니 확정한 뒤 학생 화면에서 확인해 주세요." : "아닌 건은 체크를 풀어 주세요."} 확정한 뒤 묶음째로 되돌릴 수 있습니다.</p>
       <p class="mq-warn" role="note" data-testid="mq-adds"><b>${sel.length ? addsText(addsOf(sel), o.roster) : "고른 건이 없습니다. 고르면 명부에 새로 생기는 학생 수가 나옵니다."}</b></p>
-      ${table(rows, cols, TS, { redraw: o.redraw, label: `${t.ans} — ${t.name}`, narrow: ["pick", "name", "what"], empty: "" })}
+      ${table(rows, cols, TS, { redraw: o.redraw, label: `${t.ans} — ${t.name}`, narrow: ["pick", "name", "what", "grade"], empty: "" })}
     </div></div>`;
 }

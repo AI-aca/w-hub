@@ -146,7 +146,7 @@ const toast = (page: Page) => page.locator("#toasts .toast").last();
 async function toList(page: Page) { await page.goto("/#/weiz/students?y=all&k=all"); await idle(page); }
 const names = async (page: Page) => (await list(page).locator("td:first-child a").allInnerTexts()).map((t) => t.trim()).sort();
 /** 보관한 학생 줄의 칩(이름 칸) */
-const archivedChip = (page: Page, name: string) => rowOf(page, name).locator("td:first-child");
+const archivedChip = (page: Page, name: string) => rowOf(page, name).locator("td", { hasText: /^보관$/ });
 
 test("A 2. 찾기 · 거르기: 이름 찾기 · 센터 거르기 → 줄 수 = 손 계산", async ({ page }) => {
   test.setTimeout(180_000);

@@ -8,7 +8,7 @@ import type { Tx } from "./db.ts";
 import type { Me } from "./auth.ts";
 import { areaOpen } from "./area_open.ts";
 import { EV } from "./class_words.ts";
-import { same, type Target, teacherScope, type TeacherScope } from "./class_change.ts";
+import { ownKid, same, type Target, teacherScope, type TeacherScope } from "./class_change.ts";
 
 export const UNDO: Target[] = ["record", "roster", "curr"];
 export const UNDO_KINDS = ["edit", "paste", "undo"];
@@ -119,7 +119,7 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
       const nk = next.class_id == null ? null : Number(next.class_id);
       if (f === "class_id" && nk != null && classes.get(nk)?.course_id !== l.course_id) return W(400, "bad_request", "이 과정의 반이 아닙니다.");
       const sc = await scope("cls", { course_id: l.course_id });
-      if (sc && !(e.class_id != null && sc.classes.has(e.class_id) && (f !== "class_id" || (nk != null && sc.classes.has(nk))))) return MINE;
+      if (sc && !(ownKid(sc, e.class_id as number | null) && (f !== "class_id" || (nk != null && sc.classes.has(nk))))) return MINE;
       // 숨긴 반: 새로 배정하거나 그 반에서 '수강 중'으로 되돌리지 못함(rosterWrite 와 같은 규칙)
       if (nk != null && next.status === "active" && (nk !== e.class_id || e.status !== "active") && classes.get(nk)?.active === false) {
         return W(400, "class_hidden", "숨긴 반에는 수강 중인 학생을 둘 수 없습니다. 설정에서 반을 '목록에 보이기'로 되살리거나 다른 반을 고르세요.");

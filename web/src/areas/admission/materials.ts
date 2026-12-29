@@ -5,6 +5,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError, putFile } from "../../shared/core/api";
+import { purgeDialog } from "./purge";
 import { filePick } from "../../shared/ui/file_pick";
 import { ask, busyFlag, errMsg, nw, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import { moreNote, typedMore } from "../../shared/ui/typed_more";
@@ -80,14 +81,15 @@ export function materialsMain(app: App): TemplateResult {
           @change=${(e: Event) => { M.archived = (e.target as HTMLInputElement).checked; reset(app); }}>숨긴 파일 보기</label>` : nothing}
       </div>
       ${M.err ? html`<div class="empty" role="alert">${M.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { M.err = ""; void load(app); }}>다시 시도</button></div></div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t mat-t many">
-        <thead><tr><th>파일 이름</th><th class="fit">학교</th><th class="fit">크기</th><th class="fit">올린 날</th><th class="fit">올린 사람</th><th class="fit">보기</th>${ed ? html`<th class="fit">내려받기</th>` : nothing}${wide ? html`<th class="fit">고치기</th><th class="fit">${M.archived ? "다시 보이기" : "숨기기"}</th>` : nothing}</tr></thead>
+        <thead><tr><th>파일 이름</th><th class="fit">학교</th><th class="fit">크기</th><th class="fit">올린 날</th><th class="fit">올린 사람</th><th class="fit">보기</th>${ed ? html`<th class="fit">내려받기</th>` : nothing}${wide ? html`<th class="fit">고치기</th><th class="fit">${M.archived ? "다시 보이기" : "숨기기"}</th><th class="fit">완전히 삭제</th>` : nothing}</tr></thead>
         <tbody>${list.length ? list.map((m) => html`<tr>
           <td class="l" data-wrap style="text-align:left;overflow-wrap:anywhere"><b>${m.file_name}</b></td><td class="fit">${schoolOf(m)}</td><td class="num fit">${mb(m.file_size)}</td><td class="fit">${nw(ymd(m.created_at))}</td><td class="fit">${m.by_name || "-"}</td>
           <td class="fit"><button class="lnk" style="min-height:24px" aria-label=${`${m.file_name} 보기`} @click=${() => void open(m, false)}>보기</button></td>
           ${ed ? html`<td class="fit"><button class="btn sm" aria-label=${`${m.file_name} 내려받기`} @click=${() => open(m, true)}>내려받기</button></td>` : nothing}
           ${wide ? html`<td class="fit"><button class="btn sm" aria-label=${`${m.file_name} 고치기`} @click=${() => editDialog(app, m)}>고치기</button></td>
-            <td class="fit"><button class="btn sm" ?disabled=${ARC.busy} aria-label=${`${m.file_name} ${M.archived ? "다시 보이기" : "숨기기"}`} @click=${() => archive(app, m)}>${M.archived ? "다시 보이기" : "숨기기"}</button></td>` : nothing}
-          </tr>`) : html`<tr><td colspan=${6 + (ed ? 1 : 0) + (wide ? 2 : 0)} class="empty">${all.length ? "조건에 맞는 파일이 없습니다." : admin ? "파일이 없습니다." : "파일이 없습니다. 관리 권한 선생님이 올리면 여기에 보입니다."}</td></tr>`}</tbody></table></div>`}
+            <td class="fit"><button class="btn sm" ?disabled=${ARC.busy} aria-label=${`${m.file_name} ${M.archived ? "다시 보이기" : "숨기기"}`} @click=${() => archive(app, m)}>${M.archived ? "다시 보이기" : "숨기기"}</button></td>
+            <td class="fit"><button class="btn sm bad" ?disabled=${ARC.busy} aria-label=${`${m.file_name} 완전히 삭제`} @click=${() => purge(app, m)}>완전히 삭제</button></td>` : nothing}
+          </tr>`) : html`<tr><td colspan=${6 + (ed ? 1 : 0) + (wide ? 3 : 0)} class="empty">${all.length ? "조건에 맞는 파일이 없습니다." : admin ? "파일이 없습니다." : "파일이 없습니다. 관리 권한 선생님이 올리면 여기에 보입니다."}</td></tr>`}</tbody></table></div>`}
     </div></div>
   </div>`;
 }
@@ -110,6 +112,9 @@ async function archive(app: App, m: Mat): Promise<void> {
     try { await api("admMatArchive", { id: m.id, archived: to }); toast(to ? "숨겼습니다." : "다시 보이게 했습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
     await load(app); // 다시 읽기까지 막는다(그 줄이 목록에서 빠지기 전에 다시 누르지 못하게)
   });
+}
+function purge(app: App, m: Mat): void {
+  purgeDialog({ file: m.file_name, words: { gone: "저장소의 파일, 이 목록의 줄(학생 링크의 입학요강 목록에서도 사라집니다)", keep: "없음" }, action: "admMatPurge", body: { id: m.id }, after: () => load(app) });
 }
 function editDialog(app: App, m: Mat): void {
   const f = { name: m.file_name, school: m.school_name, err: "", kept: false };

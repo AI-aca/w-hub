@@ -1,6 +1,6 @@
 // 입시 › 학생 한 명 › 생기부 탭의 '올린 생기부' 표 — 작업공간 A(student.ts) · B(foreign_record.ts) 같은 꼴(항목 170 · 총괄 msg_6193d5f6fc2e).
 //   칸마다 한 종류(목록 규칙과 같음): 파일 = 글 링크(원본 보기 — 10분 주소 새 창) · 바꾼 글자 = 관리는 글 링크 '보기', 그 밖은 상태 글
-//   · 진단 = 단추(못 하면 '-') · 파일 관리 = [관리] 단추 하나 → 작은 창에 [글자로 다시 바꾸기] · [이 파일 숨기기](A 만)와 못 할 때의 까닭.
+//   · 진단 = 단추(못 하면 '-') · 파일 관리 = [관리] 단추 하나 → 작은 창에 [글자로 다시 바꾸기] · [이 파일 숨기기](A 만) · [완전히 삭제]와 못 할 때의 까닭.
 //   긴 글이 드는 칸(파일 이름)만 data-wrap(왼쪽 · 꺾임), 나머지는 가운데 한 줄(표 기본 — 틀 frame.css).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { dtcell, openDialog } from "../../shared/ui/ui";
@@ -9,6 +9,7 @@ import { can } from "../../shell/app";
 import { type FileRow, STAGE_KO } from "./state";
 import { jobBusy, openOriginal, showText } from "./recview";
 import { OWNER_OK, ownerNote } from "./owner";
+import { purgeRecord } from "./purge";
 import "./tabs.css";
 
 /** 작업공간 B: 바꾼 글자가 진단 최소(100자, 서버 FO_MIN_TEXT)보다 짧은 파일은 [진단]을 누를 수 없게 그 자리에 까닭(총괄 msg_7708709a43c2 2 · 서버 막이는 그대로).
@@ -27,6 +28,8 @@ export interface FileOps {
   school: string;
   /** 이 파일 숨기기(작업공간 A, 관리만 — B 는 숨기기가 없음) */
   hide?: (f: FileRow) => void;
+  /** 완전히 삭제한 뒤 화면을 새로 받기 */
+  reread: () => unknown;
   /** AI 잠금(서버 판정 ready — ailock.ts blockOf): 진단 · 글자로 바꾸기 */
   diagOff: boolean;
   upOff: boolean;
@@ -54,18 +57,20 @@ export function filesTable(app: App, files: FileRow[], o: FileOps): TemplateResu
   </tbody></table></div>`;
 }
 
-/** [관리] 창: 드문 일 둘을 모아 둔다. 못 하는 일은 단추를 끄고 까닭 한 줄 */
+/** [관리] 창: 드문 일을 모아 둔다. 못 하는 일은 단추를 끄고 까닭 한 줄 */
 function manage(app: App, f: FileRow, o: FileOps): void {
   openDialog("파일 관리", (close) => {
     const admin = can(app, "admission", "admin"), busy = jobBusy();
     const rp = f.has_text ? "이미 글자로 바꾼 파일입니다." : !f.has_file ? "원본 PDF가 없어 다시 바꿀 수 없습니다."
       : busy ? "진행 중인 작업이 끝난 뒤 할 수 있습니다." : o.upOff ? "지금은 글자로 바꿀 수 없습니다(화면 위 안내)." : "";
     const hd = !admin ? "관리 권한만 숨길 수 있습니다." : busy ? "진행 중인 작업이 끝난 뒤 숨길 수 있습니다." : "";
+    const pg = !admin ? "관리 권한만 삭제할 수 있습니다." : busy ? "진행 중인 작업이 끝난 뒤 삭제할 수 있습니다." : "원본 PDF와 바꾼 글자를 삭제합니다. 되돌릴 수 없습니다.";
     const row = (btn: TemplateResult, why: string) => html`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${btn}${why ? html`<span class="note">${why}</span>` : nothing}</div>`;
     return html`<div class="db" style="display:grid;gap:12px">
       <div class="note">${f.file_name}</div>
       ${row(html`<button class="btn" data-act="record-reparse" ?disabled=${!!rp} @click=${() => { close(); o.reparse(f); }}>글자로 다시 바꾸기</button>`, rp)}
       ${o.hide ? row(html`<button class="btn" data-act="record-hide" ?disabled=${!!hd} @click=${() => { close(); o.hide!(f); }}>이 파일 숨기기</button>`, hd) : nothing}
+      ${row(html`<button class="btn bad" data-act="record-purge" ?disabled=${!admin || busy} @click=${() => { close(); purgeRecord(f, o.reread); }}>완전히 삭제</button>`, pg)}
     </div>`;
   }, { size: "s", leave: null });
 }
