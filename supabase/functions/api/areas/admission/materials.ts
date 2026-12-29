@@ -9,6 +9,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
 import { download, ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { admWideOnly, admWs, AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { notPurging } from "../../lib/admission_purge.ts";
 import { pdfHeadOk } from "../../lib/exam_ai_store.ts";
 import { UNASSIGNED } from "../../lib/admission_essaysave.ts";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind } from "../../lib/admission_sci.ts";
@@ -140,6 +141,7 @@ export default [
       const to = b.archived === true ? "archived" : "active";
       if (m.status === to) return { ok: true, unchanged: true };
       await tx`update admission.materials set status = ${to} where id = ${m.id}`;
+      if (to === "active") await notPurging(tx, "mat", Number(m.id)); // 줄을 잡은 뒤에 봐야 같은 순간의 완전히 삭제가 보임
       await log(tx, me.email, to === "archived" ? "입시 자료 숨기기" : "입시 자료 다시 보이기", { id: m.id }, ws, AREA);
       return { ok: true };
     },

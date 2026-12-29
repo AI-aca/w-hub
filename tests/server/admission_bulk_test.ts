@@ -297,6 +297,9 @@ Deno.test({ name: "이름 확인(틀49): 학생 이름이 글에 없으면 진�
   eq(logs.map((x) => [x.email, x.detail]), [["bed@test.kr", { student_id: S.O, record_file_id: o.record_file_id }]], "기록에 이름 없음");
   const f = await file(S.O);
   eq([f.check, f.check_by, f.read_name, !!f.check_at], ["yes", "일괄ed", "가빈준", true]);
+  eq((({ check, check_by }) => [check, check_by])(ok200(await W(T.ad, "admRecordCheck", { record_file_id: o.record_file_id }))), ["yes", "일괄ed"], "일괄 화면에도 누른 사람 이름");
+  const p2 = (ok200(await W(T.ad, "admPending")).items as J[]).find((x) => x.record_file_id === o.record_file_id);
+  eq([p2?.check, p2?.check_by, !!p2?.check_at], ["yes", "일괄ed", true], "아래 진단 표에도 누른 사람 이름과 날짜");
   eq((await waitJob(T.ad, ok200(await W(T.ad, "admDiagStart", { record_file_id: o.record_file_id })).job_id)).status, "done");
   eq((await last(S.O)).owner_ask, undefined);
   ok200(await W(T.ed, "admRecordOwnerOk", { record_file_id: p.record_file_id }));

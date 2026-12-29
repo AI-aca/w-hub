@@ -5,14 +5,12 @@
 //   진단일 = 아래 결과 요약 열기 글 링크(예전의 줄 누르기). 표 칸은 한 칸 한 종류, 긴 안내 문장 없음.
 //   품질 1차: 원본의 진단 삭제·원본 PDF 삭제·목록에서 삭제 = 지우지 않는 [숨기기](관리만) + '숨긴 생기부·진단' 카드의 [다시 보이기](서버 hide.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api } from "../../shared/core/api";
 import { admHref, href } from "../../shared/core/route";
-import { ask, dtcell, errMsg, nw, toast, ymdhm } from "../../shared/ui/ui";
-import { failHere } from "../../shared/ui/net";
+import { dtcell, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, L, label, loadDiag, loadList, loadStudent, noTermText, openStudent, sch, STAGE_KO, TERM_UP } from "./state";
+import { D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, label, loadDiag, loadStudent, noTermText, openStudent, sch, TERM_UP } from "./state";
 import { workCtl, workSave } from "./work";
 import { jobCard, openUploadDialog, ownFile, startDiag, watchJob } from "./upload";
 import { summaryCard } from "./summary";
@@ -23,12 +21,12 @@ import { jobBusy } from "./recview";
 import { filesTable } from "./recfiles";
 import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
+import { hiddenCard, hideDiag, hideFile, reread } from "./hiddencard";
 import { aiWhy, blockOf } from "./ailock";
 import { stuSlot, type StuPart } from "../../shell/stuslot";
 import { studentEdit } from "../../shell/studentreg";
 import { bigHref, openBig, stuBig } from "./stubig";
 import { askChip } from "./owner";
-import { josa } from "../../shared/core/josa";
 
 /** 학생 한 명 화면을 연다 — state.ts 한 곳(자소서·면접 탭도 탭 줄·입시 관리 표시 때문에 같이 씀). 여기서 다시 내보냄 */
 export { openStudent };
@@ -91,7 +89,7 @@ export function recordPart(app: App, id: string): StuPart {
     ${D.job ? jobCard(app) : nothing}
     ${filesCard(app, d.files)}
     ${historyCard(app, id, d.diagnoses)}
-    ${can(app, "admission", "admin") && (d.hidden || H.open) ? hiddenCard(app, id, d.hidden) : nothing}
+    ${hiddenCard(app, id, d.hidden)}
     ${D.diag ? summaryCard(app) : nothing}`,
   };
 }
@@ -124,7 +122,7 @@ function infoCard(app: App, s: { id: string; name: string; school_name: string; 
 function filesCard(app: App, files: FileRow[]): TemplateResult {
   const rd = D.data?.ready, ai = D.data?.ai;
   return html`<div class="card" style="margin-bottom:12px" aria-label="올린 생기부"><div class="ch"><h3>올린 생기부</h3></div>
-    ${filesTable(app, files, { stage: true, name: D.data?.student.name ?? "", school: D.data?.student.school_name ?? "", own: (f) => void ownFile(app, f), diag: (f) => void startDiag(app, f, true), reparse: (f) => void startDiag(app, f, false), hide: (f) => void hideFile(app, f),
+    ${filesTable(app, files, { stage: true, name: D.data?.student.name ?? "", school: D.data?.student.school_name ?? "", own: (f) => void ownFile(app, f), diag: (f) => void startDiag(app, f, true), reparse: (f) => void startDiag(app, f, false), hide: (f) => void hideFile(app, f), reread: () => reread(app),
       diagOff: !!blockOf(rd && [rd.diag], ai), upOff: !!blockOf(rd && [rd.parse], ai) })}</div>`;
 }
 
@@ -168,58 +166,3 @@ function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
     }) : html`<tr><td colspan=${admin ? 10 : 9} class="empty">진단 기록이 없습니다.</td></tr>`}
     </tbody></table></div></div>`;
 }
-
-// ── 숨기기(원본 삭제 대신, 관리만). 숨긴 것은 '숨긴 생기부·진단' 카드에서 다시 보이게 할 수 있다 ──
-const H = { sid: "", open: false, data: null as null | { files: { id: number; stage: string; file_name: string; uploaded_at: string; diagnosed: number }[];
-  diagnoses: { id: number; stage: string; total: number | null; engine: string; created_at: string }[] }, err: "" };
-
-async function hideFile(app: App, f: FileRow): Promise<void> {
-  const more = f.diagnosed ? ` 이 파일로 만든 진단 ${f.diagnosed}건은 진단 기록에 그대로 남습니다.` : "";
-  if (!await ask("이 파일 숨기기", `${josa(`[${f.file_name}]`, "을")} 숨길까요? 올린 생기부 목록에서 빠지고, 원본 보기·바꾼 글자 보기·다시 진단·예상질문 만들기에 쓰이지 않습니다.${more} 삭제하지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 파일 숨기기")) return;
-  await setHidden(app, "admRecordHide", { record_file_id: f.id }, true, "생기부 파일");
-}
-async function hideDiag(app: App, a: DiagRow): Promise<void> {
-  const rest = D.data?.diagnoses.filter((x) => x.id !== a.id) ?? [];
-  const now = D.data?.diagnoses[0]?.id === a.id
-    ? (rest[0] ? html` 학생 목록의 점수·내신 관문은 바로 앞 진단(${nw(ymdhm(rest[0].created_at))}, ${rest[0].total ?? ""}점)으로 돌아갑니다.` : " 남은 진단이 없어 학생 목록에는 '진단 전'으로 보입니다.") : "";
-  // 날짜·시각은 가운데서 꺾이지 않게 nw 로(확인 창 폭에 따라 '날짜 가운데 꺾임' — 화면 기준)
-  if (!await ask("이 진단 숨기기", html`${nw(ymdhm(a.created_at))} 진단(${a.total ?? ""}점)을 숨길까요? 진단 기록·진단 결과표에서 빠집니다.${now} 올린 생기부 파일은 남습니다. 삭제하지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 진단 숨기기")) return;
-  await setHidden(app, "admDiagHide", { diagnosis_id: a.id }, true, "진단");
-}
-/** what = 알림에 붙는 대상('생기부 파일'·'진단' — 한 화면의 숨기기 셋을 대상으로 가름, 둘러보기 5) */
-async function setHidden(app: App, action: string, body: Record<string, unknown>, hidden: boolean, what = ""): Promise<void> {
-  try {
-    await api(action, { ...body, hidden });
-    toast(hidden ? `${what ? `${josa(what, "을")} ` : ""}숨겼습니다.` : "다시 보이게 했습니다.", "ok");
-    if (D.diag && body.diagnosis_id === D.diag) D.diag = 0;
-    if (L.data) void loadList(app); // 왼쪽·학생 목록의 '지금 진단' 점수·관문·파일 수를 새로
-  } catch (e) { toast(errMsg(e), "bad"); }
-  if (D.id) await loadStudent(app, D.id);
-  if (H.open) await loadHidden(app);
-}
-// 늦게 온 앞 요청(다른 학생으로 옮긴 뒤의 앞 학생 목록·다시 부르기 전 것)은 버린다 — 학생과 요청 번호를 대조(항목 117 누름 점검 같은 꼴 3)
-let hSeq = 0;
-async function loadHidden(app: App): Promise<void> {
-  const my = ++hSeq, sid = H.sid;
-  try {
-    const d = await api<NonNullable<typeof H.data>>("admHiddenList", { student_id: sid });
-    if (my !== hSeq || H.sid !== sid) return;
-    H.data = d; H.err = "";
-  } catch (e) { if (my !== hSeq || H.sid !== sid) return; H.err = errMsg(e); }
-  app.redraw();
-}
-function hiddenCard(app: App, sid: string, n: number): TemplateResult {
-  if (H.sid !== sid) Object.assign(H, { sid, open: false, data: null, err: "" });
-  const toggle = () => { H.open = !H.open; if (H.open) void loadHidden(app); else app.redraw(); };
-  return html`<div class="card" style="margin-bottom:12px" aria-label="숨긴 생기부·진단"><div class="ch"><h3>숨긴 생기부·진단</h3><div class="sp"></div>
-      <button class="btn sm" aria-expanded=${H.open} @click=${toggle}>${H.open ? "접기" : `숨긴 것 보기 (${n})`}</button></div>
-    ${!H.open ? nothing : H.err ? html`<div class="cb">${failHere(H.err, () => void loadHidden(app))}</div>` : !H.data ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t">
-      <thead><tr><th>종류</th><th>날짜</th><th>반영 학기</th><th>내용</th><th>다시 보이기</th></tr></thead><tbody>
-      ${H.data.files.map((f) => html`<tr><td>생기부</td><td>${dtcell(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage as keyof typeof STAGE_KO] ?? f.stage}</span></td><td>${f.file_name}</td>
-        <td><button class="btn sm" aria-label=${`${f.file_name} 다시 보이기`} @click=${() => setHidden(app, "admRecordHide", { record_file_id: f.id }, false)}>다시 보이기</button></td></tr>`)}
-      ${H.data.diagnoses.map((a) => html`<tr><td>${a.engine === "sci" ? "옮겨 온 채점 결과" : "진단"}</td><td>${dtcell(a.created_at)}</td><td><span class="chip">${TERM_UP[a.stage as keyof typeof TERM_UP] ?? a.stage}</span></td><td>${a.total ?? ""}점</td>
-        <td><button class="btn sm" aria-label=${`${ymdhm(a.created_at)} 진단 다시 보이기`} @click=${() => setHidden(app, "admDiagHide", { diagnosis_id: a.id }, false)}>다시 보이기</button></td></tr>`)}
-      ${H.data.files.length + H.data.diagnoses.length ? nothing : html`<tr><td colspan="5" class="empty">숨긴 것이 없습니다.</td></tr>`}
-    </tbody></table></div>`}</div>`;
-}
-

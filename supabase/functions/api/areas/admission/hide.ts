@@ -12,6 +12,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { admStudent, AREA } from "../../lib/admission_scope.ts";
 import { lockStudentJobs } from "../../lib/admission_job.ts";
+import { notPurging } from "../../lib/admission_purge.ts";
 import { josa } from "../../lib/josa.ts";
 
 const idOf = (v: unknown, what: string) => {
@@ -55,9 +56,12 @@ export default [
       // 품질 2차(검수 중간 1): 진단 시작(한 명·일괄·다시 진단)·예상질문 만들기와 같은 학생 잠금을 먼저 잡는다.
       //   잠금을 잡은 뒤 파일 상태·작업을 읽으므로 둘이 같이 와도 늦은 쪽이 거부된다(시작 쪽은 잠금 뒤 파일이 보이는지 다시 봄).
       await lockStudentJobs(tx, f0.student_id);
-      const [f] = await tx`select id::int as id, student_id::text as student_id, status from admission.record_files where id = ${n}`;
+      const [f] = await tx`select id::int as id, student_id::text as student_id, status, storage_path is null and parsed_text = '' as purged from admission.record_files where id = ${n}`;
+      if (!f) fail("없는 생기부 파일입니다.", 404, "not_found");
+      if (f.purged) fail("원본을 완전히 삭제한 파일이라 다시 보이게 할 수 없습니다. 이 파일로 만든 진단만 남아 있습니다.", 409, "purged");
       const to = b.hidden === true ? "archived" : "active";
       if (f.status === to) return { ok: true, unchanged: true };
+      if (to === "active") await notPurging(tx, "record", n);
       // 진단 작업은 target, 생기부 기반 예상질문 작업은 result 의 src_record_file_id 에 파일 번호가 있다
       const [j] = await tx`select 1 from core.jobs where workspace_id = ${ws} and area = ${AREA} and status in ('queued', 'running')
         and (target->>'record_file_id' = ${String(f.id)} or result->>'src_record_file_id' = ${String(f.id)}) limit 1`;
@@ -73,7 +77,7 @@ export default [
     name: "admHiddenList", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body: b, access }) => {
       const s = await admStudent(tx, ws, access!, b.student_id);
-      const files = await tx`select f.id::int as id, f.stage, f.file_name, f.uploaded_at,
+      const files = await tx`select f.id::int as id, f.stage, f.file_name, f.uploaded_at, f.storage_path is null and f.parsed_text = '' as purged,
           (select count(*)::int from admission.diagnoses d where d.record_file_id = f.id and d.status = 'active') as diagnosed
         from admission.record_files f where f.student_id = ${s.id} and f.status = 'archived' order by f.uploaded_at desc, f.id desc`;
       const diagnoses = await tx`select d.id::int as id, d.stage, d.total::float8 as total, d.engine, d.created_at
