@@ -178,6 +178,13 @@ Deno.test({ name: "③-2 문항별 표(켰을 때만): 끄면 두 칸이 없고,
     const long = await W("ad", "anaPushHomepage", k);
     code(long, 400, "question_no_long", "13자");
     ok(/2번째 줄/.test(long.json.error) && !/1번째 줄/.test(long.json.error), long.json.error);
+    // 빈 번호 · 겹친 번호("13번" = 13)도 받는 쪽이 거절하므로 먼저 막음
+    ok200(await nos(""));
+    const blank = await W("ad", "anaPushHomepage", k);
+    code(blank, 400, "question_no_blank"); ok(/\(2번째 줄\)/.test(blank.json.error), blank.json.error);
+    ok200(await nos("1 번"));
+    const twice = await W("ad", "anaPushHomepage", k);
+    code(twice, 400, "question_no_twice"); ok(/1 — 1 · 2번째 줄/.test(twice.json.error), twice.json.error);
     eq(fake.received.length, n0 + 3, "보내지 않음");
     ok200(await nos("서술형 1-2번".padEnd(12, "가")));
     ok200(await W("ad", "anaPushHomepage", k));

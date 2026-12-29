@@ -29,15 +29,26 @@ export function namedRows(rows: QuestionRow[], names: string[]): string[] {
   const hit = (t: string) => list.some((x) => [...x].length > 2 ? t.replace(/\s+/g, "").includes(x) : t.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(x)));
   return rows.flatMap((r, i) => (r.note && hit(r.note) ? [r.no || `${i + 1}번째 줄`] : []));
 }
-/** 받는 쪽은 번호를 12자까지만 받는다(넘으면 글 전체를 400 으로 거절) */
+/** 받는 쪽은 번호를 12자까지만 받는다 */
 const NO_MAX = 12;
+const some = (xs: string[]) => `${xs.slice(0, 10).join(", ")}${xs.length > 10 ? ` 밖 ${xs.length - 10}개` : ""}`;
+/** 받는 쪽이 글 전체를 거절하는 번호를 먼저 막는다: 빈 번호 · 12자 넘음 · 겹침("13번"은 13 과 같은 번호로 본다) */
+function checkNos(nos: string[]): void {
+  const blank = nos.flatMap((n, i) => (n.trim() ? [] : [`${i + 1}번째 줄`]));
+  if (blank.length) fail(`문항 번호가 비어 있어 보내지 않았습니다(${some(blank)}). 번호를 적어 저장한 뒤 다시 보내 주세요.`, 400, "question_no_blank");
+  const long = nos.flatMap((n, i) => (n.length > NO_MAX ? [`${i + 1}번째 줄 '${[...n].slice(0, NO_MAX).join("")}…'`] : []));
+  if (long.length) fail(`문항 번호가 ${NO_MAX}자를 넘어 보내지 않았습니다(${some(long)}). 번호를 ${NO_MAX}자까지로 줄여 저장한 뒤 다시 보내 주세요.`, 400, "question_no_long");
+  const at = new Map<string, number[]>();
+  nos.forEach((n, i) => { const k = n.trim().replace(/\s*번$/, ""); at.set(k, [...(at.get(k) ?? []), i + 1]); });
+  const twice = [...at].filter(([, v]) => v.length > 1).map(([k, v]) => `${k} — ${v.join(" · ")}번째 줄`);
+  if (twice.length) fail(`같은 문항 번호가 둘 이상 있어 보내지 않았습니다(${some(twice)}). 번호를 서로 다르게 고쳐 저장한 뒤 다시 보내 주세요.`, 400, "question_no_twice");
+}
 export function detailOf(qs: Question[], names: string[]): { type_dist: { label: string; count: number; ratio: number }[]; questions: QuestionRow[] } {
   const questions = qs.map((q) => {
     const note = publicNote(q);
     return { no: q.no, difficulty: q.difficulty, form: q.form, type: q.qtype, unit: cleanUnit(q.unit), ...(note ? { note } : {}) };
   });
-  const at = questions.flatMap((q, i) => (q.no.length > NO_MAX ? [`${i + 1}번째 줄 '${[...q.no].slice(0, NO_MAX).join("")}…'`] : []));
-  if (at.length) fail(`문항 번호가 ${NO_MAX}자를 넘어 보내지 않았습니다(${at.slice(0, 10).join(", ")}${at.length > 10 ? ` 밖 ${at.length - 10}개` : ""}). 번호를 ${NO_MAX}자까지로 줄여 저장한 뒤 다시 보내 주세요.`, 400, "question_no_long");
+  checkNos(questions.map((q) => q.no));
   const bad = namedRows(questions, names);
   if (bad.length) fail(`세부 내용에 학생 이름과 같은 글자가 있어 보내지 않았습니다(문항 ${bad.slice(0, 10).join(", ")}${bad.length > 10 ? ` 밖 ${bad.length - 10}개` : ""}). 그 글자를 고친 뒤 다시 보내 주세요.`, 400, "student_name");
   return { type_dist: countBy(qs, "qtype").filter(([k]) => k !== "(미입력)").sort((x, y) => y[1] - x[1]).map(([label, count]) => ({ label, count, ratio: r1(count * 100 / qs.length) })), questions };
