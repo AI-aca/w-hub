@@ -1,4 +1,4 @@
-// 실전특강의 [저장] 단추 있는 카드에서 저장을 보낸 뒤 답이 오기 전에 화면을 옮길 때(리포트 기간 · 새 학기 반 배정 · 평가·경보 기준):
+// 실전특강의 [저장] 단추 있는 카드에서 저장을 보낸 뒤 답이 오기 전에 화면을 옮길 때(평가·경보 기준 · 새 학기 반 배정):
 //   묻지 않고 답을 기다린다 → 저장되면 그대로 옮김 · 거절 · 끊김이면 머무르고 고친 값과 까닭이 남음 · 15초가 넘으면 그때 묻는다.
 //   전에는 저장이 되고 있는데 '저장하지 않은 …이 있습니다'라고 물었고, 평가·경보 기준은 고친 채 옮겨도 묻지 않았다. 자료는 모두 가상.
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
@@ -16,8 +16,7 @@ const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq
 const url = (scr: string, term = S.term) => `/#/weiz/class/${term}/${scr}`;
 const box = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const WAIT = "저장하는 중입니다…", MOVE = "화면을 옮길까요?";
-const card = (page: Page) => page.locator("[data-card=report-periods]");
-const name1 = (page: Page) => card(page).getByLabel("1번째 기간 이름");
+const abs1 = (page: Page) => page.getByLabel("결석 1번마다 뺌");
 const day = (n: number) => new Date(Date.now() + 9 * 3600_000 + n * 864e5).toISOString().slice(0, 10);
 const leave = (page: Page) => page.getByLabel("실전특강 화면").getByRole("link", { name: "시간표" }).first().click();
 /** 옮긴 화면이 뜬 뒤에 새로 고친다: 주소를 바꾸자마자 새로 고치면 브라우저가 가끔 앞 주소를 연다(저장과 상관없음 — 10번 중 2번, 뜬 뒤에는 10번 중 0번) */
@@ -38,19 +37,17 @@ async function hold(page: Page, action: string): Promise<{ sent: Promise<void>; 
   });
   return { sent, free };
 }
-/** 리포트 기간 이름을 고치고 [리포트 기간 저장]을 눌러 보낸 데까지 */
-async function sendPeriod(page: Page, name: string): Promise<Awaited<ReturnType<typeof hold>>> {
+/** 평가·경보 기준의 '결석 1번마다 뺌'을 고치고 [저장]을 눌러 보낸 데까지 */
+async function sendAbs(page: Page, v: string): Promise<Awaited<ReturnType<typeof hold>>> {
   await openAs(page, "owner@test.kr", url("rules"), 60_000);
-  await card(page).getByRole("button", { name: "고치기", exact: true }).click(LOAD);
-  await name1(page).fill(name);
-  const h = await hold(page, "reportPeriodSave");
-  await card(page).getByRole("button", { name: "리포트 기간 저장" }).click();
-  const q = box(page, "리포트 기간 바꾸기");
-  await Promise.race([h.sent, q.getByRole("button", { name: "바꾸기" }).click(LOAD).catch(() => {})]);
+  await abs1(page).fill(v, LOAD);
+  const h = await hold(page, "rulesSave");
+  await page.locator(".head, .main").getByRole("button", { name: "저장", exact: true }).first().click();
+  await Promise.race([h.sent, box(page, "평가·경보 기준 바꾸기").getByRole("button", { name: "바꾸기" }).click(LOAD).catch(() => {})]);
   await h.sent;
   return h;
 }
-const saved1 = async (rq: APIRequestContext) => ((await call(rq, "reportPeriods", { term_id: S.term })).periods as J[]).find((p) => p.no === 1)?.name;
+const saved1 = async (rq: APIRequestContext) => String((await call(rq, "rulesGet", { course_id: S.course })).rules.points.abs);
 
 test("준비: 가상 과정 · 학기 둘 · 반 · 학생 · 이은 모의고사 셋", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr", "원장");
@@ -69,8 +66,8 @@ test("준비: 가상 과정 · 학기 둘 · 반 · 학생 · 이은 모의고�
   shotNames();
 });
 
-test("리포트 기간: 보내는 중에 옮기면 묻지 않고 기다렸다가 저장되면 옮김 · 새로 고침 뒤에도 새 값", async ({ page, request }) => {
-  const h = await sendPeriod(page, "가상 기간 하나");
+test("평가·경보 기준: 보내는 중에 옮기면 묻지 않고 기다렸다가 저장되면 옮김 · 새로 고침 뒤에도 새 값", async ({ page, request }) => {
+  const h = await sendAbs(page, "6");
   await leave(page);
   await expect(box(page, WAIT)).toBeVisible();
   await expect(box(page, MOVE), "저장되고 있는데 고친 것이 없어진다고 묻지 않음").toHaveCount(0);
@@ -80,13 +77,13 @@ test("리포트 기간: 보내는 중에 옮기면 묻지 않고 기다렸다가
   h.free("ok");
   await gone(page);
   await expect(page.locator("dialog[open]")).toHaveCount(0);
-  expect(await saved1(request)).toBe("가상 기간 하나");
-  await page.goto(url("rules")); await openThen(page, card(page));
-  await expect(card(page)).toContainText("가상 기간 하나", LOAD);
+  expect(await saved1(request)).toBe("6");
+  await page.goto(url("rules")); await openThen(page, abs1(page));
+  await expect(abs1(page)).toHaveValue("6", LOAD);
 });
 
-for (const [how, why] of [["500", "가상 서버 오류"], ["cut", ""]] as const) test(`리포트 기간: 답이 ${how === "500" ? "거절" : "끊김"}이면 옮기지 않고 고친 값과 까닭이 남음`, async ({ page, request }) => {
-  const was = await saved1(request), h = await sendPeriod(page, `가상 못간 이름 ${how}`);
+for (const [how, why] of [["500", "가상 서버 오류"], ["cut", ""]] as const) test(`평가·경보 기준: 답이 ${how === "500" ? "거절" : "끊김"}이면 옮기지 않고 고친 값과 까닭이 남음`, async ({ page, request }) => {
+  const v = how === "500" ? "7" : "8", was = await saved1(request), h = await sendAbs(page, v);
   await leave(page);
   await expect(box(page, WAIT)).toBeVisible();
   h.free(how);
@@ -94,16 +91,16 @@ for (const [how, why] of [["500", "가상 서버 오류"], ["cut", ""]] as const
   await expect(page.locator("#toasts > .toast.bad:not(.out)")).toHaveCount(1);
   if (why) await expect(page.locator("#toasts")).toContainText(why);
   await expect(page).toHaveURL(/\/rules/);
-  await expect(name1(page)).toHaveValue(`가상 못간 이름 ${how}`);
+  await expect(abs1(page)).toHaveValue(v);
   await shot(page, `leave_saving_2_${how === "500" ? "거절" : "끊김"}`);
   expect(await saved1(request)).toBe(was);
   // 보내는 중이 아니면 전과 같은 물음
   await leave(page);
-  await expect(box(page, MOVE)).toContainText("저장하지 않은 리포트 기간");
+  await expect(box(page, MOVE)).toContainText("저장하지 않은 평가·경보 기준");
 });
 
-test("리포트 기간: 기다리다 [머무르기]면 그대로 · 15초가 넘으면 그때 물음 · Esc 는 머무르기 · [그래도 옮기기]는 한 번에 옮김 · 늦게 온 답은 저장됨", async ({ page, request }) => {
-  const h = await sendPeriod(page, "가상 늦은 이름"), q = box(page, MOVE);
+test("평가·경보 기준: 기다리다 [머무르기]면 그대로 · 15초가 넘으면 그때 물음 · Esc 는 머무르기 · [그래도 옮기기]는 한 번에 옮김 · 늦게 온 답은 저장됨", async ({ page, request }) => {
+  const h = await sendAbs(page, "9"), q = box(page, MOVE);
   await leave(page);
   await box(page, WAIT).getByRole("button", { name: "머무르기" }).click(LOAD);
   await expect(page.locator("dialog[open]")).toHaveCount(0);
@@ -117,13 +114,13 @@ test("리포트 기간: 기다리다 [머무르기]면 그대로 · 15초가 넘
   await page.keyboard.press("Escape");
   await expect(q).toHaveCount(0);
   await expect(page).toHaveURL(/\/rules/);
-  await expect(name1(page)).toHaveValue("가상 늦은 이름");
+  await expect(abs1(page)).toHaveValue("9");
   await leave(page);
   await q.getByRole("button", { name: "그래도 옮기기" }).click({ timeout: 25_000 });
   await gone(page);
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   h.free("ok");
-  await expect.poll(() => saved1(request), LOAD).toBe("가상 늦은 이름");
+  await expect.poll(() => saved1(request), LOAD).toBe("9");
   await expect(page.locator("#toasts")).toContainText("저장했습니다");
 });
 
