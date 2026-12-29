@@ -51,13 +51,13 @@ const KO: Record<Kind, string> = { course: "과정", term: "학기", subject: "�
 
 /** 칸 저장으로 고칠 수 있는 칸(서버 lib/class_tt.ts SETUP_FIELDS 와 같음) */
 const FIELDS: Record<Kind, string[]> = {
-  course: ["name", "sort", "active"], term: ["name", "starts_on", "ends_on", "sort"],
+  course: ["name", "school_year", "sort", "active"], term: ["name", "starts_on", "ends_on", "sort"],
   subject: ["name", "category", "emoji", "sort", "active"], class: ["name", "short", "sort", "active", "homeroom_staff_id", "cap", "rank_grp"],
 };
-const FIELD_KO: Record<string, string> = { name: "이름", short: "약어", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "반 담임", cap: "정원", rank_grp: "석차 묶음", category: "구분", emoji: "이모지", starts_on: "시작일", ends_on: "끝나는 날" };
+const FIELD_KO: Record<string, string> = { name: "이름", school_year: "학년도", short: "약어", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "반 담임", cap: "정원", rank_grp: "석차 묶음", category: "구분", emoji: "이모지", starts_on: "시작일", ends_on: "끝나는 날" };
 const ARR = { course: "courses", term: "terms", subject: "subjects", class: "classes" } as const;
 /** 창의 글 → 보낼 값(순서는 숫자, 보이기는 참·거짓, 날짜·담임·정원은 비우면 null) */
-const norm = (k: string, v: unknown): unknown => k === "cap" ? (v === "" || v == null ? null : Number(v)) : k === "sort" ? (v === "" || v == null ? 0 : Number(v)) : k === "active" ? v !== false
+const norm = (k: string, v: unknown): unknown => k === "cap" || k === "school_year" ? (v === "" || v == null ? null : Number(v)) : k === "sort" ? (v === "" || v == null ? 0 : Number(v)) : k === "active" ? v !== false
   : k === "starts_on" || k === "ends_on" || k === "homeroom_staff_id" ? (v ? String(v) : null) : String(v ?? "").trim();
 const showSetup = (k: string, v: unknown): string => k === "active" ? (v === false ? "숨김" : "보임") : k === "homeroom_staff_id" ? staffName(v == null ? null : String(v)) || "미정" : v == null ? "" : String(v);
 /** 서버가 돌려준 그 항목 한 줄로 화면 자료를 고친다(설정 전체를 다시 받지 않음) */
@@ -183,7 +183,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
   };
   openDialog(`${KO[kind]} ${cur ? "고치기" : "추가"}`, (close, redraw) => html`<div class="db"><div class="form">
-    ${txt("name", "이름", redraw)}${kind === "class" ? txt("short", "약어(선택, 10자 · 입력 현황 머리글·인원 막대)", redraw) : nothing}${inp("sort", "순서", "number")}
+    ${txt("name", "이름", redraw)}${kind === "class" ? txt("short", "약어(선택, 10자 · 입력 현황 머리글·인원 막대)", redraw) : nothing}${kind === "course" ? inp("school_year", "학년도(비우면 과정 이름 앞 네 자리 · 이 학년도의 모의고사가 평가에 들어감)", "number") : nothing}${inp("sort", "순서", "number")}
     ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
       ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>${txt("emoji", "이모지(선택)", redraw)}` : nothing}
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date", redraw)}${inp("ends_on", "끝나는 날", "date", redraw, bad() ? "끝나는 날이 시작일보다 이릅니다." : "")}` : nothing}

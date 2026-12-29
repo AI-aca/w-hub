@@ -1,6 +1,14 @@
 // 실전특강 과정의 학년도와 그 학년도 모의고사 목록(원장님 12-29: "같은 학년도면 1회부터 다 보여야지"). 읽기만 — 평가 · 리포트의 셈은 이 가운데 넣기로 둔 시험을 학기마다 추린 것(class.term_rounds)을 쓴다.
 import type { Tx } from "./db.ts";
+import { fail, numOpt } from "./util.ts";
 import { mocksLoad, type TermMock } from "./class_mock.ts";
+
+/** 학년도 칸 값(비우면 null = 과정 이름 앞 네 자리로 찾음) */
+export function yearIn(v: unknown): number | null {
+  const y = numOpt(v, "학년도");
+  if (y != null && (!Number.isInteger(y) || y < 2000 || y > 2100)) fail("학년도는 2000~2100 사이 네 자리 숫자로 넣으세요.");
+  return y;
+}
 
 /** 과정의 학년도: 정한 값(courses.school_year) → 전에 학기에 넣은 모의고사의 학년도 → 과정 이름 앞의 네 자리 숫자 → 없으면 null (DB 함수 class.course_year 하나로 셈) */
 export async function courseYear(tx: Tx, courseId: number): Promise<number | null> {

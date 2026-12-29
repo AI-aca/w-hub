@@ -11,7 +11,7 @@ import { failHere } from "../../shared/ui/net";
 import { ask, errMsg, nw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { PR } from "./rules_periods";
+import { loadPeriods, PR } from "./rules_periods";
 import { dlabel, S } from "./state";
 import { weeklyDirty } from "./week_state";
 
@@ -39,9 +39,12 @@ async function save(app: App, action: "termMockSave" | "termMockDelete", r: Mock
   M.saving = true; app.redraw();
   try {
     await api(action, { term_id: M.term, assessment_id: r.assessment_id, ver: r.ver, ...more });
-    weeklyDirty.n++; PR.term = 0;
+    weeklyDirty.n++;
     toast(done, "ok");
-  } catch (e) { toast(errMsg(e), "bad"); } finally { await load(app); M.saving = false; app.redraw(); }
+  } catch (e) { toast(errMsg(e), "bad"); } finally {
+    if (PR.term === M.term) await Promise.all([load(app), loadPeriods(app)]); else await load(app);
+    M.saving = false; app.redraw();
+  }
 }
 /** 체크를 바꾼다. 점수가 있는 시험만 묻는다(점수가 없으면 달라지는 값이 없음) */
 async function flip(app: App, r: Mock, el: HTMLInputElement): Promise<void> {
