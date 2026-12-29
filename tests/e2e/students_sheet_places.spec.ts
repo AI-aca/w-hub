@@ -4,6 +4,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { call, type J, OWNER, ROLES, seedBase, seedNormal } from "./click_audit_seed";
+import { seedReport } from "./report_seed";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -16,6 +17,8 @@ test("준비: 보통 가상 자료 + 작업공간 B 일일보고 줄 하나(명�
   const { owner, me } = await seedBase(request);
   Object.assign(D, await seedNormal(request, owner, me));
   D.owner = owner;
+  D.rep = await seedReport((a, b) => call(request, owner, a, b, D.wsA), D.term);
+  D.cls = (await call(request, owner, "classMeta", {}, D.wsA)).classes[0].id;
   await call(request, owner, "dailyEntrySave", { day: DAY, values: { type: "new", course: "regular", student_name: "가상B학생1", student_id: D.idsB[0], amount: 300000 } }, D.wsB);
 });
 
@@ -26,7 +29,7 @@ const PLACES: [string, () => string, ((p: Page) => Promise<void>) | null, (p: Pa
   ["실전특강 평가 › 관리 대상(선생님별 전체)", () => `${D.wsA}/class/${D.term}/care/teacher/all?f=all`, null, first],
   ["실전특강 평가 › 관리 대상(반별 전체)", () => `${D.wsA}/class/${D.term}/care/class/all?f=all`, null, first],
   ["실전특강 성적표", () => `${D.wsA}/class/${D.term}/mock`, null, first],
-  ["실전특강 학생 리포트(상세 칸)", () => `${D.wsA}/class/${D.term}/report`, null, (p) => p.locator(".rp-list td.det a[data-sheet]").first()],
+  ["실전특강 학생 리포트(상세 칸)", () => `${D.wsA}/class/${D.term}/report/${D.cls}/${D.rep}`, null, (p) => p.locator(".rp-list td.det a[data-sheet]").first()],
   ["실전특강 학생·반편성", () => `${D.wsA}/class/${D.term}/roster`, null, first],
   // 주간 기록의 칸은 주(수학 주차)에 붙은 회차만 — 보통 자료의 주차(가상 1주차)는 회차 이름(1주~5주)과 달라, 회차 이름과 같은 주를 하나 넣는다(weekSave 가 같은 이름의 회차를 붙임)
   ["실전특강 주간 기록(항목별 — 학생 줄이 늘 있음)", () => `${D.wsA}/class/${D.term}/week/item`, async (p) => {

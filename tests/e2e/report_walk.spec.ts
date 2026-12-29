@@ -1,7 +1,7 @@
 // 실전특강 › 학생 리포트를 선생님 일 차례로 끝까지(PC 1707) — 앞 걷기(lecture_walk 23: 목록 · 보기 창 한 번)가 안 걸은 곳만:
 //   반 · 리포트 기간(기간) 고르기 → 목록(모의 평균) → 학생 보기 창(첫 쪽 숫자 넷 · 반 평균) →
 //   모의고사 흐름 그래프(학생 · 반 평균 · 1지망 안전선 점 값) → [뒤 학생 ▶] → [인쇄] 미리 보기(종이 3쪽 · PDF 쪽 수) →
-//   차수 2차(기간 글 · 이번 기간 칸) → 두 학생 체크 [고른 학생 인쇄](6쪽).
+//   차수 2차(기간 글 · 이번 기간 칸) → 두 학생 체크 [고른 학생 인쇄](8쪽).
 // 총괄 결정 12-23: 1) 기간 끝 회에 결시해도 리포트가 나오고(그 회는 '결시'로 적음, 숫자는 본 회만) 2) 반 평균 두 가지에 이름(숫자 칸 '본 회차 반 평균' ·
 //   강점 · 보완할 점 '반 평균' — 값은 그대로) 3) 흐름 그래프에서 결시 회는 학생 선을 끊고 그 자리에 '결시'. 보기 창 · 인쇄 종이 모두.
 // 준비(다른 메뉴의 일)는 서버 기능으로: 과정 · 학기 · 과목 둘 · 반 · 수업 두 칸 · 학생 셋 · 모의고사 여섯 회(학기에 이음) · 1지망 · 커트라인.
@@ -186,8 +186,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   await press(made.getByRole("link", { name: "1차", exact: true }));
   await idle(page);
   await expect(page.getByLabel("반", { exact: true })).toHaveValue(String(S.cls));
-  const ks = page.getByLabel("리포트", { exact: true });
-  await expect(ks.locator("option:checked")).toHaveText("1차 · 1주");
+  await expect(page.locator(".hfacts")).toContainText("리포트 1차");
   await expect(page.locator(".hfacts")).toContainText("1~3회");
   const H1 = hand(1);
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
@@ -266,7 +265,9 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   done("4-2. [뒤 학생 ▶] → 을(끝 회 결시) · 인쇄", "-", `을 1차 환산 ${f1(he.kpi[0][0])}(반 ${f1(he.kpi[0][1])}) · 최종 ${f1(he.kpi[3][0])} · 3회 결시 · 종이 ${p1e.pages}쪽 · PDF ${p1e.pdf}쪽`);
 
   // 5. 2차 리포트(1~6회를 넣음): 세 명 모두 리포트, 숫자 · 그래프(1~6회)
-  await ks.selectOption({ label: "2차 · 1주" }); clicks++;
+  await press(page.getByRole("link", { name: "만든 리포트 목록", exact: true }));
+  await idle(page);
+  await press(made.getByRole("link", { name: "2차", exact: true }));
   await idle(page);
   await expect(page.locator(".hfacts")).toContainText("1~6회");
   const H2 = hand(2);
@@ -285,7 +286,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   await page.keyboard.press("Escape");
   done("5. 차수 2차 · 을 보기 창", "-", `을 2차 환산 ${f1(H2["가상리포을"].kpi[0][0])} · 최종 ${f1(H2["가상리포을"].kpi[3][0])}`);
 
-  // 6. 두 학생 체크 → [고른 학생 인쇄 (2명)] → 종이 6쪽 · PDF 6쪽
+  // 6. 두 학생 체크 → [고른 학생 인쇄 (2명)] → 종이 8쪽 · PDF 8쪽(여섯 회라 성적표가 다음 쪽으로 이어져 한 명 4쪽)
   await press(row("가상리포갑").getByRole("checkbox"));
   await press(row("가상리포병").getByRole("checkbox"));
   const pb = page.getByRole("button", { name: "고른 학생 인쇄 (2명)" });
@@ -298,7 +299,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
     expect([await stuRuns(ch.nth(0)), await stuRuns(ch.nth(1))], "학생 선 조각: 갑 1 · 병 2").toEqual([1, 2]);
     await expect(root.locator(".rp-gap")).toHaveCount(1);
   });
-  expect([p2.pages, p2.pdf], "두 학생 = 6쪽").toEqual([6, 6]);
+  expect([p2.pages, p2.pdf], "두 학생 = 8쪽").toEqual([8, 8]);
   expect(p2.title).toContain("가상리포반 2명");
   await shot(page, "목록_2차_고른학생");
   done("6. 두 학생 체크 · [고른 학생 인쇄]", "-", `종이 ${p2.pages}쪽 · PDF ${p2.pdf}쪽`);
