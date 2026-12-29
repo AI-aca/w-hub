@@ -40,7 +40,7 @@ export const whyOf = (code: string) => WHY[code] ?? "같은 사람인지 확인"
 export const nm = (name: string, no: number) => (no ? `${name}${no}` : name);
 const grade = (entry: number | null) => (entry == null ? "모름" : gradeOf(entry) || "모름");
 export const gradeKo = grade;
-const dash = (s: string) => s || "—";
+const dash = (s: string) => s || "-";
 /** 두 값을 다 알면 같음(eq)·다름(ne) */
 const cmp = (a: unknown, b: unknown) => (a == null || a === "" || b == null || b === "" ? "" : a === b ? "eq" : "ne");
 const mark = (k: string) => (k === "eq" ? html`<small class="mq-mk">같음</small>` : k === "ne" ? html`<small class="mq-mk">다름</small>` : nothing);
@@ -93,9 +93,9 @@ export function compareCard(it: MItem, o: CardOpt): TemplateResult {
           ${row("학교", dash(itemSchool), (c) => [dash(c.school), schoolK(c)])}
           ${row("학년(지금)", html`${grade(it.entry)}${it.last_grade ? html`<small>마지막 ${it.last_year} ${it.last_grade}</small>` : nothing}`, (c) => [grade(c.entry), cmp(it.entry, c.entry)])}
           ${row("성적 있는 시험", it.exams ? `${it.source === "naesin" ? "내신" : "모의"} ${it.exams}개` : "없음", (c) => [exams(c), ""])}
-          ${row("기록 기간", it.first_year ? (it.first_year === it.last_year ? `${it.first_year}` : `${it.first_year}~${it.last_year}`) : "—", (c) => [c.years || "—", ""])}
-          ${row("같은 시험에 둘 다", "—", (c) => [c.overlap ? `${c.overlap}개` : "없음", c.overlap ? "ne" : ""])}
-          ${row("같은 해 다른 학년", "—", (c) => [c.clash ? `${c.clash}개 해` : "없음", c.clash ? "ne" : ""])}
+          ${row("기록 기간", it.first_year ? (it.first_year === it.last_year ? `${it.first_year}` : `${it.first_year}~${it.last_year}`) : "-", (c) => [c.years || "-", ""])}
+          ${row("같은 시험에 둘 다", "-", (c) => [c.overlap ? `${c.overlap}개` : "없음", c.overlap ? "ne" : ""])}
+          ${row("같은 해 다른 학년", "-", (c) => [c.clash ? `${c.clash}개 해` : "없음", c.clash ? "ne" : ""])}
         </tbody></table></div>` : html`<p class="mq-none"><span class="chip">명부에 같은 이름 후보 없음</span></p>`}
       <div class="mq-acts">
         ${cs.map(sameBtn)}
@@ -109,7 +109,7 @@ export function compareCard(it: MItem, o: CardOpt): TemplateResult {
 /** 고른 건의 한 줄 요약(목록·오른쪽 머리) */
 export function whatOf(it: MItem, targets: MTarget[]): string {
   const d = it.decision;
-  if (!d) return it.status === "ignored" ? "확인함" : "—";
+  if (!d) return it.status === "ignored" ? "확인함" : "-";
   const t = targets.find((x) => x.id === d.to);
   const tn = t ? nm(t.name, t.name_no) + (t.status === "active" ? "" : "(보관)") : "";
   if (it.source === "diag") return d.kind === "same" ? `같은 사람 — ${tn}에 이음` : "다른 사람 — 응시자로 둠";
@@ -135,7 +135,7 @@ export function doneCard(it: MItem, targets: MTarget[], o: DoneOpt): TemplateRes
         <tr><th scope="row">학년(지금)</th><td>${grade(it.entry)}</td></tr>
         ${it.source === "diag" ? html`<tr><th scope="row">응시한 것</th><td>${(it.tests ?? []).map((t) => html`<div>${ymd(t.date)} ${t.grade} · ${t.title}</div>`)}</td></tr>`
           : html`<tr><th scope="row">센터</th><td>${dash(it.center)}</td></tr>`}
-        <tr><th scope="row">고른 날</th><td>${it.done_at ? ymd(it.done_at) : "—"}</td></tr>
+        <tr><th scope="row">고른 날</th><td>${it.done_at ? ymd(it.done_at) : "-"}</td></tr>
       </tbody></table></div>
       ${b ? html`<div class="mq-block" role="alert"><b>되돌릴 수 없습니다</b><span>${b.why}</span>
         ${b.first.length ? html`<div class="mq-first">${b.first.map((f) => html`<a class="btn sm" href=${f.href}>먼저 되돌릴 건: ${f.label}</a>`)}</div>` : nothing}</div>`
