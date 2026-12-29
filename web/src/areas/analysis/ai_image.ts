@@ -1,4 +1,4 @@
-// 시험지로 AI 분석(항목 150) — 브라우저에서 쪽 그림 만들기. 서버는 그림을 만들거나 돌리지 않는다(lib/exam_ai_store.ts).
+// 시험지 사진·PDF 올려 분석(항목 150) — 브라우저에서 쪽 그림 만들기. 서버는 그림을 만들거나 돌리지 않는다(lib/exam_ai_store.ts).
 //   JPG·PNG 는 createImageBitmap(imageOrientation from-image)으로 사진의 EXIF 방향을 반영해 읽고, 사람이 고른 90° 돌림을 더해
 //   쪽 그림(긴 변 PAGE_PX 2400px, JPEG 0.9)·작은 그림(긴 변 THUMB_PX 768px — ① 쪽 방향 확인에 씀. 360px 에서는 손글씨가 많은 누운·뒤집힌 쪽 방향을 자주 틀림: 실제 AI 시험 360px 23/32 · 768px 30/32)을 JPEG 로 만든다. PDF 는 브라우저가 쪽마다 pdf.js 로 그려 같은 쪽 그림으로 만든다(ai_pdfpage.ts renderPdf — 총괄 결정 2).
 //   해상도(PAGE_PX 2400, 총괄 결정 2 — 작은 글자·아래첨자): A4 긴 변 297mm 를 2400px 로 그리면 약 205dpi.

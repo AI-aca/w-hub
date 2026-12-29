@@ -1,4 +1,4 @@
-// 항목 150 걷기 B(1707, 총괄 지시 12-22): 작업공간 B(영어)에서 [시험지로 AI 분석]을 원장님 말씀 차례로 끝까지 — A 의 naesin_ai_walk150 과 같은 방법.
+// 항목 150 걷기 B(1707, 총괄 지시 12-22): 작업공간 B(영어)에서 [시험지 사진·PDF 올려 분석]을 원장님 말씀 차례로 끝까지 — A 의 naesin_ai_walk150 과 같은 방법.
 //   영어에만 있는 것: 칸(번호 · 형태 · 출처 · 유형 · 난이도 · 문항 내용 · 비고 — 단원 없음), 공통 지문(지문 하나에 문항 둘), 듣기 문항(출처 '듣기').
 //   볼 곳: 검수 표 · 확정 뒤 문항 입력 표 · 총평 · 한글 내려받기(.hwpx 에 공통 지문 · 듣기 문항 글) · 문항 리포트([홈페이지로 보내기]는 작업공간 A 만).
 //   가짜 AI(tests/local/fake_ai.ts 표지 — <<EX_PAGES>> 로 쪽마다 원문, <<EX_ANALYZE>>{…} 로 문항 칸) · 가짜 저장소. 자료는 모두 가상. 사진은 SHOTS_DIR 이 있을 때만.
@@ -100,9 +100,9 @@ test("걷기 B(영어): 메뉴 → 문항 입력 → 시작 창 · 수학은 대
   await head.getByLabel("학년", { exact: true }).selectOption("2");
   await head.getByRole("button", { name: "1학기 기말", exact: true }).click();
   await head.getByLabel("과목", { exact: true }).selectOption("영어");
-  await expect(page.getByRole("button", { name: "시험지로 AI 분석" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" })).toBeVisible({ timeout: 15_000 });
   await shot(page, "wb_01_조건줄_영어");
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  await page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }).click();
   const dlg = page.locator("dialog[open]");
   for (const l of ["학교", "학년도", "학년", "학기", "시험", "과목"]) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
   // 말씀 2 · 6: 과목 고르기 — 작업공간 B 는 영어만 대상
@@ -263,7 +263,7 @@ test("고등 영어(변형 유무) · JPG 두 장: 시작 창 → 맞습니까 �
   // 휴대폰 사진 같은 JPG 두 장(브라우저 canvas 로 만든 가상 그림)
   const jpg = async (n: number) => Buffer.from((await page.evaluate((n) => { const c = document.createElement("canvas"); c.width = 300; c.height = 420; const x = c.getContext("2d")!;
     x.fillStyle = "#fff"; x.fillRect(0, 0, 300, 420); x.fillStyle = "#000"; for (let i = 0; i < n + 3; i++) x.fillRect(20, 30 + i * 40, 260, 6); return c.toDataURL("image/jpeg", 0.9); }, n)).split(",")[1], "base64");
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  await page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }).click();
   const dlg = page.locator("dialog[open]");
   await expect(dlg.getByLabel("학교", { exact: true })).toHaveValue(String(S.hs));
   await dlg.getByLabel("시험지 그림 파일").setInputFiles([{ name: "사진1.jpg", mimeType: "image/jpeg", buffer: await jpg(1) }, { name: "사진2.jpg", mimeType: "image/jpeg", buffer: await jpg(2) }]);

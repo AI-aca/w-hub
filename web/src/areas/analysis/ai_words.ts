@@ -1,4 +1,4 @@
-// 시험지로 AI 분석 — 서버가 주는 점검 글(원문 점검 · AI 분석 결과 점검 · 확정 전 확인)을 선생님이 읽는 말로 바꿔 보인다.
+// 시험지 사진·PDF 올려 분석 — 서버가 주는 점검 글(원문 점검 · AI 분석 결과 점검 · 확정 전 확인)을 선생님이 읽는 말로 바꿔 보인다.
 //   서버 글(lib/exam_ai.ts analyzeOf · lib/exam_ai_qs.ts readChecks · lib/exam_ai_run.ts todoOf)에는 AI 응답의 칸 이름(question_format 등)과
 //   쪽 열쇠(f1p2 = 1번 파일 2쪽)가 그대로 들어 있다. 뜻은 그대로 두고 화면에서만 바꾼다(확인 열쇠 todo key · 저장 값은 그대로).
 import { AIS } from "./ai_state";

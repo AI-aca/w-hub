@@ -121,8 +121,8 @@ test("④ 문항 입력: 지운 시험은 [되살리기] 한 줄 → 누르면 �
   await page.setViewportSize({ width: 1707, height: 897 });
   await openAs(page, OWNER, at("qinput"));
   await expect(page.getByTestId("ana-restore")).toHaveCount(0);
-  await expect(page.locator("main .content").getByTestId("ai-why"), "시험지 AI 분석을 못 쓰는 까닭은 본문에").toContainText("[시험지로 AI 분석]");
-  await expect(page.getByRole("button", { name: "시험지로 AI 분석" })).toBeDisabled();
+  await expect(page.locator("main .content").getByTestId("ai-why"), "시험지 AI 분석을 못 쓰는 까닭은 본문에").toContainText("[시험지 사진·PDF 올려 분석]");
+  await expect(page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" })).toBeDisabled();
   const ver = (await apiCall(request, "anaSheet", S.key, S.o, A)).paper.ver;
   await apiCall(request, "anaDelete", { ...S.key, base: ver }, S.o, A);
   await page.reload();

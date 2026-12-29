@@ -1,4 +1,4 @@
-// 항목 150 서버 시험: 시험지로 AI 분석 — 0033(표·멱등·RLS) · anaAiReady·anaAiCheck·anaAiStart·anaAiUploaded·anaAiGet·anaAiRotate·anaAiMeta·anaAiRedo·anaAiCancel·anaAiImage
+// 항목 150 서버 시험: 시험지 사진·PDF 올려 분석 — 0033(표·멱등·RLS) · anaAiReady·anaAiCheck·anaAiStart·anaAiUploaded·anaAiGet·anaAiRotate·anaAiMeta·anaAiRedo·anaAiCancel·anaAiImage
 //   · anaAiDraft·anaAiPageEdit·anaAiConfirm·anaAiPrompts·anaAiPromptSave 를 handler 로 끝까지.
 //   ① 정상 4쪽(① 방향 → ② 읽기 → ③ 분석 → 검수 → 확정 = writePaper, 바뀐 내역 kind ai → 확정한 문항으로 ④ 총평 → 총평 칸) ② 회전 쪽(보정 그림을 읽음) ③ 미스매칭: 학교·시기·과목 각각 → 시험지 정보로 바꾸기,
 //   명부에 없는 학교는 멈춤, 인쇄 안 된 칸은 unknown 으로 진행 ④ 중복(저장된 시험 409 duplicate·dup_ok·진행 중 409 run_open) ⑤ 쪽 하나 실패 → 그 쪽만 다시 읽기

@@ -431,8 +431,8 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     const base = page.getByRole("dialog", { name: "학교 추가" });
     await expect(base).toBeVisible();
     await expect(page.locator("html")).toHaveClass(/\bdlg-full\b/);
-    // 화면이 쓰는 고르기 창(출력물 저장 전 배경 고르기 = openChoice)을 같은 모듈로 연다
-    await page.evaluate(() => { void import("/src/shared/ui/image_save.ts").then((m) => m.askTheme("가상 배경 고르기")); }); // 고른 값을 기다리지 않음(Esc 로 닫는다)
+    // 화면이 쓰는 고르기 창(openChoice)을 같은 모듈로 연다
+    await page.evaluate(() => { void import("/src/shared/ui/dialog.ts").then((m) => m.openChoice("가상 배경 고르기", () => "어느 배경으로 할까요?" as never, { leave: null })); }); // Esc 로 닫는다
     const pick = page.getByRole("dialog", { name: "가상 배경 고르기" });
     await expect(pick).toBeVisible();
     await expect(pick).toHaveClass(/\bconfirm\b/);

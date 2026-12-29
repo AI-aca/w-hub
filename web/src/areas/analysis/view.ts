@@ -20,7 +20,7 @@ import { deletePaper, restoreBar } from "./restore";
 import { uploadButton, uploadGuard } from "./upload";
 import { spellCheck } from "./spell";
 import { hasTakers, reportActions, reportMain, reportPrimary, staleReport } from "./report";
-import { listMain, type OpenTo, statsMain, statsPaperBtn, statsPrimary } from "./stats";
+import { listMain, type OpenTo, statsMain, statsActions } from "./stats";
 import { settingsMain, settingsSave, staleSettings } from "./settings";
 import { failHere } from "../../shared/ui/net";
 import { qtip } from "../../shared/ui/qtip";
@@ -52,7 +52,7 @@ export function analysisView(app: App, want: string, cond: (tab: string) => Temp
   if (A.subject && A.listKey !== `${A.center}|${A.year}|${A.subject}`) void loadList(app);
   if (A.subject && A.marksKey !== `${A.center}|${A.year}|${A.subject}`) void loadMarks(app);
   const tab = PAPER_SCREENS.some((x) => x.key === want) ? want : "input";
-  if (tab === "input") void loadReady(app); // 시험을 고르기 전에도 [시험지로 AI 분석]을 누를 수 있게(학교 · 시험은 그 창에서 고름)
+  if (tab === "input") void loadReady(app); // 시험을 고르기 전에도 [시험지 사진·PDF 올려 분석]을 누를 수 있게(학교 · 시험은 그 창에서 고름)
   if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); void findRun(app); }
   return { main: main(app, tab, cond(tab), why) };
 }
@@ -112,9 +112,9 @@ function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult)
       : tab === "settings" && adm && A.boot!.centers.length > 1 && app.ws !== "yonsei" ? qtip(`과목·가져오기·학원 표시 이름은 제목 옆에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 모든 센터 공통입니다.`) : undefined,
     // 저장 표시는 내신 성적 입력 · 모의고사와 같은 자리(머리 단추들 바로 앞 — 요구 12). 문항 입력은 표시가 없을 때도 그 자리를 비워 둔다: 표시가 뜨는 순간 단추가 밀리거나 둘째 줄로 꺾이지 않게(전에는 그 때문에 표 위 줄에 두었음 — msg_8d4680aa2bfc)
     save: tab === "settings" && adm ? settingsSave(app) : inputOk && ed && !inReview() ? html`${paperSave(app)}` : undefined,
-    // 문항 입력의 주된 일 = [시험지로 AI 분석](짜임 글 Zj4Wq8Rt2Kp6Ym3 4 — 승인 msg_cf40a2eaba08)
-    primary: tab === "stats" ? statsPrimary(app) : tab === "report" && isPicked ? reportPrimary(app) : aiOn ? aiButton(app) : undefined,
-    actions: html`${tab === "stats" && A.subject ? statsPaperBtn(app) : nothing}${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}${inputLog}`,
+    // 문항 입력의 주된 일 = [시험지 사진·PDF 올려 분석](짜임 글 Zj4Wq8Rt2Kp6Ym3 4 — 승인 msg_cf40a2eaba08)
+    primary: tab === "report" && isPicked ? reportPrimary(app) : aiOn ? aiButton(app) : undefined,
+    actions: html`${tab === "stats" && A.subject ? statsActions(app) : nothing}${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}${inputLog}`,
   });
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${why ?? nothing}${t}</div>`;
   if (tab === "settings") return body(adm ? settingsMain(app)
@@ -142,15 +142,15 @@ function aiWhy(): string {
   const { off, b } = aiState();
   return off ? "" : b?.msg ?? (AIS.readyBad ? "AI 준비 상태를 받지 못했습니다. 잠시 뒤 다시 확인합니다." : "");
 }
-const aiWhyLine = () => (aiWhy() && !aiBusy() ? html`<p class="note" id="ai-why" data-testid="ai-why">[시험지로 AI 분석] ${aiWhy()}</p>` : nothing);
+const aiWhyLine = () => (aiWhy() && !aiBusy() ? html`<p class="note" id="ai-why" data-testid="ai-why">[시험지 사진·PDF 올려 분석] ${aiWhy()}</p>` : nothing);
 
-/** [시험지로 AI 분석]: 이 과목 형식의 AI 키·지시문이 없으면(한글 변환 전용도 못 하면) 꺼 두고 까닭을 본문 첫 줄에 글로(aiWhy — 머리에 두면 단추가 둘째 줄로 밀림, 입시 aiBlock 과 같은 방식). 따라 보는 분석이 있으면 숨김
+/** [시험지 사진·PDF 올려 분석]: 이 과목 형식의 AI 키·지시문이 없으면(한글 변환 전용도 못 하면) 꺼 두고 까닭을 본문 첫 줄에 글로(aiWhy — 머리에 두면 단추가 둘째 줄로 밀림, 입시 aiBlock 과 같은 방식). 따라 보는 분석이 있으면 숨김
  *  AI 대상 과목이 아니면 까닭을 옆에 글로 보인다(총괄 결정 11). 한글 변환 전용은 대상 과목과 상관없이 쓸 수 있어 그때는 단추를 켜 둔다(검수 Rv286 2차 7) */
 function aiButton(app: App): TemplateResult | undefined {
   if (aiBusy()) return undefined;
   const { off, hx, b } = aiState(), why = aiWhy();
   return html`${off ? html`<span class="note" data-testid="ai-subject-off">${off.msg}${hx ? "" : " 한글 변환만 할 수 있습니다."}</span>` : nothing}<button class="btn pri" ?disabled=${E.busy || !AIS.ready || !!b} aria-describedby=${why ? "ai-why" : nothing} title=${b?.msg ?? (AIS.ready ? "시험지 그림을 올려 AI 가 문항을 분석합니다" : AIS.readyBad ? "AI 준비 상태를 받지 못했습니다. 잠시 뒤 다시 확인합니다." : "AI 준비 상태를 확인하는 중…")}
-    @click=${() => openAiStart(app)}>시험지로 AI 분석</button>`;
+    @click=${() => openAiStart(app)}>시험지 사진·PDF 올려 분석</button>`;
 }
 
 /** 기출 시험 목록 줄을 누르면 그 시험의 문항 입력으로(조건 줄 값도 그 시험으로 바뀜) */

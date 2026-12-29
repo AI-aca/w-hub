@@ -130,7 +130,7 @@ test("① 쪽 방향 · ② 글자 읽기 AI 실패: 까닭과 [다시 하기] �
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto(qinput(S.fl, "1-중간"));
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  await page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }).click();
   const dlg = page.locator("dialog[open]");
   await dlg.getByLabel("시험지 그림 파일").setInputFiles([{ name: "p1.png", mimeType: "image/png", buffer: PNG }, { name: "p2.png", mimeType: "image/png", buffer: PNG }]);
   await expect(dlg.getByRole("list", { name: "올릴 쪽" }).locator("li")).toHaveCount(2);

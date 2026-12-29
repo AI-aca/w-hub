@@ -14,8 +14,6 @@ export type Layout = "basic" | "english";
 export const KIND_LABEL: Record<CodeKind, string> = { form: "형태", source: "출처", qtype: "유형", unit: "단원", difficulty: "난이도", variant: "변형 유무" };
 /** 칸 이름(FIELD L799) */
 export const FIELD_LABEL: Record<QField, string> = { no: "번호", form: "형태", source: "출처", qtype: "유형", unit: "단원", difficulty: "난이도", variant: "변형 유무", content: "문항 내용", note: "비고" };
-/** 문항 리포트·출제 통계 도넛 색(PALETTE L821) */
-export const PALETTE = ["#8b7cff", "#45d4c8", "#e6c27a", "#f472b6", "#60a5fa", "#a3e635", "#fb923c", "#c084fc", "#2dd4bf", "#f87171", "#94a3b8", "#facc15", "#34d399", "#818cf8", "#fda4af"];
 export const LEVEL_NAME = (l: string): string => ({ 중: "중학교", 고: "고등학교" } as Record<string, string>)[l] || `${l}학교`;
 /** 시험 4개(EXAMS4 L806) */
 export const PAPER_SLOTS: [number, "중간" | "기말"][] = [[1, "중간"], [1, "기말"], [2, "중간"], [2, "기말"]];
@@ -26,14 +24,6 @@ export const PAPER_LIMIT = { questions: 200, content: 2000, comment: 10000, memo
 export function fieldsOf(layout: string, level: string): QField[] {
   if (layout === "english") return level === "고" ? ["no", "form", "source", "qtype", "variant", "content", "note"] : ["no", "form", "source", "qtype", "difficulty", "content", "note"];
   return ["no", "form", "qtype", "unit", "difficulty", "content", "note"];
-}
-/** 출제 통계 그래프 6개(chartPlan L814) */
-export function chartPlan(layout: string, level: string): [CodeKind, "doughnut" | "bar"][] {
-  if (layout === "english") {
-    const d: CodeKind = level === "고" ? "variant" : "difficulty";
-    return [["form", "doughnut"], ["source", "doughnut"], [d, "doughnut"], ["qtype", "doughnut"], ["qtype", "bar"], ["source", "bar"]];
-  }
-  return [["form", "doughnut"], ["unit", "doughnut"], ["difficulty", "doughnut"], ["qtype", "doughnut"], ["unit", "bar"], ["difficulty", "bar"]];
 }
 /** 엑셀 업로드 필수 열(upRequired L1397): 비고 빼고, 영어는 문항 내용도 선택 */
 export const uploadRequired = (layout: string, level: string): QField[] => fieldsOf(layout, level).filter((f) => f !== "note" && !(f === "content" && layout === "english"));
@@ -285,14 +275,12 @@ export function countBy(list: Partial<Question>[], f: QField): Entry[] {
 export function orderBy(entries: Entry[], order: string[]): Entry[] {
   return entries.sort((a, b) => { const ia = order.indexOf(a[0]), ib = order.indexOf(b[0]); return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || b[1] - a[1]; });
 }
-/** 도넛 항목(rpDonut L1553): 0개·'(미입력)' 빼고, 6개를 넘으면 상위 5개 + '그 외' */
-export function donutList(entries: Entry[]): Entry[] {
+/** 원형 그래프 항목(rpDonut L1553): 0개·'(미입력)' 빼고, max 개를 넘으면 상위 max-1 개 + '그 외'(원본 6 — 종이 폭이 넓은 출제 통계는 10) */
+export function donutList(entries: Entry[], max = 6): Entry[] {
   let list = entries.filter(([k, c]) => c > 0 && k !== "(미입력)");
-  if (list.length > 6) { const rest = list.slice(5).reduce((t, e) => t + e[1], 0); list = [...list.slice(0, 5), ["그 외", rest]]; }
+  if (list.length > max) { const rest = list.slice(max - 1).reduce((t, e) => t + e[1], 0); list = [...list.slice(0, max - 1), ["그 외", rest]]; }
   return list;
 }
-/** 도넛 색(rpPal L1551) */
-export const palColor = (k: string, i: number): string => (k === "그 외" && i === 5 ? "#9aa1b5" : PALETTE[i % PALETTE.length]);
 export interface Panel { label: string; entries: Entry[]; diff: boolean; clean: boolean }
 export interface ReportView {
   eng: boolean; dkey: "difficulty" | "variant"; isVar: boolean; curTxt: string; n: number; formTxt: string; hard: number; pct: number;
@@ -334,19 +322,9 @@ export function statsOf(exams: number, qs: Partial<Question>[]): StatsResult {
   for (const f of CODE_KINDS) by[f] = countBy(qs, f).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n }));
   return { exams, total: qs.length, by };
 }
-/** 출제 통계 화면 그래프 자료(loadStats L1778~L1783): 난이도·변형은 선택 목록 순서, 도넛 10개 넘으면 상위 9 + '기타(나머지)', 막대 15개까지 */
-export function statsCharts(r: StatsResult, layout: string, level: string, codes: (kind: CodeKind) => string[]): { f: CodeKind; t: "doughnut" | "bar"; title: string; data: Entry[] }[] {
-  return chartPlan(layout, level).map(([f, t]) => {
-    let data: Entry[] = (r.by[f] || []).map((x) => [x.name, x.n]);
-    if (f === "difficulty" || f === "variant") data = orderBy(data, codes(f));
-    if (t === "doughnut" && data.length > 10) { const rest = data.slice(9).reduce((a, x) => a + x[1], 0); data = [...data.slice(0, 9), ["기타(나머지)", rest]]; }
-    if (t === "bar") data = data.slice(0, 15);
-    return { f, t, title: `${KIND_LABEL[f]}${t === "bar" ? "별 문항수" : " 비율"}`, data };
-  });
-}
 export interface StatsArgs { year: number; level: string; school_id: number | null; grade: number | null; semester: number | null; term: string | null }
-/** 출제 통계 이미지 수치(statsImageHtml L1787~L1802) */
-export function statsImageView(r: StatsResult, a: StatsArgs, layout: string, subject: string, schoolName: string, centerName: string, codes: (kind: CodeKind) => string[]) {
+/** 출제 통계 수치(statsImageHtml L1787~L1802) — 화면 · 종이가 같이 씀. max = 원형 그래프 항목 수 */
+export function statsImageView(r: StatsResult, a: StatsArgs, layout: string, subject: string, schoolName: string, centerName: string, codes: (kind: CodeKind) => string[], max = 10) {
   const eng = layout === "english", dkey = eng && a.level === "고" ? "variant" : "difficulty";
   const by = (f: CodeKind): Entry[] => (r.by[f] || []).map((x): Entry => [x.name, x.n]).filter(([k]) => k !== "(미입력)");
   const who = schoolName ? schoolName : `${centerName} 전체 ${LEVEL_NAME(a.level)}`;
@@ -358,14 +336,15 @@ export function statsImageView(r: StatsResult, a: StatsArgs, layout: string, sub
     eng, dkey, dOrder, title: `${who} ${scope} ${subject} 출제 통계`, pct: r.total ? Math.round(hardN * 100 / r.total) : 0, hardN,
     hardLabel: dkey === "variant" ? "변형 문항 비율" : "상위 난이도 비율", kinds: eng ? by("qtype").length : by("unit").length, kindsLabel: eng ? "출제 유형 수" : "출제 단원 수",
     panels: [
-      { label: "문항 형태", entries: donutList(by("form").sort((x, y) => y[1] - x[1])), diff: false, clean: false },
-      eng ? { label: "출처", entries: donutList(by("source").sort((x, y) => y[1] - x[1])), diff: false, clean: false }
-        : { label: "단원 구성", entries: donutList(by("unit").sort((x, y) => y[1] - x[1])), diff: false, clean: true },
-      { label: `${FIELD_LABEL[dkey]} 분포`, entries: donutList(dEntries), diff: true, clean: false },
-      { label: "유형", entries: donutList(by("qtype").sort((x, y) => y[1] - x[1])), diff: false, clean: false },
+      { label: "문항 형태", entries: donutList(by("form").sort((x, y) => y[1] - x[1]), max), diff: false, clean: false },
+      eng ? { label: "출처", entries: donutList(by("source").sort((x, y) => y[1] - x[1]), max), diff: false, clean: false }
+        : { label: "단원 구성", entries: donutList(by("unit").sort((x, y) => y[1] - x[1]), max), diff: false, clean: true },
+      { label: `${FIELD_LABEL[dkey]} 분포`, entries: donutList(dEntries, max), diff: true, clean: false },
+      { label: "유형", entries: donutList(by("qtype").sort((x, y) => y[1] - x[1]), max), diff: false, clean: false },
     ] as Panel[],
   };
 }
+export type StatsView = ReturnType<typeof statsImageView>;
 /** 출제 통계 이미지 파일 이름(btnStatImg L1821) */
 export const statsFileBase = (a: StatsArgs, schoolName: string, centerName: string, subject: string): string =>
   `${a.year}학년도_${schoolName ? schoolName : centerName + "_전체"}_${a.grade ? a.grade + "학년" : "전학년"}${a.semester ? "_" + a.semester + "학기" : ""}${a.term ? "_" + a.term : ""}_${subject}_출제통계`;

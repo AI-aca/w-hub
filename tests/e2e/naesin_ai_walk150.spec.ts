@@ -1,4 +1,4 @@
-// 항목 150 걷기(1707, 원장님 말씀 하나씩 — 총괄 지시): 위 메뉴 [내신] → 기출 분석 › 문항 입력 → [시험지로 AI 분석]부터 확정 · 리포트까지,
+// 항목 150 걷기(1707, 원장님 말씀 하나씩 — 총괄 지시): 위 메뉴 [내신] → 기출 분석 › 문항 입력 → [시험지 사진·PDF 올려 분석]부터 확정 · 리포트까지,
 //   그리고 앞 시험(naesin_ai · naesin_ai_bundle)이 보지 않은 것 — 과목 고르기와 작업공간마다 AI 대상 과목(A 수학·과학 · B 영어) · 30MB 넘는 파일 ·
 //   여러 쪽 PDF(쪽 그림으로) · 분석 중에 다른 화면에 갔다 오기 / 새로 고침(이어 보임) · ③ 문항 분석 실패 → [다시 하기] · 확정 뒤 문항 입력 표 · 총평.
 //   가짜 AI(tests/local/fake_ai.ts 표지) · 가짜 저장소. 실제 AI · 실제 시험지는 쓰지 않는다. 사진은 SHOTS_DIR 이 있을 때만.
@@ -97,16 +97,16 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   await page.locator("aside").getByRole("link", { name: "문항 입력", exact: true }).click();
   await expect(page.locator("main h1")).toHaveText("문항 입력");
   await shot(page, "w150_01_문항입력");
-  // 조건 줄에서 센터 · 학교 · 학년 · 시험(1학기 기말) · 과목을 고르면 [시험지로 AI 분석] 단추가 나온다(고르기 전에는 "조건 줄에서 학교·학년·시험을 고르세요")
+  // 조건 줄에서 센터 · 학교 · 학년 · 시험(1학기 기말) · 과목을 고르면 [시험지 사진·PDF 올려 분석] 단추가 나온다(고르기 전에는 "조건 줄에서 학교·학년·시험을 고르세요")
   const head = page.locator("main .head");
   if (await head.getByLabel("센터", { exact: true }).count()) await head.getByLabel("센터", { exact: true }).selectOption(String(S.cid));
   await head.getByLabel("학교", { exact: true }).selectOption(String(S.sc));
   await head.getByLabel("학년", { exact: true }).selectOption("2");
   await head.getByRole("button", { name: "1학기 기말", exact: true }).click();
   await head.getByLabel("과목", { exact: true }).selectOption("수학");
-  await expect(page.getByRole("button", { name: "시험지로 AI 분석" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" })).toBeVisible({ timeout: 15_000 });
   await shot(page, "w150_01b_조건줄고름");
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  await page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }).click();
   const dlg = page.locator("dialog[open]");
   for (const l of ["학교", "학년도", "학년", "학기", "시험", "과목"]) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
   await dlg.getByLabel("학교", { exact: true }).selectOption(String(S.sc));
@@ -264,7 +264,7 @@ test("걷기 2(작업공간 B): 영어는 대상 · 수학은 대상 아님 · �
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto(`/#/yonsei/naesin/qinput?c=${S.ycid}&y=${year}&s=${encodeURIComponent("영어")}&l=${encodeURIComponent("중")}&sc=${S.ysc}&g=2&e=${encodeURIComponent("1-기말")}`);
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  await page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }).click();
   const dlg = page.locator("dialog[open]");
   await dlg.getByLabel("과목", { exact: true }).selectOption("영어");
   await expect(dlg).not.toContainText("AI 분석 대상 과목은");

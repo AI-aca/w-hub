@@ -82,7 +82,7 @@ const boxFaults = (page: Page): Promise<string[]> => page.evaluate(() => {
   const out: string[] = [];
   // 상자 폭을 채우는 글 줄은 자기 안쪽 여백까지 더해 글이 놓인 자리로 잰다(단추 · 칸은 테두리가 보이므로 상자 그대로)
   const pad = (el: HTMLElement, side: "Left" | "Top" | "Bottom") => (el.matches("p, h3, h4, .note") ? parseFloat(getComputedStyle(el)[`padding${side}`]) : 0);
-  for (const box of document.querySelectorAll<HTMLElement>("main.main :is(.card, .rs-card, .an-chart)")) {
+  for (const box of document.querySelectorAll<HTMLElement>("main.main :is(.card, .rs-card, .rp-panel)")) {
     const b = box.getBoundingClientRect(), name = (box.getAttribute("aria-label") ?? box.innerText).trim().slice(0, 18);
     if (!b.width) continue;
     for (const el of box.querySelectorAll<HTMLElement>("h3, h4, p, .note, .btn, .kpi, .empty, input, select, textarea")) {

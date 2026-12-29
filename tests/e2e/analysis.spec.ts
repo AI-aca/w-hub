@@ -16,23 +16,20 @@ test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: false }); };
 const PRINT_OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`;
-/** 공용 틀 [보기·인쇄](paper-rest-117): 보기 창 종이 1장(제목) · 잘림·옆 넘침 없음 · [인쇄] = 그 종이만 인쇄 자리로. 돌려줌 = 종이 안 저장 그림 */
+/** 공용 틀 [보기·인쇄](paper-rest-117): 보기 창 종이 1장(제목) · 잘림·옆 넘침 없음 · [인쇄] = 그 종이만 인쇄 자리로. 저장한 그림과 같은지는 analysis_one_look.spec.ts */
 async function paperOpen(page: Page, btn: import("@playwright/test").Locator, title: string, shotName: string) {
   await btn.click();
   const pv = page.locator("dialog.pv");
   await expect(pv.locator(".paper")).toHaveCount(1);
   await expect(pv.locator(".paper-title")).toHaveText(title);
-  await expect(pv.locator(".paper .ana-paper.light")).toHaveCount(1); // 흰 배경 저장 그림을 그대로 담음
   await expect(pv.locator(".paper.over")).toHaveCount(0);
   expect(await pv.locator(".paper .paper-b").evaluate((b) => b.scrollWidth <= b.clientWidth + 1), "종이 옆으로 넘친 것 없음").toBe(true);
-  // 종이에서는 안쪽 머리(센터·… REPORT)·꼬리를 뺌 — 공용 머리·꼬리와 겹침(둘러보기 12-17 결정 2)
-  expect(await pv.locator(".ana-paper :is(.rp-brand, .rp-foot)").evaluateAll((es) => es.length === 2 && es.every((e) => (e as HTMLElement).offsetParent === null)), "안쪽 머리·꼬리 숨김").toBe(true);
   // 문항 표의 긴 난이도·형태·유형은 칸에서 잘리지 않고 줄을 바꾼다(둘러보기 12-17 — 칸 너비 상한을 넘으면 잘렸다)
   expect(await pv.locator(".ana-paper .rp-q td.nw").evaluateAll((ts) => ts.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent)), "문항 표 칸 잘림 없음").toEqual([]);
   if (shots) await pv.screenshot({ path: `${shots}/${shotName}.png` });
   await page.evaluate(() => { window.print = () => {}; });
   await pv.getByRole("button", { name: "인쇄", exact: true }).click();
-  await expect(page.locator("#paper-print .paper .ana-paper")).toHaveCount(1);
+  await expect(page.locator("#paper-print .paper.ana-paper")).toHaveCount(1);
   await expect(page, "인쇄 창 PDF 파일 이름 = 출력물 이름(둘러보기 12-17)").toHaveTitle(new RegExp(`^${title} `));
   await auditPrint(page, PRINT_OUT, `A_내신_${title.replace(/\s+/g, "")}`, { allowPages: 1 }); // 인쇄물 점검(A4 미리보기)
   await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
@@ -482,7 +479,7 @@ test("존칭·오타 검사 단추: 모의 AI 응답으로 정정 적용(anaCell
   await page.unroute("**/api");
 });
 
-test("문항 리포트: 새로 고침 유지·범례 색·이미지(흰 배경)·PDF(검은 배경) 파일 이름", async ({ page, request }) => {
+test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 이름(배경을 묻지 않음)", async ({ page, request }) => {
   const ed = await token(request, "an-ed@test.kr");
   const sh = await call(request, ed, "anaSheet", key());
   // 표본은 실제로 넘칠 만큼 긴 글자(난이도·형태·유형 칸이 최대 너비 190·160·190px 까지 늘어남 → 고정 칸 합 792px):
@@ -529,20 +526,18 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지(흰 배경)�
   const got: Download[] = [];
   page.on("download", (d) => got.push(d));
   await page.getByRole("button", { name: "이미지로 저장" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "흰 배경" }).click();
   await expect.poll(() => got.length, { timeout: 20_000 }).toBe(1);
   const base0 = `${year}학년도_문항중_2학년_1학기_중간_수학`;
-  expect(got[0].suggestedFilename()).toBe(`${base0}_흰배경.png`);
+  expect(got[0].suggestedFilename()).toBe(`${base0}.png`);
   expect(readFileSync((await got[0].path())!).subarray(1, 4).toString("latin1")).toBe("PNG");
-  if (shots) await got[0].saveAs(`${shots}/an_png_문항리포트_흰배경.png`); // 보기·인쇄 종이 사진과 나란히 보려고
+  if (shots) await got[0].saveAs(`${shots}/an_png_문항리포트.png`); // 보기·인쇄 종이 사진과 나란히 보려고
   await page.getByRole("button", { name: "PDF로 저장" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "검은 배경" }).click();
   await expect.poll(() => got.length, { timeout: 30_000 }).toBe(2);
-  expect(got[1].suggestedFilename()).toBe(`${base0}_검은배경.pdf`);
+  expect(got[1].suggestedFilename()).toBe(`${base0}.pdf`);
   expect(readFileSync((await got[1].path())!).subarray(0, 5).toString("latin1")).toBe("%PDF-");
-  // [보기·인쇄]: 종이 안 문항 표 = 화면 문항 표(칸 이름으로 맞춰 같은 값 — 저장 그림은 칸 차례가 다르고 번호 칸 이름이 'No.')
+  // [보기·인쇄]: 종이 안 문항 표 = 화면 문항 표(칸 이름 · 차례 · 값이 같음)
   const rowsOf = (sel: string) => page.locator(sel).evaluate((t) => {
-    const hs = [...t.querySelectorAll("thead th")].map((h) => (h.textContent ?? "").trim().replace(/^No\.$/, "번호"));
+    const hs = [...t.querySelectorAll("thead th")].map((h) => (h.textContent ?? "").trim());
     return [...t.querySelectorAll("tbody tr")].map((tr) => Object.fromEntries([...tr.querySelectorAll("td")].map((c, i) => [hs[i], (c.textContent ?? "").replace(/\s+/g, " ").trim()])));
   });
   const screen = await rowsOf(".main .rs-q");
@@ -552,19 +547,18 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지(흰 배경)�
   await closePv(page);
 });
 
-test("출제 통계: 본문 조건 중복 없음(높음-1) · 머리 [이미지로 저장] · 그래프 6개", async ({ page }) => {
+test("출제 통계: 본문 조건 중복 없음(높음-1) · 머리 [이미지로 저장] · 원형 그래프 4개", async ({ page }) => {
   await open(page, "an-vw@test.kr", "stats");
   const main = page.locator(".main");
   await expect(main.locator(".content select")).toHaveCount(0);
-  await expect(main.locator(".kpis")).toContainText("시험 수1");
-  await expect(main.locator(".kpis")).toContainText("총 문항 수3");
-  await expect(main.locator(".an-chart")).toHaveCount(6);
+  await expect(main.locator(".kpis")).toContainText("분석한 시험 수1회");
+  await expect(main.locator(".kpis")).toContainText("총 문항 수3문항");
+  await expect(main.locator(".rp-panel svg")).toHaveCount(4);
   const got: Download[] = [];
   page.on("download", (d) => got.push(d));
   await page.locator(".head").getByRole("button", { name: "이미지로 저장" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "흰 배경" }).click();
   await expect.poll(() => got.length, { timeout: 20_000 }).toBe(1);
-  expect(got[0].suggestedFilename()).toBe(`${year}학년도_문항중_2학년_1학기_중간_수학_출제통계_흰배경.png`);
+  expect(got[0].suggestedFilename()).toBe(`${year}학년도_문항중_2학년_1학기_중간_수학_출제통계.png`);
   // [보기·인쇄]: 종이 안 요약 수 = 화면 요약 수(시험 수·총 문항 수)
   const pv = await paperOpen(page, page.locator(".head").getByRole("button", { name: "보기·인쇄" }), "출제 통계", "an_paper_출제통계");
   await expect(pv.locator(".paper .rp-kpis")).toContainText("1");
