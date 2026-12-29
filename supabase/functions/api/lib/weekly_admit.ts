@@ -61,8 +61,8 @@ export const pvOf = (m: number | null): string | null => m == null ? null : PVL.
  *  (전에는 안전선과 딱 같은 학생 열에 하나쯤이 '안전' 대신 '근접' — 12-25 경계값 확인). 경계가 아닌 값은 그대로 */
 export const gapOf = (stu: number, cut: number): number => { const m = stu - cut; return PVL.find(([b]) => Math.abs(m - b) < 1e-9)?.[0] ?? m; };
 
-/** part: 판단에 쓴 회차 중 '일부 과목'(결석 과목이 있어 본 과목만으로 낸 값) 회차 — 화면이 표시한다(검수 M-2) */
-export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[]; one?: "수학만" | "과학만" }
+/** part: 판단에 쓴 회차 중 '일부 과목'(안 본 과목을 0점으로 센) 회차 — 화면이 표시한다(검수 M-2) */
+export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[] }
 
 /** 학생의 모의 종합 추이에서 커트라인이 있는 최근 3회를 골라 그룹마다 비교 */
 export function admission(trend: Trend[], cut: Cut, names: readonly string[] = GROUPS): Adm[] {
@@ -71,8 +71,8 @@ export function admission(trend: Trend[], cut: Cut, names: readonly string[] = G
     const rs = rounds.filter((t) => cut[t.round][gi] != null);
     if (!rs.length) return { gi, gname, cut: null, stu: null, m: null, pv: null };
     const c = mean(rs.map((t) => cut[t.round][gi] as number))!, s = mean(rs.map((t) => t.comp))!, m = gapOf(s, c);
-    const part = rs.filter((t) => t.part).map((t) => t.round), one = rs[0].one;
-    return { gi, gname, cut: c, stu: s, m, pv: pvOf(m), rounds: rs.map((t) => t.round), ...(part.length ? { part } : {}), ...(one && rs.every((t) => t.one === one) ? { one } : {}) };
+    const part = rs.filter((t) => t.part).map((t) => t.round);
+    return { gi, gname, cut: c, stu: s, m, pv: pvOf(m), rounds: rs.map((t) => t.round), ...(part.length ? { part } : {}) };
   });
 }
 

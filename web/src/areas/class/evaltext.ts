@@ -9,10 +9,10 @@ export interface Car { abs: number; late: number; book: number; beh: number }
 export const CAR_KO: [keyof Car, string][] = [["abs", "결석"], ["late", "지각"], ["book", "교재 미지참"], ["beh", "태도 지적"]];
 /** '결석 2 · 지각 1'(0 은 뺌) */
 export const carText = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k] ?? 0) > 0).map(([k, l]) => `${l} ${c[k]}`).join(" · ");
-/** part: 그 회차에 점수가 없는 과목 이름(있으면 본 과목만으로 낸 값 — '일부 과목'). 그 회에 아무도 점수가 없는 과목은 '<과목> 입력 전'. one: 한쪽만 본 회('수학만' · '과학만') */
-export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[]; one?: string }
+/** part: 그 회차에 안 본 과목 이름(0점으로 센 값 — '일부 과목') */
+export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
 /** 커트라인 판단(그룹마다): 학생 최근 실전특강 평가 3회 평균 − 그룹 안전선 평균 */
-export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[]; one?: string }
+export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[] }
 export interface EvRow {
   student_id: string; name: string; name_no: number; comp: Record<string, Comp>; sub: Record<string, number>;
   math: number | null; sci: number | null; final: number | null; weak: number | null; rank: number;
@@ -65,18 +65,11 @@ export const testWord = (r: { test_mode?: string }): string => r.test_mode === "
 /** 발표 항목 이름: 등급으로 세는 과정만 '수업 참여 점수'(주간 기록 입력 칸 이름과 같음). 값이 없는 옛 응답은 기본 셈 이름 */
 export const actWord = (r: { act_mode?: string }): string => r.act_mode === "grade" ? "수업 참여 점수" : "발표 점수";
 
-/** 이 회차들이 모두 같은 한쪽만 본 회차면 그 이름(서버 lib/weekly_report.ts oneOf 와 같은 규칙) */
-export const oneOf = (xs: Trend[]): string | undefined => xs.length && xs.every((x) => x.one === xs[0].one) ? xs[0].one : undefined;
-/** 점수가 없는 과목들을 글로: '물리·화학 안 봄' · '과학 입력 전' · 둘 다면 이어서 */
-export function missWords(names: string[]): string {
-  const W = " 입력 전", wait = names.filter((n) => n.endsWith(W)).map((n) => n.slice(0, -W.length)), off = names.filter((n) => !n.endsWith(W));
-  return [off.length ? `${off.join("·")} 안 봄` : "", wait.length ? `${wait.join("·")}${W}` : ""].filter(Boolean).join(", ");
-}
-/** '일부 과목' 표(검수 M-2): 그 값에 결석 과목이 있어 본 과목만으로 낸 회차가 섞였을 때. one: 그 값에 든 회차가 모두 한쪽만 본 회차일 때의 이름('수학만' · '과학만'). 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */
-export function partTag(rounds: number[] | null | undefined, trend?: Trend[], one?: string): TemplateResult | typeof nothing {
+/** '일부 과목' 표(검수 M-2): 그 값에 안 본 과목을 0점으로 센 회차가 섞였을 때. 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */
+export function partTag(rounds: number[] | null | undefined, trend?: Trend[]): TemplateResult | typeof nothing {
   if (!rounds || !rounds.length) return nothing;
-  const t = rounds.map((m) => { const x = trend?.find((y) => y.round === m); return `${m}회${x?.part ? `(${missWords(x.part)})` : ""}`; }).join(", ");
-  return html` <span class="chip warn" title=${`${t} — 점수가 없는 과목은 빼고 본 과목만으로 계산한 회차가 들어 있습니다(한쪽만 봤으면 그 백분율 × 2)`}>${one ?? "일부 과목"}</span>`;
+  const t = rounds.map((m) => { const x = trend?.find((y) => y.round === m); return `${m}회${x?.part ? `(${x.part.join("·")} 안 봄)` : ""}`; }).join(", ");
+  return html` <span class="chip warn" title=${`${t} — 안 본 과목을 0점으로 계산한 회차가 들어 있습니다`}>일부 과목</span>`;
 }
 
 /** 판단 글자(안전·근접·소신·도전) → 칩 색 */

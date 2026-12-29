@@ -5,18 +5,18 @@ import type { App } from "../../shell/app";
 import { wsName } from "../../shell/app";
 import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
 import { trendFromSeries } from "./charts";
-import { type Adm, type Car, f1, missWords, partTag, pvClass, schoolLabel, sg } from "./evaltext";
+import { type Adm, type Car, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
 import { mdText, S } from "./state";
 import { EV } from "../../shared/core/class_words";
 import "./report.css";
 
 export interface MockCell { v: number | null; max: number | null; avg: number | null; pct: number | null }
-export interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell; miss?: string[] | null; one?: string }
+export interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell; miss?: string[] | null }
 export interface Plan { t: string; tag: string; a: string; h: string; goal: string }
 export interface Rep {
   student_id: string; name: string; rank: number; n: number; hope1: string; hope2: string;
   summary: { text: string; auto: string; saved: boolean };
-  kpi: { l: string; v: number | null; c: number | null; part?: number[]; one?: string; sum?: boolean }[];
+  kpi: { l: string; v: number | null; c: number | null; part?: number[]; sum?: boolean }[];
   chart: { rounds: number[]; from: number; to: number; me: { round: number; comp: number }[]; avg: { round: number; comp: number }[]; cut: { round: number; value: number }[]; gap?: { round: number; t: string }[] };
   /** 이 기간에 이 학생이 빈 회(결시 · 휴회 · 뺌) — 성적표에 그 회 칸을 두고 글자로 적는다 */
   mockGap?: { round: number; date: string; t: string }[];
@@ -63,7 +63,7 @@ export const kpiCls = (v: number | null, c: number | null) => v == null || c == 
 /** 기록이 없을 때 글(학부모께 가는 종이 — '- -점 · 반 -' 처럼 기호만 겹치지 않게, 총괄 12-29) */
 const NO_REC = "기록 없음";
 /** 숫자 칸(첫 쪽): 값 · 반 평균과의 차이 · 반 평균. avgName = 반 평균 이름 */
-export const kpiBox = (x: Rep["kpi"][number], avgName: string): TemplateResult => html`<span>${x.l}${partTag(x.part, undefined, x.one)}</span><b class=${x.v == null ? "none" : ""}>${x.v == null ? NO_REC : f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>${avgName} ${x.c == null ? "없음" : f1(x.c)}</small>`;
+export const kpiBox = (x: Rep["kpi"][number], avgName: string): TemplateResult => html`<span>${x.l}${partTag(x.part)}</span><b class=${x.v == null ? "none" : ""}>${x.v == null ? NO_REC : f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>${avgName} ${x.c == null ? "없음" : f1(x.c)}</small>`;
 /** '학습 태도 · 과제' 표의 칸: 값(글) + '반 n'. 기록이 없으면 '기록 없음', 반 평균이 없으면 반은 빼고 */
 const habitTd = (v: string | null, avg: number | null, o: { more?: string; unit?: string } = {}): TemplateResult => {
   const cls = avg == null ? "" : `반 ${f1(avg)}${o.unit ?? ""}`;
@@ -125,11 +125,11 @@ export function mockTable(ms: MockTable[], rn?: (m: number) => string, gap: { ro
   const rows = ms[0].rows;
   const cols: { round: number; m?: MockTable; g?: { round: number; date: string; t: string } }[] =
     [...ms.map((m) => ({ round: m.round, m })), ...gap.map((g) => ({ round: g.round, g }))].sort((a, b) => a.round - b.round);
-  return html`<div class="tbox"><table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${cols.map(({ m, g }) => g ? html`<th colspan="3" class="c"><span class="nw">${RN(g.round)}</span> · <span class="nw">${mdText(g.date)}</span></th>` : html`<th colspan="3" class="c"><span class="nw">${RN(m!.round)}</span> · <span class="nw">${mdText(m!.date)}</span>${m!.miss ? html` <span class="chip warn" title=${`${missWords(m!.miss)} — 본 과목만으로 계산`}>${m!.one ?? "일부 과목"}</span>` : nothing}</th>`)}</tr>
+  return html`<div class="tbox"><table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${cols.map(({ m, g }) => g ? html`<th colspan="3" class="c"><span class="nw">${RN(g.round)}</span> · <span class="nw">${mdText(g.date)}</span></th>` : html`<th colspan="3" class="c"><span class="nw">${RN(m!.round)}</span> · <span class="nw">${mdText(m!.date)}</span>${m!.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m!.miss.join("·")} — 0점으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
     <tr>${cols.map(({ g }) => g ? html`<th class="c" colspan="3">-</th>` : html`<th class="num">원점수</th><th class="num">평균</th><th class="num">상위 %</th>`)}</tr></thead>
     <tbody>${rows.map((row, i) => html`<tr class=${row.sum ? "sumr" : ""}><td>${row.sum ? html`<b>${row.label}</b>` : row.label}</td>${cols.map(({ m, g }) => g ? (i ? nothing : html`<td class="c rp-gap" colspan="3" rowspan=${rows.length + 1}><b>${g.t}</b><div class="note">점수 없음 · 셈에서 뺌</div></td>`) : mockCell(m!.rows[i].c, row.sum))}</tr>`)}
       <tr class="sumr cv"><td><b>환산 총점</b></td>${cols.map(({ m }) => m ? mockCell(m.conv, true, true) : nothing)}</tr></tbody></table></div>
-    <p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·상위 %는 그 회차를 본 학생 모두 기준(상위 % = 석차 ÷ 본 학생 수, 작을수록 잘함) · 합계·만점은 그 학생의 반이 그 회차에 본 과목만(반마다 과목이 다르면 상위 %는 만점 대비 백분율로)${ms.some((m) => m.miss) ? html` · <b>일부 과목 · 수학만 · 과학만</b>: 그 회차에 점수가 없는 과목(${ms.filter((m) => m.miss).map((m) => `${rn ? RN(m.round) : `${m.round}회`} ${missWords(m.miss!)}`).join(", ")})은 빼고 본 과목만으로 합계·환산 총점을 냈습니다(수학이나 과학만 봤으면 그 백분율 × 2)` : nothing}</p>`;
+    <p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·상위 %는 그 회차를 본 학생 모두 기준(상위 % = 석차 ÷ 본 학생 수, 작을수록 잘함) · 합계·만점은 그 학생의 반이 그 회차에 본 과목만(반마다 과목이 다르면 상위 %는 만점 대비 백분율로)${ms.some((m) => m.miss) ? html` · <b>일부 과목</b>: 그 회차에 안 본 과목(${ms.filter((m) => m.miss).map((m) => `${rn ? RN(m.round) : `${m.round}회`} ${m.miss!.join("·")}`).join(", ")})은 0점으로 셈했습니다` : nothing}</p>`;
 }
 /** 제목 옆 '우리 판단': 커트라인이 없어 판단하지 않았으면 적지 않고(아래 한 줄이 말함), 커트라인은 있는데 맞는 학교가 없으면 '해당 학교 없음' — 줄표로 두지 않는다(총괄 12-29) */
 export const ourPick = (r: Rep, noCut: boolean): string => noCut ? "" : ` · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "해당 학교 없음"}`;
@@ -148,7 +148,7 @@ export function admTable(r: Rep, noCut = false): TemplateResult {
   if (noCut) return noCutLine(`이 기간의 ${EV}`);
   if (!r.rec) return noSchoolLine(`이 기간의 ${EV}`);
   return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>영재학교</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
-    <tbody>${rows.map((a) => html`<tr><td><b>${schoolLabel(a.gname)}</b></td>${a.cut == null ? cutNone : html`<td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part, undefined, a.one)}</td>
+    <tbody>${rows.map((a) => html`<tr><td><b>${schoolLabel(a.gname)}</b></td>${a.cut == null ? cutNone : html`<td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part)}</td>
       <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>`}
       <td style="white-space:nowrap">${r.hopeG[0] === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${r.hopeG[1] === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;

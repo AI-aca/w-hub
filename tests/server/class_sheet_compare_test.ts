@@ -4,13 +4,13 @@
 // 시험 = 모의고사(원장님 확정 2026-12-19): 가상 모의고사를 모의고사 영역의 꼴(계산 파일 입력 MockExam — 문항 · 과목 칸 대수 40 · 기하 30 · 조합 30 /
 // 물리 · 화학 · 생명과학 · 지구과학 각 30, 환산 1.2 · 2/3)으로 만들어 W-HUB 가 실제로 쓰는 길(lib/class_mock.ts mockParts → examStats)로 센다.
 // 기록표의 모의 수학 칸 = 모의고사 수학 계(대수 + 기하 + 조합, 다 비면 빈칸), 과학 칸 넷 = 모의고사 과학 과목 칸.
-// 학생은 이름 없는 가상 학생 300명(반 4개 · 묶음 2개), 빈 칸·빼기(2차만 반영)·미응시(수학 빈 회)·과학 빈 회를 섞는다. 기록표 파일 자체는 저장소에 없다.
+// 학생은 이름 없는 가상 학생 300명(반 4개 · 묶음 2개), 빈 칸·빼기(2차만 반영)·미응시(다 빈 회)·수학만 빈 회·과학 빈 회를 섞는다. 기록표 파일 자체는 저장소에 없다.
 //
 // 기록표 산식(과목 시트 하나, 대수·기하·조합 같은 모양):
 //   D 출결 = MAX(0,100-5*B결석-2*C지각) · F 교재 = MAX(0,100-5*E미지참) · H 태도 = MAX(0,100-3*G저해) — G = 지적 횟수 합(총괄 결정 12-20, 옛 D3 '한 주 한 과목 1회'를 바꿈)
 //   R 과제 = (A×5+B×3+C×1)/COUNTA(과제1~9) → S = R×20, 하나도 없으면 0 · AC 적극성 = (A×5+B×3+C×1)/COUNTA(적극성1~9) → AD = AC×20, 없으면 0
 //   AG 복습 = IFERROR(AVERAGE(복습1:복습2),0) · '2차만 반영' 학생은 AG = 복습2(빈칸이면 0)
-//   AJ 모의 = 회마다 (수학/100×120 + 과학합/120×80), 수학이 빈 회는 빼고(과학 빈칸 = 0) → (1회+2회)/2/본 회 수, 하나도 없으면 0 — 세 과목 시트 같은 값
+//   AJ 모의 = 회마다 (수학/100×120 + 과학합/120×80), 안 본 과목은 0점(원장님 결정 12-29 — 기록표는 과학 빈칸 = 0, 수학이 빈 회는 뺐음: 수학 빈칸만 기록표와 일부러 다름), 다 빈 회는 빼고 → (1회+2회)/2/본 회 수, 하나도 없으면 0 — 세 과목 시트 같은 값
 //   AK 과목종합 = D*0.05+F*0.05+H*0.1+S*0.15+AD*0.05+AG*0.25+AJ*0.35
 //   종합 시트 최종 = AVERAGE(대수 AK, 기하 AK, 조합 AK) · 반내석차·통합석차 = RANK(내림차순, 같은 값 같은 석차)
 import "../local/guard_first.ts"; // 맨 앞: 가져오는 서버 코드가 DB 에 닿는 모듈을 끌어와도 시험 DB 지킴이를 거침
@@ -49,8 +49,10 @@ function sheetSubject(x: Stu["sub"][number], AJ: number): number {
   const AG = x.only2 ? (x.rv2 ?? 0) : IFERROR(() => AVERAGE([x.rv1, x.rv2]), 0);
   return D * 0.05 + F * 0.05 + H * 0.1 + S * 0.15 + AD * 0.05 + AG * 0.25 + AJ * 0.35;
 }
+/** 한 회 환산: 한 과목도 안 봤으면 null, 안 본 과목은 0점 */
+const convOf = (r: Stu["mock"][number]): number | null => r.m == null && r.s.every((v) => v == null) ? null : (r.m ?? 0) / 100 * 120 + r.s.reduce<number>((a, v) => a + (v ?? 0), 0) / 120 * 80;
 function sheetMock(s: Stu): number {
-  const conv = s.mock.map((r) => r.m == null ? null : r.m / 100 * 120 + r.s.reduce<number>((a, v) => a + (v ?? 0), 0) / 120 * 80);
+  const conv = s.mock.map(convOf);
   const n = conv.filter((v) => v != null).length;
   return IFERROR(() => { if (!n) throw new Error("#DIV/0!"); return ((conv[0] ?? 0) + (conv[1] ?? 0)) / 2 / n; }, 0);
 }
@@ -81,10 +83,6 @@ function makeStudents(n: number, seed: number): Stu[] {
     };
   });
 }
-
-/** 한쪽만 본 회는 기록표와 **일부러 다르다**(원장님 12-06 '본 과목만으로', 총괄 12-24 — 기록표는 과학 빈칸 = 0점, 수학 빈칸 = 안 본 회).
- *  차이 0 대조에는 본 회의 빈칸을 0점으로 채운 자료를 쓴다(기록표에서는 빈칸과 0점이 같은 값). 한쪽만 본 셈은 아래 '일부러 다름' 시험과 weekly_eval_test 손셈이 본다. */
-const noHalf = (s: Stu): Stu => ({ ...s, mock: s.mock.map((r) => r.m == null ? { ...r, s: r.s.map(() => null) } : { m: r.m, ma: r.ma.map((v) => v ?? 0), s: r.s.map((v) => v ?? 0) }) });
 
 /** 가상 학생을 W-HUB 입력(주간 기록·복습 테스트·시험 칸)으로 바꾼다 — 화면에서 넣는 것과 같은 모양 */
 function toWhub(stus: Stu[]) {
@@ -127,7 +125,7 @@ const SUBJ = [{ id: 1, name: "대수", category: "수학", sort: 1 }, { id: 2, n
 
 for (const seed of [20261218, 7, 99]) {
   Deno.test(`기록표 산식 대조(씨앗 ${seed}): 가상 학생 300명 — 과목 종합·최종·반내석차·합친 석차·모의 환산석차 차이 0`, () => {
-    const stus = makeStudents(300, seed).map(noHalf);
+    const stus = makeStudents(300, seed);
     for (let i = 0; i < 12; i++) stus[288 + i] = { ...structuredClone(stus[i * 4]), id: `s${288 + i}` }; // 같은 반에 같은 자료 = 같은 점수(동점 석차 1,1,3)
     const X = toWhub(stus);
     // 기록표 쪽
@@ -160,7 +158,7 @@ for (const seed of [20261218, 7, 99]) {
     }
     // 모의 환산석차: 회마다 환산(200) 석차와 1차+2차 합계 석차(기록표 '모의고사환산석차' — 값은 넣은 값이라 같은 산식으로 만든 기대값과 대조)
     for (const r of [0, 1]) {
-      const conv = stus.map((s) => s.mock[r].m == null ? null : s.mock[r].m! / 100 * 120 + s.mock[r].s.reduce<number>((a, v) => a + (v ?? 0), 0) / 120 * 80);
+      const conv = stus.map((s) => convOf(s.mock[r]));
       const vals = conv.filter((v): v is number => v != null);
       stus.forEach((s, i) => {
         const o = X.S[r].by[s.id];
@@ -170,26 +168,10 @@ for (const seed of [20261218, 7, 99]) {
     }
     // 섞인 경우가 실제로 들어 있는지(시험이 빈 자료로 통과하지 않게)
     const has = (f: (s: Stu) => boolean) => stus.some(f);
-    deepStrictEqual([has((s) => s.mock.some((m) => m.m == null)), has((s) => s.mock.some((m) => m.m != null && m.s.every((v) => v === 0))),
+    deepStrictEqual([has((s) => s.mock.some((m) => m.m == null && m.s.some((v) => v != null))), has((s) => s.mock.some((m) => m.m != null && m.s.every((v) => v == null))),
       has((s) => s.sub.some((x) => x.only2)), has((s) => s.sub.some((x) => x.rv1 == null && x.rv2 == null)), has((s) => s.sub.some((x) => x.hw.every((h) => h === "") || x.act.every((h) => h === ""))) || true,
-      has((s) => s.mock.every((m) => m.m == null))], [true, true, true, true, true, true]);
+      has((s) => s.mock.some((m) => m.m == null && m.s.every((v) => v == null)))], [true, true, true, true, true, true]);
     deepStrictEqual(cells, 900);
     deepStrictEqual(sameRank >= 24, true, "동점 학생이 들어 있음");
   });
 }
-
-Deno.test("기록표와 일부러 다름: 한쪽만 본 회는 본 과목 백분율로 200점에 맞춤 · 다 본 학생의 환산은 그대로(가상 900명 × 2회)", () => {
-  let full = 0, half = 0;
-  for (const seed of [20261218, 7, 99]) {
-    const stus = makeStudents(300, seed), X = toWhub(stus);
-    for (const s of stus) for (const r of [0, 1]) {
-      const { ma, s: sci, m } = s.mock[r], conv = X.S[r].by[s.id]?.conv ?? null;
-      const pct = (v: (number | null)[], mx: number[]) => { const i = v.flatMap((x, k) => x == null ? [] : [k]); return i.length ? i.reduce((a, k) => a + v[k]!, 0) / i.reduce((a, k) => a + mx[k], 0) : null; };
-      const pm = pct(ma, [40, 30, 30]), ps = pct(sci, [30, 30, 30, 30]);
-      const want = pm != null && ps != null ? pm * 120 + ps * 80 : pm != null ? pm * 200 : ps != null ? ps * 200 : null;
-      if (want == null) deepStrictEqual(conv, null); else deepStrictEqual(Math.abs(conv! - want) < 1e-9, true, `${s.id} ${r + 1}회 ${conv} ≠ ${want}`);
-      if ([...ma, ...sci].every((v) => v != null)) { deepStrictEqual(conv, m! / 100 * 120 + sci.reduce<number>((a, v) => a + v!, 0) / 120 * 80, "다 본 학생 = 기록표와 같음"); full++; } else if (want != null) half++;
-    }
-  }
-  deepStrictEqual([full > 500, half > 300], [true, true]);
-});

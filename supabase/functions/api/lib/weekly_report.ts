@@ -165,15 +165,14 @@ export interface MockSum {
   tx?: number;
   /** 반이 본 과목 중 이 학생이 **결석**(그 기록 줄 출결 '결석')으로 안 본 과목 번호 — 있으면 '일부 과목'(본 과목만으로 합계·환산, 문서 61 1-3-3). part 는 갈래마다 결석 과목이 있는지 */
   miss?: number[]; part?: { m: boolean; s: boolean };
-  /** 결석이 아닌데 점수가 빈 과목 번호('입력 전', 검수 M-1). 시험 계산(exam_calc.ts)은 그 회에 아무도 점수가 없는 과목만 적고 본 과목만으로 셈한다. 옛 mockStats 는 있으면 그 갈래 합계와 총점·환산·석차를 채워질 때까지 내지 않는다 */
+  /** 결석이 아닌데 점수가 빈 과목 번호('입력 전', 검수 M-1) — 있으면 그 갈래 합계와 총점·환산·석차를 채워질 때까지 내지 않는다 */
   wait?: number[];
-  /** 수학이나 과학 한쪽만 본 회(다른 쪽은 통째로 안 봄) */
-  one?: One;
+  /** 안 봐서 0점으로 센 과목 번호(시험 계산 exam_calc.ts, 원장님 결정 12-29). 과목 칸(o[번호])은 비어 있다 — 엑셀 백업에서 안 본 것과 0점을 가를 수 있게. 셈에는 markOf 로 읽는다 */
+  zero?: number[];
   [subjectId: number]: number;
 }
-export type One = "수학만" | "과학만";
-/** 값 하나에 든 회차 모두(빠진 과목이 없는 회차도)의 이름: 모두 같은 한쪽만 봤으면 '수학만' · '과학만', 섞였으면 없음(화면이 '일부 과목'으로) */
-export const oneOf = (xs: { one?: One }[]): { one?: One } => { const one = xs[0]?.one; return one && xs.every((x) => x.one === one) ? { one } : {}; };
+/** 셈에 쓰는 과목 점수: 안 봐서 0점으로 센 과목은 0, 아직 넣기 전이면 undefined */
+export const markOf = (o: MockSum, key: number): number | undefined => o[key] ?? (o.zero?.includes(key) ? 0 : undefined);
 export interface MockStat { avg: number | null; vals: number[] }
 export interface MockS {
   max: Record<number, number | null>; mx: number | null; sx: number | null; by: Record<string, MockSum>;
@@ -319,13 +318,9 @@ export function mockStats(p: {
   return S;
 }
 
-/** 점수가 없는 과목 이름: 안 봄 = 과목 이름, 그 회에 아무도 점수가 없으면 '<과목> 입력 전'(글은 화면 evaltext.ts missWords). 없으면 null */
-export const missNames = (o: MockSum, nameOf: (key: number) => string): string[] | null =>
-  o.miss || o.wait ? [...(o.miss ?? []).map(nameOf), ...(o.wait ?? []).map((k) => `${nameOf(k)} 입력 전`)] : null;
-
 export interface MockCell { v: number | null; max: number | null; avg: number | null; pct: number | null }
 /** miss: 그 회차에 이 학생이 안 본 과목 이름(반이 본 과목 중) — 있으면 화면이 '일부 과목'으로 알린다 */
-export interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell; miss: string[] | null; one?: One }
+export interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell; miss: string[] | null }
 /** 리포트용 학생 한 명의 모의고사 성적표(원본 mockReportTable): 원점수가 있는 회차만 */
 /** a · b: 기간 첫 · 끝 회차, R: 기간 회차 목록(리포트 기간 설정 — 주면 a · b 대신, 이어지지 않아도 됨) */
 export function mockTable(r: Row, a: number, b: number, subjects: Subject[], byRound: (m: number) => MockS, dateOf: (m: number) => string, R?: number[]): MockTable[] {
@@ -340,17 +335,16 @@ export function mockTable(r: Row, a: number, b: number, subjects: Subject[], byR
     const S = byRound(m), o = S.by[r.student_id] ?? {} as MockSum;
     const cell = (v: number | undefined, mx: number | null, st: MockStat): MockCell => v == null ? { v: null, max: mx, avg: null, pct: null } : { v, max: mx, avg: st.avg, pct: pctOf(st.vals, v) };
     // 합계 칸: 만점은 이 학생의 반이 본 과목 합, 상위 %는 반마다 과목이 다르면 백분율로(sumPct)
-    const sumCell = (k: "ms" | "ss" | "tot", mx: number | null, st: MockStat): MockCell => o[k] == null ? { v: null, max: mx, avg: null, pct: null } : { v: o[k]!, max: mx, avg: partOf(o, k) ? null : st.avg, pct: sumPct(S, o, k) };
+    const sumCell = (k: "ms" | "ss" | "tot", mx: number | null, st: MockStat): MockCell => o[k] == null ? { v: null, max: mx, avg: null, pct: null } : { v: o[k]!, max: mx, avg: partOf(o, k) && !o.zero ? null : st.avg, pct: sumPct(S, o, k) };
     const rows: MockTable["rows"] = [
-      ...math.map((s) => ({ label: s.name, sum: false, c: cell(o[s.id], S.max[s.id] ?? null, S.sub[s.id]) })),
+      ...math.map((s) => ({ label: s.name, sum: false, c: cell(markOf(o, s.id), S.max[s.id] ?? null, S.sub[s.id]) })),
       { label: "수학 합계", sum: true, c: sumCell("ms", o.mx ?? S.mx, S.ms) },
-      ...sci.map((s) => ({ label: s.name, sum: false, c: cell(o[s.id], S.max[s.id] ?? null, S.sub[s.id]) })),
+      ...sci.map((s) => ({ label: s.name, sum: false, c: cell(markOf(o, s.id), S.max[s.id] ?? null, S.sub[s.id]) })),
       { label: "과학 합계", sum: true, c: sumCell("ss", o.sx ?? S.sx, S.ss) },
       { label: "총점", sum: true, c: sumCell("tot", o.tx != null ? o.tx : (o.mx ?? S.mx) != null && (o.sx ?? S.sx) != null ? (o.mx ?? S.mx)! + (o.sx ?? S.sx)! : null, S.tot) },
     ];
-    const nm = (id: number) => subjects.find((s) => s.id === id)?.name ?? "";
-    const miss = missNames(o, nm);
-    out.push({ round: m, date: dateOf(m), rows, conv: o.conv != null ? { v: o.conv, max: 200, avg: S.conv.avg, pct: pctOf(S.conv.vals, o.conv) } : { v: null, max: 200, avg: null, pct: null }, miss, ...(o.one ? { one: o.one } : {}) });
+    const miss = o.miss ? o.miss.map((id) => subjects.find((s) => s.id === id)?.name ?? "") : null;
+    out.push({ round: m, date: dateOf(m), rows, conv: o.conv != null ? { v: o.conv, max: 200, avg: S.conv.avg, pct: pctOf(S.conv.vals, o.conv) } : { v: null, max: 200, avg: null, pct: null }, miss });
   }
   return out;
 }
