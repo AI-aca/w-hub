@@ -39,11 +39,15 @@ export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: num
 /** 칸 이름(화면에 보이는 말). 적극성 등급(act_g)은 '수업 참여'로 적는다 — 사이트 글 검사(tools/ui-check.mjs)가 '적극성'을 막음(일부러 다름, PR 글에 적음) */
 export const KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act_g: "수업 참여", act: "발표", test: "테스트" };
 /** 항목별 보기의 항목: 셈이 읽는 칸만(셈 방식을 바꿔도 넣은 값은 지우지 않음 — 보이지만 않음, 총괄 결정 12-20) */
-export const itemsOf = (m: Modes | undefined): [Item, string][] => [["att", "출결"], ["book", "교재"], ["beh", "태도"], ["hw", "과제"],
+export const itemsOf = (m: Modes | undefined): [Item, string][] => [["att", "출결"], ["book", "교재 미지참"], ["beh", "태도 지적"], ["hw", "과제"],
   m?.act === "count" ? ["act", "발표"] : ["act_g", "수업 참여"], m?.test === "week" ? ["test", "테스트"] : ["review", "복습 테스트"]];
-/** 과제 환산 한 줄(이 학기가 쓰는 기준의 hw_scale — own = 학기에 따로 정함) */
-export const hwLine = (m: Modes | undefined) => `과제 환산 ${["A", "B", "C", "D"].map((g) => `${g} ${m?.hw_scale?.[g] ?? "-"}`).join(" · ")}(${m?.own ? "이 학기 기준" : "과정 설정"})`;
-export const VIEWS = [["now", "주간 입력"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
+/** 노트 미흡 칸 이름은 과목에 따라(평가의 칸 이름과 같게): 수학 = 오답노트, 과학 = 이론노트 */
+export const ntWord = (sub: number): string => { const c = S.meta?.subjects.find((x) => x.id === sub)?.category; return c === "수학" ? "오답노트 미흡" : c === "과학" ? "이론노트 미흡" : KO.nt; };
+/** 항목 하나의 학기 점수 칸 머리: 출결 점수(이번 학기) */
+export const itemScore = (i: Item): string => `${{ att: "출결", book: "교재", beh: "태도", hw: "과제", act_g: "수업 참여", act: "발표", test: "테스트", review: "복습", nt: "노트" }[i]} 점수(이번 학기)`;
+/** 과제 점수 한 줄(이 학기가 쓰는 기준의 hw_scale — own = 학기에 따로 정함) */
+export const hwLine = (m: Modes | undefined) => `과제 점수: ${["A", "B", "C", "D"].map((g) => `${g} ${m?.hw_scale?.[g] == null ? "-" : `${m.hw_scale[g]}점`}`).join(" · ")}`;
+export const VIEWS = [["now", "한 주씩 쓰기"], ["item", "한 항목씩 쓰기"], ["fill", "안 쓴 곳 보기"]] as const;
 export type View = typeof VIEWS[number][0];
 
 export const W = { skey: "", sdirty: -1, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };

@@ -527,14 +527,14 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await shot(page, "17_주간기록_2주차_둘째회차");
   done("17b. 주간 기록 2주차(회차 둘 — 회차 고르기로 따로)", "남음(둘째 회차 값)", "같은 주 두 회차 = 회차 고르기 칸 두 개");
 
-  // 17c. 위클리테스트: 보기 [항목별] → 항목 '테스트' → 주간 입력에서 넣은 점수가 주마다 보임
-  await press(cond.getByRole("tab", { name: "항목별", exact: true }));
+  // 17c. 위클리테스트: 보기 [한 항목씩 쓰기] → 항목 '테스트' → 주간 입력에서 넣은 점수가 주마다 보임
+  await press(cond.getByRole("tab", { name: "한 항목씩 쓰기", exact: true }));
   await pick(cond.getByLabel("항목", { exact: true }), "test");
   await expect(page.getByLabel("가상특강일 1주차 테스트", { exact: true })).toHaveValue("80", LOAD);
   await expect(page.getByLabel("가상특강이 1주차 테스트", { exact: true })).toHaveValue("60");
   await shot(page, "17c_항목별_테스트", true);
-  done("17c. 위클리테스트([항목별] › 테스트)", "-", "주간 입력에서 넣은 점수가 그대로 보임");
-  await press(cond.getByRole("tab", { name: "주간 입력", exact: true }));
+  done("17c. 위클리테스트([한 항목씩 쓰기] › 테스트)", "-", "주간 입력에서 넣은 점수가 그대로 보임");
+  await press(cond.getByRole("tab", { name: "한 주씩 쓰기", exact: true }));
 
   // 18. 3주차: [엑셀에서 붙여넣기] 과제(이름 · 등급 세 줄)
   await pickStarts(cond.getByLabel("주", { exact: true }), "3주차");

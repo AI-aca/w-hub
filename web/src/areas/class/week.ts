@@ -76,7 +76,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
     @click=${() => { location.hash = toHref(app, { view: k, cls, sub, x: k === view ? x : "" }); }}>${l}</button>`)}</div>`;
   if (view === "fill") {
     return shell(fillView(app, st, p), { cond: fillCond(app, p, vt),
-      actions: can(app, AREA, "admin") ? html`<button class="btn" @click=${() => void backup(app)}>엑셀로 내보내기</button>` : undefined });
+      actions: can(app, AREA, "admin") ? html`<button class="btn" @click=${() => void backup(app)}>학기 기록 전체 엑셀로 내보내기</button>` : undefined });
   }
   const cond = pickCond(app, st, p, vt);
   if (view === "item") {

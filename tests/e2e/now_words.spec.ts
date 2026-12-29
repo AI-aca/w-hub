@@ -68,9 +68,9 @@ test("달력과 모의고사 일정은 탭 · 새로 고침 · 뒤로 가기에�
 
 test("주간 기록: 쓰는 칸이 없는 입력 현황에는 저장 안내 글이 없음", async ({ page }) => {
   await open(page, `week/fill/${S.cls}/${S.sub}/all`);
-  await expect(page.getByRole("table", { name: "주간 기록 입력 현황" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "주간 기록 안 쓴 곳" })).toBeVisible();
   await shot(page, "5_입력현황");
   await expect(page.locator(".hsave .savest")).toHaveCount(0);
-  await page.getByRole("tab", { name: "주간 입력", exact: true }).click();
+  await page.getByRole("tab", { name: "한 주씩 쓰기", exact: true }).click();
   await expect(page.locator(".hsave .savest")).toHaveText("쓰는 대로 저장됩니다");
 });

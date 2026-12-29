@@ -266,12 +266,12 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await shot(page, "16_주간_기록");
 
   // 입력 현황(주간 기록의 보기): 그 주 · 반 · 과목 n/m → 누르면 그 칸의 주간 입력
-  await page.locator(".head .cond").getByRole("tab", { name: "입력 현황", exact: true }).click();
-  const done = page.getByRole("table", { name: "주간 기록 입력 현황" }).getByRole("link", { name: /P반\(Photon\) 대수 2\/2명 입력$/ });
-  await expect(done).toHaveText("2/2");
+  await page.locator(".head .cond").getByRole("tab", { name: "안 쓴 곳 보기", exact: true }).click();
+  const done = page.getByRole("table", { name: "주간 기록 안 쓴 곳" }).getByRole("link", { name: /P반\(Photon\) 대수 2\/2명 입력$/ });
+  await expect(done).toHaveText("2/2명");
   await shot(page, "17_입력_현황");
   await done.click();
-  await expect(page.locator(".head .cond").getByRole("tab", { name: "주간 입력", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".head .cond").getByRole("tab", { name: "한 주씩 쓰기", exact: true })).toHaveAttribute("aria-selected", "true");
 
   await side(page).getByRole("link", { name: "실전특강 설정" }).click();
   await page.getByRole("tab", { name: "평가·경보 기준" }).click();

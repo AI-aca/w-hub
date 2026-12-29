@@ -183,7 +183,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
   };
   openDialog(`${KO[kind]} ${cur ? "고치기" : "추가"}`, (close, redraw) => html`<div class="db"><div class="form">
-    ${txt("name", "이름", redraw)}${kind === "class" ? txt("short", "약어(선택, 10자 · 입력 현황 머리글·인원 막대)", redraw) : nothing}${inp("sort", "순서", "number")}
+    ${txt("name", "이름", redraw)}${kind === "class" ? txt("short", "약어(선택, 10자 · 주간 기록 표 머리글·인원 막대)", redraw) : nothing}${inp("sort", "순서", "number")}
     ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
       ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>${txt("emoji", "이모지(선택)", redraw)}` : nothing}
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date", redraw)}${inp("ends_on", "끝나는 날", "date", redraw, bad() ? "끝나는 날이 시작일보다 이릅니다." : "")}` : nothing}

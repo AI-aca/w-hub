@@ -119,7 +119,7 @@ test("시간표 [여러 주 수업 한꺼번에 만들기]: 몇 주 = 5 → 미�
 
 test("이번 주에 수업이 없으면: 입력 현황은 '마지막 수업 주', 홈 할 일은 '밀린 입력'", async ({ page }) => {
   await enter(page, "owner@test.kr", "원장", `class/${S.term}/status`);
-  const t = page.getByRole("table", { name: "주간 기록 입력 현황" });
+  const t = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
   await expect(t).toBeVisible(LOAD);
   await expect(t.locator("tr", { hasText: "마지막 수업 주" })).toContainText("2주차");
   await expect(t).not.toContainText("이번 주");

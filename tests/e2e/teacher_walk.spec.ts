@@ -129,7 +129,7 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
   await page.goto(`/${m0.href}`);
   // 입력 현황(원장 = 모든 칸): 시작한 수업(홈과 같게 오늘 수업은 시작 시각이 지난 것만 — 총괄 결정 12-26) 칸 중 아무도 넣지 않은 칸(칸 글 '0/n'). 화면에는 합계가 없어 칸을 하나씩 센다.
   //   날짜는 칸마다 그 수업 날로 가린다 — 줄(주)의 첫날로 가르면 수업이 있는 토요일에 오늘 칸이 빠져 홈보다 적게 셌다(토요일에만 떨어지던 것, PR 593 CI 12-26)
-  const stTable = page.getByRole("table", { name: "주간 기록 입력 현황" });
+  const stTable = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
   const missCount = async () => {
     await expect(stTable.locator("tbody a").first()).toBeVisible(LOAD);
     await idle(page);

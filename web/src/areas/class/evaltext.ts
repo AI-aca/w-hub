@@ -8,7 +8,9 @@ export interface Comp { attendance: number; textbook: number; attitude: number; 
 export interface Car { abs: number; late: number; book: number; beh: number }
 export const CAR_KO: [keyof Car, string][] = [["abs", "결석"], ["late", "지각"], ["book", "교재 미지참"], ["beh", "태도 지적"]];
 /** '결석 2 · 지각 1'(0 은 뺌) */
-export const carText = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k] ?? 0) > 0).map(([k, l]) => `${l} ${c[k]}`).join(" · ");
+export const carText = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k] ?? 0) > 0).map(([k, l]) => `${l} ${c[k]}번`).join(" · ");
+/** 학부모께 나가는 리포트 종이의 글(그대로 둔다): 결석 3 · 지각 1 */
+export const carPaper = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k] ?? 0) > 0).map(([k, l]) => `${l} ${c[k]}`).join(" · ");
 /** part: 그 회차에 안 본 과목 이름(0점으로 센 값 — '일부 과목') */
 export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
 /** 커트라인 판단(그룹마다): 학생 최근 실전특강 평가 3회 평균 − 그룹 안전선 평균 */

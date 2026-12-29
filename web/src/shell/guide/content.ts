@@ -178,9 +178,9 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "그 학생 줄의 반 칸에서 반을 고르면 바로 저장됩니다. 그만둔 학생은 줄 끝 '그만둠'을 누릅니다.", clip: "c-ros-4", go: cls("roster") },
     ] },
     { id: "c-status", title: "입력이 빠진 곳 찾기", need: { area: WEEKLY, role: "viewer" }, steps: [
-      { text: "[주간 기록]에서 조건 줄 맨 앞의 [입력 현황]을 누르면 주차 × 반·과목 표에 '넣은 학생 / 그 주 학생' 수가 나옵니다. 이번 주 줄은 색으로 표시됩니다.", clip: "c-stat-1", go: cls("week") },
-      { text: "수를 누르면 그 주 · 그 반 · 그 과목의 [주간 입력] 표로 갑니다.", clip: "c-stat-2", go: cls("week") },
-      { text: "[항목별]을 누르면 한 항목(예: 출결)을 학생 × 주차 표로 학기 전체에 걸쳐 봅니다.", clip: "c-stat-3", go: cls("week") },
+      { text: "[주간 기록]에서 조건 줄 맨 앞의 [안 쓴 곳 보기]를 누르면 주차 × 반·과목 표에 '넣은 학생 / 그 주 학생' 수가 나옵니다. 이번 주 줄은 색으로 표시됩니다.", clip: "c-stat-1", go: cls("week") },
+      { text: "수를 누르면 그 주 · 그 반 · 그 과목의 [한 주씩 쓰기] 표로 갑니다.", clip: "c-stat-2", go: cls("week") },
+      { text: "[한 항목씩 쓰기]를 누르면 한 항목(예: 출결)을 학생 × 주차 표로 학기 전체에 걸쳐 봅니다.", clip: "c-stat-3", go: cls("week") },
     ] },
     // 실전특강 성적표 화면은 없어졌다(주소 mock → 모의고사, class/view.ts) — 같은 일을 하는 모의고사 화면으로 안내한다
     { id: "c-sheet", title: "모의고사 점수·석차와 성적표 보기", need: { area: MOCK, role: "viewer" }, steps: [

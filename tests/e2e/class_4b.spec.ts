@@ -1,5 +1,5 @@
 // 4회차 PR 4-B 화면 시험(실전특강 평가 묶음 7화면): 조건 줄로 옮긴 고르기(회차·반·차수·학생·교사) · 공용 입력 표(Enter·화살표 이동) · 한국어 칸 이름 ·
-// [바뀐 내역](주간 기록 = 그 회차·반 · 되돌리기는 성적 편집) · 학생 상세 링크 · 주간 기록 › 입력 현황 '내 칸만' · 평가 대시보드 커트라인 바로가기·지망 칸 저장(from·충돌 창) ·
+// [바뀐 내역](주간 기록 = 그 회차·반 · 되돌리기는 성적 편집) · 학생 상세 링크 · 주간 기록 › 입력 현황 '내 수업만' · 평가 대시보드 커트라인 바로가기·지망 칸 저장(from·충돌 창) ·
 // 학생 리포트 총평 칸 저장(from·충돌 창·담당 강사 403 안내)·작업공간 이름 · 담당 강사 남의 칸 잠금·서버 거절 안내 · 4-A 검수 낮음 2건(반 0 → 커트라인 다시 읽기, 409 뒤 저장 표시).
 // 자료는 서버 기능으로 넣는다(가상 자료, 실제 학생 아님). 파일마다 DB 를 비우고(resetDb) 스스로 만든다.
 // SHOTS_4B=<폴더> 이면 마지막 시험이 평가 7화면을 1440·1280·390 너비로 찍는다(사람이 눈으로 확인하는 사진).
@@ -210,22 +210,22 @@ test("성적 열람 전용 선생님: 남의 칸을 열어도 담당 안내 배�
   await expect(page.locator(".callout.warn")).toHaveCount(0);
 });
 
-test("주간 기록 › 입력 현황: 목록 표 · 담당 강사는 처음에 '내 칸만' · 칸 머리에 담당 · 백업 단추는 관리 권한만", async ({ page }) => {
+test("주간 기록 › 입력 현황: 목록 표 · 담당 강사는 처음에 '내 수업만' · 칸 머리에 담당 · 백업 단추는 관리 권한만", async ({ page }) => {
   await as(page, T1, "가상강사일", "status");
   await expect(page.getByRole("heading", { name: "주간 기록" })).toBeVisible();
   const cond = page.locator(".cond");
-  await expect(cond.getByRole("tab", { name: "입력 현황", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(cond.getByLabel("보는 칸", { exact: true })).toHaveValue("mine");
-  const table = page.getByRole("table", { name: "주간 기록 입력 현황" });
+  await expect(cond.getByRole("tab", { name: "안 쓴 곳 보기", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(cond.getByLabel("누구 수업", { exact: true })).toHaveValue("mine");
+  const table = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
   await expect(table).toBeVisible();
   await expect(table.locator("thead th")).toHaveText(["주", "가반 대수"]);
   await expect(table.locator("thead th").nth(1)).toHaveAttribute("title", "가상강사일");
   await expect(table.locator("tbody tr")).toHaveCount(3);
-  await cond.getByLabel("보는 칸", { exact: true }).selectOption("all");
+  await cond.getByLabel("누구 수업", { exact: true }).selectOption("all");
   await expect(table.locator("thead th")).toHaveCount(5); // 주 + 가반·나반 × 대수·물리
-  await expect(page.getByRole("button", { name: "엑셀로 내보내기", exact: true })).toHaveCount(0); // 백업은 관리 권한만
+  await expect(page.getByRole("button", { name: "학기 기록 전체 엑셀로 내보내기", exact: true })).toHaveCount(0); // 백업은 관리 권한만
   await table.locator("tbody tr").first().getByRole("link").first().click();
-  await expect(cond.getByRole("tab", { name: "주간 입력", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(cond.getByRole("tab", { name: "한 주씩 쓰기", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
 test("평가 › 반 명단: 커트라인 표 없음·모의고사 바로가기 · 지망 칸 저장(from) · 충돌 창 · [바뀐 내역] · 학생 이름 링크", async ({ page, request }) => {

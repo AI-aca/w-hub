@@ -21,7 +21,7 @@ export const STUDENT_REFS: readonly { t: string; c: string; ko: string; log?: tr
   { t: "class.class_moves", c: "student_id", ko: "반 이동 기록" },
   { t: "class.mock_skips", c: "student_id", ko: "모의고사 빼기" },
   { t: "class.review_scores", c: "student_id", ko: "복습 테스트" },
-  { t: "class.carried_counts", c: "student_id", ko: "옮겨 온 횟수" },
+  { t: "class.carried_counts", c: "student_id", ko: "날짜 모르는 지난 기록" },
   { t: "class.next_places", c: "student_id", ko: "다음 학기 반" },
   { t: "class.report_plans", c: "student_id", ko: "실행 계획" },
   { t: "class.sends", c: "student_id", ko: "발송 기록" },

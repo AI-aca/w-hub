@@ -29,7 +29,7 @@ async function homeAt(page: Page, at: string): Promise<{ n: number; rows: string
 /** 입력 현황 표에서 센 수: weeks(시작한 수업의 주차) 줄의 '0/n'(n > 0) 칸 */
 async function countGrid(page: Page, weeks: string[]): Promise<number> {
   await page.goto(`/#/weiz/class/${S.term}/status?only=0`);
-  const t = page.getByRole("table", { name: "주간 기록 입력 현황" });
+  const t = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
   await expect(t.locator("tbody a").first()).toBeVisible({ timeout: 30_000 });
   const labels = await t.locator("tbody a").evaluateAll((as) => as.map((a) => a.getAttribute("aria-label") ?? ""));
   return labels.filter((l) => weeks.includes(l.split(" ")[0]) && / 0\/[1-9]\d*명 입력$/.test(l)).length;
