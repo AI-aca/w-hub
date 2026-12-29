@@ -169,7 +169,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "c-plan", title: "진도 적기", need: { area: CLASS, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [진도·계획]을 누르면 [진도]가 열립니다. 조건 줄에서 [과목별 보기]·[반별 보기]로 표 모양을 고릅니다.", clip: "c-plan-1", go: cls("math") },
       { text: "[+ 주차 추가]를 누르고 [주차 이름]을 쓴 뒤 [저장]을 누릅니다. 비우면 'N주차'가 됩니다.", clip: "c-plan-2", go: cls("math") },
-      { text: "표 칸에 진도를 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. 주차 이름은 줄 끝 '고치기'에서 바꾸거나 삭제합니다.", clip: "c-plan-3", go: cls("math") },
+      { text: "표 칸에 진도를 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. 맨 왼쪽 주차 이름을 누르면 이름을 바꾸거나 삭제합니다.", clip: "c-plan-3", go: cls("math") },
     ] },
     { id: "c-roster", title: "수강생 넣기·반 정하기", need: { area: CLASS, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [학생·반편성]을 누르면 이 과정의 수강생과 반·반편성 점수가 나옵니다.", clip: "c-ros-1", go: cls("roster") },
