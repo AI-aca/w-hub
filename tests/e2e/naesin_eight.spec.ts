@@ -30,7 +30,7 @@ async function owner(rq: APIRequestContext): Promise<(ws: string, action: string
   };
 }
 
-test("준비: 두 작업공간에 가상 학교 8곳 · 과학 시험 네 번 · 학교마다 학생 둘", async ({ request }) => {
+test("준비: 두 작업공간에 가상 학교 8곳 · 과학 시험 네 번 · 학교마다 학생 넷", async ({ request }) => {
   const call = await owner(request);
   for (const [ws] of SPACES) {
     await db`update core.workspace_areas set ready = true where workspace_id = ${ws} and area = 'scores_naesin'`;
@@ -43,11 +43,11 @@ test("준비: 두 작업공간에 가상 학교 8곳 · 과학 시험 네 번 ·
     }
     for (const [k, name] of SCHOOLS.entries()) {
       const [sc] = await db`insert into org.schools (workspace_id, center_id, name, level) values (${ws}, ${c.id}, ${name}, '고') returning id::int as id`;
-      for (const n of [0, 1]) {
-        const id = (await call(ws, "studentSave", { name: `가상${name.slice(0, 2)}${n ? "둘" : "하나"}`, center_id: c.id })).id as string;
+      for (const n of [0, 1, 2, 3]) {
+        const id = (await call(ws, "studentSave", { name: `가상${name.slice(0, 2)}${["하나", "둘", "셋", "넷"][n]}`, center_id: c.id })).id as string;
         for (const [i, a] of ex.entries()) {
           await db`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, detail_subject, score, status)
-            values (${a}, ${id}, ${c.id}, ${sc.id}, ${i < 3 ? "고1" : "고2"}, '', ${Math.min(100, 97 - k * 4 + (n ? -3 : 4) + ((i * 3 + k) % 4) * 2)}, '정상')`;
+            values (${a}, ${id}, ${c.id}, ${sc.id}, ${i < 3 ? "고1" : "고2"}, '', ${Math.min(100, 98 - k * 2 - n * 4 + ((i * 3 + k) % 4) * 2)}, '정상')`;
         }
       }
     }
