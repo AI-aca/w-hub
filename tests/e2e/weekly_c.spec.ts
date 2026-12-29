@@ -250,15 +250,16 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
   await expect(page.locator("dialog.sheet")).toHaveCount(0);
   // 2차: 이 기간 조치 한 줄(박서연 = 보충수업 1회, 학부모 상담 1회)
-  await page.locator(".head .cond").getByLabel("리포트", { exact: true }).selectOption({ label: "2차 · 1주 ~ 6주" });
+  await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}/2`);
+  await expect(page.locator(".hfacts")).toContainText("리포트 2차");
   await openStu("박서연");
   await expect(dlg.locator(".rp-care")).toContainText("이 기간(1주 ~ 6주)에 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
   await expect(dlg.locator("svg[aria-label='모의고사 종합 추이(200점)']")).toBeVisible();
   await shot(page, "38_리포트_2차_사후관리");
   // 이 과정은 복습 테스트로 센다 → 표 머리도 복습 테스트
-  await expect(dlg.locator(".rp-page").nth(2).locator("th", { hasText: "테스트" })).toHaveText("복습 테스트");
-  await expect(dlg.locator(".rp-page").nth(2).locator("th", { hasText: "점수" })).toHaveText(["출결 점수", "수업 참여 점수"]); // 등급으로 세는 과정
-  await dlg.locator(".rp-page").nth(2).screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
+  await expect(dlg.locator(".rp-page").last().locator("th", { hasText: "테스트" })).toHaveText("복습 테스트");
+  await expect(dlg.locator(".rp-page").last().locator("th", { hasText: "점수" })).toHaveText(["출결 점수", "수업 참여 점수"]); // 등급으로 세는 과정
+  await dlg.locator(".rp-page").last().screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
   await dlg.locator(".rp-page").nth(1).screenshot({ path: shots ? `${shots}/39_리포트_2차_2쪽.png` : undefined });
 });
 
