@@ -1087,6 +1087,18 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
   eq(cp[0].n, act.find((r) => r.name === cp[0].name)?.n, "그 센터 재원 수 = 학생 표");
   eq(prog(hc, "naesin")!.total, await screenNaesin("cadm"), "내신 응시 줄 = 내신 화면 응시 줄 합");
   ok(prog(hc, "naesin")!.done <= prog(hc, "naesin")!.total);
+  // 덧글 = 점수가 빈 줄이 하나라도 있는 학생 수 · 빈 줄 수(원장님 12-29), 누르면 빈 줄이 가장 많은 시험. 성적 입력의 띠(naesinPick blank)와 같은 수
+  const np = prog(hc, "naesin")!, sd = Number((await sql`select id from org.centers where workspace_id = 'weiz' and name = ${cp[0].name}`)[0].id), yr = Number(np.go.params.school_year);
+  const bl = await sql`select x.semester, x.period, x.subject, coalesce(a.student_id::text, concat_ws('|', a.taker_name, a.taker_no, a.school_id)) as who from assess.attempts a join assess.assessments x on x.id = a.assessment_id
+    where x.kind = 'naesin' and x.status = 'active' and x.center_id = ${sd} and x.school_year = ${yr} and a.kind = 'naesin' and a.deleted_at is null and a.score is null
+      and exists (select 1 from exam_analysis.subjects s where s.center_id = ${sd} and s.active and s.name = x.subject)`;
+  const kids = new Set(bl.map((r) => r.who)).size, per = Map.groupBy(bl, (r) => `${r.subject}|${r.semester}-${r.period}`), most = Math.max(0, ...[...per.values()].map((x) => x.length));
+  eq(np.total - np.done, bl.length, "빈 줄 = 전체 − 넣은 줄");
+  eq(np.note, bl.length ? `${yr}학년도 · 점수 안 넣은 학생 ${kids}명 · ${bl.length}과목` : `${yr}학년도 · 모두 끝`, "내신 판 덧글");
+  if (bl.length) eq([np.open, per.get(`${np.go.params.subject}|${np.go.params.exam}`)?.length], [true, most], "누르면 빈 줄이 가장 많은 시험");
+  const bk = ok200(await W(T.cadm, "naesinPick", { area: "scores_naesin", blank_year: yr, blank_center: sd })).blank;
+  eq([bk.kids, bk.n - bk.scored, (bk.exams as J[]).map((x) => x.n)], [kids, bl.length, [...per.values()].map((x) => x.length).sort((x, y) => y - x)], "성적 입력 띠 = 홈과 같은 셈");
+  eq((await W(T.cadm, "naesinPick", { area: "scores_naesin", blank_year: yr, blank_center: Number((await sql`select id from org.centers where workspace_id = 'weiz' and id <> ${sd} and kind = 'current' and active limit 1`)[0].id) })).status, 403, "맡지 않은 센터의 빈 줄은 볼 수 없음");
   const ad = prog(hc, "admission")!;
   ok(ad.total > 0 && ad.done > 0 && ad.done < ad.total, `생기부 진단 끝 ${ad.done} / 관리 중 ${ad.total}(가상 자료에 둘 다 있음)`);
   // 판 '남은 n명' = 진단 전(할 일 묶음) + 생기부 없음 — 덧글이 그 차이를 적는다(총괄 12-19 H5)
