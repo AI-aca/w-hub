@@ -157,15 +157,6 @@ Deno.test({ name: "새 진단 점수 근거: 역할 거르기(관리 = 점수·�
   ok(w.report.includes("지원학교 적합도") && w.report.includes(C.YEAR3_NOTE), "적합도 · 3학년 미반영 안내");
 }});
 
-Deno.test({ name: "결과표 '산정 근거' 쪽: 30항목마다 탐색 범위 · 근거 문장. 점수 · 배점 · 채점 기준은 관리자용만", ...opts, fn: () => {
-  const d = { mathGrades: ["2-1 수학 B (-25점)"], mathSeteukExtracted: { "2-1": { deepArr: ["가상 깊은 탐구"] }, "2-2": { deepArr: ["가상 뒤 탐구"] } } }, sc = W.scoreByStage(d, "B");
-  const p = C.paperBasis(d, sc, "B", false), a = C.paperBasis(d, sc, "B", true);
-  deepStrictEqual([p.length, a.length, C.SCI_RANGE.length], [30, 30, 30]);
-  ok(p.every((c) => Object.keys(c).sort().join() === "quote,range,title") && !JSON.stringify(p).includes("소계") && !JSON.stringify(p).includes("(-25점)"), "점수 없음");
-  ok(a[9].range.startsWith("교과학습발달상황(세부능력 및 특기사항) 내 수학 교과") && "score" in a[9] && !JSON.stringify(p).includes("가상 뒤 탐구"), "고른 학기 뒤 문장 없음");
-  deepStrictEqual([C.paperBasis(null, null, "B", false), C.paperBasis({}, sc, "B", false)], [[], []]);
-}});
-
 Deno.test({ name: "적힌 학기 표시: 고른 학기 뒤의 수상 · 탐구 · 독서 · 봉사 · 출결 · 부정 표현은 점수에 들어가지 않고, 표시가 없는 진단은 그대로", ...opts, fn: () => {
   const L = ["totalAwardsExtracted", "mathSciBooksExtracted", "helpSharingExtracted"], three = ["가상 하나", "가상 둘", "가상 셋"];
   const base = { ...Object.fromEntries(L.map((k) => [k, three])), volunteerHoursExtracted: [30, 31], negativeCharacterExtracted: { lowArr: ["가상 부정"] },

@@ -164,12 +164,16 @@ Deno.test({ name: "되살린 채점(옛 과학고 원본): 환각 금지 규칙 
   const [d] = await sql`select total::float8 as total, missing_terms, extracted_json->'totalAwardsExtracted' as a, scores_json->'items' as items from admission.diagnoses where id = ${id}`;
   eq([(d.items as J[]).find((i) => i.no === 5)!.current, d.a.length, d.missing_terms], [4, 3, true], "수상 둘만 셈 · 뽑은 것은 그대로 저장");
   for (const mode of ["parent", "teacher", "admin"]) {
-    const r = ok200(await W(mode === "admin" ? "ad" : "vw", "admReport", { diagnosis_id: id, mode })), c = r.report.basis[4];
-    eq([r.diagnosis.no_terms, r.report.basis.length, c.quote, "score" in c, "desc" in c], [["2-1 과학"], 30, ["가상상 하나", "가상상 둘"], mode === "admin", mode === "admin"], mode);
-    ok(c.range === "수상경력 표 전체 (1, 2, 3학년 총 3개 학년)" && r.report.overall.includes("[종합 총평]"), mode);
+    const r = ok200(await W(mode === "admin" ? "ad" : "vw", "admReport", { diagnosis_id: id, mode }));
+    eq([r.diagnosis.no_terms, "basis" in r.report], [["2-1 과학"], false], mode);
+    ok(!JSON.stringify(r).includes("가상상 하나"), `${mode}: 생기부에서 뽑은 문장은 결과표 응답에 없음`);
+    ok(r.report.overall.includes("[종합 총평]"), mode);
     eq(r.report.overall.includes("(+3점)"), mode === "admin", "학부모용 · 선생님용 총평에는 점수 표시 없음");
   }
   const b = ok200(await W("vw", "admSciBasis", { student_id: S.sid, diagnosis_id: id })).basis;
+  // 결과표에서 뺀 산정 근거는 여기서 본다: 30개 항목마다 탐색 범위 · 생기부 문장, 관리 권한은 점수 · 배점 · 채점 기준까지
+  eq([b.cards.length, b.cards.every((c: J) => c.range && c.title), b.cards[4].quote, b.cards[4].range], [30, true, ["가상상 하나", "가상상 둘"], "수상경력 표 전체 (1, 2, 3학년 총 3개 학년)"]);
+  ok(ok200(await W("ad", "admSciBasis", { student_id: S.sid, diagnosis_id: id })).basis.cards.every((c: J) => "score" in c && "max" in c && c.desc && c.range), "관리 = 점수 · 배점 · 채점 기준");
   ok(b.report.includes("영역별 총평") && b.cards[4].range && !("score" in b.cards[4]) && b.missing.length === 1 && b.missing[0].startsWith("적힌 학기를 알 수 없는 기록"), JSON.stringify(b.missing));
   ok(!seen.find((x) => x.k === "A1")!.text.includes("쓰였습니다") && seen.find((x) => x.k === "A3")!.text.includes("attendanceByYear"), "학기 표시를 청함");
   seen.length = 0; await run("ALL");

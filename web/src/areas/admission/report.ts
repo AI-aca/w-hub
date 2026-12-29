@@ -23,7 +23,7 @@ import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
 import { swapTo } from "./bigview";
 import { dgHead, dgStu, noPicDeep, TERM_CHECKS } from "./dgframe"; import { cameBack, newSeen } from "../../shell/fresh";
-import { basisPart, missBox, overallBox, type PaperItem } from "./dgbasis";
+import { missBox, overallBox } from "./dgbasis";
 
 export type Mode = "parent" | "teacher" | "admin";
 const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "선생님용", admin: "관리자용" };
@@ -47,7 +47,7 @@ interface Rep {
   advice: { summary: string; items: { no: number | null; title: string; right: string; advice: string; examples: string[] }[]; shortage: string[] } | null;
   roadmap: { kind: "new"; tasks: { what: string; term: string; how: string; why: string }[]; finalChecks: string[] }
     | { kind: "old"; terms: { term: string; focus: string; actions: Act[]; checks: string[] }[] } | { kind: "none" };
-  penalty: Record<"24" | "30", boolean>; overall: string; basis: PaperItem[];
+  penalty: Record<"24" | "30", boolean>; overall: string;
 }
 interface Resp {
   student: { id: string; name: string; name_no: number; center_id: number | null; center?: string; school_name: string };
@@ -239,7 +239,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
       <div class="dg-sec t0">${par ? "④" : "⑤"} 총평</div>
       ${overallBox(r.overall)}${adviceItems}
       ${adm && adv && adv.shortage.length ? html`<p class="dg-muted" style="font-size:12.5px;margin-top:8px"><b>사례 부족 분류(관리자 전용):</b> ${adv.shortage.join(" · ")} — 합격 사례를 더 뽑으면 채워집니다.</p>` : nothing}`)}
-    ${rmPages}${r.basis.length ? page(basisPart(r.basis, par ? "⑥" : "⑦", AREA_KO, fin)) : nothing}`;
+    ${rmPages}`;
 }
 
 /** 원본 PDF: 서버가 10분짜리 주소를 만들면 새 창으로 연다(열람 기록은 서버가 남김) */
@@ -336,7 +336,7 @@ async function pdfBytes(): Promise<Uint8Array> {
         const sec = box.firstElementChild as HTMLElement, base = sec.getBoundingClientRect().top, total = Math.ceil(sec.getBoundingClientRect().height);
         const atoms: Element[] = [];
         collect(sec, atoms);
-        const T = atoms.filter((x) => !x.matches(".dg-pf")).map((x) => ({ t: x.getBoundingClientRect().top - base, h: x.matches(".dg-sec,.dg-sub,.dg-bt") }));
+        const T = atoms.filter((x) => !x.matches(".dg-pf")).map((x) => ({ t: x.getBoundingClientRect().top - base, h: x.matches(".dg-sec,.dg-sub") }));
         const cuts = [0];
         let y0 = 0;
         while (total - y0 > H + 30) {

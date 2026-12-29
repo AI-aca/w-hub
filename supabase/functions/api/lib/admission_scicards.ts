@@ -173,11 +173,6 @@ export function sciBasis(extracted: unknown, report: string | null, total: numbe
 const cardsFor = (cards: SciCard[], admin: boolean) =>
   cards.map((c, i) => (admin ? { ...c, range: SCI_RANGE[i] } : { title: c.title, range: SCI_RANGE[i], quote: c.quote.map((q) => sciQuote(q, false)) }));
 
-/** 진단 결과표(학부모용·선생님용·관리자용)의 '산정 근거' 쪽: 항목마다 탐색 범위와 생기부 문장. 점수·배점·설명은 관리자용만. 뽑은 근거가 없으면 빈 목록 */
-export function paperBasis(extracted: unknown, scores0: unknown, stage: string, admin: boolean) {
-  if (!extracted || typeof extracted !== "object" || !Object.keys(extracted).length) return [];
-  try { return cardsFor(sciCards(withinStage(extracted, (STAGE_OK.has(stage) ? stage : "ALL") as Stage), storedScores(scores0) ?? {}), admin); } catch { return []; }
-}
 /** 3-1까지 진단에 붙이는 안내(옛 과학고 원본 backend_logic.js 650줄의 평가 기준 안내) */
 export const YEAR3_NOTE = "3학년의 창의적 체험활동 · 세부능력 및 특기사항 · 행동특성 및 종합의견은 원서를 내기 전에 모두 알 수 없어 반영하지 않은 점수입니다.";
 

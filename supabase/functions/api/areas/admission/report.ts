@@ -12,7 +12,6 @@ import { ITEM_CATS } from "../../lib/admission_plan.ts";
 import { admStudent, AREA, onlyWeizAdm } from "../../lib/admission_scope.ts";
 import { type Claim, newAdviceJob, startStep } from "../../lib/admission_job.ts";
 import { type Mode, MODES, reportOf, xClean } from "../../lib/admission_report.ts";
-import { paperBasis } from "../../lib/admission_scicards.ts";
 import { inPool } from "../../lib/admission_exauto.ts";
 import { ownerAsk } from "../../lib/admission_owner.ts";
 
@@ -44,7 +43,7 @@ export default [
         diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json, owner_ask: await ownerAsk(tx, d.record_file_id),
           // 성적이 빠진 학기(만점으로 셈한 학기)는 학부모용에도 알린다(원장님 12-28 — 옛 과학고 원본 보고서 머리의 누락 경고)
           no_terms: missingTermsOf(d.extracted_json, d.stage as Stage) },
-        report: reportOf(d.scores_json, d.advice_json, mode, { overall: d.report_md, basis: paperBasis(d.extracted_json, d.scores_json, d.stage, mode === "admin") }),
+        report: reportOf(d.scores_json, d.advice_json, mode, { overall: d.report_md }),
       };
     },
   }),

@@ -1,7 +1,7 @@
 // 영재학교·과학고 입시 — 진단지 3종(학부모용·선생님용·관리자용)에 보낼 값 고르기. 순수 계산(DB 없음).
 // 원본: 생기부분석 화면(School-Record 7f88baf index.html) viewResult 1408~1531 · exList 430 · xClean 1392 · gateSum. 대조표 52번 4-2.
 // 보기 규칙은 이 파일 한 곳(52번 4-2 '보기 규칙 한눈에', 카드 P-1·D-12): 화면에서 숨기지 않고 **서버가 보기마다 필요한 값만** 보낸다.
-//   학부모용 = 30항목 점수 쪽 없음(점수·달성 %를 보내지 않음 — 산정 근거 쪽의 문장과 탐색 범위만) · AI 문장에서 '(+N점)'과 '(연결 항목 N번)' 모양을 지움 · 할 일의 '왜' 없음
+//   학부모용 = 30항목 점수 쪽 없음(점수·달성 %를 보내지 않음) · AI 문장에서 '(+N점)'과 '(연결 항목 N번)' 모양을 지움 · 할 일의 '왜' 없음
 //   선생님용   = 30항목은 달성 %만(점수·배점 숫자는 보내지 않음) · AI 문장에서 '(+N점)' 모양만 지움
 //   관리자용 = 모든 점수·배점·사례 부족 분류
 //   막대·점수 링의 숫자(영역 점수·남은 학기 최대 등)는 세 보기 모두 원본처럼 보인다(원본 pub 은 AI 문장에만 걸림).
@@ -44,9 +44,8 @@ const pc1 = (c: number, m: number) => (Math.max(0, c) / m * 100).toFixed(1) + "%
 export interface ReportItem { no: number; title: string; status: string; xp: boolean; current?: number; max?: number; pct?: number | null }
 export type Act = string | { what: string; why?: string; how: string };
 
-type PaperBasis = { title: string; range: string; quote: unknown[]; score?: number; max?: number; desc?: string }[];
 /** 진단 한 건(scores_json·advice_json) → 보기(mode)에 맞는 진단지 값 */
-export function reportOf(scores0: unknown, advice0: unknown, mode: Mode, more: { overall?: unknown; basis?: PaperBasis } = {}) {
+export function reportOf(scores0: unknown, advice0: unknown, mode: Mode, more: { overall?: unknown } = {}) {
   const s = obj(scores0), adv = advice0 && typeof advice0 === "object" ? obj(advice0) : null, g0 = s.gate ? obj(s.gate) : null;
   const adm = mode === "admin", par = mode === "parent", T = (t: unknown) => pub(t, mode);
   const items = arr(s.items).map(obj);
@@ -89,7 +88,7 @@ export function reportOf(scores0: unknown, advice0: unknown, mode: Mode, more: {
     : terms.length
     ? { kind: "old" as const, terms: terms.map((r) => ({ term: str(r.term), focus: r.focus ? T(r.focus) : "", actions: arr(r.actions).map(act), checks: arr(r.checks).map(T) })) }
     : { kind: "none" as const };
-  // 영역별 총평(report_md) · 산정 근거(항목마다 탐색 범위와 생기부 문장): 세 보기 모두(원장님 12-28). 점수·배점·설명은 관리자용 근거에만 실려 온다(paperBasis)
-  return { mode, overall: T(more.overall), basis: more.basis ?? [], scores, gate, items: cells, advice, roadmap, penalty: { 24: !!itm(24), 30: !!itm(30) } };
+  // 영역별 총평(report_md): 세 보기 모두(원장님 12-28). 산정 근거(탐색 범위 · 생기부 문장)는 결과표에 싣지 않는다 — [점수 근거] 탭(admSciBasis)에서만(원장님 12-29)
+  return { mode, overall: T(more.overall), scores, gate, items: cells, advice, roadmap, penalty: { 24: !!itm(24), 30: !!itm(30) } };
 }
 export type Report = ReturnType<typeof reportOf>;

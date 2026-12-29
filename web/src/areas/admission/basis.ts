@@ -101,9 +101,12 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
     <div class="card" style="margin-bottom:12px" aria-label="종합 평가"><div class="ch"><h3>${old ? "종합 평가" : "종합 평가(영역 점수·총평)"}</h3></div>
       <div class="cb bs-rep">${b.report.trim() ? noPicText(b.report).split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">종합 평가가 없습니다.</span>`}</div></div>
     <div class="card" aria-label="30개 세부 항목별 채점 주요 근거"><div class="ch"><h3>30개 세부 항목별 채점 주요 근거</h3>${b.recomputed ? html`<span class="chip info" title=${RECOMP}>다시 계산함</span>` : nothing}</div>
-      <div class="cb">${b.recomputed ? html`<p class="note" style="margin:0 0 var(--sp-2)">${RECOMP}</p>` : nothing}${b.cards.length ? html`<div class="bs-grid">${b.cards.map((c) => card(c, !!d.admin))}</div>` : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</div></div>
+      <div class="cb">${b.recomputed ? html`<p class="note" style="margin:0 0 var(--sp-2)">${RECOMP}</p>` : nothing}${b.cards.length ? AREAS.map(([name, from, to]) => html`<h4 class="bs-area">${name}</h4><div class="bs-grid">${b.cards.slice(from, to).map((c) => card(c, !!d.admin))}</div>`) : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</div></div>
   </div>`);
 }
+
+/** 30개 항목의 영역 나눔(결과표의 산정 근거 쪽에만 있던 머리를 옮김, 원장님 12-29) */
+const AREAS: [string, number, number][] = [["영역 1 · 학업역량", 0, 12], ["영역 2 · 진로적합성", 12, 18], ["영역 3 · 인성", 18, 30]];
 
 /** 원본 renderScoreBasisCards 와 같은 짜임: '학기]'·'학년]' 줄은 굵은 머리줄(원본 ▶ 는 그림 글자라 뺌, 항목 170), 그 밑이 비면 '- 기재 내용 없음 -' */
 function card(c: Card, admin: boolean): TemplateResult {
