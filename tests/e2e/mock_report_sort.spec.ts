@@ -1,4 +1,4 @@
-// 모의고사 › 성적표의 학생 목록: 칸 머리(학생 · 센터 · 학년 · 환산 총점 · 환산 백분위 · 종합 점수)를 누르면 그 칸으로 정렬(원장님 12-29). 두 작업공간 모두. 자료는 모두 가상.
+// 모의고사 › 성적표의 학생 목록: 칸 머리(학생 · 센터 · 학년 · 환산 총점 · 환산 백분위 · 종합 점수)를 누르면 그 칸으로 정렬(원장님 12-29). 모의고사가 있는 작업공간은 하나뿐이라 그곳만. 자료는 모두 가상.
 //   규칙 = 순위별 정리와 같음: 점수는 큰 것부터 · 나머지는 작은 것부터, 다시 누르면 거꾸로, 빈 값은 늘 맨 아래, 다른 화면에 갔다 와도 그대로, 새로 고치면 처음(가나다순).
 //   사진은 확인 앞에서 찍는다 — 같은 시험을 고치기 전 코드로 돌리면 고치기 전 모습이 남는다.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
@@ -16,7 +16,7 @@ test.beforeAll(async ({ request }) => {
   resetDb();
   const { owner, me } = await seedBase(request);
   Object.assign(S, await seedNormal(request, owner, me), { owner });
-  for (const ws of [S.wsA, S.wsB]) {
+  for (const ws of [S.wsA]) {
     const c = (action: string, body: J = {}) => call(request, owner, action, body, ws);
     const cen = me.centers.filter((x: J) => x.workspace_id === ws).sort((a: J, b: J) => (a.sort ?? 0) - (b.sort ?? 0)), ids: string[] = [];
     for (const [name, at] of KIDS) ids.push((await c("studentSave", { name, center_id: (cen[at] ?? cen[0]).id, school_name: "가상중학교", entry_year: 2025 })).id);
@@ -49,13 +49,13 @@ const th = (page: Page, name: string) => page.locator(".mk-rp-list thead th", { 
 const order = async (page: Page) => (await rows(page).locator("td:nth-child(2)").allInnerTexts()).map((x) => x.trim().at(-1)).join("");
 const shot = async (page: Page, n: string) => { await page.mouse.move(1, 1); await page.waitForTimeout(500); await page.screenshot({ path: `test-results/shots/mock_report_sort/${n}.png` }); };
 
-for (const w of ["wsA", "wsB"]) {
-  test(`성적표 목록(${w}): 칸 머리마다 오름 · 내림 · 빈 값은 맨 아래 · 창의 앞뒤 학생 · 조건을 바꾼 뒤 · 다른 화면에 갔다 와도 · 새로 고침`, async ({ page }) => {
+for (const w of ["wsA"]) {
+  test(`성적표 목록: 칸 머리마다 오름 · 내림 · 빈 값은 맨 아래 · 창의 앞뒤 학생 · 조건을 바꾼 뒤 · 다른 화면에 갔다 와도 · 새로 고침`, async ({ page }) => {
     await open(page, S[w]);
-    await shot(page, `${w}_1_처음`);
+    await shot(page, `1_처음`);
     await expect.poll(() => order(page)).toBe("가나다라마바");
     await th(page, "환산 총점").click();
-    await shot(page, `${w}_2_환산총점_누름`);
+    await shot(page, `2_환산총점_누름`);
     // 점수: 큰 것부터(다 100% · 나 라 80% 같으면 가나다순 · 가 50% · 바 20%), 미응시(마)는 어느 쪽이든 맨 아래
     await expect.poll(() => order(page)).toBe("다나라가바마");
     await expect(th(page, "환산 총점")).toHaveAttribute("aria-sort", "descending");
@@ -68,7 +68,7 @@ for (const w of ["wsA", "wsB"]) {
     await expect(who).toHaveText("가상정렬나");
     await pv.getByRole("button", { name: "다음 학생 ▶" }).click();
     await expect(who).toHaveText("가상정렬라");
-    await shot(page, `${w}_3_창_다음학생`);
+    await shot(page, `3_창_다음학생`);
     await page.keyboard.press("Escape");
     await expect(pv).toHaveCount(0);
     for (const [name, first, second] of [["환산 총점", "바가나라다마", "다나라가바마"], ["종합 점수", "다나라가바마", "바가나라다마"], ["환산 백분위", "다나라가바마", "바가나라다마"], ["학년", "다나바라가마", "가라나바다마"], ["학생", "가나다라마바", "바마라다나가"]]) {
@@ -101,7 +101,7 @@ for (const w of ["wsA", "wsB"]) {
     // 390: 표가 상자 안에서만 밀림
     await page.setViewportSize({ width: 390, height: 844 });
     await th(page, "환산 총점").click();
-    await shot(page, `${w}_4_390`);
+    await shot(page, `4_390`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 }
