@@ -96,7 +96,7 @@ test("① 이미 있음 → [기존 것 열기]: 창이 닫히고 그 시험이 
   await box(page, "이미 등록된 시험입니다").getByRole("button", { name: "기존 것 열기" }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(examBtn(page, "1학기 기말")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("table", { name: "문항 입력 표" }).getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 저장된 문항");
+  await expect(page.getByRole("table", { name: "문항 입력 표" }).getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 저장된 문항");
   await expect(page.locator(".ai-card")).toHaveCount(0);
   expect((await call(request, "anaAiCheck", keyOf("1-기말"))).open_run).toBeNull();
 });

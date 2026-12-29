@@ -244,7 +244,7 @@ test("기출 분석 문항 입력: 30초 넘겨 쓰는 동안 다른 분이 같�
   const { me, other, close } = await two(browser);
   for (const p of [me, other]) await openPaper(p);
   const g = () => call(request, "anaSheet", paper());
-  await clash({ name: "문항입력", me, other, cell: (p) => p.locator(".main").getByLabel("1번째 줄 문항 내용"), old: "처음 문항", theirs: "다른 분 문항", mine: "내 문항", server: async () => (await g()).questions[0].content, arrive: () => next(me, "anaSheet", 60_000) });
+  await clash({ name: "문항입력", me, other, cell: (p) => p.locator(".main").getByLabel("1번째 줄 세부 내용"), old: "처음 문항", theirs: "다른 분 문항", mine: "내 문항", server: async () => (await g()).questions[0].content, arrive: () => next(me, "anaSheet", 60_000) });
   await clash({ name: "총평", me, other, cell: (p) => p.locator(".main").getByLabel("문항 분석 총평"), old: "처음 총평", theirs: "다른 분 총평", mine: "내 총평", server: async () => (await g()).paper.comment, arrive: () => next(me, "anaSheet", 60_000) });
   await close();
 });

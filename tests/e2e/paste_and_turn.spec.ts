@@ -17,7 +17,7 @@ const key = (ws: string, grade: number, period = "중간", semester = 1) => ({ s
 const url = (ws: string, grade: number, e = "1-중간") => `/#/${ws}/naesin/qinput?c=${S[`c_${ws}`]}&y=${year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${S[`sc_${ws}`]}&g=${grade}&e=${encodeURIComponent(e)}`;
 /** 저장된 문항: 번호 · 문항 내용 · 비고 */
 const rows = async (ws: string, grade: number) => ((await call("anaSheet", key(ws, grade), ws)).questions as J[]).map((q) => [q.no, q.content, q.note]);
-const cell = (page: Page, i: number, f = "문항 내용") => page.getByLabel(`${i}번째 줄 ${f}`);
+const cell = (page: Page, i: number, f = "세부 내용") => page.getByLabel(`${i}번째 줄 ${f}`);
 /** 엑셀에서 복사한 글을 그 칸에 붙여넣기. 화면이 막지 않으면 브라우저처럼 그 칸에 글 그대로 */
 async function paste(page: Page, c: Locator, text: string, html = ""): Promise<void> {
   await c.focus();

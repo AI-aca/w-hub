@@ -205,7 +205,7 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   }).toPass({ timeout: 20_000 });
   await rv.getByRole("button", { name: "확정 저장" }).click();
   const table = page.getByRole("table", { name: "문항 입력 표" });
-  await expect(table.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 일차함수 그래프의 기울기", { timeout: 30_000 });
+  await expect(table.getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 일차함수 그래프의 기울기", { timeout: 30_000 });
   const card = page.getByRole("region", { name: "AI 총평" });
   await expect(card.getByRole("button", { name: "총평 다시" })).toBeVisible({ timeout: 60_000 });
   const failToast = page.locator("#toasts .toast.bad").filter({ hasText: "총평을 쓰지 못했습니다" });

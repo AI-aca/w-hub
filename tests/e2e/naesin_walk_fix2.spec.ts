@@ -48,7 +48,7 @@ for (const [w, h] of [[1280, 720], [1707, 897]]) {
     await page.setViewportSize({ width: w, height: h });
     await openAs(page, "owner@test.kr", url("weiz", "qinput", S.a, "수학", "중", S.sm, 3, "1-중간"));
     const box = page.locator(".gridwrap", { has: page.getByRole("table", { name: "문항 입력 표" }) });
-    await expect(page.getByLabel("6번째 줄 문항 내용", { exact: true })).toHaveValue("가상 문항 6");
+    await expect(page.getByLabel("6번째 줄 세부 내용", { exact: true })).toHaveValue("가상 문항 6");
     await page.evaluate(() => document.fonts.ready);
     await shot(page, `1_문항입력_${w}`);
     const look = async () => await box.evaluate((b) => {
@@ -66,7 +66,7 @@ for (const [w, h] of [[1280, 720], [1707, 897]]) {
     const heads = await box.evaluate((b) => {
       const word = (e: Element) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
       const acts = [...b.querySelectorAll("th.acth")], seen = (e: Element) => { const q = word(e); return e.contains(document.elementFromPoint((q.left + q.right) / 2, (q.top + q.bottom) / 2)); };
-      const text = [...b.querySelectorAll("thead th.l")].find((e) => e.textContent === "문항 내용")!;
+      const text = [...b.querySelectorAll("thead th.l")].find((e) => e.textContent === "세부 내용")!;
       return { acts: acts.map((e) => e.textContent), seen: acts.map(seen), text: seen(text) && word(text).right <= acts[0].getBoundingClientRect().left };
     });
     expect(heads).toEqual({ acts: ["올리기", "내리기", "삭제"], seen: [true, true, true], text: true });
@@ -79,9 +79,9 @@ for (const [w, h] of [[1280, 720], [1707, 897]]) {
       expect(gap).toBeGreaterThanOrEqual(-1);
       await box.evaluate((b) => { b.scrollLeft = 0; });
       await page.getByRole("button", { name: "2번째 줄 위로", exact: true }).click();
-      await expect(page.getByLabel("1번째 줄 문항 내용", { exact: true })).toHaveValue("가상 문항 2");
+      await expect(page.getByLabel("1번째 줄 세부 내용", { exact: true })).toHaveValue("가상 문항 2");
       await page.getByRole("button", { name: "1번째 줄 아래로", exact: true }).click();
-      await expect(page.getByLabel("1번째 줄 문항 내용", { exact: true })).toHaveValue("가상 문항 1");
+      await expect(page.getByLabel("1번째 줄 세부 내용", { exact: true })).toHaveValue("가상 문항 1");
     } else expect(a.over).toBeLessThanOrEqual(1);
   });
 }

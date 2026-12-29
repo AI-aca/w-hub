@@ -162,7 +162,7 @@ test("걷기 B(영어): 메뉴 → 문항 입력 → 시작 창 · 수학은 대
   const dt = rv.getByRole("table", { name: "AI 분석 초안" });
   await expect(dt.locator("tbody tr")).toHaveCount(3);
   S.rvHead = (await dt.locator("thead th").allTextContents()).map((s) => s.trim());
-  expect(S.rvHead).toEqual(expect.arrayContaining(["번호", "형태", "출처", "유형", "난이도", "문항 내용", "비고"]));
+  expect(S.rvHead).toEqual(expect.arrayContaining(["번호", "형태", "출처", "유형", "난이도", "세부 내용"]));
   expect(S.rvHead).not.toContain("단원");
   // 범주(수학·과학 지시문 값)는 영어 검수 표에 두지 않음(12-22)
   expect(S.rvHead).not.toContain("범주");
@@ -183,7 +183,7 @@ test("걷기 B(영어): 메뉴 → 문항 입력 → 시작 창 · 수학은 대
   await rv.getByRole("button", { name: "확정 저장" }).click();
   // 말씀 8: 문항 입력 표(시험지 정보로 바꾼 옆 학교) · 총평 · 총평 작성자
   const table = page.getByRole("table", { name: "문항 입력 표" });
-  await expect(table.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 지문 주제 찾기", { timeout: 30_000 });
+  await expect(table.getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 지문 주제 찾기", { timeout: 30_000 });
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.", { timeout: 60_000 });
   S.qHead = (await table.locator("thead th").allTextContents()).map((s) => s.trim());
   for (const [i, q] of Object.values(ANALYZE).entries()) {
@@ -259,7 +259,7 @@ test("고등 영어(변형 유무) · JPG 두 장: 시작 창 → 맞습니까 �
   await page.goto(`/#/${WS}/naesin/qinput?c=${S.cid}&y=${year}&s=${encodeURIComponent("영어")}&l=${encodeURIComponent("고")}&sc=${S.hs}&g=2&e=${encodeURIComponent("1-기말")}`);
   // 빈 시험의 문항 입력 표: 고등 영어 칸(변형 유무, 난이도 없음)
   const table = page.getByRole("table", { name: "문항 입력 표" });
-  await expect(table.locator("thead th")).toHaveText(["순서", "번호", "형태", "출처", "유형", "변형 유무", "문항 내용", "비고", "올리기", "내리기", "삭제"], { timeout: 30_000 });
+  await expect(table.locator("thead th")).toHaveText(["순서", "번호", "형태", "출처", "유형", "변형 유무", "세부 내용", "올리기", "내리기", "삭제"], { timeout: 30_000 });
   // 휴대폰 사진 같은 JPG 두 장(브라우저 canvas 로 만든 가상 그림)
   const jpg = async (n: number) => Buffer.from((await page.evaluate((n) => { const c = document.createElement("canvas"); c.width = 300; c.height = 420; const x = c.getContext("2d")!;
     x.fillStyle = "#fff"; x.fillRect(0, 0, 300, 420); x.fillStyle = "#000"; for (let i = 0; i < n + 3; i++) x.fillRect(20, 30 + i * 40, 260, 6); return c.toDataURL("image/jpeg", 0.9); }, n)).split(",")[1], "base64");
@@ -282,7 +282,7 @@ test("고등 영어(변형 유무) · JPG 두 장: 시작 창 → 맞습니까 �
   await page.locator("dialog[open]").last().getByRole("button", { name: "삭제", exact: true }).click();
   await expect(dt.locator("tbody tr")).toHaveCount(2);
   const head = (await dt.locator("thead th").allTextContents()).map((x) => x.trim());
-  expect(head).toEqual(expect.arrayContaining(["번호", "형태", "출처", "유형", "변형 유무", "문항 내용", "비고"]));
+  expect(head).toEqual(expect.arrayContaining(["번호", "형태", "출처", "유형", "변형 유무", "세부 내용"]));
   for (const no of ["난이도", "범주", "단원"]) expect(head).not.toContain(no);
   for (const [i, q] of Object.values(ANALYZE_H).entries()) {
     await expect(dt.getByLabel(`${i + 1}번째 줄 출처`)).toHaveValue(q.source);
@@ -309,7 +309,7 @@ test("고등 영어(변형 유무) · JPG 두 장: 시작 창 → 맞습니까 �
     await expect(rv.getByRole("button", { name: "확정 저장" })).toBeEnabled({ timeout: 1_000 });
   }).toPass({ timeout: 20_000 });
   await rv.getByRole("button", { name: "확정 저장" }).click();
-  await expect(table.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 고등 요지 찾기", { timeout: 30_000 });
+  await expect(table.getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 고등 요지 찾기", { timeout: 30_000 });
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.", { timeout: 60_000 });
   for (const [i, q] of Object.values(ANALYZE_H).entries()) {
     await expect(table.getByLabel(`${i + 1}번째 줄 변형 유무`)).toHaveValue(q.variant);

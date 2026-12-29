@@ -179,7 +179,7 @@ test("기록 가져오기: 미리 보기 → 묻기(기존 문항은 교체된�
   await expect(lastToast(page)).toContainText("가져오기를 마쳤습니다", { timeout: 15_000 });
   await page.goto(input("중간"));
   await page.reload();
-  await expect(main(page).getByLabel("2번째 줄 문항 내용")).toHaveValue("가상 가져온 문항 둘", { timeout: 45_000 });
+  await expect(main(page).getByLabel("2번째 줄 세부 내용")).toHaveValue("가상 가져온 문항 둘", { timeout: 45_000 });
   expect(await contents()).toEqual(["가상 가져온 문항 하나", "가상 가져온 문항 둘"]);
   await expect(main(page).getByLabel("문항 분석 총평"), "문항 파일만 가져오면 총평은 그대로").toHaveValue("기본 계산 위주의 시험이었습니다.");
 });

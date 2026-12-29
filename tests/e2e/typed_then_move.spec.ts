@@ -14,13 +14,13 @@ const OWNER = "owner@test.kr", S: J = {}, YEAR = 2026;
 const shot = shooter("typed_move");
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const call = (p: Page, a: string, b: J, ws = "weiz") => apiCall(p.request, a, b, S.T, ws);
-const cell = (p: Page, i: number) => p.locator(".main").getByLabel(`${i}번째 줄 문항 내용`);
+const cell = (p: Page, i: number) => p.locator(".main").getByLabel(`${i}번째 줄 세부 내용`);
 const clash = (p: Page) => p.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" });
 const savest = (p: Page) => p.locator(".hsave .savest");
 const PAPERS = [["move", 1, "중간"], ["mine", 1, "기말"], ["blank", 2, "중간"]] as const; // 시험마다 따로 써서 차례에 기대지 않는다
 const key = (ws: string, n: string) => { const [, sem, period] = PAPERS.find(([x]) => x === n)!; return { school_id: S[ws].school, school_year: YEAR, subject: "수학", grade: 2, semester: sem, period }; };
 const saved = async (p: Page, ws: string, n: string) => ((await call(p, "anaSheet", key(ws, n), ws)).questions as J[]).map((q) => q.content);
-const shown = (p: Page) => p.locator(".main").getByLabel(/^\d+번째 줄 문항 내용$/).evaluateAll((es) => es.map((e) => (e as HTMLTextAreaElement).value).filter(Boolean));
+const shown = (p: Page) => p.locator(".main").getByLabel(/^\d+번째 줄 세부 내용$/).evaluateAll((es) => es.map((e) => (e as HTMLTextAreaElement).value).filter(Boolean));
 /** 이 동작들의 답을 ms 늦춘다(서버는 바로 처리) */
 async function slow(p: Page, actions: string[], ms: number): Promise<void> {
   await p.route(API, async (r) => {

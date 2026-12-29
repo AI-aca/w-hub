@@ -119,7 +119,7 @@ test("기출 분석 걷기(1707): 엑셀 올리기 → 존칭·오타 검사 →
   await expect(chip).toContainText("3문항");
   await page.reload();
   await expect(chip).toContainText("3문항");
-  await expect(main.getByLabel("3번째 줄 문항 내용")).toHaveValue("가상 식의 값 서술");
+  await expect(main.getByLabel("3번째 줄 세부 내용")).toHaveValue("가상 식의 값 서술");
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue("기본 계산 위주의 시험이였습니다.");
   await shot(page, "03_엑셀_적용뒤_새로고침");
   done("2. 엑셀(.xlsx) 올리기", "남음(3문항 · 총평)");

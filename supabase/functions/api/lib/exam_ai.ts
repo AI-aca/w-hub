@@ -175,8 +175,8 @@ export interface AnInput { ids: string[]; lists?: Partial<Record<"form" | "unit"
 /** ③ 문항 분석 응답 → 검수 초안 문항(칸 이름은 paper_questions 와 같게) + AI 정보 + 응답 점검(원장님 프롬프트 94줄 — 키·자료형·허용값).
  *  basic(수학·과학): number→no · question_format→form · content · unit · difficulty. english(영어): + source · qtype · variant(같은 이름 칸).
  *  category 는 초안 cats(확정 때 paper_questions.category, 0037)에. basic 은 그 값이 이 과목 '유형' 선택 목록(lists.qtype)에 있을 때만 유형 칸에도(총괄 결정 12-22 —
- *  목록에 없으면 유형은 비우고 범주 칸에만). note 와
- *  difficulty_reason 은 AI 정보에만(문항 비고 칸을 없앰, 12-29 — 검수 화면의 '메모' 칸에 보임). 모양이 틀려도 멈추지 않고 checks 에 남긴다
+ *  목록에 없으면 유형은 비우고 범주 칸에만). note · difficulty_reason 은
+ *  AI 정보에만(문항 비고 칸을 없앰, 12-29 — 검수 화면의 '메모' 칸에 보임). 모양이 틀려도 멈추지 않고 checks 에 남긴다
  *  (문항 목록이 없거나 너무 많으면 멈춤). scope_units = 실제 출제 단원(검수 화면에 보임) */
 export function analyzeOf(d: unknown, layout: string, inp: AnInput = { ids: [] }) {
   const o = obj(d), list = o.questions;

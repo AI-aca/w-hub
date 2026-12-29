@@ -87,7 +87,7 @@ test("문항 입력 표 1707: 좁은 칸은 글에 맞게 · 단원 이름 다 �
   expect(await w("1번째 줄 번호")).toBeLessThanOrEqual(100); // 서답형 12 까지(CI 글꼴이 더 넓음)
   expect(await w("1번째 줄 단원")).toBeGreaterThan(300);
   // 1707 에서 좁은 칸(약 600px)과 긴 단원(약 340px)을 뺀 나머지를 문항 내용 · 비고가 나눔 — 문항 내용이 더 넓게
-  const wc = await w("1번째 줄 문항 내용"), wn = await w("1번째 줄 비고");
+  const wc = await w("1번째 줄 세부 내용"), wn = await w("1번째 줄 비고");
   expect(wc).toBeGreaterThan(250);
   expect(wn).toBeGreaterThan(130);
   expect(wc).toBeGreaterThan(wn);
@@ -97,7 +97,7 @@ test("문항 입력 표 1707: 좁은 칸은 글에 맞게 · 단원 이름 다 �
   await expect(t.getByLabel("1번째 줄 단원")).toHaveAttribute("title", UNIT);
   expect(await t.getByLabel("1번째 줄 단원").evaluate((e) => getComputedStyle(e).getPropertyValue("field-sizing"))).toBe("content");
   // 문항 내용: 칸을 떠나 있으면 한 줄 높이, 들어가면 글 전체가 보이게 늘어남(굴림 없음) · 손잡이 없음
-  const ct = t.getByLabel("1번째 줄 문항 내용");
+  const ct = t.getByLabel("1번째 줄 세부 내용");
   await expect(ct).toHaveJSProperty("tagName", "TEXTAREA");
   const h0 = (await ct.boundingBox())!.height;
   expect(h0).toBeLessThanOrEqual(41);
@@ -110,7 +110,7 @@ test("문항 입력 표 1707: 좁은 칸은 글에 맞게 · 단원 이름 다 �
   // 고치고 Enter → 아래 줄 같은 칸으로(줄바꿈 없음) · 떠난 칸은 다시 한 줄 · 저장
   await ct.fill(`${LONG} 고침`);
   await ct.press("Enter");
-  await expect(t.getByLabel("2번째 줄 문항 내용")).toBeFocused();
+  await expect(t.getByLabel("2번째 줄 세부 내용")).toBeFocused();
   await expect.poll(async () => (await ct.boundingBox())!.height).toBeLessThanOrEqual(41);
   await expect.poll(async () => ((await call(page.request, "anaSheet", { school_id: S.tb, school_year: year, subject: "수학", grade: 2, semester: 1, period: "기말" })).questions as J[])[0]?.content, { timeout: 15_000 }).toBe(`${LONG} 고침`);
   await expect(ct).toHaveValue(`${LONG} 고침`);

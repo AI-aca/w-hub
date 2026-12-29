@@ -99,8 +99,8 @@ test("문항 입력(자동 저장): 새 시험 5빈줄 → 값 넣으면 자동 
   await main.getByLabel("1번째 줄 유형").selectOption("계산");
   await main.getByLabel("1번째 줄 단원").selectOption("[중2] 일차함수 (22개정)");
   await main.getByLabel("1번째 줄 난이도").selectOption("상");
-  await main.getByLabel("1번째 줄 문항 내용").fill("기울기 구하기");
-  await main.getByLabel("1번째 줄 문항 내용").blur();
+  await main.getByLabel("1번째 줄 세부 내용").fill("기울기 구하기");
+  await main.getByLabel("1번째 줄 세부 내용").blur();
   await expectSaved(page);
   await main.getByLabel("문항 분석 총평").fill("기본 개념 위주의 시험입니다.");
   await main.getByLabel("문항 분석 총평").blur();
@@ -115,19 +115,19 @@ test("문항 입력(자동 저장): 새 시험 5빈줄 → 값 넣으면 자동 
 test("문항 입력 동시 수정 충돌 창(내 값으로 바꾸기 / 그대로 두기) 및 바뀐 내역 옆 창 되돌리기", async ({ page, request }) => {
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");
-  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  await expect(main.getByLabel("1번째 줄 세부 내용")).toHaveValue("기울기 구하기");
   // 다른 분이 같은 칸을 먼저 수정
   const other = await token(request, "an-ed2@test.kr");
   const sh = await call(request, other, "anaSheet", key());
   const q1 = sh.questions[0];
   await call(request, other, "anaCell", { id: sh.paper.id, q_id: q1.id, field: "content", value: "다른 분 문항", from: "기울기 구하기" });
   // 내가 옛 값을 보던 상태에서 수정 → 충돌 창
-  await main.getByLabel("1번째 줄 문항 내용").fill("내가 고친 문항");
-  await main.getByLabel("1번째 줄 문항 내용").blur();
+  await main.getByLabel("1번째 줄 세부 내용").fill("내가 고친 문항");
+  await main.getByLabel("1번째 줄 세부 내용").blur();
   const dlg = page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" });
   await expect(dlg).toContainText("다른 분 문항");
   await dlg.getByRole("button", { name: "그대로 두기" }).click();
-  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("다른 분 문항");
+  await expect(main.getByLabel("1번째 줄 세부 내용")).toHaveValue("다른 분 문항");
   // 바뀐 내역 옆 창 → 최근 변경 되돌리기
   await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click();
   const drawer = page.getByRole("dialog", { name: "바뀐 내역" });
@@ -136,12 +136,12 @@ test("문항 입력 동시 수정 충돌 창(내 값으로 바꾸기 / 그대로
   await page.getByRole("dialog", { name: "되돌리기" }).getByRole("button", { name: "되돌리기" }).click();
   await expect(page.locator("#toasts")).toContainText("되돌렸습니다");
   await drawer.getByRole("button", { name: "닫기", exact: true }).click();
-  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  await expect(main.getByLabel("1번째 줄 세부 내용")).toHaveValue("기울기 구하기");
 });
 
 test("문항 입력 충돌 창을 ✕ 로 닫으면 '그대로 두기'와 같고 다음 충돌 창도 뜸", async ({ page, request }) => {
   await open(page, "an-ed@test.kr");
-  const box = page.locator(".main").getByLabel("1번째 줄 문항 내용"), dlg = page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" });
+  const box = page.locator(".main").getByLabel("1번째 줄 세부 내용"), dlg = page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" });
   await expect(box).toHaveValue("기울기 구하기");
   const other = await token(request, "an-ed2@test.kr"), sh = await call(request, other, "anaSheet", key());
   const put = (value: string, from: string) => call(request, other, "anaCell", { id: sh.paper.id, q_id: sh.questions[0].id, field: "content", value, from });
@@ -165,7 +165,7 @@ test("문항 입력 저장 끊김·서버 오류 3번 실패 → [저장 안 됨
   test.setTimeout(60_000);
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");
-  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  await expect(main.getByLabel("1번째 줄 세부 내용")).toHaveValue("기울기 구하기");
   let fail500 = true;
   await page.route("**/api", async (r) => {
     const body = String(r.request().postData() ?? "");
@@ -190,15 +190,15 @@ test("문항 입력 저장 끊김·서버 오류 3번 실패 → [저장 안 됨
 test("새로 고침한 뒤 넣은 새 줄: 앞서 넣은 줄로 바뀌지 않고 쓴 글 그대로 저장", async ({ page, request }) => {
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");
-  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  await expect(main.getByLabel("1번째 줄 세부 내용")).toHaveValue("기울기 구하기");
   const keys: string[] = [];
   await page.route("**/api", (r) => { const b = r.request().postDataJSON(); if (b?.action === "anaRowAdd") keys.push(String(b.client_key)); return r.fallback(); });
   await main.getByRole("button", { name: "+ 1문항" }).click(); // 전에는 이 빈 줄의 열쇠가 1번째 줄을 넣을 때 쓴 열쇠(b1)와 같았다
-  await main.getByLabel("2번째 줄 문항 내용").fill("새로 고침 뒤 넣은 문항");
-  await main.getByLabel("2번째 줄 문항 내용").blur();
+  await main.getByLabel("2번째 줄 세부 내용").fill("새로 고침 뒤 넣은 문항");
+  await main.getByLabel("2번째 줄 세부 내용").blur();
   await expectSaved(page);
-  await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("새로 고침 뒤 넣은 문항");
-  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  await expect(main.getByLabel("2번째 줄 세부 내용")).toHaveValue("새로 고침 뒤 넣은 문항");
+  await expect(main.getByLabel("1번째 줄 세부 내용")).toHaveValue("기울기 구하기");
   expect(keys).toHaveLength(1);
   expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
   const tk = await token(request, "an-ed@test.kr");
@@ -213,7 +213,7 @@ test("새로 고침한 뒤 넣은 새 줄: 앞서 넣은 줄로 바뀌지 않고
 test("새 줄 연속 입력: 넣는 사이 쓴 칸·응답을 못 받은 뒤 쓴 칸 모두 저장(한 줄)", async ({ page, request }) => {
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");
-  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  await expect(main.getByLabel("1번째 줄 세부 내용")).toHaveValue("기울기 구하기");
   const tk = await token(request, "an-ed@test.kr");
   const sheet = async () => (await call(request, tk, "anaSheet", key())) as J;
   // (1번째 줄은 앞 시험들이 고친 상태 그대로 — 새로 넣은 줄만 본다)
@@ -230,8 +230,8 @@ test("새 줄 연속 입력: 넣는 사이 쓴 칸·응답을 못 받은 뒤 쓴
     return r.fulfill({ response: res });
   });
   await main.getByRole("button", { name: "+ 1문항" }).click();
-  await main.getByLabel("2번째 줄 문항 내용").fill("가상 연속 첫 칸");
-  await main.getByLabel("2번째 줄 문항 내용").blur();
+  await main.getByLabel("2번째 줄 세부 내용").fill("가상 연속 첫 칸");
+  await main.getByLabel("2번째 줄 세부 내용").blur();
   await main.getByLabel("2번째 줄 비고").fill("가상 연속 둘째 칸");
   await main.getByLabel("2번째 줄 비고").blur();
   await expect.poll(async () => (await sheet()).questions.slice(1).map((q: J) => [q.content, q.note]), { timeout: 15_000 })
@@ -242,11 +242,11 @@ test("새 줄 연속 입력: 넣는 사이 쓴 칸·응답을 못 받은 뒤 쓴
   // ② 새 줄의 응답을 못 받음(서버는 넣음) → '저장됨'이 아님 → 다른 칸을 쓰면 같은 열쇠로 다시 가고(exists) 그 칸은 고침으로 이어 저장
   mode = "lose"; adds.length = 0;
   await main.getByRole("button", { name: "+ 1문항" }).click();
-  await main.getByLabel("3번째 줄 문항 내용").fill("가상 잃은 첫 칸");
-  await main.getByLabel("3번째 줄 문항 내용").blur();
+  await main.getByLabel("3번째 줄 세부 내용").fill("가상 잃은 첫 칸");
+  await main.getByLabel("3번째 줄 세부 내용").blur();
   await expect.poll(async () => (await sheet()).questions.length).toBe(3);
   await expect(page.locator(".hsave .savest")).not.toHaveText("저장됨");
-  await expect(main.getByLabel("3번째 줄 문항 내용")).toHaveValue("가상 잃은 첫 칸");
+  await expect(main.getByLabel("3번째 줄 세부 내용")).toHaveValue("가상 잃은 첫 칸");
   mode = "";
   await main.getByLabel("3번째 줄 비고").fill("가상 잃은 뒤 둘째 칸");
   await main.getByLabel("3번째 줄 비고").blur();
@@ -274,7 +274,7 @@ for (const ms of [150, 600]) {
       return r.fulfill({ response: res });
     });
     await main.getByRole("button", { name: "+ 1문항" }).click();
-    await main.getByLabel("2번째 줄 문항 내용").fill("가상 이어 치기");
+    await main.getByLabel("2번째 줄 세부 내용").fill("가상 이어 치기");
     await main.getByLabel("2번째 줄 비고").click();
     for (const ch of "가 나 다 라 마 바") { await page.keyboard.type(ch); await page.waitForTimeout(80); }
     await expect(main.getByLabel("2번째 줄 비고")).toBeFocused();
@@ -304,13 +304,13 @@ for (const ms of [150, 600]) {
       return r.fulfill({ response: res });
     });
     await main.getByRole("button", { name: "+ 5문항" }).click();
-    for (const [i, w] of want.entries()) { await main.getByLabel(`${i + 2}번째 줄 문항 내용`).fill(w); await main.getByLabel(`${i + 2}번째 줄 문항 내용`).blur(); }
+    for (const [i, w] of want.entries()) { await main.getByLabel(`${i + 2}번째 줄 세부 내용`).fill(w); await main.getByLabel(`${i + 2}번째 줄 세부 내용`).blur(); }
     await expect.poll(async () => (await sheet()).questions.length, { timeout: 30_000 }).toBe(6);
     await expectSaved(page);
     expect((await sheet()).questions.slice(1).map((q: J) => q.content), "서버 차례").toEqual(want);
     await page.reload();
-    await expect(main.getByLabel("6번째 줄 문항 내용")).toHaveValue(want[4], { timeout: 30_000 });
-    for (const [i, w] of want.entries()) await expect(main.getByLabel(`${i + 2}번째 줄 문항 내용`)).toHaveValue(w);
+    await expect(main.getByLabel("6번째 줄 세부 내용")).toHaveValue(want[4], { timeout: 30_000 });
+    for (const [i, w] of want.entries()) await expect(main.getByLabel(`${i + 2}번째 줄 세부 내용`)).toHaveValue(w);
     await page.unrouteAll({ behavior: "ignoreErrors" });
     const sh = await sheet(); // 다음 시험이 보는 상태(1문항)로
     for (const q of sh.questions.slice(1).reverse()) await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: q.id });
@@ -320,7 +320,7 @@ test("새 줄 저장을 고친 뒤 원래 되던 길: 한 칸씩 · 고치기 ·
   test.setTimeout(120_000);
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main"), tk = await token(request, "an-ed@test.kr");
-  const c = (i: number, f = "문항 내용") => main.getByLabel(`${i}번째 줄 ${f}`);
+  const c = (i: number, f = "세부 내용") => main.getByLabel(`${i}번째 줄 ${f}`);
   const now = async () => (await call(request, tk, "anaSheet", key())).questions.slice(1).map((q: J) => [q.content, q.note]);
   await main.getByRole("button", { name: "+ 1문항" }).click();
   await c(2).fill("가상 본길 하나"); await c(2).blur(); await expectSaved(page);
@@ -359,7 +359,7 @@ test("새 줄 저장을 고친 뒤 원래 되던 길: 한 칸씩 · 고치기 ·
 test("[+ 1문항]을 누르고 바로 쓴 새 줄의 저장이 도는 동안에도 [+ 1문항]이 먹힘(글 칸에 쓴 저장을 단추에 묶지 않음)", async ({ page, request }) => {
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");
-  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  await expect(main.getByLabel("1번째 줄 세부 내용")).toHaveValue("기울기 구하기");
   let release!: () => void;
   const gate = new Promise<void>((ok) => { release = ok; });
   let held = false;
@@ -369,12 +369,12 @@ test("[+ 1문항]을 누르고 바로 쓴 새 줄의 저장이 도는 동안에�
   });
   const add = main.getByRole("button", { name: "+ 1문항" });
   await add.click();
-  await main.getByLabel("2번째 줄 문항 내용").fill("가상 빠른 새 줄");
-  await main.getByLabel("2번째 줄 문항 내용").blur();
+  await main.getByLabel("2번째 줄 세부 내용").fill("가상 빠른 새 줄");
+  await main.getByLabel("2번째 줄 세부 내용").blur();
   await expect.poll(() => held).toBe(true); // 새 줄 저장이 서버로 가는 중(붙잡음)
   await expect(add).not.toHaveAttribute("aria-busy", "true");
   await add.click();
-  await expect(main.getByLabel("3번째 줄 문항 내용")).toBeVisible();
+  await expect(main.getByLabel("3번째 줄 세부 내용")).toBeVisible();
   release();
   await expectSaved(page);
   await page.unroute("**/api");
@@ -388,7 +388,7 @@ test("[+ 1문항]을 누르고 바로 쓴 새 줄의 저장이 도는 동안에�
 test("새 줄을 쓰는 중에 다른 칸 저장이 끝나도 '저장 안 됨'이 아님(보내려 한 적 없는 줄은 세지 않음)", async ({ page, request }) => {
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");
-  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  await expect(main.getByLabel("1번째 줄 세부 내용")).toHaveValue("기울기 구하기");
   const note0 = await main.getByLabel("1번째 줄 비고").inputValue();
   const adds: string[] = [];
   await page.route("**/api", async (r) => {
@@ -402,11 +402,11 @@ test("새 줄을 쓰는 중에 다른 칸 저장이 끝나도 '저장 안 됨'�
   await main.getByRole("button", { name: "+ 1문항" }).click();
   await main.getByLabel("1번째 줄 비고").fill("가상 쓰는 중 비고");
   await main.getByLabel("1번째 줄 비고").blur(); // 저장이 1.5초 걸림
-  await main.getByLabel("2번째 줄 문항 내용").fill("가상 쓰는 중 새 줄"); // 칸을 떠나지 않음 = 아직 보내지 않음
+  await main.getByLabel("2번째 줄 세부 내용").fill("가상 쓰는 중 새 줄"); // 칸을 떠나지 않음 = 아직 보내지 않음
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 10_000 });
   await expect(page.locator(".hsave .savest")).not.toHaveAttribute("title", /저장 안 된 새 줄/);
   expect(adds).toHaveLength(0);
-  await main.getByLabel("2번째 줄 문항 내용").blur(); // 이제 보냄
+  await main.getByLabel("2번째 줄 세부 내용").blur(); // 이제 보냄
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 10_000 });
   expect(adds).toHaveLength(1);
   const tk = await token(request, "an-ed@test.kr");
@@ -449,7 +449,7 @@ test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 �
   await saveChecks(page, upCase); // [적용] 두 번 눌러도 요청 하나 · 적용 중 닫기 물음 · 닫힌 뒤 커서는 [엑셀로 올리기]
   await expect(box, "적용하면 창이 닫힘").toHaveCount(0);
   await expect(main.locator(".head .chip")).toContainText("3문항");
-  await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("그래프 해석");
+  await expect(main.getByLabel("2번째 줄 세부 내용")).toHaveValue("그래프 해석");
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue("업로드한 총평입니다.");
   // [바뀐 내역]에서 업로드 전으로 되돌리기
   await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click();
@@ -650,7 +650,7 @@ test("열람 권한: 표는 보기만(올리기·검사·삭제 단추 없음), 
   await expect(main).toContainText("보기 전용");
   await expect(page.locator(".head").getByLabel("엑셀 파일 고르기")).toHaveCount(0);
   await expect(page.locator(".head").getByRole("button", { name: "존칭·오타 검사" })).toHaveCount(0);
-  await expect(main.getByLabel("1번째 줄 문항 내용")).toBeDisabled();
+  await expect(main.getByLabel("1번째 줄 세부 내용")).toBeDisabled();
   await expect(page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "내신 설정" })).toHaveCount(0);
 });
 
