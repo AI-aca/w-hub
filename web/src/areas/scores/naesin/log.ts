@@ -10,7 +10,7 @@ import { FIELD_KO, type Field } from "./save";
 
 interface Log {
   id: number; at: string; email: string; by_name: string; legacy_by: string; action: string; field: string; before: unknown; after: unknown;
-  attempt_id: number | null; school_name: string; grade_at: string; name: string; name_no: number; deleted: boolean;
+  attempt_id: number | null; school_name: string; grade_at: string; name: string; name_no: number; /** 화면 표와 같은 이름(구별 글까지, 서버가 붙임) */ who: string; deleted: boolean;
 }
 const ACT: Record<string, string> = { add: "추가", edit: "고치기", paste: "붙여넣기", delete: "삭제", restore: "되살리기", undo: "되돌리기" };
 const val = (v: unknown): string => (v == null ? "" : typeof v === "object" ? ("name" in (v as object) ? String((v as { name: unknown }).name) : "") : String(v));
@@ -44,7 +44,7 @@ export function openNaesinLog(app: App): void {
           at: l.at,
           who: l.legacy_by || l.by_name || l.email,
           action: ACT[l.action] ?? l.action,
-          target: `${l.school_name} ${l.grade_at} ${l.name}${l.name_no || ""}${l.deleted ? " (삭제됨)" : ""}`,
+          target: `${l.school_name} ${l.grade_at} ${l.who}${l.deleted ? " (삭제됨)" : ""}`,
           field: FIELD_KO[l.field as Field] ?? "",
           diff: l.field ? `${val(l.before) || "빈칸"} → ${val(l.after) || "빈칸"}` : "",
           undoable: ed && !!l.attempt_id && !!ACT[l.action],

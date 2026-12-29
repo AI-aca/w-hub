@@ -5,6 +5,7 @@
 import { api, ApiError, token } from "../../../shared/core/api";
 import { thisSchoolYear } from "../../../shared/core/naesin_calc";
 import type { NaesinMarks, NaesinPickRes, PickCenter, PickSchool, PickSubject } from "../../../shared/core/naesin_pick";
+import { withTag } from "../../../shared/core/same_name";
 import { errMsg, every, inBackground } from "../../../shared/ui/ui";
 import { syncGuard } from "../../../shared/ui/cell_queue";
 import type { App } from "../../../shell/app";
@@ -21,7 +22,9 @@ export interface Row {
   detail_subject: string; score: number | null; status: string; achievement: string; rank_grade: string; teacher_name: string; memo: string;
   ver: number; updated_at: string; updated_by: string; by_name: string; source: string; deleted?: boolean;
 }
-export interface Sheet { exam: { id: number; title: string; rev: number } | null; rows: Row[] }
+/** 같은 이름 구별 글(학생 번호 → 글, 서버 lib/same_name.ts). 줄이 늘거나 줄면 다른 줄의 글도 바뀌므로 시험 전체의 것을 받는다 */
+export type Same = Record<string, string>;
+export interface Sheet { exam: { id: number; title: string; rev: number } | null; rows: Row[]; same?: Same }
 export const SLOTS: { sem: number; period: string }[] = [{ sem: 1, period: "중간" }, { sem: 1, period: "기말" }, { sem: 2, period: "중간" }, { sem: 2, period: "기말" }];
 
 export const N = {
@@ -157,6 +160,10 @@ export function putRow(r: Row): void {
   if (i < 0) s.rows.push(r);
   else if (s.rows[i].ver <= r.ver) s.rows[i] = r;
 }
+/** 응답에 실려 온 구별 글을 지금 보는 시험에 얹는다(다른 시험의 답은 부르는 쪽이 거른다) */
+export function putSame(same: Same | undefined): void { if (same && N.sheet) N.sheet.same = same; }
+/** 줄의 이름: 명부 학생은 이름 + 구별 글, 명부 밖 보존용 줄은 옛 이름 글자(이름 + 번호). same = 지금 보는 시험이 아닌 답의 줄이면 그 답의 것 */
+export const nameOf = (r: Pick<Row, "student_id" | "name" | "name_no">, same = N.sheet?.same): string => (r.student_id ? withTag(r.name, same?.[r.student_id]) : `${r.name}${r.name_no || ""}`);
 export function dropRow(id: number): void { const s = N.sheet; if (s) s.rows = s.rows.filter((x) => x.id !== id); }
 
 /** 화면에 들어올 때마다: 이 시험의 5초 확인이 멈춰 있으면(다른 메뉴에 다녀옴, 4-B 검수 D) 새로 받고 다시 켠다 */
@@ -182,10 +189,11 @@ function watch(app: App, key: string): void {
     const r = await api<{ rev: number }>("naesinRev", { id: id0 });
     if (r.rev === N.rev) return true;
     const t = G.begin();
-    const ch = await api<{ rows: Row[]; rev: number }>("naesinChanged", { id: id0, since: N.since });
+    const ch = await api<{ rows: Row[]; rev: number; same?: Same }>("naesinChanged", { id: id0, since: N.since });
     if (keyOf() !== key || t.fresh(true) !== "use") return true; // 받는 사이 내 저장이 끼었음 → 다음 차례에
     if (N.sheet) noteOthers(N.sheet.rows, ch.rows);
     for (const x of ch.rows) putRow(x);
+    putSame(ch.same);
     N.since = maxAt(ch.rows, N.since); N.rev = ch.rev;
     if (ch.rows.length) app.redraw();
     return true;

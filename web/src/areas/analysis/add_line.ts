@@ -8,6 +8,8 @@ const made = new WeakMap<SheetQ, number>(), removed = new WeakSet<SheetQ>();
 
 /** 앞 새 줄이 끝난 뒤 fn 을 부른다(fn 은 던지지 않는다) */
 export const inLine = (fn: () => Promise<void>): Promise<void> => (line = line.then(fn));
+/** 저장된 줄에 붙여넣는 동안 쓴 새 줄은 붙여넣기의 답이 온 뒤에 넣는다. 함께 보내면 붙여넣기의 답(시험 전체)에 그 줄이 없어, 저장은 됐는데 화면에서 사라졌다 */
+export const rowsWait = <T,>(fn: () => Promise<T>): Promise<T> => { const p = line.then(fn); line = p.then(() => {}, () => {}); return p; };
 export const madeAs = (row: SheetQ, id: number): void => { made.set(row, id); };
 export const isMade = (row: SheetQ): boolean => made.has(row);
 /** 기다리는 사이 [삭제]한 새 줄은 보내지 않는다 */

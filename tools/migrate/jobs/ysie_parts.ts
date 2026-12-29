@@ -2,6 +2,7 @@
 //   과학고와 다른 곳: 작업공간 B · 등록 줄 track 'foreign' · 별칭 source 'ysie' · 옛 링크 9~15자(ysie_derive YSIE_LINK_RE) · 입시 칸은 담당 선생님 한 칸(teacher_name)과
 //   학급(class_group) — 과학 담당 두 칸·영재학교 칸·6-7(생기부분석)이 만든 빈 칸 채우기는 없음(작업공간 B 에는 생기부분석 옮기기가 없음).
 import { CLS, matchSql, MD, ROWS, STATE } from "./admission_common.ts";
+import { PURGED } from "../purged.ts";
 import { CENTER_ELSE } from "./ysie_center.ts";
 import { BY, L_AI, L_ANN, L_FB, L_IVN, L_PS, PROMPT_MAP, REF, SET_KEYS, SRC, WS_B } from "./ysie_src.ts";
 import { OLD_MAT_BUCKET } from "./ysie_derive.ts";
@@ -57,7 +58,7 @@ select x->>'t' as t, x->>'id' as id, k.okey,
     when x->>'t' = 'iq' then case when length(x->>'ps_base') > 200 then 'too_long' when x->'ps' <> 'null'::jsonb or x->'rec' <> 'null'::jsonb then 'in'
       when (x->>'ps_bad')::boolean or (x->>'rec_bad')::boolean then 'broken' else 'empty' end
     when x->>'t' = 'parsed' then case when x->>'id' = (select p.x->>'id' from ${ROWS_ANY(["parsed"])} p, ${lk} k2 where k2.v = p.x->>'link' and k2.n = 1 and k2.okey = k.okey
-      order by (p.x->>'at')::timestamptz desc nulls last, p.x->>'id' collate "C" desc limit 1) then 'in' else 'dup' end
+      order by (p.x->>'at')::timestamptz desc nulls last, p.x->>'id' collate "C" desc limit 1) then case when ${PURGED(`'${REF.rec}' || k.okey`)} then 'purged' else 'in' end else 'dup' end
     when x->>'t' = 'asga' then case when (x->>'ans_long')::boolean then 'too_long' when x->>'year' is null or (x->>'year')::int <> s.yr then 'year_differs'
       when jsonb_array_length(coalesce(x->'answers', '[]')) = 0 then 'empty' else 'in' end
     else 'in' end as oc
@@ -77,7 +78,7 @@ select x->>'t' as t, x->>'id' as id, null::text as okey,
     when x->>'t' in ('ciq', 'cif', 'mid', 'mss') then case when x->>'bad' is not null then x->>'bad' when not ${IN_RANGE("(x->>'yr')::int")} then 'skip_range' else 'in' end
     when x->>'t' = 'sq' then 'not_moved'
     when x->>'t' = 'obj' and x->>'bucket' = '${OLD_MAT_BUCKET}' then case when (x->>'folder')::boolean then 'in_folder' when not (x->>'pdf')::boolean then 'not_pdf'
-      when x->>'kind' is null then 'kind_unknown' when x->>'kind' <> 'guide' then 'not_guide' when length(x->>'dname') > 200 then 'too_long' else 'in' end
+      when x->>'kind' is null then 'kind_unknown' when x->>'kind' <> 'guide' then 'not_guide' when length(x->>'dname') > 200 then 'too_long' when ${PURGED(`'${REF.mat}' || (x->>'id')`)} then 'purged' else 'in' end
     else 'ref' end as oc
 from ${ROWS_ANY(["set", "obj", "ciq", "cif", "mid", "mss", "sq"])} r`;
 

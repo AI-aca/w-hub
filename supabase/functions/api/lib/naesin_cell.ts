@@ -3,14 +3,14 @@
 import type { Tx } from "./db.ts";
 import type { AreaAccess } from "./perm.ts";
 import { fail } from "./util.ts";
-import { cleanValue, curVal, type Field, FIELD_KO, gradeOf, logRow, type NRow, rowsOf, sameRow, schoolOf, studentOf } from "./naesin_rows.ts";
+import { cleanValue, curVal, type Field, FIELD_KO, gradeOf, logRow, type NRow, rowsOf, sameRow, schoolOf, studentOf, labelIn, tagsOf } from "./naesin_rows.ts";
 import { josa } from "./josa.ts";
 
 export interface NExam { id: number; center_id: number }
 
 async function noDup(tx: Tx, e: NExam, r: NRow, k: Partial<Pick<NRow, "school_id" | "grade_at" | "detail_subject" | "student_id">>): Promise<void> {
   const d = await sameRow(tx, e.id, { school_id: k.school_id ?? r.school_id, grade_at: k.grade_at ?? r.grade_at, detail_subject: k.detail_subject ?? r.detail_subject, student_id: k.student_id ?? r.student_id }, r.id);
-  if (d) fail(`${d.school_name} ${d.grade_at} ${d.name}${d.name_no || ""}${d.detail_subject ? `(${d.detail_subject})` : ""} 줄이 이미 있습니다. 같은 학생이면 그 줄에 입력하세요.`, 409, "dup_row");
+  if (d) fail(`${labelIn(await tagsOf(tx, e.id), d)}${d.detail_subject ? `(${d.detail_subject})` : ""} 줄이 이미 있습니다. 같은 학생이면 그 줄에 입력하세요.`, 409, "dup_row");
 }
 
 /** 칸 값을 바꾸고 변경 기록을 남긴다. 값이 그대로면 아무것도 하지 않는다(changed=false). action = 'edit' · 'paste' · 'undo' */

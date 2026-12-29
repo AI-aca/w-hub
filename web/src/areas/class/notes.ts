@@ -20,7 +20,7 @@ import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type App, can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classes, className, dupName, loadRoster, S, today } from "./state";
-import { kidView } from "./kid_name";
+import { kidCol, schoolText } from "./kid_name";
 import { classCond } from "./cond";
 import { viewTabs } from "./inner";
 import { SEL_FIT } from "./syllabus";
@@ -116,7 +116,8 @@ export function incidentsMain(app: App): TemplateResult {
     { key: "level", label: "중요도", fit: true, value: (i) => LEVEL_KO[i.level] ?? i.level, cell: (i) => html`<span class=${i.level === "urgent" ? "chip bad" : "chip"}>${LEVEL_KO[i.level] ?? i.level}</span>` },
     { key: "cls", label: "반", fit: true, value: (i) => (i.class_id ? className(i.class_id) : "") || dash },
     { key: "stu", label: "학생", fit: true, value: (i) => incWho(i) || dash,
-      cell: (i) => (i.student_id ? kidView({ student_id: i.student_id, name: i.student_name }) : i.student_name) || dash },
+      cell: (i) => (i.student_id ? kidCol({ student_id: i.student_id, name: i.student_name }) : i.student_name) || dash },
+    { key: "sch", label: "학교", fit: true, value: (i) => (i.student_id && S.schools[i.student_id]) || null, cell: (i) => (i.student_id ? html`<span data-school>${schoolText(i.student_id)}</span>` : dash) },
     { key: "body", label: "내용", wrap: true, left: true, value: (i) => i.body },
     { key: "by", label: "쓴 사람", fit: true, value: (i) => i.by || dash },
     { key: "st", label: "상태", fit: true, value: (i) => (i.checked_at ? "확인함" : "확인 전"),
