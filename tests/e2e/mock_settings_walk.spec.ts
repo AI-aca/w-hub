@@ -132,7 +132,7 @@ test("환산 비율 · 커트라인 바꾸기 → 확인 창(걸리는 학생 �
   await expect(cut).toHaveValue("4", { timeout: 30_000 });
   await cut.fill("5"); await cut.press("Tab");
   const ca = page.getByRole("dialog", { name: "커트라인 바꾸기" });
-  await expect(ca).toContainText("'가상학교' 커트라인의 수학 환산을 4 → 5로 바꾸면 이 시험에 점수가 들어간 학생 2명 기준의 이 커트라인 백분위");
+  await expect(ca).toContainText("'가상학교' 커트라인의 수학 환산을 4 → 5로 바꾸면 이 시험에 점수가 들어간 학생 2명 기준의 이 커트라인의 상위 %");
   await page.waitForTimeout(500);
   await shot(page, "05_커트라인_확인창");
   await ca.getByRole("button", { name: "바꾸기", exact: true }).click();
