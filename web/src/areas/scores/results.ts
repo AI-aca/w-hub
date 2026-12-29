@@ -34,7 +34,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
   const keys: [string, string, number][] = [...k.mA.map((a, i) => ["m" + i, a, k.max.m[i]] as [string, string, number]), ["mt", "수학 합계", k.max.mt],
     ...k.sA.map((a, i) => ["s" + i, a, k.max.s[i]] as [string, string, number]), ["st", "과학 합계", k.max.st], ["tot", "총점", k.max.tot], ["conv", "환산 점수", k.max.ct]];
   // 구간별 평균은 창으로 연다: 표 위에 카드로 두면 표 상자에 남는 높이가 모자라 본문째 굴러가고, 표 머리 세 줄이 지나가 버린다(총괄 12-25)
-  const bands = () => openDialog("백분위 구간별 환산 점수 평균", () => html`<div class="db"><div class="tbox">
+  const bands = () => openDialog("상위 % 구간별 환산 점수 평균", () => html`<div class="db"><div class="tbox">
       <table class="t mk-band"><thead><tr><th>구분</th>${k.bands.map((b) => html`<th>${Math.round(b.lo * 100)}~${Math.round(b.hi * 100)}%</th>`)}</tr></thead>
       <tbody><tr><td class="l">수학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.m)}</td>`)}</tr><tr><td>과학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.s)}</td>`)}</tr></tbody></table></div></div>`, { leave: null });
   // 반을 고르면 평균 · 응시 수는 그 반의 것(같은 계산 파일에 그 반 학생만 넣어 셈). 석차 · 백분위는 시험 전체(k)
@@ -66,7 +66,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
         ${vis.map(([key]) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "미응시") : "미응시"; return html`<td class="num ${sumCls(key)}">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? na}</td><td class="num note">${fp(c.pct[i], na)}</td>`; })}</tr>`; })
         : html`<tr><td colspan=${5 + vis.length * 3} class="empty">고른 센터·학년·반에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]·[전체 반]을 고르세요.</td></tr>`}
       </tbody></table></div>
-    <p class="note" style="margin:var(--sp-2) 0 0">석차·백분위는 전체(전 센터) 기준입니다. ${byCls ? `평균은 ${M.cls} 학생의 평균입니다. ` : ""}반은 지금 수강 중인 실전특강 반 기준입니다(시험 날의 반이 아님). 머리글의 [수학]·[과학]을 누르면 영역별 점수를 접거나 펼칩니다. ${PCT_NOTE}</p></div>`;
+    <p class="note" style="margin:var(--sp-2) 0 0">석차·상위 %는 전체(전 센터) 기준입니다. ${byCls ? `평균은 ${M.cls} 학생의 평균입니다. ` : ""}반은 지금 수강 중인 실전특강 반 기준입니다(시험 날의 반이 아님). 머리글의 [수학]·[과학]을 누르면 영역별 점수를 접거나 펼칩니다. ${PCT_NOTE}</p></div>`;
 }
 
 const BY: Record<string, string> = { mt: "수학 석차", st: "과학 석차", tot: "총점 석차", conv: "환산 석차" };

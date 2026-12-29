@@ -101,7 +101,7 @@ test("환산 비율 · 커트라인 바꾸기 → 확인 창(걸리는 학생 �
   // 3) 0.5 로 바꿈 → 확인 창(점수가 들어간 학생 2명) → [취소]면 1.2 그대로 · 다시 → [바꾸기]
   const ask = page.getByRole("dialog", { name: "환산 비율 바꾸기" });
   await cm.fill("0.5"); await cm.press("Tab");
-  await expect(ask).toContainText("수학 환산 비율을 1.2 → 0.5로 바꾸면 이 시험에 이미 점수가 들어간 학생 2명의 환산 점수와 석차 · 백분위가 새 비율로 다시 계산됩니다");
+  await expect(ask).toContainText("수학 환산 비율을 1.2 → 0.5로 바꾸면 이 시험에 이미 점수가 들어간 학생 2명의 환산 점수와 석차 · 상위 %가 새 비율로 다시 계산됩니다");
   await page.evaluate(() => document.querySelectorAll("#toasts .toast").forEach((t) => t.remove()));
   await page.waitForTimeout(500); // 창이 다 열린 뒤 찍는다
   await shot(page, "03_환산비율_확인창");

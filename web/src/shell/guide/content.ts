@@ -119,7 +119,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "되돌릴 줄의 [되돌리기]를 누르고 확인합니다.", clip: "m-undo-3", go: mock("input") },
     ] },
     { id: "m-view", title: "종합성적·석차 보기", need: { area: MOCK, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [종합성적]을 누르면 학생마다 영역 점수와 석차·백분위가 나옵니다. 석차·백분위는 늘 전체 센터 기준입니다.", clip: "m-view-1", go: mock("total") },
+      { text: "왼쪽 목록의 [종합성적]을 누르면 학생마다 영역 점수와 석차·상위 %가 나옵니다. 석차·상위 %는 늘 전체 센터 기준입니다.", clip: "m-view-1", go: mock("total") },
       { text: "[전체 접기]를 누르면 영역 칸이 접혀 합계만 보입니다. [전체 펼치기]로 다시 펼칩니다.", clip: "m-view-2", go: mock("total") },
       { text: "[순위별 정리]에서 [기준](수학·과학·총점·환산 석차)을 고르면 그 차례로 줄을 세웁니다.", clip: "m-view-3", go: mock("rank") },
       { text: "두 화면 모두 [엑셀로 내보내기]로 표를 엑셀 파일로 받습니다.", clip: "m-view-4", go: mock("rank") },
@@ -131,7 +131,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄]를 누릅니다. [모두 PDF로 받기]은 목록 전체를 한 번에 받습니다. 시험을 보지 않은 학생도 목록과 일괄 파일에 '미응시'로 들어갑니다 — 빼려면 볼 학생만 골라 인쇄합니다.", clip: "m-rep-4", go: mock("report") },
     ] },
     { id: "m-trend", title: "학생 성적 추이 보기", need: { area: MOCK, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [성적 추이]를 누르고 [학생] 칸에서 학생을 고르면 차수마다 점수·석차·백분위가 나옵니다.", clip: "m-trend-1", go: mock("trend") },
+      { text: "왼쪽 목록의 [성적 추이]를 누르고 [학생] 칸에서 학생을 고르면 차수마다 점수·석차·상위 %가 나옵니다.", clip: "m-trend-1", go: mock("trend") },
       { text: "[다음 학생]·[앞 학생]으로 옆 학생으로 갑니다.", clip: "m-trend-2", go: mock("trend") },
       { text: "조건 줄의 [학년도]·센터·학년을 바꾸면 그 범위의 학생과 차수만 남습니다.", clip: "m-trend-3", go: mock("trend") },
     ] },

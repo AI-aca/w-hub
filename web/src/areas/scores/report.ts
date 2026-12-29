@@ -160,7 +160,7 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
   const conv = k.cols.conv;
   // 표 위 안내는 고르기 줄의 [설명] 하나에. 백분위 뜻(석차 ÷ 응시자 수)은 [사용 안내] › 모의고사 사용법 글 '종합성적·순위별 정리'에 있다
   return html`<div class="content">
-    <div class="mk-avgrow">${avgBar(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }, onPick)}${qtip(html`${[...avgNote(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }), "석차·백분위·평균은 이 시험 응시자 전체(전 센터) 기준입니다. 성적표 칸의 [보기]로 성적표를 엽니다."].map((t) => html`<span class="mk-note">${t}</span>`)}`)}</div>
+    <div class="mk-avgrow">${avgBar(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }, onPick)}${qtip(html`${[...avgNote(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }), "석차·상위 %·평균은 이 시험 응시자 전체(전 센터) 기준입니다. 성적표 칸의 [보기]로 성적표를 엽니다."].map((t) => html`<span class="mk-note">${t}</span>`)}`)}</div>
     <div class="card"><div class="tbox"><table class="t mk-rp-list" aria-label="성적표 학생 목록">
       <thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const p of list) toggle(p.key, on); }}></th>
         ${HEADS.map((h) => sortTh(app, h))}<th>성적표</th></tr></thead>

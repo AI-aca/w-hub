@@ -104,7 +104,7 @@ function stuView(data: TExam[]): TemplateResult {
   const labels = rows.map((r) => r.round + "차");
   if (!list.length) return html`<div class="card"><div class="empty">${T.students.length ? "고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요." : "이 학년도 시험에 응시한 명부 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣으세요."}</div></div>`;
   return html`${trendTable(rows)}
-    <div class="mk-tip">${qtip(`${T.year}학년도 시험 ${data.length}개(전체 차수)에서 같은 학생(명부의 한 사람)을 묶어 보여 줍니다. 위 조건 줄의 학년도를 바꾸면 바뀝니다. 석차·백분위는 그 시험 전체(전 센터) 기준입니다. 백분위는 석차 ÷ 응시자 수(작을수록 상위)입니다.`)}</div>
+    <div class="mk-tip">${qtip(`${T.year}학년도 시험 ${data.length}개(전체 차수)에서 같은 학생(명부의 한 사람)을 묶어 보여 줍니다. 위 조건 줄의 학년도를 바꾸면 바뀝니다. 석차·상위 %는 그 시험 전체(전 센터) 기준입니다. 상위 %는 석차 ÷ 응시자 수(작을수록 상위)입니다.`)}</div>
     ${!rows.length ? nothing : rows.length < MIN_TREND ? few(rows.length) : html`<div class="trgrid">${TG.map(([g, l]) => ["점수", "석차", "백분위"].map((t) => {
       const c = trendChart(rows, g, t);
       return html`<div class="card trc"><div class="trt">${chartTitle(l, t)}</div><div class="trbox">${lineSvg(labels, c.raw, t === "석차" ? 1 : 0, c.maxY, t !== "점수", c.fmt, lineIdx(g))}</div></div>`; }))}</div>`}`;
