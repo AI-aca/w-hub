@@ -143,6 +143,14 @@ export async function loadStudent(app: App, id: string, again = false): Promise<
   app.redraw();
 }
 
+/** 등록 줄을 저장한 뒤: 새 값을 지금 화면 자료에 얹고(저장하는 사이 다시 받은 자료로 바뀌었을 수 있다), 저장 전에 불러 아직 오지 않은 답은 버리고 새로 받는다 —
+ *  학생 화면으로 돌아온 직후 누르면 늦게 온 옛 답이 저장한 값을 덮어 단추가 앞 모습으로 남았다(틀136) */
+export function regSaved(app: App, id: string, rows: (Partial<Reg> & { id: number })[]): void {
+  if (D.id !== id) return;
+  for (const g of D.data?.regs ?? []) Object.assign(g, rows.find((r) => r.id === g.id));
+  if (askNo > usedNo) { void loadStudent(app, id, true); usedNo = askNo; }
+}
+
 export async function loadDiag(app: App, id: number): Promise<void> {
   D.diag = id; D.diagErr = "";
   try {

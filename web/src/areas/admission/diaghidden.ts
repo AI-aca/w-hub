@@ -9,7 +9,7 @@ import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
 import { soleCenter } from "../../shared/ui/table";
 import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
-import { D, L, label, type Reg, sch, shownIn } from "./state";
+import { D, L, label, type Reg, regSaved, sch, shownIn } from "./state";
 import { stuDrop } from "../../shell/stuslot";
 
 interface HRow { track_id: number; student_id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string; school_year: number; track_status: string; student_status: string; ver: number; hidden_at: string }
@@ -82,7 +82,7 @@ async function toggle(app: App, sid: string, act: Reg[], hide: boolean): Promise
   HB.busy = true; app.redraw();
   try {
     const r = await api<{ hidden: boolean; tracks: { track_id: number; ver: number }[] }>("admRecordListHide", { hidden: hide, tracks: send.map((x) => ({ track_id: x.id, ver: x.ver ?? 0 })) });
-    if (D.id === sid) for (const t of r.tracks) { const g = act.find((x) => x.id === t.track_id); if (g) Object.assign(g, { ver: t.ver, diag_hidden: r.hidden }); }
+    regSaved(app, sid, r.tracks.map((t) => ({ id: t.track_id, ver: t.ver, diag_hidden: r.hidden })));
     L.data = null; hiddenReset(); // 생기부 목록·숨긴 학생 표를 다음에 열 때 새로 읽게
     if (hide) stuDrop(sid, ["record"]); // 생기부 목록에서 열었으면 왼쪽 명단에서도 바로 뺀다(셋째 찾기 시험 A27 — 다시 보이기는 목록을 다시 열 때 들어옴)
     toast(hide ? `${who} 학생을 생기부 목록에서 숨겼습니다.` : `${who} 학생을 생기부 목록에 다시 보이게 했습니다.`, "ok");
