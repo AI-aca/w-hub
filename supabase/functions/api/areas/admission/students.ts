@@ -16,6 +16,7 @@ import { workCounts, type WorkCounts } from "../../lib/admission_work.ts";
 import { missingTermsOf } from "../../lib/admission_score.ts";
 import { FO_MIN_TEXT } from "../../lib/admission_foai.ts";
 import { askCol, ownerCols, ownerOut, type OwnerRow } from "../../lib/admission_owner.ts";
+import { withSame } from "../../lib/same_tag.ts";
 
 /** 학생 목록 원자료(등록 줄마다 한 줄, 가장 최근 진단·끝나지 않은 작업 포함). 학생 목록 화면(admList)과 첫 화면(areas/core/home.ts)이 같이 쓴다. */
 export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone: boolean, only: string | null) {
@@ -57,7 +58,7 @@ export default [
       admWs(ws);
       const fo = isForeign(ws);
       const ids = centerIds(access!), withDone = b.include_done === true, only = onlyStudent(b);
-      const rows = await admRows(tx, ws, ids, withDone, only);
+      const rows = await withSame(tx, await admRows(tx, ws, ids, withDone, only));
       const years = await tx`select t.school_year, count(*) filter (where t.status = 'active' and s.status = 'active')::int as active, count(*)::int as all
         from people.student_tracks t join people.students s on s.id = t.student_id
         where s.workspace_id = ${ws} and t.track = ${trackOfWs(ws)} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
@@ -75,7 +76,7 @@ export default [
             tb_string: r.diag_engine === "foreign" ? r.diag_tb : "", alert: r.diag_engine === "foreign" ? r.diag_alert : false, short_text: r.short_text === true }
             // 작업공간 A: 등록 줄의 입시 관리 표시(0025 — lib/admission_work.ts). 끈 줄 = 생기부 진단만: [자소서]·[면접] 목록·합격·링크 보기에서 빠진다
             : { work_manage: r.work_manage }),
-          track_id: r.track_id, student_id: r.student_id, name: r.name, name_no: r.name_no, center_id: r.center_id, school_name: r.school_name,
+          track_id: r.track_id, student_id: r.student_id, name: r.name, name_no: r.name_no, same_tag: r.same_tag, center_id: r.center_id, school_name: r.school_name,
           school_year: r.school_year, track_status: r.track_status, student_status: r.student_status, files: r.files, job: r.job ?? null,
           // 생기부 목록에서만 숨김(0030 · 항목 116 71번 — diaghide.ts): 생기부 목록·일괄 올리기에서만 빠지고 다른 목록은 그대로(화면이 거름)
           diag_hidden: !!r.diag_hidden_at,
@@ -116,7 +117,7 @@ export default [
       const [hid] = await tx`select (select count(*)::int from admission.record_files where student_id = ${s.id} and status = 'archived')
           + (select count(*)::int from admission.diagnoses where student_id = ${s.id} and status = 'archived') as n`;
       const jid = await runningJob(tx, ws, s.id);
-      return { ok: true, student: s, regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status, ver: r.ver, diag_hidden: r.diag_hidden })) : regs, ...(fo ? {} : { work }), files: files.map((f) => ownerOut(f as unknown as OwnerRow)), diagnoses: diags.map(({ grades, ...d }) => ({ ...d, no_terms: d.engine === "record" ? missingTermsOf(grades, d.stage) : [] })), hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx), ready: await recordReady(tx, ws) };
+      return { ok: true, student: (await withSame(tx, [{ ...s }], "id"))[0], regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status, ver: r.ver, diag_hidden: r.diag_hidden })) : regs, ...(fo ? {} : { work }), files: files.map((f) => ownerOut(f as unknown as OwnerRow)), diagnoses: diags.map(({ grades, ...d }) => ({ ...d, no_terms: d.engine === "record" ? missingTermsOf(grades, d.stage) : [] })), hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx), ready: await recordReady(tx, ws) };
     },
   }),
 ];

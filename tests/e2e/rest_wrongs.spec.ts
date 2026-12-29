@@ -37,7 +37,7 @@ test("준비: 가상 학생(영재학교만 · 고등 상세 과목 · 이름이
   S.owner = (await (await request.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
   await db`update core.workspace_areas set ready = true where workspace_id = ${WS} and area in ('admission', 'scores_naesin')`;
   const [c] = await db`select id::int as id, name from org.centers where workspace_id = ${WS} order by id limit 1`;
-  S.center = c.id; S.centerName = c.name;
+  S.center = c.id;
   const add = async (name: string, school: string) => (await call(request, "studentSave", { name, center_id: c.id, school_name: school })).id as string;
   const track = async (sid: string) => {
     await call(request, "studentTrackSave", { student_id: sid, school_year: YR });
@@ -136,7 +136,7 @@ test("생기부 설정의 숨긴 학생 표: 이름이 같은 학생을 학교�
   await expect(t.locator("tbody tr").filter({ hasText: "가상둘중" })).toHaveCount(1);
 });
 
-test("모의면접 일정: 이름이 같은 학생은 고르는 칸에 현재 학교와 센터가 붙음 · 하나뿐인 학생은 그대로", async ({ page, request }) => {
+test("모의면접 일정: 이름이 같은 학생은 고르는 칸에 학교가 붙음(학교로 갈리면 센터는 적지 않음) · 하나뿐인 학생은 그대로", async ({ page, request }) => {
   await call(request, "admMockDaySave", { school_year: YR, kind: "gifted", category: "", day_date: "2027-07-10", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [], interviewers: ["가상면접관"] });
   await open(page, `/#/${WS}/interview/mock?kind=gifted`);
   const sel = page.locator(".content").getByLabel(/ 09:00 가상면접관 학생$/);
@@ -146,7 +146,7 @@ test("모의면접 일정: 이름이 같은 학생은 고르는 칸에 현재 �
   await expect(sel).toBeEnabled(LOAD);
   await shot(page, "5_모의면접_같은_이름");
   const names = (await sel.locator("option").allInnerTexts()).map((x) => x.trim());
-  expect(names).toContain(`가상쌍둥 (가상첫중 · ${S.centerName}) · 가상영재고`);
-  expect(names).toContain(`가상쌍둥 (가상둘중 · ${S.centerName}) · 가상영재고`);
+  expect(names).toContain(`가상쌍둥 (가상첫중) · 가상영재고`);
+  expect(names).toContain(`가상쌍둥 (가상둘중) · 가상영재고`);
   expect(names).toContain("가상영재만 · 가상영재고");
 });
