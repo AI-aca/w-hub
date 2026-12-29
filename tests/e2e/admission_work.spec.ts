@@ -166,24 +166,24 @@ test("학생 한 명: 생기부 진단만이면 자소서·면접 탭은 흐리�
   await expect(page.getByRole("group", { name: "생기부 보기" }).getByRole("button", { name: "점수 근거" })).toBeVisible();
   for (const k of ["essay", "interview"]) { await expect(tab(k)).toHaveClass(/\bdim\b/); await expect(tab(k)).toContainText("대상 아님"); }
   await shot(page, "05_학생_생기부만_탭");
-  const box = page.getByRole("checkbox", { name: /입시 관리/ });
-  await expect(box).not.toBeChecked();
-  await box.check();
+  const box = page.getByRole("button", { name: /자소서 · 면접도 쓰기|생기부 진단만 하기/ });
+  await expect(box).toHaveText("자소서 · 면접도 쓰기");
+  await box.click();
   for (const k of ["essay", "interview"]) await expect(tab(k)).not.toContainText("대상 아님"); // 켠 뒤 학생 화면 요약을 새로 받음
   await expect(page.locator(".head")).toContainText("저장");
   // 끌 때: 확인 창 글(자료 n건은 그대로 남고 목록에서만 빠짐 · 학생 링크도 닫힘) → 취소하면 그대로
   await page.goto(`/#/weiz/record/${S.MN}`);
   await expect(page.locator(".loading")).toHaveCount(0);
-  await page.getByRole("checkbox", { name: /입시 관리/ }).uncheck();
+  await page.getByRole("button", { name: /생기부 진단만 하기/ }).click();
   const dg = page.getByRole("dialog", { name: "입시 관리 끄기" });
   await expect(dg).toContainText("자료 1건(지원학교 1곳)은 그대로 남고");
   await expect(dg).toContainText("학생 링크도 닫힙니다");
   await shot(page, "06_끄기_확인창");
   await dg.getByRole("button", { name: "취소" }).click();
-  await expect(page.getByRole("checkbox", { name: /입시 관리/ })).toBeChecked();
+  await expect(page.getByRole("button", { name: /생기부 진단만 하기/ })).toBeVisible();
   // 다시 생기부 진단만으로(다음 시험이 같은 자료를 씀)
   await page.goto(`/#/weiz/record/${S.RN}`);
-  await page.getByRole("checkbox", { name: /입시 관리/ }).uncheck();
+  await page.getByRole("button", { name: /생기부 진단만 하기/ }).click();
   await page.getByRole("dialog", { name: "입시 관리 끄기" }).getByRole("button", { name: "생기부 진단만으로" }).click();
   await expect(tab("essay")).toContainText("대상 아님");
 });
@@ -270,7 +270,7 @@ test("옮겨 온 옛 생기부분석 결과: 점수 근거에 다시 계산 알�
 test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]만 · 파일 없는 학생은 '생기부 없음'(진단 전 아님) · 끌 때 링크 글 · 한 명 등록 구분", async ({ page }) => {
   await open(page, `/#/weiz/essay/${S.RN}/${S.tRN}`);
   const box = page.locator(".content");
-  await expect(box).toContainText("생기부 진단만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.");
+  await expect(box).toContainText("생기부 진단만 하는 학생입니다. 학생 화면 위쪽의 [자소서 · 면접도 쓰기]를 누르면 쓸 수 있습니다.");
   await expect(box.getByRole("button")).toHaveCount(0);
   await expect(box.getByRole("textbox")).toHaveCount(0);
   await clean(page, "끈 학생 자소서 주소");

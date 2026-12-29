@@ -175,7 +175,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
           <label class="fld"><span>입시 구분</span><select class="sel" name="adm_work" aria-label="입시 구분" ?disabled=${f.busy} @change=${(e: Event) => { f.work = (e.target as HTMLSelectElement).value; }}>
             <option value="manage" .selected=${live(f.work !== "record")}>입시 관리(생기부 + 자소서·면접·합불·링크)</option>
             <option value="record" .selected=${live(f.work === "record")}>생기부 진단만</option></select></label>
-          <p class="note" style="margin:0">여러 명 등록과 같은 구분을 고릅니다(나중에 이 카드나 [생기부] 탭 위쪽의 '입시 관리' 체크칸에서 바꿀 수 있습니다). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</p></form>
+          <p class="note" style="margin:0">여러 명 등록과 같은 구분을 고릅니다(나중에 이 카드나 [생기부] 탭 위쪽의 단추로 바꿀 수 있습니다). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</p></form>
         <div class="df"><button class="btn" ?disabled=${f.busy} @click=${cancel}>취소</button>
           <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;
     }, { size: "s", leave: (how) => (f.busy ? { msg: `입시 등록을 저장하는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 저장은 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null) });

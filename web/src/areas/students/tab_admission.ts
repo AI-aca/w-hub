@@ -78,7 +78,7 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
   } else if (rec) {
     // 체크칸 켜기 안내는 그 칸을 바꿀 수 있는 입시 입력 권한일 때만(열람은 사실만)
     rows = line("대상 아님", html`<span class="note">${ed
-      ? "생기부 진단만 하는 학생입니다(자소서·면접·합불·학생 링크 없음). [생기부] 탭 위쪽의 '입시 관리' 체크칸을 켜면 씁니다."
+      ? "생기부 진단만 하는 학생입니다(자소서·면접·합불·학생 링크 없음). [생기부] 탭 위쪽의 [자소서 · 면접도 쓰기]를 누르면 씁니다."
       : "생기부 진단만 등록된 학생입니다."}</span>`);
   } else if (part === "apply") {
     rows = fo

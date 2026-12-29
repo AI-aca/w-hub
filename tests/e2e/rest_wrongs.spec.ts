@@ -104,7 +104,7 @@ test("합격·링크: 앞 저장이 끝나기 전에 다음 합불을 골라도 
     return r.continue();
   });
   await open(page, `/#/${WS}/apply`);
-  await page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: "영재학교" }).click();
+  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "영재학교" }).click();
   const a = row(page, "가상영재만");
   await a.getByLabel("가상영재만 영재학교 1차 합불").selectOption("합");
   await a.getByLabel("가상영재만 영재학교 최종 합불").selectOption("합");

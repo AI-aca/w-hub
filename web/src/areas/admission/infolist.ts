@@ -1,4 +1,4 @@
-// 입시 › 지원·합격 › [연락처·담당] 표(항목 116 전수 대조 167 — 옛 과학고 사이트 학생정보 탭, 문서 52 105줄):
+// 입시 › 지원·합격 › [연락처] 표(항목 116 전수 대조 167 — 옛 과학고 사이트 학생정보 탭, 문서 52 105줄):
 //   학년도·센터·학생·현재 학교·영재학교/과학고 지원학교·수학/과학 담당·학부모/학생 연락처를 한 표에. 입력 이상만(서버 admContacts 도 입력 이상).
 //   담당·지원학교는 학생 목록(admList) 값, 연락처는 admContacts 를 등록 줄 번호로 붙인다. 고치기: 담당·지원학교는 [입시 정보], 연락처는 [학생](같은 정보를 두 곳에 두지 않음).
 //   요청 번호(seq): 작업공간·끝낸 학생 보기가 바뀌면 앞 요청을 기다리지 않고 부르고, 늦게 온 앞 응답은 버린다(essaylist.ts EL 과 같은 꼴).
@@ -9,7 +9,7 @@ import { failHere } from "../../shared/ui/net";
 import type { Col } from "../../shared/ui/table";
 import { type App, can, centersOf } from "../../shell/app";
 import { L, label, type Row, sch, shownIn } from "./state";
-import { editDialog } from "./scilist";
+import { editDialog, kindTabs } from "./scilist";
 import { foEditDialog } from "./foreign_pass";
 import { classCell, targetCell } from "./foreign_list";
 import { foTarget, isFo } from "./fowords";
@@ -29,7 +29,7 @@ export async function loadContacts(app: App, withDone: boolean): Promise<void> {
   INFO.loading = false;
   app.redraw();
 }
-/** 지금 [연락처·담당] 표인지(ok = 지원·합격 목록). 입력 이상만 — 맞으면 열쇠(작업공간·끝낸 학생 보기)가 바뀌었거나 아직 없을 때 연락처를 받는다 */
+/** 지금 [연락처] 표인지(ok = 지원·합격 목록). 입력 이상만 — 맞으면 열쇠(작업공간·끝낸 학생 보기)가 바뀌었거나 아직 없을 때 연락처를 받는다 */
 export function infoMode(app: App, ok: boolean, withDone: boolean): boolean {
   const on = ok && INFO.on && can(app, "admission", "editor");
   // 열쇠가 바뀌면 앞 실패는 지운다(다른 작업공간·끝낸 학생 보기로 옮겨도 앞 오류가 남아 다시 받지 않던 것 — PR #195 검수 4)
@@ -37,13 +37,14 @@ export function infoMode(app: App, ok: boolean, withDone: boolean): boolean {
   if (on && (INFO.ws !== app.ws || INFO.done !== withDone || (!INFO.data && !INFO.loading)) && !INFO.err) void loadContacts(app, withDone);
   return on;
 }
-/** 표 고르기 [합격·링크 | 연락처·담당](입력 이상 — 학생 한 명 화면의 '학생 정보' 탭과 헷갈리지 않게 이 이름) + 합격·링크면 학교 구분(kind), 연락처·담당이면 연락처를 받지 못했을 때 알림 */
-export function infoBar(app: App, withDone: boolean, kind: TemplateResult | typeof nothing): TemplateResult | typeof nothing {
-  if (!can(app, "admission", "editor")) return kind;
+/** 표 고르기 한 줄: 작업공간 A [영재학교 결과 | 과학고 결과 | 연락처] · 작업공간 B [합격·링크 | 연락처]. [연락처]는 입력 이상(학생 한 명 화면의 '학생 정보' 탭과 헷갈리지 않게 이 이름), 연락처를 받지 못했으면 알림 */
+export function infoBar(app: App, withDone: boolean, fo: boolean): TemplateResult | typeof nothing {
+  const ed = can(app, "admission", "editor");
+  if (!ed && fo) return nothing;
   const b = (on: boolean, l: string) => html`<button role="tab" aria-selected=${INFO.on === on ? "true" : "false"} class=${INFO.on === on ? "on" : ""}
       @click=${() => { INFO.on = on; L.tbl.sort = ""; app.redraw(); }}>${l}</button>`;
-  return html`<div class="kindbar" style="margin:0 0 8px"><div class="seg" role="tablist" aria-label="지원·합격 표">${b(false, "합격·링크")}${b(true, "연락처·담당")}</div></div>
-    ${!INFO.on ? kind : INFO.err ? failHere(INFO.err, () => { INFO.err = ""; void loadContacts(app, withDone); }) : nothing}`;
+  return html`<div class="kindbar" style="margin:0 0 8px"><div class="seg" role="tablist" aria-label="지원·합격 표">${fo ? b(false, "합격·링크") : kindTabs(app, ed && INFO.on, () => { INFO.on = false; })}${ed ? b(true, "연락처") : nothing}</div></div>
+    ${ed && INFO.on && INFO.err ? failHere(INFO.err, () => { INFO.err = ""; void loadContacts(app, withDone); }) : nothing}`;
 }
 
 const one = (t: TemplateResult | string) => html`<span style="white-space:nowrap">${t}</span>`;
@@ -53,7 +54,7 @@ const phone = (r: Row, k: "parent_phone" | "student_phone") => {
   return !INFO.data ? html`<span class="note">…</span>` : v ? one(v) : dash;
 };
 
-/** [연락처·담당] 표의 칸. 작업공간 B(외고·국제고, 문서 54 92줄 TABLE_COLUMNS.info): 센터 칸 없음(센터 1곳) · 학급 · 지원학교 1칸 · 담당자 1칸 */
+/** [연락처] 표의 칸. 작업공간 B(외고·국제고, 문서 54 92줄 TABLE_COLUMNS.info): 센터 칸 없음(센터 1곳) · 학급 · 지원학교 1칸 · 담당자 1칸 */
 export function infoCols(app: App): Col<Row>[] {
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
   const txt = (v: string) => (v ? v : dash);

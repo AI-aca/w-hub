@@ -58,9 +58,9 @@ test("[생기부 목록에 다시 보이기]: 저장한 뒤 늦게 온 옛 답�
   await expect(page.getByRole("button", { name: "생기부 목록에 다시 보이기" })).toHaveCount(0);
 });
 
-test("'입시 관리' 체크칸을 끔: 저장한 뒤 늦게 온 옛 답이 체크를 되돌리지 않음", async ({ page }) => {
-  const h = await comeBack(page), box = page.getByRole("checkbox", { name: /입시 관리/ });
-  await expect(box).toBeChecked();
+test("[생기부 진단만 하기]: 저장한 뒤 늦게 온 옛 답이 단추를 되돌리지 않음", async ({ page }) => {
+  const h = await comeBack(page), box = page.getByRole("button", { name: /자소서 · 면접도 쓰기|생기부 진단만 하기/ });
+  await expect(box).toHaveText("생기부 진단만 하기");
   await box.click();
   await page.getByRole("dialog", { name: "입시 관리 끄기" }).getByRole("button", { name: "생기부 진단만으로" }).click();
   await expect(page.locator("#toasts")).toContainText("으로 바꿨습니다. 자료는 그대로 있습니다.");
@@ -69,5 +69,5 @@ test("'입시 관리' 체크칸을 끔: 저장한 뒤 늦게 온 옛 답이 체�
   await expect.poll(() => h.done).toBe(true); await page.waitForTimeout(700);
   await shot(page, "2_입시_관리");
   expect((await reg()).work_manage).toBe(false);
-  await expect(box).not.toBeChecked({ timeout: 3_000 });
+  await expect(box).toHaveText("자소서 · 면접도 쓰기", { timeout: 3_000 });
 });

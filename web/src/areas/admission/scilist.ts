@@ -34,14 +34,13 @@ const locked = (r: Row, k: PassKey) => {
 };
 /** 영재학교 최종 합격 → 과학고 지원 안 함(과학고 칸은 고를 수 없음) */
 const skipped = (r: Row, k: PassKey) => kindOf(k) === "sci" && giftedPassed(r);
-const other = (k: SciKind): SciKind => (k === "gifted" ? "sci" : "gifted");
 /** 지금 고른 구분의 지원학교 */
 export const schoolOf = (r: Row, k: SciKind = L.kind) => (k === "gifted" ? r.gifted_school : r.target_school);
-/** 학교 구분 고르기(합격·링크). 영재학교가 먼저(시험이 먼저 — 떨어지면 과학고에 지원, 원장님 12-08). 지금 보는 구분 = 켜진 탭(따로 '지금 보는 것' 칩은 두지 않음 — 총괄 msg_4e09e65cf885 2) */
-export function kindSeg(app: App): TemplateResult {
-  return html`<div class="kindbar"><span class="note">학교 구분</span><div class="seg" role="tablist" aria-label="학교 구분">${(["gifted", "sci"] as const).map((k) =>
-    html`<button role="tab" aria-selected=${L.kind === k ? "true" : "false"} class=${L.kind === k ? "on" : ""}
-      @click=${() => { L.kind = k; L.kindSet = true; L.school = ""; L.chip = ""; L.tbl.sort = ""; app.redraw(); }}>${KIND_KO[k]}</button>`)}</div></div>`;
+/** 학교 구분 고르기([영재학교 결과 | 과학고 결과]). 영재학교가 먼저(시험이 먼저 — 떨어지면 과학고에 지원, 원장님 12-08). 지금 보는 구분 = 켜진 탭(따로 '지금 보는 것' 칩은 두지 않음 — 총괄 msg_4e09e65cf885 2) */
+export function kindTabs(app: App, off: boolean, pick: () => void): TemplateResult {
+  return html`${(["gifted", "sci"] as const).map((k) =>
+    html`<button role="tab" aria-selected=${!off && L.kind === k ? "true" : "false"} class=${!off && L.kind === k ? "on" : ""}
+      @click=${() => { pick(); L.kind = k; L.kindSet = true; L.school = ""; L.chip = ""; L.tbl.sort = ""; app.redraw(); }}>${KIND_KO[k]} 결과</button>`)}`;
 }
 /** 영재학교만 지원한 학생(원장님 12-22 12번): 영재학교 지원학교가 있고 과학고 지원학교가 없으며, 영재학교에 아직 떨어지지도 붙지도 않음.
  *  과학고 탭의 '지원학교 미정' 수에서 빼고 줄은 '영재학교만'으로 흐리게. 영재학교에서 떨어지면(1차·2차·최종 '불') 과학고를 정할 차례라 다시 미정 */
@@ -119,7 +118,7 @@ const PASS_W = "width:112px;margin-inline:auto"; // 칸 가운데(머리와 같�
 /** 꺾이지 않는 글(학년도·센터·학생·현재 학교) */
 const one = (t: TemplateResult | string) => html`<span style="white-space:nowrap">${t}</span>`;
 function passCell(app: App, r: Row, k: PassKey): TemplateResult {
-  const kind = kindOf(k), [first, , fin] = kindKeys(kind);
+  const kind = kindOf(k), [first] = kindKeys(kind);
   if (skipped(r, k)) {
     // 영재학교 최종 합격 → 과학고 지원 안 함: 1차 자리에 줄마다 한 번만. 글은 칸 안에서 줄을 바꿔 칸 밖(2차·최종 자리)으로 넘치지 않는다(6-A, 화면_기준 4-3·5-5).
     //   사람이 넣어 둔 과학고 값(합·불)이 있으면 지우지 않고 한 번만 알린다('대기'는 아직 정하지 않은 값이라 알리지 않음)
@@ -132,18 +131,14 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
         <span class="note" aria-hidden="true">남은 값: ${what}</span>`
       : nothing}</div>`;
   }
-  // 최종 칸 아래: 다른 구분의 최종(합·불만) — 한 줄에서 두 구분의 최종을 한눈에. 영재학교 합격 학생은 과학고에 지원하지 않으므로 과학고 쪽은 보이지 않음
-  const o = other(kind), of = r[kindKeys(o)[2]];
-  const side = k === fin && (of === "합" || of === "불") && !(o === "sci" && giftedPassed(r))
-    ? html`<span class=${`chip mini ${PASS_CLS[of]}`} title=${`${KIND_KO[o]} 최종`}>${KIND_KO[o]} ${of}</span>` : nothing;
   const v = locked(r, k) ? "불" : picked(r, k) ?? shown(r[k]);
   // 그 구분의 지원학교가 없으면 고를 수 없음(지원하지 않은 학교의 합격이 합격 사례로 들어가지 않게, 총괄 12-25). 이미 든 값은 지우지 않고 보이고, 값이 없으면 '-'
-  if (!schoolOf(r, kind)?.trim() && !(r[k] === "합" || v === "불")) return html`<div style=${PASS_W}><span class="note" title=${`${KIND_KO[kind]} 지원학교를 먼저 넣으세요`}>-</span> ${side}</div>`;
-  if (!can(app, "admission", "editor") || !schoolOf(r, kind)?.trim()) return html`<div style=${PASS_W}><span class=${PASS_CLS[v] ?? "chip"}>${v}</span> ${side}</div>`;
+  if (!schoolOf(r, kind)?.trim() && !(r[k] === "합" || v === "불")) return html`<div style=${PASS_W}><span class="note" title=${`${KIND_KO[kind]} 지원학교를 먼저 넣으세요`}>-</span></div>`;
+  if (!can(app, "admission", "editor") || !schoolOf(r, kind)?.trim()) return html`<div style=${PASS_W}><span class=${PASS_CLS[v] ?? "chip"}>${v}</span></div>`;
   // 값(.selected)으로 맞춘다: 사람이 한 번 고른 칸은 'selected' 속성 바뀜을 따르지 않아, 학교 구분 탭을 오가면 앞 탭의 값이 남아 보였다(2차 '불'이 '합'으로 — 입시 걷기 12-25)
   return html`<div style=${PASS_W}><select class="sel pass" style="text-align-last:center" aria-label=${`${label(r)} ${PASS_KO[k]}`} ?disabled=${locked(r, k)} @click=${stop}
     @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
-    ${["대기", "합", "불"].map((o) => html`<option value=${o} .selected=${live(v === o)}>${o}</option>`)}</select>${side}</div>`;
+    ${["대기", "합", "불"].map((o) => html`<option value=${o} .selected=${live(v === o)}>${o}</option>`)}</select></div>`;
 }
 
 /** 서버에서 링크 값 → 주소(지금 사이트 주소 + ?student=값) */
@@ -192,9 +187,9 @@ export function sciCols(app: App): Col<Row>[] {
     pass(k1, `${ko} 1차`), pass(k2, "2차"), pass(kf, "최종"),
     ...(ed ? [
       { key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
-        : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>복사</button>`) },
+        : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>링크</button>`) },
       { key: "sm", label: "문자 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
-        : html`<button class="btn sm" aria-label=${`${label(r)} 문자 복사`} @click=${(e: Event) => { stop(e); void copySms(app, r); }}>복사</button>`) },
+        : html`<button class="btn sm" aria-label=${`${label(r)} 문자 복사`} @click=${(e: Event) => { stop(e); void copySms(app, r); }}>문자 글</button>`) },
       { key: "m", label: "입시 정보 고치기", value: () => null, cell: (r: Row) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보 고치기`} @click=${(e: Event) => { stop(e); editDialog(app, r); }}>고치기</button>` },
     ] as Col<Row>[] : []),
   ];

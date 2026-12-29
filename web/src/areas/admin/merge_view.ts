@@ -140,6 +140,6 @@ export function doneCard(it: MItem, targets: MTarget[], o: DoneOpt): TemplateRes
       ${b ? html`<div class="mq-block" role="alert"><b>되돌릴 수 없습니다</b><span>${b.why}</span>
         ${b.first.length ? html`<div class="mq-first">${b.first.map((f) => html`<a class="btn sm" href=${f.href}>먼저 되돌릴 건: ${f.label}</a>`)}</div>` : nothing}</div>`
         : html`<div class="mq-acts mq-one"><button type="button" class="btn mq-act" data-act="undo" ?disabled=${o.busy || !it.decision} @click=${o.undo}>되돌리기<small>${o.mate ? "함께 고른 건도 같이" : "다시 고를 수 있게"}</small></button></div>`}
-      ${o.batch ? html`<p class="note mq-batch">한 번에 확정한 ${o.batch.n}건 가운데 하나입니다. <button type="button" class="btn sm" data-act="undo-batch" ?disabled=${o.busy} @click=${o.batch.undo}>${o.batch.n}건 모두 되돌리기</button></p>` : nothing}
+      ${o.batch ? html`<p class="note mq-batch">한 번에 정한 ${o.batch.n}건 가운데 하나입니다. <button type="button" class="btn sm" data-act="undo-batch" ?disabled=${o.busy} @click=${o.batch.undo}>${o.batch.n}건 모두 되돌리기</button></p>` : nothing}
     </div></div>`;
 }

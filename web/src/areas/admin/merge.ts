@@ -109,7 +109,7 @@ async function confirmGrp(app: App, grp: MGrp, rows: MItem[]): Promise<void> {
   const sel = rows.filter(picked), d = S.data;
   if (S.busy || !d || !sel.length) return;
   const g = GRPS[grp];
-  if (!await ask("한 번에 확정", `고른 ${sel.length}건을 '${g.ans}'(${g.name})으로 확정합니다. ${addsText(addsOf(sel), d.roster)} 확정한 뒤 묶음째로 되돌릴 수 있습니다.`, "확정")) return;
+  if (!await ask("한 번에 정하기", `고른 ${sel.length}건을 '${g.ans}'(${g.name})으로 정합니다. ${addsText(addsOf(sel), d.roster)} 정한 뒤 묶음째로 되돌릴 수 있습니다.`, "정하기")) return;
   const at = onlyHere(true);
   S.busy = true; S.msg = null; S.last = null; app.redraw();
   let batch = "", done = 0, created = 0, skipped = 0, err = "";
@@ -119,15 +119,15 @@ async function confirmGrp(app: App, grp: MGrp, rows: MItem[]): Promise<void> {
       batch = r.batch; done += r.done; created += r.created; skipped += r.skipped;
     }
   } catch (e) { err = errMsg(e); }
-  if (done) S.last = { id: 0, src: "naesin", batch, text: `${g.ans} ${done}건 확정 · 새 학생 ${created}명` };
-  const note = [skipped ? `${skipped}건은 그사이 바뀌어 남겨 두었습니다.` : "", err ? `나머지는 확정하지 못했습니다: ${err}` : ""].filter(Boolean).join(" ");
+  if (done) S.last = { id: 0, src: "naesin", batch, text: `${g.ans} ${done}건 정함 · 새 학생 ${created}명` };
+  const note = [skipped ? `${skipped}건은 그사이 바뀌어 남겨 두었습니다.` : "", err ? `나머지는 정하지 못했습니다: ${err}` : ""].filter(Boolean).join(" ");
   if (note) S.msg = { kind: err ? "bad" : "ok", text: note };
   S.busy = false; S.ck.clear();
   reload(app, here(app, { d: false, i: 0 }), at);
 }
 /** 한 번에 확정한 묶음 모두 되돌리기. 막힌 건은 고른 것에 남고 까닭을 보인다 */
 async function undoBatch(app: App, batch: string): Promise<void> {
-  if (S.busy || !await ask("묶음 되돌리기", "한 번에 확정한 것을 모두 되돌립니다. 그때 새로 만든 학생은 보관됩니다.", "되돌리기")) return;
+  if (S.busy || !await ask("묶음 되돌리기", "한 번에 정한 것을 모두 되돌립니다. 그때 새로 만든 학생은 보관됩니다.", "되돌리기")) return;
   const at = onlyHere(true);
   S.busy = true; S.msg = null; app.redraw();
   let undone = 0, before: number | null = null, err = "";

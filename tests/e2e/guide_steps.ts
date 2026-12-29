@@ -1296,10 +1296,10 @@ export const TASKS: Task[] = [
       await point(p, p.getByTestId("mq-adds")); await rest(p, 600);
     },
     "a-mrg-3": async (p) => {
-      await click(p, p.getByTestId("mq-grp").getByRole("button", { name: "고른 3건 확정", exact: true }));
+      await click(p, p.getByTestId("mq-grp").getByRole("button", { name: /^3건 정하기/ }));
       await rest(p, 700);
       await click(p, dlg(p).getByRole("button", { name: ui("a-mrg-3"), exact: true }));
-      await expect(p.locator(".mq-slot")).toContainText("3건 확정", LOAD); await rest(p, 600);
+      await expect(p.locator(".mq-slot")).toContainText("3건 정함", LOAD); await rest(p, 600);
     },
     "a-mrg-4": async (p) => {
       await click(p, p.locator(".mq-slot").getByRole("button", { name: ui("a-mrg-4"), exact: true }));

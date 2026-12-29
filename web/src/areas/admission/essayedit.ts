@@ -1,5 +1,5 @@
 // 입시 › 학생 한 명 › [자소서] 탭 = 자소서 편집창(원본 과학고 사이트 #modal-ps-editor 를 한 화면으로). 6-9.
-//   머리: 학생·입시 학년도·지원학교·상태·잠금 칩 + 저장 표시(공용 saveState) + 주 단추 [저장하기] + [뷰어·PDF] [선생님 잠금/풀기] [최종 제출 반려(관리)]
+//   머리: 학생·입시 학년도·지원학교·상태·잠금 칩 + 저장 표시(공용 saveState) + 주 단추 [저장하기] + [뷰어·PDF] [선생님 잠금/풀기] [다시 고치게 돌려주기(관리)]
 //   왼쪽: 문항 고르기(지원학교 문항 + '(구) [학교] 문항') · 문항 내용 · 과거 버전 · 쓰는 칸(세부 문항이면 칸마다 제목·글자 수) · 글자 수
 //   오른쪽(essayside.ts): 학생 메모(읽기만) · [피드백 | AI 도움받기 | 체크리스트 | 첨삭]
 //   주소: #/<작업공간>/admission/<학생 id>/essay/<등록 줄 번호>  (뷰어 = 뒤에 /view)
@@ -75,7 +75,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !unsaved()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장"}</button>` : undefined,
     actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>보기·인쇄</a>
       ${ed && open ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 자소서를 씁니다" @click=${() => void copyLink({ track_id: tid })}>학생 링크 복사</button>` : nothing}
-      ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}`, // [최종 제출 반려]는 머리가 아니라 최종 제출 안내 띠 안(머리 단추가 다섯이면 [저장하기]가 둘째 줄로 내려감 — 원장님 지적 12-23)
+      ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}`, // [다시 고치게 돌려주기]는 머리가 아니라 최종 제출 안내 띠 안(머리 단추가 다섯이면 [저장하기]가 둘째 줄로 내려감 — 원장님 지적 12-23)
   })}<div class="content">
     ${callouts(app, open)}${leftBox(left(), (x) => { delete (x.what ? E.fbs : E.texts)[x.key]; app.redraw(); })}
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); app.redraw(); })}
@@ -93,7 +93,7 @@ function callouts(app: App, open: boolean): TemplateResult {
   const line = (t: TemplateResult | string, id = "") => html`<div class="callout al-in" role="status" data-testid=${id || nothing}>${t}</div>`;
   const why = statusOf(cs, p.essay_status) === "최종제출"
     ? line(html`${two ? `${cs?.name} 자소서는 학생이 최종 제출해` : "학생이 최종 제출해"} 학생은 더 고칠 수 없습니다.${can(app, "admission", "admin")
-      ? html` <button class="btn sm" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy || !open} @click=${() => unlockFinal(app)}>${two ? `${cs?.name ?? ""} ` : ""}최종 제출 반려</button>` : nothing}`)
+      ? html` <button class="btn sm" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy || !open} @click=${() => unlockFinal(app)}>${two ? `${cs?.name ?? ""} ` : ""}다시 고치게 돌려주기</button>` : nothing}`)
     : p.essay_teacher_lock ? line(html`선생님 잠금 — 학생은 읽기만 합니다.${p.essay_lock_note ? html` <span style="white-space:pre-wrap">메모: ${p.essay_lock_note}</span>` : nothing}`)
     : !open ? line("입시 관리를 끝냈거나 보관한 학생이라 볼 수만 있습니다.")
     : !can(app, "admission", "editor") ? line("열람 권한이라 볼 수만 있습니다(고치려면 관리자에게 입력 권한 요청).", "essay-viewer")
@@ -116,7 +116,7 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
       </select>`)}
       ${history(app, it, canEdit)}
     </div>
-    ${q?.content ? html`<div class="ps-prompt">${q.content}</div>` : it.old ? html`<div class="ps-prompt note">지금 지원학교가 아닌 학교(${it.school})에 썼던 글입니다.</div>` : nothing}
+    ${q?.content ? html`<div class="ps-prompt">${q.content}</div>` : it.old ? html`<div class="ps-prompt note">${schools().some((x) => x.name === it.school) ? "설정에서 없어지거나 이름이 바뀐 문항에 쓴 글입니다." : `앞 지원학교(${it.school})에 쓴 글입니다.`}</div>` : nothing}
     ${parts ? q!.details.map((dt, i) => html`<div class="ps-part">
         <div class="ps-ph"><b>${dt.title || `세부 항목 ${i + 1}`}</b><span class="sp"></span>${counter(count(parts[i]), Number(dt.limit) || 0, t)}</div>
         ${annotField(parts[i], segs[i], shown, html`<textarea ${grow()} ${annotSync(segs[i], shown)} class="ps-ta ps-body" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!canEdit} .value=${live(parts[i])}
@@ -206,11 +206,11 @@ async function lockSend(app: App, lock: boolean, note: string, done?: () => void
   } catch (e) { return errMsg(e); } finally { E.busy = ""; app.redraw(); }
 }
 async function unlockFinal(app: App): Promise<void> {
-  // 학교마다 따로(지금 보는 학교만 반려 — 다른 학교 제출은 그대로)
+  // 학교마다 따로(지금 보는 학교만 — 다른 학교 제출은 그대로)
   const school = curSchool()?.name ?? "", which = schools().length > 1 ? `${school} 자소서의 ` : "";
-  if (!(await ask("최종 제출 반려", `학생의 ${which}최종 제출을 반려할까요? 상태가 '작성중'으로 바뀌고 학생이 다시 고칠 수 있습니다.${which ? " 다른 학교 자소서는 그대로입니다." : ""}`, "반려"))) return;
+  if (!(await ask("다시 고치게 돌려주기", `학생에게 ${which}글을 돌려줄까요? 상태가 '작성중'으로 바뀌고 학생이 다시 고칠 수 있습니다.${which ? " 다른 학교 자소서는 그대로입니다." : ""}`, "돌려주기"))) return;
   E.busy = "unlock"; app.redraw();
-  try { await api("admEssayUnlock", { track_id: E.tid, school }); toast("최종 제출을 반려했습니다.", "ok"); await load(app, E.tid); } catch (e) { toast(errMsg(e), "bad"); } finally { E.busy = ""; app.redraw(); }
+  try { await api("admEssayUnlock", { track_id: E.tid, school }); toast("학생이 다시 고칠 수 있게 돌려주었습니다.", "ok"); await load(app, E.tid); } catch (e) { toast(errMsg(e), "bad"); } finally { E.busy = ""; app.redraw(); }
 }
 
 /** 다른 학생 자소서를 고치다 저장하지 않은 채 이 학생을 열 때 */

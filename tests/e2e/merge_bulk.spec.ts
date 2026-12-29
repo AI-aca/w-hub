@@ -56,20 +56,20 @@ test("갈래 표 → 체크를 풀면 새 학생 수가 바뀜 → 물음 뒤 �
   await expect(grp.locator("h3")).toHaveText("다른 사람 — 같은 시험에 성적이 따로");
   await expect(grp.locator("tbody tr")).toHaveCount(4);
   for (const c of await grp.locator("tbody").getByRole("checkbox").all()) await expect(c).toBeChecked();
-  await expect(adds).toHaveText("확정하면 명부에 새 학생 4명이 생깁니다(지금 1명 → 5명).");
+  await expect(adds).toHaveText("정하면 명부에 새 학생 4명이 생깁니다(지금 1명 → 5명).");
   await noOverflow(page);
   await shot(page, "merge_bulk_1_table");
   await grp.locator("tbody tr").filter({ hasText: "나래" }).first().getByRole("checkbox").uncheck();
-  await expect(adds).toHaveText("확정하면 명부에 새 학생 3명이 생깁니다(지금 1명 → 4명).");
-  await grp.getByRole("button", { name: "고른 3건 확정" }).click();
+  await expect(adds).toHaveText("정하면 명부에 새 학생 3명이 생깁니다(지금 1명 → 4명).");
+  await grp.getByRole("button", { name: "3건 정하기(새 학생 3명 생김)" }).click();
   await expect(dlg).toContainText("고른 3건을 '다른 사람'");
   await expect(dlg).toContainText("새 학생 3명이 생깁니다(지금 1명 → 4명)");
   await shot(page, "merge_bulk_2_ask");
   await dlg.getByRole("button", { name: "취소" }).click();
   expect(await linked(), "취소하면 아무것도 바뀌지 않음").toBe(0);
-  await grp.getByRole("button", { name: "고른 3건 확정" }).click();
-  await dlg.getByRole("button", { name: "확정", exact: true }).click();
-  await expect(slotT(page)).toContainText("방금 다른 사람 3건 확정 · 새 학생 3명");
+  await grp.getByRole("button", { name: "3건 정하기(새 학생 3명 생김)" }).click();
+  await dlg.getByRole("button", { name: "정하기", exact: true }).click();
+  await expect(slotT(page)).toContainText("방금 다른 사람 3건 정함 · 새 학생 3명");
   await expect(page.getByRole("tab", { name: /내신/ })).toContainText("남은 것 8건");
   expect([await students("가온"), await students("나래"), await linked()]).toEqual([2, 1, 3]);
   await expect(side(page, "같은 시험에 성적이 따로"), "체크를 푼 건은 갈래 그대로 남음").toContainText("1건");
@@ -88,9 +88,9 @@ test("학교별로 두 사람 · 전학 한 사람 · 명부와 같음 → 고�
   const go = async (row: string, n: number, adds: string) => {
     await side(page, row).click();
     await expect(page.getByTestId("mq-adds")).toContainText(adds);
-    await grp.getByRole("button", { name: `고른 ${n}건 확정` }).click();
-    await dlg.getByRole("button", { name: "확정", exact: true }).click();
-    await expect(slotT(page)).toContainText(`${n}건 확정`);
+    await grp.getByRole("button", { name: new RegExp(`^${n}건 정하기`) }).click();
+    await dlg.getByRole("button", { name: "정하기", exact: true }).click();
+    await expect(slotT(page)).toContainText(`${n}건 정함`);
   };
   // 두 사람으로 나누는 건은 이름을 눌러 한 건으로도 볼 수 있고, 거기에도 둘로 나누기 단추
   await side(page, "학교가 다른 두 사람").click();
@@ -113,7 +113,7 @@ test("학교별로 두 사람 · 전학 한 사람 · 명부와 같음 → 고�
   await expect(card).toContainText("두 사람 — 새 학생 차오 · 차오");
   sql("insert into people.student_tracks (student_id, track, school_year) select student_id, 'sci', 2028 from assess.attempts where legacy_ref = 'b1'");
   await side(page, "나래").first().click();
-  await expect(card).toContainText("한 번에 확정한 4건 가운데 하나입니다.");
+  await expect(card).toContainText("한 번에 정한 4건 가운데 하나입니다.");
   await shot(page, "merge_bulk_5_done");
   await card.getByRole("button", { name: "4건 모두 되돌리기" }).click();
   await dlg.getByRole("button", { name: "되돌리기", exact: true }).click();
@@ -139,7 +139,7 @@ test("반 전체의 학년이 1 어긋남: 미리 고르지 않음 → 원장님
   await expect(grp).toHaveAttribute("data-grp", "slip");
   await expect(grp.locator("tbody tr")).toHaveCount(3); // 여섯 건이 세 줄(짝은 한 줄)
   for (const c of await grp.locator("tbody").getByRole("checkbox").all()) await expect(c).not.toBeChecked();
-  await expect(grp.getByRole("button", { name: "고른 0건 확정" })).toBeDisabled();
+  await expect(grp.getByRole("button", { name: /^0건 정하기/ })).toBeDisabled();
   await expect(adds).toContainText("고른 건이 없습니다.");
   await expect(page.locator(".mq-list a").filter({ hasText: "마루" })).toHaveCount(0);
   await noOverflow(page);
@@ -147,9 +147,9 @@ test("반 전체의 학년이 1 어긋남: 미리 고르지 않음 → 원장님
   await grp.locator("tbody tr").filter({ hasText: "마루" }).getByRole("checkbox").check();
   await expect(adds).toContainText("새 학생 1명이 생깁니다");
   await shot(page, "merge_bulk_8_slip_on", 1707, 897);
-  await grp.getByRole("button", { name: "고른 1건 확정" }).click();
-  await dlg.getByRole("button", { name: "확정", exact: true }).click();
-  await expect(slotT(page)).toContainText("같은 사람 1건 확정 · 새 학생 1명");
+  await grp.getByRole("button", { name: /^1건 정하기/ }).click();
+  await dlg.getByRole("button", { name: "정하기", exact: true }).click();
+  await expect(slotT(page)).toContainText("같은 사람 1건 정함 · 새 학생 1명");
   expect([await students("마루"), await students("바다")]).toEqual([1, 0]);
 });
 

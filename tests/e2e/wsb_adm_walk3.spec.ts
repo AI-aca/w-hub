@@ -1,7 +1,7 @@
 // 작업공간 B 걷기 3 입시(외고·국제고) — 앞 걷기 둘이 걷지 않은 곳: 문자 복사 · 공통과제 · 반려 · 인쇄(인쇄 모양까지), 선생님 일 차례로(PC 1707).
 //   [문자 복사](지원·합격 목록) → 그 글의 링크로 학생이 들어옴 → 학생 공통과제 답 저장 · 인쇄 → 자소서 최종 제출
 //   → 면접 목록 '공통과제 답' 칸 · 학생 면접 화면 공통과제 답 카드 → 자소서 기반 예상질문 → 인쇄 → 자소서 보기 인쇄
-//   → 관리 [최종 제출 반려] → 학생 칸이 다시 열림 → 다시 최종 제출 → 학생 자소서 인쇄.
+//   → 관리 [다시 고치게 돌려주기] → 학생 칸이 다시 열림 → 다시 최종 제출 → 학생 자소서 인쇄.
 //   인쇄는 인쇄 창을 열지 않고(window.print 바꿔 둠) 인쇄 모양(print 매체)에서 종이만 찍히는지 보고 사진을 남긴다.
 //   자료는 모두 가상(이름 · 학교). 입시 영역 · 가짜 AI 키 · 지시문은 이 시험 DB 에만 넣고 끝에 지운다. 사진은 작업공간 이름을 가린다.
 import { execFileSync } from "node:child_process";
@@ -211,16 +211,16 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   S.evPaper = await printShot(page, page.locator(".head").getByRole("button", { name: "인쇄·PDF" }), "10_자소서보기_인쇄모양", ["자기소개서", NAME, TXT, SCH]);
   done("5. 자소서 보기 → 인쇄·PDF", "-");
 
-  // 6. 관리: 첨삭 화면 [최종 제출 반려] → 작성중 → 학생 칸이 다시 열림 → 고쳐 쓰고 다시 최종 제출
+  // 6. 관리: 첨삭 화면 [다시 고치게 돌려주기] → 작성중 → 학생 칸이 다시 열림 → 고쳐 쓰고 다시 최종 제출
   await page.goto(`/#/${WS}/essay/${S.sid}/${S.tid}`);
   await idle(page);
   S.headBefore = await flat(page.locator(".head"));
-  await press(page.getByRole("button", { name: /최종 제출 반려/ }));
-  const rj = dlg(page, "최종 제출 반려");
+  await press(page.getByRole("button", { name: /다시 고치게 돌려주기/ }));
+  const rj = dlg(page, "다시 고치게 돌려주기");
   await expect(rj).toBeVisible();
   S.rejectAsk = await flat(rj);
   await shot(page, "11_반려_묻기");
-  await press(rj.getByRole("button", { name: "반려" }));
+  await press(rj.getByRole("button", { name: "돌려주기", exact: true }));
   await expect(page.locator(".head")).toContainText("작성중");
   await page.reload(); await idle(page);
   await expect(page.locator(".head"), "새로 고친 뒤 작성중").toContainText("작성중");
@@ -242,7 +242,7 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   await expect(sp.locator("body")).toContainText("최종 제출 완료");
   await page.reload(); await idle(page);
   await expect(page.locator(".head")).toContainText("최종");
-  done("6. 관리: 최종 제출 반려(묻기 → 반려) → 학생 다시 쓰고 최종 제출", "작성중 → 최종제출", `묻는 글: ${S.rejectAsk}`);
+  done("6. 관리: 다시 고치게 돌려주기(묻기 → 반려) → 학생 다시 쓰고 최종 제출", "작성중 → 최종제출", `묻는 글: ${S.rejectAsk}`);
 
   // 7. 학생: 내 자소서 '자소서 보기' [보기] → [인쇄·PDF]
   await sp.reload(); await idle(sp);

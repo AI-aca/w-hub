@@ -10,7 +10,7 @@ import { type App, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { qSetupGo } from "./sciset";
 import { label } from "./state";
-import { curSchool, dirty, E, load, openLoad, pickSchool, retry, saved, schools, SPLIT, splitParts } from "./essaystate";
+import { curSchool, dirty, E, items, load, openLoad, pickSchool, retry, saved, schools, SPLIT, splitParts } from "./essaystate";
 import { failView, loadingView } from "./loading";
 import { schoolTabs } from "./essayschools";
 import { essayFileName } from "./print";
@@ -85,15 +85,20 @@ function paper(app: App): TemplateResult {
 function evPage(app: App): TemplateResult {
   const d = E.data!;
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student), qs = (sc ? sc.conf : d.conf)?.questions ?? [];
+  // 설정에서 없어지거나 이름이 바뀐 문항에 쓴 글도 그 이름으로 보인다(빈 자소서로 보이지 않게)
+  const gone = items().filter((i) => i.old && (!target || i.school === target) && saved(i.key).trim());
   return html`<div class="ev-page">
       <h2 class="ev-title noprint">${name} 학생의 자소서</h2>
       <div class="ev-meta noprint">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(kstDay()))} 기준</div>
-      ${qs.length ? qs.map((q) => {
+      ${qs.map((q) => {
         const t = saved(`${target}|${q.label}`);
         const parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;
         return html`<section class="ev-q"><h2>[${q.label}]</h2>${q.content ? html`<div class="ev-prompt">${q.content}</div>` : nothing}
           <div class="ev-ans">${!t.trim() ? html`<span class="note">내용 없음</span>` : parts ? parts.map((p, i) => html`<div class="ev-part"><b>[${q.details[i]?.title || `세부항목 ${i + 1}`}]</b><div class="ev-txt">${p.trim() || html`<span class="note">내용 없음</span>`}</div></div>`)
             : html`<div class="ev-txt">${t}</div>`}</div></section>`;
-      }) : html`<div class="empty">작성된 자소서 내용이 없습니다.<span class="noprint"> 지원학교 문항이 아직 없습니다 — ${qSetupGo(app)}</span></div>`}
+      })}
+      ${gone.map((i) => html`<section class="ev-q" data-testid="ev-gone"><h2>[${i.label}]</h2><div class="ev-prompt noprint">지금 설정에 없는 문항에 쓴 글입니다.</div>
+          <div class="ev-ans"><div class="ev-txt">${saved(i.key).split(SPLIT).map((p) => p.trim()).join("\n\n")}</div></div></section>`)}
+      ${qs.length || gone.length ? nothing : html`<div class="empty">작성된 자소서 내용이 없습니다.<span class="noprint"> 지원학교 문항이 아직 없습니다 — ${qSetupGo(app)}</span></div>`}
     </div>`;
 }

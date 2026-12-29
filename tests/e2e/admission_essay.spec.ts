@@ -345,12 +345,12 @@ test("권한: 열람은 읽기만(저장·잠금·AI 단추 없음) · 맡지 �
   sql(`update admission.profiles set essay_status = '최종제출' where track_id = ${S.tA}`);
   const p3 = await browser.newPage();
   await open(p3, "es-ed@test.kr", edUrl());
-  await expect(p3.getByRole("button", { name: /최종 제출 반려/ })).toHaveCount(0);
+  await expect(p3.getByRole("button", { name: /다시 고치게 돌려주기/ })).toHaveCount(0);
   await p3.close();
   const p4 = await browser.newPage();
   await open(p4, "es-ad@test.kr", edUrl());
-  await p4.getByRole("button", { name: /최종 제출 반려/ }).click();
-  await okAsk(p4, "최종 제출 반려", "반려");
+  await p4.getByRole("button", { name: /다시 고치게 돌려주기/ }).click();
+  await okAsk(p4, "다시 고치게 돌려주기", "돌려주기");
   await expect(p4.locator(".head")).toContainText("작성중");
   await p4.close();
 });
