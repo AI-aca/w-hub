@@ -143,7 +143,7 @@ Deno.test({ name: "③ 입시 등록 끈 채 입시 칸 · 모양 틀림 · 이�
     { key: "k", name: `${P}값끝`, center_id: HOME, adm: { target_school: "가".repeat(60) } },
   ]);
   eq([typ.o.result, typ.o.message], ["failed", "지원학교 칸에 글자가 아닌 값이 왔습니다."]);
-  eq([typ.l.result, typ.l.message], ["failed", "영재학교 지원학교은(는) 60자까지입니다. 줄여서 다시 등록하세요."]);
+  eq([typ.l.result, typ.l.message], ["failed", "영재학교 지원학교는 60자까지입니다. 줄여서 다시 등록하세요."]);
   eq([typ.r.result, typ.r.message], ["failed", "참고용 학생은 켜기·끄기로만 보낼 수 있습니다."]);
   eq([typ.n.result, typ.n.message], ["failed", "지원학교 칸에 글자가 아닌 값이 왔습니다."]);
   eq(typ.k.result, "saved", "60자는 그대로");

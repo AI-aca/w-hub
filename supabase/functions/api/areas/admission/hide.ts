@@ -12,10 +12,11 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { admStudent, AREA } from "../../lib/admission_scope.ts";
 import { lockStudentJobs } from "../../lib/admission_job.ts";
+import { josa } from "../../lib/josa.ts";
 
 const idOf = (v: unknown, what: string) => {
   const n = Number(v);
-  if (!Number.isSafeInteger(n) || n <= 0) fail(`${what}을(를) 고르세요.`);
+  if (!Number.isSafeInteger(n) || n <= 0) fail(`${josa(what, "을")} 고르세요.`);
   return n;
 };
 

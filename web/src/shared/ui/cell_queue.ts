@@ -6,7 +6,9 @@
 //   같은 칸은 한 번에 하나씩 보낸다: 앞 저장이 끝난 뒤 다음 저장(5초 다시 보내기 포함). 그사이 더 새 값을 넣었으면 옛 값은 보내지 않고,
 //   늦게 실패한 옛 값이 새 값 대신 다시 보관되지 않는다(검수 R-5). 앞 저장이 성공하면 그 값을 새 값의 '고치기 전 값(before)'으로 넘긴다.
 import { ApiError, token } from "../core/api";
+import { leavesWs } from "../core/route";
 import { currentWs } from "../core/ws";
+import { guardLeave } from "./dialog";
 import { after, bandSaid, errMsg, every, leavingPage, loopAlive, toast } from "./ui";
 import { heldSave } from "./net";
 
@@ -38,6 +40,10 @@ export interface CellQueue<Q extends Held> {
   get(key: string): Q | undefined;
   /** 이 칸의 가장 새 값(보내는 중·기다리는 중·보관 중). 새로 고친 값의 before 를 이어받는 데 쓴다 */
   current(key: string): Q | undefined;
+  /** 친 값을 보내지 않아도 되는가(칸 저장이 모두 이것 하나로 정한다 — 틀129). 보내는 중인 값이 있으면 화면 자료가 아니라 그 값과 견준다:
+   *  화면 자료는 답이 와야 바뀌므로, 2 → 4 를 보내는 사이 2 로 되돌려 친 것을 '바뀐 것 없음'으로 보면 되돌린 값이 말없이 사라지고 4 가 남는다.
+   *  shown = 화면 자료의 값과 같은가 · eq = 보내는 중인 글과 같은 값인가 · d = 쓰던 글 보관(보낼 것도 보내는 중인 것도 없으면 지운다) · wait = 아직 줄에 서지 못한 글(새 시험을 만드는 중) */
+  skip(key: string, shown: boolean, eq: (raw: string) => boolean, d: { drop(key: string): void }, wait?: string): boolean;
   /** 지금 로그인·작업공간(보관 칸에 묶을 값) */
   stamp(): { tok: string; ws: string };
   /** 한 칸 보내기(같은 칸은 차례로) */
@@ -70,17 +76,26 @@ export function cellQueue<Q extends Held>(o: {
   const lines = new Map<string, Promise<unknown>>(); // 칸마다 저장 줄
   let stop: null | (() => void) = null, last: Sent | null = null;
   addEventListener("beforeunload", (e) => { if (!leavingPage() && (m.size || latest.size || o.busy?.())) { e.preventDefault(); e.returnValue = ""; } });
-  const clear = (why: string) => {
+  const empty = (): number => {
     stop?.(); stop = null;
     latest.clear();
-    if (!m.size) return;
     const n = m.size;
+    if (!n) return 0;
     for (const q of m.values()) o.dropped(q);
     m.clear();
     for (const k of [...stuckSaid.keys()]) unsay(k);
     heldDone();
     o.cleared?.();
-    toast(`${why} 보내지 못한 ${o.what} 칸 ${n}개를 버렸습니다(저장되지 않음).`, "bad");
+    return n;
+  };
+  // 작업공간을 바꾸거나 로그아웃하면 못 보낸 칸이 사라지므로 옮기기 전에 묻는다(틀120 — 전에는 묻지 않고 버린 뒤 알리기만 했다). 다른 시험 · 화면으로 옮기는 것은 제 시험으로 마저 보내므로 묻지 않는다
+  guardLeave({ dirty: () => m.size > 0, leaves: (old, now) => leavesWs(old, now, [...m.values()].map((q) => q.ws)), discard: () => void empty(), msg: () => {
+    const l = [...m.values()].map((q) => `${q.label} ${q.raw || "빈칸"}`);
+    return `보내지 못한 ${o.what} 칸이 ${l.length}개 있습니다: ${l.slice(0, 5).join(" · ")}${l.length > 5 ? ` 외 ${l.length - 5}개` : ""}. 옮기면 쓴 값이 없어집니다.`;
+  } });
+  const clear = (why: string) => {
+    const n = empty();
+    if (n) toast(`${why} 보내지 못한 ${o.what} 칸 ${n}개를 버렸습니다(저장되지 않음).`, "bad");
   };
   token.onChange(() => clear("로그인이 바뀌어"));
   const done = (q: Q) => { if (latest.get(q.key) === q) { latest.delete(q.key); if (m.delete(q.key)) unsay(q.key); } };
@@ -152,6 +167,13 @@ export function cellQueue<Q extends Held>(o: {
     has: (k) => m.has(k),
     get: (k) => m.get(k),
     current: (k) => latest.get(k),
+    skip: (k, shown, eq, d, wait) => {
+      if (m.has(k)) return false; // 못 보내 보관 중인 칸은 늘 다시 보낸다
+      const going = latest.get(k)?.raw ?? wait;
+      if (going !== undefined) return eq(going);
+      if (shown) d.drop(k);
+      return shown;
+    },
     stamp: () => ({ tok: token.get(), ws: currentWs() }),
     send: (q) => queue(q, true),
     retryNow, clear, arm,
