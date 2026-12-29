@@ -7,7 +7,7 @@ import {
   assertNoPii, buildAnalysisPayload, buildHonorsListPayload, type HomepageConfig, loadHomepageConfig, postToHomepage, PushFail,
   resolveCenterCode, round2, safeHttpUrl, signHomepageRequest, writePushAudit,
 } from "../../supabase/functions/api/lib/homepage_push.ts";
-import { dropMoved, publicNote } from "../../supabase/functions/api/lib/homepage_detail.ts";
+import { detailOf, dropMoved, publicNote } from "../../supabase/functions/api/lib/homepage_detail.ts";
 import { type HonorGroup, honorGroups, honorListPreview, honorListRows, maskName } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
@@ -586,4 +586,14 @@ Deno.test("명단 ⑦ 미리 보기 줄·순서 = 보내는 줄·순서(검수 R
     }
     assertEquals(honorListPreview(honorGroups(rows, 2, "중간", 90, ALL)), await sentGroups(rows), `시행 ${t}`);
   }
+});
+
+Deno.test("문항 번호: 받는 쪽 규칙과 같게 — 숫자 뒤 마침표는 떼고, 같은 번호 · 받지 않는 글자는 보내기 전에 어느 줄인지 알리고 막음", () => {
+  const send = (...nos: string[]) => detailOf(nos.map((no) => ({ no, difficulty: "", form: "", qtype: "", unit: "", content: "", note: "" }) as unknown as Parameters<typeof detailOf>[0][number]), []).questions.map((q) => q.no);
+  const no = (code: string, line: string, ...nos: string[]) => { try { send(...nos); } catch (e) { const x = e as { code: string; message: string }; assertEquals(x.code, code, nos.join("|")); assert(x.message.includes(line), x.message); return; } throw new Error("막지 않음: " + nos.join("|")); };
+  assertEquals(send("1", "2.", "13 .", "4번", "서술형  1", "서술형1", "5-(1)", "6·7", "서답형 가상 1-2가"), ["1", "2", "13", "4번", "서술형 1", "서술형1", "5-(1)", "6·7", "서답형 가상 1-2가"]);
+  for (const [a, z] of [["1", "01"], ["13", "13 번"], ["13", "13."], ["서술형 1", "서술형  1"]]) no("question_no_twice", "1 · 3번째 줄", a, "가상 99", z);
+  no("question_no_twice", "서술형은 '서술형 1' 처럼", "1", "1");
+  for (const z of ["①", "3*", "2/3", "(1)", "-1", "1번!"]) no("question_no_char", "(2번째 줄)", "가상 1", z);
+  no("question_no_long", "(2번째 줄)", "1", "가".repeat(13)); no("question_no_blank", "(1번째 줄)", "  ", "1");
 });
