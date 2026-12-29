@@ -67,13 +67,13 @@ test("5 요약: 학기 계획(기간 · 수업 · 휴강 · 모의고사 · 과�
   await expect(row("휴강")).toContainText("1일");
   await expect(row("휴강")).toContainText("가상 휴원");
   await expect(row("모의고사")).toContainText("2회", LOAD);
-  await expect(row("과목마다 누적")).toContainText("대수 6시간");
-  await expect(row("과목마다 누적")).toContainText("기하 6시간");
+  await expect(row("과목별 수업 시간 합계")).toContainText("대수 6시간");
+  await expect(row("과목별 수업 시간 합계")).toContainText("기하 6시간");
   await expect(row("준비 현황")).toContainText("가상가반 2명", LOAD);
   await expect(row("준비 현황")).toContainText("가상나반 1명");
   await expect(row("준비 현황")).toContainText("선생님 2명");
   await expect(row("준비 현황")).toContainText("반 담임 0 / 2반");
-  await expect(row("준비 현황")).toContainText("주간 기록 칸 4개");
+  await expect(row("준비 현황")).toContainText("주간 기록 쓸 곳 4곳");
   const box = page.getByTestId("text-plan_diff").getByLabel("작년과 달라지는 점", { exact: true });
   await expect(box).toBeVisible(LOAD);
   await box.fill("가상: 모의고사 간격을 2주 이상으로");
@@ -102,7 +102,7 @@ test("6 달력: 모의고사 날 칩 · [+ 일정 추가] → 그날 칸에 제�
   await page.reload();
   await expect(cell("2026-11-15").locator('[data-kind="event"]')).toHaveText("가상 자소서특강(오후)", LOAD);
   // 모의고사 일정 보기
-  await page.locator(".head .cond").getByLabel("달력 보기", { exact: true }).selectOption("mock");
+  await page.locator(".head .cond").getByRole("tab", { name: "모의고사 일정", exact: true }).click();
   const list = page.getByTestId("ov-mocks");
   await expect(list.locator("tbody tr")).toHaveCount(2, LOAD);
   await expect(list.locator("tbody tr").nth(0)).toContainText("모의고사 1회");
@@ -110,7 +110,7 @@ test("6 달력: 모의고사 날 칩 · [+ 일정 추가] → 그날 칸에 제�
   await expect(list.locator("tbody tr").nth(0)).toContainText("2026-11-21");
   await expect(list.locator("tbody tr").nth(1)).toContainText("수업 없음");
   // 다시 달력 → 삭제
-  await page.locator(".head .cond").getByLabel("달력 보기", { exact: true }).selectOption("cal");
+  await page.goBack();
   await cell("2026-11-15").locator('[data-kind="event"]').click();
   await page.getByRole("dialog", { name: "일정 고치기" }).getByRole("button", { name: "삭제", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "삭제", exact: true }).last().click();

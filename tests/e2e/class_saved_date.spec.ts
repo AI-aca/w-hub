@@ -68,7 +68,7 @@ test("설정 › 학부모 안내장 글 · 시간표 › 운영 원칙: 저장�
   await owner(page, "setup");
   const box = page.getByLabel("운영 개요", { exact: true });
   await expect(box).toBeVisible(LOAD);
-  await expect(page.locator(".hsave .savest")).toHaveText("쓰면 바로 저장");
+  await expect(page.locator(".hsave .savest")).toHaveText("쓰는 대로 저장됩니다");
   await box.fill("가상 운영 개요: 토요일 한 교시");
   await box.press("Tab");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);

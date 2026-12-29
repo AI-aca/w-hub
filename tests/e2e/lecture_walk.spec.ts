@@ -257,7 +257,7 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
 
   // 11. 수업 현황(PR 343): 요약의 학기 계획 · 작년과 달라지는 점(저장) · 달력 특별 일정 추가
   await press(side(page, "수업 현황"));
-  await expect(page.locator(".main")).toContainText("학기 계획", LOAD);
+  await expect(page.locator(".main")).toContainText("이번 학기 한눈에", LOAD);
   const plan = await page.locator(".main").innerText();
   writeFileSync(`${OUT}/overview_text.txt`, plan);
   const diff = page.getByLabel("작년과 달라지는 점", { exact: true });

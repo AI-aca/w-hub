@@ -55,8 +55,7 @@ test("시간표 날짜별 회차 · 모의고사 일정: 모의고사 1회 · [1
   await btn.click();
   await expect(page.getByRole("dialog", { name: "모의고사 1회 해설 날" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await go(page, "calendar");
-  await page.getByLabel("달력 보기").selectOption("mock");
+  await go(page, "calendar/mock");
   await shot(page, "3_모의고사_일정");
   await expect(page.getByTestId("ov-mocks").locator("tbody tr").first()).toContainText("모의고사 1회");
 });

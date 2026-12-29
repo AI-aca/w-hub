@@ -164,7 +164,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [시간표]를 누릅니다. 요일 틀이 비어 있으면 [주차 한꺼번에 만들기]가 잠겨 있고 표 자리 맨 위에 까닭이 적힙니다.", clip: "c-time-1", go: cls("summary") },
       { text: "[+ 시간대 추가]를 누르고 창에서 [요일]·[시작]·[끝]을 정한 뒤 [저장]을 누릅니다.", clip: "c-time-2", go: cls("summary") },
       { text: "[주차 한꺼번에 만들기]를 누르고 요일마다 날짜를 고른 뒤 [복사해 만들기]를 누르면 [날짜별 회차]에 회차가 생깁니다.", clip: "c-time-3", go: cls("summary") },
-      { text: "[수업 현황]에서 다음 수업·진행한 회차·반을 한눈에 봅니다.", clip: "c-time-4", go: cls("overview") },
+      { text: "[수업 현황]에서 다음 수업·지난 수업·반을 한눈에 봅니다.", clip: "c-time-4", go: cls("overview") },
     ] },
     { id: "c-plan", title: "진도 적기", need: { area: CLASS, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [진도·계획]을 누르면 [진도]가 열립니다. 조건 줄에서 [과목별 보기]·[반별 보기]로 표 모양을 고릅니다.", clip: "c-plan-1", go: cls("math") },

@@ -55,7 +55,7 @@ test("8 날짜별 회차: 모의고사 날 회차 = '1회'(같은 날 마지막 
   await owner(page, "detail");
   const head = page.locator("table.tt thead th");
   await expect(head.filter({ hasText: /^모의고사$/ })).toHaveCount(1, LOAD);
-  await expect(head.filter({ hasText: /^해설$/ })).toHaveCount(1);
+  await expect(head.filter({ hasText: /^해설 수업 날$/ })).toHaveCount(1);
   const rowOf = (date: string, time: string) => page.locator("table.tt tbody tr").filter({ hasText: date }).filter({ hasText: time });
   await expect(rowOf("11-14", "13:00~15:00")).toContainText("모의고사 1회", LOAD);
   await expect(rowOf("11-14", "10:00~12:00")).not.toContainText("1회");

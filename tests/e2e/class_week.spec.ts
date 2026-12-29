@@ -85,7 +85,7 @@ test("왼쪽 목록: 옛 [성적 입력] · [입력 현황] 줄 없이 [주간 �
   await expect(side.getByRole("link", { name: "주간 기록", exact: true })).toBeVisible(LOAD);
   await expect(side.getByRole("link", { name: "성적 입력", exact: true })).toHaveCount(0);
   await expect(side.getByRole("link", { name: "입력 현황", exact: true })).toHaveCount(0);
-  await expect(page.locator(".head .hsave")).toContainText("쓰면 바로 저장");
+  await expect(page.locator(".head .hsave")).toContainText("쓰는 대로 저장됩니다");
   await expect(page.locator(".head .btn.pri")).toHaveCount(0); // 칸 넣기 화면: 주된 단추 없음
   await page.getByLabel("가상하나 출결", { exact: true }).selectOption("지각");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);

@@ -202,7 +202,7 @@ export function clearSaveState(screen: string): void {
 }
 
 /** 화면 머리 오른쪽 저장 표시(공용 부품 하나). 서버가 답한 뒤에만 '저장됨'. 보관 중인 칸이 있으면 어느 화면에서나 '저장 안 됨'(눌러서 다시 보내기) */
-/** auto = 쓰면 바로 저장되는 화면에서 고칠 수 있는 분: 쉬는 동안 머리 오른쪽에 '쓰면 바로 저장'(본문 위·아래 '칸을 옮기면 저장됩니다' 글 대신 — 총괄 12-21) */
+/** auto = 쓰면 바로 저장되는 화면에서 고칠 수 있는 분: 쉬는 동안 머리 오른쪽에 '쓰는 대로 저장됩니다'(본문 위·아래 '칸을 옮기면 저장됩니다' 글 대신 — 총괄 12-21) */
 /** dirty = 아직 저장하지 않은 것이 화면에 남음: '저장됨'이라 하지 않는다 */
 export function saveView(app: App, screen: string, auto = false, dirty = false): ReturnType<typeof saveState> {
   const here = UI.on === screen;

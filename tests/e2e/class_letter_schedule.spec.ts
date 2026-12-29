@@ -147,7 +147,7 @@ test("수업 현황 요약 머리 저장 표시: '쓰면 바로 저장' → 작�
   await owner(page, "overview");
   const box = page.getByTestId("text-plan_diff").getByLabel("작년과 달라지는 점", { exact: true });
   await expect(box).toBeVisible(LOAD);
-  await expect(page.locator(".hsave .savest")).toHaveText("쓰면 바로 저장");
+  await expect(page.locator(".hsave .savest")).toHaveText("쓰는 대로 저장됩니다");
   await box.fill("가상: 모의고사를 수요일에도");
   await box.press("Tab");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
