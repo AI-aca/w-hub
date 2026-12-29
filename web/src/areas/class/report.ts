@@ -135,10 +135,6 @@ function viewerSpec(app: App, d: Resp, cname: string): ViewerSpec {
   };
 }
 
-/** 리포트 기간이 없을 때 가는 길: 실전특강 설정 › 평가·경보 기준(모의고사 학기에 잇기 · 리포트 기간 직접 정하기) — 설정 권한만 */
-const rulesGo = (app: App): TemplateResult | string => (can(app, "class", "admin")
-  ? html` ${termGo(app, "rules", "평가·경보 기준")}에서 ${EV}를 학기에 잇거나 기간을 직접 정합니다.` : "");
-
 /** 리포트가 셈한 마지막 날('11-14') = 그 기간 마지막 시험 날, 아직 안 온 날이면 오늘(서버 evalData 의 기준일과 같음). 평가 화면은 오늘까지라 같은 학생 점수가 다를 수 있음 */
 const countDay = (upto: string): string => { const t = kstDay(new Date()); return (upto && upto < t ? upto : t).slice(5); };
 
@@ -150,21 +146,24 @@ async function makeNow(app: App): Promise<void> {
   try {
     const t = S.termId, p = await api<{ ready: boolean; saved: boolean; periods: { no: number; ver: number }[]; rounds: { round: number; date: string; assessment_id: number }[] }>("reportPeriods", { term_id: t });
     const day = kstDay(new Date()), rs = p.rounds.filter((r) => r.date && r.date <= day);
-    if (!p.ready) { toast("리포트 기간을 저장할 곳이 아직 준비되지 않았습니다.", "bad"); return; }
-    if (p.saved || p.periods.length) { R.dirty = -1; toast("그사이 리포트 기간이 생겨 다시 불러왔습니다."); return; }
+    if (!p.ready) { toast("리포트를 저장할 곳이 아직 준비되지 않았습니다.", "bad"); return; }
+    if (p.saved || p.periods.length) { R.dirty = -1; toast("그사이 리포트가 만들어져 다시 불러왔습니다."); return; }
     if (!rs.length) { toast(`시험 날이 지난 ${EV}가 아직 없습니다. 시험을 본 뒤 다시 눌러 주세요.`, "bad"); return; }
-    if (!(await ask("지금까지로 리포트 만들기", `지금까지 본 ${rs.map((r) => `${r.round}회(${r.date.slice(5)})`).join(" · ")}로 '1차' 리포트를 만듭니다. 이 뒤로는 이 학기 리포트가 3회씩 저절로 묶이지 않습니다. 시험을 더 보면 실전특강 설정 › 평가·경보 기준의 '리포트 기간'에서 회차를 넣거나 [3회씩으로 되돌리기]를 누르세요.`, "만들기"))) return;
+    if (!(await ask("지금까지로 리포트 만들기", `이 학기 모든 반 학생의 1차 리포트를 지금까지 본 모의고사 ${rs.map((r) => `${r.round}회(${r.date.slice(5)})`).join(" · ")}로 만듭니다. 한 번만 누르면 되고, 학부모에게 나가는 것은 없습니다. 만든 뒤에는 3회마다 자동으로 만들어지지 않습니다. 시험을 더 보면 실전특강 설정 › 평가·경보 기준의 '리포트에 넣는 모의고사'에서 그 회차를 넣거나 [3회씩으로 되돌리기]를 누르세요.`, "만들기"))) return;
     const x = await api<{ conflict?: boolean }>("reportPeriodSave", { term_id: t, from: [], periods: [{ no: 1, name: "1차", ids: rs.map((r) => r.assessment_id) }] });
     weeklyDirty.n++;
-    toast(x.conflict ? "그사이 다른 분이 리포트 기간을 정해 다시 불러왔습니다." : "리포트를 만들었습니다.", x.conflict ? "bad" : "ok");
+    toast(x.conflict ? "그사이 다른 분이 리포트를 만들어 다시 불러왔습니다." : "모든 반의 1차 리포트를 만들었습니다.", x.conflict ? "bad" : "ok");
   } catch (e) { toast(errMsg(e), "bad"); } finally { MK.busy = false; app.redraw(); }
 }
-/** 리포트 기간이 없을 때의 빈 자리 */
+/** 아직 리포트가 없을 때의 빈 자리: 지금 몇 회인지 · 언제 저절로 만들어지는지 · 먼저 만들려면 무엇을 누르고 무슨 일이 생기는지(원장님 12-29) */
 function noPeriod(app: App, d: Resp): TemplateResult {
   const ad = can(app, "scores_weekly", "admin");
-  return html`<div class="card"><div class="empty">아직 리포트 기간이 없습니다. 학기에 이은 ${EV} 3회마다 한 기간이 저절로 생깁니다(지금 ${d.mockCount}회).${rulesGo(app)}
-    ${d.mockCount ? ad ? html`<div style="margin-top:var(--sp-3)"><button class="btn pri" ?disabled=${MK.busy} @click=${() => void makeNow(app)}>지금까지로 리포트 만들기</button></div>`
-      : html`<p class="note">3회 전에 리포트가 필요하면 관리자에게 요청하세요.</p>` : nothing}</div></div>`;
+  const go = can(app, "class", "admin") ? html` ${termGo(app, "rules", "평가·경보 기준")}에서 이 학기 평가에 넣을 ${EV}를 고릅니다.` : nothing;
+  return html`<div class="card"><div class="empty" data-testid="rp-none"><b>아직 리포트가 없습니다.</b>
+    <p>${d.mockCount ? html`이 학기 평가에 넣은 ${EV}는 지금 <b>${d.mockCount}회</b>입니다.` : html`이 학기 평가에 넣은 ${EV}가 아직 없습니다.${go}`} 학생 리포트는 ${EV} 3회마다 한 번 자동으로 만들어집니다(1차 리포트 = 1~3회).</p>
+    ${!d.mockCount ? nothing : ad ? html`<p>3회가 되기 전에 필요하면 아래 단추를 누르세요. 학생마다 누르지 않고 <b>한 학기에 한 번만</b> 누르면, 이 학기 모든 반 학생의 1차 리포트가 지금까지 본 ${EV}로 만들어집니다. 눌러도 학부모에게 나가는 것은 없습니다.</p>
+      <div style="margin-top:var(--sp-3)"><button class="btn pri" ?disabled=${MK.busy} @click=${() => void makeNow(app)}>지금까지로 리포트 만들기</button></div>`
+      : html`<p>3회가 되기 전에 리포트가 필요하면 관리자에게 요청하세요.</p>`}</div></div>`;
 }
 
 function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
@@ -299,12 +298,12 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
   `)}</div>`;
 }
 
-/** 리포트 기간 고르기(조건 줄): 11월 진단(있으면 맨 앞) · 기간 이름 · 회차 */
+/** 몇 차 리포트를 볼지 고르기(조건 줄): 11월 진단(있으면 맨 앞) · 이름 · 회차 */
 function kSelect(d: Resp, on: (k: KP) => void): TemplateResult | typeof nothing {
   const nov = d.periods?.find((p) => p.no === 0);
   if (!d.wins.length && !nov) return nothing;
   const cur = d.nov ? "nov" : String(d.k);
-  return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="리포트 기간" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; on(v === "nov" ? NOV : Number(v)); }}>
+  return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="몇 차 리포트" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; on(v === "nov" ? NOV : Number(v)); }}>
     ${nov ? html`<option value="nov" .selected=${live(cur === "nov")}>${nov.name}</option>` : nothing}
     ${d.wins.map((x) => html`<option value=${String(x.k)} .selected=${live(String(x.k) === cur)}>${`리포트 ${d.periods?.find((p) => p.no === x.k)?.name ?? `${x.k}차`} · ${kRounds(d, x.k)}회`}</option>`)}</select>`);
 }
